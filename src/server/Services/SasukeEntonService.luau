@@ -1,6 +1,7 @@
 --!strict
 -- Naruto Legend: delayed flame weapon, carrying arrow and Amaterasu combination.
 local U=require(game.ReplicatedStorage.Shared.Abilities.WorldUnits)
+local FireRules=require(game.ReplicatedStorage.Shared.Abilities.SasukeFireRules)
 local E={}
 local c:any
 local shots:{any}={}
@@ -66,8 +67,8 @@ local function finish(shot:any,now:number,patch:boolean)
  c.emit(shot.s,"Impact",shot.point,1,.5,{spell=if shot.kind=="Arrow" then "EntonArrow" else "EntonWeapon",serial=shot.serial})
  if patch then
   if shot.kind=="Arrow" then
-   for i=1,6 do local a=i*math.pi/3;c.fire.Area(shot.s,shot.point+Vector3.new(math.cos(a),0,math.sin(a))*U.toStuds(100),U.toStuds(100),800+5*shot.agi,now,false,false,3) end
-  else c.fire.Area(shot.s,shot.point,U.toStuds(100),800+5*shot.agi,now) end
+   for i=1,6 do local a=i*math.pi/3;c.fire.Area(shot.s,shot.point+Vector3.new(math.cos(a),0,math.sin(a))*U.toStuds(100),U.toStuds(100),FireRules.blackDamage(shot.agi),now,false,false,3) end
+  else c.fire.Area(shot.s,shot.point,U.toStuds(100),FireRules.blackDamage(shot.agi),now) end
  end
 end
 function E.Update(now:number)
@@ -81,7 +82,7 @@ function E.Update(now:number)
    local point=if wall then wall.Position else shot.point+shot.dir*step
    for target in c.actors do local tr=c.root(target)
     if tr and enemy(shot.s,target) and (tr.Position-shot.point).Magnitude<=U.toStuds(150) then
-     c.fire.Ignite(shot.s,target,800+5*shot.agi,now)
+     c.fire.Ignite(shot.s,target,FireRules.blackDamage(shot.agi),now)
      if shot.kind=="Arrow" then
       if not shot.seen[target] then
        shot.seen[target]=true;c.hurt(shot.s,target,300+3*shot.agi,1)

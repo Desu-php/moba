@@ -63,7 +63,7 @@ pool.chakra=3000; pulses=0; for _,e in D.update(pool,4,rc) do if e.kind=="Kurama
 check("threshold suppresses passive",pulses==0 and pool.chakra==3000)
 rc.fullKurama=false; check("script lock distinct from nativebuff",select(2,D.canEnter(pool,rc))=="KuramaLocked")
 rc.kuramaCooldown=false; check("KCM restored onrelease",D.canEnter(pool,rc))
-check("threehead cost remainsunknown",F.Policy.ThreeHeadAdmission=="UnknownNativeCostDisabled")
+check("threehead native admission verified",F.Policy.ThreeHeadAdmission=="NativeANclZeroManaOwnedMeditationPair" and F.ThreeHead.Mana==0 and F.ThreeHead.RuntimeReady)
 s=new(); F.request(s,0,c)
 local pair: {F.Clone}={{id="first",owner="a",life=1,epoch=1,alive=true,mana=123,rawtype="nmbg"},{id="second",owner="a",life=1,epoch=1,alive=true,mana=234,rawtype="nmbg"}}
 check("threehead unknown cost not free",select(2,F.consumeThreeHead(s,0,pair,100,nil))=="NativeCostUnknown" and s.threeHeadAt==0)

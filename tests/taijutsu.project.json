@@ -1,0 +1,79 @@
+{
+  "name": "Taijutsu-Sparring",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "../src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "../src/server"
+      },
+      "Sparring": {
+        "$path": "taijutsu/Sparring.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "GameSettingsAvatar": "R15",
+        "LoadCharacterAppearance": false
+      },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "../src/client"
+        }
+      }
+    },
+    "Workspace": {
+      "$attributes": {
+        "CombatOnlyTest": true,
+        "SkipHeroSelection": true,
+        "TestTeamCapacity": 5,
+        "TaijutsuPractice": true
+      },
+      "TestFloor": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Size": [
+            128,
+            1,
+            128
+          ],
+          "Position": [
+            0,
+            -0.5,
+            0
+          ],
+          "Color": [
+            0.25,
+            0.34,
+            0.29
+          ]
+        }
+      },
+      "Spawn": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Anchored": true,
+          "Duration": 0,
+          "Size": [
+            5,
+            0.3,
+            4
+          ],
+          "Position": [
+            0,
+            0.15,
+            4
+          ]
+        }
+      }
+    }
+  },
+  "globIgnorePaths": [
+    "**/NagatoEdoFallback.rbxmx"
+  ]
+}

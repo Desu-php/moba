@@ -88,9 +88,7 @@ local ok,err=xpcall(function()
  tr.CFrame=CFrame.new(visuals.ChibakuMove.extra.points[1]);before=h.Health;check("sphere drop command",selfCast("ChibakuDrop"));task.wait(1.1);check("drop hits once across overlaps",math.abs(before-h.Health-(400+3*Stats.Get(player).Agility))<.01)
  check("modes clear",selfCast("SasukeModeOff"));Dev.Execute(player,"refresh")
  tr.CFrame=root.CFrame*CFrame.new(0,0,-4)
- check("Garuda on",selfCast("Garuda") and model:GetAttribute("GarudaActive")==true)
- check("flight rejects attack spells",not selfCast("Chidori"));task.wait(.2)
- check("Garuda off without waiting for cooldown",selfCast("Garuda") and model:GetAttribute("GarudaActive")==false)
+ check("removed summon rejected",not selfCast("Garuda"))
  Dev.Execute(player,"refresh");selfCast("Sharingan");selfCast("Mangekyo")
  local outside=target:Clone();outside.Name="OutsideFlameBoundary";outside.Parent=workspace
  outside.HumanoidRootPart.CFrame=CFrame.new(tr.Position+Vector3.new(12.6,0,0));outside.Humanoid.Health=20000
@@ -101,7 +99,7 @@ local ok,err=xpcall(function()
  check("extinguish accepted",cast("Extinguish",tr.Position));before=h.Health
  task.wait(.65);check("extinguish ends damage and matching visual area",h.Health==before and visuals.AreaEnd.extra.areaSerial==visuals.Amaterasu.extra.areaSerial)
  outside:Destroy();visualConnection:Disconnect();selfCast("SasukeModeOff")
- Dev.Execute(player,"refresh");check("Aoda summon",cast("Aoda",root.Position+Vector3.new(8,0,0)));task.wait(.3)
+ Dev.Execute(player,"refresh");check("Aoda summon",cast("Aoda",root.Position+Vector3.new(8,0,0)));waitFor(function()return model:GetAttribute("AodaActive")==true end,3)
  local aoda=nil;for _,m in workspace.HeroSummons:GetChildren() do if m:GetAttribute("NativeAoda") then aoda=m end end
  check("Aoda rank10 stats",aoda and aoda.Humanoid.MaxHealth==1500)
  before=h.Health;task.wait(5);check("Aoda independently attacks",h.Health<before)

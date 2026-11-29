@@ -32,11 +32,14 @@ local ok,err=xpcall(function()
  check("initial learning policy",Learning.HandleRequest(a,1,character,character:GetAttribute("LifeId"),"Gamakichi",state.roundId))
  local mana=session.pool.mana
  check("real ability boundary accepts summon",Ability.HandleRequest(a,2,character,"Gamakichi",state.roundId))
+ check("summon paid before materializing",session.pool.mana==mana-50 and Gama.Get(a)==nil)
+ waitFor(function()return Gama.Get(a)~=nil end,3,"toad arrival")
  local r=Gama.Get(a); assert(r)
- check("exact first debit and one summon",session.pool.mana==mana-50 and character:GetAttribute("GamakichiCount")==1)
+ check("exact first debit and one summon",character:GetAttribute("GamakichiCount")==1)
  check("early profile fixed",r.humanoid.MaxHealth==500 and r.cast.profile.rawDamage==41 and r.model:GetAttribute("SummonArmor")==7)
  check("owner team epoch",r.model:GetAttribute("SummonOwner")==a.UserId and r.model:GetAttribute("RoundId")==state.roundId and r.model:GetAttribute("TeamId")==character:GetAttribute("TeamId"))
  check("second hero isolated",Gama.Get(b)==nil)
+ task.wait(math.max(0,(character:GetAttribute("SummonGestureUntil") :: number)-workspace:GetServerTimeNow()))
  local beforeRepeat=session.pool.mana
  local repeated,repeatReason=Ability.HandleRequest(a,3,character,"Gamakichi",state.roundId)
  check("cooldown cannot debit",not repeated and repeatReason=="Cooldown" and session.pool.mana>=beforeRepeat and session.pool.mana<beforeRepeat+1)
@@ -56,9 +59,9 @@ local ok,err=xpcall(function()
  root.Position+=Vector3.new(0,0,-12); task.wait(.3)
  check("Hold cancels chasing and pending basic strike",(r.root.Position-heldPosition).Magnitude<.001 and hp.Health==heldHealth and character:GetAttribute("SummonOrder")=="Hold")
  local physics=game:GetService("PhysicsService")
- local nonblocking=not physics:CollisionGroupsAreCollidable("SurvivalSummons","SurvivalHeroes") and not physics:CollisionGroupsAreCollidable("SurvivalSummons","SurvivalSummons")
- for _,part in r.model:GetDescendants() do if part:IsA("BasePart") and part.CollisionGroup~="SurvivalSummons" then nonblocking=false end end
- check("toad remains nonblocking after simulated frames",nonblocking)
+ local hull=r.model:FindFirstChild("CreatureBody") :: BasePart
+ check("toad body blocks heroes",hull.CanCollide and physics:CollisionGroupsAreCollidable(hull.CollisionGroup,"SurvivalHeroes"))
+ check("clones pass through the toad",not physics:CollisionGroupsAreCollidable(hull.CollisionGroup,"SurvivalSummons"))
  check("Follow accepted without target",Ability.HandleRequest(a,6,character,"CloneCommand","Follow",state.roundId))
  check("Follow clears old enemy",session.commands.commandedTarget==nil and character:GetAttribute("SummonOrder")=="Follow")
  local ownerProfile=Progression.Get(a); assert(ownerProfile)
@@ -68,6 +71,7 @@ local ok,err=xpcall(function()
  check("summon kill credited once to owner",ownerProfile.TotalMinionKills==kills+1)
  check("second Naruto learns independently",Learning.HandleRequest(b,1,enemy,enemy:GetAttribute("LifeId"),"Gamakichi",state.roundId))
  check("second Naruto summons independently",Ability.HandleRequest(b,1,enemy,"Gamakichi",state.roundId))
+ waitFor(function() local active=Gama.Get(b);return active~=nil and active.cast==assert(Naruto.Get(b)).gama.active end,3,"toad arrival")
  local other=Gama.Get(b); assert(other)
  check("two owned summons isolated",other~=r and other.model:GetAttribute("SummonOwner")==b.UserId)
  local castSerial=6
@@ -79,17 +83,22 @@ local ok,err=xpcall(function()
   if rank==5 or rank==6 then
    session.gama.cooldownAt=workspace:GetServerTimeNow(); session.pool.mana=session.pool.maximum; castSerial+=1
    check("rank boundary cast "..rank,Ability.HandleRequest(a,castSerial,character,"Gamakichi",state.roundId))
-   local boundary=Gama.Get(a); assert(boundary)
-   check("5-to-6 profile boundary "..rank,boundary.cast.profile.adult==(rank==6) and boundary.cast.rank==rank and session.pool.mana==session.pool.maximum-150)
-   check("5-to-6 cooldown/lifetime "..rank,math.abs(session.gama.cooldownAt-workspace:GetServerTimeNow()-(if rank==5 then 60 else 150))<.1 and math.abs(boundary.cast.expiresAt-workspace:GetServerTimeNow()-(if rank==5 then 30 else 35))<.1)
+   local paid=session.pool.mana;local acceptedAt=workspace:GetServerTimeNow()
+   waitFor(function() local active=Gama.Get(a);return active~=nil and active.cast==session.gama.active end,3,"toad arrival")
+ local boundary=Gama.Get(a); assert(boundary)
+   check("5-to-6 profile boundary "..rank,boundary.cast.profile.adult==(rank==6) and boundary.cast.rank==rank and paid==session.pool.maximum-150)
+   check("5-to-6 cooldown/lifetime "..rank,math.abs(session.gama.cooldownAt-acceptedAt-(if rank==5 then 60 else 150))<.1 and math.abs(boundary.cast.expiresAt-workspace:GetServerTimeNow()-(if rank==5 then 30 else 35))<.1)
   end
  end
  -- Fixture advances the already pure-tested deadline to avoid waiting a full minute.
  session.gama.cooldownAt=workspace:GetServerTimeNow(); session.pool.mana=session.pool.maximum
  castSerial+=1; check("rank10 cast",Ability.HandleRequest(a,castSerial,character,"Gamakichi",state.roundId))
+ local adultPaid=session.pool.mana
+ waitFor(function() local active=Gama.Get(a);return active~=nil and active.cast==session.gama.active end,3,"toad arrival")
  local adult=Gama.Get(a); assert(adult)
  check("replacement and adult profile",adult~=r and not r.model.Parent and adult.humanoid.MaxHealth==1500 and adult.cast.rank==10 and adult.cast.profile.rawDamage==101)
- check("rank10 mana and lifetime",session.pool.mana==session.pool.maximum-300 and math.abs(adult.cast.expiresAt-workspace:GetServerTimeNow()-55)<.1)
+ check("rank10 mana and lifetime",adultPaid==session.pool.maximum-300 and math.abs(adult.cast.expiresAt-workspace:GetServerTimeNow()-55)<.1)
+ task.wait(math.max(0,(character:GetAttribute("SummonGestureUntil") :: number)-workspace:GetServerTimeNow()))
   check("learn clones alongside toad",Learning.HandleRequest(a,11,character,character:GetAttribute("LifeId"),"ShadowClones",state.roundId))
  castSerial+=1; check("clones cast alongside toad",Ability.HandleRequest(a,castSerial,character,"ShadowClones",state.roundId))
  waitFor(function() return character:GetAttribute("NativeCloneCount")==3 end,2,"clone burst")
@@ -102,6 +111,7 @@ local ok,err=xpcall(function()
  session.gama.cooldownAt=workspace:GetServerTimeNow(); session.pool.mana=session.pool.maximum
  task.wait(.5)
  castSerial+=1; check("new summon before death",Ability.HandleRequest(a,castSerial,character,"Gamakichi",state.roundId))
+ waitFor(function() local active=Gama.Get(a);return active~=nil and active.cast==session.gama.active end,3,"toad arrival")
  local dead=Gama.Get(a); assert(dead);
  -- Server-authored fixture death must own the humanoid simulation, as the M1 fixture does.
  local deathRoot=character:FindFirstChild("HumanoidRootPart"); assert(deathRoot and deathRoot:IsA("BasePart")); deathRoot:SetNetworkOwner(nil);
@@ -114,6 +124,7 @@ local ok,err=xpcall(function()
  check("rank survives respawn cooldown not refunded",learned.Learned.Gamakichi==10 and session.gama.cooldownAt>workspace:GetServerTimeNow())
  session.gama.cooldownAt=workspace:GetServerTimeNow(); session.pool.mana=session.pool.maximum; task.wait(.5)
  castSerial+=1; check("respawn summon",Ability.HandleRequest(a,castSerial,a.Character,"Gamakichi",state.roundId))
+ waitFor(function() local active=Gama.Get(a);return active~=nil and active.cast==session.gama.active end,3,"toad arrival")
  local final=Gama.Get(a); assert(final); state.phase="Finished"
  waitFor(function() return Gama.Get(a)==nil end,1,"terminal cleanup")
  check("terminal no entity or orphan damage",not final.model.Parent and session.gama.active==nil and Gama.Get(b)==nil)

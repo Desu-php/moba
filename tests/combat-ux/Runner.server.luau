@@ -133,9 +133,12 @@ task.spawn(function()
 
   refill(); mana=session.pool.mana
   check("adult Gamakichi accepted",cast("Gamakichi"))
+  local paid=session.pool.mana
+  waitFor(function()return Gama.Get(player)~=nil end,3,"toad arrival")
   local toad=Gama.Get(player); assert(toad)
-  check("adult profile and 300 chakra debit",toad.cast.profile.adult and math.abs(session.pool.mana-(mana-300))<1)
-  checkGroup(toad.model); check("toad parts ignore owner and peers",true)
+  check("adult profile and 300 chakra debit",toad.cast.profile.adult and math.abs(paid-(mana-300))<1)
+  local hull=toad.model.CreatureBody
+  check("toad blocks heroes",hull.CanCollide and Physics:CollisionGroupsAreCollidable(hull.CollisionGroup,root.CollisionGroup))
   afterFirst=session.pool.mana
   accepted,reason=cast("Gamakichi")
   check("summon cooldown rejects repeated cast without debit",not accepted and reason=="Cooldown" and math.abs(session.pool.mana-afterFirst)<1)

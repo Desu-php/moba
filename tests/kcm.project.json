@@ -34,10 +34,12 @@
       }
     },
     "Workspace": {
-      "$ignoreUnknownInstances": true,
-      "$attributes": {
-        "RegressionSuite": "KCM"
-      }
-    }
+  "$ignoreUnknownInstances": true,
+  "$attributes": {
+    "RegressionSuite": "KCM",
+    "SkipHeroSelection": true,
+    "TestTeamCapacity": 5
+  }
+}
   }
 }

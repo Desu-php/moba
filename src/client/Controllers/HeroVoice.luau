@@ -1,0 +1,88 @@
+--!strict
+local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
+local Voice = {}
+local castSounds: {[string]: string} = {}
+local function register(file: string, ids: {string})
+	for _, id in ids do castSounds[id] = file end
+end
+register("impact_explosion_03.mp3", {"SasukeFireball","PhoenixFlowers","Kirin","Amaterasu","Enton","EntonMagatama","KuramaBomb","KuramaHeadBomb","IndraArrow","ChoOdama"})
+register("impact_water.mp3", {"KakashiWaterWall"})
+register("action_jump_land.mp3", {"ShadowClones","MassShadowClones","KakashiClone","KakashiEarthWall","KakashiDive","KakashiEmerge","Gamakichi","Aoda","KakashiNinken","KakashiPakkun"})
+register("action_get_up.mp3", {"Sharingan","Mangekyo","KakashiSharingan","KakashiMangekyo","KakashiGenjutsu","KakashiShelter","KakashiRescue","KakashiKamui","KCM","Susanoo","CompleteSusanoo"})
+local function castSound(model: Model, id: string)
+	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
+	local camera = workspace.CurrentCamera
+	if not root or not root:IsA("BasePart") or not camera or (root.Position-camera.CFrame.Position).Magnitude >= 115 then return end
+	-- A one-shot stays where the cast occurred, including when Kakashi disappears.
+	local pin = Instance.new("Attachment")
+	pin.Parent = workspace.Terrain
+	pin.WorldPosition = root.Position
+	local sound = Instance.new("Sound")
+	sound.Name = id
+	sound.SoundId = "rbxasset://sounds/"..(castSounds[id] or "action_jump.mp3")
+	sound.Volume = .55
+	sound.RollOffMinDistance = 14
+	sound.RollOffMaxDistance = 115
+	sound.RollOffMode = Enum.RollOffMode.InverseTapered
+	sound.Parent = pin
+	sound.Ended:Once(function() pin:Destroy() end)
+	Debris:AddItem(pin, 6)
+	sound:Play()
+end
+
+function Voice.play(model: Model, folder: string, clip: string, settings: Instance)
+	local head = model:FindFirstChild("Head") or model.PrimaryPart
+	if not head or not head:IsA("BasePart") then return end
+	local camera = workspace.CurrentCamera
+	if not camera or (camera.CFrame.Position-head.Position).Magnitude>=115 then return end
+	-- Published places use the experience's permitted Roblox audio IDs.
+	local assetId = settings:GetAttribute(clip)
+	local uri: string
+	if typeof(assetId)=="number" and assetId>0 and assetId%1==0 then
+		uri="rbxassetid://"..tostring(assetId)
+	elseif typeof(assetId)=="string" and assetId:match("^%d+$") then
+		uri="rbxassetid://"..assetId
+	elseif typeof(assetId)=="string" and assetId:match("^rbxassetid://%d+$") then
+		uri=assetId
+	elseif RunService:IsStudio() then
+		uri="rbxasset://sounds/"..folder.."/"..clip..".wav"
+	else
+		return
+	end
+	local previous=head:FindFirstChild(folder.."Voice")
+	if previous and previous:IsA("Sound") then previous:Destroy() end
+	local voice=Instance.new("Sound")
+	voice.Name=folder.."Voice"
+	voice.SoundId=uri
+	voice.Volume=.88
+	voice.RollOffMode=Enum.RollOffMode.InverseTapered
+	voice.RollOffMinDistance=14
+	voice.RollOffMaxDistance=115
+	voice.Parent=head
+	voice.Ended:Once(function() voice:Destroy() end)
+	Debris:AddItem(voice,18)
+	voice:Play()
+end
+
+local folders: {[string]: string} = { OrangeNinja = "NarutoJapanese", Sasuke = "SasukeJapanese", Kakashi = "KakashiJapanese" }
+
+Voice.effect = castSound
+
+function Voice.cast(model: Model, clip: string)
+	local folder = folders[tostring(model:GetAttribute("HeroId"))]
+	if not folder then return end
+	if folder=="KakashiJapanese" then
+		local spells=require(game:GetService("ReplicatedStorage").Shared.Abilities.KakashiDefinitions).Spells
+		if not spells[clip] then return end
+	end
+	castSound(model,clip)
+	if folder=="KakashiJapanese" then
+		local clips:{[string]:string}={KakashiSharingan="KakashiSharingan",KakashiMangekyo="KakashiMangekyo",KakashiWolf="KakashiWolf",KakashiRaiden="KakashiRaiden",KakashiShelter="KakashiKamui",KakashiRescue="KakashiKamui",KakashiKamui="KakashiKamui",KakashiEarthWall="KakashiEarthWall",KakashiWaterWall="KakashiWaterWall",KakashiNinken="KakashiNinken",KakashiRaikiri="KakashiRaikiri",KakashiPakkun="KakashiNinken"}
+		if not clips[clip] then return end
+		clip=clips[clip]
+	end
+	if folder then Voice.play(model, folder, clip, script) end
+end
+
+return Voice

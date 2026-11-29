@@ -6,9 +6,9 @@ export type Configuration = {
 	read HoldDuration: number, read AttackControlDelay: number, read ImpactDelay: number, read Stun: number,
 }
 export type Cast = {
-	variant: string, sagePrepared: boolean?, stun: number, impactDelay: number, id: number, ownerId: string, round: number, life: number, requestId: number,
+	variant: string, kcmCastId: number?, sagePrepared: boolean?, shurikenUpgradeBase: number?, stun: number, impactDelay: number, id: number, ownerId: string, round: number, life: number, requestId: number,
 	startedAt: number, readyAt: number, expiresAt: number, phase: string,
-	targetId: string?, controlAt: number?, controlled: boolean, impactAt: number?, impacted: boolean,
+	targetId: string?, controlAt: number?, controlled: boolean, impactAt: number?, impacted: boolean, lethalImpact: boolean?,
 }
 export type State = { ownerId: string, round: number, life: number, serial: number, lastRequest: number, cooldownAt: number, active: Cast? }
 local Module = {}
@@ -65,6 +65,7 @@ function Module.configure(config: Configuration)
 	-- Roblox combat UX adapter supplies server-verified melee contact at the hit
 	-- frame (not attack-start intent). The original delayed control/damage remains.
 	function Rules.attack(state: State, cast: Cast, now: number, targetId: string, hostile: boolean, structure: boolean): boolean
+		if (cast.variant=="KcmRasenganBook" or cast.variant=="SageShurikenBook") then return false end
 		if not finite(now) or not Module.current(state, cast) or cast.phase == "Consumed" or now < cast.readyAt
 			or now >= cast.expiresAt or targetId == "" or not hostile or structure then return false end
 		cast.phase = "Consumed"; cast.targetId = targetId; cast.controlAt = now + config.AttackControlDelay

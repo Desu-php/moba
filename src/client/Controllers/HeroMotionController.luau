@@ -2,6 +2,10 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local AttackRules = require(Shared.Combat.BasicAttackRules)
+local NagatoMotion=require(script.Parent.NagatoMotion)
+local KakashiCasts=require(Shared.Combat.KakashiCastPoses)
+local ChidoriPoses = require(Shared.Combat.SasukePoses)
 local Poses = require(Shared.Combat.HeroPoses)
 local Config = require(Shared.Config.AbilityConfig)
 local Combat = require(Shared.Config.CombatConfig)
@@ -50,10 +54,21 @@ local function bind(model: Model)
 end
 local function active(rig: Rig, now: number): (string, number, number)
 	local model = rig.model
+ local cloneStrike=model:GetAttribute("CloneRasenganStrikeAt")
+ if typeof(cloneStrike)=="number" and now<cloneStrike+.5 then return "RasenganStrike",cloneStrike,.5 end
+	local kcmUntil=model:GetAttribute("KcmRasenganActionUntil");local kcmAt=model:GetAttribute("KcmRasenganActionAt")
+ if model:GetAttribute("KcmActive")==true and typeof(kcmUntil)=="number" and typeof(kcmAt)=="number" and now<kcmUntil then
+  local action=model:GetAttribute("KcmRasenganAction")
+  return if action=="RasenRangan" then "OdamaPrepare" elseif action=="RasenKyugan" then "KcmRasenganPull" else "KcmRasenganWave",kcmAt,kcmUntil-kcmAt
+ end
+ local sageUntil=model:GetAttribute("SageActionUntil");local sageAt=model:GetAttribute("SageActionAt")
+ if typeof(sageUntil)=="number" and typeof(sageAt)=="number" and now<sageUntil then
+  return if model:GetAttribute("SageAction")=="ChoOdama" then "OdamaStrike" else "RasenganStrike",sageAt,sageUntil-sageAt
+ end
 	local throwAt=model:GetAttribute("RasenshurikenThrowAt")
  if typeof(throwAt)=="number" and now>=throwAt and now<throwAt+.8 then return "RasenshurikenThrow",throwAt,.8 end
 	local variant = model:GetAttribute("RasenganVariant")
-	local technique = if variant == "Odama" or variant == "Rasenshuriken" then variant else "Rasengan"
+	local technique = if variant=="PlanetaryRasengan" then "Odama" elseif variant=="RasenRenShuriken" then "Rasenshuriken" elseif variant == "Odama" or variant == "Rasenshuriken" then variant else "Rasengan"
 	local function attackKey(key: string): string
 		return if model:GetAttribute("RasenganHeld") == true and (string.match(key,"^Punch%d$") or key == "HeavyPunch") then technique.."Strike" else key
 	end
@@ -78,7 +93,7 @@ local function active(rig: Rig, now: number): (string, number, number)
 	if phase=="Preparing" and typeof(rasenganAt)=="number" and typeof(ready)=="number" and now>=rasenganAt and now<ready then return technique.."Prepare",rasenganAt,ready-rasenganAt end
 	if model:GetAttribute("RasenganHelper")==true then return "RasenganHelper",0,1 end
 	if model:GetAttribute("CombatState") == "Stunned" then return "Stun", now, 1 end
- local chidoriAt=model:GetAttribute("ChidoriImpactAt")
+ local chidoriAt=model:GetAttribute(if model:GetAttribute("HeroId")=="Kakashi" then "RaikiriImpactAt" else "ChidoriImpactAt")
  if typeof(chidoriAt)=="number" and now>=chidoriAt and now<chidoriAt+.52 then return "ChidoriImpact",chidoriAt,.52 end
 	local ability = model:GetAttribute("AbilityId")
 	if typeof(ability) == "string" and ability ~= "" then
@@ -91,7 +106,15 @@ local function active(rig: Rig, now: number): (string, number, number)
 	if typeof(swingAt) == "number" and now < swingAt + 0.28 then return "Punch" .. tostring(model:GetAttribute("SummonSwingStep") or 1), swingAt, 0.28 end
 	local ends, at = model:GetAttribute("CombatAttackEndsAt"), model:GetAttribute("CombatLastAttackAt")
 	if typeof(ends) == "number" and typeof(at) == "number" and now < ends then
-		return attackKey("Punch1"), at, ends - at
+		local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
+		local move = if profile then AttackRules.strike(profile.MeleeStyle, (model:GetAttribute("CombatStrikeStep") or 1) :: number) else nil
+		return attackKey(if move then move.key else "Punch1"), at, ends - at
+	end
+	local gesture=model:GetAttribute("KakashiGestureAt")
+	if model:GetAttribute("HeroId")=="Kakashi" and typeof(gesture)=="number" then
+		local id=tostring(model:GetAttribute("KakashiGesture"))
+		local duration=KakashiCasts.duration[id]
+		if duration and now<gesture+duration then return id,gesture,duration end
 	end
 	local velocity = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
  local castAt=model:GetAttribute("SasukeCastPoseAt");local castUntil=model:GetAttribute("SasukeCastPoseUntil")
@@ -162,30 +185,51 @@ function Motion.Start()
 			local key, at, duration = active(rig, now)
 			if rig.track and rig.key ~= key then rig.track:Stop(Combat.AnimationFadeTime); rig.track = nil end
 			local holding = model:GetAttribute("RasenganVisible")==true and (key=="Idle" or key=="Run")
-			local published = not holding and hasPublished(rig, key, at, duration)
+			local summoning = now < ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
+			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
+			local published = not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
 			if published then
 				for _,entry in rig.joints do entry.joint.Transform*=Reaction.Offset(model,entry.key,now) end
 				table.clear(rig.poses); continue
 			end
-			if not model:GetAttribute("HeroId") and (key == "Idle" or key == "Run") then
+			if not model:GetAttribute("HeroId") and not model:GetAttribute("KakashiLightningClone") and (key == "Idle" or key == "Run") then
 				for _, entry in rig.joints do if entry.joint.Parent then entry.joint.Transform = Reaction.Offset(model,entry.key,now) end end
 				table.clear(rig.poses); continue
 			end
-			local pose = Poses.sample(key, now, math.clamp((now - at) / math.max(0.001, duration), 0, 1))
-			if model:GetAttribute("HeroId")=="Sasuke" then pose=require(Shared.Combat.SasukePoses).sample(model,key,now,math.clamp((now-at)/math.max(.001,duration),0,1),pose) end
-			if holding then pose = Poses.holdRasengan(pose,now,tostring(model:GetAttribute("RasenganVariant"))) end
-			if (key == "RasenganPrepare" or key == "OdamaPrepare" or key == "RasenshurikenPrepare")
+			local progress=math.clamp((now-at)/math.max(.001,duration),0,1)
+			local pose = Poses.sample(key,now,progress)
+			if model:GetAttribute("HeroId")=="Nagato" then NagatoMotion.pose(model,now,pose) end
+			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose)
+			elseif kakashiAction then
+				if KakashiCasts.duration[key] then
+					local focus=model:GetAttribute("KakashiFocus")
+					local dir=if typeof(focus)=="Vector3" then rig.root.CFrame:PointToObjectSpace(focus) else Vector3.zero
+					local yaw=if dir.Magnitude>1 then math.clamp(math.atan2(-dir.X,-dir.Z),-1.25,1.25) else 0
+					local pitch=if dir.Magnitude>1 then math.clamp(math.asin(dir.Unit.Y),-.58,.58) else 0
+					pose=KakashiCasts.sample(key,progress,pose,yaw,pitch)
+				else pose=ChidoriPoses.kakashi(model,key,now,progress,pose) end
+			end
+			if holding then pose = Poses.holdRasengan(pose,now,if model:GetAttribute("RasenganVariant")=="RasenRenShuriken" then "Rasenshuriken" else tostring(model:GetAttribute("RasenganVariant"))) end
+            if model:GetAttribute("RasenganVariant")=="RasenRenShuriken" and (holding or key=="RasenshurikenPrepare") then
+                pose.RightShoulder={2.25,-.12,.9};pose.LeftShoulder={2.25,.12,-.9}
+                pose.LeftElbow={.2,0,0};pose.LeftWrist={-.1,0,.1}
+            elseif model:GetAttribute("RasenganVariant")=="Rasengan" and model:GetAttribute("RasenganSagePrepared")==true and holding then
+                pose.LeftShoulder={.65,.2,.28};pose.LeftElbow={1.25,0,0}
+            end
+			if (key == "RasenganPrepare" or key == "OdamaPrepare" or key == "RasenshurikenPrepare" or key == "SasukeCast:KirinPrepare")
 				and rig.humanoid.WalkSpeed > 0 and (rig.root.AssemblyLinearVelocity*Vector3.new(1,0,1)).Magnitude > 1.5 then
 				local run = Poses.sample("Run",now,0)
 				for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee"} do pose[joint] = run[joint] end
 			end
+			if summoning then NagatoMotion.summon(now,model:GetAttribute("SummonGestureAt") :: number,pose) end
 			local alpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
 			for _, entry in rig.joints do
 				local motor = entry.joint
 				if not motor.Parent then continue end
 				local angle = pose[entry.key]
 				local target = if angle then CFrame.Angles(angle[1], angle[2], angle[3]) else CFrame.identity
+				if entry.key=="Root" and angle and angle[4] then target=CFrame.new(0,angle[4],0)*target end
 				local current = (rig.poses[motor] or CFrame.identity):Lerp(target, alpha)
 				motor.Transform = current*Reaction.Offset(model,entry.key,now); rig.poses[motor] = current
 			end

@@ -32,6 +32,7 @@ local ok,err=xpcall(function()
  local function cast(id,target)Dev.Execute(p,"refresh");return A.TryCast(p,id,1,now(),target)end
  check("bind requires adult summon",not cast("AodaBind",enemy))
  check("Aoda summoned",cast("Aoda",r.Position+Vector3.new(8,0,0)))
+ waitFor(function()return Summons.Get(m)~=nil end,3)
  local snake=Summons.Get(m);snake.attackAt=now()+10000;snake.poisonAt=now()+10000;snake.root.CFrame=ally.PrimaryPart.CFrame
  check("adult health",snake.h.MaxHealth==1500);check("adult source attack",snake.damage==101)
  check("adult armor fifteen",snake.model:GetAttribute("SummonArmor")==15)
@@ -59,10 +60,13 @@ local ok,err=xpcall(function()
  task.wait(.5);snake.constrictAt=0;snake.root.CFrame=ally.PrimaryPart.CFrame
  check("guard before despawn",cast("AodaBind",ally));Summons.Reset()
  check("despawn removes protection",math.abs(D.Apply(enemy,ally.Humanoid,100)-100)<.001)
- check("young Aoda spawn",Summons.Spawn(m,p,1,r.Position+Vector3.new(8,0,0)))
+ check("young Aoda spawn",Summons.Spawn(m,p,1,r.Position+Vector3.new(8,0,0),A.Visual,function() return p.Character==m end))
+ waitFor(function()return Summons.Get(m)~=nil end,3)
  snake=Summons.Get(m);check("young cannot constrict",not cast("AodaBind",enemy));check("young health and attack",snake.h.MaxHealth==500 and snake.damage==41)
  check("young armor ten",snake.model:GetAttribute("SummonArmor")==10);Summons.Reset()
- check("adult respawn",cast("Aoda",r.Position+Vector3.new(8,0,0)));snake=Summons.Get(m);snake.attackAt=now()+10000
+ check("adult respawn",cast("Aoda",r.Position+Vector3.new(8,0,0)))
+ waitFor(function()return Summons.Get(m)~=nil end,3)
+ snake=Summons.Get(m);snake.attackAt=now()+10000
  snake.root.CFrame=r.CFrame*CFrame.new(3,0,0);check("self guard command",cast("AodaGuardSelf"));check("self guard active",(m:GetAttribute("AodaGuardUntil") or 0)>now());Summons.Reset()
  local visuals={};connection=A.Visual.Event:Connect(function(e)table.insert(visuals,e)end)
  local function latest(id)for i=#visuals,1,-1 do if visuals[i].id==id then return visuals[i]end end end

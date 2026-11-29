@@ -82,7 +82,7 @@ function Module.configure(config: Configuration)
 			expiresAt = now + config.Lifetime, outgoingMultiplier = config.OutgoingMultiplier,
 			incomingMultiplier = config.IncomingMultiplier, hasPayload = heldRasengan }
 		state.clones[clone.id] = clone
-		burst.remaining -= 1; burst.nextAt = now + config.SpawnInterval
+		burst.remaining -= 1; burst.nextAt += config.SpawnInterval
 		if burst.remaining == 0 then state.burst = nil end
 		return clone
 	end

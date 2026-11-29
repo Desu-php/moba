@@ -1,6 +1,7 @@
 --!strict
 -- Server messages supply centres, radii, endpoints and timestamps. No client damage.
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
+local FireRules=require(Shared.Abilities.SasukeFireRules)
 local Rules=require(Shared.Abilities.SasukePresentation)
 local Flame=require(script.Parent.SasukeFlameFX)
 local FireCast=require(script.Parent.SasukeFireCastFX)
@@ -104,30 +105,16 @@ function FX.Avatar(model:Model,now:number)
   local f=Instance.new("Folder");f.Name="SusanooAura";f.Parent=parent
   e={folder=f,wisps={},boundary={}};avatars[model]=e
   for _=1,10 do table.insert(e.wisps,ball(f,"ChakraFlare",Vector3.new(.3,2,.3),root.Position,violet,.7)) end
-  e.blade=make(f,"ChakraBlade",Vector3.one,CFrame.new(root.Position),violet,.4)
-  e.core=make(f,"BladeCore",Vector3.one,CFrame.new(root.Position),Color3.fromRGB(213,177,255),.35)
   for _=1,5 do table.insert(e.boundary,make(f,"AttackFootprint",Vector3.one,CFrame.new(root.Position),violet,1)) end
  end
  local at=(model:GetAttribute("CombatLastAttackAt") or 0) :: number
  local ends=(model:GetAttribute("CombatAttackEndsAt") or 0) :: number
- local hit=(model:GetAttribute("CombatAttackHitAt") or 0) :: number
  local duration=math.max(.001,ends-at);local phase=(now-at)/duration
- local swing=Rules.susanooSwing(phase,(hit-at)/duration)
  local rise=math.clamp((now-((model:GetAttribute("SusanooFormAt") or now) :: number))/.7,0,1)
  for i,p in e.wisps do local a=i*2.399+now*.8;local radius=if form>=3 then 4 else 2.3
   p.Position=root.Position+Vector3.new(math.cos(a)*radius,((now*.6+i*.13)%1)*(if form>=3 then 13 else 4)*rise-1,math.sin(a)*radius)
   p.Size=Vector3.new(.22,if form>=3 then 3 else 1.4,.22);p.Transparency=.65+.2*math.sin(now*2+i)^2
  end
- local appearance=model:FindFirstChild("DisplayedHeroAppearance");local hand=if appearance then appearance:FindFirstChild("Rarm2") else nil
- local show=form>=3 and hand and hand:IsA("BasePart")
- if show and hand and hand:IsA("BasePart") then
-  local from=hand.Position
-  local rest=from+root.CFrame.LookVector*6
-  local contact=root.CFrame:PointToWorldSpace(Vector3.new(0,.4,-14))
-  local tip=rest:Lerp(contact,swing);local cf=CFrame.lookAt((from+tip)/2,tip);local length=(tip-from).Magnitude
-  e.blade.CFrame=cf;e.blade.Size=Vector3.new(.4,.8,length);e.blade.Transparency=.45
-  e.core.CFrame=cf;e.core.Size=Vector3.new(.12,.3,length);e.core.Transparency=.35
- else e.blade.Transparency=1;e.core.Transparency=1 end
  -- Clip the box by the same forward-angle requirement as server target selection.
  local profile=Combat.Profiles.SasukeSusanoo
  local half=profile.HitboxSize.X/2;local depth=profile.HitboxSize.Z
@@ -142,6 +129,14 @@ function FX.Avatar(model:Model,now:number)
 end
 function FX.Message(m:any):boolean
  if FireCast.Message(m,parent) then return true end
+ if m.id=="NagashiEnd" then
+  for i=#active,1,-1 do local e=active[i];if e.id=="Nagashi" and e.caster==m.character then e.folder:Destroy();table.remove(active,i) end end
+  return true
+ end
+ if m.id=="KirinPrepareEnd" then
+  for i=#active,1,-1 do local e=active[i];if e.id=="KirinPrepare" and e.caster==m.character then e.folder:Destroy();table.remove(active,i) end end
+  return true
+ end
  if m.id=="KirinCancel" or m.id=="EntonCancel" then
   for i=#active,1,-1 do local e=active[i]
    if e.caster==m.character and (e.id=="KirinWarning" or e.id=="Kirin" or e.id=="EntonGather" or e.id=="EntonComboWarning" or e.id=="EntonCombo") then e.folder:Destroy();table.remove(active,i) end
@@ -218,7 +213,15 @@ function FX.Message(m:any):boolean
    local light=Instance.new("PointLight");light.Range=math.min(24,r*2);light.Brightness=3;light.Color=tint;light.Parent=e.flash
   end
  elseif e.id=="KirinPrepare" then
-  e.rising=ball(f,"SkyFire",Vector3.one*1.8,e.point+Vector3.new(0,2,0),fire,1);Flame.Attach(e.rising,1.7,false,true);Flame.Light(e.rising,1.7,false)
+  e.skyShots={}
+  local root=if e.caster then e.caster:FindFirstChild("HumanoidRootPart") else nil
+  local forward=if root and root:IsA("BasePart") then root.CFrame.LookVector else -Vector3.zAxis
+  for i,at in FireRules.KirinShots do
+   local part=ball(f,"SkyFire"..i,Vector3.one*1.8,e.point,fire,1)
+   local layers=Flame.Attach(part,2.3,false,true);for _,v in layers do v.Enabled=false end
+   local light=Flame.Light(part,2.3,false);light.Enabled=false
+   table.insert(e.skyShots,{part=part,at=at,dir=(Vector3.yAxis*.92+forward*.38+Vector3.new((i-2.5)*.06,0,0)).Unit,layers=layers,light=light})
+  end
   for i=1,4 do table.insert(e.clouds,ball(f,"GatheringCloud",Vector3.new(8,2,6),e.point+Vector3.new(math.sin(i*2)*7,24,math.cos(i*2)*7),Color3.fromRGB(45,54,73),.7)) end
  elseif e.id=="Projectile" then
   local black=(e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow")
@@ -312,11 +315,16 @@ function FX.Update(now:number)
     local pos=e.point+Vector3.new(math.cos(a)*radial,1,math.sin(a)*radial);p.CFrame=CFrame.lookAt(pos,e.point);p.Transparency=.3+.5*t
    end
   elseif e.id=="KirinPrepare" then
-   local pos=e.point+Vector3.new(0,2+25*math.min(1,t*3),0)
-   e.rising.CFrame=CFrame.lookAt(pos,pos+Vector3.yAxis);e.rising.Transparency=1
-   for _,v in e.rising:GetChildren() do
-    if v:IsA("ParticleEmitter") then v.Enabled=t<.65
-    elseif v:IsA("PointLight") then v.Brightness=1.5*(1-t) end
+   local head=if e.caster then e.caster:FindFirstChild("Head") else nil
+   for _,shot in e.skyShots do
+    local age=now-e.at-shot.at;local flying=age>=0 and age<FireRules.KirinFlight
+    if age>=0 and not shot.origin then shot.origin=if head and head:IsA("BasePart") then head.Position+shot.dir*.65 else e.point+Vector3.yAxis*2 end
+    local origin=shot.origin or e.point
+    local pos=origin+shot.dir*(math.clamp(age/FireRules.KirinFlight,0,1)*32)
+    shot.part.CFrame=CFrame.lookAt(pos,pos+shot.dir)
+    shot.part.Transparency=if flying then .25 else 1
+    for _,v in shot.layers do v.Enabled=flying end
+    shot.light.Enabled=flying
    end
   elseif e.id=="Projectile" then
    local delay=e.extra.delay or 0;t=math.clamp((now-e.at-delay)/math.max(.01,e.duration-delay),0,1)

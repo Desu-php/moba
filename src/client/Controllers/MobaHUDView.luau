@@ -52,7 +52,8 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  local frames: {[string]: CFrame}={Head=CFrame.new(0,headY,0),UpperTorso=CFrame.identity,
   LowerTorso=CFrame.new(0,-1,0),LeftUpperArm=CFrame.new(-1.5,.1,0),RightUpperArm=CFrame.new(1.5,.1,0)}
  local kurama=costume:GetAttribute("AppearanceForm")=="Kurama"
- if kurama then frames.HumanoidRootPart=CFrame.identity end
+ local complete=source:GetAttribute("HeroId")=="Sasuke" and ((source:GetAttribute("SusanooForm") or 0) :: number)>=3
+ if kurama or complete then frames.HumanoidRootPart=CFrame.identity end
  local function visualClone(original: BasePart, frame: CFrame): BasePart
   local part=original:Clone()
   local target=original:GetAttribute("AppearanceTransparency")
@@ -81,6 +82,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  local world=Instance.new("WorldModel");copy.Parent=world
  local camera=Instance.new("Camera");camera.FieldOfView=35
  camera.CFrame=CFrame.lookAt(Vector3.new(0,headY+.3,-4.8),Vector3.new(0,headY-.25,0))
+ if complete then camera.CFrame=CFrame.lookAt(Vector3.new(0,14.3,-7),Vector3.new(0,13.8,0)) end
  if kurama then
   -- Frame the fox's face, rather than the invisible humanoid head inside its body.
   local config=require(game:GetService("ReplicatedStorage").Shared.Config.KuramaAvatarConfig)

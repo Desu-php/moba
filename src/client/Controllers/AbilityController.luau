@@ -6,22 +6,33 @@ local Gui = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.AbilityConfig)
+local Kakashi=require(Shared.Abilities.KakashiDefinitions)
+local Nagato=require(Shared.Abilities.NagatoDefinitions)
 local Sasuke=require(Shared.Abilities.SasukeDefinitions)
 local SasukeRules=require(Shared.Abilities.SasukeRules)
+local Kit=require(Shared.Abilities.SimpleAbilityKit)
 local VFX = require(script.Parent.AbilityVFXController)
 local Rounds = require(script.Parent.RoundController)
 local Gama=require(Shared.Abilities.GamakichiState)
+local KcmRasengan=require(Shared.Abilities.KcmRasenganRules)
+local Extras=require(Shared.Abilities.NarutoExtraCatalog)
 local Targeting=require(script.Parent.AbilityTargeting)
 local Feedback=require(script.Parent.VFXController)
 local quickKey: Enum.KeyCode? = nil
 local UpgradeQueue=require(Shared.Abilities.RasenganUpgradeQueue)
+local QuickRules=require(Shared.Abilities.RasenganQuickCast)
+type QuickPlan={model:Model,wanted:string,steps:{string},awaiting:string?,castId:number,at:number,sentAt:number,sage:boolean,kcm:boolean}
+local quickPlan:QuickPlan?=nil
 local upgrades: UpgradeQueue.State? = nil
 local upgradeCharacter: Model? = nil
 local pendingAbility: string? = nil
 local function clearUpgrades()
+ quickPlan=nil
  if upgrades then UpgradeQueue.clear(upgrades) end
  upgrades=nil; upgradeCharacter=nil
 end
+local SageRules=require(game.ReplicatedStorage.Shared.Abilities.SageRasenganRules)
+local Pointer=require(script.Parent.AbilityPointerInput)
 local Controller = { Changed = Instance.new("BindableEvent") }
 local remote: RemoteEvent? = nil
 local serial, pendingId, pendingAt = 0, 0, 0
@@ -48,17 +59,32 @@ function Controller.ClearCooldownCorrections()
 end
 local function sasukeContinuation(id:string):boolean
  local m=Players.LocalPlayer.Character;if not m or m:GetAttribute("HeroId")~="Sasuke" then return false end
- return (id=="Amaterasu" and ((m:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow()) or (id=="Garuda" and m:GetAttribute("GarudaActive")==true) or (id=="Sharingan" and ((m:GetAttribute("SasukeMode") or 0) :: number)>0) or (id=="SusanooRibs" and m:GetAttribute("SusanooForm")==1) or (id=="Amenotejikara" and ((m:GetAttribute("AmenotejikaraSelectingUntil") or 0) :: number)>workspace:GetServerTimeNow())
+ return (id=="ChidoriNagashi" and ((m:GetAttribute("NagashiUntil") or 0) :: number)>workspace:GetServerTimeNow()) or (id=="Amaterasu" and ((m:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow()) or (id=="Sharingan" and ((m:GetAttribute("SasukeMode") or 0) :: number)>0) or (id=="SusanooRibs" and m:GetAttribute("SusanooForm")==1) or (id=="Amenotejikara" and ((m:GetAttribute("AmenotejikaraSelectingUntil") or 0) :: number)>workspace:GetServerTimeNow())
+end
+function Controller.Cooldown(id: string): (number,number)
+ if id=="CloneShuriken" or id=="KuramaCloneCombo" then id="ShadowClones" end
+ if sasukeContinuation(id) then return 0,0 end
+ id=Nagato.cooldownKey(id)
+ if Sasuke.Spells[id] then id=Sasuke.cooldownKey(id) end
+ id=KcmRasengan.cooldownKey(id)
+ if id=="ShadowSleep" then id="ShadowClones" elseif id=="MeditationCast" then id="SageMode" end
+	if RunService:IsStudio() and Players.LocalPlayer:GetAttribute("DeveloperNoCooldown")==true then return 0,0 end
+	local model = Players.LocalPlayer.Character; if not model then return 0,0 end
+	local deadline = model:GetAttribute("Ready_" .. id)
+	if id=="RinneRebirth" and Players.LocalPlayer:GetAttribute("NarakaRound")==model:GetAttribute("RoundId") then deadline=Players.LocalPlayer:GetAttribute("NarakaRebirthReady") end
+	local now=workspace:GetServerTimeNow()
+	local replicated=if typeof(deadline)=="number" then deadline else 0
+	local finish=math.max(replicated,if correctionModel==model and now<correctionUntil then corrections[id] or 0 else 0)
+	local left=finish-now
+	if left<=0 then return 0,0 end
+	if id=="RinneRebirth" then return left,Nagato.Spells.RinneRebirth.cd end
+	local start=model:GetAttribute("CooldownStart_"..id)
+	if finish>replicated or typeof(start)~="number" then start=if pendingAt>0 and now-pendingAt<1.5 then pendingAt else now end
+	return left,math.max(left,finish-(start :: number))
 end
 function Controller.Remaining(id: string): number
- if sasukeContinuation(id) then return 0 end
- if Sasuke.Spells[id] then id=Sasuke.cooldownKey(id) end
- if id=="ShadowSleep" then id="ShadowClones" elseif id=="MeditationCast" then id="SageMode" end
-	if RunService:IsStudio() and Players.LocalPlayer:GetAttribute("DeveloperNoCooldown")==true then return 0 end
-	local model = Players.LocalPlayer.Character; if not model then return 0 end
-	local deadline = model:GetAttribute("Ready_" .. id)
-	return math.max(0, math.max(if typeof(deadline) == "number" then deadline else 0,
-		if correctionModel == model and workspace:GetServerTimeNow() < correctionUntil then corrections[id] or 0 else 0) - workspace:GetServerTimeNow())
+	local remaining=Controller.Cooldown(id)
+	return remaining
 end
 function Controller.Unavailable(summonOrder: boolean?): string?
 	local player = Players.LocalPlayer; local model = player.Character
@@ -80,57 +106,139 @@ function Controller.Unavailable(summonOrder: boolean?): string?
 	return nil
 end
 function Controller.Cost(id: string): number
+ local k=Kakashi.Spells[id]
+ if k then
+  local p=Players.LocalPlayer
+  local state=p:FindFirstChild("HeroState")
+  return Kakashi.cost(k,if state then (state:GetAttribute("Rank_"..k.line) or 0) :: number else 0,p.Character~=nil and p.Character:GetAttribute("KakashiEyeActive")==true)
+ end
+ local spell=Nagato.Spells[id]
+ if spell then
+  local state=Players.LocalPlayer:FindFirstChild("HeroState")
+  return Nagato.cost(spell,if state then (state:GetAttribute("Rank_"..spell.line) or 0) :: number else 0)
+ end
+ if Extras[id] then return Extras[id].mana end
+ if id=="KuramaBomb" then return 300 end
  if id=="Amaterasu" and sasukeContinuation(id) then return 0 end
  if sasukeContinuation(id) then return 0 end
- if Sasuke.Spells[id] then local state=Players.LocalPlayer:FindFirstChild("HeroState");return Sasuke.cost(id,if state then (state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number else 0) end
+ if Sasuke.Spells[id] then
+  local player=Players.LocalPlayer;local state=player:FindFirstChild("HeroState")
+  local cost=Sasuke.cost(id,if state then (state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number else 0)
+  if id=="CompleteSusanoo" and player.Character then cost+=((player.Character:GetAttribute("MaxMana") or 0) :: number)*.25 end
+  return math.ceil(cost)
+ end
  if id=="MeditationCast" then id="SageMode" end
  local state=Players.LocalPlayer:FindFirstChild("HeroState")
- return if id=="RikudoHY" or id=="RikudoHZ" then 1800 elseif id=="KcmDash" then 100 elseif id=="Odama" or id=="Rasenshuriken" or id=="ShadowSleep" then 200 elseif id=="SageMode" then 25 elseif id == "Rasengan" then 100 elseif id == "ShadowClones" then 200 elseif id=="Gamakichi" then Gama.rank(if state then (state:GetAttribute("Rank_Gamakichi") or 0) :: number else 0) or 0 else 0
+ return if SageRules.Costs[id] then SageRules.Costs[id] elseif id=="RikudoHY" or id=="RikudoHZ" then 1800 elseif id=="KcmDash" then 100 elseif id=="Odama" or id=="Rasenshuriken" or id=="ShadowSleep" then 200 elseif id=="SageMode" then 25 elseif id == "Rasengan" then 100 elseif id == "ShadowClones" then 200 elseif id=="Gamakichi" then Gama.rank(if state then (state:GetAttribute("Rank_Gamakichi") or 0) :: number else 0) or 0 else 0
 end
 function Controller.AbilityUnavailable(id: string): string?
+ local kakashi=Kakashi.Spells[id]
+ if kakashi then
+  local common=Controller.Unavailable()
+  if common then return common end
+  local player=Players.LocalPlayer
+  if player:GetAttribute("HeroId")~="Kakashi" then return "Другой герой" end
+  local state=player:FindFirstChild("HeroState")
+  local rank=if state then (state:GetAttribute("Rank_"..kakashi.line) or 0) :: number else 0
+  if rank<kakashi.minRank then return "Нужен ранг "..kakashi.minRank.." (ур. "..Kakashi.Levels[kakashi.line][kakashi.minRank]..")" end
+  local c=player.Character
+  if not c then return "Нет героя" end
+  if c:GetAttribute("KakashiDimension") then return "В измерении Камуи" end
+  local now=workspace:GetServerTimeNow()
+  local reason=Kakashi.gate(id,c:GetAttribute("KakashiEyeActive")==true,c:GetAttribute("KakashiMangekyoActive")==true,((c:GetAttribute("RaikiriUntil") or 0) :: number)>now,c:GetAttribute("KakashiBuried")==true)
+  if reason then return reason end
+  if ((c:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
+  return nil
+ end
+ local spell=Nagato.Spells[id]
+ if spell then
+  local common=Controller.Unavailable()
+  if common then return common end
+  local player=Players.LocalPlayer
+  local state=player:FindFirstChild("HeroState")
+  if player:GetAttribute("HeroId")~="Nagato" then return "Другой герой" end
+  if not state or ((state:GetAttribute("Rank_"..spell.line) or 0) :: number)<(spell.minRank or 1) then return "Нужен ранг "..(spell.minRank or 1) end
+  if id=="ReceiverThrow" and player.Character and ((player.Character:GetAttribute("ReceiverThrowUntil") or 0) :: number)<=workspace:GetServerTimeNow() then return "Сначала активируйте стойку Куройбо" end
+  if id=="KyuinCancel" and player.Character and ((player.Character:GetAttribute("KyuinUntil") or 0) :: number)<=workspace:GetServerTimeNow() then return "Кьюин не активен" end
+  if player.Character and ((player.Character:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
+  return nil
+ end
  if Sasuke.Spells[id] then
-  local common=Controller.Unavailable(id=="SasukeModeOff");if common then return common end
+  local cancelNagashi=id=="ChidoriNagashi" and sasukeContinuation(id)
+  local common=Controller.Unavailable(id=="SasukeModeOff" or id=="SusanooEnd" or cancelNagashi);if common then return common end
+  if cancelNagashi then return nil end
   local player=Players.LocalPlayer;local m=player.Character;local state=player:FindFirstChild("HeroState")
   if player:GetAttribute("HeroId")~="Sasuke" or not m or not state then return "Другой герой" end
   local function n(key:string):number return (m:GetAttribute(key) or 0) :: number end
-  local reason=SasukeRules.reason(id,{rank=(state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number,mode=n("SasukeMode"),held=m:GetAttribute("ChidoriHeld")==true,readyAt=n("ChidoriReadyAt"),now=workspace:GetServerTimeNow(),form=n("SusanooForm"),kirinAt=n("KirinReadyAt"),kirinUntil=n("KirinUntil"),spheres=n("ChibakuCount"),beasts=n("SasukeBijuu"),garuda=m:GetAttribute("GarudaActive")==true})
+  if not Kit.allowed("Sasuke",id,n("SusanooForm")) then return "Недоступно в этой форме" end
+  local reason=SasukeRules.reason(id,{rank=(state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number,mode=n("SasukeMode"),held=m:GetAttribute("ChidoriHeld")==true,readyAt=n("ChidoriReadyAt"),now=workspace:GetServerTimeNow(),form=n("SusanooForm"),kirinAt=n("KirinReadyAt"),kirinUntil=n("KirinUntil"),spheres=n("ChibakuCount"),beasts=n("SasukeBijuu")})
   if reason then return reason end
+  if id~="SusanooEnd" and n("SasukeCastUntil")>workspace:GetServerTimeNow() then return "Подготовка техники" end
   if n("SasukeFireUntil")>workspace:GetServerTimeNow() and id~="SasukeModeOff" then return "Техника огня: движение прервёт её" end
   if id=="ChakraAbsorb" then return "На поле пока нет источников чакры хвостатых" end
   if n("Mana")<Controller.Cost(id) and id~="SasukeModeOff" then return "Недостаточно чакры" end
   return nil
  end
+ if not Kit.allowed(tostring(Players.LocalPlayer:GetAttribute("HeroId")),id) then return "Недоступно в этом наборе" end
  if id=="MeditationCast" then return Controller.AbilityUnavailable("SageMode") end
 	if not (Config.PrototypeEnabled :: { [string]: boolean })[id] then return "В разработке" end
-	local unavailable = Controller.Unavailable(id=="CloneCommand" or id=="KcmCancel" or id=="GamakichiOil" or id=="GamakichiChop"); if unavailable then return unavailable end
+	local unavailable = Controller.Unavailable(id=="KuramaHeadBomb" or id=="ChakraCloakCancel" or id=="CloneCommand" or id=="KcmCancel" or id=="GamakichiOil" or id=="GamakichiChop"); if unavailable then return unavailable end
 	local player = Players.LocalPlayer; local model = player.Character; if not model then return "Недоступно" end
 	if (id=="RikudoHY" or id=="RikudoHZ") and model:GetAttribute("RikudoRangedGranted")~=true then return "Нужен активный Рикудо" end
+ if id=="KuramaBomb" and model:GetAttribute("KuramaActive")~=true then return "Нужна полная форма Курамы" end
+ if ((model:GetAttribute("KuramaBombPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Подготовка Бомбы хвостатого" end
+ if id~="KuramaHeadBomb" and id~="ChakraCloakCancel" and (((model:GetAttribute("NarutoComboPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow() or ((model:GetAttribute("NarutoExtraPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow()) then return "Подготовка техники" end
+ local extra=Extras[id]
+ if extra then
+  local now=workspace:GetServerTimeNow();local variant=tostring(model:GetAttribute("RasenganVariant") or "")
+  local kcm=model:GetAttribute("KcmActive")==true;local rank=(model:GetAttribute("KcmRank") or 0) :: number
+  if extra.chakra>((model:GetAttribute("KuramaChakra") or 0) :: number) then return "Недостаточно чакры Курамы" end
+  if id=="MiniRasenshuriken" and (not kcm or (variant~="Rasengan" and variant~="KcmRasenganBook" and variant~="PlanetaryRasengan")) then return "KCM → подготовьте ветку Расенгана" end
+  if id=="RasenshurikenEnlarge" and (variant~="Rasenshuriken" or model:GetAttribute("RasenganPhase")~="Holding" or ((model:GetAttribute("RasenshurikenUpgradeBase") or 0) :: number)>0) then return "Нужен готовый обычный Расенсюрикен" end
+  if id=="PlanetaryRasenganAim" and (not kcm or variant~="PlanetaryRasengan" or model:GetAttribute("RasenganPhase")~="Holding") then return "Подготовьте планетарный Расенган в KCM" end
+  if id=="CloneShuriken" and (model:GetAttribute("SageTechniquesReady")~=true or (variant~="Rasenshuriken" and variant~="RasenRenShuriken")) then return "Нужен Расенсюрикен и готовность техник мудреца" end
+  if (id=="KuramaCloneCombo" or id=="KuramaThreeHead") and model:GetAttribute("KuramaActive")~=true then return "Нужна полная Курама" end
+  if id=="KuramaThreeHead" and (((model:GetAttribute("MeditationCloneCount") or 0) :: number)<2 or model:GetAttribute("KuramaThreeHeadActive")==true) then return "Курама → 4 → E: подготовьте двух медитирующих клонов" end
+  if (id=="ChakraCloak" or id=="KuramaHead" or id=="KuramaHeadBomb") and (not kcm or rank<2) then return "Нужен KCM II" end
+  if id=="KuramaHeadBomb" and ((model:GetAttribute("KuramaHeadReadyUntil") or 0) :: number)<=now then return "Нажмите H повторно сразу после призыва головы" end
+ end
  local state = player:FindFirstChild("HeroState"); local level = if state then state:GetAttribute("Level") else nil
  local line=if id=="KcmDash" or id=="KcmCancel" then "KCM" elseif id=="MeditationToggle" or id=="MeditationRecall" then "SageMode" elseif id=="CloneCommand" then "ShadowClones" elseif id=="GamakichiOil" or id=="GamakichiChop" then "Gamakichi" else id
  if (id=="KCM" or id=="KcmDash" or id=="KcmCancel" or id=="GamakichiOil" or id=="GamakichiChop" or id=="Rasengan" or id=="ShadowClones" or id=="Gamakichi" or id=="SageMode" or id=="MeditationToggle" or id=="MeditationRecall" or id=="CloneCommand") and (not state or (if id=="CloneCommand" then math.max((state:GetAttribute("Rank_ShadowClones") or 0) :: number,(state:GetAttribute("Rank_Gamakichi") or 0) :: number) else ((state:GetAttribute("Rank_"..line) or 0) :: number))<1) then return "Не изучено" end
 	if id == "Rasengan" and (typeof(level) ~= "number" or level < 4) then return "С уровня 4" end
 	if id=="MeditationRecall" and (model:GetAttribute("MeditationCloneCount") or 0)==0 then return "Нет медитирующих клонов" end
-	if id=="Odama" or id=="Rasenshuriken" then
-  if model:GetAttribute("KcmActive")==true or model:GetAttribute("KuramaActive")==true or (model:GetAttribute("SagePhase")~=nil and model:GetAttribute("SagePhase")~="" and model:GetAttribute("SagePhase")~="Active") then return "Нужна обычная форма или готовый режим мудреца" end
+	if KcmRasengan.isBranch(id) then
+  if model:GetAttribute("KcmRasenganGranted")~=true then return "Нужен KCM I или II" end
+  if not KcmRasengan.allowed(id,tostring(model:GetAttribute("RasenganVariant")),tostring(model:GetAttribute("RasenganPhase")),workspace:GetServerTimeNow(),(model:GetAttribute("RasenganReadyAt") or 0) :: number,(model:GetAttribute("RasenganExpiresAt") or 0) :: number) then return "Сначала сформируйте Расенган в KCM" end
+ end
+ if SageRules.isBranch(id) then
+  local now=workspace:GetServerTimeNow()
+  if not SageRules.allowed(id,tostring(model:GetAttribute("RasenganVariant")),tostring(model:GetAttribute("RasenganPhase")),now,(model:GetAttribute("RasenganReadyAt") or 0) :: number,(model:GetAttribute("RasenganExpiresAt") or 0) :: number,if typeof(level)=="number" then level else 0,model:GetAttribute("SageTechniquesReady")==true) then
+   return if id=="ChoOdama" then "Мудрец, уровень 16 → 1 → E → готовая Одама" elseif id=="SageRasenganStrike" then "Мудрец → 1 → Q → готовый Расенган" else "Мудрец → 1 → R или G"
+  end
+  if id=="SageRasenganStrike" and model:GetAttribute("RasenganSagePrepared")~=true then return "Нужен Расенган, подготовленный в режиме мудреца" end
+ end
+ if id=="Odama" or id=="Rasenshuriken" then
+  if (model:GetAttribute("KcmActive")==true and model:GetAttribute("KcmRasenganGranted")~=true) or model:GetAttribute("KuramaActive")==true or (model:GetAttribute("SagePhase")~=nil and model:GetAttribute("SagePhase")~="" and model:GetAttribute("SagePhase")~="Active") then return "Нужна обычная форма или готовый режим мудреца" end
   local rank=if state then (state:GetAttribute("Rank_Rasengan") or 0) :: number else 0
   local untilAt=(model:GetAttribute("RasenganVariantUntil") or 0) :: number
   local wanted=if id=="Odama" or model:GetAttribute("RasenganVariant")=="Rasengan" then "Rasengan" else "Odama"
   if rank<(if id=="Odama" then 2 else 3) then return if id=="Odama" then "Нужен II ранг Расенгана" else "Нужен III ранг Расенгана" end
-  if model:GetAttribute("RasenganVariant")~=wanted then return if id=="Odama" then "Сначала Q — Расенган" else "Сначала Q — Расенган" end
+  if model:GetAttribute("RasenganVariant")~=wanted and not (wanted=="Odama" and model:GetAttribute("RasenganVariant")=="KcmRasenganBook") then return if id=="Odama" then "Сначала 1 → Q — Расенган" else "Сначала Q — Расенган" end
   if untilAt<=workspace:GetServerTimeNow() then return "Окно усиления закрыто" end
  end
- if id=="RasenshurikenThrow" and (model:GetAttribute("SagePhase")~="Active" or model:GetAttribute("SageTechniquesReady")~=true or model:GetAttribute("RasenganVariant")~="Rasenshuriken" or model:GetAttribute("RasenganPhase")~="Holding") then return "Мудрец → Q → X → дождитесь формирования" end
+ if id=="RasenshurikenThrow" and (not SageRules.isShuriken(tostring(model:GetAttribute("RasenganVariant"))) or model:GetAttribute("RasenganPhase")~="Holding") then return "1 → R — подготовьте Расенсюрикен" end
  if id=="ShadowSleep" and (not state or ((state:GetAttribute("Rank_ShadowClones") or 0) :: number)<2) then return "Нужен II ранг клонов" end
 	if id=="KuramaForm" then
   if typeof(level)~="number" or level<21 then return "Курама с уровня 21" end
-  if model:GetAttribute("KcmActive")==true then return "Сначала выйдите из KCM / Рикудо: C → V" end
+  if model:GetAttribute("KcmActive")==true then return "Сначала выйдите из KCM: 5 → Q" end
   if model:GetAttribute("KuramaLocked")==true then return "Форма Курамы уже действует" end
   if ((model:GetAttribute("KuramaChakra") or 0) :: number)<2500 then return "Нужно 2500 чакры Курамы" end
  end
  local kcm=model:GetAttribute("KcmActive")==true
  if id=="KCM" and not kcm and state and state:GetAttribute("Rank_KCM")==3 and model:GetAttribute("HagoromoUnlocked")~=true then return "Для Рикудо нужен дар Хагоромо" end
  if id=="KCM" and model:GetAttribute("KcmAllowed")~=true then
-  if kcm then return "Режим уже действует • C → V — выйти" end
+  if kcm then return "Режим уже действует • 5 → Q — выйти" end
   return "Сначала завершите текущий режим"
  end
  if id=="KCM" and ((model:GetAttribute("KuramaChakra") or 0) :: number)<200 then return "Нужно 200 чакры Курамы" end
@@ -141,6 +249,7 @@ function Controller.AbilityUnavailable(id: string): string?
 
  local mana = model:GetAttribute("Mana")
  if id=="SageMode" and model:GetAttribute("SagePhase")~="" and model:GetAttribute("SagePhase")~=nil then return "Режим уже действует" end
+ if id=="SageMode" and model:GetAttribute("RasenganHeld")==true then return "Сначала используйте заряд Расенгана" end
  if id=="SageMode" and model:GetAttribute("RikudoActive")==true then return "В Рикудо нельзя заново включить режим мудреца" end
  local cost = Controller.Cost(id)
 	if cost > 0 and (typeof(mana) ~= "number" or mana < cost) then return "Недостаточно маны" end
@@ -202,7 +311,7 @@ local function queueUpgrade(id: string): boolean
  if unavailable=="Ожидание ответа" and pendingAbility~="Rasengan" and pendingAbility~="Odama" and pendingAbility~="Rasenshuriken" then
   return reject(unavailable)
  end
- if model:GetAttribute("KcmActive")==true or model:GetAttribute("KuramaActive")==true
+ if (model:GetAttribute("KcmActive")==true and model:GetAttribute("KcmRasenganGranted")~=true) or model:GetAttribute("KuramaActive")==true
   or (model:GetAttribute("SagePhase")~=nil and model:GetAttribute("SagePhase")~="" and model:GetAttribute("SagePhase")~="Active") then
   clearUpgrades(); return reject("Нужна обычная форма или готовый режим мудреца")
  end
@@ -215,7 +324,7 @@ local function queueUpgrade(id: string): boolean
  if Controller.Remaining(id)>0 then return reject("Способность восстанавливается") end
  if ((model:GetAttribute("Mana") or 0) :: number)<200 then return reject("Для усиления нужно ещё 200 чакры") end
  if not queue or queue.closed or upgradeCharacter~=model then
-  local variant=model:GetAttribute("RasenganVariant")
+  local variant=model:GetAttribute("RasenganVariant");if variant=="KcmRasenganBook" then variant="Odama" end
   if variant~="Rasengan" and variant~="Odama" then return reject(if id=="Odama" then "Сначала Q — Расенган" else "Сначала Q — Расенган") end
   queue=UpgradeQueue.new((model:GetAttribute("NarutoCastId") or 0) :: number,variant,
    (model:GetAttribute("RasenganVariantUntil") or 0) :: number,nil)
@@ -227,6 +336,11 @@ local function queueUpgrade(id: string): boolean
  lastReason=""; Controller.Changed:Fire(); return true
 end
 function Controller.TryCast(id: string, selectedTarget: any): boolean
+ if id=="KuramaHeadBomb" and selectedTarget==nil then
+  local target,reason=Targeting.Evaluate(id)
+  if reason then return reject(reason) end
+  return dispatch(id,target)
+ end
  if id=="Odama" or id=="Rasenshuriken" then return queueUpgrade(id) end
  local ok=dispatch(id,selectedTarget)
  if ok then
@@ -241,15 +355,99 @@ function Controller.TryCast(id: string, selectedTarget: any): boolean
  end
  return ok
 end
+function Controller.QuickStatus(wanted:string):(string?,number,number,number)
+ local p=Players.LocalPlayer;local m=p.Character
+ if not m then return "Недоступно",0,0,0 end
+ local state=p:FindFirstChild("HeroState");local rank=if state then (state:GetAttribute("Rank_Rasengan") or 0) :: number else 0
+ local minimum=if wanted=="Rasengan" then 1 elseif wanted=="Odama" then 2 else 3
+ if rank<minimum then return "Нужен ранг "..minimum.." Расенгана",0,0,0 end
+ local variant=if m:GetAttribute("RasenganHeld")==true then tostring(m:GetAttribute("RasenganVariant")) else ""
+ local steps=QuickRules.plan(variant,wanted,m:GetAttribute("SageTechniquesReady")==true,m:GetAttribute("KcmRasenganGranted")==true)
+ if not steps then return "Сначала используйте заряд в руке",0,0,0 end
+ local total,remaining,duration=0,0,0
+ local function include(id:string)
+  local left,length=Controller.Cooldown(id)
+  if left>remaining then remaining=left;duration=length end
+ end
+ for _,id in steps do total+=Controller.Cost(id);include(id) end
+ if wanted=="Rasenshuriken" then include("RasenshurikenThrow") end
+ if ((m:GetAttribute("Mana") or 0) :: number)<total then return "Недостаточно чакры",remaining,total,duration end
+ return Controller.Unavailable(),remaining,total,duration
+end
+
+function Controller.QuickCast(wanted:string):boolean
+ local p=Players.LocalPlayer;local m=p.Character;if not m or p:GetAttribute("HeroId")=="Sasuke" then return false end
+ local prior=quickPlan
+ if prior and prior.model==m and prior.wanted==wanted then return true end
+ if m:GetAttribute("RasenganHeld")==true and m:GetAttribute("RasenganPhase")~="Consumed"
+  and m:GetAttribute("RasenganVariant")==QuickRules.variant(wanted,false,m:GetAttribute("KcmRasenganGranted")==true) then return true end
+ local unavailable=Controller.Unavailable()
+ if unavailable and unavailable~="Ожидание ответа" then return reject(unavailable) end
+ local sage=m:GetAttribute("SageTechniquesReady")==true;local kcm=m:GetAttribute("KcmRasenganGranted")==true
+ local variant=tostring(m:GetAttribute("RasenganVariant") or "")
+ if m:GetAttribute("RasenganHeld")~=true then variant="" end
+ local awaiting:string?=nil
+ local castId=(m:GetAttribute("NarutoCastId") or 0) :: number
+ if pendingId>0 then
+  if pendingAbility~="Rasengan" and pendingAbility~="Odama" and pendingAbility~="Rasenshuriken" then return reject("Дождитесь подготовки") end
+  variant=QuickRules.variant(pendingAbility,sage,kcm);awaiting=variant
+  castId=if prior then prior.castId else castId+(if pendingAbility=="Rasengan" then 1 else 0)
+ elseif prior and prior.awaiting and variant~=prior.awaiting then
+  variant=prior.awaiting;awaiting=prior.awaiting;castId=prior.castId
+ end
+ local steps=QuickRules.plan(variant,wanted,sage,kcm)
+ if not steps then return reject(if wanted=="RasenRenShuriken" and not sage then "Парный Расенсюрикен доступен в режиме мудреца" else "Сначала используйте заряд в руке") end
+ if #steps==0 and not awaiting then return true end
+ local hero=p:FindFirstChild("HeroState");local rank=if hero then (hero:GetAttribute("Rank_Rasengan") or 0) :: number else 0
+ if rank<(if wanted=="Rasengan" then 1 elseif wanted=="Odama" then 2 else 3) then return reject("Нужен следующий ранг Расенгана") end
+ if (m:GetAttribute("KcmActive")==true and not kcm) or m:GetAttribute("KuramaActive")==true then return reject("Недоступно в текущей форме") end
+ if wanted=="Rasenshuriken" and Controller.Remaining("RasenshurikenThrow")>0 then return reject("Бросок восстанавливается") end
+ local total=0
+ for _,id in steps do
+  if Controller.Remaining(id)>0 then return reject("Способность восстанавливается") end
+  total+=Controller.Cost(id)
+ end
+ if ((m:GetAttribute("Mana") or 0) :: number)<total then return reject("Нужно "..total.." чакры на подготовку") end
+ clearUpgrades();Controller.CancelCloneCommand()
+ if steps[1]=="Rasengan" then castId+=1 end
+ local now=workspace:GetServerTimeNow()
+ quickPlan={model=m,wanted=wanted,steps=steps,awaiting=awaiting,castId=castId,at=now,sentAt=if awaiting then (if prior then prior.sentAt else pendingAt) else now-.36,sage=sage,kcm=kcm}
+ lastReason="";Controller.Changed:Fire();return true
+end
+local function flushQuickCast()
+ local q=quickPlan;if not q then return end
+ local p=Players.LocalPlayer;local m=p.Character;local now=workspace:GetServerTimeNow()
+ local hp=if m then m:FindFirstChildOfClass("Humanoid") else nil
+ if m~=q.model or not m or not hp or hp.Health<=0 or now-q.at>4 or Gui.MenuIsOpen or Input:GetFocusedTextBox()
+  or p:GetAttribute("ShopOpen")==true or p:GetAttribute("StatsOpen")==true or p:GetAttribute("HeroSelectionOpen")==true
+  or (m:GetAttribute("SageTechniquesReady")==true)~=q.sage or (m:GetAttribute("KcmRasenganGranted")==true)~=q.kcm then clearUpgrades();return end
+ if pendingId>0 then if now-pendingAt>1.5 then clearUpgrades();reject("Нет ответа на подготовку") end;return end
+ if q.awaiting then
+  if tostring(m:GetAttribute("RasenganVariant"))~=q.awaiting or m:GetAttribute("NarutoCastId")~=q.castId then
+   if now-q.sentAt>1.5 then clearUpgrades() end;return
+  end
+  q.awaiting=nil
+ end
+ if #q.steps==0 then quickPlan=nil;Controller.Changed:Fire();return end
+ if now-q.sentAt<.36 then return end
+ local id=q.steps[1]
+ if id~="Rasengan" and m:GetAttribute("NarutoCastId")~=q.castId then clearUpgrades();return end
+ if dispatch(id,nil) then table.remove(q.steps,1);q.awaiting=QuickRules.variant(id,q.sage,q.kcm);q.sentAt=now
+ else clearUpgrades() end
+end
+function Controller.ThrowEquipped(model: Model): boolean
+	return SageRules.isShuriken(tostring(model:GetAttribute("RasenganVariant")))
+		and (model:GetAttribute("SageTechniquesReady") == true or model:GetAttribute("KcmRasenganGranted") == true)
+end
+
 function Controller.TryThrowRasenshuriken(): boolean
+ if quickPlan then return true end
  local model=Players.LocalPlayer.Character
- if not model or model:GetAttribute("SageTechniquesReady")~=true or model:GetAttribute("SagePhase")~="Active" or model:GetAttribute("RasenganVariant")~="Rasenshuriken" then return false end
- if model:GetAttribute("RasenganPhase")~="Holding" or ((model:GetAttribute("RasenganReadyAt") or 0) :: number)>workspace:GetServerTimeNow() then return true end
- local camera=require(script.Parent.CameraController);local ray=camera.GetAimRay()
- if not ray then return true end
- local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.FilterDescendantsInstances={model}
- local hit=workspace:Raycast(ray.Origin,ray.Direction*120,params)
- dispatch("RasenshurikenThrow",if hit then hit.Position else ray.Origin+ray.Direction*120)
+ if not model or not Controller.ThrowEquipped(model) then return false end
+ if model:GetAttribute("RasenganPhase")~="Holding" then return true end
+ local target,reason=Targeting.Evaluate("RasenshurikenThrow")
+ if not target then reject(reason or "Выберите врага");return true end
+ dispatch("RasenshurikenThrow",target)
  return true
 end
 local function flushUpgrades()
@@ -258,7 +456,7 @@ local function flushUpgrades()
  local hp=if model then model:FindFirstChildOfClass("Humanoid") else nil
  if model~=upgradeCharacter or not model or not hp or hp.Health<=0 or model:GetAttribute("CombatDisabled")==true
   or Gui.MenuIsOpen or Input:GetFocusedTextBox() or player:GetAttribute("ShopOpen")==true or player:GetAttribute("StatsOpen")==true
-  or model:GetAttribute("KcmActive")==true or model:GetAttribute("KuramaActive")==true
+  or (model:GetAttribute("KcmActive")==true and model:GetAttribute("KcmRasenganGranted")~=true) or model:GetAttribute("KuramaActive")==true
   or (model:GetAttribute("SagePhase")~=nil and model:GetAttribute("SagePhase")~="" and model:GetAttribute("SagePhase")~="Active") or UpgradeQueue.expired(queue,now) then
   clearUpgrades(); return
  end
@@ -276,24 +474,23 @@ end
 function Controller.GetMessage(): string
  local model=Players.LocalPlayer.Character
  if lastReason~="" then return lastReason end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Nagato" then return "1–6 — группы техник" end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Kakashi" then return "2 — Шинджу · 3 — захват · 4 — Паккун · 5 — глаз · 6 — техники глаза" end
+ if quickPlan then return "Готовлю "..Config.Abilities[quickPlan.wanted].Name.."…" end
  if model and model:GetAttribute("RasenganHeld")==true then
   local variant=tostring(model:GetAttribute("RasenganVariant"))
-  if variant=="Rasenshuriken" and model:GetAttribute("SageTechniquesReady")==true and model:GetAttribute("SagePhase")=="Active" then return "Расенсюрикен · ЛКМ — бросить по прицелу" end
-  local name=if variant=="Odama" then "Одама Расенган" elseif variant=="Rasenshuriken" then "Расенсюрикен" else "Расенган"
-  local nextId=if variant=="Rasengan" then "Odama" elseif variant=="Odama" then "Rasenshuriken" else nil
-  if nextId and not Controller.AbilityUnavailable(nextId) and Controller.Remaining(nextId)<=0 then
-   local hero=Players.LocalPlayer:FindFirstChild("HeroState")
-   local third=hero~=nil and ((hero:GetAttribute("Rank_Rasengan") or 0) :: number)>=3
-   return if nextId=="Odama" then (if third then "Z — Одама / X — Расенсюрикен · +200 чакры" else "Z — Одама · +200 чакры") else "X — усилить до Расенсюрикена · +200 чакры"
-  end
-  local phase=model:GetAttribute("RasenganPhase")
-  return if phase=="Consumed" then name..": попадание" elseif phase=="Preparing" then name..": формирование в руке…" else name.." готов · подойдите к врагу и нажмите ЛКМ"
+  if model:GetAttribute("RasenganPhase")=="Preparing" then return string.format("Подготовка · %.1f с",math.max(0,((model:GetAttribute("RasenganReadyAt") or 0) :: number)-workspace:GetServerTimeNow())) end
+  if SageRules.isShuriken(variant) then return if model:GetAttribute("SageTechniquesReady")==true or model:GetAttribute("KcmRasenganGranted")==true then "Расенсюрикен · наведите прицел на врага и нажмите ЛКМ" else "Расенсюрикен · ЛКМ — удар вблизи" end
+  return "Расенган готов · ЛКМ — удар вблизи"
  end
- return if model and model:GetAttribute("MeditationMode")==true then "Медитация: T → T · вернуть чакру: T → Z" else ""
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Sasuke" and model and ((model:GetAttribute("SusanooForm") or 0) :: number)>=3 then return "Сусаноо · 1 — Чидори · 2 — Кирин · 3 — Энтон · 4 — магатама · 5 — выход" end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Sasuke" then return "1 — молния · 2 — катон · 3 — Аода · 4 — Шаринган · 5 — техники глаз" end
+ return "1 — Расенганы · 2 — клоны · 3 — Гамакичи · 4 — мудрец · 5 — Курама"
 end
 function Controller.GetFormStatus(): string
  local model=Players.LocalPlayer.Character; if not model then return "" end
- if model:GetAttribute("HeroId")=="Sasuke" then return if ((model:GetAttribute("SasukeFireUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Огненная техника • движение прерывает" elseif ((model:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Управление Аматерасу • F → F и новая цель" elseif model:GetAttribute("ChidoriHeld")==true then "Чидори в руке • первое попадание ЛКМ расходует заряд" else "" end
+ if model:GetAttribute("HeroId")=="Nagato" then return "" end
+ if model:GetAttribute("HeroId")=="Sasuke" then return if ((model:GetAttribute("SasukeFireUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Огненная техника • движение прерывает" elseif ((model:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Управление Аматерасу • E и новая цель" elseif model:GetAttribute("ChidoriHeld")==true then "Чидори в руке • первое попадание ЛКМ расходует заряд" else "" end
  local chakra=model:GetAttribute("KuramaChakra"); if typeof(chakra)~="number" then return "" end
  local now=workspace:GetServerTimeNow()
  local layers={}
@@ -307,7 +504,7 @@ function Controller.GetFormStatus(): string
   local remaining=math.max(0,((model:GetAttribute("SageExpiresAt") or now) :: number)-now)
   table.insert(layers,string.format("%s %.0fс",if model:GetAttribute("SageTechniquesReady")==true then "Мудрец" else "Бонусы мудреца",remaining))
  elseif model:GetAttribute("SagePhase")=="Preparing" then table.insert(layers,"Сбор природной энергии") end
- return string.format("Чакра Курамы %d | %s",math.floor(chakra),if #layers>0 then table.concat(layers," + ") else "C — режимы · T — чакра")
+ return table.concat(layers," • ")
 end
 function Controller.Start()
 	if remote then return end
@@ -315,7 +512,7 @@ function Controller.Start()
 	local event = ReplicatedStorage:WaitForChild("HeroAbility", 15); assert(event and event:IsA("RemoteEvent"), "HeroAbility missing")
 	remote = event; VFX.Start()
 	RunService.Heartbeat:Connect(function()
-  flushUpgrades()
+  flushQuickCast();flushUpgrades()
 		if selectingCommand then
    if Controller.AbilityUnavailable(selectingCommand) then Controller.CancelCloneCommand(); Controller.Changed:Fire()
    else
@@ -333,19 +530,19 @@ function Controller.Start()
 		local reasons: { [string]: string } = { Window="Окно усиления закрыто", Rank="Нужен следующий ранг Расенгана", FormAdapterUnverified="Усиления доступны в обычной форме", Unlearned="Способность не изучена", Rikudo="Нужен активный Рикудо", Hagoromo="Требуется дар Хагоромо", Chakra="Недостаточно чакры Курамы", Form="Недоступно в текущей форме", Range="Слишком далеко", Blocked="Путь перекрыт", Ground="Выберите устойчивую поверхность", Busy = "Дождитесь завершения действия", Cooldown = "Способность восстанавливается",
 			Unavailable = "Сейчас недоступно", RateLimited = "Слишком часто", Replay = "Запрос уже обработан", Mana = "Недостаточно маны",
 			Level = "Требуется уровень 4", Target = "Выберите доступного врага", Unsupported = "Ещё не доступно", UnsupportedTarget = "Эта ветка ещё не доступна" }
-		lastReason = if message.accepted then "" else reasons[message.reason] or "Запрос отклонён"
+		lastReason = if message.accepted then "" else reasons[message.reason] or (if typeof(message.reason)=="string" and string.find(message.reason,"[^%w]") then message.reason else "Запрос отклонён")
 		Controller.Changed:Fire()
 	end)
 	Players.LocalPlayer.CharacterAdded:Connect(function() pendingId = 0; pendingAbility=nil; clearUpgrades(); corrections = {}; correctionModel = nil; Controller.CancelCloneCommand() end)
  Input.InputBegan:Connect(function(input,processed)
+  if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then clearUpgrades() end
   if selectingCommand and input.KeyCode==Enum.KeyCode.Escape then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
-  if processed or Input:GetFocusedTextBox() or Gui.MenuIsOpen then return end
+  local click=input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch
+  if (processed and not (click and Pointer.worldClick(processed,input.Position))) or Input:GetFocusedTextBox() or Gui.MenuIsOpen then return end
   if selectingCommand then
    if input.UserInputType==Enum.UserInputType.MouseButton2 then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
    if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
-    local gui=Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
-    local abilityGui=if gui then gui:FindFirstChild("AbilityHUD") else nil
-    if gui and abilityGui then for _,object in gui:GetGuiObjectsAtPosition(input.Position.X,input.Position.Y) do if object:IsDescendantOf(abilityGui) then return end end end
+    if not Pointer.worldClick(processed,input.Position) then return end
     Controller.ConfirmTarget()
    end
   end

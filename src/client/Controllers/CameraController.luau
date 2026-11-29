@@ -22,52 +22,6 @@ local pivot: Vector3? = nil
 local distance = Config.Distance
 local reticle: ScreenGui? = nil
 local hiddenParts: { [BasePart]: number } = {}
-local fadedSummons: { [Model]: { [BasePart]: number } } = {}
-local nextOcclusion = 0
-
-local function showSummon(model: Model)
-	local parts = fadedSummons[model]
-	if not parts then return end
-	for part, transparency in parts do
-		if part.Parent then part.LocalTransparencyModifier = transparency end
-	end
-	fadedSummons[model] = nil
-end
-
-local function updateSummonOcclusion(camera: Camera)
-	local now = os.clock()
-	if now < nextOcclusion then return end
-	nextOcclusion = now + .05
-	local blocking: { [Model]: boolean } = {}
-	local summons = workspace:FindFirstChild("HeroSummons")
-	local team = player:GetAttribute("TeamId")
-	if summons then
-		for _, model in summons:GetChildren() do
-			if not model:IsA("Model") or not (model:GetAttribute("SummonOwner") == player.UserId
-				or (team ~= nil and model:GetAttribute("TeamId") == team)) then continue end
-			local root = model:FindFirstChild("HumanoidRootPart")
-			local humanoid = model:FindFirstChildOfClass("Humanoid")
-			if not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then continue end
-			local relative = camera.CFrame:PointToObjectSpace(root.Position)
-			local depth = -relative.Z
-			-- Bounds include the toad's head and a narrow corridor around the reticle.
-			-- Only nearby friendly bodies fade; enemies retain normal combat readability.
-			local radius = math.max(root.Size.X, root.Size.Y, root.Size.Z) * .65 + 1
-			if depth > -radius and depth < 40 and Vector2.new(relative.X, relative.Y).Magnitude < radius + math.max(0,depth)*.035 then
-				blocking[model] = true
-				local saved = fadedSummons[model]
-				if not saved then saved = {}; fadedSummons[model] = saved end
-				for _, part in model:GetDescendants() do
-					if part:IsA("BasePart") then
-						if saved[part] == nil then saved[part] = part.LocalTransparencyModifier end
-						part.LocalTransparencyModifier = math.max(saved[part], .75)
-					end
-				end
-			end
-		end
-	end
-	for model in fadedSummons do if not blocking[model] then showSummon(model) end end
-end
 
 local function showCharacter()
 	for part, transparency in hiddenParts do
@@ -90,8 +44,6 @@ end
 
 local function restore()
 	showCharacter()
-	for model in fadedSummons do showSummon(model) end
-	nextOcclusion = 0
 	if previousHumanoid and previousHumanoid.Parent then previousHumanoid.AutoRotate = previousAutoRotate end
 	previousHumanoid = nil
 	if previousCamera and previousCamera.Parent then previousCamera.CameraType = previousType end
@@ -195,7 +147,7 @@ function Controller.Start()
 			else oldPivot:Lerp(desiredPivot, Rules.alpha(setting("Smoothing", Config.Smoothing, 0, 60), dt))
 		local focus = (pivot :: Vector3) + CFrame.Angles(0, yaw, 0):VectorToWorldSpace(humanoid.CameraOffset)
 		local desiredOffset = -rotation.LookVector * (if fox then Kurama.CameraDistance elseif susanoo then 23 else setting("Distance", Config.Distance, 4, 24))
-			+ rotation.RightVector * setting("Shoulder", Config.Shoulder, -3, 3)
+			+ rotation.RightVector * setting("Shoulder", if fox or susanoo then Config.LargeFormShoulder else Config.Shoulder, -3, 3)
 		local params = RaycastParams.new(); params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = exclusions(model); params.RespectCanCollide = true
 		local wall = workspace:Spherecast(focus, Config.CollisionRadius, desiredOffset, params)
@@ -204,7 +156,6 @@ function Controller.Start()
 		distance = if safeDistance < distance then safeDistance else distance + (safeDistance - distance) * Rules.alpha(Config.ReturnSpeed, dt)
 		camera.CFrame = CFrame.new(focus + desiredOffset.Unit * distance) * rotation
 		camera.Focus = CFrame.new(focus)
-		updateSummonOcclusion(camera)
 		-- At a very close wall the camera can enter the avatar. Hide only local
 		-- character geometry until there is room again; other players still see it.
 		if distance < 2 then
@@ -218,7 +169,12 @@ function Controller.Start()
 		-- Server-owned control/knockback keeps its orientation. Never unanchor or change WalkSpeed.
 		if captured and humanoid.WalkSpeed > 0 and not humanoid.PlatformStand and not humanoid.Sit and not root.Anchored
 			and model:GetAttribute("CombatState") ~= "Stunned" then
-			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+			local strike = model:GetAttribute("CombatSwingDirection")
+			if typeof(strike) == "Vector3" and model:GetAttribute("CombatState") == "Attacking" then
+				root.CFrame = CFrame.lookAlong(root.Position, strike)
+			else
+				root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
+			end
 		end
 	end)
 end

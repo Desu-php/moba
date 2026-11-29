@@ -1,6 +1,9 @@
 --!strict
 -- Registry and protection only: no dependencies on damage, combat, or tower scheduling.
 local Rules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Game.StructureRules)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local MapConfig = require(Shared.Config.MapConfig)
+local TowerConfig = require(Shared.Config.TowerConfig)
 export type Structure = { model: Model, humanoid: Humanoid, root: BasePart, teamId: string, lane: string, kind: string }
 local Service = {}
 local records: { [Model]: Structure } = {}
@@ -33,11 +36,27 @@ function Service.BlockingTier(model: Model): number?
 	end
 	return blocked
 end
+function Service.LaneRemaining(teamId: string, lane: string): number
+	local registered, alive = 0, 0
+	for _, record in records do
+		if record.kind == "Tower" and record.teamId == teamId and record.lane == lane then
+			registered += 1
+			if Service.Alive(record) then alive += 1 end
+		end
+	end
+	-- Missing/unregistered towers must never expose a core during setup/reset.
+	return alive + math.max(0, #TowerConfig.Tiers - registered)
+end
+function Service.BaseBlockers(teamId: string): number
+	local lanes = {}
+	for _, lane in MapConfig.LaneOrder do table.insert(lanes, Service.LaneRemaining(teamId, lane)) end
+	return Rules.baseBlockers(lanes)
+end
 function Service.CanReceive(model: Model): boolean
 	local kind = model:GetAttribute("EntityKind")
 	if kind == "Tower" then return Rules.canReceive(kind,0,if Service.BlockingTier(model) then 1 else 0) end
 	if kind ~= "Base" then return true end
-	return Rules.canReceive(kind, Service.Remaining(tostring(model:GetAttribute("TeamId"))))
+	return Rules.canReceive(kind, Service.BaseBlockers(tostring(model:GetAttribute("TeamId"))))
 end
 function Service.Remove(model: Model) records[model] = nil end
 return Service

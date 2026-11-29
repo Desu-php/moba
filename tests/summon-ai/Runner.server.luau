@@ -23,7 +23,8 @@ local ok,err=xpcall(function()
  c:PivotTo(CFrame.new(600,38,600));task.wait(.3)
  local shield=c:FindFirstChildOfClass("ForceField");if shield then shield:Destroy() end
  local wall=Instance.new("Part");wall.Name="SummonQA_SpawnWall";wall.Size=Vector3.new(4,14,5);wall.Anchored=true;wall.CFrame=root.CFrame*CFrame.new(8,0,0);wall.Parent=workspace
- assert(N.TryCast(p,"Gamakichi",1,workspace:GetServerTimeNow(),nil));local g=G.Get(p);assert(g)
+ assert(N.TryCast(p,"Gamakichi",1,workspace:GetServerTimeNow(),nil))
+ waitFor(function()return G.Get(p)~=nil end,3,"toad arrival");local g=G.Get(p);assert(g)
  local over=OverlapParams.new();over.FilterType=Enum.RaycastFilterType.Include;over.FilterDescendantsInstances={wall,floor}
  check("spawn avoids wall and grass floor overlap",#workspace:GetPartBoundsInBox(g.root.CFrame,Vector3.new(7,4.2,7),over)==0)
  check("skinned Blender toad instantiated",g.model:FindFirstChild("GamakichiSkin"):IsA("MeshPart") and g.model:GetAttribute("GamakichiVisualVersion")==3)

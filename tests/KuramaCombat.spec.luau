@@ -28,5 +28,5 @@ for _,agility in {0,60,300,10000} do
  check("next swing on deadline "..agility,State.Request(state,profile,state.nextAttackAt,3,speed)=="Started")
  check("attack speed ceiling "..agility,speed/profile.AttackCooldown<=profile.MaxAttacksPerSecond)
 end
-check("normal attack timing unchanged",Config.Profiles.OrangeNinja.AttackCooldown==.5 and Config.Profiles.OrangeNinja.HitDelay==.16)
+check("normal source cadence with adapted windup",Config.Profiles.OrangeNinja.AttackCooldown==2 and Config.Profiles.OrangeNinja.HitDelay==.16)
 print("ALL PASS: "..n.." Kurama combat cadence/contact/profile checks")

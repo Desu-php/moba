@@ -21,7 +21,7 @@ local function claws(part:BasePart,enabled:boolean)
  for _,child in part:GetChildren() do if child:IsA("Trail") then child.Enabled=enabled end end
 end
 function Visual.Avatar(model:Model,root:BasePart,now:number)
- local costume=model:FindFirstChild("DisplayedHeroAppearance")
+ local costume=model:FindFirstChild(if model:GetAttribute("NativeNarutoClone")==true then "HeroAppearance" else "DisplayedHeroAppearance")
  if not costume or costume:GetAttribute("AppearanceForm")~="Kurama" then return end
  local move=math.clamp(Vector3.new(root.AssemblyLinearVelocity.X,0,root.AssemblyLinearVelocity.Z).Magnitude/22,0,1)
  local started,ends=model:GetAttribute("CombatLastAttackAt"),model:GetAttribute("CombatAttackEndsAt")
@@ -30,11 +30,26 @@ function Visual.Avatar(model:Model,root:BasePart,now:number)
   phase=math.clamp((now-started)/(ends-started),0,1)
  end
  local serial=(model:GetAttribute("CombatAttackSerial") or 0) :: number
+ if model:GetAttribute("NativeNarutoClone")==true then
+  move=if model:GetAttribute("SummonMoving")==true then 1 else 0
+  local swing=model:GetAttribute("SummonSwingAt")
+  local interval=(model:GetAttribute("CloneAttackInterval") or 2) :: number
+  if typeof(swing)=="number" and now<swing+interval*.85 then phase=math.clamp((now-swing)/(interval*.85),0,1) end
+  serial=(model:GetAttribute("SummonSwingSerial") or 0) :: number
+ end
  for _,part in costume:GetChildren() do
   if not part:IsA("BasePart") then continue end
   local weld=part:FindFirstChild("FormVisualWeld");local base=part:GetAttribute("CosmeticOffset")
   if not weld or not weld:IsA("Weld") or typeof(base)~="CFrame" then continue end
   weld.C0=Avatar.Motion(part.Name,base,now,move,phase,serial)
+  local untilAt=(model:GetAttribute("KuramaBombPreparingUntil") or 0) :: number
+  if untilAt>now then
+   local charge=math.clamp((2.02-(untilAt-now))/.4,0,1)
+   -- Brace the body and lower the muzzle into the growing chakra sphere.
+   local head=string.find(part.Name,"hea",1,true) or string.find(part.Name,"eyes",1,true) or string.find(part.Name,"FaceMark",1,true)
+   local pivot=Vector3.new(0,7,-5.8)
+   weld.C0=CFrame.new(0,-.25*charge,0)*(if head then CFrame.new(pivot)*CFrame.Angles(.08*charge,0,0)*CFrame.new(-pivot) else CFrame.identity)*weld.C0
+  end
   -- The giant tail fan must not hide the crosshair and enemies from its owner.
   if model==Players.LocalPlayer.Character and string.find(part.Name,"Tail",1,true) then
    local camera=workspace.CurrentCamera

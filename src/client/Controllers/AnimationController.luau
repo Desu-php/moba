@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.CombatConfig)
 local AnimationIds = require(Shared.Config.AnimationIds)
+local AttackRules = require(Shared.Combat.BasicAttackRules)
 local Motion = require(script.Parent.HeroMotionController)
 
 type Loaded = { track: AnimationTrack, animation: Animation, marker: RBXScriptConnection }
@@ -52,7 +53,8 @@ local function warnOnce(key: string, message: string)
 end
 
 local function loadTrack(profile: Config.AttackProfile, step: number): AnimationTrack?
-	local animationKey = profile.AnimationKey
+	local move = AttackRules.strike(profile.MeleeStyle, step)
+	local animationKey = if move then move.key else profile.AnimationKey
 	local key = profile.AnimationSet .. "." .. animationKey
 	local cached = tracks[key]
 	if cached then return cached.track end
@@ -107,6 +109,8 @@ local function bindCharacter(model: Model)
 end
 
 function AnimationController.Play(requestId: number, step: number, profile: Config.AttackProfile, startedAt: number, attackDuration: number?): boolean
+	local move = AttackRules.strike(profile.MeleeStyle, step)
+	local key = if move then move.key else profile.AnimationKey
 	local duration = attackDuration or profile.AttackDuration
 	local now = workspace:GetServerTimeNow()
 	local elapsed = math.max(0, now - startedAt)
@@ -126,14 +130,14 @@ function AnimationController.Play(requestId: number, step: number, profile: Conf
 			current.TimePosition = math.min(elapsed, current.Length)
 		end
 		endsAt = startedAt + duration
-		Motion.Predict(requestId, profile.AnimationKey, startedAt, duration)
+		Motion.Predict(requestId, key, startedAt, duration)
 		return false
 	end
 	AnimationController.Stop()
 	currentRequest, currentStep, currentSet = requestId, step, profile.AnimationSet
 	endsAt = startedAt + duration
 	logicalPlayCount += 1
-	Motion.Predict(requestId, profile.AnimationKey, startedAt, duration)
+	Motion.Predict(requestId, key, startedAt, duration)
 	local track = loadTrack(profile, step)
 	if track then
 		current = track

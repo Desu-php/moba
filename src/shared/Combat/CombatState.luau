@@ -1,9 +1,10 @@
 --!strict
 
 -- Pure state machine. No timers, Instances, network calls or client authority.
+local Rules = require("./BasicAttackRules")
 export type Mode = "Idle" | "Attacking" | "Stunned" | "Dead"
 export type Profile = {
-	read AttackCooldown: number, read InputBufferWindow: number, read HitDelay: number, read AttackDuration: number,
+	read MeleeStyle: string?, read AttackCooldown: number, read InputBufferWindow: number, read HitDelay: number, read AttackDuration: number,
 }
 export type Attack = {
 	id: number, requestId: number, step: number, startedAt: number,
@@ -11,7 +12,7 @@ export type Attack = {
 }
 export type Buffer = { requestId: number, dueAt: number, expiresAt: number }
 export type Fighter = {
-	mode: Mode, lastAttackAt: number, nextAttackAt: number,
+	step: number, mode: Mode, lastAttackAt: number, nextAttackAt: number,
 	stunUntil: number, attackSerial: number, active: Attack?, buffered: Buffer?,
 }
 
@@ -19,7 +20,7 @@ local CombatState = {}
 
 function CombatState.new(): Fighter
 	return {
-		mode = "Idle", lastAttackAt = 0, nextAttackAt = 0,
+		step = 0, mode = "Idle", lastAttackAt = 0, nextAttackAt = 0,
 		stunUntil = 0, attackSerial = 0, active = nil, buffered = nil,
 	}
 end
@@ -57,14 +58,17 @@ function CombatState.Request(state: Fighter, profile: Profile, now: number, requ
 	end
 	local speed = speedMultiplier or 1
 	if speed ~= speed or speed <= 0 or speed == math.huge then return "Rejected", "InvalidSpeed" end
+	local step = Rules.nextStep(profile.MeleeStyle, state.step, state.nextAttackAt, now)
+	local interval, duration, windup = Rules.timing(profile, Rules.strike(profile.MeleeStyle, step), speed)
+	state.step = step
 	state.attackSerial += 1
 	state.lastAttackAt = now
-	state.nextAttackAt = now + math.max(profile.AttackCooldown, profile.AttackDuration) / speed
+	state.nextAttackAt = now + interval
 	state.mode = "Attacking"
 	state.active = {
-		id = state.attackSerial, requestId = requestId, step = 1, startedAt = now,
-		hitAt = now + profile.HitDelay / speed,
-		endsAt = now + profile.AttackDuration / speed, hitClaimed = false,
+		id = state.attackSerial, requestId = requestId, step = step, startedAt = now,
+		hitAt = now + windup,
+		endsAt = now + duration, hitClaimed = false,
 	}
 	return "Started", nil
 end
@@ -75,6 +79,15 @@ function CombatState.ClaimHit(state: Fighter, now: number): Attack?
 		return nil
 	end
 	attack.hitClaimed = true
+	return attack
+end
+
+-- Sample once per server step from impact through follow-through. A contact (including
+-- a dodge or a replacement technique) spends the swing before any damage callback.
+function CombatState.ContactSample(state: Fighter, now: number, window: number): Attack?
+	local attack = state.active
+	if state.mode ~= "Attacking" or not attack or attack.hitClaimed then return nil end
+	if now < attack.hitAt or now >= attack.endsAt or now > attack.hitAt + window then return nil end
 	return attack
 end
 
@@ -91,6 +104,7 @@ function CombatState.Stun(state: Fighter, now: number, duration: number, _interr
 	if state.mode == "Dead" then
 		return
 	end
+	state.step = 0
 	state.mode = "Stunned"
 	state.active = nil
 	state.buffered = nil
@@ -100,6 +114,7 @@ function CombatState.Stun(state: Fighter, now: number, duration: number, _interr
 end
 
 function CombatState.Kill(state: Fighter)
+	state.step = 0
 	state.mode = "Dead"
 	state.lastAttackAt = 0
 	state.nextAttackAt = 0

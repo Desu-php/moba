@@ -62,9 +62,21 @@ end
 
 function VFXController.Swing(character: Model, step: number)
  if character:GetAttribute("CombatProfileId")=="Kurama" then return end -- Fox claw trails follow the authoritative articulated paw.
-	local handName = if step % 2 == 0 then "LeftHand" else "RightHand"
+	local profile = character:GetAttribute("CombatProfileId")
+	local kick = step == 3 and (profile == "RockLee" or profile == "MightGuy")
+	local handName = if kick then "RightFoot" elseif step % 2 == 0 then "LeftHand" else "RightHand"
 	local hand = character:FindFirstChild(handName) or character:FindFirstChild("Right Arm")
 	if not hand then return end
+	if profile ~= nil and profile ~= "SasukeSusanoo" then
+		local whoosh = Instance.new("Sound")
+		whoosh.SoundId = "rbxasset://sounds/action_falling.ogg"
+		whoosh.Volume = if kick then .19 else .12
+		whoosh.PlaybackSpeed = if kick then 1.45 else 1.9
+		whoosh.RollOffMaxDistance = 30
+		whoosh.Parent = hand
+		whoosh:Play()
+		game:GetService("Debris"):AddItem(whoosh, if kick then .21 else .13)
+	end
 	local glow = Instance.new("Highlight")
 	glow.Name = "PredictedSwingCue"
 	glow.Adornee = hand
@@ -128,20 +140,12 @@ function VFXController.DamageFeedback(message: any)
 	if typeof(target) ~= "Instance" or not target:IsA("Model") then return end
 	local camera = workspace.CurrentCamera
 	if camera and (camera.CFrame.Position-message.position).Magnitude > 240 then return end
-	local anchor = part("ConfirmedDamage", message.position+Vector3.new(0,2,0), Vector3.one*.1, Config.NormalColor)
-	anchor.Transparency = 1; anchor.Parent = folder
-	local gui = Instance.new("BillboardGui"); gui.Size = UDim2.fromOffset(100,40); gui.AlwaysOnTop = false; gui.Adornee = anchor; gui.Parent = anchor
-	local label = Instance.new("TextLabel"); label.Size = UDim2.fromScale(1,1); label.BackgroundTransparency = 1
-	label.Text = tostring(math.floor(message.amount+.5)); label.TextColor3 = Config.NormalColor; label.TextSize = 22; label.Font = Enum.Font.GothamBold; label.TextStrokeTransparency = .35; label.Parent = gui
-	local rise = TweenService:Create(anchor,TweenInfo.new(.65),{Position=anchor.Position+Vector3.new(0,2.5,0)})
-	local fade = TweenService:Create(label,TweenInfo.new(.65),{TextTransparency=1,TextStrokeTransparency=1})
-	rise:Play(); fade:Play(); remember(anchor,.7,{rise,fade})
 	VFXController.Hit(target,message.position,false)
-	-- Rate-limit presentation, not damage: every target still gets its own number.
 	if os.clock()-lastHitSound >= .09 then
 		lastHitSound=os.clock(); VFXController.Shake(false)
 		Players.LocalPlayer:SetAttribute("CombatHitUntil",workspace:GetServerTimeNow()+.13)
-		local sound=Instance.new("Sound"); sound.SoundId="rbxasset://sounds/impact_water.mp3"; sound.Volume=.22; sound.PlaybackSpeed=1.8; sound.Parent=anchor; sound:Play()
+		local sound=Instance.new("Sound"); sound.SoundId="rbxasset://sounds/impact_water.mp3"; sound.Volume=.22; sound.PlaybackSpeed=1.8; sound.Parent=target:FindFirstChild("HumanoidRootPart") or target; sound:Play()
+		game:GetService("Debris"):AddItem(sound, 1)
 	end
 end
 

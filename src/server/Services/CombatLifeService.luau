@@ -53,7 +53,7 @@ function LifeService.Record(attacker: Model, victim: Model)
   local owner = attacker:GetAttribute("SummonOwner")
   if typeof(owner) == "number" then player = Players:GetPlayerByUserId(owner) end
  end
- local actor: Ledger.Actor = { userId = if player then player.UserId else nil, teamId = tostring(attacker:GetAttribute("TeamId") or "") }
+ local actor: Ledger.Actor = { userId = if player then player.UserId else nil, teamId = tostring(attacker:GetAttribute("TeamId") or ""), sourceName = attacker.Name }
  Ledger.record(life.ledger, actor, tostring(victim:GetAttribute("TeamId") or ""), workspace:GetServerTimeNow())
  -- A freshly spawned Humanoid can reach zero HP before its first physics step
  -- without firing Died. Confirm death after recording the lethal hit; the same

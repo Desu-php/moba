@@ -10,7 +10,7 @@ local ice = Color3.fromRGB(213,250,255)
 local white = Color3.fromRGB(248,255,255)
 type Current = { part: Part, ring: number, segment: number }
 export type Orb = { group: Model, core: Part, plasma: Part, glow: Part, currents: {Current}, storeBlade: Part, storeMesh: SpecialMesh,
- particles: Particles.State?, light: PointLight, variant: string, changedAt: number, radius: number, detailed: boolean, size: number }
+ satellites:{Part}, particles: Particles.State?, light: PointLight, variant: string, changedAt: number, radius: number, detailed: boolean, size: number }
 export type Burst = { group: Model, parts: {Part}, at: number, duration: number, radius: number, variant: string }
 local function part(parent: Instance, name: string, color: Color3): Part
  local p=Instance.new("Part"); p.Name=name; p.Anchored=true; p.CanCollide=false; p.CanTouch=false; p.CanQuery=false
@@ -27,7 +27,7 @@ function Visual.Create(parent: Instance, source: Model, detailed: boolean): Orb
  local plasma=sphere(group,"BluePlasma",Color3.fromRGB(18,96,163),.78)
  local glow=sphere(group,"ChakraHalo",Color3.fromRGB(10,65,145),.95)
  local currents: {Current}={}
- for ring=1,if detailed then 0 else 2 do for segment=1,if detailed then 24 else 8 do
+ for ring=1,2 do for segment=1,if detailed then 16 else 8 do
   local current=part(group,"RotatingChakraCurrent",Color3.fromRGB(92,198,245))
   table.insert(currents,{part=current,ring=ring,segment=segment})
  end end
@@ -35,14 +35,20 @@ function Visual.Create(parent: Instance, source: Model, detailed: boolean): Orb
  storeBlade.Name="CreatorStoreWindBlades";storeBlade.Anchored=true;storeBlade.Transparency=1
  storeBlade.Material=Enum.Material.Neon;storeBlade.Color=Color3.fromRGB(145,230,255);storeBlade.Parent=group
  local light=Instance.new("PointLight"); light.Color=cyan; light.Range=5; light.Brightness=.22; light.Shadows=false; light.Parent=core
- return {group=group,core=core,plasma=plasma,glow=glow,currents=currents,storeBlade=storeBlade,storeMesh=storeMesh,light=light,
+ local satellites:{Part}={};for i=1,3 do local p=sphere(group,"OrbitingRasengan"..i,Color3.fromRGB(33,169,238),1);table.insert(satellites,p) end
+ return {group=group,core=core,plasma=plasma,glow=glow,currents=currents,storeBlade=storeBlade,storeMesh=storeMesh,light=light,satellites=satellites,
   particles=if detailed then Particles.Create(core) else nil,variant="",changedAt=0,radius=.1,detailed=detailed,size=0}
 end
 function Visual.Update(state: Orb, source: Model, hand: BasePart, now: number, dt: number)
  local attr=source:GetAttribute("RasenganVariant")
- local variant=if attr=="Odama" or attr=="Rasenshuriken" then attr else "Rasengan"
+ local variant=if attr=="Odama" or attr=="Rasenshuriken" or attr=="RasenRenShuriken" or attr=="ChoOdama" or attr=="PlanetaryRasengan" then attr else "Rasengan"
+ if variant=="RasenRenShuriken" then variant="Rasenshuriken" end
  if variant~=state.variant then
   state.variant=variant; state.changedAt=now; state.group:SetAttribute("Variant",variant)
+  if state.particles then for _,layer in state.particles.layers do
+   layer.emitter.Enabled=variant~="PlanetaryRasengan" and variant~="Rasenshuriken" and variant~="ChoOdama" and source:GetAttribute("RasenganSagePrepared")~=true
+   if not layer.emitter.Enabled then layer.emitter:Clear() end
+  end end
   state.group.Name=if variant=="Odama" then "OdamaRasenganChakra" elseif variant=="Rasenshuriken" then "RasenshurikenChakra" else "RasenganChakra"
  end
  local ready=source:GetAttribute("RasenganReadyAt"); local started=source:GetAttribute("RasenganStartedAt")
@@ -51,12 +57,18 @@ function Visual.Update(state: Orb, source: Model, hand: BasePart, now: number, d
  local animationTime=if typeof(started)=="number" then math.max(0,now-started) else now%100
  local preparation=if typeof(ready)=="number" and typeof(started)=="number" then math.clamp((now-started)/math.max(.1,ready-started),0,1) else 1
  local charge=if source:GetAttribute("RasenganPhase")=="Preparing" then .16+.84*preparation^1.2 else 1
- local targetRadius=(if variant=="Odama" then 2.15 elseif variant=="Rasenshuriken" then .95 else .66)*charge
+ local targetRadius=(if variant=="ChoOdama" then math.min(9,3+animationTime*9) elseif variant=="Odama" then 2.15 elseif variant=="PlanetaryRasengan" then 1.3 elseif variant=="Rasenshuriken" then .95 else .66)*charge
  state.radius+=(targetRadius-state.radius)*(1-math.exp(-16*math.min(dt,.1)))
  local radius=math.max(.04,state.radius)
  local upgrade=math.max(0,1-(now-state.changedAt)/.35)
  local offset=if variant=="Odama" then Vector3.new(0,-1.9,-.3) elseif variant=="Rasenshuriken" then Vector3.new(0,-1,-.25) else Vector3.new(0,-.85,-.35)
  local position=hand.CFrame:PointToWorldSpace(offset)
+ for i,p in state.satellites do
+  p.Transparency=if variant=="PlanetaryRasengan" then .12 else 1
+  local angle=animationTime*4.5+i*math.pi*2/3
+  p.Size=Vector3.one*radius*.65
+  p.Position=position+Vector3.new(math.cos(angle),math.sin(angle)*.55,math.sin(angle))*radius*1.7
+ end
  local center=CFrame.new(position)
  state.core.CFrame=center; state.plasma.CFrame=center; state.glow.CFrame=center
  local pulse=1+math.sin(animationTime*17)*.018
@@ -67,11 +79,13 @@ function Visual.Update(state: Orb, source: Model, hand: BasePart, now: number, d
  state.plasma.Color=if variant=="Rasenshuriken" then Color3.fromRGB(24,113,177) else Color3.fromRGB(18,96,163)
  state.glow.Transparency=.96-upgrade*.035
  state.light.Range=math.min(8,radius*3+2); state.light.Brightness=.18+upgrade*.12
- if state.particles then Particles.Update(state.particles,radius);state.core.Transparency=.65;state.plasma.Transparency=.93 end
+ local useParticles=state.particles~=nil and variant~="PlanetaryRasengan" and variant~="Rasenshuriken" and variant~="ChoOdama" and source:GetAttribute("RasenganSagePrepared")~=true
+ if state.particles and useParticles then Particles.Update(state.particles,radius);state.core.Transparency=.65;state.plasma.Transparency=.93
+ else state.core.Transparency=.08;state.plasma.Transparency=.85 end
  state.size=radius*2
  -- Three independently rotating, tapered arcs form a readable spherical vortex.
  -- All are outside the plasma shell, so even opaque-volume ordering cannot hide them.
- local segmentCount=if state.detailed then 24 else 8
+ local segmentCount=if state.detailed then 16 else 8
  for _,current in state.currents do
   local ring,index=current.ring,current.segment
   local rotation=center*CFrame.Angles(ring*.92+animationTime*.21,ring*1.16+animationTime*.14,ring*.73)
@@ -87,7 +101,7 @@ function Visual.Update(state: Orb, source: Model, hand: BasePart, now: number, d
   local p=current.part
   p.Size=Vector3.new(thickness,thickness,(b-a).Magnitude*1.08)
   p.CFrame=CFrame.lookAt((a+b)/2,b)
-  p.Transparency=if state.particles then 1 else .05+tail*.68
+  p.Transparency=if useParticles then 1 else .12+tail*.68
  end
  local shuriken=variant=="Rasenshuriken"
  if shuriken then

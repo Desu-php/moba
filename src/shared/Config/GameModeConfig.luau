@@ -1,7 +1,7 @@
 --!strict
 return table.freeze({
-	TeamCapacity = 5, PreparationTime = 5, RespawnTime = 4,
-	StudioMinimumPerTeam = 1, -- Explicit Studio-only 1v1 override; production always requires 5v5.
+	TeamCapacity = 1, PreparationTime = 5,
+	StudioMinimumPerTeam = 1,
 	DebugSoloMode = false, -- Additionally gated by RunService:IsStudio().
 	BaseHealth = 1500, SnapshotInterval = 0.5,
 	Teams = {

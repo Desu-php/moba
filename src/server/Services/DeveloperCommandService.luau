@@ -17,8 +17,9 @@ local Service={}
 local noCooldown: {[Player]: boolean}={}
 local requests: {[Player]: number}={}
 local started=false
-local help="level 30 — уровень • learnall — изучить навыки\nrikudo — сразу включить Рикудо без Хагоромо\nnocd on / nocd off — убрать / вернуть КД героя\nrefresh — восстановить HP, чакру и все КД один раз\nsolo — начать тест одному • help — команды"
+local help="level 30 — уровень • learnall — изучить навыки\nnocd on / nocd off — убрать / вернуть КД героя\nrefresh — восстановить HP, чакру и все КД один раз\nsolo — начать тест одному • help — команды"
 local function cooldowns(player: Player, includeSummon: boolean?)
+ player:SetAttribute("NarakaRebirthReady",0)
  if player:GetAttribute("HeroId")=="Sasuke" then table.clear(require(script.Parent.SasukeAbilityService).Ready(player)) end
  local s=Naruto.Get(player)
  if s then
@@ -30,7 +31,10 @@ local function cooldowns(player: Player, includeSummon: boolean?)
  local toad=Gama.Get(player)
  if includeSummon and toad then toad.spells.oilReady=0;toad.spells.chopReady=0 end
  local ranged=Ranged.Inspect(player);if ranged then table.clear(ranged.cooldowns) end
- Kcm.StudioResetCooldowns(player);Kurama.StudioResetCooldowns(player)
+ Kcm.StudioResetCooldowns(player,includeSummon);Kurama.StudioResetCooldowns(player);require(script.Parent.KuramaBombService).StudioResetCooldowns(player)
+ for _,name in {"NarutoExtraRasenganService","NarutoComboService","NarutoCloakService","NarutoThreeHeadService"} do
+  local module=script.Parent:FindFirstChild(name);if module then (require(module) :: any).StudioResetCooldowns(player) end
+ end
  local model=player.Character
  if model then
   for name in model:GetAttributes() do
@@ -52,19 +56,7 @@ function Service.Execute(player: Player,raw: any): (boolean,string)
  local profile=Progression.Get(player);local s=Naruto.Get(player)
  if not profile or not s then return false,"Дождитесь появления героя." end
  if command.name=="rikudo" then
-  if player:GetAttribute("HeroId")~="OrangeNinja" then return false,"Команда rikudo доступна только Наруто." end
-  local match=require(script.Parent.MatchService).GetState()
-  if not match or match.phase~="InProgress" or not player.Character or not require(script.Parent.DamageService).CanAct(player.Character) then
-   return false,"Дождитесь начала матча и появления живого героя."
-  end
-  local raised,message=Service.Execute(player,"level "..math.max(27,profile.Level))
-  if not raised then return false,message end
-  while Learning.reason(profile,"KCM")==nil do Learning.learn(profile,"KCM") end
-  Progression.Publish(player)
-  local ok,reason=Kcm.StudioEnableRikudo(player)
-  if not ok then return false,"Не удалось включить Рикудо: завершите текущую технику или оглушение и повторите rikudo. ("..reason..")" end
-  return true,if reason=="AlreadyActive" then "Рикудо уже активен, чакра пополнена. F8 закрыть → X выйти → rikudo для повторного перехода."
-   else "Рикудо включён без ожидания Хагоромо. F8 закрыть; C → V — выйти. Для повторного перехода: rikudo."
+  return false,"Рикудо отключён: доступны только KCM I и II."
  elseif command.name=="level" then
   local target=command.level :: number
   if target<profile.Level then return false,"Команда повышает уровень. Для сброса перезапустите Play." end

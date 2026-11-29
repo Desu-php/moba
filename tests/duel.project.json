@@ -1,0 +1,19 @@
+{
+  "name": "DuelLobbyQA",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": { "$attributes": { "DeveloperSoloMode": false, "SkipHeroSelection": false } },
+    "ReplicatedStorage": { "Shared": { "$path": "../src/shared" } },
+    "ServerScriptService": {
+      "Server": { "$path": "../src/server" },
+      "DuelLobbyTests": { "$path": "duel/Runner.server.luau" }
+    },
+    "StarterPlayer": {
+      "$properties": { "GameSettingsAvatar": "R15", "LoadCharacterAppearance": false },
+      "StarterPlayerScripts": {
+        "Client": { "$path": "../src/client" },
+        "DuelDriver": { "$path": "duel/Driver.client.luau" }
+      }
+    }
+  }
+}

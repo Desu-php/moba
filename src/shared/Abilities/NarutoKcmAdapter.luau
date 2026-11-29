@@ -12,6 +12,7 @@ export type Balance = {chakra: number, cooldownAt: number}
 export type Rules<S> = {
  clearCooldown: (S)->(),
  credit: (S,number)->boolean,
+ setSharingCount: (S,number)->boolean,
  new: (number, Balance?) -> S, balance: (S) -> Balance, spend: (S,number) -> boolean,
  update: (S, number, Context) -> {Event}, close: (S, Context) -> {Event},
  canEnter: (S, Context) -> (boolean,string), enter: (S, Context) -> (boolean,string,{Event}),
@@ -183,6 +184,10 @@ function Adapter.configure<S>(rules: Rules<S>, ports: Ports, policy: MorphPolicy
  function A.Chakra(token: Token): number?
   local r=records[token.owner]; return if r and r.token==token then rules.balance(r.state).chakra else nil
  end
+ function A.SetSharingCount(token:Token,count:number):boolean
+  local r=records[token.owner]
+  return r~=nil and r.token==token and rules.setSharingCount(r.state,count)
+ end
  function A.CreditChakra(token: Token,amount: number): boolean
   local r,s=acquire(token);if not r or not s then return false end
   local ok=rules.credit(r.state,amount);publish(r,s);r.busy=false;return ok
@@ -190,6 +195,12 @@ function Adapter.configure<S>(rules: Rules<S>, ports: Ports, policy: MorphPolicy
  function A.SpendChakra(token: Token,amount: number): boolean
   local r,s=acquire(token); if not r or not s then return false end
   local ok=s.canCast and rules.spend(r.state,amount); publish(r,s); r.busy=false; return ok
+ end
+ -- Trusted continuation already admitted its cast; its own cast lock is not a resource veto.
+ function A.SpendContinuationChakra(token:Token,amount:number):boolean
+  local r,s=acquire(token);if not r or not s then return false end
+  local ok=s.eligible and s.context.alive and rules.spend(r.state,amount)
+  publish(r,s);r.busy=false;return ok
  end
  function A.ActiveRank(token: Token): number
   local r=records[token.owner]; if not r or r.token~=token then return 0 end

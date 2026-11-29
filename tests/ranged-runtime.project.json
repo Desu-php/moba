@@ -37,10 +37,12 @@
       }
     },
     "Workspace": {
-      "$ignoreUnknownInstances": true,
-      "$attributes": {
-        "RegressionSuite": "RangedRuntime"
-      }
-    }
+  "$ignoreUnknownInstances": true,
+  "$attributes": {
+    "RegressionSuite": "RangedRuntime",
+    "SkipHeroSelection": true,
+    "TestTeamCapacity": 5
+  }
+}
   }
 }

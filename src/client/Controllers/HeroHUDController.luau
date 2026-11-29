@@ -4,6 +4,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInput = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared.Config.ItemConfig)
+local Rules = require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig), Items.Items)
+local ItemIcons = require(script.Parent.ItemIcons)
 local Rounds = require(script.Parent.RoundController)
 local HUD = {}
 local started = false
@@ -11,6 +13,7 @@ local colors = { Background = Color3.fromRGB(17, 24, 35), Card = Color3.fromRGB(
  Text = Color3.fromRGB(235, 242, 255), Muted = Color3.fromRGB(164, 182, 202), Gold = Color3.fromRGB(255, 207, 94),
  Green = Color3.fromRGB(83, 211, 151), Blue = Color3.fromRGB(90, 160, 255) }
 local messages: { [string]: string } = {
+ InventoryFull = "Инвентарь заполнен",
  Purchased = "Предмет куплен", NotEnoughGold = "Недостаточно золота", FullHealth = "Здоровье уже полное",
  TooFar = "Вернитесь к магазину своей базы", Dead = "Магазин доступен живому герою",
  Unavailable = "Магазин сейчас недоступен", RateLimited = "Слишком много запросов. Попробуйте ещё раз",
@@ -23,8 +26,7 @@ function HUD.Start()
   local state = player:WaitForChild("HeroState", 30)
   local match = ReplicatedStorage:WaitForChild("SurvivalState", 30)
   local remote = ReplicatedStorage:WaitForChild("ItemShop", 30)
-  local notice = ReplicatedStorage:WaitForChild("HeroNotice", 30)
-  if not state or not match or not remote or not remote:IsA("RemoteEvent") or not notice or not notice:IsA("RemoteEvent") then return end
+  if not state or not match or not remote or not remote:IsA("RemoteEvent") then return end
   local gui = Instance.new("ScreenGui"); gui.Name = "HeroHUD"; gui.ResetOnSpawn = false; gui.DisplayOrder = 10
   gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling; gui.Parent = player:WaitForChild("PlayerGui")
   local function round(parent: GuiObject, radius: number)
@@ -44,108 +46,190 @@ function HUD.Start()
    b.BackgroundColor3 = colors.Gold; b.TextColor3 = colors.Background; b.TextSize = 14; b.Font = Enum.Font.GothamBold
    b.BorderSizePixel = 0; b.Parent = parent; round(b, 6); return b
   end
-  local toast = label(gui, "RewardNotice", "", UDim2.fromOffset(360, 50), UDim2.new(0.5, 0, 1, -235), 18)
-  toast.AnchorPoint = Vector2.new(0.5, 1); toast.TextXAlignment = Enum.TextXAlignment.Center
-  toast.TextColor3 = colors.Gold; toast.TextStrokeTransparency = 0.4; toast.TextWrapped = true
   local shade = frame(gui, "Shop", UDim2.fromScale(1, 1), UDim2.new()); shade.Visible = false
   shade.BackgroundColor3 = Color3.new(); shade.BackgroundTransparency = 0.4; shade.Active = true
   local panel = frame(shade, "Window", UDim2.fromScale(0.92, 0.88), UDim2.fromScale(0.5, 0.5))
   panel.AnchorPoint = Vector2.new(0.5, 0.5); round(panel, 12)
-  local constraint = Instance.new("UISizeConstraint"); constraint.MaxSize = Vector2.new(580, 450); constraint.MinSize = Vector2.new(270, 180); constraint.Parent = panel
-  label(panel, "Title", "МАГАЗИН БАЗЫ", UDim2.new(1, -75, 0, 30), UDim2.fromOffset(16, 8), 20)
-  local shopGold = label(panel, "Balance", "", UDim2.new(1, -32, 0, 22), UDim2.fromOffset(16, 38), 14); shopGold.TextColor3 = colors.Gold
-  local close = button(panel, "Close", "×", UDim2.fromOffset(40, 40), UDim2.new(1, -50, 0, 10))
-  local list = Instance.new("ScrollingFrame"); list.Name = "Items"; list.Position = UDim2.fromOffset(12, 68)
-  list.Size = UDim2.new(1, -24, 1, -110); list.BackgroundTransparency = 1; list.BorderSizePixel = 0
-  list.CanvasSize = UDim2.new(); list.AutomaticCanvasSize = Enum.AutomaticSize.Y; list.ScrollBarThickness = 4; list.Parent = panel
-  local layout = Instance.new("UIListLayout"); layout.Padding = UDim.new(0, 8); layout.SortOrder = Enum.SortOrder.LayoutOrder; layout.Parent = list
-  local status = label(panel, "Status", "Подойдите к магазину своей команды", UDim2.new(1, -32, 0, 34), UDim2.new(0, 16, 1, -38), 12)
+  local constraint = Instance.new("UISizeConstraint")
+  constraint.MaxSize = Vector2.new(610, 525)
+  constraint.Parent = panel
+  label(panel, "Title", "Лавка шиноби", UDim2.new(1, -75, 0, 28), UDim2.fromOffset(16, 9), 21)
+  local shopGold = label(panel, "Balance", "", UDim2.new(1, -72, 0, 22), UDim2.fromOffset(16, 38), 14)
+  shopGold.TextColor3 = colors.Gold
+  local close = button(panel, "Close", "×", UDim2.fromOffset(38, 38), UDim2.new(1, -50, 0, 10))
+  local recommended = button(panel, "ForHero", "Для героя", UDim2.new(.5, -17, 0, 32), UDim2.fromOffset(12, 68))
+  local all = button(panel, "AllItems", "Все предметы", UDim2.new(.5, -17, 0, 32), UDim2.new(.5, 5, 0, 68))
+  local list = Instance.new("ScrollingFrame")
+  list.Name = "Items"
+  list.Position = UDim2.fromOffset(12, 108)
+  list.Size = UDim2.new(1, -24, 1, -148)
+  list.BackgroundTransparency = 1
+  list.BorderSizePixel = 0
+  list.CanvasSize = UDim2.new()
+  list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+  list.ScrollBarThickness = 4
+  list.Parent = panel
+  local layout = Instance.new("UIListLayout")
+  layout.Padding = UDim.new(0, 7)
+  layout.SortOrder = Enum.SortOrder.LayoutOrder
+  layout.Parent = list
+  local status = label(panel, "Status", "", UDim2.new(1, -28, 0, 32), UDim2.new(0, 14, 1, -36), 12)
   status.TextWrapped = true
-  local buys: { [string]: TextButton } = {}
-  local pending: number? = nil
+
+  type Card = {frame: Frame, buy: TextButton, reason: TextLabel, parts: {[string]: TextButton}}
+  local cards: {[string]: Card} = {}
+  local forHero = true
   local serial = 0
+  local pending: number? = nil
+  local refresh: () -> ()
   local function setOpen(open: boolean)
-   shade.Visible = open; player:SetAttribute("ShopOpen", open)
+   shade.Visible = open
+   player:SetAttribute("ShopOpen", open)
+  end
+  local function order(id: string, control: TextButton)
+   if pending or not control.Active then return end
+   serial += 1
+   local request = serial
+   pending = request
+   status.Text = "Покупка…"
+   refresh()
+   remote:FireServer(request, id, Rounds.Current())
+   task.delay(4, function()
+    if pending == request then
+     pending = nil
+     status.Text = "Ответ задержался. Проверь инвентарь."
+     refresh()
+    end
+   end)
+  end
+  local function makeCard(id: string): Card
+   local item = Items.Items[id]
+   local card = frame(list, id, UDim2.new(), UDim2.new())
+   card.BackgroundColor3 = colors.Card
+   round(card, 8)
+   local art = frame(card, "Art", UDim2.fromOffset(50, 50), UDim2.fromOffset(8, 8))
+   ItemIcons.draw(art, id)
+   local name = label(card, "Name", item.Name, UDim2.new(1, -166, 0, 24), UDim2.fromOffset(66, 4), 15)
+   name.TextTruncate = Enum.TextTruncate.AtEnd
+   local desc = label(card, "Bonuses", item.Description, UDim2.new(1, -166, 0, 50), UDim2.fromOffset(66, 27), 12)
+   desc.TextColor3 = colors.Muted
+   desc.TextWrapped = true
+   desc.TextYAlignment = Enum.TextYAlignment.Top
+   local buy = button(card, "Buy", "", UDim2.fromOffset(86, 46), UDim2.new(1, -94, 0, 9))
+   buy.Activated:Connect(function() order(id, buy) end)
+   local reason = label(card, "PickReason", "", UDim2.new(1, -20, 0, 31), UDim2.fromOffset(10, 78), 12)
+   reason.TextColor3 = colors.Blue
+   reason.TextWrapped = true
+   local parts: {[string]: TextButton} = {}
+   for index, partId in item.Recipe or {} do
+    local part = button(card, partId, "", UDim2.new(.5, -12, 0, 38), UDim2.new((index-1)*.5, 8, 1, -46))
+    part.TextSize = 12
+    part.TextWrapped = true
+    parts[partId] = part
+    part.Activated:Connect(function() order(partId, part) end)
+   end
+   return {frame=card, buy=buy, reason=reason, parts=parts}
+  end
+  local function tabs()
+   for _, tab in {recommended, all} do
+    local active = (tab == recommended) == forHero
+    tab.BackgroundColor3 = if active then colors.Gold else colors.Card
+    tab.TextColor3 = if active then colors.Background else colors.Muted
+   end
+  end
+  local function showCatalog()
+   tabs()
+   local picks = Items.Picks[tostring(player:GetAttribute("HeroId"))] or Items.Picks.OrangeNinja
+   for _, card in cards do card.frame.Visible = false end
+   local function show(id: string, index: number, reason: string?)
+    local card = cards[id]
+    if not card then card = makeCard(id); cards[id] = card end
+    card.frame.Visible = true
+    card.frame.LayoutOrder = index
+    card.reason.Visible = reason ~= nil
+    card.reason.Text = reason or ""
+    local height = 80 + (if reason then 31 else 0) + (if Items.Items[id].Recipe then 46 else 0)
+    card.frame.Size = UDim2.new(1, -7, 0, height)
+   end
+   if forHero then
+    for index, pick in picks do show(pick.Id, index, pick.Reason) end
+   else
+    for index, id in Items.Order do show(id, index, nil) end
+   end
+   list.CanvasPosition = Vector2.zero
+   status.Text = "Купи предмет целиком или начни с компонента под ним."
+   status.TextColor3 = colors.Muted
+   refresh()
+  end
+  local function numberAttribute(name: string): number
+   local value = state:GetAttribute(name)
+   return if typeof(value) == "number" then value else 0
+  end
+  refresh = function()
+   if not shade.Visible then return end
+   local health = numberAttribute("CurrentHealth")
+   if health <= 0 or match:GetAttribute("Phase") ~= "InProgress" or player:GetAttribute("Eliminated") == true then
+    setOpen(false)
+    return
+   end
+   local balance = numberAttribute("Gold")
+   local owned: {[string]: boolean} = {}
+   local count = 0
+   for _, id in Items.Order do
+    if state:GetAttribute("Own_" .. id) == true then owned[id] = true; count += 1 end
+   end
+   shopGold.Text = string.format("%d золота     ·     Инвентарь  %d / %d", balance, count, Items.Slots)
+   for id, card in cards do
+    if not card.frame.Visible then continue end
+    local item = Items.Items[id]
+    local cost = Rules.purchaseCost(owned, id)
+    local room = Rules.hasRoom(owned, id)
+    local fullHealth = item.Heal ~= nil and health >= numberAttribute("MaxHealth")
+    local buy = card.buy
+    buy.Active = pending == nil and not owned[id] and room and not fullHealth and balance >= cost
+    buy.AutoButtonColor = buy.Active
+    buy.BackgroundColor3 = if buy.Active then colors.Gold else colors.Background
+    buy.TextColor3 = if buy.Active then colors.Background else colors.Muted
+    buy.Text = if owned[id] then "Куплено" elseif not room then "Нет места" elseif fullHealth then "HP полные"
+     else (if item.Recipe and cost < item.Cost then "Собрать" else "Купить") .. "\n" .. cost .. " зол."
+    for partId, control in card.parts do
+     local part = Items.Items[partId]
+     control.Active = not owned[id] and not owned[partId] and pending == nil and balance >= part.Cost and Rules.hasRoom(owned, partId)
+     control.AutoButtonColor = control.Active
+     control.BackgroundColor3 = colors.Background
+     control.TextColor3 = if owned[partId] then colors.Green elseif control.Active then colors.Gold else colors.Muted
+     control.Text = if owned[partId] then "✓ " .. part.Name else part.Name .. " · " .. part.Cost
+    end
+   end
   end
   close.Activated:Connect(function() setOpen(false) end)
+  recommended.Activated:Connect(function() forHero = true; showCatalog() end)
+  all.Activated:Connect(function() forHero = false; showCatalog() end)
   UserInput.InputBegan:Connect(function(input, processed)
    if not processed and input.KeyCode == Enum.KeyCode.Escape then setOpen(false) end
   end)
-  local function number(name: string): number return (state:GetAttribute(name) or 0) :: number end
-  local function refresh()
-   local maximum = math.max(1, number("MaxHealth")); local health = number("CurrentHealth")
-   local balance = number("Gold")
-   shopGold.Text = math.floor(balance) .. " GOLD  •  экипировка сохраняется после смерти"
-   for id, buy in buys do
-    local item = Items.Items[id]; local owned = state:GetAttribute("Own_" .. id) == true
-    local insufficient = balance < item.Cost; local full = item.Heal ~= nil and health >= maximum
-    buy.Text = if owned then "Куплено" elseif pending then "…" elseif insufficient then "Нет Gold" elseif full then "HP полное" else "Купить"
-    buy.Active = not owned and not insufficient and not full and pending == nil
-    buy.AutoButtonColor = buy.Active; buy.BackgroundColor3 = if buy.Active then colors.Gold else colors.Card
-    buy.TextColor3 = if buy.Active then colors.Background else colors.Muted
-   end
-   if health <= 0 or match:GetAttribute("Phase") ~= "InProgress" or player:GetAttribute("Eliminated") == true then setOpen(false) end
-  end
-  for index, id in Items.Order do
-   local item = Items.Items[id]
-   local card = frame(list, id, UDim2.new(1, -8, 0, 76), UDim2.new()); card.LayoutOrder = index; card.BackgroundColor3 = colors.Card; round(card, 8)
-   local name = label(card, "Name", item.Name, UDim2.new(1, -105, 0, 22), UDim2.fromOffset(12, 6), 15); name.TextTruncate = Enum.TextTruncate.AtEnd
-   local desc = label(card, "Description", item.Description, UDim2.new(1, -110, 0, 39), UDim2.fromOffset(12, 28), 12); desc.TextWrapped = true; desc.TextColor3 = colors.Muted
-   local cost = label(card, "Cost", item.Cost .. " GOLD", UDim2.fromOffset(82, 20), UDim2.new(1, -94, 0, 4), 13); cost.TextColor3 = colors.Gold; cost.TextXAlignment = Enum.TextXAlignment.Center
-   local buy = button(card, "Buy", "Купить", UDim2.fromOffset(82, 40), UDim2.new(1, -94, 0, 27)); buys[id] = buy
-   buy.Activated:Connect(function()
-    if pending or not buy.Active then return end
-    serial += 1; local request = serial; pending = request; status.Text = "Покупка…"; refresh()
-    remote:FireServer(request, id, Rounds.Current())
-    task.delay(4, function()
-     if pending == request then pending = nil; status.Text = "Ответ не получен. Проверьте баланс и попробуйте ещё раз"; refresh() end
-    end)
-   end)
-  end
   remote.OnClientEvent:Connect(function(kind: string, request: number?, success: boolean?, reason: string?, roundId: number?)
    if not Rounds.Accepts(roundId) then return end
-   if kind == "Open" then refresh(); setOpen(true); status.Text = "Предметы приобретаются за золото матча"
+   if kind == "Open" then
+    forHero = true
+    setOpen(true)
+    showCatalog()
    elseif kind == "Result" and request == pending then
-    pending = nil; refresh()
+    pending = nil
+    refresh()
     status.Text = messages[reason or "Unavailable"] or "Покупка недоступна"
     status.TextColor3 = if success then colors.Green else colors.Gold
    end
   end)
-  local xpGain, goldGain, levelGain, noticeVersion = 0, 0, 0, 0
-  Rounds.Watch(function()
-   pending = nil; setOpen(false); status.Text = "Матч"; toast.Text = ""
-   xpGain = 0; goldGain = 0; levelGain = 0; noticeVersion += 1; refresh()
-  end)
-  notice.OnClientEvent:Connect(function(xpAmount: number, goldAmount: number, levels: number, roundId: number?)
-   if not Rounds.Accepts(roundId) then return end
-   xpGain += xpAmount; goldGain += goldAmount; levelGain += levels; noticeVersion += 1
-   local version = noticeVersion
-   toast.Text = (if levelGain > 0 then "LEVEL UP!  +" .. levelGain .. "\n" else "")
-    .. (if xpGain > 0 then "+" .. xpGain .. " XP  " else "") .. (if goldGain > 0 then "+" .. goldGain .. " GOLD" else "")
-   task.delay(3, function()
-    if version == noticeVersion then toast.Text = ""; xpGain = 0; goldGain = 0; levelGain = 0 end
-   end)
-  end)
-  state.AttributeChanged:Connect(refresh); match:GetAttributeChangedSignal("Phase"):Connect(refresh)
+  Rounds.Watch(function() pending = nil; setOpen(false) end)
+  state:GetAttributeChangedSignal("Revision"):Connect(refresh)
+  state:GetAttributeChangedSignal("CurrentHealth"):Connect(refresh)
+  state:GetAttributeChangedSignal("MaxHealth"):Connect(refresh)
+  match:GetAttributeChangedSignal("Phase"):Connect(refresh)
   player:GetAttributeChangedSignal("Eliminated"):Connect(refresh)
-  local cameraConnection: RBXScriptConnection? = nil
-  local function resize()
-   local camera = workspace.CurrentCamera; if not camera then return end
-   local viewport = camera.ViewportSize
-   toast.Size = UDim2.fromOffset(math.min(360, viewport.X - 24), 50)
-   toast.TextSize = if viewport.Y < 500 then 14 else 18
-   toast.Position = if viewport.Y > viewport.X then UDim2.new(0.5, 0, 0, 325)
-    elseif viewport.Y < 500 then UDim2.new(0.5, 0, 0, if viewport.Y < 350 then 120 else 145)
-    else UDim2.new(0.5, 0, 1, -235)
-  end
-  local function cameraChanged()
-   if cameraConnection then cameraConnection:Disconnect() end
-   local camera = workspace.CurrentCamera
-   if camera then cameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(resize) end
-   resize()
-  end
-  workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(cameraChanged)
-  cameraChanged(); refresh()
+  player:GetAttributeChangedSignal("HeroId"):Connect(function()
+   if shade.Visible then showCatalog() end
+  end)
  end)
 end
 return HUD

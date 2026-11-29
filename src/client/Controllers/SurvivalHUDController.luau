@@ -22,10 +22,14 @@ function HUD.Start()
 		local clock=View.label(panel,"Clock",UDim2.fromOffset(140,20),UDim2.fromOffset(390,25),15)
 		local score=View.label(panel,"Score",UDim2.fromOffset(140,27),UDim2.fromOffset(390,0),23); score.TextColor3=View.Gold
 		local status=View.label(gui,"Status",UDim2.fromOffset(460,25),UDim2.new(.5,0,0,82),14); status.AnchorPoint=Vector2.new(.5,0); status.TextColor3=View.Gold
-		local slots: { {frame: Frame,portrait: View.Portrait,name: TextLabel,condition: TextLabel,shade: Frame,team: string,index: number} }={}
+		local capacity = (state:GetAttribute("TeamCapacity") or 1) :: number
+        local topWidth = capacity * 152 + 160
+        panel.Size = UDim2.fromOffset(topWidth,Layout.TopHeight)
+        clock.Position = UDim2.fromOffset(capacity*76+10,25); score.Position = UDim2.fromOffset(capacity*76+10,0)
+        local slots: { {frame: Frame,portrait: View.Portrait,name: TextLabel,condition: TextLabel,shade: Frame,team: string,index: number} }={}
 		for side,team in {"Blue","Red"} do
-			for index=1,5 do
-				local x=if side==1 then (index-1)*76+4 else 536+(index-1)*76
+			for index=1,capacity do
+				local x=if side==1 then (index-1)*76+4 else capacity*76+156+(index-1)*76
 				local cell=View.frame(panel,team..index,UDim2.fromOffset(72,46),UDim2.fromOffset(x,0)); View.border(cell,if side==1 then Color3.fromRGB(81,151,112) else Color3.fromRGB(186,82,74))
 				local portrait=View.portrait(cell,UDim2.fromOffset(70,44),UDim2.fromOffset(1,0))
 				local shade=View.frame(cell,"Dead",UDim2.fromOffset(70,44),UDim2.fromOffset(1,0)); shade.BackgroundTransparency=.35; shade.Visible=false
@@ -38,13 +42,49 @@ function HUD.Start()
 		local endingScale=Instance.new("UIScale"); endingScale.Parent=ending
 		local result=View.label(ending,"ResultText",UDim2.new(1,-24,0,58),UDim2.fromOffset(12,16),30)
 		local explanation=View.label(ending,"Explanation",UDim2.new(1,-24,0,42),UDim2.fromOffset(12,80),14); explanation.TextWrapped=true
-		local notice=View.label(gui,"TowerNotice",UDim2.fromOffset(500,28),UDim2.new(.5,0,0,112),14); notice.AnchorPoint=Vector2.new(.5,0); notice.TextColor3=View.Gold
-		local noticeUntil=0
-		Rounds.Watch(function() noticeUntil=0; notice.Visible=false end)
-		local towerEvents=state:WaitForChild("TowerEvent") :: RemoteEvent
-		towerEvents.OnClientEvent:Connect(function(kind: string,_model: Model,_origin: Vector3,_destination: Vector3,id: string,_lane: string,epoch: number)
+		local feed = Instance.new("Frame")
+		feed.Name = "HeroKillFeed"
+		feed.Position = UDim2.fromOffset(12, 100)
+		feed.Size = UDim2.new(0.45, -12, 0, 84)
+		feed.BackgroundTransparency = 1
+		feed.Parent = gui
+		local layout = Instance.new("UIListLayout")
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+		layout.Padding = UDim.new(0, 3)
+		layout.Parent = feed
+		local rows: {Frame} = {}
+		local serial = 0
+		Rounds.Watch(function()
+			for _,row in rows do row:Destroy() end
+			table.clear(rows)
+		end)
+		local function teamColor(teamId: string): Color3
+			local team = state:FindFirstChild(teamId)
+			local color = if team then team:GetAttribute("Color") else nil
+			return if typeof(color) == "Color3" then color else View.Gold
+		end
+		local kill = state:WaitForChild("HeroKill") :: RemoteEvent
+		kill.OnClientEvent:Connect(function(attacker: string, attackerTeam: string, victim: string, victimTeam: string, epoch: number)
 			if not Rounds.Accepts(epoch) then return end
-			if kind=="Destroyed" then notice.Text=if id==player:GetAttribute("TeamId") then "Ваша башня разрушена" else "Вражеская башня разрушена"; noticeUntil=os.clock()+4 end
+			if #rows >= 3 then
+				rows[1]:Destroy()
+				table.remove(rows, 1)
+			end
+			serial += 1
+			local row = View.frame(feed, "HeroKill", UDim2.new(1, 0, 0, 24), UDim2.new())
+			row.BackgroundTransparency = 0.25
+			row.LayoutOrder = serial
+			local left = View.label(row, "Killer", UDim2.new(.5, -16, 1, 0), UDim2.fromOffset(4, 0), 14)
+			left.Text, left.TextColor3, left.TextXAlignment = attacker, teamColor(attackerTeam), Enum.TextXAlignment.Right
+			local icon = View.label(row, "Kill", UDim2.fromOffset(24, 24), UDim2.new(.5, -12, 0, 0), 16)
+			icon.Text = "⚔"
+			local right = View.label(row, "Victim", UDim2.new(.5, -16, 1, 0), UDim2.new(.5, 12, 0, 0), 14)
+			right.Text, right.TextColor3, right.TextXAlignment = victim, teamColor(victimTeam), Enum.TextXAlignment.Left
+			table.insert(rows, row)
+			task.delay(5, function()
+				local index = table.find(rows, row)
+				if index then table.remove(rows, index); row:Destroy() end
+			end)
 		end)
 		local nextUpdate=0
 		RunService.Heartbeat:Connect(function()
@@ -70,20 +110,25 @@ function HUD.Start()
 				local humanoid=if model then model:FindFirstChildOfClass("Humanoid") else nil
 				local dead=member~=nil and (not humanoid or humanoid.Health<=0)
 				slot.shade.Visible=dead; slot.condition.Text=if not member then "—" elseif dead then "Погиб" else ""
+				local respawnAt = if member then member:GetAttribute("RespawnAt") else nil
+				if dead and not finished and typeof(respawnAt) == "number" then slot.condition.Text = tostring(math.max(0, math.ceil(respawnAt - now))) end
 			end
-			status.Text=if phase=="WaitingForPlayers" then "Ожидание игроков" elseif phase=="Preparing" then "Начало через "..math.max(0,math.ceil((state:GetAttribute("PreparationEnds") :: number)-now)) elseif not finished and player:GetAttribute("Spectating")==true then "Наблюдение" else ""
+			status.Text=if phase=="WaitingForPlayers" then "Ожидание игроков" elseif phase=="SelectingHeroes" then "Выбор героев" elseif phase=="Preparing" then "Начало через "..math.max(0,math.ceil((state:GetAttribute("PreparationEnds") :: number)-now)) elseif not finished and player:GetAttribute("Spectating")==true then "Наблюдение" else ""
 			ending.Visible=finished
+			local siege = state:GetAttribute("CoreDamageMultiplier")
+			if phase == "InProgress" and status.Text == "" and typeof(siege) == "number" and siege > 1 then
+				status.Text = string.format("Урон по базе ×%g", siege)
+			end
 			local winner=state:GetAttribute("Winner"); local team=player:GetAttribute("TeamId")
 			result.Text=if winner==team then "ПОБЕДА" elseif typeof(team)=="string" then "ПОРАЖЕНИЕ" else "МАТЧ ЗАВЕРШЁН"
 			result.TextColor3=if winner==team then Color3.fromRGB(127,192,111) else View.Gold
 			local winningTeam=if typeof(winner)=="string" then state:FindFirstChild(winner) else nil
 			explanation.Text=if winningTeam then tostring(winningTeam:GetAttribute("DisplayName")).."\n"..(if winner==team then "Вражеский трон разрушен" elseif typeof(team)=="string" then "Ваш трон разрушен" else "Трон разрушен") else "Трон разрушен"
-			notice.Visible=not finished and os.clock()<noticeUntil
 			local camera=workspace.CurrentCamera
 			if camera then
 				local width=camera.ViewportSize.X; scale.Scale=Layout.scale(width,camera.ViewportSize.Y); endingScale.Scale=math.min(1,(width-24)/420)
 				status.Position=UDim2.new(.5,0,0,Layout.TopHeight*scale.Scale+7); status.Size=UDim2.fromOffset(math.min(460,width-16),25)
-				notice.Position=UDim2.new(.5,0,0,Layout.TopHeight*scale.Scale+35); notice.Size=UDim2.fromOffset(math.min(500,width-16),28)
+				feed.Size = UDim2.fromOffset(math.min(320, width * .45), 84)
 			end
 		end)
 		local shots=state:WaitForChild("MinionShot") :: RemoteEvent

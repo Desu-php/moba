@@ -14,7 +14,7 @@ function Module.configure(hero: Hero, native: Native)
 		local raw = hero.Strength + (level - 1) * hero.StrengthGrowth + strengthBonus
 		-- Explicit provisional floor policy; preserve raw growth for later engine comparison.
 		local strength = math.max(0, math.floor(raw + 1e-9))
-		local intelligence = hero.Intelligence + (level - 1) * hero.IntelligenceGrowth
+		local intelligence = math.floor(hero.Intelligence + (level - 1) * hero.IntelligenceGrowth + 1e-9)
 		local agility = hero.Agility + (level - 1) * hero.AgilityGrowth
 		return { rawStrength = raw, strength = strength, rawAgility = agility, agility = math.floor(agility + 1e-9), intelligence = intelligence,
 			maxMana = hero.BaseMana + native.ManaPerIntelligence * intelligence,

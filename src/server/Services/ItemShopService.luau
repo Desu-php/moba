@@ -55,7 +55,7 @@ function Shop.TryPurchase(player: Player, ...: any): (boolean, string)
   reason = Rules.purchaseReason(profile, Economy.GetGold(player), itemId, humanoid.Health, humanoid.MaxHealth)
   if reason then return false, reason end
   local item = Items.Items[itemId]
-  if not Economy.SpendGold(player, item.Cost, "Purchase:" .. itemId) then return false, "NotEnoughGold" end
+  if not Economy.SpendGold(player, Rules.purchaseCost(profile.Owned, itemId), "Purchase:" .. itemId) then return false, "NotEnoughGold" end
   if item.Permanent then
    assert(Progression.Equip(player, itemId), "Validated equipment transaction failed")
    Stats.RecalculateStats(player)

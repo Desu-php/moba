@@ -8,8 +8,11 @@ local Definitions = require(Shared.Abilities.NarutoDefinitions)
 local Spells = require(Shared.Abilities.GamakichiSpells)
 local Kcm = require(Shared.Abilities.NarutoKcmGameplay)
 local Ranged = require(Shared.Abilities.NarutoRangedState)
+local Kakashi=require(Shared.Abilities.KakashiDefinitions)
+local Nagato=require(Shared.Abilities.NagatoDefinitions)
 local Sasuke=require(Shared.Abilities.SasukeDefinitions)
 local SasukePresentation=require(Shared.Abilities.SasukePresentation)
+local Extras=require(Shared.Abilities.NarutoExtraCatalog)
 local Targeting = {}
 local folder: Folder? = nil
 local ring: {Part} = {}
@@ -30,8 +33,22 @@ workspace.DescendantRemoving:Connect(function(item)
 	if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then actors[item.Parent] = nil end
 end)
 
+function Targeting.EnemyNearby(origin: Vector3, radius: number): boolean
+	local player = Players.LocalPlayer
+	local team = player:GetAttribute("TeamId")
+	for model in actors do
+		if model == player.Character or (team ~= nil and team == model:GetAttribute("TeamId")) then continue end
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") and (root.Position - origin).Magnitude <= radius then return true end
+	end
+	return false
+end
+
 function Targeting.IsTargeted(id: string): boolean
-	return (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target~="Self") or id == "CloneCommand" or id == "ShadowSleep" or id == "GamakichiOil" or id == "GamakichiChop" or id == "KcmDash" or id == "RikudoHY" or id == "RikudoHZ"
+ if Kakashi.Spells[id] then return Kakashi.Spells[id].target~="Self" end
+ if Nagato.Spells[id] then return Nagato.Spells[id].target~="Self" end
+ if Extras[id] then return Extras[id].target~="Self" end
+	return id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target~="Self") or id == "RasenshurikenThrow" or id=="RasenRangan" or id=="SageRasenganStrike" or id=="ChoOdama" or id == "CloneCommand" or id == "ShadowSleep" or id == "GamakichiOil" or id == "GamakichiChop" or id == "KcmDash" or id == "RikudoHY" or id == "RikudoHZ"
 end
 local function exclusions(): {Instance}
 	local player = Players.LocalPlayer
@@ -44,12 +61,16 @@ local function exclusions(): {Instance}
 	end end
 	return excluded
 end
-function Targeting.Pick(point: Vector2?): RaycastResult?
+local function aimRay(point: Vector2?): Ray?
 	local camera = workspace.CurrentCamera; if not camera then return nil end
 	local mouse = point or Input:GetMouseLocation()
-	local ray = if Input.MouseBehavior == Enum.MouseBehavior.LockCenter
+	return if Input.MouseBehavior == Enum.MouseBehavior.LockCenter
 		then camera:ViewportPointToRay(camera.ViewportSize.X/2, camera.ViewportSize.Y/2)
 		else camera:ScreenPointToRay(mouse.X, mouse.Y)
+end
+function Targeting.Pick(point: Vector2?): RaycastResult?
+	local ray = aimRay(point)
+	if not ray then return nil end
 	local params = RaycastParams.new(); params.FilterDescendantsInstances = exclusions()
 	return workspace:Raycast(ray.Origin, ray.Direction*500, params)
 end
@@ -79,22 +100,84 @@ function Targeting.Geometry(id: string): (BasePart?, number, number)
 		end end
 	end
 	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
-	local range = if id == "GamakichiOil" then Spells.Oil.Range elseif id == "GamakichiChop" then Spells.Chopping.Range
-		elseif id == "KcmDash" then Kcm.Dash.RangeWarcraft elseif id == "RikudoHY" or id == "RikudoHZ" then Ranged.RangeWarcraft else Definitions.Clones.RangeWarcraft
-	local radius = if id == "GamakichiChop" then Spells.Chopping.Radius elseif id == "GamakichiOil" then Spells.Oil.Radius
+	local range = if id=="KuramaBomb" then 2500 elseif id == "GamakichiOil" then Spells.Oil.Range elseif id == "GamakichiChop" then Spells.Chopping.Range
+		elseif id=="RasenshurikenThrow" then 2000 elseif id=="SageRasenganStrike" then 400 elseif id=="RasenRangan" or id=="ChoOdama" then 600 elseif id == "KcmDash" then Kcm.Dash.RangeWarcraft elseif id == "RikudoHY" or id == "RikudoHZ" then Ranged.RangeWarcraft else Definitions.Clones.RangeWarcraft
+	local radius = if id=="KuramaBomb" then 1000 elseif id == "GamakichiChop" then Spells.Chopping.Radius elseif id == "GamakichiOil" then Spells.Oil.Radius
 		elseif id == "RikudoHY" or id == "RikudoHZ" then rangedRadius else 0
-	if Sasuke.Spells[id] then range=Sasuke.Spells[id].range;radius=SasukePresentation.radius(id,Sasuke.Spells[id].radius);if id=="SasukeGenjutsu" and model and model:GetAttribute("SasukeMode")==3 then range=500 end end
+	if Sasuke.Spells[id] then range=Sasuke.Spells[id].range;radius=SasukePresentation.radius(id,Sasuke.Spells[id].radius) end
+ if Kakashi.Spells[id] then range=Kakashi.Spells[id].range;radius=Kakashi.Spells[id].radius end
+ if id=="KakashiNinken" then
+		local state=Players.LocalPlayer:FindFirstChild("HeroState")
+		range=Kakashi.packRange(if state then (state:GetAttribute("Rank_KakashiPack") or 0) :: number else 0)
+	end
+ if Nagato.Spells[id] then range=Nagato.Spells[id].range;radius=Nagato.Spells[id].radius end
+ if Extras[id] then range=Extras[id].range;radius=Extras[id].radius end
 	return if root and root:IsA("BasePart") then root else nil, Units.toStuds(range), Units.toStuds(radius)
 end
+-- Probe actual visible surfaces just outside the reticle. A wall blocks each ray
+-- independently and a ground-targeted cast never enters this path.
+local function assistedHit(id: string, point: Vector2?): RaycastResult?
+	local ray = aimRay(point)
+	if not ray then return nil end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = exclusions()
+	local direct = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+	local origin, range = Targeting.Geometry(id)
+	if not origin then return direct end
+	local basis = CFrame.lookAt(ray.Origin, ray.Origin + ray.Direction)
+	local team = Players.LocalPlayer:GetAttribute("TeamId")
+	local function validRoot(hit: RaycastResult?): BasePart?
+		local model = modelAt(hit)
+		if not model then return nil end
+		local hp = model:FindFirstChildOfClass("Humanoid")
+		local root = model:FindFirstChild("HumanoidRootPart")
+		local kind = model:GetAttribute("EntityKind")
+		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
+		if kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil end
+		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
+		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
+		if (root.Position - (origin :: BasePart).Position).Magnitude > range then return nil end
+		return root
+	end
+	if validRoot(direct) then return direct end
+	for _, degrees in {0.5, 1} do
+		local spread = math.tan(math.rad(degrees))
+		local best: RaycastResult? = nil
+		local bestError = math.huge
+		for index = 0, 7 do
+			local angle = index * math.pi / 4
+			local offset = basis.RightVector * math.cos(angle) + basis.UpVector * math.sin(angle)
+			local hit = workspace:Raycast(ray.Origin, (ray.Direction + offset * spread).Unit * 500, params)
+			local root = validRoot(hit)
+			if not root then continue end
+			local errorAngle = 1 - ray.Direction:Dot((root.Position - ray.Origin).Unit)
+			if errorAngle < bestError then bestError, best = errorAngle, hit end
+		end
+		if best then return best end
+	end
+	return direct
+end
+
+local function assistsEnemy(id: string): boolean
+	return id == "RasenshurikenThrow" or id == "ShadowSleep" or id == "GamakichiOil"
+		or id == "RasenRangan" or id == "SageRasenganStrike"
+		or (Kakashi.Spells[id]~=nil and Kakashi.Spells[id].target=="Enemy") or (Nagato.Spells[id]~=nil and Nagato.Spells[id].target=="Enemy")
+		or (Extras[id] ~= nil and Extras[id].target == "Unit")
+		or (Sasuke.Spells[id] ~= nil and Sasuke.Spells[id].target == "Enemy")
+end
+
 function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3?)
-	local hit = Targeting.Pick(point); if not hit then return nil, "Наведите прицел на цель или землю", nil end
+	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point); if not hit then return nil, "Наведите прицел на цель или землю", nil end
 	local model = modelAt(hit)
-	local area = (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target=="Point") or id == "GamakichiChop" or id == "RikudoHY" or id == "RikudoHZ"
+	local area = (Kakashi.Spells[id]~=nil and Kakashi.Spells[id].target=="Point") or (Nagato.Spells[id]~=nil and Nagato.Spells[id].target=="Point") or (Extras[id]~=nil and Extras[id].target=="Point") or id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target=="Point") or id=="ChoOdama" or id == "GamakichiChop" or id == "RikudoHY" or id == "RikudoHZ"
 	local target: any = if area then hit.Position elseif id == "KcmDash" or id=="Amenotejikara" then model or hit.Position else model
 	if not target then return nil, "Наведите прицел на врага", hit.Position end
 	local origin, range = Targeting.Geometry(id); if not origin then return nil, "Источник способности недоступен", hit.Position end
 	local position = hit.Position
-	if area then
+	if id=="KakashiKamui" then
+		if not model and hit.Normal.Y>.65 then position+=Vector3.yAxis*2.25 end
+		target=position
+	elseif area and id~="KakashiRaiden" then
 		-- Aiming at a torso anchors the area to the floor under it, not to its side normal.
 		local ground = workspace:Raycast(position+Vector3.new(0,12,0),Vector3.new(0,-36,0),terrainParams())
 		if not ground then return nil, "Наведите прицел на землю", position end
@@ -106,8 +189,8 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		local root = targetModel:FindFirstChild("HumanoidRootPart")
 		local ownTeam = Players.LocalPlayer:GetAttribute("TeamId")
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
-			or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
-			or (id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
+			or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
+			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local kind = targetModel:GetAttribute("EntityKind")
 		if id ~= "CloneCommand" and kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil, "Выберите бойца", hit.Position end
 		position = root.Position
@@ -226,6 +309,9 @@ function Targeting.Preview(id: string): string?
    local finish=root.Position+delta.Unit*distance;local hit=workspace:Raycast(root.Position,finish-root.Position,terrainParams());if hit then finish=hit.Position end
    marker.Shape=Enum.PartType.Block;marker.Size=Vector3.new(radius*2,.06,math.max(.1,(finish-root.Position).Magnitude));marker.CFrame=CFrame.lookAt((root.Position+finish)/2,finish);marker.Transparency=.78
   end
+ elseif id=="KakashiKamui" and position and marker then
+  marker.Shape=Enum.PartType.Ball;marker.Size=Vector3.one*.38;marker.CFrame=CFrame.new(position);marker.Transparency=.18
+  if line then line.Transparency=1 end
  elseif marker then marker.Shape=Enum.PartType.Cylinder end
 	if highlight then highlight.Adornee = if typeof(target) == "Instance" then target else nil; highlight.FillColor = color; highlight.OutlineColor = color end
 	return reason

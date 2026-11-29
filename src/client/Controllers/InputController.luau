@@ -5,9 +5,11 @@ local RunService = game:GetService("RunService")
 local CombatController = require(script.Parent.CombatController)
 local Camera = require(script.Parent.CameraController)
 local Abilities = require(script.Parent.AbilityController)
+local Pointer=require(script.Parent.AbilityPointerInput)
+local Nagato=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions)
 local CameraRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Combat.CombatCameraRules)
 local interruptKeys: { [string]: boolean } = {}
-for _,key in {"Q","E","R","F","C","T","Z","X","V","B","I"} do interruptKeys[key]=true end
+for _,key in {"Q","E","R","T","F","C","G","B","H","One","Two","Three","Four","Five","I"} do interruptKeys[key]=true end
 
 local InputController = {}
 local started = false
@@ -56,19 +58,16 @@ function InputController.Start()
 	end
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		-- A skill/command key interrupts a held attack; it cannot manufacture M1.
-		if interruptKeys[input.KeyCode.Name] then held = false end
-		if gameProcessed or not Camera.IsCaptured() then
+		local key=input.KeyCode.Name
+		if player:GetAttribute("HeroId")=="Nagato" or player:GetAttribute("HeroId")=="Kakashi" then
+			if table.find(Nagato.GroupKeys,key) or key=="I" or ((player:GetAttribute("AbilityFamily")=="NagatoGroup" or player:GetAttribute("AbilityFamily")=="KakashiGroup") and table.find(Nagato.ActionKeys,key)) then held=false end
+		elseif interruptKeys[key] then held=false end
+		if not Camera.IsCaptured() then
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			if not Pointer.worldClick(gameProcessed,input.Position) then return end
 			if game:GetService("Players").LocalPlayer:GetAttribute("SelectingCloneTarget") == true then return end
-			local playerGui = game:GetService("Players").LocalPlayer:FindFirstChildOfClass("PlayerGui")
-			local abilityGui = if playerGui then playerGui:FindFirstChild("AbilityHUD") else nil
-			if playerGui and abilityGui then
-				for _, object in playerGui:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y) do
-					if object:IsDescendantOf(abilityGui) then return end
-				end
-			end
 			if Abilities.TryThrowRasenshuriken() then held=false; return end
 			held = true
 			CombatController.TryAttack()

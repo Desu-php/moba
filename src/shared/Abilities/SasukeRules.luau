@@ -1,12 +1,12 @@
 --!strict
 local D=require("./SasukeDefinitions")
 local R={}
-export type State={rank:number,mode:number,held:boolean,readyAt:number,now:number,form:number,kirinAt:number,kirinUntil:number,spheres:number,beasts:number,garuda:boolean}
+export type State={rank:number,mode:number,held:boolean,readyAt:number,now:number,form:number,kirinAt:number,kirinUntil:number,spheres:number,beasts:number}
 function R.reason(id:string,s:State):string?
  local d=D.Spells[id];if not d then return "UnknownAbility" end
+ if id=="SusanooEnd" and s.form<3 then return "Нет завершённого Сусаноо" end
  if s.rank<d.rank then return "Необходим ранг "..d.rank..": "..D.Learning[d.line].name end
  if id=="SasukeModeOff" then return nil end
- if s.garuda and id~="Garuda" then return "Сначала завершите полёт: R → Z" end
  if s.mode<d.mode then return if d.mode==3 then "Нужен активный Риннеган" elseif d.mode==2 then "Нужен активный Мангекё" else "Включите Шаринган" end
  if id=="Chidori" or id=="SusanooChidori" then if s.held then return "Чидори уже в руке — ЛКМ" end end
  if id=="ChidoriSenbon" or id=="ChidoriEiso" or id=="OnyxChidori" or id=="AmaterasuChidori" then

@@ -21,21 +21,24 @@ local ok,result=xpcall(function()
   hurt=function(_,m,amount) damage[m]+=amount;return amount end,
   emit=function(_,id,point,radius,duration,extra) events[id]={point=point,radius=radius,duration=duration,extra=extra} end,
   terrain=function() local p=RaycastParams.new();p.FilterDescendantsInstances={owner,target,bystander,structure};p.RespectCanCollide=true;return p end})
- A.Kirin(s,target,1000,100);check("Kirin locks 2.5 seconds",lock==102.5)
+ local point=root(target).Position
+ A.Kirin(s,point,1000,100);check("Kirin locks 2.5 seconds",lock==102.5)
  A.UpdateCast(s,101.49);check("Kirin has no early damage",damage[target]==0)
- root(target).Position+=Vector3.new(60,0,0);root(structure).Position=root(target).Position
- A.UpdateCast(s,101.5);check("Kirin locks current target position",events.Kirin.point==root(target).Position)
- A.UpdateCast(s,101.6);check("Kirin first pulse is fifty percent",damage[target]==500)
- check("Kirin abandoned location is safe",damage[bystander]==0)
+ root(target).Position+=Vector3.new(60,0,0)
+ A.UpdateCast(s,101.5);check("Kirin keeps selected area",events.Kirin.point==point)
+ A.UpdateCast(s,101.6);check("Kirin first pulse is fifty percent",damage[bystander]==500)
+ check("Kirin does not follow departing enemy",damage[target]==0)
  check("Kirin excludes structures",damage[structure]==0)
- A.UpdateCast(s,101.7);check("Kirin second pulse is five percent",math.abs(damage[target]-550)<.001)
+ A.UpdateCast(s,101.7);check("Kirin second pulse is five percent",math.abs(damage[bystander]-550)<.001)
  for i=2,9 do A.UpdateCast(s,101.6+i*.1) end
- check("Kirin ten pulses total exactly full damage",math.abs(damage[target]-1000)<.001 and s.advanced==nil)
- A.UpdateCast(s,110);check("Kirin cannot repeat after completion",damage[target]==1000)
- A.Kirin(s,target,1000,120);fighter.logic.mode="Stunned";A.UpdateCast(s,120.1)
+ check("Kirin ten pulses total exactly full damage",math.abs(damage[bystander]-1000)<.001 and s.advanced==nil)
+ A.UpdateCast(s,110);check("Kirin cannot repeat after completion",damage[bystander]==1000)
+ A.Kirin(s,point,1000,120);fighter.logic.mode="Stunned";A.UpdateCast(s,120.1)
  check("control cancels Kirin and unlocks caster",s.advanced==nil and lock==0 and events.KirinCancel~=nil)
- fighter.logic.mode="Idle";A.UpdateCast(s,125);check("cancelled Kirin has no delayed hit",damage[target]==1000)
- A.Kirin(s,target,1000,130);s.alive=false;A.UpdateCast(s,131.6);check("death cancels pending Kirin",damage[target]==1000 and s.advanced==nil);s.alive=true
+ fighter.logic.mode="Idle";A.UpdateCast(s,125);check("cancelled Kirin has no delayed hit",damage[bystander]==1000)
+ A.Kirin(s,point,1000,130);s.alive=false;A.UpdateCast(s,131.6);check("death cancels pending Kirin",damage[bystander]==1000 and s.advanced==nil);s.alive=true
+ A.Kirin(s,Vector3.new(200,1000,0),1000,140);A.UpdateCast(s,142.6)
+ check("empty area casts without a victim",s.advanced==nil and events.Kirin.point==Vector3.new(200,1000,0))
  root(target).Position=Vector3.new(0,1000,-10);root(bystander).Position=Vector3.new(0,1000,-80);root(structure).Position=root(target).Position
  damage[target]=0;s.nagashiUntil=204;s.nagashiTick=200.05
  A.Nagashi(s,200.01);check("Nagashi waits initial 0.05 seconds",damage[target]==0)

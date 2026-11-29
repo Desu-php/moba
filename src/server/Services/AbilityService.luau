@@ -4,6 +4,8 @@ local Players = game:GetService("Players")
 local Storage = game:GetService("ReplicatedStorage")
 local Shared = Storage:WaitForChild("Shared")
 local Config = require(Shared.Config.AbilityConfig)
+local SimpleKit=require(Shared.Abilities.SimpleAbilityKit)
+local Extras=require(Shared.Abilities.NarutoExtraCatalog)
 local Heroes = require(Shared.Config.HeroConfig)
 local Protocol = require(Shared.Game.RoundProtocol)
 local Limiter = require(script.Parent.RequestLimiter)
@@ -12,6 +14,10 @@ local Fighters = require(script.Parent.FighterStateService)
 local Hitboxes = require(script.Parent.HitboxService)
 local Damage = require(script.Parent.DamageService)
 local Naruto = require(script.Parent.NarutoAbilityService)
+local Kakashi=require(script.Parent.KakashiAbilityService)
+local KakashiDefs=require(Shared.Abilities.KakashiDefinitions)
+local Nagato=require(script.Parent.NagatoAbilityService)
+local NagatoDefs=require(Shared.Abilities.NagatoDefinitions)
 local Sasuke=require(script.Parent.SasukeAbilityService)
 local SasukeDefs=require(Shared.Abilities.SasukeDefinitions)
 type Session = { bucket: Limiter.Bucket, lastId: number, lastReply: number }
@@ -19,6 +25,12 @@ local sessions: {[Player]: Session} = {}
 local remote: RemoteEvent? = nil
 local started = false
 local Ability = {}
+local narutoCastClips: {[string]: string} = {
+	Gamakichi = "Gamakichi", ChoOdama = "ChoOdama", SageRasenganStrike = "Rasengan",
+	RasenRangan = "RasenRangan", RasenKyugan = "RasenKyugan", MiniRasenshuriken = "MiniRasenshuriken",
+	KuramaThreeHead = "KuramaThreeHead", KuramaBomb = "KuramaBomb", KuramaHeadBomb = "KuramaHeadBomb",
+	KCM = "KCM", RikudoHZ = "RikudoHZ", CloneShuriken = "Rasenshuriken",
+}
 local function sendAll(message: any)
 	local match = Teams.GetState(); if not remote or not match or match.phase ~= "InProgress" then return end
 	message.roundId = match.roundId; remote:FireAllClients(message)
@@ -34,13 +46,15 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local function result(ok: boolean,reason: string): (boolean,string)
 		local match=Teams.GetState()
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
-			session.lastReply=now; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,ready=if player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
+			session.lastReply=now; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,ready=if player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
 		return ok,reason
 	end
 	if not allowed then return result(false,"RateLimited") end
 	local arity=select("#",...)
-	if (arity~=3 and arity~=4) or (arity==4 and abilityId~="RasenshurikenThrow" and abilityId~="RikudoHY" and abilityId~="RikudoHZ" and abilityId~="KcmDash" and abilityId~="ShadowSleep" and abilityId~="CloneCommand" and abilityId~="ShadowClones" and abilityId~="GamakichiOil" and abilityId~="GamakichiChop" and not (typeof(abilityId)=="string" and SasukeDefs.Spells[abilityId] and SasukeDefs.Spells[abilityId].target~="Self"))
+ local kakashi=if typeof(abilityId)=="string" then KakashiDefs.Spells[abilityId] else nil
+	local extra=if typeof(abilityId)=="string" then Extras[abilityId] else nil
+	if (arity~=3 and arity~=4) or (arity==4 and not (kakashi and kakashi.target~="Self") and not (typeof(abilityId)=="string" and NagatoDefs.Spells[abilityId] and NagatoDefs.Spells[abilityId].target~="Self") and not (extra and extra.target~="Self") and abilityId~="KuramaBomb" and abilityId~="ChoOdama" and abilityId~="SageRasenganStrike" and abilityId~="RasenRangan" and abilityId~="RasenshurikenThrow" and abilityId~="RikudoHY" and abilityId~="RikudoHZ" and abilityId~="KcmDash" and abilityId~="ShadowSleep" and abilityId~="CloneCommand" and abilityId~="ShadowClones" and abilityId~="GamakichiOil" and abilityId~="GamakichiChop" and not (typeof(abilityId)=="string" and SasukeDefs.Spells[abilityId] and SasukeDefs.Spells[abilityId].target~="Self"))
 		or typeof(character)~="Instance"
 		or typeof(abilityId)~="string" or #abilityId>32 or not Config.Abilities[abilityId] then return result(false,"Malformed") end
 	local instance=character :: Instance
@@ -49,28 +63,68 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
 	if model:GetAttribute("HeroId")~=player:GetAttribute("HeroId") then return result(false,"Unavailable") end
  local hero=Heroes.Heroes[tostring(player:GetAttribute("HeroId"))]
-	if not hero or not table.find(hero.Abilities,abilityId) then return result(false,"Unsupported") end
+	if not hero or not table.find(hero.Abilities,abilityId) or not SimpleKit.allowed(tostring(player:GetAttribute("HeroId")),abilityId,(model:GetAttribute("SusanooForm") or 0) :: number) then return result(false,"Unsupported") end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
 	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)
 		or player:GetAttribute("Eliminated")==true or fighter.root.Anchored or not fighter.root:IsDescendantOf(model)
 		or fighter.humanoid:GetState()==Enum.HumanoidStateType.Dead or not Hitboxes.IsFiniteCFrame(fighter.root.CFrame) then return result(false,"Unavailable") end
+	if ((model:GetAttribute("SummonGestureUntil") or 0) :: number)>now or model:GetAttribute("NagatoSheltered") then return result(false,"Busy") end
 	Fighters.Update(fighter,now)
+	if kakashi then return result(Kakashi.TryCast(player,abilityId,now,target)) end
+	if NagatoDefs.Spells[abilityId] then return result(Nagato.TryCast(player,abilityId,now,target)) end
 	if SasukeDefs.Spells[abilityId] then return result(Sasuke.TryCast(player,abilityId,id,now,target)) end
 	if not Naruto.IsAbility(abilityId) then return result(false,"Unsupported") end
  local profile=require(script.Parent.HeroProgressionService).Get(player)
- local line=if abilityId=="MeditationCast" then "SageMode" elseif abilityId=="RikudoHY" or abilityId=="RikudoHZ" then "KCM" elseif abilityId=="KcmDash" or abilityId=="KcmCancel" then "KCM" elseif abilityId=="RasenshurikenThrow" or abilityId=="Odama" or abilityId=="Rasenshuriken" then "Rasengan" elseif abilityId=="ShadowSleep" then "ShadowClones" elseif abilityId=="MeditationToggle" or abilityId=="MeditationRecall" then "SageMode" elseif abilityId=="CloneCommand" then "ShadowClones" elseif abilityId=="GamakichiOil" or abilityId=="GamakichiChop" then "Gamakichi" else abilityId
- if not profile or (abilityId~="KuramaConvert" and abilityId~="KuramaForm" and (if abilityId=="CloneCommand" then math.max(profile.Learned.ShadowClones or 0,profile.Learned.Gamakichi or 0) else profile.Learned[line] or 0)<1) then return result(false,"Unlearned") end
-	return result(Naruto.TryCast(player,abilityId,id,now,target))
+ local line=if extra then extra.line elseif abilityId=="MeditationCast" then "SageMode" elseif abilityId=="RikudoHY" or abilityId=="RikudoHZ" then "KCM" elseif abilityId=="KcmDash" or abilityId=="KcmCancel" then "KCM" elseif abilityId=="SageRasenganStrike" or abilityId=="ChoOdama" or abilityId=="SageRasenshuriken" or abilityId=="RasenRenShuriken" or abilityId=="PlanetaryRasengan" or abilityId=="RasenRangan" or abilityId=="RasenKyugan" or abilityId=="RasenRampage" or abilityId=="RasenshurikenThrow" or abilityId=="Odama" or abilityId=="Rasenshuriken" then "Rasengan" elseif abilityId=="ShadowSleep" then "ShadowClones" elseif abilityId=="MeditationToggle" or abilityId=="MeditationRecall" then "SageMode" elseif abilityId=="CloneCommand" then "ShadowClones" elseif abilityId=="GamakichiOil" or abilityId=="GamakichiChop" then "Gamakichi" else abilityId
+ if not profile or (abilityId~="KuramaBomb" and abilityId~="KuramaConvert" and abilityId~="KuramaForm" and (if abilityId=="CloneCommand" then math.max(profile.Learned.ShadowClones or 0,profile.Learned.Gamakichi or 0) else profile.Learned[line] or 0)<1) then return result(false,"Unlearned") end
+	local ok, reason = Naruto.TryCast(player,abilityId,id,now,target)
+	local clip = narutoCastClips[abilityId]
+	if ok and clip then
+		sendAll({kind="HeroCastAudio", character=model, clip=clip})
+	elseif ok and abilityId~="ShadowClones" and abilityId~="RasenshurikenThrow" and abilityId~="CloneCommand" and abilityId~="MeditationToggle" and abilityId~="MeditationRecall" then
+		sendAll({kind="HeroCastSound", character=model, id=abilityId})
+	end
+	return result(ok, reason)
 end
 function Ability.HandleRequest(player: Player,...: any): (boolean,string)
 	local args=table.pack(...); local match=Teams.GetState()
 	if not match or not Protocol.accepts(match.roundId,args[args.n]) then return false,"StaleRound" end
 	return Ability.TryCast(player,table.unpack(args,1,args.n-1))
 end
-function Ability.Reset() Naruto.Reset();Sasuke.Reset() end
+function Ability.Reset() Naruto.Reset();Sasuke.Reset();Nagato.Reset();Kakashi.Reset() end
+-- The HUD can first open a spell book halfway through a shared or rank-dependent
+-- cooldown. Record the window when the authoritative deadline changes.
+local function watchCooldowns(player: Player)
+	local windows: {[string]: {finish: number, start: number}} = {}
+	local connection: RBXScriptConnection? = nil
+	local function bind(model: Model)
+		if connection then connection:Disconnect() end
+		local function changed(name: string)
+			if name:sub(1,6)~="Ready_" then return end
+			local id=name:sub(7)
+			local finish=model:GetAttribute(name)
+			local now=workspace:GetServerTimeNow()
+			if typeof(finish)~="number" or finish<=now then return end
+			local window=windows[id]
+			if not window or window.finish~=finish then
+				window={finish=finish,start=now}
+				windows[id]=window
+			end
+			model:SetAttribute("CooldownStart_"..id,window.start)
+		end
+		connection=model.AttributeChanged:Connect(changed)
+		for name in model:GetAttributes() do changed(name) end
+	end
+	player.CharacterAdded:Connect(bind)
+	if player.Character then bind(player.Character) end
+end
 function Ability.Start()
 	if started then return end; started=true
+	Players.PlayerAdded:Connect(watchCooldowns)
+	for _,p in Players:GetPlayers() do watchCooldowns(p) end
 	Naruto.Start(); Naruto.Visual.Event:Connect(sendAll)
+ Kakashi.Start();Kakashi.Visual.Event:Connect(sendAll)
+ Nagato.Start();Nagato.Visual.Event:Connect(sendAll)
  Sasuke.Start();Sasuke.Visual.Event:Connect(sendAll)
 	require(script.Parent.NarutoSummonService).Spawned.Event:Connect(function(model: Model) sendAll({kind="Smoke",position=model:GetPivot().Position}) end)
 	local event=Instance.new("RemoteEvent"); event.Name="HeroAbility"; event.Parent=Storage; remote=event

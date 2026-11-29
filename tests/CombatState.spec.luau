@@ -26,10 +26,11 @@ local speed1=Rate.speed(profile,stats1.Agility); local speed30=Rate.speed(profil
 check("rate uses actual growing AGI",stats30.Agility>stats1.Agility and speed30>speed1)
 check("rate cap",near(Rate.speed(profile,10000)/profile.AttackCooldown,profile.MaxAttacksPerSecond))
 for name,p in Config.Profiles do
- check(name.." +100 AGI doubles base attack rate",near(Rate.speed(p,100),2))
- check(name.." Dota-style 700 attack speed ceiling",near(Rate.speed(p,10000),7))
+ local native=name~="Default"
+ check(name.." agility coefficient",near(Rate.speed(p,100),if native then 3 else 2))
+ check(name.." attack speed ceiling",near(Rate.speed(p,10000),if native then 5 else 7))
 end
-check("Naruto late level no longer stuck at old 2.5 attacks/sec cap",speed30/profile.AttackCooldown>2.5)
+check("generic profile retains prototype attack rate",speed30/profile.AttackCooldown>2.5)
 check("invalid AGI cannot poison clock",Rate.speed(profile,0/0)==1 and Rate.speed(profile,math.huge)==1 and Rate.speed(profile,-100)==1)
 state=State.new(); check("speed admission",State.Request(state,profile,20,100,speed1)=="Started")
 local attack=state.active; assert(attack)
@@ -54,4 +55,38 @@ local expired,timely=State.TakeBuffer(state,31)
 check("stale buffer and late impact discarded",expired==301 and not timely and State.ClaimHit(state,31)==nil)
 check("invalid speed rejected before mutation",State.Request(State.new(),profile,40,400,0)=="Rejected" and State.Request(State.new(),profile,40,401,math.huge)=="Rejected")
 check("physical armor retained",near(Progression.mitigate(100,0),100) and near(Progression.mitigate(100,100),50) and near(Progression.mitigate(100,50),100*100/150))
+local melee = Config.Profiles.OrangeNinja
+state = State.new()
+State.Request(state, melee, 0, 1)
+local swing = state.active
+assert(swing)
+check("melee windup still allows retreat", State.ContactSample(state, swing.hitAt - .001, melee.ContactWindow) == nil)
+check("crossing target can enter during follow-through", State.ContactSample(state, swing.hitAt, melee.ContactWindow) == swing
+	and State.ContactSample(state, swing.hitAt + .08, melee.ContactWindow) == swing)
+check("late entry outside follow-through misses", State.ContactSample(state, swing.hitAt + .101, melee.ContactWindow) == nil)
+swing.hitClaimed = true
+check("a contact or dodge spends the swing", State.ContactSample(state, swing.hitAt + .09, melee.ContactWindow) == nil)
+check("hero wins nearly aligned minion", Rate.aimScore(.2, true) < Rate.aimScore(0, false))
+check("centred minion can be last-hit", Rate.aimScore(0, false) < Rate.aimScore(1, true))
+check("Kurama keeps its separate sweep", Config.Profiles.Kurama.ContactWindow == 0)
+local lengths: {[string]: number} = {Shinobi=2, RockLee=3, MightGuy=3}
+for style, count in lengths do
+	local p = Config.Profiles[if style == "Shinobi" then "OrangeNinja" else style]
+	local chain = State.new()
+	local at = 10
+	for index = 1, count+1 do
+		assert(State.Request(chain, p, at, index, 1) == "Started")
+		local current = chain.active
+		assert(current)
+		check(style.." advances and wraps "..index, current.step == (index-1)%count+1)
+		check(style.." recovery covers contact "..index, at < current.hitAt and current.hitAt < current.endsAt and current.endsAt <= chain.nextAttackAt)
+		at = chain.nextAttackAt
+	end
+	State.Request(chain, p, at+.5, 20)
+	check(style.." resets after a pause", chain.step == 1)
+	State.Stun(chain, at+.52, .1, true)
+	check(style.." stun breaks the chain", chain.step == 0)
+end
+check("assist allows front fringe target", Rate.inAssistCone(2.3,6.5,0,6))
+check("assist rejects back, side, height and long range", not Rate.inAssistCone(0,-4,0,6) and not Rate.inAssistCone(4,3,0,6) and not Rate.inAssistCone(0,4,3,6) and not Rate.inAssistCone(0,8,0,6))
 print(string.format("ALL PASS: %d basic attack/state checks",passed))

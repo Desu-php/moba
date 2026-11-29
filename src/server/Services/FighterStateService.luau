@@ -20,7 +20,7 @@ export type Fighter = {
 	character: Model, humanoid: Humanoid, root: BasePart, player: Player?,
 	sleep: Sleep.Status?, logic: State.Fighter, profile: Config.AttackProfile, profileId: string,
 	attackLifeId: any?, attackRoundId: any?, attackProfileId: string?, revision: number, connections: { RBXScriptConnection }, movement: Movement?, networkLease: NetworkLease?,
-	wakeOnlyAttackId: number?,
+	wakeOnlyAttackId: number?, swingDirection: Vector3?, swingTarget: Model?,
 	castLockUntil: number?,
 }
 
@@ -30,7 +30,12 @@ local playerConnections: { [Player]: { RBXScriptConnection } } = {}
 local started = false
 local walkSpeeds: {[Model]: number}=setmetatable({}, {__mode="k"})
 local function effectiveSpeed(model: Model,speed: number): number
- if model:GetAttribute("CombatDisabled")==true then return 0 end
+ if model:GetAttribute("CombatDisabled")==true or model:GetAttribute("KakashiDimension") then return 0 end
+ if model:GetAttribute("KakashiBuried") then return 300/16 end
+ if ((model:GetAttribute("KakashiRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
+ local mini=model:GetAttribute("MiniRasenshurikenSlowUntil");if typeof(mini)=="number" and mini>Workspace:GetServerTimeNow() then speed*=.6 end
+ speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
+ local chibaku=model:GetAttribute("ChibakuSlowUntil");if typeof(chibaku)=="number" and chibaku>Workspace:GetServerTimeNow() then speed*=.6 end
  local gravity=model:GetAttribute("GravitySlowUntil");if typeof(gravity)=="number" and gravity>Workspace:GetServerTimeNow() then speed*=.6 end
  local rinnegan=model:GetAttribute("RinneganSlowUntil");if typeof(rinnegan)=="number" and rinnegan>Workspace:GetServerTimeNow() then speed*=.6 end
  local poison=model:GetAttribute("SnakePoisonUntil");if typeof(poison)=="number" and poison>Workspace:GetServerTimeNow() then speed*=((model:GetAttribute("SnakePoisonMove") or 1) :: number) end
@@ -97,7 +102,7 @@ function FighterStateService.Snapshot(fighter: Fighter)
 	return {
 		character = fighter.character, profileId = fighter.profileId, revision = fighter.revision,
 		roundId = fighter.character:GetAttribute("RoundId"),
-		mode = logic.mode, lastAttackAt = logic.lastAttackAt,
+		step = logic.step, mode = logic.mode, lastAttackAt = logic.lastAttackAt,
 		nextAttackAt = logic.nextAttackAt, stunUntil = logic.stunUntil, attackSerial = logic.attackSerial,
 	}
 end
@@ -105,9 +110,13 @@ end
 function FighterStateService.Publish(fighter: Fighter)
 	fighter.revision += 1
 	fighter.character:SetAttribute("CombatState", fighter.logic.mode)
-	fighter.character:SetAttribute("ComboStep", nil) -- Retire the legacy replicated combo counter.
+	fighter.character:SetAttribute("CombatStrikeStep", fighter.logic.step)
 	fighter.character:SetAttribute("CombatNextAttackAt", fighter.logic.nextAttackAt)
 	fighter.character:SetAttribute("CombatStunUntil", fighter.logic.stunUntil)
+	local stunned = fighter.logic.mode == "Stunned"
+	if stunned ~= fighter.character:HasTag("CombatStunned") then
+		if stunned then fighter.character:AddTag("CombatStunned") else fighter.character:RemoveTag("CombatStunned") end
+	end
 	fighter.character:SetAttribute("CombatProfileId", fighter.profileId)
 	fighter.character:SetAttribute("CombatLastAttackAt", fighter.logic.lastAttackAt)
 	fighter.character:SetAttribute("CombatAttackEndsAt", if fighter.logic.active then fighter.logic.active.endsAt else 0)
@@ -122,6 +131,7 @@ function FighterStateService.SetAttackProfile(fighter: Fighter, profileId: strin
 	if fighters[fighter.character] ~= fighter then return false end
 	local profile = exactProfile or Config.Profiles[profileId]
 	if not profile then return false end
+	fighter.logic.step = 0
 	fighter.logic.active = nil
 	fighter.logic.buffered = nil
 	if fighter.logic.mode == "Attacking" then fighter.logic.mode = "Idle" end
@@ -136,6 +146,7 @@ function FighterStateService.Remove(character: Model)
 	local fighter = fighters[character]
 	if not fighter then return end
 	fighters[character] = nil
+	character:RemoveTag("CombatStunned")
  releaseNetworkLease(fighter,Workspace:GetServerTimeNow(),true)
  fighter.sleep=nil;fighter.castLockUntil=nil; character:SetAttribute("SleepUntil",nil)
  character:SetAttribute("RinneganSlowUntil",nil);character:SetAttribute("SasukeGenjutsuUntil",nil)
@@ -164,6 +175,10 @@ function FighterStateService.SetWalkSpeed(character: Model, speed: number)
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if humanoid then humanoid.WalkSpeed = effectiveSpeed(character,speed) end
 	end
+end
+function FighterStateService.RefreshWalkSpeed(character:Model)
+ local h=character:FindFirstChildOfClass("Humanoid")
+ if h then FighterStateService.SetWalkSpeed(character,walkSpeeds[character] or h.WalkSpeed) end
 end
 
 function FighterStateService.GetOrCreate(character: Model): Fighter?
@@ -231,6 +246,7 @@ function FighterStateService.LockCast(fighter: Fighter, untilAt: number)
 end
 function FighterStateService.Sleep(fighter: Fighter, now: number)
  if fighter.humanoid.Health<=0 then return end
+ fighter.logic.step=0
  fighter.sleep=Sleep.new(now)
  fighter.logic.active=nil; fighter.logic.buffered=nil
  if fighter.logic.mode=="Attacking" then fighter.logic.mode="Idle" end
@@ -269,6 +285,10 @@ function FighterStateService.Update(fighter: Fighter, now: number)
   if now>=fighter.castLockUntil or fighter.humanoid.Health<=0 then
    fighter.castLockUntil=nil;if fighter.logic.mode~="Stunned" then restoreMovement(fighter) end
   else lockMovement(fighter) end
+ end
+ local chibaku=fighter.character:GetAttribute("ChibakuSlowUntil")
+ if typeof(chibaku)=="number" and now>=chibaku then
+  fighter.character:SetAttribute("ChibakuSlowUntil",nil);FighterStateService.SetWalkSpeed(fighter.character,FighterStateService.GetWalkSpeed(fighter.character))
  end
  local slow=fighter.character:GetAttribute("RinneganSlowUntil")
  if typeof(slow)=="number" and (now>=slow or fighter.humanoid.Health<=0) then

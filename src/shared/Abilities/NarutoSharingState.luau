@@ -1,5 +1,5 @@
 --!strict
--- Source A0JW facts; not wired to a remote. Native cost/range and raw ability effects remain unresolved.
+-- Source A0JW grant ownership. NarutoCloakService supplies native ANcl zero mana /500 range.
 export type Admission={mana: number,range: number}
 export type Target={id: string,life: number,epoch: number,alive: boolean,ally: boolean,hero: boolean,
  structure: boolean,illusion: boolean,rawtype: string,excludedIdentity: boolean,susanoo: boolean,distance: number}
@@ -10,7 +10,7 @@ export type State={owner: string,life: number,epoch: number,serial: number,clock
 local S={Cooldown=1,Radius=200,Duration=100,SelfLockout=61,DrainPerUnit=4}
 S.Native=table.freeze({A0FTParent="AIsr",A0FT_isr2=.35,A092Parent="Aasl",A092_aare=10,A092_Slo1=.10,
  Asp5="RawAbilityIdentityNoInventedResistance",AmaterasuBuffs="Bapl/B04J",AmaterasuUnits="opeo/nina/nmtw/nmsn/nbzw/nehy"})
-S.Policy=table.freeze({Admission="DefaultDisabledUnknownCostRange",Timer="OnePerOwnerWholeGroupRefresh100s",
+S.Policy=table.freeze({Admission="ExplicitNativePolicyRequired",Timer="OnePerOwnerWholeGroupRefresh100s",
  Removal="AllOwnedAbilitiesIncludingA0FT",Stats="HeroOnlyOwned15Str15Agi",Cleanse="RawSpecificNeverGeneric",
  Lifecycle="OwnerLifeEpochInvalidatesGrants",RecipientDeath="RemoveExactlyOwnedGrant"})
 local serial=0
@@ -37,7 +37,7 @@ function S.clear(s: State): {Event}
 end
 function S.request(s: State,now: number,kcm: boolean,mana: number,castRange: number,targets: {Target},policy: Admission?): (boolean,string,number,{Event})
  if s.closed then return false,"Closed",0,{} end
- if not policy then return false,"NativeAdmissionUnknown",0,{} end
+ if not policy then return false,"AdmissionPolicyRequired",0,{} end
  if not finite(now) or now<s.clock or not finite(mana) or not finite(castRange) or castRange<0
   or not finite(policy.mana) or policy.mana<0 or not finite(policy.range) or policy.range<0 then return false,"Malformed",0,{} end
  if not kcm then return false,"Form",0,{} end

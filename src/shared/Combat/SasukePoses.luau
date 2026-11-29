@@ -7,10 +7,9 @@ local Combat=require("../Config/CombatConfig")
 local Casts=require("./SasukeCastPoses")
 local P={}
 local mapping:{[string]:string}={Torso="Waist",Head="Neck",["Right Arm"]="RightShoulder",["Left Arm"]="LeftShoulder",["Right Leg"]="RightHip",["Left Leg"]="LeftHip"}
-function P.sample(model:Model,key:string,now:number,progress:number,base:{[string]:{number}}):{[string]:{number}}
+type Pose = {[string]:{number}}
+local function sample(model:Model,key:string,now:number,progress:number,base:Pose,held:boolean,ready:number):Pose
  if string.sub(key,1,11)=="SasukeCast:" then return Casts.sample(string.sub(key,12),progress,base) end
- local ready=(model:GetAttribute("ChidoriReadyAt") or 0) :: number
- local held=model:GetAttribute("ChidoriHeld")==true
  if key=="ChidoriImpact" then return Attacks.sample("Impact",progress,1,.35) end
  if string.find(key,"Punch") then
   local profile=Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))] or Combat.Profiles.Sasuke
@@ -38,5 +37,27 @@ function P.sample(model:Model,key:string,now:number,progress:number,base:{[strin
   base.LeftShoulder={.45,-.15,-.3};base.LeftElbow={.55,0,0}
  end
  return base
+end
+function P.sample(model:Model,key:string,now:number,progress:number,base:Pose):Pose
+ return sample(model,key,now,progress,base,model:GetAttribute("ChidoriHeld")==true,(model:GetAttribute("ChidoriReadyAt") or 0) :: number)
+end
+
+local function mirror(pose:Pose):Pose
+ local result:Pose={}
+ for joint,v in pose do
+  local opposite=joint
+  if joint:sub(1,4)=="Left" then opposite="Right"..joint:sub(5)
+  elseif joint:sub(1,5)=="Right" then opposite="Left"..joint:sub(6) end
+  result[opposite]={v[1],-v[2],-v[3],v[4]}
+ end
+ return result
+end
+
+function P.kakashi(model:Model,key:string,now:number,progress:number,base:Pose):Pose
+ if key~="Idle" and key~="Run" and key~="ChidoriImpact" and not string.find(key,"Punch") then return base end
+ local ready=(model:GetAttribute("RaikiriReadyAt") or 0) :: number
+ local held=ready>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now
+ if not held and key~="ChidoriImpact" then return base end
+ return mirror(sample(model,key,now,progress,mirror(base),held,ready))
 end
 return P

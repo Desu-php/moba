@@ -12,9 +12,9 @@ local F={Cost=2500,Cooldown=160,Duration=30,PollAfter=25,ProcDelay=.2,ProcSuppre
 F.RawEwar=table.freeze({health=2800,armor=20,attack=100,speed=375,mana=1300,range=150,attackCooldown=2})
 F.Policy=table.freeze({Retention="EwarBaseDeltaPreserveLedgerV1",Death="ImmediateOwnedCleanup",
  ProcIsolation="PerOwnerLifeEpoch",Damage="ExistingServerMitigation",BuffDuration="Roblox30SecondsOrExplicitRemoval",
- AbilityRetention="PreserveLearnedExceptKcmWhileLocked",FailedAdmission="PreflightNoCooldownDebit",ThreeHeadAdmission="UnknownNativeCostDisabled"})
-F.ThreeHead=table.freeze({Cooldown=600,Range=0,CostStatus="InheritedUnknown",RuntimeReady=false})
-F.A011=table.freeze({Mana=300,Cooldown=100,Range=2500,RuntimeReady=false,EffectStatus="DownstreamNotCertified"})
+ AbilityRetention="PreserveLearnedExceptKcmWhileLocked",FailedAdmission="PreflightNoCooldownDebit",ThreeHeadAdmission="NativeANclZeroManaOwnedMeditationPair"})
+F.ThreeHead=table.freeze({Cooldown=600,Range=0,Mana=0,CostStatus="NativeANclCost1_0",RuntimeReady=true})
+F.A011=table.freeze({Mana=300,Cooldown=100,Range=2500,RuntimeReady=true,EffectStatus="KuramaBombService"})
 local function finite(n: number): boolean return n==n and math.abs(n)<math.huge end
 function F.new(owner: string,epoch: number,life: number,now: number,balance: Balance?): State
  assert(finite(now))
@@ -70,7 +70,7 @@ function F.claimProc(s: State,now: number,currentMaxHealth: number): (Proc?,numb
   or (not c.externalBuff and now>=c.expiresAt) or not finite(currentMaxHealth) or currentMaxHealth<=0 then return nil,nil end
  c.proc=nil; return p,currentMaxHealth/25
 end
--- Headless plan only. No world ability is exposed while inherited native cost remains unknown.
+-- Synchronous owned-pair claim; the server adapter supplies native zero mana cost.
 function F.consumeThreeHead(s: State,now: number,pair: {Clone},mana: number,policyCost: number?): (boolean,string,number,Pair?)
  if policyCost==nil then return false,"NativeCostUnknown",0,nil end
  local c=s.active

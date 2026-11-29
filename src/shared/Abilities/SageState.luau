@@ -3,9 +3,9 @@
 local S={}
 S.Mana=25; S.Cooldown=150
 S.Source=table.freeze({MinimumLevels={6,10,14},Preparation={10,7,4},ManaRestore={200,350,500},Attack={10,30,50},SpeedWarcraft=105})
--- Rank III HP is a product policy (tooltip 300), NOT certified A07Y inheritance.
--- See forms contract: AIl2 original override 150 vs native 300 is unresolved.
-S.Policy=table.freeze({RuntimeRanks=3,Armor={3,7,15},ArmorProvisional=true,Health={150,200,300},Rank3HealthProvisional=true,Rank3HealthBasis="Tooltip300_NativeInheritanceUnresolved",CleanupSeconds=51,AuraSeconds=47,CapacityDoesNotHeal=true,MeditationImplemented=true})
+-- A07Y inherits vanilla AIl2=300; custom objects do not inherit modifications
+-- to the original AIl2. Native 1.26 AbilityData.slk resolves AId3/AId7 armor.
+S.Policy=table.freeze({RuntimeRanks=3,Armor={3,7,15},ArmorProvisional=false,Health={150,200,300},Rank3HealthProvisional=false,Rank3HealthBasis="NativeAIl2DataA1_300",CleanupSeconds=51,AuraSeconds=47,CapacityDoesNotHeal=true,MeditationImplemented=true})
 export type Modifier={health: number,armor: number,attack: number,speedWarcraft: number}
 export type Cast={id: number,owner: string,round: number,life: number,rank: number,phase: string,readyAt: number,expiresAt: number,auraUntil: number,activated: boolean,meditation: boolean,cloneSpawnAt: number,clonesSpawned: boolean}
 export type State={owner: string,round: number,life: number,serial: number,lastRequest: number,cooldownAt: number,active: Cast?}

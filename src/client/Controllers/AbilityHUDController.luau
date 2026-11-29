@@ -6,12 +6,14 @@ local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Items=require(Shared.Config.ItemConfig)
 local Combat=require(Shared.Config.CombatConfig)
 local BasicRules=require(Shared.Combat.BasicAttackRules)
-local Attributes=require(Shared.Config.AttributeConfig)
+local NarutoStats=require(Shared.Config.NarutoStatsConfig)
+local SasukeStats=require(Shared.Config.SasukeStatsConfig)
+local Nagato=require(Shared.Abilities.NagatoDefinitions)
 local Controller=require(script.Parent.AbilityController)
 local Learning=require(script.Parent.LearningController)
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
-local Icons=require(script.Parent.HUDIcons)
+local Icons=require(script.Parent.ItemIcons)
 local HUD={}
 local started=false
 function HUD.Start()
@@ -46,15 +48,13 @@ function HUD.Start()
  local hpFill,hpText=bar("Health",124,Color3.fromRGB(74,144,57))
  local mpFill,mpText=bar("Mana",143,Color3.fromRGB(42,105,171))
  local inventory: {{frame: Frame, name: TextLabel, id: string?}}={}
- for index=1,6 do
+ for index=1,Items.Slots do
   local x,y=Layout.item(index)
   local slot=View.frame(panel,"Item"..index,UDim2.fromOffset(58,48),UDim2.fromOffset(x,y)); slot.BackgroundColor3=View.Card
-  local name=View.label(slot,"Name",UDim2.new(1,0,0,20),UDim2.new(0,0,1,-20),9); name.ZIndex=2; name.TextWrapped=true; name.TextTruncate=Enum.TextTruncate.None; name.TextStrokeTransparency=.15
+  local name=View.label(slot,"Name",UDim2.new(1,0,0,20),UDim2.new(0,0,1,-20),9); name.BackgroundColor3=Color3.fromRGB(16,21,30); name.ZIndex=2; name.TextWrapped=true; name.TextTruncate=Enum.TextTruncate.None; name.TextStrokeTransparency=.15
   View.border(slot,Color3.fromRGB(91,97,103)); table.insert(inventory,{frame=slot,name=name,id=nil})
  end
  local itemTitle=View.label(panel,"Inventory",UDim2.fromOffset(186,22),UDim2.fromOffset(704,0),11); itemTitle.Text="ПРЕДМЕТЫ"
- local message=View.label(gui,"AbilityMessage",UDim2.fromOffset(620,28),UDim2.new(.5,0,1,-180),14); message.AnchorPoint=Vector2.new(.5,1); message.TextColor3=View.Gold; message.TextStrokeTransparency=.3
- local commands=View.label(gui,"SummonCommands",UDim2.fromOffset(620,24),UDim2.new(.5,0,1,-220),13); commands.AnchorPoint=Vector2.new(.5,1); commands.TextColor3=View.Gold; commands.TextStrokeTransparency=.3
  require(script.Parent.AbilityFamilyController).Start(panel)
  local nextUpdate=0
  RunService.Heartbeat:Connect(function()
@@ -62,14 +62,8 @@ function HUD.Start()
   local camera=workspace.CurrentCamera
   if camera then
    scale.Scale=Layout.scale(camera.ViewportSize.X,camera.ViewportSize.Y)
-   local strip=panel:FindFirstChild("FamilyChoices");local deck=if strip and strip:IsA("Frame") and strip.Visible then strip.Size.Y.Offset+8 else Layout.DeckHeight
-   message.Position=UDim2.new(.5,0,1,-((Layout.ConsoleHeight+deck)*scale.Scale+12)); message.Size=UDim2.fromOffset(math.min(900,camera.ViewportSize.X-24),40)
   end
   local model=player.Character; View.updatePortrait(portrait,model)
-  commands.Visible=model~=nil and (((model:GetAttribute("NativeCloneCount") or 0) :: number)>0 or ((model:GetAttribute("GamakichiCount") or 0) :: number)>0)
-  commands.Position=message.Position-UDim2.fromOffset(0,40)
-  local order=tostring(if model then model:GetAttribute("SummonOrder") or "Follow" else "Follow")
-  commands.Text="E → X — атаковать · E → V — ко мне · E → B — стоять  ["..(if order=="Hold" then "Стоять" elseif order=="Command" then "Атака" else "Автобой").."]"
   local state=player:FindFirstChild("HeroState")
   local function number(name: string): number local value=if state then state:GetAttribute(name) else nil; return if typeof(value)=="number" then value else 0 end
   local function shown(name: string,format: string): string local value=if state then state:GetAttribute(name) else nil; return if typeof(value)=="number" then string.format(format,value) else "—" end
@@ -84,11 +78,12 @@ function HUD.Start()
   xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
   local profile=Combat.Profiles[if model then tostring(model:GetAttribute("CombatProfileId")) else "OrangeNinja"] or Combat.Profiles.OrangeNinja
   local rawAttack=profile.Damage*number("AttackDamageMultiplier")+number("AttackDamageBonus")
-  local attacksPerSecond=BasicRules.speed(profile,number("Agility"))/profile.AttackCooldown
-  stats.Text="STR  "..shown("Strength","%.1f").."\nAGI  "..shown("Agility","%.1f").."\nINT   "..shown("Intelligence","%.1f")..string.format("\nАтака %.1f · %.2f/с",rawAttack,attacksPerSecond).."\nБроня  "..shown("Defense","%.1f").."\nСкор.  "..shown("WalkSpeed","%.1f")
-  hero.Text=if player:GetAttribute("HeroId")=="Sasuke" then "SASUKE" else "NARUTO"
+  local attacksPerSecond, minPower, maxPower = BasicRules.summary(profile, BasicRules.speed(profile,number("Agility")))
+  stats.Text="STR  "..shown("Strength","%.1f").."\nAGI  "..shown("Agility","%.1f").."\nINT   "..shown("Intelligence","%.1f")..string.format("\nАтака %s · %.2f/с",if profile.DamageDice>0 then string.format("%.0f–%.0f",(rawAttack+profile.DamageDice)*minPower,(rawAttack+profile.DamageDice*profile.DamageSides)*maxPower) else string.format("%.1f",rawAttack),attacksPerSecond).."\nБроня  "..shown("Defense","%.1f").."\nСкор.  "..shown("WalkSpeed","%.1f")
+  hero.Text=if player:GetAttribute("HeroId")=="Sasuke" then "SASUKE" elseif player:GetAttribute("HeroId")=="Nagato" then "NAGATO" elseif player:GetAttribute("HeroId")=="Kakashi" then "KAKASHI" else "NARUTO"
   statsText.Text=hero.Text.."  •  Уровень "..shown("Level","%d").."\nXP "..shown("CurrentXP","%d").." / "..shown("XPToNextLevel","%d").."\nОчки навыков: "..shown("SkillPoints","%d").."\n\n"..stats.Text.."\n\nМножитель M1  "..shown("AttackDamageMultiplier","x%.2f").."\nБонус M1  "..shown("AttackDamageBonus","+%.0f").."\nРеген. маны  "..shown("ManaRegen","%.2f/с")
-  statsText.Text..=string.format("\n\n1 силы → +%d здоровья\n1 ловкости → +1 скорости атаки\n1 интеллекта → +%d маны\nИнтервал атаки: %.2f с",Attributes.HealthPerStrength,Attributes.Mana.ManaPerIntelligence,1/math.max(.01,attacksPerSecond))
+  local sasuke=player:GetAttribute("HeroId")=="Sasuke"
+  statsText.Text..=string.format("\nРеген. здоровья  %.2f/с\n\n1 силы → +%d здоровья\n1 ловкости → +%d%% скорости атаки\n1 интеллекта → +%d маны\nИнтервал атаки: %.2f с",number("HealthRegen"),if sasuke then SasukeStats.Progression.HealthPerStrength else NarutoStats.Progression.HealthPerStrength,profile.AttackSpeedPerAgility*100,if sasuke then SasukeStats.Progression.NativeMana.ManaPerIntelligence else NarutoStats.Progression.NativeMana.ManaPerIntelligence,1/math.max(.01,attacksPerSecond))
   local owned={}; for _,id in Items.Order do if state and state:GetAttribute("Own_"..id)==true then table.insert(owned,id) end end
   for index,slot in inventory do
    local id=owned[index]
@@ -97,15 +92,27 @@ function HUD.Start()
     if id then Icons.draw(slot.frame,id) end
     slot.id=id
    end
+   slot.name.BackgroundTransparency=if id then .36 else 1
    slot.name.Text=if id then Items.Items[id].Name else "—"
   end
-  local notice=if Learning.GetMessage()~="" then Learning.GetMessage() else Controller.GetMessage()
-  local formStatus=Controller.GetFormStatus()
-  local familyTip=panel:FindFirstChild("FamilyTooltip")
-  message.Visible=not (familyTip and familyTip:IsA("GuiObject") and familyTip.Visible)
-  if not message.Visible then commands.Visible=false end
-  message.Text=if notice~="" and formStatus~="" then notice.."\n"..formStatus else notice..formStatus
-  points.Text=if number("SkillPoints")>0 then string.format((if player:GetAttribute("HeroId")=="Sasuke" then "+ %d  •  Ctrl+1–4 / + для обучения" else "+ %d  •  Ctrl+1–5 / + для обучения"),number("SkillPoints")) else "НАВЫКИ"
+  local skillPoints = number("SkillPoints")
+  points.Text = if skillPoints > 0 then "Очки навыков: " .. skillPoints else ""
+  local kakashi=if player:GetAttribute("HeroId")=="Kakashi" then player.Character else nil
+  if kakashi then
+   local flags={}
+   if kakashi:GetAttribute("KakashiEyeActive") then table.insert(flags,if kakashi:GetAttribute("KakashiMangekyoActive") then "Мангэкё · 12 чакры/с" else "Шаринган · 10 чакры/с") end
+   if ((kakashi:GetAttribute("RaikiriUntil") or 0) :: number)>workspace:GetServerTimeNow() then table.insert(flags,"Райкири · ЛКМ") end
+   if kakashi:GetAttribute("KakashiBuried") then table.insert(flags,"Под землёй · 2 — выйти") end
+   if #flags>0 then points.Text=table.concat(flags,"   /   ") end
+  end
+  local targeting=Controller.SelectedAbility()
+  if targeting and player:GetAttribute("HeroId")=="Kakashi" then
+   local spell=require(Shared.Abilities.KakashiDefinitions).Spells[targeting]
+   if spell then points.Text=spell.name.." · ЛКМ применить · ПКМ отменить" end
+  end
+  if targeting and player:GetAttribute("HeroId")=="Nagato" and Nagato.Spells[targeting] then
+   points.Text=Nagato.Spells[targeting].name.." · ЛКМ применить · ПКМ отменить"
+  end
 
  end)
 end

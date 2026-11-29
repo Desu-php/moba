@@ -3,8 +3,12 @@
   "tree": {
     "$className": "DataModel",
     "Workspace": {
-      "$attributes": { "CombatUXTestFixture": true }
-    },
+  "$attributes": {
+    "CombatUXTestFixture": true,
+    "SkipHeroSelection": true,
+    "TestTeamCapacity": 5
+  }
+},
     "ReplicatedStorage": {
       "Shared": { "$path": "../src/shared" }
     },

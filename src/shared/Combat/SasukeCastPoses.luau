@@ -1,5 +1,6 @@
 --!strict
 type Pose={[string]:{number}}
+local Fire=require("../Abilities/SasukeFireRules")
 local P={}
 function P.sample(id:string,phase:number,base:Pose):Pose
  local p=math.clamp(phase,0,1)
@@ -8,7 +9,13 @@ function P.sample(id:string,phase:number,base:Pose):Pose
  if id=="Kirin" then
   local release=math.clamp((p-.7)/.3,0,1)
   pose.RightShoulder={2.85-1.25*release,0,.15};pose.RightElbow={.12,0,0};pose.RightWrist={-.1,0,0};pose.Neck={-.2+.35*release,0,0}
- elseif id=="KirinPrepare" or id=="KirinBoost" or id=="SasukeFireball" or id=="PhoenixFlowers" then
+ elseif id=="KirinPrepare" then
+  local recoil=0
+  for _,at in Fire.KirinShots do local age=p*Fire.KirinPreparation-at;if age>=0 and age<.5 then recoil=math.sin(age/.5*math.pi) end end
+  pose.LeftShoulder={1.25,-.15,.45};pose.LeftElbow={1.5,0,0};pose.LeftWrist={0,0,.25}
+  pose.RightShoulder={1.15,.15,-.35};pose.RightElbow={1.5,0,0};pose.RightWrist={0,0,-.25}
+  pose.Neck={-.65-.12*recoil,0,0};pose.Waist={.12+.1*recoil,0,0}
+ elseif id=="KirinBoost" or id=="SasukeFireball" or id=="PhoenixFlowers" then
   pose.LeftShoulder={1.15,-.15,.45};pose.LeftElbow={1.5,0,0};pose.LeftWrist={0,0,.25}
   pose.RightShoulder={1.05,.15,-.35};pose.RightElbow={1.5,0,0};pose.RightWrist={0,0,-.25}
   pose.Neck={if id=="KirinPrepare" or id=="KirinBoost" then -.3 else .08,0,0}
@@ -19,7 +26,7 @@ function P.sample(id:string,phase:number,base:Pose):Pose
   pose.LeftShoulder={1.35,-.12,.4};pose.RightShoulder={1.35,.12,-.4};pose.LeftElbow={1.25,0,0};pose.RightElbow={1.25,0,0}
  elseif id=="ChidoriEiso" or id=="ChidoriSenbon" or id=="EntonPull" then
   pose.LeftShoulder={1.6,0,-.12};pose.LeftElbow={.1,0,0};pose.Waist={-.2,-.22,0}
- elseif id=="Aoda" or id=="Garuda" then
+ elseif id=="Aoda" then
   pose.Waist={-.6,0,0};pose.Neck={.3,0,0};pose.LeftShoulder={.85,0,-.1};pose.LeftElbow={.1,0,0}
  else
   -- Eye techniques: frame the eye with the free hand, keeping the sword clear.

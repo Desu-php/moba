@@ -16,10 +16,10 @@ local Damage=require(script.Parent.DamageService)
 local Targets=require(script.Parent.AbilityTargetService)
 local Hitboxes=require(script.Parent.HitboxService)
 local Teams=require(script.Parent.TeamService)
-export type Hooks={mana: (Player)->number,restoreMana: (Player,number)->(),spendMana: (Player,number)->boolean,
+export type Hooks={mana: (Player)->number,restoreMana: (Player,number)->(),spendMana: (Player,number)->boolean,revokeSharing:((Player)->())?,
  busy: (Player)->boolean,sage: (Player)->(number,boolean),setSageReady: (Player,boolean)->()}
 type Record={player: Player,token: Adapter.Token?,model: Model?,dash: Gameplay.DashState,hagoromo: Gameplay.Hagoromo,
- epoch: number,lastRequest: number,sageEntryBlocked: boolean}
+ epoch: number,lastRequest: number,sageEntryBlocked: boolean,rasenganRevoked: number?}
 local records: {[string]: Record}={}
 local visuals: {[Adapter.Token]: Highlight}={}
 local models: {[Adapter.Token]: Model}={}
@@ -40,7 +40,7 @@ local function snapshot(owner: string): Adapter.Snapshot?
   and match~=nil and match.phase=="InProgress" and Teams.IsParticipant(p),
   canCast=live and not (fighter.sleep and fighter.sleep.active) and fighter.logic.mode=="Idle" and fighter.logic.nextAttackAt<=workspace:GetServerTimeNow()
    and not fighter.root.Anchored and not h.busy(p),
-  context={level=profile.Level,rank=profile.Learned.KCM or 0,hagoromo=r.hagoromo.granted,alive=live,
+  context={level=profile.Level,rank=math.min(Config.PlayableMaxRank,profile.Learned.KCM or 0),hagoromo=r.hagoromo.granted,alive=live,
    fullKurama=Kurama.IsActive(p),kuramaCooldown=Kurama.IsLocked(p),sageRemaining=left,sageAuraPresent=aura},
   allowed={kcm=(profile.Learned.KCM or 0)>0 and not r.sageEntryBlocked,gamakichi=(profile.Learned.Gamakichi or 0)>0,
    sage=(profile.Learned.SageMode or 0)>0,dash=true,sharing=false,fullKurama=profile.Level>=21}}
@@ -79,14 +79,16 @@ function S.Start(h: Hooks)
   end,
   reapplySage=function(_token) end, -- Additive owned layers remain composed; never snapshot/restart Sage.
   restoreMana=function(token,amount) local model=owned(token); if model then h.restoreMana(records[token.owner].player,amount) end end,
-  revokeSharing=function(_token) end, -- Sharing branch is deliberately unavailable in snapshot.allowed.
+  revokeSharing=function(token) local r=records[token.owner];if r and h.revokeSharing then h.revokeSharing(r.player) end end,
   fault=function(token,reason) warn("KCM "..token.owner..": "..reason) end,
  }
  local policy: Adapter.MorphPolicy={enabled=true,
   apply=function(token,rank)
    local r=records[token.owner]; local model=if r then r.player.Character else nil; local m=Gameplay.modifier(rank)
-   if not model or not m or model:GetAttribute("LifeId")~=token.life or round()~=token.epoch then return false end
+   if rank>Config.PlayableMaxRank or not model or not m or model:GetAttribute("LifeId")~=token.life or round()~=token.epoch then return false end
    models[token]=model
+   local fighter=Fighters.Get(model)
+   if fighter then Fighters.SetAttackProfile(fighter,"NarutoKcm") end
    Stats.SetLayer(model,"NarutoKcm",{health=m.health,armor=m.armor,attack=m.attack,speed=Units.toStuds(m.speedWarcraft)})
    model:SetAttribute("RikudoActive",rank==3)
    model:SetAttribute("KcmRank",rank); model:SetAttribute("KcmPolicy",Gameplay.Policy.Id)
@@ -95,6 +97,8 @@ function S.Start(h: Hooks)
   remove=function(token,_rank)
    local model=models[token]
    if model then
+    local fighter=Fighters.Get(model)
+    if fighter and fighter.profileId=="NarutoKcm" then Fighters.SetAttackProfile(fighter,"OrangeNinja") end
     Stats.SetLayer(model,"NarutoKcm",nil)
     model:SetAttribute("RikudoActive",false)
     model:SetAttribute("KcmActive",false); model:SetAttribute("KcmDashReady",false); model:SetAttribute("KcmRank",0)
@@ -132,8 +136,7 @@ local function refresh(p: Player): Record?
  local r=record(p); local profile=Progression.Get(p); local model=p.Character
  local alive=model~=nil and Damage.CanAct(model)
  if profile then
-  local event=Gameplay.updateHagoromo(r.hagoromo,workspace:GetServerTimeNow(),profile.Level,alive)
-  if event=="Cutscene" and model then local fighter=Fighters.Get(model); if fighter then Fighters.StunSpell(fighter,1) end end
+  r.hagoromo.granted=false;r.hagoromo.deadline=nil;r.hagoromo.cutsceneAt=nil
   local folder=Progression.GetFolder(p)
   if folder then folder:SetAttribute("HagoromoUnlocked",r.hagoromo.granted); folder:SetAttribute("HagoromoReadyAt",r.hagoromo.deadline or 0) end
  end
@@ -171,9 +174,29 @@ function S.MeditationForm(p: Player): "Ordinary" | "KCM" | "Kurama"
  local r=records[tostring(p.UserId)]
  return if runtime and r and r.token and runtime.IsActive(r.token) then "KCM" else "Ordinary"
 end
+-- Private active-cast identity. Replicated KcmActive/KcmRank are never authority.
+function S.RasenganGrant(p: Player): number?
+ if Kurama.IsActive(p) then return nil end
+ local r=records[tostring(p.UserId)];local rt=runtime
+ if not r or not rt or not r.token or not owned(r.token) then return nil end
+ local rank,id=rt.ActiveCast(r.token)
+ return if (rank==1 or rank==2) and id~=r.rasenganRevoked then id else nil
+end
 function S.IsRikudo(p: Player): boolean
  local r=records[tostring(p.UserId)]
  return runtime~=nil and r~=nil and r.token~=nil and runtime.ActiveRank(r.token)==3
+end
+function S.ActiveRank(p:Player):number
+ local r=records[tostring(p.UserId)];return if runtime and r and r.token then runtime.ActiveRank(r.token) else 0
+end
+function S.Chakra(p:Player):number
+ local r=records[tostring(p.UserId)];return if runtime and r and r.token then runtime.Chakra(r.token) or 0 else 0
+end
+function S.SpendChakra(p:Player,amount:number):boolean
+ local r=records[tostring(p.UserId)];return runtime~=nil and r~=nil and r.token~=nil and runtime.SpendContinuationChakra(r.token,amount)
+end
+function S.SetSharingCount(p:Player,count:number):boolean
+ local r=records[tostring(p.UserId)];return runtime~=nil and r~=nil and r.token~=nil and runtime.SetSharingCount(r.token,count)
 end
 function S.OnAttackStarted(p: Player,hasTarget: boolean) Kurama.AttackStarted(p,hasTarget) end
 function S.Blocked(model: Model,id: string): boolean
@@ -188,10 +211,16 @@ function S.TryCast(p: Player,id: string,request: number,now: number,target: any)
  elseif id=="KCM" then
   if target~=nil then return false,"Malformed" end
   local ok,reason=runtime.Enter(token)
+  if ok then r.rasenganRevoked=nil end
   return ok,reason
  elseif id=="KcmCancel" then
   if target~=nil then return false,"Malformed" end
-  return runtime.Cancel(token,(model:GetAttribute("KcmCastId") or 0) :: number)
+  local _,castId=runtime.ActiveCast(token)
+  local ok,reason=runtime.Cancel(token,castId or 0)
+  -- The source resource drain/exit waits for its one-second tick. Revoke owned
+  -- Rasengan work immediately so a pending exit cannot launch another projectile.
+  if ok then r.rasenganRevoked=castId end
+  return ok,reason
  elseif id=="KuramaConvert" then
   if target~=nil then return false,"Malformed" end
   return runtime.Convert(token)
@@ -234,32 +263,16 @@ function S.TryCast(p: Player,id: string,request: number,now: number,target: any)
  model:SetAttribute("Ready_KcmDash",r.dash.cooldownAt)
  return true,"Accepted"
 end
-function S.StudioResetCooldowns(p: Player)
+function S.StudioResetCooldowns(p: Player,refill: boolean?)
  if not game:GetService("RunService"):IsStudio() then return end
  local r=records[tostring(p.UserId)]
- if r then r.dash.cooldownAt=0;if runtime and r.token then runtime.ResetCooldown(r.token) end end
+ if r then r.dash.cooldownAt=0;if runtime and r.token then
+  runtime.ResetCooldown(r.token)
+  if refill then runtime.CreditChakra(r.token,math.max(0,900+100*Stats.Get(p).Level-(runtime.Chakra(r.token) or 0))) end
+ end end
 end
-function S.StudioEnableRikudo(p: Player): (boolean,string)
- if not game:GetService("RunService"):IsStudio() or p.Parent~=Players then return false,"StudioOnly" end
- local rt=runtime;local r=refresh(p);local snap=snapshot(tostring(p.UserId))
- if not rt or not r or not r.token or not snap or not snap.eligible or not snap.canCast then return false,"Busy" end
- if snap.context.level<27 or snap.context.rank~=3 then return false,"Rank" end
- -- Real owner-scoped progression and domain state; never fake replicated form flags.
- r.hagoromo.granted=true;r.hagoromo.deadline=nil;r.hagoromo.cutsceneAt=nil;r.sageEntryBlocked=false
- if rt.ActiveRank(r.token)==3 then
-  rt.CreditChakra(r.token,math.max(0,900+100*snap.context.level-(rt.Chakra(r.token) or 0)))
-  refresh(p);return true,"AlreadyActive"
- end
- Kurama.Remove(p)
- -- Close a lower KCM rank through normal cleanup before binding a fresh cast token.
- if rt.IsActive(r.token) then
-  local old=r.token;rt.Remove(old);models[old]=nil;r.token=nil
- end
- r=refresh(p);if not r or not r.token then return false,"Unavailable" end
- local token=r.token
- rt.ResetCooldown(token)
- rt.CreditChakra(token,math.max(0,900+100*snap.context.level-(rt.Chakra(token) or 0)))
- return rt.Enter(token)
+function S.StudioEnableRikudo(_p: Player): (boolean,string)
+ return false,"SixPathsDisabled"
 end
 function S.Update()
  if runtime then for _,p in Players:GetPlayers() do refresh(p) end; Kurama.Update(workspace:GetServerTimeNow()) end

@@ -2,10 +2,12 @@
   "tree": {
     "$className": "DataModel",
     "Workspace": {
-      "$attributes": {
-        "RegressionSuite": "Learning"
-      }
-    },
+  "$attributes": {
+    "RegressionSuite": "Learning",
+    "SkipHeroSelection": true,
+    "TestTeamCapacity": 5
+  }
+},
     "ReplicatedStorage": {
       "Shared": {
         "$path": "../src/shared"

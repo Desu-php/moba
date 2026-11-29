@@ -46,7 +46,7 @@ local function reconcile(incoming: Protocol.Snapshot): boolean
 	local profiles: { read [string]: Config.AttackProfile } = Config.Profiles
 	currentProfile = profiles[incoming.profileId] or Config.Profiles[Config.DefaultProfile]
 	localNextAttackAt = incoming.nextAttackAt
-	localStep = 1
+	localStep = incoming.step
 	if incoming.mode == "Stunned" or incoming.mode == "Dead" then
 		Animations.Stop()
 		pending = nil
@@ -58,12 +58,15 @@ end
 local function attackSpeed(): number
  local stats = Players.LocalPlayer:FindFirstChild("HeroState")
  local agility = if stats then stats:GetAttribute("Agility") else 0
- return AttackRules.speed(currentProfile, if typeof(agility) == "number" then agility else 0)
+ local model=Players.LocalPlayer.Character
+ local slow=if model then (model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number else 0
+ return AttackRules.speed(currentProfile, if typeof(agility) == "number" then agility else 0)*(if slow>workspace:GetServerTimeNow() then .6 else 1)
 end
 local function playPrediction(intent: Pending)
 	if intent.played then return end
 	intent.played = true
-	Animations.Play(intent.id, intent.step, currentProfile, intent.startAt, currentProfile.AttackDuration / attackSpeed())
+	local _, duration = AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, intent.step), attackSpeed())
+	Animations.Play(intent.id, intent.step, currentProfile, intent.startAt, duration)
 	VFX.Swing(intent.character, intent.step)
 end
 
@@ -108,7 +111,8 @@ local function onEvent(message: Protocol.Event)
 		local seen=seenHits[character]
 		if seen and seen.id>attackId then return end
 		if not seen or seen.id~=attackId then seen={id=attackId,targets={}};seenHits[character]=seen end
-		local heavy = character:GetAttribute("CombatProfileId")=="Kurama"
+		local profileId = character:GetAttribute("CombatProfileId")
+		local heavy = profileId == "Kurama" or (step == 3 and (profileId == "RockLee" or profileId == "MightGuy"))
 		for _, hit in hits do
 			if not seen.targets[hit.character] and hit.character.Parent then
 				seen.targets[hit.character]=true;VFX.Hit(hit.character, hit.position, heavy)
@@ -129,6 +133,9 @@ function CombatController.TryAttack(): boolean
 	local match = ReplicatedStorage:FindFirstChild("SurvivalState")
 	if match and match:GetAttribute("Phase") ~= "InProgress" then return false end
 	local now = workspace:GetServerTimeNow()
+	if ((character:GetAttribute("KuramaBombPreparingUntil") or 0) :: number)>now then return false end
+ if ((character:GetAttribute("NarutoComboPreparingUntil") or 0) :: number)>now or ((character:GetAttribute("NarutoExtraPreparingUntil") or 0) :: number)>now then return false end
+	if character:GetAttribute("HeroId")=="Sasuke" and ((character:GetAttribute("SasukeCastUntil") or 0) :: number)>now then return false end
 	local rasenganPhase=character:GetAttribute("RasenganPhase")
 	if rasenganPhase=="Consumed" or (character:GetAttribute("RasenganHeld")==true and now<((character:GetAttribute("RasenganReadyAt") or 0) :: number)) then return false end
 	local authoritative = snapshot
@@ -147,8 +154,8 @@ function CombatController.TryAttack(): boolean
 		return false
 	end
 	if now < localNextAttackAt - currentProfile.InputBufferWindow then return false end
-	local step = 1
 	local dueAt = math.max(now, localNextAttackAt)
+	local step = AttackRules.nextStep(currentProfile.MeleeStyle, localStep, localNextAttackAt, dueAt)
 	local intent: Pending = {
 		id = CombatController.NextRequestId(), step = step, sentAt = now,
 		startAt = dueAt, played = false, character = character,
@@ -158,7 +165,7 @@ function CombatController.TryAttack(): boolean
 	if dueAt <= now then
 		playPrediction(intent)
 		localStep = step
-		localNextAttackAt = now + currentProfile.AttackCooldown / attackSpeed()
+		localNextAttackAt = now + AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, step), attackSpeed())
 	end
 	if match then remote:FireServer(intent.id, character, Rounds.Current()) else remote:FireServer(intent.id, character) end
 	return true

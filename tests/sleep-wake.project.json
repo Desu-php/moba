@@ -2,7 +2,13 @@
   "name": "SleepWakeServerQA",
   "tree": {
     "$className": "DataModel",
-    "Workspace": { "$attributes": { "RegressionSuite": "SleepWakeServer" } },
+    "Workspace": {
+  "$attributes": {
+    "RegressionSuite": "SleepWakeServer",
+    "SkipHeroSelection": true,
+    "TestTeamCapacity": 5
+  }
+},
     "ReplicatedStorage": { "Shared": { "$path": "../src/shared" } },
     "ServerScriptService": {
       "Server": { "$className": "Folder", "Services": { "$path": "../src/server/Services" } },

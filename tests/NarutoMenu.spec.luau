@@ -1,0 +1,62 @@
+--!strict
+local M=require("../src/shared/Abilities/NarutoMenu")
+local Kit=require("../src/shared/Abilities/SimpleAbilityKit")
+local Learning=require("../src/shared/Abilities/SkillLearning")
+local Config=require("../src/shared/Config/AbilityConfig")
+local Quick=require("../src/shared/Abilities/RasenganQuickCast")
+local checks=0
+local function check(ok:boolean,name:string) assert(ok,name);checks+=1 end
+local c:M.Context={rasengan=3,clones=4,gama=10,sageRank=3,kcmRank=2,level=30,sage=false,kcm=false,kurama=false,held=false,variant="",adult=true,meditation=0,phase="Holding",enlarged=false,headReady=false,cloakCount=0,threeHead=false}
+local function id(group:number,key:string):string? local e=M.resolve(group,key,c);return if e then e.id else nil end
+check(id(1,"Q")=="Rasengan" and id(1,"E")=="Odama" and id(1,"R")=="Rasenshuriken","ordinary three choices")
+check(id(1,"F")==nil and id(1,"H")==nil,"no form-only entries in ordinary mode")
+check(id(2,"Q")=="ShadowClones" and id(3,"Q")=="Gamakichi" and id(4,"Q")=="SageMode" and id(5,"Q")=="KCM","five independent learned branches")
+local follow=M.resolve(2,"R",c);local hold=M.resolve(2,"F",c)
+check(follow~=nil and follow.command=="Follow" and hold~=nil and hold.command=="Hold","summon orders remain distinct")
+c.sage=true;c.held=true;c.variant="Rasengan"
+check(id(1,"F")=="SageRasenganStrike" and id(1,"G")=="RasenRenShuriken","sage continuations")
+c.variant="Odama";check(id(1,"T")=="ChoOdama" and id(1,"F")==nil,"Odama continuation replaces ordinary strike")
+c.level=15;check(id(1,"T")==nil,"Cho source level boundary");c.level=30
+c.variant="Rasenshuriken";check(id(1,"F")=="RasenshurikenEnlarge" and id(1,"Q")==nil,"held shuriken can grow but never binds Q throw")
+c.sage=false;check(id(1,"Q")==nil and #M.entries(1,c)==1,"ordinary melee shuriken offers only growth")
+c.kcm=true;c.variant="Rasengan"
+check(id(1,"H")=="PlanetaryRasengan" and id(1,"J")=="RasenRangan" and id(1,"Y")=="RasenKyugan" and id(1,"U")=="RasenRampage","KCM charge exposes four working branches")
+check(id(5,"Q")=="KcmCancel" and id(5,"E")=="KcmDash","KCM entry replaced by exit")
+c.variant="KcmRasenganBook";check(id(1,"H")~=nil and id(1,"Y")==nil,"book preserves its actual continuation grants")
+c.kcm=false;c.kurama=true;check(#M.entries(1,c)==0 and id(5,"Q")=="KuramaBomb","full Kurama grants Bijudama instead of KCM")
+c.meditation=2;check(id(4,"R")=="MeditationRecall" and id(5,"E")=="KuramaThreeHead","owned meditation clones reveal recall and Kurama fusion")
+c.adult=false;check(id(3,"R")==nil,"no young toad sword")
+c.kurama=false;c.kcm=true;c.headReady=true;c.cloakCount=2
+check(id(5,"H")=="KuramaHeadBomb" and id(5,"F")=="ChakraCloak" and id(5,"G")=="ChakraCloakCancel","KCM II head continuation and cloak controls")
+c.headReady=false;check(id(5,"H")=="KuramaHead","head button restored after window")
+c.kcmRank=1;check(id(5,"H")==nil and id(5,"F")==nil,"head and sharing require KCM II")
+c.kcm=false;check(id(5,"G")=="ChakraCloakCancel","cloak can be revoked after KCM exit")
+c.kurama=true;c.threeHead=true;check(id(5,"E")==nil,"three heads cannot be activated twice")
+c.kcmRank=2;c.threeHead=false;c.cloakCount=0
+local seen:{[string]:boolean}={}
+for _,sage in {false,true} do for _,kcm in {false,true} do for _,kurama in {false,true} do
+ for _,variant in {"","Rasengan","Odama","SageShurikenBook","KcmRasenganBook","Rasenshuriken","RasenRenShuriken","PlanetaryRasengan"} do
+  c.sage=sage;c.kcm=kcm;c.kurama=kurama;c.variant=variant;c.held=variant~="";c.adult=true
+  for group=1,5 do
+   local keys:{[string]:boolean}={}
+   for _,entry in M.entries(group,c) do
+    check(not keys[entry.key] and table.find(M.Keys,entry.key)~=nil,"unique supported keys")
+    keys[entry.key]=true;seen[entry.id]=true
+    check(Kit.allowed("OrangeNinja",entry.id) and (Config.PrototypeEnabled :: {[string]:boolean})[entry.id]==true,"every displayed technique admitted")
+    check(not Kit.allowed("Sasuke",entry.id),"hero isolation")
+    if entry.quick then
+     local plan=Quick.plan("",entry.quick,sage,kcm)
+     check(plan~=nil,"quick preparation exists")
+     for _,step in plan or {} do check(M.allowed(step),"all preparation stages admitted") end
+    end
+   end
+  end
+ end
+end end end
+for _,v in {"RikudoHY","RikudoHZ","ChakraKnife","MagmaRasenshuriken","MeditationToggle"} do
+ check(not seen[v] and not M.allowed(v),"Six Paths/unimplemented not exposed: "..v)
+end
+for index,line in Learning.Order do check(Kit.learning("OrangeNinja",Kit.Numbers[index])==line,"numbers learn matching source line") end
+local p={Level=30,SkillPoints=10,Learned={KCM=2}}
+check(Learning.reason(p,"KCM")=="MaxRank" and not Learning.learn(p,"KCM") and p.SkillPoints==10,"KCM II cap never spends for Rikudo")
+print("PASS NarutoMenu: "..checks.." form, routing, preparation, permission and progression checks")

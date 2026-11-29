@@ -54,7 +54,7 @@ workspace:SetAttribute("BasicAttackCase","Front")
 workspace:GetAttributeChangedSignal("BasicAttackCase"):Connect(prepare)
 prepare()
 local hits: {[number]: {Model}}={}
-local lastStarted=0
+local nextAllowed=0
 Damage.Applied.Event:Connect(function(attacker: Model,victim: Model,amount: number)
  if workspace:GetAttribute("BasicAttackCase")=="Abilities" then return end -- Rasengan is observed separately, not counted as a physical basic hit.
  if attacker~=model or victim:GetAttribute("BasicAttackFixture")~=true then return end
@@ -69,12 +69,12 @@ end)
 Combat.AttackStarted.Event:Connect(function(fighter: Fighters.Fighter)
  if workspace:GetAttribute("BasicAttackCase")=="Abilities" then return end
  if fighter.character~=model then return end
- local attack=fighter.logic.active; assert(attack and attack.step==1,"Escalating combo returned")
+ local attack=fighter.logic.active; assert(attack)
  local speed=Rule.speed(fighter.profile,Stats.Get(player).Agility)
- assert(attack.startedAt+0.002>=lastStarted+fighter.profile.AttackCooldown/speed,"Attack rate bypass")
- lastStarted=attack.startedAt; hits[attack.id]={}
+ assert(attack.startedAt+0.002>=nextAllowed,"Attack rate bypass")
+ nextAllowed=attack.startedAt+Rule.timing(fighter.profile,Rule.strike(fighter.profile.MeleeStyle,attack.step),speed); hits[attack.id]={}
  local epoch=prepared; local case=workspace:GetAttribute("BasicAttackCase")
- print("[M1Manual] START",attack.id,"windup",attack.hitAt-attack.startedAt,"interval",fighter.profile.AttackCooldown/speed)
+ print("[M1Manual] START",attack.id,"windup",attack.hitAt-attack.startedAt,"interval",nextAllowed-attack.startedAt)
  task.delay(attack.endsAt-attack.startedAt+.05,function()
   if epoch~=prepared then return end
   local list=hits[attack.id]; assert(list)

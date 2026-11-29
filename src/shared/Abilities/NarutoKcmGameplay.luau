@@ -2,7 +2,7 @@
 -- Chosen Roblox retention/safety policies, not certified native metamorph semantics.
 local G={}
 G.Policy=table.freeze({Id="KcmRawBaseDeltaPreserveResourcesV1",Health="PreserveCurrentAndMaximum",
- Mana="PreserveCurrentAndMaximum",Progression="NeverReplace",AttackCadence="PreserveExistingM1",
+ Mana="RawUnitCapacityClampCurrentNoRefill",Progression="NeverReplace",AttackCadence="Source1.8SecondsWithAgility",
  DashAdmission="EnemyNonStructureOrWalkablePointNoWallCrossing",DashDamage="ExistingServerDamageMitigation"})
 G.Dash=table.freeze({Mana=100,Cooldown=40,RangeWarcraft=650})
 export type DashState={cooldownAt: number,lastRequest: number}

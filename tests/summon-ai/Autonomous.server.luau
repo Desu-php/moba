@@ -24,7 +24,8 @@ local ok,err=xpcall(function()
  local shield=c:FindFirstChildOfClass("ForceField");if shield then shield:Destroy() end
  local state=Domain.new();local cast=assert(Domain.request(state,workspace:GetServerTimeNow(),1,10,10000));cast.expiresAt=workspace:GetServerTimeNow()+600
  local commands=Commands.new(tostring(p.UserId),c:GetAttribute("RoundId"),c:GetAttribute("LifeId"))
- G.Spawn(p,c,state,cast,commands);local g=G.Get(p);g.spells.oilReady=math.huge;g.spells.chopReady=math.huge
+ G.Spawn(p,c,state,cast,commands)
+ waitFor(function()return G.Get(p)~=nil end,3,"toad arrival");local g=G.Get(p);g.spells.oilReady=math.huge;g.spells.chopReady=math.huge
  local function dummy(name,pos,kind,team)
   local m=Instance.new("Model");m.Name=name;m:SetAttribute("EntityKind",kind);m:SetAttribute("TeamId",team or enemyTeam);m:SetAttribute("RoundId",c:GetAttribute("RoundId"))
   local root=Instance.new("Part");root.Name="HumanoidRootPart";root.Anchored=true;root.CanCollide=false;root.Size=Vector3.new(4,4,4);root.Position=pos;root.Parent=m

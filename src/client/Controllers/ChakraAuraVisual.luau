@@ -33,9 +33,11 @@ local function updateLayer(state:State,form:string,enabled:boolean,root:BasePart
 end
 function Aura.Update(parent:Folder,now:number)
  local live:{[Model]:boolean}={}
- for _,player in Players:GetPlayers() do
-  local model=player.Character
-  if not model then continue end
+ local models:{Model}={}
+ for _,player in Players:GetPlayers() do if player.Character then table.insert(models,player.Character) end end
+ local summons=workspace:FindFirstChild("HeroSummons")
+ if summons then for _,model in summons:GetChildren() do if model:IsA("Model") and model:GetAttribute("NativeNarutoClone")==true then table.insert(models,model) end end end
+ for _,model in models do
   local root=model:FindFirstChild("HumanoidRootPart");local hp=model:FindFirstChildOfClass("Humanoid")
   local chakra=model:GetAttribute("KcmActive")==true or model:GetAttribute("KuramaActive")==true
   local sagePhase=model:GetAttribute("SagePhase");local auraUntil=model:GetAttribute("SageAuraUntil")

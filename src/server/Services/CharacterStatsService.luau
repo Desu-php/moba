@@ -4,35 +4,55 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.ProgressionConfig)
 local Logic = require(Shared.Game.ProgressionRules)
 local Rules = Logic.configure(Config, require(Shared.Config.ItemConfig).Items)
-local Sasuke=require(Shared.Abilities.SasukeDefinitions)
-local SasukeConfig:any=table.clone(Config);SasukeConfig.Attributes=Sasuke.Hero;SasukeConfig.DamagePerStrength=0
-local SasukeStats=Logic.configure(SasukeConfig,require(Shared.Config.ItemConfig).Items)
+local SasukeConfig=require(Shared.Config.SasukeStatsConfig)
+local SasukeStats=Logic.configure(SasukeConfig.Progression,require(Shared.Config.ItemConfig).Items)
+local NagatoProgression=require(Shared.Config.NagatoStatsConfig)
+local NagatoStats=Logic.configure(NagatoProgression, require(Shared.Config.ItemConfig).Items)
+local KakashiStats=Logic.configure(require(Shared.Config.KakashiStatsConfig), require(Shared.Config.ItemConfig).Items)
+local NarutoConfig=require(Shared.Config.NarutoStatsConfig)
+local NarutoStats=Logic.configure(NarutoConfig.Progression,require(Shared.Config.ItemConfig).Items)
 local Progression = require(script.Parent.HeroProgressionService)
 local Fighters = require(script.Parent.FighterStateService)
 local Teams = require(script.Parent.TeamService)
 local Layers = require(Shared.Abilities.StatLayers)
 local modifiers: {[Model]: Layers.Layers} = setmetatable({}, {__mode="k"})
+type AttributeLayer={strength:number,agility:number,speedMultiplier:number}
+local attributeLayers:{[Model]:{[string]:AttributeLayer}}=setmetatable({}, {__mode="k"})
+local function attributes(model:Model?):AttributeLayer
+ local result={strength=0,agility=0,speedMultiplier=1}
+ for _,layer in (if model then attributeLayers[model] else nil) or {} do
+  result.strength=math.max(result.strength,layer.strength);result.agility=math.max(result.agility,layer.agility)
+  result.speedMultiplier=math.max(result.speedMultiplier,layer.speedMultiplier)
+ end
+ return result
+end
 local Stats = {}
 local connections: { [Player]: { RBXScriptConnection } } = {}
 local healthConnections: { [Player]: RBXScriptConnection } = {}
 local bonusConnections: { [Player]: RBXScriptConnection } = {}
+local regenConnections: { [Player]: RBXScriptConnection } = {}
 local applied: { [Player]: Model } = {}
 local started = false
 function Stats.Get(player: Player): Logic.Stats
  local model = player.Character
  local bonus = if model then model:GetAttribute("StrengthBonus") else nil
- local rules=if player:GetAttribute("HeroId")=="Sasuke" then SasukeStats else Rules
- local values=rules.stats(Progression.Get(player) or Rules.new(), if typeof(bonus)=="number" and bonus==bonus and math.abs(bonus)<math.huge then bonus else 0)
- if player:GetAttribute("HeroId")=="Sasuke" then values.AttackDamageBonus+=values.Agility end
+ local extra=attributes(model)
+ local rules=if player:GetAttribute("HeroId")=="Sasuke" then SasukeStats elseif player:GetAttribute("HeroId")=="Nagato" then NagatoStats elseif player:GetAttribute("HeroId")=="Kakashi" then KakashiStats else NarutoStats
+ local values=rules.stats(Progression.Get(player) or Rules.new(), extra.strength+(if typeof(bonus)=="number" and bonus==bonus and math.abs(bonus)<math.huge then bonus else 0))
+ values.Agility+=extra.agility;values.RawAgility+=extra.agility;values.Defense+=extra.agility*.2
+ values.AttackDamageBonus+=if player:GetAttribute("HeroId")=="Sasuke" or player:GetAttribute("HeroId")=="Kakashi" then values.Agility elseif player:GetAttribute("HeroId")=="Nagato" then values.Intelligence else values.Strength
  if model and modifiers[model] then
   local m=Layers.sum(modifiers[model]); values.MaxHealth+=m.health; values.Defense+=m.armor
   values.WalkSpeed+=m.speed; values.AttackDamageBonus+=m.attack
+  if player:GetAttribute("HeroId")=="OrangeNinja" and modifiers[model].NarutoKurama then values.ManaRegen-=.01 end -- Ewar umpr=0.
+  if player:GetAttribute("HeroId")=="OrangeNinja" and modifiers[model].NarutoKcm then values.MaxMana-=600 end -- N01H/N00E umpm=700, Hpal=1300.
  end
+ values.WalkSpeed*=extra.speedMultiplier
+ if player:GetAttribute("HeroId")=="OrangeNinja" then values.WalkSpeed=math.min(600/16,values.WalkSpeed) end
  if model then
   if ((model:GetAttribute("SasukeKatanaUntil") or 0) :: number)>workspace:GetServerTimeNow() then
    values.AttackDamageBonus+=(10*values.AttackDamageMultiplier+values.AttackDamageBonus)*.6
   end
-  if model:GetAttribute("GarudaActive")==true then values.WalkSpeed*=1.3 end
  end
  return values
 end
@@ -54,6 +74,8 @@ function Stats.RecalculateStats(player: Player, fullHealth: boolean?, healing: n
    AttackDamageMultiplier = values.AttackDamageMultiplier, AttackDamageBonus = values.AttackDamageBonus, Defense = values.Defense, Level = values.Level, Strength = values.Strength, RawStrength = values.RawStrength, Agility = values.Agility, RawAgility = values.RawAgility, Intelligence = values.Intelligence, MaxMana = values.MaxMana, ManaRegen = values.ManaRegen }
   for key, value in fields do folder:SetAttribute(key, value) end
   folder:SetAttribute("CurrentHealth", humanoid.Health)
+  local regenConfig=if player:GetAttribute("HeroId")~="OrangeNinja" then SasukeConfig else NarutoConfig
+  folder:SetAttribute("HealthRegen",regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength)
  end
 end
 function Stats.SetLayer(model: Model,key: string,modifier: Layers.Modifier?)
@@ -63,6 +85,17 @@ function Stats.SetLayer(model: Model,key: string,modifier: Layers.Modifier?)
  local player=Players:GetPlayerFromCharacter(model)
  if player then Stats.RecalculateStats(player) end
 end
+function Stats.SetAttributeLayer(model:Model,key:string,modifier:AttributeLayer?)
+ local layers=attributeLayers[model]
+ if not layers then layers={};attributeLayers[model]=layers end
+ layers[key]=modifier
+ local player=Players:GetPlayerFromCharacter(model)
+ if player then Stats.RecalculateStats(player)
+ else
+  model:SetAttribute("ChakraCloakMoveMultiplier",attributes(model).speedMultiplier)
+  Fighters.RefreshWalkSpeed(model)
+ end
+end
 local function bind(player: Player, model: Model)
  task.spawn(function()
   local humanoid = model:WaitForChild("Humanoid", 10)
@@ -70,6 +103,12 @@ local function bind(player: Player, model: Model)
   applied[player] = model
   if healthConnections[player] then healthConnections[player]:Disconnect() end
   if bonusConnections[player] then bonusConnections[player]:Disconnect() end
+  if regenConnections[player] then regenConnections[player]:Disconnect() end
+  local function nativeHealth(child:Instance)
+   if child.Name=="Health" and child:IsA("Script") then child.Enabled=false end
+  end
+  regenConnections[player]=model.ChildAdded:Connect(nativeHealth)
+  for _,child in model:GetChildren() do nativeHealth(child) end
   bonusConnections[player]=model:GetAttributeChangedSignal("StrengthBonus"):Connect(function()
    if player.Character==model then Stats.RecalculateStats(player) end
   end)
@@ -77,11 +116,26 @@ local function bind(player: Player, model: Model)
    if player.Character ~= model then return end
    local folder = Progression.GetFolder(player); if folder then folder:SetAttribute("CurrentHealth", health) end
   end)
+  -- Stats may be applied while the lobby still locks the character's movement.
+  model:GetAttributeChangedSignal("CombatDisabled"):Connect(function()
+   if player.Character == model then Fighters.RefreshWalkSpeed(model) end
+  end)
   Stats.RecalculateStats(player, true)
  end)
 end
 function Stats.Start()
  if started then return end; started = true
+ game:GetService("RunService").Heartbeat:Connect(function(delta:number)
+  for player,model in applied do
+   if player.Character~=model then continue end
+   local humanoid=model:FindFirstChildOfClass("Humanoid")
+   if humanoid and humanoid.Health>0 and humanoid.Health<humanoid.MaxHealth then
+    local regenConfig=if player:GetAttribute("HeroId")~="OrangeNinja" then SasukeConfig else NarutoConfig
+    local regen=regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*Stats.Get(player).Strength
+    humanoid.Health=math.min(humanoid.MaxHealth,humanoid.Health+regen*delta)
+   end
+  end
+ end)
  Progression.Changed.Event:Connect(function(player: Player, reason: string, levels: number, roundId: number?)
   local match = Teams.GetState(); if match and roundId ~= match.roundId then return end
   Stats.RecalculateStats(player, reason == "Reset", levels * Config.LevelHeal)
@@ -92,6 +146,7 @@ function Stats.Start()
    player.CharacterRemoving:Connect(function()
     if healthConnections[player] then healthConnections[player]:Disconnect(); healthConnections[player] = nil end
     if bonusConnections[player] then bonusConnections[player]:Disconnect(); bonusConnections[player]=nil end
+    if regenConnections[player] then regenConnections[player]:Disconnect(); regenConnections[player]=nil end
     applied[player] = nil
    end),
   }
@@ -102,6 +157,7 @@ function Stats.Start()
   for _, c in connections[player] or {} do c:Disconnect() end
   if healthConnections[player] then healthConnections[player]:Disconnect() end
   if bonusConnections[player] then bonusConnections[player]:Disconnect(); bonusConnections[player]=nil end
+  if regenConnections[player] then regenConnections[player]:Disconnect(); regenConnections[player]=nil end
   healthConnections[player] = nil; connections[player] = nil; applied[player] = nil
  end)
  for _, player in Players:GetPlayers() do add(player) end

@@ -7,6 +7,8 @@ local KuramaAvatar=require(Shared.KuramaAvatar)
 local Appearance={}
 local bound: {[Model]: {RBXScriptConnection}}=setmetatable({}, {__mode="k"})
 local function dress(model: Model)
+ if model:GetAttribute("HeroId")=="Kakashi" then require(script.Parent.KakashiAppearanceService).Apply(model);return end
+ if model:GetAttribute("HeroId")=="Nagato" then require(script.Parent.NagatoAppearanceService).Apply(model);return end
  if model:GetAttribute("HeroId")=="Sasuke" then require(script.Parent.SasukeAppearanceService).Apply(model);return end
  local head=model:FindFirstChild("Head")
  if not head or not head:IsA("BasePart") or not model:FindFirstChild("UpperTorso") then return end
@@ -85,7 +87,7 @@ function Appearance.Apply(model: Model)
  dress(model)
  if bound[model] then return end
  local connections={};bound[model]=connections
- for _,attribute in {"SagePhase","KcmActive","KcmRank","KuramaActive","SasukeMode","SusanooForm","GarudaActive"} do
+ for _,attribute in {"SagePhase","KcmActive","KcmRank","KuramaActive","SasukeMode","SusanooForm"} do
   table.insert(connections,model:GetAttributeChangedSignal(attribute):Connect(function() dress(model) end))
  end
  model.Destroying:Once(function() for _,connection in connections do connection:Disconnect() end;bound[model]=nil end)

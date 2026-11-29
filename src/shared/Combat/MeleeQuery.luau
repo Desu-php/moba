@@ -1,0 +1,186 @@
+--!strict
+
+local Workspace = game:GetService("Workspace")
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.CombatConfig)
+
+local Rules = require(script.Parent.BasicAttackRules)
+local AodaContact = require(script.Parent.AodaMeleeContact)
+local MeleeQuery = {}
+
+local function bodyRadius(character: Model): number
+	local radius = character:GetAttribute("CombatBodyRadius")
+	return if typeof(radius) == "number" and radius == radius and radius > 0 and radius < math.huge then radius else 0
+end
+
+function MeleeQuery.IsFiniteCFrame(frame: CFrame): boolean
+	for _, value in { frame:GetComponents() } do
+		if value ~= value or math.abs(value) == math.huge then
+			return false
+		end
+	end
+	return true
+end
+
+local function findHumanoid(part: BasePart): Humanoid?
+	if part:GetAttribute("HeroCosmetic") == true or part:GetAttribute("StructureCosmetic") == true then return nil end
+	-- Accessories and held weapons must not extend the victim's hurtbox.
+	if part:FindFirstAncestorWhichIsA("Accessory") or part:FindFirstAncestorWhichIsA("Tool") then
+		return nil
+	end
+	local ancestor: Instance? = part.Parent
+	while ancestor and ancestor ~= Workspace do
+		if ancestor:IsA("Model") then
+			local humanoid = ancestor:FindFirstChildOfClass("Humanoid")
+			if humanoid then
+				return humanoid
+			end
+		end
+		ancestor = ancestor.Parent
+	end
+	return nil
+end
+
+function MeleeQuery.Bounds(origin: CFrame, profile: Config.AttackProfile): (CFrame, Vector3)
+	local dimensions, offset = profile.HitboxSize, profile.HitboxOffset
+	return origin * CFrame.new(offset.X, offset.Y, offset.Z), Vector3.new(dimensions.X, dimensions.Y, dimensions.Z)
+end
+
+function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, originOverride: CFrame?, acquire: boolean?, preferred: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})
+	local origin = originOverride or root.CFrame
+	local box, size = MeleeQuery.Bounds(origin, profile)
+	if not MeleeQuery.IsFiniteCFrame(origin) then
+		return {}, box, size, {}
+	end
+	if acquire then
+		local reach = profile.MaxTargetDistance + 1.75
+		box = origin * CFrame.new(0, 0, -reach/2)
+		size = Vector3.new(reach + 2, size.Y, reach)
+	end
+	local overlap = OverlapParams.new()
+	overlap.FilterType = Enum.RaycastFilterType.Exclude
+	overlap.FilterDescendantsInstances = { attacker }
+	overlap.MaxParts = 0
+
+	-- Orientation and position are sampled at the authoritative impact time.
+	local parts = Workspace:GetPartBoundsInBox(box, size, overlap)
+	local targets: { Humanoid } = {}
+	local seen: { [Humanoid]: boolean } = {}
+	local contacts: {[Humanoid]: Vector3} = {}
+	local distances: {[Humanoid]: number} = {}
+
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	-- Other fighters in the same swing must not occlude a multi-target hit.
+	local occlusionFilter: { Instance } = { attacker }
+	local filtered: { [Instance]: boolean } = { [attacker] = true }
+	for _, part in parts do
+		local humanoid = findHumanoid(part)
+		local model = if humanoid then humanoid.Parent else nil
+		if model and not filtered[model] then
+			filtered[model] = true
+			table.insert(occlusionFilter, model)
+		end
+	end
+	rayParams.FilterDescendantsInstances = occlusionFilter
+	rayParams.RespectCanCollide = true
+
+	for _, part in parts do
+		local humanoid = findHumanoid(part)
+		if not humanoid or seen[humanoid] then
+			continue
+		end
+		seen[humanoid] = true
+		local character = humanoid.Parent
+		if not character or not character:IsA("Model") or character == attacker or humanoid.Health <= 0 then
+			continue
+		end
+		if character:GetAttribute("NativeAoda") then continue end -- The navigation root is independent of the posed body.
+		if not eligible(character)
+			or character:FindFirstChildOfClass("ForceField") then continue end
+		local targetRoot = character:FindFirstChild("HumanoidRootPart")
+		if not targetRoot or not targetRoot:IsA("BasePart") or not MeleeQuery.IsFiniteCFrame(targetRoot.CFrame) then
+			continue
+		end
+		local delta = targetRoot.Position - origin.Position
+		-- The overlap already touched a real hurtbox. A giant's root must not reject a hit on its flank.
+		local radius = bodyRadius(character)
+		if acquire then
+			local point = origin:PointToObjectSpace(targetRoot.Position)
+			local kind = character:GetAttribute("EntityKind")
+			if radius > 0 or kind == "Tower" or kind == "Base" or (attacker:GetAttribute("TeamId") ~= nil and character:GetAttribute("TeamId") == attacker:GetAttribute("TeamId")) then continue end
+			if not Rules.inAssistCone(point.X, -point.Z, point.Y, profile.MaxTargetDistance) then continue end
+		elseif delta.Magnitude > profile.MaxTargetDistance + radius then continue end
+		if delta.Magnitude > Config.PositionEpsilon and origin.LookVector:Dot(delta) < delta.Magnitude * profile.MinimumForwardDot - radius then continue end
+		-- A nearby limb alone must not let an attack pass through a solid wall.
+		local obstruction = Workspace:Raycast(origin.Position, targetRoot.Position - origin.Position, rayParams)
+		if not obstruction or obstruction.Instance:IsDescendantOf(character) then
+			distances[humanoid] = math.max(0, delta.Magnitude - radius)
+			table.insert(targets, humanoid)
+		end
+	end
+	local summons = Workspace:FindFirstChild("HeroSummons")
+	if summons and not acquire then
+		local now = Workspace:GetServerTimeNow()
+		for _, snake in summons:GetChildren() do
+			if not snake:IsA("Model") or not snake:GetAttribute("NativeAoda") then continue end
+			if snake:FindFirstChildOfClass("ForceField") then continue end
+			if not eligible(snake) then continue end
+			local hp = snake:FindFirstChildOfClass("Humanoid")
+			if not hp then continue end
+			local point, distance = AodaContact.find(snake, origin, box, size, profile, rayParams, now)
+			if not point then continue end
+			-- A coil around a reachable ally must not absorb a single-target swing meant for that ally.
+			local guardsTarget = false
+			if profile.MaxTargets == 1 then
+				for _, other in targets do
+					if guarded(other.Parent :: Model, snake, now) then guardsTarget = true; break end
+				end
+			end
+			if not guardsTarget then
+				contacts[hp], distances[hp] = point, distance
+				table.insert(targets, hp)
+			end
+		end
+	end
+	local scores: {[Humanoid]: number} = {}
+	-- Sleeping allies retain the existing nearest-contact interaction.
+	local directed = profile.ContactWindow > 0
+	for _, humanoid in targets do
+		local model = humanoid.Parent :: Model
+		if model:GetAttribute("TeamId") ~= nil and model:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then
+			directed = false
+			break
+		end
+	end
+	if directed then
+		for _, humanoid in targets do
+			local model = humanoid.Parent :: Model
+			local rootPart = model:FindFirstChild("HumanoidRootPart") :: BasePart
+			local position = contacts[humanoid] or rootPart.Position
+			scores[humanoid] = Rules.aimScore(origin:PointToObjectSpace(position).X, model:GetAttribute("EntityKind") == "Hero") - (if preferred == model then .18 else 0)
+		end
+	end
+	table.sort(targets, function(a, b)
+		if directed and scores[a] ~= scores[b] then return scores[a] < scores[b] end
+		return distances[a] < distances[b]
+	end)
+ while #targets > profile.MaxTargets do table.remove(targets) end
+ return targets, box, size, contacts
+end
+
+-- Physical contact stays available for structures, giant bodies and the ally-wake interaction.
+function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?): Humanoid?
+	local direct = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, false, preferred)[1]
+	if profile.MeleeStyle == "" then return direct end
+	if direct and direct.Parent and attacker:GetAttribute("TeamId") ~= nil and direct.Parent:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then return direct end
+	local near = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, true, preferred)[1]
+	if not near or near == direct then return direct end
+	if not direct then return near end
+	local function score(hp: Humanoid): number
+		local model = hp.Parent :: Model
+		local part = model:FindFirstChild("HumanoidRootPart") :: BasePart
+		return Rules.aimScore(root.CFrame:PointToObjectSpace(part.Position).X, model:GetAttribute("EntityKind") == "Hero") - (if model == preferred then .18 else 0)
+	end
+	return if score(near) < score(direct) then near else direct
+end
+return MeleeQuery

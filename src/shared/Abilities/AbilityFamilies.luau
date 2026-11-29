@@ -5,8 +5,12 @@ export type Family={key:string,name:string,icon:string,hint:string,entries:{Entr
 local Families={}
 Families.Order={"Q","E","R","F","C","T"}
 local definitions: {[string]:Family}={
- Q={key="Q",name="Расенган",icon="Rasengan",hint="Q формирует Расенган. Z / X — усилить. Готовый заряд заменяет первое попадание ЛКМ.",entries={
-  {key="Z",id="Odama",name="Одама"},{key="X",id="Rasenshuriken",name="Расенсюрикен"}}},
+ Q={key="Q",name="Расенган",icon="Rasengan",hint="Q — Расенган · Z — Одама · X — Расенсюрикен · Shift+X — парный в мудреце. Подготовка автоматическая. Shift+Q открывает это меню дополнительных вариантов.",entries={
+  {key="Z",id="Odama",name="Одама"},{key="X",id="Rasenshuriken",name="Расенсюрикен"},
+  {key="V",id="PlanetaryRasengan",name="Планетарный"},{key="B",id="RasenRangan",name="Атака клоном"},
+  {key="G",id="RasenKyugan",name="Притяжение"},{key="H",id="RasenRampage",name="Волна"},
+  {key="C",id="SageRasenganStrike",name="Удар мудреца"},{key="N",id="ChoOdama",name="Чо Одама"},
+  {key="J",id="SageRasenshuriken",name="Один сюрикен"},{key="K",id="RasenRenShuriken",name="Два сюрикена"}}},
  E={key="E",name="Клоны",icon="ShadowClones",hint="E → E — призвать. Команды атаки, следования и ожидания относятся ко всем боевым призывам.",entries={
   {key="E",id="ShadowClones",name="Призвать"},
   {key="X",id="CloneCommand",name="Атаковать"},{key="V",id="CloneCommand",name="За мной",command="Follow"},

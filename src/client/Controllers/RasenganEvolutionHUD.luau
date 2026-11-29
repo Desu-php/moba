@@ -6,6 +6,7 @@ local GuiService = game:GetService("GuiService")
 local Controller = require(script.Parent.AbilityController)
 local View = require(script.Parent.MobaHUDView)
 local Icons = require(script.Parent.HUDIcons)
+local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Layout = require(script.Parent.HUDLayout)
 
 local HUD = {}
@@ -105,7 +106,8 @@ function HUD.Start(gui: ScreenGui)
 		for i,id in ids do
 			local card = cards[i]
 			local reason = Controller.AbilityUnavailable(id)
-			local cooldown = Controller.Remaining(id)
+			local cooldown,duration = Controller.Cooldown(id)
+			CooldownOverlay.update(card.icon,cooldown,duration)
 			local isCurrent = active and current==i
 			local available = (i==1 or ordinary) and rank>=i and reason==nil and cooldown<=0 and ((i==1 and not active) or nextIndex==i)
 			local complete = active and current>i
@@ -121,7 +123,7 @@ function HUD.Start(gui: ScreenGui)
 				elseif complete then "✓ Усилено"
 				elseif Controller.GetQueuedUpgrade(id) then "Нажатие принято…"
 				elseif i>1 and not ordinary then "Обычная форма"
-				elseif cooldown>0 then string.format("Перезарядка %.0f с",math.ceil(cooldown))
+				elseif cooldown>0 then ""
 				elseif active and i==current+1 and window<=0 then "Окно усиления закрыто"
 				elseif number(model,"Mana")<(if i==1 then 100 else 200) then "Не хватает чакры"
 				elseif available then (if i==1 then "Начать · 100 чакры" else string.format("НАЖМИТЕ %s · %.1f с",keys[i],window))

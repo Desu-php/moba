@@ -20,10 +20,117 @@ function Icons.draw(parent: GuiObject, id: string): Frame
 		if round then local c=Instance.new("UICorner"); c.CornerRadius=UDim.new(1,0); c.Parent=f end
 		return f
 	end
-	local sasuke=require(game.ReplicatedStorage.Shared.Abilities.SasukeDefinitions).Spells[id]
+	if id:sub(1,7)=="Kakashi" then
+		if id=="KakashiKamui" or id=="KakashiSharingan" or id=="KakashiMangekyo" or id=="KakashiGenjutsu" or id=="KakashiShelter" or id=="KakashiRescue" then
+			canvas.BackgroundColor3=Color3.fromRGB(65,40,47)
+			shape("Eye",.5,.5,.82,.46,true)
+			shape("Iris",.5,.5,.42,.42,true).BackgroundColor3=Color3.fromRGB(189,54,61)
+			for i=1,3 do
+				local a=i*math.pi*2/3
+				local blade=id=="KakashiMangekyo"
+				shape(if blade then "Blade" else "Tomoe",.5+math.cos(a)*.09,.5+math.sin(a)*.09,if blade then .085 else .10,if blade then .31 else .14,true,i*120+(if blade then 54 else 18)).BackgroundColor3=Color3.fromRGB(42,35,44)
+			end
+		elseif id=="KakashiRaikiri" or id=="KakashiClone" or id=="KakashiRaiden" or id=="KakashiKunai" then
+			canvas.BackgroundColor3=Color3.fromRGB(49,108,148)
+			shape("Spark",.54,.36,.17,.55,false,40);shape("Fork",.50,.5,.35,.10,false,-8);shape("Arc",.44,.66,.13,.46,false,30)
+		elseif id=="KakashiNinken" or id=="KakashiPakkun" or id=="KakashiWolf" then
+			canvas.BackgroundColor3=Color3.fromRGB(111,91,71)
+			for i=1,4 do shape("Claw",.12+i*.15,.35+math.abs(i-2.5)*.058,.12,.17,true,(i-2.5)*13) end
+			shape("Pad",.5,.65,.47,.32,true)
+		elseif id=="KakashiEarthWall" or id=="KakashiDive" or id=="KakashiEmerge" then
+			canvas.BackgroundColor3=Color3.fromRGB(117,84,62)
+			for i=0,2 do shape("Stone",.23+i*.27,.58,.23,.46+(i%2)*.14,false) end
+		else
+			canvas.BackgroundColor3=Color3.fromRGB(46,125,154)
+			for i=1,3 do shape("Wave",.25+i*.12,.24+i*.15,.44,.075,true,-24) end
+		end
+		return canvas
+	end
+	local nagato=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions).Spells[id]
+	if nagato or id=="RinneganEye" then
+		local dark=Color3.fromRGB(44,25,63)
+		local iris=Color3.fromRGB(200,161,228)
+		canvas.BackgroundColor3=dark
+		if id=="RainTiger" then
+			for j=1,5 do shape("Rain",.16+j*.105,.35+(j%2)*.14,.035,.29,false,-16).BackgroundColor3=iris end
+			shape("Water",.5,.78,.53,.048,true).BackgroundColor3=iris
+		elseif id=="RinneBird" or id=="BirdBombs" then
+			for _,side in {-1,1} do shape("Wing",.5+side*.18,.43,.39,.12,true,side*29).BackgroundColor3=iris end
+			shape("Body",.5,.53,.16,.40,true)
+			if id=="BirdBombs" then shape("Bomb",.5,.80,.19,.19,true) end
+		elseif id=="RinneHound" or id=="HoundSplit" then
+			for i=1,3 do shape("Toe",.20+i*.15,.32,.13,.2,true) end
+			shape("Paw",.5,.62,.48,.33,true).BackgroundColor3=iris
+		elseif id=="RinneOx" or id=="RinneRhino" then
+			shape("Head",.50,.59,.39,.48,true)
+			if id=="RinneOx" then
+				for _,d in {-1,1} do shape("Horn",.5+d*.24,.35,.14,.40,true,d*52).BackgroundColor3=iris end
+			else shape("Horn",.50,.31,.14,.45,true,14).BackgroundColor3=iris end
+		elseif id=="RinnePanda" then
+			shape("Head",.5,.54,.64,.58,true)
+			for _,d in {-1,1} do
+				shape("Ear",.5+d*.24,.28,.20,.22,true).BackgroundColor3=iris
+				shape("Eye",.5+d*.14,.5,.13,.12,true).BackgroundColor3=dark
+			end
+		elseif id=="RinneCrab" then
+			shape("Shell",.5,.63,.49,.29,true)
+			for _,d in {-1,1} do shape("Claw",.5+d*.27,.42,.20,.31,true,d*30).BackgroundColor3=iris end
+		elseif id=="RinneCentipede" then
+			for j=0,4 do
+				local x=.20+j*.15;local y=.5+math.sin(j)*.09
+				shape("Legs",x,y,.07,.46,false,12).BackgroundColor3=iris
+				shape("Carapace",x,y,.18,.25,true)
+			end
+		elseif id=="RinneChameleon" or string.match(id,"^Chameleon") then
+			shape("Reptile",.49,.54,.62,.28,true).BackgroundColor3=iris
+			shape("Eye",.68,.4,.18,.18,true)
+			shape("Tail",.24,.58,.31,.11,true,-41)
+		elseif id=="RinneStatue" or id=="PhantomDragon" then
+			for i=0,8 do shape("Eye",.29+(i%3)*.21,.25+math.floor(i/3)*.21,.14,.11,true).BackgroundColor3=iris end
+		elseif id=="ReceiverStance" or id=="ReceiverThrow" then
+			for i=1,3 do shape("Rod",.21+i*.14,.52,.07,.64,false,24) end
+		elseif id=="ShuraCannon" then
+			shape("Muzzle",.42,.56,.28,.51,false,48);shape("Beam",.68,.33,.1,.43,false,48).BackgroundColor3=iris
+		elseif id=="KingOfHell" or id=="RinneRebirth" then
+			shape("Crown",.5,.34,.56,.23,false)
+			shape("Mask",.5,.56,.46,.45,true).BackgroundColor3=iris
+			shape("Mouth",.5,.6,.29,.12,true).BackgroundColor3=dark
+		elseif id=="SoulExtraction" then
+			shape("Soul",.59,.33,.31,.38,true).BackgroundColor3=iris
+			shape("Tether",.46,.59,.09,.48,false,27)
+		else
+			for i=1,5 do
+				local w=(6-i)*.14
+				shape("Rinnegan",.5,.5,w,w,true).BackgroundColor3=if i%2==1 then iris else dark
+			end
+			if id=="BanshoTenin" or id=="ShinraTensei" then
+				for _,side in {-1,1} do
+					local angle=side*(if id=="BanshoTenin" then 40 else -40)
+					shape("Arrow",.5+side*.33,.45,.08,.23,false,angle)
+					shape("Arrow",.5+side*.33,.55,.08,.23,false,-angle)
+				end
+			elseif id=="NagatoChibaku" then
+				shape("GravityCore",.5,.5,.45,.45,true).BackgroundColor3=dark
+			end
+		end
+		return canvas
+	end
+	local sasuke=require(game.ReplicatedStorage.Shared.Abilities.SasukeDefinitions).Spells[if id=="EternalMangekyo" then "Mangekyo" else id]
  if sasuke then
   canvas.BackgroundColor3=if sasuke.line=="SasukeFire" then Color3.fromRGB(177,66,31) elseif sasuke.line=="SasukeLightning" then Color3.fromRGB(51,105,169) else Color3.fromRGB(105,46,148)
-  if sasuke.line=="SasukeLightning" then
+  if id=="Enton" then
+   for i=1,3 do shape("Flame",.25+i*.13,.52-i*.05,.08,.42,false,30).BackgroundColor3=Color3.fromRGB(26,12,35) end
+   shape("ArrowShaft",.5,.55,.7,.07,false,-35)
+   shape("ArrowTipA",.75,.35,.28,.07,false,10)
+   shape("ArrowTipB",.76,.42,.28,.07,false,-80)
+  elseif id=="EntonMagatama" then
+   for i=1,3 do
+    local a=i*math.pi*2/3;local x,y=.5+math.cos(a)*.25,.5+math.sin(a)*.25
+    shape("Magatama",x,y,.25,.25,true).BackgroundColor3=Color3.fromRGB(25,12,34)
+    shape("Tail",x+.08,y+.09,.12,.24,false,-30).BackgroundColor3=Color3.fromRGB(25,12,34)
+    shape("Core",x-.025,y-.025,.08,.08,true)
+   end
+  elseif sasuke.line=="SasukeLightning" then
    shape("Bolt",.48,.35,.16,.5,false,32);shape("Bolt",.58,.65,.14,.43,false,32);shape("Cross",.5,.5,.45,.13,false)
   elseif sasuke.line=="SasukeFire" then
    shape("Flame",.5,.55,.48,.62,true,-15);shape("Tongue",.5,.25,.22,.4,false,28);shape("Core",.5,.65,.22,.3,true).BackgroundColor3=Color3.fromRGB(255,190,45)
@@ -31,22 +138,36 @@ function Icons.draw(parent: GuiObject, id: string): Frame
    for i=1,6 do shape("Snake",.5+math.sin(i)*.18,.18+i*.1,.23,.22,true) end
   else
    shape("Eye",.5,.5,.8,.42,true);shape("Iris",.5,.5,.38,.38,true).BackgroundColor3=Color3.fromRGB(173,35,79);shape("Pupil",.5,.5,.13,.13,true).BackgroundColor3=Color3.fromRGB(15,10,24)
-   for i=1,3 do local a=i*math.pi*2/3;shape("Tomoe",.5+math.cos(a)*.13,.5+math.sin(a)*.13,.07,.07,true).BackgroundColor3=Color3.fromRGB(15,10,24) end
+   if id=="Mangekyo" or id=="EternalMangekyo" then
+    for i=1,3 do shape("MangekyoBlade",.5,.5,.34,.065,false,i*60).BackgroundColor3=Color3.fromRGB(15,10,24) end
+    if id=="EternalMangekyo" then
+     local ring=shape("EternalRing",.5,.5,.28,.28,true);ring.BackgroundTransparency=1
+     local stroke=Instance.new("UIStroke");stroke.Color=Color3.fromRGB(15,10,24);stroke.Thickness=1;stroke.Parent=ring
+    end
+   else
+    for i=1,3 do local a=i*math.pi*2/3;shape("Tomoe",.5+math.cos(a)*.13,.5+math.sin(a)*.13,.07,.07,true).BackgroundColor3=Color3.fromRGB(15,10,24) end
+   end
   end
- elseif id=="Rasengan" then
+ elseif id=="Rasengan" or id=="SageRasenganStrike" then
 		for i=1,4 do
 			local r=shape("ChakraRing",.5,.5,.18+i*.14,.18+i*.14,true); r.BackgroundTransparency=1
 			local stroke=Instance.new("UIStroke"); stroke.Color=Color3.fromRGB(159,232,255); stroke.Thickness=2; stroke.Parent=r
 		end
 		shape("Core",.5,.5,.22,.22,true); shape("Flow",.5,.5,.78,.045,false,-35)
-	elseif id=="Odama" then
+	elseif id=="Odama" or id=="ChoOdama" or id=="RasenshurikenEnlarge" then
         local outer=shape("LargeAura",.5,.5,.91,.91,true); outer.BackgroundColor3=Color3.fromRGB(83,198,255); outer.BackgroundTransparency=.35
         shape("LargeCore",.5,.5,.72,.72,true).BackgroundColor3=Color3.fromRGB(224,252,255)
         for i=1,3 do
             local r=shape("CompressedFlow",.5,.5,.25+i*.16,.25+i*.16,true);r.BackgroundTransparency=1
             local stroke=Instance.new("UIStroke");stroke.Color=Color3.fromRGB(79,166,237);stroke.Thickness=2;stroke.Parent=r
         end
-    elseif id=="Rasenshuriken" or id=="RasenshurikenThrow" or id=="RikudoHY" or id=="RikudoHZ" then
+    elseif id=="RasenRenShuriken" or id=="CloneShuriken" or id=="KuramaCloneCombo" then
+        for side=1,2 do
+            local x=if side==1 then .28 else .72
+            for i=0,3 do local a=i*math.pi/2;shape("TwinBlade",x+math.cos(a)*.13,.5+math.sin(a)*.13,.08,.3,false,45+i*90).BackgroundColor3=Color3.fromRGB(190,245,255) end
+            shape("TwinCore",x,.5,.23,.23,true).BackgroundColor3=Color3.fromRGB(80,205,245)
+        end
+    elseif id=="SageRasenshuriken" or id=="Rasenshuriken" or id=="RasenshurikenThrow" or id=="MiniRasenshuriken" or id=="RikudoHY" or id=="RikudoHZ" then
         for i=0,3 do
             local a=math.pi*i/2
             local blade=shape("WindBlade",.5+math.cos(a)*.24,.5+math.sin(a)*.24,.15,.48,false,45+i*90)
@@ -54,6 +175,28 @@ function Icons.draw(parent: GuiObject, id: string): Frame
         end
         shape("WindCore",.5,.5,.45,.45,true).BackgroundColor3=Color3.fromRGB(115,228,255)
         local core=shape("Core",.5,.5,.29,.29,true);core.BackgroundColor3=Color3.fromRGB(245,255,255)
+    elseif id=="PlanetaryRasenganAim" or id=="PlanetaryRasengan" then
+        canvas.BackgroundColor3=Color3.fromRGB(35,126,176)
+        shape("Planet",.5,.5,.42,.42,true)
+        for i=1,3 do local a=i*math.pi*2/3;shape("Satellite",.5+math.cos(a)*.32,.5+math.sin(a)*.32,.19,.19,true) end
+        if id=="PlanetaryRasenganAim" then shape("Direction",.5,.5,.85,.05,false,-30) end
+    elseif id=="ChakraCloak" or id=="ChakraCloakCancel" then
+        canvas.BackgroundColor3=Color3.fromRGB(180,129,29)
+        shape("Cloak",.5,.55,.65,.75,true).BackgroundColor3=Color3.fromRGB(255,205,61)
+        shape("Head",.5,.28,.22,.24,true)
+        shape("Body",.5,.62,.26,.42,true).BackgroundColor3=Color3.fromRGB(85,49,15)
+        if id=="ChakraCloakCancel" then shape("Cancel",.5,.5,.86,.08,false,-45).BackgroundColor3=Color3.fromRGB(198,65,48) end
+    elseif id=="KuramaHead" or id=="KuramaThreeHead" then
+        canvas.BackgroundColor3=Color3.fromRGB(193,115,25)
+        local positions=if id=="KuramaThreeHead" then {.23,.5,.77} else {.5}
+        local scale=if id=="KuramaThreeHead" then .55 else 1
+        for _,x in positions do
+            shape("FoxHead",x,.55,.56*scale,.48*scale,true).BackgroundColor3=Color3.fromRGB(255,211,84)
+            for _,side in {-1,1} do
+                shape("Ear",x+side*.19*scale,.3,.14*scale,.3*scale,false,side*20)
+                shape("Eye",x+side*.12*scale,.52,.12*scale,.045,false,side*-15).BackgroundColor3=Color3.fromRGB(63,24,17)
+            end
+        end
     elseif id=="KcmDash" then
         canvas.BackgroundColor3=Color3.fromRGB(173,122,31)
         shape("Dash",.55,.45,.16,.65,false,30);shape("DashTip",.55,.68,.20,.37,false,-34)
@@ -79,6 +222,10 @@ function Icons.draw(parent: GuiObject, id: string): Frame
 			shape("EyeMark",x,.49,.32,.28,true).BackgroundColor3=Color3.fromRGB(78,36,28)
 			shape("Eye",x,.49,.24,.12,true); shape("Pupil",x,.49,.15,.035,false).BackgroundColor3=Color3.fromRGB(33,30,25)
 		end
+	elseif id=="KuramaBomb" or id=="KuramaHeadBomb" then
+  local orb=Instance.new("Frame");orb.Size=UDim2.fromScale(.64,.64);orb.Position=UDim2.fromScale(.18,.18);orb.BackgroundColor3=Color3.fromRGB(24,6,38);orb.BorderSizePixel=0;orb.Parent=canvas
+  local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(1,0);corner.Parent=orb
+  local edge=Instance.new("UIStroke");edge.Color=Color3.fromRGB(184,77,255);edge.Thickness=3;edge.Parent=orb
 	elseif id=="KuramaForm" then
         canvas.BackgroundColor3=Color3.fromRGB(210,145,34)
         for i=1,9 do local a=(i-5)*.26;shape("Tail",.5+math.sin(a)*.32,.37+math.abs(a)*.08,.065,.50,true,(i-5)*17) end

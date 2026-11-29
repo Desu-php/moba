@@ -101,9 +101,9 @@ local function endBurn(index:number)
  local b=burns[index];c.emit(b.s,"FireEnd",b.target:GetPivot().Position,0,.1,{fireSerial=b.serial});table.remove(burns,index)
 end
 function Fire.Ignite(s:any,target:Model,total:number,now:number)
- if not enemy(s,target) or ((target:GetAttribute("AmaterasuCoatingUntil") or 0) :: number)>now then return end
+ if not c.canBurn(s.model,target) or ((target:GetAttribute("AmaterasuCoatingUntil") or 0) :: number)>now then return end
  for _,b in burns do if b.s==s and b.target==target then return end end
- local b={s=s,target=target,serial=nextSerial(),damage=total/40,ticks=40,next=now+.25}
+ local b={s=s,target=target,serial=nextSerial(),total=total,damage=total/(F.BurnDuration/F.BurnTick),ticks=F.BurnDuration/F.BurnTick,next=now+F.BurnTick,spreadAt=now+F.BurnTick}
  table.insert(burns,b)
  c.emit(s,"BlackBurn",target:GetPivot().Position,1,F.BurnDuration,{target=target,fireSerial=b.serial})
 end
@@ -143,7 +143,7 @@ function Fire.Extinguish(point:Vector3,radius:number)
 end
 function Fire.Update(now:number)
  for i=#patches,1,-1 do local a=patches[i]
-  if not c.valid(a.s) or now>=a.untilAt then
+  if not c.validBurn(a.s) or now>=a.untilAt then
    a.controlUntil=0;c.emit(a.s,"AreaEnd",a.point,a.radius,.1,{areaSerial=a.serial});table.remove(patches,i);continue
   end
   local dt=math.max(0,now-a.last);a.last=now
@@ -156,14 +156,21 @@ function Fire.Update(now:number)
    if delta.Magnitude>.01 then a.point+=delta.Unit*math.min(delta.Magnitude,U.toStuds(400)*dt) end
   end
   for target in c.actors do local tr=c.root(target)
-   if tr and not a.seen[target] and (tr.Position-a.point).Magnitude<=a.radius and enemy(a.s,target) then
+   if tr and not a.seen[target] and (tr.Position-a.point).Magnitude<=a.radius and c.canBurn(a.s.model,target) then
     a.seen[target]=true;Fire.Ignite(a.s,target,a.total,now)
    end
   end
  end
  for i=#burns,1,-1 do local b=burns[i];local h=b.target:FindFirstChildOfClass("Humanoid")
-  if not c.valid(b.s) or not b.target.Parent or not h or h.Health<=0 or b.ticks<=0 then endBurn(i);continue end
-  while b.ticks>0 and now>=b.next do b.next+=.25;b.ticks-=1;c.hurt(b.s,b.target,b.damage) end
+  if not c.validBurn(b.s) or not b.target.Parent or not h or h.Health<=0 or b.ticks<=0 then endBurn(i);continue end
+  while b.ticks>0 and now>=b.next do b.next+=F.BurnTick;b.ticks-=1;c.burn(b.s,b.target,b.damage) end
+  if h.Health>0 and b.ticks>0 and now>=b.spreadAt then
+   b.spreadAt=now+F.BurnTick
+   local source=c.root(b.target)
+   if source then for target in c.actors do local tr=c.root(target)
+    if target~=b.target and tr and (tr.Position-source.Position).Magnitude<=U.toStuds(F.SpreadRadius) then Fire.Ignite(b.s,target,b.total,now) end
+   end end
+  end
  end
  for i=#missiles,1,-1 do local shot=missiles[i]
   if not c.valid(shot.s) then c.emit(shot.s,"Impact",shot.point,.7,.1,{spell=shot.id,serial=shot.serial});table.remove(missiles,i);continue end
@@ -181,10 +188,10 @@ function Fire.Update(now:number)
   shot.point=finish;shot.remaining-=step
   if contact or wall or shot.remaining<=.01 then
    if contact then
-    if shot.id=="EntonMagatama" then Fire.Ignite(shot.s,contact,800+5*shot.agi,now)
+    if shot.id=="EntonMagatama" then Fire.Ignite(shot.s,contact,F.blackDamage(shot.agi),now)
     else c.hurt(shot.s,contact,F.phoenixDamage(shot.rank,shot.agi,flat(finish-shot.origin).Magnitude*16)) end
    end
-   if shot.id=="EntonMagatama" then Fire.Area(shot.s,finish,U.toStuds(100),800+5*shot.agi,now,false,false,math.max(.01,shot.patchUntil-now)) end
+   if shot.id=="EntonMagatama" then Fire.Area(shot.s,finish,U.toStuds(100),F.blackDamage(shot.agi),now,false,false,math.max(.01,shot.patchUntil-now)) end
    c.emit(shot.s,"Impact",finish,.7,.5,{spell=shot.id,serial=shot.serial});table.remove(missiles,i)
   end
  end

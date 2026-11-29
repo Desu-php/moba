@@ -1,6 +1,7 @@
 {
  "name": "OrangeNinjaTests",
  "tree": {
+    "Workspace": { "$attributes": { "SkipHeroSelection": true, "TestTeamCapacity": 5 } },
   "$className": "DataModel",
   "ReplicatedStorage": { "Shared": { "$path": "../src/shared" } },
   "ServerScriptService": { "Server": { "$path": "../src/server" }, "HeroTests": { "$path": "hero/Runner.server.luau" } },

@@ -9,11 +9,21 @@ local Rounds=require(script.Parent.RoundController)
 local Ranged=require(script.Parent.NarutoRangedVFXController)
 local RasenganArt=require(script.Parent.RasenganVisual)
 local ChakraAura=require(script.Parent.ChakraAuraVisual)
+local HeroVoice = require(script.Parent.HeroVoice)
+local NagatoAudio=require(script.Parent.NagatoAudio)
+local NagatoVisuals=require(script.Parent.NagatoVisuals)
+local BombArt=require(script.Parent.KuramaBombVisual)
 local KuramaArt=require(script.Parent.KuramaVisual)
 local FlightArt=require(script.Parent.RasenshurikenFlightVisual)
+local SageArt=require(script.Parent.SageRasenganVisual)
+local KcmRasenganArt=require(script.Parent.KcmRasenganVisual)
+local ExtraArt=require(script.Parent.NarutoExtraRasenganVisual)
+local ComboArt=require(script.Parent.NarutoComboVisual)
+local CloakArt=require(script.Parent.NarutoCloakVisual)
+local ThreeHeadArt=require(script.Parent.NarutoThreeHeadVisual)
 local AreaRules=require(Shared.Abilities.RasenshurikenThrowRules)
 local Units=require(Shared.Abilities.WorldUnits)
-type Effect={areaId:number?,parts:{BasePart},at:number,untilAt:number,origin:Vector3,model:Model?,kind:string,destination:Vector3?,radius:number?,caster:Model?,orb:RasenganArt.Orb?,burst:RasenganArt.Burst?}
+type Effect={growthTicks:number?,areaId:number?,parts:{BasePart},at:number,untilAt:number,origin:Vector3,model:Model?,kind:string,destination:Vector3?,radius:number?,caster:Model?,orb:RasenganArt.Orb?,burst:RasenganArt.Burst?}
 type Helper={model:Model,cast:number}
 local effects:{Effect}={}
 local orbs:{[Model]:Effect}={}
@@ -46,13 +56,23 @@ local function create(position:Vector3,kind:string,model:Model?,variant:string?)
   local burst=RasenganArt.Burst(folder,position,variant or "Rasengan",kind,now); effect.burst=burst
   effect.untilAt=now+burst.duration; table.insert(effects,effect); return effect
  end
- local count=if kind=="Oil" then 1 elseif kind=="Area" then 97 elseif kind=="Chop" then 24 elseif kind=="Smoke" then 14 elseif kind=="Channel" or kind=="OilImpact" then 4 else 8
+ if kind=="Smoke" then
+  local pin=part("CloneSmoke",Color3.new(1,1,1),Vector3.one)
+  pin.Transparency=1;pin.Position=position
+  local smoke=Instance.new("ParticleEmitter")
+  smoke.Texture="rbxasset://textures/particles/smoke_main.dds"
+  smoke.Rate=0;smoke.Lifetime=NumberRange.new(.3,.5);smoke.Speed=NumberRange.new(4,8)
+  smoke.SpreadAngle=Vector2.new(180,180);smoke.Acceleration=Vector3.new(0,5,0)
+  smoke.Size=NumberSequence.new(1.2,3);smoke.Transparency=NumberSequence.new(.2,1)
+  smoke.Parent=pin;smoke:Emit(12)
+  table.insert(effect.parts,pin);table.insert(effects,effect);return effect
+ end
+ local count=if kind=="Oil" then 1 elseif kind=="Area" then 97 elseif kind=="Chop" then 24 elseif kind=="Channel" or kind=="OilImpact" then 4 else 8
 	for i=1,count do
 		local p=part(if kind=="Orb" then "RasenganSpiral" else "Rasengan"..kind,Color3.fromRGB(110,211,255),Vector3.one*.2)
 		if kind=="Oil" or kind=="OilImpact" then p.Shape=Enum.PartType.Ball; p.Color=Color3.fromRGB(82,49,24); p.Material=Enum.Material.SmoothPlastic; p.Size=Vector3.one*.8
 		elseif kind=="Area" then p.Color=Color3.fromRGB(205,248,255); if i==1 then p.Shape=Enum.PartType.Ball;p.Material=Enum.Material.ForceField;p.Color=Color3.fromRGB(30,125,255) end
 		elseif kind=="Channel" or kind=="Chop" then if kind=="Channel" then p.Shape=Enum.PartType.Cylinder end; p.Color=Color3.fromRGB(218,241,255)
-		elseif kind=="Smoke" then p.Shape=Enum.PartType.Ball; p.Material=Enum.Material.SmoothPlastic; p.Color=Color3.fromRGB(193,207,214)
 		elseif kind=="Finish" and i==1 then p.Shape=Enum.PartType.Cylinder
 		else p.Shape=Enum.PartType.Ball end
 		table.insert(effect.parts,p)
@@ -88,13 +108,49 @@ local function visible(model:Model,now:number): boolean
 	return model:GetAttribute("RasenganHeld")==true and typeof(at)=="number" and now>=at+.08
 end
 function VFX.Event(message:any)
+ if message.kind=="KakashiCast" then
+  if typeof(message.character)~="Instance" or not (message.character :: Instance):IsA("Model") then return end
+  HeroVoice.cast(message.character,message.id)
+  require(script.Parent.KakashiVisuals).cast(message)
+  return
+ end
+ if message.kind=="HeroCastSound" then
+  if message.character then HeroVoice.effect(message.character,message.id) end
+  return
+ end
+ if message.kind=="HeroCastAudio" then
+  if message.character then HeroVoice.cast(message.character, message.clip) end
+  return
+ end
+ if message.kind=="NagatoCastAudio" then
+  if message.character then NagatoAudio.cast(message.character,message.id) end
+  if folder and (message.id=="SoulMode" or message.id=="KyuinCancel") then
+   NagatoAudio.at(message.id,message.position,folder)
+  end
+  return
+ end
+ if message.kind=="Nagato" then
+  if folder then
+   local id=message.id
+   if id~="ReceiverFlight" and id~="AsuraFlight" and id~="BirdBombDrop"
+    and (id~="SummoningSeal" or (message.character and message.character:GetAttribute("HeroId")=="Nagato")) then
+    NagatoAudio.at(id,message.position,folder)
+   end
+   NagatoVisuals.play(message,folder)
+  end
+  return
+ end
+ ExtraArt.Handle(message);ComboArt.Handle(message)
+ if folder then CloakArt.Event(message,folder);ThreeHeadArt.Event(message,folder) end
+ if folder then BombArt.Event(message,folder) end
  if folder and message.kind=="KuramaShockwave" then KuramaArt.Event(message,folder);return end
  if folder then FlightArt.Event(message,folder) end
+ if folder then KcmRasenganArt.Event(message,folder);SageArt.Event(message,folder) end
  if message.kind=="RasenshurikenAreaEnd" then
   for i=#effects,1,-1 do if effects[i].areaId==message.id then remove(i) end end;return
  end
  if message.kind=="RasenshurikenDetonate" then
-  local e=create(message.position,"Area",nil);if e then e.radius=message.radius;e.areaId=message.id;e.at=message.startAt;e.untilAt=e.at+AreaRules.Duration end;return
+  local e=create(message.position,"Area",nil);if e then e.radius=message.radius;e.growthTicks=message.growthTicks;e.areaId=message.id;e.at=message.startAt;e.untilAt=e.at+AreaRules.Duration end;return
  end
  local variant=if typeof(message.variant)=="string" then message.variant else "Rasengan"
  if variant~="Odama" and variant~="Rasenshuriken" then variant="Rasengan" end
@@ -112,7 +168,7 @@ function VFX.Event(message:any)
 		end
 	elseif message.kind=="Smoke" then create(message.position,"Smoke",nil)
 	elseif message.kind=="RasenshurikenArea" then
-  local e=create(message.position,"Area",nil);if e then e.radius=message.radius;e.caster=message.source;e.areaId=message.id;e.at=message.startAt or e.at;e.untilAt=e.at+AreaRules.Duration end
+  local e=create(message.position,"Area",nil);if e then e.radius=message.radius;e.growthTicks=message.growthTicks;e.caster=message.source;e.areaId=message.id;e.at=message.startAt or e.at;e.untilAt=e.at+AreaRules.Duration end
  elseif message.kind=="RasenganContact" then create(message.position,"Contact",nil,variant)
 	elseif message.kind=="RasenganImpact" then create(message.position,"Impact",nil,variant)
 	elseif message.kind=="RasenganFinish" then create(message.position,"Finish",nil,variant)
@@ -124,10 +180,14 @@ end
 function VFX.Start()
  Ranged.Start()
 	if started then return end; started=true
+ task.spawn(require(script.Parent.NagatoMotion).start)
 	local created=Instance.new("Folder"); created.Name="LocalHeroVFX"; created.Parent=workspace; folder=created
 	Rounds.Watch(function()
-        KuramaArt.Clear()
+		for _,child in created:GetChildren() do if child:GetAttribute("NagatoEffect") then child:Destroy() end end
+  ExtraArt.Reset();ComboArt.Reset();CloakArt.Clear();ThreeHeadArt.Clear()
+        KuramaArt.Clear();BombArt.Clear()
         FlightArt.Clear()
+        KcmRasenganArt.Clear();SageArt.Clear()
 		for i=#effects,1,-1 do remove(i) end
 		for model in helpers do removeHelper(model,false) end
 	end)
@@ -135,8 +195,10 @@ function VFX.Start()
 		local now=workspace:GetServerTimeNow(); local match=game:GetService("ReplicatedStorage"):FindFirstChild("SurvivalState")
 		local active=match~=nil and match:GetAttribute("Phase")=="InProgress"
         ChakraAura.Update(created,now)
-        KuramaArt.Update(now)
+        KuramaArt.Update(now);BombArt.Update(now)
+        ExtraArt.Update(now);ComboArt.Update(now);CloakArt.Update(now);ThreeHeadArt.Update(now)
         FlightArt.Update(now,dt)
+        KcmRasenganArt.Update(now,dt);SageArt.Update(now,dt)
 		local sageTagged:{[Model]:boolean}={}
         if active then for _,model in game:GetService("CollectionService"):GetTagged("NarutoSage") do
             if model:IsA("Model") and model.Parent then
@@ -164,8 +226,9 @@ function VFX.Start()
 		for model,h in oilHighlights do if not tagged[model] then h:Destroy(); oilHighlights[model]=nil end end
 		local function source(model:Model)
 			local humanoid=model:FindFirstChildOfClass("Humanoid"); if not active or not humanoid or humanoid.Health<=0 then removeHelper(model,false); return end
+            if folder then SageArt.Source(model,folder,now,dt) end
 			local at=model:GetAttribute("RasenganStartedAt"); local ready=model:GetAttribute("RasenganReadyAt"); local cast=model:GetAttribute("NarutoCastId")
-			if model:GetAttribute("NativeNarutoClone")~=true and typeof(at)=="number" and typeof(ready)=="number" and typeof(cast)=="number" and model:GetAttribute("RasenganPhase")=="Preparing"
+			if model:GetAttribute("RasenganSagePrepared")~=true and model:GetAttribute("KcmActive")~=true and model:GetAttribute("NativeNarutoClone")~=true and typeof(at)=="number" and typeof(ready)=="number" and typeof(cast)=="number" and model:GetAttribute("RasenganPhase")=="Preparing"
 				and now>=at+Definition.VariantWindow and now<ready then
 				local old=helpers[model]; if old and old.cast~=cast then removeHelper(model,false) end
 				helper(model,cast)
@@ -186,6 +249,8 @@ function VFX.Start()
 			if model then
 				local hand=model:FindFirstChild("RightHand"); if not hand or not hand:IsA("BasePart") then remove(index); continue end
                 if effect.orb then RasenganArt.Update(effect.orb,model,hand,now,dt) end
+            elseif effect.kind=="Smoke" then
+                continue -- The particle emitter animates the whole burst.
             elseif effect.burst then
                 RasenganArt.UpdateBurst(effect.burst,effect.origin,now)
 			else
@@ -195,7 +260,7 @@ function VFX.Start()
 					if effect.kind=="Oil" and effect.destination then
 						p.Position=effect.origin:Lerp(effect.destination,progress)+Vector3.new(0,(effect.destination-effect.origin).Magnitude*.05*4*progress*(1-progress),0)
 					elseif effect.kind=="Area" then
-                        local radius=Units.toStuds(AreaRules.radius(elapsed))
+                        local radius=if elapsed<0 or elapsed>=AreaRules.Duration then 0 else (effect.radius or Units.toStuds(300))+Units.toStuds(5*math.clamp(math.floor((elapsed+1e-5)/.04)+1,0,effect.growthTicks or 40))
                         if radius<=0 then p.Transparency=1;continue end
                         if effect.caster then effect.origin=effect.caster:GetPivot().Position end
                         local envelope=math.min(1,(1-progress)*5)
@@ -226,10 +291,6 @@ function VFX.Start()
                         local a=rotation:PointToWorldSpace(Vector3.new(math.cos(angle)*radius,math.sin(angle)*radius,0))
                         local b=rotation:PointToWorldSpace(Vector3.new(math.cos(angle+.2)*radius,math.sin(angle+.2)*radius,0))
                         p.Size=Vector3.new(.07,.25,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b);p.Transparency=progress
-                    elseif effect.kind=="Smoke" then
-                        local spread=progress*3.3;local angle=i*2.399
-                        p.Position=effect.origin+Vector3.new(math.cos(angle)*spread,math.sin(i)*.7+progress*2,math.sin(angle)*spread)
-                        p.Size=Vector3.one*(.7+math.sin(i)^2+progress*1.7);p.Transparency=.15+progress*.85
                     elseif effect.kind=="Channel" or effect.kind=="OilImpact" then
 						local radius=(effect.radius or 1)*(if effect.kind=="Area" then 1+math.min(elapsed/1.6,1)*2/3 elseif effect.kind=="Channel" then 1 else progress)
                         if effect.kind=="Area" and effect.caster then effect.origin=effect.caster:GetPivot().Position end

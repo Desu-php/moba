@@ -7,18 +7,18 @@ local Structures=require(Shared.Game.StructureRules)
 local Units=require(Shared.Abilities.WorldUnits)
 local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
-type Area={id:number,at:number,caster: Model,target: Model,nextAt: number,untilAt: number,tick: number,valid: ()->boolean,strength: ()->number}
+type Area={id:number,at:number,caster: Model,target: Model,nextAt: number,untilAt: number,tick: number,radius:number,growth:number,valid: ()->boolean,strength: ()->number}
 local areas: {Area}={}
 local serial=0
 local Service={Visual=Instance.new("BindableEvent")}
-function Service.Begin(caster: Model,target: Model,now: number,valid: ()->boolean,strength: ()->number,snapshot: number)
+function Service.Begin(caster: Model,target: Model,now: number,valid: ()->boolean,strength: ()->number,snapshot: number,paired:boolean?,sage:boolean?,upgradeBase:number?)
  if not valid() then return end
  local hp=caster:FindFirstChildOfClass("Humanoid")
- if hp then hp:TakeDamage(V.selfDamage(snapshot)) end
+ if hp then hp:TakeDamage(if upgradeBase then 30*math.floor((upgradeBase+4*math.floor(snapshot))/87) elseif paired then 30*math.floor((600+4*math.floor(snapshot))/87) else V.selfDamage(snapshot)) end
  if not valid() then return end
  serial-=1
- Service.Visual:Fire({kind="RasenshurikenArea",id=serial,startAt=now,source=target,position=target:GetPivot().Position,radius=Units.toStuds(300)})
- table.insert(areas,{id=serial,at=now,caster=caster,target=target,nextAt=now,untilAt=now+3.5,tick=0,valid=valid,strength=strength})
+ Service.Visual:Fire({kind="RasenshurikenArea",id=serial,startAt=now,source=target,position=target:GetPivot().Position,radius=Units.toStuds(if sage and not paired then 250 else 300),growthTicks=if paired then 30 else 40})
+ table.insert(areas,{id=serial,at=now,caster=caster,target=target,nextAt=now,untilAt=now+3.5,tick=0,radius=if sage and not paired then 250 else 300,growth=if paired then 30 else 40,valid=valid,strength=strength})
 end
 function Service.Update(now: number)
  for i=#areas,1,-1 do
@@ -27,7 +27,7 @@ function Service.Update(now: number)
   while area.nextAt<=now and area.nextAt<area.untilAt do
    local root=area.target:FindFirstChild("HumanoidRootPart"); if not root or not root:IsA("BasePart") then break end
    local center=root.Position
-   local radius=Units.toStuds(AreaRules.radiusForTick(area.tick+1))
+   local radius=Units.toStuds(area.radius+5*math.clamp(area.tick+1,0,area.growth))
    for model,victim in Fighters.GetAll() do
     local offset=center-victim.root.Position
     if offset.Magnitude<=radius and not Structures.isStructure(model:GetAttribute("EntityKind")) and Damage.CanDamage(area.caster,model) then

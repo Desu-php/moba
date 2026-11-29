@@ -1,5 +1,5 @@
 --!strict
-export type Actor = { userId: number?, teamId: string }
+export type Actor = { userId: number?, teamId: string, sourceName: string? }
 export type Hit = { actor: Actor, at: number }
 export type Ledger = { claimed: boolean, last: Hit?, contributions: { [number]: Hit } }
 local Ledger = {}

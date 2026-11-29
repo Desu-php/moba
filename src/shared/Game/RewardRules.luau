@@ -1,5 +1,6 @@
 --!strict
-export type Actor = { userId: number?, teamId: string }
+local Ledger = require("./RewardLedger")
+export type Actor = Ledger.Actor
 export type Death = { read kind: string, read teamId: string, read victimUserId: number?, read killer: Actor?, read assists: { Actor } }
 export type PlayerSample = { userId: number, teamId: string, active: boolean, alive: boolean, inRange: boolean }
 export type Reward = { XP: number, Gold: number }

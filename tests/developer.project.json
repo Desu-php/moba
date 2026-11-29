@@ -5,6 +5,12 @@
   "ReplicatedStorage":{"Shared":{"$path":"../src/shared"}},
   "ServerScriptService":{"Server":{"$path":"../src/server"},"DeveloperTests":{"$path":"developer"}},
   "StarterPlayer":{"$properties":{"GameSettingsAvatar":"R15","LoadCharacterAppearance":false},"StarterPlayerScripts":{"Client":{"$path":"../src/client"}}},
-  "Workspace":{"$attributes":{"DeveloperSoloMode":true}}
+  "Workspace":{
+  "$attributes": {
+    "DeveloperSoloMode": true,
+    "SkipHeroSelection": true,
+    "TestTeamCapacity": 5
+  }
+}
  }
 }

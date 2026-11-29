@@ -1,5 +1,5 @@
 --!strict
-export type Phase = "WaitingForPlayers" | "Preparing" | "InProgress" | "Finished"
+export type Phase = "WaitingForPlayers" | "SelectingHeroes" | "Preparing" | "InProgress" | "Finished"
 export type TeamState = { active: boolean, count: number }
 export type State = {
 	phase: Phase, teams: { [string]: TeamState }, order: { string },
@@ -42,19 +42,19 @@ function Rules.enemy(state: State, first: string?, second: string?): boolean
 		and state.teams[first] ~= nil and state.teams[second] ~= nil
 		and state.teams[first].active and state.teams[second].active
 end
-function Rules.advance(state: State, now: number, players: number, minimum: number, preparation: number, firstWave: number): boolean
-	if state.phase == "WaitingForPlayers" and players >= minimum then
-		state.phase = "Preparing"
-		state.preparationEnds = now + preparation
-		return true
-	elseif state.phase == "Preparing" then
-		if players < minimum then state.phase = "WaitingForPlayers"; return true end
-		if now >= state.preparationEnds then
-			state.phase = "InProgress"; state.startedAt = now; state.nextWaveAt = now + firstWave
-			return true
-		end
+function Rules.advance(state: State, now: number, players: number, minimum: number, preparation: number, firstWave: number, heroesReady: boolean?): boolean
+	if state.phase == "InProgress" or state.phase == "Finished" then return false end
+	local previous = state.phase
+	if players < minimum then
+		state.phase = "WaitingForPlayers"; state.preparationEnds = 0
+	elseif heroesReady == false then
+		state.phase = "SelectingHeroes"; state.preparationEnds = 0
+	elseif state.phase ~= "Preparing" then
+		state.phase = "Preparing"; state.preparationEnds = now + preparation
+	elseif now >= state.preparationEnds then
+		state.phase = "InProgress"; state.startedAt = now; state.nextWaveAt = now + firstWave
 	end
-	return false
+	return state.phase ~= previous
 end
 function Rules.waveDue(state: State, now: number, interval: number): boolean
 	if state.phase ~= "InProgress" or now < state.nextWaveAt then return false end

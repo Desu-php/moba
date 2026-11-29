@@ -1,0 +1,370 @@
+--!strict
+local Shared = game.ReplicatedStorage.Shared
+local Definitions = require(Shared.Abilities.NagatoDefinitions)
+local Units = require(Shared.Abilities.WorldUnits)
+local Damage = require(script.Parent.DamageService)
+local Fighters = require(script.Parent.FighterStateService)
+local Progress = require(script.Parent.HeroProgressionService)
+local Resource = require(script.Parent.NarutoAbilityService)
+local Fire = require(script.Parent.SasukeFireService)
+local Stats = require(script.Parent.CharacterStatsService)
+local Teams = require(script.Parent.TeamService)
+local Structures = require(script.Parent.StructureService)
+local Run = game:GetService("RunService")
+local Paths=require(script.Parent.NagatoPaths)
+local Service = {Visual=Instance.new("BindableEvent")}
+local epoch = 0
+
+local function body(model: Model): BasePart?
+	local root = model:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+local function combatant(model: Model): boolean
+	local kind = model:GetAttribute("EntityKind")
+	return kind=="Hero" or kind=="Minion" or kind=="Summon"
+end
+
+local function enemy(source: Model, model: Model): boolean
+	return combatant(model) and not model:FindFirstChildOfClass("ForceField") and Damage.CanDamage(source, model)
+end
+
+local function pullTarget(source:Model,target:Model):boolean
+	return enemy(source,target) or (target~=source and combatant(target) and Teams.GetId(source)==Teams.GetId(target)
+		and not target:FindFirstChildOfClass("ForceField") and not target:GetAttribute("NagatoHidden") and Damage.CanAct(target))
+end
+
+local function nearby(center: Vector3, radius: number, visit: (Model, Humanoid, BasePart)->())
+	local seen: {[Model]:boolean} = {}
+	for _, part in workspace:GetPartBoundsInRadius(center,radius) do
+		local model = part:FindFirstAncestorOfClass("Model")
+		if not model or seen[model] then continue end
+		seen[model] = true
+		local root = body(model)
+		local hp = model:FindFirstChildOfClass("Humanoid")
+		if root and hp and hp.Health>0 and combatant(model) and (root.Position-center).Magnitude<=radius then
+			visit(model,hp,root)
+		end
+	end
+end
+
+-- Stuns zero horizontal velocity. Sweep each gravity step against the arena instead.
+local function displace(source: Model, model: Model, offset: Vector3)
+	local root = body(model)
+	if not root or offset.Magnitude<.01 then return end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = {source,model}
+	params.RespectCanCollide = true
+	local hit = workspace:Blockcast(root.CFrame,root.Size*.85,offset,params)
+	if hit then offset = offset.Unit*math.max(0,hit.Distance-.1) end
+	model:PivotTo(model:GetPivot()+offset)
+end
+
+local function visual(id: string, source: Model, position: Vector3, radius: number, duration: number, victim: Model?)
+	Service.Visual:Fire({kind="Nagato",id=id,character=source,position=position,radius=radius,duration=duration,victim=victim})
+end
+
+function Service.Ready(player: Player): {[string]:number}
+	local times = {}
+	local model = player.Character
+	if model then
+		for id in Definitions.Spells do times[id] = (model:GetAttribute("Ready_"..Definitions.cooldownKey(id)) or 0) :: number end
+		if model:GetAttribute("RoundId")==player:GetAttribute("NarakaRound") then times.RinneRebirth=(player:GetAttribute("NarakaRebirthReady") or 0) :: number end
+	end
+	return times
+end
+
+function Service.Reset() epoch += 1;Paths.reset() end
+function Service.Start() Paths.start(function(message) Service.Visual:Fire(message) end) end
+
+function Service.TryCast(player: Player, id: string, now: number, target: any): (boolean,string)
+	local spell = Definitions.Spells[id]
+	local source = player.Character
+	local profile = Progress.Get(player)
+	local pool = Resource.Get(player)
+	if not spell or not source or not profile or not pool or source:GetAttribute("HeroId")~="Nagato" then return false,"Unavailable" end
+	local fighter = Fighters.GetOrCreate(source)
+	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or ((fighter.castLockUntil or 0)>now and id~="KyuinCancel")
+		or (fighter.sleep and fighter.sleep.active) then return false,"Busy" end
+	local rank = profile.Learned[spell.line] or 0
+	if rank<(spell.minRank or 1) then return false,"Unlearned" end
+	local cooldownKey=Definitions.cooldownKey(id)
+	local noCooldown = Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+	local ready=(source:GetAttribute("Ready_"..cooldownKey) or 0) :: number
+	if id=="RinneRebirth" and player:GetAttribute("NarakaRound")==source:GetAttribute("RoundId") then ready=(player:GetAttribute("NarakaRebirthReady") or 0) :: number end
+	if not noCooldown and ready>now then return false,"Cooldown" end
+	local cost = Definitions.cost(spell,rank)
+	if pool.pool.mana<cost then return false,"Mana" end
+	local point = fighter.root.Position
+	local range = Units.toStuds(spell.range)
+	local radius = Units.toStuds(spell.radius)
+	if id=="KingOfHell" then point-=fighter.root.CFrame.LookVector*Units.toStuds(150) end
+	local victim: Model? = nil
+	if spell.target=="Enemy" or spell.target=="Ally" then
+		if typeof(target)~="Instance" or not (target :: Instance):IsA("Model") then return false,"Target" end
+		if spell.target=="Enemy" and not (if id=="BanshoTenin" then pullTarget(source,target) else enemy(source,target)) then return false,"Target" end
+		if spell.target=="Ally" and ((target :: Model):GetAttribute("EntityKind")~="Hero" or Teams.GetId(source)~=Teams.GetId(target) or not Damage.CanAct(target)) then return false,"Target" end
+		local root = body(target)
+		if not root or (root.Position-point).Magnitude>range then return false,"Range" end
+		victim = target
+	elseif spell.target=="Point" then
+		if typeof(target)~="Vector3" or not ((target-point).Magnitude<=range) then return false,"Range" end
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = {source}
+		params.RespectCanCollide = true
+		local ground = workspace:Raycast(target+Vector3.yAxis*2,-Vector3.yAxis*5,params)
+		if not ground or ground.Normal.Y<.5 or (ground.Position-point).Magnitude>range then return false,"Ground" end
+		point = ground.Position
+	elseif target~=nil then return false,"Malformed" end
+
+	local intelligence = Stats.Get(player).Intelligence
+	local round = source:GetAttribute("RoundId")
+	local generation = epoch
+	local life = source:GetAttribute("LifeId")
+	local function alive(): boolean
+		return epoch==generation and player.Character==source and source:GetAttribute("RoundId")==round
+			and source:GetAttribute("LifeId")==life and Damage.CanAct(source)
+	end
+	local duration = if id=="KingOfHell" then math.min(7+rank,10) else spell.duration
+	local function emit(effect:string,position:Vector3,size:number,seconds:number,other:Model?,caster:Model?)
+		visual(effect,caster or source,position,size,seconds,other)
+	end
+	local function area(center:Vector3,size:number,amount:number)
+		nearby(center,size,function(model,hp) if enemy(source,model) then Damage.Apply(source,hp,amount) end end)
+	end
+	local context={source=source,player=player,root=fighter.root,fighter=fighter,profile=profile,pool=pool,
+		id=id,spell=spell,rank=rank,victim=victim,point=point,radius=radius,intelligence=intelligence,
+		visual=Service.Visual,alive=alive,enemy=enemy,nearby=nearby,area=area,emit=emit}
+	local reason=Paths.check(context)
+	if reason then return false,reason end
+	pool.pool.mana-=cost;pool.nextPublish=0
+	source:SetAttribute("Ready_"..cooldownKey,if noCooldown then now else now+spell.cd)
+	if id=="RinneRebirth" then
+		player:SetAttribute("NarakaRound",source:GetAttribute("RoundId"));player:SetAttribute("NarakaRebirthReady",if noCooldown then 0 else now+spell.cd)
+	end
+	local gravityLock=if id=="ShinraTensei" or id=="BanshoTenin" then 5 elseif id=="StrongShinra" then 33.6 elseif id=="GreatShinra" then 200.4 else 0
+	if gravityLock>0 and not noCooldown then
+		for _,related in {"ShinraTensei","StrongShinra","GreatShinra"} do
+			source:SetAttribute("Ready_"..related,math.max((source:GetAttribute("Ready_"..related) or 0) :: number,now+gravityLock))
+		end
+	end
+	if id~="SoulMode" and id~="KyuinCancel" then
+		source:SetAttribute("NagatoGesture",id)
+		source:SetAttribute("NagatoGestureAt",now)
+		source:SetAttribute("NagatoGestureUntil",now+(if Definitions.isCreatureSummon(id) then Definitions.SummonRecovery else math.clamp(duration,.65,2.5)))
+	end
+	Service.Visual:Fire({kind="NagatoCastAudio",id=id,character=source,position=fighter.root.Position})
+	if Paths.cast(context) then return true,"Cast" end
+	local shinra=id=="ShinraTensei" or id=="StrongShinra" or id=="GreatShinra"
+	if not shinra then visual(id,source,point,radius,duration,victim) end
+	if shinra then
+		local strong=id=="StrongShinra"
+		local great=id=="GreatShinra"
+		local delay=if great then 2 elseif strong then 1.1 else .46
+		Fighters.LockCast(fighter,now+(if great then 7.4 elseif strong then 2.1 else .65))
+		if great or strong then
+			source:SetAttribute("ShinraGuardUntil",now+(if great then 6 else 2.1))
+			task.delay(if great then 7.4 else 2.6,function()
+				if alive() then fighter.humanoid.Health=math.max(1,fighter.humanoid.Health-fighter.humanoid.MaxHealth*(if great then .4 else .1)) end
+			end)
+		end
+		if great then
+			local pin=Instance.new("Attachment");pin.Parent=fighter.root
+			local hold=Instance.new("AlignPosition")
+			hold.Mode=Enum.PositionAlignmentMode.OneAttachment;hold.Attachment0=pin
+			hold.MaxForce=math.max(1,fighter.root.AssemblyMass)*workspace.Gravity*6
+			hold.Position=point+Vector3.yAxis*8;hold.MaxVelocity=18;hold.Responsiveness=12;hold.Parent=fighter.root
+			Fighters.LeaseNetworkOwnership(fighter,now+6);visual("Ascend",source,point,5,2,nil)
+			task.delay(6,function() hold:Destroy();pin:Destroy() end)
+		end
+		task.delay(delay,function()
+			if not alive() then return end
+			Fire.Extinguish(point,Units.toStuds(300))
+			visual(id,source,point,radius,if great then 4 else 1,nil)
+			local speeds:{[Model]:number}={}
+			local remaining:{[Model]:number}={}
+			local total=if great then 100 elseif strong then 25 else 40
+			local period=if great or strong then .04 else .025
+			local begin=workspace:GetServerTimeNow()
+			for tick=1,total do
+				if not alive() then break end
+				local reach=if great then Definitions.greatShinraReach(radius,tick/total) else radius
+				if great then
+					for _,structure in Structures.GetAll() do
+						if Structures.Alive(structure) and ((structure.root.Position-point)*Vector3.new(1,0,1)).Magnitude<=reach then
+							Damage.Apply(source,structure.humanoid,(500+4*intelligence)/40,"Pure")
+						end
+					end
+				end
+				nearby(point,reach,function(model,hp,root)
+					if not enemy(source,model) then return end
+					local delta=(root.Position-point)*Vector3.new(1,0,1)
+					if great then Damage.Apply(source,hp,(500+4*intelligence)/40,"Pure") end
+					if speeds[model]==nil and (great or strong or tick==1) then
+						local distance=if great then reach+Definitions.greatShinraReach(radius,0) else Units.toStuds(700)
+						speeds[model]=math.min(distance,distance/math.max(delta.Magnitude,.1)*Units.toStuds(10))
+						remaining[model]=distance
+						local held=Fighters.GetOrCreate(model)
+						if held then Fighters.LeaseNetworkOwnership(held,begin+total*period) end
+						if not great and tick==1 then Damage.Apply(source,hp,if strong then 75*rank+3*intelligence else 15+15*rank+.3*intelligence,"Pure") end
+					end
+					if strong and delta.Magnitude>.01 then displace(source,model,delta.Unit*Units.toStuds(math.max(10,140-5*tick))) end
+				end)
+				if not strong then
+					for model,speed in speeds do
+						local root=body(model)
+						if not root or not enemy(source,model) or remaining[model]<=0 then continue end
+						local delta=(root.Position-point)*Vector3.new(1,0,1)
+						local shift=math.min(remaining[model],math.max(Units.toStuds(10),speed*(1-(tick-1)*.025)))
+						if delta.Magnitude>.01 then displace(source,model,delta.Unit*shift) end
+						remaining[model]-=shift
+					end
+				end
+				task.wait(math.max(0,begin+period*tick-workspace:GetServerTimeNow()))
+			end
+		end)
+	elseif id=="BanshoTenin" and victim then
+		local chosen = victim
+		Fighters.LockCast(fighter,now+2.5)
+		local held=Fighters.GetOrCreate(chosen)
+		if held then Fighters.StunSpell(held,.5);Fighters.LeaseNetworkOwnership(held,now+2.5) end
+		task.delay(.5,function()
+			local root=body(chosen)
+			local deadline=now+2.5
+			while root and alive() and pullTarget(source,chosen) and workspace:GetServerTimeNow()<deadline do
+				local delta=fighter.root.Position-root.Position
+				if delta.Magnitude<130/16 then
+					Paths.afterPull(context,chosen)
+					if fighter.castLockUntil==now+2.5 then Fighters.LockCast(fighter,0) end
+					break
+				end
+				local dt=Run.Heartbeat:Wait()
+				if not root.Parent or not alive() or not pullTarget(source,chosen) then break end
+				displace(source,chosen,delta.Unit*math.min(75*dt,delta.Magnitude-3.5))
+			end
+		end)
+	elseif id=="SoulExtraction" and victim then
+		local chosen = victim
+		local held = Fighters.GetOrCreate(chosen)
+		if held then
+			source:SetAttribute("SoulChannelUntil",now+spell.duration)
+			Fighters.LockCast(fighter,now+spell.duration)
+			Fighters.StunSpell(held,1.1)
+			Paths.soulCombo(context,chosen)
+			task.spawn(function()
+				for tick=1,40 do
+					task.wait(math.max(0,now+tick*.1-workspace:GetServerTimeNow()))
+					local sleep = fighter.sleep
+					if not alive() or fighter.logic.mode=="Stunned" or (sleep and sleep.active)
+						or not enemy(source,chosen) or (held.root.Position-fighter.root.Position).Magnitude>range+2 then break end
+					local hp = held.humanoid
+					Damage.Apply(source,hp,hp.MaxHealth*.001*rank,"Pure")
+					if hp.Health>0 and hp.Health<hp.MaxHealth*.2 then Damage.Apply(source,hp,hp.Health,"Pure") end
+					if tick%10==0 and tick<40 and hp.Health>0 then Fighters.StunSpell(held,1.1) end
+				end
+				if source.Parent and source:GetAttribute("SoulChannelUntil")==now+spell.duration then source:SetAttribute("SoulChannelUntil",0) end
+				if alive() and fighter.castLockUntil==now+spell.duration then Fighters.LockCast(fighter,0) end
+			end)
+		end
+	elseif id=="KingOfHell" then
+		source:SetAttribute("NarakaPosition",point)
+		source:SetAttribute("NarakaUntil",now+duration)
+		task.spawn(function()
+			for tick=1,duration do
+				task.wait(1)
+				if not alive() then return end
+				nearby(point,radius,function(model,hp)
+					if Teams.GetId(model)==Teams.GetId(source) and Damage.CanAct(model) and ((model:GetPivot().Position-point)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(50) then
+						hp.Health=math.min(hp.MaxHealth,hp.Health+20*(if rank==5 then 3 elseif rank>=3 then 2 else 1))
+					elseif tick%2==0 and model:GetAttribute("EntityKind")=="Hero" and enemy(source,model) and hp.Health<hp.MaxHealth*.2 then
+						visual("NarakaJudge",source,point,0,.8,model)
+						Damage.Apply(source,hp,hp.Health,"Pure")
+					end
+				end)
+			end
+		end)
+	elseif id=="NagatoChibaku" then
+		local finish=now+duration
+		source:SetAttribute("ChibakuUntil",finish)
+		Fighters.LockCast(fighter,finish)
+		task.spawn(function()
+			local flat=Vector3.new(1,0,1)
+			local height=Definitions.ChibakuHeight
+			local lifted:{[Model]:{root:BasePart,base:number,dropFrom:number?,goal:Vector3,pin:Attachment,hold:AlignPosition,life:any}}={}
+			local slowed:{[Model]:boolean}={}
+			local nextScan=now+2.3
+			local function unitsInColumn(visit:(Model,Humanoid,BasePart,number)->())
+				local seen:{[Model]:boolean}={}
+				for _,p in workspace:GetPartBoundsInBox(CFrame.new(point+Vector3.yAxis*height*.5),Vector3.new(radius*2,height+64,radius*2)) do
+					local model=p:FindFirstAncestorOfClass("Model")
+					if not model or seen[model] then continue end
+					seen[model]=true
+					local root=body(model)
+					local hp=model:FindFirstChildOfClass("Humanoid")
+					if root and hp and enemy(source,model) then
+						local distance=((root.Position-point)*flat).Magnitude
+						if distance<=radius then visit(model,hp,root,distance) end
+					end
+				end
+			end
+			local function release(model:Model)
+				local state=lifted[model]
+				state.hold:Destroy();state.pin:Destroy()
+				if state.root.Parent and model:GetAttribute("LifeId")==state.life and state.root.Anchored then
+					model:PivotTo(model:GetPivot()+Vector3.yAxis*(state.base-state.root.Position.Y))
+				end
+				lifted[model]=nil
+			end
+			while alive() and source:GetAttribute("ChibakuUntil")==finish do
+				local dt=Run.Heartbeat:Wait()
+				local time=workspace:GetServerTimeNow()
+				local age=time-now
+				if age>=duration or not alive() then break end
+				if time>=nextScan then
+					nextScan=time+.08
+					unitsInColumn(function(model,_,root,distance)
+						if distance<=Units.toStuds(500) then
+							model:SetAttribute("ChibakuSlowUntil",time+.2)
+							if not slowed[model] then Fighters.GetOrCreate(model);slowed[model]=true end
+							Fighters.SetWalkSpeed(model,Fighters.GetWalkSpeed(model))
+						end
+						if age>7 or lifted[model] then return end
+						local pin=Instance.new("Attachment");pin.Parent=root
+						local hold=Instance.new("AlignPosition")
+						hold.Mode=Enum.PositionAlignmentMode.OneAttachment;hold.Attachment0=pin
+						hold.ApplyAtCenterOfMass=true;hold.Responsiveness=100;hold.MaxForce=1e8
+						hold.MaxVelocity=150;hold.Position=root.Position;hold.Parent=root
+						local f=Fighters.GetOrCreate(model)
+						if f then Fighters.LeaseNetworkOwnership(f,finish) end
+						lifted[model]={root=root,base=root.Position.Y,dropFrom=nil,goal=root.Position,pin=pin,hold=hold,life=model:GetAttribute("LifeId")}
+					end)
+				end
+				for model,state in lifted do
+					if not state.root.Parent or model:GetAttribute("LifeId")~=state.life or not enemy(source,model) then release(model);continue end
+					local goal=state.goal
+					if age<=7 then
+						goal+=(point-goal)*flat*(1-.98^(dt*100))
+						goal+=Vector3.yAxis*(point.Y+height-goal.Y)*(1-.995^(dt*100))
+					elseif age>=8 then
+						local top=state.dropFrom or goal.Y
+						state.dropFrom=top
+						goal=Vector3.new(goal.X,state.base+(top-state.base)*math.clamp(duration-age,0,1),goal.Z)
+					end
+					state.goal=goal;state.hold.Position=goal
+					if state.root.Anchored then model:PivotTo(model:GetPivot()+(goal-state.root.Position)) end
+				end
+			end
+			local impact=alive() and source:GetAttribute("ChibakuUntil")==finish and workspace:GetServerTimeNow()>=finish
+			for model in lifted do release(model) end
+			if source:GetAttribute("ChibakuUntil")==finish then source:SetAttribute("ChibakuUntil",nil) end
+			if fighter.castLockUntil==finish then Fighters.LockCast(fighter,0) end
+			if impact then
+				fighter.humanoid.Health=math.max(1,fighter.humanoid.Health-fighter.humanoid.MaxHealth*.2)
+				visual("ChibakuImpact",source,point,radius,.55,nil)
+				unitsInColumn(function(_,hp) Damage.Apply(source,hp,480+4*Stats.Get(player).Intelligence,"Pure") end)
+			end
+		end)
+	end
+	return true,"Cast"
+end
+return Service

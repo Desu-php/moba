@@ -20,7 +20,7 @@ try {
     if ($Mode -ne 'Full') {
         if (-not $LuauDirectory) { throw 'Fast/Targeted requires -LuauDirectory.' }
         $timer = [Diagnostics.Stopwatch]::StartNew()
-        $pure = @('tests/Sasuke.spec.luau','tests/AbilityFamilies.spec.luau','tests/KuramaCombat.spec.luau','tests/DeveloperCommands.spec.luau','tests/RasenshurikenThrow.spec.luau', 'tests/RasenganUpgradeQueue.spec.luau','tests/CombatCamera.spec.luau','tests/CombatState.spec.luau','tests/AbilityState.spec.luau','tests/NarutoLegend.spec.luau','tests/NarutoResources.spec.luau','tests/Jungle.spec.luau','tests/SkillLearning.spec.luau','tests/Gamakichi.spec.luau','tests/GamakichiSpells.spec.luau','tests/Sage.spec.luau','tests/NarutoRankPolicy.spec.luau','tests/NarutoCloneRanks.spec.luau','tests/NarutoKcm.spec.luau','tests/CloneNavigation.spec.luau','tests/HUDLayout.spec.luau','tests/MinionPoses.spec.luau','tests/MapScenery.spec.luau','tests/Meditation.spec.luau','tests/NarutoAdvanced.spec.luau','tests/AbilityInputRules.spec.luau','tests/NarutoKcmAdapter.spec.luau','tests/NarutoKcmGameplay.spec.luau','tests/NarutoKurama.spec.luau','tests/NarutoSharing.spec.luau','tests/NarutoRanged.spec.luau','tests/NarutoRangedInput.spec.luau')
+        $pure = @('tests/Kakashi.spec.luau','tests/Nagato.spec.luau','tests/DuelLobby.spec.luau','tests/MatchPacing.spec.luau','tests/Rewards.spec.luau','tests/TowerRules.spec.luau','tests/NarutoExtraRasengan.spec.luau','tests/NarutoCombo.spec.luau','tests/NarutoCloakThreeHead.spec.luau','tests/NarutoStats.spec.luau','tests/CloneForms.spec.luau','tests/KuramaBomb.spec.luau','tests/NarutoMenu.spec.luau','tests/SusanooMotion.spec.luau','tests/SasukeStats.spec.luau','tests/Progression.spec.luau','tests/SimpleAbilityKit.spec.luau','tests/RasenganQuickCast.spec.luau','tests/Sasuke.spec.luau','tests/AbilityFamilies.spec.luau','tests/KuramaCombat.spec.luau','tests/DeveloperCommands.spec.luau','tests/RasenshurikenThrow.spec.luau', 'tests/RasenganUpgradeQueue.spec.luau','tests/CombatCamera.spec.luau','tests/CombatState.spec.luau','tests/AbilityState.spec.luau','tests/NarutoLegend.spec.luau','tests/NarutoResources.spec.luau','tests/Jungle.spec.luau','tests/SkillLearning.spec.luau','tests/Gamakichi.spec.luau','tests/GamakichiSpells.spec.luau','tests/Sage.spec.luau','tests/NarutoRankPolicy.spec.luau','tests/NarutoCloneRanks.spec.luau','tests/NarutoKcm.spec.luau','tests/CloneNavigation.spec.luau','tests/HUDLayout.spec.luau','tests/MinionPoses.spec.luau','tests/MapScenery.spec.luau','tests/Meditation.spec.luau','tests/NarutoAdvanced.spec.luau','tests/AbilityInputRules.spec.luau','tests/NarutoKcmAdapter.spec.luau','tests/NarutoKcmGameplay.spec.luau','tests/NarutoKurama.spec.luau','tests/NarutoSharing.spec.luau','tests/NarutoRanged.spec.luau','tests/NarutoRangedInput.spec.luau')
         $domain = @(Get-ChildItem src/shared/Abilities -Filter '*.luau' -File | ForEach-Object FullName)
         & (Join-Path $LuauDirectory 'luau-analyze.exe') @domain src/shared/Combat/HeroPoses.luau src/shared/Game/JungleRules.luau @pure
         if ($LASTEXITCODE -ne 0) { throw 'Targeted domain type check failed' }
@@ -49,6 +49,10 @@ try {
         Write-Output 'PASS Targeted; Studio: build/rasengan-fast.rbxlx, Server & Clients, 2 clients. Fixture skips preparation countdown only in test build.'
         return
     }
+    & $RojoPath build tests/duel.project.json -o build/duel-lobby-tests.rbxlx
+    if ($LASTEXITCODE -ne 0) { throw 'Duel lobby fixture build failed' }
+    & $RojoPath sourcemap tests/duel.project.json -o build/duel-sourcemap.json
+    if ($LASTEXITCODE -ne 0) { throw 'Duel lobby sourcemap failed' }
     & $RojoPath build default.project.json -o build/anime-battlegrounds.rbxlx
     if ($LASTEXITCODE -ne 0) { throw 'Production Rojo build failed' }
     & $RojoPath build tests/combat-ux.project.json -o build/combat-ux-tests.rbxlx
@@ -181,7 +185,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Hero pure logic type check failed' }
         & $analyzer src/shared/Abilities/NarutoDefinitions.luau src/shared/Abilities/NarutoRules.luau src/shared/Abilities/RasenganState.luau src/shared/Abilities/CloneState.luau src/shared/Abilities/CloneCommands.luau src/shared/Abilities/WorldUnits.luau src/shared/Abilities/NarutoResources.luau tests/NarutoLegend.spec.luau tests/NarutoResources.spec.luau
         if ($LASTEXITCODE -ne 0) { throw 'Naruto Legend domain type check failed' }
-        & $analyzer src/shared/Game/TowerRules.luau src/shared/Game/StructureRules.luau src/shared/Config/TowerConfig.luau tests/TowerRules.spec.luau
+        & $analyzer src/shared/Game/MatchPacingRules.luau tests/MatchPacing.spec.luau src/shared/Game/TowerRules.luau src/shared/Game/StructureRules.luau src/shared/Config/TowerConfig.luau tests/TowerRules.spec.luau
         if ($LASTEXITCODE -ne 0) { throw 'Tower pure logic type check failed' }
         & $analyzer src/shared/Game/RoundProtocol.luau src/shared/Game/JungleRules.luau tests/Jungle.spec.luau tests/Rounds.spec.luau
         if ($LASTEXITCODE -ne 0) { throw 'Round pure logic type check failed' }
@@ -193,7 +197,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Combined Naruto integration domain types failed' }
         & $analyzer src/shared/Abilities/NarutoKuramaState.luau src/shared/Abilities/NarutoSharingState.luau src/shared/Abilities/NarutoRangedState.luau src/shared/Abilities/ChakraKnifeInstancePolicy.luau tests/NarutoKurama.spec.luau tests/NarutoSharing.spec.luau tests/NarutoRanged.spec.luau tests/NarutoRangedInput.spec.luau
         if ($LASTEXITCODE -ne 0) { throw 'Kurama/ranged domain type check failed' }
-        foreach ($suite in @('tests/Sasuke.spec.luau','tests/AbilityFamilies.spec.luau','tests/KuramaCombat.spec.luau','tests/DeveloperCommands.spec.luau','tests/MatchRoster.spec.luau', 'tests/Rounds.spec.luau', 'tests/RequestLimiter.spec.luau', 'tests/RasenshurikenThrow.spec.luau', 'tests/RasenganUpgradeQueue.spec.luau','tests/CombatCamera.spec.luau','tests/CombatState.spec.luau', 'tests/MatchState.spec.luau', 'tests/Progression.spec.luau', 'tests/Rewards.spec.luau', 'tests/AbilityState.spec.luau', 'tests/NarutoLegend.spec.luau', 'tests/NarutoResources.spec.luau', 'tests/TowerRules.spec.luau','tests/Jungle.spec.luau','tests/SkillLearning.spec.luau','tests/Gamakichi.spec.luau','tests/GamakichiSpells.spec.luau','tests/Sage.spec.luau','tests/NarutoRankPolicy.spec.luau','tests/NarutoCloneRanks.spec.luau','tests/NarutoKcm.spec.luau','tests/CloneNavigation.spec.luau','tests/HUDLayout.spec.luau','tests/MinionPoses.spec.luau','tests/MapScenery.spec.luau','tests/Meditation.spec.luau','tests/NarutoAdvanced.spec.luau','tests/AbilityInputRules.spec.luau','tests/NarutoKcmAdapter.spec.luau','tests/NarutoKcmGameplay.spec.luau','tests/NarutoKurama.spec.luau','tests/NarutoSharing.spec.luau','tests/NarutoRanged.spec.luau','tests/NarutoRangedInput.spec.luau')) {
+        foreach ($suite in @('tests/DuelLobby.spec.luau','tests/MatchPacing.spec.luau','tests/Sasuke.spec.luau','tests/AbilityFamilies.spec.luau','tests/KuramaCombat.spec.luau','tests/DeveloperCommands.spec.luau','tests/MatchRoster.spec.luau', 'tests/Rounds.spec.luau', 'tests/RequestLimiter.spec.luau', 'tests/RasenshurikenThrow.spec.luau', 'tests/RasenganUpgradeQueue.spec.luau','tests/CombatCamera.spec.luau','tests/CombatState.spec.luau', 'tests/MatchState.spec.luau', 'tests/Progression.spec.luau', 'tests/Rewards.spec.luau', 'tests/AbilityState.spec.luau', 'tests/NarutoLegend.spec.luau', 'tests/NarutoResources.spec.luau', 'tests/TowerRules.spec.luau','tests/Jungle.spec.luau','tests/SkillLearning.spec.luau','tests/Gamakichi.spec.luau','tests/GamakichiSpells.spec.luau','tests/Sage.spec.luau','tests/NarutoRankPolicy.spec.luau','tests/NarutoCloneRanks.spec.luau','tests/NarutoKcm.spec.luau','tests/CloneNavigation.spec.luau','tests/HUDLayout.spec.luau','tests/MinionPoses.spec.luau','tests/MapScenery.spec.luau','tests/Meditation.spec.luau','tests/NarutoAdvanced.spec.luau','tests/AbilityInputRules.spec.luau','tests/NarutoKcmAdapter.spec.luau','tests/NarutoKcmGameplay.spec.luau','tests/NarutoKurama.spec.luau','tests/NarutoSharing.spec.luau','tests/NarutoRanged.spec.luau','tests/NarutoRangedInput.spec.luau')) {
             & $runner $suite
             if ($LASTEXITCODE -ne 0) { throw "Unit tests failed: $suite" }
         }
@@ -251,6 +255,8 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Combat UX fixture type check failed' }
             & (Join-Path $LuauLspDirectory 'luau-lsp.exe') analyze --flag:LuauSolverV2=true --platform roblox --sourcemap ../build/round-sourcemap.json --definitions (Join-Path $LuauLspDirectory 'globalTypes.d.luau') rounds
             if ($LASTEXITCODE -ne 0) { throw 'Round test type check failed' }
+            & (Join-Path $LuauLspDirectory 'luau-lsp.exe') analyze --flag:LuauSolverV2=true --platform roblox --sourcemap ../build/duel-sourcemap.json --definitions (Join-Path $LuauLspDirectory 'globalTypes.d.luau') duel
+            if ($LASTEXITCODE -ne 0) { throw 'Duel lobby fixture type check failed' }
         }
         finally { Pop-Location }
         Write-Output 'PASS full Roblox-aware source type check (Luau new solver)'

@@ -55,6 +55,53 @@ check("full health potion refused", Rules.purchaseReason(fresh, 100, "HealingPot
 check("injured potion accepted", Rules.purchaseReason(fresh, 100, "HealingPotion", 99, 100) == nil)
 check("equipment accepted", Rules.purchaseReason(fresh, 200, "IronBlade", 100, 100) == nil)
 check("reset profile removes equipment", fresh.Level == 1 and next(fresh.Owned) == nil and Rules.stats(fresh).MaxHealth == 652)
+-- All three purchase routes must cost the same and leave precisely the final stats.
+for _, id in Items.Order do
+ local item = Items.Items[id]
+ if not item.Recipe then continue end
+ local recipe = item.Recipe
+ assert(#recipe == 2 and recipe[1] ~= recipe[2])
+ for index, component in recipe do
+  assert(Items.Items[component].Permanent and not Items.Items[component].Recipe)
+  local partial = Rules.new()
+  Rules.equip(partial.Owned, component)
+  check(id .. " credits component " .. index, Rules.purchaseCost(partial.Owned, id) == item.Cost - Items.Items[component].Cost)
+ end
+ local bag = Rules.new()
+ local paid = 0
+ for _, component in recipe do
+  paid += Rules.purchaseCost(bag.Owned, component)
+  Rules.equip(bag.Owned, component)
+ end
+ local remainder = Rules.purchaseCost(bag.Owned, id)
+ check(id .. " has a positive combine price", remainder > 0 and paid + remainder == item.Cost)
+ check(id .. " rejects short payment", Rules.purchaseReason(bag, remainder - 1, id, 1, 2) == "NotEnoughGold" and bag.Owned[recipe[1]] and bag.Owned[recipe[2]])
+ check(id .. " accepts exact balance", Rules.purchaseReason(bag, remainder, id, 1, 2) == nil)
+ Rules.equip(bag.Owned, id)
+ check(id .. " replaces ingredients", bag.Owned[id] and not bag.Owned[recipe[1]] and not bag.Owned[recipe[2]])
+ local direct = Rules.new()
+ check(id .. " direct cost", Rules.purchaseCost(direct.Owned, id) == item.Cost and Rules.purchaseReason(direct, item.Cost, id, 1, 2) == nil)
+ Rules.equip(direct.Owned, id)
+ local crafted, bought = Rules.stats(bag), Rules.stats(direct)
+ for key, value in crafted :: any do assert(value == (bought :: any)[key], id .. key) end
+end
+local full = Rules.new()
+for _, id in {"IronBlade", "JoninVest", "SageScroll", "AkatsukiCloak", "AnbuMask", "FumaShuriken"} do full.Owned[id] = true end
+check("full bag blocks a new component", Rules.purchaseReason(full, 999, "ChakraPaper", 10, 100) == "InventoryFull")
+check("full bag allows immediate healing", Rules.purchaseReason(full, 100, "HealingPotion", 10, 100) == nil)
+check("full bag allows partial recipe", Rules.purchaseReason(full, 480, "Kusanagi", 10, 100) == nil)
+Rules.equip(full.Owned, "Kusanagi")
+check("unrelated gear kept", full.Owned.Kusanagi and full.Owned.FumaShuriken and not full.Owned.IronBlade)
+local caster = Rules.new()
+local base = Rules.stats(caster)
+Rules.equip(caster.Owned, "AkatsukiCloak")
+local cloak = Rules.stats(caster)
+check("chakra pool, regeneration and armor apply", cloak.MaxMana == base.MaxMana + 120 and cloak.ManaRegen == base.ManaRegen + .8 and cloak.Defense == base.Defense + 3)
+for _, hero in {"OrangeNinja", "Sasuke", "Nagato", "Kakashi"} do
+ local picks = Items.Picks[hero]
+ check(hero .. " has two distinct build goals", #picks == 2 and picks[1].Id ~= picks[2].Id)
+ for _, pick in picks do assert(Items.Items[pick.Id].Recipe and #pick.Reason > 0) end
+end
 local a: Ledger.Actor = { userId = 1, teamId = "Blue" }; local b: Ledger.Actor = { userId = 2, teamId = "Blue" }
 local ledger = Ledger.new()
 Ledger.record(ledger, b, "Red", 1); Ledger.record(ledger, b, "Red", 2); Ledger.record(ledger, a, "Red", 3)

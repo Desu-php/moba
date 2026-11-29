@@ -10,6 +10,8 @@ local Debug = require(Shared.Config.DebugConfig)
 local Protocol = require(Shared.Combat.CombatProtocol)
 local State = require(Shared.Combat.CombatState)
 local Fighters = require(script.Parent.FighterStateService)
+local Query = require(Shared.Combat.MeleeQuery)
+local Knockback = require(script.Parent.KnockbackService)
 local Hitboxes = require(script.Parent.HitboxService)
 local AttackRules = require(Shared.Combat.BasicAttackRules)
 local RequestLimiter = require(script.Parent.RequestLimiter)
@@ -58,6 +60,48 @@ local function reject(player: Player, requestId: number, character: Model?, reas
 	})
 end
 
+local function canTarget(fighter: Fighters.Fighter, target: Model): boolean
+	return Damage.CanDamage(fighter.character, target) or Sleep.CanWakeAlly(fighter.character, target)
+end
+
+local function commitDirection(fighter: Fighters.Fighter, target: Model?)
+	local root = fighter.root
+	local facing = root.CFrame.LookVector * Vector3.new(1,0,1)
+	if facing.Magnitude < .001 then return end
+	facing = facing.Unit
+	local part = if target then target:FindFirstChild("HumanoidRootPart") else nil
+	if target and part and part:IsA("BasePart") and not Structures.isStructure(target:GetAttribute("EntityKind"))
+		and not target:GetAttribute("NativeAoda") and not Sleep.CanWakeAlly(fighter.character, target) then
+		local point = root.CFrame:PointToObjectSpace(part.Position)
+		if AttackRules.inAssistCone(point.X, -point.Z, point.Y, fighter.profile.MaxTargetDistance) then
+			local delta = (part.Position - root.Position) * Vector3.new(1,0,1)
+			local localVelocity = root.CFrame:VectorToObjectSpace(part.AssemblyLinearVelocity)
+			local active = fighter.logic.active
+			local windup = if active then active.hitAt - active.startedAt else 0
+			local edge = -point.Z * math.tan(math.rad(30))
+			local lateral = math.clamp(point.X + math.clamp(localVelocity.X * windup, -1.25, 1.25), -edge, edge)
+			local aim = root.CFrame:VectorToWorldSpace(Vector3.new(lateral, 0, point.Z)) * Vector3.new(1,0,1)
+			if aim.Magnitude > .001 then facing = aim.Unit end
+			local distance = math.clamp(delta.Magnitude - 3.7, 0, 1.75)
+			if distance > .01 and fighter.humanoid.WalkSpeed > 0 and fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
+				local params = RaycastParams.new()
+				params.FilterDescendantsInstances = {fighter.character}
+				params.RespectCanCollide = true
+				params.CollisionGroup = root.CollisionGroup
+				local wall = Workspace:Blockcast(root.CFrame, root.Size, facing * distance, params)
+				if wall then distance = math.clamp(wall.Distance - .12, 0, distance) end
+				local endAt = root.Position + facing * distance
+				if Workspace:Raycast(endAt, -Vector3.yAxis * (fighter.humanoid.HipHeight + root.Size.Y/2 + .65), params) then
+					root.CFrame = CFrame.lookAlong(endAt, facing)
+				end
+			end
+		end
+	end
+	root.CFrame = CFrame.lookAlong(root.Position, facing)
+	fighter.swingDirection = facing
+	fighter.character:SetAttribute("CombatSwingDirection", facing)
+end
+
 local function announceStart(fighter: Fighters.Fighter)
 	local attack, remote = fighter.logic.active, eventRemote
 	if not attack or not remote then return end
@@ -66,17 +110,40 @@ local function announceStart(fighter: Fighters.Fighter)
 	fighter.attackRoundId = fighter.character:GetAttribute("RoundId")
 	fighter.attackProfileId = fighter.profileId
 	fighter.wakeOnlyAttackId=nil
-	local candidates=Hitboxes.GetTargets(fighter.character,fighter.root,fighter.profile,function(target)
-		return Sleep.CanWakeAlly(fighter.character,target)
-	end)
-    local first=candidates[1]
-    local model=if first then first.Parent else nil
-    local wakeOnly=model~=nil and model:IsA("Model") and Sleep.TryWakeAlly(fighter.character,model)
-    if wakeOnly then fighter.wakeOnlyAttackId=attack.id end
-    for _,hp in candidates do
-        local target=hp.Parent
-        if target and target:IsA("Model") and Damage.CanDamage(fighter.character,target) then Damage.NotifyAttackAttempt(fighter.character,target) end
-    end
+	local assisted = fighter.profile.MeleeStyle ~= ""
+	local preferred = if attack.step > 1 then fighter.swingTarget else nil
+	local candidates: {Humanoid}
+	if assisted then
+		local target = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
+			return canTarget(fighter, model)
+		end, Damage.IsGuardedBy, preferred)
+		candidates = if target then {target} else {}
+	else
+		candidates = Hitboxes.GetTargets(fighter.character, fighter.root, fighter.profile, function(target)
+			return Sleep.CanWakeAlly(fighter.character, target)
+		end)
+	end
+	local first = candidates[1]
+	local model = if first then first.Parent :: Model else nil
+	fighter.swingTarget = if assisted then model else nil
+	fighter.swingDirection = nil
+	fighter.character:SetAttribute("CombatSwingDirection", nil)
+	if assisted then commitDirection(fighter, model) end
+	local focus = fighter.character:FindFirstChild("MeleeFocus") :: ObjectValue?
+	if not focus and assisted then
+		focus = Instance.new("ObjectValue")
+		focus.Name = "MeleeFocus"
+		focus.Parent = fighter.character
+	end
+	if focus then focus.Value = fighter.swingTarget end
+	local wakeOnly = model ~= nil and Sleep.TryWakeAlly(fighter.character, model)
+	if wakeOnly then fighter.wakeOnlyAttackId = attack.id end
+	for _, hp in candidates do
+		local target = hp.Parent
+		if target and target:IsA("Model") and Damage.CanDamage(fighter.character, target) then
+			Damage.NotifyAttackAttempt(fighter.character, target)
+		end
+	end
     if not wakeOnly then CombatService.AttackStarted:Fire(fighter,model) end
 	remote:FireAllClients({ kind = "Started", snapshot = Fighters.Snapshot(fighter), attack = attack })
 	if Debug.LogCombat then
@@ -88,7 +155,7 @@ local function canAttack(fighter: Fighters.Fighter): boolean
 	return fighter.character:IsDescendantOf(Workspace)
 		and (not attackGuard or attackGuard(fighter))
         and (not heroGuards[tostring(fighter.character:GetAttribute("HeroId"))] or heroGuards[tostring(fighter.character:GetAttribute("HeroId"))](fighter))
-		and Damage.CanAct(fighter.character)
+		and Damage.CanAct(fighter.character) and not fighter.character:GetAttribute("NagatoSheltered")
 		and not (fighter.sleep and fighter.sleep.active)
 		and ((fighter.character:GetAttribute("NarutoPausedUntil") or 0) :: number) <= Workspace:GetServerTimeNow()
 		and (fighter.character:GetAttribute("AbilityId") == nil or fighter.character:GetAttribute("AbilityId") == "")
@@ -102,7 +169,8 @@ end
 local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number
-	return AttackRules.speed(fighter.profile, if stats then stats.Agility else 0)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
+	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
+	return AttackRules.speed(fighter.profile, if stats then stats.Agility else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
 -- Only request identity and the exact current character may come from the client.
 function CombatService.TryAttack(player: Player, ...: any): string
@@ -170,8 +238,17 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		or fighter.attackProfileId ~= fighter.profileId
 		or not canAttack(fighter) then return end
 	local profile = fighter.profile
-	local targets, box, size = Hitboxes.GetTargets(fighter.character, fighter.root, profile)
+	local locked = fighter.swingTarget
+	local direction = fighter.swingDirection
+	local origin = if direction then CFrame.lookAlong(fighter.root.Position, direction) else nil
+	local targets, box, size, contacts = Query.GetTargets(fighter.character, fighter.root, profile, function(target)
+		return (locked == nil or locked == target) and Damage.CanDamage(fighter.character, target)
+	end, Damage.IsGuardedBy, origin)
  if swept then targets=swept end
+	if profile.ContactWindow > 0 then
+		if #targets == 0 then return end
+		attack.hitClaimed = true
+	end
 	local hits = {}
 	local stats = Stats.GetForModel(fighter.character)
 	local multiplier = if stats then stats.AttackDamageMultiplier else 1
@@ -185,15 +262,31 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		if not isStructure and not victim then continue end
 		local handler = heroContacts[tostring(fighter.character:GetAttribute("HeroId"))] or contactHandler
 		if handler and handler(fighter, character) then continue end
-		local dealt = Damage.ApplyAttack(fighter.character, humanoid, profile.Damage * multiplier + (if stats then stats.AttackDamageBonus else 0))
+		local weaponRoll=AttackRules.roll(profile.DamageDice,profile.DamageSides,math.random)
+		local move = AttackRules.strike(profile.MeleeStyle, attack.step)
+		local power = if not move then 1 elseif isStructure then move.interval else move.power
+		local damage = profile.Damage * multiplier + weaponRoll + (if stats then stats.AttackDamageBonus else 0)
+		local dealt = Damage.ApplyAttack(fighter.character, humanoid, damage * power)
 		-- Only confirmed server damage is a hit.
 		if dealt <= 0 then continue end
+		if move and not isStructure then
+			character:SetAttribute("MeleeHitDirection", fighter.swingDirection)
+			character:SetAttribute("MeleeHitAt", Workspace:GetServerTimeNow())
+		end
+		if move and move.key == "PowerKick" and victim and not victim.root.Anchored and humanoid.Health > 0 then
+			local pushed = victim
+			local facing = fighter.swingDirection or fighter.root.CFrame.LookVector
+			Fighters.LeaseNetworkOwnership(pushed, Workspace:GetServerTimeNow() + .18)
+			Knockback.Kick(fighter.character, pushed.root, facing, function()
+				return Fighters.Get(character) == pushed and Damage.CanDamage(fighter.character, character)
+			end)
+		end
 		if fighter.profileId=="Kurama" and not isStructure then
 			local away=(character:GetPivot().Position-fighter.root.Position)*Vector3.new(1,0,1)
 			character:SetAttribute("PawHitDirection",if away.Magnitude>.01 then away.Unit else fighter.root.CFrame.LookVector)
 			character:SetAttribute("PawHitAt",Workspace:GetServerTimeNow())
 		end
-		local position = character:GetPivot().Position
+		local position = contacts[humanoid] or character:GetPivot().Position
 		table.insert(hits, { character = character, position = position })
 	end
 	local remote = eventRemote
@@ -215,7 +308,8 @@ local function heartbeat()
 			continue
 		end
 		Fighters.Update(fighter, now)
-		local attack = State.ClaimHit(fighter.logic, now)
+		local window = fighter.profile.ContactWindow
+		local attack = if window > 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
 		if fighter.profileId=="Kurama" then
    local current=fighter.logic.active
    if current and fighter.logic.mode=="Attacking" then

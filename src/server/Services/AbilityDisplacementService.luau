@@ -3,16 +3,40 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Units = require(Shared.Abilities.WorldUnits)
 type Push = { caster: Model, target: Model, startedAt: number, nextTick: number, totalTicks: number, switchAfter: number,
-	first: number, second: number, interval: number, valid: () -> boolean, finished: (() -> ())?, trail: (() -> ())? }
+	direction: Vector3, height: number, first: number, second: number, interval: number, valid: () -> boolean, finished: (() -> ())?, trail: (() -> ())? }
 local Service = {}
 local pushes: { Push } = {}
 function Service.Begin(caster: Model, target: Model, now: number, duration: number, switchAfter: number,
 	firstStepWarcraft: number, secondStepWarcraft: number, interval: number, valid: () -> boolean, finished: (() -> ())?, trail: (() -> ())?)
-	table.insert(pushes, { caster = caster, target = target, startedAt = now, nextTick = 1,
+	local facing = caster:GetPivot().LookVector * Vector3.new(1, 0, 1)
+	table.insert(pushes, { direction = if facing.Magnitude > .001 then facing.Unit else Vector3.zAxis,
+		height = target:GetPivot().Position.Y, caster = caster, target = target, startedAt = now, nextTick = 1,
 		totalTicks = math.floor(duration / interval + 1e-9), switchAfter = switchAfter,
 		first = firstStepWarcraft, second = secondStepWarcraft, interval = interval, valid = valid, finished = finished, trail = trail })
 end
 function Service.Reset() table.clear(pushes) end
+-- Troops in the lane should not absorb another unit's forced movement.
+-- Keep terrain, walls and buildings solid throughout the sweep.
+local function clearDistance(root: BasePart, move: Vector3, caster: Model, target: Model): number
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = {caster, target}
+	params.RespectCanCollide = true
+	while true do
+		local hit = workspace:Blockcast(root.CFrame, root.Size, move, params)
+		if not hit then return move.Magnitude end
+		local actor = hit.Instance:FindFirstAncestorOfClass("Model")
+		while actor and actor:GetAttribute("EntityKind") == nil do
+			actor = actor:FindFirstAncestorOfClass("Model")
+		end
+		local kind = if actor then actor:GetAttribute("EntityKind") else nil
+		if actor and (kind == "Hero" or kind == "Minion" or kind == "Summon") then
+			params:AddToFilter(actor)
+		else
+			return math.max(0, hit.Distance - .01)
+		end
+	end
+end
 function Service.Update(now: number)
 	for index = #pushes, 1, -1 do
 		local push = pushes[index]
@@ -23,17 +47,24 @@ function Service.Update(now: number)
 		end
 		while push.nextTick <= push.totalTicks and push.startedAt + push.nextTick * push.interval <= now do
 			local delta = (root.Position - origin.Position) * Vector3.new(1, 0, 1)
-			if delta.Magnitude > 0.001 then
-				local step = if push.nextTick * push.interval < push.switchAfter then push.first else push.second
-				local move = delta.Unit * Units.toStuds(step)
-				local params = RaycastParams.new(); params.FilterType = Enum.RaycastFilterType.Exclude
-				params.FilterDescendantsInstances = { push.caster, push.target }; params.RespectCanCollide = true
-				local hit = workspace:Blockcast(root.CFrame, root.Size, move, params)
-				if hit then move = move.Unit * math.max(0, hit.Distance - 0.01) end
-				push.target:PivotTo(push.target:GetPivot() + move)
-				if push.trail and push.nextTick * push.interval >= push.switchAfter then
-					-- Spin rate is original Roblox choreography, not a certified WC animation rate.
-					root.CFrame *= CFrame.Angles(0,math.pi*4*push.interval,0)
+			if delta.Magnitude > .001 then push.direction = delta.Unit end
+			local elapsed = push.nextTick * push.interval
+			local step = Units.toStuds(if elapsed < push.switchAfter then push.first else push.second)
+			if step > 0 then
+				local distance = clearDistance(root, push.direction * step, push.caster, push.target)
+				local pivot = push.target:GetPivot()
+				local humanoid = push.target:FindFirstChildOfClass("Humanoid")
+				local lift = 0
+				if humanoid and humanoid.Health <= 0 then
+					-- Dead lane troops have collision disabled and would fall through the floor mid-flight.
+					lift = push.height - pivot.Position.Y
+					root.AssemblyLinearVelocity = Vector3.zero
+				else
+					push.height = pivot.Position.Y
+				end
+				push.target:PivotTo(pivot + push.direction * distance + Vector3.yAxis * lift)
+				if push.trail and elapsed >= push.switchAfter then
+					root.CFrame *= CFrame.Angles(0, math.pi * 4 * push.interval, 0)
 					if push.nextTick % 6 == 0 then push.trail() end
 				end
 			end

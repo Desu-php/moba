@@ -6,6 +6,8 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.GameModeConfig)
 local Rules = require(Shared.Game.MatchState)
 local Roster = require(Shared.Game.MatchRoster)
+local Pacing = require(Shared.Game.MatchPacingRules)
+local Mode = require(script.Parent.GameModeService)
 local TeamService = {}
 local neutral: { [Model]: boolean } = setmetatable({}, { __mode = "k" })
 function TeamService.RegisterNeutral(model: Model) neutral[model] = true end
@@ -57,6 +59,30 @@ end
 function TeamService.LockRoster()
 	if roster then Roster.lock(roster) end
 end
+function TeamService.RequestHeroSpawn(player: Player)
+	if not TeamService.IsParticipant(player) then return end
+	player:SetAttribute("HeroSpawnReady", false)
+	if player.Character then player.Character:SetAttribute("CombatDisabled", true) end
+	pending[player] = workspace:GetServerTimeNow()
+end
+function TeamService.IsSpawnReady(player: Player): boolean
+	local model = player.Character
+	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
+	return pending[player] == nil and loading[player] == nil and player:GetAttribute("HeroSpawnReady") == true
+		and model ~= nil and model:GetAttribute("HeroId") == player:GetAttribute("HeroId") and humanoid ~= nil and humanoid.Health > 0
+end
+function TeamService.BeginCombat()
+	for _, player in Players:GetPlayers() do
+		local model = player.Character
+		if model and TeamService.IsParticipant(player) then
+			local root = model:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") and root:GetAttribute("LobbyFrozen") then
+				root.Anchored = false; root:SetAttribute("LobbyFrozen", nil)
+			end
+			model:SetAttribute("CombatDisabled", false)
+		end
+	end
+end
 local function syncCounts()
 	local current, members = state, roster
 	if not current or not members then return end
@@ -80,6 +106,8 @@ local function canSpawn(player: Player): boolean
 end
 local function characterAdded(player: Player, character: Model)
 	local current = state; if not current then return end
+	player:SetAttribute("HeroSpawnReady", false)
+	character:SetAttribute("CombatDisabled", true)
 	local epoch = loading[player] or current.roundId
 	character:SetAttribute("RoundId", epoch)
 	if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
@@ -102,9 +130,19 @@ local function characterAdded(player: Player, character: Model)
 		if epoch ~= current.roundId or not canSpawn(player) then invalidateCharacter(player); return end
 		local respawn = player.RespawnLocation
 		if respawn then character:PivotTo(respawn.CFrame + Vector3.new(0, 4, 0)) end
-		character:SetAttribute("CombatDisabled", false)
+		local frozen = Mode.RequiresHeroSelection() and current.phase ~= "InProgress"
+		if frozen then root.Anchored = true; root:SetAttribute("LobbyFrozen", true) end
+		character:SetAttribute("CombatDisabled", frozen)
+		player:SetAttribute("HeroSpawnReady", true)
+		player:SetAttribute("RespawnAt", nil)
 		deaths[player] = humanoid.Died:Connect(function()
-			if epoch == current.roundId and player.Character == character and canSpawn(player) then pending[player] = workspace:GetServerTimeNow() + Config.RespawnTime end
+			player:SetAttribute("HeroSpawnReady", false)
+			if epoch == current.roundId and player.Character == character and canSpawn(player) then
+				local now = workspace:GetServerTimeNow()
+				local elapsed = Pacing.elapsed(current.phase, current.startedAt, now)
+				pending[player] = now + Pacing.respawn(elapsed)
+				player:SetAttribute("RespawnAt", pending[player])
+			end
 		end)
 	end)
 end
@@ -139,6 +177,7 @@ local function add(player: Player)
 	if not connections[player] then connections[player] = {
 		player.CharacterAdded:Connect(function(character) characterAdded(player, character) end),
 		player.CharacterRemoving:Connect(function()
+			player:SetAttribute("HeroSpawnReady", false)
 			if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
 			if descendants[player] then descendants[player]:Disconnect(); descendants[player] = nil end
 		end),
@@ -155,6 +194,7 @@ end
 function TeamService.Finish()
 	table.clear(pending)
 	for _, player in Players:GetPlayers() do
+		player:SetAttribute("RespawnAt", nil)
 		local character = player.Character
 		if character then
 			character:SetAttribute("CombatDisabled", true)
@@ -167,11 +207,11 @@ function TeamService.Update(now: number)
 	local current = state; if not current then return end
 	-- Fill vacated lobby slots deterministically. A locked round accepts only its
 	-- original members on reconnect; new arrivals spectate for the remainder of this match.
-	if current.phase == "WaitingForPlayers" or current.phase == "Preparing" then
+	if current.phase == "WaitingForPlayers" or current.phase == "SelectingHeroes" or current.phase == "Preparing" then
 		local waiting = Players:GetPlayers()
 		table.sort(waiting, function(a: Player, b: Player) return a.UserId < b.UserId end)
 		for _, player in waiting do
-			if TeamService.Count() >= #current.order * Config.TeamCapacity then break end
+			if TeamService.Count() >= #current.order * Mode.TeamCapacity() then break end
 			if player:GetAttribute("Spectating") == true then add(player) end
 		end
 	end
@@ -197,12 +237,12 @@ function TeamService.Update(now: number)
 end
 function TeamService.Start(match: Rules.State, arena: Folder)
 	if state then return end; state = match; map = arena; resetRound = match.roundId
-	roster = Roster.new(match.order, Config.TeamCapacity)
+	roster = Roster.new(match.order, Mode.TeamCapacity())
 	Players.CharacterAutoLoads = false
 	for _, name in { "SurvivalHeroes", "SurvivalMinions" } do
 		if not Physics:IsCollisionGroupRegistered(name) then Physics:RegisterCollisionGroup(name) end
 	end
-	-- Lane units body-block heroes; summons keep their separate nonblocking group.
+	-- Lane units body-block heroes. SummonCollision configures pet and clone groups.
 	Physics:CollisionGroupSetCollidable("SurvivalHeroes", "SurvivalMinions", true)
 	for _, definition in Config.Teams do
 		local existing = Teams:FindFirstChild(definition.Id)
@@ -215,7 +255,7 @@ function TeamService.Start(match: Rules.State, arena: Folder)
 	Players.PlayerRemoving:Connect(function(player)
 		local wasAssigned = roster ~= nil and Roster.teamOf(roster, player.UserId) ~= nil
 		if roster then Roster.leave(roster, player.UserId) end
-		if wasAssigned and match.phase == "Preparing" then
+		if wasAssigned and (match.phase == "Preparing" or match.phase == "SelectingHeroes") then
 			match.phase = "WaitingForPlayers"; match.preparationEnds = 0
 		end
 		syncCounts()
@@ -230,11 +270,12 @@ end
 function TeamService.Reset(roundId: number)
 	local current = state; assert(current and current.roundId == roundId)
 	if roundId <= resetRound then return end; resetRound = roundId
-	table.clear(pending); roster = Roster.new(current.order, Config.TeamCapacity)
+	table.clear(pending); roster = Roster.new(current.order, Mode.TeamCapacity())
 	for _, team in current.teams do team.count = 0 end
 	local players = Players:GetPlayers()
 	table.sort(players, function(a: Player, b: Player) return a.UserId < b.UserId end)
 	for _, player in players do
+		player:SetAttribute("RespawnAt", nil)
 		if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
 		if descendants[player] then descendants[player]:Disconnect(); descendants[player] = nil end
 		local character = player.Character

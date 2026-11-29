@@ -75,7 +75,7 @@ local ok,err=xpcall(function()
  check("lane minion advances through all three towers",map.Towers[enemyTeam.."_Mid"].Humanoid.Health<=0 and map.Towers[enemyTeam.."_Mid_T2"].Humanoid.Health<=0)
  AI.Reset()
  local base=require(S.BaseService).Get(enemyTeam)
- check("other lanes still protect the base",Structures.Remaining(enemyTeam)==6 and Damage.Apply(c,base.humanoid,10)==0)
+ check("clearing mid exposes core with six side towers alive",Structures.Remaining(enemyTeam)==6 and Damage.Apply(c,base.humanoid,10)==10)
  local gold=Economy.GetGold(p);local destroyed=0
  for level=1,3 do for model,record in Structures.GetAll() do
   if record.teamId==enemyTeam and record.kind=="Tower" and model:GetAttribute("TowerTier")==level and Structures.Alive(record) then
@@ -84,9 +84,10 @@ local ok,err=xpcall(function()
   end
  end end
  check("six remaining towers pay bounty once",Economy.GetGold(p)==gold+destroyed*Config.TeamGold and destroyed==6)
- check("ninth tower opens the base",Structures.Remaining(enemyTeam)==0 and Damage.Apply(c,base.humanoid,10)==10)
+ check("core remains open after all towers fall",Structures.Remaining(enemyTeam)==0 and Damage.Apply(c,base.humanoid,10)==10)
  Towers.Reset(state.roundId+1)
  check("reset restores all eighteen towers",Structures.Remaining("Blue")==9 and Structures.Remaining("Red")==9)
+ check("reset restores core protection",not Structures.CanReceive(base.model))
  for _,t in Towers.GetAll() do
   local level=t.structure.model:GetAttribute("TowerTier")
   check("reset preserves tier "..level.." health",t.structure.humanoid.Health==Config.Health*Config.Tiers[level].HealthMultiplier)

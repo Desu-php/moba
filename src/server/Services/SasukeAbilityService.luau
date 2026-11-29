@@ -3,10 +3,13 @@
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
+local SimpleKit=require(Shared.Abilities.SimpleAbilityKit)
 local D=require(Shared.Abilities.SasukeDefinitions)
+local FireRules=require(Shared.Abilities.SasukeFireRules)
 local Presentation=require(Shared.Abilities.SasukePresentation)
 local Fire=require(script.Parent.SasukeFireService)
 local Advanced=require(script.Parent.SasukeAdvancedService)
+local Enton=require(script.Parent.SasukeEntonService)
 local Rules=require(Shared.Abilities.SasukeRules)
 local Units=require(Shared.Abilities.WorldUnits)
 local Stats=require(script.Parent.CharacterStatsService)
@@ -16,6 +19,14 @@ local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
 local Combat=require(script.Parent.CombatService)
 local Service={Visual=Instance.new("BindableEvent")}
+local castClips: {[string]: string} = {
+ Chidori="Chidori", SusanooChidori="Chidori", ChidoriKatana="Chidori",
+ ChidoriEiso="ChidoriEiso", ChidoriNagashi="ChidoriNagashi", SasukeFireball="SasukeFireball",
+ PhoenixFlowers="PhoenixFlowers", Kirin="Kirin", Amaterasu="Amaterasu", AmaterasuWall="Amaterasu",
+ Enton="Enton", EntonMagatama="EntonMagatama", EntonPull="EntonPull", SasukeGenjutsu="SasukeGenjutsu",
+ Susanoo="Susanoo", CompleteSusanoo="CompleteSusanoo", SusanooTriple="SusanooTriple",
+ IndraArrow="IndraArrow", Aoda="Aoda", Amenotejikara="Amenotejikara",
+}
 local sessions:{[Player]:any}={}
 local actors:{[Model]:Humanoid}={}
 local areas:{any}={}
@@ -33,7 +44,7 @@ end
 local function session(player:Player):any
  local s=sessions[player]
  if not s or s.model~=player.Character then
-  s={player=player,model=player.Character,ready={},mode=0,form=0,formUntil=0,held=false,heldUntil=0,readyAt=0,variant="Chidori",kirinAt=0,kirinUntil=0,kirinDamage=0,boosts=0,spheres={},sphereUntil=0,beasts=0,absorbed={},garuda=false,katanaUntil=0,nextTick=clock(),used={},pendingUntil=0}
+  s={player=player,model=player.Character,ready={},mode=0,form=0,formUntil=0,held=false,heldUntil=0,readyAt=0,variant="Chidori",kirinAt=0,kirinUntil=0,kirinDamage=0,boosts=0,spheres={},sphereUntil=0,beasts=0,absorbed={},katanaUntil=0,nextTick=clock(),used={},pendingUntil=0}
   sessions[player]=s
  end
  return s
@@ -41,10 +52,13 @@ end
 function Service.Ready(player:Player):{[string]:number} local s=sessions[player];return if s then s.ready else {} end
 local function publish(s:any)
  local m=s.model;if not m or not m.Parent then return end
- m:SetAttribute("SasukeMode",s.mode);m:SetAttribute("SusanooForm",s.form)
+ local aoda=require(script.Parent.SasukeSummonService).Get(m)
+ m:SetAttribute("AodaActive",aoda~=nil);m:SetAttribute("AodaRank",if aoda then aoda.rank else 0)
+ m:SetAttribute("SasukeMode",s.mode);m:SetAttribute("SusanooForm",s.form);m:SetAttribute("SusanooUntil",s.formUntil)
  m:SetAttribute("ChidoriHeld",s.held);m:SetAttribute("ChidoriReadyAt",s.readyAt);m:SetAttribute("ChidoriVariant",s.variant)
+ m:SetAttribute("NagashiUntil",s.nagashiUntil or 0)
  m:SetAttribute("KirinReadyAt",s.kirinAt);m:SetAttribute("KirinUntil",s.kirinUntil)
- m:SetAttribute("ChibakuCount",#s.spheres);m:SetAttribute("SasukeBijuu",s.beasts);m:SetAttribute("GarudaActive",s.garuda)
+ m:SetAttribute("ChibakuCount",#s.spheres);m:SetAttribute("SasukeBijuu",s.beasts)
  m:SetAttribute("SasukeCastUntil",s.pendingUntil);m:SetAttribute("AmenotejikaraSelectingUntil",if s.amenoTarget then s.amenoUntil else 0)
  for id in D.Spells do
   local summon=if id=="AodaBind" or id=="AodaGuardSelf" then require(script.Parent.SasukeSummonService).Get(m) else nil
@@ -52,6 +66,16 @@ local function publish(s:any)
  end
 end
 local function form(s:any,value:number,untilAt:number)
+ if (s.form>=3)~=(value>=3) then
+  Enton.Cancel(s)
+  s.held=false;s.variant="Chidori";s.readyAt=0;s.heldUntil=0
+  s.kirinAt=0;s.kirinUntil=0;s.kirinDamage=0
+  if s.technique and s.technique.id=="KirinPrepare" then
+   s.technique=nil;s.pendingUntil=0;s.model:SetAttribute("SasukeCastPoseUntil",0)
+   emit(s,"KirinPrepareEnd",s.model:GetPivot().Position,0,.1)
+  end
+  Advanced.Cancel(s)
+ end
  if s.form~=value then s.model:SetAttribute("SusanooFormAt",clock()) end
  s.form=value;s.formUntil=untilAt
  local stats=Stats.Get(s.player)
@@ -59,19 +83,18 @@ local function form(s:any,value:number,untilAt:number)
  local f=Fighters.GetOrCreate(s.model);if f then Fighters.SetAttackProfile(f,if value>=3 then "SasukeSusanoo" else "Sasuke") end
  publish(s)
 end
-local Enton=require(script.Parent.SasukeEntonService)
 local Summons=require(script.Parent.SasukeSummonService)
 local function off(s:any)
  Enton.Cancel(s);s.amaterasuComboUntil=0
  Advanced.Cancel(s);s.amenoTarget=nil;s.amenoBonusUntil=0
  Fire.Cancel(s,clock());s.model:SetAttribute("AmaterasuCoatingUntil",0)
  if s.blackArea then s.blackArea.controlUntil=0 end;s.model:SetAttribute("AmaterasuControlUntil",0)
- s.mode=0;s.garuda=false;s.model:SetAttribute("GarudaActive",false);s.held=false;s.spheres={};s.sphereGoal=nil
- s.technique=nil;s.pendingUntil=0
- local f=Fighters.Get(s.model);if f then Fighters.LockCast(f,0) end
+ s.mode=0;s.held=false;s.spheres={};s.sphereGoal=nil
+ if s.technique and s.technique.id=="KirinPrepare" then s.kirinAt=0;s.kirinUntil=0;emit(s,"KirinPrepareEnd",s.model:GetPivot().Position,0,.1) end
+ s.technique=nil;s.pendingUntil=s.nagashiUntil or 0
+ local f=Fighters.Get(s.model);if f then Fighters.LockCast(f,s.pendingUntil) end
  emit(s,"ChibakuEnd",s.model:GetPivot().Position,0,.1)
- local humanoid=s.model:FindFirstChildOfClass("Humanoid");if humanoid and s.groundHip then humanoid.HipHeight=s.groundHip end
- Stats.SetLayer(s.model,"SasukeFlight",nil);form(s,0,0)
+ form(s,0,0)
 end
 local function hurt(s:any,target:Model,amount:number,stun:number?):number
  local h=actors[target] or target:FindFirstChildOfClass("Humanoid");if not h then return 0 end
@@ -125,27 +148,38 @@ local function projectile(s:any,id:string,point:Vector3,speed:number,radius:numb
  table.insert(shots,{serial=shotSerial,s=s,id=id,point=from,finish=endPoint,direction=direction.Unit,remaining=distance,speed=speed,radius=radius,damage=amount,burn=burn,stun=stun,single=id=="ChidoriSenbon"})
  emit(s,"Projectile",from,radius,distance/speed,{finish=endPoint,spell=id,serial=shotSerial})
 end
-Fire.Configure({emit=emit,hurt=hurt,canDamage=Damage.CanDamage,actors=actors,terrain=terrain,root=root,valid=valid,resource=Resource.Get,fighter=Fighters.GetOrCreate})
+Fire.Configure({emit=emit,hurt=hurt,canDamage=Damage.CanDamage,canBurn=Damage.CanAmaterasuDamage,
+ validBurn=function(s:any):boolean return s.model==s.player.Character and Damage.CanAmaterasuSource(s.model) end,
+ burn=function(s:any,target:Model,amount:number):number local h=target:FindFirstChildOfClass("Humanoid");return if h then Damage.Apply(s.model,h,amount,"Amaterasu") else 0 end,actors=actors,terrain=terrain,root=root,valid=valid,resource=Resource.Get,fighter=Fighters.GetOrCreate})
 Advanced.Configure({emit=emit,hurt=hurt,canDamage=Damage.CanDamage,actors=actors,terrain=terrain,root=root,valid=valid,stats=Stats.Get,fighter=Fighters.GetOrCreate,lease=Fighters.LeaseNetworkOwnership,lock=Fighters.LockCast})
 Enton.Configure({emit=emit,hurt=hurt,canDamage=Damage.CanDamage,actors=actors,terrain=terrain,root=root,valid=valid,fire=Fire,fighter=Fighters.GetOrCreate,lease=Fighters.LeaseNetworkOwnership,lock=Fighters.LockCast})
 function Service.TryCast(player:Player,id:string,_request:number,now:number,target:any):(boolean,string)
  local d=D.Spells[id];local profile=Progress.Get(player);local r=if player.Character then root(player.Character) else nil
  if not d or not profile or not r or player:GetAttribute("HeroId")~="Sasuke" then return false,"Unavailable" end
- local s=session(player);local pool=Resource.Get(player);if not pool or not valid(s) then return false,"Unavailable" end
+ local s=session(player);if not SimpleKit.allowed("Sasuke",id,s.form) then return false,"Недоступно в этой форме" end
+ local pool=Resource.Get(player);if not pool or not valid(s) then return false,"Unavailable" end
+ if id=="ChidoriNagashi" and s.nagashiUntil and s.nagashiUntil>now then
+  s.nagashiUntil=nil;s.nagashiTick=nil;s.pendingUntil=0
+  Stats.SetLayer(s.model,"SasukeNagashi",nil)
+  s.model:SetAttribute("SasukeCastPoseUntil",now)
+  local fighter=Fighters.Get(s.model);if fighter then Fighters.LockCast(fighter,0) end
+  emit(s,"NagashiEnd",r.Position,0,.1);publish(s);return true,"Cancelled"
+ end
  local f=Fighters.GetOrCreate(s.model);if not f or f.logic.mode=="Stunned" or (f.sleep and f.sleep.active) then return false,"Контроль" end
+ if id=="KirinPrepare" and f.logic.mode=="Attacking" then return false,"Завершите текущую атаку" end
  local rank=profile.Learned[d.line] or 0
- local reason=Rules.reason(id,{rank=rank,mode=s.mode,held=s.held,readyAt=s.readyAt,now=now,form=s.form,kirinAt=s.kirinAt,kirinUntil=s.kirinUntil,spheres=#s.spheres,beasts=s.beasts,garuda=s.garuda})
+ local reason=Rules.reason(id,{rank=rank,mode=s.mode,held=s.held,readyAt=s.readyAt,now=now,form=s.form,kirinAt=s.kirinAt,kirinUntil=s.kirinUntil,spheres=#s.spheres,beasts=s.beasts})
  if reason then return false,reason end
  if id=="AodaBind" or id=="AodaGuardSelf" then
   local chosen=if id=="AodaGuardSelf" then s.model else target
   if typeof(chosen)~="Instance" or not (chosen :: Instance):IsA("Model") then return false,"Выберите союзника или врага" end
   return Summons.Command(s.model,chosen :: Model,now)
  end
- if s.pendingUntil>now and id~="KirinBoost" and id~="SasukeModeOff" then return false,"Подготовка" end
+ if s.pendingUntil>now and id~="KirinBoost" and id~="SasukeModeOff" and id~="SusanooEnd" then return false,"Подготовка" end
  local steering=id=="Amaterasu" and s.blackArea and now<s.blackArea.controlUntil
  local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  local secondAmeno=id=="Amenotejikara" and s.amenoTarget~=nil and s.amenoUntil>now
- local toggle=(id=="Sharingan" and s.mode>0) or (id=="Garuda" and s.garuda) or (id=="SusanooRibs" and s.form==1)
+ local toggle=(id=="Sharingan" and s.mode>0) or (id=="SusanooRibs" and s.form==1)
  local key=D.cooldownKey(id)
  if not noCD and not steering and not secondAmeno and not toggle and (s.ready[key] or 0)>now then return false,"Способность восстанавливается" end
  if s.used[id] then return false,"Один раз за форму" end
@@ -160,7 +194,6 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   if point.X~=point.X or point.Y~=point.Y or point.Z~=point.Z or (point-r.Position).Magnitude>range+1 then return false,"Слишком далеко" end
  end
  if steering then Fire.Steer(s,point,now);return true,"Cast" end
- if id=="Kirin" and victim then local kind=(victim :: Model):GetAttribute("EntityKind");if kind=="Tower" or kind=="Core" or kind=="Structure" then return false,"Выберите бойца" end end
  local teleport:CFrame?=nil;local swapOther:CFrame?=nil
  if id=="Amenotejikara" then
   if secondAmeno and victim then
@@ -175,10 +208,6 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
    teleport=destination(s,point);if not teleport then return false,"Нет свободной поверхности" end
   end
  end
- if id=="Garuda" and not s.garuda then
-  if profile.Level<13 then return false,"Гаруда доступна с 13 уровня" end
-  if s.mode>0 or s.held then return false,"Завершите додзюцу и Чидори перед полётом" end
- end
  if id=="ChidoriEiso" and workspace:Raycast(r.Position,point-r.Position,terrain(s)) then return false,"Цель за препятствием" end
  if id=="ChakraAbsorb" then return false,"В этой версии поля боя нет источников чакры хвостатых" end
  if id=="PerfectSusanoo" then return false,"Сначала нужен источник чакры хвостатого" end
@@ -190,8 +219,9 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  if not secondAmeno then s.ready[key]=now+(if noCD then 0 else D.cooldown(id,rank)) end
  local stats=Stats.Get(player);local agi,level,strength=stats.Agility,stats.Level,stats.Strength
  local radius=Units.toStuds(d.radius)
- if id=="SasukeModeOff" then off(s)
- elseif id=="Sharingan" then if s.mode>0 then off(s) else s.mode=1 end
+ if id=="SusanooEnd" then form(s,0,0)
+ elseif id=="SasukeModeOff" then off(s)
+ elseif id=="Sharingan" then if s.mode>0 then off(s) else s.mode=SimpleKit.eyeMode(rank) end
  elseif id=="Mangekyo" then s.mode=if s.mode>=2 then 1 elseif rank==5 then 3 else 2;if s.mode==1 then form(s,0,0) end
  elseif id=="SusanooRibs" then form(s,if s.form==1 then 0 else 1,0)
  elseif id=="Susanoo" then form(s,2,now+30)
@@ -203,6 +233,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  elseif id=="ChidoriKatana" then s.katanaUntil=now+20;s.model:SetAttribute("SasukeKatanaUntil",s.katanaUntil);Stats.RecalculateStats(player);emit(s,"Katana",r.Position,1,20)
  elseif id=="ChidoriNagashi" then
   Stats.SetLayer(s.model,"SasukeNagashi",{health=0,armor=100,attack=0,speed=0});s.nagashiUntil=now+4
+  s.pendingUntil=s.nagashiUntil;Fighters.LockCast(f,s.nagashiUntil)
   s.nagashiTick=now+.05;emit(s,"Nagashi",r.Position,radius,4,{follow=true})
  elseif id=="ChidoriSenbon" then
   s.held=false;local delta=(point-r.Position)*Vector3.new(1,0,1);local aim=if delta.Magnitude>.01 then CFrame.lookAt(r.Position,r.Position+delta) else r.CFrame
@@ -218,15 +249,21 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   Fighters.LockCast(f,s.pendingUntil)
   emit(s,"Charge",r.Position,1,.75)
  elseif id=="SasukeFireball" or id=="PhoenixFlowers" then Fire.Cast(s,id,point,rank,agi,now)
- elseif id=="KirinPrepare" then s.kirinAt=now+4.5;s.kirinUntil=now+19.5;s.kirinDamage=100+30*level+3*strength;s.boosts=0;emit(s,"KirinPrepare",r.Position,4,4.5)
+ elseif id=="KirinPrepare" then
+  s.kirinAt=now+FireRules.KirinPreparation;s.kirinUntil=s.kirinAt+FireRules.KirinWindow
+  s.kirinDamage=100+30*level+3*strength;s.boosts=0;s.pendingUntil=s.kirinAt
+  s.ready[D.cooldownKey("SasukeFireball")]=math.max(s.ready[D.cooldownKey("SasukeFireball")] or 0,now+(if noCD then 0 else D.cooldown("SasukeFireball",rank)))
+  s.technique={id=id,readyAt=s.kirinAt,life=s.model:GetAttribute("LifeId"),round=s.model:GetAttribute("RoundId")}
+  -- Preparation blocks attacks through pendingUntil, but preserves locomotion.
+  emit(s,"KirinPrepare",r.Position,4,FireRules.KirinPreparation)
  elseif id=="KirinBoost" then s.boosts+=1;s.kirinDamage+=100+strength;emit(s,"KirinPrepare",r.Position,4,1)
  elseif id=="Kirin" then
-  local amount=s.kirinDamage;s.kirinUntil=0;Advanced.Kirin(s,victim :: Model,amount,now)
+  local amount=s.kirinDamage;s.kirinUntil=0;Advanced.Kirin(s,point,amount,now)
  elseif id=="Amaterasu" then
-  Fire.Area(s,point,radius,800+5*agi,now,false,true);s.amaterasuComboUntil=now+1;s.amaterasuPoint=point
+  Fire.Area(s,point,radius,FireRules.blackDamage(agi),now,false,true);s.amaterasuComboUntil=now+1;s.amaterasuPoint=point
   s.model:SetAttribute("EntonComboUntil",now+1)
  elseif id=="AmaterasuWall" then
-  if s.form==1 then Fire.Coat(s,now) else Fire.Area(s,point,radius,800+5*agi,now,true) end
+  if s.form==1 then Fire.Coat(s,now) else Fire.Area(s,point,radius,FireRules.blackDamage(agi),now,true) end
  elseif id=="EntonMagatama" then Enton.Cast(s,point,agi,now,true)
  elseif id=="Enton" then
   Enton.Cast(s,point,agi,now)
@@ -265,26 +302,35 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   local points=s.spheres;s.spheres={};s.sphereGoal=nil;emit(s,"ChibakuDrop",r.Position,radius,.9,{points=points})
   later(s,.9,function() local seen={};for _,p in points do inArea(s,p,radius,400+3*agi,nil,seen);emit(s,"ChibakuImpact",p,radius,.6) end end)
  elseif id=="Aoda" then
-  local ok=require(script.Parent.SasukeSummonService).Spawn(s.model,player,rank,point)
+  local ok=require(script.Parent.SasukeSummonService).Spawn(s.model,player,rank,point,Service.Visual,function()
+   return sessions[player]==s and valid(s)
+  end)
   if not ok then pool.pool.mana+=cost;s.ready[key]=now;return false,"Нет места для призыва" end
-  emit(s,"Summon",point,3,.7)
- elseif id=="Garuda" then
-  s.garuda=not s.garuda;local humanoid=s.model:FindFirstChildOfClass("Humanoid");if humanoid then s.groundHip=s.groundHip or humanoid.HipHeight;humanoid.HipHeight=s.groundHip+(if s.garuda then 4 else 0) end
-  s.model:SetAttribute("GarudaActive",s.garuda);Stats.SetLayer(s.model,"SasukeFlight",nil);Stats.RecalculateStats(player)
-  emit(s,"Summon",r.Position,3,.7)
+  s.pendingUntil=s.model:GetAttribute("SummonGestureUntil")
  elseif id=="SusanooTriple" or id=="IndraArrow" then
-  s.used[id]=true;local amount=if id=="SusanooTriple" then 600+3*agi elseif s.beasts>=7 then 800+5*agi else 700+4*agi
+  s.used[id]=true;local amount=if id=="SusanooTriple" then 600+3*agi elseif s.beasts>=7 then FireRules.blackDamage(agi) else 700+4*agi
   s.pendingUntil=now+1.5;emit(s,"KirinWarning",point,radius,1.5)
   later(s,1.5,function() projectile(s,id,point,Units.toStuds(750),radius,amount) end)
  end
  local duration=Presentation.Casts[id]
  if s.enton then duration=(s.pendingUntil :: number)-now end
  if duration then s.model:SetAttribute("SasukeCastPose",id);s.model:SetAttribute("SasukeCastPoseAt",now);s.model:SetAttribute("SasukeCastPoseUntil",now+duration) end
+ local clip = castClips[id]
+ if id=="Sharingan" and not toggle then
+  clip = if s.mode>=2 then "Mangekyo" else "Sharingan"
+ elseif id=="Mangekyo" and s.mode>=2 then
+  clip = "Mangekyo"
+ end
+ if clip and (id~="Amenotejikara" or not s.amenoTarget) then
+  Service.Visual:Fire({kind="HeroCastAudio", character=s.model, clip=clip})
+ elseif not clip and not toggle then
+  Service.Visual:Fire({kind="HeroCastSound", character=s.model, id=id})
+ end
  publish(s);return true,"Cast"
 end
 function Service.Reset()
  Fire.Reset();Advanced.Reset();Enton.Reset()
- for _,s in sessions do if s.model and s.model.Parent then off(s) end end
+ for _,s in sessions do if s.model and s.model.Parent then s.nagashiUntil=nil;Stats.SetLayer(s.model,"SasukeNagashi",nil);off(s) end end
  table.clear(sessions);table.clear(areas);table.clear(shots)
  require(script.Parent.SasukeSummonService).Reset()
 end
@@ -292,13 +338,18 @@ function Service.Update(now:number)
  local slowed:{[Model]:boolean}={}
  for player,s in sessions do
   if not valid(s) then
-   if s.model and s.model.Parent then off(s);Stats.SetLayer(s.model,"SasukeKatana",nil);Stats.SetLayer(s.model,"SasukeNagashi",nil) end
+   if s.model and s.model.Parent then s.nagashiUntil=nil;off(s);Stats.SetLayer(s.model,"SasukeKatana",nil);Stats.SetLayer(s.model,"SasukeNagashi",nil) end
    sessions[player]=nil;continue
   end
   local dt=math.clamp(now-s.nextTick,0,.5);s.nextTick=now
   local pool=Resource.Get(player)
+  if s.mode>0 then
+   local profile=Progress.Get(s.player)
+   s.mode=SimpleKit.eyeMode(if profile then profile.Learned.SasukeEyes or 0 else 0)
+   if s.mode==0 then off(s) end
+  end
   if pool then
-   local drain=(if s.mode>0 then 10 else 0)+(if s.mode>=2 then 2 else 0)+(if s.form==1 then 4 else 0)+(if s.garuda then pool.pool.maximum*.017 else 0)
+   local drain=(if s.mode>0 then 10 else 0)+(if s.mode>=2 then 2 else 0)+(if s.form==1 then 4 else 0)
    pool.pool.mana=math.max(0,pool.pool.mana-drain*dt)
    if pool.pool.mana<=0 and drain>0 then off(s) end
   end
@@ -310,7 +361,10 @@ function Service.Update(now:number)
    local f=Fighters.Get(s.model)
    if not f or f.logic.mode=="Stunned" or (f.sleep and f.sleep.active) or cast.life~=s.model:GetAttribute("LifeId") or cast.round~=s.model:GetAttribute("RoundId") then
     s.technique=nil;s.pendingUntil=0;if f then Fighters.LockCast(f,0) end
+    if cast.id=="KirinPrepare" then s.kirinAt=0;s.kirinUntil=0;s.model:SetAttribute("SasukeCastPoseUntil",now);emit(s,"KirinPrepareEnd",s.model:GetPivot().Position,0,.1) end
     if cast.id=="ChibakuTensei" then s.spheres={};s.sphereGoal=nil;emit(s,"ChibakuEnd",cast.origin,0,.1) end
+   elseif cast.id=="KirinPrepare" and now>=cast.readyAt then
+    s.technique=nil;s.pendingUntil=0
    elseif cast.id=="CompleteSusanoo" and now>=cast.readyAt then
     s.technique=nil;if s.mode>=2 then form(s,3,now+30);s.used={} end
    elseif cast.id=="ChidoriEiso" and now>=cast.hitAt then
@@ -423,15 +477,15 @@ function Service.Start()
     direction=if direction.Magnitude>.01 then direction.Unit else s.model:GetPivot().LookVector
     target:SetAttribute("ChidoriHitAt",now);target:SetAttribute("ChidoriHitDirection",direction)
     publish(s);emit(s,"ChidoriHit",target:GetPivot().Position,2,.55,{direction=direction,target=target,variant=variant})
-    if variant=="AmaterasuChidori" then Fire.Ignite(s,target,800+5*stats.Agility,now) end
+    if variant=="AmaterasuChidori" then Fire.Ignite(s,target,FireRules.blackDamage(stats.Agility),now) end
    end
    return true
   end
   return false
- end,function(f) local s=if f.player then sessions[f.player] else nil;return not s or (not s.garuda and s.pendingUntil<=clock() and (not s.held or clock()>=s.readyAt)) end)
+ end,function(f) local s=if f.player then sessions[f.player] else nil;return not s or (s.pendingUntil<=clock() and (not s.held or clock()>=s.readyAt)) end)
  Damage.AttackAttempt.Event:Connect(function(attacker:Model,target:Model)
   local p=Players:GetPlayerFromCharacter(target);local s=if p then sessions[p] else nil
-  if p and s and s.form==1 and ((s.model:GetAttribute("AmaterasuCoatingUntil") or 0) :: number)>clock() then Fire.Ignite(s,attacker,800+5*Stats.Get(p).Agility,clock()) end
+  if p and s and s.form==1 and ((s.model:GetAttribute("AmaterasuCoatingUntil") or 0) :: number)>clock() then Fire.Ignite(s,attacker,FireRules.blackDamage(Stats.Get(p).Agility),clock()) end
  end)
  Damage.RegisterIncoming("Sasuke",function(target:Model,amount:number,kind:string?):number
   local p=Players:GetPlayerFromCharacter(target);local s=if p then sessions[p] else nil

@@ -19,6 +19,9 @@ local s={model=caster,player={},pendingUntil=0}
 Fire.Configure({actors=actors,root=function(m) return m:FindFirstChild("HumanoidRootPart") end,
  canDamage=function(a,b) return a:GetAttribute("Team")~=b:GetAttribute("Team") end,
  valid=function(state) return state.model.Parent~=nil end,
+ validBurn=function(state) return state.model.Parent~=nil end,
+ canBurn=function(_,target) return target:GetAttribute("EntityKind")~="Tower" and target.Parent~=nil and target.Humanoid.Health>0 and not target:FindFirstChildOfClass("ForceField") end,
+ burn=function(_,target,amount) damage[target]=(damage[target] or 0)+amount end,
  resource=function() return pool end,fighter=function() return {logic={mode=if stunned then "Stunned" else "Idle"}} end,
  terrain=function() local p=RaycastParams.new();p.FilterType=Enum.RaycastFilterType.Include;p.FilterDescendantsInstances={obstacles};return p end,
  hurt=function(_,target,amount) damage[target]=(damage[target] or 0)+amount end,
@@ -66,6 +69,26 @@ local ok,result=xpcall(function()
  check(not damage[caster],"coating prevents black burn")
  reset();now=90;Fire.Magatama(s,origin-Vector3.zAxis*60,10,now)
  check(#events==8,"eight magatama projectiles")
+ reset();now=100
+ local F=require(game.ReplicatedStorage.Shared.Abilities.SasukeFireRules)
+ enemy:PivotTo(CFrame.new(origin-Vector3.zAxis*16));ally:PivotTo(CFrame.new(origin-Vector3.zAxis*8));tower:PivotTo(ally:GetPivot())
+ Fire.Area(s,enemy.PrimaryPart.Position,1,F.blackDamage(50),now)
+ Fire.Update(now);now=100.25;Fire.Update(now)
+ check(damage[enemy]>0 and not damage[ally] and not damage[caster],"first victim burns before spread ticks")
+ now=100.5;Fire.Update(now)
+ check(damage[ally]>0 and not damage[caster],"unit-to-ally spread outside original area")
+ now=100.75;Fire.Update(now)
+ check(damage[caster]>0 and not damage[tower],"ally-to-caster chain, structures excluded")
+ local burnEvents=0;for _,e in events do if e.id=="BlackBurn" then burnEvents+=1 end end
+ check(burnEvents==3,"nearby burning units do not stack or refresh infection")
+ Fire.Extinguish(origin,30);local beforeAlly=damage[ally];local beforeCaster=damage[caster]
+ now=101;Fire.Update(now)
+ check(damage[ally]==beforeAlly and damage[caster]==beforeCaster,"extinguish stops ally and self burns")
+ reset();now=110;enemy:PivotTo(CFrame.new(origin+Vector3.xAxis*100))
+ Fire.Ignite(s,enemy,F.blackDamage(50),now);now=120;Fire.Update(now)
+ check(math.abs(damage[enemy]-1060)<.001,"exact JASS 40 ticks of 20 + 0.13 AGI")
+ local total=damage[enemy];now=121;Fire.Update(now)
+ check(damage[enemy]==total,"ten-second burn expires")
  return "PASS "..checks.." Sasuke fire engine checks"
 end,debug.traceback)
 Fire.Reset();fixture:Destroy();module:Destroy()

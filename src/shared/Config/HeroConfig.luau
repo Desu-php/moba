@@ -2,9 +2,15 @@
 export type Hero = { Name: string, Profile: string, Abilities: { string } }
 local heroes: { [string]: Hero } = {
 	OrangeNinja = { Name = "Наруто · базовый прототип", Profile = "OrangeNinja",
-		Abilities = { "MeditationCast", "RasenshurikenThrow", "RikudoHY", "RikudoHZ", "Odama", "Rasenshuriken", "Rasengan", "ShadowClones", "Gamakichi", "SageMode", "KCM", "KcmDash", "KcmCancel", "KuramaConvert", "KuramaForm", "CloneCommand", "GamakichiOil", "GamakichiChop", "MeditationToggle", "MeditationRecall" } },
+		Abilities = { "SageRasenganStrike", "ChoOdama", "SageRasenshuriken", "RasenRenShuriken", "PlanetaryRasengan", "RasenRangan", "RasenKyugan", "RasenRampage", "MeditationCast", "RasenshurikenThrow", "RikudoHY", "RikudoHZ", "Odama", "Rasenshuriken", "Rasengan", "ShadowClones", "Gamakichi", "SageMode", "KCM", "KcmDash", "KcmCancel", "KuramaConvert", "KuramaForm", "KuramaBomb", "CloneCommand", "GamakichiOil", "GamakichiChop", "MeditationToggle", "MeditationRecall" } },
 }
 local sasuke = {}
+for id in require("../Abilities/NarutoExtraCatalog") do table.insert(heroes.OrangeNinja.Abilities,id) end
+table.insert(heroes.OrangeNinja.Abilities,"ShadowSleep")
 for id in require("../Abilities/SasukeDefinitions").Spells do table.insert(sasuke,id) end
 heroes.Sasuke = {Name="Саске Учиха",Profile="Sasuke",Abilities=sasuke}
+local nagato = {}
+for _, spell in require("../Abilities/NagatoDefinitions").Spells do table.insert(nagato, spell.id) end
+heroes.Nagato = {Name="Нагато Узумаки", Profile="Nagato", Abilities=nagato}
+heroes.Kakashi = {Name="Какаши Хатаке", Profile="Kakashi", Abilities=require("../Abilities/KakashiDefinitions").Ids}
 return table.freeze({ DefaultHero = "OrangeNinja", Heroes = heroes, AppearanceVersion = 1 })

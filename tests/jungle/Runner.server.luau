@@ -2,6 +2,7 @@
 assert(game:GetService("RunService"):IsStudio())
 local Players = game:GetService("Players")
 local Replicated = game:GetService("ReplicatedStorage")
+local Shared = Replicated:WaitForChild("Shared")
 local services = game:GetService("ServerScriptService"):WaitForChild("Server"):WaitForChild("Services")
 local Match = require(services.MatchService)
 local Jungle = require(services.JungleService)
@@ -90,10 +91,14 @@ local ok, failure = xpcall(function()
 	end)
 	local totalKills=profile.TotalKills
 	local xp, minions = profile.CurrentXP, profile.TotalMinionKills
+	local xpRules = require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig), {})
+	for level = 1, profile.Level - 1 do xp += xpRules.required(level) end
 	check("confirmed lethal damage", Damage.Apply(blue.Character :: Model,humanoid,9999)>0)
 	waitFor(function() return Economy.GetGold(blue)>=gold+35 end,2,"neutral bounty")
 	check("neutral kill grants gold without hero kill", Economy.GetGold(blue)>=gold+35 and profile.TotalKills==totalKills)
-	check("neutral grants XP and minion credit", profile.CurrentXP==xp+50 and profile.TotalMinionKills==minions+1)
+	local earnedXP = profile.CurrentXP
+	for level = 1, profile.Level - 1 do earnedXP += xpRules.required(level) end
+	check("neutral grants XP and minion credit", earnedXP==xp+require(Shared.Config.ProgressionConfig).MinionRewards.Jungle.XP and profile.TotalMinionKills==minions+1)
 	check("repeat corpse damage cannot pay twice", Damage.Apply(blue.Character :: Model,humanoid,9999)==0)
 	task.wait(0.1); check("exact single bounty excluding passive gold", killGold==35)
 	move(blue,Vector3.new(-145,36,10))

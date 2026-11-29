@@ -41,4 +41,33 @@ function KnockbackService.Apply(attacker: BasePart, target: BasePart, profile: C
 	target:ApplyImpulse((desired - current) * mass)
 end
 
+-- A short authored displacement makes the finisher readable even when a Humanoid
+-- immediately brakes a horizontal impulse. It never locks the defender's inputs.
+local kicks: {[BasePart]: number} = setmetatable({}, {__mode = "k"})
+function KnockbackService.Kick(attacker: Model, target: BasePart, facing: Vector3, valid: () -> boolean)
+	local model = target.Parent
+	if not model or not model:IsA("Model") or target.Anchored then return end
+	local token = (kicks[target] or 0) + 1
+	kicks[target] = token
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = {attacker, model}
+	params.RespectCanCollide = true
+	params.CollisionGroup = target.CollisionGroup
+	local elapsed = 0
+	task.spawn(function()
+		while elapsed < .14 do
+			local dt = game:GetService("RunService").Heartbeat:Wait()
+			if kicks[target] ~= token or not target.Parent or target.Anchored or not valid() then break end
+			local progress = math.min(.14, elapsed + dt)
+			local distance = 2.8 * ((1-elapsed/.14)^2 - (1-progress/.14)^2)
+			local wall = Workspace:Blockcast(target.CFrame, target.Size, facing * distance, params)
+			if wall then distance = math.max(0, wall.Distance - .08) end
+			model:PivotTo(model:GetPivot() + facing * distance)
+			if wall then break end
+			elapsed = progress
+		end
+		if kicks[target] == token then kicks[target] = nil end
+	end)
+end
+
 return KnockbackService

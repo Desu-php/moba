@@ -7,6 +7,8 @@ local AI = require(script.Parent.MinionAIService)
 local Factory = require(script.Parent.MinionFactory)
 local Teams = require(script.Parent.TeamService)
 local Builder = require(script.Parent.MapBuilder)
+local Structures = require(script.Parent.StructureService)
+local Pacing = require(Shared.Game.MatchPacingRules)
 local Spawner = {}
 local map: Folder? = nil
 local container: Folder? = nil
@@ -22,10 +24,19 @@ function Spawner.Start(arena: Folder)
 end
 function Spawner.Spawn(teamId: string, lane: string, kind: string, slot: number): Model?
 	local arena, parent = map, container
-	if not arena or not parent or not Teams.IsActive(teamId) or AI.GetCount() >= Config.MaxActiveNPCs then return nil end
+	if not arena or not parent or not Teams.IsActive(teamId) then return nil end
 	local state = Teams.GetState(); if not state or state.phase ~= "InProgress" then return nil end
+	local elapsed = Pacing.elapsed(state.phase, state.startedAt, workspace:GetServerTimeNow())
+	if AI.GetCount() >= Config.activeLimit(elapsed) then return nil end
 	local types: { [string]: Config.Stats } = Config.Types
-	local stats = types[kind]; assert(stats, "Unknown minion type")
+	local template = types[kind]; assert(template, "Unknown minion type")
+	local breached = false
+	for _, enemy in Teams.GetActiveTeams() do
+		if enemy ~= teamId and Structures.LaneRemaining(enemy, lane) == 0 then breached = true end
+	end
+	local health, damage = Pacing.minionMultipliers(elapsed, breached)
+	local stats = table.clone(template)
+	stats.MaxHealth *= health; stats.Damage *= damage
 	local settings = MapConfig.Teams :: { [string]: { Base: Vector3, Hero: Vector3, Reverse: boolean } }
 	local layout = settings[teamId]; assert(layout, "Missing route direction")
 	local route = Builder.Route(arena, lane, layout.Reverse)
@@ -41,15 +52,24 @@ function Spawner.Spawn(teamId: string, lane: string, kind: string, slot: number)
 	local position = marker.Position + lateral*offset - direction.Unit*math.floor((slot-1)/3)*Config.SpawnSpacing
 	local model = Factory.Create(kind, teamId, color, position, stats); model.Parent = parent
 	model:SetAttribute("LaneOffset",offset)
+	model:SetAttribute("EmpoweredLane", breached)
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if breached and humanoid then humanoid.DisplayName = teamId .. " Elite " .. kind end
 	AI.Register(model, teamId, kind, lane, route, stats)
 	return model
 end
 function Spawner.Wave(number: number)
 	local ids = Teams.GetActiveTeams()
+	local state = Teams.GetState()
+	if not state or state.phase ~= "InProgress" then return end
+	local elapsed = Pacing.elapsed(state.phase, state.startedAt, workspace:GetServerTimeNow())
 	-- Rotate team ordering when the shared cap leaves only a partial wave.
-	for slot, kind in Config.WaveComposition do
-		for _, lane in MapConfig.LaneOrder do
+	local cap = Config.activeLimit(elapsed)
+	for slot, kind in Config.waveAt(elapsed) do
+		for laneIndex = 1, #MapConfig.LaneOrder do
+			local lane = MapConfig.LaneOrder[(laneIndex + number - 2) % #MapConfig.LaneOrder + 1]
 			for offset = 1, #ids do
+				if AI.GetCount() >= cap then return end
 				local index = ((offset + number - 2) % #ids) + 1
 				Spawner.Spawn(ids[index], lane, kind, slot)
 			end

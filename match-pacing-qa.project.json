@@ -1,0 +1,16 @@
+{
+  "name": "Match-Pacing-QA",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
+    "ServerScriptService": {
+      "Server": { "$path": "src/server" },
+      "MatchPacingQA": { "$path": "tests/match-pacing-runtime.server.luau" }
+    },
+    "StarterPlayer": {
+      "$properties": { "GameSettingsAvatar": "R15", "LoadCharacterAppearance": false },
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    },
+    "Workspace": { "$attributes": { "DeveloperSoloMode": true } }
+  }
+}

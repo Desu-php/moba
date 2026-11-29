@@ -24,11 +24,11 @@ function A.Cancel(s:any)
   local f=ctx.fighter(s.model);if f then ctx.lock(f,0) end
  end
 end
-function A.Kirin(s:any,target:Model,amount:number,now:number)
- s.advanced={id="Kirin",target=target,life=s.model:GetAttribute("LifeId"),round=s.model:GetAttribute("RoundId"),targetLife=target:GetAttribute("LifeId"),at=now,damage=amount,pulse=0}
+function A.Kirin(s:any,point:Vector3,amount:number,now:number)
+ s.advanced={id="Kirin",point=point,life=s.model:GetAttribute("LifeId"),round=s.model:GetAttribute("RoundId"),at=now,damage=amount,pulse=0}
  s.pendingUntil=now+2.5
  local f=ctx.fighter(s.model);if f then ctx.lock(f,s.pendingUntil) end
- ctx.emit(s,"KirinWarning",ctx.root(target).Position,Units.toStuds(550),1.5,{target=target})
+ ctx.emit(s,"KirinWarning",point,Units.toStuds(550),1.5)
 end
 function A.Pull(s:any,now:number,agility:number)
  local origin=ctx.root(s.model).Position;local targets={}
@@ -62,13 +62,10 @@ function A.UpdateCast(s:any,now:number)
   if now>=s.pendingUntil then s.advanced=nil end
   return
  end
- if not c.point and now>=c.at+1.5 then
-  local tr=if c.target.Parent then ctx.root(c.target) else nil
-  if not tr or not combatant(s,c.target) or c.targetLife~=c.target:GetAttribute("LifeId") then A.Cancel(s);return end
-  c.point=tr.Position
-  ctx.emit(s,"Kirin",c.point,Units.toStuds(550),1)
+ if not c.struck and now>=c.at+1.5 then
+  c.struck=true;ctx.emit(s,"Kirin",c.point,Units.toStuds(550),1)
  end
- if c.point then
+ if c.struck then
   while c.pulse<10 and now+1e-5>=c.at+1.6+c.pulse*.1 do
    c.pulse+=1
    local weight=if c.pulse==1 then .5 elseif c.pulse==10 then .1 else .05

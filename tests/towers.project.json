@@ -1,6 +1,7 @@
 {
  "name": "TowerTests",
  "tree": {
+    "Workspace": { "$attributes": { "SkipHeroSelection": true, "TestTeamCapacity": 5 } },
   "$className": "DataModel",
   "ReplicatedStorage": { "Shared": { "$path": "../src/shared" } },
   "ServerScriptService": { "Server": { "$path": "../src/server" }, "TowerTests": { "$path": "towers/Runner.server.luau" } },

@@ -25,8 +25,8 @@ check("cap30",a.Level==30 and a.CurrentXP==0)
 check("all level points exactly once",a.SkillPoints==28)
 Rules.addXP(a,100000)
 check("cap XP no extra points",a.SkillPoints==28)
-for rank=1,3 do check("KCM represented rank "..rank,Learning.learn(a,"KCM")) end
-check("unspent points retained without invented sink",not Learning.learn(a,"KCM") and a.SkillPoints==25)
+for rank=1,2 do check("KCM represented rank "..rank,Learning.learn(a,"KCM")) end
+check("unspent points retained without invented sink",not Learning.learn(a,"KCM") and a.SkillPoints==26)
 local s=Rules.stats(b)
 check("source level1 primary attributes",s.Strength==16 and s.Agility==15 and s.Intelligence==14)
 check("MOBA HP and existing armor factors",s.MaxHealth==652 and s.Defense==3)

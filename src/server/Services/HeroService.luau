@@ -6,12 +6,39 @@ local Config = require(Shared.Config.HeroConfig)
 local Combat = require(Shared.Config.CombatConfig)
 local Ids = require(Shared.Config.AnimationIds)
 local Appearance = require(script.Parent.HeroAppearanceService)
+local Teams = require(script.Parent.TeamService)
+local SelectionRules = require(Shared.Game.HeroSelectionRules)
 local HeroService = {}
 local connections: { [Player]: { RBXScriptConnection } } = {}
 local prepared: { [Model]: boolean } = setmetatable({}, { __mode = "k" })
 local started = false
 local selections:{[Player]:number}={}
-local choosing:{[Player]:boolean}={}
+local choices: {[number]: {heroId: string, roundId: number}} = {}
+function HeroService.TrySelect(player: Player, id: any): (boolean, string)
+	local state = Teams.GetState()
+	if not state then return false, "Матч ещё загружается" end
+	local reason = SelectionRules.rejection(state.phase, Teams.IsParticipant(player),
+		typeof(id) == "string" and Config.Heroes[id] ~= nil, player:GetAttribute("HeroChosenRound") == state.roundId)
+	if reason then return false, reason end
+	local heroId = id :: string
+	choices[player.UserId] = {heroId = heroId, roundId = state.roundId}
+	player:SetAttribute("HeroId", heroId)
+	player:SetAttribute("HeroChosenRound", state.roundId)
+	Teams.RequestHeroSpawn(player)
+	return true, heroId
+end
+function HeroService.AllReady(): boolean
+	local state = Teams.GetState()
+	if not state or Teams.Count() == 0 then return false end
+	for _, player in Players:GetPlayers() do
+		if Teams.IsParticipant(player) then
+			local choice = choices[player.UserId]
+			if not choice or choice.roundId ~= state.roundId or choice.heroId ~= player:GetAttribute("HeroId")
+				or not Teams.IsSpawnReady(player) then return false end
+		end
+	end
+	return true
+end
 function HeroService.Assign(player: Player, model: Model)
 	local id = player:GetAttribute("HeroId")
 	if typeof(id) ~= "string" or not Config.Heroes[id] then id = Config.DefaultHero end
@@ -49,7 +76,13 @@ local function prepare(player: Player, model: Model)
 end
 local function bind(player: Player)
 	if connections[player] then return end
-	player:SetAttribute("HeroId", Config.DefaultHero)
+	local choice = choices[player.UserId]
+	local state = Teams.GetState()
+	if choice and state and choice.roundId == state.roundId then
+		player:SetAttribute("HeroId", choice.heroId); player:SetAttribute("HeroChosenRound", choice.roundId)
+	else
+		player:SetAttribute("HeroId", Config.DefaultHero); player:SetAttribute("HeroChosenRound", nil)
+	end
 	connections[player] = {
 		player.CharacterAdded:Connect(function(model) prepare(player, model) end),
 		player.CharacterAppearanceLoaded:Connect(function(model) prepare(player, model) end),
@@ -59,27 +92,21 @@ end
 function HeroService.Start()
 	if started then return end; started = true
 	game:GetService("StarterPlayer").LoadCharacterAppearance = false
- local selection=Instance.new("RemoteEvent");selection.Name="HeroSelection";selection.Parent=game.ReplicatedStorage
- selection.OnServerEvent:Connect(function(player:Player,id:any,...:any)
-  if select("#",...)~=0 or typeof(id)~="string" or not Config.Heroes[id] or choosing[player] then return end
-  local now=os.clock();if now-(selections[player] or -10)<2 then return end;selections[player]=now
-  local model=player.Character;local root=if model then model:FindFirstChild("HumanoidRootPart") else nil
-  local hp=if model then model:FindFirstChildOfClass("Humanoid") else nil
-  if not hp or hp.Health<=0 then selection:FireClient(player,false,"Дождитесь возрождения героя");return end
-  local spawn=player.RespawnLocation;local state=require(script.Parent.TeamService).GetState()
-  if not state or not model or not root or not root:IsA("BasePart") or not spawn or (root.Position-spawn.Position).Magnitude>30 then selection:FireClient(player,false,"Выбор героя доступен на своей базе");return end
-  if player:GetAttribute("HeroChosenRound")==state.roundId and not game:GetService("RunService"):IsStudio() then selection:FireClient(player,false,"Герой уже выбран на этот матч");return end
-  if model:GetAttribute("CombatState")=="Stunned" then return end
-  choosing[player]=true;player:SetAttribute("HeroChosenRound",state.roundId);player:SetAttribute("HeroId",id)
-  local progression=require(script.Parent.HeroProgressionService);local profile=progression.Get(player)
-  if profile then profile.Learned={};profile.SkillPoints=profile.Level;progression.Publish(player) end
-  selection:FireClient(player,true,id)
-  task.spawn(function() local ok,err=pcall(function() player:LoadCharacterAsync() end);choosing[player]=nil;if not ok then warn("[Heroes] Respawn failed",err) end end)
- end)
+	local selection = Instance.new("RemoteEvent"); selection.Name = "HeroSelection"; selection.Parent = game.ReplicatedStorage
+	selection.OnServerEvent:Connect(function(player: Player, id: any, ...: any)
+		if select("#", ...) ~= 0 then return end
+		local now = os.clock()
+		if now - (selections[player] or -10) < .5 then
+			selection:FireClient(player, false, "Подождите перед повторным выбором"); return
+		end
+		selections[player] = now
+		local ok, message = HeroService.TrySelect(player, id)
+		selection:FireClient(player, ok, message)
+	end)
 	Players.PlayerAdded:Connect(bind)
 	Players.PlayerRemoving:Connect(function(player)
 		for _, connection in connections[player] or {} do connection:Disconnect() end
-		connections[player] = nil
+		connections[player] = nil; selections[player] = nil
 	end)
 	for _, player in Players:GetPlayers() do bind(player) end
 end

@@ -29,25 +29,29 @@
       }
     },
     "Workspace": {
-      "Baseplate": {
-        "$className": "Part",
-        "$properties": {
-          "Anchored": true,
-          "Size": [
-            512,
-            1,
-            512
-          ],
-          "Position": [
-            0,
-            -0.5,
-            0
-          ]
-        }
-      },
-      "UserObject": {
-        "$className": "Folder"
-      }
+  "Baseplate": {
+    "$className": "Part",
+    "$properties": {
+      "Anchored": true,
+      "Size": [
+        512,
+        1,
+        512
+      ],
+      "Position": [
+        0,
+        -0.5,
+        0
+      ]
     }
+  },
+  "UserObject": {
+    "$className": "Folder"
+  },
+  "$attributes": {
+    "SkipHeroSelection": true,
+    "TestTeamCapacity": 5
+  }
+}
   }
 }

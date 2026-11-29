@@ -9,6 +9,8 @@ export type Agent = {
 }
 local Navigation = {}
 local agents: { [Model]: Agent } = {}
+-- All registered agents are excluded for the same owner/target pair.
+local filters: {[Model]: {[Model]: RaycastParams}} = {}
 local waiting: { { agent: Agent, generation: number, ray: RaycastParams } } = {}
 local serial, active, nextRequest = 0, 0, 0
 local function flat(v: Vector3): Vector3 return v * Vector3.new(1, 0, 1) end
@@ -16,17 +18,19 @@ local function unqueue(agent: Agent)
 	agent.queued = false
 	for index = #waiting, 1, -1 do if waiting[index].agent == agent then table.remove(waiting, index) end end
 end
-function Navigation.Register(model: Model, root: BasePart, humanoid: Humanoid)
+function Navigation.Register(model: Model, root: BasePart, humanoid: Humanoid, groundOffset: number?)
+	table.clear(filters)
 	serial += 1
 	agents[model] = { model = model, root = root, clock = Policy.new(), target = nil, slot = nil, goal = nil,
 		formationTarget = nil, frontline = nil,
 		waypoints = {}, waypoint = 1, pathGoal = nil, nextSlot = 0, progressAt = 0,
 		progressPosition = root.Position, failures = 0, serial = serial, fallSpeed = 0,
-		groundOffset = math.max(humanoid.HipHeight + root.Size.Y / 2, math.max(4, root.Size.Y) / 2 + 0.05), queued = false }
+		groundOffset = groundOffset or math.max(humanoid.HipHeight + root.Size.Y / 2, math.max(4, root.Size.Y) / 2 + 0.05), queued = false }
 end
 function Navigation.Remove(model: Model)
 	local agent = agents[model]; if not agent then return end
 	Policy.cancel(agent.clock); unqueue(agent); agents[model] = nil
+	table.clear(filters)
 end
 function Navigation.Stop(model: Model)
 	local agent = agents[model]; if not agent then return end
@@ -50,13 +54,21 @@ function Navigation.CanStrike(model: Model, target: Model): boolean
 		and agent.target == target
 end
 local function parameters(agent: Agent, owner: Model, target: Model): RaycastParams
-	local excluded: { Instance } = { agent.model, owner, target }
+	local byTarget = filters[owner]
+	if not byTarget then
+		byTarget = setmetatable({}, {__mode = "kv"}) :: {[Model]: RaycastParams}
+		filters[owner] = byTarget
+	end
+	local cached = byTarget[target]
+	if cached then return cached end
+	local excluded: { Instance } = { owner, target }
 	-- Registered clones and Gamakichi use explicit body clearance/peer avoidance.
-	-- World geometry remains collidable, while summon bodies never block players.
+	-- Terrain probes ignore creature contact hulls and other navigation agents.
 	for model in agents do table.insert(excluded, model) end
 	local ray = RaycastParams.new(); ray.FilterType = Enum.RaycastFilterType.Exclude
 	ray.FilterDescendantsInstances = excluded; ray.RespectCanCollide = true
 	ray.CollisionGroup = "SurvivalSummons"
+	byTarget[target] = ray
 	return ray
 end
 -- Wide summons meet a raised lane with their toes before their center ray does.
@@ -93,7 +105,9 @@ local function ground(agent: Agent, point: Vector3, ray: RaycastParams): Vector3
 	return support(agent,point,stepHeight,8,ray)
 end
 local function bodySize(agent: Agent): Vector3
-	return Vector3.new(math.max(2.2, agent.root.Size.X), math.max(4, agent.root.Size.Y), math.max(2.2, agent.root.Size.Z))
+	-- Low-profile animals need clearance above their feet even when their hitbox is taller.
+	local height = math.min(math.max(4, agent.root.Size.Y), 2 * agent.groundOffset - .04)
+	return Vector3.new(math.max(2.2, agent.root.Size.X), height, math.max(2.2, agent.root.Size.Z))
 end
 local function bodyClear(agent: Agent, point: Vector3, ray: RaycastParams): boolean
 	local overlap = OverlapParams.new(); overlap.FilterType = Enum.RaycastFilterType.Exclude

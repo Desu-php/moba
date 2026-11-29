@@ -33,7 +33,7 @@
     "Workspace": {
       "$ignoreUnknownInstances": true,
       "$attributes": {
-        "DeveloperSoloMode": true
+        "DeveloperSoloMode": false
       }
     }
   }

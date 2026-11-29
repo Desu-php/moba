@@ -26,6 +26,7 @@ function V.select(state: State, id: string, rank: number, startedAt: number, now
 end
 function V.cancel(state: State) state.choice=nil end
 function V.damage(id: string, level: number, strength: number, sagePrepared: boolean?): number
+ if id=="PlanetaryRasengan" then return 350+4*strength end
  if id=="Odama" then return 250+3*strength end
  -- war3map.j 46410-46424 captures YReal410 during ordinary Sage preparation;
  -- 48560-48569/48745-48753 use it at impact even if the Sage timer has since ended.

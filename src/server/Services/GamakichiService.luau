@@ -12,6 +12,7 @@ local Spells=require(Shared.Abilities.GamakichiSpells)
 local Oil=require(script.Parent.OilStatusService)
 local Hitboxes=require(script.Parent.HitboxService)
 local Navigation=require(script.Parent.CloneNavigation)
+local SummoningCast=require(script.Parent.SummoningCast)
 local Collision=require(script.Parent.SummonCollision)
 local Autonomy=require(Shared.Abilities.CloneAutonomyPolicy)
 local Appearance=require(Shared.GamakichiAppearance)
@@ -30,8 +31,9 @@ function Service.Remove(player: Player)
  if r.character.Parent then r.character:SetAttribute("GamakichiCount",0); r.character:SetAttribute("GamakichiAdult",false) end
 end
 function Service.Reset() for player in records do Service.Remove(player) end; Oil.Reset() end
-function Service.Spawn(player: Player, character: Model, state: Domain.State, cast: Domain.Cast, commands: Commands.State)
- Service.Remove(player)
+function Service.Spawn(player: Player, character: Model, state: Domain.State, cast: Domain.Cast, commands: Commands.State): boolean
+ local fighter=Fighters.GetOrCreate(character)
+ if not fighter then return false end
  local source=character:FindFirstChild("HumanoidRootPart") :: BasePart
  local folder=workspace:FindFirstChild("HeroSummons")
  if not folder then folder=Instance.new("Folder"); folder.Name="HeroSummons"; folder.Parent=workspace end
@@ -55,11 +57,26 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, ca
  model:SetAttribute("Mana",cast.profile.mana); model:SetAttribute("MaxMana",cast.profile.mana)
  model:SetAttribute("OilImplemented",true); model:SetAttribute("ChoppingImplemented",cast.profile.adult)
  Collision.Apply(model); model.PrimaryPart=root
+ Collision.Hull(model,root,root.Size)
  Navigation.Register(model,root,hp)
- Navigation.Place(model,character,source.CFrame,Domain.Policy.SpawnOffset)
- model.Parent=folder
+ if not Navigation.Place(model,character,source.CFrame,Domain.Policy.SpawnOffset) then
+  Navigation.Remove(model);model:Destroy();return false
+ end
+ local function discard()
+  Navigation.Remove(model);model:Destroy()
+  if state.active==cast then Domain.cancel(state) end
+ end
+ local started=workspace:GetServerTimeNow()
+ SummoningCast.play(fighter,started,function()
+  return player.Character==character and state.active==cast and Damage.CanAct(character)
+ end,function() return root.CFrame end,Service.Visual,function()
+  Service.Remove(player)
+  cast.expiresAt+=workspace:GetServerTimeNow()-started
+  model.Parent=folder
  records[player]={autoTarget=nil,nextScan=0,returning=false,recallUntil=0,manualRequest=0,owner=player,character=character,model=model,root=root,humanoid=hp,state=state,cast=cast,commands=commands,commandRequest=commands.lastRequest,nextHit=0,hitAt=nil,target=nil,spells=Spells.new(),oilTarget=nil,oilLife=nil,center=nil}
  Fighters.GetOrCreate(model); character:SetAttribute("GamakichiCount",1); character:SetAttribute("GamakichiAdult",cast.profile.adult); character:SetAttribute("Ready_GamakichiOil",0); character:SetAttribute("Ready_GamakichiChop",0)
+ end,discard)
+ return true
 end
 local function publish(r: Record)
  r.character:SetAttribute("Ready_GamakichiOil",r.spells.oilReady)
@@ -165,6 +182,9 @@ function Service.Update(now: number,delta: number)
   local target:Model?=nil
   if not r.returning and intent.targetId then
    for candidate in Fighters.GetAll() do if candidate:GetAttribute("AbilityEntityId")==intent.targetId and valid(candidate,Autonomy.PursueRadius) then target=candidate;break end end
+   if not target then for candidate,tower in Structures.GetAll() do
+    if tower.kind=="Tower" and Structures.Alive(tower) and candidate:GetAttribute("AbilityEntityId")==intent.targetId and valid(candidate,math.huge,false) then target=candidate;break end
+   end end
   end
   if not target and not r.returning then
    local current=r.autoTarget

@@ -27,10 +27,12 @@
       }
     },
     "Workspace": {
-      "$className": "Workspace",
-      "$attributes": {
-        "NarutoQuickFixture": true
-      }
-    }
+  "$className": "Workspace",
+  "$attributes": {
+    "NarutoQuickFixture": true,
+    "SkipHeroSelection": true,
+    "TestTeamCapacity": 5
+  }
+}
   }
 }

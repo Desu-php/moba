@@ -23,6 +23,7 @@ function Queue.enqueue(state: State, id: string, now: number): (boolean, string)
 	table.insert(state.items,id); return true,"Queued"
 end
 function Queue.observe(state: State, castId: number, variant: string, deadline: number, now: number): boolean
+	if variant=="KcmRasenganBook" then variant="Odama" end
 	if Queue.expired(state,now) then return false end
 	if castId~=state.castId then Queue.clear(state); return false end
 	-- Attributes may trail the successful Result event. Wait for this exact stage.

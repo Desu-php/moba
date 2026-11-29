@@ -11,14 +11,9 @@ local Learning = require(Shared.Abilities.SkillLearning)
 local Progression = { Changed = Instance.new("BindableEvent") }
 local records: { [Player]: Logic.Profile } = {}
 local folders: { [Player]: Folder } = {}
-local notice: RemoteEvent? = nil
 local started = false
 function Progression.Get(player: Player): Logic.Profile? return records[player] end
 function Progression.GetFolder(player: Player): Folder? return folders[player] end
-function Progression.Notify(player: Player, xp: number, gold: number, levels: number)
- local match = Teams.GetState()
- if notice and player.Parent == Players and match then notice:FireClient(player, xp, gold, levels, match.roundId) end
-end
 function Progression.Publish(player: Player)
  local data, folder = records[player], folders[player]; if not data or not folder then return end
  for _, key in { "Level", "CurrentXP", "TotalKills", "TotalDeaths", "TotalMinionKills", "Assists" } do
@@ -47,7 +42,6 @@ function Progression.AddXP(player: Player, amount: number): number
  if accepted > 0 then
   local match = Teams.GetState()
   Progression.Publish(player); Progression.Changed:Fire(player, "XP", levels, if match then match.roundId else nil)
-  Progression.Notify(player, accepted, 0, levels)
  end
  return levels
 end
@@ -62,21 +56,29 @@ end
 function Progression.Equip(player: Player, id: string): boolean
  local data, item = records[player], Items.Items[id]
  if not data or not item or not item.Permanent or data.Owned[id] or not Economy.IsEligible(player) then return false end
- data.Owned[id] = true
+ if not Rules.hasRoom(data.Owned, id) then return false end
+ Rules.equip(data.Owned, id)
  local match = Teams.GetState()
  Progression.Publish(player); Progression.Changed:Fire(player, "Equipment", 0, if match then match.roundId else nil); return true
 end
 function Progression.Start()
  if started then return end; started = true
- notice = Instance.new("RemoteEvent"); notice.Name = "HeroNotice"; notice.Parent = game:GetService("ReplicatedStorage")
- Economy.GoldChanged.Event:Connect(function(player: Player, _balance: number, delta: number, reason: string, roundId: number?)
+ local levelUp = Instance.new("RemoteEvent")
+ levelUp.Name = "HeroLevelUp"
+ levelUp.Parent = game:GetService("ReplicatedStorage")
+ Progression.Changed.Event:Connect(function(player: Player, reason: string, levels: number, roundId: number?)
+  local match, data, hero = Teams.GetState(), records[player], player.Character
+  if reason ~= "XP" or levels <= 0 or not match or match.phase ~= "InProgress" or match.roundId ~= roundId then return end
+  if data and hero and hero:GetAttribute("RoundId") == roundId then levelUp:FireAllClients(hero, data.Level, roundId) end
+ end)
+ Economy.GoldChanged.Event:Connect(function(player: Player, _balance: number, _delta: number, _reason: string, roundId: number?)
   local match = Teams.GetState(); if match and roundId ~= match.roundId then return end
   Progression.Publish(player)
-  if delta > 0 and reason ~= "Reset" then Progression.Notify(player, 0, delta, 0) end
  end)
  local function add(player: Player)
   local folder = Instance.new("Folder"); folder.Name = "HeroState"; folder.Parent = player; folders[player] = folder
   Progression.ResetPlayer(player)
+  player:GetAttributeChangedSignal("HeroId"):Connect(function() Progression.Publish(player) end)
  end
  Players.PlayerAdded:Connect(add)
  Players.PlayerRemoving:Connect(function(player)

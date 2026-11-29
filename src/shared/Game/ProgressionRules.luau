@@ -1,4 +1,5 @@
 --!strict
+local Catalog = require("../Config/ItemConfig")
 local Resource = require("../Abilities/NarutoResources")
 export type Configuration = {
  read Attributes: Resource.Hero & { read BaseHealth: number, read HealthPerStrength: number }, read NativeMana: Resource.Native, read DamagePerStrength: number, read ArmorPerAgility: number,
@@ -7,7 +8,7 @@ export type Configuration = {
  read BaseStats: { WalkSpeed: number, AttackDamageMultiplier: number, Defense: number },
  read DefenseScale: number,
 }
-export type Item = { Name: string, Description: string, Permanent: boolean, Cost: number, DamageBonus: number?, HealthBonus: number?, SpeedBonus: number?, DefenseBonus: number?, Heal: number? }
+export type Item = Catalog.Item
 export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Owned: { [string]: boolean } }
 export type Stats = { MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number }
 local Module = {}
@@ -44,6 +45,9 @@ function Rules.stats(profile: Profile, strengthBonus: number?): Stats
  for id, owned in profile.Owned do
   local item = items[id]
   if owned and item and item.Permanent then
+   result.MaxMana += item.ManaBonus or 0
+   result.ManaRegen += item.RegenBonus or 0
+   result.AttackDamageBonus += item.AttackBonus or 0
    result.MaxHealth += item.HealthBonus or 0; result.WalkSpeed += item.SpeedBonus or 0
    result.AttackDamageMultiplier += item.DamageBonus or 0; result.Defense += item.DefenseBonus or 0
   end
@@ -58,12 +62,38 @@ function Rules.balanceAfter(balance: number, amount: number, spend: boolean): nu
  if spend then return if balance >= amount then balance - amount else nil end
  return math.min(Config.MaxGold, balance + amount)
 end
+-- Credit components already in the bag. A completed recipe only needs one final slot.
+function Rules.purchaseCost(owned: {[string]: boolean}, id: string): number
+ local item = items[id]
+ local cost = item.Cost
+ for _, component in item.Recipe or {} do
+  if owned[component] then cost -= items[component].Cost end
+ end
+ return cost
+end
+function Rules.hasRoom(owned: {[string]: boolean}, id: string): boolean
+ local item = items[id]
+ if not item.Permanent then return true end
+ for _, component in item.Recipe or {} do
+  if owned[component] then return true end
+ end
+ local count = 0
+ for key, present in owned do
+  if present and items[key] and items[key].Permanent then count += 1 end
+ end
+ return count < Catalog.Slots
+end
+function Rules.equip(owned: {[string]: boolean}, id: string)
+ for _, component in items[id].Recipe or {} do owned[component] = nil end
+ owned[id] = true
+end
 function Rules.purchaseReason(profile: Profile, gold: number, id: string, health: number, maximum: number): string?
  local item = items[id]
  if not item then return "UnknownItem" end
  if item.Permanent and profile.Owned[id] then return "Purchased" end
  if item.Heal and health >= maximum then return "FullHealth" end
- if gold < item.Cost then return "NotEnoughGold" end
+ if not Rules.hasRoom(profile.Owned, id) then return "InventoryFull" end
+ if gold < Rules.purchaseCost(profile.Owned, id) then return "NotEnoughGold" end
  return nil
 end
 return Rules

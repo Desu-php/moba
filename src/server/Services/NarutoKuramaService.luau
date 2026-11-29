@@ -40,6 +40,7 @@ local function teardown(r: Record)
   if fighter and previous then Fighters.SetAttackProfile(fighter,previous.id,previous.profile) end
   Stats.SetLayer(model,"NarutoKurama",nil); Stats.SetLayer(model,"NarutoKuramaThreeHead",nil)
   model:SetAttribute("KuramaActive",false); model:SetAttribute("KuramaProcPending",false)
+  model:SetAttribute("KuramaThreeHeadActive",false)
  end
  r.previousCombat=nil
  if r.visual then r.visual:Destroy(); r.visual=nil end
@@ -92,6 +93,21 @@ function S.ConfigureSummonManaReceiver(receiver: (Model,number)->boolean) summon
 function S.IsActive(p: Player): boolean
  local r=records[p]; local c=if r then r.state.active else nil
  return r~=nil and r.applied and c~=nil and c.buff and (c.externalBuff or workspace:GetServerTimeNow()<c.expiresAt) and valid(p,r)
+end
+function S.ActiveCastId(p:Player):number?
+ local r=records[p];local c=if r then r.state.active else nil
+ return if c and S.IsActive(p) then c.id else nil
+end
+function S.ThreeHeadReady(p:Player):number
+ local r=records[p];return if r then r.state.threeHeadAt else 0
+end
+function S.ActivateThreeHead(p:Player,now:number,pair:{Form.Clone}):(boolean,string)
+ local r=records[p];if not r or not S.IsActive(p) or not r.model then return false,"Form" end
+ local ok,reason=Form.consumeThreeHead(r.state,now,pair,0,0)
+ if not ok then return false,reason end
+ Stats.SetLayer(r.model,"NarutoKuramaThreeHead",{health=0,armor=10,attack=80,speed=0})
+ r.model:SetAttribute("KuramaThreeHeadActive",true);r.model:SetAttribute("Ready_KuramaThreeHead",r.state.threeHeadAt)
+ return true,"Accepted"
 end
 function S.IsLocked(p: Player): boolean
  local r=records[p]; local model=if r then r.model else nil

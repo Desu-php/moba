@@ -15,15 +15,44 @@
       }
     },
     "Workspace": {
-      "$attributes": { "CombatOnlyTest": true },
-      "TestFloor": {
-        "$className": "Part",
-        "$properties": { "Anchored": true, "Size": [128, 1, 128], "Position": [0, -0.5, 0] }
-      },
-      "Spawn": {
-        "$className": "SpawnLocation",
-        "$properties": { "Anchored": true, "Duration": 0, "Size": [6, 1, 6], "Position": [20, 0.5, 0] }
-      }
+  "$attributes": {
+    "CombatOnlyTest": true,
+    "SkipHeroSelection": true,
+    "TestTeamCapacity": 5
+  },
+  "TestFloor": {
+    "$className": "Part",
+    "$properties": {
+      "Anchored": true,
+      "Size": [
+        128,
+        1,
+        128
+      ],
+      "Position": [
+        0,
+        -0.5,
+        0
+      ]
     }
+  },
+  "Spawn": {
+    "$className": "SpawnLocation",
+    "$properties": {
+      "Anchored": true,
+      "Duration": 0,
+      "Size": [
+        6,
+        1,
+        6
+      ],
+      "Position": [
+        20,
+        0.5,
+        0
+      ]
+    }
+  }
+}
   }
 }

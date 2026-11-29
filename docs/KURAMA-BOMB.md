@@ -1,0 +1,11 @@
+# Full Kurama: Bijudama
+
+Group 5 changes Q from KCM to **Бомба хвостатого** while the private full-Kurama cast is active. Aim at ground and confirm with LMB. No enemy selection or Six Paths rank is required. Ordinary Naruto and KCM cannot cast this action. The button and targeting disappear when the form ends.
+
+Source: local `Naruto_Legend_1_7a_FIX20_3.w3x`, A011 and `Trig_Bidjudama` in extracted `war3map.j` lines 29014–29390, ordinary Ewar branch. Cost 300 ordinary mana, cooldown 100 seconds, preparation 2.02 seconds. During preparation movement, M1 and other casts are blocked. The map uses the target for direction, not the explosion destination.
+
+Projectile starts 200 Warcraft units ahead and travels 40 every .02 seconds. Initial remaining distance 2500, stop threshold 59. A live enemy nonstructure with max HP above 200 within 500 of the old projectile position changes remaining distance to 419 and threshold to zero, once. Explosion radius 1000; damage once is 200 + 10% of Naruto's current maximum HP. Distance conversion is 16 Warcraft units per stud. Terrain does not stop the source projectile. Roblox scenery is preserved rather than destroying Warcraft destructibles. The sphere has a cosmetic muzzle/height offset for the large avatar; damage uses the server's planar source path.
+
+Server owns form grant, costs, cooldown, collision and damage. Death, character replacement, form end, round change and player removal cancel pending effects. Death and respawn retain the cooldown within the round; round reset and Studio refresh clear it. Source head-only and Six Paths Bijudama variants are outside this change.
+
+Verification: pure rules cover exact empty-path travel, one-shot contact fuse, damage and form menu. Targeted source/domain/type checks pass. `kurama-bomb-runtime.server.luau` passes 28 assertions through production services: ordinary/KCM denial, form grant, mana/range validation, exact debit/CD, M1/movement/other-cast blocking, damage and ally/structure/low-HP filters, death/respawn cooldown and form-exit cancellation. Real keyboard 5/Q and LMB accepted the aimed cast. Client received Start/Launch/Explode and created the sphere. Menu and charged-sphere layout were visually inspected, including a temporary held visual sample; preview fixtures are removed by restarting Play.

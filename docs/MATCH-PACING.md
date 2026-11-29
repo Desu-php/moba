@@ -1,0 +1,93 @@
+# Match pacing: 20–30 minute target
+
+Balance pass: 2026-11-15. This is an initial tuning profile, not a measured 5v5
+duration distribution or a hard 30-minute timeout. Victory still requires core
+destruction. A sufficiently even or passive match can run longer.
+
+## Findings in the existing game
+
+- Every core required all nine towers to die, making a successful lane push
+  insufficient to finish a match. Lane AI also diverted toward remaining side
+  towers after clearing its route.
+- Level 30 requires 23,200 XP. A three-unit wave previously gave 100 XP every
+  20 seconds: over 77 minutes at perfect lane exposure, excluding travel and
+  other XP sources. Nearby allies each receive full XP; it is not divided.
+- Hero respawn was four seconds at every stage. Winning a late fight left very
+  little time to damage the base before defenders returned.
+- Minion combat stats never grew. Waves became progressively less relevant
+  against leveled heroes, and there was no late-game siege pressure.
+- The current shop has three permanent items costing 550 gold total. It is not
+  a full late-game item economy; multiplying all gold rewards would saturate it
+  immediately. This pass doubles passive income only.
+
+## Implemented profile
+
+| Mechanic | Previous | Current |
+| --- | --- | --- |
+| Core shield | All nine enemy towers | Clear all three towers in any one lane |
+| Inner tower shield | Earlier towers in its lane | Preserved |
+| XP per full lane wave | 100 | 500 |
+| Jungle kill XP | 50 | 250 |
+| Hero kill / assist XP | 150 / 50 | 450 / 200 |
+| Passive gold | 30/minute | 60/minute |
+| Hero respawn | 4 seconds | 6 + completed match minutes, capped at 35 seconds |
+| Melee / ranged movement | 10 / 9 studs per second | 12 / 12 |
+| Minion growth | None | Every 3 minutes: +20% base HP, +15% base damage; maximum 10 steps |
+| Waves on a breached lane | Ordinary units | New attacking units have ×1.5 HP and damage |
+| Incoming structure damage | ×1 throughout | ×1.25 at 15m, ×1.5 at 20m, ×2 at 25m, ×3 from 30m |
+
+The siege multiplier applies only to damage received by towers and cores, after
+normal target validation. It does not amplify damage received by heroes or
+minions, bypass protected tiers, damage structures automatically, or award a
+timer victory. All attackers use the same rule, including summons and minions.
+Minion growth is captured at spawn in a cloned stat table; existing units do not
+heal when a time boundary is crossed. Enemy buildings determine lane empowerment.
+Waves remain three units per lane every 20 seconds, with the same 108-NPC cap.
+
+The HUD shows respawn seconds and the current siege multiplier. Core protection
+replication uses the same authoritative decision as damage validation. Match
+completion logs `[MatchPacing] duration=... waves=... winner=...` for later tuning.
+
+## Deterministic progression checks
+
+`tests/MatchPacing.spec.luau` uses the actual reward allocator, wave composition,
+and level thresholds. Missed waves are distributed evenly. These scenarios assume
+35 seconds between spawn and XP, no kills, no jungle, and no other XP sources.
+
+| Lane XP received | Level 30 reached |
+| --- | --- |
+| 60% | 26:40 |
+| 70% | 23:00 |
+| 80% | 20:00 |
+| 100% | 16:00 |
+
+These numbers measure progression, **not match length**. Player decisions, wave
+survival, skills, travel and objective pressure determine when the core falls.
+Hero damage and individual ability cooldowns were not globally accelerated.
+
+## Verification and remaining playtest
+
+- 51 pure Luau test suites passed; the pacing suite has 41 checks covering clock
+  boundaries, lane shields, growth caps, respawn caps, shared XP and terminal state.
+- `scripts/check.ps1 -Mode Full` passed syntax, domain tests, Roblox source and
+  existing fixture type checks, and fixture builds. Final pacing tests also ran
+  independently. Existing lint warnings remain; there were no type errors.
+- `match-pacing-qa.project.json` builds a separate one-player Studio fixture.
+  It advances the test match clock to 25 minutes and checks real service wiring:
+  structure-only siege damage, lane shield removal, replicated protection,
+  spawned elite stats, unchanged shared templates, late respawn and terminal win.
+  The fixture is excluded from both release projects.
+- No Studio instance was connected during this pass. The new runtime fixture,
+  physical minion push and HUD have not been executed/visually reviewed here.
+  No completed 5v5 games or measured duration claims are recorded.
+
+Open `build/match-pacing-qa.rbxlx` and use solo Play for the service fixture;
+success is `Workspace.MatchPacingStatus = "PASS"`. The tier/physical lane scenario
+is `build/tower-tiers-qa.rbxlx` with solo Play. Use a fresh session for each.
+For normal local play, open `releases/Naruto-Legend-Development.rbxlx`.
+
+Before calling the duration target validated, play balanced, snowball and defensive
+5v5 matches. Record match duration, first tower/core exposure times, hero levels at
+10/20 minutes, time from won teamfight to objective, and stalls at the NPC cap.
+Tune `MatchPacingConfig` from those observations. Start with 20–30 minutes as the
+normal-match target and explicitly track early stomps and games exceeding 30.

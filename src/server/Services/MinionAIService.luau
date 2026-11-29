@@ -19,6 +19,10 @@ export type Minion = {
 }
 local AI = { Shot = Instance.new("BindableEvent") }
 local records: { [Model]: Minion } = {}
+local Pacing = require(Shared.Game.MatchPacingRules)
+local towerAttacks: {[Model]: {[string]: {number}}} = {}
+local towerSlots: {[string]: number} = {}
+for _, kind in Config.WaveComposition do towerSlots[kind] = (towerSlots[kind] or 0) + 1 end
 local grid: { [string]: { Model } } = {}
 local active = 0
 local running = false
@@ -68,7 +72,7 @@ function AI.GetCount(): number return active end
 function AI.Reset()
 	running = false
 	for model in records do AI.Remove(model) end
-	table.clear(grid); active = 0
+	table.clear(grid); table.clear(towerAttacks); active = 0
 end
 function AI.GetAll(): { [Model]: Minion } return records end
 function AI.SetRunning(value: boolean)
@@ -132,6 +136,12 @@ local function selectTarget(npc: Minion): Model?
 		local root=ownTower.PrimaryPart
 		if root and (npc.laneAssault or (root.Position-origin).Magnitude<=math.max(npc.stats.DetectionRange,Config.StructureDetectionRange)) then return ownTower end
 	end
+	-- A cleared lane pushes the exposed core instead of diverting to side towers.
+	if not ownTower then
+		for _, base in Bases.GetAll() do
+			if (base.root.Position - origin).Magnitude <= npc.stats.AttackRange and Damage.CanDamage(npc.model, base.model) then return base.model end
+		end
+	end
 	local selected: Model? = nil; local distance = math.huge
 	for model, tower in Structures.GetAll() do
 		if tower.kind ~= "Tower" or not Structures.Alive(tower) then continue end
@@ -153,7 +163,7 @@ local function selectTarget(npc: Minion): Model?
 end
 local function baseGoal(npc: Minion): Vector3?
 	local selected: Vector3? = nil; local nearest = math.huge
-	-- Once the lane route is complete, help another lane if its towers still shield the core.
+	-- Own-lane towers first, then an exposed core; cross-lane fallback only if protected.
 	-- Own-lane towers always take precedence; the outer route keeps cross-lane travel away from rocks.
 	local ownLane = false
 	for model, tower in Structures.GetAll() do
@@ -164,14 +174,15 @@ local function baseGoal(npc: Minion): Vector3?
 			selected = tower.root.Position; nearest = distance; ownLane = sameLane
 		end
 	end
-	if selected then return selected end
+	if ownLane then return selected end
+	local coreGoal: Vector3? = nil; local coreDistance = math.huge
 	for _, base in Bases.GetAll() do
 		if Teams.IsActive(base.teamId) and base.teamId ~= npc.teamId and Structures.CanReceive(base.model) then
 			local distance = (base.root.Position - npc.root.Position).Magnitude
-			if distance < nearest then selected = base.root.Position; nearest = distance end
+			if distance < coreDistance then coreGoal = base.root.Position; coreDistance = distance end
 		end
 	end
-	return selected
+	return coreGoal or selected
 end
 local function visible(npc: Minion, target: Model, position: Vector3): boolean
 	local params = RaycastParams.new(); params.FilterType = Enum.RaycastFilterType.Exclude
@@ -356,11 +367,19 @@ function AI.Update(now: number)
 			if (position - npc.root.Position).Magnitude <= npc.stats.AttackRange and visible(npc, target, position) and not crowded(npc) then
 				setMode(npc, "Attacking"); npc.humanoid:MoveTo(npc.root.Position); npc.progressAt = now
 				if now >= npc.nextAttack then
+					local damage = npc.stats.Damage
+					if target:GetAttribute("EntityKind") == "Tower" then
+						local slots = towerAttacks[target]
+						if not slots then slots = {Melee={}, Ranged={}}; towerAttacks[target] = slots end
+						local base = Config.Types[npc.kind]
+						if not Pacing.claimTowerAttack(slots[npc.kind], towerSlots[npc.kind], now, base.AttackCooldown) then continue end
+						damage = base.Damage
+					end
 					npc.nextAttack = now + npc.stats.AttackCooldown
 					-- Presentation timestamp only; the existing server damage/cooldown stays authoritative.
 					model:SetAttribute("MinionAttackAt", now)
 					local humanoid = target:FindFirstChildOfClass("Humanoid")
-					if humanoid and Damage.ApplyAttack(model, humanoid, npc.stats.Damage) > 0 then
+					if humanoid and Damage.ApplyAttack(model, humanoid, damage) > 0 then
 						AI.Shot:Fire(npc.root.Position, position, npc.kind, npc.teamId, target, model:GetAttribute("RoundId"))
 					end
 				end

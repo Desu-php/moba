@@ -13,6 +13,8 @@ end
 local function alpha(folder:Folder,value:number)
  for _,part in folder:GetChildren() do
   if part:IsA("BasePart") then
+   local model=folder.Parent
+   if model and model:GetAttribute("HeroId")=="Sasuke" and ((model:GetAttribute("SusanooForm") or 0) :: number)>=3 and part:GetAttribute("SusanooChakra")~=true then part.Transparency=1;continue end
    local original=part:GetAttribute("TransitionTransparency")
    part.Transparency=(if typeof(original)=="number" then original else 0)+(1-(if typeof(original)=="number" then original else 0))*value
   end
@@ -35,16 +37,22 @@ local function visualCopy(source:Folder,model:Model):Folder
   part.Transparency=if typeof(target)=="number" then target else 0
   part:SetAttribute("TransitionTransparency",part.Transparency)
   part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.Massless=true;part.Anchored=false
-  part.LocalTransparencyModifier=0;part.CFrame=body.CFrame*offset;part.Parent=copy
+  part.LocalTransparencyModifier=if model:GetAttribute("NagatoHidden") or model:GetAttribute("KakashiDimension") then 1 else 0;part.CFrame=body.CFrame*offset;part.Parent=copy
   local weld=Instance.new("Weld");weld.Name="FormVisualWeld";weld.Part0=body;weld.Part1=part;weld.C0=offset;weld.Parent=part
  end
  return copy
 end
 local function stage(state:State,folder:Folder)
+ if folder:GetAttribute("AppearanceForm")=="Kakashi" or state.model:GetAttribute("HeroId")=="Kakashi" then
+  state.generation+=1;state.source=folder
+  if state.shown then state.shown:Destroy();state.shown=nil end
+  return
+ end
  if state.source==folder then return end
  state.source=folder;state.generation+=1
  local generation=state.generation
  hide(folder)
+ if state.shown then alpha(state.shown,0) end
  task.spawn(function()
   local function current():boolean return state.model.Parent~=nil and state.generation==generation and folder.Parent==state.model end
   -- Attribute/descendant replication is not atomic, even when the server builds off-tree.
@@ -92,11 +100,22 @@ local function stage(state:State,folder:Folder)
  end)
 end
 local function bind(model:Model)
- if states[model] then return end
+ -- Shadow clones keep their spawn costume for their entire lifetime.
+ if model:GetAttribute("NativeNarutoClone")==true or states[model] then return end
  local state:State={model=model,source=nil,shown=nil,generation=0,connection=nil};states[model]=state
+ local function visibility()
+  local transparency=if model:GetAttribute("NagatoHidden") or model:GetAttribute("KakashiDimension") then 1 else 0
+  for _,folder in model:GetChildren() do
+   if folder.Name=="DisplayedHeroAppearance" then
+    for _,p in folder:GetChildren() do if p:IsA("BasePart") then p.LocalTransparencyModifier=transparency end end
+   end
+  end
+ end
+ model:GetAttributeChangedSignal("NagatoHidden"):Connect(visibility)
+ model:GetAttributeChangedSignal("KakashiDimension"):Connect(visibility)
  state.connection=model.DescendantAdded:Connect(function(item)
   local parent=item.Parent
-  if parent and (parent.Name=="HeroAppearance" or parent.Name=="PreviousHeroAppearance") and item:IsA("BasePart") then item.Transparency=1 end
+  if parent and model:GetAttribute("HeroId")~="Kakashi" and parent:GetAttribute("AppearanceForm")~="Kakashi" and (parent.Name=="HeroAppearance" or parent.Name=="PreviousHeroAppearance") and item:IsA("BasePart") then item.Transparency=1 end
   if item:IsA("Folder") and item.Parent==model and item.Name=="HeroAppearance" then stage(state,item) end
  end)
  for _,child in model:GetChildren() do
@@ -113,7 +132,7 @@ function Controller.Start()
  task.spawn(function()
   local cache=Instance.new("Folder");local factory=require(Shared.CreatorVisualFactory)
   local data=require(Shared.Config.SasukeVisualData)
-  for _,specs in {data.appearance,data.susanoo,data.garuda} do for _,spec in specs do factory.Part(spec :: any).Parent=cache end end
+  for _,specs in {data.appearance,data.susanoo} do for _,spec in specs do factory.Part(spec :: any).Parent=cache end end
   pcall(function() Content:PreloadAsync({cache}) end);cache:Destroy()
  end)
  -- Warm every form's mesh/face IDs before the first transformation when possible.

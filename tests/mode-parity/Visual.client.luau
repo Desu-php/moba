@@ -20,15 +20,15 @@ local function button(name:string):GuiObject?
  return if b and b:IsA("GuiObject") then b else nil
 end
 local ok,err=pcall(function()
- local label=p.PlayerGui:FindFirstChild("AbilityMessage",true);assert(label and label:IsA("TextLabel"))
+ waitFor(function() return p.PlayerGui:FindFirstChild("AbilityHUD")~=nil end,"ability HUD")
  waitFor(function()
   return workspace:GetAttribute("ModeVisualStage")=="Combined" and layers().SageAura==true and layers().KuramaAura==true
-   and string.find(label.Text,"KCM II + Мудрец",1,true)~=nil
- end,"both auras and refreshed HUD")
- table.insert(observations,{stage="Combined",layers=layers(),text=label.Text})
+   and p.PlayerGui:FindFirstChild("AbilityMessage",true)==nil
+ end,"both auras without combat text")
+ table.insert(observations,{stage="Combined",layers=layers()})
  waitFor(function() return workspace:GetAttribute("ModeVisualStage")=="AuraExpired" and layers().SageAura~=true end,"Sage aura endpoint")
  assert(layers().KuramaAura==true and p.Character and p.Character:GetAttribute("SagePhase")=="Active")
- table.insert(observations,{stage="AuraExpired",layers=layers(),text=label.Text})
+ table.insert(observations,{stage="AuraExpired",layers=layers()})
  for rank=2,3 do
   waitFor(function()
    local o,r=button("ChooseOdama"),button("ChooseRasenshuriken")

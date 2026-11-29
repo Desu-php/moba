@@ -15,6 +15,12 @@ function Poses.sample(key: string, time: number, phase: number): Pose
 		pose.LeftElbow = angles(0.12); pose.RightElbow = angles(0.12)
 		pose.LeftHip = angles(stride * 0.9); pose.RightHip = angles(-stride * 0.9)
 		pose.LeftKnee = angles(-math.max(0, -stride) * 1.05); pose.RightKnee = angles(-math.max(0, stride) * 1.05)
+	elseif key=="KcmRasenganPull" or key=="KcmRasenganWave" then
+  local gather=math.sin(math.clamp(phase,0,1)*math.pi)
+  pose.Waist=angles(-.16);pose.Neck=angles(.12)
+  pose.RightShoulder=angles(1.4,0,-.7);pose.LeftShoulder=angles(1.4,0,.7)
+  local elbow=if key=="KcmRasenganPull" then .2+gather*1.6 else 1.6*(1-phase)
+  pose.RightElbow=angles(elbow);pose.LeftElbow=angles(elbow)
 	elseif key == "Stun" then
 		pose.Waist = angles(0.23, 0, math.sin(time * 32) * 0.035); pose.Neck = angles(-0.25)
 		pose.LeftShoulder = angles(-0.3, 0, -0.35); pose.RightShoulder = angles(-0.3, 0, 0.35)
@@ -67,8 +73,8 @@ function Poses.sample(key: string, time: number, phase: number): Pose
 			pose.LeftElbow = angles(1.3)
 		end
 	elseif key == "RasenshurikenThrow" then
-        local wind=math.clamp(phase/.4375,0,1)
-        local release=math.clamp((phase-.4375)/.23,0,1)
+          local wind=math.clamp(phase/.25,0,1)
+          local release=math.clamp((phase-.25)/.23,0,1)
         pose.Waist=angles(-.1-.25*release,-.5*wind+.95*release)
         pose.Neck=angles(.1)
         pose.RightShoulder=angles(2.7+.35*wind-1.7*release,-.15,-.35)
@@ -92,6 +98,17 @@ function Poses.sample(key: string, time: number, phase: number): Pose
 			pose.LeftShoulder = angles(.6,0,.65); pose.LeftElbow = angles(1.25)
 		end
 		pose.RightHip = angles(.25); pose.LeftHip = angles(-.2)
+	elseif key == "SideKick" or key == "PowerKick" then
+		local impact = if key == "PowerKick" then .44 else .42
+		local chamber = math.clamp(phase / (impact * .6), 0, 1)
+		local drive = math.clamp((phase - impact*.6) / (impact*.4), 0, 1)
+		local recover = math.clamp((1-phase) / (1-impact), 0, 1)
+		pose.Waist = angles(-.12, (.35 + drive*.65)*recover, -.28*recover)
+		pose.RightHip = angles((.9 + drive*.45)*chamber*recover, -.5*recover, -.65*drive*recover)
+		pose.RightKnee = angles(-1.65*chamber*(1-drive)*recover)
+		pose.LeftHip = angles(-.12, .32*drive*recover)
+		pose.RightElbow = angles(1.3*recover)
+		pose.LeftShoulder = angles(.9*recover, 0, -.4*recover)
 	elseif string.match(key, "^Punch%d$") or key == "HeavyPunch" then
 		local heavy = key == "HeavyPunch"
 		local contact = if heavy then 0.327 else if key == "Punch3" then 0.4 else 0.357

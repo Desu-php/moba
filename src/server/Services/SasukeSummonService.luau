@@ -2,6 +2,8 @@
 local Navigation=require(script.Parent.CloneNavigation)
 local Collision=require(script.Parent.SummonCollision)
 local Damage=require(script.Parent.DamageService)
+local SummoningCast=require(script.Parent.SummoningCast)
+local Pose=require(game.ReplicatedStorage.Shared.AodaPose)
 local Appearance=require(game.ReplicatedStorage.Shared.AodaAppearance)
 local S={}
 local summons:{any}={}
@@ -37,8 +39,29 @@ function S.Command(owner:Model,target:Model,now:number):(boolean,string)
  else local f=Fighters.GetOrCreate(target);if f then Fighters.StunSpell(f,4) end end
  return true,"Cast"
 end
-function S.Spawn(owner:Model,player:Player,rank:number,point:Vector3):boolean
- for i=#summons,1,-1 do if summons[i].owner==owner then remove(i) end end
+-- Sample the same spine stations the client animates, including when Aoda coils.
+local function fitBody(s:any,now:number)
+ local first,second,blend,reach=Pose.sample(s.model,now,s.scale)
+ local frame=s.root.CFrame*s.spineOrigin
+ local previous: Vector3?=nil
+ for index,station in s.stations do
+  local bone=station.bone
+  local transform=Pose.transform(bone.Name,first[bone.Name],second[bone.Name],blend,reach,s.scale)
+  local point=(frame*bone.CFrame*transform).Position
+  if previous then
+   local delta=point-previous
+   if delta.Magnitude>.01 then
+    local width=station.width
+    station.part.Size=Vector3.new(width,width,delta.Magnitude+.2*s.scale)
+    station.part.CFrame=CFrame.lookAt((previous+point)*.5,point)
+   end
+  end
+  previous=point
+ end
+end
+function S.Spawn(owner:Model,player:Player,rank:number,point:Vector3,visual:BindableEvent,alive:()->boolean):boolean
+ local fighter=Fighters.GetOrCreate(owner)
+ if not fighter then return false end
  local folder=workspace:FindFirstChild("HeroSummons") or Instance.new("Folder");folder.Name="HeroSummons";folder.Parent=workspace
  local model=Instance.new("Model");model.Name="Аода";model:SetAttribute("NativeAoda",true);model:SetAttribute("EntityKind","Summon");model:SetAttribute("SummonOwner",player.UserId)
  model:SetAttribute("TeamId",owner:GetAttribute("TeamId"));model:SetAttribute("RoundId",owner:GetAttribute("RoundId"))
@@ -46,9 +69,25 @@ function S.Spawn(owner:Model,player:Player,rank:number,point:Vector3):boolean
  local root=Instance.new("Part");root.Name="HumanoidRootPart";root.Size=Vector3.new(3,4,3);root.Transparency=1;root.Anchored=true;root.Parent=model;model.PrimaryPart=root
  local h=Instance.new("Humanoid");h.MaxHealth=if rank>=6 then 1500 else 500;h.Health=h.MaxHealth;h.HipHeight=0;h.RequiresNeck=false;h.Parent=model
  Appearance.Build(model,root,rank>=6)
- model.Parent=folder;Collision.Apply(model);Navigation.Register(model,root,h)
+ Collision.Apply(model);Navigation.Register(model,root,h)
  if not Navigation.Place(model,owner,CFrame.new(point),3) then Navigation.Remove(model);model:Destroy();return false end
- table.insert(summons,{model=model,root=root,h=h,owner=owner,untilAt=workspace:GetServerTimeNow()+10+5*(rank-1),rank=rank,damage=if rank>=6 then 101 else 41,attackAt=0,poisonAt=0,constrictAt=0,nextTarget=0,target=nil})
+ local scale=model:GetAttribute("AodaScale") :: number
+ local skin=model:FindFirstChild("AodaSkin") :: MeshPart
+ local base=skin:FindFirstChild("Root") :: Bone
+ local stations={}
+ for _,index in {-1,0,4,8,12,16,20,24} do
+  local bone=base:FindFirstChild(if index<0 then "Head" else string.format("Spine%02d",index)) :: Bone
+  local width=scale*math.clamp(2.5-index*.075,.65,2.5)
+  table.insert(stations,{bone=bone,width=width,part=if index<0 then nil else Collision.Hull(model,root,Vector3.one)})
+ end
+ local s:any={model=model,root=root,h=h,owner=owner,untilAt=workspace:GetServerTimeNow()+10+5*(rank-1),rank=rank,damage=if rank>=6 then 101 else 41,attackAt=0,poisonAt=0,constrictAt=0,nextTarget=0,target=nil}
+ s.scale=scale;s.stations=stations;s.spineOrigin=(skin:GetAttribute("AodaOffset") :: CFrame)*base.CFrame
+ SummoningCast.play(fighter,workspace:GetServerTimeNow(),alive,function() return root.CFrame end,visual,function()
+  for i=#summons,1,-1 do if summons[i].owner==owner then remove(i) end end
+  s.untilAt=workspace:GetServerTimeNow()+10+5*(rank-1)
+  fitBody(s,workspace:GetServerTimeNow())
+  model.Parent=folder;table.insert(summons,s)
+ end,function() Navigation.Remove(model);model:Destroy() end)
  return true
 end
 local function impact(s:any,now:number)
@@ -122,6 +161,7 @@ function S.Update(now:number,dt:number)
    end
   else Navigation.Stop(s.model);s.model:SetAttribute("SummonMoving",false) end
   end
+  fitBody(s,now)
  end
 end
 return S

@@ -3,7 +3,7 @@ local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
 local Data=require(Shared.Config.SasukeParticleData) :: any
 local Spells=require(script.Parent.SasukeSpellEffects)
-local Presentation=require(Shared.Abilities.SasukePresentation)
+local Susanoo=require(script.Parent.SusanooVisualController)
 local V={}
 local effects:{any}={}
 local held:{[Model]:Folder}={}
@@ -109,18 +109,24 @@ function V.Start()
  local function add(item:Instance) if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then models[item.Parent]=true end end
  for _,item in workspace:GetDescendants() do add(item) end
  workspace.DescendantAdded:Connect(add);workspace.DescendantRemoving:Connect(function(item) if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then models[item.Parent]=nil end end)
- Run.RenderStepped:Connect(function()
+ Run.RenderStepped:Connect(function(dt)
   local now=workspace:GetServerTimeNow()
   Spells.Update(now)
   for model in models do
    if not model.Parent then models[model]=nil;continue end
-   if model:GetAttribute("HeroId")~="Sasuke" then continue end
-   Spells.Avatar(model,now)
-   local hand=model:FindFirstChild("LeftHand") or model:FindFirstChild("RightHand")
+   local hero=model:GetAttribute("HeroId")
+   local kakashi=hero=="Kakashi"
+   if hero~="Sasuke" and not kakashi then continue end
+   if not kakashi then
+    Susanoo.Update(model,now,dt)
+    Spells.Avatar(model,now)
+   end
+   local hand=if kakashi then model:FindFirstChild("RightHand") else model:FindFirstChild("LeftHand") or model:FindFirstChild("RightHand")
    local variant=model:GetAttribute("ChidoriVariant")
-   if variant=="SusanooChidori" then local costume=model:FindFirstChild("DisplayedHeroAppearance");hand=if costume then costume:FindFirstChild("Larm2") or hand else hand end
-   local active=model:GetAttribute("ChidoriHeld")==true or ((model:GetAttribute("ChidoriStrikeUntil") or 0) :: number)>now
-   if active and hand and hand:IsA("BasePart") then
+   if variant=="SusanooChidori" then local costume=model:FindFirstChild("DisplayedHeroAppearance");hand=if costume then costume:FindFirstChild("SusanooLeftGrip") or hand else hand end
+   local active=if kakashi then ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now or ((model:GetAttribute("RaikiriImpactAt") or -math.huge) :: number)+.25>now else model:GetAttribute("ChidoriHeld")==true or ((model:GetAttribute("ChidoriStrikeUntil") or 0) :: number)>now
+   local concealed = model:GetAttribute("KakashiConcealed") == true or model:GetAttribute("NagatoHidden") == true
+   if active and not concealed and hand and hand:IsA("BasePart") then
     local f=held[model]
     if not f then
      f=Instance.new("Folder");f.Name="ChidoriHeld";f.Parent=folder;held[model]=f
@@ -136,6 +142,7 @@ function V.Start()
      end
     end end
    elseif held[model] then held[model]:Destroy();held[model]=nil end
+   if kakashi then continue end
    local appearance=model:FindFirstChild("DisplayedHeroAppearance")
    local root=model:FindFirstChild("HumanoidRootPart")
    local attackAt=(model:GetAttribute("CombatLastAttackAt") or 0) :: number
@@ -164,31 +171,10 @@ function V.Start()
       p.CFrame=grip*offset
      end
     end
-    if p:IsA("BasePart") and p:GetAttribute("GarudaWing") then
-     local w=p:FindFirstChild("FormVisualWeld");local offset=p:GetAttribute("CosmeticOffset")
-     if typeof(offset)=="CFrame" then
-      if w then w:Destroy() end;p.Anchored=true
-      p.CFrame=root.CFrame*CFrame.new(0,-4,0)*CFrame.Angles(0,0,math.sin(now*7)*.35*(p:GetAttribute("GarudaWing") :: number))*CFrame.new(0,4,0)*offset
-     end
-    end
-    if p:IsA("BasePart") and p:GetAttribute("SusanooChakra")==true then
-    local w=p:FindFirstChild("FormVisualWeld");local offset=p:GetAttribute("CosmeticOffset")
-    if typeof(offset)=="CFrame" then
-     -- Animate the displayed cosmetic copy, never the server character assembly.
-     if w then w:Destroy() end;p.Anchored=true
-     local ends=(model:GetAttribute("CombatAttackEndsAt") or 0) :: number
-     local hit=(model:GetAttribute("CombatAttackHitAt") or 0) :: number
-     local duration=math.max(.001,ends-attackAt)
-     local phase=(now-attackAt)/duration;local swing=Presentation.susanooSwing(phase,(hit-attackAt)/duration)
-     local pivot=p:GetAttribute("SusanooPivot")
-     local side=if p:GetAttribute("SusanooLimb")=="Right" then 1 else -1
-     local angle=if side==1 then swing*1.25 else swing*.3
-     p.CFrame=root.CFrame*(if typeof(pivot)=="Vector3" then CFrame.new(pivot)*CFrame.Angles(angle,0,-side*swing*.2)*CFrame.new(-pivot)*offset else offset)
-    end
-   end end end
+   end end
   end
-  for model,f in held do if not models[model] then f:Destroy();held[model]=nil end end
-  for model,sword in swordTrails do if not models[model] then sword.trail:Destroy();sword.base:Destroy();sword.tip:Destroy();swordTrails[model]=nil end end
+  for model,f in held do if not models[model] or (model:GetAttribute("HeroId")~="Sasuke" and model:GetAttribute("HeroId")~="Kakashi") then f:Destroy();held[model]=nil end end
+  for model,sword in swordTrails do if not models[model] or model:GetAttribute("HeroId")~="Sasuke" then sword.trail:Destroy();sword.base:Destroy();sword.tip:Destroy();swordTrails[model]=nil end end
   for i=#effects,1,-1 do local e=effects[i];local progress=(now-e.at)/e.duration
    if progress>=1 or not e.folder.Parent or (e.caster and not e.caster.Parent) then e.folder:Destroy();table.remove(effects,i);continue end
    if e.id=="ChidoriHit" then

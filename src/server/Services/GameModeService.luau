@@ -1,6 +1,14 @@
 --!strict
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.GameModeConfig)
 local GameModeService = {}
+function GameModeService.TeamCapacity(): number
+	local override = workspace:GetAttribute("TestTeamCapacity")
+	if game:GetService("RunService"):IsStudio() and typeof(override) == "number" then return math.clamp(math.floor(override), 1, 5) end
+	return Config.TeamCapacity
+end
+function GameModeService.RequiresHeroSelection(): boolean
+	return not (game:GetService("RunService"):IsStudio() and workspace:GetAttribute("SkipHeroSelection") == true)
+end
 function GameModeService.MinimumPerTeam(): number
 	if game:GetService("RunService"):IsStudio() then
 		return math.clamp(Config.StudioMinimumPerTeam, 1, Config.TeamCapacity)

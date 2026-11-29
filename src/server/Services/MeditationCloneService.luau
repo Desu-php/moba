@@ -5,7 +5,7 @@ local Domain=require(Shared.Abilities.MeditationState)
 local Units=require(Shared.Abilities.WorldUnits)
 local Fighters=require(script.Parent.FighterStateService)
 local Collision=require(script.Parent.SummonCollision)
-type Record={model: Model, humanoid: Humanoid, owner: Player, character: Model, state: Domain.State, clone: Domain.Clone, valid: ()->boolean, credit: (number)->(), connection: RBXScriptConnection?}
+type Record={model: Model, humanoid: Humanoid, owner: Player, character: Model, combatLife:number, state: Domain.State, clone: Domain.Clone, valid: ()->boolean, credit: (number)->(), connection: RBXScriptConnection?}
 local records: {[Model]: Record}={}
 local Service={}
 function Service.GetAll(): {[Model]: Record} return records end
@@ -33,6 +33,34 @@ function Service.Reset()
 end
 function Service.Recall(owner: Player, now: number)
  for _,record in records do if record.owner==owner then remove(record,now,true) end end
+end
+-- Preflight and consume run synchronously; both clones belong to the current life.
+function Service.ThreeHeadPair(owner:Player,now:number):({Model},{any})
+ local choices:{Record}={}
+ for _,r in records do
+  if r.owner==owner and r.character==owner.Character and r.combatLife==r.character:GetAttribute("LifeId") and r.clone.maximum==2000 and r.clone.regen==100
+   and r.valid() and r.model:IsDescendantOf(workspace) and r.humanoid.Health>0 and now<r.clone.expiresAt and Domain.live(r.state,r.clone) then table.insert(choices,r) end
+ end
+ table.sort(choices,function(a:Record,b:Record) return a.clone.id>b.clone.id end)
+ if #choices<2 then return {},{} end
+ local models:{Model}={};local descriptions:{any}={}
+ for i=1,2 do local r=choices[i];Domain.update(r.state,r.clone,now)
+  -- Meditation's private session life counter is not CombatLifeService's LifeId.
+  -- Domain.live + valid() protect the private generation; Kurama needs the model's
+  -- separately captured combat identity, verified unchanged above.
+  table.insert(models,r.model);table.insert(descriptions,{id=tostring(r.clone.id),owner=r.clone.owner,life=r.combatLife,epoch=r.clone.round,alive=true,mana=r.clone.mana,rawtype="nmbg"})
+ end
+ return models,descriptions
+end
+function Service.ConsumeThreeHeadPair(owner:Player,pair:{Model},now:number):boolean
+ if #pair~=2 or pair[1]==pair[2] then return false end
+ for _,model in pair do local r=records[model]
+  if not r or r.owner~=owner or r.character~=owner.Character or r.combatLife~=r.character:GetAttribute("LifeId") or r.clone.maximum~=2000 or not r.valid()
+   or r.humanoid.Health<=0 or now>=r.clone.expiresAt or not Domain.live(r.state,r.clone) then return false end
+ end
+ -- KillUnit in the source invokes the ordinary meditation-clone mana return.
+ for _,model in pair do local r=records[model];if r then remove(r,now,true) end end
+ return true
 end
 function Service.Spawn(owner: Player, character: Model, state: Domain.State, clones: {Domain.Clone}, valid: ()->boolean, credit: (number)->())
  local sourceRoot=character:FindFirstChild("HumanoidRootPart")
@@ -76,7 +104,7 @@ function Service.Spawn(owner: Player, character: Model, state: Domain.State, clo
   model:PivotTo(character:GetPivot()+offset); model.Parent=folder
   -- A built-in seated meditation pose; no external animation/asset dependency.
   humanoid.Sit=true
-  local record: Record={model=model,humanoid=humanoid,owner=owner,character=character,state=state,clone=clone,valid=valid,credit=credit,connection=nil}
+  local record: Record={model=model,humanoid=humanoid,owner=owner,character=character,combatLife=(character:GetAttribute("LifeId") or 0) :: number,state=state,clone=clone,valid=valid,credit=credit,connection=nil}
   records[model]=record
   record.connection=humanoid.Died:Connect(function() remove(record,workspace:GetServerTimeNow(),true) end)
   Fighters.GetOrCreate(model)
