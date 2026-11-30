@@ -3,6 +3,7 @@
 -- (active form, charge, target, mana and cooldown).
 local Learning = {}
 local ranks: {[string]: {[string]: {number}}} = {
+    Obito = {ObitoFire={1,4,8,13,18}, ObitoEye={2,5,8,15,21}, ObitoWood={7,11,16,22}, ObitoBarrier={14,17,20,23,27}},
     OrangeNinja = {
         ShadowClones = {1, 4, 9, 15}, Gamakichi = {3, 5, 7, 10, 13, 20, 22, 24, 27, 30},
         Rasengan = {6, 8, 11}, SageMode = {13, 17, 23}, KCM = {18, 22},
@@ -22,6 +23,11 @@ local ranks: {[string]: {[string]: {number}}} = {
     },
 }
 local techniques: {[string]: {[string]: number}} = {
+    Obito = {
+        ObitoFire=1, ObitoEye=2, ObitoIllusion=5, ObitoWood=7, ObitoPhase=8,
+        ObitoVortex=9, ObitoDimension=9, ObitoTravel=10, ObitoCapture=11, ObitoShuriken=12,
+        ObitoBarrier=14, ObitoGuardSelf=14, ReceiverStance=21, ObitoChains=23, RinneStatue=26,
+    },
     OrangeNinja = {
         ShadowClones=1, Gamakichi=3, ShadowSleep=4, Rasengan=6, Odama=8,
         Rasenshuriken=11, RasenshurikenEnlarge=11, SageMode=13, MeditationCast=13,

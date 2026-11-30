@@ -36,6 +36,8 @@ local function effectiveSpeed(model: Model,speed: number): number
  if ((model:GetAttribute("KakashiRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
  local mini=model:GetAttribute("MiniRasenshurikenSlowUntil");if typeof(mini)=="number" and mini>Workspace:GetServerTimeNow() then speed*=.6 end
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
+ if model:GetAttribute("ObitoDimension") then return 0 end
+ if ((model:GetAttribute("ObitoWoodSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then speed*=.7 end
  local chibaku=model:GetAttribute("ChibakuSlowUntil");if typeof(chibaku)=="number" and chibaku>Workspace:GetServerTimeNow() then speed*=.6 end
  local gravity=model:GetAttribute("GravitySlowUntil");if typeof(gravity)=="number" and gravity>Workspace:GetServerTimeNow() then speed*=.6 end
  local rinnegan=model:GetAttribute("RinneganSlowUntil");if typeof(rinnegan)=="number" and rinnegan>Workspace:GetServerTimeNow() then speed*=.6 end

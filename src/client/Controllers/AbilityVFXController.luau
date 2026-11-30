@@ -108,6 +108,7 @@ local function visible(model:Model,now:number): boolean
 	return model:GetAttribute("RasenganHeld")==true and typeof(at)=="number" and now>=at+.08
 end
 function VFX.Event(message:any)
+ if message.kind=="Obito" then require(script.Parent.ObitoEffects).play(message);return end
  if message.kind=="KakashiCast" then
   if typeof(message.character)~="Instance" or not (message.character :: Instance):IsA("Model") then return end
   HeroVoice.cast(message.character,message.id)

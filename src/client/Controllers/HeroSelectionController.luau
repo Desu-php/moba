@@ -12,6 +12,8 @@ local heroes = {
   description="Комбинируй Чидори с огненными техниками. Развивай Шаринган и Сусаноо, чтобы усиливать героя в течение матча.",skills={"Chidori","SasukeFireball","Sharingan"},names={"Чидори","Огонь","Шаринган"}},
  {id="Nagato",name="Нагато Узумаки",role="КОНТРОЛЬ • ПОДДЕРЖКА",color=Color3.fromRGB(213,158,236),icon="RinneganEye",
   description="Притягивает врага под удар и отбрасывает тех, кто подошёл слишком близко. Адская статуя лечит союзников, а Чибаку Тенсей стягивает врагов в одну точку.",skills={"ShinraTensei","KingOfHell","NagatoChibaku"},names={"Шинра Тенсей","Адская статуя","Чибаку Тенсей"}},
+ {id="Obito",name="Обито Учиха",role="КАМУИ • КОНТРОЛЬ",color=Color3.fromRGB(193,174,218),icon="ObitoEye",
+  description="Обито времён Четвёртой войны шиноби. Уходит в Камуи, удерживает врага Мокутоном и защищает союзников огненным барьером.",skills={"ObitoFire","ObitoDimension","RinneStatue"},names={"Катон","Камуи","Гедо Мазо"}},
  {id="Kakashi",name="Какаши Хатаке",role="Молния • Защита",color=Color3.fromRGB(148,190,165),icon="KakashiKamui",
   description="Заряжает Райкири для удара рукой, волка или связки с клоном. Находит врага нинкэнами, заходит под землю и открывает левый Шаринган для гендзюцу и Камуи.",skills={"KakashiRaikiri","KakashiWaterWall","KakashiKamui"},names={"Райкири","Суйтон","Камуи"}},
 }
@@ -54,12 +56,12 @@ function C.Start()
  label(panel,"RosterLabel","ДОСТУПНЫЕ ГЕРОИ",34,214,480,25,12,muted)
  local cards: {{button:TextButton,stroke:UIStroke,tag:TextLabel}}={}
  for index,hero in heroes do
-  local card=Instance.new("TextButton");card.Name=hero.id;card.Text="";card.AutoButtonColor=false;card.Position=UDim2.fromOffset(34+(index-1)*128,252);card.Size=UDim2.fromOffset(120,256)
+  local card=Instance.new("TextButton");card.Name=hero.id;card.Text="";card.AutoButtonColor=false;card.Position=UDim2.fromOffset(34+(index-1)*102,252);card.Size=UDim2.fromOffset(96,256)
   card.BackgroundColor3=Color3.fromRGB(33,41,57);card.BorderSizePixel=0;card.Parent=panel
   local stroke=Instance.new("UIStroke");stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.Thickness=2;stroke.Parent=card
-  Icons.draw(frame(card,"Symbol",8,24,104,104,hero.color),hero.icon)
-  label(card,"Name",hero.name,8,147,104,44,16,hero.color);label(card,"Role",hero.role,8,192,104,34,10,muted)
-  local tag=label(card,"Selected","",8,229,104,20,10)
+  Icons.draw(frame(card,"Symbol",6,28,84,84,hero.color),hero.icon)
+  label(card,"Name",hero.name,4,142,88,48,15,hero.color);label(card,"Role",hero.role,4,192,88,34,10,muted)
+  local tag=label(card,"Selected","",4,229,88,20,10)
   card.Activated:Connect(function()
    if player:GetAttribute("HeroChosenRound")==state:GetAttribute("RoundId") or requestAt then return end
    selected=index;errorUntil=0

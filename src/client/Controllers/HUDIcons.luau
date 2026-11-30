@@ -9,7 +9,13 @@ local palettes: {[string]: Color3} = {
 	IronBlade=Color3.fromRGB(82,119,137), GuardianArmor=Color3.fromRGB(107,101,137),
 	SwiftBoots=Color3.fromRGB(117,85,51), HealingPotion=Color3.fromRGB(91,144,82),
 }
+local obitoIcons:{[string]:string}={
+ ObitoEye="Sharingan",ObitoIllusion="SasukeGenjutsu",ObitoFire="SasukeFireball",ObitoBarrier="GuardianArmor",
+ ObitoGuardSelf="GuardianArmor",ObitoWood="ReceiverThrow",ObitoCapture="RinneChameleon",ObitoVortex="KakashiKamui",
+ ObitoDimension="KakashiShelter",ObitoPhase="KakashiRescue",ObitoTravel="KcmDash",ObitoShuriken="CloneShuriken",ObitoChains="BanshoTenin",
+}
 function Icons.draw(parent: GuiObject, id: string): Frame
+ id=obitoIcons[id] or id
 	local canvas=Instance.new("Frame"); canvas.Name="Icon"; canvas.Size=UDim2.fromScale(1,1)
 	canvas.BackgroundColor3=palettes[id] or Color3.fromRGB(65,87,105); canvas.BorderSizePixel=0; canvas.Parent=parent
 	local gradient=Instance.new("UIGradient"); gradient.Rotation=65

@@ -43,7 +43,7 @@ local function visualCopy(source:Folder,model:Model):Folder
  return copy
 end
 local function stage(state:State,folder:Folder)
- if folder:GetAttribute("AppearanceForm")=="Kakashi" or state.model:GetAttribute("HeroId")=="Kakashi" then
+ if state.model:GetAttribute("HeroId")=="Obito" or folder:GetAttribute("AppearanceForm")=="Kakashi" or state.model:GetAttribute("HeroId")=="Kakashi" then
   state.generation+=1;state.source=folder
   if state.shown then state.shown:Destroy();state.shown=nil end
   return
@@ -115,7 +115,7 @@ local function bind(model:Model)
  model:GetAttributeChangedSignal("KakashiDimension"):Connect(visibility)
  state.connection=model.DescendantAdded:Connect(function(item)
   local parent=item.Parent
-  if parent and model:GetAttribute("HeroId")~="Kakashi" and parent:GetAttribute("AppearanceForm")~="Kakashi" and (parent.Name=="HeroAppearance" or parent.Name=="PreviousHeroAppearance") and item:IsA("BasePart") then item.Transparency=1 end
+  if parent and model:GetAttribute("HeroId")~="Obito" and parent:GetAttribute("AppearanceForm")~="Obito" and model:GetAttribute("HeroId")~="Kakashi" and parent:GetAttribute("AppearanceForm")~="Kakashi" and (parent.Name=="HeroAppearance" or parent.Name=="PreviousHeroAppearance") and item:IsA("BasePart") then item.Transparency=1 end
   if item:IsA("Folder") and item.Parent==model and item.Name=="HeroAppearance" then stage(state,item) end
  end)
  for _,child in model:GetChildren() do

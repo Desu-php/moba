@@ -63,8 +63,24 @@ function Field.hit(source:Model,target:Model,amount:number,stun:number,pure:bool
 		if f then Fighters.StunSpell(f,stun) end
 	end
 end
+function Field.eyeStrike(model:Model,root:BasePart,enemy:Model,agility:number,rank:number)
+ if math.random(100)>15+3*rank then return end
+	local target=enemy:GetPivot().Position
+	local direction=(root.Position-target)*Vector3.new(1,0,1)
+	if direction.Magnitude>.01 then
+		local angle=math.random()*math.pi*2
+		local dest=target+Vector3.new(math.cos(angle),0,math.sin(angle))*4.375
+		local params=RaycastParams.new();params.FilterDescendantsInstances={model,enemy};params.RespectCanCollide=true
+		if not workspace:Blockcast(root.CFrame,root.Size*.7,dest-root.Position,params) and workspace:Raycast(dest,-Vector3.yAxis*6,params) then model:PivotTo(CFrame.lookAt(dest,target)) end
+	end
+	Field.hit(model,enemy,1.5*agility,0)
+end
+function Field.illusion(target:Model,now:number)
+ local fighter=Fighters.GetOrCreate(target)
+ if fighter then Fighters.Sleep(fighter,now);target:SetAttribute("SasukeGenjutsuUntil",now+3) end
+end
 local transit:{[Model]:()->()}={}
-function Field.dimension(source:Model,target:Model)
+function Field.dimension(source:Model,target:Model,seconds:number?)
 	if transit[target] then return end
 	local root=target:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then return end
@@ -88,7 +104,7 @@ function Field.dimension(source:Model,target:Model)
 		if source.Parent then Field.Visual:Fire("KamuiArrive",source,target,root.Position) end
 	end
 	transit[target]=release
-	task.delay(8,function() if transit[target]==release then release() end end)
+	task.delay(seconds or 8,function() if transit[target]==release then release() end end)
 end
 local dog = require(script.Parent.KakashiHoundRig).new
 local Run = game:GetService("RunService")

@@ -166,17 +166,7 @@ function Service.Start()
 			visual("KakashiStrike",model,fighter.root.Position,enemy:GetPivot().Position,0,.32,enemy)
 			return true
 		end
-		if model:GetAttribute("KakashiEyeActive") and math.random(100)<=15+3*(profile.Learned.KakashiEye or 0) then
-			local target=enemy:GetPivot().Position
-			local direction=(fighter.root.Position-target)*Vector3.new(1,0,1)
-			if direction.Magnitude>.01 then
-				local angle=math.random()*math.pi*2
-				local dest=target+Vector3.new(math.cos(angle),0,math.sin(angle))*4.375
-				local params=RaycastParams.new();params.FilterDescendantsInstances={model,enemy};params.RespectCanCollide=true
-				if not workspace:Blockcast(fighter.root.CFrame,fighter.root.Size*.7,dest-fighter.root.Position,params) and workspace:Raycast(dest,-Vector3.yAxis*6,params) then model:PivotTo(CFrame.lookAt(dest,target)) end
-			end
-			Field.hit(model,enemy,1.5*agility,0)
-		end
+		if model:GetAttribute("KakashiEyeActive") then Field.eyeStrike(model,fighter.root,enemy,agility,profile.Learned.KakashiEye or 0) end
 		return false
 	end,function(fighter) return fighter.character:GetAttribute("KakashiBuried")~=true end)
 end
@@ -401,8 +391,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 		task.delay(6,function() if current() and source:GetAttribute("Ready_KakashiDive")==ready then emerge(source,rank) end end)
 	elseif id=="KakashiEmerge" then emerge(source,rank)
 	elseif id=="KakashiGenjutsu" and victim then
-		local f=Fighters.GetOrCreate(victim)
-		if f then Fighters.Sleep(f,now);victim:SetAttribute("SasukeGenjutsuUntil",now+3) end
+		Field.illusion(victim,now)
 	elseif id=="KakashiNinken" and victim then
 		dogsHold(source,victim,rank,current)
 	elseif id=="KakashiPakkun" then

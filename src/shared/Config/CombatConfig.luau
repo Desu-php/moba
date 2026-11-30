@@ -61,6 +61,9 @@ local nagato=table.clone(ninja)
 nagato.AnimationSet="Default";nagato.DamageDice=1;nagato.DamageSides=3
 nagato.HitDelay=.25
 profiles.Nagato=table.freeze(nagato)
+local obito=table.clone(ninja)
+obito.AnimationSet="Default";obito.HitDelay=.5
+profiles.Obito=table.freeze(obito)
 local kakashi=table.clone(ninja)
 kakashi.AnimationSet="Default";kakashi.DamageDice=1
 profiles.Kakashi=table.freeze(kakashi)

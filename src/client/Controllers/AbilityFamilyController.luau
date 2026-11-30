@@ -44,13 +44,14 @@ function Module.Start(panel:Frame)
  local tooltip=require(script.Parent.AbilityTooltip).new(panel,blocked)
  local books=require(script.Parent.NagatoBookController)
  local book=books.new(panel,blocked,"Nagato")
+ local obito=books.new(panel,blocked,"Obito")
  local kakashi=books.new(panel,blocked,"Kakashi")
  local lightning=Lightning.new(panel,blocked)
  local naruto=NarutoMenu.new(panel,blocked)
  local function activate(index:number)
   local id=action(index)
   if blocked() or not id or not Controller.IsUnlocked(id) then return end
-  book.close();kakashi.close()
+  book.close();kakashi.close();obito.close()
   if hero()=="OrangeNinja" then lightning.close();naruto.toggle(index);return end
   naruto.close()
   if hero()=="Sasuke" and form()<3 and (index==1 or index==2 or index==5) then lightning.toggle(if index==1 then "Lightning" elseif index==2 then "Fire" else "Eyes");return end
@@ -69,13 +70,13 @@ function Module.Start(panel:Frame)
   b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
  end
  Input.InputBegan:Connect(function(input,processed)
-  if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then book.close();kakashi.close() end
+  if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then book.close();kakashi.close();obito.close() end
   if blocked() then return end
   if processed then return end
   local ctrl=Input:IsKeyDown(Enum.KeyCode.LeftControl) or Input:IsKeyDown(Enum.KeyCode.RightControl)
   local shift=Input:IsKeyDown(Enum.KeyCode.LeftShift) or Input:IsKeyDown(Enum.KeyCode.RightShift)
   local alt=Input:IsKeyDown(Enum.KeyCode.LeftAlt) or Input:IsKeyDown(Enum.KeyCode.RightAlt)
-  if not shift and not alt and (book.input(input.KeyCode.Name,ctrl) or kakashi.input(input.KeyCode.Name,ctrl)) then return end
+  if not shift and not alt and (book.input(input.KeyCode.Name,ctrl) or kakashi.input(input.KeyCode.Name,ctrl) or obito.input(input.KeyCode.Name,ctrl)) then return end
   if ctrl then return end
   if not shift and not alt and (lightning.input(input.KeyCode.Name) or naruto.input(input.KeyCode.Name)) then return end
   local index=Kit.index(input.KeyCode.Name,shift or alt,hero())
@@ -88,7 +89,7 @@ function Module.Start(panel:Frame)
   local now=workspace:GetServerTimeNow();if now<nextUpdate then return end;nextUpdate=now+.1
   local c=player.Character;local complete=form()>=3;local state=player:FindFirstChild("HeroState")
   if c~=previousModel or complete~=previousComplete then
-   lightning.close();naruto.close();book.close();kakashi.close();Controller.CancelCloneCommand()
+   lightning.close();naruto.close();book.close();kakashi.close();obito.close();Controller.CancelCloneCommand()
    previousModel=c;previousComplete=complete
   end
   local slots=Kit.slots(hero(),form())

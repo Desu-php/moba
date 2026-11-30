@@ -5,12 +5,13 @@ local Rules = require("../src/shared/Game/ProgressionRules").configure(Config,re
 local count=0
 local function check(name: string,value: boolean) assert(value,name); count+=1 end
 local a,b=Rules.new(),Rules.new()
-local openings={OrangeNinja="ShadowClones", Sasuke="SasukeFireball", Kakashi="KakashiRaikiri", Nagato="ShinraTensei"}
+local openings:{[string]:string}={Obito="ObitoFire",OrangeNinja="ShadowClones", Sasuke="SasukeFireball", Kakashi="KakashiRaikiri", Nagato="ShinraTensei"}
 for hero, first in openings do
  check(hero.." starts with a technique",Learning.unlocked(hero,first,1))
  check("no ability before spawn",not Learning.unlocked(hero,first,0))
 end
-local thresholds={
+local thresholds:{[string]:{[string]:{number}}}={
+ Obito={ObitoFire={1,4,8,13,18},ObitoEye={2,5,8,15,21},ObitoWood={7,11,16,22},ObitoBarrier={14,17,20,23,27}},
  OrangeNinja={ShadowClones={1,4,9,15},Gamakichi={3,5,7,10,13,20,22,24,27,30},Rasengan={6,8,11},SageMode={13,17,23},KCM={18,22}},
  Sasuke={SasukeFire={1,3,7,10,13},SasukeEyes={2,8,15,21},SasukeLightning={5,9,11,12},SasukeSummon={19,20,21,22,23,24,25,26,28,30}},
  Kakashi={KakashiTechniques={1,9,17,24},KakashiEarthDive={2,6,11,18,26},KakashiPack={5,8,16},KakashiEye={3,10,14,22}},
@@ -31,7 +32,8 @@ Learning.apply(a.Learned,"Sasuke",a.Level)
 check("XP jump and hero change",a.Level==30 and a.SkillPoints==0 and a.Learned.SasukeEyes==4 and a.Learned.DevaPath==nil)
 Learning.apply(a.Learned,"Sasuke",a.Level)
 check("idempotent",a.Learned.SasukeSummon==10 and a.SkillPoints==0)
-for hero, cases in {OrangeNinja={Rasenshuriken=11,RasenshurikenThrow=13,KuramaThreeHead=28},Sasuke={Kirin=13,Enton=16,SusanooRibs=17,Susanoo=18,CompleteSusanoo=26},Kakashi={KakashiDive=6,KakashiPakkun=5,KakashiRescue=22,KakashiShelter=28},Nagato={RinneStatue=8,BanshoTenin=4,RinneRebirth=30}} do
+local unlocks:{[string]:{[string]:number}}={Obito={ObitoPhase=8,ObitoDimension=9,ObitoChains=23,RinneStatue=26},OrangeNinja={Rasenshuriken=11,RasenshurikenThrow=13,KuramaThreeHead=28},Sasuke={Kirin=13,Enton=16,SusanooRibs=17,Susanoo=18,CompleteSusanoo=26},Kakashi={KakashiDive=6,KakashiPakkun=5,KakashiRescue=22,KakashiShelter=28},Nagato={RinneStatue=8,BanshoTenin=4,RinneRebirth=30}}
+for hero,cases in unlocks do
  for id,n in cases do check(id,not Learning.unlocked(hero,id,n-1) and Learning.unlocked(hero,id,n)) end
 end
 check("private kits",not Learning.unlocked("Sasuke","Rasengan",30))

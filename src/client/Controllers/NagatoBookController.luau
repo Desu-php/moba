@@ -3,6 +3,7 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Input=game:GetService("UserInputService")
 local Nagato=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions)
+local Obito=require(game.ReplicatedStorage.Shared.Abilities.ObitoDefinitions)
 local Kakashi=require(game.ReplicatedStorage.Shared.Abilities.KakashiDefinitions)
 local View=require(script.Parent.MobaHUDView)
 local Controller=require(script.Parent.AbilityController)
@@ -12,7 +13,7 @@ local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
 function Book.new(panel:Frame,blocked:()->boolean,hero:string)
-	local D=if hero=="Kakashi" then Kakashi else Nagato
+	local D=if hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
 	local keys=D.ActionKeys
 	local family=hero.."Group"
 	local player=Players.LocalPlayer

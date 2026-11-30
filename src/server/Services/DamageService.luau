@@ -47,7 +47,8 @@ local function isCombatTarget(target: Model): boolean
 end
 function DamageService.CanDamage(attacker: Model, target: Model): boolean
 return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
-		and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
+		and not target:GetAttribute("ObitoPhase") and not target:GetAttribute("ObitoDimension")
+  and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
 		and isCombatTarget(target)
 		and target:GetAttribute("IsDestroyed") ~= true
 		and Structures.CanReceive(target)
@@ -61,6 +62,7 @@ function DamageService.CanAmaterasuSource(attacker:Model):boolean
 end
 function DamageService.CanAmaterasuDamage(attacker:Model,target:Model):boolean
  return DamageService.CanAmaterasuSource(attacker) and DamageService.CanAct(target)
+  and not target:GetAttribute("ObitoPhase") and not target:GetAttribute("ObitoDimension")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
   and not StructureRules.isStructure(target:GetAttribute("EntityKind"))
   and not target:FindFirstChildOfClass("ForceField") and target:GetAttribute("IsDestroyed")~=true

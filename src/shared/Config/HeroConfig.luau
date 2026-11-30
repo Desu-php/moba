@@ -13,4 +13,5 @@ local nagato = {}
 for _, spell in require("../Abilities/NagatoDefinitions").Spells do table.insert(nagato, spell.id) end
 heroes.Nagato = {Name="Нагато Узумаки", Profile="Nagato", Abilities=nagato}
 heroes.Kakashi = {Name="Какаши Хатаке", Profile="Kakashi", Abilities=require("../Abilities/KakashiDefinitions").Ids}
+heroes.Obito = {Name="Обито Учиха",Profile="Obito",Abilities=require("../Abilities/ObitoDefinitions").Ids}
 return table.freeze({ DefaultHero = "OrangeNinja", Heroes = heroes, AppearanceVersion = 1 })

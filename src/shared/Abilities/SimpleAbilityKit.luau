@@ -22,15 +22,16 @@ K.Sasuke={
  {id="Sharingan",name="Шаринган",line="SasukeEyes",hint="4 — включить / выключить глаза. III ранг заменяет Шаринган на Мангекё, IV — на Вечный Мангекё. Расход: 10 / 12 чакры в секунду. 5 — техники."},
  {id="SasukeGenjutsu",name="Техники глаз",line="SasukeEyes",hint="5 — подменю глаз. II: Q — гендзюцу. III: E — Аматерасу, T — потушить. Энтон и формы Сусаноо открываются с уровнем. Для применения включите глаза на 4."},
 } :: {Slot}
+local Obito=require("./ObitoDefinitions")
 local Kakashi=require("./KakashiDefinitions")
 local noDirectSlots:{Slot}={}
 function K.slots(hero:string,form:number?):{Slot}
- if hero=="Kakashi" then return noDirectSlots end
+ if hero=="Obito" or hero=="Kakashi" then return noDirectSlots end
  if hero=="Nagato" then return noDirectSlots end
  return if hero~="Sasuke" then K.Naruto elseif form and form>=3 then Complete.Slots else K.Sasuke
 end
 function K.index(key:string,modified:boolean,hero:string?):number?
- if modified or hero=="Kakashi" or hero=="Nagato" then return nil end
+ if modified or hero=="Obito" or hero=="Kakashi" or hero=="Nagato" then return nil end
  return table.find(K.Numbers,key)
 end
 function K.keyLabel(hero:string,index:number):string
@@ -39,6 +40,7 @@ end
 function K.learning(hero:string,key:string,form:number?):string?
  if hero=="Sasuke" and form and form>=3 then return nil end
  local index=table.find(K.Numbers,key)
+ if hero=="Obito" then return if index then Obito.Spells[Obito.Groups[index].ids[1]].line else nil end
  if hero=="Kakashi" then
   local slot=table.find(Kakashi.GroupKeys,key)
   return if slot then Kakashi.Spells[Kakashi.Groups[slot].ids[1]].line else nil
@@ -51,6 +53,7 @@ function K.quickWanted(index:number,rank:number):string
  return if index==2 then "Rasenshuriken" elseif rank>=2 then "Odama" else "Rasengan"
 end
 function K.allowed(hero:string,id:string,form:number?):boolean
+ if hero=="Obito" then return Obito.Spells[id]~=nil end
  if hero=="Kakashi" then return Kakashi.Spells[id]~=nil end
  if hero=="Nagato" then return Nagato.Spells[id]~=nil end
  if hero=="Sasuke" and form and form>=3 then return Complete.allowed(id) end

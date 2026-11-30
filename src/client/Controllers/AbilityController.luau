@@ -6,6 +6,7 @@ local Gui = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.AbilityConfig)
+local Obito=require(Shared.Abilities.ObitoDefinitions)
 local Kakashi=require(Shared.Abilities.KakashiDefinitions)
 local Nagato=require(Shared.Abilities.NagatoDefinitions)
 local Sasuke=require(Shared.Abilities.SasukeDefinitions)
@@ -64,6 +65,7 @@ end
 function Controller.Cooldown(id: string): (number,number)
  if id=="CloneShuriken" or id=="KuramaCloneCombo" then id="ShadowClones" end
  if sasukeContinuation(id) then return 0,0 end
+ id=Obito.cooldownKey(id)
  id=Nagato.cooldownKey(id)
  if Sasuke.Spells[id] then id=Sasuke.cooldownKey(id) end
  id=KcmRasengan.cooldownKey(id)
@@ -106,6 +108,11 @@ function Controller.Unavailable(summonOrder: boolean?): string?
 	return nil
 end
 function Controller.Cost(id: string): number
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
+  local model=Players.LocalPlayer.Character
+  if model and ((id=="ObitoEye" and model:GetAttribute("ObitoEye")) or (id=="ObitoPhase" and model:GetAttribute("ObitoPhase")) or (id=="ObitoDimension" and model:GetAttribute("ObitoDimension"))) then return 0 end
+  return Obito.Spells[id].mana
+ end
  local k=Kakashi.Spells[id]
  if k then
   local p=Players.LocalPlayer
@@ -139,6 +146,13 @@ function Controller.IsUnlocked(id: string): boolean
 end
 function Controller.AbilityUnavailable(id: string): string?
  if not Controller.IsUnlocked(id) then return "Техника ещё не открыта" end
+ local obitoModel=Players.LocalPlayer.Character
+ if obitoModel and obitoModel:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
+  local reason=Controller.Unavailable()
+  if reason then return reason end
+  if ((obitoModel:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
+  return Obito.gate(id,obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true)
+ end
  local kakashi=Kakashi.Spells[id]
  if kakashi then
   local common=Controller.Unavailable()
@@ -481,6 +495,7 @@ end
 function Controller.GetMessage(): string
  local model=Players.LocalPlayer.Character
  if lastReason~="" then return lastReason end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" then return "1–5 — группы техник" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Nagato" then return "1–6 — группы техник" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Kakashi" then return "2 — Шинджу · 3 — захват · 4 — Паккун · 5 — глаз · 6 — техники глаза" end
  if quickPlan then return "Готовлю "..Config.Abilities[quickPlan.wanted].Name.."…" end
@@ -496,7 +511,7 @@ function Controller.GetMessage(): string
 end
 function Controller.GetFormStatus(): string
  local model=Players.LocalPlayer.Character; if not model then return "" end
- if model:GetAttribute("HeroId")=="Nagato" then return "" end
+ if model:GetAttribute("HeroId")=="Nagato" or model:GetAttribute("HeroId")=="Obito" then return "" end
  if model:GetAttribute("HeroId")=="Sasuke" then return if ((model:GetAttribute("SasukeFireUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Огненная техника • движение прерывает" elseif ((model:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Управление Аматерасу • E и новая цель" elseif model:GetAttribute("ChidoriHeld")==true then "Чидори в руке • первое попадание ЛКМ расходует заряд" else "" end
  local chakra=model:GetAttribute("KuramaChakra"); if typeof(chakra)~="number" then return "" end
  local now=workspace:GetServerTimeNow()
