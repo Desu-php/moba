@@ -4,6 +4,7 @@ local Shared=game.ReplicatedStorage:WaitForChild("Shared")
 local FireRules=require(Shared.Abilities.SasukeFireRules)
 local Rules=require(Shared.Abilities.SasukePresentation)
 local Flame=require(script.Parent.SasukeFlameFX)
+local Phoenix=require(script.Parent.PhoenixFlower)
 local FireCast=require(script.Parent.SasukeFireCastFX)
 local Combat=require(Shared.Config.CombatConfig)
 local FX={}
@@ -199,11 +200,14 @@ function FX.Message(m:any):boolean
   for i=1,7 do local a=i*2.399
    table.insert(e.clouds,ball(f,"StormCloud",Vector3.new(13,3,10),e.point+Vector3.new(math.cos(a)*r*.45,35+i%3,math.sin(a)*r*.45),Color3.fromRGB(38,51,72),.58))
   end
+ elseif e.id=="Impact" and e.extra.spell=="PhoenixFlowers" then
+  local anchor=make(f,"PhoenixHit",Vector3.one*.1,CFrame.new(e.point),fire,1)
+  e.phoenixBurst=Phoenix.impact(anchor)
  elseif e.id=="Kirin" or e.id=="ChibakuImpact" or e.id=="Impact" then
-  local tint=if e.id=="Kirin" then blue elseif e.id=="ChibakuImpact" or (e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow") then violet elseif e.extra.spell=="SasukeFireball" or e.extra.spell=="PhoenixFlowers" then fire else blue
+  local tint=if e.id=="Kirin" then blue elseif e.id=="ChibakuImpact" or (e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow") then violet elseif e.extra.spell=="SasukeFireball" then fire else blue
   ring(e,e.point,r,tint)
   if e.id=="Kirin" then bolt(f,e.point+Vector3.new(0,45,0),e.point,Color3.fromRGB(221,249,255),.8,3) end
-  local fireImpact=e.id=="Impact" and ((e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow") or e.extra.spell=="SasukeFireball" or e.extra.spell=="PhoenixFlowers")
+  local fireImpact=e.id=="Impact" and ((e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow") or e.extra.spell=="SasukeFireball")
   for i=1,if fireImpact then 0 else 8 do local a=i*math.pi/4
    bolt(f,e.point,e.point+Vector3.new(math.cos(a),.03,math.sin(a))*math.max(.1,r-.8),tint,.13,i)
   end
@@ -224,9 +228,11 @@ function FX.Message(m:any):boolean
    table.insert(e.skyShots,{part=part,at=at,dir=(Vector3.yAxis*.92+forward*.38+Vector3.new((i-2.5)*.06,0,0)).Unit,layers=layers,light=light})
   end
   for i=1,4 do table.insert(e.clouds,ball(f,"GatheringCloud",Vector3.new(8,2,6),e.point+Vector3.new(math.sin(i*2)*7,24,math.cos(i*2)*7),Color3.fromRGB(45,54,73),.7)) end
+ elseif e.id=="Projectile" and e.extra.spell=="PhoenixFlowers" then
+  e.phoenix=Phoenix.launch(f,e.point,e.extra.finish)
  elseif e.id=="Projectile" then
   local black=(e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow")
-  local fiery=black or e.extra.spell=="SasukeFireball" or e.extra.spell=="PhoenixFlowers"
+  local fiery=black or e.extra.spell=="SasukeFireball"
   local size=if e.extra.spell=="EntonArrow" then 2 elseif e.extra.spell=="EntonWeapon" then 1.5 elseif e.extra.spell=="SasukeFireball" then 3.4 elseif fiery then 1 else .22
   e.body=ball(f,if fiery then "FireballCore" else "LightningNeedle",Vector3.one*size,e.point,if fiery then Color3.fromRGB(255,222,117) else blue,.05)
   e.shell=ball(f,"ProjectileShell",Vector3.one*size*1.3,e.point,if fiery then fire else blue,.5)
@@ -327,6 +333,10 @@ function FX.Update(now:number)
     for _,v in shot.layers do v.Enabled=flying end
     shot.light.Enabled=flying
    end
+  elseif e.phoenix then
+   Phoenix.fly(e.phoenix,t,math.max(0,now-e.at))
+  elseif e.phoenixBurst then
+   Phoenix.burst(e.phoenixBurst,t)
   elseif e.id=="Projectile" then
    local delay=e.extra.delay or 0;t=math.clamp((now-e.at-delay)/math.max(.01,e.duration-delay),0,1)
    local delta=e.extra.finish-e.point;local pos=e.point+delta*t;local dir=if delta.Magnitude>.01 then delta.Unit else Vector3.zAxis

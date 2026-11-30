@@ -30,21 +30,30 @@ function Fire.attach(parent: Folder, mouth: Vector3)
 	anchor.CastShadow, anchor.Anchored = false, true
 	anchor.Position = mouth
 	anchor.Parent = parent
+	local glow = Instance.new("PointLight")
+	glow.Name = "BreathGlow"
+	glow.Color = Color3.fromRGB(255, 142, 48)
+	glow.Brightness = 0
+	glow.Range = 12
+	glow.Parent = anchor
 	local core = billboard(anchor, "Fireball")
 	local plumes = {}
 	for _ = 1, plumeCount do
 		table.insert(plumes, billboard(anchor, "Breath"))
 	end
-	return {anchor = anchor, core = core, plumes = plumes}
+	return {anchor = anchor, core = core, plumes = plumes, glow = glow}
 end
 
 type Effect = typeof(Fire.attach(nil :: any, Vector3.zero))
 function Fire.update(effect: Effect, mouth: Vector3, origin: Vector3, direction: Vector3, age: number)
 	effect.anchor.Position = mouth
-	local launch = math.clamp(age / .16, 0, 1)
+	local rise = math.clamp(age / .18, 0, 1)
+	local launch = rise * rise * (3 - 2 * rise)
+	local pulse = math.sin(age * 17)
+	effect.glow.Brightness = launch * (1.1 + pulse * .16)
 	local front = origin + direction * Units.toStuds(Rules.front(age))
 	local center = mouth:Lerp(Vector3.new(front.X, mouth.Y, front.Z), launch)
-	local size = (4 + Units.toStuds(Rules.radius(age)) * .86) * launch
+	local size = (4 + Units.toStuds(Rules.radius(age)) * .86) * launch * (1 + .025 * pulse)
 	local core = effect.core
 	core.gui.StudsOffsetWorldSpace = center - mouth
 	core.gui.Size = UDim2.fromScale(size, size)
@@ -58,10 +67,11 @@ function Fire.update(effect: Effect, mouth: Vector3, origin: Vector3, direction:
 		local t = (age * 1.4 + (i - 1) / plumeCount) % 1
 		local width = math.sin(t * math.pi * .78) * 17 * spread
 		local offset = side * (width * math.sin(i * 2.399 + t * 1.6))
+		offset += Vector3.yAxis * (t * t * (1.5 + math.sin(i + age * 8)))
 		plume.gui.StudsOffsetWorldSpace = direction * (length * t) + offset
-		local diameter = (4 + t * 35) * launch
+		local diameter = (5 + t * 34) * launch
 		plume.gui.Size = UDim2.fromScale(diameter, diameter)
-		sprites.show(plume.sprite, 16 + math.floor(t * 16))
+		sprites.show(plume.sprite, 16 + math.min(15, 5 + math.floor(t * 11)))
 	end
 end
 return Fire
