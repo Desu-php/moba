@@ -5,7 +5,7 @@ if /i "%~1"=="kakashi" set "profile=Kakashi"
 if /i "%~1"=="nagato" set "profile=Nagato"
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0scripts\prepare-playtest.ps1" -ProfileName "%profile%"
 if errorlevel 1 goto fail
-set "place=%~dp0build\Naruto-Legend-v12-%profile%.rbxlx"
+set "place=%~dp0build\Naruto-Legend-%profile%.rbxlx"
 if not exist "%place%" goto missing
 for /f "delims=" %%V in ('dir /b /ad /o-d "%LOCALAPPDATA%\Roblox\Versions\version-*" 2^>nul') do (
     if exist "%LOCALAPPDATA%\Roblox\Versions\%%V\RobloxStudioBeta.exe" (

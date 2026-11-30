@@ -1,4 +1,8 @@
-NARUTO LEGEND — рабочая сборка, 4 ноября 2026
+Актуальная полная карта — Naruto-Legend.rbxlx. Все новые изменения входят в этот файл.
+Для теста вдвоём открывайте https://www.roblox.com/games/104539598284440.
+Для одиночного теста из корня проекта запускайте Play-Heroes.cmd.
+
+Архивная инструкция от 4 ноября 2026 для Naruto-Legend-Development.rbxlx
 
 Откройте Naruto-Legend-Development.rbxlx в Roblox Studio и нажмите Play (F5).
 Через 5 секунд начнётся одиночный матч на обычной карте с башнями и миньонами.
@@ -41,6 +45,6 @@ Naruto-Legend-Game.rbxlx — та же игра с обычным ожидани
 В опубликованной игре команды и консоль отключены серверной проверкой IsStudio.
 Одиночный режим также ограничен Studio. Эти сборки никуда не опубликованы.
 
-Пересборка из репозитория: scripts/release.ps1 (Rojo 7.7.1).
+Сборки Rojo для проверки создаются в build/ командой scripts/release.ps1 (Rojo 7.7.1).
 Проверки: scripts/check.ps1, режим Full; отдельный сценарий tests/developer.project.json.
 Происхождение моделей: docs/CREATOR-ASSETS.md.

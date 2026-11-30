@@ -14,7 +14,7 @@ local nextPassive = 0
 local teamKills: { [string]: number } = {}
 function Reward.GetTeamKills(id: string): number return teamKills[id] or 0 end
 local awarded: { [Model]: number } = setmetatable({}, { __mode = "k" })
-local function death(event: Life.Death, heroKill: RemoteEvent)
+local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: RemoteEvent)
  if awarded[event.model] == event.lifeId then return end
  awarded[event.model] = event.lifeId
  local state = Teams.GetState()
@@ -45,7 +45,10 @@ local function death(event: Life.Death, heroKill: RemoteEvent)
   local player = recipients[id]
   if grant.XP > 0 then Progression.AddXP(player, grant.XP) end
   if grant.Gold > 0 then
-   Economy.AddGold(player, grant.Gold, if grant.Assists > 0 then "Assist" else "Kill")
+   local credited = Economy.AddGold(player, grant.Gold, if grant.Assists > 0 then "Assist" else "Kill")
+   if grant.MinionKills > 0 and credited > 0 then
+    lastHitGold:FireClient(player, event.position, credited, event.roundId)
+   end
   end
   if grant.Kills > 0 then
    Progression.Increment(player, "TotalKills")
@@ -66,8 +69,8 @@ function Reward.Update(now: number)
  for _, player in Players:GetPlayers() do Economy.AddGold(player, Config.PassiveGold, "Passive") end
 end
 function Reward.Reset() nextPassive = 0; table.clear(awarded); table.clear(teamKills); Life.ResetHistory() end
-function Reward.Start(heroKill: RemoteEvent)
+function Reward.Start(heroKill: RemoteEvent, lastHitGold: RemoteEvent)
  if started then return end; started = true
- Life.Died.Event:Connect(function(event: Life.Death) death(event, heroKill) end)
+ Life.Died.Event:Connect(function(event: Life.Death) death(event, heroKill, lastHitGold) end)
 end
 return Reward

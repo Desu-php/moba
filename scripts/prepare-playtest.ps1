@@ -2,9 +2,9 @@ param([ValidateSet('Hero', 'Kakashi', 'Nagato')][string]$ProfileName = 'Hero')
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$release = Get-Item -LiteralPath (Join-Path $root 'releases/Naruto-Legend-Playtest-v12.rbxlx')
+$release = Get-Item -LiteralPath (Join-Path $root 'releases/Naruto-Legend.rbxlx')
 $build = New-Item -ItemType Directory -Force -Path (Join-Path $root 'build')
-$output = Join-Path $build.FullName "Naruto-Legend-v12-$ProfileName.rbxlx"
+$output = Join-Path $build.FullName "Naruto-Legend-$ProfileName.rbxlx"
 $setup = Get-Item -LiteralPath (Join-Path $PSScriptRoot 'solo-playtest.server.luau')
 $inputs = $release, $setup, (Get-Item -LiteralPath $PSCommandPath)
 if (Test-Path -LiteralPath $output) {

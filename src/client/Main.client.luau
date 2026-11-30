@@ -11,6 +11,7 @@ require(script.Parent.Controllers.BasicAimController).Start()
 if not (game:GetService("RunService"):IsStudio() and workspace:GetAttribute("CombatOnlyTest") == true) then
 	task.spawn(function() require(script.Parent.Controllers.EnemyVitalsController).Start() end)
 	task.spawn(function() require(script.Parent.Controllers.LevelUpController).Start() end)
+	task.spawn(function() require(script.Parent.Controllers.LastHitGoldController).Start() end)
 		require(script.Parent.Controllers.HeroAppearanceTransition).Start()
 	task.spawn(function() require(script.Parent.Controllers.DeveloperConsoleController).Start() end)
 	task.spawn(function() require(script.Parent.Controllers.HeroSelectionController).Start() end)

@@ -91,7 +91,10 @@ function MatchService.Start()
 	Shop.Start(arena)
 	local replicated = Instance.new("Folder"); replicated.Name = "SurvivalState"
 	local heroKill = Instance.new("RemoteEvent"); heroKill.Name = "HeroKill"; heroKill.Parent = replicated
-	Rewards.Start(heroKill)
+	local lastHitGold = Instance.new("RemoteEvent")
+	lastHitGold.Name = "LastHitGold"
+	lastHitGold.Parent = replicated
+	Rewards.Start(heroKill, lastHitGold)
 	for _, definition in Config.Teams do
 		local item = Instance.new("Folder"); item.Name = definition.Id
 		item:SetAttribute("DisplayName", definition.DisplayName)
