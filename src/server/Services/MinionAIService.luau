@@ -14,6 +14,8 @@ export type Minion = {
 	nextAttack: number, spawnedAt: number, deadAt: number?, lastPosition: Vector3,
 	progressAt: number, recoveries: number, recoveryUntil: number, recoveryGoal: Vector3?,
 	serial: number, combatTarget: Model?, combatOffset: Vector3?,
+	engageFrom: Vector3?, returnTo: Vector3?, lastSeen: Vector3?, seenAt: number,
+	aggroHero: Model?, aggroUntil: number,
 	laneAssault: boolean, passUntil: number, passGoal: Vector3?, passes: number,
 	connections: { RBXScriptConnection },
 }
@@ -58,7 +60,7 @@ function AI.Register(model: Model, teamId: string, kind: string, lane: string, r
 		stats = stats, route = route, waypoint = 1, target = nil, mode = "Spawning",
 		nextAttack = now + Config.SpawnGrace, spawnedAt = now, deadAt = nil,
 		lastPosition = root.Position, progressAt = now, recoveries = 0, recoveryUntil = 0, recoveryGoal = nil, connections = {},
-		serial=serial,combatTarget=nil,combatOffset=nil,laneAssault=false,passUntil=0,passGoal=nil,passes=0 }
+		seenAt=0,aggroUntil=-math.huge,serial=serial,combatTarget=nil,combatOffset=nil,laneAssault=false,passUntil=0,passGoal=nil,passes=0 }
 	records[model] = npc; active += 1
 	model:SetAttribute("Lane", lane); model:SetAttribute("AIState", "Spawning"); model:SetAttribute("Waypoint", 1)
 	if root:CanSetNetworkOwnership() then root:SetNetworkOwner(nil) end
@@ -102,27 +104,136 @@ local function rebuildGrid()
 		end
 	end
 end
-local function selectTarget(npc: Minion): Model?
-	local nearestNPC, nearestHero: Model? = nil, nil
-	local npcDistance, heroDistance = math.huge, math.huge
-	local radius = npc.stats.DetectionRange
+local function projectRoute(route: {Vector3}, position: Vector3): (number, number, Vector3)
+	local bestDistance = math.huge
+	local segment, fraction, closest = 1, 0, route[1] or position
+	for i=1,#route-1 do
+		local start = route[i]
+		local delta = flat(route[i+1]-start)
+		local lengthSquared = delta:Dot(delta)
+		if lengthSquared == 0 then continue end
+		local t = math.clamp(flat(position-start):Dot(delta)/lengthSquared,0,1)
+		local point = start + delta*t
+		local offset = flat(position-point)
+		local distance = offset:Dot(offset)
+		if distance < bestDistance then bestDistance,segment,fraction,closest = distance,i,t,point end
+	end
+	return segment,fraction,closest
+end
+
+local function visible(npc: Minion, target: Model, position: Vector3): boolean
+	local params = RaycastParams.new(); params.FilterType = Enum.RaycastFilterType.Exclude
+	local excluded: { Instance } = { npc.model, target, npc.model.Parent :: Instance }
+	-- Actors do not obstruct a confirmed shot; solid map geometry still does.
+	for _, player in Players:GetPlayers() do
+		if player.Character then table.insert(excluded, player.Character) end
+	end
+	params.FilterDescendantsInstances = excluded
+	params.RespectCanCollide = true
+	return workspace:Raycast(npc.root.Position, position - npc.root.Position, params) == nil
+end
+-- Mobile targets share one engagement anchor, even if a second fighter draws aggro.
+local function mobileTarget(npc: Minion, model: Model, position: Vector3): boolean
+	local kind = model:GetAttribute("EntityKind")
+	if kind=="Tower" or kind=="Base" then return false end
+	local lane = model:GetAttribute("Lane")
+	if kind=="Minion" and lane and lane~=npc.lane then return false end
+	local anchor = npc.engageFrom or npc.root.Position
+	return flat(position-anchor).Magnitude<=Config.MaxPursuitDistance and Damage.CanDamage(npc.model,model)
+end
+
+local function displacedFromLane(npc: Minion): Vector3?
+	local position=npc.root.Position
+	local segment,t,point=projectRoute(npc.route,position)
+	if flat(position-point).Magnitude<=Config.MaxPursuitDistance then return nil end
+	-- The last leg from the lane endpoint to the exposed core is also a valid push.
+	if segment==#npc.route-1 and t==1 then
+		for _,base in Bases.GetAll() do
+			if base.teamId~=npc.teamId and Structures.CanReceive(base.model)
+				and flat(position-base.root.Position).Magnitude<=Config.MaxPursuitDistance then return nil end
+		end
+	end
+	return point
+end
+
+local function beginReturn(npc: Minion)
+	local anchor = npc.engageFrom
+	npc.engageFrom=nil; npc.lastSeen=nil; npc.aggroHero=nil
+	npc.combatTarget=nil; npc.combatOffset=nil; npc.passGoal=nil; npc.recoveryGoal=nil
+	if not anchor then return end
+	local segment,fraction,road=projectRoute(npc.route,npc.root.Position)
+	local startSegment,startFraction=projectRoute(npc.route,anchor)
+	local backtracked=segment+fraction<startSegment+startFraction and flat(npc.root.Position-anchor).Magnitude>Config.Separation*1.5
+	if backtracked or flat(npc.root.Position-road).Magnitude>MapConfig.LaneWidth/2 then
+		npc.returnTo=anchor
+	end
+end
+
+local function selectMobile(npc: Minion, now: number): Model?
 	local origin = npc.root.Position
-	local minX, maxX = math.floor((origin.X - radius) / Config.SpatialCellSize), math.floor((origin.X + radius) / Config.SpatialCellSize)
-	local minZ, maxZ = math.floor((origin.Z - radius) / Config.SpatialCellSize), math.floor((origin.Z + radius) / Config.SpatialCellSize)
-	for x = minX, maxX do for z = minZ, maxZ do
-		for _, model in grid[x .. ":" .. z] or {} do
-			if not Damage.CanDamage(npc.model, model) then continue end
-			local root = model:FindFirstChild("HumanoidRootPart")
-			if not root or not root:IsA("BasePart") then continue end
-			local distance = (root.Position - origin).Magnitude
-			if distance > radius then continue end
-			if model:GetAttribute("EntityKind") == "Minion" then
-				if distance < npcDistance then nearestNPC = model; npcDistance = distance end
-			elseif distance < heroDistance then nearestHero = model; heroDistance = distance end
+	local radius = npc.stats.DetectionRange
+	local forced = npc.aggroHero
+	if forced and now<npc.aggroUntil then
+		local fighter = Fighters.Get(forced)
+		if fighter and mobileTarget(npc,forced,fighter.root.Position) and visible(npc,forced,fighter.root.Position) then
+			npc.lastSeen=fighter.root.Position; npc.seenAt=now
+			return forced
+		end
+	end
+	local expired = forced~=nil
+	npc.aggroHero=nil
+	local current=npc.target
+	if current and npc.engageFrom and not expired then
+		local fighter=Fighters.Get(current)
+		if fighter and mobileTarget(npc,current,fighter.root.Position) then
+			local position=fighter.root.Position
+			if (position-origin).Magnitude<=radius and visible(npc,current,position) then
+				npc.seenAt=now; npc.lastSeen=position
+				return current
+			end
+			if npc.lastSeen and now-npc.seenAt<Config.AggroDuration and flat(npc.lastSeen-origin).Magnitude>Config.WaypointRadius then
+				return current
+			end
+		end
+	end
+	local nearestNPC, nearestHero: Model? = nil,nil
+	local npcDistance, heroDistance = math.huge,math.huge
+	local minX,maxX=math.floor((origin.X-radius)/Config.SpatialCellSize), math.floor((origin.X+radius)/Config.SpatialCellSize)
+	local minZ,maxZ=math.floor((origin.Z-radius)/Config.SpatialCellSize), math.floor((origin.Z+radius)/Config.SpatialCellSize)
+	for x=minX,maxX do for z=minZ,maxZ do
+		for _,model in grid[x..":"..z] or {} do
+			local fighter=Fighters.Get(model)
+			if not fighter then continue end
+			local position=fighter.root.Position
+			local distance=(position-origin).Magnitude
+			local minion=model:GetAttribute("EntityKind")=="Minion"
+			if distance>radius or distance>=(if minion then npcDistance else heroDistance) then continue end
+			if not mobileTarget(npc,model,position) or not visible(npc,model,position) then continue end
+			if minion then nearestNPC,npcDistance=model,distance else nearestHero,heroDistance=model,distance end
 		end
 	end end
-	if nearestNPC then return nearestNPC end
-	if nearestHero then return nearestHero end
+	local chosen=nearestNPC or nearestHero
+	if chosen then
+		npc.lastSeen=((chosen :: Model):FindFirstChild("HumanoidRootPart") :: BasePart).Position; npc.seenAt=now
+	end
+	return chosen
+end
+
+Damage.AttackAttempt.Event:Connect(function(attacker: Model, victim: Model)
+	if not running or attacker:GetAttribute("EntityKind")~="Hero" or victim:GetAttribute("EntityKind")~="Hero" then return end
+	local fighter=Fighters.Get(attacker)
+	if not fighter then return end
+	local now=workspace:GetServerTimeNow()
+	for _,npc in records do
+		if npc.deadAt or npc.returnTo or npc.teamId~=Teams.GetId(victim) or now<npc.aggroUntil+Config.AggroCooldown-Config.AggroDuration then continue end
+		if (npc.root.Position-fighter.root.Position).Magnitude<=Config.HeroAggroRange and mobileTarget(npc,attacker,fighter.root.Position) then
+			npc.aggroHero=attacker; npc.aggroUntil=now+Config.AggroDuration
+		end
+	end
+end)
+
+local function structureTarget(npc: Minion): Model?
+	local origin=npc.root.Position
 	-- Once a wave reaches its lane defenses, the newly unlocked tower is its
 	-- objective even beyond local detection range. Never return to an old waypoint.
 	local ownTower: Model? = nil; local ownTier=math.huge
@@ -136,23 +247,7 @@ local function selectTarget(npc: Minion): Model?
 		local root=ownTower.PrimaryPart
 		if root and (npc.laneAssault or (root.Position-origin).Magnitude<=math.max(npc.stats.DetectionRange,Config.StructureDetectionRange)) then return ownTower end
 	end
-	-- A cleared lane pushes the exposed core instead of diverting to side towers.
-	if not ownTower then
-		for _, base in Bases.GetAll() do
-			if (base.root.Position - origin).Magnitude <= npc.stats.AttackRange and Damage.CanDamage(npc.model, base.model) then return base.model end
-		end
-	end
-	local selected: Model? = nil; local distance = math.huge
-	for model, tower in Structures.GetAll() do
-		if tower.kind ~= "Tower" or not Structures.Alive(tower) then continue end
-		if ownTower and tower.lane~=npc.lane then continue end
-		local separation = (tower.root.Position - origin).Magnitude
-		local sameLane = tower.lane == npc.lane
-		if separation <= (if sameLane then math.max(npc.stats.DetectionRange,Config.StructureDetectionRange) else npc.stats.AttackRange)
-			and (separation < distance or (separation == distance and selected ~= nil and model.Name < selected.Name))
-			and Damage.CanDamage(npc.model, model) then selected = model; distance = separation end
-	end
-	if selected then return selected end
+	local selected: Model? = nil; local distance=math.huge
 	for _, base in Bases.GetAll() do
 		local separation = (base.root.Position - origin).Magnitude
 		if separation <= npc.stats.AttackRange and separation < distance and Damage.CanDamage(npc.model, base.model) then
@@ -163,18 +258,13 @@ local function selectTarget(npc: Minion): Model?
 end
 local function baseGoal(npc: Minion): Vector3?
 	local selected: Vector3? = nil; local nearest = math.huge
-	-- Own-lane towers first, then an exposed core; cross-lane fallback only if protected.
-	-- Own-lane towers always take precedence; the outer route keeps cross-lane travel away from rocks.
-	local ownLane = false
-	for model, tower in Structures.GetAll() do
-		if tower.kind ~= "Tower" or not Structures.Alive(tower) or not Damage.CanDamage(npc.model, model) then continue end
-		local sameLane = tower.lane == npc.lane
-		local distance = (tower.root.Position - npc.root.Position).Magnitude
-		if (sameLane and not ownLane) or (sameLane == ownLane and distance < nearest) then
-			selected = tower.root.Position; nearest = distance; ownLane = sameLane
+	for model,tower in Structures.GetAll() do
+		if tower.kind=="Tower" and tower.lane==npc.lane and Structures.Alive(tower) and Damage.CanDamage(npc.model,model) then
+			local distance=(tower.root.Position-npc.root.Position).Magnitude
+			if distance<nearest then selected=tower.root.Position;nearest=distance end
 		end
 	end
-	if ownLane then return selected end
+	if selected then return selected end
 	local coreGoal: Vector3? = nil; local coreDistance = math.huge
 	for _, base in Bases.GetAll() do
 		if Teams.IsActive(base.teamId) and base.teamId ~= npc.teamId and Structures.CanReceive(base.model) then
@@ -182,18 +272,7 @@ local function baseGoal(npc: Minion): Vector3?
 			if distance < coreDistance then coreGoal = base.root.Position; coreDistance = distance end
 		end
 	end
-	return coreGoal or selected
-end
-local function visible(npc: Minion, target: Model, position: Vector3): boolean
-	local params = RaycastParams.new(); params.FilterType = Enum.RaycastFilterType.Exclude
-	local excluded: { Instance } = { npc.model, target, npc.model.Parent :: Instance }
-	-- Actors do not obstruct a confirmed shot; solid map geometry still does.
-	for _, player in Players:GetPlayers() do
-		if player.Character then table.insert(excluded, player.Character) end
-	end
-	params.FilterDescendantsInstances = excluded
-	params.RespectCanCollide = true
-	return workspace:Raycast(npc.root.Position, position - npc.root.Position, params) == nil
+	return coreGoal
 end
 local function crowded(npc: Minion, radius: number?): boolean
 	for _, peer in records do
@@ -309,23 +388,13 @@ end
 -- Project onto the lane polyline. Between distant towers keep every bend;
 -- a global assault objective must never turn into a shortcut through the jungle.
 local function laneGoal(npc: Minion, objective: Vector3?): Vector3?
-	local function project(position: Vector3): (number, number)
-		local best=math.huge;local index=1;local fraction=0
-		for i=1,#npc.route-1 do
-			local a=npc.route[i];local delta=flat(npc.route[i+1]-a)
-			local t=math.clamp(flat(position-a):Dot(delta)/delta:Dot(delta),0,1)
-			local distance=flat(position-a-delta*t).Magnitude
-			if distance<best then best=distance;index=i;fraction=t end
-		end
-		return index,fraction
-	end
-	local segment,t=project(npc.root.Position)
+	local segment,t=projectRoute(npc.route,npc.root.Position)
 	if objective then
-		local targetSegment=project(objective)
+		local targetSegment=projectRoute(npc.route,objective)
 		if targetSegment<=segment then return nil end
 	end
-	local index=segment+1
-	if t>.97 then index+=1 end
+	local index=math.max(npc.waypoint,segment+1)
+	if t>.97 then index=math.max(index,segment+2) end
 	if index>#npc.route then return nil end
 	if npc.waypoint~=index then npc.waypoint=index;npc.recoveries=0;npc.model:SetAttribute("Waypoint",index) end
 	local point=npc.route[index];local direction=flat(point-npc.route[index-1]).Unit
@@ -349,13 +418,32 @@ function AI.Update(now: number)
 			npc.progressAt = now; npc.lastPosition = npc.root.Position; continue
 		end
 		if not Damage.CanAct(model) then continue end
-		local target = selectTarget(npc)
+		local target: Model?=nil
+		if not npc.engageFrom and not npc.returnTo then npc.returnTo=displacedFromLane(npc) end
+		if not npc.returnTo then
+			target=selectMobile(npc,now)
+			if target then
+				if not npc.engageFrom then npc.engageFrom=npc.root.Position end
+			elseif npc.engageFrom then beginReturn(npc) end
+		end
+		if npc.returnTo then
+			local home=npc.returnTo
+			npc.target=nil;model:SetAttribute("TargetName","")
+			if flat(npc.root.Position-home).Magnitude>Config.Separation*1.5 then
+				move(npc,home,now);continue
+			end
+			npc.returnTo=nil
+		end
+		if not target then target=structureTarget(npc) end
 		npc.target = target; model:SetAttribute("TargetName", if target then target.Name else "")
 		local goal: Vector3? = nil
 		if target then
 			if target:GetAttribute("EntityKind")=="Tower" and target:GetAttribute("Lane")==npc.lane then npc.laneAssault=true end
 			local targetRoot = target:FindFirstChild("HumanoidRootPart") :: BasePart
 			local position=targetRoot.Position
+			if npc.engageFrom and npc.lastSeen and npc.seenAt<now then
+				move(npc,npc.lastSeen,now);continue
+			end
 			if target:GetAttribute("EntityKind")=="Tower" and target:GetAttribute("Lane")==npc.lane and flat(position-npc.root.Position).Magnitude>30 then
 				local routeGoal=laneGoal(npc,position)
 				if routeGoal then
@@ -363,8 +451,9 @@ function AI.Update(now: number)
 					move(npc,routeGoal,now);continue
 				end
 			end
-			goal = combatGoal(npc,target,position)
-			if (position - npc.root.Position).Magnitude <= npc.stats.AttackRange and visible(npc, target, position) and not crowded(npc) then
+			if (position - npc.root.Position).Magnitude <= npc.stats.AttackRange and visible(npc, target, position) then
+				npc.combatTarget=target; npc.combatOffset=flat(npc.root.Position-position)
+				npc.passGoal=nil; npc.recoveryGoal=nil
 				setMode(npc, "Attacking"); npc.humanoid:MoveTo(npc.root.Position); npc.progressAt = now
 				if now >= npc.nextAttack then
 					local damage = npc.stats.Damage
@@ -385,6 +474,7 @@ function AI.Update(now: number)
 				end
 				continue
 			end
+			goal = combatGoal(npc,target,position)
 			if goal and flat(goal-npc.root.Position).Magnitude<.8 and (position-npc.root.Position).Magnitude>npc.stats.AttackRange then
 				-- An occupied melee front has a real waiting position. Arrival is
 				-- progress, not a stuck MoveTo that should eventually delete the unit.

@@ -1,0 +1,82 @@
+--!nocheck
+-- Run as a server Script in an isolated solo Studio match.
+assert(game:GetService("RunService"):IsStudio())
+local services=game.ServerScriptService.Server.Services
+local shared=game.ReplicatedStorage.Shared
+local ai=require(services.MinionAIService)
+local factory=require(services.MinionFactory)
+local fighters=require(services.FighterStateService)
+local damage=require(services.DamageService)
+local match=require(services.MatchService)
+local config=require(shared.Config.MinionConfig)
+local heartbeat=game:GetService("RunService").Heartbeat
+local now=function() return workspace:GetServerTimeNow() end
+local function untilTrue(predicate,seconds,label)
+	local endAt=now()+seconds
+	repeat if predicate() then return end;heartbeat:Wait() until now()>endAt
+	error(label)
+end
+local function run()
+	untilTrue(function() return match.GetState() and match.GetState().phase=="InProgress" end,40,"solo match")
+	match.GetState().nextWaveAt=now()+10000
+	ai.Reset();ai.SetRunning(true)
+	local room=Instance.new("Folder");room.Name="LaneAggroFixture";room.Parent=workspace
+	local floor=Instance.new("Part");floor.Size=Vector3.new(240,2,200);floor.Anchored=true
+	floor.Position=Vector3.new(800,500,800);floor.Parent=workspace
+	local center=Vector3.new(800,504,800)
+	local route={center-Vector3.xAxis*100,center,center+Vector3.xAxis*95}
+	local function unit(name,team,pos,kind,lane,register)
+		local stats=table.clone(config.Types[kind]);stats.MaxHealth=3000
+		local m=factory.Create(kind,team,Color3.new(1,1,1),pos,stats)
+		m.Name=name;m:SetAttribute("RoundId",match.GetState().roundId);m:SetAttribute("Lane",lane);m.Parent=room
+		if register then ai.Register(m,team,kind,lane,route,stats)
+		else m.PrimaryPart.Anchored=true;fighters.GetOrCreate(m) end
+		return m
+	end
+	local creep=unit("MidMelee","Blue",center,"Melee","Mid",true)
+	local ranged=unit("MidRanged","Blue",center+Vector3.new(-6,0,4),"Ranged","Mid",true)
+	local meleeAI,rangedAI=ai.GetAll()[creep],ai.GetAll()[ranged]
+	local stranger=unit("ForeignWave","Red",center+Vector3.xAxis*6,"Melee","Top",false)
+	local started=now()
+	while now()-started<1.5 do
+		heartbeat:Wait()
+		assert(meleeAI.target~=stranger and rangedAI.target~=stranger,"chased another lane's creep")
+	end
+	stranger:Destroy()
+	local bait=unit("Bait","Red",creep.PrimaryPart.Position+Vector3.new(4,0,0),"Melee","Mid",false)
+	untilTrue(function()return meleeAI.target==bait and rangedAI.target==bait end,2,"failed to engage opposing wave")
+	local origin=creep.PrimaryPart.Position
+	local initial=bait.PrimaryPart.Position
+	local start=now();local furthest=0
+	while now()-start<7 do
+		bait:PivotTo(CFrame.new(initial+Vector3.zAxis*math.min(78,(now()-start)*10)))
+		furthest=math.max(furthest,creep.PrimaryPart.Position.Z-origin.Z,ranged.PrimaryPart.Position.Z-origin.Z)
+		heartbeat:Wait()
+	end
+	script:SetAttribute("FurthestSideways",furthest)
+	assert(furthest>4 and furthest<35,"unbounded pursuit or creep ignored nearby bait")
+	assert(meleeAI.target~=bait and rangedAI.target~=bait,"wave still chasing")
+	untilTrue(function()return math.abs(creep.PrimaryPart.Position.Z-center.Z)<8 and creep.PrimaryPart.Position.X>origin.X+12 end,10,"wave failed to rejoin and advance")
+	bait:Destroy()
+	local front=creep.PrimaryPart.Position
+	local enemy=unit("EnemyFront","Red",front+Vector3.xAxis*4,"Melee","Mid",false)
+	untilTrue(function()return meleeAI.target==enemy and enemy.Humanoid.Health<3000 end,3,"frontline fight")
+	local attacker=unit("EnemyHero","Red",front+Vector3.new(0,0,8),"Melee",nil,false)
+	attacker:SetAttribute("EntityKind","Hero")
+	local ally=unit("AllyHero","Blue",front+Vector3.new(0,0,10),"Melee",nil,false);ally:SetAttribute("EntityKind","Hero")
+	damage.NotifyAttackAttempt(attacker,ally)
+	untilTrue(function()return meleeAI.target==attacker end,1,"hero attack did not draw aggro")
+	untilTrue(function()return meleeAI.target==enemy end,4,"hero aggro did not expire")
+	attacker:Destroy(); ally:Destroy(); enemy:Destroy()
+	untilTrue(function()return not meleeAI.engageFrom and not meleeAI.returnTo end,5,"combat not cleared")
+	local before=creep.PrimaryPart.Position
+	creep:PivotTo(CFrame.new(before.X,before.Y,center.Z+55))
+	local sideEnemy=unit("SideLaneHero","Red",creep.PrimaryPart.Position+Vector3.xAxis*4,"Melee",nil,false)
+	sideEnemy:SetAttribute("EntityKind","Hero")
+	untilTrue(function()return meleeAI.returnTo~=nil end,1,"displaced creep did not return")
+	assert(meleeAI.target==nil,"acquired local target while returning")
+	untilTrue(function()return not meleeAI.returnTo and math.abs(creep.PrimaryPart.Position.Z-center.Z)<8 end,10,"displaced creep failed to rejoin")
+	room:Destroy();floor:Destroy()
+end
+local ok,err=xpcall(run,debug.traceback)
+script:SetAttribute("Result",if ok then "PASS" else tostring(err))
