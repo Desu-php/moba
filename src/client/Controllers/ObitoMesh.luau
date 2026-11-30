@@ -56,9 +56,14 @@ local function prepare()
 	started = true
 	task.spawn(function()
 		local ok = pcall(function()
-			local geometry = require(script.Parent.ObitoWarGeometry) :: {[number]: string}
-			for id, encoded in geometry do
-				surfaces[id] = build(encoded)
+			for _, bone in script.Parent:WaitForChild("ObitoWarGeometry"):GetChildren() do
+				local blocks = bone:GetChildren()
+				table.sort(blocks, function(a: Instance,b: Instance) return a.Name<b.Name end)
+				local chunks: {string} = {}
+				for _, block in blocks do
+					table.insert(chunks, (block :: StringValue).Value)
+				end
+				surfaces[assert(tonumber(bone.Name))] = build(table.concat(chunks))
 				task.wait()
 			end
 		end)
