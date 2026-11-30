@@ -30313,6 +30313,7 @@ return Progression
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source">--!strict
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ContentProvider = game:GetService("ContentProvider")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.HeroConfig)
@@ -30366,6 +30367,14 @@ local function prepare(player: Player, model: Model)
 		local head = model:WaitForChild("Head", Combat.CharacterReadyTimeout)
 		if player.Character ~= model or not head or not humanoid or not humanoid:IsA("Humanoid") then return end
 		if humanoid.RigType ~= Enum.HumanoidRigType.R15 then warn("[Heroes] OrangeNinja needs R15; synchronize default.project.json"); return end
+		-- CharacterAdded can run before LoadCharacterAsync parents the new rig to Workspace.
+		-- A cached costume completes synchronously, so wait for this specific spawn.
+		local deadline = os.clock() + Combat.CharacterReadyTimeout
+		while not model:IsDescendantOf(workspace) do
+			if player.Character ~= model or player.Parent ~= Players or os.clock() &gt;= deadline then return end
+			RunService.Heartbeat:Wait()
+		end
+		if player.Character ~= model then return end
 		Appearance.Apply(model)
 		if prepared[model] then return end; prepared[model] = true
 		local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator")
