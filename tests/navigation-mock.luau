@@ -14,6 +14,7 @@ vector.__mul = function(a,b)
 end
 vector.__index = function(a,k)
 	local n=math.sqrt(a.X*a.X+a.Y*a.Y+a.Z*a.Z)
+	if k=="Dot" then return function(v,b) return v.X*b.X + v.Y*b.Y + v.Z*b.Z end end
 	if k=="Magnitude" then return n elseif k=="Unit" then return V.new(a.X/n,a.Y/n,a.Z/n) end
 end
 local Vector3 = V
@@ -38,6 +39,9 @@ function workspace:Raycast(p,d)
 	return nil
 end
 function workspace:Blockcast(cf,size,d)
+	if d.Y < 0 and math.abs(d.X)+math.abs(d.Z)<.001 and cf.Position.Y-size.Y/2+d.Y<=0 then
+		return {Position=V.new(cf.Position.X,0,cf.Position.Z),Normal=V.new(0,1,0)}
+	end
 	if wall and blocked(cf.Position,cf.Position+d,math.max(size.X,size.Z)/2) then return {} end
 	return nil
 end
@@ -108,7 +112,7 @@ for i=1,8 do
 end
 for i=1,500 do
 	now+=0.05
-	for _,c in clones do Navigation.Step(c,owner,enemy,enemy.root,5.125,now,0.05,16.875) end
+	for _,c in clones do Navigation.SetFrontline(c,enemy,true); Navigation.Step(c,owner,enemy,enemy.root,5.125,now,0.05,16.875) end
 	flush()
 end
 for i,c in clones do
@@ -130,7 +134,7 @@ for i=1,30 do
 	Navigation.Register(c,c.root,{HipHeight=2}); table.insert(mass,c)
 end
 for i=1,350 do
-	now+=0.05; for _,c in mass do Navigation.Step(c,owner,enemy,enemy.root,5.125,now,0.05,16.875) end; flush()
+	now+=0.05; for i,c in mass do Navigation.SetFrontline(c,enemy,i<=8); Navigation.Step(c,owner,enemy,enemy.root,5.125,now,0.05,16.875) end; flush()
 end
 local melee=0
 for i,c in mass do
@@ -142,7 +146,7 @@ for i,c in mass do
 	if (c.root.Position-enemy.root.Position).Magnitude<5.125 then Navigation.Remove(c); table.remove(mass,i); break end
 end
 for i=1,120 do
-	now+=0.05; for _,c in mass do Navigation.Step(c,owner,enemy,enemy.root,5.125,now,0.05,16.875) end; flush()
+	now+=0.05; for i,c in mass do Navigation.SetFrontline(c,enemy,i<=8); Navigation.Step(c,owner,enemy,enemy.root,5.125,now,0.05,16.875) end; flush()
 end
 local refill=0
 for _,c in mass do if (c.root.Position-enemy.root.Position).Magnitude<5.125 then refill+=1 end end

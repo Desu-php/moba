@@ -38,10 +38,17 @@ function DamageService.CanAct(model: Model): boolean
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	return humanoid ~= nil and humanoid.Health > 0
 end
+local function isCombatTarget(target: Model): boolean
+	if target:GetAttribute("EntityKind") ~= "Summon" then return true end
+	return target:GetAttribute("AutonomousSummon") == true or target:GetAttribute("NativeNarutoClone") == true
+		or target:GetAttribute("NativeGamakichi") == true or target:GetAttribute("NativeMeditationClone") == true
+		or target:GetAttribute("NativeAoda") == true or target:GetAttribute("NativeNagatoSummon") == true
+		or target:GetAttribute("KakashiSummon") == true
+end
 function DamageService.CanDamage(attacker: Model, target: Model): boolean
 return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
 		and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
-		and (target:GetAttribute("EntityKind") ~= "Summon" or target:GetAttribute("NativeNarutoClone") == true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeMeditationClone")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("KakashiSummon")==true)
+		and isCombatTarget(target)
 		and target:GetAttribute("IsDestroyed") ~= true
 		and Structures.CanReceive(target)
 end
@@ -57,7 +64,7 @@ function DamageService.CanAmaterasuDamage(attacker:Model,target:Model):boolean
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
   and not StructureRules.isStructure(target:GetAttribute("EntityKind"))
   and not target:FindFirstChildOfClass("ForceField") and target:GetAttribute("IsDestroyed")~=true
-  and (target:GetAttribute("EntityKind")~="Summon" or target:GetAttribute("NativeNarutoClone")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeMeditationClone")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("KakashiSummon")==true)
+  and isCombatTarget(target)
 end
 function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?): number
 	local target = humanoid.Parent

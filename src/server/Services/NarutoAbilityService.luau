@@ -224,26 +224,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
   end
   publish(player,session,now); return true,"Accepted"
  end
-	if id=="GamakichiOil" or id=="GamakichiChop" then return Gama.TrySpell(player,id,requestId,now,targetValue) end
-	if id == "CloneCommand" then
-		if typeof(targetValue) == "string" then
-			local accepted, reason = Commands.order(session.commands, tostring(player.UserId), roundId(), session.life, requestId, targetValue)
-			if accepted then publish(player, session, now) end
-			return accepted, reason
-		end
-		if typeof(targetValue) ~= "Instance" then return false, "Target" end
-		local instance = targetValue :: Instance
-		if not instance:IsA("Model") then return false, "Target" end
-		local target = instance :: Model; local root = target:FindFirstChild("HumanoidRootPart")
-		local valid = root ~= nil and root:IsA("BasePart") and Damage.CanDamage(model, target)
-			and (root.Position - fighter.root.Position).Magnitude <= Units.toStuds(Definitions.Clones.RangeWarcraft)
-		local structure=Structures.GetAll()[target]
-		local tower=structure~=nil and structure.kind=="Tower" and Structures.Alive(structure)
-		if not valid or (not Fighters.Get(target) and not tower) then return false, "Target" end
-		local accepted, reason = Commands.command(session.commands, tostring(player.UserId), roundId(), session.life, requestId, Summons.EntityId(target), true)
-		if accepted then publish(player, session, now) end
-		return accepted, reason
-	end
+	if id=="CloneCommand" or id=="GamakichiOil" or id=="GamakichiChop" then return false,"Unavailable" end
 	if (fighter.sleep and fighter.sleep.active) or fighter.logic.mode ~= "Idle" or fighter.logic.nextAttackAt > now or session.selfControlUntil > now
 		or (model:GetAttribute("AbilityId") ~= nil and model:GetAttribute("AbilityId") ~= "") then return false, "Busy" end
 	if id=="RasenshurikenThrow" then

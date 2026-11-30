@@ -342,7 +342,7 @@ local function peerClear(agent: Agent, nextPosition: Vector3, destination: BaseP
 	end
 	return true
 end
-function Navigation.Step(model: Model, owner: Model, target: Model, destination: BasePart, radius: number, now: number, delta: number, speed: number): boolean
+function Navigation.Step(model: Model, owner: Model, target: Model, destination: BasePart, radius: number, now: number, delta: number, speed: number, drive: AlignPosition?): boolean
 	local agent = agents[model]; if not agent then return false end
 	if agent.target ~= target then
 		Policy.change(agent.clock, tostring(agent.clock.generation + 1))
@@ -426,7 +426,8 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 		local point = ground(agent, position + rotated * length, ray)
 		if point and math.abs(point.Y - position.Y) <= math.max(stepHeight,length + 0.25) and stepClear(agent, position, point, ray)
 			and bodyClear(agent, point, ray) and peerClear(agent, point, destination) then
-			model:PivotTo(model:GetPivot() + (point - position)); return true
+			if drive then drive.Position = point else model:PivotTo(model:GetPivot() + (point - position)) end
+			return true
 		end
 	end
 	return false

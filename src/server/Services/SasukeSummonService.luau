@@ -1,4 +1,6 @@
 --!strict
+local Targeting = require(script.Parent.SummonTargeting)
+local snakeProfile = { acquire = 120, pursue = 132, siege = 120 }
 local Navigation=require(script.Parent.CloneNavigation)
 local Collision=require(script.Parent.SummonCollision)
 local Damage=require(script.Parent.DamageService)
@@ -137,18 +139,14 @@ function S.Update(now:number,dt:number)
   end
   if not s.channel then
   if now>=s.nextTarget then
-   s.nextTarget=now+.5;local best:Model?=nil;local score=math.huge
-   for _,item in workspace:GetDescendants() do if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then
-    local target=item.Parent;local tr=target:FindFirstChild("HumanoidRootPart")
-    if tr and tr:IsA("BasePart") and Damage.CanDamage(s.model,target) then
-     local distance=(tr.Position-s.root.Position).Magnitude;local priority=distance+(if target:GetAttribute("EntityKind")=="Tower" then 60 else 0)
-     if distance<120 and priority<score then best=target;score=priority end
-    end
-   end end;s.target=best
-   if best and s.rank>=6 and now>=s.constrictAt and not controlled then
+   s.nextTarget=now+.4
+   local best=Targeting.choose(s.model,s.root.Position,s.target,snakeProfile)
+   s.target=best
+   s.model:SetAttribute("SummonTarget",if best then best.Name else "")
+   if s.rank>=6 and now>=s.constrictAt and not controlled then
     local ownerHealth=s.owner:FindFirstChildOfClass("Humanoid")
     local guarding=ownerHealth and ownerHealth.Health<=ownerHealth.MaxHealth*.5 and bind(s.owner,s.owner,now)
-    if not guarding then bind(s.owner,best,now) end
+    if not guarding and best then bind(s.owner,best,now) end
    end
   end
   if s.channel then fitBody(s,now);continue end

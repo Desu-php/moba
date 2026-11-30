@@ -1,10 +1,11 @@
 --!strict
+local Targeting = require(script.Parent.SummonTargeting)
+local Targets = require(script.Parent.AbilityTargetService)
 local Shared=game.ReplicatedStorage.Shared
 local Run=game:GetService("RunService")
 local Policy=require(Shared.Abilities.CloneAutonomyPolicy)
 local SummoningCast=require(script.Parent.SummoningCast)
 local Navigation=require(script.Parent.CloneNavigation)
-local Structures=require(script.Parent.StructureService)
 local Teams=require(script.Parent.TeamService)
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
@@ -128,18 +129,6 @@ local function shelter(c:any,pet:Pet,ally:Model)
 	end)
 end
 
-local function enemyTower(pet:Pet):Model?
-	local best=math.huge
-	local target:Model?=nil
-	for model,tower in Structures.GetAll() do
-		if tower.kind=="Tower" and Structures.Alive(tower) and Damage.CanDamage(pet.model,model) then
-			local distance=(tower.root.Position-pet.root.Position).Magnitude
-			if distance<best then best=distance;target=model end
-		end
-	end
-	return target
-end
-
 local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):Pet
 	local spec=specs[kind]
 	local small=index~=nil
@@ -189,6 +178,7 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 		local target:Model?=nil
 		local ally:Model?=nil
 		local nextScan,nextAttack,nextBomb=0,0,0
+		local profile = { acquire = if stationary then 37.5 else Policy.AcquireRadius, pursue = if stationary then 37.5 else Policy.PursueRadius, siege = if attack > 0 and not stationary then math.huge else nil }
 		local strikes=0
 		while live(c,pet) and clock()<expires do
 			local dt=math.min(Run.Heartbeat:Wait(),.1)
@@ -204,24 +194,17 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			if kind=="RinnePanda" then continue end
 			if now>=nextScan then
 				nextScan=now+Policy.ScanInterval
-				local nearest:Model?=nil
-				local distance=if kind=="RinneStatue" then 37.5 else Policy.AcquireRadius
-				local allyDistance=16
+				target = Targeting.choose(model,root.Position,target,profile)
 				ally=nil
-				c.nearby(root.Position,distance,function(other:Model,h:Humanoid,part:BasePart)
-					local d=(part.Position-root.Position).Magnitude
-					if c.enemy(source,other) then
-						if d<=distance then nearest=other;distance=d end
-					elseif chameleon and not pet.used.Shelter and d<=allyDistance and other:GetAttribute("EntityKind")=="Hero"
-						and Teams.GetId(source)==Teams.GetId(other) and Damage.CanAct(other)
-						and not other:GetAttribute("NagatoHidden") and h.Health<=h.MaxHealth*.3 then
-						ally=other;allyDistance=d
-					end
-				end)
-				if not target or target:GetAttribute("EntityKind")=="Tower" or not c.enemy(source,target)
-					or (target:GetPivot().Position-root.Position).Magnitude>Policy.PursueRadius then
-					target=nearest
-					if not target and attack>0 and not stationary then target=enemyTower(pet) end
+				if chameleon and not pet.used.Shelter then
+					local nearest = 16
+					c.nearby(root.Position,nearest,function(other:Model,h:Humanoid,part:BasePart)
+						local d=(root.Position-part.Position).Magnitude
+						if d<=nearest and other:GetAttribute("EntityKind")=="Hero" and Teams.GetId(source)==Teams.GetId(other)
+							and Damage.CanAct(other) and not other:GetAttribute("NagatoHidden") and h.Health<=h.MaxHealth*.3 then
+							ally=other;nearest=d
+						end
+					end)
 				end
 				model:SetAttribute("SummonTarget",if target then target.Name else "")
 			end
@@ -235,12 +218,23 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			if small or bird then hp.Health=math.min(hp.MaxHealth,hp.Health+(if small then 500 else 1)*dt) end
 			local flight=pet.flight
 			if bird and flight then groundStep(pet,flight,height,62.5*dt,params) end
+			if chameleon and ally and ally.Parent and not pet.used.Shelter then
+				local rescue = ally
+				local allyRoot=rescue:FindFirstChild("HumanoidRootPart")
+				if allyRoot and allyRoot:IsA("BasePart") and Damage.CanAct(rescue) then
+					if (allyRoot.Position-root.Position).Magnitude <= 7 then shelter(c,pet,rescue)
+					elseif Navigation.Settle(model,source,dt) then Navigation.Step(model,source,rescue,allyRoot,6,now,dt,speed) end
+					continue
+				end
+			end
 			if not chosen then continue end
 			local part=chosen:FindFirstChild("HumanoidRootPart")
 			if not part or not part:IsA("BasePart") then continue end
 			local distance=(part.Position-root.Position).Magnitude
 			local tower=chosen:GetAttribute("EntityKind")=="Tower"
-			if not tower then
+			local visible = (distance <= reach + math.min(part.Size.X,part.Size.Z)*.5 or (not tower and (bird or stationary or chameleon) and distance <= 62.5))
+				and Targets.Visible(model,chosen,root.Position,part.Position)
+			if not tower and visible then
 				if bird and distance<=62.5 and now>=nextBomb then
 					nextBomb=now+20;bombRun(c,pet,part.Position)
 				elseif kind=="RinneStatue" and distance<=37.5 and not pet.used.Dragon then
@@ -259,31 +253,21 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 					end)
 				end
 			end
-			local goalModel=chosen
-			local goalPart=part
 			local stop=reach+(if tower then math.min(part.Size.X,part.Size.Z)*.5 else 0)
-			local rescue=ally
-			if chameleon and rescue and rescue.Parent and not pet.used.Shelter then
-				local allyRoot=rescue:FindFirstChild("HumanoidRootPart")
-				if allyRoot and allyRoot:IsA("BasePart") and not rescue:GetAttribute("NagatoHidden") then
-					goalModel=rescue;goalPart=allyRoot;stop=6
-					if (allyRoot.Position-root.Position).Magnitude<=7 then shelter(c,pet,rescue) end
-				end
-			end
-			local moving=(goalPart.Position-root.Position).Magnitude>stop
+			local moving=distance>stop or not visible
 			if bird and moving and not pet.flight then
-				groundStep(pet,goalPart.Position,height,speed*dt,params)
+				groundStep(pet,part.Position,height,speed*dt,params)
 			elseif walker and not pet.release and ((model:GetAttribute("NagatoMouthUntil") or 0) :: number)<=now and moving and Navigation.Settle(model,source,dt) then
 				local before=root.Position
-				if Navigation.Step(model,source,goalModel,goalPart,stop,now,dt,speed) then
+				if Navigation.Step(model,source,chosen,part,stop,now,dt,speed) then
 					local direction=(root.Position-before)*Vector3.new(1,0,1)
 					if direction.Magnitude>.001 then root.CFrame=CFrame.lookAt(root.Position,root.Position+direction) end
 				end
 			elseif not moving and not pet.flight then
-				local direction=(goalPart.Position-root.Position)*Vector3.new(1,0,1)
+				local direction=(part.Position-root.Position)*Vector3.new(1,0,1)
 				if direction.Magnitude>.1 then root.CFrame=CFrame.lookAt(root.Position,root.Position+direction) end
 			end
-			if attack>0 and distance<=reach+(if tower then math.min(part.Size.X,part.Size.Z)*.5 else 0) and now>=nextAttack then
+			if attack>0 and distance<=reach+(if tower then math.min(part.Size.X,part.Size.Z)*.5 else 0) and now>=nextAttack and visible then
 				nextAttack=now+(if kind=="RinneStatue" then 2 else 1);strikes+=1
 				model:SetAttribute("NagatoStrikeAt",now)
 				local victim=chosen:FindFirstChildOfClass("Humanoid")

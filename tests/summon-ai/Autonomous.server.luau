@@ -53,14 +53,10 @@ local ok,err=xpcall(function()
  F.Remove(unit);unit:Destroy()
  waitFor(function() return g.model:GetAttribute("SummonTarget")==tower.Name end,2,"siege resumes")
  check("returns to tower after enemy dies",true)
- assert(Commands.order(commands,commands.ownerId,commands.round,commands.life,1,"Hold"));task.wait(.3)
- local before=g.root.Position;local hp=th.Health;task.wait(1)
- check("Hold stops movement and attacks",(g.root.Position-before).Magnitude<.1 and th.Health==hp)
- c:PivotTo(CFrame.new(g.root.Position+Vector3.new(20,2,12)))
- assert(Commands.order(commands,commands.ownerId,commands.round,commands.life,2,"Follow"))
- waitFor(function() return g.returning end,1,"explicit recall")
- waitFor(function() return not g.returning end,6,"recall completes")
- check("explicit recall ends and autonomy resumes",true)
+ local hp=th.Health
+ assert(Commands.order(commands,commands.ownerId,commands.round,commands.life,1,"Hold"))
+ waitFor(function() return th.Health<hp end,4,"continued autonomous siege")
+ check("stale manual order cannot interrupt siege",g.model:GetAttribute("SummonTarget")==tower.Name)
  g.spells.oilReady=0;g.spells.chopReady=0
  Dev.Execute(p,"nocd on")
  local casts={GamakichiOil={},GamakichiChop={}}

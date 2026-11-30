@@ -1,4 +1,9 @@
 --!strict
+local Targeting = require(script.Parent.SummonTargeting)
+local Navigation = require(script.Parent.CloneNavigation)
+local Targets = require(script.Parent.AbilityTargetService)
+local packProfile = { acquire = 31.25, pursue = 42 }
+local scoutProfile = { acquire = 31.25, pursue = 31.25 }
 local Players=game:GetService("Players")
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
@@ -207,6 +212,8 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		folder.Name="HeroSummons";folder.Parent=workspace;m.Parent=folder
 	else m.Parent=workspace end
 	local motion,turn=drive(root,21.67)
+	Navigation.Register(m, root, hp, height)
+	m.Destroying:Once(function() Navigation.Remove(m) end)
 	summons[m]=true
 	local nextAttack=clock()+.5
 	local ends=clock()+seconds
@@ -222,30 +229,43 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		end)
 	end
 	task.spawn(function()
+		local scout = kind=="Pakkun"
+		local target = preferred
+		local nextScan = 0
 		while m.Parent and hp.Health>0 and clock()<ends and current() do
-			local target=preferred
-			if not target or not Damage.CanDamage(source,target) then target=Field.near(source,root.Position,31.25)[1] end
-			local scout=kind=="Pakkun"
-			local goal=if target and not scout then target:GetPivot() else source:GetPivot()
-			local dest=goal.Position+offset
-			if not target and not scout then dest=source:GetPivot():PointToWorldSpace(Vector3.new(index*1.4,0,2.6)) end
-			local delta=(dest-root.Position)*Vector3.new(1,0,1)
-			local ahead=root.Position+delta*(math.min(5,delta.Magnitude)/math.max(.001,delta.Magnitude))
-			local ignored: {Instance}={source,m}
-			if target then table.insert(ignored,target) end
-			motion.Position=floorPosition(ahead,height,ignored)
-			local look=if delta.Magnitude>1 then delta else (goal.Position-root.Position)*Vector3.new(1,0,1)
-			if look.Magnitude>.05 then turn.CFrame=CFrame.lookAt(Vector3.zero,look) end
-			if isClone then m:SetAttribute("SummonMoving",delta.Magnitude>1) end
 			local t=clock()
+			if t >= nextScan then
+				nextScan = t + .35
+				target = Targeting.choose(source,root.Position,target,if scout then scoutProfile else packProfile)
+				m:SetAttribute("SummonTarget",if target then target.Name else "")
+			end
+			if target and not Damage.CanDamage(source,target) then target=nil end
+			local goal = if target and not scout then target else source
+			local dest = goal:FindFirstChild("HumanoidRootPart")
+			if not dest or not dest:IsA("BasePart") then break end
+			local delta = dest.Position-root.Position
+			local stop = if goal == source then 4.5 else 4
+			if delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,root.Position,dest.Position)) then
+				local moving = Navigation.Step(m,source,goal,dest,stop,t,.1,21.67,motion)
+				if not moving then motion.Position=root.Position end
+				local heading=(motion.Position-root.Position)*Vector3.new(1,0,1)
+				if heading.Magnitude>.05 then turn.CFrame=CFrame.lookAt(Vector3.zero,heading) end
+				m:SetAttribute("SummonMoving",moving)
+			else
+				motion.Position=root.Position
+				local heading=delta*Vector3.new(1,0,1)
+				if heading.Magnitude>.05 then turn.CFrame=CFrame.lookAt(Vector3.zero,heading) end
+				m:SetAttribute("SummonMoving",false)
+			end
 			if target and t>=nextAttack then
 				if scout then
+					nextAttack=t+1
 					local mark=Instance.new("Highlight");mark.Name="Паккун";mark.Adornee=target;mark.FillTransparency=.87;mark.OutlineColor=Color3.fromRGB(243,196,98);mark.Parent=target;game:GetService("Debris"):AddItem(mark,1)
-				elseif delta.Magnitude<5 then
+				elseif delta.Magnitude<=5 and Targets.Visible(m,target,root.Position,dest.Position) then
 					if isClone then m:SetAttribute("SummonSwingAt",t) else m:SetAttribute("KakashiBiteAt",t) end
 					Field.hit(source,target,attack,0)
+					nextAttack=t+1
 				end
-				nextAttack=t+1
 			end
 			task.wait(.12)
 		end

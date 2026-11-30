@@ -1,4 +1,5 @@
 --!strict
+local Targeting = require(script.Parent.SummonTargeting)
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Definitions = require(Shared.Abilities.NarutoDefinitions)
@@ -12,17 +13,17 @@ local Fighters = require(script.Parent.FighterStateService)
 local Damage = require(script.Parent.DamageService)
 local Stats = require(script.Parent.CharacterStatsService)
 local Targets = require(script.Parent.AbilityTargetService)
-local Structures = require(script.Parent.StructureService)
 local Push = require(script.Parent.AbilityDisplacementService)
 local Oil=require(script.Parent.OilStatusService)
 local Navigation = require(script.Parent.CloneNavigation)
 local Collision = require(script.Parent.SummonCollision)
 local Autonomy = require(Shared.Abilities.CloneAutonomyPolicy)
+local cloneProfile: Targeting.Profile = { acquire = Autonomy.AcquireRadius, pursue = Autonomy.PursueRadius, siege = Autonomy.AcquireRadius, leash = Autonomy.OwnerLeash }
 local Formation = require(Shared.Abilities.CloneNavigationPolicy)
 local Forms = require(Shared.Abilities.CloneFormRules)
 export type Record = { model: Model, root: BasePart, humanoid: Humanoid, owner: Player, state: Domain.State,
-	clone: Domain.Clone, commands: Commands.State, nextHit: number, attackDamage: number,attackDice:number,attackSides:number,
-	autoTarget: Model?, nextScan: number, lastOrder: number, recallUntil: number, returning: boolean,
+	clone: Domain.Clone, nextHit: number, attackDamage: number,attackDice:number,attackSides:number,
+	autoTarget: Model?, nextScan: number, returning: boolean,
 	assignedTarget: Model?, lastStrike: number, speed:number, interval:number, reach:number, form:string }
 local Service = { Spawned = Instance.new("BindableEvent"), Visual = Instance.new("BindableEvent") }
 local records: { [Model]: Record } = {}
@@ -48,11 +49,6 @@ local function coordinate(now: number)
 		for index, record in group do Navigation.SetFrontline(record.model, target, index <= Formation.FrontlineLimit) end
 	end
 end
-local function targetScore(record: Record, target: Model, root: BasePart, assistId: string?, counts: {[Model]: number}): number
-	local assigned = counts[target] or 0
-	return (root.Position - record.root.Position).Magnitude + assigned * Autonomy.CrowdCost
-		- (if assistId and target:GetAttribute("AbilityEntityId") == assistId then Autonomy.AssistBonus else 0)
-end
 local function targetId(model: Model): string
 	local id = model:GetAttribute("AbilityEntityId")
 	if typeof(id) == "string" then return id end
@@ -69,7 +65,7 @@ function Service.ClearOwner(player: Player)
 	for model, record in records do if record.owner == player then Service.Remove(model) end end
 end
 function Service.Reset() for model in records do Service.Remove(model) end end
-function Service.Spawn(player: Player, character: Model, state: Domain.State, clone: Domain.Clone, commands: Commands.State,payloadVariant:string?): Model?
+function Service.Spawn(player: Player, character: Model, state: Domain.State, clone: Domain.Clone, _commands: Commands.State,payloadVariant:string?): Model?
 	local sourceRoot = character:FindFirstChild("HumanoidRootPart"); local sourceHumanoid = character:FindFirstChildOfClass("Humanoid")
 	if not sourceRoot or not sourceRoot:IsA("BasePart") or not sourceHumanoid or sourceHumanoid.Health <= 0 then Domain.remove(state, clone); return nil end
 	local previous = character.Archivable; character.Archivable = true
@@ -150,8 +146,8 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
  model:SetAttribute("CloneAttackInterval",interval);model:SetAttribute("CloneMoveSpeed",speed)
 	records[model] = { model = model, root = root, humanoid = humanoid, owner = player, state = state, clone = clone,
 		assignedTarget = nil, lastStrike = 0,
-		autoTarget = nil, nextScan = 0, lastOrder = commands.lastRequest, recallUntil = 0, returning = false,
-		commands = commands, nextHit = 0, attackDamage = attack,attackDice=attackProfile.DamageDice,attackSides=attackProfile.DamageSides,speed=speed,interval=interval,reach=Units.toStuds(form.range),form=form.form }
+		autoTarget = nil, nextScan = 0, returning = false,
+		nextHit = 0, attackDamage = attack,attackDice=attackProfile.DamageDice,attackSides=attackProfile.DamageSides,speed=speed,interval=interval,reach=Units.toStuds(form.range),form=form.form }
 	Navigation.Register(model, root, humanoid)
 	Fighters.GetOrCreate(model); Service.Spawned:Fire(model)
 	return model
@@ -179,72 +175,22 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		end
 		local fighter = Fighters.Get(model)
 		if fighter and (fighter.logic.mode == "Stunned" or (fighter.sleep and fighter.sleep.active)) then Navigation.Stop(model); continue end
-		local intent = Commands.resolve(record.commands)
-		if record.lastOrder ~= record.commands.lastRequest then
-			record.lastOrder = record.commands.lastRequest; record.autoTarget = nil; record.nextScan = 0
-			record.returning = intent.mode == "Follow"
-			record.recallUntil = if record.returning then now + Autonomy.RecallGrace else 0
-		end
-		if not character or not Damage.CanAct(character) or intent.mode == "Idle" or intent.mode == "Hold" then
-			record.autoTarget = nil; model:SetAttribute("SummonBehavior", intent.mode); Navigation.Stop(model); continue
+		if not character or not Damage.CanAct(character) then
+			record.autoTarget = nil; Navigation.Stop(model); continue
 		end
 		local ownerRoot = character:FindFirstChild("HumanoidRootPart")
 		if not ownerRoot or not ownerRoot:IsA("BasePart") then Navigation.Stop(model); continue end
 		local ownerDistance = (ownerRoot.Position - record.root.Position).Magnitude
 		if ownerDistance > Autonomy.OwnerLeash then record.returning = true end
-		if record.returning and ownerDistance < Autonomy.ReturnRadius and now >= record.recallUntil then record.returning = false end
-		local target: Model? = nil
-		if intent.targetId and intent.mode == "Command" then
-			for candidate in Fighters.GetAll() do
-				if candidate:GetAttribute("AbilityEntityId") == intent.targetId then target = candidate; break end
-			end
-			if not target then
-				for candidate, structure in Structures.GetAll() do
-					if structure.kind=="Tower" and Structures.Alive(structure) and candidate:GetAttribute("AbilityEntityId")==intent.targetId then target=candidate;break end
-				end
-			end
-			if not target or not Damage.CanDamage(model, target) then Commands.invalidateTarget(record.commands, intent.targetId); target = nil end
+		if record.returning and ownerDistance < Autonomy.ReturnRadius then record.returning = false end
+		if record.returning then
+			record.autoTarget = nil
+		elseif now >= record.nextScan then
+			record.nextScan = now + Autonomy.ScanInterval
+			record.autoTarget = Targeting.choose(model, record.root.Position, record.autoTarget, cloneProfile, ownerRoot.Position, counts)
 		end
-		if not target and not record.returning then
-			local current = record.autoTarget
-			local currentRoot = if current then current:FindFirstChild("HumanoidRootPart") else nil
-			if not current or not currentRoot or not currentRoot:IsA("BasePart") or not Damage.CanDamage(model, current)
-				or (currentRoot.Position - record.root.Position).Magnitude > Autonomy.PursueRadius
-				or (currentRoot.Position - ownerRoot.Position).Magnitude > Autonomy.OwnerLeash then record.autoTarget = nil end
-			if now >= record.nextScan then
-				record.nextScan = now + Autonomy.ScanInterval
-				-- Rebalance with hysteresis: a moving crowd cannot strand clones on one enemy,
-				-- while small distance changes do not make the entire group swap targets.
-				local best = record.autoTarget
-				-- Nearby combatants take priority over automatic siege.
-				if best and best:GetAttribute("EntityKind")=="Tower" then best=nil end
-				local bestRoot = if best then best:FindFirstChild("HumanoidRootPart") else nil
-				local bestScore = if best and bestRoot and bestRoot:IsA("BasePart") then targetScore(record, best, bestRoot, intent.targetId, counts) - Autonomy.SwitchMargin else math.huge
-				if now >= record.nextHit - 1.7 then
-					for _, enemy in Targets.InCone(model, record.root.CFrame, Autonomy.AcquireRadius, -1, false, 16) do
-						local candidate = enemy.Parent
-						local candidateRoot = if candidate then candidate:FindFirstChild("HumanoidRootPart") else nil
-						if candidate and candidate:IsA("Model") and candidateRoot and candidateRoot:IsA("BasePart")
-							and (candidateRoot.Position - ownerRoot.Position).Magnitude <= Autonomy.OwnerLeash then
-							local score = targetScore(record, candidate, candidateRoot, intent.targetId, counts)
-							if score < bestScore then best = candidate; bestScore = score end
-						end
-					end
-				end
-				if not best then
-					for candidate, tower in Structures.GetAll() do
-						if tower.kind~="Tower" or not Structures.Alive(tower) or not Damage.CanDamage(model,candidate) then continue end
-						if (tower.root.Position-record.root.Position).Magnitude>Autonomy.AcquireRadius
-							or (tower.root.Position-ownerRoot.Position).Magnitude>Autonomy.OwnerLeash
-							or not Targets.Visible(model,candidate,record.root.Position,tower.root.Position) then continue end
-						local score=targetScore(record,candidate,tower.root,intent.targetId, counts)
-						if score<bestScore then best=candidate;bestScore=score end
-					end
-				end
-				record.autoTarget = best
-			end
-			target = record.autoTarget
-		else record.autoTarget = nil end
+		local target = record.autoTarget
+		if target and not Damage.CanDamage(model, target) then target = nil; record.autoTarget = nil end
 		record.assignedTarget = target
 		if target then counts[target] = (counts[target] or 0) + 1 end
 		model:SetAttribute("SummonBehavior", if target then (if target:GetAttribute("EntityKind")=="Tower" then "Siege" else "Attack") elseif record.returning then "Return" else "Follow")

@@ -1,5 +1,6 @@
 --!strict
--- Autonomous combat summon: local enemies, then towers. Follow is an explicit recall.
+local Targeting = require(script.Parent.SummonTargeting)
+-- Autonomous combat summon: local enemies, then vulnerable towers.
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Domain=require(Shared.Abilities.GamakichiState)
@@ -15,10 +16,10 @@ local Navigation=require(script.Parent.CloneNavigation)
 local SummoningCast=require(script.Parent.SummoningCast)
 local Collision=require(script.Parent.SummonCollision)
 local Autonomy=require(Shared.Abilities.CloneAutonomyPolicy)
+local toadProfile: Targeting.Profile = { acquire = Autonomy.AcquireRadius, pursue = Autonomy.PursueRadius, siege = math.huge }
 local Appearance=require(Shared.GamakichiAppearance)
-local Structures=require(script.Parent.StructureService)
-type Record={autoTarget: Model?,nextScan:number,returning:boolean,recallUntil:number,manualRequest:number,owner: Player, character: Model, model: Model, root: BasePart, humanoid: Humanoid,
- state: Domain.State, cast: Domain.Cast, commands: Commands.State, commandRequest: number, nextHit: number, hitAt: number?, target: Model?, spells: Spells.State, oilTarget: Model?, oilLife: any, center: Vector3?}
+type Record={autoTarget: Model?,nextScan:number,manualRequest:number,owner: Player, character: Model, model: Model, root: BasePart, humanoid: Humanoid,
+ state: Domain.State, cast: Domain.Cast,  nextHit: number, hitAt: number?, target: Model?, spells: Spells.State, oilTarget: Model?, oilLife: any, center: Vector3?}
 local records: {[Player]: Record}={}
 local Service={Visual=Instance.new("BindableEvent")}
 function Service.Get(player: Player): Record? return records[player] end
@@ -31,7 +32,7 @@ function Service.Remove(player: Player)
  if r.character.Parent then r.character:SetAttribute("GamakichiCount",0); r.character:SetAttribute("GamakichiAdult",false) end
 end
 function Service.Reset() for player in records do Service.Remove(player) end; Oil.Reset() end
-function Service.Spawn(player: Player, character: Model, state: Domain.State, cast: Domain.Cast, commands: Commands.State): boolean
+function Service.Spawn(player: Player, character: Model, state: Domain.State, cast: Domain.Cast, _commands: Commands.State): boolean
  local fighter=Fighters.GetOrCreate(character)
  if not fighter then return false end
  local source=character:FindFirstChild("HumanoidRootPart") :: BasePart
@@ -73,7 +74,7 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, ca
   Service.Remove(player)
   cast.expiresAt+=workspace:GetServerTimeNow()-started
   model.Parent=folder
- records[player]={autoTarget=nil,nextScan=0,returning=false,recallUntil=0,manualRequest=0,owner=player,character=character,model=model,root=root,humanoid=hp,state=state,cast=cast,commands=commands,commandRequest=commands.lastRequest,nextHit=0,hitAt=nil,target=nil,spells=Spells.new(),oilTarget=nil,oilLife=nil,center=nil}
+ records[player]={autoTarget=nil,nextScan=0,manualRequest=0,owner=player,character=character,model=model,root=root,humanoid=hp,state=state,cast=cast,nextHit=0,hitAt=nil,target=nil,spells=Spells.new(),oilTarget=nil,oilLife=nil,center=nil}
  Fighters.GetOrCreate(model); character:SetAttribute("GamakichiCount",1); character:SetAttribute("GamakichiAdult",cast.profile.adult); character:SetAttribute("Ready_GamakichiOil",0); character:SetAttribute("Ready_GamakichiChop",0)
  end,discard)
  return true
@@ -138,12 +139,6 @@ function Service.Update(now: number,delta: number)
   if player.Parent~=Players or player.Character~=r.character or not Damage.CanAct(r.character)
    or not r.model.Parent or r.humanoid.Health<=0 or not Domain.live(r.state,r.cast,now) then Service.Remove(player); continue end
   if not Navigation.Settle(r.model,r.character,delta) then Navigation.Stop(r.model);r.model:SetAttribute("SummonBehavior","Landing");continue end
-  local intent=Commands.resolve(r.commands)
-  if r.commandRequest~=r.commands.lastRequest then
-   r.commandRequest=r.commands.lastRequest;r.hitAt=nil;r.target=nil;r.autoTarget=nil;r.nextScan=0
-   r.returning=intent.mode=="Follow";r.recallUntil=now+Autonomy.RecallGrace
-   if intent.mode=="Hold" or intent.mode=="Follow" then Spells.cancel(r.spells);r.oilTarget=nil;r.center=nil end
-  end
   local fighter=Fighters.Get(r.model)
   if fighter and (fighter.logic.mode=="Stunned" or (fighter.sleep and fighter.sleep.active)) then Navigation.Stop(r.model); r.hitAt=nil; r.target=nil; Spells.cancel(r.spells); r.oilTarget=nil; r.center=nil; publish(r); continue end
   r.humanoid.Health=math.min(r.humanoid.MaxHealth,r.humanoid.Health+r.cast.profile.regen*delta)
@@ -167,53 +162,13 @@ function Service.Update(now: number,delta: number)
   end
   publish(r)
   if r.spells.channel or r.spells.flight then Navigation.Stop(r.model); continue end
-  if intent.mode=="Idle" or intent.mode=="Hold" then r.hitAt=nil;r.target=nil;r.autoTarget=nil;r.model:SetAttribute("SummonBehavior",intent.mode);Navigation.Stop(r.model);continue end
-  local ownerRoot=r.character:FindFirstChild("HumanoidRootPart")
-  if not ownerRoot or not ownerRoot:IsA("BasePart") then continue end
-  local ownerDistance=(ownerRoot.Position-r.root.Position).Magnitude
-  -- Only the explicit Follow order recalls the toad. Owner motion is not an AI goal.
-  if r.returning and ownerDistance<Domain.Policy.FollowDistance+1 and now>=r.recallUntil then r.returning=false end
-  local function valid(candidate:Model?,range:number,visible:boolean?):boolean
-   if not candidate or not candidate.Parent or not Damage.CanDamage(r.model,candidate) or candidate:FindFirstChildOfClass("ForceField") then return false end
-   local cr=candidate:FindFirstChild("HumanoidRootPart")
-   return cr~=nil and cr:IsA("BasePart") and (cr.Position-r.root.Position).Magnitude<=range
-    and (visible==false or Targets.Visible(r.model,candidate,r.root.Position,cr.Position))
+  if now >= r.nextScan then
+   r.nextScan = now + Autonomy.ScanInterval
+   r.autoTarget = Targeting.choose(r.model, r.root.Position, r.autoTarget, toadProfile)
   end
-  local target:Model?=nil
-  if not r.returning and intent.targetId then
-   for candidate in Fighters.GetAll() do if candidate:GetAttribute("AbilityEntityId")==intent.targetId and valid(candidate,Autonomy.PursueRadius) then target=candidate;break end end
-   if not target then for candidate,tower in Structures.GetAll() do
-    if tower.kind=="Tower" and Structures.Alive(tower) and candidate:GetAttribute("AbilityEntityId")==intent.targetId and valid(candidate,math.huge,false) then target=candidate;break end
-   end end
-  end
-  if not target and not r.returning then
-   local current=r.autoTarget
-   local isTower=current~=nil and current:GetAttribute("EntityKind")=="Tower"
-   if not valid(current,if isTower then math.huge else Autonomy.PursueRadius,not isTower) then r.autoTarget=nil end
-   if now>=r.nextScan then
-    r.nextScan=now+Autonomy.ScanInterval
-    -- A nearby living enemy preempts siege; never waste oil/chopping on a building.
-    local unit:Model?=nil
-    for _,enemy in Targets.InCone(r.model,r.root.CFrame,Autonomy.AcquireRadius,-1,false,math.huge) do
-     local candidate=enemy.Parent
-     if candidate and candidate:IsA("Model") and valid(candidate,Autonomy.AcquireRadius) then unit=candidate;break end
-    end
-    if r.autoTarget and r.autoTarget:GetAttribute("EntityKind")~="Tower" then
-     -- Retain a valid unit target until it dies/leaves pursuit range.
-    elseif unit then r.autoTarget=unit
-    else
-     local nearest:Model?=nil;local best=math.huge
-     for model,tower in Structures.GetAll() do
-      if tower.kind~="Tower" or not Structures.Alive(tower) or not valid(model,math.huge,false) then continue end
-      local distance=(tower.root.Position-r.root.Position).Magnitude
-      if distance<best or (distance==best and nearest~=nil and model.Name<nearest.Name) then nearest=model;best=distance end
-     end
-     r.autoTarget=nearest
-    end
-   end
-   target=r.autoTarget
-  end
-  r.model:SetAttribute("SummonBehavior",if target then (if target:GetAttribute("EntityKind")=="Tower" then "Siege" else "Attack") elseif r.returning then "Return" else "Guard")
+  local target = r.autoTarget
+  if target and not Damage.CanDamage(r.model,target) then target=nil; r.autoTarget=nil end
+  r.model:SetAttribute("SummonBehavior",if target then (if target:GetAttribute("EntityKind")=="Tower" then "Siege" else "Attack") else "Guard")
   r.model:SetAttribute("SummonTarget",if target then target.Name else "")
   if target and target:GetAttribute("EntityKind")~="Tower" and not r.hitAt then
    local tr=target:FindFirstChild("HumanoidRootPart") :: BasePart
@@ -234,7 +189,7 @@ function Service.Update(now: number,delta: number)
     local hp=victim:FindFirstChildOfClass("Humanoid"); if hp then Damage.ApplyAttack(r.model,hp,r.cast.profile.rawDamage) end
    end
   end
-  local destination=if target then target:FindFirstChild("HumanoidRootPart") elseif r.returning then ownerRoot else nil
+  local destination=if target then target:FindFirstChild("HumanoidRootPart") else nil
   if not destination or not destination:IsA("BasePart") then Navigation.Stop(r.model);continue end
   local stop=if target then Units.toStuds(100)+(r.root.Size.X+destination.Size.X)/2 else Domain.Policy.FollowDistance
   local distance=destination.Position-r.root.Position
