@@ -133,6 +133,8 @@ function Appearance.Apply(model:Model)
 	local mangekyo=model:GetAttributeChangedSignal("KakashiMangekyoActive"):Connect(updateEye)
 	folder.Destroying:Once(function() eye:Disconnect();mangekyo:Disconnect() end)
 	folder:SetAttribute("AppearanceForm","Kakashi");folder:SetAttribute("AppearanceVersion",version)
+	folder:SetAttribute("AppearanceParts",#folder:GetChildren())
+	folder:SetAttribute("AppearanceDescendants",#folder:GetDescendants())
 	if old then old:Destroy() end
 	folder.Parent=model
 	model:SetAttribute("HeroVisualForm","Kakashi");model:SetAttribute("HeroAppearanceVersion",version)

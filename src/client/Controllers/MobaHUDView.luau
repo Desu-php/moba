@@ -31,7 +31,7 @@ function View.showRank(button: GuiObject, hero: string, rank: number)
  button:SetAttribute("ShownRank",rank)
 end
 export type Portrait = { viewport: ViewportFrame, source: Model?, copy: Model?, appearance: string,
- generation:number,pending:string?,pendingSource:Model? }
+ generation:number,pending:string?,pendingSource:Model?,hero:string? }
 function View.portrait(parent: Instance, size: UDim2, position: UDim2): Portrait
 	local viewport = Instance.new("ViewportFrame"); viewport.Name = "Portrait"; viewport.Size = size; viewport.Position = position
 	viewport.BackgroundColor3 = View.Card; viewport.BorderSizePixel = 0; viewport.LightDirection = Vector3.new(-1,-1,-2)
@@ -40,6 +40,19 @@ function View.portrait(parent: Instance, size: UDim2, position: UDim2): Portrait
 end
 function View.updatePortrait(portrait: Portrait, source: Model?)
 	local costume = if source then source:FindFirstChild("HeroAppearance") else nil
+ local owner=if source then game:GetService("Players"):GetPlayerFromCharacter(source) else nil
+ local heroValue=if owner then owner:GetAttribute("HeroId") else if source then source:GetAttribute("HeroId") else nil
+ local hero=if typeof(heroValue)=="string" then heroValue else nil
+ if portrait.hero~=hero then
+  portrait.generation+=1
+  portrait.viewport:ClearAllChildren()
+  portrait.hero=hero
+  portrait.copy=nil
+  portrait.source=nil
+  portrait.pending=nil
+  portrait.pendingSource=nil
+ end
+ if source and hero and source:GetAttribute("HeroId")~=hero then return end
  local appearance = if source then tostring(source:GetAttribute("HeroAppearanceVersion")) else ""
 	if portrait.source == source and portrait.appearance == appearance and (not source or portrait.copy) then
   if portrait.pending then portrait.generation+=1;portrait.pending=nil;portrait.pendingSource=nil end
@@ -51,6 +64,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  end
  -- Keep the current portrait through partial replication and texture loading.
  if not costume or costume:GetAttribute("AppearanceVersion")~=appearance then return end
+ if (hero=="Obito" or hero=="Nagato" or hero=="Kakashi") and costume:GetAttribute("AppearanceForm")~=hero then return end
  local count=costume:GetAttribute("AppearanceParts")
  local descendants=costume:GetAttribute("AppearanceDescendants")
  if typeof(count)~="number" or #costume:GetChildren()<count or typeof(descendants)~="number" or #costume:GetDescendants()<descendants then return end
@@ -59,7 +73,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  portrait.generation+=1;local generation=portrait.generation
  portrait.pending=appearance;portrait.pendingSource=source
  -- A fixed cosmetic bust keeps combat poses, helper clones and live effects out of the portrait.
- local copy=Instance.new("Model");copy.Name="HeroPortrait"
+ local copy=Instance.new("Model");copy.Name="HeroPortrait";copy:SetAttribute("HeroId",hero)
  local upper=source:FindFirstChild("UpperTorso")
  local torsoHeight=if upper and upper:IsA("BasePart") then upper.Size.Y else 1.6
  local headY=torsoHeight/2+head.Size.Y/2+.1
@@ -78,20 +92,28 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
   part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
   part.LocalTransparencyModifier=0;part.CFrame=frame;part.Parent=copy;return part
  end
- for name,frame in frames do
-  local original=source:FindFirstChild(name)
-  if original and original:IsA("BasePart") then visualClone(original,frame) end
- end
- if costume then for _,original in costume:GetChildren() do
-  if not original:IsA("BasePart") then continue end
-  local body=original:GetAttribute("CosmeticBody");local offset=original:GetAttribute("CosmeticOffset")
-  if typeof(body)=="string" and frames[body] and typeof(offset)=="CFrame" then visualClone(original,frames[body]*offset) end
- end end
- for _,item in source:GetChildren() do if item:IsA("Shirt") or item:IsA("Pants") then item:Clone().Parent=copy end end
- local sourceHumanoid=source:FindFirstChildOfClass("Humanoid")
- if sourceHumanoid then
-  local humanoid=sourceHumanoid:Clone();humanoid:ClearAllChildren();humanoid.AutomaticScalingEnabled=false
-  humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None;humanoid.Parent=copy
+ if hero=="Obito" then
+  headY=2.15
+  for _,piece in costume:GetDescendants() do
+   local frame=piece:GetAttribute("PortraitFrame")
+   if piece:IsA("BasePart") and typeof(frame)=="CFrame" and frame.Y>0.6 then visualClone(piece,frame) end
+  end
+ else
+  for name,frame in frames do
+   local original=source:FindFirstChild(name)
+   if original and original:IsA("BasePart") then visualClone(original,frame) end
+  end
+  if costume then for _,original in costume:GetChildren() do
+   if not original:IsA("BasePart") then continue end
+   local body=original:GetAttribute("CosmeticBody");local offset=original:GetAttribute("CosmeticOffset")
+   if typeof(body)=="string" and frames[body] and typeof(offset)=="CFrame" then visualClone(original,frames[body]*offset) end
+  end end
+  for _,item in source:GetChildren() do if item:IsA("Shirt") or item:IsA("Pants") then item:Clone().Parent=copy end end
+  local sourceHumanoid=source:FindFirstChildOfClass("Humanoid")
+  if sourceHumanoid then
+   local humanoid=sourceHumanoid:Clone();humanoid:ClearAllChildren();humanoid.AutomaticScalingEnabled=false
+   humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None;humanoid.Parent=copy
+  end
  end
  local world=Instance.new("WorldModel");copy.Parent=world
  local camera=Instance.new("Camera");camera.FieldOfView=35
@@ -107,7 +129,11 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  task.spawn(function()
   local ready=pcall(function() game:GetService("ContentProvider"):PreloadAsync({copy}) end)
   if not ready or portrait.generation~=generation or not portrait.viewport.Parent or not source.Parent
-   or source:GetAttribute("HeroAppearanceVersion")~=appearance then world:Destroy();camera:Destroy();return end
+   or source:GetAttribute("HeroAppearanceVersion")~=appearance or source:GetAttribute("HeroId")~=hero then
+   world:Destroy();camera:Destroy()
+   if portrait.generation==generation then portrait.pending=nil;portrait.pendingSource=nil end
+   return
+  end
   portrait.viewport:ClearAllChildren()
   world.Parent=portrait.viewport;camera.Parent=portrait.viewport;portrait.viewport.CurrentCamera=camera
   portrait.copy=copy;portrait.source=source;portrait.appearance=appearance;portrait.pending=nil;portrait.pendingSource=nil

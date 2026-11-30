@@ -1,6 +1,7 @@
 --!strict
 local Players=game:GetService("Players")
 local Pose=require(game.ReplicatedStorage.Shared.Combat.ObitoPose)
+local Mesh=require(script.Parent.ObitoMesh)
 local Motion={}
 local death:{[Model]:number}=setmetatable({},{__mode="k"})
 local function clipFor(model:Model,root:BasePart,hp:Humanoid,now:number):(string,number,boolean)
@@ -44,7 +45,7 @@ function Motion.Start()
 				local a=Pose.frame(bytes,lower,index)
 				local b=Pose.frame(bytes,math.min(lower+1,clip.frames-1),index)
 				weld.C0=a:Lerp(b,frame-lower)*(part:GetAttribute("RestOffset") :: CFrame)
-				part.LocalTransparencyModifier=if model:GetAttribute("ObitoPhase") then .65 else 0
+				Mesh.update(part,model:GetAttribute("ObitoPhase")==true)
 			end
 		end
 	end)
