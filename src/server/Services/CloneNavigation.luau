@@ -115,6 +115,14 @@ local function bodyClear(agent: Agent, point: Vector3, ray: RaycastParams): bool
 	overlap.CollisionGroup = ray.CollisionGroup
 	return #workspace:GetPartBoundsInBox(CFrame.new(point), bodySize(agent), overlap) == 0
 end
+local function floorPoint(agent:Agent,position:Vector3,ray:RaycastParams):Vector3?
+ local hit=workspace:Raycast(position+Vector3.yAxis*6,-Vector3.yAxis*18,ray)
+ return if hit and hit.Normal.Y>=.7 then Vector3.new(position.X,hit.Position.Y+agent.groundOffset,position.Z) else nil
+end
+function Navigation.GroundPoint(model:Model,owner:Model,target:Model,position:Vector3):Vector3?
+ local agent=agents[model]
+ return if agent then floorPoint(agent,position,parameters(agent,owner,target)) else nil
+end
 -- Spawn searches nearby clear ground instead of clamping into a wall/floor overlap.
 -- RespectCanCollide ignores visual grass and foliage, while retaining actual terrain.
 function Navigation.Place(model:Model,owner:Model,origin:CFrame,distance:number):boolean
@@ -124,8 +132,7 @@ function Navigation.Place(model:Model,owner:Model,origin:CFrame,distance:number)
   for index=0,11 do
    local angle=index*math.pi/6
    local raw=(origin*CFrame.new(math.cos(angle)*radius,0,math.sin(angle)*radius)).Position
-   local hit=workspace:Raycast(raw+Vector3.new(0,6,0),Vector3.new(0,-18,0),ray)
-   local point=if hit and hit.Normal.Y>=.7 then Vector3.new(raw.X,hit.Position.Y+agent.groundOffset,raw.Z) else nil
+   local point=floorPoint(agent,raw,ray)
    if point and bodyClear(agent,point,ray) and not workspace:Raycast(origin.Position,point-origin.Position,ray) then
     model:PivotTo(CFrame.new(point)*origin.Rotation);return true
    end

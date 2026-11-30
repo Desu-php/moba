@@ -12,10 +12,57 @@ local summons:{any}={}
 local poisons:{any}={}
 local Fighters=require(script.Parent.FighterStateService)
 local Teams=require(script.Parent.TeamService)
+-- The animated hulls remain solid for everyone outside this particular grip.
+local function ignoreGripContact(s:any,target:Model)
+ if s.grips[target] then return end
+ local folder=Instance.new("Folder")
+ folder.Name="GripContacts"
+ folder.Parent=s.model
+ local function exclude(part:Instance)
+  if not part:IsA("BasePart") or not (part.CanCollide or part.Parent==target) then return end
+  for _,station in s.stations do
+   if station.part then
+    local pair=Instance.new("NoCollisionConstraint")
+    pair.Part0=station.part;pair.Part1=part;pair.Parent=folder
+   end
+  end
+ end
+ for _,part in target:GetDescendants() do exclude(part) end
+ local overlap=OverlapParams.new()
+ overlap.FilterType=Enum.RaycastFilterType.Include
+ overlap.FilterDescendantsInstances={target}
+ overlap.RespectCanCollide=true;overlap.CollisionGroup="CreatureBodies";overlap.MaxParts=1
+ s.grips[target]={folder=folder,added=target.DescendantAdded:Connect(exclude),overlap=overlap}
+end
+local function clearGrip(s:any,target:Model)
+ local grip=s.grips[target]
+ grip.added:Disconnect()
+ grip.folder:Destroy()
+ s.grips[target]=nil
+end
+-- Restore contact only after the uncoiled hulls and the victim are clear of one another.
+local function clearSeparatedGrips(s:any,now:number)
+ if now<s.nextGripCheck or not next(s.grips) then return end
+ s.nextGripCheck=now+.1
+ for target,grip in s.grips do
+  if s.channel and s.channel.target==target then continue end
+  local touching=false
+  if target:IsDescendantOf(workspace) then
+   for _,station in s.stations do
+    if station.part and #workspace:GetPartsInPart(station.part,grip.overlap)>0 then touching=true;break end
+   end
+  end
+  if not touching then clearGrip(s,target) end
+ end
+end
 local function release(s:any)
  Damage.ClearAodaGuard(s.model);s.channel=nil;s.model:SetAttribute("AodaConstrictUntil",0);s.model:SetAttribute("AodaGuardUntil",0)
 end
-local function remove(i:number) local s=summons[i];release(s);Navigation.Remove(s.model);s.model:Destroy();table.remove(summons,i) end
+local function remove(i:number)
+ local s=summons[i];release(s)
+ for target in s.grips do clearGrip(s,target) end
+ Navigation.Remove(s.model);s.model:Destroy();table.remove(summons,i)
+end
 function S.Reset() for i=#summons,1,-1 do remove(i) end;table.clear(poisons) end
 function S.Get(owner:Model):any
  for _,s in summons do if s.owner==owner then return s end end
@@ -34,11 +81,16 @@ local function bind(owner:Model,target:Model,now:number):(boolean,string)
  if ((s.model:GetAttribute("CombatStunUntil") or 0) :: number)>now or ((s.model:GetAttribute("SleepUntil") or 0) :: number)>now then return false,"Аода под контролем" end
  local ray=RaycastParams.new();ray.FilterDescendantsInstances={s.model,owner,target};ray.RespectCanCollide=true
  if workspace:Raycast(s.root.Position,tr.Position-s.root.Position,ray) then return false,"Путь Аоды перекрыт" end
+ local center=Navigation.GroundPoint(s.model,owner,target,tr.Position)
+ if not center then return false,"Нет опоры для захвата" end
+ local victim=if allied then nil else Fighters.GetOrCreate(target)
+ ignoreGripContact(s,target)
+ s.model:PivotTo(CFrame.new(center)*s.root.CFrame.Rotation)
  s.pendingBite=nil;s.model:SetAttribute("AodaStrikeAt",-100);s.constrictAt=now+30;s.channel={target=target,life=target:GetAttribute("LifeId"),untilAt=now+3,next=now+1,ticks=0,allied=allied}
  s.model:SetAttribute("Ready_AodaBind",s.constrictAt);owner:SetAttribute("Ready_AodaBind",s.constrictAt);owner:SetAttribute("Ready_AodaGuardSelf",s.constrictAt)
  Navigation.Stop(s.model);s.model:SetAttribute("SummonMoving",false);s.model:SetAttribute("AodaConstrictUntil",now+3)
  if allied then Damage.SetAodaGuard(target,s.model,now+3);s.model:SetAttribute("AodaGuardUntil",now+3)
- else local f=Fighters.GetOrCreate(target);if f then Fighters.StunSpell(f,4) end end
+ elseif victim then Fighters.StunSpell(victim,4) end
  return true,"Cast"
 end
 -- Sample the same spine stations the client animates, including when Aoda coils.
@@ -83,6 +135,7 @@ function S.Spawn(owner:Model,player:Player,rank:number,point:Vector3,visual:Bind
   table.insert(stations,{bone=bone,width=width,part=if index<0 then nil else Collision.Hull(model,root,Vector3.one)})
  end
  local s:any={model=model,root=root,h=h,owner=owner,untilAt=workspace:GetServerTimeNow()+10+5*(rank-1),rank=rank,damage=if rank>=6 then 101 else 41,attackAt=0,poisonAt=0,constrictAt=0,nextTarget=0,target=nil}
+ s.grips={};s.nextGripCheck=0
  s.scale=scale;s.stations=stations;s.spineOrigin=(skin:GetAttribute("AodaOffset") :: CFrame)*base.CFrame
  SummoningCast.play(fighter,workspace:GetServerTimeNow(),alive,function() return root.CFrame end,visual,function()
   for i=#summons,1,-1 do if summons[i].owner==owner then remove(i) end end
@@ -121,16 +174,20 @@ function S.Update(now:number,dt:number)
  end
  for i=#summons,1,-1 do local s=summons[i]
   if not s.owner.Parent or not Damage.CanAct(s.owner) or not s.model.Parent or s.h.Health<=0 or now>=s.untilAt then remove(i);continue end
-  Navigation.Settle(s.model,s.owner,dt)
+  if not s.channel then Navigation.Settle(s.model,s.owner,dt) end
   local controlled=((s.model:GetAttribute("CombatStunUntil") or 0) :: number)>now or ((s.model:GetAttribute("SleepUntil") or 0) :: number)>now
   if controlled or s.channel then s.pendingBite=nil else impact(s,now) end
   local channel=s.channel
   if channel then
    local target=channel.target;local tr=target:FindFirstChild("HumanoidRootPart")
    if controlled or not tr or not tr:IsA("BasePart") or not Damage.CanAct(target) or target:GetAttribute("LifeId")~=channel.life
+    or (not channel.allied and (tr.Position-s.root.Position).Magnitude>300/16)
     or (channel.allied and Teams.GetId(target)~=Teams.GetId(s.owner)) or (not channel.allied and not Damage.CanDamage(s.model,target)) then release(s)
    else
-    s.model:PivotTo(CFrame.new(tr.Position)*s.root.CFrame.Rotation)
+    if channel.allied then
+     local center=Navigation.GroundPoint(s.model,s.owner,target,tr.Position)
+     if center then s.model:PivotTo(CFrame.new(center)*s.root.CFrame.Rotation) end
+    end
     while not channel.allied and channel.ticks<5 and now+1e-5>=channel.next do
      channel.next+=.5;channel.ticks+=1;local hp=target:FindFirstChildOfClass("Humanoid");if hp then Damage.Apply(s.model,hp,50) end
     end
@@ -166,6 +223,7 @@ function S.Update(now:number,dt:number)
   else Navigation.Stop(s.model);s.model:SetAttribute("SummonMoving",false) end
   end
   fitBody(s,now)
+  clearSeparatedGrips(s,now)
  end
 end
 return S
