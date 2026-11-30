@@ -7,7 +7,6 @@ local Kakashi=require(game.ReplicatedStorage.Shared.Abilities.KakashiDefinitions
 local View=require(script.Parent.MobaHUDView)
 local Controller=require(script.Parent.AbilityController)
 local Targeting=require(script.Parent.AbilityTargeting)
-local Learning=require(script.Parent.LearningController)
 local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
@@ -39,7 +38,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local page=1
 	local pageButtons:{TextButton}={}
 	local spells:{TextButton}={}
-	local upgrades:{TextButton}={}
 	local close=button(deck,"Close",410,5,32,24);close.Text="×"
 	local heading=View.label(deck,"GroupName",UDim2.fromOffset(380,24),UDim2.fromOffset(12,5),16)
 	heading.TextXAlignment=Enum.TextXAlignment.Left
@@ -54,14 +52,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		Controller.CancelCloneCommand()
 		if Controller.TryCast(id) then hide() end
 	end
-	local function canLearn(id:string):boolean
-		local state=player:FindFirstChild("HeroState")
-		return state~=nil and state:GetAttribute("LearnReason_"..D.Spells[id].line)=="Ready"
-	end
-	local function upgrade(i:number)
-		local id=D.Groups[page].ids[i]
-		if deck.Visible and id and not blocked() and canLearn(id) then Learning.TryLearn(D.Spells[id].line) end
-	end
 	local function directAction(index:number):string?
 		if hero~="Kakashi" then return nil end
 		local character=player.Character
@@ -69,8 +59,16 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		local rank=if state then (state:GetAttribute("Rank_KakashiEye") or 0) :: number else 0
 		return Kakashi.directAction(index,character~=nil and character:GetAttribute("KakashiBuried")==true,rank)
 	end
+	local function groupUnlocked(index:number):boolean
+		local direct=directAction(index)
+		if direct then return Controller.IsUnlocked(direct) end
+		for _,id in D.Groups[index].ids do
+			if Controller.IsUnlocked(id) then return true end
+		end
+		return false
+	end
 	local function toggleGroup(index:number,keyboard:boolean?)
-		if blocked() then return end
+		if blocked() or not groupUnlocked(index) then return end
 		local direct=directAction(index)
 		if direct then
 			hide()
@@ -90,8 +88,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		-- Update hit targets before the next heartbeat, including rapid group switches.
 		for i,b in spells do
 			local id=D.Groups[index].ids[i]
-			b.Visible=id~=nil
-			upgrades[i].Visible=id~=nil and canLearn(id)
+			b.Visible=id~=nil and Controller.IsUnlocked(id)
 			if id then
 				(b:FindFirstChild("Title") :: TextLabel).Text=D.Spells[id].name;
 				(b:FindFirstChild("State") :: TextLabel).Text=""
@@ -110,13 +107,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		key.Text=tostring(i);key.TextColor3=View.Gold
 		local title=View.label(b,"Name",UDim2.fromOffset(70,29),UDim2.fromOffset(1,55),12)
 		title.Text=group.name;title.TextWrapped=true
-		if directAction(i) then
-			local learn=button(b,"Learn",50,0,22,20)
-			learn.Text="+";learn.Visible=false;learn.ZIndex=b.ZIndex+1
-			learn.Activated:Connect(function()
-				if Pointer.hudClick() and not blocked() and canLearn(group.ids[1]) then Learning.TryLearn(D.Spells[group.ids[1]].line) end
-			end)
-		end
 		b.Activated:Connect(function() if Pointer.hudClick() then toggleGroup(i) end end)
 	end
 	for i,key in keys do
@@ -126,10 +116,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		local title=View.label(b,"Title",UDim2.fromOffset(102,25),UDim2.fromOffset(1,27),10);title.TextWrapped=true
 		View.label(b,"State",UDim2.fromOffset(102,16),UDim2.fromOffset(1,52),10)
 		b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
-		local plus=button(deck,"Learn"..key,8+(i-1)%4*109+82,36+math.floor((i-1)/4)*76,22,19)
-		plus.Text="+";plus.TextColor3=View.Gold;plus.ZIndex=b.ZIndex+1
-		plus.Visible=false;upgrades[i]=plus
-		plus.Activated:Connect(function() if Pointer.hudClick() then upgrade(i) end end)
 	end
 	player.CharacterRemoving:Connect(hide)
 	Input.WindowFocusReleased:Connect(hide)
@@ -139,8 +125,18 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if os.clock()<nextAt then return end;nextAt=os.clock()+.12
 		local nagato=player:GetAttribute("HeroId")==hero
 		for i,b in pageButtons do
-			b.Visible=nagato
+			b.Visible=nagato and groupUnlocked(i)
 			local id=if nagato then directAction(i) else nil
+			if nagato then
+				local state=player:FindFirstChild("HeroState")
+				local score=0
+				for _,technique in D.Groups[i].ids do
+					if state and Controller.IsUnlocked(technique) then
+						score+=1+((state:GetAttribute("Rank_"..D.Spells[technique].line) or 0) :: number)
+					end
+				end
+				View.showRank(b,hero,score)
+			end
 			if id then
 				local spell=Kakashi.Spells[id]
 				if b:GetAttribute("AbilityId")~=id then
@@ -150,8 +146,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				end
 				local title=b:FindFirstChild("Name") :: TextLabel
 				title.Text=spell.name
-				local learn=b:FindFirstChild("Learn") :: TextButton
-				learn.Visible=canLearn(id)
 				if tooltip.hovered(b) then tooltip.show(b,tostring(i),"Какаши",spell.name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or (if spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i)) end
 			end
 			if nagato then
@@ -165,8 +159,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if not nagato or blocked() then hide();return end
 		for i,b in spells do
 			local id=D.Groups[page].ids[i]
-			if not id then continue end
-			upgrades[i].Visible=canLearn(id)
+			b.Visible=id~=nil and Controller.IsUnlocked(id)
+			if not id or not b.Visible then continue end
 			local spell=D.Spells[id]
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
@@ -186,15 +180,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	end)
 	return {close=hide,input=function(key:string,ctrl:boolean):boolean
 		if player:GetAttribute("HeroId")~=hero or blocked() then return false end
-		if hero=="Nagato" and ctrl and key=="Six" then
-			Learning.TryLearn("NagatoRinnegan")
-			return true
-		end
-		if ctrl then
-			local i=table.find(keys,key)
-			if deck.Visible and i then upgrade(i);return true end
-			return false
-		end
+		if ctrl then return false end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
 		local i=table.find(keys,key);if i then if D.Groups[page].ids[i] then activate(i) end;return true end

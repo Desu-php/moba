@@ -4,9 +4,11 @@ local Shared=game.ReplicatedStorage:WaitForChild("Shared")
 local Data=require(Shared.Config.SasukeParticleData) :: any
 local Spells=require(script.Parent.SasukeSpellEffects)
 local Susanoo=require(script.Parent.SusanooVisualController)
+local StormLightning=require(script.Parent.StormLightning)
 local V={}
 local effects:{any}={}
 local held:{[Model]:Folder}={}
+local stormHeld:{[Model]:StormLightning.HandEffect}={}
 local swordTrails:{[Model]:{trail:Trail,base:Attachment,tip:Attachment}}={}
 local models:{[Model]:boolean}={}
 local folder:Folder
@@ -41,6 +43,10 @@ function V.Message(message:any)
   for i=#effects,1,-1 do local e=effects[i];if e.id=="Chibaku" and e.caster==message.character then e.folder:Destroy();table.remove(effects,i) end end
  end
  if Spells.Message(message) then return end
+ if message.id=="ChidoriHit" and (not message.extra or not message.extra.variant or message.extra.variant=="Chidori") then
+  StormLightning.impact(message.position,message.at or workspace:GetServerTimeNow(),message.duration or .55)
+  return
+ end
  if #effects>=48 then effects[1].folder:Destroy();table.remove(effects,1) end
  local id=message.id;local radius=math.clamp(message.radius or 1,.1,125)
  if id=="Extinguish" then
@@ -124,9 +130,23 @@ function V.Start()
    local hand=if kakashi then model:FindFirstChild("RightHand") else model:FindFirstChild("LeftHand") or model:FindFirstChild("RightHand")
    local variant=model:GetAttribute("ChidoriVariant")
    if variant=="SusanooChidori" then local costume=model:FindFirstChild("DisplayedHeroAppearance");hand=if costume then costume:FindFirstChild("SusanooLeftGrip") or hand else hand end
-   local active=if kakashi then ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now or ((model:GetAttribute("RaikiriImpactAt") or -math.huge) :: number)+.25>now else model:GetAttribute("ChidoriHeld")==true or ((model:GetAttribute("ChidoriStrikeUntil") or 0) :: number)>now
+   local active=if kakashi then ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now else model:GetAttribute("ChidoriHeld")==true or ((model:GetAttribute("ChidoriStrikeUntil") or 0) :: number)>now
    local concealed = model:GetAttribute("KakashiConcealed") == true or model:GetAttribute("NagatoHidden") == true
-   if active and not concealed and hand and hand:IsA("BasePart") then
+   local basicLightning=kakashi or variant==nil or variant=="Chidori"
+   if basicLightning and active and not concealed and hand and hand:IsA("BasePart") then
+    local sprite=stormHeld[model]
+    if not sprite or sprite.hand~=hand then
+     if sprite then sprite.root:Destroy() end
+     sprite=StormLightning.attachHand(folder,hand)
+     stormHeld[model]=sprite
+    end
+    local readyAt=model:GetAttribute(if kakashi then "RaikiriReadyAt" else "ChidoriReadyAt")
+    StormLightning.hand(sprite,now,if typeof(readyAt)=="number" then readyAt else 0)
+   elseif stormHeld[model] then
+    stormHeld[model].root:Destroy()
+    stormHeld[model]=nil
+   end
+   if not basicLightning and active and not concealed and hand and hand:IsA("BasePart") then
     local f=held[model]
     if not f then
      f=Instance.new("Folder");f.Name="ChidoriHeld";f.Parent=folder;held[model]=f
@@ -174,6 +194,11 @@ function V.Start()
    end end
   end
   for model,f in held do if not models[model] or (model:GetAttribute("HeroId")~="Sasuke" and model:GetAttribute("HeroId")~="Kakashi") then f:Destroy();held[model]=nil end end
+  for model,sprite in stormHeld do
+   if not models[model] or (model:GetAttribute("HeroId")~="Sasuke" and model:GetAttribute("HeroId")~="Kakashi") then
+     sprite.root:Destroy();stormHeld[model]=nil
+   end
+  end
   for model,sword in swordTrails do if not models[model] or model:GetAttribute("HeroId")~="Sasuke" then sword.trail:Destroy();sword.base:Destroy();sword.tip:Destroy();swordTrails[model]=nil end end
   for i=#effects,1,-1 do local e=effects[i];local progress=(now-e.at)/e.duration
    if progress>=1 or not e.folder.Parent or (e.caster and not e.caster.Parent) then e.folder:Destroy();table.remove(effects,i);continue end

@@ -16,6 +16,20 @@ end
 function View.border(parent: GuiObject, color: Color3)
 	local stroke = Instance.new("UIStroke"); stroke.Color = color; stroke.Transparency = .35; stroke.Parent = parent
 end
+-- Remember the rank while a slot is hidden so its first unlock also flashes.
+function View.showRank(button: GuiObject, hero: string, rank: number)
+ local previous = button:GetAttribute("ShownRank")
+ if button:GetAttribute("RankOwner") == hero and rank == previous then return end
+ if button:GetAttribute("RankOwner") == hero and typeof(previous) == "number" and rank > previous then
+  local border = button:FindFirstChildOfClass("UIStroke")
+  if border then
+   border.Thickness = 3
+   game:GetService("TweenService"):Create(border,TweenInfo.new(.55),{Thickness=1}):Play()
+  end
+ end
+ button:SetAttribute("RankOwner",hero)
+ button:SetAttribute("ShownRank",rank)
+end
 export type Portrait = { viewport: ViewportFrame, source: Model?, copy: Model?, appearance: string,
  generation:number,pending:string?,pendingSource:Model? }
 function View.portrait(parent: Instance, size: UDim2, position: UDim2): Portrait

@@ -45,7 +45,7 @@ function M.new(panel:Frame,blocked:()->boolean)
  end
  local function activate(key:string)
   if blocked() or complete() or not open or player:GetAttribute("HeroId")~="Sasuke" then return end
-  local id=resolve(key);if not id then return end
+  local id=resolve(key);if not id or not Controller.IsUnlocked(id) then return end
   Controller.CancelCloneCommand();Controller.TryCast(id)
  end
  for i,key in EyesMenu.Keys do
@@ -75,8 +75,8 @@ function M.new(panel:Frame,blocked:()->boolean)
   local visibleCount=0
   for _,key in EyesMenu.Keys do
    local b=buttons[key]
-   local id=resolve(key);b.Visible=id~=nil
-   if not id then continue end
+   local id=resolve(key);b.Visible=id~=nil and Controller.IsUnlocked(id)
+   if not id or not b.Visible then continue end
    visibleCount+=1
    b.Position=UDim2.fromOffset(8+((visibleCount-1)%4)*110,30+math.floor((visibleCount-1)/4)*82)
    if b:GetAttribute("AbilityId")~=id then

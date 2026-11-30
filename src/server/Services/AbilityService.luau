@@ -4,6 +4,8 @@ local Players = game:GetService("Players")
 local Storage = game:GetService("ReplicatedStorage")
 local Shared = Storage:WaitForChild("Shared")
 local Config = require(Shared.Config.AbilityConfig)
+local Learning=require(Shared.Abilities.HeroAbilityProgression)
+local Progression=require(script.Parent.HeroProgressionService)
 local SimpleKit=require(Shared.Abilities.SimpleAbilityKit)
 local Extras=require(Shared.Abilities.NarutoExtraCatalog)
 local Heroes = require(Shared.Config.HeroConfig)
@@ -64,6 +66,8 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if model:GetAttribute("HeroId")~=player:GetAttribute("HeroId") then return result(false,"Unavailable") end
  local hero=Heroes.Heroes[tostring(player:GetAttribute("HeroId"))]
 	if not hero or not table.find(hero.Abilities,abilityId) or not SimpleKit.allowed(tostring(player:GetAttribute("HeroId")),abilityId,(model:GetAttribute("SusanooForm") or 0) :: number) then return result(false,"Unsupported") end
+ local profile=Progression.Get(player)
+ if not profile or not Learning.unlocked(tostring(player:GetAttribute("HeroId")), abilityId, profile.Level) then return result(false,"Unlearned") end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
 	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)
 		or player:GetAttribute("Eliminated")==true or fighter.root.Anchored or not fighter.root:IsDescendantOf(model)
@@ -74,9 +78,6 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if NagatoDefs.Spells[abilityId] then return result(Nagato.TryCast(player,abilityId,now,target)) end
 	if SasukeDefs.Spells[abilityId] then return result(Sasuke.TryCast(player,abilityId,id,now,target)) end
 	if not Naruto.IsAbility(abilityId) then return result(false,"Unsupported") end
- local profile=require(script.Parent.HeroProgressionService).Get(player)
- local line=if extra then extra.line elseif abilityId=="MeditationCast" then "SageMode" elseif abilityId=="RikudoHY" or abilityId=="RikudoHZ" then "KCM" elseif abilityId=="KcmDash" or abilityId=="KcmCancel" then "KCM" elseif abilityId=="SageRasenganStrike" or abilityId=="ChoOdama" or abilityId=="SageRasenshuriken" or abilityId=="RasenRenShuriken" or abilityId=="PlanetaryRasengan" or abilityId=="RasenRangan" or abilityId=="RasenKyugan" or abilityId=="RasenRampage" or abilityId=="RasenshurikenThrow" or abilityId=="Odama" or abilityId=="Rasenshuriken" then "Rasengan" elseif abilityId=="ShadowSleep" then "ShadowClones" elseif abilityId=="MeditationToggle" or abilityId=="MeditationRecall" then "SageMode" elseif abilityId=="CloneCommand" then "ShadowClones" elseif abilityId=="GamakichiOil" or abilityId=="GamakichiChop" then "Gamakichi" else abilityId
- if not profile or (abilityId~="KuramaBomb" and abilityId~="KuramaConvert" and abilityId~="KuramaForm" and (if abilityId=="CloneCommand" then math.max(profile.Learned.ShadowClones or 0,profile.Learned.Gamakichi or 0) else profile.Learned[line] or 0)<1) then return result(false,"Unlearned") end
 	local ok, reason = Naruto.TryCast(player,abilityId,id,now,target)
 	local clip = narutoCastClips[abilityId]
 	if ok and clip then

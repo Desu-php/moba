@@ -33,7 +33,7 @@ local maxReach=require("../src/shared/Abilities/WorldUnits").toStuds(D.Spells.Gr
 assert(maxReach==100 and D.greatShinraReach(maxReach,0)==27 and D.greatShinraReach(maxReach,1)==maxReach)
 assert(D.greatShinraReach(maxReach,.5)<maxReach and D.greatShinraReach(maxReach,1.1)==maxReach)
 assert(D.ChibakuHeight==30 and D.SummonContact<D.SummonRecovery)
-assert(D.Spells.BanshoTenin.minRank==3 and D.Spells.RinneRebirth.cd==297.33)
+assert(D.Spells.BanshoTenin.minRank==2 and D.Spells.RinneRebirth.cd==297.33)
 assert(D.Groups[1].ids[table.find(D.ActionKeys,"Q") :: number]=="BanshoTenin")
 assert(D.Groups[1].ids[table.find(D.ActionKeys,"E") :: number]=="ShinraTensei")
 assert(D.Groups[1].ids[5]=="NagatoChibaku" and D.Groups[4].ids[2]=="RinneHound")

@@ -35,7 +35,7 @@ for i,g in D.Groups do
 	local line=assert(Kit.learning("Kakashi",D.GroupKeys[i]))
 	for _,id in g.ids do
 		local s=D.Spells[id]
-		assert(s.line==line and not seen[id] and table.find(Heroes.Heroes.Kakashi.Abilities,id))
+		assert(s.line==(if id=="KakashiEarthWall" then "KakashiEarthDive" else line) and not seen[id] and table.find(Heroes.Heroes.Kakashi.Abilities,id))
 		assert(Kit.allowed("Kakashi",id) and not Kit.allowed("Sasuke",id) and Config.Abilities[id])
 		seen[id]=true
 	end

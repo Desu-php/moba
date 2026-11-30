@@ -36,6 +36,17 @@ local ok,err=xpcall(function()
    local m=map.Towers[team.."_"..lane..(if level==1 then "" else "_T"..level)]
    local hp=m.Humanoid;local damage=m:GetAttribute("AttackDamage");local interval=m:GetAttribute("AttackInterval")
    check(team.." "..lane.." tier "..level.." stronger",hp.MaxHealth>previousHP and damage>previousDamage and interval<previousInterval)
+   local crest=if team=="Blue" then "ShinobiSeal" else "CloudCrest"
+   local other=if team=="Blue" then "CloudCrest" else "ShinobiSeal"
+   check(team.." "..lane.." faction crest",m:FindFirstChild(crest)~=nil and m:FindFirstChild(other)==nil)
+   local visuals=0
+   for _,part in m:GetChildren() do
+    if part:IsA("BasePart") and part~=m.PrimaryPart then
+     assert(part:GetAttribute("StructureCosmetic")==true and not part.CanCollide and not part.CanQuery)
+     if part.Name=="Crystal" then visuals+=1 end
+    end
+   end
+   check(team.." "..lane.." single charging beacon and solid root",visuals==1 and m.PrimaryPart.CanCollide and m.Crystal:FindFirstChildOfClass("PointLight")~=nil)
    previousHP,previousDamage,previousInterval=hp.MaxHealth,damage,interval
    check(team.." "..lane.." tier "..level.." distinct silhouette",m:FindFirstChild("RankBand"..level)~=nil and m:GetAttribute("TowerTier")==level)
   end

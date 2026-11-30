@@ -10,14 +10,13 @@ local NarutoStats=require(Shared.Config.NarutoStatsConfig)
 local SasukeStats=require(Shared.Config.SasukeStatsConfig)
 local Nagato=require(Shared.Abilities.NagatoDefinitions)
 local Controller=require(script.Parent.AbilityController)
-local Learning=require(script.Parent.LearningController)
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
 local Icons=require(script.Parent.ItemIcons)
 local HUD={}
 local started=false
 function HUD.Start()
- if started then return end; started=true; Controller.Start(); Learning.Start()
+ if started then return end; started=true; Controller.Start()
  local player=Players.LocalPlayer
  local starter=game:GetService("StarterGui")
  starter:SetCoreGuiEnabled(Enum.CoreGuiType.Health,false); starter:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList,false)
@@ -32,7 +31,7 @@ function HUD.Start()
  local xpFill=View.frame(xpTrack,"Fill",UDim2.fromScale(0,1),UDim2.new()); xpFill.BackgroundColor3=View.Gold
  local stats=View.label(panel,"CombatStats",UDim2.fromOffset(116,124),UDim2.fromOffset(119,29),13); stats.TextXAlignment=Enum.TextXAlignment.Left; stats.TextYAlignment=Enum.TextYAlignment.Top
  local kda=View.label(panel,"KDA",UDim2.fromOffset(116,22),UDim2.fromOffset(119,2),12)
- local points=View.label(panel,"SkillPoints",UDim2.fromOffset(336,16),UDim2.fromOffset(240,0),12); points.TextColor3=View.Gold
+ local points=View.label(panel,"AbilityStatus",UDim2.fromOffset(336,16),UDim2.fromOffset(240,0),12); points.TextColor3=View.Gold
  local gold=View.label(panel,"Gold",UDim2.fromOffset(186,27),UDim2.fromOffset(704,128),17); gold.TextColor3=View.Gold
  local statsToggle=Instance.new("TextButton"); statsToggle.Name="StatsToggle"; statsToggle.Text="I  Характеристики"; statsToggle.Size=UDim2.fromOffset(116,23); statsToggle.Position=UDim2.fromOffset(119,137); statsToggle.TextSize=10; statsToggle.BackgroundColor3=View.Card; statsToggle.TextColor3=View.Gold; statsToggle.Parent=panel
  local statsPanel=View.frame(panel,"CharacterStats",UDim2.fromOffset(350,350),UDim2.fromOffset(0,-360)); statsPanel.Visible=false; View.border(statsPanel,View.Gold)
@@ -81,7 +80,7 @@ function HUD.Start()
   local attacksPerSecond, minPower, maxPower = BasicRules.summary(profile, BasicRules.speed(profile,number("Agility")))
   stats.Text="STR  "..shown("Strength","%.1f").."\nAGI  "..shown("Agility","%.1f").."\nINT   "..shown("Intelligence","%.1f")..string.format("\nАтака %s · %.2f/с",if profile.DamageDice>0 then string.format("%.0f–%.0f",(rawAttack+profile.DamageDice)*minPower,(rawAttack+profile.DamageDice*profile.DamageSides)*maxPower) else string.format("%.1f",rawAttack),attacksPerSecond).."\nБроня  "..shown("Defense","%.1f").."\nСкор.  "..shown("WalkSpeed","%.1f")
   hero.Text=if player:GetAttribute("HeroId")=="Sasuke" then "SASUKE" elseif player:GetAttribute("HeroId")=="Nagato" then "NAGATO" elseif player:GetAttribute("HeroId")=="Kakashi" then "KAKASHI" else "NARUTO"
-  statsText.Text=hero.Text.."  •  Уровень "..shown("Level","%d").."\nXP "..shown("CurrentXP","%d").." / "..shown("XPToNextLevel","%d").."\nОчки навыков: "..shown("SkillPoints","%d").."\n\n"..stats.Text.."\n\nМножитель M1  "..shown("AttackDamageMultiplier","x%.2f").."\nБонус M1  "..shown("AttackDamageBonus","+%.0f").."\nРеген. маны  "..shown("ManaRegen","%.2f/с")
+  statsText.Text=hero.Text.."  •  Уровень "..shown("Level","%d").."\nXP "..shown("CurrentXP","%d").." / "..shown("XPToNextLevel","%d").."\n\n"..stats.Text.."\n\nМножитель M1  "..shown("AttackDamageMultiplier","x%.2f").."\nБонус M1  "..shown("AttackDamageBonus","+%.0f").."\nРеген. маны  "..shown("ManaRegen","%.2f/с")
   local sasuke=player:GetAttribute("HeroId")=="Sasuke"
   statsText.Text..=string.format("\nРеген. здоровья  %.2f/с\n\n1 силы → +%d здоровья\n1 ловкости → +%d%% скорости атаки\n1 интеллекта → +%d маны\nИнтервал атаки: %.2f с",number("HealthRegen"),if sasuke then SasukeStats.Progression.HealthPerStrength else NarutoStats.Progression.HealthPerStrength,profile.AttackSpeedPerAgility*100,if sasuke then SasukeStats.Progression.NativeMana.ManaPerIntelligence else NarutoStats.Progression.NativeMana.ManaPerIntelligence,1/math.max(.01,attacksPerSecond))
   local owned={}; for _,id in Items.Order do if state and state:GetAttribute("Own_"..id)==true then table.insert(owned,id) end end
@@ -95,8 +94,7 @@ function HUD.Start()
    slot.name.BackgroundTransparency=if id then .36 else 1
    slot.name.Text=if id then Items.Items[id].Name else "—"
   end
-  local skillPoints = number("SkillPoints")
-  points.Text = if skillPoints > 0 then "Очки навыков: " .. skillPoints else ""
+  points.Text=""
   local kakashi=if player:GetAttribute("HeroId")=="Kakashi" then player.Character else nil
   if kakashi then
    local flags={}

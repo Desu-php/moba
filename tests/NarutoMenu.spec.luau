@@ -12,7 +12,7 @@ check(id(1,"Q")=="Rasengan" and id(1,"E")=="Odama" and id(1,"R")=="Rasenshuriken
 check(id(1,"F")==nil and id(1,"H")==nil,"no form-only entries in ordinary mode")
 check(id(2,"Q")=="ShadowClones" and id(3,"Q")=="Gamakichi" and id(4,"Q")=="SageMode" and id(5,"Q")=="KCM","five independent learned branches")
 local follow=M.resolve(2,"R",c);local hold=M.resolve(2,"F",c)
-check(follow~=nil and follow.command=="Follow" and hold~=nil and hold.command=="Hold","summon orders remain distinct")
+check(follow==nil and hold==nil and id(2,"E")==nil,"summons choose their own targets")
 c.sage=true;c.held=true;c.variant="Rasengan"
 check(id(1,"F")=="SageRasenganStrike" and id(1,"G")=="RasenRenShuriken","sage continuations")
 c.variant="Odama";check(id(1,"T")=="ChoOdama" and id(1,"F")==nil,"Odama continuation replaces ordinary strike")

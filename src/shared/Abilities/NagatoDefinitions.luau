@@ -17,7 +17,7 @@ export type Spell = {id:string, name:string, line:string, hint:string, target:st
 D.Slots = {
 	{id="ShinraTensei", name="Шинра Тенсей", line="DevaPath", target="Self", range=0, radius=400, mana=100, cd=5, duration=0,
 		hint="Отталкивает окружающих врагов. Чем ближе противник, тем сильнее толчок. Общая прокачка с Баншоо Теннин."},
-	{id="BanshoTenin", minRank=3, name="Баншоо Теннин", line="DevaPath", target="Enemy", range=800, radius=0, mana=200, cd=5, duration=.5,
+	{id="BanshoTenin", minRank=2, name="Баншоо Теннин", line="DevaPath", target="Enemy", range=800, radius=0, mana=200, cd=5, duration=.5,
 		hint="Выберите врага или союзника и подтвердите ЛКМ. Через полсекунды притягивает его к Нагато."},
 	{id="SoulExtraction", name="Вытягивание души", line="HumanPath", target="Enemy", range=100, radius=0, mana=100, cd=60, duration=4,
 		hint="Удерживает ближайшую выбранную цель до 4 с. Каждую секунду отнимает 1–5% максимального здоровья. Ниже 20% здоровья извлекает душу."},
@@ -54,7 +54,7 @@ add("ReceiverStance","Куройбо · ограничители","NagatoRinnega
 add("RinneBird","Крылатый призыв","NagatoRinnegan",1,"Self",0,0,100,90,25,"Птица сама находит врагов и сбрасывает бомбы. На IV ранге растут здоровье и урон.")
 add("RinneHound","Адский Цербер","NagatoRinnegan",3,"Self",0,0,100,90,25,"Цербер бьёт по площади. Получив урон или проведя три атаки, делится на четырёх псов.")
 add("RinneChameleon","Хамелеон","NagatoRinnegan",3,"Self",0,0,100,120,35,"Сам хватает врага языком, маскируется при ранении и укрывает тяжелораненого союзника поблизости.")
-add("RinneStatue","Гедо Мазо","NagatoRinnegan",4,"Self",0,0,300,300,30,"Призывает статую Внешнего пути. Статуя сама выпускает Призрачного дракона по врагу.")
+add("RinneStatue","Гедо Мазо","NagatoRinnegan",2,"Self",0,0,300,300,30,"Призывает статую Внешнего пути. Статуя сама выпускает Призрачного дракона по врагу.")
 add("RainTiger","Укотора Дзидзай","NagatoRinnegan",2,"Self",0,800,100,45,8,"Дождь на 8 с. Светлая рябь возле Нагато подсказывает, что в зоне есть вражеский герой.")
 -- The five additional Animal Path summons share a recovery, like choices of one jutsu.
 local animals={

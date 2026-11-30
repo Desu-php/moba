@@ -20,7 +20,7 @@ function Rules.validAmount(amount: number): boolean
  return amount == amount and amount >= 0 and amount <= Config.MaxGrant and amount % 1 == 0
 end
 function Rules.new(): Profile
- return { Level = Config.StartingLevel, CurrentXP = 0, SkillPoints = Config.StartingLevel, Learned = {}, TotalKills = 0, TotalDeaths = 0, TotalMinionKills = 0, Assists = 0, Owned = {} }
+ return { Level = Config.StartingLevel, CurrentXP = 0, SkillPoints = 0, Learned = {}, TotalKills = 0, TotalDeaths = 0, TotalMinionKills = 0, Assists = 0, Owned = {} }
 end
 function Rules.required(level: number): number
  return if level >= Config.MaxLevel then 0 else Config.XPBase + (level - 1) * Config.XPPerLevel
@@ -33,7 +33,6 @@ function Rules.addXP(profile: Profile, amount: number): (number, number)
   profile.CurrentXP -= Rules.required(profile.Level); profile.Level += 1; levels += 1
  end
  if profile.Level >= Config.MaxLevel then profile.CurrentXP = 0 end
- profile.SkillPoints += levels
  return levels, amount
 end
 function Rules.stats(profile: Profile, strengthBonus: number?): Stats

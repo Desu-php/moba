@@ -4,15 +4,13 @@ local Debris=game:GetService("Debris")
 local Tween=game:GetService("TweenService")
 local Rig=require(game.ReplicatedStorage.Shared.Combat.RigJoints)
 local Raiden=require(game.ReplicatedStorage.Shared.Abilities.KakashiRaiden)
+local StormLightning=require(script.Parent.StormLightning)
 local activeRaiden: {[Model]: {at:number,folder:Folder}} = {}
 local Effects={}
 local function piece(parent:Instance,name:string,size:Vector3,cf:CFrame,color:Color3,material:Enum.Material):Part
 	local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf;p.Anchored=true
 	p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false;p.Material=material;p.Color=color;p.Parent=parent
 	return p
-end
-local function fade(p:Part,seconds:number)
-	Tween:Create(p,TweenInfo.new(seconds),{Transparency=1}):Play()
 end
 function Effects.cast(msg:any)
 	local id=msg.id
@@ -25,6 +23,10 @@ function Effects.cast(msg:any)
 		require(script.Parent.KakashiKamuiVisual).play(msg);return
 	end
 	if require(script.Parent.KakashiJutsuEffects).play(msg) then return end
+	if id=="KakashiStrike" then
+		StormLightning.impact(msg.position,msg.at or workspace:GetServerTimeNow(),msg.duration)
+		return
+	end
 	if id=="KakashiRaikiri" or id=="KakashiWolf" then return end
 	local folder=Instance.new("Folder");folder.Name=msg.id.."Effect";folder.Parent=workspace
 	local duration=msg.duration
@@ -98,20 +100,6 @@ function Effects.cast(msg:any)
 				if (a-b).Magnitude>.02 then cable.Size=Vector3.new(.1+.045*math.sin(t*67),.13,(a-b).Magnitude);cable.CFrame=CFrame.lookAt((a+b)/2,b) end
 			end
 		end)
-	elseif msg.id=="KakashiStrike" then
-		local hand=(msg.character :: Model):FindFirstChild("RightHand")
-		local start=if hand and hand:IsA("BasePart") then hand.Position else origin
-		local previous=start
-		for i=1,8 do
-			local nextPoint=start:Lerp(point,i/8)
-			if i<8 then nextPoint+=Vector3.new(math.sin(i*6.7)*.55,math.cos(i*2.4)*.6,math.sin(i)*.4) end
-			local delta=nextPoint-previous
-			if delta.Magnitude>.01 then
-				local bolt=piece(folder,"Lightning",Vector3.new(.19,.19,delta.Magnitude),CFrame.lookAt((previous+nextPoint)/2,nextPoint),Color3.fromRGB(145,227,255),Enum.Material.Neon)
-				fade(bolt,.25)
-			end
-			previous=nextPoint
-		end
 	elseif msg.id=="KakashiEarthWall" or msg.id=="KakashiWaterWall" then
 		-- The physical wall is replicated by the server. Animate the rising crest locally.
 		local heading=(point-origin)*Vector3.new(1,0,1)

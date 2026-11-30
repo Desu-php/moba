@@ -6,7 +6,6 @@ local Gui=game:GetService("GuiService")
 local Run=game:GetService("RunService")
 local Kit=require(game.ReplicatedStorage.Shared.Abilities.SimpleAbilityKit)
 local Controller=require(script.Parent.AbilityController)
-local Learning=require(script.Parent.LearningController)
 local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
@@ -36,7 +35,6 @@ function Module.Start(panel:Frame)
   local slot=Kit.slots(hero(),form())[index];local c=player.Character
   if not slot then return nil end
   if c and form()>=3 and index==2 then return FireMenu.resolve("R",(c:GetAttribute("KirinReadyAt") or 0) :: number,(c:GetAttribute("KirinUntil") or 0) :: number,workspace:GetServerTimeNow()) end
-  if c and slot.id=="Aoda" and c:GetAttribute("AodaActive")==true and ((c:GetAttribute("AodaRank") or 0) :: number)>=6 then return "AodaGuardSelf" end
   return slot.id
  end
  local function wanted(index:number):string
@@ -50,7 +48,8 @@ function Module.Start(panel:Frame)
  local lightning=Lightning.new(panel,blocked)
  local naruto=NarutoMenu.new(panel,blocked)
  local function activate(index:number)
-  if blocked() then return end
+  local id=action(index)
+  if blocked() or not id or not Controller.IsUnlocked(id) then return end
   book.close();kakashi.close()
   if hero()=="OrangeNinja" then lightning.close();naruto.toggle(index);return end
   naruto.close()
@@ -59,8 +58,7 @@ function Module.Start(panel:Frame)
   local slot=Kit.slots(hero(),form())[index];if not slot then return end
   if slot.quick then Controller.QuickCast(wanted(index));return end
   Controller.CancelCloneCommand()
-  local id=action(index);if not id then return end
-  if id=="CloneCommand" then Controller.Command("Follow") else Controller.TryCast(id) end
+  Controller.TryCast(id)
  end
  for i=1,5 do
   local b=Instance.new("TextButton");b.Name="AbilitySlot"..i;b.Text="";b.Size=UDim2.fromOffset(86,78);b.Position=UDim2.fromOffset(240+(i-1)*90,32);b.BackgroundColor3=View.Card;b.BorderSizePixel=0;b.Parent=panel;View.border(b,View.Gold);buttons[i]=b
@@ -68,11 +66,6 @@ function Module.Start(panel:Frame)
   local key=View.label(b,"Key",UDim2.fromOffset(58,18),UDim2.fromOffset(2,-18),14);key.Text=Kit.keyLabel(hero(),i);key.TextColor3=View.Gold
   local name=View.label(b,"Name",UDim2.fromOffset(84,27),UDim2.fromOffset(1,49),11);name.TextWrapped=true
   local status=View.label(b,"Status",UDim2.fromOffset(84,20),UDim2.fromOffset(1,20),11);status.TextStrokeTransparency=.1;status.ZIndex=3
-  local plus=Instance.new("TextButton");plus.Name="Learn";plus.Text="+";plus.TextSize=17;plus.TextColor3=View.Gold;plus.BackgroundColor3=View.Card;plus.Size=UDim2.fromOffset(20,18);plus.Position=UDim2.fromOffset(66,-18);plus.ZIndex=5;plus.Parent=b
-  plus.Activated:Connect(function()
-   local slot=Kit.slots(hero())[i]
-   if slot and Pointer.hudClick() and not blocked() and form()<3 then Learning.TryLearn(slot.line) end
-  end)
   b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
  end
  Input.InputBegan:Connect(function(input,processed)
@@ -83,10 +76,7 @@ function Module.Start(panel:Frame)
   local shift=Input:IsKeyDown(Enum.KeyCode.LeftShift) or Input:IsKeyDown(Enum.KeyCode.RightShift)
   local alt=Input:IsKeyDown(Enum.KeyCode.LeftAlt) or Input:IsKeyDown(Enum.KeyCode.RightAlt)
   if not shift and not alt and (book.input(input.KeyCode.Name,ctrl) or kakashi.input(input.KeyCode.Name,ctrl)) then return end
-  if ctrl then
-   if not shift and not alt then local line=Kit.learning(hero(),input.KeyCode.Name,form());if line then Learning.TryLearn(line) end end
-   return
-  end
+  if ctrl then return end
   if not shift and not alt and (lightning.input(input.KeyCode.Name) or naruto.input(input.KeyCode.Name)) then return end
   local index=Kit.index(input.KeyCode.Name,shift or alt,hero())
   if index then activate(index) end
@@ -104,8 +94,9 @@ function Module.Start(panel:Frame)
   local slots=Kit.slots(hero(),form())
   for i,b in buttons do
    local slot=slots[i];local id=action(i)
-   b.Visible=slot~=nil and id~=nil
-   if not slot or not id then continue end
+   b.Visible=slot~=nil and id~=nil and Controller.IsUnlocked(id)
+   if slot and state then View.showRank(b,hero(),if b.Visible then (state:GetAttribute("Rank_"..slot.line) or 0) :: number else 0) end
+   if not slot or not id or not b.Visible then continue end
    local menu=hero()=="OrangeNinja" or (not complete and hero()=="Sasuke" and (i==1 or i==2 or i==5))
    local family=if hero()=="OrangeNinja" then NarutoGroups.Groups[i] elseif i==1 then "Lightning" elseif i==2 then "Fire" else "Eyes"
    local rank=if state then (state:GetAttribute("Rank_SasukeEyes") or 0) :: number else 0
@@ -115,7 +106,6 @@ function Module.Start(panel:Frame)
     b:SetAttribute("AbilityId",icon);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,icon)
    end
    (b:FindFirstChild("Name") :: TextLabel).Text=if id=="CloneCommand" then "Ко мне" elseif id=="AodaGuardSelf" then "Защита Аоды" elseif eyeToggle then Eyes.name(rank) elseif complete and i==2 then (if id=="Kirin" then "Применить Кирин" else "Подготовить Кирин") else slot.name;
-   (b:FindFirstChild("Learn") :: TextButton).Visible=not complete and not (hero()=="Sasuke" and i==5) and state~=nil and state:GetAttribute("LearnReason_"..slot.line)=="Ready"
    local reason:string?;local remaining:number;local duration:number
    if slot.quick then
     local quickReason,left,_,length=Controller.QuickStatus(wanted(i))

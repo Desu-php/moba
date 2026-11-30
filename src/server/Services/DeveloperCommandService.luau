@@ -7,7 +7,6 @@ local Shared=RS:WaitForChild("Shared")
 local Parser=require(Shared.Game.DeveloperCommandRules)
 local Progression=require(script.Parent.HeroProgressionService)
 local Rules=require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig),require(Shared.Config.ItemConfig).Items)
-local Learning=require(Shared.Abilities.SkillLearning)
 local Naruto=require(script.Parent.NarutoAbilityService)
 local Kcm=require(script.Parent.NarutoKcmService)
 local Kurama=require(script.Parent.NarutoKuramaService)
@@ -17,7 +16,7 @@ local Service={}
 local noCooldown: {[Player]: boolean}={}
 local requests: {[Player]: number}={}
 local started=false
-local help="level 30 — уровень • learnall — изучить навыки\nnocd on / nocd off — убрать / вернуть КД героя\nrefresh — восстановить HP, чакру и все КД один раз\nsolo — начать тест одному • help — команды"
+local help="level 30 — уровень\nnocd on / nocd off — убрать / вернуть КД героя\nrefresh — восстановить HP, чакру и все КД один раз\nsolo — начать тест одному • help — команды"
 local function cooldowns(player: Player, includeSummon: boolean?)
  player:SetAttribute("NarakaRebirthReady",0)
  if player:GetAttribute("HeroId")=="Sasuke" then table.clear(require(script.Parent.SasukeAbilityService).Ready(player)) end
@@ -65,11 +64,9 @@ function Service.Execute(player: Player,raw: any): (boolean,string)
   local gained=Rules.addXP(profile,math.max(0,xp))
   local match=require(script.Parent.TeamService).GetState()
   Progression.Publish(player);Progression.Changed:Fire(player,"XP",gained,if match then match.roundId else nil)
-  return true,"Уровень: "..profile.Level..". Очки навыков: "..profile.SkillPoints.."."
+  return true,"Уровень: "..profile.Level..". Навыки обновлены."
  elseif command.name=="learnall" then
-  for _,id in Learning.order(tostring(player:GetAttribute("HeroId"))) do while Learning.reason(profile,id,tostring(player:GetAttribute("HeroId")))==nil do Learning.learn(profile,id,tostring(player:GetAttribute("HeroId"))) end end
-  Progression.Publish(player)
-  return true,"Изучены все навыки, доступные на текущем уровне."
+  return true,"Навыки изучаются автоматически с уровнем."
  elseif command.name=="nocd" then
   noCooldown[player]=command.enabled==true;player:SetAttribute("DeveloperNoCooldown",command.enabled)
   if command.enabled then cooldowns(player) end

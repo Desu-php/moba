@@ -1,32 +1,41 @@
 --!strict
-local Learning = require("../src/shared/Abilities/SkillLearning")
+local Learning = require("../src/shared/Abilities/HeroAbilityProgression")
 local Config = require("../src/shared/Config/ProgressionConfig")
 local Rules = require("../src/shared/Game/ProgressionRules").configure(Config,require("../src/shared/Config/ItemConfig").Items)
 local count=0
 local function check(name: string,value: boolean) assert(value,name); count+=1 end
 local a,b=Rules.new(),Rules.new()
-check("one native-default initial point",a.SkillPoints==1 and next(a.Learned)==nil)
-check("five distinct lines",#Learning.Order==5)
-check("Q minimum four",Learning.reason(a,"Rasengan")=="Level")
-check("provisional ordinary clone unlock",Learning.learn(a,"ShadowClones"))
-check("atomic debit",a.SkillPoints==0 and a.Learned.ShadowClones==1)
-check("independent hero",b.SkillPoints==1 and next(b.Learned)==nil)
-check("no unavailable upgrade spend",not Learning.learn(a,"ShadowClones") and a.SkillPoints==0 and a.Learned.ShadowClones==1)
-check("Sage requires level6",Learning.reason(a,"SageMode")=="Level")
-check("KCM requires level13",Learning.reason(a,"KCM")=="Level")
-check("unknown line",not Learning.learn(a,"Fake"))
-Rules.addXP(a,450)
-check("level4 and three earned points",a.Level==4 and a.SkillPoints==3)
-check("Q learned at four",Learning.learn(a,"Rasengan"))
-check("second debit once",a.SkillPoints==2 and a.Learned.Rasengan==1)
-check("Q II requires level11",Learning.reason(a,"Rasengan")=="Level")
+local openings={OrangeNinja="ShadowClones", Sasuke="SasukeFireball", Kakashi="KakashiRaikiri", Nagato="ShinraTensei"}
+for hero, first in openings do
+ check(hero.." starts with a technique",Learning.unlocked(hero,first,1))
+ check("no ability before spawn",not Learning.unlocked(hero,first,0))
+end
+local thresholds={
+ OrangeNinja={ShadowClones={1,4,9,15},Gamakichi={3,5,7,10,13,20,22,24,27,30},Rasengan={6,8,11},SageMode={13,17,23},KCM={18,22}},
+ Sasuke={SasukeFire={1,3,7,10,13},SasukeEyes={2,8,15,21},SasukeLightning={5,9,11,12},SasukeSummon={19,20,21,22,23,24,25,26,28,30}},
+ Kakashi={KakashiTechniques={1,9,17,24},KakashiEarthDive={2,6,11,18,26},KakashiPack={5,8,16},KakashiEye={3,10,14,22}},
+ Nagato={DevaPath={1,4,7,14,22},NagatoRinnegan={1,8,12,16},HumanPath={6,10,15,19,25},NarakaPath={11,15,19,24,30},PlanetaryDevastation={26}},
+}
+for hero, lines in thresholds do
+ for level=1,30 do
+  Learning.apply(a.Learned,hero,level)
+  for line,levels in lines do
+   local expected=0
+   for _,n in levels do if level>=n then expected+=1 end end
+   check(hero..line..level,a.Learned[line]==expected)
+  end
+ end
+end
 Rules.addXP(a,100000)
-check("cap30",a.Level==30 and a.CurrentXP==0)
-check("all level points exactly once",a.SkillPoints==28)
-Rules.addXP(a,100000)
-check("cap XP no extra points",a.SkillPoints==28)
-for rank=1,2 do check("KCM represented rank "..rank,Learning.learn(a,"KCM")) end
-check("unspent points retained without invented sink",not Learning.learn(a,"KCM") and a.SkillPoints==26)
+Learning.apply(a.Learned,"Sasuke",a.Level)
+check("XP jump and hero change",a.Level==30 and a.SkillPoints==0 and a.Learned.SasukeEyes==4 and a.Learned.DevaPath==nil)
+Learning.apply(a.Learned,"Sasuke",a.Level)
+check("idempotent",a.Learned.SasukeSummon==10 and a.SkillPoints==0)
+for hero, cases in {OrangeNinja={Rasenshuriken=11,RasenshurikenThrow=13,KuramaThreeHead=28},Sasuke={Kirin=13,Enton=16,SusanooRibs=17,Susanoo=18,CompleteSusanoo=26},Kakashi={KakashiDive=6,KakashiPakkun=5,KakashiRescue=22,KakashiShelter=28},Nagato={RinneStatue=8,BanshoTenin=4,RinneRebirth=30}} do
+ for id,n in cases do check(id,not Learning.unlocked(hero,id,n-1) and Learning.unlocked(hero,id,n)) end
+end
+check("private kits",not Learning.unlocked("Sasuke","Rasengan",30))
+check("autonomous summons",not Learning.unlocked("OrangeNinja","CloneCommand",30))
 local s=Rules.stats(b)
 check("source level1 primary attributes",s.Strength==16 and s.Agility==15 and s.Intelligence==14)
 check("MOBA HP and existing armor factors",s.MaxHealth==652 and s.Defense==3)

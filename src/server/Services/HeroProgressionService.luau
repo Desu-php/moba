@@ -7,7 +7,7 @@ local Logic = require(Shared.Game.ProgressionRules)
 local Rules = Logic.configure(Config, Items.Items)
 local Economy = require(script.Parent.EconomyService)
 local Teams = require(script.Parent.TeamService)
-local Learning = require(Shared.Abilities.SkillLearning)
+local Learning = require(Shared.Abilities.HeroAbilityProgression)
 local Progression = { Changed = Instance.new("BindableEvent") }
 local records: { [Player]: Logic.Profile } = {}
 local folders: { [Player]: Folder } = {}
@@ -19,16 +19,28 @@ function Progression.Publish(player: Player)
  for _, key in { "Level", "CurrentXP", "TotalKills", "TotalDeaths", "TotalMinionKills", "Assists" } do
   folder:SetAttribute(key, (data :: any)[key])
  end
- folder:SetAttribute("SkillPoints", data.SkillPoints)
- for _, id in Learning.order(tostring(player:GetAttribute("HeroId"))) do
-  folder:SetAttribute("Rank_"..id, data.Learned[id] or 0)
-  folder:SetAttribute("LearnReason_"..id, Learning.reason(data,id,tostring(player:GetAttribute("HeroId"))) or "Ready")
+ local hero = tostring(player:GetAttribute("HeroId"))
+ local heroChanged = folder:GetAttribute("ProgressionHero") ~= hero
+ if heroChanged or folder:GetAttribute("ProgressionLevel") ~= data.Level then
+  if heroChanged then
+   for previous in data.Learned do folder:SetAttribute("Rank_"..previous, nil) end
+  end
+  Learning.apply(data.Learned, hero, data.Level)
+  for line, rank in data.Learned do folder:SetAttribute("Rank_"..line, rank) end
+  folder:SetAttribute("ProgressionHero", hero)
+  folder:SetAttribute("ProgressionLevel", data.Level)
  end
  folder:SetAttribute("XPToNextLevel", Rules.required(data.Level)); folder:SetAttribute("Gold", Economy.GetGold(player))
  for id in Items.Items do folder:SetAttribute("Own_" .. id, data.Owned[id] == true) end
  folder:SetAttribute("Revision", ((folder:GetAttribute("Revision") or 0) :: number) + 1)
 end
 function Progression.ResetPlayer(player: Player)
+ if folders[player] then
+  for key in folders[player]:GetAttributes() do
+   if string.sub(key, 1, 5) == "Rank_" then folders[player]:SetAttribute(key, nil) end
+  end
+  folders[player]:SetAttribute("ProgressionLevel", nil)
+ end
  records[player] = Rules.new(); Economy.ResetPlayerEconomy(player)
  local match = Teams.GetState()
  Progression.Publish(player); Progression.Changed:Fire(player, "Reset", 0, if match then match.roundId else nil)

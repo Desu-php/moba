@@ -1,24 +1,27 @@
 --!strict
+local Players = game:GetService("Players")
+local Replicated = game:GetService("ReplicatedStorage")
 assert(game:GetService("RunService"):IsStudio())
-local player=game:GetService("Players").LocalPlayer
-local remote=game:GetService("ReplicatedStorage"):WaitForChild("LearningTestDriver") :: RemoteEvent
-local controllers=player.PlayerScripts:WaitForChild("Client"):WaitForChild("Controllers")
-local Learning=require(controllers.LearningController)
-local Abilities=require(controllers.AbilityController)
-remote.OnClientEvent:Connect(function(id: number,mode: string,line: string?)
-	local state=player:WaitForChild("HeroState")
-	if mode=="learn" and line then
-		local before=state:GetAttribute("Rank_"..line)
-		Learning.TryLearn(line)
-		local limit=os.clock()+2
-		repeat task.wait(.03) until state:GetAttribute("Rank_"..line)~=before or os.clock()>=limit
-	end
-	local gui=player.PlayerGui:FindFirstChild("AbilityHUD")
-	local panel=if gui then gui:FindFirstChild("Abilities") else nil
-	local cloneButton=if panel then panel:FindFirstChild("ShadowClones") else nil
-	local plus=if cloneButton then cloneButton:FindFirstChild("Learn") else nil
-	local stats=if panel then panel:FindFirstChild("CharacterStats") else nil
-	local values=if stats then stats:FindFirstChild("Values") else nil
-	remote:FireServer(id,{cloneRank=state:GetAttribute("Rank_ShadowClones"),qRank=state:GetAttribute("Rank_Rasengan"),points=state:GetAttribute("SkillPoints"),
-		plus=plus~=nil and (plus :: GuiObject).Visible,stats=values~=nil and (values :: TextLabel).Text or "",unlearned=Abilities.AbilityUnavailable("ShadowClones")})
+local player = Players.LocalPlayer
+local remote = Replicated:WaitForChild("LearningTestDriver") :: RemoteEvent
+local controllers = player.PlayerScripts:WaitForChild("Client"):WaitForChild("Controllers")
+local abilities = require(controllers.AbilityController)
+
+remote.OnClientEvent:Connect(function(id: number, expectedLevel: number)
+    local state = player:WaitForChild("HeroState")
+    local panel = player.PlayerGui:WaitForChild("AbilityHUD"):WaitForChild("Abilities")
+    local rasengan = panel:WaitForChild("AbilitySlot1") :: GuiButton
+    local clones = panel:WaitForChild("AbilitySlot2") :: GuiButton
+    local limit = os.clock() + 3
+    repeat task.wait(.05) until (state:GetAttribute("ProgressionLevel") == expectedLevel
+        and clones.Visible and rasengan.Visible == (expectedLevel >= 6)) or os.clock() >= limit
+    remote:FireServer(id, {
+        level = state:GetAttribute("Level"),
+        cloneRank = state:GetAttribute("Rank_ShadowClones"),
+        qRank = state:GetAttribute("Rank_Rasengan"),
+        manualPoints = state:GetAttribute("SkillPoints"),
+        canUseRasengan = abilities.IsUnlocked("Rasengan"),
+        clonesVisible = clones.Visible,
+        rasenganVisible = rasengan.Visible,
+    })
 end)

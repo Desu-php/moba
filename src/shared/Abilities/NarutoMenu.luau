@@ -4,6 +4,7 @@ export type Entry={key:string,id:string,name:string,quick:string?,command:string
 export type Context={rasengan:number,clones:number,gama:number,sageRank:number,kcmRank:number,level:number,
  sage:boolean,kcm:boolean,kurama:boolean,held:boolean,variant:string,adult:boolean,meditation:number,
  phase:string,enlarged:boolean,headReady:boolean,cloakCount:number,threeHead:boolean}
+local Progression=require("./HeroAbilityProgression")
 local M={MaxKcmRank=2}
 M.Keys={"Q","E","R","F","T","G","H","J","Y","U"}
 M.Groups={"NarutoRasengan","NarutoClones","NarutoGamakichi","NarutoSage","NarutoKurama"}
@@ -11,7 +12,7 @@ M.Names={"РАСЕНГАНЫ","ТЕНЕВЫЕ КЛОНЫ","ГАМАКИЧИ","Р
 local allowed:{[string]:boolean}={Rasengan=true,Odama=true,Rasenshuriken=true,RasenshurikenThrow=true,
  SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true,
  PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true,
- ShadowClones=true,CloneCommand=true,Gamakichi=true,GamakichiOil=true,GamakichiChop=true,
+ ShadowClones=true,Gamakichi=true,
  SageMode=true,MeditationCast=true,MeditationRecall=true,KCM=true,KcmCancel=true,KcmDash=true,KuramaConvert=true,KuramaForm=true,KuramaBomb=true}
 for id in require("./NarutoExtraCatalog") do allowed[id]=true end
 allowed.ShadowSleep=true
@@ -19,6 +20,7 @@ function M.allowed(id:string):boolean return allowed[id]==true end
 function M.entries(group:number,c:Context):{Entry}
  local out:{Entry}={}
  local function add(key:string,id:string,name:string,quick:string?,command:string?)
+  if not Progression.unlocked("OrangeNinja",id,c.level) then return end
   table.insert(out,{key=key,id=id,name=name,quick=quick,command=command})
  end
  if group==1 then
@@ -50,19 +52,13 @@ function M.entries(group:number,c:Context):{Entry}
   end
  elseif group==2 then
   if c.clones>0 then add("Q","ShadowClones","Призвать") end
-  if c.clones>0 or c.gama>0 then
-   add("E","CloneCommand","Атаковать")
-   add("R","CloneCommand","Ко мне",nil,"Follow")
-   add("F","CloneCommand","Стоять",nil,"Hold")
-  end
   if c.clones>=2 and not c.kurama then add("T","ShadowSleep","Ойроке") end
   if c.clones>0 then
    if c.kurama then add("G","KuramaCloneCombo","Совместный залп")
    elseif c.sage and c.held and (c.variant=="Rasenshuriken" or c.variant=="RasenRenShuriken") then add("G","CloneShuriken","Клон с сюрикеном") end
   end
  elseif group==3 then
-  if c.gama>0 then add("Q","Gamakichi","Призвать");add("E","GamakichiOil","Масло") end
-  if c.adult then add("R","GamakichiChop","Удары мечом") end
+  if c.gama>0 then add("Q","Gamakichi","Призвать") end
  elseif group==4 then
   if c.sageRank>0 then add("Q","SageMode","Включить") end
   if c.sageRank>0 then add("E","MeditationCast","Медитация") end

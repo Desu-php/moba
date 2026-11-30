@@ -101,7 +101,7 @@ for rank=0,4 do
    check(D.Spells[id].rank<=rank,"only learned eyes techniques visible")
   end
  end
- check(count==(if rank<2 then 0 elseif rank==2 then 1 elseif rank==3 then 3 else 7),"source spellbook rank progression")
+ check(count==(if rank<2 then 0 elseif rank==2 then 1 elseif rank==3 then 6 else 7),"source spellbook rank progression")
 end
 check(Eyes.resolve("Q",2,0)=="SasukeGenjutsu" and Eyes.resolve("E",3,0)=="Amaterasu","stable Q/E progression")
 check(Eyes.resolve("B",4,0)==nil and Eyes.resolve("B",4,2)=="EntonMagatama","magatama needs Susanoo")

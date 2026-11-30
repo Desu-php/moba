@@ -5,12 +5,7 @@ local Replicated=game:GetService("ReplicatedStorage")
 local services=game:GetService("ServerScriptService"):WaitForChild("Server"):WaitForChild("Services")
 local Match=require(services.MatchService)
 local Progression=require(services.HeroProgressionService)
-local Stats=require(services.CharacterStatsService)
-local Learning=require(services.AbilityLearningService)
 local Ability=require(services.AbilityService)
-local Combat=require(services.CombatService)
-local Damage=require(services.DamageService)
-local Fighters=require(services.FighterStateService)
 local remote=Instance.new("RemoteEvent"); remote.Name="LearningTestDriver"; remote.Parent=Replicated
 local replies: { [Player]: any }={}
 remote.OnServerEvent:Connect(function(player: Player,id: number,data: any) replies[player]={id=id,data=data} end)
@@ -21,9 +16,9 @@ local function waitFor(predicate: () -> boolean,seconds: number,name: string)
 	repeat if predicate() then return end; task.wait(.02) until os.clock()>=limit
 	error("Timeout: "..name)
 end
-local function command(player: Player,mode: string,line: string?): any
-	serial+=1; local id=serial; remote:FireClient(player,id,mode,line)
-	waitFor(function() return replies[player]~=nil and replies[player].id==id end,4,"client "..mode)
+local function command(player: Player,expectedLevel: number): any
+	serial+=1; local id=serial; remote:FireClient(player,id,expectedLevel)
+	waitFor(function() return replies[player]~=nil and replies[player].id==id end,5,"client inspection")
 	return replies[player].data
 end
 local function profile(player: Player) local p=Progression.Get(player); assert(p); return p end
@@ -36,55 +31,33 @@ local ok,failure=xpcall(function()
 	local a,b=table.unpack(Players:GetPlayers())
 	waitFor(function() return a.Character~=nil and b.Character~=nil and a.Character:GetAttribute("LifeId")~=nil and b.Character:GetAttribute("LifeId")~=nil end,20,"characters")
 	task.wait(.3)
-	local first=command(a,"inspect")
-	check("HUD shows initial point and learn affordance",first.points==1 and first.plus and first.cloneRank==0)
-	check("unlearned ability unavailable",first.unlearned~=nil and not Ability.TryCast(a,1,a.Character,"ShadowClones"))
-	check("source starting attributes and HP",Stats.Get(a).Strength==16 and Stats.Get(a).Agility==15 and Stats.Get(a).Intelligence==14 and Stats.Get(a).MaxHealth==652)
-	local model=a.Character :: Model; local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
-	local before=hp.Health
-	check("derived armor mitigates actual damage",math.abs(Damage.Apply(b.Character :: Model,hp,103)-100)<.001 and math.abs(before-hp.Health-100)<.001)
-	local denied,reason=Learning.HandleRequest(b,1,b.Character,(b.Character :: Model):GetAttribute("LifeId"),"Rasengan",state.roundId)
-	check("level gate without debit",not denied and reason=="Level" and profile(b).SkillPoints==1)
-	local learned=command(a,"learn","ShadowClones")
-	check("client controller learns through real remote",learned.cloneRank==1 and learned.points==0)
-	check("other Naruto independent",profile(b).SkillPoints==1 and next(profile(b).Learned)==nil)
-	local replay,why=Learning.HandleRequest(a,1,a.Character,model:GetAttribute("LifeId"),"ShadowClones",state.roundId)
-	check("replayed request never spends twice",not replay and why=="Replay" and profile(a).SkillPoints==0)
-	local noForm,formReason=Learning.HandleRequest(b,2,b.Character,(b.Character :: Model):GetAttribute("LifeId"),"KCM",state.roundId)
-	check("unimplemented forms cannot consume points",not noForm and formReason=="NotImplemented" and profile(b).SkillPoints==1)
-	Progression.AddXP(a,450); task.wait(.2)
-	check("multi-level XP grants three points once",profile(a).Level==4 and profile(a).SkillPoints==3)
-	check("level-derived health and armor",Stats.Get(a).MaxHealth==700 and math.abs(Stats.Get(a).Defense-3.6)<.001)
-	learned=command(a,"learn","Rasengan")
-	check("Q learned at level4 via client",learned.qRank==1 and learned.points==2)
-	Progression.AddXP(a,100000); local points=profile(a).SkillPoints; Progression.AddXP(a,100000)
-	check("cap30 and no duplicate points at cap",profile(a).Level==30 and points==28 and profile(a).SkillPoints==points)
-	check("cap primary source growth",Stats.Get(a).Strength==56 and Stats.Get(a).Agility==46 and Stats.Get(a).Intelligence==43 and Stats.Get(a).MaxHealth==1532)
-	local changed=command(a,"inspect")
-	check("desktop stats text and points replicate",changed.points==28 and string.find(changed.stats,"STR",1,true)~=nil)
-	local target=Instance.new("Model"); target.Name="LearningImpactFixture"
-	local root=Instance.new("Part"); root.Name="HumanoidRootPart"; root.Anchored=true; root.Size=Vector3.new(2,4,2); root.Position=Vector3.new(0,36,-4); root.Parent=target
-	local victim=Instance.new("Humanoid"); victim.MaxHealth=1000; victim.Health=1000; victim.Parent=target
-	target.PrimaryPart=root; target:SetAttribute("TeamId",b:GetAttribute("TeamId")); target:SetAttribute("RoundId",state.roundId); target:SetAttribute("EntityKind","Minion"); target.Parent=workspace; Fighters.GetOrCreate(target)
-	local ownRoot=model:FindFirstChild("HumanoidRootPart") :: BasePart
-	ownRoot:SetNetworkOwner(nil); ownRoot.CFrame=CFrame.new(0,36,0); ownRoot.AssemblyLinearVelocity=Vector3.zero; hp.AutoRotate=false
-	check("learned Q admitted",Ability.HandleRequest(a,2,model,"Rasengan",state.roundId))
-	waitFor(function() return model:GetAttribute("RasenganPhase")=="Holding" end,3,"Q hold")
-	check("explicit attack activates Q",Combat.TryAttack(a,1,model)=="Started")
-	task.wait(.2); model:SetAttribute("StrengthBonus",2)
-	waitFor(function() return victim.Health<1000 end,2,"Q impact")
-	check("impact reads CURRENT level30 STR58",math.abs(victim.Health-(1000-478))<.01)
-	check("current bonus updates derived max HP",hp.MaxHealth==1576)
-	Fighters.Remove(target); target:Destroy()
-	local old=model; local oldLife=model:GetAttribute("LifeId"); hp.Health=0
-	waitFor(function() return a.Character~=nil and a.Character~=old and a.Character:GetAttribute("LifeId")~=nil end,12,"respawn")
-	check("death preserves level ranks and points",profile(a).Level==30 and profile(a).Learned.Rasengan==1 and profile(a).Learned.ShadowClones==1 and profile(a).SkillPoints==28)
-	task.wait(.6)
-	local stale,staleReason=Learning.HandleRequest(a,3,old,oldLife,"Rasengan",state.roundId)
-	check("old character cannot spend after respawn",not stale and staleReason=="StaleLife" and profile(a).SkillPoints==28)
-	local bPoints=profile(b).SkillPoints; state.phase="Finished"
-	local stopped=Learning.HandleRequest(b,3,b.Character,(b.Character :: Model):GetAttribute("LifeId"),"ShadowClones",state.roundId)
-	check("terminal learning rejected",not stopped and profile(b).SkillPoints==bPoints)
+    check("fixture uses the default hero",a:GetAttribute("HeroId")=="OrangeNinja" and b:GetAttribute("HeroId")=="OrangeNinja")
+    local first=command(a,1)
+    check("clones are granted on spawn",first.cloneRank==1 and first.clonesVisible and first.manualPoints==nil)
+    check("Rasengan is still hidden",first.qRank==0 and not first.canUseRasengan and not first.rasenganVisible)
+    local cast,reason=Ability.TryCast(a,1,a.Character,"Rasengan")
+    check("server enforces the unlock level",not cast and reason=="Unlearned")
+    Progression.AddXP(a,450)
+    local fourth=command(a,4)
+    check("multi-level jump updates both branches",fourth.level==4 and fourth.cloneRank==2 and profile(a).Learned.Gamakichi==1)
+    check("the second player stays level one",profile(b).Level==1 and profile(b).Learned.ShadowClones==1)
+    Progression.AddXP(a,550)
+    local sixth=command(a,6)
+    check("Rasengan appears at level six",sixth.level==6 and sixth.qRank==1 and sixth.rasenganVisible and sixth.canUseRasengan)
+    check("the unlocked technique casts",Ability.HandleRequest(a,2,a.Character,"Rasengan",state.roundId))
+    Progression.AddXP(a,100000)
+    Progression.AddXP(a,100000)
+    local last=command(a,30)
+    check("cap reached once",last.level==30 and last.cloneRank==4 and last.qRank==3 and last.manualPoints==nil)
+    local old=a.Character :: Model
+    local humanoid=old:FindFirstChildOfClass("Humanoid") :: Humanoid
+    humanoid.Health=0
+    waitFor(function() return a.Character~=nil and a.Character~=old and a.Character:GetAttribute("LifeId")~=nil end,12,"respawn")
+    local respawn=command(a,30)
+    check("respawn retains the ranks",respawn.level==30 and respawn.qRank==3 and respawn.cloneRank==4)
+    Progression.ResetPlayer(a)
+    local reset=command(a,1)
+    check("fresh match restores starting kit",reset.level==1 and reset.cloneRank==1 and reset.qRank==0 and not reset.rasenganVisible)
 	print("[LearningTests] ALL PASS: "..count.." integration checks"); return "passed"
 end,function(message) return debug.traceback(tostring(message),2) end)
 if not ok then warn("[LearningTests] FAILED after "..count..": "..tostring(failure)) end

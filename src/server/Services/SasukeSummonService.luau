@@ -19,7 +19,7 @@ function S.Get(owner:Model):any
  for _,s in summons do if s.owner==owner then return s end end
  return nil
 end
-function S.Command(owner:Model,target:Model,now:number):(boolean,string)
+local function bind(owner:Model,target:Model,now:number):(boolean,string)
  local s=S.Get(owner);if not s or not Damage.CanAct(s.model) or s.rank<6 then return false,"Нужна взрослая Аода" end
  local tr=target:FindFirstChild("HumanoidRootPart");local h=target:FindFirstChildOfClass("Humanoid")
  local kind=target:GetAttribute("EntityKind")
@@ -145,7 +145,13 @@ function S.Update(now:number,dt:number)
      if distance<120 and priority<score then best=target;score=priority end
     end
    end end;s.target=best
+   if best and s.rank>=6 and now>=s.constrictAt and not controlled then
+    local ownerHealth=s.owner:FindFirstChildOfClass("Humanoid")
+    local guarding=ownerHealth and ownerHealth.Health<=ownerHealth.MaxHealth*.5 and bind(s.owner,s.owner,now)
+    if not guarding then bind(s.owner,best,now) end
+   end
   end
+  if s.channel then fitBody(s,now);continue end
   local target=s.target;local tr=if target then target:FindFirstChild("HumanoidRootPart") else nil
   if target and tr and tr:IsA("BasePart") and Damage.CanDamage(s.model,target) then
    Navigation.SetFrontline(s.model,target,true)

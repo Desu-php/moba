@@ -83,7 +83,6 @@ local function form(s:any,value:number,untilAt:number)
  local f=Fighters.GetOrCreate(s.model);if f then Fighters.SetAttackProfile(f,if value>=3 then "SasukeSusanoo" else "Sasuke") end
  publish(s)
 end
-local Summons=require(script.Parent.SasukeSummonService)
 local function off(s:any)
  Enton.Cancel(s);s.amaterasuComboUntil=0
  Advanced.Cancel(s);s.amenoTarget=nil;s.amenoBonusUntil=0
@@ -170,11 +169,6 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  local rank=profile.Learned[d.line] or 0
  local reason=Rules.reason(id,{rank=rank,mode=s.mode,held=s.held,readyAt=s.readyAt,now=now,form=s.form,kirinAt=s.kirinAt,kirinUntil=s.kirinUntil,spheres=#s.spheres,beasts=s.beasts})
  if reason then return false,reason end
- if id=="AodaBind" or id=="AodaGuardSelf" then
-  local chosen=if id=="AodaGuardSelf" then s.model else target
-  if typeof(chosen)~="Instance" or not (chosen :: Instance):IsA("Model") then return false,"Выберите союзника или врага" end
-  return Summons.Command(s.model,chosen :: Model,now)
- end
  if s.pendingUntil>now and id~="KirinBoost" and id~="SasukeModeOff" and id~="SusanooEnd" then return false,"Подготовка" end
  local steering=id=="Amaterasu" and s.blackArea and now<s.blackArea.controlUntil
  local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true

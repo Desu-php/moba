@@ -10,17 +10,17 @@ local Naruto=require("./NarutoMenu")
 local K={Keys={"Q","E","R","F","C"},Numbers={"One","Two","Three","Four","Five"}}
 K.Naruto={
  {id="Rasengan",name="Расенганы",line="Rasengan",hint="1 — меню Расенганов. Q — обычный, E — Одама, R — Расенсюрикен. Подготовка автоматическая. В мудреце и KCM появляются дополнительные варианты."},
- {id="ShadowClones",name="Клоны",line="ShadowClones",hint="2 — меню клонов. Q — призыв, E — цель для атаки, R — ко мне, F — стоять. Число и усиления клонов зависят от ранга и формы."},
- {id="Gamakichi",name="Гамакичи",line="Gamakichi",hint="3 — меню призыва. Q — Гамакичи, E — масло; R — удары мечом взрослой жабы. ЛКМ подтверждает цель."},
+ {id="ShadowClones",name="Клоны",line="ShadowClones",hint="2 — меню клонов. Q — призыв, клоны самостоятельно выбирают цели. Число и усиления клонов зависят от ранга и формы."},
+ {id="Gamakichi",name="Гамакичи",line="Gamakichi",hint="3 — меню призыва. Q — Гамакичи. Жаба сама применяет масло, а взрослая жаба также атакует мечом."},
  {id="SageMode",name="Мудрец",line="SageMode",hint="4 — режим мудреца. Q — включить, E — медитирующие клоны, R — вернуть их чакру. Усиленные Расенганы находятся на 1."},
  {id="KCM",name="Чакра Курамы",line="KCM",hint="5 — KCM и Курама. Q — включить / выйти из KCM, E — рывок, R — полная Курама, T — обмен чакры. Прокачка до KCM II, без Рикудо."},
 } :: {Slot}
 K.Sasuke={
  {id="Chidori",name="Молния",line="SasukeLightning",hint="1 — открыть молнию. Q — Чидори, E — Нагаши, R — меч молнии. С зарядом: Q — Сенбон, T — Эйсо. 1 — закрыть."},
  {id="SasukeFireball",name="Катон",line="SasukeFire",hint="2 — меню огня. Q — Гокакью; E — Хосенка, общая перезарядка. R — подготовить Кирин; через 4,5 с R заменяется на применение на 15 с. ЛКМ подтверждает цель."},
- {id="Aoda",name="Аода",line="SasukeSummon",hint="Выберите точку и подтвердите ЛКМ. Аода атакует и отравляет врагов самостоятельно. Пока взрослая Аода жива, повторное нажатие просит защитить Саске."},
- {id="Sharingan",name="Шаринган",line="SasukeEyes",hint="4 — включить / выключить глаза. III ранг заменяет Шаринган на Мангекё, IV — на Вечный Мангекё. Расход: 10 / 12 чакры в секунду. Ctrl+4 — прокачка; 5 — техники."},
- {id="SasukeGenjutsu",name="Техники глаз",line="SasukeEyes",hint="5 — подменю глаз. II: Q — гендзюцу. III: E — Аматерасу, T — потушить. IV: Энтон и формы Сусаноо. Для применения включите глаза на 4. Прокачка — Ctrl+4."},
+ {id="Aoda",name="Аода",line="SasukeSummon",hint="Выберите точку и подтвердите ЛКМ. Аода атакует и отравляет врагов самостоятельно. Взрослая Аода сама защищает раненого Саске или опутывает врага."},
+ {id="Sharingan",name="Шаринган",line="SasukeEyes",hint="4 — включить / выключить глаза. III ранг заменяет Шаринган на Мангекё, IV — на Вечный Мангекё. Расход: 10 / 12 чакры в секунду. 5 — техники."},
+ {id="SasukeGenjutsu",name="Техники глаз",line="SasukeEyes",hint="5 — подменю глаз. II: Q — гендзюцу. III: E — Аматерасу, T — потушить. Энтон и формы Сусаноо открываются с уровнем. Для применения включите глаза на 4."},
 } :: {Slot}
 local Kakashi=require("./KakashiDefinitions")
 local noDirectSlots:{Slot}={}
@@ -55,7 +55,7 @@ function K.allowed(hero:string,id:string,form:number?):boolean
  if hero=="Nagato" then return Nagato.Spells[id]~=nil end
  if hero=="Sasuke" and form and form>=3 then return Complete.allowed(id) end
  for _,slot in K.slots(hero) do if slot.id==id then return true end end
- if hero=="Sasuke" then return id=="AodaGuardSelf" or Lightning.allowed(id) or Fire.allowed(id) or Eyes.allowed(id) end
+ if hero=="Sasuke" then return Lightning.allowed(id) or Fire.allowed(id) or Eyes.allowed(id) end
  return hero=="OrangeNinja" and Naruto.allowed(id)
 end
 function K.eyeMode(rank:number):number return if rank>=3 then 2 elseif rank>=1 then 1 else 0 end

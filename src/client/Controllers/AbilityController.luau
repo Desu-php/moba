@@ -131,7 +131,14 @@ function Controller.Cost(id: string): number
  local state=Players.LocalPlayer:FindFirstChild("HeroState")
  return if SageRules.Costs[id] then SageRules.Costs[id] elseif id=="RikudoHY" or id=="RikudoHZ" then 1800 elseif id=="KcmDash" then 100 elseif id=="Odama" or id=="Rasenshuriken" or id=="ShadowSleep" then 200 elseif id=="SageMode" then 25 elseif id == "Rasengan" then 100 elseif id == "ShadowClones" then 200 elseif id=="Gamakichi" then Gama.rank(if state then (state:GetAttribute("Rank_Gamakichi") or 0) :: number else 0) or 0 else 0
 end
+local Progression = require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityProgression)
+function Controller.IsUnlocked(id: string): boolean
+ local player = Players.LocalPlayer
+ local state = player:FindFirstChild("HeroState")
+ return state ~= nil and Progression.unlocked(tostring(player:GetAttribute("HeroId")), id, (state:GetAttribute("Level") or 0) :: number)
+end
 function Controller.AbilityUnavailable(id: string): string?
+ if not Controller.IsUnlocked(id) then return "Техника ещё не открыта" end
  local kakashi=Kakashi.Spells[id]
  if kakashi then
   local common=Controller.Unavailable()
@@ -140,7 +147,7 @@ function Controller.AbilityUnavailable(id: string): string?
   if player:GetAttribute("HeroId")~="Kakashi" then return "Другой герой" end
   local state=player:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_"..kakashi.line) or 0) :: number else 0
-  if rank<kakashi.minRank then return "Нужен ранг "..kakashi.minRank.." (ур. "..Kakashi.Levels[kakashi.line][kakashi.minRank]..")" end
+  if rank<kakashi.minRank then return "Нужен ранг "..kakashi.minRank end
   local c=player.Character
   if not c then return "Нет героя" end
   if c:GetAttribute("KakashiDimension") then return "В измерении Камуи" end
