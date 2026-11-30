@@ -92,18 +92,35 @@ end
 
 local function dragon(c:any,pet:Pet,point:Vector3)
 	local origin=pet.root.Position
-	pet.model:SetAttribute("NagatoDragonCastAt",clock())
+	local startAt=clock()
+	pet.model:SetAttribute("NagatoDragonCastAt",startAt)
+	pet.model:SetAttribute("NagatoDragonPosition",origin)
 	local facing=Vector3.new(point.X-origin.X,0,point.Z-origin.Z)
 	if facing.Magnitude>.05 then pet.model:PivotTo(CFrame.lookAt(origin,origin+facing)) end
 	c.emit("DragonFlight",point,18.75,15,pet.model)
 	task.spawn(function()
-		for tick=1,30 do
-			if not c.alive() then return end
-			local pos=origin:Lerp(point,math.min(1,(tick-1)*.5*31.25/math.max(.01,(point-origin).Magnitude)))
-			c.nearby(pos,18.75,function(other:Model,hp:Humanoid)
-				if c.enemy(c.source,other) then Damage.Apply(c.source,hp,hp.MaxHealth*.025,"Pure") end
-			end)
-			task.wait(.5)
+		local pos=origin
+		local target: Model?=nil
+		local last, scanAt, pulseAt=startAt,startAt,startAt
+		while c.alive() and pet.model.Parent and pet.model:GetAttribute("NagatoDragonCastAt")==startAt do
+			local now=clock()
+			if now>=startAt+15 then break end
+			if now>=scanAt then
+				target=Targeting.choose(pet.model,pos,target,{acquire=50,pursue=62.5})
+				scanAt=now+.35
+			end
+			local goal=if target and target.Parent then target:GetPivot().Position else point
+			local delta=goal-pos
+			if delta.Magnitude>.01 then pos+=delta.Unit*math.min(delta.Magnitude,(now-last)*31.25) end
+			last=now
+			pet.model:SetAttribute("NagatoDragonPosition",pos)
+			if now>=pulseAt then
+				pulseAt+=.5
+				c.nearby(pos,18.75,function(other:Model,hp:Humanoid)
+					if c.enemy(c.source,other) then Damage.Apply(c.source,hp,hp.MaxHealth*.025,"Pure") end
+				end)
+			end
+			task.wait(.1)
 		end
 	end)
 end
@@ -117,6 +134,7 @@ local function shelter(c:any,pet:Pet,ally:Model)
 	local function release()
 		if not pet.release then return end
 		pet.release=nil
+		if ally.Parent and Damage.CanAct(ally) and pet.root.Parent then ally:PivotTo(CFrame.new(pet.root.Position)*ally:GetPivot().Rotation) end
 		restore()
 		ally:SetAttribute("NagatoSheltered",nil)
 		if ally.Parent and live(c,pet) then c.emit("Emerge",pet.root.Position,3,.5,ally,pet.model) end
@@ -124,7 +142,7 @@ local function shelter(c:any,pet:Pet,ally:Model)
 	pet.release=release
 	task.spawn(function()
 		while pet.release and live(c,pet) and ally.Parent and Damage.CanAct(ally)
-			and clock()<expires and (ally:GetPivot().Position-pet.root.Position).Magnitude<=8 do task.wait(.1) end
+			and clock()<expires do task.wait(.1) end
 		release()
 	end)
 end
@@ -179,18 +197,20 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 		local ally:Model?=nil
 		local nextScan,nextAttack,nextBomb=0,0,0
 		local profile = { acquire = if stationary then 37.5 else Policy.AcquireRadius, pursue = if stationary then 37.5 else Policy.PursueRadius, siege = if attack > 0 and not stationary then math.huge else nil }
-		local strikes=0
+		if kind=="RinneHound" and not small then
+			hp.Died:Once(function()
+				if model.Parent and c.alive() and clock()<expires then
+					local birth=root.CFrame
+					c.emit("HoundDivision",birth.Position,5,.75,nil)
+					for i=1,4 do spawn(c,kind,rank,i,birth) end
+				end
+			end)
+		end
 		while live(c,pet) and clock()<expires do
 			local dt=math.min(Run.Heartbeat:Wait(),.1)
 			local now=clock()
 			if not live(c,pet) or now>=expires then break end
-			if kind=="RinneHound" and not small and (hp.Health<hp.MaxHealth or strikes>=3) then
-				local birth=root.CFrame
-				c.emit("HoundDivision",birth.Position,5,.75,nil)
-				model:Destroy()
-				for i=1,4 do spawn(c,kind,rank,i,birth) end
-				break
-			end
+			if model:HasTag("CombatStunned") then continue end
 			if kind=="RinnePanda" then continue end
 			if now>=nextScan then
 				nextScan=now+Policy.ScanInterval
@@ -198,11 +218,13 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 				ally=nil
 				if chameleon and not pet.used.Shelter then
 					local nearest = 16
+					local bestPriority=math.huge
 					c.nearby(root.Position,nearest,function(other:Model,h:Humanoid,part:BasePart)
 						local d=(root.Position-part.Position).Magnitude
-						if d<=nearest and other:GetAttribute("EntityKind")=="Hero" and Teams.GetId(source)==Teams.GetId(other)
-							and Damage.CanAct(other) and not other:GetAttribute("NagatoHidden") and h.Health<=h.MaxHealth*.3 then
-							ally=other;nearest=d
+						local priority=h.Health/h.MaxHealth
+						if (priority<bestPriority or (priority==bestPriority and d<nearest)) and other:GetAttribute("EntityKind")=="Hero" and Teams.GetId(source)==Teams.GetId(other)
+							and Damage.CanAct(other) and not other:GetAttribute("NagatoHidden") and (priority<=.3 or (priority<1 and target~=nil)) then
+							ally=other;nearest=d;bestPriority=priority
 						end
 					end)
 				end
@@ -268,10 +290,18 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 				if direction.Magnitude>.1 then root.CFrame=CFrame.lookAt(root.Position,root.Position+direction) end
 			end
 			if attack>0 and distance<=reach+(if tower then math.min(part.Size.X,part.Size.Z)*.5 else 0) and now>=nextAttack and visible then
-				nextAttack=now+(if kind=="RinneStatue" then 2 else 1);strikes+=1
+				nextAttack=now+(if kind=="RinneStatue" then 2 else 1)
 				model:SetAttribute("NagatoStrikeAt",now)
 				local victim=chosen:FindFirstChildOfClass("Humanoid")
 				if victim then Damage.Apply(model,victim,attack,"Attack") end
+				if kind=="RinneStatue" then
+					c.nearby(part.Position,200/16,function(other:Model,h:Humanoid,otherRoot:BasePart)
+						if other==chosen or not c.enemy(source,other) then return end
+						local distance=(otherRoot.Position-part.Position).Magnitude
+						local fraction=if distance<=50/16 then 1 elseif distance<=100/16 then .5 else .25
+						Damage.Apply(model,h,attack*fraction,"Attack")
+					end)
+				end
 				if kind=="RinneCrab" then c.emit("CrabFoam",part.Position,3,.48,chosen,model) end
 				if not tower and kind=="RinneRhino" and not pet.used.Charge then
 					pet.used.Charge=true
@@ -293,7 +323,7 @@ end
 function Service.cast(c:any):boolean
 	if not specs[c.id] then return false end
 	SummoningCast.play(c.fighter,c.source:GetAttribute("NagatoGestureAt"),c.alive,function()
-		return c.root.CFrame*CFrame.new(0,1,-6)
+		return c.root.CFrame*CFrame.new(0,1,if c.id=="RinneStatue" then 100/16 else -6)
 	end,c.visual,function(birth)
 		spawn(c,c.id,c.rank,nil,birth)
 	end)

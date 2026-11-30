@@ -6,6 +6,8 @@ local Fighters=require(script.Parent.FighterStateService)
 local Resource=require(script.Parent.NarutoAbilityService)
 local Teams=require(script.Parent.TeamService)
 local Pets=require(script.Parent.NagatoSummons)
+local Barrier=require(script.Parent.KyuinBarrier)
+local Fire=require(script.Parent.SasukeFireService)
 local Paths={}
 local shields:{[Model]:any}={}
 local function now():number return workspace:GetServerTimeNow() end
@@ -58,7 +60,7 @@ function Paths.start(emit:(any)->())
 		for source,c in shields do
 			if c.alive() and ((source:GetAttribute("KyuinUntil") or 0) :: number)>now()
 				and target:GetAttribute("EntityKind")=="Hero" and Teams.GetId(source)==Teams.GetId(target) and (c.root.Position-target:GetPivot().Position).Magnitude<=15.625 then
-				chakra(c.pool,100);c.emit("ChakraAbsorbed",target:GetPivot().Position,3,.4,target)
+				-- Projectile interception awards chakra once when the missile is consumed.
 				return 0
 			end
 		end
@@ -105,13 +107,19 @@ local function shoot(c:any,laser:boolean,goal:Vector3)
 				if (root.Position-origin-direction*along).Magnitude<=width and along<nearest then first=model;nearest=along end
 			end)
 			local target=first :: Model?
+			local endPoint=origin+direction*(if target then nearest else step)
+			if laser and Barrier.absorb(c.source,origin,endPoint) then break end
 			if target then
-				local point=origin+direction*nearest
+				local point=endPoint
 				if laser then
 					c.emit("AsuraBeam",point,25,.3,nil)
 					local level=c.profile.Level
 					c.area(point,25,100*(if level>=15 then 3 elseif level>=8 then 2 else 1)+2*c.intelligence)
-				else rod(c.source,target,2);c.emit("ReceiverHit",point,0,2,target) end
+				else
+					c.nearby(point,width,function(other:Model)
+						if c.enemy(c.source,other) then rod(c.source,other,2);c.emit("ReceiverHit",point,0,2,other) end
+					end)
+				end
 				break
 			end
 			travelled+=step;origin+=direction*step
@@ -172,12 +180,18 @@ function Paths.cast(c:any):boolean
 		if c.fighter.castLockUntil==c.source:GetAttribute("KyuinUntil") then Fighters.LockCast(c.fighter,0) end
 		c.source:SetAttribute("KyuinUntil",0);shields[c.source]=nil
 	elseif id=="KyuinShield" or id=="KyuinDrain" then
+		Fire.Extinguish(c.root.Position,100/16)
 		local deadline=now()+4;c.source:SetAttribute("KyuinUntil",deadline)
 		Fighters.LockCast(c.fighter,deadline)
 		c.emit(id,c.root.Position,15.625,4,c.victim)
 		if id=="KyuinShield" then
 			shields[c.source]=c
-			task.delay(4,function() if shields[c.source]==c then shields[c.source]=nil end end)
+			local close=Barrier.open(c.source,{root=c.root,active=function()
+				return shields[c.source]==c and c.alive()==true and c.source:GetAttribute("KyuinUntil")==deadline and now()<deadline
+			end,reward=function()
+				chakra(c.pool,100);c.emit("ChakraAbsorbed",c.root.Position,3,.4,c.source)
+			end})
+			task.delay(4,function() close();if shields[c.source]==c then shields[c.source]=nil end end)
 		else
 			task.spawn(function()
 				for _=1,4 do

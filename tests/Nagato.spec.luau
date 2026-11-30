@@ -30,7 +30,7 @@ local planet=D.Spells.NagatoChibaku
 assert(planet.target=="Point" and planet.range==1000 and planet.radius==700 and planet.duration==9)
 assert(planet.mana==500 and planet.cd==220 and D.Levels.PlanetaryDevastation[1]==20)
 local maxReach=require("../src/shared/Abilities/WorldUnits").toStuds(D.Spells.GreatShinra.radius)
-assert(maxReach==100 and D.greatShinraReach(maxReach,0)==27 and D.greatShinraReach(maxReach,1)==maxReach)
+assert(maxReach==4950/16 and math.abs(D.greatShinraReach(maxReach,0)-1350/16)<.0001 and D.greatShinraReach(maxReach,1)==maxReach)
 assert(D.greatShinraReach(maxReach,.5)<maxReach and D.greatShinraReach(maxReach,1.1)==maxReach)
 assert(D.ChibakuHeight==30 and D.SummonContact<D.SummonRecovery)
 assert(D.Spells.BanshoTenin.minRank==2 and D.Spells.RinneRebirth.cd==297.33)

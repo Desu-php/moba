@@ -491,11 +491,12 @@ local function dragon(group:Folder,m:any)
 	for _,p in spectralHead():GetChildren() do if p:IsA("BasePart") then
 		local copy=p:Clone();copy.Name="SpectralFace";headParts[copy]=p.CFrame;copy.Parent=group
 	end end
+	local offset=Vector3.zero
 	local function path(f:number):Vector3
 			f=math.clamp(f,0,1)
 			local a=f*2
 			local arc=math.sin(f*math.pi)
-			return start:Lerp(point+up*1.5,f)+(up*(5+math.sin(a*3)*1.1)+direction(a*3.1)*2.3)*arc
+			return offset+start:Lerp(point+up*1.5,f)+(up*(5+math.sin(a*3)*1.1)+direction(a*3.1)*2.3)*arc
 		end
 	local skin=require(script.Parent.NagatoDragonSkin).create(group,path)
 	local body=parts(group,"DragonBody",if skin then 0 else 22,Color3.fromRGB(132,87,159),Enum.PartType.Ball)
@@ -504,6 +505,8 @@ local function dragon(group:Folder,m:any)
 	for _,p in crest do p.Material=Enum.Material.SmoothPlastic end
 	scene(group,m.duration,function(_,t)
 		local advance=math.min(1,t*m.duration*31.25/math.max(.01,(point-origin.Position).Magnitude))
+		local pos=if m.victim then m.victim:GetAttribute("NagatoDragonPosition") else nil
+		if typeof(pos)=="Vector3" then offset=offset:Lerp(pos-origin.Position:Lerp(point,advance),.35) end
 		local head=path(advance);local tangent=path(advance+.012)-path(advance-.012)
 		local tail=math.max(0,advance-.72)+math.max(0,t-.83)*3.4
 		if skin then skin(tail,advance,t) end

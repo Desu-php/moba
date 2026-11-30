@@ -2,6 +2,7 @@
 -- Server-owned HY/HZ transaction/world adapter. Source policies: docs/NARUTO-RANGED-RUNTIME.md.
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Barrier=require(script.Parent.KyuinBarrier)
 local Domain=require(Shared.Abilities.NarutoRangedState)
 local Units=require(Shared.Abilities.WorldUnits)
 local Kcm=require(script.Parent.NarutoKcmService)
@@ -12,7 +13,7 @@ local Hitboxes=require(script.Parent.HitboxService)
 local Structures=require(Shared.Game.StructureRules)
 export type Hooks={mana:(Player)->number,spend:(Player,number)->boolean,strength:(Player)->number,
  busy:(Player)->boolean,pause:(Player,number)->()}
-type Presentation={key:string,origin:Vector3,target:Vector3}
+type Presentation={key:string,origin:Vector3,target:Vector3,previous:Vector3?}
 type Record={state:Domain.State,model:Model,kcmCast:number?,presentations:{[number]:Presentation}}
 type Ownership={model:Model,untilAt:number}
 local records:{[Player]:Record}={}
@@ -138,7 +139,13 @@ local function apply(p:Player,r:Record,e:Domain.Event,now:number)
  local view=r.presentations[e.id];if not view then return end
  if p.Character~=r.model or e.life~=r.state.life or e.round~=epoch() or not Damage.CanAct(r.model) then cancel(r);return end
  local center=Vector3.new(Units.toStuds(e.center.x),view.target.Y,Units.toStuds(e.center.z))
- if e.kind=="Arrived" then
+ if e.kind=="Travel" then
+  if Barrier.absorb(r.model,view.previous or view.origin,center) then
+   local cast=r.state.casts[e.id]
+   if cast then Domain.cancel(r.state,cast) end
+   finish(r,e.id)
+  else view.previous=center end
+ elseif e.kind=="Arrived" then
   S.Visual:Fire({kind="RikudoArrived",key=view.key,position=center,at=e.at})
  elseif e.kind=="DamagePulse" or e.kind=="Motion" then
   local radius=Units.toStuds(e.radius)

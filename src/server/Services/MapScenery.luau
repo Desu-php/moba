@@ -11,6 +11,31 @@ local palette = {
 	Enemy = Color3.fromRGB(148, 43, 52), Bone = Color3.fromRGB(163, 167, 144), Water = Color3.fromRGB(64, 131, 143),
 	SandRock = Color3.fromRGB(153, 132, 103), Scorch = Color3.fromRGB(71, 65, 58), Canvas = Color3.fromRGB(194, 182, 135),
 }
+-- Generated trees have a trunk and a small set of separately authored parts.
+local felled: {[BasePart]: Instance} = {}
+function MapScenery.FellTrees(center: Vector3, radius: number, square: boolean)
+	local map = workspace:FindFirstChild("Map")
+	local scenery = if map then map:FindFirstChild("ShinobiScenery") else nil
+	if not scenery or not scenery:GetAttribute("GeneratedScenery") then return end
+	for _, trunk in scenery:GetChildren() do
+		if not trunk:IsA("BasePart") then continue end
+		local id = trunk.Name:match("^(Forest%-?%d+_%-?%d+)Trunk$") or trunk.Name:match("^(Jungle%-?%d+_%-?%d+)Trunk$")
+		if not id then continue end
+		local offset = trunk.Position-center
+		local distance = if square then math.max(math.abs(offset.X), math.abs(offset.Z)) else Vector2.new(offset.X,offset.Z).Magnitude
+		if distance > radius then continue end
+		for _,suffix in {"Trunk","Crown","CrownTip","BrokenBranch"} do
+			local part = scenery:FindFirstChild(id..suffix)
+			if part and part:IsA("BasePart") then felled[part]=scenery;part.Parent=nil end
+		end
+	end
+end
+function MapScenery.RestoreTrees()
+	for part,parent in felled do
+		if parent:IsDescendantOf(workspace) then part.Parent=parent else part:Destroy() end
+	end
+	table.clear(felled)
+end
 function MapScenery.Ensure(map: Folder)
 	-- Authored maps own their appearance. Only decorate this generator's layout.
 	if map:GetAttribute("AuthoredSurvivalMap") == true then return end

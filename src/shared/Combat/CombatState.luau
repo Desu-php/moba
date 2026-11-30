@@ -13,7 +13,7 @@ export type Attack = {
 export type Buffer = { requestId: number, dueAt: number, expiresAt: number }
 export type Fighter = {
 	step: number, mode: Mode, lastAttackAt: number, nextAttackAt: number,
-	stunUntil: number, attackSerial: number, active: Attack?, buffered: Buffer?,
+	holdUntil: number?, stunUntil: number, attackSerial: number, active: Attack?, buffered: Buffer?,
 }
 
 local CombatState = {}
@@ -26,7 +26,7 @@ function CombatState.new(): Fighter
 end
 
 function CombatState.Update(state: Fighter, now: number): boolean
-	if state.mode == "Stunned" and now >= state.stunUntil then
+	if state.mode == "Stunned" and not state.holdUntil and now >= state.stunUntil then
 		state.mode = "Idle"
 		state.stunUntil = 0
 		return true

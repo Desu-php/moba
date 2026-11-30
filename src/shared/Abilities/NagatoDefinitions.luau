@@ -5,7 +5,7 @@ D.ChibakuHeight = 30 -- studs above the selected ground point
 D.SummonContact = .62
 D.SummonRecovery = 1.08
 function D.greatShinraReach(radius: number, phase: number): number
-	return radius * (.27 + .73 * math.clamp(phase, 0, 1))
+	return radius * ((1350 + 3600 * math.clamp(phase, 0, 1)) / 4950)
 end
 D.Hero = {UnitRawcode="U019", Strength=15, StrengthGrowth=.85, Agility=11, AgilityGrowth=.7,
 	Intelligence=19, IntelligenceGrowth=1.95, BaseHealth=300, BaseMana=300, HealthPerStrength=20}
@@ -42,7 +42,7 @@ local function add(id:string,name:string,line:string,rank:number,target:string,r
 	D.Spells[id]={id=id,name=name,line=line,minRank=rank,target=target,range=range,radius=radius,mana=mana,cd=cd,duration=duration,hint=hint}
 end
 add("StrongShinra","Сильная Шинра","DevaPath",3,"Self",0,700,320,35,1,"Мощная ударная волна. Цена — 10% максимального здоровья.")
-add("GreatShinra","Великая Шинра","DevaPath",5,"Self",0,1600,1000,500,4,"Нагато поднимается над землёй. Волна расширяется до 100 студов. Цена — 40% максимального здоровья.")
+add("GreatShinra","Великая Шинра","DevaPath",5,"Self",0,4950,1000,500,4,"Нагато поднимается над землёй. Волна расширяется примерно до 309 студов. Цена — 40% максимального здоровья.")
 add("ShuraCannon","Шура но Ко","Innate",0,"Point",2000,400,150,40,1.5,"Пушка пути Асуры. После подготовки лазер летит вперёд и взрывается при попадании в противника.")
 add("KyuinShield","Кьюин · барьер","Innate",0,"Self",0,250,0,50,4,"Поглощает урон техник по союзникам рядом. За поглощение восстанавливает до 100 чакры.")
 add("KyuinDrain","Кьюин · поглощение","Innate",0,"Enemy",200,0,0,50,4,"Четыре секунды перекачивает чакру выбранного врага. Общая перезарядка с барьером.")

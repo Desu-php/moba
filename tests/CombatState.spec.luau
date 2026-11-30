@@ -9,6 +9,16 @@ local function check(name: string, value: boolean)
  assert(value, name); passed += 1; print("PASS BasicAttack: " .. name)
 end
 local function near(a: number, b: number): boolean return math.abs(a-b) < 0.00001 end
+local captive = State.new()
+State.Request(captive, profile, 1, 1)
+captive.holdUntil = 5
+State.Stun(captive, 1.05, 0, true)
+check("capture interrupts a swing before it lands", State.ClaimHit(captive, 1.2) == nil)
+check("attack rejected throughout capture", State.Request(captive, profile, 4.99, 2) == "Rejected")
+State.Stun(captive, 4, 2, true)
+captive.holdUntil = nil
+check("release preserves overlapping stun", State.Request(captive, profile, 5, 3) == "Rejected")
+check("release permits next attack after stun", State.Request(captive, profile, 6.1, 4) == "Started")
 local state = State.new()
 for index = 1, 8 do
  local at = 10 + (index-1) * profile.AttackCooldown

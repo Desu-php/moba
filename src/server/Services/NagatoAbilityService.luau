@@ -11,6 +11,7 @@ local Stats = require(script.Parent.CharacterStatsService)
 local Teams = require(script.Parent.TeamService)
 local Structures = require(script.Parent.StructureService)
 local Run = game:GetService("RunService")
+local Scenery=require(script.Parent.MapScenery)
 local Paths=require(script.Parent.NagatoPaths)
 local Service = {Visual=Instance.new("BindableEvent")}
 local epoch = 0
@@ -51,7 +52,7 @@ end
 -- Stuns zero horizontal velocity. Sweep each gravity step against the arena instead.
 local function displace(source: Model, model: Model, offset: Vector3)
 	local root = body(model)
-	if not root or offset.Magnitude<.01 then return end
+	if not root or model:GetAttribute("SoulHeld") or offset.Magnitude<.01 then return end
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = {source,model}
 	params.RespectCanCollide = true
@@ -74,7 +75,7 @@ function Service.Ready(player: Player): {[string]:number}
 	return times
 end
 
-function Service.Reset() epoch += 1;Paths.reset() end
+function Service.Reset() epoch += 1;Paths.reset();Scenery.RestoreTrees() end
 function Service.Start() Paths.start(function(message) Service.Visual:Fire(message) end) end
 
 function Service.TryCast(player: Player, id: string, now: number, target: any): (boolean,string)
@@ -109,12 +110,16 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 		victim = target
 	elseif spell.target=="Point" then
 		if typeof(target)~="Vector3" or not ((target-point).Magnitude<=range) then return false,"Range" end
-		local params = RaycastParams.new()
-		params.FilterDescendantsInstances = {source}
-		params.RespectCanCollide = true
-		local ground = workspace:Raycast(target+Vector3.yAxis*2,-Vector3.yAxis*5,params)
-		if not ground or ground.Normal.Y<.5 or (ground.Position-point).Magnitude>range then return false,"Ground" end
-		point = ground.Position
+		if id=="ShuraCannon" or id=="ReceiverThrow" then
+			point=target
+		else
+			local params = RaycastParams.new()
+			params.FilterDescendantsInstances = {source}
+			params.RespectCanCollide = true
+			local ground = workspace:Raycast(target+Vector3.yAxis*2,-Vector3.yAxis*5,params)
+			if not ground or ground.Normal.Y<.5 or (ground.Position-point).Magnitude>range then return false,"Ground" end
+			point = ground.Position
+		end
 	elseif target~=nil then return false,"Malformed" end
 
 	local intelligence = Stats.Get(player).Intelligence
@@ -135,6 +140,11 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 	local context={source=source,player=player,root=fighter.root,fighter=fighter,profile=profile,pool=pool,
 		id=id,spell=spell,rank=rank,victim=victim,point=point,radius=radius,intelligence=intelligence,
 		visual=Service.Visual,alive=alive,enemy=enemy,nearby=nearby,area=area,emit=emit}
+	if id=="SoulExtraction" and victim then
+		local held=Fighters.GetOrCreate(victim)
+		local kind = (victim :: Model):GetAttribute("NagatoVisualKind")
+		if not held or held.logic.holdUntil or (victim :: Model):GetAttribute("ChibakuCore") or kind=="RinneBird" or kind=="WarBird" then return false,"Target" end
+	end
 	local reason=Paths.check(context)
 	if reason then return false,reason end
 	pool.pool.mana-=cost;pool.nextPublish=0
@@ -162,25 +172,27 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 		local great=id=="GreatShinra"
 		local delay=if great then 2 elseif strong then 1.1 else .46
 		Fighters.LockCast(fighter,now+(if great then 7.4 elseif strong then 2.1 else .65))
+		Fire.Extinguish(point,Units.toStuds(if great then 2500 elseif strong then 700 else 300))
 		if great or strong then
 			source:SetAttribute("ShinraGuardUntil",now+(if great then 6 else 2.1))
 			task.delay(if great then 7.4 else 2.6,function()
 				if alive() then fighter.humanoid.Health=math.max(1,fighter.humanoid.Health-fighter.humanoid.MaxHealth*(if great then .4 else .1)) end
 			end)
 		end
-		if great then
+		if great or strong then
 			local pin=Instance.new("Attachment");pin.Parent=fighter.root
 			local hold=Instance.new("AlignPosition")
 			hold.Mode=Enum.PositionAlignmentMode.OneAttachment;hold.Attachment0=pin
 			hold.MaxForce=math.max(1,fighter.root.AssemblyMass)*workspace.Gravity*6
-			hold.Position=point+Vector3.yAxis*8;hold.MaxVelocity=18;hold.Responsiveness=12;hold.Parent=fighter.root
-			Fighters.LeaseNetworkOwnership(fighter,now+6);visual("Ascend",source,point,5,2,nil)
-			task.delay(6,function() hold:Destroy();pin:Destroy() end)
+			hold.Position=point+Vector3.yAxis*(if great then 8 else 3);hold.MaxVelocity=18;hold.Responsiveness=12;hold.Parent=fighter.root
+			local rise=if great then 6 else 1.1
+			Fighters.LeaseNetworkOwnership(fighter,now+rise);visual("Ascend",source,point,5,rise,nil)
+			task.delay(rise,function() hold:Destroy();pin:Destroy() end)
 		end
 		task.delay(delay,function()
 			if not alive() then return end
-			Fire.Extinguish(point,Units.toStuds(300))
 			visual(id,source,point,radius,if great then 4 else 1,nil)
+			if not great then Scenery.FellTrees(point,Units.toStuds(if strong then 700 else 200),not strong) end
 			local speeds:{[Model]:number}={}
 			local remaining:{[Model]:number}={}
 			local total=if great then 100 elseif strong then 25 else 40
@@ -188,7 +200,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 			local begin=workspace:GetServerTimeNow()
 			for tick=1,total do
 				if not alive() then break end
-				local reach=if great then Definitions.greatShinraReach(radius,tick/total) else radius
+				local reach=if great then Definitions.greatShinraReach(radius,(tick-1)/total) else radius
 				if great then
 					for _,structure in Structures.GetAll() do
 						if Structures.Alive(structure) and ((structure.root.Position-point)*Vector3.new(1,0,1)).Magnitude<=reach then
@@ -206,6 +218,10 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 						remaining[model]=distance
 						local held=Fighters.GetOrCreate(model)
 						if held then Fighters.LeaseNetworkOwnership(held,begin+total*period) end
+						if not root.Anchored then
+							local launch = if great then 47 elseif strong then 36 else 26
+							root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*launch)
+						end
 						if not great and tick==1 then Damage.Apply(source,hp,if strong then 75*rank+3*intelligence else 15+15*rank+.3*intelligence,"Pure") end
 					end
 					if strong and delta.Magnitude>.01 then displace(source,model,delta.Unit*Units.toStuds(math.max(10,140-5*tick))) end
@@ -224,22 +240,38 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 			end
 		end)
 	elseif id=="BanshoTenin" and victim then
-		local chosen = victim
+		local chosen: Model = victim
 		Fighters.LockCast(fighter,now+2.5)
 		local held=Fighters.GetOrCreate(chosen)
-		if held then Fighters.StunSpell(held,.5);Fighters.LeaseNetworkOwnership(held,now+2.5) end
+		if held then
+			local deadline=now+.5
+			chosen:SetAttribute("BanshoRootUntil",deadline)
+			Fighters.SetWalkSpeed(chosen,Fighters.GetWalkSpeed(chosen))
+			Fighters.LeaseNetworkOwnership(held,now+2.5)
+			task.delay(.5,function()
+				if chosen.Parent and chosen:GetAttribute("BanshoRootUntil")==deadline then
+					chosen:SetAttribute("BanshoRootUntil",nil)
+					Fighters.SetWalkSpeed(chosen,Fighters.GetWalkSpeed(chosen))
+				end
+			end)
+		end
 		task.delay(.5,function()
 			local root=body(chosen)
 			local deadline=now+2.5
 			while root and alive() and pullTarget(source,chosen) and workspace:GetServerTimeNow()<deadline do
 				local delta=fighter.root.Position-root.Position
+				local dt=Run.Heartbeat:Wait()
+				if not root.Parent or not alive() or not pullTarget(source,chosen) then break end
+				nearby(root.Position,Units.toStuds(100),function(other,_,part)
+					if other==source or other==chosen then return end
+					local away=(part.Position-root.Position)*Vector3.new(1,0,1)
+					if away.Magnitude>.01 then displace(chosen,other,away.Unit*math.min(Units.toStuds(50),Units.toStuds(500)*dt)) end
+				end)
 				if delta.Magnitude<130/16 then
 					Paths.afterPull(context,chosen)
 					if fighter.castLockUntil==now+2.5 then Fighters.LockCast(fighter,0) end
 					break
 				end
-				local dt=Run.Heartbeat:Wait()
-				if not root.Parent or not alive() or not pullTarget(source,chosen) then break end
 				displace(source,chosen,delta.Unit*math.min(75*dt,delta.Magnitude-3.5))
 			end
 		end)
@@ -249,19 +281,22 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 		if held then
 			source:SetAttribute("SoulChannelUntil",now+spell.duration)
 			Fighters.LockCast(fighter,now+spell.duration)
-			Fighters.StunSpell(held,1.1)
+			local release = Fighters.HoldForChannel(held, now+spell.duration)
+			task.delay(spell.duration + .25, release)
 			Paths.soulCombo(context,chosen)
 			task.spawn(function()
 				for tick=1,40 do
-					task.wait(math.max(0,now+tick*.1-workspace:GetServerTimeNow()))
+					local delayUntilTick=now+tick*.1-workspace:GetServerTimeNow()
+					if delayUntilTick>0 then task.wait(delayUntilTick) end
 					local sleep = fighter.sleep
 					if not alive() or fighter.logic.mode=="Stunned" or (sleep and sleep.active)
-						or not enemy(source,chosen) or (held.root.Position-fighter.root.Position).Magnitude>range+2 then break end
+						or held.logic.holdUntil~=now+spell.duration or source:GetAttribute("SoulChannelUntil")~=now+spell.duration or not enemy(source,chosen) then break end
 					local hp = held.humanoid
 					Damage.Apply(source,hp,hp.MaxHealth*.001*rank,"Pure")
 					if hp.Health>0 and hp.Health<hp.MaxHealth*.2 then Damage.Apply(source,hp,hp.Health,"Pure") end
-					if tick%10==0 and tick<40 and hp.Health>0 then Fighters.StunSpell(held,1.1) end
+					if hp.Health<=0 then break end
 				end
+				release()
 				if source.Parent and source:GetAttribute("SoulChannelUntil")==now+spell.duration then source:SetAttribute("SoulChannelUntil",0) end
 				if alive() and fighter.castLockUntil==now+spell.duration then Fighters.LockCast(fighter,0) end
 			end)
@@ -293,6 +328,8 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 			local lifted:{[Model]:{root:BasePart,base:number,dropFrom:number?,goal:Vector3,pin:Attachment,hold:AlignPosition,life:any}}={}
 			local slowed:{[Model]:boolean}={}
 			local nextScan=now+2.3
+			local core: Model? = nil
+			local coreHP: Humanoid? = nil
 			local function unitsInColumn(visit:(Model,Humanoid,BasePart,number)->())
 				local seen:{[Model]:boolean}={}
 				for _,p in workspace:GetPartBoundsInBox(CFrame.new(point+Vector3.yAxis*height*.5),Vector3.new(radius*2,height+64,radius*2)) do
@@ -320,7 +357,25 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 				local time=workspace:GetServerTimeNow()
 				local age=time-now
 				if age>=duration or not alive() then break end
+				if coreHP and (not coreHP.Parent or coreHP.Health<=0) then break end
+				if core and age>=8 then core:PivotTo(CFrame.new(point+Vector3.yAxis*height*math.clamp(duration-age,0,1))) end
 				if time>=nextScan then
+					if not core then
+						local m=Instance.new("Model")
+						m.Name="ChibakuCore";m:SetAttribute("ChibakuCore",true)
+						m:SetAttribute("EntityKind","Summon")
+						m:SetAttribute("AutonomousSummon",true)
+						m:SetAttribute("RoundId",round)
+						m:SetAttribute("TeamId",Teams.GetId(source))
+						local part=Instance.new("Part")
+						part.Name="HumanoidRootPart";part.Anchored=true;part.CanCollide=false
+						part.Size=Vector3.one*4;part.Shape=Enum.PartType.Ball;part.Color=Color3.fromRGB(43,38,37)
+						part.Position=point+Vector3.yAxis*height;part.Parent=m;m.PrimaryPart=part
+						local hp=Instance.new("Humanoid")
+						hp.RequiresNeck=false;hp.MaxHealth=600;hp.Health=600;hp.Parent=m
+						core=m;coreHP=hp;m.Parent=workspace
+						Fighters.GetOrCreate(m)
+					end
 					nextScan=time+.08
 					unitsInColumn(function(model,_,root,distance)
 						if distance<=Units.toStuds(500) then
@@ -342,6 +397,12 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 				for model,state in lifted do
 					if not state.root.Parent or model:GetAttribute("LifeId")~=state.life or not enemy(source,model) then release(model);continue end
 					local goal=state.goal
+					if age<=7 and ((state.root.Position-point)*flat).Magnitude>radius then
+						state.hold.Enabled=false
+						state.goal=state.root.Position
+						continue
+					end
+					state.hold.Enabled=true
 					if age<=7 then
 						goal+=(point-goal)*flat*(1-.98^(dt*100))
 						goal+=Vector3.yAxis*(point.Y+height-goal.Y)*(1-.995^(dt*100))
@@ -354,7 +415,8 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 					if state.root.Anchored then model:PivotTo(model:GetPivot()+(goal-state.root.Position)) end
 				end
 			end
-			local impact=alive() and source:GetAttribute("ChibakuUntil")==finish and workspace:GetServerTimeNow()>=finish
+			local impact=alive() and coreHP~=nil and coreHP.Health>0 and source:GetAttribute("ChibakuUntil")==finish and workspace:GetServerTimeNow()>=finish
+			if core then core:Destroy() end
 			for model in lifted do release(model) end
 			if source:GetAttribute("ChibakuUntil")==finish then source:SetAttribute("ChibakuUntil",nil) end
 			if fighter.castLockUntil==finish then Fighters.LockCast(fighter,0) end

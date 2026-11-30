@@ -1,4 +1,5 @@
 --!strict
+local Barrier=require(script.Parent.KyuinBarrier)
 -- Server-owned casts. Imported assets contain visual data only, never executable code.
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
@@ -419,6 +420,10 @@ function Service.Update(now:number)
    end
   end
   if contact then finish=shot.point+(finish-shot.point)*firstT end
+  if Barrier.absorb(shot.s.model,shot.point,finish) then
+   emit(shot.s,"ProjectileEnd",finish,0,0,{spell=shot.id,serial=shot.serial})
+   table.remove(shots,i);continue
+  end
   shot.point=finish;shot.remaining-=step
   if contact or wall or shot.remaining<=.01 then
    local seen={};if contact then seen[contact]=true;hurt(shot.s,contact,shot.damage,shot.stun) end

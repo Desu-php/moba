@@ -15,7 +15,7 @@ local violet=Color3.fromRGB(155,78,240)
 local blue=Color3.fromRGB(125,214,255)
 local fire=Color3.fromRGB(255,117,27)
 local handled={Amaterasu=true,Fire=true,KirinPrepare=true,KirinWarning=true,Kirin=true,Transform=true,
- Katana=true,Nagashi=true,Genjutsu=true,Teleport=true,EntonPull=true,Eiso=true,Projectile=true,Impact=true,
+ Katana=true,Nagashi=true,Genjutsu=true,Teleport=true,EntonPull=true,Eiso=true,Projectile=true,ProjectileEnd=true,Impact=true,
  ChibakuDrop=true,ChibakuImpact=true,Extinguish=true,AreaEnd=true,EntonPierce=true,Summon=true,EntonGather=true,SusanooWave=true,EntonCombo=true,EntonComboWarning=true,AmaterasuWarning=true}
 local function make(f:Instance,name:string,size:Vector3,cf:CFrame,color:Color3,alpha:number?):Part
  local p=Instance.new("Part");p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.CastShadow=false
@@ -154,9 +154,10 @@ function FX.Message(m:any):boolean
   for i=#active,1,-1 do local e=active[i];if m.extra and e.extra and e.extra.areaSerial==m.extra.areaSerial then e.folder:Destroy();table.remove(active,i) end end
   return true
  end
- if m.id=="Impact" then
-  for i=#active,1,-1 do local e=active[i];if e.id=="Projectile" and e.extra.serial==m.extra.serial then e.folder:Destroy();table.remove(active,i) end end
+ if m.id=="Impact" or m.id=="ProjectileEnd" then
+  for i=#active,1,-1 do local e=active[i];if e.id=="Projectile" and e.caster==m.character and e.extra.serial==m.extra.serial then e.folder:Destroy();table.remove(active,i) end end
  end
+ if m.id=="ProjectileEnd" then return true end
  if m.id=="Extinguish" then return true end -- AreaEnd identifies exactly which server areas were removed.
  local f=Instance.new("Folder");f.Name=m.id;f.Parent=parent
  local e:any={id=m.id,folder=f,caster=m.character,point=m.position,at=m.at or workspace:GetServerTimeNow(),duration=math.max(.1,m.duration or .5),radius=m.radius or 1,extra=m.extra or {},parts={},flames={},clouds={}}

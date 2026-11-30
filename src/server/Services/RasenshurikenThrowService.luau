@@ -1,11 +1,12 @@
 --!strict
+local Barrier=require(script.Parent.KyuinBarrier)
 local Shared=game.ReplicatedStorage.Shared
 local Rules=require(Shared.Abilities.RasenshurikenThrowRules)
 local Units=require(Shared.Abilities.WorldUnits)
 local Structures=require(Shared.Game.StructureRules)
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
-type Flight={id:number,source:Model,target:Model,origin:Vector3,direction:Vector3,at:number,tick:number,released:boolean,returns:boolean,paired:boolean,radius:number,growth:number,upgradeBase:number?,strength:()->number,valid:()->boolean}
+type Flight={previous:Vector3?,id:number,source:Model,target:Model,origin:Vector3,direction:Vector3,at:number,tick:number,released:boolean,returns:boolean,paired:boolean,radius:number,growth:number,upgradeBase:number?,strength:()->number,valid:()->boolean}
 type Area={id:number,tick:number,source:Model,position:Vector3,at:number,nextAt:number,radius:number,growth:number,strength:()->number,valid:()->boolean}
 local flights:{Flight}={};local areas:{Area}={};local serial=0
 local S={Visual=Instance.new("BindableEvent")}
@@ -56,7 +57,12 @@ function S.Update(now:number)
    local side=Vector3.new(-f.direction.Z,0,f.direction.X)
    local offset=if f.paired then (if f.tick==0 then 60 else 101+45*f.tick) else Rules.offset(f.tick,f.returns)
    local old=f.origin+f.direction*Units.toStuds(offset)+(if f.paired then side*Units.toStuds(if f.tick==0 then 120*math.sin(math.rad(60)) else 50) else Vector3.zero)
+   local previous=f.previous or f.origin
+   f.previous=old
    f.tick=nextTick
+   if Barrier.absorb(f.source,previous,old) then
+    S.Visual:Fire({kind="RasenshurikenFlightEnd",id=f.id,position=old});hit=true;break
+   end
    if victim and Damage.CanDamage(f.source,f.target) and ((victim.root.Position-old)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(Rules.ContactRadius) then
     Fighters.StunSpell(victim,4.5);detonate(f,victim.root.Position,tickAt);hit=true;break
    end

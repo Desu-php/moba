@@ -21,7 +21,7 @@ export type Fighter = {
 	sleep: Sleep.Status?, logic: State.Fighter, profile: Config.AttackProfile, profileId: string,
 	attackLifeId: any?, attackRoundId: any?, attackProfileId: string?, revision: number, connections: { RBXScriptConnection }, movement: Movement?, networkLease: NetworkLease?,
 	wakeOnlyAttackId: number?, swingDirection: Vector3?, swingTarget: Model?,
-	castLockUntil: number?,
+	castLockUntil: number?, holdFrame: CFrame?, releaseHold: (() -> ())?,
 }
 
 local FighterStateService = { Changed = Instance.new("BindableEvent") }
@@ -32,6 +32,7 @@ local walkSpeeds: {[Model]: number}=setmetatable({}, {__mode="k"})
 local function effectiveSpeed(model: Model,speed: number): number
  if model:GetAttribute("CombatDisabled")==true or model:GetAttribute("KakashiDimension") then return 0 end
  if model:GetAttribute("KakashiBuried") then return 300/16 end
+ if ((model:GetAttribute("BanshoRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
  if ((model:GetAttribute("KakashiRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
  local mini=model:GetAttribute("MiniRasenshurikenSlowUntil");if typeof(mini)=="number" and mini>Workspace:GetServerTimeNow() then speed*=.6 end
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
@@ -44,6 +45,7 @@ local function effectiveSpeed(model: Model,speed: number): number
 end
 
 local function restoreMovement(fighter: Fighter)
+	if fighter.logic.holdUntil then return end
 	if fighter.sleep and fighter.sleep.active then return end
 	if fighter.castLockUntil and fighter.castLockUntil>Workspace:GetServerTimeNow() then return end
 	local saved = fighter.movement
@@ -103,7 +105,7 @@ function FighterStateService.Snapshot(fighter: Fighter)
 		character = fighter.character, profileId = fighter.profileId, revision = fighter.revision,
 		roundId = fighter.character:GetAttribute("RoundId"),
 		step = logic.step, mode = logic.mode, lastAttackAt = logic.lastAttackAt,
-		nextAttackAt = logic.nextAttackAt, stunUntil = logic.stunUntil, attackSerial = logic.attackSerial,
+		nextAttackAt = logic.nextAttackAt, stunUntil = math.max(logic.stunUntil, logic.holdUntil or 0), attackSerial = logic.attackSerial,
 	}
 end
 
@@ -112,7 +114,7 @@ function FighterStateService.Publish(fighter: Fighter)
 	fighter.character:SetAttribute("CombatState", fighter.logic.mode)
 	fighter.character:SetAttribute("CombatStrikeStep", fighter.logic.step)
 	fighter.character:SetAttribute("CombatNextAttackAt", fighter.logic.nextAttackAt)
-	fighter.character:SetAttribute("CombatStunUntil", fighter.logic.stunUntil)
+	fighter.character:SetAttribute("CombatStunUntil", math.max(fighter.logic.stunUntil, fighter.logic.holdUntil or 0))
 	local stunned = fighter.logic.mode == "Stunned"
 	if stunned ~= fighter.character:HasTag("CombatStunned") then
 		if stunned then fighter.character:AddTag("CombatStunned") else fighter.character:RemoveTag("CombatStunned") end
@@ -146,6 +148,7 @@ function FighterStateService.Remove(character: Model)
 	local fighter = fighters[character]
 	if not fighter then return end
 	fighters[character] = nil
+	if fighter.releaseHold then fighter.releaseHold() end
 	character:RemoveTag("CombatStunned")
  releaseNetworkLease(fighter,Workspace:GetServerTimeNow(),true)
  fighter.sleep=nil;fighter.castLockUntil=nil; character:SetAttribute("SleepUntil",nil)
@@ -271,6 +274,34 @@ local function applyStun(fighter: Fighter, duration: number, interrupt: boolean)
 	FighterStateService.Publish(fighter)
 end
 
+-- A channel owns its hold separately from ordinary stuns and their recovery.
+function FighterStateService.HoldForChannel(fighter: Fighter, untilAt: number): () -> ()
+	local logic = fighter.logic
+	local root = fighter.root
+	assert(not logic.holdUntil, "target already held")
+	local wasAnchored = root.Anchored
+	logic.holdUntil = untilAt
+	fighter.holdFrame = root.CFrame
+	fighter.character:SetAttribute("SoulHeld", true)
+	applyStun(fighter, 0, true)
+	root.Anchored = true
+	local released = false
+	local function release()
+		if released then return end
+		released = true
+		fighter.releaseHold = nil
+		logic.holdUntil = nil
+		fighter.holdFrame = nil
+		fighter.character:SetAttribute("SoulHeld", nil)
+		if root.Parent then root.Anchored = wasAnchored end
+		State.Update(logic, Workspace:GetServerTimeNow())
+		if logic.mode ~= "Stunned" then restoreMovement(fighter) end
+		if fighters[fighter.character] == fighter then FighterStateService.Publish(fighter) end
+	end
+	fighter.releaseHold = release
+	return release
+end
+
 function FighterStateService.Stun(fighter: Fighter, duration: number, interrupt: boolean)
 	applyStun(fighter, math.clamp(duration, 0, fighter.profile.MaxStunDuration), interrupt)
 end
@@ -281,6 +312,10 @@ end
 
 function FighterStateService.Update(fighter: Fighter, now: number)
  releaseNetworkLease(fighter,now)
+ local frame = fighter.holdFrame
+ if frame and fighter.humanoid.Health > 0 and fighter.root.Parent and fighter.root.CFrame ~= frame then
+  fighter.root.CFrame = frame
+ end
  if fighter.castLockUntil then
   if now>=fighter.castLockUntil or fighter.humanoid.Health<=0 then
    fighter.castLockUntil=nil;if fighter.logic.mode~="Stunned" then restoreMovement(fighter) end
