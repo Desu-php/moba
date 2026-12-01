@@ -21,7 +21,7 @@ local Service={Visual=Instance.new("BindableEvent")}
 local active:{[Model]:any}={}
 local function clock():number return workspace:GetServerTimeNow() end
 local function visible(id:string,source:Model,from:Vector3,to:Vector3,duration:number,victim:Model?)
-	Service.Visual:Fire({kind="Obito",id=id,character=source,origin=from,position=to,duration=duration,victim=victim})
+	Service.Visual:Fire({kind="Obito",id=id,character=source,origin=from,position=to,duration=duration,victim=victim,at=clock()})
 end
 local function pose(source:Model,name:string)
 	source:SetAttribute("ObitoClip",name);source:SetAttribute("ObitoClipAt",clock())
@@ -103,7 +103,11 @@ local function projectile(s:any,id:string,origin:Vector3,dir:Vector3,range:numbe
 				local along=math.clamp(delta:Dot(dir),0,step)
 				if (delta-dir*along).Magnitude<=radius and along<nearest then best=target;nearest=along end
 			end
-			if best then hit(best,travelled+nearest);return end
+			if best then
+				if id=="ObitoWood" then visible("ObitoWoodImpact",s.model,start,best:GetPivot().Position,.58,best) end
+				hit(best,travelled+nearest)
+				return
+			end
 			travelled+=step
 		end
 	end)
@@ -165,6 +169,7 @@ function Service.Start()
 			s.woodStrike=strike
 			if D.woodProc(wood,random:NextNumber(1,100)) then
 				s.passiveAt=clock()+5
+				pose(s.model,"WoodThrust")
 				visible("ObitoWoodProc",s.model,fighter.root.Position,target:GetPivot().Position,.65,target)
 				local targetLife=target:GetAttribute("LifeId")
 				task.delay(.2,function()
@@ -228,7 +233,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	if s.fire then return false,"Busy" end
 	if id=="RinneStatue" or id=="ReceiverStance" then
 		local ok,reason=Nagato.TryCast(player,id,now,value)
-		if ok then pose(source,"KakashiSharingan") end
+		if ok then pose(source,"Seal") end
 		return ok,reason
 	end
 	local rank=profile.Learned[spell.line] or 0
@@ -276,26 +281,26 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	if id=="ObitoEye" then
 		source:SetAttribute("ObitoEye",if eye then nil else true)
 		if eye then source:SetAttribute("ObitoMangekyo",nil) end
-		pose(source,"KakashiSharingan")
+		pose(source,"Seal")
 	elseif id=="ObitoMangekyo" then
-		source:SetAttribute("ObitoMangekyo",true);pose(source,"KakashiMangekyo")
+		source:SetAttribute("ObitoMangekyo",true);pose(source,"Seal")
 	elseif id=="ObitoIllusion" and target then
-		Field.illusion(target,now);pose(source,"KakashiSharingan")
+		Field.illusion(target,now);pose(source,"Seal")
 	elseif id=="ObitoPhase" then
-		source:SetAttribute("ObitoPhase",if phased then nil else true);s.cleanseAt=now;pose(source,"KakashiSharingan")
+		source:SetAttribute("ObitoPhase",if phased then nil else true);s.cleanseAt=now;pose(source,"Seal")
 	elseif id=="ObitoDimension" then
-		pose(source,"KakashiKamui");visible(id,source,origin,origin,1,source)
+		pose(source,"Warp");visible(id,source,origin,origin,1,source)
 		channel(1,function() dimension(source,not away) end)
 	elseif id=="ObitoVortex" and target then
 		local victim:Model=target
-		pose(source,"KakashiKamui");visible(id,source,origin,point,1,victim)
+		pose(source,"Warp");visible(id,source,origin,point,1,victim)
 		channel(1,function()
 			if Damage.CanAct(victim) and (victim:GetPivot().Position-fighter.root.Position).Magnitude<=210/16 then Field.dimension(source,victim,12) end
 		end)
 	elseif id=="ObitoTravel" and destination then
 		local goal=destination
 		local victim:Model?=target
-		pose(source,"KakashiKamui")
+		pose(source,"Warp")
 		channel(.02,function()
 			local landing=if victim and Damage.CanDamage(source,victim) then travelGround(source,victim:GetPivot().Position,victim) else goal
 			if not landing then return end
@@ -313,7 +318,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			end
 		end)
 	elseif id=="ObitoFire" then
-		pose(source,"KakashiSharingan")
+		pose(source,"Seal")
 		if source:GetAttribute("ObitoMangekyo") and ((source:GetAttribute("Ready_ObitoTravel") or 0) :: number)<=now then
 			source:SetAttribute("ObitoChannelUntil",now+3)
 			visible("ObitoRanbu",source,origin,origin+dir*Units.toStuds(1725),3,nil)
@@ -353,7 +358,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		local deadline=now+duration
 		local protected=Fighters.GetOrCreate(ward)
 		if protected then Fighters.StunSpell(protected,duration) end
-		ward:SetAttribute("ObitoBarrierUntil",deadline);pose(source,"KakashiSharingan")
+		ward:SetAttribute("ObitoBarrierUntil",deadline);pose(source,"Seal")
 		visible("ObitoBarrier",source,origin,ward:GetPivot().Position,duration,ward)
 		task.spawn(function()
 			local previous=now
@@ -370,7 +375,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		end)
 	elseif id=="ObitoCapture" and target then
 		local victim:Model=target
-		pose(source,"KakashiEarthWall");visible(id,source,origin,point,4,victim)
+		pose(source,"WoodHold");visible(id,source,origin,point,4,victim)
 		Field.root(source,4)
 		local captured=Fighters.GetOrCreate(victim)
 		if captured then Fighters.StunSpell(captured,.16) end
@@ -381,10 +386,13 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 				if not current(s) or not Damage.CanDamage(source,victim) or (fighter.root.Position-origin).Magnitude>1.5 or fighter.logic.mode=="Stunned" then break end
 				Field.hit(source,victim,.15*strength,if tick<40 then .16 else 0)
 			end
-			if source:GetAttribute("ObitoChannelUntil")==now+4 then source:SetAttribute("ObitoChannelUntil",nil) end
+			if source:GetAttribute("ObitoChannelUntil")==now+4 then
+				source:SetAttribute("ObitoChannelUntil",nil)
+				visible("ObitoCaptureEnd",source,origin,point,0,victim)
+			end
 		end)
 	elseif id=="ObitoWood" then
-		pose(source,"KakashiEarthWall")
+		pose(source,if target then "Throw" else "WoodThrust")
 		if target then
 			source:SetAttribute("ObitoChannelUntil",now+1)
 			task.delay(1,function()
@@ -406,7 +414,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="ObitoChains" or id=="ObitoShuriken" then
 		local chains=id=="ObitoChains"
 		local shots=if not chains then 6 elseif target then 1 else 10
-		pose(source,"KakashiKunai")
+		pose(source,"Throw")
 		local duration=if chains and target then 2.2 elseif chains then 3 else .9
 		Field.root(source,duration)
 		source:SetAttribute("ObitoChannelUntil",now+duration)

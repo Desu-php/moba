@@ -3,6 +3,7 @@ local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
 local UserInput=game:GetService("UserInputService")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Heroes=require(Shared.Config.HeroConfig).Heroes
 local Items=require(Shared.Config.ItemConfig)
 local Combat=require(Shared.Config.CombatConfig)
 local BasicRules=require(Shared.Combat.BasicAttackRules)
@@ -25,7 +26,14 @@ function HUD.Start()
  local panel=View.frame(gui,"Abilities",UDim2.fromOffset(Layout.ConsoleWidth,Layout.ConsoleHeight),UDim2.fromScale(.5,1)); panel.AnchorPoint=Vector2.new(.5,1)
  View.border(panel,View.Gold); local scale=Instance.new("UIScale"); scale.Parent=panel
  local portrait=View.portrait(panel,UDim2.fromOffset(108,132),UDim2.fromOffset(4,25))
- local hero=View.label(panel,"HeroName",UDim2.fromOffset(108,22),UDim2.fromOffset(4,2),13); hero.Text="NARUTO"
+ local hero=View.label(panel,"HeroName",UDim2.fromOffset(108,22),UDim2.fromOffset(4,2),13)
+ local function updateHeroName()
+  local heroId=player:GetAttribute("HeroId")
+  local selected=if typeof(heroId)=="string" then Heroes[heroId] else nil
+  hero.Text=if selected then selected.HUDName else "—"
+ end
+ player:GetAttributeChangedSignal("HeroId"):Connect(updateHeroName)
+ updateHeroName()
  local level=View.label(panel,"Level",UDim2.fromOffset(30,26),UDim2.fromOffset(82,130),17); level.BackgroundTransparency=0; level.BackgroundColor3=View.Background; level.TextColor3=View.Gold
  local xpTrack=View.frame(panel,"XP",UDim2.fromOffset(108,4),UDim2.fromOffset(4,159)); xpTrack.BackgroundColor3=View.Card
  local xpFill=View.frame(xpTrack,"Fill",UDim2.fromScale(0,1),UDim2.new()); xpFill.BackgroundColor3=View.Gold
@@ -79,7 +87,6 @@ function HUD.Start()
   local rawAttack=profile.Damage*number("AttackDamageMultiplier")+number("AttackDamageBonus")
   local attacksPerSecond, minPower, maxPower = BasicRules.summary(profile, BasicRules.speed(profile,number("Agility")))
   stats.Text="STR  "..shown("Strength","%.1f").."\nAGI  "..shown("Agility","%.1f").."\nINT   "..shown("Intelligence","%.1f")..string.format("\nАтака %s · %.2f/с",if profile.DamageDice>0 then string.format("%.0f–%.0f",(rawAttack+profile.DamageDice)*minPower,(rawAttack+profile.DamageDice*profile.DamageSides)*maxPower) else string.format("%.1f",rawAttack),attacksPerSecond).."\nБроня  "..shown("Defense","%.1f").."\nСкор.  "..shown("WalkSpeed","%.1f")
-  hero.Text=if player:GetAttribute("HeroId")=="Sasuke" then "SASUKE" elseif player:GetAttribute("HeroId")=="Nagato" then "NAGATO" elseif player:GetAttribute("HeroId")=="Kakashi" then "KAKASHI" else "NARUTO"
   statsText.Text=hero.Text.."  •  Уровень "..shown("Level","%d").."\nXP "..shown("CurrentXP","%d").." / "..shown("XPToNextLevel","%d").."\n\n"..stats.Text.."\n\nМножитель M1  "..shown("AttackDamageMultiplier","x%.2f").."\nБонус M1  "..shown("AttackDamageBonus","+%.0f").."\nРеген. маны  "..shown("ManaRegen","%.2f/с")
   local sasuke=player:GetAttribute("HeroId")=="Sasuke"
   statsText.Text..=string.format("\nРеген. здоровья  %.2f/с\n\n1 силы → +%d здоровья\n1 ловкости → +%d%% скорости атаки\n1 интеллекта → +%d маны\nИнтервал атаки: %.2f с",number("HealthRegen"),if sasuke then SasukeStats.Progression.HealthPerStrength else NarutoStats.Progression.HealthPerStrength,profile.AttackSpeedPerAgility*100,if sasuke then SasukeStats.Progression.NativeMana.ManaPerIntelligence else NarutoStats.Progression.NativeMana.ManaPerIntelligence,1/math.max(.01,attacksPerSecond))

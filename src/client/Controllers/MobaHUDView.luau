@@ -92,6 +92,13 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
   part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
   part.LocalTransparencyModifier=0;part.CFrame=frame;part.Parent=copy;return part
  end
+ if hero=="Obito" then
+  headY=2.15
+  for _,piece in costume:GetDescendants() do
+   local frame=piece:GetAttribute("PortraitFrame")
+   if piece:IsA("BasePart") and typeof(frame)=="CFrame" and frame.Y>0.6 then visualClone(piece,frame) end
+  end
+ else
   for name,frame in frames do
    local original=source:FindFirstChild(name)
    if original and original:IsA("BasePart") then visualClone(original,frame) end
@@ -107,6 +114,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
    local humanoid=sourceHumanoid:Clone();humanoid:ClearAllChildren();humanoid.AutomaticScalingEnabled=false
    humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None;humanoid.Parent=copy
   end
+ end
  local world=Instance.new("WorldModel");copy.Parent=world
  local camera=Instance.new("Camera");camera.FieldOfView=35
  camera.CFrame=CFrame.lookAt(Vector3.new(0,headY+.3,-4.8),Vector3.new(0,headY-.25,0))

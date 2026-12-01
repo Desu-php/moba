@@ -1,0 +1,4040 @@
+<?xml version='1.0' encoding='utf-8'?>
+<roblox version="4">
+  <Item class="Folder">
+    <Properties>
+      <string name="Name">ObitoWarRig</string>
+    </Properties>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_0_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.0</X>
+          <Y>0.261434</Y>
+          <Z>0.05031</Z>
+          <R00>0.8984</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>0.8984</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.8984</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>1.23</X>
+          <Y>1.48</Y>
+          <Z>0.79</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_1_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.0</X>
+          <Y>1.115307</Y>
+          <Z>0.09967</Z>
+          <R00>0.9967</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>0.9967</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>1.33</X>
+          <Y>1.28</Y>
+          <Z>0.8</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_2_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.567285</X>
+          <Y>1.371688</Y>
+          <Z>0.10864</Z>
+          <R00>0.8183</R00>
+          <R01>-0.569</R01>
+          <R02>0.0</R02>
+          <R10>0.569</R10>
+          <R11>0.8183</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.46</X>
+          <Y>0.55</Y>
+          <Z>0.61</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_3_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>1.069428</X>
+          <Y>1.442866</Y>
+          <Z>0.123591</Z>
+          <R00>0.1781</R00>
+          <R01>-0.9807</R01>
+          <R02>0.0</R02>
+          <R10>0.9807</R10>
+          <R11>0.1781</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.48</X>
+          <Y>1.22</Y>
+          <Z>0.61</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_28_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>1.682157</X>
+          <Y>1.451723</Y>
+          <Z>0.113624</Z>
+          <R00>0.092</R00>
+          <R01>-0.9925</R01>
+          <R02>0.0</R02>
+          <R10>0.9925</R10>
+          <R11>0.092</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.46</X>
+          <Y>1.07</Y>
+          <Z>0.63</Z>
+        </Vector3>
+      </Properties>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Cuff</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281873224</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>2.108291</X>
+            <Y>1.432243</Y>
+            <Z>0.113624</Z>
+            <R00>-0.9925</R00>
+            <R01>-0.092</R01>
+            <R02>0.0</R02>
+            <R10>0.092</R10>
+            <R11>-0.9925</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.0</R21>
+            <R22>0.9967</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.075</X>
+            <Y>0.45</Y>
+            <Z>0.61</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_4_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4290089348</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>2.259647</X>
+          <Y>1.418213</Y>
+          <Z>0.103657</Z>
+          <R00>0.092</R00>
+          <R01>-0.9925</R01>
+          <R02>0.0</R02>
+          <R10>0.9925</R10>
+          <R11>0.092</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.25</X>
+          <Y>0.48</Y>
+          <Z>0.31</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_10_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4279965731</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.329064</X>
+          <Y>-0.65</Y>
+          <Z>0.039243</Z>
+          <R00>0.9402</R00>
+          <R01>0.0</R01>
+          <R02>0.3407</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>-0.3407</R20>
+          <R21>0.0</R21>
+          <R22>0.9402</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.62</X>
+          <Y>1.52</Y>
+          <Z>0.63</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_11_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4291610560</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.345279</X>
+          <Y>-1.99</Y>
+          <Z>0.05464</Z>
+          <R00>0.9402</R00>
+          <R01>0.0</R01>
+          <R02>0.3407</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>-0.3407</R20>
+          <R21>0.0</R21>
+          <R22>0.9402</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.43</X>
+          <Y>1.25</Y>
+          <Z>0.45</Z>
+        </Vector3>
+      </Properties>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">WrapSeam</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4288913310</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.345279</X>
+            <Y>-2.311</Y>
+            <Z>0.05464</Z>
+            <R00>0.0</R00>
+            <R01>-0.9402</R01>
+            <R02>0.3407</R02>
+            <R10>1.0</R10>
+            <R11>0.0</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.3407</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.018</X>
+            <Y>0.38</Y>
+            <Z>0.41</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">WrapSeam</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4288913310</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.345279</X>
+            <Y>-2.181</Y>
+            <Z>0.05464</Z>
+            <R00>0.0</R00>
+            <R01>-0.9402</R01>
+            <R02>0.3407</R02>
+            <R10>1.0</R10>
+            <R11>0.0</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.3407</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.018</X>
+            <Y>0.38</Y>
+            <Z>0.41</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">WrapSeam</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4288913310</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.345279</X>
+            <Y>-2.051</Y>
+            <Z>0.05464</Z>
+            <R00>0.0</R00>
+            <R01>-0.9402</R01>
+            <R02>0.3407</R02>
+            <R10>1.0</R10>
+            <R11>0.0</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.3407</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.018</X>
+            <Y>0.38</Y>
+            <Z>0.41</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">WrapSeam</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4288913310</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.345279</X>
+            <Y>-1.921</Y>
+            <Z>0.05464</Z>
+            <R00>0.0</R00>
+            <R01>-0.9402</R01>
+            <R02>0.3407</R02>
+            <R10>1.0</R10>
+            <R11>0.0</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.3407</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.018</X>
+            <Y>0.38</Y>
+            <Z>0.41</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_12_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4280821035</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.32143</X>
+          <Y>-2.59</Y>
+          <Z>-0.011174</Z>
+          <R00>0.9402</R00>
+          <R01>0.0</R01>
+          <R02>0.3407</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>-0.3407</R20>
+          <R21>0.0</R21>
+          <R22>0.9402</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.46</X>
+          <Y>0.42</Y>
+          <Z>0.59</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_13_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4290089348</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.259286</X>
+          <Y>-2.73</Y>
+          <Z>-0.212023</Z>
+          <R00>0.9402</R00>
+          <R01>0.0</R01>
+          <R02>0.3407</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>-0.3407</R20>
+          <R21>0.0</R21>
+          <R22>0.9402</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.42</X>
+          <Y>0.18</Y>
+          <Z>0.39</Z>
+        </Vector3>
+      </Properties>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Outsole</string>
+          <token name="shape">1</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4280821035</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.291652</X>
+            <Y>-2.82</Y>
+            <Z>-0.122704</Z>
+            <R00>0.9402</R00>
+            <R01>0.0</R01>
+            <R02>0.3407</R02>
+            <R10>0.0</R10>
+            <R11>1.0</R11>
+            <R12>0.0</R12>
+            <R20>-0.3407</R20>
+            <R21>0.0</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.44</X>
+            <Y>0.085</Y>
+            <Z>0.65</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">SandalStrap</string>
+          <token name="shape">1</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4280821035</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.283134</X>
+            <Y>-2.676</Y>
+            <Z>-0.146209</Z>
+            <R00>0.9402</R00>
+            <R01>0.0</R01>
+            <R02>0.3407</R02>
+            <R10>0.0</R10>
+            <R11>1.0</R11>
+            <R12>0.0</R12>
+            <R20>-0.3407</R20>
+            <R21>0.0</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.425</X>
+            <Y>0.07</Y>
+            <Z>0.115</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_5_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-0.526317</X>
+          <Y>1.430606</Y>
+          <Z>0.09967</Z>
+          <R00>0.8183</R00>
+          <R01>0.569</R01>
+          <R02>0.0</R02>
+          <R10>-0.569</R10>
+          <R11>0.8183</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.46</X>
+          <Y>0.55</Y>
+          <Z>0.61</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_6_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-0.98901</X>
+          <Y>1.45747</Y>
+          <Z>0.109637</Z>
+          <R00>0.1781</R00>
+          <R01>0.9807</R01>
+          <R02>0.0</R02>
+          <R10>-0.9807</R10>
+          <R11>0.1781</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.48</X>
+          <Y>1.22</Y>
+          <Z>0.61</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_7_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-1.600772</X>
+          <Y>1.459267</Y>
+          <Z>0.09967</Z>
+          <R00>0.092</R00>
+          <R01>0.9925</R01>
+          <R02>0.0</R02>
+          <R10>-0.9925</R10>
+          <R11>0.092</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.46</X>
+          <Y>1.07</Y>
+          <Z>0.63</Z>
+        </Vector3>
+      </Properties>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Cuff</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281873224</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-2.026906</X>
+            <Y>1.439787</Y>
+            <Z>0.09967</Z>
+            <R00>0.9925</R00>
+            <R01>-0.092</R01>
+            <R02>0.0</R02>
+            <R10>0.092</R10>
+            <R11>0.9925</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.0</R21>
+            <R22>0.9967</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.075</X>
+            <Y>0.45</Y>
+            <Z>0.61</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_8_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4279965731</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-2.178262</X>
+          <Y>1.425757</Y>
+          <Z>0.089703</Z>
+          <R00>0.092</R00>
+          <R01>0.9925</R01>
+          <R02>0.0</R02>
+          <R10>-0.9925</R10>
+          <R11>0.092</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.25</X>
+          <Y>0.48</Y>
+          <Z>0.31</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_9_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4279965731</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-2.374922</X>
+          <Y>1.387507</Y>
+          <Z>0.089703</Z>
+          <R00>0.092</R00>
+          <R01>0.9925</R01>
+          <R02>0.0</R02>
+          <R10>-0.9925</R10>
+          <R11>0.092</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.19</X>
+          <Y>0.23</Y>
+          <Z>0.24</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_14_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4279965731</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-0.329064</X>
+          <Y>-0.65</Y>
+          <Z>0.039243</Z>
+          <R00>0.9402</R00>
+          <R01>0.0</R01>
+          <R02>-0.3407</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.3407</R20>
+          <R21>0.0</R21>
+          <R22>0.9402</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.62</X>
+          <Y>1.52</Y>
+          <Z>0.63</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_15_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4291610560</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-0.345279</X>
+          <Y>-1.99</Y>
+          <Z>0.05464</Z>
+          <R00>0.9402</R00>
+          <R01>0.0</R01>
+          <R02>-0.3407</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.3407</R20>
+          <R21>0.0</R21>
+          <R22>0.9402</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.43</X>
+          <Y>1.25</Y>
+          <Z>0.45</Z>
+        </Vector3>
+      </Properties>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">WrapSeam</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4288913310</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.345279</X>
+            <Y>-2.311</Y>
+            <Z>0.05464</Z>
+            <R00>0.0</R00>
+            <R01>-0.9402</R01>
+            <R02>-0.3407</R02>
+            <R10>1.0</R10>
+            <R11>0.0</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>-0.3407</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.018</X>
+            <Y>0.38</Y>
+            <Z>0.41</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">WrapSeam</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4288913310</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.345279</X>
+            <Y>-2.181</Y>
+            <Z>0.05464</Z>
+            <R00>0.0</R00>
+            <R01>-0.9402</R01>
+            <R02>-0.3407</R02>
+            <R10>1.0</R10>
+            <R11>0.0</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>-0.3407</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.018</X>
+            <Y>0.38</Y>
+            <Z>0.41</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">WrapSeam</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4288913310</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.345279</X>
+            <Y>-2.051</Y>
+            <Z>0.05464</Z>
+            <R00>0.0</R00>
+            <R01>-0.9402</R01>
+            <R02>-0.3407</R02>
+            <R10>1.0</R10>
+            <R11>0.0</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>-0.3407</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.018</X>
+            <Y>0.38</Y>
+            <Z>0.41</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">WrapSeam</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4288913310</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.345279</X>
+            <Y>-1.921</Y>
+            <Z>0.05464</Z>
+            <R00>0.0</R00>
+            <R01>-0.9402</R01>
+            <R02>-0.3407</R02>
+            <R10>1.0</R10>
+            <R11>0.0</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>-0.3407</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.018</X>
+            <Y>0.38</Y>
+            <Z>0.41</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_16_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4280821035</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-0.32143</X>
+          <Y>-2.59</Y>
+          <Z>-0.011174</Z>
+          <R00>0.9402</R00>
+          <R01>0.0</R01>
+          <R02>-0.3407</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.3407</R20>
+          <R21>0.0</R21>
+          <R22>0.9402</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.46</X>
+          <Y>0.42</Y>
+          <Z>0.59</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_17_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4290089348</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-0.259286</X>
+          <Y>-2.73</Y>
+          <Z>-0.212023</Z>
+          <R00>0.9402</R00>
+          <R01>0.0</R01>
+          <R02>-0.3407</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.3407</R20>
+          <R21>0.0</R21>
+          <R22>0.9402</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.42</X>
+          <Y>0.18</Y>
+          <Z>0.39</Z>
+        </Vector3>
+      </Properties>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Outsole</string>
+          <token name="shape">1</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4280821035</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.291652</X>
+            <Y>-2.82</Y>
+            <Z>-0.122704</Z>
+            <R00>0.9402</R00>
+            <R01>0.0</R01>
+            <R02>-0.3407</R02>
+            <R10>0.0</R10>
+            <R11>1.0</R11>
+            <R12>0.0</R12>
+            <R20>0.3407</R20>
+            <R21>0.0</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.44</X>
+            <Y>0.085</Y>
+            <Z>0.65</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">SandalStrap</string>
+          <token name="shape">1</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4280821035</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.283134</X>
+            <Y>-2.676</Y>
+            <Z>-0.146209</Z>
+            <R00>0.9402</R00>
+            <R01>0.0</R01>
+            <R02>-0.3407</R02>
+            <R10>0.0</R10>
+            <R11>1.0</R11>
+            <R12>0.0</R12>
+            <R20>0.3407</R20>
+            <R21>0.0</R21>
+            <R22>0.9402</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.425</X>
+            <Y>0.07</Y>
+            <Z>0.115</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_18_0</string>
+        <token name="shape">1</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.53</X>
+          <Y>-0.66</Y>
+          <Z>0.25</Z>
+          <R00>1.0</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.57</X>
+          <Y>1.27</Y>
+          <Z>0.56</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_19_0</string>
+        <token name="shape">1</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.34</X>
+          <Y>-0.65</Y>
+          <Z>-0.1</Z>
+          <R00>1.0</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.78</X>
+          <Y>1.26</Y>
+          <Z>0.4</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_20_0</string>
+        <token name="shape">1</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.0</X>
+          <Y>-0.66</Y>
+          <Z>0.39</Z>
+          <R00>1.0</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>1.24</X>
+          <Y>1.25</Y>
+          <Z>0.42</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_21_0</string>
+        <token name="shape">1</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-0.34</X>
+          <Y>-0.65</Y>
+          <Z>-0.1</Z>
+          <R00>1.0</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.78</X>
+          <Y>1.26</Y>
+          <Z>0.4</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_22_0</string>
+        <token name="shape">1</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-0.53</X>
+          <Y>-0.66</Y>
+          <Z>0.25</Z>
+          <R00>1.0</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.57</X>
+          <Y>1.27</Y>
+          <Z>0.56</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_23_0</string>
+        <token name="shape">1</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.58</X>
+          <Y>-1.4</Y>
+          <Z>0.26</Z>
+          <R00>1.0</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.58</X>
+          <Y>1</Y>
+          <Z>0.6</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_24_0</string>
+        <token name="shape">1</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.42</X>
+          <Y>-1.4</Y>
+          <Z>-0.12</Z>
+          <R00>1.0</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.87</X>
+          <Y>1</Y>
+          <Z>0.38</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_25_0</string>
+        <token name="shape">1</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-0.58</X>
+          <Y>-1.4</Y>
+          <Z>0.26</Z>
+          <R00>1.0</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.58</X>
+          <Y>1</Y>
+          <Z>0.6</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_26_0</string>
+        <token name="shape">1</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>-0.42</X>
+          <Y>-1.4</Y>
+          <Z>-0.12</Z>
+          <R00>1.0</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.87</X>
+          <Y>1</Y>
+          <Z>0.38</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_27_0</string>
+        <token name="shape">1</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281084222</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.0</X>
+          <Y>-1.4</Y>
+          <Z>0.42</Z>
+          <R00>1.0</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>1.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>1.44</X>
+          <Y>1</Y>
+          <Z>0.44</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_33_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4281873224</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.0</X>
+          <Y>1.623624</Y>
+          <Z>0.119604</Z>
+          <R00>0.9967</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>0.9967</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.99</X>
+          <Y>0.56</Y>
+          <Z>0.79</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_34_0</string>
+        <token name="shape">2</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4291346882</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.0</X>
+          <Y>0.1</Y>
+          <Z>0.09</Z>
+          <R00>0.0</R00>
+          <R01>-1.0</R01>
+          <R02>0.0</R02>
+          <R10>1.0</R10>
+          <R11>0.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.18</X>
+          <Y>1.25</Y>
+          <Z>0.86</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_35_0</string>
+        <token name="shape">2</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4285687671</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.0</X>
+          <Y>-0.044</Y>
+          <Z>0.09</Z>
+          <R00>0.0</R00>
+          <R01>-1.0</R01>
+          <R02>0.0</R02>
+          <R10>1.0</R10>
+          <R11>0.0</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>1.0</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.13</X>
+          <Y>1.25</Y>
+          <Z>0.86</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part">
+      <Properties>
+        <string name="Name">Bone_29_0</string>
+        <token name="shape">0</token>
+        <token name="Material">272</token>
+        <Color3uint8 name="Color3uint8">4292992981</Color3uint8>
+        <bool name="Anchored">false</bool>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CanQuery">false</bool>
+        <bool name="Massless">true</bool>
+        <CoordinateFrame name="CFrame">
+          <X>0.0</X>
+          <Y>2.121974</Y>
+          <Z>0.119604</Z>
+          <R00>0.9967</R00>
+          <R01>0.0</R01>
+          <R02>0.0</R02>
+          <R10>0.0</R10>
+          <R11>0.9967</R11>
+          <R12>0.0</R12>
+          <R20>0.0</R20>
+          <R21>0.0</R21>
+          <R22>0.9967</R22>
+        </CoordinateFrame>
+        <Vector3 name="size">
+          <X>0.78</X>
+          <Y>1.01</Y>
+          <Z>0.69</Z>
+        </Vector3>
+      </Properties>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.102871</X>
+            <Y>2.260105</Y>
+            <Z>-0.206113</Z>
+            <R00>-0.1282957</R00>
+            <R01>-0.9881731</R01>
+            <R02>0.0215651</R02>
+            <R10>0.9745023</R10>
+            <R11>-0.1300955</R11>
+            <R12>-0.163803</R12>
+            <R20>0.1652164</R20>
+            <R21>0.0</R21>
+            <R22>0.9829112</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027795</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.09586</X>
+            <Y>2.286268</Y>
+            <Z>-0.201982</Z>
+            <R00>-0.3780239</R00>
+            <R01>-0.9208307</R01>
+            <R02>0.0507894</R02>
+            <R10>0.9126305</R10>
+            <R11>-0.3814206</R11>
+            <R12>-0.1226164</R12>
+            <R20>0.132719</R20>
+            <R21>0.0</R21>
+            <R22>0.9878241</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027657</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.082317</X>
+            <Y>2.309726</Y>
+            <Z>-0.198813</Z>
+            <R00>-0.603882</R00>
+            <R01>-0.7907353</R01>
+            <R02>0.0589499</R02>
+            <R10>0.7869944</R10>
+            <R11>-0.6067525</R11>
+            <R12>-0.076825</R12>
+            <R20>0.0968357</R20>
+            <R21>0.0</R21>
+            <R22>0.9919847</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027541</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.063164</X>
+            <Y>2.328879</Y>
+            <Z>-0.196613</Z>
+            <R00>-0.7891462</R00>
+            <R01>-0.6067525</R01>
+            <R02>0.0501057</R02>
+            <R10>0.6055332</R10>
+            <R11>-0.7907353</R11>
+            <R12>-0.0384474</R12>
+            <R20>0.0631568</R20>
+            <R21>0.0</R21>
+            <R22>0.994697</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027466</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.039707</X>
+            <Y>2.342422</Y>
+            <Z>-0.19527</Z>
+            <R00>-0.9202751</R00>
+            <R01>-0.3814206</R01>
+            <R02>0.0319839</R02>
+            <R10>0.3811904</R10>
+            <R11>-0.9208307</R11>
+            <R12>-0.0132482</R12>
+            <R20>0.0346192</R20>
+            <R21>0.0</R21>
+            <R22>0.9960986</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027427</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.013543</X>
+            <Y>2.349432</Y>
+            <Z>-0.194646</Z>
+            <R00>-0.988114</R00>
+            <R01>-0.1300955</R01>
+            <R02>0.0108048</R02>
+            <R10>0.1300877</R10>
+            <R11>-0.9881731</R11>
+            <R12>-0.0014225</R12>
+            <R20>0.010898</R20>
+            <R21>0.0</R21>
+            <R22>0.9966404</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027412</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.013543</X>
+            <Y>2.349432</Y>
+            <Z>-0.194646</Z>
+            <R00>-0.988114</R00>
+            <R01>0.1300955</R01>
+            <R02>-0.0108048</R02>
+            <R10>-0.1300877</R10>
+            <R11>-0.9881731</R11>
+            <R12>-0.0014225</R12>
+            <R20>-0.010898</R20>
+            <R21>0.0</R21>
+            <R22>0.9966404</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027412</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.039707</X>
+            <Y>2.342422</Y>
+            <Z>-0.19527</Z>
+            <R00>-0.9202751</R00>
+            <R01>0.3814206</R01>
+            <R02>-0.0319839</R02>
+            <R10>-0.3811904</R10>
+            <R11>-0.9208307</R11>
+            <R12>-0.0132482</R12>
+            <R20>-0.0346192</R20>
+            <R21>0.0</R21>
+            <R22>0.9960986</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027427</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.063164</X>
+            <Y>2.328879</Y>
+            <Z>-0.196613</Z>
+            <R00>-0.7891462</R00>
+            <R01>0.6067525</R01>
+            <R02>-0.0501057</R02>
+            <R10>-0.6055332</R10>
+            <R11>-0.7907353</R11>
+            <R12>-0.0384474</R12>
+            <R20>-0.0631568</R20>
+            <R21>0.0</R21>
+            <R22>0.994697</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027466</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.082317</X>
+            <Y>2.309726</Y>
+            <Z>-0.198813</Z>
+            <R00>-0.603882</R00>
+            <R01>0.7907353</R01>
+            <R02>-0.0589499</R02>
+            <R10>-0.7869944</R10>
+            <R11>-0.6067525</R11>
+            <R12>-0.076825</R12>
+            <R20>-0.0968357</R20>
+            <R21>0.0</R21>
+            <R22>0.9919847</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027541</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.09586</X>
+            <Y>2.286268</Y>
+            <Z>-0.201982</Z>
+            <R00>-0.3780239</R00>
+            <R01>0.9208307</R01>
+            <R02>-0.0507894</R02>
+            <R10>-0.9126305</R10>
+            <R11>-0.3814206</R11>
+            <R12>-0.1226164</R12>
+            <R20>-0.132719</R20>
+            <R21>0.0</R21>
+            <R22>0.9878241</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027657</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.102871</X>
+            <Y>2.260105</Y>
+            <Z>-0.206113</Z>
+            <R00>-0.1282957</R00>
+            <R01>0.9881731</R01>
+            <R02>-0.0215651</R02>
+            <R10>-0.9745023</R10>
+            <R11>-0.1300955</R11>
+            <R12>-0.163803</R12>
+            <R20>-0.1652164</R20>
+            <R21>0.0</R21>
+            <R22>0.9829112</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027795</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.102871</X>
+            <Y>2.233019</Y>
+            <Z>-0.21103</Z>
+            <R00>0.1277663</R00>
+            <R01>0.9881731</R01>
+            <R02>0.0245073</R02>
+            <R10>-0.9704812</R10>
+            <R11>0.1300955</R11>
+            <R12>-0.1861514</R12>
+            <R20>-0.1877577</R20>
+            <R21>0.0</R21>
+            <R22>0.9788554</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.02791</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.09586</X>
+            <Y>2.206855</Y>
+            <Z>-0.21637</Z>
+            <R00>0.3740778</R00>
+            <R01>0.9208307</R01>
+            <R02>0.0744813</R02>
+            <R10>-0.9031037</R10>
+            <R11>0.3814206</R11>
+            <R12>-0.1798137</R12>
+            <R20>-0.1946289</R20>
+            <R21>0.0</R21>
+            <R22>0.9775124</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027949</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.082317</X>
+            <Y>2.183398</Y>
+            <Z>-0.221629</Z>
+            <R00>0.5965308</R00>
+            <R01>0.7907353</R01>
+            <R02>0.1109038</R02>
+            <R10>-0.777414</R10>
+            <R11>0.6067525</R11>
+            <R12>-0.1445327</R12>
+            <R20>-0.1821794</R20>
+            <R21>0.0</R21>
+            <R22>0.9799089</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.02788</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.063164</X>
+            <Y>2.164245</Y>
+            <Z>-0.22624</Z>
+            <R00>0.7818013</R00>
+            <R01>0.6067525</R01>
+            <R02>0.1185285</R02>
+            <R10>-0.5998972</R10>
+            <R11>0.7907353</R11>
+            <R12>-0.0909501</R12>
+            <R20>-0.1494019</R20>
+            <R21>0.0</R21>
+            <R22>0.985439</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027724</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.039707</X>
+            <Y>2.150702</Y>
+            <Z>-0.229665</Z>
+            <R00>0.9163381</R00>
+            <R01>0.3814206</R01>
+            <R02>0.0908505</R02>
+            <R10>-0.3795596</R10>
+            <R11>0.9208307</R11>
+            <R12>-0.0376315</R12>
+            <R20>-0.0983358</R20>
+            <R21>0.0</R21>
+            <R22>0.9918372</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027545</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.013543</X>
+            <Y>2.143691</Y>
+            <Z>-0.23149</Z>
+            <R00>0.9875862</R00>
+            <R01>0.1300955</R01>
+            <R02>0.0340509</R02>
+            <R10>-0.1300182</R10>
+            <R11>0.9881731</R11>
+            <R12>-0.0044829</R12>
+            <R20>-0.0343447</R20>
+            <R21>0.0</R21>
+            <R22>0.9961081</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027427</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.013543</X>
+            <Y>2.143691</Y>
+            <Z>-0.23149</Z>
+            <R00>0.9875862</R00>
+            <R01>-0.1300955</R01>
+            <R02>-0.0340509</R02>
+            <R10>0.1300182</R10>
+            <R11>0.9881731</R11>
+            <R12>-0.0044829</R12>
+            <R20>0.0343447</R20>
+            <R21>0.0</R21>
+            <R22>0.9961081</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027427</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.039707</X>
+            <Y>2.150702</Y>
+            <Z>-0.229665</Z>
+            <R00>0.9163381</R00>
+            <R01>-0.3814206</R01>
+            <R02>-0.0908505</R02>
+            <R10>0.3795596</R10>
+            <R11>0.9208307</R11>
+            <R12>-0.0376315</R12>
+            <R20>0.0983358</R20>
+            <R21>0.0</R21>
+            <R22>0.9918372</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027545</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.063164</X>
+            <Y>2.164245</Y>
+            <Z>-0.22624</Z>
+            <R00>0.7818013</R00>
+            <R01>-0.6067525</R01>
+            <R02>-0.1185285</R02>
+            <R10>0.5998972</R10>
+            <R11>0.7907353</R11>
+            <R12>-0.0909501</R12>
+            <R20>0.1494019</R20>
+            <R21>0.0</R21>
+            <R22>0.985439</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027724</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.082317</X>
+            <Y>2.183398</Y>
+            <Z>-0.221629</Z>
+            <R00>0.5965308</R00>
+            <R01>-0.7907353</R01>
+            <R02>-0.1109038</R02>
+            <R10>0.777414</R10>
+            <R11>0.6067525</R11>
+            <R12>-0.1445327</R12>
+            <R20>0.1821794</R20>
+            <R21>0.0</R21>
+            <R22>0.9799089</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.02788</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.09586</X>
+            <Y>2.206855</Y>
+            <Z>-0.21637</Z>
+            <R00>0.3740778</R00>
+            <R01>-0.9208307</R01>
+            <R02>-0.0744813</R02>
+            <R10>0.9031037</R10>
+            <R11>0.3814206</R11>
+            <R12>-0.1798137</R12>
+            <R20>0.1946289</R20>
+            <R21>0.0</R21>
+            <R22>0.9775124</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.027949</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.102871</X>
+            <Y>2.233019</Y>
+            <Z>-0.21103</Z>
+            <R00>0.1277663</R00>
+            <R01>-0.9881731</R01>
+            <R02>-0.0245073</R02>
+            <R10>0.9704812</R10>
+            <R11>0.1300955</R11>
+            <R12>-0.1861514</R12>
+            <R20>0.1877577</R20>
+            <R21>0.0</R21>
+            <R22>0.9788554</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.02791</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.206721</X>
+            <Y>2.273777</Y>
+            <Z>-0.159781</Z>
+            <R00>-0.1280152</R00>
+            <R01>-0.9881731</R01>
+            <R02>0.023172</R02>
+            <R10>0.9723719</R10>
+            <R11>-0.1300955</R11>
+            <R12>-0.1760086</R12>
+            <R20>0.1775274</R20>
+            <R21>0.0</R21>
+            <R22>0.9807624</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055977</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.192633</X>
+            <Y>2.326353</Y>
+            <Z>-0.151639</Z>
+            <R00>-0.3788964</R00>
+            <R01>-0.9208307</R01>
+            <R02>0.0438081</R02>
+            <R10>0.9147369</R10>
+            <R11>-0.3814206</R11>
+            <R12>-0.1057622</R12>
+            <R20>0.1144762</R20>
+            <R21>0.0</R21>
+            <R22>0.9901041</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055449</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.165418</X>
+            <Y>2.373491</Y>
+            <Z>-0.146944</Z>
+            <R00>-0.6058232</R00>
+            <R01>-0.7907353</R01>
+            <R02>0.0335691</R02>
+            <R10>0.7895241</R10>
+            <R11>-0.6067525</R11>
+            <R12>-0.0437481</R12>
+            <R20>0.0551432</R20>
+            <R21>0.0</R21>
+            <R22>0.9951734</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055167</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.12693</X>
+            <Y>2.41198</Y>
+            <Z>-0.145039</Z>
+            <R00>-0.7906578</R00>
+            <R01>-0.6067525</R01>
+            <R02>0.011072</R02>
+            <R10>0.606693</R10>
+            <R11>-0.7907353</R11>
+            <R12>-0.0084958</R12>
+            <R20>0.0139559</R20>
+            <R21>0.0</R21>
+            <R22>0.9966023</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055087</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.079791</X>
+            <Y>2.439195</Y>
+            <Z>-0.144764</Z>
+            <R00>-0.9208233</R00>
+            <R01>-0.3814206</R01>
+            <R02>-0.0036986</R02>
+            <R10>0.3814175</R10>
+            <R11>-0.9208307</R11>
+            <R12>0.001532</R12>
+            <R20>-0.0040033</R20>
+            <R21>0.0</R21>
+            <R22>0.996692</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055082</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.027215</X>
+            <Y>2.453283</Y>
+            <Z>-0.144974</Z>
+            <R00>-0.9881666</R00>
+            <R01>-0.1300955</R01>
+            <R02>-0.0035891</R02>
+            <R10>0.1300946</R10>
+            <R11>-0.9881731</R11>
+            <R12>0.0004725</R12>
+            <R20>-0.00362</R20>
+            <R21>0.0</R21>
+            <R22>0.9966934</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055082</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.027215</X>
+            <Y>2.453283</Y>
+            <Z>-0.144974</Z>
+            <R00>-0.9881666</R00>
+            <R01>0.1300955</R01>
+            <R02>0.0035891</R02>
+            <R10>-0.1300946</R10>
+            <R11>-0.9881731</R11>
+            <R12>0.0004725</R12>
+            <R20>0.00362</R20>
+            <R21>0.0</R21>
+            <R22>0.9966934</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055082</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.079791</X>
+            <Y>2.439195</Y>
+            <Z>-0.144764</Z>
+            <R00>-0.9208233</R00>
+            <R01>0.3814206</R01>
+            <R02>0.0036986</R02>
+            <R10>-0.3814175</R10>
+            <R11>-0.9208307</R11>
+            <R12>0.001532</R12>
+            <R20>0.0040033</R20>
+            <R21>0.0</R21>
+            <R22>0.996692</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055082</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.12693</X>
+            <Y>2.41198</Y>
+            <Z>-0.145039</Z>
+            <R00>-0.7906578</R00>
+            <R01>0.6067525</R01>
+            <R02>-0.011072</R02>
+            <R10>-0.606693</R10>
+            <R11>-0.7907353</R11>
+            <R12>-0.0084958</R12>
+            <R20>-0.0139559</R20>
+            <R21>0.0</R21>
+            <R22>0.9966023</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055087</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.165418</X>
+            <Y>2.373491</Y>
+            <Z>-0.146944</Z>
+            <R00>-0.6058232</R00>
+            <R01>0.7907353</R01>
+            <R02>-0.0335691</R02>
+            <R10>-0.7895241</R10>
+            <R11>-0.6067525</R11>
+            <R12>-0.0437481</R12>
+            <R20>-0.0551432</R20>
+            <R21>0.0</R21>
+            <R22>0.9951734</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055167</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.192633</X>
+            <Y>2.326353</Y>
+            <Z>-0.151639</Z>
+            <R00>-0.3788964</R00>
+            <R01>0.9208307</R01>
+            <R02>-0.0438081</R02>
+            <R10>-0.9147369</R10>
+            <R11>-0.3814206</R11>
+            <R12>-0.1057622</R12>
+            <R20>-0.1144762</R20>
+            <R21>0.0</R21>
+            <R22>0.9901041</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055449</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.206721</X>
+            <Y>2.273777</Y>
+            <Z>-0.159781</Z>
+            <R00>-0.1280152</R00>
+            <R01>0.9881731</R01>
+            <R02>-0.023172</R02>
+            <R10>-0.9723719</R10>
+            <R11>-0.1300955</R11>
+            <R12>-0.1760086</R12>
+            <R20>-0.1775274</R20>
+            <R21>0.0</R21>
+            <R22>0.9807624</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055977</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.206721</X>
+            <Y>2.219346</Y>
+            <Z>-0.171173</Z>
+            <R00>0.126674</R00>
+            <R01>0.9881731</R01>
+            <R02>0.0296398</R02>
+            <R10>-0.9621848</R10>
+            <R11>0.1300955</R11>
+            <R12>-0.2251364</R12>
+            <R20>-0.2270791</R20>
+            <R21>0.0</R21>
+            <R22>0.9704875</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.05657</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.192633</X>
+            <Y>2.166771</Y>
+            <Z>-0.184728</Z>
+            <R00>0.3691627</R00>
+            <R01>0.9208307</R01>
+            <R02>0.0959197</R02>
+            <R10>-0.8912375</R10>
+            <R11>0.3814206</R11>
+            <R12>-0.2315706</R12>
+            <R20>-0.2506502</R20>
+            <R21>0.0</R21>
+            <R22>0.9646685</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.056911</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.165418</X>
+            <Y>2.119632</Y>
+            <Z>-0.198753</Z>
+            <R00>0.5884848</R00>
+            <R01>0.7907353</R01>
+            <R02>0.1477641</R02>
+            <R10>-0.7669283</R10>
+            <R11>0.6067525</R11>
+            <R12>-0.1925699</R12>
+            <R20>-0.2427291</R20>
+            <R21>0.0</R21>
+            <R22>0.966692</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.056792</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.12693</X>
+            <Y>2.081144</Y>
+            <Z>-0.211357</Z>
+            <R00>0.7741562</R00>
+            <R01>0.6067525</R01>
+            <R02>0.1610726</R02>
+            <R10>-0.594031</R10>
+            <R11>0.7907353</R11>
+            <R12>-0.1235954</R12>
+            <R20>-0.2030276</R20>
+            <R21>0.0</R21>
+            <R22>0.9758026</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.056262</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.079791</X>
+            <Y>2.053929</Y>
+            <Z>-0.220828</Z>
+            <R00>0.9123137</R00>
+            <R01>0.3814206</R01>
+            <R02>0.1249515</R02>
+            <R10>-0.3778927</R10>
+            <R11>0.9208307</R11>
+            <R12>-0.0517566</R12>
+            <R20>-0.1352465</R20>
+            <R21>0.0</R21>
+            <R22>0.9874813</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055596</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.027215</X>
+            <Y>2.039841</Y>
+            <Z>-0.225898</Z>
+            <R00>0.9870492</R00>
+            <R01>0.1300955</R01>
+            <R02>0.0471156</R02>
+            <R10>-0.1299475</R10>
+            <R11>0.9881731</R11>
+            <R12>-0.0062029</R12>
+            <R20>-0.0475221</R20>
+            <R21>0.0</R21>
+            <R22>0.9955664</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055145</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.027215</X>
+            <Y>2.039841</Y>
+            <Z>-0.225898</Z>
+            <R00>0.9870492</R00>
+            <R01>-0.1300955</R01>
+            <R02>-0.0471156</R02>
+            <R10>0.1299475</R10>
+            <R11>0.9881731</R11>
+            <R12>-0.0062029</R12>
+            <R20>0.0475221</R20>
+            <R21>0.0</R21>
+            <R22>0.9955664</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055145</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.079791</X>
+            <Y>2.053929</Y>
+            <Z>-0.220828</Z>
+            <R00>0.9123137</R00>
+            <R01>-0.3814206</R01>
+            <R02>-0.1249515</R02>
+            <R10>0.3778927</R10>
+            <R11>0.9208307</R11>
+            <R12>-0.0517566</R12>
+            <R20>0.1352465</R20>
+            <R21>0.0</R21>
+            <R22>0.9874813</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.055596</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.12693</X>
+            <Y>2.081144</Y>
+            <Z>-0.211357</Z>
+            <R00>0.7741562</R00>
+            <R01>-0.6067525</R01>
+            <R02>-0.1610726</R02>
+            <R10>0.594031</R10>
+            <R11>0.7907353</R11>
+            <R12>-0.1235954</R12>
+            <R20>0.2030276</R20>
+            <R21>0.0</R21>
+            <R22>0.9758026</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.056262</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.165418</X>
+            <Y>2.119632</Y>
+            <Z>-0.198753</Z>
+            <R00>0.5884848</R00>
+            <R01>-0.7907353</R01>
+            <R02>-0.1477641</R02>
+            <R10>0.7669283</R10>
+            <R11>0.6067525</R11>
+            <R12>-0.1925699</R12>
+            <R20>0.2427291</R20>
+            <R21>0.0</R21>
+            <R22>0.966692</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.056792</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.192633</X>
+            <Y>2.166771</Y>
+            <Z>-0.184728</Z>
+            <R00>0.3691627</R00>
+            <R01>-0.9208307</R01>
+            <R02>-0.0959197</R02>
+            <R10>0.8912375</R10>
+            <R11>0.3814206</R11>
+            <R12>-0.2315706</R12>
+            <R20>0.2506502</R20>
+            <R21>0.0</R21>
+            <R22>0.9646685</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.056911</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.206721</X>
+            <Y>2.219346</Y>
+            <Z>-0.171173</Z>
+            <R00>0.126674</R00>
+            <R01>-0.9881731</R01>
+            <R02>-0.0296398</R02>
+            <R10>0.9621848</R10>
+            <R11>0.1300955</R11>
+            <R12>-0.2251364</R12>
+            <R20>0.2270791</R20>
+            <R21>0.0</R21>
+            <R22>0.9704875</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.05657</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.31449</X>
+            <Y>2.287965</Y>
+            <Z>-0.052785</Z>
+            <R00>-0.1255414</R00>
+            <R01>-0.9881731</R01>
+            <R02>0.0341202</R02>
+            <R10>0.9535816</R10>
+            <R11>-0.1300955</R11>
+            <R12>-0.2591684</R12>
+            <R20>0.2614048</R20>
+            <R21>0.0</R21>
+            <R22>0.96181</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.086838</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.293058</X>
+            <Y>2.36795</Y>
+            <Z>-0.036267</Z>
+            <R00>-0.3785333</R00>
+            <R01>-0.9208307</R01>
+            <R02>0.0468421</R02>
+            <R10>0.9138603</R10>
+            <R11>-0.3814206</R11>
+            <R12>-0.1130869</R12>
+            <R20>0.1224044</R20>
+            <R21>0.0</R21>
+            <R22>0.9891552</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.084437</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.251655</X>
+            <Y>2.439663</Y>
+            <Z>-0.031756</Z>
+            <R00>-0.6066777</R00>
+            <R01>-0.7907353</R01>
+            <R02>-0.0095296</R02>
+            <R10>0.7906377</R10>
+            <R11>-0.6067525</R11>
+            <R12>0.0124192</R12>
+            <R20>-0.0156541</R20>
+            <R21>0.0</R21>
+            <R22>0.9965771</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.083808</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.193101</X>
+            <Y>2.498216</Y>
+            <Z>-0.036083</Z>
+            <R00>-0.7876972</R00>
+            <R01>-0.6067525</R01>
+            <R02>-0.0692483</R02>
+            <R10>0.6044214</R10>
+            <R11>-0.7907353</R11>
+            <R12>0.0531361</R12>
+            <R20>-0.0872856</R20>
+            <R21>0.0</R21>
+            <R22>0.9928706</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.084121</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.121389</X>
+            <Y>2.53962</Y>
+            <Z>-0.043303</Z>
+            <R00>-0.9175232</R00>
+            <R01>-0.3814206</R01>
+            <R02>-0.0779772</R02>
+            <R10>0.3800505</R10>
+            <R11>-0.9208307</R11>
+            <R12>0.0322992</R12>
+            <R20>-0.0844019</R20>
+            <R21>0.0</R21>
+            <R22>0.9931199</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.0841</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.041403</X>
+            <Y>2.561052</Y>
+            <Z>-0.048256</Z>
+            <R00>-0.9876153</R00>
+            <R01>-0.1300955</R01>
+            <R02>-0.0331989</R02>
+            <R10>0.130022</R10>
+            <R11>-0.9881731</R11>
+            <R12>0.0043707</R12>
+            <R20>-0.0334853</R20>
+            <R21>0.0</R21>
+            <R22>0.9961374</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.083845</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.041403</X>
+            <Y>2.561052</Y>
+            <Z>-0.048256</Z>
+            <R00>-0.9876153</R00>
+            <R01>0.1300955</R01>
+            <R02>0.0331989</R02>
+            <R10>-0.130022</R10>
+            <R11>-0.9881731</R11>
+            <R12>0.0043707</R12>
+            <R20>0.0334853</R20>
+            <R21>0.0</R21>
+            <R22>0.9961374</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.083845</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.121389</X>
+            <Y>2.53962</Y>
+            <Z>-0.043303</Z>
+            <R00>-0.9175232</R00>
+            <R01>0.3814206</R01>
+            <R02>0.0779772</R02>
+            <R10>-0.3800505</R10>
+            <R11>-0.9208307</R11>
+            <R12>0.0322992</R12>
+            <R20>0.0844019</R20>
+            <R21>0.0</R21>
+            <R22>0.9931199</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.0841</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.193101</X>
+            <Y>2.498216</Y>
+            <Z>-0.036083</Z>
+            <R00>-0.7876972</R00>
+            <R01>0.6067525</R01>
+            <R02>0.0692483</R02>
+            <R10>-0.6044214</R10>
+            <R11>-0.7907353</R11>
+            <R12>0.0531361</R12>
+            <R20>0.0872856</R20>
+            <R21>0.0</R21>
+            <R22>0.9928706</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.084121</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.251655</X>
+            <Y>2.439663</Y>
+            <Z>-0.031756</Z>
+            <R00>-0.6066777</R00>
+            <R01>0.7907353</R01>
+            <R02>0.0095296</R02>
+            <R10>-0.7906377</R10>
+            <R11>-0.6067525</R11>
+            <R12>0.0124192</R12>
+            <R20>0.0156541</R20>
+            <R21>0.0</R21>
+            <R22>0.9965771</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.083808</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.293058</X>
+            <Y>2.36795</Y>
+            <Z>-0.036267</Z>
+            <R00>-0.3785333</R00>
+            <R01>0.9208307</R01>
+            <R02>-0.0468421</R02>
+            <R10>-0.9138603</R10>
+            <R11>-0.3814206</R11>
+            <R12>-0.1130869</R12>
+            <R20>-0.1224044</R20>
+            <R21>0.0</R21>
+            <R22>0.9891552</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.084437</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.31449</X>
+            <Y>2.287965</Y>
+            <Z>-0.052785</Z>
+            <R00>-0.1255414</R00>
+            <R01>0.9881731</R01>
+            <R02>-0.0341202</R02>
+            <R10>-0.9535816</R10>
+            <R11>-0.1300955</R11>
+            <R12>-0.2591684</R12>
+            <R20>-0.2614048</R20>
+            <R21>0.0</R21>
+            <R22>0.96181</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.086838</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.31449</X>
+            <Y>2.205158</Y>
+            <Z>-0.079559</Z>
+            <R00>0.1220377</R00>
+            <R01>0.9881731</R01>
+            <R02>0.0450737</R02>
+            <R10>-0.9269682</R10>
+            <R11>0.1300955</R11>
+            <R12>-0.3423684</R12>
+            <R20>-0.3453227</R20>
+            <R21>0.0</R21>
+            <R22>0.9349669</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.089331</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.293058</X>
+            <Y>2.125173</Y>
+            <Z>-0.111655</Z>
+            <R00>0.354235</R00>
+            <R01>0.9208307</R01>
+            <R02>0.1414186</R02>
+            <R10>-0.8551989</R10>
+            <R11>0.3814206</R11>
+            <R12>-0.3414148</R12>
+            <R20>-0.3695447</R20>
+            <R21>0.0</R21>
+            <R22>0.9256606</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.090229</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.251655</X>
+            <Y>2.053461</Y>
+            <Z>-0.14378</Z>
+            <R00>0.5690405</R00>
+            <R01>0.7907353</R01>
+            <R02>0.2105744</R02>
+            <R10>-0.741588</R10>
+            <R11>0.6067525</R11>
+            <R12>-0.2744259</R12>
+            <R20>-0.3459063</R20>
+            <R21>0.0</R21>
+            <R22>0.9347512</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.089351</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.193101</X>
+            <Y>1.994907</Y>
+            <Z>-0.171587</Z>
+            <R00>0.7582537</R00>
+            <R01>0.6067525</R01>
+            <R02>0.2243069</R02>
+            <R10>-0.5818285</R10>
+            <R11>0.7907353</R11>
+            <R12>-0.1721167</R12>
+            <R20>-0.2827326</R20>
+            <R21>0.0</R21>
+            <R22>0.9557579</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.087387</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.121389</X>
+            <Y>1.953504</Y>
+            <Z>-0.191876</Z>
+            <R00>0.9046438</R00>
+            <R01>0.3814206</R01>
+            <R02>0.1718975</R02>
+            <R10>-0.3747157</R10>
+            <R11>0.9208307</R11>
+            <R12>-0.0712023</R12>
+            <R20>-0.1860605</R20>
+            <R21>0.0</R21>
+            <R22>0.9791794</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.085297</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.041403</X>
+            <Y>1.932072</Y>
+            <Z>-0.202543</Z>
+            <R00>0.9860651</R00>
+            <R01>0.1300955</R01>
+            <R02>0.0645111</R02>
+            <R10>-0.1298179</R10>
+            <R11>0.9881731</R11>
+            <R12>-0.008493</R12>
+            <R20>-0.0650678</R20>
+            <R21>0.0</R21>
+            <R22>0.9945738</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.083977</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.041403</X>
+            <Y>1.932072</Y>
+            <Z>-0.202543</Z>
+            <R00>0.9860651</R00>
+            <R01>-0.1300955</R01>
+            <R02>-0.0645111</R02>
+            <R10>0.1298179</R10>
+            <R11>0.9881731</R11>
+            <R12>-0.008493</R12>
+            <R20>0.0650678</R20>
+            <R21>0.0</R21>
+            <R22>0.9945738</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.083977</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.121389</X>
+            <Y>1.953504</Y>
+            <Z>-0.191876</Z>
+            <R00>0.9046438</R00>
+            <R01>-0.3814206</R01>
+            <R02>-0.1718975</R02>
+            <R10>0.3747157</R10>
+            <R11>0.9208307</R11>
+            <R12>-0.0712023</R12>
+            <R20>0.1860605</R20>
+            <R21>0.0</R21>
+            <R22>0.9791794</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.085297</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.193101</X>
+            <Y>1.994907</Y>
+            <Z>-0.171587</Z>
+            <R00>0.7582537</R00>
+            <R01>-0.6067525</R01>
+            <R02>-0.2243069</R02>
+            <R10>0.5818285</R10>
+            <R11>0.7907353</R11>
+            <R12>-0.1721167</R12>
+            <R20>0.2827326</R20>
+            <R21>0.0</R21>
+            <R22>0.9557579</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.087387</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.251655</X>
+            <Y>2.053461</Y>
+            <Z>-0.14378</Z>
+            <R00>0.5690405</R00>
+            <R01>-0.7907353</R01>
+            <R02>-0.2105744</R02>
+            <R10>0.741588</R10>
+            <R11>0.6067525</R11>
+            <R12>-0.2744259</R12>
+            <R20>0.3459063</R20>
+            <R21>0.0</R21>
+            <R22>0.9347512</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.089351</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.293058</X>
+            <Y>2.125173</Y>
+            <Z>-0.111655</Z>
+            <R00>0.354235</R00>
+            <R01>-0.9208307</R01>
+            <R02>-0.1414186</R02>
+            <R10>0.8551989</R10>
+            <R11>0.3814206</R11>
+            <R12>-0.3414148</R12>
+            <R20>0.3695447</R20>
+            <R21>0.0</R21>
+            <R22>0.9256606</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.090229</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Mask engraving</string>
+          <token name="shape">2</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.31449</X>
+            <Y>2.205158</Y>
+            <Z>-0.079559</Z>
+            <R00>0.1220377</R00>
+            <R01>-0.9881731</R01>
+            <R02>-0.0450737</R02>
+            <R10>0.9269682</R10>
+            <R11>0.1300955</R11>
+            <R12>-0.3423684</R12>
+            <R20>0.3453227</R20>
+            <R21>0.0</R21>
+            <R22>0.9349669</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.089331</X>
+            <Y>0.016</Y>
+            <Z>0.016</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Eye opening</string>
+          <token name="shape">0</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.161465</X>
+            <Y>2.089083</Y>
+            <Z>-0.209324</Z>
+            <R00>0.9967</R00>
+            <R01>0.0</R01>
+            <R02>0.0</R02>
+            <R10>0.0</R10>
+            <R11>0.9967</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.0</R21>
+            <R22>0.9967</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.107</X>
+            <Y>0.096</Y>
+            <Z>0.046</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Iris</string>
+          <token name="shape">0</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4289799984</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.161465</X>
+            <Y>2.089083</Y>
+            <Z>-0.231251</Z>
+            <R00>0.9967</R00>
+            <R01>0.0</R01>
+            <R02>0.0</R02>
+            <R10>0.0</R10>
+            <R11>0.9967</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.0</R21>
+            <R22>0.9967</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.069</X>
+            <Y>0.073</Y>
+            <Z>0.024</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Pupil</string>
+          <token name="shape">0</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.161465</X>
+            <Y>2.089083</Y>
+            <Z>-0.244208</Z>
+            <R00>0.9967</R00>
+            <R01>0.0</R01>
+            <R02>0.0</R02>
+            <R10>0.0</R10>
+            <R11>0.9967</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.0</R21>
+            <R22>0.9967</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.032</X>
+            <Y>0.038</Y>
+            <Z>0.014</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Eye opening</string>
+          <token name="shape">0</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.161465</X>
+            <Y>2.089083</Y>
+            <Z>-0.209324</Z>
+            <R00>0.9967</R00>
+            <R01>0.0</R01>
+            <R02>0.0</R02>
+            <R10>0.0</R10>
+            <R11>0.9967</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.0</R21>
+            <R22>0.9967</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.107</X>
+            <Y>0.096</Y>
+            <Z>0.046</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Iris</string>
+          <token name="shape">0</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4287724453</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.161465</X>
+            <Y>2.089083</Y>
+            <Z>-0.231251</Z>
+            <R00>0.9967</R00>
+            <R01>0.0</R01>
+            <R02>0.0</R02>
+            <R10>0.0</R10>
+            <R11>0.9967</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.0</R21>
+            <R22>0.9967</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.069</X>
+            <Y>0.073</Y>
+            <Z>0.024</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Pupil</string>
+          <token name="shape">0</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.161465</X>
+            <Y>2.089083</Y>
+            <Z>-0.244208</Z>
+            <R00>0.9967</R00>
+            <R01>0.0</R01>
+            <R02>0.0</R02>
+            <R10>0.0</R10>
+            <R11>0.9967</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.0</R21>
+            <R22>0.9967</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.032</X>
+            <Y>0.038</Y>
+            <Z>0.014</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+      <Item class="Part">
+        <Properties>
+          <string name="Name">Eye opening</string>
+          <token name="shape">0</token>
+          <token name="Material">272</token>
+          <Color3uint8 name="Color3uint8">4281347121</Color3uint8>
+          <bool name="Anchored">false</bool>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="Massless">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.0</X>
+            <Y>2.281446</Y>
+            <Z>-0.223486</Z>
+            <R00>0.9967</R00>
+            <R01>0.0</R01>
+            <R02>0.0</R02>
+            <R10>0.0</R10>
+            <R11>0.9967</R11>
+            <R12>0.0</R12>
+            <R20>0.0</R20>
+            <R21>0.0</R21>
+            <R22>0.9967</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.107</X>
+            <Y>0.096</Y>
+            <Z>0.046</Z>
+          </Vector3>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+</roblox>
