@@ -4202,7 +4202,7 @@ end
 function Controller.Cost(id: string): number
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
   local model=Players.LocalPlayer.Character
-  if model and ((id=="ObitoEye" and model:GetAttribute("ObitoEye")) or (id=="ObitoPhase" and model:GetAttribute("ObitoPhase")) or (id=="ObitoDimension" and model:GetAttribute("ObitoDimension"))) then return 0 end
+  if model and (((id=="ObitoEye" or id=="ObitoMangekyo") and model:GetAttribute("ObitoEye")) or (id=="ObitoPhase" and model:GetAttribute("ObitoPhase")) or (id=="ObitoDimension" and model:GetAttribute("ObitoDimension"))) then return 0 end
   local state=Players.LocalPlayer:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_"..Obito.Spells[id].line) or 1) :: number else 1
   return Obito.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0)
@@ -12560,8 +12560,19 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 	local function action(group:number,i:number):string?
 		local id=D.Groups[group].ids[i]
 		local c=player.Character
+		if id=="ObitoEye" then
+			local state=player:FindFirstChild("HeroState")
+			return Obito.eyeAction(if state then (state:GetAttribute("Rank_ObitoEye") or 0) :: number else 0)
+		end
 		if id=="ObitoDimension" and c and c:GetAttribute("ObitoDimension") then return "ObitoTravel" end
 		return id
+	end
+	local function showIcon(b:TextButton,id:string)
+		if b:GetAttribute("AbilityId")==id then return end
+		b:SetAttribute("AbilityId",id)
+		local symbol=b:FindFirstChild("Symbol") :: Frame
+		symbol:ClearAllChildren()
+		Icons.draw(symbol,id)
 	end
 	local function activate(i:number)
 		local id=action(page,i);if not id or blocked() then return end
@@ -12610,8 +12621,7 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 			if id then
 				(b:FindFirstChild("Title") :: TextLabel).Text=D.Spells[id].name;
 				(b:FindFirstChild("State") :: TextLabel).Text=""
-				local symbol=b:FindFirstChild("Symbol") :: Frame
-				symbol:ClearAllChildren();Icons.draw(symbol,id)
+				showIcon(b,id)
 			end
 		end
 	end
@@ -12619,8 +12629,8 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 	for i,group in D.Groups do
 		local b=button(panel,family..i,240+(i-1)*75,24,72,90)
 		b.Visible=false;pageButtons[i]=b;View.border(b,View.Gold)
-		local icon=View.frame(b,"Symbol",UDim2.fromOffset(40,40),UDim2.fromOffset(16,11))
-		Icons.draw(icon,group.ids[1])
+		View.frame(b,"Symbol",UDim2.fromOffset(40,40),UDim2.fromOffset(16,11))
+		showIcon(b,group.ids[1])
 		local key=View.label(b,"Key",UDim2.fromOffset(16,18),UDim2.fromOffset(2,1),14)
 		key.Text=tostring(i);key.TextColor3=View.Gold
 		local title=View.label(b,"Name",UDim2.fromOffset(70,29),UDim2.fromOffset(1,55),12)
@@ -12657,17 +12667,14 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 			end
 			if id then
 				local spell=Kakashi.Spells[id]
-				if b:GetAttribute("AbilityId")~=id then
-					b:SetAttribute("AbilityId",id)
-					local icon=b:FindFirstChild("Symbol") :: Frame
-					icon:ClearAllChildren();Icons.draw(icon,id)
-				end
 				local title=b:FindFirstChild("Name") :: TextLabel
 				title.Text=spell.name
 				if tooltip.hovered(b) then tooltip.show(b,tostring(i),"Какаши",spell.name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or (if spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i)) end
 			end
 			if nagato then
-				local remaining,duration=Controller.Cooldown(id or D.Groups[i].ids[1])
+				local first=id or action(i,1) or D.Groups[i].ids[1]
+				showIcon(b,first)
+				local remaining,duration=Controller.Cooldown(first)
 				CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			end
 			local activeEye=nagato and hero=="Kakashi" and i==5 and player.Character~=nil and player.Character:GetAttribute("KakashiEyeActive")==true
@@ -12679,6 +12686,7 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 			local id=action(page,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
 			if not id or not b.Visible then continue end
+			showIcon(b,id)
 			local spell=D.Spells[id]
 			local title=b:FindFirstChild("Title") :: TextLabel
 			title.Text=if id=="ObitoPhase" and player.Character and player.Character:GetAttribute("ObitoPhase") then "Материализация" else spell.name
@@ -12688,6 +12696,7 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 			local status=if remaining&gt;0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
 			local character=player.Character
 			if character and not reason and remaining&lt;=0 then
+				if (id=="ObitoEye" or id=="ObitoMangekyo") and character:GetAttribute("ObitoEye") then status="Закрыть глаз" end
 				if id=="KakashiSharingan" and character:GetAttribute("KakashiEyeActive") then status="Закрыть глаз" end
 				if id=="KakashiMangekyo" and character:GetAttribute("KakashiMangekyoActive") then status="Выключить" end
 			end
@@ -21557,7 +21566,7 @@ D.ActionKeys = {"Q","E","R","F","C"}
 D.Groups = {
 	{name="Катон", ids={"ObitoFire","ObitoBarrier","ObitoGuardSelf"}},
 	{name="Мокутон", ids={"ObitoWood","ObitoCapture"}},
-	{name="Додзюцу", ids={"ObitoEye","ObitoIllusion","ObitoMangekyo"}},
+	{name="Додзюцу", ids={"ObitoEye","ObitoIllusion"}},
 	{name="Камуи", ids={"ObitoVortex","ObitoDimension","ObitoPhase",[5]="ObitoShuriken"}},
 	{name="Риннеган", ids={"ReceiverStance","ObitoChains","RinneStatue"}},
 }
@@ -21574,7 +21583,7 @@ add("ObitoGuardSelf","Каэндзин на себя","ObitoBarrier","Self",0,22
 add("ObitoWood","Сашики но дзюцу","ObitoWood","Either",1000,150,110,60,1.5,"В землю — древесное копьё с оглушением. Во врага в пределах 450 ед. — ряд шипов с замедлением. Пассивно: при попадании рукой шанс выпустить ветвь — примерно 8/9/10/11% по рангу. Урон: 75/110/145/180 + сила. Перерыв — 5 с.")
 add("ObitoCapture","Захват Мокутоном","ObitoWood","Enemy",75,0,170,80,4,"Вблизи удерживайте противника корнями до четырёх секунд. Во время захвата оба обездвижены.")
 add("ObitoEye","Шаринган","ObitoEye","Self",0,0,20,.5,0,"Включите глаз для усиления атак и глазных техник. С третьего ранга открывается Мангэкё, с пятого — Риннеган.")
-add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,0,1,0,"Пробудите Мангэкё после включения Шарингана. Открывает Камуи и усиливает Катон. Расход — ещё 2 чакры в секунду.")
+add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,20,1,0,"Откройте Мангэкё для Камуи и усиленного Катона. Расход — 12 чакры в секунду. Повторное нажатие закрывает глаз.")
 add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усыпите врага на три секунды. Атака пробуждает цель и наносит 50 дополнительного чистого урона.")
 add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"После подготовки перенесите ближайшего врага или союзника в Камуи. Союзник возвращается к Обито.")
 add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно одну секунду для входа в Камуи. Внутри нажмите E и выберите точку выхода на карте. При 30 чакры вернётесь к месту входа.")
@@ -21595,6 +21604,9 @@ end
 function D.woodProcDamage(rank:number,strength:number):number
 	return 40+35*rank+strength
 end
+function D.eyeAction(rank:number):string
+	return if rank&gt;=3 then "ObitoMangekyo" else "ObitoEye"
+end
 function D.cost(id:string,rank:number,maximum:number):number
 	if id=="ObitoFire" then return 40+10*math.clamp(rank,1,5) end
 	if id=="ObitoBarrier" or id=="ObitoGuardSelf" then return 80+10*math.clamp(rank,1,5) end
@@ -21607,15 +21619,16 @@ function D.castRange(id:string,unitTarget:boolean):number
 	return D.Spells[id].range
 end
 function D.cooldownKey(id:string):string
+	if id=="ObitoMangekyo" then return "ObitoEye" end
 	return if id=="ObitoGuardSelf" then "ObitoBarrier" else id
 end
 function D.gate(id:string,eye:boolean,phase:boolean,dimension:boolean,mangekyo:boolean?):string?
 	if dimension then return if id=="ObitoDimension" or id=="ObitoTravel" then nil else "Вы в измерении Камуи" end
 	if phase then return if id=="ObitoPhase" then nil else "Сначала материализуйтесь" end
-	if id=="ObitoMangekyo" and mangekyo then return "Мангэкё уже активен" end
+	if id=="ObitoEye" or id=="ObitoMangekyo" then return nil end
 	if (id=="ObitoVortex" or id=="ObitoDimension" or id=="ObitoPhase" or id=="ObitoShuriken") and not mangekyo then return "Включите Мангэкё" end
 	if id=="ObitoTravel" then return "Сначала войдите в измерение Камуи" end
-	if D.Spells[id].line=="ObitoEye" and id~="ObitoEye" and not eye then return "Включите Шаринган" end
+	if D.Spells[id].line=="ObitoEye" and not eye then return "Включите Шаринган" end
 	return nil
 end
 return table.freeze(D)
@@ -49163,11 +49176,15 @@ function Service.Start()
 			end
 			local pool=Resources.Get(s.player)
 			if not pool then clear(model);continue end
+			local profile=Progress.Get(s.player)
+			local rank=if profile then profile.Learned.ObitoEye or 0 else 0
+			local advanced=D.eyeAction(rank)=="ObitoMangekyo"
+			if profile and advanced~=(model:GetAttribute("ObitoMangekyo")==true) then
+				model:SetAttribute("ObitoMangekyo",if advanced then true else nil)
+			end
 			local rate=if model:GetAttribute("ObitoMangekyo") then 12 else 10
 			if s.phase then
 				s.phase.step()
-				local profile=Progress.Get(s.player)
-				local rank=if profile then profile.Learned.ObitoEye or 0 else 0
 				if clock()&gt;=(s.cleanseAt or 0) then
 					s.cleanseAt=clock()+.01
 					local f=Fighters.Get(model)
@@ -49194,6 +49211,13 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local profile=Progress.Get(player)
 	local spell=D.Spells[id]
 	if not source or not pool or not profile or not spell or source:GetAttribute("HeroId")~="Obito" then return false,"Unavailable" end
+	local eyeToggle=id=="ObitoEye" or id=="ObitoMangekyo"
+	if eyeToggle then
+		local available=D.eyeAction(profile.Learned.ObitoEye or 0)
+		if id=="ObitoMangekyo" and id~=available then return false,"Unlearned" end
+		id=available
+		spell=D.Spells[id]
+	end
 	local fighter=Fighters.GetOrCreate(source)
 	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt&gt;now or (fighter.sleep and fighter.sleep.active)
 		or (fighter.castLockUntil or 0)&gt;now or ((source:GetAttribute("ObitoChannelUntil") or 0) :: number)&gt;now then return false,"Busy" end
@@ -49215,7 +49239,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local key="Ready_"..D.cooldownKey(id)
 	if not noCD and ((source:GetAttribute(key) or 0) :: number)&gt;now then return false,"Cooldown" end
 	if id=="ObitoDimension" and away then return false,"Target" end
-	local cancel=(id=="ObitoEye" and eye) or (id=="ObitoPhase" and phased)
+	local cancel=(eyeToggle and eye) or (id=="ObitoPhase" and phased)
 	local cost=if cancel then 0 else D.cost(id,rank,pool.pool.maximum)
 	if id=="ObitoDimension" and pool.pool.mana-cost&lt;=D.ChakraReserve then return false,"Mana" end
 	if pool.pool.mana&lt;cost then return false,"Mana" end
@@ -49264,12 +49288,10 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			if current(s) and (fighter.root.Position-origin).Magnitude&lt;1.5 and fighter.logic.mode~="Stunned" and not (fighter.sleep and fighter.sleep.active) then finish() end
 		end)
 	end
-	if id=="ObitoEye" then
+	if eyeToggle then
+		source:SetAttribute("ObitoMangekyo",if not eye and id=="ObitoMangekyo" then true else nil)
 		source:SetAttribute("ObitoEye",if eye then nil else true)
-		if eye then source:SetAttribute("ObitoMangekyo",nil) end
 		pose(source,"Seal")
-	elseif id=="ObitoMangekyo" then
-		source:SetAttribute("ObitoMangekyo",true);pose(source,"Seal")
 	elseif id=="ObitoIllusion" and target then
 		Field.illusion(target,now);pose(source,"Seal")
 	elseif id=="ObitoPhase" then

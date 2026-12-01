@@ -7,7 +7,7 @@ D.ActionKeys = {"Q","E","R","F","C"}
 D.Groups = {
 	{name="Катон", ids={"ObitoFire","ObitoBarrier","ObitoGuardSelf"}},
 	{name="Мокутон", ids={"ObitoWood","ObitoCapture"}},
-	{name="Додзюцу", ids={"ObitoEye","ObitoIllusion","ObitoMangekyo"}},
+	{name="Додзюцу", ids={"ObitoEye","ObitoIllusion"}},
 	{name="Камуи", ids={"ObitoVortex","ObitoDimension","ObitoPhase",[5]="ObitoShuriken"}},
 	{name="Риннеган", ids={"ReceiverStance","ObitoChains","RinneStatue"}},
 }
@@ -24,7 +24,7 @@ add("ObitoGuardSelf","Каэндзин на себя","ObitoBarrier","Self",0,22
 add("ObitoWood","Сашики но дзюцу","ObitoWood","Either",1000,150,110,60,1.5,"В землю — древесное копьё с оглушением. Во врага в пределах 450 ед. — ряд шипов с замедлением. Пассивно: при попадании рукой шанс выпустить ветвь — примерно 8/9/10/11% по рангу. Урон: 75/110/145/180 + сила. Перерыв — 5 с.")
 add("ObitoCapture","Захват Мокутоном","ObitoWood","Enemy",75,0,170,80,4,"Вблизи удерживайте противника корнями до четырёх секунд. Во время захвата оба обездвижены.")
 add("ObitoEye","Шаринган","ObitoEye","Self",0,0,20,.5,0,"Включите глаз для усиления атак и глазных техник. С третьего ранга открывается Мангэкё, с пятого — Риннеган.")
-add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,0,1,0,"Пробудите Мангэкё после включения Шарингана. Открывает Камуи и усиливает Катон. Расход — ещё 2 чакры в секунду.")
+add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,20,1,0,"Откройте Мангэкё для Камуи и усиленного Катона. Расход — 12 чакры в секунду. Повторное нажатие закрывает глаз.")
 add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усыпите врага на три секунды. Атака пробуждает цель и наносит 50 дополнительного чистого урона.")
 add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"После подготовки перенесите ближайшего врага или союзника в Камуи. Союзник возвращается к Обито.")
 add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно одну секунду для входа в Камуи. Внутри нажмите E и выберите точку выхода на карте. При 30 чакры вернётесь к месту входа.")
@@ -45,6 +45,9 @@ end
 function D.woodProcDamage(rank:number,strength:number):number
 	return 40+35*rank+strength
 end
+function D.eyeAction(rank:number):string
+	return if rank>=3 then "ObitoMangekyo" else "ObitoEye"
+end
 function D.cost(id:string,rank:number,maximum:number):number
 	if id=="ObitoFire" then return 40+10*math.clamp(rank,1,5) end
 	if id=="ObitoBarrier" or id=="ObitoGuardSelf" then return 80+10*math.clamp(rank,1,5) end
@@ -57,15 +60,16 @@ function D.castRange(id:string,unitTarget:boolean):number
 	return D.Spells[id].range
 end
 function D.cooldownKey(id:string):string
+	if id=="ObitoMangekyo" then return "ObitoEye" end
 	return if id=="ObitoGuardSelf" then "ObitoBarrier" else id
 end
 function D.gate(id:string,eye:boolean,phase:boolean,dimension:boolean,mangekyo:boolean?):string?
 	if dimension then return if id=="ObitoDimension" or id=="ObitoTravel" then nil else "Вы в измерении Камуи" end
 	if phase then return if id=="ObitoPhase" then nil else "Сначала материализуйтесь" end
-	if id=="ObitoMangekyo" and mangekyo then return "Мангэкё уже активен" end
+	if id=="ObitoEye" or id=="ObitoMangekyo" then return nil end
 	if (id=="ObitoVortex" or id=="ObitoDimension" or id=="ObitoPhase" or id=="ObitoShuriken") and not mangekyo then return "Включите Мангэкё" end
 	if id=="ObitoTravel" then return "Сначала войдите в измерение Камуи" end
-	if D.Spells[id].line=="ObitoEye" and id~="ObitoEye" and not eye then return "Включите Шаринган" end
+	if D.Spells[id].line=="ObitoEye" and not eye then return "Включите Шаринган" end
 	return nil
 end
 return table.freeze(D)

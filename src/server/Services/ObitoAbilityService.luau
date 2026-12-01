@@ -218,11 +218,15 @@ function Service.Start()
 			end
 			local pool=Resources.Get(s.player)
 			if not pool then clear(model);continue end
+			local profile=Progress.Get(s.player)
+			local rank=if profile then profile.Learned.ObitoEye or 0 else 0
+			local advanced=D.eyeAction(rank)=="ObitoMangekyo"
+			if profile and advanced~=(model:GetAttribute("ObitoMangekyo")==true) then
+				model:SetAttribute("ObitoMangekyo",if advanced then true else nil)
+			end
 			local rate=if model:GetAttribute("ObitoMangekyo") then 12 else 10
 			if s.phase then
 				s.phase.step()
-				local profile=Progress.Get(s.player)
-				local rank=if profile then profile.Learned.ObitoEye or 0 else 0
 				if clock()>=(s.cleanseAt or 0) then
 					s.cleanseAt=clock()+.01
 					local f=Fighters.Get(model)
@@ -249,6 +253,13 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local profile=Progress.Get(player)
 	local spell=D.Spells[id]
 	if not source or not pool or not profile or not spell or source:GetAttribute("HeroId")~="Obito" then return false,"Unavailable" end
+	local eyeToggle=id=="ObitoEye" or id=="ObitoMangekyo"
+	if eyeToggle then
+		local available=D.eyeAction(profile.Learned.ObitoEye or 0)
+		if id=="ObitoMangekyo" and id~=available then return false,"Unlearned" end
+		id=available
+		spell=D.Spells[id]
+	end
 	local fighter=Fighters.GetOrCreate(source)
 	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or (fighter.sleep and fighter.sleep.active)
 		or (fighter.castLockUntil or 0)>now or ((source:GetAttribute("ObitoChannelUntil") or 0) :: number)>now then return false,"Busy" end
@@ -270,7 +281,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local key="Ready_"..D.cooldownKey(id)
 	if not noCD and ((source:GetAttribute(key) or 0) :: number)>now then return false,"Cooldown" end
 	if id=="ObitoDimension" and away then return false,"Target" end
-	local cancel=(id=="ObitoEye" and eye) or (id=="ObitoPhase" and phased)
+	local cancel=(eyeToggle and eye) or (id=="ObitoPhase" and phased)
 	local cost=if cancel then 0 else D.cost(id,rank,pool.pool.maximum)
 	if id=="ObitoDimension" and pool.pool.mana-cost<=D.ChakraReserve then return false,"Mana" end
 	if pool.pool.mana<cost then return false,"Mana" end
@@ -319,12 +330,10 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			if current(s) and (fighter.root.Position-origin).Magnitude<1.5 and fighter.logic.mode~="Stunned" and not (fighter.sleep and fighter.sleep.active) then finish() end
 		end)
 	end
-	if id=="ObitoEye" then
+	if eyeToggle then
+		source:SetAttribute("ObitoMangekyo",if not eye and id=="ObitoMangekyo" then true else nil)
 		source:SetAttribute("ObitoEye",if eye then nil else true)
-		if eye then source:SetAttribute("ObitoMangekyo",nil) end
 		pose(source,"Seal")
-	elseif id=="ObitoMangekyo" then
-		source:SetAttribute("ObitoMangekyo",true);pose(source,"Seal")
 	elseif id=="ObitoIllusion" and target then
 		Field.illusion(target,now);pose(source,"Seal")
 	elseif id=="ObitoPhase" then

@@ -53,8 +53,19 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local function action(group:number,i:number):string?
 		local id=D.Groups[group].ids[i]
 		local c=player.Character
+		if id=="ObitoEye" then
+			local state=player:FindFirstChild("HeroState")
+			return Obito.eyeAction(if state then (state:GetAttribute("Rank_ObitoEye") or 0) :: number else 0)
+		end
 		if id=="ObitoDimension" and c and c:GetAttribute("ObitoDimension") then return "ObitoTravel" end
 		return id
+	end
+	local function showIcon(b:TextButton,id:string)
+		if b:GetAttribute("AbilityId")==id then return end
+		b:SetAttribute("AbilityId",id)
+		local symbol=b:FindFirstChild("Symbol") :: Frame
+		symbol:ClearAllChildren()
+		Icons.draw(symbol,id)
 	end
 	local function activate(i:number)
 		local id=action(page,i);if not id or blocked() then return end
@@ -103,8 +114,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			if id then
 				(b:FindFirstChild("Title") :: TextLabel).Text=D.Spells[id].name;
 				(b:FindFirstChild("State") :: TextLabel).Text=""
-				local symbol=b:FindFirstChild("Symbol") :: Frame
-				symbol:ClearAllChildren();Icons.draw(symbol,id)
+				showIcon(b,id)
 			end
 		end
 	end
@@ -112,8 +122,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	for i,group in D.Groups do
 		local b=button(panel,family..i,240+(i-1)*75,24,72,90)
 		b.Visible=false;pageButtons[i]=b;View.border(b,View.Gold)
-		local icon=View.frame(b,"Symbol",UDim2.fromOffset(40,40),UDim2.fromOffset(16,11))
-		Icons.draw(icon,group.ids[1])
+		View.frame(b,"Symbol",UDim2.fromOffset(40,40),UDim2.fromOffset(16,11))
+		showIcon(b,group.ids[1])
 		local key=View.label(b,"Key",UDim2.fromOffset(16,18),UDim2.fromOffset(2,1),14)
 		key.Text=tostring(i);key.TextColor3=View.Gold
 		local title=View.label(b,"Name",UDim2.fromOffset(70,29),UDim2.fromOffset(1,55),12)
@@ -150,17 +160,14 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			end
 			if id then
 				local spell=Kakashi.Spells[id]
-				if b:GetAttribute("AbilityId")~=id then
-					b:SetAttribute("AbilityId",id)
-					local icon=b:FindFirstChild("Symbol") :: Frame
-					icon:ClearAllChildren();Icons.draw(icon,id)
-				end
 				local title=b:FindFirstChild("Name") :: TextLabel
 				title.Text=spell.name
 				if tooltip.hovered(b) then tooltip.show(b,tostring(i),"Какаши",spell.name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or (if spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i)) end
 			end
 			if nagato then
-				local remaining,duration=Controller.Cooldown(id or D.Groups[i].ids[1])
+				local first=id or action(i,1) or D.Groups[i].ids[1]
+				showIcon(b,first)
+				local remaining,duration=Controller.Cooldown(first)
 				CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			end
 			local activeEye=nagato and hero=="Kakashi" and i==5 and player.Character~=nil and player.Character:GetAttribute("KakashiEyeActive")==true
@@ -172,6 +179,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local id=action(page,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
 			if not id or not b.Visible then continue end
+			showIcon(b,id)
 			local spell=D.Spells[id]
 			local title=b:FindFirstChild("Title") :: TextLabel
 			title.Text=if id=="ObitoPhase" and player.Character and player.Character:GetAttribute("ObitoPhase") then "Материализация" else spell.name
@@ -181,6 +189,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local status=if remaining>0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
 			local character=player.Character
 			if character and not reason and remaining<=0 then
+				if (id=="ObitoEye" or id=="ObitoMangekyo") and character:GetAttribute("ObitoEye") then status="Закрыть глаз" end
 				if id=="KakashiSharingan" and character:GetAttribute("KakashiEyeActive") then status="Закрыть глаз" end
 				if id=="KakashiMangekyo" and character:GetAttribute("KakashiMangekyoActive") then status="Выключить" end
 			end
