@@ -2,13 +2,14 @@
 -- Nman, the masked war-arc Obito in Naruto Legend 1.7a FIX20.3.
 local D = {}
 D.ChakraReserve = 30
+D.ControlsHint = "3 — глаз · 1, 2, 4, 5 — группы техник"
 D.GroupKeys = {"One","Two","Three","Four","Five"}
 D.ActionKeys = {"Q","E","R","F","C"}
 D.Groups = {
 	{name="Катон", ids={"ObitoFire","ObitoBarrier","ObitoGuardSelf"}},
 	{name="Мокутон", ids={"ObitoWood","ObitoCapture"}},
-	{name="Додзюцу", ids={"ObitoEye","ObitoIllusion"}},
-	{name="Камуи", ids={"ObitoVortex","ObitoDimension","ObitoPhase",[5]="ObitoShuriken"}},
+	{name="Шаринган", ids={"ObitoEye"}},
+	{name="Камуи", ids={"ObitoVortex","ObitoDimension","ObitoPhase","ObitoIllusion","ObitoShuriken"}},
 	{name="Риннеган", ids={"ReceiverStance","ObitoChains","RinneStatue"}},
 }
 export type Spell = {id:string,name:string,line:string,target:string,range:number,radius:number,mana:number,cd:number,duration:number,hint:string}
@@ -47,6 +48,9 @@ function D.woodProcDamage(rank:number,strength:number):number
 end
 function D.eyeAction(rank:number):string
 	return if rank>=3 then "ObitoMangekyo" else "ObitoEye"
+end
+function D.directAction(slot:number,eyeRank:number):string?
+	return if slot==3 then D.eyeAction(eyeRank) else nil
 end
 function D.cost(id:string,rank:number,maximum:number):number
 	if id=="ObitoFire" then return 40+10*math.clamp(rank,1,5) end

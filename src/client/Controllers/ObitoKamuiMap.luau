@@ -2,6 +2,7 @@
 local Players = game:GetService("Players")
 local Run = game:GetService("RunService")
 local Input = game:GetService("UserInputService")
+local Obito = require(game.ReplicatedStorage.Shared.Abilities.ObitoDefinitions)
 local Map = require(game.ReplicatedStorage.Shared.Config.MapConfig)
 local Sight = require(game.ReplicatedStorage.Shared.Combat.ObitoKamuiSight)
 local M = {}
@@ -140,7 +141,7 @@ function M.new(screen: ScreenGui, cast: (any)->boolean, message: ()->string)
 		entry.Visible=typeof(from)=="Vector3"
 		if typeof(from)=="Vector3" then entry.Position=position(from) end
 		local feedback=message()
-		title.Text=if feedback~="" and feedback~="1–5 — группы техник" then feedback else "Выберите точку выхода   •   ↩ Место входа"
+		title.Text=if feedback~="" and feedback~=Obito.ControlsHint then feedback else "Выберите точку выхода   •   ↩ Место входа"
 		local shown: {[Model]: boolean}={}
 		for _,other in Players:GetPlayers() do
 			local model=other.Character

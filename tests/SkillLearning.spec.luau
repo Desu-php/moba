@@ -9,14 +9,15 @@ for rank=1,4 do
  check("Mokuton roll matches JASS threshold",obito.woodProc(rank,8+rank-.001) and not obito.woodProc(rank,8+rank))
  check("Mokuton adds strength",obito.woodProcDamage(rank,30)==70+35*rank)
 end
-check("Kamui has one travel slot and keeps shuriken on C",obito.Groups[4].ids[2]=="ObitoDimension" and obito.Groups[4].ids[4]==nil and obito.Groups[4].ids[5]=="ObitoShuriken")
+check("Kamui has one travel slot and keeps shuriken on C",obito.Groups[4].ids[2]=="ObitoDimension" and obito.Groups[4].ids[4]=="ObitoIllusion" and obito.Groups[4].ids[5]=="ObitoShuriken")
 check("Kamui map exit needs no chakra and only works inside",obito.cost("ObitoTravel",1,500)==0 and obito.gate("ObitoTravel",true,false,true,true)==nil and obito.gate("ObitoTravel",true,false,false,true)~=nil)
 check("no passive before learning Sashiki",not obito.woodProc(0,1))
 check("touch capture unlocks at 15",not Learning.unlocked("Obito","ObitoCapture",14) and Learning.unlocked("Obito","ObitoCapture",15))
 for id in obito.Spells do
  check("only materialization available during phase: "..id,(obito.gate(id,true,true,false,true)==nil)==(id=="ObitoPhase"))
 end
-check("Obito upgrades the existing Q eye slot at level 8",obito.Groups[3].ids[1]=="ObitoEye" and obito.Groups[3].ids[2]=="ObitoIllusion" and obito.Groups[3].ids[3]==nil and obito.eyeAction(2)=="ObitoEye" and obito.eyeAction(3)=="ObitoMangekyo" and obito.eyeAction(5)=="ObitoMangekyo")
+check("Obito toggles his current eye directly on 3",#obito.Groups[3].ids==1 and obito.directAction(3,2)=="ObitoEye" and obito.directAction(3,3)=="ObitoMangekyo" and obito.directAction(3,5)=="ObitoMangekyo")
+check("Kamui stays a book with genjutsu on F from level 5",obito.directAction(4,2)==nil and obito.ActionKeys[4]=="F" and obito.Groups[4].ids[4]=="ObitoIllusion" and Learning.unlocked("Obito","ObitoIllusion",5))
 check("Obito can open and close Mangekyo directly",obito.gate("ObitoMangekyo",false,false,false,false)==nil and obito.gate("ObitoMangekyo",true,false,false,true)==nil and obito.cooldownKey("ObitoMangekyo")==obito.cooldownKey("ObitoEye"))
 check("ordinary Sharingan cannot phase",obito.gate("ObitoPhase",true,false,false,false)~=nil and obito.gate("ObitoPhase",true,false,false,true)==nil)
 check("rank-based chakra",obito.cost("ObitoFire",1,1200)==50 and obito.cost("ObitoGuardSelf",5,1200)==130 and obito.cost("ObitoPhase",1,1200)==11)

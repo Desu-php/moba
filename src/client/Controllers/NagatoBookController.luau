@@ -53,10 +53,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local function action(group:number,i:number):string?
 		local id=D.Groups[group].ids[i]
 		local c=player.Character
-		if id=="ObitoEye" then
-			local state=player:FindFirstChild("HeroState")
-			return Obito.eyeAction(if state then (state:GetAttribute("Rank_ObitoEye") or 0) :: number else 0)
-		end
 		if id=="ObitoDimension" and c and c:GetAttribute("ObitoDimension") then return "ObitoTravel" end
 		return id
 	end
@@ -75,9 +71,12 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if Controller.TryCast(id) and id~="ObitoPhase" then hide() end
 	end
 	local function directAction(index:number):string?
+		local state=player:FindFirstChild("HeroState")
+		if hero=="Obito" then
+			return Obito.directAction(index,if state then (state:GetAttribute("Rank_ObitoEye") or 0) :: number else 0)
+		end
 		if hero~="Kakashi" then return nil end
 		local character=player.Character
-		local state=player:FindFirstChild("HeroState")
 		local rank=if state then (state:GetAttribute("Rank_KakashiEye") or 0) :: number else 0
 		return Kakashi.directAction(index,character~=nil and character:GetAttribute("KakashiBuried")==true,rank)
 	end
@@ -158,11 +157,17 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				end
 				View.showRank(b,hero,score)
 			end
+			local character=player.Character
+			local activeEye=character~=nil and ((hero=="Obito" and id~=nil and character:GetAttribute("ObitoEye")==true)
+				or (hero=="Kakashi" and i==5 and nagato and character:GetAttribute("KakashiEyeActive")==true))
 			if id then
-				local spell=Kakashi.Spells[id]
+				local spell=D.Spells[id]
 				local title=b:FindFirstChild("Name") :: TextLabel
 				title.Text=spell.name
-				if tooltip.hovered(b) then tooltip.show(b,tostring(i),"Какаши",spell.name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or (if spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i)) end
+				if tooltip.hovered(b) then
+					local prompt=if activeEye then "Закрыть глаз" elseif spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i
+					tooltip.show(b,tostring(i),if hero=="Obito" then "Обито" else "Какаши",spell.name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or prompt)
+				end
 			end
 			if nagato then
 				local first=id or action(i,1) or D.Groups[i].ids[1]
@@ -170,7 +175,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				local remaining,duration=Controller.Cooldown(first)
 				CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			end
-			local activeEye=nagato and hero=="Kakashi" and i==5 and player.Character~=nil and player.Character:GetAttribute("KakashiEyeActive")==true
 			b.BackgroundColor3=if (deck.Visible and i==page) or activeEye then Color3.fromRGB(87,59,104) else View.Card
 		end
 		if not deck.Visible then return end
@@ -189,7 +193,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local status=if remaining>0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
 			local character=player.Character
 			if character and not reason and remaining<=0 then
-				if (id=="ObitoEye" or id=="ObitoMangekyo") and character:GetAttribute("ObitoEye") then status="Закрыть глаз" end
 				if id=="KakashiSharingan" and character:GetAttribute("KakashiEyeActive") then status="Закрыть глаз" end
 				if id=="KakashiMangekyo" and character:GetAttribute("KakashiMangekyoActive") then status="Выключить" end
 			end

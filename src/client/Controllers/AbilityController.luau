@@ -500,7 +500,7 @@ end
 function Controller.GetMessage(): string
  local model=Players.LocalPlayer.Character
  if lastReason~="" then return lastReason end
- if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" then return "1–5 — группы техник" end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" then return Obito.ControlsHint end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Nagato" then return "1–6 — группы техник" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Kakashi" then return "2 — Шинджу · 3 — захват · 4 — Паккун · 5 — глаз · 6 — техники глаза" end
  if quickPlan then return "Готовлю "..Config.Abilities[quickPlan.wanted].Name.."…" end
