@@ -4244,7 +4244,10 @@ function Controller.AbilityUnavailable(id: string): string?
  if obitoModel and obitoModel:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
   local reason=Controller.Unavailable()
   if reason then return reason end
-  if ((obitoModel:GetAttribute("Mana") or 0) :: number)&lt;Controller.Cost(id) then return "Недостаточно чакры" end
+  local mana=(obitoModel:GetAttribute("Mana") or 0) :: number
+  local cost=Controller.Cost(id)
+  if id=="ObitoDimension" and not obitoModel:GetAttribute("ObitoDimension") and mana-cost&lt;=Obito.ChakraReserve then return "Для входа нужно больше "..(cost+Obito.ChakraReserve).." чакры" end
+  if mana&lt;cost then return "Недостаточно чакры" end
   return Obito.gate(id,obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true,obitoModel:GetAttribute("ObitoMangekyo")==true)
  end
  local kakashi=Kakashi.Spells[id]
@@ -6284,7 +6287,7 @@ end
 
 function Controller.IsCaptured(): boolean
 	return started and enabled and active and Input.KeyboardEnabled and Rules.captured(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
-		player:GetAttribute("ShopOpen") == true or player:GetAttribute("HeroSelectionOpen")==true, player:GetAttribute("StatsOpen") == true,
+		player:GetAttribute("ObitoKamuiMapOpen") == true or player:GetAttribute("ShopOpen") == true or player:GetAttribute("HeroSelectionOpen")==true, player:GetAttribute("StatsOpen") == true,
 		player:GetAttribute("CombatCursorFree") == true or player:GetAttribute("DeveloperConsoleOpen") == true)
 end
 
@@ -12551,8 +12554,18 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 		deck.Visible=false
 		if player:GetAttribute("AbilityFamily")==family then player:SetAttribute("AbilityFamily",nil) end
 	end
+	local map=if hero=="Obito" then require(script.Parent.ObitoKamuiMap).new(screen,function(target:any)
+		return Controller.TryCast("ObitoTravel",target)
+	end,Controller.GetMessage) else nil
+	local function action(group:number,i:number):string?
+		local id=D.Groups[group].ids[i]
+		local c=player.Character
+		if id=="ObitoDimension" and c and c:GetAttribute("ObitoDimension") then return "ObitoTravel" end
+		return id
+	end
 	local function activate(i:number)
-		local id=D.Groups[page].ids[i];if not id or blocked() then return end
+		local id=action(page,i);if not id or blocked() then return end
+		if map and id=="ObitoTravel" then hide();map.toggle();return end
 		if Controller.AbilityUnavailable(id) or Controller.Remaining(id)&gt;0 then return end
 		Controller.CancelCloneCommand()
 		if Controller.TryCast(id) then hide() end
@@ -12592,7 +12605,7 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 		Controller.CancelCloneCommand();placeDeck();deck.Visible=true;player:SetAttribute("AbilityFamily",family)
 		-- Update hit targets before the next heartbeat, including rapid group switches.
 		for i,b in spells do
-			local id=D.Groups[index].ids[i]
+			local id=action(index,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
 			if id then
 				(b:FindFirstChild("Title") :: TextLabel).Text=D.Spells[id].name;
@@ -12663,14 +12676,16 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 		if not deck.Visible then return end
 		if not nagato or blocked() then hide();return end
 		for i,b in spells do
-			local id=D.Groups[page].ids[i]
+			local id=action(page,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
 			if not id or not b.Visible then continue end
 			local spell=D.Spells[id]
+			local title=b:FindFirstChild("Title") :: TextLabel
+			title.Text=spell.name
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local reason=Controller.AbilityUnavailable(id)
-			local status=if remaining&gt;0 then math.ceil(remaining).." с" elseif reason then reason elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
+			local status=if remaining&gt;0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
 			local character=player.Character
 			if character and not reason and remaining&lt;=0 then
 				if id=="KakashiSharingan" and character:GetAttribute("KakashiEyeActive") then status="Закрыть глаз" end
@@ -12686,6 +12701,9 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 	return {close=hide,input=function(key:string,ctrl:boolean):boolean
 		if player:GetAttribute("HeroId")~=hero or blocked() then return false end
 		if ctrl then return false end
+		local c=player.Character
+		if map and c and c:GetAttribute("ObitoDimension") and key=="E" then hide();map.toggle();return true end
+		if map and player:GetAttribute("ObitoKamuiMapOpen") then return true end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
 		local i=table.find(keys,key);if i then if D.Groups[page].ids[i] then activate(i) end;return true end
@@ -16591,6 +16609,184 @@ function Wood.play(msg: any)
 	end
 end
 return Wood
+</string>
+            </Properties>
+          </Item>
+
+<Item class="ModuleScript" referent="RBXB4004AC06F4254438A947DE445FAA3A6">
+            <Properties>
+              <string name="Name">ObitoKamuiMap</string>
+              <string name="Source">--!strict
+local Players = game:GetService("Players")
+local Run = game:GetService("RunService")
+local Input = game:GetService("UserInputService")
+local Map = require(game.ReplicatedStorage.Shared.Config.MapConfig)
+local Sight = require(game.ReplicatedStorage.Shared.Combat.ObitoKamuiSight)
+local M = {}
+local gold = Color3.fromRGB(236, 201, 129)
+local player = Players.LocalPlayer
+
+local function position(point: Vector3): UDim2
+	local offset = point - Map.Origin
+	return UDim2.fromScale(.5 + offset.X / Map.GroundSize.X, .5 + offset.Z / Map.GroundSize.Z)
+end
+
+local function button(parent: Instance, name: string, caption: string): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.BackgroundColor3 = Color3.fromRGB(44, 42, 55)
+	b.BorderSizePixel = 0
+	b.TextColor3 = Color3.fromRGB(244, 239, 227)
+	b.Font = Enum.Font.GothamMedium
+	b.TextSize = 15
+	b.Text = caption
+	b.Parent = parent
+	return b
+end
+
+function M.new(screen: ScreenGui, cast: (any)-&gt;boolean, message: ()-&gt;string)
+	local shortcut = button(screen, "ObitoKamuiExit", "E   Карта Камуи")
+	shortcut.AnchorPoint = Vector2.new(.5, 0)
+	shortcut.Position = UDim2.fromScale(.5, .10)
+	shortcut.Size = UDim2.fromOffset(166, 36)
+	shortcut.Visible = false
+	local overlay = button(screen, "ObitoKamuiMap", "")
+	overlay.Size = UDim2.fromScale(1, 1)
+	overlay.BackgroundTransparency = .16
+	overlay.AutoButtonColor = false
+	overlay.Modal = true
+	overlay.Visible = false
+	overlay.ZIndex = 40
+	local board = button(overlay, "Battlefield", "")
+	board.BackgroundColor3 = Color3.fromRGB(38, 53, 49)
+	board.AutoButtonColor = false
+	board.AnchorPoint = Vector2.new(.5, .5)
+	board.Position = UDim2.fromScale(.5, .5)
+	board.Size = UDim2.fromScale(.87, .66)
+	board.ZIndex = 41
+	local aspect = Instance.new("UIAspectRatioConstraint")
+	aspect.AspectRatio = Map.GroundSize.X / Map.GroundSize.Z
+	aspect.Parent = board
+	local title = Instance.new("TextLabel")
+	title.BackgroundTransparency = 1
+	title.TextColor3 = gold
+	title.Font = Enum.Font.GothamMedium
+	title.TextSize = 15
+	title.TextWrapped = true
+	title.Size = UDim2.fromScale(.96, .12)
+	title.Position = UDim2.fromScale(.02, .025)
+	title.ZIndex = 43
+	title.Parent = overlay
+	local closeButton = button(overlay, "Cancel", "Закрыть карту")
+	closeButton.AnchorPoint = Vector2.new(.5, 1)
+	closeButton.Position = UDim2.fromScale(.5, .97)
+	closeButton.Size = UDim2.fromOffset(150, 38)
+	closeButton.ZIndex = 43
+	local function route(points: {Vector3}, color: Color3, width: number)
+		for i=2,#points do
+			local a,b=points[i-1],points[i]
+			local segment=Instance.new("Frame")
+			segment.AnchorPoint=Vector2.new(.5,.5)
+			segment.Position=position(Map.Origin+(a+b)/2)
+			segment.Size=UDim2.new((b-a).Magnitude/Map.GroundSize.X,0,0,width)
+			segment.Rotation=math.deg(math.atan2(b.Z-a.Z,b.X-a.X))
+			segment.BackgroundColor3=color
+			segment.BorderSizePixel=0
+			segment.ZIndex=42
+			segment.Parent=board
+		end
+	end
+	for _,path in Map.Paths do route(path,Color3.fromRGB(76,90,73),3) end
+	for _,lane in Map.Routes do route(lane,Color3.fromRGB(170,154,119),5) end
+	local function marker(name: string, caption: string, color: Color3): TextButton
+		local b=button(board,name,caption)
+		b.AnchorPoint=Vector2.new(.5,.5)
+		b.Size=UDim2.fromOffset(24,24)
+		b.TextColor3=color
+		b.ZIndex=43
+		local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(1,0);corner.Parent=b
+		return b
+	end
+	for _,team in {"Blue","Red"} do
+		local layout=(Map.Teams :: {[string]: {Base: Vector3}})[team]
+		local base=marker(team,"◆",if team=="Blue" then Color3.fromRGB(106,183,250) else Color3.fromRGB(247,128,123))
+		local world=Map.Origin+layout.Base
+		base.Position=position(world)
+		base.Activated:Connect(function() cast(world) end)
+	end
+	local entry=marker("Entry","↩",gold)
+	local function close()
+		overlay.Visible=false
+		player:SetAttribute("ObitoKamuiMapOpen",nil)
+	end
+	local function open()
+		local c=player.Character
+		if not c or not c:GetAttribute("ObitoDimension") then return end
+		overlay.Visible=true
+		player:SetAttribute("ObitoKamuiMapOpen",true)
+	end
+	local function toggle()
+		if overlay.Visible then close() else open() end
+	end
+	shortcut.Activated:Connect(toggle)
+	closeButton.Activated:Connect(close)
+	entry.Activated:Connect(function()
+		local c=player.Character
+		local point=if c then c:GetAttribute("ObitoKamuiEntry") else nil
+		if typeof(point)=="Vector3" then cast(point) end
+	end)
+	board.Activated:Connect(function(input)
+		local p=Vector2.new(input.Position.X,input.Position.Y)-board.AbsolutePosition
+		local uv=p/board.AbsoluteSize
+		if uv.X&gt;=0 and uv.X&lt;=1 and uv.Y&gt;=0 and uv.Y&lt;=1 then
+			cast(Map.Origin+Vector3.new((uv.X-.5)*Map.GroundSize.X,0,(uv.Y-.5)*Map.GroundSize.Z))
+		end
+	end)
+	Input.InputBegan:Connect(function(input)
+		if overlay.Visible and (input.UserInputType==Enum.UserInputType.MouseButton2 or input.KeyCode==Enum.KeyCode.Escape) then close() end
+	end)
+	local markers: {[Model]: TextButton}={}
+	local nextAt=0
+	local function refresh()
+		local c=player.Character
+		local h=if c then c:FindFirstChildOfClass("Humanoid") else nil
+		local away=c~=nil and h~=nil and h.Health&gt;0 and c:GetAttribute("ObitoDimension")==true
+		if not away then close() end
+		shortcut.Visible=away and not overlay.Visible
+		if not c or not overlay.Visible then return end
+		local from=c:GetAttribute("ObitoKamuiEntry")
+		entry.Visible=typeof(from)=="Vector3"
+		if typeof(from)=="Vector3" then entry.Position=position(from) end
+		local feedback=message()
+		title.Text=if feedback~="" and feedback~="1–5 — группы техник" then feedback else "Выберите точку выхода   •   ↩ Место входа"
+		local shown: {[Model]: boolean}={}
+		for _,other in Players:GetPlayers() do
+			local model=other.Character
+			if not model or model==c or model:GetAttribute("ObitoDimension") then continue end
+			local health=model:FindFirstChildOfClass("Humanoid")
+			if not health or health.Health&lt;=0 or model:GetAttribute("RoundId")~=c:GetAttribute("RoundId") then continue end
+			local ally=model:GetAttribute("TeamId")==c:GetAttribute("TeamId")
+			if not ally and not Sight.canSpot(c,model) then continue end
+			shown[model]=true
+			local dot=markers[model]
+			if not dot then
+				dot=marker(other.Name,if ally then "●" else "×",if ally then Color3.fromRGB(105,211,175) else Color3.fromRGB(248,112,107))
+				dot.Activated:Connect(function() cast(if ally then model:GetPivot().Position else model) end)
+				markers[model]=dot
+			end
+			dot.Position=position(model:GetPivot().Position)
+		end
+		for model,dot in markers do if not shown[model] then dot:Destroy();markers[model]=nil end end
+	end
+	player.CharacterRemoving:Connect(close)
+	Run.Heartbeat:Connect(function()
+		if os.clock()&lt;nextAt then return end
+		nextAt=os.clock()+.1
+		refresh()
+	end)
+	return {toggle=toggle,close=close}
+end
+return M
 </string>
             </Properties>
           </Item>
@@ -21271,7 +21467,7 @@ local ranks: {[string]: {[string]: {number}}} = {
 local techniques: {[string]: {[string]: number}} = {
     Obito = {
         ObitoFire=1, ObitoEye=2, ObitoIllusion=5, ObitoWood=7, ObitoPhase=8, ObitoMangekyo=8,
-        ObitoVortex=9, ObitoDimension=9, ObitoTravel=10, ObitoCapture=15, ObitoShuriken=12,
+        ObitoVortex=9, ObitoDimension=9, ObitoTravel=9, ObitoCapture=15, ObitoShuriken=12,
         ObitoBarrier=14, ObitoGuardSelf=14, ReceiverStance=21, ObitoChains=23, RinneStatue=26,
     },
     OrangeNinja = {
@@ -21337,13 +21533,14 @@ return table.freeze(Learning)
             <string name="Source">--!strict
 -- Nman, the masked war-arc Obito in Naruto Legend 1.7a FIX20.3.
 local D = {}
+D.ChakraReserve = 30
 D.GroupKeys = {"One","Two","Three","Four","Five"}
 D.ActionKeys = {"Q","E","R","F","C"}
 D.Groups = {
 	{name="Катон", ids={"ObitoFire","ObitoBarrier","ObitoGuardSelf"}},
 	{name="Мокутон", ids={"ObitoWood","ObitoCapture"}},
 	{name="Додзюцу", ids={"ObitoEye","ObitoIllusion","ObitoMangekyo"}},
-	{name="Камуи", ids={"ObitoVortex","ObitoDimension","ObitoPhase","ObitoTravel","ObitoShuriken"}},
+	{name="Камуи", ids={"ObitoVortex","ObitoDimension","ObitoPhase",[5]="ObitoShuriken"}},
 	{name="Риннеган", ids={"ReceiverStance","ObitoChains","RinneStatue"}},
 }
 export type Spell = {id:string,name:string,line:string,target:string,range:number,radius:number,mana:number,cd:number,duration:number,hint:string}
@@ -21362,7 +21559,7 @@ add("ObitoEye","Шаринган","ObitoEye","Self",0,0,20,.5,0,"Включит�
 add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,0,1,0,"Пробудите Мангэкё после включения Шарингана. Открывает Камуи и усиливает Катон. Расход — ещё 2 чакры в секунду.")
 add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усыпите врага на три секунды. Атака пробуждает цель и наносит 50 дополнительного чистого урона.")
 add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"После подготовки перенесите ближайшего врага или союзника в Камуи. Союзник возвращается к Обито.")
-add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно, чтобы уйти в Камуи. Повторите для возврата или выберите Джикукан Идо.")
+add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно одну секунду для входа в Камуи. Внутри нажмите E и выберите точку выхода на карте. При 30 чакры вернётесь к месту входа.")
 add("ObitoPhase","Дематериализация","ObitoEye","Self",0,0,5,2,0,"Пропускайте атаки сквозь тело ценой чакры. Нажмите ещё раз для материализации.")
 add("ObitoTravel","Джикукан Идо","ObitoEye","Either",99999,0,0,6,1,"Из измерения Камуи переместитесь к точке или врагу. При выходе у врага нанесите удар и оттолкните его.")
 add("ObitoShuriken","Камуи-сюрикены","ObitoEye","Point",1500,0,100,20,1,"Выпустите до шести сюрикенов. Каждый дополнительно расходует 8 чакры. Вблизи они наносят 40% урона.")
@@ -24764,6 +24961,50 @@ return Pose
           </Item>
         </Item>
 
+
+<Item class="ModuleScript" referent="RBXE4A44E456C465E359CFD1DAF3888DDDF">
+          <Properties>
+            <string name="Name">ObitoKamuiSight</string>
+            <string name="Source">--!strict
+local Players = game:GetService("Players")
+local Sight = {}
+
+-- Use the same team sight rule for the map marker and the server-side strike.
+function Sight.canSpot(observer: Model, target: Model): boolean
+	local team = observer:GetAttribute("TeamId")
+	local humanoid = target:FindFirstChildOfClass("Humanoid")
+	if not team or not humanoid or humanoid.Health &lt;= 0 or target:GetAttribute("RoundId") ~= observer:GetAttribute("RoundId")
+		or target:GetAttribute("ObitoDimension") or target:GetAttribute("ObitoPhase") or target:GetAttribute("KakashiConcealed")
+		or target:GetAttribute("NagatoHidden") or target:GetAttribute("KakashiBuried") then return false end
+	local to = target:GetPivot().Position + Vector3.yAxis
+	local function sees(ally: Model?): boolean
+		local h = if ally then ally:FindFirstChildOfClass("Humanoid") else nil
+		if not ally or not h or h.Health &lt;= 0 or ally:GetAttribute("TeamId") ~= team
+			or ally:GetAttribute("ObitoDimension") or ally:GetAttribute("KakashiDimension") then return false end
+		local from = ally:GetPivot().Position + Vector3.yAxis
+		if (from-to).Magnitude &gt; 85 then return false end
+		local ray = RaycastParams.new()
+		ray.FilterDescendantsInstances = {ally, target}
+		ray.RespectCanCollide = true
+		return workspace:Raycast(from, to-from, ray) == nil
+	end
+	for _, player in Players:GetPlayers() do
+		if sees(player.Character) then return true end
+	end
+	local npcs = workspace:FindFirstChild("NPCs")
+	local map = workspace:FindFirstChild("Map")
+	for _, folder in {if npcs then npcs:FindFirstChild("SurvivalMinions") else nil, if map then map:FindFirstChild("Towers") else nil} do
+		if not folder then continue end
+		for _, unit in folder:GetChildren() do
+			if unit:IsA("Model") and sees(unit) then return true end
+		end
+	end
+	return false
+end
+return Sight
+</string>
+          </Properties>
+        </Item>
 
 </Item>
 			<Item class="Folder" referent="116">
@@ -31444,7 +31685,6 @@ local function effectiveSpeed(model: Model,speed: number): number
  if ((model:GetAttribute("KakashiRootUntil") or 0) :: number)&gt;Workspace:GetServerTimeNow() then return 0 end
  local mini=model:GetAttribute("MiniRasenshurikenSlowUntil");if typeof(mini)=="number" and mini&gt;Workspace:GetServerTimeNow() then speed*=.6 end
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
- if model:GetAttribute("ObitoDimension") then return 0 end
  if ((model:GetAttribute("ObitoWoodSlowUntil") or 0) :: number)&gt;Workspace:GetServerTimeNow() then speed*=.7 end
  local chibaku=model:GetAttribute("ChibakuSlowUntil");if typeof(chibaku)=="number" and chibaku&gt;Workspace:GetServerTimeNow() then speed*=.6 end
  local gravity=model:GetAttribute("GravitySlowUntil");if typeof(gravity)=="number" and gravity&gt;Workspace:GetServerTimeNow() then speed*=.6 end
@@ -48134,7 +48374,7 @@ function Field.dimension(source:Model,target:Model,seconds:number?)
 		root.Anchored=wasAnchored
 		if target:GetAttribute("LifeId")~=life then return end
 		local ally=target~=source and source.Parent and target:GetAttribute("TeamId")==source:GetAttribute("TeamId")
-		target:PivotTo(if ally and Damage.CanAct(source) then source:GetPivot()*CFrame.new(0,0,-150/16) else from)
+		target:PivotTo(if ally and not source:GetAttribute("ObitoDimension") and Damage.CanAct(source) then source:GetPivot()*CFrame.new(0,0,-150/16) else from)
 		if source.Parent then Field.Visual:Fire("KamuiArrive",source,target,root.Position) end
 	end
 	transit[target]=release
@@ -48679,6 +48919,8 @@ local Teams=require(script.Parent.TeamService)
 local Displace=require(script.Parent.AbilityDisplacementService)
 local Run=game:GetService("RunService")
 local Players=game:GetService("Players")
+local Sight=require(Shared.Combat.ObitoKamuiSight)
+local Room=require(script.Parent.ObitoKamuiRoom)
 local random=Random.new()
 local Service={Visual=Instance.new("BindableEvent")}
 local active:{[Model]:any}={}
@@ -48689,20 +48931,41 @@ end
 local function pose(source:Model,name:string)
 	source:SetAttribute("ObitoClip",name);source:SetAttribute("ObitoClipAt",clock())
 end
-local function dimension(model:Model,on:boolean)
-	model:SetAttribute("ObitoDimension",if on then true else nil)
-	Field.hide(model,"obitoDimension",on)
-	Fighters.RefreshWalkSpeed(model)
-end
-local function materialize(model:Model)
-	model:SetAttribute("ObitoPhase",nil)
-	if model:GetAttribute("ObitoDimension") then dimension(model,false) end
+local function leave(s:any, destination:CFrame?)
+	local model=s.model
+	local entry=s.entry
+	if not entry then return end
+	s.entry=nil
+	local humanoid=model:FindFirstChildOfClass("Humanoid")
+	if model.Parent and humanoid and humanoid.Health&gt;0 and model:GetAttribute("LifeId")==s.life
+		and model:GetAttribute("RoundId")==s.round and s.player.Character==model then
+		local landing=destination
+		if not landing then
+			local ground=Room.landing(model,entry.Position,nil)
+			landing=if ground then CFrame.new(ground)*entry.Rotation else entry
+		end
+		model:PivotTo(landing :: CFrame)
+		local root=model:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then root.AssemblyLinearVelocity=Vector3.zero;root.AssemblyAngularVelocity=Vector3.zero end
+		visible("ObitoTravel",model,landing.Position,landing.Position,.5,model)
+	end
+	model:SetAttribute("ObitoDimension",nil)
+	model:SetAttribute("ObitoKamuiEntry",nil)
+	s.room:Destroy()
+	s.room=nil
 end
 local function clear(model:Model)
 	local s=active[model]
 	active[model]=nil
-	if s and s.fire then Fire.Cancel(s,clock()) end
-	if model.Parent then materialize(model);model:SetAttribute("ObitoEye",nil);model:SetAttribute("ObitoMangekyo",nil) end
+	if s then
+		if s.fire then Fire.Cancel(s,clock()) end
+		leave(s,nil)
+	end
+	if model.Parent then
+		model:SetAttribute("ObitoPhase",nil)
+		model:SetAttribute("ObitoEye",nil)
+		model:SetAttribute("ObitoMangekyo",nil)
+	end
 end
 local function current(s:any):boolean
 	return active[s.model]==s and s.player.Character==s.model and s.model:GetAttribute("LifeId")==s.life
@@ -48728,19 +48991,6 @@ end
 local function attackable(target:Model):boolean
 	local kind=target:GetAttribute("EntityKind")
 	return kind=="Hero" or kind=="Minion" or kind=="Summon"
-end
-local function travelGround(source:Model,point:Vector3,target:Model?):Vector3?
-	local map=require(Shared.Config.MapConfig)
-	if math.abs(point.X-map.Origin.X)&gt;map.GroundSize.X/2 or math.abs(point.Z-map.Origin.Z)&gt;map.GroundSize.Z/2 then return nil end
-	local params=RaycastParams.new()
-	local excluded:{Instance}={source}
-	if target then table.insert(excluded,target) end
-	params.FilterDescendantsInstances=excluded;params.RespectCanCollide=true
-	local hit=workspace:Raycast(point+Vector3.yAxis*6,-Vector3.yAxis*18,params)
-	if not hit or hit.Normal.Y&lt;.65 then return nil end
-	local surface=hit.Instance:FindFirstAncestorOfClass("Model")
-	if surface and surface:FindFirstChildOfClass("Humanoid") then return nil end
-	return hit.Position+Vector3.yAxis*3
 end
 -- Sweep each projectile through the units and terrain it actually passes.
 local function projectile(s:any,id:string,origin:Vector3,dir:Vector3,range:number,radius:number,speed:number,hit:(Model,number)-&gt;())
@@ -48857,7 +49107,10 @@ function Service.Start()
 		for model,s in active do
 			if not current(s) then clear(model);continue end
 			if s.fire then Fire.UpdateCast(s,clock()) end
-			if not model:GetAttribute("ObitoEye") then continue end
+			if not model:GetAttribute("ObitoEye") then
+				if s.entry then leave(s,nil);model:SetAttribute("ObitoMangekyo",nil) end
+				continue
+			end
 			local pool=Resources.Get(s.player)
 			if not pool then clear(model);continue end
 			local rate=if model:GetAttribute("ObitoMangekyo") then 12 else 10
@@ -48874,7 +49127,13 @@ function Service.Start()
 				rate+=4+pool.pool.maximum*(if rank&gt;=4 then .032 else .04)
 			end
 			pool.pool.mana=math.max(0,pool.pool.mana-dt*rate)
-			if pool.pool.mana&lt;=30 then materialize(model);model:SetAttribute("ObitoEye",nil);model:SetAttribute("ObitoMangekyo",nil);pool.nextPublish=0 end
+			if pool.pool.mana&lt;=D.ChakraReserve then
+				leave(s,nil)
+				model:SetAttribute("ObitoPhase",nil)
+				model:SetAttribute("ObitoEye",nil)
+				model:SetAttribute("ObitoMangekyo",nil)
+				pool.nextPublish=0
+			end
 		end
 	end)
 end
@@ -48903,8 +49162,10 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	local key="Ready_"..D.cooldownKey(id)
 	if not noCD and ((source:GetAttribute(key) or 0) :: number)&gt;now then return false,"Cooldown" end
-	local cancel=(id=="ObitoEye" and eye) or (id=="ObitoPhase" and phased) or (id=="ObitoDimension" and away)
+	if id=="ObitoDimension" and away then return false,"Target" end
+	local cancel=(id=="ObitoEye" and eye) or (id=="ObitoPhase" and phased)
 	local cost=if cancel then 0 else D.cost(id,rank,pool.pool.maximum)
+	if id=="ObitoDimension" and pool.pool.mana-cost&lt;=D.ChakraReserve then return false,"Mana" end
 	if pool.pool.mana&lt;cost then return false,"Mana" end
 	local origin=fighter.root.Position
 	local point=origin
@@ -48922,10 +49183,13 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		point=target:GetPivot().Position
 	else return false,"Target" end
 	local reach=D.castRange(id,target~=nil)
-	if not ((point-origin).Magnitude&lt;=Units.toStuds(reach)) then return false,"Range" end
+	if id~="ObitoTravel" and not ((point-origin).Magnitude&lt;=Units.toStuds(reach)) then return false,"Range" end
 	local destination:Vector3?=nil
 	if id=="ObitoTravel" then
-		destination=travelGround(source,point,target)
+		if target and not Sight.canSpot(source,target) then return false,"Target" end
+		if not s.entry or pool.pool.mana&lt;=D.ChakraReserve then return false,"Mana" end
+		local facing=s.entry.LookVector
+		destination=Room.landing(source,if target then point-facing*4 else point,target)
 		if not destination then return false,"Ground" end
 	end
 	pool.pool.mana-=cost;pool.nextPublish=0
@@ -48953,7 +49217,16 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		source:SetAttribute("ObitoPhase",if phased then nil else true);s.cleanseAt=now;pose(source,"Seal")
 	elseif id=="ObitoDimension" then
 		pose(source,"Warp");visible(id,source,origin,origin,1,source)
-		channel(1,function() dimension(source,not away) end)
+		channel(1,function()
+			if not source:GetAttribute("ObitoMangekyo") or pool.pool.mana&lt;=D.ChakraReserve or s.entry then return end
+			s.entry=source:GetPivot()
+			local room,spawn=Room.open(source)
+			s.room=room
+			source:SetAttribute("ObitoKamuiEntry",s.entry.Position)
+			fighter.root.AssemblyLinearVelocity=Vector3.zero
+			source:PivotTo(spawn*s.entry.Rotation)
+			source:SetAttribute("ObitoDimension",true)
+		end)
 	elseif id=="ObitoVortex" and target then
 		local victim:Model=target
 		pose(source,"Warp");visible(id,source,origin,point,1,victim)
@@ -48961,25 +49234,20 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			if Damage.CanAct(victim) and (victim:GetPivot().Position-fighter.root.Position).Magnitude&lt;=210/16 then Field.dimension(source,victim,12) end
 		end)
 	elseif id=="ObitoTravel" and destination then
-		local goal=destination
 		local victim:Model?=target
 		pose(source,"Warp")
-		channel(.02,function()
-			local landing=if victim and Damage.CanDamage(source,victim) then travelGround(source,victim:GetPivot().Position,victim) else goal
-			if not landing then return end
-			dimension(source,false)
-			source:PivotTo(CFrame.lookAt(landing-dir*(if victim then 4 else 0),landing+dir))
-			visible(id,source,origin,landing,.5,source)
-			if victim and Damage.CanDamage(source,victim) then
-				source:SetAttribute("ObitoChannelUntil",clock()+.5)
-				Field.root(source,.5)
-				task.delay(.5,function()
-					if not current(s) or not Damage.CanDamage(source,victim :: Model) then return end
-					Field.hit(source,victim :: Model,100+3*strength,0)
-					Displace.Begin(source,victim :: Model,clock(),.375,.375,20,20,.025,function() return current(s) and Damage.CanDamage(source,victim :: Model) end)
-				end)
-			end
-		end)
+		local facing=s.entry.LookVector
+		leave(s,CFrame.lookAlong(destination,facing))
+		source:SetAttribute("Ready_ObitoDimension",if noCD then now else now+spell.cd)
+		if victim and Damage.CanDamage(source,victim) then
+			source:SetAttribute("ObitoChannelUntil",clock()+.5)
+			Field.root(source,.5)
+			task.delay(.5,function()
+				if not current(s) or not Damage.CanDamage(source,victim :: Model) then return end
+				Field.hit(source,victim :: Model,100+3*strength,0)
+				Displace.Begin(source,victim :: Model,clock(),.375,.375,20,20,.025,function() return current(s) and Damage.CanDamage(source,victim :: Model) end)
+			end)
+		end
 	elseif id=="ObitoFire" then
 		pose(source,"Seal")
 		if source:GetAttribute("ObitoMangekyo") and ((source:GetAttribute("Ready_ObitoTravel") or 0) :: number)&lt;=now then
@@ -53223,6 +53491,89 @@ return Appearance
               </Properties>
             </Item>
           </Item>
+        </Item>
+
+<Item class="ModuleScript" referent="RBX138F15A6DA725B78AB8DF9C1F70230A9">
+          <Properties>
+            <string name="Name">ObitoKamuiRoom</string>
+            <string name="Source">--!strict
+local Map = require(game.ReplicatedStorage.Shared.Config.MapConfig)
+local Room = {}
+local slots: {[number]: Model} = {}
+
+local function block(parent: Model, name: string, size: Vector3, position: Vector3, color: Color3): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.Position = position
+	part.Anchored = true
+	part.Color = color
+	part.Material = Enum.Material.Slate
+	part.Parent = parent
+	return part
+end
+
+function Room.open(character: Model): (Model, CFrame)
+	local slot = 1
+	while slots[slot] do slot += 1 end
+	local center = Map.Origin + Vector3.new(2000 + slot * 240, 350, 0)
+	local room = Instance.new("Model")
+	room.Name = "ObitoKamui_" .. character.Name
+	room.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	local stone = Color3.fromRGB(54, 57, 64)
+	local darkness = Color3.fromRGB(22, 23, 30)
+	block(room, "Floor", Vector3.new(100, 8, 100), center - Vector3.yAxis * 4, stone)
+	for _, side in {-1, 1} do
+		block(room, "Wall", Vector3.new(102, 62, 2), center + Vector3.new(0, 29, side * 50), darkness)
+		block(room, "Wall", Vector3.new(2, 62, 102), center + Vector3.new(side * 50, 29, 0), darkness)
+		for i = -2, 2 do
+			local height = 6 + ((i + 2) * 7 + side * 2) % 20
+			block(room, "Pillar", Vector3.new(11, height, 11), center + Vector3.new(i * 17, height / 2, side * 31), stone)
+		end
+	end
+	block(room, "Ceiling", Vector3.new(102, 2, 102), center + Vector3.yAxis * 60, darkness)
+	local floor = block(room, "Arrival", Vector3.new(16, 2, 16), center + Vector3.yAxis, Color3.fromRGB(81, 81, 88))
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(201, 203, 231)
+	light.Brightness = 2
+	light.Range = 54
+	light.Parent = floor
+	slots[slot] = room
+	room.Destroying:Once(function() slots[slot] = nil end)
+	room.Parent = workspace
+	return room, CFrame.new(center + Vector3.yAxis * 5)
+end
+
+-- Project map coordinates onto the arena and check standing clearance independently of client Y.
+function Room.landing(character: Model, point: Vector3, victim: Model?): Vector3?
+	local map = workspace:FindFirstChild("Map")
+	local floor = if map then map:FindFirstChild("Ground") else nil
+	if not floor or not (math.abs(point.X - Map.Origin.X) &lt;= Map.GroundSize.X / 2
+		and math.abs(point.Z - Map.Origin.Z) &lt;= Map.GroundSize.Z / 2) then return nil end
+	local ray = RaycastParams.new()
+	ray.FilterType = Enum.RaycastFilterType.Include
+	ray.FilterDescendantsInstances = {floor}
+	ray.RespectCanCollide = true
+	local overlap = OverlapParams.new()
+	overlap.FilterDescendantsInstances = if victim then {character, victim} else {character}
+	overlap.RespectCanCollide = true
+	overlap.MaxParts = 1
+	for _, radius in {0, 4, 8, 14, 22} do
+		for i = 1, if radius == 0 then 1 else 8 do
+			local angle = i * math.pi / 4
+			local top = Vector3.new(point.X + math.cos(angle)*radius, Map.Origin.Y + 32, point.Z + math.sin(angle)*radius)
+			if math.abs(top.X-Map.Origin.X) &gt; Map.GroundSize.X/2-2 or math.abs(top.Z-Map.Origin.Z) &gt; Map.GroundSize.Z/2-2 then continue end
+			local hit = workspace:Raycast(top, -Vector3.yAxis * 70, ray)
+			if not hit or hit.Normal.Y &lt; .65 then continue end
+			local center = hit.Position + Vector3.yAxis * 3.5
+			if #workspace:GetPartBoundsInBox(CFrame.new(center), Vector3.new(3.4, 5.4, 3.4), overlap) == 0 then return center end
+		end
+	end
+	return nil
+end
+return Room
+</string>
+          </Properties>
         </Item>
 
 </Item>

@@ -9,6 +9,8 @@ for rank=1,4 do
  check("Mokuton roll matches JASS threshold",obito.woodProc(rank,8+rank-.001) and not obito.woodProc(rank,8+rank))
  check("Mokuton adds strength",obito.woodProcDamage(rank,30)==70+35*rank)
 end
+check("Kamui has one travel slot and keeps shuriken on C",obito.Groups[4].ids[2]=="ObitoDimension" and obito.Groups[4].ids[4]==nil and obito.Groups[4].ids[5]=="ObitoShuriken")
+check("Kamui map exit needs no chakra and only works inside",obito.cost("ObitoTravel",1,500)==0 and obito.gate("ObitoTravel",true,false,true,true)==nil and obito.gate("ObitoTravel",true,false,false,true)~=nil)
 check("no passive before learning Sashiki",not obito.woodProc(0,1))
 check("touch capture unlocks at 15",not Learning.unlocked("Obito","ObitoCapture",14) and Learning.unlocked("Obito","ObitoCapture",15))
 check("ordinary Sharingan cannot phase",obito.gate("ObitoPhase",true,false,false,false)~=nil and obito.gate("ObitoPhase",true,false,false,true)==nil)
@@ -41,7 +43,7 @@ Learning.apply(a.Learned,"Sasuke",a.Level)
 check("XP jump and hero change",a.Level==30 and a.SkillPoints==0 and a.Learned.SasukeEyes==4 and a.Learned.DevaPath==nil)
 Learning.apply(a.Learned,"Sasuke",a.Level)
 check("idempotent",a.Learned.SasukeSummon==10 and a.SkillPoints==0)
-local unlocks:{[string]:{[string]:number}}={Obito={ObitoPhase=8,ObitoDimension=9,ObitoChains=23,RinneStatue=26},OrangeNinja={Rasenshuriken=11,RasenshurikenThrow=13,KuramaThreeHead=28},Sasuke={Kirin=13,Enton=16,SusanooRibs=17,Susanoo=18,CompleteSusanoo=26},Kakashi={KakashiDive=6,KakashiPakkun=5,KakashiRescue=22,KakashiShelter=28},Nagato={RinneStatue=8,BanshoTenin=4,RinneRebirth=30}}
+local unlocks:{[string]:{[string]:number}}={Obito={ObitoPhase=8,ObitoDimension=9,ObitoTravel=9,ObitoChains=23,RinneStatue=26},OrangeNinja={Rasenshuriken=11,RasenshurikenThrow=13,KuramaThreeHead=28},Sasuke={Kirin=13,Enton=16,SusanooRibs=17,Susanoo=18,CompleteSusanoo=26},Kakashi={KakashiDive=6,KakashiPakkun=5,KakashiRescue=22,KakashiShelter=28},Nagato={RinneStatue=8,BanshoTenin=4,RinneRebirth=30}}
 for hero,cases in unlocks do
  for id,n in cases do check(id,not Learning.unlocked(hero,id,n-1) and Learning.unlocked(hero,id,n)) end
 end

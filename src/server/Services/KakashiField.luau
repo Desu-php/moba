@@ -100,7 +100,7 @@ function Field.dimension(source:Model,target:Model,seconds:number?)
 		root.Anchored=wasAnchored
 		if target:GetAttribute("LifeId")~=life then return end
 		local ally=target~=source and source.Parent and target:GetAttribute("TeamId")==source:GetAttribute("TeamId")
-		target:PivotTo(if ally and Damage.CanAct(source) then source:GetPivot()*CFrame.new(0,0,-150/16) else from)
+		target:PivotTo(if ally and not source:GetAttribute("ObitoDimension") and Damage.CanAct(source) then source:GetPivot()*CFrame.new(0,0,-150/16) else from)
 		if source.Parent then Field.Visual:Fire("KamuiArrive",source,target,root.Position) end
 	end
 	transit[target]=release

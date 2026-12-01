@@ -47,8 +47,18 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		deck.Visible=false
 		if player:GetAttribute("AbilityFamily")==family then player:SetAttribute("AbilityFamily",nil) end
 	end
+	local map=if hero=="Obito" then require(script.Parent.ObitoKamuiMap).new(screen,function(target:any)
+		return Controller.TryCast("ObitoTravel",target)
+	end,Controller.GetMessage) else nil
+	local function action(group:number,i:number):string?
+		local id=D.Groups[group].ids[i]
+		local c=player.Character
+		if id=="ObitoDimension" and c and c:GetAttribute("ObitoDimension") then return "ObitoTravel" end
+		return id
+	end
 	local function activate(i:number)
-		local id=D.Groups[page].ids[i];if not id or blocked() then return end
+		local id=action(page,i);if not id or blocked() then return end
+		if map and id=="ObitoTravel" then hide();map.toggle();return end
 		if Controller.AbilityUnavailable(id) or Controller.Remaining(id)>0 then return end
 		Controller.CancelCloneCommand()
 		if Controller.TryCast(id) then hide() end
@@ -88,7 +98,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		Controller.CancelCloneCommand();placeDeck();deck.Visible=true;player:SetAttribute("AbilityFamily",family)
 		-- Update hit targets before the next heartbeat, including rapid group switches.
 		for i,b in spells do
-			local id=D.Groups[index].ids[i]
+			local id=action(index,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
 			if id then
 				(b:FindFirstChild("Title") :: TextLabel).Text=D.Spells[id].name;
@@ -159,14 +169,16 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if not deck.Visible then return end
 		if not nagato or blocked() then hide();return end
 		for i,b in spells do
-			local id=D.Groups[page].ids[i]
+			local id=action(page,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
 			if not id or not b.Visible then continue end
 			local spell=D.Spells[id]
+			local title=b:FindFirstChild("Title") :: TextLabel
+			title.Text=spell.name
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local reason=Controller.AbilityUnavailable(id)
-			local status=if remaining>0 then math.ceil(remaining).." с" elseif reason then reason elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
+			local status=if remaining>0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
 			local character=player.Character
 			if character and not reason and remaining<=0 then
 				if id=="KakashiSharingan" and character:GetAttribute("KakashiEyeActive") then status="Закрыть глаз" end
@@ -182,6 +194,9 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	return {close=hide,input=function(key:string,ctrl:boolean):boolean
 		if player:GetAttribute("HeroId")~=hero or blocked() then return false end
 		if ctrl then return false end
+		local c=player.Character
+		if map and c and c:GetAttribute("ObitoDimension") and key=="E" then hide();map.toggle();return true end
+		if map and player:GetAttribute("ObitoKamuiMapOpen") then return true end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
 		local i=table.find(keys,key);if i then if D.Groups[page].ids[i] then activate(i) end;return true end

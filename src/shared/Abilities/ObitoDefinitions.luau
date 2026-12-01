@@ -1,13 +1,14 @@
 --!strict
 -- Nman, the masked war-arc Obito in Naruto Legend 1.7a FIX20.3.
 local D = {}
+D.ChakraReserve = 30
 D.GroupKeys = {"One","Two","Three","Four","Five"}
 D.ActionKeys = {"Q","E","R","F","C"}
 D.Groups = {
 	{name="Катон", ids={"ObitoFire","ObitoBarrier","ObitoGuardSelf"}},
 	{name="Мокутон", ids={"ObitoWood","ObitoCapture"}},
 	{name="Додзюцу", ids={"ObitoEye","ObitoIllusion","ObitoMangekyo"}},
-	{name="Камуи", ids={"ObitoVortex","ObitoDimension","ObitoPhase","ObitoTravel","ObitoShuriken"}},
+	{name="Камуи", ids={"ObitoVortex","ObitoDimension","ObitoPhase",[5]="ObitoShuriken"}},
 	{name="Риннеган", ids={"ReceiverStance","ObitoChains","RinneStatue"}},
 }
 export type Spell = {id:string,name:string,line:string,target:string,range:number,radius:number,mana:number,cd:number,duration:number,hint:string}
@@ -26,7 +27,7 @@ add("ObitoEye","Шаринган","ObitoEye","Self",0,0,20,.5,0,"Включит�
 add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,0,1,0,"Пробудите Мангэкё после включения Шарингана. Открывает Камуи и усиливает Катон. Расход — ещё 2 чакры в секунду.")
 add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усыпите врага на три секунды. Атака пробуждает цель и наносит 50 дополнительного чистого урона.")
 add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"После подготовки перенесите ближайшего врага или союзника в Камуи. Союзник возвращается к Обито.")
-add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно, чтобы уйти в Камуи. Повторите для возврата или выберите Джикукан Идо.")
+add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно одну секунду для входа в Камуи. Внутри нажмите E и выберите точку выхода на карте. При 30 чакры вернётесь к месту входа.")
 add("ObitoPhase","Дематериализация","ObitoEye","Self",0,0,5,2,0,"Пропускайте атаки сквозь тело ценой чакры. Нажмите ещё раз для материализации.")
 add("ObitoTravel","Джикукан Идо","ObitoEye","Either",99999,0,0,6,1,"Из измерения Камуи переместитесь к точке или врагу. При выходе у врага нанесите удар и оттолкните его.")
 add("ObitoShuriken","Камуи-сюрикены","ObitoEye","Point",1500,0,100,20,1,"Выпустите до шести сюрикенов. Каждый дополнительно расходует 8 чакры. Вблизи они наносят 40% урона.")

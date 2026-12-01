@@ -16,6 +16,8 @@ local Teams=require(script.Parent.TeamService)
 local Displace=require(script.Parent.AbilityDisplacementService)
 local Run=game:GetService("RunService")
 local Players=game:GetService("Players")
+local Sight=require(Shared.Combat.ObitoKamuiSight)
+local Room=require(script.Parent.ObitoKamuiRoom)
 local random=Random.new()
 local Service={Visual=Instance.new("BindableEvent")}
 local active:{[Model]:any}={}
@@ -26,20 +28,41 @@ end
 local function pose(source:Model,name:string)
 	source:SetAttribute("ObitoClip",name);source:SetAttribute("ObitoClipAt",clock())
 end
-local function dimension(model:Model,on:boolean)
-	model:SetAttribute("ObitoDimension",if on then true else nil)
-	Field.hide(model,"obitoDimension",on)
-	Fighters.RefreshWalkSpeed(model)
-end
-local function materialize(model:Model)
-	model:SetAttribute("ObitoPhase",nil)
-	if model:GetAttribute("ObitoDimension") then dimension(model,false) end
+local function leave(s:any, destination:CFrame?)
+	local model=s.model
+	local entry=s.entry
+	if not entry then return end
+	s.entry=nil
+	local humanoid=model:FindFirstChildOfClass("Humanoid")
+	if model.Parent and humanoid and humanoid.Health>0 and model:GetAttribute("LifeId")==s.life
+		and model:GetAttribute("RoundId")==s.round and s.player.Character==model then
+		local landing=destination
+		if not landing then
+			local ground=Room.landing(model,entry.Position,nil)
+			landing=if ground then CFrame.new(ground)*entry.Rotation else entry
+		end
+		model:PivotTo(landing :: CFrame)
+		local root=model:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then root.AssemblyLinearVelocity=Vector3.zero;root.AssemblyAngularVelocity=Vector3.zero end
+		visible("ObitoTravel",model,landing.Position,landing.Position,.5,model)
+	end
+	model:SetAttribute("ObitoDimension",nil)
+	model:SetAttribute("ObitoKamuiEntry",nil)
+	s.room:Destroy()
+	s.room=nil
 end
 local function clear(model:Model)
 	local s=active[model]
 	active[model]=nil
-	if s and s.fire then Fire.Cancel(s,clock()) end
-	if model.Parent then materialize(model);model:SetAttribute("ObitoEye",nil);model:SetAttribute("ObitoMangekyo",nil) end
+	if s then
+		if s.fire then Fire.Cancel(s,clock()) end
+		leave(s,nil)
+	end
+	if model.Parent then
+		model:SetAttribute("ObitoPhase",nil)
+		model:SetAttribute("ObitoEye",nil)
+		model:SetAttribute("ObitoMangekyo",nil)
+	end
 end
 local function current(s:any):boolean
 	return active[s.model]==s and s.player.Character==s.model and s.model:GetAttribute("LifeId")==s.life
@@ -65,19 +88,6 @@ end
 local function attackable(target:Model):boolean
 	local kind=target:GetAttribute("EntityKind")
 	return kind=="Hero" or kind=="Minion" or kind=="Summon"
-end
-local function travelGround(source:Model,point:Vector3,target:Model?):Vector3?
-	local map=require(Shared.Config.MapConfig)
-	if math.abs(point.X-map.Origin.X)>map.GroundSize.X/2 or math.abs(point.Z-map.Origin.Z)>map.GroundSize.Z/2 then return nil end
-	local params=RaycastParams.new()
-	local excluded:{Instance}={source}
-	if target then table.insert(excluded,target) end
-	params.FilterDescendantsInstances=excluded;params.RespectCanCollide=true
-	local hit=workspace:Raycast(point+Vector3.yAxis*6,-Vector3.yAxis*18,params)
-	if not hit or hit.Normal.Y<.65 then return nil end
-	local surface=hit.Instance:FindFirstAncestorOfClass("Model")
-	if surface and surface:FindFirstChildOfClass("Humanoid") then return nil end
-	return hit.Position+Vector3.yAxis*3
 end
 -- Sweep each projectile through the units and terrain it actually passes.
 local function projectile(s:any,id:string,origin:Vector3,dir:Vector3,range:number,radius:number,speed:number,hit:(Model,number)->())
@@ -194,7 +204,10 @@ function Service.Start()
 		for model,s in active do
 			if not current(s) then clear(model);continue end
 			if s.fire then Fire.UpdateCast(s,clock()) end
-			if not model:GetAttribute("ObitoEye") then continue end
+			if not model:GetAttribute("ObitoEye") then
+				if s.entry then leave(s,nil);model:SetAttribute("ObitoMangekyo",nil) end
+				continue
+			end
 			local pool=Resources.Get(s.player)
 			if not pool then clear(model);continue end
 			local rate=if model:GetAttribute("ObitoMangekyo") then 12 else 10
@@ -211,7 +224,13 @@ function Service.Start()
 				rate+=4+pool.pool.maximum*(if rank>=4 then .032 else .04)
 			end
 			pool.pool.mana=math.max(0,pool.pool.mana-dt*rate)
-			if pool.pool.mana<=30 then materialize(model);model:SetAttribute("ObitoEye",nil);model:SetAttribute("ObitoMangekyo",nil);pool.nextPublish=0 end
+			if pool.pool.mana<=D.ChakraReserve then
+				leave(s,nil)
+				model:SetAttribute("ObitoPhase",nil)
+				model:SetAttribute("ObitoEye",nil)
+				model:SetAttribute("ObitoMangekyo",nil)
+				pool.nextPublish=0
+			end
 		end
 	end)
 end
@@ -240,8 +259,10 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	local key="Ready_"..D.cooldownKey(id)
 	if not noCD and ((source:GetAttribute(key) or 0) :: number)>now then return false,"Cooldown" end
-	local cancel=(id=="ObitoEye" and eye) or (id=="ObitoPhase" and phased) or (id=="ObitoDimension" and away)
+	if id=="ObitoDimension" and away then return false,"Target" end
+	local cancel=(id=="ObitoEye" and eye) or (id=="ObitoPhase" and phased)
 	local cost=if cancel then 0 else D.cost(id,rank,pool.pool.maximum)
+	if id=="ObitoDimension" and pool.pool.mana-cost<=D.ChakraReserve then return false,"Mana" end
 	if pool.pool.mana<cost then return false,"Mana" end
 	local origin=fighter.root.Position
 	local point=origin
@@ -259,10 +280,13 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		point=target:GetPivot().Position
 	else return false,"Target" end
 	local reach=D.castRange(id,target~=nil)
-	if not ((point-origin).Magnitude<=Units.toStuds(reach)) then return false,"Range" end
+	if id~="ObitoTravel" and not ((point-origin).Magnitude<=Units.toStuds(reach)) then return false,"Range" end
 	local destination:Vector3?=nil
 	if id=="ObitoTravel" then
-		destination=travelGround(source,point,target)
+		if target and not Sight.canSpot(source,target) then return false,"Target" end
+		if not s.entry or pool.pool.mana<=D.ChakraReserve then return false,"Mana" end
+		local facing=s.entry.LookVector
+		destination=Room.landing(source,if target then point-facing*4 else point,target)
 		if not destination then return false,"Ground" end
 	end
 	pool.pool.mana-=cost;pool.nextPublish=0
@@ -290,7 +314,16 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		source:SetAttribute("ObitoPhase",if phased then nil else true);s.cleanseAt=now;pose(source,"Seal")
 	elseif id=="ObitoDimension" then
 		pose(source,"Warp");visible(id,source,origin,origin,1,source)
-		channel(1,function() dimension(source,not away) end)
+		channel(1,function()
+			if not source:GetAttribute("ObitoMangekyo") or pool.pool.mana<=D.ChakraReserve or s.entry then return end
+			s.entry=source:GetPivot()
+			local room,spawn=Room.open(source)
+			s.room=room
+			source:SetAttribute("ObitoKamuiEntry",s.entry.Position)
+			fighter.root.AssemblyLinearVelocity=Vector3.zero
+			source:PivotTo(spawn*s.entry.Rotation)
+			source:SetAttribute("ObitoDimension",true)
+		end)
 	elseif id=="ObitoVortex" and target then
 		local victim:Model=target
 		pose(source,"Warp");visible(id,source,origin,point,1,victim)
@@ -298,25 +331,20 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			if Damage.CanAct(victim) and (victim:GetPivot().Position-fighter.root.Position).Magnitude<=210/16 then Field.dimension(source,victim,12) end
 		end)
 	elseif id=="ObitoTravel" and destination then
-		local goal=destination
 		local victim:Model?=target
 		pose(source,"Warp")
-		channel(.02,function()
-			local landing=if victim and Damage.CanDamage(source,victim) then travelGround(source,victim:GetPivot().Position,victim) else goal
-			if not landing then return end
-			dimension(source,false)
-			source:PivotTo(CFrame.lookAt(landing-dir*(if victim then 4 else 0),landing+dir))
-			visible(id,source,origin,landing,.5,source)
-			if victim and Damage.CanDamage(source,victim) then
-				source:SetAttribute("ObitoChannelUntil",clock()+.5)
-				Field.root(source,.5)
-				task.delay(.5,function()
-					if not current(s) or not Damage.CanDamage(source,victim :: Model) then return end
-					Field.hit(source,victim :: Model,100+3*strength,0)
-					Displace.Begin(source,victim :: Model,clock(),.375,.375,20,20,.025,function() return current(s) and Damage.CanDamage(source,victim :: Model) end)
-				end)
-			end
-		end)
+		local facing=s.entry.LookVector
+		leave(s,CFrame.lookAlong(destination,facing))
+		source:SetAttribute("Ready_ObitoDimension",if noCD then now else now+spell.cd)
+		if victim and Damage.CanDamage(source,victim) then
+			source:SetAttribute("ObitoChannelUntil",clock()+.5)
+			Field.root(source,.5)
+			task.delay(.5,function()
+				if not current(s) or not Damage.CanDamage(source,victim :: Model) then return end
+				Field.hit(source,victim :: Model,100+3*strength,0)
+				Displace.Begin(source,victim :: Model,clock(),.375,.375,20,20,.025,function() return current(s) and Damage.CanDamage(source,victim :: Model) end)
+			end)
+		end
 	elseif id=="ObitoFire" then
 		pose(source,"Seal")
 		if source:GetAttribute("ObitoMangekyo") and ((source:GetAttribute("Ready_ObitoTravel") or 0) :: number)<=now then
