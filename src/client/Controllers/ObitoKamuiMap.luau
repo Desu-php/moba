@@ -144,7 +144,7 @@ function M.new(screen: ScreenGui, cast: (any)->boolean, message: ()->string)
 		local shown: {[Model]: boolean}={}
 		for _,other in Players:GetPlayers() do
 			local model=other.Character
-			if not model or model==c or model:GetAttribute("ObitoDimension") then continue end
+			if not model or model==c or model:GetAttribute("ObitoRealm") then continue end
 			local health=model:FindFirstChildOfClass("Humanoid")
 			if not health or health.Health<=0 or model:GetAttribute("RoundId")~=c:GetAttribute("RoundId") then continue end
 			local ally=model:GetAttribute("TeamId")==c:GetAttribute("TeamId")

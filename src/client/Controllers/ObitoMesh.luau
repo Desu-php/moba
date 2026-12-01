@@ -54,7 +54,7 @@ function Mesh.update(bone: BasePart, phased: boolean)
 			state.surface = part
 		end
 	end
-	local alpha = if phased then .65 else 0
+	local alpha = if phased then .42 else 0
 	for _, piece in state.fallback do piece.LocalTransparencyModifier = if state.surface then 1 else alpha end
 	if state.surface then
 		state.surface.Transparency = bone.Transparency

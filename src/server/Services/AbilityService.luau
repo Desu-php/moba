@@ -72,6 +72,11 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if not hero or not table.find(hero.Abilities,abilityId) or not SimpleKit.allowed(tostring(player:GetAttribute("HeroId")),abilityId,(model:GetAttribute("SusanooForm") or 0) :: number) then return result(false,"Unsupported") end
  local profile=Progression.Get(player)
  if not profile or not Learning.unlocked(tostring(player:GetAttribute("HeroId")), abilityId, profile.Level) then return result(false,"Unlearned") end
+	if model:GetAttribute("ObitoPhase") and abilityId~="ObitoPhase" then return result(false,"Busy") end
+	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then
+		local selected=target :: Instance
+		if selected:IsA("Model") and (selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
+	end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
 	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)
 		or player:GetAttribute("Eliminated")==true or fighter.root.Anchored or not fighter.root:IsDescendantOf(model)

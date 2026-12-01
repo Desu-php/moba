@@ -128,7 +128,7 @@ function CombatController.TryAttack(): boolean
 	local character = Players.LocalPlayer.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 	if not remote or not character or not humanoid or humanoid.Health <= 0 then return false end
-	if character:GetAttribute("CombatDisabled") == true then return false end
+	if character:GetAttribute("CombatDisabled") == true or character:GetAttribute("ObitoPhase") then return false end
 	if character:GetAttribute("AbilityId") and character:GetAttribute("AbilityId") ~= "" then return false end
 	local match = ReplicatedStorage:FindFirstChild("SurvivalState")
 	if match and match:GetAttribute("Phase") ~= "InProgress" then return false end

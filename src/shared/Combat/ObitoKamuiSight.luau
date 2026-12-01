@@ -7,13 +7,13 @@ function Sight.canSpot(observer: Model, target: Model): boolean
 	local team = observer:GetAttribute("TeamId")
 	local humanoid = target:FindFirstChildOfClass("Humanoid")
 	if not team or not humanoid or humanoid.Health <= 0 or target:GetAttribute("RoundId") ~= observer:GetAttribute("RoundId")
-		or target:GetAttribute("ObitoDimension") or target:GetAttribute("ObitoPhase") or target:GetAttribute("KakashiConcealed")
+		or target:GetAttribute("ObitoRealm") or target:GetAttribute("ObitoPhase") or target:GetAttribute("KakashiConcealed")
 		or target:GetAttribute("NagatoHidden") or target:GetAttribute("KakashiBuried") then return false end
 	local to = target:GetPivot().Position + Vector3.yAxis
 	local function sees(ally: Model?): boolean
 		local h = if ally then ally:FindFirstChildOfClass("Humanoid") else nil
 		if not ally or not h or h.Health <= 0 or ally:GetAttribute("TeamId") ~= team
-			or ally:GetAttribute("ObitoDimension") or ally:GetAttribute("KakashiDimension") then return false end
+			or ally:GetAttribute("ObitoRealm") or ally:GetAttribute("KakashiDimension") then return false end
 		local from = ally:GetPivot().Position + Vector3.yAxis
 		if (from-to).Magnitude > 85 then return false end
 		local ray = RaycastParams.new()

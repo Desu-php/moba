@@ -20,6 +20,7 @@ local function initialize()
 		ready = true
 	end
 end
+Collision.Initialize = initialize
 function Collision.Apply(model: Model)
 	initialize()
 	for _, item in model:GetDescendants() do

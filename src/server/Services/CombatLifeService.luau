@@ -16,7 +16,7 @@ function LifeService.Remove(model: Model)
  lives[model] = nil
 end
 function LifeService.Register(model: Model)
-	if lives[model] or Structures.isStructure(model:GetAttribute("EntityKind")) or model:GetAttribute("EntityKind") == "Summon" then return end
+	if lives[model] or model:GetAttribute("ObitoPhysicalBody") or Structures.isStructure(model:GetAttribute("EntityKind")) or model:GetAttribute("EntityKind") == "Summon" then return end
  local humanoid = model:FindFirstChildOfClass("Humanoid"); if not humanoid then return end
  serial += 1
  local life: Life = { id = serial, model = model, humanoid = humanoid, ledger = Ledger.new(), scheduled = false, connections = {} }

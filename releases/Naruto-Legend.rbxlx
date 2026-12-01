@@ -6705,7 +6705,7 @@ function CombatController.TryAttack(): boolean
 	local character = Players.LocalPlayer.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 	if not remote or not character or not humanoid or humanoid.Health &lt;= 0 then return false end
-	if character:GetAttribute("CombatDisabled") == true then return false end
+	if character:GetAttribute("CombatDisabled") == true or character:GetAttribute("ObitoPhase") then return false end
 	if character:GetAttribute("AbilityId") and character:GetAttribute("AbilityId") ~= "" then return false end
 	local match = ReplicatedStorage:FindFirstChild("SurvivalState")
 	if match and match:GetAttribute("Phase") ~= "InProgress" then return false end
@@ -12568,7 +12568,7 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 		if map and id=="ObitoTravel" then hide();map.toggle();return end
 		if Controller.AbilityUnavailable(id) or Controller.Remaining(id)&gt;0 then return end
 		Controller.CancelCloneCommand()
-		if Controller.TryCast(id) then hide() end
+		if Controller.TryCast(id) and id~="ObitoPhase" then hide() end
 	end
 	local function directAction(index:number):string?
 		if hero~="Kakashi" then return nil end
@@ -12681,7 +12681,7 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 			if not id or not b.Visible then continue end
 			local spell=D.Spells[id]
 			local title=b:FindFirstChild("Title") :: TextLabel
-			title.Text=spell.name
+			title.Text=if id=="ObitoPhase" and player.Character and player.Character:GetAttribute("ObitoPhase") then "Материализация" else spell.name
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local reason=Controller.AbilityUnavailable(id)
@@ -12702,6 +12702,11 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 		if player:GetAttribute("HeroId")~=hero or blocked() then return false end
 		if ctrl then return false end
 		local c=player.Character
+		if map and c and not c:GetAttribute("ObitoRealm") and key=="R" and (c:GetAttribute("ObitoPhase") or not deck.Visible) then
+			Controller.CancelCloneCommand()
+			Controller.TryCast("ObitoPhase")
+			return true
+		end
 		if map and c and c:GetAttribute("ObitoDimension") and key=="E" then hide();map.toggle();return true end
 		if map and player:GetAttribute("ObitoKamuiMapOpen") then return true end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
@@ -15484,29 +15489,39 @@ local function clipFor(model:Model,root:BasePart,hp:Humanoid,now:number):(string
 	if (root.AssemblyLinearVelocity*Vector3.new(1,0,1)).Magnitude&gt;1 then return "Walk",now,true end
 	return "Stand",now,true
 end
+local function animate(model: Model, owner: boolean, now: number)
+	local folder=model:FindFirstChild("HeroAppearance")
+	local root=model:FindFirstChild("HumanoidRootPart")
+	local hp=model:FindFirstChildOfClass("Humanoid")
+	if not folder or not root or not root:IsA("BasePart") or not hp then return end
+	if not warmed then warmed=true;task.defer(Wood.preload) end
+	local name,time,loop=clipFor(model,root,hp,now)
+	local clip,bytes=Pose.clip(name)
+	local frame=(if loop then time%clip.length else math.clamp(time,0,clip.length))/clip.length*(clip.frames-1)
+	local lower=math.floor(frame)
+	for _,part in folder:GetChildren() do
+		local weld=part:FindFirstChild("Pose")
+		if not weld or not weld:IsA("Weld") or not part:IsA("BasePart") then continue end
+		local index=part:GetAttribute("BoneIndex") :: number
+		local a=Pose.frame(bytes,lower,index)
+		local b=Pose.frame(bytes,math.min(lower+1,clip.frames-1),index)
+		weld.C0=a:Lerp(b,frame-lower)*(part:GetAttribute("RestOffset") :: CFrame)
+		Mesh.update(part,owner and model:GetAttribute("ObitoPhase")==true)
+	end
+end
 function Motion.Start()
+	local tags=game:GetService("CollectionService")
 	game:GetService("RunService").PreSimulation:Connect(function()
 		local now=workspace:GetServerTimeNow()
 		for _,player in Players:GetPlayers() do
 			local model=player.Character
-			if not model or model:GetAttribute("HeroId")~="Obito" then continue end
-			local folder=model:FindFirstChild("HeroAppearance")
-			local root=model:FindFirstChild("HumanoidRootPart")
-			local hp=model:FindFirstChildOfClass("Humanoid")
-			if not folder or not root or not root:IsA("BasePart") or not hp then continue end
-			if not warmed then warmed=true;task.defer(Wood.preload) end
-			local name,time,loop=clipFor(model,root,hp,now)
-			local clip,bytes=Pose.clip(name)
-			local frame=(if loop then time%clip.length else math.clamp(time,0,clip.length))/clip.length*(clip.frames-1)
-			local lower=math.floor(frame)
-			for _,part in folder:GetChildren() do
-				local weld=part:FindFirstChild("Pose")
-				if not weld or not weld:IsA("Weld") or not part:IsA("BasePart") then continue end
-				local index=part:GetAttribute("BoneIndex") :: number
-				local a=Pose.frame(bytes,lower,index)
-				local b=Pose.frame(bytes,math.min(lower+1,clip.frames-1),index)
-				weld.C0=a:Lerp(b,frame-lower)*(part:GetAttribute("RestOffset") :: CFrame)
-				Mesh.update(part,model:GetAttribute("ObitoPhase")==true)
+			if model and model:GetAttribute("HeroId")=="Obito" then animate(model,player==Players.LocalPlayer,now) end
+		end
+		local own=Players.LocalPlayer.Character
+		local realm=if own then own:GetAttribute("ObitoRealm") else nil
+		if realm then
+			for _,body in tags:GetTagged("ObitoPhysicalBody") do
+				if body:IsA("Model") and body:GetAttribute("ObitoRealm")==realm then animate(body,false,now) end
 			end
 		end
 	end)
@@ -15645,7 +15660,7 @@ function Mesh.update(bone: BasePart, phased: boolean)
 			state.surface = part
 		end
 	end
-	local alpha = if phased then .65 else 0
+	local alpha = if phased then .42 else 0
 	for _, piece in state.fallback do piece.LocalTransparencyModifier = if state.surface then 1 else alpha end
 	if state.surface then
 		state.surface.Transparency = bone.Transparency
@@ -16762,7 +16777,7 @@ function M.new(screen: ScreenGui, cast: (any)-&gt;boolean, message: ()-&gt;strin
 		local shown: {[Model]: boolean}={}
 		for _,other in Players:GetPlayers() do
 			local model=other.Character
-			if not model or model==c or model:GetAttribute("ObitoDimension") then continue end
+			if not model or model==c or model:GetAttribute("ObitoRealm") then continue end
 			local health=model:FindFirstChildOfClass("Humanoid")
 			if not health or health.Health&lt;=0 or model:GetAttribute("RoundId")~=c:GetAttribute("RoundId") then continue end
 			local ally=model:GetAttribute("TeamId")==c:GetAttribute("TeamId")
@@ -21560,7 +21575,7 @@ add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,0,1,
 add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усыпите врага на три секунды. Атака пробуждает цель и наносит 50 дополнительного чистого урона.")
 add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"После подготовки перенесите ближайшего врага или союзника в Камуи. Союзник возвращается к Обито.")
 add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно одну секунду для входа в Камуи. Внутри нажмите E и выберите точку выхода на карте. При 30 чакры вернётесь к месту входа.")
-add("ObitoPhase","Дематериализация","ObitoEye","Self",0,0,5,2,0,"Пропускайте атаки сквозь тело ценой чакры. Нажмите ещё раз для материализации.")
+add("ObitoPhase","Дематериализация","ObitoEye","Self",0,0,5,2,0,"Нажмите R, чтобы проходить сквозь препятствия и бойцов. В этом состоянии можно только двигаться. Тело в Камуи уязвимо для врагов. Повторите R для возврата.")
 add("ObitoTravel","Джикукан Идо","ObitoEye","Either",99999,0,0,6,1,"Из измерения Камуи переместитесь к точке или врагу. При выходе у врага нанесите удар и оттолкните его.")
 add("ObitoShuriken","Камуи-сюрикены","ObitoEye","Point",1500,0,100,20,1,"Выпустите до шести сюрикенов. Каждый дополнительно расходует 8 чакры. Вблизи они наносят 40% урона.")
 add("ObitoChains","Мазо но Кусари","ObitoEye","Either",1700,0,120,100,4,"В цель — длинная цепь. В направлении — десять цепей поочерёдно вправо и влево. Попадание приковывает на четыре секунды.")
@@ -24974,13 +24989,13 @@ function Sight.canSpot(observer: Model, target: Model): boolean
 	local team = observer:GetAttribute("TeamId")
 	local humanoid = target:FindFirstChildOfClass("Humanoid")
 	if not team or not humanoid or humanoid.Health &lt;= 0 or target:GetAttribute("RoundId") ~= observer:GetAttribute("RoundId")
-		or target:GetAttribute("ObitoDimension") or target:GetAttribute("ObitoPhase") or target:GetAttribute("KakashiConcealed")
+		or target:GetAttribute("ObitoRealm") or target:GetAttribute("ObitoPhase") or target:GetAttribute("KakashiConcealed")
 		or target:GetAttribute("NagatoHidden") or target:GetAttribute("KakashiBuried") then return false end
 	local to = target:GetPivot().Position + Vector3.yAxis
 	local function sees(ally: Model?): boolean
 		local h = if ally then ally:FindFirstChildOfClass("Humanoid") else nil
 		if not ally or not h or h.Health &lt;= 0 or ally:GetAttribute("TeamId") ~= team
-			or ally:GetAttribute("ObitoDimension") or ally:GetAttribute("KakashiDimension") then return false end
+			or ally:GetAttribute("ObitoRealm") or ally:GetAttribute("KakashiDimension") then return false end
 		local from = ally:GetPivot().Position + Vector3.yAxis
 		if (from-to).Magnitude &gt; 85 then return false end
 		local ray = RaycastParams.new()
@@ -29702,6 +29717,11 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if not hero or not table.find(hero.Abilities,abilityId) or not SimpleKit.allowed(tostring(player:GetAttribute("HeroId")),abilityId,(model:GetAttribute("SusanooForm") or 0) :: number) then return result(false,"Unsupported") end
  local profile=Progression.Get(player)
  if not profile or not Learning.unlocked(tostring(player:GetAttribute("HeroId")), abilityId, profile.Level) then return result(false,"Unlearned") end
+	if model:GetAttribute("ObitoPhase") and abilityId~="ObitoPhase" then return result(false,"Busy") end
+	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then
+		local selected=target :: Instance
+		if selected:IsA("Model") and (selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
+	end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
 	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)
 		or player:GetAttribute("Eliminated")==true or fighter.root.Anchored or not fighter.root:IsDescendantOf(model)
@@ -30875,7 +30895,7 @@ function LifeService.Remove(model: Model)
  lives[model] = nil
 end
 function LifeService.Register(model: Model)
-	if lives[model] or Structures.isStructure(model:GetAttribute("EntityKind")) or model:GetAttribute("EntityKind") == "Summon" then return end
+	if lives[model] or model:GetAttribute("ObitoPhysicalBody") or Structures.isStructure(model:GetAttribute("EntityKind")) or model:GetAttribute("EntityKind") == "Summon" then return end
  local humanoid = model:FindFirstChildOfClass("Humanoid"); if not humanoid then return end
  serial += 1
  local life: Life = { id = serial, model = model, humanoid = humanoid, ledger = Ledger.new(), scheduled = false, connections = {} }
@@ -31352,6 +31372,14 @@ local Rules = require(Shared.Game.ProgressionRules).configure(require(Shared.Con
 local NarutoRules=require(Shared.Combat.WarcraftArmor)
 local DamageService = { Applied = Instance.new("BindableEvent"), AttackAttempt = Instance.new("BindableEvent") }
 local enabled = true
+local physicalBodies: {[Model]: Model} = {}
+function DamageService.BindObitoBody(body: Model, owner: Model?)
+	physicalBodies[body] = owner
+end
+local function canReach(attacker: Model, target: Model): boolean
+	return not attacker:GetAttribute("ObitoPhase") and not attacker:GetAttribute("ObitoPhysicalBody")
+		and attacker:GetAttribute("ObitoRealm")==target:GetAttribute("ObitoRealm")
+end
 local aodaGuards:{[Model]:{source:Model,untilAt:number}}={}
 function DamageService.SetAodaGuard(target:Model,source:Model,untilAt:number)
  aodaGuards[target]={source=source,untilAt=untilAt};target:SetAttribute("AodaGuardUntil",untilAt)
@@ -31385,13 +31413,19 @@ local function isCombatTarget(target: Model): boolean
 		or target:GetAttribute("NativeAoda") == true or target:GetAttribute("NativeNagatoSummon") == true
 		or target:GetAttribute("KakashiSummon") == true
 end
-function DamageService.CanDamage(attacker: Model, target: Model): boolean
-return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
+local function enemyTarget(attacker: Model, target: Model): boolean
+	return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
 		and not target:GetAttribute("ObitoPhase") and not target:GetAttribute("ObitoDimension")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
 		and isCombatTarget(target)
 		and target:GetAttribute("IsDestroyed") ~= true
 		and Structures.CanReceive(target)
+end
+function DamageService.CanDamage(attacker: Model, target: Model): boolean
+	return canReach(attacker,target) and enemyTarget(attacker,target)
+end
+function DamageService.CanArriveAtEnemy(attacker: Model,target: Model): boolean
+	return attacker:GetAttribute("ObitoDimension")==true and target:GetAttribute("ObitoRealm")==nil and enemyTarget(attacker,target)
 end
 -- Black fire is a world hazard: its owner and allies are valid victims too.
 -- Keep this exception out of normal attacks and every other spell.
@@ -31401,7 +31435,8 @@ function DamageService.CanAmaterasuSource(attacker:Model):boolean
  return state~=nil and state.phase=="InProgress" and attacker:GetAttribute("RoundId")==state.roundId
 end
 function DamageService.CanAmaterasuDamage(attacker:Model,target:Model):boolean
- return DamageService.CanAmaterasuSource(attacker) and DamageService.CanAct(target)
+ return canReach(attacker,target) and DamageService.CanAmaterasuSource(attacker) and DamageService.CanAct(target)
+  and (not target:GetAttribute("ObitoPhysicalBody") or Teams.IsEnemy(attacker,target))
   and not target:GetAttribute("ObitoPhase") and not target:GetAttribute("ObitoDimension")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
   and not StructureRules.isStructure(target:GetAttribute("EntityKind"))
@@ -31414,6 +31449,16 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	if not target or not target:IsA("Model") then return 0 end
  if not (if kind=="Amaterasu" then DamageService.CanAmaterasuDamage(attacker,target) else DamageService.CanDamage(attacker,target)) then return 0 end
 	if amount ~= amount or amount &lt;= 0 or amount == math.huge then return 0 end
+	-- Validate contact at the body's location, then use the hero's defenses, health and kill ledger.
+	if target:GetAttribute("ObitoPhysicalBody") then
+		local owner=physicalBodies[target]
+		if not owner or not owner:GetAttribute("ObitoPhase") or not DamageService.CanAct(owner)
+			or owner:GetAttribute("LifeId")~=target:GetAttribute("LifeId") then return 0 end
+		local hp=owner:FindFirstChildOfClass("Humanoid")
+		if not hp then return 0 end
+		target=owner
+		humanoid=hp
+	end
  local guard=aodaGuards[target]
  if guard then
   if workspace:GetServerTimeNow()&gt;=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
@@ -32887,7 +32932,7 @@ function Shop.Availability(player: Player): (Humanoid?, string?)
  if not Economy.IsEligible(player) then return nil, "Unavailable" end
  local model = player.Character
  local match = Teams.GetState()
- if not model or not match or model:GetAttribute("RoundId") ~= match.roundId or model:GetAttribute("CombatDisabled") == true then return nil, "Unavailable" end
+ if not model or not match or model:GetAttribute("ObitoPhase") or model:GetAttribute("RoundId") ~= match.roundId or model:GetAttribute("CombatDisabled") == true then return nil, "Unavailable" end
  local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
  local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
  if not humanoid or humanoid.Health &lt;= 0 or not root or not root:IsA("BasePart") then return nil, "Dead" end
@@ -39756,6 +39801,7 @@ local function initialize()
 		ready = true
 	end
 end
+Collision.Initialize = initialize
 function Collision.Apply(model: Model)
 	initialize()
 	for _, item in model:GetDescendants() do
@@ -48921,6 +48967,7 @@ local Run=game:GetService("RunService")
 local Players=game:GetService("Players")
 local Sight=require(Shared.Combat.ObitoKamuiSight)
 local Room=require(script.Parent.ObitoKamuiRoom)
+local Phase=require(script.Parent.ObitoPhaseBody)
 local random=Random.new()
 local Service={Visual=Instance.new("BindableEvent")}
 local active:{[Model]:any}={}
@@ -48951,15 +48998,21 @@ local function leave(s:any, destination:CFrame?)
 	end
 	model:SetAttribute("ObitoDimension",nil)
 	model:SetAttribute("ObitoKamuiEntry",nil)
-	s.room:Destroy()
-	s.room=nil
+	model:SetAttribute("ObitoRealm",nil)
+	s.releaseRoom()
+	s.releaseRoom=nil
+end
+local function endPhase(s:any, relocate:boolean)
+	if s.phase then s.phase.finish(relocate);s.phase=nil end
 end
 local function clear(model:Model)
 	local s=active[model]
 	active[model]=nil
 	if s then
 		if s.fire then Fire.Cancel(s,clock()) end
+		endPhase(s,s.model:GetAttribute("LifeId")==s.life and s.model:GetAttribute("RoundId")==s.round and s.player.Character==model)
 		leave(s,nil)
+		for _,release in table.clone(s.guests) do release() end
 	end
 	if model.Parent then
 		model:SetAttribute("ObitoPhase",nil)
@@ -48974,7 +49027,7 @@ end
 local function session(player:Player,model:Model):any
 	local state=active[model]
 	if not state then
-		state={model=model,player=player,life=model:GetAttribute("LifeId"),round=model:GetAttribute("RoundId"),pendingUntil=0,passiveAt=0}
+		state={model=model,player=player,life=model:GetAttribute("LifeId"),round=model:GetAttribute("RoundId"),pendingUntil=0,passiveAt=0,guests={}}
 		active[model]=state
 	end
 	return state
@@ -49108,13 +49161,15 @@ function Service.Start()
 			if not current(s) then clear(model);continue end
 			if s.fire then Fire.UpdateCast(s,clock()) end
 			if not model:GetAttribute("ObitoEye") then
+				endPhase(s,true)
 				if s.entry then leave(s,nil);model:SetAttribute("ObitoMangekyo",nil) end
 				continue
 			end
 			local pool=Resources.Get(s.player)
 			if not pool then clear(model);continue end
 			local rate=if model:GetAttribute("ObitoMangekyo") then 12 else 10
-			if model:GetAttribute("ObitoPhase") then
+			if s.phase then
+				s.phase.step()
 				local profile=Progress.Get(s.player)
 				local rank=if profile then profile.Learned.ObitoEye or 0 else 0
 				if clock()&gt;=(s.cleanseAt or 0) then
@@ -49129,7 +49184,7 @@ function Service.Start()
 			pool.pool.mana=math.max(0,pool.pool.mana-dt*rate)
 			if pool.pool.mana&lt;=D.ChakraReserve then
 				leave(s,nil)
-				model:SetAttribute("ObitoPhase",nil)
+				endPhase(s,true)
 				model:SetAttribute("ObitoEye",nil)
 				model:SetAttribute("ObitoMangekyo",nil)
 				pool.nextPublish=0
@@ -49153,6 +49208,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	if gate then return false,gate end
 	local s=session(player,source)
 	if s.fire then return false,"Busy" end
+	if source:GetAttribute("ObitoRealm") and not away and (id=="ObitoPhase" or id=="ObitoDimension" or id=="ObitoVortex") then return false,"Busy" end
 	if id=="RinneStatue" or id=="ReceiverStance" then
 		local ok,reason=Nagato.TryCast(player,id,now,value)
 		if ok then pose(source,"Seal") end
@@ -49175,10 +49231,12 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif typeof(value)=="Vector3" and (spell.target=="Point" or spell.target=="Either") then point=value
 	elseif typeof(value)=="Instance" and (value :: Instance):IsA("Model") and spell.target~="Point" then
 		target=value :: Model
-		if not attackable(target) or not Damage.CanAct(target) or target:GetAttribute("ObitoDimension") or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
+		if (id=="ObitoVortex" and (target==source or target:GetAttribute("ObitoRealm"))) or not attackable(target) or not Damage.CanAct(target) or target:GetAttribute("ObitoDimension") or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
 		local ally=Teams.GetId(value)==Teams.GetId(source)
 		if spell.target=="Ally" then
 			if not ally then return false,"Target" end
+		elseif id=="ObitoTravel" then
+			if not Damage.CanArriveAtEnemy(source,value) then return false,"Target" end
 		elseif not (spell.target=="Unit" and ally) and not Damage.CanDamage(source,value) then return false,"Target" end
 		point=target:GetPivot().Position
 	else return false,"Target" end
@@ -49192,8 +49250,13 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		destination=Room.landing(source,if target then point-facing*4 else point,target)
 		if not destination then return false,"Ground" end
 	end
+	if id=="ObitoPhase" and not phased then
+		local phase=Phase.begin(source)
+		if not phase then return false,"Ground" end
+		s.phase=phase
+	end
 	pool.pool.mana-=cost;pool.nextPublish=0
-	local cd=if id=="ObitoPhase" and not phased then 1 else spell.cd
+	local cd=if id=="ObitoPhase" and not phased then .4 else spell.cd
 	source:SetAttribute(key,if noCD then now else now+cd)
 	local stats=Stats.Get(player)
 	local agility,strength=stats.Agility,stats.Strength
@@ -49214,14 +49277,16 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="ObitoIllusion" and target then
 		Field.illusion(target,now);pose(source,"Seal")
 	elseif id=="ObitoPhase" then
-		source:SetAttribute("ObitoPhase",if phased then nil else true);s.cleanseAt=now;pose(source,"Seal")
+		if phased then endPhase(s,true) end
+		s.cleanseAt=now
 	elseif id=="ObitoDimension" then
 		pose(source,"Warp");visible(id,source,origin,origin,1,source)
 		channel(1,function()
 			if not source:GetAttribute("ObitoMangekyo") or pool.pool.mana&lt;=D.ChakraReserve or s.entry then return end
 			s.entry=source:GetPivot()
-			local room,spawn=Room.open(source)
-			s.room=room
+			local spawn,release=Room.acquire(source)
+			s.releaseRoom=release
+			source:SetAttribute("ObitoRealm",Room.id(source))
 			source:SetAttribute("ObitoKamuiEntry",s.entry.Position)
 			fighter.root.AssemblyLinearVelocity=Vector3.zero
 			source:PivotTo(spawn*s.entry.Rotation)
@@ -49231,7 +49296,9 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		local victim:Model=target
 		pose(source,"Warp");visible(id,source,origin,point,1,victim)
 		channel(1,function()
-			if Damage.CanAct(victim) and (victim:GetPivot().Position-fighter.root.Position).Magnitude&lt;=210/16 then Field.dimension(source,victim,12) end
+			if not Damage.CanAct(victim) or victim:GetAttribute("ObitoRealm") or victim:GetAttribute("ObitoPhase")
+				or victim==source or (victim:GetPivot().Position-fighter.root.Position).Magnitude&gt;210/16 then return end
+			s.guests[victim]=Room.sendGuest(source,victim,12,function() s.guests[victim]=nil end)
 		end)
 	elseif id=="ObitoTravel" and destination then
 		local victim:Model?=target
@@ -53513,7 +53580,7 @@ local function block(parent: Model, name: string, size: Vector3, position: Vecto
 	return part
 end
 
-function Room.open(character: Model): (Model, CFrame)
+local function build(character: Model): (Model, CFrame)
 	local slot = 1
 	while slots[slot] do slot += 1 end
 	local center = Map.Origin + Vector3.new(2000 + slot * 240, 350, 0)
@@ -53544,6 +53611,70 @@ function Room.open(character: Model): (Model, CFrame)
 	return room, CFrame.new(center + Vector3.yAxis * 5)
 end
 
+type Realm = {room: Model, spawn: CFrame, users: number}
+local realms: {[Model]: Realm} = {}
+local Players = game:GetService("Players")
+
+function Room.acquire(owner: Model): (CFrame, ()-&gt;())
+	local realm = realms[owner]
+	if not realm then
+		local room, spawn = build(owner)
+		realm = {room=room, spawn=spawn, users=0}
+		realms[owner] = realm
+	end
+	local leased = realm
+	leased.users += 1
+	local released = false
+	return leased.spawn, function()
+		if released then return end
+		released = true
+		leased.users -= 1
+		if leased.users == 0 then
+			realms[owner] = nil
+			leased.room:Destroy()
+		end
+	end
+end
+
+function Room.id(owner: Model): number
+	return assert(Players:GetPlayerFromCharacter(owner)).UserId
+end
+
+-- Guests stay mobile and share the space with the owner's physical body.
+function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: ()-&gt;()): ()-&gt;()
+	local from = guest:GetPivot()
+	local ownerLife = owner:GetAttribute("LifeId")
+	local life, round = guest:GetAttribute("LifeId"), guest:GetAttribute("RoundId")
+	local spawn, release = Room.acquire(owner)
+	local humanoid = assert(guest:FindFirstChildOfClass("Humanoid"))
+	local finished = false
+	local connections: {RBXScriptConnection} = {}
+	local function leave()
+		if finished then return end
+		finished = true
+		for _, conn in connections do conn:Disconnect() end
+		if guest.Parent then
+			guest:SetAttribute("ObitoRealm", nil)
+			if humanoid.Health &gt; 0 and guest:GetAttribute("LifeId")==life and guest:GetAttribute("RoundId")==round then
+				local ally = owner.Parent and guest:GetAttribute("TeamId")==owner:GetAttribute("TeamId")
+				local ownerHp = owner:FindFirstChildOfClass("Humanoid")
+				local goal = if ally and ownerHp and ownerHp.Health&gt;0 and owner:GetAttribute("LifeId")==ownerLife and owner:GetAttribute("RoundId")==round and not owner:GetAttribute("ObitoRealm")
+					then owner:GetPivot()*CFrame.new(0,0,-150/16) else from
+				local safe = Room.landing(guest,goal.Position,nil)
+				guest:PivotTo(if safe then CFrame.new(safe)*goal.Rotation else from)
+			end
+		end
+		release()
+		onLeave()
+	end
+	guest:SetAttribute("ObitoRealm",Room.id(owner))
+	guest:PivotTo(spawn*CFrame.new(0,0,-9))
+	table.insert(connections, humanoid.Died:Connect(leave))
+	table.insert(connections, guest.Destroying:Connect(leave))
+	task.delay(duration,leave)
+	return leave
+end
+
 -- Project map coordinates onto the arena and check standing clearance independently of client Y.
 function Room.landing(character: Model, point: Vector3, victim: Model?): Vector3?
 	local map = workspace:FindFirstChild("Map")
@@ -53557,6 +53688,7 @@ function Room.landing(character: Model, point: Vector3, victim: Model?): Vector3
 	local overlap = OverlapParams.new()
 	overlap.FilterDescendantsInstances = if victim then {character, victim} else {character}
 	overlap.RespectCanCollide = true
+	overlap.CollisionGroup = "SurvivalHeroes"
 	overlap.MaxParts = 1
 	for _, radius in {0, 4, 8, 14, 22} do
 		for i = 1, if radius == 0 then 1 else 8 do
@@ -53572,6 +53704,131 @@ function Room.landing(character: Model, point: Vector3, victim: Model?): Vector3
 	return nil
 end
 return Room
+</string>
+          </Properties>
+        </Item>
+
+<Item class="ModuleScript" referent="RBXBAE3EAB30B615536BCFABF3B2F569C69">
+          <Properties>
+            <string name="Name">ObitoPhaseBody</string>
+            <string name="Source">--!strict
+local Physics = game:GetService("PhysicsService")
+local Map = require(game.ReplicatedStorage.Shared.Config.MapConfig)
+local Room = require(script.Parent.ObitoKamuiRoom)
+local Appearance = require(script.Parent.ObitoAppearance)
+local Damage = require(script.Parent.DamageService)
+local Fighters = require(script.Parent.FighterStateService)
+local Collision = require(script.Parent.SummonCollision)
+local Phase = {}
+local ghostGroup = "ObitoIntangible"
+local floorGroup = "ObitoWalkSurface"
+
+local function prepareFloor(): boolean
+	local arena = workspace:FindFirstChild("Map")
+	local ground = if arena then arena:FindFirstChild("Ground") else nil
+	local floor = if ground then ground:FindFirstChild("Arena") else nil
+	if not floor or not floor:IsA("BasePart") then return false end
+	if floor:FindFirstChild(floorGroup) then return true end
+	Collision.Initialize()
+	for _, name in {floorGroup,ghostGroup} do
+		if not Physics:IsCollisionGroupRegistered(name) then Physics:RegisterCollisionGroup(name) end
+	end
+	for _, group in Physics:GetRegisteredCollisionGroups() do
+		Physics:CollisionGroupSetCollidable(ghostGroup,group.name,group.name==floorGroup)
+		Physics:CollisionGroupSetCollidable(floorGroup,group.name,group.name==ghostGroup)
+	end
+	-- An isolated floor keeps gravity and the original arena collision matrix intact.
+	local support=Instance.new("Part")
+	support.Name=floorGroup
+	support.Anchored=true
+	support.CanTouch=false
+	support.CastShadow=false
+	support.Transparency=1
+	support.Size=floor.Size
+	support.CFrame=floor.CFrame
+	support.CollisionGroup=floorGroup
+	support.Parent=floor
+	return true
+end
+
+function Phase.begin(model: Model): {finish: (boolean)-&gt;(), step: ()-&gt;()}?
+	local hp = model:FindFirstChildOfClass("Humanoid")
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not hp or not root or not root:IsA("BasePart") or not prepareFloor() then return nil end
+	local entry = model:GetPivot()
+	local spawn, release = Room.acquire(model)
+	local body = Instance.new("Model")
+	body.Name = model.Name .. "_KamuiBody"
+	body:SetAttribute("ObitoPhysicalBody",true)
+	body:SetAttribute("ObitoRealm",Room.id(model))
+	for _, key in {"HeroId","RoundId","TeamId","EntityKind","LifeId"} do body:SetAttribute(key,model:GetAttribute(key)) end
+	local hitbox = Instance.new("Part")
+	hitbox.Name = "HumanoidRootPart"
+	hitbox.Size = Vector3.new(3.2,5,2.4)
+	hitbox.CFrame = spawn
+	hitbox.Anchored = true
+	hitbox.Transparency = 1
+	hitbox.Parent = body
+	body.PrimaryPart = hitbox
+	local health = Instance.new("Humanoid")
+	health.RequiresNeck = false
+	health.BreakJointsOnDeath = false
+	health.DisplayName = hp.DisplayName
+	health.MaxHealth = hp.MaxHealth
+	health.Health = hp.Health
+	health.Parent = body
+	Appearance.Apply(body)
+	body.Parent = workspace
+	Damage.BindObitoBody(body,model)
+	Fighters.GetOrCreate(body)
+	body:AddTag("ObitoPhysicalBody")
+	local saved: {[BasePart]: {group: string, touch: boolean}} = {}
+	local function intangible(item: Instance)
+		if not item:IsA("BasePart") or saved[item] then return end
+		saved[item] = {group=item.CollisionGroup,touch=item.CanTouch}
+		item.CollisionGroup = ghostGroup
+		item.CanTouch = false
+	end
+	for _,item in model:GetDescendants() do intangible(item) end
+	local added = model.DescendantAdded:Connect(intangible)
+	local sync = hp.HealthChanged:Connect(function(value)
+		health.MaxHealth = hp.MaxHealth
+		health.Health = value
+	end)
+	model:SetAttribute("ObitoPhase",true)
+	local done = false
+	local function finish(relocate: boolean)
+		if done then return end
+		done = true
+		added:Disconnect()
+		sync:Disconnect()
+		Damage.BindObitoBody(body,nil)
+		Fighters.Remove(body)
+		body:Destroy()
+		release()
+		if relocate and model.Parent and hp.Health&gt;0 then
+			local pivot = model:GetPivot()
+			local free = Room.landing(model,pivot.Position,nil) or Room.landing(model,entry.Position,nil)
+			model:PivotTo(if free then CFrame.new(free)*pivot.Rotation else entry)
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+		for part,state in saved do
+			if part.Parent then part.CollisionGroup=state.group;part.CanTouch=state.touch end
+		end
+		model:SetAttribute("ObitoPhase",nil)
+	end
+	local function step()
+		local p = root.Position
+		local x = math.clamp(p.X,Map.Origin.X-Map.GroundSize.X/2+2,Map.Origin.X+Map.GroundSize.X/2-2)
+		local z = math.clamp(p.Z,Map.Origin.Z-Map.GroundSize.Z/2+2,Map.Origin.Z+Map.GroundSize.Z/2-2)
+		if x~=p.X or z~=p.Z or p.Y&lt;Map.Origin.Y-1 then
+			model:PivotTo(CFrame.new(x,math.max(p.Y,Map.Origin.Y+4),z)*root.CFrame.Rotation)
+			root.AssemblyLinearVelocity=Vector3.zero
+		end
+	end
+	return {finish=finish,step=step}
+end
+return Phase
 </string>
           </Properties>
         </Item>

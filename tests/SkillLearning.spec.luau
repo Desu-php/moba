@@ -13,6 +13,9 @@ check("Kamui has one travel slot and keeps shuriken on C",obito.Groups[4].ids[2]
 check("Kamui map exit needs no chakra and only works inside",obito.cost("ObitoTravel",1,500)==0 and obito.gate("ObitoTravel",true,false,true,true)==nil and obito.gate("ObitoTravel",true,false,false,true)~=nil)
 check("no passive before learning Sashiki",not obito.woodProc(0,1))
 check("touch capture unlocks at 15",not Learning.unlocked("Obito","ObitoCapture",14) and Learning.unlocked("Obito","ObitoCapture",15))
+for id in obito.Spells do
+ check("only materialization available during phase: "..id,(obito.gate(id,true,true,false,true)==nil)==(id=="ObitoPhase"))
+end
 check("ordinary Sharingan cannot phase",obito.gate("ObitoPhase",true,false,false,false)~=nil and obito.gate("ObitoPhase",true,false,false,true)==nil)
 check("rank-based chakra",obito.cost("ObitoFire",1,1200)==50 and obito.cost("ObitoGuardSelf",5,1200)==130 and obito.cost("ObitoPhase",1,1200)==11)
 local a,b=Rules.new(),Rules.new()

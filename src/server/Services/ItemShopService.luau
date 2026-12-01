@@ -22,7 +22,7 @@ function Shop.Availability(player: Player): (Humanoid?, string?)
  if not Economy.IsEligible(player) then return nil, "Unavailable" end
  local model = player.Character
  local match = Teams.GetState()
- if not model or not match or model:GetAttribute("RoundId") ~= match.roundId or model:GetAttribute("CombatDisabled") == true then return nil, "Unavailable" end
+ if not model or not match or model:GetAttribute("ObitoPhase") or model:GetAttribute("RoundId") ~= match.roundId or model:GetAttribute("CombatDisabled") == true then return nil, "Unavailable" end
  local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
  local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
  if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then return nil, "Dead" end

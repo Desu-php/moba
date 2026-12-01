@@ -15,7 +15,7 @@ local function block(parent: Model, name: string, size: Vector3, position: Vecto
 	return part
 end
 
-function Room.open(character: Model): (Model, CFrame)
+local function build(character: Model): (Model, CFrame)
 	local slot = 1
 	while slots[slot] do slot += 1 end
 	local center = Map.Origin + Vector3.new(2000 + slot * 240, 350, 0)
@@ -46,6 +46,70 @@ function Room.open(character: Model): (Model, CFrame)
 	return room, CFrame.new(center + Vector3.yAxis * 5)
 end
 
+type Realm = {room: Model, spawn: CFrame, users: number}
+local realms: {[Model]: Realm} = {}
+local Players = game:GetService("Players")
+
+function Room.acquire(owner: Model): (CFrame, ()->())
+	local realm = realms[owner]
+	if not realm then
+		local room, spawn = build(owner)
+		realm = {room=room, spawn=spawn, users=0}
+		realms[owner] = realm
+	end
+	local leased = realm
+	leased.users += 1
+	local released = false
+	return leased.spawn, function()
+		if released then return end
+		released = true
+		leased.users -= 1
+		if leased.users == 0 then
+			realms[owner] = nil
+			leased.room:Destroy()
+		end
+	end
+end
+
+function Room.id(owner: Model): number
+	return assert(Players:GetPlayerFromCharacter(owner)).UserId
+end
+
+-- Guests stay mobile and share the space with the owner's physical body.
+function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: ()->()): ()->()
+	local from = guest:GetPivot()
+	local ownerLife = owner:GetAttribute("LifeId")
+	local life, round = guest:GetAttribute("LifeId"), guest:GetAttribute("RoundId")
+	local spawn, release = Room.acquire(owner)
+	local humanoid = assert(guest:FindFirstChildOfClass("Humanoid"))
+	local finished = false
+	local connections: {RBXScriptConnection} = {}
+	local function leave()
+		if finished then return end
+		finished = true
+		for _, conn in connections do conn:Disconnect() end
+		if guest.Parent then
+			guest:SetAttribute("ObitoRealm", nil)
+			if humanoid.Health > 0 and guest:GetAttribute("LifeId")==life and guest:GetAttribute("RoundId")==round then
+				local ally = owner.Parent and guest:GetAttribute("TeamId")==owner:GetAttribute("TeamId")
+				local ownerHp = owner:FindFirstChildOfClass("Humanoid")
+				local goal = if ally and ownerHp and ownerHp.Health>0 and owner:GetAttribute("LifeId")==ownerLife and owner:GetAttribute("RoundId")==round and not owner:GetAttribute("ObitoRealm")
+					then owner:GetPivot()*CFrame.new(0,0,-150/16) else from
+				local safe = Room.landing(guest,goal.Position,nil)
+				guest:PivotTo(if safe then CFrame.new(safe)*goal.Rotation else from)
+			end
+		end
+		release()
+		onLeave()
+	end
+	guest:SetAttribute("ObitoRealm",Room.id(owner))
+	guest:PivotTo(spawn*CFrame.new(0,0,-9))
+	table.insert(connections, humanoid.Died:Connect(leave))
+	table.insert(connections, guest.Destroying:Connect(leave))
+	task.delay(duration,leave)
+	return leave
+end
+
 -- Project map coordinates onto the arena and check standing clearance independently of client Y.
 function Room.landing(character: Model, point: Vector3, victim: Model?): Vector3?
 	local map = workspace:FindFirstChild("Map")
@@ -59,6 +123,7 @@ function Room.landing(character: Model, point: Vector3, victim: Model?): Vector3
 	local overlap = OverlapParams.new()
 	overlap.FilterDescendantsInstances = if victim then {character, victim} else {character}
 	overlap.RespectCanCollide = true
+	overlap.CollisionGroup = "SurvivalHeroes"
 	overlap.MaxParts = 1
 	for _, radius in {0, 4, 8, 14, 22} do
 		for i = 1, if radius == 0 then 1 else 8 do

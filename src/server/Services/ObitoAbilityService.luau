@@ -18,6 +18,7 @@ local Run=game:GetService("RunService")
 local Players=game:GetService("Players")
 local Sight=require(Shared.Combat.ObitoKamuiSight)
 local Room=require(script.Parent.ObitoKamuiRoom)
+local Phase=require(script.Parent.ObitoPhaseBody)
 local random=Random.new()
 local Service={Visual=Instance.new("BindableEvent")}
 local active:{[Model]:any}={}
@@ -48,15 +49,21 @@ local function leave(s:any, destination:CFrame?)
 	end
 	model:SetAttribute("ObitoDimension",nil)
 	model:SetAttribute("ObitoKamuiEntry",nil)
-	s.room:Destroy()
-	s.room=nil
+	model:SetAttribute("ObitoRealm",nil)
+	s.releaseRoom()
+	s.releaseRoom=nil
+end
+local function endPhase(s:any, relocate:boolean)
+	if s.phase then s.phase.finish(relocate);s.phase=nil end
 end
 local function clear(model:Model)
 	local s=active[model]
 	active[model]=nil
 	if s then
 		if s.fire then Fire.Cancel(s,clock()) end
+		endPhase(s,s.model:GetAttribute("LifeId")==s.life and s.model:GetAttribute("RoundId")==s.round and s.player.Character==model)
 		leave(s,nil)
+		for _,release in table.clone(s.guests) do release() end
 	end
 	if model.Parent then
 		model:SetAttribute("ObitoPhase",nil)
@@ -71,7 +78,7 @@ end
 local function session(player:Player,model:Model):any
 	local state=active[model]
 	if not state then
-		state={model=model,player=player,life=model:GetAttribute("LifeId"),round=model:GetAttribute("RoundId"),pendingUntil=0,passiveAt=0}
+		state={model=model,player=player,life=model:GetAttribute("LifeId"),round=model:GetAttribute("RoundId"),pendingUntil=0,passiveAt=0,guests={}}
 		active[model]=state
 	end
 	return state
@@ -205,13 +212,15 @@ function Service.Start()
 			if not current(s) then clear(model);continue end
 			if s.fire then Fire.UpdateCast(s,clock()) end
 			if not model:GetAttribute("ObitoEye") then
+				endPhase(s,true)
 				if s.entry then leave(s,nil);model:SetAttribute("ObitoMangekyo",nil) end
 				continue
 			end
 			local pool=Resources.Get(s.player)
 			if not pool then clear(model);continue end
 			local rate=if model:GetAttribute("ObitoMangekyo") then 12 else 10
-			if model:GetAttribute("ObitoPhase") then
+			if s.phase then
+				s.phase.step()
 				local profile=Progress.Get(s.player)
 				local rank=if profile then profile.Learned.ObitoEye or 0 else 0
 				if clock()>=(s.cleanseAt or 0) then
@@ -226,7 +235,7 @@ function Service.Start()
 			pool.pool.mana=math.max(0,pool.pool.mana-dt*rate)
 			if pool.pool.mana<=D.ChakraReserve then
 				leave(s,nil)
-				model:SetAttribute("ObitoPhase",nil)
+				endPhase(s,true)
 				model:SetAttribute("ObitoEye",nil)
 				model:SetAttribute("ObitoMangekyo",nil)
 				pool.nextPublish=0
@@ -250,6 +259,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	if gate then return false,gate end
 	local s=session(player,source)
 	if s.fire then return false,"Busy" end
+	if source:GetAttribute("ObitoRealm") and not away and (id=="ObitoPhase" or id=="ObitoDimension" or id=="ObitoVortex") then return false,"Busy" end
 	if id=="RinneStatue" or id=="ReceiverStance" then
 		local ok,reason=Nagato.TryCast(player,id,now,value)
 		if ok then pose(source,"Seal") end
@@ -272,10 +282,12 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif typeof(value)=="Vector3" and (spell.target=="Point" or spell.target=="Either") then point=value
 	elseif typeof(value)=="Instance" and (value :: Instance):IsA("Model") and spell.target~="Point" then
 		target=value :: Model
-		if not attackable(target) or not Damage.CanAct(target) or target:GetAttribute("ObitoDimension") or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
+		if (id=="ObitoVortex" and (target==source or target:GetAttribute("ObitoRealm"))) or not attackable(target) or not Damage.CanAct(target) or target:GetAttribute("ObitoDimension") or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
 		local ally=Teams.GetId(value)==Teams.GetId(source)
 		if spell.target=="Ally" then
 			if not ally then return false,"Target" end
+		elseif id=="ObitoTravel" then
+			if not Damage.CanArriveAtEnemy(source,value) then return false,"Target" end
 		elseif not (spell.target=="Unit" and ally) and not Damage.CanDamage(source,value) then return false,"Target" end
 		point=target:GetPivot().Position
 	else return false,"Target" end
@@ -289,8 +301,13 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		destination=Room.landing(source,if target then point-facing*4 else point,target)
 		if not destination then return false,"Ground" end
 	end
+	if id=="ObitoPhase" and not phased then
+		local phase=Phase.begin(source)
+		if not phase then return false,"Ground" end
+		s.phase=phase
+	end
 	pool.pool.mana-=cost;pool.nextPublish=0
-	local cd=if id=="ObitoPhase" and not phased then 1 else spell.cd
+	local cd=if id=="ObitoPhase" and not phased then .4 else spell.cd
 	source:SetAttribute(key,if noCD then now else now+cd)
 	local stats=Stats.Get(player)
 	local agility,strength=stats.Agility,stats.Strength
@@ -311,14 +328,16 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="ObitoIllusion" and target then
 		Field.illusion(target,now);pose(source,"Seal")
 	elseif id=="ObitoPhase" then
-		source:SetAttribute("ObitoPhase",if phased then nil else true);s.cleanseAt=now;pose(source,"Seal")
+		if phased then endPhase(s,true) end
+		s.cleanseAt=now
 	elseif id=="ObitoDimension" then
 		pose(source,"Warp");visible(id,source,origin,origin,1,source)
 		channel(1,function()
 			if not source:GetAttribute("ObitoMangekyo") or pool.pool.mana<=D.ChakraReserve or s.entry then return end
 			s.entry=source:GetPivot()
-			local room,spawn=Room.open(source)
-			s.room=room
+			local spawn,release=Room.acquire(source)
+			s.releaseRoom=release
+			source:SetAttribute("ObitoRealm",Room.id(source))
 			source:SetAttribute("ObitoKamuiEntry",s.entry.Position)
 			fighter.root.AssemblyLinearVelocity=Vector3.zero
 			source:PivotTo(spawn*s.entry.Rotation)
@@ -328,7 +347,9 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		local victim:Model=target
 		pose(source,"Warp");visible(id,source,origin,point,1,victim)
 		channel(1,function()
-			if Damage.CanAct(victim) and (victim:GetPivot().Position-fighter.root.Position).Magnitude<=210/16 then Field.dimension(source,victim,12) end
+			if not Damage.CanAct(victim) or victim:GetAttribute("ObitoRealm") or victim:GetAttribute("ObitoPhase")
+				or victim==source or (victim:GetPivot().Position-fighter.root.Position).Magnitude>210/16 then return end
+			s.guests[victim]=Room.sendGuest(source,victim,12,function() s.guests[victim]=nil end)
 		end)
 	elseif id=="ObitoTravel" and destination then
 		local victim:Model?=target

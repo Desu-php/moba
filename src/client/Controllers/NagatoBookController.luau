@@ -61,7 +61,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if map and id=="ObitoTravel" then hide();map.toggle();return end
 		if Controller.AbilityUnavailable(id) or Controller.Remaining(id)>0 then return end
 		Controller.CancelCloneCommand()
-		if Controller.TryCast(id) then hide() end
+		if Controller.TryCast(id) and id~="ObitoPhase" then hide() end
 	end
 	local function directAction(index:number):string?
 		if hero~="Kakashi" then return nil end
@@ -174,7 +174,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			if not id or not b.Visible then continue end
 			local spell=D.Spells[id]
 			local title=b:FindFirstChild("Title") :: TextLabel
-			title.Text=spell.name
+			title.Text=if id=="ObitoPhase" and player.Character and player.Character:GetAttribute("ObitoPhase") then "Материализация" else spell.name
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local reason=Controller.AbilityUnavailable(id)
@@ -195,6 +195,11 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if player:GetAttribute("HeroId")~=hero or blocked() then return false end
 		if ctrl then return false end
 		local c=player.Character
+		if map and c and not c:GetAttribute("ObitoRealm") and key=="R" and (c:GetAttribute("ObitoPhase") or not deck.Visible) then
+			Controller.CancelCloneCommand()
+			Controller.TryCast("ObitoPhase")
+			return true
+		end
 		if map and c and c:GetAttribute("ObitoDimension") and key=="E" then hide();map.toggle();return true end
 		if map and player:GetAttribute("ObitoKamuiMapOpen") then return true end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end

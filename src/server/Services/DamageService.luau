@@ -12,6 +12,14 @@ local Rules = require(Shared.Game.ProgressionRules).configure(require(Shared.Con
 local NarutoRules=require(Shared.Combat.WarcraftArmor)
 local DamageService = { Applied = Instance.new("BindableEvent"), AttackAttempt = Instance.new("BindableEvent") }
 local enabled = true
+local physicalBodies: {[Model]: Model} = {}
+function DamageService.BindObitoBody(body: Model, owner: Model?)
+	physicalBodies[body] = owner
+end
+local function canReach(attacker: Model, target: Model): boolean
+	return not attacker:GetAttribute("ObitoPhase") and not attacker:GetAttribute("ObitoPhysicalBody")
+		and attacker:GetAttribute("ObitoRealm")==target:GetAttribute("ObitoRealm")
+end
 local aodaGuards:{[Model]:{source:Model,untilAt:number}}={}
 function DamageService.SetAodaGuard(target:Model,source:Model,untilAt:number)
  aodaGuards[target]={source=source,untilAt=untilAt};target:SetAttribute("AodaGuardUntil",untilAt)
@@ -45,13 +53,19 @@ local function isCombatTarget(target: Model): boolean
 		or target:GetAttribute("NativeAoda") == true or target:GetAttribute("NativeNagatoSummon") == true
 		or target:GetAttribute("KakashiSummon") == true
 end
-function DamageService.CanDamage(attacker: Model, target: Model): boolean
-return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
+local function enemyTarget(attacker: Model, target: Model): boolean
+	return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
 		and not target:GetAttribute("ObitoPhase") and not target:GetAttribute("ObitoDimension")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
 		and isCombatTarget(target)
 		and target:GetAttribute("IsDestroyed") ~= true
 		and Structures.CanReceive(target)
+end
+function DamageService.CanDamage(attacker: Model, target: Model): boolean
+	return canReach(attacker,target) and enemyTarget(attacker,target)
+end
+function DamageService.CanArriveAtEnemy(attacker: Model,target: Model): boolean
+	return attacker:GetAttribute("ObitoDimension")==true and target:GetAttribute("ObitoRealm")==nil and enemyTarget(attacker,target)
 end
 -- Black fire is a world hazard: its owner and allies are valid victims too.
 -- Keep this exception out of normal attacks and every other spell.
@@ -61,7 +75,8 @@ function DamageService.CanAmaterasuSource(attacker:Model):boolean
  return state~=nil and state.phase=="InProgress" and attacker:GetAttribute("RoundId")==state.roundId
 end
 function DamageService.CanAmaterasuDamage(attacker:Model,target:Model):boolean
- return DamageService.CanAmaterasuSource(attacker) and DamageService.CanAct(target)
+ return canReach(attacker,target) and DamageService.CanAmaterasuSource(attacker) and DamageService.CanAct(target)
+  and (not target:GetAttribute("ObitoPhysicalBody") or Teams.IsEnemy(attacker,target))
   and not target:GetAttribute("ObitoPhase") and not target:GetAttribute("ObitoDimension")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
   and not StructureRules.isStructure(target:GetAttribute("EntityKind"))
@@ -74,6 +89,16 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	if not target or not target:IsA("Model") then return 0 end
  if not (if kind=="Amaterasu" then DamageService.CanAmaterasuDamage(attacker,target) else DamageService.CanDamage(attacker,target)) then return 0 end
 	if amount ~= amount or amount <= 0 or amount == math.huge then return 0 end
+	-- Validate contact at the body's location, then use the hero's defenses, health and kill ledger.
+	if target:GetAttribute("ObitoPhysicalBody") then
+		local owner=physicalBodies[target]
+		if not owner or not owner:GetAttribute("ObitoPhase") or not DamageService.CanAct(owner)
+			or owner:GetAttribute("LifeId")~=target:GetAttribute("LifeId") then return 0 end
+		local hp=owner:FindFirstChildOfClass("Humanoid")
+		if not hp then return 0 end
+		target=owner
+		humanoid=hp
+	end
  local guard=aodaGuards[target]
  if guard then
   if workspace:GetServerTimeNow()>=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
