@@ -41,9 +41,9 @@ add(3,1,"KakashiPakkun","Паккун","Self",0,500,70,60,10,"Вызовите �
 add(4,1,"KakashiSharingan","Шаринган","Self",0,0,20,.5,0,"Откройте левый глаз. 10 чакры/с. При атаке шанс 18–27% переместиться к врагу и нанести дополнительный удар. Нажмите повторно, чтобы закрыть.")
 add(4,2,"KakashiGenjutsu","Гендзюцу","Enemy",250,0,90,60,3,"При включённом Шарингане усыпляет врага на 3 с. Атака будит жертву и наносит ещё 50 чистого урона.")
 add(4,3,"KakashiMangekyo","Мангэкё","Self",0,0,20,.5,0,"Откройте левый Мангэкё. Расход 12 чакры/с. Даёт доступ к Камуи. Повторное нажатие закрывает глаз.")
-add(4,3,"KakashiKamui","Камуи · атака","Point",2000,240,250,50,1.5,"Сфокусируйте левый Мангэкё на противнике или точке в пространстве. Через 1,5 с пространство стягивается к фокусу. Цель в центре переносится в измерение Камуи на 8 с.")
-add(4,4,"KakashiRescue","Камуи · союзник","Ally",120,0,110,45,2,"Выберите союзника вблизи. Через 2 с он исчезнет и спустя 8 с вернётся рядом с Какаши.")
-add(4,4,"KakashiShelter","Камуи · на себя","Self",0,0,110,45,2,"Стойте неподвижно 2 с, чтобы уйти в измерение на 8 с. Общая перезарядка с защитой союзника.")
+add(4,3,"KakashiKamui","Камуи · атака","Point",2000,240,250,50,1.5,"Сфокусируйте левый Мангэкё на противнике или точке в пространстве. Через 1,5 с пространство стягивается к фокусу. Цель в центре переносится на 8 с в общее с Обито измерение Камуи.")
+add(4,4,"KakashiRescue","Камуи · союзник","Ally",120,0,110,45,2,"Выберите союзника вблизи. Через 2 с союзник попадёт в общее измерение Камуи, а ещё через 8 с вернётся к Какаши.")
+add(4,4,"KakashiShelter","Камуи · на себя","Self",0,0,110,45,2,"Стойте неподвижно 2 с, чтобы войти на 8 с в общее с Обито измерение. Внутри можно двигаться и сражаться. Общая перезарядка с защитой союзника.")
 function D.eyeAction(rank:number):string
 	return if rank>=D.Spells.KakashiMangekyo.minRank then "KakashiMangekyo" else "KakashiSharingan"
 end
@@ -60,7 +60,8 @@ function D.cost(s:Spell,rank:number,eye:boolean):number
 	if s.line=="KakashiPack" then return 60+10*math.clamp(rank,1,3) end
 	return s.mana
 end
-function D.gate(id:string,eye:boolean,mangekyo:boolean,charged:boolean,buried:boolean):string?
+function D.gate(id:string,eye:boolean,mangekyo:boolean,charged:boolean,buried:boolean,inKamui:boolean?):string?
+	if inKamui and (id=="KakashiKamui" or id=="KakashiRescue" or id=="KakashiShelter") then return "Вы уже в измерении Камуи" end
 	if buried then return if id=="KakashiEmerge" then nil else "Сначала выйдите из земли" end
 	if id=="KakashiEmerge" then return "Сначала примените Шинджу" end
 	if id=="KakashiGenjutsu" and not eye then return "Включите Шаринган" end

@@ -171,7 +171,7 @@ function Controller.AbilityUnavailable(id: string): string?
   if not c then return "Нет героя" end
   if c:GetAttribute("KakashiDimension") then return "В измерении Камуи" end
   local now=workspace:GetServerTimeNow()
-  local reason=Kakashi.gate(id,c:GetAttribute("KakashiEyeActive")==true,c:GetAttribute("KakashiMangekyoActive")==true,((c:GetAttribute("RaikiriUntil") or 0) :: number)>now,c:GetAttribute("KakashiBuried")==true)
+  local reason=Kakashi.gate(id,c:GetAttribute("KakashiEyeActive")==true,c:GetAttribute("KakashiMangekyoActive")==true,((c:GetAttribute("RaikiriUntil") or 0) :: number)>now,c:GetAttribute("KakashiBuried")==true,c:GetAttribute("ObitoRealm")~=nil)
   if reason then return reason end
   if ((c:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
   return nil

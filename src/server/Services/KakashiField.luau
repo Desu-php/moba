@@ -7,6 +7,7 @@ local scoutProfile = { acquire = 31.25, pursue = 31.25 }
 local Players=game:GetService("Players")
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
+local Room=require(script.Parent.ObitoKamuiRoom)
 local Field={Visual=Instance.new("BindableEvent")}
 local clock=function():number return workspace:GetServerTimeNow() end
 local hidden:{[Model]:{parts:{[BasePart]:number},reasons:{[string]:boolean}}}={}
@@ -80,31 +81,22 @@ function Field.illusion(target:Model,now:number)
  if fighter then Fighters.Sleep(fighter,now);target:SetAttribute("SasukeGenjutsuUntil",now+3) end
 end
 local transit:{[Model]:()->()}={}
-function Field.dimension(source:Model,target:Model,seconds:number?)
-	if transit[target] then return end
+function Field.dimension(source:Model,target:Model,seconds:number?):boolean
 	local root=target:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") then return end
-	local wasAnchored=root.Anchored
+	if not root or not root:IsA("BasePart") or transit[target] then return false end
+	local from=root.Position
 	local life=target:GetAttribute("LifeId")
-	local from=target:GetPivot()
-	Field.Visual:Fire("KamuiDepart",source,target,root.Position)
-	root.Anchored=true
-	target:SetAttribute("KakashiDimension",true)
-	Field.hide(target,"dimension",true)
-	local function release()
-		if not transit[target] then return end
+	local round=target:GetAttribute("RoundId")
+	local release=Room.sendGuest(source,target,seconds or 8,function()
 		transit[target]=nil
-		target:SetAttribute("KakashiDimension",nil)
-		Field.hide(target,"dimension",false)
-		if not root.Parent then return end
-		root.Anchored=wasAnchored
-		if target:GetAttribute("LifeId")~=life then return end
-		local ally=target~=source and source.Parent and target:GetAttribute("TeamId")==source:GetAttribute("TeamId")
-		target:PivotTo(if ally and not source:GetAttribute("ObitoDimension") and Damage.CanAct(source) then source:GetPivot()*CFrame.new(0,0,-150/16) else from)
-		if source.Parent then Field.Visual:Fire("KamuiArrive",source,target,root.Position) end
-	end
+		if root.Parent and source.Parent and target:GetAttribute("LifeId")==life and target:GetAttribute("RoundId")==round and Damage.CanAct(target) then
+			Field.Visual:Fire("KamuiArrive",source,target,root.Position)
+		end
+	end)
+	if not release then return false end
 	transit[target]=release
-	task.delay(seconds or 8,function() if transit[target]==release then release() end end)
+	Field.Visual:Fire("KamuiDepart",source,target,from)
+	return true
 end
 local dog = require(script.Parent.KakashiHoundRig).new
 local Run = game:GetService("RunService")

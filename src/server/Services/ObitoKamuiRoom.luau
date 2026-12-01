@@ -15,12 +15,12 @@ local function block(parent: Model, name: string, size: Vector3, position: Vecto
 	return part
 end
 
-local function build(character: Model): (Model, CFrame)
+local function build(round: number): (Model, CFrame)
 	local slot = 1
 	while slots[slot] do slot += 1 end
 	local center = Map.Origin + Vector3.new(2000 + slot * 240, 350, 0)
 	local room = Instance.new("Model")
-	room.Name = "ObitoKamui_" .. character.Name
+	room.Name = "Kamui_" .. round
 	room.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	local stone = Color3.fromRGB(54, 57, 64)
 	local darkness = Color3.fromRGB(22, 23, 30)
@@ -46,37 +46,47 @@ local function build(character: Model): (Model, CFrame)
 	return room, CFrame.new(center + Vector3.yAxis * 5)
 end
 
-type Realm = {room: Model, spawn: CFrame, users: number}
-local realms: {[Model]: Realm} = {}
-local Players = game:GetService("Players")
+type Realm = {room: Model, spawn: CFrame, places: {[number]: boolean}}
+local realms: {[number]: Realm} = {}
 
-function Room.acquire(owner: Model): (CFrame, ()->())
-	local realm = realms[owner]
+function Room.id(character: Model): number
+	local round = character:GetAttribute("RoundId")
+	assert(typeof(round)=="number", "Kamui requires an active round")
+	return round
+end
+
+-- Both eyes open into the same room for this round. Each arrival reserves a spot.
+function Room.acquire(character: Model): (CFrame, ()->())
+	local round = Room.id(character)
+	local realm = realms[round]
 	if not realm then
-		local room, spawn = build(owner)
-		realm = {room=room, spawn=spawn, users=0}
-		realms[owner] = realm
+		local room, spawn = build(round)
+		realm = {room=room, spawn=spawn, places={}}
+		realms[round] = realm
 	end
 	local leased = realm
-	leased.users += 1
+	local place = 0
+	while leased.places[place] do place += 1 end
+	leased.places[place] = true
+	local column = (place+5)%11-5
+	local row = (math.floor(place/11)+3)%7-3
+	local spawn = leased.spawn * CFrame.new(column*6,0,row*6)
 	local released = false
-	return leased.spawn, function()
+	return spawn, function()
 		if released then return end
 		released = true
-		leased.users -= 1
-		if leased.users == 0 then
-			realms[owner] = nil
+		leased.places[place] = nil
+		if not next(leased.places) then
+			realms[round] = nil
 			leased.room:Destroy()
 		end
 	end
 end
 
-function Room.id(owner: Model): number
-	return assert(Players:GetPlayerFromCharacter(owner)).UserId
-end
-
--- Guests stay mobile and share the space with the owner's physical body.
-function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: ()->()): ()->()
+-- Guests can move and fight until their own technique timer expires.
+function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: ()->()): (()->())?
+	if owner:GetAttribute("ObitoRealm") or guest:GetAttribute("ObitoRealm") or guest:GetAttribute("ObitoPhase")
+		or guest:GetAttribute("RoundId")~=owner:GetAttribute("RoundId") then return nil end
 	local from = guest:GetPivot()
 	local ownerLife = owner:GetAttribute("LifeId")
 	local life, round = guest:GetAttribute("LifeId"), guest:GetAttribute("RoundId")
@@ -91,7 +101,7 @@ function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: (
 		if guest.Parent then
 			guest:SetAttribute("ObitoRealm", nil)
 			if humanoid.Health > 0 and guest:GetAttribute("LifeId")==life and guest:GetAttribute("RoundId")==round then
-				local ally = owner.Parent and guest:GetAttribute("TeamId")==owner:GetAttribute("TeamId")
+				local ally = guest~=owner and owner.Parent and guest:GetAttribute("TeamId")==owner:GetAttribute("TeamId")
 				local ownerHp = owner:FindFirstChildOfClass("Humanoid")
 				local goal = if ally and ownerHp and ownerHp.Health>0 and owner:GetAttribute("LifeId")==ownerLife and owner:GetAttribute("RoundId")==round and not owner:GetAttribute("ObitoRealm")
 					then owner:GetPivot()*CFrame.new(0,0,-150/16) else from
@@ -103,7 +113,7 @@ function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: (
 		onLeave()
 	end
 	guest:SetAttribute("ObitoRealm",Room.id(owner))
-	guest:PivotTo(spawn*CFrame.new(0,0,-9))
+	guest:PivotTo(spawn)
 	table.insert(connections, humanoid.Died:Connect(leave))
 	table.insert(connections, guest.Destroying:Connect(leave))
 	task.delay(duration,leave)

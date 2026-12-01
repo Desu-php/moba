@@ -7,6 +7,7 @@ function Afterimage.play(model:Model,focus:Vector3,axis:Vector3,warp:boolean)
 	local folder=Instance.new("Folder");folder.Name=if warp then "KamuiAfterimage" else "EarthDiveAfterimage"
 	local fragments:{ {part:BasePart,cf:CFrame,size:Vector3,alpha:number} }={}
 	local display=model:FindFirstChild("DisplayedHeroAppearance")
+	local offset=if warp then focus-root.Position else Vector3.zero
 	for _,p in model:GetDescendants() do
 		if not p:IsA("BasePart") or p==root or not p.Archivable or p.LocalTransparencyModifier>=1 then continue end
 		if display and p.Parent~=model and not p:IsDescendantOf(display) then continue end
@@ -18,8 +19,9 @@ function Afterimage.play(model:Model,focus:Vector3,axis:Vector3,warp:boolean)
 			if not (child:IsA("DataModelMesh") or child:IsA("Decal") or child:IsA("SurfaceAppearance")) then child:Destroy() end
 		end
 		copy.Anchored=true;copy.CanCollide=false;copy.CanQuery=false;copy.CanTouch=false;copy.CastShadow=false
+		copy.CFrame=p.CFrame+offset
 		copy.Transparency=alpha;copy.Parent=folder
-		table.insert(fragments,{part=copy,cf=p.CFrame,size=p.Size,alpha=alpha})
+		table.insert(fragments,{part=copy,cf=copy.CFrame,size=p.Size,alpha=alpha})
 		if #fragments>=90 then break end
 	end
 	folder.Parent=workspace

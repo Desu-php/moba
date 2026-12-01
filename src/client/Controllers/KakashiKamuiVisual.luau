@@ -25,7 +25,7 @@ function Warp.play(msg:any)
 	anchor.Anchored=true;anchor.Transparency=1;anchor.CanQuery=false;anchor.CanTouch=false;anchor.CanCollide=false;anchor.Parent=folder
 	if id=="KamuiDepart" and msg.victim then
 		local delta=msg.position-msg.origin
-		require(script.Parent.KakashiAfterimage).play(msg.victim,msg.position,if delta.Magnitude>.1 then delta.Unit else caster:GetPivot().LookVector,true)
+		require(script.Parent.KakashiAfterimage).play(msg.victim,msg.position,if msg.victim~=caster and delta.Magnitude>.1 then delta.Unit else caster:GetPivot().LookVector,true)
 	end
 	local lens=Instance.new("Part");lens.Name="DistortedAir";lens.Shape=Enum.PartType.Ball; lens.Size=Vector3.one*.05
 	lens.Anchored=true;lens.CanTouch=false;lens.CanCollide=false;lens.CanQuery=false;lens.CastShadow=false
@@ -56,7 +56,7 @@ function Warp.play(msg:any)
 		local t=math.clamp(age/duration,0,1)
 		local point:Vector3=msg.position
 		local subject:Model?=msg.victim
-		if protective and subject and subject.Parent then
+		if protective and subject and subject.Parent and not subject:GetAttribute("ObitoRealm") then
 			local body=subject:FindFirstChild("UpperTorso") or subject.PrimaryPart
 			if body and body:IsA("BasePart") then point=body.Position end
 		end

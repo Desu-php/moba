@@ -5,6 +5,10 @@ local Config=require("../src/shared/Config/AbilityConfig")
 local Kit=require("../src/shared/Abilities/SimpleAbilityKit")
 local Learn=require("../src/shared/Abilities/SkillLearning")
 local Casts=require("../src/shared/Combat/KakashiCastPoses")
+for _,id in {"KakashiKamui","KakashiRescue","KakashiShelter"} do
+	assert(D.gate(id,true,true,false,false,true)~=nil and D.gate(id,true,true,false,false,false)==nil)
+end
+assert(D.gate("KakashiRaikiri",true,true,false,false,true)==nil)
 for _,spell in D.Slots do
 	if spell.id=="KakashiRaikiri" then continue end -- Shared Sasuke Chidori choreography.
 	assert(Casts.duration[spell.id] and Casts.duration[spell.id]>0,spell.id)

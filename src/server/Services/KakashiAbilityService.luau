@@ -291,7 +291,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	local rank=profile.Learned[spell.line] or 0
 	if rank<spell.minRank then return false,"Unlearned" end
 	local eye=source:GetAttribute("KakashiEyeActive")==true
-	local reason=D.gate(id,eye,source:GetAttribute("KakashiMangekyoActive")==true,((source:GetAttribute("RaikiriUntil") or 0) :: number)>now,source:GetAttribute("KakashiBuried")==true)
+	local reason=D.gate(id,eye,source:GetAttribute("KakashiMangekyoActive")==true,((source:GetAttribute("RaikiriUntil") or 0) :: number)>now,source:GetAttribute("KakashiBuried")==true,source:GetAttribute("ObitoRealm")~=nil)
 	if reason then return false,reason end
 	local fighter=Fighters.GetOrCreate(source)
 	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or (id~="KakashiEmerge" and (fighter.castLockUntil or 0)>now) or (fighter.sleep and fighter.sleep.active) then return false,"Busy" end
@@ -421,14 +421,15 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 			local endAt=clock()+2
 			repeat
 				Run.Heartbeat:Wait()
-				if not current() or not Damage.CanAct(dest) or dest:GetAttribute("LifeId")~=destLife or (dest==source and (fighter.root.Position-origin).Magnitude>1) then
+				if not current() or source:GetAttribute("ObitoRealm") or dest:GetAttribute("ObitoRealm") or not Damage.CanAct(dest) or dest:GetAttribute("LifeId")~=destLife or (dest==source and (fighter.root.Position-origin).Magnitude>1) then
 					visual("KamuiCancel",source,origin,point,0,now,dest)
 					if source:GetAttribute("KakashiGestureAt")==now then source:SetAttribute("KakashiGestureAt",nil) end
 					return
 				end
 			until clock()>=endAt
-			session.pool.mana=math.min(session.pool.maximum,session.pool.mana+150);session.nextPublish=0
-			Field.dimension(source,dest)
+			if Field.dimension(source,dest) then
+				session.pool.mana=math.min(session.pool.maximum,session.pool.mana+150);session.nextPublish=0
+			end
 		end)
 	elseif id=="KakashiEarthWall" or id=="KakashiWaterWall" then raiseWall(source,wallFrame(fighter.root,point),id=="KakashiWaterWall",spell.duration) end
 	return true,"Cast"
