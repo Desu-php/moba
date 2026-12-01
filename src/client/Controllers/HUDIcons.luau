@@ -12,7 +12,7 @@ local palettes: {[string]: Color3} = {
 local obitoIcons:{[string]:string}={
  ObitoEye="Sharingan",ObitoIllusion="SasukeGenjutsu",ObitoFire="SasukeFireball",ObitoBarrier="GuardianArmor",
  ObitoGuardSelf="GuardianArmor",ObitoWood="ReceiverThrow",ObitoCapture="RinneChameleon",ObitoVortex="KakashiKamui",
- ObitoDimension="KakashiShelter",ObitoPhase="KakashiRescue",ObitoTravel="KcmDash",ObitoShuriken="CloneShuriken",ObitoChains="BanshoTenin",
+ ObitoMangekyo="KakashiMangekyo",ObitoDimension="KakashiShelter",ObitoPhase="KakashiRescue",ObitoTravel="KcmDash",ObitoShuriken="CloneShuriken",ObitoChains="BanshoTenin",
 }
 function Icons.draw(parent: GuiObject, id: string): Frame
  id=obitoIcons[id] or id

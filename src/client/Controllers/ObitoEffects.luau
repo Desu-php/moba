@@ -9,8 +9,63 @@ local function part(parent:Folder,size:Vector3,color:Color3,material:Enum.Materi
 	item.Parent=parent
 	return item
 end
+-- A branch shoots from the striking hand and sprouts through the victim on impact.
+local function woodProc(msg:any)
+	local victim:Model=msg.victim
+	local source:Model=msg.character
+	local hand=source:FindFirstChild("RightHand") or source:FindFirstChild("HumanoidRootPart")
+	if not hand or not hand:IsA("BasePart") or not victim.Parent then return end
+	local folder=Instance.new("Folder")
+	folder.Name="ObitoWoodProc";folder.Parent=workspace
+	local bark=Color3.fromRGB(117,83,56)
+	local limb=part(folder,Vector3.one,bark,Enum.Material.Wood)
+	local shoots:{Part}={}
+	for _=1,5 do table.insert(shoots,part(folder,Vector3.one,bark,Enum.Material.Wood)) end
+	local function segment(piece:Part,a:Vector3,b:Vector3,width:number)
+		local length=(b-a).Magnitude
+		if length<.015 then piece.Transparency=1;return end
+		piece.Transparency=0;piece.Size=Vector3.new(width,width,length)
+		piece.CFrame=CFrame.lookAt((a+b)/2,b)
+	end
+	local elapsed=0
+	local connection:RBXScriptConnection
+	connection=Run.PreRender:Connect(function(dt)
+		elapsed+=dt
+		if elapsed>=.65 or not victim.Parent or not hand.Parent then connection:Disconnect();folder:Destroy();return end
+		local chest=victim:GetPivot().Position+Vector3.yAxis*.55
+		local tip=hand.Position:Lerp(chest,math.min(1,elapsed/.2))
+		segment(limb,hand.Position,tip,.24)
+		local growth=math.clamp((elapsed-.2)/.12,0,1)
+		local fade=math.clamp((elapsed-.48)/.17,0,1)
+		limb.Transparency=fade
+		for i,shoot in shoots do
+			local angle=i*math.pi*2/#shoots
+			local direction=Vector3.new(math.cos(angle),.6+ .15*i,math.sin(angle)).Unit
+			segment(shoot,chest,chest+direction*(1.4+.13*i)*growth,.11)
+			shoot.Transparency=if growth==0 then 1 else fade
+		end
+	end)
+end
 function Effects.play(msg:any)
 	local id=msg.id
+	if id=="ObitoWoodProc" then woodProc(msg);return end
+	if id=="ObitoWoodSpikes" then
+		local bed=Instance.new("Folder");bed.Name=id;bed.Parent=workspace
+		local axis=CFrame.lookAt(msg.origin,msg.position)
+		for i=1,15 do
+			local row=math.ceil(i/3)
+			local offset=(i-1)%3-1
+			local spike=part(bed,Vector3.new(.28,.28,.1),Color3.fromRGB(111,78,50),Enum.Material.Wood)
+			local base=(axis*CFrame.new(offset*(1+row*.60),-2.6,-row*3.7)).Position
+			local direction=(axis.LookVector*.57+Vector3.yAxis+axis.RightVector*(offset*.27)).Unit
+			local length=2.3+row*.36
+			spike.CFrame=CFrame.lookAt(base,base+direction)
+			game:GetService("TweenService"):Create(spike,TweenInfo.new(.16),{
+				Size=Vector3.new(.28,.28,length),CFrame=CFrame.lookAt(base+direction*length/2,base+direction*(length+1))}):Play()
+		end
+		game:GetService("Debris"):AddItem(bed,msg.duration)
+		return
+	end
 	if id=="ObitoDimension" or id=="ObitoTravel" or id=="ObitoVortex" then
 		Warp.play({id=if id=="ObitoTravel" then "KamuiArrive" else "ObitoVortex",character=msg.character,
 			origin=msg.origin,position=msg.position,victim=msg.victim,duration=msg.duration,at=workspace:GetServerTimeNow()})

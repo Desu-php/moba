@@ -110,9 +110,10 @@ local function active(rig: Rig, now: number): (string, number, number)
 		local move = if profile then AttackRules.strike(profile.MeleeStyle, (model:GetAttribute("CombatStrikeStep") or 1) :: number) else nil
 		return attackKey(if move then move.key else "Punch1"), at, ends - at
 	end
-	local gesture=model:GetAttribute("KakashiGestureAt")
-	if model:GetAttribute("HeroId")=="Kakashi" and typeof(gesture)=="number" then
-		local id=tostring(model:GetAttribute("KakashiGesture"))
+	local obito=model:GetAttribute("HeroId")=="Obito"
+	local gesture=model:GetAttribute(if obito then "ObitoClipAt" else "KakashiGestureAt")
+	if (obito or model:GetAttribute("HeroId")=="Kakashi") and typeof(gesture)=="number" then
+		local id=tostring(model:GetAttribute(if obito then "ObitoClip" else "KakashiGesture"))
 		local duration=KakashiCasts.duration[id]
 		if duration and now<gesture+duration then return id,gesture,duration end
 	end
@@ -186,7 +187,7 @@ function Motion.Start()
 			if rig.track and rig.key ~= key then rig.track:Stop(Combat.AnimationFadeTime); rig.track = nil end
 			local holding = model:GetAttribute("RasenganVisible")==true and (key=="Idle" or key=="Run")
 			local summoning = now < ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
-			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
+			local kakashiAction=(model:GetAttribute("HeroId")=="Obito" and KakashiCasts.duration[key]~=nil) or model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
 			local published = not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
 			if published then

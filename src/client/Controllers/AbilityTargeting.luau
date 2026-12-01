@@ -198,6 +198,7 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		if id ~= "CloneCommand" and kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil, "Выберите бойца", hit.Position end
 		position = root.Position
 	end
+	if Obito.Spells[id] then range=Units.toStuds(Obito.castRange(id,typeof(target)=="Instance")) end
 	if (position-origin.Position).Magnitude > range then return nil, "Слишком далеко", position end
  local character=Players.LocalPlayer.Character
  if id=="Amenotejikara" and typeof(target)=="Vector3" and character and ((character:GetAttribute("AmenotejikaraSelectingUntil") or 0) :: number)<=workspace:GetServerTimeNow() then

@@ -4,6 +4,15 @@ local Config = require("../src/shared/Config/ProgressionConfig")
 local Rules = require("../src/shared/Game/ProgressionRules").configure(Config,require("../src/shared/Config/ItemConfig").Items)
 local count=0
 local function check(name: string,value: boolean) assert(value,name); count+=1 end
+local obito=require("../src/shared/Abilities/ObitoDefinitions")
+for rank=1,4 do
+ check("Mokuton roll matches JASS threshold",obito.woodProc(rank,8+rank-.001) and not obito.woodProc(rank,8+rank))
+ check("Mokuton adds strength",obito.woodProcDamage(rank,30)==70+35*rank)
+end
+check("no passive before learning Sashiki",not obito.woodProc(0,1))
+check("touch capture unlocks at 15",not Learning.unlocked("Obito","ObitoCapture",14) and Learning.unlocked("Obito","ObitoCapture",15))
+check("ordinary Sharingan cannot phase",obito.gate("ObitoPhase",true,false,false,false)~=nil and obito.gate("ObitoPhase",true,false,false,true)==nil)
+check("rank-based chakra",obito.cost("ObitoFire",1,1200)==50 and obito.cost("ObitoGuardSelf",5,1200)==130 and obito.cost("ObitoPhase",1,1200)==11)
 local a,b=Rules.new(),Rules.new()
 local openings:{[string]:string}={Obito="ObitoFire",OrangeNinja="ShadowClones", Sasuke="SasukeFireball", Kakashi="KakashiRaikiri", Nagato="ShinraTensei"}
 for hero, first in openings do

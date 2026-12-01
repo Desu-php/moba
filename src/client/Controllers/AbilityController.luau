@@ -111,7 +111,9 @@ function Controller.Cost(id: string): number
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
   local model=Players.LocalPlayer.Character
   if model and ((id=="ObitoEye" and model:GetAttribute("ObitoEye")) or (id=="ObitoPhase" and model:GetAttribute("ObitoPhase")) or (id=="ObitoDimension" and model:GetAttribute("ObitoDimension"))) then return 0 end
-  return Obito.Spells[id].mana
+  local state=Players.LocalPlayer:FindFirstChild("HeroState")
+  local rank=if state then (state:GetAttribute("Rank_"..Obito.Spells[id].line) or 1) :: number else 1
+  return Obito.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0)
  end
  local k=Kakashi.Spells[id]
  if k then
@@ -151,7 +153,7 @@ function Controller.AbilityUnavailable(id: string): string?
   local reason=Controller.Unavailable()
   if reason then return reason end
   if ((obitoModel:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
-  return Obito.gate(id,obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true)
+  return Obito.gate(id,obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true,obitoModel:GetAttribute("ObitoMangekyo")==true)
  end
  local kakashi=Kakashi.Spells[id]
  if kakashi then
