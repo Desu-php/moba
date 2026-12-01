@@ -45,6 +45,7 @@ function Mesh.update(bone: BasePart, phased: boolean)
 		if surface then
 			local part = surface.part:Clone()
 			local relative = (bone:GetAttribute("RestOffset") :: CFrame):Inverse()*CFrame.new(surface.center)
+			part.DoubleSided = true
 			part.CFrame = bone.CFrame * relative
 			local weld = Instance.new("Weld")
 			weld.Part0, weld.Part1, weld.C0 = bone, part, relative

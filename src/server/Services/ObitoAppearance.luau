@@ -2,7 +2,7 @@
 local Pose=require(game.ReplicatedStorage.Shared.Combat.ObitoPose)
 local Rig=script.Parent:WaitForChild("ObitoWarRig")
 local Appearance={}
-local VERSION="Obito-War-Mask-2"
+local VERSION="Obito-War-Mask-3"
 function Appearance.Apply(model:Model)
 	local root=model:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then return end
@@ -40,12 +40,20 @@ function Appearance.Apply(model:Model)
 		local weld=Instance.new("Weld");weld.Name="Pose";weld.Part0=root;weld.Part1=part;weld.C0=first;weld.Parent=part
 		part.Parent=folder
 	end
-	for _,part in model:GetChildren() do
-		if part:IsA("BasePart") then part.Transparency=1
-		elseif part:IsA("Accessory") then part:Destroy() end
+	-- Roblox may stream the avatar's own limbs, face or accessories after the costume is fitted.
+	local function hideAvatarItem(item: Instance)
+		if item.Parent==model then
+			if item:IsA("BasePart") then item.Transparency=1
+			elseif item:IsA("Accessory") then item:Destroy() end
+		elseif item:IsA("Decal") and item.Parent==model:FindFirstChild("Head") then
+			item.Transparency=1
+		end
 	end
-	local head=model:FindFirstChild("Head")
-	if head then for _,decal in head:GetChildren() do if decal:IsA("Decal") then decal.Transparency=1 end end end
+	local added=model.DescendantAdded:Connect(function(item)
+		if model:GetAttribute("HeroId")=="Obito" then hideAvatarItem(item) end
+	end)
+	folder.Destroying:Once(function() added:Disconnect() end)
+	for _,item in model:GetDescendants() do hideAvatarItem(item) end
 	if previous then previous:Destroy() end
 	folder:SetAttribute("AppearanceVersion",VERSION)
 	folder:SetAttribute("AppearanceParts",#folder:GetChildren())
