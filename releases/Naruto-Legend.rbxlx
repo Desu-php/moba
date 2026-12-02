@@ -17665,7 +17665,7 @@ local Debris=game:GetService("Debris")
 local Run=game:GetService("RunService")
 local Flame=require(script.Parent.StormFire)
 local Wood=require(script.Parent.ObitoWoodVisual)
-local ForestTrees=require(game.ReplicatedStorage.Shared.ForestTrees)
+local Bloom=require(script.Parent.MadaraBloom)
 local FX={}
 local function piece(parent:Folder,size:Vector3,position:Vector3,color:Color3,material:Enum.Material):Part
 	local p=Instance.new("Part")
@@ -17680,24 +17680,14 @@ function FX.play(m:any)
 	local b:Vector3=m.position
 	if math.min((camera.CFrame.Position-a).Magnitude,(camera.CFrame.Position-b).Magnitude)&gt;420 then return end
 	local id=m.id
+	if id=="Tree" or id=="Flower" then Bloom.play(m);return end
+	if id=="BurningTree" then Bloom.ignite(m.character,b,m.duration) end
 	if id=="Roots" then
 		Wood.play({id="ObitoWoodSpikes",character=m.character,origin=a,position=b,at=m.at,duration=m.duration});return
 	end
 	local folder=Instance.new("Folder");folder.Name="Madara"..id;folder.Parent=workspace
 	Debris:AddItem(folder,m.duration+.1)
 	local blue=Color3.fromRGB(88,154,255)
-	if id=="Tree" or id=="Flower" then
-		local seed=math.floor(b.X*7+b.Z*13)
-		local foot=CFrame.new(b)*CFrame.Angles(0,math.rad(seed%360),0)
-		local crown=ForestTrees.draw(folder,if seed%2==0 then "Forked" else "Leaning",foot,10.5,nil,false,(seed%17)/17)
-		if id=="Flower" then
-			for i=1,5 do local t=i*2*math.pi/5
-				local petal=piece(folder,Vector3.new(2,1.4,2),crown+Vector3.new(math.cos(t)*1.2,0,math.sin(t)*1.2),Color3.fromRGB(205,127,127),Enum.Material.SmoothPlastic)
-				petal.Shape=Enum.PartType.Ball
-			end
-		end
-		return
-	end
 	if id=="Ash" or id=="BurningTree" then
 		local p=piece(folder,Vector3.one,b,Color3.new(),Enum.Material.SmoothPlastic);p.Transparency=1
 		if id=="Ash" then local smoke=Instance.new("Smoke");smoke.Size=30;smoke.Opacity=.8;smoke.Color=Color3.fromRGB(67,61,59);smoke.Parent=p
@@ -19394,6 +19384,7 @@ end
 local function warm()
 	if loading then return end
 	loading = true
+	require(script.Parent.MadaraBloomGeometry).preload()
 	task.spawn(function()
 		for _, library in libraries:GetChildren() do
 			local ok, message = pcall(function()
@@ -19618,6 +19609,274 @@ return {Start=start, gait=function(model:Model):(number, number)
 	if not rig then return 0,0 end
 	return rig.speed,rig.phase
 end}
+</string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="RBXE996BAF4246D5964B0DFAE64D6BAF862">
+            <Properties>
+              <string name="Name">MadaraBloom</string>
+              <string name="Source">--!strict
+local Run=game:GetService("RunService")
+local Debris=game:GetService("Debris")
+local Geometry=require(script.Parent.MadaraBloomGeometry)
+local Rules=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
+local Bloom={}
+local tau=math.pi*2
+local up=Vector3.yAxis
+type Cloud={outlet:ParticleEmitter,drift:ParticleEmitter,burnUntil:number}
+local live:{[Model]:{[Vector3]:Cloud}}={}
+local function ease(t:number):number
+	t=math.clamp(t,0,1)
+	return t*t*(3-2*t)
+end
+local function pollen(socket:BasePart):ParticleEmitter
+	local p=Instance.new("ParticleEmitter")
+	p.Name="Pollen";p.Enabled=false
+	p.Texture="rbxasset://textures/particles/smoke_main.dds"
+	p.Color=ColorSequence.new(Color3.fromRGB(220,209,116),Color3.fromRGB(151,171,82))
+	p.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.2,.75),NumberSequenceKeypoint.new(.65,.84),NumberSequenceKeypoint.new(1,1)})
+	p.Size=NumberSequence.new(2.5,12);p.Lifetime=NumberRange.new(3,4.5)
+	p.Rate=5;p.Speed=NumberRange.new(3.5,6);p.EmissionDirection=Enum.NormalId.Bottom
+	p.SpreadAngle=Vector2.new(67,67);p.Acceleration=Vector3.new(1.1,-.8,0)
+	p.Rotation=NumberRange.new(-180,180);p.RotSpeed=NumberRange.new(-12,12);p.Parent=socket
+	return p
+end
+function Bloom.ignite(character:Model,position:Vector3,duration:number)
+	local sites=live[character]
+	local cloud=if sites then sites[position] else nil
+	if not cloud then return end
+	cloud.burnUntil=workspace:GetServerTimeNow()+duration
+	for _,emitter in {cloud.outlet,cloud.drift} do emitter.Enabled=false;emitter:Clear() end
+end
+function Bloom.play(m:any)
+	Geometry.preload()
+	local now=workspace:GetServerTimeNow()
+	local remaining=m.duration-(now-m.at)
+	if remaining&lt;=0 then return end
+	local flower=m.id=="Flower"
+	local b:Vector3=m.position
+	local a:Vector3=m.origin
+	local folder=Instance.new("Folder")
+	folder.Name=if flower then "MadaraFlower" else "MadaraTree"
+	folder.Parent=workspace;Debris:AddItem(folder,remaining)
+	local random=Random.new(math.floor(b.X*53+b.Z*97))
+	local foot=CFrame.new(b-up*.45)*CFrame.Angles(0,random:NextNumber(0,tau),0)
+	local scale=random:NextNumber(.85,1.28)
+	local axis=foot*CFrame.Angles(0,0,random:NextNumber(-.32,.32))
+	local trunk=Geometry.draw(folder,"Stalk")
+	local fork=Geometry.draw(folder,"Twig")
+	local forkFrame=axis*CFrame.new(1.8*scale,5.5*scale,0)*CFrame.Angles(.53,1.2,-.48)
+	local delta=b-a
+	local runner=Geometry.draw(folder,"Runner")
+	local runFrame=if delta.Magnitude&gt;.1 then CFrame.lookAt(a-up*.5,b-up*.5)*CFrame.Angles(0,math.pi,0) else foot
+	local bloomFrame=axis*CFrame.new(0,17*scale,0)*CFrame.Angles(math.rad(random:NextNumber(51,82)),0,0)
+	local petals:{ {draw:(CFrame,Vector3)-&gt;(),angle:number,layer:number} }={}
+	for layer,count in (if flower then {5,7,5} else {4}) do
+		for i=1,count do
+			local tint=if layer==1 then Color3.fromRGB(91,105,53) elseif layer==2 then Color3.fromRGB(196,83+i%3*7,110) else Color3.fromRGB(243,139+i%3*7,149)
+			table.insert(petals,{draw=Geometry.draw(folder,"Petal",tint),angle=i*tau/count+layer*.43,layer=layer})
+		end
+	end
+	local center=Instance.new("Part")
+	center.Name="Receptacle";center.Shape=Enum.PartType.Ball
+	center.Anchored=true;center.CanCollide=false;center.CanQuery=false;center.CanTouch=false;center.CastShadow=false
+	center.Color=if flower then Color3.fromRGB(224,176,71) else Color3.fromRGB(89,103,51)
+	center.Parent=folder
+	local cloud:Cloud?=nil
+	if flower then
+		local ground=center:Clone()
+		ground.Name="PollenBank";ground.Transparency=1;ground.Size=Vector3.new(17,.1,17)
+		ground.CFrame=foot*CFrame.new(0,2.8,0);ground.Parent=folder
+		local drift=pollen(ground)
+		drift.EmissionDirection=Enum.NormalId.Top;drift.Speed=NumberRange.new(.5,1.4)
+		drift.Acceleration=Vector3.new(.8,0,.2);drift.Size=NumberSequence.new(5,14)
+		drift.Rate=7;drift.Lifetime=NumberRange.new(3,4)
+		cloud={outlet=pollen(center),drift=drift,burnUntil=0}
+		local sites=live[m.character] or {};live[m.character]=sites;sites[b]=cloud
+	end
+	local mature=false
+	local humanoid=m.character:FindFirstChildOfClass("Humanoid")
+	local died=if humanoid then humanoid.Died:Connect(function() folder:Destroy() end) else nil
+	local function render()
+		local age=workspace:GetServerTimeNow()-m.at
+		local left=m.duration-age
+		if not m.character.Parent or m.character:GetAttribute("LifeId")~=m.life or left&lt;=0 then folder:Destroy();return end
+		local opened=ease((age-(Rules.BloomDelay-.8))/.8)
+		if cloud then
+			local enabled=opened&gt;=1 and left&gt;.8 and cloud.burnUntil&lt;workspace:GetServerTimeNow()
+			if cloud.outlet.Enabled~=enabled then
+				cloud.outlet.Enabled=enabled;cloud.drift.Enabled=enabled
+				if enabled then cloud.outlet:Emit(8);cloud.drift:Emit(6) end
+			end
+		end
+		if mature and left&gt;.65 then return end
+		local fade=math.max(.012,ease(left/.65))
+		local reach=math.max(.012,ease(age/.68))*fade
+		runner(runFrame,Vector3.new(scale,scale*reach,math.max(.05,delta.Magnitude)/20*reach))
+		local growth=math.max(.012,ease((age-.2)/1.05))*fade
+		trunk(axis,Vector3.new(scale*growth,scale*growth,scale*growth))
+		local forkGrowth=math.max(.012,ease((age-.55)/1.03))*fade
+		fork(forkFrame+(axis.UpVector*(growth-1)*5.5*scale),Vector3.one*scale*forkGrowth*.7)
+		local bud=math.max(.012,ease((age-.85)/.75))*fade
+		local head=bloomFrame+axis.UpVector*((growth-1)*17*scale)
+		for _,p in petals do
+			local angle=if p.layer==1 then .45+(if flower then opened*.94 else .66) elseif p.layer==2 then .12+opened*1.34 else -.08+opened*1.02
+			local size=scale*bud*(if p.layer==1 then .81 elseif p.layer==2 then 1.27 else .98)
+			p.draw(head*CFrame.Angles(0,p.angle,0)*CFrame.new(0,0,.27*size)*CFrame.Angles(angle,0,0),Vector3.one*size)
+		end
+		center.Size=Vector3.new(2.1,1.5,2.1)*scale*bud
+		center.CFrame=head*CFrame.new(0,.75*scale*bud,0)
+		mature=age&gt;=Rules.BloomDelay
+	end
+	local conn=Run.PreRender:Connect(render)
+	folder.Destroying:Once(function()
+		conn:Disconnect()
+		if died then died:Disconnect() end
+		local sites=live[m.character]
+		if sites and sites[b]==cloud then sites[b]=nil;if not next(sites) then live[m.character]=nil end end
+	end)
+	render()
+end
+return Bloom
+</string>
+            </Properties>
+          </Item>
+
+<Item class="ModuleScript" referent="RBX439394B50DC3500F962FFC85E6CF24B5">
+            <Properties>
+              <string name="Name">MadaraBloomGeometry</string>
+              <string name="Source">--!strict
+local Assets = game:GetService("AssetService")
+local Geometry = {}
+local tau = math.pi*2
+local white = Color3.new(1,1,1)
+type Shape = {points:{Vector3}, faces:{{number}}, colors:{Color3}, path:{Vector3}, widths:{number},
+	center:Vector3, size:Vector3, mesh:MeshPart?}
+local shapes:{[string]:Shape} = {}
+
+local function shape():Shape
+	return {points={},faces={},colors={},path={},widths={},center=Vector3.zero,size=Vector3.one,mesh=nil}
+end
+local function quad(s:Shape,a:number,b:number,c:number,d:number,tint:Color3)
+	table.insert(s.faces,{a,b,c});table.insert(s.faces,{a,c,d})
+	table.insert(s.colors,tint);table.insert(s.colors,tint)
+end
+local function wood(runner:boolean,twig:boolean?):Shape
+	local s=shape()
+	local segments,sides=18,10
+	for j=0,segments do
+		local t=j/segments
+		local p=if runner then Vector3.new(3.1*math.sin(t*tau),4.6*math.sin(t*math.pi)^1.4,20*t)
+			elseif twig then Vector3.new(6*t*t-1.9*math.sin(t*tau),15*t-3*t^4,5*t^2)
+			else Vector3.new(4*math.sin(t*tau-.35)+1.37,17*t,4*math.sin(t*math.pi)*math.sin(t*math.pi*.75))
+		s.path[j+1]=p
+		s.widths[j+1]=if runner then 1.55+.8*math.sin(t*math.pi) elseif twig then .07+1.7*(1-t)^.8 else 2.65*(1-.71*t)
+	end
+	for j,p in s.path do
+		local forward=(s.path[math.min(#s.path,j+1)]-s.path[math.max(1,j-1)]).Unit
+		local axis=if runner then Vector3.yAxis else Vector3.zAxis
+		local right=forward:Cross(axis).Unit
+		local up=right:Cross(forward).Unit
+		for i=0,sides-1 do
+			local a=i*tau/sides+j*.035
+			local r=s.widths[j]*(1+.11*math.cos(i*math.pi))
+			table.insert(s.points,p+(right*math.cos(a)+up*math.sin(a))*r)
+			if j&gt;1 then
+				local k=(j-2)*sides+i+1
+				local n=(j-2)*sides+(i+1)%sides+1
+				local c=if i%3==0 then Color3.fromRGB(101,80,64) elseif i%3==1 then Color3.fromRGB(140,117,90) else Color3.fromRGB(125,102,79)
+				quad(s,k,k+sides,n+sides,n,c)
+			end
+		end
+	end
+	return s
+end
+local function petal():Shape
+	local s=shape()
+	-- A folded blade with a raised central vein, cupped sides and a recurved pointed tip.
+	for j=0,8 do
+		local t=j/8
+		local width=.055+math.sin(math.pi*t)^.82*1.46
+		for i=-2,2 do
+			local side=i*.5
+			table.insert(s.points,Vector3.new(side*width,4.4*t,1.1*t*t+.52*math.sin(math.pi*t)*(1-math.abs(side))+.3*side*side))
+			if j&gt;0 and i&gt; -2 then
+				local k=#s.points
+				local shade=if i==0 or i==1 then .98 else .76
+				quad(s,k-6,k-5,k,k-1,Color3.new(shade,shade,shade))
+			end
+		end
+	end
+	return s
+end
+shapes.Stalk=wood(false);shapes.Twig=wood(false,true);shapes.Runner=wood(true);shapes.Petal=petal()
+local function bake(s:Shape)
+	local mesh=assert(Assets:CreateEditableMesh())
+	local ok,result=pcall(function()
+		local lo,hi=s.points[1],s.points[1]
+		for _,p in s.points do lo=lo:Min(p);hi=hi:Max(p) end
+		s.center,s.size=(hi+lo)*.5,hi-lo
+		local ids:{number}={};local colors:{[Color3]:number}={}
+		for i,p in s.points do ids[i]=mesh:AddVertex(p-s.center) end
+		for i,f in s.faces do
+			local tint=s.colors[i]
+			local color=colors[tint] or mesh:AddColor(tint,1)
+			colors[tint]=color
+			local face=mesh:AddTriangle(ids[f[1]],ids[f[2]],ids[f[3]])
+			mesh:SetFaceColors(face,{color,color,color})
+		end
+		local status,content=Assets:CreateDataModelContentAsync(Content.fromObject(mesh))
+		assert(status==Enum.CreateContentResult.Success and content)
+		return Assets:CreateMeshPartAsync(content,{CollisionFidelity=Enum.CollisionFidelity.Box})
+	end)
+	mesh:Destroy()
+	if ok then result.DoubleSided=true;s.mesh=result end
+end
+local started=false
+function Geometry.preload()
+	if started then return end
+	started=true
+	task.spawn(function()
+		for _,s in {shapes.Stalk,shapes.Twig,shapes.Runner,shapes.Petal} do pcall(bake,s) end
+	end)
+end
+local function part(parent:Instance,p:BasePart,name:string,color:Color3)
+	p.Name=name;p.Color=color;p.Material=Enum.Material.SmoothPlastic
+	p.Anchored=true;p.CanQuery=false;p.CanTouch=false;p.CanCollide=false;p.CastShadow=false;p.Parent=parent
+end
+function Geometry.draw(parent:Instance,name:string,color:Color3?):(CFrame,Vector3)-&gt;()
+	local s=shapes[name]
+	local mesh=s.mesh
+	if mesh then
+		local p=mesh:Clone();part(parent,p,name,color or white)
+		if name~="Petal" then p.Material=Enum.Material.Wood end
+		return function(frame,scale)
+			p.Size=s.size*scale;p.CFrame=frame*CFrame.new(s.center*scale)
+		end
+	end
+	-- Native primitives follow the same curve when editable mesh memory is unavailable.
+	if name=="Petal" then
+		local p=Instance.new("Part");p.Shape=Enum.PartType.Ball;part(parent,p,name,color or white)
+		return function(frame,scale)
+			p.Size=Vector3.new(2.7,4.4,.65)*scale;p.CFrame=frame*CFrame.new(Vector3.new(0,2.2,.55)*scale)*CFrame.Angles(.19,0,0)
+		end
+	end
+	local sections:{Part}={}
+	for i=1,#s.path-1,3 do
+		local p=Instance.new("Part");p.Shape=Enum.PartType.Cylinder;part(parent,p,name,color or Color3.fromRGB(132,109,84))
+		p.Material=Enum.Material.Wood;table.insert(sections,p)
+	end
+	return function(frame,scale)
+		for j,p in sections do
+			local i=(j-1)*3+1
+			local a,b=s.path[i]*scale,s.path[i+3]*scale
+			local radius=s.widths[i]*math.min(scale.X,scale.Y)
+			p.Size=Vector3.new((b-a).Magnitude+radius*.4,radius*2,radius*2)
+			p.CFrame=frame*CFrame.lookAt((a+b)*.5,b)*CFrame.Angles(0,math.pi/2,0)
+		end
+	end
+end
+return Geometry
 </string>
             </Properties>
           </Item>
@@ -24465,6 +24724,7 @@ return table.freeze(D)
 -- U012 (clan leader) in Naruto Legend 1.7a FIX20.3. Distances are Warcraft units.
 local Nagato = require("./NagatoDefinitions")
 local D = {}
+D.BloomDelay = 3
 D.GroupKeys = {"One","Two","Three","Four","Five"}
 D.ActionKeys = {"Q","E","R","F","C","T","G"}
 D.Groups = {
@@ -24488,7 +24748,7 @@ add("AshConceal","Хайдзингакурэ","MadaraFire","Self",0,600,50,35,5,
 add("GunbaiGuard","Барьер Гунбая","MadaraFan","Self",0,0,95,100,2,"Веер парирует входящий урон. Запас барьера — 500, длительность и перезарядка зависят от ранга.")
 add("UchihaReturn","Учиха Гаэси","MadaraFan","Self",0,500,180,180,3,"Три секунды парирует входящий удар веером, возвращая его силу врагам перед собой.")
 add("ForestAdvance","Джукай Котан","MadaraWood","Point",1200,300,110,60,1.5,"Корни растут вдоль выбранного направления и замедляют противников на 30% на шесть секунд.")
-add("FlowerForest","Каджукай Корин","MadaraWood","Self",0,2250,400,210,30,"Выращивает лес вокруг Мадары. На старших рангах цветы отравляют и замедляют врагов. Катон поджигает деревья.")
+add("FlowerForest","Каджукай Корин","MadaraWood","Self",0,2250,400,210,30,"Корни расходятся от Мадары. С 4-го ранга бутоны раскрываются через 3 секунды и выпускают пыльцу, которая ранит и замедляет врагов. Катон поджигает заросли.")
 add("WoodClones","Моку Буншин","MadaraWood","Self",0,0,140,80,20,"После двух секунд подготовки появляются автономные древесные клоны. На последнем ранге их пять.")
 add("WoodDragon","Мокурью","MadaraWood","Point",1000,0,250,300,25,"Призывает древесного дракона в выбранную точку. Он сам преследует, удерживает врага и отнимает чакру.")
 add("CellRecovery","Сайсэй Норёку","MadaraWood","Self",0,0,0,1,0,"Обменивает чакру на здоровье каждую секунду. Повторное применение прекращает лечение.")
@@ -63426,6 +63686,7 @@ return Appearance
             <string name="Name">MadaraField</string>
             <string name="Source">--!strict
 local Field=require(script.Parent.KakashiField)
+local Definitions=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
 local Displace=require(script.Parent.AbilityDisplacementService)
@@ -63459,8 +63720,9 @@ end
 local function ignite(c:any,center:Vector3,radius:number)
 	for _,tree in c.state.trees do
 		if (tree.point-center).Magnitude&lt;=radius and tree.burnUntil&lt;=clock() then
-			tree.burnUntil=clock()+15
-			c.emit("BurningTree",tree.point,tree.point,15)
+			tree.burnUntil=math.min(clock()+15,tree.expiresAt)
+			local remaining=tree.burnUntil-clock()
+			if remaining&gt;0 then c.emit("BurningTree",tree.point,tree.point,remaining) end
 		end
 	end
 end
@@ -63504,10 +63766,10 @@ local function volley(c:any,fire:boolean)
 	end
 end
 local function forest(c:any)
-	local spawned:{ {point:Vector3,flower:boolean,burnUntil:number,bloomAt:number} }={}
+	local spawned:{ {point:Vector3,flower:boolean,burnUntil:number,bloomAt:number,expiresAt:number} }={}
 	local random=Random.new()
 	local ray=RaycastParams.new();ray.FilterDescendantsInstances={c.model};ray.RespectCanCollide=true
-	local finish=clock()+30
+	local finish=clock()+c.spell.duration
 	task.spawn(function()
 		for i=1,24 do
 			if not c.still() then break end
@@ -63516,9 +63778,13 @@ local function forest(c:any)
 			local p=c.origin+Vector3.new(math.cos(a)*radius,0,math.sin(a)*radius)
 			local floor=workspace:Raycast(p+Vector3.yAxis*8,-Vector3.yAxis*45,ray)
 			if floor and floor.Normal.Y&gt;.5 then
-				local tree={point=floor.Position,flower=(c.rank :: number)&gt;=4 and i%2==0 and i&lt;=20,burnUntil=0,bloomAt=clock()+3}
+				local from=Vector3.new(c.origin.X,floor.Position.Y,c.origin.Z)
+				for _,previous in spawned do
+					if (previous.point-floor.Position).Magnitude&lt;(from-floor.Position).Magnitude then from=previous.point end
+				end
+				local tree={point=floor.Position,flower=(c.rank :: number)&gt;=4 and i%2==0 and i&lt;=20,burnUntil=0,bloomAt=clock()+Definitions.BloomDelay,expiresAt=finish}
 				table.insert(spawned,tree);table.insert(c.state.trees,tree)
-				c.emit(if tree.flower then "Flower" else "Tree",tree.point,tree.point,finish-clock())
+				c.emit(if tree.flower then "Flower" else "Tree",from,tree.point,finish-clock())
 			end
 			task.wait(random:NextNumber(.20,.35))
 		end

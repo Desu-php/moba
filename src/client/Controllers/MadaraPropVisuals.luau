@@ -28,6 +28,7 @@ end
 local function warm()
 	if loading then return end
 	loading = true
+	require(script.Parent.MadaraBloomGeometry).preload()
 	task.spawn(function()
 		for _, library in libraries:GetChildren() do
 			local ok, message = pcall(function()

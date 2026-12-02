@@ -1,5 +1,6 @@
 --!strict
 local Field=require(script.Parent.KakashiField)
+local Definitions=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
 local Displace=require(script.Parent.AbilityDisplacementService)
@@ -33,8 +34,9 @@ end
 local function ignite(c:any,center:Vector3,radius:number)
 	for _,tree in c.state.trees do
 		if (tree.point-center).Magnitude<=radius and tree.burnUntil<=clock() then
-			tree.burnUntil=clock()+15
-			c.emit("BurningTree",tree.point,tree.point,15)
+			tree.burnUntil=math.min(clock()+15,tree.expiresAt)
+			local remaining=tree.burnUntil-clock()
+			if remaining>0 then c.emit("BurningTree",tree.point,tree.point,remaining) end
 		end
 	end
 end
@@ -78,10 +80,10 @@ local function volley(c:any,fire:boolean)
 	end
 end
 local function forest(c:any)
-	local spawned:{ {point:Vector3,flower:boolean,burnUntil:number,bloomAt:number} }={}
+	local spawned:{ {point:Vector3,flower:boolean,burnUntil:number,bloomAt:number,expiresAt:number} }={}
 	local random=Random.new()
 	local ray=RaycastParams.new();ray.FilterDescendantsInstances={c.model};ray.RespectCanCollide=true
-	local finish=clock()+30
+	local finish=clock()+c.spell.duration
 	task.spawn(function()
 		for i=1,24 do
 			if not c.still() then break end
@@ -90,9 +92,13 @@ local function forest(c:any)
 			local p=c.origin+Vector3.new(math.cos(a)*radius,0,math.sin(a)*radius)
 			local floor=workspace:Raycast(p+Vector3.yAxis*8,-Vector3.yAxis*45,ray)
 			if floor and floor.Normal.Y>.5 then
-				local tree={point=floor.Position,flower=(c.rank :: number)>=4 and i%2==0 and i<=20,burnUntil=0,bloomAt=clock()+3}
+				local from=Vector3.new(c.origin.X,floor.Position.Y,c.origin.Z)
+				for _,previous in spawned do
+					if (previous.point-floor.Position).Magnitude<(from-floor.Position).Magnitude then from=previous.point end
+				end
+				local tree={point=floor.Position,flower=(c.rank :: number)>=4 and i%2==0 and i<=20,burnUntil=0,bloomAt=clock()+Definitions.BloomDelay,expiresAt=finish}
 				table.insert(spawned,tree);table.insert(c.state.trees,tree)
-				c.emit(if tree.flower then "Flower" else "Tree",tree.point,tree.point,finish-clock())
+				c.emit(if tree.flower then "Flower" else "Tree",from,tree.point,finish-clock())
 			end
 			task.wait(random:NextNumber(.20,.35))
 		end

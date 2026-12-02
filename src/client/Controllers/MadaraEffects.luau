@@ -3,7 +3,7 @@ local Debris=game:GetService("Debris")
 local Run=game:GetService("RunService")
 local Flame=require(script.Parent.StormFire)
 local Wood=require(script.Parent.ObitoWoodVisual)
-local ForestTrees=require(game.ReplicatedStorage.Shared.ForestTrees)
+local Bloom=require(script.Parent.MadaraBloom)
 local FX={}
 local function piece(parent:Folder,size:Vector3,position:Vector3,color:Color3,material:Enum.Material):Part
 	local p=Instance.new("Part")
@@ -18,24 +18,14 @@ function FX.play(m:any)
 	local b:Vector3=m.position
 	if math.min((camera.CFrame.Position-a).Magnitude,(camera.CFrame.Position-b).Magnitude)>420 then return end
 	local id=m.id
+	if id=="Tree" or id=="Flower" then Bloom.play(m);return end
+	if id=="BurningTree" then Bloom.ignite(m.character,b,m.duration) end
 	if id=="Roots" then
 		Wood.play({id="ObitoWoodSpikes",character=m.character,origin=a,position=b,at=m.at,duration=m.duration});return
 	end
 	local folder=Instance.new("Folder");folder.Name="Madara"..id;folder.Parent=workspace
 	Debris:AddItem(folder,m.duration+.1)
 	local blue=Color3.fromRGB(88,154,255)
-	if id=="Tree" or id=="Flower" then
-		local seed=math.floor(b.X*7+b.Z*13)
-		local foot=CFrame.new(b)*CFrame.Angles(0,math.rad(seed%360),0)
-		local crown=ForestTrees.draw(folder,if seed%2==0 then "Forked" else "Leaning",foot,10.5,nil,false,(seed%17)/17)
-		if id=="Flower" then
-			for i=1,5 do local t=i*2*math.pi/5
-				local petal=piece(folder,Vector3.new(2,1.4,2),crown+Vector3.new(math.cos(t)*1.2,0,math.sin(t)*1.2),Color3.fromRGB(205,127,127),Enum.Material.SmoothPlastic)
-				petal.Shape=Enum.PartType.Ball
-			end
-		end
-		return
-	end
 	if id=="Ash" or id=="BurningTree" then
 		local p=piece(folder,Vector3.one,b,Color3.new(),Enum.Material.SmoothPlastic);p.Transparency=1
 		if id=="Ash" then local smoke=Instance.new("Smoke");smoke.Size=30;smoke.Opacity=.8;smoke.Color=Color3.fromRGB(67,61,59);smoke.Parent=p
