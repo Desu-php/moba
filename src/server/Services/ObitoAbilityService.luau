@@ -34,6 +34,7 @@ local function leave(s:any, destination:CFrame?)
 	local entry=s.entry
 	if not entry then return end
 	s.entry=nil
+	s.exitDimension=nil
 	local humanoid=model:FindFirstChildOfClass("Humanoid")
 	if model.Parent and humanoid and humanoid.Health>0 and model:GetAttribute("LifeId")==s.life
 		and model:GetAttribute("RoundId")==s.round and s.player.Character==model then
@@ -52,6 +53,10 @@ local function leave(s:any, destination:CFrame?)
 	model:SetAttribute("ObitoRealm",nil)
 	s.releaseRoom()
 	s.releaseRoom=nil
+end
+local function realmExit(target:Model): (()->())?
+	local state=active[target]
+	return if state and state.exitDimension then state.exitDimension else Room.guestExit(target)
 end
 local function endPhase(s:any, relocate:boolean)
 	if s.phase then s.phase.finish(relocate);s.phase=nil end
@@ -292,7 +297,8 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif typeof(value)=="Vector3" and (spell.target=="Point" or spell.target=="Either") then point=value
 	elseif typeof(value)=="Instance" and (value :: Instance):IsA("Model") and spell.target~="Point" then
 		target=value :: Model
-		if (id=="ObitoVortex" and (target==source or target:GetAttribute("ObitoRealm"))) or not attackable(target) or not Damage.CanAct(target) or (id~="ObitoTravel" and target:GetAttribute("ObitoRealm")~=source:GetAttribute("ObitoRealm")) or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
+		if id=="ObitoVortex" and (target==source or (away and not realmExit(target))) then return false,"Target" end
+		if not attackable(target) or not Damage.CanAct(target) or (id~="ObitoTravel" and target:GetAttribute("ObitoRealm")~=source:GetAttribute("ObitoRealm")) or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
 		local ally=Teams.GetId(value)==Teams.GetId(source)
 		if spell.target=="Ally" then
 			if not ally then return false,"Target" end
@@ -341,8 +347,9 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="ObitoDimension" then
 		pose(source,"Warp");visible(id,source,origin,origin,1,source)
 		channel(1,function()
-			if not source:GetAttribute("ObitoMangekyo") or pool.pool.mana<=D.ChakraReserve or s.entry then return end
+			if not source:GetAttribute("ObitoMangekyo") or pool.pool.mana<=D.ChakraReserve or source:GetAttribute("ObitoRealm") then return end
 			s.entry=source:GetPivot()
+			s.exitDimension=function() leave(s,nil) end
 			local spawn,release=Room.acquire(source)
 			s.releaseRoom=release
 			source:SetAttribute("ObitoRealm",Room.id(source))
@@ -353,11 +360,17 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		end)
 	elseif id=="ObitoVortex" and target then
 		local victim:Model=target
+		local returnVictim=realmExit(victim)
+		local realm=source:GetAttribute("ObitoRealm")
 		pose(source,"Warp");visible(id,source,origin,point,1,victim)
 		channel(1,function()
-			if not Damage.CanAct(victim) or victim:GetAttribute("ObitoRealm") or victim:GetAttribute("ObitoPhase")
+			if not Damage.CanAct(victim) or source:GetAttribute("ObitoRealm")~=realm or victim:GetAttribute("ObitoRealm")~=realm or victim:GetAttribute("ObitoPhase")
 				or victim==source or (victim:GetPivot().Position-fighter.root.Position).Magnitude>210/16 then return end
-			s.guests[victim]=Room.sendGuest(source,victim,12,function() s.guests[victim]=nil end)
+			if realm then
+				if returnVictim and realmExit(victim)==returnVictim then returnVictim() end
+			else
+				s.guests[victim]=Room.sendGuest(source,victim,12,function() s.guests[victim]=nil end)
+			end
 		end)
 	elseif id=="ObitoTravel" and destination then
 		local victim:Model?=target

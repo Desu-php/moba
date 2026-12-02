@@ -212,7 +212,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			Controller.TryCast("ObitoPhase")
 			return true
 		end
-		if map and c and c:GetAttribute("ObitoDimension") and key=="E" then hide();map.toggle();return true end
+		if map and c and c:GetAttribute("ObitoDimension") and key=="E" and (not deck.Visible or player:GetAttribute("ObitoKamuiMapOpen")) then hide();map.toggle();return true end
 		if map and player:GetAttribute("ObitoKamuiMapOpen") then return true end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end

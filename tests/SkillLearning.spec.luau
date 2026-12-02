@@ -14,6 +14,7 @@ check("Kamui map exit needs no chakra and only works inside",obito.cost("ObitoTr
 check("no passive before learning Sashiki",not obito.woodProc(0,1))
 check("touch capture unlocks at 15",not Learning.unlocked("Obito","ObitoCapture",14) and Learning.unlocked("Obito","ObitoCapture",15))
 for id in obito.Spells do
+ check("self-teleported Obito can use every technique except phase: "..id,(obito.gate(id,true,false,true,true,true)==nil)==(id~="ObitoPhase"))
  check("only materialization available during phase: "..id,(obito.gate(id,true,true,false,true)==nil)==(id=="ObitoPhase"))
 end
 check("Obito toggles his current eye directly on 3",#obito.Groups[3].ids==1 and obito.directAction(3,2)=="ObitoEye" and obito.directAction(3,3)=="ObitoMangekyo" and obito.directAction(3,5)=="ObitoMangekyo")

@@ -12735,7 +12735,7 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 			Controller.TryCast("ObitoPhase")
 			return true
 		end
-		if map and c and c:GetAttribute("ObitoDimension") and key=="E" then hide();map.toggle();return true end
+		if map and c and c:GetAttribute("ObitoDimension") and key=="E" and (not deck.Visible or player:GetAttribute("ObitoKamuiMapOpen")) then hide();map.toggle();return true end
 		if map and player:GetAttribute("ObitoKamuiMapOpen") then return true end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
@@ -22205,7 +22205,7 @@ add("ObitoCapture","Захват Мокутоном","ObitoWood","Enemy",75,0,17
 add("ObitoEye","Шаринган","ObitoEye","Self",0,0,20,.5,0,"Включите глаз для усиления атак и глазных техник. С третьего ранга открывается Мангэкё, с пятого — Риннеган.")
 add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,20,1,0,"Откройте Мангэкё для Камуи и усиленного Катона. Расход — 12 чакры в секунду. Повторное нажатие закрывает глаз.")
 add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усыпите врага на три секунды. Атака пробуждает цель и наносит 50 дополнительного чистого урона.")
-add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"После подготовки перенесите ближайшего врага или союзника в Камуи. Союзник возвращается к Обито.")
+add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"На арене перенесите врага или союзника в Камуи. Внутри Камуи верните перенесённую цель на арену.")
 add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно одну секунду для входа в Камуи. Внутри можно сражаться врукопашную. Нажмите E для выбора выхода на карте. При 30 чакры вернётесь к месту входа.")
 add("ObitoPhase","Дематериализация","ObitoEye","Self",0,0,5,2,0,"Нажмите R, чтобы проходить сквозь препятствия и бойцов. В этом состоянии можно только двигаться. Тело в Камуи уязвимо для врагов. Повторите R для возврата.")
 add("ObitoTravel","Джикукан Идо","ObitoEye","Either",99999,0,0,6,1,"Из измерения Камуи переместитесь к точке или врагу. При выходе у врага нанесите удар и оттолкните его.")
@@ -22248,11 +22248,10 @@ end
 function D.gate(id:string,eye:boolean,phase:boolean,dimension:boolean,mangekyo:boolean?,inRealm:boolean?):string?
 	if (dimension or inRealm) and id=="ObitoPhase" then return "Тело уже в Камуи" end
 	if inRealm and not dimension and (id=="ObitoDimension" or id=="ObitoVortex") then return "Вы в измерении Камуи" end
-	if dimension then return if id=="ObitoDimension" or id=="ObitoTravel" then nil else "Вы в измерении Камуи" end
 	if phase then return if id=="ObitoPhase" then nil else "Сначала материализуйтесь" end
 	if id=="ObitoEye" or id=="ObitoMangekyo" then return nil end
 	if (id=="ObitoVortex" or id=="ObitoDimension" or id=="ObitoPhase" or id=="ObitoShuriken") and not mangekyo then return "Включите Мангэкё" end
-	if id=="ObitoTravel" then return "Сначала войдите в измерение Камуи" end
+	if id=="ObitoTravel" then return if dimension then nil else "Сначала войдите в измерение Камуи" end
 	if D.Spells[id].line=="ObitoEye" and not eye then return "Включите Шаринган" end
 	return nil
 end
@@ -41257,6 +41256,7 @@ local Teams=require(script.Parent.TeamService)
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
 local Rig=require(script.Parent.NagatoSummonRig)
+local KamuiRoom=require(script.Parent.ObitoKamuiRoom)
 local Service={}
 local specs={
 	RinneRhino={hp=1300,attack=42,armor=6,time=18,height=2.6},
@@ -41411,6 +41411,11 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 	model:SetAttribute("NativeNagatoSummon",true);model:SetAttribute("NagatoSummonKind",kind)
 	model:SetAttribute("EntityKind","Summon");model:SetAttribute("TeamId",source:GetAttribute("TeamId"));model:SetAttribute("SummonOwner",c.player.UserId)
 	model:SetAttribute("SummonArmor",if strong then 8 else spec.armor);model:SetAttribute("RoundId",source:GetAttribute("RoundId"))
+	if kind=="RinneStatue" and source:GetAttribute("ObitoRealm") then
+		model:SetAttribute("ObitoRealm",source:GetAttribute("ObitoRealm"))
+		local _,releaseRoom=KamuiRoom.acquire(source)
+		model.Destroying:Once(releaseRoom)
+	end
 	local container=workspace:FindFirstChild("HeroSummons")
 	if not container then container=Instance.new("Folder");container.Name="HeroSummons";container.Parent=workspace end
 	local spread=if index then Vector3.new(math.cos(index*math.pi/2)*4,0,math.sin(index*math.pi/2)*4) else Vector3.zero
@@ -49617,6 +49622,7 @@ local function leave(s:any, destination:CFrame?)
 	local entry=s.entry
 	if not entry then return end
 	s.entry=nil
+	s.exitDimension=nil
 	local humanoid=model:FindFirstChildOfClass("Humanoid")
 	if model.Parent and humanoid and humanoid.Health&gt;0 and model:GetAttribute("LifeId")==s.life
 		and model:GetAttribute("RoundId")==s.round and s.player.Character==model then
@@ -49635,6 +49641,10 @@ local function leave(s:any, destination:CFrame?)
 	model:SetAttribute("ObitoRealm",nil)
 	s.releaseRoom()
 	s.releaseRoom=nil
+end
+local function realmExit(target:Model): (()-&gt;())?
+	local state=active[target]
+	return if state and state.exitDimension then state.exitDimension else Room.guestExit(target)
 end
 local function endPhase(s:any, relocate:boolean)
 	if s.phase then s.phase.finish(relocate);s.phase=nil end
@@ -49875,7 +49885,8 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif typeof(value)=="Vector3" and (spell.target=="Point" or spell.target=="Either") then point=value
 	elseif typeof(value)=="Instance" and (value :: Instance):IsA("Model") and spell.target~="Point" then
 		target=value :: Model
-		if (id=="ObitoVortex" and (target==source or target:GetAttribute("ObitoRealm"))) or not attackable(target) or not Damage.CanAct(target) or (id~="ObitoTravel" and target:GetAttribute("ObitoRealm")~=source:GetAttribute("ObitoRealm")) or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
+		if id=="ObitoVortex" and (target==source or (away and not realmExit(target))) then return false,"Target" end
+		if not attackable(target) or not Damage.CanAct(target) or (id~="ObitoTravel" and target:GetAttribute("ObitoRealm")~=source:GetAttribute("ObitoRealm")) or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
 		local ally=Teams.GetId(value)==Teams.GetId(source)
 		if spell.target=="Ally" then
 			if not ally then return false,"Target" end
@@ -49924,8 +49935,9 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="ObitoDimension" then
 		pose(source,"Warp");visible(id,source,origin,origin,1,source)
 		channel(1,function()
-			if not source:GetAttribute("ObitoMangekyo") or pool.pool.mana&lt;=D.ChakraReserve or s.entry then return end
+			if not source:GetAttribute("ObitoMangekyo") or pool.pool.mana&lt;=D.ChakraReserve or source:GetAttribute("ObitoRealm") then return end
 			s.entry=source:GetPivot()
+			s.exitDimension=function() leave(s,nil) end
 			local spawn,release=Room.acquire(source)
 			s.releaseRoom=release
 			source:SetAttribute("ObitoRealm",Room.id(source))
@@ -49936,11 +49948,17 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		end)
 	elseif id=="ObitoVortex" and target then
 		local victim:Model=target
+		local returnVictim=realmExit(victim)
+		local realm=source:GetAttribute("ObitoRealm")
 		pose(source,"Warp");visible(id,source,origin,point,1,victim)
 		channel(1,function()
-			if not Damage.CanAct(victim) or victim:GetAttribute("ObitoRealm") or victim:GetAttribute("ObitoPhase")
+			if not Damage.CanAct(victim) or source:GetAttribute("ObitoRealm")~=realm or victim:GetAttribute("ObitoRealm")~=realm or victim:GetAttribute("ObitoPhase")
 				or victim==source or (victim:GetPivot().Position-fighter.root.Position).Magnitude&gt;210/16 then return end
-			s.guests[victim]=Room.sendGuest(source,victim,12,function() s.guests[victim]=nil end)
+			if realm then
+				if returnVictim and realmExit(victim)==returnVictim then returnVictim() end
+			else
+				s.guests[victim]=Room.sendGuest(source,victim,12,function() s.guests[victim]=nil end)
+			end
 		end)
 	elseif id=="ObitoTravel" and destination then
 		local victim:Model?=target
@@ -54241,6 +54259,11 @@ end
 
 type Realm = {room: Model, spawn: CFrame, places: {[number]: boolean}}
 local realms: {[number]: Realm} = {}
+local guestExits: {[Model]: ()-&gt;()} = {}
+
+function Room.guestExit(guest: Model): (()-&gt;())?
+	return guestExits[guest]
+end
 
 function Room.id(character: Model): number
 	local round = character:GetAttribute("RoundId")
@@ -54290,6 +54313,7 @@ function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: (
 	local function leave()
 		if finished then return end
 		finished = true
+		guestExits[guest] = nil
 		for _, conn in connections do conn:Disconnect() end
 		if guest.Parent then
 			guest:SetAttribute("ObitoRealm", nil)
@@ -54305,6 +54329,7 @@ function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: (
 		release()
 		onLeave()
 	end
+	guestExits[guest] = leave
 	guest:SetAttribute("ObitoRealm",Room.id(owner))
 	guest:PivotTo(spawn)
 	table.insert(connections, humanoid.Died:Connect(leave))

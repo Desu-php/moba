@@ -48,6 +48,11 @@ end
 
 type Realm = {room: Model, spawn: CFrame, places: {[number]: boolean}}
 local realms: {[number]: Realm} = {}
+local guestExits: {[Model]: ()->()} = {}
+
+function Room.guestExit(guest: Model): (()->())?
+	return guestExits[guest]
+end
 
 function Room.id(character: Model): number
 	local round = character:GetAttribute("RoundId")
@@ -97,6 +102,7 @@ function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: (
 	local function leave()
 		if finished then return end
 		finished = true
+		guestExits[guest] = nil
 		for _, conn in connections do conn:Disconnect() end
 		if guest.Parent then
 			guest:SetAttribute("ObitoRealm", nil)
@@ -112,6 +118,7 @@ function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: (
 		release()
 		onLeave()
 	end
+	guestExits[guest] = leave
 	guest:SetAttribute("ObitoRealm",Room.id(owner))
 	guest:PivotTo(spawn)
 	table.insert(connections, humanoid.Died:Connect(leave))

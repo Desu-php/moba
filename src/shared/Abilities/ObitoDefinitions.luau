@@ -27,7 +27,7 @@ add("ObitoCapture","Захват Мокутоном","ObitoWood","Enemy",75,0,17
 add("ObitoEye","Шаринган","ObitoEye","Self",0,0,20,.5,0,"Включите глаз для усиления атак и глазных техник. С третьего ранга открывается Мангэкё, с пятого — Риннеган.")
 add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,20,1,0,"Откройте Мангэкё для Камуи и усиленного Катона. Расход — 12 чакры в секунду. Повторное нажатие закрывает глаз.")
 add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усыпите врага на три секунды. Атака пробуждает цель и наносит 50 дополнительного чистого урона.")
-add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"После подготовки перенесите ближайшего врага или союзника в Камуи. Союзник возвращается к Обито.")
+add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"На арене перенесите врага или союзника в Камуи. Внутри Камуи верните перенесённую цель на арену.")
 add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно одну секунду для входа в Камуи. Внутри можно сражаться врукопашную. Нажмите E для выбора выхода на карте. При 30 чакры вернётесь к месту входа.")
 add("ObitoPhase","Дематериализация","ObitoEye","Self",0,0,5,2,0,"Нажмите R, чтобы проходить сквозь препятствия и бойцов. В этом состоянии можно только двигаться. Тело в Камуи уязвимо для врагов. Повторите R для возврата.")
 add("ObitoTravel","Джикукан Идо","ObitoEye","Either",99999,0,0,6,1,"Из измерения Камуи переместитесь к точке или врагу. При выходе у врага нанесите удар и оттолкните его.")
@@ -70,11 +70,10 @@ end
 function D.gate(id:string,eye:boolean,phase:boolean,dimension:boolean,mangekyo:boolean?,inRealm:boolean?):string?
 	if (dimension or inRealm) and id=="ObitoPhase" then return "Тело уже в Камуи" end
 	if inRealm and not dimension and (id=="ObitoDimension" or id=="ObitoVortex") then return "Вы в измерении Камуи" end
-	if dimension then return if id=="ObitoDimension" or id=="ObitoTravel" then nil else "Вы в измерении Камуи" end
 	if phase then return if id=="ObitoPhase" then nil else "Сначала материализуйтесь" end
 	if id=="ObitoEye" or id=="ObitoMangekyo" then return nil end
 	if (id=="ObitoVortex" or id=="ObitoDimension" or id=="ObitoPhase" or id=="ObitoShuriken") and not mangekyo then return "Включите Мангэкё" end
-	if id=="ObitoTravel" then return "Сначала войдите в измерение Камуи" end
+	if id=="ObitoTravel" then return if dimension then nil else "Сначала войдите в измерение Камуи" end
 	if D.Spells[id].line=="ObitoEye" and not eye then return "Включите Шаринган" end
 	return nil
 end

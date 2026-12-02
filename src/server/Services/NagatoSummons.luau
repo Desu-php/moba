@@ -10,6 +10,7 @@ local Teams=require(script.Parent.TeamService)
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
 local Rig=require(script.Parent.NagatoSummonRig)
+local KamuiRoom=require(script.Parent.ObitoKamuiRoom)
 local Service={}
 local specs={
 	RinneRhino={hp=1300,attack=42,armor=6,time=18,height=2.6},
@@ -164,6 +165,11 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 	model:SetAttribute("NativeNagatoSummon",true);model:SetAttribute("NagatoSummonKind",kind)
 	model:SetAttribute("EntityKind","Summon");model:SetAttribute("TeamId",source:GetAttribute("TeamId"));model:SetAttribute("SummonOwner",c.player.UserId)
 	model:SetAttribute("SummonArmor",if strong then 8 else spec.armor);model:SetAttribute("RoundId",source:GetAttribute("RoundId"))
+	if kind=="RinneStatue" and source:GetAttribute("ObitoRealm") then
+		model:SetAttribute("ObitoRealm",source:GetAttribute("ObitoRealm"))
+		local _,releaseRoom=KamuiRoom.acquire(source)
+		model.Destroying:Once(releaseRoom)
+	end
 	local container=workspace:FindFirstChild("HeroSummons")
 	if not container then container=Instance.new("Folder");container.Name="HeroSummons";container.Parent=workspace end
 	local spread=if index then Vector3.new(math.cos(index*math.pi/2)*4,0,math.sin(index*math.pi/2)*4) else Vector3.zero
