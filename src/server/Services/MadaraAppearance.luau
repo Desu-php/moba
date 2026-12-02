@@ -3,7 +3,7 @@ local Pose=require(game.ReplicatedStorage.Shared.Combat.MadaraPose)
 local template=script.Parent:WaitForChild("MadaraStormRig")
 local version="Madara-Storm-3mdr-2"
 local Appearance={}
-function Appearance.attach(templateFolder:Instance,container:Instance,body:BasePart,offset:CFrame,scale:number,alpha:number,animated:boolean?)
+function Appearance.attach(templateFolder:Instance,container:Instance,body:BasePart,offset:CFrame,scale:number,alpha:number,jointName:string?)
 	for _,original in templateFolder:GetChildren() do
 		if not original:IsA("BasePart") then continue end
 		local part=original:Clone()
@@ -14,9 +14,9 @@ function Appearance.attach(templateFolder:Instance,container:Instance,body:BaseP
 		part.Transparency=1
 		part:SetAttribute("PropTransparency",alpha)
 		part:SetAttribute("HeroCosmetic",true)
-		if animated then
+		if jointName then
 			local joint=Instance.new("Motor6D")
-			joint.Name="DragonJoint"
+			joint.Name=jointName
 			joint.Part0,joint.Part1,joint.C0=body,part,mount
 			joint.Parent=part
 		else

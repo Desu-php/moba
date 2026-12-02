@@ -208,7 +208,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			MadaraAppearance.Apply(m)
 			m:AddTag("MadaraWoodClone")
 		else
-			MadaraAppearance.attach(script.Parent:WaitForChild("MadaraDragon"),m,body,CFrame.identity,1,0,true)
+			MadaraAppearance.attach(script.Parent:WaitForChild("MadaraDragon"),m,body,CFrame.identity,1,0,"DragonJoint")
 			m:AddTag("MadaraWoodDragon")
 		end
 	elseif isClone then

@@ -61,6 +61,7 @@ local function part(name: string, position: Vector3, size: Vector3, color: Color
 end
 
 function VFXController.Swing(character: Model, step: number)
+	if ((character:GetAttribute("MadaraForm") or 0) :: number)>=2 then return end
  if character:GetAttribute("CombatProfileId")=="Kurama" then return end -- Fox claw trails follow the authoritative articulated paw.
 	local profile = character:GetAttribute("CombatProfileId")
 	local kick = step == 3 and (profile == "RockLee" or profile == "MightGuy")

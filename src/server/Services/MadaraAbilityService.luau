@@ -29,14 +29,16 @@ local function setForm(s:any,form:number,agi:number)
 	remove(model,"MadaraAvatar")
 	model:SetAttribute("MadaraForm",form)
 	local fighter=Fighters.Get(model)
-	if fighter then Fighters.SetAttackProfile(fighter,if form==3 then "SasukeSusanoo" else "Madara") end
+	if fighter then Fighters.SetAttackProfile(fighter,if form==3 then "MadaraPerfectSusanoo" elseif form==2 then "MadaraSusanoo" else "Madara") end
 	s.formUntil=if form>=2 then clock()+30 else 0
 	if form==0 then Stats.SetLayer(model,"MadaraForm",nil);return end
 	local folder=Instance.new("Folder");folder.Name="MadaraAvatar"
 	local body=model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local asset=if form==1 then "MadaraRibs" elseif form==2 then "MadaraSusanoo" else "MadaraPerfect"
+	folder:SetAttribute("AvatarForm",form)
 	Appearance.attach(script.Parent:WaitForChild(asset),folder,body,
-		CFrame.new(0,if form==3 then 7.95 elseif form==2 then 3.7 else .55,0),1,if form==1 then .23 else .29)
+		CFrame.new(0,if form==3 then 7.95 elseif form==2 then 3.7 else .55,0),1,if form==1 then .23 else .29,
+		if form>=2 then "AvatarJoint" else nil)
 	folder.Parent=model
 	Stats.SetLayer(model,"MadaraForm",{health=if form==3 then 700 else 0,armor=if form==3 then 90 else 0,
 		attack=if form==3 then 300 elseif form==2 then .5*agi else .2*agi,speed=if form==3 then 30/16 else 0})
@@ -218,6 +220,10 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	model:SetAttribute(key,if noCD then now else now+cd)
 	model:SetAttribute("MadaraClip",if spell.line=="MadaraFan" then "Guard" elseif spell.line=="MadaraFire" then "Fire" elseif spell.line=="MadaraWood" then "Wood" else "Eye")
 	model:SetAttribute("MadaraClipAt",now)
+	if form>=2 and (id=="SwordWaves" or id=="SwordCleave") then
+		model:SetAttribute("MadaraAvatarCast",id)
+		model:SetAttribute("MadaraAvatarCastAt",now)
+	end
 	if delta.Magnitude>.01 then f.root.CFrame=CFrame.lookAt(origin,origin+dir) end
 	if id=="MadaraEye" then
 		if eye then closeEye(s) else model:SetAttribute("MadaraEye",true) end

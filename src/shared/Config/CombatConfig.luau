@@ -64,7 +64,11 @@ profiles.Nagato=table.freeze(nagato)
 local madara=table.clone(ninja)
 madara.AnimationSet="Default"
 madara.HitDelay=.32
+local madaraAvatar=table.clone(madara)
 profiles.Madara=table.freeze(madara)
+madaraAvatar.HitboxSize={X=10,Y=9,Z=12};madaraAvatar.HitboxOffset={X=0,Y=1,Z=-6}
+madaraAvatar.MaxTargetDistance=13
+profiles.MadaraSusanoo=table.freeze(madaraAvatar)
 local obito=table.clone(ninja)
 obito.AnimationSet="Default";obito.HitDelay=.5
 profiles.Obito=table.freeze(obito)
@@ -81,6 +85,10 @@ local susanoo=table.clone(profileValues);susanoo.AnimationSet="Sasuke";susanoo.D
 susanoo.AttackSpeedPerAgility=SasukeStats.AttackSpeedPerAgility
 susanoo.MaxAttacksPerSecond=SasukeStats.MaximumAttackSpeedMultiplier/susanoo.AttackCooldown
 susanoo.HitboxSize={X=12,Y=14,Z=16};susanoo.HitboxOffset={X=0,Y=0,Z=-8};susanoo.MaxTargetDistance=18
+local perfectMadara=table.clone(susanoo)
+perfectMadara.MeleeStyle="Susanoo"
+perfectMadara.ContactWindow=.12
+profiles.MadaraPerfectSusanoo=table.freeze(perfectMadara)
 profiles.SasukeSusanoo=table.freeze(susanoo)
 local kurama = table.clone(ninja)
 -- Ewar attack cooldown/range from the map; windup, box and animation are the third-person adaptation.

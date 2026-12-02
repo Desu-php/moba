@@ -3,6 +3,7 @@ local Pose=require(game.ReplicatedStorage.Shared.Combat.MadaraPose)
 local Players=game:GetService("Players")
 local Tags=game:GetService("CollectionService")
 local Summons=require(script.Parent.MadaraSummonMotion)
+local Avatar=require(script.Parent.MadaraAvatarMotion)
 local Motion={}
 local rigs:{[Instance]:{Motor6D}}=setmetatable({},{__mode="k"}) :: any
 local function animate(model:Model,now:number)
@@ -32,7 +33,7 @@ local function animate(model:Model,now:number)
 	local start=(model:GetAttribute("MadaraClipAt") or 0) :: number
 	local swing=(model:GetAttribute("SummonSwingAt") or model:GetAttribute("CombatLastAttackAt") or 0) :: number
 	local finish=if model:GetAttribute("AutonomousSummon") then swing+.7 else (model:GetAttribute("CombatAttackEndsAt") or 0) :: number
-	if swing>=start and now<finish and finish>swing then
+	if ((model:GetAttribute("MadaraForm") or 0) :: number)<2 and swing>=start and now<finish and finish>swing then
 		clip=Pose.clip("Attack"..(1+((model:GetAttribute("CombatAttackSerial") or 0) :: number)%3))
 		phase=math.clamp((now-swing)/(finish-swing),0,1)
 	elseif ((model:GetAttribute("GunbaiGuardUntil") or 0) :: number) > now then
@@ -62,11 +63,14 @@ end
 function Motion.Start()
 	Summons.Start()
 	require(script.Parent.MadaraPropVisuals).Start()
-	game:GetService("RunService").PreSimulation:Connect(function()
+	game:GetService("RunService").PreSimulation:Connect(function(dt)
 		local now=workspace:GetServerTimeNow()
 		for _,player in Players:GetPlayers() do
 			local model=player.Character
-			if model and model:GetAttribute("HeroId")=="Madara" then animate(model,now) end
+			if model and model:GetAttribute("HeroId")=="Madara" then
+				animate(model,now)
+				if ((model:GetAttribute("MadaraForm") or 0) :: number)>=2 then Avatar.update(model,now,dt) end
+			end
 		end
 		for _,model in Tags:GetTagged("MadaraWoodClone") do
 			if model:IsA("Model") then animate(model,now) end

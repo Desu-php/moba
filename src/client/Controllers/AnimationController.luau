@@ -109,6 +109,8 @@ local function bindCharacter(model: Model)
 end
 
 function AnimationController.Play(requestId: number, step: number, profile: Config.AttackProfile, startedAt: number, attackDuration: number?): boolean
+	local character=Players.LocalPlayer.Character
+	if character and ((character:GetAttribute("MadaraForm") or 0) :: number)>=2 then return false end
 	local move = AttackRules.strike(profile.MeleeStyle, step)
 	local key = if move then move.key else profile.AnimationKey
 	local duration = attackDuration or profile.AttackDuration
