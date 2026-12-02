@@ -51,6 +51,21 @@ end
 
 local function track(item: Instance)
 	if not item:IsA("BasePart") or not item:IsDescendantOf(workspace) then return end
+	if item.Parent and item.Parent.Name=="Gunbai" then
+		local owner=item:FindFirstAncestorOfClass("Model")
+		if owner then
+			local function visibility(part:Instance)
+				if part:IsA("BasePart") then
+					part.LocalTransparencyModifier=if owner:GetAttribute("KakashiConcealed") then 1 else 0
+				end
+			end
+			item.DescendantAdded:Connect(visibility)
+			local changed=owner:GetAttributeChangedSignal("KakashiConcealed"):Connect(function()
+				for _,part in item:GetDescendants() do visibility(part) end
+			end)
+			item.Destroying:Once(function() changed:Disconnect() end)
+		end
+	end
 	local key = item.Name
 	local template = templates[key]
 	if template then mount(item, template); return end

@@ -1,9 +1,9 @@
 --!strict
 local Pose=require(game.ReplicatedStorage.Shared.Combat.MadaraPose)
 local template=script.Parent:WaitForChild("MadaraStormRig")
-local version="Madara-Storm-3mdr-1"
+local version="Madara-Storm-3mdr-2"
 local Appearance={}
-function Appearance.attach(templateFolder:Instance,container:Instance,body:BasePart,offset:CFrame,scale:number,alpha:number)
+function Appearance.attach(templateFolder:Instance,container:Instance,body:BasePart,offset:CFrame,scale:number,alpha:number,animated:boolean?)
 	for _,original in templateFolder:GetChildren() do
 		if not original:IsA("BasePart") then continue end
 		local part=original:Clone()
@@ -14,9 +14,16 @@ function Appearance.attach(templateFolder:Instance,container:Instance,body:BaseP
 		part.Transparency=1
 		part:SetAttribute("PropTransparency",alpha)
 		part:SetAttribute("HeroCosmetic",true)
-		local weld=Instance.new("WeldConstraint")
-		weld.Part0,weld.Part1=body,part
-		weld.Parent=part
+		if animated then
+			local joint=Instance.new("Motor6D")
+			joint.Name="DragonJoint"
+			joint.Part0,joint.Part1,joint.C0=body,part,mount
+			joint.Parent=part
+		else
+			local weld=Instance.new("WeldConstraint")
+			weld.Part0,weld.Part1=body,part
+			weld.Parent=part
+		end
 		part.Parent=container
 	end
 end
@@ -43,6 +50,14 @@ function Appearance.Apply(model:Model)
 		motor.Parent=part
 		part.Parent=folder
 	end
+	local hand=folder:FindFirstChild("Bone118") :: BasePart
+	local handJoint=hand:FindFirstChild("StormJoint") :: Motor6D
+	local weapon=Instance.new("Folder")
+	weapon.Name="Gunbai"
+	-- Place the shaft through the palm in the authored idle pose. The hand drives every later pose.
+	local grip=handJoint.C0.Rotation:Inverse()*CFrame.Angles(math.rad(12),math.rad(27),math.rad(57))*CFrame.new(0,1.72,0)
+	Appearance.attach(script.Parent:WaitForChild("MadaraGunbai"),weapon,hand,grip,1,0)
+	weapon.Parent=folder
 	local function hide(item:Instance)
 		if item.Parent==model and item:IsA("BasePart") then item.Transparency=1
 		elseif item.Parent==model and item:IsA("Accessory") then item:Destroy()

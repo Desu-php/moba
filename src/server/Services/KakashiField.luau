@@ -208,7 +208,8 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			MadaraAppearance.Apply(m)
 			m:AddTag("MadaraWoodClone")
 		else
-			MadaraAppearance.attach(script.Parent:WaitForChild("MadaraDragon"),m,body,CFrame.identity,1,0)
+			MadaraAppearance.attach(script.Parent:WaitForChild("MadaraDragon"),m,body,CFrame.identity,1,0,true)
+			m:AddTag("MadaraWoodDragon")
 		end
 	elseif isClone then
 		local was=source.Archivable;source.Archivable=true;m=source:Clone();source.Archivable=was
@@ -305,7 +306,9 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 					nextAttack=t+1
 					local mark=Instance.new("Highlight");mark.Name="Паккун";mark.Adornee=target;mark.FillTransparency=.87;mark.OutlineColor=Color3.fromRGB(243,196,98);mark.Parent=target;game:GetService("Debris"):AddItem(mark,1)
 				elseif delta.Magnitude<=5 and Targets.Visible(m,target,root.Position,dest.Position) then
-					if isClone then m:SetAttribute("SummonSwingAt",t) else m:SetAttribute("KakashiBiteAt",t) end
+					if isClone then m:SetAttribute("SummonSwingAt",t)
+					elseif dragon then m:SetAttribute("DragonBiteAt",t)
+					else m:SetAttribute("KakashiBiteAt",t) end
 					Field.hit(source,target,attack,0)
 					nextAttack=t+(if dragon then 2 else 1)
 					if dragon and t>=nextGrip then

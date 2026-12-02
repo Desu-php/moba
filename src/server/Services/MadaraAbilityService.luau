@@ -49,7 +49,7 @@ local function clear(s:any)
 	active[s.model]=nil
 	closeEye(s)
 	if s.ash then Field.hide(s.model,"MadaraAsh",false) end
-	remove(s.model,"MadaraGuard")
+	s.model:SetAttribute("GunbaiGuardUntil",nil)
 	s.model:SetAttribute("MadaraRecovery",nil)
 	s.model:SetAttribute("MadaraBusyUntil",nil)
 end
@@ -117,7 +117,7 @@ function Service.Start()
 			local absorbed=math.min(s.guard,amount)
 			s.guard-=absorbed
 			amount-=absorbed
-			if s.guard<=0 then remove(model,"MadaraGuard") end
+			if s.guard<=0 then model:SetAttribute("GunbaiGuardUntil",nil) end
 		end
 		local form=(model:GetAttribute("MadaraForm") or 0) :: number
 		if amount<=0 or form==0 then return amount end
@@ -133,7 +133,7 @@ function Service.Start()
 			if not valid(s) then clear(s);continue end
 			local now=clock()
 			if s.formUntil>0 and now>=s.formUntil then setForm(s,0,0) end
-			if s.guardUntil>0 and now>=s.guardUntil then s.guardUntil=0;s.guard=0;remove(model,"MadaraGuard") end
+			if s.guardUntil>0 and now>=s.guardUntil then s.guardUntil=0;s.guard=0;model:SetAttribute("GunbaiGuardUntil",nil) end
 			if s.ash and now>=s.ash then Field.hide(model,"MadaraAsh",false);s.ash=false end
 			s.upkeep+=dt
 			if s.upkeep<1 then continue end
@@ -223,16 +223,13 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		if eye then closeEye(s) else model:SetAttribute("MadaraEye",true) end
 	elseif id=="MadaraIllusion" then Field.illusion(victim :: Model,now)
 	elseif id=="GunbaiGuard" or id=="UchihaReturn" then
-		remove(model,"MadaraGuard")
-		local guard=Instance.new("Folder");guard.Name="MadaraGuard"
-		Appearance.attach(script.Parent:WaitForChild("MadaraGunbai"),guard,f.root,CFrame.new(-.85,.6,-1.45)*CFrame.Angles(0,math.rad(22),math.rad(-24)),1,0)
-		guard.Parent=model
 		if id=="UchihaReturn" then
 			s.counterUntil=now+3;s.guardUntil=s.counterUntil;s.guard=0
 			Fighters.LockCast(f,s.counterUntil)
 		else
 			s.guard=500;s.guardUntil=now+1.5+.5*rank
 		end
+		model:SetAttribute("GunbaiGuardUntil",s.guardUntil)
 	elseif id=="CellRecovery" then model:SetAttribute("MadaraRecovery",if model:GetAttribute("MadaraRecovery") then nil else true)
 	elseif id=="SusanooBones" then setForm(s,if form==1 then 0 else 1,stats.Agility)
 	elseif id=="MadaraSusanoo" then setForm(s,2,stats.Agility)
