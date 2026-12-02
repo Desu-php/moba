@@ -4820,7 +4820,7 @@ function Module.Start(panel:Frame)
   b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
  end
  Input.InputBegan:Connect(function(input,processed)
-  if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then book.close();kakashi.close();obito.close() end
+  if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then book.close();kakashi.close() end
   if blocked() then return end
   if processed then return end
   local ctrl=Input:IsKeyDown(Enum.KeyCode.LeftControl) or Input:IsKeyDown(Enum.KeyCode.RightControl)
@@ -5258,6 +5258,7 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		-- Aiming at a torso anchors the area to the floor under it, not to its side normal.
 		local ground = workspace:Raycast(position+Vector3.new(0,12,0),Vector3.new(0,-36,0),terrainParams())
 		if not ground then return nil, "Наведите прицел на землю", position end
+		if id=="ObitoWood" and ground.Normal.Y&lt;.5 then return nil,"Выберите поверхность земли",position end
 		position = ground.Position; target = position
 	end
 	if typeof(target) == "Instance" then
@@ -5348,9 +5349,9 @@ function Targeting.Preview(id: string): string?
 		marker.Transparency = if position then .8 else 1
 		if position then marker.Size = Vector3.new(.06,math.max(1,radius*2),math.max(1,radius*2)); marker.CFrame = CFrame.new(position+Vector3.new(0,.08,0))*CFrame.Angles(0,0,math.pi/2); marker.Color = color end
 	end
-	local boundaryParams=if Sasuke.Spells[id] and radius&gt;0 then terrainParams() else nil
+	local boundary=(Sasuke.Spells[id]~=nil or id=="ObitoWood") and radius&gt;0 and id~="ChidoriEiso" and id~="Enton"
+	local boundaryParams=if boundary then terrainParams() else nil
 	for i,p in growthRing do
-		local boundary=Sasuke.Spells[id]~=nil and radius&gt;0 and id~="ChidoriEiso" and id~="Enton"
 		p.Transparency = if (id == "RikudoHY" or boundary) and position then .25 else 1
 		if (id == "RikudoHY" or boundary) and position then
 			local a,b = (i-1)*math.pi/16, i*math.pi/16
@@ -5382,9 +5383,11 @@ function Targeting.Preview(id: string): string?
     p.Transparency=.4;p.Color=color;p.Size=Vector3.new(.1,.1,math.max(.01,(b-a).Magnitude));p.CFrame=CFrame.lookAt((a+b)/2,b)
    end
   end
- elseif id=="Enton" and root and position and marker then
-  local delta=position-root.Position;local distance=math.min(range,delta.Magnitude)
-  if distance&gt;.01 then
+ elseif (id=="Enton" or id=="ObitoWoodSpear") and root and position and marker then
+  local delta=position-root.Position
+  if id=="ObitoWoodSpear" then delta*=Vector3.new(1,0,1) end
+  local distance=if id=="ObitoWoodSpear" then range else math.min(range,delta.Magnitude)
+  if distance&gt;.01 and delta.Magnitude&gt;.01 then
    local finish=root.Position+delta.Unit*distance;local hit=workspace:Raycast(root.Position,finish-root.Position,terrainParams());if hit then finish=hit.Position end
    marker.Shape=Enum.PartType.Block;marker.Size=Vector3.new(radius*2,.06,math.max(.1,(finish-root.Position).Magnitude));marker.CFrame=CFrame.lookAt((root.Position+finish)/2,finish);marker.Transparency=.78
   end
@@ -7112,7 +7115,7 @@ local palettes: {[string]: Color3} = {
 }
 local obitoIcons:{[string]:string}={
  ObitoEye="Sharingan",ObitoIllusion="SasukeGenjutsu",ObitoFire="SasukeFireball",ObitoBarrier="GuardianArmor",
- ObitoGuardSelf="GuardianArmor",ObitoWood="ReceiverThrow",ObitoCapture="RinneChameleon",ObitoVortex="KakashiKamui",
+ ObitoGuardSelf="GuardianArmor",ObitoWood="KakashiEarthWall",ObitoWoodSpear="ReceiverThrow",ObitoCapture="RinneChameleon",ObitoVortex="KakashiKamui",
  ObitoMangekyo="KakashiMangekyo",ObitoDimension="KakashiShelter",ObitoPhase="KakashiRescue",ObitoTravel="KcmDash",ObitoShuriken="CloneShuriken",ObitoChains="BanshoTenin",
 }
 function Icons.draw(parent: GuiObject, id: string): Frame
@@ -12591,7 +12594,7 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 		if map and id=="ObitoTravel" then hide();map.toggle();return end
 		if Controller.AbilityUnavailable(id) or Controller.Remaining(id)&gt;0 then return end
 		Controller.CancelCloneCommand()
-		if Controller.TryCast(id) and id~="ObitoPhase" then hide() end
+		if Controller.TryCast(id) and hero~="Obito" then hide() end
 	end
 	local function directAction(index:number):string?
 		local state=player:FindFirstChild("HeroState")
@@ -12625,7 +12628,7 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 			Controller.TryCast(direct,target)
 			return
 		end
-		if deck.Visible and page==index then hide();return end
+		if deck.Visible and page==index then Controller.CancelCloneCommand();hide();return end
 		page=index
 		heading.Text=tostring(index).."   "..D.Groups[index].name
 		Controller.CancelCloneCommand();placeDeck();deck.Visible=true;player:SetAttribute("AbilityFamily",family)
@@ -12713,7 +12716,7 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local reason=Controller.AbilityUnavailable(id)
-			local status=if remaining&gt;0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
+			local status=if remaining&gt;0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif id=="ObitoWood" then "ЛКМ — область" elseif id=="ObitoWoodSpear" then "ЛКМ — направление" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
 			local character=player.Character
 			if character and not reason and remaining&lt;=0 then
 				if id=="KakashiSharingan" and character:GetAttribute("KakashiEyeActive") then status="Закрыть глаз" end
@@ -12740,7 +12743,7 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
 		local i=table.find(keys,key);if i then if D.Groups[page].ids[i] then activate(i) end;return true end
-		if key=="Escape" then hide();return true end
+		if key=="Escape" and hero~="Obito" then hide();return true end
 		return false
 	end}
 end
@@ -16465,6 +16468,9 @@ return Mesh
               <string name="Source">--!strict
 local Run = game:GetService("RunService")
 local Surface = require(script.Parent.ObitoWoodSurface)
+local Shared=game.ReplicatedStorage.Shared
+local Definitions=require(Shared.Abilities.ObitoDefinitions)
+local Units=require(Shared.Abilities.WorldUnits)
 local Wood = {preload=Surface.preload}
 local shots: {[Model]: Folder} = {}
 local captures: {[Model]: Folder} = {}
@@ -16547,8 +16553,9 @@ function Wood.play(msg:any)
 		local forward=if flat.Magnitude&gt;.01 then flat.Unit else -Vector3.zAxis
 		local right=forward:Cross(up)
 		local roots={}
-		for i,offset in {{.13,-2.4},{.32,2.1},{.55,-1.1},{.75,3.3},{.88,-3.4},{1,.2}} do
-			local floor=ground(from:Lerp(to,offset[1])+right*offset[2],source,victim)
+		local radius=Units.toStuds(Definitions.Spells.ObitoWood.radius)
+		for i,offset in {{0,0},{-.55,.28},{.47,-.46},{.05,.78},{-.28,-.77},{.8,.23}} do
+			local floor=ground(to+(forward*offset[1]+right*offset[2])*radius,source,victim)
 			local axis=(up+forward*(.35+.09*(i%3))+right*math.sign(offset[2])*.24).Unit
 			table.insert(roots,{draw=Surface.piece(folder,"Root"),frame=facing(floor,axis)*CFrame.Angles(0,0,i*2.4),
 				scale=1.15+.22*(i%3),delay=(i-1)*.024})
@@ -22272,7 +22279,7 @@ local ranks: {[string]: {[string]: {number}}} = {
 }
 local techniques: {[string]: {[string]: number}} = {
     Obito = {
-        ObitoFire=1, ObitoEye=2, ObitoIllusion=5, ObitoWood=7, ObitoPhase=8, ObitoMangekyo=8,
+        ObitoFire=1, ObitoEye=2, ObitoIllusion=5, ObitoWood=7, ObitoWoodSpear=7, ObitoPhase=8, ObitoMangekyo=8,
         ObitoVortex=9, ObitoDimension=9, ObitoTravel=9, ObitoCapture=15, ObitoShuriken=12,
         ObitoBarrier=14, ObitoGuardSelf=14, ReceiverStance=21, ObitoChains=23, RinneStatue=26,
     },
@@ -22345,7 +22352,7 @@ D.GroupKeys = {"One","Two","Three","Four","Five"}
 D.ActionKeys = {"Q","E","R","F","C"}
 D.Groups = {
 	{name="Катон", ids={"ObitoFire","ObitoBarrier","ObitoGuardSelf"}},
-	{name="Мокутон", ids={"ObitoWood","ObitoCapture"}},
+	{name="Мокутон", ids={"ObitoWood","ObitoWoodSpear","ObitoCapture"}},
 	{name="Шаринган", ids={"ObitoEye"}},
 	{name="Камуи", ids={"ObitoVortex","ObitoDimension","ObitoPhase","ObitoIllusion","ObitoShuriken"}},
 	{name="Риннеган", ids={"ReceiverStance","ObitoChains","RinneStatue"}},
@@ -22360,8 +22367,9 @@ end
 add("ObitoFire","Гокакью","ObitoFire","Point",750,500,50,35,4,"Выдохните пламя в направлении прицела. С Мангэкё и готовым Джикукан Идо огонь закручивается в Бакуфу Ранбу.")
 add("ObitoBarrier","Учиха Каэндзин","ObitoBarrier","Ally",900,220,90,80,10,"Огненный барьер удерживает и защищает союзника, обжигая противников рядом с ним.")
 add("ObitoGuardSelf","Каэндзин на себя","ObitoBarrier","Self",0,220,90,80,10,"Остановитесь под защитой огненного барьера. Перезарядка общая с защитой союзника.")
-add("ObitoWood","Сашики но дзюцу","ObitoWood","Either",1000,150,110,60,1.5,"В землю — древесное копьё с оглушением. Во врага в пределах 450 ед. — ряд шипов с замедлением. Пассивно: при попадании рукой шанс выпустить ветвь — примерно 8/9/10/11% по рангу. Урон: 75/110/145/180 + сила. Перерыв — 5 с.")
-add("ObitoCapture","Захват Мокутоном","ObitoWood","Enemy",75,0,170,80,4,"Вблизи удерживайте противника корнями до четырёх секунд. Во время захвата оба обездвижены.")
+add("ObitoWood","Древесные шипы","ObitoWood","Point",450,300,110,60,1,"Выберите область земли. Через секунду шипы поражают и замедляют врагов внутри круга. Перезарядка общая с древесным копьём. Пассивно: удар рукой может выпустить ветвь (примерно 8/9/10/11% по рангу, раз в 5 с).")
+add("ObitoWoodSpear","Древесное копьё","ObitoWood","Point",1000,100,110,60,1.5,"Укажите направление броска. Первый враг на пути копья получает урон и оглушение на 1,5 с. Перезарядка общая с древесными шипами.")
+add("ObitoCapture","Захват Мокутоном","ObitoWood","Enemy",75,0,170,80,4,"Удерживайте врага корнями до 4 с. Движение или оглушение Обито, а также смерть цели прерывают захват.")
 add("ObitoEye","Шаринган","ObitoEye","Self",0,0,20,.5,0,"Включите глаз для усиления атак и глазных техник. С третьего ранга открывается Мангэкё, с пятого — Риннеган.")
 add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,20,1,0,"Откройте Мангэкё для Камуи и усиленного Катона. Расход — 12 чакры в секунду. Повторное нажатие закрывает глаз.")
 add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усыпите врага на три секунды. Атака пробуждает цель и наносит 50 дополнительного чистого урона.")
@@ -22397,11 +22405,11 @@ function D.cost(id:string,rank:number,maximum:number):number
 	return D.Spells[id].mana
 end
 function D.castRange(id:string,unitTarget:boolean):number
-	if id=="ObitoWood" and unitTarget then return 450 end
 	if id=="ObitoChains" and not unitTarget then return 1200 end
 	return D.Spells[id].range
 end
 function D.cooldownKey(id:string):string
+	if id=="ObitoWoodSpear" then return "ObitoWood" end
 	if id=="ObitoMangekyo" then return "ObitoEye" end
 	return if id=="ObitoGuardSelf" then "ObitoBarrier" else id
 end
@@ -49813,6 +49821,7 @@ local function clear(model:Model)
 	local s=active[model]
 	active[model]=nil
 	if s then
+		if s.stopCapture then s.stopCapture() end
 		if s.fire then Fire.Cancel(s,clock()) end
 		endPhase(s,s.model:GetAttribute("LifeId")==s.life and s.model:GetAttribute("RoundId")==s.round and s.player.Character==model)
 		leave(s,nil)
@@ -49844,6 +49853,41 @@ local function slow(target:Model)
 			target:SetAttribute("ObitoWoodSlowUntil",nil);Fighters.RefreshWalkSpeed(target)
 		end
 	end)
+end
+local function capture(s:any,fighter:Fighters.Fighter,held:Fighters.Fighter,now:number,duration:number,strength:number)
+	local source,victim=fighter.character,held.character
+	local origin,point=fighter.root.Position,held.root.Position
+	local deadline=now+duration
+	local release=Fighters.HoldForChannel(held,deadline)
+	local connections:{RBXScriptConnection}={}
+	local function stop()
+		for _,connection in connections do connection:Disconnect() end
+		release()
+		if s.stopCapture~=stop then return end
+		s.stopCapture=nil
+		source:SetAttribute("ObitoChannelUntil",nil)
+		source:SetAttribute("ObitoClip",nil)
+		visible("ObitoCaptureEnd",source,origin,point,0,victim)
+	end
+	s.stopCapture=stop
+	source:SetAttribute("ObitoChannelUntil",deadline)
+	pose(source,"WoodHold")
+	visible("ObitoCapture",source,origin,point,duration,victim)
+	table.insert(connections,held.humanoid.Died:Connect(stop))
+	table.insert(connections,fighter.humanoid.Died:Connect(stop))
+	local ticks=0
+	table.insert(connections,Run.Heartbeat:Connect(function()
+		if not current(s) or held.releaseHold~=release or not Damage.CanDamage(source,victim)
+			or fighter.logic.mode=="Stunned" or (fighter.sleep and fighter.sleep.active)
+			or (fighter.root.Position-origin).Magnitude&gt;.25 then stop();return end
+		local at=clock()
+		local due=math.min(math.floor((at-now)*10),math.round(duration*10))
+		while ticks&lt;due and held.humanoid.Health&gt;0 do
+			ticks+=1
+			Field.hit(source,victim,.15*strength,0)
+		end
+		if at&gt;=deadline or held.humanoid.Health&lt;=0 then stop() end
+	end))
 end
 local function attackable(target:Model):boolean
 	local kind=target:GetAttribute("EntityKind")
@@ -50022,7 +50066,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local gate=D.gate(id,eye,phased,away,source:GetAttribute("ObitoMangekyo")==true,source:GetAttribute("ObitoRealm")~=nil)
 	if gate then return false,gate end
 	local s=session(player,source)
-	if s.fire then return false,"Busy" end
+	if s.fire or s.stopCapture then return false,"Busy" end
 	if id=="RinneStatue" or id=="ReceiverStance" then
 		local ok,reason=Nagato.TryCast(player,id,now,value)
 		if ok then pose(source,"Seal") end
@@ -50057,6 +50101,18 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	else return false,"Target" end
 	local reach=D.castRange(id,target~=nil)
 	if id~="ObitoTravel" and not ((point-origin).Magnitude&lt;=Units.toStuds(reach)) then return false,"Range" end
+	local held=if id=="ObitoCapture" and target then Fighters.GetOrCreate(target) else nil
+	if id=="ObitoCapture" and (not held or held.logic.holdUntil) then return false,"Target" end
+	if id=="ObitoWood" then
+		local params=RaycastParams.new()
+		local excluded:{Instance}={source}
+		for model in Fighters.GetAll() do table.insert(excluded,model) end
+		params.FilterDescendantsInstances=excluded
+		params.RespectCanCollide=true
+		local ground=workspace:Raycast(point+Vector3.yAxis*2,-Vector3.yAxis*4,params)
+		if not ground or ground.Normal.Y&lt;.5 then return false,"Ground" end
+		point=ground.Position
+	end
 	local destination:Vector3?=nil
 	if id=="ObitoTravel" then
 		if target and not Sight.canSpot(source,target) then return false,"Target" end
@@ -50191,44 +50247,29 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			end
 			if ward.Parent and ward:GetAttribute("ObitoBarrierUntil")==deadline then ward:SetAttribute("ObitoBarrierUntil",nil) end
 		end)
-	elseif id=="ObitoCapture" and target then
-		local victim:Model=target
-		pose(source,"WoodHold");visible(id,source,origin,point,4,victim)
-		Field.root(source,4)
-		local captured=Fighters.GetOrCreate(victim)
-		if captured then Fighters.StunSpell(captured,.16) end
-		source:SetAttribute("ObitoChannelUntil",now+4)
-		task.spawn(function()
-			for tick=1,40 do
-				task.wait(.1)
-				if not current(s) or not Damage.CanDamage(source,victim) or (fighter.root.Position-origin).Magnitude&gt;1.5 or fighter.logic.mode=="Stunned" then break end
-				Field.hit(source,victim,.15*strength,if tick&lt;40 then .16 else 0)
-			end
-			if source:GetAttribute("ObitoChannelUntil")==now+4 then
-				source:SetAttribute("ObitoChannelUntil",nil)
-				visible("ObitoCaptureEnd",source,origin,point,0,victim)
+	elseif id=="ObitoCapture" and held then
+		capture(s,fighter,held,now,spell.duration,strength)
+	elseif id=="ObitoWood" then
+		pose(source,"Throw")
+		local realm=source:GetAttribute("ObitoRealm")
+		source:SetAttribute("ObitoChannelUntil",now+spell.duration)
+		task.delay(spell.duration,function()
+			if not current(s) or fighter.logic.mode=="Stunned" or source:GetAttribute("ObitoRealm")~=realm then return end
+			local radius=Units.toStuds(spell.radius)
+			visible("ObitoWoodSpikes",source,origin,point,6,nil)
+			local height=6
+			for _,enemy in Field.near(source,point,math.sqrt(radius^2+height^2)) do
+				local offset=enemy:GetPivot().Position-point
+				if math.abs(offset.Y)&lt;=height and offset.X^2+offset.Z^2&lt;=radius^2 then
+					Field.hit(source,enemy,80+70*rank+strength,0);slow(enemy)
+				end
 			end
 		end)
-	elseif id=="ObitoWood" then
-		pose(source,if target then "Throw" else "WoodThrust")
-		if target then
-			source:SetAttribute("ObitoChannelUntil",now+1)
-			task.delay(1,function()
-				if not current(s) or fighter.logic.mode=="Stunned" then return end
-				local start=fighter.root.Position+Vector3.new(dir.Z,0,-dir.X)*Units.toStuds(25)
-				local near=start+dir*Units.toStuds(75)
-				local far=start+dir*Units.toStuds(300)
-				visible("ObitoWoodSpikes",source,start,far,6,target)
-				for _,enemy in Field.near(source,far,Units.toStuds(300)+Units.toStuds(225)) do
-					local pos=enemy:GetPivot().Position
-					if (pos-near).Magnitude&lt;=Units.toStuds(150) or (pos-far).Magnitude&lt;=Units.toStuds(300) then
-						Field.hit(source,enemy,80+70*rank+strength,0);slow(enemy)
-					end
-				end
-			end)
-		else
-			projectile(s,id,origin+dir*Units.toStuds(100),dir,Units.toStuds(960),Units.toStuds(100),Units.toStuds(1200),function(victim) Field.hit(source,victim,50+60*rank+strength,1.5) end)
-		end
+	elseif id=="ObitoWoodSpear" then
+		pose(source,"WoodThrust")
+		projectile(s,"ObitoWood",origin,dir,Units.toStuds(reach),Units.toStuds(spell.radius),Units.toStuds(1200),function(victim)
+			Field.hit(source,victim,50+60*rank+strength,spell.duration)
+		end)
 	elseif id=="ObitoChains" or id=="ObitoShuriken" then
 		local chains=id=="ObitoChains"
 		local shots=if not chains then 6 elseif target then 1 else 10

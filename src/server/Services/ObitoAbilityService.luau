@@ -65,6 +65,7 @@ local function clear(model:Model)
 	local s=active[model]
 	active[model]=nil
 	if s then
+		if s.stopCapture then s.stopCapture() end
 		if s.fire then Fire.Cancel(s,clock()) end
 		endPhase(s,s.model:GetAttribute("LifeId")==s.life and s.model:GetAttribute("RoundId")==s.round and s.player.Character==model)
 		leave(s,nil)
@@ -96,6 +97,41 @@ local function slow(target:Model)
 			target:SetAttribute("ObitoWoodSlowUntil",nil);Fighters.RefreshWalkSpeed(target)
 		end
 	end)
+end
+local function capture(s:any,fighter:Fighters.Fighter,held:Fighters.Fighter,now:number,duration:number,strength:number)
+	local source,victim=fighter.character,held.character
+	local origin,point=fighter.root.Position,held.root.Position
+	local deadline=now+duration
+	local release=Fighters.HoldForChannel(held,deadline)
+	local connections:{RBXScriptConnection}={}
+	local function stop()
+		for _,connection in connections do connection:Disconnect() end
+		release()
+		if s.stopCapture~=stop then return end
+		s.stopCapture=nil
+		source:SetAttribute("ObitoChannelUntil",nil)
+		source:SetAttribute("ObitoClip",nil)
+		visible("ObitoCaptureEnd",source,origin,point,0,victim)
+	end
+	s.stopCapture=stop
+	source:SetAttribute("ObitoChannelUntil",deadline)
+	pose(source,"WoodHold")
+	visible("ObitoCapture",source,origin,point,duration,victim)
+	table.insert(connections,held.humanoid.Died:Connect(stop))
+	table.insert(connections,fighter.humanoid.Died:Connect(stop))
+	local ticks=0
+	table.insert(connections,Run.Heartbeat:Connect(function()
+		if not current(s) or held.releaseHold~=release or not Damage.CanDamage(source,victim)
+			or fighter.logic.mode=="Stunned" or (fighter.sleep and fighter.sleep.active)
+			or (fighter.root.Position-origin).Magnitude>.25 then stop();return end
+		local at=clock()
+		local due=math.min(math.floor((at-now)*10),math.round(duration*10))
+		while ticks<due and held.humanoid.Health>0 do
+			ticks+=1
+			Field.hit(source,victim,.15*strength,0)
+		end
+		if at>=deadline or held.humanoid.Health<=0 then stop() end
+	end))
 end
 local function attackable(target:Model):boolean
 	local kind=target:GetAttribute("EntityKind")
@@ -274,7 +310,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local gate=D.gate(id,eye,phased,away,source:GetAttribute("ObitoMangekyo")==true,source:GetAttribute("ObitoRealm")~=nil)
 	if gate then return false,gate end
 	local s=session(player,source)
-	if s.fire then return false,"Busy" end
+	if s.fire or s.stopCapture then return false,"Busy" end
 	if id=="RinneStatue" or id=="ReceiverStance" then
 		local ok,reason=Nagato.TryCast(player,id,now,value)
 		if ok then pose(source,"Seal") end
@@ -309,6 +345,18 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	else return false,"Target" end
 	local reach=D.castRange(id,target~=nil)
 	if id~="ObitoTravel" and not ((point-origin).Magnitude<=Units.toStuds(reach)) then return false,"Range" end
+	local held=if id=="ObitoCapture" and target then Fighters.GetOrCreate(target) else nil
+	if id=="ObitoCapture" and (not held or held.logic.holdUntil) then return false,"Target" end
+	if id=="ObitoWood" then
+		local params=RaycastParams.new()
+		local excluded:{Instance}={source}
+		for model in Fighters.GetAll() do table.insert(excluded,model) end
+		params.FilterDescendantsInstances=excluded
+		params.RespectCanCollide=true
+		local ground=workspace:Raycast(point+Vector3.yAxis*2,-Vector3.yAxis*4,params)
+		if not ground or ground.Normal.Y<.5 then return false,"Ground" end
+		point=ground.Position
+	end
 	local destination:Vector3?=nil
 	if id=="ObitoTravel" then
 		if target and not Sight.canSpot(source,target) then return false,"Target" end
@@ -443,44 +491,29 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			end
 			if ward.Parent and ward:GetAttribute("ObitoBarrierUntil")==deadline then ward:SetAttribute("ObitoBarrierUntil",nil) end
 		end)
-	elseif id=="ObitoCapture" and target then
-		local victim:Model=target
-		pose(source,"WoodHold");visible(id,source,origin,point,4,victim)
-		Field.root(source,4)
-		local captured=Fighters.GetOrCreate(victim)
-		if captured then Fighters.StunSpell(captured,.16) end
-		source:SetAttribute("ObitoChannelUntil",now+4)
-		task.spawn(function()
-			for tick=1,40 do
-				task.wait(.1)
-				if not current(s) or not Damage.CanDamage(source,victim) or (fighter.root.Position-origin).Magnitude>1.5 or fighter.logic.mode=="Stunned" then break end
-				Field.hit(source,victim,.15*strength,if tick<40 then .16 else 0)
-			end
-			if source:GetAttribute("ObitoChannelUntil")==now+4 then
-				source:SetAttribute("ObitoChannelUntil",nil)
-				visible("ObitoCaptureEnd",source,origin,point,0,victim)
+	elseif id=="ObitoCapture" and held then
+		capture(s,fighter,held,now,spell.duration,strength)
+	elseif id=="ObitoWood" then
+		pose(source,"Throw")
+		local realm=source:GetAttribute("ObitoRealm")
+		source:SetAttribute("ObitoChannelUntil",now+spell.duration)
+		task.delay(spell.duration,function()
+			if not current(s) or fighter.logic.mode=="Stunned" or source:GetAttribute("ObitoRealm")~=realm then return end
+			local radius=Units.toStuds(spell.radius)
+			visible("ObitoWoodSpikes",source,origin,point,6,nil)
+			local height=6
+			for _,enemy in Field.near(source,point,math.sqrt(radius^2+height^2)) do
+				local offset=enemy:GetPivot().Position-point
+				if math.abs(offset.Y)<=height and offset.X^2+offset.Z^2<=radius^2 then
+					Field.hit(source,enemy,80+70*rank+strength,0);slow(enemy)
+				end
 			end
 		end)
-	elseif id=="ObitoWood" then
-		pose(source,if target then "Throw" else "WoodThrust")
-		if target then
-			source:SetAttribute("ObitoChannelUntil",now+1)
-			task.delay(1,function()
-				if not current(s) or fighter.logic.mode=="Stunned" then return end
-				local start=fighter.root.Position+Vector3.new(dir.Z,0,-dir.X)*Units.toStuds(25)
-				local near=start+dir*Units.toStuds(75)
-				local far=start+dir*Units.toStuds(300)
-				visible("ObitoWoodSpikes",source,start,far,6,target)
-				for _,enemy in Field.near(source,far,Units.toStuds(300)+Units.toStuds(225)) do
-					local pos=enemy:GetPivot().Position
-					if (pos-near).Magnitude<=Units.toStuds(150) or (pos-far).Magnitude<=Units.toStuds(300) then
-						Field.hit(source,enemy,80+70*rank+strength,0);slow(enemy)
-					end
-				end
-			end)
-		else
-			projectile(s,id,origin+dir*Units.toStuds(100),dir,Units.toStuds(960),Units.toStuds(100),Units.toStuds(1200),function(victim) Field.hit(source,victim,50+60*rank+strength,1.5) end)
-		end
+	elseif id=="ObitoWoodSpear" then
+		pose(source,"WoodThrust")
+		projectile(s,"ObitoWood",origin,dir,Units.toStuds(reach),Units.toStuds(spell.radius),Units.toStuds(1200),function(victim)
+			Field.hit(source,victim,50+60*rank+strength,spell.duration)
+		end)
 	elseif id=="ObitoChains" or id=="ObitoShuriken" then
 		local chains=id=="ObitoChains"
 		local shots=if not chains then 6 elseif target then 1 else 10

@@ -7,7 +7,7 @@ D.GroupKeys = {"One","Two","Three","Four","Five"}
 D.ActionKeys = {"Q","E","R","F","C"}
 D.Groups = {
 	{name="Катон", ids={"ObitoFire","ObitoBarrier","ObitoGuardSelf"}},
-	{name="Мокутон", ids={"ObitoWood","ObitoCapture"}},
+	{name="Мокутон", ids={"ObitoWood","ObitoWoodSpear","ObitoCapture"}},
 	{name="Шаринган", ids={"ObitoEye"}},
 	{name="Камуи", ids={"ObitoVortex","ObitoDimension","ObitoPhase","ObitoIllusion","ObitoShuriken"}},
 	{name="Риннеган", ids={"ReceiverStance","ObitoChains","RinneStatue"}},
@@ -22,8 +22,9 @@ end
 add("ObitoFire","Гокакью","ObitoFire","Point",750,500,50,35,4,"Выдохните пламя в направлении прицела. С Мангэкё и готовым Джикукан Идо огонь закручивается в Бакуфу Ранбу.")
 add("ObitoBarrier","Учиха Каэндзин","ObitoBarrier","Ally",900,220,90,80,10,"Огненный барьер удерживает и защищает союзника, обжигая противников рядом с ним.")
 add("ObitoGuardSelf","Каэндзин на себя","ObitoBarrier","Self",0,220,90,80,10,"Остановитесь под защитой огненного барьера. Перезарядка общая с защитой союзника.")
-add("ObitoWood","Сашики но дзюцу","ObitoWood","Either",1000,150,110,60,1.5,"В землю — древесное копьё с оглушением. Во врага в пределах 450 ед. — ряд шипов с замедлением. Пассивно: при попадании рукой шанс выпустить ветвь — примерно 8/9/10/11% по рангу. Урон: 75/110/145/180 + сила. Перерыв — 5 с.")
-add("ObitoCapture","Захват Мокутоном","ObitoWood","Enemy",75,0,170,80,4,"Вблизи удерживайте противника корнями до четырёх секунд. Во время захвата оба обездвижены.")
+add("ObitoWood","Древесные шипы","ObitoWood","Point",450,300,110,60,1,"Выберите область земли. Через секунду шипы поражают и замедляют врагов внутри круга. Перезарядка общая с древесным копьём. Пассивно: удар рукой может выпустить ветвь (примерно 8/9/10/11% по рангу, раз в 5 с).")
+add("ObitoWoodSpear","Древесное копьё","ObitoWood","Point",1000,100,110,60,1.5,"Укажите направление броска. Первый враг на пути копья получает урон и оглушение на 1,5 с. Перезарядка общая с древесными шипами.")
+add("ObitoCapture","Захват Мокутоном","ObitoWood","Enemy",75,0,170,80,4,"Удерживайте врага корнями до 4 с. Движение или оглушение Обито, а также смерть цели прерывают захват.")
 add("ObitoEye","Шаринган","ObitoEye","Self",0,0,20,.5,0,"Включите глаз для усиления атак и глазных техник. С третьего ранга открывается Мангэкё, с пятого — Риннеган.")
 add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,20,1,0,"Откройте Мангэкё для Камуи и усиленного Катона. Расход — 12 чакры в секунду. Повторное нажатие закрывает глаз.")
 add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усыпите врага на три секунды. Атака пробуждает цель и наносит 50 дополнительного чистого урона.")
@@ -59,11 +60,11 @@ function D.cost(id:string,rank:number,maximum:number):number
 	return D.Spells[id].mana
 end
 function D.castRange(id:string,unitTarget:boolean):number
-	if id=="ObitoWood" and unitTarget then return 450 end
 	if id=="ObitoChains" and not unitTarget then return 1200 end
 	return D.Spells[id].range
 end
 function D.cooldownKey(id:string):string
+	if id=="ObitoWoodSpear" then return "ObitoWood" end
 	if id=="ObitoMangekyo" then return "ObitoEye" end
 	return if id=="ObitoGuardSelf" then "ObitoBarrier" else id
 end

@@ -70,7 +70,7 @@ function Module.Start(panel:Frame)
   b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
  end
  Input.InputBegan:Connect(function(input,processed)
-  if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then book.close();kakashi.close();obito.close() end
+  if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then book.close();kakashi.close() end
   if blocked() then return end
   if processed then return end
   local ctrl=Input:IsKeyDown(Enum.KeyCode.LeftControl) or Input:IsKeyDown(Enum.KeyCode.RightControl)

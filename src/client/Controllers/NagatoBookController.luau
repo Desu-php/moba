@@ -68,7 +68,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if map and id=="ObitoTravel" then hide();map.toggle();return end
 		if Controller.AbilityUnavailable(id) or Controller.Remaining(id)>0 then return end
 		Controller.CancelCloneCommand()
-		if Controller.TryCast(id) and id~="ObitoPhase" then hide() end
+		if Controller.TryCast(id) and hero~="Obito" then hide() end
 	end
 	local function directAction(index:number):string?
 		local state=player:FindFirstChild("HeroState")
@@ -102,7 +102,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			Controller.TryCast(direct,target)
 			return
 		end
-		if deck.Visible and page==index then hide();return end
+		if deck.Visible and page==index then Controller.CancelCloneCommand();hide();return end
 		page=index
 		heading.Text=tostring(index).."   "..D.Groups[index].name
 		Controller.CancelCloneCommand();placeDeck();deck.Visible=true;player:SetAttribute("AbilityFamily",family)
@@ -190,7 +190,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local reason=Controller.AbilityUnavailable(id)
-			local status=if remaining>0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
+			local status=if remaining>0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif id=="ObitoWood" then "ЛКМ — область" elseif id=="ObitoWoodSpear" then "ЛКМ — направление" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
 			local character=player.Character
 			if character and not reason and remaining<=0 then
 				if id=="KakashiSharingan" and character:GetAttribute("KakashiEyeActive") then status="Закрыть глаз" end
@@ -217,7 +217,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
 		local i=table.find(keys,key);if i then if D.Groups[page].ids[i] then activate(i) end;return true end
-		if key=="Escape" then hide();return true end
+		if key=="Escape" and hero~="Obito" then hide();return true end
 		return false
 	end}
 end

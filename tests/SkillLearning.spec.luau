@@ -12,6 +12,9 @@ end
 check("Kamui has one travel slot and keeps shuriken on C",obito.Groups[4].ids[2]=="ObitoDimension" and obito.Groups[4].ids[4]=="ObitoIllusion" and obito.Groups[4].ids[5]=="ObitoShuriken")
 check("Kamui map exit needs no chakra and only works inside",obito.cost("ObitoTravel",1,500)==0 and obito.gate("ObitoTravel",true,false,true,true)==nil and obito.gate("ObitoTravel",true,false,false,true)~=nil)
 check("no passive before learning Sashiki",not obito.woodProc(0,1))
+check("Mokuton Q/E/R slots",table.concat(obito.Groups[2].ids,",")=="ObitoWood,ObitoWoodSpear,ObitoCapture")
+check("wood spikes use a point and capture needs an enemy",obito.Spells.ObitoWood.target=="Point" and obito.Spells.ObitoCapture.target=="Enemy")
+check("both wood modes unlock together and share cooldown",Learning.levelFor("Obito","ObitoWoodSpear")==7 and obito.cooldownKey("ObitoWoodSpear")==obito.cooldownKey("ObitoWood"))
 check("touch capture unlocks at 15",not Learning.unlocked("Obito","ObitoCapture",14) and Learning.unlocked("Obito","ObitoCapture",15))
 for id in obito.Spells do
  check("self-teleported Obito can use every technique except phase: "..id,(obito.gate(id,true,false,true,true,true)==nil)==(id~="ObitoPhase"))

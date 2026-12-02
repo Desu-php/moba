@@ -184,6 +184,7 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		-- Aiming at a torso anchors the area to the floor under it, not to its side normal.
 		local ground = workspace:Raycast(position+Vector3.new(0,12,0),Vector3.new(0,-36,0),terrainParams())
 		if not ground then return nil, "Наведите прицел на землю", position end
+		if id=="ObitoWood" and ground.Normal.Y<.5 then return nil,"Выберите поверхность земли",position end
 		position = ground.Position; target = position
 	end
 	if typeof(target) == "Instance" then
@@ -274,9 +275,9 @@ function Targeting.Preview(id: string): string?
 		marker.Transparency = if position then .8 else 1
 		if position then marker.Size = Vector3.new(.06,math.max(1,radius*2),math.max(1,radius*2)); marker.CFrame = CFrame.new(position+Vector3.new(0,.08,0))*CFrame.Angles(0,0,math.pi/2); marker.Color = color end
 	end
-	local boundaryParams=if Sasuke.Spells[id] and radius>0 then terrainParams() else nil
+	local boundary=(Sasuke.Spells[id]~=nil or id=="ObitoWood") and radius>0 and id~="ChidoriEiso" and id~="Enton"
+	local boundaryParams=if boundary then terrainParams() else nil
 	for i,p in growthRing do
-		local boundary=Sasuke.Spells[id]~=nil and radius>0 and id~="ChidoriEiso" and id~="Enton"
 		p.Transparency = if (id == "RikudoHY" or boundary) and position then .25 else 1
 		if (id == "RikudoHY" or boundary) and position then
 			local a,b = (i-1)*math.pi/16, i*math.pi/16
@@ -308,9 +309,11 @@ function Targeting.Preview(id: string): string?
     p.Transparency=.4;p.Color=color;p.Size=Vector3.new(.1,.1,math.max(.01,(b-a).Magnitude));p.CFrame=CFrame.lookAt((a+b)/2,b)
    end
   end
- elseif id=="Enton" and root and position and marker then
-  local delta=position-root.Position;local distance=math.min(range,delta.Magnitude)
-  if distance>.01 then
+ elseif (id=="Enton" or id=="ObitoWoodSpear") and root and position and marker then
+  local delta=position-root.Position
+  if id=="ObitoWoodSpear" then delta*=Vector3.new(1,0,1) end
+  local distance=if id=="ObitoWoodSpear" then range else math.min(range,delta.Magnitude)
+  if distance>.01 and delta.Magnitude>.01 then
    local finish=root.Position+delta.Unit*distance;local hit=workspace:Raycast(root.Position,finish-root.Position,terrainParams());if hit then finish=hit.Position end
    marker.Shape=Enum.PartType.Block;marker.Size=Vector3.new(radius*2,.06,math.max(.1,(finish-root.Position).Magnitude));marker.CFrame=CFrame.lookAt((root.Position+finish)/2,finish);marker.Transparency=.78
   end

@@ -1,6 +1,9 @@
 --!strict
 local Run = game:GetService("RunService")
 local Surface = require(script.Parent.ObitoWoodSurface)
+local Shared=game.ReplicatedStorage.Shared
+local Definitions=require(Shared.Abilities.ObitoDefinitions)
+local Units=require(Shared.Abilities.WorldUnits)
 local Wood = {preload=Surface.preload}
 local shots: {[Model]: Folder} = {}
 local captures: {[Model]: Folder} = {}
@@ -83,8 +86,9 @@ function Wood.play(msg:any)
 		local forward=if flat.Magnitude>.01 then flat.Unit else -Vector3.zAxis
 		local right=forward:Cross(up)
 		local roots={}
-		for i,offset in {{.13,-2.4},{.32,2.1},{.55,-1.1},{.75,3.3},{.88,-3.4},{1,.2}} do
-			local floor=ground(from:Lerp(to,offset[1])+right*offset[2],source,victim)
+		local radius=Units.toStuds(Definitions.Spells.ObitoWood.radius)
+		for i,offset in {{0,0},{-.55,.28},{.47,-.46},{.05,.78},{-.28,-.77},{.8,.23}} do
+			local floor=ground(to+(forward*offset[1]+right*offset[2])*radius,source,victim)
 			local axis=(up+forward*(.35+.09*(i%3))+right*math.sign(offset[2])*.24).Unit
 			table.insert(roots,{draw=Surface.piece(folder,"Root"),frame=facing(floor,axis)*CFrame.Angles(0,0,i*2.4),
 				scale=1.15+.22*(i%3),delay=(i-1)*.024})

@@ -24,7 +24,7 @@ local ranks: {[string]: {[string]: {number}}} = {
 }
 local techniques: {[string]: {[string]: number}} = {
     Obito = {
-        ObitoFire=1, ObitoEye=2, ObitoIllusion=5, ObitoWood=7, ObitoPhase=8, ObitoMangekyo=8,
+        ObitoFire=1, ObitoEye=2, ObitoIllusion=5, ObitoWood=7, ObitoWoodSpear=7, ObitoPhase=8, ObitoMangekyo=8,
         ObitoVortex=9, ObitoDimension=9, ObitoTravel=9, ObitoCapture=15, ObitoShuriken=12,
         ObitoBarrier=14, ObitoGuardSelf=14, ReceiverStance=21, ObitoChains=23, RinneStatue=26,
     },
