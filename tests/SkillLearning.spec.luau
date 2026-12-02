@@ -19,6 +19,8 @@ end
 check("Obito toggles his current eye directly on 3",#obito.Groups[3].ids==1 and obito.directAction(3,2)=="ObitoEye" and obito.directAction(3,3)=="ObitoMangekyo" and obito.directAction(3,5)=="ObitoMangekyo")
 check("Kamui stays a book with genjutsu on F from level 5",obito.directAction(4,2)==nil and obito.ActionKeys[4]=="F" and obito.Groups[4].ids[4]=="ObitoIllusion" and Learning.unlocked("Obito","ObitoIllusion",5))
 check("Obito can open and close Mangekyo directly",obito.gate("ObitoMangekyo",false,false,false,false)==nil and obito.gate("ObitoMangekyo",true,false,false,true)==nil and obito.cooldownKey("ObitoMangekyo")==obito.cooldownKey("ObitoEye"))
+check("Obito cannot phase when physically in Kamui, including as a guest",obito.gate("ObitoPhase",true,false,true,true,true)~=nil and obito.gate("ObitoPhase",true,false,false,true,true)~=nil)
+check("Obito can still open his exit from inside Kamui",obito.gate("ObitoTravel",true,false,true,true,true)==nil)
 check("ordinary Sharingan cannot phase",obito.gate("ObitoPhase",true,false,false,false)~=nil and obito.gate("ObitoPhase",true,false,false,true)==nil)
 check("rank-based chakra",obito.cost("ObitoFire",1,1200)==50 and obito.cost("ObitoGuardSelf",5,1200)==130 and obito.cost("ObitoPhase",1,1200)==11)
 local a,b=Rules.new(),Rules.new()

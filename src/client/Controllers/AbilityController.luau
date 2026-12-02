@@ -156,7 +156,7 @@ function Controller.AbilityUnavailable(id: string): string?
   local cost=Controller.Cost(id)
   if id=="ObitoDimension" and not obitoModel:GetAttribute("ObitoDimension") and mana-cost<=Obito.ChakraReserve then return "Для входа нужно больше "..(cost+Obito.ChakraReserve).." чакры" end
   if mana<cost then return "Недостаточно чакры" end
-  return Obito.gate(id,obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true,obitoModel:GetAttribute("ObitoMangekyo")==true)
+  return Obito.gate(id,obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true,obitoModel:GetAttribute("ObitoMangekyo")==true,obitoModel:GetAttribute("ObitoRealm")~=nil)
  end
  local kakashi=Kakashi.Spells[id]
  if kakashi then

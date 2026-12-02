@@ -4248,7 +4248,7 @@ function Controller.AbilityUnavailable(id: string): string?
   local cost=Controller.Cost(id)
   if id=="ObitoDimension" and not obitoModel:GetAttribute("ObitoDimension") and mana-cost&lt;=Obito.ChakraReserve then return "Для входа нужно больше "..(cost+Obito.ChakraReserve).." чакры" end
   if mana&lt;cost then return "Недостаточно чакры" end
-  return Obito.gate(id,obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true,obitoModel:GetAttribute("ObitoMangekyo")==true)
+  return Obito.gate(id,obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true,obitoModel:GetAttribute("ObitoMangekyo")==true,obitoModel:GetAttribute("ObitoRealm")~=nil)
  end
  local kakashi=Kakashi.Spells[id]
  if kakashi then
@@ -5265,8 +5265,9 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		local hp = targetModel:FindFirstChildOfClass("Humanoid")
 		local root = targetModel:FindFirstChild("HumanoidRootPart")
 		local ownTeam = Players.LocalPlayer:GetAttribute("TeamId")
+		local caster = Players.LocalPlayer.Character
 		if not hp or hp.Health &lt;= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
-			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or targetModel:GetAttribute("ObitoDimension") or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
+			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (id~="ObitoTravel" and caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local kind = targetModel:GetAttribute("EntityKind")
 		if id ~= "CloneCommand" and kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil, "Выберите бойца", hit.Position end
@@ -21591,7 +21592,7 @@ add("ObitoEye","Шаринган","ObitoEye","Self",0,0,20,.5,0,"Включит�
 add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,20,1,0,"Откройте Мангэкё для Камуи и усиленного Катона. Расход — 12 чакры в секунду. Повторное нажатие закрывает глаз.")
 add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усыпите врага на три секунды. Атака пробуждает цель и наносит 50 дополнительного чистого урона.")
 add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"После подготовки перенесите ближайшего врага или союзника в Камуи. Союзник возвращается к Обито.")
-add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно одну секунду для входа в Камуи. Внутри нажмите E и выберите точку выхода на карте. При 30 чакры вернётесь к месту входа.")
+add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно одну секунду для входа в Камуи. Внутри можно сражаться врукопашную. Нажмите E для выбора выхода на карте. При 30 чакры вернётесь к месту входа.")
 add("ObitoPhase","Дематериализация","ObitoEye","Self",0,0,5,2,0,"Нажмите R, чтобы проходить сквозь препятствия и бойцов. В этом состоянии можно только двигаться. Тело в Камуи уязвимо для врагов. Повторите R для возврата.")
 add("ObitoTravel","Джикукан Идо","ObitoEye","Either",99999,0,0,6,1,"Из измерения Камуи переместитесь к точке или врагу. При выходе у врага нанесите удар и оттолкните его.")
 add("ObitoShuriken","Камуи-сюрикены","ObitoEye","Point",1500,0,100,20,1,"Выпустите до шести сюрикенов. Каждый дополнительно расходует 8 чакры. Вблизи они наносят 40% урона.")
@@ -21630,7 +21631,9 @@ function D.cooldownKey(id:string):string
 	if id=="ObitoMangekyo" then return "ObitoEye" end
 	return if id=="ObitoGuardSelf" then "ObitoBarrier" else id
 end
-function D.gate(id:string,eye:boolean,phase:boolean,dimension:boolean,mangekyo:boolean?):string?
+function D.gate(id:string,eye:boolean,phase:boolean,dimension:boolean,mangekyo:boolean?,inRealm:boolean?):string?
+	if (dimension or inRealm) and id=="ObitoPhase" then return "Тело уже в Камуи" end
+	if inRealm and not dimension and (id=="ObitoDimension" or id=="ObitoVortex") then return "Вы в измерении Камуи" end
 	if dimension then return if id=="ObitoDimension" or id=="ObitoTravel" then nil else "Вы в измерении Камуи" end
 	if phase then return if id=="ObitoPhase" then nil else "Сначала материализуйтесь" end
 	if id=="ObitoEye" or id=="ObitoMangekyo" then return nil end
@@ -31439,7 +31442,7 @@ local function isCombatTarget(target: Model): boolean
 end
 local function enemyTarget(attacker: Model, target: Model): boolean
 	return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
-		and not target:GetAttribute("ObitoPhase") and not target:GetAttribute("ObitoDimension")
+		and not target:GetAttribute("ObitoPhase")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
 		and isCombatTarget(target)
 		and target:GetAttribute("IsDestroyed") ~= true
@@ -31461,7 +31464,7 @@ end
 function DamageService.CanAmaterasuDamage(attacker:Model,target:Model):boolean
  return canReach(attacker,target) and DamageService.CanAmaterasuSource(attacker) and DamageService.CanAct(target)
   and (not target:GetAttribute("ObitoPhysicalBody") or Teams.IsEnemy(attacker,target))
-  and not target:GetAttribute("ObitoPhase") and not target:GetAttribute("ObitoDimension")
+  and not target:GetAttribute("ObitoPhase")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
   and not StructureRules.isStructure(target:GetAttribute("EntityKind"))
   and not target:FindFirstChildOfClass("ForceField") and target:GetAttribute("IsDestroyed")~=true
@@ -49165,7 +49168,7 @@ function Service.Start()
 		return false
 	end,function(fighter)
 		local m=fighter.character
-		return not m:GetAttribute("ObitoPhase") and not m:GetAttribute("ObitoDimension")
+		return not m:GetAttribute("ObitoPhase")
 			and ((m:GetAttribute("ObitoChannelUntil") or 0) :: number)&lt;=clock()
 	end)
 	Damage.RegisterGlobalIncoming("ObitoBarrier",function(target,amount,kind)
@@ -49232,11 +49235,10 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local eye=source:GetAttribute("ObitoEye")==true
 	local phased=source:GetAttribute("ObitoPhase")==true
 	local away=source:GetAttribute("ObitoDimension")==true
-	local gate=D.gate(id,eye,phased,away,source:GetAttribute("ObitoMangekyo")==true)
+	local gate=D.gate(id,eye,phased,away,source:GetAttribute("ObitoMangekyo")==true,source:GetAttribute("ObitoRealm")~=nil)
 	if gate then return false,gate end
 	local s=session(player,source)
 	if s.fire then return false,"Busy" end
-	if source:GetAttribute("ObitoRealm") and not away and (id=="ObitoPhase" or id=="ObitoDimension" or id=="ObitoVortex") then return false,"Busy" end
 	if id=="RinneStatue" or id=="ReceiverStance" then
 		local ok,reason=Nagato.TryCast(player,id,now,value)
 		if ok then pose(source,"Seal") end
@@ -49259,7 +49261,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif typeof(value)=="Vector3" and (spell.target=="Point" or spell.target=="Either") then point=value
 	elseif typeof(value)=="Instance" and (value :: Instance):IsA("Model") and spell.target~="Point" then
 		target=value :: Model
-		if (id=="ObitoVortex" and (target==source or target:GetAttribute("ObitoRealm"))) or not attackable(target) or not Damage.CanAct(target) or target:GetAttribute("ObitoDimension") or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
+		if (id=="ObitoVortex" and (target==source or target:GetAttribute("ObitoRealm"))) or not attackable(target) or not Damage.CanAct(target) or (id~="ObitoTravel" and target:GetAttribute("ObitoRealm")~=source:GetAttribute("ObitoRealm")) or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
 		local ally=Teams.GetId(value)==Teams.GetId(source)
 		if spell.target=="Ally" then
 			if not ally then return false,"Target" end

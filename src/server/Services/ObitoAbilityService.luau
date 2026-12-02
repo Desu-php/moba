@@ -199,7 +199,7 @@ function Service.Start()
 		return false
 	end,function(fighter)
 		local m=fighter.character
-		return not m:GetAttribute("ObitoPhase") and not m:GetAttribute("ObitoDimension")
+		return not m:GetAttribute("ObitoPhase")
 			and ((m:GetAttribute("ObitoChannelUntil") or 0) :: number)<=clock()
 	end)
 	Damage.RegisterGlobalIncoming("ObitoBarrier",function(target,amount,kind)
@@ -266,11 +266,10 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local eye=source:GetAttribute("ObitoEye")==true
 	local phased=source:GetAttribute("ObitoPhase")==true
 	local away=source:GetAttribute("ObitoDimension")==true
-	local gate=D.gate(id,eye,phased,away,source:GetAttribute("ObitoMangekyo")==true)
+	local gate=D.gate(id,eye,phased,away,source:GetAttribute("ObitoMangekyo")==true,source:GetAttribute("ObitoRealm")~=nil)
 	if gate then return false,gate end
 	local s=session(player,source)
 	if s.fire then return false,"Busy" end
-	if source:GetAttribute("ObitoRealm") and not away and (id=="ObitoPhase" or id=="ObitoDimension" or id=="ObitoVortex") then return false,"Busy" end
 	if id=="RinneStatue" or id=="ReceiverStance" then
 		local ok,reason=Nagato.TryCast(player,id,now,value)
 		if ok then pose(source,"Seal") end
@@ -293,7 +292,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif typeof(value)=="Vector3" and (spell.target=="Point" or spell.target=="Either") then point=value
 	elseif typeof(value)=="Instance" and (value :: Instance):IsA("Model") and spell.target~="Point" then
 		target=value :: Model
-		if (id=="ObitoVortex" and (target==source or target:GetAttribute("ObitoRealm"))) or not attackable(target) or not Damage.CanAct(target) or target:GetAttribute("ObitoDimension") or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
+		if (id=="ObitoVortex" and (target==source or target:GetAttribute("ObitoRealm"))) or not attackable(target) or not Damage.CanAct(target) or (id~="ObitoTravel" and target:GetAttribute("ObitoRealm")~=source:GetAttribute("ObitoRealm")) or target:GetAttribute("ObitoPhase") or target:FindFirstChildOfClass("ForceField") then return false,"Target" end
 		local ally=Teams.GetId(value)==Teams.GetId(source)
 		if spell.target=="Ally" then
 			if not ally then return false,"Target" end
