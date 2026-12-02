@@ -3,6 +3,7 @@ local Debris=game:GetService("Debris")
 local Run=game:GetService("RunService")
 local Flame=require(script.Parent.StormFire)
 local Wood=require(script.Parent.ObitoWoodVisual)
+local ForestTrees=require(game.ReplicatedStorage.Shared.ForestTrees)
 local FX={}
 local function piece(parent:Folder,size:Vector3,position:Vector3,color:Color3,material:Enum.Material):Part
 	local p=Instance.new("Part")
@@ -24,16 +25,12 @@ function FX.play(m:any)
 	Debris:AddItem(folder,m.duration+.1)
 	local blue=Color3.fromRGB(88,154,255)
 	if id=="Tree" or id=="Flower" then
-		local trunk=piece(folder,Vector3.new(2,9,2),b+Vector3.yAxis*4.4,Color3.fromRGB(94,66,46),Enum.Material.Wood)
-		trunk.CFrame*=CFrame.Angles(.13,0,-.15)
-		for i=1,3 do
-			local angle=i*2.4+b.X
-			local crown=piece(folder,Vector3.new(6.2,4,5),b+Vector3.new(math.cos(angle)*2,7+i*.6,math.sin(angle)*2),Color3.fromRGB(68,102+i*8,64),Enum.Material.Grass)
-			crown.Shape=Enum.PartType.Ball
-		end
+		local seed=math.floor(b.X*7+b.Z*13)
+		local foot=CFrame.new(b)*CFrame.Angles(0,math.rad(seed%360),0)
+		local crown=ForestTrees.draw(folder,if seed%2==0 then "Forked" else "Leaning",foot,10.5,nil,false,(seed%17)/17)
 		if id=="Flower" then
 			for i=1,5 do local t=i*2*math.pi/5
-				local petal=piece(folder,Vector3.new(2,1.4,2),b+Vector3.new(math.cos(t)*1.2,10,math.sin(t)*1.2),Color3.fromRGB(205,127,127),Enum.Material.SmoothPlastic)
+				local petal=piece(folder,Vector3.new(2,1.4,2),crown+Vector3.new(math.cos(t)*1.2,0,math.sin(t)*1.2),Color3.fromRGB(205,127,127),Enum.Material.SmoothPlastic)
 				petal.Shape=Enum.PartType.Ball
 			end
 		end

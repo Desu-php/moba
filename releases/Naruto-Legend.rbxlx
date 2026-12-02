@@ -17665,6 +17665,7 @@ local Debris=game:GetService("Debris")
 local Run=game:GetService("RunService")
 local Flame=require(script.Parent.StormFire)
 local Wood=require(script.Parent.ObitoWoodVisual)
+local ForestTrees=require(game.ReplicatedStorage.Shared.ForestTrees)
 local FX={}
 local function piece(parent:Folder,size:Vector3,position:Vector3,color:Color3,material:Enum.Material):Part
 	local p=Instance.new("Part")
@@ -17686,16 +17687,12 @@ function FX.play(m:any)
 	Debris:AddItem(folder,m.duration+.1)
 	local blue=Color3.fromRGB(88,154,255)
 	if id=="Tree" or id=="Flower" then
-		local trunk=piece(folder,Vector3.new(2,9,2),b+Vector3.yAxis*4.4,Color3.fromRGB(94,66,46),Enum.Material.Wood)
-		trunk.CFrame*=CFrame.Angles(.13,0,-.15)
-		for i=1,3 do
-			local angle=i*2.4+b.X
-			local crown=piece(folder,Vector3.new(6.2,4,5),b+Vector3.new(math.cos(angle)*2,7+i*.6,math.sin(angle)*2),Color3.fromRGB(68,102+i*8,64),Enum.Material.Grass)
-			crown.Shape=Enum.PartType.Ball
-		end
+		local seed=math.floor(b.X*7+b.Z*13)
+		local foot=CFrame.new(b)*CFrame.Angles(0,math.rad(seed%360),0)
+		local crown=ForestTrees.draw(folder,if seed%2==0 then "Forked" else "Leaning",foot,10.5,nil,false,(seed%17)/17)
 		if id=="Flower" then
 			for i=1,5 do local t=i*2*math.pi/5
-				local petal=piece(folder,Vector3.new(2,1.4,2),b+Vector3.new(math.cos(t)*1.2,10,math.sin(t)*1.2),Color3.fromRGB(205,127,127),Enum.Material.SmoothPlastic)
+				local petal=piece(folder,Vector3.new(2,1.4,2),crown+Vector3.new(math.cos(t)*1.2,0,math.sin(t)*1.2),Color3.fromRGB(205,127,127),Enum.Material.SmoothPlastic)
 				petal.Shape=Enum.PartType.Ball
 			end
 		end
@@ -31660,11 +31657,12 @@ return Rules
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source">--!strict
 -- War-inspired MOBA layout, not a literal reconstruction of canonical geography.
-local Plan = { Version = 3, PartBudget = 1400, Width = 820, Depth = 620, LaneWidth = 28 }
+local Plan = { Version = 4, PartBudget = 1400, Width = 820, Depth = 620, LaneWidth = 28 }
 export type Point = { number }
 export type Piece = {
 	name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number,
 	yaw: number, palette: string, shape: string, material: string, solid: boolean, pitch: number?,
+	treeStyle: string?, treeHeight: number?,
 }
 Plan.Routes = {
 	Top = { {-330,-28}, {-300,-84}, {-276,-158}, {-230,-210}, {-156,-218}, {-86,-192}, {0,-204}, {86,-192}, {156,-218}, {230,-210}, {276,-158}, {300,-84}, {330,-28} },
@@ -31706,11 +31704,11 @@ function Plan.Build(): { Piece }
 	end
 	local function tree(id: string,x: number,z: number,index: number,inside: boolean?)
 		local h=20+index%4*3;local burnt=x&gt;40
-		add(id.."Trunk",x,1+h/2,z,3.8,h,3.8,if burnt then "Ash" else "Bark","Cylinder",nil,"Wood",inside)
-		if not burnt or index%3~=0 then
-			add(id.."Crown",x,h+1,z,18,12,17,if burnt then "DarkLeaf" else "Leaf","Ball",index*17,"Grass")
-			add(id.."CrownTip",x+2,h+7,z,12,9,12,if burnt then "DarkLeaf" else "LightLeaf","Ball",nil,"Grass")
-		else add(id.."BrokenBranch",x+3,h-3,z,11,2,2,"Ash",nil,32,"Wood") end
+		local seed=math.floor(x/7)+math.floor(z/11)+index*13
+		add(id,x,1+h/2,z,3.8,h,3.8,if burnt then "Ash" else "Bark","Cylinder",(seed*137.5)%360,"Wood",inside)
+		local treePiece=pieces[#pieces]
+		treePiece.treeStyle=if burnt and index%3==0 then "Bare" elseif seed%5==0 then "Cedar" elseif seed%2==0 then "Leaning" else "Forked"
+		treePiece.treeHeight=h+(if inside then 7 else 15)
 	end
 	for side=-1,1,2 do
 		for i=0,26 do tree("Forest"..side.."_"..i,-390+i*30,side*(327+i%2*14),i) end
@@ -31782,7 +31780,7 @@ function Plan.Build(): { Piece }
 		branch("DivineRootTip"..i,452+dx*42,5,dz*42,452+dx*65,1,dz*65,7,"Bone")
 		branch("DivineBranch"..i,452+dx*12,78+i%3*6,dz*12,452+dx*52,115+i%3*6,dz*52,10,"Bone")
 		branch("DivineTwig"..i,452+dx*52,115+i%3*6,dz*52,452+dx*68,128+i%3*6,dz*68,5,"Ash")
-		add("DivineCrown"..i,452+dx*55,129+i%3*6,dz*55,58,21,42,"DarkLeaf","Ball",-i*36,"Grass")
+		add("DivineCrown"..i,452+dx*55,129+i%3*6,dz*55,58,21,42,"DarkLeaf","Foliage",-i*36,"Grass")
 	end
 	add("DivineBud",460,150,5,27,37,27,"Enemy","Ball",nil,"Grass")
 	assert(#pieces&lt;=Plan.PartBudget,"Map scenery exceeds part budget")
@@ -32476,7 +32474,862 @@ return Avatar
 					<UniqueId name="UniqueId">40a14d68f398799f0b19ede5000004cb</UniqueId>
 				</Properties>
 			</Item>
-		</Item>
+		<Item class="Folder" referent="RBXABB3FC2E21E65C6B9513403BE281805A">
+        <Properties>
+          <string name="Name">ForestModels</string>
+        </Properties>
+        <Item class="Folder" referent="RBX96E8A141835D589BB6300556659CE9FF">
+          <Properties>
+            <string name="Name">Cedar</string>
+          </Properties>
+          <Item class="NumberValue" referent="RBX94E603F40BE15ED4B92F79430238A7E6">
+            <Properties>
+              <string name="Name">Radius</string>
+              <double name="Value">11.159739</double>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBX9AF5FC1794C65F2DAC5BE8DBF0AA1071">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>5.038836</X>
+                <Y>18.442862</Y>
+                <Z>-2.174703</Z>
+                <R00>-1</R00>
+                <R01>0</R01>
+                <R02>0</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>0</R20>
+                <R21>0</R21>
+                <R22>-1</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>8.207054</X>
+                <Y>4.111793</Y>
+                <Z>7.457038</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBXEFD86B7410CE54B68BD3B357FF7BF101">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.003628</X>
+                <Y>15.749548</Y>
+                <Z>-4.101151</Z>
+                <R00>-1</R00>
+                <R01>0</R01>
+                <R02>0</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>0</R20>
+                <R21>0</R21>
+                <R22>-1</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>8.207054</X>
+                <Y>4.111793</Y>
+                <Z>7.457038</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBXDD28AC809A7B535888EBD29CBEC7D377">
+            <Properties>
+              <string name="Name">Bark</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.302857</X>
+                <Y>12.957925</Y>
+                <Z>-0.288135</Z>
+                <R00>0</R00>
+                <R01>0</R01>
+                <R02>1</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>-1</R20>
+                <R21>0</R21>
+                <R22>0</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>15.021574</X>
+                <Y>46.059975</Y>
+                <Z>12.303198</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://7028377169</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>8.451956</X>
+                <Y>25.91585</Y>
+                <Z>6.922448</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBX87ACA1A40DAA5D6A899D76E9F8311A24">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.326354</X>
+                <Y>24.105867</Y>
+                <Z>-0.157826</Z>
+                <R00>-1</R00>
+                <R01>0</R01>
+                <R02>0</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>0</R20>
+                <R21>0</R21>
+                <R22>-1</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>14.307915</X>
+                <Y>7.168368</Y>
+                <Z>13.000361</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBX8AC9E6A3D8B95E9E98DE65EFD4D56B3D">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.003628</X>
+                <Y>25.86365</Y>
+                <Z>0.002966</Z>
+                <R00>0</R00>
+                <R01>0</R01>
+                <R02>1</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>-1</R20>
+                <R21>0</R21>
+                <R22>0</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>16.51214</X>
+                <Y>8.2727</Y>
+                <Z>15.003152</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBXACDAAEB0B6655DCFA5CE73C6F0F70E82">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>-4.637095</X>
+                <Y>18.442862</Y>
+                <Z>2.911689</Z>
+                <R00>-1</R00>
+                <R01>0</R01>
+                <R02>0</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>0</R20>
+                <R21>0</R21>
+                <R22>-1</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>8.207054</X>
+                <Y>4.111793</Y>
+                <Z>7.457038</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBX015D4F3FC2E2573DBDF6603818CFC359">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.003628</X>
+                <Y>8.124278</Y>
+                <Z>4.335188</Z>
+                <R00>0</R00>
+                <R01>0</R01>
+                <R02>1</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>-1</R20>
+                <R21>0</R21>
+                <R22>0</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>8.207054</X>
+                <Y>4.111793</Y>
+                <Z>7.457038</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBXF5F29B38A77058C2A692B06569E0129A">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.003628</X>
+                <Y>14.980138</Y>
+                <Z>4.335188</Z>
+                <R00>0</R00>
+                <R01>0</R01>
+                <R02>1</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>-1</R20>
+                <R21>0</R21>
+                <R22>0</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>8.207054</X>
+                <Y>4.111793</Y>
+                <Z>7.457038</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBXEC869072AA595709BF6FEE61EE35E2DB">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.003501</X>
+                <Y>7.285013</Y>
+                <Z>-4.244669</Z>
+                <R00>1</R00>
+                <R01>0</R01>
+                <R02>0</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>0</R20>
+                <R21>0</R21>
+                <R22>1</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>8.207054</X>
+                <Y>4.111793</Y>
+                <Z>7.457038</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX4660323B7FCC54F9A958332CDA3CF91D">
+          <Properties>
+            <string name="Name">Leaning</string>
+          </Properties>
+          <Item class="NumberValue" referent="RBXD5EAFB7093005B30957B3E357941C7BB">
+            <Properties>
+              <string name="Name">Radius</string>
+              <double name="Value">17.446855</double>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBX24DF629E9D735FA1AB960E0BD826540C">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.66143</X>
+                <Y>23.844341</Y>
+                <Z>-0.541451</Z>
+                <R00>0</R00>
+                <R01>0</R01>
+                <R02>-1</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>1</R20>
+                <R21>0</R21>
+                <R22>0</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>24.573137</X>
+                <Y>12.311317</Y>
+                <Z>22.32748</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBX1225E0088DCB5FD8ABE876B3189ECB7E">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.181819</X>
+                <Y>21.228283</Y>
+                <Z>-0.301858</Z>
+                <R00>1</R00>
+                <R01>0</R01>
+                <R02>0</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>0</R20>
+                <R21>0</R21>
+                <R22>1</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>21.29284</X>
+                <Y>10.667865</Y>
+                <Z>19.346956</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBXC8D80B4AB85B508ABADDDB9A5D978A60">
+            <Properties>
+              <string name="Name">Bark</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0</X>
+                <Y>11.276947</Y>
+                <Z>-3.927187</Z>
+                <R00>0</R00>
+                <R01>0</R01>
+                <R02>-1</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>1</R20>
+                <R21>0</R21>
+                <R22>0</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>9.388348</X>
+                <Y>19.507858</Y>
+                <Z>2.585577</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://7028377349</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>10.854282</X>
+                <Y>22.553894</Y>
+                <Z>2.989299</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBX0C18EB5D657351C99AD6AD05788A38F3">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.522941</X>
+                <Y>16.13072</Y>
+                <Z>-9.250056</Z>
+                <R00>0</R00>
+                <R01>0</R01>
+                <R02>-1</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>1</R20>
+                <R21>0</R21>
+                <R22>0</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>12.353289</X>
+                <Y>6.189087</Y>
+                <Z>11.224364</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBXEE2E09D7F4505C1EA5A7FC0030FC6C1C">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.661429</X>
+                <Y>17.64846</Y>
+                <Z>-8.971381</Z>
+                <R00>-1</R00>
+                <R01>0</R01>
+                <R02>0</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>0</R20>
+                <R21>0</R21>
+                <R22>-1</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>14.256394</X>
+                <Y>7.142555</Y>
+                <Z>12.95355</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXFDED997F0D5C5A54A7EC3126272991EC">
+          <Properties>
+            <string name="Name">Forked</string>
+          </Properties>
+          <Item class="NumberValue" referent="RBXD5FBF08BFBF75F3FB6BFE25A8074D11D">
+            <Properties>
+              <string name="Name">Radius</string>
+              <double name="Value">18.279553</double>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBXCCDF857A988450F7B932ABA82CB1A845">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.066712</X>
+                <Y>22.612087</Y>
+                <Z>3.063412</Z>
+                <R00>0</R00>
+                <R01>0</R01>
+                <R02>-1</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>1</R20>
+                <R21>0</R21>
+                <R22>0</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>21.793915</X>
+                <Y>10.918908</Y>
+                <Z>19.802244</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBX9F11741AB7A65315A17E700EFCD4AAB2">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>-0.359389</X>
+                <Y>20.29153</Y>
+                <Z>3.274432</Z>
+                <R00>1</R00>
+                <R01>0</R01>
+                <R02>0</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>0</R20>
+                <R21>0</R21>
+                <R22>1</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>18.884619</X>
+                <Y>9.461329</Y>
+                <Z>17.158815</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBXB3AD468D56F453FBA200213D6AEDBFE1">
+            <Properties>
+              <string name="Name">Bark</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>0.031287</X>
+                <Y>11.886997</Y>
+                <Z>-0.574126</Z>
+                <R00>0</R00>
+                <R01>0</R01>
+                <R02>-1</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>1</R20>
+                <R21>0</R21>
+                <R22>0</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>10.206844</X>
+                <Y>17.939064</Y>
+                <Z>2.631922</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://7028377438</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>13.526764</X>
+                <Y>23.773994</Y>
+                <Z>3.487991</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBXD40C095678885CDF9936FDCAD46E9563">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>-0.749051</X>
+                <Y>22.220053</Y>
+                <Z>-3.585673</Z>
+                <R00>0</R00>
+                <R01>0</R01>
+                <R02>1</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>-1</R20>
+                <R21>0</R21>
+                <R22>0</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>18.884619</X>
+                <Y>9.461329</Y>
+                <Z>17.158815</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBX8CDAFB6B41845B05A6D6110C83610AE7">
+            <Properties>
+              <string name="Name">Leaves</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>-0.960582</X>
+                <Y>24.540546</Y>
+                <Z>-4.010772</Z>
+                <R00>1</R00>
+                <R01>0</R01>
+                <R02>0</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>0</R20>
+                <R21>0</R21>
+                <R22>1</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>50</X>
+                <Y>24.568686</Y>
+                <Z>40.337425</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://5444244048</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>21.793915</X>
+                <Y>10.918908</Y>
+                <Z>19.802244</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX184F47D19B6451AF9D33FD0BF5A0A360">
+          <Properties>
+            <string name="Name">Bare</string>
+          </Properties>
+          <Item class="NumberValue" referent="RBX00D2E11C8A7757EDADB23ED58F6006E2">
+            <Properties>
+              <string name="Name">Radius</string>
+              <double name="Value">15.712031</double>
+            </Properties>
+          </Item>
+          <Item class="MeshPart" referent="RBXB1A5A2584AD7534FB6D6B9CE8F5AB615">
+            <Properties>
+              <string name="Name">Bark</string>
+              <bool name="Anchored">true</bool>
+              <CoordinateFrame name="CFrame">
+                <X>-0.527668</X>
+                <Y>15</Y>
+                <Z>1.237675</Z>
+                <R00>0</R00>
+                <R01>0</R01>
+                <R02>-1</R02>
+                <R10>0</R10>
+                <R11>1</R11>
+                <R12>0</R12>
+                <R20>1</R20>
+                <R21>0</R21>
+                <R22>0</R22>
+              </CoordinateFrame>
+              <bool name="CanCollide">false</bool>
+              <bool name="CanQuery">false</bool>
+              <bool name="CanTouch">false</bool>
+              <bool name="CastShadow">false</bool>
+              <bool name="DoubleSided">false</bool>
+              <Vector3 name="InitialSize">
+                <X>10.759459</X>
+                <Y>16.299908</Y>
+                <Z>11.467908</Z>
+              </Vector3>
+              <Content name="MeshContent">
+                <uri>rbxassetid://14852728425</uri>
+              </Content>
+              <Vector3 name="size">
+                <X>19.802797</X>
+                <Y>30</Y>
+                <Z>21.106697</Z>
+              </Vector3>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+      
+<Item class="ModuleScript" referent="RBX93EE504FFFC156D3AB6848D9CBC09882">
+        <Properties>
+          <string name="Name">ForestTrees</string>
+          <string name="Source">--!strict
+-- Naruto Trees by XXKinqAnthonyXX (11944077324), Bare Tree by JamieReyers (14988420420).
+-- Templates contain only the original mesh geometry, with the trunk foot at the local origin.
+local treeModels = script.Parent:WaitForChild("ForestModels")
+local ForestTrees = {}
+function ForestTrees.crown(parent: Instance, name: string, frame: CFrame, size: Vector3, color: Color3)
+	local mesh = (treeModels:WaitForChild("Cedar"):WaitForChild("Leaves") :: MeshPart):Clone()
+	mesh.Name=name
+	mesh.CFrame,mesh.Size,mesh.Color,mesh.Material=frame,size,color,Enum.Material.SmoothPlastic
+	mesh.Parent=parent
+end
+function ForestTrees.draw(parent: Instance, style: string, foot: CFrame, height: number, maxRadius: number?, ash: boolean, shade: number): Vector3
+	local template = treeModels:FindFirstChild(style) :: Folder
+	local scale = height/30
+	if maxRadius then scale=math.min(scale,maxRadius/(template:FindFirstChild("Radius") :: NumberValue).Value) end
+	local crown=foot.Position
+	for _,original in template:GetChildren() do
+		if not original:IsA("MeshPart") then continue end
+		local mesh = original:Clone()
+		mesh.Size = original.Size*scale
+		mesh.CFrame = foot*CFrame.new(original.Position*scale)*original.CFrame.Rotation
+		if mesh.Name=="Leaves" then
+			local light = math.clamp((original.Position.Y-7)/24 + shade*.18,0,1)
+			mesh.Color = if ash then Color3.fromRGB(46,63,55):Lerp(Color3.fromRGB(83,104,73),light)
+				else Color3.fromRGB(45,86,58):Lerp(Color3.fromRGB(109,151,71),light)
+			mesh.Material = Enum.Material.SmoothPlastic
+		else
+			mesh.Color = if ash then Color3.fromRGB(80,71,66) else Color3.fromRGB(99,73,52)
+			mesh.Material = Enum.Material.Wood
+		end
+		mesh.Parent = parent
+		if mesh.Name=="Leaves" then
+			local top=mesh.Position+Vector3.yAxis*mesh.Size.Y*.45
+			if top.Y&gt;crown.Y then crown=top end
+		end
+	end
+	return crown
+end
+return ForestTrees
+</string>
+        </Properties>
+      </Item>
+      </Item>
 	</Item>
 	<Item class="ServerScriptService" referent="238">
 		<Properties>
@@ -36730,7 +37583,7 @@ return MapBuilder
 				<Item class="ModuleScript" referent="272">
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
-						<ProtectedString name="Source"><![CDATA[--!strict
+						<ProtectedString name="Source">--!strict
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.MapConfig)
 local Plan = require(Shared.Game.MapSceneryPlan)
@@ -36743,23 +37596,37 @@ local palette = {
 	Enemy = Color3.fromRGB(148, 43, 52), Bone = Color3.fromRGB(163, 167, 144), Water = Color3.fromRGB(64, 131, 143),
 	SandRock = Color3.fromRGB(153, 132, 103), Scorch = Color3.fromRGB(71, 65, 58), Canvas = Color3.fromRGB(194, 182, 135),
 }
--- Generated trees have a trunk and a small set of separately authored parts.
-local felled: {[BasePart]: Instance} = {}
+local ForestTrees = require(Shared.ForestTrees)
+local felled: {[Model]: Instance} = {}
+local function plant(parent: Folder, piece: Plan.Piece, style: string)
+	local tree = Instance.new("Model")
+	tree.Name = piece.name
+	local foot = CFrame.new(Config.Origin + Vector3.new(piece.x,piece.y-piece.sy/2,piece.z))*CFrame.Angles(0,math.rad(piece.yaw),0)
+	local trunk = Instance.new("Part")
+	trunk.Name = "Trunk"
+	trunk.Shape = Enum.PartType.Cylinder
+	trunk.Size = Vector3.new(piece.sy,piece.sx,piece.sz)
+	trunk.CFrame = foot*CFrame.new(0,piece.sy/2,0)*CFrame.Angles(0,0,math.pi/2)
+	trunk.Anchored, trunk.CanCollide, trunk.CanQuery, trunk.CanTouch = true, piece.solid, piece.solid, false
+	trunk.Transparency, trunk.CastShadow = 1, false
+	trunk.Parent = tree
+	tree.PrimaryPart = trunk
+	ForestTrees.draw(tree,style,foot,piece.treeHeight :: number,if piece.solid then 13 else nil,piece.palette=="Ash",(piece.yaw%31)/31)
+	tree.Parent = parent
+end
 function MapScenery.FellTrees(center: Vector3, radius: number, square: boolean)
 	local map = workspace:FindFirstChild("Map")
 	local scenery = if map then map:FindFirstChild("ShinobiScenery") else nil
 	if not scenery or not scenery:GetAttribute("GeneratedScenery") then return end
-	for _, trunk in scenery:GetChildren() do
-		if not trunk:IsA("BasePart") then continue end
-		local id = trunk.Name:match("^(Forest%-?%d+_%-?%d+)Trunk$") or trunk.Name:match("^(Jungle%-?%d+_%-?%d+)Trunk$")
-		if not id then continue end
+	for _, tree in scenery:GetChildren() do
+		if not tree:IsA("Model") then continue end
+		local trunk=tree.PrimaryPart
+		if not trunk or trunk.Name~="Trunk" then continue end
 		local offset = trunk.Position-center
 		local distance = if square then math.max(math.abs(offset.X), math.abs(offset.Z)) else Vector2.new(offset.X,offset.Z).Magnitude
-		if distance > radius then continue end
-		for _,suffix in {"Trunk","Crown","CrownTip","BrokenBranch"} do
-			local part = scenery:FindFirstChild(id..suffix)
-			if part and part:IsA("BasePart") then felled[part]=scenery;part.Parent=nil end
-		end
+		if distance &gt; radius then continue end
+		felled[tree]=scenery
+		tree.Parent=nil
 	end
 end
 function MapScenery.RestoreTrees()
@@ -36780,6 +37647,12 @@ function MapScenery.Ensure(map: Folder)
 	root:SetAttribute("SceneryVersion", Plan.Version)
 	local ok, failure = pcall(function()
 		for _, piece in Plan.Build() do
+			if piece.treeStyle then plant(root,piece,piece.treeStyle);continue end
+			local frame = CFrame.new(Config.Origin + Vector3.new(piece.x,piece.y,piece.z))*CFrame.Angles(0,math.rad(piece.yaw),0)
+			if piece.shape=="Foliage" then
+				ForestTrees.crown(root,piece.name,frame,Vector3.new(piece.sx,piece.sy,piece.sz),palette.DarkLeaf)
+				continue
+			end
 			local item = Instance.new("Part")
 			item.Name = piece.name
 			item.Anchored = true
@@ -36788,7 +37661,7 @@ function MapScenery.Ensure(map: Folder)
 			item.CanQuery = piece.solid
 			item.CastShadow = false -- Canopies cannot darken combat or hide targeting telegraphs.
 			item.Size = Vector3.new(piece.sx, piece.sy, piece.sz)
-			item.CFrame = CFrame.new(Config.Origin + Vector3.new(piece.x, piece.y, piece.z)) * CFrame.Angles(0, math.rad(piece.yaw), 0)
+			item.CFrame = frame
 			if piece.pitch then item.CFrame*=CFrame.Angles(math.rad(piece.pitch),0,0) end
 			item.Color = (palette :: { [string]: Color3 })[piece.palette]
 			item.Material = (Enum.Material :: any)[piece.material]
@@ -36822,7 +37695,10 @@ function MapScenery.Ensure(map: Folder)
 		sign("TopSign"..side,Vector3.new(side*320,5,-52),"ВЕРХНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))
 		sign("BottomSign"..side,Vector3.new(side*320,5,52),"НИЖНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))
 	end
-	root:SetAttribute("PartCount", #root:GetChildren())
+	local count=0
+	for _,item in root:GetDescendants() do if item:IsA("BasePart") then count+=1 end end
+	assert(count&lt;=Plan.PartBudget,"Forest exceeds the scenery part budget")
+	root:SetAttribute("PartCount",count)
 	if old then old:Destroy() end
 	root.Parent = map
 	local lighting=game:GetService("Lighting")
@@ -36832,7 +37708,7 @@ function MapScenery.Ensure(map: Folder)
 	lighting.FogColor=Color3.fromRGB(184,201,199);lighting.FogStart=650;lighting.FogEnd=1800
 end
 return MapScenery
-]]></ProtectedString>
+</ProtectedString>
 						<string name="ScriptGuid">{A00E7C18-3F77-4254-9F8B-90441199A6C6}</string>
 						<BinaryString name="AttributesSerialize" />
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>

@@ -1,10 +1,11 @@
 --!strict
 -- War-inspired MOBA layout, not a literal reconstruction of canonical geography.
-local Plan = { Version = 3, PartBudget = 1400, Width = 820, Depth = 620, LaneWidth = 28 }
+local Plan = { Version = 4, PartBudget = 1400, Width = 820, Depth = 620, LaneWidth = 28 }
 export type Point = { number }
 export type Piece = {
 	name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number,
 	yaw: number, palette: string, shape: string, material: string, solid: boolean, pitch: number?,
+	treeStyle: string?, treeHeight: number?,
 }
 Plan.Routes = {
 	Top = { {-330,-28}, {-300,-84}, {-276,-158}, {-230,-210}, {-156,-218}, {-86,-192}, {0,-204}, {86,-192}, {156,-218}, {230,-210}, {276,-158}, {300,-84}, {330,-28} },
@@ -46,11 +47,11 @@ function Plan.Build(): { Piece }
 	end
 	local function tree(id: string,x: number,z: number,index: number,inside: boolean?)
 		local h=20+index%4*3;local burnt=x>40
-		add(id.."Trunk",x,1+h/2,z,3.8,h,3.8,if burnt then "Ash" else "Bark","Cylinder",nil,"Wood",inside)
-		if not burnt or index%3~=0 then
-			add(id.."Crown",x,h+1,z,18,12,17,if burnt then "DarkLeaf" else "Leaf","Ball",index*17,"Grass")
-			add(id.."CrownTip",x+2,h+7,z,12,9,12,if burnt then "DarkLeaf" else "LightLeaf","Ball",nil,"Grass")
-		else add(id.."BrokenBranch",x+3,h-3,z,11,2,2,"Ash",nil,32,"Wood") end
+		local seed=math.floor(x/7)+math.floor(z/11)+index*13
+		add(id,x,1+h/2,z,3.8,h,3.8,if burnt then "Ash" else "Bark","Cylinder",(seed*137.5)%360,"Wood",inside)
+		local treePiece=pieces[#pieces]
+		treePiece.treeStyle=if burnt and index%3==0 then "Bare" elseif seed%5==0 then "Cedar" elseif seed%2==0 then "Leaning" else "Forked"
+		treePiece.treeHeight=h+(if inside then 7 else 15)
 	end
 	for side=-1,1,2 do
 		for i=0,26 do tree("Forest"..side.."_"..i,-390+i*30,side*(327+i%2*14),i) end
@@ -122,7 +123,7 @@ function Plan.Build(): { Piece }
 		branch("DivineRootTip"..i,452+dx*42,5,dz*42,452+dx*65,1,dz*65,7,"Bone")
 		branch("DivineBranch"..i,452+dx*12,78+i%3*6,dz*12,452+dx*52,115+i%3*6,dz*52,10,"Bone")
 		branch("DivineTwig"..i,452+dx*52,115+i%3*6,dz*52,452+dx*68,128+i%3*6,dz*68,5,"Ash")
-		add("DivineCrown"..i,452+dx*55,129+i%3*6,dz*55,58,21,42,"DarkLeaf","Ball",-i*36,"Grass")
+		add("DivineCrown"..i,452+dx*55,129+i%3*6,dz*55,58,21,42,"DarkLeaf","Foliage",-i*36,"Grass")
 	end
 	add("DivineBud",460,150,5,27,37,27,"Enemy","Ball",nil,"Grass")
 	assert(#pieces<=Plan.PartBudget,"Map scenery exceeds part budget")

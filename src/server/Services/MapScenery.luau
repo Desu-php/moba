@@ -11,23 +11,37 @@ local palette = {
 	Enemy = Color3.fromRGB(148, 43, 52), Bone = Color3.fromRGB(163, 167, 144), Water = Color3.fromRGB(64, 131, 143),
 	SandRock = Color3.fromRGB(153, 132, 103), Scorch = Color3.fromRGB(71, 65, 58), Canvas = Color3.fromRGB(194, 182, 135),
 }
--- Generated trees have a trunk and a small set of separately authored parts.
-local felled: {[BasePart]: Instance} = {}
+local ForestTrees = require(Shared.ForestTrees)
+local felled: {[Model]: Instance} = {}
+local function plant(parent: Folder, piece: Plan.Piece, style: string)
+	local tree = Instance.new("Model")
+	tree.Name = piece.name
+	local foot = CFrame.new(Config.Origin + Vector3.new(piece.x,piece.y-piece.sy/2,piece.z))*CFrame.Angles(0,math.rad(piece.yaw),0)
+	local trunk = Instance.new("Part")
+	trunk.Name = "Trunk"
+	trunk.Shape = Enum.PartType.Cylinder
+	trunk.Size = Vector3.new(piece.sy,piece.sx,piece.sz)
+	trunk.CFrame = foot*CFrame.new(0,piece.sy/2,0)*CFrame.Angles(0,0,math.pi/2)
+	trunk.Anchored, trunk.CanCollide, trunk.CanQuery, trunk.CanTouch = true, piece.solid, piece.solid, false
+	trunk.Transparency, trunk.CastShadow = 1, false
+	trunk.Parent = tree
+	tree.PrimaryPart = trunk
+	ForestTrees.draw(tree,style,foot,piece.treeHeight :: number,if piece.solid then 13 else nil,piece.palette=="Ash",(piece.yaw%31)/31)
+	tree.Parent = parent
+end
 function MapScenery.FellTrees(center: Vector3, radius: number, square: boolean)
 	local map = workspace:FindFirstChild("Map")
 	local scenery = if map then map:FindFirstChild("ShinobiScenery") else nil
 	if not scenery or not scenery:GetAttribute("GeneratedScenery") then return end
-	for _, trunk in scenery:GetChildren() do
-		if not trunk:IsA("BasePart") then continue end
-		local id = trunk.Name:match("^(Forest%-?%d+_%-?%d+)Trunk$") or trunk.Name:match("^(Jungle%-?%d+_%-?%d+)Trunk$")
-		if not id then continue end
+	for _, tree in scenery:GetChildren() do
+		if not tree:IsA("Model") then continue end
+		local trunk=tree.PrimaryPart
+		if not trunk or trunk.Name~="Trunk" then continue end
 		local offset = trunk.Position-center
 		local distance = if square then math.max(math.abs(offset.X), math.abs(offset.Z)) else Vector2.new(offset.X,offset.Z).Magnitude
 		if distance > radius then continue end
-		for _,suffix in {"Trunk","Crown","CrownTip","BrokenBranch"} do
-			local part = scenery:FindFirstChild(id..suffix)
-			if part and part:IsA("BasePart") then felled[part]=scenery;part.Parent=nil end
-		end
+		felled[tree]=scenery
+		tree.Parent=nil
 	end
 end
 function MapScenery.RestoreTrees()
@@ -48,6 +62,12 @@ function MapScenery.Ensure(map: Folder)
 	root:SetAttribute("SceneryVersion", Plan.Version)
 	local ok, failure = pcall(function()
 		for _, piece in Plan.Build() do
+			if piece.treeStyle then plant(root,piece,piece.treeStyle);continue end
+			local frame = CFrame.new(Config.Origin + Vector3.new(piece.x,piece.y,piece.z))*CFrame.Angles(0,math.rad(piece.yaw),0)
+			if piece.shape=="Foliage" then
+				ForestTrees.crown(root,piece.name,frame,Vector3.new(piece.sx,piece.sy,piece.sz),palette.DarkLeaf)
+				continue
+			end
 			local item = Instance.new("Part")
 			item.Name = piece.name
 			item.Anchored = true
@@ -56,7 +76,7 @@ function MapScenery.Ensure(map: Folder)
 			item.CanQuery = piece.solid
 			item.CastShadow = false -- Canopies cannot darken combat or hide targeting telegraphs.
 			item.Size = Vector3.new(piece.sx, piece.sy, piece.sz)
-			item.CFrame = CFrame.new(Config.Origin + Vector3.new(piece.x, piece.y, piece.z)) * CFrame.Angles(0, math.rad(piece.yaw), 0)
+			item.CFrame = frame
 			if piece.pitch then item.CFrame*=CFrame.Angles(math.rad(piece.pitch),0,0) end
 			item.Color = (palette :: { [string]: Color3 })[piece.palette]
 			item.Material = (Enum.Material :: any)[piece.material]
@@ -90,7 +110,10 @@ function MapScenery.Ensure(map: Folder)
 		sign("TopSign"..side,Vector3.new(side*320,5,-52),"ВЕРХНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))
 		sign("BottomSign"..side,Vector3.new(side*320,5,52),"НИЖНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))
 	end
-	root:SetAttribute("PartCount", #root:GetChildren())
+	local count=0
+	for _,item in root:GetDescendants() do if item:IsA("BasePart") then count+=1 end end
+	assert(count<=Plan.PartBudget,"Forest exceeds the scenery part budget")
+	root:SetAttribute("PartCount",count)
 	if old then old:Destroy() end
 	root.Parent = map
 	local lighting=game:GetService("Lighting")
