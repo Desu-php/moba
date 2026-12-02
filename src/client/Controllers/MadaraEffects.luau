@@ -55,15 +55,80 @@ function FX.play(m:any)
 		local warning=piece(folder,Vector3.new(.14,150,150),b+Vector3.yAxis*.18,Color3.fromRGB(211,106,65),Enum.Material.Neon)
 		warning.Shape=Enum.PartType.Cylinder;warning.Transparency=.88;warning.CFrame*=CFrame.Angles(0,0,math.pi/2)
 		update=function(age:number,t:number) rock.CFrame=CFrame.new(a:Lerp(b,t*t))*CFrame.Angles(age*.8,age*.6,0) end
-	elseif id=="FlameShot" or id=="Magatama" or id=="Wave" then
-		local p=piece(folder,if id=="Wave" then Vector3.new(16,1.5,3) else Vector3.new(2.2,2.2,3.5),a,if id=="FlameShot" then Color3.fromRGB(255,125,45) else blue,Enum.Material.Neon)
+	elseif id=="FlameShot" then
+		local p=piece(folder,Vector3.new(2.2,2.2,3.5),a,Color3.fromRGB(255,125,45),Enum.Material.Neon)
 		p.Shape=Enum.PartType.Ball
-		if id=="FlameShot" then local fire=Instance.new("Fire");fire.Size=4;fire.Heat=2;fire.Parent=p end
-		update=function(age:number,t:number) local pos=a:Lerp(b,t);p.CFrame=CFrame.lookAt(pos,pos+(b-a).Unit)*CFrame.Angles(0,0,if id=="Magatama" then age*12 else 0) end
-	else
-		local p=piece(folder,Vector3.one*2,b,Color3.fromRGB(111,76,143),Enum.Material.ForceField);p.Shape=Enum.PartType.Ball
-		update=function(_:number,t:number) p.Size=if id=="Bind" then Vector3.new(4,6,4) else Vector3.one*(4+60*t);p.Transparency=.35+.65*t end
-	end
+		local fire=Instance.new("Fire");fire.Size=4;fire.Heat=2;fire.Parent=p
+		update=function(_:number,t:number) local pos=a:Lerp(b,t);p.CFrame=CFrame.lookAt(pos,pos+(b-a).Unit) end
+	elseif id=="Wave" or id=="FanReturn" then
+		local wind=id=="FanReturn"
+		local strips={}
+		for i=-3,3 do
+			local p=piece(folder,Vector3.new(if wind then 1.35 else 2.45,.14,.65),a,
+				if wind then Color3.fromRGB(222,239,225) else blue,Enum.Material.Neon)
+			table.insert(strips,p)
+		end
+		update=function(_:number,t:number)
+			local frame=CFrame.lookAlong(a:Lerp(b,t),(b-a).Unit)
+			for i,p in strips do
+				local k=i-4
+				p.CFrame=frame*CFrame.new(k*(if wind then 1.2 else 2.2),.18*k,k*k*.21)*CFrame.Angles(0,-k*.17,0)
+				p.Transparency=.1+.8*t
+			end
+		end
+	elseif id=="Magatama" then
+		local beads={}
+		for i=1,3 do
+			local head=piece(folder,Vector3.new(.9,.9,.45),a,blue,Enum.Material.Neon)
+			head.Shape=Enum.PartType.Ball
+			local tail=piece(folder,Vector3.new(.36,.75,.24),a,Color3.fromRGB(185,225,255),Enum.Material.Neon)
+			tail.Shape=Enum.PartType.Ball
+			table.insert(beads,{head,tail})
+		end
+		update=function(age:number,t:number)
+			local frame=CFrame.lookAlong(a:Lerp(b,t),(b-a).Unit)*CFrame.Angles(0,0,age*10)
+			for i,pair in beads do
+				local arc=frame*CFrame.Angles(0,0,i*math.pi*2/3)*CFrame.new(0,1,0)
+				pair[1].CFrame=arc;pair[2].CFrame=arc*CFrame.new(.45,-.15,0)*CFrame.Angles(0,0,.85)
+			end
+		end
+	elseif id=="Bind" or id=="Limbo" then
+		local rig=m.character:FindFirstChild("HeroAppearance")
+		local root=m.character:FindFirstChild("HumanoidRootPart")
+		if not rig or not root then folder:Destroy();return end
+		local shadows:{{part:BasePart,pose:CFrame,index:number}}={}
+		for _,bone in rig:GetChildren() do
+			if not bone:IsA("BasePart") then continue end
+			local surface=bone:FindFirstChildWhichIsA("MeshPart")
+			local pose=root.CFrame:ToObjectSpace(if surface then surface.CFrame else bone.CFrame)
+			for i=1,if id=="Bind" then 1 else 3 do
+				local part:BasePart
+				if surface then
+					part=surface:Clone()
+					part:ClearAllChildren()
+				else
+					local limb=Instance.new("Part")
+					limb.Shape=Enum.PartType.Ball
+					limb.Size=bone.Size
+					part=limb
+				end
+				part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
+				part.LocalTransparencyModifier=0;part.Transparency=.54;part.CastShadow=false
+				part.Color=Color3.fromRGB(90,100,120)
+				part.Parent=folder
+				table.insert(shadows,{part=part,pose=pose,index=i})
+			end
+		end
+		update=function(_:number,t:number)
+			local target=if m.victim and m.victim.Parent then m.victim:GetPivot().Position else b
+			for _,shadow in shadows do
+				local angle=shadow.index*2*math.pi/3
+				local offset=Vector3.new(math.cos(angle),0,math.sin(angle))*(if id=="Bind" then 1.8 else 1+9*(1-t))
+				shadow.part.CFrame=CFrame.lookAt(target+offset,target)*shadow.pose
+				shadow.part.Transparency=.48+.49*t^4
+			end
+		end
+	else folder:Destroy();return end
 	local connection=Run.PreRender:Connect(function()
 		local age=math.max(0,workspace:GetServerTimeNow()-m.at)
 		if age>=m.duration or not m.character.Parent or m.character:GetAttribute("LifeId")~=m.life then folder:Destroy();return end

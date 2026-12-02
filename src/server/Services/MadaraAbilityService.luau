@@ -34,8 +34,9 @@ local function setForm(s:any,form:number,agi:number)
 	if form==0 then Stats.SetLayer(model,"MadaraForm",nil);return end
 	local folder=Instance.new("Folder");folder.Name="MadaraAvatar"
 	local body=model:FindFirstChild("HumanoidRootPart") :: BasePart
-	Appearance.attach(if form==1 then script.Parent:WaitForChild("MadaraRibs") else script.Parent:WaitForChild("MadaraSusanoo"),
-		folder,body,CFrame.new(0,if form==3 then 5.8 elseif form==2 then 2.4 else .5,0),if form==3 then 1.5 else 1,.42)
+	local asset=if form==1 then "MadaraRibs" elseif form==2 then "MadaraSusanoo" else "MadaraPerfect"
+	Appearance.attach(script.Parent:WaitForChild(asset),folder,body,
+		CFrame.new(0,if form==3 then 7.95 elseif form==2 then 3.7 else .55,0),1,if form==1 then .23 else .29)
 	folder.Parent=model
 	Stats.SetLayer(model,"MadaraForm",{health=if form==3 then 700 else 0,armor=if form==3 then 90 else 0,
 		attack=if form==3 then 300 elseif form==2 then .5*agi else .2*agi,speed=if form==3 then 30/16 else 0})
@@ -101,6 +102,7 @@ function Service.Start()
 			local a=model:GetPivot().Position
 			local delta=(attacker:GetPivot().Position-a)*Vector3.new(1,0,1)
 			local center=a+(if delta.Magnitude>.01 then delta.Unit else model:GetPivot().LookVector)*15.625
+			Service.Visual:Fire({kind="Madara",id="FanReturn",character=model,origin=a,position=center,duration=.42,at=clock(),life=s.life})
 			local reflected=amount
 			task.defer(function()
 				if not valid(s) then return end
@@ -209,7 +211,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		pool.pool.mana-=amount;pool.nextPublish=0;return true
 	end
 	local function emit(effect:string,from:Vector3,to:Vector3,duration:number)
-		Service.Visual:Fire({kind="Madara",id=effect,character=model,origin=from,position=to,duration=duration,at=clock(),life=s.life})
+		Service.Visual:Fire({kind="Madara",id=effect,character=model,victim=victim,origin=from,position=to,duration=duration,at=clock(),life=s.life})
 	end
 	spend(cost)
 	local cd=if id=="GunbaiGuard" then 110-10*rank else spell.cd
@@ -223,12 +225,14 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="GunbaiGuard" or id=="UchihaReturn" then
 		remove(model,"MadaraGuard")
 		local guard=Instance.new("Folder");guard.Name="MadaraGuard"
-		Appearance.attach(script.Parent:WaitForChild("MadaraGunbai"),guard,f.root,CFrame.new(.1,.5,-1.5)*CFrame.Angles(0,0,.3),1,0)
+		Appearance.attach(script.Parent:WaitForChild("MadaraGunbai"),guard,f.root,CFrame.new(-.85,.6,-1.45)*CFrame.Angles(0,math.rad(22),math.rad(-24)),1,0)
 		guard.Parent=model
 		if id=="UchihaReturn" then
 			s.counterUntil=now+3;s.guardUntil=s.counterUntil;s.guard=0
 			Fighters.LockCast(f,s.counterUntil)
-		else s.guard=500;s.guardUntil=now+1.5+.5*rank end
+		else
+			s.guard=500;s.guardUntil=now+1.5+.5*rank
+		end
 	elseif id=="CellRecovery" then model:SetAttribute("MadaraRecovery",if model:GetAttribute("MadaraRecovery") then nil else true)
 	elseif id=="SusanooBones" then setForm(s,if form==1 then 0 else 1,stats.Agility)
 	elseif id=="MadaraSusanoo" then setForm(s,2,stats.Agility)

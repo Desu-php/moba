@@ -44,6 +44,7 @@ local function animate(model:Model,now:number)
 	end
 end
 function Motion.Start()
+	require(script.Parent.MadaraPropVisuals).Start()
 	game:GetService("RunService").PreSimulation:Connect(function()
 		local now=workspace:GetServerTimeNow()
 		for _,player in Players:GetPlayers() do

@@ -7,10 +7,12 @@ function Appearance.attach(templateFolder:Instance,container:Instance,body:BaseP
 	for _,original in templateFolder:GetChildren() do
 		if not original:IsA("BasePart") then continue end
 		local part=original:Clone()
+		part:AddTag("MadaraStormProp")
 		part.Size*=scale
 		local mount=offset*CFrame.new(original.Position*scale)*original.CFrame.Rotation
 		part.CFrame=body.CFrame*mount
-		part.Transparency=alpha
+		part.Transparency=1
+		part:SetAttribute("PropTransparency",alpha)
 		part:SetAttribute("HeroCosmetic",true)
 		local weld=Instance.new("WeldConstraint")
 		weld.Part0,weld.Part1=body,part

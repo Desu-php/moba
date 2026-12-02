@@ -1,6 +1,8 @@
 --!strict
 local Targeting = require(script.Parent.SummonTargeting)
 local Navigation = require(script.Parent.CloneNavigation)
+local Collision = require(script.Parent.SummonCollision)
+local MadaraAppearance = require(script.Parent.MadaraAppearance)
 local Targets = require(script.Parent.AbilityTargetService)
 local packProfile = { acquire = 31.25, pursue = 42 }
 local scoutProfile = { acquire = 31.25, pursue = 31.25 }
@@ -191,21 +193,29 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	local dragon=kind=="WoodDragon"
 	local isClone=kind=="Clone" or wood
 	local m:Model
-	if isClone then
-		local was=source.Archivable;source.Archivable=true;m=source:Clone();source.Archivable=was
-		m.Name=if wood then "Древесный клон Мадары" else "Молниевый клон"
+	if wood or dragon then
+		m = Instance.new("Model")
+		m.Name = if wood then "Древесный клон Мадары" else "Мокурью"
+		local body = Instance.new("Part")
+		body.Name = "HumanoidRootPart"
+		body.Size = if wood then Vector3.new(2,2,1) else Vector3.new(2.8,2.8,4)
+		body.Transparency = 1
+		body.Anchored = true
+		body.Parent = m
+		m.PrimaryPart = body
+		m:SetAttribute("SoleHeight", if wood then 2.8 else 2.1)
 		if wood then
-			for _,name in {"MadaraAvatar","MadaraGuard"} do local form=m:FindFirstChild(name);if form then form:Destroy() end end
-			game:GetService("CollectionService"):AddTag(m,"MadaraWoodClone")
+			MadaraAppearance.Apply(m)
+			m:AddTag("MadaraWoodClone")
+		else
+			MadaraAppearance.attach(script.Parent:WaitForChild("MadaraDragon"),m,body,CFrame.identity,1,0)
 		end
+	elseif isClone then
+		local was=source.Archivable;source.Archivable=true;m=source:Clone();source.Archivable=was
+		m.Name="Молниевый клон"
 		for _,item in m:GetDescendants() do if item:IsA("LuaSourceContainer") or item:IsA("ForceField") then item:Destroy() end end
 		m:SetAttribute("KakashiConcealed",nil)
-		m:SetAttribute("HeroId",nil);m:SetAttribute("KakashiLightningClone",if wood then nil else true)
-	elseif dragon then
-		m=Instance.new("Model");m.Name="Мокурью"
-		local body=Instance.new("Part");body.Name="HumanoidRootPart";body.Size=Vector3.new(2.8,2.8,6)
-		body.Transparency=1;body.Parent=m;m:SetAttribute("SoleHeight",2.1)
-		require(script.Parent.MadaraAppearance).attach(script.Parent:WaitForChild("MadaraDragon"),m,body,CFrame.new(0,.3,5),1,0)
+		m:SetAttribute("HeroId",nil);m:SetAttribute("KakashiLightningClone",true)
 	else m=dog(kind=="Pakkun",index) end
 	local root=m:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then m:Destroy();return nil end
@@ -221,19 +231,26 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	local owner=Players:GetPlayerFromCharacter(source)
 	if owner then m:SetAttribute("SummonOwner",owner.UserId) end
 	local start=if preferred and preferred.Parent then preferred:GetPivot() else source:GetPivot()
-	local angle=index*math.pi*2/3
+	local angle=index*math.pi*2/(if wood then 5 else 3)
 	local offset=Vector3.new(2.2*math.cos(angle),0,2.2*math.sin(angle))
-	local height=if isClone then hp.HipHeight+root.Size.Y*.5 else m:GetAttribute("SoleHeight") :: number
+	local height=if isClone and not wood then hp.HipHeight+root.Size.Y*.5 else m:GetAttribute("SoleHeight") :: number
 	local excluded: {Instance}={source,m}
 	if preferred then table.insert(excluded,preferred) end
 	local spawnAt=floorPosition((spawnPoint or start.Position)+offset,height,excluded)
 	m:PivotTo(CFrame.new(spawnAt)*start.Rotation)
-	if isClone then
+	if isClone or dragon then
 		local folder=workspace:FindFirstChild("HeroSummons") or Instance.new("Folder")
 		folder.Name="HeroSummons";folder.Parent=workspace;m.Parent=folder
 	else m.Parent=workspace end
-	local motion,turn=drive(root,21.67)
+	local motion: AlignPosition? = nil
+	local turn: AlignOrientation? = nil
 	Navigation.Register(m, root, hp, height)
+	if wood or dragon then
+		Collision.Apply(m)
+		if wood then Navigation.Place(m,source,start*CFrame.Angles(0,angle,0),4.5) end
+	else
+		motion,turn=drive(root,21.67)
+	end
 	m.Destroying:Once(function() Navigation.Remove(m) end)
 	summons[m]=true
 	local nextAttack=clock()+.5
@@ -251,11 +268,14 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		end)
 	end
 	task.spawn(function()
+		local mover, rotation = motion, turn
 		local scout = kind=="Pakkun"
 		local target = preferred
 		local nextScan = 0
+		local lastStep = clock()
 		while m.Parent and hp.Health>0 and clock()<ends and current() do
 			local t=clock()
+			local dt=math.clamp(t-lastStep,0,.1);lastStep=t
 			if t >= nextScan then
 				nextScan = t + .35
 				target = Targeting.choose(source,root.Position,target,if scout then scoutProfile else packProfile)
@@ -267,18 +287,19 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			if not dest or not dest:IsA("BasePart") then break end
 			local delta = dest.Position-root.Position
 			local stop = if goal == source then 4.5 else 4
-			if delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,root.Position,dest.Position)) then
-				local moving = Navigation.Step(m,source,goal,dest,stop,t,.1,21.67,motion)
-				if not moving then motion.Position=root.Position end
-				local heading=(motion.Position-root.Position)*Vector3.new(1,0,1)
-				if heading.Magnitude>.05 then turn.CFrame=CFrame.lookAt(Vector3.zero,heading) end
-				m:SetAttribute("SummonMoving",moving)
-			else
-				motion.Position=root.Position
-				local heading=delta*Vector3.new(1,0,1)
-				if heading.Magnitude>.05 then turn.CFrame=CFrame.lookAt(Vector3.zero,heading) end
-				m:SetAttribute("SummonMoving",false)
+			local grounded = mover ~= nil or Navigation.Settle(m,source,dt)
+			local moving = false
+			local origin = root.Position
+			if grounded and (delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
+				moving = Navigation.Step(m,source,goal,dest,stop,t,if mover then .1 else dt,21.67,mover)
 			end
+			if mover and not moving then mover.Position = root.Position end
+			local heading = (if moving then (if mover then mover.Position else root.Position)-origin else delta)*Vector3.new(1,0,1)
+			if heading.Magnitude > .05 then
+				local facing = CFrame.lookAt(Vector3.zero,heading)
+				if rotation then rotation.CFrame = facing else root.CFrame = CFrame.new(root.Position)*facing end
+			end
+			m:SetAttribute("SummonMoving",moving)
 			if target and t>=nextAttack then
 				if scout then
 					nextAttack=t+1
@@ -298,7 +319,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 					end
 				end
 			end
-			task.wait(.12)
+			task.wait(if mover then .12 else 1/30)
 		end
 		if contact then contact:Disconnect() end
 		summons[m]=nil;m:Destroy()
