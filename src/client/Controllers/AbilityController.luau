@@ -6,6 +6,7 @@ local Gui = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.AbilityConfig)
+local Madara=require(Shared.Abilities.MadaraDefinitions)
 local Obito=require(Shared.Abilities.ObitoDefinitions)
 local Kakashi=require(Shared.Abilities.KakashiDefinitions)
 local Nagato=require(Shared.Abilities.NagatoDefinitions)
@@ -65,6 +66,7 @@ end
 function Controller.Cooldown(id: string): (number,number)
  if id=="CloneShuriken" or id=="KuramaCloneCombo" then id="ShadowClones" end
  if sasukeContinuation(id) then return 0,0 end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Madara" then id=Madara.cooldownKey(id) end
  id=Obito.cooldownKey(id)
  id=Nagato.cooldownKey(id)
  if Sasuke.Spells[id] then id=Sasuke.cooldownKey(id) end
@@ -108,6 +110,14 @@ function Controller.Unavailable(summonOrder: boolean?): string?
 	return nil
 end
 function Controller.Cost(id: string): number
+ local player=Players.LocalPlayer
+ local madara=Madara.Spells[id]
+ if madara and player:GetAttribute("HeroId")=="Madara" then
+  local model=player.Character
+  local state=player:FindFirstChild("HeroState")
+  local rank=if state then (state:GetAttribute("Rank_"..madara.line) or 1) :: number else 1
+  return Madara.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0,model~=nil and model:GetAttribute("MadaraEye")==true)
+ end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
   local model=Players.LocalPlayer.Character
   if model and (((id=="ObitoEye" or id=="ObitoMangekyo") and model:GetAttribute("ObitoEye")) or (id=="ObitoPhase" and model:GetAttribute("ObitoPhase")) or (id=="ObitoDimension" and model:GetAttribute("ObitoDimension"))) then return 0 end
@@ -131,7 +141,7 @@ function Controller.Cost(id: string): number
  if id=="Amaterasu" and sasukeContinuation(id) then return 0 end
  if sasukeContinuation(id) then return 0 end
  if Sasuke.Spells[id] then
-  local player=Players.LocalPlayer;local state=player:FindFirstChild("HeroState")
+  local state=player:FindFirstChild("HeroState")
   local cost=Sasuke.cost(id,if state then (state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number else 0)
   if id=="CompleteSusanoo" and player.Character then cost+=((player.Character:GetAttribute("MaxMana") or 0) :: number)*.25 end
   return math.ceil(cost)
@@ -149,6 +159,11 @@ end
 function Controller.AbilityUnavailable(id: string): string?
  if not Controller.IsUnlocked(id) then return "Техника ещё не открыта" end
  local obitoModel=Players.LocalPlayer.Character
+ if obitoModel and obitoModel:GetAttribute("HeroId")=="Madara" and Madara.Spells[id] then
+  if ((obitoModel:GetAttribute("MadaraBusyUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Подготовка техники" end
+  if ((obitoModel:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
+  return Controller.Unavailable() or Madara.gate(id,obitoModel:GetAttribute("MadaraEye")==true,(obitoModel:GetAttribute("MadaraForm") or 0) :: number)
+ end
  if obitoModel and obitoModel:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
   local reason=Controller.Unavailable()
   if reason then return reason end
@@ -501,6 +516,7 @@ function Controller.GetMessage(): string
  local model=Players.LocalPlayer.Character
  if lastReason~="" then return lastReason end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" then return Obito.ControlsHint end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Madara" then return "3 — глаз · 1, 2, 4, 5 — книги техник" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Nagato" then return "1–6 — группы техник" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Kakashi" then return "2 — Шинджу · 3 — захват · 4 — Паккун · 5 — глаз · 6 — техники глаза" end
  if quickPlan then return "Готовлю "..Config.Abilities[quickPlan.wanted].Name.."…" end
@@ -516,7 +532,7 @@ function Controller.GetMessage(): string
 end
 function Controller.GetFormStatus(): string
  local model=Players.LocalPlayer.Character; if not model then return "" end
- if model:GetAttribute("HeroId")=="Nagato" or model:GetAttribute("HeroId")=="Obito" then return "" end
+ if model:GetAttribute("HeroId")=="Madara" or model:GetAttribute("HeroId")=="Nagato" or model:GetAttribute("HeroId")=="Obito" then return "" end
  if model:GetAttribute("HeroId")=="Sasuke" then return if ((model:GetAttribute("SasukeFireUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Огненная техника • движение прерывает" elseif ((model:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Управление Аматерасу • E и новая цель" elseif model:GetAttribute("ChidoriHeld")==true then "Чидори в руке • первое попадание ЛКМ расходует заряд" else "" end
  local chakra=model:GetAttribute("KuramaChakra"); if typeof(chakra)~="number" then return "" end
  local now=workspace:GetServerTimeNow()

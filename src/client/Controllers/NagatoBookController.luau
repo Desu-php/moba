@@ -3,6 +3,7 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Input=game:GetService("UserInputService")
 local Nagato=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions)
+local Madara=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
 local Obito=require(game.ReplicatedStorage.Shared.Abilities.ObitoDefinitions)
 local Kakashi=require(game.ReplicatedStorage.Shared.Abilities.KakashiDefinitions)
 local View=require(script.Parent.MobaHUDView)
@@ -13,7 +14,7 @@ local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
 function Book.new(panel:Frame,blocked:()->boolean,hero:string)
-	local D=if hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
+	local D=if hero=="Madara" then Madara elseif hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
 	local keys=D.ActionKeys
 	local family=hero.."Group"
 	local player=Players.LocalPlayer
@@ -39,7 +40,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local page=1
 	local pageButtons:{TextButton}={}
 	local spells:{TextButton}={}
-	local close=button(deck,"Close",410,5,32,24);close.Text="×"
+	local close=button(deck,"Close",410,5,32,24);close.Text="×";close.Visible=hero~="Madara"
 	local heading=View.label(deck,"GroupName",UDim2.fromOffset(380,24),UDim2.fromOffset(12,5),16)
 	heading.TextXAlignment=Enum.TextXAlignment.Left
 	local tooltip=require(script.Parent.AbilityTooltip).new(panel,blocked)
@@ -53,6 +54,11 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local function action(group:number,i:number):string?
 		local id=D.Groups[group].ids[i]
 		local c=player.Character
+		if hero=="Madara" and c then
+			local now=workspace:GetServerTimeNow()
+			if id=="KyuinShield" and ((c:GetAttribute("KyuinUntil") or 0) :: number)>now then return "KyuinCancel" end
+			if id=="ReceiverStance" and ((c:GetAttribute("ReceiverThrowUntil") or 0) :: number)>now then return "ReceiverThrow" end
+		end
 		if id=="ObitoDimension" and c and c:GetAttribute("ObitoDimension") then return "ObitoTravel" end
 		return id
 	end
@@ -68,10 +74,11 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if map and id=="ObitoTravel" then hide();map.toggle();return end
 		if Controller.AbilityUnavailable(id) or Controller.Remaining(id)>0 then return end
 		Controller.CancelCloneCommand()
-		if Controller.TryCast(id) and hero~="Obito" then hide() end
+		if Controller.TryCast(id) and hero~="Obito" and hero~="Madara" then hide() end
 	end
 	local function directAction(index:number):string?
 		local state=player:FindFirstChild("HeroState")
+		if hero=="Madara" then return if index==3 then "MadaraEye" else nil end
 		if hero=="Obito" then
 			return Obito.directAction(index,if state then (state:GetAttribute("Rank_ObitoEye") or 0) :: number else 0)
 		end
@@ -92,7 +99,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if blocked() or not groupUnlocked(index) then return end
 		local direct=directAction(index)
 		if direct then
-			hide()
+			if hero~="Madara" then hide() end
 			Controller.CancelCloneCommand()
 			local target = nil
 			if keyboard and direct=="KakashiNinken" then
@@ -138,7 +145,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
 	end
 	player.CharacterRemoving:Connect(hide)
-	Input.WindowFocusReleased:Connect(hide)
+	if hero~="Madara" then Input.WindowFocusReleased:Connect(hide) end
 	player:GetAttributeChangedSignal("HeroId"):Connect(hide)
 	local nextAt=0
 	Run.Heartbeat:Connect(function()
@@ -158,15 +165,17 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				View.showRank(b,hero,score)
 			end
 			local character=player.Character
-			local activeEye=character~=nil and ((hero=="Obito" and id~=nil and character:GetAttribute("ObitoEye")==true)
+			local activeEye=character~=nil and ((hero=="Madara" and id=="MadaraEye" and character:GetAttribute("MadaraEye")==true) or (hero=="Obito" and id~=nil and character:GetAttribute("ObitoEye")==true)
 				or (hero=="Kakashi" and i==5 and nagato and character:GetAttribute("KakashiEyeActive")==true))
 			if id then
 				local spell=D.Spells[id]
 				local title=b:FindFirstChild("Name") :: TextLabel
-				title.Text=spell.name
+				local state=player:FindFirstChild("HeroState")
+				local name=if id=="MadaraEye" then Madara.eyeName(if state then (state:GetAttribute("Rank_MadaraEye") or 0) :: number else 0) else spell.name
+				title.Text=if id=="MadaraEye" then (if activeEye then "Закрыть глаз" else "Открыть глаз") else name
 				if tooltip.hovered(b) then
 					local prompt=if activeEye then "Закрыть глаз" elseif spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i
-					tooltip.show(b,tostring(i),if hero=="Obito" then "Обито" else "Какаши",spell.name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or prompt)
+					tooltip.show(b,tostring(i),if hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or prompt)
 				end
 			end
 			if nagato then
@@ -178,7 +187,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			b.BackgroundColor3=if (deck.Visible and i==page) or activeEye then Color3.fromRGB(87,59,104) else View.Card
 		end
 		if not deck.Visible then return end
-		if not nagato or blocked() then hide();return end
+		if not nagato then hide();return end
+		if blocked() then if hero~="Madara" then hide() end;return end
 		for i,b in spells do
 			local id=action(page,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
@@ -190,7 +200,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local reason=Controller.AbilityUnavailable(id)
-			local status=if remaining>0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif id=="ObitoWood" then "ЛКМ — область" elseif id=="ObitoWoodSpear" then "ЛКМ — направление" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
+			local status=if remaining>0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif id=="ObitoWood" then "ЛКМ — область" elseif id=="ObitoWoodSpear" then "ЛКМ — направление" elseif spell.target=="Point" then "ЛКМ — точка" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
 			local character=player.Character
 			if character and not reason and remaining<=0 then
 				if id=="KakashiSharingan" and character:GetAttribute("KakashiEyeActive") then status="Закрыть глаз" end
@@ -217,7 +227,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
 		local i=table.find(keys,key);if i then if D.Groups[page].ids[i] then activate(i) end;return true end
-		if key=="Escape" and hero~="Obito" then hide();return true end
+		if key=="Escape" and hero~="Obito" and hero~="Madara" then hide();return true end
 		return false
 	end}
 end

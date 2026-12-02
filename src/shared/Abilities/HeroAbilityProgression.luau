@@ -3,6 +3,7 @@
 -- (active form, charge, target, mana and cooldown).
 local Learning = {}
 local ranks: {[string]: {[string]: {number}}} = {
+    Madara = {MadaraFire={1,4,8,13,18},MadaraEye={2,5,9,15,22},MadaraFan={3,7,12,17},MadaraWood={10,12,14,16,20}},
     Obito = {ObitoFire={1,4,8,13,18}, ObitoEye={2,5,8,15,21}, ObitoWood={7,11,16,22}, ObitoBarrier={14,17,20,23,27}},
     OrangeNinja = {
         ShadowClones = {1, 4, 9, 15}, Gamakichi = {3, 5, 7, 10, 13, 20, 22, 24, 27, 30},
@@ -23,6 +24,13 @@ local ranks: {[string]: {[string]: {number}}} = {
     },
 }
 local techniques: {[string]: {[string]: number}} = {
+    Madara = {
+        DragonFlames=1, MadaraEye=2, GunbaiGuard=3, GreatFireLine=4, MadaraIllusion=5, UchihaReturn=12,
+        GreatFireFront=8, SusanooBones=9, YasakaVolley=9, ForestAdvance=10, CellRecovery=10,
+        FlowerForest=12, AshConceal=13, MadaraSusanoo=15, SwordWaves=15, WoodClones=16,
+        PerfectSusanoo=18, SwordCleave=18, WoodDragon=20, LimboPush=22, LimboBind=22,
+        ReceiverStance=22, ReceiverThrow=22, KyuinShield=22, KyuinDrain=22, KyuinCancel=22, RinneStatue=24, TengaiShinsei=26,
+    },
     Obito = {
         ObitoFire=1, ObitoEye=2, ObitoIllusion=5, ObitoWood=7, ObitoWoodSpear=7, ObitoPhase=8, ObitoMangekyo=8,
         ObitoVortex=9, ObitoDimension=9, ObitoTravel=9, ObitoCapture=15, ObitoShuriken=12,

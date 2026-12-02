@@ -1,4 +1,4 @@
-param([ValidateSet('Hero', 'Kakashi', 'Nagato')][string]$ProfileName = 'Hero')
+param([ValidateSet('Hero', 'Kakashi', 'Nagato', 'Madara')][string]$ProfileName = 'Hero')
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

@@ -9,6 +9,7 @@ require(script.Parent.Controllers.StunIndicatorController).Start()
 InputController.Start()
 require(script.Parent.Controllers.BasicAimController).Start()
 require(script.Parent.Controllers.ObitoMotion).Start()
+require(script.Parent.Controllers.MadaraMotion).Start()
 if not (game:GetService("RunService"):IsStudio() and workspace:GetAttribute("CombatOnlyTest") == true) then
 	task.spawn(function() require(script.Parent.Controllers.EnemyVitalsController).Start() end)
 	task.spawn(function() require(script.Parent.Controllers.LevelUpController).Start() end)

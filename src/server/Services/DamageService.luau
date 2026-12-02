@@ -31,10 +31,10 @@ end
 function DamageService.ClearAodaGuard(source:Model)
  for target,guard in aodaGuards do if guard.source==source then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil end end
 end
-local incoming:{[string]:(Model,number,string?)->number}={}
+local incoming:{[string]:(Model,number,string?,Model)->number}={}
 local globalIncoming:{[string]:(Model,number,string?)->number}={}
 function DamageService.RegisterGlobalIncoming(id:string,handler:(Model,number,string?)->number) globalIncoming[id]=handler end
-function DamageService.RegisterIncoming(id:string,handler:(Model,number,string?)->number) incoming[id]=handler end
+function DamageService.RegisterIncoming(id:string,handler:(Model,number,string?,Model)->number) incoming[id]=handler end
 local Oil=require(script.Parent.OilStatusService)
 function DamageService.SetEnabled(value: boolean) enabled = value end
 function DamageService.CanAct(model: Model): boolean
@@ -104,7 +104,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
   if workspace:GetServerTimeNow()>=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
   elseif kind~="Attack" and kind~="Pure" then amount*=.7 end
  end
-	local modifier=incoming[tostring(target:GetAttribute("HeroId"))];if modifier then amount=modifier(target,amount,kind) end
+	local modifier=incoming[tostring(target:GetAttribute("HeroId"))];if modifier then amount=modifier(target,amount,kind,attacker) end
  for _,handler in globalIncoming do amount=handler(target,amount,kind) end
 	local before = humanoid.Health
 	if attacker:GetAttribute("NativeNarutoClone") == true then amount *= (attacker:GetAttribute("OutgoingDamageMultiplier") :: number) end

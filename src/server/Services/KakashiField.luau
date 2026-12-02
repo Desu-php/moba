@@ -187,23 +187,36 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)->(),
 	end)
 end
 function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?):Model?
-	local isClone=kind=="Clone"
+	local wood=kind=="WoodClone"
+	local dragon=kind=="WoodDragon"
+	local isClone=kind=="Clone" or wood
 	local m:Model
 	if isClone then
 		local was=source.Archivable;source.Archivable=true;m=source:Clone();source.Archivable=was
-		m.Name="Молниевый клон"
+		m.Name=if wood then "Древесный клон Мадары" else "Молниевый клон"
+		if wood then
+			for _,name in {"MadaraAvatar","MadaraGuard"} do local form=m:FindFirstChild(name);if form then form:Destroy() end end
+			game:GetService("CollectionService"):AddTag(m,"MadaraWoodClone")
+		end
 		for _,item in m:GetDescendants() do if item:IsA("LuaSourceContainer") or item:IsA("ForceField") then item:Destroy() end end
 		m:SetAttribute("KakashiConcealed",nil)
-		m:SetAttribute("HeroId",nil);m:SetAttribute("KakashiLightningClone",true)
+		m:SetAttribute("HeroId",nil);m:SetAttribute("KakashiLightningClone",if wood then nil else true)
+	elseif dragon then
+		m=Instance.new("Model");m.Name="Мокурью"
+		local body=Instance.new("Part");body.Name="HumanoidRootPart";body.Size=Vector3.new(2.8,2.8,6)
+		body.Transparency=1;body.Parent=m;m:SetAttribute("SoleHeight",2.1)
+		require(script.Parent.MadaraAppearance).attach(script.Parent:WaitForChild("MadaraDragon"),m,body,CFrame.new(0,.3,5),1,0)
 	else m=dog(kind=="Pakkun",index) end
 	local root=m:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then m:Destroy();return nil end
 	m.PrimaryPart=root
 	local hp=m:FindFirstChildOfClass("Humanoid") or Instance.new("Humanoid")
-	hp.RequiresNeck=false;hp.BreakJointsOnDeath=false;hp.MaxHealth=if isClone then math.max(1,(source:FindFirstChildOfClass("Humanoid") :: Humanoid).MaxHealth*.05) else 220
+	hp.RequiresNeck=false;hp.BreakJointsOnDeath=false;hp.MaxHealth=if wood then math.max(1,300+20*((source:GetAttribute("Strength") or 15) :: number)) elseif dragon then 5000 elseif isClone then math.max(1,(source:FindFirstChildOfClass("Humanoid") :: Humanoid).MaxHealth*.05) else 220
 	hp.Health=hp.MaxHealth;hp.AutoRotate=false;hp.EvaluateStateMachine=false;hp.Parent=m
 	for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.CanCollide=false;p.Anchored=p==root end end
-	m:SetAttribute("EntityKind","Summon");m:SetAttribute("KakashiSummon",true)
+	m:SetAttribute("EntityKind","Summon");m:SetAttribute("KakashiSummon",if wood or dragon then nil else true)
+	m:SetAttribute("AutonomousSummon",true)
+	m:SetAttribute("ObitoRealm",source:GetAttribute("ObitoRealm"))
 	m:SetAttribute("RoundId",source:GetAttribute("RoundId"));m:SetAttribute("TeamId",source:GetAttribute("TeamId"))
 	local owner=Players:GetPlayerFromCharacter(source)
 	if owner then m:SetAttribute("SummonOwner",owner.UserId) end
@@ -224,10 +237,11 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	m.Destroying:Once(function() Navigation.Remove(m) end)
 	summons[m]=true
 	local nextAttack=clock()+.5
+	local nextGrip=0
 	local ends=clock()+seconds
 	local contact:RBXScriptConnection?=nil
 	local exploded=false
-	if isClone then
+	if kind=="Clone" then
 		contact=Damage.AttackAttempt.Event:Connect(function(_:Model,target:Model)
 			if target~=m or exploded or not m.Parent or not current() then return end
 			exploded=true
@@ -272,7 +286,16 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 				elseif delta.Magnitude<=5 and Targets.Visible(m,target,root.Position,dest.Position) then
 					if isClone then m:SetAttribute("SummonSwingAt",t) else m:SetAttribute("KakashiBiteAt",t) end
 					Field.hit(source,target,attack,0)
-					nextAttack=t+1
+					nextAttack=t+(if dragon then 2 else 1)
+					if dragon and t>=nextGrip then
+						nextGrip=t+8
+						Field.root(target,2)
+						local player=Players:GetPlayerFromCharacter(target)
+						if player then
+							local pool=require(script.Parent.NarutoAbilityService).Get(player)
+							if pool then pool.pool.mana=math.max(0,pool.pool.mana-350-.05*pool.pool.maximum);pool.nextPublish=0 end
+						end
+					end
 				end
 			end
 			task.wait(.12)

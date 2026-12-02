@@ -16,6 +16,8 @@ local heroes = {
   description="Обито времён Четвёртой войны шиноби. Уходит в Камуи, удерживает врага Мокутоном и защищает союзников огненным барьером.",skills={"ObitoFire","ObitoDimension","RinneStatue"},names={"Катон","Камуи","Гедо Мазо"}},
  {id="Kakashi",name="Какаши Хатаке",role="Молния • Защита",color=Color3.fromRGB(148,190,165),icon="KakashiKamui",
   description="Заряжает Райкири для удара рукой, волка или связки с клоном. Находит врага нинкэнами, заходит под землю и открывает левый Шаринган для гендзюцу и Камуи.",skills={"KakashiRaikiri","KakashiWaterWall","KakashiKamui"},names={"Райкири","Суйтон","Камуи"}},
+ {id="Madara",name="Мадара Учиха",role="КАТОН • КОНТРОЛЬ",color=Color3.fromRGB(225,127,112),icon="MadaraEye",
+  description="Сдерживает линию Катоном и веером Гунбай. С развитием глаз открывает Сусаноо и Риннеган. Древесные клоны и дракон сражаются самостоятельно.",skills={"DragonFlames","MadaraSusanoo","TengaiShinsei"},names={"Катон","Сусаноо","Тенгай Шинсей"}},
 }
 local heroNames: {[string]:string}={}
 for _,hero in heroes do heroNames[hero.id]=hero.name end
@@ -38,7 +40,7 @@ function C.Start()
  end
  local backdrop=frame(gui,"Frame",0,0,0,0,Color3.fromRGB(9,13,22));backdrop.Size=UDim2.fromScale(1,1)
  local gradient=Instance.new("UIGradient");gradient.Rotation=25;gradient.Color=ColorSequence.new(Color3.fromRGB(80,104,137),Color3.fromRGB(23,24,38));gradient.Parent=backdrop
- local panel=frame(backdrop,"Draft",0,0,1060,640,Color3.fromRGB(18,24,36));panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5)
+ local panel=frame(backdrop,"Draft",0,0,1170,640,Color3.fromRGB(18,24,36));panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5)
  local scale=Instance.new("UIScale");scale.Parent=panel
  local muted=Color3.fromRGB(149,163,184)
  label(panel,"Mode","ДУЭЛЬ 1 × 1",34,18,270,24,14,Color3.fromRGB(235,188,109))
@@ -68,7 +70,7 @@ function C.Start()
   end)
   table.insert(cards,{button=card,stroke=stroke,tag=tag})
  end
- local details=frame(panel,"Details",548,252,478,256,Color3.fromRGB(24,31,45))
+ local details=frame(panel,"Details",650,252,478,256,Color3.fromRGB(24,31,45))
  local name=label(details,"Name","",24,14,430,32,25)
  local description=label(details,"Description","",24,57,430,82,16,muted);description.TextYAlignment=Enum.TextYAlignment.Top
  local skills=frame(details,"Skills",24,153,430,87,Color3.new());skills.BackgroundTransparency=1
@@ -91,7 +93,7 @@ function C.Start()
   if player:GetAttribute("HeroSelectionOpen")~=visible then player:SetAttribute("HeroSelectionOpen",visible) end
   if not visible then return end
   local camera=workspace.CurrentCamera
-  if camera then scale.Scale=math.max(.1,math.min(1,(camera.ViewportSize.X-32)/1060,(camera.ViewportSize.Y-32)/640)) end
+  if camera then scale.Scale=math.max(.1,math.min(1,(camera.ViewportSize.X-32)/1170,(camera.ViewportSize.Y-32)/640)) end
   local roundId=state:GetAttribute("RoundId")
   local chosen=roundId~=nil and player:GetAttribute("HeroChosenRound")==roundId
   local spectator=player:GetAttribute("Spectating")==true

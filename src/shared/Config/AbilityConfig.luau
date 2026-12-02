@@ -32,6 +32,9 @@ local abilities: { [string]: Ability } = {
 	KCM = { Name = "KCM", Key = "Five", KeyLabel = "5 → Q", Cooldown = 10, Windup = 0, Duration = 0 },
 	CloneCommand = { Name = "Цель клонам", Key = "F", KeyLabel = "2 → E / R / F", Cooldown = 0, Windup = 0, Duration = 0 },
 }
+for _, spell in require("../Abilities/MadaraDefinitions").Spells do
+ abilities[spell.id]={Name=spell.name,Key="Unknown",KeyLabel="Мадара",Cooldown=spell.cd,Windup=0,Duration=spell.duration}
+end
 for _, spell in require("../Abilities/ObitoDefinitions").Spells do
  abilities[spell.id]={Name=spell.name,Key="Unknown",KeyLabel="Обито",Cooldown=spell.cd,Windup=0,Duration=spell.duration}
 end

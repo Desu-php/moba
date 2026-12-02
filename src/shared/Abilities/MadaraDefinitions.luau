@@ -1,0 +1,70 @@
+--!strict
+-- U012 (clan leader) in Naruto Legend 1.7a FIX20.3. Distances are Warcraft units.
+local Nagato = require("./NagatoDefinitions")
+local D = {}
+D.GroupKeys = {"One","Two","Three","Four","Five"}
+D.ActionKeys = {"Q","E","R","F","C","T","G"}
+D.Groups = {
+	{name="Катон и Гунбай", ids={"DragonFlames","GreatFireLine","GreatFireFront","AshConceal","GunbaiGuard","UchihaReturn"}},
+	{name="Мокутон", ids={"ForestAdvance","FlowerForest","WoodClones","WoodDragon","CellRecovery"}},
+	{name="Шаринган", ids={"MadaraEye"}},
+	{name="Мангэкё", ids={"MadaraIllusion","SusanooBones","YasakaVolley","MadaraSusanoo","PerfectSusanoo","SwordWaves","SwordCleave"}},
+	{name="Риннеган", ids={"LimboPush","LimboBind","KyuinShield","KyuinDrain","RinneStatue","TengaiShinsei","ReceiverStance"}},
+}
+type Spell = {id:string,name:string,line:string,target:string,range:number,radius:number,mana:number,cd:number,duration:number,hint:string}
+D.Spells = {} :: {[string]:Spell}
+D.Ids = {} :: {string}
+local function add(id:string,name:string,line:string,target:string,range:number,radius:number,mana:number,cd:number,duration:number,hint:string)
+	D.Spells[id]={id=id,name=name,line=line,target=target,range=range,radius=radius,mana=mana,cd=cd,duration=duration,hint=hint}
+	table.insert(D.Ids,id)
+end
+add("DragonFlames","Рьюэн Хока","MadaraFire","Point",1000,100,50,35,1,"Выпускает веер из десяти огненных снарядов. В упор снаряд наносит 40% урона. Четыре Катона имеют общую перезарядку.")
+add("GreatFireLine","Гока Мэссицу","MadaraFire","Point",1000,400,50,35,4,"Четыре секунды выдыхает расширяющийся поток. Каждый выдох расходует 25 чакры. Движение прерывает технику.")
+add("GreatFireFront","Гока Мэккяку","MadaraFire","Point",1200,400,120,35,4,"Широкий фронт пламени наносит начальный урон и обжигает ещё четыре секунды. Каждый выдох расходует 45 чакры.")
+add("AshConceal","Хайдзингакурэ","MadaraFire","Self",0,600,50,35,5,"Накрывает врагов горячим пеплом и скрывается на пять секунд. Из облака можно уйти пешком.")
+add("GunbaiGuard","Барьер Гунбая","MadaraFan","Self",0,0,95,100,2,"Веер парирует входящий урон. Запас барьера — 500, длительность и перезарядка зависят от ранга.")
+add("UchihaReturn","Учиха Гаэси","MadaraFan","Self",0,500,180,180,3,"Три секунды парирует входящий удар веером, возвращая его силу врагам перед собой.")
+add("ForestAdvance","Джукай Котан","MadaraWood","Point",1200,300,110,60,1.5,"Корни растут вдоль выбранного направления и замедляют противников на 30% на шесть секунд.")
+add("FlowerForest","Каджукай Корин","MadaraWood","Self",0,2250,400,210,30,"Выращивает лес вокруг Мадары. На старших рангах цветы отравляют и замедляют врагов. Катон поджигает деревья.")
+add("WoodClones","Моку Буншин","MadaraWood","Self",0,0,140,80,20,"После двух секунд подготовки появляются автономные древесные клоны. На последнем ранге их пять.")
+add("WoodDragon","Мокурью","MadaraWood","Point",1000,0,250,300,25,"Призывает древесного дракона в выбранную точку. Он сам преследует, удерживает врага и отнимает чакру.")
+add("CellRecovery","Сайсэй Норёку","MadaraWood","Self",0,0,0,1,0,"Обменивает чакру на здоровье каждую секунду. Повторное применение прекращает лечение.")
+add("MadaraEye","Шаринган","MadaraEye","Self",0,0,20,.5,0,"Включает или закрывает глаз. Обычный удар может переместить Мадару к врагу и нанести дополнительный урон. С уровнем глаз эволюционирует.")
+add("MadaraIllusion","Гендзюцу","MadaraEye","Enemy",250,0,90,60,3,"Усыпляет врага на три секунды. Удар прерывает сон.")
+add("SusanooBones","Рёбра Сусаноо","MadaraEye","Self",0,0,10,2,0,"Призывает кости Сусаноо для защиты. Повторное применение снимает их.")
+add("YasakaVolley","Ясака но Магатама","MadaraEye","Point",900,400,120,60,1,"Сусаноо выпускает веер магатам. Для броска нужны рёбра или полная форма.")
+add("MadaraSusanoo","Сусаноо","MadaraEye","Self",0,0,200,100,30,"На тридцать секунд усиливает удары и защиту. Открывает рассекающие волны.")
+add("PerfectSusanoo","Завершённое Сусаноо","MadaraEye","Self",0,0,300,300,30,"Через три секунды появляется гигантский воин. Расходует дополнительно четверть максимальной чакры и открывает рассекающий удар.")
+add("SwordWaves","Рассекающие волны","MadaraEye","Self",0,1500,200,30,1,"Четыре волны мечей расходятся в разные стороны и отбрасывают врагов.")
+add("SwordCleave","Рассекающий удар","MadaraEye","Point",5000,500,100,30,1,"После замаха завершённое Сусаноо посылает ударную волну в выбранном направлении.")
+add("LimboPush","Ринбо · отбрасывание","MadaraEye","Point",1500,800,120,100,2,"Тени поражают противников в области, отбрасывают и оглушают их. Общая перезарядка с удержанием.")
+add("LimboBind","Ринбо · удержание","MadaraEye","Enemy",1500,0,120,100,3.5,"Тень удерживает выбранного врага на месте на 3,5 секунды.")
+add("TengaiShinsei","Тенгай Шинсей","MadaraEye","Point",1400,1200,175,300,5.6,"Призывает два метеорита. Первый падает через 3,4 секунды, второй ещё через 2,2. Нужны Риннеган и Сусаноо.")
+for _,id in {"KyuinShield","KyuinDrain","KyuinCancel","RinneStatue","ReceiverStance","ReceiverThrow"} do
+	local s=Nagato.Spells[id]
+	add(id,s.name,"MadaraEye",s.target,s.range,s.radius,s.mana,s.cd,s.duration,s.hint)
+end
+function D.cooldownKey(id:string):string
+	local s=D.Spells[id]
+	if s and s.line=="MadaraFire" then return "DragonFlames" end
+	if id=="LimboBind" then return "LimboPush" end
+	return Nagato.cooldownKey(id)
+end
+function D.cost(id:string,rank:number,maximum:number,eye:boolean):number
+	if id=="MadaraEye" and eye then return 0 end
+	if id=="PerfectSusanoo" then return 300+math.ceil(maximum*.25) end
+	if id=="DragonFlames" or id=="GreatFireLine" or id=="AshConceal" then return 40+10*rank end
+	if Nagato.Spells[id] then return Nagato.cost(Nagato.Spells[id],rank) end
+	return D.Spells[id].mana
+end
+function D.gate(id:string,eye:boolean,form:number):string?
+	if id~="MadaraEye" and D.Spells[id].line=="MadaraEye" and not eye then return "Включите глаз на 3" end
+	if id=="SwordCleave" and form~=3 then return "Нужно завершённое Сусаноо" end
+	if (id=="SwordWaves" or id=="TengaiShinsei") and form<2 then return "Призовите Сусаноо" end
+	if id=="YasakaVolley" and form==0 then return "Нужны рёбра Сусаноо" end
+	return nil
+end
+function D.eyeName(rank:number):string
+	return if rank>=5 then "Риннеган" elseif rank==4 then "Вечный Мангэкё" elseif rank==3 then "Мангэкё" else "Шаринган"
+end
+return table.freeze(D)

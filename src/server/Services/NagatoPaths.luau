@@ -67,7 +67,7 @@ function Paths.start(emit:(any)->())
 		return amount
 	end)
 	Damage.AttackAttempt.Event:Connect(function(source:Model,target:Model)
-		if (source:GetAttribute("HeroId")=="Nagato" or source:GetAttribute("HeroId")=="Obito") and ((source:GetAttribute("ReceiverUntil") or 0) :: number)>now()
+		if (source:GetAttribute("HeroId")=="Nagato" or source:GetAttribute("HeroId")=="Obito" or source:GetAttribute("HeroId")=="Madara") and ((source:GetAttribute("ReceiverUntil") or 0) :: number)>now()
 			and ((source:GetAttribute("ReceiverRollAt") or 0) :: number)<=now() and Damage.CanDamage(source,target) and target:GetAttribute("SasukeMode")~=3 then
 			source:SetAttribute("ReceiverRollAt",now()+.5)
 			local guaranteed=((source:GetAttribute("ReceiverGuaranteedUntil") or 0) :: number)>now()

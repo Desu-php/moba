@@ -84,11 +84,12 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 	local profile = Progress.Get(player)
 	local pool = Resource.Get(player)
 	local sharedObito=source~=nil and source:GetAttribute("HeroId")=="Obito" and (id=="RinneStatue" or id=="ReceiverStance")
-	if not spell or not source or not profile or not pool or (source:GetAttribute("HeroId")~="Nagato" and not sharedObito) then return false,"Unavailable" end
+	local sharedMadara=source~=nil and source:GetAttribute("HeroId")=="Madara" and (id=="RinneStatue" or id=="KyuinShield" or id=="KyuinDrain" or id=="KyuinCancel" or id=="ReceiverStance" or id=="ReceiverThrow")
+	if not spell or not source or not profile or not pool or (source:GetAttribute("HeroId")~="Nagato" and not sharedObito and not sharedMadara) then return false,"Unavailable" end
 	local fighter = Fighters.GetOrCreate(source)
 	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or ((fighter.castLockUntil or 0)>now and id~="KyuinCancel")
 		or (fighter.sleep and fighter.sleep.active) then return false,"Busy" end
-	local rank = profile.Learned[if sharedObito then "ObitoEye" else spell.line] or 0
+	local rank = profile.Learned[if sharedMadara then "MadaraEye" elseif sharedObito then "ObitoEye" else spell.line] or 0
 	if rank<(spell.minRank or 1) then return false,"Unlearned" end
 	local cooldownKey=Definitions.cooldownKey(id)
 	local noCooldown = Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
@@ -164,7 +165,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 		source:SetAttribute("NagatoGestureAt",now)
 		source:SetAttribute("NagatoGestureUntil",now+(if Definitions.isCreatureSummon(id) then Definitions.SummonRecovery else math.clamp(duration,.65,2.5)))
 	end
-	if not sharedObito then Service.Visual:Fire({kind="NagatoCastAudio",id=id,character=source,position=fighter.root.Position}) end
+	if not sharedMadara and not sharedObito then Service.Visual:Fire({kind="NagatoCastAudio",id=id,character=source,position=fighter.root.Position}) end
 	if Paths.cast(context) then return true,"Cast" end
 	local shinra=id=="ShinraTensei" or id=="StrongShinra" or id=="GreatShinra"
 	if not shinra then visual(id,source,point,radius,duration,victim) end

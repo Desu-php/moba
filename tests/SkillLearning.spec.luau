@@ -4,6 +4,24 @@ local Config = require("../src/shared/Config/ProgressionConfig")
 local Rules = require("../src/shared/Game/ProgressionRules").configure(Config,require("../src/shared/Config/ItemConfig").Items)
 local count=0
 local function check(name: string,value: boolean) assert(value,name); count+=1 end
+local madara=require("../src/shared/Abilities/MadaraDefinitions")
+local slots:{[string]:boolean}={KyuinCancel=true,ReceiverThrow=true}
+for _,group in madara.Groups do
+ check("Madara book fits the action bar",#group.ids<=#madara.ActionKeys)
+ for _,id in group.ids do
+  check("Madara has a unique slot for "..id,not slots[id])
+  slots[id]=true
+ end
+end
+for id in madara.Spells do
+ check("Madara can access "..id,slots[id] and Learning.unlocked("Madara",id,30))
+end
+for _,id in {"GreatFireLine","GreatFireFront","AshConceal"} do
+ check("Madara fire shares a cooldown",madara.cooldownKey(id)==madara.cooldownKey("DragonFlames"))
+end
+check("Limbo modes share a cooldown",madara.cooldownKey("LimboPush")==madara.cooldownKey("LimboBind"))
+check("meteor needs the open eye and Susanoo",madara.gate("TengaiShinsei",false,2)~=nil and madara.gate("TengaiShinsei",true,1)~=nil and madara.gate("TengaiShinsei",true,2)==nil)
+check("Madara can close his eye with zero chakra",madara.cost("MadaraEye",5,1000,true)==0)
 local obito=require("../src/shared/Abilities/ObitoDefinitions")
 for rank=1,4 do
  check("Mokuton roll matches JASS threshold",obito.woodProc(rank,8+rank-.001) and not obito.woodProc(rank,8+rank))
@@ -28,12 +46,13 @@ check("Obito can still open his exit from inside Kamui",obito.gate("ObitoTravel"
 check("ordinary Sharingan cannot phase",obito.gate("ObitoPhase",true,false,false,false)~=nil and obito.gate("ObitoPhase",true,false,false,true)==nil)
 check("rank-based chakra",obito.cost("ObitoFire",1,1200)==50 and obito.cost("ObitoGuardSelf",5,1200)==130 and obito.cost("ObitoPhase",1,1200)==11)
 local a,b=Rules.new(),Rules.new()
-local openings:{[string]:string}={Obito="ObitoFire",OrangeNinja="ShadowClones", Sasuke="SasukeFireball", Kakashi="KakashiRaikiri", Nagato="ShinraTensei"}
+local openings:{[string]:string}={Madara="DragonFlames",Obito="ObitoFire",OrangeNinja="ShadowClones", Sasuke="SasukeFireball", Kakashi="KakashiRaikiri", Nagato="ShinraTensei"}
 for hero, first in openings do
  check(hero.." starts with a technique",Learning.unlocked(hero,first,1))
  check("no ability before spawn",not Learning.unlocked(hero,first,0))
 end
 local thresholds:{[string]:{[string]:{number}}}={
+ Madara={MadaraFire={1,4,8,13,18},MadaraEye={2,5,9,15,22},MadaraFan={3,7,12,17},MadaraWood={10,12,14,16,20}},
  Obito={ObitoFire={1,4,8,13,18},ObitoEye={2,5,8,15,21},ObitoWood={7,11,16,22},ObitoBarrier={14,17,20,23,27}},
  OrangeNinja={ShadowClones={1,4,9,15},Gamakichi={3,5,7,10,13,20,22,24,27,30},Rasengan={6,8,11},SageMode={13,17,23},KCM={18,22}},
  Sasuke={SasukeFire={1,3,7,10,13},SasukeEyes={2,8,15,21},SasukeLightning={5,9,11,12},SasukeSummon={19,20,21,22,23,24,25,26,28,30}},
@@ -55,7 +74,7 @@ Learning.apply(a.Learned,"Sasuke",a.Level)
 check("XP jump and hero change",a.Level==30 and a.SkillPoints==0 and a.Learned.SasukeEyes==4 and a.Learned.DevaPath==nil)
 Learning.apply(a.Learned,"Sasuke",a.Level)
 check("idempotent",a.Learned.SasukeSummon==10 and a.SkillPoints==0)
-local unlocks:{[string]:{[string]:number}}={Obito={ObitoPhase=8,ObitoDimension=9,ObitoTravel=9,ObitoChains=23,RinneStatue=26},OrangeNinja={Rasenshuriken=11,RasenshurikenThrow=13,KuramaThreeHead=28},Sasuke={Kirin=13,Enton=16,SusanooRibs=17,Susanoo=18,CompleteSusanoo=26},Kakashi={KakashiDive=6,KakashiPakkun=5,KakashiRescue=22,KakashiShelter=28},Nagato={RinneStatue=8,BanshoTenin=4,RinneRebirth=30}}
+local unlocks:{[string]:{[string]:number}}={Madara={GunbaiGuard=3,ForestAdvance=10,UchihaReturn=12,PerfectSusanoo=18,WoodDragon=20,LimboBind=22,TengaiShinsei=26},Obito={ObitoPhase=8,ObitoDimension=9,ObitoTravel=9,ObitoChains=23,RinneStatue=26},OrangeNinja={Rasenshuriken=11,RasenshurikenThrow=13,KuramaThreeHead=28},Sasuke={Kirin=13,Enton=16,SusanooRibs=17,Susanoo=18,CompleteSusanoo=26},Kakashi={KakashiDive=6,KakashiPakkun=5,KakashiRescue=22,KakashiShelter=28},Nagato={RinneStatue=8,BanshoTenin=4,RinneRebirth=30}}
 for hero,cases in unlocks do
  for id,n in cases do check(id,not Learning.unlocked(hero,id,n-1) and Learning.unlocked(hero,id,n)) end
 end

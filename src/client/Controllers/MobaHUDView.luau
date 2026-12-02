@@ -64,7 +64,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  end
  -- Keep the current portrait through partial replication and texture loading.
  if not costume or costume:GetAttribute("AppearanceVersion")~=appearance then return end
- if (hero=="Obito" or hero=="Nagato" or hero=="Kakashi") and costume:GetAttribute("AppearanceForm")~=hero then return end
+ if (hero=="Madara" or hero=="Obito" or hero=="Nagato" or hero=="Kakashi") and costume:GetAttribute("AppearanceForm")~=hero then return end
  local count=costume:GetAttribute("AppearanceParts")
  local descendants=costume:GetAttribute("AppearanceDescendants")
  if typeof(count)~="number" or #costume:GetChildren()<count or typeof(descendants)~="number" or #costume:GetDescendants()<descendants then return end
@@ -92,7 +92,13 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
   part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
   part.LocalTransparencyModifier=0;part.CFrame=frame;part.Parent=copy;return part
  end
- if hero=="Obito" then
+ if hero=="Madara" then
+  for _,piece in costume:GetChildren() do
+   local frame=piece:GetAttribute("PortraitFrame")
+   if piece:IsA("BasePart") and typeof(frame)=="CFrame" then visualClone(piece,frame) end
+  end
+  headY=2.25
+ elseif hero=="Obito" then
   local rig=costume:FindFirstChild("ObitoStoreRig")
   if rig and rig:IsA("Model") then
    for _,item in rig:GetChildren() do
@@ -142,6 +148,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  -- Build and preload a replacement off-screen, then swap in one non-yielding step.
  task.spawn(function()
   if hero=="Obito" then require(script.Parent.ObitoStoreVisual).fit(copy) end
+  if hero=="Madara" then require(script.Parent.MadaraSurface).fit(copy) end
   local ready=pcall(function() game:GetService("ContentProvider"):PreloadAsync({copy}) end)
   if not ready or portrait.generation~=generation or not portrait.viewport.Parent or not source.Parent
    or source:GetAttribute("HeroAppearanceVersion")~=appearance or source:GetAttribute("HeroId")~=hero then

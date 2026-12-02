@@ -10,6 +10,10 @@ local palettes: {[string]: Color3} = {
 	SwiftBoots=Color3.fromRGB(117,85,51), HealingPotion=Color3.fromRGB(91,144,82),
 }
 local obitoIcons:{[string]:string}={
+ DragonFlames="PhoenixFlowers",GreatFireLine="SasukeFireball",GreatFireFront="SasukeFireball",AshConceal="ShadowClones",UchihaReturn="KakashiWaterWall",GunbaiGuard="GuardianArmor",
+ ForestAdvance="KakashiEarthWall",FlowerForest="RinneChameleon",WoodClones="ShadowClones",WoodDragon="Aoda",CellRecovery="HealingPotion",
+ MadaraEye="Sharingan",MadaraIllusion="SasukeGenjutsu",SusanooBones="SusanooRibs",YasakaVolley="EntonMagatama",MadaraSusanoo="Susanoo",
+ PerfectSusanoo="CompleteSusanoo",SwordWaves="ChidoriEiso",SwordCleave="IronBlade",LimboPush="ShinraTensei",LimboBind="BanshoTenin",TengaiShinsei="NagatoChibaku",
  ObitoEye="Sharingan",ObitoIllusion="SasukeGenjutsu",ObitoFire="SasukeFireball",ObitoBarrier="GuardianArmor",
  ObitoGuardSelf="GuardianArmor",ObitoWood="KakashiEarthWall",ObitoWoodSpear="ReceiverThrow",ObitoCapture="RinneChameleon",ObitoVortex="KakashiKamui",
  ObitoMangekyo="KakashiMangekyo",ObitoDimension="KakashiShelter",ObitoPhase="KakashiRescue",ObitoTravel="KcmDash",ObitoShuriken="CloneShuriken",ObitoChains="BanshoTenin",
