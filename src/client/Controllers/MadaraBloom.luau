@@ -2,6 +2,7 @@
 local Run=game:GetService("RunService")
 local Debris=game:GetService("Debris")
 local Geometry=require(script.Parent.MadaraBloomGeometry)
+local Grove=require(script.Parent.MadaraBloomTrees)
 local Rules=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
 local Bloom={}
 local tau=math.pi*2
@@ -43,6 +44,7 @@ function Bloom.play(m:any)
 	folder.Name=if flower then "MadaraFlower" else "MadaraTree"
 	folder.Parent=workspace;Debris:AddItem(folder,remaining)
 	local random=Random.new(math.floor(b.X*53+b.Z*97))
+	local growTrees=Grove.plant(folder,a,b,m.character,random:Clone())
 	local foot=CFrame.new(b-up*.45)*CFrame.Angles(0,random:NextNumber(0,tau),0)
 	local scale=random:NextNumber(.85,1.28)
 	local axis=foot*CFrame.Angles(0,0,random:NextNumber(-.32,.32))
@@ -94,6 +96,7 @@ function Bloom.play(m:any)
 		end
 		if mature and left>.65 then return end
 		local fade=math.max(.012,ease(left/.65))
+		growTrees(age,fade)
 		local reach=math.max(.012,ease(age/.68))*fade
 		runner(runFrame,Vector3.new(scale,scale*reach,math.max(.05,delta.Magnitude)/20*reach))
 		local growth=math.max(.012,ease((age-.2)/1.05))*fade
