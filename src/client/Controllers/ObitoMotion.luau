@@ -1,7 +1,7 @@
 --!strict
 local Players=game:GetService("Players")
 local Pose=require(game.ReplicatedStorage.Shared.Combat.ObitoPose)
-local Mesh=require(script.Parent.ObitoMesh)
+local Retarget=require(script.Parent.ObitoStoreMotion)
 local Wood=require(script.Parent.ObitoWoodVisual)
 local Motion={}
 local warmed=false
@@ -13,18 +13,19 @@ local function clipFor(model:Model,root:BasePart,hp:Humanoid,now:number):(string
 	end
 	local gesture=model:GetAttribute("ObitoClip")
 	local start=model:GetAttribute("ObitoClipAt")
+	local attack=model:GetAttribute("CombatLastAttackAt")
+	local finish=model:GetAttribute("CombatAttackEndsAt")
+	if typeof(attack)=="number" and typeof(finish)=="number" and finish>now and finish>attack
+		and (typeof(start)~="number" or attack>=start) then
+		local step=(model:GetAttribute("CombatAttackSerial") or 0) :: number
+		return "Attack"..(1+step%3),(now-attack)/(finish-attack),false
+	end
 	if typeof(gesture)=="string" and typeof(start)=="number" then
 		if gesture=="WoodHold" then
 			if ((model:GetAttribute("ObitoChannelUntil") or 0) :: number)>now then return gesture,0,false end
 		end
 		local clip=Pose.clip(gesture)
 		if now-start<clip.length then return gesture,now-start,false end
-	end
-	local attack=model:GetAttribute("CombatLastAttackAt")
-	local finish=model:GetAttribute("CombatAttackEndsAt")
-	if typeof(attack)=="number" and typeof(finish)=="number" and finish>now and finish>attack then
-		local step=(model:GetAttribute("CombatAttackSerial") or 0) :: number
-		return "Attack"..(1+step%3),(now-attack)/(finish-attack),false
 	end
 	if (root.AssemblyLinearVelocity*Vector3.new(1,0,1)).Magnitude>1 then return "Walk",now,true end
 	return "Stand",now,true
@@ -38,15 +39,9 @@ local function animate(model: Model, owner: boolean, now: number)
 	local name,time,loop=clipFor(model,root,hp,now)
 	local clip,bytes=Pose.clip(name)
 	local frame=(if loop then time%clip.length else math.clamp(time,0,clip.length))/clip.length*(clip.frames-1)
-	local lower=math.floor(frame)
-	for _,part in folder:GetChildren() do
-		local weld=part:FindFirstChild("Pose")
-		if not weld or not weld:IsA("Weld") or not part:IsA("BasePart") then continue end
-		local index=part:GetAttribute("BoneIndex") :: number
-		local a=Pose.frame(bytes,lower,index)
-		local b=Pose.frame(bytes,math.min(lower+1,clip.frames-1),index)
-		weld.C0=a:Lerp(b,frame-lower)*(part:GetAttribute("RestOffset") :: CFrame)
-		Mesh.update(part,owner and model:GetAttribute("ObitoPhase")==true)
+	local rig=folder:FindFirstChild("ObitoStoreRig")
+	if rig and rig:IsA("Model") then
+		Retarget.apply(rig,bytes,frame,clip.frames,owner and model:GetAttribute("ObitoPhase")==true)
 	end
 end
 function Motion.Start()

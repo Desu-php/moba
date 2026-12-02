@@ -1,45 +1,30 @@
 --!strict
-local Pose=require(game.ReplicatedStorage.Shared.Combat.ObitoPose)
-local Rig=script.Parent:WaitForChild("ObitoWarRig")
-local Appearance={}
-local VERSION="Obito-War-Mask-3"
-function Appearance.Apply(model:Model)
-	local root=model:FindFirstChild("HumanoidRootPart")
+local template = script.Parent:WaitForChild("ObitoStoreRig") :: Model
+local VERSION = "Obito-War-11116656740-1"
+local Appearance = {}
+
+function Appearance.Apply(model: Model)
+	local root = model:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then return end
-	local previous=model:FindFirstChild("HeroAppearance")
-	if previous and previous:GetAttribute("AppearanceVersion")==VERSION then return end
-	local folder=Instance.new("Folder")
-	folder.Name="HeroAppearance";folder:SetAttribute("AppearanceForm","Obito")
-	local _,idle=Pose.clip("Stand")
-	for _,template in Rig:GetChildren() do
-		if not template:IsA("BasePart") then continue end
-		local bone=tonumber(string.match(template.Name,"^Bone_(%d+)_"))
-		local index=assert(table.find(Pose.bones,assert(bone)))
-		local part=template:Clone()
-		local offset=template.CFrame
-		local first=Pose.frame(idle,0,index)*offset
-		part:SetAttribute("BoneIndex",index);part:SetAttribute("RestOffset",offset)
-		part:SetAttribute("HeroCosmetic",true)
-		part:SetAttribute("PortraitFrame",first)
-		part:SetAttribute("AppearanceTransparency",0)
-		part.CFrame=root.CFrame*first
-		for _,detail in part:GetChildren() do
-			if detail:IsA("BasePart") then
-				local relative=offset:ToObjectSpace(detail.CFrame)
-				detail.CFrame=part.CFrame*relative
-				detail:SetAttribute("HeroCosmetic",true)
-				detail:SetAttribute("PortraitFrame",first*relative)
-				detail:SetAttribute("AppearanceTransparency",0)
-				local joint=Instance.new("WeldConstraint")
-				joint.Part0=part
-				joint.Part1=detail
-				joint.Parent=detail
-			end
+	local previous = model:FindFirstChild("HeroAppearance")
+	if previous and previous:GetAttribute("AppearanceVersion") == VERSION then return end
+	local folder = Instance.new("Folder")
+	folder.Name = "HeroAppearance"
+	folder:SetAttribute("AppearanceForm", "Obito")
+	local rig = template:Clone()
+	local rigRoot = assert(rig.PrimaryPart)
+	rig.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	for _, part in rig:GetChildren() do
+		if part:IsA("BasePart") then
+			part:SetAttribute("PortraitFrame", rigRoot.CFrame:ToObjectSpace(part.CFrame))
+			part:SetAttribute("HeroCosmetic", true)
+			part:SetAttribute("AppearanceTransparency", part.Transparency)
 		end
-		part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.Massless=true
-		local weld=Instance.new("Weld");weld.Name="Pose";weld.Part0=root;weld.Part1=part;weld.C0=first;weld.Parent=part
-		part.Parent=folder
 	end
+	rig:PivotTo(root.CFrame)
+	local mount = Instance.new("WeldConstraint")
+	mount.Part0, mount.Part1 = root, rigRoot
+	mount.Parent = folder
 	-- Roblox may stream the avatar's own limbs, face or accessories after the costume is fitted.
 	local function hideAvatarItem(item: Instance)
 		if item.Parent==model then
@@ -54,6 +39,7 @@ function Appearance.Apply(model:Model)
 	end)
 	folder.Destroying:Once(function() added:Disconnect() end)
 	for _,item in model:GetDescendants() do hideAvatarItem(item) end
+	rig.Parent=folder
 	if previous then previous:Destroy() end
 	folder:SetAttribute("AppearanceVersion",VERSION)
 	folder:SetAttribute("AppearanceParts",#folder:GetChildren())

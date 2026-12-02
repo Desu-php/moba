@@ -93,10 +93,24 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
   part.LocalTransparencyModifier=0;part.CFrame=frame;part.Parent=copy;return part
  end
  if hero=="Obito" then
-  headY=2.15
-  for _,piece in costume:GetDescendants() do
-   local frame=piece:GetAttribute("PortraitFrame")
-   if piece:IsA("BasePart") and typeof(frame)=="CFrame" and frame.Y>0.6 then visualClone(piece,frame) end
+  local rig=costume:FindFirstChild("ObitoStoreRig")
+  if rig and rig:IsA("Model") then
+   for _,item in rig:GetChildren() do
+    if item:IsA("BasePart") then
+     local frame=item:GetAttribute("PortraitFrame")
+     if typeof(frame)=="CFrame" then
+      local part=visualClone(item,frame)
+      if part.Name=="Head" then headY=frame.Y end
+      for _,child in part:GetChildren() do
+       if child:IsA("Decal") then child.LocalTransparencyModifier=0 end
+      end
+     end
+    elseif item:IsA("Clothing") or item:IsA("Humanoid") then
+     local child=item:Clone()
+     child:ClearAllChildren()
+     child.Parent=copy
+    end
+   end
   end
  else
   for name,frame in frames do
@@ -127,6 +141,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  end
  -- Build and preload a replacement off-screen, then swap in one non-yielding step.
  task.spawn(function()
+  if hero=="Obito" then require(script.Parent.ObitoStoreVisual).fit(copy) end
   local ready=pcall(function() game:GetService("ContentProvider"):PreloadAsync({copy}) end)
   if not ready or portrait.generation~=generation or not portrait.viewport.Parent or not source.Parent
    or source:GetAttribute("HeroAppearanceVersion")~=appearance or source:GetAttribute("HeroId")~=hero then
