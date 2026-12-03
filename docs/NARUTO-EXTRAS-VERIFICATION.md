@@ -27,7 +27,7 @@
 
 ## Build outputs
 
-- `releases/Naruto-Legend-Development.rbxlx`: SHA256 `FF6E5572D8DB749527BC1CB5F2E727A17D9BFB90ED9759C5D4B794F0A1F2016B`.
-- `releases/Naruto-Legend-Game.rbxlx`: SHA256 `E0F0BF763CBB4696430CB99DC42DEB4E0E29EDF1F0C7B5B3D5293FADC838E7F9`.
+- `releases/archive/Naruto-Legend-Development.rbxlx`: SHA256 `FF6E5572D8DB749527BC1CB5F2E727A17D9BFB90ED9759C5D4B794F0A1F2016B`.
+- `releases/archive/Naruto-Legend-Game.rbxlx`: SHA256 `E0F0BF763CBB4696430CB99DC42DEB4E0E29EDF1F0C7B5B3D5293FADC838E7F9`.
 
 These are Roblox adaptations of the inspected map's mechanics, not certification of every Warcraft engine interaction. Native inheritance and branch-specific adaptations are documented in the three source audit files. Existing external Roblox asset warnings are separate from these passing gameplay checks.

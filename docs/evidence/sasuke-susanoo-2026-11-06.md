@@ -35,5 +35,5 @@ SusanooRig задаёт иерархию 14 суставов. Плечо вед�
 - В Studio осмотрены исходная модель, обновлённая стойка и контактная поза
   на карте; проверено, что источники модели остаются физически безопасными.
 
-Собраны releases/Naruto-Legend-Development.rbxlx и Naruto-Legend-Game.rbxlx.
+Собраны releases/archive/Naruto-Legend-Development.rbxlx и Naruto-Legend-Game.rbxlx.
 QA-скрипты, демонстрационный двойник и фиксированная камера в релизы не входят.

@@ -84,7 +84,7 @@ Hero damage and individual ability cooldowns were not globally accelerated.
 Open `build/match-pacing-qa.rbxlx` and use solo Play for the service fixture;
 success is `Workspace.MatchPacingStatus = "PASS"`. The tier/physical lane scenario
 is `build/tower-tiers-qa.rbxlx` with solo Play. Use a fresh session for each.
-For normal local play, open `releases/Naruto-Legend-Development.rbxlx`.
+For normal local play, open `releases/Naruto-Legend.rbxlx`.
 
 Before calling the duration target validated, play balanced, snowball and defensive
 5v5 matches. Record match duration, first tower/core exposure times, hero levels at

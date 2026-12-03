@@ -214,7 +214,7 @@ Q → X и его попадание по цели; описание клоно�
 
 ## Development release and console — 2026-11-04
 
-- `releases/Naruto-Legend-Development.rbxlx` is a standalone Studio place, built from `development.project.json`. Play starts a solo match on the normal map after the countdown. `Naruto-Legend-Game.rbxlx` uses normal participant requirements. Rebuild both with `scripts/release.ps1`; see `releases/README.txt` for Russian controls and commands.
+- Open `releases/Naruto-Legend.rbxlx` for the full Studio map and standard duel. Run `Play-Heroes.cmd` for a solo playtest. The dated builds are in `releases/archive/`.
 - F8 opens the developer console: `level 30`, `learnall`, `nocd on`, `nocd off`, `refresh`, `solo`, `help`. Commands affect only the requesting player, use a bounded whitelist and rate limit, and are gated by server-side `IsStudio`. The remote and console are not started on published servers. Solo override is also Studio-only.
 - Level changes use progression rules and publish the correct round ID so character health, strength and HUD update together. Learn-all spends normal skill points and respects rank requirements. No-cooldown clears timers, including variants and forms, without bypassing preparation, control, costs or form requirements. Refresh restores living hero HP and ordinary chakra; it does not resurrect or refill Kurama's separate resource.
 - Full source/type/pure-test/build checks PASS (41.59 seconds), `build/developer-commands-check.log`. Opened the actual development release in Studio and ran `tests/developer/Runner.server.luau`: 17/17 checks PASS, including level 30, strength 56, actual Humanoid maximum health 1420, HUD attributes, cooldown on/off, resource restoration and preserving a real Rasengan preparation.
