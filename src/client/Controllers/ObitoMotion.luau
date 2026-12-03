@@ -21,11 +21,15 @@ local function clipFor(model:Model,root:BasePart,hp:Humanoid,now:number):(string
 		return "Attack"..(1+step%3),(now-attack)/(finish-attack),false
 	end
 	if typeof(gesture)=="string" and typeof(start)=="number" then
-		if gesture=="WoodHold" then
-			if ((model:GetAttribute("ObitoChannelUntil") or 0) :: number)>now then return gesture,0,false end
+		local elapsed=math.max(0,now-start)
+		local channelUntil=(model:GetAttribute("ObitoChannelUntil") or 0) :: number
+		local fireUntil=(model:GetAttribute("SasukeFireUntil") or 0) :: number
+		if (gesture=="WoodHold" or gesture=="Throw") and channelUntil>now then
+			return gesture,elapsed,true
 		end
+		if gesture=="Seal" and math.max(fireUntil,channelUntil)>now then return gesture,elapsed,true end
 		local clip=Pose.clip(gesture)
-		if now-start<clip.length then return gesture,now-start,false end
+		if elapsed<clip.length then return gesture,elapsed,false end
 	end
 	if (root.AssemblyLinearVelocity*Vector3.new(1,0,1)).Magnitude>1 then return "Walk",now,true end
 	return "Stand",now,true

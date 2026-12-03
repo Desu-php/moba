@@ -15,7 +15,7 @@ function Warp.play(msg:any)
 	local attack=id=="KakashiKamui"
 	local transfer=id=="KamuiArrive" or id=="KamuiDepart"
 	local protective=not attack and not transfer
-	local duration=if transfer then .42 elseif attack then 2.5 else 2
+	local duration=if id=="ObitoVortex" then msg.duration elseif transfer then .42 elseif attack then 2.5 else 2
 	local folder=Instance.new("Folder");folder.Name="KakashiSpatialWarp";folder.Parent=workspace
 	if protective then
 		local previous=channels[caster];if previous then previous:Destroy() end

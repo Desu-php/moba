@@ -391,6 +391,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		Field.illusion(target,now);pose(source,"Seal")
 	elseif id=="ObitoPhase" then
 		if phased then endPhase(s,true) end
+		pose(source,"Warp")
 		s.cleanseAt=now
 	elseif id=="ObitoDimension" then
 		pose(source,"Warp");visible(id,source,origin,origin,1,source)
@@ -494,7 +495,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="ObitoCapture" and held then
 		capture(s,fighter,held,now,spell.duration,strength)
 	elseif id=="ObitoWood" then
-		pose(source,"Throw")
+		pose(source,"Wood")
 		local realm=source:GetAttribute("ObitoRealm")
 		source:SetAttribute("ObitoChannelUntil",now+spell.duration)
 		task.delay(spell.duration,function()
