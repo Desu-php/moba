@@ -41,7 +41,7 @@ function Targeting.EnemyNearby(origin: Vector3, radius: number): boolean
 	for model in actors do
 		if model == player.Character or (team ~= nil and team == model:GetAttribute("TeamId")) then continue end
 		local root = model:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") and (root.Position - origin).Magnitude <= radius then return true end
+		if root and root:IsA("BasePart") and (root.Position - origin).Magnitude <= radius + (model:GetAttribute("MeleeBodyReach") or 0) then return true end
 	end
 	return false
 end

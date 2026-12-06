@@ -65,7 +65,7 @@ local function canTarget(fighter: Fighters.Fighter, target: Model): boolean
 	return Damage.CanDamage(fighter.character, target) or Sleep.CanWakeAlly(fighter.character, target)
 end
 
-local function commitDirection(fighter: Fighters.Fighter, target: Model?)
+local function commitDirection(fighter: Fighters.Fighter, target: Model?, contact: Vector3?)
 	local root = fighter.root
 	local facing = root.CFrame.LookVector * Vector3.new(1,0,1)
 	if facing.Magnitude < .001 then return end
@@ -73,9 +73,10 @@ local function commitDirection(fighter: Fighters.Fighter, target: Model?)
 	local part = if target then target:FindFirstChild("HumanoidRootPart") else nil
 	if target and part and part:IsA("BasePart") and not Structures.isStructure(target:GetAttribute("EntityKind"))
 		and not target:GetAttribute("NativeAoda") and not Sleep.CanWakeAlly(fighter.character, target) then
-		local point = root.CFrame:PointToObjectSpace(part.Position)
+		local position = contact or part.Position
+		local point = root.CFrame:PointToObjectSpace(position)
 		if AttackRules.inAssistCone(point.X, -point.Z, point.Y, fighter.profile.MaxTargetDistance) then
-			local delta = (part.Position - root.Position) * Vector3.new(1,0,1)
+			local delta = (position - root.Position) * Vector3.new(1,0,1)
 			local localVelocity = root.CFrame:VectorToObjectSpace(part.AssemblyLinearVelocity)
 			local active = fighter.logic.active
 			local windup = if active then active.hitAt - active.startedAt else 0
@@ -114,10 +115,12 @@ local function announceStart(fighter: Fighters.Fighter)
 	local assisted = fighter.profile.MeleeStyle ~= ""
 	local preferred = if attack.step > 1 then fighter.swingTarget else nil
 	local candidates: {Humanoid}
+	local contact: Vector3? = nil
 	if assisted then
-		local target = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
+		local target, point = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
 			return canTarget(fighter, model)
 		end, Damage.IsGuardedBy, preferred)
+		contact = point
 		candidates = if target then {target} else {}
 	else
 		candidates = Hitboxes.GetTargets(fighter.character, fighter.root, fighter.profile, function(target)
@@ -129,7 +132,7 @@ local function announceStart(fighter: Fighters.Fighter)
 	fighter.swingTarget = if assisted then model else nil
 	fighter.swingDirection = nil
 	fighter.character:SetAttribute("CombatSwingDirection", nil)
-	if assisted then commitDirection(fighter, model) end
+	if assisted then commitDirection(fighter, model, contact) end
 	local focus = fighter.character:FindFirstChild("MeleeFocus") :: ObjectValue?
 	if not focus and assisted then
 		focus = Instance.new("ObjectValue")

@@ -188,6 +188,30 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)->(),
 		summons[m]=nil;m:Destroy()
 	end)
 end
+local function bindDragonBody(model: Model)
+	local motion = require(game.ReplicatedStorage.Shared.Combat.WoodDragonMotion)
+	local joints = assert(motion.joints(model))
+	local reach = 0
+	for _, joint in joints do
+		local part = assert(joint.Part1)
+		part:SetAttribute("WoodDragonHurtbox", true)
+		part.CanQuery = true
+		reach = math.max(reach, joint.C0.Position.Magnitude + part.Size.Magnitude * .5)
+	end
+	model:SetAttribute("MeleeBodyReach", reach)
+	model:SetAttribute("DragonStrideAt", clock())
+	local update = Run.PreSimulation:Connect(function()
+		motion.animate(model, joints, clock())
+	end)
+	model.Destroying:Once(function() update:Disconnect() end)
+	return motion
+end
+
+local function summonStrike(summon: Model, victim: Model, amount: number)
+	local hp = victim:FindFirstChildOfClass("Humanoid")
+	if hp then Damage.ApplyAttack(summon, hp, amount) end
+end
+
 function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)->())?):Model?
 	local wood=kind=="WoodClone"
 	local dragon=kind=="WoodDragon"
@@ -254,6 +278,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	end
 	m.Destroying:Once(function() Navigation.Remove(m) end)
 	summons[m]=true
+	local dragonMotion = if dragon then bindDragonBody(m) else nil
 	local nextAttack=clock()+.5
 	local nextGrip=0
 	local gripUntil=0
@@ -301,6 +326,10 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 				local facing = CFrame.lookAt(Vector3.zero,heading)
 				if rotation then rotation.CFrame = facing else root.CFrame = CFrame.new(root.Position)*facing end
 			end
+			if dragonMotion and moving ~= (m:GetAttribute("SummonMoving") == true) then
+				m:SetAttribute("DragonStridePhase", dragonMotion.phase(m,t))
+				m:SetAttribute("DragonStrideAt", t)
+			end
 			m:SetAttribute("SummonMoving",moving)
 			if target and t>=nextAttack then
 				if scout then
@@ -346,8 +375,9 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 						local victim=target
 						task.delay(.22,function()
 							if m.Parent and hp.Health>0 and current() and Damage.CanDamage(source,victim)
-								and (root.Position-victim:GetPivot().Position).Magnitude<=6 then Field.hit(source,victim,119,0) end
+								and (root.Position-victim:GetPivot().Position).Magnitude<=6 then summonStrike(m,victim,119) end
 						end)
+					elseif wood or dragon then summonStrike(m,target,attack)
 					else Field.hit(source,target,attack,0) end
 					nextAttack=t+(if dragon or wood then 2 else 1)
 

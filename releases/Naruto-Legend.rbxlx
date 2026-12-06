@@ -5142,7 +5142,7 @@ return M
 					<Item class="ModuleScript" referent="320">
 						<Properties>
 							<Content name="LinkedSource"><null /></Content>
-							<ProtectedString name="Source">--!strict
+							<ProtectedString name="Source"><![CDATA[--!strict
 -- Preview only: server services still decide legality, resources and hits.
 local Players = game:GetService("Players")
 local Input = game:GetService("UserInputService")
@@ -5185,7 +5185,7 @@ function Targeting.EnemyNearby(origin: Vector3, radius: number): boolean
 	for model in actors do
 		if model == player.Character or (team ~= nil and team == model:GetAttribute("TeamId")) then continue end
 		local root = model:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") and (root.Position - origin).Magnitude &lt;= radius then return true end
+		if root and root:IsA("BasePart") and (root.Position - origin).Magnitude <= radius + (model:GetAttribute("MeleeBodyReach") or 0) then return true end
 	end
 	return false
 end
@@ -5282,11 +5282,11 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		local hp = model:FindFirstChildOfClass("Humanoid")
 		local root = model:FindFirstChild("HumanoidRootPart")
 		local kind = model:GetAttribute("EntityKind")
-		if not hp or hp.Health &lt;= 0 or not root or not root:IsA("BasePart") then return nil end
+		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
-		if (root.Position - (origin :: BasePart).Position).Magnitude &gt; range then return nil end
+		if (root.Position - (origin :: BasePart).Position).Magnitude > range then return nil end
 		return root
 	end
 	if validRoot(direct) then return direct end
@@ -5301,7 +5301,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 			local root = validRoot(hit)
 			if not root then continue end
 			local errorAngle = 1 - ray.Direction:Dot((root.Position - ray.Origin).Unit)
-			if errorAngle &lt; bestError then bestError, best = errorAngle, hit end
+			if errorAngle < bestError then bestError, best = errorAngle, hit end
 		end
 		if best then return best end
 	end
@@ -5325,13 +5325,13 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 	local origin, range = Targeting.Geometry(id); if not origin then return nil, "Источник способности недоступен", hit.Position end
 	local position = hit.Position
 	if id=="KakashiKamui" then
-		if not model and hit.Normal.Y&gt;.65 then position+=Vector3.yAxis*2.25 end
+		if not model and hit.Normal.Y>.65 then position+=Vector3.yAxis*2.25 end
 		target=position
 	elseif area and id~="KakashiRaiden" then
 		-- Aiming at a torso anchors the area to the floor under it, not to its side normal.
 		local ground = workspace:Raycast(position+Vector3.new(0,12,0),Vector3.new(0,-36,0),terrainParams())
 		if not ground then return nil, "Наведите прицел на землю", position end
-		if id=="ObitoWood" and ground.Normal.Y&lt;.5 then return nil,"Выберите поверхность земли",position end
+		if id=="ObitoWood" and ground.Normal.Y<.5 then return nil,"Выберите поверхность земли",position end
 		position = ground.Position; target = position
 	end
 	if typeof(target) == "Instance" then
@@ -5340,7 +5340,7 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		local root = targetModel:FindFirstChild("HumanoidRootPart")
 		local ownTeam = Players.LocalPlayer:GetAttribute("TeamId")
 		local caster = Players.LocalPlayer.Character
-		if not hp or hp.Health &lt;= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
+		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (id~="ObitoTravel" and caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local kind = targetModel:GetAttribute("EntityKind")
@@ -5348,10 +5348,10 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		position = root.Position
 	end
 	if Obito.Spells[id] then range=Units.toStuds(Obito.castRange(id,typeof(target)=="Instance")) end
-	if (position-origin.Position).Magnitude &gt; range then return nil, "Слишком далеко", position end
+	if (position-origin.Position).Magnitude > range then return nil, "Слишком далеко", position end
  local character=Players.LocalPlayer.Character
- if id=="Amenotejikara" and typeof(target)=="Vector3" and character and ((character:GetAttribute("AmenotejikaraSelectingUntil") or 0) :: number)&lt;=workspace:GetServerTimeNow() then
-  local delta=position-origin.Position;if delta.Magnitude&gt;Units.toStuds(900) then position=origin.Position+delta.Unit*Units.toStuds(900);target=position end
+ if id=="Amenotejikara" and typeof(target)=="Vector3" and character and ((character:GetAttribute("AmenotejikaraSelectingUntil") or 0) :: number)<=workspace:GetServerTimeNow() then
+  local delta=position-origin.Position;if delta.Magnitude>Units.toStuds(900) then position=origin.Position+delta.Unit*Units.toStuds(900);target=position end
  end
 	-- Only these techniques use server terrain visibility checks. Clone orders,
 	-- Sleep and ranged ultimates must not acquire a new client-only LOS restriction.
@@ -5360,22 +5360,22 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		if workspace:Raycast(origin.Position, destination-origin.Position, terrainParams()) then return nil, "Путь перекрыт", position end
 	end
 	if id == "KcmDash" then
-		if math.abs(position.Y-origin.Position.Y)&gt;12 then return nil, "Слишком большой перепад высоты", position end
+		if math.abs(position.Y-origin.Position.Y)>12 then return nil, "Слишком большой перепад высоты", position end
 		local destination = position
 		if typeof(target) == "Instance" then
 			local flat = (origin.Position-destination)*Vector3.new(1,0,1)
-			if flat.Magnitude&gt;.01 then destination += flat.Unit*3 end
+			if flat.Magnitude>.01 then destination += flat.Unit*3 end
 		end
 		local params = RaycastParams.new(); params.RespectCanCollide = true
 		local ignored: {Instance} = {}; if Players.LocalPlayer.Character then table.insert(ignored,Players.LocalPlayer.Character :: Model) end
 		if typeof(target) == "Instance" then table.insert(ignored,target) end
 		params.FilterDescendantsInstances = ignored
 		local ground = workspace:Raycast(destination+Vector3.new(0,6,0),Vector3.new(0,-18,0),params)
-		if not ground or ground.Normal.Y&lt;.5 then return nil, "Выберите устойчивую поверхность", position end
+		if not ground or ground.Normal.Y<.5 then return nil, "Выберите устойчивую поверхность", position end
 		local humanoid = if origin.Parent then origin.Parent:FindFirstChildOfClass("Humanoid") else nil
 		destination = Vector3.new(destination.X,ground.Position.Y+(if humanoid then humanoid.HipHeight else 2)+origin.Size.Y/2,destination.Z)
 		local movement = destination-origin.Position
-		if movement.Magnitude&gt;.01 and workspace:Blockcast(origin.CFrame,origin.Size*.8,movement,params) then return nil, "Путь перекрыт", destination end
+		if movement.Magnitude>.01 and workspace:Blockcast(origin.CFrame,origin.Size*.8,movement,params) then return nil, "Путь перекрыт", destination end
 		position = destination
 	end
 	return target, nil, position
@@ -5413,7 +5413,7 @@ function Targeting.Preview(id: string): string?
 		end
 		if line then
 			line.Transparency = if position then .4 else 1
-			if position and (position-root.Position).Magnitude &gt; .01 then
+			if position and (position-root.Position).Magnitude > .01 then
 				line.Size = Vector3.new(.08,.08,(position-root.Position).Magnitude); line.CFrame = CFrame.lookAt((root.Position+position)/2, position); line.Color = color
 			end
 		end
@@ -5422,7 +5422,7 @@ function Targeting.Preview(id: string): string?
 		marker.Transparency = if position then .8 else 1
 		if position then marker.Size = Vector3.new(.06,math.max(1,radius*2),math.max(1,radius*2)); marker.CFrame = CFrame.new(position+Vector3.new(0,.08,0))*CFrame.Angles(0,0,math.pi/2); marker.Color = color end
 	end
-	local boundary=(Sasuke.Spells[id]~=nil or Madara.Spells[id]~=nil or id=="ObitoWood") and radius&gt;0 and id~="ChidoriEiso" and id~="Enton"
+	local boundary=(Sasuke.Spells[id]~=nil or Madara.Spells[id]~=nil or id=="ObitoWood") and radius>0 and id~="ChidoriEiso" and id~="Enton"
 	local boundaryParams=if boundary then terrainParams() else nil
 	for i,p in growthRing do
 		p.Transparency = if (id == "RikudoHY" or boundary) and position then .25 else 1
@@ -5438,11 +5438,11 @@ function Targeting.Preview(id: string): string?
  if (id=="SasukeFireball" or id=="PhoenixFlowers" or id=="EntonMagatama") and root and position and marker then
   marker.Transparency=1
   local delta=(position-root.Position)*Vector3.new(1,0,1)
-  if delta.Magnitude&gt;.01 then
+  if delta.Magnitude>.01 then
    local dir=delta.Unit;local side=dir:Cross(Vector3.yAxis)
    for i,p in growthRing do
     local function edge(index:number):Vector3
-     local half=index&lt;=16;local t=if half then index/16 else (32-index)/16
+     local half=index<=16;local t=if half then index/16 else (32-index)/16
      local along=if id=="SasukeFireball" then 1125*t else 1000*t
      local width=0
      if id=="SasukeFireball" then
@@ -5460,7 +5460,7 @@ function Targeting.Preview(id: string): string?
   local delta=position-root.Position
   if id=="ObitoWoodSpear" then delta*=Vector3.new(1,0,1) end
   local distance=if id=="ObitoWoodSpear" then range else math.min(range,delta.Magnitude)
-  if distance&gt;.01 and delta.Magnitude&gt;.01 then
+  if distance>.01 and delta.Magnitude>.01 then
    local finish=root.Position+delta.Unit*distance;local hit=workspace:Raycast(root.Position,finish-root.Position,terrainParams());if hit then finish=hit.Position end
    marker.Shape=Enum.PartType.Block;marker.Size=Vector3.new(radius*2,.06,math.max(.1,(finish-root.Position).Magnitude));marker.CFrame=CFrame.lookAt((root.Position+finish)/2,finish);marker.Transparency=.78
   end
@@ -5472,7 +5472,7 @@ function Targeting.Preview(id: string): string?
 	return reason
 end
 return Targeting
-</ProtectedString>
+]]></ProtectedString>
 							<string name="ScriptGuid">{C032E11D-D106-4CBA-B700-0393D5A00B17}</string>
 							<BinaryString name="AttributesSerialize" />
 							<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -6180,7 +6180,7 @@ return M
 					<Item class="ModuleScript" referent="325">
 						<Properties>
 							<Content name="LinkedSource"><null /></Content>
-							<ProtectedString name="Source">--!strict
+							<ProtectedString name="Source"><![CDATA[--!strict
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage").Shared
@@ -6202,16 +6202,16 @@ local function eligible(model: Model): boolean
 	local kind = model:GetAttribute("EntityKind")
 	if model:GetAttribute("KakashiBuried") or model:GetAttribute("NagatoHidden") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return false end
 	if ownTeam ~= nil and model:GetAttribute("TeamId") == ownTeam then
-		return ((model:GetAttribute("SleepUntil") or 0) :: number) &gt; workspace:GetServerTimeNow()
+		return ((model:GetAttribute("SleepUntil") or 0) :: number) > workspace:GetServerTimeNow()
 	end
 	if model:GetAttribute("ProtectedByTowers") or model:GetAttribute("ProtectedByPreviousTower") or Fountain.Protects(model) then return false end
-	return kind ~= "Summon" or model:GetAttribute("NativeNarutoClone") == true or model:GetAttribute("NativeMeditationClone") == true
+	return kind ~= "Summon" or model:GetAttribute("AutonomousSummon") == true or model:GetAttribute("MadaraGunbaiBarrier") == true or model:GetAttribute("NativeNarutoClone") == true or model:GetAttribute("NativeMeditationClone") == true
 		or model:GetAttribute("NativeGamakichi") == true or model:GetAttribute("NativeAoda") == true or model:GetAttribute("NativeNagatoSummon")==true or model:GetAttribute("KakashiSummon")==true
 end
 
 local function guarded(model: Model, snake: Model, now: number): boolean
 	local untilAt = model:GetAttribute("AodaGuardUntil")
-	return typeof(untilAt) == "number" and untilAt &gt; now and untilAt == snake:GetAttribute("AodaGuardUntil")
+	return typeof(untilAt) == "number" and untilAt > now and untilAt == snake:GetAttribute("AodaGuardUntil")
 end
 
 local function makeBrackets(): BillboardGui
@@ -6254,6 +6254,7 @@ function Controller.Start()
 	local nextScan = 0
 	local nearby = false
 	local selected: Model? = nil
+	local selectedOffset: Vector3? = nil
 	local previous: Model? = nil
 	local previousThrow = false
 	local function hide()
@@ -6267,18 +6268,19 @@ function Controller.Start()
 		local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
 		local hp = if model then model:FindFirstChildOfClass("Humanoid") else nil
 		local match = game.ReplicatedStorage:FindFirstChild("SurvivalState")
-		if not model or not root or not root:IsA("BasePart") or not hp or hp.Health &lt;= 0
+		if not model or not root or not root:IsA("BasePart") or not hp or hp.Health <= 0
 			or not Camera.IsCaptured() or model:GetAttribute("CombatDisabled") or player:GetAttribute("SelectingCloneTarget")
 			or model:GetAttribute("CombatState") == "Stunned" or (match and match:GetAttribute("Phase") ~= "InProgress") then hide(); return end
 		local throwing = Abilities.ThrowEquipped(model)
 		local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
-		if not profile or (not throwing and profile.ContactWindow &lt;= 0) then hide(); return end
+		if not profile or (not throwing and profile.ContactWindow <= 0) then hide(); return end
 		if throwing and model:GetAttribute("RasenganPhase") ~= "Holding" then hide(); return end
 		local now = os.clock()
-		if previous ~= model or previousThrow ~= throwing or now &gt;= nextScan then
+		if previous ~= model or previousThrow ~= throwing or now >= nextScan then
 			nextScan = now + 0.05
 			previous, previousThrow = model, throwing
 			nearby = throwing or Targeting.EnemyNearby(root.Position, profile.MaxTargetDistance + 10)
+			local lastSelected = selected
 			selected = nil
 			if throwing then
 				local target = Targeting.Evaluate("RasenshurikenThrow")
@@ -6292,14 +6294,17 @@ function Controller.Start()
 				local step = (model:GetAttribute("CombatStrikeStep") or 0) :: number
 				if locked and model:GetAttribute("CombatState") == "Attacking" then
 					selected = locked
+					if selected ~= lastSelected then selectedOffset = nil end
 				else
-					local preferred = if AttackRules.nextStep(profile.MeleeStyle, step, ready, nowServer) &gt; 1 then locked else nil
-					local target = Query.Acquire(model, root, profile, eligible, guarded, preferred)
+					local preferred = if AttackRules.nextStep(profile.MeleeStyle, step, ready, nowServer) > 1 then locked else nil
+					local target, point = Query.Acquire(model, root, profile, eligible, guarded, preferred)
 					if target then selected = target.Parent :: Model end
+					selectedOffset = if selected and point then selected:GetPivot():PointToObjectSpace(point) else nil
 				end
 			end
 		end
 		local victimRoot = if selected then selected:FindFirstChild("HumanoidRootPart") else nil
+		brackets.StudsOffsetWorldSpace = if selected and selectedOffset and not throwing then selected:GetPivot():VectorToWorldSpace(selectedOffset) else Vector3.new(0,-1.4,0)
 		brackets.Adornee = victimRoot or workspace.Terrain
 		brackets.Enabled = victimRoot ~= nil
 		if not nearby or throwing then guide.Parent = nil; return end
@@ -6317,7 +6322,7 @@ function Controller.Start()
 	end)
 end
 return Controller
-</ProtectedString>
+]]></ProtectedString>
 							<string name="ScriptGuid">{37B93F78-968D-40E3-9366-3AED26C938A2}</string>
 							<BinaryString name="AttributesSerialize" />
 							<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -18875,33 +18880,15 @@ return {Start = start}
 </string>
             </Properties>
           </Item>
-          <Item class="Folder" referent="RBX5C73E46F8E95512197A0E448C3DFE5CD">
-            <Properties>
-              <string name="Name">MadaraDragonClips</string>
-            </Properties>
-            <Item class="StringValue" referent="RBX0A1351AB792B5430BCFA8B05A1FBE1E0">
-              <Properties>
-                <string name="Name">Slither</string>
-                <string name="Value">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</string>
-              </Properties>
-            </Item>
-            <Item class="StringValue" referent="RBX4BDFFD280CE6535A8C10F0824D728F41">
-              <Properties>
-                <string name="Name">Bite</string>
-                <string name="Value">AAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAD9////ECcAAAAAAAAQJzgAAADI/xAnAAD7//3/ECcAAAAAAAAQJzgAAADI/xAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAD8/wEAECcAAAAAAAAQJzgAAADI/xAnAADu//r/ECcAAAAAAAAKJ2cBAACZ/gonAADh//D/ECcAAAAAAAAKJ2cBAACZ/gonAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAADl/wUAECcAAAAAAAAKJ2cBAACZ/gonAACe/+r/ECf+/wMAAQBcJmAH/f+g+FwmAABY/7f/ECf+/wMAAQBcJmAH/f+g+FwmAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAB1/yMAECf+/wMAAQBcJmAH/f+g+FwmAABe/+X/ECf7/wcAAwAwJfYL+P8K9DAl///n/pn/ECf7/wcAAwAwJfYL+P8K9DAlAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAh/0cAECf7/wcAAwAwJfYL+P8K9DAl//9L/+X/ECf5/wkAAwC7JEsN9v+18rsk///F/pP/ECf5/wkAAwC7JEsN9v+18rskAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAn//8I/1QAECf5/wkAAwC7JEsN9v+18rskAABd/+X/ECf7/wcAAwAqJQYM9//68yol///l/pn/ECf7/wcAAwAqJQYM9//68yolAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAf/0gAECf7/wcAAwAqJQYM9//68yolAACH/+f/ECf9/wQAAgACJgMJ+//99gImAAAx/6v/ECf9/wQAAgACJgMJ+//99gImAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAABX/y8AECf9/wQAAgACJgMJ+//99gImAAC3/+7/ECcAAAEAAACsJoEF//9/+qwmAACE/8b/ECcAAAEAAACsJoEF//9/+qwmAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAACY/xgAECcAAAEAAACsJoEF//9/+qwmAADc//b/ECcAAAAAAAD3JrwCAABE/fcmAADE/+H/ECcAAAAAAAD3JrwCAABE/fcmAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAADM/woAECcAAAAAAAD3JrwCAABE/fcmAADw//v/ECcAAAAAAAALJ0MBAAC9/gsnAADk//H/ECcAAAAAAAALJ0MBAAC9/gsnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAADo/wQAECcAAAAAAAALJ0MBAAC9/gsnAAD6//7/ECcAAAAAAAAPJ38AAACB/w8nAAD1//r/ECcAAAAAAAAPJ38AAACB/w8nAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAD3/wIAECcAAAAAAAAPJ38AAACB/w8nAAAAAAAAECcAAAAAAAAQJwYAAAD6/xAnAAD//wAAECcAAAAAAAAQJwYAAAD6/xAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwYAAAD6/xAnAAAEAAEAECcAAAAAAAAQJ7f/AABJABAnAAAGAAMAECcAAAAAAAAQJ7f/AABJABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAFAP//ECcAAAAAAAAQJ7f/AABJABAnAAAFAAIAECcAAAAAAAAQJ6P/AABdABAnAAAIAAQAECcAAAAAAAAQJ6P/AABdABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAHAP//ECcAAAAAAAAQJ6P/AABdABAnAACN/+j/ECf+/wQAAQAcJpII/P9u9xwmAAA7/67/ECf+/wQAAQAcJpII/P9u9xwmAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAABf/ywAECf+/wQAAQAcJpII/P9u9xwm//8T/+r/ECf0/w0ABQAeIxsR7//l7h4j/v9f/oj/ECf0/w0ABQAeIxsR7//l7h4jAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAn///E/n4AECf0/w0ABQAeIxsR7//l7h4j//8T/+r/ECf0/w0ABQAeIxsR7//l7h4j/v9f/oj/ECf0/w0ABQAeIxsR7//l7h4jAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAn///E/n4AECf0/w0ABQAeIxsR7//l7h4j</string>
-              </Properties>
-            </Item>
-          </Item>
           
 <Item class="ModuleScript" referent="RBXC7C9FE579EAD53808E6A82F3B9BDFC26">
             <Properties>
               <string name="Name">MadaraSummonMotion</string>
-              <string name="Source"><![CDATA[--!strict
+              <ProtectedString name="Source"><![CDATA[--!strict
 local Collection = game:GetService("CollectionService")
 local Run = game:GetService("RunService")
-local Encoding = game:GetService("EncodingService")
 local characterPose = require(game.ReplicatedStorage.Shared.Combat.MadaraPose)
-local clips = script.Parent:WaitForChild("MadaraDragonClips")
+local dragonMotion = game.ReplicatedStorage.Shared.Combat.WoodDragonMotion
 local cloneTag, dragonTag = "MadaraWoodClone", "MadaraWoodDragon"
 type Rig = {
 	root: BasePart, anchor: Part, joints: {Motor6D}, dragon: boolean,
@@ -18909,35 +18896,15 @@ type Rig = {
 }
 local rigs: {[Model]: Rig} = {}
 local pending: {[Model]: boolean} = {}
-local function read(name: string): {{CFrame}}
-	local raw = Encoding:Base64Decode(buffer.fromstring((clips:WaitForChild(name) :: StringValue).Value))
-	local frames: {{CFrame}} = {}
-	-- Each Storm sample stores 18 rigid skin groups, in Dragon0..17 order.
-	for offset = 0, buffer.len(raw)-1, 18*24 do
-		local frame: {CFrame} = {}
-		for i=0,17 do
-			local function n(k:number):number
-				return buffer.readi16(raw,offset+i*24+k*2)/(if k<3 then 1000 else 10000)
-			end
-			frame[i+1]=CFrame.new(n(0),n(1),n(2),n(3),n(4),n(5),n(6),n(7),n(8),n(9),n(10),n(11)):Orthonormalize()
-		end
-		table.insert(frames,frame)
-	end
-	return frames
-end
-local slither, bite = read("Slither"), read("Bite")
 local strideLength = 21.67*characterPose.clip("Run").length
 local function bind(model: Model, dragon: boolean): Rig?
 	local root = model.PrimaryPart
 	if not root or not model:IsDescendantOf(workspace) then return nil end
 	local joints: {Motor6D} = {}
 	if dragon then
-		for i=0,#slither[1]-1 do
-			local part = model:FindFirstChild("Dragon"..i)
-			local joint = if part then part:FindFirstChild("DragonJoint") else nil
-			if not joint or not joint:IsA("Motor6D") or not joint.Part1 then return nil end
-			table.insert(joints,joint)
-		end
+		local body = require(dragonMotion).joints(model)
+		if not body then return nil end
+		joints = body
 	else
 		local folder = model:FindFirstChild("HeroAppearance")
 		local mount = if folder then folder:FindFirstChild("AppearanceMount") else nil
@@ -18953,27 +18920,6 @@ local function bind(model: Model, dragon: boolean): Rig?
 	anchor.Parent = model
 	for _,joint in joints do joint.Part0 = anchor end
 	return {root=root,anchor=anchor,joints=joints,dragon=dragon,speed=0,phase=0,pose=root.CFrame}
-end
-local function sample(frames:{{CFrame}}, phase:number, index:number):CFrame
-	local cursor = math.clamp(phase,0,1)*(#frames-1)
-	local left = math.floor(cursor)+1
-	return frames[left][index]:Lerp(frames[math.min(left+1,#frames)][index],cursor%1)
-end
-local function animateDragon(model:Model,rig:Rig,dt:number,now:number)
-	local stride = math.clamp(rig.speed/21.67,0,1.4)
-	rig.phase = (rig.phase + dt*(.19+.64*stride))%1
-	local at = model:GetAttribute("DragonBiteAt")
-	local attack = if typeof(at)=="number" then math.clamp((now-at)/.65,0,1) else 1
-	local weight = math.sin(attack*math.pi)
-	for i,joint in rig.joints do
-		local pose = sample(slither,rig.phase,i)
-		if attack<1 then
-			-- Advance the head into the bite and let the impulse taper along the spine.
-			local reach = math.exp(-math.max(0,joint.C0.Z)*.19)*weight
-			pose = CFrame.new(0,.32*reach,-1.25*reach)*pose*CFrame.identity:Lerp(sample(bite,attack,i),weight)
-		end
-		joint.Transform = pose
-	end
 end
 local function remove(item:Instance)
 	if not item:IsA("Model") then return end
@@ -18995,14 +18941,14 @@ local function start()
 		Collection:GetInstanceRemovedSignal(tag):Connect(remove)
 		for _,item in Collection:GetTagged(tag) do add(item) end
 	end
-	Run.PreSimulation:Connect(function(dt)
+	Run.PreSimulation:Connect(function()
 		for model,dragon in pending do
 			local rig = bind(model,dragon)
 			if rig then rigs[model]=rig;pending[model]=nil end
 		end
 		local now=workspace:GetServerTimeNow()
 		for model,rig in rigs do
-			if rig.dragon then animateDragon(model,rig,dt,now) end
+			if rig.dragon then require(dragonMotion).animate(model,rig.joints,now) end
 		end
 	end)
 	Run.PreRender:Connect(function(dt)
@@ -19029,7 +18975,7 @@ return {Start=start, gait=function(model:Model):(number, number)
 	if not rig then return 0,0 end
 	return rig.speed,rig.phase
 end}
-]]></string>
+]]></ProtectedString>
             </Properties>
           </Item>
           <Item class="ModuleScript" referent="RBXE996BAF4246D5964B0DFAE64D6BAF862">
@@ -26857,7 +26803,7 @@ return Reaction
 				<Item class="ModuleScript" referent="107">
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
-						<ProtectedString name="Source">--!strict
+						<ProtectedString name="Source"><![CDATA[--!strict
 
 local Workspace = game:GetService("Workspace")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.CombatConfig)
@@ -26868,7 +26814,7 @@ local MeleeQuery = {}
 
 local function bodyRadius(character: Model): number
 	local radius = character:GetAttribute("CombatBodyRadius")
-	return if typeof(radius) == "number" and radius == radius and radius &gt; 0 and radius &lt; math.huge then radius else 0
+	return if typeof(radius) == "number" and radius == radius and radius > 0 and radius < math.huge then radius else 0
 end
 
 function MeleeQuery.IsFiniteCFrame(frame: CFrame): boolean
@@ -26881,7 +26827,7 @@ function MeleeQuery.IsFiniteCFrame(frame: CFrame): boolean
 end
 
 local function findHumanoid(part: BasePart): Humanoid?
-	if part:GetAttribute("HeroCosmetic") == true or part:GetAttribute("StructureCosmetic") == true then return nil end
+	if (part:GetAttribute("HeroCosmetic") == true and not part:GetAttribute("WoodDragonHurtbox")) or part:GetAttribute("StructureCosmetic") == true then return nil end
 	-- Accessories and held weapons must not extend the victim's hurtbox.
 	if part:FindFirstAncestorWhichIsA("Accessory") or part:FindFirstAncestorWhichIsA("Tool") then
 		return nil
@@ -26904,7 +26850,7 @@ function MeleeQuery.Bounds(origin: CFrame, profile: Config.AttackProfile): (CFra
 	return origin * CFrame.new(offset.X, offset.Y, offset.Z), Vector3.new(dimensions.X, dimensions.Y, dimensions.Z)
 end
 
-function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -&gt; boolean, guarded: (Model, Model, number) -&gt; boolean, originOverride: CFrame?, acquire: boolean?, preferred: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})
+function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, originOverride: CFrame?, acquire: boolean?, preferred: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})
 	local origin = originOverride or root.CFrame
 	local box, size = MeleeQuery.Bounds(origin, profile)
 	if not MeleeQuery.IsFiniteCFrame(origin) then
@@ -26945,36 +26891,48 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 
 	for _, part in parts do
 		local humanoid = findHumanoid(part)
-		if not humanoid or seen[humanoid] then
+		local segment = part:GetAttribute("WoodDragonHurtbox") == true
+		if not humanoid or (seen[humanoid] and not segment) then
 			continue
 		end
-		seen[humanoid] = true
 		local character = humanoid.Parent
-		if not character or not character:IsA("Model") or character == attacker or humanoid.Health &lt;= 0 then
+		if not character or not character:IsA("Model") or character == attacker or humanoid.Health <= 0 then
 			continue
 		end
-		if character:GetAttribute("NativeAoda") then continue end -- The navigation root is independent of the posed body.
+		if character:GetAttribute("NativeAoda") or (character:HasTag("MadaraWoodDragon") and not segment) then continue end -- The navigation root is independent of the posed body.
 		if not eligible(character)
 			or character:FindFirstChildOfClass("ForceField") then continue end
 		local targetRoot = character:FindFirstChild("HumanoidRootPart")
 		if not targetRoot or not targetRoot:IsA("BasePart") or not MeleeQuery.IsFiniteCFrame(targetRoot.CFrame) then
 			continue
 		end
-		local delta = targetRoot.Position - origin.Position
+		local contact = targetRoot.Position
+		if segment then
+			local half = part.Size * .5
+			local probe = part.CFrame:PointToObjectSpace(box.Position)
+			contact = part.CFrame:PointToWorldSpace(probe:Max(-half):Min(half))
+		end
+		local delta = contact - origin.Position
 		-- The overlap already touched a real hurtbox. A giant's root must not reject a hit on its flank.
 		local radius = bodyRadius(character)
 		if acquire then
-			local point = origin:PointToObjectSpace(targetRoot.Position)
+			local point = origin:PointToObjectSpace(contact)
 			local kind = character:GetAttribute("EntityKind")
-			if radius &gt; 0 or kind == "Tower" or kind == "Base" or (attacker:GetAttribute("TeamId") ~= nil and character:GetAttribute("TeamId") == attacker:GetAttribute("TeamId")) then continue end
+			if radius > 0 or kind == "Tower" or kind == "Base" or (attacker:GetAttribute("TeamId") ~= nil and character:GetAttribute("TeamId") == attacker:GetAttribute("TeamId")) then continue end
 			if not Rules.inAssistCone(point.X, -point.Z, point.Y, profile.MaxTargetDistance) then continue end
-		elseif delta.Magnitude &gt; profile.MaxTargetDistance + radius then continue end
-		if delta.Magnitude &gt; Config.PositionEpsilon and origin.LookVector:Dot(delta) &lt; delta.Magnitude * profile.MinimumForwardDot - radius then continue end
+		elseif delta.Magnitude > profile.MaxTargetDistance + radius then continue end
+		if delta.Magnitude > Config.PositionEpsilon and origin.LookVector:Dot(delta) < delta.Magnitude * profile.MinimumForwardDot - radius then continue end
 		-- A nearby limb alone must not let an attack pass through a solid wall.
-		local obstruction = Workspace:Raycast(origin.Position, targetRoot.Position - origin.Position, rayParams)
+		local distance = math.max(0, delta.Magnitude - radius)
+		if distances[humanoid] and distances[humanoid] <= distance then continue end
+		local obstruction = if delta.Magnitude > Config.PositionEpsilon then Workspace:Raycast(origin.Position, delta, rayParams) else nil
 		if not obstruction or obstruction.Instance:IsDescendantOf(character) then
-			distances[humanoid] = math.max(0, delta.Magnitude - radius)
-			table.insert(targets, humanoid)
+			distances[humanoid] = distance
+			if segment then contacts[humanoid] = contact end
+			if not seen[humanoid] then
+				seen[humanoid] = true
+				table.insert(targets, humanoid)
+			end
 		end
 	end
 	local summons = Workspace:FindFirstChild("HeroSummons")
@@ -27003,7 +26961,7 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 	end
 	local scores: {[Humanoid]: number} = {}
 	-- Sleeping allies retain the existing nearest-contact interaction.
-	local directed = profile.ContactWindow &gt; 0
+	local directed = profile.ContactWindow > 0
 	for _, humanoid in targets do
 		local model = humanoid.Parent :: Model
 		if model:GetAttribute("TeamId") ~= nil and model:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then
@@ -27020,30 +26978,35 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 		end
 	end
 	table.sort(targets, function(a, b)
-		if directed and scores[a] ~= scores[b] then return scores[a] &lt; scores[b] end
-		return distances[a] &lt; distances[b]
+		if directed and scores[a] ~= scores[b] then return scores[a] < scores[b] end
+		return distances[a] < distances[b]
 	end)
- while #targets &gt; profile.MaxTargets do table.remove(targets) end
+ while #targets > profile.MaxTargets do table.remove(targets) end
  return targets, box, size, contacts
 end
 
 -- Physical contact stays available for structures, giant bodies and the ally-wake interaction.
-function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -&gt; boolean, guarded: (Model, Model, number) -&gt; boolean, preferred: Model?): Humanoid?
-	local direct = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, false, preferred)[1]
-	if profile.MeleeStyle == "" then return direct end
-	if direct and direct.Parent and attacker:GetAttribute("TeamId") ~= nil and direct.Parent:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then return direct end
-	local near = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, true, preferred)[1]
-	if not near or near == direct then return direct end
-	if not direct then return near end
-	local function score(hp: Humanoid): number
+function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?): (Humanoid?, Vector3?)
+	local hits, _, _, directPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, false, preferred)
+	local direct = hits[1]
+	local directPoint = if direct then directPoints[direct] else nil
+	if profile.MeleeStyle == "" then return direct, directPoint end
+	if direct and direct.Parent and attacker:GetAttribute("TeamId") ~= nil and direct.Parent:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then return direct, directPoint end
+	local assisted, _, _, nearPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, true, preferred)
+	local near = assisted[1]
+	if not near or near == direct then return direct, directPoint end
+	local nearPoint = nearPoints[near]
+	if not direct then return near, nearPoint end
+	local function score(hp: Humanoid, point: Vector3?): number
 		local model = hp.Parent :: Model
 		local part = model:FindFirstChild("HumanoidRootPart") :: BasePart
-		return Rules.aimScore(root.CFrame:PointToObjectSpace(part.Position).X, model:GetAttribute("EntityKind") == "Hero") - (if model == preferred then .18 else 0)
+		return Rules.aimScore(root.CFrame:PointToObjectSpace(point or part.Position).X, model:GetAttribute("EntityKind") == "Hero") - (if model == preferred then .18 else 0)
 	end
-	return if score(near) &lt; score(direct) then near else direct
+	if score(near, nearPoint) < score(direct, directPoint) then return near, nearPoint end
+	return direct, directPoint
 end
 return MeleeQuery
-</ProtectedString>
+]]></ProtectedString>
 						<string name="ScriptGuid">{3B8FF3AF-0953-44FF-B65D-F2C751072C0B}</string>
 						<BinaryString name="AttributesSerialize" />
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -28121,6 +28084,85 @@ return Sight
           </Properties>
         </Item>
 
+<Item class="Folder" referent="RBX5C73E46F8E95512197A0E448C3DFE5CD">
+            <Properties>
+              <string name="Name">MadaraDragonClips</string>
+            </Properties>
+            <Item class="StringValue" referent="RBX0A1351AB792B5430BCFA8B05A1FBE1E0">
+              <Properties>
+                <string name="Name">Slither</string>
+                <string name="Value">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</string>
+              </Properties>
+            </Item>
+            <Item class="StringValue" referent="RBX4BDFFD280CE6535A8C10F0824D728F41">
+              <Properties>
+                <string name="Name">Bite</string>
+                <string name="Value">AAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAD9////ECcAAAAAAAAQJzgAAADI/xAnAAD7//3/ECcAAAAAAAAQJzgAAADI/xAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAD8/wEAECcAAAAAAAAQJzgAAADI/xAnAADu//r/ECcAAAAAAAAKJ2cBAACZ/gonAADh//D/ECcAAAAAAAAKJ2cBAACZ/gonAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAADl/wUAECcAAAAAAAAKJ2cBAACZ/gonAACe/+r/ECf+/wMAAQBcJmAH/f+g+FwmAABY/7f/ECf+/wMAAQBcJmAH/f+g+FwmAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAB1/yMAECf+/wMAAQBcJmAH/f+g+FwmAABe/+X/ECf7/wcAAwAwJfYL+P8K9DAl///n/pn/ECf7/wcAAwAwJfYL+P8K9DAlAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAh/0cAECf7/wcAAwAwJfYL+P8K9DAl//9L/+X/ECf5/wkAAwC7JEsN9v+18rsk///F/pP/ECf5/wkAAwC7JEsN9v+18rskAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAn//8I/1QAECf5/wkAAwC7JEsN9v+18rskAABd/+X/ECf7/wcAAwAqJQYM9//68yol///l/pn/ECf7/wcAAwAqJQYM9//68yolAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAf/0gAECf7/wcAAwAqJQYM9//68yolAACH/+f/ECf9/wQAAgACJgMJ+//99gImAAAx/6v/ECf9/wQAAgACJgMJ+//99gImAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAABX/y8AECf9/wQAAgACJgMJ+//99gImAAC3/+7/ECcAAAEAAACsJoEF//9/+qwmAACE/8b/ECcAAAEAAACsJoEF//9/+qwmAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAACY/xgAECcAAAEAAACsJoEF//9/+qwmAADc//b/ECcAAAAAAAD3JrwCAABE/fcmAADE/+H/ECcAAAAAAAD3JrwCAABE/fcmAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAADM/woAECcAAAAAAAD3JrwCAABE/fcmAADw//v/ECcAAAAAAAALJ0MBAAC9/gsnAADk//H/ECcAAAAAAAALJ0MBAAC9/gsnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAADo/wQAECcAAAAAAAALJ0MBAAC9/gsnAAD6//7/ECcAAAAAAAAPJ38AAACB/w8nAAD1//r/ECcAAAAAAAAPJ38AAACB/w8nAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAD3/wIAECcAAAAAAAAPJ38AAACB/w8nAAAAAAAAECcAAAAAAAAQJwYAAAD6/xAnAAD//wAAECcAAAAAAAAQJwYAAAD6/xAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwYAAAD6/xAnAAAEAAEAECcAAAAAAAAQJ7f/AABJABAnAAAGAAMAECcAAAAAAAAQJ7f/AABJABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAFAP//ECcAAAAAAAAQJ7f/AABJABAnAAAFAAIAECcAAAAAAAAQJ6P/AABdABAnAAAIAAQAECcAAAAAAAAQJ6P/AABdABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAHAP//ECcAAAAAAAAQJ6P/AABdABAnAACN/+j/ECf+/wQAAQAcJpII/P9u9xwmAAA7/67/ECf+/wQAAQAcJpII/P9u9xwmAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAABf/ywAECf+/wQAAQAcJpII/P9u9xwm//8T/+r/ECf0/w0ABQAeIxsR7//l7h4j/v9f/oj/ECf0/w0ABQAeIxsR7//l7h4jAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAn///E/n4AECf0/w0ABQAeIxsR7//l7h4j//8T/+r/ECf0/w0ABQAeIxsR7//l7h4j/v9f/oj/ECf0/w0ABQAeIxsR7//l7h4jAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAnAAAAAAAAECcAAAAAAAAQJwAAAAAAABAn///E/n4AECf0/w0ABQAeIxsR7//l7h4j</string>
+              </Properties>
+            </Item>
+          </Item>
+<Item class="ModuleScript" referent="RBX13BF1DB521874D288A911B34EF19D162"><Properties><string name="Name">WoodDragonMotion</string><ProtectedString name="Source"><![CDATA[--!strict
+local Encoding = game:GetService("EncodingService")
+local clips = script.Parent:WaitForChild("MadaraDragonClips")
+local Motion = {}
+local function read(name: string): {{CFrame}}
+	local raw = Encoding:Base64Decode(buffer.fromstring((clips:WaitForChild(name) :: StringValue).Value))
+	local frames: {{CFrame}} = {}
+	-- Each Storm sample stores 18 rigid skin groups, in Dragon0..17 order.
+	for offset = 0, buffer.len(raw)-1, 18*24 do
+		local frame: {CFrame} = {}
+		for i=0,17 do
+			local function n(k:number):number
+				return buffer.readi16(raw,offset+i*24+k*2)/(if k<3 then 1000 else 10000)
+			end
+			frame[i+1]=CFrame.new(n(0),n(1),n(2),n(3),n(4),n(5),n(6),n(7),n(8),n(9),n(10),n(11)):Orthonormalize()
+		end
+		table.insert(frames,frame)
+	end
+	return frames
+end
+local slither, bite = read("Slither"), read("Bite")
+local function sample(frames:{{CFrame}}, phase:number, index:number):CFrame
+	local cursor = math.clamp(phase,0,1)*(#frames-1)
+	local left = math.floor(cursor)+1
+	return frames[left][index]:Lerp(frames[math.min(left+1,#frames)][index],cursor%1)
+end
+
+function Motion.joints(model: Model): {Motor6D}?
+	local joints = {}
+	for i = 0, #slither[1]-1 do
+		local part = model:FindFirstChild("Dragon"..i)
+		local joint = if part then part:FindFirstChild("DragonJoint") else nil
+		if not joint or not joint:IsA("Motor6D") or not joint.Part1 then return nil end
+		table.insert(joints, joint)
+	end
+	return joints
+end
+
+-- Anchor the cycle at each speed change so the client skin and server hurtboxes stay in phase.
+function Motion.phase(model: Model, now: number): number
+	local start = model:GetAttribute("DragonStrideAt") or now
+	local phase = model:GetAttribute("DragonStridePhase") or 0
+	return (phase + (now - start) * (if model:GetAttribute("SummonMoving") then .83 else .19)) % 1
+end
+
+function Motion.animate(model: Model, joints: {Motor6D}, now: number)
+	local phase = Motion.phase(model, now)
+	local at = model:GetAttribute("DragonBiteAt")
+	local attack = if typeof(at)=="number" then math.clamp((now-at)/.65,0,1) else 1
+	local weight = math.sin(attack*math.pi)
+	for i,joint in joints do
+		local pose = sample(slither,phase,i)
+		if attack<1 then
+			-- Advance the head into the bite and let the impulse taper along the spine.
+			local reach = math.exp(-math.max(0,joint.C0.Z)*.19)*weight
+			pose = CFrame.new(0,.32*reach,-1.25*reach)*pose*CFrame.identity:Lerp(sample(bite,attack,i),weight)
+		end
+		joint.Transform = pose
+	end
+end
+return Motion
+]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBXDB47FF65DB5550E697D02DBA5243ADA7">
           <Properties>
             <string name="Name">MadaraPose</string>
@@ -35625,7 +35667,7 @@ return CloneService
 				<Item class="ModuleScript" referent="251">
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
-						<ProtectedString name="Source">--!strict
+						<ProtectedString name="Source"><![CDATA[--!strict
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Ledger = require(Shared.Game.RewardLedger)
@@ -35633,7 +35675,7 @@ local Config = require(Shared.Config.ProgressionConfig)
 local Structures = require(Shared.Game.StructureRules)
 export type Death = { lifeId: number, roundId: number?, model: Model, victimUserId: number?, teamId: string, kind: string, minionType: string,
  position: Vector3, killer: Ledger.Actor?, assists: { Ledger.Actor } }
-type Life = { id: number, model: Model, humanoid: Humanoid, ledger: Ledger.Ledger, scheduled: boolean, onDeath: (() -&gt; ())?, connections: { RBXScriptConnection } }
+type Life = { id: number, model: Model, humanoid: Humanoid, ledger: Ledger.Ledger, scheduled: boolean, onDeath: (() -> ())?, connections: { RBXScriptConnection } }
 local LifeService = { Died = Instance.new("BindableEvent") }
 local lives: { [Model]: Life } = {}
 local serial, generation = 0, 0
@@ -35670,13 +35712,14 @@ function LifeService.Register(model: Model)
  table.insert(life.connections, model.AncestryChanged:Connect(function()
   if not model:IsDescendantOf(workspace) then LifeService.Remove(model) end
  end))
- if humanoid.Health &lt;= 0 then died() end
+ if humanoid.Health <= 0 then died() end
 end
 function LifeService.Record(attacker: Model, victim: Model)
  LifeService.Register(victim)
  local life = lives[victim]; if not life then return end
  local player = Players:GetPlayerFromCharacter(attacker)
- if not player and (attacker:GetAttribute("NativeNarutoClone") == true or attacker:GetAttribute("NativeGamakichi")==true) then
+ if not player and (attacker:GetAttribute("NativeNarutoClone") == true or attacker:GetAttribute("NativeGamakichi")==true
+  or attacker:HasTag("MadaraWoodClone") or attacker:HasTag("MadaraWoodDragon")) then
   local owner = attacker:GetAttribute("SummonOwner")
   if typeof(owner) == "number" then player = Players:GetPlayerByUserId(owner) end
  end
@@ -35685,7 +35728,7 @@ function LifeService.Record(attacker: Model, victim: Model)
  -- A freshly spawned Humanoid can reach zero HP before its first physics step
  -- without firing Died. Confirm death after recording the lethal hit; the same
  -- scheduled flag deduplicates the later engine event.
- if life.humanoid.Health &lt;= 0 and life.onDeath then life.onDeath() end
+ if life.humanoid.Health <= 0 and life.onDeath then life.onDeath() end
 end
 function LifeService.ResetHistory()
  generation += 1
@@ -35700,7 +35743,7 @@ Players.PlayerRemoving:Connect(function(player)
  if player.Character then LifeService.Remove(player.Character) end
 end)
 return LifeService
-</ProtectedString>
+]]></ProtectedString>
 						<string name="ScriptGuid">{3D1D8665-D688-488C-BC04-301D042E0A27}</string>
 						<BinaryString name="AttributesSerialize" />
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -35716,7 +35759,7 @@ return LifeService
 				<Item class="ModuleScript" referent="252">
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
-						<ProtectedString name="Source">--!strict
+						<ProtectedString name="Source"><![CDATA[--!strict
 local KunaiSlow=require(script.Parent.KunaiSlow)
 
 local Players = game:GetService("Players")
@@ -35749,13 +35792,13 @@ local sweeps:{[Model]:Sweep}=setmetatable({}, {__mode="k"})
 local CombatService = { AttackStarted = Instance.new("BindableEvent") }
 -- A prepared melee technique may replace the ordinary strike after the server
 -- has verified contact. It must never consume itself merely on attack intent.
-local heroContacts:{[string]:(Fighters.Fighter,Model)-&gt;boolean}={}
-local heroGuards:{[string]:(Fighters.Fighter)-&gt;boolean}={}
-function CombatService.SetHeroHandlers(id:string,contact:(Fighters.Fighter,Model)-&gt;boolean,guard:(Fighters.Fighter)-&gt;boolean) heroContacts[id]=contact;heroGuards[id]=guard end
-local contactHandler: ((Fighters.Fighter, Model) -&gt; boolean)? = nil
-local attackGuard: ((Fighters.Fighter) -&gt; boolean)? = nil
-function CombatService.SetAttackGuard(guard: (Fighters.Fighter) -&gt; boolean) attackGuard=guard end
-function CombatService.SetContactHandler(handler: (Fighters.Fighter, Model) -&gt; boolean)
+local heroContacts:{[string]:(Fighters.Fighter,Model)->boolean}={}
+local heroGuards:{[string]:(Fighters.Fighter)->boolean}={}
+function CombatService.SetHeroHandlers(id:string,contact:(Fighters.Fighter,Model)->boolean,guard:(Fighters.Fighter)->boolean) heroContacts[id]=contact;heroGuards[id]=guard end
+local contactHandler: ((Fighters.Fighter, Model) -> boolean)? = nil
+local attackGuard: ((Fighters.Fighter) -> boolean)? = nil
+function CombatService.SetAttackGuard(guard: (Fighters.Fighter) -> boolean) attackGuard=guard end
+function CombatService.SetContactHandler(handler: (Fighters.Fighter, Model) -> boolean)
 	contactHandler = handler
 end
 local sessions: { [Player]: Session } = {}
@@ -35783,26 +35826,27 @@ local function canTarget(fighter: Fighters.Fighter, target: Model): boolean
 	return Damage.CanDamage(fighter.character, target) or Sleep.CanWakeAlly(fighter.character, target)
 end
 
-local function commitDirection(fighter: Fighters.Fighter, target: Model?)
+local function commitDirection(fighter: Fighters.Fighter, target: Model?, contact: Vector3?)
 	local root = fighter.root
 	local facing = root.CFrame.LookVector * Vector3.new(1,0,1)
-	if facing.Magnitude &lt; .001 then return end
+	if facing.Magnitude < .001 then return end
 	facing = facing.Unit
 	local part = if target then target:FindFirstChild("HumanoidRootPart") else nil
 	if target and part and part:IsA("BasePart") and not Structures.isStructure(target:GetAttribute("EntityKind"))
 		and not target:GetAttribute("NativeAoda") and not Sleep.CanWakeAlly(fighter.character, target) then
-		local point = root.CFrame:PointToObjectSpace(part.Position)
+		local position = contact or part.Position
+		local point = root.CFrame:PointToObjectSpace(position)
 		if AttackRules.inAssistCone(point.X, -point.Z, point.Y, fighter.profile.MaxTargetDistance) then
-			local delta = (part.Position - root.Position) * Vector3.new(1,0,1)
+			local delta = (position - root.Position) * Vector3.new(1,0,1)
 			local localVelocity = root.CFrame:VectorToObjectSpace(part.AssemblyLinearVelocity)
 			local active = fighter.logic.active
 			local windup = if active then active.hitAt - active.startedAt else 0
 			local edge = -point.Z * math.tan(math.rad(30))
 			local lateral = math.clamp(point.X + math.clamp(localVelocity.X * windup, -1.25, 1.25), -edge, edge)
 			local aim = root.CFrame:VectorToWorldSpace(Vector3.new(lateral, 0, point.Z)) * Vector3.new(1,0,1)
-			if aim.Magnitude &gt; .001 then facing = aim.Unit end
+			if aim.Magnitude > .001 then facing = aim.Unit end
 			local distance = math.clamp(delta.Magnitude - 3.7, 0, 1.75)
-			if distance &gt; .01 and fighter.humanoid.WalkSpeed &gt; 0 and fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
+			if distance > .01 and fighter.humanoid.WalkSpeed > 0 and fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
 				local params = RaycastParams.new()
 				params.FilterDescendantsInstances = {fighter.character}
 				params.RespectCanCollide = true
@@ -35830,12 +35874,14 @@ local function announceStart(fighter: Fighters.Fighter)
 	fighter.attackProfileId = fighter.profileId
 	fighter.wakeOnlyAttackId=nil
 	local assisted = fighter.profile.MeleeStyle ~= ""
-	local preferred = if attack.step &gt; 1 then fighter.swingTarget else nil
+	local preferred = if attack.step > 1 then fighter.swingTarget else nil
 	local candidates: {Humanoid}
+	local contact: Vector3? = nil
 	if assisted then
-		local target = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
+		local target, point = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
 			return canTarget(fighter, model)
 		end, Damage.IsGuardedBy, preferred)
+		contact = point
 		candidates = if target then {target} else {}
 	else
 		candidates = Hitboxes.GetTargets(fighter.character, fighter.root, fighter.profile, function(target)
@@ -35847,7 +35893,7 @@ local function announceStart(fighter: Fighters.Fighter)
 	fighter.swingTarget = if assisted then model else nil
 	fighter.swingDirection = nil
 	fighter.character:SetAttribute("CombatSwingDirection", nil)
-	if assisted then commitDirection(fighter, model) end
+	if assisted then commitDirection(fighter, model, contact) end
 	local focus = fighter.character:FindFirstChild("MeleeFocus") :: ObjectValue?
 	if not focus and assisted then
 		focus = Instance.new("ObjectValue")
@@ -35876,11 +35922,11 @@ local function canAttack(fighter: Fighters.Fighter): boolean
         and (not heroGuards[tostring(fighter.character:GetAttribute("HeroId"))] or heroGuards[tostring(fighter.character:GetAttribute("HeroId"))](fighter))
 		and Damage.CanUseBasicAttack(fighter.character)
 		and Damage.CanAct(fighter.character) and not fighter.character:GetAttribute("NagatoSheltered")
-		and ((fighter.character:GetAttribute("SoulChannelUntil") or 0) :: number) &lt;= Workspace:GetServerTimeNow()
+		and ((fighter.character:GetAttribute("SoulChannelUntil") or 0) :: number) <= Workspace:GetServerTimeNow()
 		and not (fighter.sleep and fighter.sleep.active)
-		and ((fighter.character:GetAttribute("NarutoPausedUntil") or 0) :: number) &lt;= Workspace:GetServerTimeNow()
+		and ((fighter.character:GetAttribute("NarutoPausedUntil") or 0) :: number) <= Workspace:GetServerTimeNow()
 		and (fighter.character:GetAttribute("AbilityId") == nil or fighter.character:GetAttribute("AbilityId") == "")
-		and fighter.humanoid.Health &gt; 0
+		and fighter.humanoid.Health > 0
 		and fighter.humanoid:GetState() ~= Enum.HumanoidStateType.Dead
 		and fighter.root:IsDescendantOf(fighter.character)
 		and not fighter.root.Anchored
@@ -35896,7 +35942,7 @@ local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number
 	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
-	return KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)&gt;Workspace:GetServerTimeNow() then .6 else 1)*(if mini&gt;Workspace:GetServerTimeNow() then .6 else 1)*(if poison&gt;Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
+	return KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
 -- Only request identity and the exact current character may come from the client.
 function CombatService.TryAttack(player: Player, ...: any): string
@@ -35913,10 +35959,10 @@ function CombatService.TryAttack(player: Player, ...: any): string
 	local allowed = RequestLimiter.Consume(session.bucket, now)
 	local requestId, characterValue = ...
 	local validId = typeof(requestId) == "number" and requestId == requestId
-		and requestId &gt;= 1 and requestId &lt;= Config.MaxRequestId and requestId % 1 == 0
+		and requestId >= 1 and requestId <= Config.MaxRequestId and requestId % 1 == 0
 	if not validId then return "Rejected" end
 	if not allowed then
-		if now - session.lastRejectAt &gt;= Config.RemoteLimit.RejectReplyInterval then
+		if now - session.lastRejectAt >= Config.RemoteLimit.RejectReplyInterval then
 			session.lastRejectAt = now
 			reject(player, requestId, player.Character, "RateLimited")
 		end
@@ -35931,7 +35977,7 @@ function CombatService.TryAttack(player: Player, ...: any): string
 		reject(player, requestId, player.Character, "Malformed")
 		return "Rejected"
 	end
-	if requestId &lt;= session.lastRequestId then
+	if requestId <= session.lastRequestId then
 		reject(player, requestId, character, "Replay")
 		return "Rejected"
 	end
@@ -35971,7 +36017,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		return (locked == nil or locked == target) and Damage.CanDamage(fighter.character, target)
 	end, Damage.IsGuardedBy, origin)
  if swept then targets=swept end
-	if profile.ContactWindow &gt; 0 then
+	if profile.ContactWindow > 0 then
 		if #targets == 0 then return end
 		attack.hitClaimed = true
 	end
@@ -35994,12 +36040,12 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		local damage = profile.Damage * multiplier + weaponRoll + (if stats then stats.AttackDamageBonus else 0)
 		local dealt = Damage.ApplyAttack(fighter.character, humanoid, damage * power)
 		-- Only confirmed server damage is a hit.
-		if dealt &lt;= 0 then continue end
+		if dealt <= 0 then continue end
 		if move and not isStructure then
 			character:SetAttribute("MeleeHitDirection", fighter.swingDirection)
 			character:SetAttribute("MeleeHitAt", Workspace:GetServerTimeNow())
 		end
-		if move and move.key == "PowerKick" and victim and not victim.root.Anchored and humanoid.Health &gt; 0 then
+		if move and move.key == "PowerKick" and victim and not victim.root.Anchored and humanoid.Health > 0 then
 			local pushed = victim
 			local facing = fighter.swingDirection or fighter.root.CFrame.LookVector
 			Fighters.LeaseNetworkOwnership(pushed, Workspace:GetServerTimeNow() + .18)
@@ -36009,7 +36055,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		end
 		if fighter.profileId=="Kurama" and not isStructure then
 			local away=(character:GetPivot().Position-fighter.root.Position)*Vector3.new(1,0,1)
-			character:SetAttribute("PawHitDirection",if away.Magnitude&gt;.01 then away.Unit else fighter.root.CFrame.LookVector)
+			character:SetAttribute("PawHitDirection",if away.Magnitude>.01 then away.Unit else fighter.root.CFrame.LookVector)
 			character:SetAttribute("PawHitAt",Workspace:GetServerTimeNow())
 		end
 		local position = contacts[humanoid] or character:GetPivot().Position
@@ -36035,16 +36081,16 @@ local function heartbeat()
 		end
 		Fighters.Update(fighter, now)
 		local window = fighter.profile.ContactWindow
-		local attack = if window &gt; 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
+		local attack = if window > 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
 		if fighter.profileId=="Kurama" then
    local current=fighter.logic.active
    if current and fighter.logic.mode=="Attacking" then
     local sweep=sweeps[character]
     if not sweep or sweep.id~=current.id then sweep={id=current.id,phase=0,origin=fighter.root.CFrame,seen={}};sweeps[character]=sweep end
     local phase=math.clamp((now-current.startedAt)/(current.endsAt-current.startedAt),0,1)
-    if phase&gt;=KuramaShape.SwipeStart and sweep.phase&lt;=KuramaShape.SwipeEnd then
+    if phase>=KuramaShape.SwipeStart and sweep.phase<=KuramaShape.SwipeEnd then
      local targets=KuramaSwipe.Targets(character,fighter.root.CFrame,sweep.origin,sweep.phase,phase,current.id,now)
-     if #targets&gt;0 then resolveHit(fighter,current,targets,sweep.seen) end
+     if #targets>0 then resolveHit(fighter,current,targets,sweep.seen) end
     end
     sweep.phase=phase;sweep.origin=fighter.root.CFrame
    else sweeps[character]=nil end
@@ -36097,7 +36143,7 @@ function CombatService.Start()
 end
 
 return CombatService
-</ProtectedString>
+]]></ProtectedString>
 						<string name="ScriptGuid">{E518EB80-8D31-4D8E-B46B-90187DCDEEE2}</string>
 						<BinaryString name="AttributesSerialize" />
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -53163,7 +53209,7 @@ return Appearance
         <Item class="ModuleScript" referent="RBXC4A796BD37D24A6C9F839A0F389791A9">
           <Properties>
             <string name="Name">KakashiField</string>
-            <string name="Source">--!strict
+            <ProtectedString name="Source"><![CDATA[--!strict
 local Targeting = require(script.Parent.SummonTargeting)
 local Navigation = require(script.Parent.CloneNavigation)
 local Collision = require(script.Parent.SummonCollision)
@@ -53209,9 +53255,9 @@ function Field.near(source:Model,point:Vector3,radius:number):{Model}
 		seen[m]=true
 		local k=m:GetAttribute("EntityKind")
 		local root=m:FindFirstChild("HumanoidRootPart")
-		if (k=="Hero" or k=="Minion" or k=="Summon") and root and root:IsA("BasePart") and (root.Position-point).Magnitude&lt;=radius and not m:FindFirstChildOfClass("ForceField") and Damage.CanDamage(source,m) then table.insert(result,m) end
+		if (k=="Hero" or k=="Minion" or k=="Summon") and root and root:IsA("BasePart") and (root.Position-point).Magnitude<=radius and not m:FindFirstChildOfClass("ForceField") and Damage.CanDamage(source,m) then table.insert(result,m) end
 	end
-	table.sort(result,function(a:Model,b:Model) return (a:GetPivot().Position-point).Magnitude&lt;(b:GetPivot().Position-point).Magnitude end)
+	table.sort(result,function(a:Model,b:Model) return (a:GetPivot().Position-point).Magnitude<(b:GetPivot().Position-point).Magnitude end)
 	return result
 end
 function Field.root(model:Model,seconds:number)
@@ -53226,16 +53272,16 @@ function Field.root(model:Model,seconds:number)
 end
 function Field.hit(source:Model,target:Model,amount:number,stun:number,pure:boolean?)
 	local hp=target:FindFirstChildOfClass("Humanoid")
-	if hp and Damage.Apply(source,hp,amount,if pure then "Pure" else "Spell")&gt;0 and stun&gt;0 then
+	if hp and Damage.Apply(source,hp,amount,if pure then "Pure" else "Spell")>0 and stun>0 then
 		local f=Fighters.GetOrCreate(target)
 		if f then Fighters.StunSpell(f,stun) end
 	end
 end
 function Field.eyeStrike(model:Model,root:BasePart,enemy:Model,agility:number,rank:number)
- if math.random(100)&gt;15+3*rank then return end
+ if math.random(100)>15+3*rank then return end
 	local target=enemy:GetPivot().Position
 	local direction=(root.Position-target)*Vector3.new(1,0,1)
-	if direction.Magnitude&gt;.01 then
+	if direction.Magnitude>.01 then
 		local angle=math.random()*math.pi*2
 		local dest=target+Vector3.new(math.cos(angle),0,math.sin(angle))*4.375
 		local params=RaycastParams.new();params.FilterDescendantsInstances={model,enemy};params.RespectCanCollide=true
@@ -53247,7 +53293,7 @@ function Field.illusion(target:Model,now:number)
  local fighter=Fighters.GetOrCreate(target)
  if fighter then Fighters.Sleep(fighter,now);target:SetAttribute("SasukeGenjutsuUntil",now+3) end
 end
-local transit:{[Model]:()-&gt;()}={}
+local transit:{[Model]:()->()}={}
 function Field.dimension(source:Model,target:Model,seconds:number?):boolean
 	local root=target:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") or transit[target] then return false end
@@ -53300,7 +53346,7 @@ local function floorPosition(point: Vector3, height: number, excluded: {Instance
 	local hit = workspace:Raycast(point+Vector3.yAxis*3,-Vector3.yAxis*18,ray)
 	return Vector3.new(point.X,if hit then hit.Position.Y+height else point.Y,point.Z)
 end
-function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)-&gt;(),current:()-&gt;boolean)
+function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)->(),current:()->boolean)
 	local m=dog(false,2);m.Name="Райкири-волк"
 	for _,part in m:GetChildren() do if part:IsA("Part") then part.Material=Enum.Material.Neon;part.Color=Color3.fromRGB(116,202,255) end end
 	local start=source:GetPivot()
@@ -53324,13 +53370,13 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)-&gt;
 		local distance=0
 		local started=clock()
 		local sampled=0
-		while m.Parent and current() and Damage.CanDamage(source,victim) and distance&lt;156.25 and clock()-started&lt;4 do
+		while m.Parent and current() and Damage.CanDamage(source,victim) and distance<156.25 and clock()-started<4 do
 			local dt=Run.Heartbeat:Wait()
 			if not m.Parent then break end
 			local here=wolfRoot.Position
 			local target=victim:GetPivot().Position
 			local delta=(target-here)*Vector3.new(1,0,1)
-			if delta.Magnitude&gt;.01 then
+			if delta.Magnitude>.01 then
 				local side=if math.floor((clock()-started)/.4)%2==0 then 40 else -40
 				local heading=CFrame.fromAxisAngle(Vector3.yAxis,math.rad(side)):VectorToWorldSpace(delta.Unit)
 				local ahead=here+heading*math.min(6,delta.Magnitude)
@@ -53340,7 +53386,7 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)-&gt;
 			distance+=(here-pos).Magnitude
 			pos=here
 			sampled+=dt
-			if sampled&gt;=.04 then
+			if sampled>=.04 then
 				local ticks=math.floor(sampled/.04)
 				sampled-=ticks*.04
 				spend(ticks)
@@ -53353,7 +53399,31 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)-&gt;
 		summons[m]=nil;m:Destroy()
 	end)
 end
-function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()-&gt;boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)-&gt;())?):Model?
+local function bindDragonBody(model: Model)
+	local motion = require(game.ReplicatedStorage.Shared.Combat.WoodDragonMotion)
+	local joints = assert(motion.joints(model))
+	local reach = 0
+	for _, joint in joints do
+		local part = assert(joint.Part1)
+		part:SetAttribute("WoodDragonHurtbox", true)
+		part.CanQuery = true
+		reach = math.max(reach, joint.C0.Position.Magnitude + part.Size.Magnitude * .5)
+	end
+	model:SetAttribute("MeleeBodyReach", reach)
+	model:SetAttribute("DragonStrideAt", clock())
+	local update = Run.PreSimulation:Connect(function()
+		motion.animate(model, joints, clock())
+	end)
+	model.Destroying:Once(function() update:Disconnect() end)
+	return motion
+end
+
+local function summonStrike(summon: Model, victim: Model, amount: number)
+	local hp = victim:FindFirstChildOfClass("Humanoid")
+	if hp then Damage.ApplyAttack(summon, hp, amount) end
+end
+
+function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)->())?):Model?
 	local wood=kind=="WoodClone"
 	local dragon=kind=="WoodDragon"
 	local isClone=kind=="Clone" or wood
@@ -53419,6 +53489,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	end
 	m.Destroying:Once(function() Navigation.Remove(m) end)
 	summons[m]=true
+	local dragonMotion = if dragon then bindDragonBody(m) else nil
 	local nextAttack=clock()+.5
 	local nextGrip=0
 	local gripUntil=0
@@ -53440,10 +53511,10 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		local target = preferred
 		local nextScan = 0
 		local lastStep = clock()
-		while m.Parent and hp.Health&gt;0 and clock()&lt;ends and current() do
+		while m.Parent and hp.Health>0 and clock()<ends and current() do
 			local t=clock()
 			local dt=math.clamp(t-lastStep,0,.1);lastStep=t
-			if t &gt;= nextScan then
+			if t >= nextScan then
 				nextScan = t + .35
 				target = Targeting.choose(source,root.Position,target,if scout then scoutProfile else packProfile)
 				m:SetAttribute("SummonTarget",if target then target.Name else "")
@@ -53457,21 +53528,25 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			local grounded = mover ~= nil or Navigation.Settle(m,source,dt)
 			local moving = false
 			local origin = root.Position
-			if t&gt;=gripUntil and grounded and (delta.Magnitude &gt; stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
+			if t>=gripUntil and grounded and (delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
 				moving = Navigation.Step(m,source,goal,dest,stop,t,if mover then .1 else dt,if dragon then 20 else 21.67,mover)
 			end
 			if mover and not moving then mover.Position = root.Position end
 			local heading = (if moving then (if mover then mover.Position else root.Position)-origin else delta)*Vector3.new(1,0,1)
-			if heading.Magnitude &gt; .05 then
+			if heading.Magnitude > .05 then
 				local facing = CFrame.lookAt(Vector3.zero,heading)
 				if rotation then rotation.CFrame = facing else root.CFrame = CFrame.new(root.Position)*facing end
 			end
+			if dragonMotion and moving ~= (m:GetAttribute("SummonMoving") == true) then
+				m:SetAttribute("DragonStridePhase", dragonMotion.phase(m,t))
+				m:SetAttribute("DragonStrideAt", t)
+			end
 			m:SetAttribute("SummonMoving",moving)
-			if target and t&gt;=nextAttack then
+			if target and t>=nextAttack then
 				if scout then
 					nextAttack=t+1
 					local mark=Instance.new("Highlight");mark.Name="Паккун";mark.Adornee=target;mark.FillTransparency=.87;mark.OutlineColor=Color3.fromRGB(243,196,98);mark.Parent=target;game:GetService("Debris"):AddItem(mark,1)
-				elseif dragon and t&gt;=nextGrip and delta.Magnitude&lt;=25 and Targets.Visible(m,target,root.Position,dest.Position) then
+				elseif dragon and t>=nextGrip and delta.Magnitude<=25 and Targets.Visible(m,target,root.Position,dest.Position) then
 					local victim=target
 					local fighter=Fighters.GetOrCreate(victim)
 					if fighter then Fighters.StunSpell(fighter,3) end
@@ -53491,7 +53566,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 							task.spawn(function()
 								for i=1,10 do
 									task.wait(math.max(0,t+.02+.2*i-clock()))
-									if not m.Parent or hp.Health&lt;=0 or not current() or player.Character~=victim
+									if not m.Parent or hp.Health<=0 or not current() or player.Character~=victim
 										or victim:GetAttribute("LifeId")~=life or not Damage.CanDamage(source,victim) then return end
 									pool.pool.mana=math.max(0,pool.pool.mana-amount)
 									pool.nextPublish=0
@@ -53499,7 +53574,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 							end)
 						end
 					end
-				elseif delta.Magnitude&lt;=5 and Targets.Visible(m,target,root.Position,dest.Position) then
+				elseif delta.Magnitude<=5 and Targets.Visible(m,target,root.Position,dest.Position) then
 					if isClone then m:SetAttribute("SummonSwingAt",t)
 					elseif dragon then m:SetAttribute("DragonBiteAt",t)
 					else m:SetAttribute("KakashiBiteAt",t) end
@@ -53510,9 +53585,10 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 						m:SetAttribute("CombatAttackSerial",((m:GetAttribute("CombatAttackSerial") or 0) :: number)+1)
 						local victim=target
 						task.delay(.22,function()
-							if m.Parent and hp.Health&gt;0 and current() and Damage.CanDamage(source,victim)
-								and (root.Position-victim:GetPivot().Position).Magnitude&lt;=6 then Field.hit(source,victim,119,0) end
+							if m.Parent and hp.Health>0 and current() and Damage.CanDamage(source,victim)
+								and (root.Position-victim:GetPivot().Position).Magnitude<=6 then summonStrike(m,victim,119) end
 						end)
+					elseif wood or dragon then summonStrike(m,target,attack)
 					else Field.hit(source,target,attack,0) end
 					nextAttack=t+(if dragon or wood then 2 else 1)
 
@@ -53531,7 +53607,7 @@ function Field.reset()
 	for m,state in hidden do for reason in table.clone(state.reasons) do Field.hide(m,reason,false) end end
 end
 return Field
-</string>
+]]></ProtectedString>
           </Properties>
         </Item>
         <Item class="ModuleScript" referent="RBXE48A0F10A59746568CEE8E213375FC48">

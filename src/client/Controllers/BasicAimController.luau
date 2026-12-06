@@ -23,7 +23,7 @@ local function eligible(model: Model): boolean
 		return ((model:GetAttribute("SleepUntil") or 0) :: number) > workspace:GetServerTimeNow()
 	end
 	if model:GetAttribute("ProtectedByTowers") or model:GetAttribute("ProtectedByPreviousTower") or Fountain.Protects(model) then return false end
-	return kind ~= "Summon" or model:GetAttribute("NativeNarutoClone") == true or model:GetAttribute("NativeMeditationClone") == true
+	return kind ~= "Summon" or model:GetAttribute("AutonomousSummon") == true or model:GetAttribute("MadaraGunbaiBarrier") == true or model:GetAttribute("NativeNarutoClone") == true or model:GetAttribute("NativeMeditationClone") == true
 		or model:GetAttribute("NativeGamakichi") == true or model:GetAttribute("NativeAoda") == true or model:GetAttribute("NativeNagatoSummon")==true or model:GetAttribute("KakashiSummon")==true
 end
 
@@ -72,6 +72,7 @@ function Controller.Start()
 	local nextScan = 0
 	local nearby = false
 	local selected: Model? = nil
+	local selectedOffset: Vector3? = nil
 	local previous: Model? = nil
 	local previousThrow = false
 	local function hide()
@@ -97,6 +98,7 @@ function Controller.Start()
 			nextScan = now + 0.05
 			previous, previousThrow = model, throwing
 			nearby = throwing or Targeting.EnemyNearby(root.Position, profile.MaxTargetDistance + 10)
+			local lastSelected = selected
 			selected = nil
 			if throwing then
 				local target = Targeting.Evaluate("RasenshurikenThrow")
@@ -110,14 +112,17 @@ function Controller.Start()
 				local step = (model:GetAttribute("CombatStrikeStep") or 0) :: number
 				if locked and model:GetAttribute("CombatState") == "Attacking" then
 					selected = locked
+					if selected ~= lastSelected then selectedOffset = nil end
 				else
 					local preferred = if AttackRules.nextStep(profile.MeleeStyle, step, ready, nowServer) > 1 then locked else nil
-					local target = Query.Acquire(model, root, profile, eligible, guarded, preferred)
+					local target, point = Query.Acquire(model, root, profile, eligible, guarded, preferred)
 					if target then selected = target.Parent :: Model end
+					selectedOffset = if selected and point then selected:GetPivot():PointToObjectSpace(point) else nil
 				end
 			end
 		end
 		local victimRoot = if selected then selected:FindFirstChild("HumanoidRootPart") else nil
+		brackets.StudsOffsetWorldSpace = if selected and selectedOffset and not throwing then selected:GetPivot():VectorToWorldSpace(selectedOffset) else Vector3.new(0,-1.4,0)
 		brackets.Adornee = victimRoot or workspace.Terrain
 		brackets.Enabled = victimRoot ~= nil
 		if not nearby or throwing then guide.Parent = nil; return end

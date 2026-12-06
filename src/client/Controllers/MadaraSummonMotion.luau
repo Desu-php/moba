@@ -1,9 +1,8 @@
 --!strict
 local Collection = game:GetService("CollectionService")
 local Run = game:GetService("RunService")
-local Encoding = game:GetService("EncodingService")
 local characterPose = require(game.ReplicatedStorage.Shared.Combat.MadaraPose)
-local clips = script.Parent:WaitForChild("MadaraDragonClips")
+local dragonMotion = game.ReplicatedStorage.Shared.Combat.WoodDragonMotion
 local cloneTag, dragonTag = "MadaraWoodClone", "MadaraWoodDragon"
 type Rig = {
 	root: BasePart, anchor: Part, joints: {Motor6D}, dragon: boolean,
@@ -11,35 +10,15 @@ type Rig = {
 }
 local rigs: {[Model]: Rig} = {}
 local pending: {[Model]: boolean} = {}
-local function read(name: string): {{CFrame}}
-	local raw = Encoding:Base64Decode(buffer.fromstring((clips:WaitForChild(name) :: StringValue).Value))
-	local frames: {{CFrame}} = {}
-	-- Each Storm sample stores 18 rigid skin groups, in Dragon0..17 order.
-	for offset = 0, buffer.len(raw)-1, 18*24 do
-		local frame: {CFrame} = {}
-		for i=0,17 do
-			local function n(k:number):number
-				return buffer.readi16(raw,offset+i*24+k*2)/(if k<3 then 1000 else 10000)
-			end
-			frame[i+1]=CFrame.new(n(0),n(1),n(2),n(3),n(4),n(5),n(6),n(7),n(8),n(9),n(10),n(11)):Orthonormalize()
-		end
-		table.insert(frames,frame)
-	end
-	return frames
-end
-local slither, bite = read("Slither"), read("Bite")
 local strideLength = 21.67*characterPose.clip("Run").length
 local function bind(model: Model, dragon: boolean): Rig?
 	local root = model.PrimaryPart
 	if not root or not model:IsDescendantOf(workspace) then return nil end
 	local joints: {Motor6D} = {}
 	if dragon then
-		for i=0,#slither[1]-1 do
-			local part = model:FindFirstChild("Dragon"..i)
-			local joint = if part then part:FindFirstChild("DragonJoint") else nil
-			if not joint or not joint:IsA("Motor6D") or not joint.Part1 then return nil end
-			table.insert(joints,joint)
-		end
+		local body = require(dragonMotion).joints(model)
+		if not body then return nil end
+		joints = body
 	else
 		local folder = model:FindFirstChild("HeroAppearance")
 		local mount = if folder then folder:FindFirstChild("AppearanceMount") else nil
@@ -55,27 +34,6 @@ local function bind(model: Model, dragon: boolean): Rig?
 	anchor.Parent = model
 	for _,joint in joints do joint.Part0 = anchor end
 	return {root=root,anchor=anchor,joints=joints,dragon=dragon,speed=0,phase=0,pose=root.CFrame}
-end
-local function sample(frames:{{CFrame}}, phase:number, index:number):CFrame
-	local cursor = math.clamp(phase,0,1)*(#frames-1)
-	local left = math.floor(cursor)+1
-	return frames[left][index]:Lerp(frames[math.min(left+1,#frames)][index],cursor%1)
-end
-local function animateDragon(model:Model,rig:Rig,dt:number,now:number)
-	local stride = math.clamp(rig.speed/21.67,0,1.4)
-	rig.phase = (rig.phase + dt*(.19+.64*stride))%1
-	local at = model:GetAttribute("DragonBiteAt")
-	local attack = if typeof(at)=="number" then math.clamp((now-at)/.65,0,1) else 1
-	local weight = math.sin(attack*math.pi)
-	for i,joint in rig.joints do
-		local pose = sample(slither,rig.phase,i)
-		if attack<1 then
-			-- Advance the head into the bite and let the impulse taper along the spine.
-			local reach = math.exp(-math.max(0,joint.C0.Z)*.19)*weight
-			pose = CFrame.new(0,.32*reach,-1.25*reach)*pose*CFrame.identity:Lerp(sample(bite,attack,i),weight)
-		end
-		joint.Transform = pose
-	end
 end
 local function remove(item:Instance)
 	if not item:IsA("Model") then return end
@@ -97,14 +55,14 @@ local function start()
 		Collection:GetInstanceRemovedSignal(tag):Connect(remove)
 		for _,item in Collection:GetTagged(tag) do add(item) end
 	end
-	Run.PreSimulation:Connect(function(dt)
+	Run.PreSimulation:Connect(function()
 		for model,dragon in pending do
 			local rig = bind(model,dragon)
 			if rig then rigs[model]=rig;pending[model]=nil end
 		end
 		local now=workspace:GetServerTimeNow()
 		for model,rig in rigs do
-			if rig.dragon then animateDragon(model,rig,dt,now) end
+			if rig.dragon then require(dragonMotion).animate(model,rig.joints,now) end
 		end
 	end)
 	Run.PreRender:Connect(function(dt)

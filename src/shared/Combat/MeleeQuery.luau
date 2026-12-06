@@ -22,7 +22,7 @@ function MeleeQuery.IsFiniteCFrame(frame: CFrame): boolean
 end
 
 local function findHumanoid(part: BasePart): Humanoid?
-	if part:GetAttribute("HeroCosmetic") == true or part:GetAttribute("StructureCosmetic") == true then return nil end
+	if (part:GetAttribute("HeroCosmetic") == true and not part:GetAttribute("WoodDragonHurtbox")) or part:GetAttribute("StructureCosmetic") == true then return nil end
 	-- Accessories and held weapons must not extend the victim's hurtbox.
 	if part:FindFirstAncestorWhichIsA("Accessory") or part:FindFirstAncestorWhichIsA("Tool") then
 		return nil
@@ -86,36 +86,48 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 
 	for _, part in parts do
 		local humanoid = findHumanoid(part)
-		if not humanoid or seen[humanoid] then
+		local segment = part:GetAttribute("WoodDragonHurtbox") == true
+		if not humanoid or (seen[humanoid] and not segment) then
 			continue
 		end
-		seen[humanoid] = true
 		local character = humanoid.Parent
 		if not character or not character:IsA("Model") or character == attacker or humanoid.Health <= 0 then
 			continue
 		end
-		if character:GetAttribute("NativeAoda") then continue end -- The navigation root is independent of the posed body.
+		if character:GetAttribute("NativeAoda") or (character:HasTag("MadaraWoodDragon") and not segment) then continue end -- The navigation root is independent of the posed body.
 		if not eligible(character)
 			or character:FindFirstChildOfClass("ForceField") then continue end
 		local targetRoot = character:FindFirstChild("HumanoidRootPart")
 		if not targetRoot or not targetRoot:IsA("BasePart") or not MeleeQuery.IsFiniteCFrame(targetRoot.CFrame) then
 			continue
 		end
-		local delta = targetRoot.Position - origin.Position
+		local contact = targetRoot.Position
+		if segment then
+			local half = part.Size * .5
+			local probe = part.CFrame:PointToObjectSpace(box.Position)
+			contact = part.CFrame:PointToWorldSpace(probe:Max(-half):Min(half))
+		end
+		local delta = contact - origin.Position
 		-- The overlap already touched a real hurtbox. A giant's root must not reject a hit on its flank.
 		local radius = bodyRadius(character)
 		if acquire then
-			local point = origin:PointToObjectSpace(targetRoot.Position)
+			local point = origin:PointToObjectSpace(contact)
 			local kind = character:GetAttribute("EntityKind")
 			if radius > 0 or kind == "Tower" or kind == "Base" or (attacker:GetAttribute("TeamId") ~= nil and character:GetAttribute("TeamId") == attacker:GetAttribute("TeamId")) then continue end
 			if not Rules.inAssistCone(point.X, -point.Z, point.Y, profile.MaxTargetDistance) then continue end
 		elseif delta.Magnitude > profile.MaxTargetDistance + radius then continue end
 		if delta.Magnitude > Config.PositionEpsilon and origin.LookVector:Dot(delta) < delta.Magnitude * profile.MinimumForwardDot - radius then continue end
 		-- A nearby limb alone must not let an attack pass through a solid wall.
-		local obstruction = Workspace:Raycast(origin.Position, targetRoot.Position - origin.Position, rayParams)
+		local distance = math.max(0, delta.Magnitude - radius)
+		if distances[humanoid] and distances[humanoid] <= distance then continue end
+		local obstruction = if delta.Magnitude > Config.PositionEpsilon then Workspace:Raycast(origin.Position, delta, rayParams) else nil
 		if not obstruction or obstruction.Instance:IsDescendantOf(character) then
-			distances[humanoid] = math.max(0, delta.Magnitude - radius)
-			table.insert(targets, humanoid)
+			distances[humanoid] = distance
+			if segment then contacts[humanoid] = contact end
+			if not seen[humanoid] then
+				seen[humanoid] = true
+				table.insert(targets, humanoid)
+			end
 		end
 	end
 	local summons = Workspace:FindFirstChild("HeroSummons")
@@ -169,18 +181,23 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 end
 
 -- Physical contact stays available for structures, giant bodies and the ally-wake interaction.
-function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?): Humanoid?
-	local direct = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, false, preferred)[1]
-	if profile.MeleeStyle == "" then return direct end
-	if direct and direct.Parent and attacker:GetAttribute("TeamId") ~= nil and direct.Parent:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then return direct end
-	local near = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, true, preferred)[1]
-	if not near or near == direct then return direct end
-	if not direct then return near end
-	local function score(hp: Humanoid): number
+function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?): (Humanoid?, Vector3?)
+	local hits, _, _, directPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, false, preferred)
+	local direct = hits[1]
+	local directPoint = if direct then directPoints[direct] else nil
+	if profile.MeleeStyle == "" then return direct, directPoint end
+	if direct and direct.Parent and attacker:GetAttribute("TeamId") ~= nil and direct.Parent:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then return direct, directPoint end
+	local assisted, _, _, nearPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, true, preferred)
+	local near = assisted[1]
+	if not near or near == direct then return direct, directPoint end
+	local nearPoint = nearPoints[near]
+	if not direct then return near, nearPoint end
+	local function score(hp: Humanoid, point: Vector3?): number
 		local model = hp.Parent :: Model
 		local part = model:FindFirstChild("HumanoidRootPart") :: BasePart
-		return Rules.aimScore(root.CFrame:PointToObjectSpace(part.Position).X, model:GetAttribute("EntityKind") == "Hero") - (if model == preferred then .18 else 0)
+		return Rules.aimScore(root.CFrame:PointToObjectSpace(point or part.Position).X, model:GetAttribute("EntityKind") == "Hero") - (if model == preferred then .18 else 0)
 	end
-	return if score(near) < score(direct) then near else direct
+	if score(near, nearPoint) < score(direct, directPoint) then return near, nearPoint end
+	return direct, directPoint
 end
 return MeleeQuery
