@@ -83,8 +83,17 @@ function DamageService.CanAmaterasuDamage(attacker:Model,target:Model):boolean
   and not target:FindFirstChildOfClass("ForceField") and target:GetAttribute("IsDestroyed")~=true
   and isCombatTarget(target)
 end
+-- Overlapping ash clouds each own one disarm until the unit leaves that cloud.
+local ashClouds: {[Model]: number} = setmetatable({}, {__mode="k"}) :: any
+function DamageService.SetAshDisarm(model: Model, inside: boolean)
+	local count=(ashClouds[model] or 0)+(if inside then 1 else -1)
+	ashClouds[model]=if count>0 then count else nil
+end
+function DamageService.CanUseBasicAttack(model: Model): boolean
+	return not model:GetAttribute("SoulHeld") and not ashClouds[model]
+end
 function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?): number
-	if kind=="Attack" and attacker:GetAttribute("SoulHeld") then return 0 end
+	if kind=="Attack" and not DamageService.CanUseBasicAttack(attacker) then return 0 end
 	local target = humanoid.Parent
 	if not target or not target:IsA("Model") then return 0 end
  if not (if kind=="Amaterasu" then DamageService.CanAmaterasuDamage(attacker,target) else DamageService.CanDamage(attacker,target)) then return 0 end
@@ -130,7 +139,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	return dealt
 end
 function DamageService.NotifyAttackAttempt(attacker: Model,target: Model)
- if not attacker:GetAttribute("SoulHeld") and DamageService.CanDamage(attacker,target) then
+ if DamageService.CanUseBasicAttack(attacker) and DamageService.CanDamage(attacker,target) then
   local untilAt=(target:GetAttribute("SasukeGenjutsuUntil") or 0) :: number
   local sleeping=(target:GetAttribute("SleepUntil") or 0) :: number
   -- Consume before firing callbacks: attack start and contact cannot award twice.
@@ -142,7 +151,7 @@ function DamageService.NotifyAttackAttempt(attacker: Model,target: Model)
  end
 end
 function DamageService.ApplyAttack(attacker: Model,humanoid: Humanoid,amount: number): number
- if attacker:GetAttribute("SoulHeld") then return 0 end
+ if not DamageService.CanUseBasicAttack(attacker) then return 0 end
  local target=humanoid.Parent
  if target and target:IsA("Model") then DamageService.NotifyAttackAttempt(attacker,target) end
  if target and target:GetAttribute("NativeAoda")==true and math.random()<.3 then return 0 end

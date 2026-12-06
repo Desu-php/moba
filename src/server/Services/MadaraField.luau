@@ -31,50 +31,26 @@ local function corridor(c:any,direction:Vector3,length:number,width:number,hit:(
 			and Target.Visible(c.model,enemy,c.origin,p) then hit(enemy,along) end
 	end
 end
-local function ignite(c:any,center:Vector3,radius:number)
-	for _,tree in c.state.trees do
-		if (tree.point-center).Magnitude<=radius and tree.burnUntil<=clock() then
-			tree.burnUntil=math.min(clock()+15,tree.expiresAt)
-			local remaining=tree.burnUntil-clock()
-			if remaining>0 then c.emit("BurningTree",tree.point,tree.point,remaining) end
-		end
-	end
-end
-local function cone(c:any,amount:number,front:boolean)
-	local reach=c.spell.range/16
-	corridor(c,c.dir,reach,25,function(enemy,distance)
-		local delta=enemy:GetPivot().Position-c.origin
-		if (delta-c.dir*distance).Magnitude<=((if front then 6.25 else 12.5)+distance/reach*(if front then 18.75 else 12.5)) then
-			Field.hit(c.model,enemy,amount,0)
-		end
-	end)
-	for _,tree in c.state.trees do
-		local delta=tree.point-c.origin
-		local d=delta:Dot(c.dir)
-		if d>=0 and d<=reach and (delta-c.dir*d).Magnitude<25 then ignite(c,tree.point,.1) end
-	end
-end
-local function volley(c:any,fire:boolean)
-	local count=if fire then 10 elseif c.form>=2 then 8 else 6
+local function volley(c:any)
+	local count=if c.form>=2 then 8 else 6
 	for i=1,count do
-		local dir=CFrame.fromAxisAngle(Vector3.yAxis,math.rad((i-(count+1)/2)*(if fire then 4 else 5)))*c.dir
+		local dir=CFrame.fromAxisAngle(Vector3.yAxis,math.rad((i-(count+1)/2)*5))*c.dir
 		local length=c.spell.range/16
 		local flight=.85
-		c.emit(if fire then "FlameShot" else "Magatama",c.origin,c.origin+dir*length,flight)
+		c.emit("Magatama",c.origin,c.origin+dir*length,flight)
 		task.spawn(function()
 			local seen:{[Model]:boolean}={}
 			for step=1,10 do
 				task.wait(flight/10)
 				if not c.alive() then return end
 				local p=c.origin+dir*(step*length/10)
-				for _,enemy in Field.near(c.model,p,if fire then 6.25 else 8) do
+				for _,enemy in Field.near(c.model,p,8) do
 					if seen[enemy] or not Target.Visible(c.model,enemy,c.origin,enemy:GetPivot().Position) then continue end
 					seen[enemy]=true
-					local amount=if fire then (50+20*c.rank+.4*c.agi)*(if (p-c.origin).Magnitude<18.75 then .4 else 1) else 100+c.agi
+					local amount=100+c.agi
 					Field.hit(c.model,enemy,amount,0)
 					return
 				end
-				if fire then ignite(c,p,6.25) end
 			end
 		end)
 	end
@@ -123,18 +99,7 @@ local function forest(c:any)
 end
 function FieldSpells.cast(c:any):boolean
 	local id=c.id
-	if id=="DragonFlames" or id=="YasakaVolley" then volley(c,id=="DragonFlames")
-	elseif id=="GreatFireLine" or id=="GreatFireFront" then
-		local front=id=="GreatFireFront"
-		if front then cone(c,25+25*c.rank+c.agi,true) end
-		task.spawn(function()
-			for _=1,4 do
-				if not c.still() or not c.spend(if front then 45 else 25) then break end
-				c.emit("FireBreath",c.origin,c.origin+c.dir*c.spell.range/16,1)
-				cone(c,if front then 16*c.rank+c.agi else 5+20*c.rank+c.agi,front)
-				task.wait(1)
-			end
-		end)
+	if id=="YasakaVolley" then volley(c)
 	elseif id=="ForestAdvance" then
 		task.spawn(function()
 			local seen:{[Model]:boolean}={}

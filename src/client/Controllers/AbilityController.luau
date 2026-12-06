@@ -116,6 +116,7 @@ function Controller.Cost(id: string): number
   local model=player.Character
   local state=player:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_"..madara.line) or 1) :: number else 1
+  id=Madara.fireVariant(id,rank,if model then (model:GetAttribute("Mana") or 0) :: number else 0)
   return Madara.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0,model~=nil and model:GetAttribute("MadaraEye")==true)
  end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then

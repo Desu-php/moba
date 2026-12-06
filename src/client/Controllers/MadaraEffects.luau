@@ -2,6 +2,8 @@
 local Debris=game:GetService("Debris")
 local Run=game:GetService("RunService")
 local Flame=require(script.Parent.StormFire)
+local K=require(game.ReplicatedStorage.Shared.Abilities.MadaraKaton)
+local activeFire:{[Model]:{[string]:Folder}}={}
 local Wood=require(script.Parent.ObitoWoodVisual)
 local Bloom=require(script.Parent.MadaraBloom)
 local FX={}
@@ -12,6 +14,12 @@ local function piece(parent:Folder,size:Vector3,position:Vector3,color:Color3,ma
 	return p
 end
 function FX.play(m:any)
+	if m.id=="FireEnd" then
+		local shots=activeFire[m.character]
+		local effect=if shots then shots[m.token] else nil
+		if effect then effect:Destroy() end
+		return
+	end
 	local camera=workspace.CurrentCamera
 	if not camera or not m.character or not m.character.Parent then return end
 	local a:Vector3=m.origin
@@ -24,18 +32,41 @@ function FX.play(m:any)
 		Wood.play({id="ObitoWoodSpikes",character=m.character,origin=a,position=b,at=m.at,duration=m.duration});return
 	end
 	local folder=Instance.new("Folder");folder.Name="Madara"..id;folder.Parent=workspace
-	Debris:AddItem(folder,m.duration+.1)
-	local blue=Color3.fromRGB(88,154,255)
-	if id=="Ash" or id=="BurningTree" then
-		local p=piece(folder,Vector3.one,b,Color3.new(),Enum.Material.SmoothPlastic);p.Transparency=1
-		if id=="Ash" then local smoke=Instance.new("Smoke");smoke.Size=30;smoke.Opacity=.8;smoke.Color=Color3.fromRGB(67,61,59);smoke.Parent=p
-		else local fire=Instance.new("Fire");fire.Size=12;fire.Heat=9;fire.Parent=p end
-		return
+	Debris:AddItem(folder,math.max(.1,m.at+m.duration-workspace:GetServerTimeNow()+.1))
+	if m.token then
+		local shots=activeFire[m.character] or {}
+		activeFire[m.character]=shots
+		shots[m.token]=folder
+		folder.Destroying:Once(function()
+			shots[m.token]=nil
+			if next(shots)==nil then activeFire[m.character]=nil end
+		end)
 	end
+	local blue=Color3.fromRGB(88,154,255)
 	local update:(number,number)->()
-	if id=="FireBreath" then
-		local fire=Flame.attach(folder,a)
-		update=function(age:number) Flame.update(fire,a+Vector3.yAxis,a,(b-a).Unit,age) end
+	if id=="BurningTree" then
+		local p=piece(folder,Vector3.one,b,Color3.new(),Enum.Material.SmoothPlastic);p.Transparency=1
+		local fire=Instance.new("Fire");fire.Size=12;fire.Heat=9;fire.Parent=p
+		return
+	elseif id=="Ash" then
+		local p=piece(folder,Vector3.one,a,Color3.new(),Enum.Material.SmoothPlastic);p.Transparency=1
+		local smoke=Instance.new("Smoke");smoke.Opacity=.8;smoke.RiseVelocity=1;smoke.Color=Color3.fromRGB(67,61,59);smoke.Parent=p
+		update=function(age:number)
+			smoke.Size=2*K.ashRadius(math.floor(age/K.Tick))/16
+		end
+	elseif id=="FireLine" or id=="FireFront" then
+		local front=id=="FireFront"
+		local dir=(b-a).Unit
+		local side=dir:Cross(Vector3.yAxis)
+		local flames={}
+		for index=1,if front then 4 else 3 do flames[index]=Flame.attachZone(folder,a) end
+		update=function(age:number)
+			local tick=math.max(1,math.floor(age/K.Tick))
+			for index,flame in flames do
+				local forward,lateral,radius=K.zone(front,tick,index)
+				Flame.updateZone(flame,a+(dir*forward+side*lateral)/16,radius/16,age,index)
+			end
+		end
 	elseif id=="Meteor" then
 		local rock=piece(folder,Vector3.one*24,a,Color3.fromRGB(72,55,49),Enum.Material.Slate);rock.Shape=Enum.PartType.Ball
 		local fire=Instance.new("Fire");fire.Size=22;fire.Heat=13;fire.Parent=rock

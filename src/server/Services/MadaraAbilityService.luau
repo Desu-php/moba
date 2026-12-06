@@ -11,6 +11,7 @@ local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
 local Progress=require(script.Parent.HeroProgressionService)
 local Field=require(script.Parent.KakashiField)
+local Katon=require(script.Parent.MadaraKatonService)
 local Spells=require(script.Parent.MadaraField)
 local Appearance=require(script.Parent.MadaraAppearance)
 local Service={Visual=Instance.new("BindableEvent")}
@@ -50,7 +51,6 @@ end
 local function clear(s:any)
 	active[s.model]=nil
 	closeEye(s)
-	if s.ash then Field.hide(s.model,"MadaraAsh",false) end
 	s.model:SetAttribute("GunbaiGuardUntil",nil)
 	s.model:SetAttribute("MadaraRecovery",nil)
 	s.model:SetAttribute("MadaraBusyUntil",nil)
@@ -60,7 +60,7 @@ local function state(player:Player,model:Model):any
 	if s and (s.life~=model:GetAttribute("LifeId") or s.round~=model:GetAttribute("RoundId")) then clear(s);s=nil end
 	if not s then
 		s={model=model,player=player,life=model:GetAttribute("LifeId"),round=model:GetAttribute("RoundId"),trees={},
-			formUntil=0,counterUntil=0,guardUntil=0,guard=0,ash=false,upkeep=0,busy=0}
+			formUntil=0,counterUntil=0,guardUntil=0,guard=0,upkeep=0,busy=0}
 		active[model]=s
 	end
 	return s
@@ -95,7 +95,7 @@ function Service.Start()
 		return false
 	end,function(fighter)
 		local s=active[fighter.character]
-		return not s or (not s.ash and s.busy<=clock())
+		return not s or (s.busy<=clock())
 	end)
 	Damage.RegisterIncoming("Madara",function(model,amount,kind,attacker)
 		local s=active[model]
@@ -136,7 +136,6 @@ function Service.Start()
 			local now=clock()
 			if s.formUntil>0 and now>=s.formUntil then setForm(s,0,0) end
 			if s.guardUntil>0 and now>=s.guardUntil then s.guardUntil=0;s.guard=0;model:SetAttribute("GunbaiGuardUntil",nil) end
-			if s.ash and now>=s.ash then Field.hide(model,"MadaraAsh",false);s.ash=false end
 			s.upkeep+=dt
 			if s.upkeep<1 then continue end
 			local ticks=math.floor(s.upkeep);s.upkeep-=ticks
@@ -168,7 +167,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local f=Fighters.GetOrCreate(model)
 	local s=state(player,model)
 	if not f or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or (f.sleep and f.sleep.active)
-		or (id~="KyuinCancel" and (f.castLockUntil or 0)>now) or s.busy>now or s.ash then return false,"Busy" end
+		or (id~="KyuinCancel" and (f.castLockUntil or 0)>now) or s.busy>now then return false,"Busy" end
 	local eye=model:GetAttribute("MadaraEye")==true
 	local form=(model:GetAttribute("MadaraForm") or 0) :: number
 	local gate=D.gate(id,eye,form)
@@ -183,6 +182,8 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local key="Ready_"..D.cooldownKey(id)
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	if not noCD and ((model:GetAttribute(key) or 0) :: number)>now then return false,"Cooldown" end
+	id=D.fireVariant(id,rank,pool.pool.mana)
+	spell=D.Spells[id]
 	local cost=D.cost(id,rank,pool.pool.maximum,eye)
 	if pool.pool.mana<cost then return false,"Mana" end
 	local origin=f.root.Position
@@ -212,8 +213,8 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		if pool.pool.mana<amount then return false end
 		pool.pool.mana-=amount;pool.nextPublish=0;return true
 	end
-	local function emit(effect:string,from:Vector3,to:Vector3,duration:number)
-		Service.Visual:Fire({kind="Madara",id=effect,character=model,victim=victim,origin=from,position=to,duration=duration,at=clock(),life=s.life})
+	local function emit(effect:string,from:Vector3,to:Vector3,duration:number,token:string?)
+		Service.Visual:Fire({kind="Madara",id=effect,character=model,victim=victim,origin=from,position=to,duration=duration,at=clock(),life=s.life,token=token})
 	end
 	spend(cost)
 	local cd=if id=="GunbaiGuard" then 110-10*rank else spell.cd
@@ -242,13 +243,23 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="PerfectSusanoo" then
 		s.busy=now+3;Fighters.LockCast(f,s.busy)
 		task.delay(3,function() if still() and model:GetAttribute("MadaraEye") then setForm(s,3,stats.Agility) end end)
-	elseif id=="AshConceal" then
-		s.ash=now+5
-		Field.hide(model,"MadaraAsh",true)
-		emit("Ash",origin,origin,5)
-		for _,enemy in Field.near(model,origin,spell.radius/16) do Field.hit(model,enemy,60+30*rank+stats.Agility,0) end
+	elseif spell.line=="MadaraFire" then
+		local channel=id~="AshConceal"
+		local finish=now+spell.duration
+		if channel then s.busy=finish end
+		local function finishChannel()
+			if active[model]==s and s.busy==finish and model:GetAttribute("MadaraClipAt")==now then
+				s.busy=0
+				model:SetAttribute("MadaraBusyUntil",nil)
+				model:SetAttribute("MadaraClip",nil)
+			end
+		end
+		Katon.cast({id=id,now=now,model=model,player=player,round=s.round,realm=model:GetAttribute("ObitoRealm"),
+			fighter=f,state=s,origin=origin,dir=dir,agi=stats.Agility,rank=rank,alive=alive,still=still,
+			drain=function(amount:number) return pool.pool.mana>=10 and spend(amount) end,
+			emit=emit,finishChannel=finishChannel})
 	else
-		local channel=if id=="GreatFireLine" or id=="GreatFireFront" then 4 elseif id=="WoodClones" then 2 elseif id=="TengaiShinsei" then 3.4 elseif id=="FlowerForest" then 7 else 0
+		local channel=if id=="WoodClones" then 2 elseif id=="TengaiShinsei" then 3.4 elseif id=="FlowerForest" then 7 else 0
 		if channel>0 then
 			s.busy=now+channel
 			if id=="TengaiShinsei" then Fighters.LockCast(f,s.busy) end

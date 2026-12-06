@@ -19,10 +19,10 @@ local function add(id:string,name:string,line:string,target:string,range:number,
 	D.Spells[id]={id=id,name=name,line=line,target=target,range=range,radius=radius,mana=mana,cd=cd,duration=duration,hint=hint}
 	table.insert(D.Ids,id)
 end
-add("DragonFlames","Рьюэн Хока","MadaraFire","Point",1000,100,50,35,1,"Выпускает веер из десяти огненных снарядов. В упор снаряд наносит 40% урона. Четыре Катона имеют общую перезарядку.")
-add("GreatFireLine","Гока Мэссицу","MadaraFire","Point",1000,400,50,35,4,"Четыре секунды выдыхает расширяющийся поток. Каждый выдох расходует 25 чакры. Движение прерывает технику.")
-add("GreatFireFront","Гока Мэккяку","MadaraFire","Point",1200,400,120,35,4,"Широкий фронт пламени наносит начальный урон и обжигает ещё четыре секунды. Каждый выдох расходует 45 чакры.")
-add("AshConceal","Хайдзингакурэ","MadaraFire","Self",0,600,50,35,5,"Накрывает врагов горячим пеплом и скрывается на пять секунд. Из облака можно уйти пешком.")
+add("DragonFlames","Рьюэн Хока","MadaraFire","Point",750,100,50,35,2,"Выпускает по одному огненному снаряду каждые 0,2 с, всего до десяти. В упор снаряд наносит 40% урона. Движение прерывает серию.")
+add("GreatFireLine","Гока Мэссицу","MadaraFire","Point",750,805,50,35,4,"До четырёх секунд выдыхает огонь. Пламя расширяется впереди Мадары, наносит урон каждые 0,04 с и расходует 25 чакры в секунду.")
+add("GreatFireFront","Гока Мэккяку","MadaraFire","Point",750,575,170,35,4,"За первую секунду разворачивает фронт с двумя огненными крыльями. Полный фронт требует ещё 120 чакры, затем 45 в секунду. Если чакры на фронт мало, срабатывает Мэссицу.")
+add("AshConceal","Хайдзингакурэ","MadaraFire","Self",0,600,50,35,5,"Пепел расширяется вокруг места применения и один раз обжигает врагов во время расширения. Пять секунд облако скрывает находящихся внутри бойцов и лишает их обычной атаки до выхода.")
 add("GunbaiGuard","Барьер Гунбая","MadaraFan","Self",0,0,95,100,2,"Веер парирует входящий урон. Запас барьера — 500, длительность и перезарядка зависят от ранга.")
 add("UchihaReturn","Учиха Гаэси","MadaraFan","Self",0,500,180,180,3,"Три секунды парирует входящий удар веером, возвращая его силу врагам перед собой.")
 add("ForestAdvance","Джукай Котан","MadaraWood","Point",1200,300,110,60,1.5,"Корни растут вдоль выбранного направления и замедляют противников на 30% на шесть секунд.")
@@ -51,10 +51,15 @@ function D.cooldownKey(id:string):string
 	if id=="LimboBind" then return "LimboPush" end
 	return Nagato.cooldownKey(id)
 end
+function D.fireVariant(id:string,rank:number,mana:number):string
+	if id=="GreatFireFront" and mana<160+10*rank then return "GreatFireLine" end
+	return id
+end
 function D.cost(id:string,rank:number,maximum:number,eye:boolean):number
 	if id=="MadaraEye" and eye then return 0 end
 	if id=="PerfectSusanoo" then return 300+math.ceil(maximum*.25) end
-	if id=="DragonFlames" or id=="GreatFireLine" or id=="AshConceal" then return 40+10*rank end
+	if id=="GreatFireFront" then return 160+10*rank end
+	if D.Spells[id].line=="MadaraFire" then return 40+10*rank end
 	if Nagato.Spells[id] then return Nagato.cost(Nagato.Spells[id],rank) end
 	return D.Spells[id].mana
 end

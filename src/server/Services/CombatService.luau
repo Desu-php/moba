@@ -155,6 +155,7 @@ local function canAttack(fighter: Fighters.Fighter): boolean
 	return fighter.character:IsDescendantOf(Workspace)
 		and (not attackGuard or attackGuard(fighter))
         and (not heroGuards[tostring(fighter.character:GetAttribute("HeroId"))] or heroGuards[tostring(fighter.character:GetAttribute("HeroId"))](fighter))
+		and Damage.CanUseBasicAttack(fighter.character)
 		and Damage.CanAct(fighter.character) and not fighter.character:GetAttribute("NagatoSheltered")
 		and ((fighter.character:GetAttribute("SoulChannelUntil") or 0) :: number) <= Workspace:GetServerTimeNow()
 		and not (fighter.sleep and fighter.sleep.active)

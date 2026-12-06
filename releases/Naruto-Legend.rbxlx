@@ -4208,6 +4208,7 @@ function Controller.Cost(id: string): number
   local model=player.Character
   local state=player:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_"..madara.line) or 1) :: number else 1
+  id=Madara.fireVariant(id,rank,if model then (model:GetAttribute("Mana") or 0) :: number else 0)
   return Madara.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0,model~=nil and model:GetAttribute("MadaraEye")==true)
  end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
@@ -15279,6 +15280,26 @@ local function billboard(anchor: Part, name: string)
 	return {gui = gui, sprite = sprite}
 end
 
+-- A ground-level volume of the same fire atlas, sized from the server's hit zone.
+function Fire.attachZone(parent: Folder, position: Vector3)
+	local anchor=Instance.new("Part")
+	anchor.Anchored=true
+	anchor.CanCollide,anchor.CanTouch,anchor.CanQuery=false,false,false
+	anchor.Transparency=1
+	anchor.Size=Vector3.one*.1
+	anchor.Position=position
+	anchor.Parent=parent
+	return {anchor=anchor,plume=billboard(anchor,"Flames")}
+end
+
+function Fire.updateZone(zone: typeof(Fire.attachZone(nil :: any,Vector3.zero)), center: Vector3, radius: number, age: number, index: number)
+	zone.anchor.Position=center
+	local plume=zone.plume
+	plume.gui.StudsOffsetWorldSpace=Vector3.yAxis*(radius*.18)
+	plume.gui.Size=UDim2.fromScale(2*radius,radius*(1+.06*math.sin(age*12+index)))
+	sprites.show(plume.sprite,16+(math.floor(age*15)+index*3)%16)
+end
+
 function Fire.attach(parent: Folder, mouth: Vector3)
 	local anchor = Instance.new("Part")
 	anchor.Name = "StormKaton"
@@ -17814,6 +17835,8 @@ return {readTexture=readTexture,readMesh=readMesh}
 local Debris=game:GetService("Debris")
 local Run=game:GetService("RunService")
 local Flame=require(script.Parent.StormFire)
+local K=require(game.ReplicatedStorage.Shared.Abilities.MadaraKaton)
+local activeFire:{[Model]:{[string]:Folder}}={}
 local Wood=require(script.Parent.ObitoWoodVisual)
 local Bloom=require(script.Parent.MadaraBloom)
 local FX={}
@@ -17824,6 +17847,12 @@ local function piece(parent:Folder,size:Vector3,position:Vector3,color:Color3,ma
 	return p
 end
 function FX.play(m:any)
+	if m.id=="FireEnd" then
+		local shots=activeFire[m.character]
+		local effect=if shots then shots[m.token] else nil
+		if effect then effect:Destroy() end
+		return
+	end
 	local camera=workspace.CurrentCamera
 	if not camera or not m.character or not m.character.Parent then return end
 	local a:Vector3=m.origin
@@ -17836,18 +17865,41 @@ function FX.play(m:any)
 		Wood.play({id="ObitoWoodSpikes",character=m.character,origin=a,position=b,at=m.at,duration=m.duration});return
 	end
 	local folder=Instance.new("Folder");folder.Name="Madara"..id;folder.Parent=workspace
-	Debris:AddItem(folder,m.duration+.1)
-	local blue=Color3.fromRGB(88,154,255)
-	if id=="Ash" or id=="BurningTree" then
-		local p=piece(folder,Vector3.one,b,Color3.new(),Enum.Material.SmoothPlastic);p.Transparency=1
-		if id=="Ash" then local smoke=Instance.new("Smoke");smoke.Size=30;smoke.Opacity=.8;smoke.Color=Color3.fromRGB(67,61,59);smoke.Parent=p
-		else local fire=Instance.new("Fire");fire.Size=12;fire.Heat=9;fire.Parent=p end
-		return
+	Debris:AddItem(folder,math.max(.1,m.at+m.duration-workspace:GetServerTimeNow()+.1))
+	if m.token then
+		local shots=activeFire[m.character] or {}
+		activeFire[m.character]=shots
+		shots[m.token]=folder
+		folder.Destroying:Once(function()
+			shots[m.token]=nil
+			if next(shots)==nil then activeFire[m.character]=nil end
+		end)
 	end
+	local blue=Color3.fromRGB(88,154,255)
 	local update:(number,number)-&gt;()
-	if id=="FireBreath" then
-		local fire=Flame.attach(folder,a)
-		update=function(age:number) Flame.update(fire,a+Vector3.yAxis,a,(b-a).Unit,age) end
+	if id=="BurningTree" then
+		local p=piece(folder,Vector3.one,b,Color3.new(),Enum.Material.SmoothPlastic);p.Transparency=1
+		local fire=Instance.new("Fire");fire.Size=12;fire.Heat=9;fire.Parent=p
+		return
+	elseif id=="Ash" then
+		local p=piece(folder,Vector3.one,a,Color3.new(),Enum.Material.SmoothPlastic);p.Transparency=1
+		local smoke=Instance.new("Smoke");smoke.Opacity=.8;smoke.RiseVelocity=1;smoke.Color=Color3.fromRGB(67,61,59);smoke.Parent=p
+		update=function(age:number)
+			smoke.Size=2*K.ashRadius(math.floor(age/K.Tick))/16
+		end
+	elseif id=="FireLine" or id=="FireFront" then
+		local front=id=="FireFront"
+		local dir=(b-a).Unit
+		local side=dir:Cross(Vector3.yAxis)
+		local flames={}
+		for index=1,if front then 4 else 3 do flames[index]=Flame.attachZone(folder,a) end
+		update=function(age:number)
+			local tick=math.max(1,math.floor(age/K.Tick))
+			for index,flame in flames do
+				local forward,lateral,radius=K.zone(front,tick,index)
+				Flame.updateZone(flame,a+(dir*forward+side*lateral)/16,radius/16,age,index)
+			end
+		end
 	elseif id=="Meteor" then
 		local rock=piece(folder,Vector3.one*24,a,Color3.fromRGB(72,55,49),Enum.Material.Slate);rock.Shape=Enum.PartType.Ball
 		local fire=Instance.new("Fire");fire.Size=22;fire.Heat=13;fire.Parent=rock
@@ -17984,6 +18036,9 @@ local function animate(model:Model,now:number)
 	elseif ((model:GetAttribute("GunbaiGuardUntil") or 0) :: number) &gt; now then
 		clip=Pose.clip("Guard")
 		phase=math.clamp((now-start)/clip.length,0,1)
+	elseif cast=="Fire" and ((model:GetAttribute("MadaraBusyUntil") or 0) :: number)&gt;now then
+		clip=Pose.clip("Fire")
+		phase=math.min((now-start)/clip.length,.55)
 	elseif typeof(cast)=="string" then
 		local gesture=Pose.clip(cast)
 		if now-start&lt;gesture.length then clip=gesture;phase=math.clamp((now-start)/clip.length,0,1) end
@@ -25324,10 +25379,10 @@ local function add(id:string,name:string,line:string,target:string,range:number,
 	D.Spells[id]={id=id,name=name,line=line,target=target,range=range,radius=radius,mana=mana,cd=cd,duration=duration,hint=hint}
 	table.insert(D.Ids,id)
 end
-add("DragonFlames","Рьюэн Хока","MadaraFire","Point",1000,100,50,35,1,"Выпускает веер из десяти огненных снарядов. В упор снаряд наносит 40% урона. Четыре Катона имеют общую перезарядку.")
-add("GreatFireLine","Гока Мэссицу","MadaraFire","Point",1000,400,50,35,4,"Четыре секунды выдыхает расширяющийся поток. Каждый выдох расходует 25 чакры. Движение прерывает технику.")
-add("GreatFireFront","Гока Мэккяку","MadaraFire","Point",1200,400,120,35,4,"Широкий фронт пламени наносит начальный урон и обжигает ещё четыре секунды. Каждый выдох расходует 45 чакры.")
-add("AshConceal","Хайдзингакурэ","MadaraFire","Self",0,600,50,35,5,"Накрывает врагов горячим пеплом и скрывается на пять секунд. Из облака можно уйти пешком.")
+add("DragonFlames","Рьюэн Хока","MadaraFire","Point",750,100,50,35,2,"Выпускает по одному огненному снаряду каждые 0,2 с, всего до десяти. В упор снаряд наносит 40% урона. Движение прерывает серию.")
+add("GreatFireLine","Гока Мэссицу","MadaraFire","Point",750,805,50,35,4,"До четырёх секунд выдыхает огонь. Пламя расширяется впереди Мадары, наносит урон каждые 0,04 с и расходует 25 чакры в секунду.")
+add("GreatFireFront","Гока Мэккяку","MadaraFire","Point",750,575,170,35,4,"За первую секунду разворачивает фронт с двумя огненными крыльями. Полный фронт требует ещё 120 чакры, затем 45 в секунду. Если чакры на фронт мало, срабатывает Мэссицу.")
+add("AshConceal","Хайдзингакурэ","MadaraFire","Self",0,600,50,35,5,"Пепел расширяется вокруг места применения и один раз обжигает врагов во время расширения. Пять секунд облако скрывает находящихся внутри бойцов и лишает их обычной атаки до выхода.")
 add("GunbaiGuard","Барьер Гунбая","MadaraFan","Self",0,0,95,100,2,"Веер парирует входящий урон. Запас барьера — 500, длительность и перезарядка зависят от ранга.")
 add("UchihaReturn","Учиха Гаэси","MadaraFan","Self",0,500,180,180,3,"Три секунды парирует входящий удар веером, возвращая его силу врагам перед собой.")
 add("ForestAdvance","Джукай Котан","MadaraWood","Point",1200,300,110,60,1.5,"Корни растут вдоль выбранного направления и замедляют противников на 30% на шесть секунд.")
@@ -25356,10 +25411,15 @@ function D.cooldownKey(id:string):string
 	if id=="LimboBind" then return "LimboPush" end
 	return Nagato.cooldownKey(id)
 end
+function D.fireVariant(id:string,rank:number,mana:number):string
+	if id=="GreatFireFront" and mana&lt;160+10*rank then return "GreatFireLine" end
+	return id
+end
 function D.cost(id:string,rank:number,maximum:number,eye:boolean):number
 	if id=="MadaraEye" and eye then return 0 end
 	if id=="PerfectSusanoo" then return 300+math.ceil(maximum*.25) end
-	if id=="DragonFlames" or id=="GreatFireLine" or id=="AshConceal" then return 40+10*rank end
+	if id=="GreatFireFront" then return 160+10*rank end
+	if D.Spells[id].line=="MadaraFire" then return 40+10*rank end
 	if Nagato.Spells[id] then return Nagato.cost(Nagato.Spells[id],rank) end
 	return D.Spells[id].mana
 end
@@ -25374,6 +25434,52 @@ function D.eyeName(rank:number):string
 	return if rank&gt;=5 then "Риннеган" elseif rank==4 then "Вечный Мангэкё" elseif rank==3 then "Мангэкё" else "Шаринган"
 end
 return table.freeze(D)
+</string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="RBXC6F0C4F4A4525403B0F676673DB65FB5">
+          <Properties>
+            <string name="Name">MadaraKaton</string>
+            <string name="Source">--!strict
+-- Warcraft III FIX20.3, Katon5 / KatonAct5. Zone dimensions are in WC units.
+local K = {Tick = .04, ChannelTicks = 100, VolleyTicks = 50, ShotSteps = 50, ShotStep = 30}
+function K.ashRadius(tick: number): number
+	return 300 + 15 * math.clamp(tick - 1, 0, 20)
+end
+
+-- Forward offset, lateral offset and radius. The front originates 20 units ahead of Madara.
+function K.zone(front: boolean, tick: number, index: number): (number, number, number)
+	if front then
+		local growth = math.clamp(tick - 1, 0, 25)
+		if index == 1 then return 110, 0, 100 end
+		if index == 2 then return 220 + 9 * growth, 0, 140 + 15 * growth end
+		return 320 + 24 * growth, (if index == 3 then 1 else -1) * (50 + 2 * growth), 100 + 19 * growth
+	end
+	if index == 1 then return 620, 0, math.min(805, 400 + 15 * tick) end
+	if index == 2 then return 100, 0, 100 end
+	return 300, 0, 300
+end
+
+function K.coverage(front: boolean, tick: number, forward: number, side: number): number
+	local hits = 0
+	for index = 1, if front then 4 else 3 do
+		local x, y, r = K.zone(front, tick, index)
+		if (forward-x)^2 + (side-y)^2 &lt;= r*r then
+			hits += 1
+			-- The two inlet groups of Messhitsu explicitly exclude the main group.
+			if not front and index == 1 then return 1 end
+		end
+	end
+	return hits
+end
+function K.pulse(front: boolean, rank: number, agility: number): number
+	return math.floor(((if front then 16 else 20) * rank + math.floor(agility)) / 25)
+end
+function K.shotDamage(rank: number, distance: number): number
+	-- The executable trigger converts 0.40 to integer before multiplying by AGI.
+	return (50 + 20 * rank) * (if distance &lt; 300 then .4 else 1)
+end
+return table.freeze(K)
 </string>
           </Properties>
         </Item>
@@ -36195,7 +36301,7 @@ return LifeService
 				<Item class="ModuleScript" referent="252">
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
-						<ProtectedString name="Source"><![CDATA[--!strict
+						<ProtectedString name="Source">--!strict
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -36227,13 +36333,13 @@ local sweeps:{[Model]:Sweep}=setmetatable({}, {__mode="k"})
 local CombatService = { AttackStarted = Instance.new("BindableEvent") }
 -- A prepared melee technique may replace the ordinary strike after the server
 -- has verified contact. It must never consume itself merely on attack intent.
-local heroContacts:{[string]:(Fighters.Fighter,Model)->boolean}={}
-local heroGuards:{[string]:(Fighters.Fighter)->boolean}={}
-function CombatService.SetHeroHandlers(id:string,contact:(Fighters.Fighter,Model)->boolean,guard:(Fighters.Fighter)->boolean) heroContacts[id]=contact;heroGuards[id]=guard end
-local contactHandler: ((Fighters.Fighter, Model) -> boolean)? = nil
-local attackGuard: ((Fighters.Fighter) -> boolean)? = nil
-function CombatService.SetAttackGuard(guard: (Fighters.Fighter) -> boolean) attackGuard=guard end
-function CombatService.SetContactHandler(handler: (Fighters.Fighter, Model) -> boolean)
+local heroContacts:{[string]:(Fighters.Fighter,Model)-&gt;boolean}={}
+local heroGuards:{[string]:(Fighters.Fighter)-&gt;boolean}={}
+function CombatService.SetHeroHandlers(id:string,contact:(Fighters.Fighter,Model)-&gt;boolean,guard:(Fighters.Fighter)-&gt;boolean) heroContacts[id]=contact;heroGuards[id]=guard end
+local contactHandler: ((Fighters.Fighter, Model) -&gt; boolean)? = nil
+local attackGuard: ((Fighters.Fighter) -&gt; boolean)? = nil
+function CombatService.SetAttackGuard(guard: (Fighters.Fighter) -&gt; boolean) attackGuard=guard end
+function CombatService.SetContactHandler(handler: (Fighters.Fighter, Model) -&gt; boolean)
 	contactHandler = handler
 end
 local sessions: { [Player]: Session } = {}
@@ -36264,7 +36370,7 @@ end
 local function commitDirection(fighter: Fighters.Fighter, target: Model?)
 	local root = fighter.root
 	local facing = root.CFrame.LookVector * Vector3.new(1,0,1)
-	if facing.Magnitude < .001 then return end
+	if facing.Magnitude &lt; .001 then return end
 	facing = facing.Unit
 	local part = if target then target:FindFirstChild("HumanoidRootPart") else nil
 	if target and part and part:IsA("BasePart") and not Structures.isStructure(target:GetAttribute("EntityKind"))
@@ -36278,9 +36384,9 @@ local function commitDirection(fighter: Fighters.Fighter, target: Model?)
 			local edge = -point.Z * math.tan(math.rad(30))
 			local lateral = math.clamp(point.X + math.clamp(localVelocity.X * windup, -1.25, 1.25), -edge, edge)
 			local aim = root.CFrame:VectorToWorldSpace(Vector3.new(lateral, 0, point.Z)) * Vector3.new(1,0,1)
-			if aim.Magnitude > .001 then facing = aim.Unit end
+			if aim.Magnitude &gt; .001 then facing = aim.Unit end
 			local distance = math.clamp(delta.Magnitude - 3.7, 0, 1.75)
-			if distance > .01 and fighter.humanoid.WalkSpeed > 0 and fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
+			if distance &gt; .01 and fighter.humanoid.WalkSpeed &gt; 0 and fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
 				local params = RaycastParams.new()
 				params.FilterDescendantsInstances = {fighter.character}
 				params.RespectCanCollide = true
@@ -36308,7 +36414,7 @@ local function announceStart(fighter: Fighters.Fighter)
 	fighter.attackProfileId = fighter.profileId
 	fighter.wakeOnlyAttackId=nil
 	local assisted = fighter.profile.MeleeStyle ~= ""
-	local preferred = if attack.step > 1 then fighter.swingTarget else nil
+	local preferred = if attack.step &gt; 1 then fighter.swingTarget else nil
 	local candidates: {Humanoid}
 	if assisted then
 		local target = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
@@ -36352,12 +36458,13 @@ local function canAttack(fighter: Fighters.Fighter): boolean
 	return fighter.character:IsDescendantOf(Workspace)
 		and (not attackGuard or attackGuard(fighter))
         and (not heroGuards[tostring(fighter.character:GetAttribute("HeroId"))] or heroGuards[tostring(fighter.character:GetAttribute("HeroId"))](fighter))
+		and Damage.CanUseBasicAttack(fighter.character)
 		and Damage.CanAct(fighter.character) and not fighter.character:GetAttribute("NagatoSheltered")
-		and ((fighter.character:GetAttribute("SoulChannelUntil") or 0) :: number) <= Workspace:GetServerTimeNow()
+		and ((fighter.character:GetAttribute("SoulChannelUntil") or 0) :: number) &lt;= Workspace:GetServerTimeNow()
 		and not (fighter.sleep and fighter.sleep.active)
-		and ((fighter.character:GetAttribute("NarutoPausedUntil") or 0) :: number) <= Workspace:GetServerTimeNow()
+		and ((fighter.character:GetAttribute("NarutoPausedUntil") or 0) :: number) &lt;= Workspace:GetServerTimeNow()
 		and (fighter.character:GetAttribute("AbilityId") == nil or fighter.character:GetAttribute("AbilityId") == "")
-		and fighter.humanoid.Health > 0
+		and fighter.humanoid.Health &gt; 0
 		and fighter.humanoid:GetState() ~= Enum.HumanoidStateType.Dead
 		and fighter.root:IsDescendantOf(fighter.character)
 		and not fighter.root.Anchored
@@ -36368,7 +36475,7 @@ local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number
 	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
-	return AttackRules.speed(fighter.profile, if stats then stats.Agility else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
+	return AttackRules.speed(fighter.profile, if stats then stats.Agility else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)&gt;Workspace:GetServerTimeNow() then .6 else 1)*(if mini&gt;Workspace:GetServerTimeNow() then .6 else 1)*(if poison&gt;Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
 -- Only request identity and the exact current character may come from the client.
 function CombatService.TryAttack(player: Player, ...: any): string
@@ -36385,10 +36492,10 @@ function CombatService.TryAttack(player: Player, ...: any): string
 	local allowed = RequestLimiter.Consume(session.bucket, now)
 	local requestId, characterValue = ...
 	local validId = typeof(requestId) == "number" and requestId == requestId
-		and requestId >= 1 and requestId <= Config.MaxRequestId and requestId % 1 == 0
+		and requestId &gt;= 1 and requestId &lt;= Config.MaxRequestId and requestId % 1 == 0
 	if not validId then return "Rejected" end
 	if not allowed then
-		if now - session.lastRejectAt >= Config.RemoteLimit.RejectReplyInterval then
+		if now - session.lastRejectAt &gt;= Config.RemoteLimit.RejectReplyInterval then
 			session.lastRejectAt = now
 			reject(player, requestId, player.Character, "RateLimited")
 		end
@@ -36403,7 +36510,7 @@ function CombatService.TryAttack(player: Player, ...: any): string
 		reject(player, requestId, player.Character, "Malformed")
 		return "Rejected"
 	end
-	if requestId <= session.lastRequestId then
+	if requestId &lt;= session.lastRequestId then
 		reject(player, requestId, character, "Replay")
 		return "Rejected"
 	end
@@ -36443,7 +36550,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		return (locked == nil or locked == target) and Damage.CanDamage(fighter.character, target)
 	end, Damage.IsGuardedBy, origin)
  if swept then targets=swept end
-	if profile.ContactWindow > 0 then
+	if profile.ContactWindow &gt; 0 then
 		if #targets == 0 then return end
 		attack.hitClaimed = true
 	end
@@ -36466,12 +36573,12 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		local damage = profile.Damage * multiplier + weaponRoll + (if stats then stats.AttackDamageBonus else 0)
 		local dealt = Damage.ApplyAttack(fighter.character, humanoid, damage * power)
 		-- Only confirmed server damage is a hit.
-		if dealt <= 0 then continue end
+		if dealt &lt;= 0 then continue end
 		if move and not isStructure then
 			character:SetAttribute("MeleeHitDirection", fighter.swingDirection)
 			character:SetAttribute("MeleeHitAt", Workspace:GetServerTimeNow())
 		end
-		if move and move.key == "PowerKick" and victim and not victim.root.Anchored and humanoid.Health > 0 then
+		if move and move.key == "PowerKick" and victim and not victim.root.Anchored and humanoid.Health &gt; 0 then
 			local pushed = victim
 			local facing = fighter.swingDirection or fighter.root.CFrame.LookVector
 			Fighters.LeaseNetworkOwnership(pushed, Workspace:GetServerTimeNow() + .18)
@@ -36481,7 +36588,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		end
 		if fighter.profileId=="Kurama" and not isStructure then
 			local away=(character:GetPivot().Position-fighter.root.Position)*Vector3.new(1,0,1)
-			character:SetAttribute("PawHitDirection",if away.Magnitude>.01 then away.Unit else fighter.root.CFrame.LookVector)
+			character:SetAttribute("PawHitDirection",if away.Magnitude&gt;.01 then away.Unit else fighter.root.CFrame.LookVector)
 			character:SetAttribute("PawHitAt",Workspace:GetServerTimeNow())
 		end
 		local position = contacts[humanoid] or character:GetPivot().Position
@@ -36507,16 +36614,16 @@ local function heartbeat()
 		end
 		Fighters.Update(fighter, now)
 		local window = fighter.profile.ContactWindow
-		local attack = if window > 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
+		local attack = if window &gt; 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
 		if fighter.profileId=="Kurama" then
    local current=fighter.logic.active
    if current and fighter.logic.mode=="Attacking" then
     local sweep=sweeps[character]
     if not sweep or sweep.id~=current.id then sweep={id=current.id,phase=0,origin=fighter.root.CFrame,seen={}};sweeps[character]=sweep end
     local phase=math.clamp((now-current.startedAt)/(current.endsAt-current.startedAt),0,1)
-    if phase>=KuramaShape.SwipeStart and sweep.phase<=KuramaShape.SwipeEnd then
+    if phase&gt;=KuramaShape.SwipeStart and sweep.phase&lt;=KuramaShape.SwipeEnd then
      local targets=KuramaSwipe.Targets(character,fighter.root.CFrame,sweep.origin,sweep.phase,phase,current.id,now)
-     if #targets>0 then resolveHit(fighter,current,targets,sweep.seen) end
+     if #targets&gt;0 then resolveHit(fighter,current,targets,sweep.seen) end
     end
     sweep.phase=phase;sweep.origin=fighter.root.CFrame
    else sweeps[character]=nil end
@@ -36569,7 +36676,7 @@ function CombatService.Start()
 end
 
 return CombatService
-]]></ProtectedString>
+</ProtectedString>
 						<string name="ScriptGuid">{E518EB80-8D31-4D8E-B46B-90187DCDEEE2}</string>
 						<BinaryString name="AttributesSerialize" />
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -36670,8 +36777,17 @@ function DamageService.CanAmaterasuDamage(attacker:Model,target:Model):boolean
   and not target:FindFirstChildOfClass("ForceField") and target:GetAttribute("IsDestroyed")~=true
   and isCombatTarget(target)
 end
+-- Overlapping ash clouds each own one disarm until the unit leaves that cloud.
+local ashClouds: {[Model]: number} = setmetatable({}, {__mode="k"}) :: any
+function DamageService.SetAshDisarm(model: Model, inside: boolean)
+	local count=(ashClouds[model] or 0)+(if inside then 1 else -1)
+	ashClouds[model]=if count&gt;0 then count else nil
+end
+function DamageService.CanUseBasicAttack(model: Model): boolean
+	return not model:GetAttribute("SoulHeld") and not ashClouds[model]
+end
 function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?): number
-	if kind=="Attack" and attacker:GetAttribute("SoulHeld") then return 0 end
+	if kind=="Attack" and not DamageService.CanUseBasicAttack(attacker) then return 0 end
 	local target = humanoid.Parent
 	if not target or not target:IsA("Model") then return 0 end
  if not (if kind=="Amaterasu" then DamageService.CanAmaterasuDamage(attacker,target) else DamageService.CanDamage(attacker,target)) then return 0 end
@@ -36717,7 +36833,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	return dealt
 end
 function DamageService.NotifyAttackAttempt(attacker: Model,target: Model)
- if not attacker:GetAttribute("SoulHeld") and DamageService.CanDamage(attacker,target) then
+ if DamageService.CanUseBasicAttack(attacker) and DamageService.CanDamage(attacker,target) then
   local untilAt=(target:GetAttribute("SasukeGenjutsuUntil") or 0) :: number
   local sleeping=(target:GetAttribute("SleepUntil") or 0) :: number
   -- Consume before firing callbacks: attack start and contact cannot award twice.
@@ -36729,7 +36845,7 @@ function DamageService.NotifyAttackAttempt(attacker: Model,target: Model)
  end
 end
 function DamageService.ApplyAttack(attacker: Model,humanoid: Humanoid,amount: number): number
- if attacker:GetAttribute("SoulHeld") then return 0 end
+ if not DamageService.CanUseBasicAttack(attacker) then return 0 end
  local target=humanoid.Parent
  if target and target:IsA("Model") then DamageService.NotifyAttackAttempt(attacker,target) end
  if target and target:GetAttribute("NativeAoda")==true and math.random()&lt;.3 then return 0 end
@@ -61417,6 +61533,7 @@ local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
 local Progress=require(script.Parent.HeroProgressionService)
 local Field=require(script.Parent.KakashiField)
+local Katon=require(script.Parent.MadaraKatonService)
 local Spells=require(script.Parent.MadaraField)
 local Appearance=require(script.Parent.MadaraAppearance)
 local Service={Visual=Instance.new("BindableEvent")}
@@ -61456,7 +61573,6 @@ end
 local function clear(s:any)
 	active[s.model]=nil
 	closeEye(s)
-	if s.ash then Field.hide(s.model,"MadaraAsh",false) end
 	s.model:SetAttribute("GunbaiGuardUntil",nil)
 	s.model:SetAttribute("MadaraRecovery",nil)
 	s.model:SetAttribute("MadaraBusyUntil",nil)
@@ -61466,7 +61582,7 @@ local function state(player:Player,model:Model):any
 	if s and (s.life~=model:GetAttribute("LifeId") or s.round~=model:GetAttribute("RoundId")) then clear(s);s=nil end
 	if not s then
 		s={model=model,player=player,life=model:GetAttribute("LifeId"),round=model:GetAttribute("RoundId"),trees={},
-			formUntil=0,counterUntil=0,guardUntil=0,guard=0,ash=false,upkeep=0,busy=0}
+			formUntil=0,counterUntil=0,guardUntil=0,guard=0,upkeep=0,busy=0}
 		active[model]=s
 	end
 	return s
@@ -61501,7 +61617,7 @@ function Service.Start()
 		return false
 	end,function(fighter)
 		local s=active[fighter.character]
-		return not s or (not s.ash and s.busy&lt;=clock())
+		return not s or (s.busy&lt;=clock())
 	end)
 	Damage.RegisterIncoming("Madara",function(model,amount,kind,attacker)
 		local s=active[model]
@@ -61542,7 +61658,6 @@ function Service.Start()
 			local now=clock()
 			if s.formUntil&gt;0 and now&gt;=s.formUntil then setForm(s,0,0) end
 			if s.guardUntil&gt;0 and now&gt;=s.guardUntil then s.guardUntil=0;s.guard=0;model:SetAttribute("GunbaiGuardUntil",nil) end
-			if s.ash and now&gt;=s.ash then Field.hide(model,"MadaraAsh",false);s.ash=false end
 			s.upkeep+=dt
 			if s.upkeep&lt;1 then continue end
 			local ticks=math.floor(s.upkeep);s.upkeep-=ticks
@@ -61574,7 +61689,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local f=Fighters.GetOrCreate(model)
 	local s=state(player,model)
 	if not f or f.logic.mode~="Idle" or f.logic.nextAttackAt&gt;now or (f.sleep and f.sleep.active)
-		or (id~="KyuinCancel" and (f.castLockUntil or 0)&gt;now) or s.busy&gt;now or s.ash then return false,"Busy" end
+		or (id~="KyuinCancel" and (f.castLockUntil or 0)&gt;now) or s.busy&gt;now then return false,"Busy" end
 	local eye=model:GetAttribute("MadaraEye")==true
 	local form=(model:GetAttribute("MadaraForm") or 0) :: number
 	local gate=D.gate(id,eye,form)
@@ -61589,6 +61704,8 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local key="Ready_"..D.cooldownKey(id)
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	if not noCD and ((model:GetAttribute(key) or 0) :: number)&gt;now then return false,"Cooldown" end
+	id=D.fireVariant(id,rank,pool.pool.mana)
+	spell=D.Spells[id]
 	local cost=D.cost(id,rank,pool.pool.maximum,eye)
 	if pool.pool.mana&lt;cost then return false,"Mana" end
 	local origin=f.root.Position
@@ -61618,8 +61735,8 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		if pool.pool.mana&lt;amount then return false end
 		pool.pool.mana-=amount;pool.nextPublish=0;return true
 	end
-	local function emit(effect:string,from:Vector3,to:Vector3,duration:number)
-		Service.Visual:Fire({kind="Madara",id=effect,character=model,victim=victim,origin=from,position=to,duration=duration,at=clock(),life=s.life})
+	local function emit(effect:string,from:Vector3,to:Vector3,duration:number,token:string?)
+		Service.Visual:Fire({kind="Madara",id=effect,character=model,victim=victim,origin=from,position=to,duration=duration,at=clock(),life=s.life,token=token})
 	end
 	spend(cost)
 	local cd=if id=="GunbaiGuard" then 110-10*rank else spell.cd
@@ -61648,13 +61765,23 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="PerfectSusanoo" then
 		s.busy=now+3;Fighters.LockCast(f,s.busy)
 		task.delay(3,function() if still() and model:GetAttribute("MadaraEye") then setForm(s,3,stats.Agility) end end)
-	elseif id=="AshConceal" then
-		s.ash=now+5
-		Field.hide(model,"MadaraAsh",true)
-		emit("Ash",origin,origin,5)
-		for _,enemy in Field.near(model,origin,spell.radius/16) do Field.hit(model,enemy,60+30*rank+stats.Agility,0) end
+	elseif spell.line=="MadaraFire" then
+		local channel=id~="AshConceal"
+		local finish=now+spell.duration
+		if channel then s.busy=finish end
+		local function finishChannel()
+			if active[model]==s and s.busy==finish and model:GetAttribute("MadaraClipAt")==now then
+				s.busy=0
+				model:SetAttribute("MadaraBusyUntil",nil)
+				model:SetAttribute("MadaraClip",nil)
+			end
+		end
+		Katon.cast({id=id,now=now,model=model,player=player,round=s.round,realm=model:GetAttribute("ObitoRealm"),
+			fighter=f,state=s,origin=origin,dir=dir,agi=stats.Agility,rank=rank,alive=alive,still=still,
+			drain=function(amount:number) return pool.pool.mana&gt;=10 and spend(amount) end,
+			emit=emit,finishChannel=finishChannel})
 	else
-		local channel=if id=="GreatFireLine" or id=="GreatFireFront" then 4 elseif id=="WoodClones" then 2 elseif id=="TengaiShinsei" then 3.4 elseif id=="FlowerForest" then 7 else 0
+		local channel=if id=="WoodClones" then 2 elseif id=="TengaiShinsei" then 3.4 elseif id=="FlowerForest" then 7 else 0
 		if channel&gt;0 then
 			s.busy=now+channel
 			if id=="TengaiShinsei" then Fighters.LockCast(f,s.busy) end
@@ -62434,50 +62561,26 @@ local function corridor(c:any,direction:Vector3,length:number,width:number,hit:(
 			and Target.Visible(c.model,enemy,c.origin,p) then hit(enemy,along) end
 	end
 end
-local function ignite(c:any,center:Vector3,radius:number)
-	for _,tree in c.state.trees do
-		if (tree.point-center).Magnitude&lt;=radius and tree.burnUntil&lt;=clock() then
-			tree.burnUntil=math.min(clock()+15,tree.expiresAt)
-			local remaining=tree.burnUntil-clock()
-			if remaining&gt;0 then c.emit("BurningTree",tree.point,tree.point,remaining) end
-		end
-	end
-end
-local function cone(c:any,amount:number,front:boolean)
-	local reach=c.spell.range/16
-	corridor(c,c.dir,reach,25,function(enemy,distance)
-		local delta=enemy:GetPivot().Position-c.origin
-		if (delta-c.dir*distance).Magnitude&lt;=((if front then 6.25 else 12.5)+distance/reach*(if front then 18.75 else 12.5)) then
-			Field.hit(c.model,enemy,amount,0)
-		end
-	end)
-	for _,tree in c.state.trees do
-		local delta=tree.point-c.origin
-		local d=delta:Dot(c.dir)
-		if d&gt;=0 and d&lt;=reach and (delta-c.dir*d).Magnitude&lt;25 then ignite(c,tree.point,.1) end
-	end
-end
-local function volley(c:any,fire:boolean)
-	local count=if fire then 10 elseif c.form&gt;=2 then 8 else 6
+local function volley(c:any)
+	local count=if c.form&gt;=2 then 8 else 6
 	for i=1,count do
-		local dir=CFrame.fromAxisAngle(Vector3.yAxis,math.rad((i-(count+1)/2)*(if fire then 4 else 5)))*c.dir
+		local dir=CFrame.fromAxisAngle(Vector3.yAxis,math.rad((i-(count+1)/2)*5))*c.dir
 		local length=c.spell.range/16
 		local flight=.85
-		c.emit(if fire then "FlameShot" else "Magatama",c.origin,c.origin+dir*length,flight)
+		c.emit("Magatama",c.origin,c.origin+dir*length,flight)
 		task.spawn(function()
 			local seen:{[Model]:boolean}={}
 			for step=1,10 do
 				task.wait(flight/10)
 				if not c.alive() then return end
 				local p=c.origin+dir*(step*length/10)
-				for _,enemy in Field.near(c.model,p,if fire then 6.25 else 8) do
+				for _,enemy in Field.near(c.model,p,8) do
 					if seen[enemy] or not Target.Visible(c.model,enemy,c.origin,enemy:GetPivot().Position) then continue end
 					seen[enemy]=true
-					local amount=if fire then (50+20*c.rank+.4*c.agi)*(if (p-c.origin).Magnitude&lt;18.75 then .4 else 1) else 100+c.agi
+					local amount=100+c.agi
 					Field.hit(c.model,enemy,amount,0)
 					return
 				end
-				if fire then ignite(c,p,6.25) end
 			end
 		end)
 	end
@@ -62526,18 +62629,7 @@ local function forest(c:any)
 end
 function FieldSpells.cast(c:any):boolean
 	local id=c.id
-	if id=="DragonFlames" or id=="YasakaVolley" then volley(c,id=="DragonFlames")
-	elseif id=="GreatFireLine" or id=="GreatFireFront" then
-		local front=id=="GreatFireFront"
-		if front then cone(c,25+25*c.rank+c.agi,true) end
-		task.spawn(function()
-			for _=1,4 do
-				if not c.still() or not c.spend(if front then 45 else 25) then break end
-				c.emit("FireBreath",c.origin,c.origin+c.dir*c.spell.range/16,1)
-				cone(c,if front then 16*c.rank+c.agi else 5+20*c.rank+c.agi,front)
-				task.wait(1)
-			end
-		end)
+	if id=="YasakaVolley" then volley(c)
 	elseif id=="ForestAdvance" then
 		task.spawn(function()
 			local seen:{[Model]:boolean}={}
@@ -64896,6 +64988,147 @@ return FieldSpells
           </Item>
         </Item>
 
+        <Item class="ModuleScript" referent="RBXDA9D6B6D4AED51859B360BA5DD1DCC26">
+          <Properties>
+            <string name="Name">MadaraKatonService</string>
+            <string name="Source">--!strict
+local Run = game:GetService("RunService")
+local K = require(game.ReplicatedStorage.Shared.Abilities.MadaraKaton)
+local Units = require(game.ReplicatedStorage.Shared.Abilities.WorldUnits)
+local Field = require(script.Parent.KakashiField)
+local Damage = require(script.Parent.DamageService)
+local Katon = {}
+local random = Random.new()
+local function clock(): number return workspace:GetServerTimeNow() end
+
+-- Advance on absolute tick deadlines so a slow frame does not lengthen a channel.
+local function ticks(started: number, count: number, valid: () -&gt; boolean, step: (number) -&gt; boolean)
+	for tick = 1, count do
+		while clock() &lt; started + tick * K.Tick do Run.Heartbeat:Wait() end
+		if not valid() or not step(tick) then break end
+	end
+end
+
+local function ignite(c: any, center: Vector3, halfWidth: number)
+	local now=clock()
+	for _,tree in c.state.trees do
+		local offset=tree.point-center
+		if math.abs(offset.X)&lt;=halfWidth and math.abs(offset.Z)&lt;=halfWidth and tree.burnUntil&lt;=now then
+			tree.burnUntil=math.min(now+15,tree.expiresAt)
+			if tree.burnUntil&gt;now then c.emit("BurningTree",tree.point,tree.point,tree.burnUntil-now) end
+		end
+	end
+end
+
+local function shot(c: any, tick: number)
+	local function spread(angle: number): Vector3
+		return CFrame.fromAxisAngle(Vector3.yAxis, math.rad(random:NextNumber(-angle,angle))) * c.dir
+	end
+	local from = c.fighter.root.Position + spread(75) * Units.toStuds(50)
+	local dir = spread(25)
+	local token = tostring(c.now).."/"..tostring(tick)
+	local step = dir * Units.toStuds(K.ShotStep)
+	c.emit("FlameShot",from,from+step*K.ShotSteps,K.Tick*K.ShotSteps,token)
+	task.spawn(function()
+		ticks(clock(),K.ShotSteps,c.alive,function(index)
+			local point = from + step*(index-1)
+			local nextPoint = point+step
+			ignite(c,nextPoint,Units.toStuds(112))
+			for _,enemy in Field.near(c.model,point,Units.toStuds(100)) do
+				local hp = enemy:FindFirstChildOfClass("Humanoid")
+				if hp and hp.MaxHealth &gt; 200 then
+					Field.hit(c.model,enemy,K.shotDamage(c.rank,(nextPoint-c.origin).Magnitude*16),0)
+					c.emit("FireEnd",point,point,0,token)
+					return false
+				end
+			end
+			return true
+		end)
+	end)
+end
+
+local function breath(c: any, front: boolean)
+	local side = c.dir:Cross(Vector3.yAxis)
+	local first: {[Model]: boolean} = {}
+	local pulse = K.pulse(front,c.rank,c.agi)
+	local token = tostring(c.now)
+	c.emit(if front then "FireFront" else "FireLine",c.origin,c.origin+c.dir,4,token)
+	ticks(c.now,K.ChannelTicks,c.still,function(tick)
+		if not c.drain(if front then 1.8 else 1) then return false end
+		-- One broad-phase query covers the furthest edge (1495 WC units).
+		for _,enemy in Field.near(c.model,c.origin+c.dir*40,62.5) do
+			local delta = enemy:GetPivot().Position-c.origin
+			local hits = K.coverage(front,tick,delta:Dot(c.dir)*16,delta:Dot(side)*16)
+			if hits == 0 then continue end
+			for _ = 1,hits do Field.hit(c.model,enemy,pulse,0) end
+			if front and not first[enemy] then
+				first[enemy]=true
+				Field.hit(c.model,enemy,if tick&lt;=25 then 30+20*c.rank+math.floor(c.agi) else pulse,0)
+			end
+		end
+		-- The map ignites forest near the flame emitters.
+		if front then
+			local mid = K.zone(true,tick,2)
+			local far = K.zone(true,tick,3)
+			ignite(c,c.origin+c.dir*Units.toStuds(if mid&lt;240 then 110 else mid),Units.toStuds(112))
+			ignite(c,c.origin+c.dir*Units.toStuds(far),Units.toStuds(336))
+		else ignite(c,c.origin+c.dir*Units.toStuds(620),Units.toStuds(336)) end
+		return true
+	end)
+	c.emit("FireEnd",c.origin,c.origin,0,token)
+end
+
+local function ash(c: any)
+	local affected: {[Model]: boolean} = {}
+	local hidden: {[Model]: boolean} = {}
+	local reason = "MadaraAsh/"..c.player.UserId.."/"..tostring(c.now)
+	local function conceal(model: Model, inside: boolean)
+		Field.hide(model,reason,inside)
+		Damage.SetAshDisarm(model,inside)
+	end
+	c.emit("Ash",c.origin,c.origin,5)
+	ticks(c.now,125,c.alive,function(tick)
+		local radius=Units.toStuds(K.ashRadius(tick))
+		local inside: {[Model]: boolean} = {}
+		for _,part in workspace:GetPartBoundsInRadius(c.origin,radius+3) do
+			local model=part:FindFirstAncestorOfClass("Model")
+			if not model or inside[model] or model:GetAttribute("RoundId")~=c.round or model:GetAttribute("ObitoRealm")~=c.realm then continue end
+			local kind=model:GetAttribute("EntityKind")
+			if kind~="Hero" and kind~="Minion" and kind~="Summon" then continue end
+			local root=model:FindFirstChild("HumanoidRootPart")
+			local hp=model:FindFirstChildOfClass("Humanoid")
+			if not root or not root:IsA("BasePart") or not hp or hp.Health&lt;=0 or (root.Position-c.origin).Magnitude&gt;radius then continue end
+			inside[model]=true
+			if not hidden[model] then conceal(model,true) end
+			if tick&lt;=20 and not affected[model] and Damage.CanDamage(c.model,model) and not model:FindFirstChildOfClass("ForceField") then
+				affected[model]=true
+				Field.hit(c.model,model,60+30*c.rank+math.floor(c.agi),0)
+			end
+		end
+		for model in hidden do if not inside[model] then conceal(model,false) end end
+		hidden=inside
+		if tick&lt;=20 then ignite(c,c.origin,Units.toStuds(336)) end
+		return true
+	end)
+	for model in hidden do conceal(model,false) end
+end
+
+function Katon.cast(c: any)
+	task.spawn(function()
+		if c.id=="AshConceal" then ash(c);return end
+		if c.id=="DragonFlames" then
+			ticks(c.now,K.VolleyTicks,c.still,function(tick)
+				if tick%5==0 then shot(c,tick) end
+				return true
+			end)
+		else breath(c,c.id=="GreatFireFront") end
+		c.finishChannel()
+	end)
+end
+return Katon
+</string>
+          </Properties>
+        </Item>
         </Item>
 		</Item>
 		</Item>

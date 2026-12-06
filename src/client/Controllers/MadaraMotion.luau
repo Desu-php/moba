@@ -39,6 +39,9 @@ local function animate(model:Model,now:number)
 	elseif ((model:GetAttribute("GunbaiGuardUntil") or 0) :: number) > now then
 		clip=Pose.clip("Guard")
 		phase=math.clamp((now-start)/clip.length,0,1)
+	elseif cast=="Fire" and ((model:GetAttribute("MadaraBusyUntil") or 0) :: number)>now then
+		clip=Pose.clip("Fire")
+		phase=math.min((now-start)/clip.length,.55)
 	elseif typeof(cast)=="string" then
 		local gesture=Pose.clip(cast)
 		if now-start<gesture.length then clip=gesture;phase=math.clamp((now-start)/clip.length,0,1) end

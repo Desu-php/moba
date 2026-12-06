@@ -21,6 +21,26 @@ local function billboard(anchor: Part, name: string)
 	return {gui = gui, sprite = sprite}
 end
 
+-- A ground-level volume of the same fire atlas, sized from the server's hit zone.
+function Fire.attachZone(parent: Folder, position: Vector3)
+	local anchor=Instance.new("Part")
+	anchor.Anchored=true
+	anchor.CanCollide,anchor.CanTouch,anchor.CanQuery=false,false,false
+	anchor.Transparency=1
+	anchor.Size=Vector3.one*.1
+	anchor.Position=position
+	anchor.Parent=parent
+	return {anchor=anchor,plume=billboard(anchor,"Flames")}
+end
+
+function Fire.updateZone(zone: typeof(Fire.attachZone(nil :: any,Vector3.zero)), center: Vector3, radius: number, age: number, index: number)
+	zone.anchor.Position=center
+	local plume=zone.plume
+	plume.gui.StudsOffsetWorldSpace=Vector3.yAxis*(radius*.18)
+	plume.gui.Size=UDim2.fromScale(2*radius,radius*(1+.06*math.sin(age*12+index)))
+	sprites.show(plume.sprite,16+(math.floor(age*15)+index*3)%16)
+end
+
 function Fire.attach(parent: Folder, mouth: Vector3)
 	local anchor = Instance.new("Part")
 	anchor.Name = "StormKaton"
