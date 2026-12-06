@@ -22,6 +22,12 @@ local items: {[string]: Item} = {
   DamageBonus=.15, AttackBonus=5, SpeedBonus=3, Recipe={"IronBlade","SwiftBoots"}},
  AkatsukiCloak = {Name="Плащ Акацуки", Description="+3 брони, +120 чакры, +0,8 чакры/с", Cost=600, Permanent=true,
   DefenseBonus=3, ManaBonus=120, RegenBonus=.8, Recipe={"AnbuGuard","ChakraPaper"}},
+ SignalWire = {Name="Катушка троса", Description="+3 урона обычной атаки", Cost=100, Permanent=true, AttackBonus=3},
+ FieldFlask = {Name="Фляга разведчика", Description="+65 здоровья", Cost=230, Permanent=true, HealthBonus=65},
+ WireGauntlet = {Name="Перчатка тросовика", Description="+9 урона обычной атаки, +3 брони", Cost=490, Permanent=true,
+  AttackBonus=9, DefenseBonus=3, Recipe={"SignalWire","AnbuGuard"}},
+ CourierSash = {Name="Пояс гонца", Description="+100 здоровья, +4 к скорости бега", Cost=560, Permanent=true,
+  HealthBonus=100, SpeedBonus=4, Recipe={"FieldFlask","SwiftBoots"}},
  AnbuMask = {Name="Маска АНБУ", Description="+3 брони, +2,5 к скорости бега, +50 здоровья", Cost=520, Permanent=true,
   DefenseBonus=3, SpeedBonus=2.5, HealthBonus=50, Recipe={"AnbuGuard","SwiftBoots"}},
 }
@@ -30,9 +36,11 @@ local picks: {[string]: {Pick}} = {
  OrangeNinja={{Id="JoninVest",Reason="Чтобы пережить ответный удар после Расенгана."},{Id="SageScroll",Reason="Запас чакры для клонов и здоровье для ближнего боя."}},
  Sasuke={{Id="Kusanagi",Reason="Усиливает удары мечом и даёт чакру на Чидори."},{Id="FumaShuriken",Reason="Помогает догнать цель и продолжить атаку."}},
  Nagato={{Id="AkatsukiCloak",Reason="Для долгого боя с призывами и техниками Пейна."},{Id="SageScroll",Reason="Добавляет чакру для техник и здоровье против рывков."}},
+ Madara={{Id="WireGauntlet",Reason="Броня и урон для разменов обычными атаками."},{Id="AkatsukiCloak",Reason="Чакра для Катона и броня против атак на линии."}},
+ Obito={{Id="CourierSash",Reason="Скорость для сближения и здоровье после выхода из Камуи."},{Id="SageScroll",Reason="Запас чакры для Мокутона и контроля."}},
  Kakashi={{Id="SageScroll",Reason="Больше чакры на связку захвата нинкэнами и Райкири."},{Id="AnbuMask",Reason="Помогает сблизиться для Райкири и пережить размен."}},
 }
 return {
- Items=items, Picks=picks, Slots=6,
- Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask"},
+ Items=items, Picks=picks, Slots=6, FullRefundSeconds=10,
+ Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask"},
 }

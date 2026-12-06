@@ -13,6 +13,7 @@ local Nagato=require(Shared.Abilities.NagatoDefinitions)
 local Controller=require(script.Parent.AbilityController)
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
+local Shop=require(script.Parent.HeroHUDController)
 local Icons=require(script.Parent.ItemIcons)
 local HUD={}
 local started=false
@@ -41,6 +42,17 @@ function HUD.Start()
  local kda=View.label(panel,"KDA",UDim2.fromOffset(116,22),UDim2.fromOffset(119,2),12)
  local points=View.label(panel,"AbilityStatus",UDim2.fromOffset(336,16),UDim2.fromOffset(240,0),12); points.TextColor3=View.Gold
  local gold=View.label(panel,"Gold",UDim2.fromOffset(186,27),UDim2.fromOffset(704,128),17); gold.TextColor3=View.Gold
+ local function shopButton(parent: GuiObject, onClick: () -> ())
+  local hit = Instance.new("TextButton")
+  hit.Name = "OpenShop"
+  hit.Text = ""
+  hit.BackgroundTransparency = 1
+  hit.Size = UDim2.fromScale(1,1)
+  hit.ZIndex = 4
+  hit.Parent = parent
+  hit.Activated:Connect(function() onClick() end)
+ end
+ shopButton(gold,function() Shop.OpenFromHUD:Fire() end)
  local statsToggle=Instance.new("TextButton"); statsToggle.Name="StatsToggle"; statsToggle.Text="I  Характеристики"; statsToggle.Size=UDim2.fromOffset(116,23); statsToggle.Position=UDim2.fromOffset(119,137); statsToggle.TextSize=10; statsToggle.BackgroundColor3=View.Card; statsToggle.TextColor3=View.Gold; statsToggle.Parent=panel
  local statsPanel=View.frame(panel,"CharacterStats",UDim2.fromOffset(350,350),UDim2.fromOffset(0,-360)); statsPanel.Visible=false; View.border(statsPanel,View.Gold)
  local statsText=View.label(statsPanel,"Values",UDim2.new(1,-24,1,-24),UDim2.fromOffset(12,12),14); statsText.TextXAlignment=Enum.TextXAlignment.Left; statsText.TextYAlignment=Enum.TextYAlignment.Top
@@ -59,7 +71,9 @@ function HUD.Start()
   local x,y=Layout.item(index)
   local slot=View.frame(panel,"Item"..index,UDim2.fromOffset(58,48),UDim2.fromOffset(x,y)); slot.BackgroundColor3=View.Card
   local name=View.label(slot,"Name",UDim2.new(1,0,0,20),UDim2.new(0,0,1,-20),9); name.BackgroundColor3=Color3.fromRGB(16,21,30); name.ZIndex=2; name.TextWrapped=true; name.TextTruncate=Enum.TextTruncate.None; name.TextStrokeTransparency=.15
-  View.border(slot,Color3.fromRGB(91,97,103)); table.insert(inventory,{frame=slot,name=name,id=nil})
+  View.border(slot,Color3.fromRGB(91,97,103))
+  table.insert(inventory,{frame=slot,name=name,id=nil})
+  shopButton(slot,function() Shop.OpenFromHUD:Fire(inventory[index].id) end)
  end
  local itemTitle=View.label(panel,"Inventory",UDim2.fromOffset(186,22),UDim2.fromOffset(704,0),11); itemTitle.Text="ПРЕДМЕТЫ"
  require(script.Parent.AbilityFamilyController).Start(panel)
@@ -80,7 +94,7 @@ function HUD.Start()
   local mp=if typeof(mana)=="number" then mana else 0; local maxMP=if typeof(maxMana)=="number" then maxMana else 1
   hpFill.Size=UDim2.fromScale(math.clamp(hp/math.max(1,maximum),0,1),1); hpText.Text=string.format("%d / %d",math.ceil(hp),maximum)
   mpFill.Size=UDim2.fromScale(math.clamp(mp/math.max(1,maxMP),0,1),1); mpText.Text=string.format("%d / %d",math.floor(mp),maxMP)
-  level.Text=shown("Level","%d"); gold.Text=shown("Gold","%d GOLD")
+  level.Text=shown("Level","%d"); gold.Text=shown("Gold","%d зол.  ·  Лавка [B]")
   kda.Text=string.format("K/D/A  %d / %d / %d",number("TotalKills"),number("TotalDeaths"),number("Assists"))
   xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
   local profile=Combat.Profiles[if model then tostring(model:GetAttribute("CombatProfileId")) else "OrangeNinja"] or Combat.Profiles.OrangeNinja

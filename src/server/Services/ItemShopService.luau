@@ -33,14 +33,15 @@ function Shop.Availability(player: Player): (Humanoid?, string?)
  if distance ~= distance or distance > Config.ShopDistance then return nil, "TooFar" end
  return humanoid, nil
 end
-function Shop.TryPurchase(player: Player, ...: any): (boolean, string)
+local function trade(player: Player, ...: any): (boolean, string)
  if player.Parent ~= Players then return false, "Unavailable" end
  local now = workspace:GetServerTimeNow()
  local session = sessions[player]
  if not session then session = { bucket = Limiter.new(Config.ShopBurst, Config.ShopRequestsPerSecond, now), lastId = 0, busy = false }; sessions[player] = session end
  if not Limiter.Consume(session.bucket, now) then return false, "RateLimited" end
- local requestId, itemId = ...
- if select("#", ...) ~= 2 or typeof(requestId) ~= "number" or requestId ~= requestId or requestId < 1
+ local requestId, itemId, action, quote = ...
+ local selling = action == "Sell" and select("#", ...) == 4 and typeof(quote) == "number"
+ if (select("#", ...) ~= 2 and not selling) or typeof(requestId) ~= "number" or requestId ~= requestId or requestId < 1
   or requestId > Config.MaxRequestId or requestId % 1 ~= 0 or typeof(itemId) ~= "string" or #itemId > 48 then return false, "Malformed" end
  if requestId <= session.lastId then return false, "Replay" end
  session.lastId = requestId
@@ -52,6 +53,16 @@ function Shop.TryPurchase(player: Player, ...: any): (boolean, string)
   local humanoid, reason = Shop.Availability(player)
   if not humanoid then return false, reason or "Unavailable" end
   local profile = Progression.Get(player); if not profile then return false, "Unavailable" end
+  if selling then
+   if not Items.Items[itemId].Permanent or not profile.Owned[itemId] then return false, "NotOwned" end
+   local refund = Rules.saleValue(itemId, profile.RefundUntil[itemId], now)
+   if refund ~= quote then return false, "PriceChanged" end
+   if Economy.GetGold(player) + refund > Config.MaxGold then return false, "WalletFull" end
+   Progression.Unequip(player, itemId)
+   assert(Economy.AddGold(player, refund, "Sale:" .. itemId) == refund)
+   Stats.RecalculateStats(player)
+   return true, "Sold"
+  end
   reason = Rules.purchaseReason(profile, Economy.GetGold(player), itemId, humanoid.Health, humanoid.MaxHealth)
   if reason then return false, reason end
   local item = Items.Items[itemId]
@@ -69,12 +80,16 @@ function Shop.TryPurchase(player: Player, ...: any): (boolean, string)
  if not ok then warn("[Shop] " .. tostring(success)); return false, "Unavailable" end
  return success, reason
 end
+function Shop.TryPurchase(player: Player, ...: any): (boolean, string)
+ if select("#", ...) ~= 2 then return false, "Malformed" end
+ return trade(player, ...)
+end
 function Shop.ResetSessions() table.clear(sessions) end
 function Shop.HandleRequest(player: Player, ...: any): (boolean, string)
  local args = table.pack(...)
  local match = Teams.GetState()
  if not match or not RoundProtocol.accepts(match.roundId, args[args.n]) then return false, "StaleRound" end
- return Shop.TryPurchase(player, table.unpack(args, 1, args.n - 1))
+ return trade(player, table.unpack(args, 1, args.n - 1))
 end
 function Shop.Start(arena: Folder)
  if started then return end; started = true

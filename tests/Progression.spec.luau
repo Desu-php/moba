@@ -97,11 +97,20 @@ local base = Rules.stats(caster)
 Rules.equip(caster.Owned, "AkatsukiCloak")
 local cloak = Rules.stats(caster)
 check("chakra pool, regeneration and armor apply", cloak.MaxMana == base.MaxMana + 120 and cloak.ManaRegen == base.ManaRegen + .8 and cloak.Defense == base.Defense + 3)
-for _, hero in {"OrangeNinja", "Sasuke", "Nagato", "Kakashi"} do
+for _, hero in {"OrangeNinja", "Sasuke", "Nagato", "Kakashi", "Madara", "Obito"} do
  local picks = Items.Picks[hero]
  check(hero .. " has two distinct build goals", #picks == 2 and picks[1].Id ~= picks[2].Id)
  for _, pick in picks do assert(Items.Items[pick.Id].Recipe and #pick.Reason > 0) end
 end
+local purchase = Rules.new()
+Rules.recordPurchase(purchase,"SignalWire",100)
+check("unused item refunds full price", Rules.saleValue("SignalWire",purchase.RefundUntil.SignalWire,109.99)==100)
+check("refund expires at ten seconds", Rules.saleValue("SignalWire",purchase.RefundUntil.SignalWire,110)==50)
+Rules.recordPurchase(purchase,"WireGauntlet",105)
+check("upgrade consumes component receipt", not purchase.Owned.SignalWire and purchase.RefundUntil.SignalWire==nil)
+check("upgrade retains earliest purchase deadline", purchase.RefundUntil.WireGauntlet==110
+ and Rules.saleValue("WireGauntlet",purchase.RefundUntil.WireGauntlet,110)==245)
+check("equipment without receipt sells at half value", Rules.saleValue("FieldFlask",nil,50)==115)
 local a: Ledger.Actor = { userId = 1, teamId = "Blue" }; local b: Ledger.Actor = { userId = 2, teamId = "Blue" }
 local ledger = Ledger.new()
 Ledger.record(ledger, b, "Red", 1); Ledger.record(ledger, b, "Red", 2); Ledger.record(ledger, a, "Red", 3)

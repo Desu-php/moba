@@ -22,6 +22,10 @@ def main():
                 box = (x * width // 4, y * height // 3, (x + 1) * width // 4, (y + 1) * height // 3)
                 tile = source.crop(box).convert("RGB").resize((SIZE, SIZE), Image.Resampling.LANCZOS)
                 lines.append(f' {item} = "{tile.tobytes().hex()}",')
+    with Image.open(ROOT / "assets/items/field-gear.png") as source:
+        for x, item in enumerate(("SignalWire", "FieldFlask", "WireGauntlet", "CourierSash")):
+            tile = source.crop((x * SIZE, 0, (x + 1) * SIZE, SIZE)).convert("RGB")
+            lines.append(f' {item} = "{tile.tobytes().hex()}",')
     lines += ["}", f"return {{Pixels=pixels, Size={SIZE}, StripWidth={STRIP_WIDTH}}}", ""]
     (ROOT / "src/client/Controllers/ItemIconPixels.luau").write_text("\n".join(lines), encoding="utf-8")
 

@@ -9,7 +9,7 @@ export type Configuration = {
  read DefenseScale: number,
 }
 export type Item = Catalog.Item
-export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Owned: { [string]: boolean } }
+export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Owned: { [string]: boolean }, RefundUntil: {[string]: number} }
 export type Stats = { MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number }
 local Module = {}
 function Module.configure(Config: Configuration, items: { [string]: Item })
@@ -20,7 +20,7 @@ function Rules.validAmount(amount: number): boolean
  return amount == amount and amount >= 0 and amount <= Config.MaxGrant and amount % 1 == 0
 end
 function Rules.new(): Profile
- return { Level = Config.StartingLevel, CurrentXP = 0, SkillPoints = 0, Learned = {}, TotalKills = 0, TotalDeaths = 0, TotalMinionKills = 0, Assists = 0, Owned = {} }
+ return { Level = Config.StartingLevel, CurrentXP = 0, SkillPoints = 0, Learned = {}, TotalKills = 0, TotalDeaths = 0, TotalMinionKills = 0, Assists = 0, Owned = {}, RefundUntil = {} }
 end
 function Rules.required(level: number): number
  return if level >= Config.MaxLevel then 0 else Config.XPBase + (level - 1) * Config.XPPerLevel
@@ -85,6 +85,20 @@ end
 function Rules.equip(owned: {[string]: boolean}, id: string)
  for _, component in items[id].Recipe or {} do owned[component] = nil end
  owned[id] = true
+end
+-- An upgrade inherits the oldest component deadline so it cannot cash out used gear at full value.
+function Rules.recordPurchase(profile: Profile, id: string, now: number)
+ local deadline = now + Catalog.FullRefundSeconds
+ for _, component in items[id].Recipe or {} do
+  if profile.Owned[component] then deadline = math.min(deadline, profile.RefundUntil[component] or 0) end
+  profile.RefundUntil[component] = nil
+ end
+ Rules.equip(profile.Owned, id)
+ profile.RefundUntil[id] = deadline
+end
+function Rules.saleValue(id: string, deadline: number?, now: number): number
+ local cost = items[id].Cost
+ return if deadline and now < deadline then cost else math.floor(cost / 2)
 end
 function Rules.purchaseReason(profile: Profile, gold: number, id: string, health: number, maximum: number): string?
  local item = items[id]

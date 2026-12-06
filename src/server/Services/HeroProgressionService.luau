@@ -31,7 +31,10 @@ function Progression.Publish(player: Player)
   folder:SetAttribute("ProgressionLevel", data.Level)
  end
  folder:SetAttribute("XPToNextLevel", Rules.required(data.Level)); folder:SetAttribute("Gold", Economy.GetGold(player))
- for id in Items.Items do folder:SetAttribute("Own_" .. id, data.Owned[id] == true) end
+ for id in Items.Items do
+  folder:SetAttribute("Own_" .. id, data.Owned[id] == true)
+  folder:SetAttribute("RefundUntil_" .. id, data.RefundUntil[id])
+ end
  folder:SetAttribute("Revision", ((folder:GetAttribute("Revision") or 0) :: number) + 1)
 end
 function Progression.ResetPlayer(player: Player)
@@ -69,9 +72,17 @@ function Progression.Equip(player: Player, id: string): boolean
  local data, item = records[player], Items.Items[id]
  if not data or not item or not item.Permanent or data.Owned[id] or not Economy.IsEligible(player) then return false end
  if not Rules.hasRoom(data.Owned, id) then return false end
- Rules.equip(data.Owned, id)
+ Rules.recordPurchase(data, id, workspace:GetServerTimeNow())
  local match = Teams.GetState()
  Progression.Publish(player); Progression.Changed:Fire(player, "Equipment", 0, if match then match.roundId else nil); return true
+end
+function Progression.Unequip(player: Player, id: string)
+ local data = assert(records[player])
+ data.Owned[id] = nil
+ data.RefundUntil[id] = nil
+ local match = Teams.GetState()
+ Progression.Publish(player)
+ Progression.Changed:Fire(player, "Equipment", 0, if match then match.roundId else nil)
 end
 function Progression.Start()
  if started then return end; started = true

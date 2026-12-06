@@ -3,20 +3,21 @@ local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Icons = require(script.Parent.HUDIcons)
+local Portraits = require(script.Parent.DraftPortraits)
 local C = {}
 local started = false
 local heroes = {
- {id="OrangeNinja",name="НАРУТО УЗУМАКИ",role="КЛОНЫ • БЛИЖНИЙ БОЙ",color=Color3.fromRGB(244,167,72),icon="Rasengan",
+ {id="OrangeNinja",name="НАРУТО УЗУМАКИ",role="КЛОНЫ • БЛИЖНИЙ БОЙ",color=Color3.fromRGB(244,167,72),
   description="Создавай теневых клонов, сближайся с противником и атакуй Расенганом. По мере прокачки открывай режим мудреца и силу Курамы.",skills={"ShadowClones","Rasengan","SageMode"},names={"Клоны","Расенган","Мудрец"}},
- {id="Sasuke",name="САСКЕ УЧИХА",role="МОЛНИЯ • ОГОНЬ • ДОДЗЮЦУ",color=Color3.fromRGB(163,143,255),icon="Chidori",
+ {id="Sasuke",name="САСКЕ УЧИХА",role="МОЛНИЯ • ОГОНЬ • ДОДЗЮЦУ",color=Color3.fromRGB(163,143,255),
   description="Комбинируй Чидори с огненными техниками. Развивай Шаринган и Сусаноо, чтобы усиливать героя в течение матча.",skills={"Chidori","SasukeFireball","Sharingan"},names={"Чидори","Огонь","Шаринган"}},
- {id="Nagato",name="Нагато Узумаки",role="КОНТРОЛЬ • ПОДДЕРЖКА",color=Color3.fromRGB(213,158,236),icon="RinneganEye",
+ {id="Nagato",name="Нагато Узумаки",role="КОНТРОЛЬ • ПОДДЕРЖКА",color=Color3.fromRGB(213,158,236),
   description="Притягивает врага под удар и отбрасывает тех, кто подошёл слишком близко. Адская статуя лечит союзников, а Чибаку Тенсей стягивает врагов в одну точку.",skills={"ShinraTensei","KingOfHell","NagatoChibaku"},names={"Шинра Тенсей","Адская статуя","Чибаку Тенсей"}},
- {id="Obito",name="Обито Учиха",role="КАМУИ • КОНТРОЛЬ",color=Color3.fromRGB(193,174,218),icon="ObitoEye",
+ {id="Obito",name="Обито Учиха",role="КАМУИ • КОНТРОЛЬ",color=Color3.fromRGB(193,174,218),
   description="Обито времён Четвёртой войны шиноби. Уходит в Камуи, удерживает врага Мокутоном и защищает союзников огненным барьером.",skills={"ObitoFire","ObitoDimension","RinneStatue"},names={"Катон","Камуи","Гедо Мазо"}},
- {id="Kakashi",name="Какаши Хатаке",role="Молния • Защита",color=Color3.fromRGB(148,190,165),icon="KakashiKamui",
+ {id="Kakashi",name="Какаши Хатаке",role="Молния • Защита",color=Color3.fromRGB(148,190,165),
   description="Заряжает Райкири для удара рукой, волка или связки с клоном. Находит врага нинкэнами, заходит под землю и открывает левый Шаринган для гендзюцу и Камуи.",skills={"KakashiRaikiri","KakashiWaterWall","KakashiKamui"},names={"Райкири","Суйтон","Камуи"}},
- {id="Madara",name="Мадара Учиха",role="КАТОН • КОНТРОЛЬ",color=Color3.fromRGB(225,127,112),icon="MadaraEye",
+ {id="Madara",name="Мадара Учиха",role="КАТОН • КОНТРОЛЬ",color=Color3.fromRGB(225,127,112),
   description="Сдерживает линию Катоном и веером Гунбай. С развитием глаз открывает Сусаноо и Риннеган. Древесные клоны и дракон сражаются самостоятельно.",skills={"DragonFlames","MadaraSusanoo","TengaiShinsei"},names={"Катон","Сусаноо","Тенгай Шинсей"}},
 }
 local heroNames: {[string]:string}={}
@@ -61,7 +62,9 @@ function C.Start()
   local card=Instance.new("TextButton");card.Name=hero.id;card.Text="";card.AutoButtonColor=false;card.Position=UDim2.fromOffset(34+(index-1)*102,252);card.Size=UDim2.fromOffset(96,256)
   card.BackgroundColor3=Color3.fromRGB(33,41,57);card.BorderSizePixel=0;card.Parent=panel
   local stroke=Instance.new("UIStroke");stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.Thickness=2;stroke.Parent=card
-  Icons.draw(frame(card,"Symbol",6,28,84,84,hero.color),hero.icon)
+  local art = frame(card,"Portrait",3,12,90,105,hero.color)
+  art.ClipsDescendants = true
+  Portraits.draw(art,hero.id)
   label(card,"Name",hero.name,4,142,88,48,15,hero.color);label(card,"Role",hero.role,4,192,88,34,10,muted)
   local tag=label(card,"Selected","",4,229,88,20,10)
   card.Activated:Connect(function()
