@@ -48,14 +48,14 @@ function DamageService.CanAct(model: Model): boolean
 end
 local function isCombatTarget(target: Model): boolean
 	if target:GetAttribute("EntityKind") ~= "Summon" then return true end
-	return target:GetAttribute("AutonomousSummon") == true or target:GetAttribute("NativeNarutoClone") == true
+	return target:GetAttribute("MadaraGunbaiBarrier") == true or target:GetAttribute("AutonomousSummon") == true or target:GetAttribute("NativeNarutoClone") == true
 		or target:GetAttribute("NativeGamakichi") == true or target:GetAttribute("NativeMeditationClone") == true
 		or target:GetAttribute("NativeAoda") == true or target:GetAttribute("NativeNagatoSummon") == true
 		or target:GetAttribute("KakashiSummon") == true
 end
 local function enemyTarget(attacker: Model, target: Model): boolean
 	return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
-		and not target:GetAttribute("ObitoPhase")
+		and not target:GetAttribute("MadaraGuardActive") and not target:GetAttribute("ObitoPhase")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
 		and isCombatTarget(target)
 		and target:GetAttribute("IsDestroyed") ~= true
@@ -77,7 +77,7 @@ end
 function DamageService.CanAmaterasuDamage(attacker:Model,target:Model):boolean
  return canReach(attacker,target) and DamageService.CanAmaterasuSource(attacker) and DamageService.CanAct(target)
   and (not target:GetAttribute("ObitoPhysicalBody") or Teams.IsEnemy(attacker,target))
-  and not target:GetAttribute("ObitoPhase")
+  and not target:GetAttribute("MadaraGuardActive") and not target:GetAttribute("ObitoPhase")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
   and not StructureRules.isStructure(target:GetAttribute("EntityKind"))
   and not target:FindFirstChildOfClass("ForceField") and target:GetAttribute("IsDestroyed")~=true
@@ -122,7 +122,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
  local armorRules=if target:GetAttribute("HeroId")=="OrangeNinja" or target:GetAttribute("NativeNarutoClone")==true then NarutoRules else Rules
 	if kind=="Pure" then -- Source pure damage bypasses armor.
  elseif stats then local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number;amount = armorRules.mitigate(amount, stats.Defense-(if poison>workspace:GetServerTimeNow() then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0))
-	elseif target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
+	elseif target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
 	Life.Register(target)
 	if target:GetAttribute("EntityKind") == "Base" then
 		local match = Teams.GetState()

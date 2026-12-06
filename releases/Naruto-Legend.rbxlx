@@ -18140,7 +18140,7 @@ function FX.play(m:any)
 			if not bone:IsA("BasePart") then continue end
 			local surface=bone:FindFirstChildWhichIsA("MeshPart")
 			local pose=root.CFrame:ToObjectSpace(if surface then surface.CFrame else bone.CFrame)
-			for i=1,if id=="Bind" then 1 else 3 do
+			for i=1,if id=="Bind" then 1 else 4 do
 				local part:BasePart
 				if surface then
 					part=surface:Clone()
@@ -18159,9 +18159,9 @@ function FX.play(m:any)
 			end
 		end
 		update=function(_:number,t:number)
-			local target=if m.victim and m.victim.Parent then m.victim:GetPivot().Position else b
+			local target=if m.victim and m.victim.Parent then m.victim:GetPivot().Position else a:Lerp(b,t)
 			for _,shadow in shadows do
-				local angle=shadow.index*2*math.pi/3
+				local angle=shadow.index*math.pi/2
 				local offset=Vector3.new(math.cos(angle),0,math.sin(angle))*(if id=="Bind" then 1.8 else 1+9*(1-t))
 				shadow.part.CFrame=CFrame.lookAt(target+offset,target)*shadow.pose
 				shadow.part.Transparency=.48+.49*t^4
@@ -18261,7 +18261,10 @@ function Motion.Start()
 			end
 		end
 		for _,model in Tags:GetTagged("MadaraWoodClone") do
-			if model:IsA("Model") then animate(model,now) end
+			if model:IsA("Model") then
+				animate(model,now)
+				if model:GetAttribute("MadaraForm")==2 then Avatar.update(model,now,dt) end
+			end
 		end
 	end)
 end
@@ -20679,7 +20682,7 @@ function Motion.update(model: Model, now: number, dt: number)
 	local castAt = (model:GetAttribute("MadaraAvatarCastAt") or 0) :: number
 	if castAt&gt;start then
 		local cleave = model:GetAttribute("MadaraAvatarCast")=="SwordCleave"
-		start,hit,finish = castAt,castAt+(if cleave then 1 else .12),castAt+(if cleave then 1.45 else .55)
+		start,hit,finish = castAt,castAt+(if cleave then .5 else .4),castAt+(if cleave then .95 else .8)
 		variant = if cleave then 2 else 1
 	end
 	local t, weight = 0,0
@@ -25629,21 +25632,21 @@ add("GreatFireFront","Гока Мэккяку","MadaraFire","Point",750,575,170,
 add("AshConceal","Хайдзингакурэ","MadaraFire","Self",0,600,50,35,5,"Пепел расширяется вокруг места применения и один раз обжигает врагов во время расширения. Пять секунд облако скрывает находящихся внутри бойцов и лишает их обычной атаки до выхода.")
 add("GunbaiGuard","Барьер Гунбая","MadaraFan","Self",0,0,95,100,2,"Веер парирует входящий урон. Запас барьера — 500, длительность и перезарядка зависят от ранга.")
 add("UchihaReturn","Учиха Гаэси","MadaraFan","Self",0,500,180,180,3,"Три секунды парирует входящий удар веером, возвращая его силу врагам перед собой.")
-add("ForestAdvance","Джукай Котан","MadaraWood","Point",1200,300,110,60,1.5,"Корни растут вдоль выбранного направления и замедляют противников на 30% на шесть секунд.")
-add("FlowerForest","Каджукай Корин","MadaraWood","Self",0,2250,400,210,30,"Корни расходятся от Мадары. С 4-го ранга бутоны раскрываются через 3 секунды и выпускают пыльцу, которая ранит и замедляет врагов. Катон поджигает заросли.")
+add("ForestAdvance","Джукай Котан","MadaraWood","Point",1000,220,110,60,1,"Корни растут вдоль выбранного направления и замедляют противников на 30% на шесть секунд.")
+add("FlowerForest","Каджукай Корин","MadaraWood","Self",0,2250,400,210,30,"Корни расходятся от Мадары. С 4-го ранга при поддержании не менее 3,5 с после завершения появляется пыльца, которая ранит и замедляет врагов. Катон поджигает заросли.")
 add("WoodClones","Моку Буншин","MadaraWood","Self",0,0,140,80,20,"После двух секунд подготовки появляются автономные древесные клоны. На последнем ранге их пять.")
 add("WoodDragon","Мокурью","MadaraWood","Point",1000,0,250,300,25,"Призывает древесного дракона в выбранную точку. Он сам преследует, удерживает врага и отнимает чакру.")
 add("CellRecovery","Сайсэй Норёку","MadaraWood","Self",0,0,0,1,0,"Обменивает чакру на здоровье каждую секунду. Повторное применение прекращает лечение.")
 add("MadaraEye","Шаринган","MadaraEye","Self",0,0,20,.5,0,"Включает или закрывает глаз. Обычный удар может переместить Мадару к врагу и нанести дополнительный урон. С уровнем глаз эволюционирует.")
 add("MadaraIllusion","Гендзюцу","MadaraEye","Enemy",250,0,90,60,3,"Усыпляет врага на три секунды. Удар прерывает сон.")
 add("SusanooBones","Рёбра Сусаноо","MadaraEye","Self",0,0,10,2,0,"Призывает кости Сусаноо для защиты. Повторное применение снимает их.")
-add("YasakaVolley","Ясака но Магатама","MadaraEye","Point",900,400,120,60,1,"Сусаноо выпускает веер магатам. Для броска нужны рёбра или полная форма.")
+add("YasakaVolley","Ясака но Магатама","MadaraEye","Point",850,90,120,60,1.8,"Сусаноо бросает параллельный ряд магатам. Для броска нужны рёбра или полная форма.")
 add("MadaraSusanoo","Сусаноо","MadaraEye","Self",0,0,200,100,30,"На тридцать секунд усиливает удары и защиту. Открывает рассекающие волны.")
 add("PerfectSusanoo","Завершённое Сусаноо","MadaraEye","Self",0,0,300,300,30,"Через три секунды появляется гигантский воин. Расходует дополнительно четверть максимальной чакры и открывает рассекающий удар.")
 add("SwordWaves","Рассекающие волны","MadaraEye","Self",0,1500,200,30,1,"Четыре волны мечей расходятся в разные стороны и отбрасывают врагов.")
-add("SwordCleave","Рассекающий удар","MadaraEye","Point",5000,500,100,30,1,"После замаха завершённое Сусаноо посылает ударную волну в выбранном направлении.")
-add("LimboPush","Ринбо · отбрасывание","MadaraEye","Point",1500,800,120,100,2,"Тени поражают противников в области, отбрасывают и оглушают их. Общая перезарядка с удержанием.")
-add("LimboBind","Ринбо · удержание","MadaraEye","Enemy",1500,0,120,100,3.5,"Тень удерживает выбранного врага на месте на 3,5 секунды.")
+add("SwordCleave","Рассекающий удар","MadaraEye","Point",1500,500,100,30,1,"После замаха завершённое Сусаноо посылает ударную волну в выбранном направлении.")
+add("LimboPush","Ринбо · отбрасывание","MadaraEye","Point",1000,900,120,100,2,"Тени идут от Мадары по направлению прицела, замедляют и оттесняют противников. Общая перезарядка с удержанием.")
+add("LimboBind","Ринбо · удержание","MadaraEye","Enemy",1000,0,120,100,3.5,"Тень оглушает героя на 4 с, обычного бойца на 3,5 с.")
 add("TengaiShinsei","Тенгай Шинсей","MadaraEye","Point",1400,1200,175,300,5.6,"Призывает два метеорита. Первый падает через 3,4 секунды, второй ещё через 2,2. Нужны Риннеган и Сусаноо.")
 for _,id in {"KyuinShield","KyuinDrain","KyuinCancel","RinneStatue","ReceiverStance","ReceiverThrow"} do
 	local s=Nagato.Spells[id]
@@ -25669,6 +25672,8 @@ function D.cost(id:string,rank:number,maximum:number,eye:boolean):number
 end
 function D.gate(id:string,eye:boolean,form:number):string?
 	if id~="MadaraEye" and D.Spells[id].line=="MadaraEye" and not eye then return "Включите глаз на 3" end
+	if id=="MadaraSusanoo" and form~=1 then return "Сначала призовите рёбра Сусаноо" end
+	if id=="SusanooBones" and form&gt;=2 then return "Сусаноо уже активно" end
 	if id=="SwordCleave" and form~=3 then return "Нужно завершённое Сусаноо" end
 	if (id=="SwordWaves" or id=="TengaiShinsei") and form&lt;2 then return "Призовите Сусаноо" end
 	if id=="YasakaVolley" and form==0 then return "Нужны рёбра Сусаноо" end
@@ -35125,13 +35130,13 @@ print("[Anime Battlegrounds] Server ready")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Units = require(Shared.Abilities.WorldUnits)
 type Push = { caster: Model, target: Model, startedAt: number, nextTick: number, totalTicks: number, switchAfter: number,
-	direction: Vector3, height: number, first: number, second: number, interval: number, valid: () -&gt; boolean, finished: (() -&gt; ())?, trail: (() -&gt; ())? }
+	fixedDirection: Vector3?, direction: Vector3, height: number, first: number, second: number, interval: number, valid: () -&gt; boolean, finished: (() -&gt; ())?, trail: (() -&gt; ())? }
 local Service = {}
 local pushes: { Push } = {}
 function Service.Begin(caster: Model, target: Model, now: number, duration: number, switchAfter: number,
-	firstStepWarcraft: number, secondStepWarcraft: number, interval: number, valid: () -&gt; boolean, finished: (() -&gt; ())?, trail: (() -&gt; ())?)
+	firstStepWarcraft: number, secondStepWarcraft: number, interval: number, valid: () -&gt; boolean, finished: (() -&gt; ())?, trail: (() -&gt; ())?, fixedDirection: Vector3?)
 	local facing = caster:GetPivot().LookVector * Vector3.new(1, 0, 1)
-	table.insert(pushes, { direction = if facing.Magnitude &gt; .001 then facing.Unit else Vector3.zAxis,
+	table.insert(pushes, { fixedDirection = fixedDirection, direction = if facing.Magnitude &gt; .001 then facing.Unit else Vector3.zAxis,
 		height = target:GetPivot().Position.Y, caster = caster, target = target, startedAt = now, nextTick = 1,
 		totalTicks = math.floor(duration / interval + 1e-9), switchAfter = switchAfter,
 		first = firstStepWarcraft, second = secondStepWarcraft, interval = interval, valid = valid, finished = finished, trail = trail })
@@ -35159,6 +35164,12 @@ local function clearDistance(root: BasePart, move: Vector3, caster: Model, targe
 		end
 	end
 end
+function Service.Step(caster: Model,target: Model,direction: Vector3,distance: number)
+	local root=target:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then return end
+	local move=direction*Units.toStuds(distance)
+	target:PivotTo(target:GetPivot()+direction*clearDistance(root,move,caster,target))
+end
 function Service.Update(now: number)
 	for index = #pushes, 1, -1 do
 		local push = pushes[index]
@@ -35169,7 +35180,7 @@ function Service.Update(now: number)
 		end
 		while push.nextTick &lt;= push.totalTicks and push.startedAt + push.nextTick * push.interval &lt;= now do
 			local delta = (root.Position - origin.Position) * Vector3.new(1, 0, 1)
-			if delta.Magnitude &gt; .001 then push.direction = delta.Unit end
+			if push.fixedDirection then push.direction=push.fixedDirection elseif delta.Magnitude &gt; .001 then push.direction = delta.Unit end
 			local elapsed = push.nextTick * push.interval
 			local step = Units.toStuds(if elapsed &lt; push.switchAfter then push.first else push.second)
 			if step &gt; 0 then
@@ -37008,14 +37019,14 @@ function DamageService.CanAct(model: Model): boolean
 end
 local function isCombatTarget(target: Model): boolean
 	if target:GetAttribute("EntityKind") ~= "Summon" then return true end
-	return target:GetAttribute("AutonomousSummon") == true or target:GetAttribute("NativeNarutoClone") == true
+	return target:GetAttribute("MadaraGunbaiBarrier") == true or target:GetAttribute("AutonomousSummon") == true or target:GetAttribute("NativeNarutoClone") == true
 		or target:GetAttribute("NativeGamakichi") == true or target:GetAttribute("NativeMeditationClone") == true
 		or target:GetAttribute("NativeAoda") == true or target:GetAttribute("NativeNagatoSummon") == true
 		or target:GetAttribute("KakashiSummon") == true
 end
 local function enemyTarget(attacker: Model, target: Model): boolean
 	return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
-		and not target:GetAttribute("ObitoPhase")
+		and not target:GetAttribute("MadaraGuardActive") and not target:GetAttribute("ObitoPhase")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
 		and isCombatTarget(target)
 		and target:GetAttribute("IsDestroyed") ~= true
@@ -37037,7 +37048,7 @@ end
 function DamageService.CanAmaterasuDamage(attacker:Model,target:Model):boolean
  return canReach(attacker,target) and DamageService.CanAmaterasuSource(attacker) and DamageService.CanAct(target)
   and (not target:GetAttribute("ObitoPhysicalBody") or Teams.IsEnemy(attacker,target))
-  and not target:GetAttribute("ObitoPhase")
+  and not target:GetAttribute("MadaraGuardActive") and not target:GetAttribute("ObitoPhase")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
   and not StructureRules.isStructure(target:GetAttribute("EntityKind"))
   and not target:FindFirstChildOfClass("ForceField") and target:GetAttribute("IsDestroyed")~=true
@@ -37082,7 +37093,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
  local armorRules=if target:GetAttribute("HeroId")=="OrangeNinja" or target:GetAttribute("NativeNarutoClone")==true then NarutoRules else Rules
 	if kind=="Pure" then -- Source pure damage bypasses armor.
  elseif stats then local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number;amount = armorRules.mitigate(amount, stats.Defense-(if poison&gt;workspace:GetServerTimeNow() then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0))
-	elseif target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
+	elseif target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
 	Life.Register(target)
 	if target:GetAttribute("EntityKind") == "Base" then
 		local match = Teams.GetState()
@@ -54178,7 +54189,7 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)-&gt;
 		summons[m]=nil;m:Destroy()
 	end)
 end
-function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()-&gt;boolean,spawnPoint:Vector3?):Model?
+function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()-&gt;boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)-&gt;())?):Model?
 	local wood=kind=="WoodClone"
 	local dragon=kind=="WoodDragon"
 	local isClone=kind=="Clone" or wood
@@ -54212,7 +54223,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	if not root or not root:IsA("BasePart") then m:Destroy();return nil end
 	m.PrimaryPart=root
 	local hp=m:FindFirstChildOfClass("Humanoid") or Instance.new("Humanoid")
-	hp.RequiresNeck=false;hp.BreakJointsOnDeath=false;hp.MaxHealth=if wood then math.max(1,300+20*((source:GetAttribute("Strength") or 15) :: number)) elseif dragon then 5000 elseif isClone then math.max(1,(source:FindFirstChildOfClass("Humanoid") :: Humanoid).MaxHealth*.05) else 220
+	hp.RequiresNeck=false;hp.BreakJointsOnDeath=false;hp.MaxHealth=if wood then 300+20*(14+math.floor(.9*((summonLevel or 1)-1))) elseif dragon then 5000 elseif isClone then math.max(1,(source:FindFirstChildOfClass("Humanoid") :: Humanoid).MaxHealth*.05) else 220
 	hp.Health=hp.MaxHealth;hp.AutoRotate=false;hp.EvaluateStateMachine=false;hp.Parent=m
 	for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.CanCollide=false;p.Anchored=p==root end end
 	m:SetAttribute("EntityKind","Summon");m:SetAttribute("KakashiSummon",if wood or dragon then nil else true)
@@ -54246,6 +54257,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	summons[m]=true
 	local nextAttack=clock()+.5
 	local nextGrip=0
+	local gripUntil=0
 	local ends=clock()+seconds
 	local contact:RBXScriptConnection?=nil
 	local exploded=false
@@ -54281,8 +54293,8 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			local grounded = mover ~= nil or Navigation.Settle(m,source,dt)
 			local moving = false
 			local origin = root.Position
-			if grounded and (delta.Magnitude &gt; stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
-				moving = Navigation.Step(m,source,goal,dest,stop,t,if mover then .1 else dt,21.67,mover)
+			if t&gt;=gripUntil and grounded and (delta.Magnitude &gt; stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
+				moving = Navigation.Step(m,source,goal,dest,stop,t,if mover then .1 else dt,if dragon then 20 else 21.67,mover)
 			end
 			if mover and not moving then mover.Position = root.Position end
 			local heading = (if moving then (if mover then mover.Position else root.Position)-origin else delta)*Vector3.new(1,0,1)
@@ -54295,21 +54307,51 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 				if scout then
 					nextAttack=t+1
 					local mark=Instance.new("Highlight");mark.Name="Паккун";mark.Adornee=target;mark.FillTransparency=.87;mark.OutlineColor=Color3.fromRGB(243,196,98);mark.Parent=target;game:GetService("Debris"):AddItem(mark,1)
+				elseif dragon and t&gt;=nextGrip and delta.Magnitude&lt;=25 and Targets.Visible(m,target,root.Position,dest.Position) then
+					local victim=target
+					local fighter=Fighters.GetOrCreate(victim)
+					if fighter then Fighters.StunSpell(fighter,3) end
+					nextGrip=t+60
+					gripUntil=t+2.02
+					nextAttack=gripUntil
+					m:SetAttribute("DragonBiteAt",t)
+					local notifyGrip=onDragonGrip
+					if notifyGrip then notifyGrip(m,dest.Position) end
+					Navigation.Place(m,source,dest.CFrame,2.5)
+					local player=Players:GetPlayerFromCharacter(victim)
+					local life=victim:GetAttribute("LifeId")
+					if player then
+						local pool=require(script.Parent.NarutoAbilityService).Get(player)
+						if pool then
+							local amount=(350+.05*pool.pool.maximum)/10
+							task.spawn(function()
+								for i=1,10 do
+									task.wait(math.max(0,t+.02+.2*i-clock()))
+									if not m.Parent or hp.Health&lt;=0 or not current() or player.Character~=victim
+										or victim:GetAttribute("LifeId")~=life or not Damage.CanDamage(source,victim) then return end
+									pool.pool.mana=math.max(0,pool.pool.mana-amount)
+									pool.nextPublish=0
+								end
+							end)
+						end
+					end
 				elseif delta.Magnitude&lt;=5 and Targets.Visible(m,target,root.Position,dest.Position) then
 					if isClone then m:SetAttribute("SummonSwingAt",t)
 					elseif dragon then m:SetAttribute("DragonBiteAt",t)
 					else m:SetAttribute("KakashiBiteAt",t) end
-					Field.hit(source,target,attack,0)
-					nextAttack=t+(if dragon then 2 else 1)
-					if dragon and t&gt;=nextGrip then
-						nextGrip=t+8
-						Field.root(target,2)
-						local player=Players:GetPlayerFromCharacter(target)
-						if player then
-							local pool=require(script.Parent.NarutoAbilityService).Get(player)
-							if pool then pool.pool.mana=math.max(0,pool.pool.mana-350-.05*pool.pool.maximum);pool.nextPublish=0 end
-						end
-					end
+					if wood and m:GetAttribute("MadaraForm")==2 then
+						m:SetAttribute("CombatLastAttackAt",t)
+						m:SetAttribute("CombatAttackHitAt",t+.22)
+						m:SetAttribute("CombatAttackEndsAt",t+.7)
+						m:SetAttribute("CombatAttackSerial",((m:GetAttribute("CombatAttackSerial") or 0) :: number)+1)
+						local victim=target
+						task.delay(.22,function()
+							if m.Parent and hp.Health&gt;0 and current() and Damage.CanDamage(source,victim)
+								and (root.Position-victim:GetPivot().Position).Magnitude&lt;=6 then Field.hit(source,victim,119,0) end
+						end)
+					else Field.hit(source,target,attack,0) end
+					nextAttack=t+(if dragon or wood then 2 else 1)
+
 				end
 			end
 			task.wait(if mover then .12 else 1/30)
@@ -61827,6 +61869,7 @@ local Progress=require(script.Parent.HeroProgressionService)
 local Field=require(script.Parent.KakashiField)
 local Katon=require(script.Parent.MadaraKatonService)
 local Spells=require(script.Parent.MadaraField)
+local Barrier=require(script.Parent.MadaraBarrier)
 local Appearance=require(script.Parent.MadaraAppearance)
 local Service={Visual=Instance.new("BindableEvent")}
 local active:{[Model]:any}={}
@@ -61839,14 +61882,7 @@ local function remove(model:Model,name:string)
 	local item=model:FindFirstChild(name)
 	if item then item:Destroy() end
 end
-local function setForm(s:any,form:number,agi:number)
-	local model=s.model
-	remove(model,"MadaraAvatar")
-	model:SetAttribute("MadaraForm",form)
-	local fighter=Fighters.Get(model)
-	if fighter then Fighters.SetAttackProfile(fighter,if form==3 then "MadaraPerfectSusanoo" elseif form==2 then "MadaraSusanoo" else "Madara") end
-	s.formUntil=if form&gt;=2 then clock()+30 else 0
-	if form==0 then Stats.SetLayer(model,"MadaraForm",nil);return end
+local function equipAvatar(model:Model,form:number)
 	local folder=Instance.new("Folder");folder.Name="MadaraAvatar"
 	local body=model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local asset=if form==1 then "MadaraRibs" elseif form==2 then "MadaraSusanoo" else "MadaraPerfect"
@@ -61855,6 +61891,16 @@ local function setForm(s:any,form:number,agi:number)
 		CFrame.new(0,if form==3 then 7.95 elseif form==2 then 3.7 else .55,0),1,if form==1 then .23 else .29,
 		if form&gt;=2 then "AvatarJoint" else nil)
 	folder.Parent=model
+end
+local function setForm(s:any,form:number,agi:number)
+	local model=s.model
+	remove(model,"MadaraAvatar")
+	model:SetAttribute("MadaraForm",form)
+	local fighter=Fighters.Get(model)
+	if fighter then Fighters.SetAttackProfile(fighter,if form==3 then "MadaraPerfectSusanoo" elseif form==2 then "MadaraSusanoo" else "Madara") end
+	s.formUntil=if form&gt;=2 then clock()+30 else 0
+	if form==0 then Stats.SetLayer(model,"MadaraForm",nil);return end
+	equipAvatar(model,form)
 	Stats.SetLayer(model,"MadaraForm",{health=if form==3 then 700 else 0,armor=if form==3 then 90 else 0,
 		attack=if form==3 then 300 elseif form==2 then .5*agi else .2*agi,speed=if form==3 then 30/16 else 0})
 end
@@ -61864,6 +61910,8 @@ local function closeEye(s:any)
 end
 local function clear(s:any)
 	active[s.model]=nil
+	local close: (()-&gt;())?=s.closeBarrier
+	if close then close() end
 	closeEye(s)
 	s.model:SetAttribute("GunbaiGuardUntil",nil)
 	s.model:SetAttribute("MadaraRecovery",nil)
@@ -61874,7 +61922,7 @@ local function state(player:Player,model:Model):any
 	if s and (s.life~=model:GetAttribute("LifeId") or s.round~=model:GetAttribute("RoundId")) then clear(s);s=nil end
 	if not s then
 		s={model=model,player=player,life=model:GetAttribute("LifeId"),round=model:GetAttribute("RoundId"),trees={},
-			formUntil=0,counterUntil=0,guardUntil=0,guard=0,upkeep=0,busy=0}
+			formUntil=0,counterUntil=0,guardUntil=0,upkeep=0,busy=0}
 		active[model]=s
 	end
 	return s
@@ -61909,17 +61957,23 @@ function Service.Start()
 		return false
 	end,function(fighter)
 		local s=active[fighter.character]
-		return not s or (s.busy&lt;=clock())
+		return not s or (s.busy&lt;=clock() and not fighter.character:GetAttribute("MadaraGuardActive") and s.counterUntil&lt;=clock())
 	end)
 	Damage.RegisterIncoming("Madara",function(model,amount,kind,attacker)
 		local s=active[model]
-		if not s or kind=="Pure" then return amount end
+		if not s then return amount end
+		if model:GetAttribute("MadaraGuardActive") then return 0 end
+		if kind=="Pure" then return amount end
 		if s.counterUntil&gt;clock() and kind~="Reflected" and model~=attacker then
 			local a=model:GetPivot().Position
 			local delta=(attacker:GetPivot().Position-a)*Vector3.new(1,0,1)
 			local center=a+(if delta.Magnitude&gt;.01 then delta.Unit else model:GetPivot().LookVector)*15.625
 			Service.Visual:Fire({kind="Madara",id="FanReturn",character=model,origin=a,position=center,duration=.42,at=clock(),life=s.life})
-			local reflected=amount
+			local reflected=math.floor(amount)
+			if delta.Magnitude&gt;.01 then
+				local root=model:FindFirstChild("HumanoidRootPart")
+				if root and root:IsA("BasePart") then root.CFrame=CFrame.lookAlong(root.Position,delta.Unit) end
+			end
 			task.defer(function()
 				if not valid(s) then return end
 				for _,enemy in Field.near(model,center,31.25) do
@@ -61927,29 +61981,37 @@ function Service.Start()
 					if hp then Damage.Apply(model,hp,reflected,"Reflected") end
 				end
 			end)
-			return amount*.01
-		end
-		if s.guard&gt;0 and s.guardUntil&gt;clock() then
-			local absorbed=math.min(s.guard,amount)
-			s.guard-=absorbed
-			amount-=absorbed
-			if s.guard&lt;=0 then model:SetAttribute("GunbaiGuardUntil",nil) end
+			return amount-.99*reflected
 		end
 		local form=(model:GetAttribute("MadaraForm") or 0) :: number
 		if amount&lt;=0 or form==0 then return amount end
 		local pool=Resources.Get(s.player)
-		if not pool or pool.pool.mana&lt;amount*.2 then return amount end
-		pool.pool.mana-=amount*.2;pool.nextPublish=0
+		if not pool or pool.pool.mana&lt;=20 then return amount end
+		local incoming=math.floor(amount)
+		pool.pool.mana=math.max(0,pool.pool.mana-incoming*.2);pool.nextPublish=0
 		local profile=Progress.Get(s.player)
 		local threshold=60+(if profile then profile.Level else 1)
-		return amount*(if amount&lt;=threshold then (if form==1 then .6 else .1) elseif form==1 then .75 else .7)
+		return amount-incoming*(if incoming&lt;threshold then (if form==1 then .4 else .9) elseif form==1 then .25 else .3)
 	end)
 	Run.Heartbeat:Connect(function(dt)
 		for model,s in active do
 			if not valid(s) then clear(s);continue end
 			local now=clock()
 			if s.formUntil&gt;0 and now&gt;=s.formUntil then setForm(s,0,0) end
-			if s.guardUntil&gt;0 and now&gt;=s.guardUntil then s.guardUntil=0;s.guard=0;model:SetAttribute("GunbaiGuardUntil",nil) end
+			if s.guardUntil&gt;0 and now&gt;=s.guardUntil then s.guardUntil=0;model:SetAttribute("GunbaiGuardUntil",nil) end
+			if model:GetAttribute("MadaraRecovery") and now&gt;=s.healAt then
+				local profile=Progress.Get(s.player)
+				local pool=Resources.Get(s.player)
+				local hp=model:FindFirstChildOfClass("Humanoid")
+				while now&gt;=s.healAt and profile and pool and hp do
+					s.healAt+=.25
+					local rank=math.clamp(math.floor((profile.Level-10)/2)+1,1,5)
+					local cost=({40,70,100,130,100})[rank]*.25
+					if hp.Health&gt;=hp.MaxHealth or pool.pool.mana&lt;=cost then model:SetAttribute("MadaraRecovery",nil);break end
+					hp.Health=math.min(hp.MaxHealth,hp.Health+5*rank)
+					pool.pool.mana-=cost;pool.nextPublish=0
+				end
+			end
 			s.upkeep+=dt
 			if s.upkeep&lt;1 then continue end
 			local ticks=math.floor(s.upkeep);s.upkeep-=ticks
@@ -61961,14 +62023,7 @@ function Service.Start()
 				pool.pool.mana=math.max(0,pool.pool.mana-cost);pool.nextPublish=0
 				if pool.pool.mana&lt;=0 then closeEye(s) end
 			end
-			if model:GetAttribute("MadaraRecovery") then
-				local rank=math.clamp(math.floor((profile.Level-10)/2)+1,1,5)
-				local cost=({40,70,100,130,100})[rank]*ticks
-				if pool.pool.mana&lt;cost then model:SetAttribute("MadaraRecovery",nil);continue end
-				local hp=model:FindFirstChildOfClass("Humanoid")
-				if hp then hp.Health=math.min(hp.MaxHealth,hp.Health+20*rank*ticks) end
-				pool.pool.mana-=cost;pool.nextPublish=0
-			end
+
 		end
 	end)
 end
@@ -61999,7 +62054,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	id=D.fireVariant(id,rank,pool.pool.mana)
 	spell=D.Spells[id]
 	local cost=D.cost(id,rank,pool.pool.maximum,eye)
-	if pool.pool.mana&lt;cost then return false,"Mana" end
+	if pool.pool.mana&lt;cost or (id=="PerfectSusanoo" and pool.pool.mana&lt;=300+.25*pool.pool.maximum) then return false,"Mana" end
 	local origin=f.root.Position
 	local point=origin
 	local victim:Model?=nil
@@ -62045,15 +62100,30 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="MadaraIllusion" then Field.illusion(victim :: Model,now)
 	elseif id=="GunbaiGuard" or id=="UchihaReturn" then
 		if id=="UchihaReturn" then
-			s.counterUntil=now+3;s.guardUntil=s.counterUntil;s.guard=0
+			s.counterUntil=now+3;s.guardUntil=s.counterUntil
 			Fighters.LockCast(f,s.counterUntil)
 		else
-			s.guard=500;s.guardUntil=now+1.5+.5*rank
+			s.guardUntil=now+1.5+.5*rank
+			local close: (()-&gt;())?=s.closeBarrier
+			if close then close() end
+			s.closeBarrier=Barrier.open(f,s.guardUntil)
 		end
 		model:SetAttribute("GunbaiGuardUntil",s.guardUntil)
-	elseif id=="CellRecovery" then model:SetAttribute("MadaraRecovery",if model:GetAttribute("MadaraRecovery") then nil else true)
+	elseif id=="CellRecovery" then s.healAt=now+.25; model:SetAttribute("MadaraRecovery",if model:GetAttribute("MadaraRecovery") then nil else true)
 	elseif id=="SusanooBones" then setForm(s,if form==1 then 0 else 1,stats.Agility)
-	elseif id=="MadaraSusanoo" then setForm(s,2,stats.Agility)
+	elseif id=="MadaraSusanoo" then
+		setForm(s,2,stats.Agility)
+		if profile.Level&gt;=20 then
+			for _,clone in game:GetService("CollectionService"):GetTagged("MadaraWoodClone") do
+				if not clone:IsA("Model") or clone:GetAttribute("SummonOwner")~=player.UserId or clone:GetAttribute("MadaraForm")==2 then continue end
+				task.delay(1,function()
+					if not alive() or not clone.Parent or clone:GetAttribute("MadaraForm")==2 then return end
+					clone:SetAttribute("MadaraForm",2)
+					clone:SetAttribute("SummonArmor",10)
+					equipAvatar(clone,2)
+				end)
+			end
+		end
 	elseif id=="PerfectSusanoo" then
 		s.busy=now+3;Fighters.LockCast(f,s.busy)
 		task.delay(3,function() if still() and model:GetAttribute("MadaraEye") then setForm(s,3,stats.Agility) end end)
@@ -62076,15 +62146,15 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		local channel=if id=="WoodClones" then 2 elseif id=="TengaiShinsei" then 3.4 elseif id=="FlowerForest" then 7 else 0
 		if channel&gt;0 then
 			s.busy=now+channel
-			if id=="TengaiShinsei" then Fighters.LockCast(f,s.busy) end
+			if id=="TengaiShinsei" or id=="WoodClones" then Fighters.LockCast(f,s.busy) end
 			local untilAt=s.busy
 			task.spawn(function()
 				while s.busy==untilAt and clock()&lt;untilAt and still() do task.wait(.1) end
 				if s.busy==untilAt then s.busy=0;model:SetAttribute("MadaraBusyUntil",nil) end
 			end)
 		end
-		Spells.cast({id=id,model=model,state=s,fighter=f,spell=spell,origin=origin,point=point,dir=dir,victim=victim,
-			rank=rank,form=form,str=stats.Strength,agi=stats.Agility,baseAgi=stats.RawAgility,int=stats.Intelligence,
+		Spells.cast({id=id,now=now,model=model,state=s,fighter=f,spell=spell,origin=origin,point=point,dir=dir,victim=victim,
+			rank=rank,form=form,str=stats.Strength,agi=stats.Agility,level=profile.Level,int=stats.Intelligence,
 			alive=alive,still=still,spend=spend,emit=emit,closeEye=function() closeEye(s) end})
 	end
 	model:SetAttribute("MadaraBusyUntil",s.busy)
@@ -62823,10 +62893,8 @@ return Appearance
             <string name="Source">--!strict
 local Field=require(script.Parent.KakashiField)
 local Definitions=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
-local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
-local Displace=require(script.Parent.AbilityDisplacementService)
-local Target=require(script.Parent.AbilityTargetService)
+local Waves=require(script.Parent.MadaraWaves)
 local FieldSpells={}
 local function clock():number return workspace:GetServerTimeNow() end
 local function slow(model:Model,multiplier:number,seconds:number)
@@ -62838,145 +62906,142 @@ local function slow(model:Model,multiplier:number,seconds:number)
 		if model.Parent and model:GetAttribute(key)==deadline then model:SetAttribute(key,nil);Fighters.RefreshWalkSpeed(model) end
 	end)
 end
-local function push(c:any,enemy:Model,distance:number)
-	Displace.Begin(c.model,enemy,clock(),.4,.4,distance/8,0,.05,function()
-		return c.alive() and Damage.CanDamage(c.model,enemy)
-	end,nil,nil)
-end
-local function corridor(c:any,direction:Vector3,length:number,width:number,hit:(Model,number)-&gt;())
-	local center=c.origin+direction*length*.5
-	for _,enemy in Field.near(c.model,center,length*.5+width) do
-		local p=enemy:GetPivot().Position
-		local delta=p-c.origin
-		local along=delta:Dot(direction)
-		if along&gt;=0 and along&lt;=length and (delta-direction*along).Magnitude&lt;=width
-			and Target.Visible(c.model,enemy,c.origin,p) then hit(enemy,along) end
-	end
-end
-local function volley(c:any)
-	local count=if c.form&gt;=2 then 8 else 6
-	for i=1,count do
-		local dir=CFrame.fromAxisAngle(Vector3.yAxis,math.rad((i-(count+1)/2)*5))*c.dir
-		local length=c.spell.range/16
-		local flight=.85
-		c.emit("Magatama",c.origin,c.origin+dir*length,flight)
-		task.spawn(function()
-			local seen:{[Model]:boolean}={}
-			for step=1,10 do
-				task.wait(flight/10)
-				if not c.alive() then return end
-				local p=c.origin+dir*(step*length/10)
-				for _,enemy in Field.near(c.model,p,8) do
-					if seen[enemy] or not Target.Visible(c.model,enemy,c.origin,enemy:GetPivot().Position) then continue end
-					seen[enemy]=true
-					local amount=100+c.agi
-					Field.hit(c.model,enemy,amount,0)
-					return
-				end
+local function dragonGrove(c:any,dragon:Model,center:Vector3)
+	task.delay(1.22,function()
+		if not c.alive() or not dragon.Parent then return end
+		local grove=Instance.new("Folder")
+		grove.Name="WoodDragonGrove"
+		grove.Parent=workspace
+		local ray=RaycastParams.new()
+		ray.RespectCanCollide=true
+		ray.FilterDescendantsInstances={c.model,dragon,grove}
+		for i=1,15 do
+			local angle=math.rad(24*i)
+			local point=center+Vector3.new(math.cos(angle),0,math.sin(angle))*12.5
+			local floor=workspace:Raycast(point+Vector3.yAxis*5,-Vector3.yAxis*16,ray)
+			if floor and floor.Normal.Y&gt;.5 then
+				local trunk=Instance.new("Part")
+				trunk.Name="Trunk"
+				trunk.Size=Vector3.new(2.8,6,2.8)
+				trunk.Anchored=true
+				trunk.CanTouch=false
+				trunk.Transparency=1
+				trunk.Position=floor.Position+Vector3.yAxis*3
+				trunk.Parent=grove
+				c.emit("Tree",floor.Position,floor.Position,6.8)
 			end
+		end
+		task.spawn(function()
+			local expires=clock()+6.8
+			repeat task.wait(.2) until clock()&gt;=expires or not c.alive()
+			grove:Destroy()
 		end)
-	end
+	end)
 end
 local function forest(c:any)
-	local spawned:{ {point:Vector3,flower:boolean,burnUntil:number,bloomAt:number,expiresAt:number} }={}
-	local random=Random.new()
-	local ray=RaycastParams.new();ray.FilterDescendantsInstances={c.model};ray.RespectCanCollide=true
-	local finish=clock()+c.spell.duration
+	local started=clock()
+	local channelEnds=started+7
+	local finish=channelEnds+c.spell.duration
+	local radius=c.spell.radius/32
+	local trees:{ {point:Vector3,flower:boolean,burnUntil:number,bloomAt:number,expiresAt:number} }={}
+	local ray=RaycastParams.new()
+	ray.FilterDescendantsInstances={c.model}
+	ray.RespectCanCollide=true
+	local function plant(distance:number,angle:number,flower:boolean)
+		local p=c.origin+distance*Vector3.new(math.cos(angle),0,math.sin(angle))
+		local floor=workspace:Raycast(p+Vector3.yAxis*8,-Vector3.yAxis*45,ray)
+		if not floor or floor.Normal.Y&lt;=.5 then return end
+		local from=Vector3.new(c.origin.X,floor.Position.Y,c.origin.Z)
+		for _,tree in trees do
+			if (tree.point-floor.Position).Magnitude&lt;(from-floor.Position).Magnitude then from=tree.point end
+		end
+		local tree={point=floor.Position,flower=flower,burnUntil=0,bloomAt=clock()+Definitions.BloomDelay,expiresAt=finish}
+		table.insert(trees,tree)
+		table.insert(c.state.trees,tree)
+		c.emit(if flower then "Flower" else "Tree",from,tree.point,finish-clock())
+	end
 	task.spawn(function()
-		for i=1,24 do
-			if not c.still() then break end
-			local a=i*2.39996
-			local radius=math.sqrt((i-.5)/24)*c.spell.radius/16
-			local p=c.origin+Vector3.new(math.cos(a)*radius,0,math.sin(a)*radius)
-			local floor=workspace:Raycast(p+Vector3.yAxis*8,-Vector3.yAxis*45,ray)
-			if floor and floor.Normal.Y&gt;.5 then
-				local from=Vector3.new(c.origin.X,floor.Position.Y,c.origin.Z)
-				for _,previous in spawned do
-					if (previous.point-floor.Position).Magnitude&lt;(from-floor.Position).Magnitude then from=previous.point end
-				end
-				local tree={point=floor.Position,flower=(c.rank :: number)&gt;=4 and i%2==0 and i&lt;=20,burnUntil=0,bloomAt=clock()+Definitions.BloomDelay,expiresAt=finish}
-				table.insert(spawned,tree);table.insert(c.state.trees,tree)
-				c.emit(if tree.flower then "Flower" else "Tree",from,tree.point,finish-clock())
+		local nextTree=0
+		local ring=0
+		local limit=if c.rank&gt;=4 then 14 else 24
+		while clock()&lt;channelEnds and c.still() do
+			local elapsed=clock()-started
+			if nextTree&lt;limit and elapsed&gt;=7*nextTree/limit then
+				plant(radius*math.sqrt((nextTree+.5)/limit),nextTree*2.39996,false)
+				nextTree+=1
 			end
-			task.wait(random:NextNumber(.20,.35))
+			if c.rank&gt;=4 and ring&lt;2 and elapsed&gt;=(if ring==0 then 1 else 5) then
+				for n=0,4 do plant((if ring==0 then 500 else 950)/16,math.rad(n*72+ring*36),true) end
+				ring+=1
+			end
+			task.wait(.05)
+		end
+		local pollen=c.rank&gt;=4 and clock()-started&gt;=3.5
+		local nextTick=clock()+1
+		local ends=nextTick-1+c.spell.duration
+		while c.alive() and nextTick&lt;=ends do
+			task.wait(math.max(0,nextTick-clock()))
+			if not c.alive() then break end
+			if pollen then
+				for _,enemy in Field.near(c.model,c.origin,radius) do Field.hit(c.model,enemy,40+20*(c.rank-4),0) end
+			end
+			nextTick+=1
 		end
 	end)
 	task.spawn(function()
 		while clock()&lt;finish and c.alive() do
 			task.wait(1)
 			if not c.alive() then break end
-			local affected:{[Model]:number}={}
-			for _,tree in spawned do
-				local burning=tree.burnUntil&gt;clock()
-				if not burning and (not tree.flower or tree.bloomAt&gt;clock()) then continue end
-				for _,enemy in Field.near(c.model,tree.point,if burning then 12.5 else 31.25) do
-					affected[enemy]=math.max(affected[enemy] or 0,if burning then 30 else 40+20*(c.rank-4))
-					if not burning then slow(enemy,.5,1.2) end
+			local burned:{[Model]:boolean}={}
+			for _,tree in trees do
+				if tree.burnUntil&gt;clock() then
+					for _,enemy in Field.near(c.model,tree.point,12.5) do
+						if not burned[enemy] then burned[enemy]=true;Field.hit(c.model,enemy,30,0) end
+					end
+				elseif tree.flower and clock()&gt;=tree.bloomAt then
+					for _,enemy in Field.near(c.model,tree.point,31.25) do slow(enemy,.5,1.2) end
 				end
 			end
-			for enemy,amount in affected do Field.hit(c.model,enemy,amount,0) end
 		end
-		for _,tree in spawned do local index=table.find(c.state.trees,tree);if index then table.remove(c.state.trees,index) end end
+		for _,tree in trees do
+			local index=table.find(c.state.trees,tree)
+			if index then table.remove(c.state.trees,index) end
+		end
 	end)
 end
 function FieldSpells.cast(c:any):boolean
 	local id=c.id
-	if id=="YasakaVolley" then volley(c)
-	elseif id=="ForestAdvance" then
-		task.spawn(function()
-			local seen:{[Model]:boolean}={}
-			for i=1,15 do
-				if not c.alive() then break end
-				local p=c.origin+c.dir*i*5
-				if i%3==1 then c.emit("Roots",c.origin,p,1.1) end
-				for _,enemy in Field.near(c.model,p,9.375) do
-					if not seen[enemy] then seen[enemy]=true;Field.hit(c.model,enemy,100+50*math.min(4,c.rank)+c.str,0);slow(enemy,.7,6) end
-				end
-				task.wait(.08)
-			end
-		end)
+	c.slow=slow
+	if id=="YasakaVolley" then Waves.yasaka(c)
+	elseif id=="ForestAdvance" then Waves.forest(c)
 	elseif id=="FlowerForest" then forest(c)
 	elseif id=="WoodClones" or id=="WoodDragon" then
 		local wood=id=="WoodClones"
 		task.delay(if wood then 2 else 0,function()
 			if not c.alive() or (wood and not c.still()) then return end
 			local count=if wood and c.rank&gt;=5 then 5 else 1
+			if not wood and c.state.dragon and c.state.dragon.Parent then c.state.dragon:Destroy() end
 			for i=1,count do
-				Field.summon(c.model,if wood then "WoodClone" else "WoodDragon",i,nil,c.spell.duration,
-					if wood then 10+c.baseAgi else 140,c.agi,c.alive,if wood then nil else c.point)
+				local summon=Field.summon(c.model,if wood then "WoodClone" else "WoodDragon",i,nil,c.spell.duration,
+					if wood then 26+math.floor(1.3*(c.level-1)) else 140,c.agi,c.alive,if wood then nil else c.point,c.level,if wood then nil else function(dragon:Model,point:Vector3) dragonGrove(c,dragon,point) end)
+				if not wood then c.state.dragon=summon end
 			end
 		end)
-	elseif id=="LimboBind" then Field.root(c.victim,3.5);c.emit("Bind",c.origin,c.point,3.5)
-	elseif id=="LimboPush" then
-		c.emit("Limbo",c.origin,c.point,.55)
-		for _,enemy in Field.near(c.model,c.point,50) do Field.hit(c.model,enemy,200+2*c.int,2);push(c,enemy,400) end
+	elseif id=="LimboBind" then
+		local held=Fighters.GetOrCreate(c.victim)
+		if held then Fighters.StunSpell(held,if c.victim:GetAttribute("EntityKind")=="Hero" then 4 else 3.5) end
+		c.emit("Bind",c.origin,c.point,4)
+	elseif id=="LimboPush" then Waves.limbo(c)
 	elseif id=="TengaiShinsei" then
 		for i,delay in {3.4,5.6} do
 			c.emit("Meteor",c.point+Vector3.yAxis*(75+35*i),c.point,delay)
 			task.delay(delay,function()
 				if not c.alive() then return end
-				for _,enemy in Field.near(c.model,c.point,75) do Field.hit(c.model,enemy,350+2.5*c.int,if i==1 then 6 else 8) end
+				for _,enemy in Field.near(c.model,c.point,75) do Field.hit(c.model,enemy,350+3.5*c.int,if enemy:GetAttribute("EntityKind")=="Hero" then (if i==1 then 6.5 else 8.5) else (if i==1 then 6 else 8)) end
 				if i==2 then c.closeEye() end
 			end)
 		end
-	elseif id=="SwordWaves" or id=="SwordCleave" then
-		local waves=id=="SwordWaves"
-		task.delay(if waves then 0 else 1,function()
-			if not c.alive() then return end
-			local seen:{[Model]:boolean}={}
-			for i=1,if waves then 4 else 1 do
-				local dir=CFrame.fromAxisAngle(Vector3.yAxis,(i-1)*math.pi/2)*c.dir
-				local length=if waves then 93.75 else 312.5
-				c.emit("Wave",c.origin,c.origin+dir*length,.65)
-				corridor(c,dir,length,if waves then 6.25 else 15.625,function(enemy)
-					if seen[enemy] then return end
-					seen[enemy]=true
-					Field.hit(c.model,enemy,if waves then 300+3*c.agi else 200+.1*c.fighter.humanoid.MaxHealth,0)
-					push(c,enemy,if waves then 400 else 200)
-					if not waves then slow(enemy,.7,3) end
-				end)
-			end
-		end)
+	elseif id=="SwordWaves" or id=="SwordCleave" then Waves.swords(c)
 	else return false end
 	return true
 end
@@ -65418,6 +65483,194 @@ function Katon.cast(c: any)
 	end)
 end
 return Katon
+</string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="RBX86A38D6325165176A8CA142BC03A2B6A">
+          <Properties>
+            <string name="Name">MadaraBarrier</string>
+            <string name="Source">--!strict
+local Fighters=require(script.Parent.FighterStateService)
+local Barrier={}
+
+function Barrier.open(fighter:Fighters.Fighter,finish:number):()-&gt;()
+	local owner=fighter.character
+	local model=Instance.new("Model")
+	model.Name="GunbaiBarrier"
+	local root=Instance.new("Part")
+	root.Name="HumanoidRootPart"
+	root.Shape=Enum.PartType.Ball
+	root.Size=Vector3.one*6
+	root.CFrame=fighter.root.CFrame
+	root.Anchored=true
+	root.CanCollide=false
+	root.CanTouch=false
+	root.CastShadow=false
+	root.Material=Enum.Material.ForceField
+	root.Color=Color3.fromRGB(210,218,226)
+	root.Transparency=.55
+	root.Parent=model
+	model.PrimaryPart=root
+	local hp=Instance.new("Humanoid")
+	hp.RequiresNeck=false
+	hp.BreakJointsOnDeath=false
+	hp.MaxHealth=500
+	hp.Health=500
+	hp.Parent=model
+	model:SetAttribute("EntityKind","Summon")
+	model:SetAttribute("MadaraGunbaiBarrier",true)
+	model:SetAttribute("SummonArmor",150)
+	for _,key in {"TeamId","RoundId","ObitoRealm"} do model:SetAttribute(key,owner:GetAttribute(key)) end
+	model.Parent=workspace
+	owner:SetAttribute("MadaraGuardActive",true)
+	owner:SetAttribute("GunbaiGuardUntil",finish)
+	Fighters.LockCast(fighter,finish)
+	local closed=false
+	local function close()
+		if closed then return end
+		closed=true
+		owner:SetAttribute("MadaraGuardActive",nil)
+		if owner:GetAttribute("GunbaiGuardUntil")==finish then owner:SetAttribute("GunbaiGuardUntil",nil) end
+		if fighter.castLockUntil==finish then Fighters.LockCast(fighter,0) end
+		model:Destroy()
+	end
+	hp.Died:Once(close)
+	task.delay(math.max(0,finish-workspace:GetServerTimeNow()),close)
+	return close
+end
+return Barrier
+</string>
+          </Properties>
+        </Item>
+
+<Item class="ModuleScript" referent="RBX903F77F4773C59A5A299879025AEEB41">
+          <Properties>
+            <string name="Name">MadaraWaves</string>
+            <string name="Source">--!strict
+local Field=require(script.Parent.KakashiField)
+local Displace=require(script.Parent.AbilityDisplacementService)
+local Run=game:GetService("RunService")
+local Waves={}
+
+local function timeline(c:any,delay:number,period:number,count:number,step:(number)-&gt;())
+	local start=workspace:GetServerTimeNow()+delay
+	task.spawn(function()
+		for index=1,count do
+			while workspace:GetServerTimeNow()&lt;start+index*period do Run.Heartbeat:Wait() end
+			if not c.alive() then return end
+			step(index)
+		end
+	end)
+end
+
+function Waves.forest(c:any)
+	local amount=8+5*math.min(c.rank,4)+math.floor(c.str/15)
+	timeline(c,0,.04,25,function(i)
+		local point=c.origin+c.dir*(30*i/16)
+		if i%3==0 then c.emit("Roots",point-c.dir*3,point,1.1) end
+		for _,enemy in Field.near(c.model,point,220/16) do
+			Field.hit(c.model,enemy,amount,0)
+			c.slow(enemy,.7,6)
+		end
+	end)
+end
+
+function Waves.yasaka(c:any)
+	local shots:{{start:Vector3,token:string}}={}
+	for i,offset in {{140,90},{100,70},{60,50},{60,-50},{100,-70},{140,-90},{180,80},{180,-80}} do
+		if i&gt;6 and c.form&lt;2 then break end
+		local start=c.origin+(CFrame.fromAxisAngle(Vector3.yAxis,math.rad(offset[2]))*c.dir)*(offset[1]/16)
+		local lateral=(start-c.origin):Cross(c.dir).Magnitude
+		local distance=math.sqrt((900/16)^2-lateral^2)-(start-c.origin):Dot(c.dir)
+		local token=tostring(c.now).."/yasaka/"..i
+		table.insert(shots,{start=start,token=token})
+		c.emit("Magatama",start,start+c.dir*distance,distance/(500/16),token)
+	end
+	timeline(c,0,.04,75,function(i)
+		for j=#shots,1,-1 do
+			local shot=shots[j]
+			local point=shot.start+c.dir*((i-1)*20/16)
+			local stop=(point-c.fighter.root.Position).Magnitude&gt;900/16
+			if not stop then
+				for _,enemy in Field.near(c.model,point,90/16) do
+					local hp=enemy:FindFirstChildOfClass("Humanoid")
+					if hp and hp.MaxHealth&gt;200 then
+						Field.hit(c.model,enemy,100+c.agi,0)
+						stop=true
+					end
+				end
+			end
+			if stop then
+				c.emit("FireEnd",point,point,0,shot.token)
+				table.remove(shots,j)
+			end
+		end
+	end)
+end
+
+function Waves.limbo(c:any)
+	local seen:{[Model]:boolean}={}
+	local start:Vector3=c.origin
+	timeline(c,.2,.04,17,function(i)
+		if i==1 then
+			start=c.fighter.root.Position
+			c.emit("Limbo",start,start+c.dir*(17*30/16),.68)
+		end
+		local point=start+c.dir*(i*30/16)
+		for _,enemy in Field.near(c.model,point,900/16) do
+			local hp=enemy:FindFirstChildOfClass("Humanoid")
+			if not hp or hp.MaxHealth&lt;=200 then continue end
+			if not seen[enemy] then
+				seen[enemy]=true
+				Field.hit(c.model,enemy,200+2*c.int,0)
+			end
+			if (enemy:GetPivot().Position-point).Magnitude&lt;=800/16 then Field.root(enemy,.12) end
+			Displace.Step(c.model,enemy,c.dir,30)
+		end
+	end)
+end
+
+function Waves.swords(c:any)
+	local cross=c.id=="SwordWaves"
+	local delay=if cross then .4 else .5
+	local first=if cross then 150 else 0
+	local stride=if cross then 55 else 87.5
+	local count=if cross then 28 else 66
+	-- The strike trigger enumerates its saved position before reading the moving dummy again.
+	local function offset(tick:number):number
+		return first+stride*(if cross then tick-1 else math.min(32,math.floor((tick-1)/2)))
+	end
+	local radius=if cross then 100/16 else 250/16
+	local amount=if cross then 300+3*c.agi else 200+.1*c.fighter.humanoid.MaxHealth
+	local seen:{[Model]:boolean}={}
+	local origin:Vector3=c.origin
+	local directions:{Vector3}={}
+	timeline(c,delay,.025,count,function(i)
+		if i==1 then
+			if cross then origin=c.fighter.root.Position end
+			for n=1,if cross then 4 else 1 do
+				local dir=if cross then CFrame.fromAxisAngle(Vector3.yAxis,math.rad(45+(n-1)*90))*c.fighter.root.CFrame.LookVector else c.dir
+				table.insert(directions,dir)
+				local start=origin+dir*(first/16)
+				c.emit("Wave",start,origin+dir*(offset(count)/16),(count-1)*.025)
+			end
+		end
+		for _,dir in directions do
+			local point=origin+dir*(offset(i)/16)
+			for _,enemy in Field.near(c.model,point,radius) do
+				if not seen[enemy] then
+					seen[enemy]=true
+					Field.hit(c.model,enemy,amount,0)
+					if cross then
+						Displace.Begin(c.model,enemy,workspace:GetServerTimeNow(),.675,.675,15,15,.025,c.alive,nil,nil,dir)
+					else c.slow(enemy,.7,3) end
+				end
+				if not cross then Displace.Step(c.model,enemy,dir,30) end
+			end
+		end
+	end)
+end
+return Waves
 </string>
           </Properties>
         </Item>

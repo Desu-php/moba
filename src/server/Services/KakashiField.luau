@@ -188,7 +188,7 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)->(),
 		summons[m]=nil;m:Destroy()
 	end)
 end
-function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?):Model?
+function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)->())?):Model?
 	local wood=kind=="WoodClone"
 	local dragon=kind=="WoodDragon"
 	local isClone=kind=="Clone" or wood
@@ -222,7 +222,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	if not root or not root:IsA("BasePart") then m:Destroy();return nil end
 	m.PrimaryPart=root
 	local hp=m:FindFirstChildOfClass("Humanoid") or Instance.new("Humanoid")
-	hp.RequiresNeck=false;hp.BreakJointsOnDeath=false;hp.MaxHealth=if wood then math.max(1,300+20*((source:GetAttribute("Strength") or 15) :: number)) elseif dragon then 5000 elseif isClone then math.max(1,(source:FindFirstChildOfClass("Humanoid") :: Humanoid).MaxHealth*.05) else 220
+	hp.RequiresNeck=false;hp.BreakJointsOnDeath=false;hp.MaxHealth=if wood then 300+20*(14+math.floor(.9*((summonLevel or 1)-1))) elseif dragon then 5000 elseif isClone then math.max(1,(source:FindFirstChildOfClass("Humanoid") :: Humanoid).MaxHealth*.05) else 220
 	hp.Health=hp.MaxHealth;hp.AutoRotate=false;hp.EvaluateStateMachine=false;hp.Parent=m
 	for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.CanCollide=false;p.Anchored=p==root end end
 	m:SetAttribute("EntityKind","Summon");m:SetAttribute("KakashiSummon",if wood or dragon then nil else true)
@@ -256,6 +256,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	summons[m]=true
 	local nextAttack=clock()+.5
 	local nextGrip=0
+	local gripUntil=0
 	local ends=clock()+seconds
 	local contact:RBXScriptConnection?=nil
 	local exploded=false
@@ -291,8 +292,8 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			local grounded = mover ~= nil or Navigation.Settle(m,source,dt)
 			local moving = false
 			local origin = root.Position
-			if grounded and (delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
-				moving = Navigation.Step(m,source,goal,dest,stop,t,if mover then .1 else dt,21.67,mover)
+			if t>=gripUntil and grounded and (delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
+				moving = Navigation.Step(m,source,goal,dest,stop,t,if mover then .1 else dt,if dragon then 20 else 21.67,mover)
 			end
 			if mover and not moving then mover.Position = root.Position end
 			local heading = (if moving then (if mover then mover.Position else root.Position)-origin else delta)*Vector3.new(1,0,1)
@@ -305,21 +306,51 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 				if scout then
 					nextAttack=t+1
 					local mark=Instance.new("Highlight");mark.Name="Паккун";mark.Adornee=target;mark.FillTransparency=.87;mark.OutlineColor=Color3.fromRGB(243,196,98);mark.Parent=target;game:GetService("Debris"):AddItem(mark,1)
+				elseif dragon and t>=nextGrip and delta.Magnitude<=25 and Targets.Visible(m,target,root.Position,dest.Position) then
+					local victim=target
+					local fighter=Fighters.GetOrCreate(victim)
+					if fighter then Fighters.StunSpell(fighter,3) end
+					nextGrip=t+60
+					gripUntil=t+2.02
+					nextAttack=gripUntil
+					m:SetAttribute("DragonBiteAt",t)
+					local notifyGrip=onDragonGrip
+					if notifyGrip then notifyGrip(m,dest.Position) end
+					Navigation.Place(m,source,dest.CFrame,2.5)
+					local player=Players:GetPlayerFromCharacter(victim)
+					local life=victim:GetAttribute("LifeId")
+					if player then
+						local pool=require(script.Parent.NarutoAbilityService).Get(player)
+						if pool then
+							local amount=(350+.05*pool.pool.maximum)/10
+							task.spawn(function()
+								for i=1,10 do
+									task.wait(math.max(0,t+.02+.2*i-clock()))
+									if not m.Parent or hp.Health<=0 or not current() or player.Character~=victim
+										or victim:GetAttribute("LifeId")~=life or not Damage.CanDamage(source,victim) then return end
+									pool.pool.mana=math.max(0,pool.pool.mana-amount)
+									pool.nextPublish=0
+								end
+							end)
+						end
+					end
 				elseif delta.Magnitude<=5 and Targets.Visible(m,target,root.Position,dest.Position) then
 					if isClone then m:SetAttribute("SummonSwingAt",t)
 					elseif dragon then m:SetAttribute("DragonBiteAt",t)
 					else m:SetAttribute("KakashiBiteAt",t) end
-					Field.hit(source,target,attack,0)
-					nextAttack=t+(if dragon then 2 else 1)
-					if dragon and t>=nextGrip then
-						nextGrip=t+8
-						Field.root(target,2)
-						local player=Players:GetPlayerFromCharacter(target)
-						if player then
-							local pool=require(script.Parent.NarutoAbilityService).Get(player)
-							if pool then pool.pool.mana=math.max(0,pool.pool.mana-350-.05*pool.pool.maximum);pool.nextPublish=0 end
-						end
-					end
+					if wood and m:GetAttribute("MadaraForm")==2 then
+						m:SetAttribute("CombatLastAttackAt",t)
+						m:SetAttribute("CombatAttackHitAt",t+.22)
+						m:SetAttribute("CombatAttackEndsAt",t+.7)
+						m:SetAttribute("CombatAttackSerial",((m:GetAttribute("CombatAttackSerial") or 0) :: number)+1)
+						local victim=target
+						task.delay(.22,function()
+							if m.Parent and hp.Health>0 and current() and Damage.CanDamage(source,victim)
+								and (root.Position-victim:GetPivot().Position).Magnitude<=6 then Field.hit(source,victim,119,0) end
+						end)
+					else Field.hit(source,target,attack,0) end
+					nextAttack=t+(if dragon or wood then 2 else 1)
+
 				end
 			end
 			task.wait(if mover then .12 else 1/30)

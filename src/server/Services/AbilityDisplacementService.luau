@@ -3,13 +3,13 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Units = require(Shared.Abilities.WorldUnits)
 type Push = { caster: Model, target: Model, startedAt: number, nextTick: number, totalTicks: number, switchAfter: number,
-	direction: Vector3, height: number, first: number, second: number, interval: number, valid: () -> boolean, finished: (() -> ())?, trail: (() -> ())? }
+	fixedDirection: Vector3?, direction: Vector3, height: number, first: number, second: number, interval: number, valid: () -> boolean, finished: (() -> ())?, trail: (() -> ())? }
 local Service = {}
 local pushes: { Push } = {}
 function Service.Begin(caster: Model, target: Model, now: number, duration: number, switchAfter: number,
-	firstStepWarcraft: number, secondStepWarcraft: number, interval: number, valid: () -> boolean, finished: (() -> ())?, trail: (() -> ())?)
+	firstStepWarcraft: number, secondStepWarcraft: number, interval: number, valid: () -> boolean, finished: (() -> ())?, trail: (() -> ())?, fixedDirection: Vector3?)
 	local facing = caster:GetPivot().LookVector * Vector3.new(1, 0, 1)
-	table.insert(pushes, { direction = if facing.Magnitude > .001 then facing.Unit else Vector3.zAxis,
+	table.insert(pushes, { fixedDirection = fixedDirection, direction = if facing.Magnitude > .001 then facing.Unit else Vector3.zAxis,
 		height = target:GetPivot().Position.Y, caster = caster, target = target, startedAt = now, nextTick = 1,
 		totalTicks = math.floor(duration / interval + 1e-9), switchAfter = switchAfter,
 		first = firstStepWarcraft, second = secondStepWarcraft, interval = interval, valid = valid, finished = finished, trail = trail })
@@ -37,6 +37,12 @@ local function clearDistance(root: BasePart, move: Vector3, caster: Model, targe
 		end
 	end
 end
+function Service.Step(caster: Model,target: Model,direction: Vector3,distance: number)
+	local root=target:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then return end
+	local move=direction*Units.toStuds(distance)
+	target:PivotTo(target:GetPivot()+direction*clearDistance(root,move,caster,target))
+end
 function Service.Update(now: number)
 	for index = #pushes, 1, -1 do
 		local push = pushes[index]
@@ -47,7 +53,7 @@ function Service.Update(now: number)
 		end
 		while push.nextTick <= push.totalTicks and push.startedAt + push.nextTick * push.interval <= now do
 			local delta = (root.Position - origin.Position) * Vector3.new(1, 0, 1)
-			if delta.Magnitude > .001 then push.direction = delta.Unit end
+			if push.fixedDirection then push.direction=push.fixedDirection elseif delta.Magnitude > .001 then push.direction = delta.Unit end
 			local elapsed = push.nextTick * push.interval
 			local step = Units.toStuds(if elapsed < push.switchAfter then push.first else push.second)
 			if step > 0 then

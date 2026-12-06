@@ -119,7 +119,7 @@ function FX.play(m:any)
 			if not bone:IsA("BasePart") then continue end
 			local surface=bone:FindFirstChildWhichIsA("MeshPart")
 			local pose=root.CFrame:ToObjectSpace(if surface then surface.CFrame else bone.CFrame)
-			for i=1,if id=="Bind" then 1 else 3 do
+			for i=1,if id=="Bind" then 1 else 4 do
 				local part:BasePart
 				if surface then
 					part=surface:Clone()
@@ -138,9 +138,9 @@ function FX.play(m:any)
 			end
 		end
 		update=function(_:number,t:number)
-			local target=if m.victim and m.victim.Parent then m.victim:GetPivot().Position else b
+			local target=if m.victim and m.victim.Parent then m.victim:GetPivot().Position else a:Lerp(b,t)
 			for _,shadow in shadows do
-				local angle=shadow.index*2*math.pi/3
+				local angle=shadow.index*math.pi/2
 				local offset=Vector3.new(math.cos(angle),0,math.sin(angle))*(if id=="Bind" then 1.8 else 1+9*(1-t))
 				shadow.part.CFrame=CFrame.lookAt(target+offset,target)*shadow.pose
 				shadow.part.Transparency=.48+.49*t^4

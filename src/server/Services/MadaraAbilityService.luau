@@ -13,6 +13,7 @@ local Progress=require(script.Parent.HeroProgressionService)
 local Field=require(script.Parent.KakashiField)
 local Katon=require(script.Parent.MadaraKatonService)
 local Spells=require(script.Parent.MadaraField)
+local Barrier=require(script.Parent.MadaraBarrier)
 local Appearance=require(script.Parent.MadaraAppearance)
 local Service={Visual=Instance.new("BindableEvent")}
 local active:{[Model]:any}={}
@@ -25,14 +26,7 @@ local function remove(model:Model,name:string)
 	local item=model:FindFirstChild(name)
 	if item then item:Destroy() end
 end
-local function setForm(s:any,form:number,agi:number)
-	local model=s.model
-	remove(model,"MadaraAvatar")
-	model:SetAttribute("MadaraForm",form)
-	local fighter=Fighters.Get(model)
-	if fighter then Fighters.SetAttackProfile(fighter,if form==3 then "MadaraPerfectSusanoo" elseif form==2 then "MadaraSusanoo" else "Madara") end
-	s.formUntil=if form>=2 then clock()+30 else 0
-	if form==0 then Stats.SetLayer(model,"MadaraForm",nil);return end
+local function equipAvatar(model:Model,form:number)
 	local folder=Instance.new("Folder");folder.Name="MadaraAvatar"
 	local body=model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local asset=if form==1 then "MadaraRibs" elseif form==2 then "MadaraSusanoo" else "MadaraPerfect"
@@ -41,6 +35,16 @@ local function setForm(s:any,form:number,agi:number)
 		CFrame.new(0,if form==3 then 7.95 elseif form==2 then 3.7 else .55,0),1,if form==1 then .23 else .29,
 		if form>=2 then "AvatarJoint" else nil)
 	folder.Parent=model
+end
+local function setForm(s:any,form:number,agi:number)
+	local model=s.model
+	remove(model,"MadaraAvatar")
+	model:SetAttribute("MadaraForm",form)
+	local fighter=Fighters.Get(model)
+	if fighter then Fighters.SetAttackProfile(fighter,if form==3 then "MadaraPerfectSusanoo" elseif form==2 then "MadaraSusanoo" else "Madara") end
+	s.formUntil=if form>=2 then clock()+30 else 0
+	if form==0 then Stats.SetLayer(model,"MadaraForm",nil);return end
+	equipAvatar(model,form)
 	Stats.SetLayer(model,"MadaraForm",{health=if form==3 then 700 else 0,armor=if form==3 then 90 else 0,
 		attack=if form==3 then 300 elseif form==2 then .5*agi else .2*agi,speed=if form==3 then 30/16 else 0})
 end
@@ -50,6 +54,8 @@ local function closeEye(s:any)
 end
 local function clear(s:any)
 	active[s.model]=nil
+	local close: (()->())?=s.closeBarrier
+	if close then close() end
 	closeEye(s)
 	s.model:SetAttribute("GunbaiGuardUntil",nil)
 	s.model:SetAttribute("MadaraRecovery",nil)
@@ -60,7 +66,7 @@ local function state(player:Player,model:Model):any
 	if s and (s.life~=model:GetAttribute("LifeId") or s.round~=model:GetAttribute("RoundId")) then clear(s);s=nil end
 	if not s then
 		s={model=model,player=player,life=model:GetAttribute("LifeId"),round=model:GetAttribute("RoundId"),trees={},
-			formUntil=0,counterUntil=0,guardUntil=0,guard=0,upkeep=0,busy=0}
+			formUntil=0,counterUntil=0,guardUntil=0,upkeep=0,busy=0}
 		active[model]=s
 	end
 	return s
@@ -95,17 +101,23 @@ function Service.Start()
 		return false
 	end,function(fighter)
 		local s=active[fighter.character]
-		return not s or (s.busy<=clock())
+		return not s or (s.busy<=clock() and not fighter.character:GetAttribute("MadaraGuardActive") and s.counterUntil<=clock())
 	end)
 	Damage.RegisterIncoming("Madara",function(model,amount,kind,attacker)
 		local s=active[model]
-		if not s or kind=="Pure" then return amount end
+		if not s then return amount end
+		if model:GetAttribute("MadaraGuardActive") then return 0 end
+		if kind=="Pure" then return amount end
 		if s.counterUntil>clock() and kind~="Reflected" and model~=attacker then
 			local a=model:GetPivot().Position
 			local delta=(attacker:GetPivot().Position-a)*Vector3.new(1,0,1)
 			local center=a+(if delta.Magnitude>.01 then delta.Unit else model:GetPivot().LookVector)*15.625
 			Service.Visual:Fire({kind="Madara",id="FanReturn",character=model,origin=a,position=center,duration=.42,at=clock(),life=s.life})
-			local reflected=amount
+			local reflected=math.floor(amount)
+			if delta.Magnitude>.01 then
+				local root=model:FindFirstChild("HumanoidRootPart")
+				if root and root:IsA("BasePart") then root.CFrame=CFrame.lookAlong(root.Position,delta.Unit) end
+			end
 			task.defer(function()
 				if not valid(s) then return end
 				for _,enemy in Field.near(model,center,31.25) do
@@ -113,29 +125,37 @@ function Service.Start()
 					if hp then Damage.Apply(model,hp,reflected,"Reflected") end
 				end
 			end)
-			return amount*.01
-		end
-		if s.guard>0 and s.guardUntil>clock() then
-			local absorbed=math.min(s.guard,amount)
-			s.guard-=absorbed
-			amount-=absorbed
-			if s.guard<=0 then model:SetAttribute("GunbaiGuardUntil",nil) end
+			return amount-.99*reflected
 		end
 		local form=(model:GetAttribute("MadaraForm") or 0) :: number
 		if amount<=0 or form==0 then return amount end
 		local pool=Resources.Get(s.player)
-		if not pool or pool.pool.mana<amount*.2 then return amount end
-		pool.pool.mana-=amount*.2;pool.nextPublish=0
+		if not pool or pool.pool.mana<=20 then return amount end
+		local incoming=math.floor(amount)
+		pool.pool.mana=math.max(0,pool.pool.mana-incoming*.2);pool.nextPublish=0
 		local profile=Progress.Get(s.player)
 		local threshold=60+(if profile then profile.Level else 1)
-		return amount*(if amount<=threshold then (if form==1 then .6 else .1) elseif form==1 then .75 else .7)
+		return amount-incoming*(if incoming<threshold then (if form==1 then .4 else .9) elseif form==1 then .25 else .3)
 	end)
 	Run.Heartbeat:Connect(function(dt)
 		for model,s in active do
 			if not valid(s) then clear(s);continue end
 			local now=clock()
 			if s.formUntil>0 and now>=s.formUntil then setForm(s,0,0) end
-			if s.guardUntil>0 and now>=s.guardUntil then s.guardUntil=0;s.guard=0;model:SetAttribute("GunbaiGuardUntil",nil) end
+			if s.guardUntil>0 and now>=s.guardUntil then s.guardUntil=0;model:SetAttribute("GunbaiGuardUntil",nil) end
+			if model:GetAttribute("MadaraRecovery") and now>=s.healAt then
+				local profile=Progress.Get(s.player)
+				local pool=Resources.Get(s.player)
+				local hp=model:FindFirstChildOfClass("Humanoid")
+				while now>=s.healAt and profile and pool and hp do
+					s.healAt+=.25
+					local rank=math.clamp(math.floor((profile.Level-10)/2)+1,1,5)
+					local cost=({40,70,100,130,100})[rank]*.25
+					if hp.Health>=hp.MaxHealth or pool.pool.mana<=cost then model:SetAttribute("MadaraRecovery",nil);break end
+					hp.Health=math.min(hp.MaxHealth,hp.Health+5*rank)
+					pool.pool.mana-=cost;pool.nextPublish=0
+				end
+			end
 			s.upkeep+=dt
 			if s.upkeep<1 then continue end
 			local ticks=math.floor(s.upkeep);s.upkeep-=ticks
@@ -147,14 +167,7 @@ function Service.Start()
 				pool.pool.mana=math.max(0,pool.pool.mana-cost);pool.nextPublish=0
 				if pool.pool.mana<=0 then closeEye(s) end
 			end
-			if model:GetAttribute("MadaraRecovery") then
-				local rank=math.clamp(math.floor((profile.Level-10)/2)+1,1,5)
-				local cost=({40,70,100,130,100})[rank]*ticks
-				if pool.pool.mana<cost then model:SetAttribute("MadaraRecovery",nil);continue end
-				local hp=model:FindFirstChildOfClass("Humanoid")
-				if hp then hp.Health=math.min(hp.MaxHealth,hp.Health+20*rank*ticks) end
-				pool.pool.mana-=cost;pool.nextPublish=0
-			end
+
 		end
 	end)
 end
@@ -185,7 +198,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	id=D.fireVariant(id,rank,pool.pool.mana)
 	spell=D.Spells[id]
 	local cost=D.cost(id,rank,pool.pool.maximum,eye)
-	if pool.pool.mana<cost then return false,"Mana" end
+	if pool.pool.mana<cost or (id=="PerfectSusanoo" and pool.pool.mana<=300+.25*pool.pool.maximum) then return false,"Mana" end
 	local origin=f.root.Position
 	local point=origin
 	local victim:Model?=nil
@@ -231,15 +244,30 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="MadaraIllusion" then Field.illusion(victim :: Model,now)
 	elseif id=="GunbaiGuard" or id=="UchihaReturn" then
 		if id=="UchihaReturn" then
-			s.counterUntil=now+3;s.guardUntil=s.counterUntil;s.guard=0
+			s.counterUntil=now+3;s.guardUntil=s.counterUntil
 			Fighters.LockCast(f,s.counterUntil)
 		else
-			s.guard=500;s.guardUntil=now+1.5+.5*rank
+			s.guardUntil=now+1.5+.5*rank
+			local close: (()->())?=s.closeBarrier
+			if close then close() end
+			s.closeBarrier=Barrier.open(f,s.guardUntil)
 		end
 		model:SetAttribute("GunbaiGuardUntil",s.guardUntil)
-	elseif id=="CellRecovery" then model:SetAttribute("MadaraRecovery",if model:GetAttribute("MadaraRecovery") then nil else true)
+	elseif id=="CellRecovery" then s.healAt=now+.25; model:SetAttribute("MadaraRecovery",if model:GetAttribute("MadaraRecovery") then nil else true)
 	elseif id=="SusanooBones" then setForm(s,if form==1 then 0 else 1,stats.Agility)
-	elseif id=="MadaraSusanoo" then setForm(s,2,stats.Agility)
+	elseif id=="MadaraSusanoo" then
+		setForm(s,2,stats.Agility)
+		if profile.Level>=20 then
+			for _,clone in game:GetService("CollectionService"):GetTagged("MadaraWoodClone") do
+				if not clone:IsA("Model") or clone:GetAttribute("SummonOwner")~=player.UserId or clone:GetAttribute("MadaraForm")==2 then continue end
+				task.delay(1,function()
+					if not alive() or not clone.Parent or clone:GetAttribute("MadaraForm")==2 then return end
+					clone:SetAttribute("MadaraForm",2)
+					clone:SetAttribute("SummonArmor",10)
+					equipAvatar(clone,2)
+				end)
+			end
+		end
 	elseif id=="PerfectSusanoo" then
 		s.busy=now+3;Fighters.LockCast(f,s.busy)
 		task.delay(3,function() if still() and model:GetAttribute("MadaraEye") then setForm(s,3,stats.Agility) end end)
@@ -262,15 +290,15 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		local channel=if id=="WoodClones" then 2 elseif id=="TengaiShinsei" then 3.4 elseif id=="FlowerForest" then 7 else 0
 		if channel>0 then
 			s.busy=now+channel
-			if id=="TengaiShinsei" then Fighters.LockCast(f,s.busy) end
+			if id=="TengaiShinsei" or id=="WoodClones" then Fighters.LockCast(f,s.busy) end
 			local untilAt=s.busy
 			task.spawn(function()
 				while s.busy==untilAt and clock()<untilAt and still() do task.wait(.1) end
 				if s.busy==untilAt then s.busy=0;model:SetAttribute("MadaraBusyUntil",nil) end
 			end)
 		end
-		Spells.cast({id=id,model=model,state=s,fighter=f,spell=spell,origin=origin,point=point,dir=dir,victim=victim,
-			rank=rank,form=form,str=stats.Strength,agi=stats.Agility,baseAgi=stats.RawAgility,int=stats.Intelligence,
+		Spells.cast({id=id,now=now,model=model,state=s,fighter=f,spell=spell,origin=origin,point=point,dir=dir,victim=victim,
+			rank=rank,form=form,str=stats.Strength,agi=stats.Agility,level=profile.Level,int=stats.Intelligence,
 			alive=alive,still=still,spend=spend,emit=emit,closeEye=function() closeEye(s) end})
 	end
 	model:SetAttribute("MadaraBusyUntil",s.busy)

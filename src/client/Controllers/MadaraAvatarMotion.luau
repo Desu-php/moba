@@ -78,7 +78,7 @@ function Motion.update(model: Model, now: number, dt: number)
 	local castAt = (model:GetAttribute("MadaraAvatarCastAt") or 0) :: number
 	if castAt>start then
 		local cleave = model:GetAttribute("MadaraAvatarCast")=="SwordCleave"
-		start,hit,finish = castAt,castAt+(if cleave then 1 else .12),castAt+(if cleave then 1.45 else .55)
+		start,hit,finish = castAt,castAt+(if cleave then .5 else .4),castAt+(if cleave then .95 else .8)
 		variant = if cleave then 2 else 1
 	end
 	local t, weight = 0,0

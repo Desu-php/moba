@@ -76,7 +76,10 @@ function Motion.Start()
 			end
 		end
 		for _,model in Tags:GetTagged("MadaraWoodClone") do
-			if model:IsA("Model") then animate(model,now) end
+			if model:IsA("Model") then
+				animate(model,now)
+				if model:GetAttribute("MadaraForm")==2 then Avatar.update(model,now,dt) end
+			end
 		end
 	end)
 end
