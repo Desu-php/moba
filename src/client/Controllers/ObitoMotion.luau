@@ -29,30 +29,35 @@ local function selectFrame(model: Model, rig: Model, root: BasePart, hp: Humanoi
 	local start = model:GetAttribute("ObitoClipAt")
 	local attack = model:GetAttribute("CombatLastAttackAt")
 	local finish = model:GetAttribute("CombatAttackEndsAt")
-	local hit = model:GetAttribute("CombatAttackHitAt")
+	local reportedHit = model:GetAttribute("CombatAttackHitAt")
 	if typeof(attack) == "number" and typeof(finish) == "number" and finish > now and finish > attack
 		and (typeof(start) ~= "number" or attack >= start) then
 		local serial = (model:GetAttribute("CombatAttackSerial") or 1) :: number
 		local name = "Strike" .. (1 + (serial - 1) % 3)
 		local clip = Pose.clip(name)
 		local contact = assert(clip.contact)
-		if typeof(hit) ~= "number" or hit <= attack or hit >= finish then
-			hit = attack + (finish - attack) * contact / (clip.frames - 1)
-		end
+		local hit = if typeof(reportedHit) == "number" and reportedHit > attack and reportedHit < finish then reportedHit
+			else attack + (finish - attack) * contact / (clip.frames - 1)
 		local frame = if now <= hit then contact * math.clamp((now - attack) / (hit - attack), 0, 1)
 			else contact + (clip.frames - 1 - contact) * math.clamp((now - hit) / (finish - hit), 0, 1)
 		return name, frame, math.clamp((hit - now) * .65, 0, .075)
 	end
-	if typeof(gesture) == "string" and typeof(start) == "number" then
-		local elapsed = math.max(0, now - start)
-		local channelUntil = (model:GetAttribute("ObitoChannelUntil") or 0) :: number
-		local fireUntil = (model:GetAttribute("SasukeFireUntil") or 0) :: number
-		local loop = ((gesture == "WoodHold" or gesture == "Throw") and channelUntil > now)
-			or (gesture == "Seal" and math.max(fireUntil, channelUntil) > now)
+	local deadline = model:GetAttribute("ObitoClipUntil")
+	if typeof(gesture) == "string" and typeof(start) == "number" and typeof(deadline) == "number"
+		and deadline > now and deadline > start then
 		local clip = Pose.clip(gesture)
-		if loop or elapsed < clip.length then
-			return gesture, ((elapsed % clip.length) / clip.length) * (clip.frames - 1), .07
+		local elapsed = math.max(0, now - start)
+		local duration = deadline - start
+		local last = clip.frames - 1
+		local frame = last * math.clamp(elapsed / duration, 0, 1)
+		local sustain = clip.sustain
+		if sustain then
+			-- Reach the casting stance promptly, then play its subtle motion through the channel.
+			local windup = math.min(duration * .5, sustain / 45)
+			frame = if elapsed <= windup then sustain * elapsed / windup
+				else sustain + (last - sustain) * math.clamp((elapsed - windup) / (duration - windup), 0, 1)
 		end
+		return gesture, frame, math.min(.055, duration * .2)
 	end
 	if moving then return "Run", phase * (run.frames - 1), .1 end
 	local idle = Pose.clip("Idle")
@@ -67,7 +72,9 @@ local function animate(model: Model, owner: boolean, now: number, dt: number)
 	if not rig or not rig:IsA("Model") or not root or not root:IsA("BasePart") or not hp then return end
 	if not warmed then warmed = true; task.defer(Wood.preload) end
 	local name, frame, fade = selectFrame(model, rig, root, hp, now, dt)
-	Retarget.apply(rig, name, Pose.clip(name), frame, now, fade, owner and model:GetAttribute("ObitoPhase") == true)
+	local started = if name == model:GetAttribute("ObitoClip") then model:GetAttribute("ObitoClipAt") else nil
+	Retarget.apply(rig, name, Pose.clip(name), frame, now, fade, owner and model:GetAttribute("ObitoPhase") == true,
+		if typeof(started) == "number" then started else nil)
 end
 
 function Motion.Start()

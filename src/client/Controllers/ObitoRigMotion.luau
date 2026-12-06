@@ -6,7 +6,7 @@ local hipPivot = Vector3.new(0, .49, 0)
 type Joint = {motor: Motor6D, bone: number, native: number, parent: string, child: string,
 	pivot: CFrame, bind: CFrame, sample: CFrame, previous: CFrame, displayed: CFrame}
 type Rig = {joints: {Joint}, visuals: {BasePart}, rotations: {[string]: CFrame}, skin: {Visual.Binding},
-	clip: string?, changedAt: number, blendTime: number}
+	clip: string?, started: number?, changedAt: number, blendTime: number}
 local rigs: {[Model]: Rig} = {}
 
 local function bind(rig: Model): Rig?
@@ -37,10 +37,11 @@ local function bind(rig: Model): Rig?
 end
 
 local Motion = {}
-function Motion.apply(rig: Model, name: string, clip: Pose.Clip, frame: number, now: number, fade: number, phased: boolean)
+function Motion.apply(rig: Model, name: string, clip: Pose.Clip, frame: number, now: number, fade: number, phased: boolean, started: number?)
 	local state = rigs[rig] or bind(rig)
 	if not state then return end
-	if state.clip ~= name then
+	if state.clip ~= name or state.started ~= started then
+		state.started = started
 		state.blendTime = if state.clip then fade else 0
 		state.clip, state.changedAt = name, now
 		for _, joint in state.joints do joint.previous = joint.displayed end
@@ -64,7 +65,10 @@ function Motion.apply(rig: Model, name: string, clip: Pose.Clip, frame: number, 
 		if not clip.native then
 			local parent = state.rotations[joint.parent] or CFrame.identity
 			target = joint.pivot:Inverse() * parent:Inverse() * state.rotations[joint.child] * joint.pivot
-			if joint.child == "LowerTorso" then target = CFrame.new(joint.pivot:VectorToObjectSpace(hip)) * target end
+			if joint.child == "LowerTorso" then
+				local offset: Vector3 = joint.pivot:VectorToObjectSpace(hip)
+				target = CFrame.new(offset) * target
+			end
 		end
 		joint.displayed = if alpha == 1 then target else joint.previous:Lerp(target, alpha)
 		joint.motor.Transform = joint.displayed
