@@ -2,11 +2,12 @@
 -- Each horizontal strip paints up to 20 samples, the ColorSequence keypoint limit.
 -- The inventory art is bundled with the place so an unpublished test place renders it too.
 local atlas = require(script.Parent.ItemIconPixels)
+local fieldcraft = require(script.Parent.FieldcraftIconPixels)
 local Icons = {}
 local cache: {[string]: {ColorSequence}} = {}
 local function strips(id: string): {ColorSequence}
  if cache[id] then return cache[id] end
- local pixels = atlas.Pixels[id]
+ local pixels = atlas.Pixels[id] or fieldcraft[id]
  local result: {ColorSequence} = {}
  for offset = 1, #pixels, 6 * atlas.StripWidth do
   local keys = {}

@@ -119,6 +119,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	if attacker:GetAttribute("NativeNarutoClone") == true then amount *= (attacker:GetAttribute("OutgoingDamageMultiplier") :: number) end
 	if target:GetAttribute("NativeNarutoClone") == true then amount *= (target:GetAttribute("IncomingDamageMultiplier") :: number) end
 	local stats = Stats.GetForModel(target)
+ if stats and kind=="Attack" then amount *= 1 - stats.BasicAttackReduction end
  local armorRules=if target:GetAttribute("HeroId")=="OrangeNinja" or target:GetAttribute("NativeNarutoClone")==true then NarutoRules else Rules
 	if kind=="Pure" then -- Source pure damage bypasses armor.
  elseif stats then local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number;amount = armorRules.mitigate(amount, stats.Defense-(if poison>workspace:GetServerTimeNow() then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0))

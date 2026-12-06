@@ -2,6 +2,7 @@
 export type Item = {
  Name: string, Description: string, Cost: number, Permanent: boolean,
  DamageBonus: number?, AttackBonus: number?, HealthBonus: number?, SpeedBonus: number?, DefenseBonus: number?,
+ Lore: string?, StrengthBonus: number?, AgilityBonus: number?, IntelligenceBonus: number?, BasicAttackReduction: number?,
  ManaBonus: number?, RegenBonus: number?, Heal: number?, Recipe: {string}?,
 }
 -- Cost is the total value, including both components. IDs of the original equipment stay stable.
@@ -28,19 +29,38 @@ local items: {[string]: Item} = {
   AttackBonus=9, DefenseBonus=3, Recipe={"SignalWire","AnbuGuard"}},
  CourierSash = {Name="Пояс гонца", Description="+100 здоровья, +4 к скорости бега", Cost=560, Permanent=true,
   HealthBonus=100, SpeedBonus=4, Recipe={"FieldFlask","SwiftBoots"}},
+ StoneWraps = {Name="Бинты каменной ладони", Cost=510, Permanent=true, Recipe={"FieldFlask","AnbuGuard"},
+  Description="+4 силы, +2 брони", Lore="Между слоями ткани зашиты тонкие каменные пластины.",
+  StrengthBonus=4, DefenseBonus=2},
+ ThreadRing = {Name="Кольцо возвратной нити", Cost=620, Permanent=true, Recipe={"SignalWire","SwiftBoots"},
+  Description="+4 ловкости, +5 урона обычной атаки, +2 к скорости бега", Lore="Нить проходит через паз кольца и возвращает брошенный кунай в ладонь.",
+  AgilityBonus=4, AttackBonus=5, SpeedBonus=2},
+ RainBeads = {Name="Чётки тихого дождя", Cost=670, Permanent=true, Recipe={"ChakraPaper","AnbuGuard"},
+  Description="+4 интеллекта, +45 чакры, +0,65 чакры/с, +2 брони", Lore="В каждой бусине спрятана полоска бумаги с печатью сосредоточения.",
+  IntelligenceBonus=4, ManaBonus=45, RegenBonus=.65, DefenseBonus=2},
+ EmberSeal = {Name="Печать тлеющих углей", Cost=540, Permanent=true, Recipe={"ChakraPaper","SignalWire"},
+  Description="+180 чакры, +0,4 чакры/с, +3 урона обычной атаки", Lore="Медная нить замыкает контур печати вокруг угольного сердечника.",
+  ManaBonus=180, RegenBonus=.4, AttackBonus=3},
+ ReedLining = {Name="Тростниковый подбой", Cost=650, Permanent=true, Recipe={"FieldFlask","AnbuGuard"},
+  Description="+80 здоровья, +2 брони, −12% входящего урона обычных атак", Lore="Гибкие планки вшивают под жилет, чтобы распределить силу удара.",
+  HealthBonus=80, DefenseBonus=2, BasicAttackReduction=.12},
+ StormTabi = {Name="Таби грозового дозора", Cost=470, Permanent=true, Recipe={"SwiftBoots","ChakraPaper"},
+  Description="+2,5 к скорости бега, +80 чакры, +0,45 чакры/с", Lore="На стельке выведена печать для переходов по мокрым ветвям.",
+  SpeedBonus=2.5, ManaBonus=80, RegenBonus=.45},
  AnbuMask = {Name="Маска АНБУ", Description="+3 брони, +2,5 к скорости бега, +50 здоровья", Cost=520, Permanent=true,
   DefenseBonus=3, SpeedBonus=2.5, HealthBonus=50, Recipe={"AnbuGuard","SwiftBoots"}},
 }
 export type Pick = {Id: string, Reason: string}
 local picks: {[string]: {Pick}} = {
- OrangeNinja={{Id="JoninVest",Reason="Чтобы пережить ответный удар после Расенгана."},{Id="SageScroll",Reason="Запас чакры для клонов и здоровье для ближнего боя."}},
- Sasuke={{Id="Kusanagi",Reason="Усиливает удары мечом и даёт чакру на Чидори."},{Id="FumaShuriken",Reason="Помогает догнать цель и продолжить атаку."}},
- Nagato={{Id="AkatsukiCloak",Reason="Для долгого боя с призывами и техниками Пейна."},{Id="SageScroll",Reason="Добавляет чакру для техник и здоровье против рывков."}},
- Madara={{Id="WireGauntlet",Reason="Броня и урон для разменов обычными атаками."},{Id="AkatsukiCloak",Reason="Чакра для Катона и броня против атак на линии."}},
- Obito={{Id="CourierSash",Reason="Скорость для сближения и здоровье после выхода из Камуи."},{Id="SageScroll",Reason="Запас чакры для Мокутона и контроля."}},
- Kakashi={{Id="SageScroll",Reason="Больше чакры на связку захвата нинкэнами и Райкири."},{Id="AnbuMask",Reason="Помогает сблизиться для Райкири и пережить размен."}},
+ OrangeNinja={{Id="StoneWraps",Reason="Сила усиливает Расенган и даёт здоровье для ближнего боя."}, {Id="JoninVest",Reason="Чтобы пережить ответный удар после Расенгана."},{Id="SageScroll",Reason="Запас чакры для клонов и здоровье для ближнего боя."}},
+ Sasuke={{Id="ThreadRing",Reason="Ловкость и урон усиливают удары мечом между техниками."}, {Id="Kusanagi",Reason="Усиливает удары мечом и даёт чакру на Чидори."},{Id="FumaShuriken",Reason="Помогает догнать цель и продолжить атаку."}},
+ Nagato={{Id="RainBeads",Reason="Интеллект усиливает техники Пейна и увеличивает запас чакры."}, {Id="AkatsukiCloak",Reason="Для долгого боя с призывами и техниками Пейна."},{Id="SageScroll",Reason="Добавляет чакру для техник и здоровье против рывков."}},
+ Madara={{Id="EmberSeal",Reason="Больший запас чакры помогает оплатить усиленный Катон и его поддержание."}, {Id="WireGauntlet",Reason="Броня и урон для разменов обычными атаками."},{Id="AkatsukiCloak",Reason="Чакра для Катона и броня против атак на линии."}},
+ Obito={{Id="ReedLining",Reason="Защищает от серии обычных ударов после выхода из Камуи."}, {Id="CourierSash",Reason="Скорость для сближения и здоровье после выхода из Камуи."},{Id="SageScroll",Reason="Запас чакры для Мокутона и контроля."}},
+ Kakashi={{Id="StormTabi",Reason="Скорость помогает войти в радиус Райкири, чакра остаётся на следующую технику."}, {Id="SageScroll",Reason="Больше чакры на связку захвата нинкэнами и Райкири."},{Id="AnbuMask",Reason="Помогает сблизиться для Райкири и пережить размен."}},
 }
 return {
  Items=items, Picks=picks, Slots=6, FullRefundSeconds=10,
- Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask"},
+ Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask",
+  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi"},
 }

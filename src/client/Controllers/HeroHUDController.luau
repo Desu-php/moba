@@ -231,7 +231,11 @@ function HUD.Start()
    end
    local picks = Items.Picks[tostring(player:GetAttribute("HeroId"))] or {}
    local reasons: {[string]: string} = {}
-   for _,pick in picks do reasons[pick.Id] = pick.Reason end
+   local priority: {[string]: number} = {}
+   for index,pick in picks do
+    reasons[pick.Id] = pick.Reason
+    priority[pick.Id] = index
+   end
    local bag = section == sections[3]
    for _,key in sections do
     local tab = tabs[key]
@@ -242,13 +246,14 @@ function HUD.Start()
    local query = fold(search.Text)
    local now = workspace:GetServerTimeNow()
    local first: string? = nil
-   for _,id in Items.Order do
+   for catalogIndex,id in Items.Order do
     local tile = tiles[id]
+    tile.button.LayoutOrder = if section == sections[1] then priority[id] or catalogIndex else catalogIndex
     local inSection = if bag then owned[id] else section == sections[2] or reasons[id] ~= nil
     tile.button.Visible = inSection == true and tile.search:find(query,1,true) ~= nil
     if tile.button.Visible then
      if not tile.art:FindFirstChild("Icon") then Icons.draw(tile.art,id) end
-     first = first or id
+     if not first or tile.button.LayoutOrder < tiles[first].button.LayoutOrder then first = id end
      tile.cost.Text = if bag then tostring(Rules.saleValue(id,amount("RefundUntil_"..id),now)).." зол."
       elseif owned[id] then "В инвентаре" else tostring(Rules.purchaseCost(owned,id)).." зол."
      tile.cost.TextColor3 = if owned[id] and not bag then green else gold
@@ -285,7 +290,7 @@ function HUD.Start()
     action.Active = pending == nil and balance + quote <= Config.MaxGold
     if balance + quote > Config.MaxGold then action.Text = "Кошелёк заполнен" end
    else
-    note.Text = if section == sections[1] then reasons[id] or "" elseif item.Recipe then "Компоненты рецепта" else ""
+    note.Text = if section == sections[1] then reasons[id] or "" elseif item.Lore then item.Lore elseif item.Recipe then "Компоненты рецепта" else ""
     action.Active = pending == nil and not owned[id] and room and not fullHealth and balance >= cost
     action.Text = if owned[id] then "В инвентаре" elseif not room then "Нет места в инвентаре"
      elseif fullHealth then "Здоровье полное" elseif balance < cost then "Не хватает "..(cost-balance).." зол."

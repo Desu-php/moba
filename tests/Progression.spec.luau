@@ -1,7 +1,8 @@
 --!strict
 local Config = require("../src/shared/Config/ProgressionConfig")
 local Items = require("../src/shared/Config/ItemConfig")
-local Rules = require("../src/shared/Game/ProgressionRules").configure(Config, Items.Items)
+local Progression = require("../src/shared/Game/ProgressionRules")
+local Rules = Progression.configure(Config, Items.Items)
 local Ledger = require("../src/shared/Game/RewardLedger")
 local count = 0
 local function check(name: string, value: boolean)
@@ -99,8 +100,37 @@ local cloak = Rules.stats(caster)
 check("chakra pool, regeneration and armor apply", cloak.MaxMana == base.MaxMana + 120 and cloak.ManaRegen == base.ManaRegen + .8 and cloak.Defense == base.Defense + 3)
 for _, hero in {"OrangeNinja", "Sasuke", "Nagato", "Kakashi", "Madara", "Obito"} do
  local picks = Items.Picks[hero]
- check(hero .. " has two distinct build goals", #picks == 2 and picks[1].Id ~= picks[2].Id)
+ local distinct = {}
+ check(hero .. " has three build goals", #picks == 3)
+ for _,pick in picks do assert(not distinct[pick.Id]); distinct[pick.Id] = true end
  for _, pick in picks do assert(Items.Items[pick.Id].Recipe and #pick.Reason > 0) end
+end
+local configs: {[string]: Progression.Configuration} = {
+ OrangeNinja=require("../src/shared/Config/NarutoStatsConfig").Progression,
+ Sasuke=require("../src/shared/Config/SasukeStatsConfig").Progression,
+ Nagato=require("../src/shared/Config/NagatoStatsConfig"), Madara=require("../src/shared/Config/MadaraStatsConfig"),
+ Obito=require("../src/shared/Config/ObitoStatsConfig"), Kakashi=require("../src/shared/Config/KakashiStatsConfig"),
+}
+for hero,config in configs do
+ local rules = Progression.configure(config, Items.Items)
+ for _,level in {1,15,30} do
+  local bag = rules.new()
+  bag.Level = level
+  local before = rules.stats(bag)
+  local id = Items.Picks[hero][1].Id
+  rules.recordPurchase(bag,id,0)
+  local after = rules.stats(bag)
+  if hero=="OrangeNinja" then assert(after.Strength==before.Strength+4 and after.RawStrength==before.RawStrength+4 and after.MaxHealth==before.MaxHealth+80)
+  elseif hero=="Sasuke" then assert(after.Agility==before.Agility+4 and after.RawAgility==before.RawAgility+4 and after.AttackDamageBonus==before.AttackDamageBonus+5)
+  elseif hero=="Nagato" then assert(after.Intelligence==before.Intelligence+4 and after.MaxMana==before.MaxMana+105 and math.abs(after.ManaRegen-before.ManaRegen-.85)<.00001)
+  elseif hero=="Madara" then assert(after.MaxMana==before.MaxMana+180 and after.AttackDamageBonus==before.AttackDamageBonus+3)
+  elseif hero=="Obito" then assert(after.BasicAttackReduction==.12 and after.MaxHealth==before.MaxHealth+80)
+  else assert(after.WalkSpeed==before.WalkSpeed+2.5 and after.MaxMana==before.MaxMana+80) end
+  bag.Owned[id]=nil
+  local sold = rules.stats(bag)
+  for key,value in before :: any do assert((sold :: any)[key]==value) end
+  check(hero.." signature equipment at level "..level,true)
+ end
 end
 local purchase = Rules.new()
 Rules.recordPurchase(purchase,"SignalWire",100)
