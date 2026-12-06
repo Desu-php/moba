@@ -29,13 +29,13 @@ function Surface.fit(rig:Instance)
 		end
 	end
 	if not rig.Parent then return end
-	local centers=data:WaitForChild("Centers")
 	for name,template in templates do
 		local driver=rig:FindFirstChild(string.split(name,"_")[1])
 		if not driver or not driver:IsA("BasePart") or driver:FindFirstChild("Surface"..name) then continue end
 		local part=template:Clone();part.Name="Surface"..name
 		part.Anchored=driver.Anchored
-		part.CFrame=driver.CFrame*CFrame.new((centers:FindFirstChild(name) :: Vector3Value).Value)
+		-- Every mesh is authored in its driving bone's local space, including the separate irises.
+		part.CFrame=driver.CFrame
 		part.Transparency=driver.Transparency
 		if not part.Anchored then
 			local weld=Instance.new("WeldConstraint");weld.Part0,weld.Part1=driver,part;weld.Parent=part
