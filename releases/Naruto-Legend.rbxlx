@@ -15340,7 +15340,6 @@ function Atlas.new(owner: ModuleScript, rows: number)
 		local encoded = (owner:WaitForChild("Atlas") :: StringValue).Value
 		local rgba = Encoding:DecompressBuffer(Encoding:Base64Decode(buffer.fromstring(encoded)), Enum.CompressionAlgorithm.Zstd)
 		assert(buffer.len(rgba) == WIDTH * HEIGHT * 4, "Invalid effect atlas dimensions")
-		pixels = rgba
 		-- The same baked frames also render in places where editable images are disabled.
 		local ok, result = pcall(function(): EditableImage?
 			local texture = AssetService:CreateEditableImage({Size = Vector2.new(WIDTH, HEIGHT)})
@@ -15348,6 +15347,7 @@ function Atlas.new(owner: ModuleScript, rows: number)
 			return texture
 		end)
 		if ok then image = result end
+		if not image then pixels = rgba end
 		initialized = true
 	end
 
@@ -19078,17 +19078,38 @@ local function triangle(parent: Folder, driver: BasePart, a: Vector3, b: Vector3
 	wedge(-right, -back, (a+c)*.5, math.abs(ac:Dot(back)))
 end
 
+-- The fan is carried by every wood clone. Bound its fallback to one visual per driver.
+local function fanPart(driver: BasePart, layer: Folder, blade: boolean, alpha: number)
+	local part = Instance.new("Part")
+	part.Shape = if blade then Enum.PartType.Ball else Enum.PartType.Block
+	part.Color = if blade then Color3.fromRGB(100, 69, 61) else Color3.fromRGB(64, 52, 45)
+	part.Size, part.CFrame = driver.Size, driver.CFrame
+	part.Transparency = alpha
+	part.Material = Enum.Material.Wood
+	part.CanCollide, part.CanQuery, part.CanTouch, part.Massless = false, false, false, true
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0, weld.Part1 = driver, part
+	weld.Parent = part
+	part.Parent = layer
+end
+
 local function show(driver: BasePart)
 	if not driver:IsDescendantOf(workspace) or driver:FindFirstChild("StormSurface") or driver:FindFirstChild("LowDetail") then return end
 	local data = driver:FindFirstChild("Silhouette")
 	if not data or not data:IsA("StringValue") then return end
-	local bytes = Encoding:Base64Decode(buffer.fromstring(data.Value))
+
 	local layer = Instance.new("Folder")
 	layer.Name = "LowDetail"
+	local alpha = (driver:GetAttribute("PropTransparency") or 0) :: number
+	if driver.Name == "Gunbai0" or driver.Name == "Gunbai1" then
+		fanPart(driver, layer, driver.Name == "Gunbai0", alpha)
+		layer.Parent = driver
+		return
+	end
+	local bytes = Encoding:Base64Decode(buffer.fromstring(data.Value))
 	local function vertex(offset: number): Vector3
 		return Vector3.new(buffer.readi16(bytes,offset), buffer.readi16(bytes,offset+2), buffer.readi16(bytes,offset+4)) * driver.Size / 16384
 	end
-	local alpha = (driver:GetAttribute("PropTransparency") or 0) :: number
 	for i=0,buffer.len(bytes)-21,21 do
 		local color = Color3.fromRGB(buffer.readu8(bytes,i+18), buffer.readu8(bytes,i+19), buffer.readu8(bytes,i+20))
 		triangle(layer, driver, vertex(i), vertex(i+6), vertex(i+12), color, alpha)
@@ -19985,15 +20006,22 @@ return {show = show}
               <string name="Name">MadaraPropVisuals</string>
               <string name="Source">--!strict
 local Collection = game:GetService("CollectionService")
-local Players = game:GetService("Players")
 local Media = require(script.Parent.LocalRigMedia)
 local libraries = script.Parent:WaitForChild("MadaraPropMedia")
 local Fallback = require(script.Parent.MadaraPropFallback)
 local tag = "MadaraStormProp"
 local templates: {[string]: MeshPart} = {}
 local waiting: {[string]: {BasePart}} = {}
+local libraryFor: {[string]: Instance} = {}
+local requested: {[Instance]: boolean} = {}
+local finished: {[Instance]: boolean} = {}
+local queue: {Instance} = {}
 local loading = false
-local completed = false
+for _, library in libraries:GetChildren() do
+	for _, geometry in library:GetChildren() do
+		if geometry.Name ~= "Pixels" then libraryFor[geometry.Name] = library end
+	end
+end
 
 local function mount(driver: BasePart, template: MeshPart)
 	if not driver:IsDescendantOf(workspace) or driver:FindFirstChild("StormSurface") then return end
@@ -20010,28 +20038,34 @@ local function mount(driver: BasePart, template: MeshPart)
 	if low then low:Destroy() end
 end
 
-local function warm()
+local function prepare(library: Instance)
+	local texture = Media.readTexture(library:WaitForChild("Pixels"))
+	for _, geometry in library:GetChildren() do
+		if geometry.Name == "Pixels" then continue end
+		local template = Media.readMesh(geometry, texture)
+		template.DoubleSided = true
+		templates[geometry.Name] = template
+		for _, driver in waiting[geometry.Name] or {} do mount(driver, template) end
+		waiting[geometry.Name] = nil
+		task.wait()
+	end
+end
+
+local function request(library: Instance)
+	if requested[library] then return end
+	requested[library] = true
+	table.insert(queue, library)
 	if loading then return end
 	loading = true
-	require(script.Parent.MadaraBloomGeometry).preload()
-	task.spawn(function()
-		for _, library in libraries:GetChildren() do
-			local ok, message = pcall(function()
-				local texture = Media.readTexture(library:WaitForChild("Pixels"))
-				for _, geometry in library:GetChildren() do
-					if geometry.Name == "Pixels" then continue end
-					local template = Media.readMesh(geometry, texture)
-					template.DoubleSided = true
-					templates[geometry.Name] = template
-					for _, driver in waiting[geometry.Name] or {} do mount(driver, template) end
-					waiting[geometry.Name] = nil
-					task.wait()
-				end
-			end)
-			if not ok then warn("Madara prop texture", library.Name, message) end
+	task.defer(function()
+		while #queue &gt; 0 do
+			local nextLibrary = table.remove(queue, 1) :: Instance
+			local ok, reason = pcall(prepare, nextLibrary)
+			if not ok then warn("Madara prop texture", nextLibrary.Name, reason) end
+			finished[nextLibrary] = true
+			for _, geometry in nextLibrary:GetChildren() do waiting[geometry.Name] = nil end
 		end
-		completed = true
-		table.clear(waiting)
+		loading = false
 	end)
 end
 
@@ -20055,26 +20089,18 @@ local function track(item: Instance)
 	local key = item.Name
 	local template = templates[key]
 	if template then mount(item, template); return end
-	if completed then Fallback.show(item); return end
+	local library = libraryFor[key]
+	if not library or finished[library] then Fallback.show(item); return end
 	task.delay(.25,Fallback.show,item)
 	local list = waiting[key] or {}
 	waiting[key] = list
 	table.insert(list, item)
-	warm()
+	request(library)
 end
 
 local function start()
 	Collection:GetInstanceAddedSignal(tag):Connect(track)
 	for _, item in Collection:GetTagged(tag) do track(item) end
-	local function watch(player: Player)
-		local function selected()
-			if player:GetAttribute("HeroId") == "Madara" then warm() end
-		end
-		player:GetAttributeChangedSignal("HeroId"):Connect(selected)
-		selected()
-	end
-	Players.PlayerAdded:Connect(watch)
-	for _, player in Players:GetPlayers() do watch(player) end
 end
 return {Start = start}
 </string>
@@ -20786,13 +20812,16 @@ local positions: {[string]: Vector2} = {
  OrangeNinja=Vector2.new(0,0), Sasuke=Vector2.new(1,0), Nagato=Vector2.new(2,0),
  Kakashi=Vector2.new(0,1), Obito=Vector2.new(1,1), Madara=Vector2.new(2,1),
 }
-local pixels = Encoding:DecompressBuffer(Encoding:Base64Decode(buffer.fromstring(data)),Enum.CompressionAlgorithm.Zstd)
+local function decode(): buffer
+ return Encoding:DecompressBuffer(Encoding:Base64Decode(buffer.fromstring(data)),Enum.CompressionAlgorithm.Zstd)
+end
 local success, texture = pcall(function()
  local image = assert(Assets:CreateEditableImage({Size=atlasSize}))
- image:WritePixelsBuffer(Vector2.zero,atlasSize,pixels)
+ image:WritePixelsBuffer(Vector2.zero,atlasSize,decode())
  return image
 end)
 
+local fallbackPixels: buffer? = nil
 local Portraits = {}
 function Portraits.draw(frame: Frame, hero: string)
  local origin = positions[hero]*tile
@@ -20807,6 +20836,8 @@ function Portraits.draw(frame: Frame, hero: string)
   return
  end
  -- On devices without editable-image memory, paint a reduced copy from the same atlas.
+ local pixels = fallbackPixels or decode()
+ fallbackPixels = pixels
  for y = 0,41 do
   for band = 0,1 do
    local colors = {}
@@ -29344,10 +29375,21 @@ function Pose.clip(name:string)
 	clips[name]=clip
 	return clip
 end
+-- The same immutable clip samples drive the hero and all clones.
+local poses: {[buffer]: {[number]: CFrame}} = {}
 function Pose.frame(bytes:buffer,frame:number,joint:number):CFrame
 	local offset=(frame*#Pose.order+joint-1)*24
+	local samples = poses[bytes]
+	if not samples then
+		samples = {}
+		poses[bytes] = samples
+	end
+	local cached = samples[offset]
+	if cached then return cached end
 	local function n(i:number):number return buffer.readi16(bytes,offset+2*i)/(if i&lt;3 then 1000 else 10000) end
-	return CFrame.new(n(0),n(1),n(2),n(3),n(4),n(5),n(6),n(7),n(8),n(9),n(10),n(11)):Orthonormalize()
+	local pose = CFrame.new(n(0),n(1),n(2),n(3),n(4),n(5),n(6),n(7),n(8),n(9),n(10),n(11)):Orthonormalize()
+	samples[offset] = pose
+	return pose
 end
 return Pose
 </string>

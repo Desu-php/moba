@@ -21,7 +21,6 @@ function Atlas.new(owner: ModuleScript, rows: number)
 		local encoded = (owner:WaitForChild("Atlas") :: StringValue).Value
 		local rgba = Encoding:DecompressBuffer(Encoding:Base64Decode(buffer.fromstring(encoded)), Enum.CompressionAlgorithm.Zstd)
 		assert(buffer.len(rgba) == WIDTH * HEIGHT * 4, "Invalid effect atlas dimensions")
-		pixels = rgba
 		-- The same baked frames also render in places where editable images are disabled.
 		local ok, result = pcall(function(): EditableImage?
 			local texture = AssetService:CreateEditableImage({Size = Vector2.new(WIDTH, HEIGHT)})
@@ -29,6 +28,7 @@ function Atlas.new(owner: ModuleScript, rows: number)
 			return texture
 		end)
 		if ok then image = result end
+		if not image then pixels = rgba end
 		initialized = true
 	end
 

@@ -1,14 +1,21 @@
 --!strict
 local Collection = game:GetService("CollectionService")
-local Players = game:GetService("Players")
 local Media = require(script.Parent.LocalRigMedia)
 local libraries = script.Parent:WaitForChild("MadaraPropMedia")
 local Fallback = require(script.Parent.MadaraPropFallback)
 local tag = "MadaraStormProp"
 local templates: {[string]: MeshPart} = {}
 local waiting: {[string]: {BasePart}} = {}
+local libraryFor: {[string]: Instance} = {}
+local requested: {[Instance]: boolean} = {}
+local finished: {[Instance]: boolean} = {}
+local queue: {Instance} = {}
 local loading = false
-local completed = false
+for _, library in libraries:GetChildren() do
+	for _, geometry in library:GetChildren() do
+		if geometry.Name ~= "Pixels" then libraryFor[geometry.Name] = library end
+	end
+end
 
 local function mount(driver: BasePart, template: MeshPart)
 	if not driver:IsDescendantOf(workspace) or driver:FindFirstChild("StormSurface") then return end
@@ -25,28 +32,34 @@ local function mount(driver: BasePart, template: MeshPart)
 	if low then low:Destroy() end
 end
 
-local function warm()
+local function prepare(library: Instance)
+	local texture = Media.readTexture(library:WaitForChild("Pixels"))
+	for _, geometry in library:GetChildren() do
+		if geometry.Name == "Pixels" then continue end
+		local template = Media.readMesh(geometry, texture)
+		template.DoubleSided = true
+		templates[geometry.Name] = template
+		for _, driver in waiting[geometry.Name] or {} do mount(driver, template) end
+		waiting[geometry.Name] = nil
+		task.wait()
+	end
+end
+
+local function request(library: Instance)
+	if requested[library] then return end
+	requested[library] = true
+	table.insert(queue, library)
 	if loading then return end
 	loading = true
-	require(script.Parent.MadaraBloomGeometry).preload()
-	task.spawn(function()
-		for _, library in libraries:GetChildren() do
-			local ok, message = pcall(function()
-				local texture = Media.readTexture(library:WaitForChild("Pixels"))
-				for _, geometry in library:GetChildren() do
-					if geometry.Name == "Pixels" then continue end
-					local template = Media.readMesh(geometry, texture)
-					template.DoubleSided = true
-					templates[geometry.Name] = template
-					for _, driver in waiting[geometry.Name] or {} do mount(driver, template) end
-					waiting[geometry.Name] = nil
-					task.wait()
-				end
-			end)
-			if not ok then warn("Madara prop texture", library.Name, message) end
+	task.defer(function()
+		while #queue > 0 do
+			local nextLibrary = table.remove(queue, 1) :: Instance
+			local ok, reason = pcall(prepare, nextLibrary)
+			if not ok then warn("Madara prop texture", nextLibrary.Name, reason) end
+			finished[nextLibrary] = true
+			for _, geometry in nextLibrary:GetChildren() do waiting[geometry.Name] = nil end
 		end
-		completed = true
-		table.clear(waiting)
+		loading = false
 	end)
 end
 
@@ -70,25 +83,17 @@ local function track(item: Instance)
 	local key = item.Name
 	local template = templates[key]
 	if template then mount(item, template); return end
-	if completed then Fallback.show(item); return end
+	local library = libraryFor[key]
+	if not library or finished[library] then Fallback.show(item); return end
 	task.delay(.25,Fallback.show,item)
 	local list = waiting[key] or {}
 	waiting[key] = list
 	table.insert(list, item)
-	warm()
+	request(library)
 end
 
 local function start()
 	Collection:GetInstanceAddedSignal(tag):Connect(track)
 	for _, item in Collection:GetTagged(tag) do track(item) end
-	local function watch(player: Player)
-		local function selected()
-			if player:GetAttribute("HeroId") == "Madara" then warm() end
-		end
-		player:GetAttributeChangedSignal("HeroId"):Connect(selected)
-		selected()
-	end
-	Players.PlayerAdded:Connect(watch)
-	for _, player in Players:GetPlayers() do watch(player) end
 end
 return {Start = start}

@@ -9,13 +9,16 @@ local positions: {[string]: Vector2} = {
  OrangeNinja=Vector2.new(0,0), Sasuke=Vector2.new(1,0), Nagato=Vector2.new(2,0),
  Kakashi=Vector2.new(0,1), Obito=Vector2.new(1,1), Madara=Vector2.new(2,1),
 }
-local pixels = Encoding:DecompressBuffer(Encoding:Base64Decode(buffer.fromstring(data)),Enum.CompressionAlgorithm.Zstd)
+local function decode(): buffer
+ return Encoding:DecompressBuffer(Encoding:Base64Decode(buffer.fromstring(data)),Enum.CompressionAlgorithm.Zstd)
+end
 local success, texture = pcall(function()
  local image = assert(Assets:CreateEditableImage({Size=atlasSize}))
- image:WritePixelsBuffer(Vector2.zero,atlasSize,pixels)
+ image:WritePixelsBuffer(Vector2.zero,atlasSize,decode())
  return image
 end)
 
+local fallbackPixels: buffer? = nil
 local Portraits = {}
 function Portraits.draw(frame: Frame, hero: string)
  local origin = positions[hero]*tile
@@ -30,6 +33,8 @@ function Portraits.draw(frame: Frame, hero: string)
   return
  end
  -- On devices without editable-image memory, paint a reduced copy from the same atlas.
+ local pixels = fallbackPixels or decode()
+ fallbackPixels = pixels
  for y = 0,41 do
   for band = 0,1 do
    local colors = {}

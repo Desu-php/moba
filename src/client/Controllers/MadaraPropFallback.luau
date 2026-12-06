@@ -32,17 +32,38 @@ local function triangle(parent: Folder, driver: BasePart, a: Vector3, b: Vector3
 	wedge(-right, -back, (a+c)*.5, math.abs(ac:Dot(back)))
 end
 
+-- The fan is carried by every wood clone. Bound its fallback to one visual per driver.
+local function fanPart(driver: BasePart, layer: Folder, blade: boolean, alpha: number)
+	local part = Instance.new("Part")
+	part.Shape = if blade then Enum.PartType.Ball else Enum.PartType.Block
+	part.Color = if blade then Color3.fromRGB(100, 69, 61) else Color3.fromRGB(64, 52, 45)
+	part.Size, part.CFrame = driver.Size, driver.CFrame
+	part.Transparency = alpha
+	part.Material = Enum.Material.Wood
+	part.CanCollide, part.CanQuery, part.CanTouch, part.Massless = false, false, false, true
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0, weld.Part1 = driver, part
+	weld.Parent = part
+	part.Parent = layer
+end
+
 local function show(driver: BasePart)
 	if not driver:IsDescendantOf(workspace) or driver:FindFirstChild("StormSurface") or driver:FindFirstChild("LowDetail") then return end
 	local data = driver:FindFirstChild("Silhouette")
 	if not data or not data:IsA("StringValue") then return end
-	local bytes = Encoding:Base64Decode(buffer.fromstring(data.Value))
+
 	local layer = Instance.new("Folder")
 	layer.Name = "LowDetail"
+	local alpha = (driver:GetAttribute("PropTransparency") or 0) :: number
+	if driver.Name == "Gunbai0" or driver.Name == "Gunbai1" then
+		fanPart(driver, layer, driver.Name == "Gunbai0", alpha)
+		layer.Parent = driver
+		return
+	end
+	local bytes = Encoding:Base64Decode(buffer.fromstring(data.Value))
 	local function vertex(offset: number): Vector3
 		return Vector3.new(buffer.readi16(bytes,offset), buffer.readi16(bytes,offset+2), buffer.readi16(bytes,offset+4)) * driver.Size / 16384
 	end
-	local alpha = (driver:GetAttribute("PropTransparency") or 0) :: number
 	for i=0,buffer.len(bytes)-21,21 do
 		local color = Color3.fromRGB(buffer.readu8(bytes,i+18), buffer.readu8(bytes,i+19), buffer.readu8(bytes,i+20))
 		triangle(layer, driver, vertex(i), vertex(i+6), vertex(i+12), color, alpha)

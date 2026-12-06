@@ -14,9 +14,20 @@ function Pose.clip(name:string)
 	clips[name]=clip
 	return clip
 end
+-- The same immutable clip samples drive the hero and all clones.
+local poses: {[buffer]: {[number]: CFrame}} = {}
 function Pose.frame(bytes:buffer,frame:number,joint:number):CFrame
 	local offset=(frame*#Pose.order+joint-1)*24
+	local samples = poses[bytes]
+	if not samples then
+		samples = {}
+		poses[bytes] = samples
+	end
+	local cached = samples[offset]
+	if cached then return cached end
 	local function n(i:number):number return buffer.readi16(bytes,offset+2*i)/(if i<3 then 1000 else 10000) end
-	return CFrame.new(n(0),n(1),n(2),n(3),n(4),n(5),n(6),n(7),n(8),n(9),n(10),n(11)):Orthonormalize()
+	local pose = CFrame.new(n(0),n(1),n(2),n(3),n(4),n(5),n(6),n(7),n(8),n(9),n(10),n(11)):Orthonormalize()
+	samples[offset] = pose
+	return pose
 end
 return Pose
