@@ -1,11 +1,17 @@
 --!strict
-local Visual = require(script.Parent.ObitoRigVisual)
+local bones: {[string]: number} = {
+	LowerTorso = 0, UpperTorso = 1, Head = 29,
+	RightUpperArm = 3, RightLowerArm = 28, RightHand = 4,
+	LeftUpperArm = 6, LeftLowerArm = 7, LeftHand = 8,
+	RightUpperLeg = 10, RightLowerLeg = 11, RightFoot = 12,
+	LeftUpperLeg = 14, LeftLowerLeg = 15, LeftFoot = 16,
+}
 local Pose = require(game.ReplicatedStorage.Shared.Combat.ObitoPose)
 
 local hipPivot = Vector3.new(0, .49, 0)
 type Joint = {motor: Motor6D, bone: number, native: number, parent: string, child: string,
-	pivot: CFrame, bind: CFrame, sample: CFrame, previous: CFrame, displayed: CFrame}
-type Rig = {joints: {Joint}, visuals: {BasePart}, rotations: {[string]: CFrame}, skin: {Visual.Binding},
+	pivot: CFrame, bind: CFrame, nativeBind: CFrame, sample: CFrame, previous: CFrame, displayed: CFrame}
+type Rig = {joints: {Joint}, visuals: {BasePart | Decal}, rotations: {[string]: CFrame},
 	clip: string?, started: number?, changedAt: number, blendTime: number}
 local rigs: {[Model]: Rig} = {}
 
@@ -15,24 +21,23 @@ local function bind(rig: Model): Rig?
 		if item:IsA("Motor6D") then
 			local parent, child = item.Part0, item.Part1
 			if not parent or not child then return nil end
-			local track = child:FindFirstChild("ClipBone")
-			local basis = child:FindFirstChild("ClipBasis")
-			local index = if track and track:IsA("IntValue") then table.find(Pose.bones, track.Value) else nil
+			local index = table.find(Pose.bones, bones[child.Name])
 			local native = table.find(Pose.joints, child.Name)
 			local rest = parent:GetAttribute("PortraitFrame")
 			if not index or not native or typeof(rest) ~= "CFrame" then return nil end
+			local side = if child.Name:find("Arm") or child.Name:find("Hand") then
+				(if child.Name:sub(1,5) == "Right" then 1 else -1) else 0
 			table.insert(joints, {motor = item, bone = index, native = native, parent = parent.Name, child = child.Name,
-				pivot = (rest * item.C0).Rotation, bind = if basis and basis:IsA("CFrameValue") then basis.Value else CFrame.identity,
+				pivot = (rest * item.C0).Rotation, bind = CFrame.Angles(0, 0, side * math.pi / 2), nativeBind = CFrame.Angles(0, 0, side * math.pi / 4),
 				sample = CFrame.identity, previous = CFrame.identity, displayed = CFrame.identity})
-		elseif item:IsA("BasePart") then
+		elseif item:IsA("BasePart") or item:IsA("Decal") then
 			table.insert(visuals, item)
 		end
 	end
-	if #joints ~= #Pose.joints then return nil end
-	local state: Rig = {joints = joints, visuals = visuals, rotations = {}, skin = {}, clip = nil, changedAt = 0, blendTime = 0}
+	if #joints ~= 15 then return nil end
+	local state: Rig = {joints = joints, visuals = visuals, rotations = {}, clip = nil, changedAt = 0, blendTime = 0}
 	rigs[rig] = state
 	rig.Destroying:Once(function() rigs[rig] = nil end)
-	task.defer(function() state.visuals, state.skin = Visual.fit(rig) end)
 	return state
 end
 
@@ -62,7 +67,11 @@ function Motion.apply(rig: Model, name: string, clip: Pose.Clip, frame: number, 
 	end
 	for _, joint in state.joints do
 		local target = joint.sample
-		if not clip.native then
+		if clip.native then
+			local parentBasis = if joint.parent:find("Arm") then joint.nativeBind else CFrame.identity
+			target = parentBasis:Inverse() * joint.sample.Rotation * joint.nativeBind
+			if joint.child == "LowerTorso" then target = CFrame.new(joint.sample.Position) * target end
+		else
 			local parent = state.rotations[joint.parent] or CFrame.identity
 			target = joint.pivot:Inverse() * parent:Inverse() * state.rotations[joint.child] * joint.pivot
 			if joint.child == "LowerTorso" then
@@ -76,8 +85,4 @@ function Motion.apply(rig: Model, name: string, clip: Pose.Clip, frame: number, 
 	for _, item in state.visuals do item.LocalTransparencyModifier = if phased then .42 else 0 end
 end
 
--- Motor6D transforms are applied by the engine between PreSimulation and PostSimulation.
-function Motion.updateSkins()
-	for _, state in rigs do Visual.update(state.skin) end
-end
 return Motion

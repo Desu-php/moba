@@ -66,7 +66,7 @@ end
 
 local function animate(model: Model, owner: boolean, now: number, dt: number)
 	local folder = model:FindFirstChild("HeroAppearance")
-	local rig = if folder then folder:FindFirstChild("Obito3obtRig") else nil
+	local rig = if folder then folder:FindFirstChild("ObitoStoreRig") else nil
 	local root = model:FindFirstChild("HumanoidRootPart")
 	local hp = model:FindFirstChildOfClass("Humanoid")
 	if not rig or not rig:IsA("Model") or not root or not root:IsA("BasePart") or not hp then return end
@@ -92,6 +92,5 @@ function Motion.Start()
 			end
 		end
 	end)
-	RunService.PostSimulation:Connect(Retarget.updateSkins)
 end
 return Motion

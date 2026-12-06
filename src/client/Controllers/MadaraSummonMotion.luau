@@ -42,13 +42,9 @@ local function bind(model: Model, dragon: boolean): Rig?
 		end
 	else
 		local folder = model:FindFirstChild("HeroAppearance")
-		if not folder then return nil end
-		for _,id in characterPose.order do
-			local bone = folder:FindFirstChild("Bone"..id)
-			local joint = if bone then bone:FindFirstChild("StormJoint") else nil
-			if not joint or not joint:IsA("Motor6D") or not joint.Part1 then return nil end
-			table.insert(joints,joint)
-		end
+		local mount = if folder then folder:FindFirstChild("AppearanceMount") else nil
+		if not mount or not mount:IsA("Motor6D") or not mount.Part1 then return nil end
+		table.insert(joints, mount)
 	end
 	-- Only cosmetic joints move to this client-owned anchor. The combat root stays authoritative.
 	local anchor = Instance.new("Part")

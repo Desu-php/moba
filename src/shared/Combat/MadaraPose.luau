@@ -1,5 +1,5 @@
 --!strict
-local frames=script.Parent:WaitForChild("MadaraStormMotion")
+local frames=script.Parent:WaitForChild("MadaraR15Motion")
 local encoding=game:GetService("EncodingService")
 local Pose={}
 Pose.order=string.split((frames:WaitForChild("Order") :: StringValue).Value,",")

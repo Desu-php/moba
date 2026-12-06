@@ -13,15 +13,16 @@ local function animate(model:Model,now:number)
 	if not folder or not root or not root:IsA("BasePart") or not hp or hp.Health<=0 then return end
 	local joints=rigs[folder]
 	if not joints then
+		local rig=folder:FindFirstChild("MadaraStoreRig")
+		if not rig then return end
 		local ready={}
 		for i,id in Pose.order do
-			local p=folder:FindFirstChild("Bone"..id)
-			local m=if p then p:FindFirstChild("StormJoint") else nil
+			local p=rig:FindFirstChild(id)
+			local m=if p then p:FindFirstChildOfClass("Motor6D") else nil
 			if not m or not m:IsA("Motor6D") then return end
 			ready[i]=m
 		end
 		joints=ready;rigs[folder]=ready
-		task.defer(require(script.Parent.MadaraSurface).fit,folder)
 	end
 	local clone=model:HasTag("MadaraWoodClone")
 	local speed,stepPhase=Summons.gait(model)
@@ -60,7 +61,7 @@ local function animate(model:Model,now:number)
 			local rest=Pose.frame(idle.bytes,j,i):Lerp(Pose.frame(idle.bytes,j+1,i),idleFrame-j)
 			pose=rest:Lerp(pose,blend)
 		end
-		joint.Transform=joint.C0:Inverse()*pose
+		joint.Transform=pose
 	end
 end
 function Motion.Start()

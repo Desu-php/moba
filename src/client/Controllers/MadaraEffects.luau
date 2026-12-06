@@ -111,24 +111,18 @@ function FX.play(m:any)
 			end
 		end
 	elseif id=="Bind" or id=="Limbo" then
-		local rig=m.character:FindFirstChild("HeroAppearance")
+		local costume=m.character:FindFirstChild("HeroAppearance")
+		local rig=if costume then costume:FindFirstChild("MadaraStoreRig") else nil
 		local root=m.character:FindFirstChild("HumanoidRootPart")
 		if not rig or not root then folder:Destroy();return end
 		local shadows:{{part:BasePart,pose:CFrame,index:number}}={}
 		for _,bone in rig:GetChildren() do
-			if not bone:IsA("BasePart") then continue end
-			local surface=bone:FindFirstChildWhichIsA("MeshPart")
-			local pose=root.CFrame:ToObjectSpace(if surface then surface.CFrame else bone.CFrame)
+			if not bone:IsA("BasePart") or bone.Transparency>=1 then continue end
+			local pose=root.CFrame:ToObjectSpace(bone.CFrame)
 			for i=1,if id=="Bind" then 1 else 4 do
-				local part:BasePart
-				if surface then
-					part=surface:Clone()
-					part:ClearAllChildren()
-				else
-					local limb=Instance.new("Part")
-					limb.Shape=Enum.PartType.Ball
-					limb.Size=bone.Size
-					part=limb
+				local part=bone:Clone()
+				for _,item in part:GetChildren() do
+					if not item:IsA("DataModelMesh") then item:Destroy() end
 				end
 				part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
 				part.LocalTransparencyModifier=0;part.Transparency=.54;part.CastShadow=false

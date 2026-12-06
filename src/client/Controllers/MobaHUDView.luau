@@ -92,14 +92,8 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
   part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
   part.LocalTransparencyModifier=0;part.CFrame=frame;part.Parent=copy;return part
  end
- if hero=="Madara" then
-  for _,piece in costume:GetChildren() do
-   local frame=piece:GetAttribute("PortraitFrame")
-   if piece:IsA("BasePart") and typeof(frame)=="CFrame" then visualClone(piece,frame) end
-  end
-  headY=2.25
- elseif hero=="Obito" then
-  local rig=costume:FindFirstChild("Obito3obtRig")
+ if hero=="Madara" or hero=="Obito" then
+  local rig=costume:FindFirstChild(hero.."StoreRig")
   if rig and rig:IsA("Model") then
    for _,item in rig:GetChildren() do
     if item:IsA("BasePart") then
@@ -147,8 +141,6 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  end
  -- Build and preload a replacement off-screen, then swap in one non-yielding step.
  task.spawn(function()
-  if hero=="Obito" then require(script.Parent.ObitoRigVisual).fit(copy) end
-  if hero=="Madara" then require(script.Parent.MadaraSurface).fit(copy) end
   local ready=pcall(function() game:GetService("ContentProvider"):PreloadAsync({copy}) end)
   if not ready or portrait.generation~=generation or not portrait.viewport.Parent or not source.Parent
    or source:GetAttribute("HeroAppearanceVersion")~=appearance or source:GetAttribute("HeroId")~=hero then
