@@ -17,3 +17,6 @@ assets/aoda/*.fbm/
 # Local rollback copies from the Sasuke Studio editing session.
 /docs/evidence/sasuke-*-before-*.json
 /docs/evidence/sasuke-*-studio-backup-*.json
+
+# Local Warcraft III reference archive.
+Patch_NL_2_0.mix
