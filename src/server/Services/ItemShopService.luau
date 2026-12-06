@@ -54,13 +54,14 @@ local function trade(player: Player, ...: any): (boolean, string)
   if not humanoid then return false, reason or "Unavailable" end
   local profile = Progression.Get(player); if not profile then return false, "Unavailable" end
   if selling then
-   if not Items.Items[itemId].Permanent or not profile.Owned[itemId] then return false, "NotOwned" end
-   local refund = Rules.saleValue(itemId, profile.RefundUntil[itemId], now)
+   local stack = profile.Charges[itemId]
+   if not profile.Owned[itemId] and (not stack or #stack==0) then return false, "NotOwned" end
+   local refund = Rules.saleValue(itemId, if stack then stack[#stack] else profile.RefundUntil[itemId], now)
    if refund ~= quote then return false, "PriceChanged" end
    if Economy.GetGold(player) + refund > Config.MaxGold then return false, "WalletFull" end
-   Progression.Unequip(player, itemId)
+   if stack then Rules.removeCharge(profile,itemId,#stack) else Progression.Unequip(player, itemId) end
    assert(Economy.AddGold(player, refund, "Sale:" .. itemId) == refund)
-   Stats.RecalculateStats(player)
+   if not stack then Stats.RecalculateStats(player) end
    return true, "Sold"
   end
   reason = Rules.purchaseReason(profile, Economy.GetGold(player), itemId, humanoid.Health, humanoid.MaxHealth)
@@ -70,6 +71,9 @@ local function trade(player: Player, ...: any): (boolean, string)
   if item.Permanent then
    assert(Progression.Equip(player, itemId), "Validated equipment transaction failed")
    Stats.RecalculateStats(player)
+  elseif item.Throw then
+   Rules.addCharge(profile,itemId,now)
+   Progression.Publish(player)
   elseif item.Heal then
    humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + item.Heal)
   end
@@ -93,6 +97,7 @@ function Shop.HandleRequest(player: Player, ...: any): (boolean, string)
 end
 function Shop.Start(arena: Folder)
  if started then return end; started = true
+ require(script.Parent.ThrownToolService).Start()
  remote = Instance.new("RemoteEvent"); remote.Name = "ItemShop"; remote.Parent = ReplicatedStorage
  local locations = arena:FindFirstChild("Shops"); assert(locations, "Map.Shops missing")
  for _, part in locations:GetChildren() do

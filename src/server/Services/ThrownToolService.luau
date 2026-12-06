@@ -1,0 +1,201 @@
+--!strict
+local Storage=game:GetService("ReplicatedStorage")
+local Players=game:GetService("Players")
+local Run=game:GetService("RunService")
+local Debris=game:GetService("Debris")
+local Tween=game:GetService("TweenService")
+local Shared=Storage.Shared
+local Items=require(Shared.Config.ItemConfig)
+local Rules=require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig),Items.Items)
+local contact=require(Shared.Game.ThrowContact)
+local Art=require(Shared.Game.ThrownToolModel)
+local Progress=require(script.Parent.HeroProgressionService)
+local Damage=require(script.Parent.DamageService)
+local Combat=require(script.Parent.CombatService)
+local Teams=require(script.Parent.TeamService)
+local Limiter=require(script.Parent.RequestLimiter)
+
+type Flight={id: string, owner: Model, team: string, round: number, realm: any, start: Vector3, velocity: Vector3,
+ born: number, last: number, finish: number, radius: number, damage: number, model: Model, removed: boolean}
+type Event={time: number, shot: Flight, other: Flight?, target: Humanoid?, point: Vector3}
+local Service={}
+local flights: {Flight}={}
+local traffic: {[Player]: Limiter.Bucket}={}
+local folder: Folder
+local function at(shot: Flight,t: number): Vector3
+ return shot.start+shot.velocity*(t-shot.born)
+end
+local function mark(point: Vector3,blast: boolean)
+ local flash=Instance.new("Part")
+ flash.Name=if blast then "TagBurst" else "ToolClash"
+ flash.Shape=Enum.PartType.Ball
+ flash.Anchored=true
+ flash.CanCollide=false
+ flash.CanQuery=false
+ flash.CanTouch=false
+ flash.CastShadow=false
+ flash.Material=Enum.Material.Neon
+ flash.Color=if blast then Color3.fromRGB(255,137,57) else Color3.fromRGB(255,235,165)
+ flash.Size=Vector3.one*.35
+ flash.Position=point
+ flash.Parent=folder
+ local sparks=Instance.new("Sparkles")
+ sparks.SparkleColor=flash.Color
+ sparks.Parent=flash
+ local duration=if blast then .28 else .16
+ Tween:Create(flash,TweenInfo.new(duration),{Size=Vector3.one*(if blast then 16 else 2.4),Transparency=1}):Play()
+ Debris:AddItem(flash,duration)
+end
+local function victim(part: Instance): (Model?,Humanoid?)
+ local node: Instance?=part
+ while node and node~=workspace do
+  if node:IsA("Model") then
+   local hp=node:FindFirstChildOfClass("Humanoid")
+   if hp then return node,hp end
+  end
+  node=node.Parent
+ end
+ return nil,nil
+end
+local function isUnit(m: Model): boolean
+ local kind=m:GetAttribute("EntityKind")
+ return kind~="Base" and kind~="Tower" and kind~="Structure"
+end
+local function impact(shot: Flight,point: Vector3,hp: Humanoid?)
+ if shot.id=="ThrowTag" then
+  mark(point,true)
+  local seen: {[Humanoid]: boolean}={}
+  for _,part in workspace:GetPartBoundsInRadius(point,8) do
+   local m,h=victim(part)
+   if not m or not h or seen[h] or not isUnit(m) or not Damage.CanDamage(shot.owner,m) then continue end
+   seen[h]=true
+   local root=m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+   if not root or not root:IsA("BasePart") or (root.Position-point).Magnitude>8 then continue end
+   local params=RaycastParams.new()
+   params.FilterDescendantsInstances={m,shot.owner,folder}
+   params.RespectCanCollide=true
+   local offset=root.Position-point
+   if offset.Magnitude<.05 or not workspace:Raycast(point,offset,params) then Damage.Apply(shot.owner,h,shot.damage,"Tool") end
+  end
+  return
+ end
+ if not hp or not hp.Parent or not hp.Parent:IsA("Model") or not isUnit(hp.Parent) then return end
+ local target=hp.Parent
+ if Damage.Apply(shot.owner,hp,shot.damage,"Tool")<=0 then return end
+ if shot.id=="ThrowSenbon" then
+  target:SetAttribute("SenbonUntil",workspace:GetServerTimeNow()+1.2)
+ elseif shot.id=="ThrowKunai" then
+  local life=target:GetAttribute("LifeId")
+  task.delay(1,function()
+   local match=Teams.GetState()
+   if match and match.roundId==shot.round and target:GetAttribute("LifeId")==life and hp.Parent==target and hp.Health>0 then Damage.Apply(shot.owner,hp,14,"Tool") end
+  end)
+ end
+end
+local function surface(shot: Flight,t: number): Event?
+ local start=at(shot,shot.last)
+ local delta=at(shot,t)-start
+ if delta.Magnitude<=.0001 then return nil end
+ local ignore: {Instance}={shot.owner,folder}
+ local params=RaycastParams.new()
+ while true do
+  params.FilterDescendantsInstances=ignore
+  local hit=workspace:Spherecast(start,.45,delta,params)
+  if not hit then break end
+  local model,hp=victim(hit.Instance)
+  if model and (not Teams.IsEnemy(shot.owner,model) or model:GetAttribute("ObitoRealm")~=shot.realm or model:GetAttribute("ObitoPhase")) then
+   table.insert(ignore,model)
+  elseif not model and not hit.Instance.CanCollide then
+   table.insert(ignore,hit.Instance)
+  else
+   local time=shot.last+hit.Distance/shot.velocity.Magnitude
+   return {shot=shot,time=time,point=at(shot,time),target=hp}
+  end
+ end
+ return nil
+end
+local function remove(shot: Flight)
+ shot.removed=true
+ shot.model:Destroy()
+end
+local function step()
+ if #flights==0 then return end
+ local now=workspace:GetServerTimeNow()
+ local match=Teams.GetState()
+ local events: {Event}={}
+ for index,shot in flights do
+  if not match or match.phase~="InProgress" or match.roundId~=shot.round or not shot.owner:IsDescendantOf(workspace) or shot.owner:GetAttribute("ObitoRealm")~=shot.realm then
+   remove(shot)
+   continue
+  end
+  local t=math.min(now,shot.finish)
+  local hit=surface(shot,t)
+  if hit then table.insert(events,hit) elseif now>=shot.finish then table.insert(events,{shot=shot,time=t,point=at(shot,t)}) end
+  for j=1,index-1 do
+   local other=flights[j]
+   if other.removed or shot.team==other.team or shot.realm~=other.realm then continue end
+   local begin=math.max(shot.last,other.last)
+   local offset=at(shot,begin)-at(other,begin)
+   local speed=shot.velocity-other.velocity
+   local radius=shot.radius+other.radius
+   local dt=contact(speed:Dot(speed),offset:Dot(speed),offset:Dot(offset)-radius*radius,math.min(t,other.finish)-begin)
+   if dt then
+    local when=begin+dt
+    table.insert(events,{shot=shot,other=other,time=when,point=(at(shot,when)+at(other,when))*.5})
+   end
+  end
+ end
+ table.sort(events,function(a: Event,b: Event)
+  if a.time==b.time then return a.other~=nil and b.other==nil end
+  return a.time<b.time
+ end)
+ for _,event in events do
+  if event.shot.removed or (event.other and event.other.removed) then continue end
+  remove(event.shot)
+  if event.other then remove(event.other);mark(event.point,false)
+  else impact(event.shot,event.point,event.target) end
+ end
+ for i=#flights,1,-1 do
+  local shot=flights[i]
+  if shot.removed then table.remove(flights,i);continue end
+  shot.last=now
+  local pos=at(shot,now)
+  local pose=CFrame.lookAt(pos,pos+shot.velocity)
+  if shot.id=="ThrowShuriken" then pose*=CFrame.Angles(0,(now-shot.born)*23,0) end
+  shot.model:PivotTo(pose)
+ end
+end
+function Service.Start()
+ folder=Instance.new("Folder")
+ folder.Name="ThrownTools"
+ folder.Parent=workspace
+ local remote=Instance.new("RemoteEvent")
+ remote.Name="ThrowTool"
+ remote.OnServerEvent:Connect(function(player,id,aim,round)
+  local now=workspace:GetServerTimeNow()
+  local bucket=traffic[player] or Limiter.new(6,4,now)
+  traffic[player]=bucket
+  if not Limiter.Consume(bucket,now) or typeof(id)~="string" or typeof(aim)~="Vector3" then return end
+  local item=Items.Items[id]
+  local spec=item and item.Throw
+  local match=Teams.GetState()
+  local owner=player.Character
+  local profile=Progress.Get(player)
+  if not spec or not owner or not profile or not match or match.phase~="InProgress" or match.roundId~=round or not Teams.IsParticipant(player) then return end
+  local root=owner:FindFirstChild("HumanoidRootPart")
+  if not root or not root:IsA("BasePart") or owner:GetAttribute("ObitoPhase") or owner:GetAttribute("RoundId")~=round then return end
+  local start=root.Position+Vector3.new(0,.8,0)
+  local delta=aim-start
+  if not (delta.Magnitude>.01 and delta.Magnitude<1e6) or not Combat.CanThrow(owner) then return end
+  if not Rules.consumeThrow(profile,id,now) then return end
+  Progress.Publish(player)
+  local model=Art.make(id)
+  model:PivotTo(CFrame.lookAt(start,start+delta.Unit))
+  model.Parent=folder
+  table.insert(flights,{id=id,owner=owner,team=tostring(owner:GetAttribute("TeamId")),realm=owner:GetAttribute("ObitoRealm"),round=round,start=start,velocity=delta.Unit*spec.Speed,born=now,last=now,finish=now+spec.Range/spec.Speed,radius=spec.ClashRadius,damage=spec.Damage,model=model,removed=false})
+ end)
+ remote.Parent=Storage
+ Players.PlayerRemoving:Connect(function(p) traffic[p]=nil end)
+ Run.Heartbeat:Connect(step)
+end
+return Service

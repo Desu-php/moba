@@ -9,7 +9,7 @@ export type Configuration = {
  read DefenseScale: number,
 }
 export type Item = Catalog.Item
-export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Owned: { [string]: boolean }, RefundUntil: {[string]: number} }
+export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Charges: {[string]: {number}}, ReadyAt: {[string]: number}, NextThrow: number, Owned: { [string]: boolean }, RefundUntil: {[string]: number} }
 export type Stats = { MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number }
 local Module = {}
 function Module.configure(Config: Configuration, items: { [string]: Item })
@@ -20,7 +20,7 @@ function Rules.validAmount(amount: number): boolean
  return amount == amount and amount >= 0 and amount <= Config.MaxGrant and amount % 1 == 0
 end
 function Rules.new(): Profile
- return { Level = Config.StartingLevel, CurrentXP = 0, SkillPoints = 0, Learned = {}, TotalKills = 0, TotalDeaths = 0, TotalMinionKills = 0, Assists = 0, Owned = {}, RefundUntil = {} }
+ return { Level = Config.StartingLevel, CurrentXP = 0, SkillPoints = 0, Learned = {}, TotalKills = 0, TotalDeaths = 0, TotalMinionKills = 0, Assists = 0, Charges = {}, ReadyAt = {}, NextThrow = 0, Owned = {}, RefundUntil = {} }
 end
 function Rules.required(level: number): number
  return if level >= Config.MaxLevel then 0 else Config.XPBase + (level - 1) * Config.XPPerLevel
@@ -86,13 +86,14 @@ function Rules.purchaseCost(owned: {[string]: boolean}, id: string): number
 end
 function Rules.hasRoom(owned: {[string]: boolean}, id: string): boolean
  local item = items[id]
- if not item.Permanent then return true end
+ if item.Throw and owned[id] then return true end
+ if not item.Permanent and not item.Throw then return true end
  for _, component in item.Recipe or {} do
   if owned[component] then return true end
  end
  local count = 0
  for key, present in owned do
-  if present and items[key] and items[key].Permanent then count += 1 end
+  if present and items[key] and (items[key].Permanent or items[key].Throw) then count += 1 end
  end
  return count < Catalog.Slots
 end
@@ -110,6 +111,28 @@ function Rules.recordPurchase(profile: Profile, id: string, now: number)
  Rules.equip(profile.Owned, id)
  profile.RefundUntil[id] = deadline
 end
+-- Keep one receipt per charge. Sell the newest and throw the oldest.
+function Rules.addCharge(profile: Profile, id: string, now: number)
+ local stack = profile.Charges[id] or {}
+ assert(items[id].Throw and #stack < Catalog.StackLimit and Rules.hasRoom(profile.Owned,id))
+ table.insert(stack,now + Catalog.FullRefundSeconds)
+ profile.Charges[id] = stack
+ profile.Owned[id] = true
+end
+function Rules.removeCharge(profile: Profile, id: string, index: number)
+ local stack=assert(profile.Charges[id])
+ table.remove(stack,index)
+ if #stack==0 then profile.Charges[id]=nil;profile.Owned[id]=nil end
+end
+function Rules.consumeThrow(profile: Profile, id: string, now: number): boolean
+ local spec = items[id] and items[id].Throw
+ local stack = profile.Charges[id]
+ if not spec or not stack or #stack==0 or now < profile.NextThrow or now < (profile.ReadyAt[id] or 0) then return false end
+ Rules.removeCharge(profile,id,1)
+ profile.NextThrow = now + Catalog.ThrowInterval
+ profile.ReadyAt[id] = now + spec.Cooldown
+ return true
+end
 function Rules.saleValue(id: string, deadline: number?, now: number): number
  local cost = items[id].Cost
  return if deadline and now < deadline then cost else math.floor(cost / 2)
@@ -117,6 +140,7 @@ end
 function Rules.purchaseReason(profile: Profile, gold: number, id: string, health: number, maximum: number): string?
  local item = items[id]
  if not item then return "UnknownItem" end
+ if item.Throw and profile.Charges[id] and #profile.Charges[id] >= Catalog.StackLimit then return "StackFull" end
  if item.Permanent and profile.Owned[id] then return "Purchased" end
  if item.Heal and health >= maximum then return "FullHealth" end
  if not Rules.hasRoom(profile.Owned, id) then return "InventoryFull" end

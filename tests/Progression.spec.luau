@@ -132,6 +132,38 @@ for hero,config in configs do
   check(hero.." signature equipment at level "..level,true)
  end
 end
+local contact = require("../src/shared/Game/ThrowContact")
+check("opposing fast shots meet between frames", contact(40000,-2000,99,.1)==.045)
+check("crossed paths at different times miss", contact(2,-6,20,10)==nil)
+check("earlier wall or expiry beats clash", contact(40000,-2000,99,.04)==nil)
+check("overlapping stationary tools clash", contact(0,0,-1,.1)==0)
+check("disjoint lifetimes never clash", contact(0,0,-1,-.01)==nil)
+local pouch=Rules.new()
+for _,id in Items.ThrowOrder do
+ for index=1,Items.StackLimit do
+  assert(not Rules.purchaseReason(pouch,999,id,100,100))
+  Rules.addCharge(pouch,id,index)
+ end
+ check(id.." stack capped in one shared inventory slot", Rules.purchaseReason(pouch,999,id,100,100)=="StackFull" and pouch.Owned[id])
+end
+assert(Rules.consumeThrow(pouch,"ThrowKunai",100))
+check("oldest charge spent; other receipts retain their deadlines", pouch.Charges.ThrowKunai[1]==12 and #pouch.Charges.ThrowKunai==7)
+check("changing type does not bypass shared recovery", not Rules.consumeThrow(pouch,"ThrowSenbon",101))
+check("per-tool cooldown survives restocking", not Rules.consumeThrow(pouch,"ThrowKunai",104))
+check("next type ready after short shared lock", Rules.consumeThrow(pouch,"ThrowSenbon",104))
+check("new round empties pouch", not Rules.consumeThrow(Rules.new(),"ThrowKunai",110))
+local mixed=Rules.new()
+for _,id in {"IronBlade","GuardianArmor","SignalWire","FieldFlask","AnbuGuard"} do Rules.equip(mixed.Owned,id) end
+Rules.addCharge(mixed,"ThrowKunai",0)
+check("six occupied slots reject new type",Rules.purchaseReason(mixed,999,"ThrowTag",1,2)=="InventoryFull")
+check("six occupied slots accept an existing stack",Rules.purchaseReason(mixed,999,"ThrowKunai",1,2)==nil)
+Rules.addCharge(mixed,"ThrowKunai",3)
+Rules.removeCharge(mixed,"ThrowKunai",2)
+check("selling one preserves slot and earlier receipt",mixed.Owned.ThrowKunai and mixed.Charges.ThrowKunai[1]==10)
+assert(Rules.consumeThrow(mixed,"ThrowKunai",20))
+check("last throw frees shared slot",not mixed.Owned.ThrowKunai and Rules.purchaseReason(mixed,999,"ThrowTag",1,2)==nil)
+Rules.addCharge(mixed,"ThrowKunai",20)
+check("buying back last charge cannot reset cooldown",not Rules.consumeThrow(mixed,"ThrowKunai",21.5))
 local purchase = Rules.new()
 Rules.recordPurchase(purchase,"SignalWire",100)
 check("unused item refunds full price", Rules.saleValue("SignalWire",purchase.RefundUntil.SignalWire,109.99)==100)

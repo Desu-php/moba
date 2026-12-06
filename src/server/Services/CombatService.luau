@@ -168,6 +168,11 @@ local function canAttack(fighter: Fighters.Fighter): boolean
 		and Hitboxes.IsFiniteCFrame(fighter.root.CFrame)
 end
 
+function CombatService.CanThrow(character: Model): boolean
+ local fighter = Fighters.GetOrCreate(character)
+ return fighter ~= nil and canAttack(fighter)
+end
+
 local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number

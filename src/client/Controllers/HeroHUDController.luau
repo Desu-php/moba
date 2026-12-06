@@ -16,7 +16,7 @@ local muted = Color3.fromRGB(170, 177, 183)
 local selectedColor = Color3.fromRGB(66, 59, 47)
 local green = Color3.fromRGB(133, 216, 164)
 local messages: {[string]: string} = {
- Purchased="Предмет куплен", Sold="Предмет продан", NotOwned="Предмета уже нет в инвентаре",
+ StackFull="Достигнут лимит одного стака", Purchased="Предмет куплен", Sold="Предмет продан", NotOwned="Предмета уже нет в инвентаре",
  PriceChanged="Время полного возврата истекло. Проверь новую цену.", WalletFull="В кошельке недостаточно места",
  NotEnoughGold="Недостаточно золота", InventoryFull="Инвентарь заполнен", FullHealth="Здоровье уже полное",
  TooFar="Подойди к магазину своей базы", Dead="Герой должен быть жив", Busy="Подожди завершения операции",
@@ -254,7 +254,7 @@ function HUD.Start()
     if tile.button.Visible then
      if not tile.art:FindFirstChild("Icon") then Icons.draw(tile.art,id) end
      if not first or tile.button.LayoutOrder < tiles[first].button.LayoutOrder then first = id end
-     tile.cost.Text = if bag then tostring(Rules.saleValue(id,amount("RefundUntil_"..id),now)).." зол."
+     tile.cost.Text = if Items.Items[id].Throw then string.format("%d зол. · ×%d", if bag then Rules.saleValue(id,amount("RefundUntil_"..id),now) else Items.Items[id].Cost,amount("Count_"..id)) elseif bag then tostring(Rules.saleValue(id,amount("RefundUntil_"..id),now)).." зол."
       elseif owned[id] then "В инвентаре" else tostring(Rules.purchaseCost(owned,id)).." зол."
      tile.cost.TextColor3 = if owned[id] and not bag then green else gold
     end
@@ -285,14 +285,16 @@ function HUD.Start()
    end
    if bag then
     local remaining = math.ceil(deadline-now)
-    note.Text = if remaining > 0 then "Полный возврат ещё "..remaining.." с" else "Возврат 50% стоимости"
-    action.Text = "Продать за "..quote.." зол."
+    note.Text = (if item.Throw then "За 1 шт. · " else "")..(if remaining > 0 then "Полный возврат ещё "..remaining.." с" else "Возврат 50% стоимости")
+    action.Text = (if item.Throw then "Продать 1 шт. за " else "Продать за ")..quote.." зол."
     action.Active = pending == nil and balance + quote <= Config.MaxGold
     if balance + quote > Config.MaxGold then action.Text = "Кошелёк заполнен" end
    else
     note.Text = if section == sections[1] then reasons[id] or "" elseif item.Lore then item.Lore elseif item.Recipe then "Компоненты рецепта" else ""
-    action.Active = pending == nil and not owned[id] and room and not fullHealth and balance >= cost
-    action.Text = if owned[id] then "В инвентаре" elseif not room then "Нет места в инвентаре"
+    if item.Throw then note.Text = string.format("КД %g с · В ячейке %d/%d",item.Throw.Cooldown,amount("Count_"..id),Items.StackLimit) end
+    local stackFull = item.Throw ~= nil and amount("Count_"..id)>=Items.StackLimit
+    action.Active = not stackFull and pending == nil and (item.Throw ~= nil or not owned[id]) and room and not fullHealth and balance >= cost
+    action.Text = if stackFull then "В ячейке уже "..Items.StackLimit.." шт." elseif owned[id] and not item.Throw then "В инвентаре" elseif not room then "Нет места в инвентаре"
      elseif fullHealth then "Здоровье полное" elseif balance < cost then "Не хватает "..(cost-balance).." зол."
      else (if cost < item.Cost then "Собрать за " else "Купить за ")..cost.." зол."
    end

@@ -90,7 +90,7 @@ function DamageService.SetAshDisarm(model: Model, inside: boolean)
 	ashClouds[model]=if count>0 then count else nil
 end
 function DamageService.CanUseBasicAttack(model: Model): boolean
-	return not model:GetAttribute("SoulHeld") and not ashClouds[model]
+	return not model:GetAttribute("SoulHeld") and not ashClouds[model] and ((model:GetAttribute("SenbonUntil") or 0) :: number)<=workspace:GetServerTimeNow()
 end
 function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?): number
 	if kind=="Attack" and not DamageService.CanUseBasicAttack(attacker) then return 0 end

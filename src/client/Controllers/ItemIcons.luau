@@ -28,6 +28,23 @@ function Icons.draw(parent: GuiObject, id: string): Frame
  canvas.BorderSizePixel = 0
  canvas.BackgroundColor3 = Color3.fromRGB(27, 34, 40)
  canvas.ClipsDescendants = true
+ if string.sub(id,1,5)=="Throw" then
+  local viewport=Instance.new("ViewportFrame")
+  viewport.Size=UDim2.fromScale(1,1)
+  viewport.BackgroundTransparency=1
+  viewport.Ambient=Color3.fromRGB(185,182,178)
+  viewport.LightColor=Color3.fromRGB(255,238,202)
+  viewport.Parent=canvas
+  local tool=require(game:GetService("ReplicatedStorage").Shared.Game.ThrownToolModel).make(id)
+  tool.Parent=viewport
+  local camera=Instance.new("Camera")
+  camera.FieldOfView=32
+  camera.CFrame=CFrame.lookAt(Vector3.new(2,3.2,2.3),Vector3.zero)
+  camera.Parent=viewport
+  viewport.CurrentCamera=camera
+  canvas.Parent=parent
+  return canvas
+ end
  local columns = atlas.Size / atlas.StripWidth
  for index, colors in strips(id) do
   local i = index - 1

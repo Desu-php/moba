@@ -2,7 +2,7 @@
 export type Item = {
  Name: string, Description: string, Cost: number, Permanent: boolean,
  DamageBonus: number?, AttackBonus: number?, HealthBonus: number?, SpeedBonus: number?, DefenseBonus: number?,
- Lore: string?, StrengthBonus: number?, AgilityBonus: number?, IntelligenceBonus: number?, BasicAttackReduction: number?,
+ Throw: {Cooldown: number, Speed: number, Range: number, ClashRadius: number, Damage: number}?, Lore: string?, StrengthBonus: number?, AgilityBonus: number?, IntelligenceBonus: number?, BasicAttackReduction: number?,
  ManaBonus: number?, RegenBonus: number?, Heal: number?, Recipe: {string}?,
 }
 -- Cost is the total value, including both components. IDs of the original equipment stay stable.
@@ -50,6 +50,11 @@ local items: {[string]: Item} = {
  AnbuMask = {Name="Маска АНБУ", Description="+3 брони, +2,5 к скорости бега, +50 здоровья", Cost=520, Permanent=true,
   DefenseBonus=3, SpeedBonus=2.5, HealthBonus=50, Recipe={"AnbuGuard","SwiftBoots"}},
 }
+local throwOrder = {"ThrowShuriken","ThrowKunai","ThrowSenbon","ThrowTag"}
+items.ThrowShuriken = {Name="Метательный сюрикен", Description="24 урона. Широкая зона перехвата встречных снарядов.", Cost=22, Permanent=false, Throw={Cooldown=3, Speed=84, Range=72, ClashRadius=2.1, Damage=24}}
+items.ThrowKunai = {Name="Метательный кунай", Description="32 урона при попадании и ещё 14 от кровотечения через секунду.", Cost=32, Permanent=false, Throw={Cooldown=5, Speed=74, Range=70, ClashRadius=.85, Damage=32}}
+items.ThrowSenbon = {Name="Сэнбон", Description="14 урона. Лишает цель обычной атаки на 1,2 с.", Cost=40, Permanent=false, Throw={Cooldown=8, Speed=94, Range=78, ClashRadius=.45, Damage=14}}
+items.ThrowTag = {Name="Кунай с взрывной печатью", Description="48 урона в радиусе 8. Печать срабатывает при попадании или в конце полёта.", Cost=65, Permanent=false, Throw={Cooldown=10, Speed=60, Range=62, ClashRadius=1, Damage=48}}
 export type Pick = {Id: string, Reason: string}
 local picks: {[string]: {Pick}} = {
  OrangeNinja={{Id="StoneWraps",Reason="Сила усиливает Расенган и даёт здоровье для ближнего боя."}, {Id="JoninVest",Reason="Чтобы пережить ответный удар после Расенгана."},{Id="SageScroll",Reason="Запас чакры для клонов и здоровье для ближнего боя."}},
@@ -60,7 +65,7 @@ local picks: {[string]: {Pick}} = {
  Kakashi={{Id="StormTabi",Reason="Скорость помогает войти в радиус Райкири, чакра остаётся на следующую технику."}, {Id="SageScroll",Reason="Больше чакры на связку захвата нинкэнами и Райкири."},{Id="AnbuMask",Reason="Помогает сблизиться для Райкири и пережить размен."}},
 }
 return {
- Items=items, Picks=picks, Slots=6, FullRefundSeconds=10,
+ Items=items, Picks=picks, ThrowOrder=throwOrder, StackLimit=8, ThrowInterval=1.25, Slots=6, FullRefundSeconds=10,
  Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask",
-  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi"},
+  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi",table.unpack(throwOrder)},
 }

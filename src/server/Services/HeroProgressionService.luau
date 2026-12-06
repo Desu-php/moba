@@ -33,8 +33,14 @@ function Progression.Publish(player: Player)
  folder:SetAttribute("XPToNextLevel", Rules.required(data.Level)); folder:SetAttribute("Gold", Economy.GetGold(player))
  for id in Items.Items do
   folder:SetAttribute("Own_" .. id, data.Owned[id] == true)
-  folder:SetAttribute("RefundUntil_" .. id, data.RefundUntil[id])
+  local stack = data.Charges[id]
+  if Items.Items[id].Throw then
+   folder:SetAttribute("Count_"..id, if stack then #stack else 0)
+   folder:SetAttribute("Ready_"..id, data.ReadyAt[id])
+  end
+  folder:SetAttribute("RefundUntil_" .. id, if stack then stack[#stack] else data.RefundUntil[id])
  end
+ folder:SetAttribute("NextThrow",data.NextThrow)
  folder:SetAttribute("Revision", ((folder:GetAttribute("Revision") or 0) :: number) + 1)
 end
 function Progression.ResetPlayer(player: Player)

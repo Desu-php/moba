@@ -15,6 +15,8 @@ local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
 local Shop=require(script.Parent.HeroHUDController)
 local Icons=require(script.Parent.ItemIcons)
+local ThrowInput=require(script.Parent.ItemThrowInput)
+local Overlay=require(script.Parent.CooldownOverlay)
 local HUD={}
 local started=false
 function HUD.Start()
@@ -66,14 +68,34 @@ function HUD.Start()
  end
  local hpFill,hpText=bar("Health",124,Color3.fromRGB(74,144,57))
  local mpFill,mpText=bar("Mana",143,Color3.fromRGB(42,105,171))
- local inventory: {{frame: Frame, name: TextLabel, id: string?}}={}
+ local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, id: string?}}={}
+ local function useSlot(index: number, fromButton: boolean)
+  local id=inventory[index].id
+  if id and Items.Items[id].Throw then
+   ThrowInput.cast(id,fromButton)
+  elseif fromButton then
+   Shop.OpenFromHUD:Fire(id)
+  end
+ end
+ UserInput.InputBegan:Connect(function(input,processed)
+  if processed or not gui.Enabled or not panel.Visible or UserInput:GetFocusedTextBox() then return end
+  local index=ThrowInput.slot(input.KeyCode)
+  if index then useSlot(index,false) end
+ end)
  for index=1,Items.Slots do
   local x,y=Layout.item(index)
   local slot=View.frame(panel,"Item"..index,UDim2.fromOffset(58,48),UDim2.fromOffset(x,y)); slot.BackgroundColor3=View.Card
   local name=View.label(slot,"Name",UDim2.new(1,0,0,20),UDim2.new(0,0,1,-20),9); name.BackgroundColor3=Color3.fromRGB(16,21,30); name.ZIndex=2; name.TextWrapped=true; name.TextTruncate=Enum.TextTruncate.None; name.TextStrokeTransparency=.15
   View.border(slot,Color3.fromRGB(91,97,103))
-  table.insert(inventory,{frame=slot,name=name,id=nil})
-  shopButton(slot,function() Shop.OpenFromHUD:Fire(inventory[index].id) end)
+  local key=View.label(slot,"Shortcut",UDim2.fromOffset(39,12),UDim2.fromOffset(1,1),9)
+  key.Text=ThrowInput.Labels[index]
+  key.BackgroundTransparency=.25
+  key.ZIndex=3
+  key.Visible=false
+  table.insert(inventory,{frame=slot,name=name,key=key,id=nil})
+  shopButton(slot,function()
+   if require(script.Parent.AbilityPointerInput).hudClick() then useSlot(index,true) end
+  end)
  end
  local itemTitle=View.label(panel,"Inventory",UDim2.fromOffset(186,22),UDim2.fromOffset(704,0),11); itemTitle.Text="ПРЕДМЕТЫ"
  require(script.Parent.AbilityFamilyController).Start(panel)
@@ -104,7 +126,18 @@ function HUD.Start()
   statsText.Text=hero.Text.."  •  Уровень "..shown("Level","%d").."\nXP "..shown("CurrentXP","%d").." / "..shown("XPToNextLevel","%d").."\n\n"..stats.Text.."\n\nМножитель M1  "..shown("AttackDamageMultiplier","x%.2f").."\nБонус M1  "..shown("AttackDamageBonus","+%.0f").."\nРеген. маны  "..shown("ManaRegen","%.2f/с")
   local sasuke=player:GetAttribute("HeroId")=="Sasuke"
   statsText.Text..=string.format("\nРеген. здоровья  %.2f/с\n\n1 силы → +%d здоровья\n1 ловкости → +%d%% скорости атаки\n1 интеллекта → +%d маны\nИнтервал атаки: %.2f с",number("HealthRegen"),if sasuke then SasukeStats.Progression.HealthPerStrength else NarutoStats.Progression.HealthPerStrength,profile.AttackSpeedPerAgility*100,if sasuke then SasukeStats.Progression.NativeMana.ManaPerIntelligence else NarutoStats.Progression.NativeMana.ManaPerIntelligence,1/math.max(.01,attacksPerSecond))
-  local owned={}; for _,id in Items.Order do if state and state:GetAttribute("Own_"..id)==true then table.insert(owned,id) end end
+  -- Keep surviving items in their slots so consuming or selling a neighbour never moves a shortcut.
+  local owned: {[number]: string}={}
+  local assigned: {[string]: boolean}={}
+  for index,slot in inventory do
+   if slot.id and state and state:GetAttribute("Own_"..slot.id) then owned[index]=slot.id;assigned[slot.id]=true end
+  end
+  local empty=1
+  for _,id in Items.Order do
+   if assigned[id] or not state or not state:GetAttribute("Own_"..id) then continue end
+   while owned[empty] do empty+=1 end
+   owned[empty]=id
+  end
   for index,slot in inventory do
    local id=owned[index]
    if slot.id~=id then
@@ -113,7 +146,12 @@ function HUD.Start()
     slot.id=id
    end
    slot.name.BackgroundTransparency=if id then .36 else 1
-   slot.name.Text=if id then Items.Items[id].Name else "—"
+   local spec=if id then Items.Items[id].Throw else nil
+   slot.key.Visible=spec~=nil
+   slot.name.Text=if id then (if spec then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
+   local personal=if id and spec then number("Ready_"..id) else 0
+   local shared=if spec then number("NextThrow") else 0
+   Overlay.update(slot.frame,math.max(personal,shared)-now,if spec and personal>=shared then spec.Cooldown else Items.ThrowInterval)
   end
   points.Text=""
   local kakashi=if player:GetAttribute("HeroId")=="Kakashi" then player.Character else nil

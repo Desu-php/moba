@@ -4927,6 +4927,8 @@ local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
 local Shop=require(script.Parent.HeroHUDController)
 local Icons=require(script.Parent.ItemIcons)
+local ThrowInput=require(script.Parent.ItemThrowInput)
+local Overlay=require(script.Parent.CooldownOverlay)
 local HUD={}
 local started=false
 function HUD.Start()
@@ -4978,14 +4980,34 @@ function HUD.Start()
  end
  local hpFill,hpText=bar("Health",124,Color3.fromRGB(74,144,57))
  local mpFill,mpText=bar("Mana",143,Color3.fromRGB(42,105,171))
- local inventory: {{frame: Frame, name: TextLabel, id: string?}}={}
+ local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, id: string?}}={}
+ local function useSlot(index: number, fromButton: boolean)
+  local id=inventory[index].id
+  if id and Items.Items[id].Throw then
+   ThrowInput.cast(id,fromButton)
+  elseif fromButton then
+   Shop.OpenFromHUD:Fire(id)
+  end
+ end
+ UserInput.InputBegan:Connect(function(input,processed)
+  if processed or not gui.Enabled or not panel.Visible or UserInput:GetFocusedTextBox() then return end
+  local index=ThrowInput.slot(input.KeyCode)
+  if index then useSlot(index,false) end
+ end)
  for index=1,Items.Slots do
   local x,y=Layout.item(index)
   local slot=View.frame(panel,"Item"..index,UDim2.fromOffset(58,48),UDim2.fromOffset(x,y)); slot.BackgroundColor3=View.Card
   local name=View.label(slot,"Name",UDim2.new(1,0,0,20),UDim2.new(0,0,1,-20),9); name.BackgroundColor3=Color3.fromRGB(16,21,30); name.ZIndex=2; name.TextWrapped=true; name.TextTruncate=Enum.TextTruncate.None; name.TextStrokeTransparency=.15
   View.border(slot,Color3.fromRGB(91,97,103))
-  table.insert(inventory,{frame=slot,name=name,id=nil})
-  shopButton(slot,function() Shop.OpenFromHUD:Fire(inventory[index].id) end)
+  local key=View.label(slot,"Shortcut",UDim2.fromOffset(39,12),UDim2.fromOffset(1,1),9)
+  key.Text=ThrowInput.Labels[index]
+  key.BackgroundTransparency=.25
+  key.ZIndex=3
+  key.Visible=false
+  table.insert(inventory,{frame=slot,name=name,key=key,id=nil})
+  shopButton(slot,function()
+   if require(script.Parent.AbilityPointerInput).hudClick() then useSlot(index,true) end
+  end)
  end
  local itemTitle=View.label(panel,"Inventory",UDim2.fromOffset(186,22),UDim2.fromOffset(704,0),11); itemTitle.Text="ПРЕДМЕТЫ"
  require(script.Parent.AbilityFamilyController).Start(panel)
@@ -5016,7 +5038,18 @@ function HUD.Start()
   statsText.Text=hero.Text.."  •  Уровень "..shown("Level","%d").."\nXP "..shown("CurrentXP","%d").." / "..shown("XPToNextLevel","%d").."\n\n"..stats.Text.."\n\nМножитель M1  "..shown("AttackDamageMultiplier","x%.2f").."\nБонус M1  "..shown("AttackDamageBonus","+%.0f").."\nРеген. маны  "..shown("ManaRegen","%.2f/с")
   local sasuke=player:GetAttribute("HeroId")=="Sasuke"
   statsText.Text..=string.format("\nРеген. здоровья  %.2f/с\n\n1 силы → +%d здоровья\n1 ловкости → +%d%% скорости атаки\n1 интеллекта → +%d маны\nИнтервал атаки: %.2f с",number("HealthRegen"),if sasuke then SasukeStats.Progression.HealthPerStrength else NarutoStats.Progression.HealthPerStrength,profile.AttackSpeedPerAgility*100,if sasuke then SasukeStats.Progression.NativeMana.ManaPerIntelligence else NarutoStats.Progression.NativeMana.ManaPerIntelligence,1/math.max(.01,attacksPerSecond))
-  local owned={}; for _,id in Items.Order do if state and state:GetAttribute("Own_"..id)==true then table.insert(owned,id) end end
+  -- Keep surviving items in their slots so consuming or selling a neighbour never moves a shortcut.
+  local owned: {[number]: string}={}
+  local assigned: {[string]: boolean}={}
+  for index,slot in inventory do
+   if slot.id and state and state:GetAttribute("Own_"..slot.id) then owned[index]=slot.id;assigned[slot.id]=true end
+  end
+  local empty=1
+  for _,id in Items.Order do
+   if assigned[id] or not state or not state:GetAttribute("Own_"..id) then continue end
+   while owned[empty] do empty+=1 end
+   owned[empty]=id
+  end
   for index,slot in inventory do
    local id=owned[index]
    if slot.id~=id then
@@ -5025,7 +5058,12 @@ function HUD.Start()
     slot.id=id
    end
    slot.name.BackgroundTransparency=if id then .36 else 1
-   slot.name.Text=if id then Items.Items[id].Name else "—"
+   local spec=if id then Items.Items[id].Throw else nil
+   slot.key.Visible=spec~=nil
+   slot.name.Text=if id then (if spec then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
+   local personal=if id and spec then number("Ready_"..id) else 0
+   local shared=if spec then number("NextThrow") else 0
+   Overlay.update(slot.frame,math.max(personal,shared)-now,if spec and personal&gt;=shared then spec.Cooldown else Items.ThrowInterval)
   end
   points.Text=""
   local kakashi=if player:GetAttribute("HeroId")=="Kakashi" then player.Character else nil
@@ -7638,7 +7676,7 @@ local muted = Color3.fromRGB(170, 177, 183)
 local selectedColor = Color3.fromRGB(66, 59, 47)
 local green = Color3.fromRGB(133, 216, 164)
 local messages: {[string]: string} = {
- Purchased="Предмет куплен", Sold="Предмет продан", NotOwned="Предмета уже нет в инвентаре",
+ StackFull="Достигнут лимит одного стака", Purchased="Предмет куплен", Sold="Предмет продан", NotOwned="Предмета уже нет в инвентаре",
  PriceChanged="Время полного возврата истекло. Проверь новую цену.", WalletFull="В кошельке недостаточно места",
  NotEnoughGold="Недостаточно золота", InventoryFull="Инвентарь заполнен", FullHealth="Здоровье уже полное",
  TooFar="Подойди к магазину своей базы", Dead="Герой должен быть жив", Busy="Подожди завершения операции",
@@ -7876,7 +7914,7 @@ function HUD.Start()
     if tile.button.Visible then
      if not tile.art:FindFirstChild("Icon") then Icons.draw(tile.art,id) end
      if not first or tile.button.LayoutOrder &lt; tiles[first].button.LayoutOrder then first = id end
-     tile.cost.Text = if bag then tostring(Rules.saleValue(id,amount("RefundUntil_"..id),now)).." зол."
+     tile.cost.Text = if Items.Items[id].Throw then string.format("%d зол. · ×%d", if bag then Rules.saleValue(id,amount("RefundUntil_"..id),now) else Items.Items[id].Cost,amount("Count_"..id)) elseif bag then tostring(Rules.saleValue(id,amount("RefundUntil_"..id),now)).." зол."
       elseif owned[id] then "В инвентаре" else tostring(Rules.purchaseCost(owned,id)).." зол."
      tile.cost.TextColor3 = if owned[id] and not bag then green else gold
     end
@@ -7907,14 +7945,16 @@ function HUD.Start()
    end
    if bag then
     local remaining = math.ceil(deadline-now)
-    note.Text = if remaining &gt; 0 then "Полный возврат ещё "..remaining.." с" else "Возврат 50% стоимости"
-    action.Text = "Продать за "..quote.." зол."
+    note.Text = (if item.Throw then "За 1 шт. · " else "")..(if remaining &gt; 0 then "Полный возврат ещё "..remaining.." с" else "Возврат 50% стоимости")
+    action.Text = (if item.Throw then "Продать 1 шт. за " else "Продать за ")..quote.." зол."
     action.Active = pending == nil and balance + quote &lt;= Config.MaxGold
     if balance + quote &gt; Config.MaxGold then action.Text = "Кошелёк заполнен" end
    else
     note.Text = if section == sections[1] then reasons[id] or "" elseif item.Lore then item.Lore elseif item.Recipe then "Компоненты рецепта" else ""
-    action.Active = pending == nil and not owned[id] and room and not fullHealth and balance &gt;= cost
-    action.Text = if owned[id] then "В инвентаре" elseif not room then "Нет места в инвентаре"
+    if item.Throw then note.Text = string.format("КД %g с · В ячейке %d/%d",item.Throw.Cooldown,amount("Count_"..id),Items.StackLimit) end
+    local stackFull = item.Throw ~= nil and amount("Count_"..id)&gt;=Items.StackLimit
+    action.Active = not stackFull and pending == nil and (item.Throw ~= nil or not owned[id]) and room and not fullHealth and balance &gt;= cost
+    action.Text = if stackFull then "В ячейке уже "..Items.StackLimit.." шт." elseif owned[id] and not item.Throw then "В инвентаре" elseif not room then "Нет места в инвентаре"
      elseif fullHealth then "Здоровье полное" elseif balance &lt; cost then "Не хватает "..(cost-balance).." зол."
      else (if cost &lt; item.Cost then "Собрать за " else "Купить за ")..cost.." зол."
    end
@@ -15235,6 +15275,23 @@ function Icons.draw(parent: GuiObject, id: string): Frame
  canvas.BorderSizePixel = 0
  canvas.BackgroundColor3 = Color3.fromRGB(27, 34, 40)
  canvas.ClipsDescendants = true
+ if string.sub(id,1,5)=="Throw" then
+  local viewport=Instance.new("ViewportFrame")
+  viewport.Size=UDim2.fromScale(1,1)
+  viewport.BackgroundTransparency=1
+  viewport.Ambient=Color3.fromRGB(185,182,178)
+  viewport.LightColor=Color3.fromRGB(255,238,202)
+  viewport.Parent=canvas
+  local tool=require(game:GetService("ReplicatedStorage").Shared.Game.ThrownToolModel).make(id)
+  tool.Parent=viewport
+  local camera=Instance.new("Camera")
+  camera.FieldOfView=32
+  camera.CFrame=CFrame.lookAt(Vector3.new(2,3.2,2.3),Vector3.zero)
+  camera.Parent=viewport
+  viewport.CurrentCamera=camera
+  canvas.Parent=parent
+  return canvas
+ end
  local columns = atlas.Size / atlas.StripWidth
  for index, colors in strips(id) do
   local i = index - 1
@@ -20782,6 +20839,39 @@ local pixels: {[string]: string} = {
  StormTabi = "4254564159693f57673f57673f57673f57673f57673f55653f55653f55653d55653d55653d55633d55633d53633d53633d53633d53633d53613d53613b51613b51613b51613b515f3b515f3b4f5f3b4f5f3b4f5f3b4f5d3b4f5d394f5d394d5d394d5d394d5b394d5b394d5b394b5b394b5b374b5b374b593f555a4058684057674057673f57673f56663f56663f56663e55653e55653e55643e55643d54643d54633d54633d53623d53623d53623c52613c52613c52613c51603c51603c505f3b505f3b505f3b4f5e3b4f5e3a4e5d3a4e5d3a4e5d3a4d5c394d5c394d5c394c5b394c5b384b5a384b5a384b5a384b593f555a4057673f57673f56663f56663f56653e55653e55653e55643e55643d54643d54633d54633d53623d53623d53623c52613c52613c51603c51603c51603c505f3b505f3b505f3b4f5e3b4f5e3a4e5d3a4e5d3a4e5d3a4d5c394d5c394d5c394c5b394c5b384b5a384b5a384b5a384b59374a59374a583f535a3f56663f56663f56653e55653e55653e55643e55643d54633d54633d54633d53623d53623d53623c52613c52613c51603c51603c51603c505f3b505f3b505f3b4f5e3b4f5e3a4e5d3a4e5d3a4e5d394d5c394d5c394c5b394c5b384c5b384b5a384b5a384b5a374a59374a59374a58374a583649583f52583f56653e55653e55653e55643e55643d54633d54633d54633d53623d53623d53623c52613c52613c51603c51603c51603b505f3b505f3b4f5e3b4f5e3a4f5e3a4e5d3a4e5d3a4e5d394d5c394d5c394c5b394c5b384c5b384b5a384b5a384b5a374a59374a59374a58374a583649583649573649573e52583e55653e55643e55643d54633d54633d54633d53623d53623c52613c52613c52613c51603c51603c51603b505f3b505f3b4f5e3b4f5e3a4f5e3a4e5d3a4e5d3a4e5d394d5c394d5c394c5b394c5b384c5b384b5a384b5a384b59374a59374a59374a58374a583649583649573649573648563548563d52563d54643d54633d54633d54633d53623d53623c52613c52613c52613c51603c51603c51603b505f384b5a3546543b4f5e3a4f5e3a4e5d3a4e5d3a4d5c394d5c394d5c394c5b394c5b384c5b384b5a384b5a384b59374a59374a59374a58374a583649573649573649573648563548563548563547553d51563d54633d54633d53623d53623c52613c52613c52613c51603c51603c505f3b505f3b505f3b4f5e2e3d4c2a36442d3a4925303e2933422d3c4b31404e344452394c5b384b5a384b5a384b5a384b59374a59374a59374a58374a583649573649573649573648563548563548563547553547553446543d4f553d53623d53623c52613c52613c52613c51603c51603c505f3b505f3b505f3b4f5e3b4f5e3a4e5d2c3a483f53645c7c905c7c904e687a43596a384a5a2d3a49222b39252f3d2833412c3b49324251374a58374a583649573649573649573548563548563547553547553447553446543446543446543d4f553c52613c52613c51603c51603c51603c505f3b505f3b505f3b4f5e3b4f5e3a4e5d3a4e5d3a4e5d2b38474356676785985c7c905c7c905c7c905c7c905c7c905c7c904e687a43596a303f4f2e3c4b3649573649573649573548563548563547553547553447553446543446543446543445533445533b4e553c51603c51603c51603c505f3b505f3b505f3b4f5e3b4f5e3a4e5d3a4e5d3a4e5d394d5c394d5c283342697b88bbcacea9bbc2869eab6785985c7c905c7c905c7c905c7c905c7c903445543142503649573548563548563547553547553447553446543446543445543445533445533344533344533a4e533c51603b505f3b505f3b4f5e3b4f5e3a4f5e3a4e5d3a4e5d3a4e5d394d5c394d5c394c5b394c5b2733417d8e99bbcacebbcacebbcacebbcacea9bbc2869eab6785985c7c905c7c9026303e3446553548563547553547553447553446543446543445543445533445533344533344533343523343523a4d533b505f3b4f5e3b4f5e3a4f5e3a4e5d3a4e5d3a4e5d394d5c394d5c394c5b394c5b384c5b384b5a252f3d3f53646281947f99a79eb2bbbbcacebbcacebbcacebbcacea9bbc27c93a0242e3c3547553547553446543446543446543445543445533445533344533344533343523343523343523342513a4b523b4f5e3a4f5e3a4e5d3a4e5d3a4d5c394d5c394d5c394c5b394c5b384c5b384b5a384b5a384b59232d3b3f53645c7c905c7c905c7c906281947f99a79eb2bbbbcacebbcace92a4ac273341344654344654344654344554344553344553334453334453334352334352334352324251324251324150394b523a4e5d3a4e5d3a4d5c394d5c394d5c394c5b394c5b384b5a384b5a384b5a384b59374a59374a592c35425266745c7c905c7c905c7c905c7c905c7c905c7c906281947f99a74d5e6b2a3745344654344553344553334453334453334452334352334352334352324251324251324150324150314150374a523a4d5c394d5c394d5c394c5b394c5b384b5a384b5a384b5a384b59374a59374a59374a583547555b6771bbcaceb5c5caa0b4bd8ca3af7490a05f7e915c7c905c7c905c7c9026303e2d3a4834455333445333445333445233435233435233435232425132425132415032415031415031404f31404f374a51394d5c394c5b394c5b384b5a384b5a384b5a374a59374a59374a58374a5836495836495733455365707aacbbc1bbcacebbcacebbcacebbcacebbcacea9bbc295abb5728a98222b392f3e4d33445333445233435233435233425132425132425132415032415031415031404f31404f31404e303f4e37494f384c5b384b5a384b5a384b5a374a59374a59374a58374a5836495836495736495736495731414e222b393f53646583957994a38ea5b1a3b7bfbbcacebbcacebbcace8ea0a9222b3932435133435233435233425132425132425132415032415031404f31404f31404f31404e303f4e303f4e303f4d36474e384b5a384b5a374a59374a59374a58374a58364958364957364957364856354856354856303f4d222b393f53645c7c905c7c905c7c905c7c905c7c90718d9d869eab52626f242d3c33435233425132425132425132415032415031404f31404f31404f31404e303f4e303f4e303f4d303f4d2f3e4c36474e374a59374a59374a58374a583649583649573649573648563548563548563547553547552d3c49222b393f53645c7c905c7c905c7c905c7c905c7c905c7c905c7c9026303e26324032425132425132415032415031404f31404f31404f303f4e303f4e303f4d303f4d2f3e4d2f3e4c2f3e4c2f3e4c35464e374a58374a583649573649573649573648563548563548563547553547553446543446542a3846222b39455c6d5c7c905c7c905c7c905c7c905c7c905c7c90516d80222b3927324032415031415031404f31404f31404f303f4e303f4e303f4d303f4d2f3e4d2f3e4c2f3e4c2f3e4c2e3d4b2e3d4b35464d36495736495736495736485635485635485635475535475534465434465430404e26313f2833424c65785c7c905c7c905c7c905c7c905c7c905c7c905c7c904a6275222b39222b39252f3d2e3b4931404f303f4e303f4e303f4d303f4d2f3e4d2f3e4c2f3e4c2f3d4b2e3d4b2e3d4b2e3c4a2e3c4a33464d364957354856354856354755354755344755344654344654324351283442222b39384a5a58778b5c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c90557285384a5a222b39222b3926323f2e3c4a303f4d2f3e4d2f3e4c2f3e4c2f3d4b2e3d4b2e3d4b2e3c4a2e3c4a2d3b492d3b4933434b3548563547553547553447553446543446543345532b3846232c3a2833424c65785c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c90648090a9a48d5c7c90557285384a5a222b39222c392834422e3d4b2f3d4b2e3d4b2e3d4b2e3c4a2e3c4a2d3b492d3b492d3b492d3a4833434b354755344755344654344654344554303f4d242d3c222b3932425258778b5c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c90648090c4b28c768a8f5c7c905c7c905c7c90557285384a5a222b39232d3b2a37452e3c4a2e3c4a2d3b492d3b492d3b492c3a482c3a482c394731434b3446543446543445543445533445532f3d4c222b39222b394e687a5c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c90648090c4b28c768a8f5c7c905c7c905c7c905c7c905c7c905c7c90557285324252222c392c39472d3b492d3b492c3a482c3a482c39472c39472b394731424a344554344553344553334453334453324251363b42494c505c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c90bbae8c768a8f5c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c90567488242e3c25313e2c3a482c3a482c39472c39472b39472b38462b384631414a344553334453334453334352334352334352736a5ec1a67fc1a67fac9b7e9f98858f918875878c65808e5c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c903b4e5f3137402a35432c39472b39472b38462b38462b37452a3745313f49334452334352334352334352324251324251746c60c1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fb8a07ca19278857f72747975707f8475878c68818e5c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c905c7c907e8685a99374242d3b2b37462b38462b37452a37452a37452a36442f3f4733435233435232425132425132415032415063625ca49073c1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fb5a181a89c83a89c839c97858f91888f9188959386c1a67fc1a67f3b3e442832402a37452a37452a36442a36442935432f3e4732425132425132415032415031415031404f31404f31404e303f4e5256576c685f887c68a49073c1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67f5e5a552a35442a36442936442935432935432935432e3d4732415032415031404f31404f31404f31404e2e3d4b273542222d371c262e1a252d131c22131c22131c223f403b615b4e83756098876b99876ca38f72c1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fc1a67fb29a784e4e4d232e3a2734412935432935432935432934422934422e3d4631404f31404f31404f31404e2d3c4a1c262e131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22141d2417202719222b43454247474748484867615872685c72685c6c655a2c323d19212a131c22131c2218222926303d2934422834412834412e3b4631404f303f4e303f4e303f4d293743151f26131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22151f271820281a242e19222b131c22131c22131c22151d24222d392834412833402833402b3b45303f4e303f4d303f4d2f3e4d2f3e4c2d3c4926333e1d293118222a131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c22131c221620271a242d202b3626323e28334028334028334028323f2b3b45303f4d2f3e4d2f3e4c2f3e4c2f3d4b2e3d4b2e3d4b2e3c4a2e3c4a2d3c4a2d3a4827334027323f222d39202b35202a34202a341f2a341f2a341f2a341f29331f29331f29331f29331f29331e28321f2a35242f3b242f3a27334029344228344128344128334028334028334027323f27323f27313e2b39452f3e4c2f3e4c2f3d4b2e3d4b2e3d4b2e3c4a2e3c4a2d3b492d3b492d3b492d3a482c3a482c3a482c39472c39472b38462b38462b38462b37452a37452a37452a36442a364429354329354329354329344229344228344128344128334128334028334028334027323f27323f27313e27313e26313e2b39432f3d4b2e3d4b2e3d4b2e3c4a2e3c4a2d3b492d3b492d3b492d3a482c3a482c3a482c39472c39472b38462b38462b38462a37452a37452a36442a364429364429354329354329354329344229344228344128344128334128334028334028334027323f27323f27313e27313e26313e26303d26303d2a39432e3d4b2e3c4a2e3c4a2d3b492d3b492d3b492c3a482c3a482c39472c39472b39472b38462b38462b38462a37452a37452a36442a364429364429354329354329354329344229344228344128344128334128334028334028323f27323f27323f27313e27313e26313e26303d26303d262f3c252f3c2937412d3c4a2d3b492d3b492d3b492c3a482c3a482c39472c39472b39472b38462b38462b38462a37452a37452a36442a364429364429354329354329354229344229344228344128344128334128334028334028323f27323f27323f27313e27313e26303d26303d26303d262f3c252f3c252f3c252e3b",
 }
 return pixels
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX3D00C0047C4180468745C7048E23D5DC"><Properties><string name="Name">ItemThrowInput</string><ProtectedString name="Source">--!strict
+local Storage=game:GetService("ReplicatedStorage")
+local Input=game:GetService("UserInputService")
+local Gui=game:GetService("GuiService")
+local Players=game:GetService("Players")
+local Aim=require(script.Parent.CameraController)
+local Rounds=require(script.Parent.RoundController)
+local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Q,Enum.KeyCode.E,Enum.KeyCode.R}
+local Throw={Labels={"Ctrl+1","Ctrl+2","Ctrl+3","Ctrl+Q","Ctrl+E","Ctrl+R"}}
+function Throw.slot(key: Enum.KeyCode): number?
+ if not (Input:IsKeyDown(Enum.KeyCode.LeftControl) or Input:IsKeyDown(Enum.KeyCode.RightControl)) then return nil end
+ if Input:IsKeyDown(Enum.KeyCode.LeftShift) or Input:IsKeyDown(Enum.KeyCode.RightShift) or Input:IsKeyDown(Enum.KeyCode.LeftAlt) or Input:IsKeyDown(Enum.KeyCode.RightAlt) then return nil end
+ return table.find(keys,key)
+end
+function Throw.cast(id: string,clicked: boolean)
+ local p=Players.LocalPlayer
+ if Gui.MenuIsOpen or Input:GetFocusedTextBox() or p:GetAttribute("StatsOpen") or p:GetAttribute("ShopOpen") or p:GetAttribute("HeroSelectionOpen") or p:GetAttribute("DeveloperConsoleOpen") or p:GetAttribute("ObitoKamuiMapOpen") then return end
+ local char=p.Character
+ local state=p:FindFirstChild("HeroState")
+ local remote=Storage:FindFirstChild("ThrowTool")
+ if not char or not state or not remote or not remote:IsA("RemoteEvent") or not state:GetAttribute("Own_"..id) then return end
+ local cd=math.max((state:GetAttribute("NextThrow") or 0) :: number,(state:GetAttribute("Ready_"..id) or 0) :: number)
+ if cd&gt;workspace:GetServerTimeNow() then return end
+ local ray=Aim.GetAimRay()
+ if not clicked and not Aim.IsCaptured() and Input.MouseEnabled then ray=p:GetMouse().UnitRay end
+ if not ray then return end
+ local direction=ray.Direction.Unit*180
+ local params=RaycastParams.new()
+ params.FilterDescendantsInstances={char}
+ local hit=workspace:Raycast(ray.Origin,direction,params)
+ remote:FireServer(id,if hit then hit.Position else ray.Origin+direction,Rounds.Current())
+end
+return Throw
 </ProtectedString></Properties></Item></Item>
 				<Item class="LocalScript" referent="369">
 					<Properties>
@@ -30228,7 +30318,7 @@ return table.freeze({ DefaultHero = "OrangeNinja", Heroes = heroes, AppearanceVe
 export type Item = {
  Name: string, Description: string, Cost: number, Permanent: boolean,
  DamageBonus: number?, AttackBonus: number?, HealthBonus: number?, SpeedBonus: number?, DefenseBonus: number?,
- Lore: string?, StrengthBonus: number?, AgilityBonus: number?, IntelligenceBonus: number?, BasicAttackReduction: number?,
+ Throw: {Cooldown: number, Speed: number, Range: number, ClashRadius: number, Damage: number}?, Lore: string?, StrengthBonus: number?, AgilityBonus: number?, IntelligenceBonus: number?, BasicAttackReduction: number?,
  ManaBonus: number?, RegenBonus: number?, Heal: number?, Recipe: {string}?,
 }
 -- Cost is the total value, including both components. IDs of the original equipment stay stable.
@@ -30276,6 +30366,11 @@ local items: {[string]: Item} = {
  AnbuMask = {Name="Маска АНБУ", Description="+3 брони, +2,5 к скорости бега, +50 здоровья", Cost=520, Permanent=true,
   DefenseBonus=3, SpeedBonus=2.5, HealthBonus=50, Recipe={"AnbuGuard","SwiftBoots"}},
 }
+local throwOrder = {"ThrowShuriken","ThrowKunai","ThrowSenbon","ThrowTag"}
+items.ThrowShuriken = {Name="Метательный сюрикен", Description="24 урона. Широкая зона перехвата встречных снарядов.", Cost=22, Permanent=false, Throw={Cooldown=3, Speed=84, Range=72, ClashRadius=2.1, Damage=24}}
+items.ThrowKunai = {Name="Метательный кунай", Description="32 урона при попадании и ещё 14 от кровотечения через секунду.", Cost=32, Permanent=false, Throw={Cooldown=5, Speed=74, Range=70, ClashRadius=.85, Damage=32}}
+items.ThrowSenbon = {Name="Сэнбон", Description="14 урона. Лишает цель обычной атаки на 1,2 с.", Cost=40, Permanent=false, Throw={Cooldown=8, Speed=94, Range=78, ClashRadius=.45, Damage=14}}
+items.ThrowTag = {Name="Кунай с взрывной печатью", Description="48 урона в радиусе 8. Печать срабатывает при попадании или в конце полёта.", Cost=65, Permanent=false, Throw={Cooldown=10, Speed=60, Range=62, ClashRadius=1, Damage=48}}
 export type Pick = {Id: string, Reason: string}
 local picks: {[string]: {Pick}} = {
  OrangeNinja={{Id="StoneWraps",Reason="Сила усиливает Расенган и даёт здоровье для ближнего боя."}, {Id="JoninVest",Reason="Чтобы пережить ответный удар после Расенгана."},{Id="SageScroll",Reason="Запас чакры для клонов и здоровье для ближнего боя."}},
@@ -30286,9 +30381,9 @@ local picks: {[string]: {Pick}} = {
  Kakashi={{Id="StormTabi",Reason="Скорость помогает войти в радиус Райкири, чакра остаётся на следующую технику."}, {Id="SageScroll",Reason="Больше чакры на связку захвата нинкэнами и Райкири."},{Id="AnbuMask",Reason="Помогает сблизиться для Райкири и пережить размен."}},
 }
 return {
- Items=items, Picks=picks, Slots=6, FullRefundSeconds=10,
+ Items=items, Picks=picks, ThrowOrder=throwOrder, StackLimit=8, ThrowInterval=1.25, Slots=6, FullRefundSeconds=10,
  Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask",
-  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi"},
+  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi",table.unpack(throwOrder)},
 }
 </ProtectedString>
 						<string name="ScriptGuid">{14AF4A8E-70AB-46A9-9273-FEBEB7895246}</string>
@@ -33792,7 +33887,7 @@ export type Configuration = {
  read DefenseScale: number,
 }
 export type Item = Catalog.Item
-export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Owned: { [string]: boolean }, RefundUntil: {[string]: number} }
+export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Charges: {[string]: {number}}, ReadyAt: {[string]: number}, NextThrow: number, Owned: { [string]: boolean }, RefundUntil: {[string]: number} }
 export type Stats = { MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number }
 local Module = {}
 function Module.configure(Config: Configuration, items: { [string]: Item })
@@ -33803,7 +33898,7 @@ function Rules.validAmount(amount: number): boolean
  return amount == amount and amount &gt;= 0 and amount &lt;= Config.MaxGrant and amount % 1 == 0
 end
 function Rules.new(): Profile
- return { Level = Config.StartingLevel, CurrentXP = 0, SkillPoints = 0, Learned = {}, TotalKills = 0, TotalDeaths = 0, TotalMinionKills = 0, Assists = 0, Owned = {}, RefundUntil = {} }
+ return { Level = Config.StartingLevel, CurrentXP = 0, SkillPoints = 0, Learned = {}, TotalKills = 0, TotalDeaths = 0, TotalMinionKills = 0, Assists = 0, Charges = {}, ReadyAt = {}, NextThrow = 0, Owned = {}, RefundUntil = {} }
 end
 function Rules.required(level: number): number
  return if level &gt;= Config.MaxLevel then 0 else Config.XPBase + (level - 1) * Config.XPPerLevel
@@ -33869,13 +33964,14 @@ function Rules.purchaseCost(owned: {[string]: boolean}, id: string): number
 end
 function Rules.hasRoom(owned: {[string]: boolean}, id: string): boolean
  local item = items[id]
- if not item.Permanent then return true end
+ if item.Throw and owned[id] then return true end
+ if not item.Permanent and not item.Throw then return true end
  for _, component in item.Recipe or {} do
   if owned[component] then return true end
  end
  local count = 0
  for key, present in owned do
-  if present and items[key] and items[key].Permanent then count += 1 end
+  if present and items[key] and (items[key].Permanent or items[key].Throw) then count += 1 end
  end
  return count &lt; Catalog.Slots
 end
@@ -33893,6 +33989,28 @@ function Rules.recordPurchase(profile: Profile, id: string, now: number)
  Rules.equip(profile.Owned, id)
  profile.RefundUntil[id] = deadline
 end
+-- Keep one receipt per charge. Sell the newest and throw the oldest.
+function Rules.addCharge(profile: Profile, id: string, now: number)
+ local stack = profile.Charges[id] or {}
+ assert(items[id].Throw and #stack &lt; Catalog.StackLimit and Rules.hasRoom(profile.Owned,id))
+ table.insert(stack,now + Catalog.FullRefundSeconds)
+ profile.Charges[id] = stack
+ profile.Owned[id] = true
+end
+function Rules.removeCharge(profile: Profile, id: string, index: number)
+ local stack=assert(profile.Charges[id])
+ table.remove(stack,index)
+ if #stack==0 then profile.Charges[id]=nil;profile.Owned[id]=nil end
+end
+function Rules.consumeThrow(profile: Profile, id: string, now: number): boolean
+ local spec = items[id] and items[id].Throw
+ local stack = profile.Charges[id]
+ if not spec or not stack or #stack==0 or now &lt; profile.NextThrow or now &lt; (profile.ReadyAt[id] or 0) then return false end
+ Rules.removeCharge(profile,id,1)
+ profile.NextThrow = now + Catalog.ThrowInterval
+ profile.ReadyAt[id] = now + spec.Cooldown
+ return true
+end
 function Rules.saleValue(id: string, deadline: number?, now: number): number
  local cost = items[id].Cost
  return if deadline and now &lt; deadline then cost else math.floor(cost / 2)
@@ -33900,6 +34018,7 @@ end
 function Rules.purchaseReason(profile: Profile, gold: number, id: string, health: number, maximum: number): string?
  local item = items[id]
  if not item then return "UnknownItem" end
+ if item.Throw and profile.Charges[id] and #profile.Charges[id] &gt;= Catalog.StackLimit then return "StackFull" end
  if item.Permanent and profile.Owned[id] then return "Purchased" end
  if item.Heal and health &gt;= maximum then return "FullHealth" end
  if not Rules.hasRoom(profile.Owned, id) then return "InventoryFull" end
@@ -34148,7 +34267,71 @@ return Rules
 						<UniqueId name="UniqueId">40a14d68f398799f0b19ede5000004ca</UniqueId>
 					</Properties>
 				</Item>
-			</Item>
+			<Item class="ModuleScript" referent="RBX29403BBC46B80AF41068D2E410F968B6"><Properties><string name="Name">ThrownToolModel</string><ProtectedString name="Source">--!strict
+local Art = {}
+local steel = Color3.fromRGB(169,191,203)
+local edge = Color3.fromRGB(225,237,235)
+local wrap = Color3.fromRGB(70,64,60)
+
+function Art.make(id: string): Model
+ local model = Instance.new("Model")
+ model.Name = id
+ local function piece(name: string, size: Vector3, pose: CFrame, color: Color3, wedge: boolean?)
+  local part: BasePart = if wedge then Instance.new("WedgePart") else Instance.new("Part")
+  part.Name = name
+  part.Anchored = true
+  part.CanQuery = false
+  part.CanTouch = false
+  part.CanCollide = false
+  part.CastShadow = false
+  part.Material = Enum.Material.Metal
+  part.Color = color
+  part.Size = size
+  part.CFrame = pose
+  part.Parent = model
+  return part
+ end
+ if id=="ThrowShuriken" then
+  for i=0,3 do
+   local angle = CFrame.Angles(0,i*math.pi/2,0)
+   piece("Blade",Vector3.new(.13,.44,.92),angle*CFrame.new(.16,0,-.56)*CFrame.Angles(0,0,math.pi/2),if i%2==0 then edge else steel,true)
+   piece("Hub",Vector3.new(.49,.12,.16),angle*CFrame.new(0,0,-.22),steel)
+  end
+ elseif id=="ThrowSenbon" then
+  piece("Needle",Vector3.new(.08,.08,1.9),CFrame.identity,edge)
+  piece("Thread",Vector3.new(.13,.14,.34),CFrame.new(0,0,.75),Color3.fromRGB(100,166,162))
+ else
+  for _,side in {-1,1} do
+   piece("Blade",Vector3.new(.15,.27,1.12),CFrame.new(side*.13,0,-.4)*CFrame.Angles(0,0,side*math.pi/2),if side==1 then edge else steel,true)
+  end
+  piece("Grip",Vector3.new(.19,.19,.63),CFrame.new(0,0,.42),wrap)
+  for i=0,7 do
+   local angle = i*math.pi/4
+   piece("Ring",Vector3.new(.17,.1,.08),CFrame.new(.19*math.sin(angle),0,.93+.19*math.cos(angle))*CFrame.Angles(0,angle,0),steel)
+  end
+  if id=="ThrowTag" then
+   local paper = CFrame.new(.31,0,.54)*CFrame.Angles(0,-.48,0)
+   piece("Seal",Vector3.new(.44,.08,.78),paper,Color3.fromRGB(243,207,150))
+   for i=-1,1 do piece("Ink",Vector3.new(.25,.035,.072),paper*CFrame.new(0,.055,i*.19),Color3.fromRGB(144,42,36)) end
+  end
+ end
+ model.WorldPivot=CFrame.identity
+ return model
+end
+return Art
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX5C8DB618034D81F55BCE4B63D2A0A0B5"><Properties><string name="Name">ThrowContact</string><ProtectedString name="Source">--!strict
+-- First time two moving spheres touch during their common flight interval.
+-- The caller supplies squared speed, position·velocity and squared separation minus radius².
+return function(speedSquared: number, radialSpeed: number, separation: number, duration: number): number?
+ if duration&lt;0 then return nil end
+ if separation&lt;=0 then return 0 end
+ if speedSquared&lt;=0 or radialSpeed&gt;=0 then return nil end
+ local discriminant=radialSpeed*radialSpeed-speedSquared*separation
+ if discriminant&lt;0 then return nil end
+ local time=separation/(-radialSpeed+math.sqrt(discriminant))
+ return if time&lt;=duration then time else nil
+end
+</ProtectedString></Properties></Item></Item>
 			<Item class="ModuleScript" referent="237">
 				<Properties>
 					<Content name="LinkedSource"><null /></Content>
@@ -36799,6 +36982,11 @@ local function canAttack(fighter: Fighters.Fighter): boolean
 		and Hitboxes.IsFiniteCFrame(fighter.root.CFrame)
 end
 
+function CombatService.CanThrow(character: Model): boolean
+ local fighter = Fighters.GetOrCreate(character)
+ return fighter ~= nil and canAttack(fighter)
+end
+
 local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number
@@ -37112,7 +37300,7 @@ function DamageService.SetAshDisarm(model: Model, inside: boolean)
 	ashClouds[model]=if count&gt;0 then count else nil
 end
 function DamageService.CanUseBasicAttack(model: Model): boolean
-	return not model:GetAttribute("SoulHeld") and not ashClouds[model]
+	return not model:GetAttribute("SoulHeld") and not ashClouds[model] and ((model:GetAttribute("SenbonUntil") or 0) :: number)&lt;=workspace:GetServerTimeNow()
 end
 function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?): number
 	if kind=="Attack" and not DamageService.CanUseBasicAttack(attacker) then return 0 end
@@ -38333,8 +38521,14 @@ function Progression.Publish(player: Player)
  folder:SetAttribute("XPToNextLevel", Rules.required(data.Level)); folder:SetAttribute("Gold", Economy.GetGold(player))
  for id in Items.Items do
   folder:SetAttribute("Own_" .. id, data.Owned[id] == true)
-  folder:SetAttribute("RefundUntil_" .. id, data.RefundUntil[id])
+  local stack = data.Charges[id]
+  if Items.Items[id].Throw then
+   folder:SetAttribute("Count_"..id, if stack then #stack else 0)
+   folder:SetAttribute("Ready_"..id, data.ReadyAt[id])
+  end
+  folder:SetAttribute("RefundUntil_" .. id, if stack then stack[#stack] else data.RefundUntil[id])
  end
+ folder:SetAttribute("NextThrow",data.NextThrow)
  folder:SetAttribute("Revision", ((folder:GetAttribute("Revision") or 0) :: number) + 1)
 end
 function Progression.ResetPlayer(player: Player)
@@ -38651,13 +38845,14 @@ local function trade(player: Player, ...: any): (boolean, string)
   if not humanoid then return false, reason or "Unavailable" end
   local profile = Progression.Get(player); if not profile then return false, "Unavailable" end
   if selling then
-   if not Items.Items[itemId].Permanent or not profile.Owned[itemId] then return false, "NotOwned" end
-   local refund = Rules.saleValue(itemId, profile.RefundUntil[itemId], now)
+   local stack = profile.Charges[itemId]
+   if not profile.Owned[itemId] and (not stack or #stack==0) then return false, "NotOwned" end
+   local refund = Rules.saleValue(itemId, if stack then stack[#stack] else profile.RefundUntil[itemId], now)
    if refund ~= quote then return false, "PriceChanged" end
    if Economy.GetGold(player) + refund &gt; Config.MaxGold then return false, "WalletFull" end
-   Progression.Unequip(player, itemId)
+   if stack then Rules.removeCharge(profile,itemId,#stack) else Progression.Unequip(player, itemId) end
    assert(Economy.AddGold(player, refund, "Sale:" .. itemId) == refund)
-   Stats.RecalculateStats(player)
+   if not stack then Stats.RecalculateStats(player) end
    return true, "Sold"
   end
   reason = Rules.purchaseReason(profile, Economy.GetGold(player), itemId, humanoid.Health, humanoid.MaxHealth)
@@ -38667,6 +38862,9 @@ local function trade(player: Player, ...: any): (boolean, string)
   if item.Permanent then
    assert(Progression.Equip(player, itemId), "Validated equipment transaction failed")
    Stats.RecalculateStats(player)
+  elseif item.Throw then
+   Rules.addCharge(profile,itemId,now)
+   Progression.Publish(player)
   elseif item.Heal then
    humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + item.Heal)
   end
@@ -38690,6 +38888,7 @@ function Shop.HandleRequest(player: Player, ...: any): (boolean, string)
 end
 function Shop.Start(arena: Folder)
  if started then return end; started = true
+ require(script.Parent.ThrownToolService).Start()
  remote = Instance.new("RemoteEvent"); remote.Name = "ItemShop"; remote.Parent = ReplicatedStorage
  local locations = arena:FindFirstChild("Shops"); assert(locations, "Map.Shops missing")
  for _, part in locations:GetChildren() do
@@ -65726,7 +65925,208 @@ return Waves
 </string>
           </Properties>
         </Item>
-        </Item>
+        <Item class="ModuleScript" referent="RBXDA805177C6A73038A27B9C4FEACB2F20"><Properties><string name="Name">ThrownToolService</string><ProtectedString name="Source">--!strict
+local Storage=game:GetService("ReplicatedStorage")
+local Players=game:GetService("Players")
+local Run=game:GetService("RunService")
+local Debris=game:GetService("Debris")
+local Tween=game:GetService("TweenService")
+local Shared=Storage.Shared
+local Items=require(Shared.Config.ItemConfig)
+local Rules=require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig),Items.Items)
+local contact=require(Shared.Game.ThrowContact)
+local Art=require(Shared.Game.ThrownToolModel)
+local Progress=require(script.Parent.HeroProgressionService)
+local Damage=require(script.Parent.DamageService)
+local Combat=require(script.Parent.CombatService)
+local Teams=require(script.Parent.TeamService)
+local Limiter=require(script.Parent.RequestLimiter)
+
+type Flight={id: string, owner: Model, team: string, round: number, realm: any, start: Vector3, velocity: Vector3,
+ born: number, last: number, finish: number, radius: number, damage: number, model: Model, removed: boolean}
+type Event={time: number, shot: Flight, other: Flight?, target: Humanoid?, point: Vector3}
+local Service={}
+local flights: {Flight}={}
+local traffic: {[Player]: Limiter.Bucket}={}
+local folder: Folder
+local function at(shot: Flight,t: number): Vector3
+ return shot.start+shot.velocity*(t-shot.born)
+end
+local function mark(point: Vector3,blast: boolean)
+ local flash=Instance.new("Part")
+ flash.Name=if blast then "TagBurst" else "ToolClash"
+ flash.Shape=Enum.PartType.Ball
+ flash.Anchored=true
+ flash.CanCollide=false
+ flash.CanQuery=false
+ flash.CanTouch=false
+ flash.CastShadow=false
+ flash.Material=Enum.Material.Neon
+ flash.Color=if blast then Color3.fromRGB(255,137,57) else Color3.fromRGB(255,235,165)
+ flash.Size=Vector3.one*.35
+ flash.Position=point
+ flash.Parent=folder
+ local sparks=Instance.new("Sparkles")
+ sparks.SparkleColor=flash.Color
+ sparks.Parent=flash
+ local duration=if blast then .28 else .16
+ Tween:Create(flash,TweenInfo.new(duration),{Size=Vector3.one*(if blast then 16 else 2.4),Transparency=1}):Play()
+ Debris:AddItem(flash,duration)
+end
+local function victim(part: Instance): (Model?,Humanoid?)
+ local node: Instance?=part
+ while node and node~=workspace do
+  if node:IsA("Model") then
+   local hp=node:FindFirstChildOfClass("Humanoid")
+   if hp then return node,hp end
+  end
+  node=node.Parent
+ end
+ return nil,nil
+end
+local function isUnit(m: Model): boolean
+ local kind=m:GetAttribute("EntityKind")
+ return kind~="Base" and kind~="Tower" and kind~="Structure"
+end
+local function impact(shot: Flight,point: Vector3,hp: Humanoid?)
+ if shot.id=="ThrowTag" then
+  mark(point,true)
+  local seen: {[Humanoid]: boolean}={}
+  for _,part in workspace:GetPartBoundsInRadius(point,8) do
+   local m,h=victim(part)
+   if not m or not h or seen[h] or not isUnit(m) or not Damage.CanDamage(shot.owner,m) then continue end
+   seen[h]=true
+   local root=m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+   if not root or not root:IsA("BasePart") or (root.Position-point).Magnitude&gt;8 then continue end
+   local params=RaycastParams.new()
+   params.FilterDescendantsInstances={m,shot.owner,folder}
+   params.RespectCanCollide=true
+   local offset=root.Position-point
+   if offset.Magnitude&lt;.05 or not workspace:Raycast(point,offset,params) then Damage.Apply(shot.owner,h,shot.damage,"Tool") end
+  end
+  return
+ end
+ if not hp or not hp.Parent or not hp.Parent:IsA("Model") or not isUnit(hp.Parent) then return end
+ local target=hp.Parent
+ if Damage.Apply(shot.owner,hp,shot.damage,"Tool")&lt;=0 then return end
+ if shot.id=="ThrowSenbon" then
+  target:SetAttribute("SenbonUntil",workspace:GetServerTimeNow()+1.2)
+ elseif shot.id=="ThrowKunai" then
+  local life=target:GetAttribute("LifeId")
+  task.delay(1,function()
+   local match=Teams.GetState()
+   if match and match.roundId==shot.round and target:GetAttribute("LifeId")==life and hp.Parent==target and hp.Health&gt;0 then Damage.Apply(shot.owner,hp,14,"Tool") end
+  end)
+ end
+end
+local function surface(shot: Flight,t: number): Event?
+ local start=at(shot,shot.last)
+ local delta=at(shot,t)-start
+ if delta.Magnitude&lt;=.0001 then return nil end
+ local ignore: {Instance}={shot.owner,folder}
+ local params=RaycastParams.new()
+ while true do
+  params.FilterDescendantsInstances=ignore
+  local hit=workspace:Spherecast(start,.45,delta,params)
+  if not hit then break end
+  local model,hp=victim(hit.Instance)
+  if model and (not Teams.IsEnemy(shot.owner,model) or model:GetAttribute("ObitoRealm")~=shot.realm or model:GetAttribute("ObitoPhase")) then
+   table.insert(ignore,model)
+  elseif not model and not hit.Instance.CanCollide then
+   table.insert(ignore,hit.Instance)
+  else
+   local time=shot.last+hit.Distance/shot.velocity.Magnitude
+   return {shot=shot,time=time,point=at(shot,time),target=hp}
+  end
+ end
+ return nil
+end
+local function remove(shot: Flight)
+ shot.removed=true
+ shot.model:Destroy()
+end
+local function step()
+ if #flights==0 then return end
+ local now=workspace:GetServerTimeNow()
+ local match=Teams.GetState()
+ local events: {Event}={}
+ for index,shot in flights do
+  if not match or match.phase~="InProgress" or match.roundId~=shot.round or not shot.owner:IsDescendantOf(workspace) or shot.owner:GetAttribute("ObitoRealm")~=shot.realm then
+   remove(shot)
+   continue
+  end
+  local t=math.min(now,shot.finish)
+  local hit=surface(shot,t)
+  if hit then table.insert(events,hit) elseif now&gt;=shot.finish then table.insert(events,{shot=shot,time=t,point=at(shot,t)}) end
+  for j=1,index-1 do
+   local other=flights[j]
+   if other.removed or shot.team==other.team or shot.realm~=other.realm then continue end
+   local begin=math.max(shot.last,other.last)
+   local offset=at(shot,begin)-at(other,begin)
+   local speed=shot.velocity-other.velocity
+   local radius=shot.radius+other.radius
+   local dt=contact(speed:Dot(speed),offset:Dot(speed),offset:Dot(offset)-radius*radius,math.min(t,other.finish)-begin)
+   if dt then
+    local when=begin+dt
+    table.insert(events,{shot=shot,other=other,time=when,point=(at(shot,when)+at(other,when))*.5})
+   end
+  end
+ end
+ table.sort(events,function(a: Event,b: Event)
+  if a.time==b.time then return a.other~=nil and b.other==nil end
+  return a.time&lt;b.time
+ end)
+ for _,event in events do
+  if event.shot.removed or (event.other and event.other.removed) then continue end
+  remove(event.shot)
+  if event.other then remove(event.other);mark(event.point,false)
+  else impact(event.shot,event.point,event.target) end
+ end
+ for i=#flights,1,-1 do
+  local shot=flights[i]
+  if shot.removed then table.remove(flights,i);continue end
+  shot.last=now
+  local pos=at(shot,now)
+  local pose=CFrame.lookAt(pos,pos+shot.velocity)
+  if shot.id=="ThrowShuriken" then pose*=CFrame.Angles(0,(now-shot.born)*23,0) end
+  shot.model:PivotTo(pose)
+ end
+end
+function Service.Start()
+ folder=Instance.new("Folder")
+ folder.Name="ThrownTools"
+ folder.Parent=workspace
+ local remote=Instance.new("RemoteEvent")
+ remote.Name="ThrowTool"
+ remote.OnServerEvent:Connect(function(player,id,aim,round)
+  local now=workspace:GetServerTimeNow()
+  local bucket=traffic[player] or Limiter.new(6,4,now)
+  traffic[player]=bucket
+  if not Limiter.Consume(bucket,now) or typeof(id)~="string" or typeof(aim)~="Vector3" then return end
+  local item=Items.Items[id]
+  local spec=item and item.Throw
+  local match=Teams.GetState()
+  local owner=player.Character
+  local profile=Progress.Get(player)
+  if not spec or not owner or not profile or not match or match.phase~="InProgress" or match.roundId~=round or not Teams.IsParticipant(player) then return end
+  local root=owner:FindFirstChild("HumanoidRootPart")
+  if not root or not root:IsA("BasePart") or owner:GetAttribute("ObitoPhase") or owner:GetAttribute("RoundId")~=round then return end
+  local start=root.Position+Vector3.new(0,.8,0)
+  local delta=aim-start
+  if not (delta.Magnitude&gt;.01 and delta.Magnitude&lt;1e6) or not Combat.CanThrow(owner) then return end
+  if not Rules.consumeThrow(profile,id,now) then return end
+  Progress.Publish(player)
+  local model=Art.make(id)
+  model:PivotTo(CFrame.lookAt(start,start+delta.Unit))
+  model.Parent=folder
+  table.insert(flights,{id=id,owner=owner,team=tostring(owner:GetAttribute("TeamId")),realm=owner:GetAttribute("ObitoRealm"),round=round,start=start,velocity=delta.Unit*spec.Speed,born=now,last=now,finish=now+spec.Range/spec.Speed,radius=spec.ClashRadius,damage=spec.Damage,model=model,removed=false})
+ end)
+ remote.Parent=Storage
+ Players.PlayerRemoving:Connect(function(p) traffic[p]=nil end)
+ Run.Heartbeat:Connect(step)
+end
+return Service
+</ProtectedString></Properties></Item></Item>
 		</Item>
 		</Item>
 	<Item class="ServerStorage" referent="RBX056159D160AC4701B5E1756FC14469B3">
