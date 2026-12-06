@@ -99,7 +99,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
   end
   headY=2.25
  elseif hero=="Obito" then
-  local rig=costume:FindFirstChild("ObitoStoreRig")
+  local rig=costume:FindFirstChild("Obito3obtRig")
   if rig and rig:IsA("Model") then
    for _,item in rig:GetChildren() do
     if item:IsA("BasePart") then
@@ -147,7 +147,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  end
  -- Build and preload a replacement off-screen, then swap in one non-yielding step.
  task.spawn(function()
-  if hero=="Obito" then require(script.Parent.ObitoStoreVisual).fit(copy) end
+  if hero=="Obito" then require(script.Parent.ObitoRigVisual).fit(copy) end
   if hero=="Madara" then require(script.Parent.MadaraSurface).fit(copy) end
   local ready=pcall(function() game:GetService("ContentProvider"):PreloadAsync({copy}) end)
   if not ready or portrait.generation~=generation or not portrait.viewport.Parent or not source.Parent

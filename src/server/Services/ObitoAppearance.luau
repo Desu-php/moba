@@ -1,6 +1,6 @@
 --!strict
-local template = script.Parent:WaitForChild("ObitoStoreRig") :: Model
-local VERSION = "Obito-War-11116656740-1"
+local template = script.Parent:WaitForChild("Obito3obtRig") :: Model
+local VERSION = "Obito-3obt-1"
 local Appearance = {}
 
 function Appearance.Apply(model: Model)

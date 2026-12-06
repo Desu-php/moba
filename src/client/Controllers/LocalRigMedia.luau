@@ -27,17 +27,36 @@ local function readTexture(folder: Instance): Content
 	return texture
 end
 
-local function readMesh(folder: Instance, texture: Content): MeshPart
+local function readMesh(folder: Instance, texture: Content, skinBones: {string}?): MeshPart
 	local b = readAsset(folder)
 	local vertexCount, triangleCount = buffer.readu16(b, 0), buffer.readu16(b, 2)
 	local mesh = assert(Assets:CreateEditableMesh())
 	local vertices: {number}, normals: {number}, uvs: {number} = {}, {}, {}
+	local meshBones: {[string]: number} = {}
 	local offset = 4
 	for i = 1, vertexCount do
 		vertices[i] = mesh:AddVertex(Vector3.new(buffer.readi16(b,offset),buffer.readi16(b,offset+2),buffer.readi16(b,offset+4))/4096)
 		normals[i] = mesh:AddNormal(Vector3.new(buffer.readi16(b,offset+6),buffer.readi16(b,offset+8),buffer.readi16(b,offset+10))/32767)
 		uvs[i] = mesh:AddUV(Vector2.new(buffer.readu16(b,offset+12),buffer.readu16(b,offset+14))/65535)
 		offset += 16
+		if skinBones then
+			local ids, weights = {}, {}
+			for influence = 0, 3 do
+				local weight = buffer.readu8(b, offset + 4 + influence)
+				if weight == 0 then continue end
+				local name = skinBones[buffer.readu8(b, offset + influence) + 1]
+				local id = meshBones[name]
+				if not id then
+					id = mesh:AddBone({Name = folder.Name .. "_" .. name, CFrame = CFrame.identity, Virtual = false})
+					meshBones[name] = id
+				end
+				table.insert(ids, id)
+				table.insert(weights, weight / 255)
+			end
+			mesh:SetVertexBones(vertices[i], ids)
+			mesh:SetVertexBoneWeights(vertices[i], weights)
+			offset += 8
+		end
 	end
 	for _ = 1, triangleCount do
 		local a,b1,c = buffer.readu16(b,offset)+1,buffer.readu16(b,offset+2)+1,buffer.readu16(b,offset+4)+1
@@ -51,6 +70,12 @@ local function readMesh(folder: Instance, texture: Content): MeshPart
 	local part = Assets:CreateMeshPartAsync(geometry, {CollisionFidelity = Enum.CollisionFidelity.Box})
 	part.Name = "StoreSurface"
 	part.TextureContent = texture
+	for name in meshBones do
+		local bone = Instance.new("Bone")
+		bone.Name = folder.Name .. "_" .. name
+		bone:SetAttribute("Driver", name)
+		bone.Parent = part
+	end
 	part.Color = Color3.new(1,1,1)
 	part.Material = if folder.Name == "WarHair" then Enum.Material.Fabric else Enum.Material.SmoothPlastic
 	part.CanCollide,part.CanTouch,part.CanQuery,part.Massless = false,false,false,true

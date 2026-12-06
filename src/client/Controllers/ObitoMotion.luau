@@ -1,7 +1,7 @@
 --!strict
 local Players=game:GetService("Players")
 local Pose=require(game.ReplicatedStorage.Shared.Combat.ObitoPose)
-local Retarget=require(script.Parent.ObitoStoreMotion)
+local Retarget=require(script.Parent.ObitoRigMotion)
 local Wood=require(script.Parent.ObitoWoodVisual)
 local Motion={}
 local warmed=false
@@ -43,7 +43,7 @@ local function animate(model: Model, owner: boolean, now: number)
 	local name,time,loop=clipFor(model,root,hp,now)
 	local clip,bytes=Pose.clip(name)
 	local frame=(if loop then time%clip.length else math.clamp(time,0,clip.length))/clip.length*(clip.frames-1)
-	local rig=folder:FindFirstChild("ObitoStoreRig")
+	local rig=folder:FindFirstChild("Obito3obtRig")
 	if rig and rig:IsA("Model") then
 		Retarget.apply(rig,bytes,frame,clip.frames,owner and model:GetAttribute("ObitoPhase")==true)
 	end

@@ -1,25 +1,11 @@
 --!strict
-local Visual = require(script.Parent.ObitoStoreVisual)
+local Visual = require(script.Parent.ObitoRigVisual)
 local Pose = require(game.ReplicatedStorage.Shared.Combat.ObitoPose)
 
--- Obito2 has a T-shaped bind pose. The Store rig has its arms at its sides.
-local rightArm = CFrame.Angles(0, 0, math.pi / 2)
-local leftArm = rightArm:Inverse()
-local bones: {[string]: number} = {
-	LowerTorso = 0, UpperTorso = 1, Head = 29,
-	RightUpperArm = 3, RightLowerArm = 28, RightHand = 4,
-	LeftUpperArm = 6, LeftLowerArm = 7, LeftHand = 8,
-	RightUpperLeg = 10, RightLowerLeg = 11, RightFoot = 12,
-	LeftUpperLeg = 14, LeftLowerLeg = 15, LeftFoot = 16,
-}
-local armBind: {[string]: CFrame} = {
-	RightUpperArm = rightArm, RightLowerArm = rightArm, RightHand = rightArm,
-	LeftUpperArm = leftArm, LeftLowerArm = leftArm, LeftHand = leftArm,
-}
 local hipPivot = Vector3.new(0, .49, 0)
 type Joint = { motor: Motor6D, bone: number, parent: string, child: string, pivot: CFrame, bind: CFrame }
-type Rig = { joints: {Joint}, visuals: {BasePart | Decal}, rotations: {[string]: CFrame} }
-local rigs: {[Model]: Rig} = setmetatable({}, {__mode = "k"}) :: any
+type Rig = { joints: {Joint}, visuals: {BasePart}, rotations: {[string]: CFrame}, skin: {Visual.Binding} }
+local rigs: {[Model]: Rig} = {}
 
 local function bind(rig: Model): Rig?
 	local joints, visuals = {}, {}
@@ -27,24 +13,24 @@ local function bind(rig: Model): Rig?
 		if item:IsA("Motor6D") then
 			local parent, child = item.Part0, item.Part1
 			if not parent or not child then continue end
-			local index = table.find(Pose.bones, bones[child.Name])
+			local track = child:FindFirstChild("ClipBone")
+			local basis = child:FindFirstChild("ClipBasis")
+			local index = if track and track:IsA("IntValue") then table.find(Pose.bones, track.Value) else nil
 			local rest = parent:GetAttribute("PortraitFrame")
 			if index and typeof(rest) == "CFrame" then
 				table.insert(joints, {motor = item, bone = index, parent = parent.Name, child = child.Name,
-					pivot = (rest * item.C0).Rotation, bind = armBind[child.Name] or CFrame.identity})
+					pivot = (rest * item.C0).Rotation, bind = if basis and basis:IsA("CFrameValue") then basis.Value else CFrame.identity})
 			end
-		elseif item:IsA("BasePart") or item:IsA("Decal") then
+		elseif item:IsA("BasePart") then
 			table.insert(visuals, item)
 		end
 	end
-	if #joints ~= 15 then return nil end
-	local state: Rig = {joints = joints, visuals = visuals, rotations = {}}
+	if #joints ~= #rig:GetChildren() - 1 then return nil end
+	local state: Rig = {joints = joints, visuals = visuals, rotations = {}, skin = {}}
 	rigs[rig] = state
+	rig.Destroying:Once(function() rigs[rig] = nil end)
 	task.defer(function()
-		Visual.fit(rig)
-		for _, item in rig:GetDescendants() do
-			if item:IsA("BasePart") and item.Name == "StoreSurface" then table.insert(visuals, item) end
-		end
+		state.visuals, state.skin = Visual.fit(rig)
 	end)
 	return state
 end
@@ -68,6 +54,7 @@ function Retarget.apply(rig: Model, bytes: buffer, frame: number, count: number,
 		joint.motor.Transform = if joint.child == "LowerTorso"
 			then CFrame.new((joint.pivot:VectorToObjectSpace(hip) :: Vector3)) * rotation else rotation
 	end
+	Visual.update(state.skin)
 	for _, item in state.visuals do
 		item.LocalTransparencyModifier = if phased then .42 else 0
 	end
