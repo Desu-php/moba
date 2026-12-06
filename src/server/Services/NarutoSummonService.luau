@@ -1,4 +1,5 @@
 --!strict
+local KunaiSlow=require(script.Parent.KunaiSlow)
 local Targeting = require(script.Parent.SummonTargeting)
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -204,7 +205,7 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		local stop = if target then math.max(2.75,record.reach + (record.root.Size.X + destination.Size.X) / 2) else (if record.form=="Kurama" then 18 else record.root.Size.X * 3)
 		if flat.Magnitude > 0.001 then record.root.CFrame = CFrame.lookAt(record.root.Position, record.root.Position + flat) end
 		if target and Navigation.CanStrike(model, target) and Damage.CanDamage(model, target) and distance.Magnitude <= stop + 0.01 and now >= record.nextHit and Targets.Visible(model, target, record.root.Position, destination.Position) then
-			record.nextHit = now + record.interval/(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1)
+			record.nextHit = now + record.interval/KunaiSlow.multiplier(model,now)/(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1)
 			record.lastStrike = now
 			model:SetAttribute("SummonSwingAt", now); model:SetAttribute("SummonSwingStep", 1)
             model:SetAttribute("SummonSwingSerial",((model:GetAttribute("SummonSwingSerial") or 0) :: number)+1)

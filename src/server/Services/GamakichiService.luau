@@ -1,4 +1,5 @@
 --!strict
+local KunaiSlow=require(script.Parent.KunaiSlow)
 local Targeting = require(script.Parent.SummonTargeting)
 -- Autonomous combat summon: local enemies, then vulnerable towers.
 local Players=game:GetService("Players")
@@ -202,7 +203,7 @@ function Service.Update(now: number,delta: number)
    end
   end
   if inRange and now>=r.nextHit and not r.hitAt then
-   r.nextHit=now+Domain.Policy.AttackInterval;r.hitAt=now+Domain.Policy.DamagePoint;r.target=target;r.model:SetAttribute("SummonSwingAt",now)
+   r.nextHit=now+Domain.Policy.AttackInterval/KunaiSlow.multiplier(r.model,now);r.hitAt=now+Domain.Policy.DamagePoint;r.target=target;r.model:SetAttribute("SummonSwingAt",now)
   end
   if r.hitAt or inRange then Navigation.Stop(r.model);face(distance)
   else

@@ -1,4 +1,5 @@
 --!strict
+local KunaiSlow=require(script.Parent.KunaiSlow)
 local Targeting = require(script.Parent.SummonTargeting)
 local snakeProfile = { acquire = 120, pursue = 132, siege = 120 }
 local Navigation=require(script.Parent.CloneNavigation)
@@ -216,7 +217,7 @@ function S.Update(now:number,dt:number)
    if delta.Magnitude>.01 then s.model:PivotTo(CFrame.lookAt(s.root.Position,s.root.Position+delta)) end
    local ray=RaycastParams.new();ray.FilterDescendantsInstances={s.model,s.owner,target};ray.RespectCanCollide=true
    if not controlled and delta.Magnitude<=230/16 and math.abs(tr.Position.Y-s.root.Position.Y)<5 and not workspace:Raycast(s.root.Position,tr.Position-s.root.Position,ray) and now>=s.attackAt then
-    s.attackAt=now+(if s.rank>=6 then 1.6 else 2);s.model:SetAttribute("AodaStrikeDistance",delta.Magnitude);s.model:SetAttribute("AodaStrikeAt",now)
+    s.attackAt=now+(if s.rank>=6 then 1.6 else 2)/KunaiSlow.multiplier(s.model,now);s.model:SetAttribute("AodaStrikeDistance",delta.Magnitude);s.model:SetAttribute("AodaStrikeAt",now)
     s.pendingBite={target=target,life=target:GetAttribute("LifeId"),impactAt=now+.22}
 
    end

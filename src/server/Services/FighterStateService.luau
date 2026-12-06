@@ -1,4 +1,5 @@
 --!strict
+local KunaiSlow=require(script.Parent.KunaiSlow)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,6 +39,7 @@ local function effectiveSpeed(model: Model,speed: number): number
  if ((model:GetAttribute("MadaraPollenUntil") or 0) :: number)>now then speed*=.5
  elseif ((model:GetAttribute("MadaraRootsUntil") or 0) :: number)>now then speed*=.7 end
  local mini=model:GetAttribute("MiniRasenshurikenSlowUntil");if typeof(mini)=="number" and mini>Workspace:GetServerTimeNow() then speed*=.6 end
+ speed*=KunaiSlow.multiplier(model,Workspace:GetServerTimeNow())
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
  if ((model:GetAttribute("ObitoWoodSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then speed*=.7 end
  local chibaku=model:GetAttribute("ChibakuSlowUntil");if typeof(chibaku)=="number" and chibaku>Workspace:GetServerTimeNow() then speed*=.6 end

@@ -1,4 +1,5 @@
 --!strict
+local KunaiSlow=require(script.Parent.KunaiSlow)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.JungleConfig)
 local MapConfig = require(Shared.Config.MapConfig)
@@ -108,7 +109,7 @@ function Jungle.Update(now: number)
 				else
 					humanoid:MoveTo(root.Position)
 					if now >= camp.nextAttack then
-						camp.nextAttack = now + Config.Stats.AttackCooldown
+						camp.nextAttack = now + Config.Stats.AttackCooldown/KunaiSlow.multiplier(model,now)
 						local victim = target:FindFirstChildOfClass("Humanoid")
 						if victim then Damage.ApplyAttack(model, victim, Config.Stats.Damage) end
 					end

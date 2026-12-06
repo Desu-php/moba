@@ -1,4 +1,5 @@
 --!strict
+local KunaiSlow=require(script.Parent.KunaiSlow)
 local Targeting = require(script.Parent.SummonTargeting)
 local Targets = require(script.Parent.AbilityTargetService)
 local Shared=game.ReplicatedStorage.Shared
@@ -284,7 +285,7 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			local stop=reach+(if tower then math.min(part.Size.X,part.Size.Z)*.5 else 0)
 			local moving=distance>stop or not visible
 			if bird and moving and not pet.flight then
-				groundStep(pet,part.Position,height,speed*dt,params)
+				groundStep(pet,part.Position,height,speed*KunaiSlow.multiplier(model,now)*dt,params)
 			elseif walker and not pet.release and ((model:GetAttribute("NagatoMouthUntil") or 0) :: number)<=now and moving and Navigation.Settle(model,source,dt) then
 				local before=root.Position
 				if Navigation.Step(model,source,chosen,part,stop,now,dt,speed) then
@@ -296,7 +297,7 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 				if direction.Magnitude>.1 then root.CFrame=CFrame.lookAt(root.Position,root.Position+direction) end
 			end
 			if attack>0 and distance<=reach+(if tower then math.min(part.Size.X,part.Size.Z)*.5 else 0) and now>=nextAttack and visible then
-				nextAttack=now+(if kind=="RinneStatue" then 2 else 1)
+				nextAttack=now+(if kind=="RinneStatue" then 2 else 1)/KunaiSlow.multiplier(model,now)
 				model:SetAttribute("NagatoStrikeAt",now)
 				local victim=chosen:FindFirstChildOfClass("Humanoid")
 				if victim then Damage.Apply(model,victim,attack,"Attack") end

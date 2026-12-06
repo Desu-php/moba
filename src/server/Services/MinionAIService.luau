@@ -1,4 +1,5 @@
 --!strict
+local KunaiSlow=require(script.Parent.KunaiSlow)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Players = game:GetService("Players")
 local Config = require(Shared.Config.MinionConfig)
@@ -464,7 +465,7 @@ function AI.Update(now: number)
 						if not Pacing.claimTowerAttack(slots[npc.kind], towerSlots[npc.kind], now, base.AttackCooldown) then continue end
 						damage = base.Damage
 					end
-					npc.nextAttack = now + npc.stats.AttackCooldown
+					npc.nextAttack = now + npc.stats.AttackCooldown/KunaiSlow.multiplier(model,now)
 					-- Presentation timestamp only; the existing server damage/cooldown stays authoritative.
 					model:SetAttribute("MinionAttackAt", now)
 					local humanoid = target:FindFirstChildOfClass("Humanoid")

@@ -138,6 +138,10 @@ check("crossed paths at different times miss", contact(2,-6,20,10)==nil)
 check("earlier wall or expiry beats clash", contact(40000,-2000,99,.04)==nil)
 check("overlapping stationary tools clash", contact(0,0,-1,.1)==0)
 check("disjoint lifetimes never clash", contact(0,0,-1,-.01)==nil)
+check("Naruto Legend shop prices",Items.Items.ThrowShuriken.Cost==20 and Items.Items.ThrowKunai.Cost==25 and Items.Items.ThrowTag.Cost==450)
+local blast=Items.KunaiBlast
+local tag=assert(Items.Items.ThrowTag.Throw)
+check("sman explosion and AIae slow",tag.Cooldown==6 and tag.Damage==100 and blast.Radius==18.75 and blast.SpeedMultiplier==.7 and blast.Duration==4 and blast.AuraLife==.6)
 local pouch=Rules.new()
 for _,id in Items.ThrowOrder do
  for index=1,Items.StackLimit do

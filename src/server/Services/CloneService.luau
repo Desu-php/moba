@@ -1,4 +1,5 @@
 --!strict
+local KunaiSlow=require(script.Parent.KunaiSlow)
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.AbilityConfig).Clones
@@ -82,7 +83,7 @@ function CloneService.Update(now: number)
 		if delta.Magnitude <= Config.Range then
 			model:SetAttribute("SummonMoving", false)
 			if now >= record.nextHit and Targets.Visible(record.character, targetModel, record.root.Position, targetRoot.Position) then
-				record.nextHit = now + Config.Interval; record.hits += 1
+				record.nextHit = now + Config.Interval/KunaiSlow.multiplier(model,now); record.hits += 1
 				model:SetAttribute("SummonSwingAt", now); model:SetAttribute("SummonSwingStep", (record.hits - 1) % 2 + 1)
 				local stats = Stats.GetForModel(record.character)
 				Damage.Apply(record.character, target, Config.Damage * (if stats then stats.AttackDamageMultiplier else 1))
@@ -90,7 +91,7 @@ function CloneService.Update(now: number)
 		else
 			model:SetAttribute("SummonMoving", true)
 			if horizontal.Magnitude < 0.001 then continue end
-			local step = horizontal.Unit * math.min(horizontal.Magnitude - Config.Range * 0.8, Config.Speed * Config.UpdateInterval)
+			local step = horizontal.Unit * math.min(horizontal.Magnitude - Config.Range * 0.8, Config.Speed * KunaiSlow.multiplier(model,now) * Config.UpdateInterval)
 			local ray = RaycastParams.new(); ray.FilterType = Enum.RaycastFilterType.Exclude
 			ray.FilterDescendantsInstances = { record.character, model.Parent :: Instance, targetModel }; ray.RespectCanCollide = true
 			local wall = workspace:Blockcast(record.root.CFrame, Vector3.new(2, 4, 2), step, ray)

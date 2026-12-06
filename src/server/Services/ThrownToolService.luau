@@ -6,6 +6,9 @@ local Debris=game:GetService("Debris")
 local Tween=game:GetService("TweenService")
 local Shared=Storage.Shared
 local Items=require(Shared.Config.ItemConfig)
+local blast=Items.KunaiBlast
+local Fighters=require(script.Parent.FighterStateService)
+local Stats=require(script.Parent.CharacterStatsService)
 local Rules=require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig),Items.Items)
 local contact=require(Shared.Game.ThrowContact)
 local Art=require(Shared.Game.ThrownToolModel)
@@ -43,7 +46,7 @@ local function mark(point: Vector3,blast: boolean)
  sparks.SparkleColor=flash.Color
  sparks.Parent=flash
  local duration=if blast then .28 else .16
- Tween:Create(flash,TweenInfo.new(duration),{Size=Vector3.one*(if blast then 16 else 2.4),Transparency=1}):Play()
+ Tween:Create(flash,TweenInfo.new(duration),{Size=Vector3.one*(if blast then Items.KunaiBlast.Radius*2 else 2.4),Transparency=1}):Play()
  Debris:AddItem(flash,duration)
 end
 local function victim(part: Instance): (Model?,Humanoid?)
@@ -61,22 +64,50 @@ local function isUnit(m: Model): boolean
  local kind=m:GetAttribute("EntityKind")
  return kind~="Base" and kind~="Tower" and kind~="Structure"
 end
+local function applySlow(model: Model)
+ local untilAt=workspace:GetServerTimeNow()+blast.Duration
+ model:SetAttribute("KunaiSlowUntil",untilAt)
+ Fighters.RefreshWalkSpeed(model)
+ task.delay(blast.Duration,function()
+  if model.Parent and model:GetAttribute("KunaiSlowUntil")==untilAt then
+   model:SetAttribute("KunaiSlowUntil",nil)
+   Fighters.RefreshWalkSpeed(model)
+  end
+ end)
+end
+local function explode(shot: Flight,point: Vector3)
+ mark(point,true)
+ local affected: {[Model]: boolean}={}
+ local stats=Stats.GetForModel(shot.owner)
+ local amount=shot.damage+(if stats then stats.Strength+stats.Agility+stats.Intelligence else 0)
+ local function pulse(initial: boolean)
+  local match=Teams.GetState()
+  if not match or match.roundId~=shot.round or match.phase~="InProgress" then return end
+  for _,part in workspace:GetPartBoundsInRadius(point,blast.Radius) do
+   local model,hp=victim(part)
+   if not model or not hp or affected[model] or not isUnit(model) or model:GetAttribute("ObitoRealm")~=shot.realm then continue end
+   local root=model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+   if not root or not root:IsA("BasePart") or (root.Position-point).Magnitude>blast.Radius then continue end
+   if not Damage.CanDamage(shot.owner,model) then continue end
+   affected[model]=true
+   if initial then Damage.Apply(shot.owner,hp,amount,"Tool") end
+   if hp.Health>0 then applySlow(model) end
+  end
+ end
+ pulse(true)
+ -- The map leaves its aura carrier at the explosion for 0.60 s. Late entrants only get the slow.
+ local expires=workspace:GetServerTimeNow()+blast.AuraLife
+ task.spawn(function()
+  while true do
+   task.wait(.1)
+   if workspace:GetServerTimeNow()>=expires then break end
+   pulse(false)
+  end
+ end)
+end
 local function impact(shot: Flight,point: Vector3,hp: Humanoid?)
  if shot.id=="ThrowTag" then
-  mark(point,true)
-  local seen: {[Humanoid]: boolean}={}
-  for _,part in workspace:GetPartBoundsInRadius(point,8) do
-   local m,h=victim(part)
-   if not m or not h or seen[h] or not isUnit(m) or not Damage.CanDamage(shot.owner,m) then continue end
-   seen[h]=true
-   local root=m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
-   if not root or not root:IsA("BasePart") or (root.Position-point).Magnitude>8 then continue end
-   local params=RaycastParams.new()
-   params.FilterDescendantsInstances={m,shot.owner,folder}
-   params.RespectCanCollide=true
-   local offset=root.Position-point
-   if offset.Magnitude<.05 or not workspace:Raycast(point,offset,params) then Damage.Apply(shot.owner,h,shot.damage,"Tool") end
-  end
+  explode(shot,point)
   return
  end
  if not hp or not hp.Parent or not hp.Parent:IsA("Model") or not isUnit(hp.Parent) then return end

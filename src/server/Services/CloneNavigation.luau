@@ -1,4 +1,5 @@
 --!strict
+local KunaiSlow=require(script.Parent.KunaiSlow)
 local Pathfinding = game:GetService("PathfindingService")
 local Policy = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Abilities.CloneNavigationPolicy)
 export type Agent = {
@@ -396,7 +397,7 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 	end
 	local direction = flat(aim - position)
 	if direction.Magnitude < 0.001 then return false end
-	local length = math.min(direction.Magnitude, speed * math.clamp(delta, 0, 0.1))
+	local length = math.min(direction.Magnitude, speed * KunaiSlow.multiplier(model,now) * math.clamp(delta, 0, 0.1))
 	local forward = direction.Unit
 	-- Look ahead beyond this frame's step. A short sidestep only at contact can
 	-- oscillate against a settled melee ring; steer toward a tangent beside its
