@@ -43,7 +43,7 @@ function BaseService.Start(map: Folder, roundId: number?)
 		local function update()
 			if currentRound ~= epoch or bases[definition.Id] ~= base then return end
 			model:SetAttribute("MaxHealth", humanoid.MaxHealth); model:SetAttribute("CurrentHealth", humanoid.Health)
-			label.Text = definition.Id .. " CORE  " .. math.ceil(humanoid.Health) .. "/" .. humanoid.MaxHealth .. "\n"
+			label.Text = (model:GetAttribute("StructureTitle") or definition.Id .. " CORE") .. "  " .. math.ceil(humanoid.Health) .. "/" .. humanoid.MaxHealth .. "\n"
 				.. (if model:GetAttribute("ProtectedByTowers") == true then "Защищена башнями" else "База уязвима")
 			fill.Size = UDim2.fromScale(math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1), 1)
 			if humanoid.Health <= 0 and not base.destroyed then

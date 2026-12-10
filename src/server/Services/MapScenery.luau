@@ -103,7 +103,6 @@ function MapScenery.Ensure(map: Folder)
 		text.BackgroundTransparency=.15;text.BorderSizePixel=0;text.Text=label;text.TextColor3=color
 		text.Font=Enum.Font.GothamBold;text.TextSize=16;text.TextWrapped=true;text.Parent=gui
 	end
-	sign("AllianceCampSign",Vector3.new(-368,5,-46),"ЛАГЕРЬ АЛЬЯНСА",Color3.fromRGB(164,211,247))
 	sign("WarFrontSign",Vector3.new(-45,5,-238),"ВЫЖЖЕННОЕ ПОЛЕ",Color3.fromRGB(230,204,150))
 	sign("DivineRootsSign",Vector3.new(369,5,46),"КОРНИ ДРЕВА",Color3.fromRGB(233,175,166))
 	for _,side in {-1,1} do

@@ -17,7 +17,13 @@ function MapBuilder.EnsureShops(map: Folder)
 		local hero = points:FindFirstChild("Hero"); assert(hero and hero:IsA("BasePart"))
 		local offset = Progression.ShopOffset
 		local shop = Instance.new("Part"); shop.Name = team.Id; shop.Size = Vector3.new(5, 3, 5); shop.Anchored = true
-		shop.Position = hero.Position + Vector3.new(offset.X, offset.Y, offset.Z)
+		if team.Id == "Blue" and hero:GetAttribute("FountainCenter") ~= nil then
+			shop.Position = Config.Origin + Config.Fortress.Shop
+			shop.Transparency = 1
+			shop.CanCollide, shop.CanQuery, shop.CanTouch = false, false, false
+		else
+			shop.Position = hero.Position + Vector3.new(offset.X, offset.Y, offset.Z)
+		end
 		shop.Color = Color3.fromRGB(226, 181, 68); shop.Material = Enum.Material.Metal
 		shop:SetAttribute("TeamId", team.Id); shop.Parent = shops
 		local prompt = Instance.new("ProximityPrompt"); prompt.Name = "ShopPrompt"; prompt.ActionText = "Магазин"
@@ -94,12 +100,34 @@ function MapBuilder.Build(): Folder
 		local humanoid = Instance.new("Humanoid"); humanoid.RequiresNeck = false; humanoid.BreakJointsOnDeath = false
 		humanoid.MaxHealth = Mode.BaseHealth; humanoid.Health = Mode.BaseHealth; humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 		humanoid.Parent = model
-		part(decorations, team.Id .. "Foundation", Vector3.new(23, 0.3, 23), layout.Base - Vector3.new(0, 2.85, 0), team.Color)
+		if team.Id == "Blue" then
+			local template = script.Parent:FindFirstChild("AllianceFortress")
+			assert(template and template:IsA("Model"), "Alliance fortress model missing")
+			local fortress = template:Clone()
+			fortress.WorldPivot = CFrame.identity
+			fortress:ScaleTo(Config.Fortress.Scale)
+			fortress:PivotTo(CFrame.new(Config.Origin) * Config.Fortress.Frame)
+			local headquarters = fortress:FindFirstChild("Headquarters")
+			assert(headquarters and headquarters:IsA("Model"))
+			headquarters.Parent = model
+			fortress.Parent = decorations
+			root.Transparency = 1
+			model:SetAttribute("StructureTitle", "Штаб Альянса")
+		else
+			part(decorations, team.Id .. "Foundation", Vector3.new(23, 0.3, 23), layout.Base - Vector3.new(0, 2.85, 0), team.Color)
+		end
 		local teamSpawns = folder(spawns, team.Id)
 		local spawn = Instance.new("SpawnLocation"); spawn.Name = "Hero"; spawn.Anchored = true
 		spawn.Size = Vector3.new(8, 1, 8); spawn.Position = Config.Origin + layout.Hero
 		local facing = Config.Origin + layout.Base
 		spawn.CFrame = CFrame.lookAt(spawn.Position, Vector3.new(facing.X, spawn.Position.Y, facing.Z))
+		if team.Id == "Blue" then
+			spawn.Size = Vector3.new(3, 0.5, 3)
+			spawn.Transparency = 1
+			spawn.CanCollide = false
+			spawn:SetAttribute("FountainCenter", Config.Origin + Config.Fortress.Spring)
+			spawn.CFrame = CFrame.lookAlong(spawn.Position, Config.Fortress.Frame.ZVector)
+		end
 		spawn.Color = team.Color; spawn.TeamColor = BrickColor.new(team.Color); spawn.Neutral = false
 		spawn.AllowTeamChangeOnTouch = false; spawn.Duration = 0; spawn.Parent = teamSpawns
 		for _, lane in Config.LaneOrder do

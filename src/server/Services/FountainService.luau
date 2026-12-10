@@ -39,8 +39,11 @@ function Fountain.Start(map: Folder)
 		assert(spawn and spawn:IsA("SpawnLocation"))
 		spawns[team.Id] = spawn
 		spawn:SetAttribute("FountainTeam", team.Id)
-		disk(spawn, "DefenseRadius", Config.AttackRadius * 2, 0, team.Color, 0.87)
-		local water = disk(spawn, "HealingPool", Config.SanctuaryRadius * 2, spawn.Size.Y / 2 + 0.08, Color3.fromRGB(90, 233, 221), 0.35)
+		local water: BasePart = spawn
+		if spawn:GetAttribute("FountainCenter") == nil then
+			disk(spawn, "DefenseRadius", Config.AttackRadius * 2, 0, team.Color, 0.87)
+			water = disk(spawn, "HealingPool", Config.SanctuaryRadius * 2, spawn.Size.Y / 2 + 0.08, Color3.fromRGB(90, 233, 221), 0.35)
+		end
 		local spray = Instance.new("ParticleEmitter")
 		spray.Color = ColorSequence.new(Color3.fromRGB(190, 255, 250))
 		spray.LightEmission = 0.8
@@ -52,7 +55,7 @@ function Fountain.Start(map: Folder)
 		spray.SpreadAngle = Vector2.new(16, 16)
 		local nozzle = Instance.new("Attachment")
 		nozzle.Parent = water
-		nozzle.WorldCFrame = CFrame.new(water.Position)
+		nozzle.WorldCFrame = CFrame.new(if water == spawn then Zone.Center(spawn) else water.Position)
 		spray.Parent = nozzle
 	end
 end
@@ -62,13 +65,14 @@ function Fountain.Update(now: number, shots: RemoteEvent)
 	if not state or state.phase ~= "InProgress" or now < nextTick then return end
 	nextTick = now + Config.Interval
 	for teamId, spawn in spawns do
+		local center = Zone.Center(spawn)
 		local base = Bases.Get(teamId)
 		if not base or not Damage.CanAct(base.model) then continue end
 		local target: Fighters.Fighter? = nil
 		local bestPriority, bestDistance = math.huge, math.huge
 		for model, fighter in Fighters.GetAll() do
 			local position = fighter.root.Position
-			if not Zone.Contains(spawn.Position, position, Config.AttackRadius) then continue end
+			if not Zone.Contains(center, position, Config.AttackRadius) then continue end
 			if Teams.GetId(model) == teamId then
 				if Zone.Protects(model) and Damage.CanAct(model) then
 					local hp = fighter.humanoid
@@ -81,7 +85,7 @@ function Fountain.Update(now: number, shots: RemoteEvent)
 				end
 			elseif Damage.CanDamage(base.model, model) then
 				local priority = if fighter.player then 0 else 1
-				local distance = (position - spawn.Position).Magnitude
+				local distance = (position - center).Magnitude
 				if priority < bestPriority or (priority == bestPriority and distance < bestDistance) then
 					target, bestPriority, bestDistance = fighter, priority, distance
 				end
@@ -90,7 +94,7 @@ function Fountain.Update(now: number, shots: RemoteEvent)
 		if target then
 			local destination = target.root.Position
 			if Damage.Apply(base.model, target.humanoid, target.humanoid.MaxHealth * Config.DamagePerShot, "Pure") > 0 then
-				shots:FireAllClients("FountainShot", base.model, spawn.Position + Vector3.yAxis * 4, destination, teamId, "", state.roundId)
+				shots:FireAllClients("FountainShot", base.model, center + Vector3.yAxis * 4, destination, teamId, "", state.roundId)
 			end
 		end
 	end

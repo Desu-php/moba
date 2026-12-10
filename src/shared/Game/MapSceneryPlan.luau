@@ -1,6 +1,6 @@
 --!strict
 -- War-inspired MOBA layout, not a literal reconstruction of canonical geography.
-local Plan = { Version = 4, PartBudget = 1400, Width = 820, Depth = 620, LaneWidth = 28 }
+local Plan = { Version = 5, PartBudget = 1400, Width = 820, Depth = 620, LaneWidth = 28 }
 export type Point = { number }
 export type Piece = {
 	name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number,
@@ -8,9 +8,9 @@ export type Piece = {
 	treeStyle: string?, treeHeight: number?,
 }
 Plan.Routes = {
-	Top = { {-330,-28}, {-300,-84}, {-276,-158}, {-230,-210}, {-156,-218}, {-86,-192}, {0,-204}, {86,-192}, {156,-218}, {230,-210}, {276,-158}, {300,-84}, {330,-28} },
-	Mid = { {-330,0}, {-268,0}, {-202,24}, {-124,30}, {-64,8}, {0,0}, {64,-8}, {124,-30}, {202,-24}, {268,0}, {330,0} },
-	Bottom = { {-330,28}, {-300,84}, {-276,158}, {-230,210}, {-156,218}, {-86,192}, {0,204}, {86,192}, {156,218}, {230,210}, {276,158}, {300,84}, {330,28} },
+	Top = { {-340,-17}, {-335,-45}, {-300,-84}, {-276,-158}, {-230,-210}, {-156,-218}, {-86,-192}, {0,-204}, {86,-192}, {156,-218}, {230,-210}, {276,-158}, {300,-84}, {330,-28} },
+	Mid = { {-339,0}, {-305,-5}, {-268,0}, {-202,24}, {-124,30}, {-64,8}, {0,0}, {64,-8}, {124,-30}, {202,-24}, {268,0}, {330,0} },
+	Bottom = { {-338,16}, {-326,40}, {-300,84}, {-276,158}, {-230,210}, {-156,218}, {-86,192}, {0,204}, {86,192}, {156,218}, {230,210}, {276,158}, {300,84}, {330,28} },
 } :: { [string]: { Point } }
 Plan.Paths = {
 	West = { {-156,-218}, {-164,-166}, {-160,-112}, {-144,-52}, {-124,30}, {-146,86}, {-160,144}, {-156,218} },
@@ -92,20 +92,6 @@ function Plan.Build(): { Piece }
 		end
 		for i=-8,8 do add("BridgeBoard"..z.."_"..i,i*2.4,1.35,z,.12,.04,32.8,"Ash",nil,nil,"Wood") end
 	end
-	-- Allied supply camp, command gates and cloth banners.
-	for side=-1,1,2 do
-		for i=0,2 do
-			local x=-380+i*18;local z=side*(90+i%2*34)
-			add("CampTent"..side..i,x,5,z,23,8,22,"Canvas",nil,nil,"Fabric",true)
-			add("CampRoof"..side..i,x,11,z,28,5,27,"Roof","Ball",nil,"Fabric")
-			add("CampDoor"..side..i,x+11.6,4.2,z,.2,6,7,"DarkRock")
-			add("Supplies"..side..i,x+15,3,z+15,5,4,5,"Bark",nil,nil,"WoodPlanks",true)
-		end
-		add("AllianceGatePost"..side,-392,12,side*23,5,22,5,"Bark",nil,nil,"Wood")
-		add("AllianceBanner"..side,-388.9,15,side*23,.3,12,5,"Alliance",nil,nil,"Fabric")
-		add("AllianceBannerPlate"..side,-388.6,17,side*23,.2,3,3,"Paper")
-	end
-	add("AllianceGateLintel",-392,25,0,8,4,55,"Roof",nil,nil,"Wood")
 	for i=0,6 do
 		local z=-126+i*42
 		add("EnemyWall"..i,390,6,z,12,10,29,"DarkRock",nil,i%2*8,"Rock")

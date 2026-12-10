@@ -25,9 +25,6 @@
       <Properties>
         <string name="Name">Arrival</string>
         <bool name="Anchored">true</bool>
-        <bool name="CanCollide">false</bool>
-        <int name="Duration">0</int>
-        <bool name="Neutral">true</bool>
         <CoordinateFrame name="CFrame">
           <X>-37</X>
           <Y>12.5</Y>
@@ -42,6 +39,9 @@
           <R21>0</R21>
           <R22>-1</R22>
         </CoordinateFrame>
+        <bool name="CanCollide">false</bool>
+        <int name="Duration">0</int>
+        <bool name="Neutral">true</bool>
         <Vector3 name="size">
           <X>5</X>
           <Y>1</Y>
@@ -101,7 +101,7 @@
             <token name="BottomSurface">0</token>
             <CoordinateFrame name="CFrame">
               <X>0</X>
-              <Y>-1.5</Y>
+              <Y>-1.95</Y>
               <Z>0</Z>
               <R00>0.0000001</R00>
               <R01>-1</R01>
@@ -161,7 +161,7 @@
             <token name="BottomSurface">0</token>
             <CoordinateFrame name="CFrame">
               <X>0</X>
-              <Y>0.03</Y>
+              <Y>0.29</Y>
               <Z>0</Z>
               <R00>0.0000001</R00>
               <R01>-1</R01>
@@ -191,7 +191,7 @@
             <token name="BottomSurface">0</token>
             <CoordinateFrame name="CFrame">
               <X>0</X>
-              <Y>0.025</Y>
+              <Y>0.14</Y>
               <Z>48</Z>
               <R00>1</R00>
               <R01>0</R01>
@@ -407,7 +407,7 @@
             <token name="BottomSurface">0</token>
             <CoordinateFrame name="CFrame">
               <X>-37</X>
-              <Y>11.72</Y>
+              <Y>11.95</Y>
               <Z>-46</Z>
               <R00>1</R00>
               <R01>0</R01>
@@ -647,7 +647,7 @@
             <token name="BottomSurface">0</token>
             <CoordinateFrame name="CFrame">
               <X>37</X>
-              <Y>11.72</Y>
+              <Y>11.95</Y>
               <Z>-46</Z>
               <R00>1</R00>
               <R01>0</R01>

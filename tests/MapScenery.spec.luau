@@ -19,7 +19,7 @@ for index,piece in first do
 	if string.sub(piece.name,1,10)=="BridgeDeck" then bridges+=1 end
 end
 assert(solid>20 and bridges==3)
-assert(names.AllianceGateLintel and names.EnemyGateRib and names.DivineTreeTrunk and names.CraterFloor0)
+assert(not names.AllianceGateLintel and names.EnemyGateRib and names.DivineTreeTrunk and names.CraterFloor0)
 assert(Plan.Width*Plan.Depth/(340*250)>5,"Map must have meaningful room for rotations")
 for _,route in Plan.Routes do
 	local length=0

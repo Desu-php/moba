@@ -8,6 +8,11 @@ function Zone.Contains(center: Vector3, position: Vector3, radius: number): bool
 	return math.abs(delta.Y) <= Config.Height and delta.X * delta.X + delta.Z * delta.Z <= radius * radius
 end
 
+function Zone.Center(spawn: BasePart): Vector3
+	local center = spawn:GetAttribute("FountainCenter")
+	return if typeof(center) == "Vector3" then center else spawn.Position
+end
+
 function Zone.Protects(model: Model): boolean
 	if model:GetAttribute("EntityKind") ~= "Hero" then return false end
 	local player = Players:GetPlayerFromCharacter(model)
@@ -15,7 +20,7 @@ function Zone.Protects(model: Model): boolean
 	local root = model:FindFirstChild("HumanoidRootPart")
 	return spawn ~= nil and spawn:GetAttribute("FountainTeam") == model:GetAttribute("TeamId")
 		and spawn:GetAttribute("FountainTeam") ~= nil and root ~= nil and root:IsA("BasePart")
-		and Zone.Contains(spawn.Position, root.Position, Config.SanctuaryRadius)
+		and Zone.Contains(Zone.Center(spawn), root.Position, Config.SanctuaryRadius)
 end
 
 return Zone
