@@ -489,7 +489,7 @@ function Service.Start()
  Damage.RegisterIncoming("Sasuke",function(target:Model,amount:number,kind:string?):number
   local p=Players:GetPlayerFromCharacter(target);local s=if p then sessions[p] else nil
   if not p or not s then return amount end
-  if s.nagashiUntil and s.nagashiUntil>clock() and kind~="Attack" and kind~="Pure" then amount*=.6 end
+  if s.nagashiUntil and s.nagashiUntil>clock() and Damage.IsMagical(kind) then amount*=.6 end
   if s.form==0 or s.form>=3 then return amount end
   local pool=Resource.Get(p);if not pool or pool.pool.mana<amount*.2 then off(s);return amount end
   pool.pool.mana-=amount*.2

@@ -86,7 +86,7 @@ function CloneService.Update(now: number)
 				record.nextHit = now + Config.Interval/KunaiSlow.multiplier(model,now); record.hits += 1
 				model:SetAttribute("SummonSwingAt", now); model:SetAttribute("SummonSwingStep", (record.hits - 1) % 2 + 1)
 				local stats = Stats.GetForModel(record.character)
-				Damage.Apply(record.character, target, Config.Damage * (if stats then stats.AttackDamageMultiplier else 1))
+				Damage.ApplyAttack(record.character, target, Config.Damage * (if stats then stats.AttackDamageMultiplier else 1))
 			end
 		else
 			model:SetAttribute("SummonMoving", true)

@@ -190,7 +190,7 @@ function S.Update(now:number,dt:number)
      if center then s.model:PivotTo(CFrame.new(center)*s.root.CFrame.Rotation) end
     end
     while not channel.allied and channel.ticks<5 and now+1e-5>=channel.next do
-     channel.next+=.5;channel.ticks+=1;local hp=target:FindFirstChildOfClass("Humanoid");if hp then Damage.Apply(s.model,hp,50) end
+     channel.next+=.5;channel.ticks+=1;local hp=target:FindFirstChildOfClass("Humanoid");if hp then Damage.Apply(s.model,hp,50,"Physical") end
     end
     if now>=channel.untilAt then release(s) end
    end

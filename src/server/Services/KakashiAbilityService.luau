@@ -21,7 +21,7 @@ local function combatant(model: Model): boolean
 end
 
 local function mitigated(target: Model, amount: number, kind: string?): number
-	if kind=="Attack" or kind=="Pure" or not combatant(target) then return amount end
+	if not Damage.IsMagical(kind) or not combatant(target) then return amount end
 	local factor = 1
 	for part, barrier in barriers do
 		if part.Parent and barrier.round==target:GetAttribute("RoundId") and barrier.expires>workspace:GetServerTimeNow() then

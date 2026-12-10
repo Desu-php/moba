@@ -93,6 +93,11 @@ end
 function DamageService.CanUseBasicAttack(model: Model): boolean
 	return not model:GetAttribute("SoulHeld") and not ashClouds[model] and ((model:GetAttribute("SenbonUntil") or 0) :: number)<=workspace:GetServerTimeNow()
 end
+-- Delivery tags (such as Attack or Amaterasu) also control contact effects.
+function DamageService.IsMagical(kind: string?): boolean
+ return kind ~= "Attack" and kind ~= "Physical" and kind ~= "Pure"
+end
+
 function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?, directTechnique: boolean?): number
 	if kind=="Attack" and not DamageService.CanUseBasicAttack(attacker) then return 0 end
 	local target = humanoid.Parent
@@ -120,7 +125,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
  local guard=aodaGuards[target]
  if guard then
   if workspace:GetServerTimeNow()>=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
-  elseif kind~="Attack" and kind~="Pure" then amount*=.7 end
+  elseif DamageService.IsMagical(kind) then amount*=.7 end
  end
 	local modifier=incoming[tostring(target:GetAttribute("HeroId"))];if modifier then amount=modifier(target,amount,kind,attacker) end
  for _,handler in globalIncoming do amount=handler(target,amount,kind) end
@@ -130,7 +135,10 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	local stats = Stats.GetForModel(target)
  if stats and kind=="Attack" then amount *= 1 - stats.BasicAttackReduction end
  local armorRules=if target:GetAttribute("HeroId")=="OrangeNinja" or target:GetAttribute("NativeNarutoClone")==true then NarutoRules else Rules
-	if kind=="Pure" then -- Source pure damage bypasses armor.
+	if DamageService.IsMagical(kind) then
+  local resistance = if stats then stats.MagicResistance else (target:GetAttribute("MagicResistance") or 0) :: number
+  amount *= 1 - math.clamp(resistance,0,100)/100
+ elseif kind=="Pure" then -- Bypasses both defenses.
  elseif stats then local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number;amount = armorRules.mitigate(amount, stats.Defense-(if poison>workspace:GetServerTimeNow() then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0))
 	elseif target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
 	amount = Equipment.defend(attacker, target, amount, kind, now)

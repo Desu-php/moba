@@ -5035,7 +5035,7 @@ function HUD.Start()
   local rawAttack=profile.Damage*number("AttackDamageMultiplier")+number("AttackDamageBonus")
   local attacksPerSecond, minPower, maxPower = BasicRules.summary(profile, BasicRules.speed(profile,number("Agility")))
   stats.Text="STR  "..shown("Strength","%.1f").."\nAGI  "..shown("Agility","%.1f").."\nINT   "..shown("Intelligence","%.1f")..string.format("\nАтака %s · %.2f/с",if profile.DamageDice&gt;0 then string.format("%.0f–%.0f",(rawAttack+profile.DamageDice)*minPower,(rawAttack+profile.DamageDice*profile.DamageSides)*maxPower) else string.format("%.1f",rawAttack),attacksPerSecond).."\nБроня  "..shown("Defense","%.1f").."\nСкор.  "..shown("WalkSpeed","%.1f")
-  statsText.Text=hero.Text.."  •  Уровень "..shown("Level","%d").."\nXP "..shown("CurrentXP","%d").." / "..shown("XPToNextLevel","%d").."\n\n"..stats.Text.."\n\nМножитель M1  "..shown("AttackDamageMultiplier","x%.2f").."\nБонус M1  "..shown("AttackDamageBonus","+%.0f").."\nРеген. маны  "..shown("ManaRegen","%.2f/с")
+  statsText.Text=hero.Text.."  •  Уровень "..shown("Level","%d").."\nXP "..shown("CurrentXP","%d").." / "..shown("XPToNextLevel","%d").."\n\n"..stats.Text.."\nМаг. сопротивление  "..shown("MagicResistance","%.0f%%").."\n\nМножитель M1  "..shown("AttackDamageMultiplier","x%.2f").."\nБонус M1  "..shown("AttackDamageBonus","+%.0f").."\nРеген. маны  "..shown("ManaRegen","%.2f/с")
   local sasuke=player:GetAttribute("HeroId")=="Sasuke"
   statsText.Text..=string.format("\nРеген. здоровья  %.2f/с\n\n1 силы → +%d здоровья\n1 ловкости → +%d%% скорости атаки\n1 интеллекта → +%d маны\nИнтервал атаки: %.2f с",number("HealthRegen"),if sasuke then SasukeStats.Progression.HealthPerStrength else NarutoStats.Progression.HealthPerStrength,profile.AttackSpeedPerAgility*100,if sasuke then SasukeStats.Progression.NativeMana.ManaPerIntelligence else NarutoStats.Progression.NativeMana.ManaPerIntelligence,1/math.max(.01,attacksPerSecond))
   -- Keep surviving items in their slots so consuming or selling a neighbour never moves a shortcut.
@@ -29303,7 +29303,7 @@ return table.freeze({ DefaultHero = "OrangeNinja", Heroes = heroes, AppearanceVe
 						<ProtectedString name="Source">--!strict
 export type Item = {
  Name: string, Description: string, Cost: number, Permanent: boolean,
- DamageBonus: number?, AttackBonus: number?, HealthBonus: number?, SpeedBonus: number?, DefenseBonus: number?,
+ DamageBonus: number?, AttackBonus: number?, HealthBonus: number?, SpeedBonus: number?, DefenseBonus: number?, MagicResistance: number?,
  Throw: {Cooldown: number, Speed: number, Range: number, ClashRadius: number, Damage: number}?, Lore: string?, StrengthBonus: number?, AgilityBonus: number?, IntelligenceBonus: number?, BasicAttackReduction: number?,
  ManaBonus: number?, RegenBonus: number?, Heal: number?, Recipe: {string}?, ActiveCooldown: number?, PassiveCooldown: number?,
 }
@@ -32908,7 +32908,7 @@ export type Configuration = {
 }
 export type Item = Catalog.Item
 export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Charges: {[string]: {number}}, ReadyAt: {[string]: number}, NextThrow: number, Owned: { [string]: boolean }, RefundUntil: {[string]: number} }
-export type Stats = { MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number }
+export type Stats = { MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number, MagicResistance: number }
 local Module = {}
 function Module.configure(Config: Configuration, items: { [string]: Item })
 local Rules = {}
@@ -32938,7 +32938,7 @@ function Rules.stats(profile: Profile, strengthBonus: number?): Stats
  local base = Config.BaseStats
  local attributes = Attributes.values(levels + 1, strengthBonus or 0)
  local result = { MaxHealth = Config.Attributes.BaseHealth + (Config.HealthPerStrength or Config.Attributes.HealthPerStrength) * attributes.strength, WalkSpeed = base.WalkSpeed,
-  AttackDamageMultiplier = base.AttackDamageMultiplier, AttackDamageBonus = 0, Defense = base.Defense + attributes.agility * Config.ArmorPerAgility, Level = profile.Level, Strength = attributes.strength, RawStrength = attributes.rawStrength, Agility = attributes.agility, RawAgility = attributes.rawAgility, Intelligence = attributes.intelligence, MaxMana = attributes.maxMana, ManaRegen = attributes.regen, BasicAttackReduction = 0 }
+  AttackDamageMultiplier = base.AttackDamageMultiplier, AttackDamageBonus = 0, Defense = base.Defense + attributes.agility * Config.ArmorPerAgility, Level = profile.Level, Strength = attributes.strength, RawStrength = attributes.rawStrength, Agility = attributes.agility, RawAgility = attributes.rawAgility, Intelligence = attributes.intelligence, MaxMana = attributes.maxMana, ManaRegen = attributes.regen, BasicAttackReduction = 0, MagicResistance = 25 }
  for id, owned in profile.Owned do
   local item = items[id]
   if owned and item and item.Permanent then
@@ -32951,6 +32951,7 @@ function Rules.stats(profile: Profile, strengthBonus: number?): Stats
    result.AttackDamageBonus += item.AttackBonus or 0
    result.MaxHealth += item.HealthBonus or 0; result.WalkSpeed += item.SpeedBonus or 0
    result.AttackDamageMultiplier += item.DamageBonus or 0; result.Defense += item.DefenseBonus or 0
+   if item.MagicResistance then result.MagicResistance += (100-result.MagicResistance)*item.MagicResistance/100 end
   end
  end
  local strength = result.Strength - attributes.strength
@@ -34931,7 +34932,7 @@ function Stats.RecalculateStats(player: Player, fullHealth: boolean?, healing: n
  local folder = Progression.GetFolder(player)
  if folder then
   local fields: { [string]: number } = { MaxHealth = values.MaxHealth, WalkSpeed = values.WalkSpeed,
-   AttackDamageMultiplier = values.AttackDamageMultiplier, AttackDamageBonus = values.AttackDamageBonus, Defense = values.Defense, Level = values.Level, Strength = values.Strength, RawStrength = values.RawStrength, Agility = values.Agility, RawAgility = values.RawAgility, Intelligence = values.Intelligence, MaxMana = values.MaxMana, ManaRegen = values.ManaRegen }
+   AttackDamageMultiplier = values.AttackDamageMultiplier, AttackDamageBonus = values.AttackDamageBonus, Defense = values.Defense, MagicResistance = values.MagicResistance, Level = values.Level, Strength = values.Strength, RawStrength = values.RawStrength, Agility = values.Agility, RawAgility = values.RawAgility, Intelligence = values.Intelligence, MaxMana = values.MaxMana, ManaRegen = values.ManaRegen }
   for key, value in fields do folder:SetAttribute(key, value) end
   folder:SetAttribute("CurrentHealth", humanoid.Health)
   local regenConfig=if player:GetAttribute("HeroId")~="OrangeNinja" then SasukeConfig else NarutoConfig
@@ -35721,7 +35722,7 @@ function CloneService.Update(now: number)
 				record.nextHit = now + Config.Interval/KunaiSlow.multiplier(model,now); record.hits += 1
 				model:SetAttribute("SummonSwingAt", now); model:SetAttribute("SummonSwingStep", (record.hits - 1) % 2 + 1)
 				local stats = Stats.GetForModel(record.character)
-				Damage.Apply(record.character, target, Config.Damage * (if stats then stats.AttackDamageMultiplier else 1))
+				Damage.ApplyAttack(record.character, target, Config.Damage * (if stats then stats.AttackDamageMultiplier else 1))
 			end
 		else
 			model:SetAttribute("SummonMoving", true)
@@ -36343,6 +36344,11 @@ end
 function DamageService.CanUseBasicAttack(model: Model): boolean
 	return not model:GetAttribute("SoulHeld") and not ashClouds[model] and ((model:GetAttribute("SenbonUntil") or 0) :: number)&lt;=workspace:GetServerTimeNow()
 end
+-- Delivery tags (such as Attack or Amaterasu) also control contact effects.
+function DamageService.IsMagical(kind: string?): boolean
+ return kind ~= "Attack" and kind ~= "Physical" and kind ~= "Pure"
+end
+
 function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?, directTechnique: boolean?): number
 	if kind=="Attack" and not DamageService.CanUseBasicAttack(attacker) then return 0 end
 	local target = humanoid.Parent
@@ -36370,7 +36376,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
  local guard=aodaGuards[target]
  if guard then
   if workspace:GetServerTimeNow()&gt;=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
-  elseif kind~="Attack" and kind~="Pure" then amount*=.7 end
+  elseif DamageService.IsMagical(kind) then amount*=.7 end
  end
 	local modifier=incoming[tostring(target:GetAttribute("HeroId"))];if modifier then amount=modifier(target,amount,kind,attacker) end
  for _,handler in globalIncoming do amount=handler(target,amount,kind) end
@@ -36380,7 +36386,10 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	local stats = Stats.GetForModel(target)
  if stats and kind=="Attack" then amount *= 1 - stats.BasicAttackReduction end
  local armorRules=if target:GetAttribute("HeroId")=="OrangeNinja" or target:GetAttribute("NativeNarutoClone")==true then NarutoRules else Rules
-	if kind=="Pure" then -- Source pure damage bypasses armor.
+	if DamageService.IsMagical(kind) then
+  local resistance = if stats then stats.MagicResistance else (target:GetAttribute("MagicResistance") or 0) :: number
+  amount *= 1 - math.clamp(resistance,0,100)/100
+ elseif kind=="Pure" then -- Bypasses both defenses.
  elseif stats then local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number;amount = armorRules.mitigate(amount, stats.Defense-(if poison&gt;workspace:GetServerTimeNow() then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0))
 	elseif target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
 	amount = Equipment.defend(attacker, target, amount, kind, now)
@@ -42621,6 +42630,7 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 	local speed=stats.WalkSpeed -- Native IllusionsGetMoveSpeedBonus=1, including owned items.
  humanoid.WalkSpeed=speed; humanoid.MaxHealth = sourceHumanoid.MaxHealth; humanoid.Health = sourceHumanoid.Health
  model:SetAttribute("SummonArmor",stats.Defense)
+ model:SetAttribute("MagicResistance",stats.MagicResistance)
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None; humanoid.BreakJointsOnDeath = false
 	root.Anchored = true; model.PrimaryPart = root
 	-- Give each new clone its own spawn position, including a mass cast.
@@ -43800,7 +43810,7 @@ function Service.Start()
  Damage.RegisterIncoming("Sasuke",function(target:Model,amount:number,kind:string?):number
   local p=Players:GetPlayerFromCharacter(target);local s=if p then sessions[p] else nil
   if not p or not s then return amount end
-  if s.nagashiUntil and s.nagashiUntil&gt;clock() and kind~="Attack" and kind~="Pure" then amount*=.6 end
+  if s.nagashiUntil and s.nagashiUntil&gt;clock() and Damage.IsMagical(kind) then amount*=.6 end
   if s.form==0 or s.form&gt;=3 then return amount end
   local pool=Resource.Get(p);if not pool or pool.pool.mana&lt;amount*.2 then off(s);return amount end
   pool.pool.mana-=amount*.2
@@ -44585,7 +44595,7 @@ function S.Update(now:number,dt:number)
      if center then s.model:PivotTo(CFrame.new(center)*s.root.CFrame.Rotation) end
     end
     while not channel.allied and channel.ticks&lt;5 and now+1e-5&gt;=channel.next do
-     channel.next+=.5;channel.ticks+=1;local hp=target:FindFirstChildOfClass("Humanoid");if hp then Damage.Apply(s.model,hp,50) end
+     channel.next+=.5;channel.ticks+=1;local hp=target:FindFirstChildOfClass("Humanoid");if hp then Damage.Apply(s.model,hp,50,"Physical") end
     end
     if now&gt;=channel.untilAt then release(s) end
    end
@@ -45495,7 +45505,7 @@ function Service.Update(now: number)
 				mode(tower, "Attacking"); model:SetAttribute("LastShotAt", now)
 				if humanoid and root and root:IsA("BasePart") then
 					local position = root.Position
-					Damage.Apply(model, humanoid, Config.Damage*tier(model).DamageMultiplier)
+					Damage.Apply(model, humanoid, Config.Damage*tier(model).DamageMultiplier,"Physical")
 					Service.Event:Fire("Shot", model, tower.crystal.Position, position, tower.structure.teamId, tower.structure.lane, currentRound)
 				end
 			elseif not tower.logic.shot then mode(tower, "Idle") end
@@ -46008,7 +46018,7 @@ function Paths.start(emit:(any)-&gt;())
 	Damage.RegisterGlobalIncoming("NagatoPanda",Pets.guard)
 	Damage.RegisterGlobalIncoming("Kyuin",function(target,amount,kind)
 		if ((target:GetAttribute("ShinraGuardUntil") or 0) :: number)&gt;now() then return 0 end
-		if amount&lt;=0 or kind=="Attack" or kind=="Pure" then return amount end
+		if amount&lt;=0 or not Damage.IsMagical(kind) then return amount end
 		if ((target:GetAttribute("SoulShieldUntil") or 0) :: number)&gt;now() and target:GetAttribute("SoulChannelUntil")==target:GetAttribute("SoulShieldUntil") then return 0 end
 		for source,c in shields do
 			if c.alive() and ((source:GetAttribute("KyuinUntil") or 0) :: number)&gt;now()
@@ -52750,7 +52760,7 @@ local function combatant(model: Model): boolean
 end
 
 local function mitigated(target: Model, amount: number, kind: string?): number
-	if kind=="Attack" or kind=="Pure" or not combatant(target) then return amount end
+	if not Damage.IsMagical(kind) or not combatant(target) then return amount end
 	local factor = 1
 	for part, barrier in barriers do
 		if part.Parent and barrier.round==target:GetAttribute("RoundId") and barrier.expires&gt;workspace:GetServerTimeNow() then
@@ -53699,7 +53709,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 								and (root.Position-victim:GetPivot().Position).Magnitude&lt;=6 then summonStrike(m,victim,119) end
 						end)
 					elseif wood or dragon then summonStrike(m,target,attack)
-					else Field.hit(source,target,attack,0) end
+					else summonStrike(m,target,attack) end
 					nextAttack=t+(if dragon or wood then 2 else 1)
 
 				end
@@ -54304,7 +54314,7 @@ function Service.Start()
 	end)
 	Damage.RegisterGlobalIncoming("ObitoBarrier",function(target,amount,kind)
 		if ((target:GetAttribute("ObitoBarrierUntil") or 0) :: number)&lt;=clock() or kind=="Pure" then return amount end
-		if kind=="Attack" then return amount/(1+.06*150) end
+		if not Damage.IsMagical(kind) then return amount/(1+.06*150) end
 		return amount*.2
 	end)
 	Run.Heartbeat:Connect(function(dt)
@@ -70209,7 +70219,7 @@ local function explode(shot: Flight,point: Vector3)
    if not root or not root:IsA("BasePart") or (root.Position-point).Magnitude&gt;blast.Radius then continue end
    if not Damage.CanDamage(shot.owner,model) then continue end
    affected[model]=true
-   if initial then Damage.Apply(shot.owner,hp,amount,"Tool") end
+   if initial then Damage.Apply(shot.owner,hp,amount,"Spell") end
    if hp.Health&gt;0 then applySlow(model) end
   end
  end
@@ -70231,14 +70241,14 @@ local function impact(shot: Flight,point: Vector3,hp: Humanoid?)
  end
  if not hp or not hp.Parent or not hp.Parent:IsA("Model") or not isUnit(hp.Parent) then return end
  local target=hp.Parent
- if Damage.Apply(shot.owner,hp,shot.damage,"Tool")&lt;=0 then return end
+ if Damage.Apply(shot.owner,hp,shot.damage,"Physical")&lt;=0 then return end
  if shot.id=="ThrowSenbon" then
   target:SetAttribute("SenbonUntil",workspace:GetServerTimeNow()+1.2)
  elseif shot.id=="ThrowKunai" then
   local life=target:GetAttribute("LifeId")
   task.delay(1,function()
    local match=Teams.GetState()
-   if match and match.roundId==shot.round and target:GetAttribute("LifeId")==life and hp.Parent==target and hp.Health&gt;0 then Damage.Apply(shot.owner,hp,14,"Tool") end
+   if match and match.roundId==shot.round and target:GetAttribute("LifeId")==life and hp.Parent==target and hp.Health&gt;0 then Damage.Apply(shot.owner,hp,14,"Physical") end
   end)
  end
 end

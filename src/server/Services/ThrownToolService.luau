@@ -92,7 +92,7 @@ local function explode(shot: Flight,point: Vector3)
    if not root or not root:IsA("BasePart") or (root.Position-point).Magnitude>blast.Radius then continue end
    if not Damage.CanDamage(shot.owner,model) then continue end
    affected[model]=true
-   if initial then Damage.Apply(shot.owner,hp,amount,"Tool") end
+   if initial then Damage.Apply(shot.owner,hp,amount,"Spell") end
    if hp.Health>0 then applySlow(model) end
   end
  end
@@ -114,14 +114,14 @@ local function impact(shot: Flight,point: Vector3,hp: Humanoid?)
  end
  if not hp or not hp.Parent or not hp.Parent:IsA("Model") or not isUnit(hp.Parent) then return end
  local target=hp.Parent
- if Damage.Apply(shot.owner,hp,shot.damage,"Tool")<=0 then return end
+ if Damage.Apply(shot.owner,hp,shot.damage,"Physical")<=0 then return end
  if shot.id=="ThrowSenbon" then
   target:SetAttribute("SenbonUntil",workspace:GetServerTimeNow()+1.2)
  elseif shot.id=="ThrowKunai" then
   local life=target:GetAttribute("LifeId")
   task.delay(1,function()
    local match=Teams.GetState()
-   if match and match.roundId==shot.round and target:GetAttribute("LifeId")==life and hp.Parent==target and hp.Health>0 then Damage.Apply(shot.owner,hp,14,"Tool") end
+   if match and match.roundId==shot.round and target:GetAttribute("LifeId")==life and hp.Parent==target and hp.Health>0 then Damage.Apply(shot.owner,hp,14,"Physical") end
   end)
  end
 end

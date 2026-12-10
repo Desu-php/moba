@@ -10,7 +10,7 @@ export type Configuration = {
 }
 export type Item = Catalog.Item
 export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Charges: {[string]: {number}}, ReadyAt: {[string]: number}, NextThrow: number, Owned: { [string]: boolean }, RefundUntil: {[string]: number} }
-export type Stats = { MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number }
+export type Stats = { MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number, MagicResistance: number }
 local Module = {}
 function Module.configure(Config: Configuration, items: { [string]: Item })
 local Rules = {}
@@ -40,7 +40,7 @@ function Rules.stats(profile: Profile, strengthBonus: number?): Stats
  local base = Config.BaseStats
  local attributes = Attributes.values(levels + 1, strengthBonus or 0)
  local result = { MaxHealth = Config.Attributes.BaseHealth + (Config.HealthPerStrength or Config.Attributes.HealthPerStrength) * attributes.strength, WalkSpeed = base.WalkSpeed,
-  AttackDamageMultiplier = base.AttackDamageMultiplier, AttackDamageBonus = 0, Defense = base.Defense + attributes.agility * Config.ArmorPerAgility, Level = profile.Level, Strength = attributes.strength, RawStrength = attributes.rawStrength, Agility = attributes.agility, RawAgility = attributes.rawAgility, Intelligence = attributes.intelligence, MaxMana = attributes.maxMana, ManaRegen = attributes.regen, BasicAttackReduction = 0 }
+  AttackDamageMultiplier = base.AttackDamageMultiplier, AttackDamageBonus = 0, Defense = base.Defense + attributes.agility * Config.ArmorPerAgility, Level = profile.Level, Strength = attributes.strength, RawStrength = attributes.rawStrength, Agility = attributes.agility, RawAgility = attributes.rawAgility, Intelligence = attributes.intelligence, MaxMana = attributes.maxMana, ManaRegen = attributes.regen, BasicAttackReduction = 0, MagicResistance = 25 }
  for id, owned in profile.Owned do
   local item = items[id]
   if owned and item and item.Permanent then
@@ -53,6 +53,7 @@ function Rules.stats(profile: Profile, strengthBonus: number?): Stats
    result.AttackDamageBonus += item.AttackBonus or 0
    result.MaxHealth += item.HealthBonus or 0; result.WalkSpeed += item.SpeedBonus or 0
    result.AttackDamageMultiplier += item.DamageBonus or 0; result.Defense += item.DefenseBonus or 0
+   if item.MagicResistance then result.MagicResistance += (100-result.MagicResistance)*item.MagicResistance/100 end
   end
  end
  local strength = result.Strength - attributes.strength

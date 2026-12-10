@@ -117,6 +117,7 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 	local speed=stats.WalkSpeed -- Native IllusionsGetMoveSpeedBonus=1, including owned items.
  humanoid.WalkSpeed=speed; humanoid.MaxHealth = sourceHumanoid.MaxHealth; humanoid.Health = sourceHumanoid.Health
  model:SetAttribute("SummonArmor",stats.Defense)
+ model:SetAttribute("MagicResistance",stats.MagicResistance)
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None; humanoid.BreakJointsOnDeath = false
 	root.Anchored = true; model.PrimaryPart = root
 	-- Give each new clone its own spawn position, including a mass cast.

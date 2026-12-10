@@ -114,7 +114,7 @@ function Service.Update(now: number)
 				mode(tower, "Attacking"); model:SetAttribute("LastShotAt", now)
 				if humanoid and root and root:IsA("BasePart") then
 					local position = root.Position
-					Damage.Apply(model, humanoid, Config.Damage*tier(model).DamageMultiplier)
+					Damage.Apply(model, humanoid, Config.Damage*tier(model).DamageMultiplier,"Physical")
 					Service.Event:Fire("Shot", model, tower.crystal.Position, position, tower.structure.teamId, tower.structure.lane, currentRound)
 				end
 			elseif not tower.logic.shot then mode(tower, "Idle") end

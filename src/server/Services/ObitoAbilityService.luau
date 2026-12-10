@@ -254,7 +254,7 @@ function Service.Start()
 	end)
 	Damage.RegisterGlobalIncoming("ObitoBarrier",function(target,amount,kind)
 		if ((target:GetAttribute("ObitoBarrierUntil") or 0) :: number)<=clock() or kind=="Pure" then return amount end
-		if kind=="Attack" then return amount/(1+.06*150) end
+		if not Damage.IsMagical(kind) then return amount/(1+.06*150) end
 		return amount*.2
 	end)
 	Run.Heartbeat:Connect(function(dt)

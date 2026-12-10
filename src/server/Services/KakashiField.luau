@@ -379,7 +379,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 								and (root.Position-victim:GetPivot().Position).Magnitude<=6 then summonStrike(m,victim,119) end
 						end)
 					elseif wood or dragon then summonStrike(m,target,attack)
-					else Field.hit(source,target,attack,0) end
+					else summonStrike(m,target,attack) end
 					nextAttack=t+(if dragon or wood then 2 else 1)
 
 				end

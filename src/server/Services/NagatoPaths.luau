@@ -55,7 +55,7 @@ function Paths.start(emit:(any)->())
 	Damage.RegisterGlobalIncoming("NagatoPanda",Pets.guard)
 	Damage.RegisterGlobalIncoming("Kyuin",function(target,amount,kind)
 		if ((target:GetAttribute("ShinraGuardUntil") or 0) :: number)>now() then return 0 end
-		if amount<=0 or kind=="Attack" or kind=="Pure" then return amount end
+		if amount<=0 or not Damage.IsMagical(kind) then return amount end
 		if ((target:GetAttribute("SoulShieldUntil") or 0) :: number)>now() and target:GetAttribute("SoulChannelUntil")==target:GetAttribute("SoulShieldUntil") then return 0 end
 		for source,c in shields do
 			if c.alive() and ((source:GetAttribute("KyuinUntil") or 0) :: number)>now()
