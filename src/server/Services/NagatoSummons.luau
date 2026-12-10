@@ -185,6 +185,7 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 		if roster[key]==pet then roster[key]=nil;source:SetAttribute("Pet_"..key,nil) end
 		if next(roster)==nil and rosters[source]==roster then rosters[source]=nil end
 	end)
+	local canReleaseDragon=kind=="RinneStatue" and source:GetAttribute("HeroId")=="Nagato"
 	local stationary=kind=="RinneStatue" or kind=="RinnePanda"
 	local bird=kind=="RinneBird"
 	local chameleon=kind=="RinneChameleon"
@@ -266,7 +267,7 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			if not tower and visible then
 				if bird and distance<=62.5 and now>=nextBomb then
 					nextBomb=now+20;bombRun(c,pet,part.Position)
-				elseif kind=="RinneStatue" and distance<=37.5 and not pet.used.Dragon then
+				elseif canReleaseDragon and distance<=37.5 and not pet.used.Dragon then
 					pet.used.Dragon=true;dragon(c,pet,part.Position)
 				elseif chameleon and distance<=25 and not pet.used.Tongue then
 					pet.used.Tongue=true
