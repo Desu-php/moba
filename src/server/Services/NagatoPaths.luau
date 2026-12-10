@@ -147,7 +147,7 @@ function Paths.soulCombo(c:any,chosen:Model)
 			c.emit("AsuraBeam",point,150/16,.3,nil)
 			c.nearby(point,150/16,function(model:Model,h:Humanoid)
 				if c.enemy(c.source,model) then
-					Damage.Apply(c.source,h,50+15*c.profile.Level+2*c.intelligence)
+					Damage.Apply(c.source,h,50+15*c.profile.Level+2*c.intelligence,nil,true)
 					local f=Fighters.GetOrCreate(model);if f then Fighters.StunSpell(f,2) end
 				end
 			end)

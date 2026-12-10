@@ -89,7 +89,7 @@ function Fire.UpdateCast(s:any,now:number)
      local inside=if sustained then F.inBreath(along*16,side*16) else flat(tr.Position-center).Magnitude<=radius and not cast.seen[target]
      if inside and clearLine(s,mouth(s,cast.direction),tr.Position) then
       if not sustained then cast.seen[target]=true end
-      c.hurt(s,target,if sustained then (16*cast.rank+cast.agi)*F.Tick else 35*cast.rank+cast.agi)
+      c.hurt(s,target,if sustained then (16*cast.rank+cast.agi)*F.Tick else 35*cast.rank+cast.agi,nil,not sustained)
      end
     end
    end
@@ -189,7 +189,7 @@ function Fire.Update(now:number)
   if contact or wall or shot.remaining<=.01 then
    if contact then
     if shot.id=="EntonMagatama" then Fire.Ignite(shot.s,contact,F.blackDamage(shot.agi),now)
-    else c.hurt(shot.s,contact,F.phoenixDamage(shot.rank,shot.agi,flat(finish-shot.origin).Magnitude*16)) end
+    else c.hurt(shot.s,contact,F.phoenixDamage(shot.rank,shot.agi,flat(finish-shot.origin).Magnitude*16),nil,true) end
    end
    if shot.id=="EntonMagatama" then Fire.Area(shot.s,finish,U.toStuds(100),F.blackDamage(shot.agi),now,false,false,math.max(.01,shot.patchUntil-now)) end
    c.emit(shot.s,"Impact",finish,.7,.5,{spell=shot.id,serial=shot.serial});table.remove(missiles,i)

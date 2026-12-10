@@ -20,7 +20,7 @@ local function area(c:Cast,initial:boolean)
  for model,v in Fighters.GetAll() do
   if not Structures.isStructure(model:GetAttribute("EntityKind")) and Damage.CanDamage(c.source,model)
    and ((v.root.Position-center)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(450) then
-   Damage.Apply(c.source,v.humanoid,if initial then 90+.8*c.strength() else 45+.4*c.strength())
+   Damage.Apply(c.source,v.humanoid,if initial then 90+.8*c.strength() else 45+.4*c.strength(),nil,initial)
    if initial then Fighters.StunSpell(v,4) end
   end
  end
@@ -60,7 +60,7 @@ function S.Update(now:number)
   if c.kind=="SageRasenganStrike" then
    if now>=c.at+1.5 then
     local v=if c.target then Fighters.Get(c.target) else nil
-    if v and c.target and Damage.CanDamage(c.source,c.target) then Damage.Apply(c.source,v.humanoid,150+c.strength()+10*c.level()) end
+    if v and c.target and Damage.CanDamage(c.source,c.target) then Damage.Apply(c.source,v.humanoid,150+c.strength()+10*c.level(),nil,true) end
     S.Visual:Fire({kind="SageActionEnd",id=c.id});table.remove(casts,i)
    end
   else

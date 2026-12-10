@@ -44,7 +44,7 @@ local function shot(c: any, tick: number)
 			for _,enemy in Field.near(c.model,point,Units.toStuds(100)) do
 				local hp = enemy:FindFirstChildOfClass("Humanoid")
 				if hp and hp.MaxHealth > 200 then
-					Field.hit(c.model,enemy,K.shotDamage(c.rank,(nextPoint-c.origin).Magnitude*16),0)
+					Field.hit(c.model,enemy,K.shotDamage(c.rank,(nextPoint-c.origin).Magnitude*16),0,false,true)
 					c.emit("FireEnd",point,point,0,token)
 					return false
 				end
@@ -70,7 +70,7 @@ local function breath(c: any, front: boolean)
 			for _ = 1,hits do Field.hit(c.model,enemy,pulse,0) end
 			if front and not first[enemy] then
 				first[enemy]=true
-				Field.hit(c.model,enemy,if tick<=25 then 30+20*c.rank+math.floor(c.agi) else pulse,0)
+				Field.hit(c.model,enemy,if tick<=25 then 30+20*c.rank+math.floor(c.agi) else pulse,0,false,true)
 			end
 		end
 		-- The map ignites forest near the flame emitters.
@@ -109,7 +109,7 @@ local function ash(c: any)
 			if not hidden[model] then conceal(model,true) end
 			if tick<=20 and not affected[model] and Damage.CanDamage(c.model,model) and not model:FindFirstChildOfClass("ForceField") then
 				affected[model]=true
-				Field.hit(c.model,model,60+30*c.rank+math.floor(c.agi),0)
+				Field.hit(c.model,model,60+30*c.rank+math.floor(c.agi),0,false,true)
 			end
 		end
 		for model in hidden do if not inside[model] then conceal(model,false) end end

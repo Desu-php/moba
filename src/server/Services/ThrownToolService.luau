@@ -21,6 +21,8 @@ local Limiter=require(script.Parent.RequestLimiter)
 type Flight={id: string, owner: Model, team: string, round: number, realm: any, start: Vector3, velocity: Vector3,
  born: number, last: number, finish: number, radius: number, damage: number, model: Model, removed: boolean}
 type Event={time: number, shot: Flight, other: Flight?, target: Humanoid?, point: Vector3}
+local Equipment=require(script.Parent.EquipmentEffects)
+local Bell=require(script.Parent.WatchBell)
 local Service={}
 local flights: {Flight}={}
 local traffic: {[Player]: Limiter.Bucket}={}
@@ -212,9 +214,32 @@ function Service.Start()
   local match=Teams.GetState()
   local owner=player.Character
   local profile=Progress.Get(player)
-  if not spec or not owner or not profile or not match or match.phase~="InProgress" or match.roundId~=round or not Teams.IsParticipant(player) then return end
+  if not item or not owner or not profile or not match or match.phase~="InProgress" or match.roundId~=round or not Teams.IsParticipant(player) then return end
   local root=owner:FindFirstChild("HumanoidRootPart")
   if not root or not root:IsA("BasePart") or owner:GetAttribute("ObitoPhase") or owner:GetAttribute("RoundId")~=round then return end
+  if item.ActiveCooldown then
+   if not profile.Owned[id] or not Damage.CanAct(owner) or not Combat.CanThrow(owner) or owner:GetAttribute("KakashiBuried") then return end
+   local ground = if id=="WatchBell" then Bell.ground(owner,root) else nil
+   if id=="WatchBell" and not ground then return end
+   if not Equipment.startCooldown(owner,id,now) then return end
+   if ground then
+    Bell.place(player,owner,ground,folder)
+   else
+    owner:SetAttribute("RiverShellUntil",now+4)
+    local shell=Instance.new("Highlight")
+    shell.Name="RiverShell"
+    shell.DepthMode=Enum.HighlightDepthMode.Occluded
+    shell.FillColor=Color3.fromRGB(70,135,109)
+    shell.FillTransparency=.72
+    shell.OutlineColor=Color3.fromRGB(166,198,140)
+    shell.OutlineTransparency=.25
+    shell.Adornee=owner
+    shell.Parent=owner
+    Debris:AddItem(shell,4)
+   end
+   return
+  end
+  if not spec then return end
   local start=root.Position+Vector3.new(0,.8,0)
   local delta=aim-start
   if not (delta.Magnitude>.01 and delta.Magnitude<1e6) or not Combat.CanThrow(owner) then return end

@@ -61,9 +61,9 @@ for _, id in Items.Order do
  local item = Items.Items[id]
  if not item.Recipe then continue end
  local recipe = item.Recipe
- assert(#recipe == 2 and recipe[1] ~= recipe[2])
+ assert((#recipe == 2 and recipe[1] ~= recipe[2]) or (#recipe == 1 and Items.Items[recipe[1]].Recipe))
  for index, component in recipe do
-  assert(Items.Items[component].Permanent and not Items.Items[component].Recipe)
+  assert(Items.Items[component].Permanent and component ~= id)
   local partial = Rules.new()
   Rules.equip(partial.Owned, component)
   check(id .. " credits component " .. index, Rules.purchaseCost(partial.Owned, id) == item.Cost - Items.Items[component].Cost)
@@ -76,10 +76,10 @@ for _, id in Items.Order do
  end
  local remainder = Rules.purchaseCost(bag.Owned, id)
  check(id .. " has a positive combine price", remainder > 0 and paid + remainder == item.Cost)
- check(id .. " rejects short payment", Rules.purchaseReason(bag, remainder - 1, id, 1, 2) == "NotEnoughGold" and bag.Owned[recipe[1]] and bag.Owned[recipe[2]])
+ check(id .. " rejects short payment", Rules.purchaseReason(bag, remainder - 1, id, 1, 2) == "NotEnoughGold" and bag.Owned[recipe[1]] and (#recipe == 1 or bag.Owned[recipe[2]]))
  check(id .. " accepts exact balance", Rules.purchaseReason(bag, remainder, id, 1, 2) == nil)
  Rules.equip(bag.Owned, id)
- check(id .. " replaces ingredients", bag.Owned[id] and not bag.Owned[recipe[1]] and not bag.Owned[recipe[2]])
+ check(id .. " replaces ingredients", bag.Owned[id] and not bag.Owned[recipe[1]] and (#recipe == 1 or not bag.Owned[recipe[2]]))
  local direct = Rules.new()
  check(id .. " direct cost", Rules.purchaseCost(direct.Owned, id) == item.Cost and Rules.purchaseReason(direct, item.Cost, id, 1, 2) == nil)
  Rules.equip(direct.Owned, id)
@@ -93,6 +93,24 @@ check("full bag allows immediate healing", Rules.purchaseReason(full, 100, "Heal
 check("full bag allows partial recipe", Rules.purchaseReason(full, Items.Items.Kusanagi.Cost - Items.Items.IronBlade.Cost, "Kusanagi", 10, 100) == nil)
 Rules.equip(full.Owned, "Kusanagi")
 check("unrelated gear kept", full.Owned.Kusanagi and full.Owned.FumaShuriken and not full.Owned.IronBlade)
+for _, id in {"RiverShell", "ReturnKnot", "WatchBell", "SparkTanto"} do
+ local item = Items.Items[id]
+ local component = assert(item.Recipe)[1]
+ local ingredients = assert(Items.Items[component].Recipe)
+ local bag = Rules.new()
+ for _, filler in {"CourierSash", "RainBeads", "EmberSeal", "StoneWraps", "StormTabi"} do bag.Owned[filler] = true end
+ Rules.recordPurchase(bag, ingredients[1], 10)
+ check(id.." credits a nested component in a full bag",
+  Rules.hasRoom(bag.Owned,id) and Rules.purchaseCost(bag.Owned,id)==item.Cost-Items.Items[ingredients[1]].Cost)
+ Rules.recordPurchase(bag, component, 18)
+ local before = Rules.stats(bag)
+ local premium = item.Cost-Items.Items[component].Cost
+ check(id.." accepts only the upgrade premium", Rules.purchaseReason(bag,premium,id,1,2)==nil and Rules.purchaseReason(bag,premium-1,id,1,2)=="NotEnoughGold")
+ Rules.recordPurchase(bag, id, 19)
+ check(id.." inherits original refund window", bag.RefundUntil[id]==20 and not bag.Owned[component])
+ local after = Rules.stats(bag)
+ for k,v in before :: any do assert((after :: any)[k]==v, id.." changed inherited "..k) end
+end
 local caster = Rules.new()
 local base = Rules.stats(caster)
 Rules.equip(caster.Owned, "AkatsukiCloak")

@@ -3,7 +3,7 @@ export type Item = {
  Name: string, Description: string, Cost: number, Permanent: boolean,
  DamageBonus: number?, AttackBonus: number?, HealthBonus: number?, SpeedBonus: number?, DefenseBonus: number?,
  Throw: {Cooldown: number, Speed: number, Range: number, ClashRadius: number, Damage: number}?, Lore: string?, StrengthBonus: number?, AgilityBonus: number?, IntelligenceBonus: number?, BasicAttackReduction: number?,
- ManaBonus: number?, RegenBonus: number?, Heal: number?, Recipe: {string}?,
+ ManaBonus: number?, RegenBonus: number?, Heal: number?, Recipe: {string}?, ActiveCooldown: number?, PassiveCooldown: number?,
 }
 -- Gold benchmarks: HP 3.5, armor 50, flat attack 50, walk speed 100, chakra 1.5, chakra/s 130.
 -- Price attack multipliers against a base hit of 10. STR/AGI/INT budgets of 125/105/100
@@ -56,6 +56,32 @@ local items: {[string]: Item} = {
  AnbuMask = {Name="Маска АНБУ", Description="+3 брони, +2,5 к скорости бега, +50 здоровья", Cost=1025, Permanent=true,
   DefenseBonus=3, SpeedBonus=2.5, HealthBonus=50, Recipe={"AnbuGuard","SwiftBoots"}},
 }
+-- A single finished component is credited in full. Copy its stats so buying the
+-- effect preserves the build even when balance changes the component later.
+local function upgrade(base: string, name: string, premium: number, effect: string, lore: string, cooldown: number?): Item
+ local item = table.clone(items[base])
+ item.Name = name
+ item.Recipe = {base}
+ item.Cost += premium
+ item.Description = effect
+ item.Lore = lore
+ item.ActiveCooldown = cooldown
+ return item
+end
+items.RiverShell = upgrade("ReedLining", "Панцирь речной черепахи", 900,
+ "На 4 с блокирует до 6 урона каждого удара призыва или клона (до 35%). КД 35 с.",
+ "Разведчик затягивает боковые ремни, и пластины смыкаются вокруг рёбер.", 35)
+items.ReturnKnot = upgrade("JoninVest", "Подкладка с узлом возврата", 800,
+ "Захват, обездвиживание или гендзюцу дают −20% урона от героев, кроме чистого, на 2 с. КД 32 с.",
+ "В вороте зашит узел чакры. Когда тело сковывает чужая техника, узел распускается.")
+items.WatchBell = upgrade("AnbuMask", "Дозорный колокольчик", 650,
+ "Ставит у ног звонок на 12 с. В радиусе 8 студов замедляет героя на 25% на 1,5 с. КД 30 с.",
+ "Латунный колокольчик висит на разведочной нити. Её можно перебить обычным ударом.", 30)
+items.SparkTanto = upgrade("Kusanagi", "Танто второй искры", 1000,
+ "После прямого попадания техникой следующий удар по тому же герою за 3 с сильнее на 25%. КД 6 с.",
+ "По желобку чакропроводящего лезвия пробегает искра от последней техники.")
+items.ReturnKnot.PassiveCooldown = 32
+items.SparkTanto.PassiveCooldown = 6
 local throwOrder = {"ThrowShuriken","ThrowKunai","ThrowSenbon","ThrowTag"}
 items.ThrowShuriken = {Name="Метательный сюрикен", Description="24 урона. Широкая зона перехвата встречных снарядов.", Cost=20, Permanent=false, Throw={Cooldown=3, Speed=84, Range=72, ClashRadius=2.1, Damage=24}}
 items.ThrowKunai = {Name="Метательный кунай", Description="32 урона при попадании и ещё 14 от кровотечения через секунду.", Cost=25, Permanent=false, Throw={Cooldown=5, Speed=74, Range=70, ClashRadius=.85, Damage=32}}
@@ -75,5 +101,5 @@ return {
  KunaiBlast={Radius=require("../Abilities/WorldUnits").toStuds(300), AuraLife=.6, Duration=4, SpeedMultiplier=.7},
  Items=items, Picks=picks, ThrowOrder=throwOrder, StackLimit=8, ThrowInterval=1.25, Slots=6, FullRefundSeconds=10,
  Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask",
-  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi",table.unpack(throwOrder)},
+  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi","RiverShell","ReturnKnot","WatchBell","SparkTanto",table.unpack(throwOrder)},
 }

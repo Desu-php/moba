@@ -36,6 +36,8 @@ function Progression.Publish(player: Player)
   local stack = data.Charges[id]
   if Items.Items[id].Throw then
    folder:SetAttribute("Count_"..id, if stack then #stack else 0)
+  end
+  if Items.Items[id].Throw or Items.Items[id].ActiveCooldown or data.ReadyAt[id] or folder:GetAttribute("Ready_"..id) then
    folder:SetAttribute("Ready_"..id, data.ReadyAt[id])
   end
   folder:SetAttribute("RefundUntil_" .. id, if stack then stack[#stack] else data.RefundUntil[id])

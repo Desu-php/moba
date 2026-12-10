@@ -269,6 +269,10 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		local character = humanoid.Parent
 		if not character or not character:IsA("Model") then continue end
 		local isStructure = Structures.isStructure(character:GetAttribute("EntityKind"))
+		if character:GetAttribute("EntityKind") == "WatchBell" then
+			Damage.ApplyAttack(fighter.character,humanoid,1)
+			continue
+		end
 		local victim = if isStructure then nil else Fighters.GetOrCreate(character)
 		if not isStructure and not victim then continue end
 		local handler = heroContacts[tostring(fighter.character:GetAttribute("HeroId"))] or contactHandler

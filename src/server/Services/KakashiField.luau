@@ -49,7 +49,8 @@ function Field.near(source:Model,point:Vector3,radius:number):{Model}
 	table.sort(result,function(a:Model,b:Model) return (a:GetPivot().Position-point).Magnitude<(b:GetPivot().Position-point).Magnitude end)
 	return result
 end
-function Field.root(model:Model,seconds:number)
+function Field.root(model:Model,seconds:number,selfCast:boolean?)
+	if not selfCast then require(script.Parent.EquipmentEffects).control(model) end
 	local finish=math.max((model:GetAttribute("KakashiRootUntil") or 0) :: number,clock()+seconds)
 	model:SetAttribute("KakashiRootUntil",finish)
 	Fighters.RefreshWalkSpeed(model)
@@ -59,9 +60,9 @@ function Field.root(model:Model,seconds:number)
 		end
 	end)
 end
-function Field.hit(source:Model,target:Model,amount:number,stun:number,pure:boolean?)
+function Field.hit(source:Model,target:Model,amount:number,stun:number,pure:boolean?,direct:boolean?)
 	local hp=target:FindFirstChildOfClass("Humanoid")
-	if hp and Damage.Apply(source,hp,amount,if pure then "Pure" else "Spell")>0 and stun>0 then
+	if hp and Damage.Apply(source,hp,amount,if pure then "Pure" else "Spell",direct)>0 and stun>0 then
 		local f=Fighters.GetOrCreate(target)
 		if f then Fighters.StunSpell(f,stun) end
 	end

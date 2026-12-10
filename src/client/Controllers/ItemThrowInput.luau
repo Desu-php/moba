@@ -3,6 +3,7 @@ local Storage=game:GetService("ReplicatedStorage")
 local Input=game:GetService("UserInputService")
 local Gui=game:GetService("GuiService")
 local Players=game:GetService("Players")
+local Items=require(Storage.Shared.Config.ItemConfig)
 local Aim=require(script.Parent.CameraController)
 local Rounds=require(script.Parent.RoundController)
 local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Q,Enum.KeyCode.E,Enum.KeyCode.R}
@@ -19,6 +20,13 @@ function Throw.cast(id: string,clicked: boolean)
  local state=p:FindFirstChild("HeroState")
  local remote=Storage:FindFirstChild("ThrowTool")
  if not char or not state or not remote or not remote:IsA("RemoteEvent") or not state:GetAttribute("Own_"..id) then return end
+ local item=Items.Items[id]
+ if item and item.ActiveCooldown then
+  if ((state:GetAttribute("Ready_"..id) or 0) :: number)<=workspace:GetServerTimeNow() then
+   remote:FireServer(id,Vector3.zero,Rounds.Current())
+  end
+  return
+ end
  local cd=math.max((state:GetAttribute("NextThrow") or 0) :: number,(state:GetAttribute("Ready_"..id) or 0) :: number)
  if cd>workspace:GetServerTimeNow() then return end
  local ray=Aim.GetAimRay()

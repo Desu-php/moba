@@ -3,6 +3,8 @@
 -- The inventory art is bundled with the place so an unpublished test place renders it too.
 local atlas = require(script.Parent.ItemIconPixels)
 local fieldcraft = require(script.Parent.FieldcraftIconPixels)
+local Items = require(game.ReplicatedStorage.Shared.Config.ItemConfig)
+local crests = {RiverShell="甲", ReturnKnot="結", WatchBell="鈴", SparkTanto="雷"}
 local Icons = {}
 local cache: {[string]: {ColorSequence}} = {}
 local function strips(id: string): {ColorSequence}
@@ -46,7 +48,10 @@ function Icons.draw(parent: GuiObject, id: string): Frame
   return canvas
  end
  local columns = atlas.Size / atlas.StripWidth
- for index, colors in strips(id) do
+ local crest = (crests :: {[string]: string})[id]
+ local recipe = Items.Items[id].Recipe
+ local artId = if crest and recipe then recipe[1] else id
+ for index, colors in strips(artId) do
   local i = index - 1
   local stripe = Instance.new("Frame")
   stripe.Name = "Ink"
@@ -59,6 +64,20 @@ function Icons.draw(parent: GuiObject, id: string): Frame
   gradient.Color = colors
   gradient.Parent = stripe
   stripe.Parent = canvas
+ end
+ if crest then
+  local seal=Instance.new("TextLabel")
+  seal.Name="UpgradeSeal"
+  seal.AnchorPoint=Vector2.new(1,0)
+  seal.Position=UDim2.fromScale(1,0)
+  seal.Size=UDim2.fromScale(.38,.38)
+  seal.BackgroundColor3=Color3.fromRGB(112,39,28)
+  seal.TextColor3=Color3.fromRGB(255,225,150)
+  seal.Font=Enum.Font.GothamBold
+  seal.TextScaled=true
+  seal.BorderSizePixel=0
+  seal.Text=crest
+  seal.Parent=canvas
  end
  canvas.Parent = parent
  return canvas

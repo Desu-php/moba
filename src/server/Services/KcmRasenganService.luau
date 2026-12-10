@@ -60,7 +60,7 @@ function S.Update(now:number)
       if delta.Magnitude>.001 then c.direction=delta.Unit end
       c.position+=c.direction*Units.toStuds(25)
       if delta.Magnitude<=Units.toStuds(100) then
-       c.hit=true;Damage.Apply(c.source,victim.humanoid,Rules.damage(c.kind,c.strength()));event(c,"KcmRasenganHit")
+       c.hit=true;Damage.Apply(c.source,victim.humanoid,Rules.damage(c.kind,c.strength()),nil,true);event(c,"KcmRasenganHit")
       end
      end
     end

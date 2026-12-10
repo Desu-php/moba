@@ -445,10 +445,10 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		source:SetAttribute("Ready_ObitoDimension",if noCD then now else now+spell.cd)
 		if victim and Damage.CanDamage(source,victim) then
 			source:SetAttribute("ObitoChannelUntil",clock()+.5)
-			Field.root(source,.5)
+			Field.root(source,.5,true)
 			task.delay(.5,function()
 				if not current(s) or not Damage.CanDamage(source,victim :: Model) then return end
-				Field.hit(source,victim :: Model,100+3*strength,0)
+				Field.hit(source,victim :: Model,100+3*strength,0,false,true)
 				Displace.Begin(source,victim :: Model,clock(),.375,.375,20,20,.025,function() return current(s) and Damage.CanDamage(source,victim :: Model) end)
 			end)
 		end
@@ -526,20 +526,20 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			for _,enemy in Field.near(source,point,math.sqrt(radius^2+height^2)) do
 				local offset=enemy:GetPivot().Position-point
 				if math.abs(offset.Y)<=height and offset.X^2+offset.Z^2<=radius^2 then
-					Field.hit(source,enemy,80+70*rank+strength,0);slow(enemy)
+					Field.hit(source,enemy,80+70*rank+strength,0,false,true);slow(enemy)
 				end
 			end
 		end)
 	elseif id=="ObitoWoodSpear" then
 		pose(source,"CastSpear",now,.2)
 		projectile(s,"ObitoWood",origin,dir,Units.toStuds(reach),Units.toStuds(spell.radius),Units.toStuds(1200),function(victim)
-			Field.hit(source,victim,50+60*rank+strength,spell.duration)
+			Field.hit(source,victim,50+60*rank+strength,spell.duration,false,true)
 		end)
 	elseif id=="ObitoChains" or id=="ObitoShuriken" then
 		local chains=id=="ObitoChains"
 		local shots=if not chains then 6 elseif target then 1 else 10
 		local duration=if chains and target then 2.2 elseif chains then 3 else .9
-		Field.root(source,duration)
+		Field.root(source,duration,true)
 		source:SetAttribute("ObitoChannelUntil",now+duration)
 		task.spawn(function()
 			for i=1,shots do

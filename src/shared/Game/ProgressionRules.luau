@@ -80,7 +80,7 @@ function Rules.purchaseCost(owned: {[string]: boolean}, id: string): number
  local item = items[id]
  local cost = item.Cost
  for _, component in item.Recipe or {} do
-  if owned[component] then cost -= items[component].Cost end
+  cost -= if owned[component] then items[component].Cost else items[component].Cost - Rules.purchaseCost(owned, component)
  end
  return cost
 end
@@ -88,27 +88,36 @@ function Rules.hasRoom(owned: {[string]: boolean}, id: string): boolean
  local item = items[id]
  if item.Throw and owned[id] then return true end
  if not item.Permanent and not item.Throw then return true end
- for _, component in item.Recipe or {} do
-  if owned[component] then return true end
- end
+ if item.Recipe and Rules.purchaseCost(owned, id) < item.Cost then return true end
  local count = 0
  for key, present in owned do
   if present and items[key] and (items[key].Permanent or items[key].Throw) then count += 1 end
  end
  return count < Catalog.Slots
 end
+local function consumeComponents(owned: {[string]: boolean}, id: string, receipts: {[string]: number}?, deadline: number): number
+ for _, component in items[id].Recipe or {} do
+  if owned[component] then
+   owned[component] = nil
+   if receipts then
+    deadline = math.min(deadline, receipts[component] or 0)
+    receipts[component] = nil
+   end
+  else
+   deadline = consumeComponents(owned, component, receipts, deadline)
+  end
+ end
+ return deadline
+end
 function Rules.equip(owned: {[string]: boolean}, id: string)
- for _, component in items[id].Recipe or {} do owned[component] = nil end
+ consumeComponents(owned, id, nil, 0)
  owned[id] = true
 end
 -- An upgrade inherits the oldest component deadline so it cannot cash out used gear at full value.
 function Rules.recordPurchase(profile: Profile, id: string, now: number)
  local deadline = now + Catalog.FullRefundSeconds
- for _, component in items[id].Recipe or {} do
-  if profile.Owned[component] then deadline = math.min(deadline, profile.RefundUntil[component] or 0) end
-  profile.RefundUntil[component] = nil
- end
- Rules.equip(profile.Owned, id)
+ deadline = consumeComponents(profile.Owned, id, profile.RefundUntil, deadline)
+ profile.Owned[id] = true
  profile.RefundUntil[id] = deadline
 end
 -- Keep one receipt per charge. Sell the newest and throw the oldest.

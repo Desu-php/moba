@@ -4983,7 +4983,7 @@ function HUD.Start()
  local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, id: string?}}={}
  local function useSlot(index: number, fromButton: boolean)
   local id=inventory[index].id
-  if id and Items.Items[id].Throw then
+  if id and (Items.Items[id].Throw or Items.Items[id].ActiveCooldown) then
    ThrowInput.cast(id,fromButton)
   elseif fromButton then
    Shop.OpenFromHUD:Fire(id)
@@ -5059,11 +5059,13 @@ function HUD.Start()
    end
    slot.name.BackgroundTransparency=if id then .36 else 1
    local spec=if id then Items.Items[id].Throw else nil
-   slot.key.Visible=spec~=nil
+   local active=if id then Items.Items[id].ActiveCooldown else nil
+   local passive=if id then Items.Items[id].PassiveCooldown else nil
+   slot.key.Visible=spec~=nil or active~=nil
    slot.name.Text=if id then (if spec then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
-   local personal=if id and spec then number("Ready_"..id) else 0
+   local personal=if id and (spec or active or passive) then number("Ready_"..id) else 0
    local shared=if spec then number("NextThrow") else 0
-   Overlay.update(slot.frame,math.max(personal,shared)-now,if spec and personal&gt;=shared then spec.Cooldown else Items.ThrowInterval)
+   Overlay.update(slot.frame,math.max(personal,shared)-now,active or passive or (if spec and personal&gt;=shared then spec.Cooldown else Items.ThrowInterval))
   end
   points.Text=""
   local kakashi=if player:GetAttribute("HeroId")=="Kakashi" then player.Character else nil
@@ -7791,6 +7793,11 @@ function HUD.Start()
   name.TextWrapped = true
   local description = label(detail,"Bonuses","",13)
   description.TextWrapped = true
+  description.TextScaled = true
+  local limit = Instance.new("UITextSizeConstraint")
+  limit.MinTextSize = 10
+  limit.MaxTextSize = 13
+  limit.Parent = description
   local note = label(detail,"Build","",12)
   note.TextColor3 = muted
   note.TextWrapped = true
@@ -7869,8 +7876,8 @@ function HUD.Start()
    local detailHeight = if narrow then 192 else listHeight
    place(detail,if narrow then 12 else listWidth+22,if narrow then 346 else 131,detailWidth,detailHeight)
    place(name,12,5,detailWidth-24,35)
-   place(description,12,39,detailWidth-24,39)
-   place(note,12,78,detailWidth-24,36)
+   place(description,12,36,detailWidth-24,54)
+   place(note,12,90,detailWidth-24,26)
    for i,b in parts do place(b,12+(i-1)*(detailWidth-20)/2,116,(detailWidth-28)/2,30) end
    place(action,12,detailHeight-41,detailWidth-24,34)
    place(status,14,h-39,w-28,36)
@@ -7900,6 +7907,14 @@ function HUD.Start()
    for index,pick in picks do
     reasons[pick.Id] = pick.Reason
     priority[pick.Id] = index
+   end
+   for catalogIndex,id in Items.Order do
+    local item = Items.Items[id]
+    local recipe = item.Recipe
+    if recipe and #recipe == 1 and owned[recipe[1]] and not owned[id] then
+     priority[id] = #picks + catalogIndex
+     reasons[id] = "Улучшение предмета «"..Items.Items[recipe[1]].Name.."» в занятом слоте."
+    end
    end
    local bag = section == sections[3]
    for _,key in sections do
@@ -7934,6 +7949,8 @@ function HUD.Start()
    local item = Items.Items[id]
    name.Text = item.Name
    description.Text = item.Description
+   local base = if item.Recipe and #item.Recipe == 1 then Items.Items[item.Recipe[1]] else nil
+   if base then description.Text = base.Description.."\n"..item.Description end
    local deadline = amount("RefundUntil_"..id)
    local cost = Rules.purchaseCost(owned,id)
    local room = Rules.hasRoom(owned,id)
@@ -15247,6 +15264,8 @@ return {Pixels=pixels, Size=40, StripWidth=20}
 -- The inventory art is bundled with the place so an unpublished test place renders it too.
 local atlas = require(script.Parent.ItemIconPixels)
 local fieldcraft = require(script.Parent.FieldcraftIconPixels)
+local Items = require(game.ReplicatedStorage.Shared.Config.ItemConfig)
+local crests = {RiverShell="甲", ReturnKnot="結", WatchBell="鈴", SparkTanto="雷"}
 local Icons = {}
 local cache: {[string]: {ColorSequence}} = {}
 local function strips(id: string): {ColorSequence}
@@ -15290,7 +15309,10 @@ function Icons.draw(parent: GuiObject, id: string): Frame
   return canvas
  end
  local columns = atlas.Size / atlas.StripWidth
- for index, colors in strips(id) do
+ local crest = (crests :: {[string]: string})[id]
+ local recipe = Items.Items[id].Recipe
+ local artId = if crest and recipe then recipe[1] else id
+ for index, colors in strips(artId) do
   local i = index - 1
   local stripe = Instance.new("Frame")
   stripe.Name = "Ink"
@@ -15303,6 +15325,20 @@ function Icons.draw(parent: GuiObject, id: string): Frame
   gradient.Color = colors
   gradient.Parent = stripe
   stripe.Parent = canvas
+ end
+ if crest then
+  local seal=Instance.new("TextLabel")
+  seal.Name="UpgradeSeal"
+  seal.AnchorPoint=Vector2.new(1,0)
+  seal.Position=UDim2.fromScale(1,0)
+  seal.Size=UDim2.fromScale(.38,.38)
+  seal.BackgroundColor3=Color3.fromRGB(112,39,28)
+  seal.TextColor3=Color3.fromRGB(255,225,150)
+  seal.Font=Enum.Font.GothamBold
+  seal.TextScaled=true
+  seal.BorderSizePixel=0
+  seal.Text=crest
+  seal.Parent=canvas
  end
  canvas.Parent = parent
  return canvas
@@ -19679,6 +19715,7 @@ local Storage=game:GetService("ReplicatedStorage")
 local Input=game:GetService("UserInputService")
 local Gui=game:GetService("GuiService")
 local Players=game:GetService("Players")
+local Items=require(Storage.Shared.Config.ItemConfig)
 local Aim=require(script.Parent.CameraController)
 local Rounds=require(script.Parent.RoundController)
 local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Q,Enum.KeyCode.E,Enum.KeyCode.R}
@@ -19695,6 +19732,13 @@ function Throw.cast(id: string,clicked: boolean)
  local state=p:FindFirstChild("HeroState")
  local remote=Storage:FindFirstChild("ThrowTool")
  if not char or not state or not remote or not remote:IsA("RemoteEvent") or not state:GetAttribute("Own_"..id) then return end
+ local item=Items.Items[id]
+ if item and item.ActiveCooldown then
+  if ((state:GetAttribute("Ready_"..id) or 0) :: number)&lt;=workspace:GetServerTimeNow() then
+   remote:FireServer(id,Vector3.zero,Rounds.Current())
+  end
+  return
+ end
  local cd=math.max((state:GetAttribute("NextThrow") or 0) :: number,(state:GetAttribute("Ready_"..id) or 0) :: number)
  if cd&gt;workspace:GetServerTimeNow() then return end
  local ray=Aim.GetAimRay()
@@ -29261,7 +29305,7 @@ export type Item = {
  Name: string, Description: string, Cost: number, Permanent: boolean,
  DamageBonus: number?, AttackBonus: number?, HealthBonus: number?, SpeedBonus: number?, DefenseBonus: number?,
  Throw: {Cooldown: number, Speed: number, Range: number, ClashRadius: number, Damage: number}?, Lore: string?, StrengthBonus: number?, AgilityBonus: number?, IntelligenceBonus: number?, BasicAttackReduction: number?,
- ManaBonus: number?, RegenBonus: number?, Heal: number?, Recipe: {string}?,
+ ManaBonus: number?, RegenBonus: number?, Heal: number?, Recipe: {string}?, ActiveCooldown: number?, PassiveCooldown: number?,
 }
 -- Gold benchmarks: HP 3.5, armor 50, flat attack 50, walk speed 100, chakra 1.5, chakra/s 130.
 -- Price attack multipliers against a base hit of 10. STR/AGI/INT budgets of 125/105/100
@@ -29314,6 +29358,32 @@ local items: {[string]: Item} = {
  AnbuMask = {Name="Маска АНБУ", Description="+3 брони, +2,5 к скорости бега, +50 здоровья", Cost=1025, Permanent=true,
   DefenseBonus=3, SpeedBonus=2.5, HealthBonus=50, Recipe={"AnbuGuard","SwiftBoots"}},
 }
+-- A single finished component is credited in full. Copy its stats so buying the
+-- effect preserves the build even when balance changes the component later.
+local function upgrade(base: string, name: string, premium: number, effect: string, lore: string, cooldown: number?): Item
+ local item = table.clone(items[base])
+ item.Name = name
+ item.Recipe = {base}
+ item.Cost += premium
+ item.Description = effect
+ item.Lore = lore
+ item.ActiveCooldown = cooldown
+ return item
+end
+items.RiverShell = upgrade("ReedLining", "Панцирь речной черепахи", 900,
+ "На 4 с блокирует до 6 урона каждого удара призыва или клона (до 35%). КД 35 с.",
+ "Разведчик затягивает боковые ремни, и пластины смыкаются вокруг рёбер.", 35)
+items.ReturnKnot = upgrade("JoninVest", "Подкладка с узлом возврата", 800,
+ "Захват, обездвиживание или гендзюцу дают −20% урона от героев, кроме чистого, на 2 с. КД 32 с.",
+ "В вороте зашит узел чакры. Когда тело сковывает чужая техника, узел распускается.")
+items.WatchBell = upgrade("AnbuMask", "Дозорный колокольчик", 650,
+ "Ставит у ног звонок на 12 с. В радиусе 8 студов замедляет героя на 25% на 1,5 с. КД 30 с.",
+ "Латунный колокольчик висит на разведочной нити. Её можно перебить обычным ударом.", 30)
+items.SparkTanto = upgrade("Kusanagi", "Танто второй искры", 1000,
+ "После прямого попадания техникой следующий удар по тому же герою за 3 с сильнее на 25%. КД 6 с.",
+ "По желобку чакропроводящего лезвия пробегает искра от последней техники.")
+items.ReturnKnot.PassiveCooldown = 32
+items.SparkTanto.PassiveCooldown = 6
 local throwOrder = {"ThrowShuriken","ThrowKunai","ThrowSenbon","ThrowTag"}
 items.ThrowShuriken = {Name="Метательный сюрикен", Description="24 урона. Широкая зона перехвата встречных снарядов.", Cost=20, Permanent=false, Throw={Cooldown=3, Speed=84, Range=72, ClashRadius=2.1, Damage=24}}
 items.ThrowKunai = {Name="Метательный кунай", Description="32 урона при попадании и ещё 14 от кровотечения через секунду.", Cost=25, Permanent=false, Throw={Cooldown=5, Speed=74, Range=70, ClashRadius=.85, Damage=32}}
@@ -29333,7 +29403,7 @@ return {
  KunaiBlast={Radius=require("../Abilities/WorldUnits").toStuds(300), AuraLife=.6, Duration=4, SpeedMultiplier=.7},
  Items=items, Picks=picks, ThrowOrder=throwOrder, StackLimit=8, ThrowInterval=1.25, Slots=6, FullRefundSeconds=10,
  Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask",
-  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi",table.unpack(throwOrder)},
+  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi","RiverShell","ReturnKnot","WatchBell","SparkTanto",table.unpack(throwOrder)},
 }
 </ProtectedString>
 						<string name="ScriptGuid">{14AF4A8E-70AB-46A9-9273-FEBEB7895246}</string>
@@ -32908,7 +32978,7 @@ function Rules.purchaseCost(owned: {[string]: boolean}, id: string): number
  local item = items[id]
  local cost = item.Cost
  for _, component in item.Recipe or {} do
-  if owned[component] then cost -= items[component].Cost end
+  cost -= if owned[component] then items[component].Cost else items[component].Cost - Rules.purchaseCost(owned, component)
  end
  return cost
 end
@@ -32916,27 +32986,36 @@ function Rules.hasRoom(owned: {[string]: boolean}, id: string): boolean
  local item = items[id]
  if item.Throw and owned[id] then return true end
  if not item.Permanent and not item.Throw then return true end
- for _, component in item.Recipe or {} do
-  if owned[component] then return true end
- end
+ if item.Recipe and Rules.purchaseCost(owned, id) &lt; item.Cost then return true end
  local count = 0
  for key, present in owned do
   if present and items[key] and (items[key].Permanent or items[key].Throw) then count += 1 end
  end
  return count &lt; Catalog.Slots
 end
+local function consumeComponents(owned: {[string]: boolean}, id: string, receipts: {[string]: number}?, deadline: number): number
+ for _, component in items[id].Recipe or {} do
+  if owned[component] then
+   owned[component] = nil
+   if receipts then
+    deadline = math.min(deadline, receipts[component] or 0)
+    receipts[component] = nil
+   end
+  else
+   deadline = consumeComponents(owned, component, receipts, deadline)
+  end
+ end
+ return deadline
+end
 function Rules.equip(owned: {[string]: boolean}, id: string)
- for _, component in items[id].Recipe or {} do owned[component] = nil end
+ consumeComponents(owned, id, nil, 0)
  owned[id] = true
 end
 -- An upgrade inherits the oldest component deadline so it cannot cash out used gear at full value.
 function Rules.recordPurchase(profile: Profile, id: string, now: number)
  local deadline = now + Catalog.FullRefundSeconds
- for _, component in items[id].Recipe or {} do
-  if profile.Owned[component] then deadline = math.min(deadline, profile.RefundUntil[component] or 0) end
-  profile.RefundUntil[component] = nil
- end
- Rules.equip(profile.Owned, id)
+ deadline = consumeComponents(profile.Owned, id, profile.RefundUntil, deadline)
+ profile.Owned[id] = true
  profile.RefundUntil[id] = deadline
 end
 -- Keep one receipt per charge. Sell the newest and throw the oldest.
@@ -35765,7 +35844,7 @@ return LifeService
 				<Item class="ModuleScript" referent="252">
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
-						<ProtectedString name="Source"><![CDATA[--!strict
+						<ProtectedString name="Source">--!strict
 local KunaiSlow=require(script.Parent.KunaiSlow)
 
 local Players = game:GetService("Players")
@@ -35798,13 +35877,13 @@ local sweeps:{[Model]:Sweep}=setmetatable({}, {__mode="k"})
 local CombatService = { AttackStarted = Instance.new("BindableEvent") }
 -- A prepared melee technique may replace the ordinary strike after the server
 -- has verified contact. It must never consume itself merely on attack intent.
-local heroContacts:{[string]:(Fighters.Fighter,Model)->boolean}={}
-local heroGuards:{[string]:(Fighters.Fighter)->boolean}={}
-function CombatService.SetHeroHandlers(id:string,contact:(Fighters.Fighter,Model)->boolean,guard:(Fighters.Fighter)->boolean) heroContacts[id]=contact;heroGuards[id]=guard end
-local contactHandler: ((Fighters.Fighter, Model) -> boolean)? = nil
-local attackGuard: ((Fighters.Fighter) -> boolean)? = nil
-function CombatService.SetAttackGuard(guard: (Fighters.Fighter) -> boolean) attackGuard=guard end
-function CombatService.SetContactHandler(handler: (Fighters.Fighter, Model) -> boolean)
+local heroContacts:{[string]:(Fighters.Fighter,Model)-&gt;boolean}={}
+local heroGuards:{[string]:(Fighters.Fighter)-&gt;boolean}={}
+function CombatService.SetHeroHandlers(id:string,contact:(Fighters.Fighter,Model)-&gt;boolean,guard:(Fighters.Fighter)-&gt;boolean) heroContacts[id]=contact;heroGuards[id]=guard end
+local contactHandler: ((Fighters.Fighter, Model) -&gt; boolean)? = nil
+local attackGuard: ((Fighters.Fighter) -&gt; boolean)? = nil
+function CombatService.SetAttackGuard(guard: (Fighters.Fighter) -&gt; boolean) attackGuard=guard end
+function CombatService.SetContactHandler(handler: (Fighters.Fighter, Model) -&gt; boolean)
 	contactHandler = handler
 end
 local sessions: { [Player]: Session } = {}
@@ -35835,7 +35914,7 @@ end
 local function commitDirection(fighter: Fighters.Fighter, target: Model?, contact: Vector3?)
 	local root = fighter.root
 	local facing = root.CFrame.LookVector * Vector3.new(1,0,1)
-	if facing.Magnitude < .001 then return end
+	if facing.Magnitude &lt; .001 then return end
 	facing = facing.Unit
 	local part = if target then target:FindFirstChild("HumanoidRootPart") else nil
 	if target and part and part:IsA("BasePart") and not Structures.isStructure(target:GetAttribute("EntityKind"))
@@ -35850,9 +35929,9 @@ local function commitDirection(fighter: Fighters.Fighter, target: Model?, contac
 			local edge = -point.Z * math.tan(math.rad(30))
 			local lateral = math.clamp(point.X + math.clamp(localVelocity.X * windup, -1.25, 1.25), -edge, edge)
 			local aim = root.CFrame:VectorToWorldSpace(Vector3.new(lateral, 0, point.Z)) * Vector3.new(1,0,1)
-			if aim.Magnitude > .001 then facing = aim.Unit end
+			if aim.Magnitude &gt; .001 then facing = aim.Unit end
 			local distance = math.clamp(delta.Magnitude - 3.7, 0, 1.75)
-			if distance > .01 and fighter.humanoid.WalkSpeed > 0 and fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
+			if distance &gt; .01 and fighter.humanoid.WalkSpeed &gt; 0 and fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
 				local params = RaycastParams.new()
 				params.FilterDescendantsInstances = {fighter.character}
 				params.RespectCanCollide = true
@@ -35880,7 +35959,7 @@ local function announceStart(fighter: Fighters.Fighter)
 	fighter.attackProfileId = fighter.profileId
 	fighter.wakeOnlyAttackId=nil
 	local assisted = fighter.profile.MeleeStyle ~= ""
-	local preferred = if attack.step > 1 then fighter.swingTarget else nil
+	local preferred = if attack.step &gt; 1 then fighter.swingTarget else nil
 	local candidates: {Humanoid}
 	local contact: Vector3? = nil
 	if assisted then
@@ -35928,11 +36007,11 @@ local function canAttack(fighter: Fighters.Fighter): boolean
         and (not heroGuards[tostring(fighter.character:GetAttribute("HeroId"))] or heroGuards[tostring(fighter.character:GetAttribute("HeroId"))](fighter))
 		and Damage.CanUseBasicAttack(fighter.character)
 		and Damage.CanAct(fighter.character) and not fighter.character:GetAttribute("NagatoSheltered")
-		and ((fighter.character:GetAttribute("SoulChannelUntil") or 0) :: number) <= Workspace:GetServerTimeNow()
+		and ((fighter.character:GetAttribute("SoulChannelUntil") or 0) :: number) &lt;= Workspace:GetServerTimeNow()
 		and not (fighter.sleep and fighter.sleep.active)
-		and ((fighter.character:GetAttribute("NarutoPausedUntil") or 0) :: number) <= Workspace:GetServerTimeNow()
+		and ((fighter.character:GetAttribute("NarutoPausedUntil") or 0) :: number) &lt;= Workspace:GetServerTimeNow()
 		and (fighter.character:GetAttribute("AbilityId") == nil or fighter.character:GetAttribute("AbilityId") == "")
-		and fighter.humanoid.Health > 0
+		and fighter.humanoid.Health &gt; 0
 		and fighter.humanoid:GetState() ~= Enum.HumanoidStateType.Dead
 		and fighter.root:IsDescendantOf(fighter.character)
 		and not fighter.root.Anchored
@@ -35948,7 +36027,7 @@ local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number
 	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
-	return KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
+	return KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)&gt;Workspace:GetServerTimeNow() then .6 else 1)*(if mini&gt;Workspace:GetServerTimeNow() then .6 else 1)*(if poison&gt;Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
 -- Only request identity and the exact current character may come from the client.
 function CombatService.TryAttack(player: Player, ...: any): string
@@ -35965,10 +36044,10 @@ function CombatService.TryAttack(player: Player, ...: any): string
 	local allowed = RequestLimiter.Consume(session.bucket, now)
 	local requestId, characterValue = ...
 	local validId = typeof(requestId) == "number" and requestId == requestId
-		and requestId >= 1 and requestId <= Config.MaxRequestId and requestId % 1 == 0
+		and requestId &gt;= 1 and requestId &lt;= Config.MaxRequestId and requestId % 1 == 0
 	if not validId then return "Rejected" end
 	if not allowed then
-		if now - session.lastRejectAt >= Config.RemoteLimit.RejectReplyInterval then
+		if now - session.lastRejectAt &gt;= Config.RemoteLimit.RejectReplyInterval then
 			session.lastRejectAt = now
 			reject(player, requestId, player.Character, "RateLimited")
 		end
@@ -35983,7 +36062,7 @@ function CombatService.TryAttack(player: Player, ...: any): string
 		reject(player, requestId, player.Character, "Malformed")
 		return "Rejected"
 	end
-	if requestId <= session.lastRequestId then
+	if requestId &lt;= session.lastRequestId then
 		reject(player, requestId, character, "Replay")
 		return "Rejected"
 	end
@@ -36023,7 +36102,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		return (locked == nil or locked == target) and Damage.CanDamage(fighter.character, target)
 	end, Damage.IsGuardedBy, origin)
  if swept then targets=swept end
-	if profile.ContactWindow > 0 then
+	if profile.ContactWindow &gt; 0 then
 		if #targets == 0 then return end
 		attack.hitClaimed = true
 	end
@@ -36036,6 +36115,10 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		local character = humanoid.Parent
 		if not character or not character:IsA("Model") then continue end
 		local isStructure = Structures.isStructure(character:GetAttribute("EntityKind"))
+		if character:GetAttribute("EntityKind") == "WatchBell" then
+			Damage.ApplyAttack(fighter.character,humanoid,1)
+			continue
+		end
 		local victim = if isStructure then nil else Fighters.GetOrCreate(character)
 		if not isStructure and not victim then continue end
 		local handler = heroContacts[tostring(fighter.character:GetAttribute("HeroId"))] or contactHandler
@@ -36046,12 +36129,12 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		local damage = profile.Damage * multiplier + weaponRoll + (if stats then stats.AttackDamageBonus else 0)
 		local dealt = Damage.ApplyAttack(fighter.character, humanoid, damage * power)
 		-- Only confirmed server damage is a hit.
-		if dealt <= 0 then continue end
+		if dealt &lt;= 0 then continue end
 		if move and not isStructure then
 			character:SetAttribute("MeleeHitDirection", fighter.swingDirection)
 			character:SetAttribute("MeleeHitAt", Workspace:GetServerTimeNow())
 		end
-		if move and move.key == "PowerKick" and victim and not victim.root.Anchored and humanoid.Health > 0 then
+		if move and move.key == "PowerKick" and victim and not victim.root.Anchored and humanoid.Health &gt; 0 then
 			local pushed = victim
 			local facing = fighter.swingDirection or fighter.root.CFrame.LookVector
 			Fighters.LeaseNetworkOwnership(pushed, Workspace:GetServerTimeNow() + .18)
@@ -36061,7 +36144,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		end
 		if fighter.profileId=="Kurama" and not isStructure then
 			local away=(character:GetPivot().Position-fighter.root.Position)*Vector3.new(1,0,1)
-			character:SetAttribute("PawHitDirection",if away.Magnitude>.01 then away.Unit else fighter.root.CFrame.LookVector)
+			character:SetAttribute("PawHitDirection",if away.Magnitude&gt;.01 then away.Unit else fighter.root.CFrame.LookVector)
 			character:SetAttribute("PawHitAt",Workspace:GetServerTimeNow())
 		end
 		local position = contacts[humanoid] or character:GetPivot().Position
@@ -36087,16 +36170,16 @@ local function heartbeat()
 		end
 		Fighters.Update(fighter, now)
 		local window = fighter.profile.ContactWindow
-		local attack = if window > 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
+		local attack = if window &gt; 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
 		if fighter.profileId=="Kurama" then
    local current=fighter.logic.active
    if current and fighter.logic.mode=="Attacking" then
     local sweep=sweeps[character]
     if not sweep or sweep.id~=current.id then sweep={id=current.id,phase=0,origin=fighter.root.CFrame,seen={}};sweeps[character]=sweep end
     local phase=math.clamp((now-current.startedAt)/(current.endsAt-current.startedAt),0,1)
-    if phase>=KuramaShape.SwipeStart and sweep.phase<=KuramaShape.SwipeEnd then
+    if phase&gt;=KuramaShape.SwipeStart and sweep.phase&lt;=KuramaShape.SwipeEnd then
      local targets=KuramaSwipe.Targets(character,fighter.root.CFrame,sweep.origin,sweep.phase,phase,current.id,now)
-     if #targets>0 then resolveHit(fighter,current,targets,sweep.seen) end
+     if #targets&gt;0 then resolveHit(fighter,current,targets,sweep.seen) end
     end
     sweep.phase=phase;sweep.origin=fighter.root.CFrame
    else sweeps[character]=nil end
@@ -36149,7 +36232,7 @@ function CombatService.Start()
 end
 
 return CombatService
-]]></ProtectedString>
+</ProtectedString>
 						<string name="ScriptGuid">{E518EB80-8D31-4D8E-B46B-90187DCDEEE2}</string>
 						<BinaryString name="AttributesSerialize" />
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -36178,6 +36261,7 @@ local Pacing = require(Shared.Game.MatchPacingRules)
 local Rules = require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig), require(Shared.Config.ItemConfig).Items)
 local NarutoRules=require(Shared.Combat.WarcraftArmor)
 local DamageService = { Applied = Instance.new("BindableEvent"), AttackAttempt = Instance.new("BindableEvent") }
+local Equipment = require(script.Parent.EquipmentEffects)
 local enabled = true
 local physicalBodies: {[Model]: Model} = {}
 function DamageService.BindObitoBody(body: Model, owner: Model?)
@@ -36259,7 +36343,7 @@ end
 function DamageService.CanUseBasicAttack(model: Model): boolean
 	return not model:GetAttribute("SoulHeld") and not ashClouds[model] and ((model:GetAttribute("SenbonUntil") or 0) :: number)&lt;=workspace:GetServerTimeNow()
 end
-function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?): number
+function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?, directTechnique: boolean?): number
 	if kind=="Attack" and not DamageService.CanUseBasicAttack(attacker) then return 0 end
 	local target = humanoid.Parent
 	if not target or not target:IsA("Model") then return 0 end
@@ -36275,6 +36359,14 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 		target=owner
 		humanoid=hp
 	end
+ local now = workspace:GetServerTimeNow()
+ local spark = kind == "Attack" and Equipment.empowered(attacker, target, now)
+ if spark then amount *= 1.25 end
+ if target:GetAttribute("EntityKind") == "WatchBell" then
+  if kind ~= "Attack" or attacker:GetAttribute("EntityKind") ~= "Hero" then return 0 end
+  humanoid:TakeDamage(1)
+  return 1
+ end
  local guard=aodaGuards[target]
  if guard then
   if workspace:GetServerTimeNow()&gt;=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
@@ -36291,6 +36383,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	if kind=="Pure" then -- Source pure damage bypasses armor.
  elseif stats then local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number;amount = armorRules.mitigate(amount, stats.Defense-(if poison&gt;workspace:GetServerTimeNow() then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0))
 	elseif target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
+	amount = Equipment.defend(attacker, target, amount, kind, now)
 	Life.Register(target)
 	if target:GetAttribute("EntityKind") == "Base" then
 		local match = Teams.GetState()
@@ -36299,6 +36392,8 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	humanoid:TakeDamage(math.min(amount, before))
 	local dealt = math.max(0, before - humanoid.Health)
 	if dealt &gt; 0 then
+		if spark then Equipment.consumeStrike(attacker, now) end
+		if directTechnique then Equipment.techniqueHit(attacker, target, now) end
 		TowerRewards.Confirmed(attacker, target)
 		Life.Record(attacker, target)
 		local match = Teams.GetState()
@@ -36510,6 +36605,7 @@ return Economy
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source">--!strict
+local Equipment = require(script.Parent.EquipmentEffects)
 local KunaiSlow=require(script.Parent.KunaiSlow)
 
 local Players = game:GetService("Players")
@@ -36547,6 +36643,7 @@ local function effectiveSpeed(model: Model,speed: number): number
  if ((model:GetAttribute("BanshoRootUntil") or 0) :: number)&gt;Workspace:GetServerTimeNow() then return 0 end
  if ((model:GetAttribute("KakashiRootUntil") or 0) :: number)&gt;Workspace:GetServerTimeNow() then return 0 end
  local now=Workspace:GetServerTimeNow()
+ if ((model:GetAttribute("BellSlowUntil") or 0) :: number)&gt;now then speed *= .75 end
  if ((model:GetAttribute("MadaraPollenUntil") or 0) :: number)&gt;now then speed*=.5
  elseif ((model:GetAttribute("MadaraRootsUntil") or 0) :: number)&gt;now then speed*=.7 end
  local mini=model:GetAttribute("MiniRasenshurikenSlowUntil");if typeof(mini)=="number" and mini&gt;Workspace:GetServerTimeNow() then speed*=.6 end
@@ -36767,6 +36864,7 @@ end
 function FighterStateService.Sleep(fighter: Fighter, now: number)
  if fighter.humanoid.Health&lt;=0 then return end
  fighter.logic.step=0
+ Equipment.control(fighter.character)
  fighter.sleep=Sleep.new(now)
  fighter.logic.active=nil; fighter.logic.buffered=nil
  if fighter.logic.mode=="Attacking" then fighter.logic.mode="Idle" end
@@ -36797,6 +36895,7 @@ function FighterStateService.HoldForChannel(fighter: Fighter, untilAt: number): 
 	local root = fighter.root
 	assert(not logic.holdUntil, "target already held")
 	local wasAnchored = root.Anchored
+	Equipment.control(fighter.character)
 	logic.holdUntil = untilAt
 	fighter.holdFrame = root.CFrame
 	fighter.character:SetAttribute("SoulHeld", true)
@@ -37484,6 +37583,8 @@ function Progression.Publish(player: Player)
   local stack = data.Charges[id]
   if Items.Items[id].Throw then
    folder:SetAttribute("Count_"..id, if stack then #stack else 0)
+  end
+  if Items.Items[id].Throw or Items.Items[id].ActiveCooldown or data.ReadyAt[id] or folder:GetAttribute("Ready_"..id) then
    folder:SetAttribute("Ready_"..id, data.ReadyAt[id])
   end
   folder:SetAttribute("RefundUntil_" .. id, if stack then stack[#stack] else data.RefundUntil[id])
@@ -38090,7 +38191,7 @@ function S.Update(now:number)
       if delta.Magnitude&gt;.001 then c.direction=delta.Unit end
       c.position+=c.direction*Units.toStuds(25)
       if delta.Magnitude&lt;=Units.toStuds(100) then
-       c.hit=true;Damage.Apply(c.source,victim.humanoid,Rules.damage(c.kind,c.strength()));event(c,"KcmRasenganHit")
+       c.hit=true;Damage.Apply(c.source,victim.humanoid,Rules.damage(c.kind,c.strength()),nil,true);event(c,"KcmRasenganHit")
       end
      end
     end
@@ -39887,7 +39988,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 		visual(effect,caster or source,position,size,seconds,other)
 	end
 	local function area(center:Vector3,size:number,amount:number)
-		nearby(center,size,function(model,hp) if enemy(source,model) then Damage.Apply(source,hp,amount) end end)
+		nearby(center,size,function(model,hp) if enemy(source,model) then Damage.Apply(source,hp,amount,nil,true) end end)
 	end
 	local context={source=source,player=player,root=fighter.root,fighter=fighter,profile=profile,pool=pool,
 		id=id,spell=spell,rank=rank,victim=victim,point=point,radius=radius,intelligence=intelligence,
@@ -39974,7 +40075,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 							local launch = if great then 47 elseif strong then 36 else 26
 							root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*launch)
 						end
-						if not great and tick==1 then Damage.Apply(source,hp,if strong then 75*rank+3*intelligence else 15+15*rank+.3*intelligence,"Pure") end
+						if not great and tick==1 then Damage.Apply(source,hp,if strong then 75*rank+3*intelligence else 15+15*rank+.3*intelligence,"Pure",true) end
 					end
 					if strong and delta.Magnitude&gt;.01 then displace(source,model,delta.Unit*Units.toStuds(math.max(10,140-5*tick))) end
 				end)
@@ -39997,6 +40098,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 		local held=Fighters.GetOrCreate(chosen)
 		if held then
 			local deadline=now+.5
+			require(script.Parent.EquipmentEffects).control(chosen)
 			chosen:SetAttribute("BanshoRootUntil",deadline)
 			Fighters.SetWalkSpeed(chosen,Fighters.GetWalkSpeed(chosen))
 			Fighters.LeaseNetworkOwnership(held,now+2.5)
@@ -40175,7 +40277,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 			if impact then
 				fighter.humanoid.Health=math.max(1,fighter.humanoid.Health-fighter.humanoid.MaxHealth*.2)
 				visual("ChibakuImpact",source,point,radius,.55,nil)
-				unitsInColumn(function(_,hp) Damage.Apply(source,hp,480+4*Stats.Get(player).Intelligence,"Pure") end)
+				unitsInColumn(function(_,hp) Damage.Apply(source,hp,480+4*Stats.Get(player).Intelligence,"Pure",true) end)
 			end
 		end)
 	end
@@ -40351,7 +40453,7 @@ return Appearance
 				<Item class="ModuleScript" referent="281">
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
-						<ProtectedString name="Source"><![CDATA[--!strict
+						<ProtectedString name="Source">--!strict
 -- Application layer for source-derived base melee variants. Domain modules own timers/rules;
 -- Roblox services own entities, input admission, resource transactions and world effects.
 local Players = game:GetService("Players")
@@ -40412,15 +40514,15 @@ local sessions: { [Player]: Session } = {}
 local started = false
 -- KCM worker injects its authoritative current form, without dependency cycles.
 -- Called at clone creation; existing clones retain their original profile on morph.
-local meditationForm: (Player)->Meditation.Form = function(_player) return "Ordinary" end
-function Service.ConfigureMeditationForms(provider: (Player)->Meditation.Form) meditationForm=provider end
+local meditationForm: (Player)-&gt;Meditation.Form = function(_player) return "Ordinary" end
+function Service.ConfigureMeditationForms(provider: (Player)-&gt;Meditation.Form) meditationForm=provider end
 local function roundId(): number local match = Teams.GetState(); return if match then match.roundId else 0 end
 local function values(player: Player): Resource.Values
 	local character = player.Character
 	local bonus = if character then character:GetAttribute("StrengthBonus") else nil
 	local rules=if player:GetAttribute("HeroId")=="Sasuke" then SasukeResources else ResourceRules
 	local stats=Stats.Get(player)
-	local result=rules.values(stats.Level, if typeof(bonus) == "number" and bonus == bonus and math.abs(bonus) < math.huge then bonus else 0)
+	local result=rules.values(stats.Level, if typeof(bonus) == "number" and bonus == bonus and math.abs(bonus) &lt; math.huge then bonus else 0)
 	result.intelligence=stats.Intelligence
 	result.regen=stats.ManaRegen
 	result.maxMana=stats.MaxMana
@@ -40470,7 +40572,7 @@ local function publish(player: Player, session: Session, now: number)
 	model:SetAttribute("Ready_Rasengan", session.q.cooldownAt); model:SetAttribute("Ready_ShadowClones", session.clones.cooldownAt)
 	model:SetAttribute("RasenganPhase", if cast then cast.phase else "")
 	model:SetAttribute("RasenganHeld", Q.hasMarker(session.q, now))
-	model:SetAttribute("RasenganVisible", Q.hasMarker(session.q, now) and cast ~= nil and cast.variant~="KcmRasenganBook" and cast.variant~="SageShurikenBook" and now >= cast.startedAt + (if SageRasenganRules.isShuriken(cast.variant) then .6 elseif cast.variant=="PlanetaryRasengan" then 0 else Definitions.Rasengan.HandEffectDelay))
+	model:SetAttribute("RasenganVisible", Q.hasMarker(session.q, now) and cast ~= nil and cast.variant~="KcmRasenganBook" and cast.variant~="SageShurikenBook" and now &gt;= cast.startedAt + (if SageRasenganRules.isShuriken(cast.variant) then .6 elseif cast.variant=="PlanetaryRasengan" then 0 else Definitions.Rasengan.HandEffectDelay))
 	model:SetAttribute("RasenganStartedAt", if cast then cast.startedAt else 0)
 	model:SetAttribute("RasenganReadyAt", if cast then cast.readyAt else 0)
 	model:SetAttribute("RasenganImpactAt", if cast then cast.impactAt or 0 else 0)
@@ -40482,7 +40584,7 @@ local function publish(player: Player, session: Session, now: number)
 	model:SetAttribute("NarutoPausedUntil", session.selfControlUntil)
 	if model:GetAttribute("NativePose") == true then
 		local ends = model:GetAttribute("AbilityEndsAt")
-		if not cast or typeof(ends) ~= "number" or now >= ends then
+		if not cast or typeof(ends) ~= "number" or now &gt;= ends then
 			model:SetAttribute("NativePose", nil); model:SetAttribute("AbilityId", "")
 		end
 	end
@@ -40566,11 +40668,11 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
 	if Kcm.Blocked(model,id) then return false,"Form" end
  if id=="MeditationToggle" or id=="MeditationRecall" then
   if targetValue~=nil then return false,"Malformed" end
-  if fighter.logic.mode~="Idle" or session.selfControlUntil>now then return false,"Busy" end
+  if fighter.logic.mode~="Idle" or session.selfControlUntil&gt;now then return false,"Busy" end
   if id=="MeditationToggle" then
    session.meditationMode=not session.meditationMode
   else
-   if now<session.meditationRecallAt then return false,"Cooldown" end
+   if now&lt;session.meditationRecallAt then return false,"Cooldown" end
    if next(session.meditation.clones)==nil then return false,"Unavailable" end
    session.meditationRecallAt=now+Meditation.Policy.RecallCooldown
    MeditationClones.Recall(player,now)
@@ -40578,7 +40680,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
   publish(player,session,now); return true,"Accepted"
  end
 	if id=="CloneCommand" or id=="GamakichiOil" or id=="GamakichiChop" then return false,"Unavailable" end
-	if (fighter.sleep and fighter.sleep.active) or fighter.logic.mode ~= "Idle" or fighter.logic.nextAttackAt > now or session.selfControlUntil > now
+	if (fighter.sleep and fighter.sleep.active) or fighter.logic.mode ~= "Idle" or fighter.logic.nextAttackAt &gt; now or session.selfControlUntil &gt; now
 		or (model:GetAttribute("AbilityId") ~= nil and model:GetAttribute("AbilityId") ~= "") then return false, "Busy" end
 	if id=="RasenshurikenThrow" then
         local cast=session.q.active;local profile=Progression.Get(player)
@@ -40587,7 +40689,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         if not targetInstance:IsA("Model") then return false,"Target" end
         local grant=Kcm.RasenganGrant(player)
         local kcm=grant~=nil and cast~=nil and cast.kcmCastId==grant
-        if now<(session.variants.cooldowns.RasenshurikenThrow or 0) then return false,"Cooldown" end
+        if now&lt;(session.variants.cooldowns.RasenshurikenThrow or 0) then return false,"Cooldown" end
         if not session.sageTechniquesReady and not kcm then return false,"Form" end
         if not cast or not ThrowRules.allowed(if profile then profile.Learned.Rasengan or 0 else 0,session.sageTechniquesReady or kcm,cast.variant,cast.phase,now,cast.readyAt,cast.expiresAt) then return false,"Unavailable" end
         local life,epoch=session.life,roundId()
@@ -40604,9 +40706,9 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         local cast=session.q.active
         if not cast or not SageRasenganRules.allowed(id,cast.variant,cast.phase,now,cast.readyAt,cast.expiresAt,Stats.Get(player).Level,session.sageTechniquesReady) then return false,"Window" end
         if id=="SageRasenganStrike" and not cast.sagePrepared then return false,"Form" end
-        if now<(session.variants.cooldowns[id] or 0) then return false,"Cooldown" end
+        if now&lt;(session.variants.cooldowns[id] or 0) then return false,"Cooldown" end
         local cost=SageRasenganRules.Costs[id] or 0
-        if session.pool.mana<cost then return false,"Mana" end
+        if session.pool.mana&lt;cost then return false,"Mana" end
         if id=="SageRasenshuriken" or id=="RasenRenShuriken" then
             if targetValue~=nil then return false,"Malformed" end
             cast.sagePrepared=true
@@ -40631,7 +40733,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         if not grant or not cast or cast.kcmCastId~=grant then return false,"Form" end
         if not KcmRasenganRules.allowed(id,cast.variant,cast.phase,now,cast.readyAt,cast.expiresAt) then return false,"Window" end
         local key=KcmRasenganRules.cooldownKey(id)
-        if now<(session.variants.cooldowns[key] or 0) then return false,"Cooldown" end
+        if now&lt;(session.variants.cooldowns[key] or 0) then return false,"Cooldown" end
         if id=="PlanetaryRasengan" then
             if targetValue~=nil then return false,"Malformed" end
             cast.variant=id;cast.phase="Preparing";cast.startedAt=now;cast.readyAt=now+1;cast.expiresAt=now+14;cast.stun=4;cast.impactDelay=.5
@@ -40698,7 +40800,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         assert(Resource.spend(session.pool,debit))
         publish(player,session,now); return true,"Accepted"
     elseif id == "Rasengan" then
-        if Stats.Get(player).Level < Definitions.Rasengan.RequiredLevel then return false, "Level" end
+        if Stats.Get(player).Level &lt; Definitions.Rasengan.RequiredLevel then return false, "Level" end
 		if targetValue ~= nil then return false, "Malformed" end
 		local cast, reason, debit = Q.request(session.q, now, requestId, session.pool.mana, true)
 		if not cast then return false, reason end
@@ -40714,24 +40816,24 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
   if typeof(targetValue)~="Instance" then return false,"Target" end
   local targetInstance=targetValue :: Instance;if not targetInstance:IsA("Model") then return false,"Target" end
   local victim=targetInstance;local victimRoot=victim:FindFirstChild("HumanoidRootPart")
-  if not victimRoot or not victimRoot:IsA("BasePart") or (victimRoot.Position-fighter.root.Position).Magnitude>Units.toStuds(2000) then return false,"Range" end
-  if requestId<=session.clones.lastRequest then return false,"Replay" end
+  if not victimRoot or not victimRoot:IsA("BasePart") or (victimRoot.Position-fighter.root.Position).Magnitude&gt;Units.toStuds(2000) then return false,"Range" end
+  if requestId&lt;=session.clones.lastRequest then return false,"Replay" end
   if session.clones.burst then return false,"Busy" end
-  if now<session.clones.cooldownAt then return false,"Cooldown" end
-  if session.pool.mana<200 then return false,"Mana" end
+  if now&lt;session.clones.cooldownAt then return false,"Cooldown" end
+  if session.pool.mana&lt;200 then return false,"Mana" end
   if not Sleep.Apply(model,victim,now) then return false,"Target" end
   session.clones.lastRequest=requestId;session.clones.cooldownAt=now+plan.cooldown
   Resource.spend(session.pool,200);publish(player,session,now);return true,"Accepted"
 	elseif id == "ShadowClones" then
         local profile=Progression.Get(player)
         local rank=if profile then profile.Learned.ShadowClones or 0 else 0
-        if session.pool.mana<200 then return false,"Mana" end
+        if session.pool.mana&lt;200 then return false,"Mana" end
         local variant="OrdinarySelf"
         -- Canon-first Naruto kit: the Warcraft enemy-target sleep branch is retired.
         if typeof(targetValue)=="Instance" then return false,"Target"
         elseif targetValue~=nil then
             if typeof(targetValue)~="Vector3" or not Hitboxes.IsFiniteCFrame(CFrame.new(targetValue)) then return false,"Target" end
-            if (targetValue-fighter.root.Position).Magnitude>Units.toStuds(2000) then return false,"Target" end
+            if (targetValue-fighter.root.Position).Magnitude&gt;Units.toStuds(2000) then return false,"Target" end
             variant="OrdinaryPoint"
         end
         local plan,planReason=RankPolicy.ordinaryClonePlan(rank,variant)
@@ -40740,11 +40842,11 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         if not resourcePlan then return false,"Mana" end
         plan.count=resourcePlan.count
         local extra=resourcePlan.extraManaDrain
-        if session.pool.mana<plan.manaCost then return false,"Mana" end
+        if session.pool.mana&lt;plan.manaCost then return false,"Mana" end
 		local burst, reason = W.begin(session.clones, now, requestId, plan.count, plan.cooldown)
 		if not burst then return false, reason end
 		assert(Resource.spend(session.pool, plan.manaCost+extra), "W debit must commit without yielding")
-		Service.Visual:Fire({kind="HeroCastAudio", character=model, clip=if extra>0 then "MassShadowClones" else "ShadowClones"})
+		Service.Visual:Fire({kind="HeroCastAudio", character=model, clip=if extra&gt;0 then "MassShadowClones" else "ShadowClones"})
 		model:SetAttribute("NativePose", true); model:SetAttribute("AbilityId", "ShadowClones")
 		model:SetAttribute("AbilityStartedAt", now); model:SetAttribute("AbilityEndsAt", now + 0.25)
 		publish(player, session, now); return true, "Accepted"
@@ -40773,13 +40875,13 @@ function Service.Update(now: number)
 				if session.sage.active or next(session.meditation.clones) or session.q.active or session.clones.burst or session.commands.active then invalidate(player, session) end
 			else
                 local preparing=session.sage.active
-                if preparing and preparing.meditation and not preparing.clonesSpawned and now>=preparing.cloneSpawnAt and now<preparing.readyAt then
+                if preparing and preparing.meditation and not preparing.clonesSpawned and now&gt;=preparing.cloneSpawnAt and now&lt;preparing.readyAt then
                     preparing.clonesSpawned=true
                     local ownerCharacter=model; local life=session.life; local epoch=roundId()
                     local clones=Meditation.spawn(session.meditation,now,preparing.rank,Stats.Get(player).Level,meditationForm(player))
                     MeditationClones.Spawn(player,model,session.meditation,clones,function()
                         local humanoid=ownerCharacter:FindFirstChildOfClass("Humanoid")
-                        return sessions[player]==session and player.Parent==Players and player.Character==ownerCharacter and session.life==life and roundId()==epoch and humanoid~=nil and humanoid.Health>0 and Damage.CanAct(ownerCharacter)
+                        return sessions[player]==session and player.Parent==Players and player.Character==ownerCharacter and session.life==life and roundId()==epoch and humanoid~=nil and humanoid.Health&gt;0 and Damage.CanAct(ownerCharacter)
                     end,function(amount: number)
                         Resource.recalculate(session.pool,values(player),workspace:GetServerTimeNow())
                         session.pool.mana=math.min(session.pool.maximum,session.pool.mana+amount)
@@ -40804,7 +40906,7 @@ function Service.Update(now: number)
 				if not session.commands.active then Commands.newLife(session.commands, roundId(), session.life) end
 				local cast = session.q.active
                 if cast and cast.kcmCastId and Kcm.RasenganGrant(player)~=cast.kcmCastId then cancelQ(player,session,now);cast=nil end
-				if cast and not session.preparationStunned and now >= cast.startedAt + 1 and now < cast.readyAt then
+				if cast and not session.preparationStunned and now &gt;= cast.startedAt + 1 and now &lt; cast.readyAt then
 					session.preparationStunned = true; selfStun(session, fighter, now, math.max(0, cast.readyAt - now))
 				end
 				Q.update(session.q, now); cast = session.q.active
@@ -40815,7 +40917,7 @@ function Service.Update(now: number)
 						local targetRoot = target:FindFirstChild("HumanoidRootPart")
 						if targetRoot and targetRoot:IsA("BasePart") then
 							local facing = (targetRoot.Position - fighter.root.Position) * Vector3.new(1,0,1)
-							if facing.Magnitude > .001 then fighter.root.CFrame = CFrame.lookAt(fighter.root.Position, fighter.root.Position + facing) end
+							if facing.Magnitude &gt; .001 then fighter.root.CFrame = CFrame.lookAt(fighter.root.Position, fighter.root.Position + facing) end
 						end
 						local victim = Fighters.GetOrCreate(target)
 						if victim then Fighters.StunSpell(victim, cast.stun) end
@@ -40840,9 +40942,9 @@ function Service.Update(now: number)
                                 local round,life=session.q.round,session.q.life
                                 Shuriken.Begin(model,target,now,function() return session.q.round==round and session.q.life==life and Damage.CanAct(model) end,function() return values(player).strength end,session.shurikenSnapshot,cast.variant=="RasenRenShuriken",cast.sagePrepared,cast.shurikenUpgradeBase)
                             else
-                                local dealt=Damage.Apply(model, humanoid, raw)
-                                cast.lethalImpact = dealt > 0 and humanoid.Health <= 0
-                                if dealt>0 then Service.Visual:Fire({kind="RasenganImpact",source=model,variant=cast.variant,castId=cast.id,position=target:GetPivot().Position}) end
+                                local dealt=Damage.Apply(model, humanoid, raw, nil, true)
+                                cast.lethalImpact = dealt &gt; 0 and humanoid.Health &lt;= 0
+                                if dealt&gt;0 then Service.Visual:Fire({kind="RasenganImpact",source=model,variant=cast.variant,castId=cast.id,position=target:GetPivot().Position}) end
                             end
 						end
 						session.target = nil
@@ -40850,7 +40952,7 @@ function Service.Update(now: number)
 				end
 				local burst = session.clones.burst
 				-- Replicate at most one rig per player per heartbeat, including after a slow frame.
-				if burst and now >= burst.nextAt then
+				if burst and now &gt;= burst.nextAt then
                     local held=session.q.active
                     local payload=CloneForms.payload(Q.hasMarker(session.q,now),if held then held.variant else "",if held then now-held.startedAt else nil)
 					local clone = W.spawnOne(session.clones, burst, now, true, payload~=nil)
@@ -40859,7 +40961,7 @@ function Service.Update(now: number)
 			end
 		end
 		CloneState.expire(session.clones, now)
-		if now >= session.nextPublish then publish(player, session, now) end
+		if now &gt;= session.nextPublish then publish(player, session, now) end
 	end
  for _,service in extraServices do service.Update(now) end
 	Bomb.Update(now); Ranged.Update(now); Sleep.Update(now); Shuriken.Update(now); Thrown.Update(now); KcmRasengan.Update(now); SageRasengan.Update(now); Displacement.Update(now)
@@ -40870,7 +40972,7 @@ function Service.Start()
   session=function(p:Player) return sessions[p] end,
   spend=function(p:Player,amount:number) local s=sessions[p];return s~=nil and Resource.spend(s.pool,amount) end,
   busy=function(p:Player)
-   local s=sessions[p];return not s or Bomb.Busy(p) or Ranged.Busy(p) or s.clones.burst~=nil or s.selfControlUntil>workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing")
+   local s=sessions[p];return not s or Bomb.Busy(p) or Ranged.Busy(p) or s.clones.burst~=nil or s.selfControlUntil&gt;workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing")
   end,
   cancelCharge=function(p:Player) local s=sessions[p];if s then cancelQ(p,s,workspace:GetServerTimeNow()) end end,
   strength=function(p:Player)return Stats.Get(p).Strength end,kcmRank=Kcm.ActiveRank,kcmGrant=Kcm.RasenganGrant,chakra=Kcm.Chakra,spendChakra=Kcm.SpendChakra,
@@ -40889,11 +40991,11 @@ function Service.Start()
 		busy=function(player)
 			local s=sessions[player]; if not s then return true end
 			local sage=s.sage.active
-			return Extra.Busy(player) or Combo.Busy(player) or Bomb.Busy(player) or Ranged.Busy(player) or s.q.active~=nil or s.clones.burst~=nil or s.selfControlUntil>workspace:GetServerTimeNow() or (sage~=nil and sage.phase=="Preparing")
+			return Extra.Busy(player) or Combo.Busy(player) or Bomb.Busy(player) or Ranged.Busy(player) or s.q.active~=nil or s.clones.burst~=nil or s.selfControlUntil&gt;workspace:GetServerTimeNow() or (sage~=nil and sage.phase=="Preparing")
 		end,
 		sage=function(player)
 			local s=sessions[player]; local cast=if s then s.sage.active else nil; local now=workspace:GetServerTimeNow()
-			return if cast and cast.phase=="Active" then math.max(0,cast.expiresAt-now) else 0, cast~=nil and cast.phase=="Active" and cast.auraUntil>now
+			return if cast and cast.phase=="Active" then math.max(0,cast.expiresAt-now) else 0, cast~=nil and cast.phase=="Active" and cast.auraUntil&gt;now
 		end,
         setSageReady=function(player,ready)
             local s=sessions[player]; if not s then return end
@@ -40902,11 +41004,11 @@ function Service.Start()
         end,
 	})
  Bomb.Start({spend=function(p,n) return Resource.spend(bind(p).pool,n) end,
-  busy=function(p) local s=bind(p);return s.q.active~=nil or s.clones.burst~=nil or s.selfControlUntil>workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing") end})
+  busy=function(p) local s=bind(p);return s.q.active~=nil or s.clones.burst~=nil or s.selfControlUntil&gt;workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing") end})
  Bomb.Visual.Event:Connect(function(message) Service.Visual:Fire(message) end)
  Ranged.Start({mana=function(p) return bind(p).pool.mana end,spend=function(p,n) return Resource.spend(bind(p).pool,n) end,
   strength=function(p) return values(p).strength end,
-  busy=function(p) local s=bind(p);return s.q.active~=nil or s.clones.burst~=nil or s.selfControlUntil>workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing") end,
+  busy=function(p) local s=bind(p);return s.q.active~=nil or s.clones.burst~=nil or s.selfControlUntil&gt;workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing") end,
   pause=function(p,d) local s=bind(p);local f=if p.Character then Fighters.Get(p.Character) else nil;if f then selfStun(s,f,workspace:GetServerTimeNow(),d) end end})
  Ranged.Visual.Event:Connect(function(message) Service.Visual:Fire(message) end)
  Thrown.Visual.Event:Connect(function(message) Service.Visual:Fire(message) end)
@@ -40951,7 +41053,7 @@ function Service.Start()
 				local root = target:FindFirstChild("HumanoidRootPart")
 				if root and root:IsA("BasePart") then
 					local distance = (root.Position - fighter.root.Position).Magnitude
-					if distance < nearest then nearest = distance; chosen = target end
+					if distance &lt; nearest then nearest = distance; chosen = target end
 				end
 			end
 		end
@@ -40992,7 +41094,7 @@ function Service.Start()
 	for _, player in Players:GetPlayers() do bind(player) end
 end
 return Service
-]]></ProtectedString>
+</ProtectedString>
 						<string name="ScriptGuid">{EF4EB599-6207-4BC6-B1D3-186C0CEA82F0}</string>
 						<BinaryString name="AttributesSerialize" />
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -43130,7 +43232,7 @@ local function area(c:Cast,initial:boolean)
  for model,v in Fighters.GetAll() do
   if not Structures.isStructure(model:GetAttribute("EntityKind")) and Damage.CanDamage(c.source,model)
    and ((v.root.Position-center)*Vector3.new(1,0,1)).Magnitude&lt;=Units.toStuds(450) then
-   Damage.Apply(c.source,v.humanoid,if initial then 90+.8*c.strength() else 45+.4*c.strength())
+   Damage.Apply(c.source,v.humanoid,if initial then 90+.8*c.strength() else 45+.4*c.strength(),nil,initial)
    if initial then Fighters.StunSpell(v,4) end
   end
  end
@@ -43170,7 +43272,7 @@ function S.Update(now:number)
   if c.kind=="SageRasenganStrike" then
    if now&gt;=c.at+1.5 then
     local v=if c.target then Fighters.Get(c.target) else nil
-    if v and c.target and Damage.CanDamage(c.source,c.target) then Damage.Apply(c.source,v.humanoid,150+c.strength()+10*c.level()) end
+    if v and c.target and Damage.CanDamage(c.source,c.target) then Damage.Apply(c.source,v.humanoid,150+c.strength()+10*c.level(),nil,true) end
     S.Visual:Fire({kind="SageActionEnd",id=c.id});table.remove(casts,i)
    end
   else
@@ -43207,7 +43309,7 @@ return S
 				<Item class="ModuleScript" referent="297">
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
-						<ProtectedString name="Source"><![CDATA[--!strict
+						<ProtectedString name="Source">--!strict
 local Barrier=require(script.Parent.KyuinBarrier)
 -- Server-owned casts. Imported assets contain visual data only, never executable code.
 local Players=game:GetService("Players")
@@ -43276,7 +43378,7 @@ local function publish(s:any)
  end
 end
 local function form(s:any,value:number,untilAt:number)
- if (s.form>=3)~=(value>=3) then
+ if (s.form&gt;=3)~=(value&gt;=3) then
   Enton.Cancel(s)
   s.held=false;s.variant="Chidori";s.readyAt=0;s.heldUntil=0
   s.kirinAt=0;s.kirinUntil=0;s.kirinDamage=0
@@ -43289,8 +43391,8 @@ local function form(s:any,value:number,untilAt:number)
  if s.form~=value then s.model:SetAttribute("SusanooFormAt",clock()) end
  s.form=value;s.formUntil=untilAt
  local stats=Stats.Get(s.player)
- Stats.SetLayer(s.model,"SasukeForm",if value==0 then nil else {health=if value==3 then 600 elseif value==4 then math.min(2000,200+200*s.beasts) else 0,armor=if value>=3 then 90 else 0,attack=if value>=3 then 300 elseif value==2 then .5*stats.Agility else .2*stats.Agility,speed=if value>=3 then Units.toStuds(100) else 0})
- local f=Fighters.GetOrCreate(s.model);if f then Fighters.SetAttackProfile(f,if value>=3 then "SasukeSusanoo" else "Sasuke") end
+ Stats.SetLayer(s.model,"SasukeForm",if value==0 then nil else {health=if value==3 then 600 elseif value==4 then math.min(2000,200+200*s.beasts) else 0,armor=if value&gt;=3 then 90 else 0,attack=if value&gt;=3 then 300 elseif value==2 then .5*stats.Agility else .2*stats.Agility,speed=if value&gt;=3 then Units.toStuds(100) else 0})
+ local f=Fighters.GetOrCreate(s.model);if f then Fighters.SetAttackProfile(f,if value&gt;=3 then "SasukeSusanoo" else "Sasuke") end
  publish(s)
 end
 local function off(s:any)
@@ -43305,16 +43407,16 @@ local function off(s:any)
  emit(s,"ChibakuEnd",s.model:GetPivot().Position,0,.1)
  form(s,0,0)
 end
-local function hurt(s:any,target:Model,amount:number,stun:number?):number
+local function hurt(s:any,target:Model,amount:number,stun:number?,direct:boolean?):number
  local h=actors[target] or target:FindFirstChildOfClass("Humanoid");if not h then return 0 end
- local dealt=Damage.Apply(s.model,h,amount)
- if dealt>0 and stun and stun>0 then local f=Fighters.GetOrCreate(target);if f then Fighters.StunSpell(f,stun) end end
+ local dealt=Damage.Apply(s.model,h,amount,nil,direct)
+ if dealt&gt;0 and stun and stun&gt;0 then local f=Fighters.GetOrCreate(target);if f then Fighters.StunSpell(f,stun) end end
  return dealt
 end
 local function inArea(s:any,point:Vector3,radius:number,amount:number,stun:number?,seen:{[Model]:boolean}?)
  for model in actors do local r=root(model)
-  if r and (r.Position-point).Magnitude<=radius and Damage.CanDamage(s.model,model) and (not seen or not seen[model]) then
-   if seen then seen[model]=true end;hurt(s,model,amount,stun)
+  if r and (r.Position-point).Magnitude&lt;=radius and Damage.CanDamage(s.model,model) and (not seen or not seen[model]) then
+   if seen then seen[model]=true end;hurt(s,model,amount,stun,seen~=nil)
   end
  end
 end
@@ -43333,14 +43435,14 @@ end
 local function destination(s:any,point:Vector3,model:Model?):CFrame?
  local m=model or s.model;local r=root(m);local h=m:FindFirstChildOfClass("Humanoid");if not r or not h then return nil end
  local p=terrain(s,m);local hit=workspace:Raycast(point+Vector3.new(0,8,0),Vector3.new(0,-24,0),p)
- if not hit or hit.Normal.Y<.7 then return nil end
+ if not hit or hit.Normal.Y&lt;.7 then return nil end
  local cf=CFrame.new(hit.Position+Vector3.new(0,h.HipHeight+r.Size.Y/2+.1,0))*r.CFrame.Rotation
  local overlap=OverlapParams.new();overlap.FilterDescendantsInstances=p.FilterDescendantsInstances;overlap.RespectCanCollide=true
  local height=math.min(4.5,2*h.HipHeight+r.Size.Y)
- if #workspace:GetPartBoundsInBox(cf,Vector3.new(3,height,3),overlap)>0 then return nil end
+ if #workspace:GetPartBoundsInBox(cf,Vector3.new(3,height,3),overlap)&gt;0 then return nil end
  return cf
 end
-local function later(s:any,delay:number,callback:()->())
+local function later(s:any,delay:number,callback:()-&gt;())
  local model=s.model;task.delay(delay,function() if s.model==model and valid(s) then callback() end end)
 end
 local function charge(s:any,id:string,now:number)
@@ -43350,7 +43452,7 @@ end
 local function projectile(s:any,id:string,point:Vector3,speed:number,radius:number,amount:number,burn:number?,stun:number?,origin:Vector3?)
  local r=root(s.model);if not r then return end
  local from=origin or r.Position+r.CFrame.LookVector*2;local direction=point-from
- if direction.Magnitude<.1 then direction=r.CFrame.LookVector end
+ if direction.Magnitude&lt;.1 then direction=r.CFrame.LookVector end
  local distance=math.min(direction.Magnitude,Units.toStuds(D.Spells[id].range))
  local endPoint=from+direction.Unit*distance
  shotSerial+=1
@@ -43367,7 +43469,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  if not d or not profile or not r or player:GetAttribute("HeroId")~="Sasuke" then return false,"Unavailable" end
  local s=session(player);if not SimpleKit.allowed("Sasuke",id,s.form) then return false,"Недоступно в этой форме" end
  local pool=Resource.Get(player);if not pool or not valid(s) then return false,"Unavailable" end
- if id=="ChidoriNagashi" and s.nagashiUntil and s.nagashiUntil>now then
+ if id=="ChidoriNagashi" and s.nagashiUntil and s.nagashiUntil&gt;now then
   s.nagashiUntil=nil;s.nagashiTick=nil;s.pendingUntil=0
   Stats.SetLayer(s.model,"SasukeNagashi",nil)
   s.model:SetAttribute("SasukeCastPoseUntil",now)
@@ -43379,13 +43481,13 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  local rank=profile.Learned[d.line] or 0
  local reason=Rules.reason(id,{rank=rank,mode=s.mode,held=s.held,readyAt=s.readyAt,now=now,form=s.form,kirinAt=s.kirinAt,kirinUntil=s.kirinUntil,spheres=#s.spheres,beasts=s.beasts})
  if reason then return false,reason end
- if s.pendingUntil>now and id~="KirinBoost" and id~="SasukeModeOff" and id~="SusanooEnd" then return false,"Подготовка" end
- local steering=id=="Amaterasu" and s.blackArea and now<s.blackArea.controlUntil
+ if s.pendingUntil&gt;now and id~="KirinBoost" and id~="SasukeModeOff" and id~="SusanooEnd" then return false,"Подготовка" end
+ local steering=id=="Amaterasu" and s.blackArea and now&lt;s.blackArea.controlUntil
  local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
- local secondAmeno=id=="Amenotejikara" and s.amenoTarget~=nil and s.amenoUntil>now
- local toggle=(id=="Sharingan" and s.mode>0) or (id=="SusanooRibs" and s.form==1)
+ local secondAmeno=id=="Amenotejikara" and s.amenoTarget~=nil and s.amenoUntil&gt;now
+ local toggle=(id=="Sharingan" and s.mode&gt;0) or (id=="SusanooRibs" and s.form==1)
  local key=D.cooldownKey(id)
- if not noCD and not steering and not secondAmeno and not toggle and (s.ready[key] or 0)>now then return false,"Способность восстанавливается" end
+ if not noCD and not steering and not secondAmeno and not toggle and (s.ready[key] or 0)&gt;now then return false,"Способность восстанавливается" end
  if s.used[id] then return false,"Один раз за форму" end
  local point=r.Position;local victim:Model?=nil
  if d.target~="Self" then
@@ -43395,7 +43497,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
    victim=target;local tr=root(target);if not tr then return false,"Недоступная цель" end;point=tr.Position
   else return false,"Нужна цель" end
   local range=Units.toStuds(if id=="SasukeGenjutsu" and s.mode==3 then 500 else d.range)
-  if point.X~=point.X or point.Y~=point.Y or point.Z~=point.Z or (point-r.Position).Magnitude>range+1 then return false,"Слишком далеко" end
+  if point.X~=point.X or point.Y~=point.Y or point.Z~=point.Z or (point-r.Position).Magnitude&gt;range+1 then return false,"Слишком далеко" end
  end
  if steering then Fire.Steer(s,point,now);return true,"Cast" end
  local teleport:CFrame?=nil;local swapOther:CFrame?=nil
@@ -43405,28 +43507,28 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
    if not teleport or not swapOther then return false,"Нет свободной поверхности" end
   elseif secondAmeno then
    local selected=s.amenoTarget;local tr=if selected.Parent then root(selected) else nil
-   if not tr or not Damage.CanDamage(s.model,selected) or selected:FindFirstChildOfClass("ForceField") or (tr.Position-r.Position).Magnitude>Units.toStuds(900) or (point-tr.Position).Magnitude>Units.toStuds(900) then return false,"Цель вышла из радиуса переноса" end
+   if not tr or not Damage.CanDamage(s.model,selected) or selected:FindFirstChildOfClass("ForceField") or (tr.Position-r.Position).Magnitude&gt;Units.toStuds(900) or (point-tr.Position).Magnitude&gt;Units.toStuds(900) then return false,"Цель вышла из радиуса переноса" end
    teleport=destination(s,point,selected);if not teleport then return false,"Нет свободной поверхности" end
   elseif not victim then
-   local delta=point-r.Position;if delta.Magnitude>Units.toStuds(900) then point=r.Position+delta.Unit*Units.toStuds(900) end
+   local delta=point-r.Position;if delta.Magnitude&gt;Units.toStuds(900) then point=r.Position+delta.Unit*Units.toStuds(900) end
    teleport=destination(s,point);if not teleport then return false,"Нет свободной поверхности" end
   end
  end
  if id=="ChidoriEiso" and workspace:Raycast(r.Position,point-r.Position,terrain(s)) then return false,"Цель за препятствием" end
  if id=="ChakraAbsorb" then return false,"В этой версии поля боя нет источников чакры хвостатых" end
  if id=="PerfectSusanoo" then return false,"Сначала нужен источник чакры хвостатого" end
- if id=="KirinBoost" and s.boosts>=2 then return false,"Гроза уже усилена дважды" end
+ if id=="KirinBoost" and s.boosts&gt;=2 then return false,"Гроза уже усилена дважды" end
  local cost=if secondAmeno or toggle or id=="SasukeModeOff" then 0 else D.cost(id,rank)
  if id=="CompleteSusanoo" then cost+=pool.pool.maximum*.25 end
- if pool.pool.mana<cost then return false,"Недостаточно чакры" end
+ if pool.pool.mana&lt;cost then return false,"Недостаточно чакры" end
  pool.pool.mana-=cost;pool.nextPublish=0
  if not secondAmeno then s.ready[key]=now+(if noCD then 0 else D.cooldown(id,rank)) end
  local stats=Stats.Get(player);local agi,level,strength=stats.Agility,stats.Level,stats.Strength
  local radius=Units.toStuds(d.radius)
  if id=="SusanooEnd" then form(s,0,0)
  elseif id=="SasukeModeOff" then off(s)
- elseif id=="Sharingan" then if s.mode>0 then off(s) else s.mode=SimpleKit.eyeMode(rank) end
- elseif id=="Mangekyo" then s.mode=if s.mode>=2 then 1 elseif rank==5 then 3 else 2;if s.mode==1 then form(s,0,0) end
+ elseif id=="Sharingan" then if s.mode&gt;0 then off(s) else s.mode=SimpleKit.eyeMode(rank) end
+ elseif id=="Mangekyo" then s.mode=if s.mode&gt;=2 then 1 elseif rank==5 then 3 else 2;if s.mode==1 then form(s,0,0) end
  elseif id=="SusanooRibs" then form(s,if s.form==1 then 0 else 1,0)
  elseif id=="Susanoo" then form(s,2,now+30)
  elseif id=="CompleteSusanoo" then
@@ -43440,7 +43542,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   s.pendingUntil=s.nagashiUntil;Fighters.LockCast(f,s.nagashiUntil)
   s.nagashiTick=now+.05;emit(s,"Nagashi",r.Position,radius,4,{follow=true})
  elseif id=="ChidoriSenbon" then
-  s.held=false;local delta=(point-r.Position)*Vector3.new(1,0,1);local aim=if delta.Magnitude>.01 then CFrame.lookAt(r.Position,r.Position+delta) else r.CFrame
+  s.held=false;local delta=(point-r.Position)*Vector3.new(1,0,1);local aim=if delta.Magnitude&gt;.01 then CFrame.lookAt(r.Position,r.Position+delta) else r.CFrame
   for _=1,8 do
    local dir=(aim*CFrame.Angles(0,math.rad(-80+math.random()*160),0)).LookVector
    local from=r.Position+dir*Units.toStuds(50+math.random()*70)
@@ -43480,7 +43582,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   if vf then
    Fighters.Sleep(vf,now)
    if vf.sleep then
-    vf.sleep.untilAt=now+(if s.mode>=2 then 4 else 3)
+    vf.sleep.untilAt=now+(if s.mode&gt;=2 then 4 else 3)
     vf.sleep.wakeSlowDuration=if s.mode==3 then 6 else nil
     (victim :: Model):SetAttribute("SleepUntil",vf.sleep.untilAt);(victim :: Model):SetAttribute("SasukeGenjutsuUntil",vf.sleep.untilAt)
    end
@@ -43512,7 +43614,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   if not ok then pool.pool.mana+=cost;s.ready[key]=now;return false,"Нет места для призыва" end
   s.pendingUntil=s.model:GetAttribute("SummonGestureUntil")
  elseif id=="SusanooTriple" or id=="IndraArrow" then
-  s.used[id]=true;local amount=if id=="SusanooTriple" then 600+3*agi elseif s.beasts>=7 then FireRules.blackDamage(agi) else 700+4*agi
+  s.used[id]=true;local amount=if id=="SusanooTriple" then 600+3*agi elseif s.beasts&gt;=7 then FireRules.blackDamage(agi) else 700+4*agi
   s.pendingUntil=now+1.5;emit(s,"KirinWarning",point,radius,1.5)
   later(s,1.5,function() projectile(s,id,point,Units.toStuds(750),radius,amount) end)
  end
@@ -43521,8 +43623,8 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  if duration then s.model:SetAttribute("SasukeCastPose",id);s.model:SetAttribute("SasukeCastPoseAt",now);s.model:SetAttribute("SasukeCastPoseUntil",now+duration) end
  local clip = castClips[id]
  if id=="Sharingan" and not toggle then
-  clip = if s.mode>=2 then "Mangekyo" else "Sharingan"
- elseif id=="Mangekyo" and s.mode>=2 then
+  clip = if s.mode&gt;=2 then "Mangekyo" else "Sharingan"
+ elseif id=="Mangekyo" and s.mode&gt;=2 then
   clip = "Mangekyo"
  end
  if clip and (id~="Amenotejikara" or not s.amenoTarget) then
@@ -43547,15 +43649,15 @@ function Service.Update(now:number)
   end
   local dt=math.clamp(now-s.nextTick,0,.5);s.nextTick=now
   local pool=Resource.Get(player)
-  if s.mode>0 then
+  if s.mode&gt;0 then
    local profile=Progress.Get(s.player)
    s.mode=SimpleKit.eyeMode(if profile then profile.Learned.SasukeEyes or 0 else 0)
    if s.mode==0 then off(s) end
   end
   if pool then
-   local drain=(if s.mode>0 then 10 else 0)+(if s.mode>=2 then 2 else 0)+(if s.form==1 then 4 else 0)
+   local drain=(if s.mode&gt;0 then 10 else 0)+(if s.mode&gt;=2 then 2 else 0)+(if s.form==1 then 4 else 0)
    pool.pool.mana=math.max(0,pool.pool.mana-drain*dt)
-   if pool.pool.mana<=0 and drain>0 then off(s) end
+   if pool.pool.mana&lt;=0 and drain&gt;0 then off(s) end
   end
   Fire.UpdateCast(s,now)
   Enton.UpdateCast(s,now)
@@ -43567,52 +43669,52 @@ function Service.Update(now:number)
     s.technique=nil;s.pendingUntil=0;if f then Fighters.LockCast(f,0) end
     if cast.id=="KirinPrepare" then s.kirinAt=0;s.kirinUntil=0;s.model:SetAttribute("SasukeCastPoseUntil",now);emit(s,"KirinPrepareEnd",s.model:GetPivot().Position,0,.1) end
     if cast.id=="ChibakuTensei" then s.spheres={};s.sphereGoal=nil;emit(s,"ChibakuEnd",cast.origin,0,.1) end
-   elseif cast.id=="KirinPrepare" and now>=cast.readyAt then
+   elseif cast.id=="KirinPrepare" and now&gt;=cast.readyAt then
     s.technique=nil;s.pendingUntil=0
-   elseif cast.id=="CompleteSusanoo" and now>=cast.readyAt then
-    s.technique=nil;if s.mode>=2 then form(s,3,now+30);s.used={} end
-   elseif cast.id=="ChidoriEiso" and now>=cast.hitAt then
+   elseif cast.id=="CompleteSusanoo" and now&gt;=cast.readyAt then
+    s.technique=nil;if s.mode&gt;=2 then form(s,3,now+30);s.used={} end
+   elseif cast.id=="ChidoriEiso" and now&gt;=cast.hitAt then
     s.technique=nil
     local target=cast.target;local tr=if target.Parent then root(target) else nil;local own=root(s.model)
     if tr and own and Damage.CanDamage(s.model,target) and not target:FindFirstChildOfClass("ForceField") and cast.targetLife==target:GetAttribute("LifeId") then
      local delta=tr.Position-own.Position
-     if delta.Magnitude<=Units.toStuds(600)+1 and not workspace:Raycast(own.Position,delta,terrain(s)) then
-      hurt(s,target,cast.damage,2);emit(s,"Eiso",own.Position,.3,.5,{finish=tr.Position,target=target})
+     if delta.Magnitude&lt;=Units.toStuds(600)+1 and not workspace:Raycast(own.Position,delta,terrain(s)) then
+      hurt(s,target,cast.damage,2,true);emit(s,"Eiso",own.Position,.3,.5,{finish=tr.Position,target=target})
      end
     end
    elseif cast.id=="ChibakuTensei" then
-    if not cast.spawned and now>=cast.spawnAt then
+    if not cast.spawned and now&gt;=cast.spawnAt then
      cast.spawned=true
      for i=1,9 do local angle=i*math.pi*2/9
       table.insert(s.spheres,cast.origin+Vector3.new(math.cos(angle),0,math.sin(angle))*Units.toStuds(400+math.random()*600))
      end
      emit(s,"Chibaku",cast.origin,Units.toStuds(1000),math.max(.1,s.sphereUntil-now),{points=table.clone(s.spheres),rise=2})
     end
-    if now>=cast.readyAt then s.technique=nil end
+    if now&gt;=cast.readyAt then s.technique=nil end
    end
   end
   if s.form~=1 then s.model:SetAttribute("AmaterasuCoatingUntil",0) end
   if s.blackArea then s.model:SetAttribute("AmaterasuControlUntil",s.blackArea.controlUntil) end
-  if s.held and now>=s.heldUntil then s.held=false end
-  if s.formUntil>0 and now>=s.formUntil then form(s,0,0);s.used={} end
-  if s.katanaUntil>0 and now>=s.katanaUntil then s.katanaUntil=0;s.model:SetAttribute("SasukeKatanaUntil",nil);Stats.RecalculateStats(player) end
-  if s.nagashiUntil and now>=s.nagashiUntil then s.nagashiUntil=nil;Stats.SetLayer(s.model,"SasukeNagashi",nil) end
-  if #s.spheres>0 and now>=s.sphereUntil then s.spheres={};s.sphereGoal=nil;emit(s,"ChibakuEnd",s.model:GetPivot().Position,0,.1) end
-  if s.sphereGoal then for i,point in s.spheres do local delta=s.sphereGoal[i]-point;local length=delta.Magnitude;if length>.01 then s.spheres[i]=point+delta.Unit*math.min(length,Units.toStuds(500)*dt) end end end
-  if #s.spheres>0 then for target in actors do local tr=root(target)
+  if s.held and now&gt;=s.heldUntil then s.held=false end
+  if s.formUntil&gt;0 and now&gt;=s.formUntil then form(s,0,0);s.used={} end
+  if s.katanaUntil&gt;0 and now&gt;=s.katanaUntil then s.katanaUntil=0;s.model:SetAttribute("SasukeKatanaUntil",nil);Stats.RecalculateStats(player) end
+  if s.nagashiUntil and now&gt;=s.nagashiUntil then s.nagashiUntil=nil;Stats.SetLayer(s.model,"SasukeNagashi",nil) end
+  if #s.spheres&gt;0 and now&gt;=s.sphereUntil then s.spheres={};s.sphereGoal=nil;emit(s,"ChibakuEnd",s.model:GetPivot().Position,0,.1) end
+  if s.sphereGoal then for i,point in s.spheres do local delta=s.sphereGoal[i]-point;local length=delta.Magnitude;if length&gt;.01 then s.spheres[i]=point+delta.Unit*math.min(length,Units.toStuds(500)*dt) end end end
+  if #s.spheres&gt;0 then for target in actors do local tr=root(target)
    if tr and Damage.CanDamage(s.model,target) then for _,point in s.spheres do
-    if (tr.Position-point).Magnitude<=Units.toStuds(500) then slowed[target]=true;break end
+    if (tr.Position-point).Magnitude&lt;=Units.toStuds(500) then slowed[target]=true;break end
    end end
   end end
-  if s.amenoTarget and now>=s.amenoUntil then s.amenoTarget=nil end
+  if s.amenoTarget and now&gt;=s.amenoUntil then s.amenoTarget=nil end
   publish(s)
  end
  for target in slowed do target:SetAttribute("GravitySlowUntil",now+.3);if not gravityAffected[target] then Fighters.SetWalkSpeed(target,Fighters.GetWalkSpeed(target)) end end
  for target in gravityAffected do if not slowed[target] and target.Parent then target:SetAttribute("GravitySlowUntil",nil);Fighters.SetWalkSpeed(target,Fighters.GetWalkSpeed(target)) end end
  gravityAffected=slowed
  for i=#areas,1,-1 do local a=areas[i]
-  if not valid(a.s) or a.ticks<=0 then emit(a.s,"AreaEnd",a.point,a.radius,.1,{areaSerial=a.serial});table.remove(areas,i);continue end
-  if now>=a.next then a.next+=.5;a.ticks-=1;if a.follow and root(a.s.model) then a.point=a.s.model:GetPivot().Position end;inArea(a.s,a.point,a.radius,a.damage) end
+  if not valid(a.s) or a.ticks&lt;=0 then emit(a.s,"AreaEnd",a.point,a.radius,.1,{areaSerial=a.serial});table.remove(areas,i);continue end
+  if now&gt;=a.next then a.next+=.5;a.ticks-=1;if a.follow and root(a.s.model) then a.point=a.s.model:GetPivot().Position end;inArea(a.s,a.point,a.radius,a.damage) end
  end
  Fire.Update(now);Advanced.Update(now);Enton.Update(now)
  local dt=math.clamp(now-(Service :: any).lastUpdate,0,.1);(Service :: any).lastUpdate=now
@@ -43624,8 +43726,8 @@ function Service.Update(now:number)
   local contact:Model?=nil;local firstT=math.huge
   for model in actors do local tr=root(model)
    if tr and Damage.CanDamage(shot.s.model,model) then
-    local delta=finish-shot.point;local t=if delta.Magnitude>.001 then math.clamp((tr.Position-shot.point):Dot(delta)/delta:Dot(delta),0,1) else 0
-    if (tr.Position-shot.point-delta*t).Magnitude<=math.min(shot.radius,2)+1.5 and t<firstT then contact=model;firstT=t end
+    local delta=finish-shot.point;local t=if delta.Magnitude&gt;.001 then math.clamp((tr.Position-shot.point):Dot(delta)/delta:Dot(delta),0,1) else 0
+    if (tr.Position-shot.point-delta*t).Magnitude&lt;=math.min(shot.radius,2)+1.5 and t&lt;firstT then contact=model;firstT=t end
    end
   end
   if contact then finish=shot.point+(finish-shot.point)*firstT end
@@ -43634,8 +43736,8 @@ function Service.Update(now:number)
    table.remove(shots,i);continue
   end
   shot.point=finish;shot.remaining-=step
-  if contact or wall or shot.remaining<=.01 then
-   local seen={};if contact then seen[contact]=true;hurt(shot.s,contact,shot.damage,shot.stun) end
+  if contact or wall or shot.remaining&lt;=.01 then
+   local seen={};if contact then seen[contact]=true;hurt(shot.s,contact,shot.damage,shot.stun,true) end
    if not shot.single then inArea(shot.s,finish,shot.radius,shot.damage,shot.stun,seen) end
    emit(shot.s,"Impact",finish,shot.radius,.5,{spell=shot.id,serial=shot.serial})
    if shot.burn then area(shot.s,"Fire",finish,shot.radius,shot.burn,3) end
@@ -43655,13 +43757,13 @@ function Service.Start()
   if not p or not s or not target or not Damage.CanDamage(s.model,target) or target:FindFirstChildOfClass("ForceField") then return end
   local kind=target:GetAttribute("EntityKind");local unit=kind~="Tower" and kind~="Core" and kind~="Structure";local now=clock();local stats=Stats.Get(p)
   if unit then
-   if (s.amenoBonusUntil or 0)>now then s.amenoBonusUntil=0;hurt(s,target,(if s.katanaUntil>now then 200 else 50)+stats.Agility) end
-   if s.katanaUntil>now and (s.katanaProcAt or 0)<=now and math.random()<.14 then s.katanaProcAt=now+.3;local tf=Fighters.GetOrCreate(target);if tf then Fighters.StunSpell(tf,1) end end
-   if s.form>=3 then hurt(s,target,stats.Agility);Advanced.Wave(s,target,now);return end
+   if (s.amenoBonusUntil or 0)&gt;now then s.amenoBonusUntil=0;hurt(s,target,(if s.katanaUntil&gt;now then 200 else 50)+stats.Agility) end
+   if s.katanaUntil&gt;now and (s.katanaProcAt or 0)&lt;=now and math.random()&lt;.14 then s.katanaProcAt=now+.3;local tf=Fighters.GetOrCreate(target);if tf then Fighters.StunSpell(tf,1) end end
+   if s.form&gt;=3 then hurt(s,target,stats.Agility);Advanced.Wave(s,target,now);return end
   end
   if s.mode==0 then return end
   local data=Progress.Get(p);local rank=if data then data.Learned.SasukeEyes or 0 else 0
-  if rank<1 or math.random(1,100)>15+3*rank then return end
+  if rank&lt;1 or math.random(1,100)&gt;15+3*rank then return end
   local tr=root(target);if not tr then return end
   local from=f.root.Position;local start=math.random()*math.pi*2
   for i=0,7 do
@@ -43677,12 +43779,12 @@ function Service.Start()
  end)
  Combat.SetHeroHandlers("Sasuke",function(f,target)
   local p=f.player;if not p then return false end;local s=sessions[p];if not s then return false end;local now=clock();local stats=Stats.Get(p)
-  if s.held and now>=s.readyAt and now<s.heldUntil then
-   local variant=s.variant;local dealt=hurt(s,target,D.chidoriDamage(stats.Level,stats.Agility,variant),3)
-   if dealt>0 then
+  if s.held and now&gt;=s.readyAt and now&lt;s.heldUntil then
+   local variant=s.variant;local dealt=hurt(s,target,D.chidoriDamage(stats.Level,stats.Agility,variant),3,true)
+   if dealt&gt;0 then
     s.held=false;s.model:SetAttribute("ChidoriImpactAt",now);s.model:SetAttribute("ChidoriStrikeUntil",now+.3)
     local direction=target:GetPivot().Position-s.model:GetPivot().Position
-    direction=if direction.Magnitude>.01 then direction.Unit else s.model:GetPivot().LookVector
+    direction=if direction.Magnitude&gt;.01 then direction.Unit else s.model:GetPivot().LookVector
     target:SetAttribute("ChidoriHitAt",now);target:SetAttribute("ChidoriHitDirection",direction)
     publish(s);emit(s,"ChidoriHit",target:GetPivot().Position,2,.55,{direction=direction,target=target,variant=variant})
     if variant=="AmaterasuChidori" then Fire.Ignite(s,target,FireRules.blackDamage(stats.Agility),now) end
@@ -43690,24 +43792,24 @@ function Service.Start()
    return true
   end
   return false
- end,function(f) local s=if f.player then sessions[f.player] else nil;return not s or (s.pendingUntil<=clock() and (not s.held or clock()>=s.readyAt)) end)
+ end,function(f) local s=if f.player then sessions[f.player] else nil;return not s or (s.pendingUntil&lt;=clock() and (not s.held or clock()&gt;=s.readyAt)) end)
  Damage.AttackAttempt.Event:Connect(function(attacker:Model,target:Model)
   local p=Players:GetPlayerFromCharacter(target);local s=if p then sessions[p] else nil
-  if p and s and s.form==1 and ((s.model:GetAttribute("AmaterasuCoatingUntil") or 0) :: number)>clock() then Fire.Ignite(s,attacker,FireRules.blackDamage(Stats.Get(p).Agility),clock()) end
+  if p and s and s.form==1 and ((s.model:GetAttribute("AmaterasuCoatingUntil") or 0) :: number)&gt;clock() then Fire.Ignite(s,attacker,FireRules.blackDamage(Stats.Get(p).Agility),clock()) end
  end)
  Damage.RegisterIncoming("Sasuke",function(target:Model,amount:number,kind:string?):number
   local p=Players:GetPlayerFromCharacter(target);local s=if p then sessions[p] else nil
   if not p or not s then return amount end
-  if s.nagashiUntil and s.nagashiUntil>clock() and kind~="Attack" and kind~="Pure" then amount*=.6 end
-  if s.form==0 or s.form>=3 then return amount end
-  local pool=Resource.Get(p);if not pool or pool.pool.mana<amount*.2 then off(s);return amount end
+  if s.nagashiUntil and s.nagashiUntil&gt;clock() and kind~="Attack" and kind~="Pure" then amount*=.6 end
+  if s.form==0 or s.form&gt;=3 then return amount end
+  local pool=Resource.Get(p);if not pool or pool.pool.mana&lt;amount*.2 then off(s);return amount end
   pool.pool.mana-=amount*.2
   local threshold=60+Stats.Get(p).Level
-  return amount*(if amount<=threshold then (if s.form==1 then .6 else .1) else (if s.form==1 then .75 else .7))
+  return amount*(if amount&lt;=threshold then (if s.form==1 then .6 else .1) else (if s.form==1 then .75 else .7))
  end)
 end
 return Service
-]]></ProtectedString>
+</ProtectedString>
 						<string name="ScriptGuid">{7F0B9104-4E9E-45C2-B61D-80D0B7A69955}</string>
 						<BinaryString name="AttributesSerialize" />
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -44162,7 +44264,7 @@ function Fire.UpdateCast(s:any,now:number)
      local inside=if sustained then F.inBreath(along*16,side*16) else flat(tr.Position-center).Magnitude&lt;=radius and not cast.seen[target]
      if inside and clearLine(s,mouth(s,cast.direction),tr.Position) then
       if not sustained then cast.seen[target]=true end
-      c.hurt(s,target,if sustained then (16*cast.rank+cast.agi)*F.Tick else 35*cast.rank+cast.agi)
+      c.hurt(s,target,if sustained then (16*cast.rank+cast.agi)*F.Tick else 35*cast.rank+cast.agi,nil,not sustained)
      end
     end
    end
@@ -44262,7 +44364,7 @@ function Fire.Update(now:number)
   if contact or wall or shot.remaining&lt;=.01 then
    if contact then
     if shot.id=="EntonMagatama" then Fire.Ignite(shot.s,contact,F.blackDamage(shot.agi),now)
-    else c.hurt(shot.s,contact,F.phoenixDamage(shot.rank,shot.agi,flat(finish-shot.origin).Magnitude*16)) end
+    else c.hurt(shot.s,contact,F.phoenixDamage(shot.rank,shot.agi,flat(finish-shot.origin).Magnitude*16),nil,true) end
    end
    if shot.id=="EntonMagatama" then Fire.Area(shot.s,finish,U.toStuds(100),F.blackDamage(shot.agi),now,false,false,math.max(.01,shot.patchUntil-now)) end
    c.emit(shot.s,"Impact",finish,.7,.5,{spell=shot.id,serial=shot.serial});table.remove(missiles,i)
@@ -45997,7 +46099,7 @@ function Paths.soulCombo(c:any,chosen:Model)
 			c.emit("AsuraBeam",point,150/16,.3,nil)
 			c.nearby(point,150/16,function(model:Model,h:Humanoid)
 				if c.enemy(c.source,model) then
-					Damage.Apply(c.source,h,50+15*c.profile.Level+2*c.intelligence)
+					Damage.Apply(c.source,h,50+15*c.profile.Level+2*c.intelligence,nil,true)
 					local f=Fighters.GetOrCreate(model);if f then Fighters.StunSpell(f,2) end
 				end
 			end)
@@ -52788,7 +52890,7 @@ function Service.Start()
 			charge(model,false)
 			model:SetAttribute("RaikiriImpactAt",clock())
 			Damage.NotifyAttackAttempt(model,enemy)
-			Field.hit(model,enemy,120+agility+10*profile.Level,3)
+			Field.hit(model,enemy,120+agility+10*profile.Level,3,false,true)
 			visual("KakashiStrike",model,fighter.root.Position,enemy:GetPivot().Position,0,.32,enemy)
 			return true
 		end
@@ -53002,7 +53104,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 		end
 	elseif id=="KakashiRaikiri" then task.delay(.5,function() if current() then charge(source,true) end end)
 	elseif id=="KakashiKunai" and victim then
-		charge(source,false);Field.hit(source,victim,120+stats.Agility+10*profile.Level,0)
+		charge(source,false);Field.hit(source,victim,120+stats.Agility+10*profile.Level,0,false,true)
 	elseif id=="KakashiWolf" and victim then
 		charge(source,false)
 		Field.wolf(source,victim,stats.Agility,function(n:number) session.pool.mana=math.max(0,session.pool.mana-n) end,current)
@@ -53215,7 +53317,7 @@ return Appearance
         <Item class="ModuleScript" referent="RBXC4A796BD37D24A6C9F839A0F389791A9">
           <Properties>
             <string name="Name">KakashiField</string>
-            <ProtectedString name="Source"><![CDATA[--!strict
+            <ProtectedString name="Source">--!strict
 local Targeting = require(script.Parent.SummonTargeting)
 local Navigation = require(script.Parent.CloneNavigation)
 local Collision = require(script.Parent.SummonCollision)
@@ -53261,12 +53363,13 @@ function Field.near(source:Model,point:Vector3,radius:number):{Model}
 		seen[m]=true
 		local k=m:GetAttribute("EntityKind")
 		local root=m:FindFirstChild("HumanoidRootPart")
-		if (k=="Hero" or k=="Minion" or k=="Summon") and root and root:IsA("BasePart") and (root.Position-point).Magnitude<=radius and not m:FindFirstChildOfClass("ForceField") and Damage.CanDamage(source,m) then table.insert(result,m) end
+		if (k=="Hero" or k=="Minion" or k=="Summon") and root and root:IsA("BasePart") and (root.Position-point).Magnitude&lt;=radius and not m:FindFirstChildOfClass("ForceField") and Damage.CanDamage(source,m) then table.insert(result,m) end
 	end
-	table.sort(result,function(a:Model,b:Model) return (a:GetPivot().Position-point).Magnitude<(b:GetPivot().Position-point).Magnitude end)
+	table.sort(result,function(a:Model,b:Model) return (a:GetPivot().Position-point).Magnitude&lt;(b:GetPivot().Position-point).Magnitude end)
 	return result
 end
-function Field.root(model:Model,seconds:number)
+function Field.root(model:Model,seconds:number,selfCast:boolean?)
+	if not selfCast then require(script.Parent.EquipmentEffects).control(model) end
 	local finish=math.max((model:GetAttribute("KakashiRootUntil") or 0) :: number,clock()+seconds)
 	model:SetAttribute("KakashiRootUntil",finish)
 	Fighters.RefreshWalkSpeed(model)
@@ -53276,18 +53379,18 @@ function Field.root(model:Model,seconds:number)
 		end
 	end)
 end
-function Field.hit(source:Model,target:Model,amount:number,stun:number,pure:boolean?)
+function Field.hit(source:Model,target:Model,amount:number,stun:number,pure:boolean?,direct:boolean?)
 	local hp=target:FindFirstChildOfClass("Humanoid")
-	if hp and Damage.Apply(source,hp,amount,if pure then "Pure" else "Spell")>0 and stun>0 then
+	if hp and Damage.Apply(source,hp,amount,if pure then "Pure" else "Spell",direct)&gt;0 and stun&gt;0 then
 		local f=Fighters.GetOrCreate(target)
 		if f then Fighters.StunSpell(f,stun) end
 	end
 end
 function Field.eyeStrike(model:Model,root:BasePart,enemy:Model,agility:number,rank:number)
- if math.random(100)>15+3*rank then return end
+ if math.random(100)&gt;15+3*rank then return end
 	local target=enemy:GetPivot().Position
 	local direction=(root.Position-target)*Vector3.new(1,0,1)
-	if direction.Magnitude>.01 then
+	if direction.Magnitude&gt;.01 then
 		local angle=math.random()*math.pi*2
 		local dest=target+Vector3.new(math.cos(angle),0,math.sin(angle))*4.375
 		local params=RaycastParams.new();params.FilterDescendantsInstances={model,enemy};params.RespectCanCollide=true
@@ -53299,7 +53402,7 @@ function Field.illusion(target:Model,now:number)
  local fighter=Fighters.GetOrCreate(target)
  if fighter then Fighters.Sleep(fighter,now);target:SetAttribute("SasukeGenjutsuUntil",now+3) end
 end
-local transit:{[Model]:()->()}={}
+local transit:{[Model]:()-&gt;()}={}
 function Field.dimension(source:Model,target:Model,seconds:number?):boolean
 	local root=target:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") or transit[target] then return false end
@@ -53352,7 +53455,7 @@ local function floorPosition(point: Vector3, height: number, excluded: {Instance
 	local hit = workspace:Raycast(point+Vector3.yAxis*3,-Vector3.yAxis*18,ray)
 	return Vector3.new(point.X,if hit then hit.Position.Y+height else point.Y,point.Z)
 end
-function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)->(),current:()->boolean)
+function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)-&gt;(),current:()-&gt;boolean)
 	local m=dog(false,2);m.Name="Райкири-волк"
 	for _,part in m:GetChildren() do if part:IsA("Part") then part.Material=Enum.Material.Neon;part.Color=Color3.fromRGB(116,202,255) end end
 	local start=source:GetPivot()
@@ -53376,13 +53479,13 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)->(),
 		local distance=0
 		local started=clock()
 		local sampled=0
-		while m.Parent and current() and Damage.CanDamage(source,victim) and distance<156.25 and clock()-started<4 do
+		while m.Parent and current() and Damage.CanDamage(source,victim) and distance&lt;156.25 and clock()-started&lt;4 do
 			local dt=Run.Heartbeat:Wait()
 			if not m.Parent then break end
 			local here=wolfRoot.Position
 			local target=victim:GetPivot().Position
 			local delta=(target-here)*Vector3.new(1,0,1)
-			if delta.Magnitude>.01 then
+			if delta.Magnitude&gt;.01 then
 				local side=if math.floor((clock()-started)/.4)%2==0 then 40 else -40
 				local heading=CFrame.fromAxisAngle(Vector3.yAxis,math.rad(side)):VectorToWorldSpace(delta.Unit)
 				local ahead=here+heading*math.min(6,delta.Magnitude)
@@ -53392,7 +53495,7 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)->(),
 			distance+=(here-pos).Magnitude
 			pos=here
 			sampled+=dt
-			if sampled>=.04 then
+			if sampled&gt;=.04 then
 				local ticks=math.floor(sampled/.04)
 				sampled-=ticks*.04
 				spend(ticks)
@@ -53429,7 +53532,7 @@ local function summonStrike(summon: Model, victim: Model, amount: number)
 	if hp then Damage.ApplyAttack(summon, hp, amount) end
 end
 
-function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)->())?):Model?
+function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()-&gt;boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)-&gt;())?):Model?
 	local wood=kind=="WoodClone"
 	local dragon=kind=="WoodDragon"
 	local isClone=kind=="Clone" or wood
@@ -53517,10 +53620,10 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		local target = preferred
 		local nextScan = 0
 		local lastStep = clock()
-		while m.Parent and hp.Health>0 and clock()<ends and current() do
+		while m.Parent and hp.Health&gt;0 and clock()&lt;ends and current() do
 			local t=clock()
 			local dt=math.clamp(t-lastStep,0,.1);lastStep=t
-			if t >= nextScan then
+			if t &gt;= nextScan then
 				nextScan = t + .35
 				target = Targeting.choose(source,root.Position,target,if scout then scoutProfile else packProfile)
 				m:SetAttribute("SummonTarget",if target then target.Name else "")
@@ -53534,12 +53637,12 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			local grounded = mover ~= nil or Navigation.Settle(m,source,dt)
 			local moving = false
 			local origin = root.Position
-			if t>=gripUntil and grounded and (delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
+			if t&gt;=gripUntil and grounded and (delta.Magnitude &gt; stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
 				moving = Navigation.Step(m,source,goal,dest,stop,t,if mover then .1 else dt,if dragon then 20 else 21.67,mover)
 			end
 			if mover and not moving then mover.Position = root.Position end
 			local heading = (if moving then (if mover then mover.Position else root.Position)-origin else delta)*Vector3.new(1,0,1)
-			if heading.Magnitude > .05 then
+			if heading.Magnitude &gt; .05 then
 				local facing = CFrame.lookAt(Vector3.zero,heading)
 				if rotation then rotation.CFrame = facing else root.CFrame = CFrame.new(root.Position)*facing end
 			end
@@ -53548,11 +53651,11 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 				m:SetAttribute("DragonStrideAt", t)
 			end
 			m:SetAttribute("SummonMoving",moving)
-			if target and t>=nextAttack then
+			if target and t&gt;=nextAttack then
 				if scout then
 					nextAttack=t+1
 					local mark=Instance.new("Highlight");mark.Name="Паккун";mark.Adornee=target;mark.FillTransparency=.87;mark.OutlineColor=Color3.fromRGB(243,196,98);mark.Parent=target;game:GetService("Debris"):AddItem(mark,1)
-				elseif dragon and t>=nextGrip and delta.Magnitude<=25 and Targets.Visible(m,target,root.Position,dest.Position) then
+				elseif dragon and t&gt;=nextGrip and delta.Magnitude&lt;=25 and Targets.Visible(m,target,root.Position,dest.Position) then
 					local victim=target
 					local fighter=Fighters.GetOrCreate(victim)
 					if fighter then Fighters.StunSpell(fighter,3) end
@@ -53572,7 +53675,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 							task.spawn(function()
 								for i=1,10 do
 									task.wait(math.max(0,t+.02+.2*i-clock()))
-									if not m.Parent or hp.Health<=0 or not current() or player.Character~=victim
+									if not m.Parent or hp.Health&lt;=0 or not current() or player.Character~=victim
 										or victim:GetAttribute("LifeId")~=life or not Damage.CanDamage(source,victim) then return end
 									pool.pool.mana=math.max(0,pool.pool.mana-amount)
 									pool.nextPublish=0
@@ -53580,7 +53683,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 							end)
 						end
 					end
-				elseif delta.Magnitude<=5 and Targets.Visible(m,target,root.Position,dest.Position) then
+				elseif delta.Magnitude&lt;=5 and Targets.Visible(m,target,root.Position,dest.Position) then
 					if isClone then m:SetAttribute("SummonSwingAt",t)
 					elseif dragon then m:SetAttribute("DragonBiteAt",t)
 					else m:SetAttribute("KakashiBiteAt",t) end
@@ -53591,8 +53694,8 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 						m:SetAttribute("CombatAttackSerial",((m:GetAttribute("CombatAttackSerial") or 0) :: number)+1)
 						local victim=target
 						task.delay(.22,function()
-							if m.Parent and hp.Health>0 and current() and Damage.CanDamage(source,victim)
-								and (root.Position-victim:GetPivot().Position).Magnitude<=6 then summonStrike(m,victim,119) end
+							if m.Parent and hp.Health&gt;0 and current() and Damage.CanDamage(source,victim)
+								and (root.Position-victim:GetPivot().Position).Magnitude&lt;=6 then summonStrike(m,victim,119) end
 						end)
 					elseif wood or dragon then summonStrike(m,target,attack)
 					else Field.hit(source,target,attack,0) end
@@ -53613,7 +53716,7 @@ function Field.reset()
 	for m,state in hidden do for reason in table.clone(state.reasons) do Field.hide(m,reason,false) end end
 end
 return Field
-]]></ProtectedString>
+</ProtectedString>
           </Properties>
         </Item>
         <Item class="ModuleScript" referent="RBXE48A0F10A59746568CEE8E213375FC48">
@@ -54391,10 +54494,10 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		source:SetAttribute("Ready_ObitoDimension",if noCD then now else now+spell.cd)
 		if victim and Damage.CanDamage(source,victim) then
 			source:SetAttribute("ObitoChannelUntil",clock()+.5)
-			Field.root(source,.5)
+			Field.root(source,.5,true)
 			task.delay(.5,function()
 				if not current(s) or not Damage.CanDamage(source,victim :: Model) then return end
-				Field.hit(source,victim :: Model,100+3*strength,0)
+				Field.hit(source,victim :: Model,100+3*strength,0,false,true)
 				Displace.Begin(source,victim :: Model,clock(),.375,.375,20,20,.025,function() return current(s) and Damage.CanDamage(source,victim :: Model) end)
 			end)
 		end
@@ -54472,20 +54575,20 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			for _,enemy in Field.near(source,point,math.sqrt(radius^2+height^2)) do
 				local offset=enemy:GetPivot().Position-point
 				if math.abs(offset.Y)&lt;=height and offset.X^2+offset.Z^2&lt;=radius^2 then
-					Field.hit(source,enemy,80+70*rank+strength,0);slow(enemy)
+					Field.hit(source,enemy,80+70*rank+strength,0,false,true);slow(enemy)
 				end
 			end
 		end)
 	elseif id=="ObitoWoodSpear" then
 		pose(source,"CastSpear",now,.2)
 		projectile(s,"ObitoWood",origin,dir,Units.toStuds(reach),Units.toStuds(spell.radius),Units.toStuds(1200),function(victim)
-			Field.hit(source,victim,50+60*rank+strength,spell.duration)
+			Field.hit(source,victim,50+60*rank+strength,spell.duration,false,true)
 		end)
 	elseif id=="ObitoChains" or id=="ObitoShuriken" then
 		local chains=id=="ObitoChains"
 		local shots=if not chains then 6 elseif target then 1 else 10
 		local duration=if chains and target then 2.2 elseif chains then 3 else .9
-		Field.root(source,duration)
+		Field.root(source,duration,true)
 		source:SetAttribute("ObitoChannelUntil",now+duration)
 		task.spawn(function()
 			for i=1,shots do
@@ -69731,7 +69834,7 @@ local function shot(c: any, tick: number)
 			for _,enemy in Field.near(c.model,point,Units.toStuds(100)) do
 				local hp = enemy:FindFirstChildOfClass("Humanoid")
 				if hp and hp.MaxHealth &gt; 200 then
-					Field.hit(c.model,enemy,K.shotDamage(c.rank,(nextPoint-c.origin).Magnitude*16),0)
+					Field.hit(c.model,enemy,K.shotDamage(c.rank,(nextPoint-c.origin).Magnitude*16),0,false,true)
 					c.emit("FireEnd",point,point,0,token)
 					return false
 				end
@@ -69757,7 +69860,7 @@ local function breath(c: any, front: boolean)
 			for _ = 1,hits do Field.hit(c.model,enemy,pulse,0) end
 			if front and not first[enemy] then
 				first[enemy]=true
-				Field.hit(c.model,enemy,if tick&lt;=25 then 30+20*c.rank+math.floor(c.agi) else pulse,0)
+				Field.hit(c.model,enemy,if tick&lt;=25 then 30+20*c.rank+math.floor(c.agi) else pulse,0,false,true)
 			end
 		end
 		-- The map ignites forest near the flame emitters.
@@ -69796,7 +69899,7 @@ local function ash(c: any)
 			if not hidden[model] then conceal(model,true) end
 			if tick&lt;=20 and not affected[model] and Damage.CanDamage(c.model,model) and not model:FindFirstChildOfClass("ForceField") then
 				affected[model]=true
-				Field.hit(c.model,model,60+30*c.rank+math.floor(c.agi),0)
+				Field.hit(c.model,model,60+30*c.rank+math.floor(c.agi),0,false,true)
 			end
 		end
 		for model in hidden do if not inside[model] then conceal(model,false) end end
@@ -69932,7 +70035,7 @@ function Waves.yasaka(c:any)
 				for _,enemy in Field.near(c.model,point,90/16) do
 					local hp=enemy:FindFirstChildOfClass("Humanoid")
 					if hp and hp.MaxHealth&gt;200 then
-						Field.hit(c.model,enemy,100+c.agi,0)
+						Field.hit(c.model,enemy,100+c.agi,0,false,true)
 						stop=true
 					end
 				end
@@ -70034,6 +70137,8 @@ local Limiter=require(script.Parent.RequestLimiter)
 type Flight={id: string, owner: Model, team: string, round: number, realm: any, start: Vector3, velocity: Vector3,
  born: number, last: number, finish: number, radius: number, damage: number, model: Model, removed: boolean}
 type Event={time: number, shot: Flight, other: Flight?, target: Humanoid?, point: Vector3}
+local Equipment=require(script.Parent.EquipmentEffects)
+local Bell=require(script.Parent.WatchBell)
 local Service={}
 local flights: {Flight}={}
 local traffic: {[Player]: Limiter.Bucket}={}
@@ -70225,9 +70330,32 @@ function Service.Start()
   local match=Teams.GetState()
   local owner=player.Character
   local profile=Progress.Get(player)
-  if not spec or not owner or not profile or not match or match.phase~="InProgress" or match.roundId~=round or not Teams.IsParticipant(player) then return end
+  if not item or not owner or not profile or not match or match.phase~="InProgress" or match.roundId~=round or not Teams.IsParticipant(player) then return end
   local root=owner:FindFirstChild("HumanoidRootPart")
   if not root or not root:IsA("BasePart") or owner:GetAttribute("ObitoPhase") or owner:GetAttribute("RoundId")~=round then return end
+  if item.ActiveCooldown then
+   if not profile.Owned[id] or not Damage.CanAct(owner) or not Combat.CanThrow(owner) or owner:GetAttribute("KakashiBuried") then return end
+   local ground = if id=="WatchBell" then Bell.ground(owner,root) else nil
+   if id=="WatchBell" and not ground then return end
+   if not Equipment.startCooldown(owner,id,now) then return end
+   if ground then
+    Bell.place(player,owner,ground,folder)
+   else
+    owner:SetAttribute("RiverShellUntil",now+4)
+    local shell=Instance.new("Highlight")
+    shell.Name="RiverShell"
+    shell.DepthMode=Enum.HighlightDepthMode.Occluded
+    shell.FillColor=Color3.fromRGB(70,135,109)
+    shell.FillTransparency=.72
+    shell.OutlineColor=Color3.fromRGB(166,198,140)
+    shell.OutlineTransparency=.25
+    shell.Adornee=owner
+    shell.Parent=owner
+    Debris:AddItem(shell,4)
+   end
+   return
+  end
+  if not spec then return end
   local start=root.Position+Vector3.new(0,.8,0)
   local delta=aim-start
   if not (delta.Magnitude&gt;.01 and delta.Magnitude&lt;1e6) or not Combat.CanThrow(owner) then return end
@@ -70251,7 +70379,196 @@ function Slow.multiplier(model: Model, now: number): number
  return if typeof(deadline)=="number" and deadline&gt;now then blast.SpeedMultiplier else 1
 end
 return Slow
-</ProtectedString></Properties></Item></Item>
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX239b410039ba5e7580293b7c348cdefd"><Properties><string name="Name">EquipmentEffects</string><ProtectedString name="Source">--!strict
+local Players = game:GetService("Players")
+local Progress = require(script.Parent.HeroProgressionService)
+local Items = require(game.ReplicatedStorage.Shared.Config.ItemConfig).Items
+local Rules = require(game.ReplicatedStorage.Shared.Game.ProgressionRules)
+local Effects = {}
+
+local function owner(model: Model, id: string): (Rules.Profile?, Player?)
+ local player = Players:GetPlayerFromCharacter(model)
+ local profile = if player then Progress.Get(player) else nil
+ if not profile or not profile.Owned[id] then return nil, nil end
+ return profile, player
+end
+
+-- ReadyAt belongs to the round profile and survives selling, buying again and respawn.
+function Effects.startCooldown(model: Model, id: string, now: number): boolean
+ local profile, player = owner(model, id)
+ if not profile or not player or (profile.ReadyAt[id] or 0) &gt; now then return false end
+ local cooldown = assert(Items[id].ActiveCooldown or Items[id].PassiveCooldown)
+ profile.ReadyAt[id] = now + cooldown
+ profile.RefundUntil[id] = 0
+ local folder = Progress.GetFolder(player)
+ if folder then
+  folder:SetAttribute("Ready_"..id, now + cooldown)
+  folder:SetAttribute("RefundUntil_"..id, 0)
+ end
+ return true
+end
+
+function Effects.control(model: Model)
+ local now = workspace:GetServerTimeNow()
+ if Effects.startCooldown(model, "ReturnKnot", now) then
+  model:SetAttribute("ReturnKnotUntil", now + 2)
+ end
+end
+
+function Effects.defend(attacker: Model, target: Model, amount: number, kind: string?, now: number): number
+ if kind == "Attack" and ((target:GetAttribute("RiverShellUntil") or 0) :: number) &gt; now
+  and (attacker:GetAttribute("EntityKind") == "Summon" or attacker:GetAttribute("EntityKind") == "Clone")
+  and owner(target, "RiverShell") then
+  amount -= math.min(6, amount * .35)
+ end
+ if kind ~= "Pure" and attacker:GetAttribute("EntityKind") == "Hero"
+  and ((target:GetAttribute("ReturnKnotUntil") or 0) :: number) &gt; now and owner(target, "ReturnKnot") then
+  amount *= .8
+ end
+ return amount
+end
+
+type Mark = {target: Model, life: any, victimLife: any, round: any, expires: number, receipt: number?}
+local marks: {[Model]: Mark} = setmetatable({}, {__mode="k"}) :: any
+
+function Effects.techniqueHit(source: Model, target: Model, now: number)
+ if target:GetAttribute("EntityKind") ~= "Hero" then return end
+ local profile = owner(source, "SparkTanto")
+ if profile and (profile.ReadyAt.SparkTanto or 0) &lt;= now then
+  marks[source] = {target=target, life=source:GetAttribute("LifeId"), victimLife=target:GetAttribute("LifeId"),
+   round=source:GetAttribute("RoundId"), expires=now+3, receipt=profile.RefundUntil.SparkTanto}
+ end
+end
+
+function Effects.empowered(source: Model, target: Model, now: number): boolean
+ local mark = marks[source]
+ if not mark or mark.target ~= target or mark.expires &lt;= now or mark.life ~= source:GetAttribute("LifeId")
+  or mark.victimLife ~= target:GetAttribute("LifeId") or mark.round ~= source:GetAttribute("RoundId") then return false end
+ local profile = owner(source, "SparkTanto")
+ return profile ~= nil and profile.RefundUntil.SparkTanto == mark.receipt and (profile.ReadyAt.SparkTanto or 0) &lt;= now
+end
+
+function Effects.consumeStrike(source: Model, now: number)
+ marks[source] = nil
+ Effects.startCooldown(source, "SparkTanto", now)
+end
+return Effects
+</ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBXecca9b6b0edb52ee92599d9e16cf60c8"><Properties><string name="Name">WatchBell</string><ProtectedString name="Source">--!strict
+local Players = game:GetService("Players")
+local Debris = game:GetService("Debris")
+local Damage = require(script.Parent.DamageService)
+local Fighters = require(script.Parent.FighterStateService)
+local Progress = require(script.Parent.HeroProgressionService)
+local Teams = require(script.Parent.TeamService)
+
+local Bell = {}
+local function part(model: Model, name: string, size: Vector3, position: Vector3, color: Color3): Part
+ local p = Instance.new("Part")
+ p.Name = name
+ p.Size = size
+ p.Anchored = true
+ p.CanCollide = false
+ p.CanTouch = false
+ p.Position = position
+ p.Color = color
+ p.Material = Enum.Material.Metal
+ p.Parent = model
+ return p
+end
+
+function Bell.ground(owner: Model, root: BasePart): Vector3?
+ local ray = RaycastParams.new()
+ ray.FilterDescendantsInstances = {owner}
+ ray.RespectCanCollide = true
+ local hit = workspace:Raycast(root.Position, -Vector3.yAxis * 8, ray)
+ if not hit or hit.Normal.Y &lt; .6 then return nil end
+ local surface = hit.Instance:FindFirstAncestorOfClass("Model")
+ if surface and surface:FindFirstChildOfClass("Humanoid") then return nil end
+ return hit.Position
+end
+
+function Bell.place(player: Player, owner: Model, floor: Vector3, folder: Folder)
+ local bell = Instance.new("Model")
+ bell.Name = "Дозорный колокольчик"
+ local round, realm = owner:GetAttribute("RoundId"), owner:GetAttribute("ObitoRealm")
+ bell:SetAttribute("RoundId", round)
+ bell:SetAttribute("TeamId", Teams.GetId(owner))
+ bell:SetAttribute("ObitoRealm", realm)
+ bell:SetAttribute("EntityKind", "WatchBell")
+ local brass = Color3.fromRGB(221,167,71)
+ local root = part(bell,"HumanoidRootPart",Vector3.new(1.3,1.25,1.3),floor+Vector3.yAxis*1.35,brass)
+ root.Shape = Enum.PartType.Ball
+ bell.PrimaryPart = root
+ part(bell,"Clapper",Vector3.one*.4,floor+Vector3.yAxis*.68,brass).Shape=Enum.PartType.Ball
+ part(bell,"Wire",Vector3.new(4,.07,.07),floor+Vector3.yAxis*2,brass)
+ for _, side in {-1,1} do
+  part(bell,"Stake",Vector3.new(.16,2.1,.16),floor+Vector3.new(side*2,1.05,0),Color3.fromRGB(92,66,46))
+ end
+ local hp = Instance.new("Humanoid")
+ hp.RequiresNeck = false
+ hp.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+ hp.MaxHealth = 1
+ hp.Health = 1
+ hp.Parent = bell
+ bell.Parent = folder
+ -- The tripwire is visible during arming. Only enemy heroes in this realm trigger it.
+ local expires = workspace:GetServerTimeNow()+12
+ task.spawn(function()
+  task.wait(.75)
+  while bell.Parent and hp.Health &gt; 0 and workspace:GetServerTimeNow() &lt; expires do
+   local match, profile = Teams.GetState(), Progress.Get(player)
+   if not match or match.phase ~= "InProgress" or match.roundId ~= round or player.Character ~= owner
+    or not Damage.CanAct(owner) or not profile or not profile.Owned.WatchBell then break end
+   for _, opponent in Players:GetPlayers() do
+    local target = opponent.Character
+    local tr = if target then target:FindFirstChild("HumanoidRootPart") else nil
+    if not target or not tr or not tr:IsA("BasePart") or (tr.Position-root.Position).Magnitude &gt; 8
+     or target:FindFirstChildOfClass("ForceField") or not Damage.CanDamage(bell,target) then continue end
+    local sight = RaycastParams.new()
+    sight.FilterDescendantsInstances = {bell,target,owner}
+    sight.RespectCanCollide = true
+    if workspace:Raycast(root.Position,tr.Position-root.Position,sight) then continue end
+    local deadline = workspace:GetServerTimeNow()+1.5
+    target:SetAttribute("BellSlowUntil",deadline)
+    Fighters.RefreshWalkSpeed(target)
+    task.delay(1.5,function()
+     if target.Parent and target:GetAttribute("BellSlowUntil")==deadline then
+      target:SetAttribute("BellSlowUntil",nil)
+      Fighters.RefreshWalkSpeed(target)
+     end
+    end)
+    local signal = Instance.new("Part")
+    signal.Size = Vector3.one
+    signal.Shape = Enum.PartType.Ball
+    signal.Anchored = true
+    signal.CanCollide = false
+    signal.CanTouch = false
+    signal.CanQuery = false
+    signal.Color = brass
+    signal.Material = Enum.Material.Neon
+    signal.Position = root.Position
+    signal.Parent = folder
+    game:GetService("TweenService"):Create(signal,TweenInfo.new(.35),{Size=Vector3.one*6,Transparency=1}):Play()
+    local chime = Instance.new("Sound")
+    chime.SoundId = "rbxasset://sounds/volume_slider.ogg"
+    chime.PlaybackSpeed = 1.6
+    chime.Volume = .6
+    chime.RollOffMaxDistance = 50
+    chime.Parent = signal
+    chime:Play()
+    Debris:AddItem(signal,1)
+    bell:Destroy()
+    return
+   end
+   task.wait(.1)
+  end
+  bell:Destroy()
+ end)
+end
+return Bell
+</ProtectedString></Properties></Item>
+</Item>
 		</Item>
 		</Item>
 	<Item class="ServerStorage" referent="RBX056159D160AC4701B5E1756FC14469B3">

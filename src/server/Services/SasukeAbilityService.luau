@@ -96,16 +96,16 @@ local function off(s:any)
  emit(s,"ChibakuEnd",s.model:GetPivot().Position,0,.1)
  form(s,0,0)
 end
-local function hurt(s:any,target:Model,amount:number,stun:number?):number
+local function hurt(s:any,target:Model,amount:number,stun:number?,direct:boolean?):number
  local h=actors[target] or target:FindFirstChildOfClass("Humanoid");if not h then return 0 end
- local dealt=Damage.Apply(s.model,h,amount)
+ local dealt=Damage.Apply(s.model,h,amount,nil,direct)
  if dealt>0 and stun and stun>0 then local f=Fighters.GetOrCreate(target);if f then Fighters.StunSpell(f,stun) end end
  return dealt
 end
 local function inArea(s:any,point:Vector3,radius:number,amount:number,stun:number?,seen:{[Model]:boolean}?)
  for model in actors do local r=root(model)
   if r and (r.Position-point).Magnitude<=radius and Damage.CanDamage(s.model,model) and (not seen or not seen[model]) then
-   if seen then seen[model]=true end;hurt(s,model,amount,stun)
+   if seen then seen[model]=true end;hurt(s,model,amount,stun,seen~=nil)
   end
  end
 end
@@ -368,7 +368,7 @@ function Service.Update(now:number)
     if tr and own and Damage.CanDamage(s.model,target) and not target:FindFirstChildOfClass("ForceField") and cast.targetLife==target:GetAttribute("LifeId") then
      local delta=tr.Position-own.Position
      if delta.Magnitude<=Units.toStuds(600)+1 and not workspace:Raycast(own.Position,delta,terrain(s)) then
-      hurt(s,target,cast.damage,2);emit(s,"Eiso",own.Position,.3,.5,{finish=tr.Position,target=target})
+      hurt(s,target,cast.damage,2,true);emit(s,"Eiso",own.Position,.3,.5,{finish=tr.Position,target=target})
      end
     end
    elseif cast.id=="ChibakuTensei" then
@@ -426,7 +426,7 @@ function Service.Update(now:number)
   end
   shot.point=finish;shot.remaining-=step
   if contact or wall or shot.remaining<=.01 then
-   local seen={};if contact then seen[contact]=true;hurt(shot.s,contact,shot.damage,shot.stun) end
+   local seen={};if contact then seen[contact]=true;hurt(shot.s,contact,shot.damage,shot.stun,true) end
    if not shot.single then inArea(shot.s,finish,shot.radius,shot.damage,shot.stun,seen) end
    emit(shot.s,"Impact",finish,shot.radius,.5,{spell=shot.id,serial=shot.serial})
    if shot.burn then area(shot.s,"Fire",finish,shot.radius,shot.burn,3) end
@@ -469,7 +469,7 @@ function Service.Start()
  Combat.SetHeroHandlers("Sasuke",function(f,target)
   local p=f.player;if not p then return false end;local s=sessions[p];if not s then return false end;local now=clock();local stats=Stats.Get(p)
   if s.held and now>=s.readyAt and now<s.heldUntil then
-   local variant=s.variant;local dealt=hurt(s,target,D.chidoriDamage(stats.Level,stats.Agility,variant),3)
+   local variant=s.variant;local dealt=hurt(s,target,D.chidoriDamage(stats.Level,stats.Agility,variant),3,true)
    if dealt>0 then
     s.held=false;s.model:SetAttribute("ChidoriImpactAt",now);s.model:SetAttribute("ChidoriStrikeUntil",now+.3)
     local direction=target:GetPivot().Position-s.model:GetPivot().Position

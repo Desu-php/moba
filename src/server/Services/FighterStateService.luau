@@ -1,4 +1,5 @@
 --!strict
+local Equipment = require(script.Parent.EquipmentEffects)
 local KunaiSlow=require(script.Parent.KunaiSlow)
 
 local Players = game:GetService("Players")
@@ -36,6 +37,7 @@ local function effectiveSpeed(model: Model,speed: number): number
  if ((model:GetAttribute("BanshoRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
  if ((model:GetAttribute("KakashiRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
  local now=Workspace:GetServerTimeNow()
+ if ((model:GetAttribute("BellSlowUntil") or 0) :: number)>now then speed *= .75 end
  if ((model:GetAttribute("MadaraPollenUntil") or 0) :: number)>now then speed*=.5
  elseif ((model:GetAttribute("MadaraRootsUntil") or 0) :: number)>now then speed*=.7 end
  local mini=model:GetAttribute("MiniRasenshurikenSlowUntil");if typeof(mini)=="number" and mini>Workspace:GetServerTimeNow() then speed*=.6 end
@@ -256,6 +258,7 @@ end
 function FighterStateService.Sleep(fighter: Fighter, now: number)
  if fighter.humanoid.Health<=0 then return end
  fighter.logic.step=0
+ Equipment.control(fighter.character)
  fighter.sleep=Sleep.new(now)
  fighter.logic.active=nil; fighter.logic.buffered=nil
  if fighter.logic.mode=="Attacking" then fighter.logic.mode="Idle" end
@@ -286,6 +289,7 @@ function FighterStateService.HoldForChannel(fighter: Fighter, untilAt: number): 
 	local root = fighter.root
 	assert(not logic.holdUntil, "target already held")
 	local wasAnchored = root.Anchored
+	Equipment.control(fighter.character)
 	logic.holdUntil = untilAt
 	fighter.holdFrame = root.CFrame
 	fighter.character:SetAttribute("SoulHeld", true)

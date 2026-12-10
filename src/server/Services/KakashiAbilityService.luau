@@ -162,7 +162,7 @@ function Service.Start()
 			charge(model,false)
 			model:SetAttribute("RaikiriImpactAt",clock())
 			Damage.NotifyAttackAttempt(model,enemy)
-			Field.hit(model,enemy,120+agility+10*profile.Level,3)
+			Field.hit(model,enemy,120+agility+10*profile.Level,3,false,true)
 			visual("KakashiStrike",model,fighter.root.Position,enemy:GetPivot().Position,0,.32,enemy)
 			return true
 		end
@@ -376,7 +376,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 		end
 	elseif id=="KakashiRaikiri" then task.delay(.5,function() if current() then charge(source,true) end end)
 	elseif id=="KakashiKunai" and victim then
-		charge(source,false);Field.hit(source,victim,120+stats.Agility+10*profile.Level,0)
+		charge(source,false);Field.hit(source,victim,120+stats.Agility+10*profile.Level,0,false,true)
 	elseif id=="KakashiWolf" and victim then
 		charge(source,false)
 		Field.wolf(source,victim,stats.Agility,function(n:number) session.pool.mana=math.max(0,session.pool.mana-n) end,current)

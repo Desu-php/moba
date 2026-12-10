@@ -71,7 +71,7 @@ function HUD.Start()
  local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, id: string?}}={}
  local function useSlot(index: number, fromButton: boolean)
   local id=inventory[index].id
-  if id and Items.Items[id].Throw then
+  if id and (Items.Items[id].Throw or Items.Items[id].ActiveCooldown) then
    ThrowInput.cast(id,fromButton)
   elseif fromButton then
    Shop.OpenFromHUD:Fire(id)
@@ -147,11 +147,13 @@ function HUD.Start()
    end
    slot.name.BackgroundTransparency=if id then .36 else 1
    local spec=if id then Items.Items[id].Throw else nil
-   slot.key.Visible=spec~=nil
+   local active=if id then Items.Items[id].ActiveCooldown else nil
+   local passive=if id then Items.Items[id].PassiveCooldown else nil
+   slot.key.Visible=spec~=nil or active~=nil
    slot.name.Text=if id then (if spec then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
-   local personal=if id and spec then number("Ready_"..id) else 0
+   local personal=if id and (spec or active or passive) then number("Ready_"..id) else 0
    local shared=if spec then number("NextThrow") else 0
-   Overlay.update(slot.frame,math.max(personal,shared)-now,if spec and personal>=shared then spec.Cooldown else Items.ThrowInterval)
+   Overlay.update(slot.frame,math.max(personal,shared)-now,active or passive or (if spec and personal>=shared then spec.Cooldown else Items.ThrowInterval))
   end
   points.Text=""
   local kakashi=if player:GetAttribute("HeroId")=="Kakashi" then player.Character else nil

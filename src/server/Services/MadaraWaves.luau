@@ -47,7 +47,7 @@ function Waves.yasaka(c:any)
 				for _,enemy in Field.near(c.model,point,90/16) do
 					local hp=enemy:FindFirstChildOfClass("Humanoid")
 					if hp and hp.MaxHealth>200 then
-						Field.hit(c.model,enemy,100+c.agi,0)
+						Field.hit(c.model,enemy,100+c.agi,0,false,true)
 						stop=true
 					end
 				end

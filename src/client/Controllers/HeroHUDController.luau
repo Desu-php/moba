@@ -126,6 +126,11 @@ function HUD.Start()
   name.TextWrapped = true
   local description = label(detail,"Bonuses","",13)
   description.TextWrapped = true
+  description.TextScaled = true
+  local limit = Instance.new("UITextSizeConstraint")
+  limit.MinTextSize = 10
+  limit.MaxTextSize = 13
+  limit.Parent = description
   local note = label(detail,"Build","",12)
   note.TextColor3 = muted
   note.TextWrapped = true
@@ -204,8 +209,8 @@ function HUD.Start()
    local detailHeight = if narrow then 192 else listHeight
    place(detail,if narrow then 12 else listWidth+22,if narrow then 346 else 131,detailWidth,detailHeight)
    place(name,12,5,detailWidth-24,35)
-   place(description,12,39,detailWidth-24,39)
-   place(note,12,78,detailWidth-24,36)
+   place(description,12,36,detailWidth-24,54)
+   place(note,12,90,detailWidth-24,26)
    for i,b in parts do place(b,12+(i-1)*(detailWidth-20)/2,116,(detailWidth-28)/2,30) end
    place(action,12,detailHeight-41,detailWidth-24,34)
    place(status,14,h-39,w-28,36)
@@ -235,6 +240,14 @@ function HUD.Start()
    for index,pick in picks do
     reasons[pick.Id] = pick.Reason
     priority[pick.Id] = index
+   end
+   for catalogIndex,id in Items.Order do
+    local item = Items.Items[id]
+    local recipe = item.Recipe
+    if recipe and #recipe == 1 and owned[recipe[1]] and not owned[id] then
+     priority[id] = #picks + catalogIndex
+     reasons[id] = "Улучшение предмета «"..Items.Items[recipe[1]].Name.."» в занятом слоте."
+    end
    end
    local bag = section == sections[3]
    for _,key in sections do
@@ -269,6 +282,8 @@ function HUD.Start()
    local item = Items.Items[id]
    name.Text = item.Name
    description.Text = item.Description
+   local base = if item.Recipe and #item.Recipe == 1 then Items.Items[item.Recipe[1]] else nil
+   if base then description.Text = base.Description.."\n"..item.Description end
    local deadline = amount("RefundUntil_"..id)
    local cost = Rules.purchaseCost(owned,id)
    local room = Rules.hasRoom(owned,id)

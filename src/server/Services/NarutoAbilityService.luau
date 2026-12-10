@@ -487,7 +487,7 @@ function Service.Update(now: number)
                                 local round,life=session.q.round,session.q.life
                                 Shuriken.Begin(model,target,now,function() return session.q.round==round and session.q.life==life and Damage.CanAct(model) end,function() return values(player).strength end,session.shurikenSnapshot,cast.variant=="RasenRenShuriken",cast.sagePrepared,cast.shurikenUpgradeBase)
                             else
-                                local dealt=Damage.Apply(model, humanoid, raw)
+                                local dealt=Damage.Apply(model, humanoid, raw, nil, true)
                                 cast.lethalImpact = dealt > 0 and humanoid.Health <= 0
                                 if dealt>0 then Service.Visual:Fire({kind="RasenganImpact",source=model,variant=cast.variant,castId=cast.id,position=target:GetPivot().Position}) end
                             end

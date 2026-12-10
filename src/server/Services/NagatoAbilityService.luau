@@ -137,7 +137,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 		visual(effect,caster or source,position,size,seconds,other)
 	end
 	local function area(center:Vector3,size:number,amount:number)
-		nearby(center,size,function(model,hp) if enemy(source,model) then Damage.Apply(source,hp,amount) end end)
+		nearby(center,size,function(model,hp) if enemy(source,model) then Damage.Apply(source,hp,amount,nil,true) end end)
 	end
 	local context={source=source,player=player,root=fighter.root,fighter=fighter,profile=profile,pool=pool,
 		id=id,spell=spell,rank=rank,victim=victim,point=point,radius=radius,intelligence=intelligence,
@@ -224,7 +224,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 							local launch = if great then 47 elseif strong then 36 else 26
 							root:ApplyImpulse(Vector3.yAxis*root.AssemblyMass*launch)
 						end
-						if not great and tick==1 then Damage.Apply(source,hp,if strong then 75*rank+3*intelligence else 15+15*rank+.3*intelligence,"Pure") end
+						if not great and tick==1 then Damage.Apply(source,hp,if strong then 75*rank+3*intelligence else 15+15*rank+.3*intelligence,"Pure",true) end
 					end
 					if strong and delta.Magnitude>.01 then displace(source,model,delta.Unit*Units.toStuds(math.max(10,140-5*tick))) end
 				end)
@@ -247,6 +247,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 		local held=Fighters.GetOrCreate(chosen)
 		if held then
 			local deadline=now+.5
+			require(script.Parent.EquipmentEffects).control(chosen)
 			chosen:SetAttribute("BanshoRootUntil",deadline)
 			Fighters.SetWalkSpeed(chosen,Fighters.GetWalkSpeed(chosen))
 			Fighters.LeaseNetworkOwnership(held,now+2.5)
@@ -425,7 +426,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 			if impact then
 				fighter.humanoid.Health=math.max(1,fighter.humanoid.Health-fighter.humanoid.MaxHealth*.2)
 				visual("ChibakuImpact",source,point,radius,.55,nil)
-				unitsInColumn(function(_,hp) Damage.Apply(source,hp,480+4*Stats.Get(player).Intelligence,"Pure") end)
+				unitsInColumn(function(_,hp) Damage.Apply(source,hp,480+4*Stats.Get(player).Intelligence,"Pure",true) end)
 			end
 		end)
 	end

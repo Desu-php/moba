@@ -11,6 +11,7 @@ local Pacing = require(Shared.Game.MatchPacingRules)
 local Rules = require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig), require(Shared.Config.ItemConfig).Items)
 local NarutoRules=require(Shared.Combat.WarcraftArmor)
 local DamageService = { Applied = Instance.new("BindableEvent"), AttackAttempt = Instance.new("BindableEvent") }
+local Equipment = require(script.Parent.EquipmentEffects)
 local enabled = true
 local physicalBodies: {[Model]: Model} = {}
 function DamageService.BindObitoBody(body: Model, owner: Model?)
@@ -92,7 +93,7 @@ end
 function DamageService.CanUseBasicAttack(model: Model): boolean
 	return not model:GetAttribute("SoulHeld") and not ashClouds[model] and ((model:GetAttribute("SenbonUntil") or 0) :: number)<=workspace:GetServerTimeNow()
 end
-function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?): number
+function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?, directTechnique: boolean?): number
 	if kind=="Attack" and not DamageService.CanUseBasicAttack(attacker) then return 0 end
 	local target = humanoid.Parent
 	if not target or not target:IsA("Model") then return 0 end
@@ -108,6 +109,14 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 		target=owner
 		humanoid=hp
 	end
+ local now = workspace:GetServerTimeNow()
+ local spark = kind == "Attack" and Equipment.empowered(attacker, target, now)
+ if spark then amount *= 1.25 end
+ if target:GetAttribute("EntityKind") == "WatchBell" then
+  if kind ~= "Attack" or attacker:GetAttribute("EntityKind") ~= "Hero" then return 0 end
+  humanoid:TakeDamage(1)
+  return 1
+ end
  local guard=aodaGuards[target]
  if guard then
   if workspace:GetServerTimeNow()>=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
@@ -124,6 +133,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	if kind=="Pure" then -- Source pure damage bypasses armor.
  elseif stats then local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number;amount = armorRules.mitigate(amount, stats.Defense-(if poison>workspace:GetServerTimeNow() then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0))
 	elseif target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
+	amount = Equipment.defend(attacker, target, amount, kind, now)
 	Life.Register(target)
 	if target:GetAttribute("EntityKind") == "Base" then
 		local match = Teams.GetState()
@@ -132,6 +142,8 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	humanoid:TakeDamage(math.min(amount, before))
 	local dealt = math.max(0, before - humanoid.Health)
 	if dealt > 0 then
+		if spark then Equipment.consumeStrike(attacker, now) end
+		if directTechnique then Equipment.techniqueHit(attacker, target, now) end
 		TowerRewards.Confirmed(attacker, target)
 		Life.Record(attacker, target)
 		local match = Teams.GetState()
