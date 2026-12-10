@@ -90,7 +90,7 @@ local full = Rules.new()
 for _, id in {"IronBlade", "JoninVest", "SageScroll", "AkatsukiCloak", "AnbuMask", "FumaShuriken"} do full.Owned[id] = true end
 check("full bag blocks a new component", Rules.purchaseReason(full, 999, "ChakraPaper", 10, 100) == "InventoryFull")
 check("full bag allows immediate healing", Rules.purchaseReason(full, 100, "HealingPotion", 10, 100) == nil)
-check("full bag allows partial recipe", Rules.purchaseReason(full, 480, "Kusanagi", 10, 100) == nil)
+check("full bag allows partial recipe", Rules.purchaseReason(full, Items.Items.Kusanagi.Cost - Items.Items.IronBlade.Cost, "Kusanagi", 10, 100) == nil)
 Rules.equip(full.Owned, "Kusanagi")
 check("unrelated gear kept", full.Owned.Kusanagi and full.Owned.FumaShuriken and not full.Owned.IronBlade)
 local caster = Rules.new()
@@ -175,7 +175,7 @@ check("refund expires at ten seconds", Rules.saleValue("SignalWire",purchase.Ref
 Rules.recordPurchase(purchase,"WireGauntlet",105)
 check("upgrade consumes component receipt", not purchase.Owned.SignalWire and purchase.RefundUntil.SignalWire==nil)
 check("upgrade retains earliest purchase deadline", purchase.RefundUntil.WireGauntlet==110
- and Rules.saleValue("WireGauntlet",purchase.RefundUntil.WireGauntlet,110)==245)
+ and Rules.saleValue("WireGauntlet",purchase.RefundUntil.WireGauntlet,110)==math.floor(Items.Items.WireGauntlet.Cost/2))
 check("equipment without receipt sells at half value", Rules.saleValue("FieldFlask",nil,50)==115)
 local a: Ledger.Actor = { userId = 1, teamId = "Blue" }; local b: Ledger.Actor = { userId = 2, teamId = "Blue" }
 local ledger = Ledger.new()
