@@ -111,6 +111,14 @@ for _, id in {"RiverShell", "ReturnKnot", "WatchBell", "SparkTanto"} do
  local after = Rules.stats(bag)
  for k,v in before :: any do assert((after :: any)[k]==v, id.." changed inherited "..k) end
 end
+local ward = Rules.new()
+Rules.equip(ward.Owned, "SealLining")
+check("seal multiplies remaining magic damage", Rules.stats(ward).MagicResistance == 32.5)
+Rules.equip(ward.Owned, "MistMantle")
+local mantle = Rules.stats(ward)
+check("mantle replaces seal resistance", mantle.MagicResistance == 43.75 and mantle.MaxHealth == Rules.stats(Rules.new()).MaxHealth + 160)
+Rules.equip(ward.Owned, "MistTabi")
+check("mantle and tabi stack multiplicatively", math.abs(Rules.stats(ward).MagicResistance - 53.875) < .0001)
 local caster = Rules.new()
 local base = Rules.stats(caster)
 Rules.equip(caster.Owned, "AkatsukiCloak")

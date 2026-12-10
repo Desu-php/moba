@@ -4,7 +4,7 @@
 local atlas = require(script.Parent.ItemIconPixels)
 local fieldcraft = require(script.Parent.FieldcraftIconPixels)
 local Items = require(game.ReplicatedStorage.Shared.Config.ItemConfig)
-local crests = {RiverShell="甲", ReturnKnot="結", WatchBell="鈴", SparkTanto="雷"}
+local crests = {RiverShell="甲", ReturnKnot="結", WatchBell="鈴", SparkTanto="雷", SealLining="封", MistMantle="霧", MistTabi="渡"}
 local Icons = {}
 local cache: {[string]: {ColorSequence}} = {}
 local function strips(id: string): {ColorSequence}
@@ -50,7 +50,7 @@ function Icons.draw(parent: GuiObject, id: string): Frame
  local columns = atlas.Size / atlas.StripWidth
  local crest = (crests :: {[string]: string})[id]
  local recipe = Items.Items[id].Recipe
- local artId = if crest and recipe then recipe[1] else id
+ local artId = if id=="SealLining" then "ChakraPaper" elseif id=="MistMantle" then "AkatsukiCloak" elseif crest and recipe then recipe[1] else id
  for index, colors in strips(artId) do
   local i = index - 1
   local stripe = Instance.new("Frame")

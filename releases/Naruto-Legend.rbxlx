@@ -15265,7 +15265,7 @@ return {Pixels=pixels, Size=40, StripWidth=20}
 local atlas = require(script.Parent.ItemIconPixels)
 local fieldcraft = require(script.Parent.FieldcraftIconPixels)
 local Items = require(game.ReplicatedStorage.Shared.Config.ItemConfig)
-local crests = {RiverShell="甲", ReturnKnot="結", WatchBell="鈴", SparkTanto="雷"}
+local crests = {RiverShell="甲", ReturnKnot="結", WatchBell="鈴", SparkTanto="雷", SealLining="封", MistMantle="霧", MistTabi="渡"}
 local Icons = {}
 local cache: {[string]: {ColorSequence}} = {}
 local function strips(id: string): {ColorSequence}
@@ -15311,7 +15311,7 @@ function Icons.draw(parent: GuiObject, id: string): Frame
  local columns = atlas.Size / atlas.StripWidth
  local crest = (crests :: {[string]: string})[id]
  local recipe = Items.Items[id].Recipe
- local artId = if crest and recipe then recipe[1] else id
+ local artId = if id=="SealLining" then "ChakraPaper" elseif id=="MistMantle" then "AkatsukiCloak" elseif crest and recipe then recipe[1] else id
  for index, colors in strips(artId) do
   local i = index - 1
   local stripe = Instance.new("Frame")
@@ -29352,6 +29352,16 @@ local items: {[string]: Item} = {
  ReedLining = {Name="Тростниковый подбой", Cost=1225, Permanent=true, Recipe={"FieldFlask","AnbuGuard"},
   Description="+80 здоровья, +2 брони, −12% входящего урона обычных атак", Lore="Гибкие планки вшивают под жилет, чтобы распределить силу удара.",
   HealthBonus=80, DefenseBonus=2, BasicAttackReduction=.12},
+ SealLining = {Name="Подкладка с рассеивающей печатью", Cost=130, Permanent=true, MagicResistance=10,
+  Description="Снижает получаемый магический урон ещё на 10%.",
+  Lore="Шиноби прячет под воротом полоску ткани. При касании чужой чакры тушь растекается по нитям."},
+ MistMantle = {Name="Плащ хранителя тумана", Cost=1625, Permanent=true, Recipe={"FieldFlask","SealLining"},
+  HealthBonus=160, MagicResistance=25, Description="+160 здоровья. Снижает получаемый магический урон ещё на 25%.",
+  Lore="Перед боем подол смачивают из фляги. Под ударом техники по узору печати поднимается холодный пар."},
+ MistTabi = {Name="Таби туманной переправы", Cost=1200, Permanent=true, Recipe={"StormTabi","SealLining"},
+  SpeedBonus=2.5, ManaBonus=80, RegenBonus=.45, MagicResistance=18,
+  Description="+2,5 к скорости бега, +80 чакры, +0,45 чакры/с. Снижают получаемый магический урон ещё на 18%.",
+  Lore="Вторую печать вышивают вокруг щиколотки. Её нить отводит чужую чакру к мокрой подошве."},
  StormTabi = {Name="Таби грозового дозора", Cost=775, Permanent=true, Recipe={"SwiftBoots","ChakraPaper"},
   Description="+2,5 к скорости бега, +80 чакры, +0,45 чакры/с", Lore="На стельке выведена печать для переходов по мокрым ветвям.",
   SpeedBonus=2.5, ManaBonus=80, RegenBonus=.45},
@@ -29402,8 +29412,8 @@ return {
  -- sman/A0AL creates oswy. On explosion, odkt carries the AIae enemy move/attack aura.
  KunaiBlast={Radius=require("../Abilities/WorldUnits").toStuds(300), AuraLife=.6, Duration=4, SpeedMultiplier=.7},
  Items=items, Picks=picks, ThrowOrder=throwOrder, StackLimit=8, ThrowInterval=1.25, Slots=6, FullRefundSeconds=10,
- Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask",
-  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi","RiverShell","ReturnKnot","WatchBell","SparkTanto",table.unpack(throwOrder)},
+ Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","SealLining","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask",
+  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi","RiverShell","ReturnKnot","WatchBell","SparkTanto","MistTabi","MistMantle",table.unpack(throwOrder)},
 }
 </ProtectedString>
 						<string name="ScriptGuid">{14AF4A8E-70AB-46A9-9273-FEBEB7895246}</string>
