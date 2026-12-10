@@ -1,10 +1,10 @@
 --!strict
 -- Round-scoped roster aggregate. Roblox Players, attributes and phase timing
 -- belong to adapters; this module owns membership, capacity and readiness.
-export type Member = { teamId: string, connected: boolean }
+export type Member = { teamId: string, connected: boolean, slot: number, arrival: number }
 export type State = {
 	order: { string }, capacity: number, locked: boolean,
-	members: { [number]: Member },
+	members: { [number]: Member }, slots: { [number]: number }, closed: { [number]: boolean }, arrivals: number,
 }
 local Roster = {}
 
@@ -17,7 +17,7 @@ function Roster.new(ids: { string }, capacity: number?): State
 		assert(id ~= "" and not seen[id], "Team IDs must be nonempty and unique")
 		seen[id] = true
 	end
-	return { order = table.clone(ids), capacity = limit, locked = false, members = {} }
+	return { order = table.clone(ids), capacity = limit, locked = false, members = {}, slots = {}, closed = {}, arrivals = 0 }
 end
 
 function Roster.counts(state: State): { [string]: number }
@@ -45,17 +45,49 @@ function Roster.join(state: State, userId: number): string?
 	if state.locked then return nil end
 	local counts = Roster.counts(state)
 	local selected: string? = nil
-	for _, id in state.order do
-		if counts[id] < state.capacity and (not selected or counts[id] < counts[selected]) then selected = id end
+	local slot = 0
+	for side, id in state.order do
+		if selected and counts[id] >= counts[selected] then continue end
+		for index = (side - 1) * state.capacity + 1, side * state.capacity do
+			if not state.closed[index] and state.slots[index] == nil then
+				slot, selected = index, id
+				break
+			end
+		end
 	end
-	if selected then state.members[userId] = { teamId = selected, connected = true } end
+	if selected then
+		state.arrivals += 1
+		state.members[userId] = { teamId = selected, connected = true, slot = slot, arrival = state.arrivals }
+		state.slots[slot] = userId
+	end
 	return selected
 end
 
-function Roster.leave(state: State, userId: number)
+function Roster.leave(state: State, userId: number, releaseSeat: boolean?)
 	local member = state.members[userId]
 	if not member then return end
-	if state.locked then member.connected = false else state.members[userId] = nil end
+	if state.locked and not releaseSeat then
+		member.connected = false
+	else
+		state.slots[member.slot] = nil
+		state.members[userId] = nil
+	end
+end
+
+function Roster.host(state: State): number?
+	local earliest, host = math.huge, nil :: number?
+	for id, member in state.members do
+		if member.connected and member.arrival < earliest then
+			earliest, host = member.arrival, id
+		end
+	end
+	return host
+end
+
+function Roster.setClosed(state: State, slot: number, closed: boolean): boolean
+	if state.locked or slot % 1 ~= 0 or slot < 1 or slot > state.capacity * #state.order or state.slots[slot] ~= nil then return false end
+	state.closed[slot] = closed
+	return true
 end
 
 function Roster.lock(state: State)

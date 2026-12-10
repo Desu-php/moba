@@ -1,5 +1,9 @@
 --!strict
 
+if workspace:GetAttribute("CombatOnlyTest") ~= true then
+	task.spawn(function() require(script.Parent.Controllers.HostLobbyController).Start() end)
+end
+
 local CombatController = require(script.Parent.Controllers.CombatController)
 local InputController = require(script.Parent.Controllers.InputController)
 

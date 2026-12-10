@@ -3645,7 +3645,7 @@ Humanoid.HealthChanged:connect(regenHealth)
 		<Properties>
 			<bool name="BanningEnabled">true</bool>
 			<bool name="CharacterAutoLoads">true</bool>
-			<int name="MaxPlayersInternal">12</int>
+			<int name="MaxPlayersInternal">10</int>
 			<int name="PreferredPlayersInternal">1</int>
 			<float name="RespawnTime">5</float>
 			<bool name="UseStrafingAnimations">false</bool>
@@ -4087,6 +4087,173 @@ Humanoid.HealthChanged:connect(regenHealth)
 						<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
 						<UniqueId name="UniqueId">40a14d68f398799f0b19ede500000517</UniqueId>
 					</Properties>
+<Item class="ModuleScript" referent="RBXHostLobbyController"><Properties><string name="Name">HostLobbyController</string><ProtectedString name="Source">--!strict
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local View = require(script.Parent.MobaHUDView)
+local Config = require(RS.Shared.Config.GameModeConfig)
+local Lobby = {}
+
+local function caption(parent: Instance, name: string, text: string, x: number, y: number, size: UDim2, fontSize: number, color: Color3)
+	local item = View.label(parent, name, size, UDim2.fromOffset(x, y), fontSize)
+	item.TextXAlignment = Enum.TextXAlignment.Left
+	item.TextColor3 = color
+	item.Text = text
+	return item
+end
+
+local function button(parent: Instance, name: string, width: number, height: number): TextButton
+	local item = Instance.new("TextButton")
+	item.Name = name
+	item.Size = UDim2.fromOffset(width, height)
+	item.AnchorPoint = Vector2.new(1, .5)
+	item.Position = UDim2.new(1, -8, .5, 0)
+	item.BorderSizePixel = 0
+	item.Font = Enum.Font.GothamMedium
+	item.TextSize = 14
+	item.Parent = parent
+	return item
+end
+
+function Lobby.Start()
+	local player = Players.LocalPlayer
+	local state = RS:WaitForChild("SurvivalState")
+	if not state:GetAttribute("HeroSelectionRequired") then return end
+	local remote = state:WaitForChild("HostLobby") :: RemoteEvent
+	if remote:GetAttribute("Started") then return end
+	local capacity = state:GetAttribute("TeamCapacity") :: number
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "MatchLobby"
+	gui.DisplayOrder = 40
+	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = player:WaitForChild("PlayerGui")
+	local bg = View.frame(gui, "Background", UDim2.fromScale(1, 1), UDim2.new())
+	bg.BackgroundColor3 = Color3.fromRGB(18, 24, 34)
+	bg.Active = true
+	local panel = View.frame(bg, "Lobby", UDim2.fromScale(1, 1), UDim2.fromScale(.5, .5))
+	panel.AnchorPoint = Vector2.new(.5, .5)
+	panel.BackgroundColor3 = Color3.fromRGB(24, 31, 42)
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize = Vector2.new(940, 594)
+	limit.Parent = panel
+	local muted = Color3.fromRGB(165, 179, 195)
+	local title = caption(panel, "Title", "Лобби матча", 16, 10, UDim2.new(1, -128, 0, 40), 27, View.Text)
+	title.Font = Enum.Font.GothamBold
+	local hostName = caption(panel, "Host", "", 17, 51, UDim2.new(1, -34, 0, 24), 15, muted)
+	local count = caption(panel, "Count", "", 0, 17, UDim2.fromOffset(100, 30), 19, View.Gold)
+	count.Position = UDim2.new(1, -116, 0, 17)
+	count.TextXAlignment = Enum.TextXAlignment.Right
+	local list = Instance.new("ScrollingFrame")
+	list.Name = "Teams"
+	list.Size = UDim2.new(1, -32, 1, -158)
+	list.Position = UDim2.fromOffset(16, 84)
+	list.BackgroundTransparency = 1
+	list.BorderSizePixel = 0
+	list.ScrollBarThickness = 4
+	list.ScrollingDirection = Enum.ScrollingDirection.Y
+	list.Parent = panel
+	local footer = View.frame(panel, "Footer", UDim2.new(1, -32, 0, 54), UDim2.new(0, 16, 1, -63))
+	footer.BackgroundTransparency = 1
+	local start = button(footer, "StartMatch", 182, 46)
+	start.Position = UDim2.fromScale(1, .5)
+	start.BackgroundColor3 = View.Gold
+	start.TextColor3 = View.Background
+	start.Text = "Начать матч"
+	start.Font = Enum.Font.GothamBold
+	start.Activated:Connect(function() remote:FireServer("Start") end)
+	local waiting = caption(footer, "Waiting", "", 0, 0, UDim2.fromScale(1, 1), 15, muted)
+
+	local columns: {Frame} = {}
+	local rows: {{name: TextLabel, control: TextButton, value: any}} = {}
+	local rowHeight = 54
+	local teamHeight = 40 + capacity * rowHeight
+	for side, team in Config.Teams do
+		local column = View.frame(list, team.Id, UDim2.new(), UDim2.new())
+		column.BackgroundTransparency = 1
+		table.insert(columns, column)
+		local stripe = View.frame(column, "Accent", UDim2.new(1, 0, 0, 2), UDim2.new())
+		stripe.BackgroundColor3 = team.Color
+		caption(column, "TeamName", team.DisplayName, 8, 5, UDim2.new(1, -16, 0, 30), 16, team.Color)
+		for n = 1, capacity do
+			local slot = (side - 1) * capacity + n
+			local cell = View.frame(column, "Slot" .. slot, UDim2.new(1, 0, 0, rowHeight - 4), UDim2.fromOffset(0, 40 + (n - 1) * rowHeight))
+			cell.BackgroundColor3 = Color3.fromRGB(33, 43, 56)
+			local name = caption(cell, "Member", "", 12, 0, UDim2.new(1, -24, 1, 0), 15, View.Text)
+			local control = button(cell, "Manage", 92, 40)
+			control.BackgroundColor3 = Color3.fromRGB(47, 60, 74)
+			local row = { name = name, control = control, value = nil :: any }
+			rows[slot] = row
+			control.Activated:Connect(function()
+				local value = row.value
+				if typeof(value) == "number" then
+					remote:FireServer("Kick", slot, value)
+				else
+					remote:FireServer(if value == false then "Open" else "Close", slot)
+				end
+			end)
+		end
+	end
+
+	local function layout()
+		local stacked = list.AbsoluteSize.X &lt; 590
+		for side, column in columns do
+			column.Size = if stacked then UDim2.new(1, -6, 0, teamHeight) else UDim2.new(.5, -9, 0, teamHeight)
+			column.Position = if stacked then UDim2.fromOffset(0, (side - 1) * (teamHeight + 12))
+				else UDim2.new((side - 1) * .5, (side - 1) * 6, 0, 0)
+		end
+		list.CanvasSize = UDim2.fromOffset(0, if stacked then teamHeight * 2 + 12 else teamHeight)
+	end
+
+	local function displayName(userId: number): string
+		local member = Players:GetPlayerByUserId(userId)
+		return if member then member.DisplayName else tostring(userId)
+	end
+	local function render()
+		local host = remote:GetAttribute("Host")
+		local owns = host == player.UserId
+		hostName.Text = if owns then "Ты — хост" elseif typeof(host) == "number" then "Хост · " .. displayName(host) else ""
+		local occupied = 0
+		for slot, row in rows do
+			local value = remote:GetAttribute("Slot" .. slot)
+			row.value = value
+			local control = row.control
+			control.Visible = owns and value ~= player.UserId
+			row.name.Size = UDim2.new(1, if control.Visible then -120 else -24, 1, 0)
+			if typeof(value) == "number" then
+				occupied += 1
+				row.name.Text = displayName(value) .. (if value == host then "  ·  Хост" elseif value == player.UserId then "  ·  Ты" else "")
+				row.name.TextColor3 = View.Text
+				control.Text = "Исключить"
+				control.TextColor3 = Color3.fromRGB(247, 166, 153)
+			else
+				row.name.Text = if value == false then "Слот закрыт" else "Свободно"
+				row.name.TextColor3 = muted
+				control.Text = if value == false then "Открыть" else "Закрыть"
+				control.TextColor3 = View.Text
+			end
+		end
+		count.Text = string.format("%d / %d", occupied, #rows)
+		start.Visible = owns
+		waiting.Text = if owns then "" else "Ожидаем запуска матча хостом"
+	end
+	local connections = {}
+	local function update()
+		if remote:GetAttribute("Started") then
+			for _, connection in connections do connection:Disconnect() end
+			gui:Destroy()
+			return
+		end
+		render()
+	end
+	table.insert(connections, remote.AttributeChanged:Connect(update))
+	table.insert(connections, Players.PlayerAdded:Connect(render))
+	table.insert(connections, list:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout))
+	layout()
+	update()
+end
+return Lobby
+</ProtectedString></Properties></Item>
 					<Item class="ModuleScript" referent="315">
 						<Properties>
 							<Content name="LinkedSource"><null /></Content>
@@ -8387,8 +8554,14 @@ for _,hero in heroes do heroNames[hero.id]=hero.name end
 function C.Start()
  if started then return end; started=true
  local player=Players.LocalPlayer
- local event=RS:WaitForChild("HeroSelection") :: RemoteEvent
  local state=RS:WaitForChild("SurvivalState")
+ if not state:GetAttribute("HeroSelectionRequired") then return end
+ local lobby = state:WaitForChild("HostLobby")
+ if not lobby:GetAttribute("Started") then
+  player:SetAttribute("HeroSelectionOpen",true)
+  repeat lobby:GetAttributeChangedSignal("Started"):Wait() until lobby:GetAttribute("Started")
+ end
+ local event=RS:WaitForChild("HeroSelection") :: RemoteEvent
  local selected,shown=1,0
  local requestAt: number?=nil
  local errorText,errorUntil="",0
@@ -8406,7 +8579,7 @@ function C.Start()
  local panel=frame(backdrop,"Draft",0,0,1170,640,Color3.fromRGB(18,24,36));panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5)
  local scale=Instance.new("UIScale");scale.Parent=panel
  local muted=Color3.fromRGB(149,163,184)
- label(panel,"Mode","ДУЭЛЬ 1 × 1",34,18,270,24,14,Color3.fromRGB(235,188,109))
+ label(panel,"Mode","ВЫБОР ГЕРОЕВ",34,18,270,24,14,Color3.fromRGB(235,188,109))
  local heading=label(panel,"Heading","ВЫБЕРИ СВОЕГО ШИНОБИ",34,44,740,35,27)
  local phaseLabel=label(panel,"Phase","ПОДГОТОВКА К МАТЧУ",785,33,240,24,12,muted);phaseLabel.TextXAlignment=Enum.TextXAlignment.Right
  local teams: {{name:TextLabel,pick:TextLabel,status:TextLabel,id:string}}={}
@@ -8445,7 +8618,7 @@ function C.Start()
  label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,600,992,20,12,muted)
  confirm.Activated:Connect(function()
   local phase=state:GetAttribute("Phase")
-  if requestAt or player:GetAttribute("Spectating")==true or player:GetAttribute("HeroChosenRound")==state:GetAttribute("RoundId") or (phase~="WaitingForPlayers" and phase~="SelectingHeroes") then return end
+  if requestAt or player:GetAttribute("Spectating")==true or player:GetAttribute("HeroChosenRound")==state:GetAttribute("RoundId") or phase~="SelectingHeroes" then return end
   requestAt=os.clock();errorUntil=0;event:FireServer(heroes[selected].id)
  end)
  event.OnClientEvent:Connect(function(ok:boolean,message:string)
@@ -8479,22 +8652,24 @@ function C.Start()
   end
   local count=0
   for _,slot in teams do
-   local member:Player?=nil
+   local members,readyNames={},{}
    for _,candidate in Players:GetPlayers() do
-    if candidate:GetAttribute("TeamId")==slot.id and candidate:GetAttribute("Spectating")~=true then member=candidate;break end
+    if candidate:GetAttribute("TeamId")==slot.id and candidate:GetAttribute("Spectating")~=true then
+     table.insert(members,candidate.DisplayName)
+     if candidate:GetAttribute("HeroChosenRound")==roundId then
+      table.insert(readyNames,heroNames[tostring(candidate:GetAttribute("HeroId"))] or candidate.DisplayName)
+     end
+    end
    end
-   if member then
-    count+=1;slot.name.Text=member.DisplayName..(if member==player then " · ТЫ" else " · СОПЕРНИК")
-    local ready=member:GetAttribute("HeroChosenRound")==roundId
-    slot.pick.Text=if ready then (heroNames[tostring(member:GetAttribute("HeroId"))] or "—") else "Выбирает героя…"
-    slot.status.Text=if ready then (if member:GetAttribute("HeroSpawnReady")==true then "✓ ГОТОВ" else "ЗАГРУЗКА ГЕРОЯ…") else "ВЫБОР"
-    slot.status.TextColor3=if ready then Color3.fromRGB(127,216,166) else muted
-   else
-    slot.name.Text="Ожидание игрока…";slot.pick.Text="Не выбран";slot.status.Text="СВОБОДНО";slot.status.TextColor3=muted
-   end
+   count+=#members
+   slot.name.Text=if #members&gt;0 then table.concat(members,", ") else "Нет игроков"
+   slot.name.TextWrapped=false;slot.name.TextTruncate=Enum.TextTruncate.AtEnd
+   slot.pick.Text=table.concat(readyNames,", ");slot.pick.TextWrapped=false;slot.pick.TextTruncate=Enum.TextTruncate.AtEnd
+   slot.status.Text=if #members&gt;0 then string.format("ВЫБРАЛИ ГЕРОЯ  %d / %d",#readyNames,#members) else ""
+   slot.status.TextColor3=if #readyNames==#members then Color3.fromRGB(127,216,166) else muted
   end
-  phaseLabel.Text=string.format("ИГРОКИ %d / 2",count)
-  local canChoose=not chosen and not spectator and requestAt==nil and (phase=="WaitingForPlayers" or phase=="SelectingHeroes")
+  phaseLabel.Text=string.format("ИГРОКОВ В МАТЧЕ  %d",count)
+  local canChoose=not chosen and not spectator and requestAt==nil and phase=="SelectingHeroes"
   confirm.Active=canChoose;confirm.Selectable=canChoose;confirm.AutoButtonColor=canChoose
   confirm.BackgroundColor3=if canChoose then hero.color else Color3.fromRGB(60,72,90)
   confirm.TextColor3=if canChoose then Color3.fromRGB(18,24,36) else Color3.fromRGB(208,218,232)
@@ -8504,11 +8679,11 @@ function C.Start()
    local seconds=math.max(0,math.ceil((if typeof(ends)=="number" then ends else 0)-workspace:GetServerTimeNow()))
    heading.Text="ГЕРОИ ГОТОВЫ К БОЮ";confirm.Text="НАЧАЛО ЧЕРЕЗ "..seconds;notice.Text="Уничтожь вражеский трон, чтобы победить."
   elseif spectator then
-   confirm.Text="НАБЛЮДЕНИЕ";notice.Text="Оба места заняты. Ты сможешь наблюдать за матчем."
+   confirm.Text="НАБЛЮДЕНИЕ";notice.Text="Ты наблюдаешь за матчем."
   elseif chosen then
-   confirm.Text="✓ ГЕРОЙ ПОДТВЕРЖДЁН";notice.Text=if count&lt;2 then "Ждём второго игрока. Твой выбор сохранён." else "Ждём готовности соперника и загрузки героев…"
+   confirm.Text="✓ ГЕРОЙ ПОДТВЕРЖДЁН";notice.Text=if count==1 then "Загружаем героя…" else "Ждём выбора и загрузки героев…"
   else
-   confirm.Text=if requestAt then "ПОДТВЕРЖДАЕМ…" else "ПОДТВЕРДИТЬ ВЫБОР";notice.Text=if count&lt;2 then "Можно выбрать героя, пока подключается соперник." else "Выбери героя и подтверди готовность."
+   confirm.Text=if requestAt then "ПОДТВЕРЖДАЕМ…" else "ПОДТВЕРДИТЬ ВЫБОР";notice.Text="Выбери героя и подтверди готовность."
   end
   if os.clock()&lt;errorUntil then notice.Text=errorText end
  end
@@ -19756,6 +19931,10 @@ return Throw
 					<Properties>
 						<ProtectedString name="Source">--!strict
 
+if workspace:GetAttribute("CombatOnlyTest") ~= true then
+	task.spawn(function() require(script.Parent.Controllers.HostLobbyController).Start() end)
+end
+
 local CombatController = require(script.Parent.Controllers.CombatController)
 local InputController = require(script.Parent.Controllers.InputController)
 
@@ -29218,7 +29397,7 @@ return table.freeze({
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source">--!strict
 return table.freeze({
-	TeamCapacity = 1, PreparationTime = 5,
+	TeamCapacity = 5, PreparationTime = 5,
 	StudioMinimumPerTeam = 1,
 	DebugSoloMode = false, -- Additionally gated by RunService:IsStudio().
 	BaseHealth = 1500, SnapshotInterval = 0.5,
@@ -32463,8 +32642,9 @@ return Zone
 -- Server-side admission policy. Client preview never counts as a confirmed pick.
 local Rules = {}
 function Rules.rejection(phase: string, participant: boolean, knownHero: boolean, alreadyChosen: boolean): string?
-	if not participant then return "Вы наблюдатель: оба места уже заняты" end
-	if phase ~= "WaitingForPlayers" and phase ~= "SelectingHeroes" then return "Выбор героев уже завершён" end
+	if not participant then return "Вы наблюдаете за матчем" end
+	if phase == "WaitingForPlayers" then return "Хост ещё не начал матч" end
+	if phase ~= "SelectingHeroes" then return "Выбор героев уже завершён" end
 	if alreadyChosen then return "Герой уже подтверждён на этот матч" end
 	if not knownHero then return "Этот герой недоступен" end
 	return nil
@@ -32719,10 +32899,10 @@ return Rules
 						<ProtectedString name="Source">--!strict
 -- Round-scoped roster aggregate. Roblox Players, attributes and phase timing
 -- belong to adapters; this module owns membership, capacity and readiness.
-export type Member = { teamId: string, connected: boolean }
+export type Member = { teamId: string, connected: boolean, slot: number, arrival: number }
 export type State = {
 	order: { string }, capacity: number, locked: boolean,
-	members: { [number]: Member },
+	members: { [number]: Member }, slots: { [number]: number }, closed: { [number]: boolean }, arrivals: number,
 }
 local Roster = {}
 
@@ -32735,7 +32915,7 @@ function Roster.new(ids: { string }, capacity: number?): State
 		assert(id ~= "" and not seen[id], "Team IDs must be nonempty and unique")
 		seen[id] = true
 	end
-	return { order = table.clone(ids), capacity = limit, locked = false, members = {} }
+	return { order = table.clone(ids), capacity = limit, locked = false, members = {}, slots = {}, closed = {}, arrivals = 0 }
 end
 
 function Roster.counts(state: State): { [string]: number }
@@ -32763,17 +32943,49 @@ function Roster.join(state: State, userId: number): string?
 	if state.locked then return nil end
 	local counts = Roster.counts(state)
 	local selected: string? = nil
-	for _, id in state.order do
-		if counts[id] &lt; state.capacity and (not selected or counts[id] &lt; counts[selected]) then selected = id end
+	local slot = 0
+	for side, id in state.order do
+		if selected and counts[id] &gt;= counts[selected] then continue end
+		for index = (side - 1) * state.capacity + 1, side * state.capacity do
+			if not state.closed[index] and state.slots[index] == nil then
+				slot, selected = index, id
+				break
+			end
+		end
 	end
-	if selected then state.members[userId] = { teamId = selected, connected = true } end
+	if selected then
+		state.arrivals += 1
+		state.members[userId] = { teamId = selected, connected = true, slot = slot, arrival = state.arrivals }
+		state.slots[slot] = userId
+	end
 	return selected
 end
 
-function Roster.leave(state: State, userId: number)
+function Roster.leave(state: State, userId: number, releaseSeat: boolean?)
 	local member = state.members[userId]
 	if not member then return end
-	if state.locked then member.connected = false else state.members[userId] = nil end
+	if state.locked and not releaseSeat then
+		member.connected = false
+	else
+		state.slots[member.slot] = nil
+		state.members[userId] = nil
+	end
+end
+
+function Roster.host(state: State): number?
+	local earliest, host = math.huge, nil :: number?
+	for id, member in state.members do
+		if member.connected and member.arrival &lt; earliest then
+			earliest, host = member.arrival, id
+		end
+	end
+	return host
+end
+
+function Roster.setClosed(state: State, slot: number, closed: boolean): boolean
+	if state.locked or slot % 1 ~= 0 or slot &lt; 1 or slot &gt; state.capacity * #state.order or state.slots[slot] ~= nil then return false end
+	state.closed[slot] = closed
+	return true
 end
 
 function Roster.lock(state: State)
@@ -34351,12 +34563,18 @@ return ForestTrees
 				<Properties>
 					<ProtectedString name="Source">--!strict
 
+-- Keep connection order while the map and combat modules load.
+local Players = game:GetService("Players")
+local arrivals = Players:GetPlayers()
+local joined = Players.PlayerAdded:Connect(function(player) table.insert(arrivals, player) end)
 local CombatService = require(script.Parent.Services.CombatService)
 local combatOnly = game:GetService("RunService"):IsStudio() and workspace:GetAttribute("CombatOnlyTest") == true
 if not combatOnly then
 	require(script.Parent.Services.HeroService).Start()
-	require(script.Parent.Services.MatchService).Start()
+	require(script.Parent.Services.MatchService).Start(arrivals)
 end
+joined:Disconnect()
+table.clear(arrivals)
 CombatService.Start()
 if not combatOnly then require(script.Parent.Services.AbilityService).Start() end
 if not combatOnly and game:GetService("RunService"):IsStudio() then require(script.Parent.Services.DeveloperCommandService).Start() end
@@ -113572,6 +113790,10 @@ function Service.Execute(player: Player,raw: any): (boolean,string)
  if command.name=="solo" then
   local match=require(script.Parent.MatchService).GetState()
   if not match or match.phase=="Finished" then return false,"Перезапустите Play для нового матча." end
+  local teams = require(script.Parent.TeamService)
+  if require(script.Parent.GameModeService).RequiresHeroSelection() and not teams.LobbyStarted() then
+   if not teams.StartLobby(player) then return false,"Запустить матч может только хост." end
+  end
   workspace:SetAttribute("DeveloperSoloMode",true)
   return true,"Одиночный тест включён. Матч начнётся после подготовки."
  end
@@ -114493,7 +114715,7 @@ function GameModeService.MinimumPerTeam(): number
 	return Config.TeamCapacity
 end
 function GameModeService.MinimumPlayers(): number
-	if GameModeService.IsSoloTest() then return 1 end
+	if GameModeService.RequiresHeroSelection() or GameModeService.IsSoloTest() then return 1 end
 	return #Config.Teams * GameModeService.MinimumPerTeam()
 end
 function GameModeService.IsSoloTest(): boolean
@@ -115980,7 +116202,7 @@ local function eliminate(id: string, roundId: number)
 	end
 	MatchService.Publish()
 end
-function MatchService.Start()
+function MatchService.Start(arrivals: {Player}?)
 	if state then return end
 	Damage.SetEnabled(false)
 	local arena = Builder.Build()
@@ -115989,7 +116211,7 @@ function MatchService.Start()
 	if not effects then local created = Instance.new("Folder"); created.Name = "Effects"; created.Parent = workspace end
 	local initial = Rules.new(Mode.TeamIds()); state = initial
 	Progression.Start(); Stats.Start()
-	Teams.Start(initial, arena); Bases.Start(arena); Spawner.Start(arena)
+	Teams.Start(initial, arena, arrivals); Bases.Start(arena); Spawner.Start(arena)
 	Towers.Start(arena); Jungle.Start(arena); Fountains.Start(arena)
 	Shop.Start(arena)
 	local replicated = Instance.new("Folder"); replicated.Name = "SurvivalState"
@@ -116014,14 +116236,17 @@ function MatchService.Start()
 		if roundId ~= initial.roundId then return end
 		shots:FireAllClients(origin, target, kind, id, model, roundId)
 	end)
-	replicated.Parent = ReplicatedStorage; folder = replicated
+	Teams.AttachLobby(replicated)
+	folder = replicated
 	Bases.Destroyed.Event:Connect(eliminate)
 	MatchService.Publish()
+	replicated.Parent = ReplicatedStorage
 	RunService.Heartbeat:Connect(function()
 		local current = state; if not current then return end
 		local now = workspace:GetServerTimeNow()
 		Teams.Update(now)
-		local ready = if Mode.IsSoloTest() then Teams.Count() &gt;= 1 else Teams.Ready(Mode.MinimumPerTeam())
+		local ready = if Mode.RequiresHeroSelection() then Teams.LobbyStarted()
+			elseif Mode.IsSoloTest() then Teams.Count() &gt;= 1 else Teams.Ready(Mode.MinimumPerTeam())
 		local eligible = if ready then Teams.Count() else 0
 		local heroesReady = not Mode.RequiresHeroSelection() or Heroes.AllReady()
 		if Rules.advance(current, now, eligible, Mode.MinimumPlayers(), Config.PreparationTime, MinionConfig.FirstWaveDelay, heroesReady) then
@@ -122052,6 +122277,61 @@ local state: Rules.State? = nil
 local map: Folder? = nil
 local teams: { [string]: Team } = {}
 local roster: Roster.State? = nil
+local lobby: RemoteEvent? = nil
+local expelled: { [number]: boolean } = {}
+
+local function publishLobby()
+	local members, remote = roster, lobby
+	if not members or not remote then return end
+	remote:SetAttribute("Started", members.locked)
+	remote:SetAttribute("Host", Roster.host(members))
+	for slot = 1, members.capacity * #members.order do
+		remote:SetAttribute("Slot" .. slot, members.slots[slot] or (if members.closed[slot] then false else nil))
+	end
+end
+
+function TeamService.LobbyStarted(): boolean
+	return roster ~= nil and roster.locked
+end
+
+function TeamService.StartLobby(player: Player): boolean
+	local members = roster
+	if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return false end
+	Roster.lock(members)
+	publishLobby()
+	return true
+end
+
+function TeamService.AttachLobby(parent: Folder)
+	if not Mode.RequiresHeroSelection() then return end
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = "HostLobby"
+	lobby = remote
+	publishLobby()
+	remote.OnServerEvent:Connect(function(player: Player, action: any, slot: any, expectedUser: any)
+		local members = roster
+		if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return end
+		if action == "Start" then
+			TeamService.StartLobby(player)
+			return
+		elseif action == "Close" or action == "Open" then
+			if typeof(slot) ~= "number" or not Roster.setClosed(members, slot, action == "Close") then return end
+		elseif action == "Kick" then
+			if typeof(slot) ~= "number" or typeof(expectedUser) ~= "number" or expectedUser == player.UserId
+				or members.slots[slot] ~= expectedUser then return end
+			local target = Players:GetPlayerByUserId(expectedUser)
+			if not target then return end
+			expelled[expectedUser] = true
+			Roster.leave(members, expectedUser)
+			target:Kick("Хост исключил тебя из этого лобби.")
+		else
+			return
+		end
+		publishLobby()
+	end)
+	remote.Parent = parent
+end
+
 local connections: { [Player]: { RBXScriptConnection } } = {}
 local deaths: { [Player]: RBXScriptConnection } = {}
 local descendants: { [Player]: RBXScriptConnection } = {}
@@ -122185,7 +122465,16 @@ local function add(player: Player)
 	assert(current and arena)
 	player:SetAttribute("RoundId", current.roundId)
 	local members = roster; assert(members)
+	if expelled[player.UserId] then
+		player:Kick("Хост исключил тебя из этого лобби.")
+		return
+	end
 	local id: string? = if current.phase ~= "Finished" then Roster.join(members, player.UserId) else nil
+	if not id and Mode.RequiresHeroSelection() then
+		player:Kick(if members.locked then "Состав матча уже зафиксирован." else "В лобби нет открытых мест.")
+		return
+	end
+	publishLobby()
 	local eliminated = id ~= nil and not TeamService.IsActive(id)
 	if eliminated then id = nil end
 	syncCounts()
@@ -122241,7 +122530,7 @@ function TeamService.Update(now: number)
 	local current = state; if not current then return end
 	-- Fill vacated lobby slots deterministically. A locked round accepts only its
 	-- original members on reconnect; new arrivals spectate for the remainder of this match.
-	if current.phase == "WaitingForPlayers" or current.phase == "SelectingHeroes" or current.phase == "Preparing" then
+	if not Mode.RequiresHeroSelection() and (current.phase == "WaitingForPlayers" or current.phase == "SelectingHeroes" or current.phase == "Preparing") then
 		local waiting = Players:GetPlayers()
 		table.sort(waiting, function(a: Player, b: Player) return a.UserId &lt; b.UserId end)
 		for _, player in waiting do
@@ -122269,7 +122558,7 @@ function TeamService.Update(now: number)
 		end
 	end
 end
-function TeamService.Start(match: Rules.State, arena: Folder)
+function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}?)
 	if state then return end; state = match; map = arena; resetRound = match.roundId
 	roster = Roster.new(match.order, Mode.TeamCapacity())
 	Players.CharacterAutoLoads = false
@@ -122288,8 +122577,17 @@ function TeamService.Start(match: Rules.State, arena: Folder)
 	Players.PlayerAdded:Connect(add)
 	Players.PlayerRemoving:Connect(function(player)
 		local wasAssigned = roster ~= nil and Roster.teamOf(roster, player.UserId) ~= nil
-		if roster then Roster.leave(roster, player.UserId) end
-		if wasAssigned and (match.phase == "Preparing" or match.phase == "SelectingHeroes") then
+		if roster then
+			local reserve = match.phase == "InProgress" or player:GetAttribute("HeroChosenRound") == match.roundId
+			Roster.leave(roster, player.UserId, not reserve and Mode.RequiresHeroSelection())
+			if roster.locked and match.phase ~= "InProgress" and match.phase ~= "Finished" and Roster.connectedCount(roster) == 0 then
+				roster = Roster.new(match.order, Mode.TeamCapacity())
+				match.phase = "WaitingForPlayers"
+				match.preparationEnds = 0
+			end
+		end
+		publishLobby()
+		if not Mode.RequiresHeroSelection() and wasAssigned and (match.phase == "Preparing" or match.phase == "SelectingHeroes") then
 			match.phase = "WaitingForPlayers"; match.preparationEnds = 0
 		end
 		syncCounts()
@@ -122299,7 +122597,9 @@ function TeamService.Start(match: Rules.State, arena: Folder)
 		for _, connection in connections[player] or {} do connection:Disconnect() end
 		connections[player] = nil
 	end)
-	for _, player in Players:GetPlayers() do add(player) end
+	for _, player in arrivals or Players:GetPlayers() do
+		if player.Parent == Players then add(player) end
+	end
 end
 function TeamService.Reset(roundId: number)
 	local current = state; assert(current and current.roundId == roundId)

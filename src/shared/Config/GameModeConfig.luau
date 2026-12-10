@@ -1,6 +1,6 @@
 --!strict
 return table.freeze({
-	TeamCapacity = 1, PreparationTime = 5,
+	TeamCapacity = 5, PreparationTime = 5,
 	StudioMinimumPerTeam = 1,
 	DebugSoloMode = false, -- Additionally gated by RunService:IsStudio().
 	BaseHealth = 1500, SnapshotInterval = 0.5,

@@ -77,7 +77,7 @@ local function eliminate(id: string, roundId: number)
 	end
 	MatchService.Publish()
 end
-function MatchService.Start()
+function MatchService.Start(arrivals: {Player}?)
 	if state then return end
 	Damage.SetEnabled(false)
 	local arena = Builder.Build()
@@ -86,7 +86,7 @@ function MatchService.Start()
 	if not effects then local created = Instance.new("Folder"); created.Name = "Effects"; created.Parent = workspace end
 	local initial = Rules.new(Mode.TeamIds()); state = initial
 	Progression.Start(); Stats.Start()
-	Teams.Start(initial, arena); Bases.Start(arena); Spawner.Start(arena)
+	Teams.Start(initial, arena, arrivals); Bases.Start(arena); Spawner.Start(arena)
 	Towers.Start(arena); Jungle.Start(arena); Fountains.Start(arena)
 	Shop.Start(arena)
 	local replicated = Instance.new("Folder"); replicated.Name = "SurvivalState"
@@ -111,14 +111,17 @@ function MatchService.Start()
 		if roundId ~= initial.roundId then return end
 		shots:FireAllClients(origin, target, kind, id, model, roundId)
 	end)
-	replicated.Parent = ReplicatedStorage; folder = replicated
+	Teams.AttachLobby(replicated)
+	folder = replicated
 	Bases.Destroyed.Event:Connect(eliminate)
 	MatchService.Publish()
+	replicated.Parent = ReplicatedStorage
 	RunService.Heartbeat:Connect(function()
 		local current = state; if not current then return end
 		local now = workspace:GetServerTimeNow()
 		Teams.Update(now)
-		local ready = if Mode.IsSoloTest() then Teams.Count() >= 1 else Teams.Ready(Mode.MinimumPerTeam())
+		local ready = if Mode.RequiresHeroSelection() then Teams.LobbyStarted()
+			elseif Mode.IsSoloTest() then Teams.Count() >= 1 else Teams.Ready(Mode.MinimumPerTeam())
 		local eligible = if ready then Teams.Count() else 0
 		local heroesReady = not Mode.RequiresHeroSelection() or Heroes.AllReady()
 		if Rules.advance(current, now, eligible, Mode.MinimumPlayers(), Config.PreparationTime, MinionConfig.FirstWaveDelay, heroesReady) then

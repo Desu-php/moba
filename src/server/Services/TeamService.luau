@@ -18,6 +18,61 @@ local state: Rules.State? = nil
 local map: Folder? = nil
 local teams: { [string]: Team } = {}
 local roster: Roster.State? = nil
+local lobby: RemoteEvent? = nil
+local expelled: { [number]: boolean } = {}
+
+local function publishLobby()
+	local members, remote = roster, lobby
+	if not members or not remote then return end
+	remote:SetAttribute("Started", members.locked)
+	remote:SetAttribute("Host", Roster.host(members))
+	for slot = 1, members.capacity * #members.order do
+		remote:SetAttribute("Slot" .. slot, members.slots[slot] or (if members.closed[slot] then false else nil))
+	end
+end
+
+function TeamService.LobbyStarted(): boolean
+	return roster ~= nil and roster.locked
+end
+
+function TeamService.StartLobby(player: Player): boolean
+	local members = roster
+	if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return false end
+	Roster.lock(members)
+	publishLobby()
+	return true
+end
+
+function TeamService.AttachLobby(parent: Folder)
+	if not Mode.RequiresHeroSelection() then return end
+	local remote = Instance.new("RemoteEvent")
+	remote.Name = "HostLobby"
+	lobby = remote
+	publishLobby()
+	remote.OnServerEvent:Connect(function(player: Player, action: any, slot: any, expectedUser: any)
+		local members = roster
+		if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return end
+		if action == "Start" then
+			TeamService.StartLobby(player)
+			return
+		elseif action == "Close" or action == "Open" then
+			if typeof(slot) ~= "number" or not Roster.setClosed(members, slot, action == "Close") then return end
+		elseif action == "Kick" then
+			if typeof(slot) ~= "number" or typeof(expectedUser) ~= "number" or expectedUser == player.UserId
+				or members.slots[slot] ~= expectedUser then return end
+			local target = Players:GetPlayerByUserId(expectedUser)
+			if not target then return end
+			expelled[expectedUser] = true
+			Roster.leave(members, expectedUser)
+			target:Kick("Хост исключил тебя из этого лобби.")
+		else
+			return
+		end
+		publishLobby()
+	end)
+	remote.Parent = parent
+end
+
 local connections: { [Player]: { RBXScriptConnection } } = {}
 local deaths: { [Player]: RBXScriptConnection } = {}
 local descendants: { [Player]: RBXScriptConnection } = {}
@@ -151,7 +206,16 @@ local function add(player: Player)
 	assert(current and arena)
 	player:SetAttribute("RoundId", current.roundId)
 	local members = roster; assert(members)
+	if expelled[player.UserId] then
+		player:Kick("Хост исключил тебя из этого лобби.")
+		return
+	end
 	local id: string? = if current.phase ~= "Finished" then Roster.join(members, player.UserId) else nil
+	if not id and Mode.RequiresHeroSelection() then
+		player:Kick(if members.locked then "Состав матча уже зафиксирован." else "В лобби нет открытых мест.")
+		return
+	end
+	publishLobby()
 	local eliminated = id ~= nil and not TeamService.IsActive(id)
 	if eliminated then id = nil end
 	syncCounts()
@@ -207,7 +271,7 @@ function TeamService.Update(now: number)
 	local current = state; if not current then return end
 	-- Fill vacated lobby slots deterministically. A locked round accepts only its
 	-- original members on reconnect; new arrivals spectate for the remainder of this match.
-	if current.phase == "WaitingForPlayers" or current.phase == "SelectingHeroes" or current.phase == "Preparing" then
+	if not Mode.RequiresHeroSelection() and (current.phase == "WaitingForPlayers" or current.phase == "SelectingHeroes" or current.phase == "Preparing") then
 		local waiting = Players:GetPlayers()
 		table.sort(waiting, function(a: Player, b: Player) return a.UserId < b.UserId end)
 		for _, player in waiting do
@@ -235,7 +299,7 @@ function TeamService.Update(now: number)
 		end
 	end
 end
-function TeamService.Start(match: Rules.State, arena: Folder)
+function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}?)
 	if state then return end; state = match; map = arena; resetRound = match.roundId
 	roster = Roster.new(match.order, Mode.TeamCapacity())
 	Players.CharacterAutoLoads = false
@@ -254,8 +318,17 @@ function TeamService.Start(match: Rules.State, arena: Folder)
 	Players.PlayerAdded:Connect(add)
 	Players.PlayerRemoving:Connect(function(player)
 		local wasAssigned = roster ~= nil and Roster.teamOf(roster, player.UserId) ~= nil
-		if roster then Roster.leave(roster, player.UserId) end
-		if wasAssigned and (match.phase == "Preparing" or match.phase == "SelectingHeroes") then
+		if roster then
+			local reserve = match.phase == "InProgress" or player:GetAttribute("HeroChosenRound") == match.roundId
+			Roster.leave(roster, player.UserId, not reserve and Mode.RequiresHeroSelection())
+			if roster.locked and match.phase ~= "InProgress" and match.phase ~= "Finished" and Roster.connectedCount(roster) == 0 then
+				roster = Roster.new(match.order, Mode.TeamCapacity())
+				match.phase = "WaitingForPlayers"
+				match.preparationEnds = 0
+			end
+		end
+		publishLobby()
+		if not Mode.RequiresHeroSelection() and wasAssigned and (match.phase == "Preparing" or match.phase == "SelectingHeroes") then
 			match.phase = "WaitingForPlayers"; match.preparationEnds = 0
 		end
 		syncCounts()
@@ -265,7 +338,9 @@ function TeamService.Start(match: Rules.State, arena: Folder)
 		for _, connection in connections[player] or {} do connection:Disconnect() end
 		connections[player] = nil
 	end)
-	for _, player in Players:GetPlayers() do add(player) end
+	for _, player in arrivals or Players:GetPlayers() do
+		if player.Parent == Players then add(player) end
+	end
 end
 function TeamService.Reset(roundId: number)
 	local current = state; assert(current and current.roundId == roundId)

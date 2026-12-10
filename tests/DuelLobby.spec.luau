@@ -26,7 +26,7 @@ check("starts at new countdown deadline", Match.advance(state,10018,2,2,5,5,true
 Roster.lock(roster); Roster.leave(roster,1)
 check("locked side reserved for reconnect", Roster.join(roster,4) == nil and Roster.join(roster,1) == "Blue")
 check("disconnect does not reopen draft midgame", not Match.advance(state,10020,1,2,5,5,false) and state.phase == "InProgress")
-check("pregame allows a participant pick", Selection.rejection("WaitingForPlayers",true,true,false) == nil)
+check("host must launch before picks", Selection.rejection("WaitingForPlayers",true,true,false) ~= nil)
 check("selection allows a participant pick", Selection.rejection("SelectingHeroes",true,true,false) == nil)
 check("unknown hero denied", Selection.rejection("SelectingHeroes",true,false,false) ~= nil)
 check("spectator denied", Selection.rejection("SelectingHeroes",false,true,false) ~= nil)
@@ -36,4 +36,29 @@ for _, phase in {"Preparing","InProgress","Finished"} do
 end
 check("first core destruction ends duel", Match.eliminate(state,"Red",11000) and state.winner == "Blue")
 check("finished match never reopens draft", not Match.advance(state,11001,2,2,5,5,false) and state.phase == "Finished")
+for size = 1, 10 do
+	local lobby = Roster.new({"Blue","Red"},5)
+	local match = Match.new(lobby.order)
+	for id = 1, size do assert(Roster.join(lobby, id)) end
+	check("host is first at size "..size, Roster.host(lobby) == 1)
+	check("waits for host at size "..size, not Match.advance(match, 500, if lobby.locked then size else 0, 1, 5, 5, true))
+	Roster.lock(lobby)
+	check("no late admission at size "..size, Roster.join(lobby, 99) == nil)
+	check("launch opens draft at size "..size, Match.advance(match, 501, size, 1, 5, 5, false) and match.phase == "SelectingHeroes")
+	Match.advance(match, 502, size, 1, 5, 5, true)
+	check("combat starts at size "..size, Match.advance(match, 507, size, 1, 5, 5, true) and match.phase == "InProgress")
+end
+local room = Roster.new({"Blue","Red"},5)
+Roster.join(room,100)
+check("occupied slot cannot close", not Roster.setClosed(room,1,true))
+for slot = 6, 10 do assert(Roster.setClosed(room,slot,true)) end
+for id = 2, 5 do check("closed team skipped", Roster.join(room,id) == "Blue") end
+check("no admission when remaining slots closed", Roster.join(room,6) == nil)
+check("reopen specific slot", Roster.setClosed(room,9,false) and Roster.join(room,6) == "Red" and room.slots[9] == 6)
+Roster.leave(room,100)
+check("host transfers in connection order", Roster.host(room) == 2)
+Roster.join(room,-20)
+check("refilling first seat does not take host", Roster.host(room) == 2)
+Roster.lock(room)
+check("slot changes locked at launch", not Roster.setClosed(room,7,false))
 print(string.format("PASS DuelLobby (%d checks)",total))

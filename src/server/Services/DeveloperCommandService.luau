@@ -49,6 +49,10 @@ function Service.Execute(player: Player,raw: any): (boolean,string)
  if command.name=="solo" then
   local match=require(script.Parent.MatchService).GetState()
   if not match or match.phase=="Finished" then return false,"Перезапустите Play для нового матча." end
+  local teams = require(script.Parent.TeamService)
+  if require(script.Parent.GameModeService).RequiresHeroSelection() and not teams.LobbyStarted() then
+   if not teams.StartLobby(player) then return false,"Запустить матч может только хост." end
+  end
   workspace:SetAttribute("DeveloperSoloMode",true)
   return true,"Одиночный тест включён. Матч начнётся после подготовки."
  end

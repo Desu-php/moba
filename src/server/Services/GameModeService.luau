@@ -16,7 +16,7 @@ function GameModeService.MinimumPerTeam(): number
 	return Config.TeamCapacity
 end
 function GameModeService.MinimumPlayers(): number
-	if GameModeService.IsSoloTest() then return 1 end
+	if GameModeService.RequiresHeroSelection() or GameModeService.IsSoloTest() then return 1 end
 	return #Config.Teams * GameModeService.MinimumPerTeam()
 end
 function GameModeService.IsSoloTest(): boolean
