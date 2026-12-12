@@ -43,14 +43,33 @@ function Rules.roll(count:number,sides:number,random:(number,number)->number):nu
  for _=1,count do result+=random(1,sides) end
  return result
 end
--- A small tie-break lets a deliberately centred minion still win a last hit.
+-- Body-sized attacks use camera-relative angles so a nearer creep cannot win
+-- simply because its distance from the same aim ray is smaller.
+Rules.AssistAngle = 55
+Rules.MaxStep = 2.5
+Rules.TrackingAngle = 20
+
+function Rules.assistReach(reach: number): number
+	return reach + (if reach <= 6 then 3 else 1.75)
+end
+
 function Rules.inAssistCone(side: number, forward: number, height: number, reach: number): boolean
-	return forward > 0 and math.abs(side) <= forward * math.tan(math.rad(30)) and math.abs(height) <= 2.5
-		and side*side + forward*forward + height*height <= (reach + 1.75)^2
+	local angle = if reach <= 6 then Rules.AssistAngle else 30
+	return forward > 0 and math.abs(side) <= forward * math.tan(math.rad(angle)) and math.abs(height) <= 2.5
+		and side*side + forward*forward + height*height <= Rules.assistReach(reach)^2
 end
-function Rules.aimScore(lateral: number, hero: boolean): number
-	return math.abs(lateral) - (if hero then 0.3 else 0)
+
+function Rules.aimScore(side: number, forward: number, hero: boolean, preferred: boolean, reach: number): number
+	if reach > 6 then
+		return math.abs(side) - (if hero then .3 else 0) - (if preferred then .18 else 0)
+	end
+	local angle = math.deg(math.atan2(math.abs(side), forward))
+	local distance = math.sqrt(side*side + forward*forward)
+	local fringe = math.max(0, distance - reach) * 3
+	local stickiness = if preferred then (if hero then 28 else 12) else 0
+	return angle + fringe - (if hero then 14 else 0) - stickiness
 end
+
 function Rules.speed(profile: Profile, agility: number): number
  if agility ~= agility or math.abs(agility) == math.huge then agility = 0 end
  return math.min(1 + math.max(0, agility) * profile.AttackSpeedPerAgility, profile.MaxAttacksPerSecond * profile.AttackCooldown)

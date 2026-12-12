@@ -45,6 +45,11 @@ function MeleeQuery.Bounds(origin: CFrame, profile: Config.AttackProfile): (CFra
 	return origin * CFrame.new(offset.X, offset.Y, offset.Z), Vector3.new(dimensions.X, dimensions.Y, dimensions.Z)
 end
 
+local function score(origin: CFrame, model: Model, position: Vector3, preferred: Model?, reach: number): number
+	local point = origin:PointToObjectSpace(position)
+	return Rules.aimScore(point.X, -point.Z, model:GetAttribute("EntityKind") == "Hero", model == preferred, reach)
+end
+
 function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, originOverride: CFrame?, acquire: boolean?, preferred: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})
 	local origin = originOverride or root.CFrame
 	local box, size = MeleeQuery.Bounds(origin, profile)
@@ -52,9 +57,10 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 		return {}, box, size, {}
 	end
 	if acquire then
-		local reach = profile.MaxTargetDistance + 1.75
+		local reach = Rules.assistReach(profile.MaxTargetDistance)
 		box = origin * CFrame.new(0, 0, -reach/2)
-		size = Vector3.new(reach + 2, size.Y, reach)
+		local width = if profile.MaxTargetDistance <= 6 then 2 * reach * math.sin(math.rad(Rules.AssistAngle)) else reach + 2
+		size = Vector3.new(width, size.Y, reach)
 	end
 	local overlap = OverlapParams.new()
 	overlap.FilterType = Enum.RaycastFilterType.Exclude
@@ -65,6 +71,7 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 	local parts = Workspace:GetPartBoundsInBox(box, size, overlap)
 	local targets: { Humanoid } = {}
 	local seen: { [Humanoid]: boolean } = {}
+	local checked: {[Humanoid]: boolean} = {}
 	local contacts: {[Humanoid]: Vector3} = {}
 	local distances: {[Humanoid]: number} = {}
 
@@ -87,9 +94,12 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 	for _, part in parts do
 		local humanoid = findHumanoid(part)
 		local segment = part:GetAttribute("WoodDragonHurtbox") == true
-		if not humanoid or (seen[humanoid] and not segment) then
+		-- Ordinary limbs share the same root. Check rejected candidates just
+		-- once per scan too, but sample each independent dragon segment.
+		if not humanoid or (checked[humanoid] and not segment) then
 			continue
 		end
+		checked[humanoid] = true
 		local character = humanoid.Parent
 		if not character or not character:IsA("Model") or character == attacker or humanoid.Health <= 0 then
 			continue
@@ -169,7 +179,7 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 			local model = humanoid.Parent :: Model
 			local rootPart = model:FindFirstChild("HumanoidRootPart") :: BasePart
 			local position = contacts[humanoid] or rootPart.Position
-			scores[humanoid] = Rules.aimScore(origin:PointToObjectSpace(position).X, model:GetAttribute("EntityKind") == "Hero") - (if preferred == model then .18 else 0)
+			scores[humanoid] = score(origin, model, position, preferred, profile.MaxTargetDistance)
 		end
 	end
 	table.sort(targets, function(a, b)
@@ -181,23 +191,23 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 end
 
 -- Physical contact stays available for structures, giant bodies and the ally-wake interaction.
-function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?): (Humanoid?, Vector3?)
+function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?): (Humanoid?, Vector3?, boolean)
 	local hits, _, _, directPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, false, preferred)
 	local direct = hits[1]
 	local directPoint = if direct then directPoints[direct] else nil
-	if profile.MeleeStyle == "" then return direct, directPoint end
-	if direct and direct.Parent and attacker:GetAttribute("TeamId") ~= nil and direct.Parent:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then return direct, directPoint end
+	if profile.MeleeStyle == "" then return direct, directPoint, direct ~= nil end
+	if direct and direct.Parent and attacker:GetAttribute("TeamId") ~= nil and direct.Parent:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then return direct, directPoint, true end
 	local assisted, _, _, nearPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, true, preferred)
 	local near = assisted[1]
-	if not near or near == direct then return direct, directPoint end
+	if not near or near == direct then return direct, directPoint, direct ~= nil end
 	local nearPoint = nearPoints[near]
-	if not direct then return near, nearPoint end
-	local function score(hp: Humanoid, point: Vector3?): number
+	if not direct then return near, nearPoint, false end
+	local function rank(hp: Humanoid, point: Vector3?): number
 		local model = hp.Parent :: Model
 		local part = model:FindFirstChild("HumanoidRootPart") :: BasePart
-		return Rules.aimScore(root.CFrame:PointToObjectSpace(point or part.Position).X, model:GetAttribute("EntityKind") == "Hero") - (if model == preferred then .18 else 0)
+		return score(root.CFrame, model, point or part.Position, preferred, profile.MaxTargetDistance)
 	end
-	if score(near, nearPoint) < score(direct, directPoint) then return near, nearPoint end
-	return direct, directPoint
+	if rank(near, nearPoint) < rank(direct, directPoint) then return near, nearPoint, false end
+	return direct, directPoint, true
 end
 return MeleeQuery

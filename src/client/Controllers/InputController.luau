@@ -3,6 +3,7 @@
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local CombatController = require(script.Parent.CombatController)
+local Aim = require(script.Parent.BasicAimController)
 local Camera = require(script.Parent.CameraController)
 local Abilities = require(script.Parent.AbilityController)
 local Pointer=require(script.Parent.AbilityPointerInput)
@@ -14,6 +15,10 @@ for _,key in {"Q","E","R","T","F","C","G","B","H","One","Two","Three","Four","Fi
 local InputController = {}
 local started = false
 local held = false
+local function setHeld(value: boolean)
+	held = value
+	Aim.SetHeld(value)
+end
 local nextPoll = 0
 
 function InputController.Start()
@@ -60,32 +65,36 @@ function InputController.Start()
 		-- A skill/command key interrupts a held attack; it cannot manufacture M1.
 		local key=input.KeyCode.Name
 		if player:GetAttribute("HeroId")=="Nagato" or player:GetAttribute("HeroId")=="Kakashi" then
-			if table.find(Nagato.GroupKeys,key) or key=="I" or ((player:GetAttribute("AbilityFamily")=="NagatoGroup" or player:GetAttribute("AbilityFamily")=="KakashiGroup") and table.find(Nagato.ActionKeys,key)) then held=false end
-		elseif interruptKeys[key] then held=false end
+			if table.find(Nagato.GroupKeys,key) or key=="I" or ((player:GetAttribute("AbilityFamily")=="NagatoGroup" or player:GetAttribute("AbilityFamily")=="KakashiGroup") and table.find(Nagato.ActionKeys,key)) then setHeld(false) end
+		elseif interruptKeys[key] then setHeld(false) end
 		if not Camera.IsCaptured() then
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.MouseButton3 and not gameProcessed then
+			Aim.TogglePin()
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			if not Pointer.worldClick(gameProcessed,input.Position) then return end
 			if game:GetService("Players").LocalPlayer:GetAttribute("SelectingCloneTarget") == true then return end
-			if Abilities.TryThrowRasenshuriken() then held=false; return end
-			held = true
+			if Abilities.TryThrowRasenshuriken() then setHeld(false); return end
+			setHeld(true)
 			CombatController.TryAttack()
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then held = false end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then setHeld(false) end
 	end)
-	UserInputService.WindowFocusReleased:Connect(function() held = false end)
-	player.CharacterAdded:Connect(function() held = false end)
-	player.CharacterRemoving:Connect(function() held = false end)
-	require(script.Parent.RoundController).Watch(function() held = false end)
+	UserInputService.WindowFocusReleased:Connect(function() setHeld(false) end)
+	player.CharacterAdded:Connect(function() setHeld(false) end)
+	player.CharacterRemoving:Connect(function() setHeld(false) end)
+	require(script.Parent.RoundController).Watch(function() setHeld(false) end)
 	RunService.Heartbeat:Connect(function()
 		if not held or os.clock() < nextPoll then return end
 		nextPoll = os.clock() + 0.05
 		local player = game:GetService("Players").LocalPlayer
 		if not Camera.IsCaptured() or player:GetAttribute("SelectingCloneTarget") == true then
-			held = false; return
+			setHeld(false); return
 		end
 		CombatController.TryHeldAttack()
 	end)

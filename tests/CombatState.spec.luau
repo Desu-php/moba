@@ -72,12 +72,22 @@ local swing = state.active
 assert(swing)
 check("melee windup still allows retreat", State.ContactSample(state, swing.hitAt - .001, melee.ContactWindow) == nil)
 check("crossing target can enter during follow-through", State.ContactSample(state, swing.hitAt, melee.ContactWindow) == swing
-	and State.ContactSample(state, swing.hitAt + .08, melee.ContactWindow) == swing)
-check("late entry outside follow-through misses", State.ContactSample(state, swing.hitAt + .101, melee.ContactWindow) == nil)
+	and State.ContactSample(state, swing.hitAt + .17, melee.ContactWindow) == swing)
+check("late entry outside follow-through misses", State.ContactSample(state, swing.hitAt + .181, melee.ContactWindow) == nil)
 swing.hitClaimed = true
 check("a contact or dodge spends the swing", State.ContactSample(state, swing.hitAt + .09, melee.ContactWindow) == nil)
-check("hero wins nearly aligned minion", Rate.aimScore(.2, true) < Rate.aimScore(0, false))
-check("centred minion can be last-hit", Rate.aimScore(0, false) < Rate.aimScore(1, true))
+local function score(angle: number, distance: number, hero: boolean, preferred: boolean): number
+	return Rate.aimScore(distance * math.sin(math.rad(angle)), distance * math.cos(math.rad(angle)), hero, preferred, 6)
+end
+for _,angle in {0, 10, 15, 25, 40, 50} do
+	check("aligned crowd at "..angle, score(angle, 4, true, false) < score(angle, 2, false, false))
+end
+check("centred minion can be last-hit", score(0, 2, false, false) < score(20, 4, true, false))
+check("held hero beats crossing clone", score(30, 4, true, true) < score(0, 2, false, false))
+check("camera can break soft focus", score(45, 4, true, true) > score(0, 4, true, false))
+check("contact bounds", melee.HitboxSize.X == 6.5 and melee.MaxTargets == 1 and melee.MaxTargetDistance == 6)
+check("large forms retain original profile", Config.Profiles.MadaraSusanoo.ContactWindow == .10
+	and Config.Profiles.SasukeSusanoo.HitboxSize.X == 12 and Rate.assistReach(13) == 14.75)
 check("Kurama keeps its separate sweep", Config.Profiles.Kurama.ContactWindow == 0)
 local lengths: {[string]: number} = {Shinobi=2, RockLee=3, MightGuy=3}
 for style, count in lengths do
@@ -98,5 +108,6 @@ for style, count in lengths do
 	check(style.." stun breaks the chain", chain.step == 0)
 end
 check("assist allows front fringe target", Rate.inAssistCone(2.3,6.5,0,6))
-check("assist rejects back, side, height and long range", not Rate.inAssistCone(0,-4,0,6) and not Rate.inAssistCone(4,3,0,6) and not Rate.inAssistCone(0,4,3,6) and not Rate.inAssistCone(0,8,0,6))
+check("assist widens only for regular melee", Rate.inAssistCone(6.9,5,0,6) and not Rate.inAssistCone(6.9,5,0,13))
+check("assist rejects back, side, height and long range", not Rate.inAssistCone(0,-4,0,6) and not Rate.inAssistCone(5,3,0,6) and not Rate.inAssistCone(0,4,3,6) and not Rate.inAssistCone(0,9.01,0,6))
 print(string.format("ALL PASS: %d basic attack/state checks",passed))

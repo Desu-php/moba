@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.CombatConfig)
 local Debug = require(Shared.Config.DebugConfig)
 local AttackRules = require(Shared.Combat.BasicAttackRules)
+local Aim = require(script.Parent.BasicAimController)
 local Protocol = require(Shared.Combat.CombatProtocol)
 local Animations = require(script.Parent.AnimationController)
 local VFX = require(script.Parent.VFXController)
@@ -21,6 +22,8 @@ local requestSerial = 0
 local localNextAttackAt = 0
 local localStep = 0
 local queuedUntil = 0
+local queuedMode: string? = nil
+local queuedPin: Model? = nil
 local currentProfile = Config.Profiles[Config.DefaultProfile]
 local seenStarted: { [Model]: number } = setmetatable({}, { __mode = "k" })
 local seenHits: { [Model]: {id:number,targets:{[Model]:boolean}} } = setmetatable({}, { __mode = "k" })
@@ -123,7 +126,7 @@ local function onEvent(message: Protocol.Event)
 	end
 end
 
-function CombatController.TryAttack(): boolean
+local function tryAttack(mode: string?, pin: Model?): boolean
 	local remote = attackRemote
 	local character = Players.LocalPlayer.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
@@ -150,6 +153,7 @@ function CombatController.TryAttack(): boolean
 		-- Only an additional real click near recovery can occupy this one local slot.
 		if queuedUntil == 0 and now >= localNextAttackAt - currentProfile.InputBufferWindow and now <= localNextAttackAt then
 			queuedUntil = localNextAttackAt + currentProfile.InputBufferWindow
+			queuedMode, queuedPin = mode, pin
 		end
 		return false
 	end
@@ -167,14 +171,24 @@ function CombatController.TryAttack(): boolean
 		localStep = step
 		localNextAttackAt = now + AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, step), attackSpeed())
 	end
-	if match then remote:FireServer(intent.id, character, Rounds.Current()) else remote:FireServer(intent.id, character) end
+	local args: {any} = {intent.id, character}
+	if currentProfile.ContactWindow > 0 and currentProfile.MaxTargetDistance <= 6 and mode then
+		table.insert(args, mode)
+		if pin then table.insert(args, pin) end
+	end
+	if match then table.insert(args, Rounds.Current()) end
+	remote:FireServer(table.unpack(args))
 	return true
+end
+
+function CombatController.TryAttack(): boolean
+	return tryAttack(Aim.Intent(false))
 end
 
 -- Holding repeats only once recovery ends. It never fills a future input buffer.
 function CombatController.TryHeldAttack(): boolean
 	if pending or workspace:GetServerTimeNow() < localNextAttackAt then return false end
-	return CombatController.TryAttack()
+	return tryAttack(Aim.Intent(true))
 end
 
 function CombatController.GetDiagnostics()
@@ -227,7 +241,8 @@ function CombatController.Start()
 				queuedUntil = 0
 			elseif now >= localNextAttackAt - currentProfile.InputBufferWindow then
 				queuedUntil = 0
-				CombatController.TryAttack()
+				tryAttack(queuedMode, queuedPin)
+				queuedMode, queuedPin = nil, nil
 			end
 		end
 	end)

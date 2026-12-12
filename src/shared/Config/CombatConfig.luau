@@ -39,7 +39,8 @@ export type AttackProfile = typeof(defaultProfile)
 local profiles: { [string]: AttackProfile } = { Default = defaultProfile }
 local ninja = table.clone(profileValues)
 ninja.MeleeStyle = "Shinobi"
-ninja.ContactWindow = 0.10
+ninja.ContactWindow = 0.18
+ninja.HitboxSize = table.freeze({ X = 6.5, Y = 5, Z = 5 })
 ninja.AnimationSet = "OrangeNinja"
 ninja.Damage=10; ninja.AttackCooldown=2
 ninja.DamageDice=2; ninja.DamageSides=3
@@ -51,7 +52,8 @@ kcm.MaxAttacksPerSecond=NarutoStats.MaximumAttackSpeedMultiplier/kcm.AttackCoold
 profiles.NarutoKcm=table.freeze(kcm)
 local sasuke=table.clone(profileValues)
 sasuke.MeleeStyle = "Shinobi"
-sasuke.ContactWindow = 0.10
+sasuke.ContactWindow = ninja.ContactWindow
+sasuke.HitboxSize = ninja.HitboxSize
 sasuke.AnimationSet="Sasuke";sasuke.Damage=10;sasuke.AttackCooldown=2
 sasuke.HitDelay=.24;sasuke.AttackDuration=.68
 sasuke.AttackSpeedPerAgility=SasukeStats.AttackSpeedPerAgility
@@ -66,6 +68,7 @@ madara.AnimationSet="Default"
 madara.HitDelay=.32
 local madaraAvatar=table.clone(madara)
 profiles.Madara=table.freeze(madara)
+madaraAvatar.ContactWindow = .10
 madaraAvatar.HitboxSize={X=10,Y=9,Z=12};madaraAvatar.HitboxOffset={X=0,Y=1,Z=-6}
 madaraAvatar.MaxTargetDistance=13
 profiles.MadaraSusanoo=table.freeze(madaraAvatar)

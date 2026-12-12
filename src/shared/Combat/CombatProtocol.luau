@@ -1,6 +1,7 @@
 --!strict
 
--- Match request: (monotonic requestId, current Character, RoundId), no combat parameters.
+-- Match M1: (requestId, character, [Hold | Heroes | HoldHeroes | Pin, [pinnedHero]], roundId).
+-- A pin only restricts the server query. It never authorizes a hit.
 -- Isolated CombatOnlyTest keeps the two-argument protocol.
 -- CombatEvent is server -> clients only; see docs/COMBAT.md for packet fields.
 export type Snapshot = {

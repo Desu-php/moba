@@ -1,4 +1,5 @@
 --!strict
+local Input = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage").Shared
@@ -15,6 +16,35 @@ local player = Players.LocalPlayer
 local neutral = Color3.fromRGB(182, 209, 220)
 local ready = Color3.fromRGB(112, 236, 167)
 
+local approach = Color3.fromRGB(255, 200, 79)
+local pinned: Model? = nil
+local holding = false
+local pressSerial = 0
+
+local function heroesOnly(): boolean
+	return Input:IsKeyDown(Enum.KeyCode.LeftShift) or Input:IsKeyDown(Enum.KeyCode.RightShift)
+end
+
+function Controller.SetHeld(value: boolean)
+	if value and not holding then
+		local model = player.Character
+		pressSerial = if model then (model:GetAttribute("CombatAttackSerial") or 0) :: number else 0
+	end
+	holding = value
+end
+
+local function continuingHold(): boolean
+	local model = player.Character
+	return holding and model ~= nil and ((model:GetAttribute("CombatAttackSerial") or 0) :: number) > pressSerial
+end
+
+function Controller.Intent(continuing: boolean): (string?, Model?)
+	continuing = continuing and continuingHold()
+	if pinned then return "Pin", pinned end
+	if heroesOnly() then return if continuing then "HoldHeroes" else "Heroes", nil end
+	return if continuing then "Hold" else nil, nil
+end
+
 local function eligible(model: Model): boolean
 	local ownTeam = player:GetAttribute("TeamId")
 	local kind = model:GetAttribute("EntityKind")
@@ -22,6 +52,9 @@ local function eligible(model: Model): boolean
 	if ownTeam ~= nil and model:GetAttribute("TeamId") == ownTeam then
 		return ((model:GetAttribute("SleepUntil") or 0) :: number) > workspace:GetServerTimeNow()
 	end
+	local own = player.Character
+	if own and model:GetAttribute("ObitoRealm") ~= own:GetAttribute("ObitoRealm") then return false end
+	if model:GetAttribute("KakashiDimension") or model:GetAttribute("BrushHidden") or model:GetAttribute("ObitoPhase") or model:GetAttribute("MadaraGuardActive") then return false end
 	if model:GetAttribute("ProtectedByTowers") or model:GetAttribute("ProtectedByPreviousTower") or Fountain.Protects(model) then return false end
 	return kind ~= "Summon" or model:GetAttribute("AutonomousSummon") == true or model:GetAttribute("MadaraGunbaiBarrier") == true or model:GetAttribute("NativeNarutoClone") == true or model:GetAttribute("NativeMeditationClone") == true
 		or model:GetAttribute("NativeGamakichi") == true or model:GetAttribute("NativeAoda") == true or model:GetAttribute("NativeNagatoSummon")==true or model:GetAttribute("KakashiSummon")==true
@@ -30,6 +63,21 @@ end
 local function guarded(model: Model, snake: Model, now: number): boolean
 	local untilAt = model:GetAttribute("AodaGuardUntil")
 	return typeof(untilAt) == "number" and untilAt > now and untilAt == snake:GetAttribute("AodaGuardUntil")
+end
+
+local function enemyHero(model: Model): boolean
+	return model:GetAttribute("EntityKind") == "Hero" and model:GetAttribute("TeamId") ~= player:GetAttribute("TeamId") and eligible(model)
+end
+
+function Controller.TogglePin()
+	if pinned then pinned = nil; return end
+	local model = player.Character
+	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
+	if not model or not root or not root:IsA("BasePart") or not Camera.IsCaptured() or Abilities.ThrowEquipped(model) then return end
+	local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
+	if not profile or profile.MaxTargetDistance > 6 or profile.ContactWindow <= 0 then return end
+	local hp = Query.Acquire(model, root, profile, enemyHero, guarded, nil)
+	if hp then pinned = hp.Parent :: Model end
 end
 
 local function makeBrackets(): BillboardGui
@@ -69,6 +117,52 @@ function Controller.Start()
 		edges[i] = edge
 	end
 	local brackets = makeBrackets()
+	-- One local overlay, reused for every opponent. Occluded geometry stays hidden.
+	local outline = Instance.new("Highlight")
+	outline.Name = "MeleeTarget"
+	outline.FillTransparency = 1
+	outline.OutlineTransparency = .15
+	outline.DepthMode = Enum.HighlightDepthMode.Occluded
+	outline.Enabled = false
+	outline.Parent = guide
+	local marker = Instance.new("BillboardGui")
+	marker.Name = "MeleeMarker"
+	marker.ResetOnSpawn = false
+	marker.Size = UDim2.fromOffset(22, 22)
+	marker.StudsOffsetWorldSpace = Vector3.new(0, 3.4, 0)
+	marker.LightInfluence = 0
+	marker.Enabled = false
+	marker.Parent = player:WaitForChild("PlayerGui")
+	local diamond = Instance.new("Frame")
+	diamond.AnchorPoint = Vector2.new(.5,.5)
+	diamond.Position = UDim2.fromScale(.5,.5)
+	diamond.Size = UDim2.fromOffset(10,10)
+	diamond.Rotation = 45
+	diamond.BorderSizePixel = 0
+	diamond.Parent = marker
+	local border = Instance.new("UIStroke")
+	border.Color = Color3.fromRGB(41,24,24)
+	border.Parent = diamond
+	local ring = Instance.new("Part")
+	ring.Name = "TargetRing"
+	ring.Anchored, ring.CanCollide, ring.CanTouch, ring.CanQuery = true, false, false, false
+	ring.Size, ring.Transparency = Vector3.new(4,.02,4), 1
+	local surface = Instance.new("SurfaceGui")
+	surface.Face, surface.CanvasSize, surface.LightInfluence = Enum.NormalId.Top, Vector2.new(128,128), 0
+	surface.Parent = ring
+	local circle = Instance.new("Frame")
+	circle.BackgroundTransparency = 1
+	circle.Position, circle.Size = UDim2.fromOffset(6,6), UDim2.fromOffset(116,116)
+	circle.Parent = surface
+	Instance.new("UICorner", circle).CornerRadius = UDim.new(.5,0)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color, stroke.Thickness = Color3.fromRGB(255,75,66), 4
+	stroke.Parent = circle
+	local direct = false
+	local function clearMarker()
+		marker.Enabled, outline.Enabled = false, false
+		marker.Adornee, outline.Adornee, ring.Parent = workspace.Terrain, workspace.Terrain, nil
+	end
 	local nextScan = 0
 	local nearby = false
 	local selected: Model? = nil
@@ -79,7 +173,8 @@ function Controller.Start()
 		guide.Parent = nil
 		brackets.Enabled = false
 		brackets.Adornee = workspace.Terrain
-		selected, previous = nil, nil
+		selected, previous, pinned = nil, nil, nil
+		clearMarker()
 	end
 	RunService:BindToRenderStep("BasicAttackGuide", Enum.RenderPriority.Character.Value + 2, function()
 		local model = player.Character
@@ -93,38 +188,63 @@ function Controller.Start()
 		local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 		if not profile or (not throwing and profile.ContactWindow <= 0) then hide(); return end
 		if throwing and model:GetAttribute("RasenganPhase") ~= "Holding" then hide(); return end
+		if previous and previous ~= model then pinned = nil end
 		local now = os.clock()
 		if previous ~= model or previousThrow ~= throwing or now >= nextScan then
 			nextScan = now + 0.05
 			previous, previousThrow = model, throwing
 			nearby = throwing or Targeting.EnemyNearby(root.Position, profile.MaxTargetDistance + 10)
-			local lastSelected = selected
-			selected = nil
+			selected, selectedOffset, direct = nil, nil, false
 			if throwing then
+				pinned = nil
 				local target = Targeting.Evaluate("RasenshurikenThrow")
 				if typeof(target) == "Instance" then selected = target :: Model end
 			elseif nearby then
 				local focus = model:FindFirstChild("MeleeFocus")
 				local value = if focus and focus:IsA("ObjectValue") then focus.Value else nil
 				local locked = if value and value:IsA("Model") then value else nil
-				local nowServer = workspace:GetServerTimeNow()
-				local ready = (model:GetAttribute("CombatNextAttackAt") or 0) :: number
-				local step = (model:GetAttribute("CombatStrikeStep") or 0) :: number
-				if locked and model:GetAttribute("CombatState") == "Attacking" then
-					selected = locked
-					if selected ~= lastSelected then selectedOffset = nil end
-				else
-					local preferred = if AttackRules.nextStep(profile.MeleeStyle, step, ready, nowServer) > 1 then locked else nil
-					local target, point = Query.Acquire(model, root, profile, eligible, guarded, preferred)
-					if target then selected = target.Parent :: Model end
-					selectedOffset = if selected and point then selected:GetPivot():PointToObjectSpace(point) else nil
+				local standard = profile.MaxTargetDistance <= 6
+				if not standard then pinned = nil end
+				local attacking = model:GetAttribute("CombatState") == "Attacking"
+				local onlyHeroes = standard and (pinned ~= nil or heroesOnly())
+				local function admit(candidate: Model): boolean
+					if attacking and locked then return candidate == locked and eligible(candidate) end
+					if pinned and candidate ~= pinned then return false end
+					return if onlyHeroes then enemyHero(candidate) else eligible(candidate)
 				end
+				local nextStep = AttackRules.nextStep(profile.MeleeStyle, (model:GetAttribute("CombatStrikeStep") or 0) :: number,
+					(model:GetAttribute("CombatNextAttackAt") or 0) :: number, workspace:GetServerTimeNow())
+				local prefer = if standard then continuingHold() else nextStep > 1
+				local target, point, inBox = Query.Acquire(model, root, profile, admit, guarded, if prefer then locked else nil)
+				if target then selected = target.Parent :: Model end
+				if pinned and not attacking and selected ~= pinned then pinned = nil end
+				direct = inBox
+				selectedOffset = if selected and point then selected:GetPivot():PointToObjectSpace(point) else nil
+			else
+				pinned = nil
 			end
 		end
 		local victimRoot = if selected then selected:FindFirstChild("HumanoidRootPart") else nil
 		brackets.StudsOffsetWorldSpace = if selected and selectedOffset and not throwing then selected:GetPivot():VectorToWorldSpace(selectedOffset) else Vector3.new(0,-1.4,0)
 		brackets.Adornee = victimRoot or workspace.Terrain
-		brackets.Enabled = victimRoot ~= nil
+		local color = if direct then ready else approach
+		if selected and victimRoot and victimRoot:IsA("BasePart") and not throwing and not selectedOffset
+			and selected:GetAttribute("TeamId") ~= player:GetAttribute("TeamId")
+			and (selected:GetAttribute("EntityKind") == "Hero" or selected:GetAttribute("EntityKind") == "Minion"
+				or selected:GetAttribute("EntityKind") == "Summon") and not selected:GetAttribute("CombatBodyRadius") then
+			outline.Adornee, outline.OutlineColor, outline.Enabled = selected, color, true
+			marker.Adornee, marker.Enabled = victimRoot, true
+			diamond.BackgroundColor3 = color
+			border.Thickness = if selected == pinned then 3 else 1
+			border.Color = if selected == pinned then Color3.new(1,1,1) else Color3.fromRGB(41,24,24)
+			local victim = selected:FindFirstChildOfClass("Humanoid")
+			local lift = if victim and victim.RigType == Enum.HumanoidRigType.R15 then victim.HipHeight else 2
+			ring.CFrame = CFrame.new(victimRoot.Position - Vector3.yAxis * (lift + victimRoot.Size.Y/2 - .12))
+			ring.Parent = guide
+		else
+			clearMarker()
+		end
+		brackets.Enabled = victimRoot ~= nil and not marker.Enabled
 		if not nearby or throwing then guide.Parent = nil; return end
 		local box, size = Query.Bounds(root.CFrame, profile)
 		local floorY = -hp.HipHeight - root.Size.Y / 2 + 0.09
@@ -133,7 +253,7 @@ function Controller.Start()
 			local front = side == 0
 			edge.Size = if front then Vector3.new(size.X, 0.035, 0.085) else Vector3.new(0.07, 0.035, size.Z)
 			edge.CFrame = box * CFrame.new(side * size.X / 2, floorY, if front then -size.Z / 2 else 0)
-			edge.Color = if selected then ready else neutral
+			edge.Color = if selected then color else neutral
 			edge.Transparency = if selected then 0.32 else 0.62
 		end
 		guide.Parent = workspace
