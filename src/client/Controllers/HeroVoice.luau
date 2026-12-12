@@ -2,6 +2,16 @@
 local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
 local Voice = {}
+local ContentProvider = game:GetService("ContentProvider")
+-- Fetch the two shared tracks in the background before the first cast.
+task.spawn(function()
+	local tracks: {string} = {}
+	for _, folder in {"NejiJapanese", "GuyJapanese"} do
+		local id = script:GetAttribute(folder)
+		if typeof(id) == "string" then table.insert(tracks, id) end
+	end
+	if #tracks > 0 then ContentProvider:PreloadAsync(tracks) end
+end)
 local castSounds: {[string]: string} = {}
 local function register(file: string, ids: {string})
 	for _, id in ids do castSounds[id] = file end
@@ -39,6 +49,12 @@ function Voice.play(model: Model, folder: string, clip: string, settings: Instan
 	if not camera or (camera.CFrame.Position-head.Position).Magnitude>=115 then return end
 	-- Published places use the experience's permitted Roblox audio IDs.
 	local assetId = settings:GetAttribute(clip)
+	-- Packed recordings store the track on the folder key and one region per cast.
+	local region: NumberRange? = nil
+	if typeof(assetId) == "NumberRange" then
+		region = assetId
+		assetId = settings:GetAttribute(folder)
+	end
 	local uri: string
 	if typeof(assetId)=="number" and assetId>0 and assetId%1==0 then
 		uri="rbxassetid://"..tostring(assetId)
@@ -47,6 +63,7 @@ function Voice.play(model: Model, folder: string, clip: string, settings: Instan
 	elseif typeof(assetId)=="string" and assetId:match("^rbxassetid://%d+$") then
 		uri=assetId
 	elseif RunService:IsStudio() then
+		region = nil
 		local directory = if folder=="UchihaJapanese" and (clip=="Sharingan" or clip=="SasukeGenjutsu") then "SasukeJapanese" else folder
 		uri="rbxasset://sounds/"..directory.."/"..clip..".wav"
 	else
@@ -57,6 +74,11 @@ function Voice.play(model: Model, folder: string, clip: string, settings: Instan
 	local voice=Instance.new("Sound")
 	voice.Name=folder.."Voice"
 	voice.SoundId=uri
+	if region then
+		voice.PlaybackRegionsEnabled = true
+		voice.PlaybackRegion = region
+		voice.TimePosition = region.Min
+	end
 	voice.Volume=.88
 	voice.RollOffMode=Enum.RollOffMode.InverseTapered
 	voice.RollOffMinDistance=14

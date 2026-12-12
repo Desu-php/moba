@@ -75,6 +75,188 @@
     "UchihaReturn": "rbxassetid://94245548387909",
     "WoodClones": "rbxassetid://106091139669953",
     "WoodDragon": "rbxassetid://81090487096500",
-    "YasakaVolley": "rbxassetid://117077189202446"
+    "YasakaVolley": "rbxassetid://117077189202446",
+    "NejiJapanese": "rbxassetid://125898589962078",
+    "GuyJapanese": "rbxassetid://98168143418263",
+    "Neji128": {
+      "NumberRange": [
+        0.0625,
+        3.69615625
+      ]
+    },
+    "Neji128End": {
+      "NumberRange": [
+        3.82115625,
+        9.452125
+      ]
+    },
+    "Neji64": {
+      "NumberRange": [
+        9.577125,
+        13.67321875
+      ]
+    },
+    "NejiBurst": {
+      "NumberRange": [
+        13.79821875,
+        15.440875
+      ]
+    },
+    "NejiEye": {
+      "NumberRange": [
+        15.565875,
+        16.396875
+      ]
+    },
+    "NejiPalm": {
+      "NumberRange": [
+        16.521875,
+        18.0371875
+      ]
+    },
+    "NejiSpin": {
+      "NumberRange": [
+        18.1621875,
+        20.17146875
+      ]
+    },
+    "NejiTwin": {
+      "NumberRange": [
+        20.29646875,
+        23.2408125
+      ]
+    },
+    "GuyAsa": {
+      "NumberRange": [
+        0.0625,
+        1.942125
+      ]
+    },
+    "GuyFlurry": {
+      "NumberRange": [
+        2.067125,
+        5.4281875
+      ]
+    },
+    "GuyGate1": {
+      "NumberRange": [
+        5.5531875,
+        9.05390625
+      ]
+    },
+    "GuyGate2": {
+      "NumberRange": [
+        9.17890625,
+        11.20390625
+      ]
+    },
+    "GuyGate3": {
+      "NumberRange": [
+        11.32890625,
+        13.85390625
+      ]
+    },
+    "GuyGate4": {
+      "NumberRange": [
+        13.97890625,
+        16.20390625
+      ]
+    },
+    "GuyGate5": {
+      "NumberRange": [
+        16.32890625,
+        18.12840625
+      ]
+    },
+    "GuyGate6": {
+      "NumberRange": [
+        18.25340625,
+        22.95509375
+      ]
+    },
+    "GuyGate7": {
+      "NumberRange": [
+        23.08009375,
+        28.32509375
+      ]
+    },
+    "GuyGate8": {
+      "NumberRange": [
+        28.45009375,
+        33.8518125
+      ]
+    },
+    "GuyNight": {
+      "NumberRange": [
+        33.9768125,
+        38.23875
+      ]
+    },
+    "GuyNingame": {
+      "NumberRange": [
+        38.36375,
+        41.7094375
+      ]
+    },
+    "GuyNunchaku": {
+      "NumberRange": [
+        41.8344375,
+        43.6014375
+      ]
+    },
+    "GuyOmote": {
+      "NumberRange": [
+        43.7264375,
+        45.774375
+      ]
+    },
+    "GuySenpu": {
+      "NumberRange": [
+        45.899375,
+        48.442125
+      ]
+    },
+    "GuyStep1": {
+      "NumberRange": [
+        48.567125,
+        49.7204375
+      ]
+    },
+    "GuyStep2": {
+      "NumberRange": [
+        49.8454375,
+        51.877375
+      ]
+    },
+    "GuyStep3": {
+      "NumberRange": [
+        52.002375,
+        53.69421875
+      ]
+    },
+    "GuyStep4": {
+      "NumberRange": [
+        53.81921875,
+        55.82503125
+      ]
+    },
+    "GuyStep5": {
+      "NumberRange": [
+        55.95003125,
+        57.85134375
+      ]
+    },
+    "GuyTiger": {
+      "NumberRange": [
+        57.97634375,
+        60.8964375
+      ]
+    },
+    "GuyUra": {
+      "NumberRange": [
+        61.0214375,
+        62.60559375
+      ]
+    }
   }
 }
