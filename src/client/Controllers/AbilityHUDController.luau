@@ -31,6 +31,7 @@ function HUD.Start()
  local portrait=View.portrait(panel,UDim2.fromOffset(108,132),UDim2.fromOffset(4,25))
  local hero=View.label(panel,"HeroName",UDim2.fromOffset(108,22),UDim2.fromOffset(4,2),13)
  local function updateHeroName()
+  panel.Size=UDim2.fromOffset(Layout.ConsoleWidth,Layout.ConsoleHeight)
   local heroId=player:GetAttribute("HeroId")
   local selected=if typeof(heroId)=="string" then Heroes[heroId] else nil
   hero.Text=if selected then selected.HUDName else "—"
@@ -43,7 +44,7 @@ function HUD.Start()
  local stats=View.label(panel,"CombatStats",UDim2.fromOffset(116,124),UDim2.fromOffset(119,29),13); stats.TextXAlignment=Enum.TextXAlignment.Left; stats.TextYAlignment=Enum.TextYAlignment.Top
  local kda=View.label(panel,"KDA",UDim2.fromOffset(116,22),UDim2.fromOffset(119,2),12)
  local points=View.label(panel,"AbilityStatus",UDim2.fromOffset(336,16),UDim2.fromOffset(240,0),12); points.TextColor3=View.Gold
- local gold=View.label(panel,"Gold",UDim2.fromOffset(186,27),UDim2.fromOffset(704,128),17); gold.TextColor3=View.Gold
+ local gold=View.label(panel,"Gold",UDim2.fromOffset(186,27),UDim2.new(1,-Layout.InventoryInset,0,128),17); gold.TextColor3=View.Gold
  local function shopButton(parent: GuiObject, onClick: () -> ())
   local hit = Instance.new("TextButton")
   hit.Name = "OpenShop"
@@ -62,7 +63,7 @@ function HUD.Start()
  statsToggle.Activated:Connect(toggle)
  UserInput.InputBegan:Connect(function(input,processed) if not processed and not UserInput:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.I then toggle() end end)
  local function bar(name: string,y: number,color: Color3): (Frame,TextLabel)
-  local track=View.frame(panel,name,UDim2.fromOffset(450,17),UDim2.fromOffset(240,y)); track.BackgroundColor3=View.Card
+  local track=View.frame(panel,name,UDim2.new(1,-(Layout.SkillLeft+Layout.InventoryInset+Layout.InventoryGap),0,17),UDim2.fromOffset(Layout.SkillLeft,y)); track.BackgroundColor3=View.Card
   local fill=View.frame(track,"Fill",UDim2.fromScale(1,1),UDim2.new()); fill.BackgroundColor3=color
   local text=View.label(track,"Value",UDim2.fromScale(1,1),UDim2.new(),12); text.TextStrokeTransparency=.35; return fill,text
  end
@@ -83,8 +84,8 @@ function HUD.Start()
   if index then useSlot(index,false) end
  end)
  for index=1,Items.Slots do
-  local x,y=Layout.item(index)
-  local slot=View.frame(panel,"Item"..index,UDim2.fromOffset(58,48),UDim2.fromOffset(x,y)); slot.BackgroundColor3=View.Card
+  local x,y=Layout.itemOffset(index)
+  local slot=View.frame(panel,"Item"..index,UDim2.fromOffset(58,48),UDim2.new(1,x,0,y)); slot.BackgroundColor3=View.Card
   local name=View.label(slot,"Name",UDim2.new(1,0,0,20),UDim2.new(0,0,1,-20),9); name.BackgroundColor3=Color3.fromRGB(16,21,30); name.ZIndex=2; name.TextWrapped=true; name.TextTruncate=Enum.TextTruncate.None; name.TextStrokeTransparency=.15
   View.border(slot,Color3.fromRGB(91,97,103))
   local key=View.label(slot,"Shortcut",UDim2.fromOffset(39,12),UDim2.fromOffset(1,1),9)
@@ -97,14 +98,14 @@ function HUD.Start()
    if require(script.Parent.AbilityPointerInput).hudClick() then useSlot(index,true) end
   end)
  end
- local itemTitle=View.label(panel,"Inventory",UDim2.fromOffset(186,22),UDim2.fromOffset(704,0),11); itemTitle.Text="ПРЕДМЕТЫ"
+ local itemTitle=View.label(panel,"Inventory",UDim2.fromOffset(186,22),UDim2.new(1,-Layout.InventoryInset,0,0),11); itemTitle.Text="ПРЕДМЕТЫ"
  require(script.Parent.AbilityFamilyController).Start(panel)
  local nextUpdate=0
  RunService.Heartbeat:Connect(function()
   local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.1
   local camera=workspace.CurrentCamera
   if camera then
-   scale.Scale=Layout.scale(camera.ViewportSize.X,camera.ViewportSize.Y)
+   scale.Scale=Layout.scale(camera.ViewportSize.X,camera.ViewportSize.Y,panel.Size.X.Offset)
   end
   local model=player.Character; View.updatePortrait(portrait,model)
   local state=player:FindFirstChild("HeroState")

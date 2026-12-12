@@ -18,7 +18,7 @@ local function forestStatus(panel:Frame)
 		local camera=workspace.CurrentCamera
 		if not camera or panel.AbsoluteSize.X<=0 then return end
 		local available=(camera.ViewportSize.X-panel.AbsoluteSize.X)/2
-		local unit=panel.AbsoluteSize.X/Layout.ConsoleWidth
+		local unit=panel.AbsoluteSize.X/panel.Size.X.Offset
 		scale.Scale=math.clamp((available/unit-14)/158,.1,math.max(1,.85/unit))
 	end
 	panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)

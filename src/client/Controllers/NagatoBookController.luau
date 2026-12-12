@@ -9,6 +9,7 @@ local Madara=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
 local Obito=require(game.ReplicatedStorage.Shared.Abilities.ObitoDefinitions)
 local Kakashi=require(game.ReplicatedStorage.Shared.Abilities.KakashiDefinitions)
 local View=require(script.Parent.MobaHUDView)
+local Layout=require(script.Parent.HUDLayout)
 local Controller=require(script.Parent.AbilityController)
 local Targeting=require(script.Parent.AbilityTargeting)
 local Icons=require(script.Parent.HUDIcons)
@@ -134,7 +135,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	end
 	close.Activated:Connect(hide)
 	for i,group in D.Groups do
-		local b=button(panel,family..i,240+(i-1)*75,24,72,90)
+		local b=button(panel,family..i,Layout.skill(i))
 		b.Visible=false;pageButtons[i]=b;View.border(b,View.Gold)
 		View.frame(b,"Symbol",UDim2.fromOffset(40,40),UDim2.fromOffset(16,11))
 		showIcon(b,group.ids[1])
@@ -159,8 +160,10 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	Run.Heartbeat:Connect(function()
 		if os.clock()<nextAt then return end;nextAt=os.clock()+.12
 		local nagato=player:GetAttribute("HeroId")==hero
+		local lastSlot=0
 		for i,b in pageButtons do
 			b.Visible=nagato and groupUnlocked(i)
+			if b.Visible then lastSlot=i end
 			local id=if nagato then directAction(i) else nil
 			if nagato then
 				local state=player:FindFirstChild("HeroState")
@@ -201,6 +204,10 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			end
 			b.BackgroundColor3=if (deck.Visible and i==page) or activeEye then Color3.fromRGB(87,59,104) else View.Card
+		end
+		if nagato then
+			local width=Layout.consoleWidth(lastSlot)
+			if panel.Size.X.Offset~=width then panel.Size=UDim2.fromOffset(width,Layout.ConsoleHeight) end
 		end
 		if not deck.Visible then return end
 		if not nagato then hide();return end
