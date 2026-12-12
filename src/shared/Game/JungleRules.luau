@@ -21,4 +21,17 @@ function Rules.step(camp: Camp, now: number, running: boolean, homeDistance: num
 	else camp.mode = "Idle" end
 	return camp.mode
 end
+-- Four lane waves per 80-second rotation. Rounding stays in the seal camps.
+function Rules.reward(tier:number, waveGold:number, waveXP:number, slot:number, count:number): {Gold:number, XP:number}
+	local function share(total:number):number
+		local small=math.round(total*.24/count)
+		return if slot==1 then total-small*(count-1) else small
+	end
+	local function amount(wave:number, light:number, medium:number, base:number):number
+		local a,b=math.round(wave*light/base),math.round(wave*medium/base)
+		return share(if tier==1 then a elseif tier==2 then b else wave*2-a-b)
+	end
+	if tier>=4 then return {Gold=waveGold*2,XP=waveXP*2} end
+	return {Gold=amount(waveGold,35,55,85),XP=amount(waveXP,250,425,650)}
+end
 return Rules

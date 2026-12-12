@@ -1,4 +1,5 @@
 --!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Barrier=require(script.Parent.KyuinBarrier)
 -- Server-owned casts. Imported assets contain visual data only, never executable code.
 local Players=game:GetService("Players")
@@ -211,7 +212,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  if id=="CompleteSusanoo" then cost+=pool.pool.maximum*.25 end
  if pool.pool.mana<cost then return false,"Недостаточно чакры" end
  pool.pool.mana-=cost;pool.nextPublish=0
- if not secondAmeno then s.ready[key]=now+(if noCD then 0 else D.cooldown(id,rank)) end
+ if not secondAmeno then s.ready[key]=now+(if noCD then 0 else forestCooldown(s.model,now,D.cooldown(id,rank))) end
  local stats=Stats.Get(player);local agi,level,strength=stats.Agility,stats.Level,stats.Strength
  local radius=Units.toStuds(d.radius)
  if id=="SusanooEnd" then form(s,0,0)
@@ -247,7 +248,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  elseif id=="KirinPrepare" then
   s.kirinAt=now+FireRules.KirinPreparation;s.kirinUntil=s.kirinAt+FireRules.KirinWindow
   s.kirinDamage=100+30*level+3*strength;s.boosts=0;s.pendingUntil=s.kirinAt
-  s.ready[D.cooldownKey("SasukeFireball")]=math.max(s.ready[D.cooldownKey("SasukeFireball")] or 0,now+(if noCD then 0 else D.cooldown("SasukeFireball",rank)))
+  s.ready[D.cooldownKey("SasukeFireball")]=math.max(s.ready[D.cooldownKey("SasukeFireball")] or 0,now+(if noCD then 0 else forestCooldown(s.model,now,D.cooldown("SasukeFireball",rank))))
   s.technique={id=id,readyAt=s.kirinAt,life=s.model:GetAttribute("LifeId"),round=s.model:GetAttribute("RoundId")}
   -- Preparation blocks attacks through pendingUntil, but preserves locomotion.
   emit(s,"KirinPrepare",r.Position,4,FireRules.KirinPreparation)

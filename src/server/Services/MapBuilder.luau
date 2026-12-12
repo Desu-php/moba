@@ -86,7 +86,8 @@ function MapBuilder.Build(): Folder
 		local container=folder(paths,name)
 		for i=1,#route-1 do
 			local a,b=route[i],route[i+1];local delta=b-a
-			local road=part(container,"Path"..i,Vector3.new(18,.08,delta.Magnitude+18),(a+b)/2-Vector3.new(0,2.88,0),Color3.fromRGB(109,107,77))
+			local width=if string.match(name,"^Cedar") or string.match(name,"^Reeds") or string.match(name,"^Ford") or string.match(name,"^Return") then 17 else 11
+			local road=part(container,"Path"..i,Vector3.new(width,.08,delta.Magnitude+width),(a+b)/2-Vector3.new(0,2.88,0),Color3.fromRGB(109,107,77))
 			road.CFrame=CFrame.lookAt(road.Position,road.Position+delta);road.Material=Enum.Material.Ground
 			road.CanCollide=false;road.CanQuery=false
 		end

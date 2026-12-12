@@ -7,6 +7,8 @@ local Life = require(script.Parent.CombatLifeService)
 local Teams = require(script.Parent.TeamService)
 local Progression = require(script.Parent.HeroProgressionService)
 local Economy = require(script.Parent.EconomyService)
+local JungleRules=require(Shared.Game.JungleRules)
+local Minions=require(Shared.Config.MinionConfig)
 local Reward = {}
 local started = false
 local nextPassive = 0
@@ -33,6 +35,16 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
    inRange = root ~= nil and root:IsA("BasePart") and (root.Position - event.position).Magnitude <= Config.XPRange })
  end
  local minion = (Config.MinionRewards :: { [string]: Rules.Reward })[event.minionType]
+ if Teams.IsNeutral(event.model) then
+  local gold,xp=0,0
+  for _,kind in Minions.waveAt(workspace:GetServerTimeNow()-state.startedAt) do
+   local bounty=(Config.MinionRewards :: {[string]:Rules.Reward})[kind]
+   gold+=bounty.Gold;xp+=bounty.XP
+  end
+  minion=JungleRules.reward(event.model:GetAttribute("CampTier") or 1,gold,xp,event.model:GetAttribute("PackSlot") or 1,event.model:GetAttribute("PackSize") or 1)
+  -- Lane proximity never pays a second copy of camp XP.
+  for _,sample in samples do sample.inRange=sample.inRange and event.killer~=nil and event.killer.userId==sample.userId end
+ end
  local plan = Rules.plan(event, samples, minion, Config.HeroReward, Config.AssistReward, true)
  local killer = event.killer
  if event.kind == "Hero" and killer and killer.teamId ~= event.teamId then

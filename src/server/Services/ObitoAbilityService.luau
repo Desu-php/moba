@@ -1,4 +1,5 @@
 --!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared=game.ReplicatedStorage.Shared
 local Structures=require(Shared.Game.StructureRules)
 local D=require(Shared.Abilities.ObitoDefinitions)
@@ -388,7 +389,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	end
 	pool.pool.mana-=cost;pool.nextPublish=0
 	local cd=if id=="ObitoPhase" and not phased then .4 else spell.cd
-	source:SetAttribute(key,if noCD then now else now+cd)
+	source:SetAttribute(key,if noCD then now else now+forestCooldown(source,now,cd))
 	local stats=Stats.Get(player)
 	local agility,strength=stats.Agility,stats.Strength
 	local delta=(point-origin)*Vector3.new(1,0,1)
@@ -442,7 +443,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		pose(source,"CastKamui",now,.2)
 		local facing=s.entry.LookVector
 		leave(s,CFrame.lookAlong(destination,facing))
-		source:SetAttribute("Ready_ObitoDimension",if noCD then now else now+spell.cd)
+		source:SetAttribute("Ready_ObitoDimension",if noCD then now else now+forestCooldown(source,now,spell.cd))
 		if victim and Damage.CanDamage(source,victim) then
 			source:SetAttribute("ObitoChannelUntil",clock()+.5)
 			Field.root(source,.5,true)

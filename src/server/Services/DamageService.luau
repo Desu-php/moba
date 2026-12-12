@@ -6,6 +6,7 @@ local FountainZone = require(script.Parent.FountainZone)
 local Structures = require(script.Parent.StructureService)
 local TowerRewards = require(script.Parent.TowerRewardService)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Forest=require(Shared.Config.JungleConfig)
 local StructureRules=require(Shared.Game.StructureRules)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Rules = require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig), require(Shared.Config.ItemConfig).Items)
@@ -63,6 +64,13 @@ local function enemyTarget(attacker: Model, target: Model): boolean
 		and Structures.CanReceive(target)
 end
 function DamageService.CanDamage(attacker: Model, target: Model): boolean
+	if target:GetAttribute("BrushHidden") and not Teams.IsNeutral(attacker) then return false end
+	if Teams.IsNeutral(target) then
+		local root=attacker:FindFirstChild("HumanoidRootPart")
+		local home=target:GetAttribute("CampHome")
+		if attacker:GetAttribute("EntityKind")=="Minion" or attacker:GetAttribute("EntityKind")=="Tower"
+			or (root and root:IsA("BasePart") and typeof(home)=="Vector3" and (root.Position-home).Magnitude>Forest.Leash) then return false end
+	end
 	return canReach(attacker,target) and enemyTarget(attacker,target)
 end
 function DamageService.CanArriveAtEnemy(attacker: Model,target: Model): boolean
@@ -115,6 +123,12 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 		humanoid=hp
 	end
  local now = workspace:GetServerTimeNow()
+ if kind=="Attack" and target:GetAttribute("EntityKind")=="Tower" and attacker:GetAttribute("EntityKind")=="Minion"
+    and (workspace:GetAttribute("Siege"..tostring(Teams.GetId(attacker))) or 0)>now then amount*=1.25 end
+ if kind=="Attack" and attacker:GetAttribute("EntityKind")=="Hero" then
+  if Teams.IsNeutral(target) then amount*=1.25 end
+  if (attacker:GetAttribute("VitalityUntil") or 0)>now and not target:GetAttribute("IsStructure") and target:GetAttribute("EntityKind")~="Tower" and target:GetAttribute("EntityKind")~="Base" then amount+=6 end
+ end
  local spark = kind == "Attack" and Equipment.empowered(attacker, target, now)
  if spark then amount *= 1.25 end
  if target:GetAttribute("EntityKind") == "WatchBell" then

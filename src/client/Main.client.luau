@@ -27,6 +27,7 @@ if not (game:GetService("RunService"):IsStudio() and workspace:GetAttribute("Com
 	require(script.Parent.Controllers.AbilityHUDController).Start()
 	require(script.Parent.Controllers.TowerVFXController).Start()
 	require(script.Parent.Controllers.MinionMotionController).Start()
+	task.spawn(require(script.Parent.Controllers.ForestView))
 	require(script.Parent.Controllers.KakashiHoundMotion).Start()
  require(script.Parent.Controllers.GamakichiVisualController).Start()
  require(script.Parent.Controllers.AodaVisualController).Start()

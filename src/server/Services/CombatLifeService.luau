@@ -49,7 +49,7 @@ function LifeService.Record(attacker: Model, victim: Model)
  LifeService.Register(victim)
  local life = lives[victim]; if not life then return end
  local player = Players:GetPlayerFromCharacter(attacker)
- if not player and (attacker:GetAttribute("NativeNarutoClone") == true or attacker:GetAttribute("NativeGamakichi")==true
+ if not player and ((victim:GetAttribute("NeutralCampId") and attacker:GetAttribute("EntityKind")=="Summon") or attacker:GetAttribute("NativeNarutoClone") == true or attacker:GetAttribute("NativeGamakichi")==true
   or attacker:HasTag("MadaraWoodClone") or attacker:HasTag("MadaraWoodDragon")) then
   local owner = attacker:GetAttribute("SummonOwner")
   if typeof(owner) == "number" then player = Players:GetPlayerByUserId(owner) end

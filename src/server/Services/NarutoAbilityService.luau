@@ -1,4 +1,5 @@
 --!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 -- Application layer for source-derived base melee variants. Domain modules own timers/rules;
 -- Roblox services own entities, input admission, resource transactions and world effects.
 local Players = game:GetService("Players")
@@ -69,7 +70,7 @@ local function values(player: Player): Resource.Values
 	local stats=Stats.Get(player)
 	local result=rules.values(stats.Level, if typeof(bonus) == "number" and bonus == bonus and math.abs(bonus) < math.huge then bonus else 0)
 	result.intelligence=stats.Intelligence
-	result.regen=stats.ManaRegen
+	result.regen=stats.ManaRegen*(if character and (character:GetAttribute("SpiritUntil") or 0)>workspace:GetServerTimeNow() then 1.25 else 1)
 	result.maxMana=stats.MaxMana
  result.strength=stats.Strength;result.rawStrength=stats.RawStrength;result.agility=stats.Agility;result.rawAgility=stats.RawAgility
 	return result
@@ -329,6 +330,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         local profile=Progression.Get(player)
         local sage,reason,debit=Sage.request(session.sage,now,requestId,if profile then profile.Learned.SageMode or 0 else 0,Stats.Get(player).Level,session.pool.mana,meditationCast or session.meditationMode)
         if not sage then return false,reason end
+        session.sage.cooldownAt=now+forestCooldown(model,now,session.sage.cooldownAt-now)
         assert(Resource.spend(session.pool,debit))
         selfStun(session,fighter,now,sage.readyAt-now)
         publish(player,session,now); return true,"Accepted"
@@ -338,6 +340,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         local previousCast,previousReady=session.gama.active,session.gama.cooldownAt
         local cast,reason,debit=GamaDomain.request(session.gama,now,requestId,if profile then profile.Learned.Gamakichi or 0 else 0,session.pool.mana)
         if not cast then return false,reason end
+        session.gama.cooldownAt=now+forestCooldown(model,now,session.gama.cooldownAt-now)
         if not Gama.Spawn(player,model,session.gama,cast,session.commands) then
             session.gama.active=previousCast;session.gama.cooldownAt=previousReady
             return false,"NoSpace"
@@ -349,6 +352,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
 		if targetValue ~= nil then return false, "Malformed" end
 		local cast, reason, debit = Q.request(session.q, now, requestId, session.pool.mana, true)
 		if not cast then return false, reason end
+		session.q.cooldownAt=now+forestCooldown(model,now,session.q.cooldownAt-now)
 		cast.kcmCastId=Kcm.RasenganGrant(player)
 		cast.sagePrepared=session.sageTechniquesReady and meditationForm(player)=="Ordinary"
 		Variants.cancel(session.variants)
@@ -367,7 +371,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
   if now<session.clones.cooldownAt then return false,"Cooldown" end
   if session.pool.mana<200 then return false,"Mana" end
   if not Sleep.Apply(model,victim,now) then return false,"Target" end
-  session.clones.lastRequest=requestId;session.clones.cooldownAt=now+plan.cooldown
+  session.clones.lastRequest=requestId;session.clones.cooldownAt=now+forestCooldown(model,now,plan.cooldown)
   Resource.spend(session.pool,200);publish(player,session,now);return true,"Accepted"
 	elseif id == "ShadowClones" then
         local profile=Progression.Get(player)
@@ -388,7 +392,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         plan.count=resourcePlan.count
         local extra=resourcePlan.extraManaDrain
         if session.pool.mana<plan.manaCost then return false,"Mana" end
-		local burst, reason = W.begin(session.clones, now, requestId, plan.count, plan.cooldown)
+		local burst, reason = W.begin(session.clones, now, requestId, plan.count, forestCooldown(model,now,plan.cooldown))
 		if not burst then return false, reason end
 		assert(Resource.spend(session.pool, plan.manaCost+extra), "W debit must commit without yielding")
 		Service.Visual:Fire({kind="HeroCastAudio", character=model, clip=if extra>0 then "MassShadowClones" else "ShadowClones"})

@@ -82,7 +82,7 @@ function Controller.Start()
 		local function visit(model: Instance, kind: string, player: Player?)
 			if not camera or not model:IsA("Model") or model:GetAttribute("EntityKind") ~= kind then return end
 			local other = model:GetAttribute("TeamId")
-			if not other or other == team or model:GetAttribute("RoundId") ~= round then return end
+			if model:GetAttribute("BrushHidden") or not other or other == team or model:GetAttribute("RoundId") ~= round then return end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			local hp = model:FindFirstChildOfClass("Humanoid")
 			if not root or not root:IsA("BasePart") or not hp or hp.Health <= 0 then return end
@@ -97,6 +97,7 @@ function Controller.Start()
 			end
 			plate.gui.Adornee = root
 			local height = math.max(4, root.Size.Y / 2 + 2)
+			if (model:GetAttribute("CampTier") or 0)>=3 then height=8 end
 			if model:GetAttribute("KuramaActive") then height = 18
 			elseif ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3 then height = 16 end
 			plate.gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
@@ -120,6 +121,8 @@ function Controller.Start()
 			end
 			local summons = workspace:FindFirstChild("HeroSummons")
 			if summons then for _, model in summons:GetChildren() do visit(model, "Summon", nil) end end
+			local wild=workspace:FindFirstChild("JungleCamps")
+			if wild then for _,model in wild:GetChildren() do visit(model,"Minion",nil) end end
 			local npcs = workspace:FindFirstChild("NPCs")
 			local minions = if npcs then npcs:FindFirstChild("SurvivalMinions") else nil
 			if minions then for _, model in minions:GetChildren() do visit(model, "Minion", nil) end end

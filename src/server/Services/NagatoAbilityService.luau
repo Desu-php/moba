@@ -1,4 +1,5 @@
 --!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
 local Definitions = require(Shared.Abilities.NagatoDefinitions)
 local Units = require(Shared.Abilities.WorldUnits)
@@ -150,9 +151,9 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 	local reason=Paths.check(context)
 	if reason then return false,reason end
 	pool.pool.mana-=cost;pool.nextPublish=0
-	source:SetAttribute("Ready_"..cooldownKey,if noCooldown then now else now+spell.cd)
+	source:SetAttribute("Ready_"..cooldownKey,if noCooldown then now else now+forestCooldown(source,now,spell.cd))
 	if id=="RinneRebirth" then
-		player:SetAttribute("NarakaRound",source:GetAttribute("RoundId"));player:SetAttribute("NarakaRebirthReady",if noCooldown then 0 else now+spell.cd)
+		player:SetAttribute("NarakaRound",source:GetAttribute("RoundId"));player:SetAttribute("NarakaRebirthReady",if noCooldown then 0 else now+forestCooldown(source,now,spell.cd))
 	end
 	local gravityLock=if id=="ShinraTensei" or id=="BanshoTenin" then 5 elseif id=="StrongShinra" then 33.6 elseif id=="GreatShinra" then 200.4 else 0
 	if gravityLock>0 and not noCooldown then

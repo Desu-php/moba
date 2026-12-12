@@ -1,4 +1,5 @@
 --!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.MadaraDefinitions)
@@ -231,7 +232,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	end
 	spend(cost)
 	local cd=if id=="GunbaiGuard" then 110-10*rank else spell.cd
-	model:SetAttribute(key,if noCD then now else now+cd)
+	model:SetAttribute(key,if noCD then now else now+forestCooldown(model,now,cd))
 	model:SetAttribute("MadaraClip",if spell.line=="MadaraFan" then "Guard" elseif spell.line=="MadaraFire" then "Fire" elseif spell.line=="MadaraWood" then "Wood" else "Eye")
 	model:SetAttribute("MadaraClipAt",now)
 	if form>=2 and (id=="SwordWaves" or id=="SwordCleave") then

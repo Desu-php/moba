@@ -54,6 +54,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
 			session.lastReply=now; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,ready=if player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
+		if ok and player.Character then player.Character:SetAttribute("ForestRevealUntil",now+2) end
 		return ok,reason
 	end
 	if not allowed then return result(false,"RateLimited") end
@@ -78,7 +79,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if model:GetAttribute("ObitoPhase") and abilityId~="ObitoPhase" then return result(false,"Busy") end
 	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then
 		local selected=target :: Instance
-		if selected:IsA("Model") and (selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
+		if selected:IsA("Model") and (selected:GetAttribute("BrushHidden") and selected:GetAttribute("TeamId")~=model:GetAttribute("TeamId") or selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
 	end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
 	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)

@@ -1,6 +1,6 @@
 --!strict
 -- War-inspired MOBA layout, not a literal reconstruction of canonical geography.
-local Plan = { Version = 6, PartBudget = 1400, Width = 820, Depth = 620, LaneWidth = 28 }
+local Plan = { Version = 8, PartBudget = 2800, Width = 820, Depth = 620, LaneWidth = 28 }
 export type Point = { number }
 export type Piece = {
 	name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number,
@@ -12,13 +12,34 @@ Plan.Routes = {
 	Mid = { {-339,0}, {-305,-5}, {-268,0}, {-202,24}, {-124,30}, {-64,8}, {0,0}, {64,-8}, {124,-30}, {202,-24}, {268,0}, {305,5}, {339,0} },
 	Bottom = { {-338,16}, {-326,40}, {-300,84}, {-276,158}, {-230,210}, {-156,218}, {-86,192}, {0,204}, {86,192}, {156,218}, {230,210}, {276,158}, {300,84}, {335,45}, {340,17} },
 } :: { [string]: { Point } }
-Plan.Paths = {
-	West = { {-156,-218}, {-164,-166}, {-160,-112}, {-144,-52}, {-124,30}, {-146,86}, {-160,144}, {-156,218} },
-	East = { {156,-218}, {160,-144}, {146,-86}, {124,-30}, {144,52}, {160,112}, {164,166}, {156,218} },
-	North = { {-160,-112}, {-112,-126}, {-52,-112}, {16,-100}, {84,-112}, {160,-144} },
-	South = { {-160,144}, {-84,112}, {-16,100}, {52,112}, {112,126}, {160,112} },
-} :: { [string]: { Point } }
-Plan.Camps = { {-110,-138}, {110,138}, {-110,138}, {110,-138} }
+Plan.Camps = {} :: {Point}
+Plan.Paths = {} :: {[string]: {Point}}
+Plan.Brush = {} :: {Point}
+Plan.Seals = {{18,-100},{-18,100}}
+local half = {{-210,-84},{-126,-127},{-61,-76},{-69,103},{-148,136},{-218,99}}
+-- Each half has an inside loop, two river crossings and an exposed outer pass.
+local tracks:{[string]:{Point}} = {
+	Cedar={half[1],{-165,-91},{-151,-121},half[2],{-89,-130},{-85,-99},half[3]},
+	Ford={half[3],{-41,-46},{-42,5},{-46,62},half[4]},
+	Reeds={half[4],{-109,108},half[5],{-186,142},half[6]},
+	Return={half[6],{-249,72},{-260,4},{-246,-55},half[1]},
+	Gate={{-299,-85},{-246,-55}}, Stair={half[1],{-216,-149},{-169,-166},{-156,-218}},
+	Shrine={{-169,-166},half[2]}, Bend={{-165,-91},{-167,-41},{-132,-26},{-124,30}},
+	Hollow={{-132,-26},{-98,-53},half[3]}, Flank={{-89,-130},{-66,-165},{-45,-198}},
+	River={half[3],{-21,-100},{18,-100}}, Bank={{-46,62},{-18,100}},
+	Bridge={half[4],{-49,151},{-51,197}}, Bamboo={{-109,108},{-148,82},{-191,76},{-202,24}},
+	Creek={{-191,76},half[6]}, South={half[5],{-176,178},{-164,217}}, Exit={{-299,85},{-249,72}},
+	Pass={{-205,-212},{-187,-261},{-109,-275},{-43,-248},{0,-204}},
+}
+local function mirror(points:{Point},side:number):{Point}
+	local out={};for _,q in points do table.insert(out,{q[1]*side,q[2]*side}) end;return out
+end
+for _,side in {1,-1} do
+	for _,q in mirror(half,side) do table.insert(Plan.Camps,q) end
+	for name,path in tracks do Plan.Paths[name..side]=mirror(path,side) end
+	for _,q in mirror({{-58,-165},{-161,-43},{-43,51},{-176,174},{-245,75},{-46,-245},{-196,-155}},side) do table.insert(Plan.Brush,q) end
+end
+table.insert(Plan.Camps,{-109,-275});table.insert(Plan.Camps,{109,275})
 function Plan.Distance(x: number, z: number, route: { Point }): number
 	local best=math.huge
 	for i=1,#route-1 do
@@ -32,7 +53,12 @@ function Plan.Clear(x: number,z: number,radius: number): boolean
 	for _,route in Plan.Routes do if Plan.Distance(x,z,route)<Plan.LaneWidth/2+radius+5 then return false end end
 	for _,route in Plan.Paths do if Plan.Distance(x,z,route)<10+radius+3 then return false end end
 	for _,p in Plan.Camps do if (x-p[1])^2+(z-p[2])^2<(32+radius)^2 then return false end end
-	return math.abs(x)<290
+	for _,tower in {{102,214},{102,-214},{218,230},{218,-230},{124,-47},{229,-29}} do
+		for _,side in {-1,1} do
+			if (x-side*tower[1])^2+(z-side*tower[2])^2 < (14+radius)^2 then return false end
+		end
+	end
+	return math.abs(x)<286 and math.abs(x)>23
 end
 function Plan.Build(): { Piece }
 	local pieces: { Piece }={}
@@ -61,22 +87,35 @@ function Plan.Build(): { Piece }
 			add("RidgeCap"..side.."_"..i,x-8,h*.68,side*370,48,h*.55,38,if side<0 then "SandRock" else "Moss","Ball",i%3*13,"Rock")
 		end
 	end
-	-- Jungle islands leave a broad, tested corridor around every road and camp.
-	for ix=-8,8 do for iz=-9,9 do
-		local x=ix*32+(iz%2)*8;local z=iz*30
-		if math.abs(z)>48 and z>-238 and Plan.Clear(x,z,12) then
-			tree("Jungle"..ix.."_"..iz,x,z,math.abs(ix*7+iz),true)
-			add("FernBed"..ix.."_"..iz,x,1.08,z,17,.1,15,"Moss","Ball",ix*21,"Grass")
-			if (ix+iz)%3==0 then add("Outcrop"..ix.."_"..iz,x+3,5,z+3,12,8,10,"Rock","Ball",ix*13,"Rock",true) end
+	-- Sample in pairs so the playable collision footprint is rotationally symmetric.
+	local index=0
+	for ix=2,14 do for iz=-14,14 do
+		local x=-ix*20+((7*iz+ix)%9)-4;local z=iz*20+((5*ix+iz)%9)-4
+		if Plan.Clear(x,z,4) and Plan.Clear(-x,-z,4) then
+			index+=1
+			for _,side in {1,-1} do
+				local tx,tz=x*side,z*side
+				local key=side.."_"..index
+				local cliff=index%4==0 and Plan.Clear(tx,tz,10) and Plan.Clear(-tx,-tz,10)
+				if cliff then
+					local h=10+index%11
+					add("Outcrop"..key,tx,h*.48,tz,13,h,13,"Rock","Block",index*13,"Slate",true)
+					add("Cap"..key,tx,h*.93,tz,13.7,h*.24,13.7,if side==1 then "Moss" else "DarkRock","Block",index*13,"Rock")
+				else
+					tree("Jungle"..key,tx,tz,index,true)
+					pieces[#pieces].treeHeight=if index%6==0 then 65 else 34+index%17
+					if index%3==0 then add("Roots"..key,tx,1.1,tz,11,3,8,"Bark","Ball",index*17,"Wood") end
+				end
+			end
 		end
 	end end
 	-- Traversable scorched battlefield: visual crater rims cannot trap units.
 	for i=0,4 do
-		local x=-176+i*88;local z=-270+(i%2)*8
-		add("CraterFloor"..i,x,1.04,z,56,.08,42,"Scorch","Ball",nil,"Ground")
-		for j=0,11 do
-			local a=j*math.pi/6
-			add("CraterRim"..i.."_"..j,x+math.cos(a)*28,1.7,z+math.sin(a)*21,9,2.5,7,"SandRock","Ball",j*30,"Rock")
+		local x=-275+i*13;local z=-285+(i%2)*10
+		add("CraterFloor"..i,x,1.04,z,25,.08,19,"Scorch","Ball",nil,"Ground")
+		for j=0,5 do
+			local a=j*math.pi/3
+			add("CraterRim"..i.."_"..j,x+math.cos(a)*12,1.7,z+math.sin(a)*9,9,2.5,7,"SandRock","Ball",j*30,"Rock")
 		end
 	end
 	local river: {Point}={{-18,-310},{0,-204},{18,-100},{0,0},{-18,100},{0,204},{18,310}}

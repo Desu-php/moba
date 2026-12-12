@@ -1,121 +1,172 @@
 --!strict
-local KunaiSlow=require(script.Parent.KunaiSlow)
-local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local Config = require(Shared.Config.JungleConfig)
-local MapConfig = require(Shared.Config.MapConfig)
-local Rules = require(Shared.Game.JungleRules)
-local Factory = require(script.Parent.MinionFactory)
-local Fighters = require(script.Parent.FighterStateService)
-local Damage = require(script.Parent.DamageService)
-local Teams = require(script.Parent.TeamService)
-local Life = require(script.Parent.CombatLifeService)
-type Camp = { id: string, home: Vector3, logic: Rules.Camp, model: Model?, target: Model?, nextAttack: number, returnAt: number, deadAt: number }
-local Jungle = {}
-local camps: { Camp } = {}
-local container: Folder? = nil
-function Jungle.GetAll(): { Camp } return camps end
-local function remove(camp: Camp)
-	local model = camp.model; if not model then return end
-	Teams.RemoveNeutral(model); Fighters.Remove(model); Life.Remove(model); model:Destroy(); camp.model = nil
+local Shared=game:GetService("ReplicatedStorage").Shared
+local Config=require(Shared.Config.JungleConfig)
+local Origin=require(Shared.Config.MapConfig).Origin
+local Rules=require(Shared.Game.JungleRules)
+local Factory=require(script.Parent.MinionFactory)
+local Fighters=require(script.Parent.FighterStateService)
+local Damage=require(script.Parent.DamageService)
+local Teams=require(script.Parent.TeamService)
+local Life=require(script.Parent.CombatLifeService)
+local Targets=require(script.Parent.AbilityTargetService)
+local Field=require(script.Parent.ForestControl)
+type Member={model:Model,root:BasePart,hp:Humanoid,home:Vector3,damage:number,nextHit:number,deadAt:number?,speed:number}
+type Camp={id:string,kind:string,home:Vector3,logic:Rules.Camp,model:Model?,target:Model?,members:{Member},first:number,returnAt:number,marker:Part}
+local Jungle={}
+local camps:{Camp}={}
+local folder:Folder?=nil
+local running=false
+local profiles=Config.Profiles :: {[string]:typeof(Config.Profiles.Boar)}
+function Jungle.GetAll():{Camp} return camps end
+local function remove(m:Member)
+	Teams.RemoveNeutral(m.model); Fighters.Remove(m.model); Life.Remove(m.model);m.model:Destroy()
 end
-local function spawn(camp: Camp, now: number)
-	local state = Teams.GetState(); if not state or state.phase ~= "InProgress" then return end
-	remove(camp)
-	local model = Factory.Create("Jungle", Config.TeamId, Color3.fromRGB(156, 121, 75), camp.home, Config.Stats)
-	model.Name = "ForestGuardian_" .. camp.id; model:SetAttribute("NeutralCampId", camp.id)
-	model:SetAttribute("RoundId", state.roundId)
-	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-	humanoid.DisplayName = "Лесной страж"
-	model.Parent = container; camp.model = model; camp.logic = Rules.new(); camp.target = nil; camp.nextAttack = now + 0.5; camp.returnAt = 0
-	Teams.RegisterNeutral(model); Fighters.GetOrCreate(model); Life.Register(model)
-	local root = model.PrimaryPart :: BasePart
-	if root:CanSetNetworkOwnership() then root:SetNetworkOwner(nil) end
+local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
+	local p=profiles[c.kind]
+	local boss=p.tier>=4
+	local step=if boss then 0 else math.clamp(math.floor(elapsed/180),0,8)
+	c.logic=Rules.new();c.returnAt=0;c.target=nil;c.marker:SetAttribute("SpawnAt",nil)
+	for slot=1,p.count do
+		local small=slot>1
+		local a=(slot-2)*math.pi*2/math.max(1,p.count-1)
+		local home=c.home+(if small then Vector3.new(math.cos(a)*5,0,math.sin(a)*5) else Vector3.zero)
+		local stats={MaxHealth=math.round(p.hp*(if small then .28 else 1)*(1+.32*step)),
+			Damage=math.round(p.damage*(if small then .43 else 1)*(1+.16*step)),
+			WalkSpeed=if c.kind=="Wolf" then 16 elseif boss then 10 else 12,
+			AttackCooldown=1.45,AttackRange=5.5,DetectionRange=14}
+		local model=Factory.Create("Jungle",Config.TeamId,Color3.fromRGB(116,89,62),home,stats)
+		model.Name=c.id.."_"..slot
+		model:SetAttribute("CampHome",c.home);model:SetAttribute("NeutralCampId",c.id);model:SetAttribute("RoundId",roundId)
+		model:SetAttribute("ForestKind",c.kind);model:SetAttribute("PackSlot",slot)
+		model:SetAttribute("PackSize",p.count);model:SetAttribute("CampTier",p.tier)
+		model:SetAttribute("AIState","Idle")
+		local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
+		hp.DisplayName=if small then "Детёныш" else p.name
+		model.Parent=folder
+		Teams.RegisterNeutral(model);Fighters.GetOrCreate(model);Life.Register(model)
+		local root=model.PrimaryPart :: BasePart
+		if root:CanSetNetworkOwnership() then root:SetNetworkOwner(nil) end
+		table.insert(c.members,{model=model,hp=hp,root=root,home=home,damage=stats.Damage,speed=stats.WalkSpeed,nextHit=now+.6})
+		if slot==1 then c.model=model end
+	end
 end
 function Jungle.Stop()
-	for _, camp in camps do
-		camp.target = nil
-		if camp.model then
-			camp.model:SetAttribute("CombatDisabled", true)
-			local humanoid = camp.model:FindFirstChildOfClass("Humanoid")
-			if humanoid then humanoid:Move(Vector3.zero); humanoid.WalkSpeed = 0 end
+	running=false
+	for _,c in camps do
+		c.target=nil
+		for _,m in c.members do
+			m.model:SetAttribute("CombatDisabled",true);m.hp:Move(Vector3.zero);m.hp.WalkSpeed=0
 		end
 	end
+	Field.stop()
 end
-function Jungle.Start(arena: Folder)
-	if container then return end
-	local folder = Instance.new("Folder"); folder.Name = "JungleCamps"; folder.Parent = workspace; container = folder
-	local markers = Instance.new("Folder"); markers.Name = "Jungle"; markers.Parent = arena
-	for _, definition in Config.Camps do
-		local home = MapConfig.Origin + definition.Offset
-		local marker = Instance.new("Part"); marker.Name = definition.Id; marker.Anchored = true
-		marker.CanCollide = false; marker.CanQuery = false; marker.CanTouch = false
-		marker.Size = Vector3.new(15, 0.15, 15); marker.Position = home - Vector3.new(0, 2.9, 0)
-		marker.Color = Color3.fromRGB(93, 79, 54); marker.Material = Enum.Material.Ground; marker.Parent = markers
-		table.insert(camps, { id = definition.Id, home = home, logic = {mode="Dead",respawnAt=0}, model=nil, target=nil, nextAttack=0, returnAt=0, deadAt=0 })
+function Jungle.Start(arena:Folder)
+	if folder then return end
+	local f=Instance.new("Folder");f.Name="JungleCamps";f.Parent=workspace;folder=f
+	local markers=Instance.new("Folder");markers.Name="Jungle";markers.Parent=arena
+	for _,def in Config.Camps do
+		local home=Origin+def.Offset
+		local marker=Instance.new("Part");marker.Name=def.Id;marker.Anchored=true
+		marker.CanCollide=false;marker.CanQuery=false;marker.CanTouch=false
+		local diameter=if def.First>0 then 32 else 22
+		marker.Shape=Enum.PartType.Cylinder;marker.Size=Vector3.new(.12,diameter,diameter)
+		marker.CFrame=CFrame.new(home-Vector3.yAxis*2.79)*CFrame.Angles(0,0,math.pi/2)
+		marker.Color=if def.First>0 then Color3.fromRGB(79,65,73) else Color3.fromRGB(115,91,59)
+		marker.Material=Enum.Material.Ground;marker:SetAttribute("Kind",def.Kind);marker.Parent=markers
+		table.insert(camps,{id=def.Id,kind=def.Kind,first=def.First,home=home,marker=marker,
+			logic={mode="Dead",respawnAt=0},members={},returnAt=0})
 	end
-	Damage.Applied.Event:Connect(function(attacker: Model, target: Model)
-		for _, camp in camps do
-			if camp.model ~= target or camp.logic.mode == "Returning" or camp.logic.mode == "Dead" then continue end
-			local root = attacker:FindFirstChild("HumanoidRootPart")
-			if root and root:IsA("BasePart") and (root.Position-camp.home).Magnitude <= Config.Leash then camp.target = attacker end
+	running=true
+	Field.start(arena)
+	Damage.Applied.Event:Connect(function(attacker:Model,target:Model)
+		if not running or not Teams.IsNeutral(target) then return end
+		local root=attacker:FindFirstChild("HumanoidRootPart")
+		for _,c in camps do
+			if c.id==target:GetAttribute("NeutralCampId") and c.logic.mode~="Returning" and root and root:IsA("BasePart")
+				and (root.Position-c.home).Magnitude<=Config.Leash then c.target=attacker end
 		end
 	end)
 end
-function Jungle.Update(now: number)
-	local state = Teams.GetState(); if not state or state.phase ~= "InProgress" then return end
-	for _, camp in camps do
-		local model = camp.model
-		if model and not model.Parent then remove(camp); Rules.die(camp.logic, now, Config.RespawnDelay); model = nil end
-		if model and model.Parent then
-			local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-			if humanoid.Health <= 0 and camp.logic.mode ~= "Dead" then Rules.die(camp.logic, now, Config.RespawnDelay); camp.deadAt = now; camp.target = nil end
-			if camp.logic.mode == "Dead" and now - camp.deadAt >= Config.CorpseLifetime then remove(camp); model = nil end
+local function acquire(c:Camp):Model?
+	local nearest=Config.DetectionRange
+	local found:Model?=nil
+	for model,fighter in Fighters.GetAll() do
+		local range=(fighter.root.Position-c.home).Magnitude
+		if range<nearest and Damage.CanDamage(c.model :: Model,model) and Targets.Visible(c.model :: Model,model,c.home,fighter.root.Position) then
+			found=model;nearest=range
 		end
-		if camp.logic.mode == "Dead" then
-			if Rules.step(camp.logic, now, true, 0, false, 0, Config.Leash) == "Spawn" then spawn(camp, now) end
-			continue
-		end
-		if not model or not model.Parent then remove(camp); Rules.die(camp.logic, now, Config.RespawnDelay); continue end
-		local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-		local root = model.PrimaryPart :: BasePart
-		local fighter = Fighters.Get(model)
-		if fighter and fighter.logic.mode ~= "Stunned" then Fighters.SetWalkSpeed(model,Config.Stats.WalkSpeed) end
-		local target = camp.target
-		if target and not Damage.CanDamage(model, target) then target = nil end
-		if not target and camp.logic.mode ~= "Returning" then
-			local nearest = Config.DetectionRange
-			for candidate, candidateFighter in Fighters.GetAll() do
-				if not Damage.CanDamage(model, candidate) then continue end
-				local distance = (candidateFighter.root.Position - root.Position).Magnitude
-				if distance < nearest then nearest = distance; target = candidate end
-			end
-		end
-		local targetRoot = if target then target:FindFirstChild("HumanoidRootPart") else nil
-		local valid = targetRoot ~= nil and targetRoot:IsA("BasePart")
-		local targetPosition = if valid then (targetRoot :: BasePart).Position else camp.home
-		local mode = Rules.step(camp.logic, now, true, (root.Position-camp.home).Magnitude, valid, (targetPosition-camp.home).Magnitude, Config.Leash)
-		model:SetAttribute("AIState", mode); model:SetAttribute("CombatDisabled", mode == "Returning")
-		if mode == "Returning" then
-			camp.target = nil
-			if camp.returnAt == 0 then camp.returnAt = now end
-			-- Bounded recovery when terrain/physics prevents reaching the camp.
-			if now - camp.returnAt > 6 then model:PivotTo(CFrame.new(camp.home)) end
-			humanoid:MoveTo(camp.home)
+	end
+	return found
+end
+local function updateCamp(c:Camp,now:number,elapsed:number,roundId:number)
+	if c.logic.mode=="Dead" then
+		if elapsed>=c.first and now>=c.logic.respawnAt then spawn(c,now,elapsed,roundId)
+		elseif c.logic.respawnAt==0 then c.logic.respawnAt=now-elapsed+c.first;c.marker:SetAttribute("SpawnAt",c.logic.respawnAt) end
+		return
+	end
+	local farthest=0
+	c.model=nil
+	for i=#c.members,1,-1 do
+		local m=c.members[i]
+		if not m.model.Parent or m.hp.Health<=0 then
+			m.deadAt=m.deadAt or now
+			if now-(m.deadAt :: number)>=Config.CorpseLifetime then remove(m);table.remove(c.members,i) end
 		else
-			camp.returnAt = 0; camp.target = target
-			if mode == "Idle" then humanoid.Health = humanoid.MaxHealth; humanoid:MoveTo(camp.home) end
-			if mode == "Chasing" and target and fighter and fighter.logic.mode ~= "Stunned" then
-				if (targetPosition-root.Position).Magnitude > Config.AttackRange then humanoid:MoveTo(targetPosition)
-				else
-					humanoid:MoveTo(root.Position)
-					if now >= camp.nextAttack then
-						camp.nextAttack = now + Config.Stats.AttackCooldown/KunaiSlow.multiplier(model,now)
-						local victim = target:FindFirstChildOfClass("Humanoid")
-						if victim then Damage.ApplyAttack(model, victim, Config.Stats.Damage) end
-					end
+			c.model=m.model;farthest=math.max(farthest,(m.root.Position-m.home).Magnitude)
+		end
+	end
+	if not c.model then
+		if #c.members==0 then
+			Rules.die(c.logic,now,(if c.first>0 then Config.BossRespawn else Config.RespawnDelay)-Config.CorpseLifetime)
+			c.marker:SetAttribute("SpawnAt",c.logic.respawnAt)
+		end
+		return
+	end
+	local target=c.target
+	if target and not Damage.CanDamage(c.model,target) then target=nil end
+	if not target and c.logic.mode~="Returning" then target=acquire(c) end
+	local root=if target then target:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	local dest=if root then root.Position else c.home
+	local mode=Rules.step(c.logic,now,true,farthest,root~=nil,(dest-c.home).Magnitude,Config.Leash)
+	c.target=if mode=="Chasing" then target else nil
+	if mode=="Returning" then
+		if c.returnAt==0 then c.returnAt=now end
+	else c.returnAt=0 end
+	for _,m in c.members do
+		if m.deadAt then continue end
+		local model=m.model
+		if model:GetAttribute("AIState")~=mode then model:SetAttribute("AIState",mode);model:SetAttribute("CombatDisabled",mode=="Returning") end
+		if mode=="Returning" then
+			if now-c.returnAt>5 then model:PivotTo(CFrame.new(m.home)) end
+			m.hp:MoveTo(m.home)
+		elseif mode=="Idle" then
+			if m.hp.Health<m.hp.MaxHealth then m.hp.Health=m.hp.MaxHealth end
+			if (m.root.Position-m.home).Magnitude>1.5 then m.hp:MoveTo(m.home) end
+		elseif target then
+			local fighter=Fighters.Get(model)
+			if not fighter or fighter.logic.mode=="Stunned" then continue end
+			local dist=(m.root.Position-dest).Magnitude
+			local reach=if c.first>0 then 8 elseif c.kind=="Spider" then 10 else 5.5
+			Fighters.SetWalkSpeed(model,if c.kind=="Boar" and dist>8 then 21 else m.speed)
+			if dist>reach then m.hp:MoveTo(dest)
+			else
+				m.hp:MoveTo(m.root.Position)
+				local facing=(dest-m.root.Position)*Vector3.new(1,0,1)
+				if facing.Magnitude>.1 and facing.Unit:Dot(m.root.CFrame.LookVector)<.97 then m.root.CFrame=CFrame.lookAlong(m.root.Position,facing) end
+				if now>=m.nextHit and Targets.Visible(model,target,m.root.Position,dest) then
+					m.nextHit=now+1.45
+					model:SetAttribute("StrikeAt",now)
+					local hp=target:FindFirstChildOfClass("Humanoid")
+					if hp and Damage.ApplyAttack(model,hp,m.damage)>0 then Field.strike(c.kind,model,target,now) end
 				end
 			end
 		end
 	end
+end
+function Jungle.Update(now:number)
+	local state=Teams.GetState()
+	if not running or not state or state.phase~="InProgress" then return end
+	Field.update(now)
+	for _,c in camps do updateCamp(c,now,now-state.startedAt,state.roundId) end
 end
 return Jungle

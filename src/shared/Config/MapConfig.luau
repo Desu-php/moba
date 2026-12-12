@@ -24,7 +24,7 @@ local function fortress(template: string, title: string, side: number)
 	}
 end
 return table.freeze({
-	Generated=true,Version=3,Origin=Vector3.new(0,32,0),
+	Generated=true,Version=4,Origin=Vector3.new(0,32,0),
 	GroundSize=Vector3.new(Plan.Width,2,Plan.Depth),LaneWidth=Plan.LaneWidth,
 	Teams={
 		Blue = fortress("AllianceFortress", "Штаб Альянса", -1),

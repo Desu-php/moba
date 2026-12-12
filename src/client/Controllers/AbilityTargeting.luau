@@ -39,7 +39,7 @@ function Targeting.EnemyNearby(origin: Vector3, radius: number): boolean
 	local player = Players.LocalPlayer
 	local team = player:GetAttribute("TeamId")
 	for model in actors do
-		if model == player.Character or (team ~= nil and team == model:GetAttribute("TeamId")) then continue end
+		if model:GetAttribute("BrushHidden") or model == player.Character or (team ~= nil and team == model:GetAttribute("TeamId")) then continue end
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") and (root.Position - origin).Magnitude <= radius + (model:GetAttribute("MeleeBodyReach") or 0) then return true end
 	end
@@ -59,6 +59,10 @@ local function exclusions(): {Instance}
 	local excluded: {Instance} = {}
 	if player.Character then table.insert(excluded, player.Character) end
 	if folder then table.insert(excluded, folder) end
+	for _,other in Players:GetPlayers() do
+		local m=other.Character
+		if m and m:GetAttribute("BrushHidden") and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
+	end
 	local summons = workspace:FindFirstChild("HeroSummons")
 	if summons then for _, model in summons:GetChildren() do
 		if model:GetAttribute("TeamId") == player:GetAttribute("TeamId") then table.insert(excluded, model) end
@@ -140,6 +144,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		local kind = model:GetAttribute("EntityKind")
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil end
+		if model:GetAttribute("BrushHidden") and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
 		if (root.Position - (origin :: BasePart).Position).Magnitude > range then return nil end

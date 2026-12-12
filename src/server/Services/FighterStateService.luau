@@ -37,6 +37,8 @@ local function effectiveSpeed(model: Model,speed: number): number
  if ((model:GetAttribute("BanshoRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
  if ((model:GetAttribute("KakashiRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
  local now=Workspace:GetServerTimeNow()
+ if (model:GetAttribute("WebUntil") or 0)>now then speed*=.65 end
+ if (model:GetAttribute("EmberUntil") or 0)>now then speed*=.9 end
  if ((model:GetAttribute("BellSlowUntil") or 0) :: number)>now then speed *= .75 end
  if ((model:GetAttribute("MadaraPollenUntil") or 0) :: number)>now then speed*=.5
  elseif ((model:GetAttribute("MadaraRootsUntil") or 0) :: number)>now then speed*=.7 end

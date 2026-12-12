@@ -54,7 +54,10 @@ function Factory.Create(kind: string, teamId: string, color: Color3, position: V
 	humanoid.WalkSpeed = stats.WalkSpeed; humanoid.BreakJointsOnDeath = false; humanoid.DisplayName = teamId .. " " .. kind
 	humanoid.HealthDisplayDistance = 45; humanoid.NameDisplayDistance = 30; humanoid.Parent = model
 	model.PrimaryPart = root
-	Appearance.Apply(model, kind, teamId)
+	if kind=="Jungle" then
+		for _,item in model:GetChildren() do if item:IsA("BasePart") then item.Transparency=1 end end
+		humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+	else Appearance.Apply(model, kind, teamId) end
 	return model
 end
 return Factory

@@ -27,7 +27,7 @@ local function plant(parent: Folder, piece: Plan.Piece, style: string)
 	trunk.Transparency, trunk.CastShadow = 1, false
 	trunk.Parent = tree
 	tree.PrimaryPart = trunk
-	ForestTrees.draw(tree,style,foot,piece.treeHeight :: number,if piece.solid then 13 else nil,piece.palette=="Ash",(piece.yaw%31)/31)
+	ForestTrees.draw(tree,style,foot,piece.treeHeight :: number,if piece.solid then 22 else nil,piece.palette=="Ash",(piece.yaw%31)/31)
 	tree.Parent = parent
 end
 function MapScenery.FellTrees(center: Vector3, radius: number, square: boolean)
@@ -104,11 +104,12 @@ function MapScenery.Ensure(map: Folder)
 		text.BackgroundTransparency=.15;text.BorderSizePixel=0;text.Text=label;text.TextColor3=color
 		text.Font=Enum.Font.GothamBold;text.TextSize=16;text.TextWrapped=true;text.Parent=gui
 	end
-	sign("WarFrontSign",Vector3.new(-45,5,-238),"ВЫЖЖЕННОЕ ПОЛЕ",Color3.fromRGB(230,204,150))
+	sign("WarFrontSign",Vector3.new(-45,5,-238),"ЛОГОВО ЗМЕЯ",Color3.fromRGB(230,204,150))
 	for _,side in {-1,1} do
 		sign("TopSign"..side,Vector3.new(side*320,5,-52),"ВЕРХНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))
 		sign("BottomSign"..side,Vector3.new(side*320,5,52),"НИЖНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))
 	end
+	require(script.Parent.ForestLandmarks)(root)
 	local count=0
 	for _,item in root:GetDescendants() do if item:IsA("BasePart") then count+=1 end end
 	assert(count<=Plan.PartBudget,"Forest exceeds the scenery part budget")
@@ -119,6 +120,6 @@ function MapScenery.Ensure(map: Folder)
 	lighting.ClockTime=14.5;lighting.Brightness=2.5
 	lighting.Ambient=Color3.fromRGB(140,143,137);lighting.OutdoorAmbient=Color3.fromRGB(164,168,155)
 	lighting.ExposureCompensation=.25
-	lighting.FogColor=Color3.fromRGB(184,201,199);lighting.FogStart=650;lighting.FogEnd=1800
+	lighting.FogColor=Color3.fromRGB(184,201,199);lighting.FogStart=155;lighting.FogEnd=610
 end
 return MapScenery

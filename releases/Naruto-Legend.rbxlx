@@ -5352,7 +5352,7 @@ function Targeting.EnemyNearby(origin: Vector3, radius: number): boolean
 	local player = Players.LocalPlayer
 	local team = player:GetAttribute("TeamId")
 	for model in actors do
-		if model == player.Character or (team ~= nil and team == model:GetAttribute("TeamId")) then continue end
+		if model:GetAttribute("BrushHidden") or model == player.Character or (team ~= nil and team == model:GetAttribute("TeamId")) then continue end
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") and (root.Position - origin).Magnitude <= radius + (model:GetAttribute("MeleeBodyReach") or 0) then return true end
 	end
@@ -5372,6 +5372,10 @@ local function exclusions(): {Instance}
 	local excluded: {Instance} = {}
 	if player.Character then table.insert(excluded, player.Character) end
 	if folder then table.insert(excluded, folder) end
+	for _,other in Players:GetPlayers() do
+		local m=other.Character
+		if m and m:GetAttribute("BrushHidden") and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
+	end
 	local summons = workspace:FindFirstChild("HeroSummons")
 	if summons then for _, model in summons:GetChildren() do
 		if model:GetAttribute("TeamId") == player:GetAttribute("TeamId") then table.insert(excluded, model) end
@@ -5453,6 +5457,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		local kind = model:GetAttribute("EntityKind")
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil end
+		if model:GetAttribute("BrushHidden") and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
 		if (root.Position - (origin :: BasePart).Position).Magnitude > range then return nil end
@@ -7236,7 +7241,7 @@ function Controller.Start()
 		local function visit(model: Instance, kind: string, player: Player?)
 			if not camera or not model:IsA("Model") or model:GetAttribute("EntityKind") ~= kind then return end
 			local other = model:GetAttribute("TeamId")
-			if not other or other == team or model:GetAttribute("RoundId") ~= round then return end
+			if model:GetAttribute("BrushHidden") or not other or other == team or model:GetAttribute("RoundId") ~= round then return end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			local hp = model:FindFirstChildOfClass("Humanoid")
 			if not root or not root:IsA("BasePart") or not hp or hp.Health &lt;= 0 then return end
@@ -7251,6 +7256,7 @@ function Controller.Start()
 			end
 			plate.gui.Adornee = root
 			local height = math.max(4, root.Size.Y / 2 + 2)
+			if (model:GetAttribute("CampTier") or 0)&gt;=3 then height=8 end
 			if model:GetAttribute("KuramaActive") then height = 18
 			elseif ((model:GetAttribute("SusanooForm") or 0) :: number) &gt;= 3 then height = 16 end
 			plate.gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
@@ -7274,6 +7280,8 @@ function Controller.Start()
 			end
 			local summons = workspace:FindFirstChild("HeroSummons")
 			if summons then for _, model in summons:GetChildren() do visit(model, "Summon", nil) end end
+			local wild=workspace:FindFirstChild("JungleCamps")
+			if wild then for _,model in wild:GetChildren() do visit(model,"Minion",nil) end end
 			local npcs = workspace:FindFirstChild("NPCs")
 			local minions = if npcs then npcs:FindFirstChild("SurvivalMinions") else nil
 			if minions then for _, model in minions:GetChildren() do visit(model, "Minion", nil) end end
@@ -9294,6 +9302,276 @@ return Controller
 							<UniqueId name="UniqueId">40a14d68f398799f0b19ede500000536</UniqueId>
 						</Properties>
 					</Item>
+					<Item class="ModuleScript" referent="RBX0CBBFA5F8DE048C881EBD05EB46BF66B"><Properties><string name="Name">ForestCreatures</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Lightweight local skins. The server owns the humanoid, health and melee body.
+local V,At,Turn=Vector3.new,CFrame.new,CFrame.Angles
+local hues:{[string]:number}={Boar=0x754937,Wolf=0x667383,Spider=0x453452,Viper=0x489363,Spirit=0x6B5540,Golem=0x665C65,Elder=0x345C65,Beast=0x5D3156}
+local function skin(model:Model,root:BasePart,kind:string)
+	local art=Instance.new("Folder");art.Name="Wildlife";art.Parent=model
+	local small=model:GetAttribute("PackSlot")~=1
+	local size=if small then .68 elseif kind=="Beast" then 2.05 elseif kind=="Elder" then 1.9 elseif kind=="Spirit" or kind=="Golem" then 1.32 else 1
+	local fur=hues[kind];local dark=0x282335;local bone=0xFFE6B1
+	local eye=if kind=="Spirit" then 0x75FFE3 elseif kind=="Golem" or kind=="Spider" then 0xFF6443 else 0xFFD05A
+	local parts:{BasePart}={}
+	local motions:{{part:BasePart,base:CFrame,role:string,id:number}}={}
+	local function shape(cf:CFrame,dim:Vector3,color:number,role:string?,id:number?,block:boolean?)
+		local p=Instance.new("Part")
+		p.Shape=if block then Enum.PartType.Block else Enum.PartType.Ball
+		p.Material=if color==eye then Enum.Material.Neon elseif kind=="Golem" then Enum.Material.Slate else Enum.Material.SmoothPlastic
+		p.Size=dim*size;p.Color=Color3.fromHex(string.format("%06x",color))
+		p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.CastShadow=not small
+		p.CFrame=root.CFrame;p.Parent=art
+		table.insert(parts,p)
+		table.insert(motions,{part=p,base=At(cf.Position*size)*cf.Rotation,role=role or "",id=id or 0})
+	end
+	local function eyes(z:number,y:number,x:number)
+		for _,s in {-1,1} do
+			shape(At(s*x,y,z)*Turn(0,-s*.32,s*.28),V(.36,.23,.17),eye,"head")
+		end
+	end
+	local snake=kind=="Viper" or kind=="Elder"
+	if snake then
+		for j=0,10 do
+			local width=1.44-j*.098
+			shape(At(0,math.max(.36,2.3-j*.56),-1.1+j*.55),V(width,width+.12,1.22),if j%3==1 then 0xC3AA57 else fur,"coil",j)
+		end
+		shape(At(0,2.6,-1.75),V(2,1.25,2),fur,"head")
+		shape(At(0,2.24,-2.06),V(1.75,.57,1.62),bone,"head")
+		for _,s in {-1,1} do
+			shape(At(s*.85,2.05,-1)*Turn(0,0,s*.34),V(.73,2,.53),fur,"head")
+			shape(At(s*.46,2.05,-2.59),V(.16,.63,.16),bone,"head")
+		end
+		eyes(-2.43,2.79,.6)
+	elseif kind=="Spider" then
+		shape(At(0,1.58,.78),V(2.7,2.26,3.2),fur)
+		shape(At(0,2.58,.9),V(1,.39,1.48),eye)
+		shape(At(0,1.24,-1),V(2,1.4,1.91),dark,"head")
+		for _,s in {-1,1} do
+			for j=1,4 do
+				local z=j*.72-1.85
+				shape(At(1.53*s,1.56,z)*Turn(0,0,s*.54),V(2.17,.34,.39),fur,"leg",j*s)
+				shape(At(2.78*s,1.04,z)*Turn(0,0,s*.37),V(.28,2.37,.34),dark,"leg",j*s)
+			end
+			shape(At(.39*s,.81,-1.79)*Turn(.31,0,-.35*s),V(.24,.9,.29),bone,"head")
+		end
+		eyes(-1.91,1.39,.34);eyes(-1.65,1.59,.68)
+	elseif kind=="Golem" or kind=="Spirit" then
+		shape(At(0,2.44,0),V(2.76,2.37,1.97),fur,nil,nil,true)
+		shape(At(0,2.67,-1)*Turn(0,0,.79),V(.81,.81,.25),eye,nil,nil,true)
+		shape(At(0,3.99,-.3),V(1.92,1.43,1.62),dark,"head",0,true)
+		for _,s in {-1,1} do
+			shape(At(s*1.89,3,0)*Turn(0,.3,s*.25),V(1.74,1.67,1.93),fur,"arm",s,true)
+			shape(At(s*2,1.92,-.54),V(1.34,1.4,1.52),dark,"arm",s,true)
+			shape(At(s*.73,.84,0),V(1.17,1.64,1.3),fur,"leg",s,true)
+			shape(At(s*.97,4.73,0)*Turn(0,0,-s*.54),V(.35,1.83,.44),bone,"head",0,true)
+			if kind=="Spirit" then
+				shape(At(1.83*s,3.93,0),V(2.4,1.18,2.3),0x417755,"arm",s)
+				shape(At(1.53*s,5.32,0),V(1.64,.93,1.43),0x659540,"head")
+			end
+		end
+		eyes(-1.15,4,.48)
+	else
+		local boar=kind=="Boar"
+		local mane=if kind=="Beast" then 0xAB535C elseif boar then 0x493028 else 0xC9CCC3
+		shape(At(0,1.69,0),V(if boar then 2.5 else 1.85,1.98,3.85),fur)
+		shape(At(0,2,-1.04),V(2.19,2.21,1.8),mane)
+		shape(At(0,2.21,-1.89),V(1.91,1.71,1.95),fur,"head")
+		shape(At(0,1.89,-2.66),V(1.31,.94,1.31),if boar then 0xBB7765 else mane,"head")
+		shape(At(0,2,-3.17),V(.77,.47,.35),dark,"head")
+		for _,s in {-1,1} do
+			shape(At(.68*s,2.99,-1.72)*Turn(.24,0,-.45*s),V(.43,1.1,.54),if boar then dark else fur,"head",0,true)
+			if boar or kind=="Beast" then
+				shape(At(.81*s,1.99,-2.78)*Turn(-.29,0,-.4*s),V(.31,1.39,.3),bone,"head")
+			end
+			for _,j in {-1,1} do
+				local id=s*j
+				shape(At(.66*s,.94,j*1.21),V(.64,1.69,.75),fur,"leg",id)
+				shape(At(.66*s,.27,j*1.21-.12),V(.59,.53,.82),dark,"leg",id)
+			end
+		end
+		shape(At(0,2,1.98)*Turn(.91,0,0),if boar then V(.28,.93,.32) else V(.87,2.42,.86),mane,"tail")
+		eyes(-2.57,2.43,.6)
+	end
+	local frames=table.create(#parts)
+	local phase=0
+	return function(now:number,dt:number)
+		local speed=math.min(1,root.AssemblyLinearVelocity.Magnitude/8)
+		phase+=dt*(2+speed*10)
+		local hit=math.sin(math.pi*math.clamp((now-(model:GetAttribute("StrikeAt") or 0)+.1)/.43,0,1))
+		local body=root.CFrame*At(0,-3+size*(.05*math.sin(phase)+speed*.12*math.abs(math.sin(phase))),-hit*.38)
+		for i,b in motions do
+			local cf=b.base;local id=b.id
+			if b.role=="leg" then
+				local swing=math.sin(phase+math.abs(id)*1.7)*math.sign(id)*speed
+				cf=At(0,math.max(0,swing)*.25*size,swing*.43*size)*cf*Turn(swing*.26,0,0)
+			elseif b.role=="head" then cf=At(0,-hit*.25*size,-hit*.52*size)*cf*Turn(-.26*hit,0,0)
+			elseif b.role=="arm" then cf=At(0,.26*hit,-hit*1.4)*cf*Turn(hit*1.3,0,0)
+			elseif b.role=="tail" then cf=cf*Turn(0,0,math.sin(phase)*.45)
+			elseif b.role=="coil" then cf=At(math.sin(phase*.7-id*.7)*size*id*.103,0,0)*cf end
+			frames[i]=body*cf
+		end
+		workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+return skin
+]]></ProtectedString></Properties></Item>
+					<Item class="ModuleScript" referent="RBX9698E4D775FE0851310BAAE7BCEE0A08"><Properties><string name="Name">ForestView</string><ProtectedString name="Source"><![CDATA[--!strict
+local Players=game:GetService("Players")
+local viewer=Players.LocalPlayer
+local skin=require(script.Parent.ForestCreatures)
+local function label(part:BasePart,offset:number):TextLabel
+	local gui=Instance.new("BillboardGui")
+	gui.Name="ForestLabel";gui.Size=UDim2.fromOffset(190,25);gui.StudsOffsetWorldSpace=Vector3.yAxis*offset
+	gui.MaxDistance=64;gui.Parent=part
+	local text=Instance.new("TextLabel")
+	text.Size=UDim2.fromScale(1,1);text.BackgroundTransparency=1;text.Font=Enum.Font.GothamBold
+	text.TextColor3=Color3.fromRGB(246,226,163);text.TextStrokeTransparency=.24;text.TextSize=13;text.Parent=gui
+	return text
+end
+local Trees=require(game.ReplicatedStorage.Shared.ForestTrees)
+local function understory(tree:Model,trunk:BasePart)
+	if tree:FindFirstChild("Understory") or not trunk.CanCollide then return end
+	local foot=trunk.Position-Vector3.yAxis*trunk.Size.X*.5
+	local yaw=math.rad((foot.X*13+foot.Z*31)%360)
+	local cf=CFrame.new(foot)*CFrame.Angles(0,yaw,0)
+	local ash=foot.X>0
+	local leaf=if ash then Color3.fromRGB(63,80,66) else Color3.fromRGB(60,103,50)
+	-- The additional foliage is visual only. Parent to the destructible tree so
+	-- it disappears with the trunk and returns when the forest is restored.
+	Trees.crown(tree,"Understory",cf*CFrame.new(1,1.6,0),Vector3.new(16,5,13),leaf)
+	Trees.crown(tree,"Fern",cf*CFrame.new(-6,.6,3),Vector3.new(11,3,9),leaf:Lerp(Color3.fromRGB(153,168,78),.33))
+	Trees.crown(tree,"LowBough",cf*CFrame.new(3,9,-1),Vector3.new(20,8,17),leaf)
+end
+local function start()
+	local animals=workspace:WaitForChild("JungleCamps")
+	local map=workspace:WaitForChild("Map")
+	local scenery=map:WaitForChild("ShinobiScenery")
+	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number}}={}
+	local hidden:{[BasePart]:number}={}
+	local faded:{[BasePart]:boolean}={}
+	local labels:{[BasePart]:TextLabel}={}
+	local trees:{[Model]:BasePart}={}
+	local function register(obj:Instance)
+		if obj:IsA("Model") and obj.PrimaryPart and obj.PrimaryPart.Name=="Trunk" then trees[obj]=obj.PrimaryPart;understory(obj,obj.PrimaryPart) end
+		if obj:IsA("BasePart") and obj.Name:match("^Scroll%d") then labels[obj]=label(obj,3.6) end
+	end
+	for _,obj in scenery:GetChildren() do register(obj) end
+	scenery.ChildAdded:Connect(register)
+	local markers=map:WaitForChild("Jungle")
+	local function den(obj:Instance)
+		if obj:IsA("BasePart") and obj:GetAttribute("Kind") then labels[obj]=label(obj,3) end
+	end
+	for _,obj in markers:GetChildren() do den(obj) end
+	markers.ChildAdded:Connect(den)
+	-- Compact timed status line. Collapse it completely away from objectives.
+	local gui=Instance.new("ScreenGui");gui.Name="ForestStatus";gui.ResetOnSpawn=false
+	gui.Parent=viewer:WaitForChild("PlayerGui")
+	local status=Instance.new("TextLabel");status.BackgroundColor3=Color3.fromRGB(15,27,30)
+	status.BackgroundTransparency=.18;status.TextColor3=Color3.fromRGB(246,216,149)
+	status.Font=Enum.Font.GothamMedium;status.TextSize=13;status.TextWrapped=true
+	status.AnchorPoint=Vector2.new(.5,0);status.Position=UDim2.new(.5,0,0,53)
+	status.Size=UDim2.new(.57,0,0,32);status.Visible=false;status.Parent=gui
+	local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,6);corner.Parent=status
+	local nextScan=0
+	local function scan(now:number,eye:Vector3)
+		for model in rigs do if not model.Parent then rigs[model]=nil end end
+		for _,model in animals:GetChildren() do
+			if not model:IsA("Model") or rigs[model] then continue end
+			local root=model:FindFirstChild("HumanoidRootPart")
+			local kind=model:GetAttribute("ForestKind")
+			if root and root:IsA("BasePart") and kind and (root.Position-eye).Magnitude<215 then
+				rigs[model]={tick=skin(model,root,kind),root=root,last=now}
+			end
+		end
+		for part,text in labels do
+			local spawnAt=part:GetAttribute("SpawnAt")
+			if part.Name:match("^Scroll%d") then
+				local title=if part.Name=="Scroll1" then "Небо" else "Земля"
+				local progress=part:GetAttribute("Capture")
+				local left=math.ceil((part:GetAttribute("Expires") or 0)-now)
+				text.Text=title..(if progress then "  "..progress.."%" elseif left>0 then "  "..left.." с" else "")
+			else
+				local kind=part:GetAttribute("Kind")
+				local name=if kind=="Elder" then "Древний змей" elseif kind=="Beast" then "Запечатанный зверь" elseif kind=="Spirit" then "Печать духа" elseif kind=="Golem" then "Печать жизни" else ""
+				text.Text=if spawnAt and spawnAt>now then name.."  "..math.ceil(spawnAt-now).." с" else ""
+			end
+		end
+		local concealed:{[BasePart]:boolean}={}
+		local team=viewer:GetAttribute("TeamId")
+		for _,p in Players:GetPlayers() do
+			local m=p.Character
+			if not m or p==viewer then continue end
+			local enemy=team~=nil and team~=p:GetAttribute("TeamId")
+			local hide=enemy and m:GetAttribute("BrushHidden")==true
+			if hide then
+				for _,obj in m:GetDescendants() do
+					if obj:IsA("BasePart") then
+						if hidden[obj]==nil then hidden[obj]=obj.LocalTransparencyModifier end
+						concealed[obj]=true;obj.LocalTransparencyModifier=1
+					end
+				end
+			end
+			local sight=m:FindFirstChild("ScrollSight")
+			if enemy and not hide and m:GetAttribute("RiverSight") then
+				if not sight then
+					local h=Instance.new("Highlight");h.Name="ScrollSight";h.FillTransparency=.8;h.OutlineColor=Color3.fromRGB(244,186,79);h.Parent=m
+				end
+			elseif sight then sight:Destroy() end
+		end
+		for obj,old in hidden do
+			if not concealed[obj] then if obj.Parent then obj.LocalTransparencyModifier=old end;hidden[obj]=nil end
+		end
+		for obj in faded do if obj.Parent then obj.LocalTransparencyModifier=0 end end
+		table.clear(faded)
+		local me=viewer.Character
+		if not me then status.Visible=false;return end
+		local buffs={}
+		if me:GetAttribute("BrushHidden") then table.insert(buffs,"В укрытии") end
+		local function remaining(expiry:number?,title:string)
+			if expiry and expiry>now then table.insert(buffs,title.." "..math.ceil(expiry-now).." с") end
+		end
+		remaining(me:GetAttribute("SpiritUntil"),"Дух")
+		remaining(me:GetAttribute("VitalityUntil"),"Жизнь")
+		remaining(workspace:GetAttribute("Renewal"..tostring(team)),"Исцеление")
+		remaining(workspace:GetAttribute("Siege"..tostring(team)),"Осада")
+		for obj in labels do
+			if obj:GetAttribute("Owner")==team and team~=nil then
+				remaining(obj:GetAttribute("Expires"),if obj.Name=="Scroll1" then "Небо" else "Земля")
+			end
+		end
+		status.Text=table.concat(buffs,"   ·   ");status.Visible=#buffs>0
+		local pos=me:GetPivot().Position
+		local toEye=eye-pos
+		for model,trunk in trees do
+			if not model.Parent then continue end
+			local diff=trunk.Position-pos
+			local t=math.clamp(diff:Dot(toEye)/math.max(1,toEye:Dot(toEye)),0,1)
+			local off=diff-toEye*t
+			if off.X^2+off.Z^2<144 and math.abs(off.Y)<40 then
+				for _,obj in model:GetChildren() do if obj:IsA("BasePart") then obj.LocalTransparencyModifier=.78;faded[obj]=true end end
+			end
+		end
+		local index=me:GetAttribute("BrushIndex")
+		if index then
+			for _,obj in scenery:GetChildren() do
+				if obj:IsA("BasePart") and obj:GetAttribute("Bush")==index then obj.LocalTransparencyModifier=.78;faded[obj]=true end
+			end
+		end
+	end
+	game:GetService("RunService").RenderStepped:Connect(function()
+		local camera=workspace.CurrentCamera;if not camera then return end
+		local now=workspace:GetServerTimeNow();local eye=camera.CFrame.Position
+		if now>=nextScan then nextScan=now+.12;scan(now,eye) end
+		for m,r in rigs do
+			if not r.root.Parent or not m.Parent then rigs[m]=nil;continue end
+			local dist=(r.root.Position-eye).Magnitude
+			if dist>210 or (dist>90 and now-r.last<.075) then continue end
+			r.tick(now,math.min(.1,now-r.last));r.last=now
+		end
+	end)
+end
+return start
+]]></ProtectedString></Properties></Item>
 					<Item class="ModuleScript" referent="346">
 						<Properties>
 							<Content name="LinkedSource"><null /></Content>
@@ -20308,6 +20586,7 @@ if not (game:GetService("RunService"):IsStudio() and workspace:GetAttribute("Com
 	require(script.Parent.Controllers.AbilityHUDController).Start()
 	require(script.Parent.Controllers.TowerVFXController).Start()
 	require(script.Parent.Controllers.MinionMotionController).Start()
+	task.spawn(require(script.Parent.Controllers.ForestView))
 	require(script.Parent.Controllers.KakashiHoundMotion).Start()
  require(script.Parent.Controllers.GamakichiVisualController).Start()
  require(script.Parent.Controllers.AodaVisualController).Start()
@@ -30042,18 +30321,35 @@ return {
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source">--!strict
--- MOBA prototype balance, not Naruto Legend ability source facts.
+local Plan = require(script.Parent.Parent.Game.MapSceneryPlan)
+local kinds = {"Boar","Wolf","Spirit","Golem","Spider","Viper","Elder","Beast"}
+-- Pack size includes the leader. Gold and XP belong to the entire group.
+local profiles = {
+	Boar   = {name="Кабан", count=3, hp=82, damage=8, tier=1},
+	Wolf   = {name="Вожак стаи", count=4, hp=114, damage=10, tier=2},
+	Spirit = {name="Дух древнего кедра", count=1, hp=245, damage=19, tier=3},
+	Golem  = {name="Каменный страж", count=1, hp=265, damage=21, tier=3},
+	Spider = {name="Паучиха", count=4, hp=110, damage=10, tier=2},
+	Viper  = {name="Гадюка", count=3, hp=80, damage=8, tier=1},
+	Elder  = {name="Древний змей", count=1, hp=3200, damage=64, tier=4},
+	Beast  = {name="Запечатанный зверь", count=1, hp=6400, damage=105, tier=5},
+}
+local camps = {}
+for i,point in Plan.Camps do
+	local index=if i&gt;12 then i-6 else (i-1)%6+1
+	local kind=kinds[index]
+	table.insert(camps,{Id=kind..i, Kind=kind, First=if i==13 then 300 elseif i==14 then 720 else 0,
+		Offset=Vector3.new(point[1],4,point[2])})
+end
+-- Shorten only real cast cooldowns. Recast windows and autonomous summons keep their own timing.
+local function cooldown(model:Model,now:number,seconds:number):number
+	return if seconds&gt;=1 and (model:GetAttribute("SpiritUntil") or 0)&gt;now then seconds*.9 else seconds
+end
 return table.freeze({
-	TeamId = "Neutral", Leash = 30, DetectionRange = 14, AttackRange = 5.5,
-	RespawnDelay = 45, CorpseLifetime = 1, UpdateInterval = 0.15,
-	Stats = { MaxHealth = 180, Damage = 10, AttackCooldown = 1.4, AttackRange = 5.5, DetectionRange = 14, WalkSpeed = 12 },
-	-- Mirrored across the map centre; outside the three lane corridors and rocks.
-	Camps = {
-		{ Id = "NorthWest", Offset = Vector3.new(-110, 4, -138) },
-		{ Id = "SouthEast", Offset = Vector3.new(110, 4, 138) },
-		{ Id = "SouthWest", Offset = Vector3.new(-110, 4, 138) },
-		{ Id = "NorthEast", Offset = Vector3.new(110, 4, -138) },
-	},
+	cooldown=cooldown,
+	TeamId="Neutral", Leash=27, DetectionRange=14, AttackRange=5.5, CorpseLifetime=1,
+	RespawnDelay=74, BossRespawn=300, UpdateInterval=.15, Camps=camps, Profiles=profiles,
+	SealDuration=90, CaptureTime=3, ScrollDuration=65, TeamDuration=105,
 })
 </ProtectedString>
 						<string name="ScriptGuid">{1B2DFA24-B174-47AE-ACBA-9491C6832268}</string>
@@ -30125,7 +30421,7 @@ local function fortress(template: string, title: string, side: number)
 	}
 end
 return table.freeze({
-	Generated=true,Version=3,Origin=Vector3.new(0,32,0),
+	Generated=true,Version=4,Origin=Vector3.new(0,32,0),
 	GroundSize=Vector3.new(Plan.Width,2,Plan.Depth),LaneWidth=Plan.LaneWidth,
 	Teams={
 		Blue = fortress("AllianceFortress", "Штаб Альянса", -1),
@@ -33130,6 +33426,19 @@ function Rules.step(camp: Camp, now: number, running: boolean, homeDistance: num
 	else camp.mode = "Idle" end
 	return camp.mode
 end
+-- Four lane waves per 80-second rotation. Rounding stays in the seal camps.
+function Rules.reward(tier:number, waveGold:number, waveXP:number, slot:number, count:number): {Gold:number, XP:number}
+	local function share(total:number):number
+		local small=math.round(total*.24/count)
+		return if slot==1 then total-small*(count-1) else small
+	end
+	local function amount(wave:number, light:number, medium:number, base:number):number
+		local a,b=math.round(wave*light/base),math.round(wave*medium/base)
+		return share(if tier==1 then a elseif tier==2 then b else wave*2-a-b)
+	end
+	if tier&gt;=4 then return {Gold=waveGold*2,XP=waveXP*2} end
+	return {Gold=amount(waveGold,35,55,85),XP=amount(waveXP,250,425,650)}
+end
 return Rules
 </ProtectedString>
 						<string name="ScriptGuid">{0344CFF0-38B5-4F37-BE19-1C0AEAEA2A8E}</string>
@@ -33149,7 +33458,7 @@ return Rules
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source">--!strict
 -- War-inspired MOBA layout, not a literal reconstruction of canonical geography.
-local Plan = { Version = 6, PartBudget = 1400, Width = 820, Depth = 620, LaneWidth = 28 }
+local Plan = { Version = 8, PartBudget = 2800, Width = 820, Depth = 620, LaneWidth = 28 }
 export type Point = { number }
 export type Piece = {
 	name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number,
@@ -33161,13 +33470,34 @@ Plan.Routes = {
 	Mid = { {-339,0}, {-305,-5}, {-268,0}, {-202,24}, {-124,30}, {-64,8}, {0,0}, {64,-8}, {124,-30}, {202,-24}, {268,0}, {305,5}, {339,0} },
 	Bottom = { {-338,16}, {-326,40}, {-300,84}, {-276,158}, {-230,210}, {-156,218}, {-86,192}, {0,204}, {86,192}, {156,218}, {230,210}, {276,158}, {300,84}, {335,45}, {340,17} },
 } :: { [string]: { Point } }
-Plan.Paths = {
-	West = { {-156,-218}, {-164,-166}, {-160,-112}, {-144,-52}, {-124,30}, {-146,86}, {-160,144}, {-156,218} },
-	East = { {156,-218}, {160,-144}, {146,-86}, {124,-30}, {144,52}, {160,112}, {164,166}, {156,218} },
-	North = { {-160,-112}, {-112,-126}, {-52,-112}, {16,-100}, {84,-112}, {160,-144} },
-	South = { {-160,144}, {-84,112}, {-16,100}, {52,112}, {112,126}, {160,112} },
-} :: { [string]: { Point } }
-Plan.Camps = { {-110,-138}, {110,138}, {-110,138}, {110,-138} }
+Plan.Camps = {} :: {Point}
+Plan.Paths = {} :: {[string]: {Point}}
+Plan.Brush = {} :: {Point}
+Plan.Seals = {{18,-100},{-18,100}}
+local half = {{-210,-84},{-126,-127},{-61,-76},{-69,103},{-148,136},{-218,99}}
+-- Each half has an inside loop, two river crossings and an exposed outer pass.
+local tracks:{[string]:{Point}} = {
+	Cedar={half[1],{-165,-91},{-151,-121},half[2],{-89,-130},{-85,-99},half[3]},
+	Ford={half[3],{-41,-46},{-42,5},{-46,62},half[4]},
+	Reeds={half[4],{-109,108},half[5],{-186,142},half[6]},
+	Return={half[6],{-249,72},{-260,4},{-246,-55},half[1]},
+	Gate={{-299,-85},{-246,-55}}, Stair={half[1],{-216,-149},{-169,-166},{-156,-218}},
+	Shrine={{-169,-166},half[2]}, Bend={{-165,-91},{-167,-41},{-132,-26},{-124,30}},
+	Hollow={{-132,-26},{-98,-53},half[3]}, Flank={{-89,-130},{-66,-165},{-45,-198}},
+	River={half[3],{-21,-100},{18,-100}}, Bank={{-46,62},{-18,100}},
+	Bridge={half[4],{-49,151},{-51,197}}, Bamboo={{-109,108},{-148,82},{-191,76},{-202,24}},
+	Creek={{-191,76},half[6]}, South={half[5],{-176,178},{-164,217}}, Exit={{-299,85},{-249,72}},
+	Pass={{-205,-212},{-187,-261},{-109,-275},{-43,-248},{0,-204}},
+}
+local function mirror(points:{Point},side:number):{Point}
+	local out={};for _,q in points do table.insert(out,{q[1]*side,q[2]*side}) end;return out
+end
+for _,side in {1,-1} do
+	for _,q in mirror(half,side) do table.insert(Plan.Camps,q) end
+	for name,path in tracks do Plan.Paths[name..side]=mirror(path,side) end
+	for _,q in mirror({{-58,-165},{-161,-43},{-43,51},{-176,174},{-245,75},{-46,-245},{-196,-155}},side) do table.insert(Plan.Brush,q) end
+end
+table.insert(Plan.Camps,{-109,-275});table.insert(Plan.Camps,{109,275})
 function Plan.Distance(x: number, z: number, route: { Point }): number
 	local best=math.huge
 	for i=1,#route-1 do
@@ -33181,7 +33511,12 @@ function Plan.Clear(x: number,z: number,radius: number): boolean
 	for _,route in Plan.Routes do if Plan.Distance(x,z,route)&lt;Plan.LaneWidth/2+radius+5 then return false end end
 	for _,route in Plan.Paths do if Plan.Distance(x,z,route)&lt;10+radius+3 then return false end end
 	for _,p in Plan.Camps do if (x-p[1])^2+(z-p[2])^2&lt;(32+radius)^2 then return false end end
-	return math.abs(x)&lt;290
+	for _,tower in {{102,214},{102,-214},{218,230},{218,-230},{124,-47},{229,-29}} do
+		for _,side in {-1,1} do
+			if (x-side*tower[1])^2+(z-side*tower[2])^2 &lt; (14+radius)^2 then return false end
+		end
+	end
+	return math.abs(x)&lt;286 and math.abs(x)&gt;23
 end
 function Plan.Build(): { Piece }
 	local pieces: { Piece }={}
@@ -33210,22 +33545,35 @@ function Plan.Build(): { Piece }
 			add("RidgeCap"..side.."_"..i,x-8,h*.68,side*370,48,h*.55,38,if side&lt;0 then "SandRock" else "Moss","Ball",i%3*13,"Rock")
 		end
 	end
-	-- Jungle islands leave a broad, tested corridor around every road and camp.
-	for ix=-8,8 do for iz=-9,9 do
-		local x=ix*32+(iz%2)*8;local z=iz*30
-		if math.abs(z)&gt;48 and z&gt;-238 and Plan.Clear(x,z,12) then
-			tree("Jungle"..ix.."_"..iz,x,z,math.abs(ix*7+iz),true)
-			add("FernBed"..ix.."_"..iz,x,1.08,z,17,.1,15,"Moss","Ball",ix*21,"Grass")
-			if (ix+iz)%3==0 then add("Outcrop"..ix.."_"..iz,x+3,5,z+3,12,8,10,"Rock","Ball",ix*13,"Rock",true) end
+	-- Sample in pairs so the playable collision footprint is rotationally symmetric.
+	local index=0
+	for ix=2,14 do for iz=-14,14 do
+		local x=-ix*20+((7*iz+ix)%9)-4;local z=iz*20+((5*ix+iz)%9)-4
+		if Plan.Clear(x,z,4) and Plan.Clear(-x,-z,4) then
+			index+=1
+			for _,side in {1,-1} do
+				local tx,tz=x*side,z*side
+				local key=side.."_"..index
+				local cliff=index%4==0 and Plan.Clear(tx,tz,10) and Plan.Clear(-tx,-tz,10)
+				if cliff then
+					local h=10+index%11
+					add("Outcrop"..key,tx,h*.48,tz,13,h,13,"Rock","Block",index*13,"Slate",true)
+					add("Cap"..key,tx,h*.93,tz,13.7,h*.24,13.7,if side==1 then "Moss" else "DarkRock","Block",index*13,"Rock")
+				else
+					tree("Jungle"..key,tx,tz,index,true)
+					pieces[#pieces].treeHeight=if index%6==0 then 65 else 34+index%17
+					if index%3==0 then add("Roots"..key,tx,1.1,tz,11,3,8,"Bark","Ball",index*17,"Wood") end
+				end
+			end
 		end
 	end end
 	-- Traversable scorched battlefield: visual crater rims cannot trap units.
 	for i=0,4 do
-		local x=-176+i*88;local z=-270+(i%2)*8
-		add("CraterFloor"..i,x,1.04,z,56,.08,42,"Scorch","Ball",nil,"Ground")
-		for j=0,11 do
-			local a=j*math.pi/6
-			add("CraterRim"..i.."_"..j,x+math.cos(a)*28,1.7,z+math.sin(a)*21,9,2.5,7,"SandRock","Ball",j*30,"Rock")
+		local x=-275+i*13;local z=-285+(i%2)*10
+		add("CraterFloor"..i,x,1.04,z,25,.08,19,"Scorch","Ball",nil,"Ground")
+		for j=0,5 do
+			local a=j*math.pi/3
+			add("CraterRim"..i.."_"..j,x+math.cos(a)*12,1.7,z+math.sin(a)*9,9,2.5,7,"SandRock","Ball",j*30,"Rock")
 		end
 	end
 	local river: {Point}={{-18,-310},{0,-204},{18,-100},{0,0},{-18,100},{0,204},{18,310}}
@@ -123281,6 +123629,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 		if remote and (ok or now-session.lastReply&gt;=Config.ReplyInterval) then
 			session.lastReply=now; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,ready=if player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
+		if ok and player.Character then player.Character:SetAttribute("ForestRevealUntil",now+2) end
 		return ok,reason
 	end
 	if not allowed then return result(false,"RateLimited") end
@@ -123305,7 +123654,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if model:GetAttribute("ObitoPhase") and abilityId~="ObitoPhase" then return result(false,"Busy") end
 	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then
 		local selected=target :: Instance
-		if selected:IsA("Model") and (selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
+		if selected:IsA("Model") and (selected:GetAttribute("BrushHidden") and selected:GetAttribute("TeamId")~=model:GetAttribute("TeamId") or selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
 	end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
 	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)
@@ -124518,7 +124867,7 @@ function LifeService.Record(attacker: Model, victim: Model)
  LifeService.Register(victim)
  local life = lives[victim]; if not life then return end
  local player = Players:GetPlayerFromCharacter(attacker)
- if not player and (attacker:GetAttribute("NativeNarutoClone") == true or attacker:GetAttribute("NativeGamakichi")==true
+ if not player and ((victim:GetAttribute("NeutralCampId") and attacker:GetAttribute("EntityKind")=="Summon") or attacker:GetAttribute("NativeNarutoClone") == true or attacker:GetAttribute("NativeGamakichi")==true
   or attacker:HasTag("MadaraWoodClone") or attacker:HasTag("MadaraWoodDragon")) then
   local owner = attacker:GetAttribute("SummonOwner")
   if typeof(owner) == "number" then player = Players:GetPlayerByUserId(owner) end
@@ -124971,6 +125320,7 @@ local FountainZone = require(script.Parent.FountainZone)
 local Structures = require(script.Parent.StructureService)
 local TowerRewards = require(script.Parent.TowerRewardService)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Forest=require(Shared.Config.JungleConfig)
 local StructureRules=require(Shared.Game.StructureRules)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Rules = require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig), require(Shared.Config.ItemConfig).Items)
@@ -125028,6 +125378,13 @@ local function enemyTarget(attacker: Model, target: Model): boolean
 		and Structures.CanReceive(target)
 end
 function DamageService.CanDamage(attacker: Model, target: Model): boolean
+	if target:GetAttribute("BrushHidden") and not Teams.IsNeutral(attacker) then return false end
+	if Teams.IsNeutral(target) then
+		local root=attacker:FindFirstChild("HumanoidRootPart")
+		local home=target:GetAttribute("CampHome")
+		if attacker:GetAttribute("EntityKind")=="Minion" or attacker:GetAttribute("EntityKind")=="Tower"
+			or (root and root:IsA("BasePart") and typeof(home)=="Vector3" and (root.Position-home).Magnitude&gt;Forest.Leash) then return false end
+	end
 	return canReach(attacker,target) and enemyTarget(attacker,target)
 end
 function DamageService.CanArriveAtEnemy(attacker: Model,target: Model): boolean
@@ -125080,6 +125437,12 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 		humanoid=hp
 	end
  local now = workspace:GetServerTimeNow()
+ if kind=="Attack" and target:GetAttribute("EntityKind")=="Tower" and attacker:GetAttribute("EntityKind")=="Minion"
+    and (workspace:GetAttribute("Siege"..tostring(Teams.GetId(attacker))) or 0)&gt;now then amount*=1.25 end
+ if kind=="Attack" and attacker:GetAttribute("EntityKind")=="Hero" then
+  if Teams.IsNeutral(target) then amount*=1.25 end
+  if (attacker:GetAttribute("VitalityUntil") or 0)&gt;now and not target:GetAttribute("IsStructure") and target:GetAttribute("EntityKind")~="Tower" and target:GetAttribute("EntityKind")~="Base" then amount+=6 end
+ end
  local spark = kind == "Attack" and Equipment.empowered(attacker, target, now)
  if spark then amount *= 1.25 end
  if target:GetAttribute("EntityKind") == "WatchBell" then
@@ -125370,6 +125733,8 @@ local function effectiveSpeed(model: Model,speed: number): number
  if ((model:GetAttribute("BanshoRootUntil") or 0) :: number)&gt;Workspace:GetServerTimeNow() then return 0 end
  if ((model:GetAttribute("KakashiRootUntil") or 0) :: number)&gt;Workspace:GetServerTimeNow() then return 0 end
  local now=Workspace:GetServerTimeNow()
+ if (model:GetAttribute("WebUntil") or 0)&gt;now then speed*=.65 end
+ if (model:GetAttribute("EmberUntil") or 0)&gt;now then speed*=.9 end
  if ((model:GetAttribute("BellSlowUntil") or 0) :: number)&gt;now then speed *= .75 end
  if ((model:GetAttribute("MadaraPollenUntil") or 0) :: number)&gt;now then speed*=.5
  elseif ((model:GetAttribute("MadaraRootsUntil") or 0) :: number)&gt;now then speed*=.7 end
@@ -126720,128 +127085,492 @@ return Shop
 						<UniqueId name="UniqueId">40a14d68f398799f0b19ede5000004e6</UniqueId>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="266">
-					<Properties>
-						<Content name="LinkedSource"><null /></Content>
-						<ProtectedString name="Source">--!strict
-local KunaiSlow=require(script.Parent.KunaiSlow)
-local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local Config = require(Shared.Config.JungleConfig)
-local MapConfig = require(Shared.Config.MapConfig)
-local Rules = require(Shared.Game.JungleRules)
-local Factory = require(script.Parent.MinionFactory)
-local Fighters = require(script.Parent.FighterStateService)
-local Damage = require(script.Parent.DamageService)
-local Teams = require(script.Parent.TeamService)
-local Life = require(script.Parent.CombatLifeService)
-type Camp = { id: string, home: Vector3, logic: Rules.Camp, model: Model?, target: Model?, nextAttack: number, returnAt: number, deadAt: number }
-local Jungle = {}
-local camps: { Camp } = {}
-local container: Folder? = nil
-function Jungle.GetAll(): { Camp } return camps end
-local function remove(camp: Camp)
-	local model = camp.model; if not model then return end
-	Teams.RemoveNeutral(model); Fighters.Remove(model); Life.Remove(model); model:Destroy(); camp.model = nil
+				<Item class="ModuleScript" referent="RBXFAD4057D25227B2B5500B17B01D2AE20"><Properties><string name="Name">ForestControl</string><ProtectedString name="Source"><![CDATA[--!strict
+local Players=game:GetService("Players")
+local Shared=game:GetService("ReplicatedStorage").Shared
+local Plan=require(Shared.Game.MapSceneryPlan)
+local Config=require(Shared.Config.JungleConfig)
+local Origin=require(Shared.Config.MapConfig).Origin
+local Teams=require(script.Parent.TeamService)
+local Life=require(script.Parent.CombatLifeService)
+local Damage=require(script.Parent.DamageService)
+local Fighters=require(script.Parent.FighterStateService)
+local Field={}
+type Seal={part:BasePart,center:Vector3,team:string?,untilAt:number,claim:string?,since:number}
+local seals:{Seal}={}
+local slowed:{[Model]:number}={}
+local nextPulse=0
+local active=false
+local function restore(player:Player,h:number,m:number)
+	local model=player.Character
+	local hp=if model then model:FindFirstChildOfClass("Humanoid") else nil
+	if not hp or hp.Health<=0 then return end
+	hp.Health=math.min(hp.MaxHealth,hp.Health+hp.MaxHealth*h)
+	local session=require(script.Parent.NarutoAbilityService).Get(player)
+	if session and session.character==model then
+		local pool=session.pool
+		pool.mana=math.min(pool.maximum,pool.mana+pool.maximum*m)
+	end
 end
-local function spawn(camp: Camp, now: number)
-	local state = Teams.GetState(); if not state or state.phase ~= "InProgress" then return end
-	remove(camp)
-	local model = Factory.Create("Jungle", Config.TeamId, Color3.fromRGB(156, 121, 75), camp.home, Config.Stats)
-	model.Name = "ForestGuardian_" .. camp.id; model:SetAttribute("NeutralCampId", camp.id)
-	model:SetAttribute("RoundId", state.roundId)
-	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-	humanoid.DisplayName = "Лесной страж"
-	model.Parent = container; camp.model = model; camp.logic = Rules.new(); camp.target = nil; camp.nextAttack = now + 0.5; camp.returnAt = 0
-	Teams.RegisterNeutral(model); Fighters.GetOrCreate(model); Life.Register(model)
-	local root = model.PrimaryPart :: BasePart
-	if root:CanSetNetworkOwnership() then root:SetNetworkOwner(nil) end
+local function valid(model:Model?):boolean
+	return model~=nil and Damage.CanAct(model) and not model:GetAttribute("ObitoRealm") and not model:GetAttribute("ObitoPhase")
 end
-function Jungle.Stop()
-	for _, camp in camps do
-		camp.target = nil
-		if camp.model then
-			camp.model:SetAttribute("CombatDisabled", true)
-			local humanoid = camp.model:FindFirstChildOfClass("Humanoid")
-			if humanoid then humanoid:Move(Vector3.zero); humanoid.WalkSpeed = 0 end
+local function award(e:Life.Death)
+	local state=Teams.GetState()
+	if not active or not state or state.phase~="InProgress" or e.roundId~=state.roundId then return end
+	local actor=e.killer
+	local player=if actor and actor.userId then Players:GetPlayerByUserId(actor.userId) else nil
+	local model=if player then player.Character else nil
+	local now=workspace:GetServerTimeNow()
+	if not actor or not player or not model or not Teams.IsParticipant(player) or actor.teamId~=Teams.GetId(model) then return end
+	if e.kind=="Hero" and e.teamId~=actor.teamId then
+		for _,key in {"SpiritUntil","VitalityUntil"} do
+			local expiry=e.model:GetAttribute(key) or 0
+			if expiry>now then
+				model:SetAttribute(key,math.max(expiry,model:GetAttribute(key) or 0));e.model:SetAttribute(key,nil)
+			end
+		end
+	elseif Teams.IsNeutral(e.model) then
+		local kind=e.model:GetAttribute("ForestKind")
+		if kind=="Elder" or kind=="Beast" then
+			workspace:SetAttribute((if kind=="Elder" then "Renewal" else "Siege")..actor.teamId,now+Config.TeamDuration)
+		end
+		if not valid(model) or (model:GetPivot().Position-e.position).Magnitude>70 then return end
+		if kind=="Spirit" then model:SetAttribute("SpiritUntil",now+Config.SealDuration) end
+		if kind=="Golem" then model:SetAttribute("VitalityUntil",now+Config.SealDuration) end
+		local share=1/(e.model:GetAttribute("PackSize") or 1)
+		restore(player,.055*share,(if (model:GetAttribute("SpiritUntil") or 0)>now then .12 else .065)*share)
+	end
+end
+local function slow(model:Model,key:string,now:number,duration:number)
+	model:SetAttribute(key,now+duration)
+	slowed[model]=math.max(slowed[model] or 0,now+duration)
+	Fighters.RefreshWalkSpeed(model)
+end
+function Field.strike(kind:string,source:Model,target:Model,now:number)
+	if kind=="Spider" then slow(target,"WebUntil",now,1.2)
+	elseif kind=="Golem" or kind=="Beast" then
+		if (source:GetAttribute("SlamAt") or 0)<=now then
+			source:SetAttribute("SlamAt",now+6)
+			local f=Fighters.Get(target)
+			if f then Fighters.StunSpell(f,.45) end
+		end
+	elseif kind=="Viper" or kind=="Elder" then
+		local power=if kind=="Elder" then 11 else 2
+		task.delay(.65,function()
+			local hp=target:FindFirstChildOfClass("Humanoid")
+			if active and hp and source.Parent and target.Parent then Damage.Apply(source,hp,power,"Poison") end
+		end)
+	end
+end
+local function reveal(source:Model)
+	if source:GetAttribute("EntityKind")=="Hero" then
+		source:SetAttribute("ForestRevealUntil",workspace:GetServerTimeNow()+2)
+		source:SetAttribute("BrushHidden",nil)
+	end
+end
+function Field.start(arena:Folder)
+	active=true
+	local scenery=arena:FindFirstChild("ShinobiScenery")
+	for i,q in Plan.Seals do
+		local part=if scenery then scenery:FindFirstChild("Scroll"..i) else nil
+		if part and part:IsA("BasePart") then
+			table.insert(seals,{part=part,center=Origin+Vector3.new(q[1],4,q[2]),untilAt=0,since=0})
 		end
 	end
-end
-function Jungle.Start(arena: Folder)
-	if container then return end
-	local folder = Instance.new("Folder"); folder.Name = "JungleCamps"; folder.Parent = workspace; container = folder
-	local markers = Instance.new("Folder"); markers.Name = "Jungle"; markers.Parent = arena
-	for _, definition in Config.Camps do
-		local home = MapConfig.Origin + definition.Offset
-		local marker = Instance.new("Part"); marker.Name = definition.Id; marker.Anchored = true
-		marker.CanCollide = false; marker.CanQuery = false; marker.CanTouch = false
-		marker.Size = Vector3.new(15, 0.15, 15); marker.Position = home - Vector3.new(0, 2.9, 0)
-		marker.Color = Color3.fromRGB(93, 79, 54); marker.Material = Enum.Material.Ground; marker.Parent = markers
-		table.insert(camps, { id = definition.Id, home = home, logic = {mode="Dead",respawnAt=0}, model=nil, target=nil, nextAttack=0, returnAt=0, deadAt=0 })
-	end
-	Damage.Applied.Event:Connect(function(attacker: Model, target: Model)
-		for _, camp in camps do
-			if camp.model ~= target or camp.logic.mode == "Returning" or camp.logic.mode == "Dead" then continue end
-			local root = attacker:FindFirstChild("HumanoidRootPart")
-			if root and root:IsA("BasePart") and (root.Position-camp.home).Magnitude &lt;= Config.Leash then camp.target = attacker end
+	Life.Died.Event:Connect(award)
+	Damage.AttackAttempt.Event:Connect(reveal)
+	require(script.Parent.CombatService).AttackStarted.Event:Connect(function(fighter) reveal(fighter.character) end)
+	Damage.Applied.Event:Connect(function(source:Model,target:Model)
+		if not active then return end
+		local now=workspace:GetServerTimeNow()
+		reveal(source)
+		if target:GetAttribute("EntityKind")=="Hero" then
+			target:SetAttribute("ForestCombatUntil",now+4)
+			if (source:GetAttribute("VitalityUntil") or 0)>now then slow(target,"EmberUntil",now,1.4) end
 		end
 	end)
 end
-function Jungle.Update(now: number)
-	local state = Teams.GetState(); if not state or state.phase ~= "InProgress" then return end
-	for _, camp in camps do
-		local model = camp.model
-		if model and not model.Parent then remove(camp); Rules.die(camp.logic, now, Config.RespawnDelay); model = nil end
-		if model and model.Parent then
-			local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-			if humanoid.Health &lt;= 0 and camp.logic.mode ~= "Dead" then Rules.die(camp.logic, now, Config.RespawnDelay); camp.deadAt = now; camp.target = nil end
-			if camp.logic.mode == "Dead" and now - camp.deadAt &gt;= Config.CorpseLifetime then remove(camp); model = nil end
+function Field.stop()
+	active=false
+	for _,p in Players:GetPlayers() do
+		if p.Character then p.Character:SetAttribute("BrushHidden",nil);p.Character:SetAttribute("BrushIndex",nil) end
+	end
+	table.clear(slowed)
+end
+local function claim(s:Seal,team:string?,now:number)
+	if s.team and now>=s.untilAt then
+		s.team=nil;s.part.Color=Color3.fromRGB(118,217,210);s.part:SetAttribute("Owner",nil)
+	end
+	if not team or team==s.team then s.claim=nil;s.part:SetAttribute("Capture",nil);return end
+	if team~=s.claim then s.claim=team;s.since=now end
+	local ratio=math.min(1,(now-s.since)/Config.CaptureTime)
+	s.part:SetAttribute("Capture",math.round(100*ratio))
+	if ratio<1 then return end
+	s.team=team;s.untilAt=now+Config.ScrollDuration;s.claim=nil
+	s.part.Color=if team=="Blue" then Color3.fromRGB(64,161,255) else Color3.fromRGB(255,76,67)
+	s.part:SetAttribute("Owner",team);s.part:SetAttribute("Expires",s.untilAt)
+end
+function Field.update(now:number)
+	for model,at in slowed do
+		if now>=at or not model.Parent then
+			slowed[model]=nil
+			if model.Parent then Fighters.RefreshWalkSpeed(model) end
 		end
-		if camp.logic.mode == "Dead" then
-			if Rules.step(camp.logic, now, true, 0, false, 0, Config.Leash) == "Spawn" then spawn(camp, now) end
-			continue
+	end
+	local heroes:{[Model]:Vector3}={}
+	local bushes:{[Model]:number}={}
+	for _,p in Players:GetPlayers() do
+		local m=p.Character
+		if not m then continue end
+		if not valid(m) or not Teams.IsParticipant(p) then
+			m:SetAttribute("BrushHidden",nil);m:SetAttribute("BrushIndex",nil);continue
 		end
-		if not model or not model.Parent then remove(camp); Rules.die(camp.logic, now, Config.RespawnDelay); continue end
-		local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-		local root = model.PrimaryPart :: BasePart
-		local fighter = Fighters.Get(model)
-		if fighter and fighter.logic.mode ~= "Stunned" then Fighters.SetWalkSpeed(model,Config.Stats.WalkSpeed) end
-		local target = camp.target
-		if target and not Damage.CanDamage(model, target) then target = nil end
-		if not target and camp.logic.mode ~= "Returning" then
-			local nearest = Config.DetectionRange
-			for candidate, candidateFighter in Fighters.GetAll() do
-				if not Damage.CanDamage(model, candidate) then continue end
-				local distance = (candidateFighter.root.Position - root.Position).Magnitude
-				if distance &lt; nearest then nearest = distance; target = candidate end
+		local pos=m:GetPivot().Position
+		heroes[m]=pos
+		for i,q in Plan.Brush do
+			if (pos-Origin-Vector3.new(q[1],4,q[2])).Magnitude<=10 then bushes[m]=i;break end
+		end
+		m:SetAttribute("BrushIndex",bushes[m])
+	end
+	for _,s in seals do
+		local claimant:string?=nil
+		for m,pos in heroes do
+			if (pos-s.center).Magnitude>8 then continue end
+			local team=Teams.GetId(m)
+			if claimant and claimant~=team then claimant=nil;break end
+			claimant=team
+		end
+		claim(s,claimant,now)
+	end
+	for m,pos in heroes do
+		local team=Teams.GetId(m)
+		if not team then continue end
+		local hidden=bushes[m]~=nil and (m:GetAttribute("ForestRevealUntil") or 0)<now
+		if hidden then
+			for other,b in bushes do if b==bushes[m] and Teams.GetId(other)~=team then hidden=false;break end end
+		end
+		local watch=false
+		for i,s in seals do
+			if s.team and s.team~=team and (pos-s.center).Magnitude<=(if i==1 then 104 else 54) then hidden=false;watch=true end
+		end
+		m:SetAttribute("BrushHidden",if hidden then true else nil)
+		m:SetAttribute("RiverSight",if watch then true else nil)
+		if now<nextPulse then continue end
+		local player=Players:GetPlayerFromCharacter(m)
+		if not player then continue end
+		local h,mana=0,0
+		if (m:GetAttribute("VitalityUntil") or 0)>now and (m:GetAttribute("ForestCombatUntil") or 0)<now then h+=.008 end
+		if (workspace:GetAttribute("Renewal"..team) or 0)>now then h+=.009;mana+=.01 end
+		if seals[2] and seals[2].team==team then
+			h+=.0025;mana+=.004
+			if seals[1].team==team then h+=.003;mana+=.004 end
+		end
+		if h>0 or mana>0 then restore(player,h,mana) end
+	end
+	if now>=nextPulse then nextPulse=now+1 end
+end
+return Field
+]]></ProtectedString></Properties></Item>
+					<Item class="ModuleScript" referent="RBXC3DD38317A5EC50BF201427E91E75935"><Properties><string name="Name">ForestLandmarks</string><ProtectedString name="Source"><![CDATA[--!strict
+local shared=game:GetService("ReplicatedStorage").Shared
+local Trees=require(shared.ForestTrees)
+local plan=require(shared.Game.MapSceneryPlan)
+local origin=require(shared.Config.MapConfig).Origin+Vector3.yAxis
+local V=Vector3.new
+local rock,slate,moss,bark,red,water=0x555865,0x383943,0x598451,0x634537,0xAD4030,0x76D9D2
+local function build(root:Folder)
+	local function part(name:string,cf:CFrame,size:Vector3,color:number,material:Enum.Material,solid:boolean?,shape:Enum.PartType?)
+		local p=Instance.new("Part")
+		p.Name=name;p.Anchored=true;p.CanCollide=solid==true;p.CanTouch=false;p.CanQuery=p.CanCollide
+		p.Size=size;p.CFrame=cf+origin;p.Color=Color3.fromHex(string.format("%06x",color))
+		p.Material=material;p.Shape=shape or Enum.PartType.Block;p.CastShadow=solid==true;p.Parent=root
+		return p
+	end
+	local function stone(cf:CFrame,size:Vector3,c:number,solid:boolean?)
+		return part("Ridge",cf,size,c,Enum.Material.Slate,solid,Enum.PartType.Ball)
+	end
+	for _,sign in {1,-1} do
+		local function at(x:number,y:number,z:number)
+			return CFrame.new(x*sign,y,z*sign)*CFrame.Angles(0,if sign==1 then 0 else math.pi,0)
+		end
+		-- Raised pass with two walkable approaches on the outer edge. Flat boss floor.
+		local c=at(-109,0,-275)
+		for _,dir in {-1,1} do
+			local flank=c*CFrame.new(dir*41,0,0)
+			for j=0,4 do
+				local h=18+j%3*7
+				stone(flank*CFrame.new(dir*(j-2)*8,h*.28,-21-j%2*3),V(19,h,16),if j%2==0 then rock else slate,true)
+			end
+			-- Natural arch with clearance for players and ground summons.
+			part("Arch",flank*CFrame.new(0,16,-1),V(16,6,41),rock,Enum.Material.Rock,true)
+			stone(flank*CFrame.new(0,5,17),V(16,23,11),slate,true)
+			stone(flank*CFrame.new(0,18,-3),V(21,6,38),if sign==1 then moss else rock)
+		end
+		-- River-fed cascade and plunge pool behind each den.
+		stone(c*CFrame.new(0,9,-29),V(58,43,20),slate,true)
+		for j=-2,2 do
+			local fall=part("Falls",c*CFrame.new(j*3,12,-18+j%2)*CFrame.Angles(-.14,0,0),V(3.1,25+j%2,1.4),if j%2==0 then 0xB8EBEB else water,Enum.Material.Glass)
+			fall.Transparency=.28
+			stone(c*CFrame.new(j*4,.7,-15),V(7,2,5),0xD0F5EE)
+		end
+		part("Pool",c*CFrame.new(0,.15,-12),V(33,.3,16),0x488593,Enum.Material.Glass,false,Enum.PartType.Ball)
+		-- A climbable cedar terrace on the side trail, away from camp leashes and lanes.
+		local hill=at(-212,0,-144)
+		part("Terrace",hill*CFrame.new(0,4,0),V(31,8,28),rock,Enum.Material.Rock,true)
+		part("Turf",hill*CFrame.new(0,8,0),V(31,.3,28),if sign==1 then moss else slate,Enum.Material.Grass,true)
+		for _,dir in {-1,1} do
+			local ramp=hill*CFrame.new(0,3.12,dir*26)*CFrame.Angles(dir*math.atan(8/24),0,0)
+			part("Slope",ramp,V(29,1.8,25.5),rock,Enum.Material.Slate,true)
+			for j=-4,4 do
+				part("Step",ramp*CFrame.new(0,.93,j*2.7),V(15,.1,2.4),0x938068,Enum.Material.Slate)
+			end
+			stone(hill*CFrame.new(20*dir,2,0),V(14,13,33),rock,true)
+		end
+		-- Vermilion sanctuary gates frame the approach without narrowing its centre.
+		for _,x in {-8,8} do
+			part("Pillar",hill*CFrame.new(x,14,0),V(1.1,12,1.1),red,Enum.Material.Wood,true)
+			part("Shoe",hill*CFrame.new(x,9,0),V(1.6,2,1.6),slate,Enum.Material.Slate)
+		end
+		for i,y in {17,20,21} do
+			part("Lintel",hill*CFrame.new(0,y,0),V(18+3*i,1,1.7),if i==3 then slate else red,Enum.Material.Wood)
+		end
+		for i=1,5 do
+			local a=(i-3)*.32
+			part("Prayer",hill*CFrame.new(a*9,16+math.abs(a),0)*CFrame.Angles(0,0,a),V(.65,1.8,.12),0xF7E6BB,Enum.Material.Fabric)
+		end
+		-- Bamboo and dark mineral spires follow the banks, independently of collision.
+		for i=1,12 do
+			local x,z=-264+(i*23)%197,252+(i*13)%35
+			local h=10+i%8
+			for j=1,2 do
+				local stem=at(x+j*1.6,h*.5,z+j%2*2)*CFrame.Angles(.11*j,0,.13-j*.08)
+				part("Reed",stem,V(.64,h,.64),if sign==1 then 0x81934D else bark,Enum.Material.Wood)
+				part("Tuft",stem*CFrame.new(0,h*.46,0),V(5,4,5),if sign==1 then 0x486C42 else 0x683747,Enum.Material.Grass,false,Enum.PartType.Ball)
 			end
 		end
-		local targetRoot = if target then target:FindFirstChild("HumanoidRootPart") else nil
-		local valid = targetRoot ~= nil and targetRoot:IsA("BasePart")
-		local targetPosition = if valid then (targetRoot :: BasePart).Position else camp.home
-		local mode = Rules.step(camp.logic, now, true, (root.Position-camp.home).Magnitude, valid, (targetPosition-camp.home).Magnitude, Config.Leash)
-		model:SetAttribute("AIState", mode); model:SetAttribute("CombatDisabled", mode == "Returning")
-		if mode == "Returning" then
-			camp.target = nil
-			if camp.returnAt == 0 then camp.returnAt = now end
-			-- Bounded recovery when terrain/physics prevents reaching the camp.
-			if now - camp.returnAt &gt; 6 then model:PivotTo(CFrame.new(camp.home)) end
-			humanoid:MoveTo(camp.home)
+	end
+	-- Faceted sandstone ribs guide movement around the clearings. Test every
+	-- segment against the lane, trail and camp envelopes before adding collision.
+	for i,edge in {
+		{-245,-113,-153,-165},{-246,-31,-192,-44},{-144,-72,-101,-86},
+		{-53,-130,-16,-171},{-233,141,-223,170},{-158,57,-94,56},
+		{-123,167,-79,147},{-108,253,-158,248},{-258,-191,-282,-284},
+		{-242,187,-285,270},{-233,-247,-320,-197},{-224,247,-320,205}
+	} do
+		local a,b=V(edge[1],0,edge[2]),V(edge[3],0,edge[4])
+		local steps=math.ceil((a-b).Magnitude/9)
+		for j=0,steps do
+			local p=a:Lerp(b,j/steps)
+			local open=true
+			for _,route in plan.Routes do if plan.Distance(p.X,p.Z,route)<26 then open=false end end
+			for _,path in plan.Paths do if plan.Distance(p.X,p.Z,path)<16 then open=false end end
+			for _,camp in plan.Camps do if (p.X-camp[1])^2+(p.Z-camp[2])^2<32^2 then open=false end end
+			if not open then continue end
+			for _,dir in {-1,1} do
+				local h=9+(i*19+j*5)%9
+				local cf=CFrame.new(p*dir)*CFrame.Angles(0,math.rad(i*27+j*13),0)
+				part("Spur",cf*CFrame.new(0,h*.46,0),V(11,h,10),if dir==1 then 0x696759 else rock,Enum.Material.Slate,true)
+				part("Ledge",cf*CFrame.new(0,h*.96,0),V(11.5,1.4,10.6),if dir==1 then moss else slate,Enum.Material.Rock)
+			end
+		end
+	end
+	for i,q in plan.Brush do
+		local c=CFrame.new(q[1],0,q[2])
+		for j=0,10 do
+			local a=j*2.4;local r=math.sqrt(j)*2.45
+			local cf=c*CFrame.new(math.sin(a)*r,1.9,math.cos(a)*r)*CFrame.Angles(0,a,.28)
+			Trees.crown(root,"Brush",cf+origin,V(8,7+j%3,7),if j%3==0 then Color3.fromRGB(136,169,76) elseif q[1]<0 then Color3.fromRGB(61,106,55) else Color3.fromRGB(67,88,72))
+			local leaf=root:FindFirstChild("Brush") :: MeshPart
+			leaf.Name="Brush"..i.."_"..j
+			leaf:SetAttribute("Bush",i)
+		end
+	end
+	for i,q in plan.Seals do
+		local c=CFrame.new(q[1],.26,q[2])*CFrame.Angles(0,0,math.pi/2)
+		part("SealBase",c,V(.38,17,17),slate,Enum.Material.Slate,false,Enum.PartType.Cylinder)
+		part("Scroll"..i,c*CFrame.new(.22,0,0),V(.12,15,15),water,Enum.Material.Neon,false,Enum.PartType.Cylinder)
+		part("SealFace",c*CFrame.new(.32,0,0),V(.13,13,13),rock,Enum.Material.Slate,false,Enum.PartType.Cylinder)
+		for j=0,2 do
+			part("Tomoe",c*CFrame.Angles(j*2.094,0,0)*CFrame.new(.46,3,0),V(.16,3,1.6),water,Enum.Material.Neon,false,Enum.PartType.Cylinder)
+		end
+	end
+end
+return build
+]]></ProtectedString></Properties></Item>
+					<Item class="ModuleScript" referent="266">
+					<Properties>
+						<Content name="LinkedSource"><null /></Content>
+						<ProtectedString name="Source">--!strict
+local Shared=game:GetService("ReplicatedStorage").Shared
+local Config=require(Shared.Config.JungleConfig)
+local Origin=require(Shared.Config.MapConfig).Origin
+local Rules=require(Shared.Game.JungleRules)
+local Factory=require(script.Parent.MinionFactory)
+local Fighters=require(script.Parent.FighterStateService)
+local Damage=require(script.Parent.DamageService)
+local Teams=require(script.Parent.TeamService)
+local Life=require(script.Parent.CombatLifeService)
+local Targets=require(script.Parent.AbilityTargetService)
+local Field=require(script.Parent.ForestControl)
+type Member={model:Model,root:BasePart,hp:Humanoid,home:Vector3,damage:number,nextHit:number,deadAt:number?,speed:number}
+type Camp={id:string,kind:string,home:Vector3,logic:Rules.Camp,model:Model?,target:Model?,members:{Member},first:number,returnAt:number,marker:Part}
+local Jungle={}
+local camps:{Camp}={}
+local folder:Folder?=nil
+local running=false
+local profiles=Config.Profiles :: {[string]:typeof(Config.Profiles.Boar)}
+function Jungle.GetAll():{Camp} return camps end
+local function remove(m:Member)
+	Teams.RemoveNeutral(m.model); Fighters.Remove(m.model); Life.Remove(m.model);m.model:Destroy()
+end
+local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
+	local p=profiles[c.kind]
+	local boss=p.tier&gt;=4
+	local step=if boss then 0 else math.clamp(math.floor(elapsed/180),0,8)
+	c.logic=Rules.new();c.returnAt=0;c.target=nil;c.marker:SetAttribute("SpawnAt",nil)
+	for slot=1,p.count do
+		local small=slot&gt;1
+		local a=(slot-2)*math.pi*2/math.max(1,p.count-1)
+		local home=c.home+(if small then Vector3.new(math.cos(a)*5,0,math.sin(a)*5) else Vector3.zero)
+		local stats={MaxHealth=math.round(p.hp*(if small then .28 else 1)*(1+.32*step)),
+			Damage=math.round(p.damage*(if small then .43 else 1)*(1+.16*step)),
+			WalkSpeed=if c.kind=="Wolf" then 16 elseif boss then 10 else 12,
+			AttackCooldown=1.45,AttackRange=5.5,DetectionRange=14}
+		local model=Factory.Create("Jungle",Config.TeamId,Color3.fromRGB(116,89,62),home,stats)
+		model.Name=c.id.."_"..slot
+		model:SetAttribute("CampHome",c.home);model:SetAttribute("NeutralCampId",c.id);model:SetAttribute("RoundId",roundId)
+		model:SetAttribute("ForestKind",c.kind);model:SetAttribute("PackSlot",slot)
+		model:SetAttribute("PackSize",p.count);model:SetAttribute("CampTier",p.tier)
+		model:SetAttribute("AIState","Idle")
+		local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
+		hp.DisplayName=if small then "Детёныш" else p.name
+		model.Parent=folder
+		Teams.RegisterNeutral(model);Fighters.GetOrCreate(model);Life.Register(model)
+		local root=model.PrimaryPart :: BasePart
+		if root:CanSetNetworkOwnership() then root:SetNetworkOwner(nil) end
+		table.insert(c.members,{model=model,hp=hp,root=root,home=home,damage=stats.Damage,speed=stats.WalkSpeed,nextHit=now+.6})
+		if slot==1 then c.model=model end
+	end
+end
+function Jungle.Stop()
+	running=false
+	for _,c in camps do
+		c.target=nil
+		for _,m in c.members do
+			m.model:SetAttribute("CombatDisabled",true);m.hp:Move(Vector3.zero);m.hp.WalkSpeed=0
+		end
+	end
+	Field.stop()
+end
+function Jungle.Start(arena:Folder)
+	if folder then return end
+	local f=Instance.new("Folder");f.Name="JungleCamps";f.Parent=workspace;folder=f
+	local markers=Instance.new("Folder");markers.Name="Jungle";markers.Parent=arena
+	for _,def in Config.Camps do
+		local home=Origin+def.Offset
+		local marker=Instance.new("Part");marker.Name=def.Id;marker.Anchored=true
+		marker.CanCollide=false;marker.CanQuery=false;marker.CanTouch=false
+		local diameter=if def.First&gt;0 then 32 else 22
+		marker.Shape=Enum.PartType.Cylinder;marker.Size=Vector3.new(.12,diameter,diameter)
+		marker.CFrame=CFrame.new(home-Vector3.yAxis*2.79)*CFrame.Angles(0,0,math.pi/2)
+		marker.Color=if def.First&gt;0 then Color3.fromRGB(79,65,73) else Color3.fromRGB(115,91,59)
+		marker.Material=Enum.Material.Ground;marker:SetAttribute("Kind",def.Kind);marker.Parent=markers
+		table.insert(camps,{id=def.Id,kind=def.Kind,first=def.First,home=home,marker=marker,
+			logic={mode="Dead",respawnAt=0},members={},returnAt=0})
+	end
+	running=true
+	Field.start(arena)
+	Damage.Applied.Event:Connect(function(attacker:Model,target:Model)
+		if not running or not Teams.IsNeutral(target) then return end
+		local root=attacker:FindFirstChild("HumanoidRootPart")
+		for _,c in camps do
+			if c.id==target:GetAttribute("NeutralCampId") and c.logic.mode~="Returning" and root and root:IsA("BasePart")
+				and (root.Position-c.home).Magnitude&lt;=Config.Leash then c.target=attacker end
+		end
+	end)
+end
+local function acquire(c:Camp):Model?
+	local nearest=Config.DetectionRange
+	local found:Model?=nil
+	for model,fighter in Fighters.GetAll() do
+		local range=(fighter.root.Position-c.home).Magnitude
+		if range&lt;nearest and Damage.CanDamage(c.model :: Model,model) and Targets.Visible(c.model :: Model,model,c.home,fighter.root.Position) then
+			found=model;nearest=range
+		end
+	end
+	return found
+end
+local function updateCamp(c:Camp,now:number,elapsed:number,roundId:number)
+	if c.logic.mode=="Dead" then
+		if elapsed&gt;=c.first and now&gt;=c.logic.respawnAt then spawn(c,now,elapsed,roundId)
+		elseif c.logic.respawnAt==0 then c.logic.respawnAt=now-elapsed+c.first;c.marker:SetAttribute("SpawnAt",c.logic.respawnAt) end
+		return
+	end
+	local farthest=0
+	c.model=nil
+	for i=#c.members,1,-1 do
+		local m=c.members[i]
+		if not m.model.Parent or m.hp.Health&lt;=0 then
+			m.deadAt=m.deadAt or now
+			if now-(m.deadAt :: number)&gt;=Config.CorpseLifetime then remove(m);table.remove(c.members,i) end
 		else
-			camp.returnAt = 0; camp.target = target
-			if mode == "Idle" then humanoid.Health = humanoid.MaxHealth; humanoid:MoveTo(camp.home) end
-			if mode == "Chasing" and target and fighter and fighter.logic.mode ~= "Stunned" then
-				if (targetPosition-root.Position).Magnitude &gt; Config.AttackRange then humanoid:MoveTo(targetPosition)
-				else
-					humanoid:MoveTo(root.Position)
-					if now &gt;= camp.nextAttack then
-						camp.nextAttack = now + Config.Stats.AttackCooldown/KunaiSlow.multiplier(model,now)
-						local victim = target:FindFirstChildOfClass("Humanoid")
-						if victim then Damage.ApplyAttack(model, victim, Config.Stats.Damage) end
-					end
+			c.model=m.model;farthest=math.max(farthest,(m.root.Position-m.home).Magnitude)
+		end
+	end
+	if not c.model then
+		if #c.members==0 then
+			Rules.die(c.logic,now,(if c.first&gt;0 then Config.BossRespawn else Config.RespawnDelay)-Config.CorpseLifetime)
+			c.marker:SetAttribute("SpawnAt",c.logic.respawnAt)
+		end
+		return
+	end
+	local target=c.target
+	if target and not Damage.CanDamage(c.model,target) then target=nil end
+	if not target and c.logic.mode~="Returning" then target=acquire(c) end
+	local root=if target then target:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	local dest=if root then root.Position else c.home
+	local mode=Rules.step(c.logic,now,true,farthest,root~=nil,(dest-c.home).Magnitude,Config.Leash)
+	c.target=if mode=="Chasing" then target else nil
+	if mode=="Returning" then
+		if c.returnAt==0 then c.returnAt=now end
+	else c.returnAt=0 end
+	for _,m in c.members do
+		if m.deadAt then continue end
+		local model=m.model
+		if model:GetAttribute("AIState")~=mode then model:SetAttribute("AIState",mode);model:SetAttribute("CombatDisabled",mode=="Returning") end
+		if mode=="Returning" then
+			if now-c.returnAt&gt;5 then model:PivotTo(CFrame.new(m.home)) end
+			m.hp:MoveTo(m.home)
+		elseif mode=="Idle" then
+			if m.hp.Health&lt;m.hp.MaxHealth then m.hp.Health=m.hp.MaxHealth end
+			if (m.root.Position-m.home).Magnitude&gt;1.5 then m.hp:MoveTo(m.home) end
+		elseif target then
+			local fighter=Fighters.Get(model)
+			if not fighter or fighter.logic.mode=="Stunned" then continue end
+			local dist=(m.root.Position-dest).Magnitude
+			local reach=if c.first&gt;0 then 8 elseif c.kind=="Spider" then 10 else 5.5
+			Fighters.SetWalkSpeed(model,if c.kind=="Boar" and dist&gt;8 then 21 else m.speed)
+			if dist&gt;reach then m.hp:MoveTo(dest)
+			else
+				m.hp:MoveTo(m.root.Position)
+				local facing=(dest-m.root.Position)*Vector3.new(1,0,1)
+				if facing.Magnitude&gt;.1 and facing.Unit:Dot(m.root.CFrame.LookVector)&lt;.97 then m.root.CFrame=CFrame.lookAlong(m.root.Position,facing) end
+				if now&gt;=m.nextHit and Targets.Visible(model,target,m.root.Position,dest) then
+					m.nextHit=now+1.45
+					model:SetAttribute("StrikeAt",now)
+					local hp=target:FindFirstChildOfClass("Humanoid")
+					if hp and Damage.ApplyAttack(model,hp,m.damage)&gt;0 then Field.strike(c.kind,model,target,now) end
 				end
 			end
 		end
 	end
+end
+function Jungle.Update(now:number)
+	local state=Teams.GetState()
+	if not running or not state or state.phase~="InProgress" then return end
+	Field.update(now)
+	for _,c in camps do updateCamp(c,now,now-state.startedAt,state.roundId) end
 end
 return Jungle
 </ProtectedString>
@@ -127315,7 +128044,8 @@ function MapBuilder.Build(): Folder
 		local container=folder(paths,name)
 		for i=1,#route-1 do
 			local a,b=route[i],route[i+1];local delta=b-a
-			local road=part(container,"Path"..i,Vector3.new(18,.08,delta.Magnitude+18),(a+b)/2-Vector3.new(0,2.88,0),Color3.fromRGB(109,107,77))
+			local width=if string.match(name,"^Cedar") or string.match(name,"^Reeds") or string.match(name,"^Ford") or string.match(name,"^Return") then 17 else 11
+			local road=part(container,"Path"..i,Vector3.new(width,.08,delta.Magnitude+width),(a+b)/2-Vector3.new(0,2.88,0),Color3.fromRGB(109,107,77))
 			road.CFrame=CFrame.lookAt(road.Position,road.Position+delta);road.Material=Enum.Material.Ground
 			road.CanCollide=false;road.CanQuery=false
 		end
@@ -127425,7 +128155,7 @@ local function plant(parent: Folder, piece: Plan.Piece, style: string)
 	trunk.Transparency, trunk.CastShadow = 1, false
 	trunk.Parent = tree
 	tree.PrimaryPart = trunk
-	ForestTrees.draw(tree,style,foot,piece.treeHeight :: number,if piece.solid then 13 else nil,piece.palette=="Ash",(piece.yaw%31)/31)
+	ForestTrees.draw(tree,style,foot,piece.treeHeight :: number,if piece.solid then 22 else nil,piece.palette=="Ash",(piece.yaw%31)/31)
 	tree.Parent = parent
 end
 function MapScenery.FellTrees(center: Vector3, radius: number, square: boolean)
@@ -127502,11 +128232,12 @@ function MapScenery.Ensure(map: Folder)
 		text.BackgroundTransparency=.15;text.BorderSizePixel=0;text.Text=label;text.TextColor3=color
 		text.Font=Enum.Font.GothamBold;text.TextSize=16;text.TextWrapped=true;text.Parent=gui
 	end
-	sign("WarFrontSign",Vector3.new(-45,5,-238),"ВЫЖЖЕННОЕ ПОЛЕ",Color3.fromRGB(230,204,150))
+	sign("WarFrontSign",Vector3.new(-45,5,-238),"ЛОГОВО ЗМЕЯ",Color3.fromRGB(230,204,150))
 	for _,side in {-1,1} do
 		sign("TopSign"..side,Vector3.new(side*320,5,-52),"ВЕРХНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))
 		sign("BottomSign"..side,Vector3.new(side*320,5,52),"НИЖНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))
 	end
+	require(script.Parent.ForestLandmarks)(root)
 	local count=0
 	for _,item in root:GetDescendants() do if item:IsA("BasePart") then count+=1 end end
 	assert(count&lt;=Plan.PartBudget,"Forest exceeds the scenery part budget")
@@ -127517,7 +128248,7 @@ function MapScenery.Ensure(map: Folder)
 	lighting.ClockTime=14.5;lighting.Brightness=2.5
 	lighting.Ambient=Color3.fromRGB(140,143,137);lighting.OutdoorAmbient=Color3.fromRGB(164,168,155)
 	lighting.ExposureCompensation=.25
-	lighting.FogColor=Color3.fromRGB(184,201,199);lighting.FogStart=650;lighting.FogEnd=1800
+	lighting.FogColor=Color3.fromRGB(184,201,199);lighting.FogStart=155;lighting.FogEnd=610
 end
 return MapScenery
 </ProtectedString>
@@ -128574,7 +129305,10 @@ function Factory.Create(kind: string, teamId: string, color: Color3, position: V
 	humanoid.WalkSpeed = stats.WalkSpeed; humanoid.BreakJointsOnDeath = false; humanoid.DisplayName = teamId .. " " .. kind
 	humanoid.HealthDisplayDistance = 45; humanoid.NameDisplayDistance = 30; humanoid.Parent = model
 	model.PrimaryPart = root
-	Appearance.Apply(model, kind, teamId)
+	if kind=="Jungle" then
+		for _,item in model:GetChildren() do if item:IsA("BasePart") then item.Transparency=1 end end
+		humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+	else Appearance.Apply(model, kind, teamId) end
 	return model
 end
 return Factory
@@ -128689,6 +129423,7 @@ return Spawner
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source">--!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
 local Definitions = require(Shared.Abilities.NagatoDefinitions)
 local Units = require(Shared.Abilities.WorldUnits)
@@ -128840,9 +129575,9 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 	local reason=Paths.check(context)
 	if reason then return false,reason end
 	pool.pool.mana-=cost;pool.nextPublish=0
-	source:SetAttribute("Ready_"..cooldownKey,if noCooldown then now else now+spell.cd)
+	source:SetAttribute("Ready_"..cooldownKey,if noCooldown then now else now+forestCooldown(source,now,spell.cd))
 	if id=="RinneRebirth" then
-		player:SetAttribute("NarakaRound",source:GetAttribute("RoundId"));player:SetAttribute("NarakaRebirthReady",if noCooldown then 0 else now+spell.cd)
+		player:SetAttribute("NarakaRound",source:GetAttribute("RoundId"));player:SetAttribute("NarakaRebirthReady",if noCooldown then 0 else now+forestCooldown(source,now,spell.cd))
 	end
 	local gravityLock=if id=="ShinraTensei" or id=="BanshoTenin" then 5 elseif id=="StrongShinra" then 33.6 elseif id=="GreatShinra" then 200.4 else 0
 	if gravityLock&gt;0 and not noCooldown then
@@ -129293,6 +130028,7 @@ return Appearance
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source">--!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 -- Application layer for source-derived base melee variants. Domain modules own timers/rules;
 -- Roblox services own entities, input admission, resource transactions and world effects.
 local Players = game:GetService("Players")
@@ -129363,7 +130099,7 @@ local function values(player: Player): Resource.Values
 	local stats=Stats.Get(player)
 	local result=rules.values(stats.Level, if typeof(bonus) == "number" and bonus == bonus and math.abs(bonus) &lt; math.huge then bonus else 0)
 	result.intelligence=stats.Intelligence
-	result.regen=stats.ManaRegen
+	result.regen=stats.ManaRegen*(if character and (character:GetAttribute("SpiritUntil") or 0)&gt;workspace:GetServerTimeNow() then 1.25 else 1)
 	result.maxMana=stats.MaxMana
  result.strength=stats.Strength;result.rawStrength=stats.RawStrength;result.agility=stats.Agility;result.rawAgility=stats.RawAgility
 	return result
@@ -129623,6 +130359,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         local profile=Progression.Get(player)
         local sage,reason,debit=Sage.request(session.sage,now,requestId,if profile then profile.Learned.SageMode or 0 else 0,Stats.Get(player).Level,session.pool.mana,meditationCast or session.meditationMode)
         if not sage then return false,reason end
+        session.sage.cooldownAt=now+forestCooldown(model,now,session.sage.cooldownAt-now)
         assert(Resource.spend(session.pool,debit))
         selfStun(session,fighter,now,sage.readyAt-now)
         publish(player,session,now); return true,"Accepted"
@@ -129632,6 +130369,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         local previousCast,previousReady=session.gama.active,session.gama.cooldownAt
         local cast,reason,debit=GamaDomain.request(session.gama,now,requestId,if profile then profile.Learned.Gamakichi or 0 else 0,session.pool.mana)
         if not cast then return false,reason end
+        session.gama.cooldownAt=now+forestCooldown(model,now,session.gama.cooldownAt-now)
         if not Gama.Spawn(player,model,session.gama,cast,session.commands) then
             session.gama.active=previousCast;session.gama.cooldownAt=previousReady
             return false,"NoSpace"
@@ -129643,6 +130381,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
 		if targetValue ~= nil then return false, "Malformed" end
 		local cast, reason, debit = Q.request(session.q, now, requestId, session.pool.mana, true)
 		if not cast then return false, reason end
+		session.q.cooldownAt=now+forestCooldown(model,now,session.q.cooldownAt-now)
 		cast.kcmCastId=Kcm.RasenganGrant(player)
 		cast.sagePrepared=session.sageTechniquesReady and meditationForm(player)=="Ordinary"
 		Variants.cancel(session.variants)
@@ -129661,7 +130400,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
   if now&lt;session.clones.cooldownAt then return false,"Cooldown" end
   if session.pool.mana&lt;200 then return false,"Mana" end
   if not Sleep.Apply(model,victim,now) then return false,"Target" end
-  session.clones.lastRequest=requestId;session.clones.cooldownAt=now+plan.cooldown
+  session.clones.lastRequest=requestId;session.clones.cooldownAt=now+forestCooldown(model,now,plan.cooldown)
   Resource.spend(session.pool,200);publish(player,session,now);return true,"Accepted"
 	elseif id == "ShadowClones" then
         local profile=Progression.Get(player)
@@ -129682,7 +130421,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         plan.count=resourcePlan.count
         local extra=resourcePlan.extraManaDrain
         if session.pool.mana&lt;plan.manaCost then return false,"Mana" end
-		local burst, reason = W.begin(session.clones, now, requestId, plan.count, plan.cooldown)
+		local burst, reason = W.begin(session.clones, now, requestId, plan.count, forestCooldown(model,now,plan.cooldown))
 		if not burst then return false, reason end
 		assert(Resource.spend(session.pool, plan.manaCost+extra), "W debit must commit without yielding")
 		Service.Visual:Fire({kind="HeroCastAudio", character=model, clip=if extra&gt;0 then "MassShadowClones" else "ShadowClones"})
@@ -131967,6 +132706,8 @@ local Life = require(script.Parent.CombatLifeService)
 local Teams = require(script.Parent.TeamService)
 local Progression = require(script.Parent.HeroProgressionService)
 local Economy = require(script.Parent.EconomyService)
+local JungleRules=require(Shared.Game.JungleRules)
+local Minions=require(Shared.Config.MinionConfig)
 local Reward = {}
 local started = false
 local nextPassive = 0
@@ -131993,6 +132734,16 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
    inRange = root ~= nil and root:IsA("BasePart") and (root.Position - event.position).Magnitude &lt;= Config.XPRange })
  end
  local minion = (Config.MinionRewards :: { [string]: Rules.Reward })[event.minionType]
+ if Teams.IsNeutral(event.model) then
+  local gold,xp=0,0
+  for _,kind in Minions.waveAt(workspace:GetServerTimeNow()-state.startedAt) do
+   local bounty=(Config.MinionRewards :: {[string]:Rules.Reward})[kind]
+   gold+=bounty.Gold;xp+=bounty.XP
+  end
+  minion=JungleRules.reward(event.model:GetAttribute("CampTier") or 1,gold,xp,event.model:GetAttribute("PackSlot") or 1,event.model:GetAttribute("PackSize") or 1)
+  -- Lane proximity never pays a second copy of camp XP.
+  for _,sample in samples do sample.inRange=sample.inRange and event.killer~=nil and event.killer.userId==sample.userId end
+ end
  local plan = Rules.plan(event, samples, minion, Config.HeroReward, Config.AssistReward, true)
  local killer = event.killer
  if event.kind == "Hero" and killer and killer.teamId ~= event.teamId then
@@ -132150,6 +132901,7 @@ return S
 					<Properties>
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source">--!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Barrier=require(script.Parent.KyuinBarrier)
 -- Server-owned casts. Imported assets contain visual data only, never executable code.
 local Players=game:GetService("Players")
@@ -132362,7 +133114,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  if id=="CompleteSusanoo" then cost+=pool.pool.maximum*.25 end
  if pool.pool.mana&lt;cost then return false,"Недостаточно чакры" end
  pool.pool.mana-=cost;pool.nextPublish=0
- if not secondAmeno then s.ready[key]=now+(if noCD then 0 else D.cooldown(id,rank)) end
+ if not secondAmeno then s.ready[key]=now+(if noCD then 0 else forestCooldown(s.model,now,D.cooldown(id,rank))) end
  local stats=Stats.Get(player);local agi,level,strength=stats.Agility,stats.Level,stats.Strength
  local radius=Units.toStuds(d.radius)
  if id=="SusanooEnd" then form(s,0,0)
@@ -132398,7 +133150,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  elseif id=="KirinPrepare" then
   s.kirinAt=now+FireRules.KirinPreparation;s.kirinUntil=s.kirinAt+FireRules.KirinWindow
   s.kirinDamage=100+30*level+3*strength;s.boosts=0;s.pendingUntil=s.kirinAt
-  s.ready[D.cooldownKey("SasukeFireball")]=math.max(s.ready[D.cooldownKey("SasukeFireball")] or 0,now+(if noCD then 0 else D.cooldown("SasukeFireball",rank)))
+  s.ready[D.cooldownKey("SasukeFireball")]=math.max(s.ready[D.cooldownKey("SasukeFireball")] or 0,now+(if noCD then 0 else forestCooldown(s.model,now,D.cooldown("SasukeFireball",rank))))
   s.technique={id=id,readyAt=s.kirinAt,life=s.model:GetAttribute("LifeId"),round=s.model:GetAttribute("RoundId")}
   -- Preparation blocks attacks through pendingUntil, but preserves locomotion.
   emit(s,"KirinPrepare",r.Position,4,FireRules.KirinPreparation)
@@ -135056,7 +135808,11 @@ function Paths.cast(c:any):boolean
 			while c.alive() and now()-token&lt;c.spell.duration and c.source:GetAttribute("RainTigerAt")==token do
 				local sensed=false
 				c.nearby(center,c.radius,function(model:Model)
-					if model:GetAttribute("EntityKind")=="Hero" and c.enemy(c.source,model) then sensed=true end
+					if model:GetAttribute("EntityKind")=="Hero" and Teams.IsEnemy(c.source,model) and model:GetAttribute("ObitoRealm")==c.source:GetAttribute("ObitoRealm") then
+						model:SetAttribute("ForestRevealUntil",now()+1)
+						model:SetAttribute("BrushHidden",nil)
+						if c.enemy(c.source,model) then sensed=true end
+					end
 				end)
 				if sensed then c.source:SetAttribute("RainSensedAt",now()) end
 				task.wait(.65)
@@ -141668,6 +142424,7 @@ return Cast
           <Properties>
             <string name="Name">KakashiAbilityService</string>
             <string name="Source">--!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
 local D = require(Shared.Abilities.KakashiDefinitions)
 local Units = require(Shared.Abilities.WorldUnits)
@@ -142015,7 +142772,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	tracked[source]=true
 	session.pool.mana-=mana;session.nextPublish=0
 	local cd=if id=="KakashiNinken" then 65-5*rank else spell.cd
-	local ready=if noCD then now else now+cd
+	local ready=if noCD then now else now+forestCooldown(source,now,cd)
 	source:SetAttribute("Ready_"..id,ready)
 	if id=="KakashiSharingan" or id=="KakashiMangekyo" then source:SetAttribute("Ready_KakashiSharingan",ready);source:SetAttribute("Ready_KakashiMangekyo",ready) end
 	if spell.line=="KakashiPack" then
@@ -143010,6 +143767,7 @@ return table.freeze({describe=describe})
           <Properties>
             <string name="Name">ObitoAbilityService</string>
             <string name="Source">--!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared=game.ReplicatedStorage.Shared
 local Structures=require(Shared.Game.StructureRules)
 local D=require(Shared.Abilities.ObitoDefinitions)
@@ -143399,7 +144157,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	end
 	pool.pool.mana-=cost;pool.nextPublish=0
 	local cd=if id=="ObitoPhase" and not phased then .4 else spell.cd
-	source:SetAttribute(key,if noCD then now else now+cd)
+	source:SetAttribute(key,if noCD then now else now+forestCooldown(source,now,cd))
 	local stats=Stats.Get(player)
 	local agility,strength=stats.Agility,stats.Strength
 	local delta=(point-origin)*Vector3.new(1,0,1)
@@ -143453,7 +144211,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		pose(source,"CastKamui",now,.2)
 		local facing=s.entry.LookVector
 		leave(s,CFrame.lookAlong(destination,facing))
-		source:SetAttribute("Ready_ObitoDimension",if noCD then now else now+spell.cd)
+		source:SetAttribute("Ready_ObitoDimension",if noCD then now else now+forestCooldown(source,now,spell.cd))
 		if victim and Damage.CanDamage(source,victim) then
 			source:SetAttribute("ObitoChannelUntil",clock()+.5)
 			Field.root(source,.5,true)
@@ -152568,6 +153326,7 @@ return Phase
           <Properties>
             <string name="Name">MadaraAbilityService</string>
             <string name="Source">--!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.MadaraDefinitions)
@@ -152800,7 +153559,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	end
 	spend(cost)
 	local cd=if id=="GunbaiGuard" then 110-10*rank else spell.cd
-	model:SetAttribute(key,if noCD then now else now+cd)
+	model:SetAttribute(key,if noCD then now else now+forestCooldown(model,now,cd))
 	model:SetAttribute("MadaraClip",if spell.line=="MadaraFan" then "Guard" elseif spell.line=="MadaraFire" then "Fire" elseif spell.line=="MadaraWood" then "Wood" else "Eye")
 	model:SetAttribute("MadaraClipAt",now)
 	if form&gt;=2 and (id=="SwordWaves" or id=="SwordCleave") then

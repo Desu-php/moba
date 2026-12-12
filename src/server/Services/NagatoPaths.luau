@@ -163,7 +163,11 @@ function Paths.cast(c:any):boolean
 			while c.alive() and now()-token<c.spell.duration and c.source:GetAttribute("RainTigerAt")==token do
 				local sensed=false
 				c.nearby(center,c.radius,function(model:Model)
-					if model:GetAttribute("EntityKind")=="Hero" and c.enemy(c.source,model) then sensed=true end
+					if model:GetAttribute("EntityKind")=="Hero" and Teams.IsEnemy(c.source,model) and model:GetAttribute("ObitoRealm")==c.source:GetAttribute("ObitoRealm") then
+						model:SetAttribute("ForestRevealUntil",now()+1)
+						model:SetAttribute("BrushHidden",nil)
+						if c.enemy(c.source,model) then sensed=true end
+					end
 				end)
 				if sensed then c.source:SetAttribute("RainSensedAt",now()) end
 				task.wait(.65)

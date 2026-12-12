@@ -1,4 +1,5 @@
 --!strict
+local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
 local D = require(Shared.Abilities.KakashiDefinitions)
 local Units = require(Shared.Abilities.WorldUnits)
@@ -346,7 +347,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	tracked[source]=true
 	session.pool.mana-=mana;session.nextPublish=0
 	local cd=if id=="KakashiNinken" then 65-5*rank else spell.cd
-	local ready=if noCD then now else now+cd
+	local ready=if noCD then now else now+forestCooldown(source,now,cd)
 	source:SetAttribute("Ready_"..id,ready)
 	if id=="KakashiSharingan" or id=="KakashiMangekyo" then source:SetAttribute("Ready_KakashiSharingan",ready);source:SetAttribute("Ready_KakashiMangekyo",ready) end
 	if spell.line=="KakashiPack" then
