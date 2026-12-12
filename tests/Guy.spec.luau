@@ -58,3 +58,33 @@ end
 Learning.apply(learned,"Guy",1)
 assert(learned.GuyGate==0 and learned.GuyTaijutsu==1)
 print("PASS Guy: 30 levels, 8 gates, 12 actions, 3 strikes, 732 pose samples")
+
+-- Contacts use the same clock as GuyAbilityService. Preserve the pause, release and recovery.
+local function sample(id:string,t:number,step:number?,state:string?)
+ local attributes={GuyCast=id,GuyCastAt=10,GuyBusyUntil=10+D.Spells[id].duration,GuySteps=step,CombatState=state}
+ local model={GetAttribute=function(_,name) return attributes[name] end}
+ local pose={}
+ local cast=Motion.pose(model :: any,10+t,pose,"Idle")
+ return pose,cast
+end
+local kick=sample("GuySenpu",.42)
+assert(kick.RightHip[1]>math.rad(100) and math.abs(kick.RightKnee[1])<math.rad(12))
+local first=sample("GuySekizo",.22,1)
+local second=sample("GuySekizo",.22,2)
+local last=sample("GuySekizo",.22,5)
+assert(first.RightShoulder[1]>first.LeftShoulder[1] and second.RightShoulder[1]<second.LeftShoulder[1])
+assert(last.Root[6]<first.Root[6])
+local coil=sample("GuyNight",1.87)
+local strike=sample("GuyNight",2.39)
+assert(coil.Root[4]<-.9 and strike.Root[4]>.5 and strike.RightKnee[1]>math.rad(-10))
+local _,stunned=sample("GuyNight",.6,1,"Stunned")
+local _,done=sample("GuyAsa",1.81)
+assert(not stunned and not done)
+for _,id in {"GuyOmote","GuyUra","GuyAsa"} do
+ assert(Motion.arc(id,0)==0 and Motion.arc(id,1)==0 and Motion.arc(id,.5)>3)
+end
+for i=1,25 do
+ local hit=sample("GuyAsa",i*.06)
+ assert((hit.RightShoulder[1]>hit.LeftShoulder[1])==(i%2==0))
+end
+print("PASS Guy: airborne arcs, alternating barrage and Sekizo, contact frames, stun and recovery")

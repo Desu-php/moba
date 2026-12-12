@@ -1,95 +1,221 @@
 --!nonstrict
-local Tween=game:GetService("TweenService")
-local Debris=game:GetService("Debris")
+local Tween = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Motion = require(script.Parent.GuyMotion)
+local Beasts = require(script.Parent.GuyBeasts)
+local v,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
+local white=Color3.fromHex("FFF9DC")
+local flame=Color3.fromHex("FF6018")
+local gold=Color3.fromHex("FFCD51")
 local Effects={}
-local v=Vector3.new
-local function flash(cf,size,goal,final,color,duration,shape)
- local part=Instance.new("Part")
- part.Name="GuyFX";part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
- part.CastShadow=false;part.Material=Enum.Material.Neon;part.Color=color
- part.Transparency=.27;part.Shape=shape or Enum.PartType.Ball
- part.Size=size;part.CFrame=cf;part.Parent=workspace
- Tween:Create(part,TweenInfo.new(duration,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{CFrame=goal,Size=final,Transparency=1}):Play()
- Debris:AddItem(part,duration+.04)
+
+local function part(frame,size,color)
+	local p=Instance.new("Part")
+	p.Name="GuyFX"; p.Anchored=true; p.CanCollide=false; p.CanTouch=false; p.CanQuery=false
+	p.CastShadow=false; p.Material=Enum.Material.Neon; p.Color=color
+	local mesh=Instance.new("SpecialMesh")
+	mesh.MeshType=Enum.MeshType.Sphere; mesh.Parent=p
+	p.Size=size; p.CFrame=frame; p.Parent=workspace
+	return p
 end
-local function burst(p,c,n)
- for i=1,12 do
-  local frame=CFrame.new(p)*CFrame.Angles(0,i*math.pi/6,0)
-  flash(frame,v(.4,.32,1),frame*CFrame.new(0,.8,-n),v(.04,.08,n*.75),c,.36)
- end
+local function fade(p,duration,goal)
+	Tween:Create(p,TweenInfo.new(duration,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),goal):Play()
+	Debris:AddItem(p,duration+.04)
 end
-local function beast(a,b,dragon,c)
- local direction=b-a
- if direction.Magnitude<.01 then return end
- local frame=CFrame.lookAt(a,b)
- local duration=if dragon then .4 else .61
- local model=Instance.new("Model");model.Name=if dragon then "CrimsonDragon" else "AirTiger"
- local function piece(name,size,offset,color,rotation)
-  local part=Instance.new("Part");part.Name=name
-  part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.CastShadow=false
-  part.Material=Enum.Material.Neon;part.Size=size;part.Color=color;part.Transparency=if name=="Eye" then 0 else .27
-  part.Shape=Enum.PartType.Ball;part.CFrame=frame*CFrame.new(offset)*(rotation or CFrame.identity)
-  part.Parent=model
- end
- local white=Color3.fromHex("FFF4C9")
- piece("Brow",v(5.6,4.5,5),v(0,0,0),c)
- piece("Jaw",v(3.6,1.1,3.2),v(0,-2,-1.6),c)
- piece("Snout",v(3.8,1.6,3.5),v(0,-.51,-2),white)
- for _,s in {-1,1} do
-  piece("Eye",v(1.15,.39,.42),v(1.24*s,.58,-2.1),Color3.fromHex("37203C"),CFrame.Angles(0,-s*.33,s*.39))
-  piece("Fang",v(.4,1.45,.45),v(s*1.16,-1.36,-2.7),white)
-  piece("Ear",if dragon then v(.8,4,.7) else v(1.48,1.68,1),v(1.86*s,2,0),white,CFrame.Angles(.53,0,-.48*s))
-  for i=1,3 do piece("Mane",v(.73,.63,5),v(s*(2.3-.27*i),1.9-i,1.6+i*.5),c,CFrame.Angles(.23,s*.32,0)) end
- end
- model.WorldPivot=frame;model.Parent=workspace
- Debris:AddItem(model,duration+.25)
- local started=os.clock()
- local last=-1
- while model.Parent do
-  local t=math.clamp((os.clock()-started)/duration,0,1)
-  local p=a:Lerp(b,t)+Vector3.yAxis*(math.sin(t*math.pi)*2)
-  local cf=CFrame.new(p)*frame.Rotation
-  model:PivotTo(cf)
-  if t-last>.045 then
-   last=t
-   flash(cf,v(4,4,7),cf*CFrame.new(0,1,1),v(.6,.6,4),c,.3)
-  end
-  if t>=1 then break end
-  game:GetService("RunService").Heartbeat:Wait()
- end
- model:Destroy();burst(b,c,if dragon then 26 else 31)
+local function flash(frame,size,goal,final,color,duration,opacity)
+	local p=part(frame,size,color)
+	p.Transparency=opacity or .27
+	fade(p,duration,{CFrame=goal,Size=final,Transparency=1})
+end
+
+-- Four tangent Bezier arcs use a single invisible anchor. The middle stays transparent.
+local function ring(frame,from,to,width,color,duration)
+	local anchor=part(frame,v(.1,.1,.1),color)
+	anchor.Transparency=1
+	local attachments={}
+	for i=1,4 do
+		local a=Instance.new("Attachment")
+		a.CFrame=rot(0,i*math.pi*.5,0)*cf(0,0,from)
+		a.Parent=anchor
+		attachments[i]=a
+		fade(a,duration,{Position=a.Position*(to/from)})
+	end
+	for i=1,4 do
+		local beam=Instance.new("Beam")
+		beam.Attachment0=attachments[i]; beam.Attachment1=attachments[i%4+1]
+		beam.Width0=width; beam.Width1=width; beam.FaceCamera=true; beam.Segments=10
+		beam.CurveSize0=.5523*from; beam.CurveSize1=.5523*from
+		beam.Color=ColorSequence.new(color); beam.LightEmission=.8
+		beam.Transparency=NumberSequence.new(.16); beam.Parent=anchor
+		fade(beam,duration,{Width0=0,Width1=0,CurveSize0=.5523*to,CurveSize1=.5523*to})
+	end
+	Debris:AddItem(anchor,duration+.05)
+end
+local function trail(limb,color,width,duration,life)
+	if not limb then return end
+	local t=Instance.new("Trail")
+	for _,s in {-1,1} do
+		local a=Instance.new("Attachment")
+		a.Position=v(0,width*.5*s,0); a.Parent=limb
+		if s==1 then t.Attachment0=a else t.Attachment1=a end
+		Debris:AddItem(a,duration+life+.06)
+	end
+	t.Name="GuyTrail"; t.Color=ColorSequence.new(white,color)
+	t.LightEmission=.84; t.FaceCamera=true; t.Lifetime=life
+	t.Transparency=NumberSequence.new(.04,1); t.WidthScale=NumberSequence.new(1,0)
+	t.MinLength=.03; t.Parent=limb
+	task.delay(duration,function() t.Enabled=false end)
+	Debris:AddItem(t,duration+life+.04)
+end
+local function burst(pos,color,radius,count)
+	for i=1,count do
+		local f=cf(pos)*rot(0,i*math.pi*2/count,0)*rot(.09+.41*(i%3),0,0)
+		local len=radius*(.68+.16*(i%3))
+		flash(f,v(.42,.32,1),f*cf(0,0,-len),v(.04,.06,len*.72),if i%3==1 then white else color,.32)
+	end
+end
+local function smoke(pos,color,radius)
+	local a=part(cf(pos),v(.1,.1,.1),color)
+	a.Transparency=1
+	local puff=Instance.new("ParticleEmitter")
+	puff.Texture="rbxasset://textures/particles/smoke_main.dds"; puff.Rate=0
+	puff.Lifetime=NumberRange.new(.29,.59); puff.Speed=NumberRange.new(radius,2.7*radius)
+	puff.SpreadAngle=Vector2.new(82,82); puff.Drag=3; puff.Rotation=NumberRange.new(-180,180)
+	puff.Color=ColorSequence.new(white,color); puff.LightEmission=.25
+	puff.Size=NumberSequence.new(radius*.38,radius*1.08)
+	puff.Transparency=NumberSequence.new(.41,1); puff.Parent=a; puff:Emit(13)
+	Debris:AddItem(a,.68)
+end
+local function hands(m,c,seconds)
+	for _,side in {"LeftHand","RightHand"} do trail(m:FindFirstChild(side),c,.85,seconds,.14) end
+end
+local function impact(msg,c)
+	local p=msg.point
+	local big=msg.cast=="GuyTiger" or msg.cast=="GuyNight"
+	local radius=if big then 31.25 elseif msg.cast=="GuySenpu" then 12.5 elseif msg.cast=="GuySekizo" then 10 else 8
+	local floor=cf(p-v(0,2.34,0))
+	ring(floor,.8,radius,if big then 2.3 else .92,c,if big then .54 else .34)
+	burst(p,c,radius*.66,if big then 15 else 8)
+	if msg.cast~="GuySekizo" or msg.step==5 then smoke(floor.Position,c,if big then 8 else 4) end
+	if big or msg.step==5 and msg.cast=="GuySekizo" then
+		ring(cf(p)*rot(1.21,0,.4),1,radius*.51,1.42,white,.38)
+		flash(cf(p),v(3,3,3),cf(p),v(19,19,19),c,.27,.48)
+	end
 end
 function Effects.play(msg)
- local m,id,a,b=msg.character,msg.id,msg.origin,msg.point
- local cam=workspace.CurrentCamera
- if not m or not m.Parent or not cam or math.min((cam.CFrame.Position-a).Magnitude,(cam.CFrame.Position-b).Magnitude)>210 then return end
- local color=Color3.fromHex(if msg.gate==8 then "FF3B24" elseif msg.gate==7 then "91EBFF" else "92FFC0")
- local root=m:FindFirstChild("HumanoidRootPart")
- if not root then return end
- if id=="GuyTiger" then task.delay(.44,beast,a,b,false,color)
- elseif id=="Dragon" then task.spawn(beast,a,b,true,color)
- elseif id=="GuyNight" or id=="GuyGate" then
-  local length=if id=="GuyNight" then 2 else .55
-  for i=1,14 do
-   local cf=CFrame.new(a)*CFrame.Angles(0,i*math.pi/7,0)*CFrame.new(0,-2,-2.7)
-   flash(cf,v(.48,1,.5),cf*CFrame.new(0,5,1),v(.09,12,.16),color,length)
-  end
-  burst(a,color,if msg.gate==6 then 25 else 8)
- elseif id=="GuyAsa" then
-  for i=1,25 do
-   task.delay(i*.06,function()
-    if not root.Parent or m:GetAttribute("GuyCast")~=id then return end
-    local cf=root.CFrame*CFrame.new((if i%2==0 then 1 else -1),.6,0)*CFrame.Angles(math.sin(i)*.32,math.cos(i*4)*.53,0)
-    flash(cf,v(.7,.7,2),cf*CFrame.new(0,0,-12),v(.18,.18,6),Color3.fromHex(if i%2==0 then "FF641C" else "FFCA46"),.25)
-   end)
-  end
- elseif id=="GuySekizo" and (b-a).Magnitude>.01 then
-  local cf=CFrame.lookAt(a,b)
-  flash(cf,v(.6,.6,1),cf*CFrame.new(0,0,-(b-a).Magnitude*.6),v(6,6,(b-a).Magnitude),Color3.new(1,1,1),.32)
-  task.delay(.2,burst,b,color,10)
- elseif id=="GuyJump" or id=="GuySenpu" then
-  burst(a,color,5)
- elseif id=="Impact" or id=="GuyNingame" then burst(b,Color3.fromHex("FFE6BF"),12)
- end
+	local m,id,a,b=msg.character,msg.id,msg.origin,msg.point
+	local cam=workspace.CurrentCamera
+	if not m or not m.Parent or not cam or math.min((cam.CFrame.Position-a).Magnitude,(cam.CFrame.Position-b).Magnitude)>210 then return end
+	local root=m:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local c=Color3.fromHex(if msg.gate==8 then "FF3B24" elseif msg.gate==7 then "76DFFF" else "6BFFB4")
+	local function at(offset,fn)
+		local deadline=msg.at+offset
+		local function play()
+			if not root.Parent or not m.Parent or m:GetAttribute("CombatState")=="Stunned" or m:GetAttribute("SoulHeld") then return end
+			local serial=m:GetAttribute("GuyCastAt")
+			if serial and serial>msg.start+.001 or serial==msg.start and not m:GetAttribute("GuyCast") then return end
+			if workspace:GetServerTimeNow()-deadline<.2 then fn() end
+		end
+		local delay=deadline-workspace:GetServerTimeNow()
+		if delay>0 then task.delay(delay,play) else play() end
+	end
+	if id=="Impact" then impact(msg,c); return end
+	if id=="Dragon" then Beasts.launch(msg); return end
+	if (id=="Launch" or id=="GuyAsa") and msg.target then
+		Motion.link(m,msg.target,msg.cast,msg.at,msg.at+msg.duration,b.Y)
+	end
+	if id=="GuyTiger" then
+		hands(m,c,.52)
+		at(.19,function() ring(root.CFrame*cf(0,.6,-2)*rot(math.pi/2,0,0),4,.34,.6,c,.24) end)
+		at(.44,function()
+			Beasts.launch(msg)
+			ring(root.CFrame*cf(0,.6,-3)*rot(math.pi/2,0,0),.5,7,1,white,.27)
+		end)
+	elseif id=="GuyNight" or id=="GuyGate" then
+		local night=id=="GuyNight"
+		local power=if night then 3 elseif msg.gate>=6 then 2 else 1
+		hands(m,c,.46)
+		for i=1,power do
+			at(if night then (i-1)*.65 else .18+.065*(i-1),function()
+				local floor=root.CFrame*cf(0,-2.48,0)
+				ring(floor,if night then 8 else 1,if night then .7 elseif msg.gate==6 then 25 else 6*power,.95,c,if night then .56 else .36)
+				for j=1,8 do
+					local f=floor*rot(0,j*math.pi/4+i,0)*cf(0,0,-2.44)
+					flash(f,v(.44,1,.5),f*cf(0,5+i,1),v(.04,10+2*i,.12),c,.46)
+				end
+			end)
+		end
+		if night then
+			at(1.25,function() Beasts.launch(msg) end)
+			at(1.93,function()
+				trail(m:FindFirstChild("RightFoot"),gold,1.44,.56,.27)
+				trail(m:FindFirstChild("UpperTorso"),c,2.92,.53,.33)
+				burst(root.Position,c,9,10)
+			end)
+		end
+	elseif id=="GuyAsa" then
+		hands(m,flame,1.54)
+		-- Alternating fists fan out from the moving hands, with a hot core and ember tail.
+		for i=1,25 do
+			at(i*.06,function()
+				local side=if i%2==0 then 1 else -1
+				local hand=m:FindFirstChild(if side==1 then "RightHand" else "LeftHand")
+				if not hand or not msg.target or not msg.target.Parent then return end
+				local pos=hand.Position
+				local angle=math.pi*((i-1)%9)/8
+				local f=cf(pos)*root.CFrame.Rotation*rot(.06+math.sin(angle)*.77,math.cos(angle)*1.19,0)
+				flash(f,v(1.12,1.12,2),f*cf(0,0,-10.5),v(.46,.46,8),flame,.42)
+				flash(f,v(.58,.58,1.6),f*cf(0,0,-9.4),v(.22,.22,6.2),gold,.31)
+				if i%5==0 then burst(msg.target:GetPivot().Position+v(0,Motion.arc(id,i*.06/1.65),0),gold,3,5) end
+			end)
+		end
+	elseif id=="GuySekizo" and (b-a).Magnitude>.05 then
+		local right=msg.step%2==1
+		trail(m:FindFirstChild(if right then "RightHand" else "LeftHand"),white,1.4,.33,.17)
+		at(.155,function()
+			local endPos=if msg.target and msg.target.Parent then msg.target:GetPivot().Position else b
+			local f=cf(a)*CFrame.lookAt(a,b).Rotation
+			local len=(endPos-a).Magnitude
+			local w=if msg.step==5 then 6.6 else 3.6
+			flash(f,v(.7,.7,1),f*cf(0,0,-len*.5),v(w,w,len),white,.22,.42)
+			for i=1,3 do
+				ring(f*cf(0,0,-len*i/4)*rot(math.pi/2,0,0),.32,w*i*.38,.54,white,.19+.04*i)
+			end
+		end)
+	elseif id=="GuyJump" or id=="GuySenpu" then
+		local kick=id=="GuySenpu"
+		trail(m:FindFirstChild("RightFoot"),c,if kick then 1.28 else .67,.47,.22)
+		trail(m:FindFirstChild(if kick then "RightLowerLeg" else "LeftFoot"),white,.46,.44,.13)
+		ring(cf(a-v(0,2,0)),.5,5,.47,c,.25)
+		at(if kick then .25 else .3,function()
+			if kick then ring(root.CFrame*rot(-.36,0,.28),1,5.9,.77,white,.22)
+			else smoke(root.Position-v(0,2,0),c,3) end
+		end)
+	elseif id=="GuyNingame" then
+		at(.43,function()
+			local f=root.CFrame*cf(0,-2.53,-3)
+			ring(f,.3,5,.84,white,.36)
+			smoke(f.Position,white,6)
+		end)
+	elseif id=="GuyNunchaku" then
+		trail(m:FindFirstChild("Swing",true) or m:FindFirstChild("RightHand"),gold,.56,.36,.11)
+	elseif id=="GuyOmote" or id=="GuyUra" then
+		trail(m:FindFirstChild("RightFoot"),white,.84,.49,.16)
+	elseif id=="Launch" then
+		local ura=msg.cast=="GuyUra"
+		hands(m,if ura then gold else white,msg.duration)
+		burst(b,c,4,6)
+		for i=1,5 do
+			local u=if ura then .3+.1*i else .44+.08*i
+			at(msg.duration*u,function()
+				local target=msg.target
+				if not target or not target.Parent then return end
+				local pos=target:GetPivot().Position+v(0,Motion.arc(msg.cast,u),0)
+				if ura then burst(pos,gold,3.6,5)
+				else ring(cf(pos)*rot(.31*i,0,.45),2.6,1.16,.42,white,.26) end
+			end)
+		end
+	end
 end
 return Effects

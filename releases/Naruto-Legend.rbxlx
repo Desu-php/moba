@@ -7557,98 +7557,224 @@ return M
 						</Properties>
 					</Item>
 					<Item class="ModuleScript" referent="RBX350C182F61790C791D99B0BE5521FB92"><Properties><string name="Name">GuyEffects</string><ProtectedString name="Source"><![CDATA[--!nonstrict
-local Tween=game:GetService("TweenService")
-local Debris=game:GetService("Debris")
+local Tween = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Motion = require(script.Parent.GuyMotion)
+local Beasts = require(script.Parent.GuyBeasts)
+local v,cf,rot=Vector3.new,CFrame.new,CFrame.Angles
+local white=Color3.fromHex("FFF9DC")
+local flame=Color3.fromHex("FF6018")
+local gold=Color3.fromHex("FFCD51")
 local Effects={}
-local v=Vector3.new
-local function flash(cf,size,goal,final,color,duration,shape)
- local part=Instance.new("Part")
- part.Name="GuyFX";part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
- part.CastShadow=false;part.Material=Enum.Material.Neon;part.Color=color
- part.Transparency=.27;part.Shape=shape or Enum.PartType.Ball
- part.Size=size;part.CFrame=cf;part.Parent=workspace
- Tween:Create(part,TweenInfo.new(duration,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{CFrame=goal,Size=final,Transparency=1}):Play()
- Debris:AddItem(part,duration+.04)
+
+local function part(frame,size,color)
+	local p=Instance.new("Part")
+	p.Name="GuyFX"; p.Anchored=true; p.CanCollide=false; p.CanTouch=false; p.CanQuery=false
+	p.CastShadow=false; p.Material=Enum.Material.Neon; p.Color=color
+	local mesh=Instance.new("SpecialMesh")
+	mesh.MeshType=Enum.MeshType.Sphere; mesh.Parent=p
+	p.Size=size; p.CFrame=frame; p.Parent=workspace
+	return p
 end
-local function burst(p,c,n)
- for i=1,12 do
-  local frame=CFrame.new(p)*CFrame.Angles(0,i*math.pi/6,0)
-  flash(frame,v(.4,.32,1),frame*CFrame.new(0,.8,-n),v(.04,.08,n*.75),c,.36)
- end
+local function fade(p,duration,goal)
+	Tween:Create(p,TweenInfo.new(duration,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),goal):Play()
+	Debris:AddItem(p,duration+.04)
 end
-local function beast(a,b,dragon,c)
- local direction=b-a
- if direction.Magnitude<.01 then return end
- local frame=CFrame.lookAt(a,b)
- local duration=if dragon then .4 else .61
- local model=Instance.new("Model");model.Name=if dragon then "CrimsonDragon" else "AirTiger"
- local function piece(name,size,offset,color,rotation)
-  local part=Instance.new("Part");part.Name=name
-  part.Anchored=true;part.CanCollide=false;part.CanQuery=false;part.CanTouch=false;part.CastShadow=false
-  part.Material=Enum.Material.Neon;part.Size=size;part.Color=color;part.Transparency=if name=="Eye" then 0 else .27
-  part.Shape=Enum.PartType.Ball;part.CFrame=frame*CFrame.new(offset)*(rotation or CFrame.identity)
-  part.Parent=model
- end
- local white=Color3.fromHex("FFF4C9")
- piece("Brow",v(5.6,4.5,5),v(0,0,0),c)
- piece("Jaw",v(3.6,1.1,3.2),v(0,-2,-1.6),c)
- piece("Snout",v(3.8,1.6,3.5),v(0,-.51,-2),white)
- for _,s in {-1,1} do
-  piece("Eye",v(1.15,.39,.42),v(1.24*s,.58,-2.1),Color3.fromHex("37203C"),CFrame.Angles(0,-s*.33,s*.39))
-  piece("Fang",v(.4,1.45,.45),v(s*1.16,-1.36,-2.7),white)
-  piece("Ear",if dragon then v(.8,4,.7) else v(1.48,1.68,1),v(1.86*s,2,0),white,CFrame.Angles(.53,0,-.48*s))
-  for i=1,3 do piece("Mane",v(.73,.63,5),v(s*(2.3-.27*i),1.9-i,1.6+i*.5),c,CFrame.Angles(.23,s*.32,0)) end
- end
- model.WorldPivot=frame;model.Parent=workspace
- Debris:AddItem(model,duration+.25)
- local started=os.clock()
- local last=-1
- while model.Parent do
-  local t=math.clamp((os.clock()-started)/duration,0,1)
-  local p=a:Lerp(b,t)+Vector3.yAxis*(math.sin(t*math.pi)*2)
-  local cf=CFrame.new(p)*frame.Rotation
-  model:PivotTo(cf)
-  if t-last>.045 then
-   last=t
-   flash(cf,v(4,4,7),cf*CFrame.new(0,1,1),v(.6,.6,4),c,.3)
-  end
-  if t>=1 then break end
-  game:GetService("RunService").Heartbeat:Wait()
- end
- model:Destroy();burst(b,c,if dragon then 26 else 31)
+local function flash(frame,size,goal,final,color,duration,opacity)
+	local p=part(frame,size,color)
+	p.Transparency=opacity or .27
+	fade(p,duration,{CFrame=goal,Size=final,Transparency=1})
+end
+
+-- Four tangent Bezier arcs use a single invisible anchor. The middle stays transparent.
+local function ring(frame,from,to,width,color,duration)
+	local anchor=part(frame,v(.1,.1,.1),color)
+	anchor.Transparency=1
+	local attachments={}
+	for i=1,4 do
+		local a=Instance.new("Attachment")
+		a.CFrame=rot(0,i*math.pi*.5,0)*cf(0,0,from)
+		a.Parent=anchor
+		attachments[i]=a
+		fade(a,duration,{Position=a.Position*(to/from)})
+	end
+	for i=1,4 do
+		local beam=Instance.new("Beam")
+		beam.Attachment0=attachments[i]; beam.Attachment1=attachments[i%4+1]
+		beam.Width0=width; beam.Width1=width; beam.FaceCamera=true; beam.Segments=10
+		beam.CurveSize0=.5523*from; beam.CurveSize1=.5523*from
+		beam.Color=ColorSequence.new(color); beam.LightEmission=.8
+		beam.Transparency=NumberSequence.new(.16); beam.Parent=anchor
+		fade(beam,duration,{Width0=0,Width1=0,CurveSize0=.5523*to,CurveSize1=.5523*to})
+	end
+	Debris:AddItem(anchor,duration+.05)
+end
+local function trail(limb,color,width,duration,life)
+	if not limb then return end
+	local t=Instance.new("Trail")
+	for _,s in {-1,1} do
+		local a=Instance.new("Attachment")
+		a.Position=v(0,width*.5*s,0); a.Parent=limb
+		if s==1 then t.Attachment0=a else t.Attachment1=a end
+		Debris:AddItem(a,duration+life+.06)
+	end
+	t.Name="GuyTrail"; t.Color=ColorSequence.new(white,color)
+	t.LightEmission=.84; t.FaceCamera=true; t.Lifetime=life
+	t.Transparency=NumberSequence.new(.04,1); t.WidthScale=NumberSequence.new(1,0)
+	t.MinLength=.03; t.Parent=limb
+	task.delay(duration,function() t.Enabled=false end)
+	Debris:AddItem(t,duration+life+.04)
+end
+local function burst(pos,color,radius,count)
+	for i=1,count do
+		local f=cf(pos)*rot(0,i*math.pi*2/count,0)*rot(.09+.41*(i%3),0,0)
+		local len=radius*(.68+.16*(i%3))
+		flash(f,v(.42,.32,1),f*cf(0,0,-len),v(.04,.06,len*.72),if i%3==1 then white else color,.32)
+	end
+end
+local function smoke(pos,color,radius)
+	local a=part(cf(pos),v(.1,.1,.1),color)
+	a.Transparency=1
+	local puff=Instance.new("ParticleEmitter")
+	puff.Texture="rbxasset://textures/particles/smoke_main.dds"; puff.Rate=0
+	puff.Lifetime=NumberRange.new(.29,.59); puff.Speed=NumberRange.new(radius,2.7*radius)
+	puff.SpreadAngle=Vector2.new(82,82); puff.Drag=3; puff.Rotation=NumberRange.new(-180,180)
+	puff.Color=ColorSequence.new(white,color); puff.LightEmission=.25
+	puff.Size=NumberSequence.new(radius*.38,radius*1.08)
+	puff.Transparency=NumberSequence.new(.41,1); puff.Parent=a; puff:Emit(13)
+	Debris:AddItem(a,.68)
+end
+local function hands(m,c,seconds)
+	for _,side in {"LeftHand","RightHand"} do trail(m:FindFirstChild(side),c,.85,seconds,.14) end
+end
+local function impact(msg,c)
+	local p=msg.point
+	local big=msg.cast=="GuyTiger" or msg.cast=="GuyNight"
+	local radius=if big then 31.25 elseif msg.cast=="GuySenpu" then 12.5 elseif msg.cast=="GuySekizo" then 10 else 8
+	local floor=cf(p-v(0,2.34,0))
+	ring(floor,.8,radius,if big then 2.3 else .92,c,if big then .54 else .34)
+	burst(p,c,radius*.66,if big then 15 else 8)
+	if msg.cast~="GuySekizo" or msg.step==5 then smoke(floor.Position,c,if big then 8 else 4) end
+	if big or msg.step==5 and msg.cast=="GuySekizo" then
+		ring(cf(p)*rot(1.21,0,.4),1,radius*.51,1.42,white,.38)
+		flash(cf(p),v(3,3,3),cf(p),v(19,19,19),c,.27,.48)
+	end
 end
 function Effects.play(msg)
- local m,id,a,b=msg.character,msg.id,msg.origin,msg.point
- local cam=workspace.CurrentCamera
- if not m or not m.Parent or not cam or math.min((cam.CFrame.Position-a).Magnitude,(cam.CFrame.Position-b).Magnitude)>210 then return end
- local color=Color3.fromHex(if msg.gate==8 then "FF3B24" elseif msg.gate==7 then "91EBFF" else "92FFC0")
- local root=m:FindFirstChild("HumanoidRootPart")
- if not root then return end
- if id=="GuyTiger" then task.delay(.44,beast,a,b,false,color)
- elseif id=="Dragon" then task.spawn(beast,a,b,true,color)
- elseif id=="GuyNight" or id=="GuyGate" then
-  local length=if id=="GuyNight" then 2 else .55
-  for i=1,14 do
-   local cf=CFrame.new(a)*CFrame.Angles(0,i*math.pi/7,0)*CFrame.new(0,-2,-2.7)
-   flash(cf,v(.48,1,.5),cf*CFrame.new(0,5,1),v(.09,12,.16),color,length)
-  end
-  burst(a,color,if msg.gate==6 then 25 else 8)
- elseif id=="GuyAsa" then
-  for i=1,25 do
-   task.delay(i*.06,function()
-    if not root.Parent or m:GetAttribute("GuyCast")~=id then return end
-    local cf=root.CFrame*CFrame.new((if i%2==0 then 1 else -1),.6,0)*CFrame.Angles(math.sin(i)*.32,math.cos(i*4)*.53,0)
-    flash(cf,v(.7,.7,2),cf*CFrame.new(0,0,-12),v(.18,.18,6),Color3.fromHex(if i%2==0 then "FF641C" else "FFCA46"),.25)
-   end)
-  end
- elseif id=="GuySekizo" and (b-a).Magnitude>.01 then
-  local cf=CFrame.lookAt(a,b)
-  flash(cf,v(.6,.6,1),cf*CFrame.new(0,0,-(b-a).Magnitude*.6),v(6,6,(b-a).Magnitude),Color3.new(1,1,1),.32)
-  task.delay(.2,burst,b,color,10)
- elseif id=="GuyJump" or id=="GuySenpu" then
-  burst(a,color,5)
- elseif id=="Impact" or id=="GuyNingame" then burst(b,Color3.fromHex("FFE6BF"),12)
- end
+	local m,id,a,b=msg.character,msg.id,msg.origin,msg.point
+	local cam=workspace.CurrentCamera
+	if not m or not m.Parent or not cam or math.min((cam.CFrame.Position-a).Magnitude,(cam.CFrame.Position-b).Magnitude)>210 then return end
+	local root=m:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local c=Color3.fromHex(if msg.gate==8 then "FF3B24" elseif msg.gate==7 then "76DFFF" else "6BFFB4")
+	local function at(offset,fn)
+		local deadline=msg.at+offset
+		local function play()
+			if not root.Parent or not m.Parent or m:GetAttribute("CombatState")=="Stunned" or m:GetAttribute("SoulHeld") then return end
+			local serial=m:GetAttribute("GuyCastAt")
+			if serial and serial>msg.start+.001 or serial==msg.start and not m:GetAttribute("GuyCast") then return end
+			if workspace:GetServerTimeNow()-deadline<.2 then fn() end
+		end
+		local delay=deadline-workspace:GetServerTimeNow()
+		if delay>0 then task.delay(delay,play) else play() end
+	end
+	if id=="Impact" then impact(msg,c); return end
+	if id=="Dragon" then Beasts.launch(msg); return end
+	if (id=="Launch" or id=="GuyAsa") and msg.target then
+		Motion.link(m,msg.target,msg.cast,msg.at,msg.at+msg.duration,b.Y)
+	end
+	if id=="GuyTiger" then
+		hands(m,c,.52)
+		at(.19,function() ring(root.CFrame*cf(0,.6,-2)*rot(math.pi/2,0,0),4,.34,.6,c,.24) end)
+		at(.44,function()
+			Beasts.launch(msg)
+			ring(root.CFrame*cf(0,.6,-3)*rot(math.pi/2,0,0),.5,7,1,white,.27)
+		end)
+	elseif id=="GuyNight" or id=="GuyGate" then
+		local night=id=="GuyNight"
+		local power=if night then 3 elseif msg.gate>=6 then 2 else 1
+		hands(m,c,.46)
+		for i=1,power do
+			at(if night then (i-1)*.65 else .18+.065*(i-1),function()
+				local floor=root.CFrame*cf(0,-2.48,0)
+				ring(floor,if night then 8 else 1,if night then .7 elseif msg.gate==6 then 25 else 6*power,.95,c,if night then .56 else .36)
+				for j=1,8 do
+					local f=floor*rot(0,j*math.pi/4+i,0)*cf(0,0,-2.44)
+					flash(f,v(.44,1,.5),f*cf(0,5+i,1),v(.04,10+2*i,.12),c,.46)
+				end
+			end)
+		end
+		if night then
+			at(1.25,function() Beasts.launch(msg) end)
+			at(1.93,function()
+				trail(m:FindFirstChild("RightFoot"),gold,1.44,.56,.27)
+				trail(m:FindFirstChild("UpperTorso"),c,2.92,.53,.33)
+				burst(root.Position,c,9,10)
+			end)
+		end
+	elseif id=="GuyAsa" then
+		hands(m,flame,1.54)
+		-- Alternating fists fan out from the moving hands, with a hot core and ember tail.
+		for i=1,25 do
+			at(i*.06,function()
+				local side=if i%2==0 then 1 else -1
+				local hand=m:FindFirstChild(if side==1 then "RightHand" else "LeftHand")
+				if not hand or not msg.target or not msg.target.Parent then return end
+				local pos=hand.Position
+				local angle=math.pi*((i-1)%9)/8
+				local f=cf(pos)*root.CFrame.Rotation*rot(.06+math.sin(angle)*.77,math.cos(angle)*1.19,0)
+				flash(f,v(1.12,1.12,2),f*cf(0,0,-10.5),v(.46,.46,8),flame,.42)
+				flash(f,v(.58,.58,1.6),f*cf(0,0,-9.4),v(.22,.22,6.2),gold,.31)
+				if i%5==0 then burst(msg.target:GetPivot().Position+v(0,Motion.arc(id,i*.06/1.65),0),gold,3,5) end
+			end)
+		end
+	elseif id=="GuySekizo" and (b-a).Magnitude>.05 then
+		local right=msg.step%2==1
+		trail(m:FindFirstChild(if right then "RightHand" else "LeftHand"),white,1.4,.33,.17)
+		at(.155,function()
+			local endPos=if msg.target and msg.target.Parent then msg.target:GetPivot().Position else b
+			local f=cf(a)*CFrame.lookAt(a,b).Rotation
+			local len=(endPos-a).Magnitude
+			local w=if msg.step==5 then 6.6 else 3.6
+			flash(f,v(.7,.7,1),f*cf(0,0,-len*.5),v(w,w,len),white,.22,.42)
+			for i=1,3 do
+				ring(f*cf(0,0,-len*i/4)*rot(math.pi/2,0,0),.32,w*i*.38,.54,white,.19+.04*i)
+			end
+		end)
+	elseif id=="GuyJump" or id=="GuySenpu" then
+		local kick=id=="GuySenpu"
+		trail(m:FindFirstChild("RightFoot"),c,if kick then 1.28 else .67,.47,.22)
+		trail(m:FindFirstChild(if kick then "RightLowerLeg" else "LeftFoot"),white,.46,.44,.13)
+		ring(cf(a-v(0,2,0)),.5,5,.47,c,.25)
+		at(if kick then .25 else .3,function()
+			if kick then ring(root.CFrame*rot(-.36,0,.28),1,5.9,.77,white,.22)
+			else smoke(root.Position-v(0,2,0),c,3) end
+		end)
+	elseif id=="GuyNingame" then
+		at(.43,function()
+			local f=root.CFrame*cf(0,-2.53,-3)
+			ring(f,.3,5,.84,white,.36)
+			smoke(f.Position,white,6)
+		end)
+	elseif id=="GuyNunchaku" then
+		trail(m:FindFirstChild("Swing",true) or m:FindFirstChild("RightHand"),gold,.56,.36,.11)
+	elseif id=="GuyOmote" or id=="GuyUra" then
+		trail(m:FindFirstChild("RightFoot"),white,.84,.49,.16)
+	elseif id=="Launch" then
+		local ura=msg.cast=="GuyUra"
+		hands(m,if ura then gold else white,msg.duration)
+		burst(b,c,4,6)
+		for i=1,5 do
+			local u=if ura then .3+.1*i else .44+.08*i
+			at(msg.duration*u,function()
+				local target=msg.target
+				if not target or not target.Parent then return end
+				local pos=target:GetPivot().Position+v(0,Motion.arc(msg.cast,u),0)
+				if ura then burst(pos,gold,3.6,5)
+				else ring(cf(pos)*rot(.31*i,0,.45),2.6,1.16,.42,white,.26) end
+			end)
+		end
+	end
 end
 return Effects
 ]]></ProtectedString></Properties></Item>
@@ -7712,74 +7838,353 @@ end
 return {draw=draw}
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBXCDB9F5BF386204365E063083E5CB5533"><Properties><string name="Name">GuyMotion</string><ProtectedString name="Source"><![CDATA[--!strict
--- Overlay the shared locomotion and melee clips on every observing client.
-local Motion={}
+-- Times are seconds on the server cast clock. Root translations are visual only.
+local Motion = {}
+type Pose = {[string]: {number}}
+local sin, pi = math.sin, math.pi
 local function r(x:number,y:number?,z:number?):{number}
- return {math.rad(x),math.rad(y or 0),math.rad(z or 0)}
+	return {math.rad(x), math.rad(y or 0), math.rad(z or 0)}
 end
-function Motion.pose(model:Model,now:number,p:{[string]:{number}},key:string)
- local start=(model:GetAttribute("GuyCastAt") or 0) :: number
- local finish=(model:GetAttribute("GuyBusyUntil") or 0) :: number
- if now>=finish or model:GetAttribute("CombatState")=="Stunned" then
-  if key=="Idle" then
-   p.Waist=r(-8+2*math.sin(now*3),-24);p.Neck=r(6,24)
-   p.RightShoulder=r(45,-9,22);p.RightElbow=r(69)
-   p.LeftShoulder=r(60,8,-16);p.LeftElbow=r(38)
-   p.LeftHip=r(19,5,-9);p.LeftKnee=r(-22);p.RightHip=r(-6,-12,9)
-  end
-  return
- end
- local id=model:GetAttribute("GuyCast")
- local t=math.clamp((now-start)/math.max(.01,finish-start),0,1)
- local wave=math.sin(math.pi*t)
- local punch=math.sin((now-start)*32)
- local function fists(phase:number)
-  p.Waist=r(-17,24*phase);p.Neck=r(13,-19*phase)
-  p.RightShoulder=r(52+51*phase,0,17);p.LeftShoulder=r(52-51*phase,0,-17)
-  p.RightElbow=r(49-45*phase);p.LeftElbow=r(49+45*phase)
- end
- if id=="GuySenpu" or id=="GuyJump" then
-  local turn=math.clamp((t-.1)/.78,0,1)
-  local kick=math.sin(math.pi*turn)
-  p.Root=r(0,if id=="GuySenpu" then 360*turn else 0,-22*kick)
-  p.Waist=r(-18,12,-14*kick);p.RightShoulder=r(-26,0,61);p.LeftShoulder=r(31,0,-58)
-  p.RightHip=r(119*kick,8,22);p.RightKnee=r(-72*(1-kick));p.RightAnkle=r(-21)
-  p.LeftHip=r(46*wave);p.LeftKnee=r(-88*wave)
- elseif id=="GuyGate" then
-  local release=math.clamp((t-.28)*4,0,1)
-  p.Root={0,0,0,-.48*(1-release)}
-  p.Waist=r(-37+54*release);p.Neck=r(21-46*release)
-  p.LeftHip=r(46-32*release,0,-16);p.RightHip=r(46-32*release,0,16)
-  p.LeftKnee=r(-59+41*release);p.RightKnee=p.LeftKnee
-  p.RightShoulder=r(62-94*release,24,45*release);p.LeftShoulder=r(62-94*release,-24,-45*release)
-  p.RightElbow=r(112-99*release);p.LeftElbow=p.RightElbow
- elseif id=="GuyNingame" then
-  p.Waist=r(-61*wave,18);p.RightHip=r(74*wave);p.LeftKnee=r(-99*wave)
-  p.RightShoulder=r(55-25*wave,4,8);p.LeftShoulder=r(-39,0,-43)
-  p.Root={0,0,0,-.75*wave}
- elseif id=="GuyOmote" or id=="GuyUra" then
-  fists(if id=="GuyUra" then punch else .3)
-  local flight=math.clamp((t-.2)/.7,0,1)
-  p.Root={math.rad(-345*flight),math.rad(360*flight),0,3.6*math.sin(math.pi*flight)}
-  p.RightHip=r(112*math.sin(math.pi*math.min(1,t*2.3)));p.LeftHip=r(42);p.LeftKnee=r(-69)
- elseif id=="GuyTiger" then
-  local close=math.clamp((t-.17)*5,0,1)
-  p.Waist=r(6-32*close)
-  p.RightShoulder=r(39+71*close,15,78-96*close);p.LeftShoulder=r(39+71*close,-15,-78+96*close)
-  p.RightElbow=r(60-52*close);p.LeftElbow=p.RightElbow
- elseif id=="GuyNight" then
-  local release=math.clamp((t-.77)*12,0,1)
-  p.Root={0,0,0,-.67+release};p.Waist=r(-49+71*release,17,-18*release)
-  p.RightHip=r(70+45*release);p.RightKnee=r(-99+93*release);p.RightAnkle=r(-29)
-  p.LeftHip=r(15-52*release);p.LeftKnee=r(-71+50*release)
-  p.RightShoulder=r(-42,0,29);p.LeftShoulder=r(59-110*release,0,-33)
- elseif id=="GuyNunchaku" then
-  fists(wave);p.RightWrist=r(0,360*t,58*wave)
- else
-  fists(if id=="GuyAsa" then punch else math.sin(math.pi*math.min(1,t*1.65)))
- end
+local function ease(t:number,a:number,b:number):number
+	local f = math.clamp((t-a)/(b-a),0,1)
+	return f*f*(3-2*f)
+end
+local function pulse(t:number,a:number,b:number,c:number):number
+	return ease(t,a,b)-ease(t,b,c)
+end
+
+-- Both participants sample one arc. The server sends the actual contact time after the dash.
+type Pair = {caster:Model,target:Model,id:string,start:number,finish:number,floor:number}
+local pairsByModel:{[Model]:Pair} = {}
+function Motion.link(caster:Model,target:Model,id:string,start:number,finish:number,floor:number)
+	local pair = {caster=caster,target=target,id=id,start=start,finish=finish,floor=floor}
+	pairsByModel[caster], pairsByModel[target] = pair,pair
+	task.delay(math.max(0,finish-workspace:GetServerTimeNow())+.1,function()
+		for _,actor in {caster,target} do
+			if pairsByModel[actor]==pair then pairsByModel[actor]=nil end
+		end
+	end)
+end
+local function active(model:Model,now:number):Pair?
+	local pair=pairsByModel[model]
+	if not pair or now<pair.start or now>=pair.finish then return nil end
+	local m,v=pair.caster,pair.target
+	if not m.Parent or not v.Parent or m:GetAttribute("GuyCast")~=pair.id
+		or m:GetAttribute("CombatState")=="Stunned" or m:GetAttribute("SoulHeld")
+		or (v:GetPivot().Position-m:GetPivot().Position).Magnitude>10 then return nil end
+	return pair
+end
+function Motion.arc(id:string,u:number):number
+	if id=="GuyAsa" then return 3.7*(ease(u,0,.16)-ease(u,.83,1)) end
+	local top=if id=="GuyOmote" then 6.1 else 5.2
+	return top*(ease(u,0,.32)-ease(u,.73,1))
+end
+function Motion.victim(model:Model,now:number):CFrame?
+	local pair=active(model,now)
+	if not pair or pair.target~=model then return nil end
+	local u=(now-pair.start)/(pair.finish-pair.start)
+	local lift=Motion.arc(pair.id,u)
+	-- Subtract the real launch impulse. Never move the root part, camera or hurtbox.
+	local dy=math.max(0,lift-math.max(0,model:GetPivot().Position.Y-pair.floor))
+	local roll=if pair.id=="GuyOmote" then 3.12*ease(u,.36,.79)+3.16*ease(u,.89,1) else 0
+	local recoil=if pair.id=="GuyOmote" then 0 else .19*sin(pi*u*(if pair.id=="GuyAsa" then 25 else 10))
+	return CFrame.new(0,dy,0)*CFrame.Angles(.32*ease(u,0,.22)+roll,0,recoil)
+end
+
+local function guard(p:Pose,now:number)
+	p.Waist=r(-8+2*sin(now*3),-24); p.Neck=r(6,24)
+	p.RightShoulder=r(45,-9,22); p.RightElbow=r(69)
+	p.LeftShoulder=r(60,8,-16); p.LeftElbow=r(38)
+	p.LeftHip=r(19,5,-9); p.LeftKnee=r(-22); p.RightHip=r(-6,-12,9)
+end
+local function fists(p:Pose,phase:number)
+	p.Waist=r(-18,32*phase,-6*phase); p.Neck=r(14,-26*phase)
+	for _,s in {-1,1} do
+		local side=if s==1 then "Right" else "Left"
+		local reach=(1+s*phase)*.5
+		p[side.."Shoulder"]=r(-19+129*reach,s*9,s*(27-39*reach))
+		p[side.."Elbow"]=r(119-114*reach)
+		p[side.."Wrist"]=r(-8,0,-s*18)
+	end
+end
+local function stance(p:Pose,bend:number)
+	p.RightHip=r(7+31*bend,-16,17); p.RightKnee=r(-17-56*bend)
+	p.LeftHip=r(22+50*bend,10,-15); p.LeftKnee=r(-31-58*bend)
+	p.RightAnkle=r(12+20*bend); p.LeftAnkle=r(9+9*bend)
+end
+local function lotus(p:Pose,id:string,u:number)
+	local ura=id=="GuyUra"
+	local launch=pulse(u,0,.11,.32)
+	local fall=ease(u,.7,.92)
+	local hold=ease(u,.18,.39)
+	local volley=sin((u-.26)*pi*10)
+	local lift=Motion.arc(id,u)
+	local side=if ura then 1.65*volley*hold*(1-fall) else 0
+	p.Root={math.rad(if ura then -12-46*fall else -166*ease(u,.42,.78)-194*ease(u,.83,1)),
+		math.rad(if ura then 29*side else 360*ease(u,.48,.97)),0,lift,side,-hold*(1-ease(u,.85,1))*(if ura then .55 else 1.65)}
+	fists(p,if ura then volley*(1-fall) else 0)
+	p.RightHip=r(52+94*launch-41*fall,0,8); p.RightKnee=r(-66+62*launch)
+	p.LeftHip=r(32+37*hold,0,-12); p.LeftKnee=r(-85+49*fall)
+	if not ura or fall>0 then
+		local reach=if ura then fall else hold
+		p.Waist=r(-17-15*reach); p.Neck=r(18)
+		for _,s in {-1,1} do
+			local limb=if s==1 then "Right" else "Left"
+			p[limb.."Shoulder"]=r(27+reach*(if ura then 105 else 51),s*13,s*(50-68*reach))
+			p[limb.."Elbow"]=r(36+reach*(if ura then -30 else 41))
+		end
+	end
+end
+
+function Motion.pose(model:Model,now:number,p:Pose,key:string):boolean
+	local start=(model:GetAttribute("GuyCastAt") or 0) :: number
+	local finish=(model:GetAttribute("GuyBusyUntil") or 0) :: number
+	if now<start or now>=finish or model:GetAttribute("CombatState")=="Stunned" or model:GetAttribute("SoulHeld") then
+		if key=="Idle" then guard(p,now) end
+		return false
+	end
+	local id=model:GetAttribute("GuyCast")
+	if typeof(id)~="string" then return false end
+	local t=now-start
+	local pair=active(model,now)
+	table.clear(p)
+	guard(p,now)
+	if id=="GuySenpu" then
+		-- Chamber, turn with a tucked leg, extend at .42, then absorb the landing.
+		local turn=ease(t,.035,.49)
+		local kick=pulse(t,.21,.39,.61)
+		local land=pulse(t,.42,.59,.92)
+		p.Root={0,math.rad(360*turn),math.rad(-29*kick),-.58*land}
+		p.Waist=r(-16-24*land,32-59*turn,-13*kick); p.Neck=r(12,19)
+		p.RightShoulder=r(-32-24*kick,0,69); p.LeftShoulder=r(41,0,-73)
+		p.RightElbow=r(32); p.LeftElbow=r(47)
+		p.RightHip=r(55+57*kick,9,21); p.RightKnee=r(-101+98*kick); p.RightAnkle=r(-23)
+		p.LeftHip=r(14+52*land); p.LeftKnee=r(-82+57*ease(t,.25,.44)-49*land)
+	elseif id=="GuyJump" then
+		local drive=pulse(t,0,.1,.31)
+		p.Root=r(-27*drive,18*drive,-9*drive); p.Waist=r(-20); p.Neck=r(32)
+		p.RightHip=r(101*drive); p.RightKnee=r(-108*drive)
+		p.LeftHip=r(-48*drive); p.LeftKnee=r(-25)
+		p.LeftShoulder=r(114*drive,0,-12); p.RightShoulder=r(-65*drive,0,24)
+	elseif id=="GuyGate" or id=="GuySix" then
+		local gate=(model:GetAttribute("GuyGate") or 6) :: number
+		local brace=ease(t,0,.17)
+		local release=ease(t,.18,.275)
+		local surge=pulse(t,.19,.29,.53)
+		local load=brace-release
+		stance(p,load)
+		p.Root={0,0,0,-.68*load+.1*surge}
+		p.Waist=r(-11-34*load+28*surge,if gate==8 then -20*load else 0)
+		p.Neck=r(12+17*load-41*surge)
+		for _,s in {-1,1} do
+			local limb=if s==1 then "Right" else "Left"
+			local heart=if gate==8 and s==1 then 1 else 0
+			p[limb.."Shoulder"]=r(51+load*(21-30*heart)-88*release,s*22,s*(19-47*load+26*release+25*surge))
+			p[limb.."Elbow"]=r(63+47*load-39*release)
+		end
+	elseif id=="GuyNingame" then
+		local drop=ease(t,.22,.44)-ease(t,.53,.68)
+		local raise=pulse(t,0,.21,.41)
+		p.Root={0,0,0,-1.04*drop}
+		p.Waist=r(-9-57*drop,-32*raise+17*drop); p.Neck=r(24*drop)
+		p.RightHip=r(92*drop,0,26); p.RightKnee=r(-88*drop)
+		p.LeftHip=r(-38*drop); p.LeftKnee=r(-108*drop)
+		p.RightShoulder=r(54+101*raise-2*drop,0,12); p.RightElbow=r(83-79*drop)
+		p.RightWrist=r(-65*drop); p.LeftShoulder=r(55-115*drop,0,-47)
+	elseif id=="GuyOmote" or id=="GuyUra" then
+		if pair and pair.caster==model then
+			lotus(p,id,(now-pair.start)/(pair.finish-pair.start))
+		else
+			local land=1-ease(finish-now,.19,.39)
+			stance(p,.52+land*.35)
+			p.Root={0,0,0,-.4-.32*land}
+			p.Waist=r(-44,24); p.Neck=r(30); p.RightShoulder=r(-36,0,26)
+		end
+	elseif id=="GuyAsa" then
+		local air=Motion.arc(id,math.min(1,t/1.65))
+		local gap=if pair then (pair.target:GetPivot().Position-model:GetPivot().Position).Magnitude else 3
+		local advance=math.clamp(gap-3,.1,2.8)
+		local thrust=math.cos(math.pi*t/.06)
+		fists(p,thrust*(1-ease(t,1.5,1.69)))
+		p.Root={0,0,0,air,0,-advance*air/3.7}
+		p.LeftHip=r(65,0,-13); p.LeftKnee=r(-101)
+		p.RightHip=r(-17,0,12); p.RightKnee=r(-42)
+	elseif id=="GuyTiger" then
+		local spread=pulse(t,0,.26,.43)
+		local fire=ease(t,.32,.44)-ease(t,.72,1.14)
+		local recoil=pulse(t,.43,.52,.81)
+		stance(p,.65)
+		p.Root={0,0,0,-.45,0,.54*recoil}
+		p.Waist=r(-8+21*spread-29*fire+19*recoil); p.Neck=r(8+16*fire)
+		for _,s in {-1,1} do
+			local limb=if s==1 then "Right" else "Left"
+			p[limb.."Shoulder"]=r(51+25*spread+71*fire,s*13,s*(23+66*spread-50*fire))
+			p[limb.."Elbow"]=r(79-47*spread-71*fire)
+			p[limb.."Wrist"]=r(-48*fire,0,-38*s*fire)
+		end
+	elseif id=="GuyNight" then
+		local coil=ease(t,0,.54)-ease(t,1.92,2.06)
+		local sprint=pulse(t,1.88,2.06,2.34)
+		local kick=pulse(t,2.16,2.38,2.6)
+		p.Root={0,math.rad(22*coil-29*kick),math.rad(-24*kick),-1.08*coil+.62*kick}
+		p.Waist=r(-15-48*coil-37*sprint+38*kick,16); p.Neck=r(19+26*coil-29*kick)
+		p.RightHip=r(34+70*coil+52*sprint+53*kick); p.RightKnee=r(-53-56*coil-58*sprint+50*kick)
+		p.RightAnkle=r(-23*kick); p.LeftHip=r(10-52*coil-61*kick); p.LeftKnee=r(-33-55*coil)
+		p.RightShoulder=r(27+28*coil-79*sprint-58*kick,0,29)
+		p.RightElbow=r(56-51*coil); p.LeftShoulder=r(55-112*coil-112*kick,0,-33)
+	elseif id=="GuySekizo" then
+		local step=(model:GetAttribute("GuySteps") or 1) :: number
+		local side=if step%2==0 then -1 else 1
+		local drive=pulse(t,.105,.215,.57)
+		local load=pulse(t,0,.1,.21)
+		stance(p,.45+load*.46)
+		fists(p,side*(drive-.82*load))
+		p.Root={0,0,0,-.34-.32*load,0,-drive*(if step==5 then 1.13 else .65)}
+		if step==5 then p.Waist=r(-12-27*drive,41*drive) end
+	elseif id=="GuyNunchaku" then
+		local turn=ease(t,0,.34)
+		p.Waist=r(-12,28*sin(2*pi*turn))
+		p.RightShoulder=r(32+59*sin(pi*turn),0,55)
+		p.RightElbow=r(87-56*sin(pi*turn)); p.RightWrist=r(360*turn,0,23)
+	end
+	return true
 end
 return Motion
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX5BCBF6CAFD57F2D29C58CB8F66B867CE"><Properties><string name="Name">GuyBeasts</string><ProtectedString name="Source"><![CDATA[--!nonstrict
+-- Pure primitives: both low and high quality clients see the same silhouettes.
+local Run = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+local v,cf,rot = Vector3.new,CFrame.new,CFrame.Angles
+local ivory = Color3.fromHex("FFFAD9")
+local ink = Color3.fromHex("1C2549")
+local Beasts = {}
+local charging = {}
+
+function Beasts.launch(msg)
+	local windup=msg.id=="GuyNight"
+	local dragon = windup or msg.id=="Dragon"
+	local caster=msg.character
+	if msg.id=="Dragon" and charging[caster] then
+		-- Reuse the head already rising behind the caster. Only the server confirms the dash.
+		charging[caster].flight=msg
+		return
+	end
+	local duration = if dragon then .4 else .61
+	local start = if windup then msg.start+2 elseif dragon then msg.at else msg.start+.44
+	local a,b=msg.origin,msg.point
+	if (b-a).Magnitude<.05 or workspace:GetServerTimeNow()>=start+duration then return end
+	local body = if dragon then Color3.fromHex("FF3821") else Color3.fromHex("ABEFFF")
+	local bright = if dragon then Color3.fromHex("FFB338") else Color3.fromHex("F5FFFF")
+	local stripe = if dragon then Color3.fromHex("941932") else Color3.fromHex("2F79AD")
+	local state={}
+	if windup then charging[caster]=state end
+	local model = Instance.new("Model")
+	model.Name=if dragon then "CrimsonDragon" else "AirTiger"
+	local head,jaw={},{}
+	local function part(group,name,size,frame,color,opacity,wedge)
+		local p=Instance.new(if wedge then "WedgePart" else "Part")
+		if not wedge then
+			-- PartType.Ball renders at the smallest axis, losing long features and tapered wakes.
+			local mesh=Instance.new("SpecialMesh")
+			mesh.MeshType=Enum.MeshType.Sphere
+			mesh.Parent=p
+		end
+		p.Name=name; p.Anchored=true; p.CanCollide=false; p.CanTouch=false; p.CanQuery=false
+		local glow=name=="Pupil" or name=="Horn" or name=="Tine" or name=="Whisker" or name=="Wake" and color==bright
+		p.CastShadow=false; p.Material=if glow then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		p.Color=color; p.Transparency=opacity or .1
+		p.Size=size; p.CFrame=frame; p.Parent=model
+		if group then group[p]=frame end
+		return p
+	end
+	local muzzle=if dragon then -3.1 else -2.35
+	part(head,"Skull",v(5.8,4.3,5.1),cf(),body,.32)
+	part(head,"Muzzle",v(3.4,1.55,3.75),cf(0,-.38,muzzle+.48),bright)
+	part(head,"Nose",v(1.7,.84,1.1),cf(0,-.1,muzzle-1.12),ink)
+	part(jaw,"Chin",v(3.75,1.18,4.2),cf(0,-.43,-1.94),body)
+	part(jaw,"Mouth",v(3.4,.62,3.9),cf(0,0,-2),ink)
+	for _,s in {-1,1} do
+		part(head,"Brow",v(2.72,.69,1.15),cf(1.43*s,1.07,-1.68)*rot(0,-s*.38,s*.43),stripe)
+		part(head,"Eye",v(1.32,.5,.52),cf(1.34*s,.62,-2.06)*rot(0,-s*.36,s*.38),ink,0)
+		part(head,"Pupil",v(.3,.45,.27),cf(1.26*s,.64,-2.33),ivory,0)
+		part(head,"Fang",v(.54,.68,1.76),cf(1.22*s,-1.34,muzzle-.43)*rot(0,s*1.5,-s*.1)*rot(-math.pi/2,0,0),ivory,0,true)
+		part(jaw,"Tooth",v(.42,.51,.93),cf(s*1.12,.42,-3.15)*rot(0,s*1.5,0)*rot(math.pi/2,0,0),ivory,.05,true)
+		if dragon then
+			part(head,"Horn",v(.78,1.04,4.7),cf(s*2.18,2.98,1.27)*rot(.84,0,-s*.45)*rot(math.pi/2,0,0),bright,.05,true)
+			part(head,"Tine",v(.48,.63,2.34),cf(s*2.9,3.73,1.38)*rot(.24,0,-s*.24)*rot(math.pi/2,0,0),ivory,.12,true)
+			part(head,"Whisker",v(.15,.17,7.9),cf(s*3.5,-.32,-.64)*rot(.12,s*.69,0),bright)
+		else
+			part(head,"Ear",v(1.82,1.94,.98),cf(s*2,1.86,.3)*rot(.28,0,-s*.53),stripe)
+			part(head,"Paw",v(2.4,2.3,5.1),cf(3.43*s,-2,.96)*rot(-.42,.21*s,0),body,.24)
+			for i=-1,1 do
+				part(head,"Claw",v(.42,.58,1.95),cf(3.12*s+.56*i,-2.94,-1.59)*rot(-.35,.1*s,0),ivory,.1,true)
+			end
+		end
+		for i=1,3 do
+			part(head,"Ruff",v(1.13,.82,5.84),cf(s*3.08,2.63-1.35*i,1.43)*rot((2-i)*-.38,.47*s,0),if i==2 then stripe else bright,.22)
+			part(head,"Mark",v(1.14,.34,3.4),cf(s*(1.73+.46*i),2.39-i*.81,-.24)*rot(.33,s*.29,-s*.52),stripe,.08)
+		end
+	end
+	-- Connected, tapered segments bend through the wake rather than pivoting with the head.
+	local segments={}
+	local count=if dragon then 11 else 6
+	for i=1,count do
+		local w=(if dragon then 4.5 else 6.4)*(1-(i-1)/count)
+		segments[i]=part(nil,"Wake",v(w,w,4.9),cf(),if i%3==0 then bright else body,.37+i/count*.42)
+	end
+	local direction=CFrame.lookAt(a,b).Rotation
+	local function frameAt(t)
+		if t<0 then
+			local rise=math.clamp(1+t/.75,0,1)
+			return cf(a)*direction*cf(1.8*math.sin(rise*math.pi),1+3.7*rise,8-5*rise)*rot(.49-.68*rise,0,.27*(1-rise))
+		end
+		local lift=math.sin(math.pi*t)
+		local turn=if dragon then math.sin(t*math.pi*2)*lift else 0
+		local pos=a:Lerp(b,t)+v(0,lift*(if dragon then 2.2 else 3.25),0)+direction.RightVector*turn
+		if windup then pos+=(direction.ZVector*3+v(0,4.7,0))*(1-t)^3 end
+		return cf(pos)*direction*rot(.18*math.cos(t*math.pi),turn*.14,turn*.19)
+	end
+	local function draw(t)
+		local frame=frameAt(t)
+		local mandible=frame*cf(0,-1,-.1)*rot(-.18-.61*math.sin(math.max(0,t)*2.65),0,0)
+		for p,offset in head do p.CFrame=frame*offset end
+		for p,offset in jaw do p.CFrame=mandible*offset end
+		local prev=frame.Position
+		local camera=workspace.CurrentCamera
+		for i,p in segments do
+			local bend=if dragon then 2.6*math.sin(8*t-.72*i) else 0
+			local pos=frame* v(bend*i/count,math.sin(6*t-.7*i)*i/count*2.1,2.34*i)
+			p.CFrame=CFrame.lookAt((prev+pos)*.5,prev)
+			-- Keep the wake out of the chase camera on point-blank casts.
+			if camera then p.LocalTransparencyModifier=math.clamp(1-(pos-camera.CFrame.Position).Magnitude/9,0,1) end
+			prev=pos
+		end
+	end
+	draw(if windup then -.75 else 0)
+	model.Parent=workspace
+	Debris:AddItem(model,duration+(if windup then 1.15 else .2))
+	task.spawn(function()
+		while model.Parent and msg.character.Parent do
+			local now=workspace:GetServerTimeNow()
+			if caster:GetAttribute("CombatState")=="Stunned" or caster:GetAttribute("SoulHeld") then break end
+			if windup and charging[caster]==state then
+				if state.flight then
+					a,b,start=state.flight.origin,state.flight.point,state.flight.at
+					if (a-b).Magnitude>.05 then direction=CFrame.lookAt(a,b).Rotation end
+					charging[caster]=nil
+				elseif now>start+.15 or caster:GetAttribute("GuyCast")~="GuyNight" then break end
+			end
+			local t=if windup and not state.flight then math.min(-.001,now-start) else math.max(0,(now-start)/duration)
+			if t>=1 then break end
+			draw(t)
+			Run.PreRender:Wait()
+		end
+		if charging[caster]==state then charging[caster]=nil end
+		model:Destroy()
+	end)
+end
+return Beasts
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="333">
 						<Properties>
@@ -8723,6 +9128,7 @@ type Prediction = { serial: number, hitAt: number, id: number, key: string, at: 
 type Rig = { model: Model, humanoid: Humanoid, root: BasePart, joints: { RigJoints.Entry }, poses: { [Instance]: CFrame },
 	tracks: { [string]: AnimationTrack }, animations: { Animation }, animate: LocalScript?, animateEnabled: boolean,
 	key: string, track: AnimationTrack?, owned: boolean }
+local GuyMotion = require(script.Parent.GuyMotion)
 local Motion = {}
 local rigs: { [Model]: Rig } = {}
 local prediction: Prediction? = nil
@@ -8894,13 +9300,14 @@ function Motion.Start()
 			local holding = model:GetAttribute("RasenganVisible")==true and (key=="Idle" or key=="Run")
 			local summoning = now &lt; ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
 			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)&gt;now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)&gt;now)
-			local published = model:GetAttribute("HeroId")~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
+			local linked = GuyMotion.victim(model,now)
+			local published = not linked and model:GetAttribute("HeroId")~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
 			if published then
 				for _,entry in rig.joints do entry.joint.Transform*=Reaction.Offset(model,entry.key,now) end
 				table.clear(rig.poses); continue
 			end
-			if not model:GetAttribute("HeroId") and not model:GetAttribute("KakashiLightningClone") and (key == "Idle" or key == "Run") then
+			if not linked and not model:GetAttribute("HeroId") and not model:GetAttribute("KakashiLightningClone") and (key == "Idle" or key == "Run") then
 				for _, entry in rig.joints do if entry.joint.Parent then entry.joint.Transform = Reaction.Offset(model,entry.key,now) end end
 				table.clear(rig.poses); continue
 			end
@@ -8949,11 +9356,14 @@ function Motion.Start()
 				local run = Poses.sample("Run",now,0)
 				for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee","LeftAnkle","RightAnkle","Root"} do pose[joint] = run[joint] end
 			end
-			if hero=="Guy" then require(script.Parent.GuyMotion).pose(model,now,pose,key) end
+			local guyCast = hero=="Guy" and GuyMotion.pose(model,now,pose,key)
 			if summoning then NagatoMotion.summon(now,model:GetAttribute("SummonGestureAt") :: number,pose) end
 			-- Blend into the windup, then sample directly so short attacks reach full extension on time.
 			local alpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
-			if contact and not summoning and (strike or hero == "Sasuke") then
+			if guyCast then
+				-- Preserve individual strikes in the 60 ms barrage even at low frame rates.
+				alpha = math.clamp((now - (model:GetAttribute("GuyCastAt") :: number)) / .07, alpha, 1)
+			elseif contact and not summoning and (strike or hero == "Sasuke") then
 				alpha = math.max(alpha, math.clamp(progress / (contact * .45), 0, 1))
 			end
 			for _, entry in rig.joints do
@@ -8961,9 +9371,11 @@ function Motion.Start()
 				if not motor.Parent then continue end
 				local angle = pose[entry.key]
 				local target = if angle then CFrame.Angles(angle[1], angle[2], angle[3]) else CFrame.identity
-				if entry.key=="Root" and angle and angle[4] then target=CFrame.new(0,angle[4],0)*target end
+				if entry.key=="Root" and angle and angle[4] then target=CFrame.new(angle[5] or 0,angle[4],angle[6] or 0)*target end
 				local current = (rig.poses[motor] or CFrame.identity):Lerp(target, alpha)
-				motor.Transform = current*Reaction.Offset(model,entry.key,now); rig.poses[motor] = current
+				rig.poses[motor] = current
+				if linked and entry.key=="Root" then current=linked*current end
+				motor.Transform = current*Reaction.Offset(model,entry.key,now)
 			end
 		end
 	end)
@@ -10211,6 +10623,7 @@ local Reaction = require(Shared.Combat.HitReaction)
 type Rig = {
 	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
 	root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
+local GuyMotion = require(script.Parent.GuyMotion)
 local Motion = {}
 local rigs: { [Model]: Rig } = {}
 local connection: RBXScriptConnection? = nil
@@ -10327,6 +10740,8 @@ function Motion.Start()
 				local frame = CFrame.fromEulerAnglesYXZ(rotation[1], rotation[2], rotation[3])
 				if joint.Name == "RootJoint" then
 					frame = CFrame.Angles(0, yaw, 0) * CFrame.new(0,lift,advance) * frame
+					local linked = GuyMotion.victim(model, now)
+					if linked then frame = linked * frame end
 				elseif ranged and joint.Name == "Right Shoulder" then
 					-- Slide the draw hand past the cheek, clear of the vest on the rigid R6 arm.
 					local draw = math.clamp((-angles.RootJoint[2] - .38) / (Poses.BowTurn - .38), 0, 1)
@@ -124326,8 +124741,13 @@ local function clock() return workspace:GetServerTimeNow() end
 local function voice(model,clip)
  Guy.Visual:Fire({kind="HeroCastAudio",character=model,clip=clip})
 end
-local function effect(model,id,point,gate)
- Guy.Visual:Fire({kind="Guy",character=model,id=id,origin=model:GetPivot().Position,point=point,gate=gate})
+local function effect(model,id,point,gate,target,duration)
+ Guy.Visual:Fire({kind="Guy",character=model,id=id,origin=model:GetPivot().Position,point=point,gate=gate,
+  cast=model:GetAttribute("GuyCast"),at=clock(),start=model:GetAttribute("GuyCastAt"),
+  target=target,duration=duration,step=model:GetAttribute("GuySteps")})
+end
+local function cancelVisual(model,start)
+ if model:GetAttribute("GuyCastAt")==start then model:SetAttribute("GuyCast",nil) end
 end
 local function slow(model,factor,seconds)
  local finish=clock()+seconds
@@ -124498,7 +124918,7 @@ function Guy.TryCast(player,id,now,target)
   steps+=1;m:SetAttribute("GuySteps",steps)
  end
  if id~="GuyJump" then voice(m,if id=="GuyGate" then "GuyGate"..gate elseif id=="GuySekizo" then "GuyStep"..steps else id) end
- effect(m,id,point,gate)
+ effect(m,id,point,gate,enemy,if id=="GuyAsa" then 1.65 else nil)
  local power,recoil=D.damage(id,Stats.Get(player).Strength,rank,steps)
  local hp=f.humanoid
  local function area(center,damage,stun,push,factor,seconds)
@@ -124531,11 +124951,15 @@ function Guy.TryCast(player,id,now,target)
   end)
  elseif id=="GuyTiger" then
   task.delay(1.05,function()
-   if allowed() then area(point,power,.25,nil,.6,11) end
+   if allowed() then
+    effect(m,"Impact",point,gate)
+    area(point,power,.25,nil,.6,11)
+   end
   end)
  elseif id=="GuySekizo" then
   task.delay(.22,function()
    if not allowed() then return end
+   effect(m,"Impact",enemy.HumanoidRootPart.Position,gate)
    area(enemy.HumanoidRootPart.Position,power,1.5,nil,if steps==5 then .1 else nil,5)
    costHP(hp,hp.MaxHealth*.1)
   end)
@@ -124550,6 +124974,7 @@ function Guy.TryCast(player,id,now,target)
    effect(m,"Dragon",endPoint,gate)
    dash(f,goal,.4,1,allowed)
    if not allowed() then return end
+   effect(m,"Impact",f.root.Position,gate)
    area(f.root.Position,power,.5,58,.1,5)
    costHP(hp,hp.MaxHealth*.3)
   end)
@@ -124557,7 +124982,7 @@ function Guy.TryCast(player,id,now,target)
   task.spawn(function()
    for _=1,25 do
     task.wait(.06)
-    if not allowed() then return end
+    if not allowed() then cancelVisual(m,now);return end
     area(f.root.Position,power,.12)
    end
    costHP(hp,recoil)
@@ -124570,6 +124995,7 @@ function Guy.TryCast(player,id,now,target)
    local victim=Fighters.GetOrCreate(enemy)
    if not victim then return end
    Fighters.StunSpell(victim,spell.duration-.15)
+   effect(m,"Launch",victim.root.Position,gate,enemy,spell.duration-.4)
    Knockback.Apply(f.root,victim.root,f.profile,0,42)
    task.wait(spell.duration-.4)
    if not allowed() or (victim.root.Position-f.root.Position).Magnitude>10 then return end

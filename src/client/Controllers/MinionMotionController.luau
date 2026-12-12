@@ -6,6 +6,7 @@ local Reaction = require(Shared.Combat.HitReaction)
 type Rig = {
 	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
 	root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
+local GuyMotion = require(script.Parent.GuyMotion)
 local Motion = {}
 local rigs: { [Model]: Rig } = {}
 local connection: RBXScriptConnection? = nil
@@ -122,6 +123,8 @@ function Motion.Start()
 				local frame = CFrame.fromEulerAnglesYXZ(rotation[1], rotation[2], rotation[3])
 				if joint.Name == "RootJoint" then
 					frame = CFrame.Angles(0, yaw, 0) * CFrame.new(0,lift,advance) * frame
+					local linked = GuyMotion.victim(model, now)
+					if linked then frame = linked * frame end
 				elseif ranged and joint.Name == "Right Shoulder" then
 					-- Slide the draw hand past the cheek, clear of the vest on the rigid R6 arm.
 					local draw = math.clamp((-angles.RootJoint[2] - .38) / (Poses.BowTurn - .38), 0, 1)

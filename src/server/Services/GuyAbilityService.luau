@@ -22,8 +22,13 @@ local function clock() return workspace:GetServerTimeNow() end
 local function voice(model,clip)
  Guy.Visual:Fire({kind="HeroCastAudio",character=model,clip=clip})
 end
-local function effect(model,id,point,gate)
- Guy.Visual:Fire({kind="Guy",character=model,id=id,origin=model:GetPivot().Position,point=point,gate=gate})
+local function effect(model,id,point,gate,target,duration)
+ Guy.Visual:Fire({kind="Guy",character=model,id=id,origin=model:GetPivot().Position,point=point,gate=gate,
+  cast=model:GetAttribute("GuyCast"),at=clock(),start=model:GetAttribute("GuyCastAt"),
+  target=target,duration=duration,step=model:GetAttribute("GuySteps")})
+end
+local function cancelVisual(model,start)
+ if model:GetAttribute("GuyCastAt")==start then model:SetAttribute("GuyCast",nil) end
 end
 local function slow(model,factor,seconds)
  local finish=clock()+seconds
@@ -194,7 +199,7 @@ function Guy.TryCast(player,id,now,target)
   steps+=1;m:SetAttribute("GuySteps",steps)
  end
  if id~="GuyJump" then voice(m,if id=="GuyGate" then "GuyGate"..gate elseif id=="GuySekizo" then "GuyStep"..steps else id) end
- effect(m,id,point,gate)
+ effect(m,id,point,gate,enemy,if id=="GuyAsa" then 1.65 else nil)
  local power,recoil=D.damage(id,Stats.Get(player).Strength,rank,steps)
  local hp=f.humanoid
  local function area(center,damage,stun,push,factor,seconds)
@@ -227,11 +232,15 @@ function Guy.TryCast(player,id,now,target)
   end)
  elseif id=="GuyTiger" then
   task.delay(1.05,function()
-   if allowed() then area(point,power,.25,nil,.6,11) end
+   if allowed() then
+    effect(m,"Impact",point,gate)
+    area(point,power,.25,nil,.6,11)
+   end
   end)
  elseif id=="GuySekizo" then
   task.delay(.22,function()
    if not allowed() then return end
+   effect(m,"Impact",enemy.HumanoidRootPart.Position,gate)
    area(enemy.HumanoidRootPart.Position,power,1.5,nil,if steps==5 then .1 else nil,5)
    costHP(hp,hp.MaxHealth*.1)
   end)
@@ -246,6 +255,7 @@ function Guy.TryCast(player,id,now,target)
    effect(m,"Dragon",endPoint,gate)
    dash(f,goal,.4,1,allowed)
    if not allowed() then return end
+   effect(m,"Impact",f.root.Position,gate)
    area(f.root.Position,power,.5,58,.1,5)
    costHP(hp,hp.MaxHealth*.3)
   end)
@@ -253,7 +263,7 @@ function Guy.TryCast(player,id,now,target)
   task.spawn(function()
    for _=1,25 do
     task.wait(.06)
-    if not allowed() then return end
+    if not allowed() then cancelVisual(m,now);return end
     area(f.root.Position,power,.12)
    end
    costHP(hp,recoil)
@@ -266,6 +276,7 @@ function Guy.TryCast(player,id,now,target)
    local victim=Fighters.GetOrCreate(enemy)
    if not victim then return end
    Fighters.StunSpell(victim,spell.duration-.15)
+   effect(m,"Launch",victim.root.Position,gate,enemy,spell.duration-.4)
    Knockback.Apply(f.root,victim.root,f.profile,0,42)
    task.wait(spell.duration-.4)
    if not allowed() or (victim.root.Position-f.root.Position).Magnitude>10 then return end
