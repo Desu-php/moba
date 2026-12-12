@@ -7599,6 +7599,8 @@ local white=Color3.fromHex("FFF9DC")
 local flame=Color3.fromHex("FF6018")
 local gold=Color3.fromHex("FFCD51")
 local Effects={}
+local D=require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions)
+local studs=require(game.ReplicatedStorage.Shared.Abilities.WorldUnits).toStuds
 
 local function part(frame,size,color)
 	local p=Instance.new("Part")
@@ -7609,8 +7611,8 @@ local function part(frame,size,color)
 	p.Size=size; p.CFrame=frame; p.Parent=workspace
 	return p
 end
-local function fade(p,duration,goal)
-	Tween:Create(p,TweenInfo.new(duration,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),goal):Play()
+local function fade(p,duration,goal,linear)
+	Tween:Create(p,TweenInfo.new(duration,if linear then Enum.EasingStyle.Linear else Enum.EasingStyle.Quad,Enum.EasingDirection.Out),goal):Play()
 	Debris:AddItem(p,duration+.04)
 end
 local function flash(frame,size,goal,final,color,duration,opacity)
@@ -7620,7 +7622,7 @@ local function flash(frame,size,goal,final,color,duration,opacity)
 end
 
 -- Four tangent Bezier arcs use a single invisible anchor. The middle stays transparent.
-local function ring(frame,from,to,width,color,duration)
+local function ring(frame,from,to,width,color,duration,linear)
 	local anchor=part(frame,v(.1,.1,.1),color)
 	anchor.Transparency=1
 	local attachments={}
@@ -7629,7 +7631,7 @@ local function ring(frame,from,to,width,color,duration)
 		a.CFrame=rot(0,i*math.pi*.5,0)*cf(0,0,from)
 		a.Parent=anchor
 		attachments[i]=a
-		fade(a,duration,{Position=a.Position*(to/from)})
+		fade(a,duration,{Position=a.Position*(to/from)},linear)
 	end
 	for i=1,4 do
 		local beam=Instance.new("Beam")
@@ -7638,7 +7640,7 @@ local function ring(frame,from,to,width,color,duration)
 		beam.CurveSize0=.5523*from; beam.CurveSize1=.5523*from
 		beam.Color=ColorSequence.new(color); beam.LightEmission=.8
 		beam.Transparency=NumberSequence.new(.16); beam.Parent=anchor
-		fade(beam,duration,{Width0=0,Width1=0,CurveSize0=.5523*to,CurveSize1=.5523*to})
+		fade(beam,duration,{Width0=0,Width1=0,CurveSize0=.5523*to,CurveSize1=.5523*to},linear)
 	end
 	Debris:AddItem(anchor,duration+.05)
 end
@@ -7768,8 +7770,15 @@ local function impact(msg,c)
 	if msg.cast=="GuyUra" then uraImpact(msg);return end
 	local p=msg.point
 	local big=msg.cast=="GuyTiger" or msg.cast=="GuyNight"
-	local radius=if big then 31.25 elseif msg.cast=="GuySenpu" then 12.5 elseif msg.cast=="GuySekizo" then 10 else 8
+	local radius=if msg.cast=="GuyTiger" then studs(D.Tiger.startRadius)
+  elseif big or msg.cast=="GuySenpu" or msg.cast=="GuySekizo" then studs(D.Spells[msg.cast].radius) else 8
 	local floor=cf(p-v(0,2.34,0))
+	if msg.cast=="GuyTiger" then
+		local age=math.max(0,workspace:GetServerTimeNow()-msg.at)
+		if age<D.Tiger.seconds then
+			ring(floor,studs(D.tigerRadius(age)),studs(D.tigerRadius(D.Tiger.seconds)),1.55,c,D.Tiger.seconds-age,true)
+		end
+	end
 	ring(floor,.8,radius,if big then 2.3 else .92,c,if big then .54 else .34)
 	burst(p,c,radius*.66,if big then 15 else 8)
 	if msg.cast~="GuySekizo" or msg.step==5 then smoke(floor.Position,c,if big then 8 else 4) end
@@ -7804,7 +7813,7 @@ function Effects.play(msg)
 	if id=="GuyTiger" then
 		hands(m,c,.52)
 		at(.19,function() ring(root.CFrame*cf(0,.6,-2)*rot(math.pi/2,0,0),4,.34,.6,c,.24) end)
-		at(.44,function()
+		at(D.Tiger.launch,function()
 			Beasts.launch(msg)
 			ring(root.CFrame*cf(0,.6,-3)*rot(math.pi/2,0,0),.5,7,1,white,.27)
 		end)
@@ -7833,8 +7842,8 @@ function Effects.play(msg)
 	elseif id=="GuyAsa" then
 		hands(m,flame,1.54)
 		-- Alternating fists fan out from the moving hands, with a hot core and ember tail.
-		for i=1,25 do
-			at(i*.06,function()
+		for i=1,D.Barrage.hits do
+			at(i*D.Barrage.interval,function()
 				local side=if i%2==0 then 1 else -1
 				local hand=m:FindFirstChild(if side==1 then "RightHand" else "LeftHand")
 				if not hand or not msg.target or not msg.target.Parent then return end
@@ -7843,7 +7852,7 @@ function Effects.play(msg)
 				local f=cf(pos)*root.CFrame.Rotation*rot(.06+math.sin(angle)*.77,math.cos(angle)*1.19,0)
 				flash(f,v(1.12,1.12,2),f*cf(0,0,-10.5),v(.46,.46,8),flame,.42)
 				flash(f,v(.58,.58,1.6),f*cf(0,0,-9.4),v(.22,.22,6.2),gold,.31)
-				if i%5==0 then burst(msg.target:GetPivot().Position+v(0,Motion.arc(id,i*.06/1.65),0),gold,3,5) end
+				if i%5==0 then burst(msg.target:GetPivot().Position+v(0,Motion.arc(id,i*D.Barrage.interval/1.65),0),gold,3,5) end
 			end)
 		end
 	elseif id=="GuySekizo" and (b-a).Magnitude>.05 then
@@ -7957,6 +7966,7 @@ return {draw=draw}
 <Item class="ModuleScript" referent="RBXCDB9F5BF386204365E063083E5CB5533"><Properties><string name="Name">GuyMotion</string><ProtectedString name="Source"><![CDATA[--!strict
 -- Times are seconds on the server cast clock. Root translations are visual only.
 local Motion = {}
+local barrage=(if game then require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions) else require("../../shared/Abilities/GuyDefinitions")).Barrage
 type Pose = {[string]: {number}}
 local sin, pi = math.sin, math.pi
 local function r(x:number,y:number?,z:number?):{number}
@@ -8157,7 +8167,7 @@ function Motion.victim(model:Model,now:number):CFrame?
 	-- Subtract the real launch impulse. Never move the root part, camera or hurtbox.
 	local dy=math.max(0,lift-math.max(0,model:GetPivot().Position.Y-pair.floor))
 	local roll=if pair.id=="GuyOmote" then 3.12*ease(u,.36,.79)+3.16*ease(u,.89,1) else 0
-	local recoil=if pair.id=="GuyOmote" then 0 else .19*sin(pi*u*(if pair.id=="GuyAsa" then 25 else 10))
+	local recoil=if pair.id=="GuyOmote" then 0 else .19*sin(pi*u*(if pair.id=="GuyAsa" then barrage.hits else 10))
 	return CFrame.new(0,dy,0)*CFrame.Angles(.32*ease(u,0,.22)+roll,0,recoil)
 end
 
@@ -8268,7 +8278,7 @@ function Motion.pose(model:Model,now:number,p:Pose,key:string):boolean
 		local air=Motion.arc(id,math.min(1,t/1.65))
 		local gap=if pair then (pair.target:GetPivot().Position-model:GetPivot().Position).Magnitude else 3
 		local advance=math.clamp(gap-3,.1,2.8)
-		local thrust=math.cos(math.pi*t/.06)
+		local thrust=math.cos(math.pi*t/barrage.interval)
 		fists(p,thrust*(1-ease(t,1.5,1.69)))
 		p.Root={0,0,0,air,0,-advance*air/3.7}
 		p.LeftHip=r(65,0,-13); p.LeftKnee=r(-101)
@@ -8297,7 +8307,7 @@ function Motion.pose(model:Model,now:number,p:Pose,key:string):boolean
 		p.RightShoulder=r(27+28*coil-79*sprint-58*kick,0,29)
 		p.RightElbow=r(56-51*coil); p.LeftShoulder=r(55-112*coil-112*kick,0,-33)
 	elseif id=="GuySekizo" then
-		local step=(model:GetAttribute("GuySteps") or 1) :: number
+		local step=(model:GetAttribute("GuyComboStep") or 1) :: number
 		local side=if step%2==0 then -1 else 1
 		local drive=pulse(t,.105,.215,.57)
 		local load=pulse(t,0,.1,.21)
@@ -8323,6 +8333,7 @@ local v,cf,rot = Vector3.new,CFrame.new,CFrame.Angles
 local ivory = Color3.fromHex("FFFAD9")
 local ink = Color3.fromHex("1C2549")
 local Beasts = {}
+local wave=require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions).Tiger
 local charging = {}
 
 function Beasts.launch(msg)
@@ -8334,8 +8345,8 @@ function Beasts.launch(msg)
 		charging[caster].flight=msg
 		return
 	end
-	local duration = if dragon then .4 else .61
-	local start = if windup then msg.start+2 elseif dragon then msg.at else msg.start+.44
+	local duration = if dragon then .4 else wave.flight
+	local start = if windup then msg.start+2 elseif dragon then msg.at else msg.start+wave.launch
 	local a,b=msg.origin,msg.point
 	if (b-a).Magnitude<.05 or workspace:GetServerTimeNow()>=start+duration then return end
 	local body = if dragon then Color3.fromHex("FF3821") else Color3.fromHex("ABEFFF")
@@ -8431,7 +8442,7 @@ function Beasts.launch(msg)
 	task.spawn(function()
 		while model.Parent and msg.character.Parent do
 			local now=workspace:GetServerTimeNow()
-			if caster:GetAttribute("CombatState")=="Stunned" or caster:GetAttribute("SoulHeld") then break end
+			if dragon and (caster:GetAttribute("CombatState")=="Stunned" or caster:GetAttribute("SoulHeld")) then break end
 			if windup and charging[caster]==state then
 				if state.flight then
 					a,b,start=state.flight.origin,state.flight.point,state.flight.at
@@ -27432,23 +27443,37 @@ D.Groups={
 }
 D.Gates={"Начала","Покоя","Жизни","Боли","Предела","Вида","Потрясения","Смерти"}
 D.Seconds={30,29,28,27,26,25,24,32}
+D.Ningame=table.freeze({attackInterval=1.6,reflect=.7,shellSeconds=5,shellCooldown=30,shellArmor=150,shellRegen=120,shellMagic=.8})
+function D.turtleArmor(adult:boolean,shell:boolean):number
+ return (if adult then 20 else 10)+5+(if shell then D.Ningame.shellArmor else 0)
+end
+D.Barrage=table.freeze({hits=14,interval=.1})
+D.Tiger=table.freeze({launch=.44,flight=.61,travelRadius=350,startRadius=400,growth=200,seconds=5,core=500})
+function D.tigerRadius(elapsed:number):number
+ return D.Tiger.startRadius+D.Tiger.growth*math.clamp(elapsed,0,D.Tiger.seconds)
+end
+function D.passive(roll:number,taijutsu:number,nunchaku:number):string?
+ if roll<=taijutsu*5 then return "Taijutsu" end
+ if nunchaku>0 and roll<=18+2*nunchaku then return "Flurry" end
+ return nil
+end
 D.Ids={} :: {string}
 D.Spells={} :: {[string]:any}
 local function add(id:string,name:string,line:string,target:string,range:number,radius:number,mana:number,cd:number,duration:number,hint:string)
  D.Spells[id]={id=id,name=name,line=line,target=target,range=range,radius=radius,mana=mana,cd=cd,duration=duration,hint=hint}
  table.insert(D.Ids,id)
 end
-add("GuySenpu","Горики Сенпу","GuySenpu","Point",750,200,0,30,1,"Прыжок с разворота. Отбрасывает врагов и замедляет на 50% на 3 с. Обычные удары могут нанести дополнительный чистый урон тайдзюцу.")
+add("GuySenpu","Горики Сенпу","GuySenpu","Point",750,230,0,30,1,"Прыжок с разворота. Отбрасывает врагов и замедляет на 50% на 3 с. Обычные удары могут нанести дополнительный чистый урон тайдзюцу.")
 add("GuyNunchaku","Нунчаки","GuyNunchaku","Self",0,0,0,70,.35,"На 15–20 с усиливает атаки на 10–30%. При попадании есть шанс ускорить серию на 2 с.")
-add("GuyNingame","Нингаме","GuyNingame","Self",0,0,50,60,.65,"Черепаха сама выбирает врагов, отражает часть урона вблизи и прячется в панцирь при низком здоровье.")
-add("GuyGate","Восемь врат","GuyGate","Self",0,0,0,120,.6,"Повторяйте 4 для следующих врат. III лечат, V восстанавливают чакру, VI отбрасывают врагов. VIII полностью лечат, но закрытие врат наносит тяжёлый урон.")
+add("GuyNingame","Нингаме","GuyNingame","Self",0,0,50,60,.65,"Возвращает 70% полученного урона ближних атак. Лечится в панцире 5 с. С VI ранга плюёт патокой, замедляя на 40% и давая 30% промаха на 6 с.")
+add("GuyGate","Восемь врат","GuyGate","Self",0,0,0,120,.6,"Повторяйте 4 для следующих врат. III лечат, V восстанавливают чакру, VI отбрасывают врагов. VIII полностью лечат. При закрытии VIII оглушение на 1 с и потеря 64% здоровья за 9 с.")
 add("GuyOmote","Омоте Ренге","GuyGate","Enemy",400,0,0,80,1.55,"Подбросить врага и врезать в землю. Оба получают чистый урон.")
 add("GuyUra","Ура Ренге","GuyGate","Enemy",500,0,150,80,2.2,"Серия ударов в воздухе. В конце оба получают урон и замедляются на 40% на 6 с.")
-add("GuyAsa","Асакуджаку","GuyGate","Enemy",100,200,150,80,1.8,"Утренний павлин. Град огненных ударов по области в упор с отдачей.")
-add("GuyTiger","Хирудора","GuyGate","Point",1700,500,200,100,1.15,"Полуденный тигр. Ударная волна взрывается в точке и замедляет врагов в центре на 40% на 11 с.")
-add("GuySekizo","Секизо","GuyGate","Enemy",450,160,0,.1,.75,"До пяти воздушных ударов. Каждый стоит 10% здоровья и оглушает на 1,5 с. Пятый удар замедляет на 90%.")
+add("GuyAsa","Асакуджаку","GuyGate","Enemy",100,350,150,80,1.8,"Утренний павлин. 14 огненных ударов за 1,4 с в упор с отдачей.")
+add("GuyTiger","Хирудора","GuyGate","Point",1700,D.tigerRadius(D.Tiger.seconds),200,100,1.15,"Полуденный тигр. Волна бьёт на пути и расширяется 5 с. Каждая цель получает урон один раз. В центре замедляет на 40% на 11 с.")
+add("GuySekizo","Секизо","GuyGate","Enemy",450,200,0,.1,.75,"До 5 ударов за VIII врата. Каждый стоит 10% здоровья и оглушает на 1,5 с. Пять подряд по одной цели дают ей дополнительный урон и замедление на 90% на 5 с.")
 add("GuyNight","Ночной Гай","GuyGate","Enemy",1500,500,0,100,2.55,"Две секунды на подготовку, затем удар огненного дракона. Отбрасывает врагов и отнимает 30% максимального здоровья Гая.")
-add("GuySix","Сразу VI","GuyGate","Self",0,400,0,120,.6,"Открыть сразу шестые врата, восстановить 25% здоровья и всю чакру. Общая перезарядка с первыми вратами.")
+add("GuySix","Сразу VI","GuyGate","Self",0,400,0,120,.6,"С уровня 25 открыть сразу шестые врата, восстановить 25% здоровья и всю чакру. Общая перезарядка с первыми вратами.")
 add("GuyJump","Шаги","GuyGate","Point",1000,0,0,.45,.32,"Прыгнуть в указанную точку на восьмых вратах.")
 function D.action(index:number,gate:number):string?
  if index==5 then
@@ -27461,7 +27486,7 @@ function D.action(index:number,gate:number):string?
  return D.Groups[index].ids[1]
 end
 function D.available(id:string,gate:number,rank:number,steps:number):boolean
- if id=="GuySix" then return gate==0 and rank>=6 end
+ if id=="GuySix" then return gate==0 and rank>=8 end
  if id=="GuyGate" then return gate<rank and gate<8 end
  if id=="GuySekizo" and steps>=5 then return false end
  for index in D.Groups do if D.action(index,gate)==id then return true end end
@@ -27482,7 +27507,7 @@ function D.damage(id:string,strength:number,rank:number,step:number):(number,num
  if id=="GuyAsa" then return 15+.08*strength,150+1.1*strength end
  if id=="GuyTiger" then return 450+2.2*strength,0 end
  if id=="GuyNight" then return 525+4*strength,0 end
- if id=="GuySekizo" then return 226+1.5*strength+(if step==5 then 75+.8*strength else 0),0 end
+ if id=="GuySekizo" then return 113+.75*strength+(if step==5 then 75+.8*strength else 0),0 end
  return 0,0
 end
 return table.freeze(D)
@@ -27677,7 +27702,7 @@ local ranks: {[string]: {[string]: {number}}} = {
 }
 local techniques: {[string]: {[string]: number}} = {
     Neji = {NejiSpin=1,NejiEye=1,NejiSight=1,NejiPalm=2,NejiTwin=14,Neji64=8,NejiBurst=16,Neji128=19},
-    Guy = {GuySenpu=1,GuyNingame=2,GuyNunchaku=3,GuyGate=4,GuyOmote=4,GuyUra=10,GuyAsa=19,GuySix=19,GuyTiger=22,GuySekizo=25,GuyNight=25,GuyJump=25},
+    Guy = {GuySenpu=1,GuyNingame=2,GuyNunchaku=3,GuyGate=4,GuyOmote=4,GuyUra=10,GuyAsa=19,GuySix=25,GuyTiger=22,GuySekizo=25,GuyNight=25,GuyJump=25},
     Madara = {
         DragonFlames=1, MadaraEye=2, GunbaiGuard=3, GreatFireLine=4, MadaraIllusion=5, UchihaReturn=12,
         GreatFireFront=8, SusanooBones=9, YasakaVolley=9, ForestAdvance=10, CellRecovery=10,
@@ -124712,7 +124737,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
   amount *= 1 - math.clamp(resistance,0,100)/100
  elseif kind=="Pure" then -- Bypasses both defenses.
  elseif stats then local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number;amount = armorRules.mitigate(amount, stats.Defense-(if poison&gt;workspace:GetServerTimeNow() then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0))
-	elseif target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
+	elseif target:GetAttribute("Ningame") or target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
 	amount = Equipment.defend(attacker, target, amount, kind, now)
 	Life.Register(target)
 	if target:GetAttribute("EntityKind") == "Base" then
@@ -124727,7 +124752,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 		TowerRewards.Confirmed(attacker, target)
 		Life.Record(attacker, target)
 		local match = Teams.GetState()
-		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil)
+		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil, kind)
 	end
 	return dealt
 end
@@ -125584,7 +125609,7 @@ local function publish(r: Record)
  r.character:SetAttribute("GamakichiAdult",r.cast.profile.adult)
  r.model:SetAttribute("Channeling",r.spells.channel~=nil)
 end
-local function affected(r: Record,center: Vector3,radius: number): {Model}
+local function affected(r: {read model:Model},center: Vector3,radius: number): {Model}
  local result={}
  for model,fighter in Fighters.GetAll() do
   local kind=model:GetAttribute("EntityKind")
@@ -125593,6 +125618,30 @@ local function affected(r: Record,center: Vector3,radius: number): {Model}
    and Targets.Visible(r.model,model,center+Vector3.new(0,.1,0),fighter.root.Position) then table.insert(result,model) end
  end
  return result
+end
+-- A00A is also used by adult Ningame. Each summon owns its flight and cooldown.
+type OilCaster={model:Model,root:BasePart,spells:Spells.State,oilTarget:Model?,oilLife:any}
+function Service.LaunchOil(r:OilCaster,selected:Model,point:Vector3,now:number):(boolean,string)
+ local distance=(point-r.root.Position).Magnitude
+ if distance&gt;Units.toStuds(Spells.Oil.Range) or not Targets.Visible(r.model,selected,r.root.Position,point) then return false,"Target" end
+ local travel=distance/Units.toStuds(Spells.Oil.ProjectileSpeed)
+ local ok,reason=Spells.request(r.spells,"GamakichiOil",now,r.spells.lastRequest+1,true,travel)
+ if not ok then return false,reason end
+ r.oilTarget=selected; r.oilLife=selected:GetAttribute("LifeId")
+ Service.Visual:Fire({source=r.model,kind="GamakichiOil",position=r.root.Position,destination=point,duration=travel})
+ return true,"Accepted"
+end
+function Service.ResolveOil(r:OilCaster,key:string,now:number)
+  if Spells.claimOil(r.spells,now) then
+   local target=r.oilTarget; r.oilTarget=nil
+   if target and target:GetAttribute("LifeId")==r.oilLife and Damage.CanDamage(r.model,target) then
+    local root=target:FindFirstChild("HumanoidRootPart")
+    if root and root:IsA("BasePart") and Targets.Visible(r.model,target,r.root.Position,root.Position) then
+     for _,victim in affected(r,root.Position,Spells.Oil.Radius) do Oil.Apply(victim,key,now) end
+     Service.Visual:Fire({source=r.model,kind="GamakichiOilImpact",position=root.Position,radius=Units.toStuds(Spells.Oil.Radius)})
+    end
+   end
+  end
 end
 function Service.TrySpell(player: Player,id: string,request: number,now: number,target: any,automatic: boolean?): (boolean,string)
  local r=records[player]
@@ -125618,18 +125667,19 @@ function Service.TrySpell(player: Player,id: string,request: number,now: number,
  else return false,"Malformed" end
  if not Hitboxes.IsFiniteCFrame(CFrame.new(point)) then return false,"Target" end
  local distance=(point-r.root.Position).Magnitude
- local range=if id=="GamakichiOil" then Spells.Oil.Range else Spells.Chopping.Range
- if distance&gt;Units.toStuds(range) or not Targets.Visible(r.model,r.model,r.root.Position,point+Vector3.new(0,.1,0)) then return false,"Target" end
- local accepted,reason=Spells.request(r.spells,id,now,r.spells.lastRequest+1,r.cast.profile.adult,distance/Units.toStuds(Spells.Oil.ProjectileSpeed))
- if not accepted then return false,reason end
+ if selected then
+  local ok,reason=Service.LaunchOil(r,selected,point,now)
+  if not ok then return false,reason end
+ else
+  if distance&gt;Units.toStuds(Spells.Chopping.Range) or not Targets.Visible(r.model,r.model,r.root.Position,point+Vector3.new(0,.1,0)) then return false,"Target" end
+  local ok,reason=Spells.request(r.spells,id,now,r.spells.lastRequest+1,r.cast.profile.adult,0)
+  if not ok then return false,reason end
+ end
  local facing=(point-r.root.Position)*Vector3.new(1,0,1)
  if facing.Magnitude&gt;.01 then r.model:PivotTo(CFrame.lookAt(r.root.Position,r.root.Position+facing)) end
  r.hitAt=nil; r.target=nil
  r.model:SetAttribute("SummonSpell",id);r.model:SetAttribute("SummonSpellAt",now)
- if selected then
-  r.oilTarget=selected; r.oilLife=selected:GetAttribute("LifeId")
-  Service.Visual:Fire({source=r.model,kind="GamakichiOil",position=r.root.Position,destination=point,duration=distance/Units.toStuds(Spells.Oil.ProjectileSpeed)})
- else r.center=point; r.model:SetAttribute("ChannelWave",0); Service.Visual:Fire({source=r.model,kind="GamakichiChannel",position=point,radius=Units.toStuds(Spells.Chopping.Radius)}) end
+ if not selected then r.center=point; r.model:SetAttribute("ChannelWave",0); Service.Visual:Fire({source=r.model,kind="GamakichiChannel",position=point,radius=Units.toStuds(Spells.Chopping.Radius)}) end
  publish(r); return true,"Accepted"
 end
 function Service.Update(now: number,delta: number)
@@ -125641,16 +125691,7 @@ function Service.Update(now: number,delta: number)
   local fighter=Fighters.Get(r.model)
   if fighter and (fighter.logic.mode=="Stunned" or (fighter.sleep and fighter.sleep.active)) then Navigation.Stop(r.model); r.hitAt=nil; r.target=nil; Spells.cancel(r.spells); r.oilTarget=nil; r.center=nil; publish(r); continue end
   r.humanoid.Health=math.min(r.humanoid.MaxHealth,r.humanoid.Health+r.cast.profile.regen*delta)
-  if Spells.claimOil(r.spells,now) then
-   local target=r.oilTarget; r.oilTarget=nil
-   if target and target:GetAttribute("LifeId")==r.oilLife and Damage.CanDamage(r.model,target) then
-    local root=target:FindFirstChild("HumanoidRootPart")
-    if root and root:IsA("BasePart") and Targets.Visible(r.model,target,r.root.Position,root.Position) then
-     for _,victim in affected(r,root.Position,Spells.Oil.Radius) do Oil.Apply(victim,tostring(player.UserId)..":"..tostring(r.cast.id),now) end
-     Service.Visual:Fire({source=r.model,kind="GamakichiOilImpact",position=root.Position,radius=Units.toStuds(Spells.Oil.Radius)})
-    end
-   end
-  end
+  if r.spells.flight then Service.ResolveOil(r,tostring(player.UserId)..":"..tostring(r.cast.id),now) end
   local wave=Spells.claimWave(r.spells,now)
   if wave and r.center then
    local victims=affected(r,r.center,Spells.Chopping.Radius)
@@ -125789,6 +125830,8 @@ local Knockback=require(script.Parent.KnockbackService)
 local Ningame=require(script.Parent.GuyNingame)
 local Guy={Visual=Instance.new("BindableEvent")}
 local generation=0
+local combos=setmetatable({},{__mode="k"})
+local passiveReady=setmetatable({},{__mode="k"})
 local active=setmetatable({},{__mode="k"})
 local function clock() return workspace:GetServerTimeNow() end
 local function voice(model,clip)
@@ -125797,7 +125840,7 @@ end
 local function effect(model,id,point,gate,target,duration)
  Guy.Visual:Fire({kind="Guy",character=model,id=id,origin=model:GetPivot().Position,point=point,gate=gate,
   cast=model:GetAttribute("GuyCast"),at=clock(),start=model:GetAttribute("GuyCastAt"),
-  target=target,duration=duration,step=model:GetAttribute("GuySteps")})
+  target=target,duration=duration,step=model:GetAttribute("GuyComboStep")})
 end
 local function cancelVisual(model,start)
  if model:GetAttribute("GuyCastAt")==start then model:SetAttribute("GuyCast",nil) end
@@ -125819,6 +125862,8 @@ local function costHP(hp,n)
  if hp.Health>0 then hp.Health=math.max(0,hp.Health-n) end
 end
 local function clearGate(m)
+ combos[m]=nil
+ m:SetAttribute("GuyComboStep",nil)
  m:SetAttribute("GuyGate",nil);m:SetAttribute("GuyGateUntil",nil)
  m:SetAttribute("GuyAdvanceUntil",nil);m:SetAttribute("GuySteps",nil)
  Stats.SetAttributeLayer(m,"GuyGate",nil)
@@ -125827,7 +125872,7 @@ end
 local function clear(m)
  local connection=active[m]
  if not connection then return end
- active[m]=nil;connection:Disconnect()
+ active[m]=nil;passiveReady[m]=nil;connection:Disconnect()
  clearGate(m)
  m:SetAttribute("GuyFlurryUntil",nil);m:SetAttribute("GuyNunchakuBonus",nil)
  m:SetAttribute("GuyCast",nil);m:SetAttribute("GuyBusyUntil",nil)
@@ -125869,6 +125914,9 @@ local function openGate(f,session,gate,current)
   if gate>=4 then slow(m,.6,6) end
   if gate<3 then return end
   if gate==8 then
+   costHP(hp,hp.MaxHealth*.04)
+   if hp.Health<=0 then return end
+   Fighters.StunSpell(f,1)
    for _,fraction in {.30,.03,.03,.04,.04,.04,.04,.04,.04} do
     task.wait(1)
     if not current() then return end
@@ -125968,11 +126016,18 @@ function Guy.TryCast(player,id,now,target)
   end
   openGate(f,session,gate,current)
  elseif id=="GuySekizo" then
-  steps+=1;m:SetAttribute("GuySteps",steps)
+  local chain=combos[m]
+  local same=chain and chain.target==enemy and chain.life==enemyLife
+  local spent=steps+1
+  steps=if same then chain.count+1 else 1
+  m:SetAttribute("GuySteps",spent)
+  m:SetAttribute("GuyComboStep",steps)
+  combos[m]=nil -- An interrupted windup breaks the chain.
  end
  if id~="GuyJump" and id~="GuyUra" then voice(m,if id=="GuyGate" then "GuyGate"..gate elseif id=="GuySekizo" then "GuyStep"..steps else id) end
  effect(m,id,point,gate,enemy,if id=="GuyAsa" then 1.65 else nil)
- local power,recoil=D.damage(id,Stats.Get(player).Strength,rank,steps)
+ local strength=Stats.Get(player).Strength
+ local power,recoil=D.damage(id,strength,rank,steps)
  local hp=f.humanoid
  local function area(center,damage,stun,push,factor,seconds)
   for _,other in Field.near(m,center,radius) do
@@ -126003,17 +126058,60 @@ function Guy.TryCast(player,id,now,target)
    end
   end)
  elseif id=="GuyTiger" then
-  task.delay(1.05,function()
-   if allowed() then
-    effect(m,"Impact",point,gate)
-    area(point,power,.25,nil,.6,11)
+  local wave=D.Tiger
+  task.delay(wave.launch,function()
+   if not allowed() then return end
+   local hit,slowed={},{}
+   local function sweep(center,size,expanding)
+    for _,other in Field.near(m,center,Units.toStuds(size)) do
+     local dest=other.HumanoidRootPart.Position
+     local core=expanding and not slowed[other] and (dest-point).Magnitude<=Units.toStuds(wave.core)
+     if hit[other] and not core then continue end
+     if not Targets.Visible(m,other,center,dest) then continue end
+     if not hit[other] then
+      hit[other]=true
+      Field.hit(m,other,power,.25,true)
+     end
+     if core then
+      slowed[other]=true
+      slow(other,.6,11)
+     end
+    end
+   end
+   local arrival=now+wave.launch+wave.flight
+   while current() and clock()<arrival do
+    sweep(origin:Lerp(point,math.clamp(1-(arrival-clock())/wave.flight,0,1)),wave.travelRadius,false)
+    task.wait(.05)
+   end
+   if not current() then return end
+   effect(m,"Impact",point,gate)
+   while current() do
+    local elapsed=clock()-arrival
+    sweep(point,D.tigerRadius(elapsed),true)
+    if elapsed>=wave.seconds then break end
+    task.wait(.1)
    end
   end)
  elseif id=="GuySekizo" then
   task.delay(.22,function()
-   if not allowed() then return end
-   effect(m,"Impact",enemy.HumanoidRootPart.Position,gate)
-   area(enemy.HumanoidRootPart.Position,power,1.5,nil,if steps==5 then .1 else nil,5)
+   if not allowed() or m:GetAttribute("GuyGate")~=8 or m:GetAttribute("GuyCastAt")~=now then return end
+   local center=enemy.HumanoidRootPart.Position
+   if (center-f.root.Position).Magnitude>range then return end
+   effect(m,"Impact",center,gate)
+   local normal=D.damage("GuySekizo",strength,rank,1)
+   for _,other in Field.near(m,center,radius) do
+    if not Targets.Visible(m,other,center,other.HumanoidRootPart.Position) then continue end
+    if other==enemy then
+     if Damage.Apply(m,other:FindFirstChildOfClass("Humanoid"),power,"Pure")>0 then
+      local victim=Fighters.GetOrCreate(other)
+      if victim then Fighters.StunSpell(victim,1.5) end
+      combos[m]={target=other,life=other:GetAttribute("LifeId"),count=steps}
+      if steps==5 then slow(enemy,.1,5) end
+     end
+    else
+     Field.hit(m,other,normal,1.5,true)
+    end
+   end
    costHP(hp,hp.MaxHealth*.1)
   end)
  elseif id=="GuyNight" then
@@ -126033,9 +126131,10 @@ function Guy.TryCast(player,id,now,target)
   end)
  elseif id=="GuyAsa" then
   task.spawn(function()
-   for _=1,25 do
-    task.wait(.06)
+   for i=1,D.Barrage.hits do
+    task.wait(math.max(0,now+i*D.Barrage.interval-clock()))
     if not allowed() then cancelVisual(m,now);return end
+    if (enemy.HumanoidRootPart.Position-f.root.Position).Magnitude>radius then cancelVisual(m,now);return end
     area(f.root.Position,power,.12)
    end
    costHP(hp,recoil)
@@ -126072,22 +126171,26 @@ function Guy.TryCast(player,id,now,target)
 end
 function Guy.Start()
  Ningame.start()
- Combat.SetHeroHandlers("Guy",function(f,target)
+ Combat.SetHeroHandlers("Guy",function() return false end,
+ function(f) return (f.character:GetAttribute("GuyBusyUntil") or 0)<=clock() end,
+ function(f,target)
   local m=f.character
   local player=Players:GetPlayerFromCharacter(m)
   local p=player and Progress.Get(player)
-  if not p or not valid(m,target) then return false end
+  local now=clock()
+  if not p or not valid(m,target) or (passiveReady[m] or 0)>now then return end
   local rank=p.Learned.GuyTaijutsu or 0
-  local roll=math.random(100)
-  if roll<=rank*5 then
+  local nunchaku=if m:GetAttribute("GuyNunchakuBonus") then p.Learned.GuyNunchaku or 0 else 0
+  local proc=D.passive(math.random(100),rank,nunchaku)
+  passiveReady[m]=now+.4
+  if proc=="Taijutsu" then
    Field.hit(m,target,Stats.Get(player).Strength+rank*math.random(1,2)*5,0,true)
+  elseif proc=="Flurry" then
+   passiveReady[m]=now+2.4
+   voice(m,"GuyFlurry")
+   m:SetAttribute("GuyFlurryUntil",now+2)
   end
-  if m:GetAttribute("GuyNunchakuBonus") and roll<=18+2*(p.Learned.GuyNunchaku or 0) then
-   if (m:GetAttribute("GuyFlurryUntil") or 0)<clock() then voice(m,"GuyFlurry") end
-   m:SetAttribute("GuyFlurryUntil",clock()+2)
-  end
-  return false
- end,function(f) return (f.character:GetAttribute("GuyBusyUntil") or 0)<=clock() end)
+ end)
  Players.PlayerRemoving:Connect(function(p) if p.Character then clear(p.Character) end end)
 end
 return Guy
@@ -126221,19 +126324,24 @@ local Targeting=require(script.Parent.SummonTargeting)
 local Targets=require(script.Parent.AbilityTargetService)
 local Damage=require(script.Parent.DamageService)
 local Run=game:GetService("RunService")
+local Fighters=require(script.Parent.FighterStateService)
+local Spells=require(game.ReplicatedStorage.Shared.Abilities.GamakichiSpells)
+local Oil=require(script.Parent.OilStatusService)
+local Projectiles=require(script.Parent.GamakichiService)
+local D=require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions)
+local config=D.Ningame
+local serial=0
 local profile={acquire=30,pursue=40,leash=55}
 local Turtle={}
 local function clock() return workspace:GetServerTimeNow() end
 
 function Turtle.start()
- Damage.RegisterGlobalIncoming("Ningame",function(target,amount)
-  return if target:GetAttribute("NingameShell") then amount*.2 else amount
- end)
- Damage.AttackAttempt.Event:Connect(function(from,target)
-  if not target:GetAttribute("Ningame") or target:GetAttribute("NingameShell") then return end
+ Damage.Applied.Event:Connect(function(from,target,dealt,_,kind)
+  if kind~="Attack" or not target:GetAttribute("Ningame") or not from.Parent or not target.Parent then return end
+  if from:GetAttribute("MinionType")=="Ranged" or from:GetAttribute("EntityKind")=="Tower" then return end
   if (from:GetPivot().Position-target:GetPivot().Position).Magnitude>7 then return end
   local hp=from:FindFirstChildOfClass("Humanoid")
-  if hp and Damage.CanDamage(target,from) then Damage.Apply(target,hp,target:GetAttribute("Ningame")*.25,"Pure") end
+  if hp and Damage.CanDamage(target,from) then Damage.Apply(target,hp,dealt*config.reflect,"Pure") end
  end)
 end
 function Turtle.spawn(owner,player,rank,current)
@@ -126243,7 +126351,13 @@ function Turtle.spawn(owner,player,rank,current)
  local hp=Instance.new("Humanoid")
  hp.RequiresNeck=false;hp.EvaluateStateMachine=false;hp.BreakJointsOnDeath=false
  hp.MaxHealth=if rank>=6 then 1800 else 500;hp.Health=hp.MaxHealth;hp.Parent=m
- local attack=if rank>=6 then 100 else 40
+ local adult=rank>=6
+ local attack=if adult then 100 else 40
+ m:SetAttribute("SummonArmor",D.turtleArmor(adult,false))
+ m:SetAttribute("SummonRank",rank)
+ local caster={model=m,root=root,spells=Spells.new()}
+ serial+=1
+ local key="Ningame:"..serial
  m:SetAttribute("Ningame",attack);m:SetAttribute("EntityKind","Summon")
  m:SetAttribute("AutonomousSummon",true);m:SetAttribute("SummonOwner",player.UserId)
  for _,key in {"TeamId","RoundId","ObitoRealm"} do m:SetAttribute(key,owner:GetAttribute(key)) end
@@ -126276,24 +126390,46 @@ function Turtle.spawn(owner,player,rank,current)
  Collision.Apply(m)
  local folder=workspace:FindFirstChild("HeroSummons") or Instance.new("Folder")
  folder.Name="HeroSummons";folder.Parent=workspace;m.Parent=folder
- Navigation.Register(m,root,hp,1.6);Navigation.Place(m,owner,owner:GetPivot(),6)
- m.Destroying:Once(function() Navigation.Remove(m) end)
+ Navigation.Register(m,root,hp,1.6)
+ m.Destroying:Once(function()
+  Navigation.Remove(m)
+  Fighters.Remove(m)
+  Oil.ClearSource(key)
+ end)
+ Navigation.Place(m,owner,owner:GetPivot(),6)
  local ends=clock()+5+5*rank
  local nextScan,nextAttack,hidden=0,0,0
  local target
- local used=false
+ local shellReady,oilCheck,healedAt=0,0,0
  while m.Parent and current() and hp.Health>0 and clock()<ends do
   local dt=math.min(.1,Run.Heartbeat:Wait())
   if not m.Parent or not current() or hp.Health<=0 then break end
   local now=clock()
-  if not used and hp.Health<hp.MaxHealth*.3 then hidden=now+3;used=true end
+  local fighter=Fighters.Get(m)
+  local stunned=fighter and (fighter.logic.mode=="Stunned" or (fighter.sleep and fighter.sleep.active))
+  if not stunned and now>=shellReady and hp.Health<hp.MaxHealth*.3 then
+   healedAt=now
+   hidden=now+config.shellSeconds
+   shellReady=now+config.shellCooldown
+  end
   local hiding=now<hidden
   local moving=false
   if hiding~= (m:GetAttribute("NingameShell")==true) then
    m:SetAttribute("NingameShell",hiding)
+   m:SetAttribute("SummonArmor",D.turtleArmor(adult,hiding))
+   m:SetAttribute("MagicResistance",if hiding then config.shellMagic*100 else 0)
    for _,limb in limbs do limb.part.Transparency=if hiding then 1 else 0 end
   end
-  if not hiding and Navigation.Settle(m,owner,dt) then
+  if healedAt<hidden then
+   local through=math.min(now,hidden)
+   hp.Health=math.min(hp.MaxHealth,hp.Health+config.shellRegen*(through-healedAt))
+   healedAt=through
+  end
+  if hiding or stunned then
+   Navigation.Stop(m)
+   if caster.spells.flight then Spells.cancel(caster.spells);caster.oilTarget=nil end
+  elseif Navigation.Settle(m,owner,dt) then
+   if caster.spells.flight then Projectiles.ResolveOil(caster,key,now) end
    if now>=nextScan then
     nextScan=now+.3
     target=Targeting.choose(m,root.Position,target,profile,owner:GetPivot().Position)
@@ -126303,17 +126439,23 @@ function Turtle.spawn(owner,player,rank,current)
    local dest=goal:FindFirstChild("HumanoidRootPart")
    if not dest then break end
    local delta=(dest.Position-root.Position)*v(1,0,1)
-   if delta.Magnitude>(if target then 5 else 8) or not Targets.Visible(m,goal,root.Position,dest.Position) then
+   if adult and target and now>=oilCheck and not caster.spells.flight and now>=caster.spells.oilReady and (target:GetAttribute("OilUntil") or 0)<=now then
+    oilCheck=now+.3
+    Projectiles.LaunchOil(caster,target,dest.Position,now)
+   end
+   if caster.spells.flight then
+    Navigation.Stop(m)
+   elseif delta.Magnitude>(if target then 5 else 8) or not Targets.Visible(m,goal,root.Position,dest.Position) then
     moving=Navigation.Step(m,owner,goal,dest,if target then 4.5 else 7,now,dt,13,nil)
    elseif target and now>=nextAttack and (dest.Position-root.Position).Magnitude<=7 then
-    nextAttack=now+2
+    nextAttack=now+config.attackInterval
     Damage.ApplyAttack(m,target:FindFirstChildOfClass("Humanoid"),attack)
    end
    if delta.Magnitude>.1 then root.CFrame=CFrame.lookAt(root.Position,root.Position+delta) end
   end
   for _,limb in limbs do
    local stride=if moving then math.sin(now*10)*.4*limb.side else 0
-   local bite=if limb.side==0 then math.clamp((nextAttack-now-1.7)*2,0,.6) else 0
+   local bite=if limb.side==0 then math.clamp((nextAttack-now-config.attackInterval+.3)*2,0,.6) else 0
    limb.joint.C0=limb.offset*CFrame.new(0,math.max(0,stride)*.45,stride-bite)
   end
  end

@@ -6,6 +6,7 @@ local v,cf,rot = Vector3.new,CFrame.new,CFrame.Angles
 local ivory = Color3.fromHex("FFFAD9")
 local ink = Color3.fromHex("1C2549")
 local Beasts = {}
+local wave=require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions).Tiger
 local charging = {}
 
 function Beasts.launch(msg)
@@ -17,8 +18,8 @@ function Beasts.launch(msg)
 		charging[caster].flight=msg
 		return
 	end
-	local duration = if dragon then .4 else .61
-	local start = if windup then msg.start+2 elseif dragon then msg.at else msg.start+.44
+	local duration = if dragon then .4 else wave.flight
+	local start = if windup then msg.start+2 elseif dragon then msg.at else msg.start+wave.launch
 	local a,b=msg.origin,msg.point
 	if (b-a).Magnitude<.05 or workspace:GetServerTimeNow()>=start+duration then return end
 	local body = if dragon then Color3.fromHex("FF3821") else Color3.fromHex("ABEFFF")
@@ -114,7 +115,7 @@ function Beasts.launch(msg)
 	task.spawn(function()
 		while model.Parent and msg.character.Parent do
 			local now=workspace:GetServerTimeNow()
-			if caster:GetAttribute("CombatState")=="Stunned" or caster:GetAttribute("SoulHeld") then break end
+			if dragon and (caster:GetAttribute("CombatState")=="Stunned" or caster:GetAttribute("SoulHeld")) then break end
 			if windup and charging[caster]==state then
 				if state.flight then
 					a,b,start=state.flight.origin,state.flight.point,state.flight.at

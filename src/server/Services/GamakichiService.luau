@@ -86,7 +86,7 @@ local function publish(r: Record)
  r.character:SetAttribute("GamakichiAdult",r.cast.profile.adult)
  r.model:SetAttribute("Channeling",r.spells.channel~=nil)
 end
-local function affected(r: Record,center: Vector3,radius: number): {Model}
+local function affected(r: {read model:Model},center: Vector3,radius: number): {Model}
  local result={}
  for model,fighter in Fighters.GetAll() do
   local kind=model:GetAttribute("EntityKind")
@@ -95,6 +95,30 @@ local function affected(r: Record,center: Vector3,radius: number): {Model}
    and Targets.Visible(r.model,model,center+Vector3.new(0,.1,0),fighter.root.Position) then table.insert(result,model) end
  end
  return result
+end
+-- A00A is also used by adult Ningame. Each summon owns its flight and cooldown.
+type OilCaster={model:Model,root:BasePart,spells:Spells.State,oilTarget:Model?,oilLife:any}
+function Service.LaunchOil(r:OilCaster,selected:Model,point:Vector3,now:number):(boolean,string)
+ local distance=(point-r.root.Position).Magnitude
+ if distance>Units.toStuds(Spells.Oil.Range) or not Targets.Visible(r.model,selected,r.root.Position,point) then return false,"Target" end
+ local travel=distance/Units.toStuds(Spells.Oil.ProjectileSpeed)
+ local ok,reason=Spells.request(r.spells,"GamakichiOil",now,r.spells.lastRequest+1,true,travel)
+ if not ok then return false,reason end
+ r.oilTarget=selected; r.oilLife=selected:GetAttribute("LifeId")
+ Service.Visual:Fire({source=r.model,kind="GamakichiOil",position=r.root.Position,destination=point,duration=travel})
+ return true,"Accepted"
+end
+function Service.ResolveOil(r:OilCaster,key:string,now:number)
+  if Spells.claimOil(r.spells,now) then
+   local target=r.oilTarget; r.oilTarget=nil
+   if target and target:GetAttribute("LifeId")==r.oilLife and Damage.CanDamage(r.model,target) then
+    local root=target:FindFirstChild("HumanoidRootPart")
+    if root and root:IsA("BasePart") and Targets.Visible(r.model,target,r.root.Position,root.Position) then
+     for _,victim in affected(r,root.Position,Spells.Oil.Radius) do Oil.Apply(victim,key,now) end
+     Service.Visual:Fire({source=r.model,kind="GamakichiOilImpact",position=root.Position,radius=Units.toStuds(Spells.Oil.Radius)})
+    end
+   end
+  end
 end
 function Service.TrySpell(player: Player,id: string,request: number,now: number,target: any,automatic: boolean?): (boolean,string)
  local r=records[player]
@@ -120,18 +144,19 @@ function Service.TrySpell(player: Player,id: string,request: number,now: number,
  else return false,"Malformed" end
  if not Hitboxes.IsFiniteCFrame(CFrame.new(point)) then return false,"Target" end
  local distance=(point-r.root.Position).Magnitude
- local range=if id=="GamakichiOil" then Spells.Oil.Range else Spells.Chopping.Range
- if distance>Units.toStuds(range) or not Targets.Visible(r.model,r.model,r.root.Position,point+Vector3.new(0,.1,0)) then return false,"Target" end
- local accepted,reason=Spells.request(r.spells,id,now,r.spells.lastRequest+1,r.cast.profile.adult,distance/Units.toStuds(Spells.Oil.ProjectileSpeed))
- if not accepted then return false,reason end
+ if selected then
+  local ok,reason=Service.LaunchOil(r,selected,point,now)
+  if not ok then return false,reason end
+ else
+  if distance>Units.toStuds(Spells.Chopping.Range) or not Targets.Visible(r.model,r.model,r.root.Position,point+Vector3.new(0,.1,0)) then return false,"Target" end
+  local ok,reason=Spells.request(r.spells,id,now,r.spells.lastRequest+1,r.cast.profile.adult,0)
+  if not ok then return false,reason end
+ end
  local facing=(point-r.root.Position)*Vector3.new(1,0,1)
  if facing.Magnitude>.01 then r.model:PivotTo(CFrame.lookAt(r.root.Position,r.root.Position+facing)) end
  r.hitAt=nil; r.target=nil
  r.model:SetAttribute("SummonSpell",id);r.model:SetAttribute("SummonSpellAt",now)
- if selected then
-  r.oilTarget=selected; r.oilLife=selected:GetAttribute("LifeId")
-  Service.Visual:Fire({source=r.model,kind="GamakichiOil",position=r.root.Position,destination=point,duration=distance/Units.toStuds(Spells.Oil.ProjectileSpeed)})
- else r.center=point; r.model:SetAttribute("ChannelWave",0); Service.Visual:Fire({source=r.model,kind="GamakichiChannel",position=point,radius=Units.toStuds(Spells.Chopping.Radius)}) end
+ if not selected then r.center=point; r.model:SetAttribute("ChannelWave",0); Service.Visual:Fire({source=r.model,kind="GamakichiChannel",position=point,radius=Units.toStuds(Spells.Chopping.Radius)}) end
  publish(r); return true,"Accepted"
 end
 function Service.Update(now: number,delta: number)
@@ -143,16 +168,7 @@ function Service.Update(now: number,delta: number)
   local fighter=Fighters.Get(r.model)
   if fighter and (fighter.logic.mode=="Stunned" or (fighter.sleep and fighter.sleep.active)) then Navigation.Stop(r.model); r.hitAt=nil; r.target=nil; Spells.cancel(r.spells); r.oilTarget=nil; r.center=nil; publish(r); continue end
   r.humanoid.Health=math.min(r.humanoid.MaxHealth,r.humanoid.Health+r.cast.profile.regen*delta)
-  if Spells.claimOil(r.spells,now) then
-   local target=r.oilTarget; r.oilTarget=nil
-   if target and target:GetAttribute("LifeId")==r.oilLife and Damage.CanDamage(r.model,target) then
-    local root=target:FindFirstChild("HumanoidRootPart")
-    if root and root:IsA("BasePart") and Targets.Visible(r.model,target,r.root.Position,root.Position) then
-     for _,victim in affected(r,root.Position,Spells.Oil.Radius) do Oil.Apply(victim,tostring(player.UserId)..":"..tostring(r.cast.id),now) end
-     Service.Visual:Fire({source=r.model,kind="GamakichiOilImpact",position=root.Position,radius=Units.toStuds(Spells.Oil.Radius)})
-    end
-   end
-  end
+  if r.spells.flight then Service.ResolveOil(r,tostring(player.UserId)..":"..tostring(r.cast.id),now) end
   local wave=Spells.claimWave(r.spells,now)
   if wave and r.center then
    local victims=affected(r,r.center,Spells.Chopping.Radius)

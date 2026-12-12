@@ -157,7 +157,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
   amount *= 1 - math.clamp(resistance,0,100)/100
  elseif kind=="Pure" then -- Bypasses both defenses.
  elseif stats then local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number;amount = armorRules.mitigate(amount, stats.Defense-(if poison>workspace:GetServerTimeNow() then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0))
-	elseif target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
+	elseif target:GetAttribute("Ningame") or target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
 	amount = Equipment.defend(attacker, target, amount, kind, now)
 	Life.Register(target)
 	if target:GetAttribute("EntityKind") == "Base" then
@@ -172,7 +172,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 		TowerRewards.Confirmed(attacker, target)
 		Life.Record(attacker, target)
 		local match = Teams.GetState()
-		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil)
+		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil, kind)
 	end
 	return dealt
 end

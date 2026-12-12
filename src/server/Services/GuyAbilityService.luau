@@ -17,6 +17,8 @@ local Knockback=require(script.Parent.KnockbackService)
 local Ningame=require(script.Parent.GuyNingame)
 local Guy={Visual=Instance.new("BindableEvent")}
 local generation=0
+local combos=setmetatable({},{__mode="k"})
+local passiveReady=setmetatable({},{__mode="k"})
 local active=setmetatable({},{__mode="k"})
 local function clock() return workspace:GetServerTimeNow() end
 local function voice(model,clip)
@@ -25,7 +27,7 @@ end
 local function effect(model,id,point,gate,target,duration)
  Guy.Visual:Fire({kind="Guy",character=model,id=id,origin=model:GetPivot().Position,point=point,gate=gate,
   cast=model:GetAttribute("GuyCast"),at=clock(),start=model:GetAttribute("GuyCastAt"),
-  target=target,duration=duration,step=model:GetAttribute("GuySteps")})
+  target=target,duration=duration,step=model:GetAttribute("GuyComboStep")})
 end
 local function cancelVisual(model,start)
  if model:GetAttribute("GuyCastAt")==start then model:SetAttribute("GuyCast",nil) end
@@ -47,6 +49,8 @@ local function costHP(hp,n)
  if hp.Health>0 then hp.Health=math.max(0,hp.Health-n) end
 end
 local function clearGate(m)
+ combos[m]=nil
+ m:SetAttribute("GuyComboStep",nil)
  m:SetAttribute("GuyGate",nil);m:SetAttribute("GuyGateUntil",nil)
  m:SetAttribute("GuyAdvanceUntil",nil);m:SetAttribute("GuySteps",nil)
  Stats.SetAttributeLayer(m,"GuyGate",nil)
@@ -55,7 +59,7 @@ end
 local function clear(m)
  local connection=active[m]
  if not connection then return end
- active[m]=nil;connection:Disconnect()
+ active[m]=nil;passiveReady[m]=nil;connection:Disconnect()
  clearGate(m)
  m:SetAttribute("GuyFlurryUntil",nil);m:SetAttribute("GuyNunchakuBonus",nil)
  m:SetAttribute("GuyCast",nil);m:SetAttribute("GuyBusyUntil",nil)
@@ -97,6 +101,9 @@ local function openGate(f,session,gate,current)
   if gate>=4 then slow(m,.6,6) end
   if gate<3 then return end
   if gate==8 then
+   costHP(hp,hp.MaxHealth*.04)
+   if hp.Health<=0 then return end
+   Fighters.StunSpell(f,1)
    for _,fraction in {.30,.03,.03,.04,.04,.04,.04,.04,.04} do
     task.wait(1)
     if not current() then return end
@@ -196,11 +203,18 @@ function Guy.TryCast(player,id,now,target)
   end
   openGate(f,session,gate,current)
  elseif id=="GuySekizo" then
-  steps+=1;m:SetAttribute("GuySteps",steps)
+  local chain=combos[m]
+  local same=chain and chain.target==enemy and chain.life==enemyLife
+  local spent=steps+1
+  steps=if same then chain.count+1 else 1
+  m:SetAttribute("GuySteps",spent)
+  m:SetAttribute("GuyComboStep",steps)
+  combos[m]=nil -- An interrupted windup breaks the chain.
  end
  if id~="GuyJump" and id~="GuyUra" then voice(m,if id=="GuyGate" then "GuyGate"..gate elseif id=="GuySekizo" then "GuyStep"..steps else id) end
  effect(m,id,point,gate,enemy,if id=="GuyAsa" then 1.65 else nil)
- local power,recoil=D.damage(id,Stats.Get(player).Strength,rank,steps)
+ local strength=Stats.Get(player).Strength
+ local power,recoil=D.damage(id,strength,rank,steps)
  local hp=f.humanoid
  local function area(center,damage,stun,push,factor,seconds)
   for _,other in Field.near(m,center,radius) do
@@ -231,17 +245,60 @@ function Guy.TryCast(player,id,now,target)
    end
   end)
  elseif id=="GuyTiger" then
-  task.delay(1.05,function()
-   if allowed() then
-    effect(m,"Impact",point,gate)
-    area(point,power,.25,nil,.6,11)
+  local wave=D.Tiger
+  task.delay(wave.launch,function()
+   if not allowed() then return end
+   local hit,slowed={},{}
+   local function sweep(center,size,expanding)
+    for _,other in Field.near(m,center,Units.toStuds(size)) do
+     local dest=other.HumanoidRootPart.Position
+     local core=expanding and not slowed[other] and (dest-point).Magnitude<=Units.toStuds(wave.core)
+     if hit[other] and not core then continue end
+     if not Targets.Visible(m,other,center,dest) then continue end
+     if not hit[other] then
+      hit[other]=true
+      Field.hit(m,other,power,.25,true)
+     end
+     if core then
+      slowed[other]=true
+      slow(other,.6,11)
+     end
+    end
+   end
+   local arrival=now+wave.launch+wave.flight
+   while current() and clock()<arrival do
+    sweep(origin:Lerp(point,math.clamp(1-(arrival-clock())/wave.flight,0,1)),wave.travelRadius,false)
+    task.wait(.05)
+   end
+   if not current() then return end
+   effect(m,"Impact",point,gate)
+   while current() do
+    local elapsed=clock()-arrival
+    sweep(point,D.tigerRadius(elapsed),true)
+    if elapsed>=wave.seconds then break end
+    task.wait(.1)
    end
   end)
  elseif id=="GuySekizo" then
   task.delay(.22,function()
-   if not allowed() then return end
-   effect(m,"Impact",enemy.HumanoidRootPart.Position,gate)
-   area(enemy.HumanoidRootPart.Position,power,1.5,nil,if steps==5 then .1 else nil,5)
+   if not allowed() or m:GetAttribute("GuyGate")~=8 or m:GetAttribute("GuyCastAt")~=now then return end
+   local center=enemy.HumanoidRootPart.Position
+   if (center-f.root.Position).Magnitude>range then return end
+   effect(m,"Impact",center,gate)
+   local normal=D.damage("GuySekizo",strength,rank,1)
+   for _,other in Field.near(m,center,radius) do
+    if not Targets.Visible(m,other,center,other.HumanoidRootPart.Position) then continue end
+    if other==enemy then
+     if Damage.Apply(m,other:FindFirstChildOfClass("Humanoid"),power,"Pure")>0 then
+      local victim=Fighters.GetOrCreate(other)
+      if victim then Fighters.StunSpell(victim,1.5) end
+      combos[m]={target=other,life=other:GetAttribute("LifeId"),count=steps}
+      if steps==5 then slow(enemy,.1,5) end
+     end
+    else
+     Field.hit(m,other,normal,1.5,true)
+    end
+   end
    costHP(hp,hp.MaxHealth*.1)
   end)
  elseif id=="GuyNight" then
@@ -261,9 +318,10 @@ function Guy.TryCast(player,id,now,target)
   end)
  elseif id=="GuyAsa" then
   task.spawn(function()
-   for _=1,25 do
-    task.wait(.06)
+   for i=1,D.Barrage.hits do
+    task.wait(math.max(0,now+i*D.Barrage.interval-clock()))
     if not allowed() then cancelVisual(m,now);return end
+    if (enemy.HumanoidRootPart.Position-f.root.Position).Magnitude>radius then cancelVisual(m,now);return end
     area(f.root.Position,power,.12)
    end
    costHP(hp,recoil)
@@ -300,22 +358,26 @@ function Guy.TryCast(player,id,now,target)
 end
 function Guy.Start()
  Ningame.start()
- Combat.SetHeroHandlers("Guy",function(f,target)
+ Combat.SetHeroHandlers("Guy",function() return false end,
+ function(f) return (f.character:GetAttribute("GuyBusyUntil") or 0)<=clock() end,
+ function(f,target)
   local m=f.character
   local player=Players:GetPlayerFromCharacter(m)
   local p=player and Progress.Get(player)
-  if not p or not valid(m,target) then return false end
+  local now=clock()
+  if not p or not valid(m,target) or (passiveReady[m] or 0)>now then return end
   local rank=p.Learned.GuyTaijutsu or 0
-  local roll=math.random(100)
-  if roll<=rank*5 then
+  local nunchaku=if m:GetAttribute("GuyNunchakuBonus") then p.Learned.GuyNunchaku or 0 else 0
+  local proc=D.passive(math.random(100),rank,nunchaku)
+  passiveReady[m]=now+.4
+  if proc=="Taijutsu" then
    Field.hit(m,target,Stats.Get(player).Strength+rank*math.random(1,2)*5,0,true)
+  elseif proc=="Flurry" then
+   passiveReady[m]=now+2.4
+   voice(m,"GuyFlurry")
+   m:SetAttribute("GuyFlurryUntil",now+2)
   end
-  if m:GetAttribute("GuyNunchakuBonus") and roll<=18+2*(p.Learned.GuyNunchaku or 0) then
-   if (m:GetAttribute("GuyFlurryUntil") or 0)<clock() then voice(m,"GuyFlurry") end
-   m:SetAttribute("GuyFlurryUntil",clock()+2)
-  end
-  return false
- end,function(f) return (f.character:GetAttribute("GuyBusyUntil") or 0)<=clock() end)
+ end)
  Players.PlayerRemoving:Connect(function(p) if p.Character then clear(p.Character) end end)
 end
 return Guy

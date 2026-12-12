@@ -8,6 +8,8 @@ local white=Color3.fromHex("FFF9DC")
 local flame=Color3.fromHex("FF6018")
 local gold=Color3.fromHex("FFCD51")
 local Effects={}
+local D=require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions)
+local studs=require(game.ReplicatedStorage.Shared.Abilities.WorldUnits).toStuds
 
 local function part(frame,size,color)
 	local p=Instance.new("Part")
@@ -18,8 +20,8 @@ local function part(frame,size,color)
 	p.Size=size; p.CFrame=frame; p.Parent=workspace
 	return p
 end
-local function fade(p,duration,goal)
-	Tween:Create(p,TweenInfo.new(duration,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),goal):Play()
+local function fade(p,duration,goal,linear)
+	Tween:Create(p,TweenInfo.new(duration,if linear then Enum.EasingStyle.Linear else Enum.EasingStyle.Quad,Enum.EasingDirection.Out),goal):Play()
 	Debris:AddItem(p,duration+.04)
 end
 local function flash(frame,size,goal,final,color,duration,opacity)
@@ -29,7 +31,7 @@ local function flash(frame,size,goal,final,color,duration,opacity)
 end
 
 -- Four tangent Bezier arcs use a single invisible anchor. The middle stays transparent.
-local function ring(frame,from,to,width,color,duration)
+local function ring(frame,from,to,width,color,duration,linear)
 	local anchor=part(frame,v(.1,.1,.1),color)
 	anchor.Transparency=1
 	local attachments={}
@@ -38,7 +40,7 @@ local function ring(frame,from,to,width,color,duration)
 		a.CFrame=rot(0,i*math.pi*.5,0)*cf(0,0,from)
 		a.Parent=anchor
 		attachments[i]=a
-		fade(a,duration,{Position=a.Position*(to/from)})
+		fade(a,duration,{Position=a.Position*(to/from)},linear)
 	end
 	for i=1,4 do
 		local beam=Instance.new("Beam")
@@ -47,7 +49,7 @@ local function ring(frame,from,to,width,color,duration)
 		beam.CurveSize0=.5523*from; beam.CurveSize1=.5523*from
 		beam.Color=ColorSequence.new(color); beam.LightEmission=.8
 		beam.Transparency=NumberSequence.new(.16); beam.Parent=anchor
-		fade(beam,duration,{Width0=0,Width1=0,CurveSize0=.5523*to,CurveSize1=.5523*to})
+		fade(beam,duration,{Width0=0,Width1=0,CurveSize0=.5523*to,CurveSize1=.5523*to},linear)
 	end
 	Debris:AddItem(anchor,duration+.05)
 end
@@ -177,8 +179,15 @@ local function impact(msg,c)
 	if msg.cast=="GuyUra" then uraImpact(msg);return end
 	local p=msg.point
 	local big=msg.cast=="GuyTiger" or msg.cast=="GuyNight"
-	local radius=if big then 31.25 elseif msg.cast=="GuySenpu" then 12.5 elseif msg.cast=="GuySekizo" then 10 else 8
+	local radius=if msg.cast=="GuyTiger" then studs(D.Tiger.startRadius)
+  elseif big or msg.cast=="GuySenpu" or msg.cast=="GuySekizo" then studs(D.Spells[msg.cast].radius) else 8
 	local floor=cf(p-v(0,2.34,0))
+	if msg.cast=="GuyTiger" then
+		local age=math.max(0,workspace:GetServerTimeNow()-msg.at)
+		if age<D.Tiger.seconds then
+			ring(floor,studs(D.tigerRadius(age)),studs(D.tigerRadius(D.Tiger.seconds)),1.55,c,D.Tiger.seconds-age,true)
+		end
+	end
 	ring(floor,.8,radius,if big then 2.3 else .92,c,if big then .54 else .34)
 	burst(p,c,radius*.66,if big then 15 else 8)
 	if msg.cast~="GuySekizo" or msg.step==5 then smoke(floor.Position,c,if big then 8 else 4) end
@@ -213,7 +222,7 @@ function Effects.play(msg)
 	if id=="GuyTiger" then
 		hands(m,c,.52)
 		at(.19,function() ring(root.CFrame*cf(0,.6,-2)*rot(math.pi/2,0,0),4,.34,.6,c,.24) end)
-		at(.44,function()
+		at(D.Tiger.launch,function()
 			Beasts.launch(msg)
 			ring(root.CFrame*cf(0,.6,-3)*rot(math.pi/2,0,0),.5,7,1,white,.27)
 		end)
@@ -242,8 +251,8 @@ function Effects.play(msg)
 	elseif id=="GuyAsa" then
 		hands(m,flame,1.54)
 		-- Alternating fists fan out from the moving hands, with a hot core and ember tail.
-		for i=1,25 do
-			at(i*.06,function()
+		for i=1,D.Barrage.hits do
+			at(i*D.Barrage.interval,function()
 				local side=if i%2==0 then 1 else -1
 				local hand=m:FindFirstChild(if side==1 then "RightHand" else "LeftHand")
 				if not hand or not msg.target or not msg.target.Parent then return end
@@ -252,7 +261,7 @@ function Effects.play(msg)
 				local f=cf(pos)*root.CFrame.Rotation*rot(.06+math.sin(angle)*.77,math.cos(angle)*1.19,0)
 				flash(f,v(1.12,1.12,2),f*cf(0,0,-10.5),v(.46,.46,8),flame,.42)
 				flash(f,v(.58,.58,1.6),f*cf(0,0,-9.4),v(.22,.22,6.2),gold,.31)
-				if i%5==0 then burst(msg.target:GetPivot().Position+v(0,Motion.arc(id,i*.06/1.65),0),gold,3,5) end
+				if i%5==0 then burst(msg.target:GetPivot().Position+v(0,Motion.arc(id,i*D.Barrage.interval/1.65),0),gold,3,5) end
 			end)
 		end
 	elseif id=="GuySekizo" and (b-a).Magnitude>.05 then

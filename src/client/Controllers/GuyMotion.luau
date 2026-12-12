@@ -1,6 +1,7 @@
 --!strict
 -- Times are seconds on the server cast clock. Root translations are visual only.
 local Motion = {}
+local barrage=(if game then require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions) else require("../../shared/Abilities/GuyDefinitions")).Barrage
 type Pose = {[string]: {number}}
 local sin, pi = math.sin, math.pi
 local function r(x:number,y:number?,z:number?):{number}
@@ -201,7 +202,7 @@ function Motion.victim(model:Model,now:number):CFrame?
 	-- Subtract the real launch impulse. Never move the root part, camera or hurtbox.
 	local dy=math.max(0,lift-math.max(0,model:GetPivot().Position.Y-pair.floor))
 	local roll=if pair.id=="GuyOmote" then 3.12*ease(u,.36,.79)+3.16*ease(u,.89,1) else 0
-	local recoil=if pair.id=="GuyOmote" then 0 else .19*sin(pi*u*(if pair.id=="GuyAsa" then 25 else 10))
+	local recoil=if pair.id=="GuyOmote" then 0 else .19*sin(pi*u*(if pair.id=="GuyAsa" then barrage.hits else 10))
 	return CFrame.new(0,dy,0)*CFrame.Angles(.32*ease(u,0,.22)+roll,0,recoil)
 end
 
@@ -312,7 +313,7 @@ function Motion.pose(model:Model,now:number,p:Pose,key:string):boolean
 		local air=Motion.arc(id,math.min(1,t/1.65))
 		local gap=if pair then (pair.target:GetPivot().Position-model:GetPivot().Position).Magnitude else 3
 		local advance=math.clamp(gap-3,.1,2.8)
-		local thrust=math.cos(math.pi*t/.06)
+		local thrust=math.cos(math.pi*t/barrage.interval)
 		fists(p,thrust*(1-ease(t,1.5,1.69)))
 		p.Root={0,0,0,air,0,-advance*air/3.7}
 		p.LeftHip=r(65,0,-13); p.LeftKnee=r(-101)
@@ -341,7 +342,7 @@ function Motion.pose(model:Model,now:number,p:Pose,key:string):boolean
 		p.RightShoulder=r(27+28*coil-79*sprint-58*kick,0,29)
 		p.RightElbow=r(56-51*coil); p.LeftShoulder=r(55-112*coil-112*kick,0,-33)
 	elseif id=="GuySekizo" then
-		local step=(model:GetAttribute("GuySteps") or 1) :: number
+		local step=(model:GetAttribute("GuyComboStep") or 1) :: number
 		local side=if step%2==0 then -1 else 1
 		local drive=pulse(t,.105,.215,.57)
 		local load=pulse(t,0,.1,.21)

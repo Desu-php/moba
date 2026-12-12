@@ -16,6 +16,9 @@ for level=1,30 do
  Learning.apply(learned,"Guy",level)
  local limit=math.clamp(math.floor((level-1)/3),0,8)
  assert(learned.GuyGate==limit)
+ assert(Learning.unlocked("Guy","GuySix",level)==(level>=25))
+ assert(D.available("GuySix",0,limit,0)==(level>=25))
+ assert(Learning.unlocked("Guy","GuyAsa",level)==(level>=19))
  for gate=0,limit do
   for index=1,7 do
    local id=D.action(index,gate)
@@ -29,13 +32,31 @@ for level=1,30 do
 end
 assert(D.range("GuySenpu",1)==400 and D.range("GuySenpu",4)==750)
 assert(D.cost("GuyNingame",4)==50 and D.cost("GuyNingame",5)==150 and D.cost("GuyNingame",9)==300)
-assert(not D.available("GuySix",0,5,0) and D.available("GuySix",0,6,0) and not D.available("GuySix",1,6,0))
+assert(not D.available("GuySix",0,7,0) and D.available("GuySix",0,8,0) and not D.available("GuySix",1,8,0))
 assert(not D.available("GuySekizo",8,8,5))
 assert(not D.available("GuyNight",7,8,0) and not D.available("GuyTiger",8,8,0))
 assert(not D.available("GuyAsa",7,8,0) and D.available("GuyAsa",6,6,0))
 assert(D.damage("GuySenpu",17,1,0)==92)
 assert(D.damage("GuyNight",100,8,0)==925)
-assert(D.damage("GuySekizo",100,8,5)==531)
+assert(D.damage("GuySekizo",100,8,5)==343)
+local total=0
+for i=1,5 do total+=D.damage("GuySekizo",123,8,i) end
+assert(math.abs(total-1199.65)<.001)
+assert(D.Barrage.hits==14 and D.Barrage.interval==.1)
+assert(math.abs(D.damage("GuyAsa",94,6,0)*D.Barrage.hits-315.28)<.001)
+assert(D.tigerRadius(0)==400 and D.tigerRadius(2)==800 and D.tigerRadius(6)==1400)
+assert(D.Spells.GuyTiger.radius==D.tigerRadius(D.Tiger.seconds))
+assert(D.Spells.GuySenpu.radius==230 and D.Spells.GuySekizo.radius==200)
+assert(D.turtleArmor(false,false)==15 and D.turtleArmor(true,false)==25 and D.turtleArmor(true,true)==175)
+assert(D.Ningame.shellRegen*D.Ningame.shellSeconds==600)
+local rolls={Taijutsu=0,Flurry=0}
+for i=1,100 do
+ local proc=D.passive(i,3,5)
+ if proc then rolls[proc]+=1 end
+ assert(D.passive(i,3,0)~="Flurry")
+end
+assert(rolls.Taijutsu==15 and rolls.Flurry==13)
+print("PASS Guy: fast gate, Sekizo, barrage, tiger, shell and exclusive procs")
 local moves={}
 for n=1,3 do
  local pose,_,name=Poses.melee("Guy",n,.35,.35)
@@ -61,7 +82,7 @@ print("PASS Guy: 30 levels, 8 gates, 12 actions, 3 strikes, 732 pose samples")
 
 -- Contacts use the same clock as GuyAbilityService. Preserve the pause, release and recovery.
 local function sample(id:string,t:number,step:number?,state:string?)
- local attributes={GuyCast=id,GuyCastAt=10,GuyBusyUntil=10+D.Spells[id].duration,GuySteps=step,CombatState=state}
+ local attributes={GuyCast=id,GuyCastAt=10,GuyBusyUntil=10+D.Spells[id].duration,GuyComboStep=step,CombatState=state}
  local model={GetAttribute=function(_,name) return attributes[name] end}
  local pose={}
  local cast=Motion.pose(model :: any,10+t,pose,"Idle")
@@ -83,8 +104,8 @@ assert(not stunned and not done)
 for _,id in {"GuyOmote","GuyUra","GuyAsa"} do
  assert(Motion.arc(id,0)==0 and Motion.arc(id,1)==0 and Motion.arc(id,.5)>3)
 end
-for i=1,25 do
- local hit=sample("GuyAsa",i*.06)
+for i=1,D.Barrage.hits do
+ local hit=sample("GuyAsa",i*D.Barrage.interval)
  assert((hit.RightShoulder[1]>hit.LeftShoulder[1])==(i%2==0))
 end
 print("PASS Guy: airborne arcs, alternating barrage and Sekizo, contact frames, stun and recovery")

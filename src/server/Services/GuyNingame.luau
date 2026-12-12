@@ -5,19 +5,24 @@ local Targeting=require(script.Parent.SummonTargeting)
 local Targets=require(script.Parent.AbilityTargetService)
 local Damage=require(script.Parent.DamageService)
 local Run=game:GetService("RunService")
+local Fighters=require(script.Parent.FighterStateService)
+local Spells=require(game.ReplicatedStorage.Shared.Abilities.GamakichiSpells)
+local Oil=require(script.Parent.OilStatusService)
+local Projectiles=require(script.Parent.GamakichiService)
+local D=require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions)
+local config=D.Ningame
+local serial=0
 local profile={acquire=30,pursue=40,leash=55}
 local Turtle={}
 local function clock() return workspace:GetServerTimeNow() end
 
 function Turtle.start()
- Damage.RegisterGlobalIncoming("Ningame",function(target,amount)
-  return if target:GetAttribute("NingameShell") then amount*.2 else amount
- end)
- Damage.AttackAttempt.Event:Connect(function(from,target)
-  if not target:GetAttribute("Ningame") or target:GetAttribute("NingameShell") then return end
+ Damage.Applied.Event:Connect(function(from,target,dealt,_,kind)
+  if kind~="Attack" or not target:GetAttribute("Ningame") or not from.Parent or not target.Parent then return end
+  if from:GetAttribute("MinionType")=="Ranged" or from:GetAttribute("EntityKind")=="Tower" then return end
   if (from:GetPivot().Position-target:GetPivot().Position).Magnitude>7 then return end
   local hp=from:FindFirstChildOfClass("Humanoid")
-  if hp and Damage.CanDamage(target,from) then Damage.Apply(target,hp,target:GetAttribute("Ningame")*.25,"Pure") end
+  if hp and Damage.CanDamage(target,from) then Damage.Apply(target,hp,dealt*config.reflect,"Pure") end
  end)
 end
 function Turtle.spawn(owner,player,rank,current)
@@ -27,7 +32,13 @@ function Turtle.spawn(owner,player,rank,current)
  local hp=Instance.new("Humanoid")
  hp.RequiresNeck=false;hp.EvaluateStateMachine=false;hp.BreakJointsOnDeath=false
  hp.MaxHealth=if rank>=6 then 1800 else 500;hp.Health=hp.MaxHealth;hp.Parent=m
- local attack=if rank>=6 then 100 else 40
+ local adult=rank>=6
+ local attack=if adult then 100 else 40
+ m:SetAttribute("SummonArmor",D.turtleArmor(adult,false))
+ m:SetAttribute("SummonRank",rank)
+ local caster={model=m,root=root,spells=Spells.new()}
+ serial+=1
+ local key="Ningame:"..serial
  m:SetAttribute("Ningame",attack);m:SetAttribute("EntityKind","Summon")
  m:SetAttribute("AutonomousSummon",true);m:SetAttribute("SummonOwner",player.UserId)
  for _,key in {"TeamId","RoundId","ObitoRealm"} do m:SetAttribute(key,owner:GetAttribute(key)) end
@@ -60,24 +71,46 @@ function Turtle.spawn(owner,player,rank,current)
  Collision.Apply(m)
  local folder=workspace:FindFirstChild("HeroSummons") or Instance.new("Folder")
  folder.Name="HeroSummons";folder.Parent=workspace;m.Parent=folder
- Navigation.Register(m,root,hp,1.6);Navigation.Place(m,owner,owner:GetPivot(),6)
- m.Destroying:Once(function() Navigation.Remove(m) end)
+ Navigation.Register(m,root,hp,1.6)
+ m.Destroying:Once(function()
+  Navigation.Remove(m)
+  Fighters.Remove(m)
+  Oil.ClearSource(key)
+ end)
+ Navigation.Place(m,owner,owner:GetPivot(),6)
  local ends=clock()+5+5*rank
  local nextScan,nextAttack,hidden=0,0,0
  local target
- local used=false
+ local shellReady,oilCheck,healedAt=0,0,0
  while m.Parent and current() and hp.Health>0 and clock()<ends do
   local dt=math.min(.1,Run.Heartbeat:Wait())
   if not m.Parent or not current() or hp.Health<=0 then break end
   local now=clock()
-  if not used and hp.Health<hp.MaxHealth*.3 then hidden=now+3;used=true end
+  local fighter=Fighters.Get(m)
+  local stunned=fighter and (fighter.logic.mode=="Stunned" or (fighter.sleep and fighter.sleep.active))
+  if not stunned and now>=shellReady and hp.Health<hp.MaxHealth*.3 then
+   healedAt=now
+   hidden=now+config.shellSeconds
+   shellReady=now+config.shellCooldown
+  end
   local hiding=now<hidden
   local moving=false
   if hiding~= (m:GetAttribute("NingameShell")==true) then
    m:SetAttribute("NingameShell",hiding)
+   m:SetAttribute("SummonArmor",D.turtleArmor(adult,hiding))
+   m:SetAttribute("MagicResistance",if hiding then config.shellMagic*100 else 0)
    for _,limb in limbs do limb.part.Transparency=if hiding then 1 else 0 end
   end
-  if not hiding and Navigation.Settle(m,owner,dt) then
+  if healedAt<hidden then
+   local through=math.min(now,hidden)
+   hp.Health=math.min(hp.MaxHealth,hp.Health+config.shellRegen*(through-healedAt))
+   healedAt=through
+  end
+  if hiding or stunned then
+   Navigation.Stop(m)
+   if caster.spells.flight then Spells.cancel(caster.spells);caster.oilTarget=nil end
+  elseif Navigation.Settle(m,owner,dt) then
+   if caster.spells.flight then Projectiles.ResolveOil(caster,key,now) end
    if now>=nextScan then
     nextScan=now+.3
     target=Targeting.choose(m,root.Position,target,profile,owner:GetPivot().Position)
@@ -87,17 +120,23 @@ function Turtle.spawn(owner,player,rank,current)
    local dest=goal:FindFirstChild("HumanoidRootPart")
    if not dest then break end
    local delta=(dest.Position-root.Position)*v(1,0,1)
-   if delta.Magnitude>(if target then 5 else 8) or not Targets.Visible(m,goal,root.Position,dest.Position) then
+   if adult and target and now>=oilCheck and not caster.spells.flight and now>=caster.spells.oilReady and (target:GetAttribute("OilUntil") or 0)<=now then
+    oilCheck=now+.3
+    Projectiles.LaunchOil(caster,target,dest.Position,now)
+   end
+   if caster.spells.flight then
+    Navigation.Stop(m)
+   elseif delta.Magnitude>(if target then 5 else 8) or not Targets.Visible(m,goal,root.Position,dest.Position) then
     moving=Navigation.Step(m,owner,goal,dest,if target then 4.5 else 7,now,dt,13,nil)
    elseif target and now>=nextAttack and (dest.Position-root.Position).Magnitude<=7 then
-    nextAttack=now+2
+    nextAttack=now+config.attackInterval
     Damage.ApplyAttack(m,target:FindFirstChildOfClass("Humanoid"),attack)
    end
    if delta.Magnitude>.1 then root.CFrame=CFrame.lookAt(root.Position,root.Position+delta) end
   end
   for _,limb in limbs do
    local stride=if moving then math.sin(now*10)*.4*limb.side else 0
-   local bite=if limb.side==0 then math.clamp((nextAttack-now-1.7)*2,0,.6) else 0
+   local bite=if limb.side==0 then math.clamp((nextAttack-now-config.attackInterval+.3)*2,0,.6) else 0
    limb.joint.C0=limb.offset*CFrame.new(0,math.max(0,stride)*.45,stride-bite)
   end
  end

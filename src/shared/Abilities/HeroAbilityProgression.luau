@@ -27,7 +27,7 @@ local ranks: {[string]: {[string]: {number}}} = {
 }
 local techniques: {[string]: {[string]: number}} = {
     Neji = {NejiSpin=1,NejiEye=1,NejiSight=1,NejiPalm=2,NejiTwin=14,Neji64=8,NejiBurst=16,Neji128=19},
-    Guy = {GuySenpu=1,GuyNingame=2,GuyNunchaku=3,GuyGate=4,GuyOmote=4,GuyUra=10,GuyAsa=19,GuySix=19,GuyTiger=22,GuySekizo=25,GuyNight=25,GuyJump=25},
+    Guy = {GuySenpu=1,GuyNingame=2,GuyNunchaku=3,GuyGate=4,GuyOmote=4,GuyUra=10,GuyAsa=19,GuySix=25,GuyTiger=22,GuySekizo=25,GuyNight=25,GuyJump=25},
     Madara = {
         DragonFlames=1, MadaraEye=2, GunbaiGuard=3, GreatFireLine=4, MadaraIllusion=5, UchihaReturn=12,
         GreatFireFront=8, SusanooBones=9, YasakaVolley=9, ForestAdvance=10, CellRecovery=10,
