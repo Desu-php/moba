@@ -3,6 +3,7 @@ local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.Balan
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
 local Definitions = require(Shared.Abilities.NagatoDefinitions)
+local Madara = require(Shared.Abilities.MadaraDefinitions)
 local Units = require(Shared.Abilities.WorldUnits)
 local Damage = require(script.Parent.DamageService)
 local Fighters = require(script.Parent.FighterStateService)
@@ -98,7 +99,8 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 	local ready=(source:GetAttribute("Ready_"..cooldownKey) or 0) :: number
 	if id=="RinneRebirth" and player:GetAttribute("NarakaRound")==source:GetAttribute("RoundId") then ready=(player:GetAttribute("NarakaRebirthReady") or 0) :: number end
 	if not noCooldown and ready>now then return false,"Cooldown" end
-	local cost = Definitions.cost(spell,rank)
+	local cost = if sharedMadara then Madara.cost(id,rank,pool.pool.maximum,source:GetAttribute("MadaraEye")==true)
+		else Definitions.cost(spell,rank)
 	if pool.pool.mana<cost then return false,"Mana" end
 	local point = fighter.root.Position
 	local range = Units.toStuds(spell.range)

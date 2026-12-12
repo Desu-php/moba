@@ -185,17 +185,27 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		or (id~="KyuinCancel" and (f.castLockUntil or 0)>now) or s.busy>now then return false,"Busy" end
 	local eye=model:GetAttribute("MadaraEye")==true
 	local form=(model:GetAttribute("MadaraForm") or 0) :: number
-	local gate=D.gate(id,eye,form)
+	local gate=D.gate(id,form)
 	if gate then return false,gate end
 	local rank=profile.Learned[spell.line] or 0
 	if rank<1 then return false,"Unlearned" end
+	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+	local openEye=D.opensEye(id,eye)
+	if openEye and not noCD and ((model:GetAttribute("Ready_MadaraEye") or 0) :: number)>now then return false,"Cooldown" end
+	local function commitEye()
+		if not openEye then return end
+		model:SetAttribute("MadaraEye",true)
+		model:SetAttribute("Ready_MadaraEye",if noCD then now else now+forestCooldown(model,now,D.Spells.MadaraEye.cd))
+	end
 	if NagatoDefs.Spells[id] then
 		local ok,reason=Nagato.TryCast(player,id,now,value)
-		if ok then model:SetAttribute("MadaraClip","Eye");model:SetAttribute("MadaraClipAt",now) end
+		if ok then
+			commitEye()
+			model:SetAttribute("MadaraClip","Eye");model:SetAttribute("MadaraClipAt",now)
+		end
 		return ok,reason
 	end
 	local key="Ready_"..D.cooldownKey(id)
-	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	if not noCD and ((model:GetAttribute(key) or 0) :: number)>now then return false,"Cooldown" end
 	id=D.fireVariant(id,rank,pool.pool.mana)
 	spell=D.Spells[id]
@@ -209,7 +219,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		end
 		end
 	local cost=D.cost(id,rank,pool.pool.maximum,eye,#avatars)
-	if pool.pool.mana<cost or (id=="PerfectSusanoo" and pool.pool.mana<=300+.25*pool.pool.maximum) then return false,"Mana" end
+	if not D.canPay(id,pool.pool.mana,cost,pool.pool.maximum) then return false,"Mana" end
 	local origin=f.root.Position
 	local point=origin
 	local victim:Model?=nil
@@ -240,7 +250,8 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local function emit(effect:string,from:Vector3,to:Vector3,duration:number,token:string?)
 		Service.Visual:Fire({kind="Madara",id=effect,character=model,victim=victim,origin=from,position=to,duration=duration,at=clock(),life=s.life,token=token})
 	end
-	spend(cost)
+	if not spend(cost) then return false,"Mana" end
+	commitEye()
 	local cd=if id=="GunbaiGuard" then 110-10*rank else spell.cd
 	model:SetAttribute(key,if noCD then now else now+forestCooldown(model,now,cd))
 	model:SetAttribute("MadaraClip",if spell.line=="MadaraFan" then "Guard" elseif spell.line=="MadaraFire" then "Fire" elseif spell.line=="MadaraWood" then "Wood" else "Eye")

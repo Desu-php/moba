@@ -202,8 +202,11 @@ function Controller.AbilityUnavailable(id: string): string?
  end
  if obitoModel and obitoModel:GetAttribute("HeroId")=="Madara" and Madara.Spells[id] then
   if ((obitoModel:GetAttribute("MadaraBusyUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Подготовка техники" end
-  if ((obitoModel:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
-  return Controller.Unavailable() or Madara.gate(id,obitoModel:GetAttribute("MadaraEye")==true,(obitoModel:GetAttribute("MadaraForm") or 0) :: number)
+  local reason=Controller.Unavailable() or Madara.gate(id,(obitoModel:GetAttribute("MadaraForm") or 0) :: number)
+  if reason then return reason end
+  if Madara.opensEye(id,obitoModel:GetAttribute("MadaraEye")==true) and Controller.Remaining("MadaraEye")>0 then return "Глаз восстанавливается" end
+  if not Madara.canPay(id,(obitoModel:GetAttribute("Mana") or 0) :: number,Controller.Cost(id),(obitoModel:GetAttribute("MaxMana") or 0) :: number) then return "Недостаточно чакры" end
+  return nil
  end
  if obitoModel and obitoModel:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
   local reason=Controller.Unavailable()

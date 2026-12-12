@@ -20,7 +20,22 @@ for _,id in {"GreatFireLine","GreatFireFront","AshConceal"} do
  check("Madara fire shares a cooldown",madara.cooldownKey(id)==madara.cooldownKey("DragonFlames"))
 end
 check("Limbo modes share a cooldown",madara.cooldownKey("LimboPush")==madara.cooldownKey("LimboBind"))
-check("meteor needs the open eye and Susanoo",madara.gate("TengaiShinsei",false,2)~=nil and madara.gate("TengaiShinsei",true,1)~=nil and madara.gate("TengaiShinsei",true,2)==nil)
+check("direct Susanoo still unlocks at 15",not Learning.unlocked("Madara","MadaraSusanoo",14) and Learning.unlocked("Madara","MadaraSusanoo",15))
+check("Susanoo works from base and ribs",madara.gate("MadaraSusanoo",0)==nil and madara.gate("MadaraSusanoo",1)==nil)
+check("Susanoo cannot refresh or downgrade a full avatar",madara.gate("MadaraSusanoo",2)~=nil and madara.gate("MadaraSusanoo",3)~=nil)
+check("meteor still requires Susanoo",madara.gate("TengaiShinsei",1)~=nil and madara.gate("TengaiShinsei",2)==nil)
+check("avatar attacks still need their forms",madara.gate("YasakaVolley",0)~=nil and madara.gate("SwordWaves",1)~=nil and madara.gate("SwordCleave",2)~=nil)
+check("direct Susanoo skips the ribs fee",madara.cost("MadaraSusanoo",4,1000,false)==220 and madara.cost("MadaraSusanoo",4,1000,true)==200)
+check("five clones pay for only one eye",madara.cost("MadaraSusanoo",5,1000,false,5)==295)
+check("activation is included in the budget",not madara.canPay("MadaraSusanoo",219,220,1000) and madara.canPay("MadaraSusanoo",220,220,1000))
+check("perfect form keeps its chakra threshold",madara.cost("PerfectSusanoo",5,1000,false)==570 and not madara.canPay("PerfectSusanoo",570,570,1000) and madara.canPay("PerfectSusanoo",571,570,1000))
+for _,id in {"MadaraIllusion","SusanooBones","MadaraSusanoo","PerfectSusanoo","LimboPush","LimboBind","RinneStatue","KyuinShield","KyuinDrain","ReceiverStance","ReceiverThrow"} do
+ check("auto-open once for "..id,madara.opensEye(id,false) and not madara.opensEye(id,true) and madara.cost(id,5,1000,false)==madara.cost(id,5,1000,true)+20)
+end
+for _,id in {"KyuinCancel","DragonFlames","GunbaiGuard","WoodClones","CellRecovery","MadaraEye"} do
+ check("no auto-open for "..id,not madara.opensEye(id,false))
+end
+check("manual activation and cancel",madara.cost("MadaraEye",5,1000,false)==20 and madara.cost("KyuinCancel",5,1000,false)==0)
 check("Madara can close his eye with zero chakra",madara.cost("MadaraEye",5,1000,true)==0)
 local obito=require("../src/shared/Abilities/ObitoDefinitions")
 for rank=1,4 do
