@@ -104,7 +104,8 @@ function MapScenery.Ensure(map: Folder)
 		text.BackgroundTransparency=.15;text.BorderSizePixel=0;text.Text=label;text.TextColor3=color
 		text.Font=Enum.Font.GothamBold;text.TextSize=16;text.TextWrapped=true;text.Parent=gui
 	end
-	sign("WarFrontSign",Vector3.new(-45,5,-238),"ЛОГОВО ЗМЕЯ",Color3.fromRGB(230,204,150))
+	sign("WarFrontSign",Vector3.new(-45,5,-238),"ПЕЩЕРА РЮТИ",Color3.fromRGB(230,204,150))
+	sign("IslandSign",Vector3.new(45,5,238),"ЛОГОВО ГОРИЛЛЫ",Color3.fromRGB(230,204,150))
 	for _,side in {-1,1} do
 		sign("TopSign"..side,Vector3.new(side*320,5,-52),"ВЕРХНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))
 		sign("BottomSign"..side,Vector3.new(side*320,5,52),"НИЖНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))

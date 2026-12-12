@@ -16,7 +16,7 @@ local Jungle={}
 local camps:{Camp}={}
 local folder:Folder?=nil
 local running=false
-local profiles=Config.Profiles :: {[string]:typeof(Config.Profiles.Boar)}
+local profiles=Config.Profiles
 function Jungle.GetAll():{Camp} return camps end
 local function remove(m:Member)
 	Teams.RemoveNeutral(m.model); Fighters.Remove(m.model); Life.Remove(m.model);m.model:Destroy()
@@ -24,15 +24,14 @@ end
 local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
 	local p=profiles[c.kind]
 	local boss=p.tier>=4
-	local step=if boss then 0 else math.clamp(math.floor(elapsed/180),0,8)
 	c.logic=Rules.new();c.returnAt=0;c.target=nil;c.marker:SetAttribute("SpawnAt",nil)
 	for slot=1,p.count do
 		local small=slot>1
 		local a=(slot-2)*math.pi*2/math.max(1,p.count-1)
 		local home=c.home+(if small then Vector3.new(math.cos(a)*5,0,math.sin(a)*5) else Vector3.zero)
-		local stats={MaxHealth=math.round(p.hp*(if small then .28 else 1)*(1+.32*step)),
-			Damage=math.round(p.damage*(if small then .43 else 1)*(1+.16*step)),
-			WalkSpeed=if c.kind=="Wolf" then 16 elseif boss then 10 else 12,
+		local health, damage = Rules.memberStats(p.tier, p.hp, p.damage, slot, elapsed)
+		local stats={MaxHealth=health, Damage=damage,
+			WalkSpeed=p.speed or (if boss then 10 else 12),
 			AttackCooldown=1.45,AttackRange=5.5,DetectionRange=14}
 		local model=Factory.Create("Jungle",Config.TeamId,Color3.fromRGB(116,89,62),home,stats)
 		model.Name=c.id.."_"..slot
@@ -41,7 +40,7 @@ local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
 		model:SetAttribute("PackSize",p.count);model:SetAttribute("CampTier",p.tier)
 		model:SetAttribute("AIState","Idle")
 		local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
-		hp.DisplayName=if small then "Детёныш" else p.name
+		hp.DisplayName=if small then p.young or p.name else p.name
 		model.Parent=folder
 		Teams.RegisterNeutral(model);Fighters.GetOrCreate(model);Life.Register(model)
 		local root=model.PrimaryPart :: BasePart
@@ -146,8 +145,9 @@ local function updateCamp(c:Camp,now:number,elapsed:number,roundId:number)
 			local fighter=Fighters.Get(model)
 			if not fighter or fighter.logic.mode=="Stunned" then continue end
 			local dist=(m.root.Position-dest).Magnitude
-			local reach=if c.first>0 then 8 elseif c.kind=="Spider" then 10 else 5.5
-			Fighters.SetWalkSpeed(model,if c.kind=="Boar" and dist>8 then 21 else m.speed)
+			local profile=profiles[c.kind]
+			local reach=profile.reach or (if c.first>0 then 8 else Config.AttackRange)
+			Fighters.SetWalkSpeed(model,if dist>8 then profile.rush or m.speed else m.speed)
 			if dist>reach then m.hp:MoveTo(dest)
 			else
 				m.hp:MoveTo(m.root.Position)
@@ -155,6 +155,7 @@ local function updateCamp(c:Camp,now:number,elapsed:number,roundId:number)
 				if facing.Magnitude>.1 and facing.Unit:Dot(m.root.CFrame.LookVector)<.97 then m.root.CFrame=CFrame.lookAlong(m.root.Position,facing) end
 				if now>=m.nextHit and Targets.Visible(model,target,m.root.Position,dest) then
 					m.nextHit=now+1.45
+					if profile.web or c.kind=="Toad" then model:SetAttribute("StrikeDistance",dist) end
 					model:SetAttribute("StrikeAt",now)
 					local hp=target:FindFirstChildOfClass("Humanoid")
 					if hp and Damage.ApplyAttack(model,hp,m.damage)>0 then Field.strike(c.kind,model,target,now) end

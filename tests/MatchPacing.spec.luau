@@ -99,6 +99,7 @@ for _, exposure in {60, 70, 80, 100} do
 	end
 	check("support reaches same level without last hits", support.Level == hero.Level)
 	check("active lane reaches cap before thirty minutes", hero.Level == Config.MaxLevel and endAt <= 30 * 60)
+	if exposure >= 80 then check("high exposure reaches cap around minutes 18 to 23", endAt>=18*60 and endAt<=23*60) end
 	if exposure == 60 then check("moderate exposure reaches cap after waves start growing", endAt > 12 * 60) end
 	print(string.format("PROJECTION %d%% lane XP: level 30 at %02d:%02d (35s travel, no kills/jungle)", exposure, math.floor(endAt / 60), endAt % 60))
 end

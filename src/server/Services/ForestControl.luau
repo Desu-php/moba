@@ -3,6 +3,7 @@ local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage").Shared
 local Plan=require(Shared.Game.MapSceneryPlan)
 local Config=require(Shared.Config.JungleConfig)
+local Rules=require(Shared.Game.JungleRules)
 local Origin=require(Shared.Config.MapConfig).Origin
 local Teams=require(script.Parent.TeamService)
 local Life=require(script.Parent.CombatLifeService)
@@ -44,15 +45,16 @@ local function award(e:Life.Death)
 			end
 		end
 	elseif Teams.IsNeutral(e.model) then
-		local kind=e.model:GetAttribute("ForestKind")
-		if kind=="Elder" or kind=="Beast" then
-			workspace:SetAttribute((if kind=="Elder" then "Renewal" else "Siege")..actor.teamId,now+Config.TeamDuration)
+		local profile=Config.Profiles[e.model:GetAttribute("ForestKind")]
+		if not profile then return end
+		if profile.teamBuff then
+			workspace:SetAttribute(profile.teamBuff..actor.teamId,now+Config.TeamDuration)
 		end
 		if not valid(model) or (model:GetPivot().Position-e.position).Magnitude>70 then return end
-		if kind=="Spirit" then model:SetAttribute("SpiritUntil",now+Config.SealDuration) end
-		if kind=="Golem" then model:SetAttribute("VitalityUntil",now+Config.SealDuration) end
-		local share=1/(e.model:GetAttribute("PackSize") or 1)
-		restore(player,.055*share,(if (model:GetAttribute("SpiritUntil") or 0)>now then .12 else .065)*share)
+		if profile.seal then model:SetAttribute(profile.seal,now+Config.SealDuration) end
+		local spirit = (model:GetAttribute("SpiritUntil") or 0) > now
+		local health, chakra = Rules.recovery(profile.tier, e.model:GetAttribute("PackSize") or 1, spirit)
+		restore(player, health, chakra)
 	end
 end
 local function slow(model:Model,key:string,now:number,duration:number)
@@ -61,15 +63,16 @@ local function slow(model:Model,key:string,now:number,duration:number)
 	Fighters.RefreshWalkSpeed(model)
 end
 function Field.strike(kind:string,source:Model,target:Model,now:number)
-	if kind=="Spider" then slow(target,"WebUntil",now,1.2)
-	elseif kind=="Golem" or kind=="Beast" then
+	local profile=Config.Profiles[kind]
+	if profile.web then slow(target,"WebUntil",now,1.2)
+	elseif profile.stun then
 		if (source:GetAttribute("SlamAt") or 0)<=now then
 			source:SetAttribute("SlamAt",now+6)
 			local f=Fighters.Get(target)
 			if f then Fighters.StunSpell(f,.45) end
 		end
-	elseif kind=="Viper" or kind=="Elder" then
-		local power=if kind=="Elder" then 11 else 2
+	elseif profile.poison then
+		local power=Rules.attackPower(profile.tier,profile.poison)
 		task.delay(.65,function()
 			local hp=target:FindFirstChildOfClass("Humanoid")
 			if active and hp and source.Parent and target.Parent then Damage.Apply(source,hp,power,"Poison") end

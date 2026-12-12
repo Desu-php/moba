@@ -1,16 +1,29 @@
 --!strict
 local Plan = require(script.Parent.Parent.Game.MapSceneryPlan)
-local kinds = {"Boar","Wolf","Spirit","Golem","Spider","Viper","Elder","Beast"}
--- Pack size includes the leader. Gold and XP belong to the entire group.
-local profiles = {
-	Boar   = {name="Кабан", count=3, hp=82, damage=8, tier=1},
-	Wolf   = {name="Вожак стаи", count=4, hp=114, damage=10, tier=2},
-	Spirit = {name="Дух древнего кедра", count=1, hp=245, damage=19, tier=3},
-	Golem  = {name="Каменный страж", count=1, hp=265, damage=21, tier=3},
-	Spider = {name="Паучиха", count=4, hp=110, damage=10, tier=2},
-	Viper  = {name="Гадюка", count=3, hp=80, damage=8, tier=1},
-	Elder  = {name="Древний змей", count=1, hp=3200, damage=64, tier=4},
-	Beast  = {name="Запечатанный зверь", count=1, hp=6400, damage=105, tier=5},
+local kinds = {"Leech","Centipede","Toad","Tiger","Spider","Viper","CaveSerpent","Gorilla"}
+type Profile = {
+	name:string, young:string?, count:number, hp:number, damage:number, tier:number,
+	speed:number?, rush:number?, reach:number?, poison:number?, web:boolean?, stun:boolean?,
+	seal:string?, teamBuff:string?, scale:number, barHeight:number,
+}
+-- Wild species, independent of hero summons. Keep each camp's economy tied to its slot.
+local profiles: {[string]:Profile} = {
+	Leech = {name="Гигантская пиявка", young="Малая пиявка", count=3, hp=82, damage=8, tier=1,
+		rush=21, scale=1, barHeight=1.5},
+	Centipede = {name="Сколопендра", young="Малая сколопендра", count=4, hp=114, damage=10, tier=2,
+		speed=16, scale=1, barHeight=1.6},
+	Toad = {name="Жаба с горы Мёбоку", count=1, hp=245, damage=19, tier=3,
+		seal="SpiritUntil", scale=1.45, barHeight=3.6},
+	Tiger = {name="Тигр Леса смерти", count=1, hp=265, damage=21, tier=3,
+		seal="VitalityUntil", stun=true, scale=1.42, barHeight=4.2},
+	Spider = {name="Гигантская паучиха", young="Паучок", count=4, hp=110, damage=10, tier=2,
+		web=true, reach=10, scale=1, barHeight=1.6},
+	Viper = {name="Змея Леса смерти", young="Змеёныш", count=3, hp=80, damage=8, tier=1,
+		poison=2, scale=1, barHeight=1.8},
+	CaveSerpent = {name="Змей пещеры Рюти", count=1, hp=3200, damage=64, tier=4,
+		teamBuff="Renewal", poison=11, scale=1.9, barHeight=6.3},
+	Gorilla = {name="Горилла с Гэнбу", count=1, hp=6400, damage=105, tier=5,
+		teamBuff="Siege", stun=true, scale=2.05, barHeight=9.5},
 }
 local camps = {}
 for i,point in Plan.Camps do

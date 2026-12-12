@@ -1,10 +1,11 @@
 --!strict
 local Players=game:GetService("Players")
 local viewer=Players.LocalPlayer
+local profiles=require(game.ReplicatedStorage.Shared.Config.JungleConfig).Profiles
 local skin=require(script.Parent.ForestCreatures)
 local function label(part:BasePart,offset:number):TextLabel
 	local gui=Instance.new("BillboardGui")
-	gui.Name="ForestLabel";gui.Size=UDim2.fromOffset(190,25);gui.StudsOffsetWorldSpace=Vector3.yAxis*offset
+	gui.Name="ForestLabel";gui.Size=UDim2.fromOffset(220,25);gui.StudsOffsetWorldSpace=Vector3.yAxis*offset
 	gui.MaxDistance=64;gui.Parent=part
 	local text=Instance.new("TextLabel")
 	text.Size=UDim2.fromScale(1,1);text.BackgroundTransparency=1;text.Font=Enum.Font.GothamBold
@@ -75,7 +76,7 @@ local function start()
 				text.Text=title..(if progress then "  "..progress.."%" elseif left>0 then "  "..left.." с" else "")
 			else
 				local kind=part:GetAttribute("Kind")
-				local name=if kind=="Elder" then "Древний змей" elseif kind=="Beast" then "Запечатанный зверь" elseif kind=="Spirit" then "Печать духа" elseif kind=="Golem" then "Печать жизни" else ""
+				local name=if profiles[kind] then profiles[kind].name else ""
 				text.Text=if spawnAt and spawnAt>now then name.."  "..math.ceil(spawnAt-now).." с" else ""
 			end
 		end

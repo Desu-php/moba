@@ -21,6 +21,27 @@ function Rules.step(camp: Camp, now: number, running: boolean, homeDistance: num
 	else camp.mode = "Idle" end
 	return camp.mode
 end
+-- Apply the ordinary camp adjustment once, before rounding juveniles and timed growth.
+local healthPercent, damagePercent = 115, 120
+function Rules.attackPower(tier: number, base: number): number
+	return if tier >= 4 then base else base * damagePercent / 100
+end
+
+function Rules.memberStats(tier: number, hp: number, damage: number, slot: number, elapsed: number): (number, number)
+	if tier >= 4 then return hp, damage end
+	local step = math.clamp(math.floor(elapsed / 180), 0, 8)
+	local health = hp * healthPercent / 100 * (if slot > 1 then .28 else 1) * (1 + .32 * step)
+	local power = Rules.attackPower(tier, damage) * (if slot > 1 then .43 else 1) * (1 + .16 * step)
+	return math.round(health), math.round(power)
+end
+
+-- A complete pack pays one recovery budget. Spirit replaces the normal chakra rate.
+function Rules.recovery(tier: number, count: number, spirit: boolean): (number, number)
+	local health = if tier >= 4 then .055 else .03
+	local chakra = if spirit then .12 elseif tier >= 4 then .065 else .04
+	return health / count, chakra / count
+end
+
 -- Four lane waves per 80-second rotation. Rounding stays in the seal camps.
 function Rules.reward(tier:number, waveGold:number, waveXP:number, slot:number, count:number): {Gold:number, XP:number}
 	local function share(total:number):number

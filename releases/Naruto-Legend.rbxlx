@@ -7298,6 +7298,7 @@ return Controller
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local profiles = require(ReplicatedStorage.Shared.Config.JungleConfig).Profiles
 local Controller = {}
 local started = false
 
@@ -7323,7 +7324,7 @@ local function bar(parent: BillboardGui, name: string, color: Color3, y: number,
 	return {track = track, fill = fill}
 end
 
-local function make(hp: Humanoid, root: BasePart, kind: string): Plate
+local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean): Plate
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "EnemyVitals"
 	gui.Adornee = root
@@ -7338,7 +7339,7 @@ local function make(hp: Humanoid, root: BasePart, kind: string): Plate
 	header.TextColor3 = Color3.fromRGB(255, 224, 208)
 	header.TextStrokeTransparency = .15
 	header.TextTruncate = Enum.TextTruncate.AtEnd
-	header.Visible = kind ~= "Minion"
+	header.Visible = kind ~= "Minion" or leader
 	header.Parent = gui
 	local top = if header.Visible then 16 else 0
 	local health = bar(gui, "HP", Color3.fromRGB(176, 54, 57), top, 8)
@@ -7385,19 +7386,23 @@ function Controller.Start()
 			local range = if kind == "Hero" then 125 elseif kind == "Summon" then 90 else 55
 			if (camera.CFrame.Position - root.Position).Magnitude &gt; range then return end
 			seen[model] = true
+			local profile = profiles[model:GetAttribute("ForestKind")]
+			local leader = profile ~= nil and model:GetAttribute("PackSlot") == 1
 			local plate = plates[model]
-			if not plate or plate.hp ~= hp or plate.gui.Parent ~= root then
+			if not plate or plate.hp ~= hp or plate.gui.Parent ~= root or plate.header.Visible ~= (kind ~= "Minion" or leader) then
 				if plate then remove(plate) end
-				plate = make(hp, root, kind)
+				plate = make(hp, root, kind, leader)
 				plates[model] = plate
 			end
 			plate.gui.Adornee = root
 			local height = math.max(4, root.Size.Y / 2 + 2)
-			if (model:GetAttribute("CampTier") or 0)&gt;=3 then height=8 end
+			if profile then height = if leader then profile.barHeight else .25 end
 			if model:GetAttribute("KuramaActive") then height = 18
 			elseif ((model:GetAttribute("SusanooForm") or 0) :: number) &gt;= 3 then height = 16 end
 			plate.gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
-			if player then
+			if leader then
+				plate.header.Text = profile.name
+			elseif player then
 				plate.header.Text = (if model:GetAttribute("HeroId") == "Sasuke" then "Саске" elseif model:GetAttribute("HeroId")=="Kakashi" then "Какаши" elseif model:GetAttribute("HeroId")=="Nagato" then "Нагато" else "Наруто") .. " · " .. player.DisplayName
 			elseif kind == "Summon" then
 				plate.header.Text = if model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
@@ -7407,8 +7412,8 @@ function Controller.Start()
 			local hasMana = typeof(mana) == "number" and typeof(maxMana) == "number" and maxMana &gt; 0
 			plate.mana.track.Visible = hasMana
 			if hasMana then updateBar(plate.mana, mana :: number, maxMana :: number) end
-			local width = if player then 156 elseif kind == "Summon" then 125 else 82
-			plate.gui.Size = UDim2.fromOffset(width, (if kind == "Minion" then 8 else 24) + (if hasMana then 6 else 0))
+			local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 82
+			plate.gui.Size = UDim2.fromOffset(width, (if plate.header.Visible then 24 else 8) + (if hasMana then 6 else 0))
 		end
 		if team and round and match and match:GetAttribute("Phase") == "InProgress" and not viewer:GetAttribute("Spectating") then
 			for _, player in Players:GetPlayers() do
@@ -9473,112 +9478,250 @@ return Controller
 						</Properties>
 					</Item>
 					<Item class="ModuleScript" referent="RBX0CBBFA5F8DE048C881EBD05EB46BF66B"><Properties><string name="Name">ForestCreatures</string><ProtectedString name="Source"><![CDATA[--!strict
--- Lightweight local skins. The server owns the humanoid, health and melee body.
-local V,At,Turn=Vector3.new,CFrame.new,CFrame.Angles
-local hues:{[string]:number}={Boar=0x754937,Wolf=0x667383,Spider=0x453452,Viper=0x489363,Spirit=0x6B5540,Golem=0x665C65,Elder=0x345C65,Beast=0x5D3156}
-local function skin(model:Model,root:BasePart,kind:string)
-	local art=Instance.new("Folder");art.Name="Wildlife";art.Parent=model
-	local small=model:GetAttribute("PackSlot")~=1
-	local size=if small then .68 elseif kind=="Beast" then 2.05 elseif kind=="Elder" then 1.9 elseif kind=="Spirit" or kind=="Golem" then 1.32 else 1
-	local fur=hues[kind];local dark=0x282335;local bone=0xFFE6B1
-	local eye=if kind=="Spirit" then 0x75FFE3 elseif kind=="Golem" or kind=="Spider" then 0xFF6443 else 0xFFD05A
-	local parts:{BasePart}={}
-	local motions:{{part:BasePart,base:CFrame,role:string,id:number}}={}
-	local function shape(cf:CFrame,dim:Vector3,color:number,role:string?,id:number?,block:boolean?)
-		local p=Instance.new("Part")
-		p.Shape=if block then Enum.PartType.Block else Enum.PartType.Ball
-		p.Material=if color==eye then Enum.Material.Neon elseif kind=="Golem" then Enum.Material.Slate else Enum.Material.SmoothPlastic
-		p.Size=dim*size;p.Color=Color3.fromHex(string.format("%06x",color))
-		p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.CastShadow=not small
-		p.CFrame=root.CFrame;p.Parent=art
-		table.insert(parts,p)
-		table.insert(motions,{part=p,base=At(cf.Position*size)*cf.Rotation,role=role or "",id=id or 0})
+-- One lightweight local rig per nearby animal. Only the invisible server rig participates in combat.
+local profiles = require(game.ReplicatedStorage.Shared.Config.JungleConfig).Profiles
+local V, At, Turn = Vector3.new, CFrame.new, CFrame.Angles
+local sides = {-1, 1}
+local ink, ivory, amber = 0x241D2A, 0xFFE7B5, 0xFFCE42
+
+local function skin(model: Model, root: BasePart, kind: string)
+	local art = Instance.new("Folder")
+	art.Name = "Wildlife"
+	art.Parent = model
+	local small = model:GetAttribute("PackSlot") ~= 1
+	local scale = if small then .68 else profiles[kind].scale
+	local parts: {BasePart} = {}
+	local bones: {{cf:CFrame, role:string, id:number}} = {}
+	local function shape(cf:CFrame, dim:Vector3, color:number, role:string?, id:number?)
+		local part = Instance.new("Part")
+		part.Shape = Enum.PartType.Ball
+		part.Material = if color == amber then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		part.Size = dim * scale
+		part.Color = Color3.fromHex(string.format("%06x", color))
+		part.Anchored = true
+		part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
+		part.CastShadow = not small and dim.Magnitude > 1.8
+		part.CFrame = root.CFrame
+		part.Parent = art
+		table.insert(parts, part)
+		table.insert(bones, {cf=At(cf.Position*scale)*cf.Rotation, role=role or "", id=id or 0})
+		return part
 	end
-	local function eyes(z:number,y:number,x:number)
-		for _,s in {-1,1} do
-			shape(At(s*x,y,z)*Turn(0,-s*.32,s*.28),V(.36,.23,.17),eye,"head")
+	local function eyes(x:number, y:number, z:number, w:number)
+		for _,s in sides do
+			shape(At(s*x,y,z)*Turn(0,-s*.32,s*.26), V(w,.64*w,.48*w), amber, "head")
+			if not small then shape(At(s*x,y,z-w*.21), V(w*.25,w*.54,w*.17), ink, "head") end
 		end
 	end
-	local snake=kind=="Viper" or kind=="Elder"
-	if snake then
-		for j=0,10 do
-			local width=1.44-j*.098
-			shape(At(0,math.max(.36,2.3-j*.56),-1.1+j*.55),V(width,width+.12,1.22),if j%3==1 then 0xC3AA57 else fur,"coil",j)
+	local function lash(y:number, z:number, width:number, color:number)
+		local part = shape(At(0,y,z), V(width,width,.1), color, "lash")
+		part.Transparency = 1
+		part.CastShadow = false
+	end
+
+	if kind == "Leech" then
+		-- A muscular arched body with an annular sucker and three tooth plates.
+		for j=0,7 do
+			local width = 1.46-.014*(j-2)^2
+			shape(At(0,.58+1.06*math.exp(-j*.65),-1.4+j*.5)*Turn(.58/(j+1),0,0),
+				V(width,width,1.18), if j%2==1 then 0x542442 else 0x7C3955, "segment",j)
 		end
-		shape(At(0,2.6,-1.75),V(2,1.25,2),fur,"head")
-		shape(At(0,2.24,-2.06),V(1.75,.57,1.62),bone,"head")
-		for _,s in {-1,1} do
-			shape(At(s*.85,2.05,-1)*Turn(0,0,s*.34),V(.73,2,.53),fur,"head")
-			shape(At(s*.46,2.05,-2.59),V(.16,.63,.16),bone,"head")
+		shape(At(0,1.64,-1.84),V(1.65,1.62,.66),0xCF6258,"head")
+		shape(At(0,1.64,-1.97),V(1.34,1.32,.61),0x350F2A,"head")
+		for j=1,3 do
+			shape(At(0,1.64,-2.24)*Turn(0,0,math.rad(120*j))*At(0,.39,0),
+				V(.27,.47,.16),ivory,"head")
 		end
-		eyes(-2.43,2.79,.6)
-	elseif kind=="Spider" then
-		shape(At(0,1.58,.78),V(2.7,2.26,3.2),fur)
-		shape(At(0,2.58,.9),V(1,.39,1.48),eye)
-		shape(At(0,1.24,-1),V(2,1.4,1.91),dark,"head")
-		for _,s in {-1,1} do
+	elseif kind == "Centipede" then
+		for j=0,8 do
+			local z = -1.75+j*.56
+			local y = .56+1.13*math.exp(-j*.81)
+			local w = 1.44-.009*j*j
+			shape(At(0,y,z)*Turn(.72/(j+1),0,0),V(w,1,.99),
+				if j==0 then 0xB13F27 elseif j%2==1 then 0x292333 else 0x503140,"segment",j)
+			if j>0 then
+				for _,s in sides do
+					shape(At(.68*s*w,y*.51,z)*Turn(0,s*.4,-s*.48),V(1.25,.21,.23),0xD3772D,"foot",s*j)
+				end
+			end
+		end
+		for _,s in sides do
+			shape(At(s*.42,1.46,-2.28)*Turn(.22,s*-.38,0),V(.22,.32,.91),ivory,"head")
+			shape(At(s*.68,2.23,-1.94)*Turn(-.42,0,-s*.55),V(.13,1.55,.13),0xCC5729,"head")
+		end
+		eyes(.37,1.82,-2.12,.32)
+	elseif kind == "Toad" then
+		local moss, jade = 0x476740, 0x7B9B48
+		shape(At(0,1.25,.25),V(3.46,2.45,3.3),moss)
+		shape(At(0,1.17,-.6),V(2.82,2.06,2.18),ivory)
+		shape(At(0,2.08,-.75),V(3.66,1.62,2.57),jade,"head")
+		shape(At(0,1.89,-1.16),V(3.15,.21,1.92),ink,"head")
+		shape(At(0,1.71,-1.12),V(3.19,.43,1.93),ivory,"head")
+		for _,s in sides do
+			shape(At(s*1.01,2.75,-1.03),V(1.15,1.2,1.22),moss,"head")
+			shape(At(s*1.01,2.81,-1.51),V(.86,.78,.39),amber,"head")
+			shape(At(s*1.01,2.83,-1.68),V(.65,.19,.12),ink,"head")
+			shape(At(s*1.51,2.22,-1.34)*Turn(.1,-s*.68,0),V(.71,.28,.25),0xBA5631,"head")
+			shape(At(s*1.61,1,.83)*Turn(.49,0,s*.28),V(1.64,1.93,2.31),jade,"leg",-s)
+			shape(At(s*1.26,.99,-.98)*Turn(-.33,0,s*.23),V(.73,1.93,.82),moss,"leg",s)
+			for j=-1,1 do
+				shape(At(s*1.46+j*.28,.22,-1.64)*Turn(0,-j*.37,0),V(.33,.32,1.11),jade,"leg",s)
+			end
+			for j=1,3 do
+				shape(At(.7*s,2.49-j*.14,j*.41),V(.42,.35,.4),moss)
+			end
+		end
+		lash(1.87,-2,.31,0xEC6381)
+	elseif kind == "Tiger" then
+		local coat = 0xEA872C
+		shape(At(0,1.79,0),V(2.05,1.94,4.19),coat)
+		shape(At(0,1.97,-1.18),V(2.37,2.34,2.1),coat)
+		shape(At(0,2.42,-1.99),V(2.39,2.08,1.96),coat,"head")
+		for _,s in sides do
+			shape(At(.8*s,3.21,-1.81),V(.73,.83,.42),ink,"head")
+			shape(At(.8*s,3.25,-1.96),V(.41,.48,.25),ivory,"head")
+			shape(At(.77*s,2.12,-2.37)*Turn(0,-s*.53,0),V(.92,.94,.7),ivory,"head")
+			shape(At(.31*s,2.16,-2.85),V(.83,.66,.64),ivory,"head")
+			shape(At(.49*s,1.86,-2.98),V(.16,.55,.18),ivory,"head")
+			for j=1,2 do
+				shape(At(s*.94,2.18+j*.28,-2.45)*Turn(0,-s*.59,s*.23),V(.79,.16,.24),ink,"head")
+			end
+			for j=0,3 do
+				shape(At(s*(if j==0 then 1.01 else .85-j*.041),2.22,-1.16+j*.73)*Turn(.22*(-1)^j,0,s*.54),
+					V(.32,1.56,.24),ink)
+			end
+			for _,k in sides do
+				local role = if k==-1 and s==1 then "paw" else "leg"
+				shape(At(.73*s,1.15,k*1.31),V(.83,2.02,1.03),coat,role,s*k)
+				shape(At(.73*s,.32,k*1.31-.24),V(.84,.6,1.13),ivory,role,s*k)
+			end
+		end
+		for j=0,2 do
+			shape(At(0,3.44-j*.14,-2.08-j*.26)*Turn(-.44,0,0),V(.81-j*.17,.14,.19),ink,"head")
+		end
+		shape(At(0,2.38,-3.09),V(.49,.32,.25),ink,"head")
+		eyes(.54,2.61,-2.84,.43)
+		for j=1,7 do
+			shape(At(0,1.69+.033*j*j,1.58+.39*j)*Turn(-j*.13,0,0),
+				V(.34,.34,.74),if j%2==0 then coat else ink,"tail",j)
+		end
+	elseif kind == "Spider" then
+		local shell = if small then 0x735166 else 0x4C2F53
+		shape(At(0,1.59,.8),V(2.7,2.28,3.22),shell)
+		for _,s in sides do
+			shape(At(.46*s,2.57,.86)*Turn(0,-s*.53,-s*.32),V(.49,.32,1.64),0xF24C3C)
 			for j=1,4 do
-				local z=j*.72-1.85
-				shape(At(1.53*s,1.56,z)*Turn(0,0,s*.54),V(2.17,.34,.39),fur,"leg",j*s)
-				shape(At(2.78*s,1.04,z)*Turn(0,0,s*.37),V(.28,2.37,.34),dark,"leg",j*s)
+				local z = j*.72-1.85
+				shape(At(1.53*s,1.56,z)*Turn(0,-s*z*.24,s*.54),V(2.17,.36,.39),shell,"leg",j*s)
+				shape(At(2.78*s,1.04,z*1.4)*Turn(z*.19,0,s*.37),V(.32,2.39,.34),ink,"leg",j*s)
 			end
-			shape(At(.39*s,.81,-1.79)*Turn(.31,0,-.35*s),V(.24,.9,.29),bone,"head")
+			shape(At(.39*s,.81,-1.79)*Turn(.31,0,-.35*s),V(.24,.9,.29),ivory,"head")
 		end
-		eyes(-1.91,1.39,.34);eyes(-1.65,1.59,.68)
-	elseif kind=="Golem" or kind=="Spirit" then
-		shape(At(0,2.44,0),V(2.76,2.37,1.97),fur,nil,nil,true)
-		shape(At(0,2.67,-1)*Turn(0,0,.79),V(.81,.81,.25),eye,nil,nil,true)
-		shape(At(0,3.99,-.3),V(1.92,1.43,1.62),dark,"head",0,true)
-		for _,s in {-1,1} do
-			shape(At(s*1.89,3,0)*Turn(0,.3,s*.25),V(1.74,1.67,1.93),fur,"arm",s,true)
-			shape(At(s*2,1.92,-.54),V(1.34,1.4,1.52),dark,"arm",s,true)
-			shape(At(s*.73,.84,0),V(1.17,1.64,1.3),fur,"leg",s,true)
-			shape(At(s*.97,4.73,0)*Turn(0,0,-s*.54),V(.35,1.83,.44),bone,"head",0,true)
-			if kind=="Spirit" then
-				shape(At(1.83*s,3.93,0),V(2.4,1.18,2.3),0x417755,"arm",s)
-				shape(At(1.53*s,5.32,0),V(1.64,.93,1.43),0x659540,"head")
+		shape(At(0,1.24,-1),V(2,1.4,1.91),ink,"head")
+		eyes(.34,1.39,-1.91,.44)
+		eyes(.68,1.59,-1.56,.25)
+		lash(1.07,-1.91,.14,0xF2F6FF)
+	elseif kind == "Viper" or kind == "CaveSerpent" then
+		local boss = kind=="CaveSerpent"
+		local scales = if boss then 0x473359 else 0x377A51
+		local band = if boss then 0xD59452 else 0xA4C54F
+		local lift = if boss then .92 else 0
+		for j=0,11 do
+			local width = 1.52-j*.098
+			shape(At(0,math.max(width*.47,2.31+lift-j*.55),-1.1+j*.53),
+				V(width,width+.12,1.23),if j%3==1 then band else scales,"coil",j)
+		end
+		shape(At(0,2.6+lift,-1.75),V(2,1.25,2),scales,"head")
+		shape(At(0,2.24+lift,-2.06),V(1.75,.57,1.62),ivory,"head")
+		for _,s in sides do
+			if boss then
+				shape(At(s*.81,2.69,-.91)*Turn(0,s*.26,-s*.41),V(1.5,3.09,.83),scales,"head")
+				shape(At(s*1.1,3.09,-1.3)*Turn(0,s*.28,-s*.42),V(.6,1.46,.19),band,"head")
+				shape(At(s*1.12,3.21,-1.4)*Turn(0,s*.28,-s*.42),V(.32,.67,.12),ink,"head")
+			end
+			shape(At(s*.48,1.99+lift,-2.59)*Turn(-.17,0,s*.16),V(.19,.84,.2),ivory,"head")
+			shape(At(s*.61,2.93+lift,-2.37)*Turn(0,-s*.48,s*.27),V(.87,.17,.42),scales,"head")
+		end
+		eyes(.6,2.78+lift,-2.46,.42)
+	elseif kind == "Gorilla" then
+		local fur, grey, muzzle = 0x423848, 0x847581, 0x685668
+		shape(At(0,2.69,.22)*Turn(-.32,0,0),V(3.59,3.64,2.79),fur)
+		shape(At(0,3.51,.45),V(4.47,2.69,2.58),grey)
+		shape(At(0,2.89,-.92),V(3.06,2.31,1.22),muzzle)
+		shape(At(0,4.36,-.88),V(2.48,2.73,2.18),fur,"head")
+		shape(At(0,4.47,-1.64),V(2.09,1.68,.97),ink,"head")
+		shape(At(0,3.89,-1.97),V(1.92,1.24,1.22),muzzle,"head")
+		shape(At(0,3.74,-2.42),V(1.46,.29,.47),ink,"head")
+		shape(At(0,4.17,-2.38),V(1.04,.58,.67),fur,"head")
+		eyes(.48,4.62,-2.06,.4)
+		for _,s in sides do
+			shape(At(s*.22,4.2,-2.69),V(.23,.19,.16),ink,"head")
+			shape(At(s*.55,4.81,-2)*Turn(0,-s*.23,s*.24),V(1.24,.32,.56),grey,"head")
+			shape(At(s*1.14,4.41,-1.02),V(.58,.71,.37),muzzle,"head")
+			shape(At(s*.6,3.8,-2.54)*Turn(0,0,s*.17),V(.19,.48,.2),ivory,"head")
+			shape(At(s*.91,1.27,.88)*Turn(.37,0,0),V(1.59,2.43,1.8),fur,"leg",s)
+			shape(At(s*.94,.42,.65),V(1.33,.82,2.07),ink,"leg",s)
+			shape(At(s*2.05,3.4,-.22),V(2.21,2.38,2.48),grey,"arm",s)
+			shape(At(s*2.43,2.73,-.65)*Turn(.25,0,s*.36),V(1.86,2.64,1.89),fur,"arm",s)
+			shape(At(s*2.73,1.69,-1.15)*Turn(.59,0,0),V(1.78,2.5,1.81),fur,"arm",s)
+			shape(At(s*2.63,.79,-1.96),V(1.69,1.49,1.56),ink,"arm",s)
+			for j=-1,1 do
+				shape(At(s*2.63+j*.43,.58,-2.46),V(.55,1.1,.59),muzzle,"arm",s)
 			end
 		end
-		eyes(-1.15,4,.48)
-	else
-		local boar=kind=="Boar"
-		local mane=if kind=="Beast" then 0xAB535C elseif boar then 0x493028 else 0xC9CCC3
-		shape(At(0,1.69,0),V(if boar then 2.5 else 1.85,1.98,3.85),fur)
-		shape(At(0,2,-1.04),V(2.19,2.21,1.8),mane)
-		shape(At(0,2.21,-1.89),V(1.91,1.71,1.95),fur,"head")
-		shape(At(0,1.89,-2.66),V(1.31,.94,1.31),if boar then 0xBB7765 else mane,"head")
-		shape(At(0,2,-3.17),V(.77,.47,.35),dark,"head")
-		for _,s in {-1,1} do
-			shape(At(.68*s,2.99,-1.72)*Turn(.24,0,-.45*s),V(.43,1.1,.54),if boar then dark else fur,"head",0,true)
-			if boar or kind=="Beast" then
-				shape(At(.81*s,1.99,-2.78)*Turn(-.29,0,-.4*s),V(.31,1.39,.3),bone,"head")
-			end
-			for _,j in {-1,1} do
-				local id=s*j
-				shape(At(.66*s,.94,j*1.21),V(.64,1.69,.75),fur,"leg",id)
-				shape(At(.66*s,.27,j*1.21-.12),V(.59,.53,.82),dark,"leg",id)
-			end
-		end
-		shape(At(0,2,1.98)*Turn(.91,0,0),if boar then V(.28,.93,.32) else V(.87,2.42,.86),mane,"tail")
-		eyes(-2.57,2.43,.6)
 	end
-	local frames=table.create(#parts)
-	local phase=0
-	return function(now:number,dt:number)
-		local speed=math.min(1,root.AssemblyLinearVelocity.Magnitude/8)
-		phase+=dt*(2+speed*10)
-		local hit=math.sin(math.pi*math.clamp((now-(model:GetAttribute("StrikeAt") or 0)+.1)/.43,0,1))
-		local body=root.CFrame*At(0,-3+size*(.05*math.sin(phase)+speed*.12*math.abs(math.sin(phase))),-hit*.38)
-		for i,b in motions do
-			local cf=b.base;local id=b.id
-			if b.role=="leg" then
-				local swing=math.sin(phase+math.abs(id)*1.7)*math.sign(id)*speed
-				cf=At(0,math.max(0,swing)*.25*size,swing*.43*size)*cf*Turn(swing*.26,0,0)
-			elseif b.role=="head" then cf=At(0,-hit*.25*size,-hit*.52*size)*cf*Turn(-.26*hit,0,0)
-			elseif b.role=="arm" then cf=At(0,.26*hit,-hit*1.4)*cf*Turn(hit*1.3,0,0)
-			elseif b.role=="tail" then cf=cf*Turn(0,0,math.sin(phase)*.45)
-			elseif b.role=="coil" then cf=At(math.sin(phase*.7-id*.7)*size*id*.103,0,0)*cf end
-			frames[i]=body*cf
+
+	local frames = table.create(#parts)
+	local phase = root.Position.X % 6
+	local function offset(x:number,y:number,z:number): CFrame
+		return At(x*scale,y*scale,z*scale)
+	end
+	return function(now:number, dt:number)
+		local speed = math.min(1, root.AssemblyLinearVelocity.Magnitude/8)
+		phase += dt*(2+speed*10)
+		local elapsed = now-(model:GetAttribute("StrikeAt") or 0)
+		local hit = math.sin(math.pi*math.clamp(elapsed/.43,0,1))
+		local step = math.abs(math.sin(phase))
+		local hop = if kind=="Toad" then .49 else .11
+		local body = root.CFrame*At(0,-3,0)*offset(0,.045*math.sin(phase)+speed*hop*step,-hit*.29)
+		local head = offset(0,-hit*.18,-hit*.46)
+		for i,b in bones do
+			local cf, id = b.cf, b.id
+			if b.role=="leg" or b.role=="paw" then
+				local swing = math.sin(phase+math.abs(id)*1.7)*math.sign(id)*speed
+				cf = offset(0,math.max(0,swing)*.25,swing*.39)*cf*Turn(swing*.23,0,0)
+				if b.role=="paw" then
+					cf = offset(.73,1.98,-1.31)*Turn(hit*1.16,0,0)*offset(-.73,-1.98,1.31)*cf
+				end
+			elseif b.role=="head" then
+				cf = head*cf
+			elseif b.role=="arm" then
+				local raise = math.max(0,math.sin(math.pi*math.clamp(elapsed/.23,0,1)))
+				local swing = speed*id*math.sin(phase)*.17
+				cf = offset(0,3.4,-.22)*Turn(raise*.81+swing,0,0)*offset(0,-3.4,.22)*cf
+			elseif b.role=="tail" then
+				cf = offset(math.sin(phase*.62-id*.18)*id*.14,0,0)*cf
+			elseif b.role=="coil" then
+				cf = offset(math.sin(phase*.7-id*.7)*id*.099,-hit*.18,-hit*.46*math.max(0,1-id*.24))*cf
+			elseif b.role=="segment" or b.role=="foot" then
+				local j = math.abs(id)
+				local wave = math.sin(phase-j*.88)
+				if kind=="Leech" then
+					cf = offset(0,.15*wave,-hit*.46*(1-j/8)+wave*.18)*cf
+				else
+					local stride = if b.role=="foot" then wave*math.sign(id)*speed else 0
+					cf = offset(wave*j*.06,math.max(0,stride)*.23,stride*.36-hit*.46*math.max(0,1-j*.25))*cf
+				end
+			elseif b.role=="lash" then
+				local p = parts[i]
+				local length = math.max(.08,(model:GetAttribute("StrikeDistance") or 0)+cf.Z-.75*scale)*hit
+				p.Transparency = if length>.06 then 0 else 1
+				if length>.06 then
+					p.Size = V(p.Size.X,p.Size.Y,length)
+					cf = head*cf*At(0,0,-length*.5)
+				end
+			end
+			frames[i] = body*cf
 		end
 		workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged)
 	end
@@ -9588,10 +9731,11 @@ return skin
 					<Item class="ModuleScript" referent="RBX9698E4D775FE0851310BAAE7BCEE0A08"><Properties><string name="Name">ForestView</string><ProtectedString name="Source"><![CDATA[--!strict
 local Players=game:GetService("Players")
 local viewer=Players.LocalPlayer
+local profiles=require(game.ReplicatedStorage.Shared.Config.JungleConfig).Profiles
 local skin=require(script.Parent.ForestCreatures)
 local function label(part:BasePart,offset:number):TextLabel
 	local gui=Instance.new("BillboardGui")
-	gui.Name="ForestLabel";gui.Size=UDim2.fromOffset(190,25);gui.StudsOffsetWorldSpace=Vector3.yAxis*offset
+	gui.Name="ForestLabel";gui.Size=UDim2.fromOffset(220,25);gui.StudsOffsetWorldSpace=Vector3.yAxis*offset
 	gui.MaxDistance=64;gui.Parent=part
 	local text=Instance.new("TextLabel")
 	text.Size=UDim2.fromScale(1,1);text.BackgroundTransparency=1;text.Font=Enum.Font.GothamBold
@@ -9662,7 +9806,7 @@ local function start()
 				text.Text=title..(if progress then "  "..progress.."%" elseif left>0 then "  "..left.." с" else "")
 			else
 				local kind=part:GetAttribute("Kind")
-				local name=if kind=="Elder" then "Древний змей" elseif kind=="Beast" then "Запечатанный зверь" elseif kind=="Spirit" then "Печать духа" elseif kind=="Golem" then "Печать жизни" else ""
+				local name=if profiles[kind] then profiles[kind].name else ""
 				text.Text=if spawnAt and spawnAt>now then name.."  "..math.ceil(spawnAt-now).." с" else ""
 			end
 		end
@@ -30849,17 +30993,30 @@ return {
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source">--!strict
 local Plan = require(script.Parent.Parent.Game.MapSceneryPlan)
-local kinds = {"Boar","Wolf","Spirit","Golem","Spider","Viper","Elder","Beast"}
--- Pack size includes the leader. Gold and XP belong to the entire group.
-local profiles = {
-	Boar   = {name="Кабан", count=3, hp=82, damage=8, tier=1},
-	Wolf   = {name="Вожак стаи", count=4, hp=114, damage=10, tier=2},
-	Spirit = {name="Дух древнего кедра", count=1, hp=245, damage=19, tier=3},
-	Golem  = {name="Каменный страж", count=1, hp=265, damage=21, tier=3},
-	Spider = {name="Паучиха", count=4, hp=110, damage=10, tier=2},
-	Viper  = {name="Гадюка", count=3, hp=80, damage=8, tier=1},
-	Elder  = {name="Древний змей", count=1, hp=3200, damage=64, tier=4},
-	Beast  = {name="Запечатанный зверь", count=1, hp=6400, damage=105, tier=5},
+local kinds = {"Leech","Centipede","Toad","Tiger","Spider","Viper","CaveSerpent","Gorilla"}
+type Profile = {
+	name:string, young:string?, count:number, hp:number, damage:number, tier:number,
+	speed:number?, rush:number?, reach:number?, poison:number?, web:boolean?, stun:boolean?,
+	seal:string?, teamBuff:string?, scale:number, barHeight:number,
+}
+-- Wild species, independent of hero summons. Keep each camp's economy tied to its slot.
+local profiles: {[string]:Profile} = {
+	Leech = {name="Гигантская пиявка", young="Малая пиявка", count=3, hp=82, damage=8, tier=1,
+		rush=21, scale=1, barHeight=1.5},
+	Centipede = {name="Сколопендра", young="Малая сколопендра", count=4, hp=114, damage=10, tier=2,
+		speed=16, scale=1, barHeight=1.6},
+	Toad = {name="Жаба с горы Мёбоку", count=1, hp=245, damage=19, tier=3,
+		seal="SpiritUntil", scale=1.45, barHeight=3.6},
+	Tiger = {name="Тигр Леса смерти", count=1, hp=265, damage=21, tier=3,
+		seal="VitalityUntil", stun=true, scale=1.42, barHeight=4.2},
+	Spider = {name="Гигантская паучиха", young="Паучок", count=4, hp=110, damage=10, tier=2,
+		web=true, reach=10, scale=1, barHeight=1.6},
+	Viper = {name="Змея Леса смерти", young="Змеёныш", count=3, hp=80, damage=8, tier=1,
+		poison=2, scale=1, barHeight=1.8},
+	CaveSerpent = {name="Змей пещеры Рюти", count=1, hp=3200, damage=64, tier=4,
+		teamBuff="Renewal", poison=11, scale=1.9, barHeight=6.3},
+	Gorilla = {name="Горилла с Гэнбу", count=1, hp=6400, damage=105, tier=5,
+		teamBuff="Siege", stun=true, scale=2.05, barHeight=9.5},
 }
 local camps = {}
 for i,point in Plan.Camps do
@@ -31152,8 +31309,8 @@ return table.freeze({
  LevelHeal = 10,
  DefenseScale = 100, XPRange = 70, AttributionWindow = 10,
  PassiveGold = 10, PassiveInterval = 10,
- -- 500 XP per lane wave; full nearby XP is awarded to each ally, never split.
- MinionRewards = { Melee = { XP = 150, Gold = 20 }, Ranged = { XP = 200, Gold = 25 }, Jungle = { XP = 250, Gold = 35 } },
+ -- 325 XP per opening wave; full nearby XP is awarded to each ally, never split.
+ MinionRewards = { Melee = { XP = 75, Gold = 20 }, Ranged = { XP = 100, Gold = 25 }, Jungle = { XP = 250, Gold = 35 } },
  HeroReward = { XP = 450, Gold = 100 }, AssistReward = { XP = 200, Gold = 25 },
  ShopDistance = 14, ShopPromptDistance = 10, ShopOffset = { X = 0, Y = 1, Z = 10 },
  ShopBurst = 4, ShopRequestsPerSecond = 2, MaxRequestId = 2147483647,
@@ -33953,6 +34110,27 @@ function Rules.step(camp: Camp, now: number, running: boolean, homeDistance: num
 	else camp.mode = "Idle" end
 	return camp.mode
 end
+-- Apply the ordinary camp adjustment once, before rounding juveniles and timed growth.
+local healthPercent, damagePercent = 115, 120
+function Rules.attackPower(tier: number, base: number): number
+	return if tier &gt;= 4 then base else base * damagePercent / 100
+end
+
+function Rules.memberStats(tier: number, hp: number, damage: number, slot: number, elapsed: number): (number, number)
+	if tier &gt;= 4 then return hp, damage end
+	local step = math.clamp(math.floor(elapsed / 180), 0, 8)
+	local health = hp * healthPercent / 100 * (if slot &gt; 1 then .28 else 1) * (1 + .32 * step)
+	local power = Rules.attackPower(tier, damage) * (if slot &gt; 1 then .43 else 1) * (1 + .16 * step)
+	return math.round(health), math.round(power)
+end
+
+-- A complete pack pays one recovery budget. Spirit replaces the normal chakra rate.
+function Rules.recovery(tier: number, count: number, spirit: boolean): (number, number)
+	local health = if tier &gt;= 4 then .055 else .03
+	local chakra = if spirit then .12 elseif tier &gt;= 4 then .065 else .04
+	return health / count, chakra / count
+end
+
 -- Four lane waves per 80-second rotation. Rounding stays in the seal camps.
 function Rules.reward(tier:number, waveGold:number, waveXP:number, slot:number, count:number): {Gold:number, XP:number}
 	local function share(total:number):number
@@ -127679,6 +127857,7 @@ local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage").Shared
 local Plan=require(Shared.Game.MapSceneryPlan)
 local Config=require(Shared.Config.JungleConfig)
+local Rules=require(Shared.Game.JungleRules)
 local Origin=require(Shared.Config.MapConfig).Origin
 local Teams=require(script.Parent.TeamService)
 local Life=require(script.Parent.CombatLifeService)
@@ -127720,15 +127899,16 @@ local function award(e:Life.Death)
 			end
 		end
 	elseif Teams.IsNeutral(e.model) then
-		local kind=e.model:GetAttribute("ForestKind")
-		if kind=="Elder" or kind=="Beast" then
-			workspace:SetAttribute((if kind=="Elder" then "Renewal" else "Siege")..actor.teamId,now+Config.TeamDuration)
+		local profile=Config.Profiles[e.model:GetAttribute("ForestKind")]
+		if not profile then return end
+		if profile.teamBuff then
+			workspace:SetAttribute(profile.teamBuff..actor.teamId,now+Config.TeamDuration)
 		end
 		if not valid(model) or (model:GetPivot().Position-e.position).Magnitude>70 then return end
-		if kind=="Spirit" then model:SetAttribute("SpiritUntil",now+Config.SealDuration) end
-		if kind=="Golem" then model:SetAttribute("VitalityUntil",now+Config.SealDuration) end
-		local share=1/(e.model:GetAttribute("PackSize") or 1)
-		restore(player,.055*share,(if (model:GetAttribute("SpiritUntil") or 0)>now then .12 else .065)*share)
+		if profile.seal then model:SetAttribute(profile.seal,now+Config.SealDuration) end
+		local spirit = (model:GetAttribute("SpiritUntil") or 0) > now
+		local health, chakra = Rules.recovery(profile.tier, e.model:GetAttribute("PackSize") or 1, spirit)
+		restore(player, health, chakra)
 	end
 end
 local function slow(model:Model,key:string,now:number,duration:number)
@@ -127737,15 +127917,16 @@ local function slow(model:Model,key:string,now:number,duration:number)
 	Fighters.RefreshWalkSpeed(model)
 end
 function Field.strike(kind:string,source:Model,target:Model,now:number)
-	if kind=="Spider" then slow(target,"WebUntil",now,1.2)
-	elseif kind=="Golem" or kind=="Beast" then
+	local profile=Config.Profiles[kind]
+	if profile.web then slow(target,"WebUntil",now,1.2)
+	elseif profile.stun then
 		if (source:GetAttribute("SlamAt") or 0)<=now then
 			source:SetAttribute("SlamAt",now+6)
 			local f=Fighters.Get(target)
 			if f then Fighters.StunSpell(f,.45) end
 		end
-	elseif kind=="Viper" or kind=="Elder" then
-		local power=if kind=="Elder" then 11 else 2
+	elseif profile.poison then
+		local power=Rules.attackPower(profile.tier,profile.poison)
 		task.delay(.65,function()
 			local hp=target:FindFirstChildOfClass("Humanoid")
 			if active and hp and source.Parent and target.Parent then Damage.Apply(source,hp,power,"Poison") end
@@ -128008,7 +128189,7 @@ local Jungle={}
 local camps:{Camp}={}
 local folder:Folder?=nil
 local running=false
-local profiles=Config.Profiles :: {[string]:typeof(Config.Profiles.Boar)}
+local profiles=Config.Profiles
 function Jungle.GetAll():{Camp} return camps end
 local function remove(m:Member)
 	Teams.RemoveNeutral(m.model); Fighters.Remove(m.model); Life.Remove(m.model);m.model:Destroy()
@@ -128016,15 +128197,14 @@ end
 local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
 	local p=profiles[c.kind]
 	local boss=p.tier&gt;=4
-	local step=if boss then 0 else math.clamp(math.floor(elapsed/180),0,8)
 	c.logic=Rules.new();c.returnAt=0;c.target=nil;c.marker:SetAttribute("SpawnAt",nil)
 	for slot=1,p.count do
 		local small=slot&gt;1
 		local a=(slot-2)*math.pi*2/math.max(1,p.count-1)
 		local home=c.home+(if small then Vector3.new(math.cos(a)*5,0,math.sin(a)*5) else Vector3.zero)
-		local stats={MaxHealth=math.round(p.hp*(if small then .28 else 1)*(1+.32*step)),
-			Damage=math.round(p.damage*(if small then .43 else 1)*(1+.16*step)),
-			WalkSpeed=if c.kind=="Wolf" then 16 elseif boss then 10 else 12,
+		local health, damage = Rules.memberStats(p.tier, p.hp, p.damage, slot, elapsed)
+		local stats={MaxHealth=health, Damage=damage,
+			WalkSpeed=p.speed or (if boss then 10 else 12),
 			AttackCooldown=1.45,AttackRange=5.5,DetectionRange=14}
 		local model=Factory.Create("Jungle",Config.TeamId,Color3.fromRGB(116,89,62),home,stats)
 		model.Name=c.id.."_"..slot
@@ -128033,7 +128213,7 @@ local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
 		model:SetAttribute("PackSize",p.count);model:SetAttribute("CampTier",p.tier)
 		model:SetAttribute("AIState","Idle")
 		local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
-		hp.DisplayName=if small then "Детёныш" else p.name
+		hp.DisplayName=if small then p.young or p.name else p.name
 		model.Parent=folder
 		Teams.RegisterNeutral(model);Fighters.GetOrCreate(model);Life.Register(model)
 		local root=model.PrimaryPart :: BasePart
@@ -128138,8 +128318,9 @@ local function updateCamp(c:Camp,now:number,elapsed:number,roundId:number)
 			local fighter=Fighters.Get(model)
 			if not fighter or fighter.logic.mode=="Stunned" then continue end
 			local dist=(m.root.Position-dest).Magnitude
-			local reach=if c.first&gt;0 then 8 elseif c.kind=="Spider" then 10 else 5.5
-			Fighters.SetWalkSpeed(model,if c.kind=="Boar" and dist&gt;8 then 21 else m.speed)
+			local profile=profiles[c.kind]
+			local reach=profile.reach or (if c.first&gt;0 then 8 else Config.AttackRange)
+			Fighters.SetWalkSpeed(model,if dist&gt;8 then profile.rush or m.speed else m.speed)
 			if dist&gt;reach then m.hp:MoveTo(dest)
 			else
 				m.hp:MoveTo(m.root.Position)
@@ -128147,6 +128328,7 @@ local function updateCamp(c:Camp,now:number,elapsed:number,roundId:number)
 				if facing.Magnitude&gt;.1 and facing.Unit:Dot(m.root.CFrame.LookVector)&lt;.97 then m.root.CFrame=CFrame.lookAlong(m.root.Position,facing) end
 				if now&gt;=m.nextHit and Targets.Visible(model,target,m.root.Position,dest) then
 					m.nextHit=now+1.45
+					if profile.web or c.kind=="Toad" then model:SetAttribute("StrikeDistance",dist) end
 					model:SetAttribute("StrikeAt",now)
 					local hp=target:FindFirstChildOfClass("Humanoid")
 					if hp and Damage.ApplyAttack(model,hp,m.damage)&gt;0 then Field.strike(c.kind,model,target,now) end
@@ -128821,7 +129003,8 @@ function MapScenery.Ensure(map: Folder)
 		text.BackgroundTransparency=.15;text.BorderSizePixel=0;text.Text=label;text.TextColor3=color
 		text.Font=Enum.Font.GothamBold;text.TextSize=16;text.TextWrapped=true;text.Parent=gui
 	end
-	sign("WarFrontSign",Vector3.new(-45,5,-238),"ЛОГОВО ЗМЕЯ",Color3.fromRGB(230,204,150))
+	sign("WarFrontSign",Vector3.new(-45,5,-238),"ПЕЩЕРА РЮТИ",Color3.fromRGB(230,204,150))
+	sign("IslandSign",Vector3.new(45,5,238),"ЛОГОВО ГОРИЛЛЫ",Color3.fromRGB(230,204,150))
 	for _,side in {-1,1} do
 		sign("TopSign"..side,Vector3.new(side*320,5,-52),"ВЕРХНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))
 		sign("BottomSign"..side,Vector3.new(side*320,5,52),"НИЖНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))

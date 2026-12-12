@@ -2,6 +2,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local profiles = require(ReplicatedStorage.Shared.Config.JungleConfig).Profiles
 local Controller = {}
 local started = false
 
@@ -27,7 +28,7 @@ local function bar(parent: BillboardGui, name: string, color: Color3, y: number,
 	return {track = track, fill = fill}
 end
 
-local function make(hp: Humanoid, root: BasePart, kind: string): Plate
+local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean): Plate
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "EnemyVitals"
 	gui.Adornee = root
@@ -42,7 +43,7 @@ local function make(hp: Humanoid, root: BasePart, kind: string): Plate
 	header.TextColor3 = Color3.fromRGB(255, 224, 208)
 	header.TextStrokeTransparency = .15
 	header.TextTruncate = Enum.TextTruncate.AtEnd
-	header.Visible = kind ~= "Minion"
+	header.Visible = kind ~= "Minion" or leader
 	header.Parent = gui
 	local top = if header.Visible then 16 else 0
 	local health = bar(gui, "HP", Color3.fromRGB(176, 54, 57), top, 8)
@@ -89,19 +90,23 @@ function Controller.Start()
 			local range = if kind == "Hero" then 125 elseif kind == "Summon" then 90 else 55
 			if (camera.CFrame.Position - root.Position).Magnitude > range then return end
 			seen[model] = true
+			local profile = profiles[model:GetAttribute("ForestKind")]
+			local leader = profile ~= nil and model:GetAttribute("PackSlot") == 1
 			local plate = plates[model]
-			if not plate or plate.hp ~= hp or plate.gui.Parent ~= root then
+			if not plate or plate.hp ~= hp or plate.gui.Parent ~= root or plate.header.Visible ~= (kind ~= "Minion" or leader) then
 				if plate then remove(plate) end
-				plate = make(hp, root, kind)
+				plate = make(hp, root, kind, leader)
 				plates[model] = plate
 			end
 			plate.gui.Adornee = root
 			local height = math.max(4, root.Size.Y / 2 + 2)
-			if (model:GetAttribute("CampTier") or 0)>=3 then height=8 end
+			if profile then height = if leader then profile.barHeight else .25 end
 			if model:GetAttribute("KuramaActive") then height = 18
 			elseif ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3 then height = 16 end
 			plate.gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
-			if player then
+			if leader then
+				plate.header.Text = profile.name
+			elseif player then
 				plate.header.Text = (if model:GetAttribute("HeroId") == "Sasuke" then "Саске" elseif model:GetAttribute("HeroId")=="Kakashi" then "Какаши" elseif model:GetAttribute("HeroId")=="Nagato" then "Нагато" else "Наруто") .. " · " .. player.DisplayName
 			elseif kind == "Summon" then
 				plate.header.Text = if model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
@@ -111,8 +116,8 @@ function Controller.Start()
 			local hasMana = typeof(mana) == "number" and typeof(maxMana) == "number" and maxMana > 0
 			plate.mana.track.Visible = hasMana
 			if hasMana then updateBar(plate.mana, mana :: number, maxMana :: number) end
-			local width = if player then 156 elseif kind == "Summon" then 125 else 82
-			plate.gui.Size = UDim2.fromOffset(width, (if kind == "Minion" then 8 else 24) + (if hasMana then 6 else 0))
+			local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 82
+			plate.gui.Size = UDim2.fromOffset(width, (if plate.header.Visible then 24 else 8) + (if hasMana then 6 else 0))
 		end
 		if team and round and match and match:GetAttribute("Phase") == "InProgress" and not viewer:GetAttribute("Spectating") then
 			for _, player in Players:GetPlayers() do
