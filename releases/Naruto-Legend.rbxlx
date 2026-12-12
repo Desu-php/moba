@@ -6235,7 +6235,7 @@ local function bindCharacter(model: Model)
 	end)
 end
 
-function AnimationController.Play(requestId: number, step: number, profile: Config.AttackProfile, startedAt: number, attackDuration: number?): boolean
+function AnimationController.Play(requestId: number, step: number, profile: Config.AttackProfile, startedAt: number, attackDuration: number?, serial: number, hitAt: number): boolean
 	local character=Players.LocalPlayer.Character
 	if character and ((character:GetAttribute("MadaraForm") or 0) :: number)&gt;=2 then return false end
 	local move = AttackRules.strike(profile.MeleeStyle, step)
@@ -6259,14 +6259,14 @@ function AnimationController.Play(requestId: number, step: number, profile: Conf
 			current.TimePosition = math.min(elapsed, current.Length)
 		end
 		endsAt = startedAt + duration
-		Motion.Predict(requestId, key, startedAt, duration)
+		Motion.Predict(requestId, key, startedAt, duration, serial, hitAt)
 		return false
 	end
 	AnimationController.Stop()
 	currentRequest, currentStep, currentSet = requestId, step, profile.AnimationSet
 	endsAt = startedAt + duration
 	logicalPlayCount += 1
-	Motion.Predict(requestId, key, startedAt, duration)
+	Motion.Predict(requestId, key, startedAt, duration, serial, hitAt)
 	local track = loadTrack(profile, step)
 	if track then
 		current = track
@@ -7038,8 +7038,10 @@ end
 local function playPrediction(intent: Pending)
 	if intent.played then return end
 	intent.played = true
-	local _, duration = AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, intent.step), attackSpeed())
-	Animations.Play(intent.id, intent.step, currentProfile, intent.startAt, duration)
+	local _, duration, windup = AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, intent.step), attackSpeed())
+	-- Only accepted swings advance the sequence. Reconcile with the server id.
+	local serial = if snapshot then snapshot.attackSerial else (intent.character:GetAttribute("CombatAttackSerial") or 0) :: number
+	Animations.Play(intent.id, intent.step, currentProfile, intent.startAt, duration, serial + 1, intent.startAt + windup)
 	VFX.Swing(intent.character, intent.step)
 end
 
@@ -7071,7 +7073,7 @@ local function onEvent(message: Protocol.Event)
 		if localCharacter then
 			local predicted = pending
 			local alreadyPlayed = predicted and predicted.id == attack.requestId and predicted.played and predicted.step == attack.step
-			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt)
+			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt, attack.id, attack.hitAt)
 			if not alreadyPlayed and workspace:GetServerTimeNow() &lt; attack.endsAt then VFX.Swing(character, attack.step) end
 			if predicted and predicted.id == attack.requestId then pending = nil end
 		else
@@ -8452,7 +8454,7 @@ local Combat = require(Shared.Config.CombatConfig)
 local Ids = require(Shared.Config.AnimationIds)
 local RigJoints = require(Shared.Combat.RigJoints)
 local Reaction = require(Shared.Combat.HitReaction)
-type Prediction = { id: number, key: string, at: number, duration: number }
+type Prediction = { serial: number, hitAt: number, id: number, key: string, at: number, duration: number }
 type Rig = { model: Model, humanoid: Humanoid, root: BasePart, joints: { RigJoints.Entry }, poses: { [Instance]: CFrame },
 	tracks: { [string]: AnimationTrack }, animations: { Animation }, animate: LocalScript?, animateEnabled: boolean,
 	key: string, track: AnimationTrack?, owned: boolean }
@@ -8461,8 +8463,8 @@ local rigs: { [Model]: Rig } = {}
 local prediction: Prediction? = nil
 local started = false
 local nextScan = 0
-function Motion.Predict(id: number, key: string, at: number, duration: number)
-	prediction = { id = id, key = key, at = at, duration = duration }
+function Motion.Predict(id: number, key: string, at: number, duration: number, serial: number, hitAt: number)
+	prediction = { serial = serial, hitAt = hitAt, id = id, key = key, at = at, duration = duration }
 end
 function Motion.StopPrediction(id: number?) if not id or (prediction and prediction.id == id) then prediction = nil end end
 local function remove(model: Model)
@@ -8638,9 +8640,28 @@ function Motion.Start()
 				table.clear(rig.poses); continue
 			end
 			local progress=math.clamp((now-at)/math.max(.001,duration),0,1)
-			local pose = Poses.sample(key,now,progress)
+			local hero = model:GetAttribute("HeroId")
+			local serial: number? = nil
+			local contact: number? = nil
+			local strike: Poses.Pose? = nil
+			local kicking = false
+			if model:GetAttribute("EntityKind") == "Hero" and key:match("^Punch%d$") then
+				local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
+				if profile and profile.MeleeStyle == "Shinobi" and profile.MaxTargetDistance &lt;= 6 then
+					local intent = if rig.owned then prediction else nil
+					local predicted = intent and intent.at == at and intent.key == key
+					local numberInSeries = if predicted and intent then intent.serial else (model:GetAttribute("CombatAttackSerial") or 1) :: number
+					local hit = if predicted and intent then intent.hitAt else model:GetAttribute("CombatAttackHitAt")
+					local point = if typeof(hit) == "number" and hit &gt; at and hit &lt; at + duration then (hit-at)/duration else .36
+					serial, contact = numberInSeries, point
+					if not kakashiAction then
+						strike, kicking = Poses.melee(tostring(hero), numberInSeries, progress, point)
+					end
+				end
+			end
+			local pose = strike or Poses.sample(key,now,progress)
 			if model:GetAttribute("HeroId")=="Nagato" then NagatoMotion.pose(model,now,pose) end
-			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose)
+			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
 			elseif kakashiAction then
 				if KakashiCasts.duration[key] then
 					local focus=model:GetAttribute("KakashiFocus")
@@ -8648,7 +8669,7 @@ function Motion.Start()
 					local yaw=if dir.Magnitude&gt;1 then math.clamp(math.atan2(-dir.X,-dir.Z),-1.25,1.25) else 0
 					local pitch=if dir.Magnitude&gt;1 then math.clamp(math.asin(dir.Unit.Y),-.58,.58) else 0
 					pose=KakashiCasts.sample(key,progress,pose,yaw,pitch)
-				else pose=ChidoriPoses.kakashi(model,key,now,progress,pose) end
+				else pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
 			end
 			if holding then pose = Poses.holdRasengan(pose,now,if model:GetAttribute("RasenganVariant")=="RasenRenShuriken" then "Rasenshuriken" else tostring(model:GetAttribute("RasenganVariant"))) end
             if model:GetAttribute("RasenganVariant")=="RasenRenShuriken" and (holding or key=="RasenshurikenPrepare") then
@@ -8657,13 +8678,18 @@ function Motion.Start()
             elseif model:GetAttribute("RasenganVariant")=="Rasengan" and model:GetAttribute("RasenganSagePrepared")==true and holding then
                 pose.LeftShoulder={.65,.2,.28};pose.LeftElbow={1.25,0,0}
             end
-			if (key == "RasenganPrepare" or key == "OdamaPrepare" or key == "RasenshurikenPrepare" or key == "SasukeCast:KirinPrepare")
+			local movingStrike = contact ~= nil and not kicking and (strike ~= nil or hero == "Sasuke")
+			if (movingStrike or key == "RasenganPrepare" or key == "OdamaPrepare" or key == "RasenshurikenPrepare" or key == "SasukeCast:KirinPrepare")
 				and rig.humanoid.WalkSpeed &gt; 0 and (rig.root.AssemblyLinearVelocity*Vector3.new(1,0,1)).Magnitude &gt; 1.5 then
 				local run = Poses.sample("Run",now,0)
-				for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee"} do pose[joint] = run[joint] end
+				for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee","LeftAnkle","RightAnkle","Root"} do pose[joint] = run[joint] end
 			end
 			if summoning then NagatoMotion.summon(now,model:GetAttribute("SummonGestureAt") :: number,pose) end
+			-- Blend into the windup, then sample directly so short attacks reach full extension on time.
 			local alpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
+			if contact and not summoning and (strike or hero == "Sasuke") then
+				alpha = math.max(alpha, math.clamp(progress / (contact * .45), 0, 1))
+			end
 			for _, entry in rig.joints do
 				local motor = entry.joint
 				if not motor.Parent then continue end
@@ -27616,6 +27642,130 @@ return CombatState
 export type Pose = { [string]: { number } }
 local Poses = {}
 local function angles(x: number, y: number?, z: number?): { number } return { x, y or 0, z or 0 } end
+-- R15 contact poses are keyed to accepted swings, independently of combo resets.
+-- Build joint data once. Each sample is a fresh table for the gesture overlays.
+type Clip = {name: string, wind: Pose, hit: Pose, follow: Pose, kick: boolean}
+local rad = math.rad
+local function rot(x: number, y: number?, z: number?): {number}
+	return angles(rad(x), rad(y or 0), rad(z or 0))
+end
+local guard: Pose = {
+	Root = rot(0), Waist = rot(-8), Neck = rot(6),
+	RightShoulder = rot(32,4,11), RightElbow = rot(78), RightWrist = rot(0),
+	LeftShoulder = rot(38,-5,-10), LeftElbow = rot(76), LeftWrist = rot(0),
+	RightHip = rot(2,-7,5), LeftHip = rot(12,6,-5),
+	RightKnee = rot(-12), LeftKnee = rot(-12), RightAnkle = rot(7), LeftAnkle = rot(4),
+}
+-- Arms: shoulder XYZ, elbow flexion, wrist pitch and roll, in degrees.
+local function frame(lean: number, turn: number, tilt: number, right: {number}, left: {number}, legs: Pose?): Pose
+	local p = table.clone(guard)
+	p.Waist = rot(lean, turn, tilt)
+	p.Neck = rot(-lean*.62, -turn*.68, -tilt*.6)
+	p.RightShoulder = rot(right[1],right[2],right[3])
+	p.RightElbow = rot(right[4])
+	p.RightWrist = rot(right[5] or 0, 0, right[6])
+	p.LeftShoulder = rot(left[1],left[2],left[3])
+	p.LeftElbow = rot(left[4])
+	p.LeftWrist = rot(left[5] or 0, 0, left[6])
+	if legs then for joint, value in legs do p[joint] = value end end
+	return p
+end
+local function clip(name: string, wind: Pose, hit: Pose, follow: Pose, kick: boolean?): Clip
+	return {name=name, wind=wind, hit=hit, follow=follow, kick=kick == true}
+end
+local crouch: Pose = {
+	Root = {0,0,0,-.19}, RightHip = rot(23,-6,8), LeftHip = rot(29,8,-7),
+	RightKnee = rot(-45), LeftKnee = rot(-47), RightAnkle = rot(22), LeftAnkle = rot(17),
+}
+local drive: Pose = {RightHip = rot(-9,-10,5), LeftHip = rot(22,8,-6), LeftKnee = rot(-26), RightAnkle = rot(16)}
+local chamber: Pose = {RightHip = rot(80,-9,11), RightKnee = rot(-104), RightAnkle = rot(8), LeftHip = rot(5,14,-3)}
+local styles: {[string]: {Clip}} = {
+	OrangeNinja = {
+		clip("DrivingCross",
+			frame(-15,-30,6, {-24,-8,28,87}, {54,-8,-12,58}, crouch),
+			frame(-20,28,-7, {103,3,3,9}, {-18,-12,-26,54}, drive),
+			frame(-21,36,-9, {93,9,-5,16}, {-26,-9,-29,61}, drive)),
+		clip("LeftHook",
+			frame(-12,26,-8, {46,3,8,82}, {12,-22,-54,69}),
+			frame(-14,-39,8, {24,9,15,83}, {78,-25,-35,54,-8,-14}),
+			frame(-16,-48,11, {10,9,17,86}, {73,-36,-11,64,-5,-18})),
+		clip("RisingFist",
+			frame(-28,-21,-12, {-23,-5,17,52}, {44,-3,-19,88}, crouch),
+			frame(3,20,7, {79,6,9,57,-6}, {9,-8,-26,76}, drive),
+			frame(8,27,9, {112,5,12,41,-7}, {-8,-6,-33,68}, drive)),
+		clip("HighSnap",
+			frame(-12,9,6, {51,0,23,64}, {63,-9,-17,54}, chamber),
+			frame(17,20,11, {-27,-9,36,25}, {58,-12,-22,63},
+				{RightHip=rot(107,2,6),RightKnee=rot(-9),RightAnkle=rot(-24),LeftHip=rot(4,18,-4)}),
+			frame(10,24,9, {-12,0,37,45}, {47,-12,-23,68}, chamber), true),
+	},
+	Kakashi = {
+		clip("ParryCounter",
+			frame(-12,20,-7, {64,23,17,72}, {15,-5,-8,91}),
+			frame(-13,-22,4, {48,9,11,88}, {98,-4,-6,7}),
+			frame(-10,-24,5, {37,0,9,92}, {85,-10,-11,24})),
+		clip("Elbow",
+			frame(-13,-25,9, {35,-9,49,106}, {64,-12,-14,50}, crouch),
+			frame(-16,34,-7, {102,33,8,122}, {42,-12,-10,79}, drive),
+			frame(-15,44,-8, {99,39,-9,116}, {31,-6,-16,90}, drive)),
+		clip("LowSweep",
+			frame(-18,-22,5, {29,-3,22,81}, {56,-14,-17,62},
+				{RightHip=rot(41,-24,38),RightKnee=rot(-65),LeftHip=rot(10,16,-7)}),
+			frame(4,34,17, {-15,3,48,37}, {57,-12,-21,64},
+				{RightHip=rot(68,13,14),RightKnee=rot(-14),RightAnkle=rot(-21),LeftHip=rot(7,34,-6)}),
+			frame(2,45,14, {-9,0,39,53}, {49,-13,-16,66},
+				{RightHip=rot(53,22,-9),RightKnee=rot(-43),LeftHip=rot(6,29,-6)}), true),
+		clip("Backfist",
+			frame(-10,33,4, {59,18,12,62}, {62,-28,14,104}),
+			frame(-9,-23,-5, {39,10,13,89}, {101,11,-11,14,-9,21}),
+			frame(-10,-36,-8, {37,8,13,84}, {88,20,-42,27,-4,19})),
+	},
+	Nagato = {
+		clip("PalmPress",
+			frame(-3,-14,0, {30,6,8,84,22}, {11,-6,-16,28}),
+			frame(-7,14,-3, {95,6,3,5,37}, {6,-9,-19,25}),
+			frame(-8,17,-3, {92,8,2,12,31}, {8,-10,-20,27})),
+		clip("LeftDraw",
+			frame(-5,16,-4, {31,10,14,57}, {55,-21,-42,53,15}),
+			frame(-11,-18,2, {14,7,26,46}, {105,-5,-7,11,19,-11}),
+			frame(1,-4,3, {22,8,20,59}, {48,-8,-13,75,-12,-22})),
+		clip("DownwardPalm",
+			frame(3,-18,6, {136,-15,28,31,12}, {35,-5,-12,55}),
+			frame(-15,18,-6, {91,8,1,16,28,9}, {8,-7,-25,34}, drive),
+			frame(-19,24,-7, {57,12,0,21,25,8}, {9,-5,-26,35}, drive)),
+		clip("DoublePress",
+			frame(-9,0,0, {26,11,12,88,20}, {26,-11,-12,88,20}, crouch),
+			frame(-12,0,0, {99,12,-10,7,32}, {99,-12,10,7,32}, drive),
+			frame(-9,0,0, {93,4,10,13,29}, {93,-4,-10,13,29}, drive)),
+	},
+}
+
+local function mixPose(a: Pose, b: Pose, t: number): Pose
+	local result: Pose = {}
+	local w = t*t*(3-2*t)
+	for joint, v in a do
+		local u = b[joint]
+		local value = angles(v[1]+(u[1]-v[1])*w, v[2]+(u[2]-v[2])*w, v[3]+(u[3]-v[3])*w)
+		if joint == "Root" then value[4] = (v[4] or 0)*(1-w) + (u[4] or 0)*w end
+		result[joint] = value
+	end
+	return result
+end
+
+function Poses.melee(hero: string, serial: number, phase: number, contact: number): (Pose?, boolean, string?)
+	local moves = styles[hero]
+	if not moves then return nil, false, nil end
+	local move = moves[(math.max(1,serial)-1) % #moves + 1]
+	local p = math.clamp(phase,0,1)
+	local hit = math.clamp(contact,.1,.8)
+	local wind, finish = hit*.45, hit+(1-hit)*(if move.kick then .44 else .31)
+	local pose = if p &lt; wind then mixPose(guard, move.wind, p/wind)
+		elseif p &lt; hit then mixPose(move.wind, move.hit, (p-wind)/(hit-wind))
+		elseif p &lt; finish then mixPose(move.hit, move.follow, (p-hit)/(finish-hit))
+		else mixPose(move.follow, guard, (p-finish)/(1-finish))
+	return pose, move.kick, move.name
+end
+
 function Poses.sample(key: string, time: number, phase: number): Pose
 	local breathe = math.sin(time * 2.4)
 	local pose: Pose = { Waist = angles(-0.05 + breathe * 0.025), Neck = angles(0.02),
@@ -28254,7 +28404,16 @@ local function poses(chidori:boolean,step:number):(Pose,Pose)
   wind.RightShoulder={1.95,-.35*sign,.65*sign};wind.RightElbow={.9,0,0};wind.RightWrist={-.35,0,-.15*sign}
   strike.Waist={-.2,.4*sign,-.04*sign};strike.Neck={.1,-.25*sign,0}
   strike.RightShoulder={1.15,.25*sign,-.38*sign};strike.RightElbow={.32,0,0};strike.RightWrist={-1.45,0,.1*sign}
-  if step%3==0 then
+  if step == 4 then
+   -- Low outside draw and a rising diagonal finish.
+   wind.Waist={-.31,-.46,.18};wind.Neck={.21,.26,-.11}
+   wind.RightShoulder={-.34,-.25,.56};wind.RightElbow={.52,0,0};wind.RightWrist={-.66,0,.24}
+   wind.LeftShoulder={.88,-.12,-.24};wind.LeftElbow={.91,0,0}
+   strike.Waist={-.09,.54,-.14};strike.Neck={.08,-.32,.1}
+   strike.RightShoulder={1.52,.13,.14};strike.RightElbow={.22,0,0};strike.RightWrist={-1.28,0,-.3}
+   strike.LeftShoulder={-.43,0,-.38};strike.LeftElbow={.45,0,0}
+   strike.LeftHip={.23,0,-.05};strike.RightHip={-.18,0,.06}
+  elseif step%3==0 then
    -- Straight overhead cut: same damage and timing, only the visual changes.
    wind.RightShoulder={2.65,.05,.12};wind.RightElbow={.45,0,0};wind.RightWrist={-.3,0,0}
    strike.RightShoulder={1.25,.05,.05};strike.RightElbow={.2,0,0};strike.RightWrist={-1.4,0,0}
@@ -28358,13 +28517,13 @@ local Casts=require("./SasukeCastPoses")
 local P={}
 local mapping:{[string]:string}={Torso="Waist",Head="Neck",["Right Arm"]="RightShoulder",["Left Arm"]="LeftShoulder",["Right Leg"]="RightHip",["Left Leg"]="LeftHip"}
 type Pose = {[string]:{number}}
-local function sample(model:Model,key:string,now:number,progress:number,base:Pose,held:boolean,ready:number):Pose
+local function sample(model:Model,key:string,now:number,progress:number,base:Pose,held:boolean,ready:number,attackSerial:number?,contact:number?):Pose
  if string.sub(key,1,11)=="SasukeCast:" then return Casts.sample(string.sub(key,12),progress,base) end
  if key=="ChidoriImpact" then return Attacks.sample("Impact",progress,1,.35) end
  if string.find(key,"Punch") then
   local profile=Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))] or Combat.Profiles.Sasuke
-  local serial=(model:GetAttribute("CombatAttackSerial") or 1) :: number
-  return Attacks.sample(if held then "Chidori" else "Attack",progress,1+(math.max(1,serial)-1)%3,profile.HitDelay/profile.AttackDuration)
+  local serial=attackSerial or (model:GetAttribute("CombatAttackSerial") or 1) :: number
+  return Attacks.sample(if held then "Chidori" else "Attack",progress,1+(math.max(1,serial)-1)%4,contact or profile.HitDelay/profile.AttackDuration)
  end
  local clip:any=nil;local time=0
  if held and now&lt;ready then clip=Data.animations[1];time=math.clamp(1-(ready-now)/.8,0,1)*2
@@ -28388,8 +28547,8 @@ local function sample(model:Model,key:string,now:number,progress:number,base:Pos
  end
  return base
 end
-function P.sample(model:Model,key:string,now:number,progress:number,base:Pose):Pose
- return sample(model,key,now,progress,base,model:GetAttribute("ChidoriHeld")==true,(model:GetAttribute("ChidoriReadyAt") or 0) :: number)
+function P.sample(model:Model,key:string,now:number,progress:number,base:Pose,serial:number?,contact:number?):Pose
+ return sample(model,key,now,progress,base,model:GetAttribute("ChidoriHeld")==true,(model:GetAttribute("ChidoriReadyAt") or 0) :: number,serial,contact)
 end
 
 local function mirror(pose:Pose):Pose
@@ -28403,12 +28562,12 @@ local function mirror(pose:Pose):Pose
  return result
 end
 
-function P.kakashi(model:Model,key:string,now:number,progress:number,base:Pose):Pose
+function P.kakashi(model:Model,key:string,now:number,progress:number,base:Pose,contact:number?):Pose
  if key~="Idle" and key~="Run" and key~="ChidoriImpact" and not string.find(key,"Punch") then return base end
  local ready=(model:GetAttribute("RaikiriReadyAt") or 0) :: number
  local held=ready&gt;now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)&gt;now
  if not held and key~="ChidoriImpact" then return base end
- return mirror(sample(model,key,now,progress,mirror(base),held,ready))
+ return mirror(sample(model,key,now,progress,mirror(base),held,ready,nil,contact))
 end
 return P
 </ProtectedString>

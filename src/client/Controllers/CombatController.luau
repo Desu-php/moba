@@ -68,8 +68,10 @@ end
 local function playPrediction(intent: Pending)
 	if intent.played then return end
 	intent.played = true
-	local _, duration = AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, intent.step), attackSpeed())
-	Animations.Play(intent.id, intent.step, currentProfile, intent.startAt, duration)
+	local _, duration, windup = AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, intent.step), attackSpeed())
+	-- Only accepted swings advance the sequence. Reconcile with the server id.
+	local serial = if snapshot then snapshot.attackSerial else (intent.character:GetAttribute("CombatAttackSerial") or 0) :: number
+	Animations.Play(intent.id, intent.step, currentProfile, intent.startAt, duration, serial + 1, intent.startAt + windup)
 	VFX.Swing(intent.character, intent.step)
 end
 
@@ -101,7 +103,7 @@ local function onEvent(message: Protocol.Event)
 		if localCharacter then
 			local predicted = pending
 			local alreadyPlayed = predicted and predicted.id == attack.requestId and predicted.played and predicted.step == attack.step
-			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt)
+			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt, attack.id, attack.hitAt)
 			if not alreadyPlayed and workspace:GetServerTimeNow() < attack.endsAt then VFX.Swing(character, attack.step) end
 			if predicted and predicted.id == attack.requestId then pending = nil end
 		else

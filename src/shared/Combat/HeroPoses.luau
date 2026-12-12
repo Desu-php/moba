@@ -3,6 +3,130 @@
 export type Pose = { [string]: { number } }
 local Poses = {}
 local function angles(x: number, y: number?, z: number?): { number } return { x, y or 0, z or 0 } end
+-- R15 contact poses are keyed to accepted swings, independently of combo resets.
+-- Build joint data once. Each sample is a fresh table for the gesture overlays.
+type Clip = {name: string, wind: Pose, hit: Pose, follow: Pose, kick: boolean}
+local rad = math.rad
+local function rot(x: number, y: number?, z: number?): {number}
+	return angles(rad(x), rad(y or 0), rad(z or 0))
+end
+local guard: Pose = {
+	Root = rot(0), Waist = rot(-8), Neck = rot(6),
+	RightShoulder = rot(32,4,11), RightElbow = rot(78), RightWrist = rot(0),
+	LeftShoulder = rot(38,-5,-10), LeftElbow = rot(76), LeftWrist = rot(0),
+	RightHip = rot(2,-7,5), LeftHip = rot(12,6,-5),
+	RightKnee = rot(-12), LeftKnee = rot(-12), RightAnkle = rot(7), LeftAnkle = rot(4),
+}
+-- Arms: shoulder XYZ, elbow flexion, wrist pitch and roll, in degrees.
+local function frame(lean: number, turn: number, tilt: number, right: {number}, left: {number}, legs: Pose?): Pose
+	local p = table.clone(guard)
+	p.Waist = rot(lean, turn, tilt)
+	p.Neck = rot(-lean*.62, -turn*.68, -tilt*.6)
+	p.RightShoulder = rot(right[1],right[2],right[3])
+	p.RightElbow = rot(right[4])
+	p.RightWrist = rot(right[5] or 0, 0, right[6])
+	p.LeftShoulder = rot(left[1],left[2],left[3])
+	p.LeftElbow = rot(left[4])
+	p.LeftWrist = rot(left[5] or 0, 0, left[6])
+	if legs then for joint, value in legs do p[joint] = value end end
+	return p
+end
+local function clip(name: string, wind: Pose, hit: Pose, follow: Pose, kick: boolean?): Clip
+	return {name=name, wind=wind, hit=hit, follow=follow, kick=kick == true}
+end
+local crouch: Pose = {
+	Root = {0,0,0,-.19}, RightHip = rot(23,-6,8), LeftHip = rot(29,8,-7),
+	RightKnee = rot(-45), LeftKnee = rot(-47), RightAnkle = rot(22), LeftAnkle = rot(17),
+}
+local drive: Pose = {RightHip = rot(-9,-10,5), LeftHip = rot(22,8,-6), LeftKnee = rot(-26), RightAnkle = rot(16)}
+local chamber: Pose = {RightHip = rot(80,-9,11), RightKnee = rot(-104), RightAnkle = rot(8), LeftHip = rot(5,14,-3)}
+local styles: {[string]: {Clip}} = {
+	OrangeNinja = {
+		clip("DrivingCross",
+			frame(-15,-30,6, {-24,-8,28,87}, {54,-8,-12,58}, crouch),
+			frame(-20,28,-7, {103,3,3,9}, {-18,-12,-26,54}, drive),
+			frame(-21,36,-9, {93,9,-5,16}, {-26,-9,-29,61}, drive)),
+		clip("LeftHook",
+			frame(-12,26,-8, {46,3,8,82}, {12,-22,-54,69}),
+			frame(-14,-39,8, {24,9,15,83}, {78,-25,-35,54,-8,-14}),
+			frame(-16,-48,11, {10,9,17,86}, {73,-36,-11,64,-5,-18})),
+		clip("RisingFist",
+			frame(-28,-21,-12, {-23,-5,17,52}, {44,-3,-19,88}, crouch),
+			frame(3,20,7, {79,6,9,57,-6}, {9,-8,-26,76}, drive),
+			frame(8,27,9, {112,5,12,41,-7}, {-8,-6,-33,68}, drive)),
+		clip("HighSnap",
+			frame(-12,9,6, {51,0,23,64}, {63,-9,-17,54}, chamber),
+			frame(17,20,11, {-27,-9,36,25}, {58,-12,-22,63},
+				{RightHip=rot(107,2,6),RightKnee=rot(-9),RightAnkle=rot(-24),LeftHip=rot(4,18,-4)}),
+			frame(10,24,9, {-12,0,37,45}, {47,-12,-23,68}, chamber), true),
+	},
+	Kakashi = {
+		clip("ParryCounter",
+			frame(-12,20,-7, {64,23,17,72}, {15,-5,-8,91}),
+			frame(-13,-22,4, {48,9,11,88}, {98,-4,-6,7}),
+			frame(-10,-24,5, {37,0,9,92}, {85,-10,-11,24})),
+		clip("Elbow",
+			frame(-13,-25,9, {35,-9,49,106}, {64,-12,-14,50}, crouch),
+			frame(-16,34,-7, {102,33,8,122}, {42,-12,-10,79}, drive),
+			frame(-15,44,-8, {99,39,-9,116}, {31,-6,-16,90}, drive)),
+		clip("LowSweep",
+			frame(-18,-22,5, {29,-3,22,81}, {56,-14,-17,62},
+				{RightHip=rot(41,-24,38),RightKnee=rot(-65),LeftHip=rot(10,16,-7)}),
+			frame(4,34,17, {-15,3,48,37}, {57,-12,-21,64},
+				{RightHip=rot(68,13,14),RightKnee=rot(-14),RightAnkle=rot(-21),LeftHip=rot(7,34,-6)}),
+			frame(2,45,14, {-9,0,39,53}, {49,-13,-16,66},
+				{RightHip=rot(53,22,-9),RightKnee=rot(-43),LeftHip=rot(6,29,-6)}), true),
+		clip("Backfist",
+			frame(-10,33,4, {59,18,12,62}, {62,-28,14,104}),
+			frame(-9,-23,-5, {39,10,13,89}, {101,11,-11,14,-9,21}),
+			frame(-10,-36,-8, {37,8,13,84}, {88,20,-42,27,-4,19})),
+	},
+	Nagato = {
+		clip("PalmPress",
+			frame(-3,-14,0, {30,6,8,84,22}, {11,-6,-16,28}),
+			frame(-7,14,-3, {95,6,3,5,37}, {6,-9,-19,25}),
+			frame(-8,17,-3, {92,8,2,12,31}, {8,-10,-20,27})),
+		clip("LeftDraw",
+			frame(-5,16,-4, {31,10,14,57}, {55,-21,-42,53,15}),
+			frame(-11,-18,2, {14,7,26,46}, {105,-5,-7,11,19,-11}),
+			frame(1,-4,3, {22,8,20,59}, {48,-8,-13,75,-12,-22})),
+		clip("DownwardPalm",
+			frame(3,-18,6, {136,-15,28,31,12}, {35,-5,-12,55}),
+			frame(-15,18,-6, {91,8,1,16,28,9}, {8,-7,-25,34}, drive),
+			frame(-19,24,-7, {57,12,0,21,25,8}, {9,-5,-26,35}, drive)),
+		clip("DoublePress",
+			frame(-9,0,0, {26,11,12,88,20}, {26,-11,-12,88,20}, crouch),
+			frame(-12,0,0, {99,12,-10,7,32}, {99,-12,10,7,32}, drive),
+			frame(-9,0,0, {93,4,10,13,29}, {93,-4,-10,13,29}, drive)),
+	},
+}
+
+local function mixPose(a: Pose, b: Pose, t: number): Pose
+	local result: Pose = {}
+	local w = t*t*(3-2*t)
+	for joint, v in a do
+		local u = b[joint]
+		local value = angles(v[1]+(u[1]-v[1])*w, v[2]+(u[2]-v[2])*w, v[3]+(u[3]-v[3])*w)
+		if joint == "Root" then value[4] = (v[4] or 0)*(1-w) + (u[4] or 0)*w end
+		result[joint] = value
+	end
+	return result
+end
+
+function Poses.melee(hero: string, serial: number, phase: number, contact: number): (Pose?, boolean, string?)
+	local moves = styles[hero]
+	if not moves then return nil, false, nil end
+	local move = moves[(math.max(1,serial)-1) % #moves + 1]
+	local p = math.clamp(phase,0,1)
+	local hit = math.clamp(contact,.1,.8)
+	local wind, finish = hit*.45, hit+(1-hit)*(if move.kick then .44 else .31)
+	local pose = if p < wind then mixPose(guard, move.wind, p/wind)
+		elseif p < hit then mixPose(move.wind, move.hit, (p-wind)/(hit-wind))
+		elseif p < finish then mixPose(move.hit, move.follow, (p-hit)/(finish-hit))
+		else mixPose(move.follow, guard, (p-finish)/(1-finish))
+	return pose, move.kick, move.name
+end
+
 function Poses.sample(key: string, time: number, phase: number): Pose
 	local breathe = math.sin(time * 2.4)
 	local pose: Pose = { Waist = angles(-0.05 + breathe * 0.025), Neck = angles(0.02),

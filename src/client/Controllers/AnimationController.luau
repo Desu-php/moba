@@ -108,7 +108,7 @@ local function bindCharacter(model: Model)
 	end)
 end
 
-function AnimationController.Play(requestId: number, step: number, profile: Config.AttackProfile, startedAt: number, attackDuration: number?): boolean
+function AnimationController.Play(requestId: number, step: number, profile: Config.AttackProfile, startedAt: number, attackDuration: number?, serial: number, hitAt: number): boolean
 	local character=Players.LocalPlayer.Character
 	if character and ((character:GetAttribute("MadaraForm") or 0) :: number)>=2 then return false end
 	local move = AttackRules.strike(profile.MeleeStyle, step)
@@ -132,14 +132,14 @@ function AnimationController.Play(requestId: number, step: number, profile: Conf
 			current.TimePosition = math.min(elapsed, current.Length)
 		end
 		endsAt = startedAt + duration
-		Motion.Predict(requestId, key, startedAt, duration)
+		Motion.Predict(requestId, key, startedAt, duration, serial, hitAt)
 		return false
 	end
 	AnimationController.Stop()
 	currentRequest, currentStep, currentSet = requestId, step, profile.AnimationSet
 	endsAt = startedAt + duration
 	logicalPlayCount += 1
-	Motion.Predict(requestId, key, startedAt, duration)
+	Motion.Predict(requestId, key, startedAt, duration, serial, hitAt)
 	local track = loadTrack(profile, step)
 	if track then
 		current = track

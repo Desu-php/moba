@@ -8,13 +8,13 @@ local Casts=require("./SasukeCastPoses")
 local P={}
 local mapping:{[string]:string}={Torso="Waist",Head="Neck",["Right Arm"]="RightShoulder",["Left Arm"]="LeftShoulder",["Right Leg"]="RightHip",["Left Leg"]="LeftHip"}
 type Pose = {[string]:{number}}
-local function sample(model:Model,key:string,now:number,progress:number,base:Pose,held:boolean,ready:number):Pose
+local function sample(model:Model,key:string,now:number,progress:number,base:Pose,held:boolean,ready:number,attackSerial:number?,contact:number?):Pose
  if string.sub(key,1,11)=="SasukeCast:" then return Casts.sample(string.sub(key,12),progress,base) end
  if key=="ChidoriImpact" then return Attacks.sample("Impact",progress,1,.35) end
  if string.find(key,"Punch") then
   local profile=Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))] or Combat.Profiles.Sasuke
-  local serial=(model:GetAttribute("CombatAttackSerial") or 1) :: number
-  return Attacks.sample(if held then "Chidori" else "Attack",progress,1+(math.max(1,serial)-1)%3,profile.HitDelay/profile.AttackDuration)
+  local serial=attackSerial or (model:GetAttribute("CombatAttackSerial") or 1) :: number
+  return Attacks.sample(if held then "Chidori" else "Attack",progress,1+(math.max(1,serial)-1)%4,contact or profile.HitDelay/profile.AttackDuration)
  end
  local clip:any=nil;local time=0
  if held and now<ready then clip=Data.animations[1];time=math.clamp(1-(ready-now)/.8,0,1)*2
@@ -38,8 +38,8 @@ local function sample(model:Model,key:string,now:number,progress:number,base:Pos
  end
  return base
 end
-function P.sample(model:Model,key:string,now:number,progress:number,base:Pose):Pose
- return sample(model,key,now,progress,base,model:GetAttribute("ChidoriHeld")==true,(model:GetAttribute("ChidoriReadyAt") or 0) :: number)
+function P.sample(model:Model,key:string,now:number,progress:number,base:Pose,serial:number?,contact:number?):Pose
+ return sample(model,key,now,progress,base,model:GetAttribute("ChidoriHeld")==true,(model:GetAttribute("ChidoriReadyAt") or 0) :: number,serial,contact)
 end
 
 local function mirror(pose:Pose):Pose
@@ -53,11 +53,11 @@ local function mirror(pose:Pose):Pose
  return result
 end
 
-function P.kakashi(model:Model,key:string,now:number,progress:number,base:Pose):Pose
+function P.kakashi(model:Model,key:string,now:number,progress:number,base:Pose,contact:number?):Pose
  if key~="Idle" and key~="Run" and key~="ChidoriImpact" and not string.find(key,"Punch") then return base end
  local ready=(model:GetAttribute("RaikiriReadyAt") or 0) :: number
  local held=ready>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now
  if not held and key~="ChidoriImpact" then return base end
- return mirror(sample(model,key,now,progress,mirror(base),held,ready))
+ return mirror(sample(model,key,now,progress,mirror(base),held,ready,nil,contact))
 end
 return P

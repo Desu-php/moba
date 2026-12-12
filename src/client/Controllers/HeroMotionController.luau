@@ -12,7 +12,7 @@ local Combat = require(Shared.Config.CombatConfig)
 local Ids = require(Shared.Config.AnimationIds)
 local RigJoints = require(Shared.Combat.RigJoints)
 local Reaction = require(Shared.Combat.HitReaction)
-type Prediction = { id: number, key: string, at: number, duration: number }
+type Prediction = { serial: number, hitAt: number, id: number, key: string, at: number, duration: number }
 type Rig = { model: Model, humanoid: Humanoid, root: BasePart, joints: { RigJoints.Entry }, poses: { [Instance]: CFrame },
 	tracks: { [string]: AnimationTrack }, animations: { Animation }, animate: LocalScript?, animateEnabled: boolean,
 	key: string, track: AnimationTrack?, owned: boolean }
@@ -21,8 +21,8 @@ local rigs: { [Model]: Rig } = {}
 local prediction: Prediction? = nil
 local started = false
 local nextScan = 0
-function Motion.Predict(id: number, key: string, at: number, duration: number)
-	prediction = { id = id, key = key, at = at, duration = duration }
+function Motion.Predict(id: number, key: string, at: number, duration: number, serial: number, hitAt: number)
+	prediction = { serial = serial, hitAt = hitAt, id = id, key = key, at = at, duration = duration }
 end
 function Motion.StopPrediction(id: number?) if not id or (prediction and prediction.id == id) then prediction = nil end end
 local function remove(model: Model)
@@ -198,9 +198,28 @@ function Motion.Start()
 				table.clear(rig.poses); continue
 			end
 			local progress=math.clamp((now-at)/math.max(.001,duration),0,1)
-			local pose = Poses.sample(key,now,progress)
+			local hero = model:GetAttribute("HeroId")
+			local serial: number? = nil
+			local contact: number? = nil
+			local strike: Poses.Pose? = nil
+			local kicking = false
+			if model:GetAttribute("EntityKind") == "Hero" and key:match("^Punch%d$") then
+				local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
+				if profile and profile.MeleeStyle == "Shinobi" and profile.MaxTargetDistance <= 6 then
+					local intent = if rig.owned then prediction else nil
+					local predicted = intent and intent.at == at and intent.key == key
+					local numberInSeries = if predicted and intent then intent.serial else (model:GetAttribute("CombatAttackSerial") or 1) :: number
+					local hit = if predicted and intent then intent.hitAt else model:GetAttribute("CombatAttackHitAt")
+					local point = if typeof(hit) == "number" and hit > at and hit < at + duration then (hit-at)/duration else .36
+					serial, contact = numberInSeries, point
+					if not kakashiAction then
+						strike, kicking = Poses.melee(tostring(hero), numberInSeries, progress, point)
+					end
+				end
+			end
+			local pose = strike or Poses.sample(key,now,progress)
 			if model:GetAttribute("HeroId")=="Nagato" then NagatoMotion.pose(model,now,pose) end
-			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose)
+			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
 			elseif kakashiAction then
 				if KakashiCasts.duration[key] then
 					local focus=model:GetAttribute("KakashiFocus")
@@ -208,7 +227,7 @@ function Motion.Start()
 					local yaw=if dir.Magnitude>1 then math.clamp(math.atan2(-dir.X,-dir.Z),-1.25,1.25) else 0
 					local pitch=if dir.Magnitude>1 then math.clamp(math.asin(dir.Unit.Y),-.58,.58) else 0
 					pose=KakashiCasts.sample(key,progress,pose,yaw,pitch)
-				else pose=ChidoriPoses.kakashi(model,key,now,progress,pose) end
+				else pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
 			end
 			if holding then pose = Poses.holdRasengan(pose,now,if model:GetAttribute("RasenganVariant")=="RasenRenShuriken" then "Rasenshuriken" else tostring(model:GetAttribute("RasenganVariant"))) end
             if model:GetAttribute("RasenganVariant")=="RasenRenShuriken" and (holding or key=="RasenshurikenPrepare") then
@@ -217,13 +236,18 @@ function Motion.Start()
             elseif model:GetAttribute("RasenganVariant")=="Rasengan" and model:GetAttribute("RasenganSagePrepared")==true and holding then
                 pose.LeftShoulder={.65,.2,.28};pose.LeftElbow={1.25,0,0}
             end
-			if (key == "RasenganPrepare" or key == "OdamaPrepare" or key == "RasenshurikenPrepare" or key == "SasukeCast:KirinPrepare")
+			local movingStrike = contact ~= nil and not kicking and (strike ~= nil or hero == "Sasuke")
+			if (movingStrike or key == "RasenganPrepare" or key == "OdamaPrepare" or key == "RasenshurikenPrepare" or key == "SasukeCast:KirinPrepare")
 				and rig.humanoid.WalkSpeed > 0 and (rig.root.AssemblyLinearVelocity*Vector3.new(1,0,1)).Magnitude > 1.5 then
 				local run = Poses.sample("Run",now,0)
-				for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee"} do pose[joint] = run[joint] end
+				for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee","LeftAnkle","RightAnkle","Root"} do pose[joint] = run[joint] end
 			end
 			if summoning then NagatoMotion.summon(now,model:GetAttribute("SummonGestureAt") :: number,pose) end
+			-- Blend into the windup, then sample directly so short attacks reach full extension on time.
 			local alpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
+			if contact and not summoning and (strike or hero == "Sasuke") then
+				alpha = math.max(alpha, math.clamp(progress / (contact * .45), 0, 1))
+			end
 			for _, entry in rig.joints do
 				local motor = entry.joint
 				if not motor.Parent then continue end

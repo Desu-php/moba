@@ -29,7 +29,16 @@ local function poses(chidori:boolean,step:number):(Pose,Pose)
   wind.RightShoulder={1.95,-.35*sign,.65*sign};wind.RightElbow={.9,0,0};wind.RightWrist={-.35,0,-.15*sign}
   strike.Waist={-.2,.4*sign,-.04*sign};strike.Neck={.1,-.25*sign,0}
   strike.RightShoulder={1.15,.25*sign,-.38*sign};strike.RightElbow={.32,0,0};strike.RightWrist={-1.45,0,.1*sign}
-  if step%3==0 then
+  if step == 4 then
+   -- Low outside draw and a rising diagonal finish.
+   wind.Waist={-.31,-.46,.18};wind.Neck={.21,.26,-.11}
+   wind.RightShoulder={-.34,-.25,.56};wind.RightElbow={.52,0,0};wind.RightWrist={-.66,0,.24}
+   wind.LeftShoulder={.88,-.12,-.24};wind.LeftElbow={.91,0,0}
+   strike.Waist={-.09,.54,-.14};strike.Neck={.08,-.32,.1}
+   strike.RightShoulder={1.52,.13,.14};strike.RightElbow={.22,0,0};strike.RightWrist={-1.28,0,-.3}
+   strike.LeftShoulder={-.43,0,-.38};strike.LeftElbow={.45,0,0}
+   strike.LeftHip={.23,0,-.05};strike.RightHip={-.18,0,.06}
+  elseif step%3==0 then
    -- Straight overhead cut: same damage and timing, only the visual changes.
    wind.RightShoulder={2.65,.05,.12};wind.RightElbow={.45,0,0};wind.RightWrist={-.3,0,0}
    strike.RightShoulder={1.25,.05,.05};strike.RightElbow={.2,0,0};strike.RightWrist={-1.4,0,0}
