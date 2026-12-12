@@ -12,6 +12,7 @@ local Protocol = require(Shared.Combat.CombatProtocol)
 local State = require(Shared.Combat.CombatState)
 local Fighters = require(script.Parent.FighterStateService)
 local Query = require(Shared.Combat.MeleeQuery)
+local History = require(script.Parent.MeleeHistory)
 local Knockback = require(script.Parent.KnockbackService)
 local Hitboxes = require(script.Parent.HitboxService)
 local AttackRules = require(Shared.Combat.BasicAttackRules)
@@ -24,7 +25,7 @@ local Teams = require(script.Parent.TeamService)
 local RoundProtocol = require(Shared.Game.RoundProtocol)
 
 type Intent = { heroes: boolean, continuing: boolean, pin: Model? }
-type Aim = { intent: Intent, start: Vector3, facing: Vector3, tracking: boolean }
+type Aim = { intent: Intent, start: Vector3, facing: Vector3, tracking: boolean, ping: number, step: Vector3?, from: Vector3, targetLife: any }
 local aims: {[State.Attack]: Aim} = setmetatable({}, {__mode = "k"}) :: any
 type Session = { buffered: Intent?, bucket: RequestLimiter.Bucket, lastRequestId: number, lastRejectAt: number }
 local KuramaSwipe=require(script.Parent.KuramaSwipeService)
@@ -167,7 +168,11 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 	if standard then
 		local tracking = model ~= nil and contact == nil and not Structures.isStructure(model:GetAttribute("EntityKind"))
 			and not model:GetAttribute("CombatBodyRadius") and not Sleep.CanWakeAlly(fighter.character, model)
-		aims[attack] = { intent = intent, start = start, facing = fighter.swingDirection or start, tracking = tracking }
+		aims[attack] = {
+			intent = intent, start = start, facing = fighter.swingDirection or start, tracking = tracking,
+			ping = if fighter.player then fighter.player:GetNetworkPing() else 0,
+			step = approachEnd, from = fighter.root.Position, targetLife = if model then model:GetAttribute("LifeId") else nil,
+		}
 	end
 	local focus = fighter.character:FindFirstChild("MeleeFocus") :: ObjectValue?
 	if not focus and assisted then
@@ -285,6 +290,26 @@ function CombatService.TryAttack(player: Player, ...: any): string
 	return result
 end
 
+-- The owner can still be replicating the approved step at impact. Only
+-- account for its untravelled portion, never add a second lunge to a run.
+local function swingOrigin(fighter: Fighters.Fighter, aim: Aim?, direction: Vector3): CFrame
+	local root = fighter.root
+	local position = root.Position
+	local frame = CFrame.lookAlong(position, direction)
+	if not aim or not aim.step or fighter.humanoid.WalkSpeed <= 0 or fighter.humanoid.FloorMaterial == Enum.Material.Air then return frame end
+	local traveled = position - aim.from
+	local remaining = (aim.step - position):Dot(aim.facing)
+	if remaining <= .01 or traveled:Dot(aim.facing) < -.05 or (traveled - aim.facing * traveled:Dot(aim.facing)).Magnitude > .5 then return frame end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = {fighter.character}
+	params.CollisionGroup = root.CollisionGroup
+	params.RespectCanCollide = true
+	local move = aim.facing * math.min(remaining, AttackRules.MaxStep)
+	if Workspace:Blockcast(root.CFrame, root.Size, move, params)
+		or not Workspace:Raycast(position + move, -Vector3.yAxis * (fighter.humanoid.HipHeight + root.Size.Y/2 + .65), params) then return frame end
+	return frame + move
+end
+
 local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept: {Humanoid}?, seen: {[Humanoid]:boolean}?)
 	-- This committed swing already woke its one ally at attack-start. It must not
 	-- retarget an enemy at impact or consume a held Rasengan/offensive proc.
@@ -298,7 +323,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 	local aim = aims[attack]
 	local locked = fighter.swingTarget
 	local direction = fighter.swingDirection
-	local origin = if direction then CFrame.lookAlong(fighter.root.Position, direction) else nil
+	local origin = if direction then swingOrigin(fighter, aim, direction) else nil
 	local targets, box, size, contacts = Query.GetTargets(fighter.character, fighter.root, profile, function(target)
 		-- A target crossing behind the original facing must evade even if
 		-- the rotated edge of the swing still overlaps a limb.
@@ -310,7 +335,13 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 			or (aim.intent.pin and aim.intent.pin ~= target)) then return false end
 		return (locked == nil or locked == target) and Damage.CanDamage(fighter.character, target)
 	end, Damage.IsGuardedBy, origin)
- if swept then targets=swept end
+	if swept then
+		targets = swept
+	elseif #targets == 0 and aim and aim.tracking and locked and origin and locked:GetAttribute("EntityKind") == "Hero"
+		and locked:GetAttribute("LifeId") == aim.targetLife and Damage.CanDamage(fighter.character, locked) then
+		local hp = History.contact(fighter.character, locked, origin, profile, aim.start, Workspace:GetServerTimeNow(), aim.ping)
+		if hp then table.insert(targets, hp) end
+	end
 	if profile.ContactWindow > 0 then
 		if #targets == 0 then return end
 		attack.hitClaimed = true
@@ -378,6 +409,9 @@ local function heartbeat()
 		if not character:IsDescendantOf(Workspace) then
 			Fighters.Remove(character)
 			continue
+		end
+		if fighter.player or character:GetAttribute("EntityKind") == "Hero" then
+			History.record(character, fighter.root, now)
 		end
 		Fighters.Update(fighter, now)
 		local active = fighter.logic.active
