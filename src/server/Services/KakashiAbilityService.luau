@@ -2,6 +2,7 @@
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
 local D = require(Shared.Abilities.KakashiDefinitions)
+local Kit = require(Shared.Abilities.SimpleAbilityKit)
 local Units = require(Shared.Abilities.WorldUnits)
 local Damage = require(script.Parent.DamageService)
 local Fighters = require(script.Parent.FighterStateService)
@@ -292,13 +293,16 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	local rank=profile.Learned[spell.line] or 0
 	if rank<spell.minRank then return false,"Unlearned" end
 	local eye=source:GetAttribute("KakashiEyeActive")==true
-	local reason=D.gate(id,eye,source:GetAttribute("KakashiMangekyoActive")==true,((source:GetAttribute("RaikiriUntil") or 0) :: number)>now,source:GetAttribute("KakashiBuried")==true,source:GetAttribute("ObitoRealm")~=nil)
+	local opening=Kit.eyeActivation("Kakashi",id,rank,eye)
+	local advanced=source:GetAttribute("KakashiMangekyoActive")==true or (opening~=nil and opening.mode==2)
+	local reason=D.gate(id,eye or opening~=nil,advanced,((source:GetAttribute("RaikiriUntil") or 0) :: number)>now,source:GetAttribute("KakashiBuried")==true,source:GetAttribute("ObitoRealm")~=nil)
 	if reason then return false,reason end
 	local fighter=Fighters.GetOrCreate(source)
 	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or (id~="KakashiEmerge" and (fighter.castLockUntil or 0)>now) or (fighter.sleep and fighter.sleep.active) then return false,"Busy" end
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	if not noCD and ((source:GetAttribute("Ready_"..id) or 0) :: number)>now then return false,"Cooldown" end
-	local mana=D.cost(spell,rank,eye)
+	if opening and not noCD and ((source:GetAttribute("Ready_"..opening.key) or 0) :: number)>now then return false,"Cooldown" end
+	local mana=D.cost(spell,rank,eye)+(if opening then opening.mana else 0)
 	if session.pool.mana<mana then return false,"Mana" end
 	local origin=fighter.root.Position
 	local range=Units.toStuds(if id=="KakashiNinken" then D.packRange(rank) else spell.range)
@@ -349,7 +353,16 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	local cd=if id=="KakashiNinken" then 65-5*rank else spell.cd
 	local ready=if noCD then now else now+forestCooldown(source,now,cd)
 	source:SetAttribute("Ready_"..id,ready)
-	if id=="KakashiSharingan" or id=="KakashiMangekyo" then source:SetAttribute("Ready_KakashiSharingan",ready);source:SetAttribute("Ready_KakashiMangekyo",ready) end
+	local toggle=id=="KakashiSharingan" or id=="KakashiMangekyo"
+	if toggle or opening then
+		local eyeReady=if opening and not noCD then now+forestCooldown(source,now,opening.cd) elseif opening then now else ready
+		source:SetAttribute("Ready_KakashiSharingan",eyeReady)
+		source:SetAttribute("Ready_KakashiMangekyo",eyeReady)
+		if eye then eyesOff(source) else
+			source:SetAttribute("KakashiMangekyoActive",if id=="KakashiMangekyo" or advanced then true else nil)
+			source:SetAttribute("KakashiEyeActive",true)
+		end
+	end
 	if spell.line=="KakashiPack" then
 		source:SetAttribute("Ready_KakashiNinken",ready)
 		source:SetAttribute("Ready_KakashiPakkun",if noCD then now else now+60)
@@ -370,12 +383,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
   source:SetAttribute("KakashiGestureAt",now)
  end
  if id~="KakashiEmerge" then visual(id,source,origin,point,radius,spell.duration,if id=="KakashiShelter" then source else victim,now) end
-	if id=="KakashiSharingan" or id=="KakashiMangekyo" then
-		if eye then eyesOff(source) else
-			source:SetAttribute("KakashiMangekyoActive",if id=="KakashiMangekyo" then true else nil)
-			source:SetAttribute("KakashiEyeActive",true)
-		end
-	elseif id=="KakashiRaikiri" then task.delay(.5,function() if current() then charge(source,true) end end)
+	if id=="KakashiRaikiri" then task.delay(.5,function() if current() then charge(source,true) end end)
 	elseif id=="KakashiKunai" and victim then
 		charge(source,false);Field.hit(source,victim,120+stats.Agility+10*profile.Level,0,false,true)
 	elseif id=="KakashiWolf" and victim then

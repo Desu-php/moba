@@ -77,7 +77,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if map and id=="ObitoTravel" then hide();map.toggle();return end
 		if Controller.AbilityUnavailable(id) or Controller.Remaining(id)>0 then return end
 		Controller.CancelCloneCommand()
-		if Controller.TryCast(id) and hero~="Obito" and hero~="Madara" then hide() end
+		if Controller.TryCast(id) and hero~="Obito" and hero~="Madara" and hero~="Kakashi" then hide() end
 	end
 	local function directAction(index:number):string?
 		local state=player:FindFirstChild("HeroState")
@@ -108,7 +108,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if blocked() or not groupUnlocked(index) then return end
 		local direct=directAction(index)
 		if direct then
-			if hero~="Madara" then hide() end
+			if hero~="Madara" and hero~="Obito" and hero~="Kakashi" then hide() end
 			Controller.CancelCloneCommand()
 			local target = nil
 			if keyboard and direct=="KakashiNinken" then

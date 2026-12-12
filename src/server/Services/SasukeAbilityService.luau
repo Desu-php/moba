@@ -175,11 +175,14 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  local f=Fighters.GetOrCreate(s.model);if not f or f.logic.mode=="Stunned" or (f.sleep and f.sleep.active) then return false,"Контроль" end
  if id=="KirinPrepare" and f.logic.mode=="Attacking" then return false,"Завершите текущую атаку" end
  local rank=profile.Learned[d.line] or 0
- local reason=Rules.reason(id,{rank=rank,mode=s.mode,held=s.held,readyAt=s.readyAt,now=now,form=s.form,kirinAt=s.kirinAt,kirinUntil=s.kirinUntil,spheres=#s.spheres,beasts=s.beasts})
+ local opening=SimpleKit.eyeActivation("Sasuke",id,profile.Learned.SasukeEyes or 0,s.mode>0)
+ local mode=if opening then opening.mode else s.mode
+ local reason=Rules.reason(id,{rank=rank,mode=mode,held=s.held,readyAt=s.readyAt,now=now,form=s.form,kirinAt=s.kirinAt,kirinUntil=s.kirinUntil,spheres=#s.spheres,beasts=s.beasts})
  if reason then return false,reason end
  if s.pendingUntil>now and id~="KirinBoost" and id~="SasukeModeOff" and id~="SusanooEnd" then return false,"Подготовка" end
  local steering=id=="Amaterasu" and s.blackArea and now<s.blackArea.controlUntil
  local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+ if opening and not noCD and (s.ready[opening.key] or 0)>now then return false,"Глаз восстанавливается" end
  local secondAmeno=id=="Amenotejikara" and s.amenoTarget~=nil and s.amenoUntil>now
  local toggle=(id=="Sharingan" and s.mode>0) or (id=="SusanooRibs" and s.form==1)
  local key=D.cooldownKey(id)
@@ -192,7 +195,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
    if (target :: Model):FindFirstChildOfClass("ForceField") then return false,"Цель защищена" end
    victim=target;local tr=root(target);if not tr then return false,"Недоступная цель" end;point=tr.Position
   else return false,"Нужна цель" end
-  local range=Units.toStuds(if id=="SasukeGenjutsu" and s.mode==3 then 500 else d.range)
+  local range=Units.toStuds(if id=="SasukeGenjutsu" and mode==3 then 500 else d.range)
   if point.X~=point.X or point.Y~=point.Y or point.Z~=point.Z or (point-r.Position).Magnitude>range+1 then return false,"Слишком далеко" end
  end
  if steering then Fire.Steer(s,point,now);return true,"Cast" end
@@ -215,9 +218,14 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  if id=="PerfectSusanoo" then return false,"Сначала нужен источник чакры хвостатого" end
  if id=="KirinBoost" and s.boosts>=2 then return false,"Гроза уже усилена дважды" end
  local cost=if secondAmeno or toggle or id=="SasukeModeOff" then 0 else D.cost(id,rank)
+ if opening then cost+=opening.mana end
  if id=="CompleteSusanoo" then cost+=pool.pool.maximum*.25 end
  if pool.pool.mana<cost then return false,"Недостаточно чакры" end
  pool.pool.mana-=cost;pool.nextPublish=0
+ if opening then
+  s.mode=opening.mode
+  s.ready[opening.key]=if noCD then now else now+forestCooldown(s.model,now,opening.cd)
+ end
  if not secondAmeno then s.ready[key]=now+(if noCD then 0 else forestCooldown(s.model,now,D.cooldown(id,rank))) end
  local stats=Stats.Get(player);local agi,level,strength=stats.Agility,stats.Level,stats.Strength
  local radius=Units.toStuds(d.radius)

@@ -4437,6 +4437,28 @@ function Controller.Unavailable(summonOrder: boolean?): string?
 	if pendingId > 0 and workspace:GetServerTimeNow() - pendingAt < 1.5 then return "Ожидание ответа" end
 	return nil
 end
+local function eyeActivation(id:string):Kit.EyeActivation?
+ local player=Players.LocalPlayer
+ local hero=player:GetAttribute("HeroId")
+ local model=player.Character
+ local state=player:FindFirstChild("HeroState")
+ if not state or not model then return nil end
+ if hero=="Sasuke" then
+  return Kit.eyeActivation("Sasuke",id,(state:GetAttribute("Rank_SasukeEyes") or 0) :: number,((model:GetAttribute("SasukeMode") or 0) :: number)>0)
+ elseif hero=="Obito" then
+  if model:GetAttribute("ObitoPhase") then return nil end
+  return Kit.eyeActivation("Obito",id,(state:GetAttribute("Rank_ObitoEye") or 0) :: number,model:GetAttribute("ObitoEye")==true)
+ elseif hero=="Kakashi" then
+  return Kit.eyeActivation("Kakashi",id,(state:GetAttribute("Rank_KakashiEye") or 0) :: number,model:GetAttribute("KakashiEyeActive")==true)
+ elseif hero=="Madara" then
+  return Kit.eyeActivation("Madara",id,(state:GetAttribute("Rank_MadaraEye") or 0) :: number,model:GetAttribute("MadaraEye")==true)
+ end
+ return nil
+end
+local function eyeFee(id:string):number
+ local opening=eyeActivation(id)
+ return if opening then opening.mana else 0
+end
 function Controller.Cost(id: string): number
  local player=Players.LocalPlayer
  if Neji.Spells[id] then
@@ -4469,13 +4491,13 @@ function Controller.Cost(id: string): number
   if model and (((id=="ObitoEye" or id=="ObitoMangekyo") and model:GetAttribute("ObitoEye")) or (id=="ObitoPhase" and model:GetAttribute("ObitoPhase")) or (id=="ObitoDimension" and model:GetAttribute("ObitoDimension"))) then return 0 end
   local state=Players.LocalPlayer:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_"..Obito.Spells[id].line) or 1) :: number else 1
-  return Obito.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0)
+  return Obito.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0)+eyeFee(id)
  end
  local k=Kakashi.Spells[id]
  if k then
   local p=Players.LocalPlayer
   local state=p:FindFirstChild("HeroState")
-  return Kakashi.cost(k,if state then (state:GetAttribute("Rank_"..k.line) or 0) :: number else 0,p.Character~=nil and p.Character:GetAttribute("KakashiEyeActive")==true)
+  return Kakashi.cost(k,if state then (state:GetAttribute("Rank_"..k.line) or 0) :: number else 0,p.Character~=nil and p.Character:GetAttribute("KakashiEyeActive")==true)+eyeFee(id)
  end
  local spell=Nagato.Spells[id]
  if spell then
@@ -4490,7 +4512,7 @@ function Controller.Cost(id: string): number
   local state=player:FindFirstChild("HeroState")
   local cost=Sasuke.cost(id,if state then (state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number else 0)
   if id=="CompleteSusanoo" and player.Character then cost+=((player.Character:GetAttribute("MaxMana") or 0) :: number)*.25 end
-  return math.ceil(cost)
+  return math.ceil(cost+eyeFee(id))
  end
  if id=="MeditationCast" then id="SageMode" end
  local state=Players.LocalPlayer:FindFirstChild("HeroState")
@@ -4520,11 +4542,12 @@ function Controller.AbilityUnavailable(id: string): string?
   if ((obitoModel:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
   return Controller.Unavailable()
  end
+ local opening=eyeActivation(id)
+ if opening and Controller.Remaining(opening.key)>0 then return "Глаз восстанавливается" end
  if obitoModel and obitoModel:GetAttribute("HeroId")=="Madara" and Madara.Spells[id] then
   if ((obitoModel:GetAttribute("MadaraBusyUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Подготовка техники" end
   local reason=Controller.Unavailable() or Madara.gate(id,(obitoModel:GetAttribute("MadaraForm") or 0) :: number)
   if reason then return reason end
-  if Madara.opensEye(id,obitoModel:GetAttribute("MadaraEye")==true) and Controller.Remaining("MadaraEye")>0 then return "Глаз восстанавливается" end
   if not Madara.canPay(id,(obitoModel:GetAttribute("Mana") or 0) :: number,Controller.Cost(id),(obitoModel:GetAttribute("MaxMana") or 0) :: number) then return "Недостаточно чакры" end
   return nil
  end
@@ -4535,7 +4558,7 @@ function Controller.AbilityUnavailable(id: string): string?
   local cost=Controller.Cost(id)
   if id=="ObitoDimension" and not obitoModel:GetAttribute("ObitoDimension") and mana-cost<=Obito.ChakraReserve then return "Для входа нужно больше "..(cost+Obito.ChakraReserve).." чакры" end
   if mana<cost then return "Недостаточно чакры" end
-  return Obito.gate(id,obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true,obitoModel:GetAttribute("ObitoMangekyo")==true,obitoModel:GetAttribute("ObitoRealm")~=nil)
+  return Obito.gate(id,opening~=nil or obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true,(opening~=nil and opening.mode==2) or obitoModel:GetAttribute("ObitoMangekyo")==true,obitoModel:GetAttribute("ObitoRealm")~=nil)
  end
  local kakashi=Kakashi.Spells[id]
  if kakashi then
@@ -4550,7 +4573,7 @@ function Controller.AbilityUnavailable(id: string): string?
   if not c then return "Нет героя" end
   if c:GetAttribute("KakashiDimension") then return "В измерении Камуи" end
   local now=workspace:GetServerTimeNow()
-  local reason=Kakashi.gate(id,c:GetAttribute("KakashiEyeActive")==true,c:GetAttribute("KakashiMangekyoActive")==true,((c:GetAttribute("RaikiriUntil") or 0) :: number)>now,c:GetAttribute("KakashiBuried")==true,c:GetAttribute("ObitoRealm")~=nil)
+  local reason=Kakashi.gate(id,opening~=nil or c:GetAttribute("KakashiEyeActive")==true,(opening~=nil and opening.mode==2) or c:GetAttribute("KakashiMangekyoActive")==true,((c:GetAttribute("RaikiriUntil") or 0) :: number)>now,c:GetAttribute("KakashiBuried")==true,c:GetAttribute("ObitoRealm")~=nil)
   if reason then return reason end
   if ((c:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
   return nil
@@ -4576,7 +4599,7 @@ function Controller.AbilityUnavailable(id: string): string?
   if player:GetAttribute("HeroId")~="Sasuke" or not m or not state then return "Другой герой" end
   local function n(key:string):number return (m:GetAttribute(key) or 0) :: number end
   if not Kit.allowed("Sasuke",id,n("SusanooForm")) then return "Недоступно в этой форме" end
-  local reason=SasukeRules.reason(id,{rank=(state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number,mode=n("SasukeMode"),held=m:GetAttribute("ChidoriHeld")==true,readyAt=n("ChidoriReadyAt"),now=workspace:GetServerTimeNow(),form=n("SusanooForm"),kirinAt=n("KirinReadyAt"),kirinUntil=n("KirinUntil"),spheres=n("ChibakuCount"),beasts=n("SasukeBijuu")})
+  local reason=SasukeRules.reason(id,{rank=(state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number,mode=if opening then opening.mode else n("SasukeMode"),held=m:GetAttribute("ChidoriHeld")==true,readyAt=n("ChidoriReadyAt"),now=workspace:GetServerTimeNow(),form=n("SusanooForm"),kirinAt=n("KirinReadyAt"),kirinUntil=n("KirinUntil"),spheres=n("ChibakuCount"),beasts=n("SasukeBijuu")})
   if reason then return reason end
   if id~="SusanooEnd" and n("SasukeCastUntil")>workspace:GetServerTimeNow() then return "Подготовка техники" end
   if n("SasukeFireUntil")>workspace:GetServerTimeNow() and id~="SasukeModeOff" then return "Техника огня: движение прервёт её" end
@@ -5108,7 +5131,7 @@ function Module.Start(panel:Frame)
   if hero()=="OrangeNinja" then lightning.close();naruto.toggle(index);return end
   naruto.close()
   if hero()=="Sasuke" and form()<3 and (index==1 or index==2 or index==5) then lightning.toggle(if index==1 then "Lightning" elseif index==2 then "Fire" else "Eyes");return end
-  lightning.close()
+  if id~="Sharingan" then lightning.close() end
   local slot=Kit.slots(hero(),form())[index];if not slot then return end
   if slot.quick then Controller.QuickCast(wanted(index));return end
   Controller.CancelCloneCommand()
@@ -15648,7 +15671,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if map and id=="ObitoTravel" then hide();map.toggle();return end
 		if Controller.AbilityUnavailable(id) or Controller.Remaining(id)>0 then return end
 		Controller.CancelCloneCommand()
-		if Controller.TryCast(id) and hero~="Obito" and hero~="Madara" then hide() end
+		if Controller.TryCast(id) and hero~="Obito" and hero~="Madara" and hero~="Kakashi" then hide() end
 	end
 	local function directAction(index:number):string?
 		local state=player:FindFirstChild("HeroState")
@@ -15679,7 +15702,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if blocked() or not groupUnlocked(index) then return end
 		local direct=directAction(index)
 		if direct then
-			if hero~="Madara" then hide() end
+			if hero~="Madara" and hero~="Obito" and hero~="Kakashi" then hide() end
 			Controller.CancelCloneCommand()
 			local target = nil
 			if keyboard and direct=="KakashiNinken" then
@@ -31552,12 +31575,13 @@ K.Sasuke={
  {id="SasukeFireball",name="Катон",line="SasukeFire",hint="2 — меню огня. Q — Гокакью; E — Хосенка, общая перезарядка. R — подготовить Кирин; через 4,5 с R заменяется на применение на 15 с. ЛКМ подтверждает цель."},
  {id="Aoda",name="Аода",line="SasukeSummon",hint="Выберите точку и подтвердите ЛКМ. Аода атакует и отравляет врагов самостоятельно. Взрослая Аода сама защищает раненого Саске или опутывает врага."},
  {id="Sharingan",name="Шаринган",line="SasukeEyes",hint="4 — включить / выключить глаза. III ранг заменяет Шаринган на Мангекё, IV — на Вечный Мангекё. Расход: 10 / 12 чакры в секунду. 5 — техники."},
- {id="SasukeGenjutsu",name="Техники глаз",line="SasukeEyes",hint="5 — подменю глаз. II: Q — гендзюцу. III: E — Аматерасу, T — потушить. Энтон и формы Сусаноо открываются с уровнем. Для применения включите глаза на 4."},
+ {id="SasukeGenjutsu",name="Техники глаз",line="SasukeEyes",hint="5 — подменю глаз. II: Q — гендзюцу. III: E — Аматерасу, T — потушить. Энтон и формы Сусаноо открываются с уровнем. Глаза открываются автоматически за 20 чакры. Кнопка 4 переключает их вручную."},
 } :: {Slot}
 local Neji=require("./NejiDefinitions")
 local Guy=require("./GuyDefinitions")
 local Madara=require("./MadaraDefinitions")
 local Obito=require("./ObitoDefinitions")
+local Sasuke=require("./SasukeDefinitions")
 local Kakashi=require("./KakashiDefinitions")
 local noDirectSlots:{Slot}={}
 function K.slots(hero:string,form:number?):{Slot}
@@ -31601,6 +31625,39 @@ function K.allowed(hero:string,id:string,form:number?):boolean
  return hero=="OrangeNinja" and Naruto.allowed(id)
 end
 function K.eyeMode(rank:number):number return if rank>=3 then 2 elseif rank>=1 then 1 else 0 end
+-- Preview only. The server commits this plan after validating the requested technique.
+export type EyeActivation={read key:string, read mode:number, read mana:number, read cd:number}
+local function activation(key:string,mode:number,spell:{read mana:number,read cd:number}):EyeActivation
+ return table.freeze({key=key,mode=mode,mana=spell.mana,cd=spell.cd})
+end
+local sasukeEye=activation("Sharingan",1,Sasuke.Spells.Sharingan)
+local sasukeAdvanced=activation("Sharingan",2,Sasuke.Spells.Sharingan)
+local kakashiEye=activation("KakashiSharingan",1,Kakashi.Spells.KakashiSharingan)
+local kakashiAdvanced=activation("KakashiMangekyo",2,Kakashi.Spells.KakashiMangekyo)
+local obitoEye=activation("ObitoEye",1,Obito.Spells.ObitoEye)
+local obitoAdvanced=activation("ObitoEye",2,Obito.Spells.ObitoMangekyo)
+local madaraEye=activation("MadaraEye",1,Madara.Spells.MadaraEye)
+function K.eyeActivation(hero:string,id:string,rank:number,active:boolean):EyeActivation?
+ if active or rank<1 then return nil end
+ if hero=="Sasuke" then
+  local spell=Sasuke.Spells[id]
+  if not spell or spell.mode==0 or spell.mode>K.eyeMode(rank) or rank<spell.rank
+   or id=="SusanooEnd" or id=="Mangekyo" then return nil end
+  return if K.eyeMode(rank)==2 then sasukeAdvanced else sasukeEye
+ elseif hero=="Obito" then
+  local spell=Obito.Spells[id]
+  if not spell or spell.line~="ObitoEye" or id=="ObitoEye" or id=="ObitoMangekyo" or id=="ObitoTravel" then return nil end
+  if Obito.eyeAction(rank)=="ObitoMangekyo" then return obitoAdvanced end
+  return if id=="ObitoIllusion" then obitoEye else nil
+ elseif hero=="Kakashi" then
+  local spell=Kakashi.Spells[id]
+  if not spell or spell.line~="KakashiEye" or rank<spell.minRank or id=="KakashiSharingan" or id=="KakashiMangekyo" then return nil end
+  return if Kakashi.eyeAction(rank)=="KakashiMangekyo" then kakashiAdvanced else kakashiEye
+ elseif hero=="Madara" and Madara.Spells[id] and Madara.opensEye(id,active) then
+  return madaraEye
+ end
+ return nil
+end
 return table.freeze(K)
 ]]></ProtectedString>
 						<string name="ScriptGuid">{5E132902-7639-489F-8CCF-8D60FCCDD4EF}</string>
@@ -31949,9 +32006,9 @@ add(2,1,"KakashiDive","Шинджу","Self",0,120,120,60,6,"Скройтесь �
 add(2,1,"KakashiEmerge","Выход из земли","Self",0,120,0,0,.3,"Появитесь под противником, удерживая его на месте на 1–3 с.")
 add(3,1,"KakashiNinken","Захват нинкэнами","Enemy",700,0,70,60,6,"Псы прокладывают путь под землёй, удерживают врага и продолжают атаковать.")
 add(3,1,"KakashiPakkun","Паккун","Self",0,500,70,60,10,"Вызовите Паккуна для разведки. Он следует за Какаши и отмечает ближайшего врага.")
-add(4,1,"KakashiSharingan","Шаринган","Self",0,0,20,.5,0,"Откройте левый глаз. 10 чакры/с. При атаке шанс 18–27% переместиться к врагу и нанести дополнительный удар. Нажмите повторно, чтобы закрыть.")
-add(4,2,"KakashiGenjutsu","Гендзюцу","Enemy",250,0,90,60,3,"При включённом Шарингане усыпляет врага на 3 с. Атака будит жертву и наносит ещё 50 чистого урона.")
-add(4,3,"KakashiMangekyo","Мангэкё","Self",0,0,20,.5,0,"Откройте левый Мангэкё. Расход 12 чакры/с. Даёт доступ к Камуи. Повторное нажатие закрывает глаз.")
+add(4,1,"KakashiSharingan","Шаринган","Self",0,0,20,.5,0,"Глазные техники открывают левый глаз за 20 чакры. 10 чакры/с. При атаке шанс 18–27% переместиться к врагу и нанести дополнительный удар. Нажмите повторно, чтобы закрыть.")
+add(4,2,"KakashiGenjutsu","Гендзюцу","Enemy",250,0,90,60,3,"Автоматически открывает Шаринган и усыпляет врага на 3 с. Атака будит жертву и наносит ещё 50 чистого урона.")
+add(4,3,"KakashiMangekyo","Мангэкё","Self",0,0,20,.5,0,"Камуи открывает Мангэкё за 20 чакры. Расход 12 чакры/с. Даёт доступ к Камуи. Повторное нажатие закрывает глаз.")
 add(4,3,"KakashiKamui","Камуи · атака","Point",2000,240,250,50,1.5,"Сфокусируйте левый Мангэкё на противнике или точке в пространстве. Через 1,5 с пространство стягивается к фокусу. Цель в центре переносится на 8 с в общее с Обито измерение Камуи.")
 add(4,4,"KakashiRescue","Камуи · союзник","Ally",120,0,110,45,2,"Выберите союзника вблизи. Через 2 с союзник попадёт в общее измерение Камуи, а ещё через 8 с вернётся к Какаши.")
 add(4,4,"KakashiShelter","Камуи · на себя","Self",0,0,110,45,2,"Стойте неподвижно 2 с, чтобы войти на 8 с в общее с Обито измерение. Внутри можно двигаться и сражаться. Общая перезарядка с защитой союзника.")
@@ -32171,8 +32228,8 @@ add("ObitoGuardSelf","Каэндзин на себя","ObitoBarrier","Self",0,22
 add("ObitoWood","Древесные шипы","ObitoWood","Point",450,300,110,60,1,"Выберите область земли. Через секунду шипы поражают и замедляют врагов внутри круга. Перезарядка общая с древесным копьём. Пассивно: удар рукой может выпустить ветвь (примерно 8/9/10/11% по рангу, раз в 5 с).")
 add("ObitoWoodSpear","Древесное копьё","ObitoWood","Point",1000,100,110,60,1.5,"Укажите направление броска. Первый враг на пути копья получает урон и оглушение на 1,5 с. Перезарядка общая с древесными шипами.")
 add("ObitoCapture","Захват Мокутоном","ObitoWood","Enemy",75,0,170,80,4,"Удерживайте врага корнями до 4 с. Движение или оглушение Обито, а также смерть цели прерывают захват.")
-add("ObitoEye","Шаринган","ObitoEye","Self",0,0,20,.5,0,"Включите глаз для усиления атак и глазных техник. С третьего ранга открывается Мангэкё, с пятого — Риннеган.")
-add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,20,1,0,"Откройте Мангэкё для Камуи и усиленного Катона. Расход — 12 чакры в секунду. Повторное нажатие закрывает глаз.")
+add("ObitoEye","Шаринган","ObitoEye","Self",0,0,20,.5,0,"Глазные техники сами открывают глаз за 20 чакры. Кнопка 3 переключает его вручную. С третьего ранга открывается Мангэкё, с пятого — Риннеган.")
+add("ObitoMangekyo","Мангэкё Шаринган","ObitoEye","Self",0,0,20,1,0,"Камуи автоматически открывает Мангэкё за 20 чакры. Открытый глаз усиливает Катон. Расход — 12 чакры в секунду. Повторное нажатие закрывает глаз.")
 add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усыпите врага на три секунды. Атака пробуждает цель и наносит 50 дополнительного чистого урона.")
 add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"На арене перенесите врага или союзника в Камуи. Внутри Камуи верните перенесённую цель на арену.")
 add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте неподвижно одну секунду для входа в Камуи. Внутри можно сражаться врукопашную. Нажмите E для выбора выхода на карте. При 30 чакры вернётесь к месту входа.")
@@ -54082,7 +54139,6 @@ local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.Balan
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
 local Definitions = require(Shared.Abilities.NagatoDefinitions)
-local Madara = require(Shared.Abilities.MadaraDefinitions)
 local Units = require(Shared.Abilities.WorldUnits)
 local Damage = require(script.Parent.DamageService)
 local Fighters = require(script.Parent.FighterStateService)
@@ -54160,7 +54216,7 @@ end
 function Service.Reset() epoch += 1;Paths.reset();Scenery.RestoreTrees() end
 function Service.Start() Paths.start(function(message) Service.Visual:Fire(message) end) end
 
-function Service.TryCast(player: Player, id: string, now: number, target: any): (boolean,string)
+function Service.TryCast(player: Player, id: string, now: number, target: any, eyeFee: number?): (boolean,string)
 	local spell = Definitions.Spells[id]
 	local source = player.Character
 	local profile = Progress.Get(player)
@@ -54178,8 +54234,8 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 	local ready=(source:GetAttribute("Ready_"..cooldownKey) or 0) :: number
 	if id=="RinneRebirth" and player:GetAttribute("NarakaRound")==source:GetAttribute("RoundId") then ready=(player:GetAttribute("NarakaRebirthReady") or 0) :: number end
 	if not noCooldown and ready>now then return false,"Cooldown" end
-	local cost = if sharedMadara then Madara.cost(id,rank,pool.pool.maximum,source:GetAttribute("MadaraEye")==true)
-		else Definitions.cost(spell,rank)
+	-- The owning hero service supplies the eye fee, never the remote payload.
+	local cost = Definitions.cost(spell,rank) + (eyeFee or 0)
 	if pool.pool.mana<cost then return false,"Mana" end
 	local point = fighter.root.Position
 	local range = Units.toStuds(spell.range)
@@ -57762,11 +57818,14 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  local f=Fighters.GetOrCreate(s.model);if not f or f.logic.mode=="Stunned" or (f.sleep and f.sleep.active) then return false,"Контроль" end
  if id=="KirinPrepare" and f.logic.mode=="Attacking" then return false,"Завершите текущую атаку" end
  local rank=profile.Learned[d.line] or 0
- local reason=Rules.reason(id,{rank=rank,mode=s.mode,held=s.held,readyAt=s.readyAt,now=now,form=s.form,kirinAt=s.kirinAt,kirinUntil=s.kirinUntil,spheres=#s.spheres,beasts=s.beasts})
+ local opening=SimpleKit.eyeActivation("Sasuke",id,profile.Learned.SasukeEyes or 0,s.mode>0)
+ local mode=if opening then opening.mode else s.mode
+ local reason=Rules.reason(id,{rank=rank,mode=mode,held=s.held,readyAt=s.readyAt,now=now,form=s.form,kirinAt=s.kirinAt,kirinUntil=s.kirinUntil,spheres=#s.spheres,beasts=s.beasts})
  if reason then return false,reason end
  if s.pendingUntil>now and id~="KirinBoost" and id~="SasukeModeOff" and id~="SusanooEnd" then return false,"Подготовка" end
  local steering=id=="Amaterasu" and s.blackArea and now<s.blackArea.controlUntil
  local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+ if opening and not noCD and (s.ready[opening.key] or 0)>now then return false,"Глаз восстанавливается" end
  local secondAmeno=id=="Amenotejikara" and s.amenoTarget~=nil and s.amenoUntil>now
  local toggle=(id=="Sharingan" and s.mode>0) or (id=="SusanooRibs" and s.form==1)
  local key=D.cooldownKey(id)
@@ -57779,7 +57838,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
    if (target :: Model):FindFirstChildOfClass("ForceField") then return false,"Цель защищена" end
    victim=target;local tr=root(target);if not tr then return false,"Недоступная цель" end;point=tr.Position
   else return false,"Нужна цель" end
-  local range=Units.toStuds(if id=="SasukeGenjutsu" and s.mode==3 then 500 else d.range)
+  local range=Units.toStuds(if id=="SasukeGenjutsu" and mode==3 then 500 else d.range)
   if point.X~=point.X or point.Y~=point.Y or point.Z~=point.Z or (point-r.Position).Magnitude>range+1 then return false,"Слишком далеко" end
  end
  if steering then Fire.Steer(s,point,now);return true,"Cast" end
@@ -57802,9 +57861,14 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  if id=="PerfectSusanoo" then return false,"Сначала нужен источник чакры хвостатого" end
  if id=="KirinBoost" and s.boosts>=2 then return false,"Гроза уже усилена дважды" end
  local cost=if secondAmeno or toggle or id=="SasukeModeOff" then 0 else D.cost(id,rank)
+ if opening then cost+=opening.mana end
  if id=="CompleteSusanoo" then cost+=pool.pool.maximum*.25 end
  if pool.pool.mana<cost then return false,"Недостаточно чакры" end
  pool.pool.mana-=cost;pool.nextPublish=0
+ if opening then
+  s.mode=opening.mode
+  s.ready[opening.key]=if noCD then now else now+forestCooldown(s.model,now,opening.cd)
+ end
  if not secondAmeno then s.ready[key]=now+(if noCD then 0 else forestCooldown(s.model,now,D.cooldown(id,rank))) end
  local stats=Stats.Get(player);local agi,level,strength=stats.Agility,stats.Level,stats.Strength
  local radius=Units.toStuds(d.radius)
@@ -67227,6 +67291,7 @@ return Cast
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
 local D = require(Shared.Abilities.KakashiDefinitions)
+local Kit = require(Shared.Abilities.SimpleAbilityKit)
 local Units = require(Shared.Abilities.WorldUnits)
 local Damage = require(script.Parent.DamageService)
 local Fighters = require(script.Parent.FighterStateService)
@@ -67517,13 +67582,16 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	local rank=profile.Learned[spell.line] or 0
 	if rank<spell.minRank then return false,"Unlearned" end
 	local eye=source:GetAttribute("KakashiEyeActive")==true
-	local reason=D.gate(id,eye,source:GetAttribute("KakashiMangekyoActive")==true,((source:GetAttribute("RaikiriUntil") or 0) :: number)>now,source:GetAttribute("KakashiBuried")==true,source:GetAttribute("ObitoRealm")~=nil)
+	local opening=Kit.eyeActivation("Kakashi",id,rank,eye)
+	local advanced=source:GetAttribute("KakashiMangekyoActive")==true or (opening~=nil and opening.mode==2)
+	local reason=D.gate(id,eye or opening~=nil,advanced,((source:GetAttribute("RaikiriUntil") or 0) :: number)>now,source:GetAttribute("KakashiBuried")==true,source:GetAttribute("ObitoRealm")~=nil)
 	if reason then return false,reason end
 	local fighter=Fighters.GetOrCreate(source)
 	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or (id~="KakashiEmerge" and (fighter.castLockUntil or 0)>now) or (fighter.sleep and fighter.sleep.active) then return false,"Busy" end
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	if not noCD and ((source:GetAttribute("Ready_"..id) or 0) :: number)>now then return false,"Cooldown" end
-	local mana=D.cost(spell,rank,eye)
+	if opening and not noCD and ((source:GetAttribute("Ready_"..opening.key) or 0) :: number)>now then return false,"Cooldown" end
+	local mana=D.cost(spell,rank,eye)+(if opening then opening.mana else 0)
 	if session.pool.mana<mana then return false,"Mana" end
 	local origin=fighter.root.Position
 	local range=Units.toStuds(if id=="KakashiNinken" then D.packRange(rank) else spell.range)
@@ -67574,7 +67642,16 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	local cd=if id=="KakashiNinken" then 65-5*rank else spell.cd
 	local ready=if noCD then now else now+forestCooldown(source,now,cd)
 	source:SetAttribute("Ready_"..id,ready)
-	if id=="KakashiSharingan" or id=="KakashiMangekyo" then source:SetAttribute("Ready_KakashiSharingan",ready);source:SetAttribute("Ready_KakashiMangekyo",ready) end
+	local toggle=id=="KakashiSharingan" or id=="KakashiMangekyo"
+	if toggle or opening then
+		local eyeReady=if opening and not noCD then now+forestCooldown(source,now,opening.cd) elseif opening then now else ready
+		source:SetAttribute("Ready_KakashiSharingan",eyeReady)
+		source:SetAttribute("Ready_KakashiMangekyo",eyeReady)
+		if eye then eyesOff(source) else
+			source:SetAttribute("KakashiMangekyoActive",if id=="KakashiMangekyo" or advanced then true else nil)
+			source:SetAttribute("KakashiEyeActive",true)
+		end
+	end
 	if spell.line=="KakashiPack" then
 		source:SetAttribute("Ready_KakashiNinken",ready)
 		source:SetAttribute("Ready_KakashiPakkun",if noCD then now else now+60)
@@ -67595,12 +67672,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
   source:SetAttribute("KakashiGestureAt",now)
  end
  if id~="KakashiEmerge" then visual(id,source,origin,point,radius,spell.duration,if id=="KakashiShelter" then source else victim,now) end
-	if id=="KakashiSharingan" or id=="KakashiMangekyo" then
-		if eye then eyesOff(source) else
-			source:SetAttribute("KakashiMangekyoActive",if id=="KakashiMangekyo" then true else nil)
-			source:SetAttribute("KakashiEyeActive",true)
-		end
-	elseif id=="KakashiRaikiri" then task.delay(.5,function() if current() then charge(source,true) end end)
+	if id=="KakashiRaikiri" then task.delay(.5,function() if current() then charge(source,true) end end)
 	elseif id=="KakashiKunai" and victim then
 		charge(source,false);Field.hit(source,victim,120+stats.Agility+10*profile.Level,0,false,true)
 	elseif id=="KakashiWolf" and victim then
@@ -68624,6 +68696,7 @@ local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.
 local Shared=game.ReplicatedStorage.Shared
 local Structures=require(Shared.Game.StructureRules)
 local D=require(Shared.Abilities.ObitoDefinitions)
+local Kit=require(Shared.Abilities.SimpleAbilityKit)
 local Units=require(Shared.Abilities.WorldUnits)
 local Fighters=require(script.Parent.FighterStateService)
 local Combat=require(script.Parent.CombatService)
@@ -68942,25 +69015,37 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local eye=source:GetAttribute("ObitoEye")==true
 	local phased=source:GetAttribute("ObitoPhase")==true
 	local away=source:GetAttribute("ObitoDimension")==true
-	local gate=D.gate(id,eye,phased,away,source:GetAttribute("ObitoMangekyo")==true,source:GetAttribute("ObitoRealm")~=nil)
+	local rank=profile.Learned[spell.line] or 0
+	if rank<1 then return false,"Unlearned" end
+	local opening=if phased then nil else Kit.eyeActivation("Obito",id,rank,eye)
+	local advanced=source:GetAttribute("ObitoMangekyo")==true or (opening~=nil and opening.mode==2)
+	local gate=D.gate(id,eye or opening~=nil,phased,away,advanced,source:GetAttribute("ObitoRealm")~=nil)
 	if gate then return false,gate end
 	local s=session(player,source)
 	if s.fire or s.stopCapture then return false,"Busy" end
+	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+	if opening and not noCD and ((source:GetAttribute("Ready_"..opening.key) or 0) :: number)>now then return false,"Cooldown" end
+	local function commitEye()
+		if not opening then return end
+		source:SetAttribute("ObitoMangekyo",if opening.mode==2 then true else nil)
+		source:SetAttribute("ObitoEye",true)
+		source:SetAttribute("Ready_"..opening.key,if noCD then now else now+forestCooldown(source,now,opening.cd))
+	end
+	local eyeFee=if opening then opening.mana else 0
 	if id=="RinneStatue" or id=="ReceiverStance" then
-		local ok,reason=Nagato.TryCast(player,id,now,value)
+		local ok,reason=Nagato.TryCast(player,id,now,value,eyeFee)
 		if ok then
+			commitEye()
 			if id=="RinneStatue" then pose(source,"CastSummon",now,SummonTiming.SummonContact)
 			else pose(source,"CastSeal",now,.2) end
 		end
 		return ok,reason
 	end
-	local rank=profile.Learned[spell.line] or 0
-	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	local key="Ready_"..D.cooldownKey(id)
 	if not noCD and ((source:GetAttribute(key) or 0) :: number)>now then return false,"Cooldown" end
 	if id=="ObitoDimension" and away then return false,"Target" end
 	local cancel=(eyeToggle and eye) or (id=="ObitoPhase" and phased)
-	local cost=if cancel then 0 else D.cost(id,rank,pool.pool.maximum)
+	local cost=if cancel then 0 else D.cost(id,rank,pool.pool.maximum)+eyeFee
 	if id=="ObitoDimension" and pool.pool.mana-cost<=D.ChakraReserve then return false,"Mana" end
 	if pool.pool.mana<cost then return false,"Mana" end
 	local origin=fighter.root.Position
@@ -69009,6 +69094,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		s.phase=phase
 	end
 	pool.pool.mana-=cost;pool.nextPublish=0
+	commitEye()
 	local cd=if id=="ObitoPhase" and not phased then .4 else spell.cd
 	source:SetAttribute(key,if noCD then now else now+forestCooldown(source,now,cd))
 	local stats=Stats.Get(player)
@@ -87108,6 +87194,7 @@ local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.MadaraDefinitions)
+local Kit=require(Shared.Abilities.SimpleAbilityKit)
 local NagatoDefs=require(Shared.Abilities.NagatoDefinitions)
 local Nagato=require(script.Parent.NagatoAbilityService)
 local Resources=require(script.Parent.NarutoAbilityService)
@@ -87294,15 +87381,15 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local rank=profile.Learned[spell.line] or 0
 	if rank<1 then return false,"Unlearned" end
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
-	local openEye=D.opensEye(id,eye)
+	local openEye=Kit.eyeActivation("Madara",id,rank,eye)
 	if openEye and not noCD and ((model:GetAttribute("Ready_MadaraEye") or 0) :: number)>now then return false,"Cooldown" end
 	local function commitEye()
 		if not openEye then return end
 		model:SetAttribute("MadaraEye",true)
-		model:SetAttribute("Ready_MadaraEye",if noCD then now else now+forestCooldown(model,now,D.Spells.MadaraEye.cd))
+		model:SetAttribute("Ready_MadaraEye",if noCD then now else now+forestCooldown(model,now,openEye.cd))
 	end
 	if NagatoDefs.Spells[id] then
-		local ok,reason=Nagato.TryCast(player,id,now,value)
+		local ok,reason=Nagato.TryCast(player,id,now,value,if openEye then openEye.mana else 0)
 		if ok then
 			commitEye()
 			model:SetAttribute("MadaraClip","Eye");model:SetAttribute("MadaraClipAt",now)

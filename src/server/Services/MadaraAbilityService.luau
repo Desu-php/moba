@@ -4,6 +4,7 @@ local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.MadaraDefinitions)
+local Kit=require(Shared.Abilities.SimpleAbilityKit)
 local NagatoDefs=require(Shared.Abilities.NagatoDefinitions)
 local Nagato=require(script.Parent.NagatoAbilityService)
 local Resources=require(script.Parent.NarutoAbilityService)
@@ -190,15 +191,15 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local rank=profile.Learned[spell.line] or 0
 	if rank<1 then return false,"Unlearned" end
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
-	local openEye=D.opensEye(id,eye)
+	local openEye=Kit.eyeActivation("Madara",id,rank,eye)
 	if openEye and not noCD and ((model:GetAttribute("Ready_MadaraEye") or 0) :: number)>now then return false,"Cooldown" end
 	local function commitEye()
 		if not openEye then return end
 		model:SetAttribute("MadaraEye",true)
-		model:SetAttribute("Ready_MadaraEye",if noCD then now else now+forestCooldown(model,now,D.Spells.MadaraEye.cd))
+		model:SetAttribute("Ready_MadaraEye",if noCD then now else now+forestCooldown(model,now,openEye.cd))
 	end
 	if NagatoDefs.Spells[id] then
-		local ok,reason=Nagato.TryCast(player,id,now,value)
+		local ok,reason=Nagato.TryCast(player,id,now,value,if openEye then openEye.mana else 0)
 		if ok then
 			commitEye()
 			model:SetAttribute("MadaraClip","Eye");model:SetAttribute("MadaraClipAt",now)

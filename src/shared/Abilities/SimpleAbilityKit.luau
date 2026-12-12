@@ -20,12 +20,13 @@ K.Sasuke={
  {id="SasukeFireball",name="Катон",line="SasukeFire",hint="2 — меню огня. Q — Гокакью; E — Хосенка, общая перезарядка. R — подготовить Кирин; через 4,5 с R заменяется на применение на 15 с. ЛКМ подтверждает цель."},
  {id="Aoda",name="Аода",line="SasukeSummon",hint="Выберите точку и подтвердите ЛКМ. Аода атакует и отравляет врагов самостоятельно. Взрослая Аода сама защищает раненого Саске или опутывает врага."},
  {id="Sharingan",name="Шаринган",line="SasukeEyes",hint="4 — включить / выключить глаза. III ранг заменяет Шаринган на Мангекё, IV — на Вечный Мангекё. Расход: 10 / 12 чакры в секунду. 5 — техники."},
- {id="SasukeGenjutsu",name="Техники глаз",line="SasukeEyes",hint="5 — подменю глаз. II: Q — гендзюцу. III: E — Аматерасу, T — потушить. Энтон и формы Сусаноо открываются с уровнем. Для применения включите глаза на 4."},
+ {id="SasukeGenjutsu",name="Техники глаз",line="SasukeEyes",hint="5 — подменю глаз. II: Q — гендзюцу. III: E — Аматерасу, T — потушить. Энтон и формы Сусаноо открываются с уровнем. Глаза открываются автоматически за 20 чакры. Кнопка 4 переключает их вручную."},
 } :: {Slot}
 local Neji=require("./NejiDefinitions")
 local Guy=require("./GuyDefinitions")
 local Madara=require("./MadaraDefinitions")
 local Obito=require("./ObitoDefinitions")
+local Sasuke=require("./SasukeDefinitions")
 local Kakashi=require("./KakashiDefinitions")
 local noDirectSlots:{Slot}={}
 function K.slots(hero:string,form:number?):{Slot}
@@ -69,4 +70,37 @@ function K.allowed(hero:string,id:string,form:number?):boolean
  return hero=="OrangeNinja" and Naruto.allowed(id)
 end
 function K.eyeMode(rank:number):number return if rank>=3 then 2 elseif rank>=1 then 1 else 0 end
+-- Preview only. The server commits this plan after validating the requested technique.
+export type EyeActivation={read key:string, read mode:number, read mana:number, read cd:number}
+local function activation(key:string,mode:number,spell:{read mana:number,read cd:number}):EyeActivation
+ return table.freeze({key=key,mode=mode,mana=spell.mana,cd=spell.cd})
+end
+local sasukeEye=activation("Sharingan",1,Sasuke.Spells.Sharingan)
+local sasukeAdvanced=activation("Sharingan",2,Sasuke.Spells.Sharingan)
+local kakashiEye=activation("KakashiSharingan",1,Kakashi.Spells.KakashiSharingan)
+local kakashiAdvanced=activation("KakashiMangekyo",2,Kakashi.Spells.KakashiMangekyo)
+local obitoEye=activation("ObitoEye",1,Obito.Spells.ObitoEye)
+local obitoAdvanced=activation("ObitoEye",2,Obito.Spells.ObitoMangekyo)
+local madaraEye=activation("MadaraEye",1,Madara.Spells.MadaraEye)
+function K.eyeActivation(hero:string,id:string,rank:number,active:boolean):EyeActivation?
+ if active or rank<1 then return nil end
+ if hero=="Sasuke" then
+  local spell=Sasuke.Spells[id]
+  if not spell or spell.mode==0 or spell.mode>K.eyeMode(rank) or rank<spell.rank
+   or id=="SusanooEnd" or id=="Mangekyo" then return nil end
+  return if K.eyeMode(rank)==2 then sasukeAdvanced else sasukeEye
+ elseif hero=="Obito" then
+  local spell=Obito.Spells[id]
+  if not spell or spell.line~="ObitoEye" or id=="ObitoEye" or id=="ObitoMangekyo" or id=="ObitoTravel" then return nil end
+  if Obito.eyeAction(rank)=="ObitoMangekyo" then return obitoAdvanced end
+  return if id=="ObitoIllusion" then obitoEye else nil
+ elseif hero=="Kakashi" then
+  local spell=Kakashi.Spells[id]
+  if not spell or spell.line~="KakashiEye" or rank<spell.minRank or id=="KakashiSharingan" or id=="KakashiMangekyo" then return nil end
+  return if Kakashi.eyeAction(rank)=="KakashiMangekyo" then kakashiAdvanced else kakashiEye
+ elseif hero=="Madara" and Madara.Spells[id] and Madara.opensEye(id,active) then
+  return madaraEye
+ end
+ return nil
+end
 return table.freeze(K)

@@ -3,6 +3,7 @@ local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.
 local Shared=game.ReplicatedStorage.Shared
 local Structures=require(Shared.Game.StructureRules)
 local D=require(Shared.Abilities.ObitoDefinitions)
+local Kit=require(Shared.Abilities.SimpleAbilityKit)
 local Units=require(Shared.Abilities.WorldUnits)
 local Fighters=require(script.Parent.FighterStateService)
 local Combat=require(script.Parent.CombatService)
@@ -321,25 +322,37 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local eye=source:GetAttribute("ObitoEye")==true
 	local phased=source:GetAttribute("ObitoPhase")==true
 	local away=source:GetAttribute("ObitoDimension")==true
-	local gate=D.gate(id,eye,phased,away,source:GetAttribute("ObitoMangekyo")==true,source:GetAttribute("ObitoRealm")~=nil)
+	local rank=profile.Learned[spell.line] or 0
+	if rank<1 then return false,"Unlearned" end
+	local opening=if phased then nil else Kit.eyeActivation("Obito",id,rank,eye)
+	local advanced=source:GetAttribute("ObitoMangekyo")==true or (opening~=nil and opening.mode==2)
+	local gate=D.gate(id,eye or opening~=nil,phased,away,advanced,source:GetAttribute("ObitoRealm")~=nil)
 	if gate then return false,gate end
 	local s=session(player,source)
 	if s.fire or s.stopCapture then return false,"Busy" end
+	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+	if opening and not noCD and ((source:GetAttribute("Ready_"..opening.key) or 0) :: number)>now then return false,"Cooldown" end
+	local function commitEye()
+		if not opening then return end
+		source:SetAttribute("ObitoMangekyo",if opening.mode==2 then true else nil)
+		source:SetAttribute("ObitoEye",true)
+		source:SetAttribute("Ready_"..opening.key,if noCD then now else now+forestCooldown(source,now,opening.cd))
+	end
+	local eyeFee=if opening then opening.mana else 0
 	if id=="RinneStatue" or id=="ReceiverStance" then
-		local ok,reason=Nagato.TryCast(player,id,now,value)
+		local ok,reason=Nagato.TryCast(player,id,now,value,eyeFee)
 		if ok then
+			commitEye()
 			if id=="RinneStatue" then pose(source,"CastSummon",now,SummonTiming.SummonContact)
 			else pose(source,"CastSeal",now,.2) end
 		end
 		return ok,reason
 	end
-	local rank=profile.Learned[spell.line] or 0
-	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	local key="Ready_"..D.cooldownKey(id)
 	if not noCD and ((source:GetAttribute(key) or 0) :: number)>now then return false,"Cooldown" end
 	if id=="ObitoDimension" and away then return false,"Target" end
 	local cancel=(eyeToggle and eye) or (id=="ObitoPhase" and phased)
-	local cost=if cancel then 0 else D.cost(id,rank,pool.pool.maximum)
+	local cost=if cancel then 0 else D.cost(id,rank,pool.pool.maximum)+eyeFee
 	if id=="ObitoDimension" and pool.pool.mana-cost<=D.ChakraReserve then return false,"Mana" end
 	if pool.pool.mana<cost then return false,"Mana" end
 	local origin=fighter.root.Position
@@ -388,6 +401,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		s.phase=phase
 	end
 	pool.pool.mana-=cost;pool.nextPublish=0
+	commitEye()
 	local cd=if id=="ObitoPhase" and not phased then .4 else spell.cd
 	source:SetAttribute(key,if noCD then now else now+forestCooldown(source,now,cd))
 	local stats=Stats.Get(player)

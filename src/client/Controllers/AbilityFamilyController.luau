@@ -58,7 +58,7 @@ function Module.Start(panel:Frame)
   if hero()=="OrangeNinja" then lightning.close();naruto.toggle(index);return end
   naruto.close()
   if hero()=="Sasuke" and form()<3 and (index==1 or index==2 or index==5) then lightning.toggle(if index==1 then "Lightning" elseif index==2 then "Fire" else "Eyes");return end
-  lightning.close()
+  if id~="Sharingan" then lightning.close() end
   local slot=Kit.slots(hero(),form())[index];if not slot then return end
   if slot.quick then Controller.QuickCast(wanted(index));return end
   Controller.CancelCloneCommand()

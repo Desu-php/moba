@@ -117,6 +117,28 @@ function Controller.Unavailable(summonOrder: boolean?): string?
 	if pendingId > 0 and workspace:GetServerTimeNow() - pendingAt < 1.5 then return "Ожидание ответа" end
 	return nil
 end
+local function eyeActivation(id:string):Kit.EyeActivation?
+ local player=Players.LocalPlayer
+ local hero=player:GetAttribute("HeroId")
+ local model=player.Character
+ local state=player:FindFirstChild("HeroState")
+ if not state or not model then return nil end
+ if hero=="Sasuke" then
+  return Kit.eyeActivation("Sasuke",id,(state:GetAttribute("Rank_SasukeEyes") or 0) :: number,((model:GetAttribute("SasukeMode") or 0) :: number)>0)
+ elseif hero=="Obito" then
+  if model:GetAttribute("ObitoPhase") then return nil end
+  return Kit.eyeActivation("Obito",id,(state:GetAttribute("Rank_ObitoEye") or 0) :: number,model:GetAttribute("ObitoEye")==true)
+ elseif hero=="Kakashi" then
+  return Kit.eyeActivation("Kakashi",id,(state:GetAttribute("Rank_KakashiEye") or 0) :: number,model:GetAttribute("KakashiEyeActive")==true)
+ elseif hero=="Madara" then
+  return Kit.eyeActivation("Madara",id,(state:GetAttribute("Rank_MadaraEye") or 0) :: number,model:GetAttribute("MadaraEye")==true)
+ end
+ return nil
+end
+local function eyeFee(id:string):number
+ local opening=eyeActivation(id)
+ return if opening then opening.mana else 0
+end
 function Controller.Cost(id: string): number
  local player=Players.LocalPlayer
  if Neji.Spells[id] then
@@ -149,13 +171,13 @@ function Controller.Cost(id: string): number
   if model and (((id=="ObitoEye" or id=="ObitoMangekyo") and model:GetAttribute("ObitoEye")) or (id=="ObitoPhase" and model:GetAttribute("ObitoPhase")) or (id=="ObitoDimension" and model:GetAttribute("ObitoDimension"))) then return 0 end
   local state=Players.LocalPlayer:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_"..Obito.Spells[id].line) or 1) :: number else 1
-  return Obito.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0)
+  return Obito.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0)+eyeFee(id)
  end
  local k=Kakashi.Spells[id]
  if k then
   local p=Players.LocalPlayer
   local state=p:FindFirstChild("HeroState")
-  return Kakashi.cost(k,if state then (state:GetAttribute("Rank_"..k.line) or 0) :: number else 0,p.Character~=nil and p.Character:GetAttribute("KakashiEyeActive")==true)
+  return Kakashi.cost(k,if state then (state:GetAttribute("Rank_"..k.line) or 0) :: number else 0,p.Character~=nil and p.Character:GetAttribute("KakashiEyeActive")==true)+eyeFee(id)
  end
  local spell=Nagato.Spells[id]
  if spell then
@@ -170,7 +192,7 @@ function Controller.Cost(id: string): number
   local state=player:FindFirstChild("HeroState")
   local cost=Sasuke.cost(id,if state then (state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number else 0)
   if id=="CompleteSusanoo" and player.Character then cost+=((player.Character:GetAttribute("MaxMana") or 0) :: number)*.25 end
-  return math.ceil(cost)
+  return math.ceil(cost+eyeFee(id))
  end
  if id=="MeditationCast" then id="SageMode" end
  local state=Players.LocalPlayer:FindFirstChild("HeroState")
@@ -200,11 +222,12 @@ function Controller.AbilityUnavailable(id: string): string?
   if ((obitoModel:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
   return Controller.Unavailable()
  end
+ local opening=eyeActivation(id)
+ if opening and Controller.Remaining(opening.key)>0 then return "Глаз восстанавливается" end
  if obitoModel and obitoModel:GetAttribute("HeroId")=="Madara" and Madara.Spells[id] then
   if ((obitoModel:GetAttribute("MadaraBusyUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Подготовка техники" end
   local reason=Controller.Unavailable() or Madara.gate(id,(obitoModel:GetAttribute("MadaraForm") or 0) :: number)
   if reason then return reason end
-  if Madara.opensEye(id,obitoModel:GetAttribute("MadaraEye")==true) and Controller.Remaining("MadaraEye")>0 then return "Глаз восстанавливается" end
   if not Madara.canPay(id,(obitoModel:GetAttribute("Mana") or 0) :: number,Controller.Cost(id),(obitoModel:GetAttribute("MaxMana") or 0) :: number) then return "Недостаточно чакры" end
   return nil
  end
@@ -215,7 +238,7 @@ function Controller.AbilityUnavailable(id: string): string?
   local cost=Controller.Cost(id)
   if id=="ObitoDimension" and not obitoModel:GetAttribute("ObitoDimension") and mana-cost<=Obito.ChakraReserve then return "Для входа нужно больше "..(cost+Obito.ChakraReserve).." чакры" end
   if mana<cost then return "Недостаточно чакры" end
-  return Obito.gate(id,obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true,obitoModel:GetAttribute("ObitoMangekyo")==true,obitoModel:GetAttribute("ObitoRealm")~=nil)
+  return Obito.gate(id,opening~=nil or obitoModel:GetAttribute("ObitoEye")==true,obitoModel:GetAttribute("ObitoPhase")==true,obitoModel:GetAttribute("ObitoDimension")==true,(opening~=nil and opening.mode==2) or obitoModel:GetAttribute("ObitoMangekyo")==true,obitoModel:GetAttribute("ObitoRealm")~=nil)
  end
  local kakashi=Kakashi.Spells[id]
  if kakashi then
@@ -230,7 +253,7 @@ function Controller.AbilityUnavailable(id: string): string?
   if not c then return "Нет героя" end
   if c:GetAttribute("KakashiDimension") then return "В измерении Камуи" end
   local now=workspace:GetServerTimeNow()
-  local reason=Kakashi.gate(id,c:GetAttribute("KakashiEyeActive")==true,c:GetAttribute("KakashiMangekyoActive")==true,((c:GetAttribute("RaikiriUntil") or 0) :: number)>now,c:GetAttribute("KakashiBuried")==true,c:GetAttribute("ObitoRealm")~=nil)
+  local reason=Kakashi.gate(id,opening~=nil or c:GetAttribute("KakashiEyeActive")==true,(opening~=nil and opening.mode==2) or c:GetAttribute("KakashiMangekyoActive")==true,((c:GetAttribute("RaikiriUntil") or 0) :: number)>now,c:GetAttribute("KakashiBuried")==true,c:GetAttribute("ObitoRealm")~=nil)
   if reason then return reason end
   if ((c:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
   return nil
@@ -256,7 +279,7 @@ function Controller.AbilityUnavailable(id: string): string?
   if player:GetAttribute("HeroId")~="Sasuke" or not m or not state then return "Другой герой" end
   local function n(key:string):number return (m:GetAttribute(key) or 0) :: number end
   if not Kit.allowed("Sasuke",id,n("SusanooForm")) then return "Недоступно в этой форме" end
-  local reason=SasukeRules.reason(id,{rank=(state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number,mode=n("SasukeMode"),held=m:GetAttribute("ChidoriHeld")==true,readyAt=n("ChidoriReadyAt"),now=workspace:GetServerTimeNow(),form=n("SusanooForm"),kirinAt=n("KirinReadyAt"),kirinUntil=n("KirinUntil"),spheres=n("ChibakuCount"),beasts=n("SasukeBijuu")})
+  local reason=SasukeRules.reason(id,{rank=(state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number,mode=if opening then opening.mode else n("SasukeMode"),held=m:GetAttribute("ChidoriHeld")==true,readyAt=n("ChidoriReadyAt"),now=workspace:GetServerTimeNow(),form=n("SusanooForm"),kirinAt=n("KirinReadyAt"),kirinUntil=n("KirinUntil"),spheres=n("ChibakuCount"),beasts=n("SasukeBijuu")})
   if reason then return reason end
   if id~="SusanooEnd" and n("SasukeCastUntil")>workspace:GetServerTimeNow() then return "Подготовка техники" end
   if n("SasukeFireUntil")>workspace:GetServerTimeNow() and id~="SasukeModeOff" then return "Техника огня: движение прервёт её" end
