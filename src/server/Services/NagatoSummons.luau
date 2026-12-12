@@ -5,7 +5,7 @@ local Targets = require(script.Parent.AbilityTargetService)
 local Shared=game.ReplicatedStorage.Shared
 local Run=game:GetService("RunService")
 local Policy=require(Shared.Abilities.CloneAutonomyPolicy)
-local StatueContact=require(Shared.Abilities.NagatoDefinitions).StatueContact
+local Definitions=require(Shared.Abilities.NagatoDefinitions)
 local SummoningCast=require(script.Parent.SummoningCast)
 local Navigation=require(script.Parent.CloneNavigation)
 local Teams=require(script.Parent.TeamService)
@@ -162,7 +162,10 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 	local root=model.PrimaryPart :: BasePart
 	local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local strong=kind=="RinneBird" and rank>=4
-	model:SetAttribute("NagatoVisualKind",if strong then "WarBird" elseif small then "SplitHound" else kind)
+	local statue=kind=="RinneStatue"
+	local walkingStatue=statue and source:GetAttribute("HeroId")=="Nagato"
+	model:SetAttribute("NagatoVisualKind",if walkingStatue then "WalkingStatue" elseif strong then "WarBird" elseif small then "SplitHound" else kind)
+	if walkingStatue then model:SetAttribute("AutonomousSummon",true) end
 	hp.MaxHealth=if small then 900 elseif strong then 1800 else spec.hp;hp.Health=hp.MaxHealth
 	model:SetAttribute("NativeNagatoSummon",true);model:SetAttribute("NagatoSummonKind",kind)
 	model:SetAttribute("EntityKind","Summon");model:SetAttribute("TeamId",source:GetAttribute("TeamId"));model:SetAttribute("SummonOwner",c.player.UserId)
@@ -186,8 +189,7 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 		if roster[key]==pet then roster[key]=nil;source:SetAttribute("Pet_"..key,nil) end
 		if next(roster)==nil and rosters[source]==roster then rosters[source]=nil end
 	end)
-	local canReleaseDragon=kind=="RinneStatue" and source:GetAttribute("HeroId")=="Nagato"
-	local stationary=kind=="RinneStatue" or kind=="RinnePanda"
+	local stationary=(statue and not walkingStatue) or kind=="RinnePanda"
 	local bird=kind=="RinneBird"
 	local chameleon=kind=="RinneChameleon"
 	local walker=not stationary and not bird
@@ -199,7 +201,7 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 	if walker then Navigation.Register(model,root,hp,height) end
 	local expires=clock()+(if small then 15 else spec.time)
 	local attack=if small then 40 elseif strong then 50 else spec.attack
-	local speed=if kind=="RinneCentipede" or kind=="RinneRhino" then 28 elseif bird then 30 elseif chameleon then 310/16 elseif kind=="RinneHound" then 350/16 else 21
+	local speed=if walkingStatue then Definitions.StatueSpeed elseif kind=="RinneCentipede" or kind=="RinneRhino" then 28 elseif bird then 30 elseif chameleon then 310/16 elseif kind=="RinneHound" then 350/16 else 21
 	local reach=if kind=="RinneStatue" then 12.5 elseif kind=="RinneCrab" then 16 elseif bird then 350/16 else 7
 	task.spawn(function()
 		local target:Model?=nil
@@ -207,7 +209,11 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 		local nextScan,nextAttack,nextBomb=0,0,0
 		local strikeTarget:Model?=nil
 		local strikeDue=0
-		local profile = { acquire = if stationary then 37.5 else Policy.AcquireRadius, pursue = if stationary then 37.5 else Policy.PursueRadius, siege = if attack > 0 and not stationary then math.huge else nil }
+		local profile = {
+			acquire = if statue or stationary then 37.5 else Policy.AcquireRadius,
+			pursue = if stationary then 37.5 else Policy.PursueRadius,
+			siege = if attack > 0 and not stationary and not statue then math.huge else nil,
+		}
 		if kind=="RinneHound" and not small then
 			hp.Died:Once(function()
 				if model.Parent and c.alive() and clock()<expires then
@@ -231,7 +237,9 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			if kind=="RinnePanda" then continue end
 			if now>=nextScan and not strikeTarget then
 				nextScan=now+Policy.ScanInterval
+				local previousTarget=target
 				target = Targeting.choose(model,root.Position,target,profile)
+				if walkingStatue and previousTarget and not target then Navigation.Stop(model) end
 				ally=nil
 				if chameleon and not pet.used.Shelter then
 					local nearest = 16
@@ -252,7 +260,10 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			local contact=strikeTarget~=nil and now>=strikeDue
 			local chosen=strikeTarget or target
 			if contact then strikeTarget=nil end
-			if chosen and (not chosen.Parent or not Damage.CanDamage(model,chosen)) then target=nil;chosen=nil end
+			if chosen and (not chosen.Parent or not Damage.CanDamage(model,chosen)) then
+				if walkingStatue then Navigation.Stop(model) end
+				target=nil;chosen=nil
+			end
 			if chameleon and hp.Health<hp.MaxHealth and not pet.used.Hide then
 				pet.used.Hide=true
 				c.emit("Camouflage",root.Position,4,.65,nil,model)
@@ -273,14 +284,16 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			if not chosen then continue end
 			local part=chosen:FindFirstChild("HumanoidRootPart")
 			if not part or not part:IsA("BasePart") then continue end
-			local distance=(part.Position-root.Position).Magnitude
+			local delta=part.Position-root.Position
+			local distance=delta.Magnitude
 			local tower=chosen:GetAttribute("EntityKind")=="Tower"
-			local visible = (distance <= reach + math.min(part.Size.X,part.Size.Z)*.5 or (not tower and (bird or stationary or chameleon) and distance <= 62.5))
+			local visible = (distance <= reach + math.min(part.Size.X,part.Size.Z)*.5 or (not tower and (bird or stationary or chameleon) and distance <= 62.5)
+				or (walkingStatue and not pet.used.Dragon and distance<=37.5))
 				and Targets.Visible(model,chosen,root.Position,part.Position)
 			if not tower and visible then
 				if bird and distance<=62.5 and now>=nextBomb then
 					nextBomb=now+20;bombRun(c,pet,part.Position)
-				elseif canReleaseDragon and distance<=37.5 and not pet.used.Dragon then
+				elseif walkingStatue and distance<=37.5 and not pet.used.Dragon then
 					pet.used.Dragon=true;dragon(c,pet,part.Position)
 				elseif chameleon and distance<=25 and not pet.used.Tongue then
 					pet.used.Tongue=true
@@ -300,9 +313,11 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			local moving=distance>stop or not visible
 			if bird and moving and not pet.flight then
 				groundStep(pet,part.Position,height,speed*KunaiSlow.multiplier(model,now)*dt,params)
-			elseif walker and not pet.release and ((model:GetAttribute("NagatoMouthUntil") or 0) :: number)<=now and moving and Navigation.Settle(model,source,dt) then
+			elseif walker and not strikeTarget and not pet.release and ((model:GetAttribute("NagatoMouthUntil") or 0) :: number)<=now and moving and Navigation.Settle(model,source,dt) then
 				local before=root.Position
-				if Navigation.Step(model,source,chosen,part,stop,now,dt,speed) then
+				-- Convert the 3D strike range to a horizontal approach radius.
+				local approach=if walkingStatue then math.sqrt(math.max(0,stop*stop-delta.Y*delta.Y)) else stop
+				if Navigation.Step(model,source,chosen,part,approach,now,dt,speed) then
 					local direction=(root.Position-before)*Vector3.new(1,0,1)
 					if direction.Magnitude>.001 then root.CFrame=CFrame.lookAt(root.Position,root.Position+direction) end
 				end
@@ -316,7 +331,7 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 					model:SetAttribute("NagatoStrikeAt",now)
 					if kind=="RinneStatue" then
 						strikeTarget=chosen
-						strikeDue=now+StatueContact
+						strikeDue=now+Definitions.StatueContact
 						model:SetAttribute("StatueReach",((part.Position-root.Position)*Vector3.new(1,0,1)).Magnitude)
 						continue
 					end

@@ -164,12 +164,15 @@ local function available(agent: Agent, target: Model, index: number): boolean
 end
 local function chooseGoal(agent: Agent, target: Model, destination: BasePart, radius: number, ray: RaycastParams, now: number): Vector3?
 	local center = destination.Position
+	-- A tall summon probing from a short target's pivot can start below
+	-- the floor. Raise the slot probe, never the actual step height.
+	local lift = stepHeight + math.max(0, agent.groundOffset - destination.Size.Y/2)
 	local function candidate(index: number): Vector3?
 		if agent.formationTarget == target and agent.frontline ~= nil
 			and (index <= Policy.SlotsPerRing) ~= agent.frontline then return nil end
 		if not available(agent, target, index) then return nil end
 		local x, z = Policy.slot(index, radius, Policy.RingSpacing)
-		local point = ground(agent, center + Vector3.new(x, 0, z), ray)
+		local point = support(agent, center + Vector3.new(x, 0, z), lift, 8, ray)
 		if not point then return nil end
 		-- Blockcast omits initial overlap, so also validate destination body bounds.
 		if not bodyClear(agent, point, ray) then return nil end

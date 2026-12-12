@@ -2,7 +2,8 @@
 local Run=game:GetService("RunService")
 local S=require(script.Parent.NagatoSculpt)
 local Art=require(script.Parent.NagatoCreatureArt)
-local StatueContact=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions).StatueContact
+local Definitions=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions)
+local StatueContact=Definitions.StatueContact
 local View={}
 type Bone={name:string,parent:string,at:Vector3,surface:S.Surface}
 local templates:{[string]:Model}={}
@@ -58,12 +59,13 @@ local function template(key:string):Model
 		local node=pivot(b.name,mount.CFrame*offset);node.Parent=visual;nodes[b.name]=node
 		local joint=Instance.new("Motor6D");joint.Name=b.name;joint.Part0=mount;joint.Part1=node;joint.C0=offset;joint.Parent=node
 		local parts=Instance.new("Folder");parts.Name="Surface";parts.Parent=node
-		simplifyNative(b.surface,key=="RinneStatue")
+		local statue=key=="RinneStatue" or key=="WalkingStatue"
+		simplifyNative(b.surface,statue)
 		S.bake(b.surface,parts)
 		for _,part in parts:GetChildren() do if part:IsA("BasePart") then
 			part.Material=Enum.Material.Plastic
 			local cf=part.CFrame;part.Anchored=false;part.Massless=true;part.CFrame=node.CFrame*cf
-			if key=="RinneStatue" and part:IsA("Part") then
+			if statue and part:IsA("Part") then
 				part.TopSurface=Enum.SurfaceType.Smooth
 				part.BottomSurface=Enum.SurfaceType.Smooth
 			end
@@ -88,6 +90,7 @@ local profiles:{[string]:Profile}={
 	SplitHound={scale=.84,sole=2.49,height=2.7*.62,rate=16},
 	RinneChameleon={scale=1.39,sole=1.65,height=1.65,rate=8},
 	RinneStatue={scale=1.68,sole=6.86,height=7,rate=0},
+	WalkingStatue={scale=1.68,sole=6.86,height=7,rate=0},
 }
 local sin,cos=math.sin,math.cos
 local function smooth(t:number):number
@@ -122,7 +125,20 @@ local function armPose(chest:CFrame,d:number,lift:number,hit:number,release:numb
 	return chest.Rotation:ToObjectSpace(upper),upper:ToObjectSpace(lower),lower:ToObjectSpace(palm)
 end
 
-local function statuePose(joints:{Motor6D},t:number,age:number,cast:number,profile:Profile,range:number?)
+local strideRadius=1.85
+-- One half-cycle plants the sole, the other brings it back over the ground.
+-- Solve both links from the ankle so crouching for a strike keeps feet level.
+local function legPose(phase:number,weight:number,rise:number):(CFrame,CFrame,CFrame)
+	local cycle=(phase/math.pi)%2
+	local swing=math.max(0,cycle-1)
+	local z=strideRadius*weight*(if cycle<=1 then 2*cycle-1 else 1-2*smooth(swing))
+	local drop=2.98+rise-.91*weight*sin(math.pi*swing)^2
+	local bend=math.acos(math.clamp(math.sqrt(drop*drop+z*z)/5.6,0,1))
+	local hip=math.atan2(-z,drop)+bend
+	return CFrame.Angles(hip,0,0),CFrame.Angles(-2*bend,0,0),CFrame.Angles(2*bend-hip,0,0)
+end
+
+local function statuePose(joints:{Motor6D},t:number,age:number,cast:number,profile:Profile,range:number?,speed:number,phase:number)
 	local size=profile.scale
 	local breath=sin(t*.48)
 	local roar=smooth(cast/.13)*smooth((1.92-cast)/.52)
@@ -138,11 +154,28 @@ local function statuePose(joints:{Motor6D},t:number,age:number,cast:number,profi
 	local recoil=smooth(after/.086)*smooth((.31-after)/.224)
 	local lean=-.31*weight+.094*lift-.048*recoil+.052*roar+.014*breath
 	local chest=CFrame.new(0,-3.4-.42*weight-.21*recoil+.052*breath,0)*CFrame.Angles(lean,0,0)
+	local rise=0
+	local hipL,kneeL,footL=CFrame.identity,CFrame.identity,CFrame.identity
+	local hipR,kneeR,footR=CFrame.identity,CFrame.identity,CFrame.identity
+	if profile==profiles.WalkingStatue then
+		local standing=1-smooth(wind)*smooth((.92-after)/.56)
+		local gait=speed*standing
+		rise=standing*1.88-.16*gait*cos(phase*2)
+		hipL,kneeL,footL=legPose(phase,gait,rise)
+		hipR,kneeR,footR=legPose(phase+math.pi,gait,rise)
+		chest*=CFrame.Angles(-.1*gait,.12*gait*cos(phase),.055*gait*sin(phase))
+	end
 	local left,elbowL,palmL=armPose(chest,-1,lift,hit,release,reach)
 	local right,elbowR,palmR=armPose(chest,1,lift,hit,release,reach)
 	for _,j in joints do
 		local n=j.Name
-		if n=="Body" then j.Transform=CFrame.new(0,profile.sole*size-profile.height,0)
+		if n=="Body" then j.Transform=CFrame.new(0,(profile.sole+rise)*size-profile.height,0)
+		elseif n=="StatueHip-1" then j.Transform=hipL
+		elseif n=="StatueKnee-1" then j.Transform=kneeL
+		elseif n=="StatueFoot-1" then j.Transform=footL
+		elseif n=="StatueHip1" then j.Transform=hipR
+		elseif n=="StatueKnee1" then j.Transform=kneeR
+		elseif n=="StatueFoot1" then j.Transform=footR
 		elseif n=="GedoChest" then j.Transform=CFrame.new(0,(chest.Y+3.4)*size,0)*chest.Rotation
 		elseif n=="GedoHead" then
 			local shake=.015*roar*sin(cast*24)
@@ -160,9 +193,9 @@ local function statuePose(joints:{Motor6D},t:number,age:number,cast:number,profi
 	end
 end
 
-function View.pose(key:string,joints:{Motor6D},t:number,speed:number,age:number,cast:number,mouthLeft:number,range:number?)
+function View.pose(key:string,joints:{Motor6D},t:number,speed:number,age:number,cast:number,mouthLeft:number,range:number?,stridePhase:number?)
 	local profile=profiles[key]
-	if key=="RinneStatue" then return statuePose(joints,t,age,cast,profile,range) end
+	if key=="RinneStatue" or key=="WalkingStatue" then return statuePose(joints,t,age,cast,profile,range,speed,stridePhase or t) end
 	local size=profile.scale
 	local bird=key=="WarBird" or key=="RinneBird"
 	local hound=key=="RinneHound" or key=="SplitHound"
@@ -280,7 +313,7 @@ function View.pose(key:string,joints:{Motor6D},t:number,speed:number,age:number,
 end
 
 local seen:{[Model]:boolean}={}
-local actors:{[Model]:{key:string,deferred:number,joints:{Motor6D},solid:{BasePart},root:BasePart,anchor:BasePart,previous:Vector3,speed:number,phase:number}}={}
+local actors:{[Model]:{key:string,deferred:number,joints:{Motor6D},solid:{BasePart},root:BasePart,anchor:BasePart,previous:Vector3,speed:number,phase:number,stridePhase:number}}={}
 local function show(model:Model)
 	if seen[model] or not model:GetAttribute("NativeNagatoSummon") then return end
 	seen[model]=true
@@ -307,7 +340,7 @@ local function show(model:Model)
 		for _,p in solid do p.Transparency=hidden end
 	end
 	model:GetAttributeChangedSignal("NagatoHidden"):Connect(visibility);visibility()
-	actors[model]={key=key,deferred=0,joints=joints,solid=solid,root=root,anchor=anchor,previous=root.Position,speed=0,phase=math.random()*3}
+	actors[model]={key=key,deferred=0,joints=joints,solid=solid,root=root,anchor=anchor,previous=root.Position,speed=0,phase=math.random()*3,stridePhase=0}
 end
 function View.start()
 	local function listen(folder:Instance)
@@ -341,15 +374,18 @@ function View.start()
 			local frame=if snap then target else pose:Lerp(target,1-math.exp(-elapsed*22))
 			a.anchor.CFrame=frame
 			local step=frame.Position-a.previous
-			local stride=if snap then 0 else math.clamp(Vector2.new(step.X,step.Z).Magnitude/(20*math.max(elapsed,.001)),0,1)
+			local travel=if snap then 0 else Vector2.new(step.X,step.Z).Magnitude
+			local walking=a.key=="WalkingStatue"
+			local stride=math.clamp(travel/((if walking then Definitions.StatueSpeed else 20)*math.max(elapsed,.001)),0,1)
+			if walking then a.stridePhase+=travel*math.pi/(2*strideRadius*profiles[a.key].scale) end
 			a.previous=frame.Position
 			a.speed+=(stride-a.speed)*(1-math.exp(-elapsed*12))
 			a.phase+=elapsed*(3.3+profiles[a.key].rate*a.speed)
 			local age=now-((model:GetAttribute("NagatoStrikeAt") or 0) :: number)
 			local cast=now-((model:GetAttribute("NagatoDragonCastAt") or 0) :: number)
 			local mouth=((model:GetAttribute("NagatoMouthUntil") or 0) :: number)-now
-			local range=if a.key=="RinneStatue" then model:GetAttribute("StatueReach") else nil
-			View.pose(a.key,a.joints,a.phase,a.speed,age,cast,mouth,range)
+			local range=if walking or a.key=="RinneStatue" then model:GetAttribute("StatueReach") else nil
+			View.pose(a.key,a.joints,a.phase,a.speed,age,cast,mouth,range,a.stridePhase)
 		end
 	end)
 end

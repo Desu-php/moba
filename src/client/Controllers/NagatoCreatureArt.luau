@@ -339,10 +339,14 @@ local function statueArm(bone:Bone,d:number)
 	tube(hand,{{-d*.62,-.1,-.44,.36},{-d*1.22,-.48,-.83,.29},{-d*1.35,-.86,-1.48,.156}},bark)
 end
 
-local function statue(bone:Bone)
+local function statue(bone:Bone,walking:boolean)
 	local base=bone("Body","Root",Vector3.zero)
 	local chest=bone("GedoChest","Body",v(0,-3.4,0))
-	timber(base,{{0,-6.72,1.15,1.41,1.21},{0,-5.11,.86,2.04,1.57},{0,-3.7,.32,1.86,1.27},{0,-2.68,.18,1.53,1.04}},barkDark)
+	if walking then
+		timber(base,{{0,-4.04,.07,1.53,1.02},{0,-3.64,.09,1.85,1.17},{0,-2.68,.18,1.53,1.04}},barkDark)
+	else
+		timber(base,{{0,-6.72,1.15,1.41,1.21},{0,-5.11,.86,2.04,1.57},{0,-3.7,.32,1.86,1.27},{0,-2.68,.18,1.53,1.04}},barkDark)
+	end
 	timber(chest,{{0,-.71,.23,1.59,1.08},{0,1.72,.49,1.77,1.22},{0,3.38,.45,2.36,1.58},
 		{0,5.06,.04,3.13,1.86},{0,5.84,-.13,3.32,1.79},{0,6.67,-.46,2.16,1.52},{0,7.33,-.68,1.49,1.24}},bark)
 	-- Anchor the ribs in one tapered breastbone, including in the low detail rig.
@@ -351,14 +355,26 @@ local function statue(bone:Bone)
 	local branches={{.77,6.16,1.84,11.58,3.20},{1.55,5.52,3.87,10.61,3.84},{1.99,4.63,5.99,8.87,4.26},
 		{1.76,3.49,6.58,6.37,4.83},{1.53,2.17,5.82,3.63,5.18}}
 	for _,d in {-1,1} do
-		-- Separate thigh and shin so the loft never folds through itself at the knee.
-		timber(base,{{d*.93,-3.34,.49,1.18},{d*1.55,-4.34,-.69,1.37},
-			{d*1.98,-5.38,-1.52,1.17},{d*2.03,-5.85,-1.73,.87}},bark)
-		timber(base,{{d*2.03,-5.86,-1.71,.91},{d*1.98,-5.94,-.41,.94,.85},
-			{d*1.88,-5.98,1.38,.85,.81},{d*1.41,-6.27,3.13,.56}},bark)
-		oval(base,d*2,-5.72,-1.68,2.15,2.27,2.19,bark)
-		tube(base,{{d*2.68,-4.79,-1.81,.21},{d*2.34,-5.28,-2.59,.24},
-			{d*1.91,-5.96,-2.66,.13},{d*1.73,-6.43,-2.36,.048}},grain,9)
+		if walking then
+			local thigh=bone("StatueHip"..d,"Body",v(d*1.27,-3.32,0))
+			local shin=bone("StatueKnee"..d,"StatueHip"..d,v(0,-2.8,0))
+			local foot=bone("StatueFoot"..d,"StatueKnee"..d,v(0,-2.8,0))
+			timber(thigh,{{0,.22,0,.87},{0,-.86,0,1.03},{0,-2.72,0,.75}},bark)
+			oval(shin,0,0,-.1,1.61,1.62,1.65,bark)
+			timber(shin,{{0,0,0,.71},{0,-.96,.14,.8},{0,-2.8,0,.49}},bark)
+			tube(shin,{{d*.4,.29,-.64,.16},{d*.23,-.42,-.81,.18},{0,-2.57,-.49,.06}},grain,9)
+			oval(foot,0,-.07,-.37,1.57,.98,2.22,barkDark)
+			for digit=-1,1 do oval(foot,digit*.46,-.27,-1.28,.51,.56,.87,bark) end
+		else
+			-- Separate thigh and shin so the loft never folds through itself at the knee.
+			timber(base,{{d*.93,-3.34,.49,1.18},{d*1.55,-4.34,-.69,1.37},
+				{d*1.98,-5.38,-1.52,1.17},{d*2.03,-5.85,-1.73,.87}},bark)
+			timber(base,{{d*2.03,-5.86,-1.71,.91},{d*1.98,-5.94,-.41,.94,.85},
+				{d*1.88,-5.98,1.38,.85,.81},{d*1.41,-6.27,3.13,.56}},bark)
+			oval(base,d*2,-5.72,-1.68,2.15,2.27,2.19,bark)
+			tube(base,{{d*2.68,-4.79,-1.81,.21},{d*2.34,-5.28,-2.59,.24},
+				{d*1.91,-5.96,-2.66,.13},{d*1.73,-6.43,-2.36,.048}},grain,9)
+		end
 		tube(chest,{{d*.13,5.21,-1.82,.22},{d*1.07,5.54,-1.86,.28},
 			{d*2.16,5.91,-1.41,.35},{d*2.84,5.96,-.79,.23}},bark,12)
 		for i=0,4 do
@@ -386,7 +402,7 @@ function Art.draw(kind:string,bone:Bone)
 	if kind=="RinneBird" or kind=="WarBird" then bird(bone,kind=="WarBird")
 	elseif kind=="RinneHound" or kind=="SplitHound" then hound(bone,kind=="SplitHound")
 	elseif kind=="RinneChameleon" then chameleon(bone)
-	elseif kind=="RinneStatue" then statue(bone)
+	elseif kind=="RinneStatue" or kind=="WalkingStatue" then statue(bone,kind=="WalkingStatue")
 	else require(script.Parent.NagatoAnimalArt).draw(kind,bone) end
 end
 return Art

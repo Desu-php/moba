@@ -5,6 +5,7 @@ D.ChibakuHeight = 30 -- studs above the selected ground point
 D.SummonContact = .62
 D.SummonRecovery = 1.08
 D.StatueContact = .36 -- from the start of the two-handed strike
+D.StatueSpeed = 300/16 -- WC3 walking variant, in studs per second
 function D.greatShinraReach(radius: number, phase: number): number
 	return radius * ((1350 + 3600 * math.clamp(phase, 0, 1)) / 4950)
 end
@@ -55,7 +56,7 @@ add("ReceiverStance","Куройбо · ограничители","NagatoRinnega
 add("RinneBird","Крылатый призыв","NagatoRinnegan",1,"Self",0,0,100,90,25,"Птица сама находит врагов и сбрасывает бомбы. На IV ранге растут здоровье и урон.")
 add("RinneHound","Адский Цербер","NagatoRinnegan",3,"Self",0,0,100,90,25,"Цербер бьёт по площади. Получив урон или проведя три атаки, делится на четырёх псов.")
 add("RinneChameleon","Хамелеон","NagatoRinnegan",3,"Self",0,0,100,120,35,"Сам хватает врага языком, маскируется при ранении и укрывает тяжелораненого союзника поблизости.")
-add("RinneStatue","Гедо Мазо","NagatoRinnegan",2,"Self",0,0,300,300,30,"Гедо Мазо атакует врагов поблизости. Только статуя Нагато выпускает Призрачного дракона.")
+add("RinneStatue","Гедо Мазо","NagatoRinnegan",2,"Self",0,0,300,300,30,"Гедо Мазо атакует врагов поблизости. Только статуя Нагато преследует врагов и выпускает Призрачного дракона.")
 add("RainTiger","Укотора Дзидзай","NagatoRinnegan",2,"Self",0,800,100,45,8,"Дождь на 8 с. Светлая рябь возле Нагато подсказывает, что в зоне есть вражеский герой.")
 -- The five additional Animal Path summons share a recovery, like choices of one jutsu.
 local animals={
