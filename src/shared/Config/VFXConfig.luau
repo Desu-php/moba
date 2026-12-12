@@ -1,6 +1,19 @@
 --!strict
 
+-- Keep shots crossing the edge of the view, even if both ends are outside.
+local function nearShot(eye: Vector3, origin: Vector3, destination: Vector3, radius: number): boolean
+	local offset = eye - origin
+	local flight = destination - origin
+	local lengthSquared = flight:Dot(flight)
+	local t = if lengthSquared > 0 then math.clamp(offset:Dot(flight) / lengthSquared, 0, 1) else 0
+	local nearest = offset - flight * t
+	return nearest:Dot(nearest) <= radius * radius
+end
+
 return table.freeze({
+	nearShot = nearShot,
+	ShotCameraMargin = 64, -- over-shoulder camera, large forms and movement between snapshots
+	ShotBatchSize = 8,
 	MaxEffects = 24,
 	MinionViewDistance = 220,
 	SwingLifetime = 0.10,

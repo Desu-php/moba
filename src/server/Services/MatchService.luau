@@ -1,6 +1,7 @@
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.GameModeConfig)
 local MinionConfig = require(Shared.Config.MinionConfig)
@@ -27,7 +28,46 @@ local Fighters = require(script.Parent.FighterStateService)
 local Life = require(script.Parent.CombatLifeService)
 local Jungle = require(script.Parent.JungleService)
 local Pacing = require(Shared.Game.MatchPacingRules)
+local Visuals = require(Shared.Config.VFXConfig)
 local MatchService = {}
+
+-- No reliable camera origin for spectators or during respawn. Let their client cull.
+local function viewerPosition(player: Player): Vector3?
+	local character = player.Character
+	if not character or player:GetAttribute("Spectating") or character:GetAttribute("NejiForward") then return nil end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local hp = character:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not hp or hp.Health <= 0 then return nil end
+	return root.Position
+end
+
+-- A single AI step can resolve a whole wave of hits. Only cosmetic shots may be dropped.
+local function connectShots(remote: UnreliableRemoteEvent, match: Rules.State)
+	local pending: {{any}} = {}
+	local function flush(epoch: number)
+		local hits = pending
+		pending = {}
+		if epoch ~= match.roundId or match.phase ~= "InProgress" then return end
+		for _, player in Players:GetPlayers() do
+			local eye = viewerPosition(player)
+			local batch: {{any}} = {}
+			for _, hit in hits do
+				if eye and not Visuals.nearShot(eye, hit[1], hit[2], Visuals.MinionViewDistance + Visuals.ShotCameraMargin) then continue end
+				table.insert(batch, hit)
+				if #batch == Visuals.ShotBatchSize then
+					remote:FireClient(player, epoch, batch)
+					batch = {}
+				end
+			end
+			if #batch > 0 then remote:FireClient(player, epoch, batch) end
+		end
+	end
+	AI.Shot.Event:Connect(function(origin: Vector3, target: Vector3, kind: string, id: string, model: Model, epoch: number)
+		if epoch ~= match.roundId then return end
+		table.insert(pending, {origin, target, kind, id, model})
+		if #pending == 1 then task.defer(flush, epoch) end
+	end)
+end
 local state: Rules.State? = nil
 local folder: Folder? = nil
 local nextAI, nextSnapshot, nextDiagnostics = 0, 0, 0
@@ -100,17 +140,24 @@ function MatchService.Start(arrivals: {Player}?)
 		item:SetAttribute("DisplayName", definition.DisplayName)
 		item:SetAttribute("Color", definition.Color); item.Parent = replicated
 	end
-	local shots = Instance.new("RemoteEvent"); shots.Name = "MinionShot"; shots.Parent = replicated
+	local shots = Instance.new("UnreliableRemoteEvent"); shots.Name = "MinionShot"; shots.Parent = replicated
 	local towerEvents = Instance.new("RemoteEvent"); towerEvents.Name = "TowerEvent"; towerEvents.Parent = replicated
-	Towers.Event.Event:Connect(function(kind: string, model: Model, origin: Vector3, destination: Vector3, teamId: string, lane: string, roundId: number)
+	connectShots(shots, initial)
+	local function sendTowerEvent(kind: string, model: Model, origin: Vector3, destination: Vector3, teamId: string, lane: string, roundId: number)
 		if roundId ~= initial.roundId then return end
-		towerEvents:FireAllClients(kind, model, origin, destination, teamId, lane, roundId)
-		if kind == "Destroyed" then MatchService.Publish() end
-	end)
-	AI.Shot.Event:Connect(function(origin: Vector3, target: Vector3, kind: string, id: string, model: Model, roundId: number)
-		if roundId ~= initial.roundId then return end
-		shots:FireAllClients(origin, target, kind, id, model, roundId)
-	end)
+		if kind == "Destroyed" then
+			towerEvents:FireAllClients(kind, model, origin, destination, teamId, lane, roundId)
+			MatchService.Publish()
+			return
+		end
+		for _, player in Players:GetPlayers() do
+			local eye = viewerPosition(player)
+			if not eye or Visuals.nearShot(eye, origin, destination, TowerConfig.Visual.ViewDistance + Visuals.ShotCameraMargin) then
+				towerEvents:FireClient(player, kind, model, origin, destination, teamId, lane, roundId)
+			end
+		end
+	end
+	Towers.Event.Event:Connect(sendTowerEvent)
 	Teams.AttachLobby(replicated)
 	folder = replicated
 	Bases.Destroyed.Event:Connect(eliminate)
@@ -130,7 +177,10 @@ function MatchService.Start(arrivals: {Player}?)
 			if current.phase == "InProgress" then Teams.LockRoster(); Teams.BeginCombat(); Damage.SetEnabled(true); AI.SetRunning(true) end
 			MatchService.Publish()
 		end
-		if Rules.waveDue(current, now, MinionConfig.WaveInterval) then Spawner.Wave(current.wave); MatchService.Publish() end
+		local waveDue = Rules.waveDue(current, now, MinionConfig.WaveInterval)
+		if waveDue then Spawner.Wave(current.wave, now) end
+		Spawner.Step()
+		if waveDue then MatchService.Publish() end
 		if now >= nextAI then
 			nextAI = now + MinionConfig.UpdateInterval
 			local before = os.clock(); AI.Update(now); Jungle.Update(now)
@@ -144,7 +194,7 @@ function MatchService.Start(arrivals: {Player}?)
 			peakStep = 0
 		end
 		Rewards.Update(now)
-		Fountains.Update(now, towerEvents)
+		Fountains.Update(now, sendTowerEvent)
 		if now >= nextTower then nextTower = now + TowerConfig.UpdateInterval; Towers.Update(now) end
 		if MinionConfig.DebugPerformance and now >= nextDiagnostics then
 			nextDiagnostics = now + MinionConfig.DiagnosticInterval

@@ -69,6 +69,41 @@ local function destroy(tower: Tower)
 	refreshProtection()
 	Service.Event:Fire("Destroyed", record.model, tower.crystal.Position, tower.crystal.Position, record.teamId, record.lane, currentRound)
 end
+-- Index the few tower ranges once per tick. Each fighter visits just its own
+-- cell, preserving fighter traversal order for aggro and exact distance ties.
+local function nearbyFighters(): {[Tower]: {Model}}
+	local cells: {[Vector3]: {Tower}} = {}
+	local nearby: {[Tower]: {Model}} = {}
+	local r = Config.Range
+	local size = 2 * r
+	for _, tower in records do
+		if tower.logic.destroyed or tower.logic.shot then continue end
+		local p = tower.structure.root.Position
+		for x = math.floor((p.X-r)/size), math.floor((p.X+r)/size) do
+			for z = math.floor((p.Z-r)/size), math.floor((p.Z+r)/size) do
+				local key = Vector3.new(x, 0, z)
+				local list = cells[key]
+				if not list then list = {}; cells[key] = list end
+				table.insert(list, tower)
+			end
+		end
+	end
+	for actor, fighter in Fighters.GetAll() do
+		idFor(actor)
+		local p = fighter.root.Position
+		if not Hitboxes.IsFiniteCFrame(fighter.root.CFrame) then continue end
+		local bucket = cells[Vector3.new(math.floor(p.X/size), 0, math.floor(p.Z/size))]
+		if not bucket then continue end
+		for _, tower in bucket do
+			if (p - tower.structure.root.Position).Magnitude > r then continue end
+			local list = nearby[tower]
+			if not list then list = {}; nearby[tower] = list end
+			table.insert(list, actor)
+		end
+	end
+	return nearby
+end
+
 local function valid(tower: Tower, model: Model): boolean
 	local kind = tostring(model:GetAttribute("EntityKind"))
 	if not (Config.TargetPriority :: { [string]: number })[kind] or (kind == "Summon" and not Config.AllowSummons) then return false end
@@ -77,9 +112,9 @@ local function valid(tower: Tower, model: Model): boolean
 		if not player or player.Parent ~= Players or player:GetAttribute("Eliminated") == true then return false end
 	end
 	local root = model:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") or not Damage.CanDamage(tower.structure.model, model) then return false end
+	if not root or not root:IsA("BasePart") then return false end
 	if not Hitboxes.IsFiniteCFrame(root.CFrame) or not Hitboxes.IsFiniteCFrame(tower.structure.root.CFrame) then return false end
-	if (root.Position - tower.structure.root.Position).Magnitude > Config.Range then return false end
+	if (root.Position - tower.structure.root.Position).Magnitude > Config.Range or not Damage.CanDamage(tower.structure.model, model) then return false end
 	local excluded: { Instance } = { tower.structure.model, model }
 	for actor in Fighters.GetAll() do table.insert(excluded, actor) end
 	local summons = workspace:FindFirstChild("HeroSummons"); if summons then table.insert(excluded, summons) end
@@ -96,6 +131,7 @@ end
 function Service.Update(now: number)
 	local match = Teams.GetState()
 	if not match or match.phase ~= "InProgress" then Service.CancelAll(); return end
+	local nearby = nearbyFighters()
 	for model, tower in records do
 		if not model:IsDescendantOf(workspace) or tower.structure.humanoid.Parent ~= model or not tower.structure.root:IsDescendantOf(model) then
 			Rules.destroy(tower.logic); Structures.Remove(model)
@@ -126,7 +162,9 @@ function Service.Update(now: number)
 			continue
 		end
 		local samples: { Rules.Candidate } = {}
-		for actor, fighter in Fighters.GetAll() do
+		for _, actor in nearby[tower] or {} do
+			local fighter = Fighters.Get(actor)
+			if not fighter then continue end
 			table.insert(samples, { id = idFor(actor), kind = tostring(actor:GetAttribute("EntityKind")),
 				distance = (fighter.root.Position - tower.structure.root.Position).Magnitude, valid = valid(tower, actor) })
 		end

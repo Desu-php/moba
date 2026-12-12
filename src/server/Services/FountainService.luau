@@ -60,7 +60,7 @@ function Fountain.Start(map: Folder)
 	end
 end
 
-function Fountain.Update(now: number, shots: RemoteEvent)
+function Fountain.Update(now: number, sendShot: (string, Model, Vector3, Vector3, string, string, number) -> ())
 	local state = Teams.GetState()
 	if not state or state.phase ~= "InProgress" or now < nextTick then return end
 	nextTick = now + Config.Interval
@@ -94,7 +94,7 @@ function Fountain.Update(now: number, shots: RemoteEvent)
 		if target then
 			local destination = target.root.Position
 			if Damage.Apply(base.model, target.humanoid, target.humanoid.MaxHealth * Config.DamagePerShot, "Pure") > 0 then
-				shots:FireAllClients("FountainShot", base.model, center + Vector3.yAxis * 4, destination, teamId, "", state.roundId)
+				sendShot("FountainShot", base.model, center + Vector3.yAxis * 4, destination, teamId, "", state.roundId)
 			end
 		end
 	end

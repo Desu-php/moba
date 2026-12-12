@@ -12,6 +12,12 @@ local Pacing = require(Shared.Game.MatchPacingRules)
 local Spawner = {}
 local map: Folder? = nil
 local container: Folder? = nil
+local routes: {[string]: {Vector3}} = {}
+type Wave = {
+	number: number, roundId: number, at: number, elapsed: number, remaining: number,
+	ids: {string}, kinds: {string}, slot: number, breached: {[string]: boolean},
+}
+local pending: Wave? = nil
 function Spawner.Start(arena: Folder)
 	if container then return end
 	map = arena
@@ -22,23 +28,30 @@ function Spawner.Start(arena: Folder)
 	assert(not owned, "SurvivalMinions container already exists")
 	local created = Instance.new("Folder"); created.Name = "SurvivalMinions"; created.Parent = root; container = created
 end
-function Spawner.Spawn(teamId: string, lane: string, kind: string, slot: number): Model?
+local function spawn(teamId: string, lane: string, kind: string, slot: number, wave: Wave?): Model?
 	local arena, parent = map, container
 	if not arena or not parent or not Teams.IsActive(teamId) then return nil end
 	local state = Teams.GetState(); if not state or state.phase ~= "InProgress" then return nil end
-	local elapsed = Pacing.elapsed(state.phase, state.startedAt, workspace:GetServerTimeNow())
+	local elapsed = if wave then wave.elapsed else Pacing.elapsed(state.phase, state.startedAt, workspace:GetServerTimeNow())
 	if AI.GetCount() >= Config.activeLimit(elapsed) then return nil end
 	local types: { [string]: Config.Stats } = Config.Types
 	local template = types[kind]; assert(template, "Unknown minion type")
-	local breached = false
-	for _, enemy in Teams.GetActiveTeams() do
-		if enemy ~= teamId and Structures.LaneRemaining(enemy, lane) == 0 then breached = true end
+	local key = teamId .. ":" .. lane
+	local breached = wave ~= nil and wave.breached[key] == true
+	if not wave then
+		for _, enemy in Teams.GetActiveTeams() do
+			if enemy ~= teamId and Structures.LaneRemaining(enemy, lane) == 0 then breached = true end
+		end
 	end
 	local stats = table.clone(template)
 	stats.Damage *= Pacing.minionDamageMultiplier(elapsed, breached)
 	local settings = MapConfig.Teams :: { [string]: { Base: Vector3, Hero: Vector3, Reverse: boolean } }
 	local layout = settings[teamId]; assert(layout, "Missing route direction")
-	local route = Builder.Route(arena, lane, layout.Reverse)
+	local route = routes[key]
+	if not route then
+		route = table.freeze(Builder.Route(arena, lane, layout.Reverse))
+		routes[key] = route
+	end
 	local points = arena:FindFirstChild("SpawnPoints"); assert(points)
 	local teamPoints = points:FindFirstChild(teamId); assert(teamPoints)
 	local marker = teamPoints:FindFirstChild(lane)
@@ -49,30 +62,63 @@ function Spawner.Spawn(teamId: string, lane: string, kind: string, slot: number)
 	local lateral=Vector3.new(-direction.Z,0,direction.X).Unit
 	local offset=((slot-1)%3-1)*Config.SpawnSpacing
 	local position = marker.Position + lateral*offset - direction.Unit*math.floor((slot-1)/3)*Config.SpawnSpacing
-	local model = Factory.Create(kind, teamId, color, position, stats); model.Parent = parent
+	local model = Factory.Create(kind, teamId, color, position, stats)
 	model:SetAttribute("LaneOffset",offset)
 	model:SetAttribute("EmpoweredLane", breached)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	if breached and humanoid then humanoid.DisplayName = teamId .. " Elite " .. kind end
-	AI.Register(model, teamId, kind, lane, route, stats)
+	model.Parent = parent
+	AI.Register(model, teamId, kind, lane, route, stats, if wave then wave.at else nil)
 	return model
 end
-function Spawner.Wave(number: number)
-	local ids = Teams.GetActiveTeams()
+function Spawner.Spawn(teamId: string, lane: string, kind: string, slot: number): Model?
+	return spawn(teamId, lane, kind, slot, nil)
+end
+
+-- Snapshot capacity and lane bonuses exactly once. A death during the rollout
+-- must not grant extra reinforcements or empower half of the wave.
+function Spawner.Wave(number: number, now: number?)
 	local state = Teams.GetState()
-	if not state or state.phase ~= "InProgress" then return end
-	local elapsed = Pacing.elapsed(state.phase, state.startedAt, workspace:GetServerTimeNow())
-	-- Rotate team ordering when the shared cap leaves only a partial wave.
-	local cap = Config.activeLimit(elapsed)
-	for slot, kind in Config.waveAt(elapsed) do
-		for laneIndex = 1, #MapConfig.LaneOrder do
-			local lane = MapConfig.LaneOrder[(laneIndex + number - 2) % #MapConfig.LaneOrder + 1]
-			for offset = 1, #ids do
-				if AI.GetCount() >= cap then return end
-				local index = ((offset + number - 2) % #ids) + 1
-				Spawner.Spawn(ids[index], lane, kind, slot)
+	if not state or state.phase ~= "InProgress" or pending then return end
+	local at = now or workspace:GetServerTimeNow()
+	local elapsed = Pacing.elapsed(state.phase, state.startedAt, at)
+	local remaining = Config.activeLimit(elapsed) - AI.GetCount()
+	if remaining <= 0 then return end
+	local ids = Teams.GetActiveTeams()
+	local breached: {[string]: boolean} = {}
+	for _, teamId in ids do
+		for _, lane in MapConfig.LaneOrder do
+			for _, enemy in ids do
+				if enemy ~= teamId and Structures.LaneRemaining(enemy, lane) == 0 then breached[teamId .. ":" .. lane] = true end
 			end
 		end
 	end
+	pending = {number = number, roundId = state.roundId, at = at, elapsed = elapsed, remaining = remaining,
+		ids = ids, kinds = Config.waveAt(elapsed), slot = 1, breached = breached}
+end
+
+-- One formation slot on every lane for both teams per heartbeat. All slots
+-- share the original AI start clock. Preserve rotation for a partial last slot.
+function Spawner.Step(): boolean
+	local wave = pending
+	if not wave then return false end
+	local state = Teams.GetState()
+	if not state or state.phase ~= "InProgress" or state.roundId ~= wave.roundId then
+		pending = nil
+		return false
+	end
+	local ids, lanes = wave.ids, MapConfig.LaneOrder
+	for laneIndex = 1, #lanes do
+		local lane = lanes[(laneIndex + wave.number - 2) % #lanes + 1]
+		for offset = 1, #ids do
+			local index = (offset + wave.number - 2) % #ids + 1
+			spawn(ids[index], lane, wave.kinds[wave.slot], wave.slot, wave)
+			wave.remaining -= 1
+			if wave.remaining == 0 then pending = nil; return false end
+		end
+	end
+	wave.slot += 1
+	if wave.slot > #wave.kinds then pending = nil end
+	return pending ~= nil
 end
 return Spawner

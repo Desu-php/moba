@@ -60,7 +60,14 @@ end
 function Rules.choose(state: State, candidates: { Candidate }, now: number, priority: { [string]: number }, allowSummons: boolean): number?
 	if state.destroyed then return nil end
 	for id, threat in state.threats do
-		if now >= threat.expires then state.threats[id] = nil end
+		-- A fighter outside the range query is no longer an eligible threat.
+		local present = false
+		if now < threat.expires then
+			for _, candidate in candidates do
+				if candidate.id == id then present = true; break end
+			end
+		end
+		if not present then state.threats[id] = nil end
 	end
 	local best: Candidate? = nil
 	local threatTarget: Candidate? = nil

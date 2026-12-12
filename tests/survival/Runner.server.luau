@@ -72,17 +72,21 @@ local ok, failure = xpcall(function()
 	check("HUD on both clients", command(bluePlayer, "stats").hud and command(redPlayer, "stats").hud)
 	check("no early first wave", state.wave == 0)
 	untilTrue(function() return state.wave == 1 end, 8, "First wave missing")
-	check("first wave has 18 minions", AI.GetCount() == 18)
+	local expectedCount = 6 * #MinionConfig.WaveComposition
+	untilTrue(function() return AI.GetCount() == expectedCount end, 1, "First wave incomplete")
+	local waveStart: number? = nil
 	local groups: { [string]: { [string]: number } } = {}
 	local starts: { [Model]: Vector3 } = {}
 	for model, npc in AI.GetAll() do
+		waveStart = waveStart or npc.spawnedAt
+		assert(npc.spawnedAt == waveStart, "formation does not share an AI clock")
 		local key = npc.teamId .. npc.lane
 		if not groups[key] then groups[key] = { Melee = 0, Ranged = 0 } end
 		groups[key][npc.kind] += 1; starts[model] = npc.root.Position
 	end
 	local compositions = true
-	for _, group in groups do if group.Melee ~= 2 or group.Ranged ~= 1 then compositions = false end end
-	check("two melee and one ranged per lane and side", compositions)
+	for _, group in groups do if group.Melee ~= 3 or group.Ranged ~= 1 then compositions = false end end
+	check("three melee and one ranged per lane and side", compositions)
 	local combatLanes: { [string]: boolean } = {}
 	local shotConnection = AI.Shot.Event:Connect(function(_: Vector3, _target: Vector3, _kind: string, _team: string, target: Model)
 		local lane = target:GetAttribute("Lane"); if typeof(lane) == "string" then combatLanes[lane] = true end
@@ -90,7 +94,7 @@ local ok, failure = xpcall(function()
 	task.wait(3)
 	local moving = 0
 	for model, position in starts do local npc = AI.GetAll()[model]; if npc and (npc.root.Position - position).Magnitude > 10 then moving += 1 end end
-	check("all minions move along routes", moving == 18)
+	check("all minions move along routes", moving == expectedCount)
 	untilTrue(function() return state.wave >= 2 end, 22, "Second wave missing")
 	check("second wave after twenty seconds", workspace:GetServerTimeNow() - state.startedAt >= 25)
 	untilTrue(function() return combatLanes.Top == true and combatLanes.Mid == true and combatLanes.Bottom == true end, 30, "Waves did not fight on all three lanes")
@@ -163,8 +167,15 @@ local ok, failure = xpcall(function()
 	untilTrue(function() return base.humanoid.Health < before end, 40, "Unopposed minion failed to reach base")
 	check("minion traverses full route and attacks base", true)
 	clearNPCs()
-	for _ = 1, 10 do Spawner.Wave(state.wave + 1) end
-	check("global NPC cap enforced", AI.GetCount() == MinionConfig.MaxActiveNPCs)
+	for _ = 1, 10 do
+		Spawner.Wave(state.wave + 1)
+		repeat
+			local beforeStep = AI.GetCount()
+			local more = Spawner.Step()
+			assert(AI.GetCount() - beforeStep <= 6, "spawn budget exceeded")
+		until not more
+	end
+	check("global NPC cap enforced", AI.GetCount() == MinionConfig.activeLimit(workspace:GetServerTimeNow() - state.startedAt))
 	local redCharacter = redPlayer.Character :: Model
 	local destroyed = 0
 	local destroyConnection = Bases.Destroyed.Event:Connect(function() destroyed += 1 end)

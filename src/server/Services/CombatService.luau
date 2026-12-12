@@ -51,10 +51,11 @@ local sessions: { [Player]: Session } = {}
 local eventRemote: RemoteEvent? = nil
 local started = false
 
-local function broadcastState(fighter: Fighters.Fighter)
-	local remote = eventRemote
-	if remote then
-		remote:FireAllClients({ kind = "State", snapshot = Fighters.Snapshot(fighter) })
+-- Only the owning client reconciles State. Other views read replicated attributes.
+local function sendOwnerState(fighter: Fighters.Fighter)
+	local remote, player = eventRemote, fighter.player
+	if remote and player and player.Parent == Players and player.Character == fighter.character then
+		remote:FireClient(player, { kind = "State", snapshot = Fighters.Snapshot(fighter) })
 	end
 end
 
@@ -479,7 +480,7 @@ function CombatService.Start()
 		CombatService.HandleRequest(player, ...)
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player) sessions[player] = nil end)
-	Fighters.Changed.Event:Connect(broadcastState)
+	Fighters.Changed.Event:Connect(sendOwnerState)
 	Fighters.Start()
 	RunService.Heartbeat:Connect(heartbeat)
 	started = true

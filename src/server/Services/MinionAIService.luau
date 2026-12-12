@@ -88,12 +88,12 @@ function AI.Remove(model: Model)
 	for _, connection in npc.connections do connection:Disconnect() end
 	Fighters.Remove(model); model:Destroy()
 end
-function AI.Register(model: Model, teamId: string, kind: string, lane: string, route: { Vector3 }, stats: Config.Stats)
+function AI.Register(model: Model, teamId: string, kind: string, lane: string, route: { Vector3 }, stats: Config.Stats, waveAt: number?)
 	if records[model] then return end
 	local match = Teams.GetState(); if match then model:SetAttribute("RoundId", match.roundId) end
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-	local now = workspace:GetServerTimeNow()
+	local now = waveAt or workspace:GetServerTimeNow()
 	serial += 1
 	local npc: Minion = { model = model, humanoid = humanoid, root = root, teamId = teamId, kind = kind, lane = lane,
 		stats = stats, route = route, waypoint = 1, target = nil, mode = "Spawning",
@@ -271,17 +271,19 @@ Damage.AttackAttempt.Event:Connect(function(attacker: Model, victim: Model)
 	end
 end)
 
+local function laneTower(npc: Minion): Model?
+	for teamId in MapConfig.Teams do
+		if teamId == npc.teamId then continue end
+		local tower = Structures.FrontTower(teamId, npc.lane)
+		if tower and Damage.CanDamage(npc.model, tower.model) then return tower.model end
+	end
+	return nil
+end
 local function structureTarget(npc: Minion): Model?
 	local origin=npc.root.Position
 	-- Once a wave reaches its lane defenses, the newly unlocked tower is its
 	-- objective even beyond local detection range. Never return to an old waypoint.
-	local ownTower: Model? = nil; local ownTier=math.huge
-	for model, tower in Structures.GetAll() do
-		if tower.kind=="Tower" and tower.lane==npc.lane and Structures.Alive(tower) and Damage.CanDamage(npc.model,model) then
-			local level=(model:GetAttribute("TowerTier") or 1) :: number
-			if level<ownTier then ownTower=model;ownTier=level end
-		end
-	end
+	local ownTower = laneTower(npc)
 	if ownTower then
 		local root=ownTower.PrimaryPart
 		if root and (npc.laneAssault or (root.Position-origin).Magnitude<=math.max(npc.stats.DetectionRange,Config.StructureDetectionRange)) then return ownTower end
@@ -296,14 +298,8 @@ local function structureTarget(npc: Minion): Model?
 	return selected
 end
 local function baseGoal(npc: Minion): Vector3?
-	local selected: Vector3? = nil; local nearest = math.huge
-	for model,tower in Structures.GetAll() do
-		if tower.kind=="Tower" and tower.lane==npc.lane and Structures.Alive(tower) and Damage.CanDamage(npc.model,model) then
-			local distance=(tower.root.Position-npc.root.Position).Magnitude
-			if distance<nearest then selected=tower.root.Position;nearest=distance end
-		end
-	end
-	if selected then return selected end
+	local tower = laneTower(npc)
+	if tower and tower.PrimaryPart then return tower.PrimaryPart.Position end
 	local coreGoal: Vector3? = nil; local coreDistance = math.huge
 	for _, base in Bases.GetAll() do
 		if Teams.IsActive(base.teamId) and base.teamId ~= npc.teamId and Structures.CanReceive(base.model) then
