@@ -1,8 +1,80 @@
 --!strict
 local Players=game:GetService("Players")
 local viewer=Players.LocalPlayer
-local profiles=require(game.ReplicatedStorage.Shared.Config.JungleConfig).Profiles
+local config=require(game.ReplicatedStorage.Shared.Config.JungleConfig)
+local profiles=config.Profiles
+local View=require(script.Parent.MobaHUDView)
+local Layout=require(script.Parent.HUDLayout)
 local skin=require(script.Parent.ForestCreatures)
+-- Keep all seven possible effects beside the inventory, below the spellbooks.
+local function forestStatus(panel:Frame)
+	local stack=View.frame(panel,"ForestStatus",UDim2.fromOffset(158,Layout.ConsoleHeight),UDim2.new(1,8,1,0))
+	stack.BackgroundTransparency=1
+	stack.AnchorPoint=Vector2.new(0,1)
+	local scale=Instance.new("UIScale")
+	scale.Parent=stack
+	local function fit()
+		local camera=workspace.CurrentCamera
+		if not camera or panel.AbsoluteSize.X<=0 then return end
+		local available=(camera.ViewportSize.X-panel.AbsoluteSize.X)/2
+		local unit=panel.AbsoluteSize.X/Layout.ConsoleWidth
+		scale.Scale=math.clamp((available/unit-14)/158,.1,math.max(1,.85/unit))
+	end
+	panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	panel:GetPropertyChangedSignal("AbsolutePosition"):Connect(fit)
+	fit()
+	local layout=Instance.new("UIListLayout")
+	layout.VerticalAlignment=Enum.VerticalAlignment.Bottom
+	layout.SortOrder=Enum.SortOrder.LayoutOrder
+	layout.Padding=UDim.new(0,3)
+	layout.Parent=stack
+	local function effect(order:number,name:string,title:string,color:Color3,duration:number)
+		local row=View.frame(stack,name,UDim2.new(1,0,0,20),UDim2.new())
+		row.Visible=false
+		row.LayoutOrder=order
+		row.BackgroundTransparency=.1
+		local label=View.label(row,"Title",UDim2.fromOffset(96,19),UDim2.fromOffset(7,0),14)
+		label.Text=title
+		label.TextXAlignment=Enum.TextXAlignment.Left
+		local timer=View.label(row,"Remaining",UDim2.fromOffset(48,19),UDim2.fromOffset(103,0),13)
+		timer.TextXAlignment=Enum.TextXAlignment.Right
+		timer.TextColor3=color
+		local bar=View.frame(row,"Time",UDim2.new(1,0,0,2),UDim2.new(0,0,1,-2))
+		bar.BackgroundColor3=color
+		return function(seconds:number)
+			row.Visible=seconds>0
+			if seconds<=0 or duration==0 then return end
+			timer.Text=math.ceil(seconds).." с"
+			bar.Size=UDim2.new(math.clamp(seconds/duration,0,1),0,0,2)
+		end
+	end
+	local green=Color3.fromRGB(119,220,155)
+	local blue=Color3.fromRGB(113,198,255)
+	local cover=effect(1,"Brush","В укрытии",green,0)
+	local spirit=effect(2,"Spirit","Дух",blue,config.SealDuration)
+	local vitality=effect(3,"Vitality","Жизнь",green,config.SealDuration)
+	local renewal=effect(4,"Renewal","Исцеление",green,config.TeamDuration)
+	local siege=effect(5,"Siege","Осада",Color3.fromRGB(255,153,111),config.TeamDuration)
+	local sky=effect(6,"Scroll1","Небо",View.Gold,config.ScrollDuration)
+	local earth=effect(7,"Scroll2","Земля",View.Gold,config.ScrollDuration)
+	stack.Visible=false
+	return function(me:Model?,team:string?,scenery:Instance,now:number)
+		local hp=if me then me:FindFirstChildOfClass("Humanoid") else nil
+		if not me or not team or not hp or hp.Health<=0 then stack.Visible=false;return end
+		local function scroll(name:string):number
+			local part=scenery:FindFirstChild(name)
+			return if part and part:GetAttribute("Owner")==team then (part:GetAttribute("Expires") or 0)-now else 0
+		end
+		cover(if me:GetAttribute("BrushHidden") then 1 else 0)
+		spirit((me:GetAttribute("SpiritUntil") or 0)-now)
+		vitality((me:GetAttribute("VitalityUntil") or 0)-now)
+		renewal((workspace:GetAttribute("Renewal"..team) or 0)-now)
+		siege((workspace:GetAttribute("Siege"..team) or 0)-now)
+		sky(scroll("Scroll1"))
+		earth(scroll("Scroll2"))
+		stack.Visible=true
+	end
+end
 local function label(part:BasePart,offset:number):TextLabel
 	local gui=Instance.new("BillboardGui")
 	gui.Name="ForestLabel";gui.Size=UDim2.fromOffset(220,25);gui.StudsOffsetWorldSpace=Vector3.yAxis*offset
@@ -47,15 +119,8 @@ local function start()
 	end
 	for _,obj in markers:GetChildren() do den(obj) end
 	markers.ChildAdded:Connect(den)
-	-- Compact timed status line. Collapse it completely away from objectives.
-	local gui=Instance.new("ScreenGui");gui.Name="ForestStatus";gui.ResetOnSpawn=false
-	gui.Parent=viewer:WaitForChild("PlayerGui")
-	local status=Instance.new("TextLabel");status.BackgroundColor3=Color3.fromRGB(15,27,30)
-	status.BackgroundTransparency=.18;status.TextColor3=Color3.fromRGB(246,216,149)
-	status.Font=Enum.Font.GothamMedium;status.TextSize=13;status.TextWrapped=true
-	status.AnchorPoint=Vector2.new(.5,0);status.Position=UDim2.new(.5,0,0,53)
-	status.Size=UDim2.new(.57,0,0,32);status.Visible=false;status.Parent=gui
-	local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(0,6);corner.Parent=status
+	local hud=viewer:WaitForChild("PlayerGui"):WaitForChild("AbilityHUD")
+	local updateStatus=forestStatus(hud:WaitForChild("Abilities") :: Frame)
 	local nextScan=0
 	local function scan(now:number,eye:Vector3)
 		for model in rigs do if not model.Parent then rigs[model]=nil end end
@@ -108,22 +173,8 @@ local function start()
 		for obj in faded do if obj.Parent then obj.LocalTransparencyModifier=0 end end
 		table.clear(faded)
 		local me=viewer.Character
-		if not me then status.Visible=false;return end
-		local buffs={}
-		if me:GetAttribute("BrushHidden") then table.insert(buffs,"В укрытии") end
-		local function remaining(expiry:number?,title:string)
-			if expiry and expiry>now then table.insert(buffs,title.." "..math.ceil(expiry-now).." с") end
-		end
-		remaining(me:GetAttribute("SpiritUntil"),"Дух")
-		remaining(me:GetAttribute("VitalityUntil"),"Жизнь")
-		remaining(workspace:GetAttribute("Renewal"..tostring(team)),"Исцеление")
-		remaining(workspace:GetAttribute("Siege"..tostring(team)),"Осада")
-		for obj in labels do
-			if obj:GetAttribute("Owner")==team and team~=nil then
-				remaining(obj:GetAttribute("Expires"),if obj.Name=="Scroll1" then "Небо" else "Земля")
-			end
-		end
-		status.Text=table.concat(buffs,"   ·   ");status.Visible=#buffs>0
+		updateStatus(me,team,scenery,now)
+		if not me then return end
 		local pos=me:GetPivot().Position
 		local toEye=eye-pos
 		for model,trunk in trees do

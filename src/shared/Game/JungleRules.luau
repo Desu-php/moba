@@ -21,18 +21,20 @@ function Rules.step(camp: Camp, now: number, running: boolean, homeDistance: num
 	else camp.mode = "Idle" end
 	return camp.mode
 end
--- Apply the ordinary camp adjustment once, before rounding juveniles and timed growth.
-local healthPercent, damagePercent = 140, 170
+-- Small packs punish trading hits with the whole group. The single seal
+-- guardians already have a larger health pool and hit harder individually.
+local healthPercent = {180, 150, 150}
+local damagePercent = {250, 200, 190}
 -- Even the smallest pack member should survive the opening unarmed hit.
 local juvenileHealth = .32
 function Rules.attackPower(tier: number, base: number): number
-	return if tier >= 4 then base else base * damagePercent / 100
+	return if tier >= 4 then base else base * damagePercent[tier] / 100
 end
 
 function Rules.memberStats(tier: number, hp: number, damage: number, slot: number, elapsed: number): (number, number)
 	if tier >= 4 then return hp, damage end
 	local step = math.clamp(math.floor(elapsed / 180), 0, 8)
-	local health = hp * healthPercent / 100 * (if slot > 1 then juvenileHealth else 1) * (1 + .32 * step)
+	local health = hp * healthPercent[tier] / 100 * (if slot > 1 then juvenileHealth else 1) * (1 + .32 * step)
 	local power = Rules.attackPower(tier, damage) * (if slot > 1 then .43 else 1) * (1 + .16 * step)
 	return math.round(health), math.round(power)
 end

@@ -126,7 +126,8 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
  if kind=="Attack" and target:GetAttribute("EntityKind")=="Tower" and attacker:GetAttribute("EntityKind")=="Minion"
     and (workspace:GetAttribute("Siege"..tostring(Teams.GetId(attacker))) or 0)>now then amount*=1.25 end
  if kind=="Attack" and attacker:GetAttribute("EntityKind")=="Hero" then
-  if Teams.IsNeutral(target) then amount*=1.25 end
+  -- Only boss objectives retain the hero attack bonus.
+  if Teams.IsNeutral(target) and (target:GetAttribute("CampTier") or 0)>=4 then amount*=1.25 end
   if (attacker:GetAttribute("VitalityUntil") or 0)>now and not target:GetAttribute("IsStructure") and target:GetAttribute("EntityKind")~="Tower" and target:GetAttribute("EntityKind")~="Base" then amount+=6 end
  end
  local spark = kind == "Attack" and Equipment.empowered(attacker, target, now)

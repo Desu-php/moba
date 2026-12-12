@@ -21,7 +21,7 @@ local function kill(i)
  task.wait(.3)
 end
 assert(#workspace.JungleCamps:GetChildren()==32)
-local opening={{115,14,37,6},{160,17,51,7},{343,32},{371,36},{154,17,49,7},{112,14,36,6}}
+local opening={{148,20,47,9},{171,20,55,9},{368,36},{398,40},{165,20,53,9},{144,20,46,9}}
 for i=1,12 do
  local expected=opening[(i-1)%6+1]
  for slot,member in camps[i].members do
@@ -56,7 +56,7 @@ end
 task.wait(.3)
 hits:Disconnect()
 print("[ForestQA] first camp",swings,incoming,os.clock()-start)
-assert(not camps[1].model and swings>=8 and incoming>0,"unarmed clear and retaliation")
+assert(not camps[1].model and swings>=10 and incoming>=100,"unarmed clear and retaliation")
 for i=2,6 do kill(i) end
 local profile=require(S.HeroProgressionService).Get(p)
 local xp=profile.CurrentXP
