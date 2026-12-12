@@ -5,6 +5,7 @@ local Targets = require(script.Parent.AbilityTargetService)
 local Shared=game.ReplicatedStorage.Shared
 local Run=game:GetService("RunService")
 local Policy=require(Shared.Abilities.CloneAutonomyPolicy)
+local StatueContact=require(Shared.Abilities.NagatoDefinitions).StatueContact
 local SummoningCast=require(script.Parent.SummoningCast)
 local Navigation=require(script.Parent.CloneNavigation)
 local Teams=require(script.Parent.TeamService)
@@ -204,6 +205,8 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 		local target:Model?=nil
 		local ally:Model?=nil
 		local nextScan,nextAttack,nextBomb=0,0,0
+		local strikeTarget:Model?=nil
+		local strikeDue=0
 		local profile = { acquire = if stationary then 37.5 else Policy.AcquireRadius, pursue = if stationary then 37.5 else Policy.PursueRadius, siege = if attack > 0 and not stationary then math.huge else nil }
 		if kind=="RinneHound" and not small then
 			hp.Died:Once(function()
@@ -218,9 +221,15 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			local dt=math.min(Run.Heartbeat:Wait(),.1)
 			local now=clock()
 			if not live(c,pet) or now>=expires then break end
-			if model:HasTag("CombatStunned") then continue end
+			if model:HasTag("CombatStunned") then
+				if strikeTarget then
+					strikeTarget=nil
+					model:SetAttribute("NagatoStrikeAt",nil)
+				end
+				continue
+			end
 			if kind=="RinnePanda" then continue end
-			if now>=nextScan then
+			if now>=nextScan and not strikeTarget then
 				nextScan=now+Policy.ScanInterval
 				target = Targeting.choose(model,root.Position,target,profile)
 				ally=nil
@@ -238,7 +247,11 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 				end
 				model:SetAttribute("SummonTarget",if target then target.Name else "")
 			end
-			local chosen=target
+			-- Lock the victim during the wind-up. Recheck life, range and line of
+			-- sight at contact, and never transfer the swing to a new victim.
+			local contact=strikeTarget~=nil and now>=strikeDue
+			local chosen=strikeTarget or target
+			if contact then strikeTarget=nil end
 			if chosen and (not chosen.Parent or not Damage.CanDamage(model,chosen)) then target=nil;chosen=nil end
 			if chameleon and hp.Health<hp.MaxHealth and not pet.used.Hide then
 				pet.used.Hide=true
@@ -297,11 +310,19 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 				local direction=(part.Position-root.Position)*Vector3.new(1,0,1)
 				if direction.Magnitude>.1 then root.CFrame=CFrame.lookAt(root.Position,root.Position+direction) end
 			end
-			if attack>0 and distance<=reach+(if tower then math.min(part.Size.X,part.Size.Z)*.5 else 0) and now>=nextAttack and visible then
-				nextAttack=now+(if kind=="RinneStatue" then 2 else 1)/KunaiSlow.multiplier(model,now)
-				model:SetAttribute("NagatoStrikeAt",now)
+			if attack>0 and distance<=stop and (contact or now>=nextAttack) and visible then
+				if not contact then
+					nextAttack=now+(if kind=="RinneStatue" then 2 else 1)/KunaiSlow.multiplier(model,now)
+					model:SetAttribute("NagatoStrikeAt",now)
+					if kind=="RinneStatue" then
+						strikeTarget=chosen
+						strikeDue=now+StatueContact
+						model:SetAttribute("StatueReach",((part.Position-root.Position)*Vector3.new(1,0,1)).Magnitude)
+						continue
+					end
+				end
 				local victim=chosen:FindFirstChildOfClass("Humanoid")
-				if victim then Damage.Apply(model,victim,attack,"Attack") end
+				if not victim or Damage.ApplyAttack(model,victim,attack)<=0 then continue end
 				if kind=="RinneStatue" then
 					c.nearby(part.Position,200/16,function(other:Model,h:Humanoid,otherRoot:BasePart)
 						if other==chosen or not c.enemy(source,other) then return end

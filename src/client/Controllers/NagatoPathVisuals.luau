@@ -474,12 +474,17 @@ local function dragon(group:Folder,m:any)
 	local origin:CFrame=if m.victim then (m.victim :: Model):GetPivot() else CFrame.new(point)
 	local facing=(point-origin.Position)*Vector3.new(1,0,1)
 	if facing.Magnitude>.05 then origin=CFrame.lookAt(origin.Position,origin.Position+facing) end
-	local rig=if m.victim then m.victim:FindFirstChild("NagatoCreature") else nil
-	local headNode=if rig then rig:FindFirstChild("GedoHead") else nil
-	local start=origin*Vector3.new(0,11.36,-5.09)
-	if rig and rig:IsA("Model") and headNode and headNode:IsA("BasePart") then
-		start=headNode.CFrame*(Vector3.new(0,.74,-1.93)*rig:GetScale())
+	-- The first cast can arrive while the statue is still baking. Keep the
+	-- attached end on the animated mouth until the tail leaves it.
+	local start=origin*Vector3.new(0,10.38,-6.30)
+	local function followMouth()
+		local rig=if m.victim then m.victim:FindFirstChild("NagatoCreature") else nil
+		local headNode=if rig then rig:FindFirstChild("GedoHead") else nil
+		if rig and rig:IsA("Model") and headNode and headNode:IsA("BasePart") then
+			start=headNode.CFrame*(Vector3.new(0,.74,-1.93)*rig:GetScale())
+		end
 	end
+	followMouth()
 	local frame=rigPart(group,"SpiritSpine",lilac,Enum.PartType.Block);frame.Transparency=1;frame.Size=Vector3.one*.1;frame.Position=start
 	local rails:{Attachment}={}
 	for i=1,4 do local pin=Instance.new("Attachment");pin.Parent=frame;rails[i]=pin end
@@ -514,8 +519,9 @@ local function dragon(group:Folder,m:any)
 		progress=advance
 		local pos=if m.victim then m.victim:GetAttribute("NagatoDragonPosition") else nil
 		if typeof(pos)=="Vector3" then offset=offset:Lerp(pos-origin.Position:Lerp(point,advance),.35) end
-		local head=path(advance);local tangent=path(advance+.012)-path(advance-.012)
 		local tail=math.min(advance,math.max(0,advance-.72)+math.max(0,t-.83)*3.4)
+		if tail==0 then followMouth() end
+		local head=path(advance);local tangent=path(advance+.012)-path(advance-.012)
 		if skin then skin(tail,advance,t) end
 		local function spine(k:number):Vector3 return path(tail+(advance-tail)*k) end
 		for i,p in body do
@@ -535,6 +541,7 @@ local function dragon(group:Folder,m:any)
 		local cf=if tangent.Magnitude>.005 then CFrame.lookAt(head,head+tangent) else CFrame.new(head)
 		for part,offset in headParts do part.CFrame=cf*offset;part.Transparency=.20+.80*t^8 end
 		local width=(1-t^8)*1.11
+		frame.Position=start
 		rails[1].Position=head-start+cf.RightVector*width;rails[2].Position=head-start-cf.RightVector*width
 		rails[3].Position=head-start+cf.RightVector*width*.42;rails[4].Position=head-start-cf.RightVector*width*.42
 	end)

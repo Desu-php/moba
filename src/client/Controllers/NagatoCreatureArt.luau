@@ -8,7 +8,7 @@ local feather,wing,cream=rgb(125,135,145),rgb(62,70,85),rgb(189,189,171)
 local gold,ochre=rgb(228,183,72),rgb(132,89,42)
 local fur,dark,mane=rgb(148,105,80),rgb(77,56,54),rgb(103,72,59)
 local moss,belly,wrap=rgb(123,141,95),rgb(178,179,129),rgb(195,185,153)
-local bark,barkDark,grain=rgb(156,119,97),rgb(91,67,60),rgb(188,148,119)
+local bark,barkDark,grain=rgb(148,108,85),rgb(77,54,50),rgb(186,144,106)
 type Surface=S.Surface
 type Bone=(string,string,Vector3)->Surface
 local Art={}
@@ -221,73 +221,166 @@ local function chameleon(bone:Bone)
 	for _,d in {-1,1} do spike(snake,v(0,-.24,-1.70),v(d*.09,-.25,-1.83),v(d*.17,-.22,-1.98),.045,rgb(151,77,92)) end
 	for _,d in {-1,1} do eye(snake,d*.55,.17,-.71,.32,-d,.64) end
 end
+-- The grooves run along the limb, following its taper even around a bend.
+-- Native solids retain the coarse contour without one part per groove.
+local function timber(s:Surface,rows:{S.Section},color:Color3,depth:number?)
+	local sides=32
+	local first,face=#s.points+1,#s.faces+1
+	tube(s,rows,color,sides)
+	local rings=(#s.points-first+1)/sides
+	for i=0,rings-1 do
+		local start=first+i*sides
+		local center=(s.points[start]+s.points[start+sides/2])*.5
+		for j=0,sides-1 do
+			local k=start+j
+			local split=j%4==0
+			local w=math.sin(j*3.42+i*.14)
+			local ripple=math.sin(j*1.7+i*.53)
+			local scale=1+(depth or .095)*((if split then -.79 else .12)+w*.29+ripple*.18)
+			local radial=s.points[k]-center
+			local tangent=(s.points[start+(j+1)%sides]-center)-radial
+			s.points[k]=center+radial*scale+tangent*(.22*ripple)
+			if i==rings-1 then continue end
+			local index=face+2*(i*sides+j)
+			local shade=if split then color:Lerp(barkDark,.44+.12*ripple) elseif j%4==2 then color:Lerp(grain,.23+.10*w) else color
+			s.colors[index]=shade
+			s.colors[index+1]=shade
+		end
+	end
+end
+
+local function statueFace(bone:Bone)
+	local head=bone("GedoHead","GedoChest",v(0,6.14,-1.82))
+	local jaw=bone("GedoJaw","GedoHead",v(0,1.04,-.49))
+	-- Long cranium, a sunken throat and a separate lower dental arch.
+	timber(head,{{0,.28,.19,1.18,1.02},{0,1.32,.18,1.82,1.57},{0,2.48,.22,1.95,1.65},
+		{0,3.26,.32,1.67,1.43},{0,3.73,.47,1.12,1.05},{0,3.92,.55,.48,.52}},bark,.065)
+	local throat=rgb(40,22,30)
+	oval(head,0,.82,-1.17,3.14,2.20,1.40,throat)
+	oval(jaw,0,-.82,-.88,2.72,.94,1.38,throat)
+	oval(jaw,0,-.82,-1.15,1.92,.57,1.17,rgb(112,56,60))
+	timber(jaw,{{-1.49,.31,0,.36},{-1.41,-.73,-.70,.34},{-.95,-1.17,-1.27,.37},
+		{0,-1.26,-1.54,.41},{.95,-1.17,-1.27,.37},{1.41,-.73,-.70,.34},{1.49,.31,0,.36}},bark)
+	for _,d in {-1,1} do
+		timber(head,{{d*1.63,2.13,-.62,.52},{d*1.51,1.46,-1.18,.45},{d*1.42,.28,-.73,.25}},bark)
+		tube(head,{{d*1.56,1.22,-1.21,.19},{d*1.03,1.56,-1.69,.22},{0,1.64,-1.93,.23}},barkDark,10)
+		tube(head,{{d*1.70,1.98,-.81,.19},{d*1.55,1.65,-1.42,.22},{d*.73,1.63,-1.90,.11}},bark,10)
+		tube(jaw,{{d*1.48,.12,-.04,.19},{d*1.29,-.84,-1.04,.24},{d*.64,-1.25,-1.58,.11}},grain,9)
+		tube(head,{{d*.14,2.19,-1.64,.21},{d*.25,1.84,-1.99,.28},{d*.54,1.67,-2.01,.15}},grain,9)
+		oval(head,d*.32,1.73,-2.21,.32,.15,.085,ink,d*.24)
+		for i=0,2 do
+			tube(head,{{d*1.80,1.88-.20*i,-.83,.062},{d*1.62,1.52-.23*i,-1.48,.079},
+				{d*1.36,1.36-.32*i,-1.45,.025}},barkDark,6)
+		end
+		for i=0,3 do
+			local x=d*(.18+.35*i)
+			local rise=i*i*.032
+			local fang=if i==2 then .24 else 0
+			-- Flat incisors and longer canines, seated in the gum in both poses.
+			tube(head,{{x,1.58-rise*.6,-1.995+rise,.185,.145},{x,1.31-rise*.42,-2.04+rise,.168,.131},
+				{x*.98,1.12-rise*.43-fang,-2.03+rise,.113-fang*.32,.075}},ivory,8)
+			tube(jaw,{{x,-1.12+rise,-1.64+rise,.17,.13},{x,-.86+rise,-1.67+rise,.147,.12},
+				{x*.96,-.68+rise+fang*.5,-1.63+rise,.094,.07}},ivory,8)
+		end
+	end
+	-- Continuous overlapping folds. The uneven hems wrap under the temples.
+	for row=0,3 do
+		local cloth=if row%2==0 then rgb(197,181,147) else rgb(173,154,126)
+		local y=1.99+row*.345
+		local radius=2.12-.047*row
+		local n=#head.points
+		tube(head,{{0,y-.23,.04,radius-.10,1.84},{0,y-.12,.04,radius,1.96},
+			{0,y+.16,.04,radius-.04,1.92},{0,y+.22,.04,radius-.12,1.82}},cloth,40)
+		for i=n+1,#head.points do
+			local p=head.points[i]
+			local a=math.atan2(p.X,-p.Z)
+			local crease=math.sin(a*7+row)*.016
+			head.points[i]=p+v(p.X*crease,.17*math.sin(a+row*.86)+.058*math.sin(3*a-row*.59),p.Z*crease)
+		end
+		-- A single tapered band per fold on devices using native geometry.
+		local band=head.native[#head.native]
+		band.centers={v(0,y-.19,.04),v(0,y+.19,.04)}
+		band.widths={Vector2.new(radius,1.96),Vector2.new(radius-.05,1.90)}
+	end
+	tube(head,{{-1.78,2.69,-.99,.095},{-2.09,1.71,-.64,.096},{-2.08,.46,-.86,.091}},barkDark)
+	bar(head,v(-2.46,.46,-.91),v(-1.77,.46,-.82),.20,wrap)
+end
+
+local function statueArm(bone:Bone,d:number)
+	local arm=bone("GedoArm"..d,"GedoChest",v(d*2.63,5.63,-.27))
+	local fore=bone("GedoElbow"..d,"GedoArm"..d,v(0,-4.56,0))
+	local hand=bone("GedoHand"..d,"GedoElbow"..d,v(0,-4.94,0))
+	timber(arm,{{0,.98,0,.57,.61},{0,.49,0,1.24,1.18},{0,-.68,0,1.31,1.22},
+		{0,-2.34,0,.94,.98},{0,-3.81,0,.60,.66},{0,-4.62,0,.68,.67}},bark)
+	timber(fore,{{0,.34,0,.66,.66},{0,-.85,0,1.02,1.01},{0,-2.23,0,.91,.83},
+		{0,-3.71,0,.59,.57},{0,-4.99,0,.54,.53}},bark)
+	oval(fore,0,0,.04,1.49,1.52,1.49,bark)
+	tube(arm,{{d*.76,.31,-.72,.19},{d*.92,-1.09,-.80,.23},{d*.61,-2.33,-.71,.15},
+		{d*.28,-3.87,-.51,.069}},grain,8)
+	tube(fore,{{d*.48,-.32,-.44,.16},{d*.63,-1.15,-.78,.19},{d*.31,-2.67,-.69,.105},
+		{d*.24,-3.43,-.53,.06}},grain,8)
+	-- These fine ridges are part of the mesh only.
+	table.remove(arm.native)
+	table.remove(fore.native)
+	for j=0,1 do
+		local y=-3.34-j*.59
+		tube(fore,{{0,y,0,.86-j*.09},{0,y-.49,0,.80-j*.09}},barkDark,16)
+		tube(fore,{{0,y-.05,0,.88-j*.09},{0,y-.15,0,.87-j*.09}},grain,16)
+	end
+	oval(hand,0,-.12,-.57,2.13,1.13,2.29,bark)
+	for j=0,3 do
+		local x=d*(j-1.5)*.47
+		local tip=-2.94+math.abs(j-1.28)*.32
+		tube(hand,{{x*.53,.31,-.26,.077},{x,.31,-.96,.105},{x*1.17,-.09,-1.90,.062}},grain,7)
+		tube(hand,{{x,-.13,-1.11,.27},{x*1.17,-.27,-1.88,.23},
+			{x*1.36,-.77,tip+.33,.19},{x*1.41,-.90,tip,.115}},bark,9)
+		tube(hand,{{x*1.31,-.61,tip+.37,.124},{x*1.42,-.88,tip-.08,.054}},grain,7)
+	end
+	tube(hand,{{-d*.62,-.1,-.44,.36},{-d*1.22,-.48,-.83,.29},{-d*1.35,-.86,-1.48,.156}},bark)
+end
+
 local function statue(bone:Bone)
-	local s=bone("Body","Root",v(0,0,0))
-	tube(s,{{0,-5.13,.22,.70,1.01},{0,-3.81,.78,2.08,1.50},{0,-1.67,.41,2.11,1.46},{0,.66,.32,2.71,1.75},{0,2.64,-.13,3.21,1.91},{0,3.67,-.68,1.72,1.42}},bark,16)
+	local base=bone("Body","Root",Vector3.zero)
+	local chest=bone("GedoChest","Body",v(0,-3.4,0))
+	timber(base,{{0,-6.72,1.15,1.41,1.21},{0,-5.11,.86,2.04,1.57},{0,-3.7,.32,1.86,1.27},{0,-2.68,.18,1.53,1.04}},barkDark)
+	timber(chest,{{0,-.71,.23,1.59,1.08},{0,1.72,.49,1.77,1.22},{0,3.38,.45,2.36,1.58},
+		{0,5.06,.04,3.13,1.86},{0,5.84,-.13,3.32,1.79},{0,6.67,-.46,2.16,1.52},{0,7.33,-.68,1.49,1.24}},bark)
+	-- Anchor the ribs in one tapered breastbone, including in the low detail rig.
+	tube(chest,{{0,5.63,-1.75,.39,.23},{0,4.76,-1.80,.27,.24},{0,3.55,-1.43,.21,.23},
+		{0,2.47,-1.04,.19,.19},{0,1.76,-.82,.062,.12}},bark,12)
+	local branches={{.77,6.16,1.84,11.58,3.20},{1.55,5.52,3.87,10.61,3.84},{1.99,4.63,5.99,8.87,4.26},
+		{1.76,3.49,6.58,6.37,4.83},{1.53,2.17,5.82,3.63,5.18}}
 	for _,d in {-1,1} do
-		for j=0,3 do
-			local x=d*(.38+.39*j)
-			tube(s,{{x,2.88,-1.52,.12},{x*1.18,2.46,-1.90,.16},{x*1.32,2.13,-1.79,.072}},barkDark,7)
+		-- Separate thigh and shin so the loft never folds through itself at the knee.
+		timber(base,{{d*.93,-3.34,.49,1.18},{d*1.55,-4.34,-.69,1.37},
+			{d*1.98,-5.38,-1.52,1.17},{d*2.03,-5.85,-1.73,.87}},bark)
+		timber(base,{{d*2.03,-5.86,-1.71,.91},{d*1.98,-5.94,-.41,.94,.85},
+			{d*1.88,-5.98,1.38,.85,.81},{d*1.41,-6.27,3.13,.56}},bark)
+		oval(base,d*2,-5.72,-1.68,2.15,2.27,2.19,bark)
+		tube(base,{{d*2.68,-4.79,-1.81,.21},{d*2.34,-5.28,-2.59,.24},
+			{d*1.91,-5.96,-2.66,.13},{d*1.73,-6.43,-2.36,.048}},grain,9)
+		tube(chest,{{d*.13,5.21,-1.82,.22},{d*1.07,5.54,-1.86,.28},
+			{d*2.16,5.91,-1.41,.35},{d*2.84,5.96,-.79,.23}},bark,12)
+		for i=0,4 do
+			local y=5.53-i*.61
+			local z=-1.88+.21*i
+			local x=2.83-.19*i
+			tube(chest,{{d*.075,y-.69,z+.046,.115},{d*x*.43,y-.54,z+.14,.19},
+				{d*x*.81,y-.15,z+.69,.25},{d*x,y+.11,z+1.52,.13}},grain:Lerp(bark,.31),10)
 		end
-		for j=0,5 do tube(s,{{d*.17,1.85-j*.55,-1.52,.12},{d*1.14,2.04-j*.58,-1.59,.21},{d*2.26,2.35-j*.55,-.77,.14}},grain) end
-		for j=0,4 do
-			local y=2.81-j*1.01;local x=d*(1.12+(j%2)*.75)
-			local tip=v(x*(2.17+j*.10),y+4.10+(j%2)*.91,4.53+j*.30)
-			spike(s,v(x,y,1.02),v(x*1.68,y+2.39,2.73),tip,.76,bark)
-			spike(s,v(x*1.68,y+2.39,2.73),v(x*1.91,y+2.94,3.15),v(x*2.45,y+3.28,3.35),.30,barkDark)
+		for j=0,2 do
+			tube(chest,{{d*(.29+j*.43),.01,-.76+j*.16,.16},{d*(.54+j*.36),1.84,-.89+j*.17,.18},
+				{d*(.74+j*.46),3.05,-1.18+j*.21,.09}},if j==1 then barkDark else grain)
 		end
-		for j=0,3 do
-			tube(s,{{d*(.22+j*.32),-3.78,.11-j*.32,.12},{d*(.41+j*.39),-2.31,-1.32,.14},{d*(.62+j*.42),-.82,-1.55,.095}},if j%2==0 then barkDark else grain)
+		for j,b in branches do
+			local x,y,z=d*b[3],b[4]+d*.19*math.sin(j*2),b[5]
+			local u,w=d*(b[1]*.47+b[3]*.53),b[2]*.44+y*.56
+			timber(chest,{{d*b[1],b[2],.81,.83},{u,w,z*.69,.63},{x*.91,y-.54,z-.39,.28},{x,y,z,.024}},bark,.15)
+			spike(chest,v(u,w,z*.69),v(u+d*.72,w+.64,z*.65),v(u+d*1.05,w+1.49,z*.59),.33,barkDark)
 		end
-		local arm=bone("GedoArm"..d,"Body",v(d*2.39,2.29,-.16))
-		tube(arm,{{0,0,0,1.25},{d*1.21,-.86,-.49,1.15},{d*1.78,-2.87,-.37,.66},{d*2.02,-4.42,-1.67,.88},{d*2.22,-6.71,-2.63,.54}},bark,12)
-		for k=0,1 do
-			local y=-5.77-.50*k
-			tube(arm,{{d*2.16,y,-2.28-k*.20,.79},{d*2.18,y-.22,-2.38-k*.20,.80}},barkDark,12)
-		end
-		oval(arm,d*2.26,-6.88,-2.94,1.56,1.05,2.03,bark)
-		tube(arm,{{d*1.69,-6.79,-2.79,.31},{d*1.24,-7.04,-3.05,.24},{d*1.19,-7.32,-3.47,.14}},bark,8)
-		for j=0,3 do local x=d*(1.74+j*.32)
-			tube(arm,{{x,-6.85,-3.49,.20},{x+d*.15,-7.48,-3.91,.17},{x+d*.23,-7.75,-4.39+j*.13,.08}},grain)
-		end
-		tube(s,{{d*.98,-3.01,.59,1.20},{d*1.74,-4.62,-.87,1.19},{d*1.76,-5.74,1.31,.83},{d*1.46,-6.44,1.78,.49}},bark)
+		statueArm(bone,d)
 	end
-	local head=bone("GedoHead","Body",v(0,3.17,-1.08))
-	local jaw=bone("GedoJaw","GedoHead",v(0,.9,-.52))
-	tube(head,{{0,1.08,1.63,.94,1.01},{0,1.78,.63,2.01,2.12},{0,1.73,-.54,2.10,1.91},{0,1.56,-1.33,1.71,1.63}},bark,16)
-	oval(head,0,.98,-1.49,3.30,2.75,.69,barkDark)
-	oval(head,0,.74,-1.81,2.84,2.42,.17,ink)
-	oval(jaw,0,-.66,-1.36,1.76,.48,.15,Color3.fromRGB(87,56,61))
-	tube(jaw,{{-1.46,.23,-.14,.30},{-1.32,-.54,-.96,.27},{-.86,-.96,-1.38,.25},{0,-1.03,-1.46,.24},{.86,-.96,-1.38,.25},{1.32,-.54,-.96,.27},{1.46,.23,-.14,.30}},bark,10)
-	for _,d in {-1,1} do bar(head,v(d*.70,3.27,-1.34),v(d*1.96,2.59,-1.30),.18,barkDark) end
-	for j=-3,3 do local x=j*.37
-		spike(head,v(x,1.59,-1.99),v(x,1.32,-2.03),v(x,.99+math.abs(j)*.055,-2),.16,ivory)
-		spike(jaw,v(x,-1+math.abs(j)*.045,-1.44),v(x,-.82,-1.52),v(x,-.52,-1.49),.13,ivory)
-	end
-	-- The statue summoned against Hanzo wears a creased wrap across its entire brow.
-	for row=0,4 do
-		local top=row==4
-		local cloth=if row%2==0 then rgb(151,132,111) else rgb(120,102,87)
-		local course={}
-		for j=0,24 do
-			local a=j*math.pi/12
-			local yy=1.98+row*.26+.16*math.sin(a+.7)+.055*math.sin(3*a+row*.54)
-			table.insert(course,{2.09*math.sin(a),yy,-.13-1.76*math.cos(a),if top then .17 else .20,.20})
-		end
-		tube(head,course,cloth,8)
-	end
-	for _,d in {-1,1} do
-		tube(head,{{d*.32,1.81,-1.91,.13},{d*.45,1.67,-2.00,.20},{d*.69,1.61,-1.94,.16}},grain,8)
-		for j=0,3 do
-			local x=d*(.31+j*.40)
-			tube(head,{{x,3.01,-1.55+j*.12,.064},{x*.92,3.43,-1.40+j*.11,.095},{x*.74,3.65,-1.07+j*.09,.035}},barkDark,7)
-		end
-	end
-	for _,d in {-1,1} do
-		for j=0,3 do tube(head,{{d*.96,2.03-j*.34,-1.57,.085},{d*1.61,1.77-j*.44,-1.44,.11},{d*1.83,1.33-j*.49,-.92,.07}},grain) end
-	end
-	tube(head,{{-1.56,2.48,-.91,.10},{-2.08,1.42,-.91,.10},{-2.09,.62,-1.07,.10}},dark)
-	bar(head,v(-2.38,.61,-1.19),v(-1.79,.58,-1),.23,wrap)
+	statueFace(bone)
 end
 function Art.draw(kind:string,bone:Bone)
 	if kind=="RinneBird" or kind=="WarBird" then bird(bone,kind=="WarBird")

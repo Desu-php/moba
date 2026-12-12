@@ -2,6 +2,7 @@
 local Run=game:GetService("RunService")
 local S=require(script.Parent.NagatoSculpt)
 local Art=require(script.Parent.NagatoCreatureArt)
+local StatueContact=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions).StatueContact
 local View={}
 type Bone={name:string,parent:string,at:Vector3,surface:S.Surface}
 local templates:{[string]:Model}={}
@@ -12,7 +13,7 @@ local function pivot(name:string,cf:CFrame):Part
 end
 -- Budget devices draw a separate solid for each tube section. Retain the
 -- silhouette and the eyes but collapse fine ridges and rows of tiny teeth.
-local function simplifyNative(surface:S.Surface)
+local function simplifyNative(surface:S.Surface,statue:boolean)
 	local coarse={}
 	for _,shape in surface.native do
 		if shape.kind=="Tube" then
@@ -20,7 +21,13 @@ local function simplifyNative(surface:S.Surface)
 			local radius=math.max(widths[1].X,widths[1].Y)
 			local count=#widths
 			if radius<.10 and count>=3 then continue end
-			if count==3 and radius<.39 then
+			if statue and count==2 and radius<.13 then continue end
+			if statue and count==4 and radius<.9 then
+				-- Keep the bend in fingers, ribs and branches.
+				local bend=if radius<.4 then 2 else 3
+				shape.centers={shape.centers[1],shape.centers[bend],shape.centers[4]}
+				shape.widths={widths[1],widths[bend],widths[4]}
+			elseif count==3 and radius<.39 then
 				shape.centers={shape.centers[1],shape.centers[3]}
 				shape.widths={widths[1],widths[3]}
 			elseif count>=20 then
@@ -51,11 +58,15 @@ local function template(key:string):Model
 		local node=pivot(b.name,mount.CFrame*offset);node.Parent=visual;nodes[b.name]=node
 		local joint=Instance.new("Motor6D");joint.Name=b.name;joint.Part0=mount;joint.Part1=node;joint.C0=offset;joint.Parent=node
 		local parts=Instance.new("Folder");parts.Name="Surface";parts.Parent=node
-		simplifyNative(b.surface)
+		simplifyNative(b.surface,key=="RinneStatue")
 		S.bake(b.surface,parts)
 		for _,part in parts:GetChildren() do if part:IsA("BasePart") then
 			part.Material=Enum.Material.Plastic
 			local cf=part.CFrame;part.Anchored=false;part.Massless=true;part.CFrame=node.CFrame*cf
+			if key=="RinneStatue" and part:IsA("Part") then
+				part.TopSurface=Enum.SurfaceType.Smooth
+				part.BottomSurface=Enum.SurfaceType.Smooth
+			end
 			local weld=Instance.new("Weld");weld.Part0=node;weld.Part1=part;weld.C0=cf;weld.Parent=part
 		end end
 	end
@@ -84,18 +95,82 @@ local function smooth(t:number):number
 	return t*t*(3-2*t)
 end
 
-function View.pose(key:string,joints:{Motor6D},t:number,speed:number,age:number,cast:number,mouthLeft:number)
+-- Solve a two-link limb in body space. Both arm segments point down in bind
+-- pose. A pole behind the shoulder keeps the elbows out of the rib cage.
+local function limb(direction:Vector3):CFrame
+	local up=-direction.Unit
+	local back=Vector3.xAxis:Cross(up).Unit
+	return CFrame.fromMatrix(Vector3.zero,up:Cross(back),up,back)
+end
+
+local function armPose(chest:CFrame,d:number,lift:number,hit:number,release:number,reach:number)
+	local shoulder=chest*Vector3.new(d*2.63,5.63,-.27)
+	local depth=math.clamp(reach-1.72,3.45,5.78)
+	local wrist=Vector3.new(d*(4.35-2.59*hit+.40*lift),-5.848+3.89*lift+1.06*release,
+		-3.27-(depth-3.27)*hit-.84*lift)
+	local line=wrist-shoulder
+	local aim=line.Unit
+	local pole=Vector3.new(d*.54,0,1)
+	local bend=(pole-aim*aim:Dot(pole)).Unit
+	local a,b=4.56,4.94
+	local distance=math.min(line.Magnitude,a+b-.001)
+	local along=(a*a-b*b+distance*distance)/(2*distance)
+	local elbow=aim*along+bend*math.sqrt(math.max(0,a*a-along*along))
+	local upper=limb(elbow)
+	local lower=limb(aim*distance-elbow)
+	local palm=CFrame.Angles(-.42*lift-.21*release,d*(.075+.046*hit),-d*(.19*lift+.08*release))
+	return chest.Rotation:ToObjectSpace(upper),upper:ToObjectSpace(lower),lower:ToObjectSpace(palm)
+end
+
+local function statuePose(joints:{Motor6D},t:number,age:number,cast:number,profile:Profile,range:number?)
+	local size=profile.scale
+	local breath=sin(t*.48)
+	local roar=smooth(cast/.13)*smooth((1.92-cast)/.52)
+	local reach=(range or 12)/size
+	-- Wrists plant at contact. The chest follows through above them. Lift
+	-- the fingers clear before spreading the hands on the way back.
+	local wind=age/StatueContact
+	local after=age-StatueContact
+	local lift=smooth(wind/.56)*smooth((1-wind)/.44)
+	local hit=smooth((wind-.51)/.49)*smooth((.84-after)/.53)
+	local release=smooth((after-.19)/.24)*smooth((.91-after)/.35)
+	local weight=smooth((wind-.40)/.71)*smooth((.81-after)/.63)
+	local recoil=smooth(after/.086)*smooth((.31-after)/.224)
+	local lean=-.31*weight+.094*lift-.048*recoil+.052*roar+.014*breath
+	local chest=CFrame.new(0,-3.4-.42*weight-.21*recoil+.052*breath,0)*CFrame.Angles(lean,0,0)
+	local left,elbowL,palmL=armPose(chest,-1,lift,hit,release,reach)
+	local right,elbowR,palmR=armPose(chest,1,lift,hit,release,reach)
+	for _,j in joints do
+		local n=j.Name
+		if n=="Body" then j.Transform=CFrame.new(0,profile.sole*size-profile.height,0)
+		elseif n=="GedoChest" then j.Transform=CFrame.new(0,(chest.Y+3.4)*size,0)*chest.Rotation
+		elseif n=="GedoHead" then
+			local shake=.015*roar*sin(cast*24)
+			j.Transform=CFrame.Angles(-.075+.16*weight-.11*lift+.026*breath+.21*roar+shake,
+				.065*sin(t*.33)*(1-roar)*(1-hit),.025*sin(t*.45)*(1-hit))
+		elseif n=="GedoJaw" then
+			j.Transform=CFrame.Angles(.17+.032*breath-.25*weight*(1-roar)-.57*roar+.022*roar*sin(cast*18),0,0)
+		elseif n=="GedoArm-1" then j.Transform=left
+		elseif n=="GedoElbow-1" then j.Transform=elbowL
+		elseif n=="GedoHand-1" then j.Transform=palmL
+		elseif n=="GedoArm1" then j.Transform=right
+		elseif n=="GedoElbow1" then j.Transform=elbowR
+		elseif n=="GedoHand1" then j.Transform=palmR
+		end
+	end
+end
+
+function View.pose(key:string,joints:{Motor6D},t:number,speed:number,age:number,cast:number,mouthLeft:number,range:number?)
 	local profile=profiles[key]
+	if key=="RinneStatue" then return statuePose(joints,t,age,cast,profile,range) end
 	local size=profile.scale
 	local bird=key=="WarBird" or key=="RinneBird"
 	local hound=key=="RinneHound" or key=="SplitHound"
 	local rhino=key=="RinneRhino"
 	local ox=key=="RinneOx"
 	local lizard=key=="RinneChameleon"
-	local statue=key=="RinneStatue"
 	local impact=smooth(age/.13)*smooth((.54-age)/.41)
 	local brace=smooth(age/.09)*smooth((.69-age)/.34)
-	local roar=smooth(cast/.20)*smooth((1.92-cast)/.42)
 	local mouth=smooth((3.2-mouthLeft)/.15)*smooth(mouthLeft/.22)
 	local step=sin(t)*speed
 	local breath=sin(t*.78)
@@ -119,10 +194,6 @@ function View.pose(key:string,joints:{Motor6D},t:number,speed:number,age:number,
 				y+=size*.10*gait*(1+cos(2*t))
 				roll=.045*step
 				z=-(if ox then .43 else .67)*impact
-			elseif statue then
-				pitch=-.135*impact+.063*roar
-				y+=size*(.024*breath-.14*impact)
-				z=-.38*impact
 			elseif key=="RinnePanda" then
 				y-=size*.14*brace
 				pitch=-.105*brace
@@ -204,10 +275,6 @@ function View.pose(key:string,joints:{Motor6D},t:number,speed:number,age:number,
 		elseif n:find("Serpent") then
 			local head=n=="SerpentHead"
 			j.Transform=CFrame.Angles(.08*sin(t)+.16*mouth,.22*sin(t*.9+(if head then .77 else 0)),0)
-		elseif n=="GedoJaw" then j.Transform=CFrame.Angles(-.48*roar-.10*impact*(1-roar),0,0)
-		elseif n=="GedoHead" then j.Transform=CFrame.Angles(.031*breath-.13*impact+.14*roar,.05*sin(t*.41)*(1-roar),0)
-		elseif n:find("GedoArm") then
-			j.Transform=CFrame.Angles(.032*breath+.44*impact+.12*roar,side*.12*impact,-side*(.10*impact+.09*roar))
 		end
 	end
 end
@@ -281,7 +348,8 @@ function View.start()
 			local age=now-((model:GetAttribute("NagatoStrikeAt") or 0) :: number)
 			local cast=now-((model:GetAttribute("NagatoDragonCastAt") or 0) :: number)
 			local mouth=((model:GetAttribute("NagatoMouthUntil") or 0) :: number)-now
-			View.pose(a.key,a.joints,a.phase,a.speed,age,cast,mouth)
+			local range=if a.key=="RinneStatue" then model:GetAttribute("StatueReach") else nil
+			View.pose(a.key,a.joints,a.phase,a.speed,age,cast,mouth,range)
 		end
 	end)
 end

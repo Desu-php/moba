@@ -4,6 +4,7 @@ local D = {}
 D.ChibakuHeight = 30 -- studs above the selected ground point
 D.SummonContact = .62
 D.SummonRecovery = 1.08
+D.StatueContact = .36 -- from the start of the two-handed strike
 function D.greatShinraReach(radius: number, phase: number): number
 	return radius * ((1350 + 3600 * math.clamp(phase, 0, 1)) / 4950)
 end
