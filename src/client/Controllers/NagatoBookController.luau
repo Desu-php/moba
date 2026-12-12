@@ -3,6 +3,7 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Input=game:GetService("UserInputService")
 local Nagato=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions)
+local Guy=require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions)
 local Madara=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
 local Obito=require(game.ReplicatedStorage.Shared.Abilities.ObitoDefinitions)
 local Kakashi=require(game.ReplicatedStorage.Shared.Abilities.KakashiDefinitions)
@@ -14,7 +15,7 @@ local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
 function Book.new(panel:Frame,blocked:()->boolean,hero:string)
-	local D=if hero=="Madara" then Madara elseif hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
+	local D=if hero=="Guy" then Guy elseif hero=="Madara" then Madara elseif hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
 	local keys=D.ActionKeys
 	local family=hero.."Group"
 	local player=Players.LocalPlayer
@@ -78,6 +79,10 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	end
 	local function directAction(index:number):string?
 		local state=player:FindFirstChild("HeroState")
+		if hero=="Guy" then
+			local model=player.Character
+			return Guy.action(index,if model then (model:GetAttribute("GuyGate") or 0) :: number else 0)
+		end
 		if hero=="Madara" then return if index==3 then "MadaraEye" else nil end
 		if hero=="Obito" then
 			return Obito.directAction(index,if state then (state:GetAttribute("Rank_ObitoEye") or 0) :: number else 0)
@@ -89,6 +94,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	end
 	local function groupUnlocked(index:number):boolean
 		local direct=directAction(index)
+		if hero=="Guy" and not direct then return false end
 		if direct then return Controller.IsUnlocked(direct) end
 		for _,id in D.Groups[index].ids do
 			if Controller.IsUnlocked(id) then return true end
@@ -172,10 +178,16 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				local title=b:FindFirstChild("Name") :: TextLabel
 				local state=player:FindFirstChild("HeroState")
 				local name=if id=="MadaraEye" then Madara.eyeName(if state then (state:GetAttribute("Rank_MadaraEye") or 0) :: number else 0) else spell.name
+				if id=="GuyGate" and character then
+					local gate=(character:GetAttribute("GuyGate") or 0) :: number
+					local rank=if state then (state:GetAttribute("Rank_GuyGate") or 0) :: number else 0
+					local remaining=((character:GetAttribute("GuyAdvanceUntil") or 0) :: number)-workspace:GetServerTimeNow()
+					name=if gate==0 then "Врата I" elseif gate<rank and remaining>0 then "→ "..(gate+1).." · "..math.ceil(remaining).." с" else "Врата "..gate
+				end
 				title.Text=if id=="MadaraEye" then (if activeEye then "Закрыть глаз" else "Открыть глаз") else name
 				if tooltip.hovered(b) then
-					local prompt=if activeEye then "Закрыть глаз" elseif spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i
-					tooltip.show(b,tostring(i),if hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or prompt)
+					local prompt=if spell.target=="Point" then "ЛКМ — указать точку" elseif activeEye then "Закрыть глаз" elseif spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i
+					tooltip.show(b,tostring(i),if hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or prompt)
 				end
 			end
 			if nagato then

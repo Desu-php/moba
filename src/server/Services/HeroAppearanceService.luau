@@ -7,6 +7,7 @@ local KuramaAvatar=require(Shared.KuramaAvatar)
 local Appearance={}
 local bound: {[Model]: {RBXScriptConnection}}=setmetatable({}, {__mode="k"})
 local function dress(model: Model)
+ if model:GetAttribute("HeroId")=="Guy" then require(script.Parent.GuyAppearance).Apply(model);return end
  if model:GetAttribute("HeroId")=="Madara" then require(script.Parent.MadaraAppearance).Apply(model);return end
  if model:GetAttribute("HeroId")=="Obito" then require(script.Parent.ObitoAppearance).Apply(model);return end
  if model:GetAttribute("HeroId")=="Kakashi" then require(script.Parent.KakashiAppearanceService).Apply(model);return end

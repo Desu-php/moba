@@ -64,7 +64,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  end
  -- Keep the current portrait through partial replication and texture loading.
  if not costume or costume:GetAttribute("AppearanceVersion")~=appearance then return end
- if (hero=="Madara" or hero=="Obito" or hero=="Nagato" or hero=="Kakashi") and costume:GetAttribute("AppearanceForm")~=hero then return end
+ if (hero=="Guy" or hero=="Madara" or hero=="Obito" or hero=="Nagato" or hero=="Kakashi") and costume:GetAttribute("AppearanceForm")~=hero then return end
  local count=costume:GetAttribute("AppearanceParts")
  local descendants=costume:GetAttribute("AppearanceDescendants")
  if typeof(count)~="number" or #costume:GetChildren()<count or typeof(descendants)~="number" or #costume:GetDescendants()<descendants then return end

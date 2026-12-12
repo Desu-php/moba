@@ -1,0 +1,300 @@
+--!nonstrict
+local Shared=game.ReplicatedStorage.Shared
+local D=require(Shared.Abilities.GuyDefinitions)
+local Units=require(Shared.Abilities.WorldUnits)
+local cooldown=require(Shared.Config.JungleConfig).cooldown
+local Players=game:GetService("Players")
+local Run=game:GetService("RunService")
+local Damage=require(script.Parent.DamageService)
+local Fighters=require(script.Parent.FighterStateService)
+local Progress=require(script.Parent.HeroProgressionService)
+local Stats=require(script.Parent.CharacterStatsService)
+local Resource=require(script.Parent.NarutoAbilityService)
+local Combat=require(script.Parent.CombatService)
+local Field=require(script.Parent.KakashiField)
+local Targets=require(script.Parent.AbilityTargetService)
+local Knockback=require(script.Parent.KnockbackService)
+local Ningame=require(script.Parent.GuyNingame)
+local Guy={Visual=Instance.new("BindableEvent")}
+local generation=0
+local active=setmetatable({},{__mode="k"})
+local function clock() return workspace:GetServerTimeNow() end
+local function voice(model,clip)
+ Guy.Visual:Fire({kind="HeroCastAudio",character=model,clip=clip})
+end
+local function effect(model,id,point,gate)
+ Guy.Visual:Fire({kind="Guy",character=model,id=id,origin=model:GetPivot().Position,point=point,gate=gate})
+end
+local function slow(model,factor,seconds)
+ local finish=clock()+seconds
+ if (model:GetAttribute("GuySlowUntil") or 0)>clock() and (model:GetAttribute("GuySlowFactor") or 1)<factor then return end
+ model:SetAttribute("GuySlowFactor",factor)
+ model:SetAttribute("GuySlowUntil",finish)
+ Fighters.RefreshWalkSpeed(model)
+ task.delay(seconds,function()
+  if model.Parent and model:GetAttribute("GuySlowUntil")==finish then
+   model:SetAttribute("GuySlowUntil",nil);model:SetAttribute("GuySlowFactor",nil)
+   Fighters.RefreshWalkSpeed(model)
+  end
+ end)
+end
+local function costHP(hp,n)
+ if hp.Health>0 then hp.Health=math.max(0,hp.Health-n) end
+end
+local function clearGate(m)
+ m:SetAttribute("GuyGate",nil);m:SetAttribute("GuyGateUntil",nil)
+ m:SetAttribute("GuyAdvanceUntil",nil);m:SetAttribute("GuySteps",nil)
+ Stats.SetAttributeLayer(m,"GuyGate",nil)
+ Stats.SetLayer(m,"GuyGate",nil)
+end
+local function clear(m)
+ local connection=active[m]
+ if not connection then return end
+ active[m]=nil;connection:Disconnect()
+ clearGate(m)
+ m:SetAttribute("GuyFlurryUntil",nil);m:SetAttribute("GuyNunchakuBonus",nil)
+ m:SetAttribute("GuyCast",nil);m:SetAttribute("GuyBusyUntil",nil)
+
+end
+function Guy.Reset()
+ generation+=1
+ for m in active do clear(m) end
+end
+function Guy.Ready(player)
+ local ready={}
+ local model=player.Character
+ if model then
+  for id in D.Spells do ready[id]=model:GetAttribute("Ready_"..id) or 0 end
+ end
+ return ready
+end
+local function openGate(f,session,gate,current)
+ local m,hp=f.character,f.humanoid
+ local now=clock()
+ local finish=now+D.Seconds[gate]
+ m:SetAttribute("GuyGate",gate);m:SetAttribute("GuyGateUntil",finish)
+ m:SetAttribute("GuyAdvanceUntil",now+(if gate==1 then 8 else 5))
+ local bonus=(gate-1)*10
+ Stats.SetAttributeLayer(m,"GuyGate",{strength=bonus,agility=bonus,speedMultiplier=if gate>=7 then 522/275 else 1.1+.05*gate})
+ if gate>=4 then Stats.SetLayer(m,"GuyGate",{health=0,armor=0,attack=40,speed=0}) end
+ if gate==3 then hp.Health=math.min(hp.MaxHealth,hp.Health+.25*hp.MaxHealth) end
+ if gate==5 then session.pool.mana=session.pool.maximum;session.nextPublish=0 end
+ if gate==6 then
+  local damage=150+1.5*Stats.Get(Players:GetPlayerFromCharacter(m)).Strength
+  for _,enemy in Field.near(m,f.root.Position,Units.toStuds(400)) do
+   Field.hit(m,enemy,damage,.35,true)
+   Knockback.Apply(f.root,enemy.HumanoidRootPart,f.profile,46,14)
+  end
+ elseif gate==8 then hp.Health=hp.MaxHealth end
+ task.delay(D.Seconds[gate],function()
+  if m:GetAttribute("GuyGateUntil")~=finish or not current() then return end
+  clearGate(m)
+  if gate>=4 then slow(m,.6,6) end
+  if gate<3 then return end
+  if gate==8 then
+   for _,fraction in {.30,.03,.03,.04,.04,.04,.04,.04,.04} do
+    task.wait(1)
+    if not current() then return end
+    costHP(hp,hp.MaxHealth*fraction)
+   end
+  else
+   local fractions={0,0,.03,.03,.04,.008,.01}
+   costHP(hp,hp.MaxHealth*fractions[gate])
+  end
+ end)
+end
+local function valid(m,enemy)
+ local kind=enemy:GetAttribute("EntityKind")
+ return (kind=="Hero" or kind=="Minion" or kind=="Summon") and enemy:FindFirstChild("HumanoidRootPart")
+  and not enemy:FindFirstChildOfClass("ForceField") and Damage.CanDamage(m,enemy)
+end
+local function dash(f,goal,duration,height,allowed)
+ local root=f.root
+ local start=root.Position
+ local delta=(goal-start)*Vector3.new(1,0,1)
+ if delta.Magnitude<.1 then return true end
+ local params=RaycastParams.new()
+ params.FilterDescendantsInstances={f.character};params.RespectCanCollide=true
+ params.CollisionGroup=root.CollisionGroup
+ local t=0
+ while t<1 do
+  t=math.min(1,t+Run.Heartbeat:Wait()/duration)
+  if not allowed() or root.Anchored then return false end
+  local p=start:Lerp(goal,t)+Vector3.yAxis*(4*height*t*(1-t))
+  local step=p-root.Position
+  if step.Magnitude>.01 and workspace:Blockcast(root.CFrame,Vector3.new(1.6,2,1.5),step,params) then return false end
+  root.AssemblyLinearVelocity=Vector3.zero
+  root.CFrame=CFrame.lookAt(p,p+delta)
+ end
+ return true
+end
+function Guy.TryCast(player,id,now,target)
+ local m=player.Character
+ local profile=Progress.Get(player)
+ local session=Resource.Get(player)
+ local spell=D.Spells[id]
+ if not m or m:GetAttribute("HeroId")~="Guy" or not profile or not session or not spell then return false,"Unavailable" end
+ local f=Fighters.GetOrCreate(m)
+ if not f or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or (f.castLockUntil or 0)>now or (f.sleep and f.sleep.active) then return false,"Busy" end
+ local rank=profile.Learned[spell.line] or 0
+ local gate=m:GetAttribute("GuyGate") or 0
+ local steps=m:GetAttribute("GuySteps") or 0
+ if rank<1 or not D.available(id,gate,profile.Learned.GuyGate or 0,steps) then return false,"Unlearned" end
+ local fast=id=="GuySix"
+ if fast then id="GuyGate" end
+ local advance=id=="GuyGate" and gate>0
+ if advance and now>(m:GetAttribute("GuyAdvanceUntil") or 0) then return false,"Unavailable" end
+ local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+ if not free and not advance and (m:GetAttribute("Ready_"..id) or 0)>now then return false,"Cooldown" end
+ local mana=D.cost(id,rank)
+ if session.pool.mana<mana then return false,"Mana" end
+ local origin=f.root.Position
+ local range=Units.toStuds(D.range(id,rank))
+ local radius=Units.toStuds(spell.radius)
+ local point=origin
+ local enemy=nil
+ if spell.target=="Enemy" then
+  if typeof(target)~="Instance" or not target:IsA("Model") or not valid(m,target) then return false,"Target" end
+  enemy=target;point=target.HumanoidRootPart.Position
+  if not ((point-origin).Magnitude<=range) or not Targets.Visible(m,enemy,origin,point) then return false,"Range" end
+ elseif spell.target=="Point" then
+  if typeof(target)~="Vector3" or not ((target-origin).Magnitude<=range) then return false,"Range" end
+  local params=RaycastParams.new();params.FilterDescendantsInstances={m};params.RespectCanCollide=true
+  local floor=workspace:Raycast(target+Vector3.yAxis*2,-Vector3.yAxis*6,params)
+  if not floor or floor.Normal.Y<.55 or not Targets.Visible(m,m,origin,floor.Position+Vector3.yAxis*2) then return false,"Ground" end
+  point=floor.Position+Vector3.yAxis*(f.humanoid.HipHeight+f.root.Size.Y*.5)
+ end
+ local life,epoch=m:GetAttribute("LifeId"),generation
+ local enemyLife=enemy and enemy:GetAttribute("LifeId")
+ local function current()
+  return epoch==generation and player.Character==m and life==m:GetAttribute("LifeId") and Damage.CanAct(m)
+ end
+ local function allowed()
+  return current() and f.logic.mode~="Stunned" and not m:GetAttribute("SoulHeld") and (not enemy or
+   (enemy:GetAttribute("LifeId")==enemyLife and valid(m,enemy) and Targets.Visible(m,enemy,f.root.Position,enemy.HumanoidRootPart.Position)))
+ end
+ if not active[m] then active[m]=f.humanoid.Died:Once(function() clear(m) end) end
+ session.pool.mana-=mana;session.nextPublish=0
+ if not advance then
+  local cd=if id=="GuyNingame" and rank>=6 then 150 else spell.cd
+  m:SetAttribute("Ready_"..id,if free then now else now+cooldown(m,now,cd))
+ end
+ local facing=(point-origin)*Vector3.new(1,0,1)
+ if facing.Magnitude>.05 then f.root.CFrame=CFrame.lookAt(origin,origin+facing) end
+ Fighters.LockCast(f,now+spell.duration)
+ m:SetAttribute("GuyCast",id);m:SetAttribute("GuyCastAt",now);m:SetAttribute("GuyBusyUntil",now+spell.duration)
+ if id=="GuyGate" then
+  gate=if fast then 6 else gate+1
+  if fast then
+   f.humanoid.Health=math.min(f.humanoid.MaxHealth,f.humanoid.Health+.25*f.humanoid.MaxHealth)
+   session.pool.mana=session.pool.maximum
+  end
+  openGate(f,session,gate,current)
+ elseif id=="GuySekizo" then
+  steps+=1;m:SetAttribute("GuySteps",steps)
+ end
+ if id~="GuyJump" then voice(m,if id=="GuyGate" then "GuyGate"..gate elseif id=="GuySekizo" then "GuyStep"..steps else id) end
+ effect(m,id,point,gate)
+ local power,recoil=D.damage(id,Stats.Get(player).Strength,rank,steps)
+ local hp=f.humanoid
+ local function area(center,damage,stun,push,factor,seconds)
+  for _,other in Field.near(m,center,radius) do
+   local root=other.HumanoidRootPart
+   if not Targets.Visible(m,other,center,root.Position) then continue end
+   Field.hit(m,other,damage,stun,true)
+   if push then Knockback.Apply(f.root,root,f.profile,push,12) end
+   if factor then slow(other,factor,seconds) end
+  end
+ end
+ if id=="GuyNunchaku" then
+  m:SetAttribute("GuyNunchakuStart",now)
+  m:SetAttribute("GuyNunchakuBonus",.05+.05*rank)
+  Stats.RecalculateStats(player)
+  task.delay(({15,16,17,18,20})[rank],function()
+   if current() and m:GetAttribute("GuyNunchakuStart")==now then m:SetAttribute("GuyNunchakuBonus",nil);Stats.RecalculateStats(player) end
+  end)
+ elseif id=="GuyNingame" then
+  task.delay(.45,function()
+   if allowed() then Ningame.spawn(m,player,rank,current) end
+  end)
+ elseif id=="GuySenpu" or id=="GuyJump" then
+  task.spawn(function()
+   dash(f,point,if id=="GuyJump" then .3 else .42,if id=="GuyJump" then 6 else 3,allowed)
+   if id=="GuySenpu" and allowed() then
+    effect(m,"Impact",f.root.Position,gate)
+    area(f.root.Position,power,.3,51,.5,3)
+   end
+  end)
+ elseif id=="GuyTiger" then
+  task.delay(1.05,function()
+   if allowed() then area(point,power,.25,nil,.6,11) end
+  end)
+ elseif id=="GuySekizo" then
+  task.delay(.22,function()
+   if not allowed() then return end
+   area(enemy.HumanoidRootPart.Position,power,1.5,nil,if steps==5 then .1 else nil,5)
+   costHP(hp,hp.MaxHealth*.1)
+  end)
+ elseif id=="GuyNight" then
+  for _,other in Field.near(m,origin,Units.toStuds(300)) do slow(other,.7,2) end
+  task.delay(2,function()
+   if not allowed() then return end
+   local endPoint=enemy.HumanoidRootPart.Position
+   local delta=endPoint-f.root.Position
+   if delta.Magnitude>range+4 then return end
+   local goal=if delta.Magnitude>3 then endPoint-delta.Unit*3 else f.root.Position
+   effect(m,"Dragon",endPoint,gate)
+   dash(f,goal,.4,1,allowed)
+   if not allowed() then return end
+   area(f.root.Position,power,.5,58,.1,5)
+   costHP(hp,hp.MaxHealth*.3)
+  end)
+ elseif id=="GuyAsa" then
+  task.spawn(function()
+   for _=1,25 do
+    task.wait(.06)
+    if not allowed() then return end
+    area(f.root.Position,power,.12)
+   end
+   costHP(hp,recoil)
+  end)
+ elseif id=="GuyOmote" or id=="GuyUra" then
+  task.spawn(function()
+   local delta=point-origin
+   if delta.Magnitude>3 then dash(f,point-delta.Unit*3,.22,1,allowed) end
+   if not allowed() or (enemy.HumanoidRootPart.Position-f.root.Position).Magnitude>7 then return end
+   local victim=Fighters.GetOrCreate(enemy)
+   if not victim then return end
+   Fighters.StunSpell(victim,spell.duration-.15)
+   Knockback.Apply(f.root,victim.root,f.profile,0,42)
+   task.wait(spell.duration-.4)
+   if not allowed() or (victim.root.Position-f.root.Position).Magnitude>10 then return end
+   Field.hit(m,enemy,power,.25,true,true)
+   effect(m,"Impact",victim.root.Position,gate)
+   if id=="GuyUra" then slow(enemy,.6,6);slow(m,.6,6) end
+   costHP(hp,recoil)
+  end)
+ end
+ return true,"Accepted"
+end
+function Guy.Start()
+ Ningame.start()
+ Combat.SetHeroHandlers("Guy",function(f,target)
+  local m=f.character
+  local player=Players:GetPlayerFromCharacter(m)
+  local p=player and Progress.Get(player)
+  if not p or not valid(m,target) then return false end
+  local rank=p.Learned.GuyTaijutsu or 0
+  local roll=math.random(100)
+  if roll<=rank*5 then
+   Field.hit(m,target,Stats.Get(player).Strength+rank*math.random(1,2)*5,0,true)
+  end
+  if m:GetAttribute("GuyNunchakuBonus") and roll<=18+2*(p.Learned.GuyNunchaku or 0) then
+   if (m:GetAttribute("GuyFlurryUntil") or 0)<clock() then voice(m,"GuyFlurry") end
+   m:SetAttribute("GuyFlurryUntil",clock()+2)
+  end
+  return false
+ end,function(f) return (f.character:GetAttribute("GuyBusyUntil") or 0)<=clock() end)
+ Players.PlayerRemoving:Connect(function(p) if p.Character then clear(p.Character) end end)
+end
+return Guy

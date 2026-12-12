@@ -187,7 +187,7 @@ function Motion.Start()
 			local holding = model:GetAttribute("RasenganVisible")==true and (key=="Idle" or key=="Run")
 			local summoning = now < ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
 			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
-			local published = not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
+			local published = model:GetAttribute("HeroId")~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
 			if published then
 				for _,entry in rig.joints do entry.joint.Transform*=Reaction.Offset(model,entry.key,now) end
@@ -242,6 +242,7 @@ function Motion.Start()
 				local run = Poses.sample("Run",now,0)
 				for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee","LeftAnkle","RightAnkle","Root"} do pose[joint] = run[joint] end
 			end
+			if hero=="Guy" then require(script.Parent.GuyMotion).pose(model,now,pose,key) end
 			if summoning then NagatoMotion.summon(now,model:GetAttribute("SummonGestureAt") :: number,pose) end
 			-- Blend into the windup, then sample directly so short attacks reach full extension on time.
 			local alpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)

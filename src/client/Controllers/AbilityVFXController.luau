@@ -108,6 +108,7 @@ local function visible(model:Model,now:number): boolean
 	return model:GetAttribute("RasenganHeld")==true and typeof(at)=="number" and now>=at+.08
 end
 function VFX.Event(message:any)
+ if message.kind=="Guy" then require(script.Parent.GuyEffects).play(message);return end
  if message.kind=="Madara" then require(script.Parent.MadaraEffects).play(message);return end
  if message.kind=="Obito" then require(script.Parent.ObitoEffects).play(message);return end
  if message.kind=="KakashiCast" then

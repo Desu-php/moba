@@ -8,6 +8,7 @@ local SasukeConfig=require(Shared.Config.SasukeStatsConfig)
 local SasukeStats=Logic.configure(SasukeConfig.Progression,require(Shared.Config.ItemConfig).Items)
 local NagatoProgression=require(Shared.Config.NagatoStatsConfig)
 local NagatoStats=Logic.configure(NagatoProgression, require(Shared.Config.ItemConfig).Items)
+local GuyStats=Logic.configure(require(Shared.Config.GuyStatsConfig),require(Shared.Config.ItemConfig).Items)
 local MadaraStats=Logic.configure(require(Shared.Config.MadaraStatsConfig),require(Shared.Config.ItemConfig).Items)
 local ObitoStats=Logic.configure(require(Shared.Config.ObitoStatsConfig),require(Shared.Config.ItemConfig).Items)
 local KakashiStats=Logic.configure(require(Shared.Config.KakashiStatsConfig), require(Shared.Config.ItemConfig).Items)
@@ -39,7 +40,7 @@ function Stats.Get(player: Player): Logic.Stats
  local model = player.Character
  local bonus = if model then model:GetAttribute("StrengthBonus") else nil
  local extra=attributes(model)
- local rules=if player:GetAttribute("HeroId")=="Madara" then MadaraStats elseif player:GetAttribute("HeroId")=="Obito" then ObitoStats elseif player:GetAttribute("HeroId")=="Sasuke" then SasukeStats elseif player:GetAttribute("HeroId")=="Nagato" then NagatoStats elseif player:GetAttribute("HeroId")=="Kakashi" then KakashiStats else NarutoStats
+ local rules=if player:GetAttribute("HeroId")=="Guy" then GuyStats elseif player:GetAttribute("HeroId")=="Madara" then MadaraStats elseif player:GetAttribute("HeroId")=="Obito" then ObitoStats elseif player:GetAttribute("HeroId")=="Sasuke" then SasukeStats elseif player:GetAttribute("HeroId")=="Nagato" then NagatoStats elseif player:GetAttribute("HeroId")=="Kakashi" then KakashiStats else NarutoStats
  local values=rules.stats(Progression.Get(player) or Rules.new(), extra.strength+(if typeof(bonus)=="number" and bonus==bonus and math.abs(bonus)<math.huge then bonus else 0))
  values.Agility+=extra.agility;values.RawAgility+=extra.agility;values.Defense+=extra.agility*.2
  values.AttackDamageBonus+=if player:GetAttribute("HeroId")=="Madara" or player:GetAttribute("HeroId")=="Obito" or player:GetAttribute("HeroId")=="Sasuke" or player:GetAttribute("HeroId")=="Kakashi" then values.Agility elseif player:GetAttribute("HeroId")=="Nagato" then values.Intelligence else values.Strength
@@ -48,6 +49,10 @@ function Stats.Get(player: Player): Logic.Stats
   values.WalkSpeed+=m.speed; values.AttackDamageBonus+=m.attack
   if player:GetAttribute("HeroId")=="OrangeNinja" and modifiers[model].NarutoKurama then values.ManaRegen-=.01 end -- Ewar umpr=0.
   if player:GetAttribute("HeroId")=="OrangeNinja" and modifiers[model].NarutoKcm then values.MaxMana-=600 end -- N01H/N00E umpm=700, Hpal=1300.
+ end
+ if model and player:GetAttribute("HeroId")=="Guy" then
+  local bonus=(model:GetAttribute("GuyNunchakuBonus") or 0) :: number
+  values.AttackDamageBonus+=(10*values.AttackDamageMultiplier+values.AttackDamageBonus)*bonus
  end
  values.WalkSpeed*=extra.speedMultiplier
  if player:GetAttribute("HeroId")=="OrangeNinja" then values.WalkSpeed=math.min(600/16,values.WalkSpeed) end

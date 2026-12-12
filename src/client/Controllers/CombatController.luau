@@ -63,7 +63,7 @@ local function attackSpeed(): number
  local agility = if stats then stats:GetAttribute("Agility") else 0
  local model=Players.LocalPlayer.Character
  local slow=if model then (model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number else 0
- return AttackRules.speed(currentProfile, if typeof(agility) == "number" then agility else 0)*(if slow>workspace:GetServerTimeNow() then .6 else 1)
+ return (if model and ((model:GetAttribute("GuyFlurryUntil") or 0) :: number)>workspace:GetServerTimeNow() then 4 else 1)*AttackRules.speed(currentProfile, if typeof(agility) == "number" then agility else 0)*(if slow>workspace:GetServerTimeNow() then .6 else 1)
 end
 local function playPrediction(intent: Pending)
 	if intent.played then return end

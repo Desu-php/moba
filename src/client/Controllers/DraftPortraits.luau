@@ -21,6 +21,7 @@ end)
 local fallbackPixels: buffer? = nil
 local Portraits = {}
 function Portraits.draw(frame: Frame, hero: string)
+ if hero=="Guy" then require(script.Parent.GuyIcons).draw(frame,hero);return end
  local origin = positions[hero]*tile
  if success and texture then
   local image = Instance.new("ImageLabel")

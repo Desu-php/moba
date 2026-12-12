@@ -3,6 +3,7 @@
 -- (active form, charge, target, mana and cooldown).
 local Learning = {}
 local ranks: {[string]: {[string]: {number}}} = {
+    Guy = {GuySenpu={1,4,7,10},GuyTaijutsu={1,4,7},GuyNingame={2,5,8,11,14,17,20,23,26,29},GuyNunchaku={3,6,9,12,15},GuyGate={4,7,10,13,16,19,22,25}},
     Madara = {MadaraFire={1,4,8,13,18},MadaraEye={2,5,9,15,22},MadaraFan={3,7,12,17},MadaraWood={10,12,14,16,20}},
     Obito = {ObitoFire={1,4,8,13,18}, ObitoEye={2,5,8,15,21}, ObitoWood={7,11,16,22}, ObitoBarrier={14,17,20,23,27}},
     OrangeNinja = {
@@ -24,6 +25,7 @@ local ranks: {[string]: {[string]: {number}}} = {
     },
 }
 local techniques: {[string]: {[string]: number}} = {
+    Guy = {GuySenpu=1,GuyNingame=2,GuyNunchaku=3,GuyGate=4,GuyOmote=4,GuyUra=10,GuyAsa=19,GuySix=19,GuyTiger=22,GuySekizo=25,GuyNight=25,GuyJump=25},
     Madara = {
         DragonFlames=1, MadaraEye=2, GunbaiGuard=3, GreatFireLine=4, MadaraIllusion=5, UchihaReturn=12,
         GreatFireFront=8, SusanooBones=9, YasakaVolley=9, ForestAdvance=10, CellRecovery=10,

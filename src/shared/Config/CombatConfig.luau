@@ -63,6 +63,9 @@ local nagato=table.clone(ninja)
 nagato.AnimationSet="Default";nagato.DamageDice=1;nagato.DamageSides=3
 nagato.HitDelay=.25
 profiles.Nagato=table.freeze(nagato)
+local guy=table.clone(ninja)
+guy.AnimationSet="Default";guy.HitDelay=.23
+profiles.Guy=table.freeze(guy)
 local madara=table.clone(ninja)
 madara.AnimationSet="Default"
 madara.HitDelay=.32
