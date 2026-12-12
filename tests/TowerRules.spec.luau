@@ -10,6 +10,58 @@ end
 local function choose(state: Rules.State, candidates: { Rules.Candidate }, now: number): number?
 	return Rules.choose(state, candidates, now, Config.TargetPriority, Config.AllowSummons)
 end
+local function defenseTests()
+	local state = Rules.new()
+	local wave = { sample(1, "Minion", 2), sample(2, "Hero", 23), sample(3, "Hero", 7), sample(4, "Summon", 12), sample(5, "Minion", 18) }
+	Rules.aggress(state, 5, "Minion", 0)
+	check("attacking lane creep takes priority over idle creep", choose(state, wave, 0) == 5)
+	Rules.aggress(state, 4, "Summon", 0)
+	check("attacking summon takes priority over creep", choose(state, wave, 0) == 4)
+	Rules.aggress(state, 2, "Hero", 0)
+	check("attacking hero beats wave, summon and closer hero", choose(state, wave, 0) == 2)
+	assert(Rules.begin(state, 2, 0, 0.3, 1.2))
+	Rules.aggress(state, 3, "Hero", 0.1)
+	Rules.aggress(state, 5, "Minion", 0.15)
+	Rules.aggress(state, 2, "Hero", 0.2)
+	check("second aggressor cannot starve the shot", Rules.contact(state, 0.3, true, true) == 2)
+	check("refresh holds focus", choose(state, wave, 0.4) == 2)
+	wave[2].valid = false
+	check("next hostile hero replaces invalid attacker", choose(state, wave, 0.5) == 3)
+	wave[2].valid = true
+	check("lost attacker cannot regain focus by reentering", choose(state, wave, 0.6) == 3)
+	check("threats lapse independently", choose(state, wave, 3.11) == 5)
+	check("normal priority restored", choose(state, wave, 3.2) == 1 and next(state.threats) == nil)
+	Rules.aggress(state, 3, "Hero", 4)
+	Rules.cancel(state)
+	check("round cleanup clears threats", choose(state, wave, 4.1) == 1)
+end
+defenseTests()
+
+local function damageTests()
+	local state = Rules.new()
+	local outer = Config.Tiers[1]
+	for n, expected in {110, 154, 198, 242, 242} do
+		check("ramp shot "..n, Rules.damage(state, 2, "Hero", n, outer) == expected)
+		Rules.recordHit(state, 2, "Hero", n)
+	end
+	check("no ramp transfer to other heroes", Rules.damage(state, 3, "Hero", 6, outer) == 110)
+	check("no ramp transfer across towers", Rules.damage(Rules.new(), 2, "Hero", 6, outer) == 110)
+	check("brief dodge does not clear bonus", Rules.damage(state, 2, "Hero", 7.99, outer) == 242)
+	check("three second gap clears ramp", Rules.damage(state, 2, "Hero", 8, outer) == 110)
+	for n, tier in Config.Tiers do
+		check("minion damage unchanged "..n, Rules.damage(state, 1, "Minion", 6, tier) == ({18,27,36})[n])
+		check("no stacking on summons "..n, Rules.damage(state, 4, "Summon", 6, tier) == tier.HeroDamage)
+	end
+	Rules.recordHit(state, 1, "Minion", 6)
+	check("minion hit breaks the chain", Rules.damage(state, 2, "Hero", 7, outer) == 110)
+	Rules.recordHit(state, 2, "Hero", 7)
+	Rules.recordHit(state, 3, "Hero", 8)
+	check("switching heroes restarts the chain", Rules.damage(state, 2, "Hero", 9, outer) == 110)
+	Rules.cancel(state)
+	check("cleanup clears ramp", Rules.damage(state, 3, "Hero", 9, outer) == 110)
+end
+damageTests()
+
 local state = Rules.new()
 check("minion preferred over closer hero", choose(state, { sample(1, "Hero", 2), sample(2, "Minion", 20) }, 0) == 2)
 check("nearest minion", choose(state, { sample(1, "Minion", 20), sample(2, "Minion", 10) }, 0) == 2)
@@ -23,14 +75,14 @@ check("equal distance stable by id", choose(state, { sample(2, "Hero", 10), samp
 state.target = 2
 check("equal distance keeps current target", choose(state, { sample(1, "Hero", 10), sample(2, "Hero", 10) }, 0) == 2)
 check("closer target still wins", choose(state, { sample(1, "Hero", 9), sample(2, "Hero", 10) }, 0) == 1)
-Rules.aggress(state, 3, 10, Config.AggroDuration, false)
-check("unconfirmed damage cannot aggro", state.aggro == nil)
-Rules.aggress(state, 3, 10, Config.AggroDuration, true)
+Rules.aggress(state, 3, "Tower", 10)
+check("invalid attacker cannot aggro", state.aggro == nil)
+Rules.aggress(state, 3, "Hero", 10)
 local pool = { sample(2, "Minion", 1), sample(3, "Hero", 25) }
 check("defensive aggro overrides minions", choose(state, pool, 10) == 3)
 check("aggro holds until deadline", choose(state, pool, 12.999) == 3)
 check("aggro expires at three seconds", choose(state, pool, 13) == 2 and state.aggro == nil)
-Rules.aggress(state, 3, 20, 3, true)
+Rules.aggress(state, 3, "Hero", 20)
 check("unavailable aggressor clears lock", choose(state, { sample(2, "Minion", 1), sample(3, "Hero", 25, false) }, 21) == 2 and state.aggro == nil)
 check("returning aggressor needs new damage", choose(state, pool, 21.1) == 2)
 state = Rules.new()
@@ -47,7 +99,7 @@ check("revalidation cancels target behind wall", Rules.contact(state, 0.3, false
 check("cancel cannot revive on later tick", Rules.contact(state, 0.4, true, true) == nil)
 state = Rules.new(); Rules.begin(state, 1, 0, 0.3, 1.2)
 check("Finished cancels pending contact", Rules.contact(state, 0.3, true, false) == nil and state.shot == nil)
-state = Rules.new(); Rules.begin(state, 1, 0, 0.3, 1.2); Rules.aggress(state, 2, 0.1, 3, true)
+state = Rules.new(); Rules.begin(state, 1, 0, 0.3, 1.2); Rules.aggress(state, 2, "Hero", 0.1)
 check("defensive aggro cancels previous windup", state.shot == nil)
 check("new aggressor gets full windup", Rules.begin(state, 2, 0.1, 0.3, 1.2) and Rules.contact(state, 0.3, true, true) == nil)
 check("new aggressor contacted once", Rules.contact(state, 0.4, true, true) == 2)
@@ -86,7 +138,7 @@ end
 for index = 2, #Config.Tiers do
 	local current, previous = Config.Tiers[index], Config.Tiers[index-1]
 	check("successive tier has more health", current.HealthMultiplier > previous.HealthMultiplier)
-	check("successive tier has more damage", current.DamageMultiplier > previous.DamageMultiplier)
+	check("successive tier has more damage", current.HeroDamage > previous.HeroDamage and current.MinionDamage > previous.MinionDamage)
 	check("successive tier shoots faster", current.IntervalMultiplier < previous.IntervalMultiplier)
 end
 print("ALL PASS: " .. count .. " tower rules checks")

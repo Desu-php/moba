@@ -69,7 +69,7 @@ local ok,err=xpcall(function()
   root.Position=m.HumanoidRootPart.Position+Vector3.new(0,0,-12)
   waitFor(function() return #shots>=2 end,5,"two tier shots")
   connection:Disconnect()
-  local expected=Config.Damage*Config.Tiers[level].DamageMultiplier
+  local expected=Config.Tiers[level].MinionDamage
   check("tier "..level.." applies real damage",shots[1].damage==expected and shots[2].damage==expected)
   check("tier "..level.." respects its interval",shots[2].at-shots[1].at>=Config.AttackInterval*Config.Tiers[level].IntervalMultiplier-.02)
  end

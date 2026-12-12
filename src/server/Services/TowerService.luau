@@ -43,8 +43,9 @@ local function health(tower: Tower)
 	record.model:SetAttribute("BlockingTowerTier",blocking or 0)
 	local shield=record.model:FindFirstChild("ProtectionShield")
 	if shield and shield:IsA("Highlight") then shield.Enabled=blocking~=nil and record.humanoid.Health>0 end
-	tower.label.Text = string.format("%s • %s\n%s · %s  |  %d урона\n%d / %d", record.teamId, record.lane, profile.Mark, profile.Name,
-		Config.Damage*profile.DamageMultiplier, math.ceil(record.humanoid.Health), record.humanoid.MaxHealth)
+	tower.label.Text = string.format("%s • %s\n%s · %s  |  %d–%d по герою\n%d / %d", record.teamId, record.lane, profile.Mark, profile.Name,
+		profile.HeroDamage, Rules.heroDamage(profile.HeroDamage, Config.HeroRamp.MaxStacks),
+		math.ceil(record.humanoid.Health), record.humanoid.MaxHealth)
 	if blocking then tower.label.Text ..= "\nЩИТ · сначала вышка "..Config.Tiers[blocking].Mark end
 	tower.fill.Size = UDim2.fromScale(math.clamp(record.humanoid.Health / record.humanoid.MaxHealth, 0, 1), 1)
 end
@@ -114,7 +115,11 @@ function Service.Update(now: number)
 				mode(tower, "Attacking"); model:SetAttribute("LastShotAt", now)
 				if humanoid and root and root:IsA("BasePart") then
 					local position = root.Position
-					Damage.Apply(model, humanoid, Config.Damage*tier(model).DamageMultiplier,"Physical")
+					local kind = tostring(target:GetAttribute("EntityKind"))
+					local amount = Rules.damage(tower.logic, confirmed, kind, now, tier(model))
+					if Damage.Apply(model, humanoid, amount, "Physical") > 0 then
+						Rules.recordHit(tower.logic, confirmed, kind, now)
+					end
 					Service.Event:Fire("Shot", model, tower.crystal.Position, position, tower.structure.teamId, tower.structure.lane, currentRound)
 				end
 			elseif not tower.logic.shot then mode(tower, "Idle") end
@@ -172,6 +177,24 @@ function Service.Reset(roundId: number)
 	end
 	refreshProtection()
 end
+local function defend(attacker: Model, victim: Model)
+	if victim:GetAttribute("EntityKind") ~= "Hero" or attacker:GetAttribute("RoundId") ~= currentRound
+		or victim:GetAttribute("RoundId") ~= currentRound then return end
+	local kind = tostring(attacker:GetAttribute("EntityKind"))
+	if not Config.DefensePriority[kind] then return end
+	local root = victim:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then return end
+	local team = Teams.GetId(victim)
+	local now = workspace:GetServerTimeNow()
+	for _, tower in records do
+		if not tower.logic.destroyed and team == tower.structure.teamId
+			and (root.Position - tower.structure.root.Position).Magnitude <= Config.Range
+			and valid(tower, attacker) then
+			Rules.aggress(tower.logic, idFor(attacker), kind, now)
+		end
+	end
+end
+
 function Service.Start(map: Folder)
 	if started then return end; started = true
 	arena = map
@@ -182,19 +205,15 @@ function Service.Start(map: Folder)
 		register(model)
 	end
 	refreshProtection()
+	-- Server-validated attack starts protect immediately. Applied also covers spells.
+	Damage.AttackAttempt.Event:Connect(defend)
 	Damage.Applied.Event:Connect(function(attacker: Model, victim: Model, amount: number, roundId: number?)
 		if amount <= 0 or roundId ~= currentRound then return end
 		local killed = records[victim]
 		if killed and killed.structure.humanoid.Health <= 0 then
 			destroy(killed)
 		end
-		if attacker:GetAttribute("EntityKind") ~= "Hero" or victim:GetAttribute("EntityKind") ~= "Hero" then return end
-		local victimRoot = victim:FindFirstChild("HumanoidRootPart"); if not victimRoot or not victimRoot:IsA("BasePart") then return end
-		local now = workspace:GetServerTimeNow()
-		for _, tower in records do
-			if victim:GetAttribute("TeamId") == tower.structure.teamId and (victimRoot.Position - tower.structure.root.Position).Magnitude <= Config.Range
-				and valid(tower, attacker) then Rules.aggress(tower.logic, idFor(attacker), now, Config.AggroDuration, true) end
-		end
+		defend(attacker, victim)
 	end)
 end
 return Service

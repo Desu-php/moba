@@ -52,6 +52,13 @@ local function dress(model: Model, root: BasePart, team: string, tier: number, r
     model:SetAttribute("TowerStyleVersion",styleVersion)
 end
 
+local function setAttackStats(model: Model, profile: typeof(Config.Tiers[1]))
+    model:SetAttribute("AttackDamage", profile.HeroDamage)
+    model:SetAttribute("MinionDamage", profile.MinionDamage)
+    model:SetAttribute("AttackInterval", Config.AttackInterval * profile.IntervalMultiplier)
+    model:SetAttribute("AttackRange", Config.Range)
+end
+
 function Factory.Build(map: Folder): Folder
     local existing = map:FindFirstChild("Towers")
     assert(not existing or existing:IsA("Folder"), "Map.Towers must be a Folder")
@@ -64,6 +71,7 @@ function Factory.Build(map: Folder): Folder
             assert(previous:IsA("Model") and previous:GetAttribute("ManagedTower") == true, "Unknown object occupies tower slot " .. name)
             local root = previous:FindFirstChild("HumanoidRootPart")
             assert(root and root:IsA("BasePart"), "Missing tower combat root: " .. name)
+            setAttackStats(previous, profile)
             dress(previous,root,team.Id,tier,profile.Height)
             continue
         end
@@ -73,9 +81,7 @@ function Factory.Build(map: Folder): Folder
         model:SetAttribute("ManagedTower", true); model:SetAttribute("EntityKind", "Tower"); model:SetAttribute("TeamId", team.Id)
         model:SetAttribute("Lane", lane); model:SetAttribute("IsDestroyed", false); model:SetAttribute("TowerState", "Idle")
         model:SetAttribute("TowerTier", tier); model:SetAttribute("TowerTitle", profile.Name)
-        model:SetAttribute("AttackDamage", Config.Damage * profile.DamageMultiplier)
-        model:SetAttribute("AttackInterval", Config.AttackInterval * profile.IntervalMultiplier)
-        model:SetAttribute("AttackRange", Config.Range)
+        setAttackStats(model, profile)
         local shield=Instance.new("Highlight");shield.Name="ProtectionShield";shield.Adornee=model
         shield.FillColor=Color3.fromRGB(150,190,235);shield.FillTransparency=.87
         shield.OutlineColor=Color3.fromRGB(190,215,250);shield.OutlineTransparency=.35
