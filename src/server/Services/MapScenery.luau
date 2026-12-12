@@ -5,10 +5,11 @@ local Plan = require(Shared.Game.MapSceneryPlan)
 local MapScenery = {}
 local palette = {
 	Bark = Color3.fromRGB(103, 72, 48), Leaf = Color3.fromRGB(52, 98, 65), LightLeaf = Color3.fromRGB(77, 120, 68),
-	DarkLeaf = Color3.fromRGB(44, 66, 66), Ash = Color3.fromRGB(84, 81, 82), Rock = Color3.fromRGB(111, 115, 107),
+	Heartwood = Color3.fromRGB(136, 94, 81),
+	DarkLeaf = Color3.fromRGB(101, 45, 66), Ash = Color3.fromRGB(84, 81, 82), Rock = Color3.fromRGB(111, 115, 107),
 	DarkRock = Color3.fromRGB(64, 65, 73), Moss = Color3.fromRGB(78, 104, 66), Plaster = Color3.fromRGB(211, 190, 146),
 	Roof = Color3.fromRGB(68, 108, 91), Paper = Color3.fromRGB(226, 219, 185), Alliance = Color3.fromRGB(61, 94, 146),
-	Enemy = Color3.fromRGB(148, 43, 52), Bone = Color3.fromRGB(163, 167, 144), Water = Color3.fromRGB(64, 131, 143),
+	Enemy = Color3.fromRGB(148, 43, 52), Bone = Color3.fromRGB(174, 140, 126), Water = Color3.fromRGB(64, 131, 143),
 	SandRock = Color3.fromRGB(153, 132, 103), Scorch = Color3.fromRGB(71, 65, 58), Canvas = Color3.fromRGB(194, 182, 135),
 }
 local ForestTrees = require(Shared.ForestTrees)
@@ -104,7 +105,6 @@ function MapScenery.Ensure(map: Folder)
 		text.Font=Enum.Font.GothamBold;text.TextSize=16;text.TextWrapped=true;text.Parent=gui
 	end
 	sign("WarFrontSign",Vector3.new(-45,5,-238),"ВЫЖЖЕННОЕ ПОЛЕ",Color3.fromRGB(230,204,150))
-	sign("DivineRootsSign",Vector3.new(369,5,46),"КОРНИ ДРЕВА",Color3.fromRGB(233,175,166))
 	for _,side in {-1,1} do
 		sign("TopSign"..side,Vector3.new(side*320,5,-52),"ВЕРХНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))
 		sign("BottomSign"..side,Vector3.new(side*320,5,52),"НИЖНЯЯ ЛИНИЯ",Color3.fromRGB(231,222,186))

@@ -19,7 +19,7 @@ for index,piece in first do
 	if string.sub(piece.name,1,10)=="BridgeDeck" then bridges+=1 end
 end
 assert(solid>20 and bridges==3)
-assert(not names.AllianceGateLintel and names.EnemyGateRib and names.DivineTreeTrunk and names.CraterFloor0)
+assert(not names.AllianceGateLintel and not names.EnemyGateRib and names.DivineTreeTrunk and names.CraterFloor0)
 assert(Plan.Width*Plan.Depth/(340*250)>5,"Map must have meaningful room for rotations")
 for _,route in Plan.Routes do
 	local length=0
@@ -27,6 +27,17 @@ for _,route in Plan.Routes do
 	assert(length>660 and #route>=11,"Expanded winding route missing")
 end
 local positions=Towers.Positions :: {[string]:{[string]:{{number}}}}
+local opposite: {[string]:string} = {Top="Bottom",Mid="Mid",Bottom="Top"}
+for lane,other in opposite do
+	local blue,red=Plan.Routes[lane],Plan.Routes[other]
+	assert(#blue==#red)
+	for i,p in blue do
+		local q=red[#red+1-i]
+		assert(p[1]==-q[1] and p[2]==-q[2],"Asymmetric lane: "..lane)
+	end
+	local a,b=positions.Blue[lane][3],positions.Red[other][3]
+	assert(a[1]==-b[1] and a[2]==b[2] and a[3]==-b[3],"Asymmetric T3: "..lane)
+end
 for team,lanes in positions do for lane,chain in lanes do
 	for tier,p in chain do
 		assert(Plan.Distance(p[1],p[3],Plan.Routes[lane])<=24,"Tower cannot acquire lane wave")

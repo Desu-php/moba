@@ -1,6 +1,6 @@
 --!strict
 -- War-inspired MOBA layout, not a literal reconstruction of canonical geography.
-local Plan = { Version = 5, PartBudget = 1400, Width = 820, Depth = 620, LaneWidth = 28 }
+local Plan = { Version = 6, PartBudget = 1400, Width = 820, Depth = 620, LaneWidth = 28 }
 export type Point = { number }
 export type Piece = {
 	name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number,
@@ -8,9 +8,9 @@ export type Piece = {
 	treeStyle: string?, treeHeight: number?,
 }
 Plan.Routes = {
-	Top = { {-340,-17}, {-335,-45}, {-300,-84}, {-276,-158}, {-230,-210}, {-156,-218}, {-86,-192}, {0,-204}, {86,-192}, {156,-218}, {230,-210}, {276,-158}, {300,-84}, {330,-28} },
-	Mid = { {-339,0}, {-305,-5}, {-268,0}, {-202,24}, {-124,30}, {-64,8}, {0,0}, {64,-8}, {124,-30}, {202,-24}, {268,0}, {330,0} },
-	Bottom = { {-338,16}, {-326,40}, {-300,84}, {-276,158}, {-230,210}, {-156,218}, {-86,192}, {0,204}, {86,192}, {156,218}, {230,210}, {276,158}, {300,84}, {330,28} },
+	Top = { {-340,-17}, {-335,-45}, {-300,-84}, {-276,-158}, {-230,-210}, {-156,-218}, {-86,-192}, {0,-204}, {86,-192}, {156,-218}, {230,-210}, {276,-158}, {300,-84}, {326,-40}, {338,-16} },
+	Mid = { {-339,0}, {-305,-5}, {-268,0}, {-202,24}, {-124,30}, {-64,8}, {0,0}, {64,-8}, {124,-30}, {202,-24}, {268,0}, {305,5}, {339,0} },
+	Bottom = { {-338,16}, {-326,40}, {-300,84}, {-276,158}, {-230,210}, {-156,218}, {-86,192}, {0,204}, {86,192}, {156,218}, {230,210}, {276,158}, {300,84}, {335,45}, {340,17} },
 } :: { [string]: { Point } }
 Plan.Paths = {
 	West = { {-156,-218}, {-164,-166}, {-160,-112}, {-144,-52}, {-124,30}, {-146,86}, {-160,144}, {-156,218} },
@@ -92,26 +92,28 @@ function Plan.Build(): { Piece }
 		end
 		for i=-8,8 do add("BridgeBoard"..z.."_"..i,i*2.4,1.35,z,.12,.04,32.8,"Ash",nil,nil,"Wood") end
 	end
-	for i=0,6 do
-		local z=-126+i*42
-		add("EnemyWall"..i,390,6,z,12,10,29,"DarkRock",nil,i%2*8,"Rock")
-		add("EnemyRoot"..i,400,15,z,7,28,8,"Bone","Cylinder",i*11,"Wood")
-		add("EnemySeal"..i,383.8,8,z,.3,7,4,"Enemy",nil,nil,"Fabric")
-	end
-	add("EnemyGateRib",392,32,0,10,6,58,"Ash",nil,nil,"Wood")
-	add("DivineTreeTrunk",452,51,0,40,100,42,"Bone","Cylinder",nil,"Wood")
+	add("DivineTreeTrunk",452,51,0,34,100,35,"Bone","Cylinder",nil,"Wood")
 	branch("DivineUpperTrunk",452,82,0,460,133,5,26,"Bone")
 	for i=0,9 do
 		local a=i*math.pi/5
 		local dx,dz=math.cos(a),math.sin(a)
-		branch("DivineBark"..i,452+dx*17,10,dz*17,454+dx*14,91,dz*14,7,"Ash")
+		local lean = a + 0.28 + i%3*0.07
+		local x,z = 452+math.cos(lean)*17,math.sin(lean)*17
+		local y = 48+i%4*6
+		local wood = if i%2==0 then "Heartwood" else "Bone"
+		branch("DivineBark"..i,452+dx*22,6,dz*22,x,y,z,11,wood)
+		branch("DivineRidge"..i,x,y-3,z,452+dx*15,91+i%3*5,dz*15,10,wood)
 		branch("DivineRoot"..i,452+dx*15,20,dz*15,452+dx*42,5,dz*42,13,"Bone")
 		branch("DivineRootTip"..i,452+dx*42,5,dz*42,452+dx*65,1,dz*65,7,"Bone")
-		branch("DivineBranch"..i,452+dx*12,78+i%3*6,dz*12,452+dx*52,115+i%3*6,dz*52,10,"Bone")
+		local fork = a-0.23
+		local fx,fz = 452+math.cos(fork)*36,math.sin(fork)*36
+		local fy = 91+i%3*7
+		branch("DivineBranch"..i,452+dx*12,66+i%3*9,dz*12,fx,fy,fz,13,wood)
+		branch("DivineFork"..i,fx,fy-4,fz,452+dx*52,116+i%3*6,dz*52,9,wood)
 		branch("DivineTwig"..i,452+dx*52,115+i%3*6,dz*52,452+dx*68,128+i%3*6,dz*68,5,"Ash")
 		add("DivineCrown"..i,452+dx*55,129+i%3*6,dz*55,58,21,42,"DarkLeaf","Foliage",-i*36,"Grass")
 	end
-	add("DivineBud",460,150,5,27,37,27,"Enemy","Ball",nil,"Grass")
+	add("DivineBud",460,150,5,27,37,27,"Enemy","Ball",nil,"Neon")
 	assert(#pieces<=Plan.PartBudget,"Map scenery exceeds part budget")
 	return pieces
 end

@@ -6,6 +6,7 @@ local Progression = require(Shared.Config.ProgressionConfig)
 local TowerFactory = require(script.Parent.TowerFactory)
 local MapScenery = require(script.Parent.MapScenery)
 local MapBuilder = {}
+local settings = Config.Teams :: { [string]: typeof(Config.Teams.Blue) }
 function MapBuilder.EnsureShops(map: Folder)
 	local existing = map:FindFirstChild("Shops")
 	assert(not existing or existing:IsA("Folder"), "Map.Shops must be a Folder")
@@ -17,8 +18,8 @@ function MapBuilder.EnsureShops(map: Folder)
 		local hero = points:FindFirstChild("Hero"); assert(hero and hero:IsA("BasePart"))
 		local offset = Progression.ShopOffset
 		local shop = Instance.new("Part"); shop.Name = team.Id; shop.Size = Vector3.new(5, 3, 5); shop.Anchored = true
-		if team.Id == "Blue" and hero:GetAttribute("FountainCenter") ~= nil then
-			shop.Position = Config.Origin + Config.Fortress.Shop
+		if hero:GetAttribute("FountainCenter") ~= nil then
+			shop.Position = Config.Origin + settings[team.Id].Shop
 			shop.Transparency = 1
 			shop.CanCollide, shop.CanQuery, shop.CanTouch = false, false, false
 		else
@@ -90,7 +91,6 @@ function MapBuilder.Build(): Folder
 			road.CanCollide=false;road.CanQuery=false
 		end
 	end
-	local settings = Config.Teams :: { [string]: { Base: Vector3, Hero: Vector3, Reverse: boolean } }
 	for _, team in Mode.Teams do
 		local layout = settings[team.Id]; assert(layout, "Map layout missing for " .. team.Id)
 		local model = Instance.new("Model"); model.Name = team.Id .. "Base"; model:SetAttribute("TeamId", team.Id)
@@ -100,34 +100,25 @@ function MapBuilder.Build(): Folder
 		local humanoid = Instance.new("Humanoid"); humanoid.RequiresNeck = false; humanoid.BreakJointsOnDeath = false
 		humanoid.MaxHealth = Mode.BaseHealth; humanoid.Health = Mode.BaseHealth; humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 		humanoid.Parent = model
-		if team.Id == "Blue" then
-			local template = script.Parent:FindFirstChild("AllianceFortress")
-			assert(template and template:IsA("Model"), "Alliance fortress model missing")
-			local fortress = template:Clone()
-			fortress.WorldPivot = CFrame.identity
-			fortress:ScaleTo(Config.Fortress.Scale)
-			fortress:PivotTo(CFrame.new(Config.Origin) * Config.Fortress.Frame)
-			local headquarters = fortress:FindFirstChild("Headquarters")
-			assert(headquarters and headquarters:IsA("Model"))
-			headquarters.Parent = model
-			fortress.Parent = decorations
-			root.Transparency = 1
-			model:SetAttribute("StructureTitle", "Штаб Альянса")
-		else
-			part(decorations, team.Id .. "Foundation", Vector3.new(23, 0.3, 23), layout.Base - Vector3.new(0, 2.85, 0), team.Color)
-		end
+		local template = script.Parent:FindFirstChild(layout.Template)
+		assert(template and template:IsA("Model"), "Missing fortress: " .. layout.Template)
+		local fortress = template:Clone()
+		fortress.WorldPivot = CFrame.identity
+		fortress:ScaleTo(layout.Scale)
+		fortress:PivotTo(CFrame.new(Config.Origin) * layout.Frame)
+		local headquarters = fortress:FindFirstChild("Headquarters")
+		assert(headquarters and headquarters:IsA("Model"))
+		headquarters.Parent = model
+		fortress.Parent = decorations
+		root.Transparency = 1
+		model:SetAttribute("StructureTitle", layout.Title)
 		local teamSpawns = folder(spawns, team.Id)
 		local spawn = Instance.new("SpawnLocation"); spawn.Name = "Hero"; spawn.Anchored = true
-		spawn.Size = Vector3.new(8, 1, 8); spawn.Position = Config.Origin + layout.Hero
-		local facing = Config.Origin + layout.Base
-		spawn.CFrame = CFrame.lookAt(spawn.Position, Vector3.new(facing.X, spawn.Position.Y, facing.Z))
-		if team.Id == "Blue" then
-			spawn.Size = Vector3.new(3, 0.5, 3)
-			spawn.Transparency = 1
-			spawn.CanCollide = false
-			spawn:SetAttribute("FountainCenter", Config.Origin + Config.Fortress.Spring)
-			spawn.CFrame = CFrame.lookAlong(spawn.Position, Config.Fortress.Frame.ZVector)
-		end
+		spawn.Size = Vector3.new(3, 0.5, 3)
+		spawn.Transparency = 1
+		spawn.CanCollide = false
+		spawn:SetAttribute("FountainCenter", Config.Origin + layout.Spring)
+		spawn.CFrame = CFrame.lookAlong(Config.Origin + layout.Hero, layout.Frame.ZVector)
 		spawn.Color = team.Color; spawn.TeamColor = BrickColor.new(team.Color); spawn.Neutral = false
 		spawn.AllowTeamChangeOnTouch = false; spawn.Duration = 0; spawn.Parent = teamSpawns
 		for _, lane in Config.LaneOrder do

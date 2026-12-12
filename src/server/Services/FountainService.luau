@@ -45,7 +45,7 @@ function Fountain.Start(map: Folder)
 			water = disk(spawn, "HealingPool", Config.SanctuaryRadius * 2, spawn.Size.Y / 2 + 0.08, Color3.fromRGB(90, 233, 221), 0.35)
 		end
 		local spray = Instance.new("ParticleEmitter")
-		spray.Color = ColorSequence.new(Color3.fromRGB(190, 255, 250))
+		spray.Color = ColorSequence.new(if team.Id == "Red" then Color3.fromRGB(218, 163, 255) else Color3.fromRGB(190, 255, 250))
 		spray.LightEmission = 0.8
 		spray.Size = NumberSequence.new(0.3)
 		spray.Rate = 28
