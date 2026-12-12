@@ -108,7 +108,7 @@ function DamageService.IsMagical(kind: string?): boolean
  return kind ~= "Attack" and kind ~= "Physical" and kind ~= "Pure"
 end
 
-function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?, directTechnique: boolean?): number
+function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?, directTechnique: boolean?, damageCap: number?): number
 	if kind=="Attack" and not DamageService.CanUseBasicAttack(attacker) then return 0 end
 	local target = humanoid.Parent
 	if not target or not target:IsA("Model") then return 0 end
@@ -164,7 +164,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 		local match = Teams.GetState()
 		if match then amount *= Pacing.structureDamage(Pacing.elapsed(match.phase, match.startedAt, workspace:GetServerTimeNow())) end
 	end
-	humanoid:TakeDamage(math.min(amount, before))
+	humanoid:TakeDamage(math.min(amount, before, damageCap or math.huge))
 	local dealt = math.max(0, before - humanoid.Health)
 	if dealt > 0 then
 		if spark then Equipment.consumeStrike(attacker, now) end

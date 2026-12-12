@@ -1,4 +1,5 @@
 --!strict
+local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
 local Definitions = require(Shared.Abilities.NagatoDefinitions)
@@ -138,7 +139,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 		visual(effect,caster or source,position,size,seconds,other)
 	end
 	local function area(center:Vector3,size:number,amount:number)
-		nearby(center,size,function(model,hp) if enemy(source,model) then Damage.Apply(source,hp,amount,nil,true) end end)
+		nearby(center,size,function(model,hp) if enemy(source,model) then Damage.Apply(source,hp,amount,"Area",true) end end)
 	end
 	local context={source=source,player=player,root=fighter.root,fighter=fighter,profile=profile,pool=pool,
 		id=id,spell=spell,rank=rank,victim=victim,point=point,radius=radius,intelligence=intelligence,
@@ -152,6 +153,14 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 	if reason then return false,reason end
 	pool.pool.mana-=cost;pool.nextPublish=0
 	source:SetAttribute("Ready_"..cooldownKey,if noCooldown then now else now+forestCooldown(source,now,spell.cd))
+	if not noCooldown and not sharedObito and not sharedMadara and Definitions.isCreatureSummon(id) then
+		for other in Definitions.Spells do
+			if Definitions.isCreatureSummon(other) and ((id=="RinneStatue") ~= (other=="RinneStatue")) then
+				local attr = "Ready_"..Definitions.cooldownKey(other)
+				source:SetAttribute(attr, math.max((source:GetAttribute(attr) or 0) :: number, now+Balance.StatueSummonGap))
+			end
+		end
+	end
 	if id=="RinneRebirth" then
 		player:SetAttribute("NarakaRound",source:GetAttribute("RoundId"));player:SetAttribute("NarakaRebirthReady",if noCooldown then 0 else now+forestCooldown(source,now,spell.cd))
 	end
@@ -202,6 +211,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 			if not great then Scenery.FellTrees(point,Units.toStuds(if strong then 700 else 200),not strong) end
 			local speeds:{[Model]:number}={}
 			local remaining:{[Model]:number}={}
+			local siegeDamage: {[Model]: number} = {}
 			local total=if great then 100 elseif strong then 25 else 40
 			local period=if great or strong then .04 else .025
 			local begin=workspace:GetServerTimeNow()
@@ -211,7 +221,12 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 				if great then
 					for _,structure in Structures.GetAll() do
 						if Structures.Alive(structure) and ((structure.root.Position-point)*Vector3.new(1,0,1)).Magnitude<=reach then
-							Damage.Apply(source,structure.humanoid,(500+4*intelligence)/40,"Pure")
+							local dealt = siegeDamage[structure.model] or 0
+							local remaining = Balance.shinraBudget(structure.humanoid.MaxHealth,dealt)
+							if remaining>0 then
+								local pulse = (500+4*intelligence)/40 * Balance.ShinraStructureScale
+								siegeDamage[structure.model] = dealt + Damage.Apply(source,structure.humanoid,pulse,"Pure",false,remaining)
+							end
 						end
 					end
 				end

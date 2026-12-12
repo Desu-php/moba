@@ -1,4 +1,6 @@
 --!strict
+local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
+local Targets=require(script.Parent.AbilityTargetService)
 local Storage=game:GetService("ReplicatedStorage")
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
@@ -77,6 +79,23 @@ local function applySlow(model: Model)
   end
  end)
 end
+local function dispelTargets(owner: Model, point: Vector3): {Model}
+ local seen: {[Model]: boolean}={}
+ local targets: {Model}={}
+ for _,part in workspace:GetPartBoundsInRadius(point,Balance.DispelRadius) do
+  local model=victim(part)
+  if not model or seen[model] or model:GetAttribute("EntityKind")~="Summon" or not model:GetAttribute("SummonOwner") then continue end
+  seen[model]=true
+  local root=model:FindFirstChild("HumanoidRootPart")
+  if root and root:IsA("BasePart") and (root.Position-point).Magnitude<=Balance.DispelRadius
+   and model:GetAttribute("ObitoRealm")==owner:GetAttribute("ObitoRealm") and Damage.CanDamage(owner,model)
+   and Targets.Visible(owner,model,point,root.Position) then
+   table.insert(targets,model)
+  end
+ end
+ return targets
+end
+
 local function explode(shot: Flight,point: Vector3)
  mark(point,true)
  local affected: {[Model]: boolean}={}
@@ -92,7 +111,7 @@ local function explode(shot: Flight,point: Vector3)
    if not root or not root:IsA("BasePart") or (root.Position-point).Magnitude>blast.Radius then continue end
    if not Damage.CanDamage(shot.owner,model) then continue end
    affected[model]=true
-   if initial then Damage.Apply(shot.owner,hp,amount,"Spell") end
+   if initial then Damage.Apply(shot.owner,hp,amount,"Area") end
    if hp.Health>0 then applySlow(model) end
   end
  end
@@ -218,13 +237,32 @@ function Service.Start()
   local root=owner:FindFirstChild("HumanoidRootPart")
   if not root or not root:IsA("BasePart") or owner:GetAttribute("ObitoPhase") or owner:GetAttribute("RoundId")~=round then return end
   if item.ActiveCooldown then
-   if not profile.Owned[id] or not Damage.CanAct(owner) or not Combat.CanThrow(owner) or owner:GetAttribute("KakashiBuried") then return end
+   if not profile.Owned[id] or not Damage.CanAct(owner) or owner:GetAttribute("KakashiBuried") then return end
+   if id=="ReleaseBand" then
+    local fighter=Fighters.Get(owner)
+    if fighter and Fighters.CanCleanse(fighter,now) and Equipment.startCooldown(owner,id,now) then
+     Fighters.Cleanse(fighter,now)
+     mark(root.Position,false)
+    end
+    return
+   end
+   if not Combat.CanThrow(owner) then return end
+   if id=="DispelScroll" then
+    if (profile.ReadyAt[id] or 0)>now then return end
+    local targets=dispelTargets(owner,root.Position)
+    if #targets==0 or not Equipment.startCooldown(owner,id,now) then return end
+    for _,model in targets do
+     model:SetAttribute("DispelSlowUntil",now+Balance.DispelDuration)
+     mark(model:GetPivot().Position,false)
+    end
+    return
+   end
    local ground = if id=="WatchBell" then Bell.ground(owner,root) else nil
    if id=="WatchBell" and not ground then return end
    if not Equipment.startCooldown(owner,id,now) then return end
    if ground then
     Bell.place(player,owner,ground,folder)
-   else
+   elseif id=="RiverShell" then
     owner:SetAttribute("RiverShellUntil",now+4)
     local shell=Instance.new("Highlight")
     shell.Name="RiverShell"

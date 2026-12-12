@@ -1,4 +1,5 @@
 --!strict
+local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage.Shared
@@ -136,7 +137,7 @@ function Service.Start()
 		pool.pool.mana=math.max(0,pool.pool.mana-incoming*.2);pool.nextPublish=0
 		local profile=Progress.Get(s.player)
 		local threshold=60+(if profile then profile.Level else 1)
-		return amount-incoming*(if incoming<threshold then (if form==1 then .4 else .9) elseif form==1 then .25 else .3)
+		return amount-incoming*(if incoming<threshold then (if form==1 then .4 else Balance.SmallHitBlock) elseif form==1 then .25 else .3)
 	end)
 	Run.Heartbeat:Connect(function(dt)
 		for model,s in active do
@@ -198,7 +199,16 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	if not noCD and ((model:GetAttribute(key) or 0) :: number)>now then return false,"Cooldown" end
 	id=D.fireVariant(id,rank,pool.pool.mana)
 	spell=D.Spells[id]
-	local cost=D.cost(id,rank,pool.pool.maximum,eye)
+	local avatars: {Model} = {}
+	if id=="MadaraSusanoo" and profile.Level>=20 then
+		for _,clone in game:GetService("CollectionService"):GetTagged("MadaraWoodClone") do
+			if clone:IsA("Model") and clone:GetAttribute("SummonOwner")==player.UserId
+				and clone:GetAttribute("MadaraForm")~=2 and Damage.CanAct(clone) then
+				table.insert(avatars,clone)
+			end
+		end
+		end
+	local cost=D.cost(id,rank,pool.pool.maximum,eye,#avatars)
 	if pool.pool.mana<cost or (id=="PerfectSusanoo" and pool.pool.mana<=300+.25*pool.pool.maximum) then return false,"Mana" end
 	local origin=f.root.Position
 	local point=origin
@@ -258,16 +268,13 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="SusanooBones" then setForm(s,if form==1 then 0 else 1,stats.Agility)
 	elseif id=="MadaraSusanoo" then
 		setForm(s,2,stats.Agility)
-		if profile.Level>=20 then
-			for _,clone in game:GetService("CollectionService"):GetTagged("MadaraWoodClone") do
-				if not clone:IsA("Model") or clone:GetAttribute("SummonOwner")~=player.UserId or clone:GetAttribute("MadaraForm")==2 then continue end
-				task.delay(1,function()
-					if not alive() or not clone.Parent or clone:GetAttribute("MadaraForm")==2 then return end
-					clone:SetAttribute("MadaraForm",2)
-					clone:SetAttribute("SummonArmor",10)
-					equipAvatar(clone,2)
-				end)
-			end
+		for _,clone in avatars do
+			task.delay(1,function()
+				if not alive() or not clone.Parent or not Damage.CanAct(clone) then return end
+				clone:SetAttribute("MadaraForm",2)
+				clone:SetAttribute("SummonArmor",10)
+				equipAvatar(clone,2)
+			end)
 		end
 	elseif id=="PerfectSusanoo" then
 		s.busy=now+3;Fighters.LockCast(f,s.busy)

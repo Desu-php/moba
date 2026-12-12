@@ -1,4 +1,5 @@
 --!strict
+local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local Players = game:GetService("Players")
 local Progress = require(script.Parent.HeroProgressionService)
 local Items = require(game.ReplicatedStorage.Shared.Config.ItemConfig).Items
@@ -34,11 +35,37 @@ function Effects.control(model: Model)
  end
 end
 
+-- Keep at most two distinct recent attackers, keyed by the current victim body.
+type Crowd = {last: Model, at: number, otherAt: number}
+local crowds: {[Model]: Crowd} = setmetatable({}, {__mode="k"}) :: any
+local function surrounded(target: Model, attacker: Model, now: number): boolean
+ local recent=crowds[target]
+ if not recent then
+  crowds[target]={last=attacker,at=now,otherAt=-math.huge}
+  return false
+ end
+ if recent.last~=attacker then
+  recent.otherAt=recent.at
+  recent.last=attacker
+ end
+ recent.at=now
+ return now-recent.otherAt<Balance.CrowdWindow
+end
+
 function Effects.defend(attacker: Model, target: Model, amount: number, kind: string?, now: number): number
  if kind == "Attack" and ((target:GetAttribute("RiverShellUntil") or 0) :: number) > now
   and (attacker:GetAttribute("EntityKind") == "Summon" or attacker:GetAttribute("EntityKind") == "Clone")
   and owner(target, "RiverShell") then
-  amount -= math.min(6, amount * .35)
+  amount *= 1-Balance.ShellBlock
+ end
+ local source=attacker:GetAttribute("EntityKind")
+ if kind=="Attack" and amount>0 and (source=="Hero" or source=="Summon") and target:GetAttribute("EntityKind")=="Hero"
+  and owner(target,"SamuraiArmor") and surrounded(target,attacker,now) then
+  amount*=1-Balance.CrowdBlock
+ end
+ if kind~="Pure" and target:GetAttribute("EntityKind")=="Summon" and target:GetAttribute("SummonOwner") then
+  if kind=="Area" then amount*=1+Balance.AreaBonus end
+  if source=="Hero" and owner(attacker,"SuppressionSeal") then amount*=1+Balance.SuppressionBonus end
  end
  if kind ~= "Pure" and attacker:GetAttribute("EntityKind") == "Hero"
   and ((target:GetAttribute("ReturnKnotUntil") or 0) :: number) > now and owner(target, "ReturnKnot") then

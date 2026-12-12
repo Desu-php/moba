@@ -35,6 +35,7 @@ local function effectiveSpeed(model: Model,speed: number): number
  if model:GetAttribute("CombatDisabled")==true or model:GetAttribute("KakashiDimension") then return 0 end
  if model:GetAttribute("KakashiBuried") then return 300/16 end
  if ((model:GetAttribute("BanshoRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
+ if ((model:GetAttribute("CastRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
  if ((model:GetAttribute("KakashiRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
  local now=Workspace:GetServerTimeNow()
  if (model:GetAttribute("WebUntil") or 0)>now then speed*=.65 end
@@ -321,6 +322,24 @@ end
 function FighterStateService.StunSpell(fighter: Fighter, duration: number)
 	if duration ~= duration or duration <= 0 or duration == math.huge then return end
 	applyStun(fighter, duration, false)
+end
+
+function FighterStateService.CanCleanse(fighter: Fighter, now: number): boolean
+ if fighter.logic.holdUntil or fighter.root.Anchored or (fighter.sleep and fighter.sleep.active) then return false end
+ return fighter.logic.stunUntil>now or ((fighter.character:GetAttribute("KakashiRootUntil") or 0) :: number)>now
+end
+
+function FighterStateService.Cleanse(fighter: Fighter, now: number)
+ local logic=fighter.logic
+ fighter.character:SetAttribute("KakashiRootUntil",nil)
+ if logic.mode=="Stunned" then
+  if logic.nextAttackAt==logic.stunUntil then logic.nextAttackAt=now end
+  logic.stunUntil=now
+  State.Update(logic,now)
+  restoreMovement(fighter)
+ end
+ FighterStateService.RefreshWalkSpeed(fighter.character)
+ FighterStateService.Publish(fighter)
 end
 
 function FighterStateService.Update(fighter: Fighter, now: number)

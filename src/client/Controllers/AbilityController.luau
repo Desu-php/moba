@@ -135,7 +135,14 @@ function Controller.Cost(id: string): number
   local state=player:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_"..madara.line) or 1) :: number else 1
   id=Madara.fireVariant(id,rank,if model then (model:GetAttribute("Mana") or 0) :: number else 0)
-  return Madara.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0,model~=nil and model:GetAttribute("MadaraEye")==true)
+  local avatars=0
+  if id=="MadaraSusanoo" and state and ((state:GetAttribute("Level") or 1) :: number)>=20 then
+   for _,clone in game:GetService("CollectionService"):GetTagged("MadaraWoodClone") do
+    local hp=clone:FindFirstChildOfClass("Humanoid")
+    if hp and hp.Health>0 and clone:GetAttribute("SummonOwner")==player.UserId and clone:GetAttribute("MadaraForm")~=2 then avatars+=1 end
+   end
+  end
+  return Madara.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0,model~=nil and model:GetAttribute("MadaraEye")==true,avatars)
  end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
   local model=Players.LocalPlayer.Character

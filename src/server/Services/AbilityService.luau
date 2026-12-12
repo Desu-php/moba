@@ -121,15 +121,35 @@ function Ability.Reset() Neji.Reset();Guy.Reset();Naruto.Reset();Sasuke.Reset();
 -- cooldown. Record the window when the authoritative deadline changes.
 local function watchCooldowns(player: Player)
 	local windows: {[string]: {finish: number, start: number}} = {}
+	local round: number? = nil
 	local connection: RBXScriptConnection? = nil
 	local function bind(model: Model)
 		if connection then connection:Disconnect() end
+		local match = Teams.GetState()
+		local epoch = if match then match.roundId else nil
+		if epoch ~= round then
+			table.clear(windows)
+			round = epoch
+		end
+		-- Naruto's per-player ability states publish their own deadlines on spawn.
+		if match and match.phase=="InProgress" and player:GetAttribute("HeroId")~="OrangeNinja" then
+			local now = workspace:GetServerTimeNow()
+			for id,window in windows do
+				if window.finish>now then
+					model:SetAttribute("Ready_"..id, window.finish)
+					model:SetAttribute("CooldownStart_"..id, window.start)
+				end
+			end
+		end
 		local function changed(name: string)
 			if name:sub(1,6)~="Ready_" then return end
 			local id=name:sub(7)
 			local finish=model:GetAttribute(name)
 			local now=workspace:GetServerTimeNow()
-			if typeof(finish)~="number" or finish<=now then return end
+			if typeof(finish)~="number" or finish<=now then
+				windows[id]=nil
+				return
+			end
 			local window=windows[id]
 			if not window or window.finish~=finish then
 				window={finish=finish,start=now}

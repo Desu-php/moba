@@ -529,7 +529,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			for _,enemy in Field.near(source,point,math.sqrt(radius^2+height^2)) do
 				local offset=enemy:GetPivot().Position-point
 				if math.abs(offset.Y)<=height and offset.X^2+offset.Z^2<=radius^2 then
-					Field.hit(source,enemy,80+70*rank+strength,0,false,true);slow(enemy)
+					Field.hit(source,enemy,80+70*rank+strength,0,false,true,true);slow(enemy)
 				end
 			end
 		end)

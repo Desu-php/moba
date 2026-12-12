@@ -1,4 +1,5 @@
 --!strict
+local Balance = require("../Config/BalanceConfig")
 -- U012 (clan leader) in Naruto Legend 1.7a FIX20.3. Distances are Warcraft units.
 local Nagato = require("./NagatoDefinitions")
 local D = {}
@@ -27,14 +28,14 @@ add("GunbaiGuard","Барьер Гунбая","MadaraFan","Self",0,0,95,100,2,"�
 add("UchihaReturn","Учиха Гаэси","MadaraFan","Self",0,500,180,180,3,"Три секунды парирует входящий удар веером, возвращая его силу врагам перед собой.")
 add("ForestAdvance","Джукай Котан","MadaraWood","Point",1000,220,110,60,1,"Корни растут вдоль выбранного направления и замедляют противников на 30% на шесть секунд.")
 add("FlowerForest","Каджукай Корин","MadaraWood","Self",0,2250,400,210,30,"Корни расходятся от Мадары. С 4-го ранга при поддержании не менее 3,5 с после завершения появляется пыльца, которая ранит и замедляет врагов. Катон поджигает заросли.")
-add("WoodClones","Моку Буншин","MadaraWood","Self",0,0,140,80,20,"После двух секунд подготовки появляются автономные древесные клоны. На последнем ранге их пять.")
+add("WoodClones","Моку Буншин","MadaraWood","Self",0,0,140,Balance.WoodCooldown,20,"Две секунды стойте на месте. На уровнях 16, 18, 20, 23 и 26 появляются 1, 2, 3, 4 и 5 клонов соответственно.")
 add("WoodDragon","Мокурью","MadaraWood","Point",1000,0,250,300,25,"Призывает древесного дракона в выбранную точку. Он сам преследует, удерживает врага и отнимает чакру.")
 add("CellRecovery","Сайсэй Норёку","MadaraWood","Self",0,0,0,1,0,"Обменивает чакру на здоровье каждую секунду. Повторное применение прекращает лечение.")
 add("MadaraEye","Шаринган","MadaraEye","Self",0,0,20,.5,0,"Включает или закрывает глаз. Обычный удар может переместить Мадару к врагу и нанести дополнительный урон. С уровнем глаз эволюционирует.")
 add("MadaraIllusion","Гендзюцу","MadaraEye","Enemy",250,0,90,60,3,"Усыпляет врага на три секунды. Удар прерывает сон.")
 add("SusanooBones","Рёбра Сусаноо","MadaraEye","Self",0,0,10,2,0,"Призывает кости Сусаноо для защиты. Повторное применение снимает их.")
 add("YasakaVolley","Ясака но Магатама","MadaraEye","Point",850,90,120,60,1.8,"Сусаноо бросает параллельный ряд магатам. Для броска нужны рёбра или полная форма.")
-add("MadaraSusanoo","Сусаноо","MadaraEye","Self",0,0,200,100,30,"На тридцать секунд усиливает удары и защиту. Открывает рассекающие волны.")
+add("MadaraSusanoo","Сусаноо","MadaraEye","Self",0,0,200,100,30,"Усиливает удары и защиту на 30 с. С уровня 20 тратит ещё 15 чакры за каждого активного древесного клона и наделяет его Сусаноо. Открывает рассекающие волны.")
 add("PerfectSusanoo","Завершённое Сусаноо","MadaraEye","Self",0,0,300,300,30,"Через три секунды появляется гигантский воин. Расходует дополнительно четверть максимальной чакры и открывает рассекающий удар.")
 add("SwordWaves","Рассекающие волны","MadaraEye","Self",0,1500,200,30,1,"Четыре волны мечей расходятся в разные стороны и отбрасывают врагов.")
 add("SwordCleave","Рассекающий удар","MadaraEye","Point",1500,500,100,30,1,"После замаха завершённое Сусаноо посылает ударную волну в выбранном направлении.")
@@ -55,7 +56,8 @@ function D.fireVariant(id:string,rank:number,mana:number):string
 	if id=="GreatFireFront" and mana<160+10*rank then return "GreatFireLine" end
 	return id
 end
-function D.cost(id:string,rank:number,maximum:number,eye:boolean):number
+function D.cost(id:string,rank:number,maximum:number,eye:boolean,avatars:number?):number
+	if id=="MadaraSusanoo" then return D.Spells[id].mana + (avatars or 0)*Balance.AvatarMana end
 	if id=="MadaraEye" and eye then return 0 end
 	if id=="PerfectSusanoo" then return 300+math.ceil(maximum*.25) end
 	if id=="GreatFireFront" then return 160+10*rank end

@@ -67,10 +67,10 @@ local function breath(c: any, front: boolean)
 			local delta = enemy:GetPivot().Position-c.origin
 			local hits = K.coverage(front,tick,delta:Dot(c.dir)*16,delta:Dot(side)*16)
 			if hits == 0 then continue end
-			for _ = 1,hits do Field.hit(c.model,enemy,pulse,0) end
+			for _ = 1,hits do Field.hit(c.model,enemy,pulse,0,false,false,true) end
 			if front and not first[enemy] then
 				first[enemy]=true
-				Field.hit(c.model,enemy,if tick<=25 then 30+20*c.rank+math.floor(c.agi) else pulse,0,false,true)
+				Field.hit(c.model,enemy,if tick<=25 then 30+20*c.rank+math.floor(c.agi) else pulse,0,false,true,true)
 			end
 		end
 		-- The map ignites forest near the flame emitters.
@@ -109,7 +109,7 @@ local function ash(c: any)
 			if not hidden[model] then conceal(model,true) end
 			if tick<=20 and not affected[model] and Damage.CanDamage(c.model,model) and not model:FindFirstChildOfClass("ForceField") then
 				affected[model]=true
-				Field.hit(c.model,model,60+30*c.rank+math.floor(c.agi),0,false,true)
+				Field.hit(c.model,model,60+30*c.rank+math.floor(c.agi),0,false,true,true)
 			end
 		end
 		for model in hidden do if not inside[model] then conceal(model,false) end end

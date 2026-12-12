@@ -79,7 +79,7 @@ local function upgrade(base: string, name: string, premium: number, effect: stri
  return item
 end
 items.RiverShell = upgrade("ReedLining", "Панцирь речной черепахи", 900,
- "На 4 с блокирует до 6 урона каждого удара призыва или клона (до 35%). КД 35 с.",
+ "На 4 с снижает урон обычных атак клонов и призывов на 30%. КД 35 с.",
  "Разведчик затягивает боковые ремни, и пластины смыкаются вокруг рёбер.", 35)
 items.ReturnKnot = upgrade("JoninVest", "Подкладка с узлом возврата", 800,
  "Захват, обездвиживание или гендзюцу дают −20% урона от героев, кроме чистого, на 2 с. КД 32 с.",
@@ -90,6 +90,18 @@ items.WatchBell = upgrade("AnbuMask", "Дозорный колокольчик",
 items.SparkTanto = upgrade("Kusanagi", "Танто второй искры", 1000,
  "После прямого попадания техникой следующий удар по тому же герою за 3 с сильнее на 25%. КД 6 с.",
  "По желобку чакропроводящего лезвия пробегает искра от последней техники.")
+items.SuppressionSeal = upgrade("WireGauntlet", "Печать подавления", 500,
+ "Ваши атаки и техники наносят на 25% больше урона боевым клонам и призывам, кроме чистого урона.",
+ "Чернила на перчатке проявляют нити чужой чакры.")
+items.ReleaseBand = upgrade("StormTabi", "Браслет освобождения", 850,
+ "Снимает обычное оглушение и корни. Не прерывает захват, сон или вытягивание души. КД 50 с.",
+ "Движение пальцев высвобождает короткий импульс чакры.", 50)
+items.DispelScroll = upgrade("SageScroll", "Свиток рассеивания", 600,
+ "В радиусе 24 студов на 4 с замедляет движение и атаки видимых вражеских клонов и призывов на 40%. КД 40 с.",
+ "Круг печатей ослабляет связь с призывателем.", 40)
+items.SamuraiArmor = upgrade("JoninVest", "Доспех самурая", 850,
+ "При атаках двух разных героев или призывов за 2 с снижает урон обычных атак от них на 15%, начиная со второго нападающего.",
+ "Перекрывающиеся пластины защищают от ударов с разных сторон.")
 items.ReturnKnot.PassiveCooldown = 32
 items.SparkTanto.PassiveCooldown = 6
 local throwOrder = {"ThrowShuriken","ThrowKunai","ThrowSenbon","ThrowTag"}
@@ -240,5 +252,5 @@ return {
  Situational=situational, Groups=groups, Members=members, MagicHints=magicHints,
  Items=items, Picks=picks, ThrowOrder=throwOrder, StackLimit=8, ThrowInterval=1.25, Slots=6, FullRefundSeconds=10,
  Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","SealLining","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask",
-  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi","RiverShell","ReturnKnot","WatchBell","SparkTanto","MistTabi","MistMantle",table.unpack(throwOrder)},
+  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi","RiverShell","ReturnKnot","WatchBell","SparkTanto","MistTabi","MistMantle","SuppressionSeal","ReleaseBand","DispelScroll","SamuraiArmor",table.unpack(throwOrder)},
 }

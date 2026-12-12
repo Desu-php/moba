@@ -173,7 +173,7 @@ function Service.Update(now: number,delta: number)
   if wave and r.center then
    local victims=affected(r,r.center,Spells.Chopping.Radius)
    local raw=Spells.waveDamage(#victims)
-   for _,victim in victims do local hp=victim:FindFirstChildOfClass("Humanoid"); if hp then Damage.Apply(r.model,hp,raw) end end
+   for _,victim in victims do local hp=victim:FindFirstChildOfClass("Humanoid"); if hp then Damage.Apply(r.model,hp,raw,"Area") end end
    r.model:SetAttribute("ChannelWave",wave)
    Service.Visual:Fire({source=r.model,kind="GamakichiChopImpact",position=r.center,radius=Units.toStuds(Spells.Chopping.Radius),wave=wave})
   end

@@ -4,7 +4,7 @@
 local atlas = require(script.Parent.ItemIconPixels)
 local fieldcraft = require(script.Parent.FieldcraftIconPixels)
 local Items = require(game.ReplicatedStorage.Shared.Config.ItemConfig)
-local crests = {RiverShell="甲", ReturnKnot="結", WatchBell="鈴", SparkTanto="雷", SealLining="封", MistMantle="霧", MistTabi="渡"}
+local crests = {SuppressionSeal="封",ReleaseBand="解",DispelScroll="散",SamuraiArmor="侍",RiverShell="甲", ReturnKnot="結", WatchBell="鈴", SparkTanto="雷", SealLining="封", MistMantle="霧", MistTabi="渡"}
 local Icons = {}
 local cache: {[string]: {ColorSequence}} = {}
 local function strips(id: string): {ColorSequence}

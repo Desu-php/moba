@@ -1,4 +1,6 @@
 --!strict
+local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
+local Slow = require(script.Parent.KunaiSlow)
 local Targeting = require(script.Parent.SummonTargeting)
 local Navigation = require(script.Parent.CloneNavigation)
 local Collision = require(script.Parent.SummonCollision)
@@ -51,18 +53,19 @@ function Field.near(source:Model,point:Vector3,radius:number):{Model}
 end
 function Field.root(model:Model,seconds:number,selfCast:boolean?)
 	if not selfCast then require(script.Parent.EquipmentEffects).control(model) end
-	local finish=math.max((model:GetAttribute("KakashiRootUntil") or 0) :: number,clock()+seconds)
-	model:SetAttribute("KakashiRootUntil",finish)
+	local key=if selfCast then "CastRootUntil" else "KakashiRootUntil"
+	local finish=math.max((model:GetAttribute(key) or 0) :: number,clock()+seconds)
+	model:SetAttribute(key,finish)
 	Fighters.RefreshWalkSpeed(model)
 	task.delay(finish-clock(),function()
-		if model.Parent and model:GetAttribute("KakashiRootUntil")==finish then
-			model:SetAttribute("KakashiRootUntil",nil);Fighters.RefreshWalkSpeed(model)
+		if model.Parent and model:GetAttribute(key)==finish then
+			model:SetAttribute(key,nil);Fighters.RefreshWalkSpeed(model)
 		end
 	end)
 end
-function Field.hit(source:Model,target:Model,amount:number,stun:number,pure:boolean?,direct:boolean?)
+function Field.hit(source:Model,target:Model,amount:number,stun:number,pure:boolean?,direct:boolean?,area:boolean?)
 	local hp=target:FindFirstChildOfClass("Humanoid")
-	if hp and Damage.Apply(source,hp,amount,if pure then "Pure" else "Spell",direct)>0 and stun>0 then
+	if hp and Damage.Apply(source,hp,amount,if pure then "Pure" elseif area then "Area" else "Spell",direct)>0 and stun>0 then
 		local f=Fighters.GetOrCreate(target)
 		if f then Fighters.StunSpell(f,stun) end
 	end
@@ -345,7 +348,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 				elseif dragon and t>=nextGrip and delta.Magnitude<=25 and Targets.Visible(m,target,root.Position,dest.Position) then
 					local victim=target
 					local fighter=Fighters.GetOrCreate(victim)
-					if fighter then Fighters.StunSpell(fighter,3) end
+					if fighter then Fighters.StunSpell(fighter,Balance.DragonGrip) end
 					nextGrip=t+60
 					gripUntil=t+2.02
 					m:SetAttribute("DragonGripUntil",gripUntil)
@@ -383,11 +386,11 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 						local victim=target
 						task.delay(.22,function()
 							if m.Parent and hp.Health>0 and current() and Damage.CanDamage(source,victim)
-								and (root.Position-victim:GetPivot().Position).Magnitude<=6 then summonStrike(m,victim,119) end
+								and (root.Position-victim:GetPivot().Position).Magnitude<=6 then summonStrike(m,victim,Balance.AvatarStrike) end
 						end)
 					elseif wood or dragon then summonStrike(m,target,attack)
 					else summonStrike(m,target,attack) end
-					nextAttack=t+(if dragon or wood then 2 else 1)
+					nextAttack=t+(if dragon or wood then 2 else 1)/Slow.multiplier(m,t)
 
 				end
 			end

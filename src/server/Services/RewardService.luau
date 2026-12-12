@@ -1,4 +1,5 @@
 --!strict
+local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.ProgressionConfig)
@@ -83,6 +84,14 @@ end
 function Reward.Reset() nextPassive = 0; table.clear(awarded); table.clear(teamKills); Life.ResetHistory() end
 function Reward.Start(heroKill: RemoteEvent, lastHitGold: RemoteEvent)
  if started then return end; started = true
+ Life.SummonKilled.Event:Connect(function(player: Player, victim: Model)
+  local state=Teams.GetState()
+  if not state or state.roundId~=victim:GetAttribute("RoundId") or not Economy.IsEligible(player)
+   or player:GetAttribute("TeamId")==victim:GetAttribute("TeamId") then return end
+  local large=victim:HasTag("MadaraWoodDragon") or victim:GetAttribute("NagatoSummonKind")=="RinneStatue"
+  local amount=Balance.summonGold(victim:GetAttribute("NativeNarutoClone")==true,victim:HasTag("MadaraWoodClone"),large)
+  Economy.AddGold(player,amount,"Summon")
+ end)
  Life.Died.Event:Connect(function(event: Life.Death) death(event, heroKill, lastHitGold) end)
 end
 return Reward

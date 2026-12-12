@@ -93,12 +93,12 @@ check("full bag allows immediate healing", Rules.purchaseReason(full, 100, "Heal
 check("full bag allows partial recipe", Rules.purchaseReason(full, Items.Items.Kusanagi.Cost - Items.Items.IronBlade.Cost, "Kusanagi", 10, 100) == nil)
 Rules.equip(full.Owned, "Kusanagi")
 check("unrelated gear kept", full.Owned.Kusanagi and full.Owned.FumaShuriken and not full.Owned.IronBlade)
-for _, id in {"RiverShell", "ReturnKnot", "WatchBell", "SparkTanto"} do
+for _, id in {"RiverShell", "ReturnKnot", "WatchBell", "SparkTanto", "SuppressionSeal", "ReleaseBand", "DispelScroll", "SamuraiArmor"} do
  local item = Items.Items[id]
  local component = assert(item.Recipe)[1]
  local ingredients = assert(Items.Items[component].Recipe)
  local bag = Rules.new()
- for _, filler in {"CourierSash", "RainBeads", "EmberSeal", "StoneWraps", "StormTabi"} do bag.Owned[filler] = true end
+ for _, filler in {"CourierSash", "RainBeads", "EmberSeal", "StoneWraps", "ThreadRing"} do bag.Owned[filler] = true end
  Rules.recordPurchase(bag, ingredients[1], 10)
  check(id.." credits a nested component in a full bag",
   Rules.hasRoom(bag.Owned,id) and Rules.purchaseCost(bag.Owned,id)==item.Cost-Items.Items[ingredients[1]].Cost)
@@ -109,7 +109,7 @@ for _, id in {"RiverShell", "ReturnKnot", "WatchBell", "SparkTanto"} do
  Rules.recordPurchase(bag, id, 19)
  check(id.." inherits original refund window", bag.RefundUntil[id]==20 and not bag.Owned[component])
  local after = Rules.stats(bag)
- for k,v in before :: any do assert((after :: any)[k]==v, id.." changed inherited "..k) end
+ for k,v in before :: any do assert(math.abs((after :: any)[k]-v)<1e-9, id.." changed inherited "..k) end
 end
 local ward = Rules.new()
 Rules.equip(ward.Owned, "SealLining")

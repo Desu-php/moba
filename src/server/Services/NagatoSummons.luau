@@ -1,4 +1,5 @@
 --!strict
+local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local KunaiSlow=require(script.Parent.KunaiSlow)
 local Targeting = require(script.Parent.SummonTargeting)
 local Targets = require(script.Parent.AbilityTargetService)
@@ -21,7 +22,7 @@ local specs={
 	RinneCrab={hp=1000,attack=32,armor=5,time=18,height=1.8},
 	RinneCentipede={hp=1050,attack=33,armor=3,time=18,height=1.55},
 	RinneBird={hp=800,attack=30,armor=0,time=25,height=7},RinneHound={hp=1900,attack=50,armor=2,time=25,height=2.7},
-	RinneChameleon={hp=1500,attack=0,armor=8,time=35,height=1.65},RinneStatue={hp=8000,attack=300,armor=40,time=30,height=7}} :: {[string]:{hp:number,attack:number,armor:number,time:number,height:number}}
+	RinneChameleon={hp=1500,attack=0,armor=8,time=35,height=1.65},RinneStatue={hp=8000,attack=Balance.StatueStrike,armor=40,time=30,height=7}} :: {[string]:{hp:number,attack:number,armor:number,time:number,height:number}}
 type Pet={model:Model,root:BasePart,hp:Humanoid,kind:string,used:{[string]:boolean},release:(()->())?,flight:Vector3?,small:boolean}
 local rosters:{[Model]:{[string]:Pet}}={}
 local function clock():number return workspace:GetServerTimeNow() end
@@ -136,7 +137,7 @@ local function dragon(c:any,pet:Pet,first:Model,point:Vector3)
 		local hit:{[Model]:boolean}={}
 		c.nearby(pos,spec.radius,function(other:Model,hp:Humanoid)
 			if not c.enemy(c.source,other) then return end
-			if Damage.Apply(c.source,hp,hp.MaxHealth*.015,"Pure")<=0 then return end
+			if Damage.Apply(c.source,hp,hp.MaxHealth*Balance.SpiritPulse,"Pure")<=0 then return end
 			hit[other]=true
 			if draining[other] then return end
 			local link=Instance.new("ObjectValue")
@@ -342,7 +343,7 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 				c.emit("Camouflage",root.Position,4,.65,nil,model)
 				opacity(model,15)
 			end
-			if small or bird then hp.Health=math.min(hp.MaxHealth,hp.Health+(if small then 500 else 1)*dt) end
+			if small or bird then hp.Health=math.min(hp.MaxHealth,hp.Health+(if small then Balance.SplitHoundRegen else 1)*dt) end
 			local flight=pet.flight
 			if bird and flight then groundStep(pet,flight,height,62.5*dt,params) end
 			if chameleon and ally and ally.Parent and not pet.used.Shelter then

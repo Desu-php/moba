@@ -47,6 +47,12 @@ local function session(player:Player):any
  local s=sessions[player]
  if not s or s.model~=player.Character then
   s={player=player,model=player.Character,ready={},mode=0,form=0,formUntil=0,held=false,heldUntil=0,readyAt=0,variant="Chidori",kirinAt=0,kirinUntil=0,kirinDamage=0,boosts=0,spheres={},sphereUntil=0,beasts=0,absorbed={},katanaUntil=0,nextTick=clock(),used={},pendingUntil=0}
+  if s.model then
+   for id in D.Spells do
+    local key=D.cooldownKey(id)
+    s.ready[key]=s.model:GetAttribute("Ready_"..key) or 0
+   end
+  end
   sessions[player]=s
  end
  return s

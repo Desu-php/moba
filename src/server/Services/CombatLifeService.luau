@@ -7,7 +7,7 @@ local Structures = require(Shared.Game.StructureRules)
 export type Death = { lifeId: number, roundId: number?, model: Model, victimUserId: number?, teamId: string, kind: string, minionType: string,
  position: Vector3, killer: Ledger.Actor?, assists: { Ledger.Actor } }
 type Life = { id: number, model: Model, humanoid: Humanoid, ledger: Ledger.Ledger, scheduled: boolean, onDeath: (() -> ())?, connections: { RBXScriptConnection } }
-local LifeService = { Died = Instance.new("BindableEvent") }
+local LifeService = { Died = Instance.new("BindableEvent"), SummonKilled = Instance.new("BindableEvent") }
 local lives: { [Model]: Life } = {}
 local serial, generation = 0, 0
 function LifeService.Remove(model: Model)
@@ -46,14 +46,25 @@ function LifeService.Register(model: Model)
  if humanoid.Health <= 0 then died() end
 end
 function LifeService.Record(attacker: Model, victim: Model)
+ local player = Players:GetPlayerFromCharacter(attacker)
+ if not player and attacker:GetAttribute("EntityKind")=="Summon" then
+  local owner = attacker:GetAttribute("SummonOwner")
+  if typeof(owner)=="number" then
+   local p=Players:GetPlayerByUserId(owner)
+   if p and p:GetAttribute("TeamId")==attacker:GetAttribute("TeamId") and attacker:GetAttribute("RoundId")==victim:GetAttribute("RoundId") then player=p end
+  end
+ end
+ -- Only a confirmed lethal hit pays. Expiry, recalls, copied health and despawn never do.
+ if victim:GetAttribute("EntityKind")=="Summon" then
+  local hp=victim:FindFirstChildOfClass("Humanoid")
+  if player and hp and hp.Health<=0 and victim:GetAttribute("SummonOwner") and not victim:GetAttribute("BountyClaimed") then
+   victim:SetAttribute("BountyClaimed",true)
+   LifeService.SummonKilled:Fire(player,victim)
+  end
+  return
+ end
  LifeService.Register(victim)
  local life = lives[victim]; if not life then return end
- local player = Players:GetPlayerFromCharacter(attacker)
- if not player and ((victim:GetAttribute("NeutralCampId") and attacker:GetAttribute("EntityKind")=="Summon") or attacker:GetAttribute("NativeNarutoClone") == true or attacker:GetAttribute("NativeGamakichi")==true
-  or attacker:HasTag("MadaraWoodClone") or attacker:HasTag("MadaraWoodDragon")) then
-  local owner = attacker:GetAttribute("SummonOwner")
-  if typeof(owner) == "number" then player = Players:GetPlayerByUserId(owner) end
- end
  local actor: Ledger.Actor = { userId = if player then player.UserId else nil, teamId = tostring(attacker:GetAttribute("TeamId") or ""), sourceName = attacker.Name }
  Ledger.record(life.ledger, actor, tostring(victim:GetAttribute("TeamId") or ""), workspace:GetServerTimeNow())
  -- A freshly spawned Humanoid can reach zero HP before its first physics step

@@ -228,7 +228,7 @@ local function raiden(source: Model, point: Vector3, agility: number, started: n
 				local width = Raiden.separation(pulses)
 				local centre = frame:PointToWorldSpace(Vector3.new((151/16-Raiden.separation(pulses))*.5,0,-Raiden.forward(pulses)))+frame.RightVector*width*.5
 				centre = Vector3.new(centre.X,root.Position.Y,centre.Z)
-				for _,enemy in Field.near(source,centre,width) do Field.hit(source,enemy,(300+agility)/15,0) end
+				for _,enemy in Field.near(source,centre,width) do Field.hit(source,enemy,(300+agility)/15,0,false,false,true) end
 				pulses+=1
 			end
 			if elapsed>=Raiden.duration then break end

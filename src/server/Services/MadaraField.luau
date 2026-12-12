@@ -1,4 +1,5 @@
 --!strict
+local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local Field=require(script.Parent.KakashiField)
 local Definitions=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
 local Fighters=require(script.Parent.FighterStateService)
@@ -127,7 +128,7 @@ function FieldSpells.cast(c:any):boolean
 		local wood=id=="WoodClones"
 		task.delay(if wood then 2 else 0,function()
 			if not c.alive() or (wood and not c.still()) then return end
-			local count=if wood and c.rank>=5 then 5 else 1
+			local count=if wood then Balance.woodCount(c.level) else 1
 			if not wood and c.state.dragon and c.state.dragon.Parent then c.state.dragon:Destroy() end
 			for i=1,count do
 				local summon=Field.summon(c.model,if wood then "WoodClone" else "WoodDragon",i,nil,c.spell.duration,
