@@ -16,7 +16,7 @@ Imported through Studio's 3D importer into the current user's inventory:
 mesh `74420010518422`, texture `116162326036621`. The normalized imported
 template is `src/shared/GamakichiRig.rbxm`; it includes the skin bind data.
 The mesh was normalized to 1/100 of the import size, with Root at the origin.
-`imported.json` records its bind frames. The game scales width to 5/7 studs;
+`imported.json` records its bind frames. The game scales width to 6/10.5 studs;
 visual bones never change collision or damage range.
 
 `export_runtime.py` retargets Blender world poses (`clips.json`, `rig.json`)

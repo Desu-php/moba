@@ -1,7 +1,7 @@
 """Reproducible Blender source: sculpted/skinned toad + authored animation clips."""
 import bpy, math, json
 from pathlib import Path
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 OUT=Path(__file__).resolve().parent
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
@@ -187,7 +187,7 @@ clips={}
 def reset():
  for p in rig.pose.bones:p.rotation_mode='XYZ';p.rotation_euler=(0,0,0);p.location=(0,0,0);p.scale=(1,1,1)
 def make_clip(name,length,fn):
- rig.animation_data_create();action=bpy.data.actions.new(name);rig.animation_data.action=action
+ rig.animation_data_create();action=bpy.data.actions.new(name);rig.animation_data.action=action;action.use_fake_user=True
  for f in range(length+1):
   reset();fn(f/length)
   for p in rig.pose.bones:p.keyframe_insert('rotation_euler',frame=f+1);p.keyframe_insert('location',frame=f+1)
@@ -204,17 +204,40 @@ def posebone(n,rot):rig.pose.bones[n].rotation_euler=rot
 def idle(t):
  w=math.sin(t*math.tau);rig.pose.bones['Body'].location.z=w*.035;posebone('Head',(w*.018,0,0))
 def walk(t):
- w=math.sin(t*math.tau);rig.pose.bones['Body'].location.z=(1-math.cos(t*math.tau*2))*.055
- posebone('Body',(.025*w,0,.035*w));posebone('Head',(-.025*w,0,0))
- for s,n in [(-1,'Left'),(1,'Right')]:
-  phase=w*s;posebone(n+'Shoulder',(.22*phase,.08*phase,.07*phase));posebone(n+'Elbow',(-.32*max(0,phase),0,0));posebone(n+'Wrist',(.15*phase,0,0))
-  posebone(n+'Hip',(-.25*phase,.12*phase,0));posebone(n+'Knee',(.34*max(0,-phase),0,0));posebone(n+'Ankle',(-.14*phase,0,0))
+ # One bound. The root moves vertically, navigation supplies horizontal speed.
+ flight=max(0,min(1,(t-.15)/.65))
+ lift=4*flight*(1-flight)
+ push=math.sin(math.pi*min(1,flight*1.65))
+ catch=math.sin(math.pi*max(0,(flight-.42)/.58))
+ load=math.sin(math.pi*min(1,t/.19))**2+math.sin(math.pi*max(0,(t-.78)/.22))**2
+ rig.pose.bones['Root'].location.y=1.06*lift
+ rig.pose.bones['Body'].location.y=-.028*load
+ posebone('Body',(-.10*push+.075*catch,0,0))
+ posebone('Head',(.055*push-.095*catch,0,0))
+ for side,n in [(-1,'Left'),(1,'Right')]:
+  posebone(n+'Shoulder',(.19*push-.16*catch,side*.065*lift,0))
+  posebone(n+'Elbow',(-.22*push+.085*catch,0,0))
+  posebone(n+'Wrist',(.18*catch,0,0))
+  posebone(n+'Hip',(-.26*push+.08*catch,side*.15*push,0))
+  posebone(n+'Knee',(.43*push-.18*catch,0,0))
+  posebone(n+'Ankle',(-.23*push+.12*catch,0,0))
 def attack(t):
- wind=math.sin(t/.30*math.pi/2) if t<.30 else max(0,1-(t-.30)/.20)**2
- strike=math.sin(min(1,max(0,(t-.30)/.20))*math.pi/2) if t<.50 else math.cos((t-.50)/.50*math.pi/2)**2
- posebone('Body',(.07*wind-.13*strike,0,.15*wind-.18*strike));posebone('RightShoulder',(-.65*wind+.62*strike,.25*wind-.6*strike,-.25*wind));posebone('RightElbow',(-.55*wind+.25*strike,0,0));posebone('RightWrist',(.15*wind,-.25*strike,0));posebone('Head',(.05*wind-.1*strike,0,-.1*wind))
+ # Swing in the armature's axes, independent of bone roll. Keep the far palm planted.
+ def ease(f):
+  f=min(1,max(0,f))
+  return f*f*(3-2*f)
+ wind=ease(t/.26)*(1-ease((t-.26)/.24))
+ strike=ease((t-.26)/.24)*(1-ease((t-.50)/.50))
+ def turn(name,lift,sweep):
+  basis=rig.data.bones[name].matrix_local.to_3x3()
+  rot=Matrix.Rotation(sweep,3,'Z')@Matrix.Rotation(-lift,3,'X')
+  posebone(name,(basis.transposed()@rot@basis).to_euler())
+ turn('RightShoulder',.75*wind+.20*strike,.57*wind-.46*strike)
+ turn('RightElbow',.27*wind+.05*strike,.08*wind-.12*strike)
+ turn('RightWrist',.28*wind-.30*strike,-.16*strike)
+ posebone('Head',(.05*wind-.1*strike,0,-.1*wind))
 def oil(t):
- f=math.sin(t*math.pi);posebone('Head',(-.2*f,0,0));posebone('Jaw',(.48*f,0,0));posebone('Body',(.08*f,0,0))
+ f=math.sin(math.pi*.5*min(1,t/.13))*math.cos(math.pi*.5*max(0,(t-.18)/.82))**2;posebone('Head',(-.2*f,0,0));posebone('Jaw',(.48*f,0,0));posebone('Body',(0,0,0))
 actions=[make_clip('Idle',60,idle),make_clip('Walk',30,walk),make_clip('Attack',30,attack),make_clip('Oil',24,oil)]
 rig.animation_data.action=actions[0];scene.frame_set(1)
 reset();active(mesh);rig.select_set(True)

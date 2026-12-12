@@ -7,6 +7,7 @@ local V={}
 local kings:{[Model]:{folder:Folder,flap:Part,frame:CFrame}}={}
 local ink=Color3.fromRGB(41,29,50)
 local gold=Color3.fromRGB(191,146,75)
+local kingScale=1.32
 local plum=Color3.fromRGB(137,87,150)
 function V.play(message:any,parent:Folder)
 	local origin:Vector3=message.position
@@ -28,11 +29,11 @@ function V.play(message:any,parent:Folder)
 	if message.id=="NarakaJudge" or message.id=="RinneRebirth" then
 		local king=kings[message.character]
 		if king and king.folder.Parent then
-			local open=king.frame*CFrame.new(0,5.175,-2.25)*CFrame.Angles(1.74,0,0)*CFrame.new(0,-.705,0)
+			local open=king.frame*CFrame.new(Vector3.new(0,5.175,-2.25)*kingScale)*CFrame.Angles(1.74,0,0)*CFrame.new(0,-.705*kingScale,0)
 			Tween:Create(king.flap,TweenInfo.new(.20),{CFrame=open}):Play()
-			task.delay(message.duration*.8,function() if king.flap.Parent then Tween:Create(king.flap,TweenInfo.new(.22),{CFrame=king.frame*CFrame.new(0,4.47,-2.25)}):Play() end end)
+			task.delay(message.duration*.8,function() if king.flap.Parent then Tween:Create(king.flap,TweenInfo.new(.22),{CFrame=king.frame*CFrame.new(Vector3.new(0,4.47,-2.25)*kingScale)}):Play() end end)
 			message=table.clone(message)
-			message.kingMouth=king.frame:PointToWorldSpace(Vector3.new(0,4.45,-2.35))
+			message.kingMouth=king.frame:PointToWorldSpace(Vector3.new(0,4.45,-2.35)*kingScale)
 			if message.id=="RinneRebirth" then message.position=message.kingMouth end
 		end
 	end
@@ -41,20 +42,24 @@ function V.play(message:any,parent:Folder)
 	Debris:AddItem(group,message.duration)
 	local facing=message.character:GetPivot().Rotation
 	local frame:CFrame=CFrame.new(origin-Vector3.yAxis*2.65)*facing
+	local function localPose(x:number,y:number,z:number):CFrame
+		return CFrame.new(Vector3.new(x,y,z)*kingScale)
+	end
 	local function piece(name:string,x:number,y:number,z:number,sx:number,sy:number,sz:number,color:Color3,ball:boolean?,roll:number?):Part
 		local p=Instance.new("Part");p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false
-		p.Shape=if ball then Enum.PartType.Ball else Enum.PartType.Block;p.Size=Vector3.new(sx,sy,sz)
-		local cf=frame*CFrame.new(x,y,z)*CFrame.Angles(0,0,math.rad(roll or 0))
-		p.CFrame=cf-Vector3.yAxis*3.5;p.Color=color;p.Material=Enum.Material.SmoothPlastic;p.Parent=group
-		Tween:Create(p,TweenInfo.new(.55,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{CFrame=cf}):Play()
+		p.Shape=if ball then Enum.PartType.Ball else Enum.PartType.Block;p.Size=Vector3.new(sx,sy,sz)*kingScale
+		local cf=frame*localPose(x,y,z)*CFrame.Angles(0,0,math.rad(roll or 0))
+		p.CFrame=cf-Vector3.yAxis*(6.1*kingScale);p.Color=color;p.Material=Enum.Material.SmoothPlastic;p.Parent=group
+		Tween:Create(p,TweenInfo.new(.62,Enum.EasingStyle.Cubic,Enum.EasingDirection.Out),{CFrame=cf}):Play()
 		return p
 	end
 	local template=Art.template()
 	if not group.Parent then return end
 	for _,original in template:GetChildren() do if original:IsA("BasePart") then
-		local part=original:Clone();local pose=frame*original.CFrame
-		part.CFrame=pose-Vector3.yAxis*3.5;part.Parent=group
-		Tween:Create(part,TweenInfo.new(.55,Enum.EasingStyle.Quart,Enum.EasingDirection.Out),{CFrame=pose}):Play()
+		local part=original:Clone();local pose=frame*localPose(original.Position.X,original.Position.Y,original.Position.Z)*original.CFrame.Rotation
+		part.Size*=kingScale
+		part.CFrame=pose-Vector3.yAxis*(6.1*kingScale);part.Parent=group
+		Tween:Create(part,TweenInfo.new(.62,Enum.EasingStyle.Cubic,Enum.EasingDirection.Out),{CFrame=pose}):Play()
 	end end
 	local tablet=piece("KingSeal",0,7.58,-1.93,1.50,1.35,.15,gold)
 	local face=Instance.new("SurfaceGui");face.Face=Enum.NormalId.Front;face.CanvasSize=Vector2.new(128,128);face.Parent=tablet
@@ -72,7 +77,7 @@ function V.play(message:any,parent:Folder)
 		local mist=piece("SpiritFlame",math.cos(a)*3.4,1.45,math.sin(a)*2.6,.6,2.25,.6,plum,true)
 		mist.Material=Enum.Material.Neon;mist.Color=if i%3==0 then Color3.fromRGB(74,34,91) else Color3.fromRGB(100,51,139);mist.Transparency=.55
 		local fire=Instance.new("Fire");fire.Color=Color3.fromRGB(95,50,147);fire.SecondaryColor=Color3.fromRGB(39,19,54);fire.Heat=3;fire.Size=3.1;fire.Parent=mist
-		Tween:Create(mist,TweenInfo.new(.5+i%4*.13,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{Size=Vector3.new(.22,4,.22),Transparency=.77}):Play()
+		Tween:Create(mist,TweenInfo.new(.5+i%4*.13,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{Size=Vector3.new(.22,4,.22)*kingScale,Transparency=.77}):Play()
 	end
 end
 return V

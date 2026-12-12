@@ -21,7 +21,8 @@ local function hoofed(bone:Bone,rhino:boolean)
 	local dark=if rhino then paint(53,51,57) else paint(84,63,56)
 	local body=bone("Body","Root",Vector3.zero)
 	tube(body,{{0,.14,3.48,.35,.72},{0,.46,2.55,1.60,1.53},{0,.58,.49,1.83,1.52},{0,.83,-1.12,2.00,1.91},{0,.77,-2.08,1.21,1.45}},hide,14)
-	tube(body,{{0,.49,3.12,.21},{.18,-.28,3.45,.14},{.39,-1.02,3.54,.13},{.48,-1.30,3.46,.24}},dark,8)
+	local tail=bone("Tail","Body",v(0,.49,3.12))
+	tube(tail,{{0,0,0,.21},{.18,-.77,.33,.14},{.39,-1.51,.42,.13},{.48,-1.79,.34,.24}},dark,8)
 	if rhino then
 		for band=0,2 do
 			local z=-1.77+band*.94
@@ -46,7 +47,7 @@ local function hoofed(bone:Bone,rhino:boolean)
 		oval(head,d*.91,.65,-1.42,.90,.77,.38,dark,d*-.20,-d*.72)
 		rinne(head,v(d*.96,.66,-1.56),d,.55)
 		if rhino then
-			local fin=bone("Wing"..d,"Body",v(d*.59,2.12,.32))
+			local fin=bone("Dorsal"..d,"Body",v(d*.59,2.12,.32))
 			tube(fin,{{0,0,0,.26},{d*.41,.75,.24,.25},{d*.91,1.66,.62,.045}},dark,8)
 			S.tri(fin,v(0,0,0),v(d*.91,1.66,.62),v(d*.44,.28,1.02),hide)
 		else
@@ -69,7 +70,7 @@ local function hoofed(bone:Bone,rhino:boolean)
 		end
 	end
 	if rhino then
-		tube(head,{{0,-.03,-2.07,.38},{0,.49,-2.32,.33},{0,1.13,-2.48,.20},{0,1.76,-2.48,.025}},pale,10)
+		tube(head,{{0,-.03,-2.07,.38},{0,.49,-2.32,.33},{0,1.13,-2.48,.20},{0,2.07,-2.62,.025}},pale,10)
 		pin(head,v(0,1.20,-1.09),v(0,2.00,-1.31),.27)
 	else
 		pin(head,v(-.69,1.45,-.66),v(-.77,2.02,-.84),.20)
@@ -91,6 +92,8 @@ local function panda(bone:Bone)
 		S.tri(h,v(x-.072,-.27,z),v(x+.072,-.27,z),v(x,-.15,z-.012),pale)
 	end
 	for _,d in {-1,1} do
+		-- Dark seams across the stone cheeks follow the eye sockets.
+		tube(h,{{d*.97,.55,-1.04,.038},{d*1.18,.26,-.84,.044},{d*1.10,.02,-.88,.026},{d*1.24,-.16,-.66,.01}},paint(103,100,104),5)
 		local arm=bone("GuardArm"..d,"Body",v(d*1.68,.78,-.13))
 		for row=0,2 do
 			local y=1.1-row*.79
@@ -133,9 +136,13 @@ local function crab(bone:Bone)
 		oval(s,d*1.08,.42,-1.71,.65,.56,.42,pale)
 		rinne(s,v(d*1.11,.43,-1.91),d,.43)
 		tube(s,{{d*.68,.79,-1.11,.10},{d*1.05,1.75,-1.44,.085},{d*1.83,2.77,-1.87,.035},{d*2.68,3.42,-2.09,.014}},clay,6)
-		for j=0,3 do
-			local z=-.69+j*.70
-			tube(s,{{d*1.46,-.19,z,.24},{d*(2.31+j*.06),.01,z+.26,.25},{d*(2.75+j*.11),-.68,z+.48,.19},{d*(3.18+j*.08),-1.70,z+.31,.035}},clay,8)
+		-- Two interleaved sets per side keep the four feet out of lockstep.
+		for pair=0,1 do
+			local legs=bone("CrabFeet"..d.."_"..pair,"Body",v(d*1.46,-.19,.36))
+			for j=pair,3,2 do
+				local z=-1.05+j*.70
+				tube(legs,{{0,0,z,.24},{d*(.85+j*.06),.20,z+.26,.25},{d*(1.29+j*.11),-.49,z+.48,.19},{d*(1.72+j*.08),-1.60,z+.31,.035}},clay,8)
+			end
 		end
 	end
 	for j=-2,2 do
@@ -157,13 +164,16 @@ local function centipede(bone:Bone)
 	pin(h,v(0,-.92,-.26),v(0,1.10,-.26),.27)
 	for _,d in {-1,1} do
 		rinne(h,v(d*.72,.20,-.79),d,.42)
-		tube(h,{{d*.87,-.22,-.55,.24},{d*1.29,-.49,-.79,.22},{d*1.33,-.53,-1.27,.13},{d*.88,-.38,-1.71,.025}},amber,8)
+		local fang=bone("Mandible"..d,"Head",v(d*.87,-.22,-.55))
+		tube(fang,{{0,0,0,.24},{d*.42,-.27,-.24,.22},{d*.46,-.31,-.72,.13},{d*.01,-.16,-1.16,.025}},amber,8)
+		tube(h,{{d*.51,.58,-.38,.11},{d*.82,1.12,-.61,.08},{d*1.36,1.36,-1.02,.025}},amber,7)
 	end
 	for j=0,9 do
-		local node=if j==0 then body else bone("Segment"..j,if j==1 then "Body" else "Segment"..(j-1),v(0,0,1.02))
+		local node=if j==0 then body else bone("Segment"..j,if j==1 then "Body" else "Segment"..(j-1),v(0,0,if j==1 then -1.67 else 1.02))
 		local k=1-j*.045
-		local z=-2.69;local y=.46*math.exp(-j*.55)-.26
+		local z=if j==0 then -2.69 else 0;local y=.46*math.exp(-j*.55)-.26
 		tube(node,{{0,y,z-.57,1.08*k,.76*k},{0,y+.09,z-.21,1.39*k,.98*k},{0,y,z+.35,1.35*k,.90*k},{0,y-.06,z+.64,1.06*k,.69*k}},shell,12)
+		tube(node,{{0,y+.79*k,z-.24,.19*k},{0,y+1.12*k,z+.13,.12*k},{0,y+1.21*k,z+.46,.02}},clay,7)
 		local legs=bone("LegPair"..j,if j==0 then "Body" else "Segment"..j,v(0,y,z))
 		for _,d in {-1,1} do
 			tube(legs,{{d*.85*k,-.08,0,.17},{d*1.53*k,-.16,.19,.19},{d*1.82*k,-.54,.43,.15},{d*2.06*k,-1.49-y,.71,.026}},amber,7)

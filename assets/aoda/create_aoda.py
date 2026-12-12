@@ -159,13 +159,17 @@ def path(y,t,kind):
  amp=.9 if kind=='Slither' else .38
  x=amp*math.sin(y*.48-t*math.tau)*taper
  z=1.0+.14*math.cos(t*math.tau)*math.exp(-max(0,y)/4)
+ # Raise the neck in a smooth arch while keeping the rest of the spine grounded.
+ u=min(1,max(0,y)/8)
+ neck=(1-u)**2*(1+2*u)
+ z+=neck*(1.82+.11*math.sin(t*math.tau))
  if kind=='Bite':
   q=t*.8;strike=math.sin(min(1,q/.22)*math.pi/2) if q<=.22 else math.cos(min(1,(q-.22)/.58)*math.pi/2)**2
-  y-=8*strike*math.exp(-max(0,y)/5);z+=1.1*strike*math.exp(-max(0,y)/3)
+  y-=8*strike*math.exp(-max(0,y)/5);z-=.46*strike*neck
  return Vector((x,y,z))
 def coil(y,t):
  a=y/3.5
- return Vector((3.1*math.sin(a),-3.1*math.cos(a),3.2-y*.10+.06*math.sin(t*math.tau)))
+ return Vector((3.1*math.sin(a),-3.1*math.cos(a),3.36-y*.10+.06*math.sin(t*math.tau)+1.18*max(0,1-y/6)**2))
 def pose(t,kind):
  for p in rig.pose.bones:p.matrix_basis=Matrix.Identity(4)
  fn=coil if kind=='Coil' else lambda y,t:path(y,t,kind)
@@ -205,6 +209,7 @@ bpy.ops.export_scene.fbx(filepath=str(OUT/'Aoda.fbx'),use_selection=True,object_
 
 def aim(o,p):o.rotation_euler=(Vector(p)-o.location).to_track_quat('-Z','Y').to_euler()
 pose(.1,'Coil')
+for p in rig.pose.bones:p.rotation_mode='QUATERNION'
 bpy.ops.object.camera_add(location=(13,-18,13));cam=bpy.context.object;aim(cam,(0,0,1.3));cam.data.type='ORTHO';cam.data.ortho_scale=12.8;scene.camera=cam
 scene.world.use_nodes=True;scene.world.node_tree.nodes['Background'].inputs[0].default_value=(.06,.085,.12,1);scene.world.node_tree.nodes['Background'].inputs[1].default_value=.6
 for pos,power,size in [((3,-8,12),1800,8),((-7,-1,7),1600,7),((2,7,10),2200,6)]:

@@ -15,7 +15,7 @@ binding. Mesh asset: `129245367138974`; texture: `120376351778540`.
 Run `export_runtime.py` after regenerating actions. It retargets Blender poses
 to the imported bind pose and writes quaternion CFrames into four separate
 modules, each below Studio's 200,000-character Source limit. Animation asset
-publication is not required. Runtime blends clips on the client and scales
+publication is not required. The lifted neck follows a smooth eight-bone arch and dips on contact. Runtime blends clips on the client and scales
 the bite's reach to the server-selected target. Damage is resolved after a
 0.22 second windup, with fresh range, line-of-sight and life checks.
 

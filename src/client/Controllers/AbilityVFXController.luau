@@ -166,7 +166,18 @@ function VFX.Event(message:any)
 			effect.radius=if typeof(message.radius)=="number" then message.radius else 1
 			local source=message.source
 			if typeof(source)=="Instance" then local instance=source :: Instance; if instance:IsA("Model") then effect.caster=instance end end
-			if kind=="Oil" and typeof(message.duration)=="number" then effect.untilAt=effect.at+math.max(.03,message.duration) end
+			if kind=="Oil" and typeof(message.duration)=="number" then
+                effect.untilAt=effect.at+math.max(.03,message.duration)
+                local caster=effect.caster
+                if caster then
+                    local scale=caster:GetAttribute("ToadScale")
+                    local skin=caster:FindFirstChild("GamakichiSkin")
+                    local jaw=if skin then skin:FindFirstChild("Jaw",true) else nil
+                    if jaw and jaw:IsA("Bone") and typeof(scale)=="number" then
+                        effect.origin=jaw.TransformedWorldCFrame.Position+caster:GetPivot().LookVector*1.65*scale
+                    end
+                end
+            end
 		end
 	elseif message.kind=="Smoke" then create(message.position,"Smoke",nil)
 	elseif message.kind=="RasenshurikenArea" then

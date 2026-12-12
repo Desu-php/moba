@@ -6,7 +6,8 @@ function A.Build(model:Model,root:BasePart,adult:boolean)
  local original=template:FindFirstChildWhichIsA("MeshPart",true)
  assert(original,"Gamakichi mesh is missing")
  local skin=original:Clone()
- local scale=(if adult then 7 else 5)/original.Size.X
+ local width=if adult then 10.5 else 6
+ local scale=width/original.Size.X
  skin.Name="GamakichiSkin";skin.Anchored=true;skin.CanCollide=false;skin.CanTouch=false;skin.CanQuery=false
  skin.Size=original.Size*scale
  for _,bone in skin:GetDescendants() do
@@ -16,7 +17,7 @@ function A.Build(model:Model,root:BasePart,adult:boolean)
  local offset=CFrame.new(original.CFrame.Position*scale+Vector3.new(0,floor,0))
  skin:SetAttribute("HeroCosmetic",true);skin:SetAttribute("ToadVisual",true);skin:SetAttribute("ToadOffset",offset)
  skin.CFrame=root.CFrame*offset;skin.Parent=model
- model:SetAttribute("GamakichiVisualWidth",if adult then 7 else 5)
+ model:SetAttribute("GamakichiVisualWidth",width)
  model:SetAttribute("GamakichiVisualVersion",3);model:SetAttribute("ToadScale",scale)
 end
 return A

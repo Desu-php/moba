@@ -47,14 +47,25 @@ function Motion.animate(model: Model, joints: {Motor6D}, now: number)
 	local phase = Motion.phase(model, now)
 	local at = model:GetAttribute("DragonBiteAt")
 	local attack = if typeof(at)=="number" then math.clamp((now-at)/.65,0,1) else 1
-	local weight = math.sin(attack*math.pi)
+	local untilAt=model:GetAttribute("DragonGripUntil")
+	local left=if typeof(untilAt)=="number" then untilAt-now else 0
+	-- Catch, hold through the drain ticks, then ease out before the next strike.
+	local grip=math.clamp(math.min((2.02-left)/.32,left/.38),0,1)
+	grip=grip*grip*(3-2*grip)
+	local weight=math.max(math.sin(attack*math.pi)^2,grip)
 	for i,joint in joints do
-		local pose = sample(slither,phase,i)
-		if attack<1 then
-			-- Advance the head into the bite and let the impulse taper along the spine.
-			local reach = math.exp(-math.max(0,joint.C0.Z)*.19)*weight
-			pose = CFrame.new(0,.32*reach,-1.25*reach)*pose*CFrame.identity:Lerp(sample(bite,attack,i),weight)
+		local pose=sample(slither,phase,i)
+		local z=math.max(0,joint.C0.Z)
+		local front=math.exp(-z*.19)
+		local wave=math.sin(phase*2*math.pi-z*.26)
+		local lift=(.43+.30*wave)*(1-weight)*front
+		if weight>.0001 then
+			local biteTime=attack*(1-grip)+.52*grip
+			pose=pose*CFrame.identity:Lerp(sample(bite,biteTime,i),weight)
 		end
+		local reach=weight*front
+		local shift=Vector3.new(.18*wave*grip*front,lift+.32*reach,-1.25*reach)
+		pose+=joint.C0:VectorToObjectSpace(shift)
 		joint.Transform = pose
 	end
 end

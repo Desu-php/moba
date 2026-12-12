@@ -4,7 +4,7 @@ local rgb=Color3.fromRGB
 local v=Vector3.new
 local oval,tube,tri=S.oval,S.tube,S.tri
 local ink,ivory,iris=rgb(36,31,36),rgb(226,211,173),rgb(187,161,205)
-local feather,wing,cream=rgb(125,140,128),rgb(78,87,88),rgb(177,180,147)
+local feather,wing,cream=rgb(125,135,145),rgb(62,70,85),rgb(189,189,171)
 local gold,ochre=rgb(228,183,72),rgb(132,89,42)
 local fur,dark,mane=rgb(148,105,80),rgb(77,56,54),rgb(103,72,59)
 local moss,belly,wrap=rgb(123,141,95),rgb(178,179,129),rgb(195,185,153)
@@ -26,8 +26,9 @@ local function bird(bone:Bone,war:boolean)
 	local s=bone("Body","Root",v(0,0,0))
 	tube(s,{{0,.08,2.85,.20,.24},{0,.16,1.8,1.12,1.0},{0,.20,-.2,1.55,1.49},{0,.45,-1.55,1.17,1.41},{0,.99,-2.4,.65,.92}},feather,14)
 	oval(s,0,-.35,-1.02,2.14,2.1,3.35,cream)
+	local tail=bone("Fan","Body",v(0,.3,1.28))
 	for i=-2,2 do
-		local x=i*.34;tri(s,v(x-.38,.43,1.32),v(x+.40,.3,1.28),v(x*1.55,.12,4.85-math.abs(i)*.47),wing)
+		local x=i*.34;tri(tail,v(x-.38,.13,.04),v(x+.40,0,0),v(x*1.65,-.18,3.81-math.abs(i)*.47),wing)
 	end
 	local head=bone("Head","Body",v(0,.9,-2.12))
 	tube(head,{{0,-.2,.38,.79,.72},{0,.46,-.36,.98,1.06},{0,.55,-1.11,.87,.88},{0,.22,-1.68,.68,.57}},cream,14)
@@ -44,6 +45,8 @@ local function bird(bone:Bone,war:boolean)
 			tri(head,v(x,y,z),v(x*.94,y-.30,z-.22),v(x*.89,y-.04,z-.42),ochre)
 		end
 	end
+	bar(head,v(-.8,.18,-2.08),v(.8,.18,-2.08),.10,ink)
+	bar(head,v(-.64,.02,-2.77),v(.64,.02,-2.77),.085,ink)
 	bar(head,v(-1.20,.19,-.08),v(.85,.59,-.03),.14,ink)
 	bar(s,v(.61,.73,1.03),v(2.15,1.09,1.18),.17,ink)
 	for _,d in {-1,1} do
@@ -106,7 +109,8 @@ end
 local function hound(bone:Bone,small:boolean)
 	local s=bone("Body","Root",v(0,0,0))
 	tube(s,{{0,.09,3.15,.42,.69},{0,.43,2.13,1.30,1.53},{0,.45,.71,1.22,1.13},{0,.63,-1.02,1.73,1.73},{0,.76,-2.1,1.23,1.41}},fur,14)
-	tube(s,{{0,.47,2.73,.48},{0,1.10,3.63,.40},{0,1.87,4.08,.23},{0,2.46,3.89,.03}},mane)
+	local tail=bone("Tail","Body",v(0,.47,2.73))
+	tube(tail,{{0,0,0,.48},{0,.63,.90,.40},{0,1.40,1.35,.23},{0,2.09,1.49,.16},{0,2.60,1.22,.03}},mane)
 	for _,d in {-1,1} do
 		local w=bone("DogWing"..d,"Body",v(d*.93,1.34,.36))
 		tube(w,{{0,0,0,.36},{d*.92,.76,.18,.23},{d*1.83,1.27,.74,.065}},dark)
@@ -121,7 +125,7 @@ local function hound(bone:Bone,small:boolean)
 		end
 	end
 	for index=if small then 0 else -1,if small then 0 else 1 do
-		local x=index;local head=bone("HoundHead"..x,"Body",v(x*1.64,1.30-math.abs(x)*.42,-2.02+math.abs(x)*.28))
+		local x=index;local head=bone("HoundHead"..x,"Body",v(x*1.79,1.44-math.abs(x)*.55,-2.02+math.abs(x)*.28))
 		tube(head,{{0,-.08,.46,.91,1.14},{x*.13,.54,-.35,1.06,1.19},{x*.19,.51,-1.21,.88,.80},{x*.29,.19,-1.7,.72,.52}},mane,12)
 		local jaw=bone("HoundJaw"..x,"HoundHead"..x,Vector3.zero)
 		local offset=x*.21
@@ -185,6 +189,10 @@ local function chameleon(bone:Bone)
 		oval(head,d*1.38,.67,-.97,1.22,1.34,1.23,belly)
 		if d==-1 then eye(head,d*1.88,.76,-1.20,.70,-d,1.16)
 		else oval(head,1.77,.73,-1.27,.47,.56,.28,ochre,0,-1.03) end
+		for k=0,2 do
+			local y=1.11+.14*k
+			bar(head,v(d*.92,y,.34),v(d*1.69,y+.08,.58),.09,wrap)
+		end
 		local h=if d==-1 then 2.48 else 1.30
 		tube(head,{{d*.94,.93,.11,.46},{d*1.36,1.46,.48,.43},{d*1.42,h,.92,if d==-1 then .23 else .38}},if d==-1 then belly else wrap)
 		if d==-1 then for j=0,3 do bar(head,v(-1.73,1.49+j*.25,.54+j*.09),v(-1.04,1.52+j*.25,.56+j*.09),.08,ink) end end
@@ -233,6 +241,10 @@ local function statue(bone:Bone)
 		end
 		local arm=bone("GedoArm"..d,"Body",v(d*2.39,2.29,-.16))
 		tube(arm,{{0,0,0,1.25},{d*1.21,-.86,-.49,1.15},{d*1.78,-2.87,-.37,.66},{d*2.02,-4.42,-1.67,.88},{d*2.22,-6.71,-2.63,.54}},bark,12)
+		for k=0,1 do
+			local y=-5.77-.50*k
+			tube(arm,{{d*2.16,y,-2.28-k*.20,.79},{d*2.18,y-.22,-2.38-k*.20,.80}},barkDark,12)
+		end
 		oval(arm,d*2.26,-6.88,-2.94,1.56,1.05,2.03,bark)
 		tube(arm,{{d*1.69,-6.79,-2.79,.31},{d*1.24,-7.04,-3.05,.24},{d*1.19,-7.32,-3.47,.14}},bark,8)
 		for j=0,3 do local x=d*(1.74+j*.32)

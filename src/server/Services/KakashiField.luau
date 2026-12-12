@@ -137,8 +137,14 @@ local function floorPosition(point: Vector3, height: number, excluded: {Instance
 	return Vector3.new(point.X,if hit then hit.Position.Y+height else point.Y,point.Z)
 end
 function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)->(),current:()->boolean)
-	local m=dog(false,2);m.Name="Райкири-волк"
-	for _,part in m:GetChildren() do if part:IsA("Part") then part.Material=Enum.Material.Neon;part.Color=Color3.fromRGB(116,202,255) end end
+	local m=dog(false,2,true);m.Name="Райкири-волк"
+	for _,part in m:GetChildren() do
+		if not part:IsA("Part") then continue end
+		local bright=part.Name=="Eye" or part.Name=="Hackle" or part.Name=="Brush"
+		local dark=part.Name=="Nose" or part.Name=="Brow" or part.Name=="Lower lip"
+		part.Material=if dark then Enum.Material.SmoothPlastic else Enum.Material.Neon
+		part.Color=if dark then Color3.fromRGB(29,68,134) elseif bright then Color3.fromRGB(218,252,255) else Color3.fromRGB(67,148,238)
+	end
 	local start=source:GetPivot()
 	local pos=start.Position+start.LookVector*3
 	pos=floorPosition(pos,1.35,{source,victim})
@@ -342,6 +348,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 					if fighter then Fighters.StunSpell(fighter,3) end
 					nextGrip=t+60
 					gripUntil=t+2.02
+					m:SetAttribute("DragonGripUntil",gripUntil)
 					nextAttack=gripUntil
 					m:SetAttribute("DragonBiteAt",t)
 					local notifyGrip=onDragonGrip

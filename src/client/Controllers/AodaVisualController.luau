@@ -24,7 +24,10 @@ function M.Start()
    end
    local scale=(model:GetAttribute("AodaScale") or 1) :: number
    local first,second,blend,reach=Pose.sample(model,now,scale)
-   local alpha=1-math.exp(-(if ((model:GetAttribute("AodaConstrictUntil") or 0) :: number)>now then 14 else 30)*dt)
+   local coil=((model:GetAttribute("AodaConstrictUntil") or 0) :: number)>now
+   local biteAge=now-((model:GetAttribute("AodaStrikeAt") or -100) :: number)
+   -- Follow the collision pose through contact without the normal locomotion delay.
+   local alpha=if not coil and biteAge>=.09 and biteAge<.4 then 1 else 1-math.exp(-(if coil then 14 else 30)*dt)
    for _,bone in rec.bones do
     local one,two=first[bone.Name],second[bone.Name]
     if one and two then

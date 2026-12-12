@@ -176,7 +176,7 @@ end
 local function lizardMouth(model:Model):Vector3
 	local rig=model:FindFirstChild("NagatoCreature")
 	local jaw=if rig then rig:FindFirstChild("LizardJaw") else nil
-	return if jaw and jaw:IsA("BasePart") then jaw.CFrame*Vector3.new(0,0,-2) else model:GetPivot()*Vector3.new(0,.1,-4.7)
+	return if rig and rig:IsA("Model") and jaw and jaw:IsA("BasePart") then jaw.CFrame*Vector3.new(0,.15,-2*rig:GetScale()) else model:GetPivot()*Vector3.new(0,.9,-6.5)
 end
 local function current(group:Folder,m:any)
 	local soul=m.id=="SoulExtraction";local tongue=m.id=="Tongue"
@@ -474,7 +474,12 @@ local function dragon(group:Folder,m:any)
 	local origin:CFrame=if m.victim then (m.victim :: Model):GetPivot() else CFrame.new(point)
 	local facing=(point-origin.Position)*Vector3.new(1,0,1)
 	if facing.Magnitude>.05 then origin=CFrame.lookAt(origin.Position,origin.Position+facing) end
-	local start=origin*Vector3.new(0,4.0,-3.03)
+	local rig=if m.victim then m.victim:FindFirstChild("NagatoCreature") else nil
+	local headNode=if rig then rig:FindFirstChild("GedoHead") else nil
+	local start=origin*Vector3.new(0,11.36,-5.09)
+	if rig and rig:IsA("Model") and headNode and headNode:IsA("BasePart") then
+		start=headNode.CFrame*(Vector3.new(0,.74,-1.93)*rig:GetScale())
+	end
 	local frame=rigPart(group,"SpiritSpine",lilac,Enum.PartType.Block);frame.Transparency=1;frame.Size=Vector3.one*.1;frame.Position=start
 	local rails:{Attachment}={}
 	for i=1,4 do local pin=Instance.new("Attachment");pin.Parent=frame;rails[i]=pin end
@@ -492,11 +497,12 @@ local function dragon(group:Folder,m:any)
 		local copy=p:Clone();copy.Name="SpectralFace";headParts[copy]=p.CFrame;copy.Parent=group
 	end end
 	local offset=Vector3.zero
+	local progress=1
 	local function path(f:number):Vector3
 			f=math.clamp(f,0,1)
 			local a=f*2
 			local arc=math.sin(f*math.pi)
-			return offset+start:Lerp(point+up*1.5,f)+(up*(5+math.sin(a*3)*1.1)+direction(a*3.1)*2.3)*arc
+			return offset*math.min(1,f/math.max(.01,progress))+start:Lerp(point+up*1.5,f)+(up*(5+math.sin(a*3)*1.1)+direction(a*3.1)*2.3)*arc
 		end
 	local skin=require(script.Parent.NagatoDragonSkin).create(group,path)
 	local body=parts(group,"DragonBody",if skin then 0 else 22,Color3.fromRGB(132,87,159),Enum.PartType.Ball)
@@ -505,10 +511,11 @@ local function dragon(group:Folder,m:any)
 	for _,p in crest do p.Material=Enum.Material.SmoothPlastic end
 	scene(group,m.duration,function(_,t)
 		local advance=math.min(1,t*m.duration*31.25/math.max(.01,(point-origin.Position).Magnitude))
+		progress=advance
 		local pos=if m.victim then m.victim:GetAttribute("NagatoDragonPosition") else nil
 		if typeof(pos)=="Vector3" then offset=offset:Lerp(pos-origin.Position:Lerp(point,advance),.35) end
 		local head=path(advance);local tangent=path(advance+.012)-path(advance-.012)
-		local tail=math.max(0,advance-.72)+math.max(0,t-.83)*3.4
+		local tail=math.min(advance,math.max(0,advance-.72)+math.max(0,t-.83)*3.4)
 		if skin then skin(tail,advance,t) end
 		local function spine(k:number):Vector3 return path(tail+(advance-tail)*k) end
 		for i,p in body do
@@ -611,7 +618,12 @@ function V.play(group:Folder,m:any):boolean
 	elseif id=="AsuraFlight" or id=="AsuraBeam" or id=="ReceiverFlight" or id=="ReceiverHit" or id=="ReceiverStance" or id=="BirdBombDrop" then shot(group,m)
 	elseif id=="CrabFoam" then
 		local bubbles=parts(group,"Foam",19,Color3.fromRGB(222,236,224),Enum.PartType.Ball)
-		local start=m.character:GetPivot()*Vector3.new(0,.17,-2)
+		local rig=m.character:FindFirstChild("NagatoCreature")
+		local body=if rig then rig:FindFirstChild("Body") else nil
+		local start=m.character:GetPivot()*Vector3.new(0,.31,-3)
+		if rig and rig:IsA("Model") and body and body:IsA("BasePart") then
+			start=body.CFrame*(Vector3.new(0,-.23,-2.24)*rig:GetScale())
+		end
 		for _,p in bubbles do p.Material=Enum.Material.Glass end
 		scene(group,m.duration,function(_,t)
 			local target=position(m.victim,"HumanoidRootPart",m.position)
