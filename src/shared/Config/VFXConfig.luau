@@ -2,6 +2,7 @@
 
 return table.freeze({
 	MaxEffects = 24,
+	MinionViewDistance = 220,
 	SwingLifetime = 0.10,
 	HitLifetime = 0.16,
 	HeavyLifetime = 0.24,

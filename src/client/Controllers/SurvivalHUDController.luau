@@ -8,7 +8,21 @@ local VFX=require(script.Parent.VFXController)
 local Rounds=require(script.Parent.RoundController)
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
+local minionView = require(Shared.Config.VFXConfig).MinionViewDistance
 local HUD={}
+
+-- Test the whole flight segment. A shot entering the view still needs its impact.
+local function nearShot(origin: Vector3, destination: Vector3): boolean
+	local camera = workspace.CurrentCamera
+	if not camera then return true end
+	local offset = camera.CFrame.Position - origin
+	local flight = destination - origin
+	local lengthSquared = flight:Dot(flight)
+	local t = if lengthSquared > 0 then math.clamp(offset:Dot(flight) / lengthSquared, 0, 1) else 0
+	local nearest = offset - flight * t
+	return nearest:Dot(nearest) <= minionView * minionView
+end
+
 local started=false
 function HUD.Start()
 	if started then return end; started=true
@@ -133,7 +147,7 @@ function HUD.Start()
 		end)
 		local shots=state:WaitForChild("MinionShot") :: RemoteEvent
 		shots.OnClientEvent:Connect(function(origin: Vector3,destination: Vector3,kind: string,id: string,target: Model,epoch: number)
-			if not Rounds.Accepts(epoch) then return end
+			if not Rounds.Accepts(epoch) or not nearShot(origin, destination) then return end
 			local team=state:FindFirstChild(id); local color=if team then team:GetAttribute("Color") else Color3.new(1,1,1)
 			if kind == "Ranged" then
 				VFX.Projectile(origin, destination, color :: Color3, Minions.ProjectileDuration)
