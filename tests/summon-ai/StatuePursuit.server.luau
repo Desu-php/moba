@@ -52,21 +52,30 @@ local function test()
 		assert(summons.cast(c))
 		return assert(waitFor(function() return summons.get(source,c.id) end,2),"spawn timeout")
 	end
-	for _,hero in {"Obito","Madara"} do
+	for _,hero in {"Nagato","Madara"} do
 		local pet=cast(hero)
 		local p=pet.root.Position
 		task.wait(.55)
+		assert(pet.model:GetAttribute("SummonTarget")==victim.Name,hero.." did not acquire a target")
 		assert(pet.model:GetAttribute("NagatoVisualKind")=="RinneStatue" and (pet.root.Position-p).Magnitude<.05,hero)
+		assert((pet.model:GetAttribute("NagatoDragonCastAt")~=nil)==(hero=="Nagato"),hero.." dragon")
+		local far=enemy.CFrame
+		enemy.CFrame=CFrame.new(p+Vector3.new(9,-5,0))
+		local before=hp.Health
+		assert(waitFor(function() return hp.Health<before end,2),hero.." stationary strike")
+		assert((pet.root.Position-p).Magnitude<.05,hero.." moved during strike")
+		enemy.CFrame=far
 		pet.model:Destroy()
 	end
-	local pet=cast("Nagato")
+	local pet=cast("Obito")
 	assert(pet.model:GetAttribute("NagatoVisualKind")=="WalkingStatue")
 	local origin=pet.root.Position
-	assert(waitFor(function() return pet.model:GetAttribute("NagatoDragonCastAt") end,1),"dragon")
+	local before=hp.Health
 	assert(waitFor(function() return pet.model:GetAttribute("NagatoStrikeAt") end,4),"no strike, distance "..(pet.root.Position-enemy.Position).Magnitude)
 	local distance=(pet.root.Position-origin).Magnitude
 	assert(distance>15,"did not approach")
-	assert(waitFor(function() return hp.Health<5000 end,1),"missed")
+	assert(waitFor(function() return hp.Health<before end,1),"missed")
+	assert(pet.model:GetAttribute("NagatoDragonCastAt")==nil,"Obito released a dragon")
 	local first=pet.root.Position
 	victim:Destroy()
 	local nextTarget,second=actor("Replacement",first.X-center.X-25,3)

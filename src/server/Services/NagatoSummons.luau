@@ -163,7 +163,9 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 	local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local strong=kind=="RinneBird" and rank>=4
 	local statue=kind=="RinneStatue"
-	local walkingStatue=statue and source:GetAttribute("HeroId")=="Nagato"
+	local hero=source:GetAttribute("HeroId")
+	local walkingStatue=statue and hero=="Obito"
+	local canReleaseDragon=statue and hero=="Nagato"
 	model:SetAttribute("NagatoVisualKind",if walkingStatue then "WalkingStatue" elseif strong then "WarBird" elseif small then "SplitHound" else kind)
 	if walkingStatue then model:SetAttribute("AutonomousSummon",true) end
 	hp.MaxHealth=if small then 900 elseif strong then 1800 else spec.hp;hp.Health=hp.MaxHealth
@@ -287,13 +289,12 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			local delta=part.Position-root.Position
 			local distance=delta.Magnitude
 			local tower=chosen:GetAttribute("EntityKind")=="Tower"
-			local visible = (distance <= reach + math.min(part.Size.X,part.Size.Z)*.5 or (not tower and (bird or stationary or chameleon) and distance <= 62.5)
-				or (walkingStatue and not pet.used.Dragon and distance<=37.5))
+			local visible = (distance <= reach + math.min(part.Size.X,part.Size.Z)*.5 or (not tower and (bird or stationary or chameleon) and distance <= 62.5))
 				and Targets.Visible(model,chosen,root.Position,part.Position)
 			if not tower and visible then
 				if bird and distance<=62.5 and now>=nextBomb then
 					nextBomb=now+20;bombRun(c,pet,part.Position)
-				elseif walkingStatue and distance<=37.5 and not pet.used.Dragon then
+				elseif canReleaseDragon and distance<=37.5 and not pet.used.Dragon then
 					pet.used.Dragon=true;dragon(c,pet,part.Position)
 				elseif chameleon and distance<=25 and not pet.used.Tongue then
 					pet.used.Tongue=true

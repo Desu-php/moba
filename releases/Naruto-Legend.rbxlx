@@ -23145,7 +23145,7 @@ add("ReceiverStance","Куройбо · ограничители","NagatoRinnega
 add("RinneBird","Крылатый призыв","NagatoRinnegan",1,"Self",0,0,100,90,25,"Птица сама находит врагов и сбрасывает бомбы. На IV ранге растут здоровье и урон.")
 add("RinneHound","Адский Цербер","NagatoRinnegan",3,"Self",0,0,100,90,25,"Цербер бьёт по площади. Получив урон или проведя три атаки, делится на четырёх псов.")
 add("RinneChameleon","Хамелеон","NagatoRinnegan",3,"Self",0,0,100,120,35,"Сам хватает врага языком, маскируется при ранении и укрывает тяжелораненого союзника поблизости.")
-add("RinneStatue","Гедо Мазо","NagatoRinnegan",2,"Self",0,0,300,300,30,"Гедо Мазо атакует врагов поблизости. Только статуя Нагато преследует врагов и выпускает Призрачного дракона.")
+add("RinneStatue","Гедо Мазо","NagatoRinnegan",2,"Self",0,0,300,300,30,"Статуя Обито преследует врагов. У Нагато и Мадары она атакует с места. Только статуя Нагато выпускает Призрачного дракона.")
 add("RainTiger","Укотора Дзидзай","NagatoRinnegan",2,"Self",0,800,100,45,8,"Дождь на 8 с. Светлая рябь возле Нагато подсказывает, что в зоне есть вражеский герой.")
 -- The five additional Animal Path summons share a recovery, like choices of one jutsu.
 local animals={
@@ -132700,7 +132700,9 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 	local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local strong=kind=="RinneBird" and rank&gt;=4
 	local statue=kind=="RinneStatue"
-	local walkingStatue=statue and source:GetAttribute("HeroId")=="Nagato"
+	local hero=source:GetAttribute("HeroId")
+	local walkingStatue=statue and hero=="Obito"
+	local canReleaseDragon=statue and hero=="Nagato"
 	model:SetAttribute("NagatoVisualKind",if walkingStatue then "WalkingStatue" elseif strong then "WarBird" elseif small then "SplitHound" else kind)
 	if walkingStatue then model:SetAttribute("AutonomousSummon",true) end
 	hp.MaxHealth=if small then 900 elseif strong then 1800 else spec.hp;hp.Health=hp.MaxHealth
@@ -132824,13 +132826,12 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			local delta=part.Position-root.Position
 			local distance=delta.Magnitude
 			local tower=chosen:GetAttribute("EntityKind")=="Tower"
-			local visible = (distance &lt;= reach + math.min(part.Size.X,part.Size.Z)*.5 or (not tower and (bird or stationary or chameleon) and distance &lt;= 62.5)
-				or (walkingStatue and not pet.used.Dragon and distance&lt;=37.5))
+			local visible = (distance &lt;= reach + math.min(part.Size.X,part.Size.Z)*.5 or (not tower and (bird or stationary or chameleon) and distance &lt;= 62.5))
 				and Targets.Visible(model,chosen,root.Position,part.Position)
 			if not tower and visible then
 				if bird and distance&lt;=62.5 and now&gt;=nextBomb then
 					nextBomb=now+20;bombRun(c,pet,part.Position)
-				elseif walkingStatue and distance&lt;=37.5 and not pet.used.Dragon then
+				elseif canReleaseDragon and distance&lt;=37.5 and not pet.used.Dragon then
 					pet.used.Dragon=true;dragon(c,pet,part.Position)
 				elseif chameleon and distance&lt;=25 and not pet.used.Tongue then
 					pet.used.Tongue=true
