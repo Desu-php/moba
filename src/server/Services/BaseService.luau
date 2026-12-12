@@ -30,8 +30,16 @@ function BaseService.Start(map: Folder, roundId: number?)
 		local base: Base = { model = model, humanoid = humanoid, root = root, teamId = definition.Id, destroyed = false }
 		bases[definition.Id] = base
 		Structures.Register(model)
+		local headquarters = model:FindFirstChild("Headquarters")
+		local statue = headquarters and headquarters:FindFirstChild("GedoMazo")
 		local billboard = Instance.new("BillboardGui"); billboard.Name = "BaseHealth"
-		billboard.Size = UDim2.fromOffset(200, 68); billboard.StudsOffset = Vector3.new(0, 6, 0)
+		billboard.Size = UDim2.fromOffset(200, 68)
+		if statue then
+			billboard.Adornee = headquarters and headquarters:FindFirstChild("Dais")
+			billboard.StudsOffsetWorldSpace = Vector3.new(0, 21, 0)
+		else
+			billboard.StudsOffset = Vector3.new(0, 6, 0)
+		end
 		billboard.AlwaysOnTop = true; billboard.MaxDistance = 240; billboard.Parent = root
 		table.insert(boards, billboard)
 		local label = Instance.new("TextLabel"); label.Size = UDim2.fromScale(1, 0.65)
@@ -50,6 +58,16 @@ function BaseService.Start(map: Folder, roundId: number?)
 				base.destroyed = true; model:SetAttribute("IsDestroyed", true)
 				root.Color = Color3.fromRGB(40, 42, 45); root.Material = Enum.Material.Slate
 				root.CanCollide = false; root.CanQuery = false
+				if statue then
+					-- Leave the stone dais in place. StructureReset restores the statue.
+					billboard.Enabled = false
+					for _, part in statue:GetChildren() do
+						if part:IsA("BasePart") then
+							part.Transparency = 1
+							part.CanCollide, part.CanQuery = false, false
+						end
+					end
+				end
 				BaseService.Destroyed:Fire(base.teamId, epoch)
 			end
 		end

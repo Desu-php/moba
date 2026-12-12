@@ -28,7 +28,7 @@ return table.freeze({
 	GroundSize=Vector3.new(Plan.Width,2,Plan.Depth),LaneWidth=Plan.LaneWidth,
 	Teams={
 		Blue = fortress("AllianceFortress", "Штаб Альянса", -1),
-		Red = fortress("AkatsukiFortress", "Штаб Акацуки", 1),
+		Red = fortress("AkatsukiFortress", "Гедо Мазо", 1),
 	},
 	LaneOrder={"Top","Mid","Bottom"},Routes=vectors(Plan.Routes),Paths=vectors(Plan.Paths),
 	Obstacles={} :: {Vector3},

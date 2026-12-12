@@ -82,4 +82,4 @@ local function readMesh(folder: Instance, texture: Content, skinBones: {string}?
 	return part
 end
 
-return {readTexture=readTexture,readMesh=readMesh}
+return {readAsset=readAsset,readTexture=readTexture,readMesh=readMesh}
