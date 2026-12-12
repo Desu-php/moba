@@ -116,7 +116,9 @@ function MatchService.Start(arrivals: {Player}?)
 	Bases.Destroyed.Event:Connect(eliminate)
 	MatchService.Publish()
 	replicated.Parent = ReplicatedStorage
-	RunService.Heartbeat:Connect(function()
+	local clockStart, peakStep = os.clock(), 0
+	RunService.Heartbeat:Connect(function(dt)
+		peakStep = math.max(peakStep, dt)
 		local current = state; if not current then return end
 		local now = workspace:GetServerTimeNow()
 		Teams.Update(now)
@@ -134,7 +136,13 @@ function MatchService.Start(arrivals: {Player}?)
 			local before = os.clock(); AI.Update(now); Jungle.Update(now)
 			workspace:SetAttribute("SurvivalAIUpdateMs", (os.clock() - before) * 1000)
 		end
-		if now >= nextSnapshot then nextSnapshot = now + Config.SnapshotInterval; MatchService.Publish() end
+		if now >= nextSnapshot then
+			nextSnapshot = now + Config.SnapshotInterval
+			MatchService.Publish()
+			-- Relative seconds retain sub-frame precision. One stamp per existing snapshot.
+			replicated:SetAttribute("MatchTiming", Vector2.new(os.clock() - clockStart, peakStep))
+			peakStep = 0
+		end
 		Rewards.Update(now)
 		Fountains.Update(now, towerEvents)
 		if now >= nextTower then nextTower = now + TowerConfig.UpdateInterval; Towers.Update(now) end

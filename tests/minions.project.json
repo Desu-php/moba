@@ -11,6 +11,9 @@
     "StarterPlayer": {
       "StarterPlayerScripts": {
         "MinionDriver": { "$path": "minions/Driver.client.luau" },
+        "GuyUraClip": { "$path": "../src/client/Controllers/GuyUraClip.luau" },
+        "GuyMotion": { "$path": "../src/client/Controllers/GuyMotion.luau" },
+        "MinionAppearance": { "$path": "../src/client/Controllers/MinionAppearance.luau" },
         "MinionMotionController": { "$path": "../src/client/Controllers/MinionMotionController.luau" }
       }
     }

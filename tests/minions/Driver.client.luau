@@ -15,4 +15,38 @@ for _, item in workspace:GetDescendants() do
 	end
 end
 Motion.Start()
-print("[MinionVisualClient] PASS stop/reset/restart; visual inspection still required")
+local folder = workspace.NPCs.SurvivalMinions
+local deadline = os.clock() + 15
+repeat
+	task.wait(.1)
+	local ready = #folder:GetChildren() == 4
+	for _, model in folder:GetChildren() do
+		if not model:FindFirstChild("MinionCosmetics") then ready = false end
+	end
+until ready or os.clock() > deadline
+assert(#folder:GetChildren() == 4, "missing visual fixtures")
+for _, model in folder:GetChildren() do
+	local kind = model:GetAttribute("MinionType")
+	local cosmetics = model:FindFirstChild("MinionCosmetics") :: Folder
+	assert(#cosmetics:GetChildren() <= 18, "bounded primitive budget")
+	for _, part in cosmetics:GetChildren() do
+		assert(part:IsA("BasePart") and not part.CanCollide and not part.CanTouch and not part.CanQuery and part.Massless, "cosmetic cannot alter combat/physics")
+	end
+	if kind == "Ranged" then
+		local arm = model:FindFirstChild("Left Arm") :: BasePart
+		local pull = arm:FindFirstChild("BowPull")
+		local strings = 0
+		for _, part in cosmetics:GetChildren() do
+			local line = part:FindFirstChild("ChakraString")
+			if line and line:IsA("Beam") then
+				assert(line.Attachment0 ~= nil and pull ~= nil and line.Attachment1 == pull, "both tips connect to the draw point")
+				strings += 1
+			end
+		end
+		assert(strings == 2, "ranged unit has a complete bow")
+	end
+	local before = #model:GetDescendants()
+	assert(require(script.Parent.MinionAppearance).Apply(model :: Model))
+	assert(#model:GetDescendants() == before, "duplicate cosmetics")
+end
+print("[MinionVisualClient] PASS local visuals, bow, idempotence and restart")

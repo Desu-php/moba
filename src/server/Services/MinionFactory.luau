@@ -1,7 +1,6 @@
 --!strict
 local Physics = game:GetService("PhysicsService")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.MinionConfig)
-local Appearance = require(script.Parent.MinionAppearance)
 local Factory = {}
 local registered = false
 function Factory.Create(kind: string, teamId: string, color: Color3, position: Vector3, stats: Config.Stats): Model
@@ -57,7 +56,16 @@ function Factory.Create(kind: string, teamId: string, color: Color3, position: V
 	if kind=="Jungle" then
 		for _,item in model:GetChildren() do if item:IsA("BasePart") then item.Transparency=1 end end
 		humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-	else Appearance.Apply(model, kind, teamId) end
+	else
+		-- Keep the base silhouette and collision rig identical at every distance.
+		local zetsu = teamId == "Red"
+		model:SetAttribute("MinionVisual", if zetsu then "WhiteZetsu" else "Alliance")
+		local uniform = if zetsu then Color3.fromRGB(224, 233, 208) else Color3.fromRGB(39, 49, 65)
+		for _, item in model:GetChildren() do
+			if item:IsA("BasePart") and item ~= root then item.Color = uniform end
+		end
+		if not zetsu then head.Color = Color3.fromRGB(218, 177, 141) end
+	end
 	return model
 end
 return Factory

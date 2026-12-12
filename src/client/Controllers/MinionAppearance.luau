@@ -8,14 +8,21 @@ local function socket(part: BasePart, name: string, position: Vector3): Attachme
 	point.Parent = part
 	return point
 end
-function Appearance.Apply(model: Model, kind: string, teamId: string)
-	local zetsu = teamId == "Red"
-	model:SetAttribute("MinionVisual", if zetsu then "WhiteZetsu" else "Alliance")
+function Appearance.Apply(model: Model): boolean
+	if model:FindFirstChild("MinionCosmetics") then return true end
+	local kind = model:GetAttribute("MinionType")
+	local visual = model:GetAttribute("MinionVisual")
+	if not kind or not visual then return false end
+	-- The model and limbs can arrive in different replication packets.
+	for _, name in {"Torso", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg"} do
+		local limb = model:FindFirstChild(name)
+		if not limb or not limb:IsA("BasePart") then return false end
+	end
+	local zetsu = visual == "WhiteZetsu"
 	local torso = model:FindFirstChild("Torso") :: BasePart
 	local head = model:FindFirstChild("Head") :: BasePart
 	local leftArm = model:FindFirstChild("Left Arm") :: BasePart
 	local rightArm = model:FindFirstChild("Right Arm") :: BasePart
-	local pale = Color3.fromRGB(224, 233, 208)
 	local cloth = Color3.fromRGB(39, 49, 65)
 	local green = Color3.fromRGB(88, 111, 77)
 	local dark = Color3.fromRGB(39, 65, 48)
@@ -30,10 +37,6 @@ function Appearance.Apply(model: Model, kind: string, teamId: string)
 		local weld = Instance.new("WeldConstraint"); weld.Part0 = parent; weld.Part1 = part; weld.Parent = part
 		return part
 	end
-	for _, item in model:GetChildren() do
-		if item:IsA("BasePart") and item.Name ~= "HumanoidRootPart" then item.Color = if zetsu then pale else cloth end
-	end
-	head.Color = if zetsu then pale else Color3.fromRGB(218, 177, 141)
 	if zetsu then
 		-- Split organic face, leaf collar and a spine distinguish these from uniformed shinobi.
 		detail("FaceGrowth", head, Vector3.new(.55, .95, .14), CFrame.new(-.5, 0, -.52), Color3.fromRGB(163, 187, 139))
@@ -69,7 +72,7 @@ function Appearance.Apply(model: Model, kind: string, teamId: string)
 			detail("KunaiBlade", rightArm, Vector3.new(.3, 1.02, .13), CFrame.new(0, -1.61, -.49), steel)
 		end
 	end
-	if kind ~= "Ranged" then return end
+	if kind ~= "Ranged" then return true end
 
 	-- Different team silhouettes, one shared hand socket and draw animation.
 	local light = if zetsu then Color3.fromRGB(255, 105, 74) else Color3.fromRGB(94, 222, 255)
@@ -123,5 +126,6 @@ function Appearance.Apply(model: Model, kind: string, teamId: string)
 		beam.Color = ColorSequence.new(light)
 		beam.Parent = cap
 	end
+	return true
 end
 return Appearance

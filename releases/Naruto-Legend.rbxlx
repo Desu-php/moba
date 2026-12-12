@@ -11524,6 +11524,153 @@ local function start()
 end
 return start
 ]]></ProtectedString></Properties></Item>
+					<Item class="ModuleScript" referent="276">
+					<Properties>
+						<Content name="LinkedSource"><null></null></Content>
+						<ProtectedString name="Source"><![CDATA[--!strict
+-- Original primitive silhouettes; cosmetic parts never participate in combat queries/physics.
+local Appearance = {}
+local function socket(part: BasePart, name: string, position: Vector3): Attachment
+	local point = Instance.new("Attachment")
+	point.Name = name
+	point.Position = position
+	point.Parent = part
+	return point
+end
+function Appearance.Apply(model: Model): boolean
+	if model:FindFirstChild("MinionCosmetics") then return true end
+	local kind = model:GetAttribute("MinionType")
+	local visual = model:GetAttribute("MinionVisual")
+	if not kind or not visual then return false end
+	-- The model and limbs can arrive in different replication packets.
+	for _, name in {"Torso", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg"} do
+		local limb = model:FindFirstChild(name)
+		if not limb or not limb:IsA("BasePart") then return false end
+	end
+	local zetsu = visual == "WhiteZetsu"
+	local torso = model:FindFirstChild("Torso") :: BasePart
+	local head = model:FindFirstChild("Head") :: BasePart
+	local leftArm = model:FindFirstChild("Left Arm") :: BasePart
+	local rightArm = model:FindFirstChild("Right Arm") :: BasePart
+	local cloth = Color3.fromRGB(39, 49, 65)
+	local green = Color3.fromRGB(88, 111, 77)
+	local dark = Color3.fromRGB(39, 65, 48)
+	local steel = Color3.fromRGB(152, 165, 174)
+	local folder = Instance.new("Folder"); folder.Name = "MinionCosmetics"; folder.Parent = model
+	local function detail(name: string, parent: BasePart, size: Vector3, offset: CFrame, color: Color3, shape: Enum.PartType?): Part
+		local part = Instance.new("Part"); part.Name = name; part.Size = size; part.Color = color
+		part.Material = Enum.Material.SmoothPlastic; part.Shape = shape or Enum.PartType.Block
+		part.TopSurface = Enum.SurfaceType.Smooth; part.BottomSurface = Enum.SurfaceType.Smooth
+		part.CanCollide = false; part.CanTouch = false; part.CanQuery = false; part.Massless = true
+		part.CastShadow = false; part.CFrame = parent.CFrame * offset; part.Parent = folder
+		local weld = Instance.new("WeldConstraint"); weld.Part0 = parent; weld.Part1 = part; weld.Parent = part
+		return part
+	end
+	if zetsu then
+		-- Split organic face, leaf collar and a spine distinguish these from uniformed shinobi.
+		detail("FaceGrowth", head, Vector3.new(.55, .95, .14), CFrame.new(-.5, 0, -.52), Color3.fromRGB(163, 187, 139))
+		for _, side in { -1, 1 } do
+			detail("LeafCollar", torso, Vector3.new(.55, 1.8, 1.4), CFrame.new(side * 1.05, .75, .25) * CFrame.Angles(0, 0, -side * .4), dark, Enum.PartType.Ball)
+			detail("RootVein", torso, Vector3.new(.12, 1.6, .12), CFrame.new(side * .5, -.05, -.55) * CFrame.Angles(0, 0, side * .25), green)
+			detail("Eye", head, Vector3.new(.19, .12, .09), CFrame.new(side * .37, .12, -.56), Color3.fromRGB(78, 93, 42))
+		end
+		detail("Spine", torso, Vector3.new(.35, 1.85, .35), CFrame.new(0, 0, .63), green)
+		if kind == "Ranged" then
+			detail("SeedPod", torso, Vector3.new(1.3, 1.3, .8), CFrame.new(0, .2, .95), dark, Enum.PartType.Ball)
+		else
+			for _, arm in { leftArm, rightArm } do
+				detail("RootBlade", arm, Vector3.new(.2, 1.5, .35), CFrame.new(0, -.65, -.65) * CFrame.Angles(-.3, 0, 0), dark)
+			end
+		end
+	else
+		detail("FlakVest", torso, Vector3.new(2.12, 1.65, 1.15), CFrame.new(0, .12, 0), green)
+		if kind ~= "Ranged" then detail("VestSeam", torso, Vector3.new(.1, 1.5, .09), CFrame.new(0, .1, -.62), dark) end
+		for _, side in { -1, 1 } do
+			detail("VestPouch", torso, Vector3.new(.65, .55, .22), CFrame.new(side * .53, -.22, -.66), Color3.fromRGB(116, 133, 92))
+			detail("Eye", head, Vector3.new(.17, .09, .08), CFrame.new(side * .36, .03, -.54), cloth)
+			local leg = model:FindFirstChild((if side == -1 then "Left" else "Right") .. " Leg") :: BasePart
+			if kind ~= "Ranged" then detail("ShinWrap", leg, Vector3.new(1.04, .6, 1.04), CFrame.new(0, -.35, 0), Color3.fromRGB(179, 184, 165)) end
+		end
+		detail("ForeheadCloth", head, Vector3.new(2.03, .32, 1.03), CFrame.new(0, .27, 0), cloth)
+		detail("AlliancePlate", head, Vector3.new(1.05, .27, .1), CFrame.new(0, .27, -.57), steel)
+		-- A simple original linked-bars insignia, rather than an external decal asset.
+		if kind ~= "Ranged" then detail("AllianceMark", head, Vector3.new(.38, .07, .03), CFrame.new(0, .27, -.635) * CFrame.Angles(0, 0, .35), dark) end
+		detail("Belt", torso, Vector3.new(2.08, .23, 1.1), CFrame.new(0, -.82, 0), dark)
+		if kind ~= "Ranged" then
+			detail("KunaiHandle", rightArm, Vector3.new(.19, .65, .19), CFrame.new(0, -.82, -.48), dark)
+			detail("KunaiBlade", rightArm, Vector3.new(.3, 1.02, .13), CFrame.new(0, -1.61, -.49), steel)
+		end
+	end
+	if kind ~= "Ranged" then return true end
+
+	-- Different team silhouettes, one shared hand socket and draw animation.
+	local light = if zetsu then Color3.fromRGB(255, 105, 74) else Color3.fromRGB(94, 222, 255)
+	local limb = if zetsu then dark else Color3.fromRGB(63, 40, 31)
+	local trim = if zetsu then Color3.fromRGB(212, 226, 159) else Color3.fromRGB(224, 161, 65)
+	local pack = CFrame.new(.34, .36, .91) * CFrame.Angles(0, 0, -.46)
+	if not zetsu then
+		detail("Quiver", torso, Vector3.new(.77, 2.5, .66), pack, limb)
+	end
+	for _, side in { -1, 1 } do
+		detail("Fletching", torso, Vector3.new(.22, 1.2, .33),
+			pack * CFrame.new(side * .21, 1.58, 0) * CFrame.Angles(0, 0, -side * .12), trim)
+	end
+
+	local grip = CFrame.new(0, -.82, 0) * CFrame.Angles(-math.pi/2, 0, 0)
+	local gem = detail("ChakraGrip", leftArm, Vector3.new(.49,.53,.4), grip * CFrame.new(0,0,-.54), light, Enum.PartType.Ball)
+	gem.Material = Enum.Material.Neon
+	local pull = socket(leftArm, "BowPull", grip * Vector3.new(0, 0, .86))
+	local charge = Instance.new("Beam")
+	charge.Name = "DrawnChakra"
+	charge.Attachment0 = socket(gem, "Center", Vector3.zero)
+	charge.Attachment1 = pull
+	charge.Width0 = .14
+	charge.Width1 = .055
+	charge.Segments = 1
+	charge.FaceCamera = true
+	charge.Color = ColorSequence.new(light)
+	charge.LightEmission = .8
+	charge.Enabled = false
+	charge.Parent = pull
+	for _, side in { -1, 1 } do
+		local mid = Vector3.new(0, side * 1.45, -.19)
+		local tip = Vector3.new(0, side * 2.42, .86)
+		local function segment(a: Vector3, b: Vector3, width: number, color: Color3)
+			local frame = grip * CFrame.lookAt((a + b) / 2, b, Vector3.xAxis)
+			detail("BowLimb", leftArm, Vector3.new(width, width * .84, (a-b).Magnitude + .09), frame, color)
+		end
+		segment(Vector3.new(0, 0, -.35), mid, .3, limb)
+		segment(mid, tip, .22, trim)
+		local cap = detail("BowTip", leftArm, Vector3.one * .29, grip * CFrame.new(tip), light, Enum.PartType.Ball)
+		cap.Material = Enum.Material.Neon
+		local beam = Instance.new("Beam")
+		beam.Name = "ChakraString"
+		beam.Attachment0 = socket(cap, "Tip", Vector3.zero)
+		beam.Attachment1 = pull
+		beam.Width0 = .046
+		beam.Width1 = .052
+		beam.Segments = 1
+		beam.FaceCamera = true
+		beam.LightEmission = .55
+		beam.Color = ColorSequence.new(light)
+		beam.Parent = cap
+	end
+	return true
+end
+return Appearance
+]]></ProtectedString>
+						<string name="ScriptGuid">{00DE2D3D-D5CC-4C2F-8175-57F74A4F5F0C}</string>
+						<BinaryString name="AttributesSerialize"></BinaryString>
+						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+						<bool name="DefinesCapabilities">false</bool>
+						<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+						<string name="Name">MinionAppearance</string>
+						<BinaryString name="SerializedOverrides"></BinaryString>
+						<int64 name="SourceAssetId">-1</int64>
+						<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+						<UniqueId name="UniqueId">40a14d68f398799f0b19ede5000004f1</UniqueId>
+					</Properties>
+				</Item>
 					<Item class="ModuleScript" referent="346">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
@@ -11532,7 +11679,9 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Poses = require(Shared.Combat.MinionPoses)
 local Reaction = require(Shared.Combat.HitReaction)
+local Appearance = require(script.Parent.MinionAppearance)
 type Rig = {
+	dressed: boolean,
 	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
 	root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
 local GuyMotion = require(script.Parent.GuyMotion)
@@ -11555,8 +11704,7 @@ local function scan()
 	for _, model in folder:GetChildren() do
 		if not model:IsA("Model") or model:GetAttribute("EntityKind") ~= "Minion" then continue end
 		local rig = rigs[model]
-		local ranged = model:GetAttribute("MinionType") == "Ranged"
-		local complete = rig ~= nil and #rig.joints == 6 and (not ranged or (rig.pull ~= nil and rig.pull:IsDescendantOf(model)))
+		local complete = rig ~= nil and #rig.joints == 6
 		if rig then
 			for _, joint in rig.joints do if not joint:IsDescendantOf(model) then complete = false; break end end
 		end
@@ -11569,11 +11717,8 @@ local function scan()
 			if item:IsA("Motor6D") and names[item.Name] then table.insert(joints, item) end
 		end
 		if rig then reset(rig) end
-		local arm = model:FindFirstChild("Left Arm")
-		local pull = if arm then arm:FindFirstChild("BowPull") :: Attachment? else nil
-		rigs[model] = { step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
-			charge = if pull then pull:FindFirstChild("DrawnChakra") :: Beam? else nil,
-			pull = pull, rest = if pull then pull.Position else Vector3.zero, root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
+		rigs[model] = { dressed = false, step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
+			rest = Vector3.zero, root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
 	end
 end
 -- Solve the two wrist positions from this frame, before Motor6D transforms are applied.
@@ -11598,12 +11743,26 @@ function Motion.Start()
 		local now = workspace:GetServerTimeNow()
 		if now >= nextScan then nextScan = now + .5; scan() end
 		local camera = workspace.CurrentCamera
+		-- Spread new waves across frames. Keep mounted details until the model despawns.
+		local budget = 2
 		for model, rig in rigs do
 			if not model:IsDescendantOf(workspace) or not rig.root:IsDescendantOf(model) or not rig.humanoid:IsDescendantOf(model) then
 				reset(rig); rigs[model] = nil; continue
 			end
 			if now < rig.nextAt then continue end
 			local distance = if camera then (camera.CFrame.Position - rig.root.Position).Magnitude else math.huge
+			if not rig.dressed and distance <= Poses.FarDistance then
+				if budget == 0 then continue end
+				budget -= 1
+				rig.dressed = Appearance.Apply(model)
+				if not rig.dressed then rig.nextAt = now + .1; continue end
+				local arm = model:FindFirstChild("Left Arm")
+				local pull = if arm then arm:FindFirstChild("BowPull") :: Attachment? else nil
+				if pull then
+					rig.pull, rig.rest = pull, pull.Position
+					rig.charge = pull:FindFirstChild("DrawnChakra") :: Beam?
+				end
+			end
 			local visible = false
 			if camera and distance <= Poses.FarDistance then
 				local _, onScreen = camera:WorldToViewportPoint(rig.root.Position); visible = onScreen
@@ -27658,7 +27817,94 @@ end
       </Properties>
     </Item>
   </Item>
-<Item class="LocalScript" referent="RBX92A1AF600FEF4E2AA830754E424D82A4">
+<Item class="LocalScript" referent="RBX1ABD4D5B60744C9D8205A07BBD8B3858">
+					<Properties>
+						<ProtectedString name="Source"><![CDATA[--!strict
+-- Keep only five recent pauses in local memory. Nothing is sent back to the server.
+local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
+local Run = game:GetService("RunService")
+if workspace:GetAttribute("CombatOnlyTest") then return end
+local player = Players.LocalPlayer
+local state = game.ReplicatedStorage:WaitForChild("SurvivalState")
+local interval = require(game.ReplicatedStorage.Shared.Config.GameModeConfig).SnapshotInterval
+local gui = Instance.new("ScreenGui")
+gui.Name = "MatchTiming"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 90
+gui.Enabled = false
+local panel = Instance.new("TextLabel")
+panel.Size = UDim2.new(.96, 0, 0, 180)
+local limit = Instance.new("UISizeConstraint")
+limit.MaxSize = Vector2.new(580, 180)
+limit.Parent = panel
+panel.AnchorPoint = Vector2.new(.5, .5)
+panel.Position = UDim2.fromScale(.5, .36)
+panel.BackgroundColor3 = Color3.fromRGB(18, 24, 32)
+panel.BackgroundTransparency = .1
+panel.TextColor3 = Color3.fromRGB(231, 239, 251)
+panel.Font = Enum.Font.Code
+panel.TextSize = 15
+panel.TextWrapped = true
+panel.Parent = gui
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local history: {string} = {}
+local previous: Vector2? = nil
+local received, frameAt, peak = os.clock(), os.clock(), 0
+local current = "Ожидание обновлений"
+local function draw()
+	if not gui.Enabled then return end
+	panel.Text = ("F7   %s   v%d   ·   все значения в мс\n"):format(tostring(player:GetAttribute("HeroId") or ""), game.PlaceVersion)
+		.. "Время    Кадр   Сервер   Отправка   Приём   Пинг\n"
+		.. current .. "\nПоследние паузы\n" .. table.concat(history, "\n")
+end
+Input.InputBegan:Connect(function(key)
+	-- Studio also handles function keys. This read-only overlay never consumes the key.
+	if key.KeyCode ~= Enum.KeyCode.F7 or Input:GetFocusedTextBox() or game.GuiService.MenuIsOpen then return end
+	gui.Enabled = not gui.Enabled
+	draw()
+end)
+Run.PreRender:Connect(function()
+	local now = os.clock()
+	peak = math.max(peak, now - frameAt)
+	frameAt = now
+end)
+local function reset()
+	previous = nil
+	table.clear(history)
+	current = "Ожидание обновлений"
+	draw()
+end
+state:GetAttributeChangedSignal("RoundId"):Connect(reset)
+state:GetAttributeChangedSignal("Phase"):Connect(function()
+	if state:GetAttribute("Phase") == "InProgress" then reset() end
+end)
+state:GetAttributeChangedSignal("MatchTiming"):Connect(function()
+	if state:GetAttribute("Phase") ~= "InProgress" then return end
+	local stamp = state:GetAttribute("MatchTiming")
+	if typeof(stamp) ~= "Vector2" then return end
+	local now = os.clock()
+	local last, gap = previous, now - received
+	local frame = math.max(peak, now - frameAt)
+	previous, received, peak = stamp, now, 0
+	if not last or stamp.X <= last.X then return end
+	local sent = stamp.X - last.X
+	local seconds = math.max(0, math.floor(workspace:GetServerTimeNow() - (state:GetAttribute("StartedAt") or 0)))
+	current = string.format("%02d:%02d %7.0f %7.0f %10.0f %7.0f %6.0f", math.floor(seconds/60), seconds%60,
+		frame*1000, stamp.Y*1000, sent*1000, gap*1000, player:GetNetworkPing()*1000)
+	if frame >= .25 or stamp.Y >= .25 or gap >= interval*2 or sent >= interval*2 then
+		table.insert(history, 1, current)
+		if #history > 5 then table.remove(history) end
+	end
+	draw()
+end)
+]]></ProtectedString>
+						<string name="Name">MatchTiming</string>
+						<bool name="Disabled">false</bool>
+					</Properties>
+				</Item>
+				<Item class="LocalScript" referent="RBX92A1AF600FEF4E2AA830754E424D82A4">
 					<Properties>
 						<ProtectedString name="Source"><![CDATA[--!strict
 -- Local rain follows the viewer. No global lighting changes or replicated droplets.
@@ -52876,7 +53122,9 @@ function MatchService.Start(arrivals: {Player}?)
 	Bases.Destroyed.Event:Connect(eliminate)
 	MatchService.Publish()
 	replicated.Parent = ReplicatedStorage
-	RunService.Heartbeat:Connect(function()
+	local clockStart, peakStep = os.clock(), 0
+	RunService.Heartbeat:Connect(function(dt)
+		peakStep = math.max(peakStep, dt)
 		local current = state; if not current then return end
 		local now = workspace:GetServerTimeNow()
 		Teams.Update(now)
@@ -52894,7 +53142,13 @@ function MatchService.Start(arrivals: {Player}?)
 			local before = os.clock(); AI.Update(now); Jungle.Update(now)
 			workspace:SetAttribute("SurvivalAIUpdateMs", (os.clock() - before) * 1000)
 		end
-		if now >= nextSnapshot then nextSnapshot = now + Config.SnapshotInterval; MatchService.Publish() end
+		if now >= nextSnapshot then
+			nextSnapshot = now + Config.SnapshotInterval
+			MatchService.Publish()
+			-- Relative seconds retain sub-frame precision. One stamp per existing snapshot.
+			replicated:SetAttribute("MatchTiming", Vector2.new(os.clock() - clockStart, peakStep))
+			peakStep = 0
+		end
 		Rewards.Update(now)
 		Fountains.Update(now, towerEvents)
 		if now >= nextTower then nextTower = now + TowerConfig.UpdateInterval; Towers.Update(now) end
@@ -53637,156 +53891,12 @@ return AI
 						<UniqueId name="UniqueId">40a14d68f398799f0b19ede5000004f0</UniqueId>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="276">
-					<Properties>
-						<Content name="LinkedSource"><null></null></Content>
-						<ProtectedString name="Source"><![CDATA[--!strict
--- Original primitive silhouettes; cosmetic parts never participate in combat queries/physics.
-local Appearance = {}
-local function socket(part: BasePart, name: string, position: Vector3): Attachment
-	local point = Instance.new("Attachment")
-	point.Name = name
-	point.Position = position
-	point.Parent = part
-	return point
-end
-function Appearance.Apply(model: Model, kind: string, teamId: string)
-	local zetsu = teamId == "Red"
-	model:SetAttribute("MinionVisual", if zetsu then "WhiteZetsu" else "Alliance")
-	local torso = model:FindFirstChild("Torso") :: BasePart
-	local head = model:FindFirstChild("Head") :: BasePart
-	local leftArm = model:FindFirstChild("Left Arm") :: BasePart
-	local rightArm = model:FindFirstChild("Right Arm") :: BasePart
-	local pale = Color3.fromRGB(224, 233, 208)
-	local cloth = Color3.fromRGB(39, 49, 65)
-	local green = Color3.fromRGB(88, 111, 77)
-	local dark = Color3.fromRGB(39, 65, 48)
-	local steel = Color3.fromRGB(152, 165, 174)
-	local folder = Instance.new("Folder"); folder.Name = "MinionCosmetics"; folder.Parent = model
-	local function detail(name: string, parent: BasePart, size: Vector3, offset: CFrame, color: Color3, shape: Enum.PartType?): Part
-		local part = Instance.new("Part"); part.Name = name; part.Size = size; part.Color = color
-		part.Material = Enum.Material.SmoothPlastic; part.Shape = shape or Enum.PartType.Block
-		part.TopSurface = Enum.SurfaceType.Smooth; part.BottomSurface = Enum.SurfaceType.Smooth
-		part.CanCollide = false; part.CanTouch = false; part.CanQuery = false; part.Massless = true
-		part.CastShadow = false; part.CFrame = parent.CFrame * offset; part.Parent = folder
-		local weld = Instance.new("WeldConstraint"); weld.Part0 = parent; weld.Part1 = part; weld.Parent = part
-		return part
-	end
-	for _, item in model:GetChildren() do
-		if item:IsA("BasePart") and item.Name ~= "HumanoidRootPart" then item.Color = if zetsu then pale else cloth end
-	end
-	head.Color = if zetsu then pale else Color3.fromRGB(218, 177, 141)
-	if zetsu then
-		-- Split organic face, leaf collar and a spine distinguish these from uniformed shinobi.
-		detail("FaceGrowth", head, Vector3.new(.55, .95, .14), CFrame.new(-.5, 0, -.52), Color3.fromRGB(163, 187, 139))
-		for _, side in { -1, 1 } do
-			detail("LeafCollar", torso, Vector3.new(.55, 1.8, 1.4), CFrame.new(side * 1.05, .75, .25) * CFrame.Angles(0, 0, -side * .4), dark, Enum.PartType.Ball)
-			detail("RootVein", torso, Vector3.new(.12, 1.6, .12), CFrame.new(side * .5, -.05, -.55) * CFrame.Angles(0, 0, side * .25), green)
-			detail("Eye", head, Vector3.new(.19, .12, .09), CFrame.new(side * .37, .12, -.56), Color3.fromRGB(78, 93, 42))
-		end
-		detail("Spine", torso, Vector3.new(.35, 1.85, .35), CFrame.new(0, 0, .63), green)
-		if kind == "Ranged" then
-			detail("SeedPod", torso, Vector3.new(1.3, 1.3, .8), CFrame.new(0, .2, .95), dark, Enum.PartType.Ball)
-		else
-			for _, arm in { leftArm, rightArm } do
-				detail("RootBlade", arm, Vector3.new(.2, 1.5, .35), CFrame.new(0, -.65, -.65) * CFrame.Angles(-.3, 0, 0), dark)
-			end
-		end
-	else
-		detail("FlakVest", torso, Vector3.new(2.12, 1.65, 1.15), CFrame.new(0, .12, 0), green)
-		if kind ~= "Ranged" then detail("VestSeam", torso, Vector3.new(.1, 1.5, .09), CFrame.new(0, .1, -.62), dark) end
-		for _, side in { -1, 1 } do
-			detail("VestPouch", torso, Vector3.new(.65, .55, .22), CFrame.new(side * .53, -.22, -.66), Color3.fromRGB(116, 133, 92))
-			detail("Eye", head, Vector3.new(.17, .09, .08), CFrame.new(side * .36, .03, -.54), cloth)
-			local leg = model:FindFirstChild((if side == -1 then "Left" else "Right") .. " Leg") :: BasePart
-			if kind ~= "Ranged" then detail("ShinWrap", leg, Vector3.new(1.04, .6, 1.04), CFrame.new(0, -.35, 0), Color3.fromRGB(179, 184, 165)) end
-		end
-		detail("ForeheadCloth", head, Vector3.new(2.03, .32, 1.03), CFrame.new(0, .27, 0), cloth)
-		detail("AlliancePlate", head, Vector3.new(1.05, .27, .1), CFrame.new(0, .27, -.57), steel)
-		-- A simple original linked-bars insignia, rather than an external decal asset.
-		if kind ~= "Ranged" then detail("AllianceMark", head, Vector3.new(.38, .07, .03), CFrame.new(0, .27, -.635) * CFrame.Angles(0, 0, .35), dark) end
-		detail("Belt", torso, Vector3.new(2.08, .23, 1.1), CFrame.new(0, -.82, 0), dark)
-		if kind ~= "Ranged" then
-			detail("KunaiHandle", rightArm, Vector3.new(.19, .65, .19), CFrame.new(0, -.82, -.48), dark)
-			detail("KunaiBlade", rightArm, Vector3.new(.3, 1.02, .13), CFrame.new(0, -1.61, -.49), steel)
-		end
-	end
-	if kind ~= "Ranged" then return end
-
-	-- Different team silhouettes, one shared hand socket and draw animation.
-	local light = if zetsu then Color3.fromRGB(255, 105, 74) else Color3.fromRGB(94, 222, 255)
-	local limb = if zetsu then dark else Color3.fromRGB(63, 40, 31)
-	local trim = if zetsu then Color3.fromRGB(212, 226, 159) else Color3.fromRGB(224, 161, 65)
-	local pack = CFrame.new(.34, .36, .91) * CFrame.Angles(0, 0, -.46)
-	if not zetsu then
-		detail("Quiver", torso, Vector3.new(.77, 2.5, .66), pack, limb)
-	end
-	for _, side in { -1, 1 } do
-		detail("Fletching", torso, Vector3.new(.22, 1.2, .33),
-			pack * CFrame.new(side * .21, 1.58, 0) * CFrame.Angles(0, 0, -side * .12), trim)
-	end
-
-	local grip = CFrame.new(0, -.82, 0) * CFrame.Angles(-math.pi/2, 0, 0)
-	local gem = detail("ChakraGrip", leftArm, Vector3.new(.49,.53,.4), grip * CFrame.new(0,0,-.54), light, Enum.PartType.Ball)
-	gem.Material = Enum.Material.Neon
-	local pull = socket(leftArm, "BowPull", grip * Vector3.new(0, 0, .86))
-	local charge = Instance.new("Beam")
-	charge.Name = "DrawnChakra"
-	charge.Attachment0 = socket(gem, "Center", Vector3.zero)
-	charge.Attachment1 = pull
-	charge.Width0 = .14
-	charge.Width1 = .055
-	charge.Segments = 1
-	charge.FaceCamera = true
-	charge.Color = ColorSequence.new(light)
-	charge.LightEmission = .8
-	charge.Enabled = false
-	charge.Parent = pull
-	for _, side in { -1, 1 } do
-		local mid = Vector3.new(0, side * 1.45, -.19)
-		local tip = Vector3.new(0, side * 2.42, .86)
-		local function segment(a: Vector3, b: Vector3, width: number, color: Color3)
-			local frame = grip * CFrame.lookAt((a + b) / 2, b, Vector3.xAxis)
-			detail("BowLimb", leftArm, Vector3.new(width, width * .84, (a-b).Magnitude + .09), frame, color)
-		end
-		segment(Vector3.new(0, 0, -.35), mid, .3, limb)
-		segment(mid, tip, .22, trim)
-		local cap = detail("BowTip", leftArm, Vector3.one * .29, grip * CFrame.new(tip), light, Enum.PartType.Ball)
-		cap.Material = Enum.Material.Neon
-		local beam = Instance.new("Beam")
-		beam.Name = "ChakraString"
-		beam.Attachment0 = socket(cap, "Tip", Vector3.zero)
-		beam.Attachment1 = pull
-		beam.Width0 = .046
-		beam.Width1 = .052
-		beam.Segments = 1
-		beam.FaceCamera = true
-		beam.LightEmission = .55
-		beam.Color = ColorSequence.new(light)
-		beam.Parent = cap
-	end
-end
-return Appearance
-]]></ProtectedString>
-						<string name="ScriptGuid">{00DE2D3D-D5CC-4C2F-8175-57F74A4F5F0C}</string>
-						<BinaryString name="AttributesSerialize"></BinaryString>
-						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
-						<bool name="DefinesCapabilities">false</bool>
-						<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
-						<string name="Name">MinionAppearance</string>
-						<BinaryString name="SerializedOverrides"></BinaryString>
-						<int64 name="SourceAssetId">-1</int64>
-						<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
-						<UniqueId name="UniqueId">40a14d68f398799f0b19ede5000004f1</UniqueId>
-					</Properties>
-				</Item>
 				<Item class="ModuleScript" referent="277">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Physics = game:GetService("PhysicsService")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.MinionConfig)
-local Appearance = require(script.Parent.MinionAppearance)
 local Factory = {}
 local registered = false
 function Factory.Create(kind: string, teamId: string, color: Color3, position: Vector3, stats: Config.Stats): Model
@@ -53842,7 +53952,16 @@ function Factory.Create(kind: string, teamId: string, color: Color3, position: V
 	if kind=="Jungle" then
 		for _,item in model:GetChildren() do if item:IsA("BasePart") then item.Transparency=1 end end
 		humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-	else Appearance.Apply(model, kind, teamId) end
+	else
+		-- Keep the base silhouette and collision rig identical at every distance.
+		local zetsu = teamId == "Red"
+		model:SetAttribute("MinionVisual", if zetsu then "WhiteZetsu" else "Alliance")
+		local uniform = if zetsu then Color3.fromRGB(224, 233, 208) else Color3.fromRGB(39, 49, 65)
+		for _, item in model:GetChildren() do
+			if item:IsA("BasePart") and item ~= root then item.Color = uniform end
+		end
+		if not zetsu then head.Color = Color3.fromRGB(218, 177, 141) end
+	end
 	return model
 end
 return Factory

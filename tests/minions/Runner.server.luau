@@ -21,24 +21,9 @@ local function make(teamId: string, kind: string, position: Vector3): Model
 	check(humanoid.MaxHealth == stats.MaxHealth and humanoid.WalkSpeed == stats.WalkSpeed, "gameplay stats preserved")
 	local torso = model:FindFirstChild("Torso") :: BasePart
 	check(torso.Size == Vector3.new(2, 2, 1) and torso.CanCollide, "physical torso preserved")
-	local cosmetics = model:FindFirstChild("MinionCosmetics") :: Folder
-	check(#cosmetics:GetChildren() <= 18, "bounded primitive budget")
-	for _, part in cosmetics:GetChildren() do
-		check(part:IsA("BasePart") and not part.CanCollide and not part.CanTouch and not part.CanQuery and part.Massless, "cosmetic cannot alter combat/physics")
-	end
-	if kind == "Ranged" then
-		local arm = model:FindFirstChild("Left Arm") :: BasePart
-		local pull = arm:FindFirstChild("BowPull")
-		local strings = 0
-		for _, part in cosmetics:GetChildren() do
-			local line = part:FindFirstChild("ChakraString")
-			if line and line:IsA("Beam") then
-				check(line.Attachment0 ~= nil and pull ~= nil and line.Attachment1 == pull, "both tips connect to the draw point")
-				strings += 1
-			end
-		end
-		check(strings == 2, "ranged unit has a complete bow")
-	end
+	check(not model:FindFirstChild("MinionCosmetics"), "no replicated cosmetics")
+	check(not model:FindFirstChild("BowPull", true), "no replicated bow")
+	check(model:GetAttribute("MinionVisual") == (if teamId == "Red" then "WhiteZetsu" else "Alliance"), "team appearance")
 	local motors = 0
 	for _, item in model:GetDescendants() do
 		if item:IsA("Motor6D") then

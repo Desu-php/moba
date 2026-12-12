@@ -3,7 +3,9 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Poses = require(Shared.Combat.MinionPoses)
 local Reaction = require(Shared.Combat.HitReaction)
+local Appearance = require(script.Parent.MinionAppearance)
 type Rig = {
+	dressed: boolean,
 	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
 	root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
 local GuyMotion = require(script.Parent.GuyMotion)
@@ -26,8 +28,7 @@ local function scan()
 	for _, model in folder:GetChildren() do
 		if not model:IsA("Model") or model:GetAttribute("EntityKind") ~= "Minion" then continue end
 		local rig = rigs[model]
-		local ranged = model:GetAttribute("MinionType") == "Ranged"
-		local complete = rig ~= nil and #rig.joints == 6 and (not ranged or (rig.pull ~= nil and rig.pull:IsDescendantOf(model)))
+		local complete = rig ~= nil and #rig.joints == 6
 		if rig then
 			for _, joint in rig.joints do if not joint:IsDescendantOf(model) then complete = false; break end end
 		end
@@ -40,11 +41,8 @@ local function scan()
 			if item:IsA("Motor6D") and names[item.Name] then table.insert(joints, item) end
 		end
 		if rig then reset(rig) end
-		local arm = model:FindFirstChild("Left Arm")
-		local pull = if arm then arm:FindFirstChild("BowPull") :: Attachment? else nil
-		rigs[model] = { step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
-			charge = if pull then pull:FindFirstChild("DrawnChakra") :: Beam? else nil,
-			pull = pull, rest = if pull then pull.Position else Vector3.zero, root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
+		rigs[model] = { dressed = false, step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
+			rest = Vector3.zero, root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
 	end
 end
 -- Solve the two wrist positions from this frame, before Motor6D transforms are applied.
@@ -69,12 +67,26 @@ function Motion.Start()
 		local now = workspace:GetServerTimeNow()
 		if now >= nextScan then nextScan = now + .5; scan() end
 		local camera = workspace.CurrentCamera
+		-- Spread new waves across frames. Keep mounted details until the model despawns.
+		local budget = 2
 		for model, rig in rigs do
 			if not model:IsDescendantOf(workspace) or not rig.root:IsDescendantOf(model) or not rig.humanoid:IsDescendantOf(model) then
 				reset(rig); rigs[model] = nil; continue
 			end
 			if now < rig.nextAt then continue end
 			local distance = if camera then (camera.CFrame.Position - rig.root.Position).Magnitude else math.huge
+			if not rig.dressed and distance <= Poses.FarDistance then
+				if budget == 0 then continue end
+				budget -= 1
+				rig.dressed = Appearance.Apply(model)
+				if not rig.dressed then rig.nextAt = now + .1; continue end
+				local arm = model:FindFirstChild("Left Arm")
+				local pull = if arm then arm:FindFirstChild("BowPull") :: Attachment? else nil
+				if pull then
+					rig.pull, rig.rest = pull, pull.Position
+					rig.charge = pull:FindFirstChild("DrawnChakra") :: Beam?
+				end
+			end
 			local visible = false
 			if camera and distance <= Poses.FarDistance then
 				local _, onScreen = camera:WorldToViewportPoint(rig.root.Position); visible = onScreen
