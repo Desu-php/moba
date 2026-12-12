@@ -98,17 +98,133 @@ items.ThrowKunai = {Name="Метательный кунай", Description="32 у
 items.ThrowSenbon = {Name="Сэнбон", Description="14 урона. Лишает цель обычной атаки на 1,2 с.", Cost=40, Permanent=false, Throw={Cooldown=8, Speed=94, Range=78, ClashRadius=.45, Damage=14}}
 items.ThrowTag = {Name="Кунай с взрывной печатью", Description="Взрыв: 100 + сила + ловкость + интеллект. Враги теряют 30% скорости бега и атак на 4 с.", Cost=450, Permanent=false, Throw={Cooldown=6, Speed=60, Range=62, ClashRadius=1, Damage=100}}
 export type Pick = {Id: string, Reason: string}
+local function pick(id: string, reason: string): Pick
+ return {Id=id, Reason=reason}
+end
+
+-- Each row is a playable six-slot inventory in purchase order. A situational
+-- upgrade may consume a core item, but two core items must never do so.
 local picks: {[string]: {Pick}} = {
- OrangeNinja={{Id="StoneWraps",Reason="Сила усиливает Расенган и даёт здоровье для ближнего боя."}, {Id="JoninVest",Reason="Чтобы пережить ответный удар после Расенгана."},{Id="SageScroll",Reason="Запас чакры для клонов и здоровье для ближнего боя."}},
- Sasuke={{Id="ThreadRing",Reason="Ловкость и урон усиливают удары мечом между техниками."}, {Id="Kusanagi",Reason="Усиливает удары мечом и даёт чакру на Чидори."},{Id="FumaShuriken",Reason="Помогает догнать цель и продолжить атаку."}},
- Nagato={{Id="RainBeads",Reason="Интеллект усиливает техники Пейна и увеличивает запас чакры."}, {Id="AkatsukiCloak",Reason="Для долгого боя с призывами и техниками Пейна."},{Id="SageScroll",Reason="Добавляет чакру для техник и здоровье против рывков."}},
- Madara={{Id="EmberSeal",Reason="Больший запас чакры помогает оплатить усиленный Катон и его поддержание."}, {Id="WireGauntlet",Reason="Броня и урон для разменов обычными атаками."},{Id="AkatsukiCloak",Reason="Чакра для Катона и броня против атак на линии."}},
- Obito={{Id="ReedLining",Reason="Защищает от серии обычных ударов после выхода из Камуи."}, {Id="CourierSash",Reason="Скорость для сближения и здоровье после выхода из Камуи."},{Id="SageScroll",Reason="Запас чакры для Мокутона и контроля."}},
- Kakashi={{Id="StormTabi",Reason="Скорость помогает войти в радиус Райкири, чакра остаётся на следующую технику."}, {Id="SageScroll",Reason="Больше чакры на связку захвата нинкэнами и Райкири."},{Id="AnbuMask",Reason="Помогает сблизиться для Райкири и пережить размен."}},
+ Guy={
+  pick("StoneWraps","Сила усиливает Сенпу и Лотос. Бинты дают Гаю ещё 80 здоровья."),
+  pick("FumaShuriken","Догоняй цель после отбрасывания Сенпу и бей сильнее."),
+  pick("ThreadRing","Ловкость ускоряет серию ударов с нунчаками."),
+  pick("ReedLining","Снижает урон ответных атак, пока ты дерёшься в упор."),
+  pick("WireGauntlet","Урон атаки усиливает нунчаки, броня помогает в размене."),
+  pick("MistMantle","Здоровье и защита от магии помогут пережить ответ после Лотоса."),
+ },
+ OrangeNinja={
+  pick("StoneWraps","Сила повышает урон Расенгана и запас здоровья."),
+  pick("FumaShuriken","Помогает добежать до цели с Расенганом в руке."),
+  pick("SageScroll","Даёт чакру на клонов и здоровье для ближнего боя."),
+  pick("SparkTanto","Ударь того же героя сразу после попадания Расенганом."),
+  pick("JoninVest","Даёт броню и здоровье на время боя в упор."),
+  pick("MistMantle","Помогает пережить вражеские техники при сближении."),
+ },
+ Sasuke={
+  pick("ThreadRing","Ловкость усиливает Чидори и удары мечом."),
+  pick("SparkTanto","После Чидори продолжи серию обычным ударом по той же цели."),
+  pick("FumaShuriken","Позволяет догнать врага и продолжить атаку мечом."),
+  pick("AkatsukiCloak","Чакра на Катон и броня для разменов на линии."),
+  pick("MistMantle","Помогает пережить ответные техники после рывка."),
+  pick("WireGauntlet","Усиливает удары мечом и защищает от физических атак."),
+ },
+ Nagato={
+  pick("RainBeads","Интеллект усиливает Шинра Тенсей и увеличивает запас чакры."),
+  pick("AkatsukiCloak","Восстановление чакры для долгого боя с призывами."),
+  pick("MistTabi","Держи дистанцию и сохраняй чакру для отталкивания."),
+  pick("SageScroll","Даёт здоровье и чакру для связки из нескольких техник."),
+  pick("ReturnKnot","Снижает урон героев при захвате, пока ты не можешь оттолкнуть врага."),
+  pick("WatchBell","Поставь колокольчик у ног перед долгим применением техники."),
+ },
+ Madara={
+  pick("EmberSeal","Большой запас чакры для поддержания усиленного Катона."),
+  pick("ThreadRing","Ловкость усиливает огненные волны и обычные атаки."),
+  pick("RainBeads","Интеллект повышает урон обоих метеоритов Тенгай Шинсей."),
+  pick("MistTabi","Меняй позицию между залпами и восстанавливай чакру."),
+  pick("SparkTanto","После попадания Катоном ударь того же героя в течение 3 секунд."),
+  pick("JoninVest","Добавляет здоровья и брони для боя в Сусаноо."),
+ },
+ Obito={
+  pick("ReedLining","Снижает урон обычных ударов после выхода из Камуи."),
+  pick("StoneWraps","Сила повышает урон Мокутона и даёт здоровье."),
+  pick("CourierSash","Помогает сблизиться для захвата и выдержать ответный удар."),
+  pick("ThreadRing","Ловкость усиливает Катон и обычные атаки."),
+  pick("SageScroll","Запас чакры для нескольких техник Мокутона подряд."),
+  pick("MistMantle","Защищает от магии, когда заканчивается фазирование."),
+ },
+ Kakashi={
+  pick("StormTabi","Скорость для выхода на дистанцию Райкири и чакра для продолжения."),
+  pick("ThreadRing","Ловкость повышает урон Райкири и Райдена."),
+  pick("SparkTanto","После прямого попадания Райкири ударь ту же цель ещё раз."),
+  pick("RainBeads","Интеллект усиливает Камуи, восстановление чакры помогает в долгом бою."),
+  pick("SageScroll","Здоровье и чакра для захвата нинкэнами с последующим Райкири."),
+  pick("AnbuMask","Скорость и броня помогают выйти из боя после рывка."),
+ },
 }
+local situational: {[string]: {Pick}} = {
+ Guy={
+  pick("RiverShell","Против клонов и призывов улучши подбой и включай панцирь перед прыжком."),
+  pick("ReturnKnot","Если тебя ловят в захват или гендзюцу сразу после входа в бой."),
+  pick("CourierSash","Если враг держит дистанцию или не хватает здоровья на размен."),
+ },
+ OrangeNinja={
+  pick("ReturnKnot","Улучши жилет, если тебя ловят в захват или гендзюцу."),
+  pick("RiverShell","Если вражеские клоны окружают тебя при сближении."),
+  pick("ThreadRing","Если противник уходит после Расенгана, догони его серией атак."),
+ },
+ Sasuke={
+  pick("ReedLining","Против частых обычных атак в дуэлях на линии."),
+  pick("ReturnKnot","Если после Чидори тебя обездвиживают и бьют всей командой."),
+  pick("MistTabi","Если нужно догонять противника под огнём магических техник."),
+ },
+ Nagato={
+  pick("RiverShell","Если клоны и призывы добираются до тебя между отталкиваниями."),
+  pick("MistMantle","Против сильного магического урона с дальней дистанции."),
+  pick("EmberSeal","Если чакра кончается до завершения серии призывов."),
+ },
+ Madara={
+  pick("ReturnKnot","Улучши жилет, если во время Катона тебя часто ловят в захват."),
+  pick("ReedLining","Если тебя постоянно атакуют вблизи между залпами Катона."),
+  pick("MistMantle","Если вражеские техники сбивают здоровье до выхода в Сусаноо."),
+ },
+ Obito={
+  pick("RiverShell","Улучши подбой, если после Камуи тебя окружают клоны."),
+  pick("WatchBell","Если враг убегает, поставь колокольчик там, где закончится захват."),
+  pick("SparkTanto","Для дуэлей, если успеваешь ударить сразу после попадания Мокутоном."),
+ },
+ Kakashi={
+  pick("MistTabi","Улучши таби, если противник встречает твои рывки магией."),
+  pick("WatchBell","Улучши маску, если враги преследуют тебя после Райкири."),
+  pick("ReedLining","Если вражеский боец выигрывает размены обычными атаками."),
+ },
+}
+
+-- There is no generic spell power. These attributes increase specific spells.
+local magicHints: {[string]: string} = {
+ StoneWraps="Сила усиливает Расенган Наруто и Мокутон Обито. У Гая тайдзюцу наносит чистый урон.",
+ ThreadRing="Ловкость усиливает Чидори, Райкири и ряд техник Катона.",
+ RainBeads="Интеллект усиливает пушку Асуры у Нагато и метеориты Мадары.",
+ ThrowTag="Взрыв наносит магический урон по области.",
+}
+local groups = {"Физ. урон","Маг. урон","Чакра","Здоровье","Броня","Маг. защита","Скорость","Расходники"}
+local members: {[string]: {[string]: boolean}} = {}
+for _,group in groups do members[group] = {} end
+for id,item in items do
+ if item.AttackBonus or item.DamageBonus or item.StrengthBonus or item.IntelligenceBonus
+  or item.AgilityBonus or (item.Throw and id ~= "ThrowTag") then members["Физ. урон"][id] = true end
+ if magicHints[id] then members["Маг. урон"][id] = true end
+ if item.ManaBonus or item.RegenBonus or item.IntelligenceBonus then members["Чакра"][id] = true end
+ if item.HealthBonus or item.StrengthBonus or item.Heal then members["Здоровье"][id] = true end
+ if item.DefenseBonus or item.BasicAttackReduction or item.AgilityBonus then members["Броня"][id] = true end
+ if item.MagicResistance then members["Маг. защита"][id] = true end
+ if item.SpeedBonus then members["Скорость"][id] = true end
+ if not item.Permanent then members["Расходники"][id] = true end
+end
 return {
  -- sman/A0AL creates oswy. On explosion, odkt carries the AIae enemy move/attack aura.
  KunaiBlast={Radius=require("../Abilities/WorldUnits").toStuds(300), AuraLife=.6, Duration=4, SpeedMultiplier=.7},
+ Situational=situational, Groups=groups, Members=members, MagicHints=magicHints,
  Items=items, Picks=picks, ThrowOrder=throwOrder, StackLimit=8, ThrowInterval=1.25, Slots=6, FullRefundSeconds=10,
  Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","SealLining","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask",
   "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi","RiverShell","ReturnKnot","WatchBell","SparkTanto","MistTabi","MistMantle",table.unpack(throwOrder)},

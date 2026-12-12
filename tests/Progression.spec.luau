@@ -124,14 +124,45 @@ local base = Rules.stats(caster)
 Rules.equip(caster.Owned, "AkatsukiCloak")
 local cloak = Rules.stats(caster)
 check("chakra pool, regeneration and armor apply", cloak.MaxMana == base.MaxMana + 120 and cloak.ManaRegen == base.ManaRegen + .8 and cloak.Defense == base.Defense + 3)
-for _, hero in {"OrangeNinja", "Sasuke", "Nagato", "Kakashi", "Madara", "Obito"} do
- local picks = Items.Picks[hero]
- local distinct = {}
- check(hero .. " has three build goals", #picks == 3)
- for _,pick in picks do assert(not distinct[pick.Id]); distinct[pick.Id] = true end
- for _, pick in picks do assert(Items.Items[pick.Id].Recipe and #pick.Reason > 0) end
+local heroes = require("../src/shared/Config/HeroConfig").Heroes
+local listed: {[string]: boolean} = {}
+for _,id in Items.Order do
+ assert(Items.Items[id] and not listed[id],id)
+ listed[id] = true
+ local found = false
+ for _,key in Items.Groups do
+  if Items.Members[key][id] then found = true end
+ end
+ check("filter covers "..id,found)
+end
+for id in Items.Items do assert(listed[id],id) end
+for _,key in Items.Groups do assert(next(Items.Members[key]),key) end
+check("attack and mobility overlap",Items.Members["Физ. урон"].ThreadRing and Items.Members["Скорость"].ThreadRing)
+check("chakra alone does not boost magic damage",Items.Members["Чакра"].ChakraPaper and not Items.Members["Маг. урон"].ChakraPaper)
+check("damage types",Items.Members["Маг. урон"].ThrowTag and not Items.Members["Физ. урон"].ThrowTag and Items.Members["Физ. урон"].ThrowKunai)
+check("inherited armor",Items.Members["Броня"].RiverShell and Items.Members["Маг. защита"].MistMantle)
+for hero in heroes do
+ local picks = assert(Items.Picks[hero],hero)
+ local options = assert(Items.Situational[hero],hero)
+ local distinct: {[string]: boolean} = {}
+ local bag = Rules.new()
+ check(hero.." has six build goals and three alternatives", #picks == Items.Slots and #options == 3)
+ for _,row in {picks,options} do
+  for _,pick in row do
+   local id = pick.Id
+   assert(listed[id] and not distinct[id] and #pick.Reason > 0,hero.." "..id)
+   distinct[id] = true
+   assert(Items.Items[id].Permanent and Items.Items[id].Recipe,id)
+   if row == picks then
+    assert(Rules.purchaseReason(bag,Config.MaxGold,id,10,100)==nil,id)
+    Rules.recordPurchase(bag,id,0)
+   end
+  end
+ end
+ for _,pick in picks do assert(bag.Owned[pick.Id],hero.." lost "..pick.Id.." as an ingredient") end
 end
 local configs: {[string]: Progression.Configuration} = {
+ Guy=require("../src/shared/Config/GuyStatsConfig"),
  OrangeNinja=require("../src/shared/Config/NarutoStatsConfig").Progression,
  Sasuke=require("../src/shared/Config/SasukeStatsConfig").Progression,
  Nagato=require("../src/shared/Config/NagatoStatsConfig"), Madara=require("../src/shared/Config/MadaraStatsConfig"),
@@ -146,7 +177,7 @@ for hero,config in configs do
   local id = Items.Picks[hero][1].Id
   rules.recordPurchase(bag,id,0)
   local after = rules.stats(bag)
-  if hero=="OrangeNinja" then assert(after.Strength==before.Strength+4 and after.RawStrength==before.RawStrength+4 and after.MaxHealth==before.MaxHealth+80)
+  if hero=="OrangeNinja" or hero=="Guy" then assert(after.Strength==before.Strength+4 and after.RawStrength==before.RawStrength+4 and after.MaxHealth==before.MaxHealth+80)
   elseif hero=="Sasuke" then assert(after.Agility==before.Agility+4 and after.RawAgility==before.RawAgility+4 and after.AttackDamageBonus==before.AttackDamageBonus+5)
   elseif hero=="Nagato" then assert(after.Intelligence==before.Intelligence+4 and after.MaxMana==before.MaxMana+105 and math.abs(after.ManaRegen-before.ManaRegen-.85)<.00001)
   elseif hero=="Madara" then assert(after.MaxMana==before.MaxMana+180 and after.AttackDamageBonus==before.AttackDamageBonus+3)
