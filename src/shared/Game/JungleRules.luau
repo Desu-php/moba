@@ -22,7 +22,9 @@ function Rules.step(camp: Camp, now: number, running: boolean, homeDistance: num
 	return camp.mode
 end
 -- Apply the ordinary camp adjustment once, before rounding juveniles and timed growth.
-local healthPercent, damagePercent = 115, 120
+local healthPercent, damagePercent = 140, 170
+-- Even the smallest pack member should survive the opening unarmed hit.
+local juvenileHealth = .32
 function Rules.attackPower(tier: number, base: number): number
 	return if tier >= 4 then base else base * damagePercent / 100
 end
@@ -30,7 +32,7 @@ end
 function Rules.memberStats(tier: number, hp: number, damage: number, slot: number, elapsed: number): (number, number)
 	if tier >= 4 then return hp, damage end
 	local step = math.clamp(math.floor(elapsed / 180), 0, 8)
-	local health = hp * healthPercent / 100 * (if slot > 1 then .28 else 1) * (1 + .32 * step)
+	local health = hp * healthPercent / 100 * (if slot > 1 then juvenileHealth else 1) * (1 + .32 * step)
 	local power = Rules.attackPower(tier, damage) * (if slot > 1 then .43 else 1) * (1 + .16 * step)
 	return math.round(health), math.round(power)
 end

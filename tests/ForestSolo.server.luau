@@ -21,7 +21,7 @@ local function kill(i)
  task.wait(.3)
 end
 assert(#workspace.JungleCamps:GetChildren()==32)
-local opening={{94,10,26,4},{131,12,37,5},{282,23},{305,25},{127,12,35,5},{92,10,26,4}}
+local opening={{115,14,37,6},{160,17,51,7},{343,32},{371,36},{154,17,49,7},{112,14,36,6}}
 for i=1,12 do
  local expected=opening[(i-1)%6+1]
  for slot,member in camps[i].members do
@@ -29,7 +29,35 @@ for i=1,12 do
   assert(member.hp.MaxHealth==expected[index] and member.damage==expected[index+1],camps[i].id)
  end
 end
-for i=1,6 do kill(i) end
+-- Fight the first pack without equipment or spells, including its retaliation.
+local combat=require(S.CombatService)
+local incoming,swings=0,0
+local hits=dmg.Applied.Event:Connect(function(source,target,amount)
+ if target==m and source:GetAttribute("NeutralCampId")==camps[1].id then incoming+=amount end
+ if source==m and target:GetAttribute("NeutralCampId")==camps[1].id then swings+=1 end
+end)
+local start=os.clock()
+local request=0
+while camps[1].model and os.clock()-start<20 do
+ local nearest,range=nil,math.huge
+ for _,member in camps[1].members do
+  local distance=(member.root.Position-root.Position).Magnitude
+  if member.hp.Health>0 and distance<range then nearest,range=member,distance end
+ end
+ if not nearest then break end
+ local pos=nearest.root.Position
+ if range<6 and range>.1 then
+  root.CFrame=CFrame.lookAt(root.Position,Vector3.new(pos.X,root.Position.Y,pos.Z))
+  request+=1
+  combat.TryAttack(p,request,m)
+ end
+ task.wait(.1)
+end
+task.wait(.3)
+hits:Disconnect()
+print("[ForestQA] first camp",swings,incoming,os.clock()-start)
+assert(not camps[1].model and swings>=8 and incoming>0,"unarmed clear and retaliation")
+for i=2,6 do kill(i) end
 local profile=require(S.HeroProgressionService).Get(p)
 local xp=profile.CurrentXP
 for lvl=1,profile.Level-1 do xp+=100+50*(lvl-1) end
