@@ -47,16 +47,16 @@ local slots = {}
 check("fresh tower slot", Pacing.claimTowerAttack(slots, 1, 0, 1.8))
 check("replacement waits out previous shot", not Pacing.claimTowerAttack(slots, 1, 1.79, 1.8))
 check("replacement can attack when available", Pacing.claimTowerAttack(slots, 1, 1.8, 1.8))
-local hp, damage = Pacing.minionMultipliers(179.99, false)
-check("first waves unchanged in combat", hp == 1 and damage == 1)
-hp, damage = Pacing.minionMultipliers(180, false)
-check("growth begins on three minute boundary", hp == 1.2 and damage == 1.15)
-hp, damage = Pacing.minionMultipliers(1800, false)
-check("late wave combat growth", hp == 3 and damage == 2.5)
-local eliteHP, eliteDamage = Pacing.minionMultipliers(1800, true)
-check("only breached lane gets elite bonus", eliteHP == hp * 1.5 and eliteDamage == damage * 1.5)
-local cappedHP, cappedDamage = Pacing.minionMultipliers(7200, true)
-check("no unbounded wave growth", cappedHP == eliteHP and cappedDamage == eliteDamage)
+check("opening damage", Pacing.minionDamageMultiplier(179.99, false) == 1)
+check("damage growth begins after three minutes", Pacing.minionDamageMultiplier(180, false) == 1.15)
+check("late wave damage", Pacing.minionDamageMultiplier(1800, false) == 2.5)
+check("breached lane damage bonus", Pacing.minionDamageMultiplier(1800, true) == 3.75)
+check("no unbounded damage growth", Pacing.minionDamageMultiplier(7200, true) == 3.75)
+for _, elapsed in {0, 180, 1440, 7200} do
+	for _, kind in Minions.waveAt(elapsed) do
+		check("all lane creeps have 500 HP", Minions.Types[kind].MaxHealth == 500)
+	end
+end
 for _, lanes in { {3, 3, 3}, {2, 2, 2}, {1, 1, 1} } do
 	check("scattered damage does not expose core", not Structures.canReceive("Base", Structures.baseBlockers(lanes)))
 end

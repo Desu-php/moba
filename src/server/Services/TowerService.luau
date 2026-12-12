@@ -116,7 +116,7 @@ function Service.Update(now: number)
 				if humanoid and root and root:IsA("BasePart") then
 					local position = root.Position
 					local kind = tostring(target:GetAttribute("EntityKind"))
-					local amount = Rules.damage(tower.logic, confirmed, kind, now, tier(model))
+					local amount = Rules.damage(tower.logic, confirmed, kind, now, tier(model), Teams.IsNeutral(target))
 					if Damage.Apply(model, humanoid, amount, "Physical") > 0 then
 						Rules.recordHit(tower.logic, confirmed, kind, now)
 					end

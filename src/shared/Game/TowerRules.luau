@@ -31,8 +31,8 @@ end
 function Rules.heroDamage(base: number, count: number): number
 	return math.round(base * (1 + math.min(count, ramp.MaxStacks) * ramp.PerHit))
 end
-function Rules.damage(state: State, target: number, kind: string, now: number, profile: typeof(Config.Tiers[1])): number
-	if kind == "Minion" then return profile.MinionDamage end
+function Rules.damage(state: State, target: number, kind: string, now: number, profile: typeof(Config.Tiers[1]), neutral: boolean?): number
+	if kind == "Minion" then return if neutral then profile.NeutralDamage else profile.MinionDamage end
 	if kind == "Hero" then return Rules.heroDamage(profile.HeroDamage, stacks(state, target, now)) end
 	return profile.HeroDamage
 end

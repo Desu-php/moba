@@ -2,6 +2,7 @@
 local Rules = require("../src/shared/Game/TowerRules")
 local Structures = require("../src/shared/Game/StructureRules")
 local Config = require("../src/shared/Config/TowerConfig")
+local Minions = require("../src/shared/Config/MinionConfig")
 local count = 0
 local function check(name: string, value: boolean) assert(value, name); count += 1; print("PASS Towers: " .. name) end
 local function sample(id: number, kind: string, distance: number, valid: boolean?): Rules.Candidate
@@ -49,7 +50,19 @@ local function damageTests()
 	check("brief dodge does not clear bonus", Rules.damage(state, 2, "Hero", 7.99, outer) == 242)
 	check("three second gap clears ramp", Rules.damage(state, 2, "Hero", 8, outer) == 110)
 	for n, tier in Config.Tiers do
-		check("minion damage unchanged "..n, Rules.damage(state, 1, "Minion", 6, tier) == ({18,27,36})[n])
+		check("neutral damage unchanged "..n, Rules.damage(state, 1, "Minion", 6, tier, true) == ({18,27,36})[n])
+		local hits = ({6,4,3})[n]
+		for kind, unit in Minions.Types do
+			local laneState = Rules.new()
+			local hp = unit.MaxHealth
+			for i = 1, hits do
+				local amount = Rules.damage(laneState, 1, "Minion", i, tier)
+				check("fixed damage tier "..n, amount == ({90,135,180})[n])
+				hp -= amount
+				Rules.recordHit(laneState, 1, "Minion", i)
+				check(kind.." tier "..n.." shot "..i, (hp <= 0) == (i == hits))
+			end
+		end
 		check("no stacking on summons "..n, Rules.damage(state, 4, "Summon", 6, tier) == tier.HeroDamage)
 	end
 	Rules.recordHit(state, 1, "Minion", 6)

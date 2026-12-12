@@ -34,9 +34,8 @@ function Spawner.Spawn(teamId: string, lane: string, kind: string, slot: number)
 	for _, enemy in Teams.GetActiveTeams() do
 		if enemy ~= teamId and Structures.LaneRemaining(enemy, lane) == 0 then breached = true end
 	end
-	local health, damage = Pacing.minionMultipliers(elapsed, breached)
 	local stats = table.clone(template)
-	stats.MaxHealth *= health; stats.Damage *= damage
+	stats.Damage *= Pacing.minionDamageMultiplier(elapsed, breached)
 	local settings = MapConfig.Teams :: { [string]: { Base: Vector3, Hero: Vector3, Reverse: boolean } }
 	local layout = settings[teamId]; assert(layout, "Missing route direction")
 	local route = Builder.Route(arena, lane, layout.Reverse)

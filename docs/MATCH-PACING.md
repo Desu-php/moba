@@ -32,17 +32,16 @@ destruction. A sufficiently even or passive match can run longer.
 | Passive gold | 30/minute | 60/minute |
 | Hero respawn | 4 seconds | 6 + completed match minutes, capped at 35 seconds |
 | Melee / ranged movement | 10 / 9 studs per second | 12 / 12 |
-| Minion growth | None | Every 3 minutes: +20% base HP, +15% base damage; maximum 10 steps |
-| Waves on a breached lane | Ordinary units | New attacking units have ×1.5 HP and damage |
-| Incoming structure damage | ×1 throughout | ×1.25 at 15m, ×1.5 at 20m, ×2 at 25m, ×3 from 30m |
+| Minion growth | None | Both lane roles have 500 HP. Base damage grows by 15% every three minutes for up to ten steps |
+| Waves on a breached lane | Ordinary units | New attacking units have 500 HP and ×1.5 damage |
+| Incoming core damage | ×1 throughout | ×1.25 at 15m, ×1.5 at 20m, ×2 at 25m, ×3 from 30m |
 
-The siege multiplier applies only to damage received by towers and cores, after
-normal target validation. It does not amplify damage received by heroes or
-minions, bypass protected tiers, damage structures automatically, or award a
-timer victory. All attackers use the same rule, including summons and minions.
-Minion growth is captured at spawn in a cloned stat table; existing units do not
-heal when a time boundary is crossed. Enemy buildings determine lane empowerment.
-Waves remain three units per lane every 20 seconds, with the same 108-NPC cap.
+The siege multiplier applies only to damage received by the core after normal target validation.
+Lane minions use their original damage against towers. Each tower limits concurrent
+attackers to the starting wave composition. The first wave has three melee units and
+one ranged unit. A reinforcement joins every six minutes up to eight units per lane.
+Towers deal 90, 135 and 180 damage to lane minions, killing a full-health unit
+in six, four and three hits respectively.
 
 The HUD shows respawn seconds and the current siege multiplier. Core protection
 replication uses the same authoritative decision as damage validation. Match

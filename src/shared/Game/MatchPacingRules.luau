@@ -18,11 +18,10 @@ function Rules.structureDamage(elapsed: number): number
 	end
 	return multiplier
 end
-function Rules.minionMultipliers(elapsed: number, breached: boolean): (number, number)
+function Rules.minionDamageMultiplier(elapsed: number, breached: boolean): number
 	local c = Config.Minions
 	local steps = math.clamp(math.floor(math.max(0, elapsed) / c.GrowthInterval), 0, c.MaxSteps)
-	return (1 + steps * c.HealthPerStep) * (if breached then c.BreachedLaneHealth else 1),
-		(1 + steps * c.DamagePerStep) * (if breached then c.BreachedLaneDamage else 1)
+	return (1 + steps * c.DamagePerStep) * (if breached then c.BreachedLaneDamage else 1)
 end
 -- Each tower can take at most one opening wave's worth of simultaneous attacks.
 -- A fresh attacker can use a slot as soon as the previous attack's cooldown ends.

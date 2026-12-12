@@ -1,8 +1,9 @@
 --!strict
 export type Stats = { MaxHealth: number, Damage: number, AttackCooldown: number, AttackRange: number, DetectionRange: number, WalkSpeed: number }
+local laneHealth = 500
 local types: { [string]: Stats } = {
-	Melee = { MaxHealth = 100, Damage = 8, AttackCooldown = 1.2, AttackRange = 5, DetectionRange = 16, WalkSpeed = 12 },
-	Ranged = { MaxHealth = 70, Damage = 12, AttackCooldown = 1.8, AttackRange = 18, DetectionRange = 24, WalkSpeed = 12 },
+	Melee = { MaxHealth = laneHealth, Damage = 8, AttackCooldown = 1.2, AttackRange = 5, DetectionRange = 16, WalkSpeed = 12 },
+	Ranged = { MaxHealth = laneHealth, Damage = 12, AttackCooldown = 1.8, AttackRange = 18, DetectionRange = 24, WalkSpeed = 12 },
 }
 -- First wave on each lane, followed by one reinforcement every six minutes.
 local opening = table.freeze({ "Melee", "Melee", "Melee", "Ranged" })

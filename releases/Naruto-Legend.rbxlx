@@ -29787,8 +29787,8 @@ return table.freeze({
 	TargetMinSeconds = 20 * 60, TargetMaxSeconds = 30 * 60,
 	Respawn = { Minimum = 6, Maximum = 35, SecondsPerMinute = 1 },
 	Minions = {
-		GrowthInterval = 180, HealthPerStep = 0.20, DamagePerStep = 0.15,
-		MaxSteps = 10, BreachedLaneHealth = 1.5, BreachedLaneDamage = 1.5,
+		GrowthInterval = 180, DamagePerStep = 0.15,
+		MaxSteps = 10, BreachedLaneDamage = 1.5,
 	},
 	Siege = {
 		{ At = 0, Multiplier = 1 },
@@ -29816,9 +29816,10 @@ return table.freeze({
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 export type Stats = { MaxHealth: number, Damage: number, AttackCooldown: number, AttackRange: number, DetectionRange: number, WalkSpeed: number }
+local laneHealth = 500
 local types: { [string]: Stats } = {
-	Melee = { MaxHealth = 100, Damage = 8, AttackCooldown = 1.2, AttackRange = 5, DetectionRange = 16, WalkSpeed = 12 },
-	Ranged = { MaxHealth = 70, Damage = 12, AttackCooldown = 1.8, AttackRange = 18, DetectionRange = 24, WalkSpeed = 12 },
+	Melee = { MaxHealth = laneHealth, Damage = 8, AttackCooldown = 1.2, AttackRange = 5, DetectionRange = 16, WalkSpeed = 12 },
+	Ranged = { MaxHealth = laneHealth, Damage = 12, AttackCooldown = 1.8, AttackRange = 18, DetectionRange = 24, WalkSpeed = 12 },
 }
 -- First wave on each lane, followed by one reinforcement every six minutes.
 local opening = table.freeze({ "Melee", "Melee", "Melee", "Ranged" })
@@ -30087,11 +30088,12 @@ return {
 	DefensePriority = { Hero = 1, Summon = 2, Minion = 3 } :: { [string]: number },
 	HeroRamp = { PerHit = 0.4, MaxStacks = 3, Timeout = 3 },
 	AllowSummons = true, -- Source clones are damageable illusions; DamageService excludes legacy cosmetics.
+	-- Lane creeps have 500 HP. 90/135/180 kill in 6/4/3 shots without hero ramp.
 	-- Ordered from the river/front line toward the defending team's base.
 	Tiers = {
-		{ Name = "Внешняя", Mark = "I", HealthMultiplier = 1, HeroDamage = 110, MinionDamage = 18, IntervalMultiplier = 1, Height = 0 },
-		{ Name = "Внутренняя", Mark = "II", HealthMultiplier = 1.75, HeroDamage = 145, MinionDamage = 27, IntervalMultiplier = 1.1/1.2, Height = 2 },
-		{ Name = "Базовая", Mark = "III", HealthMultiplier = 2.75, HeroDamage = 180, MinionDamage = 36, IntervalMultiplier = 1/1.2, Height = 4 },
+		{ Name = "Внешняя", Mark = "I", HealthMultiplier = 1, HeroDamage = 110, MinionDamage = 90, NeutralDamage = 18, IntervalMultiplier = 1, Height = 0 },
+		{ Name = "Внутренняя", Mark = "II", HealthMultiplier = 1.75, HeroDamage = 145, MinionDamage = 135, NeutralDamage = 27, IntervalMultiplier = 1.1/1.2, Height = 2 },
+		{ Name = "Базовая", Mark = "III", HealthMultiplier = 2.75, HeroDamage = 180, MinionDamage = 180, NeutralDamage = 36, IntervalMultiplier = 1/1.2, Height = 4 },
 	},
 	Positions = {
 		Blue = {
@@ -32931,11 +32933,10 @@ function Rules.structureDamage(elapsed: number): number
 	end
 	return multiplier
 end
-function Rules.minionMultipliers(elapsed: number, breached: boolean): (number, number)
+function Rules.minionDamageMultiplier(elapsed: number, breached: boolean): number
 	local c = Config.Minions
 	local steps = math.clamp(math.floor(math.max(0, elapsed) / c.GrowthInterval), 0, c.MaxSteps)
-	return (1 + steps * c.HealthPerStep) * (if breached then c.BreachedLaneHealth else 1),
-		(1 + steps * c.DamagePerStep) * (if breached then c.BreachedLaneDamage else 1)
+	return (1 + steps * c.DamagePerStep) * (if breached then c.BreachedLaneDamage else 1)
 end
 -- Each tower can take at most one opening wave's worth of simultaneous attacks.
 -- A fresh attacker can use a slot as soon as the previous attack's cooldown ends.
@@ -33558,8 +33559,8 @@ end
 function Rules.heroDamage(base: number, count: number): number
 	return math.round(base * (1 + math.min(count, ramp.MaxStacks) * ramp.PerHit))
 end
-function Rules.damage(state: State, target: number, kind: string, now: number, profile: typeof(Config.Tiers[1])): number
-	if kind == "Minion" then return profile.MinionDamage end
+function Rules.damage(state: State, target: number, kind: string, now: number, profile: typeof(Config.Tiers[1]), neutral: boolean?): number
+	if kind == "Minion" then return if neutral then profile.NeutralDamage else profile.MinionDamage end
 	if kind == "Hero" then return Rules.heroDamage(profile.HeroDamage, stacks(state, target, now)) end
 	return profile.HeroDamage
 end
@@ -128171,9 +128172,8 @@ function Spawner.Spawn(teamId: string, lane: string, kind: string, slot: number)
 	for _, enemy in Teams.GetActiveTeams() do
 		if enemy ~= teamId and Structures.LaneRemaining(enemy, lane) == 0 then breached = true end
 	end
-	local health, damage = Pacing.minionMultipliers(elapsed, breached)
 	local stats = table.clone(template)
-	stats.MaxHealth *= health; stats.Damage *= damage
+	stats.Damage *= Pacing.minionDamageMultiplier(elapsed, breached)
 	local settings = MapConfig.Teams :: { [string]: { Base: Vector3, Hero: Vector3, Reverse: boolean } }
 	local layout = settings[teamId]; assert(layout, "Missing route direction")
 	local route = Builder.Route(arena, lane, layout.Reverse)
@@ -133960,7 +133960,7 @@ function Service.Update(now: number)
 				if humanoid and root and root:IsA("BasePart") then
 					local position = root.Position
 					local kind = tostring(target:GetAttribute("EntityKind"))
-					local amount = Rules.damage(tower.logic, confirmed, kind, now, tier(model))
+					local amount = Rules.damage(tower.logic, confirmed, kind, now, tier(model), Teams.IsNeutral(target))
 					if Damage.Apply(model, humanoid, amount, "Physical") &gt; 0 then
 						Rules.recordHit(tower.logic, confirmed, kind, now)
 					end

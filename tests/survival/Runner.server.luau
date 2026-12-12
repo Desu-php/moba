@@ -102,17 +102,18 @@ local ok, failure = xpcall(function()
 	local npc = AI.GetAll()[enemy]; npc.root.CFrame = CFrame.new(0, 36, -3.5); npc.root.Anchored = true; npc.nextAttack = math.huge
 	arrange(bluePlayer, Vector3.new(0, 36, 0), Vector3.new(0, 36, -4))
 	task.wait(1.3); command(bluePlayer, "combo")
-	check("four equal M1 attacks deal 32 to enemy NPC", npc.humanoid.Health == 68)
+	check("four equal M1 attacks deal 32 to enemy NPC", npc.humanoid.Health == npc.humanoid.MaxHealth - 32)
 	check("ordinary attacks do not stun NPC", (Fighters.Get(enemy) :: Fighters.Fighter).logic.mode == "Idle")
 	local blueModel = bluePlayer.Character :: Model
-	local lethal = Damage.Apply(blueModel, npc.humanoid, 100)
-	check("shared damage can kill enemy NPC (dealt=" .. lethal .. ", health=" .. npc.humanoid.Health .. ")", lethal == 68 and npc.humanoid.Health == 0)
+	local remaining = npc.humanoid.Health
+	local lethal = Damage.Apply(blueModel, npc.humanoid, npc.humanoid.MaxHealth)
+	check("shared damage can kill enemy NPC (dealt=" .. lethal .. ", health=" .. npc.humanoid.Health .. ")", lethal == remaining and npc.humanoid.Health == 0)
 	task.wait(MinionConfig.CorpseLifetime + 0.3)
 	check("dead NPC destroyed and state removed", enemy.Parent == nil and Fighters.Get(enemy) == nil)
 	local ally = Spawner.Spawn("Blue", "Mid", "Melee", 2); assert(ally)
 	local allied = AI.GetAll()[ally]; allied.root.CFrame = CFrame.new(0, 36, -3.5); allied.root.Anchored = true; allied.nextAttack = math.huge
 	task.wait(1.3); command(bluePlayer, "attack")
-	check("M1 friendly fire blocked", allied.humanoid.Health == 100)
+	check("M1 friendly fire blocked", allied.humanoid.Health == allied.humanoid.MaxHealth)
 	check("friendly base damage blocked", Damage.Apply(blueModel, (Bases.Get("Blue") :: Bases.Base).humanoid, 100) == 0)
 	clearNPCs()
 	local killer = Spawner.Spawn("Red", "Mid", "Melee", 2); assert(killer)
