@@ -27,6 +27,11 @@ for level=1,30 do
  assert(Learning.unlocked("Neji","Neji64",level)==(level>=8))
 end
 assert(D.key("NejiTwin")==D.key("NejiPalm"))
+for _,delta in {0.25,1,3} do
+ assert(D.switchSight(delta,false) and not D.switchSight(delta,true))
+ assert(D.switchSight(-delta,true) and not D.switchSight(-delta,false))
+end
+assert(not D.switchSight(0,true) and not D.switchSight(0,false))
 assert(D.cost("NejiEye",4,true)==0 and D.cost("NejiSpin",5,true)==0)
 assert(D.cost("NejiBurst",3,false)==50 and D.cooldown("NejiSpin",5)==5)
 for i=1,3 do

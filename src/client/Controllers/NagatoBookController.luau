@@ -240,7 +240,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		end
 		if map and c and c:GetAttribute("ObitoDimension") and key=="E" and (not deck.Visible or player:GetAttribute("ObitoKamuiMapOpen")) then hide();map.toggle();return true end
 		if map and player:GetAttribute("ObitoKamuiMapOpen") then return true end
-		if hero=="Neji" and key=="Left" then Controller.TryCast("NejiSight");return true end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
 		local i=table.find(keys,key);if i then if D.Groups[page].ids[i] then activate(i) end;return true end

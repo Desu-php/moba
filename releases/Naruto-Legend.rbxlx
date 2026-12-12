@@ -4809,7 +4809,7 @@ function Controller.GetMessage(): string
  local model=Players.LocalPlayer.Character
  if lastReason~="" then return lastReason end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" then return Obito.ControlsHint end
- if Players.LocalPlayer:GetAttribute("HeroId")=="Neji" then return "1 — Кайтен · 2 — Кушо · 3 — Бьякуган · ← — обзор · 4/6 — ладони · 5 — блок · 7 — Хасангеки" end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Neji" then return "1 — Кайтен · 2 — Кушо · 3 — Бьякуган · Колесо ↑ вдаль / ↓ вокруг · 4/6 — ладони · 5 — блок · 7 — Хасангеки" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Guy" then return "1 — Сенпу · 2 — нунчаки · 3 — Нингаме · 4 — врата · 5–7 — техники врат" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Madara" then return "3 — глаз · 1, 2, 4, 5 — книги техник" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Nagato" then return "1–6 — группы техник" end
@@ -10364,6 +10364,7 @@ local Camera = require(script.Parent.CameraController)
 local Abilities = require(script.Parent.AbilityController)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Nagato=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions)
+local Neji=require(game.ReplicatedStorage.Shared.Abilities.NejiDefinitions)
 local CameraRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Combat.CombatCameraRules)
 local interruptKeys: { [string]: boolean } = {}
 for _,key in {"Q","E","R","T","F","C","G","B","H","One","Two","Three","Four","Five","I"} do interruptKeys[key]=true end
@@ -10437,6 +10438,15 @@ function InputController.Start()
 			setHeld(true)
 			CombatController.TryAttack()
 		end
+	end)
+	UserInputService.InputChanged:Connect(function(input: InputObject, processed: boolean)
+		if input.UserInputType ~= Enum.UserInputType.MouseWheel or processed then return end
+		if player:GetAttribute("HeroId") ~= "Neji" or not Camera.IsCaptured() then return end
+		local character = player.Character
+		if not character or not Neji.switchSight(input.Position.Z, character:GetAttribute("NejiForward") == true) then return end
+		-- Don't cancel a targeted technique or send extra toggles during a wheel burst.
+		if Abilities.SelectedAbility() or Abilities.Remaining("NejiSight") &gt; 0 or Abilities.AbilityUnavailable("NejiSight") then return end
+		Abilities.TryCast("NejiSight")
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then setHeld(false) end
@@ -15506,7 +15516,6 @@ function Book.new(panel:Frame,blocked:()-&gt;boolean,hero:string)
 		end
 		if map and c and c:GetAttribute("ObitoDimension") and key=="E" and (not deck.Visible or player:GetAttribute("ObitoKamuiMapOpen")) then hide();map.toggle();return true end
 		if map and player:GetAttribute("ObitoKamuiMapOpen") then return true end
-		if hero=="Neji" and key=="Left" then Controller.TryCast("NejiSight");return true end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
 		local i=table.find(keys,key);if i then if D.Groups[page].ids[i] then activate(i) end;return true end
@@ -27480,12 +27489,15 @@ local function add(id:string,name:string,target:string,range:number,radius:numbe
 end
 add("NejiSpin","Кайтен","Self",0,300,5,13,50,"Вращение блокирует урон. Сфера растёт, ранит врагов и расходует 7 + 1% запаса чакры каждые 0,25 с. Ещё раз 1 — остановить.")
 add("NejiPalm","Хакке Кушо","Point",300,200,75,25,.45,"Удар ладонью в выбранном направлении. Волна отбрасывает и оглушает на 1,5 с. Бьякуган сжигает чакру. На V ранге доступен Хасангеки.")
-add("NejiEye","Бьякуган","Self",0,0,10,.5,.24,"Видит врагов в кустах и за стенами. Джукен даёт 18–27% шанса нанести 1,5 × ловкость и сжечь чакру. 10 чакры/с. ← меняет обзор.")
+add("NejiEye","Бьякуган","Self",0,0,10,.5,.24,"Видит врагов в кустах и за стенами. Джукен даёт 18–27% шанса нанести 1,5 × ловкость и сжечь чакру. 10 чакры/с. Колесо вверх — вдаль на 5–8 с, вниз — вокруг.")
 add("Neji64","64 ладони","Enemy",96,0,120,80,2.2,"16 серий по 4 касания. Бьякуган сжигает чакру. После серии цель оглушена на 3 с и ещё 3 с не может применять техники.")
 add("NejiBurst","Джукенпо","Self",0,240,150,50,.7,"Блокирует урон на 0,7 с. Расширяющаяся волна чакры отбрасывает врагов вокруг Неджи.")
 add("Neji128","128 ладоней","Self",0,344,120,60,8,"В течение 8 с Неджи сам атакует врагов в круге. Уклоняется от физических атак и получает на 80% меньше урона от техник.")
 add("NejiTwin","Хасангеки","Self",0,300,175,25,.45,"Усиленный двойной удар прямо перед собой. Отбрасывает по широкой дуге и оглушает на 0,9 с. Общий откат с Кушо.","NejiPalm")
 add("NejiSight","Режим обзора","Self",0,0,0,.3,0,"Круговой обзор или дальний взгляд на 5–8 с.","NejiEye")
+function D.switchSight(wheel:number,forward:boolean):boolean
+ return (wheel>0 and not forward) or (wheel<0 and forward)
+end
 function D.cost(id:string,rank:number,active:boolean):number
  if id=="NejiEye" then return if active then 0 else 10*rank end
  if id=="NejiBurst" then return 200-50*rank end

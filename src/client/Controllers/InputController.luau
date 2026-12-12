@@ -8,6 +8,7 @@ local Camera = require(script.Parent.CameraController)
 local Abilities = require(script.Parent.AbilityController)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Nagato=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions)
+local Neji=require(game.ReplicatedStorage.Shared.Abilities.NejiDefinitions)
 local CameraRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Combat.CombatCameraRules)
 local interruptKeys: { [string]: boolean } = {}
 for _,key in {"Q","E","R","T","F","C","G","B","H","One","Two","Three","Four","Five","I"} do interruptKeys[key]=true end
@@ -81,6 +82,15 @@ function InputController.Start()
 			setHeld(true)
 			CombatController.TryAttack()
 		end
+	end)
+	UserInputService.InputChanged:Connect(function(input: InputObject, processed: boolean)
+		if input.UserInputType ~= Enum.UserInputType.MouseWheel or processed then return end
+		if player:GetAttribute("HeroId") ~= "Neji" or not Camera.IsCaptured() then return end
+		local character = player.Character
+		if not character or not Neji.switchSight(input.Position.Z, character:GetAttribute("NejiForward") == true) then return end
+		-- Don't cancel a targeted technique or send extra toggles during a wheel burst.
+		if Abilities.SelectedAbility() or Abilities.Remaining("NejiSight") > 0 or Abilities.AbilityUnavailable("NejiSight") then return end
+		Abilities.TryCast("NejiSight")
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then setHeld(false) end
