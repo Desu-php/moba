@@ -7179,6 +7179,39 @@ local function playPrediction(intent: Pending)
 	VFX.Swing(intent.character, intent.step)
 end
 
+-- Only the owning client advances the character. Never replay the server's
+-- older root position or add another step to a player who already ran ahead.
+local function approach(model: Model, endpoint: Vector3, attack: Protocol.Attack)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local hp = model:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not hp then return end
+	local direction = model:GetAttribute("CombatSwingDirection")
+	if typeof(direction) ~= "Vector3" then return end
+	local distance = math.min((endpoint - root.Position):Dot(direction), AttackRules.MaxStep)
+	if distance <= .01 then return end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = {model}
+	params.RespectCanCollide = true
+	params.CollisionGroup = root.CollisionGroup
+	local endAt = math.min(attack.endsAt, attack.hitAt + currentProfile.ContactWindow)
+	local speed = distance / math.max(.06, attack.hitAt - attack.startedAt)
+	while distance > .01 do
+		local dt = RunService.PreSimulation:Wait()
+		if Players.LocalPlayer.Character ~= model or not root.Parent or not hp.Parent or hp.Health <= 0
+			or workspace:GetServerTimeNow() >= endAt or model:GetAttribute("CombatState") ~= "Attacking"
+			or model:GetAttribute("CombatAttackSerial") ~= attack.id or model:GetAttribute("CombatDisabled")
+			or root.Anchored or hp.WalkSpeed <= 0 or hp.FloorMaterial == Enum.Material.Air
+			or hp.MoveDirection.Magnitude > .01 or hp.Sit or hp.PlatformStand then return end
+		local amount = math.min(distance, (endpoint - root.Position):Dot(direction), speed * math.min(dt, 1/30))
+		if amount <= .001 then return end
+		local move = direction * amount
+		if workspace:Blockcast(root.CFrame, root.Size, move, params)
+			or not workspace:Raycast(root.Position + move, -Vector3.yAxis * (hp.HipHeight + root.Size.Y/2 + .65), params) then return end
+		root.CFrame += move
+		distance -= amount
+	end
+end
+
 local function onEvent(message: Protocol.Event)
 	local incoming = message.snapshot
 	if incoming and not Rounds.Accepts(incoming.roundId) then return end
@@ -7205,6 +7238,7 @@ local function onEvent(message: Protocol.Event)
 		if not attack or (seenStarted[character] or 0) >= attack.id then return end
 		seenStarted[character] = attack.id
 		if localCharacter then
+			if message.approachEnd then task.spawn(approach, character, message.approachEnd, attack) end
 			local predicted = pending
 			local alreadyPlayed = predicted and predicted.id == attack.requestId and predicted.played and predicted.step == attack.step
 			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt, attack.id, attack.hitAt)
@@ -33881,7 +33915,7 @@ export type Snapshot = {
 export type Attack = { id: number, requestId: number, step: number, startedAt: number, hitAt: number, endsAt: number }
 export type Event = {
 	kind: string, snapshot: Snapshot?, character: Model?, requestId: number?, reason: string?,
-	attack: Attack?, attackId: number?, step: number?,
+	attack: Attack?, approachEnd: Vector3?, attackId: number?, step: number?,
 	hits: { { character: Model, position: Vector3 } }?, hitboxCFrame: CFrame?, hitboxSize: Vector3?,
 }
 return table.freeze({
@@ -48116,10 +48150,11 @@ local function canTarget(fighter: Fighters.Fighter, target: Model): boolean
 	return Damage.CanDamage(fighter.character, target) or Sleep.CanWakeAlly(fighter.character, target)
 end
 
-local function commitDirection(fighter: Fighters.Fighter, target: Model?, contact: Vector3?)
+local function commitDirection(fighter: Fighters.Fighter, target: Model?, contact: Vector3?): Vector3?
+	local endpoint: Vector3? = nil
 	local root = fighter.root
 	local facing = root.CFrame.LookVector * Vector3.new(1,0,1)
-	if facing.Magnitude < .001 then return end
+	if facing.Magnitude < .001 then return nil end
 	facing = facing.Unit
 	local part = if target then target:FindFirstChild("HumanoidRootPart") else nil
 	if target and part and part:IsA("BasePart") and not Structures.isStructure(target:GetAttribute("EntityKind"))
@@ -48146,14 +48181,14 @@ local function commitDirection(fighter: Fighters.Fighter, target: Model?, contac
 				if wall then distance = math.clamp(wall.Distance - .12, 0, distance) end
 				local endAt = root.Position + facing * distance
 				if Workspace:Raycast(endAt, -Vector3.yAxis * (fighter.humanoid.HipHeight + root.Size.Y/2 + .65), params) then
-					root.CFrame = CFrame.lookAlong(endAt, facing)
+					endpoint = endAt
 				end
 			end
 		end
 	end
-	root.CFrame = CFrame.lookAlong(root.Position, facing)
 	fighter.swingDirection = facing
 	fighter.character:SetAttribute("CombatSwingDirection", facing)
+	return endpoint
 end
 
 -- Track only the chosen opponent, within both the initial view and the
@@ -48170,7 +48205,6 @@ local function track(fighter: Fighters.Fighter, aim: Aim)
 	if fighter.swingDirection and direction:Dot(fighter.swingDirection) > .9994 then return end
 	fighter.swingDirection = direction
 	fighter.character:SetAttribute("CombatSwingDirection", direction)
-	fighter.root.CFrame = CFrame.lookAlong(fighter.root.Position, direction)
 end
 
 local function announceStart(fighter: Fighters.Fighter, intent: Intent)
@@ -48208,7 +48242,7 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 	fighter.swingTarget = if assisted then model else nil
 	fighter.swingDirection = nil
 	fighter.character:SetAttribute("CombatSwingDirection", nil)
-	if assisted then commitDirection(fighter, model, contact) end
+	local approachEnd = if assisted then commitDirection(fighter, model, contact) else nil
 	if standard then
 		local tracking = model ~= nil and contact == nil and not Structures.isStructure(model:GetAttribute("EntityKind"))
 			and not model:GetAttribute("CombatBodyRadius") and not Sleep.CanWakeAlly(fighter.character, model)
@@ -48230,7 +48264,7 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 		end
 	end
     if not wakeOnly then CombatService.AttackStarted:Fire(fighter,model) end
-	remote:FireAllClients({ kind = "Started", snapshot = Fighters.Snapshot(fighter), attack = attack })
+	remote:FireAllClients({ kind = "Started", snapshot = Fighters.Snapshot(fighter), attack = attack, approachEnd = approachEnd })
 	if Debug.LogCombat then
 		print(string.format("[Combat] %s M1-%d request=%d", fighter.character.Name, attack.step, attack.requestId))
 	end

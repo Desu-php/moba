@@ -75,6 +75,39 @@ local function playPrediction(intent: Pending)
 	VFX.Swing(intent.character, intent.step)
 end
 
+-- Only the owning client advances the character. Never replay the server's
+-- older root position or add another step to a player who already ran ahead.
+local function approach(model: Model, endpoint: Vector3, attack: Protocol.Attack)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local hp = model:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not hp then return end
+	local direction = model:GetAttribute("CombatSwingDirection")
+	if typeof(direction) ~= "Vector3" then return end
+	local distance = math.min((endpoint - root.Position):Dot(direction), AttackRules.MaxStep)
+	if distance <= .01 then return end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = {model}
+	params.RespectCanCollide = true
+	params.CollisionGroup = root.CollisionGroup
+	local endAt = math.min(attack.endsAt, attack.hitAt + currentProfile.ContactWindow)
+	local speed = distance / math.max(.06, attack.hitAt - attack.startedAt)
+	while distance > .01 do
+		local dt = RunService.PreSimulation:Wait()
+		if Players.LocalPlayer.Character ~= model or not root.Parent or not hp.Parent or hp.Health <= 0
+			or workspace:GetServerTimeNow() >= endAt or model:GetAttribute("CombatState") ~= "Attacking"
+			or model:GetAttribute("CombatAttackSerial") ~= attack.id or model:GetAttribute("CombatDisabled")
+			or root.Anchored or hp.WalkSpeed <= 0 or hp.FloorMaterial == Enum.Material.Air
+			or hp.MoveDirection.Magnitude > .01 or hp.Sit or hp.PlatformStand then return end
+		local amount = math.min(distance, (endpoint - root.Position):Dot(direction), speed * math.min(dt, 1/30))
+		if amount <= .001 then return end
+		local move = direction * amount
+		if workspace:Blockcast(root.CFrame, root.Size, move, params)
+			or not workspace:Raycast(root.Position + move, -Vector3.yAxis * (hp.HipHeight + root.Size.Y/2 + .65), params) then return end
+		root.CFrame += move
+		distance -= amount
+	end
+end
+
 local function onEvent(message: Protocol.Event)
 	local incoming = message.snapshot
 	if incoming and not Rounds.Accepts(incoming.roundId) then return end
@@ -101,6 +134,7 @@ local function onEvent(message: Protocol.Event)
 		if not attack or (seenStarted[character] or 0) >= attack.id then return end
 		seenStarted[character] = attack.id
 		if localCharacter then
+			if message.approachEnd then task.spawn(approach, character, message.approachEnd, attack) end
 			local predicted = pending
 			local alreadyPlayed = predicted and predicted.id == attack.requestId and predicted.played and predicted.step == attack.step
 			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt, attack.id, attack.hitAt)

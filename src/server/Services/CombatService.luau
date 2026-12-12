@@ -71,10 +71,11 @@ local function canTarget(fighter: Fighters.Fighter, target: Model): boolean
 	return Damage.CanDamage(fighter.character, target) or Sleep.CanWakeAlly(fighter.character, target)
 end
 
-local function commitDirection(fighter: Fighters.Fighter, target: Model?, contact: Vector3?)
+local function commitDirection(fighter: Fighters.Fighter, target: Model?, contact: Vector3?): Vector3?
+	local endpoint: Vector3? = nil
 	local root = fighter.root
 	local facing = root.CFrame.LookVector * Vector3.new(1,0,1)
-	if facing.Magnitude < .001 then return end
+	if facing.Magnitude < .001 then return nil end
 	facing = facing.Unit
 	local part = if target then target:FindFirstChild("HumanoidRootPart") else nil
 	if target and part and part:IsA("BasePart") and not Structures.isStructure(target:GetAttribute("EntityKind"))
@@ -101,14 +102,14 @@ local function commitDirection(fighter: Fighters.Fighter, target: Model?, contac
 				if wall then distance = math.clamp(wall.Distance - .12, 0, distance) end
 				local endAt = root.Position + facing * distance
 				if Workspace:Raycast(endAt, -Vector3.yAxis * (fighter.humanoid.HipHeight + root.Size.Y/2 + .65), params) then
-					root.CFrame = CFrame.lookAlong(endAt, facing)
+					endpoint = endAt
 				end
 			end
 		end
 	end
-	root.CFrame = CFrame.lookAlong(root.Position, facing)
 	fighter.swingDirection = facing
 	fighter.character:SetAttribute("CombatSwingDirection", facing)
+	return endpoint
 end
 
 -- Track only the chosen opponent, within both the initial view and the
@@ -125,7 +126,6 @@ local function track(fighter: Fighters.Fighter, aim: Aim)
 	if fighter.swingDirection and direction:Dot(fighter.swingDirection) > .9994 then return end
 	fighter.swingDirection = direction
 	fighter.character:SetAttribute("CombatSwingDirection", direction)
-	fighter.root.CFrame = CFrame.lookAlong(fighter.root.Position, direction)
 end
 
 local function announceStart(fighter: Fighters.Fighter, intent: Intent)
@@ -163,7 +163,7 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 	fighter.swingTarget = if assisted then model else nil
 	fighter.swingDirection = nil
 	fighter.character:SetAttribute("CombatSwingDirection", nil)
-	if assisted then commitDirection(fighter, model, contact) end
+	local approachEnd = if assisted then commitDirection(fighter, model, contact) else nil
 	if standard then
 		local tracking = model ~= nil and contact == nil and not Structures.isStructure(model:GetAttribute("EntityKind"))
 			and not model:GetAttribute("CombatBodyRadius") and not Sleep.CanWakeAlly(fighter.character, model)
@@ -185,7 +185,7 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 		end
 	end
     if not wakeOnly then CombatService.AttackStarted:Fire(fighter,model) end
-	remote:FireAllClients({ kind = "Started", snapshot = Fighters.Snapshot(fighter), attack = attack })
+	remote:FireAllClients({ kind = "Started", snapshot = Fighters.Snapshot(fighter), attack = attack, approachEnd = approachEnd })
 	if Debug.LogCombat then
 		print(string.format("[Combat] %s M1-%d request=%d", fighter.character.Name, attack.step, attack.requestId))
 	end
