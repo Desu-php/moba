@@ -241,7 +241,7 @@ function Guy.TryCast(player,id,now,target)
    dash(f,point,if id=="GuyJump" then .3 else .42,if id=="GuyJump" then 6 else 3,allowed)
    if id=="GuySenpu" and allowed() then
     effect(m,"Impact",f.root.Position,gate)
-    area(f.root.Position,power,.3,51,.5,3)
+    area(f.root.Position,power,.3,51,1-D.Senpu.slowPercent/100,D.Senpu.slowSeconds)
    end
   end)
  elseif id=="GuyTiger" then

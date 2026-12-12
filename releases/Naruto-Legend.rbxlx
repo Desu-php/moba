@@ -31780,6 +31780,7 @@ D.Groups={
 }
 D.Gates={"Начала","Покоя","Жизни","Боли","Предела","Вида","Потрясения","Смерти"}
 D.Seconds={30,29,28,27,26,25,24,32}
+D.Senpu=table.freeze({damagePerRank=40,strengthScale=2.5,slowPercent=35,slowSeconds=2})
 D.Ningame=table.freeze({attackInterval=1.6,reflect=.7,shellSeconds=5,shellCooldown=30,shellArmor=150,shellRegen=120,shellMagic=.8})
 function D.turtleArmor(adult:boolean,shell:boolean):number
  return (if adult then 20 else 10)+5+(if shell then D.Ningame.shellArmor else 0)
@@ -31800,7 +31801,8 @@ local function add(id:string,name:string,line:string,target:string,range:number,
  D.Spells[id]={id=id,name=name,line=line,target=target,range=range,radius=radius,mana=mana,cd=cd,duration=duration,hint=hint}
  table.insert(D.Ids,id)
 end
-add("GuySenpu","Горики Сенпу","GuySenpu","Point",750,230,0,30,1,"Прыжок с разворота. Отбрасывает врагов и замедляет на 50% на 3 с. Обычные удары могут нанести дополнительный чистый урон тайдзюцу.")
+add("GuySenpu","Горики Сенпу","GuySenpu","Point",750,230,0,30,1,
+ string.format("Прыжок с разворота. Отбрасывает врагов и замедляет на %d%% на %d с. Обычные удары могут нанести дополнительный чистый урон тайдзюцу.",D.Senpu.slowPercent,D.Senpu.slowSeconds))
 add("GuyNunchaku","Нунчаки","GuyNunchaku","Self",0,0,0,70,.35,"На 15–20 с усиливает атаки на 10–30%. При попадании есть шанс ускорить серию на 2 с.")
 add("GuyNingame","Нингаме","GuyNingame","Self",0,0,50,60,.65,"Возвращает 70% полученного урона ближних атак. Лечится в панцире 5 с. С VI ранга плюёт патокой, замедляя на 40% и давая 30% промаха на 6 с.")
 add("GuyGate","Восемь врат","GuyGate","Self",0,0,0,120,.6,"Повторяйте 4 для следующих врат. III лечат, V восстанавливают чакру, VI отбрасывают врагов. VIII полностью лечат. При закрытии VIII оглушение на 1 с и потеря 64% здоровья за 9 с.")
@@ -31838,7 +31840,7 @@ function D.cost(id:string,rank:number):number
  return D.Spells[id].mana
 end
 function D.damage(id:string,strength:number,rank:number,step:number):(number,number)
- if id=="GuySenpu" then return math.floor(50*rank+2.5*strength),0 end
+ if id=="GuySenpu" then return math.floor(D.Senpu.damagePerRank*rank+D.Senpu.strengthScale*strength),0 end
  if id=="GuyOmote" then return 150+1.5*strength,75+.6*strength end
  if id=="GuyUra" then return 190+1.5*strength,110+1.1*strength end
  if id=="GuyAsa" then return 15+.08*strength,150+1.1*strength end
@@ -50425,7 +50427,7 @@ function Guy.TryCast(player,id,now,target)
    dash(f,point,if id=="GuyJump" then .3 else .42,if id=="GuyJump" then 6 else 3,allowed)
    if id=="GuySenpu" and allowed() then
     effect(m,"Impact",f.root.Position,gate)
-    area(f.root.Position,power,.3,51,.5,3)
+    area(f.root.Position,power,.3,51,1-D.Senpu.slowPercent/100,D.Senpu.slowSeconds)
    end
   end)
  elseif id=="GuyTiger" then

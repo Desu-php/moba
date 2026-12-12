@@ -36,7 +36,12 @@ assert(not D.available("GuySix",0,7,0) and D.available("GuySix",0,8,0) and not D
 assert(not D.available("GuySekizo",8,8,5))
 assert(not D.available("GuyNight",7,8,0) and not D.available("GuyTiger",8,8,0))
 assert(not D.available("GuyAsa",7,8,0) and D.available("GuyAsa",6,6,0))
-assert(D.damage("GuySenpu",17,1,0)==92)
+for rank,expected in {82,132,185,235} do
+ local strength=({17,21,26,30})[rank]
+ assert(D.damage("GuySenpu",strength,rank,0)==expected)
+end
+assert(D.Senpu.slowPercent==35 and D.Senpu.slowSeconds==2)
+assert(string.find(D.Spells.GuySenpu.hint,"35% на 2 с",1,true))
 assert(D.damage("GuyNight",100,8,0)==925)
 assert(D.damage("GuySekizo",100,8,5)==343)
 local total=0
