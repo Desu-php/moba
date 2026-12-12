@@ -400,6 +400,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			if current(s) and (fighter.root.Position-origin).Magnitude<1.5 and fighter.logic.mode~="Stunned" and not (fighter.sleep and fighter.sleep.active) then finish() end
 		end)
 	end
+	local clip=id
 	if eyeToggle then
 		source:SetAttribute("ObitoMangekyo",if not eye and id=="ObitoMangekyo" then true else nil)
 		source:SetAttribute("ObitoEye",if eye then nil else true)
@@ -455,6 +456,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		end
 	elseif id=="ObitoFire" then
 		if source:GetAttribute("ObitoMangekyo") and ((source:GetAttribute("Ready_ObitoTravel") or 0) :: number)<=now then
+			clip="ObitoRanbu"
 			pose(source,"CastFire",now,3)
 			source:SetAttribute("ObitoChannelUntil",now+3)
 			visible("ObitoRanbu",source,origin,origin+dir*Units.toStuds(1725),3,nil)
@@ -563,6 +565,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			end
 		end)
 	end
+	if not cancel then Service.Visual:Fire({kind="HeroCastAudio",character=source,clip=clip}) end
 	return true,"Cast"
 end
 return Service

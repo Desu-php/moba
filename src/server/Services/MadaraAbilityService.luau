@@ -303,6 +303,12 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			alive=alive,still=still,spend=spend,emit=emit,closeEye=function() closeEye(s) end})
 	end
 	model:SetAttribute("MadaraBusyUntil",s.busy)
+	if id=="CellRecovery" then
+		if model:GetAttribute("MadaraRecovery") then Service.Visual:Fire({kind="HeroCastSound",character=model,id=id}) end
+	elseif not ((id=="MadaraEye" and eye) or (id=="SusanooBones" and form==1)) then
+		-- id already reflects the affordable Katon variant. Clones never send their own callout.
+		Service.Visual:Fire({kind="HeroCastAudio",character=model,clip=id})
+	end
 	return true,"Cast"
 end
 return Service

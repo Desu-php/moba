@@ -3,6 +3,7 @@ setlocal EnableExtensions
 set "profile=Hero"
 if /i "%~1"=="kakashi" set "profile=Kakashi"
 if /i "%~1"=="madara" set "profile=Madara"
+if /i "%~1"=="obito" set "profile=Obito"
 if /i "%~1"=="nagato" set "profile=Nagato"
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0scripts\prepare-playtest.ps1" -ProfileName "%profile%"
 if errorlevel 1 goto fail
@@ -17,7 +18,7 @@ for /f "delims=" %%V in ('dir /b /ad /o-d "%LOCALAPPDATA%\Roblox\Versions\versio
 echo Roblox Studio installation was not found.
 goto fail
 :found
-for %%H in (Nagato Naruto Sasuke Kakashi) do (
+for %%H in (Nagato Naruto Sasuke Kakashi Uchiha) do (
     call :install %%H
     if errorlevel 1 goto copyfailed
 )

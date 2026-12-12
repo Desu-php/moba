@@ -166,7 +166,11 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 		source:SetAttribute("NagatoGestureAt",now)
 		source:SetAttribute("NagatoGestureUntil",now+(if Definitions.isCreatureSummon(id) then Definitions.SummonRecovery else math.clamp(duration,.65,2.5)))
 	end
-	if not sharedMadara and not sharedObito then Service.Visual:Fire({kind="NagatoCastAudio",id=id,character=source,position=fighter.root.Position}) end
+	if sharedMadara or sharedObito then
+		if id~="KyuinCancel" then Service.Visual:Fire({kind="HeroCastAudio",character=source,clip=id}) end
+	else
+		Service.Visual:Fire({kind="NagatoCastAudio",id=id,character=source,position=fighter.root.Position})
+	end
 	if Paths.cast(context) then return true,"Cast" end
 	local shinra=id=="ShinraTensei" or id=="StrongShinra" or id=="GreatShinra"
 	if not shinra then visual(id,source,point,radius,duration,victim) end

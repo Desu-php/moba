@@ -8,6 +8,7 @@ local function register(file: string, ids: {string})
 end
 register("impact_explosion_03.mp3", {"SasukeFireball","PhoenixFlowers","Kirin","Amaterasu","Enton","EntonMagatama","KuramaBomb","KuramaHeadBomb","IndraArrow","ChoOdama"})
 register("impact_water.mp3", {"KakashiWaterWall"})
+register("action_get_up.mp3", {"CellRecovery"})
 register("action_jump_land.mp3", {"ShadowClones","MassShadowClones","KakashiClone","KakashiEarthWall","KakashiDive","KakashiEmerge","Gamakichi","Aoda","KakashiNinken","KakashiPakkun"})
 register("action_get_up.mp3", {"Sharingan","Mangekyo","KakashiSharingan","KakashiMangekyo","KakashiGenjutsu","KakashiShelter","KakashiRescue","KakashiKamui","KCM","Susanoo","CompleteSusanoo"})
 local function castSound(model: Model, id: string)
@@ -46,7 +47,8 @@ function Voice.play(model: Model, folder: string, clip: string, settings: Instan
 	elseif typeof(assetId)=="string" and assetId:match("^rbxassetid://%d+$") then
 		uri=assetId
 	elseif RunService:IsStudio() then
-		uri="rbxasset://sounds/"..folder.."/"..clip..".wav"
+		local directory = if folder=="UchihaJapanese" and (clip=="Sharingan" or clip=="SasukeGenjutsu") then "SasukeJapanese" else folder
+		uri="rbxasset://sounds/"..directory.."/"..clip..".wav"
 	else
 		return
 	end
@@ -65,13 +67,33 @@ function Voice.play(model: Model, folder: string, clip: string, settings: Instan
 	voice:Play()
 end
 
-local folders: {[string]: string} = { OrangeNinja = "NarutoJapanese", Sasuke = "SasukeJapanese", Kakashi = "KakashiJapanese" }
+local folders: {[string]: string} = {
+	OrangeNinja = "NarutoJapanese", Sasuke = "SasukeJapanese", Kakashi = "KakashiJapanese",
+	Obito = "UchihaJapanese", Madara = "UchihaJapanese",
+}
+
+-- FIX20.3 uses one recording for both targeting modes of these techniques.
+local uchihaAliases: {[string]: string} = {
+	ObitoEye="Sharingan", ObitoMangekyo="Sharingan", MadaraEye="Sharingan",
+	ObitoIllusion="SasukeGenjutsu", MadaraIllusion="SasukeGenjutsu",
+	ObitoGuardSelf="ObitoBarrier", ObitoWoodSpear="ObitoWood",
+	ObitoDimension="ObitoVortex", ObitoTravel="ObitoVortex",
+	SusanooBones="MadaraSusanoo", LimboPush="LimboBind",
+	KyuinShield="MadaraKyuin", KyuinDrain="MadaraKyuin",
+}
 
 Voice.effect = castSound
 
 function Voice.cast(model: Model, clip: string)
-	local folder = folders[tostring(model:GetAttribute("HeroId"))]
+	local hero = model:GetAttribute("HeroId")
+	local folder = folders[tostring(hero)]
 	if not folder then return end
+	if folder=="UchihaJapanese" then
+		-- These recordings already contain the cast effects.
+		if hero=="Obito" and clip=="RinneStatue" then clip="ObitoStatue" end
+		Voice.play(model, folder, uchihaAliases[clip] or clip, script)
+		return
+	end
 	if folder=="KakashiJapanese" then
 		local spells=require(game:GetService("ReplicatedStorage").Shared.Abilities.KakashiDefinitions).Spells
 		if not spells[clip] then return end

@@ -15288,6 +15288,7 @@ local function register(file: string, ids: {string})
 end
 register("impact_explosion_03.mp3", {"SasukeFireball","PhoenixFlowers","Kirin","Amaterasu","Enton","EntonMagatama","KuramaBomb","KuramaHeadBomb","IndraArrow","ChoOdama"})
 register("impact_water.mp3", {"KakashiWaterWall"})
+register("action_get_up.mp3", {"CellRecovery"})
 register("action_jump_land.mp3", {"ShadowClones","MassShadowClones","KakashiClone","KakashiEarthWall","KakashiDive","KakashiEmerge","Gamakichi","Aoda","KakashiNinken","KakashiPakkun"})
 register("action_get_up.mp3", {"Sharingan","Mangekyo","KakashiSharingan","KakashiMangekyo","KakashiGenjutsu","KakashiShelter","KakashiRescue","KakashiKamui","KCM","Susanoo","CompleteSusanoo"})
 local function castSound(model: Model, id: string)
@@ -15326,7 +15327,8 @@ function Voice.play(model: Model, folder: string, clip: string, settings: Instan
 	elseif typeof(assetId)=="string" and assetId:match("^rbxassetid://%d+$") then
 		uri=assetId
 	elseif RunService:IsStudio() then
-		uri="rbxasset://sounds/"..folder.."/"..clip..".wav"
+		local directory = if folder=="UchihaJapanese" and (clip=="Sharingan" or clip=="SasukeGenjutsu") then "SasukeJapanese" else folder
+		uri="rbxasset://sounds/"..directory.."/"..clip..".wav"
 	else
 		return
 	end
@@ -15345,13 +15347,33 @@ function Voice.play(model: Model, folder: string, clip: string, settings: Instan
 	voice:Play()
 end
 
-local folders: {[string]: string} = { OrangeNinja = "NarutoJapanese", Sasuke = "SasukeJapanese", Kakashi = "KakashiJapanese" }
+local folders: {[string]: string} = {
+	OrangeNinja = "NarutoJapanese", Sasuke = "SasukeJapanese", Kakashi = "KakashiJapanese",
+	Obito = "UchihaJapanese", Madara = "UchihaJapanese",
+}
+
+-- FIX20.3 uses one recording for both targeting modes of these techniques.
+local uchihaAliases: {[string]: string} = {
+	ObitoEye="Sharingan", ObitoMangekyo="Sharingan", MadaraEye="Sharingan",
+	ObitoIllusion="SasukeGenjutsu", MadaraIllusion="SasukeGenjutsu",
+	ObitoGuardSelf="ObitoBarrier", ObitoWoodSpear="ObitoWood",
+	ObitoDimension="ObitoVortex", ObitoTravel="ObitoVortex",
+	SusanooBones="MadaraSusanoo", LimboPush="LimboBind",
+	KyuinShield="MadaraKyuin", KyuinDrain="MadaraKyuin",
+}
 
 Voice.effect = castSound
 
 function Voice.cast(model: Model, clip: string)
-	local folder = folders[tostring(model:GetAttribute("HeroId"))]
+	local hero = model:GetAttribute("HeroId")
+	local folder = folders[tostring(hero)]
 	if not folder then return end
+	if folder=="UchihaJapanese" then
+		-- These recordings already contain the cast effects.
+		if hero=="Obito" and clip=="RinneStatue" then clip="ObitoStatue" end
+		Voice.play(model, folder, uchihaAliases[clip] or clip, script)
+		return
+	end
 	if folder=="KakashiJapanese" then
 		local spells=require(game:GetService("ReplicatedStorage").Shared.Abilities.KakashiDefinitions).Spells
 		if not spells[clip] then return end
@@ -15366,7 +15388,7 @@ function Voice.cast(model: Model, clip: string)
 end
 
 return Voice
-</ProtectedString><BinaryString name="AttributesSerialize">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</BinaryString>
+</ProtectedString><BinaryString name="AttributesSerialize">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</BinaryString>
               </Properties></Item><Item class="ModuleScript" referent="RBX2B0DD8B7EA124312B4C40EB2BC3E164D">
             <Properties>
               <string name="Name">KakashiVisuals</string>
@@ -129988,7 +130010,11 @@ function Service.TryCast(player: Player, id: string, now: number, target: any): 
 		source:SetAttribute("NagatoGestureAt",now)
 		source:SetAttribute("NagatoGestureUntil",now+(if Definitions.isCreatureSummon(id) then Definitions.SummonRecovery else math.clamp(duration,.65,2.5)))
 	end
-	if not sharedMadara and not sharedObito then Service.Visual:Fire({kind="NagatoCastAudio",id=id,character=source,position=fighter.root.Position}) end
+	if sharedMadara or sharedObito then
+		if id~="KyuinCancel" then Service.Visual:Fire({kind="HeroCastAudio",character=source,clip=id}) end
+	else
+		Service.Visual:Fire({kind="NagatoCastAudio",id=id,character=source,position=fighter.root.Position})
+	end
 	if Paths.cast(context) then return true,"Cast" end
 	local shinra=id=="ShinraTensei" or id=="StrongShinra" or id=="GreatShinra"
 	if not shinra then visual(id,source,point,radius,duration,victim) end
@@ -144566,6 +144592,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			if current(s) and (fighter.root.Position-origin).Magnitude&lt;1.5 and fighter.logic.mode~="Stunned" and not (fighter.sleep and fighter.sleep.active) then finish() end
 		end)
 	end
+	local clip=id
 	if eyeToggle then
 		source:SetAttribute("ObitoMangekyo",if not eye and id=="ObitoMangekyo" then true else nil)
 		source:SetAttribute("ObitoEye",if eye then nil else true)
@@ -144621,6 +144648,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		end
 	elseif id=="ObitoFire" then
 		if source:GetAttribute("ObitoMangekyo") and ((source:GetAttribute("Ready_ObitoTravel") or 0) :: number)&lt;=now then
+			clip="ObitoRanbu"
 			pose(source,"CastFire",now,3)
 			source:SetAttribute("ObitoChannelUntil",now+3)
 			visible("ObitoRanbu",source,origin,origin+dir*Units.toStuds(1725),3,nil)
@@ -144729,6 +144757,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			end
 		end)
 	end
+	if not cancel then Service.Visual:Fire({kind="HeroCastAudio",character=source,clip=clip}) end
 	return true,"Cast"
 end
 return Service
@@ -154028,6 +154057,12 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			alive=alive,still=still,spend=spend,emit=emit,closeEye=function() closeEye(s) end})
 	end
 	model:SetAttribute("MadaraBusyUntil",s.busy)
+	if id=="CellRecovery" then
+		if model:GetAttribute("MadaraRecovery") then Service.Visual:Fire({kind="HeroCastSound",character=model,id=id}) end
+	elseif not ((id=="MadaraEye" and eye) or (id=="SusanooBones" and form==1)) then
+		-- id already reflects the affordable Katon variant. Clones never send their own callout.
+		Service.Visual:Fire({kind="HeroCastAudio",character=model,clip=id})
+	end
 	return true,"Cast"
 end
 return Service
