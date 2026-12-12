@@ -3,6 +3,7 @@ local KunaiSlow=require(script.Parent.KunaiSlow)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Players = game:GetService("Players")
 local Config = require(Shared.Config.MinionConfig)
+local Poses = require(Shared.Combat.MinionPoses)
 local MapConfig = require(Shared.Config.MapConfig)
 local Fighters = require(script.Parent.FighterStateService)
 local Damage = require(script.Parent.DamageService)
@@ -33,6 +34,21 @@ local serial = 0
 local function flat(v: Vector3): Vector3 return v*Vector3.new(1,0,1) end
 local function setMode(npc: Minion, mode: string)
 	if npc.mode ~= mode then npc.mode = mode; npc.model:SetAttribute("AIState", mode) end
+end
+-- AutoRotate follows movement, so stopping alone leaves the rig looking down the lane.
+local function faceTarget(npc: Minion, target: Vector3): CFrame
+	local root = npc.root
+	local direction = flat(target - root.Position)
+	local frame = root.CFrame
+	if direction.Magnitude > .01 then
+		frame = CFrame.lookAlong(root.Position, direction)
+		if root.CFrame.LookVector:Dot(frame.LookVector) < .99995 then root.CFrame = frame end
+	end
+	local previous = npc.model:GetAttribute("MinionAim")
+	if typeof(previous) ~= "Vector3" or (previous-target).Magnitude > .1 then
+		npc.model:SetAttribute("MinionAim", target)
+	end
+	return frame
 end
 local function dead(npc: Minion)
 	if npc.deadAt then return end
@@ -455,7 +471,9 @@ function AI.Update(now: number)
 			if (position - npc.root.Position).Magnitude <= npc.stats.AttackRange and visible(npc, target, position) then
 				npc.combatTarget=target; npc.combatOffset=flat(npc.root.Position-position)
 				npc.passGoal=nil; npc.recoveryGoal=nil
-				setMode(npc, "Attacking"); npc.humanoid:MoveTo(npc.root.Position); npc.progressAt = now
+				setMode(npc, "Attacking")
+				local facing = faceTarget(npc, position)
+				npc.humanoid:MoveTo(npc.root.Position); npc.progressAt = now
 				if now >= npc.nextAttack then
 					local damage = npc.stats.Damage
 					if target:GetAttribute("EntityKind") == "Tower" then
@@ -467,10 +485,23 @@ function AI.Update(now: number)
 					end
 					npc.nextAttack = now + npc.stats.AttackCooldown/KunaiSlow.multiplier(model,now)
 					-- Presentation timestamp only; the existing server damage/cooldown stays authoritative.
+					if npc.kind == "Melee" then
+						model:SetAttribute("MinionBackhand", model:GetAttribute("MinionBackhand") == false)
+					end
+					model:SetAttribute("MinionNextAttackAt", npc.nextAttack)
 					model:SetAttribute("MinionAttackAt", now)
 					local humanoid = target:FindFirstChildOfClass("Humanoid")
 					if humanoid and Damage.ApplyAttack(model, humanoid, damage) > 0 then
-						AI.Shot:Fire(npc.root.Position, position, npc.kind, npc.teamId, target, model:GetAttribute("RoundId"))
+						local origin = facing.Position
+						if npc.kind == "Ranged" then
+							local delta = position - origin
+							local distance = flat(delta).Magnitude
+							local pitch = Poses.AimPitch(delta.Y, distance)
+							local offset = Vector3.new(Poses.LaunchOffset(pitch))
+							-- A point-blank shot must not start on the far side of its victim.
+							origin = facing * (offset * math.min(1, distance * .85 / -offset.Z))
+						end
+						AI.Shot:Fire(origin, position, npc.kind, npc.teamId, target, model:GetAttribute("RoundId"))
 					end
 				end
 				continue

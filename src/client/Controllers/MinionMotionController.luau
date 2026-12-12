@@ -3,7 +3,9 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Poses = require(Shared.Combat.MinionPoses)
 local Reaction = require(Shared.Combat.HitReaction)
-type Rig = { root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
+type Rig = {
+	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
+	root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
 local Motion = {}
 local rigs: { [Model]: Rig } = {}
 local connection: RBXScriptConnection? = nil
@@ -11,6 +13,9 @@ local nextScan = 0
 local names = { RootJoint = true, Neck = true, ["Left Shoulder"] = true, ["Right Shoulder"] = true, ["Left Hip"] = true, ["Right Hip"] = true }
 local function reset(rig: Rig)
 	for _, joint in rig.joints do if joint.Parent then joint.Transform = CFrame.identity end end
+	if rig.pull then rig.pull.Position = rig.rest end
+	if rig.charge then rig.charge.Enabled = false end
+	rig.lastDraw = 0
 	rig.neutral = true
 end
 local function scan()
@@ -20,7 +25,8 @@ local function scan()
 	for _, model in folder:GetChildren() do
 		if not model:IsA("Model") or model:GetAttribute("EntityKind") ~= "Minion" then continue end
 		local rig = rigs[model]
-		local complete = rig ~= nil and #rig.joints == 6
+		local ranged = model:GetAttribute("MinionType") == "Ranged"
+		local complete = rig ~= nil and #rig.joints == 6 and (not ranged or (rig.pull ~= nil and rig.pull:IsDescendantOf(model)))
 		if rig then
 			for _, joint in rig.joints do if not joint:IsDescendantOf(model) then complete = false; break end end
 		end
@@ -33,8 +39,22 @@ local function scan()
 			if item:IsA("Motor6D") and names[item.Name] then table.insert(joints, item) end
 		end
 		if rig then reset(rig) end
-		rigs[model] = { root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
+		local arm = model:FindFirstChild("Left Arm")
+		local pull = if arm then arm:FindFirstChild("BowPull") :: Attachment? else nil
+		rigs[model] = { step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
+			charge = if pull then pull:FindFirstChild("DrawnChakra") :: Beam? else nil,
+			pull = pull, rest = if pull then pull.Position else Vector3.zero, root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
 	end
+end
+-- Solve the two wrist positions from this frame, before Motor6D transforms are applied.
+local function drawString(rig: Rig, left: CFrame, right: CFrame, amount: number)
+	local pull = rig.pull
+	if not pull or (amount == 0 and rig.lastDraw == 0) then return end
+	if rig.charge then rig.charge.Enabled = amount > .45 end
+	rig.lastDraw = amount
+	local hand = Vector3.new(3,0,0) + right * Vector3.new(0,-Poses.HandReach,0)
+	local inArm = left:PointToObjectSpace(hand) + Vector3.new(0,.75,0)
+	pull.Position = rig.rest:Lerp(inArm, amount)
 end
 function Motion.Stop()
 	if connection then connection:Disconnect(); connection = nil end
@@ -73,11 +93,46 @@ function Motion.Start()
 				rig.deathAt = if typeof(diedAt) == "number" then diedAt else rig.deathAt or now
 				phase = math.clamp((now - (rig.deathAt :: number)) / Poses.DeathDuration, 0, 1)
 			end
-			local angles = Poses.Sample(state, now, phase, model:GetAttribute("MinionType") == "Ranged", model:GetAttribute("MinionVisual") == "WhiteZetsu")
+			local ranged = model:GetAttribute("MinionType") == "Ranged"
+			local dt = math.clamp(now - rig.lastAt, 0, .1)
+			rig.lastAt = now
+			if state == "Run" then rig.step += math.min(velocity.Magnitude, 18) * dt end
+			local windup, pitch, yaw, swing = 0, 0, 0, 0
+			local nextAt = model:GetAttribute("MinionNextAttackAt")
+			local aim = model:GetAttribute("MinionAim")
+			if model:GetAttribute("AIState") == "Attacking" and typeof(aim) == "Vector3"
+				and (state == "Attack" or state == "Idle") and not model:GetAttribute("CombatDisabled") then
+				local delta = rig.root.CFrame:PointToObjectSpace(aim)
+				local range = math.sqrt(delta.X*delta.X + delta.Z*delta.Z)
+				if range > .01 then yaw = math.atan2(-delta.X, -delta.Z) end
+				pitch = Poses.AimPitch(delta.Y, range)
+				if state == "Idle" and typeof(nextAt) == "number" then
+					windup = Poses.Windup(ranged, nextAt - now)
+					if not ranged then swing = math.clamp(1 - (nextAt - now) / .12, 0, 1) end
+				end
+			end
+			local alternate = model:GetAttribute("MinionBackhand") == true
+			if windup > 0 then alternate = not alternate end
+			local angles, lift, advance = Poses.Sample(state, now, phase, ranged,
+				model:GetAttribute("MinionVisual") == "WhiteZetsu", windup, pitch, rig.step, alternate, swing)
+			local left, right = CFrame.identity, CFrame.identity
 			for _, joint in rig.joints do
 				local rotation = angles[joint.Name]
-				if joint.Parent and rotation then joint.Transform = CFrame.Angles(rotation[1], rotation[2], rotation[3])*Reaction.Offset(model,joint.Name,now) end
+				if not joint.Parent or not rotation then continue end
+				local frame = CFrame.fromEulerAnglesYXZ(rotation[1], rotation[2], rotation[3])
+				if joint.Name == "RootJoint" then
+					frame = CFrame.Angles(0, yaw, 0) * CFrame.new(0,lift,advance) * frame
+				elseif ranged and joint.Name == "Right Shoulder" then
+					-- Slide the draw hand past the cheek, clear of the vest on the rigid R6 arm.
+					local draw = math.clamp((-angles.RootJoint[2] - .38) / (Poses.BowTurn - .38), 0, 1)
+					frame = CFrame.new(-.54 * draw, 0, -.21 * draw) * frame
+				end
+				frame *= Reaction.Offset(model,joint.Name,now)
+				joint.Transform = frame
+				if joint.Name == "Left Shoulder" then left = frame end
+				if joint.Name == "Right Shoulder" then right = frame end
 			end
+			if ranged then drawString(rig, left, right, windup * windup) end
 			rig.neutral = false
 		end
 	end)

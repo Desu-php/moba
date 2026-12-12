@@ -1,6 +1,13 @@
 --!strict
 -- Original primitive silhouettes; cosmetic parts never participate in combat queries/physics.
 local Appearance = {}
+local function socket(part: BasePart, name: string, position: Vector3): Attachment
+	local point = Instance.new("Attachment")
+	point.Name = name
+	point.Position = position
+	point.Parent = part
+	return point
+end
 function Appearance.Apply(model: Model, kind: string, teamId: string)
 	local zetsu = teamId == "Red"
 	model:SetAttribute("MinionVisual", if zetsu then "WhiteZetsu" else "Alliance")
@@ -38,7 +45,6 @@ function Appearance.Apply(model: Model, kind: string, teamId: string)
 		detail("Spine", torso, Vector3.new(.35, 1.85, .35), CFrame.new(0, 0, .63), green)
 		if kind == "Ranged" then
 			detail("SeedPod", torso, Vector3.new(1.3, 1.3, .8), CFrame.new(0, .2, .95), dark, Enum.PartType.Ball)
-			detail("SeedArm", rightArm, Vector3.new(1.14, 1.25, 1.14), CFrame.new(0, -.3, 0), green, Enum.PartType.Ball)
 		else
 			for _, arm in { leftArm, rightArm } do
 				detail("RootBlade", arm, Vector3.new(.2, 1.5, .35), CFrame.new(0, -.65, -.65) * CFrame.Angles(-.3, 0, 0), dark)
@@ -46,25 +52,76 @@ function Appearance.Apply(model: Model, kind: string, teamId: string)
 		end
 	else
 		detail("FlakVest", torso, Vector3.new(2.12, 1.65, 1.15), CFrame.new(0, .12, 0), green)
-		detail("VestSeam", torso, Vector3.new(.1, 1.5, .09), CFrame.new(0, .1, -.62), dark)
+		if kind ~= "Ranged" then detail("VestSeam", torso, Vector3.new(.1, 1.5, .09), CFrame.new(0, .1, -.62), dark) end
 		for _, side in { -1, 1 } do
 			detail("VestPouch", torso, Vector3.new(.65, .55, .22), CFrame.new(side * .53, -.22, -.66), Color3.fromRGB(116, 133, 92))
 			detail("Eye", head, Vector3.new(.17, .09, .08), CFrame.new(side * .36, .03, -.54), cloth)
 			local leg = model:FindFirstChild((if side == -1 then "Left" else "Right") .. " Leg") :: BasePart
-			detail("ShinWrap", leg, Vector3.new(1.04, .6, 1.04), CFrame.new(0, -.35, 0), Color3.fromRGB(179, 184, 165))
+			if kind ~= "Ranged" then detail("ShinWrap", leg, Vector3.new(1.04, .6, 1.04), CFrame.new(0, -.35, 0), Color3.fromRGB(179, 184, 165)) end
 		end
 		detail("ForeheadCloth", head, Vector3.new(2.03, .32, 1.03), CFrame.new(0, .27, 0), cloth)
 		detail("AlliancePlate", head, Vector3.new(1.05, .27, .1), CFrame.new(0, .27, -.57), steel)
 		-- A simple original linked-bars insignia, rather than an external decal asset.
-		detail("AllianceMark", head, Vector3.new(.38, .07, .03), CFrame.new(0, .27, -.635) * CFrame.Angles(0, 0, .35), dark)
+		if kind ~= "Ranged" then detail("AllianceMark", head, Vector3.new(.38, .07, .03), CFrame.new(0, .27, -.635) * CFrame.Angles(0, 0, .35), dark) end
 		detail("Belt", torso, Vector3.new(2.08, .23, 1.1), CFrame.new(0, -.82, 0), dark)
-		if kind == "Ranged" then
-			detail("Scroll", torso, Vector3.new(.65, 1.8, .65), CFrame.new(0, 0, .95) * CFrame.Angles(0, 0, .5), Color3.fromRGB(200, 183, 136), Enum.PartType.Cylinder)
-			detail("SealCuff", rightArm, Vector3.new(1.08, .55, 1.08), CFrame.new(0, -.5, 0), steel)
-		else
-			detail("KunaiHandle", rightArm, Vector3.new(.16, .6, .16), CFrame.new(0, -1.1, -.4), dark)
-			detail("KunaiBlade", rightArm, Vector3.new(.24, .65, .1), CFrame.new(0, -1.7, -.4), steel)
+		if kind ~= "Ranged" then
+			detail("KunaiHandle", rightArm, Vector3.new(.19, .65, .19), CFrame.new(0, -.82, -.48), dark)
+			detail("KunaiBlade", rightArm, Vector3.new(.3, 1.02, .13), CFrame.new(0, -1.61, -.49), steel)
 		end
+	end
+	if kind ~= "Ranged" then return end
+
+	-- Different team silhouettes, one shared hand socket and draw animation.
+	local light = if zetsu then Color3.fromRGB(255, 105, 74) else Color3.fromRGB(94, 222, 255)
+	local limb = if zetsu then dark else Color3.fromRGB(63, 40, 31)
+	local trim = if zetsu then Color3.fromRGB(212, 226, 159) else Color3.fromRGB(224, 161, 65)
+	local pack = CFrame.new(.34, .36, .91) * CFrame.Angles(0, 0, -.46)
+	if not zetsu then
+		detail("Quiver", torso, Vector3.new(.77, 2.5, .66), pack, limb)
+	end
+	for _, side in { -1, 1 } do
+		detail("Fletching", torso, Vector3.new(.22, 1.2, .33),
+			pack * CFrame.new(side * .21, 1.58, 0) * CFrame.Angles(0, 0, -side * .12), trim)
+	end
+
+	local grip = CFrame.new(0, -.82, 0) * CFrame.Angles(-math.pi/2, 0, 0)
+	local gem = detail("ChakraGrip", leftArm, Vector3.new(.49,.53,.4), grip * CFrame.new(0,0,-.54), light, Enum.PartType.Ball)
+	gem.Material = Enum.Material.Neon
+	local pull = socket(leftArm, "BowPull", grip * Vector3.new(0, 0, .86))
+	local charge = Instance.new("Beam")
+	charge.Name = "DrawnChakra"
+	charge.Attachment0 = socket(gem, "Center", Vector3.zero)
+	charge.Attachment1 = pull
+	charge.Width0 = .14
+	charge.Width1 = .055
+	charge.Segments = 1
+	charge.FaceCamera = true
+	charge.Color = ColorSequence.new(light)
+	charge.LightEmission = .8
+	charge.Enabled = false
+	charge.Parent = pull
+	for _, side in { -1, 1 } do
+		local mid = Vector3.new(0, side * 1.45, -.19)
+		local tip = Vector3.new(0, side * 2.42, .86)
+		local function segment(a: Vector3, b: Vector3, width: number, color: Color3)
+			local frame = grip * CFrame.lookAt((a + b) / 2, b, Vector3.xAxis)
+			detail("BowLimb", leftArm, Vector3.new(width, width * .84, (a-b).Magnitude + .09), frame, color)
+		end
+		segment(Vector3.new(0, 0, -.35), mid, .3, limb)
+		segment(mid, tip, .22, trim)
+		local cap = detail("BowTip", leftArm, Vector3.one * .29, grip * CFrame.new(tip), light, Enum.PartType.Ball)
+		cap.Material = Enum.Material.Neon
+		local beam = Instance.new("Beam")
+		beam.Name = "ChakraString"
+		beam.Attachment0 = socket(cap, "Tip", Vector3.zero)
+		beam.Attachment1 = pull
+		beam.Width0 = .046
+		beam.Width1 = .052
+		beam.Segments = 1
+		beam.FaceCamera = true
+		beam.LightEmission = .55
+		beam.Color = ColorSequence.new(light)
+		beam.Parent = cap
 	end
 end
 return Appearance

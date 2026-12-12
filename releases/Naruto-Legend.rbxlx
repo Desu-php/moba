@@ -9302,7 +9302,9 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Poses = require(Shared.Combat.MinionPoses)
 local Reaction = require(Shared.Combat.HitReaction)
-type Rig = { root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
+type Rig = {
+	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
+	root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
 local Motion = {}
 local rigs: { [Model]: Rig } = {}
 local connection: RBXScriptConnection? = nil
@@ -9310,6 +9312,9 @@ local nextScan = 0
 local names = { RootJoint = true, Neck = true, ["Left Shoulder"] = true, ["Right Shoulder"] = true, ["Left Hip"] = true, ["Right Hip"] = true }
 local function reset(rig: Rig)
 	for _, joint in rig.joints do if joint.Parent then joint.Transform = CFrame.identity end end
+	if rig.pull then rig.pull.Position = rig.rest end
+	if rig.charge then rig.charge.Enabled = false end
+	rig.lastDraw = 0
 	rig.neutral = true
 end
 local function scan()
@@ -9319,7 +9324,8 @@ local function scan()
 	for _, model in folder:GetChildren() do
 		if not model:IsA("Model") or model:GetAttribute("EntityKind") ~= "Minion" then continue end
 		local rig = rigs[model]
-		local complete = rig ~= nil and #rig.joints == 6
+		local ranged = model:GetAttribute("MinionType") == "Ranged"
+		local complete = rig ~= nil and #rig.joints == 6 and (not ranged or (rig.pull ~= nil and rig.pull:IsDescendantOf(model)))
 		if rig then
 			for _, joint in rig.joints do if not joint:IsDescendantOf(model) then complete = false; break end end
 		end
@@ -9332,8 +9338,22 @@ local function scan()
 			if item:IsA("Motor6D") and names[item.Name] then table.insert(joints, item) end
 		end
 		if rig then reset(rig) end
-		rigs[model] = { root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
+		local arm = model:FindFirstChild("Left Arm")
+		local pull = if arm then arm:FindFirstChild("BowPull") :: Attachment? else nil
+		rigs[model] = { step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
+			charge = if pull then pull:FindFirstChild("DrawnChakra") :: Beam? else nil,
+			pull = pull, rest = if pull then pull.Position else Vector3.zero, root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
 	end
+end
+-- Solve the two wrist positions from this frame, before Motor6D transforms are applied.
+local function drawString(rig: Rig, left: CFrame, right: CFrame, amount: number)
+	local pull = rig.pull
+	if not pull or (amount == 0 and rig.lastDraw == 0) then return end
+	if rig.charge then rig.charge.Enabled = amount &gt; .45 end
+	rig.lastDraw = amount
+	local hand = Vector3.new(3,0,0) + right * Vector3.new(0,-Poses.HandReach,0)
+	local inArm = left:PointToObjectSpace(hand) + Vector3.new(0,.75,0)
+	pull.Position = rig.rest:Lerp(inArm, amount)
 end
 function Motion.Stop()
 	if connection then connection:Disconnect(); connection = nil end
@@ -9372,11 +9392,46 @@ function Motion.Start()
 				rig.deathAt = if typeof(diedAt) == "number" then diedAt else rig.deathAt or now
 				phase = math.clamp((now - (rig.deathAt :: number)) / Poses.DeathDuration, 0, 1)
 			end
-			local angles = Poses.Sample(state, now, phase, model:GetAttribute("MinionType") == "Ranged", model:GetAttribute("MinionVisual") == "WhiteZetsu")
+			local ranged = model:GetAttribute("MinionType") == "Ranged"
+			local dt = math.clamp(now - rig.lastAt, 0, .1)
+			rig.lastAt = now
+			if state == "Run" then rig.step += math.min(velocity.Magnitude, 18) * dt end
+			local windup, pitch, yaw, swing = 0, 0, 0, 0
+			local nextAt = model:GetAttribute("MinionNextAttackAt")
+			local aim = model:GetAttribute("MinionAim")
+			if model:GetAttribute("AIState") == "Attacking" and typeof(aim) == "Vector3"
+				and (state == "Attack" or state == "Idle") and not model:GetAttribute("CombatDisabled") then
+				local delta = rig.root.CFrame:PointToObjectSpace(aim)
+				local range = math.sqrt(delta.X*delta.X + delta.Z*delta.Z)
+				if range &gt; .01 then yaw = math.atan2(-delta.X, -delta.Z) end
+				pitch = Poses.AimPitch(delta.Y, range)
+				if state == "Idle" and typeof(nextAt) == "number" then
+					windup = Poses.Windup(ranged, nextAt - now)
+					if not ranged then swing = math.clamp(1 - (nextAt - now) / .12, 0, 1) end
+				end
+			end
+			local alternate = model:GetAttribute("MinionBackhand") == true
+			if windup &gt; 0 then alternate = not alternate end
+			local angles, lift, advance = Poses.Sample(state, now, phase, ranged,
+				model:GetAttribute("MinionVisual") == "WhiteZetsu", windup, pitch, rig.step, alternate, swing)
+			local left, right = CFrame.identity, CFrame.identity
 			for _, joint in rig.joints do
 				local rotation = angles[joint.Name]
-				if joint.Parent and rotation then joint.Transform = CFrame.Angles(rotation[1], rotation[2], rotation[3])*Reaction.Offset(model,joint.Name,now) end
+				if not joint.Parent or not rotation then continue end
+				local frame = CFrame.fromEulerAnglesYXZ(rotation[1], rotation[2], rotation[3])
+				if joint.Name == "RootJoint" then
+					frame = CFrame.Angles(0, yaw, 0) * CFrame.new(0,lift,advance) * frame
+				elseif ranged and joint.Name == "Right Shoulder" then
+					-- Slide the draw hand past the cheek, clear of the vest on the rigid R6 arm.
+					local draw = math.clamp((-angles.RootJoint[2] - .38) / (Poses.BowTurn - .38), 0, 1)
+					frame = CFrame.new(-.54 * draw, 0, -.21 * draw) * frame
+				end
+				frame *= Reaction.Offset(model,joint.Name,now)
+				joint.Transform = frame
+				if joint.Name == "Left Shoulder" then left = frame end
+				if joint.Name == "Right Shoulder" then right = frame end
 			end
+			if ranged then drawString(rig, left, right, windup * windup) end
 			rig.neutral = false
 		end
 	end)
@@ -11818,8 +11873,14 @@ function HUD.Start()
 		shots.OnClientEvent:Connect(function(origin: Vector3,destination: Vector3,kind: string,id: string,target: Model,epoch: number)
 			if not Rounds.Accepts(epoch) then return end
 			local team=state:FindFirstChild(id); local color=if team then team:GetAttribute("Color") else Color3.new(1,1,1)
-			if kind=="Ranged" then VFX.Projectile(origin,destination,color :: Color3,Minions.ProjectileDuration) end
-			if target and target.Parent then VFX.Hit(target,destination,false) end
+			if kind == "Ranged" then
+				VFX.Projectile(origin, destination, color :: Color3, Minions.ProjectileDuration)
+				task.delay(Minions.ProjectileDuration, function()
+					if Rounds.Accepts(epoch) and target and target.Parent then VFX.Hit(target, destination, false) end
+				end)
+			elseif target and target.Parent then
+				VFX.Hit(target, destination, false)
+			end
 		end)
 	end)
 end
@@ -12113,8 +12174,12 @@ function VFXController.Swing(character: Model, step: number)
 end
 
 function VFXController.Projectile(origin: Vector3, destination: Vector3, color: Color3, duration: number)
-	local shot = part("MinionProjectile", origin, Vector3.one * 0.45, color)
-	shot.Shape = Enum.PartType.Ball; shot.Parent = folder
+	local delta = destination - origin
+	if delta.Magnitude &lt; .01 then return end
+	local shot = part("MinionProjectile", origin, Vector3.new(.22, .22, math.min(1.6, delta.Magnitude)), color:Lerp(Color3.new(1,1,1), .32))
+	shot.Shape = Enum.PartType.Ball
+	shot.CFrame = CFrame.lookAlong(origin, delta)
+	shot.Parent = folder
 	local tween = TweenService:Create(shot, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Position = destination })
 	tween:Play(); remember(shot, duration, { tween })
 end
@@ -27533,7 +27598,7 @@ return MeleeQuery
 						<ProtectedString name="Source">--!strict
 -- Pure choreography, radians. Server hit timestamps are the only attack trigger.
 export type Pose = { [string]: { number } }
-local Poses = { AttackDuration = .38, DeathDuration = .65, NearDistance = 85, FarDistance = 220 }
+local Poses = { BowTurn = 1.36, HandReach = 1.57, AttackDuration = .38, DeathDuration = .65, NearDistance = 85, FarDistance = 220 }
 function Poses.State(dead: boolean, stunned: boolean, disabled: boolean, speed: number, now: number, attackAt: number?): (string, number)
 	if dead then return "Dead", 0 end
 	if stunned then return "Stun", 0 end
@@ -27545,31 +27610,101 @@ function Poses.Interval(distance: number, visible: boolean): number
 	if not visible or distance &gt; Poses.FarDistance then return .25 end
 	return if distance &gt; Poses.NearDistance then .1 else 1 / 30
 end
-function Poses.Sample(state: string, time: number, phase: number, ranged: boolean, zetsu: boolean): Pose
-	local breathe = math.sin(time * 2.6) * .025
-	local pose: Pose = { RootJoint = { breathe, 0, 0 }, Neck = { -breathe, 0, 0 },
-		["Left Shoulder"] = { .1, 0, -.1 }, ["Right Shoulder"] = { .1, 0, .1 },
-		["Left Hip"] = { 0, 0, 0 }, ["Right Hip"] = { 0, 0, 0 } }
-	if state == "Run" then
-		local stride = math.sin(time * 12)
-		pose.RootJoint = { -.18, 0, stride * .025 }; pose.Neck = { .15, 0, 0 }
-		pose["Left Hip"] = { stride * .65, 0, 0 }; pose["Right Hip"] = { -stride * .65, 0, 0 }
-		pose["Left Shoulder"] = { if zetsu then -stride * .45 else -.7, 0, -.16 }
-		pose["Right Shoulder"] = { if zetsu then stride * .45 else -.7, 0, .16 }
-	elseif state == "Attack" then
-		-- Contact starts at phase zero, matching the existing instant server hit; then recover.
-		local strike = (1 - math.clamp(phase, 0, 1)) ^ 2
-		pose.RootJoint = { -.15 * strike, -.25 * strike, 0 }
-		pose["Right Shoulder"] = { (if ranged then 1.25 else 1.65) * strike, -.25 * strike, -.2 * strike }
-		pose["Left Shoulder"] = { (if ranged then 1.1 else .3) * strike, 0, .25 * strike }
-	elseif state == "Dead" then
-		local fall = math.clamp(phase, 0, 1)
-		pose.RootJoint = { .15 * fall, 0, 1.45 * fall }; pose.Neck = { .3 * fall, 0, 0 }
-		pose["Left Shoulder"] = { .2, 0, -.45 * fall }; pose["Right Shoulder"] = { .2, 0, .45 * fall }
+-- The custom six-joint rig uses Y for yaw and local -Y along each arm.
+-- Keep the forward hand and server launch point on the same shoulder arc.
+function Poses.AimPitch(height: number, distance: number): number
+	return math.clamp(math.atan2(height - .75, math.max(.1, distance - 1.5 * math.sin(Poses.BowTurn))), -.72, .72)
+end
+function Poses.LaunchOffset(pitch: number): (number, number, number)
+	return -1.5 * math.cos(Poses.BowTurn), .75 + Poses.HandReach * math.sin(pitch),
+		-1.5 * math.sin(Poses.BowTurn) - Poses.HandReach * math.cos(pitch)
+end
+
+local function smooth(x: number): number
+	x = math.clamp(x, 0, 1)
+	return x*x*(3-2*x)
+end
+function Poses.Windup(ranged: boolean, remaining: number): number
+	if ranged then return smooth(1 - remaining / .58) end
+	return smooth(1 - (remaining - .12) / .26)
+end
+
+function Poses.Sample(state: string, time: number, phase: number, ranged: boolean, zetsu: boolean,
+	windup: number?, pitch: number?, step: number?, alternate: boolean?, swing: number?): (Pose, number, number)
+	local breath = math.sin(time * 2.6) * .025
+	local aim = pitch or 0
+	local lift, advance = 0, 0
+	local pose: Pose = {
+		RootJoint = { -.08 + breath, if ranged then -.38 else -.21, 0 },
+		Neck = { .08 - breath + aim, if ranged then .38 else .21, 0 },
+		["Left Shoulder"] = { if ranged then 1.02 else .74, if ranged then .27 else -.24, -.13 },
+		["Right Shoulder"] = { if ranged then .52 else .38, .35, .12 },
+		["Left Hip"] = { .24, .13, -.13 }, ["Right Hip"] = { -.06, -.13, .13 },
+	}
+	if state == "Dead" then
+		local fall = smooth(phase)
+		pose.RootJoint = { .15 * fall, 0, 1.45 * fall }
+		pose.Neck = { .3 * fall, 0, 0 }
+		pose["Left Shoulder"] = { .2, 0, -.45 * fall }
+		pose["Right Shoulder"] = { .2, 0, .45 * fall }
+		lift = -1.7 * fall
 	elseif state == "Stun" then
-		pose.RootJoint = { .15, 0, 0 }; pose.Neck = { -.15, 0, 0 }
+		pose.RootJoint = { -.28, 0, .06 }
+		pose.Neck = { -.23, 0, -.1 }
+		pose["Left Shoulder"] = { .24, 0, -.18 }
+		pose["Right Shoulder"] = { .24, 0, .18 }
+	elseif state == "Run" then
+		local cycle = step or time * 12
+		local stride, passing = math.sin(cycle), math.cos(cycle)
+		local lean = if zetsu then .33 else .24
+		lift = .13 * passing * passing - .045
+		pose.RootJoint = { -lean, -.16 * stride, .045 * passing }
+		pose.Neck = { lean - .04, .16 * stride, -.03 * passing }
+		pose["Left Hip"] = { lean + stride * .71, .04, -.05 }
+		pose["Right Hip"] = { lean - stride * .71, -.04, .05 }
+		pose["Left Shoulder"] = if ranged then { 1.23 - stride * .13, .1, -.42 }
+			else { -.27 - stride * .62, -.18, -.21 }
+		pose["Right Shoulder"] = { -.23 + stride * .62, .18, .21 }
+	elseif state == "Attack" or (windup or 0) &gt; 0 then
+		-- The hit is immediate. Hold contact for network latency, then follow through.
+		-- Prepare the next stroke only while the server is still engaging a target.
+		local hit = state == "Attack"
+		local intoStrike = if ranged then 0 else smooth(swing or 0)
+		local load = if hit then 0 else (windup or 0) * (1 - intoStrike)
+		local contact = if hit then 1 - smooth((phase - .22) / .78) else intoStrike
+		local follow = if hit then smooth((phase - .09) / .36) * (1 - smooth((phase - .45) / .55)) else 0
+		local weight = contact + load
+		if ranged then
+			local turn = .38 + (Poses.BowTurn - .38) * weight
+			local lean = -.08 * (1-weight) + .08 * follow
+			pose.RootJoint = { lean, -turn, 0 }
+			pose.Neck = { aim - lean, turn, 0 }
+			pose["Left Shoulder"] = { 1.02 + (math.pi/2 + aim - 1.02) * weight + .09 * follow,
+				.27 + (Poses.BowTurn - .27) * weight, -.13 * (1-weight) }
+			pose["Right Shoulder"] = { .52 + (1.19 - aim*.38)*weight, .35 + .64*weight - .45*follow, .12 * (1-weight) + .32*follow }
+			pose["Left Hip"] = { .24 - .18*weight, .13 + .44*weight, -.13 - .15*weight }
+			pose["Right Hip"] = { -.06, -.13, .13 + .15*weight }
+		else
+			local side = if zetsu and alternate then -1 else 1
+			local sweep = if alternate and not zetsu then -1 else 1
+			local yaw = -.21 + side * (-.52*load + (if side == 1 then .89 else .47)*contact + .16*follow)
+			local lean = -.08 + .16*load - .25*contact - .08*follow
+			pose.RootJoint = { lean, yaw, side * (.11*load - .12*follow) }
+			pose.Neck = { aim - lean, -yaw, 0 }
+			lift = -.11 * load - .16 * contact
+			advance = .17 * load - .52 * contact
+			local strike = if side == 1 then "Right Shoulder" else "Left Shoulder"
+			local guard = if side == 1 then "Left Shoulder" else "Right Shoulder"
+			local base = pose[strike]
+			pose[strike] = { base[1] * (1-weight) + (1.92 + aim)*contact + (2.38 + .46*sweep)*load - .86*follow,
+				base[2]*(1-weight) + side * (.23*contact - .48*sweep*load + .51*sweep*follow),
+				base[3]*(1-weight) + side * (.76*load + .18*contact) }
+			pose[guard][1] += .47*load - .82*contact
+			pose["Left Hip"] = { .24 + .47*contact - .12*load, .13 - .25*contact, -.13 }
+			pose["Right Hip"] = { -.06 - .24*contact + .26*load, -.13, .13 }
+		end
 	end
-	return pose
+	return pose, lift, advance
 end
 return table.freeze(Poses)
 </ProtectedString>
@@ -127705,6 +127840,7 @@ local KunaiSlow=require(script.Parent.KunaiSlow)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Players = game:GetService("Players")
 local Config = require(Shared.Config.MinionConfig)
+local Poses = require(Shared.Combat.MinionPoses)
 local MapConfig = require(Shared.Config.MapConfig)
 local Fighters = require(script.Parent.FighterStateService)
 local Damage = require(script.Parent.DamageService)
@@ -127735,6 +127871,21 @@ local serial = 0
 local function flat(v: Vector3): Vector3 return v*Vector3.new(1,0,1) end
 local function setMode(npc: Minion, mode: string)
 	if npc.mode ~= mode then npc.mode = mode; npc.model:SetAttribute("AIState", mode) end
+end
+-- AutoRotate follows movement, so stopping alone leaves the rig looking down the lane.
+local function faceTarget(npc: Minion, target: Vector3): CFrame
+	local root = npc.root
+	local direction = flat(target - root.Position)
+	local frame = root.CFrame
+	if direction.Magnitude &gt; .01 then
+		frame = CFrame.lookAlong(root.Position, direction)
+		if root.CFrame.LookVector:Dot(frame.LookVector) &lt; .99995 then root.CFrame = frame end
+	end
+	local previous = npc.model:GetAttribute("MinionAim")
+	if typeof(previous) ~= "Vector3" or (previous-target).Magnitude &gt; .1 then
+		npc.model:SetAttribute("MinionAim", target)
+	end
+	return frame
 end
 local function dead(npc: Minion)
 	if npc.deadAt then return end
@@ -128157,7 +128308,9 @@ function AI.Update(now: number)
 			if (position - npc.root.Position).Magnitude &lt;= npc.stats.AttackRange and visible(npc, target, position) then
 				npc.combatTarget=target; npc.combatOffset=flat(npc.root.Position-position)
 				npc.passGoal=nil; npc.recoveryGoal=nil
-				setMode(npc, "Attacking"); npc.humanoid:MoveTo(npc.root.Position); npc.progressAt = now
+				setMode(npc, "Attacking")
+				local facing = faceTarget(npc, position)
+				npc.humanoid:MoveTo(npc.root.Position); npc.progressAt = now
 				if now &gt;= npc.nextAttack then
 					local damage = npc.stats.Damage
 					if target:GetAttribute("EntityKind") == "Tower" then
@@ -128169,10 +128322,23 @@ function AI.Update(now: number)
 					end
 					npc.nextAttack = now + npc.stats.AttackCooldown/KunaiSlow.multiplier(model,now)
 					-- Presentation timestamp only; the existing server damage/cooldown stays authoritative.
+					if npc.kind == "Melee" then
+						model:SetAttribute("MinionBackhand", model:GetAttribute("MinionBackhand") == false)
+					end
+					model:SetAttribute("MinionNextAttackAt", npc.nextAttack)
 					model:SetAttribute("MinionAttackAt", now)
 					local humanoid = target:FindFirstChildOfClass("Humanoid")
 					if humanoid and Damage.ApplyAttack(model, humanoid, damage) &gt; 0 then
-						AI.Shot:Fire(npc.root.Position, position, npc.kind, npc.teamId, target, model:GetAttribute("RoundId"))
+						local origin = facing.Position
+						if npc.kind == "Ranged" then
+							local delta = position - origin
+							local distance = flat(delta).Magnitude
+							local pitch = Poses.AimPitch(delta.Y, distance)
+							local offset = Vector3.new(Poses.LaunchOffset(pitch))
+							-- A point-blank shot must not start on the far side of its victim.
+							origin = facing * (offset * math.min(1, distance * .85 / -offset.Z))
+						end
+						AI.Shot:Fire(origin, position, npc.kind, npc.teamId, target, model:GetAttribute("RoundId"))
 					end
 				end
 				continue
@@ -128212,6 +128378,13 @@ return AI
 						<ProtectedString name="Source">--!strict
 -- Original primitive silhouettes; cosmetic parts never participate in combat queries/physics.
 local Appearance = {}
+local function socket(part: BasePart, name: string, position: Vector3): Attachment
+	local point = Instance.new("Attachment")
+	point.Name = name
+	point.Position = position
+	point.Parent = part
+	return point
+end
 function Appearance.Apply(model: Model, kind: string, teamId: string)
 	local zetsu = teamId == "Red"
 	model:SetAttribute("MinionVisual", if zetsu then "WhiteZetsu" else "Alliance")
@@ -128249,7 +128422,6 @@ function Appearance.Apply(model: Model, kind: string, teamId: string)
 		detail("Spine", torso, Vector3.new(.35, 1.85, .35), CFrame.new(0, 0, .63), green)
 		if kind == "Ranged" then
 			detail("SeedPod", torso, Vector3.new(1.3, 1.3, .8), CFrame.new(0, .2, .95), dark, Enum.PartType.Ball)
-			detail("SeedArm", rightArm, Vector3.new(1.14, 1.25, 1.14), CFrame.new(0, -.3, 0), green, Enum.PartType.Ball)
 		else
 			for _, arm in { leftArm, rightArm } do
 				detail("RootBlade", arm, Vector3.new(.2, 1.5, .35), CFrame.new(0, -.65, -.65) * CFrame.Angles(-.3, 0, 0), dark)
@@ -128257,25 +128429,76 @@ function Appearance.Apply(model: Model, kind: string, teamId: string)
 		end
 	else
 		detail("FlakVest", torso, Vector3.new(2.12, 1.65, 1.15), CFrame.new(0, .12, 0), green)
-		detail("VestSeam", torso, Vector3.new(.1, 1.5, .09), CFrame.new(0, .1, -.62), dark)
+		if kind ~= "Ranged" then detail("VestSeam", torso, Vector3.new(.1, 1.5, .09), CFrame.new(0, .1, -.62), dark) end
 		for _, side in { -1, 1 } do
 			detail("VestPouch", torso, Vector3.new(.65, .55, .22), CFrame.new(side * .53, -.22, -.66), Color3.fromRGB(116, 133, 92))
 			detail("Eye", head, Vector3.new(.17, .09, .08), CFrame.new(side * .36, .03, -.54), cloth)
 			local leg = model:FindFirstChild((if side == -1 then "Left" else "Right") .. " Leg") :: BasePart
-			detail("ShinWrap", leg, Vector3.new(1.04, .6, 1.04), CFrame.new(0, -.35, 0), Color3.fromRGB(179, 184, 165))
+			if kind ~= "Ranged" then detail("ShinWrap", leg, Vector3.new(1.04, .6, 1.04), CFrame.new(0, -.35, 0), Color3.fromRGB(179, 184, 165)) end
 		end
 		detail("ForeheadCloth", head, Vector3.new(2.03, .32, 1.03), CFrame.new(0, .27, 0), cloth)
 		detail("AlliancePlate", head, Vector3.new(1.05, .27, .1), CFrame.new(0, .27, -.57), steel)
 		-- A simple original linked-bars insignia, rather than an external decal asset.
-		detail("AllianceMark", head, Vector3.new(.38, .07, .03), CFrame.new(0, .27, -.635) * CFrame.Angles(0, 0, .35), dark)
+		if kind ~= "Ranged" then detail("AllianceMark", head, Vector3.new(.38, .07, .03), CFrame.new(0, .27, -.635) * CFrame.Angles(0, 0, .35), dark) end
 		detail("Belt", torso, Vector3.new(2.08, .23, 1.1), CFrame.new(0, -.82, 0), dark)
-		if kind == "Ranged" then
-			detail("Scroll", torso, Vector3.new(.65, 1.8, .65), CFrame.new(0, 0, .95) * CFrame.Angles(0, 0, .5), Color3.fromRGB(200, 183, 136), Enum.PartType.Cylinder)
-			detail("SealCuff", rightArm, Vector3.new(1.08, .55, 1.08), CFrame.new(0, -.5, 0), steel)
-		else
-			detail("KunaiHandle", rightArm, Vector3.new(.16, .6, .16), CFrame.new(0, -1.1, -.4), dark)
-			detail("KunaiBlade", rightArm, Vector3.new(.24, .65, .1), CFrame.new(0, -1.7, -.4), steel)
+		if kind ~= "Ranged" then
+			detail("KunaiHandle", rightArm, Vector3.new(.19, .65, .19), CFrame.new(0, -.82, -.48), dark)
+			detail("KunaiBlade", rightArm, Vector3.new(.3, 1.02, .13), CFrame.new(0, -1.61, -.49), steel)
 		end
+	end
+	if kind ~= "Ranged" then return end
+
+	-- Different team silhouettes, one shared hand socket and draw animation.
+	local light = if zetsu then Color3.fromRGB(255, 105, 74) else Color3.fromRGB(94, 222, 255)
+	local limb = if zetsu then dark else Color3.fromRGB(63, 40, 31)
+	local trim = if zetsu then Color3.fromRGB(212, 226, 159) else Color3.fromRGB(224, 161, 65)
+	local pack = CFrame.new(.34, .36, .91) * CFrame.Angles(0, 0, -.46)
+	if not zetsu then
+		detail("Quiver", torso, Vector3.new(.77, 2.5, .66), pack, limb)
+	end
+	for _, side in { -1, 1 } do
+		detail("Fletching", torso, Vector3.new(.22, 1.2, .33),
+			pack * CFrame.new(side * .21, 1.58, 0) * CFrame.Angles(0, 0, -side * .12), trim)
+	end
+
+	local grip = CFrame.new(0, -.82, 0) * CFrame.Angles(-math.pi/2, 0, 0)
+	local gem = detail("ChakraGrip", leftArm, Vector3.new(.49,.53,.4), grip * CFrame.new(0,0,-.54), light, Enum.PartType.Ball)
+	gem.Material = Enum.Material.Neon
+	local pull = socket(leftArm, "BowPull", grip * Vector3.new(0, 0, .86))
+	local charge = Instance.new("Beam")
+	charge.Name = "DrawnChakra"
+	charge.Attachment0 = socket(gem, "Center", Vector3.zero)
+	charge.Attachment1 = pull
+	charge.Width0 = .14
+	charge.Width1 = .055
+	charge.Segments = 1
+	charge.FaceCamera = true
+	charge.Color = ColorSequence.new(light)
+	charge.LightEmission = .8
+	charge.Enabled = false
+	charge.Parent = pull
+	for _, side in { -1, 1 } do
+		local mid = Vector3.new(0, side * 1.45, -.19)
+		local tip = Vector3.new(0, side * 2.42, .86)
+		local function segment(a: Vector3, b: Vector3, width: number, color: Color3)
+			local frame = grip * CFrame.lookAt((a + b) / 2, b, Vector3.xAxis)
+			detail("BowLimb", leftArm, Vector3.new(width, width * .84, (a-b).Magnitude + .09), frame, color)
+		end
+		segment(Vector3.new(0, 0, -.35), mid, .3, limb)
+		segment(mid, tip, .22, trim)
+		local cap = detail("BowTip", leftArm, Vector3.one * .29, grip * CFrame.new(tip), light, Enum.PartType.Ball)
+		cap.Material = Enum.Material.Neon
+		local beam = Instance.new("Beam")
+		beam.Name = "ChakraString"
+		beam.Attachment0 = socket(cap, "Tip", Vector3.zero)
+		beam.Attachment1 = pull
+		beam.Width0 = .046
+		beam.Width1 = .052
+		beam.Segments = 1
+		beam.FaceCamera = true
+		beam.LightEmission = .55
+		beam.Color = ColorSequence.new(light)
+		beam.Parent = cap
 	end
 end
 return Appearance

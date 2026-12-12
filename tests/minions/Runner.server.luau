@@ -26,6 +26,19 @@ local function make(teamId: string, kind: string, position: Vector3): Model
 	for _, part in cosmetics:GetChildren() do
 		check(part:IsA("BasePart") and not part.CanCollide and not part.CanTouch and not part.CanQuery and part.Massless, "cosmetic cannot alter combat/physics")
 	end
+	if kind == "Ranged" then
+		local arm = model:FindFirstChild("Left Arm") :: BasePart
+		local pull = arm:FindFirstChild("BowPull")
+		local strings = 0
+		for _, part in cosmetics:GetChildren() do
+			local line = part:FindFirstChild("ChakraString")
+			if line and line:IsA("Beam") then
+				check(line.Attachment0 ~= nil and pull ~= nil and line.Attachment1 == pull, "both tips connect to the draw point")
+				strings += 1
+			end
+		end
+		check(strings == 2, "ranged unit has a complete bow")
+	end
 	local motors = 0
 	for _, item in model:GetDescendants() do
 		if item:IsA("Motor6D") then
@@ -53,7 +66,7 @@ for index = 1, 4 do
 	local model = make(if index <= 2 then "Blue" else "Red", if index % 2 == 0 then "Ranged" else "Melee", Vector3.new((index - 2.5) * 7, 3, 0))
 	table.insert(samples, model)
 end
-print(string.format("[MinionVisualTests] PASS %d invariant checks; 3 x 108 cleanup; four visual samples remain", checks))
+print(string.format("[MinionVisualTests] PASS %d invariant checks; 3 x %d cleanup; four visual samples remain", checks, Config.MaxActiveNPCs))
 -- Actual displacement drives run; timestamp is the same presentation contract used by AI.
 while true do
 	for step = 1, 40 do
@@ -65,9 +78,13 @@ while true do
 	end
 	for _, model in samples do
 		local root = model.PrimaryPart :: BasePart; root.Anchored = true
-		model:SetAttribute("MinionAttackAt", workspace:GetServerTimeNow())
+		local now = workspace:GetServerTimeNow()
+		model:SetAttribute("AIState", "Attacking")
+		model:SetAttribute("MinionAim", root.Position + Vector3.new(6, 1, -12))
+		model:SetAttribute("MinionNextAttackAt", now + .65)
+		model:SetAttribute("MinionAttackAt", now + .65)
 	end
 	task.wait(1)
-	for index, model in samples do model:PivotTo(CFrame.new((index - 2.5) * 7, 3, 0)) end
+	for index, model in samples do model:SetAttribute("AIState", "Moving"); model:PivotTo(CFrame.new((index - 2.5) * 7, 3, 0)) end
 	task.wait(1)
 end

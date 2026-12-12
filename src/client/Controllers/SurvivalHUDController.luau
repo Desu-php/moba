@@ -135,8 +135,14 @@ function HUD.Start()
 		shots.OnClientEvent:Connect(function(origin: Vector3,destination: Vector3,kind: string,id: string,target: Model,epoch: number)
 			if not Rounds.Accepts(epoch) then return end
 			local team=state:FindFirstChild(id); local color=if team then team:GetAttribute("Color") else Color3.new(1,1,1)
-			if kind=="Ranged" then VFX.Projectile(origin,destination,color :: Color3,Minions.ProjectileDuration) end
-			if target and target.Parent then VFX.Hit(target,destination,false) end
+			if kind == "Ranged" then
+				VFX.Projectile(origin, destination, color :: Color3, Minions.ProjectileDuration)
+				task.delay(Minions.ProjectileDuration, function()
+					if Rounds.Accepts(epoch) and target and target.Parent then VFX.Hit(target, destination, false) end
+				end)
+			elseif target and target.Parent then
+				VFX.Hit(target, destination, false)
+			end
 		end)
 	end)
 end

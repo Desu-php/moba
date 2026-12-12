@@ -90,8 +90,12 @@ function VFXController.Swing(character: Model, step: number)
 end
 
 function VFXController.Projectile(origin: Vector3, destination: Vector3, color: Color3, duration: number)
-	local shot = part("MinionProjectile", origin, Vector3.one * 0.45, color)
-	shot.Shape = Enum.PartType.Ball; shot.Parent = folder
+	local delta = destination - origin
+	if delta.Magnitude < .01 then return end
+	local shot = part("MinionProjectile", origin, Vector3.new(.22, .22, math.min(1.6, delta.Magnitude)), color:Lerp(Color3.new(1,1,1), .32))
+	shot.Shape = Enum.PartType.Ball
+	shot.CFrame = CFrame.lookAlong(origin, delta)
+	shot.Parent = folder
 	local tween = TweenService:Create(shot, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Position = destination })
 	tween:Play(); remember(shot, duration, { tween })
 end
