@@ -13396,19 +13396,67 @@ local function spectralHead():Folder
 	end
 	local folder=Instance.new("Folder");Sculpt.bake(s,folder);dragonHead=folder;return folder
 end
-local function dragon(group:Folder,m:any)
-	local point:Vector3=m.position
-	local origin:CFrame=if m.victim then (m.victim :: Model):GetPivot() else CFrame.new(point)
-	local facing=(point-origin.Position)*Vector3.new(1,0,1)
-	if facing.Magnitude>.05 then origin=CFrame.lookAt(origin.Position,origin.Position+facing) end
-	-- The first cast can arrive while the statue is still baking. Keep the
-	-- attached end on the animated mouth until the tail leaves it.
-	local start=origin*Vector3.new(0,10.38,-6.30)
+-- A link exists only while that victim actually loses health. Reuse one wisp
+-- for every pulse, and discard it as soon as the server drops the link.
+local function soulWisps(spirit:Model,group:Folder)
+	local wisps:{[ObjectValue]:{orb:Part,trail:Trail}}={}
+	local previousPhase=0
+	local function add(link:Instance)
+		if link.Name~="Draining" or not link:IsA("ObjectValue") or wisps[link] then return end
+		local orb=rigPart(group,"SoulWisp",white,Enum.PartType.Ball)
+		orb.Transparency=1
+		local a,b=Instance.new("Attachment"),Instance.new("Attachment")
+		a.Position=up*.24;b.Position=-up*.24
+		a.Parent=orb;b.Parent=orb
+		local ribbon=Instance.new("Trail")
+		ribbon.Attachment0=a;ribbon.Attachment1=b;ribbon.FaceCamera=true
+		ribbon.Color=ColorSequence.new(cyan,lilac)
+		ribbon.LightEmission=.8;ribbon.Lifetime=.22
+		ribbon.Transparency=NumberSequence.new(.18,1)
+		ribbon.WidthScale=NumberSequence.new(1,0)
+		ribbon.Enabled=false;ribbon.Parent=orb
+		wisps[link]={orb=orb,trail=ribbon}
+	end
+	spirit.ChildAdded:Connect(add)
+	for _,child in spirit:GetChildren() do add(child) end
+	return function(head:Vector3,age:number)
+		local f=(age/Definitions.SpiritDragon.interval)%1
+		local arc=math.sin(math.pi*f)
+		local reset=f<previousPhase
+		previousPhase=f
+		for link,wisp in wisps do
+			local orb,trail=wisp.orb,wisp.trail
+			if not link.Parent then orb:Destroy();wisps[link]=nil;continue end
+			local victim=link.Value
+			local part=victim and victim:FindFirstChild("HumanoidRootPart")
+			if not part or not part:IsA("BasePart") then
+				orb.Transparency=1
+				trail.Enabled=false
+				continue
+			end
+			if reset or not trail.Enabled then trail:Clear() end
+			trail.Enabled=true
+			orb.Position=(part.Position+up):Lerp(head,f)+(up*2.8+direction(f*tau)*.75)*arc
+			orb.Size=Vector3.one*(.12+.42*arc)
+			orb.Transparency=1-arc
+		end
+	end
+end
+
+function V.dragon(spirit:Model,root:BasePart)
+	local cast=spirit:GetAttribute("DragonStart") :: number
+	local origin=spirit:GetAttribute("DragonOrigin") :: CFrame
+	local duration=Definitions.SpiritDragon.duration
+	local group=Instance.new("Folder");group.Name="DragonFlight";group.Parent=spirit
+	local updateSouls=soulWisps(spirit,group)
+	local start=origin.Position
 	local function followMouth()
-		local rig=if m.victim then m.victim:FindFirstChild("NagatoCreature") else nil
-		local headNode=if rig then rig:FindFirstChild("GedoHead") else nil
-		if rig and rig:IsA("Model") and headNode and headNode:IsA("BasePart") then
-			start=headNode.CFrame*(Vector3.new(0,.74,-1.93)*rig:GetScale())
+		local link=spirit:FindFirstChild("Statue")
+		local statue=if link and link:IsA("ObjectValue") then link.Value else nil
+		local rig=if statue then statue:FindFirstChild("NagatoCreature") else nil
+		local node=if rig then rig:FindFirstChild("GedoHead") else nil
+		if rig and rig:IsA("Model") and node and node:IsA("BasePart") then
+			start=node.CFrame*(Vector3.new(0,.74,-1.93)*rig:GetScale())
 		end
 	end
 	followMouth()
@@ -13425,30 +13473,54 @@ local function dragon(group:Folder,m:any)
 		trail.Parent=frame
 	end
 	local headParts:{[BasePart]:CFrame}={}
-	for _,p in spectralHead():GetChildren() do if p:IsA("BasePart") then
+	local template=spectralHead()
+	if not group.Parent then return end
+	for _,p in template:GetChildren() do if p:IsA("BasePart") then
 		local copy=p:Clone();copy.Name="SpectralFace";headParts[copy]=p.CFrame;copy.Parent=group
 	end end
-	local offset=Vector3.zero
-	local progress=1
+	-- A short spine follows the head around turns. Each segment retains its
+	-- length when the spirit hovers instead of stretching back to the statue.
+	local count=18
+	local spinePoints:{Vector3}={}
+	local heading=origin.LookVector
+	for i=0,count do spinePoints[i]=start-heading*(count-i) end
+	local elapsed=0
 	local function path(f:number):Vector3
-			f=math.clamp(f,0,1)
-			local a=f*2
-			local arc=math.sin(f*math.pi)
-			return offset*math.min(1,f/math.max(.01,progress))+start:Lerp(point+up*1.5,f)+(up*(5+math.sin(a*3)*1.1)+direction(a*3.1)*2.3)*arc
-		end
+		local index=math.clamp(f,0,1)*count
+		local i=math.min(count-1,math.floor(index))
+		local p=spinePoints[i]:Lerp(spinePoints[i+1],index-i)
+		local wave=f*7-elapsed*4.6
+		local side=heading:Cross(up)
+		return p+(up*(1.7+math.sin(wave)*.8)+side*math.cos(wave)*1.65)*math.sin(f*math.pi)
+	end
 	local skin=require(script.Parent.NagatoDragonSkin).create(group,path)
+	if not group.Parent then return end
 	local body=parts(group,"DragonBody",if skin then 0 else 22,Color3.fromRGB(132,87,159),Enum.PartType.Ball)
 	for _,p in body do p.Material=Enum.Material.SmoothPlastic end
 	local crest=parts(group,"DorsalFlame",if skin then 0 else 9,Color3.fromRGB(117,75,146),Enum.PartType.Ball)
 	for _,p in crest do p.Material=Enum.Material.SmoothPlastic end
-	scene(group,m.duration,function(_,t)
-		local advance=math.min(1,t*m.duration*31.25/math.max(.01,(point-origin.Position).Magnitude))
-		progress=advance
-		local pos=if m.victim then m.victim:GetAttribute("NagatoDragonPosition") else nil
-		if typeof(pos)=="Vector3" then offset=offset:Lerp(pos-origin.Position:Lerp(point,advance),.35) end
-		local tail=math.min(advance,math.max(0,advance-.72)+math.max(0,t-.83)*3.4)
-		if tail==0 then followMouth() end
-		local head=path(advance);local tangent=path(advance+.012)-path(advance-.012)
+	local last=workspace:GetServerTimeNow()
+	scene(group,math.max(.01,cast+duration-last),function()
+		local now=workspace:GetServerTimeNow()
+		local dt=math.clamp(now-last,0,.1);last=now
+		elapsed=math.max(0,now-cast)
+		local t=math.min(elapsed/duration,1)
+		local emerge=math.min(1,elapsed/.65)
+		if emerge<1 then followMouth() end
+		local previous=spinePoints[count]
+		local head=if (root.Position-previous).Magnitude>24 then root.Position else previous:Lerp(root.Position,1-math.exp(-dt*28))
+		local drift=head-previous
+		if drift.Magnitude>.01 then heading=heading:Lerp(drift.Unit,math.min(1,dt*9)) end
+		spinePoints[count]=head
+		for i=count-1,0,-1 do
+			local joint=spinePoints[i+1]
+			local back=spinePoints[i]-joint
+			local goal=joint+(if back.Magnitude>.001 then back.Unit else -heading)
+			spinePoints[i]=start:Lerp(head,i/count):Lerp(goal,emerge)
+		end
+		local advance,tail=1,math.clamp((t-.94)/.06,0,.99)
+		local tangent=head-path(.988)
+		updateSouls(head,elapsed)
 		if skin then skin(tail,advance,t) end
 		local function spine(k:number):Vector3 return path(tail+(advance-tail)*k) end
 		for i,p in body do
@@ -13468,9 +13540,9 @@ local function dragon(group:Folder,m:any)
 		local cf=if tangent.Magnitude>.005 then CFrame.lookAt(head,head+tangent) else CFrame.new(head)
 		for part,offset in headParts do part.CFrame=cf*offset;part.Transparency=.20+.80*t^8 end
 		local width=(1-t^8)*1.11
-		frame.Position=start
-		rails[1].Position=head-start+cf.RightVector*width;rails[2].Position=head-start-cf.RightVector*width
-		rails[3].Position=head-start+cf.RightVector*width*.42;rails[4].Position=head-start-cf.RightVector*width*.42
+		frame.Position=head
+		rails[1].Position=cf.RightVector*width;rails[2].Position=-cf.RightVector*width
+		rails[3].Position=cf.RightVector*width*.42;rails[4].Position=-cf.RightVector*width*.42
 	end)
 end
 local function sensoryRain(group:Folder,m:any)
@@ -13567,7 +13639,6 @@ function V.play(group:Folder,m:any):boolean
 				p.Transparency=if f==0 then 1 else .18+.82*f^5
 			end
 		end)
-	elseif id=="DragonFlight" then dragon(group,m)
 	else return false end
 	return true
 end
@@ -14956,10 +15027,16 @@ end
 local seen:{[Model]:boolean}={}
 local actors:{[Model]:{key:string,deferred:number,joints:{Motor6D},solid:{BasePart},root:BasePart,anchor:BasePart,previous:Vector3,speed:number,phase:number,stridePhase:number}}={}
 local function show(model:Model)
-	if seen[model] or not model:GetAttribute("NativeNagatoSummon") then return end
+	local spirit=model:GetAttribute("DragonStart")~=nil
+	if seen[model] or not (spirit or model:GetAttribute("NativeNagatoSummon")) then return end
 	seen[model]=true
 	local root=model:FindFirstChild("HumanoidRootPart") or model:WaitForChild("HumanoidRootPart",5)
 	if not root or not root:IsA("BasePart") or not model.Parent then seen[model]=nil;return end
+	if spirit then
+		model.Destroying:Once(function() seen[model]=nil end)
+		require(script.Parent.NagatoPathVisuals).dragon(model,root)
+		return
+	end
 	local key=model:GetAttribute("NagatoVisualKind") or model:GetAttribute("NagatoSummonKind")
 	if typeof(key)~="string" then seen[model]=nil;return end
 	model.Destroying:Once(function() seen[model]=nil;actors[model]=nil end)
@@ -14987,7 +15064,7 @@ function View.start()
 	local function listen(folder:Instance)
 		if folder.Name~="HeroSummons" then return end
 		local function track(item:Instance)
-			if item:IsA("Model") and item:GetAttribute("NativeNagatoSummon") then task.spawn(show,item)
+			if item:IsA("Model") and (item:GetAttribute("NativeNagatoSummon") or item:GetAttribute("DragonStart")) then task.spawn(show,item)
 			elseif item.Name=="HumanoidRootPart" and item.Parent and item.Parent:IsA("Model") then task.spawn(show,item.Parent) end
 		end
 		folder.DescendantAdded:Connect(track)
@@ -15323,6 +15400,8 @@ function Skin.create(group:Folder,path:(number)-&gt;Vector3):Update?
 		body.CFrame=CFrame.new(center);body.Parent=group
 		group.Destroying:Once(function() mesh:Destroy() end)
 		result=function(tail:number,head:number,t:number)
+			center=path(.5)
+			body.CFrame=CFrame.new(center)
 			sample(tail,head)
 			for i,id in vertices do mesh:SetPosition(id,bodyPositions[i]) end
 			for i,id in fins do mesh:SetPosition(id,finPositions[i]) end
@@ -23095,6 +23174,10 @@ D.SummonContact = .62
 D.SummonRecovery = 1.08
 D.StatueContact = .36 -- from the start of the two-handed strike
 D.StatueSpeed = 300/16 -- WC3 walking variant, in studs per second
+D.SpiritDragon = table.freeze({
+	duration=15, speed=500/16, radius=300/16, interval=.5, scan=.35,
+	acquire=50, pursue=62.5, launch=600/16,
+})
 function D.greatShinraReach(radius: number, phase: number): number
 	return radius * ((1350 + 3600 * math.clamp(phase, 0, 1)) / 4950)
 end
@@ -23145,7 +23228,7 @@ add("ReceiverStance","Куройбо · ограничители","NagatoRinnega
 add("RinneBird","Крылатый призыв","NagatoRinnegan",1,"Self",0,0,100,90,25,"Птица сама находит врагов и сбрасывает бомбы. На IV ранге растут здоровье и урон.")
 add("RinneHound","Адский Цербер","NagatoRinnegan",3,"Self",0,0,100,90,25,"Цербер бьёт по площади. Получив урон или проведя три атаки, делится на четырёх псов.")
 add("RinneChameleon","Хамелеон","NagatoRinnegan",3,"Self",0,0,100,120,35,"Сам хватает врага языком, маскируется при ранении и укрывает тяжелораненого союзника поблизости.")
-add("RinneStatue","Гедо Мазо","NagatoRinnegan",2,"Self",0,0,300,300,30,"Статуя Обито преследует врагов. У Нагато и Мадары она атакует с места. Только статуя Нагато выпускает Призрачного дракона.")
+add("RinneStatue","Гедо Мазо","NagatoRinnegan",2,"Self",0,0,300,300,30,"Статуя Обито преследует врагов. У Нагато и Мадары она атакует с места. Статуя Нагато один раз выпускает дракона. Он летает независимо от статуи 15 с и отнимает у ближайших врагов 3% максимального здоровья в секунду.")
 add("RainTiger","Укотора Дзидзай","NagatoRinnegan",2,"Self",0,800,100,45,8,"Дождь на 8 с. Светлая рябь возле Нагато подсказывает, что в зоне есть вражеский герой.")
 -- The five additional Animal Path summons share a recovery, like choices of one jutsu.
 local animals={
@@ -132567,7 +132650,10 @@ function Service.get(source:Model,kind:string?):Pet?
 	local pet=if roster and kind then roster[kind] else nil
 	return if pet and pet.model.Parent and pet.hp.Health&gt;0 then pet else nil
 end
+local spirits:{[Model]:boolean}={}
 function Service.reset()
+	for spirit in spirits do spirit:Destroy() end
+	table.clear(spirits)
 	for _,roster in rosters do for _,pet in roster do pet.model:Destroy() end end
 	table.clear(rosters)
 end
@@ -132630,38 +132716,106 @@ local function bombRun(c:any,pet:Pet,finish:Vector3)
 	end)
 end
 
-local function dragon(c:any,pet:Pet,point:Vector3)
+-- The spirit has no collision or health bar. Its owner supplies combat eligibility
+-- and kill credit, while all distances and visibility originate at the flying head.
+local function dragon(c:any,pet:Pet,first:Model,point:Vector3)
+	local spec=Definitions.SpiritDragon
 	local origin=pet.root.Position
+	local facing=(point-origin)*Vector3.new(1,0,1)
+	if facing.Magnitude&gt;.05 then pet.model:PivotTo(CFrame.lookAt(origin,origin+facing)) end
 	local startAt=clock()
 	pet.model:SetAttribute("NagatoDragonCastAt",startAt)
-	pet.model:SetAttribute("NagatoDragonPosition",origin)
-	local facing=Vector3.new(point.X-origin.X,0,point.Z-origin.Z)
-	if facing.Magnitude&gt;.05 then pet.model:PivotTo(CFrame.lookAt(origin,origin+facing)) end
-	c.emit("DragonFlight",point,18.75,15,pet.model)
-	task.spawn(function()
-		local pos=origin
-		local target: Model?=nil
-		local last, scanAt, pulseAt=startAt,startAt,startAt
-		while c.alive() and pet.model.Parent and pet.model:GetAttribute("NagatoDragonCastAt")==startAt do
-			local now=clock()
-			if now&gt;=startAt+15 then break end
-			if now&gt;=scanAt then
-				target=Targeting.choose(pet.model,pos,target,{acquire=50,pursue=62.5})
-				scanAt=now+.35
-			end
-			local goal=if target and target.Parent then target:GetPivot().Position else point
-			local delta=goal-pos
-			if delta.Magnitude&gt;.01 then pos+=delta.Unit*math.min(delta.Magnitude,(now-last)*31.25) end
-			last=now
-			pet.model:SetAttribute("NagatoDragonPosition",pos)
-			if now&gt;=pulseAt then
-				pulseAt+=.5
-				c.nearby(pos,18.75,function(other:Model,hp:Humanoid)
-					if c.enemy(c.source,other) then Damage.Apply(c.source,hp,hp.MaxHealth*.025,"Pure") end
-				end)
-			end
-			task.wait(.1)
+	local spirit=Instance.new("Model")
+	spirit.Name="SpiritDragon"
+	spirit:SetAttribute("EntityKind","Summon")
+	spirit:SetAttribute("AutonomousSummon",true)
+	for _,key in {"RoundId","TeamId","SummonOwner"} do spirit:SetAttribute(key,pet.model:GetAttribute(key)) end
+	spirit:SetAttribute("DragonStart",startAt)
+	spirit:SetAttribute("SummonTarget",first.Name)
+	local root=Instance.new("Part")
+	root.Name="HumanoidRootPart"
+	root.Size=Vector3.one
+	root.Anchored=true
+	root.Transparency=1
+	root.CanCollide=false
+	root.CanQuery=false
+	root.CanTouch=false
+	root.CFrame=pet.root.CFrame*CFrame.new(0,10.38,-6.30)
+	root.Parent=spirit
+	spirit.PrimaryPart=root
+	spirit:SetAttribute("DragonOrigin",root.CFrame)
+	local statue=Instance.new("ObjectValue")
+	statue.Name="Statue"
+	statue.Value=pet.model
+	statue.Parent=spirit
+	spirits[spirit]=true
+	spirit.Parent=pet.model.Parent
+
+	local draining:{[Model]:ObjectValue}={}
+	local function pulse(pos:Vector3)
+		local hit:{[Model]:boolean}={}
+		c.nearby(pos,spec.radius,function(other:Model,hp:Humanoid)
+			if not c.enemy(c.source,other) then return end
+			if Damage.Apply(c.source,hp,hp.MaxHealth*.015,"Pure")&lt;=0 then return end
+			hit[other]=true
+			if draining[other] then return end
+			local link=Instance.new("ObjectValue")
+			link.Name="Draining"
+			link.Value=other
+			link.Parent=spirit
+			draining[other]=link
+		end)
+		for other,link in draining do
+			if not hit[other] then link:Destroy();draining[other]=nil end
 		end
+	end
+
+	task.spawn(function()
+		local target:Model?=first
+		local goal=point+Vector3.yAxis*3
+		local last,scanAt,pulseAt=startAt,startAt+spec.scan,startAt
+		local params=RaycastParams.new()
+		params.RespectCanCollide=true
+		local profile={acquire=spec.acquire,pursue=spec.pursue}
+		while spirit.Parent and c.alive() do
+			local now=clock()
+			if now&gt;=startAt+spec.duration then break end
+			local pos=root.Position
+			if now&gt;=scanAt or (target and not target.Parent) then
+				target=Targeting.choose(c.source,pos,target,profile)
+				spirit:SetAttribute("SummonTarget",if target then target.Name else "")
+				scanAt=now+spec.scan
+			end
+			if target and target.Parent then goal=target:GetPivot().Position+Vector3.yAxis*3 end
+			local delta=goal-pos
+			local step=spec.speed*(now-last)
+			last=now
+			if delta.Magnitude&gt;.01 then
+				local nextPos=pos+delta.Unit*math.min(step,delta.Magnitude)
+				-- Sample the roof ahead and under the head before descending past a wall.
+				local skip:{Instance}={spirit.Parent,c.source}
+				if target then table.insert(skip,target) end
+				params.FilterDescendantsInstances=skip
+				local flat=delta*Vector3.new(1,0,1)
+				local ahead=if flat.Magnitude&gt;.01 then flat.Unit*math.min(flat.Magnitude,6) else Vector3.zero
+				local above=Vector3.yAxis*48
+				local down=-Vector3.yAxis*52
+				local floor=workspace:Raycast(nextPos+above,down,params)
+				local roof=workspace:Raycast(nextPos+ahead+above,down,params)
+				local y=nextPos.Y
+				if roof then y=math.max(y,math.min(pos.Y+step*2,roof.Position.Y+2.5)) end
+				if floor then y=math.max(y,floor.Position.Y+2.5) end
+				nextPos=Vector3.new(nextPos.X,y,nextPos.Z)
+				root.Position=nextPos
+			end
+			if now&gt;=pulseAt then
+				pulseAt+=spec.interval
+				pulse(root.Position)
+			end
+			task.wait(.05)
+		end
+		spirits[spirit]=nil
+		spirit:Destroy()
 	end)
 end
 
@@ -132831,8 +132985,8 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			if not tower and visible then
 				if bird and distance&lt;=62.5 and now&gt;=nextBomb then
 					nextBomb=now+20;bombRun(c,pet,part.Position)
-				elseif canReleaseDragon and distance&lt;=37.5 and not pet.used.Dragon then
-					pet.used.Dragon=true;dragon(c,pet,part.Position)
+				elseif canReleaseDragon and distance&lt;=Definitions.SpiritDragon.launch and not pet.used.Dragon then
+					pet.used.Dragon=true;dragon(c,pet,chosen,part.Position)
 				elseif chameleon and distance&lt;=25 and not pet.used.Tongue then
 					pet.used.Tongue=true
 					local travel=math.max(.04,math.ceil(math.max(0,distance*16-40)/50)*.04)

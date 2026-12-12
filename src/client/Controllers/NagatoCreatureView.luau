@@ -315,10 +315,16 @@ end
 local seen:{[Model]:boolean}={}
 local actors:{[Model]:{key:string,deferred:number,joints:{Motor6D},solid:{BasePart},root:BasePart,anchor:BasePart,previous:Vector3,speed:number,phase:number,stridePhase:number}}={}
 local function show(model:Model)
-	if seen[model] or not model:GetAttribute("NativeNagatoSummon") then return end
+	local spirit=model:GetAttribute("DragonStart")~=nil
+	if seen[model] or not (spirit or model:GetAttribute("NativeNagatoSummon")) then return end
 	seen[model]=true
 	local root=model:FindFirstChild("HumanoidRootPart") or model:WaitForChild("HumanoidRootPart",5)
 	if not root or not root:IsA("BasePart") or not model.Parent then seen[model]=nil;return end
+	if spirit then
+		model.Destroying:Once(function() seen[model]=nil end)
+		require(script.Parent.NagatoPathVisuals).dragon(model,root)
+		return
+	end
 	local key=model:GetAttribute("NagatoVisualKind") or model:GetAttribute("NagatoSummonKind")
 	if typeof(key)~="string" then seen[model]=nil;return end
 	model.Destroying:Once(function() seen[model]=nil;actors[model]=nil end)
@@ -346,7 +352,7 @@ function View.start()
 	local function listen(folder:Instance)
 		if folder.Name~="HeroSummons" then return end
 		local function track(item:Instance)
-			if item:IsA("Model") and item:GetAttribute("NativeNagatoSummon") then task.spawn(show,item)
+			if item:IsA("Model") and (item:GetAttribute("NativeNagatoSummon") or item:GetAttribute("DragonStart")) then task.spawn(show,item)
 			elseif item.Name=="HumanoidRootPart" and item.Parent and item.Parent:IsA("Model") then task.spawn(show,item.Parent) end
 		end
 		folder.DescendantAdded:Connect(track)

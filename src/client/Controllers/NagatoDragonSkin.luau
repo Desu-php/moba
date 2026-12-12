@@ -70,6 +70,8 @@ function Skin.create(group:Folder,path:(number)->Vector3):Update?
 		body.CFrame=CFrame.new(center);body.Parent=group
 		group.Destroying:Once(function() mesh:Destroy() end)
 		result=function(tail:number,head:number,t:number)
+			center=path(.5)
+			body.CFrame=CFrame.new(center)
 			sample(tail,head)
 			for i,id in vertices do mesh:SetPosition(id,bodyPositions[i]) end
 			for i,id in fins do mesh:SetPosition(id,finPositions[i]) end

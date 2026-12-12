@@ -6,6 +6,10 @@ D.SummonContact = .62
 D.SummonRecovery = 1.08
 D.StatueContact = .36 -- from the start of the two-handed strike
 D.StatueSpeed = 300/16 -- WC3 walking variant, in studs per second
+D.SpiritDragon = table.freeze({
+	duration=15, speed=500/16, radius=300/16, interval=.5, scan=.35,
+	acquire=50, pursue=62.5, launch=600/16,
+})
 function D.greatShinraReach(radius: number, phase: number): number
 	return radius * ((1350 + 3600 * math.clamp(phase, 0, 1)) / 4950)
 end
@@ -56,7 +60,7 @@ add("ReceiverStance","Куройбо · ограничители","NagatoRinnega
 add("RinneBird","Крылатый призыв","NagatoRinnegan",1,"Self",0,0,100,90,25,"Птица сама находит врагов и сбрасывает бомбы. На IV ранге растут здоровье и урон.")
 add("RinneHound","Адский Цербер","NagatoRinnegan",3,"Self",0,0,100,90,25,"Цербер бьёт по площади. Получив урон или проведя три атаки, делится на четырёх псов.")
 add("RinneChameleon","Хамелеон","NagatoRinnegan",3,"Self",0,0,100,120,35,"Сам хватает врага языком, маскируется при ранении и укрывает тяжелораненого союзника поблизости.")
-add("RinneStatue","Гедо Мазо","NagatoRinnegan",2,"Self",0,0,300,300,30,"Статуя Обито преследует врагов. У Нагато и Мадары она атакует с места. Только статуя Нагато выпускает Призрачного дракона.")
+add("RinneStatue","Гедо Мазо","NagatoRinnegan",2,"Self",0,0,300,300,30,"Статуя Обито преследует врагов. У Нагато и Мадары она атакует с места. Статуя Нагато один раз выпускает дракона. Он летает независимо от статуи 15 с и отнимает у ближайших врагов 3% максимального здоровья в секунду.")
 add("RainTiger","Укотора Дзидзай","NagatoRinnegan",2,"Self",0,800,100,45,8,"Дождь на 8 с. Светлая рябь возле Нагато подсказывает, что в зоне есть вражеский герой.")
 -- The five additional Animal Path summons share a recovery, like choices of one jutsu.
 local animals={

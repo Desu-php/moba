@@ -30,7 +30,10 @@ function Service.get(source:Model,kind:string?):Pet?
 	local pet=if roster and kind then roster[kind] else nil
 	return if pet and pet.model.Parent and pet.hp.Health>0 then pet else nil
 end
+local spirits:{[Model]:boolean}={}
 function Service.reset()
+	for spirit in spirits do spirit:Destroy() end
+	table.clear(spirits)
 	for _,roster in rosters do for _,pet in roster do pet.model:Destroy() end end
 	table.clear(rosters)
 end
@@ -93,38 +96,106 @@ local function bombRun(c:any,pet:Pet,finish:Vector3)
 	end)
 end
 
-local function dragon(c:any,pet:Pet,point:Vector3)
+-- The spirit has no collision or health bar. Its owner supplies combat eligibility
+-- and kill credit, while all distances and visibility originate at the flying head.
+local function dragon(c:any,pet:Pet,first:Model,point:Vector3)
+	local spec=Definitions.SpiritDragon
 	local origin=pet.root.Position
+	local facing=(point-origin)*Vector3.new(1,0,1)
+	if facing.Magnitude>.05 then pet.model:PivotTo(CFrame.lookAt(origin,origin+facing)) end
 	local startAt=clock()
 	pet.model:SetAttribute("NagatoDragonCastAt",startAt)
-	pet.model:SetAttribute("NagatoDragonPosition",origin)
-	local facing=Vector3.new(point.X-origin.X,0,point.Z-origin.Z)
-	if facing.Magnitude>.05 then pet.model:PivotTo(CFrame.lookAt(origin,origin+facing)) end
-	c.emit("DragonFlight",point,18.75,15,pet.model)
-	task.spawn(function()
-		local pos=origin
-		local target: Model?=nil
-		local last, scanAt, pulseAt=startAt,startAt,startAt
-		while c.alive() and pet.model.Parent and pet.model:GetAttribute("NagatoDragonCastAt")==startAt do
-			local now=clock()
-			if now>=startAt+15 then break end
-			if now>=scanAt then
-				target=Targeting.choose(pet.model,pos,target,{acquire=50,pursue=62.5})
-				scanAt=now+.35
-			end
-			local goal=if target and target.Parent then target:GetPivot().Position else point
-			local delta=goal-pos
-			if delta.Magnitude>.01 then pos+=delta.Unit*math.min(delta.Magnitude,(now-last)*31.25) end
-			last=now
-			pet.model:SetAttribute("NagatoDragonPosition",pos)
-			if now>=pulseAt then
-				pulseAt+=.5
-				c.nearby(pos,18.75,function(other:Model,hp:Humanoid)
-					if c.enemy(c.source,other) then Damage.Apply(c.source,hp,hp.MaxHealth*.025,"Pure") end
-				end)
-			end
-			task.wait(.1)
+	local spirit=Instance.new("Model")
+	spirit.Name="SpiritDragon"
+	spirit:SetAttribute("EntityKind","Summon")
+	spirit:SetAttribute("AutonomousSummon",true)
+	for _,key in {"RoundId","TeamId","SummonOwner"} do spirit:SetAttribute(key,pet.model:GetAttribute(key)) end
+	spirit:SetAttribute("DragonStart",startAt)
+	spirit:SetAttribute("SummonTarget",first.Name)
+	local root=Instance.new("Part")
+	root.Name="HumanoidRootPart"
+	root.Size=Vector3.one
+	root.Anchored=true
+	root.Transparency=1
+	root.CanCollide=false
+	root.CanQuery=false
+	root.CanTouch=false
+	root.CFrame=pet.root.CFrame*CFrame.new(0,10.38,-6.30)
+	root.Parent=spirit
+	spirit.PrimaryPart=root
+	spirit:SetAttribute("DragonOrigin",root.CFrame)
+	local statue=Instance.new("ObjectValue")
+	statue.Name="Statue"
+	statue.Value=pet.model
+	statue.Parent=spirit
+	spirits[spirit]=true
+	spirit.Parent=pet.model.Parent
+
+	local draining:{[Model]:ObjectValue}={}
+	local function pulse(pos:Vector3)
+		local hit:{[Model]:boolean}={}
+		c.nearby(pos,spec.radius,function(other:Model,hp:Humanoid)
+			if not c.enemy(c.source,other) then return end
+			if Damage.Apply(c.source,hp,hp.MaxHealth*.015,"Pure")<=0 then return end
+			hit[other]=true
+			if draining[other] then return end
+			local link=Instance.new("ObjectValue")
+			link.Name="Draining"
+			link.Value=other
+			link.Parent=spirit
+			draining[other]=link
+		end)
+		for other,link in draining do
+			if not hit[other] then link:Destroy();draining[other]=nil end
 		end
+	end
+
+	task.spawn(function()
+		local target:Model?=first
+		local goal=point+Vector3.yAxis*3
+		local last,scanAt,pulseAt=startAt,startAt+spec.scan,startAt
+		local params=RaycastParams.new()
+		params.RespectCanCollide=true
+		local profile={acquire=spec.acquire,pursue=spec.pursue}
+		while spirit.Parent and c.alive() do
+			local now=clock()
+			if now>=startAt+spec.duration then break end
+			local pos=root.Position
+			if now>=scanAt or (target and not target.Parent) then
+				target=Targeting.choose(c.source,pos,target,profile)
+				spirit:SetAttribute("SummonTarget",if target then target.Name else "")
+				scanAt=now+spec.scan
+			end
+			if target and target.Parent then goal=target:GetPivot().Position+Vector3.yAxis*3 end
+			local delta=goal-pos
+			local step=spec.speed*(now-last)
+			last=now
+			if delta.Magnitude>.01 then
+				local nextPos=pos+delta.Unit*math.min(step,delta.Magnitude)
+				-- Sample the roof ahead and under the head before descending past a wall.
+				local skip:{Instance}={spirit.Parent,c.source}
+				if target then table.insert(skip,target) end
+				params.FilterDescendantsInstances=skip
+				local flat=delta*Vector3.new(1,0,1)
+				local ahead=if flat.Magnitude>.01 then flat.Unit*math.min(flat.Magnitude,6) else Vector3.zero
+				local above=Vector3.yAxis*48
+				local down=-Vector3.yAxis*52
+				local floor=workspace:Raycast(nextPos+above,down,params)
+				local roof=workspace:Raycast(nextPos+ahead+above,down,params)
+				local y=nextPos.Y
+				if roof then y=math.max(y,math.min(pos.Y+step*2,roof.Position.Y+2.5)) end
+				if floor then y=math.max(y,floor.Position.Y+2.5) end
+				nextPos=Vector3.new(nextPos.X,y,nextPos.Z)
+				root.Position=nextPos
+			end
+			if now>=pulseAt then
+				pulseAt+=spec.interval
+				pulse(root.Position)
+			end
+			task.wait(.05)
+		end
+		spirits[spirit]=nil
+		spirit:Destroy()
 	end)
 end
 
@@ -294,8 +365,8 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			if not tower and visible then
 				if bird and distance<=62.5 and now>=nextBomb then
 					nextBomb=now+20;bombRun(c,pet,part.Position)
-				elseif canReleaseDragon and distance<=37.5 and not pet.used.Dragon then
-					pet.used.Dragon=true;dragon(c,pet,part.Position)
+				elseif canReleaseDragon and distance<=Definitions.SpiritDragon.launch and not pet.used.Dragon then
+					pet.used.Dragon=true;dragon(c,pet,chosen,part.Position)
 				elseif chameleon and distance<=25 and not pet.used.Tongue then
 					pet.used.Tongue=true
 					local travel=math.max(.04,math.ceil(math.max(0,distance*16-40)/50)*.04)
