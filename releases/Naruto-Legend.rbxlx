@@ -52939,8 +52939,29 @@ local function faceTarget(npc: Minion, target: Vector3): CFrame
 	end
 	return frame
 end
+-- Physical reservations are independent of the tower damage/cooldown budget.
+local neighbors: {Minion} = {}
+local positions: {[Model]: {[Minion]: Vector3}} = {}
+local function reserve(npc: Minion, target: Model?, offset: Vector3?)
+	local previous = npc.combatTarget
+	if previous and (previous ~= target or not offset) then
+		local group = positions[previous]
+		if group then
+			group[npc] = nil
+			if not next(group) then positions[previous] = nil end
+		end
+	end
+	npc.combatTarget, npc.combatOffset = target, offset
+	if target and offset then
+		local group = positions[target]
+		if not group then group = {}; positions[target] = group end
+		group[npc] = offset
+	end
+end
+
 local function dead(npc: Minion)
 	if npc.deadAt then return end
+	reserve(npc, nil, nil)
 	active -= 1; npc.deadAt = workspace:GetServerTimeNow(); npc.target = nil
 	npc.model:SetAttribute("MinionDiedAt", npc.deadAt)
 	setMode(npc, "Dead"); npc.model:SetAttribute("CombatDisabled", true)
@@ -52951,6 +52972,7 @@ end
 function AI.Remove(model: Model)
 	local npc = records[model]; if not npc then return end
 	if not npc.deadAt then active -= 1 end
+	reserve(npc, nil, nil)
 	records[model] = nil
 	for _, connection in npc.connections do connection:Disconnect() end
 	Fighters.Remove(model); model:Destroy()
@@ -52980,7 +53002,7 @@ function AI.GetCount(): number return active end
 function AI.Reset()
 	running = false
 	for model in records do AI.Remove(model) end
-	table.clear(grid); table.clear(towerAttacks); active = 0
+	table.clear(grid); table.clear(positions); table.clear(neighbors); table.clear(towerAttacks); active = 0
 end
 function AI.GetAll(): { [Model]: Minion } return records end
 function AI.SetRunning(value: boolean)
@@ -53065,7 +53087,7 @@ end
 local function beginReturn(npc: Minion)
 	local anchor = npc.engageFrom
 	npc.engageFrom=nil; npc.lastSeen=nil; npc.aggroHero=nil
-	npc.combatTarget=nil; npc.combatOffset=nil; npc.passGoal=nil; npc.recoveryGoal=nil
+	reserve(npc, nil, nil); npc.passGoal=nil; npc.recoveryGoal=nil
 	if not anchor then return end
 	local segment,fraction,road=projectRoute(npc.route,npc.root.Position)
 	local startSegment,startFraction=projectRoute(npc.route,anchor)
@@ -53180,24 +53202,44 @@ local function baseGoal(npc: Minion): Vector3?
 	end
 	return coreGoal
 end
-local function crowded(npc: Minion, radius: number?): boolean
-	for _, peer in records do
-		if peer~=npc and not peer.deadAt and math.abs(peer.root.Position.Y-npc.root.Position.Y)<4
-			and flat(peer.root.Position-npc.root.Position).Magnitude<(radius or Config.Separation-.2) then return true end
+-- AI.Update runs synchronously. Reuse the same nearby candidates for both
+-- congestion and steering, including across negative cell boundaries.
+local function collectNeighbors(npc: Minion): boolean
+	table.clear(neighbors)
+	local origin = npc.root.Position
+	local radius, size = Config.AvoidanceRadius, Config.SpatialCellSize
+	local congestion = false
+	for x = math.floor((origin.X-radius)/size), math.floor((origin.X+radius)/size) do
+		for z = math.floor((origin.Z-radius)/size), math.floor((origin.Z+radius)/size) do
+			local bucket = grid[x..":"..z]
+			if not bucket then continue end
+			for _, model in bucket do
+				local peer = records[model]
+				if not peer or peer == npc or peer.deadAt then continue end
+				local delta = peer.root.Position - origin
+				local height = math.abs(delta.Y)
+				if height > 4 or flat(delta).Magnitude >= radius then continue end
+				-- At exactly four studs only steering applies.
+				if height < 4 then congestion = true end
+				table.insert(neighbors, peer)
+			end
+		end
 	end
-	return false
+	return congestion
 end
 local function combatGoal(npc: Minion, target: Model, center: Vector3): Vector3?
 	if npc.combatTarget~=target then
-		npc.combatTarget=target;npc.combatOffset=nil;npc.passUntil=0;npc.passGoal=nil;npc.recoveryUntil=0
+		reserve(npc, target, nil);npc.passUntil=0;npc.passGoal=nil;npc.recoveryUntil=0
 	end
 	local overlap=OverlapParams.new();overlap.FilterType=Enum.RaycastFilterType.Exclude
 	overlap.FilterDescendantsInstances={npc.model.Parent :: Instance};overlap.RespectCanCollide=true
 	overlap.CollisionGroup="SurvivalMinions"
 	local function free(offset: Vector3): boolean
-		for _, other in records do
-			if other~=npc and not other.deadAt and other.combatTarget==target and other.combatOffset
-				and (offset-other.combatOffset).Magnitude<Config.Separation then return false end
+		local group = positions[target]
+		if group then
+			for other, occupied in group do
+				if other ~= npc and (offset - occupied).Magnitude < Config.Separation then return false end
+			end
 		end
 		return #workspace:GetPartBoundsInBox(CFrame.new(center+offset),Vector3.new(Config.BodyDiameter,4,Config.BodyDiameter),overlap)==0
 	end
@@ -53217,17 +53259,15 @@ local function combatGoal(npc: Minion, target: Model, center: Vector3): Vector3?
 				if distance<score then best=offset;score=distance end
 			end
 		end
-		if best then npc.combatOffset=best;return center+best end
+		if best then reserve(npc, target, best);return center+best end
 	end
-	npc.combatOffset=nil;return nil
+	reserve(npc, target, nil);return nil
 end
 local function steer(npc: Minion, goal: Vector3): Vector3
 	local delta=flat(goal-npc.root.Position);if delta.Magnitude<.2 then return goal end
 	local forward=delta.Unit;local force=Vector3.zero
-	for _, peer in records do
-		if peer==npc or peer.deadAt or math.abs(peer.root.Position.Y-npc.root.Position.Y)>4 then continue end
+	for _, peer in neighbors do
 		local away=flat(npc.root.Position-peer.root.Position);local distance=away.Magnitude
-		if distance>=Config.AvoidanceRadius then continue end
 		if distance<.01 then away=Vector3.new(if npc.serial<peer.serial then -1 else 1,0,0);distance=.01 end
 		if distance<Config.Separation then force+=away.Unit*((Config.Separation-distance)/Config.Separation)*2 end
 		local ahead=-away:Dot(forward)
@@ -53262,7 +53302,7 @@ local function move(npc: Minion, goal: Vector3, now: number)
 	if displacement.Magnitude >= Config.ProgressDistance then
 		npc.lastPosition = npc.root.Position; npc.progressAt = now
 	end
-	local congestion=crowded(npc,Config.AvoidanceRadius)
+	local congestion = collectNeighbors(npc)
 	-- A stationary ally must not suppress recovery forever. Use a short, stable
 	-- passing maneuver while retaining collisions and the lane objective.
 	if congestion and now-npc.progressAt>=1.2 and now>=npc.passUntil then
@@ -53353,12 +53393,12 @@ function AI.Update(now: number)
 			if target:GetAttribute("EntityKind")=="Tower" and target:GetAttribute("Lane")==npc.lane and flat(position-npc.root.Position).Magnitude>30 then
 				local routeGoal=laneGoal(npc,position)
 				if routeGoal then
-					npc.combatTarget=nil;npc.combatOffset=nil
+					reserve(npc, nil, nil)
 					move(npc,routeGoal,now);continue
 				end
 			end
 			if (position - npc.root.Position).Magnitude <= npc.stats.AttackRange and visible(npc, target, position) then
-				npc.combatTarget=target; npc.combatOffset=flat(npc.root.Position-position)
+				reserve(npc, target, flat(npc.root.Position-position))
 				npc.passGoal=nil; npc.recoveryGoal=nil
 				setMode(npc, "Attacking")
 				local facing = faceTarget(npc, position)
@@ -53406,7 +53446,7 @@ function AI.Update(now: number)
 				npc.passUntil=0;npc.recoveryUntil=0;continue
 			end
 		else
-			npc.combatTarget=nil;npc.combatOffset=nil
+			reserve(npc, nil, nil)
 			goal = laneGoal(npc,nil) or baseGoal(npc)
 		end
 		if goal then move(npc, goal, now)
