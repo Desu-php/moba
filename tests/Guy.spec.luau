@@ -88,3 +88,36 @@ for i=1,25 do
  assert((hit.RightShoulder[1]>hit.LeftShoulder[1])==(i%2==0))
 end
 print("PASS Guy: airborne arcs, alternating barrage and Sekizo, contact frames, stun and recovery")
+
+local clip=require("../src/client/Controllers/GuyUraClip")
+local ura=Motion.ura
+local joints=0
+for _,keys in clip do
+ joints+=1
+ assert(#keys==7)
+ for _,q in keys do
+  local length=0
+  for _,x in q do length+=x*x end
+  assert(math.abs(length-1)<.0001)
+ end
+end
+assert(joints==15)
+local prior=0
+local blinks=0
+for i=0,2200 do
+ local t=i/1000
+ local stage,push,gap=ura.stage(t)
+ if stage~=prior then
+  assert((i==750 or i==1500) and stage==prior+1)
+  assert(push==0 and gap>3.8)
+  prior=stage
+  blinks+=1
+ end
+ local a,b,mix=ura.keys(t)
+ assert(a>=1 and b<=7 and mix>=0 and mix<=1)
+ if t<1.7 then assert(a<=2 and b<=2) else assert(a>=3 and b>=3) end
+end
+assert(blinks==2 and #ura.contacts==15)
+assert(ura.height(1.85,true)>ura.height(1.85,false))
+assert(ura.height(2.2,true)==0 and ura.height(2.2,false)==0)
+print("PASS Ura Renge: 15 joints, 2 reversals, 15 contacts, somersault and separate landings")

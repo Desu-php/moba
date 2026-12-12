@@ -6688,6 +6688,7 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.CameraConfig)
 local Rules = require(Shared.Combat.CombatCameraRules)
+local Ura = require(script.Parent.GuyMotion).ura
 local Kurama = require(Shared.Config.KuramaAvatarConfig)
 
 local Controller = {}
@@ -6824,11 +6825,15 @@ function Controller.Start()
 		local fox = model:GetAttribute("HeroVisualForm") == "Kurama"
   local susanoo=((model:GetAttribute("SusanooForm") or 0) :: number)&gt;=3
 		local desiredPivot = root.Position + Vector3.new(0, if fox then Kurama.CameraHeight elseif susanoo then 8 else setting("Height", Config.Height, 0.5, 6), 0)
+		local center, zoom, orbit = Ura.camera(model,workspace:GetServerTimeNow(),yaw)
+		if orbit~=0 then rotation=CFrame.Angles(0,orbit,0)*rotation end
+		if center then desiredPivot=desiredPivot:Lerp(center,zoom) end
 		local oldPivot = pivot
 		pivot = if not oldPivot or (oldPivot - desiredPivot).Magnitude &gt; Config.TeleportDistance then desiredPivot
 			else oldPivot:Lerp(desiredPivot, Rules.alpha(setting("Smoothing", Config.Smoothing, 0, 60), dt))
 		local focus = (pivot :: Vector3) + CFrame.Angles(0, yaw, 0):VectorToWorldSpace(humanoid.CameraOffset)
-		local desiredOffset = -rotation.LookVector * (if fox then Kurama.CameraDistance elseif susanoo then 23 else setting("Distance", Config.Distance, 4, 24))
+		local baseDistance = if fox then Kurama.CameraDistance elseif susanoo then 23 else setting("Distance", Config.Distance, 4, 24)
+		local desiredOffset = -rotation.LookVector * (baseDistance+math.max(0,16-baseDistance)*zoom)
 			+ rotation.RightVector * setting("Shoulder", if fox or susanoo then Config.LargeFormShoulder else Config.Shoulder, -3, 3)
 		local params = RaycastParams.new(); params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = exclusions(model); params.RespectCanCollide = true
@@ -7647,7 +7652,92 @@ end
 local function hands(m,c,seconds)
 	for _,side in {"LeftHand","RightHand"} do trail(m:FindFirstChild(side),c,.85,seconds,.14) end
 end
+-- blackblink + ThunderClapCaster on the two reversals, FlakTarget at fist contacts.
+local function uraVolley(msg,at)
+	local ura=Motion.ura
+	local m=msg.character
+	local scale=msg.duration/ura.duration
+	local ink=Color3.fromHex("17213C")
+	local function center()
+		if not msg.target or not msg.target.Parent then return nil end
+		return ura.center(m,workspace:GetServerTimeNow())
+	end
+	for _,t in ura.contacts do
+		at(t*scale,function()
+			local pos=center()
+			if not pos then return end
+			local f=cf(pos+v(0,.32,0))
+			flash(f,v(.86,.86,.86),f,v(1.43,1.43,1.43),white,.095)
+			for i=1,4 do
+				local ray=f*rot(0,t*4+i*math.pi/2,0)*rot(math.sin(i+t*7),0,0)
+				flash(ray,v(.17,.17,.44),ray*cf(0,0,-2.15),v(.025,.025,1.42),gold,.115)
+			end
+		end)
+	end
+	for i=1,2 do
+		local blink=i*ura.cycle
+		at((blink-.045)*scale,function()
+			if not center() then return end
+			-- Leave a short, dark silhouette without cloning the avatar, joints or scripts.
+			for _,name in {"Head","UpperTorso","RightLowerArm","LeftLowerArm","RightUpperLeg","LeftUpperLeg"} do
+				local limb=m:FindFirstChild(name)
+				if not limb then continue end
+				local ghost=part(limb.CFrame,limb.Size*1.12,ink)
+				ghost.Material=Enum.Material.SmoothPlastic
+				ghost.Transparency=.27
+				fade(ghost,.19,{CFrame=limb.CFrame+v(0,.55,0),Size=limb.Size*v(.16,1.9,.16),Transparency=1})
+			end
+		end)
+		at(blink*scale,function()
+			local pos=center()
+			if not pos then return end
+			ring(cf(pos)*rot(.35*i,0,-.39*i),.55,4,.53,white,.19)
+			burst(pos,Color3.fromHex("BDEAFF"),3.6,7)
+		end)
+	end
+	at(2.105*scale,function()
+		local pos=center()
+		if pos then burst(pos,white,2.9,6) end
+	end)
+	at(1.68*scale,function()
+		if center() then trail(m:FindFirstChild("LeftFoot"),gold,.86,.39,.17) end
+	end)
+end
+
+local function uraImpact(msg)
+	-- DustWavefx and the central EarthSmash surrounded by five at 72-degree intervals.
+	local pos=msg.point
+	local params=RaycastParams.new()
+	params.FilterDescendantsInstances={msg.character,msg.target}
+	params.RespectCanCollide=true
+	local hit=workspace:Raycast(pos,-Vector3.yAxis*10,params)
+	local ground=if hit then hit.Position else pos-v(0,2.6,0)
+	local color=if hit and hit.Instance:IsA("BasePart") then hit.Instance.Color else Color3.fromHex("947052")
+	ring(cf(ground+v(0,.23,0)),.65,18.75,1.13,white,.45)
+	smoke(ground,color,5.5)
+	burst(ground+v(0,.4,0),gold,6,9)
+	for i=1,5 do
+		local frame=cf(ground)*rot(0,i*math.pi*2/5,0)*cf(0,.18,-3.125)
+		smoke(frame.Position,color,2.2)
+		for j=1,2 do
+			local chunk=part(frame*rot(.2*i,.6*j,0),v(.68,.44,.57)*j,color)
+			chunk:FindFirstChildOfClass("SpecialMesh"):Destroy()
+			chunk.Material=Enum.Material.Slate
+			local high=frame*cf(.6*j,1.25+j*.73,-.68*j)*rot(.6*i,1.7,j)
+			local up=Tween:Create(chunk,TweenInfo.new(.15,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{CFrame=high})
+			up.Completed:Once(function()
+				if not chunk.Parent then return end
+				local down=TweenInfo.new(.32,Enum.EasingStyle.Quad,Enum.EasingDirection.In)
+				Tween:Create(chunk,down,{CFrame=frame*cf(j,-.5,-2*j)*rot(i,2.4,j),Transparency=1}):Play()
+			end)
+			up:Play()
+			Debris:AddItem(chunk,.55)
+		end
+	end
+end
+
 local function impact(msg,c)
+	if msg.cast=="GuyUra" then uraImpact(msg);return end
 	local p=msg.point
 	local big=msg.cast=="GuyTiger" or msg.cast=="GuyNight"
 	local radius=if big then 31.25 elseif msg.cast=="GuySenpu" then 12.5 elseif msg.cast=="GuySekizo" then 10 else 8
@@ -7681,7 +7771,7 @@ function Effects.play(msg)
 	if id=="Impact" then impact(msg,c); return end
 	if id=="Dragon" then Beasts.launch(msg); return end
 	if (id=="Launch" or id=="GuyAsa") and msg.target then
-		Motion.link(m,msg.target,msg.cast,msg.at,msg.at+msg.duration,b.Y)
+		Motion.link(m,msg.target,msg.cast,msg.at,msg.at+msg.duration,b.Y,b-a)
 	end
 	if id=="GuyTiger" then
 		hands(m,c,.52)
@@ -7761,17 +7851,16 @@ function Effects.play(msg)
 	elseif id=="GuyOmote" or id=="GuyUra" then
 		trail(m:FindFirstChild("RightFoot"),white,.84,.49,.16)
 	elseif id=="Launch" then
-		local ura=msg.cast=="GuyUra"
-		hands(m,if ura then gold else white,msg.duration)
+		if msg.cast=="GuyUra" then uraVolley(msg,at);return end
+		hands(m,white,msg.duration)
 		burst(b,c,4,6)
 		for i=1,5 do
-			local u=if ura then .3+.1*i else .44+.08*i
+			local u=.44+.08*i
 			at(msg.duration*u,function()
 				local target=msg.target
 				if not target or not target.Parent then return end
 				local pos=target:GetPivot().Position+v(0,Motion.arc(msg.cast,u),0)
-				if ura then burst(pos,gold,3.6,5)
-				else ring(cf(pos)*rot(.31*i,0,.45),2.6,1.16,.42,white,.26) end
+				ring(cf(pos)*rot(.31*i,0,.45),2.6,1.16,.42,white,.26)
 			end)
 		end
 	end
@@ -7854,10 +7943,20 @@ local function pulse(t:number,a:number,b:number,c:number):number
 end
 
 -- Both participants sample one arc. The server sends the actual contact time after the dash.
-type Pair = {caster:Model,target:Model,id:string,start:number,finish:number,floor:number}
+type Pair = {caster:Model,target:Model,id:string,start:number,finish:number,floor:number,axes:{Vector3},orbit:number?}
 local pairsByModel:{[Model]:Pair} = {}
-function Motion.link(caster:Model,target:Model,id:string,start:number,finish:number,floor:number)
-	local pair = {caster=caster,target=target,id=id,start=start,finish=finish,floor=floor}
+function Motion.link(caster:Model,target:Model,id:string,start:number,finish:number,floor:number,heading:Vector3?)
+	local axes:{Vector3}={}
+	if id=="GuyUra" then
+		local delta=(heading or (target:GetPivot().Position-caster:GetPivot().Position))*Vector3.new(1,0,1)
+		axes[1]=if delta.Magnitude>.01 then delta.Unit else Vector3.new(0,0,-1)
+		-- One deterministic angle per blink on every observing client, within WC3's +/-45 degrees.
+		local rng=Random.new(math.floor(start*1000)%2147483647)
+		for i=2,3 do
+			axes[i]=CFrame.Angles(0,pi+rng:NextNumber(-pi/4,pi/4),0):VectorToWorldSpace(axes[i-1])
+		end
+	end
+	local pair:Pair = {caster=caster,target=target,id=id,start=start,finish=finish,floor=floor,axes=axes}
 	pairsByModel[caster], pairsByModel[target] = pair,pair
 	task.delay(math.max(0,finish-workspace:GetServerTimeNow())+.1,function()
 		for _,actor in {caster,target} do
@@ -7867,22 +7966,165 @@ function Motion.link(caster:Model,target:Model,id:string,start:number,finish:num
 end
 local function active(model:Model,now:number):Pair?
 	local pair=pairsByModel[model]
-	if not pair or now<pair.start or now>=pair.finish then return nil end
+	if not pair or now<pair.start or now>=pair.finish or pairsByModel[pair.caster]~=pair
+		or pairsByModel[pair.target]~=pair then return nil end
 	local m,v=pair.caster,pair.target
 	if not m.Parent or not v.Parent or m:GetAttribute("GuyCast")~=pair.id
 		or m:GetAttribute("CombatState")=="Stunned" or m:GetAttribute("SoulHeld")
 		or (v:GetPivot().Position-m:GetPivot().Position).Magnitude>10 then return nil end
 	return pair
 end
+-- Trig_Ura_Renge_Move ticks every .03s and resets the animation after 25 ticks.
+-- Map this clock onto the existing server lock, including the finishing descent.
+local Ura = {duration=2.2, cycle=.75, shout=1.65}
+Motion.ura=Ura
+local punchTimes={0,.156,.303,.444,.594,.737,.873,.999}
+local flipTimes={0,.222,.395,.531,.645}
+function Ura.keys(t:number):(number,number,number)
+	if t>=1.7 then
+		local time=math.min(.2,t-1.7)*1.5+math.max(0,t-1.9)
+		for i=2,#flipTimes do
+			if time<=flipTimes[i] then
+				return i+1,i+2,(time-flipTimes[i-1])/(flipTimes[i]-flipTimes[i-1])
+			end
+		end
+		return 7,7,0
+	end
+	local time=t%Ura.cycle*1.2
+	for i=2,#punchTimes do
+		if time<=punchTimes[i] then
+			return 1+i%2,2-i%2,(time-punchTimes[i-1])/(punchTimes[i]-punchTimes[i-1])
+		end
+	end
+	return 2,2,0
+end
+-- Chest flashes follow the MDX contacts instead of firing an unrelated particle loop.
+local contacts:{number}={}
+for cycle=0,2 do
+	for _,key in punchTimes do
+		local t=cycle*Ura.cycle+key/1.2
+		if key/1.2<Ura.cycle and t>=.12 and t<Ura.shout then table.insert(contacts,t) end
+	end
+end
+Ura.contacts=table.freeze(contacts)
+
+function Ura.height(t:number,attacker:boolean):number
+	-- WC3 drops the victim by 35 per tick, then Guy by 30 starting .05s later.
+	local fall=if attacker then 1.7 else 1.65
+	local speed=if attacker then 30 else 35
+	local descent=math.clamp((t-fall)/(.03*280/speed),0,1)
+	local lift=7.2*ease(t,0,.19)*(1-descent*descent)
+	if attacker then lift+=1.16*pulse(t,1.7,1.87,2.11) end
+	return lift
+end
+
+function Ura.stage(t:number):(number,number,number)
+	local phase=math.min(2,math.floor(t/Ura.cycle))
+	local tick=t-phase*Ura.cycle
+	-- Five ticks of anticipation after each blink. Then push by 20 per tick.
+	local push=math.clamp((tick-.12)/.6,0,1)
+	local gap=2.55+(if phase==0 then 0 else 1.35*(1-ease(tick,.06,.15)))
+	gap-=.58*pulse(t,1.88,2.105,2.21)
+	return phase,push,gap
+end
+
+local function path(pair:Pair,t:number):(Vector3,Vector3,number)
+	local phase,push,gap=Ura.stage(t)
+	local dir=pair.axes[phase+1]
+	local drift=dir*push
+	for i=1,phase do drift+=pair.axes[i] end
+	local offset=drift*4.3*(1-ease(t,1.55,2.07))
+	return offset,dir,gap
+end
+
+local cache:{[string]:{CFrame}}={}
+local function frames():{[string]:{CFrame}}
+	if not cache.Root then
+		local source:{[string]:{{number}}}=require(script.Parent.GuyUraClip) :: any
+		for name,keys in source do
+			local list:{CFrame}={}
+			for _,q in keys do table.insert(list,CFrame.new(0,0,0,q[1],q[2],q[3],q[4])) end
+			cache[name]=list
+		end
+	end
+	return cache
+end
+local function uraPose(p:Pose,pair:Pair,t:number)
+	local offset,dir,gap=path(pair,t)
+	local root=pair.caster:GetPivot()
+	local delta=pair.target:GetPivot().Position-root.Position
+	local shift=Vector3.new(delta.X,0,delta.Z)+offset-dir*gap
+	local envelope=ease(t,0,.12)*(1-ease(t,2.10,2.2))
+	local displacement=root:VectorToObjectSpace(shift)*envelope
+	local turn=root.Rotation:ToObjectSpace(CFrame.lookAt(Vector3.zero,dir))
+	local a,b,mix=Ura.keys(t)
+	for joint,keys in frames() do
+		local rotation=keys[a]:Lerp(keys[b],mix)
+		if t>1.61 and t<1.7 then rotation=rotation:Lerp(keys[3],ease(t,1.61,1.7)) end
+		if joint=="Root" then rotation=CFrame.identity:Lerp(turn,envelope)*rotation end
+		local x,y,z=rotation:ToEulerAnglesXYZ()
+		p[joint]={x,y,z}
+	end
+	p.Root[4]=Ura.height(t,true)+.32*pulse(t,1.98,2.11,2.16)-.55*ease(t,2.12,2.2)
+	p.Root[5]=displacement.X
+	p.Root[6]=displacement.Z
+end
+
+function Ura.center(model:Model,now:number):(Vector3?,number)
+	local pair=active(model,now)
+	if not pair or pair.id~="GuyUra" then return nil,0 end
+	local t=Ura.duration*(now-pair.start)/(pair.finish-pair.start)
+	local offset=path(pair,t)
+	local height=Ura.height(t,false)
+	local pos=pair.target:GetPivot().Position
+	return Vector3.new(pos.X,pair.floor+height,pos.Z)+offset,t
+end
+function Ura.camera(model:Model,now:number,yaw:number):(Vector3?,number,number)
+	local pair=active(model,now)
+	if not pair or pair.id~="GuyUra" then return nil,0,0 end
+	if not pair.orbit then
+		-- Choose the less obstructed side once. Keep manual mouse yaw independent of this offset.
+		local best=-math.huge
+		for _,angle in {0,math.rad(52),math.rad(-52)} do
+			local look=CFrame.Angles(0,yaw+angle,0).LookVector
+			local score=-.1*math.abs(angle)
+			for _,axis in pair.axes do score+=1-math.abs(look:Dot(axis)) end
+			if score>best then best=score;pair.orbit=angle end
+		end
+	end
+	local t=Ura.duration*(now-pair.start)/(pair.finish-pair.start)
+	local offset=path(pair,t)
+	local weight=ease(t,0,.23)*(1-ease(t,1.84,2.2))
+	local base=pair.target:GetPivot().Position
+	-- Follow the pair, never the rapidly changing heading of the attacker.
+	return Vector3.new(base.X,pair.floor+Ura.height(t,false)*.84+1,base.Z)+offset*.67,weight,(pair.orbit or 0)*ease(t,0,.44)*(1-ease(t,1.82,2.2))
+end
+
+
 function Motion.arc(id:string,u:number):number
 	if id=="GuyAsa" then return 3.7*(ease(u,0,.16)-ease(u,.83,1)) end
-	local top=if id=="GuyOmote" then 6.1 else 5.2
+	if id=="GuyUra" then return Ura.height(u*Ura.duration,true) end
+	local top=6.1
 	return top*(ease(u,0,.32)-ease(u,.73,1))
 end
 function Motion.victim(model:Model,now:number):CFrame?
 	local pair=active(model,now)
 	if not pair or pair.target~=model then return nil end
 	local u=(now-pair.start)/(pair.finish-pair.start)
+	if pair.id=="GuyUra" then
+		local t=u*Ura.duration
+		local offset,dir=path(pair,t)
+		local root=model:GetPivot()
+		local rise=math.max(0,Ura.height(t,false)-math.max(0,root.Position.Y-pair.floor))
+		local _,_,mix=Ura.keys(t)
+		local hit=math.abs(2*mix-1)*(1-ease(t,1.61,1.7))
+		local recoil=dir*(.22*hit)
+		local yaw=root:VectorToObjectSpace(dir)
+		local lean=.17+.24*hit+.92*ease(t,1.66,1.93)
+		local weight=ease(t,0,.16)*(1-ease(t,2.02,2.2))
+		local delta=root:VectorToObjectSpace(offset+recoil*weight+Vector3.yAxis*rise)
+		return CFrame.new(delta)*CFrame.Angles(yaw.Z*lean*weight,0,-yaw.X*lean*weight)
+	end
 	local lift=Motion.arc(pair.id,u)
 	-- Subtract the real launch impulse. Never move the root part, camera or hurtbox.
 	local dy=math.max(0,lift-math.max(0,model:GetPivot().Position.Y-pair.floor))
@@ -7912,27 +8154,20 @@ local function stance(p:Pose,bend:number)
 	p.LeftHip=r(22+50*bend,10,-15); p.LeftKnee=r(-31-58*bend)
 	p.RightAnkle=r(12+20*bend); p.LeftAnkle=r(9+9*bend)
 end
-local function lotus(p:Pose,id:string,u:number)
-	local ura=id=="GuyUra"
+local function omote(p:Pose,u:number)
 	local launch=pulse(u,0,.11,.32)
 	local fall=ease(u,.7,.92)
 	local hold=ease(u,.18,.39)
-	local volley=sin((u-.26)*pi*10)
-	local lift=Motion.arc(id,u)
-	local side=if ura then 1.65*volley*hold*(1-fall) else 0
-	p.Root={math.rad(if ura then -12-46*fall else -166*ease(u,.42,.78)-194*ease(u,.83,1)),
-		math.rad(if ura then 29*side else 360*ease(u,.48,.97)),0,lift,side,-hold*(1-ease(u,.85,1))*(if ura then .55 else 1.65)}
-	fists(p,if ura then volley*(1-fall) else 0)
+	p.Root={math.rad(-166*ease(u,.42,.78)-194*ease(u,.83,1)),math.rad(360*ease(u,.48,.97)),
+		0,Motion.arc("GuyOmote",u),0,-hold*(1-ease(u,.85,1))*1.65}
+	fists(p,0)
 	p.RightHip=r(52+94*launch-41*fall,0,8); p.RightKnee=r(-66+62*launch)
 	p.LeftHip=r(32+37*hold,0,-12); p.LeftKnee=r(-85+49*fall)
-	if not ura or fall>0 then
-		local reach=if ura then fall else hold
-		p.Waist=r(-17-15*reach); p.Neck=r(18)
-		for _,s in {-1,1} do
-			local limb=if s==1 then "Right" else "Left"
-			p[limb.."Shoulder"]=r(27+reach*(if ura then 105 else 51),s*13,s*(50-68*reach))
-			p[limb.."Elbow"]=r(36+reach*(if ura then -30 else 41))
-		end
+	p.Waist=r(-17-15*hold); p.Neck=r(18)
+	for _,s in {-1,1} do
+		local limb=if s==1 then "Right" else "Left"
+		p[limb.."Shoulder"]=r(27+hold*51,s*13,s*(50-68*hold))
+		p[limb.."Elbow"]=r(36+hold*41)
 	end
 end
 
@@ -7993,7 +8228,8 @@ function Motion.pose(model:Model,now:number,p:Pose,key:string):boolean
 		p.RightWrist=r(-65*drop); p.LeftShoulder=r(55-115*drop,0,-47)
 	elseif id=="GuyOmote" or id=="GuyUra" then
 		if pair and pair.caster==model then
-			lotus(p,id,(now-pair.start)/(pair.finish-pair.start))
+			local u=(now-pair.start)/(pair.finish-pair.start)
+			if id=="GuyUra" then uraPose(p,pair,u*Ura.duration) else omote(p,u) end
 		else
 			local land=1-ease(finish-now,.19,.39)
 			stance(p,.52+land*.35)
@@ -8185,6 +8421,147 @@ function Beasts.launch(msg)
 	end)
 end
 return Beasts
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX6EAE108067271CC9FC08312C2D6D4BF1"><Properties><string name="Name">GuyUraClip</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Generated by scripts/retarget-guy-ura.py from U005, sequences 10 and 33.
+-- Per joint: two alternating punch keys, then five somersault keys (x,y,z,w).
+return {
+	Root={
+		{0,0.017452,0,0.999848},
+		{0,0.017452,0,0.999848},
+		{-0.043295,0.121753,-0.005316,0.991601},
+		{-0.766043,0,0,0.642789},
+		{-0.909244,0,0,-0.416264},
+		{0.199368,0,0,0.979925},
+		{-0.10513,0.000288,-0.000105,0.994458},
+	},
+	Waist={
+		{-0.049179,-0.341552,-0.0179,0.938405},
+		{-0.04963,0.316869,0.016605,0.947024},
+		{-0.209473,0.192744,-0.011414,0.958562},
+		{-0.515038,0,0,0.857167},
+		{-0.515038,0,0,0.857167},
+		{-0.515038,0,0,0.857167},
+		{-0.514328,0.000438,-8.2e-05,0.857593},
+	},
+	Neck={
+		{0,0.232166,0.024401,0.97237},
+		{0,-0.249008,-0.02617,0.968148},
+		{0.114301,-0.2384,0.01009,0.964364},
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0.000288,-0.0006,2.5e-05,1.0},
+	},
+	LeftShoulder={
+		{0.420292,-0.203704,-0.558727,0.685334},
+		{-0.086557,0.374692,-0.638655,0.666508},
+		{0.083391,-0.346199,-0.241039,0.902825},
+		{0.472156,0.208397,-0.065707,0.854003},
+		{-0.091404,0.135094,-0.171745,0.971544},
+		{-0.496197,0.049155,-0.21291,0.840263},
+		{-0.494956,0.048114,-0.21313,0.840999},
+	},
+	LeftElbow={
+		{0.030706,0.004942,-0.099794,0.994522},
+		{0.882475,0.000376,0.226153,0.412422},
+		{-0.369561,-0.56324,-0.527132,-0.517993},
+		{0.857394,0.110687,0.281779,0.416203},
+		{0.756886,0.084044,0.284661,0.582262},
+		{0.664343,0.062369,0.27981,0.690265},
+		{0.663933,0.063748,0.280633,0.690199},
+	},
+	LeftWrist={
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0.045119,-0.020641,0.157413,0.986286},
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0.000113,-5.2e-05,0.000393,1.0},
+	},
+	LeftHip={
+		{0.105374,0.205144,-0.258237,0.93815},
+		{0.105374,0.205144,-0.258237,0.93815},
+		{0.488653,0.318023,-0.29637,0.756468},
+		{0.700911,0,0,0.713248},
+		{0.700911,0,0,0.713248},
+		{0.700911,0,0,0.713248},
+		{0.700575,0.000824,-0.000768,0.713578},
+	},
+	LeftKnee={
+		{-0.488872,-0.01121,0.007242,0.872254},
+		{-0.488872,-0.01121,0.007242,0.872254},
+		{-0.749849,-0.129691,0.119182,0.637733},
+		{-0.936672,0,1e-06,0.350207},
+		{-0.478027,0,1e-06,0.878345},
+		{0.026177,0,1e-06,0.999657},
+		{0.023985,-0.000371,0.000342,0.999712},
+	},
+	LeftAnkle={
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0.290003,-0.047757,0.031205,0.955324},
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0.000732,-0.000121,7.9e-05,1.0},
+	},
+	RightShoulder={
+		{-0.062984,-0.245655,0.588869,0.767411},
+		{0.362246,0.323723,0.533203,0.692586},
+		{0.192213,0.180514,0.614733,0.743352},
+		{0.45832,-0.214401,0.08475,0.858366},
+		{-0.100422,-0.130278,0.190206,0.967866},
+		{-0.499711,-0.03778,0.227427,0.834948},
+		{-0.498242,-0.037201,0.228737,0.835494},
+	},
+	RightElbow={
+		{0.695935,-0.521375,-0.244116,0.429244},
+		{0.045374,-0.226692,0.113936,0.966215},
+		{0.785832,-0.145119,0.419492,0.430623},
+		{0.795045,-0.156788,-0.439299,0.387734},
+		{0.654461,-0.159044,-0.429788,0.601389},
+		{0.523334,-0.154051,-0.404777,0.733856},
+		{0.524735,-0.154213,-0.402874,0.733869},
+	},
+	RightWrist={
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{-0.100606,-0.128084,0.355963,0.920197},
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{-0.000257,-0.000327,0.00091,1.0},
+	},
+	RightHip={
+		{0.364813,-0.035128,-0.089177,0.926134},
+		{0.364813,-0.035128,-0.089177,0.926134},
+		{0.556821,0.163983,0.233813,0.779994},
+		{0.694661,-1e-06,0,0.719338},
+		{0.290649,-1e-06,0,0.95683},
+		{-0.052333,-1e-06,0,0.99863},
+		{-0.050713,0.000445,0.000636,0.998713},
+	},
+	RightKnee={
+		{-0.430512,0,1e-06,0.902585},
+		{-0.430512,0,1e-06,0.902585},
+		{-0.724481,-0.102834,-0.100059,0.674196},
+		{-0.920504,1e-06,1e-06,0.390733},
+		{-0.920504,1e-06,1e-06,0.390733},
+		{-0.920504,1e-06,1e-06,0.390733},
+		{-0.920168,-0.000261,-0.000254,0.391524},
+	},
+	RightAnkle={
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0.243141,0.029443,-0.144432,0.958726},
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0,0,0,1.0},
+		{0.000613,7.4e-05,-0.000364,1.0},
+	},
+}
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="333">
 						<Properties>
@@ -124917,7 +125294,7 @@ function Guy.TryCast(player,id,now,target)
  elseif id=="GuySekizo" then
   steps+=1;m:SetAttribute("GuySteps",steps)
  end
- if id~="GuyJump" then voice(m,if id=="GuyGate" then "GuyGate"..gate elseif id=="GuySekizo" then "GuyStep"..steps else id) end
+ if id~="GuyJump" and id~="GuyUra" then voice(m,if id=="GuyGate" then "GuyGate"..gate elseif id=="GuySekizo" then "GuyStep"..steps else id) end
  effect(m,id,point,gate,enemy,if id=="GuyAsa" then 1.65 else nil)
  local power,recoil=D.damage(id,Stats.Get(player).Strength,rank,steps)
  local hp=f.humanoid
@@ -124994,13 +125371,23 @@ function Guy.TryCast(player,id,now,target)
    if not allowed() or (enemy.HumanoidRootPart.Position-f.root.Position).Magnitude>7 then return end
    local victim=Fighters.GetOrCreate(enemy)
    if not victim then return end
+   -- GetOrCreate may perform the initial Life.Register. No yield since allowed().
+   -- Bind the remaining combo to that life, never to a later respawn.
+   enemyLife=enemy:GetAttribute("LifeId")
    Fighters.StunSpell(victim,spell.duration-.15)
-   effect(m,"Launch",victim.root.Position,gate,enemy,spell.duration-.4)
+   local flight=spell.duration-.4
+   effect(m,"Launch",victim.root.Position,gate,enemy,flight)
+   if id=="GuyUra" then
+    -- Trig_Ura_Renge_Actions plays urg.mp3 just before switching from clip 10 to 33.
+    task.delay(flight*(1.65/2.2),function()
+     if allowed() and m:GetAttribute("GuyCastAt")==now then voice(m,id) end
+    end)
+   end
    Knockback.Apply(f.root,victim.root,f.profile,0,42)
-   task.wait(spell.duration-.4)
+   task.wait(flight)
    if not allowed() or (victim.root.Position-f.root.Position).Magnitude>10 then return end
    Field.hit(m,enemy,power,.25,true,true)
-   effect(m,"Impact",victim.root.Position,gate)
+   effect(m,"Impact",victim.root.Position,gate,enemy)
    if id=="GuyUra" then slow(enemy,.6,6);slow(m,.6,6) end
    costHP(hp,recoil)
   end)

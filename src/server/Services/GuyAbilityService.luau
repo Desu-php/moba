@@ -198,7 +198,7 @@ function Guy.TryCast(player,id,now,target)
  elseif id=="GuySekizo" then
   steps+=1;m:SetAttribute("GuySteps",steps)
  end
- if id~="GuyJump" then voice(m,if id=="GuyGate" then "GuyGate"..gate elseif id=="GuySekizo" then "GuyStep"..steps else id) end
+ if id~="GuyJump" and id~="GuyUra" then voice(m,if id=="GuyGate" then "GuyGate"..gate elseif id=="GuySekizo" then "GuyStep"..steps else id) end
  effect(m,id,point,gate,enemy,if id=="GuyAsa" then 1.65 else nil)
  local power,recoil=D.damage(id,Stats.Get(player).Strength,rank,steps)
  local hp=f.humanoid
@@ -275,13 +275,23 @@ function Guy.TryCast(player,id,now,target)
    if not allowed() or (enemy.HumanoidRootPart.Position-f.root.Position).Magnitude>7 then return end
    local victim=Fighters.GetOrCreate(enemy)
    if not victim then return end
+   -- GetOrCreate may perform the initial Life.Register. No yield since allowed().
+   -- Bind the remaining combo to that life, never to a later respawn.
+   enemyLife=enemy:GetAttribute("LifeId")
    Fighters.StunSpell(victim,spell.duration-.15)
-   effect(m,"Launch",victim.root.Position,gate,enemy,spell.duration-.4)
+   local flight=spell.duration-.4
+   effect(m,"Launch",victim.root.Position,gate,enemy,flight)
+   if id=="GuyUra" then
+    -- Trig_Ura_Renge_Actions plays urg.mp3 just before switching from clip 10 to 33.
+    task.delay(flight*(1.65/2.2),function()
+     if allowed() and m:GetAttribute("GuyCastAt")==now then voice(m,id) end
+    end)
+   end
    Knockback.Apply(f.root,victim.root,f.profile,0,42)
-   task.wait(spell.duration-.4)
+   task.wait(flight)
    if not allowed() or (victim.root.Position-f.root.Position).Magnitude>10 then return end
    Field.hit(m,enemy,power,.25,true,true)
-   effect(m,"Impact",victim.root.Position,gate)
+   effect(m,"Impact",victim.root.Position,gate,enemy)
    if id=="GuyUra" then slow(enemy,.6,6);slow(m,.6,6) end
    costHP(hp,recoil)
   end)

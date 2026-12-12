@@ -89,7 +89,92 @@ end
 local function hands(m,c,seconds)
 	for _,side in {"LeftHand","RightHand"} do trail(m:FindFirstChild(side),c,.85,seconds,.14) end
 end
+-- blackblink + ThunderClapCaster on the two reversals, FlakTarget at fist contacts.
+local function uraVolley(msg,at)
+	local ura=Motion.ura
+	local m=msg.character
+	local scale=msg.duration/ura.duration
+	local ink=Color3.fromHex("17213C")
+	local function center()
+		if not msg.target or not msg.target.Parent then return nil end
+		return ura.center(m,workspace:GetServerTimeNow())
+	end
+	for _,t in ura.contacts do
+		at(t*scale,function()
+			local pos=center()
+			if not pos then return end
+			local f=cf(pos+v(0,.32,0))
+			flash(f,v(.86,.86,.86),f,v(1.43,1.43,1.43),white,.095)
+			for i=1,4 do
+				local ray=f*rot(0,t*4+i*math.pi/2,0)*rot(math.sin(i+t*7),0,0)
+				flash(ray,v(.17,.17,.44),ray*cf(0,0,-2.15),v(.025,.025,1.42),gold,.115)
+			end
+		end)
+	end
+	for i=1,2 do
+		local blink=i*ura.cycle
+		at((blink-.045)*scale,function()
+			if not center() then return end
+			-- Leave a short, dark silhouette without cloning the avatar, joints or scripts.
+			for _,name in {"Head","UpperTorso","RightLowerArm","LeftLowerArm","RightUpperLeg","LeftUpperLeg"} do
+				local limb=m:FindFirstChild(name)
+				if not limb then continue end
+				local ghost=part(limb.CFrame,limb.Size*1.12,ink)
+				ghost.Material=Enum.Material.SmoothPlastic
+				ghost.Transparency=.27
+				fade(ghost,.19,{CFrame=limb.CFrame+v(0,.55,0),Size=limb.Size*v(.16,1.9,.16),Transparency=1})
+			end
+		end)
+		at(blink*scale,function()
+			local pos=center()
+			if not pos then return end
+			ring(cf(pos)*rot(.35*i,0,-.39*i),.55,4,.53,white,.19)
+			burst(pos,Color3.fromHex("BDEAFF"),3.6,7)
+		end)
+	end
+	at(2.105*scale,function()
+		local pos=center()
+		if pos then burst(pos,white,2.9,6) end
+	end)
+	at(1.68*scale,function()
+		if center() then trail(m:FindFirstChild("LeftFoot"),gold,.86,.39,.17) end
+	end)
+end
+
+local function uraImpact(msg)
+	-- DustWavefx and the central EarthSmash surrounded by five at 72-degree intervals.
+	local pos=msg.point
+	local params=RaycastParams.new()
+	params.FilterDescendantsInstances={msg.character,msg.target}
+	params.RespectCanCollide=true
+	local hit=workspace:Raycast(pos,-Vector3.yAxis*10,params)
+	local ground=if hit then hit.Position else pos-v(0,2.6,0)
+	local color=if hit and hit.Instance:IsA("BasePart") then hit.Instance.Color else Color3.fromHex("947052")
+	ring(cf(ground+v(0,.23,0)),.65,18.75,1.13,white,.45)
+	smoke(ground,color,5.5)
+	burst(ground+v(0,.4,0),gold,6,9)
+	for i=1,5 do
+		local frame=cf(ground)*rot(0,i*math.pi*2/5,0)*cf(0,.18,-3.125)
+		smoke(frame.Position,color,2.2)
+		for j=1,2 do
+			local chunk=part(frame*rot(.2*i,.6*j,0),v(.68,.44,.57)*j,color)
+			chunk:FindFirstChildOfClass("SpecialMesh"):Destroy()
+			chunk.Material=Enum.Material.Slate
+			local high=frame*cf(.6*j,1.25+j*.73,-.68*j)*rot(.6*i,1.7,j)
+			local up=Tween:Create(chunk,TweenInfo.new(.15,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{CFrame=high})
+			up.Completed:Once(function()
+				if not chunk.Parent then return end
+				local down=TweenInfo.new(.32,Enum.EasingStyle.Quad,Enum.EasingDirection.In)
+				Tween:Create(chunk,down,{CFrame=frame*cf(j,-.5,-2*j)*rot(i,2.4,j),Transparency=1}):Play()
+			end)
+			up:Play()
+			Debris:AddItem(chunk,.55)
+		end
+	end
+end
+
 local function impact(msg,c)
+	if msg.cast=="GuyUra" then uraImpact(msg);return end
 	local p=msg.point
 	local big=msg.cast=="GuyTiger" or msg.cast=="GuyNight"
 	local radius=if big then 31.25 elseif msg.cast=="GuySenpu" then 12.5 elseif msg.cast=="GuySekizo" then 10 else 8
@@ -123,7 +208,7 @@ function Effects.play(msg)
 	if id=="Impact" then impact(msg,c); return end
 	if id=="Dragon" then Beasts.launch(msg); return end
 	if (id=="Launch" or id=="GuyAsa") and msg.target then
-		Motion.link(m,msg.target,msg.cast,msg.at,msg.at+msg.duration,b.Y)
+		Motion.link(m,msg.target,msg.cast,msg.at,msg.at+msg.duration,b.Y,b-a)
 	end
 	if id=="GuyTiger" then
 		hands(m,c,.52)
@@ -203,17 +288,16 @@ function Effects.play(msg)
 	elseif id=="GuyOmote" or id=="GuyUra" then
 		trail(m:FindFirstChild("RightFoot"),white,.84,.49,.16)
 	elseif id=="Launch" then
-		local ura=msg.cast=="GuyUra"
-		hands(m,if ura then gold else white,msg.duration)
+		if msg.cast=="GuyUra" then uraVolley(msg,at);return end
+		hands(m,white,msg.duration)
 		burst(b,c,4,6)
 		for i=1,5 do
-			local u=if ura then .3+.1*i else .44+.08*i
+			local u=.44+.08*i
 			at(msg.duration*u,function()
 				local target=msg.target
 				if not target or not target.Parent then return end
 				local pos=target:GetPivot().Position+v(0,Motion.arc(msg.cast,u),0)
-				if ura then burst(pos,gold,3.6,5)
-				else ring(cf(pos)*rot(.31*i,0,.45),2.6,1.16,.42,white,.26) end
+				ring(cf(pos)*rot(.31*i,0,.45),2.6,1.16,.42,white,.26)
 			end)
 		end
 	end
