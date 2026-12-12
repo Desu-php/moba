@@ -54,8 +54,19 @@ check("breached lane damage bonus", Pacing.minionDamageMultiplier(1800, true) ==
 check("no unbounded damage growth", Pacing.minionDamageMultiplier(7200, true) == 3.75)
 for _, elapsed in {0, 180, 1440, 7200} do
 	for _, kind in Minions.waveAt(elapsed) do
-		check("all lane creeps have 500 HP", Minions.Types[kind].MaxHealth == 500)
+		local unit = Minions.Types[kind]
+		check("lane health for " .. kind, unit.MaxHealth == (if kind == "Melee" then 360 else 330))
+		local scaled = unit.Damage * Pacing.minionDamageMultiplier(elapsed, false)
+		check("flat lane bonus for " .. kind, Minions.damageAgainstMinion(kind, scaled) == scaled + (if kind == "Melee" then 32 else 48))
 	end
+end
+-- Equal front lines trading one-on-one. Leave time for last hits and retargeting
+-- before reinforcements arrive, even if every cooldown costs an extra AI update.
+for kind, unit in Minions.Types do
+	local hit = Minions.damageAgainstMinion(kind, unit.Damage)
+	local intervals = math.ceil(unit.MaxHealth / hit) - 1
+	check(kind .. " duel allows last hits", intervals * unit.AttackCooldown >= Minions.WaveInterval * .4)
+	check(kind .. " duel ends before reinforcements", intervals * (unit.AttackCooldown + Minions.UpdateInterval) < Minions.WaveInterval)
 end
 for _, lanes in { {3, 3, 3}, {2, 2, 2}, {1, 1, 1} } do
 	check("scattered damage does not expose core", not Structures.canReceive("Base", Structures.baseBlockers(lanes)))

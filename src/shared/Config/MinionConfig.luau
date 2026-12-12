@@ -1,10 +1,14 @@
 --!strict
 export type Stats = { MaxHealth: number, Damage: number, AttackCooldown: number, AttackRange: number, DetectionRange: number, WalkSpeed: number }
-local laneHealth = 500
 local types: { [string]: Stats } = {
-	Melee = { MaxHealth = laneHealth, Damage = 8, AttackCooldown = 1.2, AttackRange = 5, DetectionRange = 16, WalkSpeed = 12 },
-	Ranged = { MaxHealth = laneHealth, Damage = 12, AttackCooldown = 1.8, AttackRange = 18, DetectionRange = 24, WalkSpeed = 12 },
+	Melee = { MaxHealth = 360, Damage = 8, AttackCooldown = 1.2, AttackRange = 5, DetectionRange = 16, WalkSpeed = 12 },
+	Ranged = { MaxHealth = 330, Damage = 12, AttackCooldown = 1.8, AttackRange = 18, DetectionRange = 24, WalkSpeed = 12 },
 }
+-- Flat bonus against other lane units only. Growth and breach bonuses apply once.
+local laneBonus = 4
+local function damageAgainstMinion(kind: string, scaledDamage: number): number
+	return scaledDamage + types[kind].Damage * laneBonus
+end
 -- First wave on each lane, followed by one reinforcement every six minutes.
 local opening = table.freeze({ "Melee", "Melee", "Melee", "Ranged" })
 local reinforcements = { "Melee", "Ranged", "Melee", "Melee" }
@@ -23,7 +27,7 @@ local function waveAt(elapsed: number): {string}
 	return wave
 end
 return table.freeze({
-	Types = types, WaveComposition = opening, waveAt = waveAt,
+	Types = types, damageAgainstMinion = damageAgainstMinion, WaveComposition = opening, waveAt = waveAt,
 	FirstWaveDelay = 5, WaveInterval = 20, MaxActiveNPCs = activeLimit(sizeInterval * #reinforcements), activeLimit = activeLimit,
 	UpdateInterval = 0.15, SpawnSpacing = 4.2, SpawnGrace = 0.3,
 	BodyDiameter = 3.4, Separation = 4.2, AvoidanceRadius = 6,

@@ -57,7 +57,7 @@ local function damageTests()
 			local hp = unit.MaxHealth
 			for i = 1, hits do
 				local amount = Rules.damage(laneState, 1, "Minion", i, tier)
-				check("fixed damage tier "..n, amount == ({90,135,180})[n])
+				check("fixed damage tier "..n, amount == ({60,90,120})[n])
 				hp -= amount
 				Rules.recordHit(laneState, 1, "Minion", i)
 				check(kind.." tier "..n.." shot "..i, (hp <= 0) == (i == hits))

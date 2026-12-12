@@ -31393,11 +31393,15 @@ return table.freeze({
 						<Content name="LinkedSource"><null /></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 export type Stats = { MaxHealth: number, Damage: number, AttackCooldown: number, AttackRange: number, DetectionRange: number, WalkSpeed: number }
-local laneHealth = 500
 local types: { [string]: Stats } = {
-	Melee = { MaxHealth = laneHealth, Damage = 8, AttackCooldown = 1.2, AttackRange = 5, DetectionRange = 16, WalkSpeed = 12 },
-	Ranged = { MaxHealth = laneHealth, Damage = 12, AttackCooldown = 1.8, AttackRange = 18, DetectionRange = 24, WalkSpeed = 12 },
+	Melee = { MaxHealth = 360, Damage = 8, AttackCooldown = 1.2, AttackRange = 5, DetectionRange = 16, WalkSpeed = 12 },
+	Ranged = { MaxHealth = 330, Damage = 12, AttackCooldown = 1.8, AttackRange = 18, DetectionRange = 24, WalkSpeed = 12 },
 }
+-- Flat bonus against other lane units only. Growth and breach bonuses apply once.
+local laneBonus = 4
+local function damageAgainstMinion(kind: string, scaledDamage: number): number
+	return scaledDamage + types[kind].Damage * laneBonus
+end
 -- First wave on each lane, followed by one reinforcement every six minutes.
 local opening = table.freeze({ "Melee", "Melee", "Melee", "Ranged" })
 local reinforcements = { "Melee", "Ranged", "Melee", "Melee" }
@@ -31416,7 +31420,7 @@ local function waveAt(elapsed: number): {string}
 	return wave
 end
 return table.freeze({
-	Types = types, WaveComposition = opening, waveAt = waveAt,
+	Types = types, damageAgainstMinion = damageAgainstMinion, WaveComposition = opening, waveAt = waveAt,
 	FirstWaveDelay = 5, WaveInterval = 20, MaxActiveNPCs = activeLimit(sizeInterval * #reinforcements), activeLimit = activeLimit,
 	UpdateInterval = 0.15, SpawnSpacing = 4.2, SpawnGrace = 0.3,
 	BodyDiameter = 3.4, Separation = 4.2, AvoidanceRadius = 6,
@@ -31665,12 +31669,12 @@ return {
 	DefensePriority = { Hero = 1, Summon = 2, Minion = 3 } :: { [string]: number },
 	HeroRamp = { PerHit = 0.4, MaxStacks = 3, Timeout = 3 },
 	AllowSummons = true, -- Source clones are damageable illusions; DamageService excludes legacy cosmetics.
-	-- Lane creeps have 500 HP. 90/135/180 kill in 6/4/3 shots without hero ramp.
+	-- Both lane roles (360/330 HP) fall in 6/4/3 shots without hero ramp.
 	-- Ordered from the river/front line toward the defending team's base.
 	Tiers = {
-		{ Name = "Внешняя", Mark = "I", HealthMultiplier = 1, HeroDamage = 110, MinionDamage = 90, NeutralDamage = 18, IntervalMultiplier = 1, Height = 0 },
-		{ Name = "Внутренняя", Mark = "II", HealthMultiplier = 1.75, HeroDamage = 145, MinionDamage = 135, NeutralDamage = 27, IntervalMultiplier = 1.1/1.2, Height = 2 },
-		{ Name = "Базовая", Mark = "III", HealthMultiplier = 2.75, HeroDamage = 180, MinionDamage = 180, NeutralDamage = 36, IntervalMultiplier = 1/1.2, Height = 4 },
+		{ Name = "Внешняя", Mark = "I", HealthMultiplier = 1, HeroDamage = 110, MinionDamage = 60, NeutralDamage = 18, IntervalMultiplier = 1, Height = 0 },
+		{ Name = "Внутренняя", Mark = "II", HealthMultiplier = 1.75, HeroDamage = 145, MinionDamage = 90, NeutralDamage = 27, IntervalMultiplier = 1.1/1.2, Height = 2 },
+		{ Name = "Базовая", Mark = "III", HealthMultiplier = 2.75, HeroDamage = 180, MinionDamage = 120, NeutralDamage = 36, IntervalMultiplier = 1/1.2, Height = 4 },
 	},
 	Positions = {
 		Blue = {
@@ -126377,6 +126381,9 @@ function AI.Update(now: number)
 						local base = Config.Types[npc.kind]
 						if not Pacing.claimTowerAttack(slots[npc.kind], towerSlots[npc.kind], now, base.AttackCooldown) then continue end
 						damage = base.Damage
+					elseif records[target] then
+						-- Jungle units share EntityKind = "Minion" but are outside the lane registry.
+						damage = Config.damageAgainstMinion(npc.kind, damage)
 					end
 					npc.nextAttack = now + npc.stats.AttackCooldown/KunaiSlow.multiplier(model,now)
 					-- Presentation timestamp only; the existing server damage/cooldown stays authoritative.

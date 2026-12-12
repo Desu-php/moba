@@ -482,6 +482,9 @@ function AI.Update(now: number)
 						local base = Config.Types[npc.kind]
 						if not Pacing.claimTowerAttack(slots[npc.kind], towerSlots[npc.kind], now, base.AttackCooldown) then continue end
 						damage = base.Damage
+					elseif records[target] then
+						-- Jungle units share EntityKind = "Minion" but are outside the lane registry.
+						damage = Config.damageAgainstMinion(npc.kind, damage)
 					end
 					npc.nextAttack = now + npc.stats.AttackCooldown/KunaiSlow.multiplier(model,now)
 					-- Presentation timestamp only; the existing server damage/cooldown stays authoritative.

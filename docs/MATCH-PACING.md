@@ -32,15 +32,18 @@ destruction. A sufficiently even or passive match can run longer.
 | Passive gold | 30/minute | 60/minute |
 | Hero respawn | 4 seconds | 6 + completed match minutes, capped at 35 seconds |
 | Melee / ranged movement | 10 / 9 studs per second | 12 / 12 |
-| Minion growth | None | Both lane roles have 500 HP. Base damage grows by 15% every three minutes for up to ten steps |
-| Waves on a breached lane | Ordinary units | New attacking units have 500 HP and ×1.5 damage |
+| Minion growth | None | Melee units have 360 HP and ranged units have 330 HP. Base damage grows by 15% every three minutes for up to ten steps |
+| Waves on a breached lane | Ordinary units | New attacking units keep their HP and gain ×1.5 base damage |
 | Incoming core damage | ×1 throughout | ×1.25 at 15m, ×1.5 at 20m, ×2 at 25m, ×3 from 30m |
 
 The siege multiplier applies only to damage received by the core after normal target validation.
 Lane minions use their original damage against towers. Each tower limits concurrent
 attackers to the starting wave composition. The first wave has three melee units and
 one ranged unit. A reinforcement joins every six minutes up to eight units per lane.
-Towers deal 90, 135 and 180 damage to lane minions, killing a full-health unit
+Against another lane minion, melee attacks add 32 damage and ranged attacks add 48
+after growth and breach scaling. Opening hits deal 40 and 60 respectively. This bonus
+never applies to heroes, summons, jungle units or buildings.
+Towers deal 60, 90 and 120 damage to lane minions, killing a full-health unit
 in six, four and three hits respectively.
 
 The HUD shows respawn seconds and the current siege multiplier. Core protection
