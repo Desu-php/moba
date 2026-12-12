@@ -1,4 +1,5 @@
 --!strict
+local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Players=game:GetService("Players")
 local viewer=Players.LocalPlayer
 local config=require(game.ReplicatedStorage.Shared.Config.JungleConfig)
@@ -151,7 +152,8 @@ local function start()
 			local m=p.Character
 			if not m or p==viewer then continue end
 			local enemy=team~=nil and team~=p:GetAttribute("TeamId")
-			local hide=enemy and m:GetAttribute("BrushHidden")==true
+			local seeing=enemy and Neji.sees(viewer.Character,m)
+			local hide=enemy and m:GetAttribute("BrushHidden")==true and not seeing
 			if hide then
 				for _,obj in m:GetDescendants() do
 					if obj:IsA("BasePart") then
@@ -161,9 +163,13 @@ local function start()
 				end
 			end
 			local sight=m:FindFirstChild("ScrollSight")
-			if enemy and not hide and m:GetAttribute("RiverSight") then
+			if enemy and not hide and (seeing or m:GetAttribute("RiverSight")) then
 				if not sight then
-					local h=Instance.new("Highlight");h.Name="ScrollSight";h.FillTransparency=.8;h.OutlineColor=Color3.fromRGB(244,186,79);h.Parent=m
+					local h=Instance.new("Highlight");h.Name="ScrollSight";h.FillTransparency=.8;h.OutlineColor=Color3.fromRGB(244,186,79);h.Parent=m;sight=h
+				end
+				if sight and sight:IsA("Highlight") then
+					sight.OutlineColor=if seeing then Color3.fromRGB(200,229,255) else Color3.fromRGB(244,186,79)
+					sight.FillColor=if seeing then Color3.fromRGB(82,153,236) else Color3.new(1,0,0)
 				end
 			elseif sight then sight:Destroy() end
 		end

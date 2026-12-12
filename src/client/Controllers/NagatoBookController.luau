@@ -1,4 +1,5 @@
 --!strict
+local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Input=game:GetService("UserInputService")
@@ -15,7 +16,7 @@ local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
 function Book.new(panel:Frame,blocked:()->boolean,hero:string)
-	local D=if hero=="Guy" then Guy elseif hero=="Madara" then Madara elseif hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
+	local D=if hero=="Neji" then Neji elseif hero=="Guy" then Guy elseif hero=="Madara" then Madara elseif hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
 	local keys=D.ActionKeys
 	local family=hero.."Group"
 	local player=Players.LocalPlayer
@@ -79,6 +80,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	end
 	local function directAction(index:number):string?
 		local state=player:FindFirstChild("HeroState")
+		if hero=="Neji" then return Neji.Ids[index] end
 		if hero=="Guy" then
 			local model=player.Character
 			return Guy.action(index,if model then (model:GetAttribute("GuyGate") or 0) :: number else 0)
@@ -171,14 +173,16 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				View.showRank(b,hero,score)
 			end
 			local character=player.Character
-			local activeEye=character~=nil and ((hero=="Madara" and id=="MadaraEye" and character:GetAttribute("MadaraEye")==true) or (hero=="Obito" and id~=nil and character:GetAttribute("ObitoEye")==true)
+			local activeEye=character~=nil and ((hero=="Neji" and id=="NejiEye" and character:GetAttribute("NejiEye")==true) or (hero=="Madara" and id=="MadaraEye" and character:GetAttribute("MadaraEye")==true) or (hero=="Obito" and id~=nil and character:GetAttribute("ObitoEye")==true)
 				or (hero=="Kakashi" and i==5 and nagato and character:GetAttribute("KakashiEyeActive")==true))
 			if id then
 				local spell=D.Spells[id]
 				local title=b:FindFirstChild("Name") :: TextLabel
 				local state=player:FindFirstChild("HeroState")
 				local name=if id=="MadaraEye" then Madara.eyeName(if state then (state:GetAttribute("Rank_MadaraEye") or 0) :: number else 0) else spell.name
-				if id=="GuyGate" and character then
+				if character and id=="NejiSpin" and character:GetAttribute("NejiCast")==id then name="Остановить" end
+                if character and id=="NejiEye" and character:GetAttribute("NejiForward") then name="Взгляд вдаль" end
+                if id=="GuyGate" and character then
 					local gate=(character:GetAttribute("GuyGate") or 0) :: number
 					local rank=if state then (state:GetAttribute("Rank_GuyGate") or 0) :: number else 0
 					local remaining=((character:GetAttribute("GuyAdvanceUntil") or 0) :: number)-workspace:GetServerTimeNow()
@@ -187,7 +191,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				title.Text=if id=="MadaraEye" then (if activeEye then "Закрыть глаз" else "Открыть глаз") else name
 				if tooltip.hovered(b) then
 					local prompt=if spell.target=="Point" then "ЛКМ — указать точку" elseif activeEye then "Закрыть глаз" elseif spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i
-					tooltip.show(b,tostring(i),if hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or prompt)
+					tooltip.show(b,tostring(i),if hero=="Neji" then "Неджи" elseif hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or prompt)
 				end
 			end
 			if nagato then
@@ -236,6 +240,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		end
 		if map and c and c:GetAttribute("ObitoDimension") and key=="E" and (not deck.Visible or player:GetAttribute("ObitoKamuiMapOpen")) then hide();map.toggle();return true end
 		if map and player:GetAttribute("ObitoKamuiMapOpen") then return true end
+		if hero=="Neji" and key=="Left" then Controller.TryCast("NejiSight");return true end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
 		local i=table.find(keys,key);if i then if D.Groups[page].ids[i] then activate(i) end;return true end

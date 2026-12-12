@@ -21,6 +21,8 @@ local heroes = {
   description="Сдерживает линию Катоном и веером Гунбай. С развитием глаз открывает Сусаноо и Риннеган. Древесные клоны и дракон сражаются самостоятельно.",skills={"DragonFlames","MadaraSusanoo","TengaiShinsei"},names={"Катон","Сусаноо","Тенгай Шинсей"}},
  {id="Guy",name="Майто Гай",role="ТАЙДЗЮЦУ • РЫВОК",color=Color3.fromRGB(106,219,146),
   description="Сближается прыжком и атакует сериями ударов. Врата открывают Лотос, Полуденного тигра и Ночного Гая. Мощные техники расходуют здоровье.",skills={"GuySenpu","GuyGate","GuyNight"},names={"Горики Сенпу","Восемь врат","Ночной Гай"}},
+ {id="Neji",name="Неджи Хьюга",role="ТАЙДЗЮЦУ • КОНТРОЛЬ",color=Color3.fromRGB(174,214,246),
+  description="Видит врагов сквозь стены и бьёт по точкам чакры. Кайтен отражает натиск, а серия из 64 ладоней лишает противника возможности применять техники.",skills={"NejiEye","NejiSpin","Neji64"},names={"Бьякуган","Кайтен","64 ладони"}},
 }
 local heroNames: {[string]:string}={}
 for _,hero in heroes do heroNames[hero.id]=hero.name end
@@ -49,7 +51,7 @@ function C.Start()
  end
  local backdrop=frame(gui,"Frame",0,0,0,0,Color3.fromRGB(9,13,22));backdrop.Size=UDim2.fromScale(1,1)
  local gradient=Instance.new("UIGradient");gradient.Rotation=25;gradient.Color=ColorSequence.new(Color3.fromRGB(80,104,137),Color3.fromRGB(23,24,38));gradient.Parent=backdrop
- local panel=frame(backdrop,"Draft",0,0,1272,640,Color3.fromRGB(18,24,36));panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5)
+ local panel=frame(backdrop,"Draft",0,0,1374,640,Color3.fromRGB(18,24,36));panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5)
  local scale=Instance.new("UIScale");scale.Parent=panel
  local muted=Color3.fromRGB(149,163,184)
  label(panel,"Mode","ВЫБОР ГЕРОЕВ",34,18,270,24,14,Color3.fromRGB(235,188,109))
@@ -81,7 +83,7 @@ function C.Start()
   end)
   table.insert(cards,{button=card,stroke=stroke,tag=tag})
  end
- local details=frame(panel,"Details",752,252,478,256,Color3.fromRGB(24,31,45))
+ local details=frame(panel,"Details",854,252,478,256,Color3.fromRGB(24,31,45))
  local name=label(details,"Name","",24,14,430,32,25)
  local description=label(details,"Description","",24,57,430,82,16,muted);description.TextYAlignment=Enum.TextYAlignment.Top
  local skills=frame(details,"Skills",24,153,430,87,Color3.new());skills.BackgroundTransparency=1
@@ -104,7 +106,7 @@ function C.Start()
   if player:GetAttribute("HeroSelectionOpen")~=visible then player:SetAttribute("HeroSelectionOpen",visible) end
   if not visible then return end
   local camera=workspace.CurrentCamera
-  if camera then scale.Scale=math.max(.1,math.min(1,(camera.ViewportSize.X-32)/1272,(camera.ViewportSize.Y-32)/640)) end
+  if camera then scale.Scale=math.max(.1,math.min(1,(camera.ViewportSize.X-32)/1374,(camera.ViewportSize.Y-32)/640)) end
   local roundId=state:GetAttribute("RoundId")
   local chosen=roundId~=nil and player:GetAttribute("HeroChosenRound")==roundId
   local spectator=player:GetAttribute("Spectating")==true

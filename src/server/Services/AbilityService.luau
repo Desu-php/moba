@@ -16,7 +16,9 @@ local Fighters = require(script.Parent.FighterStateService)
 local Hitboxes = require(script.Parent.HitboxService)
 local Damage = require(script.Parent.DamageService)
 local Naruto = require(script.Parent.NarutoAbilityService)
+local Neji=require(script.Parent.NejiAbilityService)
 local Guy=require(script.Parent.GuyAbilityService)
+local NejiDefs=require(Shared.Abilities.NejiDefinitions)
 local GuyDefs=require(Shared.Abilities.GuyDefinitions)
 local Madara=require(script.Parent.MadaraAbilityService)
 local MadaraDefs=require(Shared.Abilities.MadaraDefinitions)
@@ -54,25 +56,27 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local function result(ok: boolean,reason: string): (boolean,string)
 		local match=Teams.GetState()
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
-			session.lastReply=now; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,ready=if player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
+			session.lastReply=now; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,ready=if player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
 		if ok and player.Character then player.Character:SetAttribute("ForestRevealUntil",now+2) end
 		return ok,reason
 	end
 	if not allowed then return result(false,"RateLimited") end
 	local arity=select("#",...)
+ local neji=if typeof(abilityId)=="string" then NejiDefs.Spells[abilityId] else nil
  local guy=if typeof(abilityId)=="string" then GuyDefs.Spells[abilityId] else nil
  local madara=if typeof(abilityId)=="string" and player:GetAttribute("HeroId")=="Madara" then MadaraDefs.Spells[abilityId] else nil
  local obito=if typeof(abilityId)=="string" and player:GetAttribute("HeroId")=="Obito" then ObitoDefs.Spells[abilityId] else nil
  local kakashi=if typeof(abilityId)=="string" then KakashiDefs.Spells[abilityId] else nil
 	local extra=if typeof(abilityId)=="string" then Extras[abilityId] else nil
-	if (arity~=3 and arity~=4) or (arity==4 and not (guy and guy.target~="Self") and not (madara and madara.target~="Self") and not (obito and obito.target~="Self") and not (kakashi and kakashi.target~="Self") and not (typeof(abilityId)=="string" and NagatoDefs.Spells[abilityId] and NagatoDefs.Spells[abilityId].target~="Self") and not (extra and extra.target~="Self") and abilityId~="KuramaBomb" and abilityId~="ChoOdama" and abilityId~="SageRasenganStrike" and abilityId~="RasenRangan" and abilityId~="RasenshurikenThrow" and abilityId~="RikudoHY" and abilityId~="RikudoHZ" and abilityId~="KcmDash" and abilityId~="ShadowSleep" and abilityId~="CloneCommand" and abilityId~="ShadowClones" and abilityId~="GamakichiOil" and abilityId~="GamakichiChop" and not (typeof(abilityId)=="string" and SasukeDefs.Spells[abilityId] and SasukeDefs.Spells[abilityId].target~="Self"))
+	if (arity~=3 and arity~=4) or (arity==4 and not (neji and neji.target~="Self") and not (guy and guy.target~="Self") and not (madara and madara.target~="Self") and not (obito and obito.target~="Self") and not (kakashi and kakashi.target~="Self") and not (typeof(abilityId)=="string" and NagatoDefs.Spells[abilityId] and NagatoDefs.Spells[abilityId].target~="Self") and not (extra and extra.target~="Self") and abilityId~="KuramaBomb" and abilityId~="ChoOdama" and abilityId~="SageRasenganStrike" and abilityId~="RasenRangan" and abilityId~="RasenshurikenThrow" and abilityId~="RikudoHY" and abilityId~="RikudoHZ" and abilityId~="KcmDash" and abilityId~="ShadowSleep" and abilityId~="CloneCommand" and abilityId~="ShadowClones" and abilityId~="GamakichiOil" and abilityId~="GamakichiChop" and not (typeof(abilityId)=="string" and SasukeDefs.Spells[abilityId] and SasukeDefs.Spells[abilityId].target~="Self"))
 		or typeof(character)~="Instance"
 		or typeof(abilityId)~="string" or #abilityId>32 or not Config.Abilities[abilityId] then return result(false,"Malformed") end
 	local instance=character :: Instance
 	if not instance:IsA("Model") or instance~=player.Character then return result(false,"Malformed") end
 	local model=instance :: Model
 	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
+	if ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>now then return result(false,"Stunned") end
 	if model:GetAttribute("SoulHeld") then return result(false,"Stunned") end
 	if model:GetAttribute("HeroId")~=player:GetAttribute("HeroId") then return result(false,"Unavailable") end
  local hero=Heroes.Heroes[tostring(player:GetAttribute("HeroId"))]
@@ -82,7 +86,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if model:GetAttribute("ObitoPhase") and abilityId~="ObitoPhase" then return result(false,"Busy") end
 	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then
 		local selected=target :: Instance
-		if selected:IsA("Model") and (selected:GetAttribute("BrushHidden") and selected:GetAttribute("TeamId")~=model:GetAttribute("TeamId") or selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
+		if selected:IsA("Model") and (selected:GetAttribute("BrushHidden") and not NejiDefs.sees(model,selected) and selected:GetAttribute("TeamId")~=model:GetAttribute("TeamId") or selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
 	end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
 	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)
@@ -90,6 +94,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 		or fighter.humanoid:GetState()==Enum.HumanoidStateType.Dead or not Hitboxes.IsFiniteCFrame(fighter.root.CFrame) then return result(false,"Unavailable") end
 	if ((model:GetAttribute("SummonGestureUntil") or 0) :: number)>now or model:GetAttribute("NagatoSheltered") then return result(false,"Busy") end
 	Fighters.Update(fighter,now)
+	if neji then return result(Neji.TryCast(player,abilityId,now,target)) end
 	if guy then return result(Guy.TryCast(player,abilityId,now,target)) end
 	if madara then return result(Madara.TryCast(player,abilityId,now,target)) end
 	if obito then return result(Obito.TryCast(player,abilityId,now,target)) end
@@ -111,7 +116,7 @@ function Ability.HandleRequest(player: Player,...: any): (boolean,string)
 	if not match or not Protocol.accepts(match.roundId,args[args.n]) then return false,"StaleRound" end
 	return Ability.TryCast(player,table.unpack(args,1,args.n-1))
 end
-function Ability.Reset() Guy.Reset();Naruto.Reset();Sasuke.Reset();Nagato.Reset();Kakashi.Reset();Obito.Reset();Madara.Reset() end
+function Ability.Reset() Neji.Reset();Guy.Reset();Naruto.Reset();Sasuke.Reset();Nagato.Reset();Kakashi.Reset();Obito.Reset();Madara.Reset() end
 -- The HUD can first open a spell book halfway through a shared or rank-dependent
 -- cooldown. Record the window when the authoritative deadline changes.
 local function watchCooldowns(player: Player)
@@ -143,6 +148,7 @@ function Ability.Start()
 	Players.PlayerAdded:Connect(watchCooldowns)
 	for _,p in Players:GetPlayers() do watchCooldowns(p) end
 	Naruto.Start(); Naruto.Visual.Event:Connect(sendAll)
+ Neji.Start();Neji.Visual.Event:Connect(sendAll)
  Guy.Start();Guy.Visual.Event:Connect(sendAll)
  Madara.Start();Madara.Visual.Event:Connect(sendAll)
  Obito.Start();Obito.Visual.Event:Connect(sendAll)

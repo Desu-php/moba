@@ -22,18 +22,19 @@ K.Sasuke={
  {id="Sharingan",name="Шаринган",line="SasukeEyes",hint="4 — включить / выключить глаза. III ранг заменяет Шаринган на Мангекё, IV — на Вечный Мангекё. Расход: 10 / 12 чакры в секунду. 5 — техники."},
  {id="SasukeGenjutsu",name="Техники глаз",line="SasukeEyes",hint="5 — подменю глаз. II: Q — гендзюцу. III: E — Аматерасу, T — потушить. Энтон и формы Сусаноо открываются с уровнем. Для применения включите глаза на 4."},
 } :: {Slot}
+local Neji=require("./NejiDefinitions")
 local Guy=require("./GuyDefinitions")
 local Madara=require("./MadaraDefinitions")
 local Obito=require("./ObitoDefinitions")
 local Kakashi=require("./KakashiDefinitions")
 local noDirectSlots:{Slot}={}
 function K.slots(hero:string,form:number?):{Slot}
- if hero=="Guy" or hero=="Madara" or hero=="Obito" or hero=="Kakashi" then return noDirectSlots end
+ if hero=="Neji" or hero=="Guy" or hero=="Madara" or hero=="Obito" or hero=="Kakashi" then return noDirectSlots end
  if hero=="Nagato" then return noDirectSlots end
  return if hero~="Sasuke" then K.Naruto elseif form and form>=3 then Complete.Slots else K.Sasuke
 end
 function K.index(key:string,modified:boolean,hero:string?):number?
- if modified or hero=="Guy" or hero=="Madara" or hero=="Obito" or hero=="Kakashi" or hero=="Nagato" then return nil end
+ if modified or hero=="Neji" or hero=="Guy" or hero=="Madara" or hero=="Obito" or hero=="Kakashi" or hero=="Nagato" then return nil end
  return table.find(K.Numbers,key)
 end
 function K.keyLabel(hero:string,index:number):string
@@ -56,6 +57,7 @@ function K.quickWanted(index:number,rank:number):string
  return if index==2 then "Rasenshuriken" elseif rank>=2 then "Odama" else "Rasengan"
 end
 function K.allowed(hero:string,id:string,form:number?):boolean
+ if hero=="Neji" then return Neji.Spells[id]~=nil end
  if hero=="Guy" then return Guy.Spells[id]~=nil end
  if hero=="Madara" then return Madara.Spells[id]~=nil end
  if hero=="Obito" then return Obito.Spells[id]~=nil end

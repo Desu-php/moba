@@ -1,4 +1,5 @@
 --!strict
+local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Teams = require(script.Parent.TeamService)
 local Stats = require(script.Parent.CharacterStatsService)
 local Life = require(script.Parent.CombatLifeService)
@@ -57,6 +58,7 @@ local function isCombatTarget(target: Model): boolean
 end
 local function enemyTarget(attacker: Model, target: Model): boolean
 	return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
+		and ((target:GetAttribute("NejiGuardUntil") or 0) :: number)<=workspace:GetServerTimeNow()
 		and not target:GetAttribute("MadaraGuardActive") and not target:GetAttribute("ObitoPhase")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
 		and isCombatTarget(target)
@@ -64,7 +66,7 @@ local function enemyTarget(attacker: Model, target: Model): boolean
 		and Structures.CanReceive(target)
 end
 function DamageService.CanDamage(attacker: Model, target: Model): boolean
-	if target:GetAttribute("BrushHidden") and not Teams.IsNeutral(attacker) then return false end
+	if target:GetAttribute("BrushHidden") and not Teams.IsNeutral(attacker) and not Neji.sees(attacker,target) then return false end
 	if Teams.IsNeutral(target) then
 		local root=attacker:FindFirstChild("HumanoidRootPart")
 		local home=target:GetAttribute("CampHome")

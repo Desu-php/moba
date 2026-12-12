@@ -16,6 +16,7 @@ type Prediction = { serial: number, hitAt: number, id: number, key: string, at: 
 type Rig = { model: Model, humanoid: Humanoid, root: BasePart, joints: { RigJoints.Entry }, poses: { [Instance]: CFrame },
 	tracks: { [string]: AnimationTrack }, animations: { Animation }, animate: LocalScript?, animateEnabled: boolean,
 	key: string, track: AnimationTrack?, owned: boolean }
+local NejiMotion = require(script.Parent.NejiMotion)
 local GuyMotion = require(script.Parent.GuyMotion)
 local Motion = {}
 local rigs: { [Model]: Rig } = {}
@@ -189,7 +190,7 @@ function Motion.Start()
 			local summoning = now < ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
 			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
 			local linked = GuyMotion.victim(model,now)
-			local published = not linked and model:GetAttribute("HeroId")~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
+			local published = not linked and model:GetAttribute("HeroId")~="Neji" and model:GetAttribute("HeroId")~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
 			if published then
 				for _,entry in rig.joints do entry.joint.Transform*=Reaction.Offset(model,entry.key,now) end
@@ -244,11 +245,13 @@ function Motion.Start()
 				local run = Poses.sample("Run",now,0)
 				for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee","LeftAnkle","RightAnkle","Root"} do pose[joint] = run[joint] end
 			end
+			local nejiPose = if hero=="Neji" then NejiMotion.sample(model,now,key,progress,serial,contact) else nil
 			local guyCast = hero=="Guy" and GuyMotion.pose(model,now,pose,key)
 			if summoning then NagatoMotion.summon(now,model:GetAttribute("SummonGestureAt") :: number,pose) end
 			-- Blend into the windup, then sample directly so short attacks reach full extension on time.
 			local alpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
-			if guyCast then
+			if nejiPose and (contact or model:GetAttribute("NejiCast")) then alpha=1
+			elseif guyCast then
 				-- Preserve individual strikes in the 60 ms barrage even at low frame rates.
 				alpha = math.clamp((now - (model:GetAttribute("GuyCastAt") :: number)) / .07, alpha, 1)
 			elseif contact and not summoning and (strike or hero == "Sasuke") then
@@ -259,7 +262,8 @@ function Motion.Start()
 				if not motor.Parent then continue end
 				local angle = pose[entry.key]
 				local target = if angle then CFrame.Angles(angle[1], angle[2], angle[3]) else CFrame.identity
-				if entry.key=="Root" and angle and angle[4] then target=CFrame.new(angle[5] or 0,angle[4],angle[6] or 0)*target end
+				if nejiPose and nejiPose[entry.key] then target=nejiPose[entry.key] end
+				if not nejiPose and entry.key=="Root" and angle and angle[4] then target=CFrame.new(angle[5] or 0,angle[4],angle[6] or 0)*target end
 				local current = (rig.poses[motor] or CFrame.identity):Lerp(target, alpha)
 				rig.poses[motor] = current
 				if linked and entry.key=="Root" then current=linked*current end

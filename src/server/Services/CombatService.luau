@@ -34,9 +34,12 @@ local sweeps:{[Model]:Sweep}=setmetatable({}, {__mode="k"})
 local CombatService = { AttackStarted = Instance.new("BindableEvent") }
 -- A prepared melee technique may replace the ordinary strike after the server
 -- has verified contact. It must never consume itself merely on attack intent.
+local heroHits:{[string]:(Fighters.Fighter,Model)->()}={}
 local heroContacts:{[string]:(Fighters.Fighter,Model)->boolean}={}
 local heroGuards:{[string]:(Fighters.Fighter)->boolean}={}
-function CombatService.SetHeroHandlers(id:string,contact:(Fighters.Fighter,Model)->boolean,guard:(Fighters.Fighter)->boolean) heroContacts[id]=contact;heroGuards[id]=guard end
+function CombatService.SetHeroHandlers(id:string,contact:(Fighters.Fighter,Model)->boolean,guard:(Fighters.Fighter)->boolean,hit:((Fighters.Fighter,Model)->())?)
+ heroContacts[id]=contact;heroGuards[id]=guard;heroHits[id]=hit
+end
 local contactHandler: ((Fighters.Fighter, Model) -> boolean)? = nil
 local attackGuard: ((Fighters.Fighter) -> boolean)? = nil
 function CombatService.SetAttackGuard(guard: (Fighters.Fighter) -> boolean) attackGuard=guard end
@@ -336,6 +339,8 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		local dealt = Damage.ApplyAttack(fighter.character, humanoid, damage * power)
 		-- Only confirmed server damage is a hit.
 		if dealt <= 0 then continue end
+		local confirmed=heroHits[tostring(fighter.character:GetAttribute("HeroId"))]
+		if confirmed and not isStructure then confirmed(fighter,character) end
 		if move and not isStructure then
 			character:SetAttribute("MeleeHitDirection", fighter.swingDirection)
 			character:SetAttribute("MeleeHitAt", Workspace:GetServerTimeNow())

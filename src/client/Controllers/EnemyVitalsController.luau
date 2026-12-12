@@ -1,4 +1,5 @@
 --!strict
+local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -83,7 +84,7 @@ function Controller.Start()
 		local function visit(model: Instance, kind: string, player: Player?)
 			if not camera or not model:IsA("Model") or model:GetAttribute("EntityKind") ~= kind then return end
 			local other = model:GetAttribute("TeamId")
-			if model:GetAttribute("BrushHidden") or not other or other == team or model:GetAttribute("RoundId") ~= round then return end
+			if (model:GetAttribute("BrushHidden") and not Neji.sees(viewer.Character,model)) or not other or other == team or model:GetAttribute("RoundId") ~= round then return end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			local hp = model:FindFirstChildOfClass("Humanoid")
 			if not root or not root:IsA("BasePart") or not hp or hp.Health <= 0 then return end

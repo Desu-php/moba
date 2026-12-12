@@ -1,4 +1,5 @@
 --!strict
+local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Input = game:GetService("UserInputService")
@@ -75,6 +76,7 @@ function Controller.Cooldown(id: string): (number,number)
  if id=="ShadowSleep" then id="ShadowClones" elseif id=="MeditationCast" then id="SageMode" end
 	if RunService:IsStudio() and Players.LocalPlayer:GetAttribute("DeveloperNoCooldown")==true then return 0,0 end
 	local model = Players.LocalPlayer.Character; if not model then return 0,0 end
+	id=Neji.key(id)
 	if id=="GuySix" then id="GuyGate" end
  if id=="GuyGate" and ((model:GetAttribute("GuyAdvanceUntil") or 0) :: number)>workspace:GetServerTimeNow() then
   local state=Players.LocalPlayer:FindFirstChild("HeroState")
@@ -117,6 +119,12 @@ function Controller.Unavailable(summonOrder: boolean?): string?
 end
 function Controller.Cost(id: string): number
  local player=Players.LocalPlayer
+ if Neji.Spells[id] then
+  local state=player:FindFirstChild("HeroState")
+  local rank=if state then (state:GetAttribute("Rank_"..Neji.Spells[id].line) or 1) :: number else 1
+  local m=player.Character
+  return Neji.cost(id,rank,m~=nil and (m:GetAttribute("NejiCast")==id or (id=="NejiEye" and m:GetAttribute("NejiEye")==true)))
+ end
  if Guy.Spells[id] then
   local state=Players.LocalPlayer:FindFirstChild("HeroState")
   return Guy.cost(id,if state then (state:GetAttribute("Rank_GuyNingame") or 0) :: number else 0)
@@ -170,6 +178,13 @@ end
 function Controller.AbilityUnavailable(id: string): string?
  if not Controller.IsUnlocked(id) then return "Техника ещё не открыта" end
  local obitoModel=Players.LocalPlayer.Character
+ if obitoModel and ((obitoModel:GetAttribute("NejiSilenceUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Точки чакры закрыты" end
+ if obitoModel and Neji.Spells[id] then
+  local casting=obitoModel:GetAttribute("NejiCast")
+  if casting and not (casting=="NejiSpin" and id==casting) then return "Техника выполняется" end
+  if ((obitoModel:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
+  return Controller.Unavailable()
+ end
  if obitoModel and Guy.Spells[id] then
   local state=Players.LocalPlayer:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_GuyGate") or 0) :: number else 0
@@ -535,6 +550,7 @@ function Controller.GetMessage(): string
  local model=Players.LocalPlayer.Character
  if lastReason~="" then return lastReason end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" then return Obito.ControlsHint end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Neji" then return "1 — Кайтен · 2 — Кушо · 3 — Бьякуган · ← — обзор · 4/6 — ладони · 5 — блок · 7 — Хасангеки" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Guy" then return "1 — Сенпу · 2 — нунчаки · 3 — Нингаме · 4 — врата · 5–7 — техники врат" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Madara" then return "3 — глаз · 1, 2, 4, 5 — книги техник" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Nagato" then return "1–6 — группы техник" end
@@ -552,6 +568,10 @@ function Controller.GetMessage(): string
 end
 function Controller.GetFormStatus(): string
  local model=Players.LocalPlayer.Character; if not model then return "" end
+ if model:GetAttribute("HeroId")=="Neji" then
+  local mode=if model:GetAttribute("NejiForward") then "вперёд" else "вокруг"
+  return (if model:GetAttribute("NejiEye") then "Бьякуган · " else "Обзор · ")..mode
+ end
  if model:GetAttribute("HeroId")=="Guy" then
   local gate=(model:GetAttribute("GuyGate") or 0) :: number
   if gate==0 then return "" end

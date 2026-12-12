@@ -69,6 +69,7 @@ end
 
 local folders: {[string]: string} = {
 	OrangeNinja = "NarutoJapanese", Sasuke = "SasukeJapanese", Kakashi = "KakashiJapanese",
+	Neji = "NejiJapanese",
 	Guy = "GuyJapanese",
 	Obito = "UchihaJapanese", Madara = "UchihaJapanese",
 }
@@ -89,7 +90,7 @@ function Voice.cast(model: Model, clip: string)
 	local hero = model:GetAttribute("HeroId")
 	local folder = folders[tostring(hero)]
 	if not folder then return end
-	if folder=="GuyJapanese" then Voice.play(model,folder,clip,script);return end
+	if folder=="NejiJapanese" or folder=="GuyJapanese" then Voice.play(model,folder,clip,script);return end
 	if folder=="UchihaJapanese" then
 		-- These recordings already contain the cast effects.
 		if hero=="Obito" and clip=="RinneStatue" then clip="ObitoStatue" end

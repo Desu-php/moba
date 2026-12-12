@@ -21,6 +21,7 @@ end)
 local fallbackPixels: buffer? = nil
 local Portraits = {}
 function Portraits.draw(frame: Frame, hero: string)
+ if hero=="Neji" then require(script.Parent.NejiIcons).draw(frame,hero);return end
  if hero=="Guy" then require(script.Parent.GuyIcons).draw(frame,hero);return end
  local origin = positions[hero]*tile
  if success and texture then

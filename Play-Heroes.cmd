@@ -1,6 +1,7 @@
 @echo off
 setlocal EnableExtensions
 set "profile=Hero"
+if /i "%~1"=="neji" set "profile=Neji"
 if /i "%~1"=="guy" set "profile=Guy"
 if /i "%~1"=="kakashi" set "profile=Kakashi"
 if /i "%~1"=="madara" set "profile=Madara"
@@ -19,7 +20,7 @@ for /f "delims=" %%V in ('dir /b /ad /o-d "%LOCALAPPDATA%\Roblox\Versions\versio
 echo Roblox Studio installation was not found.
 goto fail
 :found
-for %%H in (Nagato Naruto Sasuke Kakashi Uchiha Guy) do (
+for %%H in (Nagato Naruto Sasuke Kakashi Uchiha Guy Neji) do (
     call :install %%H
     if errorlevel 1 goto copyfailed
 )

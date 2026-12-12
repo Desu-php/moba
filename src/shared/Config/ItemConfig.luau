@@ -105,6 +105,14 @@ end
 -- Each row is a playable six-slot inventory in purchase order. A situational
 -- upgrade may consume a core item, but two core items must never do so.
 local picks: {[string]: {Pick}} = {
+ Neji={
+  pick("ThreadRing","Ловкость усиливает Кайтен и каждую серию ладоней."),
+  pick("StormTabi","Помогают сблизиться и дают чакру на вращение."),
+  pick("SageScroll","Увеличивает запас здоровья и время работы Бьякугана."),
+  pick("RainBeads","Интеллект усиливает сжигание чакры у 64 ладоней."),
+  pick("ReedLining","Уменьшает урон обычных атак между вращениями."),
+  pick("MistMantle","Помогает пережить ответные техники в ближнем бою."),
+ },
  Guy={
   pick("StoneWraps","Сила усиливает Сенпу и Лотос. Бинты дают Гаю ещё 80 здоровья."),
   pick("FumaShuriken","Догоняй цель после отбрасывания Сенпу и бей сильнее."),
@@ -163,6 +171,11 @@ local picks: {[string]: {Pick}} = {
  },
 }
 local situational: {[string]: {Pick}} = {
+ Neji={
+  pick("ReleaseBand","Если противник часто прерывает сближение контролем."),
+  pick("RiverShell","Против многочисленных клонов и призывов."),
+  pick("DispelScroll","Замедли вражеские призывы, чтобы выйти из окружения."),
+ },
  Guy={
   pick("RiverShell","Против клонов и призывов улучши подбой и включай панцирь перед прыжком."),
   pick("ReturnKnot","Если тебя ловят в захват или гендзюцу сразу после входа в бой."),
