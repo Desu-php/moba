@@ -70,10 +70,10 @@ function Motion.Start()
 		-- Spread new waves across frames. Keep mounted details until the model despawns.
 		local budget = 2
 		for model, rig in rigs do
+			if now < rig.nextAt then continue end
 			if not model:IsDescendantOf(workspace) or not rig.root:IsDescendantOf(model) or not rig.humanoid:IsDescendantOf(model) then
 				reset(rig); rigs[model] = nil; continue
 			end
-			if now < rig.nextAt then continue end
 			local distance = if camera then (camera.CFrame.Position - rig.root.Position).Magnitude else math.huge
 			if not rig.dressed and distance <= Poses.FarDistance then
 				if budget == 0 then continue end
@@ -111,15 +111,18 @@ function Motion.Start()
 			rig.lastAt = now
 			if state == "Run" then rig.step += math.min(velocity.Magnitude, 18) * dt end
 			local windup, pitch, yaw, swing = 0, 0, 0, 0
-			local nextAt = model:GetAttribute("MinionNextAttackAt")
-			local aim = model:GetAttribute("MinionAim")
-			if model:GetAttribute("AIState") == "Attacking" and typeof(aim) == "Vector3"
+			local ref = model:FindFirstChild("MinionAimTarget")
+			local target = if ref and ref:IsA("ObjectValue") then ref.Value else nil
+			if model:GetAttribute("AIState") == "Attacking" and target and target:IsA("BasePart") and target.Parent
 				and (state == "Attack" or state == "Idle") and not model:GetAttribute("CombatDisabled") then
+				local aim = target.Position
 				local delta = rig.root.CFrame:PointToObjectSpace(aim)
 				local range = math.sqrt(delta.X*delta.X + delta.Z*delta.Z)
 				if range > .01 then yaw = math.atan2(-delta.X, -delta.Z) end
 				pitch = Poses.AimPitch(delta.Y, range)
-				if state == "Idle" and typeof(nextAt) == "number" then
+				local delay = model:GetAttribute("MinionAttackDelay")
+				if state == "Idle" and typeof(at) == "number" and typeof(delay) == "number" then
+					local nextAt = at + delay
 					windup = Poses.Windup(ranged, nextAt - now)
 					if not ranged then swing = math.clamp(1 - (nextAt - now) / .12, 0, 1) end
 				end

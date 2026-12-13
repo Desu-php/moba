@@ -15,19 +15,23 @@ export type Minion = {
 	stats: Config.Stats, route: { Vector3 }, waypoint: number, target: Model?, mode: string,
 	nextAttack: number, spawnedAt: number, deadAt: number?, lastPosition: Vector3,
 	progressAt: number, recoveries: number, recoveryUntil: number, recoveryGoal: Vector3?,
+	aimTarget: ObjectValue?, attackDelay: number?,
+	projectedAt: Vector3?, segment: number, fraction: number, road: Vector3,
 	serial: number, combatTarget: Model?, combatOffset: Vector3?,
 	engageFrom: Vector3?, returnTo: Vector3?, lastSeen: Vector3?, seenAt: number,
 	aggroHero: Model?, aggroUntil: number,
 	laneAssault: boolean, passUntil: number, passGoal: Vector3?, passes: number,
 	connections: { RBXScriptConnection },
 }
+local Slots = require(script.Parent.MinionSlots)
 local AI = { Shot = Instance.new("BindableEvent") }
 local records: { [Model]: Minion } = {}
 local Pacing = require(Shared.Game.MatchPacingRules)
 local towerAttacks: {[Model]: {[string]: {number}}} = {}
 local towerSlots: {[string]: number} = {}
 for _, kind in Config.WaveComposition do towerSlots[kind] = (towerSlots[kind] or 0) + 1 end
-local grid: { [string]: { Model } } = {}
+local grid: { [Vector3]: { Model } } = {}
+local spareBuckets: {{Model}} = {}
 local active = 0
 local running = false
 local serial = 0
@@ -36,7 +40,8 @@ local function setMode(npc: Minion, mode: string)
 	if npc.mode ~= mode then npc.mode = mode; npc.model:SetAttribute("AIState", mode) end
 end
 -- AutoRotate follows movement, so stopping alone leaves the rig looking down the lane.
-local function faceTarget(npc: Minion, target: Vector3): CFrame
+local function faceTarget(npc: Minion, targetRoot: BasePart): CFrame
+	local target = targetRoot.Position
 	local root = npc.root
 	local direction = flat(target - root.Position)
 	local frame = root.CFrame
@@ -44,9 +49,16 @@ local function faceTarget(npc: Minion, target: Vector3): CFrame
 		frame = CFrame.lookAlong(root.Position, direction)
 		if root.CFrame.LookVector:Dot(frame.LookVector) < .99995 then root.CFrame = frame end
 	end
-	local previous = npc.model:GetAttribute("MinionAim")
-	if typeof(previous) ~= "Vector3" or (previous-target).Magnitude > .1 then
-		npc.model:SetAttribute("MinionAim", target)
+	-- Follow the already replicated target locally, even between AI updates.
+	local ref = npc.aimTarget
+	if not ref then
+		ref = Instance.new("ObjectValue")
+		ref.Name = "MinionAimTarget"
+		ref.Value = targetRoot
+		ref.Parent = npc.model
+		npc.aimTarget = ref
+	elseif ref.Value ~= targetRoot then
+		ref.Value = targetRoot
 	end
 	return frame
 end
@@ -76,7 +88,6 @@ local function dead(npc: Minion)
 	active -= 1; npc.deadAt = workspace:GetServerTimeNow(); npc.target = nil
 	npc.model:SetAttribute("MinionDiedAt", npc.deadAt)
 	setMode(npc, "Dead"); npc.model:SetAttribute("CombatDisabled", true)
-	npc.model:SetAttribute("TargetName", "")
 	for _, item in npc.model:GetDescendants() do if item:IsA("BasePart") then item.CanCollide=false end end
 	npc.humanoid:Move(Vector3.zero)
 end
@@ -98,10 +109,11 @@ function AI.Register(model: Model, teamId: string, kind: string, lane: string, r
 	local npc: Minion = { model = model, humanoid = humanoid, root = root, teamId = teamId, kind = kind, lane = lane,
 		stats = stats, route = route, waypoint = 1, target = nil, mode = "Spawning",
 		nextAttack = now + Config.SpawnGrace, spawnedAt = now, deadAt = nil,
+		segment = 1, fraction = 0, road = root.Position,
 		lastPosition = root.Position, progressAt = now, recoveries = 0, recoveryUntil = 0, recoveryGoal = nil, connections = {},
 		seenAt=0,aggroUntil=-math.huge,serial=serial,combatTarget=nil,combatOffset=nil,laneAssault=false,passUntil=0,passGoal=nil,passes=0 }
 	records[model] = npc; active += 1
-	model:SetAttribute("Lane", lane); model:SetAttribute("AIState", "Spawning"); model:SetAttribute("Waypoint", 1)
+	model:SetAttribute("Lane", lane); model:SetAttribute("AIState", "Spawning")
 	if root:CanSetNetworkOwnership() then root:SetNetworkOwner(nil) end
 	Fighters.GetOrCreate(model)
 	table.insert(npc.connections, humanoid.Died:Connect(function() dead(npc) end))
@@ -129,16 +141,24 @@ function AI.RemoveTeam(id: string)
 	local remove = {}; for model, npc in records do if npc.teamId == id then table.insert(remove, model) end end
 	for _, model in remove do AI.Remove(model) end
 end
-local function cell(position: Vector3): string
-	return math.floor(position.X / Config.SpatialCellSize) .. ":" .. math.floor(position.Z / Config.SpatialCellSize)
-end
 local function rebuildGrid()
+	-- Reuse buckets but read live positions on every pass. Units knocked into
+	-- another lane must affect its next collision and aggro queries immediately.
+	for _, bucket in grid do
+		table.clear(bucket)
+		table.insert(spareBuckets, bucket)
+	end
 	table.clear(grid)
+	local size = Config.SpatialCellSize
 	for model, fighter in Fighters.GetAll() do
 		if fighter.humanoid.Health > 0 and model.Parent then
-			local key = cell(fighter.root.Position)
+			local p = fighter.root.Position
+			local key = Vector3.new(math.floor(p.X / size), 0, math.floor(p.Z / size))
 			local bucket = grid[key]
-			if not bucket then bucket = {}; grid[key] = bucket end
+			if not bucket then
+				bucket = table.remove(spareBuckets) or {}
+				grid[key] = bucket
+			end
 			table.insert(bucket, model)
 		end
 	end
@@ -160,16 +180,44 @@ local function projectRoute(route: {Vector3}, position: Vector3): (number, numbe
 	return segment,fraction,closest
 end
 
-local function visible(npc: Minion, target: Model, position: Vector3): boolean
-	local params = RaycastParams.new(); params.FilterType = Enum.RaycastFilterType.Exclude
-	local excluded: { Instance } = { npc.model, target, npc.model.Parent :: Instance }
-	-- Actors do not obstruct a confirmed shot; solid map geometry still does.
-	for _, player in Players:GetPlayers() do
-		if player.Character then table.insert(excluded, player.Character) end
+local function projectCurrent(npc: Minion): (number, number, Vector3)
+	local p = npc.root.Position
+	if npc.projectedAt ~= p then
+		npc.segment, npc.fraction, npc.road = projectRoute(npc.route, p)
+		npc.projectedAt = p
 	end
-	params.FilterDescendantsInstances = excluded
-	params.RespectCanCollide = true
-	return workspace:Raycast(npc.root.Position, position - npc.root.Position, params) == nil
+	return npc.segment, npc.fraction, npc.road
+end
+
+-- Lane actors share one exclusion list. Rebuild it on the next AI step
+-- so respawns and newly joined players are accounted for.
+local sight = RaycastParams.new()
+sight.RespectCanCollide = true
+local sightFolder: Instance? = nil
+local excluded: {Instance} = {}
+local specialSight = RaycastParams.new()
+specialSight.RespectCanCollide = true
+local function visible(npc: Minion, target: Model, position: Vector3): boolean
+	local folder = npc.model.Parent :: Instance
+	if sightFolder ~= folder then
+		sightFolder = folder
+		table.clear(excluded)
+		table.insert(excluded, folder)
+		for _, player in Players:GetPlayers() do
+			if player.Character then table.insert(excluded, player.Character :: Model) end
+		end
+		sight.ExcludeInstances = excluded
+	end
+	local params = sight
+	if target.Parent ~= folder and not table.find(excluded, target) then
+		-- The tower, summon or other target must not block its own ray.
+		table.insert(excluded, target)
+		specialSight.ExcludeInstances = excluded
+		table.remove(excluded)
+		params = specialSight
+	end
+	local origin = npc.root.Position
+	return workspace:Raycast(origin, position - origin, params) == nil
 end
 -- Mobile targets share one engagement anchor, even if a second fighter draws aggro.
 local function mobileTarget(npc: Minion, model: Model, position: Vector3): boolean
@@ -183,7 +231,7 @@ end
 
 local function displacedFromLane(npc: Minion): Vector3?
 	local position=npc.root.Position
-	local segment,t,point=projectRoute(npc.route,position)
+	local segment,t,point=projectCurrent(npc)
 	if flat(position-point).Magnitude<=Config.MaxPursuitDistance then return nil end
 	-- The last leg from the lane endpoint to the exposed core is also a valid push.
 	if segment==#npc.route-1 and t==1 then
@@ -200,7 +248,7 @@ local function beginReturn(npc: Minion)
 	npc.engageFrom=nil; npc.lastSeen=nil; npc.aggroHero=nil
 	reserve(npc, nil, nil); npc.passGoal=nil; npc.recoveryGoal=nil
 	if not anchor then return end
-	local segment,fraction,road=projectRoute(npc.route,npc.root.Position)
+	local segment,fraction,road=projectCurrent(npc)
 	local startSegment,startFraction=projectRoute(npc.route,anchor)
 	local backtracked=segment+fraction<startSegment+startFraction and flat(npc.root.Position-anchor).Magnitude>Config.Separation*1.5
 	if backtracked or flat(npc.root.Position-road).Magnitude>MapConfig.LaneWidth/2 then
@@ -240,13 +288,20 @@ local function selectMobile(npc: Minion, now: number): Model?
 	local minX,maxX=math.floor((origin.X-radius)/Config.SpatialCellSize), math.floor((origin.X+radius)/Config.SpatialCellSize)
 	local minZ,maxZ=math.floor((origin.Z-radius)/Config.SpatialCellSize), math.floor((origin.Z+radius)/Config.SpatialCellSize)
 	for x=minX,maxX do for z=minZ,maxZ do
-		for _,model in grid[x..":"..z] or {} do
+		local bucket=grid[Vector3.new(x, 0, z)]
+		if not bucket then continue end
+		for _,model in bucket do
+			-- Discard the local formation before expensive character, status
+			-- and protection checks. All surviving candidates still go through CanDamage.
+			local peer = records[model]
+			if peer and (peer.teamId == npc.teamId or peer.lane ~= npc.lane) then continue end
 			local fighter=Fighters.Get(model)
 			if not fighter then continue end
 			local position=fighter.root.Position
 			local distance=(position-origin).Magnitude
-			local minion=model:GetAttribute("EntityKind")=="Minion"
-			if distance>radius or distance>=(if minion then npcDistance else heroDistance) then continue end
+			if distance>radius then continue end
+			local minion=peer ~= nil or model:GetAttribute("EntityKind")=="Minion"
+			if distance>=(if minion then npcDistance else heroDistance) then continue end
 			if not mobileTarget(npc,model,position) or not visible(npc,model,position) then continue end
 			if minion then nearestNPC,npcDistance=model,distance else nearestHero,heroDistance=model,distance end
 		end
@@ -272,7 +327,7 @@ Damage.AttackAttempt.Event:Connect(function(attacker: Model, victim: Model)
 end)
 
 local function laneTower(npc: Minion): Model?
-	for teamId in MapConfig.Teams do
+	for teamId in MapConfig.Teams :: {[string]: any} do
 		if teamId == npc.teamId then continue end
 		local tower = Structures.FrontTower(teamId, npc.lane)
 		if tower and Damage.CanDamage(npc.model, tower.model) then return tower.model end
@@ -318,7 +373,7 @@ local function collectNeighbors(npc: Minion): boolean
 	local congestion = false
 	for x = math.floor((origin.X-radius)/size), math.floor((origin.X+radius)/size) do
 		for z = math.floor((origin.Z-radius)/size), math.floor((origin.Z+radius)/size) do
-			local bucket = grid[x..":"..z]
+			local bucket = grid[Vector3.new(x, 0, z)]
 			if not bucket then continue end
 			for _, model in bucket do
 				local peer = records[model]
@@ -334,21 +389,56 @@ local function collectNeighbors(npc: Minion): boolean
 	end
 	return congestion
 end
+-- Scratch data for one synchronous AI pass. Bind after collision group
+-- registration and refresh exclusions when switching between arenas.
+local rings: {[number]: {[number]: {Vector3}}} = {}
+local function ringOffsets(radius: number, count: number): {Vector3}
+	local byCount = rings[radius]
+	if not byCount then byCount = {}; rings[radius] = byCount end
+	local cached = byCount[count]
+	if cached then return cached end
+	local points: {Vector3} = {}
+	for i = 0, count - 1 do
+		local angle = i * 2 * math.pi / count
+		points[i + 1] = Vector3.new(math.cos(angle), 0, math.sin(angle)) * radius
+	end
+	byCount[count] = points
+	return points
+end
+
+local distances: {number} = {}
+local bodySize = Vector3.new(Config.BodyDiameter,4,Config.BodyDiameter)
+local overlap = OverlapParams.new()
+overlap.RespectCanCollide = true
+overlap.MaxParts = 1
+local steerParams = RaycastParams.new()
+steerParams.RespectCanCollide = true
+local queryFolder: Instance? = nil
+local function bindFolder(folder: Instance)
+	if queryFolder == folder then return end
+	queryFolder = folder
+	overlap.CollisionGroup = "SurvivalMinions"
+	steerParams.CollisionGroup = "SurvivalMinions"
+	overlap.ExcludeInstances = {folder}
+	steerParams.ExcludeInstances = {folder}
+end
 local function combatGoal(npc: Minion, target: Model, center: Vector3): Vector3?
 	if npc.combatTarget~=target then
 		reserve(npc, target, nil);npc.passUntil=0;npc.passGoal=nil;npc.recoveryUntil=0
 	end
-	local overlap=OverlapParams.new();overlap.FilterType=Enum.RaycastFilterType.Exclude
-	overlap.FilterDescendantsInstances={npc.model.Parent :: Instance};overlap.RespectCanCollide=true
-	overlap.CollisionGroup="SurvivalMinions"
+	bindFolder(npc.model.Parent :: Instance)
+	local group = positions[target]
 	local function free(offset: Vector3): boolean
-		local group = positions[target]
 		if group then
 			for other, occupied in group do
 				if other ~= npc and (offset - occupied).Magnitude < Config.Separation then return false end
 			end
 		end
-		return #workspace:GetPartBoundsInBox(CFrame.new(center+offset),Vector3.new(Config.BodyDiameter,4,Config.BodyDiameter),overlap)==0
+		return #workspace:GetPartBoundsInBox(CFrame.new(center+offset),bodySize,overlap)==0
+	end
+	local origin = npc.root.Position
+	local function distance(offset: Vector3): number
+		return flat(center + offset - origin).Magnitude
 	end
 	local radius=npc.stats.AttackRange-.6
 	if npc.combatOffset and npc.combatOffset.Magnitude<=radius+.01 and free(npc.combatOffset) then return center+npc.combatOffset end
@@ -357,15 +447,7 @@ local function combatGoal(npc: Minion, target: Model, center: Vector3): Vector3?
 	for ring=0,3 do
 		if ring>0 and npc.combatOffset and math.abs(npc.combatOffset.Magnitude-(radius+ring*Config.Separation))<.01
 			and free(npc.combatOffset) then return center+npc.combatOffset end
-		local best: Vector3?=nil;local score=math.huge
-		local count=12+ring*6
-		for i=0,count-1 do
-			local angle=i*2*math.pi/count;local offset=Vector3.new(math.cos(angle),0,math.sin(angle))*(radius+ring*Config.Separation)
-			if free(offset) then
-				local distance=flat(center+offset-npc.root.Position).Magnitude
-				if distance<score then best=offset;score=distance end
-			end
-		end
+		local best = Slots.nearest(ringOffsets(radius + ring*Config.Separation, 12 + ring*6), distance, free, distances)
 		if best then reserve(npc, target, best);return center+best end
 	end
 	reserve(npc, target, nil);return nil
@@ -386,9 +468,8 @@ local function steer(npc: Minion, goal: Vector3): Vector3
 	local direction=forward+force
 	-- The far side of a tower needs a route beside its solid base, not MoveTo
 	-- through its center. Keep the detour outside the full horizontal footprint.
-	local ray=RaycastParams.new();ray.FilterType=Enum.RaycastFilterType.Exclude
-	ray.FilterDescendantsInstances={npc.model.Parent :: Instance};ray.RespectCanCollide=true;ray.CollisionGroup="SurvivalMinions"
-	local hit=workspace:Blockcast(CFrame.new(npc.root.Position),Vector3.new(Config.BodyDiameter,4,Config.BodyDiameter),forward*math.min(delta.Magnitude,6),ray)
+	bindFolder(npc.model.Parent :: Instance)
+	local hit=workspace:Blockcast(CFrame.new(npc.root.Position),bodySize,forward*math.min(delta.Magnitude,6),steerParams)
 	if hit and hit.Instance:IsA("BasePart") then
 		local obstacle=hit.Instance;local radial=flat(npc.root.Position-obstacle.Position)
 		if radial.Magnitude>.1 then
@@ -402,6 +483,16 @@ local function steer(npc: Minion, goal: Vector3): Vector3
 		end
 	end
 	return if direction.Magnitude>.1 then npc.root.Position+direction.Unit*math.min(delta.Magnitude,6) else npc.root.Position
+end
+-- Stop on arrival, then only issue a new stop if displaced. Repeated
+-- MoveTo(root.Position) for tiny physics jitter rewrites WalkToPoint.
+local function stop(npc: Minion, mode: string, now: number)
+	local p = npc.root.Position
+	if npc.mode ~= mode or (npc.humanoid.WalkToPoint - p).Magnitude > .25 then
+		npc.humanoid:MoveTo(p)
+	end
+	setMode(npc, mode)
+	npc.progressAt = now
 end
 local function move(npc: Minion, goal: Vector3, now: number)
 	setMode(npc, "Moving")
@@ -441,7 +532,7 @@ end
 -- Project onto the lane polyline. Between distant towers keep every bend;
 -- a global assault objective must never turn into a shortcut through the jungle.
 local function laneGoal(npc: Minion, objective: Vector3?): Vector3?
-	local segment,t=projectRoute(npc.route,npc.root.Position)
+	local segment,t=projectCurrent(npc)
 	if objective then
 		local targetSegment=projectRoute(npc.route,objective)
 		if targetSegment<=segment then return nil end
@@ -449,20 +540,22 @@ local function laneGoal(npc: Minion, objective: Vector3?): Vector3?
 	local index=math.max(npc.waypoint,segment+1)
 	if t>.97 then index=math.max(index,segment+2) end
 	if index>#npc.route then return nil end
-	if npc.waypoint~=index then npc.waypoint=index;npc.recoveries=0;npc.model:SetAttribute("Waypoint",index) end
+	if npc.waypoint~=index then npc.waypoint=index;npc.recoveries=0 end
 	local point=npc.route[index];local direction=flat(point-npc.route[index-1]).Unit
 	return point+Vector3.new(-direction.Z,0,direction.X)*((npc.model:GetAttribute("LaneOffset") or 0) :: number)
 end
-function AI.Update(now: number)
+function AI.Update(now: number, lane: string?)
 	-- Corpse cleanup also runs after the match has stopped.
 	local remove = {}
 	for model, npc in records do
-		if npc.deadAt and now - npc.deadAt >= Config.CorpseLifetime then table.insert(remove, model) end
+		if (not lane or npc.lane == lane) and npc.deadAt and now - npc.deadAt >= Config.CorpseLifetime then table.insert(remove, model) end
 	end
 	for _, model in remove do AI.Remove(model) end
-	if not running then return end
+	if not running or active == 0 then return end
+	sightFolder = nil
 	rebuildGrid()
 	for model, npc in records do
+		if lane and npc.lane ~= lane then continue end
 		if npc.deadAt or now - npc.spawnedAt < Config.SpawnGrace then continue end
 		if npc.humanoid.Health <= 0 then dead(npc); continue end
 		if npc.root.Position.Y < MapConfig.Origin.Y - 15 then AI.Remove(model); continue end
@@ -481,14 +574,14 @@ function AI.Update(now: number)
 		end
 		if npc.returnTo then
 			local home=npc.returnTo
-			npc.target=nil;model:SetAttribute("TargetName","")
+			npc.target=nil
 			if flat(npc.root.Position-home).Magnitude>Config.Separation*1.5 then
 				move(npc,home,now);continue
 			end
 			npc.returnTo=nil
 		end
 		if not target then target=structureTarget(npc) end
-		npc.target = target; model:SetAttribute("TargetName", if target then target.Name else "")
+		npc.target = target
 		local goal: Vector3? = nil
 		if target then
 			if target:GetAttribute("EntityKind")=="Tower" and target:GetAttribute("Lane")==npc.lane then npc.laneAssault=true end
@@ -504,12 +597,13 @@ function AI.Update(now: number)
 					move(npc,routeGoal,now);continue
 				end
 			end
-			if (position - npc.root.Position).Magnitude <= npc.stats.AttackRange and visible(npc, target, position) then
+			-- Mobile selection already tested this line of sight in the same pass.
+			local seen = npc.engageFrom ~= nil and npc.seenAt == now and npc.lastSeen == position
+			if (position - npc.root.Position).Magnitude <= npc.stats.AttackRange and (seen or visible(npc, target, position)) then
 				reserve(npc, target, flat(npc.root.Position-position))
 				npc.passGoal=nil; npc.recoveryGoal=nil
-				setMode(npc, "Attacking")
-				local facing = faceTarget(npc, position)
-				npc.humanoid:MoveTo(npc.root.Position); npc.progressAt = now
+				local facing = faceTarget(npc, targetRoot)
+				stop(npc, "Attacking", now)
 				if now >= npc.nextAttack then
 					local damage = npc.stats.Damage
 					if target:GetAttribute("EntityKind") == "Tower" then
@@ -522,12 +616,16 @@ function AI.Update(now: number)
 						-- Jungle units share EntityKind = "Minion" but are outside the lane registry.
 						damage = Config.damageAgainstMinion(npc.kind, damage)
 					end
-					npc.nextAttack = now + npc.stats.AttackCooldown/KunaiSlow.multiplier(model,now)
+					local delay = npc.stats.AttackCooldown/KunaiSlow.multiplier(model,now)
+					npc.nextAttack = now + delay
 					-- Presentation timestamp only; the existing server damage/cooldown stays authoritative.
 					if npc.kind == "Melee" then
 						model:SetAttribute("MinionBackhand", model:GetAttribute("MinionBackhand") == false)
 					end
-					model:SetAttribute("MinionNextAttackAt", npc.nextAttack)
+					if npc.attackDelay ~= delay then
+						npc.attackDelay = delay
+						model:SetAttribute("MinionAttackDelay", delay)
+					end
 					model:SetAttribute("MinionAttackAt", now)
 					local humanoid = target:FindFirstChildOfClass("Humanoid")
 					if humanoid and Damage.ApplyAttack(model, humanoid, damage) > 0 then
@@ -549,7 +647,7 @@ function AI.Update(now: number)
 			if goal and flat(goal-npc.root.Position).Magnitude<.8 and (position-npc.root.Position).Magnitude>npc.stats.AttackRange then
 				-- An occupied melee front has a real waiting position. Arrival is
 				-- progress, not a stuck MoveTo that should eventually delete the unit.
-				setMode(npc,"Waiting");npc.humanoid:MoveTo(npc.root.Position);npc.progressAt=now
+				stop(npc, "Waiting", now)
 				npc.passUntil=0;npc.recoveryUntil=0;continue
 			end
 		else
@@ -557,7 +655,7 @@ function AI.Update(now: number)
 			goal = laneGoal(npc,nil) or baseGoal(npc)
 		end
 		if goal then move(npc, goal, now)
-		else npc.humanoid:MoveTo(npc.root.Position);npc.progressAt=now end
+		else stop(npc, "Waiting", now) end
 	end
 end
 return AI

@@ -50,6 +50,10 @@ local samples: { Model } = {}
 for index = 1, 4 do
 	local model = make(if index <= 2 then "Blue" else "Red", if index % 2 == 0 then "Ranged" else "Melee", Vector3.new((index - 2.5) * 7, 3, 0))
 	table.insert(samples, model)
+	local target = Instance.new("Part")
+	target.Anchored = true; target.Transparency = 1; target.CanCollide = false; target.Parent = workspace
+	local ref = Instance.new("ObjectValue")
+	ref.Name = "MinionAimTarget"; ref.Value = target; ref.Parent = model
 end
 print(string.format("[MinionVisualTests] PASS %d invariant checks; 3 x %d cleanup; four visual samples remain", checks, Config.MaxActiveNPCs))
 -- Actual displacement drives run; timestamp is the same presentation contract used by AI.
@@ -65,8 +69,10 @@ while true do
 		local root = model.PrimaryPart :: BasePart; root.Anchored = true
 		local now = workspace:GetServerTimeNow()
 		model:SetAttribute("AIState", "Attacking")
-		model:SetAttribute("MinionAim", root.Position + Vector3.new(6, 1, -12))
-		model:SetAttribute("MinionNextAttackAt", now + .65)
+		local ref = model:FindFirstChild("MinionAimTarget") :: ObjectValue
+		local target = ref.Value :: BasePart
+		target.Position = root.Position + Vector3.new(6, 1, -12)
+		model:SetAttribute("MinionAttackDelay", .65)
 		model:SetAttribute("MinionAttackAt", now + .65)
 	end
 	task.wait(1)

@@ -11,9 +11,35 @@ local Life=require(script.Parent.CombatLifeService)
 local Targets=require(script.Parent.AbilityTargetService)
 local Field=require(script.Parent.ForestControl)
 type Member={model:Model,root:BasePart,hp:Humanoid,home:Vector3,damage:number,nextHit:number,deadAt:number?,speed:number}
-type Camp={id:string,kind:string,home:Vector3,logic:Rules.Camp,model:Model?,target:Model?,members:{Member},first:number,returnAt:number,marker:Part}
+type Camp={id:string,kind:string,home:Vector3,logic:Rules.Camp,model:Model?,target:Model?,members:{Member},candidates:{Model},first:number,returnAt:number,marker:Part}
 local Jungle={}
 local camps:{Camp}={}
+-- Static camp detection areas. Bucket each fighter once per tick; exact
+-- range, visibility, hostility and leash checks still use the live target.
+local cellSize = Config.DetectionRange * 2
+local campGrid: {[Vector3]: {Camp}} = {}
+local function indexCamp(c: Camp)
+	local p, r = c.home, Config.DetectionRange
+	for x = math.floor((p.X-r)/cellSize), math.floor((p.X+r)/cellSize) do
+		for z = math.floor((p.Z-r)/cellSize), math.floor((p.Z+r)/cellSize) do
+			local key = Vector3.new(x,0,z)
+			local bucket = campGrid[key]
+			if not bucket then bucket = {}; campGrid[key] = bucket end
+			table.insert(bucket,c)
+		end
+	end
+end
+local function collectCandidates()
+	for _, c in camps do table.clear(c.candidates) end
+	for model, fighter in Fighters.GetAll() do
+		if Teams.IsNeutral(model) then continue end
+		local p = fighter.root.Position
+		local bucket = campGrid[Vector3.new(math.floor(p.X/cellSize),0,math.floor(p.Z/cellSize))]
+		if bucket then
+			for _, c in bucket do table.insert(c.candidates, model) end
+		end
+	end
+end
 local folder:Folder?=nil
 local running=false
 local profiles=Config.Profiles
@@ -73,7 +99,8 @@ function Jungle.Start(arena:Folder)
 		marker.Color=if def.First>0 then Color3.fromRGB(79,65,73) else Color3.fromRGB(115,91,59)
 		marker.Material=Enum.Material.Ground;marker:SetAttribute("Kind",def.Kind);marker.Parent=markers
 		table.insert(camps,{id=def.Id,kind=def.Kind,first=def.First,home=home,marker=marker,
-			logic={mode="Dead",respawnAt=0},members={},returnAt=0})
+			logic={mode="Dead",respawnAt=0},members={},candidates={},returnAt=0})
+		indexCamp(camps[#camps])
 	end
 	running=true
 	Field.start(arena)
@@ -89,7 +116,9 @@ end
 local function acquire(c:Camp):Model?
 	local nearest=Config.DetectionRange
 	local found:Model?=nil
-	for model,fighter in Fighters.GetAll() do
+	for _,model in c.candidates do
+		local fighter=Fighters.Get(model)
+		if not fighter then continue end
 		local range=(fighter.root.Position-c.home).Magnitude
 		if range<nearest and Damage.CanDamage(c.model :: Model,model) and Targets.Visible(c.model :: Model,model,c.home,fighter.root.Position) then
 			found=model;nearest=range
@@ -168,6 +197,7 @@ function Jungle.Update(now:number)
 	local state=Teams.GetState()
 	if not running or not state or state.phase~="InProgress" then return end
 	Field.update(now)
+	collectCandidates()
 	for _,c in camps do updateCamp(c,now,now-state.startedAt,state.roundId) end
 end
 return Jungle

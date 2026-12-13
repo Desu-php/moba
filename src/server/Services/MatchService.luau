@@ -70,7 +70,7 @@ local function connectShots(remote: UnreliableRemoteEvent, match: Rules.State)
 end
 local state: Rules.State? = nil
 local folder: Folder? = nil
-local nextAI, nextSnapshot, nextDiagnostics = 0, 0, 0
+local nextSnapshot, nextDiagnostics = 0, 0
 local nextTower = 0
 function MatchService.GetState(): Rules.State? return state end
 function MatchService.ResetProgression()
@@ -163,6 +163,14 @@ function MatchService.Start(arrivals: {Player}?)
 	Bases.Destroyed.Event:Connect(eliminate)
 	MatchService.Publish()
 	replicated.Parent = ReplicatedStorage
+	-- One phase per heartbeat under normal load. Both teams on a lane always
+	-- resolve together. After a stall, skip elapsed cycles instead of replaying
+	-- attacks; process each due phase at most once with current server time.
+	local phases = #MapConfig.LaneOrder + 1
+	local spacing = MinionConfig.UpdateInterval / phases
+	local cycleStart, phase = 0, phases + 1
+	local totalMs, peakMs = 0, 0
+	local measure = RunService:IsStudio() or MinionConfig.DebugPerformance
 	local clockStart, peakStep = os.clock(), 0
 	RunService.Heartbeat:Connect(function(dt)
 		peakStep = math.max(peakStep, dt)
@@ -181,10 +189,28 @@ function MatchService.Start(arrivals: {Player}?)
 		if waveDue then Spawner.Wave(current.wave, now) end
 		Spawner.Step()
 		if waveDue then MatchService.Publish() end
-		if now >= nextAI then
-			nextAI = now + MinionConfig.UpdateInterval
-			local before = os.clock(); AI.Update(now); Jungle.Update(now)
-			workspace:SetAttribute("SurvivalAIUpdateMs", (os.clock() - before) * 1000)
+		if phase > phases and now >= cycleStart + MinionConfig.UpdateInterval then
+			cycleStart, phase, totalMs, peakMs = now, 1, 0, 0
+		end
+		if phase <= phases and now >= cycleStart + (phase - 1) * spacing then
+			local before = os.clock()
+			repeat
+				if phase == phases then
+					Jungle.Update(now)
+				else
+					AI.Update(now, MapConfig.LaneOrder[phase])
+				end
+				phase += 1
+			until phase > phases or now < cycleStart + (phase - 1) * spacing
+			if measure then
+				local ms = (os.clock() - before) * 1000
+				totalMs += ms
+				peakMs = math.max(peakMs, ms)
+				if phase > phases then
+					script:SetAttribute("PeakAIFrameMs", peakMs)
+					workspace:SetAttribute("SurvivalAIUpdateMs", totalMs)
+				end
+			end
 		end
 		if now >= nextSnapshot then
 			nextSnapshot = now + Config.SnapshotInterval
