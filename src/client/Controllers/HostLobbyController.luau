@@ -55,10 +55,28 @@ function Lobby.Start()
 	local count = caption(panel, "Count", "", 0, 17, UDim2.fromOffset(100, 30), 19, View.Gold)
 	count.Position = UDim2.new(1, -116, 0, 17)
 	count.TextXAlignment = Enum.TextXAlignment.Right
+	local modes = View.frame(panel, "Modes", UDim2.new(1, -32, 0, 44), UDim2.fromOffset(16, 84))
+	modes.BackgroundTransparency = 1
+	local choices: {[string]: TextButton} = {}
+	for index, id in {"Classic", "SingleLane"} do
+		local choice = button(modes, id, 0, 44)
+		choice.AnchorPoint = Vector2.zero
+		choice.Size = UDim2.new(.5, -5, 1, 0)
+		choice.Position = UDim2.new((index-1)*.5, (index-1)*5, 0, 0)
+		choice.Text = if id == "Classic" then "Классический" else "Упрощённый"
+		choice.Font = Enum.Font.GothamBold
+		choice.Activated:Connect(function()
+			if remote:GetAttribute("Host") == player.UserId then remote:FireServer("Mode", id) end
+		end)
+		choices[id] = choice
+	end
+	local detail = caption(panel, "ModeDetails", "", 16, 132, UDim2.new(1, -32, 0, 32), 14, muted)
+	detail.TextWrapped = true
+	detail.TextTruncate = Enum.TextTruncate.None
 	local list = Instance.new("ScrollingFrame")
 	list.Name = "Teams"
-	list.Size = UDim2.new(1, -32, 1, -158)
-	list.Position = UDim2.fromOffset(16, 84)
+	list.Size = UDim2.new(1, -32, 1, -244)
+	list.Position = UDim2.fromOffset(16, 170)
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
 	list.ScrollBarThickness = 4
@@ -124,6 +142,14 @@ function Lobby.Start()
 		local host = remote:GetAttribute("Host")
 		local owns = host == player.UserId
 		hostName.Text = if owns then "Ты — хост" elseif typeof(host) == "number" then "Хост · " .. displayName(host) else ""
+		local selected = remote:GetAttribute("Mode")
+		for id, choice in choices do
+			choice.Interactable = owns
+			choice.AutoButtonColor = owns and selected ~= id
+			choice.BackgroundColor3 = if selected == id then View.Gold else Color3.fromRGB(47, 60, 74)
+			choice.TextColor3 = if selected == id then View.Background else View.Text
+		end
+		detail.Text = if selected == "SingleLane" then "1 линия  ·  по 1 башне  ·  без леса" else "3 линии  ·  по 9 башен  ·  лес"
 		local occupied = 0
 		for slot, row in rows do
 			local value = remote:GetAttribute("Slot" .. slot)

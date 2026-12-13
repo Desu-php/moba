@@ -36,10 +36,14 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
    inRange = root ~= nil and root:IsA("BasePart") and (root.Position - event.position).Magnitude <= Config.XPRange })
  end
  local minion = (Config.MinionRewards :: { [string]: Rules.Reward })[event.minionType]
+ if event.kind == "Minion" and not Teams.IsNeutral(event.model) then
+  minion = Config.laneRewards(event.model:GetAttribute("WaveElapsed") or 0)[event.minionType]
+ end
  if Teams.IsNeutral(event.model) then
+  local rewards = Config.laneRewards(workspace:GetServerTimeNow()-state.startedAt)
   local gold,xp=0,0
-  for _,kind in Minions.waveAt(workspace:GetServerTimeNow()-state.startedAt) do
-   local bounty=(Config.MinionRewards :: {[string]:Rules.Reward})[kind]
+  for _,kind in Minions.WaveComposition do
+   local bounty=rewards[kind]
    gold+=bounty.Gold;xp+=bounty.XP
   end
   minion=JungleRules.reward(event.model:GetAttribute("CampTier") or 1,gold,xp,event.model:GetAttribute("PackSlot") or 1,event.model:GetAttribute("PackSize") or 1)

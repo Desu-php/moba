@@ -1,9 +1,7 @@
 --!strict
 -- Registry and protection only: no dependencies on damage, combat, or tower scheduling.
 local Rules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Game.StructureRules)
-local Shared = game:GetService("ReplicatedStorage").Shared
-local MapConfig = require(Shared.Config.MapConfig)
-local TowerConfig = require(Shared.Config.TowerConfig)
+local Mode = require(script.Parent.GameModeService)
 export type Structure = { model: Model, humanoid: Humanoid, root: BasePart, teamId: string, lane: string, kind: string }
 local Service = {}
 local records: { [Model]: Structure } = {}
@@ -65,11 +63,11 @@ function Service.LaneRemaining(teamId: string, lane: string): number
 		if Service.Alive(record) then alive += 1 end
 	end
 	-- Missing/unregistered towers must never expose a core during setup/reset.
-	return alive + math.max(0, #TowerConfig.Tiers - registered)
+	return alive + math.max(0, Mode.Layout().tiers - registered)
 end
 function Service.BaseBlockers(teamId: string): number
 	local lanes = {}
-	for _, lane in MapConfig.LaneOrder do table.insert(lanes, Service.LaneRemaining(teamId, lane)) end
+	for _, lane in Mode.Layout().lanes do table.insert(lanes, Service.LaneRemaining(teamId, lane)) end
 	return Rules.baseBlockers(lanes)
 end
 function Service.CanReceive(model: Model): boolean

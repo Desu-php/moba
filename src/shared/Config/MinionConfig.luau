@@ -9,26 +9,14 @@ local laneBonus = 4
 local function damageAgainstMinion(kind: string, scaledDamage: number): number
 	return scaledDamage + types[kind].Damage * laneBonus
 end
--- First wave on each lane, followed by one reinforcement every six minutes.
-local opening = table.freeze({ "Melee", "Melee", "Melee", "Ranged" })
-local reinforcements = { "Melee", "Ranged", "Melee", "Melee" }
-local sizeInterval = 6 * 60
-local function reinforcementCount(elapsed: number): number
-	return math.clamp(math.floor(elapsed / sizeInterval), 0, #reinforcements)
-end
-local openingCapacity = 108
-local function activeLimit(elapsed: number): number
-	return openingCapacity + reinforcementCount(elapsed) * (openingCapacity / #opening)
-end
-local function waveAt(elapsed: number): {string}
-	local count = reinforcementCount(elapsed)
-	local wave = table.clone(opening)
-	for index = 1, count do table.insert(wave, reinforcements[index]) end
-	return wave
-end
+-- Every lane rolls out a complete mirrored formation, including in overtime.
+local formation = table.freeze({ "Melee", "Melee", "Melee", "Ranged" })
+local capacity = 108
+local function activeLimit(_elapsed: number): number return capacity end
+local function waveAt(_elapsed: number): {string} return formation end
 return table.freeze({
-	Types = types, damageAgainstMinion = damageAgainstMinion, WaveComposition = opening, waveAt = waveAt,
-	FirstWaveDelay = 5, WaveInterval = 20, MaxActiveNPCs = activeLimit(sizeInterval * #reinforcements), activeLimit = activeLimit,
+	Types = types, damageAgainstMinion = damageAgainstMinion, WaveComposition = formation, waveAt = waveAt,
+	FirstWaveDelay = 5, WaveInterval = 20, MaxActiveNPCs = capacity, activeLimit = activeLimit,
 	UpdateInterval = 0.15, SpawnSpacing = 4.2, SpawnGrace = 0.3,
 	BodyDiameter = 3.4, Separation = 4.2, AvoidanceRadius = 6,
 	StructureDetectionRange = 24, -- Includes both edges of the lane formation.

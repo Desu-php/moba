@@ -24,11 +24,16 @@ local expelled: { [number]: boolean } = {}
 local function publishLobby()
 	local members, remote = roster, lobby
 	if not members or not remote then return end
+	remote:SetAttribute("Mode", members.mode)
 	remote:SetAttribute("Started", members.locked)
 	remote:SetAttribute("Host", Roster.host(members))
 	for slot = 1, members.capacity * #members.order do
 		remote:SetAttribute("Slot" .. slot, members.slots[slot] or (if members.closed[slot] then false else nil))
 	end
+end
+
+function TeamService.MatchMode(): string
+	return if roster then roster.mode else "Classic"
 end
 
 function TeamService.LobbyStarted(): boolean
@@ -55,6 +60,8 @@ function TeamService.AttachLobby(parent: Folder)
 		if action == "Start" then
 			TeamService.StartLobby(player)
 			return
+		elseif action == "Mode" then
+			if not Roster.setMode(members, player.UserId, slot) then return end
 		elseif action == "Close" or action == "Open" then
 			if typeof(slot) ~= "number" or not Roster.setClosed(members, slot, action == "Close") then return end
 		elseif action == "Kick" then

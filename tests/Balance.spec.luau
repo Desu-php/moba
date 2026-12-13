@@ -37,7 +37,7 @@ assert(B.summonGold(false,false,true)==15)
 for _,time in {0,360,720,1080,1440} do
  local xp,gold=0,0
  for _,kind in wave.waveAt(time) do
-  local bounty=(Config.MinionRewards :: any)[kind]
+  local bounty=Config.laneRewards(time)[kind]
   xp+=bounty.XP;gold+=bounty.Gold
  end
  if time==0 then assert(xp==325 and gold==85) end

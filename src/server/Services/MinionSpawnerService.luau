@@ -1,6 +1,7 @@
 --!strict
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.MinionConfig)
+local GameMode = require(script.Parent.GameModeService)
 local MapConfig = require(Shared.Config.MapConfig)
 local Mode = require(Shared.Config.GameModeConfig)
 local AI = require(script.Parent.MinionAIService)
@@ -14,7 +15,7 @@ local map: Folder? = nil
 local container: Folder? = nil
 local routes: {[string]: {Vector3}} = {}
 type Wave = {
-	number: number, roundId: number, at: number, elapsed: number, remaining: number,
+	number: number, roundId: number, at: number, elapsed: number, lanes: {string},
 	ids: {string}, kinds: {string}, slot: number, breached: {[string]: boolean},
 }
 local pending: Wave? = nil
@@ -33,7 +34,7 @@ local function spawn(teamId: string, lane: string, kind: string, slot: number, w
 	if not arena or not parent or not Teams.IsActive(teamId) then return nil end
 	local state = Teams.GetState(); if not state or state.phase ~= "InProgress" then return nil end
 	local elapsed = if wave then wave.elapsed else Pacing.elapsed(state.phase, state.startedAt, workspace:GetServerTimeNow())
-	if AI.GetCount() >= Config.activeLimit(elapsed) then return nil end
+	if not wave and (pending or not table.find(GameMode.Layout().lanes, lane) or AI.GetCount() >= Config.MaxActiveNPCs) then return nil end
 	local types: { [string]: Config.Stats } = Config.Types
 	local template = types[kind]; assert(template, "Unknown minion type")
 	local key = teamId .. ":" .. lane
@@ -63,6 +64,7 @@ local function spawn(teamId: string, lane: string, kind: string, slot: number, w
 	local offset=((slot-1)%3-1)*Config.SpawnSpacing
 	local position = marker.Position + lateral*offset - direction.Unit*math.floor((slot-1)/3)*Config.SpawnSpacing
 	local model = Factory.Create(kind, teamId, color, position, stats)
+	model:SetAttribute("WaveElapsed", elapsed)
 	model:SetAttribute("LaneOffset",offset)
 	model:SetAttribute("EmpoweredLane", breached)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
@@ -75,30 +77,32 @@ function Spawner.Spawn(teamId: string, lane: string, kind: string, slot: number)
 	return spawn(teamId, lane, kind, slot, nil)
 end
 
--- Snapshot capacity and lane bonuses exactly once. A death during the rollout
--- must not grant extra reinforcements or empower half of the wave.
+-- Reserve the entire rollout together. If the server is crowded, delay it
+-- until both teams can spawn all four units on every active lane.
+function Spawner.HasRoom(): boolean
+	return not pending and AI.GetCount() + #Teams.GetActiveTeams() * #GameMode.Layout().lanes * #Config.WaveComposition <= Config.MaxActiveNPCs
+end
 function Spawner.Wave(number: number, now: number?)
 	local state = Teams.GetState()
-	if not state or state.phase ~= "InProgress" or pending then return end
+	if not state or state.phase ~= "InProgress" or not Spawner.HasRoom() then return end
 	local at = now or workspace:GetServerTimeNow()
 	local elapsed = Pacing.elapsed(state.phase, state.startedAt, at)
-	local remaining = Config.activeLimit(elapsed) - AI.GetCount()
-	if remaining <= 0 then return end
+	local lanes = GameMode.Layout().lanes
 	local ids = Teams.GetActiveTeams()
 	local breached: {[string]: boolean} = {}
 	for _, teamId in ids do
-		for _, lane in MapConfig.LaneOrder do
+		for _, lane in lanes do
 			for _, enemy in ids do
 				if enemy ~= teamId and Structures.LaneRemaining(enemy, lane) == 0 then breached[teamId .. ":" .. lane] = true end
 			end
 		end
 	end
-	pending = {number = number, roundId = state.roundId, at = at, elapsed = elapsed, remaining = remaining,
+	pending = {number = number, roundId = state.roundId, at = at, elapsed = elapsed, lanes = lanes,
 		ids = ids, kinds = Config.waveAt(elapsed), slot = 1, breached = breached}
 end
 
 -- One formation slot on every lane for both teams per heartbeat. All slots
--- share the original AI start clock. Preserve rotation for a partial last slot.
+-- share the original AI start clock.
 function Spawner.Step(): boolean
 	local wave = pending
 	if not wave then return false end
@@ -107,14 +111,12 @@ function Spawner.Step(): boolean
 		pending = nil
 		return false
 	end
-	local ids, lanes = wave.ids, MapConfig.LaneOrder
+	local ids, lanes = wave.ids, wave.lanes
 	for laneIndex = 1, #lanes do
 		local lane = lanes[(laneIndex + wave.number - 2) % #lanes + 1]
 		for offset = 1, #ids do
 			local index = (offset + wave.number - 2) % #ids + 1
 			spawn(ids[index], lane, wave.kinds[wave.slot], wave.slot, wave)
-			wave.remaining -= 1
-			if wave.remaining == 0 then pending = nil; return false end
 		end
 	end
 	wave.slot += 1

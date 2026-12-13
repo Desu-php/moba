@@ -1,6 +1,20 @@
 --!strict
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.GameModeConfig)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Map = require(Shared.Config.MapConfig)
+local Towers = require(Shared.Config.TowerConfig)
 local GameModeService = {}
+-- The lobby can change freely. Commit the layout only once the round starts.
+local classic = { lanes = Map.LaneOrder, tiers = #Towers.Tiers, jungle = true }
+local single = { lanes = {"Mid"}, tiers = 1, jungle = false }
+local layout = classic
+function GameModeService.SetLayout(mode: string)
+	assert(mode == "Classic" or mode == "SingleLane")
+	layout = if mode == "SingleLane" then single else classic
+end
+function GameModeService.Layout()
+	return layout
+end
 function GameModeService.TeamCapacity(): number
 	local override = workspace:GetAttribute("TestTeamCapacity")
 	if game:GetService("RunService"):IsStudio() and typeof(override) == "number" then return math.clamp(math.floor(override), 1, 5) end

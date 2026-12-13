@@ -2,7 +2,7 @@
 local plan=require("../src/shared/Game/MapSceneryPlan")
 local rules=require("../src/shared/Game/JungleRules")
 local minions=require("../src/shared/Config/MinionConfig")
-local rewards=require("../src/shared/Config/ProgressionConfig").MinionRewards
+local progression=require("../src/shared/Config/ProgressionConfig")
 assert(#plan.Camps==14 and #plan.Seals==2 and #plan.Brush==14)
 local count=0
 for name,route in plan.Paths do
@@ -23,6 +23,7 @@ for i,c in plan.Camps do
 	end
 end
 for stage=0,4 do
+	local rewards=progression.laneRewards(stage*360)
 	local gold,xp=0,0
 	for _,unit in minions.waveAt(stage*360) do
 		local bounty = assert((rewards :: {[string]: {Gold:number, XP:number}})[unit])

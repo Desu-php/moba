@@ -175,7 +175,7 @@ local ok, failure = xpcall(function()
 			assert(AI.GetCount() - beforeStep <= 6, "spawn budget exceeded")
 		until not more
 	end
-	check("global NPC cap enforced", AI.GetCount() == MinionConfig.activeLimit(workspace:GetServerTimeNow() - state.startedAt))
+	check("only full waves fit below the global cap", AI.GetCount() == math.floor(MinionConfig.MaxActiveNPCs / expectedCount) * expectedCount and not Spawner.HasRoom())
 	local redCharacter = redPlayer.Character :: Model
 	local destroyed = 0
 	local destroyConnection = Bases.Destroyed.Event:Connect(function() destroyed += 1 end)

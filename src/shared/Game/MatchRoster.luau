@@ -3,7 +3,7 @@
 -- belong to adapters; this module owns membership, capacity and readiness.
 export type Member = { teamId: string, connected: boolean, slot: number, arrival: number }
 export type State = {
-	order: { string }, capacity: number, locked: boolean,
+	order: { string }, capacity: number, locked: boolean, mode: string,
 	members: { [number]: Member }, slots: { [number]: number }, closed: { [number]: boolean }, arrivals: number,
 }
 local Roster = {}
@@ -17,7 +17,7 @@ function Roster.new(ids: { string }, capacity: number?): State
 		assert(id ~= "" and not seen[id], "Team IDs must be nonempty and unique")
 		seen[id] = true
 	end
-	return { order = table.clone(ids), capacity = limit, locked = false, members = {}, slots = {}, closed = {}, arrivals = 0 }
+	return { order = table.clone(ids), capacity = limit, mode = "Classic", locked = false, members = {}, slots = {}, closed = {}, arrivals = 0 }
 end
 
 function Roster.counts(state: State): { [string]: number }
@@ -82,6 +82,12 @@ function Roster.host(state: State): number?
 		end
 	end
 	return host
+end
+
+function Roster.setMode(state: State, userId: number, mode: unknown): boolean
+	if state.locked or Roster.host(state) ~= userId or (mode ~= "Classic" and mode ~= "SingleLane") then return false end
+	state.mode = mode
+	return true
 end
 
 function Roster.setClosed(state: State, slot: number, closed: boolean): boolean

@@ -1,6 +1,7 @@
 --!strict
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.TowerConfig)
+local GameMode = require(script.Parent.GameModeService)
 local Map = require(Shared.Config.MapConfig)
 local Mode = require(Shared.Config.GameModeConfig)
 local Appearance = require(script.Parent.TowerAppearance)
@@ -64,7 +65,9 @@ function Factory.Build(map: Folder): Folder
     assert(not existing or existing:IsA("Folder"), "Map.Towers must be a Folder")
     local container = existing or Instance.new("Folder"); container.Name = "Towers"; container.Parent = map
     local layouts = Config.Positions :: { [string]: { [string]: { { number } } } }
-    for _, team in Mode.Teams do for _, lane in Map.LaneOrder do for tier, profile in Config.Tiers do
+    local layout = GameMode.Layout()
+    for _, team in Mode.Teams do for _, lane in layout.lanes do for tier = 1, layout.tiers do
+        local profile = Config.Tiers[tier]
         local name = team.Id .. "_" .. lane .. (if tier == 1 then "" else "_T" .. tier)
         local previous = container:FindFirstChild(name)
         if previous then

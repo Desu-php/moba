@@ -24,9 +24,9 @@ destruction. A sufficiently even or passive match can run longer.
 
 | Mechanic | Previous | Current |
 | --- | --- | --- |
-| Core shield | All nine enemy towers | Clear all three towers in any one lane |
+| Core shield | All nine enemy towers | Clear one lane (three towers in Classic, one in SingleLane) |
 | Inner tower shield | Earlier towers in its lane | Preserved |
-| XP per full lane wave | 100 | 500 |
+| XP per full lane wave | 100 | 325 / 400 / 500 / 575 / 650 |
 | Jungle kill XP | 50 | 250 |
 | Hero kill / assist XP | 150 / 50 | 450 / 200 |
 | Passive gold | 30/minute | 60/minute |
@@ -38,8 +38,10 @@ destruction. A sufficiently even or passive match can run longer.
 
 The siege multiplier applies only to damage received by the core after normal target validation.
 Lane minions use their original damage against towers. Each tower limits concurrent
-attackers to the starting wave composition. The first wave has three melee units and
-one ranged unit. A reinforcement joins every six minutes up to eight units per lane.
+attackers to the starting wave composition. Every team sends three melee units and
+one ranged unit per active lane throughout the match. At 0/6/12/18/24 minutes
+the wave pays 85/105/130/150/170 gold. Rewards are fixed at spawn. The active
+cap stays at 108 and both teams wait for space for a complete wave.
 Against another lane minion, melee attacks add 32 damage and ranged attacks add 48
 after growth and breach scaling. Opening hits deal 40 and 60 respectively. This bonus
 never applies to heroes, summons, jungle units or buildings.
@@ -58,10 +60,10 @@ and level thresholds. Missed waves are distributed evenly. These scenarios assum
 
 | Lane XP received | Level 30 reached |
 | --- | --- |
-| 60% | 26:40 |
-| 70% | 23:00 |
-| 80% | 20:00 |
-| 100% | 16:00 |
+| 60% | 27:40 |
+| 70% | 24:40 |
+| 80% | 22:40 |
+| 100% | 19:00 |
 
 These numbers measure progression, **not match length**. Player decisions, wave
 survival, skills, travel and objective pressure determine when the core falls.

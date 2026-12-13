@@ -22,7 +22,6 @@ local Shop = require(script.Parent.ItemShopService)
 local Towers = require(script.Parent.TowerService)
 local Structures = require(script.Parent.StructureService)
 local TowerConfig = require(Shared.Config.TowerConfig)
-local MapConfig = require(Shared.Config.MapConfig)
 local Ability = require(script.Parent.AbilityService)
 local Fighters = require(script.Parent.FighterStateService)
 local Life = require(script.Parent.CombatLifeService)
@@ -99,7 +98,7 @@ function MatchService.Publish()
 			item:SetAttribute("Active", team.active); item:SetAttribute("Health", base.humanoid.Health)
 			item:SetAttribute("MaxHealth", base.humanoid.MaxHealth)
 			local remaining = Structures.Remaining(id)
-			item:SetAttribute("TowersRemaining", remaining); item:SetAttribute("TowersTotal", #MapConfig.LaneOrder * #TowerConfig.Tiers)
+			item:SetAttribute("TowersRemaining", remaining); item:SetAttribute("TowersTotal", #Mode.Layout().lanes * Mode.Layout().tiers)
 			local protected = not Structures.CanReceive(base.model)
 			item:SetAttribute("BaseProtected", protected); base.model:SetAttribute("ProtectedByTowers", protected)
 		end
@@ -120,14 +119,14 @@ end
 function MatchService.Start(arrivals: {Player}?)
 	if state then return end
 	Damage.SetEnabled(false)
-	local arena = Builder.Build()
+	local arena = Builder.Build(true)
 	local effects = workspace:FindFirstChild("Effects")
 	assert(not effects or effects:IsA("Folder"), "Workspace.Effects must be a Folder")
 	if not effects then local created = Instance.new("Folder"); created.Name = "Effects"; created.Parent = workspace end
 	local initial = Rules.new(Mode.TeamIds()); state = initial
 	Progression.Start(); Stats.Start()
 	Teams.Start(initial, arena, arrivals); Bases.Start(arena); Spawner.Start(arena)
-	Towers.Start(arena); Jungle.Start(arena); Fountains.Start(arena)
+	Fountains.Start(arena)
 	Shop.Start(arena)
 	local replicated = Instance.new("Folder"); replicated.Name = "SurvivalState"
 	local heroKill = Instance.new("RemoteEvent"); heroKill.Name = "HeroKill"; heroKill.Parent = replicated
@@ -166,7 +165,15 @@ function MatchService.Start(arrivals: {Player}?)
 	-- One phase per heartbeat under normal load. Both teams on a lane always
 	-- resolve together. After a stall, skip elapsed cycles instead of replaying
 	-- attacks; process each due phase at most once with current server time.
-	local phases = #MapConfig.LaneOrder + 1
+	local function buildBattlefield()
+		Mode.SetLayout(Teams.MatchMode())
+		Builder.Complete(arena)
+		Towers.Start(arena)
+		if Mode.Layout().jungle then Jungle.Start(arena) end
+		replicated:SetAttribute("MatchMode", Teams.MatchMode())
+	end
+	if not Mode.RequiresHeroSelection() then buildBattlefield() end
+	local phases = #Mode.Layout().lanes + 1
 	local spacing = MinionConfig.UpdateInterval / phases
 	local cycleStart, phase = 0, phases + 1
 	local totalMs, peakMs = 0, 0
@@ -182,10 +189,21 @@ function MatchService.Start(arrivals: {Player}?)
 		local eligible = if ready then Teams.Count() else 0
 		local heroesReady = not Mode.RequiresHeroSelection() or Heroes.AllReady()
 		if Rules.advance(current, now, eligible, Mode.MinimumPlayers(), Config.PreparationTime, MinionConfig.FirstWaveDelay, heroesReady) then
-			if current.phase == "InProgress" then Teams.LockRoster(); Teams.BeginCombat(); Damage.SetEnabled(true); AI.SetRunning(true) end
+			if current.phase == "InProgress" then
+				Teams.LockRoster()
+				if Mode.RequiresHeroSelection() then buildBattlefield() end
+				local layout = Mode.Layout()
+				phases = #layout.lanes + (if layout.jungle then 1 else 0)
+				spacing = MinionConfig.UpdateInterval / phases
+				phase, cycleStart = phases + 1, 0
+				Teams.BeginCombat()
+				Damage.SetEnabled(true)
+				AI.SetRunning(true)
+			end
 			MatchService.Publish()
 		end
-		local waveDue = Rules.waveDue(current, now, MinionConfig.WaveInterval)
+		local waveDue = now >= current.nextWaveAt and current.phase == "InProgress" and Spawner.HasRoom()
+			and Rules.waveDue(current, now, MinionConfig.WaveInterval)
 		if waveDue then Spawner.Wave(current.wave, now) end
 		Spawner.Step()
 		if waveDue then MatchService.Publish() end
@@ -195,10 +213,11 @@ function MatchService.Start(arrivals: {Player}?)
 		if phase <= phases and now >= cycleStart + (phase - 1) * spacing then
 			local before = os.clock()
 			repeat
-				if phase == phases then
+				local lane = Mode.Layout().lanes[phase]
+				if lane then
+					AI.Update(now, lane)
+				elseif current.phase == "InProgress" then
 					Jungle.Update(now)
-				else
-					AI.Update(now, MapConfig.LaneOrder[phase])
 				end
 				phase += 1
 			until phase > phases or now < cycleStart + (phase - 1) * spacing

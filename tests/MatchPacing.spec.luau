@@ -21,14 +21,18 @@ for _, boundary in { {900, 1, 1.25}, {1200, 1.25, 1.5}, {1500, 1.5, 2}, {1800, 2
 	check("siege stage boundary", Pacing.structureDamage(boundary[1] - .01) == boundary[2] and Pacing.structureDamage(boundary[1]) == boundary[3])
 end
 check("overtime siege is bounded", Pacing.structureDamage(7200) == 3)
-for _, stage in {{0,3,1}, {359.99,3,1}, {360,4,1}, {720,4,2}, {1080,5,2}, {1440,6,2}, {7200,6,2}} do
+for _, stage in {{0,325,85}, {359.99,325,85}, {360,400,105}, {720,500,130}, {1080,575,150}, {1440,650,170}, {7200,650,170}} do
+	local xp, gold = 0, 0
+	local rewards = Config.laneRewards(stage[1])
 	local melee, ranged = 0, 0
 	for _, kind in Minions.waveAt(stage[1]) do
+		xp += rewards[kind].XP; gold += rewards[kind].Gold
 		if kind == "Melee" then melee += 1 elseif kind == "Ranged" then ranged += 1 end
 	end
-	check("wave composition at " .. stage[1], melee == stage[2] and ranged == stage[3])
+	check("wave composition at " .. stage[1], melee == 3 and ranged == 1 and #Minions.waveAt(stage[1]) == 4)
+	check("wave budget at " .. stage[1], xp == stage[2] and gold == stage[3])
 end
-check("active cap grows with wave size", Minions.activeLimit(0) == 108 and Minions.activeLimit(7200) == 216)
+check("active cap stays fixed", Minions.activeLimit(0) == 108 and Minions.activeLimit(7200) == 108)
 local function siegeTotal(elapsed: number): number
 	local used: {[string]: {number}} = {Melee={}, Ranged={}}
 	local total = 0
@@ -42,7 +46,7 @@ local function siegeTotal(elapsed: number): number
 	end
 	return total
 end
-check("opening and reinforced waves have equal siege damage", siegeTotal(0) == 168 and siegeTotal(0) == siegeTotal(7200))
+check("opening and late waves have equal siege damage", siegeTotal(0) == 168 and siegeTotal(0) == siegeTotal(7200))
 local slots = {}
 check("fresh tower slot", Pacing.claimTowerAttack(slots, 1, 0, 1.8))
 check("replacement waits out previous shot", not Pacing.claimTowerAttack(slots, 1, 1.79, 1.8))
@@ -99,8 +103,9 @@ for _, exposure in {60, 70, 80, 100} do
 		-- Evenly distribute missed waves, instead of one long absence.
 		local received = math.floor(wave * exposure / 100) > math.floor((wave - 1) * exposure / 100)
 		if received then
-			for _, kind in Minions.waveAt(Minions.FirstWaveDelay + (wave - 1) * Minions.WaveInterval) do
-				local reward = (Config.MinionRewards :: {[string]: Rewards.Reward})[kind]
+			local elapsed = Minions.FirstWaveDelay + (wave - 1) * Minions.WaveInterval
+			for _, kind in Minions.waveAt(elapsed) do
+				local reward = Config.laneRewards(elapsed)[kind]
 				local plan = Rewards.plan({kind="Minion", teamId="Red", killer={teamId="Blue"}, assists={}}, players, reward, Config.HeroReward, Config.AssistReward, true)
 				Progression.addXP(hero, plan[1].XP); Progression.addXP(support, plan[2].XP)
 			end
@@ -111,7 +116,7 @@ for _, exposure in {60, 70, 80, 100} do
 	check("support reaches same level without last hits", support.Level == hero.Level)
 	check("active lane reaches cap before thirty minutes", hero.Level == Config.MaxLevel and endAt <= 30 * 60)
 	if exposure >= 80 then check("high exposure reaches cap around minutes 18 to 23", endAt>=18*60 and endAt<=23*60) end
-	if exposure == 60 then check("moderate exposure reaches cap after waves start growing", endAt > 12 * 60) end
+	if exposure == 60 then check("moderate exposure reaches cap after rewards start growing", endAt > 12 * 60) end
 	print(string.format("PROJECTION %d%% lane XP: level 30 at %02d:%02d (35s travel, no kills/jungle)", exposure, math.floor(endAt / 60), endAt % 60))
 end
 print("ALL PASS: " .. count .. " match pacing checks")

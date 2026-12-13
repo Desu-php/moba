@@ -100,6 +100,9 @@ local function understory(tree:Model,trunk:BasePart)
 	Trees.crown(tree,"LowBough",cf*CFrame.new(3,9,-1),Vector3.new(20,8,17),leaf)
 end
 local function start()
+	local state = game:GetService("ReplicatedStorage"):WaitForChild("SurvivalState")
+	while state:GetAttribute("MatchMode") == nil do state:GetAttributeChangedSignal("MatchMode"):Wait() end
+	if state:GetAttribute("MatchMode") ~= "Classic" then return end
 	local animals=workspace:WaitForChild("JungleCamps")
 	local map=workspace:WaitForChild("Map")
 	local scenery=map:WaitForChild("ShinobiScenery")
