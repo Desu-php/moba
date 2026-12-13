@@ -11,7 +11,20 @@ local function add(id:string,name:string,target:string,range:number,radius:numbe
  table.insert(D.Ids,id)
  if id~="NejiSight" then table.insert(D.Groups,{name=name,ids={id}}) end
 end
-add("NejiSpin","Кайтен","Self",0,300,5,13,50,"Вращение блокирует урон. Сфера растёт, ранит врагов и расходует 7 + 1% запаса чакры каждые 0,25 с. Ещё раз 1 — остановить.")
+add("NejiSpin","Кайтен","Self",0,300,5,13,50,"Блокирует урон и непрерывно отталкивает и ранит врагов вокруг. Расход — 7 + 1% запаса чакры каждые 0,25 с. Ещё раз 1 — остановить.")
+-- A0G0 / kayten2. Distances stay in map units until the point of use.
+D.Spin=table.freeze({tick=.04,push=2,drain=.25,breakDistance=10})
+function D.spinRadius(elapsed:number):number
+ return math.clamp(200+10*elapsed/D.Spin.tick,200,D.Spells.NejiSpin.radius)
+end
+function D.spinDamage(rank:number,agi:number):number
+ return (15+10*rank+agi)*D.Spin.tick
+end
+-- Accelerate into the spin, then keep the original 300 ms cadence.
+function D.spinTurns(elapsed:number):number
+ local t=math.max(0,elapsed)
+ return (if t<.16 then t*t/.32 else t-.08)/.30
+end
 add("NejiPalm","Хакке Кушо","Point",300,200,75,25,.45,"Удар ладонью в выбранном направлении. Волна отбрасывает и оглушает на 1,5 с. Бьякуган сжигает чакру. На V ранге доступен Хасангеки.")
 add("NejiEye","Бьякуган","Self",0,0,10,.5,.24,"Видит врагов в кустах и за стенами. Джукен даёт 18–27% шанса нанести 1,5 × ловкость и сжечь чакру. 10 чакры/с. Колесо вверх — вдаль на 5–8 с, вниз — вокруг.")
 add("Neji64","64 ладони","Enemy",96,0,120,80,2.2,"16 серий по 4 касания. Бьякуган сжигает чакру. После серии цель оглушена на 3 с и ещё 3 с не может применять техники.")

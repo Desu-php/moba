@@ -135,6 +135,55 @@ local function step(f,point,enemy)
  root.CFrame=CFrame.lookAt(goal,goal+(if look.Magnitude>.01 then look else root.CFrame.LookVector))
  return true
 end
+local function spin(m,s,now,origin,rank,agi,waitFor)
+ local cfg=D.Spin
+ local ticks,drains=0,0
+ local duration=D.Spells.NejiSpin.duration
+ local pool=s.session.pool
+ local probes={}
+ while ticks*cfg.tick<duration do
+  if not waitFor(math.min((ticks+1)*cfg.tick,(drains+1)*cfg.drain)) then return end
+  local time=clock()
+  local elapsed=math.min(duration,time-now+1e-6)
+  local center=s.f.root.Position
+  while elapsed>=(drains+1)*cfg.drain do
+   if ((center-origin)*Vector3.new(1,0,1)).Magnitude>=studs(cfg.breakDistance) then return end
+   pool.mana=math.max(0,pool.mana-7-.01*pool.maximum)
+   s.session.nextPublish=0
+   drains+=1
+   if pool.mana<=0 or (drains%4==0 and pool.mana<20) then return end
+  end
+  -- Batch delayed ticks into one query instead of replaying spatial scans after a stall.
+  local due=math.floor(elapsed/cfg.tick)
+  if due<=ticks then continue end
+  local count=due-ticks
+  ticks=due
+  for _,target in Field.near(m,center,studs(D.spinRadius(ticks*cfg.tick))) do
+   if not visible(m,target,center) then continue end
+   local hp=target:FindFirstChildOfClass("Humanoid")
+   local root=target.HumanoidRootPart
+   if not hp or Damage.Apply(m,hp,D.spinDamage(rank,agi)*count,"Pure")<=0
+    or hp.Health<=0 or not root.Parent then continue end
+   local params=probes[root]
+   if not params then
+    params=RaycastParams.new()
+    params.FilterDescendantsInstances={m,target}
+    params.RespectCanCollide=true
+    params.CollisionGroup=root.CollisionGroup
+    probes[root]=params
+   end
+   if Players:GetPlayerFromCharacter(target) then
+    local victim=Fighters.Get(target)
+    if victim and (not victim.networkLease or victim.networkLease.untilAt<time+.08) then
+     Fighters.LeaseNetworkOwnership(victim,time+.18)
+    end
+   end
+   local delta=(root.Position-center)*Vector3.new(1,0,1)
+   local direction=if delta.Magnitude>.001 then delta.Unit else s.f.root.CFrame.LookVector
+   Knockback.Slide(target,root,direction,studs(cfg.push*count),params)
+  end
+ end
+end
 local function perform(m,s,now,spell,rank,enemy)
  local f=s.f
  local id=spell.id
@@ -150,19 +199,7 @@ local function perform(m,s,now,spell,rank,enemy)
   end
  end
  if id=="NejiSpin" then
-  local drained=0
-  for i=1,500 do
-   if not waitFor(i*.1) then break end
-   local pool=s.session.pool
-   while drained<math.floor(i*2/5) do
-    local cost=7+.01*pool.maximum
-    if pool.mana<cost then pool.mana=0;s.session.nextPublish=0;return end
-    pool.mana-=cost;s.session.nextPublish=0;drained+=1
-   end
-   for _,target in Field.near(m,origin,studs(math.min(300,200+i*25))) do
-    if visible(m,target,origin) then Field.hit(m,target,(15+10*rank+agi)*.1,0,true) end
-   end
-  end
+  spin(m,s,now,origin,rank,agi,waitFor)
  elseif id=="NejiPalm" or id=="NejiTwin" then
   local center=origin+f.root.CFrame.LookVector*studs(85)
   if not waitFor(.4) then return end

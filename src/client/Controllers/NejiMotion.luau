@@ -2,6 +2,7 @@
 -- Neji-E12. Compressed keyframes are decoded once per client, then shared by all rigs.
 local Encoding=game:GetService("EncodingService")
 local data=require(script.Parent.NejiClips)
+local D=require(game.ReplicatedStorage.Shared.Abilities.NejiDefinitions)
 local joints={"Root","Waist","Neck","LeftShoulder","LeftElbow","LeftWrist","RightShoulder","RightElbow","RightWrist","LeftHip","LeftKnee","LeftAnkle","RightHip","RightKnee","RightAnkle"}
 type Pose={[string]:CFrame}
 local tracks:{[string]:{Pose}}={}
@@ -48,8 +49,16 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
  local cast=m:GetAttribute("NejiCast")
  local elapsed=math.max(0,now-((m:GetAttribute("NejiCastAt") or now) :: number))
  if cast=="NejiSpin" then
-  local p=clip("Spin",elapsed%.30/.30)
-  p.Root=CFrame.Angles(0,-elapsed*math.pi*2/.30,0)
+  -- Spin is a partial turn, not a seamless loop. Cycle the limbs without
+  -- rewinding the body, and keep the pivot travelling in the clip's direction.
+  local phase=D.spinTurns(elapsed)*math.pi*2
+  local p=clip("Spin",.5-.5*math.cos(phase))
+  p.Root=CFrame.new(0,-.12-.045*math.cos(phase*2),0)*CFrame.Angles(0,phase,0)
+  if elapsed<.14 then
+   local start=clip("Ready",0)
+   local u=elapsed/.14
+   for joint,frame in p do p[joint]=start[joint]:Lerp(frame,u*u*(3-2*u)) end
+  end
   return p
  elseif cast=="Neji64" then
   if elapsed<.1 then return clip("Stance",elapsed*5) end

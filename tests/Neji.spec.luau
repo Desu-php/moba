@@ -34,6 +34,15 @@ end
 assert(not D.switchSight(0,true) and not D.switchSight(0,false))
 assert(D.cost("NejiEye",4,true)==0 and D.cost("NejiSpin",5,true)==0)
 assert(D.cost("NejiBurst",3,false)==50 and D.cooldown("NejiSpin",5)==5)
+local studs=require("../src/shared/Abilities/WorldUnits").toStuds
+assert(D.spinRadius(0)==200 and D.spinRadius(50)==300)
+for i=1,10 do assert(math.abs(D.spinRadius(i*.04)-(200+10*i))<1e-6) end
+assert(studs(D.Spin.push)/D.Spin.tick==3.125 and D.Spin.drain==.25)
+for rank=1,5 do
+ assert(math.abs(D.spinDamage(rank,17)*25-(32+10*rank))<1e-6)
+end
+assert(D.spinTurns(0)==0 and math.abs(D.spinTurns(.46)-D.spinTurns(.16)-1)<1e-6)
+assert(D.spinTurns(.159)<D.spinTurns(.16) and D.spinTurns(.16)<D.spinTurns(.161))
 for i=1,3 do
  local damage,burn=D.pulse64(i,50,40)
  assert(math.abs(16*damage-192*i)<.001 and 16*burn==80+120*i)

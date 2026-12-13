@@ -1,4 +1,6 @@
 --!nonstrict
+local D=require(game.ReplicatedStorage.Shared.Abilities.NejiDefinitions)
+local studs=require(game.ReplicatedStorage.Shared.Abilities.WorldUnits).toStuds
 local Tween=game:GetService("TweenService")
 local Debris=game:GetService("Debris")
 local Run=game:GetService("RunService")
@@ -55,6 +57,66 @@ local function seal(folder,frame,r)
   part(folder,center*cf(.037,0,0),v(.035,r*.073,r*.073),if s==1 then jade else white,.08,Enum.PartType.Cylinder)
  end
 end
+-- Tapered quarter circles make the direction of rotation visible from above.
+local function ribbons(folder,count,width,color,opacity)
+ local anchor=part(folder,CFrame.identity,Vector3.one,color,1)
+ local beams={}
+ local fade=NumberSequence.new({
+  NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.34,1-opacity*.44),
+  NumberSequenceKeypoint.new(.84,1-opacity),NumberSequenceKeypoint.new(1,1)})
+ for i=1,count do
+  local beam=Instance.new("Beam")
+  local angle=i*2*math.pi/count
+  local function endpoint(a)
+   local point=Instance.new("Attachment")
+   point.CFrame=rot(0,a,0)*cf(0,0,1)
+   point.Parent=anchor
+   return point
+  end
+  beam.Attachment0=endpoint(angle)
+  beam.Attachment1=endpoint(angle+math.pi/2)
+  beam.Width0=.035;beam.Width1=width;beam.FaceCamera=true
+  beam.LightEmission=.85;beam.Segments=14;beam.Transparency=fade
+  beam.Color=ColorSequence.new(color,white);beam.Parent=anchor
+  beams[i]=beam
+ end
+ local previous=0
+ return function(frame,radius)
+  anchor.CFrame=frame
+  if math.abs(previous-radius)<.001 then return end
+  previous=radius
+  for _,beam in beams do
+   for _,a in {beam.Attachment0,beam.Attachment1} do a.Position=a.Position.Unit*radius end
+   beam.CurveSize0=.552285*radius;beam.CurveSize1=beam.CurveSize0
+  end
+ end
+end
+local function spin(folder,m,root)
+ local hp=m:FindFirstChildOfClass("Humanoid")
+ local ground=root.Size.Y*.5+(if hp then hp.HipHeight else 2)-.12
+ local shell=part(folder,root.CFrame,Vector3.one,ice,.87)
+ local mesh=Instance.new("SpecialMesh")
+ mesh.MeshType=Enum.MeshType.Sphere;mesh.Parent=shell
+ local outer=ribbons(folder,4,1.3,ice,.86)
+ local middle=ribbons(folder,3,1.8,ice,.67)
+ local crown=ribbons(folder,3,1.05,white,.72)
+ local core=ribbons(folder,2,.7,white,.92)
+ local dust=ribbons(folder,4,.62,Color3.fromHex("D6BD93"),.58)
+ return function(t)
+  local frame=cf(root.Position)
+  local r=studs(D.spinRadius(t))
+  local angle=D.spinTurns(t)*2*math.pi
+  local pulse=(t%D.Spin.drain)/D.Spin.drain
+  shell.CFrame=frame
+  mesh.Scale=v(2*r,1.32*r,2*r)
+  shell.Transparency=.87+.018*math.cos(angle)
+  outer(frame*rot(0,angle*.72,0)*rot(.115,0,0),r)
+  middle(frame*cf(0,r*.30,0)*rot(0,angle*.9+1,0)*rot(-.16,0,0),r*.89)
+  crown(frame*cf(0,r*.54,0)*rot(0,angle*1.08,0)*rot(.14,0,0),r*.59)
+  core(frame*cf(0,.7,0)*rot(0,angle,0)*rot(.18,0,0),3.35)
+  dust(frame*cf(0,-ground+.18*math.sin(pulse*math.pi),0)*rot(0,angle*.34,0),r*(.91+.09*pulse))
+ end
+end
 local function play(msg)
  local m=msg.character
  local root=m and m:FindFirstChild("HumanoidRootPart")
@@ -91,14 +153,12 @@ local function play(msg)
   return
  end
  local folder=Instance.new("Folder");folder.Name="EightTrigrams";folder.Parent=workspace
- local duration=if id=="NejiSpin" then 50 elseif id=="Neji64" then 2.2 else 8
+ local duration=if id=="NejiSpin" then D.Spells.NejiSpin.duration elseif id=="Neji64" then 2.2 else 8
  Debris:AddItem(folder,duration+.2)
- local arcs={}
- local sphere
+ local updateSpin
  local counter
  if id=="NejiSpin" then
-  sphere=part(folder,frame,v(1,1,1),ice,.81,Enum.PartType.Ball)
-  for i=1,5 do arcs[i]=ring(folder,frame,18.75,.09+i*.036,if i%2==1 then ice else white) end
+  updateSpin=spin(folder,m,root)
  else
   local hp=m:FindFirstChildOfClass("Humanoid")
   seal(folder,cf(msg.point-v(0,root.Size.Y*.5+(if hp then hp.HipHeight else 2)-.13,0)),if id=="Neji64" then 10 else 21.5)
@@ -115,17 +175,10 @@ local function play(msg)
  local conn
  conn=Run.RenderStepped:Connect(function()
   local t=workspace:GetServerTimeNow()-msg.at
-  if not root.Parent or not folder.Parent or t>=duration or (t>.25 and m:GetAttribute("NejiCast")~=id)
+  if not root.Parent or not folder.Parent or t>=duration or ((t>.25 or m:GetAttribute("NejiCastAt")==msg.at) and m:GetAttribute("NejiCast")~=id)
    or (m:GetAttribute("NejiCastAt") or 0)>msg.at+.05 then conn:Disconnect();folder:Destroy();return end
-  if sphere then
-   local r=math.clamp(12.5+t*15.625,12.5,18.75)
-   sphere.Size=v(r*2,11,r*2)
-   for i,a in arcs do
-    a.CFrame=frame*rot(0,i+t*(4+i),0)*rot(.12*math.sin(4*t+i),0,.16*math.cos(5*t+i))*cf(0,i-3,0)
-    if t<.55 then
-     for _,p in a:GetChildren() do if p:IsA("Attachment") then p.Position=p.Position.Unit*r end end
-    end
-   end
+  if updateSpin then
+   updateSpin(math.max(0,t))
   elseif counter then
    local n=math.clamp(math.floor((t-.1)/.125),0,16)
    if n>last and msg.target.Parent then

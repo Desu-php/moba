@@ -41,6 +41,14 @@ function KnockbackService.Apply(attacker: BasePart, target: BasePart, profile: C
 	target:ApplyImpulse((desired - current) * mass)
 end
 
+-- One swept step, shared by continuous pushes and the melee finisher.
+function KnockbackService.Slide(model: Model, target: BasePart, facing: Vector3, distance: number, params: RaycastParams): boolean
+	local wall = Workspace:Blockcast(target.CFrame, target.Size, facing * distance, params)
+	if wall then distance = math.max(0, wall.Distance - .08) end
+	if distance > 0 then model:PivotTo(model:GetPivot() + facing * distance) end
+	return wall == nil
+end
+
 -- A short authored displacement makes the finisher readable even when a Humanoid
 -- immediately brakes a horizontal impulse. It never locks the defender's inputs.
 local kicks: {[BasePart]: number} = setmetatable({}, {__mode = "k"})
@@ -60,10 +68,7 @@ function KnockbackService.Kick(attacker: Model, target: BasePart, facing: Vector
 			if kicks[target] ~= token or not target.Parent or target.Anchored or not valid() then break end
 			local progress = math.min(.14, elapsed + dt)
 			local distance = 2.8 * ((1-elapsed/.14)^2 - (1-progress/.14)^2)
-			local wall = Workspace:Blockcast(target.CFrame, target.Size, facing * distance, params)
-			if wall then distance = math.max(0, wall.Distance - .08) end
-			model:PivotTo(model:GetPivot() + facing * distance)
-			if wall then break end
+			if not KnockbackService.Slide(model, target, facing, distance, params) then break end
 			elapsed = progress
 		end
 		if kicks[target] == token then kicks[target] = nil end
