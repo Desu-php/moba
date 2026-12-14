@@ -3,6 +3,7 @@
 -- (active form, charge, target, mana and cooldown).
 local Learning = {}
 local ranks: {[string]: {[string]: {number}}} = {
+    Itachi = {ItachiFire={1,4,7,10,13},ItachiGen={2,5,8,11,16,25},ItachiEye={2,7,13,19},ItachiWater={3,6,9,12,15},ItachiCrow={6,10,14,18}},
     Neji = {NejiSpin={1,2,3,4,5},NejiEye={1,7,13,19},NejiPalm={2,5,8,11,14},Neji64={8,11,14},NejiBurst={16,19,22},Neji128={19}},
     Guy = {GuySenpu={1,4,7,10},GuyTaijutsu={1,4,7},GuyNingame={2,5,8,11,14,17,20,23,26,29},GuyNunchaku={3,6,9,12,15},GuyGate={4,7,10,13,16,19,22,25}},
     Madara = {MadaraFire={1,4,8,13,18},MadaraEye={2,5,9,15,22},MadaraFan={3,7,12,17},MadaraWood={10,12,14,16,20}},
@@ -26,6 +27,12 @@ local ranks: {[string]: {[string]: {number}}} = {
     },
 }
 local techniques: {[string]: {[string]: number}} = {
+    Itachi = {
+        ItachiFire=1,ItachiPhoenix=4,ItachiJump=13,ItachiBlackFire=19,
+        ItachiBind=2,ItachiPaper=5,ItachiDark=8,ItachiUtakata=11,ItachiMirror=16,ItachiLoop=25,
+        ItachiEye=2,ItachiWater=3,ItachiCrow=6,ItachiFlame=13,ItachiExtinguish=13,ItachiTsuki=19,
+        ItachiRibs=19,ItachiSusanoo=19,ItachiYasaka=19,ItachiYata=19,ItachiSeal=23,
+    },
     Neji = {NejiSpin=1,NejiEye=1,NejiSight=1,NejiPalm=2,NejiTwin=14,Neji64=8,NejiBurst=16,Neji128=19},
     Guy = {GuySenpu=1,GuyNingame=2,GuyNunchaku=3,GuyGate=4,GuyOmote=4,GuyUra=10,GuyAsa=19,GuySix=25,GuyTiger=22,GuySekizo=25,GuyNight=25,GuyJump=25},
     Madara = {

@@ -1,4 +1,5 @@
 --!strict
+local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -76,7 +77,10 @@ function Controller.Cooldown(id: string): (number,number)
  if id=="ShadowSleep" then id="ShadowClones" elseif id=="MeditationCast" then id="SageMode" end
 	if RunService:IsStudio() and Players.LocalPlayer:GetAttribute("DeveloperNoCooldown")==true then return 0,0 end
 	local model = Players.LocalPlayer.Character; if not model then return 0,0 end
-	id=Neji.key(id)
+	if id=="ItachiFlame" and ((model:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then return 0,0 end
+ if id=="ItachiWater" and model:GetAttribute("ItachiDecoy") then return 0,0 end
+ id=Itachi.key(id)
+ id=Neji.key(id)
 	if id=="GuySix" then id="GuyGate" end
  if id=="GuyGate" and ((model:GetAttribute("GuyAdvanceUntil") or 0) :: number)>workspace:GetServerTimeNow() then
   local state=Players.LocalPlayer:FindFirstChild("HeroState")
@@ -130,6 +134,8 @@ local function eyeActivation(id:string):Kit.EyeActivation?
   return Kit.eyeActivation("Obito",id,(state:GetAttribute("Rank_ObitoEye") or 0) :: number,model:GetAttribute("ObitoEye")==true)
  elseif hero=="Kakashi" then
   return Kit.eyeActivation("Kakashi",id,(state:GetAttribute("Rank_KakashiEye") or 0) :: number,model:GetAttribute("KakashiEyeActive")==true)
+ elseif hero=="Itachi" then
+  return Kit.eyeActivation("Itachi",id,(state:GetAttribute("Rank_ItachiEye") or 0) :: number,model:GetAttribute("ItachiEye")==true)
  elseif hero=="Madara" then
   return Kit.eyeActivation("Madara",id,(state:GetAttribute("Rank_MadaraEye") or 0) :: number,model:GetAttribute("MadaraEye")==true)
  end
@@ -141,6 +147,13 @@ local function eyeFee(id:string):number
 end
 function Controller.Cost(id: string): number
  local player=Players.LocalPlayer
+ if Itachi.Spells[id] then
+  local state=player:FindFirstChild("HeroState")
+  local rank=if state then (state:GetAttribute("Rank_"..Itachi.Spells[id].line) or 1) :: number else 1
+  local m=player.Character
+  if id=="ItachiFlame" and m and ((m:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then return 0 end
+  return Itachi.cost(id,rank,player.Character)+eyeFee(id)
+ end
  if Neji.Spells[id] then
   local state=player:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_"..Neji.Spells[id].line) or 1) :: number else 1
@@ -224,6 +237,12 @@ function Controller.AbilityUnavailable(id: string): string?
  end
  local opening=eyeActivation(id)
  if opening and Controller.Remaining(opening.key)>0 then return "Глаз восстанавливается" end
+ if obitoModel and Itachi.Spells[id] then
+  local reason=Controller.Unavailable() or Itachi.gate(id,obitoModel,workspace:GetServerTimeNow())
+  if reason then return reason end
+  if ((obitoModel:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
+  return nil
+ end
  if obitoModel and obitoModel:GetAttribute("HeroId")=="Madara" and Madara.Spells[id] then
   if ((obitoModel:GetAttribute("MadaraBusyUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Подготовка техники" end
   local reason=Controller.Unavailable() or Madara.gate(id,(obitoModel:GetAttribute("MadaraForm") or 0) :: number)
@@ -583,6 +602,7 @@ function Controller.GetMessage(): string
  local model=Players.LocalPlayer.Character
  if lastReason~="" then return lastReason end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" then return Obito.ControlsHint end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Itachi" then return "1 — Иллюзии · 2 — Катон · 3 — Глаз · 4 — Подмена · 5 — Вороны · 6 — Мангэкё · 7 — Сусаноо" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Neji" then return "1 — Кайтен · 2 — Кушо · 3 — Бьякуган · Колесо ↑ вдаль / ↓ вокруг · 4/6 — ладони · 5 — блок · 7 — Хасангеки" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Guy" then return "1 — Сенпу · 2 — нунчаки · 3 — Нингаме · 4 — врата · 5–7 — техники врат" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Madara" then return "3 — глаз · 1, 2, 4, 5 — книги техник" end
@@ -601,6 +621,11 @@ function Controller.GetMessage(): string
 end
 function Controller.GetFormStatus(): string
  local model=Players.LocalPlayer.Character; if not model then return "" end
+ if model:GetAttribute("HeroId")=="Itachi" then
+  if model:GetAttribute("ItachiDecoy") then return "4 · Взорвать подмену" end
+  if model:GetAttribute("ItachiEye") then return if model:GetAttribute("ItachiMS") then "Мангэкё" else "Шаринган" end
+  return "Глаз закрыт"
+ end
  if model:GetAttribute("HeroId")=="Neji" then
   local mode=if model:GetAttribute("NejiForward") then "вперёд" else "вокруг"
   return (if model:GetAttribute("NejiEye") then "Бьякуган · " else "Обзор · ")..mode

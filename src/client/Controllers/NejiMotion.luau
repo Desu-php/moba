@@ -1,44 +1,7 @@
 --!strict
--- Neji-E12. Compressed keyframes are decoded once per client, then shared by all rigs.
-local Encoding=game:GetService("EncodingService")
-local data=require(script.Parent.NejiClips)
-local D=require(game.ReplicatedStorage.Shared.Abilities.NejiDefinitions)
-local joints={"Root","Waist","Neck","LeftShoulder","LeftElbow","LeftWrist","RightShoulder","RightElbow","RightWrist","LeftHip","LeftKnee","LeftAnkle","RightHip","RightKnee","RightAnkle"}
 type Pose={[string]:CFrame}
-local tracks:{[string]:{Pose}}={}
-local function decode()
- local bytes=Encoding:DecompressBuffer(Encoding:Base64Decode(buffer.fromstring(data.data)),Enum.CompressionAlgorithm.Zstd)
- local function vector(i:number)
-  return Vector3.new(buffer.readi16(bytes,i),buffer.readi16(bytes,i+2),buffer.readi16(bytes,i+4)).Unit
- end
- for name,meta in data :: any do
-  if name=="data" then continue end
-  local frames={}
-  local index=meta[1]
-  for _=0,meta[2] do
-   local p:Pose={}
-   for _,joint in joints do
-    local x,y=vector(index),vector(index+6)
-    p[joint]=CFrame.fromMatrix(Vector3.zero,x,y)
-    index+=12
-   end
-   table.insert(frames,p)
-  end
-  tracks[name]=frames
- end
-end
-local function clip(name:string,progress:number,upper:boolean?):Pose
- if not tracks[name] then decode() end
- local frames=tracks[name]
- local t=math.clamp(progress,0,1)*(#frames-1)
- local i=math.min(math.floor(t)+1,#frames-1)
- local p:Pose={}
- for index,j in joints do
-  if upper and (index==1 or index>9) then continue end
-  p[j]=frames[i][j]:Lerp(frames[i+1][j],t-i+1)
- end
- return p
-end
+local D=require(game.ReplicatedStorage.Shared.Abilities.NejiDefinitions)
+local clip=require(script.Parent.PoseClipBank)(require(script.Parent.NejiClips))
 local attacks={"A","B","C"}
 local function strike(index:number,t:number,hit:number,moving:boolean?):Pose
  local peak=if index==2 then .47 else .6

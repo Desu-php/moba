@@ -117,6 +117,14 @@ end
 -- Each row is a playable six-slot inventory in purchase order. A situational
 -- upgrade may consume a core item, but two core items must never do so.
 local picks: {[string]: {Pick}} = {
+ Itachi={
+  pick("StormTabi","Скорость для выхода из боя и чакра для иллюзий."),
+  pick("RainBeads","Интеллект усиливает Утакату и Цукуёми."),
+  pick("SageScroll","Здоровье и чакра для затяжного боя."),
+  pick("ThreadRing","Ловкость усиливает Катон и атаки."),
+  pick("AkatsukiCloak","Броня и запас чакры для Сусаноо."),
+  pick("MistMantle","Помогает пережить ответные техники."),
+ },
  Neji={
   pick("ThreadRing","Ловкость усиливает Кайтен и каждую серию ладоней."),
   pick("StormTabi","Помогают сблизиться и дают чакру на вращение."),
@@ -183,6 +191,11 @@ local picks: {[string]: {Pick}} = {
  },
 }
 local situational: {[string]: {Pick}} = {
+ Itachi={
+  pick("ReedLining","Снижает урон обычных атак."),
+  pick("DispelScroll","Замедляет чужих клонов."),
+  pick("ReleaseBand","Помогает выйти из оглушения."),
+ },
  Neji={
   pick("ReleaseBand","Если противник часто прерывает сближение контролем."),
   pick("RiverShell","Против многочисленных клонов и призывов."),

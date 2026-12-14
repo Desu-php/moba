@@ -57,6 +57,7 @@ local function isCombatTarget(target: Model): boolean
 		or target:GetAttribute("KakashiSummon") == true
 end
 local function enemyTarget(attacker: Model, target: Model): boolean
+ if target:GetAttribute("ItachiSealed") or target:GetAttribute("ItachiHidden") then return false end
 	return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
 		and ((target:GetAttribute("NejiGuardUntil") or 0) :: number)<=workspace:GetServerTimeNow()
 		and not target:GetAttribute("MadaraGuardActive") and not target:GetAttribute("ObitoPhase")
@@ -86,7 +87,7 @@ function DamageService.CanAmaterasuSource(attacker:Model):boolean
  return state~=nil and state.phase=="InProgress" and attacker:GetAttribute("RoundId")==state.roundId
 end
 function DamageService.CanAmaterasuDamage(attacker:Model,target:Model):boolean
- return canReach(attacker,target) and DamageService.CanAmaterasuSource(attacker) and DamageService.CanAct(target)
+ return not target:GetAttribute("ItachiSealed") and canReach(attacker,target) and DamageService.CanAmaterasuSource(attacker) and DamageService.CanAct(target)
   and (not target:GetAttribute("ObitoPhysicalBody") or Teams.IsEnemy(attacker,target))
   and not target:GetAttribute("MadaraGuardActive") and not target:GetAttribute("ObitoPhase")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
@@ -101,7 +102,7 @@ function DamageService.SetAshDisarm(model: Model, inside: boolean)
 	ashClouds[model]=if count>0 then count else nil
 end
 function DamageService.CanUseBasicAttack(model: Model): boolean
-	return not model:GetAttribute("SoulHeld") and not ashClouds[model] and ((model:GetAttribute("SenbonUntil") or 0) :: number)<=workspace:GetServerTimeNow()
+	return ((model:GetAttribute("ItachiDisarmUntil") or 0) :: number)<=workspace:GetServerTimeNow() and not model:GetAttribute("SoulHeld") and not ashClouds[model] and ((model:GetAttribute("SenbonUntil") or 0) :: number)<=workspace:GetServerTimeNow()
 end
 -- Delivery tags (such as Attack or Amaterasu) also control contact effects.
 function DamageService.IsMagical(kind: string?): boolean
@@ -125,6 +126,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 		humanoid=hp
 	end
  local now = workspace:GetServerTimeNow()
+ if kind=="Attack" and ((attacker:GetAttribute("ItachiBlindAttack") or 0) :: number)>now and math.random()<.75 then return 0 end
  if kind=="Attack" and target:GetAttribute("EntityKind")=="Tower" and attacker:GetAttribute("EntityKind")=="Minion"
     and (workspace:GetAttribute("Siege"..tostring(Teams.GetId(attacker))) or 0)>now then amount*=1.25 end
  if kind=="Attack" and attacker:GetAttribute("EntityKind")=="Hero" then

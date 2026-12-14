@@ -23,6 +23,8 @@ local heroes = {
   description="Сближается прыжком и атакует сериями ударов. Врата открывают Лотос, Полуденного тигра и Ночного Гая. Мощные техники расходуют здоровье.",skills={"GuySenpu","GuyGate","GuyNight"},names={"Горики Сенпу","Восемь врат","Ночной Гай"}},
  {id="Neji",name="Неджи Хьюга",role="ТАЙДЗЮЦУ • КОНТРОЛЬ",color=Color3.fromRGB(174,214,246),
   description="Видит врагов сквозь стены и бьёт по точкам чакры. Кайтен отражает натиск, а серия из 64 ладоней лишает противника возможности применять техники.",skills={"NejiEye","NejiSpin","Neji64"},names={"Бьякуган","Кайтен","64 ладони"}},
+ {id="Itachi",name="Итачи Учиха",role="ГЕНДЗЮЦУ • ОБМАН",color=Color3.fromRGB(247,116,115),
+  description="Обманывает врагов подменой и воронами. Лишает цели чакры и обращает урон против атакующего. Мангэкё открывает чёрное пламя, Цукуёми и Сусаноо.",skills={"ItachiCrow","ItachiTsuki","ItachiSusanoo"},names={"Карасу","Цукуёми","Сусаноо"}},
 }
 local heroNames: {[string]:string}={}
 for _,hero in heroes do heroNames[hero.id]=hero.name end
@@ -51,46 +53,61 @@ function C.Start()
  end
  local backdrop=frame(gui,"Frame",0,0,0,0,Color3.fromRGB(9,13,22));backdrop.Size=UDim2.fromScale(1,1)
  local gradient=Instance.new("UIGradient");gradient.Rotation=25;gradient.Color=ColorSequence.new(Color3.fromRGB(80,104,137),Color3.fromRGB(23,24,38));gradient.Parent=backdrop
- local panel=frame(backdrop,"Draft",0,0,1374,640,Color3.fromRGB(18,24,36));panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5)
+ local panel=frame(backdrop,"Draft",0,0,1374,690,Color3.fromRGB(18,24,36));panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5)
  local scale=Instance.new("UIScale");scale.Parent=panel
  local muted=Color3.fromRGB(149,163,184)
  label(panel,"Mode","ВЫБОР ГЕРОЕВ",34,18,270,24,14,Color3.fromRGB(235,188,109))
  local heading=label(panel,"Heading","ВЫБЕРИ СВОЕГО ШИНОБИ",34,44,740,35,27)
- local phaseLabel=label(panel,"Phase","ПОДГОТОВКА К МАТЧУ",785,33,240,24,12,muted);phaseLabel.TextXAlignment=Enum.TextXAlignment.Right
+ local phaseLabel=label(panel,"Phase","ПОДГОТОВКА К МАТЧУ",1088,33,244,24,12,muted);phaseLabel.TextXAlignment=Enum.TextXAlignment.Right
  local teams: {{name:TextLabel,pick:TextLabel,status:TextLabel,id:string}}={}
  for index,definition in {{id="Blue",name="АЛЬЯНС ШИНОБИ",color=Color3.fromRGB(99,170,255)},{id="Red",name="АКАЦУКИ",color=Color3.fromRGB(255,114,116)}} do
-  local team=frame(panel,definition.id,34+(index-1)*510,98,482,99,Color3.fromRGB(27,35,49));frame(team,"Accent",0,0,3,99,definition.color)
+  local team=frame(panel,definition.id,34+(index-1)*658,98,640,99,Color3.fromRGB(27,35,49));frame(team,"Accent",0,0,3,99,definition.color)
   label(team,"Team",definition.name,18,10,280,18,12,definition.color)
-  local name=label(team,"Player","Ожидание игрока…",18,35,440,25,18)
-  local pick=label(team,"Hero","Не выбран",18,69,210,18,13,muted)
-  local status=label(team,"Ready","СВОБОДНО",249,69,215,18,12,muted);status.TextXAlignment=Enum.TextXAlignment.Right
+  local name=label(team,"Player","Ожидание игрока…",18,35,606,25,18)
+  local pick=label(team,"Hero","Не выбран",18,69,370,18,13,muted)
+  local status=label(team,"Ready","СВОБОДНО",407,69,215,18,12,muted);status.TextXAlignment=Enum.TextXAlignment.Right
   table.insert(teams,{name=name,pick=pick,status=status,id=definition.id})
  end
  label(panel,"RosterLabel","ДОСТУПНЫЕ ГЕРОИ",34,214,480,25,12,muted)
+ local roster=Instance.new("ScrollingFrame")
+ roster.Name="Roster";roster.BackgroundTransparency=1;roster.BorderSizePixel=0
+ roster.Size=UDim2.fromOffset(820,310);roster.Position=UDim2.fromOffset(30,244)
+ roster.ScrollingDirection=Enum.ScrollingDirection.Y;roster.ScrollBarThickness=4
+ roster.ScrollBarImageColor3=muted;roster.CanvasSize=UDim2.fromOffset(0,math.ceil(#heroes/8)*154+4)
+ roster.Parent=panel
+ local padding=Instance.new("UIPadding");padding.PaddingLeft=UDim.new(0,4);padding.PaddingTop=UDim.new(0,4);padding.Parent=roster
+ local grid=Instance.new("UIGridLayout")
+ grid.CellSize=UDim2.fromOffset(94,146);grid.CellPadding=UDim2.fromOffset(8,8)
+ grid.FillDirection=Enum.FillDirection.Horizontal;grid.FillDirectionMaxCells=8
+ grid.SortOrder=Enum.SortOrder.LayoutOrder;grid.Parent=roster
  local cards: {{button:TextButton,stroke:UIStroke,tag:TextLabel}}={}
  for index,hero in heroes do
-  local card=Instance.new("TextButton");card.Name=hero.id;card.Text="";card.AutoButtonColor=false;card.Position=UDim2.fromOffset(34+(index-1)*102,252);card.Size=UDim2.fromOffset(96,256)
-  card.BackgroundColor3=Color3.fromRGB(33,41,57);card.BorderSizePixel=0;card.Parent=panel
+  local card=Instance.new("TextButton");card.Name=hero.id;card.Text="";card.AutoButtonColor=false;card.LayoutOrder=index
+  card.BackgroundColor3=Color3.fromRGB(33,41,57);card.BorderSizePixel=0;card.Parent=roster
   local stroke=Instance.new("UIStroke");stroke.ApplyStrokeMode=Enum.ApplyStrokeMode.Border;stroke.Thickness=2;stroke.Parent=card
-  local art = frame(card,"Portrait",3,12,90,105,hero.color)
+  local art = frame(card,"Portrait",2,2,90,96,hero.color)
   art.ClipsDescendants = true
   Portraits.draw(art,hero.id)
-  label(card,"Name",hero.name,4,142,88,48,15,hero.color);label(card,"Role",hero.role,4,192,88,34,10,muted)
-  local tag=label(card,"Selected","",4,229,88,20,10)
+  local caption=label(card,"Name",hero.name,2,99,90,44,14,hero.color)
+  caption.TextXAlignment=Enum.TextXAlignment.Center
+  local tag=label(card,"Selected","",68,4,22,22,15)
+  tag.TextXAlignment=Enum.TextXAlignment.Center;tag.BackgroundColor3=Color3.fromRGB(18,24,36)
+  tag.TextColor3=hero.color;tag.ZIndex=5
   card.Activated:Connect(function()
    if player:GetAttribute("HeroChosenRound")==state:GetAttribute("RoundId") or requestAt then return end
    selected=index;errorUntil=0
   end)
   table.insert(cards,{button=card,stroke=stroke,tag=tag})
  end
- local details=frame(panel,"Details",854,252,478,256,Color3.fromRGB(24,31,45))
+ local details=frame(panel,"Details",862,248,470,300,Color3.fromRGB(24,31,45))
  local name=label(details,"Name","",24,14,430,32,25)
- local description=label(details,"Description","",24,57,430,82,16,muted);description.TextYAlignment=Enum.TextYAlignment.Top
- local skills=frame(details,"Skills",24,153,430,87,Color3.new());skills.BackgroundTransparency=1
- local notice=label(panel,"Notice","",34,528,555,48,16,muted)
- local confirm=Instance.new("TextButton");confirm.Name="Confirm";confirm.Position=UDim2.fromOffset(620,530);confirm.Size=UDim2.fromOffset(406,54);confirm.BorderSizePixel=0
+ local role=label(details,"Role","",24,49,422,23,13,muted)
+ local description=label(details,"Description","",24,85,426,98,16,muted);description.TextYAlignment=Enum.TextYAlignment.Top
+ local skills=frame(details,"Skills",24,193,426,90,Color3.new());skills.BackgroundTransparency=1
+ local notice=label(panel,"Notice","",34,568,790,48,16,muted)
+ local confirm=Instance.new("TextButton");confirm.Name="Confirm";confirm.Position=UDim2.fromOffset(862,570);confirm.Size=UDim2.fromOffset(470,54);confirm.BorderSizePixel=0
  confirm.Font=Enum.Font.GothamBold;confirm.TextSize=16;confirm.TextColor3=Color3.fromRGB(18,24,36);confirm.Parent=panel
- label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,600,992,20,12,muted)
+ label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,628,992,20,12,muted)
  confirm.Activated:Connect(function()
   local phase=state:GetAttribute("Phase")
   if requestAt or player:GetAttribute("Spectating")==true or player:GetAttribute("HeroChosenRound")==state:GetAttribute("RoundId") or phase~="SelectingHeroes" then return end
@@ -106,7 +123,7 @@ function C.Start()
   if player:GetAttribute("HeroSelectionOpen")~=visible then player:SetAttribute("HeroSelectionOpen",visible) end
   if not visible then return end
   local camera=workspace.CurrentCamera
-  if camera then scale.Scale=math.max(.1,math.min(1,(camera.ViewportSize.X-32)/1374,(camera.ViewportSize.Y-32)/640)) end
+  if camera then scale.Scale=math.max(.1,math.min(1,(camera.ViewportSize.X-32)/1374,(camera.ViewportSize.Y-32)/690)) end
   local roundId=state:GetAttribute("RoundId")
   local chosen=roundId~=nil and player:GetAttribute("HeroChosenRound")==roundId
   local spectator=player:GetAttribute("Spectating")==true
@@ -115,11 +132,13 @@ function C.Start()
   local hero=heroes[selected]
   for index,card in cards do
    card.stroke.Color=if index==selected then hero.color else Color3.fromRGB(45,55,73)
-   card.tag.Text=if index==selected then (if chosen then "✓ ПОДТВЕРЖДЁН" else "ВЫБРАН ДЛЯ ПРОСМОТРА") else ""
+   card.tag.Text=if chosen then "✓" else "◆"
+   card.tag.Visible=index==selected;card.tag.BackgroundTransparency=0
+   card.stroke.Thickness=if index==selected then 3 else 1
    card.button.Selectable=not chosen and not spectator and requestAt==nil
   end
   if shown~=selected then
-   shown=selected;name.Text=hero.name;name.TextColor3=hero.color;description.Text=hero.description;skills:ClearAllChildren()
+   shown=selected;role.Text=hero.role;name.Text=hero.name;name.TextColor3=hero.color;description.Text=hero.description;skills:ClearAllChildren()
    for index,id in hero.skills do
     Icons.draw(frame(skills,id,(index-1)*143,0,54,54,hero.color),id)
     label(skills,"Name"..index,hero.names[index],(index-1)*143,61,130,19,12)

@@ -1,0 +1,35 @@
+--!strict
+local D=require("../src/shared/Abilities/ItachiDefinitions")
+local Kit=require("../src/shared/Abilities/SimpleAbilityKit")
+local Learning=require("../src/shared/Abilities/HeroAbilityProgression")
+local Heroes=require("../src/shared/Config/HeroConfig")
+local Stats=require("../src/shared/Config/ItachiStatsConfig")
+local seen:{[string]:boolean}={}
+assert(Stats.Attributes.Strength==13 and Stats.Attributes.Agility==16)
+assert(#D.GroupKeys==7 and #D.Groups==7)
+for i,g in D.Groups do
+ assert(#g.ids<=#D.ActionKeys and Kit.learning("Itachi",D.GroupKeys[i])==D.Spells[g.ids[1]].line)
+ for _,id in g.ids do
+  assert(not seen[id] and table.find(Heroes.Heroes.Itachi.Abilities,id))
+  seen[id]=true
+  assert(Kit.allowed("Itachi",id) and not Kit.allowed("Madara",id))
+  local lv=assert(Learning.levelFor("Itachi",id))
+  local learned:{[string]:number}={}
+  Learning.apply(learned,"Itachi",lv)
+  assert(Learning.unlocked("Itachi",id,lv) and not Learning.unlocked("Itachi",id,lv-1))
+  assert(learned[D.Spells[id].line]>0)
+  if D.Spells[id].eye>0 then
+   local open=assert(Kit.eyeActivation("Itachi",id,learned.ItachiEye,false))
+   assert(open.mana==20 and open.key=="ItachiEye")
+   assert(not Kit.eyeActivation("Itachi",id,learned.ItachiEye,true))
+  end
+ end
+end
+assert(#D.Ids==21)
+assert(D.key("ItachiJump")==D.key("ItachiPhoenix"))
+assert(D.cost("ItachiWater",5,nil)==90)
+assert(D.cost("ItachiWater",5,{GetAttribute=function() return true end})==0)
+assert(D.block(78,19,2)==.9 and D.block(79,19,2)==.3)
+assert(not Kit.eyeActivation("Itachi","ItachiFlame",2,false))
+assert(not Kit.eyeActivation("Itachi","ItachiFire",4,false))
+print("PASS Itachi: 21 techniques, 7 slots, eye activation, ranks, shared cooldown and guard threshold")

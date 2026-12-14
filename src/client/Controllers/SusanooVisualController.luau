@@ -51,7 +51,7 @@ function V.Update(model:Model,now:number,dt:number)
  local at=number(model,"CombatLastAttackAt");local ends=number(model,"CombatAttackEndsAt");local hit=number(model,"CombatAttackHitAt")
  local duration=math.max(.01,ends-at);local phase=(now-at)/duration;local contact=(hit-at)/duration
  local attacking=now>=at and now<ends
- local activeForm=number(model,"SusanooForm")
+ local activeForm=number(model,if model:GetAttribute("HeroId")=="Itachi" then "ItachiForm" else "SusanooForm")
  local cast=tostring(model:GetAttribute("SasukeCastPose"));local castAt=number(model,"SasukeCastPoseAt");local castEnd=number(model,"SasukeCastPoseUntil")
  local castPhase=math.clamp((now-castAt)/math.max(.01,castEnd-castAt),0,1)
  local striking=number(model,"ChidoriStrikeUntil")>now and model:GetAttribute("ChidoriVariant")=="SusanooChidori"
@@ -72,13 +72,19 @@ function V.Update(model:Model,now:number,dt:number)
   local weight=if castPhase<.7 then math.clamp(castPhase/.25,0,1) else (1-castPhase)/.3
   pose=Poses.blend(pose,Poses.cast("Bow",1),weight)
  end
+ if activeForm==2 and model:GetAttribute("HeroId")=="Itachi" then
+  local age=now-number(model,"ItachiCastAt")
+  local action=model:GetAttribute("ItachiCast")
+  if action=="ItachiSeal" and age<.85 then pose=Poses.ordinaryAttack(math.clamp(age/.85,0,1),.82,1)
+  elseif action=="ItachiYasaka" and age<.8 then pose=Poses.blend(pose,Poses.cast("Bow",1),math.sin(math.pi*age/.8)) end
+ end
  if ordinary and not attacking and now>=castEnd then pose=Poses.recoil(pose,math.max(0,1-(now-state.hitAt)/.35)^2) end
  local appear=math.clamp((now-number(model,"SusanooFormAt"))/.9,0,1)
  if appear<1 then pose=Poses.blend(Poses.cast("Appear",appear),pose,appear) end
  local bob=math.sin(now*1.8)*(if ordinary then .07 else .035)+math.abs(math.sin(state.stride))*(if ordinary then .1 else .05)*state.movement
  local frame=root.CFrame*CFrame.new(0,bob-(1-appear)^2*.6,0)
  for _,folder in model:GetChildren() do
-  if folder.Name~="DisplayedHeroAppearance" then continue end
+  if folder.Name~="DisplayedHeroAppearance" and folder.Name~="ItachiAvatar" then continue end
   local costume=costumes[folder] or prepare(folder)
   if costume.form<2 then continue end
   local transforms=Rig.frames(pose,costume.form)

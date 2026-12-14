@@ -22,6 +22,7 @@ function Icons.draw(parent: GuiObject, id: string): Frame
  id=obitoIcons[id] or id
 	local canvas=Instance.new("Frame"); canvas.Name="Icon"; canvas.Size=UDim2.fromScale(1,1)
 	canvas.BackgroundColor3=palettes[id] or Color3.fromRGB(65,87,105); canvas.BorderSizePixel=0; canvas.Parent=parent
+	if id:sub(1,6)=="Itachi" then require(script.Parent.ItachiIcons).draw(canvas,id);return canvas end
 	if id:sub(1,4)=="Neji" then require(script.Parent.NejiIcons).draw(canvas,id);return canvas end
 	if id:sub(1,3)=="Guy" then require(script.Parent.GuyIcons).draw(canvas,id);return canvas end
 	local gradient=Instance.new("UIGradient"); gradient.Rotation=65

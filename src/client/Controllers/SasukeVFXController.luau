@@ -122,6 +122,16 @@ function V.Start()
    if not model.Parent then models[model]=nil;continue end
    local hero=model:GetAttribute("HeroId")
    local kakashi=hero=="Kakashi"
+   if hero=="Itachi" and not model:GetAttribute("ItachiClone") then
+    local form=(model:GetAttribute("ItachiForm") or 0) :: number
+    if form>0 or model:FindFirstChild("ItachiAvatar") then
+     local camera=workspace.CurrentCamera
+     if model:GetAttribute("KakashiConcealed") or (camera and (model:GetPivot().Position-camera.CFrame.Position).Magnitude>230) then form=0 end
+     require(script.Parent.ItachiEffects).avatar(model,form)
+     if form>0 then Susanoo.Update(model,now,dt) end
+    end
+    continue
+   end
    if hero~="Sasuke" and not kakashi then continue end
    if not kakashi then
     Susanoo.Update(model,now,dt)

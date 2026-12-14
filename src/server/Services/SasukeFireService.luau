@@ -47,6 +47,13 @@ local function launch(s:any,id:string,from:Vector3,dir:Vector3,rank:number,agi:n
  table.insert(missiles,shot)
  c.emit(s,"Projectile",from,.7,shot.remaining/shot.speed,{finish=from+dir*shot.remaining,spell=id,serial=shot.serial})
 end
+function Fire.Fan(s:any,point:Vector3,rank:number,agi:number,now:number)
+ local aim=CFrame.lookAt(Vector3.zero,direction(s,point))
+ for i=0,13 do
+  local dir=(aim*CFrame.Angles(0,math.rad(-35+i*70/13),0)).LookVector
+  launch(s,"PhoenixFlowers",mouth(s,dir),dir,rank,agi,now)
+ end
+end
 function Fire.Magatama(s:any,point:Vector3,agi:number,now:number)
  local aim=CFrame.lookAt(Vector3.zero,direction(s,point))
  for _,angle in {-50,-35,-20,-5,5,20,35,50} do
@@ -107,8 +114,8 @@ function Fire.Ignite(s:any,target:Model,total:number,now:number)
  table.insert(burns,b)
  c.emit(s,"BlackBurn",target:GetPivot().Position,1,F.BurnDuration,{target=target,fireSerial=b.serial})
 end
-function Fire.Area(s:any,point:Vector3,radius:number,total:number,now:number,follow:boolean?,controlled:boolean?,duration:number?)
- local a={s=s,point=point,radius=radius,total=total,serial=nextSerial(),untilAt=now+(duration or 10),last=now,follow=follow,seen={},controlUntil=if controlled then now+4 else 0}
+function Fire.Area(s:any,point:Vector3,radius:number,total:number,now:number,follow:boolean?,controlled:boolean?,duration:number?,speed:number?)
+ local a={speed=speed or 400,s=s,point=point,radius=radius,total=total,serial=nextSerial(),untilAt=now+(duration or 10),last=now,follow=follow,seen={},controlUntil=if controlled then now+4+(if speed then 1 else 0) else 0}
  if controlled then a.activateAt=now+1;a.untilAt+=1 end
  table.insert(patches,a)
  if controlled then s.blackArea=a;s.model:SetAttribute("AmaterasuControlUntil",a.controlUntil) end
@@ -125,7 +132,7 @@ end
 function Fire.Steer(s:any,point:Vector3,now:number):boolean
  local a=s.blackArea;if not a or now>=a.controlUntil or now>=a.untilAt then return false end
  a.goal=point
- c.emit(s,"AreaMove",a.point,a.radius,(point-a.point).Magnitude/U.toStuds(400),{areaSerial=a.serial,goal=point})
+ c.emit(s,"AreaMove",a.point,a.radius,(point-a.point).Magnitude/U.toStuds(a.speed),{areaSerial=a.serial,goal=point})
  return true
 end
 function Fire.Coat(s:any,now:number)
@@ -153,7 +160,7 @@ function Fire.Update(now:number)
   end
   if a.follow then a.point=a.s.model:GetPivot().Position
   elseif a.goal then local delta=a.goal-a.point
-   if delta.Magnitude>.01 then a.point+=delta.Unit*math.min(delta.Magnitude,U.toStuds(400)*dt) end
+   if delta.Magnitude>.01 then a.point+=delta.Unit*math.min(delta.Magnitude,U.toStuds(a.speed)*dt) end
   end
   for target in c.actors do local tr=c.root(target)
    if tr and not a.seen[target] and (tr.Position-a.point).Magnitude<=a.radius and c.canBurn(a.s.model,target) then

@@ -63,6 +63,9 @@ local nagato=table.clone(ninja)
 nagato.AnimationSet="Default";nagato.DamageDice=1;nagato.DamageSides=3
 nagato.HitDelay=.25
 profiles.Nagato=table.freeze(nagato)
+local itachi=table.clone(ninja)
+itachi.AnimationSet="Default";itachi.HitDelay=.22;itachi.Damage=10;itachi.DamageDice=2;itachi.DamageSides=3
+profiles.Itachi=table.freeze(itachi)
 local neji=table.clone(ninja)
 neji.AnimationSet="Default";neji.HitDelay=.2;neji.Damage=10;neji.DamageDice=1;neji.DamageSides=3
 profiles.Neji=table.freeze(neji)
