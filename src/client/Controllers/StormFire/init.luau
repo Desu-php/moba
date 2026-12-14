@@ -41,57 +41,70 @@ function Fire.updateZone(zone: typeof(Fire.attachZone(nil :: any,Vector3.zero)),
 	sprites.show(plume.sprite,16+(math.floor(age*15)+index*3)%16)
 end
 
-function Fire.attach(parent: Folder, mouth: Vector3)
-	local anchor = Instance.new("Part")
-	anchor.Name = "StormKaton"
-	anchor.Size = Vector3.one * .1
-	anchor.Transparency = 1
-	anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = false, false, false
-	anchor.CastShadow, anchor.Anchored = false, true
-	anchor.Position = mouth
-	anchor.Parent = parent
-	local glow = Instance.new("PointLight")
-	glow.Name = "BreathGlow"
-	glow.Color = Color3.fromRGB(255, 142, 48)
-	glow.Brightness = 0
-	glow.Range = 12
-	glow.Parent = anchor
-	local core = billboard(anchor, "Fireball")
-	local plumes = {}
-	for _ = 1, plumeCount do
-		table.insert(plumes, billboard(anchor, "Breath"))
-	end
-	return {anchor = anchor, core = core, plumes = plumes, glow = glow}
+-- The breath uses overlapping native volumes. Each one spans the next
+-- centre, so the jet stays connected from the mouth even at low quality.
+local amber=Color3.fromRGB(255,121,12)
+local scarlet=Color3.fromRGB(181,33,4)
+local function lobe(parent:Folder,point:Vector3,name:string,color:Color3)
+ local p=Instance.new("Part")
+ p.Name=name;p.Anchored=true;p.CastShadow=false
+ p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+ p.Color=color;p.Material=Enum.Material.Neon;p.Transparency=1;p.Position=point
+ Instance.new("SpecialMesh",p).MeshType=Enum.MeshType.Sphere
+ p.Parent=parent
+ return p
 end
-
-type Effect = typeof(Fire.attach(nil :: any, Vector3.zero))
+local function fire(p:Part,scale:number)
+ local e=Instance.new("ParticleEmitter")
+ e.Name="FireTongues";e.Texture="rbxasset://textures/particles/fire_main.dds"
+ e.Color=ColorSequence.new(amber,scarlet);e.LightEmission=.52;e.LightInfluence=0
+ e.Lifetime=NumberRange.new(.23,.45);e.Rate=26
+ e.Rotation=NumberRange.new(-180,180);e.RotSpeed=NumberRange.new(-95,95)
+ e.EmissionDirection=Enum.NormalId.Front;e.SpreadAngle=Vector2.new(42,42)
+ e.Speed=NumberRange.new(8,18);e.Acceleration=Vector3.new(0,12,0)
+ e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.25*scale),NumberSequenceKeypoint.new(.25,scale),NumberSequenceKeypoint.new(1,0)})
+ e.Transparency=NumberSequence.new(.08,1);e.Parent=p
+ return e
+end
+function Fire.attach(parent: Folder, mouth: Vector3)
+ local nodes={}
+ local anchor=lobe(parent,mouth,"StormKaton",amber)
+ local glow=Instance.new("PointLight");glow.Color=amber;glow.Range=12;glow.Brightness=0;glow.Parent=anchor
+ for i=1,plumeCount do
+  local t=i/plumeCount
+  local core=lobe(parent,mouth,"Heart",Color3.fromRGB(255,209-70*t,44))
+  local mantle=lobe(parent,mouth,"Flame",Color3.fromRGB(255,77,7))
+  local flare=lobe(parent,mouth,"Tongue",Color3.fromRGB(242,58,8))
+  local emitter=fire(mantle,1+12*t)
+  table.insert(nodes,{core=core,mantle=mantle,flare=flare,emitter=emitter})
+ end
+ return {anchor=anchor,glow=glow,nodes=nodes}
+end
+type Effect = typeof(Fire.attach(nil :: any,Vector3.zero))
 function Fire.update(effect: Effect, mouth: Vector3, origin: Vector3, direction: Vector3, age: number)
-	effect.anchor.Position = mouth
-	local rise = math.clamp(age / .18, 0, 1)
-	local launch = rise * rise * (3 - 2 * rise)
-	local pulse = math.sin(age * 17)
-	effect.glow.Brightness = launch * (1.1 + pulse * .16)
-	local front = origin + direction * Units.toStuds(Rules.front(age))
-	local center = mouth:Lerp(Vector3.new(front.X, mouth.Y, front.Z), launch)
-	local size = (4 + Units.toStuds(Rules.radius(age)) * .86) * launch * (1 + .025 * pulse)
-	local core = effect.core
-	core.gui.StudsOffsetWorldSpace = center - mouth
-	core.gui.Size = UDim2.fromScale(size, size)
-	sprites.show(core.sprite, math.floor(age * 8) % 16)
-
-	-- Start the jet at the mouth, then spread its outer flames across the sustained hit area.
-	local spread = math.clamp((age - .55) / .45, 0, 1)
-	local side = direction:Cross(Vector3.yAxis)
-	local length = (center - mouth).Magnitude + 15 * spread
-	for i, plume in effect.plumes do
-		local t = (age * 1.4 + (i - 1) / plumeCount) % 1
-		local width = math.sin(t * math.pi * .78) * 17 * spread
-		local offset = side * (width * math.sin(i * 2.399 + t * 1.6))
-		offset += Vector3.yAxis * (t * t * (1.5 + math.sin(i + age * 8)))
-		plume.gui.StudsOffsetWorldSpace = direction * (length * t) + offset
-		local diameter = (5 + t * 34) * launch
-		plume.gui.Size = UDim2.fromScale(diameter, diameter)
-		sprites.show(plume.sprite, 16 + math.min(15, 5 + math.floor(t * 11)))
-	end
+ local rise=math.clamp(age/.22,0,1)
+ local launch=rise*rise*(3-2*rise)
+ local length=math.max(.02,(Units.toStuds(Rules.front(age))-(mouth-origin):Dot(direction))*launch)
+ local base=CFrame.lookAt(mouth,mouth+direction)
+ effect.anchor.Position=mouth
+ effect.glow.Brightness=launch*(1.55+.22*math.sin(age*17))
+ local stride=length/plumeCount
+ for i,node in effect.nodes do
+  local t=(i-.5)/plumeCount
+  local pulse=math.sin(age*16-i*1.61)
+  local width=math.max(.05,(.52+Units.toStuds(Rules.radius(age))*.66*t^1.48)*launch)
+  local depth=math.max(.15,stride*1.9+width*.75)
+  local frame=base*CFrame.new(0,t*t*1.4,-length*t)
+  node.core.CFrame=frame
+  node.core.Size=Vector3.new(width*.71,width*.64,depth)
+  node.core.Transparency=1-launch*(.94-.22*t)
+  node.mantle.CFrame=frame*CFrame.Angles(0,0,age*2+i)
+  node.mantle.Size=Vector3.new(width*(1.14+.12*pulse),width*1.05,depth*1.05)
+  node.mantle.Transparency=1-launch*(.52+.09*pulse)
+  local spin=age*4+i*2.4
+  node.flare.CFrame=frame*CFrame.Angles(0,0,spin)*CFrame.new(width*.48,0,-width*.12)*CFrame.Angles(0,-.38,0)
+  node.flare.Size=Vector3.new(width*.55,width*.48,depth*(.77+.14*pulse))
+  node.flare.Transparency=1-launch*.54
+ end
 end
 return Fire

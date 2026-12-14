@@ -10,7 +10,7 @@ local warm=ColorSequence.new({
 local dark=ColorSequence.new({
  ColorSequenceKeypoint.new(0,Color3.fromRGB(8,3,13)),
  ColorSequenceKeypoint.new(.65,Color3.fromRGB(16,5,23)),
- ColorSequenceKeypoint.new(1,Color3.fromRGB(65,23,79)),
+ ColorSequenceKeypoint.new(1,Color3.fromRGB(81,11,7)),
 })
 local function size(s:number):NumberSequence
  return NumberSequence.new({NumberSequenceKeypoint.new(0,s*.45),NumberSequenceKeypoint.new(.18,s,.18*s),NumberSequenceKeypoint.new(.65,s*.65,.15*s),NumberSequenceKeypoint.new(1,0)})
@@ -45,7 +45,7 @@ function Flame.Attach(p:BasePart,scale:number,black:boolean,projectile:boolean):
  smoke.Acceleration=Vector3.new(0,scale*4,0);smoke.SpreadAngle=Vector2.new(30,30);smoke.Rate=if projectile then 9 else 3
  table.insert(layers,smoke)
  local sparks=emitter(p,"RisingEmbers","sparkles_main")
- sparks.Color=if black then ColorSequence.new(Color3.fromRGB(113,46,153)) else warm
+ sparks.Color=if black then ColorSequence.new(Color3.fromRGB(216,42,19)) else warm
  sparks.LightEmission=1;sparks.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.1*scale),NumberSequenceKeypoint.new(1,0)})
  sparks.Lifetime=NumberRange.new(.3,.7);sparks.Speed=NumberRange.new(scale*2,scale*5)
  sparks.Acceleration=Vector3.new(0,scale*3,0);sparks.SpreadAngle=Vector2.new(45,45);sparks.Rate=if projectile then 12 else 3
@@ -53,7 +53,7 @@ function Flame.Attach(p:BasePart,scale:number,black:boolean,projectile:boolean):
  return layers
 end
 function Flame.Light(p:BasePart,scale:number,black:boolean):PointLight
- local light=Instance.new("PointLight");light.Color=if black then Color3.fromRGB(104,40,160) else Color3.fromRGB(255,148,46)
+ local light=Instance.new("PointLight");light.Color=if black then Color3.fromRGB(187,26,11) else Color3.fromRGB(255,148,46)
  light.Brightness=if black then .4 else 1.5;light.Range=math.min(20,scale*5);light.Shadows=false;light.Parent=p;return light
 end
 function Flame.Burst(p:BasePart,scale:number,black:boolean?)

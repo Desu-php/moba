@@ -12,6 +12,22 @@ local stormHeld:{[Model]:StormLightning.HandEffect}={}
 local swordTrails:{[Model]:{trail:Trail,base:Attachment,tip:Attachment}}={}
 local models:{[Model]:boolean}={}
 local folder:Folder
+local warmedItachi=false
+local function warmItachi()
+ if warmedItachi then return end
+ warmedItachi=true
+ task.spawn(function()
+  local assets:{Instance}={}
+  for _,spec in require(game.ReplicatedStorage.Shared.Config.SasukeVisualData).susanoo do
+   if spec.mesh~="" and not string.find(string.lower(spec.name),"wing") then
+    local mesh=Instance.new("SpecialMesh");mesh.MeshType=Enum.MeshType.FileMesh;mesh.MeshId=spec.mesh
+    table.insert(assets,mesh)
+   end
+  end
+  game:GetService("ContentProvider"):PreloadAsync(assets)
+  for _,mesh in assets do mesh:Destroy() end
+ end)
+end
 local function part(parent:Instance,name:string,color:Color3,size:Vector3,cf:CFrame):Part
  local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf;p.Color=color;p.Anchored=true;p.Material=Enum.Material.Neon;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.CastShadow=false;p.Parent=parent;return p
 end
@@ -123,6 +139,7 @@ function V.Start()
    local hero=model:GetAttribute("HeroId")
    local kakashi=hero=="Kakashi"
    if hero=="Itachi" and not model:GetAttribute("ItachiClone") then
+    if not warmedItachi and model:GetAttribute("ItachiMS") then warmItachi() end
     local form=(model:GetAttribute("ItachiForm") or 0) :: number
     if form>0 or model:FindFirstChild("ItachiAvatar") then
      local camera=workspace.CurrentCamera

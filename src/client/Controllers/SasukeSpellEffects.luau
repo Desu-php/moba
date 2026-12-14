@@ -168,7 +168,7 @@ function FX.Message(m:any):boolean
  table.insert(active,e)
  local r=e.radius;local ground=floor(e.point,e.caster)
  if e.id=="Amaterasu" or e.id=="Fire" or e.id=="EntonCombo" then
-  local black=e.id~="Fire";local tint=if black then violet else fire
+  local black=e.id~="Fire";local tint=if e.id=="Amaterasu" then Color3.fromRGB(188,32,29) elseif black then violet else fire
   ring(e,e.point,r,tint)
   local patch=make(f,"ScorchedArea",Vector3.new(.03,r*1.9,r*1.9),CFrame.new(ground)*CFrame.Angles(0,0,math.pi/2),Color3.fromRGB(14,9,20),.65);patch.Shape=Enum.PartType.Cylinder
   local count=math.clamp(math.floor(r*r*.22),8,24)
@@ -189,7 +189,7 @@ function FX.Message(m:any):boolean
    local p=ball(f,"ShockCrest",Vector3.new(2,5,1),e.point+offset,violet,.65);table.insert(e.parts,p)
   end
  elseif e.id=="EntonComboWarning" or e.id=="AmaterasuWarning" then
-  ring(e,e.point,r,violet)
+  ring(e,e.point,r,if e.id=="AmaterasuWarning" then Color3.fromRGB(245,41,23) else violet)
  elseif e.id=="EntonGather" then
   ring(e,e.point,r,violet)
   for i=1,12 do local a=i*math.pi/6

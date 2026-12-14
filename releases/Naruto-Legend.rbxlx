@@ -9035,7 +9035,6 @@ return {Idle={0,108},Walk={19620,60},Tsuki={30600,96},Ready={48060,108},A={67680
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBX061402F1FE83607663FDA646D6A487B5"><Properties><string name="Name">ItachiEffects</string><ProtectedString name="Source"><![CDATA[--!nonstrict
 -- Only temporal markers cross the network. The observer draws the whole flock.
-local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage.Shared
 local E={}
@@ -9048,7 +9047,9 @@ local function part(parent,name,size,tint,alpha,shape)
  p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.CastShadow=false
  p.Name=name;p.Size=size;p.Color=tint;p.Transparency=alpha
  p.Material=if tint==ink then Enum.Material.SmoothPlastic else Enum.Material.Neon
- p.Shape=shape or Enum.PartType.Block;p.Parent=parent
+ p.Shape=shape or Enum.PartType.Block
+ if shape==Enum.PartType.Ball then p.Shape=Enum.PartType.Block;Instance.new("SpecialMesh",p).MeshType=Enum.MeshType.Sphere end
+ p.Parent=parent
  return p
 end
 function E.avatar(m,form)
@@ -9077,7 +9078,7 @@ function E.avatar(m,form)
   require(Shared.Combat.SusanooParts).Build(2,root,function(p,_,offset)
    local mesh=p:FindFirstChildOfClass("SpecialMesh")
    if mesh then mesh.TextureId="";mesh.VertexColor=v(1,.44,.24) end
-   p.Color=if p.Name:find("Eye") then gold else Color3.fromHex("FD5726")
+   p.Color=if p.Name:lower():find("eye") then gold else Color3.fromHex("FD5726")
    p.Transparency=math.max(.42,p.Transparency)
    attach(p,p:GetAttribute("SusanooJoint"),offset)
   end)
@@ -9088,76 +9089,120 @@ function E.avatar(m,form)
    local d=6.5-i*1.28
    attach(part(folder,"Yata",v(d,d,.53),if i==2 then red else gold,.46,Enum.PartType.Ball),"LeftWrist",cf(hand+v(0,0,-.23*i)))
   end
-  attach(part(folder,"Totsuka",v(.58,7,.4),gold,.28),"RightWrist",cf(blade)*rot(-.58,0,-.12)*cf(0,2.7,0))
+  local edge=part(folder,"Totsuka",v(.82,7.2,.43),gold,.22)
+  Instance.new("SpecialMesh",edge).MeshType=Enum.MeshType.Wedge
+  attach(edge,"RightWrist",cf(blade)*rot(-.58,0,-.12)*cf(0,2.7,0))
+  attach(part(folder,"BladeAura",v(1.06,7.4,.53),red,.67,Enum.PartType.Ball),"RightWrist",cf(blade)*rot(-.58,0,-.12)*cf(0,2.7,0))
   attach(part(folder,"Guard",v(2,.25,.6),red,.27),"RightWrist",cf(blade))
  end
  folder.Parent=m
 end
-local function animate(duration,callback)
- local begin=os.clock()
- local c
- c=Run.RenderStepped:Connect(function()
-  local t=math.clamp((os.clock()-begin)/duration,0,1)
-  if t>=1 then c:Disconnect() end
-  callback(t)
- end)
-end
 local function flock(parent,center,target,duration)
  local birds={}
  for i=1,7 do
-  birds[i]={part(parent,"Crow",v(.32,.34,.94),ink,0,Enum.PartType.Ball),part(parent,"Wing",v(.94,.1,.49),ink,0),part(parent,"Wing",v(.94,.1,.49),ink,0)}
+  birds[i]={part(parent,"Crow",v(.46,.46,1.12),ink,0,Enum.PartType.Ball),part(parent,"Wing",v(1.14,.11,.61),ink,0),part(parent,"Wing",v(1.14,.11,.61),ink,0)}
+  birds[i][4]=part(parent,"Head",v(.395,.395,.42),ink,0,Enum.PartType.Ball)
+  birds[i][5]=part(parent,"Tail",v(.43,.1,.53),ink,0)
+  for j=2,3 do Instance.new("SpecialMesh",birds[i][j]).MeshType=Enum.MeshType.Wedge end
  end
- animate(duration,function(t)
-  if t==1 then parent:Destroy();return end
+ return function(t,fade)
   local point=if target and target.Parent then target:GetPivot().Position else center
   for i,b in birds do
    local angle=i*2.4+t*duration*(3+i*.12)
    local radius=(2.1+i*.26)*math.clamp((1-t)*7,0,1)
    local body=cf(point)*rot(0,angle,0)*cf(radius,.4+math.sin(angle*1.4+i)*1.7,0)*rot(0,0,-.3)
    b[1].CFrame=body
+   b[4].CFrame=body*cf(0,.16,-.48)
+   b[5].CFrame=body*cf(0,0,.62)*rot(.18,0,0)
+   for _,p in b do p.Transparency=fade end
    local wing=.83*math.sin(t*duration*23+i)
    for j=2,3 do local sign=if j==2 then -1 else 1
-    b[j].CFrame=body*rot(0,0,sign*wing)*cf(.52*sign,0,0)
+    b[j].CFrame=body*rot(0,0,sign*wing)*rot(0,.35*sign,0)*cf(.62*sign,0,0)
    end
   end
- end)
+ end
 end
+local sigil=require(script.Parent.ItachiSigils)
+local function yasaka(f,msg)
+ local origin=msg.character:GetPivot().Position+v(0,4,0)
+ local beads={}
+ for i=1,3 do
+  local p=part(f,"Magatama",v(1.32,1.32,.51),gold,.05,Enum.PartType.Ball)
+  local hollow=part(f,"Inset",v(.59,.59,.55),ink,0,Enum.PartType.Ball)
+  local tail=part(f,"Tail",v(1.46,.51,.41),red,0,Enum.PartType.Ball)
+  local a,b=Instance.new("Attachment"),Instance.new("Attachment")
+  a.Position=v(0,.44,0);b.Position=v(0,-.44,0);a.Parent=p;b.Parent=p
+  local trail=Instance.new("Trail");trail.Attachment0=a;trail.Attachment1=b
+  trail.Color=ColorSequence.new(gold,red);trail.Lifetime=.12
+  trail.Transparency=NumberSequence.new(.25,1);trail.FaceCamera=true;trail.Parent=p
+  beads[i]={p,hollow,tail}
+ end
+ return function(t,fade)
+  local pos=origin:Lerp(msg.point,t)+v(0,5*math.sin(t*math.pi),0)
+  local base=cf(pos)*workspace.CurrentCamera.CFrame.Rotation*rot(0,0,t*9)
+  for i,b in beads do
+   local frame=base*rot(0,0,i*math.pi*2/3)*cf(0,1.22,0)
+   b[1].CFrame=frame;b[2].CFrame=frame;b[3].CFrame=frame*cf(.7,.23,0)*rot(0,0,-.36)
+   for _,p in b do p.Transparency=fade end
+  end
+ end
+end
+local function burst(f,msg)
+ local water=msg.id~="YasakaHit"
+ local size=if msg.id=="WaterBurst" then 18.75 elseif msg.id=="YasakaHit" then 25 else 3
+ local tint=if water then Color3.fromHex("51CBFF") else gold
+ local shine=if water then Color3.fromHex("CEF8FF") else red
+ local splash={}
+ for i=1,18 do
+  splash[i]=part(f,if water then "Spray" else "Flare",v(.32,1.4,.32),if i%3==0 then shine else tint,.16,Enum.PartType.Ball)
+ end
+ local disc=part(f,"Ripple",v(.08,1,1),tint,.56,Enum.PartType.Cylinder)
+ local pos=msg.point
+ local ray=RaycastParams.new();ray.RespectCanCollide=true;ray.FilterDescendantsInstances={msg.character}
+ local ground=workspace:Raycast(pos+v(0,1,0),v(0,-9,0),ray)
+ if ground then pos=ground.Position+v(0,.1,0) end
+ disc.CFrame=cf(pos)*rot(0,0,math.pi/2)
+ return function(t,fade)
+  local r=size*(1-(1-t)^3)
+  disc.Size=v(.08,.02+r*2,.02+r*2);disc.Transparency=.62+.38*t
+  for i,p in splash do
+   local fraction=.55+.4*math.sin(i*3.8)^2
+   local h=(2+i%5)*4*t*(1-t)
+   p.Size=v(.21+.35*(1-t),.4+math.min(6,size*.3)*(1-t),.26)
+   p.CFrame=cf(pos)*rot(0,i*2.4,0)*cf(0,h,r*fraction)*rot(.35+t*1.5,0,0)
+   p.Transparency=.14+.86*t
+  end
+ end
+end
+local live=0
 function E.play(msg)
  local camera=workspace.CurrentCamera
- local center=msg.point
- if not camera or not center or (camera.CFrame.Position-center).Magnitude>200 then return end
+ if not camera or not msg.point or live>=32 or (camera.CFrame.Position-msg.point).Magnitude>200 then return end
  local id=msg.id
- local target=msg.target
- local folder=Instance.new("Folder");folder.Name="ItachiFX";folder.Parent=workspace
- local duration=msg.duration or .5
- if id=="ItachiTsuki" and target and Players.LocalPlayer.Character==target then
-  local tint=Instance.new("ColorCorrectionEffect")
-  tint.Name="Tsukuyomi";tint.TintColor=Color3.fromRGB(255,110,108);tint.Parent=camera
-  animate(duration,function(t)
-   if t==1 or not target.Parent or not target:GetAttribute("SoulHeld") then tint:Destroy();return end
-   tint.Contrast=.35*math.sin(t*math.pi);tint.Saturation=-.65*math.sin(t*math.pi)
-  end)
- end
- if id=="Feathers" or id=="ItachiUtakata" or id=="ItachiWater" or id=="ItachiCrow" then flock(folder,center,target,duration);return end
- local water=id=="WaterBurst"
- local projectile=id=="ItachiYasaka" and msg.character
- local radius=if water then 18.75 elseif id=="YasakaHit" then 25 elseif id=="CrowHit" then 8.75 else 3.4
- local tint=if water then Color3.fromHex("65CAFA") elseif projectile or id=="ItachiYata" then gold else red
- local ring=part(folder,"Pulse",v(1,1,1),tint,.56,Enum.PartType.Ball)
- local sparks={}
- for i=1,6 do sparks[i]=part(folder,"Mark",v(.16,1,.16),if i%2==0 then ink else tint,.08) end
- local origin=if projectile then projectile:GetPivot().Position+v(0,4,0) else center
- animate(if projectile then .6 else math.min(5,duration),function(t)
-  if t==1 then folder:Destroy();return end
-  local pos=if projectile then origin:Lerp(center,t)+v(0,6*math.sin(t*math.pi),0) elseif target and target.Parent then target:GetPivot().Position else center
-  local r=if projectile then 1.3 elseif radius>4 then radius*(1-(1-t)^3) else radius*(.75+.14*math.sin(t*12))
-  ring.CFrame=cf(pos);ring.Size=v(r*2,if projectile then 1 else r*.45,r*2);ring.Transparency=.65+.35*t
-  for i,p in sparks do
-   p.CFrame=cf(pos)*rot(0,i*math.pi/3+t*6,0)*cf(r,.8,0)*rot(0,0,t*.5)
-   p.Size=v(.19,if projectile then .6 else 2.8*(1-t)+.3,.19)
-   p.Transparency=t
+ local duration=math.max(.1,msg.duration or .5)
+ if id=="ItachiYasaka" then duration=.6 end
+ if id=="ItachiJump" then return end -- Fourteen fire trails already mark the fan.
+ local start=msg.at or workspace:GetServerTimeNow()
+ if workspace:GetServerTimeNow()-start>=duration then return end
+ local f=Instance.new("Folder");f.Name="ItachiFX_"..id
+ local step
+ if id=="Feathers" or id=="ItachiUtakata" or id=="ItachiCrow" or id=="CrowHit" then step=flock(f,msg.point,msg.target,duration)
+ elseif id=="ItachiWater" or id=="WaterBurst" or id=="YasakaHit" then step=burst(f,msg)
+ elseif id=="ItachiYasaka" and msg.character then step=yasaka(f,msg)
+ else step=sigil(msg,f,part) end
+ if not step then f:Destroy();return end
+ live+=1
+ f.Parent=workspace
+ local connection
+ local function tickFX()
+  local t=math.clamp((workspace:GetServerTimeNow()-start)/duration,0,1)
+  local fade=1-math.clamp(math.min(t*duration/.09,(1-t)*duration/.17),0,1)
+  if t>=1 or not f.Parent or step(t,fade)==false then
+   connection:Disconnect();live-=1;f:Destroy()
   end
- end)
+ end
+ connection=Run.RenderStepped:Connect(tickFX)
+ tickFX()
 end
 return E
 ]]></ProtectedString></Properties></Item>
@@ -9306,6 +9351,211 @@ local function clip(name:string,progress:number,upper:boolean?):Pose
 end
 return clip
 end
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX6CBE2F9272F7C5BCCF1F8662BE38482C"><Properties><string name="Name">ItachiSigils</string><ProtectedString name="Source"><![CDATA[--!nonstrict
+-- World-space illusions. The victim alone gets the short colour grade.
+local Players=game:GetService("Players")
+local cf,rot,v=CFrame.new,CFrame.Angles,Vector3.new
+local ink=Color3.fromRGB(15,10,14)
+local blood=Color3.fromRGB(222,17,14)
+local light=Color3.fromRGB(255,172,79)
+local pearl=Color3.fromRGB(254,235,198)
+local tau=math.pi*2
+local function oval(make,f,name,size,color)
+ local p=make(f,name,size,color,0)
+ Instance.new("SpecialMesh",p).MeshType=Enum.MeshType.Sphere
+ return p
+end
+local function iris(make,f,d,ms)
+ local parts={}
+ local function layer(name,x,y,z,w,h,c,roll)
+  table.insert(parts,{oval(make,f,name,v(w*d,h*d,.032),c),cf(x*d,y*d,z*d)*rot(0,0,roll or 0)})
+ end
+ layer("Limbus",0,0,0,1.04,1.04,ink)
+ layer("Iris",0,0,.014,.97,.97,blood)
+ layer("Pupil",0,0,.045,.25,.25,ink)
+ for i=0,2 do
+  local a=i*tau/3
+  local x,y=math.cos(a),math.sin(a)
+  if ms then
+   layer("Pinwheel",x*.2,y*.2,.027,.52,.19,ink,a+.65)
+   layer("Hook",x*.305-y*.153,y*.305+x*.153,.03,.29,.10,ink,a+1.43)
+  else
+   layer("Tomoe",x*.307,y*.307,.027,.135,.135,ink)
+   layer("Tail",x*.325-y*.069,y*.325+x*.069,.03,.15,.052,ink,a+1.28)
+  end
+ end
+ return function(frame,fade)
+  for _,s in parts do s[1].CFrame=frame*s[2];s[1].Transparency=fade end
+ end
+end
+local function rings(make,folder,number,color)
+ local marks={}
+ for j=1,number do marks[j]=make(folder,"Arc",v(1,.07,.07),color,.2) end
+ return function(frame,radius,gap,fade)
+  for j,p in marks do
+   p.CFrame=frame*rot(0,0,j*tau/number)*cf(0,radius,0)
+   p.Size=v(math.max(.01,radius*2*math.tan(math.pi/number)*gap),.075,.075)
+   p.Transparency=fade
+  end
+ end
+end
+local function face(pos)
+ local camera=workspace.CurrentCamera
+ return cf(pos)*(if camera then camera.CFrame.Rotation else CFrame.identity)
+end
+local function targetPos(m,point)
+ return if m and m.Parent then m:GetPivot().Position else point
+end
+local function build(msg,f,make)
+ local id=msg.id
+ local source=msg.character
+ local victim=msg.target
+ local point=msg.point
+ local function anchor() return targetPos(victim,point) end
+ local function owner() return targetPos(source,point) end
+ if id=="ItachiTsuki" then
+  local moon=iris(make,f,4.5,true)
+  local halo=rings(make,f,22,blood)
+  local poles={}
+  for j=1,7 do
+   local rod=make(f,"Shadow",v(.13,7,.13),ink,.13)
+   local cross=make(f,"Cross",v(2.4,.12,.12),ink,.16)
+   poles[j]={rod,cross}
+  end
+  local tint
+  if victim and Players.LocalPlayer.Character==victim then
+   tint=Instance.new("ColorCorrectionEffect");tint.Name="Tsukuyomi";tint.Parent=workspace.CurrentCamera
+   f.Destroying:Once(function() tint:Destroy() end)
+  end
+  return function(t,fade)
+   if t>.13 and (not victim or not victim.Parent or not victim:GetAttribute("SoulHeld")) then return false end
+   local pos=anchor()
+   local frame=face(pos)
+   moon(frame*cf(0,4.35,-3.8)*rot(0,0,-t*1.6),fade)
+   halo(cf(pos-v(0,2.78,0))*rot(math.pi/2,0,0),5.1,.98,.2+.8*fade)
+   for j,p in poles do
+    local a=(j-4)*.46
+    local base=frame*cf(math.sin(a)*5.1,.3+math.sin(j*5)*.6-6*fade,-math.cos(a)*5.1)*rot(0,0,math.sin(j)*.16)
+    p[1].CFrame=base;p[2].CFrame=base*cf(0,2,0)
+    p[1].Transparency=fade;p[2].Transparency=fade
+   end
+   if tint then
+    local power=1-fade
+    tint.TintColor=Color3.new(1,1-.56*power,1-.55*power)
+    tint.Contrast=.23*power;tint.Saturation=-.7*power
+   end
+  end
+ elseif id=="ItachiPaper" or id=="ItachiDark" then
+  local paper=id=="ItachiPaper"
+  local pieces={}
+  for j=1,13 do
+   local p=make(f,if paper then "Paper" else "Shadow",if paper then v(.49,.79,.035) else v(.26,3.9,.28),if paper then pearl else ink,.05)
+   if not paper then Instance.new("SpecialMesh",p).MeshType=Enum.MeshType.Wedge end
+   local mark=make(f,if paper then "Script" else "Ember",if paper then v(.08,.53,.055) else v(.065,2,.07),blood,.05)
+   pieces[j]={p,mark}
+  end
+  return function(t,fade)
+   local pos=anchor()
+   for j,s in pieces do
+    local a=t*6+j*2.4
+    local h=if paper then (j*1.3+t*4)%5-2.5 else -1.28+.6*math.sin(a*2)
+    local frame=cf(pos)*rot(0,a,0)*cf(0,h,1.96+fade*1.7)*rot(.2,if paper then a*2 else 0,.3*math.sin(a))
+    s[1].CFrame=frame;s[2].CFrame=frame*cf(0,0,if paper then 0 else .14)
+    s[1].Transparency=fade;s[2].Transparency=fade
+   end
+  end
+ elseif id=="ItachiBind" or id=="ItachiSeal" then
+  local seal=id=="ItachiSeal"
+  local ring=rings(make,f,18,if seal then light else blood)
+  local pins={}
+  for j=1,6 do
+   local p=make(f,if seal then "SealRibbon" else "BindingPin",v(.16,.16,3.8),if seal then light else ink,.05)
+   pins[j]={p,oval(make,f,"Point",v(.21,.21,.46),blood)}
+  end
+  return function(t,fade)
+   local pos=anchor()
+   local radius=if seal then 3*(1-t)^2+.32 else 2.24
+   ring(cf(pos)*rot(math.pi/2,0,t*3),radius,.9,fade)
+   for j,s in pins do
+    local frame=cf(pos)*rot(0,j*tau/6+(if seal then t*7 else 0),.18)*cf(0,j%3-1,radius*.64+fade*3)*rot(.22,0,0)
+    s[1].CFrame=frame;s[2].CFrame=frame*cf(0,0,-1.86)
+    s[1].Transparency=fade;s[2].Transparency=fade
+   end
+  end
+ elseif id=="MirrorReturn" or id=="Windup" then
+  local slash=oval(make,f,"Glint",v(.2,.2,1),light)
+  local edge=oval(make,f,"Blade",v(.42,.42,1),blood)
+  return function(t,fade)
+   local a,b=owner()+v(0,1,0),anchor()
+   local delta=b-a
+   local dir=if delta.Magnitude>.01 then delta.Unit else Vector3.zAxis
+   local endPoint=a+delta*math.min(1,t*1.22)
+   local len=math.max(.08,(endPoint-a).Magnitude*(if id=="Windup" then 1 else .45))
+   local frame=cf(endPoint)*CFrame.lookAt(Vector3.zero,dir)*cf(0,0,len/2)
+   slash.Size=v(.14,.14,len);slash.CFrame=frame;slash.Transparency=fade
+   edge.Size=v(.46,.46,len);edge.CFrame=frame;edge.Transparency=.43+.57*fade
+  end
+ elseif id=="ItachiLoop" or id=="LoopHold" or id=="ItachiMirror" then
+  local mirror=id=="ItachiMirror"
+  local r1=rings(make,f,20,blood)
+  local r2=rings(make,f,16,if mirror then light else ink)
+  local icon=iris(make,f,1.2,true)
+  return function(t,fade)
+   local pos=if mirror then owner() else anchor()
+   local base=cf(pos)*rot(math.pi/2,0,0)
+   local lift=if id=="LoopHold" then math.sin(t*math.pi)*1.6 else 0
+   r1(base*cf(0,0,2.6-lift)*rot(0,0,6*t),2.68,.78,.15+.85*fade)
+   r2(base*cf(0,0,2.53+lift)*rot(0,0,-8*t),2.26,.6,.18+.82*fade)
+   icon(face(pos+v(0,3,0))*rot(0,0,t*6),fade)
+  end
+ elseif id=="ItachiYata" or id=="ItachiSusanoo" or id=="ItachiRibs" then
+  local guard=id=="ItachiYata"
+  local a=rings(make,f,21,light)
+  local b=rings(make,f,15,blood)
+  return function(t,fade)
+   local frame=if source and source.Parent then source:GetPivot() else cf(point)
+   local base=if guard then frame*cf(0,.7,-3.8) else cf(frame.Position)*rot(math.pi/2,0,0)*cf(0,0,2.6-t*6)
+   local radius=if guard then 3.35 else 2.25+t*2.45
+   a(base*rot(0,0,3*t),radius,1,fade)
+   b(base*rot(0,0,-5*t),radius*.81,.8,.21+.79*fade)
+  end
+ elseif id=="ItachiEye" or id=="ItachiFlame" or id=="ItachiExtinguish" then
+  local icon=iris(make,f,if id=="ItachiEye" then 1.3 else 2.25,id~="ItachiEye")
+  return function(t,fade)
+   local pos=if id=="ItachiEye" then owner()+v(0,3,0) else point+v(0,1.5,0)
+   icon(face(pos)*rot(0,0,3.5*(1-(1-t)^2)),fade)
+  end
+ end
+ return nil
+end
+return build
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBXD4360194DDAC6E16549F3F6966EA4648"><Properties><string name="Name">ItachiVoice</string><ProtectedString name="Source"><![CDATA[--!strict
+-- One permitted track. Regions have silent margins to survive audio transcoding.
+local regions:{[string]:{number}}={
+ ItachiBind={0.115,1.5312},
+ ItachiBlackFire={1.6912,4.4652},
+ ItachiCrow={4.6252,6.3596},
+ ItachiDark={6.5196,9.6338},
+ ItachiEye={9.7938,11.6624},
+ ItachiFire={11.8224,14.0437},
+ ItachiFlame={14.2037,16.9985},
+ ItachiJump={17.1585,19.3065},
+ ItachiLoop={19.4665,22.0884},
+ ItachiMirror={22.2484,25.439},
+ ItachiPaper={25.599,29.1066},
+ ItachiPhoenix={29.2666,31.3948},
+ ItachiSeal={31.5548,33.9855},
+ ItachiSusanoo={34.1455,37.0253},
+ ItachiTsuki={37.1853,46.7101},
+ ItachiUtakata={46.8701,49.5166},
+ ItachiYasaka={49.6766,50.8835},
+ ItachiYata={51.0435,53.0847},
+ }
+regions.ItachiRibs=regions.ItachiSusanoo
+regions.ItachiExtinguish=regions.ItachiEye
+return table.freeze({uri="rbxassetid://84591934473492",regions=table.freeze(regions)})
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBX13F03CD7D5C5BB7D1E9691F5FF369D6A"><Properties><string name="Name">NejiMotion</string><ProtectedString name="Source"><![CDATA[--!strict
 type Pose={[string]:CFrame}
@@ -13669,6 +13919,8 @@ function FX.Update(now:number)
    local head=e.caster:FindFirstChild("Head")
    local mouth=if head and head:IsA("BasePart") then head.Position+dir*.65 else e.origin
    StormFire.update(e.fire,mouth,e.castOrigin,dir,age)
+   if e.boundaryReady then continue end
+   e.boundaryReady=age>=1
    for j,p in e.rails do
     local group=math.ceil(j/24);local index=(j-1)%24;local offset:number;local radius:number
     if age<1 then offset=F.front(age)/16;radius=F.radius(age)/16;p.Transparency=if group==1 then .65 else 1
@@ -13716,7 +13968,7 @@ local warm=ColorSequence.new({
 local dark=ColorSequence.new({
  ColorSequenceKeypoint.new(0,Color3.fromRGB(8,3,13)),
  ColorSequenceKeypoint.new(.65,Color3.fromRGB(16,5,23)),
- ColorSequenceKeypoint.new(1,Color3.fromRGB(65,23,79)),
+ ColorSequenceKeypoint.new(1,Color3.fromRGB(81,11,7)),
 })
 local function size(s:number):NumberSequence
  return NumberSequence.new({NumberSequenceKeypoint.new(0,s*.45),NumberSequenceKeypoint.new(.18,s,.18*s),NumberSequenceKeypoint.new(.65,s*.65,.15*s),NumberSequenceKeypoint.new(1,0)})
@@ -13751,7 +14003,7 @@ function Flame.Attach(p:BasePart,scale:number,black:boolean,projectile:boolean):
  smoke.Acceleration=Vector3.new(0,scale*4,0);smoke.SpreadAngle=Vector2.new(30,30);smoke.Rate=if projectile then 9 else 3
  table.insert(layers,smoke)
  local sparks=emitter(p,"RisingEmbers","sparkles_main")
- sparks.Color=if black then ColorSequence.new(Color3.fromRGB(113,46,153)) else warm
+ sparks.Color=if black then ColorSequence.new(Color3.fromRGB(216,42,19)) else warm
  sparks.LightEmission=1;sparks.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.1*scale),NumberSequenceKeypoint.new(1,0)})
  sparks.Lifetime=NumberRange.new(.3,.7);sparks.Speed=NumberRange.new(scale*2,scale*5)
  sparks.Acceleration=Vector3.new(0,scale*3,0);sparks.SpreadAngle=Vector2.new(45,45);sparks.Rate=if projectile then 12 else 3
@@ -13759,7 +14011,7 @@ function Flame.Attach(p:BasePart,scale:number,black:boolean,projectile:boolean):
  return layers
 end
 function Flame.Light(p:BasePart,scale:number,black:boolean):PointLight
- local light=Instance.new("PointLight");light.Color=if black then Color3.fromRGB(104,40,160) else Color3.fromRGB(255,148,46)
+ local light=Instance.new("PointLight");light.Color=if black then Color3.fromRGB(187,26,11) else Color3.fromRGB(255,148,46)
  light.Brightness=if black then .4 else 1.5;light.Range=math.min(20,scale*5);light.Shadows=false;light.Parent=p;return light
 end
 function Flame.Burst(p:BasePart,scale:number,black:boolean?)
@@ -14087,7 +14339,7 @@ function FX.Message(m:any):boolean
  table.insert(active,e)
  local r=e.radius;local ground=floor(e.point,e.caster)
  if e.id=="Amaterasu" or e.id=="Fire" or e.id=="EntonCombo" then
-  local black=e.id~="Fire";local tint=if black then violet else fire
+  local black=e.id~="Fire";local tint=if e.id=="Amaterasu" then Color3.fromRGB(188,32,29) elseif black then violet else fire
   ring(e,e.point,r,tint)
   local patch=make(f,"ScorchedArea",Vector3.new(.03,r*1.9,r*1.9),CFrame.new(ground)*CFrame.Angles(0,0,math.pi/2),Color3.fromRGB(14,9,20),.65);patch.Shape=Enum.PartType.Cylinder
   local count=math.clamp(math.floor(r*r*.22),8,24)
@@ -14108,7 +14360,7 @@ function FX.Message(m:any):boolean
    local p=ball(f,"ShockCrest",Vector3.new(2,5,1),e.point+offset,violet,.65);table.insert(e.parts,p)
   end
  elseif e.id=="EntonComboWarning" or e.id=="AmaterasuWarning" then
-  ring(e,e.point,r,violet)
+  ring(e,e.point,r,if e.id=="AmaterasuWarning" then Color3.fromRGB(245,41,23) else violet)
  elseif e.id=="EntonGather" then
   ring(e,e.point,r,violet)
   for i=1,12 do local a=i*math.pi/6
@@ -14310,6 +14562,22 @@ local stormHeld:{[Model]:StormLightning.HandEffect}={}
 local swordTrails:{[Model]:{trail:Trail,base:Attachment,tip:Attachment}}={}
 local models:{[Model]:boolean}={}
 local folder:Folder
+local warmedItachi=false
+local function warmItachi()
+ if warmedItachi then return end
+ warmedItachi=true
+ task.spawn(function()
+  local assets:{Instance}={}
+  for _,spec in require(game.ReplicatedStorage.Shared.Config.SasukeVisualData).susanoo do
+   if spec.mesh~="" and not string.find(string.lower(spec.name),"wing") then
+    local mesh=Instance.new("SpecialMesh");mesh.MeshType=Enum.MeshType.FileMesh;mesh.MeshId=spec.mesh
+    table.insert(assets,mesh)
+   end
+  end
+  game:GetService("ContentProvider"):PreloadAsync(assets)
+  for _,mesh in assets do mesh:Destroy() end
+ end)
+end
 local function part(parent:Instance,name:string,color:Color3,size:Vector3,cf:CFrame):Part
  local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf;p.Color=color;p.Anchored=true;p.Material=Enum.Material.Neon;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.CastShadow=false;p.Parent=parent;return p
 end
@@ -14421,6 +14689,7 @@ function V.Start()
    local hero=model:GetAttribute("HeroId")
    local kakashi=hero=="Kakashi"
    if hero=="Itachi" and not model:GetAttribute("ItachiClone") then
+    if not warmedItachi and model:GetAttribute("ItachiMS") then warmItachi() end
     local form=(model:GetAttribute("ItachiForm") or 0) :: number
     if form>0 or model:FindFirstChild("ItachiAvatar") then
      local camera=workspace.CurrentCamera
@@ -18002,21 +18271,29 @@ local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
 local Voice = {}
 local ContentProvider = game:GetService("ContentProvider")
--- Fetch the two shared tracks in the background before the first cast.
+local itachi=require(script.Parent.ItachiVoice)
+-- Preload Sound instances so Roblox resolves these as audio, not images.
 task.spawn(function()
-	local tracks: {string} = {}
+	local tracks: {Instance} = {}
+	local function prepare(uri:string)
+		local sound=Instance.new("Sound")
+		sound.SoundId=uri
+		table.insert(tracks,sound)
+	end
+	prepare(itachi.uri)
 	for _, folder in {"NejiJapanese", "GuyJapanese"} do
 		local id = script:GetAttribute(folder)
-		if typeof(id) == "string" then table.insert(tracks, id) end
+		if typeof(id) == "string" then prepare(id) end
 	end
-	if #tracks > 0 then ContentProvider:PreloadAsync(tracks) end
+	ContentProvider:PreloadAsync(tracks)
+	for _,track in tracks do track:Destroy() end
 end)
 local castSounds: {[string]: string} = {}
 local function register(file: string, ids: {string})
 	for _, id in ids do castSounds[id] = file end
 end
 register("impact_explosion_03.mp3", {"SasukeFireball","PhoenixFlowers","Kirin","Amaterasu","Enton","EntonMagatama","KuramaBomb","KuramaHeadBomb","IndraArrow","ChoOdama"})
-register("impact_water.mp3", {"KakashiWaterWall"})
+register("impact_water.mp3", {"KakashiWaterWall","ItachiWater"})
 register("action_get_up.mp3", {"CellRecovery"})
 register("action_jump_land.mp3", {"ShadowClones","MassShadowClones","KakashiClone","KakashiEarthWall","KakashiDive","KakashiEmerge","Gamakichi","Aoda","KakashiNinken","KakashiPakkun"})
 register("action_get_up.mp3", {"Sharingan","Mangekyo","KakashiSharingan","KakashiMangekyo","KakashiGenjutsu","KakashiShelter","KakashiRescue","KakashiKamui","KCM","Susanoo","CompleteSusanoo"})
@@ -18050,7 +18327,11 @@ function Voice.play(model: Model, folder: string, clip: string, settings: Instan
 	local assetId = settings:GetAttribute(clip)
 	-- Packed recordings store the track on the folder key and one region per cast.
 	local region: NumberRange? = nil
-	if typeof(assetId) == "NumberRange" then
+	local times=if folder=="ItachiJapanese" then itachi.regions[clip] else nil
+	if times then
+		assetId=itachi.uri
+		region=NumberRange.new(times[1],times[2])
+	elseif typeof(assetId) == "NumberRange" then
 		region = assetId
 		assetId = settings:GetAttribute(folder)
 	end
@@ -18090,6 +18371,7 @@ end
 
 local folders: {[string]: string} = {
 	OrangeNinja = "NarutoJapanese", Sasuke = "SasukeJapanese", Kakashi = "KakashiJapanese",
+	Itachi = "ItachiJapanese",
 	Neji = "NejiJapanese",
 	Guy = "GuyJapanese",
 	Obito = "UchihaJapanese", Madara = "UchihaJapanese",
@@ -18111,6 +18393,11 @@ function Voice.cast(model: Model, clip: string)
 	local hero = model:GetAttribute("HeroId")
 	local folder = folders[tostring(hero)]
 	if not folder then return end
+	if folder=="ItachiJapanese" then
+		if clip=="ItachiWater" then castSound(model,clip)
+		elseif itachi.regions[clip] then Voice.play(model,folder,clip,script) end
+		return
+	end
 	if folder=="NejiJapanese" or folder=="GuyJapanese" then Voice.play(model,folder,clip,script);return end
 	if folder=="UchihaJapanese" then
 		-- These recordings already contain the cast effects.
@@ -19266,65 +19553,95 @@ return Atlas
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
-local Atlas = require(script.Parent.EffectAtlas)
-local sprites = Atlas.new(script, 16)
-local shell = script:WaitForChild("Shell") :: UnionOperation
+-- Keep a warm, visible fire core even when editable images or particles are unavailable.
 local Phoenix = {}
-
-local function layer(part: BasePart, name: string, size: number)
-	local gui = Instance.new("BillboardGui")
-	gui.Name = name
-	gui.Adornee = part
-	gui.LightInfluence = 0
-	gui.MaxDistance = 370
-	gui.Size = UDim2.fromScale(size, size)
-	local sprite = sprites.create(gui)
-	gui.Parent = part
-	return sprite
+local hot=Color3.fromRGB(255,228,97)
+local orange=Color3.fromRGB(255,110,12)
+local red=Color3.fromRGB(211,37,4)
+local function embers(part:BasePart,impact:boolean)
+ local e=Instance.new("ParticleEmitter")
+ e.Name="Cinders"
+ e.Texture="rbxasset://textures/particles/sparkles_main.dds"
+ e.Color=ColorSequence.new(hot,orange)
+ e.LightEmission=.95
+ e.LightInfluence=0
+ e.Rate=if impact then 0 else 23
+ e.Speed=if impact then NumberRange.new(7,19) else NumberRange.new(3,8)
+ e.Lifetime=NumberRange.new(.14,.34)
+ e.Acceleration=Vector3.new(0,6,0)
+ e.Size=NumberSequence.new(.24,0)
+ e.EmissionDirection=Enum.NormalId.Back
+ e.SpreadAngle=if impact then Vector2.new(180,180) else Vector2.new(43,43)
+ e.Parent=part
+ if impact then e:Emit(13) end
 end
-
+local function tail(body:Part,side:number)
+ local a,b=Instance.new("Attachment"),Instance.new("Attachment")
+ a.Position=Vector3.new(0,side*.15,.08)
+ b.Position=Vector3.new(.22*side,side*.63,.25)
+ a.Parent=body;b.Parent=body
+ local trail=Instance.new("Trail")
+ trail.Name="FlameTail"
+ trail.Attachment0=a;trail.Attachment1=b
+ trail.FaceCamera=true
+ trail.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,hot),ColorSequenceKeypoint.new(.35,orange),ColorSequenceKeypoint.new(1,red)})
+ trail.Transparency=NumberSequence.new(.08,1)
+ trail.WidthScale=NumberSequence.new(1,0)
+ trail.MinLength=.04;trail.LightEmission=.72;trail.LightInfluence=0
+ trail.Lifetime=if side>0 then .12 else .085
+ trail.Parent=body
+end
 function Phoenix.launch(folder: Folder, origin: Vector3, finish: Vector3)
-	local delta = finish - origin
-	local direction = if delta.Magnitude > .001 then delta.Unit else Vector3.zAxis
-	local body = shell:Clone()
-	body.Name = "PhoenixShell"
-	body.Material = Enum.Material.Neon
-	body.CFrame = CFrame.lookAt(origin, origin + direction)
-	local sprite = layer(body, "Flame", 3.4)
-	sprites.show(sprite, 0)
-	local upper = Instance.new("Attachment")
-	upper.Position = Vector3.new(0, .31, .55)
-	upper.Parent = body
-	local lower = Instance.new("Attachment")
-	lower.Position = Vector3.new(0, -.31, .55)
-	lower.Parent = body
-	local trail = Instance.new("Trail")
-	trail.Attachment0, trail.Attachment1 = upper, lower
-	trail.FaceCamera = true
-	trail.Color = ColorSequence.new(Color3.fromRGB(255, 194, 60), Color3.fromRGB(224, 67, 10))
-	trail.Transparency = NumberSequence.new(.12, 1)
-	trail.WidthScale = NumberSequence.new(1, 0)
-	trail.LightEmission = 1
-	trail.Lifetime = .085
-	trail.Parent = body
-	body.Parent = folder
-	return {body = body, sprite = sprite, start = body.CFrame, delta = delta}
+ local delta = finish - origin
+ local direction = if delta.Magnitude > .001 then delta.Unit else Vector3.zAxis
+ local body=Instance.new("Part")
+ body.Name="PhoenixCore"
+ body.Material=Enum.Material.Neon;body.Color=hot
+ body.Anchored=true;body.CanCollide=false;body.CanTouch=false;body.CanQuery=false;body.CastShadow=false
+ body.Size=Vector3.new(.82,.82,1.36)
+ Instance.new("SpecialMesh",body).MeshType=Enum.MeshType.Sphere
+ body.CFrame=CFrame.lookAt(origin,origin+direction)
+ local shell=body:Clone()
+ shell.Name="PhoenixMantle";shell.Color=orange;shell.Transparency=.31
+ shell.Size=Vector3.new(1.29,1.29,2.42);shell.Parent=folder
+ tail(body,1);tail(body,-1);embers(body,false)
+ local flame=Instance.new("ParticleEmitter")
+ flame.Texture="rbxasset://textures/particles/fire_main.dds"
+ flame.Name="PhoenixWake";flame.Color=ColorSequence.new(orange,red)
+ flame.LightInfluence=0;flame.LightEmission=.65
+ flame.EmissionDirection=Enum.NormalId.Back;flame.SpreadAngle=Vector2.new(15,15)
+ flame.Speed=NumberRange.new(2,6);flame.Rate=48
+ flame.Size=NumberSequence.new(2.1,0);flame.Lifetime=NumberRange.new(.07,.145)
+ flame.Rotation=NumberRange.new(-180,180);flame.RotSpeed=NumberRange.new(-90,90)
+ flame.Parent=body
+ body.Parent=folder
+ return {body=body,shell=shell,start=body.CFrame,delta=delta}
 end
 
 type Shot = typeof(Phoenix.launch(nil :: any, Vector3.zero, Vector3.zero))
 function Phoenix.fly(shot: Shot, progress: number, age: number)
-	shot.body.CFrame = (shot.start + shot.delta * progress) * CFrame.Angles(0, 0, age * 7)
-	sprites.show(shot.sprite, math.floor(age * 30) % 16)
+ shot.body.CFrame=(shot.start+shot.delta*progress)*CFrame.Angles(0,0,age*12)
+ local width=1.27+.13*math.sin(age*32)
+ shot.shell.Size=Vector3.new(width,width,2.46)
+ shot.shell.CFrame=shot.body.CFrame*CFrame.new(0,0,.37)
 end
-
 function Phoenix.impact(anchor: BasePart)
-	local sprite = layer(anchor, "PhoenixBurst", 4.5)
-	sprites.show(sprite, 16)
-	return sprite
+ embers(anchor,true)
+ local bloom=Instance.new("ParticleEmitter")
+ bloom.Name="FlamePetals";bloom.Texture="rbxasset://textures/particles/fire_main.dds"
+ bloom.Rate=0;bloom.LightEmission=.47;bloom.LightInfluence=0
+ bloom.Lifetime=NumberRange.new(.21,.46);bloom.Speed=NumberRange.new(3,9)
+ bloom.Rotation=NumberRange.new(-180,180);bloom.SpreadAngle=Vector2.new(180,180)
+ bloom.Color=ColorSequence.new(orange,red);bloom.Size=NumberSequence.new(2.65,0)
+ bloom.Parent=anchor;bloom:Emit(12)
+ anchor.Material=Enum.Material.Neon;anchor.Color=hot
+ Instance.new("SpecialMesh",anchor).MeshType=Enum.MeshType.Sphere
+ return anchor
 end
-
-function Phoenix.burst(sprite: Atlas.Sprite, progress: number)
-	sprites.show(sprite, 16 + math.clamp(math.floor(progress * 16), 0, 15))
+function Phoenix.burst(anchor:BasePart,progress:number)
+ anchor.Size=Vector3.one*(.15+3.1*(1-(1-progress)^4))
+ anchor.Color=hot:Lerp(red,math.min(progress*1.7,1))
+ anchor.Transparency=math.min(.2+progress*1.75,1)
 end
 return Phoenix
 ]]></ProtectedString>
@@ -19541,58 +19858,71 @@ function Fire.updateZone(zone: typeof(Fire.attachZone(nil :: any,Vector3.zero)),
 	sprites.show(plume.sprite,16+(math.floor(age*15)+index*3)%16)
 end
 
-function Fire.attach(parent: Folder, mouth: Vector3)
-	local anchor = Instance.new("Part")
-	anchor.Name = "StormKaton"
-	anchor.Size = Vector3.one * .1
-	anchor.Transparency = 1
-	anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = false, false, false
-	anchor.CastShadow, anchor.Anchored = false, true
-	anchor.Position = mouth
-	anchor.Parent = parent
-	local glow = Instance.new("PointLight")
-	glow.Name = "BreathGlow"
-	glow.Color = Color3.fromRGB(255, 142, 48)
-	glow.Brightness = 0
-	glow.Range = 12
-	glow.Parent = anchor
-	local core = billboard(anchor, "Fireball")
-	local plumes = {}
-	for _ = 1, plumeCount do
-		table.insert(plumes, billboard(anchor, "Breath"))
-	end
-	return {anchor = anchor, core = core, plumes = plumes, glow = glow}
+-- The breath uses overlapping native volumes. Each one spans the next
+-- centre, so the jet stays connected from the mouth even at low quality.
+local amber=Color3.fromRGB(255,121,12)
+local scarlet=Color3.fromRGB(181,33,4)
+local function lobe(parent:Folder,point:Vector3,name:string,color:Color3)
+ local p=Instance.new("Part")
+ p.Name=name;p.Anchored=true;p.CastShadow=false
+ p.CanCollide=false;p.CanQuery=false;p.CanTouch=false
+ p.Color=color;p.Material=Enum.Material.Neon;p.Transparency=1;p.Position=point
+ Instance.new("SpecialMesh",p).MeshType=Enum.MeshType.Sphere
+ p.Parent=parent
+ return p
 end
-
-type Effect = typeof(Fire.attach(nil :: any, Vector3.zero))
+local function fire(p:Part,scale:number)
+ local e=Instance.new("ParticleEmitter")
+ e.Name="FireTongues";e.Texture="rbxasset://textures/particles/fire_main.dds"
+ e.Color=ColorSequence.new(amber,scarlet);e.LightEmission=.52;e.LightInfluence=0
+ e.Lifetime=NumberRange.new(.23,.45);e.Rate=26
+ e.Rotation=NumberRange.new(-180,180);e.RotSpeed=NumberRange.new(-95,95)
+ e.EmissionDirection=Enum.NormalId.Front;e.SpreadAngle=Vector2.new(42,42)
+ e.Speed=NumberRange.new(8,18);e.Acceleration=Vector3.new(0,12,0)
+ e.Size=NumberSequence.new({NumberSequenceKeypoint.new(0,.25*scale),NumberSequenceKeypoint.new(.25,scale),NumberSequenceKeypoint.new(1,0)})
+ e.Transparency=NumberSequence.new(.08,1);e.Parent=p
+ return e
+end
+function Fire.attach(parent: Folder, mouth: Vector3)
+ local nodes={}
+ local anchor=lobe(parent,mouth,"StormKaton",amber)
+ local glow=Instance.new("PointLight");glow.Color=amber;glow.Range=12;glow.Brightness=0;glow.Parent=anchor
+ for i=1,plumeCount do
+  local t=i/plumeCount
+  local core=lobe(parent,mouth,"Heart",Color3.fromRGB(255,209-70*t,44))
+  local mantle=lobe(parent,mouth,"Flame",Color3.fromRGB(255,77,7))
+  local flare=lobe(parent,mouth,"Tongue",Color3.fromRGB(242,58,8))
+  local emitter=fire(mantle,1+12*t)
+  table.insert(nodes,{core=core,mantle=mantle,flare=flare,emitter=emitter})
+ end
+ return {anchor=anchor,glow=glow,nodes=nodes}
+end
+type Effect = typeof(Fire.attach(nil :: any,Vector3.zero))
 function Fire.update(effect: Effect, mouth: Vector3, origin: Vector3, direction: Vector3, age: number)
-	effect.anchor.Position = mouth
-	local rise = math.clamp(age / .18, 0, 1)
-	local launch = rise * rise * (3 - 2 * rise)
-	local pulse = math.sin(age * 17)
-	effect.glow.Brightness = launch * (1.1 + pulse * .16)
-	local front = origin + direction * Units.toStuds(Rules.front(age))
-	local center = mouth:Lerp(Vector3.new(front.X, mouth.Y, front.Z), launch)
-	local size = (4 + Units.toStuds(Rules.radius(age)) * .86) * launch * (1 + .025 * pulse)
-	local core = effect.core
-	core.gui.StudsOffsetWorldSpace = center - mouth
-	core.gui.Size = UDim2.fromScale(size, size)
-	sprites.show(core.sprite, math.floor(age * 8) % 16)
-
-	-- Start the jet at the mouth, then spread its outer flames across the sustained hit area.
-	local spread = math.clamp((age - .55) / .45, 0, 1)
-	local side = direction:Cross(Vector3.yAxis)
-	local length = (center - mouth).Magnitude + 15 * spread
-	for i, plume in effect.plumes do
-		local t = (age * 1.4 + (i - 1) / plumeCount) % 1
-		local width = math.sin(t * math.pi * .78) * 17 * spread
-		local offset = side * (width * math.sin(i * 2.399 + t * 1.6))
-		offset += Vector3.yAxis * (t * t * (1.5 + math.sin(i + age * 8)))
-		plume.gui.StudsOffsetWorldSpace = direction * (length * t) + offset
-		local diameter = (5 + t * 34) * launch
-		plume.gui.Size = UDim2.fromScale(diameter, diameter)
-		sprites.show(plume.sprite, 16 + math.min(15, 5 + math.floor(t * 11)))
-	end
+ local rise=math.clamp(age/.22,0,1)
+ local launch=rise*rise*(3-2*rise)
+ local length=math.max(.02,(Units.toStuds(Rules.front(age))-(mouth-origin):Dot(direction))*launch)
+ local base=CFrame.lookAt(mouth,mouth+direction)
+ effect.anchor.Position=mouth
+ effect.glow.Brightness=launch*(1.55+.22*math.sin(age*17))
+ local stride=length/plumeCount
+ for i,node in effect.nodes do
+  local t=(i-.5)/plumeCount
+  local pulse=math.sin(age*16-i*1.61)
+  local width=math.max(.05,(.52+Units.toStuds(Rules.radius(age))*.66*t^1.48)*launch)
+  local depth=math.max(.15,stride*1.9+width*.75)
+  local frame=base*CFrame.new(0,t*t*1.4,-length*t)
+  node.core.CFrame=frame
+  node.core.Size=Vector3.new(width*.71,width*.64,depth)
+  node.core.Transparency=1-launch*(.94-.22*t)
+  node.mantle.CFrame=frame*CFrame.Angles(0,0,age*2+i)
+  node.mantle.Size=Vector3.new(width*(1.14+.12*pulse),width*1.05,depth*1.05)
+  node.mantle.Transparency=1-launch*(.52+.09*pulse)
+  local spin=age*4+i*2.4
+  node.flare.CFrame=frame*CFrame.Angles(0,0,spin)*CFrame.new(width*.48,0,-width*.12)*CFrame.Angles(0,-.38,0)
+  node.flare.Size=Vector3.new(width*.55,width*.48,depth*(.77+.14*pulse))
+  node.flare.Transparency=1-launch*.54
+ end
 end
 return Fire
 ]]></ProtectedString>
@@ -51634,7 +51964,7 @@ local function incoming(m,amount,kind,attacker)
  if (s.guard or 0)>now and kind~="Pure" then return 0 end
  if (s.mirror or 0)>now and attacker~=m and kind~="Reflected" and kind~="Amaterasu" and kind~="Pure"
   and (attacker:GetPivot().Position-s.f.root.Position).Magnitude<=125 and Damage.CanDamage(m,attacker) then
-  if not s.triggered then s.triggered=true;s.mirror=now+4 end
+  if not s.triggered then s.triggered=true;s.mirror=now+4;s.fx("MirrorReturn",m:GetPivot().Position,attacker,.42) end
   local h=attacker:FindFirstChildOfClass("Humanoid")
   if h then
    task.defer(function()
@@ -51673,12 +52003,16 @@ local function perform(s,id,rank,t,point,now)
  local delta=(point-origin)*Vector3.new(1,0,1)
  if delta.Magnitude>.05 then f.root.CFrame=CFrame.lookAt(origin,origin+delta) end
  local duration=if spell.line=="ItachiFire" or id=="ItachiTsuki" or id=="ItachiYata" then spell.duration else .72
+ -- One cue for the accepted cast, never per projectile, re-aim or damage tick.
+ if not (id=="ItachiEye" and m:GetAttribute("ItachiEye") or id=="ItachiRibs" and s.form>0) then
+  I.Visual:Fire({kind="HeroCastAudio",character=m,clip=id})
+ end
  startCast(s,id,duration)
  s.busy=now+.28
  if id=="ItachiEye" then eye(s,not m:GetAttribute("ItachiEye"))
  elseif id=="ItachiWater" then Summons.water(s,rank,stats)
  elseif id=="ItachiCrow" then Summons.crow(s,point,rank,s.profile.Learned.ItachiGen or 0,stats)
- elseif id=="ItachiMirror" then s.mirror=now+8;s.triggered=false
+ elseif id=="ItachiMirror" then s.mirror=now+8;s.triggered=false;duration=8
  elseif spell.target=="Enemy" then
   if id=="ItachiLoop" then
    m:SetAttribute("ItachiBlindUntil",now+30);form(s,0)
@@ -51699,7 +52033,7 @@ local function perform(s,id,rank,t,point,now)
   Fire.Cast(s,if id=="ItachiPhoenix" then "PhoenixFlowers" else "SasukeFireball",point,rank,agi,now)
   if id=="ItachiBlackFire" then s.cooldown("ItachiFire");s.fire.black=true end
   return
- elseif id=="ItachiFlame" then Fire.Area(s,point,150/16,FireRules.blackDamage(agi),now,false,true,10,460)
+ elseif id=="ItachiFlame" then duration=1;Fire.Area(s,point,150/16,FireRules.blackDamage(agi),now,false,true,10,460)
  elseif id=="ItachiExtinguish" then Fire.Extinguish(point,25)
  elseif id=="ItachiRibs" then form(s,if s.form==1 then 0 else 1)
  elseif id=="ItachiSusanoo" then form(s,2)

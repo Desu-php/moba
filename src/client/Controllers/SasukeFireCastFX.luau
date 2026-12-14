@@ -44,6 +44,8 @@ function FX.Update(now:number)
    local head=e.caster:FindFirstChild("Head")
    local mouth=if head and head:IsA("BasePart") then head.Position+dir*.65 else e.origin
    StormFire.update(e.fire,mouth,e.castOrigin,dir,age)
+   if e.boundaryReady then continue end
+   e.boundaryReady=age>=1
    for j,p in e.rails do
     local group=math.ceil(j/24);local index=(j-1)%24;local offset:number;local radius:number
     if age<1 then offset=F.front(age)/16;radius=F.radius(age)/16;p.Transparency=if group==1 then .65 else 1

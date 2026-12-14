@@ -3,21 +3,29 @@ local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
 local Voice = {}
 local ContentProvider = game:GetService("ContentProvider")
--- Fetch the two shared tracks in the background before the first cast.
+local itachi=require(script.Parent.ItachiVoice)
+-- Preload Sound instances so Roblox resolves these as audio, not images.
 task.spawn(function()
-	local tracks: {string} = {}
+	local tracks: {Instance} = {}
+	local function prepare(uri:string)
+		local sound=Instance.new("Sound")
+		sound.SoundId=uri
+		table.insert(tracks,sound)
+	end
+	prepare(itachi.uri)
 	for _, folder in {"NejiJapanese", "GuyJapanese"} do
 		local id = script:GetAttribute(folder)
-		if typeof(id) == "string" then table.insert(tracks, id) end
+		if typeof(id) == "string" then prepare(id) end
 	end
-	if #tracks > 0 then ContentProvider:PreloadAsync(tracks) end
+	ContentProvider:PreloadAsync(tracks)
+	for _,track in tracks do track:Destroy() end
 end)
 local castSounds: {[string]: string} = {}
 local function register(file: string, ids: {string})
 	for _, id in ids do castSounds[id] = file end
 end
 register("impact_explosion_03.mp3", {"SasukeFireball","PhoenixFlowers","Kirin","Amaterasu","Enton","EntonMagatama","KuramaBomb","KuramaHeadBomb","IndraArrow","ChoOdama"})
-register("impact_water.mp3", {"KakashiWaterWall"})
+register("impact_water.mp3", {"KakashiWaterWall","ItachiWater"})
 register("action_get_up.mp3", {"CellRecovery"})
 register("action_jump_land.mp3", {"ShadowClones","MassShadowClones","KakashiClone","KakashiEarthWall","KakashiDive","KakashiEmerge","Gamakichi","Aoda","KakashiNinken","KakashiPakkun"})
 register("action_get_up.mp3", {"Sharingan","Mangekyo","KakashiSharingan","KakashiMangekyo","KakashiGenjutsu","KakashiShelter","KakashiRescue","KakashiKamui","KCM","Susanoo","CompleteSusanoo"})
@@ -51,7 +59,11 @@ function Voice.play(model: Model, folder: string, clip: string, settings: Instan
 	local assetId = settings:GetAttribute(clip)
 	-- Packed recordings store the track on the folder key and one region per cast.
 	local region: NumberRange? = nil
-	if typeof(assetId) == "NumberRange" then
+	local times=if folder=="ItachiJapanese" then itachi.regions[clip] else nil
+	if times then
+		assetId=itachi.uri
+		region=NumberRange.new(times[1],times[2])
+	elseif typeof(assetId) == "NumberRange" then
 		region = assetId
 		assetId = settings:GetAttribute(folder)
 	end
@@ -91,6 +103,7 @@ end
 
 local folders: {[string]: string} = {
 	OrangeNinja = "NarutoJapanese", Sasuke = "SasukeJapanese", Kakashi = "KakashiJapanese",
+	Itachi = "ItachiJapanese",
 	Neji = "NejiJapanese",
 	Guy = "GuyJapanese",
 	Obito = "UchihaJapanese", Madara = "UchihaJapanese",
@@ -112,6 +125,11 @@ function Voice.cast(model: Model, clip: string)
 	local hero = model:GetAttribute("HeroId")
 	local folder = folders[tostring(hero)]
 	if not folder then return end
+	if folder=="ItachiJapanese" then
+		if clip=="ItachiWater" then castSound(model,clip)
+		elseif itachi.regions[clip] then Voice.play(model,folder,clip,script) end
+		return
+	end
 	if folder=="NejiJapanese" or folder=="GuyJapanese" then Voice.play(model,folder,clip,script);return end
 	if folder=="UchihaJapanese" then
 		-- These recordings already contain the cast effects.
