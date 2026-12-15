@@ -5,6 +5,7 @@ local Barrier=require(script.Parent.KyuinBarrier)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
+local Balance=require(Shared.Config.BalanceConfig)
 local SimpleKit=require(Shared.Abilities.SimpleAbilityKit)
 local D=require(Shared.Abilities.SasukeDefinitions)
 local FireRules=require(Shared.Abilities.SasukeFireRules)
@@ -505,11 +506,10 @@ function Service.Start()
   local p=Players:GetPlayerFromCharacter(target);local s=if p then sessions[p] else nil
   if not p or not s then return amount end
   if s.nagashiUntil and s.nagashiUntil>clock() and Damage.IsMagical(kind) then amount*=.6 end
-  if s.form==0 or s.form>=3 then return amount end
+  if s.form==0 or kind=="Pure" then return amount end
   local pool=Resource.Get(p);if not pool or pool.pool.mana<amount*.2 then off(s);return amount end
   pool.pool.mana-=amount*.2
-  local threshold=60+Stats.Get(p).Level
-  return amount*(if amount<=threshold then (if s.form==1 then .6 else .1) else (if s.form==1 then .75 else .7))
+  return amount*(1-Balance.susanooBlock(amount,Stats.Get(p).Level,s.form))
  end)
 end
 return Service

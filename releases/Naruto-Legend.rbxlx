@@ -31967,9 +31967,9 @@ spell("AodaGuardSelf","Аода: защитить меня","A0EO","SasukeSummon
 spell("Sharingan","Шаринган","A08G","SasukeEyes",1,20,.5,0,0,0,"Self",0,"Расход 10 чакры/с. При своей атаке шанс 15 + 3 × ранг процентов переместиться к противнику и нанести дополнительно 1,5 × ловкость. На втором ранге открывается гендзюцу; III ранг заменяет его на Мангекё, IV — на Вечный Мангекё (12 чакры/с). Максимум IV ранг. Повторная 4 выключает глаза и Сусаноо.")
 spell("Mangekyo","Мангекё","A02F","SasukeEyes",3,0,1,0,0,0,"Self",1,"Развитие включённого Шарингана: III ранг — Мангекё, IV — Вечный Мангекё. Дополнительный расход 2 чакры/с. Повторное применение возвращает обычный Шаринган.")
 spell("SusanooRibs","Рёбра Сусаноо","A00Q","SasukeEyes",3,10,2,0,0,0,"Self",2,"Защита рёбрами: блок 40% удара до порога 60 + уровень, при пробитии — снижение на 25%. Расход 20% входящего урона и 4 чакры/с. +0,2 × ловкость к атаке.")
-spell("Susanoo","Сусаноо","A02G","SasukeEyes",3,200,100,30,0,0,"Self",2,"Дух Сусаноо на 30 с: блок 90% удара до порога 60 + уровень, при пробитии — снижение на 30%. Расход 20% входящего урона. +0,5 × ловкость к атаке.")
-spell("CompleteSusanoo","Завершённое Сусаноо","A045","SasukeEyes",4,300,300,30,0,0,"Self",2,"Подготовка 3 с; дополнительно расходует 25% максимальной чакры. На 30 с: +600 HP, +90 защиты, +300 к атаке. Атака добавляет ловкость урона; шанс 20% выпустить отталкивающую волну: 150 + ловкость, один раз по каждой цели.")
-spell("PerfectSusanoo","Биджу Сусаноо","A0HF","SasukeEyes",5,0,300,30,0,0,"Self",3,"Усиление завершённого Сусаноо после поглощения чакры хотя бы одного хвостатого. Продлевает форму, открывает тройные стрелы и Стрелу Индры. Бонус HP: 200 + 200 × число хвостатых, до 2000.")
+spell("Susanoo","Сусаноо","A02G","SasukeEyes",3,200,100,30,0,0,"Self",2,"Сусаноо на 30 с. Поглощает 75% урона при ударе слабее 60 + уровень, иначе 30%. Расход чакры равен 20% входящего урона. +0,5 × ловкость к атаке.")
+spell("CompleteSusanoo","Завершённое Сусаноо","A045","SasukeEyes",4,300,300,30,0,0,"Self",2,"Подготовка 3 с, доплата 25% макс. чакры. На 30 с +600 HP, +90 защиты, +300 к атаке. Блок 75% при уроне ниже 60 + уровень, иначе 30%. Атака добавляет ловкость к урону. Шанс 20% оттолкнуть волной на 150 + ловкость урона раз за цель.")
+spell("PerfectSusanoo","Биджу Сусаноо","A0HF","SasukeEyes",5,0,300,30,0,0,"Self",3,"Усиление завершённого Сусаноо после поглощения чакры хотя бы одного хвостатого. Продлевает форму с блоком 75% слабого и 30% сильного удара. Открывает тройные стрелы и Стрелу Индры. Бонус HP: 200 + 200 × число хвостатых, до 2000.")
 spell("SusanooEnd","Завершить Сусаноо","","SasukeEyes",4,0,0,0,0,0,"Self",2,"Снимает завершённое Сусаноо и возвращает обычные способности. Глаза остаются включёнными; перезарядки сохраняются.")
 spell("SasukeModeOff","Завершить режимы","","SasukeEyes",1,0,0,0,0,0,"Self",0,"Убирает Сусаноо, отключает додзюцу и прекращает постоянный расход чакры.")
 spell("Amaterasu","Аматерасу","A0H4","SasukeEyes",3,175,100,10,1000,150,"Point",2,"Чёрное пламя поджигает на 10 с: 800 + 5,2 × ловкость. Горящий юнит передаёт пламя соседям в радиусе 150, включая союзников и самого Саске. T — потушить. Первые 4 с повторное E и ЛКМ направляет пламя без доплаты. Выход из области не снимает поджог.")
@@ -32656,6 +32656,7 @@ end
 return table.freeze(D)
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBX8DC297368BD0D11ABB1F4ECCFC495E79"><Properties><string name="Name">ItachiDefinitions</string><ProtectedString name="Source"><![CDATA[--!strict
+local Balance = require("../Config/BalanceConfig")
 -- Udre, Naruto Legend 1.7a FIX20.3. Numbers use Warcraft units.
 export type Spell={id:string,name:string,line:string,target:string,range:number,radius:number,mana:number,cd:number,duration:number,eye:number,hint:string}
 local D={
@@ -32696,7 +32697,7 @@ add(6,1,"Аматерасу","Point",1000,150,175,100,10,3,"После 1 с по
 add(6,2,"Потушить","Point",600,400,50,2,.3,3,"Гасит чёрное пламя вокруг указанной точки.")
 add(6,3,"Цукуёми","Enemy",700,0,250,180,3,4,"До 3 с концентрации. Каждые 0,5 с враг теряет половину вашего интеллекта в HP, вы — четверть.")
 add(7,1,"Рёбра","Self",0,0,10,2,0,4,"Снижают слабые удары на 40%, сильные на 25%. Расход 4 чакры/с и 20% входящего урона. Повтор снимает.")
-add(7,2,"Сусаноо","Self",0,0,200,100,30,4,"Сразу вызывает Сусаноо на 30 с. Снижает слабые удары на 90%, сильные на 30%. Открывает Яту и Тоцуку.")
+add(7,2,"Сусаноо","Self",0,0,200,100,30,4,"Сразу вызывает Сусаноо на 30 с. Поглощает 75% урона при ударе слабее 60 + уровень, иначе 30%. Открывает Яту и Тоцуку.")
 add(7,3,"Ясака","Point",700,400,120,60,.6,4,"В рёбрах или Сусаноо бросает магатаму. Урон по области 350 + 2 × ловкость.")
 add(7,4,"Ята","Self",0,0,75,10,3,4,"В Сусаноо замирает на 3 с и блокирует атаки и магию.")
 add(7,5,"Тоцука","Enemy",300,0,320,300,3,4,"Замах 0,7 с в Сусаноо. Запечатывает героя на 3 с. Цель неуязвима и не может действовать.")
@@ -32717,11 +32718,7 @@ function D.gate(id:string,m:any,now:number):string?
  if id=="ItachiBlackFire" and (m:GetAttribute("Ready_ItachiFire") or 0)>now then return "Катон восстанавливается" end
  return nil
 end
-function D.block(amount:number,level:number,form:number):number
- if form==0 then return 0 end
- if amount<60+level then return if form==2 then .9 else .4 end
- return if form==2 then .3 else .25
-end
+D.block = Balance.susanooBlock
 return table.freeze(D)
 ]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBX6BCB9EA3E7B3FC778169BD894C4EB2CD"><Properties><string name="Name">NejiDefinitions</string><ProtectedString name="Source"><![CDATA[--!strict
@@ -33171,8 +33168,8 @@ add("MadaraEye","Шаринган","MadaraEye","Self",0,0,20,.5,0,"Глазны�
 add("MadaraIllusion","Гендзюцу","MadaraEye","Enemy",250,0,90,60,3,"Усыпляет врага на три секунды. Удар прерывает сон.")
 add("SusanooBones","Рёбра Сусаноо","MadaraEye","Self",0,0,10,2,0,"Призывает кости Сусаноо для защиты. Повторное применение снимает их.")
 add("YasakaVolley","Ясака но Магатама","MadaraEye","Point",850,90,120,60,1.8,"Сусаноо бросает параллельный ряд магатам. Для броска нужны рёбра или полная форма.")
-add("MadaraSusanoo","Сусаноо","MadaraEye","Self",0,0,200,100,30,"Сразу призывает Сусаноо на 30 с без рёбер. Открывает рассекающие волны. С уровня 20 тратит ещё 15 чакры за каждого активного древесного клона и наделяет его Сусаноо.")
-add("PerfectSusanoo","Завершённое Сусаноо","MadaraEye","Self",0,0,300,300,30,"Через три секунды появляется гигантский воин. Расходует дополнительно четверть максимальной чакры и открывает рассекающий удар.")
+add("MadaraSusanoo","Сусаноо","MadaraEye","Self",0,0,200,100,30,"Сусаноо на 30 с без рёбер. Поглощает 75% урона при ударе слабее 60 + уровень, иначе 30%. Открывает волны. С 20-го уровня даёт Сусаноо древесным клонам за 15 чакры каждому.")
+add("PerfectSusanoo","Завершённое Сусаноо","MadaraEye","Self",0,0,300,300,30,"Подготовка 3 с, доплата 25% максимальной чакры. Поглощает 75% урона при ударе слабее 60 + уровень, иначе 30%. Открывает рассекающий удар.")
 add("SwordWaves","Рассекающие волны","MadaraEye","Self",0,1500,200,30,1,"Четыре волны мечей расходятся в разные стороны и отбрасывают врагов.")
 add("SwordCleave","Рассекающий удар","MadaraEye","Point",1500,500,100,30,1,"После замаха завершённое Сусаноо посылает ударную волну в выбранном направлении.")
 add("LimboPush","Ринбо · отбрасывание","MadaraEye","Point",1000,900,120,100,2,"Тени идут от Мадары по направлению прицела, замедляют и оттесняют противников. Общая перезарядка с удержанием.")
@@ -40427,12 +40424,21 @@ return table.freeze({
 -- All times in seconds. Fractions apply once, before the target's normal mitigation.
 local Balance = {
     WoodCooldown = 110, AvatarStrike = 70, AvatarMana = 15, DragonGrip = 2,
-    SmallHitBlock = .75, StatueSummonGap = 15, StatueStrike = 210, SpiritPulse = .015, SplitHoundRegen = 50,
+    SmallHitBlock = .75, LargeHitBlock = .30,
+    StatueSummonGap = 15, StatueStrike = 210, SpiritPulse = .015, SplitHoundRegen = 50,
     ShinraStructureScale = .30, ShinraStructureCap = .60,
     ShellBlock = .30, SuppressionBonus = .25, AreaBonus = .15,
     DispelRadius = 24, DispelDuration = 4, DispelSpeed = .60,
     CrowdBlock = .15, CrowdWindow = 2,
 }
+-- One hit before armor or magic resistance. The threshold itself is a large hit.
+function Balance.susanooBlock(amount: number, level: number, form: number): number
+    if form <= 0 then return 0 end
+    local small = amount < 60 + level
+    if form == 1 then return if small then .40 else .25 end
+    return if small then Balance.SmallHitBlock else Balance.LargeHitBlock
+end
+
 function Balance.woodCount(level: number): number
     if level < 16 then return 0 end
     if level < 18 then return 1 end
@@ -59663,6 +59669,7 @@ local Barrier=require(script.Parent.KyuinBarrier)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
+local Balance=require(Shared.Config.BalanceConfig)
 local SimpleKit=require(Shared.Abilities.SimpleAbilityKit)
 local D=require(Shared.Abilities.SasukeDefinitions)
 local FireRules=require(Shared.Abilities.SasukeFireRules)
@@ -60163,11 +60170,10 @@ function Service.Start()
   local p=Players:GetPlayerFromCharacter(target);local s=if p then sessions[p] else nil
   if not p or not s then return amount end
   if s.nagashiUntil and s.nagashiUntil>clock() and Damage.IsMagical(kind) then amount*=.6 end
-  if s.form==0 or s.form>=3 then return amount end
+  if s.form==0 or kind=="Pure" then return amount end
   local pool=Resource.Get(p);if not pool or pool.pool.mana<amount*.2 then off(s);return amount end
   pool.pool.mana-=amount*.2
-  local threshold=60+Stats.Get(p).Level
-  return amount*(if amount<=threshold then (if s.form==1 then .6 else .1) else (if s.form==1 then .75 else .7))
+  return amount*(1-Balance.susanooBlock(amount,Stats.Get(p).Level,s.form))
  end)
 end
 return Service
@@ -89382,8 +89388,8 @@ function Service.Start()
 		local incoming=math.floor(amount)
 		pool.pool.mana=math.max(0,pool.pool.mana-incoming*.2);pool.nextPublish=0
 		local profile=Progress.Get(s.player)
-		local threshold=60+(if profile then profile.Level else 1)
-		return amount-incoming*(if incoming<threshold then (if form==1 then .4 else Balance.SmallHitBlock) elseif form==1 then .25 else .3)
+		local block=Balance.susanooBlock(amount,if profile then profile.Level else 1,form)
+		return amount*(1-block)
 	end)
 	Run.Heartbeat:Connect(function(dt)
 		for model,s in active do

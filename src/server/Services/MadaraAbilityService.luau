@@ -137,8 +137,8 @@ function Service.Start()
 		local incoming=math.floor(amount)
 		pool.pool.mana=math.max(0,pool.pool.mana-incoming*.2);pool.nextPublish=0
 		local profile=Progress.Get(s.player)
-		local threshold=60+(if profile then profile.Level else 1)
-		return amount-incoming*(if incoming<threshold then (if form==1 then .4 else Balance.SmallHitBlock) elseif form==1 then .25 else .3)
+		local block=Balance.susanooBlock(amount,if profile then profile.Level else 1,form)
+		return amount*(1-block)
 	end)
 	Run.Heartbeat:Connect(function(dt)
 		for model,s in active do

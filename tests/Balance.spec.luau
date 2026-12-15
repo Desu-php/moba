@@ -9,6 +9,17 @@ local N = require("../src/shared/Abilities/NagatoDefinitions")
 for level, count in {[15]=0,[16]=1,[17]=1,[18]=2,[19]=2,[20]=3,[22]=3,[23]=4,[25]=4,[26]=5,[30]=5} do
  assert(B.woodCount(level)==count)
 end
+for _, level in {1, 10, 19, 30} do
+ local threshold = 60 + level
+ assert(B.susanooBlock(1, level, 0) == 0)
+ assert(B.susanooBlock(threshold - 1, level, 1) == .4)
+ assert(B.susanooBlock(threshold, level, 1) == .25)
+ for _, form in {2, 3, 4} do
+  assert(B.susanooBlock(threshold - .01, level, form) == .75)
+  assert(B.susanooBlock(threshold, level, form) == .30)
+  assert(B.susanooBlock(500, level, form) == .30)
+ end
+end
 assert(M.Spells.WoodClones.cd==110)
 assert(M.cost("MadaraSusanoo",5,1000,true,5)==275)
 assert(M.cost("MadaraSusanoo",5,1000,true)==200)

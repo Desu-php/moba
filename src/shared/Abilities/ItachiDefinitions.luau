@@ -1,4 +1,5 @@
 --!strict
+local Balance = require("../Config/BalanceConfig")
 -- Udre, Naruto Legend 1.7a FIX20.3. Numbers use Warcraft units.
 export type Spell={id:string,name:string,line:string,target:string,range:number,radius:number,mana:number,cd:number,duration:number,eye:number,hint:string}
 local D={
@@ -39,7 +40,7 @@ add(6,1,"Аматерасу","Point",1000,150,175,100,10,3,"После 1 с по
 add(6,2,"Потушить","Point",600,400,50,2,.3,3,"Гасит чёрное пламя вокруг указанной точки.")
 add(6,3,"Цукуёми","Enemy",700,0,250,180,3,4,"До 3 с концентрации. Каждые 0,5 с враг теряет половину вашего интеллекта в HP, вы — четверть.")
 add(7,1,"Рёбра","Self",0,0,10,2,0,4,"Снижают слабые удары на 40%, сильные на 25%. Расход 4 чакры/с и 20% входящего урона. Повтор снимает.")
-add(7,2,"Сусаноо","Self",0,0,200,100,30,4,"Сразу вызывает Сусаноо на 30 с. Снижает слабые удары на 90%, сильные на 30%. Открывает Яту и Тоцуку.")
+add(7,2,"Сусаноо","Self",0,0,200,100,30,4,"Сразу вызывает Сусаноо на 30 с. Поглощает 75% урона при ударе слабее 60 + уровень, иначе 30%. Открывает Яту и Тоцуку.")
 add(7,3,"Ясака","Point",700,400,120,60,.6,4,"В рёбрах или Сусаноо бросает магатаму. Урон по области 350 + 2 × ловкость.")
 add(7,4,"Ята","Self",0,0,75,10,3,4,"В Сусаноо замирает на 3 с и блокирует атаки и магию.")
 add(7,5,"Тоцука","Enemy",300,0,320,300,3,4,"Замах 0,7 с в Сусаноо. Запечатывает героя на 3 с. Цель неуязвима и не может действовать.")
@@ -60,9 +61,5 @@ function D.gate(id:string,m:any,now:number):string?
  if id=="ItachiBlackFire" and (m:GetAttribute("Ready_ItachiFire") or 0)>now then return "Катон восстанавливается" end
  return nil
 end
-function D.block(amount:number,level:number,form:number):number
- if form==0 then return 0 end
- if amount<60+level then return if form==2 then .9 else .4 end
- return if form==2 then .3 else .25
-end
+D.block = Balance.susanooBlock
 return table.freeze(D)
