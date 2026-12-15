@@ -10,7 +10,8 @@ export type Configuration = {
 }
 export type Item = Catalog.Item
 export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Charges: {[string]: {number}}, ReadyAt: {[string]: number}, NextThrow: number, Owned: { [string]: boolean }, RefundUntil: {[string]: number} }
-export type Stats = { MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number, MagicResistance: number }
+export type Stats = { Power:number, Tempo:number, Critical:number, Drain:number, Pierce:number, Breach:number, Haste:number,
+ Tenacity:number, Recovery:number, Wound:number, Farm:number, GearArmor:number, GearAttack:number,  MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number, MagicResistance: number }
 local Module = {}
 function Module.configure(Config: Configuration, items: { [string]: Item })
 local Rules = {}
@@ -39,11 +40,23 @@ function Rules.stats(profile: Profile, strengthBonus: number?): Stats
  local levels = math.clamp(profile.Level, 1, Config.MaxLevel) - 1
  local base = Config.BaseStats
  local attributes = Attributes.values(levels + 1, strengthBonus or 0)
- local result = { MaxHealth = Config.Attributes.BaseHealth + (Config.HealthPerStrength or Config.Attributes.HealthPerStrength) * attributes.strength, WalkSpeed = base.WalkSpeed,
+ local result = { Power=0,Tempo=0,Critical=0,Drain=0,Pierce=0,Breach=0,Haste=0,Tenacity=0,
+  Recovery=0,Wound=0,Farm=0,GearArmor=0,GearAttack=0,MaxHealth = Config.Attributes.BaseHealth + (Config.HealthPerStrength or Config.Attributes.HealthPerStrength) * attributes.strength, WalkSpeed = base.WalkSpeed,
   AttackDamageMultiplier = base.AttackDamageMultiplier, AttackDamageBonus = 0, Defense = base.Defense + attributes.agility * Config.ArmorPerAgility, Level = profile.Level, Strength = attributes.strength, RawStrength = attributes.rawStrength, Agility = attributes.agility, RawAgility = attributes.rawAgility, Intelligence = attributes.intelligence, MaxMana = attributes.maxMana, ManaRegen = attributes.regen, BasicAttackReduction = 0, MagicResistance = 25 }
  for id, owned in profile.Owned do
   local item = items[id]
   if owned and item and item.Permanent then
+   result.Power+=item.Power or 0
+   result.Tempo+=item.Tempo or 0
+   result.Critical+=item.Critical or 0
+   result.Drain+=item.Drain or 0
+   result.Pierce+=item.Pierce or 0
+   result.Breach+=item.Breach or 0
+   result.Haste+=item.Haste or 0
+   result.Tenacity+=item.Tenacity or 0
+   result.Recovery+=item.Recovery or 0
+   result.Wound=math.max(result.Wound,item.Wound or 0)
+   result.Farm=math.max(result.Farm,item.Farm or 0)
    result.Strength += item.StrengthBonus or 0
    result.Agility += item.AgilityBonus or 0
    result.Intelligence += item.IntelligenceBonus or 0
@@ -66,6 +79,17 @@ function Rules.stats(profile: Profile, strengthBonus: number?): Stats
  result.Defense += agility * Config.ArmorPerAgility
  result.MaxMana += intelligence * Config.NativeMana.ManaPerIntelligence
  result.ManaRegen += intelligence * Config.NativeMana.RegenPerIntelligence
+ result.Power=math.min(100,result.Power)
+ result.Tempo=math.min(95,result.Tempo)
+ result.Critical=math.min(75,result.Critical)
+ result.Drain=math.min(30,result.Drain)
+ result.Pierce=math.min(55,result.Pierce)
+ result.Breach=math.min(55,result.Breach)
+ result.Haste=math.min(30,result.Haste)
+ result.Tenacity=math.min(40,result.Tenacity)
+ result.WalkSpeed=math.min(base.WalkSpeed+7,result.WalkSpeed)
+ result.GearArmor=math.max(0,result.Defense-base.Defense-attributes.agility*Config.ArmorPerAgility)
+ result.GearAttack=result.AttackDamageBonus
  return result
 end
 function Rules.mitigate(amount: number, defense: number): number
@@ -87,12 +111,12 @@ function Rules.purchaseCost(owned: {[string]: boolean}, id: string): number
 end
 function Rules.hasRoom(owned: {[string]: boolean}, id: string): boolean
  local item = items[id]
- if item.Throw and owned[id] then return true end
- if not item.Permanent and not item.Throw then return true end
+ if item.Stack and owned[id] then return true end
+ if not item.Permanent and not item.Stack then return true end
  if item.Recipe and Rules.purchaseCost(owned, id) < item.Cost then return true end
  local count = 0
  for key, present in owned do
-  if present and items[key] and (items[key].Permanent or items[key].Throw) then count += 1 end
+  if present and items[key] and (items[key].Permanent or items[key].Stack) then count += 1 end
  end
  return count < Catalog.Slots
 end
@@ -124,7 +148,7 @@ end
 -- Keep one receipt per charge. Sell the newest and throw the oldest.
 function Rules.addCharge(profile: Profile, id: string, now: number)
  local stack = profile.Charges[id] or {}
- assert(items[id].Throw and #stack < Catalog.StackLimit and Rules.hasRoom(profile.Owned,id))
+ assert(items[id].Stack and #stack < Catalog.StackLimit and Rules.hasRoom(profile.Owned,id))
  table.insert(stack,now + Catalog.FullRefundSeconds)
  profile.Charges[id] = stack
  profile.Owned[id] = true
@@ -133,6 +157,14 @@ function Rules.removeCharge(profile: Profile, id: string, index: number)
  local stack=assert(profile.Charges[id])
  table.remove(stack,index)
  if #stack==0 then profile.Charges[id]=nil;profile.Owned[id]=nil end
+end
+function Rules.consumeSupply(profile:Profile,id:string,now:number):boolean
+ local item=items[id]
+ local stack=profile.Charges[id]
+ if not item or not item.Supply or not stack or #stack==0 or now<(profile.ReadyAt[id] or 0) then return false end
+ Rules.removeCharge(profile,id,1)
+ profile.ReadyAt[id]=now+assert(item.ActiveCooldown)
+ return true
 end
 function Rules.consumeThrow(profile: Profile, id: string, now: number): boolean
  local spec = items[id] and items[id].Throw
@@ -150,7 +182,7 @@ end
 function Rules.purchaseReason(profile: Profile, gold: number, id: string, health: number, maximum: number): string?
  local item = items[id]
  if not item then return "UnknownItem" end
- if item.Throw and profile.Charges[id] and #profile.Charges[id] >= Catalog.StackLimit then return "StackFull" end
+ if item.Stack and profile.Charges[id] and #profile.Charges[id] >= Catalog.StackLimit then return "StackFull" end
  if item.Permanent and profile.Owned[id] then return "Purchased" end
  if item.Heal and health >= maximum then return "FullHealth" end
  if not Rules.hasRoom(profile.Owned, id) then return "InventoryFull" end

@@ -7,8 +7,6 @@ local Heroes=require(Shared.Config.HeroConfig).Heroes
 local Items=require(Shared.Config.ItemConfig)
 local Combat=require(Shared.Config.CombatConfig)
 local BasicRules=require(Shared.Combat.BasicAttackRules)
-local NarutoStats=require(Shared.Config.NarutoStatsConfig)
-local SasukeStats=require(Shared.Config.SasukeStatsConfig)
 local Nagato=require(Shared.Abilities.NagatoDefinitions)
 local Controller=require(script.Parent.AbilityController)
 local View=require(script.Parent.MobaHUDView)
@@ -17,6 +15,12 @@ local Shop=require(script.Parent.HeroHUDController)
 local Icons=require(script.Parent.ItemIcons)
 local ThrowInput=require(script.Parent.ItemThrowInput)
 local Overlay=require(script.Parent.CooldownOverlay)
+local timedEffects={
+ {"WoundedUntil","Лечение −40%"},{"PulseUntil","Замедление"},{"BarrierUntil","Убежище"},
+ {"MirrorUntil","Отражение"},{"BannerUntil","Знамя"},{"TempestUntil","Тайфун"},
+ {"EclipseUntil","Затмение"},{"OilUntil","Фокус"},{"MarchUntil","Марш"},
+ {"ClayUntil","Пластина"},{"SmokeUntil","Дым"},{"RiverShellUntil","Панцирь"},
+}
 local HUD={}
 local started=false
 function HUD.Start()
@@ -57,7 +61,7 @@ function HUD.Start()
  end
  shopButton(gold,function() Shop.OpenFromHUD:Fire() end)
  local statsToggle=Instance.new("TextButton"); statsToggle.Name="StatsToggle"; statsToggle.Text="I  Характеристики"; statsToggle.Size=UDim2.fromOffset(116,23); statsToggle.Position=UDim2.fromOffset(119,137); statsToggle.TextSize=10; statsToggle.BackgroundColor3=View.Card; statsToggle.TextColor3=View.Gold; statsToggle.Parent=panel
- local statsPanel=View.frame(panel,"CharacterStats",UDim2.fromOffset(350,350),UDim2.fromOffset(0,-360)); statsPanel.Visible=false; View.border(statsPanel,View.Gold)
+ local statsPanel=View.frame(panel,"CharacterStats",UDim2.fromOffset(350,374),UDim2.fromOffset(0,-384)); statsPanel.Visible=false; View.border(statsPanel,View.Gold)
  local statsText=View.label(statsPanel,"Values",UDim2.new(1,-24,1,-24),UDim2.fromOffset(12,12),14); statsText.TextXAlignment=Enum.TextXAlignment.Left; statsText.TextYAlignment=Enum.TextYAlignment.Top
  local function toggle() statsPanel.Visible=not statsPanel.Visible; player:SetAttribute("StatsOpen",statsPanel.Visible) end
  statsToggle.Activated:Connect(toggle)
@@ -122,11 +126,10 @@ function HUD.Start()
   xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
   local profile=Combat.Profiles[if model then tostring(model:GetAttribute("CombatProfileId")) else "OrangeNinja"] or Combat.Profiles.OrangeNinja
   local rawAttack=profile.Damage*number("AttackDamageMultiplier")+number("AttackDamageBonus")
-  local attacksPerSecond, minPower, maxPower = BasicRules.summary(profile, BasicRules.speed(profile,number("Agility")))
+  local attacksPerSecond, minPower, maxPower = BasicRules.summary(profile, BasicRules.speed(profile,number("Agility"),number("Tempo")))
   stats.Text="STR  "..shown("Strength","%.1f").."\nAGI  "..shown("Agility","%.1f").."\nINT   "..shown("Intelligence","%.1f")..string.format("\nАтака %s · %.2f/с",if profile.DamageDice>0 then string.format("%.0f–%.0f",(rawAttack+profile.DamageDice)*minPower,(rawAttack+profile.DamageDice*profile.DamageSides)*maxPower) else string.format("%.1f",rawAttack),attacksPerSecond).."\nБроня  "..shown("Defense","%.1f").."\nСкор.  "..shown("WalkSpeed","%.1f")
   statsText.Text=hero.Text.."  •  Уровень "..shown("Level","%d").."\nXP "..shown("CurrentXP","%d").." / "..shown("XPToNextLevel","%d").."\n\n"..stats.Text.."\nМаг. сопротивление  "..shown("MagicResistance","%.0f%%").."\n\nМножитель M1  "..shown("AttackDamageMultiplier","x%.2f").."\nБонус M1  "..shown("AttackDamageBonus","+%.0f").."\nРеген. маны  "..shown("ManaRegen","%.2f/с")
-  local sasuke=player:GetAttribute("HeroId")=="Sasuke"
-  statsText.Text..=string.format("\nРеген. здоровья  %.2f/с\n\n1 силы → +%d здоровья\n1 ловкости → +%d%% скорости атаки\n1 интеллекта → +%d маны\nИнтервал атаки: %.2f с",number("HealthRegen"),if sasuke then SasukeStats.Progression.HealthPerStrength else NarutoStats.Progression.HealthPerStrength,profile.AttackSpeedPerAgility*100,if sasuke then SasukeStats.Progression.NativeMana.ManaPerIntelligence else NarutoStats.Progression.NativeMana.ManaPerIntelligence,1/math.max(.01,attacksPerSecond))
+  statsText.Text..=string.format("\nРеген. здоровья  %.2f/с\nТехники +%g%%  ·  КД −%g%%\nКрит %g%%  ·  Вампиризм %g%%\nПробивание брони %g%%\nМаг. пробивание %g%%\nСтойкость %g%%  ·  Темп +%g%%",number("HealthRegen"),number("Power"),number("Haste"),number("Critical"),number("Drain"),number("Pierce"),number("Breach"),number("Tenacity"),number("Tempo"))
   -- Keep surviving items in their slots so consuming or selling a neighbour never moves a shortcut.
   local owned: {[number]: string}={}
   local assigned: {[string]: boolean}={}
@@ -151,7 +154,7 @@ function HUD.Start()
    local active=if id then Items.Items[id].ActiveCooldown else nil
    local passive=if id then Items.Items[id].PassiveCooldown else nil
    slot.key.Visible=spec~=nil or active~=nil
-   slot.name.Text=if id then (if spec then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
+   slot.name.Text=if id then (if Items.Items[id].Stack then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
    local personal=if id and (spec or active or passive) then number("Ready_"..id) else 0
    local shared=if spec then number("NextThrow") else 0
    Overlay.update(slot.frame,math.max(personal,shared)-now,active or passive or (if spec and personal>=shared then spec.Cooldown else Items.ThrowInterval))
@@ -173,7 +176,17 @@ function HUD.Start()
   if targeting and player:GetAttribute("HeroId")=="Nagato" and Nagato.Spells[targeting] then
    points.Text=Nagato.Spells[targeting].name.." · ЛКМ применить · ПКМ отменить"
   end
-
+  if model and points.Text=="" then
+   local flags={}
+   for _,pair in timedEffects do
+    local deadline=model:GetAttribute(pair[1])
+    if typeof(deadline)=="number" and deadline>now then
+     table.insert(flags,pair[2].." "..math.ceil(deadline-now).." с")
+     if #flags==3 then break end
+    end
+   end
+   points.Text=table.concat(flags,"  ·  ")
+  end
  end)
 end
 return HUD

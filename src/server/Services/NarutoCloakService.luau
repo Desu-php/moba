@@ -39,7 +39,7 @@ local function events(r:any,list:{Domain.Event})
    hooks.removeCloakStats(model,key);model:SetAttribute("ChakraCloakActive",active~=nil and next(active)~=nil)
    S.Visual:Fire({kind="NarutoCloakEnd",target=model,key=key})
   elseif e.kind=="SelfHeal" then
-   local hp=model:FindFirstChildOfClass("Humanoid");if hp and hp.Health>0 then hp.Health=math.min(hp.MaxHealth,hp.Health+(e.amount or 0)) end
+   local hp=model:FindFirstChildOfClass("Humanoid");if hp and hp.Health>0 then hp.Health=math.min(hp.MaxHealth,hp.Health+(e.amount or 0)*require(game.ReplicatedStorage.Shared.Game.EquipmentRules).healing(model,workspace:GetServerTimeNow())) end
    S.Visual:Fire({kind="NarutoCloakHeal",target=model,at=workspace:GetServerTimeNow()})
   elseif e.kind=="RemoveAmaterasuRawWithin25" then hooks.cleanseAmaterasu(model,Units.toStuds(25)) end
  end

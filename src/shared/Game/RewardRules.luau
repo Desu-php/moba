@@ -6,6 +6,12 @@ export type PlayerSample = { userId: number, teamId: string, active: boolean, al
 export type Reward = { XP: number, Gold: number }
 export type Grant = { XP: number, Gold: number, Kills: number, Deaths: number, MinionKills: number, Assists: number }
 local Rules = {}
+-- Pay each nearby ally independently. The killer always keeps the full bounty.
+function Rules.shareLane(plan:{[number]:Grant},bounty:number,ratio:number)
+ for _,grant in plan do
+  if grant.XP>0 and grant.MinionKills==0 then grant.Gold=math.round(bounty*ratio) end
+ end
+end
 function Rules.plan(event: Death, players: { PlayerSample }, minion: Reward?, hero: Reward, assist: Reward, enabled: boolean): { [number]: Grant }
  local grants: { [number]: Grant } = {}
  if not enabled then return grants end

@@ -161,7 +161,7 @@ function S.Pulse(p: Player)
   if not Structures.isStructure(kind) and not Teams.IsEnemy(model,target)
    and Teams.GetId(model)==Teams.GetId(target) and (fighter.root.Position-root.Position).Magnitude<=Units.toStuds(400) then
    -- Source predicate has no alive test. Roblox safety: never resurrect dead Humanoids.
-   if fighter.humanoid.Health>0 then fighter.humanoid.Health=math.min(fighter.humanoid.MaxHealth,fighter.humanoid.Health+20) end
+   if fighter.humanoid.Health>0 then fighter.humanoid.Health=math.min(fighter.humanoid.MaxHealth,fighter.humanoid.Health+20*require(game.ReplicatedStorage.Shared.Game.EquipmentRules).healing(target,workspace:GetServerTimeNow())) end
    local player=Players:GetPlayerFromCharacter(target)
    if player then h.restoreMana(player,20)
    elseif target:GetAttribute("NativeGamakichi")==true then

@@ -58,6 +58,12 @@ function Effects.defend(attacker: Model, target: Model, amount: number, kind: st
   and owner(target, "RiverShell") then
   amount *= 1-Balance.ShellBlock
  end
+ if kind~="Pure" and target:GetAttribute("EntityKind")=="Hero" then
+  -- Only the strongest active ward applies.
+  if ((target:GetAttribute("BarrierUntil") or 0) :: number)>now then amount*=.55
+  elseif ((target:GetAttribute("ClayUntil") or 0) :: number)>now then amount*=.75
+  elseif ((target:GetAttribute("BannerUntil") or 0) :: number)>now then amount*=.78 end
+ end
  local source=attacker:GetAttribute("EntityKind")
  if kind=="Attack" and amount>0 and (source=="Hero" or source=="Summon") and target:GetAttribute("EntityKind")=="Hero"
   and owner(target,"SamuraiArmor") and surrounded(target,attacker,now) then

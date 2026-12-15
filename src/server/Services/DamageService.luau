@@ -14,6 +14,7 @@ local Rules = require(Shared.Game.ProgressionRules).configure(require(Shared.Con
 local NarutoRules=require(Shared.Combat.WarcraftArmor)
 local DamageService = { Applied = Instance.new("BindableEvent"), AttackAttempt = Instance.new("BindableEvent") }
 local Equipment = require(script.Parent.EquipmentEffects)
+local Gear=require(Shared.Game.EquipmentRules)
 local enabled = true
 local physicalBodies: {[Model]: Model} = {}
 function DamageService.BindObitoBody(body: Model, owner: Model?)
@@ -126,13 +127,28 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 		humanoid=hp
 	end
  local now = workspace:GetServerTimeNow()
+ local victimKind=target:GetAttribute("EntityKind")
+ local hero=victimKind=="Hero"
+ local farm=victimKind=="Minion" and ((target:GetAttribute("CampTier") or 0) :: number)<4
+ local source=if attacker:GetAttribute("EntityKind")=="Hero" and kind~="Reflected" and kind~="Fixed"
+  and (hero or farm or victimKind=="Summon" or victimKind=="Clone" or victimKind=="Minion")
+  and Teams.IsEnemy(attacker,target) then Stats.Equipment(attacker) else nil
+ if source then
+  local boost=if ((attacker:GetAttribute("EclipseUntil") or 0) :: number)>now then 20
+   elseif ((attacker:GetAttribute("OilUntil") or 0) :: number)>now then 15 else 0
+  amount*=Gear.technique(source.Power+boost,kind)
+  if kind=="Attack" and source.Critical>0 then amount*=Gear.critical(source.Critical,math.random()) end
+  if farm then amount*=1+source.Farm*.01 end
+ end
+ -- Fixed executions and percent-health pulses use the original pure-damage contract.
+ if kind=="Fixed" then kind="Pure" elseif kind=="Tool" then kind="Area" end
  if kind=="Attack" and ((attacker:GetAttribute("ItachiBlindAttack") or 0) :: number)>now and math.random()<.75 then return 0 end
  if kind=="Attack" and target:GetAttribute("EntityKind")=="Tower" and attacker:GetAttribute("EntityKind")=="Minion"
-    and (workspace:GetAttribute("Siege"..tostring(Teams.GetId(attacker))) or 0)>now then amount*=1.25 end
+    and ((workspace:GetAttribute("Siege"..tostring(Teams.GetId(attacker))) or 0) :: number)>now then amount*=1.25 end
  if kind=="Attack" and attacker:GetAttribute("EntityKind")=="Hero" then
   -- Only boss objectives retain the hero attack bonus.
-  if Teams.IsNeutral(target) and (target:GetAttribute("CampTier") or 0)>=4 then amount*=1.25 end
-  if (attacker:GetAttribute("VitalityUntil") or 0)>now and not target:GetAttribute("IsStructure") and target:GetAttribute("EntityKind")~="Tower" and target:GetAttribute("EntityKind")~="Base" then amount+=6 end
+  if Teams.IsNeutral(target) and ((target:GetAttribute("CampTier") or 0) :: number)>=4 then amount*=1.25 end
+  if ((attacker:GetAttribute("VitalityUntil") or 0) :: number)>now and not target:GetAttribute("IsStructure") and target:GetAttribute("EntityKind")~="Tower" and target:GetAttribute("EntityKind")~="Base" then amount+=6 end
  end
  local spark = kind == "Attack" and Equipment.empowered(attacker, target, now)
  if spark then amount *= 1.25 end
@@ -156,9 +172,13 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
  local armorRules=if target:GetAttribute("HeroId")=="OrangeNinja" or target:GetAttribute("NativeNarutoClone")==true then NarutoRules else Rules
 	if DamageService.IsMagical(kind) then
   local resistance = if stats then stats.MagicResistance else (target:GetAttribute("MagicResistance") or 0) :: number
-  amount *= 1 - math.clamp(resistance,0,100)/100
+  amount *= Gear.magic(resistance,if source then source.Breach else 0)
  elseif kind=="Pure" then -- Bypasses both defenses.
- elseif stats then local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number;amount = armorRules.mitigate(amount, stats.Defense-(if poison>workspace:GetServerTimeNow() then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0))
+ elseif stats then
+  local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number
+  local shred=if poison>now then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0
+  amount*=Gear.physical(stats.Defense-stats.GearArmor-shred,stats.GearArmor,
+   if source then source.Pierce else 0,target:GetAttribute("HeroId")=="OrangeNinja")
 	elseif target:GetAttribute("Ningame") or target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
 	amount = Equipment.defend(attacker, target, amount, kind, now)
 	Life.Register(target)
@@ -169,10 +189,23 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	humanoid:TakeDamage(math.min(amount, before, damageCap or math.huge))
 	local dealt = math.max(0, before - humanoid.Health)
 	if dealt > 0 then
+  if source and source.Wound>0 and hero and ((target:GetAttribute("WoundedUntil") or 0) :: number)<now+2.8 then
+   target:SetAttribute("WoundedUntil",now+3)
+  end
+  if source and kind=="Attack" and (hero or farm) and source.Drain>0 then
+   local hp=attacker:FindFirstChildOfClass("Humanoid")
+   if hp and hp.Health>0 then
+    hp.Health=math.min(hp.MaxHealth,hp.Health+Gear.leech(dealt,source.Drain,hero)*Gear.healing(attacker,now))
+   end
+  end
 		if spark then Equipment.consumeStrike(attacker, now) end
 		if directTechnique then Equipment.techniqueHit(attacker, target, now) end
 		TowerRewards.Confirmed(attacker, target)
 		Life.Record(attacker, target)
+  if source and kind=="Attack" and hero and ((target:GetAttribute("MirrorUntil") or 0) :: number)>now then
+   local hp=attacker:FindFirstChildOfClass("Humanoid")
+   if hp and hp.Health>0 then DamageService.Apply(target,hp,dealt*.3,"Reflected") end
+  end
 		local match = Teams.GetState()
 		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil, kind)
 	end

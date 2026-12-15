@@ -168,7 +168,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 	local gravityLock=if id=="ShinraTensei" or id=="BanshoTenin" then 5 elseif id=="StrongShinra" then 33.6 elseif id=="GreatShinra" then 200.4 else 0
 	if gravityLock>0 and not noCooldown then
 		for _,related in {"ShinraTensei","StrongShinra","GreatShinra"} do
-			source:SetAttribute("Ready_"..related,math.max((source:GetAttribute("Ready_"..related) or 0) :: number,now+gravityLock))
+			source:SetAttribute("Ready_"..related,math.max((source:GetAttribute("Ready_"..related) or 0) :: number,now+forestCooldown(source,now,gravityLock)))
 		end
 	end
 	if id~="SoulMode" and id~="KyuinCancel" then
@@ -316,8 +316,8 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 					if not alive() or fighter.logic.mode=="Stunned" or (sleep and sleep.active)
 						or held.logic.holdUntil~=now+spell.duration or source:GetAttribute("SoulChannelUntil")~=now+spell.duration or not enemy(source,chosen) then break end
 					local hp = held.humanoid
-					Damage.Apply(source,hp,hp.MaxHealth*.001*rank,"Pure")
-					if hp.Health>0 and hp.Health<hp.MaxHealth*.2 then Damage.Apply(source,hp,hp.Health,"Pure") end
+					Damage.Apply(source,hp,hp.MaxHealth*.001*rank,"Fixed")
+					if hp.Health>0 and hp.Health<hp.MaxHealth*.2 then Damage.Apply(source,hp,hp.Health,"Fixed") end
 					if hp.Health<=0 then break end
 				end
 				release()
@@ -334,10 +334,10 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 				if not alive() then return end
 				nearby(point,radius,function(model,hp)
 					if Teams.GetId(model)==Teams.GetId(source) and Damage.CanAct(model) and ((model:GetPivot().Position-point)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(50) then
-						hp.Health=math.min(hp.MaxHealth,hp.Health+20*(if rank==5 then 3 elseif rank>=3 then 2 else 1))
+						hp.Health=math.min(hp.MaxHealth,hp.Health+20*require(game.ReplicatedStorage.Shared.Game.EquipmentRules).healing(model,workspace:GetServerTimeNow())*(if rank==5 then 3 elseif rank>=3 then 2 else 1))
 					elseif tick%2==0 and model:GetAttribute("EntityKind")=="Hero" and enemy(source,model) and hp.Health<hp.MaxHealth*.2 then
 						visual("NarakaJudge",source,point,0,.8,model)
-						Damage.Apply(source,hp,hp.Health,"Pure")
+						Damage.Apply(source,hp,hp.Health,"Fixed")
 					end
 				end)
 			end

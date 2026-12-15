@@ -26,13 +26,13 @@ stats = Rules.stats(p)
 check("level thirty stats", stats.MaxHealth == 1532 and math.abs(stats.AttackDamageMultiplier - 1.80) < 0.0001)
 p.Owned.IronBlade = true; p.Owned.GuardianArmor = true; p.Owned.SwiftBoots = true
 stats = Rules.stats(p)
-check("equipment health", stats.MaxHealth == 1572)
+check("equipment health", stats.MaxHealth == 1587)
 check("equipment speed", stats.WalkSpeed == 18)
-check("additive base damage bonuses", math.abs(stats.AttackDamageMultiplier - 1.95) < 0.0001)
+check("starter adds four real attack points", math.abs(stats.AttackDamageMultiplier - 1.80) < 0.0001 and stats.AttackDamageBonus==4)
 for _ = 1, 100 do stats = Rules.stats(p) end
-check("idempotent recalculation", stats.MaxHealth == 1572 and stats.WalkSpeed == 18)
+check("idempotent recalculation", stats.MaxHealth == 1587 and stats.WalkSpeed == 18)
 p.Owned.UnknownItem = true
-check("unknown ownership ignored", Rules.stats(p).MaxHealth == 1572)
+check("unknown ownership ignored", Rules.stats(p).MaxHealth == 1587)
 check("defense mitigation", Rules.mitigate(20, 100) == 10 and Rules.mitigate(20, -5) == 20)
 for index, amount in { -1, 0/0, math.huge, -math.huge, 0.5, Config.MaxGrant + 1 } do
  check("invalid amount " .. index, not Rules.validAmount(amount))
@@ -116,14 +116,14 @@ Rules.equip(ward.Owned, "SealLining")
 check("seal multiplies remaining magic damage", Rules.stats(ward).MagicResistance == 32.5)
 Rules.equip(ward.Owned, "MistMantle")
 local mantle = Rules.stats(ward)
-check("mantle replaces seal resistance", mantle.MagicResistance == 43.75 and mantle.MaxHealth == Rules.stats(Rules.new()).MaxHealth + 160)
+check("mantle replaces seal resistance", mantle.MagicResistance == 43.75 and mantle.MaxHealth == Rules.stats(Rules.new()).MaxHealth + 240)
 Rules.equip(ward.Owned, "MistTabi")
 check("mantle and tabi stack multiplicatively", math.abs(Rules.stats(ward).MagicResistance - 53.875) < .0001)
 local caster = Rules.new()
 local base = Rules.stats(caster)
 Rules.equip(caster.Owned, "AkatsukiCloak")
 local cloak = Rules.stats(caster)
-check("chakra pool, regeneration and armor apply", cloak.MaxMana == base.MaxMana + 120 and cloak.ManaRegen == base.ManaRegen + .8 and cloak.Defense == base.Defense + 3)
+check("chakra pool, regeneration and armor apply", cloak.MaxMana == base.MaxMana + 220 and cloak.ManaRegen == base.ManaRegen + 3 and cloak.Defense == base.Defense + 5 and cloak.Power==10)
 local heroes = require("../src/shared/Config/HeroConfig").Heroes
 local listed: {[string]: boolean} = {}
 for _,id in Items.Order do
@@ -177,12 +177,13 @@ for hero,config in configs do
   local id = Items.Picks[hero][1].Id
   rules.recordPurchase(bag,id,0)
   local after = rules.stats(bag)
-  if hero=="OrangeNinja" or hero=="Guy" then assert(after.Strength==before.Strength+4 and after.RawStrength==before.RawStrength+4 and after.MaxHealth==before.MaxHealth+80)
-  elseif hero=="Sasuke" then assert(after.Agility==before.Agility+4 and after.RawAgility==before.RawAgility+4 and after.AttackDamageBonus==before.AttackDamageBonus+5)
-  elseif hero=="Nagato" then assert(after.Intelligence==before.Intelligence+4 and after.MaxMana==before.MaxMana+105 and math.abs(after.ManaRegen-before.ManaRegen-.85)<.00001)
-  elseif hero=="Madara" then assert(after.MaxMana==before.MaxMana+180 and after.AttackDamageBonus==before.AttackDamageBonus+3)
-  elseif hero=="Obito" then assert(after.BasicAttackReduction==.12 and after.MaxHealth==before.MaxHealth+80)
-  else assert(after.WalkSpeed==before.WalkSpeed+2.5 and after.MaxMana==before.MaxMana+80) end
+  local firstItem=Items.Items[id]
+  assert(after.Strength==before.Strength+(firstItem.StrengthBonus or 0))
+  assert(after.Agility==before.Agility+(firstItem.AgilityBonus or 0))
+  assert(after.Intelligence==before.Intelligence+(firstItem.IntelligenceBonus or 0))
+  assert(after.MaxHealth==before.MaxHealth+(firstItem.HealthBonus or 0)+20*(firstItem.StrengthBonus or 0))
+  assert(after.MaxMana==before.MaxMana+(firstItem.ManaBonus or 0)+15*(firstItem.IntelligenceBonus or 0))
+  assert(after.Power==(firstItem.Power or 0))
   bag.Owned[id]=nil
   local sold = rules.stats(bag)
   for key,value in before :: any do assert((sold :: any)[key]==value) end
@@ -233,7 +234,7 @@ Rules.recordPurchase(purchase,"WireGauntlet",105)
 check("upgrade consumes component receipt", not purchase.Owned.SignalWire and purchase.RefundUntil.SignalWire==nil)
 check("upgrade retains earliest purchase deadline", purchase.RefundUntil.WireGauntlet==110
  and Rules.saleValue("WireGauntlet",purchase.RefundUntil.WireGauntlet,110)==math.floor(Items.Items.WireGauntlet.Cost/2))
-check("equipment without receipt sells at half value", Rules.saleValue("FieldFlask",nil,50)==115)
+check("equipment without receipt sells at half value", Rules.saleValue("FieldFlask",nil,50)==math.floor(Items.Items.FieldFlask.Cost/2))
 local a: Ledger.Actor = { userId = 1, teamId = "Blue" }; local b: Ledger.Actor = { userId = 2, teamId = "Blue" }
 local ledger = Ledger.new()
 Ledger.record(ledger, b, "Red", 1); Ledger.record(ledger, b, "Red", 2); Ledger.record(ledger, a, "Red", 3)

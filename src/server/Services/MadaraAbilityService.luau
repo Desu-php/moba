@@ -155,7 +155,7 @@ function Service.Start()
 					local rank=math.clamp(math.floor((profile.Level-10)/2)+1,1,5)
 					local cost=({40,70,100,130,100})[rank]*.25
 					if hp.Health>=hp.MaxHealth or pool.pool.mana<=cost then model:SetAttribute("MadaraRecovery",nil);break end
-					hp.Health=math.min(hp.MaxHealth,hp.Health+5*rank)
+					hp.Health=math.min(hp.MaxHealth,hp.Health+5*rank*require(game.ReplicatedStorage.Shared.Game.EquipmentRules).healing(model,now))
 					pool.pool.mana-=cost;pool.nextPublish=0
 				end
 			end

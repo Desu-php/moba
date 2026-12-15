@@ -59,7 +59,7 @@ local function trade(player: Player, ...: any): (boolean, string)
    local refund = Rules.saleValue(itemId, if stack then stack[#stack] else profile.RefundUntil[itemId], now)
    if refund ~= quote then return false, "PriceChanged" end
    if Economy.GetGold(player) + refund > Config.MaxGold then return false, "WalletFull" end
-   if stack then Rules.removeCharge(profile,itemId,#stack) else Progression.Unequip(player, itemId) end
+   if stack then Rules.removeCharge(profile,itemId,#stack); Progression.Publish(player) else Progression.Unequip(player, itemId) end
    assert(Economy.AddGold(player, refund, "Sale:" .. itemId) == refund)
    if not stack then Stats.RecalculateStats(player) end
    return true, "Sold"
@@ -71,11 +71,11 @@ local function trade(player: Player, ...: any): (boolean, string)
   if item.Permanent then
    assert(Progression.Equip(player, itemId), "Validated equipment transaction failed")
    Stats.RecalculateStats(player)
-  elseif item.Throw then
+  elseif item.Stack then
    Rules.addCharge(profile,itemId,now)
    Progression.Publish(player)
   elseif item.Heal then
-   humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + item.Heal)
+   humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + item.Heal*require(Shared.Game.EquipmentRules).healing(humanoid.Parent,now))
   end
   return true, "Purchased"
  end

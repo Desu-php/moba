@@ -10,6 +10,7 @@ local Progression = require(script.Parent.HeroProgressionService)
 local Economy = require(script.Parent.EconomyService)
 local JungleRules=require(Shared.Game.JungleRules)
 local Minions=require(Shared.Config.MinionConfig)
+local Mode=require(script.Parent.GameModeService)
 local Reward = {}
 local started = false
 local nextPassive = 0
@@ -37,7 +38,7 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
  end
  local minion = (Config.MinionRewards :: { [string]: Rules.Reward })[event.minionType]
  if event.kind == "Minion" and not Teams.IsNeutral(event.model) then
-  minion = Config.laneRewards(event.model:GetAttribute("WaveElapsed") or 0)[event.minionType]
+  minion = Config.laneRewards((event.model:GetAttribute("WaveElapsed") or 0) :: number)[event.minionType]
  end
  if Teams.IsNeutral(event.model) then
   local rewards = Config.laneRewards(workspace:GetServerTimeNow()-state.startedAt)
@@ -46,11 +47,14 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
    local bounty=rewards[kind]
    gold+=bounty.Gold;xp+=bounty.XP
   end
-  minion=JungleRules.reward(event.model:GetAttribute("CampTier") or 1,gold,xp,event.model:GetAttribute("PackSlot") or 1,event.model:GetAttribute("PackSize") or 1)
+  minion=JungleRules.reward((event.model:GetAttribute("CampTier") or 1) :: number,gold,xp,(event.model:GetAttribute("PackSlot") or 1) :: number,(event.model:GetAttribute("PackSize") or 1) :: number)
   -- Lane proximity never pays a second copy of camp XP.
   for _,sample in samples do sample.inRange=sample.inRange and event.killer~=nil and event.killer.userId==sample.userId end
  end
  local plan = Rules.plan(event, samples, minion, Config.HeroReward, Config.AssistReward, true)
+ if event.kind=="Minion" and minion and not Teams.IsNeutral(event.model) then
+  Rules.shareLane(plan,minion.Gold,if Mode.Layout().jungle then Config.ClassicShare else Config.SingleLaneShare)
+ end
  local killer = event.killer
  if event.kind == "Hero" and killer and killer.teamId ~= event.teamId then
   local attacker = if killer.userId then recipients[killer.userId] else nil
@@ -62,7 +66,7 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
   local player = recipients[id]
   if grant.XP > 0 then Progression.AddXP(player, grant.XP) end
   if grant.Gold > 0 then
-   local credited = Economy.AddGold(player, grant.Gold, if grant.Assists > 0 then "Assist" else "Kill")
+   local credited = Economy.AddGold(player, grant.Gold, if grant.Assists > 0 then "Assist" elseif event.kind=="Minion" and grant.MinionKills==0 then "LaneShare" else "Kill")
    if grant.MinionKills > 0 and credited > 0 then
     lastHitGold:FireClient(player, event.position, credited, event.roundId)
    end
@@ -83,7 +87,7 @@ function Reward.Update(now: number)
  if nextPassive == 0 then nextPassive = state.startedAt + Config.PassiveInterval end
  if now < nextPassive then return end
  nextPassive = now + Config.PassiveInterval
- for _, player in Players:GetPlayers() do Economy.AddGold(player, Config.PassiveGold, "Passive") end
+ for _, player in Players:GetPlayers() do Economy.AddGold(player, if Mode.Layout().jungle then Config.PassiveGold else Config.SingleLanePassive, "Passive") end
 end
 function Reward.Reset() nextPassive = 0; table.clear(awarded); table.clear(teamKills); Life.ResetHistory() end
 function Reward.Start(heroKill: RemoteEvent, lastHitGold: RemoteEvent)

@@ -29,6 +29,19 @@ local Service={}
 local flights: {Flight}={}
 local traffic: {[Player]: Limiter.Bucket}={}
 local folder: Folder
+local Gear=require(Shared.Game.EquipmentRules)
+local function buff(model:Model,id:string,seconds:number,now:number,movement:boolean)
+ local key=id.."Until"
+ local deadline=now+seconds
+ model:SetAttribute(key,deadline)
+ if movement then Fighters.RefreshWalkSpeed(model) end
+ task.delay(seconds,function()
+  if not model.Parent or model:GetAttribute(key)~=deadline then return end
+  model:SetAttribute(key,nil)
+  if movement then Fighters.RefreshWalkSpeed(model) end
+ end)
+end
+
 local function at(shot: Flight,t: number): Vector3
  return shot.start+shot.velocity*(t-shot.born)
 end
@@ -111,7 +124,7 @@ local function explode(shot: Flight,point: Vector3)
    if not root or not root:IsA("BasePart") or (root.Position-point).Magnitude>blast.Radius then continue end
    if not Damage.CanDamage(shot.owner,model) then continue end
    affected[model]=true
-   if initial then Damage.Apply(shot.owner,hp,amount,"Area") end
+   if initial then Damage.Apply(shot.owner,hp,amount,"Tool") end
    if hp.Health>0 then applySlow(model) end
   end
  end
@@ -247,6 +260,51 @@ function Service.Start()
     return
    end
    if not Combat.CanThrow(owner) then return end
+   if item.Supply then
+    local hp=owner:FindFirstChildOfClass("Humanoid")
+    if not hp or (id=="Herbs" and hp.Health>=hp.MaxHealth) or not Rules.consumeSupply(profile,id,now) then return end
+    if id=="Herbs" then hp.Health=math.min(hp.MaxHealth,hp.Health+120*Gear.healing(owner,now))
+    else buff(owner,id,if id=="Oil" then 6 else 3,now,id=="Smoke") end
+    mark(root.Position,false)
+    Progress.Publish(player)
+    return
+   end
+   if id=="Pulse" or id=="March" or id=="Banner" or id=="Sanctuary" then
+    local enemies=id=="Pulse"
+    local recipients:{Model}={}
+    for _,other in Players:GetPlayers() do
+     local model=other.Character
+     if not model or not Damage.CanAct(model) or model:GetAttribute("ObitoRealm")~=owner:GetAttribute("ObitoRealm")
+      or model:GetAttribute("ObitoPhase") or model:GetAttribute("ItachiSealed") then continue end
+     local pos=model:GetPivot().Position
+     if (pos-root.Position).Magnitude>(if enemies then 17 else 26) then continue end
+     if enemies then
+      if not Damage.CanDamage(owner,model) or not Targets.Visible(owner,model,root.Position,pos) then continue end
+     elseif Teams.GetId(model)~=Teams.GetId(owner) then continue end
+     local hp=model:FindFirstChildOfClass("Humanoid")
+     if hp and (id~="Sanctuary" or (hp.Health<hp.MaxHealth and ((model:GetAttribute("MedicLockUntil") or 0) :: number)<=now)) then
+      table.insert(recipients,model)
+     end
+    end
+    if #recipients==0 or not Equipment.startCooldown(owner,id,now) then return end
+    for _,model in recipients do
+     if id=="Sanctuary" then
+      local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
+      hp.Health=math.min(hp.MaxHealth,hp.Health+hp.MaxHealth*.12*Gear.healing(model,now))
+      buff(model,"MedicLock",8,now,false)
+     else
+      buff(model,id,if enemies then 2 else 5,now,enemies or id=="March")
+     end
+    end
+    mark(root.Position,false)
+    return
+   end
+   if id=="Mirror" or id=="Barrier" or id=="Tempest" or id=="Eclipse" then
+    if not Equipment.startCooldown(owner,id,now) then return end
+    buff(owner,id,if id=="Mirror" then 4 elseif id=="Eclipse" then 5 else 3,now,id=="Tempest")
+    mark(root.Position,false)
+    return
+   end
    if id=="DispelScroll" then
     if (profile.ReadyAt[id] or 0)>now then return end
     local targets=dispelTargets(owner,root.Position)

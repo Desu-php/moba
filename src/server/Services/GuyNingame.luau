@@ -22,7 +22,7 @@ function Turtle.start()
   if from:GetAttribute("MinionType")=="Ranged" or from:GetAttribute("EntityKind")=="Tower" then return end
   if (from:GetPivot().Position-target:GetPivot().Position).Magnitude>7 then return end
   local hp=from:FindFirstChildOfClass("Humanoid")
-  if hp and Damage.CanDamage(target,from) then Damage.Apply(target,hp,dealt*config.reflect,"Pure") end
+  if hp and Damage.CanDamage(target,from) then Damage.Apply(target,hp,dealt*config.reflect,"Fixed") end
  end)
 end
 function Turtle.spawn(owner,player,rank,current)

@@ -31,7 +31,14 @@ local function attributes(model:Model?):AttributeLayer
  end
  return result
 end
+local Gear=require(Shared.Game.EquipmentRules)
 local Stats = {}
+-- Equipment changes are snapshotted at the same boundary as the HUD. Periodic
+-- damage can read an attacker's item bonuses without recalculating hero layers.
+local equipped:{[Model]:Logic.Stats}=setmetatable({}, {__mode="k"}) :: any
+function Stats.Equipment(model:Model):Logic.Stats?
+ return equipped[model]
+end
 local connections: { [Player]: { RBXScriptConnection } } = {}
 local healthConnections: { [Player]: RBXScriptConnection } = {}
 local bonusConnections: { [Player]: RBXScriptConnection } = {}
@@ -53,8 +60,8 @@ function Stats.Get(player: Player): Logic.Stats
   if player:GetAttribute("HeroId")=="OrangeNinja" and modifiers[model].NarutoKcm then values.MaxMana-=600 end -- N01H/N00E umpm=700, Hpal=1300.
  end
  if model and player:GetAttribute("HeroId")=="Guy" then
-  local bonus=(model:GetAttribute("GuyNunchakuBonus") or 0) :: number
-  values.AttackDamageBonus+=(10*values.AttackDamageMultiplier+values.AttackDamageBonus)*bonus
+  local nunchaku=(model:GetAttribute("GuyNunchakuBonus") or 0) :: number
+  values.AttackDamageBonus+=(10*values.AttackDamageMultiplier+values.AttackDamageBonus)*nunchaku
  end
  values.WalkSpeed*=extra.speedMultiplier
  if player:GetAttribute("HeroId")=="OrangeNinja" then values.WalkSpeed=math.min(600/16,values.WalkSpeed) end
@@ -74,17 +81,21 @@ function Stats.RecalculateStats(player: Player, fullHealth: boolean?, healing: n
  if not model or not profile then return end
  local humanoid = model:FindFirstChildOfClass("Humanoid"); if not humanoid then return end
  local values = Stats.Get(player); local before = humanoid.Health
+ equipped[model]=values
+ model:SetAttribute("ItemHaste",values.Haste)
+ model:SetAttribute("ItemTenacity",values.Tenacity)
  humanoid.MaxHealth = values.MaxHealth
  if before > 0 then humanoid.Health = if fullHealth then values.MaxHealth else math.min(values.MaxHealth, before + (healing or 0)) end
  Fighters.SetWalkSpeed(model, values.WalkSpeed)
  local folder = Progression.GetFolder(player)
  if folder then
-  local fields: { [string]: number } = { MaxHealth = values.MaxHealth, WalkSpeed = values.WalkSpeed,
+  local fields: { [string]: number } = { Power=values.Power, Haste=values.Haste, Tempo=values.Tempo, Critical=values.Critical, Drain=values.Drain, Pierce=values.Pierce, Breach=values.Breach, Tenacity=values.Tenacity, GearArmor=values.GearArmor,
+   MaxHealth = values.MaxHealth, WalkSpeed = values.WalkSpeed,
    AttackDamageMultiplier = values.AttackDamageMultiplier, AttackDamageBonus = values.AttackDamageBonus, Defense = values.Defense, MagicResistance = values.MagicResistance, Level = values.Level, Strength = values.Strength, RawStrength = values.RawStrength, Agility = values.Agility, RawAgility = values.RawAgility, Intelligence = values.Intelligence, MaxMana = values.MaxMana, ManaRegen = values.ManaRegen }
   for key, value in fields do folder:SetAttribute(key, value) end
   folder:SetAttribute("CurrentHealth", humanoid.Health)
   local regenConfig=if player:GetAttribute("HeroId")~="OrangeNinja" then SasukeConfig else NarutoConfig
-  folder:SetAttribute("HealthRegen",regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength)
+  folder:SetAttribute("HealthRegen",regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)
  end
 end
 function Stats.SetLayer(model: Model,key: string,modifier: Layers.Modifier?)
@@ -140,7 +151,8 @@ function Stats.Start()
    local humanoid=model:FindFirstChildOfClass("Humanoid")
    if humanoid and humanoid.Health>0 and humanoid.Health<humanoid.MaxHealth then
     local regenConfig=if player:GetAttribute("HeroId")~="OrangeNinja" then SasukeConfig else NarutoConfig
-    local regen=regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*Stats.Get(player).Strength
+    local values=equipped[model] or Stats.Get(player)
+    local regen=(regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)*Gear.healing(model,workspace:GetServerTimeNow())
     humanoid.Health=math.min(humanoid.MaxHealth,humanoid.Health+regen*delta)
    end
   end
@@ -152,11 +164,11 @@ function Stats.Start()
  local function add(player: Player)
   connections[player] = {
    player.CharacterAdded:Connect(function(model) bind(player, model) end),
-   player.CharacterRemoving:Connect(function()
+   player.CharacterRemoving:Connect(function(model)
     if healthConnections[player] then healthConnections[player]:Disconnect(); healthConnections[player] = nil end
     if bonusConnections[player] then bonusConnections[player]:Disconnect(); bonusConnections[player]=nil end
     if regenConnections[player] then regenConnections[player]:Disconnect(); regenConnections[player]=nil end
-    applied[player] = nil
+    equipped[model]=nil; applied[player] = nil
    end),
   }
   if player.Character then bind(player, player.Character) end

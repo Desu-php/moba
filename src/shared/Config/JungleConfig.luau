@@ -33,8 +33,9 @@ for i,point in Plan.Camps do
 		Offset=Vector3.new(point[1],4,point[2])})
 end
 -- Shorten only real cast cooldowns. Recast windows and autonomous summons keep their own timing.
+local Equipment=require("../Game/EquipmentRules")
 local function cooldown(model:Model,now:number,seconds:number):number
-	return if seconds>=1 and (model:GetAttribute("SpiritUntil") or 0)>now then seconds*.9 else seconds
+	return Equipment.recovery(seconds,(model:GetAttribute("ItemHaste") or 0) :: number,((model:GetAttribute("SpiritUntil") or 0) :: number)>now)
 end
 return table.freeze({
 	cooldown=cooldown,

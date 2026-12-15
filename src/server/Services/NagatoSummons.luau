@@ -137,7 +137,7 @@ local function dragon(c:any,pet:Pet,first:Model,point:Vector3)
 		local hit:{[Model]:boolean}={}
 		c.nearby(pos,spec.radius,function(other:Model,hp:Humanoid)
 			if not c.enemy(c.source,other) then return end
-			if Damage.Apply(c.source,hp,hp.MaxHealth*Balance.SpiritPulse,"Pure")<=0 then return end
+			if Damage.Apply(c.source,hp,hp.MaxHealth*Balance.SpiritPulse,"Fixed")<=0 then return end
 			hit[other]=true
 			if draining[other] then return end
 			local link=Instance.new("ObjectValue")

@@ -86,7 +86,7 @@ local function openGate(f,session,gate,current)
  local bonus=(gate-1)*10
  Stats.SetAttributeLayer(m,"GuyGate",{strength=bonus,agility=bonus,speedMultiplier=if gate>=7 then 522/275 else 1.1+.05*gate})
  if gate>=4 then Stats.SetLayer(m,"GuyGate",{health=0,armor=0,attack=40,speed=0}) end
- if gate==3 then hp.Health=math.min(hp.MaxHealth,hp.Health+.25*hp.MaxHealth) end
+ if gate==3 then hp.Health=math.min(hp.MaxHealth,hp.Health+.25*hp.MaxHealth*require(Shared.Game.EquipmentRules).healing(m,now)) end
  if gate==5 then session.pool.mana=session.pool.maximum;session.nextPublish=0 end
  if gate==6 then
   local damage=150+1.5*Stats.Get(Players:GetPlayerFromCharacter(m)).Strength
@@ -198,7 +198,7 @@ function Guy.TryCast(player,id,now,target)
  if id=="GuyGate" then
   gate=if fast then 6 else gate+1
   if fast then
-   f.humanoid.Health=math.min(f.humanoid.MaxHealth,f.humanoid.Health+.25*f.humanoid.MaxHealth)
+   f.humanoid.Health=math.min(f.humanoid.MaxHealth,f.humanoid.Health+.25*f.humanoid.MaxHealth*require(Shared.Game.EquipmentRules).healing(m,now))
    session.pool.mana=session.pool.maximum
   end
   openGate(f,session,gate,current)

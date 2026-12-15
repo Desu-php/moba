@@ -45,7 +45,13 @@ local function effectiveSpeed(model: Model,speed: number): number
  if ((model:GetAttribute("MadaraPollenUntil") or 0) :: number)>now then speed*=.5
  elseif ((model:GetAttribute("MadaraRootsUntil") or 0) :: number)>now then speed*=.7 end
  local mini=model:GetAttribute("MiniRasenshurikenSlowUntil");if typeof(mini)=="number" and mini>Workspace:GetServerTimeNow() then speed*=.6 end
- speed*=KunaiSlow.multiplier(model,Workspace:GetServerTimeNow())
+ local gearNow=Workspace:GetServerTimeNow()
+ speed*=KunaiSlow.multiplier(model,gearNow)
+ local sprint=if ((model:GetAttribute("TempestUntil") or 0) :: number)>gearNow then 1.45
+  elseif ((model:GetAttribute("SmokeUntil") or 0) :: number)>gearNow then 1.3
+  elseif ((model:GetAttribute("MarchUntil") or 0) :: number)>gearNow then 1.25 else 1
+ speed*=sprint
+ if ((model:GetAttribute("PulseUntil") or 0) :: number)>gearNow then speed*=.65 end
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
  if ((model:GetAttribute("ObitoWoodSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then speed*=.7 end
  local chibaku=model:GetAttribute("ChibakuSlowUntil");if typeof(chibaku)=="number" and chibaku>Workspace:GetServerTimeNow() then speed*=.6 end
@@ -283,7 +289,8 @@ end
 local function applyStun(fighter: Fighter, duration: number, interrupt: boolean)
 	if fighter.humanoid.Health <= 0 or fighter.logic.mode == "Dead" then return end
 	local now = Workspace:GetServerTimeNow()
-	State.Stun(fighter.logic, now, duration, interrupt)
+	local resistance=(fighter.character:GetAttribute("ItemTenacity") or 0) :: number
+ State.Stun(fighter.logic, now, duration*(1-resistance*.01), interrupt)
 	lockMovement(fighter)
 	FighterStateService.Publish(fighter)
 end

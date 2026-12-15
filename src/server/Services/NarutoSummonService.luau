@@ -139,10 +139,10 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 	Collision.Apply(model)
 	model:PivotTo(character:GetPivot() + offset); model.Parent = folder
 	-- Native illusions copy their caster. Snapshot the actual game's hero attack
- -- ledger; DamageService then applies A03B's .30 factor exactly once. Do not
+ -- ledger. Only 35% of flat gear attack passes to clones. DamageService then applies A03B's .30 factor exactly once. Do not
  -- give clones a second, incompatible strength formula or the old flat 5 base.
  local attackProfile=Combat.Profiles[tostring(character:GetAttribute("CombatProfileId"))] or Combat.Profiles.OrangeNinja
- local attack=attackProfile.Damage*stats.AttackDamageMultiplier+stats.AttackDamageBonus
+ local attack=attackProfile.Damage*stats.AttackDamageMultiplier+stats.AttackDamageBonus-stats.GearAttack*.65
  local interval=Forms.interval(form.cooldown,stats.Agility)
  model:SetAttribute("CloneAttackDamage",attack);model:SetAttribute("CloneAttackMin",attack+attackProfile.DamageDice);model:SetAttribute("CloneAttackMax",attack+attackProfile.DamageDice*attackProfile.DamageSides)
  model:SetAttribute("CloneAttackInterval",interval);model:SetAttribute("CloneMoveSpeed",speed)

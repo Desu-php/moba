@@ -243,7 +243,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
             return player.Character==model and session.life==life and roundId()==epoch and Damage.CanAct(model) and (not kcm or Kcm.RasenganGrant(player)==grant)
         end,kcm,cast.variant=="RasenRenShuriken",cast.shurikenUpgradeBase)
         if not ok then return false,"Target" end
-        session.variants.cooldowns.RasenshurikenThrow=now+ThrowRules.Cooldown
+        session.variants.cooldowns.RasenshurikenThrow=now+forestCooldown(model,now,ThrowRules.Cooldown)
         model:SetAttribute("RasenshurikenThrowAt",now)
         Service.Visual:Fire({kind="HeroCastAudio", character=model, clip=if cast.variant=="RasenRenShuriken" then "RasenRenShuriken" else "Rasenshuriken"})
         cancelQ(player,session,now)
@@ -272,7 +272,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
             model:SetAttribute("SageAction",id);model:SetAttribute("SageActionAt",now);model:SetAttribute("SageActionUntil",now+duration)
             selfStun(session,fighter,now,duration)
         end
-        assert(Resource.spend(session.pool,cost));session.variants.cooldowns[id]=now+(SageRasenganRules.Cooldowns[id] or 0)
+        assert(Resource.spend(session.pool,cost));session.variants.cooldowns[id]=now+forestCooldown(model,now,SageRasenganRules.Cooldowns[id] or 0)
         publish(player,session,now);return true,"Accepted"
     elseif KcmRasenganRules.isBranch(id) then
         local cast=session.q.active;local grant=Kcm.RasenganGrant(player)
@@ -300,7 +300,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
             model:SetAttribute("KcmRasenganAction",id);model:SetAttribute("KcmRasenganActionAt",now);model:SetAttribute("KcmRasenganActionUntil",now+duration)
             selfStun(session,fighter,now,duration)
         end
-        session.variants.cooldowns[key]=now+(KcmRasenganRules.Cooldowns[id] or 0)
+        session.variants.cooldowns[key]=now+forestCooldown(model,now,KcmRasenganRules.Cooldowns[id] or 0)
         publish(player,session,now);return true,"Accepted"
     elseif id=="Odama" or id=="Rasenshuriken" then
         if targetValue~=nil then return false,"Malformed" end

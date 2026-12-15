@@ -19,7 +19,7 @@ local function restore(player:Player,h:number,m:number)
 	local model=player.Character
 	local hp=if model then model:FindFirstChildOfClass("Humanoid") else nil
 	if not hp or hp.Health<=0 then return end
-	hp.Health=math.min(hp.MaxHealth,hp.Health+hp.MaxHealth*h)
+	hp.Health=math.min(hp.MaxHealth,hp.Health+hp.MaxHealth*h*require(game.ReplicatedStorage.Shared.Game.EquipmentRules).healing(model,workspace:GetServerTimeNow()))
 	local session=require(script.Parent.NarutoAbilityService).Get(player)
 	if session and session.character==model then
 		local pool=session.pool

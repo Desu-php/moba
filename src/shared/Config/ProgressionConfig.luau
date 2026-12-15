@@ -20,7 +20,8 @@ return table.freeze({
  BaseStats = { WalkSpeed = 16, AttackDamageMultiplier = 1, Defense = 0 },
  LevelHeal = 10,
  DefenseScale = 100, XPRange = 70, AttributionWindow = 10,
- PassiveGold = 10, PassiveInterval = 10,
+ PassiveGold = 18, PassiveInterval = 10,
+ SingleLanePassive=32, SingleLaneShare=.65, ClassicShare=.20,
  -- 325 XP per opening wave; full nearby XP is awarded to each ally, never split.
  laneRewards = laneRewards,
  MinionRewards = { Melee = stages[1].Melee, Ranged = stages[1].Ranged, Jungle = { XP = 250, Gold = 35 } },

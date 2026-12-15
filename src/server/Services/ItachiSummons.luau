@@ -69,7 +69,7 @@ function Summons.crow(s,point,rank,book,stats)
   if not active() then return end
   if foe and (not Damage.CanDamage(m,foe) or (foe:GetPivot().Position-s.f.root.Position).Magnitude>45) then foe=nil end
   local duration=(if foe then 6 else 10)+4*rank
-  local clone=Field.summon(m,"Crow",1,foe,duration,(10*stats.AttackDamageMultiplier+stats.AttackDamageBonus)*.5,stats.Agility,active)
+  local clone=Field.summon(m,"Crow",1,foe,duration,(10*stats.AttackDamageMultiplier+stats.AttackDamageBonus-.65*stats.GearAttack)*.5,stats.Agility,active)
   if not clone then return end
   s.crow=clone;s.fx("Feathers",clone:GetPivot().Position,clone,.6)
   while active() and clone.Parent and clone.Humanoid.Health>0 do

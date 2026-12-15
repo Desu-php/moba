@@ -48,9 +48,10 @@ function Icons.draw(parent: GuiObject, id: string): Frame
   return canvas
  end
  local columns = atlas.Size / atlas.StripWidth
- local crest = (crests :: {[string]: string})[id]
+ local item=Items.Items[id]
+ local crest = item.Mark or (crests :: {[string]: string})[id]
  local recipe = Items.Items[id].Recipe
- local artId = if id=="SealLining" then "ChakraPaper" elseif id=="MistMantle" then "AkatsukiCloak" elseif crest and recipe then recipe[1] else id
+ local artId = if item.Art then item.Art elseif id=="SealLining" then "ChakraPaper" elseif id=="MistMantle" then "AkatsukiCloak" elseif crest and recipe then recipe[1] else id
  for index, colors in strips(artId) do
   local i = index - 1
   local stripe = Instance.new("Frame")
@@ -71,7 +72,10 @@ function Icons.draw(parent: GuiObject, id: string): Frame
   seal.AnchorPoint=Vector2.new(1,0)
   seal.Position=UDim2.fromScale(1,0)
   seal.Size=UDim2.fromScale(.38,.38)
-  seal.BackgroundColor3=Color3.fromRGB(112,39,28)
+  seal.BackgroundColor3=if item.ActiveCooldown then Color3.fromRGB(16,99,96)
+   elseif item.Power then Color3.fromRGB(74,53,139)
+   elseif item.DefenseBonus or item.HealthBonus then Color3.fromRGB(40,70,122)
+   else Color3.fromRGB(112,39,28)
   seal.TextColor3=Color3.fromRGB(255,225,150)
   seal.Font=Enum.Font.GothamBold
   seal.TextScaled=true

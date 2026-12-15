@@ -14,7 +14,7 @@ local folders: { [Player]: Folder } = {}
 local started = false
 function Progression.Get(player: Player): Logic.Profile? return records[player] end
 function Progression.GetFolder(player: Player): Folder? return folders[player] end
-function Progression.Publish(player: Player)
+function Progression.Publish(player: Player, skipEquipment:boolean?)
  local data, folder = records[player], folders[player]; if not data or not folder then return end
  for _, key in { "Level", "CurrentXP", "TotalKills", "TotalDeaths", "TotalMinionKills", "Assists" } do
   folder:SetAttribute(key, (data :: any)[key])
@@ -31,18 +31,19 @@ function Progression.Publish(player: Player)
   folder:SetAttribute("ProgressionLevel", data.Level)
  end
  folder:SetAttribute("XPToNextLevel", Rules.required(data.Level)); folder:SetAttribute("Gold", Economy.GetGold(player))
- for id in Items.Items do
-  folder:SetAttribute("Own_" .. id, data.Owned[id] == true)
-  local stack = data.Charges[id]
-  if Items.Items[id].Throw then
-   folder:SetAttribute("Count_"..id, if stack then #stack else 0)
+ -- XP, gold ticks and scoreboard updates do not mutate inventory.
+ if not skipEquipment then
+  for id,item in Items.Items do
+   folder:SetAttribute("Own_"..id,data.Owned[id]==true)
+   local stack=data.Charges[id]
+   if item.Stack then folder:SetAttribute("Count_"..id,if stack then #stack else 0) end
+   if item.Stack or item.ActiveCooldown or item.PassiveCooldown then
+    folder:SetAttribute("Ready_"..id,data.ReadyAt[id])
+   end
+   folder:SetAttribute("RefundUntil_"..id,if stack then stack[#stack] else data.RefundUntil[id])
   end
-  if Items.Items[id].Throw or Items.Items[id].ActiveCooldown or data.ReadyAt[id] or folder:GetAttribute("Ready_"..id) then
-   folder:SetAttribute("Ready_"..id, data.ReadyAt[id])
-  end
-  folder:SetAttribute("RefundUntil_" .. id, if stack then stack[#stack] else data.RefundUntil[id])
+  folder:SetAttribute("NextThrow",data.NextThrow)
  end
- folder:SetAttribute("NextThrow",data.NextThrow)
  folder:SetAttribute("Revision", ((folder:GetAttribute("Revision") or 0) :: number) + 1)
 end
 function Progression.ResetPlayer(player: Player)
@@ -64,7 +65,7 @@ function Progression.AddXP(player: Player, amount: number): number
  local levels, accepted = Rules.addXP(data, amount)
  if accepted > 0 then
   local match = Teams.GetState()
-  Progression.Publish(player); Progression.Changed:Fire(player, "XP", levels, if match then match.roundId else nil)
+  Progression.Publish(player,true); Progression.Changed:Fire(player, "XP", levels, if match then match.roundId else nil)
  end
  return levels
 end
@@ -74,7 +75,7 @@ function Progression.Increment(player: Player, key: string)
  elseif key == "TotalDeaths" then data.TotalDeaths += 1
  elseif key == "TotalMinionKills" then data.TotalMinionKills += 1
  elseif key == "Assists" then data.Assists += 1 else return end
- Progression.Publish(player)
+ Progression.Publish(player,true)
 end
 function Progression.Equip(player: Player, id: string): boolean
  local data, item = records[player], Items.Items[id]
@@ -104,7 +105,7 @@ function Progression.Start()
  end)
  Economy.GoldChanged.Event:Connect(function(player: Player, _balance: number, _delta: number, _reason: string, roundId: number?)
   local match = Teams.GetState(); if match and roundId ~= match.roundId then return end
-  Progression.Publish(player)
+  Progression.Publish(player,true)
  end)
  local function add(player: Player)
   local folder = Instance.new("Folder"); folder.Name = "HeroState"; folder.Parent = player; folders[player] = folder

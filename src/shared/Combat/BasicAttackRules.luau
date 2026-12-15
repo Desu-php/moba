@@ -70,8 +70,8 @@ function Rules.aimScore(side: number, forward: number, hero: boolean, preferred:
 	return angle + fringe - (if hero then 14 else 0) - stickiness
 end
 
-function Rules.speed(profile: Profile, agility: number): number
+function Rules.speed(profile: Profile, agility: number, tempo:number?): number
  if agility ~= agility or math.abs(agility) == math.huge then agility = 0 end
- return math.min(1 + math.max(0, agility) * profile.AttackSpeedPerAgility, profile.MaxAttacksPerSecond * profile.AttackCooldown)
+ return math.min(1 + math.max(0, agility) * profile.AttackSpeedPerAgility + (tempo or 0)*.01, profile.MaxAttacksPerSecond * profile.AttackCooldown)
 end
 return Rules

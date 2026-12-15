@@ -5280,8 +5280,6 @@ local Heroes=require(Shared.Config.HeroConfig).Heroes
 local Items=require(Shared.Config.ItemConfig)
 local Combat=require(Shared.Config.CombatConfig)
 local BasicRules=require(Shared.Combat.BasicAttackRules)
-local NarutoStats=require(Shared.Config.NarutoStatsConfig)
-local SasukeStats=require(Shared.Config.SasukeStatsConfig)
 local Nagato=require(Shared.Abilities.NagatoDefinitions)
 local Controller=require(script.Parent.AbilityController)
 local View=require(script.Parent.MobaHUDView)
@@ -5290,6 +5288,12 @@ local Shop=require(script.Parent.HeroHUDController)
 local Icons=require(script.Parent.ItemIcons)
 local ThrowInput=require(script.Parent.ItemThrowInput)
 local Overlay=require(script.Parent.CooldownOverlay)
+local timedEffects={
+ {"WoundedUntil","Лечение −40%"},{"PulseUntil","Замедление"},{"BarrierUntil","Убежище"},
+ {"MirrorUntil","Отражение"},{"BannerUntil","Знамя"},{"TempestUntil","Тайфун"},
+ {"EclipseUntil","Затмение"},{"OilUntil","Фокус"},{"MarchUntil","Марш"},
+ {"ClayUntil","Пластина"},{"SmokeUntil","Дым"},{"RiverShellUntil","Панцирь"},
+}
 local HUD={}
 local started=false
 function HUD.Start()
@@ -5330,7 +5334,7 @@ function HUD.Start()
  end
  shopButton(gold,function() Shop.OpenFromHUD:Fire() end)
  local statsToggle=Instance.new("TextButton"); statsToggle.Name="StatsToggle"; statsToggle.Text="I  Характеристики"; statsToggle.Size=UDim2.fromOffset(116,23); statsToggle.Position=UDim2.fromOffset(119,137); statsToggle.TextSize=10; statsToggle.BackgroundColor3=View.Card; statsToggle.TextColor3=View.Gold; statsToggle.Parent=panel
- local statsPanel=View.frame(panel,"CharacterStats",UDim2.fromOffset(350,350),UDim2.fromOffset(0,-360)); statsPanel.Visible=false; View.border(statsPanel,View.Gold)
+ local statsPanel=View.frame(panel,"CharacterStats",UDim2.fromOffset(350,374),UDim2.fromOffset(0,-384)); statsPanel.Visible=false; View.border(statsPanel,View.Gold)
  local statsText=View.label(statsPanel,"Values",UDim2.new(1,-24,1,-24),UDim2.fromOffset(12,12),14); statsText.TextXAlignment=Enum.TextXAlignment.Left; statsText.TextYAlignment=Enum.TextYAlignment.Top
  local function toggle() statsPanel.Visible=not statsPanel.Visible; player:SetAttribute("StatsOpen",statsPanel.Visible) end
  statsToggle.Activated:Connect(toggle)
@@ -5395,11 +5399,10 @@ function HUD.Start()
   xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
   local profile=Combat.Profiles[if model then tostring(model:GetAttribute("CombatProfileId")) else "OrangeNinja"] or Combat.Profiles.OrangeNinja
   local rawAttack=profile.Damage*number("AttackDamageMultiplier")+number("AttackDamageBonus")
-  local attacksPerSecond, minPower, maxPower = BasicRules.summary(profile, BasicRules.speed(profile,number("Agility")))
+  local attacksPerSecond, minPower, maxPower = BasicRules.summary(profile, BasicRules.speed(profile,number("Agility"),number("Tempo")))
   stats.Text="STR  "..shown("Strength","%.1f").."\nAGI  "..shown("Agility","%.1f").."\nINT   "..shown("Intelligence","%.1f")..string.format("\nАтака %s · %.2f/с",if profile.DamageDice>0 then string.format("%.0f–%.0f",(rawAttack+profile.DamageDice)*minPower,(rawAttack+profile.DamageDice*profile.DamageSides)*maxPower) else string.format("%.1f",rawAttack),attacksPerSecond).."\nБроня  "..shown("Defense","%.1f").."\nСкор.  "..shown("WalkSpeed","%.1f")
   statsText.Text=hero.Text.."  •  Уровень "..shown("Level","%d").."\nXP "..shown("CurrentXP","%d").." / "..shown("XPToNextLevel","%d").."\n\n"..stats.Text.."\nМаг. сопротивление  "..shown("MagicResistance","%.0f%%").."\n\nМножитель M1  "..shown("AttackDamageMultiplier","x%.2f").."\nБонус M1  "..shown("AttackDamageBonus","+%.0f").."\nРеген. маны  "..shown("ManaRegen","%.2f/с")
-  local sasuke=player:GetAttribute("HeroId")=="Sasuke"
-  statsText.Text..=string.format("\nРеген. здоровья  %.2f/с\n\n1 силы → +%d здоровья\n1 ловкости → +%d%% скорости атаки\n1 интеллекта → +%d маны\nИнтервал атаки: %.2f с",number("HealthRegen"),if sasuke then SasukeStats.Progression.HealthPerStrength else NarutoStats.Progression.HealthPerStrength,profile.AttackSpeedPerAgility*100,if sasuke then SasukeStats.Progression.NativeMana.ManaPerIntelligence else NarutoStats.Progression.NativeMana.ManaPerIntelligence,1/math.max(.01,attacksPerSecond))
+  statsText.Text..=string.format("\nРеген. здоровья  %.2f/с\nТехники +%g%%  ·  КД −%g%%\nКрит %g%%  ·  Вампиризм %g%%\nПробивание брони %g%%\nМаг. пробивание %g%%\nСтойкость %g%%  ·  Темп +%g%%",number("HealthRegen"),number("Power"),number("Haste"),number("Critical"),number("Drain"),number("Pierce"),number("Breach"),number("Tenacity"),number("Tempo"))
   -- Keep surviving items in their slots so consuming or selling a neighbour never moves a shortcut.
   local owned: {[number]: string}={}
   local assigned: {[string]: boolean}={}
@@ -5424,7 +5427,7 @@ function HUD.Start()
    local active=if id then Items.Items[id].ActiveCooldown else nil
    local passive=if id then Items.Items[id].PassiveCooldown else nil
    slot.key.Visible=spec~=nil or active~=nil
-   slot.name.Text=if id then (if spec then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
+   slot.name.Text=if id then (if Items.Items[id].Stack then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
    local personal=if id and (spec or active or passive) then number("Ready_"..id) else 0
    local shared=if spec then number("NextThrow") else 0
    Overlay.update(slot.frame,math.max(personal,shared)-now,active or passive or (if spec and personal>=shared then spec.Cooldown else Items.ThrowInterval))
@@ -5446,7 +5449,17 @@ function HUD.Start()
   if targeting and player:GetAttribute("HeroId")=="Nagato" and Nagato.Spells[targeting] then
    points.Text=Nagato.Spells[targeting].name.." · ЛКМ применить · ПКМ отменить"
   end
-
+  if model and points.Text=="" then
+   local flags={}
+   for _,pair in timedEffects do
+    local deadline=model:GetAttribute(pair[1])
+    if typeof(deadline)=="number" and deadline>now then
+     table.insert(flags,pair[2].." "..math.ceil(deadline-now).." с")
+     if #flags==3 then break end
+    end
+   end
+   points.Text=table.concat(flags,"  ·  ")
+  end
  end)
 end
 return HUD
@@ -7253,7 +7266,7 @@ local function attackSpeed(): number
  local agility = if stats then stats:GetAttribute("Agility") else 0
  local model=Players.LocalPlayer.Character
  local slow=if model then (model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number else 0
- return (if model and ((model:GetAttribute("GuyFlurryUntil") or 0) :: number)>workspace:GetServerTimeNow() then 4 else 1)*AttackRules.speed(currentProfile, if typeof(agility) == "number" then agility else 0)*(if slow>workspace:GetServerTimeNow() then .6 else 1)
+ return (if model and ((model:GetAttribute("GuyFlurryUntil") or 0) :: number)>workspace:GetServerTimeNow() then 4 else 1)*AttackRules.speed(currentProfile, if typeof(agility) == "number" then agility else 0,if stats then (stats:GetAttribute("Tempo") or 0) :: number else 0)*(if slow>workspace:GetServerTimeNow() then .6 else 1)
 end
 local function playPrediction(intent: Pending)
 	if intent.played then return end
@@ -10308,7 +10321,50 @@ local Shared = Storage:WaitForChild("Shared")
 local Items = require(Shared.Config.ItemConfig)
 local Heroes = require(Shared.Config.HeroConfig).Heroes
 local Config = require(Shared.Config.ProgressionConfig)
-local Rules = require(Shared.Game.ProgressionRules).configure(Config, Items.Items)
+local Progression=require(Shared.Game.ProgressionRules)
+local Rules=Progression.configure(Config,Items.Items)
+local Combat=require(Shared.Config.CombatConfig)
+local Attack=require(Shared.Combat.BasicAttackRules)
+local HeroesStats:{[string]:Progression.Configuration}={
+ OrangeNinja=require(Shared.Config.NarutoStatsConfig).Progression,
+ Sasuke=require(Shared.Config.SasukeStatsConfig).Progression,
+ Madara=require(Shared.Config.MadaraStatsConfig), Obito=require(Shared.Config.ObitoStatsConfig),
+ Guy=require(Shared.Config.GuyStatsConfig), Neji=require(Shared.Config.NejiStatsConfig),
+ Kakashi=require(Shared.Config.KakashiStatsConfig), Nagato=require(Shared.Config.NagatoStatsConfig),
+ Itachi=require(Shared.Config.ItachiStatsConfig),
+}
+-- Compare the actual post-recipe inventory, including removed ingredients and caps.
+local function preview(hero:string,level:number,owned:{[string]:boolean},id:string):string
+ local config=HeroesStats[hero]
+ if not config or not Items.Items[id].Permanent or owned[id] then return "" end
+ local calc=Progression.configure(config,Items.Items)
+ local p=calc.new()
+ p.Level=math.max(1,level)
+ p.Owned=table.clone(owned)
+ local a=calc.stats(p)
+ calc.equip(p.Owned,id)
+ local b=calc.stats(p)
+ local profile=Combat.Profiles[hero]
+ local function dps(v:Progression.Stats):number
+  local primary=if hero=="Guy" or hero=="OrangeNinja" then v.Strength elseif hero=="Nagato" then v.Intelligence else v.Agility
+  local hit=profile.Damage+primary+v.AttackDamageBonus+profile.DamageDice*(profile.DamageSides+1)/2
+  local rate,lo,hi=Attack.summary(profile,Attack.speed(profile,v.Agility,v.Tempo))
+  return rate*hit*(lo+hi)/2*(1+.0065*v.Critical)
+ end
+ local parts:{string}={}
+ local function delta(label:string,x:number,y:number,suffix:string)
+  if math.abs(y-x)>.001 and #parts<3 then table.insert(parts,string.format("%s %g→%g%s",label,math.round(x*10)/10,math.round(y*10)/10,suffix)) end
+ end
+ delta("Техники",a.Power,b.Power,"%")
+ delta("Урон/с",dps(a),dps(b),"")
+ delta("HP",a.MaxHealth,b.MaxHealth,"")
+ delta("Броня",a.Defense,b.Defense,"")
+ delta("Маг. защ.",a.MagicResistance,b.MagicResistance,"%")
+ delta("Чакра",a.MaxMana,b.MaxMana,"")
+ delta("КД −",a.Haste,b.Haste,"%")
+ delta("Бег",a.WalkSpeed,b.WalkSpeed,"")
+ return table.concat(parts,"  ·  ")
+end
 local Icons = require(script.Parent.ItemIcons)
 local Rounds = require(script.Parent.RoundController)
 local View = require(script.Parent.MobaHUDView)
@@ -10415,7 +10471,7 @@ function HUD.Start()
   search.Parent = panel
 
   local tabs: {[string]: TextButton} = {}
-  local sections = {"Для героя","Каталог","Инвентарь"}
+  local sections = {"Для героя","Каталог","Инвентарь","Вторая сборка"}
   for _, key in sections do tabs[key] = button(panel,key,key) end
   tabs[sections[2]].Text = "Весь каталог"
   local filters: {[string]: TextButton} = {}
@@ -10464,6 +10520,10 @@ function HUD.Start()
   action.TextSize = 15
   local status = label(panel,"Status","",12)
   status.TextWrapped = true
+  local comparison=label(panel,"Comparison","",12)
+  fit(comparison)
+  comparison.TextColor3=green
+  comparison.TextXAlignment=Enum.TextXAlignment.Center
 
   local section = sections[1]
   local group: string? = nil
@@ -10474,11 +10534,32 @@ function HUD.Start()
   local serial = 0
   local quote = 0
   local tiles: {[string]: {button: TextButton, cost: TextLabel, art: Frame, badge: TextLabel, search: string}} = {}
+  -- Each icon has many gradient strips. Keep only the viewport and one
+  -- extra row on each side alive, even when all 81 entries match a search.
+  local queued=false
+  local function scheduleArt()
+   if queued then return end
+   queued=true
+   task.defer(function()
+    queued=false
+    if not shade.Parent then return end
+    local first=list.CanvasPosition.Y/math.max(.01,scale.Scale)
+    local last=first+list.Size.Y.Offset
+    for id,tile in tiles do
+     local y=tile.button.Position.Y.Offset
+     local visible=shade.Visible and tile.button.Visible and y+94>=first-99 and y<=last+99
+     local icon=tile.art:FindFirstChild("Icon")
+     if visible and not icon then Icons.draw(tile.art,id)
+     elseif not visible and icon then icon:Destroy() end
+    end
+   end)
+  end
+  list:GetPropertyChangedSignal("CanvasPosition"):Connect(scheduleArt)
   local refresh: () -> ()
   local function setOpen(open: boolean)
    shade.Visible = open
    player:SetAttribute("ShopOpen",open)
-   if not open then search:ReleaseFocus() end
+   if not open then search:ReleaseFocus(); scheduleArt() end
   end
   for index, id in Items.Order do
    local item = Items.Items[id]
@@ -10517,7 +10598,7 @@ function HUD.Start()
    local viewport = shade.AbsoluteSize
    if viewport.X < 1 or viewport.Y < 1 then return end
    narrow = viewport.X < viewport.Y and viewport.X < 700
-   local w,h = if narrow then 382 else 824, if narrow then 756 else 506
+   local w,h = if narrow then 382 else 824, if narrow then 793 else 506
    scale.Scale = math.max(.01,math.min(1,(viewport.X-12)/w,(viewport.Y-12)/h))
    for _,limit in limits do limit.MaxTextSize = math.max(5,math.round(13*scale.Scale)) end
    panel.Size = UDim2.fromOffset(w,h)
@@ -10527,10 +10608,12 @@ function HUD.Start()
    if narrow then place(search,12,48,w-24,32) else place(search,202,9,w-404,32) end
    local tabY = if narrow then 86 else 48
    for i,key in sections do
-    local tabWidth = (w-24)/3
+    local tabWidth = (w-24)/#sections
+    tabs[key].TextWrapped=true
+    tabs[key].TextSize=if narrow then 11 else 13
     place(tabs[key],12+(i-1)*tabWidth,tabY,tabWidth-2,32)
    end
-   local across = if narrow then 4 else #Items.Groups
+   local across = if narrow then 4 else 6
    local chipWidth = (w-24)/across
    for i,key in Items.Groups do
     place(filters[key],12+(i-1)%across*chipWidth,tabY+37+math.floor((i-1)/across)*33,chipWidth-2,30)
@@ -10538,17 +10621,18 @@ function HUD.Start()
    local top = tabY+41+math.ceil(#Items.Groups/across)*33
    listWidth = if narrow then w-24 else 474
    local detailWidth = if narrow then w-24 else w-listWidth-34
-   local listHeight = if narrow then 347 else h-top-36
+   local listHeight = if narrow then 283 else h-top-36
    place(list,12,top,listWidth,listHeight)
    place(empty,20,top+8,listWidth-22,48)
-   local detailHeight = if narrow then 211 else listHeight-6
+   local detailHeight = if narrow then 242 else listHeight-6
    place(detail,if narrow then 12 else listWidth+22,if narrow then top+listHeight+4 else top+6,detailWidth,detailHeight)
    place(name,12,4,detailWidth-24,36)
-   place(description,12,40,detailWidth-24,if narrow then 54 else 84)
-   place(note,12,if narrow then 94 else 130,detailWidth-24,if narrow then 39 else 62)
-   for i,b in parts do place(b,12+(i-1)*(detailWidth-20)/2,if narrow then 134 else 204,(detailWidth-28)/2,32) end
+   place(description,12,40,detailWidth-24,if narrow then 81 else 84)
+   place(note,12,if narrow then 121 else 126,detailWidth-24,if narrow then 39 else 62)
+   for i,b in parts do place(b,12+(i-1)*(detailWidth-20)/2,if narrow then 163 else 194,(detailWidth-28)/2,32) end
    place(action,12,detailHeight-41,detailWidth-24,34)
    place(status,14,h-31,w-28,28)
+   place(comparison,14,h-31,w-28,28)
   end
   shade:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
    layout()
@@ -10580,7 +10664,13 @@ function HUD.Start()
     end
    end
    local hero = tostring(player:GetAttribute("HeroId"))
-   local guide = section == sections[1] and Items.Picks[hero] ~= nil
+   local second=section==sections[4]
+   local guide = (section == sections[1] or second) and Items.Picks[hero] ~= nil
+   local styles=Items.Styles[hero]
+   if styles then
+    tabs[sections[1]].Text=styles[1]
+    tabs[sections[4]].Text=styles[2]
+   end
    local bag = section == sections[3]
    for key,chip in filters do
     chip.BackgroundColor3 = if group == key then gold else View.Card
@@ -10613,20 +10703,19 @@ function HUD.Start()
     place(tile.button,x*(width+5),y,width,94)
     x += 1
     if x == columns then x = 0; y += 99 end
-    tile.badge.Text = badge
+    tile.badge.Text = if badge~="" then badge elseif item.ActiveCooldown then "◆" elseif item.PassiveCooldown then "◇" else ""
     if reason then reasons[id] = reason end
-    if not tile.art:FindFirstChild("Icon") then Icons.draw(tile.art,id) end
     first = first or id
     if bag then
      tile.cost.Text = tostring(Rules.saleValue(id,amount("RefundUntil_"..id),now)).." зол."
     elseif guide and upgraded[id] and not owned[id] then
      tile.cost.Text = "Улучшено"
-    elseif owned[id] and not item.Throw then
+    elseif owned[id] and not item.Stack then
      tile.cost.Text = "В инвентаре"
     else
      tile.cost.Text = tostring(Rules.purchaseCost(owned,id)).." зол."
     end
-    if item.Throw then tile.cost.Text ..= " · ×"..amount("Count_"..id) end
+    if item.Stack then tile.cost.Text ..= " · ×"..amount("Count_"..id) end
     tile.cost.TextColor3 = if not bag and (owned[id] or (guide and upgraded[id])) then green else gold
    end
    core.Visible = guide
@@ -10636,7 +10725,7 @@ function HUD.Start()
     local heroName = Heroes[hero].Name:gsub(" ·.*","")
     core.Text = heroName.."   /   ПОРЯДОК ПОКУПКИ"
     heading(core)
-    for index,pick in Items.Picks[hero] do
+    for index,pick in (if second then Items.Alternate[hero] else Items.Picks[hero]) do
      show(pick.Id,tostring(index),pick.Reason)
      if not owned[pick.Id] and not upgraded[pick.Id] then nextBuy = nextBuy or pick.Id end
     end
@@ -10659,14 +10748,17 @@ function HUD.Start()
     end
    end
    upgrades.Visible = hasUpgrades
+   scheduleArt()
    list.CanvasSize = UDim2.fromOffset(0,y+(if x > 0 then 99 else 0))
    if not selected or not tiles[selected].button.Visible then selected = nextBuy or first end
    for id,tile in tiles do tile.button.BackgroundColor3 = if selected == id then selectedColor else View.Card end
    empty.Visible = first == nil
    empty.Text = if bag and count == 0 then "Инвентарь пуст" else "Предметы не найдены"
    detail.Visible = selected ~= nil
+   comparison.Visible=not bag and selected~=nil and status.Text==""
    if not selected then return end
    local id = selected :: string
+   if comparison.Visible then comparison.Text=preview(hero,amount("Level"),owned,id) end
    local item = Items.Items[id]
    name.Text = item.Name
    description.Text = item.Description
@@ -10688,16 +10780,16 @@ function HUD.Start()
    end
    if bag then
     local remaining = math.ceil(deadline-now)
-    note.Text = (if item.Throw then "За 1 шт. · " else "")..(if remaining > 0 then "Полный возврат ещё "..remaining.." с" else "Возврат 50% стоимости")
-    action.Text = (if item.Throw then "Продать 1 шт. за " else "Продать за ")..quote.." зол."
+    note.Text = (if item.Stack then "За 1 шт. · " else "")..(if remaining > 0 then "Полный возврат ещё "..remaining.." с" else "Возврат 50% стоимости")
+    action.Text = (if item.Stack then "Продать 1 шт. за " else "Продать за ")..quote.." зол."
     action.Active = pending == nil and balance + quote <= Config.MaxGold
     if balance + quote > Config.MaxGold then action.Text = "Кошелёк заполнен" end
    else
     note.Text = if guide then reasons[id] or "" elseif group == "Маг. урон" then Items.MagicHints[id] elseif item.Lore then item.Lore elseif item.Recipe then "Компоненты рецепта" else ""
-    if item.Throw then note.Text = string.format("КД %g с · В ячейке %d/%d",item.Throw.Cooldown,amount("Count_"..id),Items.StackLimit) end
-    local stackFull = item.Throw ~= nil and amount("Count_"..id)>=Items.StackLimit
-    action.Active = not stackFull and pending == nil and (item.Throw ~= nil or not owned[id]) and room and not fullHealth and balance >= cost
-    action.Text = if stackFull then "В ячейке уже "..Items.StackLimit.." шт." elseif owned[id] and not item.Throw then "В инвентаре" elseif not room then "Нет места в инвентаре"
+    if item.Stack then note.Text = string.format("КД %g с · В ячейке %d/%d",item.ActiveCooldown or (item.Throw :: any).Cooldown,amount("Count_"..id),Items.StackLimit) end
+    local stackFull = item.Stack ~= nil and amount("Count_"..id)>=Items.StackLimit
+    action.Active = not stackFull and pending == nil and (item.Stack ~= nil or not owned[id]) and room and not fullHealth and balance >= cost
+    action.Text = if stackFull then "В ячейке уже "..Items.StackLimit.." шт." elseif owned[id] and not item.Stack then "В инвентаре" elseif not room then "Нет места в инвентаре"
      elseif fullHealth then "Здоровье полное" elseif balance < cost then "Не хватает "..(cost-balance).." зол."
      else (if cost < item.Cost then "Собрать за " else "Купить за ")..cost.." зол."
    end
@@ -10746,7 +10838,7 @@ function HUD.Start()
    filters[key].Activated:Connect(function() navigate(sections[2],if key == group then nil else key,nil) end)
   end
   search:GetPropertyChangedSignal("Text"):Connect(function()
-   if section == sections[1] and search.Text ~= "" then section = sections[2] end
+   if (section == sections[1] or section == sections[4]) and search.Text ~= "" then section = sections[2] end
    list.CanvasPosition = Vector2.zero
    refresh()
   end)
@@ -10789,6 +10881,7 @@ function HUD.Start()
     pending = nil
     status.Text = messages[reason] or "Операция недоступна"
     status.TextColor3 = if success then green else gold
+    task.delay(1.8,function() if request==serial then status.Text="";refresh() end end)
     refresh()
    end
   end)
@@ -19593,9 +19686,10 @@ function Icons.draw(parent: GuiObject, id: string): Frame
   return canvas
  end
  local columns = atlas.Size / atlas.StripWidth
- local crest = (crests :: {[string]: string})[id]
+ local item=Items.Items[id]
+ local crest = item.Mark or (crests :: {[string]: string})[id]
  local recipe = Items.Items[id].Recipe
- local artId = if id=="SealLining" then "ChakraPaper" elseif id=="MistMantle" then "AkatsukiCloak" elseif crest and recipe then recipe[1] else id
+ local artId = if item.Art then item.Art elseif id=="SealLining" then "ChakraPaper" elseif id=="MistMantle" then "AkatsukiCloak" elseif crest and recipe then recipe[1] else id
  for index, colors in strips(artId) do
   local i = index - 1
   local stripe = Instance.new("Frame")
@@ -19616,7 +19710,10 @@ function Icons.draw(parent: GuiObject, id: string): Frame
   seal.AnchorPoint=Vector2.new(1,0)
   seal.Position=UDim2.fromScale(1,0)
   seal.Size=UDim2.fromScale(.38,.38)
-  seal.BackgroundColor3=Color3.fromRGB(112,39,28)
+  seal.BackgroundColor3=if item.ActiveCooldown then Color3.fromRGB(16,99,96)
+   elseif item.Power then Color3.fromRGB(74,53,139)
+   elseif item.DefenseBonus or item.HealthBonus then Color3.fromRGB(40,70,122)
+   else Color3.fromRGB(112,39,28)
   seal.TextColor3=Color3.fromRGB(255,225,150)
   seal.Font=Enum.Font.GothamBold
   seal.TextScaled=true
@@ -35222,9 +35319,9 @@ function Rules.aimScore(side: number, forward: number, hero: boolean, preferred:
 	return angle + fringe - (if hero then 14 else 0) - stickiness
 end
 
-function Rules.speed(profile: Profile, agility: number): number
+function Rules.speed(profile: Profile, agility: number, tempo:number?): number
  if agility ~= agility or math.abs(agility) == math.huge then agility = 0 end
- return math.min(1 + math.max(0, agility) * profile.AttackSpeedPerAgility, profile.MaxAttacksPerSecond * profile.AttackCooldown)
+ return math.min(1 + math.max(0, agility) * profile.AttackSpeedPerAgility + (tempo or 0)*.01, profile.MaxAttacksPerSecond * profile.AttackCooldown)
 end
 return Rules
 ]]></ProtectedString>
@@ -40083,75 +40180,83 @@ return table.freeze({ DefaultHero = "OrangeNinja", Heroes = heroes, AppearanceVe
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 export type Item = {
+ Art:string?, Mark:string?, Stack:boolean?, Supply:boolean?,
+ Power:number?, Tempo:number?, Critical:number?, Drain:number?, Pierce:number?, Breach:number?,
+ Haste:number?, Tenacity:number?, Recovery:number?, Wound:number?, Farm:number?,
  Name: string, Description: string, Cost: number, Permanent: boolean,
  DamageBonus: number?, AttackBonus: number?, HealthBonus: number?, SpeedBonus: number?, DefenseBonus: number?, MagicResistance: number?,
  Throw: {Cooldown: number, Speed: number, Range: number, ClashRadius: number, Damage: number}?, Lore: string?, StrengthBonus: number?, AgilityBonus: number?, IntelligenceBonus: number?, BasicAttackReduction: number?,
  ManaBonus: number?, RegenBonus: number?, Heal: number?, Recipe: {string}?, ActiveCooldown: number?, PassiveCooldown: number?,
 }
--- Gold benchmarks: HP 3.5, armor 50, flat attack 50, walk speed 100, chakra 1.5, chakra/s 130.
--- Price attack multipliers against a base hit of 10. STR/AGI/INT budgets of 125/105/100
--- include derived stats, primary attack and technique scaling on a hero who uses the attribute.
--- Value attack reduction as extra HP at 1,000 health with 65% of damage from basic attacks.
--- Components round to 5 gold. Completed recipes use 1.8x the stat budget, rounded to 25,
--- calibrated to six finished items around minute 22 at 70% last hits on one lane.
--- Cost is the total including components. Consumables use their own per-use prices.
-local items: {[string]: Item} = {
- IronBlade = {Name="Кунай", Description="+15% к базовой части атаки", Cost=75, Permanent=true, DamageBonus=.15},
- GuardianArmor = {Name="Протектор Конохи", Description="+40 здоровья", Cost=140, Permanent=true, HealthBonus=40},
- SwiftBoots = {Name="Сандалии шиноби", Description="+2 к скорости бега", Cost=200, Permanent=true, SpeedBonus=2},
- ChakraPaper = {Name="Бумага чакры", Description="+45 чакры, +0,25 чакры/с", Cost=100, Permanent=true, ManaBonus=45, RegenBonus=.25},
- AnbuGuard = {Name="Наручи АНБУ", Description="+2 брони", Cost=100, Permanent=true, DefenseBonus=2},
- HealingPotion = {Name="Рамэн Ичираку", Description="Сразу восстанавливает 60 здоровья", Cost=100, Permanent=false, Heal=60},
- SageScroll = {Name="Свиток Мёбоку", Description="+90 здоровья, +100 чакры, +0,7 чакры/с", Cost=1000, Permanent=true,
-  HealthBonus=90, ManaBonus=100, RegenBonus=.7, Recipe={"ChakraPaper","GuardianArmor"}},
- JoninVest = {Name="Жилет дзёнина", Description="+140 здоровья, +3 брони", Cost=1150, Permanent=true,
-  HealthBonus=140, DefenseBonus=3, Recipe={"GuardianArmor","AnbuGuard"}},
- Kusanagi = {Name="Кусанаги", Description="+15% к базе атаки, +8 урона атаки, +65 чакры, +0,25 чакры/с", Cost=1100, Permanent=true,
-  DamageBonus=.15, AttackBonus=8, ManaBonus=65, RegenBonus=.25, Recipe={"IronBlade","ChakraPaper"}},
- FumaShuriken = {Name="Сюрикен Фума", Description="+15% к базе атаки, +5 урона атаки, +3 к скорости бега", Cost=1125, Permanent=true,
-  DamageBonus=.15, AttackBonus=5, SpeedBonus=3, Recipe={"IronBlade","SwiftBoots"}},
- AkatsukiCloak = {Name="Плащ Акацуки", Description="+3 брони, +120 чакры, +0,8 чакры/с", Cost=775, Permanent=true,
-  DefenseBonus=3, ManaBonus=120, RegenBonus=.8, Recipe={"AnbuGuard","ChakraPaper"}},
- SignalWire = {Name="Катушка троса", Description="+3 урона обычной атаки", Cost=150, Permanent=true, AttackBonus=3},
- FieldFlask = {Name="Фляга разведчика", Description="+65 здоровья", Cost=230, Permanent=true, HealthBonus=65},
- WireGauntlet = {Name="Перчатка тросовика", Description="+9 урона обычной атаки, +3 брони", Cost=1075, Permanent=true,
-  AttackBonus=9, DefenseBonus=3, Recipe={"SignalWire","AnbuGuard"}},
- CourierSash = {Name="Пояс гонца", Description="+100 здоровья, +4 к скорости бега", Cost=1350, Permanent=true,
-  HealthBonus=100, SpeedBonus=4, Recipe={"FieldFlask","SwiftBoots"}},
- StoneWraps = {Name="Бинты каменной ладони", Cost=1075, Permanent=true, Recipe={"FieldFlask","AnbuGuard"},
-  Description="+4 силы, +2 брони", Lore="Между слоями ткани зашиты тонкие каменные пластины.",
-  StrengthBonus=4, DefenseBonus=2},
- ThreadRing = {Name="Кольцо возвратной нити", Cost=1575, Permanent=true, Recipe={"SignalWire","SwiftBoots"},
-  Description="+4 ловкости, +5 урона обычной атаки, +2 к скорости бега", Lore="Нить проходит через паз кольца и возвращает брошенный кунай в ладонь.",
-  AgilityBonus=4, AttackBonus=5, SpeedBonus=2},
- RainBeads = {Name="Чётки тихого дождя", Cost=1175, Permanent=true, Recipe={"ChakraPaper","AnbuGuard"},
-  Description="+4 интеллекта, +45 чакры, +0,65 чакры/с, +2 брони", Lore="В каждой бусине спрятана полоска бумаги с печатью сосредоточения.",
-  IntelligenceBonus=4, ManaBonus=45, RegenBonus=.65, DefenseBonus=2},
- EmberSeal = {Name="Печать тлеющих углей", Cost=850, Permanent=true, Recipe={"ChakraPaper","SignalWire"},
-  Description="+180 чакры, +0,4 чакры/с, +3 урона обычной атаки", Lore="Медная нить замыкает контур печати вокруг угольного сердечника.",
-  ManaBonus=180, RegenBonus=.4, AttackBonus=3},
- ReedLining = {Name="Тростниковый подбой", Cost=1225, Permanent=true, Recipe={"FieldFlask","AnbuGuard"},
-  Description="+80 здоровья, +2 брони, −12% входящего урона обычных атак", Lore="Гибкие планки вшивают под жилет, чтобы распределить силу удара.",
-  HealthBonus=80, DefenseBonus=2, BasicAttackReduction=.12},
- SealLining = {Name="Подкладка с рассеивающей печатью", Cost=130, Permanent=true, MagicResistance=10,
-  Description="Снижает получаемый магический урон ещё на 10%.",
-  Lore="Шиноби прячет под воротом полоску ткани. При касании чужой чакры тушь растекается по нитям."},
- MistMantle = {Name="Плащ хранителя тумана", Cost=1625, Permanent=true, Recipe={"FieldFlask","SealLining"},
-  HealthBonus=160, MagicResistance=25, Description="+160 здоровья. Снижает получаемый магический урон ещё на 25%.",
-  Lore="Перед боем подол смачивают из фляги. Под ударом техники по узору печати поднимается холодный пар."},
- MistTabi = {Name="Таби туманной переправы", Cost=1200, Permanent=true, Recipe={"StormTabi","SealLining"},
-  SpeedBonus=2.5, ManaBonus=80, RegenBonus=.45, MagicResistance=18,
-  Description="+2,5 к скорости бега, +80 чакры, +0,45 чакры/с. Снижают получаемый магический урон ещё на 18%.",
-  Lore="Вторую печать вышивают вокруг щиколотки. Её нить отводит чужую чакру к мокрой подошве."},
- StormTabi = {Name="Таби грозового дозора", Cost=775, Permanent=true, Recipe={"SwiftBoots","ChakraPaper"},
-  Description="+2,5 к скорости бега, +80 чакры, +0,45 чакры/с", Lore="На стельке выведена печать для переходов по мокрым ветвям.",
-  SpeedBonus=2.5, ManaBonus=80, RegenBonus=.45},
- AnbuMask = {Name="Маска АНБУ", Description="+3 брони, +2,5 к скорости бега, +50 здоровья", Cost=1025, Permanent=true,
-  DefenseBonus=3, SpeedBonus=2.5, HealthBonus=50, Recipe={"AnbuGuard","SwiftBoots"}},
-}
--- A single finished component is credited in full. Copy its stats so buying the
--- effect preserves the build even when balance changes the component later.
-local function upgrade(base: string, name: string, premium: number, effect: string, lore: string, cooldown: number?): Item
+-- Prices include all ingredients. Only the finished item's attributes are equipped.
+local items: {[string]: Item} = {}
+local order: {string} = {}
+local function put(id:string,name:string,cost:number,stats:{[string]:any},recipe:{string}?,effect:string?,art:string?,mark:string?)
+ local parts: {string} = {}
+ for _,pair in {
+  {"StrengthBonus","силы"},{"AgilityBonus","ловкости"},{"IntelligenceBonus","интеллекта"},
+  {"AttackBonus","к атаке"},{"Tempo","% базовой скорости атак"},{"Critical","% крита ×1,65"},
+  {"Drain","% вампиризма атак"},{"Pierce","% пробивания брони"},{"Power","% силы техник"},
+  {"Breach","% пробивания маг. защиты"},{"Haste","% сокращения КД"},
+  {"HealthBonus","здоровья"},{"DefenseBonus","брони"},{"MagicResistance","% маг. защиты"},
+  {"ManaBonus","чакры"},{"RegenBonus","чакры/с"},{"Recovery","здоровья/с"},
+  {"SpeedBonus","к бегу"},{"Tenacity","% стойкости к оглушению"},
+  {"Wound","% подавления лечения на 3 с"},{"Farm","% урона крипам и лесу, кроме боссов"},
+ } do
+  local value=stats[pair[1]]
+  if value then table.insert(parts,"+"..value..(if pair[2]:sub(1,1)=="%" then "" else " ")..pair[2]) end
+ end
+ if stats.BasicAttackReduction then table.insert(parts,"−"..math.round(stats.BasicAttackReduction*100).."% урона от атак") end
+ if effect then table.insert(parts,effect) end
+ stats.Name=name
+ stats.Cost=cost
+ stats.Recipe=recipe
+ stats.Description=table.concat(parts," · ")
+ stats.Art=art
+ stats.Mark=mark
+ stats.Permanent=not (stats.Heal or stats.Supply)
+ stats.Stack=stats.Supply
+ items[id]=stats :: any
+ table.insert(order,id)
+end
+
+-- Starter items and specialist components.
+put("IronBlade","Кунай шиноби",75,{AttackBonus=4})
+put("GuardianArmor","Протектор Конохи",100,{HealthBonus=55})
+put("SwiftBoots","Сандалии шиноби",165,{SpeedBonus=2})
+put("ChakraPaper","Бумага чакры",80,{ManaBonus=60,RegenBonus=.5})
+put("AnbuGuard","Наручи АНБУ",100,{DefenseBonus=3})
+put("SignalWire","Катушка троса",180,{Tempo=12})
+put("FieldFlask","Фляга разведчика",225,{HealthBonus=75,Recovery=1.5})
+put("SealLining","Подкладка с печатью",150,{MagicResistance=10})
+put("FocusInk","Чернила концентрации",100,{Power=5},nil,nil,"ChakraPaper","術")
+put("RedCord","Алый шнур",275,{StrengthBonus=5},nil,nil,"StoneWraps","力")
+put("SilkCord","Шёлковый шнур",275,{AgilityBonus=5},nil,nil,"ThreadRing","速")
+put("Jade","Нефритовая бусина",275,{IntelligenceBonus=5},nil,nil,"RainBeads","知")
+put("Clock","Песочные часы",260,{Haste=5},nil,nil,"SageScroll","時")
+put("Fang","Клык рыси",300,{Critical=12},nil,nil,"IronBlade","牙")
+put("Leech","Кровавая нить",285,{Drain=7},nil,nil,"SignalWire","血")
+put("Shard","Осколок печати",240,{Breach=12},nil,nil,"AnbuGuard","破")
+
+-- General gear. The next tier retains the complete stat line of its base.
+put("SageScroll","Свиток Мёбоку",1025,{HealthBonus=175,ManaBonus=180,RegenBonus=2,Haste=7},{"ChakraPaper","GuardianArmor"})
+put("JoninVest","Жилет дзёнина",1025,{HealthBonus=275,DefenseBonus=6},{"GuardianArmor","AnbuGuard"})
+put("Kusanagi","Кусанаги",1125,{AttackBonus=19,Power=9,ManaBonus=90,RegenBonus=1},{"IronBlade","ChakraPaper"})
+put("FumaShuriken","Сюрикен Фума",1110,{AttackBonus=14,Tempo=22,SpeedBonus=3},{"IronBlade","SwiftBoots"})
+put("AkatsukiCloak","Плащ Акацуки",950,{DefenseBonus=5,ManaBonus=220,RegenBonus=3,Power=10},{"AnbuGuard","ChakraPaper"})
+put("WireGauntlet","Перчатка тросовика",990,{AttackBonus=15,Tempo=24,DefenseBonus=5},{"SignalWire","AnbuGuard"})
+put("CourierSash","Пояс гонца",985,{HealthBonus=185,SpeedBonus=4,Recovery=3},{"FieldFlask","SwiftBoots"})
+put("StoneWraps","Бинты каменной ладони",1125,{StrengthBonus=11,DefenseBonus=4,Power=12},{"RedCord","AnbuGuard"})
+put("ThreadRing","Кольцо возвратной нити",1175,{AgilityBonus=10,AttackBonus=8,SpeedBonus=2,Power=10},{"SilkCord","SwiftBoots"})
+put("RainBeads","Чётки тихого дождя",1150,{IntelligenceBonus=11,Power=16,RegenBonus=2,Haste=6},{"Jade","FocusInk"})
+put("EmberSeal","Печать тлеющих углей",1075,{ManaBonus=240,RegenBonus=1.5,Power=20},{"ChakraPaper","FocusInk"})
+put("ReedLining","Тростниковый подбой",1080,{HealthBonus=180,DefenseBonus=4,BasicAttackReduction=.15,Recovery=2},{"FieldFlask","AnbuGuard"})
+put("MistMantle","Плащ хранителя тумана",1350,{HealthBonus=240,MagicResistance=25,Recovery=3},{"FieldFlask","SealLining"})
+put("StormTabi","Таби грозового дозора",755,{SpeedBonus=3,ManaBonus=115,RegenBonus=1,Haste=7},{"SwiftBoots","ChakraPaper"})
+put("MistTabi","Таби туманной переправы",1220,{SpeedBonus=3,ManaBonus=115,RegenBonus=1,Haste=7,MagicResistance=18,Tenacity=15},{"StormTabi","SealLining"})
+put("AnbuMask","Маска АНБУ",920,{DefenseBonus=5,SpeedBonus=3,HealthBonus=135,Tenacity=10},{"AnbuGuard","SwiftBoots"})
+
+local function upgrade(itemId:string,base: string, name: string, premium: number, effect: string, lore: string, cooldown: number?): Item
  local item = table.clone(items[base])
  item.Name = name
  item.Recipe = {base}
@@ -40159,196 +40264,174 @@ local function upgrade(base: string, name: string, premium: number, effect: stri
  item.Description = effect
  item.Lore = lore
  item.ActiveCooldown = cooldown
+ table.insert(order,itemId)
  return item
 end
-items.RiverShell = upgrade("ReedLining", "Панцирь речной черепахи", 900,
+items.RiverShell = upgrade("RiverShell","ReedLining", "Панцирь речной черепахи", 410,
  "На 4 с снижает урон обычных атак клонов и призывов на 30%. КД 35 с.",
  "Разведчик затягивает боковые ремни, и пластины смыкаются вокруг рёбер.", 35)
-items.ReturnKnot = upgrade("JoninVest", "Подкладка с узлом возврата", 800,
+items.ReturnKnot = upgrade("ReturnKnot","JoninVest", "Подкладка с узлом возврата", 500,
  "Захват, обездвиживание или гендзюцу дают −20% урона от героев, кроме чистого, на 2 с. КД 32 с.",
  "В вороте зашит узел чакры. Когда тело сковывает чужая техника, узел распускается.")
-items.WatchBell = upgrade("AnbuMask", "Дозорный колокольчик", 650,
+items.WatchBell = upgrade("WatchBell","AnbuMask", "Дозорный колокольчик", 350,
  "Ставит у ног звонок на 12 с. В радиусе 8 студов замедляет героя на 25% на 1,5 с. КД 30 с.",
  "Латунный колокольчик висит на разведочной нити. Её можно перебить обычным ударом.", 30)
-items.SparkTanto = upgrade("Kusanagi", "Танто второй искры", 1000,
+items.SparkTanto = upgrade("SparkTanto","Kusanagi", "Танто второй искры", 575,
  "После прямого попадания техникой следующий удар по тому же герою за 3 с сильнее на 25%. КД 6 с.",
  "По желобку чакропроводящего лезвия пробегает искра от последней техники.")
-items.SuppressionSeal = upgrade("WireGauntlet", "Печать подавления", 500,
+items.SuppressionSeal = upgrade("SuppressionSeal","WireGauntlet", "Печать подавления", 500,
  "Ваши атаки и техники наносят на 25% больше урона боевым клонам и призывам, кроме чистого урона.",
  "Чернила на перчатке проявляют нити чужой чакры.")
-items.ReleaseBand = upgrade("StormTabi", "Браслет освобождения", 850,
+items.ReleaseBand = upgrade("ReleaseBand","StormTabi", "Браслет освобождения", 535,
  "Снимает обычное оглушение и корни. Не прерывает захват, сон или вытягивание души. КД 50 с.",
  "Движение пальцев высвобождает короткий импульс чакры.", 50)
-items.DispelScroll = upgrade("SageScroll", "Свиток рассеивания", 600,
+items.DispelScroll = upgrade("DispelScroll","SageScroll", "Свиток усмирения", 425,
  "В радиусе 24 студов на 4 с замедляет движение и атаки видимых вражеских клонов и призывов на 40%. КД 40 с.",
  "Круг печатей ослабляет связь с призывателем.", 40)
-items.SamuraiArmor = upgrade("JoninVest", "Доспех самурая", 850,
+items.SamuraiArmor = upgrade("SamuraiArmor","JoninVest", "Доспех самурая", 435,
  "При атаках двух разных героев или призывов за 2 с снижает урон обычных атак от них на 15%, начиная со второго нападающего.",
  "Перекрывающиеся пластины защищают от ударов с разных сторон.")
 items.ReturnKnot.PassiveCooldown = 32
 items.SparkTanto.PassiveCooldown = 6
+-- Attacks, farming and sustain.
+put("TigerClaw","Коготь тигра",1390,{AttackBonus=19,Critical=26},{"Fang","IronBlade"},nil,"Kusanagi","虎")
+put("Falcon","Перья сокола",1275,{Tempo=34,Critical=18,SpeedBonus=1.5},{"SignalWire","Fang"},nil,"FumaShuriken","鷹")
+put("RedFang","Багровый клык",1460,{AttackBonus=16,Drain=18,HealthBonus=110},{"Leech","IronBlade"},nil,"IronBlade","赤")
+put("Breaker","Клинок раскола",1450,{AttackBonus=22,Pierce=40},{"IronBlade","SilkCord"},nil,"Kusanagi","破")
+put("Hunt","Коса жатвы",925,{AttackBonus=12,Tempo=15,Farm=38},{"IronBlade","SignalWire"},nil,"WireGauntlet","狩")
+put("Thorn","Колючая цепь",1125,{Tempo=21,AttackBonus=14,Wound=40},{"SignalWire","IronBlade"},nil,"SignalWire","棘")
+put("Duel","Пояс дуэлянта",1350,{StrengthBonus=9,Tempo=26,Drain=10},{"RedCord","Leech"},nil,"CourierSash","闘")
+put("Crescent","Серп полумесяца",1580,{Critical=20,AttackBonus=16,Pierce=25},{"Fang","SilkCord"},nil,"FumaShuriken","月")
+
+-- Techniques and chakra.
+put("SunScript","Свиток полуденного солнца",1580,{Power=31,IntelligenceBonus=8},{"FocusInk","Jade"},nil,"SageScroll","日")
+put("VoidInk","Чернила пустоты",1330,{Power=16,Breach=38},{"Shard","FocusInk"},nil,"ChakraPaper","空")
+put("Hourglass","Часы Песка",1375,{Power=14,Haste=16,ManaBonus=125},{"Clock","FocusInk"},nil,"RainBeads","砂")
+put("Cinder","Пепельная метка",1140,{Power=15,Wound=40,RegenBonus=1},{"FocusInk","ChakraPaper"},nil,"EmberSeal","灰")
+put("Thunder","Свиток грома",1490,{Power=20,AgilityBonus=11,Haste=6},{"SilkCord","FocusInk"},nil,"ThreadRing","雷")
+put("Mountain","Печать горы",1475,{Power=18,StrengthBonus=12,HealthBonus=75},{"RedCord","FocusInk"},nil,"StoneWraps","山")
+put("DeepWell","Чаша глубин",1180,{IntelligenceBonus=8,ManaBonus=360,RegenBonus=5,Haste=6},{"Jade","ChakraPaper"},nil,"FieldFlask","泉")
+put("WildFire","Огненный оберег",955,{Power=12,Farm=35,ManaBonus=125},{"ChakraPaper","FocusInk"},nil,"EmberSeal","炎")
+put("Eclipse","Затмение",1690,{Power=13,Breach=25,ActiveCooldown=45},{"Shard","FocusInk"},"На 5 с +20% силы техник (предел 100%). КД 45 с.","EmberSeal","蝕")
+
+-- Defence and initiation.
+put("Bastion","Панцирь горного духа",1450,{HealthBonus=420,Recovery=7},{"GuardianArmor","FieldFlask"},nil,"JoninVest","岩")
+put("Fort","Сталь Железной страны",1500,{DefenseBonus=14,HealthBonus=180},{"AnbuGuard","GuardianArmor"},nil,"AnbuGuard","鉄")
+put("Will","Узел несгибаемой воли",1240,{Tenacity=30,HealthBonus=205,MagicResistance=12},{"SealLining","GuardianArmor"},nil,"ThreadRing","心")
+put("Dawn","Мантия рассвета",1350,{MagicResistance=20,Power=14,IntelligenceBonus=6},{"Jade","SealLining"},nil,"AkatsukiCloak","暁")
+put("Mirror","Зеркало воздаяния",1580,{DefenseBonus=8,HealthBonus=180,ActiveCooldown=35},{"AnbuGuard","FieldFlask"},"4 с возвращает героям 30% полученного от атак урона магией. КД 35 с.","AnbuGuard","鏡")
+put("Barrier","Печать убежища",1525,{HealthBonus=220,ActiveCooldown=40,Tenacity=15},{"GuardianArmor","RedCord"},"На 3 с −45% входящего урона, кроме чистого. КД 40 с.","GuardianArmor","守")
+put("Tempest","Сандалии тайфуна",1120,{SpeedBonus=3,Tempo=22,ActiveCooldown=24},{"SwiftBoots","SignalWire"},"Ускорение бега на 45% на 3 с. КД 24 с.","SwiftBoots","風")
+put("Chase","Лента преследования",1230,{SpeedBonus=3,AgilityBonus=8,Haste=8},{"SwiftBoots","SilkCord"},nil,"CourierSash","追")
+put("Pulse","Громовой узел",1365,{Power=10,HealthBonus=165,ActiveCooldown=32},{"FocusInk","GuardianArmor"},"Враги в радиусе 17 бегут на 35% медленнее 2 с. КД 32 с.","AnbuMask","震")
+
+-- Team items. Shared effects refresh instead of multiplying.
+put("Sanctuary","Свиток полевого медика",1480,{Haste=10,RegenBonus=2,ActiveCooldown=42},{"Clock","ChakraPaper"},"Лечит героев на 12% макс. здоровья раз в 8 с. Радиус 26, КД 42 с.","SageScroll","医")
+put("Banner","Знамя союза",1460,{DefenseBonus=6,HealthBonus=160,ActiveCooldown=38},{"AnbuGuard","GuardianArmor"},"Герои рядом получают −22% урона, кроме чистого, на 5 с. Радиус 26, КД 38 с.","JoninVest","盟")
+put("March","Барабан наступления",1300,{Tempo=22,SpeedBonus=2,ActiveCooldown=35},{"SignalWire","SwiftBoots"},"Союзникам рядом +25% бега на 5 с. Радиус 26, КД 35 с.","FieldFlask","鼓")
+put("Oath","Клятва стража",1210,{HealthBonus=245,Haste=10,Recovery=3},{"Clock","FieldFlask"},nil,"GuardianArmor","誓")
+put("SageBand","Повязка отшельника",1230,{DefenseBonus=6,IntelligenceBonus=9,Haste=9},{"Jade","AnbuGuard"},nil,"AnbuMask","仙")
+put("ColdStar","Холодная звезда",1530,{Power=12,AttackBonus=16,Breach=25},{"Shard","IronBlade"},nil,"FumaShuriken","星")
+
+-- The four supplies use inventory charges, never the projectile path.
+put("HealingPotion","Рамэн Ичираку",45,{Heal=145},nil,"Сразу восстанавливает 145 здоровья при покупке.")
+put("Herbs","Лечебные травы",65,{Supply=true,ActiveCooldown=25},nil,"Восстанавливают 120 здоровья. КД 25 с.","FieldFlask","薬")
+put("Smoke","Дым скорости",55,{Supply=true,ActiveCooldown=20},nil,"На 3 с ускоряет бег на 30%. КД 20 с.","SwiftBoots","煙")
+put("Clay","Глиняная пластина",75,{Supply=true,ActiveCooldown=30},nil,"На 3 с −25% урона, кроме чистого. КД 30 с.","GuardianArmor","土")
+put("Oil","Масло фокуса",85,{Supply=true,ActiveCooldown=32},nil,"На 6 с +15% силы техник. КД 32 с.","ChakraPaper","油")
 local throwOrder = {"ThrowShuriken","ThrowKunai","ThrowSenbon","ThrowTag"}
 items.ThrowShuriken = {Name="Метательный сюрикен", Description="24 урона. Широкая зона перехвата встречных снарядов.", Cost=20, Permanent=false, Throw={Cooldown=3, Speed=84, Range=72, ClashRadius=2.1, Damage=24}}
 items.ThrowKunai = {Name="Метательный кунай", Description="32 урона при попадании и ещё 14 от кровотечения через секунду.", Cost=25, Permanent=false, Throw={Cooldown=5, Speed=74, Range=70, ClashRadius=.85, Damage=32}}
 items.ThrowSenbon = {Name="Сэнбон", Description="14 урона. Лишает цель обычной атаки на 1,2 с.", Cost=40, Permanent=false, Throw={Cooldown=8, Speed=94, Range=78, ClashRadius=.45, Damage=14}}
 items.ThrowTag = {Name="Кунай с взрывной печатью", Description="Взрыв: 100 + сила + ловкость + интеллект. Враги теряют 30% скорости бега и атак на 4 с.", Cost=450, Permanent=false, Throw={Cooldown=6, Speed=60, Range=62, ClashRadius=1, Damage=100}}
 export type Pick = {Id: string, Reason: string}
-local function pick(id: string, reason: string): Pick
- return {Id=id, Reason=reason}
+for _,id in throwOrder do
+ items[id].Stack=true
+ table.insert(order,id)
 end
-
--- Each row is a playable six-slot inventory in purchase order. A situational
--- upgrade may consume a core item, but two core items must never do so.
-local picks: {[string]: {Pick}} = {
- Itachi={
-  pick("StormTabi","Скорость для выхода из боя и чакра для иллюзий."),
-  pick("RainBeads","Интеллект усиливает Утакату и Цукуёми."),
-  pick("SageScroll","Здоровье и чакра для затяжного боя."),
-  pick("ThreadRing","Ловкость усиливает Катон и атаки."),
-  pick("AkatsukiCloak","Броня и запас чакры для Сусаноо."),
-  pick("MistMantle","Помогает пережить ответные техники."),
- },
- Neji={
-  pick("ThreadRing","Ловкость усиливает Кайтен и каждую серию ладоней."),
-  pick("StormTabi","Помогают сблизиться и дают чакру на вращение."),
-  pick("SageScroll","Увеличивает запас здоровья и время работы Бьякугана."),
-  pick("RainBeads","Интеллект усиливает сжигание чакры у 64 ладоней."),
-  pick("ReedLining","Уменьшает урон обычных атак между вращениями."),
-  pick("MistMantle","Помогает пережить ответные техники в ближнем бою."),
- },
- Guy={
-  pick("StoneWraps","Сила усиливает Сенпу и Лотос. Бинты дают Гаю ещё 80 здоровья."),
-  pick("FumaShuriken","Догоняй цель после отбрасывания Сенпу и бей сильнее."),
-  pick("ThreadRing","Ловкость ускоряет серию ударов с нунчаками."),
-  pick("ReedLining","Снижает урон ответных атак, пока ты дерёшься в упор."),
-  pick("WireGauntlet","Урон атаки усиливает нунчаки, броня помогает в размене."),
-  pick("MistMantle","Здоровье и защита от магии помогут пережить ответ после Лотоса."),
- },
- OrangeNinja={
-  pick("StoneWraps","Сила повышает урон Расенгана и запас здоровья."),
-  pick("FumaShuriken","Помогает добежать до цели с Расенганом в руке."),
-  pick("SageScroll","Даёт чакру на клонов и здоровье для ближнего боя."),
-  pick("SparkTanto","Ударь того же героя сразу после попадания Расенганом."),
-  pick("JoninVest","Даёт броню и здоровье на время боя в упор."),
-  pick("MistMantle","Помогает пережить вражеские техники при сближении."),
- },
- Sasuke={
-  pick("ThreadRing","Ловкость усиливает Чидори и удары мечом."),
-  pick("SparkTanto","После Чидори продолжи серию обычным ударом по той же цели."),
-  pick("FumaShuriken","Позволяет догнать врага и продолжить атаку мечом."),
-  pick("AkatsukiCloak","Чакра на Катон и броня для разменов на линии."),
-  pick("MistMantle","Помогает пережить ответные техники после рывка."),
-  pick("WireGauntlet","Усиливает удары мечом и защищает от физических атак."),
- },
- Nagato={
-  pick("RainBeads","Интеллект усиливает Шинра Тенсей и увеличивает запас чакры."),
-  pick("AkatsukiCloak","Восстановление чакры для долгого боя с призывами."),
-  pick("MistTabi","Держи дистанцию и сохраняй чакру для отталкивания."),
-  pick("SageScroll","Даёт здоровье и чакру для связки из нескольких техник."),
-  pick("ReturnKnot","Снижает урон героев при захвате, пока ты не можешь оттолкнуть врага."),
-  pick("WatchBell","Поставь колокольчик у ног перед долгим применением техники."),
- },
- Madara={
-  pick("EmberSeal","Большой запас чакры для поддержания усиленного Катона."),
-  pick("ThreadRing","Ловкость усиливает огненные волны и обычные атаки."),
-  pick("RainBeads","Интеллект повышает урон обоих метеоритов Тенгай Шинсей."),
-  pick("MistTabi","Меняй позицию между залпами и восстанавливай чакру."),
-  pick("SparkTanto","После попадания Катоном ударь того же героя в течение 3 секунд."),
-  pick("JoninVest","Добавляет здоровья и брони для боя в Сусаноо."),
- },
- Obito={
-  pick("ReedLining","Снижает урон обычных ударов после выхода из Камуи."),
-  pick("StoneWraps","Сила повышает урон Мокутона и даёт здоровье."),
-  pick("CourierSash","Помогает сблизиться для захвата и выдержать ответный удар."),
-  pick("ThreadRing","Ловкость усиливает Катон и обычные атаки."),
-  pick("SageScroll","Запас чакры для нескольких техник Мокутона подряд."),
-  pick("MistMantle","Защищает от магии, когда заканчивается фазирование."),
- },
- Kakashi={
-  pick("StormTabi","Скорость для выхода на дистанцию Райкири и чакра для продолжения."),
-  pick("ThreadRing","Ловкость повышает урон Райкири и Райдена."),
-  pick("SparkTanto","После прямого попадания Райкири ударь ту же цель ещё раз."),
-  pick("RainBeads","Интеллект усиливает Камуи, восстановление чакры помогает в долгом бою."),
-  pick("SageScroll","Здоровье и чакра для захвата нинкэнами с последующим Райкири."),
-  pick("AnbuMask","Скорость и броня помогают выйти из боя после рывка."),
- },
+-- Two independent six-slot paths. The three counters stay visible for either path.
+local paths: {[string]:{string}} = {
+ OrangeNinja={"Ближний бой","StoneWraps FumaShuriken SparkTanto Duel TigerClaw MistMantle","Расенган","Mountain EmberSeal Hourglass VoidInk SunScript MistTabi","ReturnKnot SuppressionSeal Barrier"},
+ Sasuke={"Меч","ThreadRing SparkTanto TigerClaw RedFang Breaker Falcon","Чидори","Thunder RainBeads VoidInk Hourglass Eclipse MistTabi","ReleaseBand ReedLining Cinder"},
+ Guy={"Серия ударов","StoneWraps FumaShuriken RedFang TigerClaw Falcon Breaker","Врата","Mountain Duel Will Bastion WireGauntlet Barrier","RiverShell ReleaseBand Thorn"},
+ Neji={"Ладони","ThreadRing Duel TigerClaw Falcon MistTabi RedFang","Кайтен","Thunder Mountain Hourglass MistMantle Oath DeepWell","RiverShell ReleaseBand Mirror"},
+ Nagato={"Гравитация","RainBeads EmberSeal Hourglass SunScript DeepWell Will","Поддержка","SageBand StormTabi Banner Sanctuary MistMantle WatchBell","RiverShell Barrier Cinder"},
+ Madara={"Катон","EmberSeal Thunder VoidInk Hourglass Dawn MistTabi","Сусаноо","ThreadRing AkatsukiCloak SparkTanto RedFang Fort Falcon","ReturnKnot SuppressionSeal Will"},
+ Obito={"Инициация","ReedLining Mountain MistTabi Pulse Banner Bastion","Засада","Thunder SparkTanto Mountain Hourglass ColdStar Tempest","RiverShell ReleaseBand Mirror"},
+ Kakashi={"Райкири","Thunder SparkTanto Hourglass VoidInk SunScript MistTabi","Преследование","Chase WireGauntlet RedFang TigerClaw ColdStar March","ReleaseBand WatchBell MistMantle"},
+ Itachi={"Иллюзии","RainBeads Hourglass SunScript Dawn Eclipse MistTabi","Затяжной бой","AkatsukiCloak DeepWell Thunder Sanctuary Will Oath","DispelScroll ReleaseBand Mirror"},
 }
-local situational: {[string]: {Pick}} = {
- Itachi={
-  pick("ReedLining","Снижает урон обычных атак."),
-  pick("DispelScroll","Замедляет чужих клонов."),
-  pick("ReleaseBand","Помогает выйти из оглушения."),
- },
- Neji={
-  pick("ReleaseBand","Если противник часто прерывает сближение контролем."),
-  pick("RiverShell","Против многочисленных клонов и призывов."),
-  pick("DispelScroll","Замедли вражеские призывы, чтобы выйти из окружения."),
- },
- Guy={
-  pick("RiverShell","Против клонов и призывов улучши подбой и включай панцирь перед прыжком."),
-  pick("ReturnKnot","Если тебя ловят в захват или гендзюцу сразу после входа в бой."),
-  pick("CourierSash","Если враг держит дистанцию или не хватает здоровья на размен."),
- },
- OrangeNinja={
-  pick("ReturnKnot","Улучши жилет, если тебя ловят в захват или гендзюцу."),
-  pick("RiverShell","Если вражеские клоны окружают тебя при сближении."),
-  pick("ThreadRing","Если противник уходит после Расенгана, догони его серией атак."),
- },
- Sasuke={
-  pick("ReedLining","Против частых обычных атак в дуэлях на линии."),
-  pick("ReturnKnot","Если после Чидори тебя обездвиживают и бьют всей командой."),
-  pick("MistTabi","Если нужно догонять противника под огнём магических техник."),
- },
- Nagato={
-  pick("RiverShell","Если клоны и призывы добираются до тебя между отталкиваниями."),
-  pick("MistMantle","Против сильного магического урона с дальней дистанции."),
-  pick("EmberSeal","Если чакра кончается до завершения серии призывов."),
- },
- Madara={
-  pick("ReturnKnot","Улучши жилет, если во время Катона тебя часто ловят в захват."),
-  pick("ReedLining","Если тебя постоянно атакуют вблизи между залпами Катона."),
-  pick("MistMantle","Если вражеские техники сбивают здоровье до выхода в Сусаноо."),
- },
- Obito={
-  pick("RiverShell","Улучши подбой, если после Камуи тебя окружают клоны."),
-  pick("WatchBell","Если враг убегает, поставь колокольчик там, где закончится захват."),
-  pick("SparkTanto","Для дуэлей, если успеваешь ударить сразу после попадания Мокутоном."),
- },
- Kakashi={
-  pick("MistTabi","Улучши таби, если противник встречает твои рывки магией."),
-  pick("WatchBell","Улучши маску, если враги преследуют тебя после Райкири."),
-  pick("ReedLining","Если вражеский боец выигрывает размены обычными атаками."),
- },
+local advice: {[string]:string}={
+ StoneWraps="Усиль техники и здоровье перед входом в ближний бой.",
+ ThreadRing="Ловкость усиливает удары и техники. Скорость поможет догнать цель.",
+ RainBeads="Интеллект, сила техник и восстановление для первых разменов.",
+ Thunder="Усиль техники от ловкости и сократи время до следующего применения.",
+ EmberSeal="Начни с бумаги или чернил для первой серии техник.",
+ Hunt="Для быстрого фарма обычными атаками.",
+ WildFire="Для зачистки лагерей и волн техниками.",
+ ReleaseBand="Против оглушения и корней. Не снимает захваты и сон.",
+ Thorn="Против вампиризма и лечения.",
+ Cinder="Подавляй лечение вражеской команды техниками.",
+ VoidInk="Пробей магическую защиту. Чистому урону пробивание не нужно.",
+ Breaker="Против высокой брони.",
+ SuppressionSeal="Против героев с армией боевых призывов.",
+ RiverShell="Против частых атак клонов и призывов.",
+ MistMantle="Если не переживаешь комбинацию вражеского мага.",
+ Mirror="Против серий обычных атак.",
+ ReturnKnot="Защита, когда тебя ловят в контроль.",
+ SparkTanto="После попадания техникой ударь ту же цель в течение 3 с.",
+ Barrier="Включи перед основной серией атак противника.",
 }
-
--- There is no generic spell power. These attributes increase specific spells.
-local magicHints: {[string]: string} = {
- StoneWraps="Сила усиливает Расенган Наруто и Мокутон Обито. У Гая тайдзюцу наносит чистый урон.",
- ThreadRing="Ловкость усиливает Чидори, Райкири и ряд техник Катона.",
- RainBeads="Интеллект усиливает пушку Асуры у Нагато и метеориты Мадары.",
- ThrowTag="Взрыв наносит магический урон по области.",
-}
-local groups = {"Физ. урон","Маг. урон","Чакра","Здоровье","Броня","Маг. защита","Скорость","Расходники"}
+local function picks(line:string): {Pick}
+ local result: {Pick}={}
+ for _,id in string.split(line," ") do
+  local item=assert(items[id],id)
+  local reason=advice[id] or (if item.ActiveCooldown then "Активный предмет. Используй клавишу слота или нажми на значок."
+   elseif item.Power then "Для усиления техник. Чистый урон получает половину бонуса."
+   elseif item.Tempo or item.Critical then "Усиль непрерывную серию обычных атак."
+   elseif item.MagicResistance then "Защита от магии при сближении."
+   elseif item.Drain then "Восстанавливай здоровье ударами по героям."
+   elseif item.Haste then "Чаще применяй техники в затяжном бою."
+   else "Выдержи ответную комбинацию противника.")
+  table.insert(result,{Id=id,Reason=reason})
+ end
+ return result
+end
+local primary:{[string]:{Pick}}={}
+local alternate:{[string]:{Pick}}={}
+local situational:{[string]:{Pick}}={}
+local styles:{[string]:{string}}={}
+for hero,row in paths do
+ primary[hero]=picks(row[2])
+ alternate[hero]=picks(row[4])
+ situational[hero]=picks(row[5])
+ styles[hero]={row[1],row[3]}
+end
+local groups={"Физ. урон","Маг. урон","Чакра","Здоровье","Броня","Маг. защита","Скорость","Расходники","Активные","Поддержка","Фарм","Контроль"}
 local members: {[string]: {[string]: boolean}} = {}
-for _,group in groups do members[group] = {} end
-for id,item in items do
- if item.AttackBonus or item.DamageBonus or item.StrengthBonus or item.IntelligenceBonus
-  or item.AgilityBonus or (item.Throw and id ~= "ThrowTag") then members["Физ. урон"][id] = true end
- if magicHints[id] then members["Маг. урон"][id] = true end
- if item.ManaBonus or item.RegenBonus or item.IntelligenceBonus then members["Чакра"][id] = true end
- if item.HealthBonus or item.StrengthBonus or item.Heal then members["Здоровье"][id] = true end
- if item.DefenseBonus or item.BasicAttackReduction or item.AgilityBonus then members["Броня"][id] = true end
- if item.MagicResistance then members["Маг. защита"][id] = true end
- if item.SpeedBonus then members["Скорость"][id] = true end
- if not item.Permanent then members["Расходники"][id] = true end
+local hints:{[string]:string}={}
+for _,key in groups do members[key]={} end
+for id,v in items do
+ if v.AttackBonus or v.Tempo or v.Critical or v.Pierce or v.Drain or v.AgilityBonus or v.StrengthBonus or (v.Throw and id~="ThrowTag") then members["Физ. урон"][id]=true end
+ if v.Power or v.Breach or id=="ThrowTag" or id=="Oil" then
+  members["Маг. урон"][id]=true
+  hints[id]=if id=="ThrowTag" then "Магический урон по площади." else "Сила техник до +100%. Половина бонуса для чистого урона. Пробивание действует только на магию."
+ end
+ if v.ManaBonus or v.RegenBonus or v.IntelligenceBonus or v.Haste then members["Чакра"][id]=true end
+ if v.HealthBonus or v.StrengthBonus or v.Recovery or v.Heal or v.Drain or id=="Herbs" then members["Здоровье"][id]=true end
+ if v.DefenseBonus or v.BasicAttackReduction or v.AgilityBonus then members["Броня"][id]=true end
+ if v.MagicResistance then members["Маг. защита"][id]=true end
+ if v.SpeedBonus or id=="Smoke" then members["Скорость"][id]=true end
+ if not v.Permanent then members["Расходники"][id]=true end
+ if v.ActiveCooldown or v.Throw then members["Активные"][id]=true end
+ if v.Farm then members["Фарм"][id]=true end
+ if v.Tenacity or v.Wound or table.find({"WatchBell","Pulse","DispelScroll","ReleaseBand","ReturnKnot","ThrowTag","ThrowSenbon"},id) then members["Контроль"][id]=true end
+ if table.find({"Sanctuary","Banner","March","Pulse","DispelScroll","WatchBell","Thorn","Cinder"},id) then members["Поддержка"][id]=true end
 end
 return {
- -- sman/A0AL creates oswy. On explosion, odkt carries the AIae enemy move/attack aura.
  KunaiBlast={Radius=require("../Abilities/WorldUnits").toStuds(300), AuraLife=.6, Duration=4, SpeedMultiplier=.7},
- Situational=situational, Groups=groups, Members=members, MagicHints=magicHints,
- Items=items, Picks=picks, ThrowOrder=throwOrder, StackLimit=8, ThrowInterval=1.25, Slots=6, FullRefundSeconds=10,
- Order={"IronBlade","GuardianArmor","SwiftBoots","ChakraPaper","AnbuGuard","HealingPotion","SignalWire","FieldFlask","SealLining","WireGauntlet","CourierSash","JoninVest","SageScroll","Kusanagi","FumaShuriken","AkatsukiCloak","AnbuMask",
-  "StoneWraps","ThreadRing","RainBeads","EmberSeal","ReedLining","StormTabi","RiverShell","ReturnKnot","WatchBell","SparkTanto","MistTabi","MistMantle","SuppressionSeal","ReleaseBand","DispelScroll","SamuraiArmor",table.unpack(throwOrder)},
+ Situational=situational, Groups=groups, Members=members, MagicHints=hints, Alternate=alternate, Styles=styles,
+ Items=items, Picks=primary, ThrowOrder=throwOrder, StackLimit=8, ThrowInterval=1.25, Slots=6, FullRefundSeconds=10, Order=order,
 }
 ]]></ProtectedString>
 						<string name="ScriptGuid">{14AF4A8E-70AB-46A9-9273-FEBEB7895246}</string>
@@ -40401,8 +40484,9 @@ for i,point in Plan.Camps do
 		Offset=Vector3.new(point[1],4,point[2])})
 end
 -- Shorten only real cast cooldowns. Recast windows and autonomous summons keep their own timing.
+local Equipment=require("../Game/EquipmentRules")
 local function cooldown(model:Model,now:number,seconds:number):number
-	return if seconds>=1 and (model:GetAttribute("SpiritUntil") or 0)>now then seconds*.9 else seconds
+	return Equipment.recovery(seconds,(model:GetAttribute("ItemHaste") or 0) :: number,((model:GetAttribute("SpiritUntil") or 0) :: number)>now)
 end
 return table.freeze({
 	cooldown=cooldown,
@@ -40728,7 +40812,8 @@ return table.freeze({
  BaseStats = { WalkSpeed = 16, AttackDamageMultiplier = 1, Defense = 0 },
  LevelHeal = 10,
  DefenseScale = 100, XPRange = 70, AttributionWindow = 10,
- PassiveGold = 10, PassiveInterval = 10,
+ PassiveGold = 18, PassiveInterval = 10,
+ SingleLanePassive=32, SingleLaneShare=.65, ClassicShare=.20,
  -- 325 XP per opening wave; full nearby XP is awarded to each ally, never split.
  laneRewards = laneRewards,
  MinionRewards = { Melee = stages[1].Melee, Ranged = stages[1].Ranged, Jungle = { XP = 250, Gold = 35 } },
@@ -44125,6 +44210,44 @@ return Rules
 						<UniqueId name="UniqueId">40a14d68f398799f0b19ede5000004c4</UniqueId>
 					</Properties>
 				</Item>
+				<Item class="ModuleScript" referent="RBX5004A73F34BD4F62B554A1DD61C574CA">
+					<Properties>
+						<string name="Name">EquipmentRules</string>
+						<ProtectedString name="Source"><![CDATA[--!strict
+-- Pure combat arithmetic shared with the shop comparison and balance tests.
+local Rules={}
+function Rules.technique(power:number,kind:string?):number
+ if kind=="Attack" or kind=="Physical" or kind=="Reflected" or kind=="Fixed" or kind=="Tool" then return 1 end
+ return 1+math.clamp(power,0,100)*(if kind=="Pure" then .005 else .01)
+end
+function Rules.critical(chance:number,roll:number):number
+ return if roll<chance/100 then 1.65 else 1
+end
+function Rules.leech(dealt:number,drain:number,hero:boolean):number
+ return dealt*drain*(if hero then .01 else .003)
+end
+function Rules.magic(resistance:number,breach:number):number
+ return 1-math.clamp(resistance,0,100)*.01*(1-breach*.01)
+end
+-- Keep the native curve (including existing forms). Gear adds the same 4% physical
+-- effective health per point on every hero, including item-derived agility.
+function Rules.physical(native:number,gear:number,pierce:number,warcraft:boolean):number
+ local factor=1-pierce*.01
+ local natural=if warcraft and native<0 then 2-.94^(-native)
+  else 1/(1+math.max(0,native)*factor*(if warcraft then .06 else .01))
+ return natural/(1+.04*gear*factor)
+end
+function Rules.healing(model:any,now:number):number
+ return if ((model:GetAttribute("WoundedUntil") or 0) :: number)>now then .6 else 1
+end
+function Rules.recovery(seconds:number,haste:number,spirit:boolean):number
+ if seconds<1 then return seconds end
+ return seconds*(1-math.min(.35,haste*.01+(if spirit then .1 else 0)))
+end
+return table.freeze(Rules)
+]]></ProtectedString>
+					</Properties>
+				</Item>
 				<Item class="ModuleScript" referent="231">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
@@ -44140,7 +44263,8 @@ export type Configuration = {
 }
 export type Item = Catalog.Item
 export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Charges: {[string]: {number}}, ReadyAt: {[string]: number}, NextThrow: number, Owned: { [string]: boolean }, RefundUntil: {[string]: number} }
-export type Stats = { MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number, MagicResistance: number }
+export type Stats = { Power:number, Tempo:number, Critical:number, Drain:number, Pierce:number, Breach:number, Haste:number,
+ Tenacity:number, Recovery:number, Wound:number, Farm:number, GearArmor:number, GearAttack:number,  MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number, MagicResistance: number }
 local Module = {}
 function Module.configure(Config: Configuration, items: { [string]: Item })
 local Rules = {}
@@ -44169,11 +44293,23 @@ function Rules.stats(profile: Profile, strengthBonus: number?): Stats
  local levels = math.clamp(profile.Level, 1, Config.MaxLevel) - 1
  local base = Config.BaseStats
  local attributes = Attributes.values(levels + 1, strengthBonus or 0)
- local result = { MaxHealth = Config.Attributes.BaseHealth + (Config.HealthPerStrength or Config.Attributes.HealthPerStrength) * attributes.strength, WalkSpeed = base.WalkSpeed,
+ local result = { Power=0,Tempo=0,Critical=0,Drain=0,Pierce=0,Breach=0,Haste=0,Tenacity=0,
+  Recovery=0,Wound=0,Farm=0,GearArmor=0,GearAttack=0,MaxHealth = Config.Attributes.BaseHealth + (Config.HealthPerStrength or Config.Attributes.HealthPerStrength) * attributes.strength, WalkSpeed = base.WalkSpeed,
   AttackDamageMultiplier = base.AttackDamageMultiplier, AttackDamageBonus = 0, Defense = base.Defense + attributes.agility * Config.ArmorPerAgility, Level = profile.Level, Strength = attributes.strength, RawStrength = attributes.rawStrength, Agility = attributes.agility, RawAgility = attributes.rawAgility, Intelligence = attributes.intelligence, MaxMana = attributes.maxMana, ManaRegen = attributes.regen, BasicAttackReduction = 0, MagicResistance = 25 }
  for id, owned in profile.Owned do
   local item = items[id]
   if owned and item and item.Permanent then
+   result.Power+=item.Power or 0
+   result.Tempo+=item.Tempo or 0
+   result.Critical+=item.Critical or 0
+   result.Drain+=item.Drain or 0
+   result.Pierce+=item.Pierce or 0
+   result.Breach+=item.Breach or 0
+   result.Haste+=item.Haste or 0
+   result.Tenacity+=item.Tenacity or 0
+   result.Recovery+=item.Recovery or 0
+   result.Wound=math.max(result.Wound,item.Wound or 0)
+   result.Farm=math.max(result.Farm,item.Farm or 0)
    result.Strength += item.StrengthBonus or 0
    result.Agility += item.AgilityBonus or 0
    result.Intelligence += item.IntelligenceBonus or 0
@@ -44196,6 +44332,17 @@ function Rules.stats(profile: Profile, strengthBonus: number?): Stats
  result.Defense += agility * Config.ArmorPerAgility
  result.MaxMana += intelligence * Config.NativeMana.ManaPerIntelligence
  result.ManaRegen += intelligence * Config.NativeMana.RegenPerIntelligence
+ result.Power=math.min(100,result.Power)
+ result.Tempo=math.min(95,result.Tempo)
+ result.Critical=math.min(75,result.Critical)
+ result.Drain=math.min(30,result.Drain)
+ result.Pierce=math.min(55,result.Pierce)
+ result.Breach=math.min(55,result.Breach)
+ result.Haste=math.min(30,result.Haste)
+ result.Tenacity=math.min(40,result.Tenacity)
+ result.WalkSpeed=math.min(base.WalkSpeed+7,result.WalkSpeed)
+ result.GearArmor=math.max(0,result.Defense-base.Defense-attributes.agility*Config.ArmorPerAgility)
+ result.GearAttack=result.AttackDamageBonus
  return result
 end
 function Rules.mitigate(amount: number, defense: number): number
@@ -44217,12 +44364,12 @@ function Rules.purchaseCost(owned: {[string]: boolean}, id: string): number
 end
 function Rules.hasRoom(owned: {[string]: boolean}, id: string): boolean
  local item = items[id]
- if item.Throw and owned[id] then return true end
- if not item.Permanent and not item.Throw then return true end
+ if item.Stack and owned[id] then return true end
+ if not item.Permanent and not item.Stack then return true end
  if item.Recipe and Rules.purchaseCost(owned, id) < item.Cost then return true end
  local count = 0
  for key, present in owned do
-  if present and items[key] and (items[key].Permanent or items[key].Throw) then count += 1 end
+  if present and items[key] and (items[key].Permanent or items[key].Stack) then count += 1 end
  end
  return count < Catalog.Slots
 end
@@ -44254,7 +44401,7 @@ end
 -- Keep one receipt per charge. Sell the newest and throw the oldest.
 function Rules.addCharge(profile: Profile, id: string, now: number)
  local stack = profile.Charges[id] or {}
- assert(items[id].Throw and #stack < Catalog.StackLimit and Rules.hasRoom(profile.Owned,id))
+ assert(items[id].Stack and #stack < Catalog.StackLimit and Rules.hasRoom(profile.Owned,id))
  table.insert(stack,now + Catalog.FullRefundSeconds)
  profile.Charges[id] = stack
  profile.Owned[id] = true
@@ -44263,6 +44410,14 @@ function Rules.removeCharge(profile: Profile, id: string, index: number)
  local stack=assert(profile.Charges[id])
  table.remove(stack,index)
  if #stack==0 then profile.Charges[id]=nil;profile.Owned[id]=nil end
+end
+function Rules.consumeSupply(profile:Profile,id:string,now:number):boolean
+ local item=items[id]
+ local stack=profile.Charges[id]
+ if not item or not item.Supply or not stack or #stack==0 or now<(profile.ReadyAt[id] or 0) then return false end
+ Rules.removeCharge(profile,id,1)
+ profile.ReadyAt[id]=now+assert(item.ActiveCooldown)
+ return true
 end
 function Rules.consumeThrow(profile: Profile, id: string, now: number): boolean
  local spec = items[id] and items[id].Throw
@@ -44280,7 +44435,7 @@ end
 function Rules.purchaseReason(profile: Profile, gold: number, id: string, health: number, maximum: number): string?
  local item = items[id]
  if not item then return "UnknownItem" end
- if item.Throw and profile.Charges[id] and #profile.Charges[id] >= Catalog.StackLimit then return "StackFull" end
+ if item.Stack and profile.Charges[id] and #profile.Charges[id] >= Catalog.StackLimit then return "StackFull" end
  if item.Permanent and profile.Owned[id] then return "Purchased" end
  if item.Heal and health >= maximum then return "FullHealth" end
  if not Rules.hasRoom(profile.Owned, id) then return "InventoryFull" end
@@ -44360,6 +44515,12 @@ export type PlayerSample = { userId: number, teamId: string, active: boolean, al
 export type Reward = { XP: number, Gold: number }
 export type Grant = { XP: number, Gold: number, Kills: number, Deaths: number, MinionKills: number, Assists: number }
 local Rules = {}
+-- Pay each nearby ally independently. The killer always keeps the full bounty.
+function Rules.shareLane(plan:{[number]:Grant},bounty:number,ratio:number)
+ for _,grant in plan do
+  if grant.XP>0 and grant.MinionKills==0 then grant.Gold=math.round(bounty*ratio) end
+ end
+end
 function Rules.plan(event: Death, players: { PlayerSample }, minion: Reward?, hero: Reward, assist: Reward, enabled: boolean): { [number]: Grant }
  local grants: { [number]: Grant } = {}
  if not enabled then return grants end
@@ -48613,7 +48774,14 @@ local function attributes(model:Model?):AttributeLayer
  end
  return result
 end
+local Gear=require(Shared.Game.EquipmentRules)
 local Stats = {}
+-- Equipment changes are snapshotted at the same boundary as the HUD. Periodic
+-- damage can read an attacker's item bonuses without recalculating hero layers.
+local equipped:{[Model]:Logic.Stats}=setmetatable({}, {__mode="k"}) :: any
+function Stats.Equipment(model:Model):Logic.Stats?
+ return equipped[model]
+end
 local connections: { [Player]: { RBXScriptConnection } } = {}
 local healthConnections: { [Player]: RBXScriptConnection } = {}
 local bonusConnections: { [Player]: RBXScriptConnection } = {}
@@ -48635,8 +48803,8 @@ function Stats.Get(player: Player): Logic.Stats
   if player:GetAttribute("HeroId")=="OrangeNinja" and modifiers[model].NarutoKcm then values.MaxMana-=600 end -- N01H/N00E umpm=700, Hpal=1300.
  end
  if model and player:GetAttribute("HeroId")=="Guy" then
-  local bonus=(model:GetAttribute("GuyNunchakuBonus") or 0) :: number
-  values.AttackDamageBonus+=(10*values.AttackDamageMultiplier+values.AttackDamageBonus)*bonus
+  local nunchaku=(model:GetAttribute("GuyNunchakuBonus") or 0) :: number
+  values.AttackDamageBonus+=(10*values.AttackDamageMultiplier+values.AttackDamageBonus)*nunchaku
  end
  values.WalkSpeed*=extra.speedMultiplier
  if player:GetAttribute("HeroId")=="OrangeNinja" then values.WalkSpeed=math.min(600/16,values.WalkSpeed) end
@@ -48656,17 +48824,21 @@ function Stats.RecalculateStats(player: Player, fullHealth: boolean?, healing: n
  if not model or not profile then return end
  local humanoid = model:FindFirstChildOfClass("Humanoid"); if not humanoid then return end
  local values = Stats.Get(player); local before = humanoid.Health
+ equipped[model]=values
+ model:SetAttribute("ItemHaste",values.Haste)
+ model:SetAttribute("ItemTenacity",values.Tenacity)
  humanoid.MaxHealth = values.MaxHealth
  if before > 0 then humanoid.Health = if fullHealth then values.MaxHealth else math.min(values.MaxHealth, before + (healing or 0)) end
  Fighters.SetWalkSpeed(model, values.WalkSpeed)
  local folder = Progression.GetFolder(player)
  if folder then
-  local fields: { [string]: number } = { MaxHealth = values.MaxHealth, WalkSpeed = values.WalkSpeed,
+  local fields: { [string]: number } = { Power=values.Power, Haste=values.Haste, Tempo=values.Tempo, Critical=values.Critical, Drain=values.Drain, Pierce=values.Pierce, Breach=values.Breach, Tenacity=values.Tenacity, GearArmor=values.GearArmor,
+   MaxHealth = values.MaxHealth, WalkSpeed = values.WalkSpeed,
    AttackDamageMultiplier = values.AttackDamageMultiplier, AttackDamageBonus = values.AttackDamageBonus, Defense = values.Defense, MagicResistance = values.MagicResistance, Level = values.Level, Strength = values.Strength, RawStrength = values.RawStrength, Agility = values.Agility, RawAgility = values.RawAgility, Intelligence = values.Intelligence, MaxMana = values.MaxMana, ManaRegen = values.ManaRegen }
   for key, value in fields do folder:SetAttribute(key, value) end
   folder:SetAttribute("CurrentHealth", humanoid.Health)
   local regenConfig=if player:GetAttribute("HeroId")~="OrangeNinja" then SasukeConfig else NarutoConfig
-  folder:SetAttribute("HealthRegen",regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength)
+  folder:SetAttribute("HealthRegen",regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)
  end
 end
 function Stats.SetLayer(model: Model,key: string,modifier: Layers.Modifier?)
@@ -48722,7 +48894,8 @@ function Stats.Start()
    local humanoid=model:FindFirstChildOfClass("Humanoid")
    if humanoid and humanoid.Health>0 and humanoid.Health<humanoid.MaxHealth then
     local regenConfig=if player:GetAttribute("HeroId")~="OrangeNinja" then SasukeConfig else NarutoConfig
-    local regen=regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*Stats.Get(player).Strength
+    local values=equipped[model] or Stats.Get(player)
+    local regen=(regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)*Gear.healing(model,workspace:GetServerTimeNow())
     humanoid.Health=math.min(humanoid.MaxHealth,humanoid.Health+regen*delta)
    end
   end
@@ -48734,11 +48907,11 @@ function Stats.Start()
  local function add(player: Player)
   connections[player] = {
    player.CharacterAdded:Connect(function(model) bind(player, model) end),
-   player.CharacterRemoving:Connect(function()
+   player.CharacterRemoving:Connect(function(model)
     if healthConnections[player] then healthConnections[player]:Disconnect(); healthConnections[player] = nil end
     if bonusConnections[player] then bonusConnections[player]:Disconnect(); bonusConnections[player]=nil end
     if regenConnections[player] then regenConnections[player]:Disconnect(); regenConnections[player]=nil end
-    applied[player] = nil
+    equipped[model]=nil; applied[player] = nil
    end),
   }
   if player.Character then bind(player, player.Character) end
@@ -49931,7 +50104,7 @@ local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number
 	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
-	return (if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
+	return (if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then stats.Tempo else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
 -- The client may narrow selection to heroes or a specific hero. It cannot
 -- supply a hit, direction, position, reach or damage. Legacy M1 still works.
@@ -50228,6 +50401,7 @@ local Rules = require(Shared.Game.ProgressionRules).configure(require(Shared.Con
 local NarutoRules=require(Shared.Combat.WarcraftArmor)
 local DamageService = { Applied = Instance.new("BindableEvent"), AttackAttempt = Instance.new("BindableEvent") }
 local Equipment = require(script.Parent.EquipmentEffects)
+local Gear=require(Shared.Game.EquipmentRules)
 local enabled = true
 local physicalBodies: {[Model]: Model} = {}
 function DamageService.BindObitoBody(body: Model, owner: Model?)
@@ -50340,13 +50514,28 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 		humanoid=hp
 	end
  local now = workspace:GetServerTimeNow()
+ local victimKind=target:GetAttribute("EntityKind")
+ local hero=victimKind=="Hero"
+ local farm=victimKind=="Minion" and ((target:GetAttribute("CampTier") or 0) :: number)<4
+ local source=if attacker:GetAttribute("EntityKind")=="Hero" and kind~="Reflected" and kind~="Fixed"
+  and (hero or farm or victimKind=="Summon" or victimKind=="Clone" or victimKind=="Minion")
+  and Teams.IsEnemy(attacker,target) then Stats.Equipment(attacker) else nil
+ if source then
+  local boost=if ((attacker:GetAttribute("EclipseUntil") or 0) :: number)>now then 20
+   elseif ((attacker:GetAttribute("OilUntil") or 0) :: number)>now then 15 else 0
+  amount*=Gear.technique(source.Power+boost,kind)
+  if kind=="Attack" and source.Critical>0 then amount*=Gear.critical(source.Critical,math.random()) end
+  if farm then amount*=1+source.Farm*.01 end
+ end
+ -- Fixed executions and percent-health pulses use the original pure-damage contract.
+ if kind=="Fixed" then kind="Pure" elseif kind=="Tool" then kind="Area" end
  if kind=="Attack" and ((attacker:GetAttribute("ItachiBlindAttack") or 0) :: number)>now and math.random()<.75 then return 0 end
  if kind=="Attack" and target:GetAttribute("EntityKind")=="Tower" and attacker:GetAttribute("EntityKind")=="Minion"
-    and (workspace:GetAttribute("Siege"..tostring(Teams.GetId(attacker))) or 0)>now then amount*=1.25 end
+    and ((workspace:GetAttribute("Siege"..tostring(Teams.GetId(attacker))) or 0) :: number)>now then amount*=1.25 end
  if kind=="Attack" and attacker:GetAttribute("EntityKind")=="Hero" then
   -- Only boss objectives retain the hero attack bonus.
-  if Teams.IsNeutral(target) and (target:GetAttribute("CampTier") or 0)>=4 then amount*=1.25 end
-  if (attacker:GetAttribute("VitalityUntil") or 0)>now and not target:GetAttribute("IsStructure") and target:GetAttribute("EntityKind")~="Tower" and target:GetAttribute("EntityKind")~="Base" then amount+=6 end
+  if Teams.IsNeutral(target) and ((target:GetAttribute("CampTier") or 0) :: number)>=4 then amount*=1.25 end
+  if ((attacker:GetAttribute("VitalityUntil") or 0) :: number)>now and not target:GetAttribute("IsStructure") and target:GetAttribute("EntityKind")~="Tower" and target:GetAttribute("EntityKind")~="Base" then amount+=6 end
  end
  local spark = kind == "Attack" and Equipment.empowered(attacker, target, now)
  if spark then amount *= 1.25 end
@@ -50370,9 +50559,13 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
  local armorRules=if target:GetAttribute("HeroId")=="OrangeNinja" or target:GetAttribute("NativeNarutoClone")==true then NarutoRules else Rules
 	if DamageService.IsMagical(kind) then
   local resistance = if stats then stats.MagicResistance else (target:GetAttribute("MagicResistance") or 0) :: number
-  amount *= 1 - math.clamp(resistance,0,100)/100
+  amount *= Gear.magic(resistance,if source then source.Breach else 0)
  elseif kind=="Pure" then -- Bypasses both defenses.
- elseif stats then local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number;amount = armorRules.mitigate(amount, stats.Defense-(if poison>workspace:GetServerTimeNow() then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0))
+ elseif stats then
+  local poison=(target:GetAttribute("SnakePoisonUntil") or 0) :: number
+  local shred=if poison>now then (target:GetAttribute("SnakePoisonArmor") or 0) :: number else 0
+  amount*=Gear.physical(stats.Defense-stats.GearArmor-shred,stats.GearArmor,
+   if source then source.Pierce else 0,target:GetAttribute("HeroId")=="OrangeNinja")
 	elseif target:GetAttribute("Ningame") or target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
 	amount = Equipment.defend(attacker, target, amount, kind, now)
 	Life.Register(target)
@@ -50383,10 +50576,23 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
 	humanoid:TakeDamage(math.min(amount, before, damageCap or math.huge))
 	local dealt = math.max(0, before - humanoid.Health)
 	if dealt > 0 then
+  if source and source.Wound>0 and hero and ((target:GetAttribute("WoundedUntil") or 0) :: number)<now+2.8 then
+   target:SetAttribute("WoundedUntil",now+3)
+  end
+  if source and kind=="Attack" and (hero or farm) and source.Drain>0 then
+   local hp=attacker:FindFirstChildOfClass("Humanoid")
+   if hp and hp.Health>0 then
+    hp.Health=math.min(hp.MaxHealth,hp.Health+Gear.leech(dealt,source.Drain,hero)*Gear.healing(attacker,now))
+   end
+  end
 		if spark then Equipment.consumeStrike(attacker, now) end
 		if directTechnique then Equipment.techniqueHit(attacker, target, now) end
 		TowerRewards.Confirmed(attacker, target)
 		Life.Record(attacker, target)
+  if source and kind=="Attack" and hero and ((target:GetAttribute("MirrorUntil") or 0) :: number)>now then
+   local hp=attacker:FindFirstChildOfClass("Humanoid")
+   if hp and hp.Health>0 then DamageService.Apply(target,hp,dealt*.3,"Reflected") end
+  end
 		local match = Teams.GetState()
 		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil, kind)
 	end
@@ -50646,7 +50852,13 @@ local function effectiveSpeed(model: Model,speed: number): number
  if ((model:GetAttribute("MadaraPollenUntil") or 0) :: number)>now then speed*=.5
  elseif ((model:GetAttribute("MadaraRootsUntil") or 0) :: number)>now then speed*=.7 end
  local mini=model:GetAttribute("MiniRasenshurikenSlowUntil");if typeof(mini)=="number" and mini>Workspace:GetServerTimeNow() then speed*=.6 end
- speed*=KunaiSlow.multiplier(model,Workspace:GetServerTimeNow())
+ local gearNow=Workspace:GetServerTimeNow()
+ speed*=KunaiSlow.multiplier(model,gearNow)
+ local sprint=if ((model:GetAttribute("TempestUntil") or 0) :: number)>gearNow then 1.45
+  elseif ((model:GetAttribute("SmokeUntil") or 0) :: number)>gearNow then 1.3
+  elseif ((model:GetAttribute("MarchUntil") or 0) :: number)>gearNow then 1.25 else 1
+ speed*=sprint
+ if ((model:GetAttribute("PulseUntil") or 0) :: number)>gearNow then speed*=.65 end
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
  if ((model:GetAttribute("ObitoWoodSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then speed*=.7 end
  local chibaku=model:GetAttribute("ChibakuSlowUntil");if typeof(chibaku)=="number" and chibaku>Workspace:GetServerTimeNow() then speed*=.6 end
@@ -50884,7 +51096,8 @@ end
 local function applyStun(fighter: Fighter, duration: number, interrupt: boolean)
 	if fighter.humanoid.Health <= 0 or fighter.logic.mode == "Dead" then return end
 	local now = Workspace:GetServerTimeNow()
-	State.Stun(fighter.logic, now, duration, interrupt)
+	local resistance=(fighter.character:GetAttribute("ItemTenacity") or 0) :: number
+ State.Stun(fighter.logic, now, duration*(1-resistance*.01), interrupt)
 	lockMovement(fighter)
 	FighterStateService.Publish(fighter)
 end
@@ -51569,7 +51782,7 @@ local function openGate(f,session,gate,current)
  local bonus=(gate-1)*10
  Stats.SetAttributeLayer(m,"GuyGate",{strength=bonus,agility=bonus,speedMultiplier=if gate>=7 then 522/275 else 1.1+.05*gate})
  if gate>=4 then Stats.SetLayer(m,"GuyGate",{health=0,armor=0,attack=40,speed=0}) end
- if gate==3 then hp.Health=math.min(hp.MaxHealth,hp.Health+.25*hp.MaxHealth) end
+ if gate==3 then hp.Health=math.min(hp.MaxHealth,hp.Health+.25*hp.MaxHealth*require(Shared.Game.EquipmentRules).healing(m,now)) end
  if gate==5 then session.pool.mana=session.pool.maximum;session.nextPublish=0 end
  if gate==6 then
   local damage=150+1.5*Stats.Get(Players:GetPlayerFromCharacter(m)).Strength
@@ -51681,7 +51894,7 @@ function Guy.TryCast(player,id,now,target)
  if id=="GuyGate" then
   gate=if fast then 6 else gate+1
   if fast then
-   f.humanoid.Health=math.min(f.humanoid.MaxHealth,f.humanoid.Health+.25*f.humanoid.MaxHealth)
+   f.humanoid.Health=math.min(f.humanoid.MaxHealth,f.humanoid.Health+.25*f.humanoid.MaxHealth*require(Shared.Game.EquipmentRules).healing(m,now))
    session.pool.mana=session.pool.maximum
   end
   openGate(f,session,gate,current)
@@ -52011,7 +52224,7 @@ function Turtle.start()
   if from:GetAttribute("MinionType")=="Ranged" or from:GetAttribute("EntityKind")=="Tower" then return end
   if (from:GetPivot().Position-target:GetPivot().Position).Magnitude>7 then return end
   local hp=from:FindFirstChildOfClass("Humanoid")
-  if hp and Damage.CanDamage(target,from) then Damage.Apply(target,hp,dealt*config.reflect,"Pure") end
+  if hp and Damage.CanDamage(target,from) then Damage.Apply(target,hp,dealt*config.reflect,"Fixed") end
  end)
 end
 function Turtle.spawn(owner,player,rank,current)
@@ -52760,7 +52973,7 @@ function Summons.crow(s,point,rank,book,stats)
   if not active() then return end
   if foe and (not Damage.CanDamage(m,foe) or (foe:GetPivot().Position-s.f.root.Position).Magnitude>45) then foe=nil end
   local duration=(if foe then 6 else 10)+4*rank
-  local clone=Field.summon(m,"Crow",1,foe,duration,(10*stats.AttackDamageMultiplier+stats.AttackDamageBonus)*.5,stats.Agility,active)
+  local clone=Field.summon(m,"Crow",1,foe,duration,(10*stats.AttackDamageMultiplier+stats.AttackDamageBonus-.65*stats.GearAttack)*.5,stats.Agility,active)
   if not clone then return end
   s.crow=clone;s.fx("Feathers",clone:GetPivot().Position,clone,.6)
   while active() and clone.Parent and clone.Humanoid.Health>0 do
@@ -53376,7 +53589,7 @@ local folders: { [Player]: Folder } = {}
 local started = false
 function Progression.Get(player: Player): Logic.Profile? return records[player] end
 function Progression.GetFolder(player: Player): Folder? return folders[player] end
-function Progression.Publish(player: Player)
+function Progression.Publish(player: Player, skipEquipment:boolean?)
  local data, folder = records[player], folders[player]; if not data or not folder then return end
  for _, key in { "Level", "CurrentXP", "TotalKills", "TotalDeaths", "TotalMinionKills", "Assists" } do
   folder:SetAttribute(key, (data :: any)[key])
@@ -53393,18 +53606,19 @@ function Progression.Publish(player: Player)
   folder:SetAttribute("ProgressionLevel", data.Level)
  end
  folder:SetAttribute("XPToNextLevel", Rules.required(data.Level)); folder:SetAttribute("Gold", Economy.GetGold(player))
- for id in Items.Items do
-  folder:SetAttribute("Own_" .. id, data.Owned[id] == true)
-  local stack = data.Charges[id]
-  if Items.Items[id].Throw then
-   folder:SetAttribute("Count_"..id, if stack then #stack else 0)
+ -- XP, gold ticks and scoreboard updates do not mutate inventory.
+ if not skipEquipment then
+  for id,item in Items.Items do
+   folder:SetAttribute("Own_"..id,data.Owned[id]==true)
+   local stack=data.Charges[id]
+   if item.Stack then folder:SetAttribute("Count_"..id,if stack then #stack else 0) end
+   if item.Stack or item.ActiveCooldown or item.PassiveCooldown then
+    folder:SetAttribute("Ready_"..id,data.ReadyAt[id])
+   end
+   folder:SetAttribute("RefundUntil_"..id,if stack then stack[#stack] else data.RefundUntil[id])
   end
-  if Items.Items[id].Throw or Items.Items[id].ActiveCooldown or data.ReadyAt[id] or folder:GetAttribute("Ready_"..id) then
-   folder:SetAttribute("Ready_"..id, data.ReadyAt[id])
-  end
-  folder:SetAttribute("RefundUntil_" .. id, if stack then stack[#stack] else data.RefundUntil[id])
+  folder:SetAttribute("NextThrow",data.NextThrow)
  end
- folder:SetAttribute("NextThrow",data.NextThrow)
  folder:SetAttribute("Revision", ((folder:GetAttribute("Revision") or 0) :: number) + 1)
 end
 function Progression.ResetPlayer(player: Player)
@@ -53426,7 +53640,7 @@ function Progression.AddXP(player: Player, amount: number): number
  local levels, accepted = Rules.addXP(data, amount)
  if accepted > 0 then
   local match = Teams.GetState()
-  Progression.Publish(player); Progression.Changed:Fire(player, "XP", levels, if match then match.roundId else nil)
+  Progression.Publish(player,true); Progression.Changed:Fire(player, "XP", levels, if match then match.roundId else nil)
  end
  return levels
 end
@@ -53436,7 +53650,7 @@ function Progression.Increment(player: Player, key: string)
  elseif key == "TotalDeaths" then data.TotalDeaths += 1
  elseif key == "TotalMinionKills" then data.TotalMinionKills += 1
  elseif key == "Assists" then data.Assists += 1 else return end
- Progression.Publish(player)
+ Progression.Publish(player,true)
 end
 function Progression.Equip(player: Player, id: string): boolean
  local data, item = records[player], Items.Items[id]
@@ -53466,7 +53680,7 @@ function Progression.Start()
  end)
  Economy.GoldChanged.Event:Connect(function(player: Player, _balance: number, _delta: number, _reason: string, roundId: number?)
   local match = Teams.GetState(); if match and roundId ~= match.roundId then return end
-  Progression.Publish(player)
+  Progression.Publish(player,true)
  end)
  local function add(player: Player)
   local folder = Instance.new("Folder"); folder.Name = "HeroState"; folder.Parent = player; folders[player] = folder
@@ -53726,7 +53940,7 @@ local function trade(player: Player, ...: any): (boolean, string)
    local refund = Rules.saleValue(itemId, if stack then stack[#stack] else profile.RefundUntil[itemId], now)
    if refund ~= quote then return false, "PriceChanged" end
    if Economy.GetGold(player) + refund > Config.MaxGold then return false, "WalletFull" end
-   if stack then Rules.removeCharge(profile,itemId,#stack) else Progression.Unequip(player, itemId) end
+   if stack then Rules.removeCharge(profile,itemId,#stack); Progression.Publish(player) else Progression.Unequip(player, itemId) end
    assert(Economy.AddGold(player, refund, "Sale:" .. itemId) == refund)
    if not stack then Stats.RecalculateStats(player) end
    return true, "Sold"
@@ -53738,11 +53952,11 @@ local function trade(player: Player, ...: any): (boolean, string)
   if item.Permanent then
    assert(Progression.Equip(player, itemId), "Validated equipment transaction failed")
    Stats.RecalculateStats(player)
-  elseif item.Throw then
+  elseif item.Stack then
    Rules.addCharge(profile,itemId,now)
    Progression.Publish(player)
   elseif item.Heal then
-   humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + item.Heal)
+   humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + item.Heal*require(Shared.Game.EquipmentRules).healing(humanoid.Parent,now))
   end
   return true, "Purchased"
  end
@@ -53825,7 +54039,7 @@ local function restore(player:Player,h:number,m:number)
 	local model=player.Character
 	local hp=if model then model:FindFirstChildOfClass("Humanoid") else nil
 	if not hp or hp.Health<=0 then return end
-	hp.Health=math.min(hp.MaxHealth,hp.Health+hp.MaxHealth*h)
+	hp.Health=math.min(hp.MaxHealth,hp.Health+hp.MaxHealth*h*require(game.ReplicatedStorage.Shared.Game.EquipmentRules).healing(model,workspace:GetServerTimeNow()))
 	local session=require(script.Parent.NarutoAbilityService).Get(player)
 	if session and session.character==model then
 		local pool=session.pool
@@ -56609,7 +56823,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 	local gravityLock=if id=="ShinraTensei" or id=="BanshoTenin" then 5 elseif id=="StrongShinra" then 33.6 elseif id=="GreatShinra" then 200.4 else 0
 	if gravityLock>0 and not noCooldown then
 		for _,related in {"ShinraTensei","StrongShinra","GreatShinra"} do
-			source:SetAttribute("Ready_"..related,math.max((source:GetAttribute("Ready_"..related) or 0) :: number,now+gravityLock))
+			source:SetAttribute("Ready_"..related,math.max((source:GetAttribute("Ready_"..related) or 0) :: number,now+forestCooldown(source,now,gravityLock)))
 		end
 	end
 	if id~="SoulMode" and id~="KyuinCancel" then
@@ -56757,8 +56971,8 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 					if not alive() or fighter.logic.mode=="Stunned" or (sleep and sleep.active)
 						or held.logic.holdUntil~=now+spell.duration or source:GetAttribute("SoulChannelUntil")~=now+spell.duration or not enemy(source,chosen) then break end
 					local hp = held.humanoid
-					Damage.Apply(source,hp,hp.MaxHealth*.001*rank,"Pure")
-					if hp.Health>0 and hp.Health<hp.MaxHealth*.2 then Damage.Apply(source,hp,hp.Health,"Pure") end
+					Damage.Apply(source,hp,hp.MaxHealth*.001*rank,"Fixed")
+					if hp.Health>0 and hp.Health<hp.MaxHealth*.2 then Damage.Apply(source,hp,hp.Health,"Fixed") end
 					if hp.Health<=0 then break end
 				end
 				release()
@@ -56775,10 +56989,10 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 				if not alive() then return end
 				nearby(point,radius,function(model,hp)
 					if Teams.GetId(model)==Teams.GetId(source) and Damage.CanAct(model) and ((model:GetPivot().Position-point)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(50) then
-						hp.Health=math.min(hp.MaxHealth,hp.Health+20*(if rank==5 then 3 elseif rank>=3 then 2 else 1))
+						hp.Health=math.min(hp.MaxHealth,hp.Health+20*require(game.ReplicatedStorage.Shared.Game.EquipmentRules).healing(model,workspace:GetServerTimeNow())*(if rank==5 then 3 elseif rank>=3 then 2 else 1))
 					elseif tick%2==0 and model:GetAttribute("EntityKind")=="Hero" and enemy(source,model) and hp.Health<hp.MaxHealth*.2 then
 						visual("NarakaJudge",source,point,0,.8,model)
-						Damage.Apply(source,hp,hp.Health,"Pure")
+						Damage.Apply(source,hp,hp.Health,"Fixed")
 					end
 				end)
 			end
@@ -57309,7 +57523,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
             return player.Character==model and session.life==life and roundId()==epoch and Damage.CanAct(model) and (not kcm or Kcm.RasenganGrant(player)==grant)
         end,kcm,cast.variant=="RasenRenShuriken",cast.shurikenUpgradeBase)
         if not ok then return false,"Target" end
-        session.variants.cooldowns.RasenshurikenThrow=now+ThrowRules.Cooldown
+        session.variants.cooldowns.RasenshurikenThrow=now+forestCooldown(model,now,ThrowRules.Cooldown)
         model:SetAttribute("RasenshurikenThrowAt",now)
         Service.Visual:Fire({kind="HeroCastAudio", character=model, clip=if cast.variant=="RasenRenShuriken" then "RasenRenShuriken" else "Rasenshuriken"})
         cancelQ(player,session,now)
@@ -57338,7 +57552,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
             model:SetAttribute("SageAction",id);model:SetAttribute("SageActionAt",now);model:SetAttribute("SageActionUntil",now+duration)
             selfStun(session,fighter,now,duration)
         end
-        assert(Resource.spend(session.pool,cost));session.variants.cooldowns[id]=now+(SageRasenganRules.Cooldowns[id] or 0)
+        assert(Resource.spend(session.pool,cost));session.variants.cooldowns[id]=now+forestCooldown(model,now,SageRasenganRules.Cooldowns[id] or 0)
         publish(player,session,now);return true,"Accepted"
     elseif KcmRasenganRules.isBranch(id) then
         local cast=session.q.active;local grant=Kcm.RasenganGrant(player)
@@ -57366,7 +57580,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
             model:SetAttribute("KcmRasenganAction",id);model:SetAttribute("KcmRasenganActionAt",now);model:SetAttribute("KcmRasenganActionUntil",now+duration)
             selfStun(session,fighter,now,duration)
         end
-        session.variants.cooldowns[key]=now+(KcmRasenganRules.Cooldowns[id] or 0)
+        session.variants.cooldowns[key]=now+forestCooldown(model,now,KcmRasenganRules.Cooldowns[id] or 0)
         publish(player,session,now);return true,"Accepted"
     elseif id=="Odama" or id=="Rasenshuriken" then
         if targetValue~=nil then return false,"Malformed" end
@@ -57766,7 +57980,7 @@ local function events(r:any,list:{Domain.Event})
    hooks.removeCloakStats(model,key);model:SetAttribute("ChakraCloakActive",active~=nil and next(active)~=nil)
    S.Visual:Fire({kind="NarutoCloakEnd",target=model,key=key})
   elseif e.kind=="SelfHeal" then
-   local hp=model:FindFirstChildOfClass("Humanoid");if hp and hp.Health>0 then hp.Health=math.min(hp.MaxHealth,hp.Health+(e.amount or 0)) end
+   local hp=model:FindFirstChildOfClass("Humanoid");if hp and hp.Health>0 then hp.Health=math.min(hp.MaxHealth,hp.Health+(e.amount or 0)*require(game.ReplicatedStorage.Shared.Game.EquipmentRules).healing(model,workspace:GetServerTimeNow())) end
    S.Visual:Fire({kind="NarutoCloakHeal",target=model,at=workspace:GetServerTimeNow()})
   elseif e.kind=="RemoveAmaterasuRawWithin25" then hooks.cleanseAmaterasu(model,Units.toStuds(25)) end
  end
@@ -58753,7 +58967,7 @@ function S.Pulse(p: Player)
   if not Structures.isStructure(kind) and not Teams.IsEnemy(model,target)
    and Teams.GetId(model)==Teams.GetId(target) and (fighter.root.Position-root.Position).Magnitude<=Units.toStuds(400) then
    -- Source predicate has no alive test. Roblox safety: never resurrect dead Humanoids.
-   if fighter.humanoid.Health>0 then fighter.humanoid.Health=math.min(fighter.humanoid.MaxHealth,fighter.humanoid.Health+20) end
+   if fighter.humanoid.Health>0 then fighter.humanoid.Health=math.min(fighter.humanoid.MaxHealth,fighter.humanoid.Health+20*require(game.ReplicatedStorage.Shared.Game.EquipmentRules).healing(target,workspace:GetServerTimeNow())) end
    local player=Players:GetPlayerFromCharacter(target)
    if player then h.restoreMana(player,20)
    elseif target:GetAttribute("NativeGamakichi")==true then
@@ -59258,10 +59472,10 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 	Collision.Apply(model)
 	model:PivotTo(character:GetPivot() + offset); model.Parent = folder
 	-- Native illusions copy their caster. Snapshot the actual game's hero attack
- -- ledger; DamageService then applies A03B's .30 factor exactly once. Do not
+ -- ledger. Only 35% of flat gear attack passes to clones. DamageService then applies A03B's .30 factor exactly once. Do not
  -- give clones a second, incompatible strength formula or the old flat 5 base.
  local attackProfile=Combat.Profiles[tostring(character:GetAttribute("CombatProfileId"))] or Combat.Profiles.OrangeNinja
- local attack=attackProfile.Damage*stats.AttackDamageMultiplier+stats.AttackDamageBonus
+ local attack=attackProfile.Damage*stats.AttackDamageMultiplier+stats.AttackDamageBonus-stats.GearAttack*.65
  local interval=Forms.interval(form.cooldown,stats.Agility)
  model:SetAttribute("CloneAttackDamage",attack);model:SetAttribute("CloneAttackMin",attack+attackProfile.DamageDice);model:SetAttribute("CloneAttackMax",attack+attackProfile.DamageDice*attackProfile.DamageSides)
  model:SetAttribute("CloneAttackInterval",interval);model:SetAttribute("CloneMoveSpeed",speed)
@@ -59746,6 +59960,7 @@ local Progression = require(script.Parent.HeroProgressionService)
 local Economy = require(script.Parent.EconomyService)
 local JungleRules=require(Shared.Game.JungleRules)
 local Minions=require(Shared.Config.MinionConfig)
+local Mode=require(script.Parent.GameModeService)
 local Reward = {}
 local started = false
 local nextPassive = 0
@@ -59773,7 +59988,7 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
  end
  local minion = (Config.MinionRewards :: { [string]: Rules.Reward })[event.minionType]
  if event.kind == "Minion" and not Teams.IsNeutral(event.model) then
-  minion = Config.laneRewards(event.model:GetAttribute("WaveElapsed") or 0)[event.minionType]
+  minion = Config.laneRewards((event.model:GetAttribute("WaveElapsed") or 0) :: number)[event.minionType]
  end
  if Teams.IsNeutral(event.model) then
   local rewards = Config.laneRewards(workspace:GetServerTimeNow()-state.startedAt)
@@ -59782,11 +59997,14 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
    local bounty=rewards[kind]
    gold+=bounty.Gold;xp+=bounty.XP
   end
-  minion=JungleRules.reward(event.model:GetAttribute("CampTier") or 1,gold,xp,event.model:GetAttribute("PackSlot") or 1,event.model:GetAttribute("PackSize") or 1)
+  minion=JungleRules.reward((event.model:GetAttribute("CampTier") or 1) :: number,gold,xp,(event.model:GetAttribute("PackSlot") or 1) :: number,(event.model:GetAttribute("PackSize") or 1) :: number)
   -- Lane proximity never pays a second copy of camp XP.
   for _,sample in samples do sample.inRange=sample.inRange and event.killer~=nil and event.killer.userId==sample.userId end
  end
  local plan = Rules.plan(event, samples, minion, Config.HeroReward, Config.AssistReward, true)
+ if event.kind=="Minion" and minion and not Teams.IsNeutral(event.model) then
+  Rules.shareLane(plan,minion.Gold,if Mode.Layout().jungle then Config.ClassicShare else Config.SingleLaneShare)
+ end
  local killer = event.killer
  if event.kind == "Hero" and killer and killer.teamId ~= event.teamId then
   local attacker = if killer.userId then recipients[killer.userId] else nil
@@ -59798,7 +60016,7 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
   local player = recipients[id]
   if grant.XP > 0 then Progression.AddXP(player, grant.XP) end
   if grant.Gold > 0 then
-   local credited = Economy.AddGold(player, grant.Gold, if grant.Assists > 0 then "Assist" else "Kill")
+   local credited = Economy.AddGold(player, grant.Gold, if grant.Assists > 0 then "Assist" elseif event.kind=="Minion" and grant.MinionKills==0 then "LaneShare" else "Kill")
    if grant.MinionKills > 0 and credited > 0 then
     lastHitGold:FireClient(player, event.position, credited, event.roundId)
    end
@@ -59819,7 +60037,7 @@ function Reward.Update(now: number)
  if nextPassive == 0 then nextPassive = state.startedAt + Config.PassiveInterval end
  if now < nextPassive then return end
  nextPassive = now + Config.PassiveInterval
- for _, player in Players:GetPlayers() do Economy.AddGold(player, Config.PassiveGold, "Passive") end
+ for _, player in Players:GetPlayers() do Economy.AddGold(player, if Mode.Layout().jungle then Config.PassiveGold else Config.SingleLanePassive, "Passive") end
 end
 function Reward.Reset() nextPassive = 0; table.clear(awarded); table.clear(teamKills); Life.ResetHistory() end
 function Reward.Start(heroKill: RemoteEvent, lastHitGold: RemoteEvent)
@@ -62506,7 +62724,7 @@ local function dragon(c:any,pet:Pet,first:Model,point:Vector3)
 		local hit:{[Model]:boolean}={}
 		c.nearby(pos,spec.radius,function(other:Model,hp:Humanoid)
 			if not c.enemy(c.source,other) then return end
-			if Damage.Apply(c.source,hp,hp.MaxHealth*Balance.SpiritPulse,"Pure")<=0 then return end
+			if Damage.Apply(c.source,hp,hp.MaxHealth*Balance.SpiritPulse,"Fixed")<=0 then return end
 			hit[other]=true
 			if draining[other] then return end
 			local link=Instance.new("ObjectValue")
@@ -70006,7 +70224,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	elseif id=="KakashiRaiden" then
 		raiden(source,point,stats.Agility,now,current)
 	elseif id=="KakashiClone" then
-		Field.summon(source,"Clone",1,nil,20,.3*(10+stats.AttackDamageBonus),stats.Agility,current)
+		Field.summon(source,"Clone",1,nil,20,.3*(10+stats.AttackDamageBonus-.65*stats.GearAttack),stats.Agility,current)
 		Field.hide(source,"clone",true)
 		task.delay(3,function() Field.hide(source,"clone",false) end)
 	elseif id=="KakashiDive" then
@@ -89703,7 +89921,7 @@ function Service.Start()
 					local rank=math.clamp(math.floor((profile.Level-10)/2)+1,1,5)
 					local cost=({40,70,100,130,100})[rank]*.25
 					if hp.Health>=hp.MaxHealth or pool.pool.mana<=cost then model:SetAttribute("MadaraRecovery",nil);break end
-					hp.Health=math.min(hp.MaxHealth,hp.Health+5*rank)
+					hp.Health=math.min(hp.MaxHealth,hp.Health+5*rank*require(game.ReplicatedStorage.Shared.Game.EquipmentRules).healing(model,now))
 					pool.pool.mana-=cost;pool.nextPublish=0
 				end
 			end
@@ -101266,6 +101484,19 @@ local Service={}
 local flights: {Flight}={}
 local traffic: {[Player]: Limiter.Bucket}={}
 local folder: Folder
+local Gear=require(Shared.Game.EquipmentRules)
+local function buff(model:Model,id:string,seconds:number,now:number,movement:boolean)
+ local key=id.."Until"
+ local deadline=now+seconds
+ model:SetAttribute(key,deadline)
+ if movement then Fighters.RefreshWalkSpeed(model) end
+ task.delay(seconds,function()
+  if not model.Parent or model:GetAttribute(key)~=deadline then return end
+  model:SetAttribute(key,nil)
+  if movement then Fighters.RefreshWalkSpeed(model) end
+ end)
+end
+
 local function at(shot: Flight,t: number): Vector3
  return shot.start+shot.velocity*(t-shot.born)
 end
@@ -101348,7 +101579,7 @@ local function explode(shot: Flight,point: Vector3)
    if not root or not root:IsA("BasePart") or (root.Position-point).Magnitude>blast.Radius then continue end
    if not Damage.CanDamage(shot.owner,model) then continue end
    affected[model]=true
-   if initial then Damage.Apply(shot.owner,hp,amount,"Area") end
+   if initial then Damage.Apply(shot.owner,hp,amount,"Tool") end
    if hp.Health>0 then applySlow(model) end
   end
  end
@@ -101484,6 +101715,51 @@ function Service.Start()
     return
    end
    if not Combat.CanThrow(owner) then return end
+   if item.Supply then
+    local hp=owner:FindFirstChildOfClass("Humanoid")
+    if not hp or (id=="Herbs" and hp.Health>=hp.MaxHealth) or not Rules.consumeSupply(profile,id,now) then return end
+    if id=="Herbs" then hp.Health=math.min(hp.MaxHealth,hp.Health+120*Gear.healing(owner,now))
+    else buff(owner,id,if id=="Oil" then 6 else 3,now,id=="Smoke") end
+    mark(root.Position,false)
+    Progress.Publish(player)
+    return
+   end
+   if id=="Pulse" or id=="March" or id=="Banner" or id=="Sanctuary" then
+    local enemies=id=="Pulse"
+    local recipients:{Model}={}
+    for _,other in Players:GetPlayers() do
+     local model=other.Character
+     if not model or not Damage.CanAct(model) or model:GetAttribute("ObitoRealm")~=owner:GetAttribute("ObitoRealm")
+      or model:GetAttribute("ObitoPhase") or model:GetAttribute("ItachiSealed") then continue end
+     local pos=model:GetPivot().Position
+     if (pos-root.Position).Magnitude>(if enemies then 17 else 26) then continue end
+     if enemies then
+      if not Damage.CanDamage(owner,model) or not Targets.Visible(owner,model,root.Position,pos) then continue end
+     elseif Teams.GetId(model)~=Teams.GetId(owner) then continue end
+     local hp=model:FindFirstChildOfClass("Humanoid")
+     if hp and (id~="Sanctuary" or (hp.Health<hp.MaxHealth and ((model:GetAttribute("MedicLockUntil") or 0) :: number)<=now)) then
+      table.insert(recipients,model)
+     end
+    end
+    if #recipients==0 or not Equipment.startCooldown(owner,id,now) then return end
+    for _,model in recipients do
+     if id=="Sanctuary" then
+      local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
+      hp.Health=math.min(hp.MaxHealth,hp.Health+hp.MaxHealth*.12*Gear.healing(model,now))
+      buff(model,"MedicLock",8,now,false)
+     else
+      buff(model,id,if enemies then 2 else 5,now,enemies or id=="March")
+     end
+    end
+    mark(root.Position,false)
+    return
+   end
+   if id=="Mirror" or id=="Barrier" or id=="Tempest" or id=="Eclipse" then
+    if not Equipment.startCooldown(owner,id,now) then return end
+    buff(owner,id,if id=="Mirror" then 4 elseif id=="Eclipse" then 5 else 3,now,id=="Tempest")
+    mark(root.Position,false)
+    return
+   end
    if id=="DispelScroll" then
     if (profile.ReadyAt[id] or 0)>now then return end
     local targets=dispelTargets(owner,root.Position)
@@ -101632,6 +101908,12 @@ function Effects.defend(attacker: Model, target: Model, amount: number, kind: st
   and (attacker:GetAttribute("EntityKind") == "Summon" or attacker:GetAttribute("EntityKind") == "Clone")
   and owner(target, "RiverShell") then
   amount *= 1-Balance.ShellBlock
+ end
+ if kind~="Pure" and target:GetAttribute("EntityKind")=="Hero" then
+  -- Only the strongest active ward applies.
+  if ((target:GetAttribute("BarrierUntil") or 0) :: number)>now then amount*=.55
+  elseif ((target:GetAttribute("ClayUntil") or 0) :: number)>now then amount*=.75
+  elseif ((target:GetAttribute("BannerUntil") or 0) :: number)>now then amount*=.78 end
  end
  local source=attacker:GetAttribute("EntityKind")
  if kind=="Attack" and amount>0 and (source=="Hero" or source=="Summon") and target:GetAttribute("EntityKind")=="Hero"
