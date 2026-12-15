@@ -157,6 +157,7 @@ local function play(msg)
  Debris:AddItem(folder,duration+.2)
  local updateSpin
  local counter
+ local visibility=require(game.ReplicatedStorage.Shared.Combat.EnemyVisibility)
  if id=="NejiSpin" then
   updateSpin=spin(folder,m,root)
  else
@@ -180,6 +181,11 @@ local function play(msg)
   if updateSpin then
    updateSpin(math.max(0,t))
   elseif counter then
+   if not msg.target.Parent or visibility.hidden(game.Players.LocalPlayer.Character,msg.target) then
+    counter.Visible=false
+    return
+   end
+   counter.Visible=true
    local n=math.clamp(math.floor((t-.1)/.125),0,16)
    if n>last and msg.target.Parent then
     counter.Text=tostring(n*4)

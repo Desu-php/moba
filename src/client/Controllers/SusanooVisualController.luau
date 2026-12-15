@@ -18,11 +18,11 @@ local function prepare(folder:Instance):Costume
   local weld=p:FindFirstChild("FormVisualWeld");if weld then weld:Destroy() end
   p.Anchored=true;costume.form=(p:GetAttribute("SusanooVisualForm") or 0) :: number
   table.insert(costume.parts,{part=p,joint=joint,bind=bind})
-  if p.Name=="SusanooSword" then
+  if p.Name=="SusanooSword" or p.Name=="Totsuka" then
    local a=Instance.new("Attachment");a.Position=Vector3.new(0,3.6,0);a.Parent=p
    local b=Instance.new("Attachment");b.Position=Vector3.new(0,-4.4,0);b.Parent=p
    local trail=Instance.new("Trail");trail.Name="SusanooSwordArc";trail.Attachment0=a;trail.Attachment1=b
-   trail.Color=ColorSequence.new(Color3.fromRGB(220,169,255),Color3.fromRGB(110,50,180))
+   trail.Color=if p.Name=="Totsuka" then ColorSequence.new(Color3.fromRGB(255,221,134),Color3.fromRGB(255,55,17)) else ColorSequence.new(Color3.fromRGB(220,169,255),Color3.fromRGB(110,50,180))
    trail.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.6),NumberSequenceKeypoint.new(1,1)})
    trail.Lifetime=.14;trail.MinLength=.08;trail.FaceCamera=true;trail.LightEmission=.7;trail.Enabled=false;trail.Parent=p;costume.trail=trail
   end
@@ -72,11 +72,21 @@ function V.Update(model:Model,now:number,dt:number)
   local weight=if castPhase<.7 then math.clamp(castPhase/.25,0,1) else (1-castPhase)/.3
   pose=Poses.blend(pose,Poses.cast("Bow",1),weight)
  end
+ local sweeping=false
+ local shield=0
  if activeForm==2 and model:GetAttribute("HeroId")=="Itachi" then
   local age=now-number(model,"ItachiCastAt")
   local action=model:GetAttribute("ItachiCast")
-  if action=="ItachiSeal" and age<.85 then pose=Poses.ordinaryAttack(math.clamp(age/.85,0,1),.82,1)
-  elseif action=="ItachiYasaka" and age<.8 then pose=Poses.blend(pose,Poses.cast("Bow",1),math.sin(math.pi*age/.8)) end
+  if action=="ItachiSeal" and age>=0 and age<1 then
+   sweeping=age>.35 and age<.77
+   pose=Poses.blend(pose,Poses.ordinaryAttack(age,.7,1),math.min(1,age/.15,(1-age)/.22))
+  elseif action=="ItachiYasaka" and age>=0 and age<.72 then
+   pose=Poses.blend(pose,Poses.cast("Bow",1),math.min(1,age/.17,(.72-age)/.43))
+  elseif action=="ItachiYata" and age>=0 and age<3 then
+   shield=math.min(1,age/.22,(3-age)/.26)
+   pose=Poses.blend(pose,Poses.cast("Thrust",1),shield)
+   shield=shield*shield*(3-2*shield)
+  end
  end
  if ordinary and not attacking and now>=castEnd then pose=Poses.recoil(pose,math.max(0,1-(now-state.hitAt)/.35)^2) end
  local appear=math.clamp((now-number(model,"SusanooFormAt"))/.9,0,1)
@@ -89,9 +99,17 @@ function V.Update(model:Model,now:number,dt:number)
   if costume.form<2 then continue end
   local transforms=Rig.frames(pose,costume.form)
   for _,piece in costume.parts do
-   if piece.part.Parent then piece.part.CFrame=frame*(transforms[piece.joint] or CFrame.identity)*piece.bind end
+   if piece.part.Parent then
+    local offset=(transforms[piece.joint] or CFrame.identity)*piece.bind
+    if shield>0 and piece.part.Name=="Yata" then
+     -- Keep the concentric layers face-on as the forearm extends.
+     local layer=(6.5-piece.part.Size.X)/1.28
+     offset=offset:Lerp(CFrame.new(0,.7,-3.76-layer*.18),shield)
+    end
+    piece.part.CFrame=frame*offset
+   end
   end
-  if costume.trail then costume.trail.Enabled=activeForm>=3 and attacking and not holding and not striking and phase>contact*.55 and phase<contact+.14 end
+  if costume.trail then costume.trail.Enabled=sweeping or activeForm>=3 and attacking and not holding and not striking and phase>contact*.55 and phase<contact+.14 end
  end
 end
 return V

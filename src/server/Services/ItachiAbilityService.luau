@@ -119,20 +119,20 @@ local function perform(s,id,rank,t,point,now)
  local origin=f.root.Position
  local delta=(point-origin)*Vector3.new(1,0,1)
  if delta.Magnitude>.05 then f.root.CFrame=CFrame.lookAt(origin,origin+delta) end
- local duration=if spell.line=="ItachiFire" or id=="ItachiTsuki" or id=="ItachiYata" then spell.duration else .72
+ local duration=D.castDuration(id)
  -- One cue for the accepted cast, never per projectile, re-aim or damage tick.
  if not (id=="ItachiEye" and m:GetAttribute("ItachiEye") or id=="ItachiRibs" and s.form>0) then
   I.Visual:Fire({kind="HeroCastAudio",character=m,clip=id})
  end
  startCast(s,id,duration)
- s.busy=now+.28
+ s.busy=now+(if id=="ItachiSeal" then .7 else .28)
  if id=="ItachiEye" then eye(s,not m:GetAttribute("ItachiEye"))
  elseif id=="ItachiWater" then Summons.water(s,rank,stats)
  elseif id=="ItachiCrow" then Summons.crow(s,point,rank,s.profile.Learned.ItachiGen or 0,stats)
  elseif id=="ItachiMirror" then s.mirror=now+8;s.triggered=false;duration=8
  elseif spell.target=="Enemy" then
   if id=="ItachiLoop" then
-   m:SetAttribute("ItachiBlindUntil",now+30);form(s,0)
+   m:SetAttribute("ItachiBlindUntil",now+spell.cd);form(s,0)
    if s.blackArea then s.blackArea.controlUntil=0;m:SetAttribute("AmaterasuControlUntil",nil) end
   end
   Illusions.cast(s,id,t,stats.Intelligence)
@@ -150,7 +150,7 @@ local function perform(s,id,rank,t,point,now)
   Fire.Cast(s,if id=="ItachiPhoenix" then "PhoenixFlowers" else "SasukeFireball",point,rank,agi,now)
   if id=="ItachiBlackFire" then s.cooldown("ItachiFire");s.fire.black=true end
   return
- elseif id=="ItachiFlame" then duration=1;Fire.Area(s,point,150/16,FireRules.blackDamage(agi),now,false,true,10,460)
+ elseif id=="ItachiFlame" then Fire.Area(s,point,150/16,FireRules.blackDamage(agi),now,false,true,10,460)
  elseif id=="ItachiExtinguish" then Fire.Extinguish(point,25)
  elseif id=="ItachiRibs" then form(s,if s.form==1 then 0 else 1)
  elseif id=="ItachiSusanoo" then form(s,2)

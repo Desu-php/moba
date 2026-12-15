@@ -37,7 +37,7 @@ local function visualCopy(source:Folder,model:Model):Folder
   part.Transparency=if typeof(target)=="number" then target else 0
   part:SetAttribute("TransitionTransparency",part.Transparency)
   part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.Massless=true;part.Anchored=false
-  part.LocalTransparencyModifier=if model:GetAttribute("NagatoHidden") or model:GetAttribute("KakashiDimension") then 1 else 0;part.CFrame=body.CFrame*offset;part.Parent=copy
+  part.LocalTransparencyModifier=if model:GetAttribute("NagatoHidden") or model:GetAttribute("KakashiConcealed") or model:GetAttribute("KakashiDimension") then 1 else 0;part.CFrame=body.CFrame*offset;part.Parent=copy
   local weld=Instance.new("Weld");weld.Name="FormVisualWeld";weld.Part0=body;weld.Part1=part;weld.C0=offset;weld.Parent=part
  end
  return copy
@@ -104,7 +104,7 @@ local function bind(model:Model)
  if model:GetAttribute("NativeNarutoClone")==true or states[model] then return end
  local state:State={model=model,source=nil,shown=nil,generation=0,connection=nil};states[model]=state
  local function visibility()
-  local transparency=if model:GetAttribute("NagatoHidden") or model:GetAttribute("KakashiDimension") then 1 else 0
+  local transparency=if model:GetAttribute("NagatoHidden") or model:GetAttribute("KakashiConcealed") or model:GetAttribute("KakashiDimension") then 1 else 0
   for _,folder in model:GetChildren() do
    if folder.Name=="DisplayedHeroAppearance" then
     for _,p in folder:GetChildren() do if p:IsA("BasePart") then p.LocalTransparencyModifier=transparency end end
@@ -112,6 +112,7 @@ local function bind(model:Model)
   end
  end
  model:GetAttributeChangedSignal("NagatoHidden"):Connect(visibility)
+ model:GetAttributeChangedSignal("KakashiConcealed"):Connect(visibility)
  model:GetAttributeChangedSignal("KakashiDimension"):Connect(visibility)
  state.connection=model.DescendantAdded:Connect(function(item)
   local parent=item.Parent

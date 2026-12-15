@@ -220,6 +220,7 @@ end
 function Controller.AbilityUnavailable(id: string): string?
  if not Controller.IsUnlocked(id) then return "Техника ещё не открыта" end
  local obitoModel=Players.LocalPlayer.Character
+ if obitoModel and ((obitoModel:GetAttribute("ItachiDisarmUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Изанами · техники заблокированы" end
  if obitoModel and ((obitoModel:GetAttribute("NejiSilenceUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Точки чакры закрыты" end
  if obitoModel and Neji.Spells[id] then
   local casting=obitoModel:GetAttribute("NejiCast")

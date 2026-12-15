@@ -7,6 +7,7 @@ local blood=Color3.fromRGB(222,17,14)
 local light=Color3.fromRGB(255,172,79)
 local pearl=Color3.fromRGB(254,235,198)
 local tau=math.pi*2
+local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
 local function oval(make,f,name,size,color)
  local p=make(f,name,size,color,0)
  Instance.new("SpecialMesh",p).MeshType=Enum.MeshType.Sphere
@@ -70,24 +71,26 @@ local function build(msg,f,make)
    poles[j]={rod,cross}
   end
   local tint
-  if victim and Players.LocalPlayer.Character==victim then
+  if victim and Players.LocalPlayer and Players.LocalPlayer.Character==victim then
    tint=Instance.new("ColorCorrectionEffect");tint.Name="Tsukuyomi";tint.Parent=workspace.CurrentCamera
    f.Destroying:Once(function() tint:Destroy() end)
   end
   return function(t,fade)
-   if t>.13 and (not victim or not victim.Parent or not victim:GetAttribute("SoulHeld")) then return false end
+   if t*msg.duration>.22 and (not victim or not victim.Parent or not victim:GetAttribute("SoulHeld")) then return false end
    local pos=anchor()
    local frame=face(pos)
-   moon(frame*cf(0,4.35,-3.8)*rot(0,0,-t*1.6),fade)
-   halo(cf(pos-v(0,2.78,0))*rot(math.pi/2,0,0),5.1,.98,.2+.8*fade)
+   local age=t*msg.duration
+   local beat=(.5+.5*math.cos(age*math.pi*2/D.TsukiTick))^3
+   moon(frame*cf(0,4.35+.13*beat,-3.8)*rot(0,0,-t*2.1-.04*beat),fade)
+   halo(cf(pos-v(0,2.78,0))*rot(math.pi/2,0,0),5.1+.4*beat,.98,.2+.8*fade)
    for j,p in poles do
-    local a=(j-4)*.46
+    local a=(j-4)*.46+.09*math.sin(age*.75)
     local base=frame*cf(math.sin(a)*5.1,.3+math.sin(j*5)*.6-6*fade,-math.cos(a)*5.1)*rot(0,0,math.sin(j)*.16)
     p[1].CFrame=base;p[2].CFrame=base*cf(0,2,0)
     p[1].Transparency=fade;p[2].Transparency=fade
    end
    if tint then
-    local power=1-fade
+    local power=(1-fade)*(.93+.07*beat)
     tint.TintColor=Color3.new(1,1-.56*power,1-.55*power)
     tint.Contrast=.23*power;tint.Saturation=-.7*power
    end
@@ -102,10 +105,11 @@ local function build(msg,f,make)
    pieces[j]={p,mark}
   end
   return function(t,fade)
+   if paper and t*msg.duration>.22 and (not victim or not victim:GetAttribute("SoulHeld")) then return false end
    local pos=anchor()
    for j,s in pieces do
     local a=t*6+j*2.4
-    local h=if paper then (j*1.3+t*4)%5-2.5 else -1.28+.6*math.sin(a*2)
+    local h=if paper then math.sin(j*1.3+t*6.28)*2.35 else -1.28+.6*math.sin(a*2)
     local frame=cf(pos)*rot(0,a,0)*cf(0,h,1.96+fade*1.7)*rot(.2,if paper then a*2 else 0,.3*math.sin(a))
     s[1].CFrame=frame;s[2].CFrame=frame*cf(0,0,if paper then 0 else .14)
     s[1].Transparency=fade;s[2].Transparency=fade
@@ -120,12 +124,15 @@ local function build(msg,f,make)
    pins[j]={p,oval(make,f,"Point",v(.21,.21,.46),blood)}
   end
   return function(t,fade)
-   local pos=anchor()
-   local radius=if seal then 3*(1-t)^2+.32 else 2.24
+   if seal and t*msg.duration>.25 and (not victim or not victim:GetAttribute("ItachiSealed")) then return false end
+   local pos=if seal then point else anchor()
+   local close=math.min(1,t*msg.duration/1.05)
+   local radius=if seal then 2.45*(1-close)^3+.87+.08*math.sin(t*22) else 2.24
    ring(cf(pos)*rot(math.pi/2,0,t*3),radius,.9,fade)
    for j,s in pins do
-    local frame=cf(pos)*rot(0,j*tau/6+(if seal then t*7 else 0),.18)*cf(0,j%3-1,radius*.64+fade*3)*rot(.22,0,0)
-    s[1].CFrame=frame;s[2].CFrame=frame*cf(0,0,-1.86)
+    local frame=cf(pos)*rot(0,j*tau/6+(if seal then t*15 else 0),.18)*cf(0,j%3-1,radius*.64+fade*3)*rot(.22,0,0)
+    if seal then s[1].Size=v(.16,.16,3.8-2.9*close);frame*=rot(0,.75*close,0) end
+    s[1].CFrame=frame;s[2].CFrame=frame*cf(0,0,-s[1].Size.Z*.49)
     s[1].Transparency=fade;s[2].Transparency=fade
    end
   end
@@ -136,7 +143,8 @@ local function build(msg,f,make)
    local a,b=owner()+v(0,1,0),anchor()
    local delta=b-a
    local dir=if delta.Magnitude>.01 then delta.Unit else Vector3.zAxis
-   local endPoint=a+delta*math.min(1,t*1.22)
+   local u=if id=="Windup" then math.clamp((t-.48)/.48,0,1) else t
+   local endPoint=a+delta*u*u*(3-2*u)
    local len=math.max(.08,(endPoint-a).Magnitude*(if id=="Windup" then 1 else .45))
    local frame=cf(endPoint)*CFrame.lookAt(Vector3.zero,dir)*cf(0,0,len/2)
    slash.Size=v(.14,.14,len);slash.CFrame=frame;slash.Transparency=fade
@@ -148,9 +156,10 @@ local function build(msg,f,make)
   local r2=rings(make,f,16,if mirror then light else ink)
   local icon=iris(make,f,1.2,true)
   return function(t,fade)
+   if id=="LoopHold" and t*msg.duration>.2 and (not victim or not victim:GetAttribute("SoulHeld")) then return false end
    local pos=if mirror then owner() else anchor()
    local base=cf(pos)*rot(math.pi/2,0,0)
-   local lift=if id=="LoopHold" then math.sin(t*math.pi)*1.6 else 0
+   local lift=if id=="LoopHold" then (1-math.cos(t*msg.duration*tau))*.8 else 0
    r1(base*cf(0,0,2.6-lift)*rot(0,0,6*t),2.68,.78,.15+.85*fade)
    r2(base*cf(0,0,2.53+lift)*rot(0,0,-8*t),2.26,.6,.18+.82*fade)
    icon(face(pos+v(0,3,0))*rot(0,0,t*6),fade)

@@ -1,5 +1,6 @@
 --!strict
-local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
+local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Heroes=require(game:GetService("ReplicatedStorage").Shared.Config.HeroConfig).Heroes
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -71,6 +72,34 @@ function Controller.Start()
 	started = true
 	local viewer = Players.LocalPlayer
 	local plates: {[Model]: Plate} = {}
+	-- Keep native labels suppressed even if a hidden hero is out of plate range.
+	local suppressed: {[Humanoid]: Enum.HumanoidDisplayDistanceType} = {}
+	local function hidden(model: Model): boolean
+		local own=viewer.Character
+		return Visibility.hidden(own,model) or (own ~= nil and own:GetAttribute("ObitoRealm") ~= model:GetAttribute("ObitoRealm"))
+	end
+	RunService.PreRender:Connect(function()
+		local team=viewer:GetAttribute("TeamId")
+		for hp,display in suppressed do
+			local m=hp.Parent
+			if not m or not m:IsA("Model") or not m:IsDescendantOf(workspace) or m:GetAttribute("TeamId")==team or not hidden(m) then
+				if m then hp.DisplayDistanceType=display end
+				suppressed[hp]=nil
+			end
+		end
+		for _,player in Players:GetPlayers() do
+			local m=player.Character
+			if m and player~=viewer and team and m:GetAttribute("TeamId")~=team and hidden(m) then
+				local hp=m:FindFirstChildOfClass("Humanoid")
+				local plate=plates[m]
+				if plate then remove(plate);plates[m]=nil end
+				if hp and not suppressed[hp] then
+					suppressed[hp]=hp.DisplayDistanceType
+					hp.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+				end
+			end
+		end
+	end)
 	local elapsed = 0
 	RunService.Heartbeat:Connect(function(dt)
 		elapsed += dt
@@ -84,10 +113,10 @@ function Controller.Start()
 		local function visit(model: Instance, kind: string, player: Player?)
 			if not camera or not model:IsA("Model") or model:GetAttribute("EntityKind") ~= kind then return end
 			local other = model:GetAttribute("TeamId")
-			if (model:GetAttribute("BrushHidden") and not Neji.sees(viewer.Character,model)) or not other or other == team or model:GetAttribute("RoundId") ~= round then return end
+			if hidden(model) or not other or other == team or model:GetAttribute("RoundId") ~= round then return end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			local hp = model:FindFirstChildOfClass("Humanoid")
-			if not root or not root:IsA("BasePart") or not hp or hp.Health <= 0 then return end
+			if not root or not root:IsA("BasePart") or not hp or hp.Health <= 0 or suppressed[hp] then return end
 			local range = if kind == "Hero" then 125 elseif kind == "Summon" then 90 else 55
 			if (camera.CFrame.Position - root.Position).Magnitude > range then return end
 			seen[model] = true
@@ -108,9 +137,10 @@ function Controller.Start()
 			if leader then
 				plate.header.Text = profile.name
 			elseif player then
-				plate.header.Text = (if model:GetAttribute("HeroId") == "Sasuke" then "Саске" elseif model:GetAttribute("HeroId")=="Kakashi" then "Какаши" elseif model:GetAttribute("HeroId")=="Nagato" then "Нагато" else "Наруто") .. " · " .. player.DisplayName
+				local hero=Heroes[tostring(model:GetAttribute("HeroId"))]
+				plate.header.Text = (if hero then hero.Name:split(" · ")[1] else "Герой") .. " · " .. player.DisplayName
 			elseif kind == "Summon" then
-				plate.header.Text = if model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
+				plate.header.Text = if model:GetAttribute("ItachiClone") then model.Name elseif model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
 			end
 			updateBar(plate.health, hp.Health, hp.MaxHealth)
 			local mana, maxMana = model:GetAttribute("Mana"), model:GetAttribute("MaxMana")

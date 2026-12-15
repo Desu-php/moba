@@ -301,6 +301,15 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	m.Destroying:Once(function() Navigation.Remove(m) end)
 	summons[m]=true
 	local dragonMotion = if dragon then bindDragonBody(m) else nil
+	-- WC3 A09H moves 1000 units forward. A fixed, unparented destination
+	-- keeps the decoy from leading enemies back to its hidden owner.
+	local advance: BasePart? = nil
+	if kind=="WaterDecoy" then
+		local point=Instance.new("Part")
+		point.Position=spawnAt+start.LookVector*(1000/16)
+		advance=point
+		m.Destroying:Once(function() point:Destroy() end)
+	end
 	local nextAttack=clock()+.5
 	local nextGrip=0
 	local gripUntil=0
@@ -332,7 +341,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			end
 			if target and not Damage.CanDamage(source,target) then target=nil end
 			local goal = if target and not scout then target else source
-			local dest = goal:FindFirstChild("HumanoidRootPart")
+			local dest = if not target and advance then advance else goal:FindFirstChild("HumanoidRootPart")
 			if not dest or not dest:IsA("BasePart") then break end
 			local delta = dest.Position-root.Position
 			local stop = if goal == source then 4.5 else 4

@@ -1,6 +1,7 @@
 --!strict
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
+local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 -- Preview only: server services still decide legality, resources and hits.
 local Players = game:GetService("Players")
 local Input = game:GetService("UserInputService")
@@ -42,7 +43,7 @@ function Targeting.EnemyNearby(origin: Vector3, radius: number): boolean
 	local player = Players.LocalPlayer
 	local team = player:GetAttribute("TeamId")
 	for model in actors do
-		if (model:GetAttribute("BrushHidden") and not Neji.sees(Players.LocalPlayer.Character,model)) or model == player.Character or (team ~= nil and team == model:GetAttribute("TeamId")) then continue end
+		if Visibility.hidden(Players.LocalPlayer.Character,model) or model == player.Character or (team ~= nil and team == model:GetAttribute("TeamId")) then continue end
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") and (root.Position - origin).Magnitude <= radius + (model:GetAttribute("MeleeBodyReach") or 0) then return true end
 	end
@@ -67,11 +68,11 @@ local function exclusions(): {Instance}
 	if folder then table.insert(excluded, folder) end
 	for _,other in Players:GetPlayers() do
 		local m=other.Character
-		if m and m:GetAttribute("BrushHidden") and not Neji.sees(player.Character,m) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
+		if m and Visibility.hidden(player.Character,m) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
 	end
 	local summons = workspace:FindFirstChild("HeroSummons")
 	if summons then for _, model in summons:GetChildren() do
-		if model:GetAttribute("TeamId") == player:GetAttribute("TeamId") then table.insert(excluded, model) end
+		if model:GetAttribute("TeamId") == player:GetAttribute("TeamId") or Visibility.hidden(player.Character,model) then table.insert(excluded, model) end
 	end end
 	return excluded
 end
@@ -157,7 +158,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		local kind = model:GetAttribute("EntityKind")
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil end
-		if (model:GetAttribute("BrushHidden") and not Neji.sees(Players.LocalPlayer.Character,model)) and model:GetAttribute("TeamId")~=team then return nil end
+		if Visibility.hidden(Players.LocalPlayer.Character,model) and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
 		if (root.Position - (origin :: BasePart).Position).Magnitude > range then return nil end
@@ -215,6 +216,7 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		local ownTeam = Players.LocalPlayer:GetAttribute("TeamId")
 		local caster = Players.LocalPlayer.Character
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
+			or (targetModel:GetAttribute("TeamId")~=ownTeam and Visibility.hidden(caster,targetModel))
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (id~="ObitoTravel" and caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local kind = targetModel:GetAttribute("EntityKind")

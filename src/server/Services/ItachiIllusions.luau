@@ -6,6 +6,7 @@ local Field=require(script.Parent.KakashiField)
 local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
 local Resource=require(script.Parent.NarutoAbilityService)
+local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
 local I={}
 local now=function() return workspace:GetServerTimeNow() end
 local loops={}
@@ -15,11 +16,21 @@ local function drain(target,n)
  local s=p and Resource.Get(p)
  if s then s.pool.mana=math.max(0,s.pool.mana-n);s.nextPublish=0 end
 end
-local function endHold(target,token)
+local function endHold(target,token,completed)
  if holds[target]~=token then return end
  holds[target]=nil
  token.release()
  if token.seal then
+  local player=Players:GetPlayerFromCharacter(target)
+  local spawn=player and player.RespawnLocation
+  if completed and spawn and spawn.Parent and target.Parent and token.owner.current()
+    and target:GetAttribute("LifeId")==token.life and target:GetAttribute("RoundId")==token.round
+    and target:FindFirstChild("HumanoidRootPart") and target:FindFirstChildOfClass("Humanoid")
+    and target.Humanoid.Health>0 and not target:GetAttribute("ObitoRealm") then
+   target:PivotTo(spawn.CFrame+Vector3.new(0,4,0))
+   target.HumanoidRootPart.AssemblyLinearVelocity=Vector3.zero
+   target.HumanoidRootPart.AssemblyAngularVelocity=Vector3.zero
+  end
   target:SetAttribute("ItachiSealed",nil)
   Field.hide(target,"ItachiSeal",false)
  end
@@ -27,10 +38,11 @@ end
 local function hold(s,target,duration,seal)
  local f=Fighters.GetOrCreate(target)
  if not f or f.logic.holdUntil or f.root.Anchored then return nil end
- local token={owner=s,release=Fighters.HoldForChannel(f,now()+duration),seal=seal}
+ local token={owner=s,life=target:GetAttribute("LifeId"),round=target:GetAttribute("RoundId"),
+  release=Fighters.HoldForChannel(f,now()+duration+.1),seal=seal}
  holds[target]=token
  if seal then target:SetAttribute("ItachiSealed",true);Field.hide(target,"ItachiSeal",true) end
- task.delay(duration,endHold,target,token)
+ if seal then task.delay(duration,endHold,target,token,true) end
  return token
 end
 function I.available(t)
@@ -45,6 +57,7 @@ function I.cast(s,id,t,int,source)
  if not f then return end
  local origin=f.root.Position
  local life=t:GetAttribute("LifeId")
+ local seconds=D.Spells[id].duration
  local function valid()
   return s.current() and t.Parent and t:GetAttribute("LifeId")==life and Damage.CanDamage(s.model,t)
  end
@@ -58,68 +71,93 @@ function I.cast(s,id,t,int,source)
   pulse("Windup",.7)
   task.delay(.7,function()
    if valid() and s.form==2 and s.f.logic.mode~="Stunned" and not s.f.sleep and (s.f.root.Position-f.root.Position).Magnitude<22
-    and hold(s,t,3,true) then pulse(id,3) end
+    and hold(s,t,seconds,true) then pulse(id,seconds) end
   end)
  elseif id=="ItachiLoop" then
   local token={owner=s,attacks=0}
   loops[t]=token
-  pulse(id,5)
+  pulse(id,seconds)
   task.spawn(function()
+   local start=now()
    local last=origin
-   local moved=0
-   for _=1,50 do
-    task.wait(.1)
+   local moving=0
+   for i=1,math.round(seconds/.05) do
+    task.wait(math.max(0,start+i*.05-now()))
     if loops[t]~=token or not valid() then
      if loops[t]==token then loops[t]=nil end
      return
     end
     local point=f.root.Position
-    moved+=(point-last).Magnitude;last=point
+    if ((point-last)*Vector3.new(1,0,1)).Magnitude>.025 then moving+=1 end
+    last=point
+    if D.loopSeconds(moving,token.attacks)>=D.LoopCap then break end
    end
-   local duration=math.min(2.5,.5+moved/20+token.attacks*.4)
-   token.hold=hold(s,t,duration)
-   if not token.hold then loops[t]=nil;return end
-   resist(duration);pulse("LoopHold",duration)
-   task.wait(duration)
-   if loops[t]==token then
-    loops[t]=nil
-    if valid() then t:SetAttribute("ItachiDisarmUntil",now()+2) end
+   local duration=D.loopSeconds(moving,token.attacks)
+   local hp=f.humanoid.Health
+   local player=Players:GetPlayerFromCharacter(t)
+   local pool=player and Resource.Get(player)
+   local mana=pool and pool.pool.mana
+   if duration>0 then
+    token.hold=hold(s,t,duration)
+    if not token.hold then loops[t]=nil;return end
+    pulse("LoopHold",duration)
+    local begin=now()
+    for i=1,math.ceil(duration) do
+     task.wait(math.max(0,begin+math.min(i,duration)-now()))
+     if loops[t]~=token then return end
+     if not valid() or holds[t]~=token.hold then
+      loops[t]=nil;endHold(t,token.hold);return
+     end
+     if i<=duration then
+      f.humanoid.Health=math.min(hp,f.humanoid.MaxHealth)
+      if pool and Resource.Get(player)==pool then pool.pool.mana=math.min(mana,pool.pool.maximum);pool.nextPublish=0 end
+     end
+    end
+    endHold(t,token.hold)
    end
+   loops[t]=nil
+   if valid() then t:SetAttribute("ItachiDisarmUntil",now()+D.LoopPenalty) end
   end)
  elseif id=="ItachiTsuki" then
-  local token=hold(s,t,3.05)
+  local token=hold(s,t,seconds)
   if not token then return end
-  pulse(id,3);resist(3)
-  local lock=now()+3
+  pulse(id,seconds);resist(seconds)
+  local begin=now()
+  local lock=begin+seconds
   Fighters.LockCast(s.f,lock)
   task.spawn(function()
-   local begin=now()
-   for i=1,6 do
-    task.wait(math.max(.001,begin+i*.5-now()))
+   for i=1,math.ceil(seconds/D.TsukiTick) do
+    task.wait(math.max(0,begin+math.min(seconds,i*D.TsukiTick)-now()))
     if holds[t]~=token or not valid() or not s.model:GetAttribute("ItachiEye") or s.f.logic.mode=="Stunned" or s.f.sleep then break end
-    Field.hit(s.model,t,int*.5,0)
-    s.f.humanoid.Health=math.max(1,s.f.humanoid.Health-int*.25)
+    if i*D.TsukiTick<=seconds then
+     Field.hit(s.model,t,int*.5,0,true)
+     s.f.humanoid.Health=math.max(1,s.f.humanoid.Health-int*.25)
+    end
    end
    endHold(t,token)
    if s.f.castLockUntil==lock then Fighters.LockCast(s.f,0) end
+   if s.current() and s.model:GetAttribute("ItachiCast")==id then s.model:SetAttribute("ItachiDuration",0) end
   end)
  elseif id=="ItachiPaper" then
-  local token=hold(s,t,2)
+  local token=hold(s,t,seconds)
   if not token then return end
-  resist(2);pulse(id,2)
+  resist(seconds);pulse(id,seconds)
+  local begin=now()
   task.spawn(function()
-   for i=1,10 do
+   for i=1,math.round(seconds/D.PaperTick) do
+    task.wait(math.max(0,begin+i*D.PaperTick-now()))
     if not valid() or holds[t]~=token then break end
-    drain(t,10);task.wait(.2)
+    drain(t,5)
    end
+   endHold(t,token)
   end)
  else
-  local duration=if id=="ItachiUtakata" then 3.7 else 3
+  local duration=seconds
   Field.illusion(t,now())
   local sleep=f.sleep
   if not sleep then return end
   sleep.untilAt=now()+duration
-  t:SetAttribute("SleepUntil",sleep.untilAt);t:SetAttribute("SasukeGenjutsuUntil",sleep.untilAt)
+  t:SetAttribute("SleepUntil",sleep.untilAt);t:SetAttribute("SasukeGenjutsuUntil",if id=="ItachiBind" then sleep.untilAt else nil)
   resist(duration);pulse(id,duration)
   if id=="ItachiBind" then drain(t,80)
   elseif id=="ItachiDark" then
@@ -141,14 +179,18 @@ function I.cast(s,id,t,int,source)
 end
 Damage.AttackAttempt.Event:Connect(function(attacker,target)
  local track=loops[attacker]
- if track and not track.hold then track.attacks+=1 end
+ if track and not track.hold then
+  -- NotifyAttackAttempt fires at windup and again on contact.
+  local serial=attacker:GetAttribute("CombatAttackSerial")
+  if not serial or serial~=track.serial then track.attacks+=1;track.serial=serial end
+ end
  local token=loops[target]
  if not token or not token.hold or holds[target]~=token.hold then return end
  loops[target]=nil
  endHold(target,token.hold)
  if token.owner.current() then
   local hp=target:FindFirstChildOfClass("Humanoid")
-  if hp then Damage.Apply(token.owner.model,hp,math.min(700,.15*hp.MaxHealth),"Pure") end
+  if hp then Damage.Apply(token.owner.model,hp,D.LoopBreak,"Pure") end
  end
 end)
 return I

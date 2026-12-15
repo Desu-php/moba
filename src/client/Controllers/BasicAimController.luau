@@ -1,5 +1,5 @@
 --!strict
-local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
+local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 local Input = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -41,7 +41,7 @@ end
 
 function Controller.Intent(continuing: boolean): (string?, Model?)
 	continuing = continuing and continuingHold()
-	if pinned then return "Pin", pinned end
+	if pinned and not Visibility.hidden(player.Character,pinned) then return "Pin", pinned end
 	if heroesOnly() then return if continuing then "HoldHeroes" else "Heroes", nil end
 	return if continuing then "Hold" else nil, nil
 end
@@ -55,7 +55,7 @@ local function eligible(model: Model): boolean
 	end
 	local own = player.Character
 	if own and model:GetAttribute("ObitoRealm") ~= own:GetAttribute("ObitoRealm") then return false end
-	if model:GetAttribute("KakashiDimension") or (model:GetAttribute("BrushHidden") and not Neji.sees(own,model)) or model:GetAttribute("ObitoPhase") or model:GetAttribute("MadaraGuardActive") then return false end
+	if Visibility.hidden(own,model) or model:GetAttribute("ObitoPhase") or model:GetAttribute("MadaraGuardActive") then return false end
 	if model:GetAttribute("ProtectedByTowers") or model:GetAttribute("ProtectedByPreviousTower") or Fountain.Protects(model) then return false end
 	return kind ~= "Summon" or model:GetAttribute("AutonomousSummon") == true or model:GetAttribute("MadaraGunbaiBarrier") == true or model:GetAttribute("NativeNarutoClone") == true or model:GetAttribute("NativeMeditationClone") == true
 		or model:GetAttribute("NativeGamakichi") == true or model:GetAttribute("NativeAoda") == true or model:GetAttribute("NativeNagatoSummon")==true or model:GetAttribute("KakashiSummon")==true
@@ -225,6 +225,7 @@ function Controller.Start()
 				pinned = nil
 			end
 		end
+		if selected and selected:GetAttribute("TeamId") ~= player:GetAttribute("TeamId") and Visibility.hidden(player.Character,selected) then selected=nil;pinned=nil end
 		local victimRoot = if selected then selected:FindFirstChild("HumanoidRootPart") else nil
 		brackets.StudsOffsetWorldSpace = if selected and selectedOffset and not throwing then selected:GetPivot():VectorToWorldSpace(selectedOffset) else Vector3.new(0,-1.4,0)
 		brackets.Adornee = victimRoot or workspace.Terrain

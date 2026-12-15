@@ -20,6 +20,7 @@ local Itachi=require(script.Parent.ItachiAbilityService)
 local Neji=require(script.Parent.NejiAbilityService)
 local Guy=require(script.Parent.GuyAbilityService)
 local ItachiDefs=require(Shared.Abilities.ItachiDefinitions)
+local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 local NejiDefs=require(Shared.Abilities.NejiDefinitions)
 local GuyDefs=require(Shared.Abilities.GuyDefinitions)
 local Madara=require(script.Parent.MadaraAbilityService)
@@ -80,7 +81,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local model=instance :: Model
 	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
 	if ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>now then return result(false,"Stunned") end
-	if model:GetAttribute("SoulHeld") then return result(false,"Stunned") end
+	if ((model:GetAttribute("ItachiDisarmUntil") or 0) :: number)>now or model:GetAttribute("SoulHeld") then return result(false,"Stunned") end
 	if model:GetAttribute("HeroId")~=player:GetAttribute("HeroId") then return result(false,"Unavailable") end
  local hero=Heroes.Heroes[tostring(player:GetAttribute("HeroId"))]
 	if not hero or not table.find(hero.Abilities,abilityId) or not SimpleKit.allowed(tostring(player:GetAttribute("HeroId")),abilityId,(model:GetAttribute("SusanooForm") or 0) :: number) then return result(false,"Unsupported") end
@@ -89,7 +90,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if model:GetAttribute("ObitoPhase") and abilityId~="ObitoPhase" then return result(false,"Busy") end
 	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then
 		local selected=target :: Instance
-		if selected:IsA("Model") and (selected:GetAttribute("BrushHidden") and not NejiDefs.sees(model,selected) and selected:GetAttribute("TeamId")~=model:GetAttribute("TeamId") or selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
+		if selected:IsA("Model") and (Visibility.hidden(model,selected) and selected:GetAttribute("TeamId")~=model:GetAttribute("TeamId") or selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
 	end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
 	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)

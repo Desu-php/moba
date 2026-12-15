@@ -1,5 +1,6 @@
 --!strict
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
+local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 local Players=game:GetService("Players")
 local viewer=Players.LocalPlayer
 local config=require(game.ReplicatedStorage.Shared.Config.JungleConfig)
@@ -166,7 +167,7 @@ local function start()
 				end
 			end
 			local sight=m:FindFirstChild("ScrollSight")
-			if enemy and not hide and (seeing or m:GetAttribute("RiverSight")) then
+			if enemy and not hide and not Visibility.concealed(m) and (seeing or m:GetAttribute("RiverSight")) then
 				if not sight then
 					local h=Instance.new("Highlight");h.Name="ScrollSight";h.FillTransparency=.8;h.OutlineColor=Color3.fromRGB(244,186,79);h.Parent=m;sight=h
 				end

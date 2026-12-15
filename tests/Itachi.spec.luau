@@ -26,6 +26,15 @@ for i,g in D.Groups do
  end
 end
 assert(#D.Ids==21)
+assert(D.Spells.ItachiPaper.duration / D.PaperTick == 40)
+assert(math.floor(D.Spells.ItachiTsuki.duration / D.TsukiTick) == 14)
+assert(D.Spells.ItachiSeal.duration == 12)
+assert(D.loopSeconds(0,0)==0 and D.loopSeconds(2,1)==11 and D.loopSeconds(100,4)==50)
+assert(D.LoopBreak==700 and D.LoopPenalty==20)
+local blinded={GetAttribute=function(_,key) if key=="ItachiBlindUntil" then return 240 end end}
+assert(D.gate("ItachiFlame",blinded,239) and not D.gate("ItachiFlame",blinded,240))
+assert(not D.gate("ItachiTsuki",blinded,1))
+
 assert(D.key("ItachiJump")==D.key("ItachiPhoenix"))
 assert(D.cost("ItachiWater",5,nil)==90)
 assert(D.cost("ItachiWater",5,{GetAttribute=function() return true end})==0)
