@@ -90,6 +90,8 @@ Run.PreSimulation:Connect(function()
    rig=skin:Clone()
    rig:SetAttribute("EntityKind","Cosmetic")
    local h=Instance.new("Humanoid")
+   -- Classic clothing needs the R15 layout of the skin before the rig enters Workspace.
+   h.RigType=Enum.HumanoidRigType.R15
    h.RequiresNeck=false
    h.BreakJointsOnDeath=false
    h.AutomaticScalingEnabled=false
