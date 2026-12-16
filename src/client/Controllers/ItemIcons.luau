@@ -1,87 +1,93 @@
 --!strict
--- Each horizontal strip paints up to 20 samples, the ColorSequence keypoint limit.
--- The inventory art is bundled with the place so an unpublished test place renders it too.
-local atlas = require(script.Parent.ItemIconPixels)
-local fieldcraft = require(script.Parent.FieldcraftIconPixels)
-local Items = require(game.ReplicatedStorage.Shared.Config.ItemConfig)
-local crests = {SuppressionSeal="封",ReleaseBand="解",DispelScroll="散",SamuraiArmor="侍",RiverShell="甲", ReturnKnot="結", WatchBell="鈴", SparkTanto="雷", SealLining="封", MistMantle="霧", MistTabi="渡"}
+-- Both the shop and the HUD use the same two sheets. Decode each only on first use.
+local Assets = game:GetService("AssetService")
+local Encoding = game:GetService("EncodingService")
 local Icons = {}
-local cache: {[string]: {ColorSequence}} = {}
-local function strips(id: string): {ColorSequence}
- if cache[id] then return cache[id] end
- local pixels = atlas.Pixels[id] or fieldcraft[id]
- local result: {ColorSequence} = {}
- for offset = 1, #pixels, 6 * atlas.StripWidth do
-  local keys = {}
-  for x = 0, atlas.StripWidth - 1 do
-   local start = offset + x * 6
-   local color = Color3.fromHex(pixels:sub(start, start + 5))
-   table.insert(keys, ColorSequenceKeypoint.new(x / (atlas.StripWidth - 1), color))
+type Sheet = {index: {[string]: number}, rows: number, data: string}
+type Atlas = {image: EditableImage?, pixels: buffer?}
+local materials: Sheet = require(script.Parent.ItemIconPixels)
+local gear: Sheet = require(script.Parent.FieldcraftIconPixels)
+local loaded: {[Sheet]: Atlas} = {}
+local fallbackRows: {[string]: {ColorSequence}} = {}
+local SIDE, WIDTH = 48, 432
+
+local function rgb(pixels: buffer, index: number): (number, number, number)
+ local bits = buffer.readu16(pixels,index*2)
+ return math.round(bit32.rshift(bits,11)*255/31),
+  math.round(bit32.extract(bits,5,6)*255/63), math.round(bit32.band(bits,31)*255/31)
+end
+
+local function load(sheet: Sheet): Atlas
+ if loaded[sheet] then return loaded[sheet] end
+ local data = Encoding:Base64Decode(buffer.fromstring(sheet.data))
+ local pixels = Encoding:DecompressBuffer(data,Enum.CompressionAlgorithm.Zstd)
+ local size = Vector2.new(WIDTH,SIDE*sheet.rows)
+ local ok,image = pcall(function()
+  local atlas = assert(Assets:CreateEditableImage({Size=size}))
+  local rgba = buffer.create(size.X*size.Y*4)
+  for i=0,size.X*size.Y-1 do
+   local r,g,b = rgb(pixels,i)
+   buffer.writeu32(rgba,i*4,r+g*256+b*65536+4278190080)
   end
-  table.insert(result, ColorSequence.new(keys))
- end
- cache[id] = result
+  atlas:WritePixelsBuffer(Vector2.zero,size,rgba)
+  return atlas
+ end)
+ local result: Atlas = if ok then {image=image} else {pixels=pixels}
+ loaded[sheet] = result
  return result
 end
-function Icons.draw(parent: GuiObject, id: string): Frame
+
+-- Portable version for restricted experiences and low memory. Sample the same
+-- illustration with 20 stops (ColorSequence limit) per scanline.
+local function rows(id: string,pixels: buffer,x0: number,y0: number): {ColorSequence}
+ if fallbackRows[id] then return fallbackRows[id] end
+ local result: {ColorSequence} = {}
+ for y=0,23 do
+  local keys = {}
+  for x=0,19 do
+   local index = (y0+y*2+1)*WIDTH+x0+math.round(x*47/19)
+   table.insert(keys,ColorSequenceKeypoint.new(x/19,Color3.fromRGB(rgb(pixels,index))))
+  end
+  table.insert(result,ColorSequence.new(keys))
+ end
+ fallbackRows[id] = result
+ return result
+end
+
+function Icons.draw(parent: GuiObject,id: string): Frame
+ local sheet = if materials.index[id] then materials else gear
+ local tile = assert(sheet.index[id],"Missing item illustration: "..id)
+ local x0,y0 = tile%9*SIDE,math.floor(tile/9)*SIDE
+ local atlas = load(sheet)
  local canvas = Instance.new("Frame")
  canvas.Name = "Icon"
- canvas.Size = UDim2.fromScale(1, 1)
+ canvas.Size = UDim2.fromScale(1,1)
  canvas.BorderSizePixel = 0
- canvas.BackgroundColor3 = Color3.fromRGB(27, 34, 40)
+ canvas.BackgroundColor3 = Color3.fromRGB(10,12,23)
  canvas.ClipsDescendants = true
- if string.sub(id,1,5)=="Throw" then
-  local viewport=Instance.new("ViewportFrame")
-  viewport.Size=UDim2.fromScale(1,1)
-  viewport.BackgroundTransparency=1
-  viewport.Ambient=Color3.fromRGB(185,182,178)
-  viewport.LightColor=Color3.fromRGB(255,238,202)
-  viewport.Parent=canvas
-  local tool=require(game:GetService("ReplicatedStorage").Shared.Game.ThrownToolModel).make(id)
-  tool.Parent=viewport
-  local camera=Instance.new("Camera")
-  camera.FieldOfView=32
-  camera.CFrame=CFrame.lookAt(Vector3.new(2,3.2,2.3),Vector3.zero)
-  camera.Parent=viewport
-  viewport.CurrentCamera=camera
-  canvas.Parent=parent
-  return canvas
- end
- local columns = atlas.Size / atlas.StripWidth
- local item=Items.Items[id]
- local crest = item.Mark or (crests :: {[string]: string})[id]
- local recipe = Items.Items[id].Recipe
- local artId = if item.Art then item.Art elseif id=="SealLining" then "ChakraPaper" elseif id=="MistMantle" then "AkatsukiCloak" elseif crest and recipe then recipe[1] else id
- for index, colors in strips(artId) do
-  local i = index - 1
-  local stripe = Instance.new("Frame")
-  stripe.Name = "Ink"
-  stripe.BorderSizePixel = 0
-  stripe.BackgroundColor3 = Color3.new(1, 1, 1)
-  stripe.Position = UDim2.fromScale((i % columns) / columns, math.floor(i / columns) / atlas.Size)
-  -- One pixel of overlap prevents gaps at fractional HUD scales.
-  stripe.Size = UDim2.new(1 / columns, 1, 1 / atlas.Size, 1)
-  local gradient = Instance.new("UIGradient")
-  gradient.Color = colors
-  gradient.Parent = stripe
-  stripe.Parent = canvas
- end
- if crest then
-  local seal=Instance.new("TextLabel")
-  seal.Name="UpgradeSeal"
-  seal.AnchorPoint=Vector2.new(1,0)
-  seal.Position=UDim2.fromScale(1,0)
-  seal.Size=UDim2.fromScale(.38,.38)
-  seal.BackgroundColor3=if item.ActiveCooldown then Color3.fromRGB(16,99,96)
-   elseif item.Power then Color3.fromRGB(74,53,139)
-   elseif item.DefenseBonus or item.HealthBonus then Color3.fromRGB(40,70,122)
-   else Color3.fromRGB(112,39,28)
-  seal.TextColor3=Color3.fromRGB(255,225,150)
-  seal.Font=Enum.Font.GothamBold
-  seal.TextScaled=true
-  seal.BorderSizePixel=0
-  seal.Text=crest
-  seal.Parent=canvas
+ canvas:SetAttribute("ItemId",id)
+ if atlas.image then
+  local art = Instance.new("ImageLabel")
+  art.BackgroundTransparency = 1
+  art.Size = canvas.Size
+  art.ImageContent = Content.fromObject(atlas.image)
+  art.ImageRectOffset = Vector2.new(x0,y0)
+  art.ImageRectSize = Vector2.new(SIDE,SIDE)
+  art.Parent = canvas
+ else
+  local lines = rows(id,assert(atlas.pixels),x0,y0)
+  for i,colors in lines do
+   local stripe = Instance.new("Frame")
+   stripe.Name = "Ink"
+   stripe.BorderSizePixel = 0
+   stripe.BackgroundColor3 = Color3.new(1,1,1)
+   stripe.Position = UDim2.fromScale(0,(i-1)/#lines)
+   stripe.Size = UDim2.new(1,0,1/#lines,1)
+   local gradient = Instance.new("UIGradient")
+   gradient.Color = colors
+   gradient.Parent = stripe
+   stripe.Parent = canvas
+  end
  end
  canvas.Parent = parent
  return canvas

@@ -1,6 +1,6 @@
 --!strict
 export type Item = {
- Art:string?, Mark:string?, Stack:boolean?, Supply:boolean?,
+ Stack:boolean?, Supply:boolean?,
  Power:number?, Tempo:number?, Critical:number?, Drain:number?, Pierce:number?, Breach:number?,
  Haste:number?, Tenacity:number?, Recovery:number?, Wound:number?, Farm:number?,
  Name: string, Description: string, Cost: number, Permanent: boolean,
@@ -11,7 +11,7 @@ export type Item = {
 -- Prices include all ingredients. Only the finished item's attributes are equipped.
 local items: {[string]: Item} = {}
 local order: {string} = {}
-local function put(id:string,name:string,cost:number,stats:{[string]:any},recipe:{string}?,effect:string?,art:string?,mark:string?)
+local function put(id:string,name:string,cost:number,stats:{[string]:any},recipe:{string}?,effect:string?)
  local parts: {string} = {}
  for _,pair in {
   {"StrengthBonus","силы"},{"AgilityBonus","ловкости"},{"IntelligenceBonus","интеллекта"},
@@ -32,8 +32,6 @@ local function put(id:string,name:string,cost:number,stats:{[string]:any},recipe
  stats.Cost=cost
  stats.Recipe=recipe
  stats.Description=table.concat(parts," · ")
- stats.Art=art
- stats.Mark=mark
  stats.Permanent=not (stats.Heal or stats.Supply)
  stats.Stack=stats.Supply
  items[id]=stats :: any
@@ -49,14 +47,14 @@ put("AnbuGuard","Наручи АНБУ",100,{DefenseBonus=3})
 put("SignalWire","Катушка троса",180,{Tempo=12})
 put("FieldFlask","Фляга разведчика",225,{HealthBonus=75,Recovery=1.5})
 put("SealLining","Подкладка с печатью",150,{MagicResistance=10})
-put("FocusInk","Чернила концентрации",100,{Power=5},nil,nil,"ChakraPaper","術")
-put("RedCord","Алый шнур",275,{StrengthBonus=5},nil,nil,"StoneWraps","力")
-put("SilkCord","Шёлковый шнур",275,{AgilityBonus=5},nil,nil,"ThreadRing","速")
-put("Jade","Нефритовая бусина",275,{IntelligenceBonus=5},nil,nil,"RainBeads","知")
-put("Clock","Песочные часы",260,{Haste=5},nil,nil,"SageScroll","時")
-put("Fang","Клык рыси",300,{Critical=12},nil,nil,"IronBlade","牙")
-put("Leech","Кровавая нить",285,{Drain=7},nil,nil,"SignalWire","血")
-put("Shard","Осколок печати",240,{Breach=12},nil,nil,"AnbuGuard","破")
+put("FocusInk","Чернила концентрации",100,{Power=5})
+put("RedCord","Алый шнур",275,{StrengthBonus=5})
+put("SilkCord","Шёлковый шнур",275,{AgilityBonus=5})
+put("Jade","Нефритовая бусина",275,{IntelligenceBonus=5})
+put("Clock","Песочные часы",260,{Haste=5})
+put("Fang","Клык рыси",300,{Critical=12})
+put("Leech","Кровавая нить",285,{Drain=7})
+put("Shard","Осколок печати",240,{Breach=12})
 
 -- General gear. The next tier retains the complete stat line of its base.
 put("SageScroll","Свиток Мёбоку",1025,{HealthBonus=175,ManaBonus=180,RegenBonus=2,Haste=7},{"ChakraPaper","GuardianArmor"})
@@ -114,51 +112,51 @@ items.SamuraiArmor = upgrade("SamuraiArmor","JoninVest", "Доспех саму�
 items.ReturnKnot.PassiveCooldown = 32
 items.SparkTanto.PassiveCooldown = 6
 -- Attacks, farming and sustain.
-put("TigerClaw","Коготь тигра",1390,{AttackBonus=19,Critical=26},{"Fang","IronBlade"},nil,"Kusanagi","虎")
-put("Falcon","Перья сокола",1275,{Tempo=34,Critical=18,SpeedBonus=1.5},{"SignalWire","Fang"},nil,"FumaShuriken","鷹")
-put("RedFang","Багровый клык",1460,{AttackBonus=16,Drain=18,HealthBonus=110},{"Leech","IronBlade"},nil,"IronBlade","赤")
-put("Breaker","Клинок раскола",1450,{AttackBonus=22,Pierce=40},{"IronBlade","SilkCord"},nil,"Kusanagi","破")
-put("Hunt","Коса жатвы",925,{AttackBonus=12,Tempo=15,Farm=38},{"IronBlade","SignalWire"},nil,"WireGauntlet","狩")
-put("Thorn","Колючая цепь",1125,{Tempo=21,AttackBonus=14,Wound=40},{"SignalWire","IronBlade"},nil,"SignalWire","棘")
-put("Duel","Пояс дуэлянта",1350,{StrengthBonus=9,Tempo=26,Drain=10},{"RedCord","Leech"},nil,"CourierSash","闘")
-put("Crescent","Серп полумесяца",1580,{Critical=20,AttackBonus=16,Pierce=25},{"Fang","SilkCord"},nil,"FumaShuriken","月")
+put("TigerClaw","Коготь тигра",1390,{AttackBonus=19,Critical=26},{"Fang","IronBlade"})
+put("Falcon","Перья сокола",1275,{Tempo=34,Critical=18,SpeedBonus=1.5},{"SignalWire","Fang"})
+put("RedFang","Багровый клык",1460,{AttackBonus=16,Drain=18,HealthBonus=110},{"Leech","IronBlade"})
+put("Breaker","Клинок раскола",1450,{AttackBonus=22,Pierce=40},{"IronBlade","SilkCord"})
+put("Hunt","Коса жатвы",925,{AttackBonus=12,Tempo=15,Farm=38},{"IronBlade","SignalWire"})
+put("Thorn","Колючая цепь",1125,{Tempo=21,AttackBonus=14,Wound=40},{"SignalWire","IronBlade"})
+put("Duel","Пояс дуэлянта",1350,{StrengthBonus=9,Tempo=26,Drain=10},{"RedCord","Leech"})
+put("Crescent","Серп полумесяца",1580,{Critical=20,AttackBonus=16,Pierce=25},{"Fang","SilkCord"})
 
 -- Techniques and chakra.
-put("SunScript","Свиток полуденного солнца",1580,{Power=31,IntelligenceBonus=8},{"FocusInk","Jade"},nil,"SageScroll","日")
-put("VoidInk","Чернила пустоты",1330,{Power=16,Breach=38},{"Shard","FocusInk"},nil,"ChakraPaper","空")
-put("Hourglass","Часы Песка",1375,{Power=14,Haste=16,ManaBonus=125},{"Clock","FocusInk"},nil,"RainBeads","砂")
-put("Cinder","Пепельная метка",1140,{Power=15,Wound=40,RegenBonus=1},{"FocusInk","ChakraPaper"},nil,"EmberSeal","灰")
-put("Thunder","Свиток грома",1490,{Power=20,AgilityBonus=11,Haste=6},{"SilkCord","FocusInk"},nil,"ThreadRing","雷")
-put("Mountain","Печать горы",1475,{Power=18,StrengthBonus=12,HealthBonus=75},{"RedCord","FocusInk"},nil,"StoneWraps","山")
-put("DeepWell","Чаша глубин",1180,{IntelligenceBonus=8,ManaBonus=360,RegenBonus=5,Haste=6},{"Jade","ChakraPaper"},nil,"FieldFlask","泉")
-put("WildFire","Огненный оберег",955,{Power=12,Farm=35,ManaBonus=125},{"ChakraPaper","FocusInk"},nil,"EmberSeal","炎")
-put("Eclipse","Затмение",1690,{Power=13,Breach=25,ActiveCooldown=45},{"Shard","FocusInk"},"На 5 с +20% силы техник (предел 100%). КД 45 с.","EmberSeal","蝕")
+put("SunScript","Свиток полуденного солнца",1580,{Power=31,IntelligenceBonus=8},{"FocusInk","Jade"})
+put("VoidInk","Чернила пустоты",1330,{Power=16,Breach=38},{"Shard","FocusInk"})
+put("Hourglass","Часы Песка",1375,{Power=14,Haste=16,ManaBonus=125},{"Clock","FocusInk"})
+put("Cinder","Пепельная метка",1140,{Power=15,Wound=40,RegenBonus=1},{"FocusInk","ChakraPaper"})
+put("Thunder","Свиток грома",1490,{Power=20,AgilityBonus=11,Haste=6},{"SilkCord","FocusInk"})
+put("Mountain","Печать горы",1475,{Power=18,StrengthBonus=12,HealthBonus=75},{"RedCord","FocusInk"})
+put("DeepWell","Чаша глубин",1180,{IntelligenceBonus=8,ManaBonus=360,RegenBonus=5,Haste=6},{"Jade","ChakraPaper"})
+put("WildFire","Огненный оберег",955,{Power=12,Farm=35,ManaBonus=125},{"ChakraPaper","FocusInk"})
+put("Eclipse","Затмение",1690,{Power=13,Breach=25,ActiveCooldown=45},{"Shard","FocusInk"},"На 5 с +20% силы техник (предел 100%). КД 45 с.")
 
 -- Defence and initiation.
-put("Bastion","Панцирь горного духа",1450,{HealthBonus=420,Recovery=7},{"GuardianArmor","FieldFlask"},nil,"JoninVest","岩")
-put("Fort","Сталь Железной страны",1500,{DefenseBonus=14,HealthBonus=180},{"AnbuGuard","GuardianArmor"},nil,"AnbuGuard","鉄")
-put("Will","Узел несгибаемой воли",1240,{Tenacity=30,HealthBonus=205,MagicResistance=12},{"SealLining","GuardianArmor"},nil,"ThreadRing","心")
-put("Dawn","Мантия рассвета",1350,{MagicResistance=20,Power=14,IntelligenceBonus=6},{"Jade","SealLining"},nil,"AkatsukiCloak","暁")
-put("Mirror","Зеркало воздаяния",1580,{DefenseBonus=8,HealthBonus=180,ActiveCooldown=35},{"AnbuGuard","FieldFlask"},"4 с возвращает героям 30% полученного от атак урона магией. КД 35 с.","AnbuGuard","鏡")
-put("Barrier","Печать убежища",1525,{HealthBonus=220,ActiveCooldown=40,Tenacity=15},{"GuardianArmor","RedCord"},"На 3 с −45% входящего урона, кроме чистого. КД 40 с.","GuardianArmor","守")
-put("Tempest","Сандалии тайфуна",1120,{SpeedBonus=3,Tempo=22,ActiveCooldown=24},{"SwiftBoots","SignalWire"},"Ускорение бега на 45% на 3 с. КД 24 с.","SwiftBoots","風")
-put("Chase","Лента преследования",1230,{SpeedBonus=3,AgilityBonus=8,Haste=8},{"SwiftBoots","SilkCord"},nil,"CourierSash","追")
-put("Pulse","Громовой узел",1365,{Power=10,HealthBonus=165,ActiveCooldown=32},{"FocusInk","GuardianArmor"},"Враги в радиусе 17 бегут на 35% медленнее 2 с. КД 32 с.","AnbuMask","震")
+put("Bastion","Панцирь горного духа",1450,{HealthBonus=420,Recovery=7},{"GuardianArmor","FieldFlask"})
+put("Fort","Сталь Железной страны",1500,{DefenseBonus=14,HealthBonus=180},{"AnbuGuard","GuardianArmor"})
+put("Will","Узел несгибаемой воли",1240,{Tenacity=30,HealthBonus=205,MagicResistance=12},{"SealLining","GuardianArmor"})
+put("Dawn","Мантия рассвета",1350,{MagicResistance=20,Power=14,IntelligenceBonus=6},{"Jade","SealLining"})
+put("Mirror","Зеркало воздаяния",1580,{DefenseBonus=8,HealthBonus=180,ActiveCooldown=35},{"AnbuGuard","FieldFlask"},"4 с возвращает героям 30% полученного от атак урона магией. КД 35 с.")
+put("Barrier","Печать убежища",1525,{HealthBonus=220,ActiveCooldown=40,Tenacity=15},{"GuardianArmor","RedCord"},"На 3 с −45% входящего урона, кроме чистого. КД 40 с.")
+put("Tempest","Сандалии тайфуна",1120,{SpeedBonus=3,Tempo=22,ActiveCooldown=24},{"SwiftBoots","SignalWire"},"Ускорение бега на 45% на 3 с. КД 24 с.")
+put("Chase","Лента преследования",1230,{SpeedBonus=3,AgilityBonus=8,Haste=8},{"SwiftBoots","SilkCord"})
+put("Pulse","Громовой узел",1365,{Power=10,HealthBonus=165,ActiveCooldown=32},{"FocusInk","GuardianArmor"},"Враги в радиусе 17 бегут на 35% медленнее 2 с. КД 32 с.")
 
 -- Team items. Shared effects refresh instead of multiplying.
-put("Sanctuary","Свиток полевого медика",1480,{Haste=10,RegenBonus=2,ActiveCooldown=42},{"Clock","ChakraPaper"},"Лечит героев на 12% макс. здоровья раз в 8 с. Радиус 26, КД 42 с.","SageScroll","医")
-put("Banner","Знамя союза",1460,{DefenseBonus=6,HealthBonus=160,ActiveCooldown=38},{"AnbuGuard","GuardianArmor"},"Герои рядом получают −22% урона, кроме чистого, на 5 с. Радиус 26, КД 38 с.","JoninVest","盟")
-put("March","Барабан наступления",1300,{Tempo=22,SpeedBonus=2,ActiveCooldown=35},{"SignalWire","SwiftBoots"},"Союзникам рядом +25% бега на 5 с. Радиус 26, КД 35 с.","FieldFlask","鼓")
-put("Oath","Клятва стража",1210,{HealthBonus=245,Haste=10,Recovery=3},{"Clock","FieldFlask"},nil,"GuardianArmor","誓")
-put("SageBand","Повязка отшельника",1230,{DefenseBonus=6,IntelligenceBonus=9,Haste=9},{"Jade","AnbuGuard"},nil,"AnbuMask","仙")
-put("ColdStar","Холодная звезда",1530,{Power=12,AttackBonus=16,Breach=25},{"Shard","IronBlade"},nil,"FumaShuriken","星")
+put("Sanctuary","Свиток полевого медика",1480,{Haste=10,RegenBonus=2,ActiveCooldown=42},{"Clock","ChakraPaper"},"Лечит героев на 12% макс. здоровья раз в 8 с. Радиус 26, КД 42 с.")
+put("Banner","Знамя союза",1460,{DefenseBonus=6,HealthBonus=160,ActiveCooldown=38},{"AnbuGuard","GuardianArmor"},"Герои рядом получают −22% урона, кроме чистого, на 5 с. Радиус 26, КД 38 с.")
+put("March","Барабан наступления",1300,{Tempo=22,SpeedBonus=2,ActiveCooldown=35},{"SignalWire","SwiftBoots"},"Союзникам рядом +25% бега на 5 с. Радиус 26, КД 35 с.")
+put("Oath","Клятва стража",1210,{HealthBonus=245,Haste=10,Recovery=3},{"Clock","FieldFlask"})
+put("SageBand","Повязка отшельника",1230,{DefenseBonus=6,IntelligenceBonus=9,Haste=9},{"Jade","AnbuGuard"})
+put("ColdStar","Холодная звезда",1530,{Power=12,AttackBonus=16,Breach=25},{"Shard","IronBlade"})
 
 -- The four supplies use inventory charges, never the projectile path.
 put("HealingPotion","Рамэн Ичираку",45,{Heal=145},nil,"Сразу восстанавливает 145 здоровья при покупке.")
-put("Herbs","Лечебные травы",65,{Supply=true,ActiveCooldown=25},nil,"Восстанавливают 120 здоровья. КД 25 с.","FieldFlask","薬")
-put("Smoke","Дым скорости",55,{Supply=true,ActiveCooldown=20},nil,"На 3 с ускоряет бег на 30%. КД 20 с.","SwiftBoots","煙")
-put("Clay","Глиняная пластина",75,{Supply=true,ActiveCooldown=30},nil,"На 3 с −25% урона, кроме чистого. КД 30 с.","GuardianArmor","土")
-put("Oil","Масло фокуса",85,{Supply=true,ActiveCooldown=32},nil,"На 6 с +15% силы техник. КД 32 с.","ChakraPaper","油")
+put("Herbs","Лечебные травы",65,{Supply=true,ActiveCooldown=25},nil,"Восстанавливают 120 здоровья. КД 25 с.")
+put("Smoke","Дым скорости",55,{Supply=true,ActiveCooldown=20},nil,"На 3 с ускоряет бег на 30%. КД 20 с.")
+put("Clay","Глиняная пластина",75,{Supply=true,ActiveCooldown=30},nil,"На 3 с −25% урона, кроме чистого. КД 30 с.")
+put("Oil","Масло фокуса",85,{Supply=true,ActiveCooldown=32},nil,"На 6 с +15% силы техник. КД 32 с.")
 local throwOrder = {"ThrowShuriken","ThrowKunai","ThrowSenbon","ThrowTag"}
 items.ThrowShuriken = {Name="Метательный сюрикен", Description="24 урона. Широкая зона перехвата встречных снарядов.", Cost=20, Permanent=false, Throw={Cooldown=3, Speed=84, Range=72, ClashRadius=2.1, Damage=24}}
 items.ThrowKunai = {Name="Метательный кунай", Description="32 урона при попадании и ещё 14 от кровотечения через секунду.", Cost=25, Permanent=false, Throw={Cooldown=5, Speed=74, Range=70, ClashRadius=.85, Damage=32}}
