@@ -12,15 +12,28 @@ Policy.SlotsPerRing = 10
 -- Leave two angular gaps for incoming/outgoing fighters instead of sealing the ring.
 Policy.FrontlineLimit = 8
 Policy.RingSpacing = 5
--- Lateral offset and trailing distance. The reference axis is actual travel,
--- so turning to aim a jutsu never orders a stationary pack to swap sides.
+-- Lateral offset and depth in the owner's last moving facing direction.
 function Policy.escort(index: number, large: boolean): (number, number)
 	local columns = if large then 2 else 6
 	local row = math.floor((index - 1) / columns)
 	local pair = math.floor(((index - 1) % columns) / 2)
 	local side = if index % 2 == 1 then -1 else 1
 	if large then return side * 8, 14 + row * 14 end
-	return side * (1.6 + 3.2 * pair), 6 + row * 3.2
+	-- Keep a clear corridor between the owner and the third-person camera.
+	return side * (4.4 + 3.2 * pair), 6 + row * 3.2
+end
+
+-- If the rear is obstructed, expand along the sides. Leave the aiming
+-- corridor open even when the only clear ground is diagonally ahead.
+function Policy.sideSlot(index: number, large: boolean, rear: boolean): (number, number)
+	local side = if index % 2 == 1 then -1 else 1
+	local cell = math.floor((index-1)/2)
+	local columns=if large then (if rear then 3 else 5) else (if rear then 8 else 15)
+	local row = math.floor(cell/columns)
+	local column = cell%columns
+	local spacing = if large then 14 else 3.2
+	local depth = if rear then column*spacing else math.ceil(column/2) * spacing * (if column%2==1 then 1 else -1)
+	return side*((if large then 15 else 7)+row*spacing),depth
 end
 
 function Policy.role(rank: number, total: number): string

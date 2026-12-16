@@ -46,7 +46,7 @@ function workspace:Blockcast(cf,size,d)
 	return nil
 end
 function workspace:GetPartBoundsInBox(cf,size)
-	if wall and blocked(cf.Position,cf.Position,math.max(size.X,size.Z)/2) then return {{}} end
+	if wall and blocked(cf.Position,cf.Position,math.max(size.X,size.Z)/2) then return {{IsA=function() return false end}} end
 	return {}
 end
 local noPath = false

@@ -144,10 +144,22 @@ local function bodyClear(agent: Agent, point: Vector3, ray: RaycastParams): bool
 		overlap.FilterDescendantsInstances = ray.FilterDescendantsInstances
 		overlap.RespectCanCollide = true
 		overlap.CollisionGroup = ray.CollisionGroup
-		overlap.MaxParts = 1
+		overlap.MaxParts = 4
 		overlaps[ray] = overlap
 	end
-	return #workspace:GetPartBoundsInBox(CFrame.new(point), bodySize(agent), overlap) == 0
+	local size=bodySize(agent)
+	local hits=workspace:GetPartBoundsInBox(CFrame.new(point),size,overlap)
+	if #hits>=overlap.MaxParts then return false end
+	for _,part in hits do
+		-- The bounding box of a ramp also contains the air above its slope.
+		-- Only discard a wedge if the entire body is above its inclined plane.
+		if not part:IsA("WedgePart") then return false end
+		local cf=part.CFrame
+		local normal=cf.UpVector+cf.LookVector*(part.Size.Y/part.Size.Z)
+		local extent=(math.abs(normal.X)*size.X+math.abs(normal.Y)*size.Y+math.abs(normal.Z)*size.Z)*.5
+		if (point-part.Position):Dot(normal)<=extent then return false end
+	end
+	return true
 end
 local function floorPoint(agent:Agent,position:Vector3,ray:RaycastParams):Vector3?
  local hit=workspace:Raycast(position+Vector3.yAxis*6,-Vector3.yAxis*18,ray)
@@ -409,7 +421,13 @@ local function followGoal(agent: Agent, destination: BasePart, escort: Escort, r
 	local point = ground(agent,wanted,ray)
 	if not point or not bodyClear(agent,point,ray) or workspace:Raycast(center,point-center,ray) then
 		point = ground(agent,escort.trail,ray)
-		if not point or not bodyClear(agent,point,ray) then return nil end
+		if not point or not bodyClear(agent,point,ray) then
+			-- A corner or an incline can also hide the old trail sample.
+			-- Approach the owner only from outside the formation.
+			if flat(position-center).Magnitude<=escort.radius then return nil end
+			point=ground(agent,center,ray)
+			if not point or not bodyClear(agent,point,ray) then return nil end
+		end
 	end
 	if not point then return nil end
 	local gap = flat(point-position).Magnitude
@@ -449,7 +467,11 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 		table.clear(agent.waypoints); agent.pathGoal = nil; agent.failures += 1; agent.progressAt = now
 	end
 	local aim = goal
-	if not stepClear(agent, position, goal, ray) then
+	-- A direct diagonal from a roof intersects the platform itself. Walk
+	-- to the lip at the current elevation and let Settle integrate gravity.
+	local descending = escort and position.Y-goal.Y>stepHeight and position.Y-goal.Y<=14
+	local across = if descending then Vector3.new(goal.X,position.Y,goal.Z) else goal
+	if not stepClear(agent, position, across, ray) then
 		while agent.waypoint <= #agent.waypoints and flat(agent.waypoints[agent.waypoint] - position).Magnitude < 0.5 do agent.waypoint += 1 end
 		local waypoint = agent.waypoints[agent.waypoint]
 		if waypoint then aim = waypoint else aim = position end
@@ -519,7 +541,13 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 	for _, angle in { 0, side * math.pi/4, -side * math.pi/4, side * math.pi/2, -side * math.pi/2 } do
 		local rotated = Vector3.new(forward.X * math.cos(angle) - forward.Z * math.sin(angle), 0,
 			forward.X * math.sin(angle) + forward.Z * math.cos(angle))
-		local point = ground(agent, position + rotated * length, ray)
+		local nextPoint = position + rotated * length
+		local point = if descending then support(agent,nextPoint,stepHeight,14,ray) else ground(agent,nextPoint,ray)
+		if descending and point and position.Y-point.Y>stepHeight then
+			-- Validate the landing column too. No snap to a lower floor.
+			if not bodyClear(agent,point,ray) or not clear(agent,nextPoint,point,ray) then continue end
+			point=nextPoint
+		end
 		-- Reserve fighters must not cut across occupied melee positions.
 		if point and agent.formationTarget==target and agent.frontline==false
 			and not Policy.clearPeer(position.X,position.Z,point.X,point.Z,center.X,center.Z,radius+.5) then continue end

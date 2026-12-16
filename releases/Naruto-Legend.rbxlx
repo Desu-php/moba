@@ -32078,15 +32078,28 @@ Policy.SlotsPerRing = 10
 -- Leave two angular gaps for incoming/outgoing fighters instead of sealing the ring.
 Policy.FrontlineLimit = 8
 Policy.RingSpacing = 5
--- Lateral offset and trailing distance. The reference axis is actual travel,
--- so turning to aim a jutsu never orders a stationary pack to swap sides.
+-- Lateral offset and depth in the owner's last moving facing direction.
 function Policy.escort(index: number, large: boolean): (number, number)
 	local columns = if large then 2 else 6
 	local row = math.floor((index - 1) / columns)
 	local pair = math.floor(((index - 1) % columns) / 2)
 	local side = if index % 2 == 1 then -1 else 1
 	if large then return side * 8, 14 + row * 14 end
-	return side * (1.6 + 3.2 * pair), 6 + row * 3.2
+	-- Keep a clear corridor between the owner and the third-person camera.
+	return side * (4.4 + 3.2 * pair), 6 + row * 3.2
+end
+
+-- If the rear is obstructed, expand along the sides. Leave the aiming
+-- corridor open even when the only clear ground is diagonally ahead.
+function Policy.sideSlot(index: number, large: boolean, rear: boolean): (number, number)
+	local side = if index % 2 == 1 then -1 else 1
+	local cell = math.floor((index-1)/2)
+	local columns=if large then (if rear then 3 else 5) else (if rear then 8 else 15)
+	local row = math.floor(cell/columns)
+	local column = cell%columns
+	local spacing = if large then 14 else 3.2
+	local depth = if rear then column*spacing else math.ceil(column/2) * spacing * (if column%2==1 then 1 else -1)
+	return side*((if large then 15 else 7)+row*spacing),depth
 end
 
 function Policy.role(rank: number, total: number): string
@@ -52046,10 +52059,22 @@ local function bodyClear(agent: Agent, point: Vector3, ray: RaycastParams): bool
 		overlap.FilterDescendantsInstances = ray.FilterDescendantsInstances
 		overlap.RespectCanCollide = true
 		overlap.CollisionGroup = ray.CollisionGroup
-		overlap.MaxParts = 1
+		overlap.MaxParts = 4
 		overlaps[ray] = overlap
 	end
-	return #workspace:GetPartBoundsInBox(CFrame.new(point), bodySize(agent), overlap) == 0
+	local size=bodySize(agent)
+	local hits=workspace:GetPartBoundsInBox(CFrame.new(point),size,overlap)
+	if #hits>=overlap.MaxParts then return false end
+	for _,part in hits do
+		-- The bounding box of a ramp also contains the air above its slope.
+		-- Only discard a wedge if the entire body is above its inclined plane.
+		if not part:IsA("WedgePart") then return false end
+		local cf=part.CFrame
+		local normal=cf.UpVector+cf.LookVector*(part.Size.Y/part.Size.Z)
+		local extent=(math.abs(normal.X)*size.X+math.abs(normal.Y)*size.Y+math.abs(normal.Z)*size.Z)*.5
+		if (point-part.Position):Dot(normal)<=extent then return false end
+	end
+	return true
 end
 local function floorPoint(agent:Agent,position:Vector3,ray:RaycastParams):Vector3?
  local hit=workspace:Raycast(position+Vector3.yAxis*6,-Vector3.yAxis*18,ray)
@@ -52311,7 +52336,13 @@ local function followGoal(agent: Agent, destination: BasePart, escort: Escort, r
 	local point = ground(agent,wanted,ray)
 	if not point or not bodyClear(agent,point,ray) or workspace:Raycast(center,point-center,ray) then
 		point = ground(agent,escort.trail,ray)
-		if not point or not bodyClear(agent,point,ray) then return nil end
+		if not point or not bodyClear(agent,point,ray) then
+			-- A corner or an incline can also hide the old trail sample.
+			-- Approach the owner only from outside the formation.
+			if flat(position-center).Magnitude<=escort.radius then return nil end
+			point=ground(agent,center,ray)
+			if not point or not bodyClear(agent,point,ray) then return nil end
+		end
 	end
 	if not point then return nil end
 	local gap = flat(point-position).Magnitude
@@ -52351,7 +52382,11 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 		table.clear(agent.waypoints); agent.pathGoal = nil; agent.failures += 1; agent.progressAt = now
 	end
 	local aim = goal
-	if not stepClear(agent, position, goal, ray) then
+	-- A direct diagonal from a roof intersects the platform itself. Walk
+	-- to the lip at the current elevation and let Settle integrate gravity.
+	local descending = escort and position.Y-goal.Y>stepHeight and position.Y-goal.Y<=14
+	local across = if descending then Vector3.new(goal.X,position.Y,goal.Z) else goal
+	if not stepClear(agent, position, across, ray) then
 		while agent.waypoint <= #agent.waypoints and flat(agent.waypoints[agent.waypoint] - position).Magnitude < 0.5 do agent.waypoint += 1 end
 		local waypoint = agent.waypoints[agent.waypoint]
 		if waypoint then aim = waypoint else aim = position end
@@ -52421,7 +52456,13 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 	for _, angle in { 0, side * math.pi/4, -side * math.pi/4, side * math.pi/2, -side * math.pi/2 } do
 		local rotated = Vector3.new(forward.X * math.cos(angle) - forward.Z * math.sin(angle), 0,
 			forward.X * math.sin(angle) + forward.Z * math.cos(angle))
-		local point = ground(agent, position + rotated * length, ray)
+		local nextPoint = position + rotated * length
+		local point = if descending then support(agent,nextPoint,stepHeight,14,ray) else ground(agent,nextPoint,ray)
+		if descending and point and position.Y-point.Y>stepHeight then
+			-- Validate the landing column too. No snap to a lower floor.
+			if not bodyClear(agent,point,ray) or not clear(agent,nextPoint,point,ray) then continue end
+			point=nextPoint
+		end
 		-- Reserve fighters must not cut across occupied melee positions.
 		if point and agent.formationTarget==target and agent.frontline==false
 			and not Policy.clearPeer(position.X,position.Z,point.X,point.Z,center.X,center.Z,radius+.5) then continue end
@@ -62778,13 +62819,13 @@ local Forms = require(Shared.Abilities.CloneFormRules)
 export type Record = { model: Model, root: BasePart, humanoid: Humanoid, owner: Player, state: Domain.State,
 	clone: Domain.Clone, nextHit: number, attackDamage: number,attackDice:number,attackSides:number,
 	autoTarget: Model?, nextScan: number, returning: boolean, lastStep: number?, nextStep: number,
-	assignedTarget: Model?, front: Model?, slot: number, role: string, cover: boolean, breakUntil: number, speed:number, interval:number, reach:number, form:string }
+	assignedTarget: Model?, front: Model?, slot: number, spawnAnchor: Vector3?, role: string, cover: boolean, breakUntil: number, speed:number, interval:number, reach:number, form:string }
 local Service = { Visual = Instance.new("BindableEvent") }
 local records: { [Model]: Record } = {}
 local targetSerial = 0
 type Squad = {
-	heading: Vector3, anchor: Vector3, movedAt: number, trail: {Vector3},
-	pack: Targeting.Pack?, scanAt: number, slots: {[number]: boolean},
+	heading: Vector3, facing: Vector3, anchor: Vector3, movedAt: number, trail: {Vector3},
+	pack: Targeting.Pack?, scanAt: number, slots: {[number]: boolean}, sideIndex: number, rearIndex: number,
 }
 local squads: {[Player]: Squad} = {}
 type Contact = {model: Model, untilAt: number}
@@ -62805,9 +62846,10 @@ local function reserve(player: Player, root: BasePart): (Squad, number)
 	local squad = squads[player]
 	if not squad then
 		local look = root.CFrame.LookVector * Vector3.new(1,0,1)
+		local axis=if look.Magnitude>.01 then look.Unit else Vector3.new(0,0,-1)
 		local created: Squad = {
-			heading=if look.Magnitude>.01 then look.Unit else Vector3.new(0,0,-1),
-			anchor=root.Position,movedAt=0,trail={root.Position},pack=nil,scanAt=0,slots={},
+			heading=axis,facing=axis,
+			anchor=root.Position,movedAt=0,trail={root.Position},pack=nil,scanAt=0,slots={},sideIndex=1,rearIndex=1,
 		}
 		squad=created
 		squads[player]=created
@@ -62818,7 +62860,8 @@ local function reserve(player: Player, root: BasePart): (Squad, number)
 	return squad,index
 end
 
-local function travel(squad: Squad, center: Vector3, now: number)
+local function travel(squad: Squad, root: BasePart, now: number)
+	local center=root.Position
 	local delta = (center-squad.anchor)*Vector3.new(1,0,1)
 	if delta.Magnitude<1.5 then return end
 	if delta.Magnitude>Autonomy.OwnerLeash then
@@ -62826,6 +62869,12 @@ local function travel(squad: Squad, center: Vector3, now: number)
 		squad.scanAt=0
 	end
 	squad.heading=delta.Unit
+	-- Strafe/backpedal moves the pack without rotating it into the aim line.
+	-- Sample facing only after translation. Turning in place keeps slots still.
+	local look=root.CFrame.LookVector*Vector3.new(1,0,1)
+	if look.Magnitude>.01 then squad.facing=look.Unit end
+	squad.sideIndex=1
+	squad.rearIndex=1
 	squad.anchor=center
 	squad.movedAt=now
 	table.insert(squad.trail,1,center)
@@ -62834,7 +62883,7 @@ end
 
 local function escortFor(squad: Squad, slot: number, large: boolean, center: Vector3): Navigation.Escort
 	local x,z = Formation.escort(slot,large)
-	local heading=squad.heading
+	local heading=squad.facing
 	local right=Vector3.new(-heading.Z,0,heading.X)
 	local trail=squad.trail
 	local depth=math.min(36,z+math.abs(x))
@@ -62961,22 +63010,59 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 	root.Anchored = true; model.PrimaryPart = root
 	-- Give each new clone its own spawn position, including a mass cast.
 	local squad,slot=reserve(player,sourceRoot)
-	local offset = Vector3.zero
+	local large=form.form=="Kurama"
+	local center=sourceRoot.Position
+	local ray=RaycastParams.new()
+	ray.FilterType=Enum.RaycastFilterType.Exclude
+	ray.FilterDescendantsInstances={character}
+	ray.RespectCanCollide=true
+	ray.CollisionGroup="SurvivalSummons"
+	local width=math.max(2.2,root.Size.X)
+	local size=Vector3.new(width,math.max(4,root.Size.Y),width)
 	local nearby: {BasePart} = {}
 	for _,other in records do
 		if (other.root.Position-sourceRoot.Position).Magnitude < (if form.form=="Kurama" then 176 else 96) then table.insert(nearby,other.root) end
 	end
-	for index = slot, slot+79 do
-		local candidate = escortFor(squad,index,form.form=="Kurama",sourceRoot.Position).offset
-		local free = true
+	local lower: Vector3? = nil
+	local function free(candidate: Vector3): boolean
+		local point=center+candidate
 		for _, other in nearby do
-			if (other.Position - (sourceRoot.Position + candidate)).Magnitude < (if form.form=="Kurama" then 13 else 2.5) then free = false; break end
+			if ((other.Position-point)*Vector3.new(1,0,1)).Magnitude < (width+other.Size.X)/2+.4 then return false end
 		end
-		if free then offset = candidate; break end
+		if workspace:Blockcast(CFrame.new(center),size,candidate,ray) then return false end
+		local floor=workspace:Raycast(point,Vector3.new(0,-16,0),ray)
+		if not floor or floor.Normal.Y<.7 then return false end
+		-- Prefer the same terrace. A clear horizontal sweep can still end
+		-- above an isolated courtyard below the owner's starting platform.
+		if center.Y-floor.Position.Y>sourceHumanoid.HipHeight+sourceRoot.Size.Y/2+1.25 then
+			lower=lower or candidate
+			return false
+		end
+		return true
 	end
-	local ray = RaycastParams.new(); ray.FilterType = Enum.RaycastFilterType.Exclude; ray.FilterDescendantsInstances = { character }; ray.RespectCanCollide = true
-	local wall = workspace:Blockcast(sourceRoot.CFrame, root.Size, offset, ray)
-	if wall and offset.Magnitude > 0 then offset = offset.Unit * math.max(0, wall.Distance - 0.01) end
+	local offset=escortFor(squad,slot,large,center).offset
+	if not free(offset) then
+		-- Never shorten a whole pack's offsets to the same wall contact.
+		-- Share the search cursor across the burst, bounded per spawn.
+		local right=Vector3.new(-squad.facing.Z,0,squad.facing.X)
+		offset=Vector3.zero
+		for pass=1,2 do
+			for _=1,(if pass==1 then 12 else 32) do
+				local index=if pass==1 then squad.rearIndex else squad.sideIndex
+				if pass==1 then
+					if index>(if large then 18 else 128) then break end
+					squad.rearIndex+=1
+				else
+					squad.sideIndex=squad.sideIndex%(if large then 30 else 240)+1
+				end
+				local x,z=Formation.sideSlot(index,large,pass==1)
+				local candidate=right*x-squad.facing*z
+				if candidate.Magnitude<Autonomy.OwnerLeash and free(candidate) then offset=candidate; break end
+			end
+			if offset.Magnitude>0 then break end
+		end
+		if offset.Magnitude==0 and lower then offset=lower end
+	end
 	local folder = workspace:FindFirstChild("HeroSummons")
 	if not folder then folder = Instance.new("Folder"); folder.Name = "HeroSummons"; folder.Parent = workspace end
 	Collision.Apply(model)
@@ -62990,7 +63076,8 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
  model:SetAttribute("CloneAttackDamage",attack);model:SetAttribute("CloneAttackMin",attack+attackProfile.DamageDice);model:SetAttribute("CloneAttackMax",attack+attackProfile.DamageDice*attackProfile.DamageSides)
  model:SetAttribute("CloneAttackInterval",interval);model:SetAttribute("CloneMoveSpeed",speed)
 	records[model] = { model = model, root = root, humanoid = humanoid, owner = player, state = state, clone = clone,
-		assignedTarget=nil, front=nil, slot=slot, role=Formation.role(slot,slot), cover=slot==1, breakUntil=0,
+		assignedTarget=nil, front=nil, slot=slot, spawnAnchor=if offset.Magnitude>0 then center else nil,
+		role=Formation.role(slot,slot), cover=slot==1, breakUntil=0,
 		autoTarget = nil, nextScan = 0, returning = false, lastStep = nil, nextStep = 0,
 		nextHit = 0, attackDamage = attack,attackDice=attackProfile.DamageDice,attackSides=attackProfile.DamageSides,speed=speed,interval=interval,reach=Units.toStuds(form.range),form=form.form }
 	Navigation.Register(model, root, humanoid)
@@ -63036,7 +63123,7 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		local ownerRoot = character:FindFirstChild("HumanoidRootPart")
 		if not ownerRoot or not ownerRoot:IsA("BasePart") then Navigation.Stop(model); continue end
 		local squad=squads[owner]
-		travel(squad,ownerRoot.Position,now)
+		travel(squad,ownerRoot,now)
 		local large=record.form=="Kurama"
 		local ownerDistance = (ownerRoot.Position - record.root.Position).Magnitude
 		if ownerDistance > Autonomy.OwnerLeash then record.returning = true end
@@ -63075,9 +63162,12 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		if target then counts[target]=(counts[target] or 0)+1 end
 		local speed=record.speed*Oil.Movement(model,now)*(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1)
 		local reserve=target and record.front~=target and (record.role=="Reserve" or record.role=="Support")
+		local anchor=record.spawnAnchor
+		if anchor and (target or ((anchor-ownerRoot.Position)*Vector3.new(1,0,1)).Magnitude>1.5) then record.spawnAnchor=nil end
 		if not target or reserve then
 			model:SetAttribute("SummonBehavior",if record.returning then "Return" elseif reserve then "Reserve" else "Follow")
 			model:SetAttribute("SummonTarget","")
+			if record.spawnAnchor then continue end
 			Navigation.Step(model,character,character,ownerRoot,0,now,elapsed,speed,nil,escortFor(squad,record.slot,large,ownerRoot.Position))
 			continue
 		end

@@ -121,6 +121,7 @@ for _,n in {3,7,30,4} do
 	for step=1,120 do
 		local direction=if step<=40 then V.new(0,0,-1) elseif step<=80 then V.new(1,0,0) else V.new(0,0,1)
 		caster.root.Position+=direction*(16.875/20)
+		caster.root.CFrame=CFrame.lookAt(caster.root.Position,caster.root.Position+direction)
 		ticks(1)
 	end
 	ticks(120)
@@ -133,6 +134,31 @@ for _,n in {3,7,30,4} do
 	end
 end
 print("PASS moving formations, two turns and idle")
+spawn(30)
+for i=1,36 do
+	caster.root.Position+=V.new(.8,0,0)
+	ticks(1)
+end
+ticks(60)
+for _,r in summons.GetAll() do
+	assert(r.root.Position.Z>0,"strafing keeps the view clear")
+end
+local blockcast=workspace.Blockcast
+function workspace:Blockcast(cf,size,d)
+	if d.Z>2 then return {Distance=2} end
+	return blockcast(self,cf,size,d)
+end
+spawn(30)
+ticks(20)
+local positions={}
+for _,r in summons.GetAll() do
+	local p=r.root.Position
+	assert(math.abs(p.X)>=6 and p.Z<=2,"leave center clear by a rear wall")
+	for _,other in positions do assert((other-p).Magnitude>2.35,"wall must not collapse spawn positions") end
+	table.insert(positions,p)
+end
+workspace.Blockcast=blockcast
+print("PASS lateral movement and 30 distinct wall spawns")
 spawn(7)
 local chaser=body(0,-4,"Hero")
 units={chaser}

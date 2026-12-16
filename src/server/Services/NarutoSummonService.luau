@@ -25,13 +25,13 @@ local Forms = require(Shared.Abilities.CloneFormRules)
 export type Record = { model: Model, root: BasePart, humanoid: Humanoid, owner: Player, state: Domain.State,
 	clone: Domain.Clone, nextHit: number, attackDamage: number,attackDice:number,attackSides:number,
 	autoTarget: Model?, nextScan: number, returning: boolean, lastStep: number?, nextStep: number,
-	assignedTarget: Model?, front: Model?, slot: number, role: string, cover: boolean, breakUntil: number, speed:number, interval:number, reach:number, form:string }
+	assignedTarget: Model?, front: Model?, slot: number, spawnAnchor: Vector3?, role: string, cover: boolean, breakUntil: number, speed:number, interval:number, reach:number, form:string }
 local Service = { Visual = Instance.new("BindableEvent") }
 local records: { [Model]: Record } = {}
 local targetSerial = 0
 type Squad = {
-	heading: Vector3, anchor: Vector3, movedAt: number, trail: {Vector3},
-	pack: Targeting.Pack?, scanAt: number, slots: {[number]: boolean},
+	heading: Vector3, facing: Vector3, anchor: Vector3, movedAt: number, trail: {Vector3},
+	pack: Targeting.Pack?, scanAt: number, slots: {[number]: boolean}, sideIndex: number, rearIndex: number,
 }
 local squads: {[Player]: Squad} = {}
 type Contact = {model: Model, untilAt: number}
@@ -52,9 +52,10 @@ local function reserve(player: Player, root: BasePart): (Squad, number)
 	local squad = squads[player]
 	if not squad then
 		local look = root.CFrame.LookVector * Vector3.new(1,0,1)
+		local axis=if look.Magnitude>.01 then look.Unit else Vector3.new(0,0,-1)
 		local created: Squad = {
-			heading=if look.Magnitude>.01 then look.Unit else Vector3.new(0,0,-1),
-			anchor=root.Position,movedAt=0,trail={root.Position},pack=nil,scanAt=0,slots={},
+			heading=axis,facing=axis,
+			anchor=root.Position,movedAt=0,trail={root.Position},pack=nil,scanAt=0,slots={},sideIndex=1,rearIndex=1,
 		}
 		squad=created
 		squads[player]=created
@@ -65,7 +66,8 @@ local function reserve(player: Player, root: BasePart): (Squad, number)
 	return squad,index
 end
 
-local function travel(squad: Squad, center: Vector3, now: number)
+local function travel(squad: Squad, root: BasePart, now: number)
+	local center=root.Position
 	local delta = (center-squad.anchor)*Vector3.new(1,0,1)
 	if delta.Magnitude<1.5 then return end
 	if delta.Magnitude>Autonomy.OwnerLeash then
@@ -73,6 +75,12 @@ local function travel(squad: Squad, center: Vector3, now: number)
 		squad.scanAt=0
 	end
 	squad.heading=delta.Unit
+	-- Strafe/backpedal moves the pack without rotating it into the aim line.
+	-- Sample facing only after translation. Turning in place keeps slots still.
+	local look=root.CFrame.LookVector*Vector3.new(1,0,1)
+	if look.Magnitude>.01 then squad.facing=look.Unit end
+	squad.sideIndex=1
+	squad.rearIndex=1
 	squad.anchor=center
 	squad.movedAt=now
 	table.insert(squad.trail,1,center)
@@ -81,7 +89,7 @@ end
 
 local function escortFor(squad: Squad, slot: number, large: boolean, center: Vector3): Navigation.Escort
 	local x,z = Formation.escort(slot,large)
-	local heading=squad.heading
+	local heading=squad.facing
 	local right=Vector3.new(-heading.Z,0,heading.X)
 	local trail=squad.trail
 	local depth=math.min(36,z+math.abs(x))
@@ -208,22 +216,59 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 	root.Anchored = true; model.PrimaryPart = root
 	-- Give each new clone its own spawn position, including a mass cast.
 	local squad,slot=reserve(player,sourceRoot)
-	local offset = Vector3.zero
+	local large=form.form=="Kurama"
+	local center=sourceRoot.Position
+	local ray=RaycastParams.new()
+	ray.FilterType=Enum.RaycastFilterType.Exclude
+	ray.FilterDescendantsInstances={character}
+	ray.RespectCanCollide=true
+	ray.CollisionGroup="SurvivalSummons"
+	local width=math.max(2.2,root.Size.X)
+	local size=Vector3.new(width,math.max(4,root.Size.Y),width)
 	local nearby: {BasePart} = {}
 	for _,other in records do
 		if (other.root.Position-sourceRoot.Position).Magnitude < (if form.form=="Kurama" then 176 else 96) then table.insert(nearby,other.root) end
 	end
-	for index = slot, slot+79 do
-		local candidate = escortFor(squad,index,form.form=="Kurama",sourceRoot.Position).offset
-		local free = true
+	local lower: Vector3? = nil
+	local function free(candidate: Vector3): boolean
+		local point=center+candidate
 		for _, other in nearby do
-			if (other.Position - (sourceRoot.Position + candidate)).Magnitude < (if form.form=="Kurama" then 13 else 2.5) then free = false; break end
+			if ((other.Position-point)*Vector3.new(1,0,1)).Magnitude < (width+other.Size.X)/2+.4 then return false end
 		end
-		if free then offset = candidate; break end
+		if workspace:Blockcast(CFrame.new(center),size,candidate,ray) then return false end
+		local floor=workspace:Raycast(point,Vector3.new(0,-16,0),ray)
+		if not floor or floor.Normal.Y<.7 then return false end
+		-- Prefer the same terrace. A clear horizontal sweep can still end
+		-- above an isolated courtyard below the owner's starting platform.
+		if center.Y-floor.Position.Y>sourceHumanoid.HipHeight+sourceRoot.Size.Y/2+1.25 then
+			lower=lower or candidate
+			return false
+		end
+		return true
 	end
-	local ray = RaycastParams.new(); ray.FilterType = Enum.RaycastFilterType.Exclude; ray.FilterDescendantsInstances = { character }; ray.RespectCanCollide = true
-	local wall = workspace:Blockcast(sourceRoot.CFrame, root.Size, offset, ray)
-	if wall and offset.Magnitude > 0 then offset = offset.Unit * math.max(0, wall.Distance - 0.01) end
+	local offset=escortFor(squad,slot,large,center).offset
+	if not free(offset) then
+		-- Never shorten a whole pack's offsets to the same wall contact.
+		-- Share the search cursor across the burst, bounded per spawn.
+		local right=Vector3.new(-squad.facing.Z,0,squad.facing.X)
+		offset=Vector3.zero
+		for pass=1,2 do
+			for _=1,(if pass==1 then 12 else 32) do
+				local index=if pass==1 then squad.rearIndex else squad.sideIndex
+				if pass==1 then
+					if index>(if large then 18 else 128) then break end
+					squad.rearIndex+=1
+				else
+					squad.sideIndex=squad.sideIndex%(if large then 30 else 240)+1
+				end
+				local x,z=Formation.sideSlot(index,large,pass==1)
+				local candidate=right*x-squad.facing*z
+				if candidate.Magnitude<Autonomy.OwnerLeash and free(candidate) then offset=candidate; break end
+			end
+			if offset.Magnitude>0 then break end
+		end
+		if offset.Magnitude==0 and lower then offset=lower end
+	end
 	local folder = workspace:FindFirstChild("HeroSummons")
 	if not folder then folder = Instance.new("Folder"); folder.Name = "HeroSummons"; folder.Parent = workspace end
 	Collision.Apply(model)
@@ -237,7 +282,8 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
  model:SetAttribute("CloneAttackDamage",attack);model:SetAttribute("CloneAttackMin",attack+attackProfile.DamageDice);model:SetAttribute("CloneAttackMax",attack+attackProfile.DamageDice*attackProfile.DamageSides)
  model:SetAttribute("CloneAttackInterval",interval);model:SetAttribute("CloneMoveSpeed",speed)
 	records[model] = { model = model, root = root, humanoid = humanoid, owner = player, state = state, clone = clone,
-		assignedTarget=nil, front=nil, slot=slot, role=Formation.role(slot,slot), cover=slot==1, breakUntil=0,
+		assignedTarget=nil, front=nil, slot=slot, spawnAnchor=if offset.Magnitude>0 then center else nil,
+		role=Formation.role(slot,slot), cover=slot==1, breakUntil=0,
 		autoTarget = nil, nextScan = 0, returning = false, lastStep = nil, nextStep = 0,
 		nextHit = 0, attackDamage = attack,attackDice=attackProfile.DamageDice,attackSides=attackProfile.DamageSides,speed=speed,interval=interval,reach=Units.toStuds(form.range),form=form.form }
 	Navigation.Register(model, root, humanoid)
@@ -283,7 +329,7 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		local ownerRoot = character:FindFirstChild("HumanoidRootPart")
 		if not ownerRoot or not ownerRoot:IsA("BasePart") then Navigation.Stop(model); continue end
 		local squad=squads[owner]
-		travel(squad,ownerRoot.Position,now)
+		travel(squad,ownerRoot,now)
 		local large=record.form=="Kurama"
 		local ownerDistance = (ownerRoot.Position - record.root.Position).Magnitude
 		if ownerDistance > Autonomy.OwnerLeash then record.returning = true end
@@ -322,9 +368,12 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		if target then counts[target]=(counts[target] or 0)+1 end
 		local speed=record.speed*Oil.Movement(model,now)*(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1)
 		local reserve=target and record.front~=target and (record.role=="Reserve" or record.role=="Support")
+		local anchor=record.spawnAnchor
+		if anchor and (target or ((anchor-ownerRoot.Position)*Vector3.new(1,0,1)).Magnitude>1.5) then record.spawnAnchor=nil end
 		if not target or reserve then
 			model:SetAttribute("SummonBehavior",if record.returning then "Return" elseif reserve then "Reserve" else "Follow")
 			model:SetAttribute("SummonTarget","")
+			if record.spawnAnchor then continue end
 			Navigation.Step(model,character,character,ownerRoot,0,now,elapsed,speed,nil,escortFor(squad,record.slot,large,ownerRoot.Position))
 			continue
 		end
