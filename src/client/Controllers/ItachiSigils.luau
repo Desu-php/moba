@@ -141,6 +141,11 @@ local function build(msg,f,make)
   local edge=oval(make,f,"Blade",v(.42,.42,1),blood)
   return function(t,fade)
    local a,b=owner()+v(0,1,0),anchor()
+   if id=="Windup" and source then
+    local avatar=source:FindFirstChild("ItachiAvatar")
+    local grip=avatar and avatar:FindFirstChild("Guard")
+    if grip then a=grip.Position end
+   end
    local delta=b-a
    local dir=if delta.Magnitude>.01 then delta.Unit else Vector3.zAxis
    local u=if id=="Windup" then math.clamp((t-.48)/.48,0,1) else t

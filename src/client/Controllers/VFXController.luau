@@ -62,8 +62,8 @@ end
 
 function VFXController.Swing(character: Model, step: number)
 	if ((character:GetAttribute("MadaraForm") or 0) :: number)>=2 then return end
- if character:GetAttribute("CombatProfileId")=="Kurama" then return end -- Fox claw trails follow the authoritative articulated paw.
-	local profile = character:GetAttribute("CombatProfileId")
+ local profile = character:GetAttribute("CombatProfileId")
+ if profile=="Kurama" or profile=="ItachiSusanoo" then return end -- Avatar trails follow the animated limb.
 	local kick = step == 3 and (profile == "RockLee" or profile == "MightGuy")
 	local handName = if kick then "RightFoot" elseif step % 2 == 0 then "LeftHand" else "RightHand"
 	local hand = character:FindFirstChild(handName) or character:FindFirstChild("Right Arm")

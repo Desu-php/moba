@@ -66,6 +66,12 @@ profiles.Nagato=table.freeze(nagato)
 local itachi=table.clone(ninja)
 itachi.AnimationSet="Default";itachi.HitDelay=.22;itachi.Damage=10;itachi.DamageDice=2;itachi.DamageSides=3
 profiles.Itachi=table.freeze(itachi)
+-- Same attack chain, attack speed, dice and single target as the unarmoured hero.
+local spirit=table.clone(itachi)
+spirit.MaxTargetDistance=13
+spirit.HitboxSize=table.freeze({X=10,Y=9,Z=spirit.MaxTargetDistance})
+spirit.HitboxOffset=table.freeze({X=0,Y=0,Z=-spirit.MaxTargetDistance/2})
+profiles.ItachiSusanoo=table.freeze(spirit)
 local neji=table.clone(ninja)
 neji.AnimationSet="Default";neji.HitDelay=.2;neji.Damage=10;neji.DamageDice=1;neji.DamageSides=3
 profiles.Neji=table.freeze(neji)

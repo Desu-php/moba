@@ -42,3 +42,16 @@ assert(D.block(78,19,2)==.75 and D.block(79,19,2)==.3)
 assert(not Kit.eyeActivation("Itachi","ItachiFlame",2,false))
 assert(not Kit.eyeActivation("Itachi","ItachiFire",4,false))
 print("PASS Itachi: 21 techniques, 7 slots, eye activation, ranks, shared cooldown and guard threshold")
+
+local Units=require("../src/shared/Abilities/WorldUnits")
+local wave=D.WaterWave
+assert(Units.toStuds(D.Spells.ItachiWater.radius)==18.75)
+assert(Units.toStuds(wave.splashRadius)==7.5)
+assert(wave.duration==1 and wave.duration/wave.interval==25 and Units.toStuds(wave.step)==1)
+local profiles=require("../src/shared/Config/CombatConfig").Profiles
+local base,spirit=profiles.Itachi,profiles.ItachiSusanoo
+assert(base.MaxTargetDistance==6 and spirit.MaxTargetDistance==13)
+assert(spirit.HitboxSize.Z/2-spirit.HitboxOffset.Z==spirit.MaxTargetDistance)
+assert(spirit.MaxTargets==1 and spirit.MeleeStyle==base.MeleeStyle)
+assert(spirit.Damage==base.Damage and spirit.AttackCooldown==base.AttackCooldown)
+print("PASS Itachi: sword reach, chain, water radius, six splash positions and radial travel")

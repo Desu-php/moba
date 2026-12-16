@@ -3,6 +3,7 @@
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
 local Rig=require(Shared.Combat.SusanooRig)
 local Poses=require(Shared.Combat.SusanooPoses)
+local Spirit=require(script.Parent.ItachiSpirit)
 local V={}
 type Piece={part:BasePart,joint:string,bind:CFrame}
 type Costume={parts:{Piece},form:number,trail:Trail?}
@@ -19,8 +20,9 @@ local function prepare(folder:Instance):Costume
   p.Anchored=true;costume.form=(p:GetAttribute("SusanooVisualForm") or 0) :: number
   table.insert(costume.parts,{part=p,joint=joint,bind=bind})
   if p.Name=="SusanooSword" or p.Name=="Totsuka" then
-   local a=Instance.new("Attachment");a.Position=Vector3.new(0,3.6,0);a.Parent=p
-   local b=Instance.new("Attachment");b.Position=Vector3.new(0,-4.4,0);b.Parent=p
+   local half=if p.Name=="Totsuka" then p.Size.Y*.49 else nil
+   local a=Instance.new("Attachment");a.Position=Vector3.new(0,half or 3.6,0);a.Parent=p
+   local b=Instance.new("Attachment");b.Position=Vector3.new(0,if half then -half else -4.4,0);b.Parent=p
    local trail=Instance.new("Trail");trail.Name="SusanooSwordArc";trail.Attachment0=a;trail.Attachment1=b
    trail.Color=if p.Name=="Totsuka" then ColorSequence.new(Color3.fromRGB(255,221,134),Color3.fromRGB(255,55,17)) else ColorSequence.new(Color3.fromRGB(220,169,255),Color3.fromRGB(110,50,180))
    trail.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.6),NumberSequenceKeypoint.new(1,1)})
@@ -57,8 +59,9 @@ function V.Update(model:Model,now:number,dt:number)
  local striking=number(model,"ChidoriStrikeUntil")>now and model:GetAttribute("ChidoriVariant")=="SusanooChidori"
  local holding=model:GetAttribute("ChidoriHeld")==true and model:GetAttribute("ChidoriVariant")=="SusanooChidori"
  local ordinary=activeForm==2
+ local itachi=ordinary and model:GetAttribute("HeroId")=="Itachi"
  local pose=if ordinary then Poses.ordinaryIdle(now,state.stride,state.movement,h.FloorMaterial==Enum.Material.Air,state.side,state.forward,state.turn) else Poses.idle(now,state.stride,state.movement,h.FloorMaterial==Enum.Material.Air)
- if activeForm>=2 and attacking and not holding and not striking then
+ if not itachi and activeForm>=2 and attacking and not holding and not striking then
   pose=if ordinary then Poses.ordinaryAttack(phase,contact,number(model,"CombatAttackSerial")) else Poses.attack(phase,contact,number(model,"CombatAttackSerial"))
  end
  if striking then pose=Poses.cast("Thrust",math.clamp((number(model,"ChidoriStrikeUntil")-now)/.25,0,1))
@@ -73,18 +76,17 @@ function V.Update(model:Model,now:number,dt:number)
   pose=Poses.blend(pose,Poses.cast("Bow",1),weight)
  end
  local sweeping=false
- local shield=0
- if activeForm==2 and model:GetAttribute("HeroId")=="Itachi" then
+ local shield,throw=0,0
+ local seal=false
+ if itachi and not attacking then
   local age=now-number(model,"ItachiCastAt")
   local action=model:GetAttribute("ItachiCast")
   if action=="ItachiSeal" and age>=0 and age<1 then
-   sweeping=age>.35 and age<.77
-   pose=Poses.blend(pose,Poses.ordinaryAttack(age,.7,1),math.min(1,age/.15,(1-age)/.22))
+   seal=true;phase=age;contact=.7
   elseif action=="ItachiYasaka" and age>=0 and age<.72 then
-   pose=Poses.blend(pose,Poses.cast("Bow",1),math.min(1,age/.17,(.72-age)/.43))
+   throw=math.min(1,age/.17,(.72-age)/.43)
   elseif action=="ItachiYata" and age>=0 and age<3 then
    shield=math.min(1,age/.22,(3-age)/.26)
-   pose=Poses.blend(pose,Poses.cast("Thrust",1),shield)
    shield=shield*shield*(3-2*shield)
   end
  end
@@ -93,19 +95,24 @@ function V.Update(model:Model,now:number,dt:number)
  if appear<1 then pose=Poses.blend(Poses.cast("Appear",appear),pose,appear) end
  local bob=math.sin(now*1.8)*(if ordinary then .07 else .035)+math.abs(math.sin(state.stride))*(if ordinary then .1 else .05)*state.movement
  local frame=root.CFrame*CFrame.new(0,bob-(1-appear)^2*.6,0)
+ if itachi and attacking then
+  local facing=model:GetAttribute("CombatSwingDirection")
+  if typeof(facing)=="Vector3" and facing.Magnitude>.01 then
+   local w=math.clamp(math.min(phase/math.max(.01,contact),(1-phase)/math.max(.01,1-contact))*1.8,0,1)
+   frame=frame:Lerp(CFrame.lookAlong(frame.Position,facing),w)
+  end
+ end
  for _,folder in model:GetChildren() do
   if folder.Name~="DisplayedHeroAppearance" and folder.Name~="ItachiAvatar" then continue end
   local costume=costumes[folder] or prepare(folder)
   if costume.form<2 then continue end
   local transforms=Rig.frames(pose,costume.form)
+  if itachi then
+   sweeping=Spirit.animate(transforms,now,if attacking or seal then phase else 0,contact,number(model,"CombatAttackSerial"),seal,shield,appear,throw)
+  end
   for _,piece in costume.parts do
    if piece.part.Parent then
     local offset=(transforms[piece.joint] or CFrame.identity)*piece.bind
-    if shield>0 and piece.part.Name=="Yata" then
-     -- Keep the concentric layers face-on as the forearm extends.
-     local layer=(6.5-piece.part.Size.X)/1.28
-     offset=offset:Lerp(CFrame.new(0,.7,-3.76-layer*.18),shield)
-    end
     piece.part.CFrame=frame*offset
    end
   end

@@ -4,6 +4,8 @@ local Damage=require(script.Parent.DamageService)
 local Targets=require(script.Parent.AbilityTargetService)
 local Illusions=require(script.Parent.ItachiIllusions)
 local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
+local Displacement=require(script.Parent.AbilityDisplacementService)
+local Units=require(game.ReplicatedStorage.Shared.Abilities.WorldUnits)
 local Summons={}
 local function clock() return workspace:GetServerTimeNow() end
 local function reveal(s)
@@ -22,6 +24,27 @@ function Summons.reset(s)
  if s.contact then s.contact:Disconnect();s.contact=nil end
  s.detonate=nil
  s.model:SetAttribute("ItachiDecoy",nil)
+end
+local function explode(s,pos,facing,amount)
+ local wave=D.WaterWave
+ local m=s.model
+ local now=clock()
+ s.fx("WaterBurst",pos,nil,wave.duration)
+ -- Keep the detonation point independent of the invisible caster and the destroyed clone.
+ for _,target in Field.near(m,pos,Units.toStuds(D.Spells.ItachiWater.radius)) do
+  local hp=target:FindFirstChildOfClass("Humanoid")
+  local root=target:FindFirstChild("HumanoidRootPart")
+  if not hp or not root then continue end
+  local delta=(root.Position-pos)*Vector3.new(1,0,1)
+  local direction=if delta.Magnitude>.001 then delta.Unit else facing
+  if Damage.Apply(m,hp,amount,"Area",true)<=0 or hp.Health<=0 then continue end
+  -- Damage can register a fresh creep and assign its first LifeId.
+  local life=target:GetAttribute("LifeId")
+  Displacement.Begin(m,target,now,wave.duration,0,0,wave.step,wave.interval,function()
+   return s.current() and hp.Parent==target and hp.Health>0 and target:GetAttribute("LifeId")==life
+    and Damage.CanDamage(m,target)
+  end,nil,nil,direction)
+ end
 end
 function Summons.water(s,rank,stats)
  local m=s.model
@@ -42,8 +65,8 @@ function Summons.water(s,rank,stats)
   if s.contact then s.contact:Disconnect();s.contact=nil end
   local pos=root.Position
   if s.current() then
-   s.fx("WaterBurst",pos,nil,.55)
-   for _,target in Field.near(m,pos,300/16) do Field.hit(m,target,60*rank+stats.Agility,0,false,true,true) end
+   local look=root.CFrame.LookVector*Vector3.new(1,0,1)
+   explode(s,pos,if look.Magnitude>.001 then look.Unit else Vector3.zAxis,60*rank+stats.Agility)
   end
   if not destroying and copy.Parent then copy:Destroy() end
  end

@@ -3,6 +3,9 @@
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage.Shared
 local E={}
+local D=require(Shared.Abilities.ItachiDefinitions)
+local Units=require(Shared.Abilities.WorldUnits)
+local Spirit=require(script.Parent.ItachiSpirit)
 local Content=game:GetService("ContentProvider")
 local Visibility=require(Shared.Combat.EnemyVisibility)
 local viewer=game:GetService("Players").LocalPlayer
@@ -54,13 +57,14 @@ function E.avatar(m,form)
   require(Shared.Combat.SusanooParts).Build(2,root,function(p,_,offset)
    local mesh=p:FindFirstChildOfClass("SpecialMesh")
    if mesh then
-    mesh.TextureId="";mesh.VertexColor=v(1,.44,.24)
-    if p.Name=="Head" or p.Name=="Torso" or p.Name=="Rarm1" or p.Name=="Larm1" then
+    mesh.TextureId="";mesh.VertexColor=v(1,.78,.58)
+    if p.Name=="Head" or p.Name=="Torso" or p.Name:match("^[RL]arm%d$") then
      table.insert(core,mesh.MeshId)
     end
    end
-   p.Color=if p.Name:lower():find("eye") then gold else Color3.fromHex("FD5726")
-   p.Transparency=math.max(.42,p.Transparency)
+   local glow=p.Name:lower():find("eye")
+   p.Color=if glow then Color3.fromHex("FFED99") elseif p.Material==Enum.Material.Neon then Color3.fromHex("FF591D") else Color3.fromHex("ED4423")
+   p.Transparency=if glow then .04 else math.max(.34,p.Transparency)
    attach(p,p:GetAttribute("SusanooJoint"),offset)
   end)
   local rig=require(Shared.Combat.SusanooRig)
@@ -94,17 +98,7 @@ function E.avatar(m,form)
     end
    end)
   end
-  local hand=rig.point(rig.Joints.LeftWrist.at,2)
-  local blade=rig.point(rig.Joints.RightWrist.at,2)
-  for i=1,3 do
-   local d=6.5-i*1.28
-   attach(part(folder,"Yata",v(d,d,.53),if i==2 then red else gold,.67,Enum.PartType.Ball),"LeftWrist",cf(hand+v(0,0,-.23*i)))
-  end
-  local edge=part(folder,"Totsuka",v(.82,7.2,.43),gold,.22)
-  Instance.new("SpecialMesh",edge).MeshType=Enum.MeshType.Wedge
-  attach(edge,"RightWrist",cf(blade)*rot(-.58,0,-.12)*cf(0,2.7,0))
-  attach(part(folder,"BladeAura",v(1.06,7.4,.53),red,.67,Enum.PartType.Ball),"RightWrist",cf(blade)*rot(-.58,0,-.12)*cf(0,2.7,0))
-  attach(part(folder,"Guard",v(2,.25,.6),red,.27),"RightWrist",cf(blade))
+  Spirit.build(folder,part,attach)
  end
  folder.Parent=m
 end
@@ -177,14 +171,103 @@ local function yasaka(f,msg)
   end
  end
 end
+-- Six curved foam crests, one at each WC3 splash bearing. Only the server
+-- samples victims. The expanding wake never acquires more targets.
+local function water(f,msg)
+ local wave=D.WaterWave
+ local blast=msg.id=="WaterBurst"
+ local radius=if blast then Units.toStuds(D.Spells.ItachiWater.radius) else 3
+ local travel=if blast then Units.toStuds(wave.step)*wave.duration/wave.interval else 0
+ local sprayRadius=if blast then Units.toStuds(wave.splashRadius) else 1
+ local sea,cyan,foam=Color3.fromHex("0881C5"),Color3.fromHex("3CDCF5"),Color3.fromHex("DBFFFF")
+ local ray=RaycastParams.new();ray.RespectCanCollide=true;ray.FilterDescendantsInstances={msg.character}
+ local hit=workspace:Raycast(msg.point+v(0,1,0),v(0,-10,0),ray)
+ local base=cf(if hit then hit.Position+v(0,.12,0) else msg.point)
+ local pool=part(f,"Undertow",v(.08,1,1),sea,.78,Enum.PartType.Cylinder)
+ pool.CFrame=base*rot(0,0,math.pi/2)
+ local hub=part(f,"WaveOrigin",v(.1,.1,.1),cyan,1)
+ hub.CFrame=base
+ local jets={}
+ for i=1,6 do
+  local axis=rot(0,i*math.pi/3,0)
+  local node=Instance.new("Attachment",hub)
+  local inner,outer=Instance.new("Attachment",hub),Instance.new("Attachment",hub)
+  local function curl(color,alpha)
+   local b=Instance.new("Beam")
+   b.Attachment0=inner;b.Attachment1=outer;b.Segments=12;b.FaceCamera=true
+   b.Color=ColorSequence.new(color,foam);b.LightEmission=.36
+   b.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,1),NumberSequenceKeypoint.new(.34,alpha),NumberSequenceKeypoint.new(.87,alpha+.1),NumberSequenceKeypoint.new(1,1)})
+   b.Parent=hub
+   return b
+  end
+  local jet=curl(cyan,.32)
+  local foamLine=curl(foam,.17)
+  local drops={}
+  for j=1,3 do
+   drops[j]=part(f,"Spray",v(.2,.5,.2),if j==2 then cyan else foam,.12,Enum.PartType.Ball)
+  end
+  jets[i]={node=node,axis=axis,jet=jet,drops=drops,inner=inner,outer=outer,foam=foamLine}
+ end
+ for i,j in jets do
+  local function ribbon(color,alpha)
+   local b=Instance.new("Beam")
+   b.Attachment0=j.node;b.Attachment1=jets[i%6+1].node
+   b.Segments=14;b.FaceCamera=false;b.LightEmission=.22
+   b.Color=ColorSequence.new(color);b.Transparency=NumberSequence.new(alpha)
+   b.Parent=hub
+   return b
+  end
+  j.wave=ribbon(sea,.4);j.crest=ribbon(foam,.19)
+ end
+ return function(t,fade)
+  local rise=math.sin(t*math.pi)
+  local surge=1-(1-math.min(1,t*5))^3
+  local front=radius*surge+travel*t
+  local height=if blast then 3.2 else 1.3
+  local opacity=1-fade
+  pool.Size=v(.09,.1+radius*2*surge,.1+radius*2*surge)
+  pool.Transparency=1-.32*opacity*(1-t)
+  for i,j in jets do
+   local lift=height*(.12+.22*math.sin(math.pi*math.sqrt(t)))
+   j.node.CFrame=j.axis*cf(0,lift,front)
+   -- Cubic approximation of a sixty-degree circular arc.
+   local bend=front*.357266
+   j.wave.CurveSize0=bend;j.wave.CurveSize1=bend
+   j.crest.CurveSize0=bend;j.crest.CurveSize1=bend
+   j.wave.Width0=lift*1.98*opacity;j.wave.Width1=j.wave.Width0
+   j.crest.Width0=lift*.39*opacity;j.crest.Width1=lift*.39*opacity
+   local path=base*j.axis
+   local r=sprayRadius*surge+travel*t*(.82+.18*math.cos(i*7))
+   local h=height*rise*(1.52+.56*math.sin(i*4))
+   local width=if blast then 3.4 else 1.15
+   local length=math.min(r,width*(1.35+rise))
+   local tangent=rot(0,-math.pi/2,0)
+   j.inner.CFrame=j.axis*cf(0,.08,r-length)*rot(-.76,0,0)*tangent
+   j.outer.CFrame=j.axis*cf(width*.43*rise,.1+h*.81,r+length*.38)*rot(.52+t*.8,0,0)*tangent
+   for _,beam in {j.jet,j.foam} do
+    beam.CurveSize0=length
+    beam.CurveSize1=length*.51
+    beam.Width0=width*opacity*(if beam==j.jet then 1.41 else .22)
+    beam.Width1=width*opacity*(if beam==j.jet then .08 else .03)
+   end
+   for k,p in j.drops do
+    local u=math.clamp(t*(1+.09*k)-.04*k,0,1)
+    local speed=if blast then 1 else .52
+    local altitude=height*(1.6+.54*math.sin(13*i+7*k))*4*u*(1-u)
+    local d=speed*(.27+.1*k)
+    p.Size=v(d,d*(1+4*math.abs(1-2*u)),d)
+    p.CFrame=path*cf((k-2)*width*rise,altitude,r*(.76+.16*k))*rot(.4+2.35*u,0,.24*(k-2))
+    p.Transparency=1-.86*opacity*math.min(1,u*16,(1-u)*8)
+   end
+  end
+ end
+end
 local function burst(f,msg)
- local water=msg.id~="YasakaHit"
- local size=if msg.id=="WaterBurst" then 18.75 elseif msg.id=="YasakaHit" then 25 else 3
- local tint=if water then Color3.fromHex("51CBFF") else gold
- local shine=if water then Color3.fromHex("CEF8FF") else red
+ local size=25
+ local tint,shine=gold,red
  local splash={}
  for i=1,18 do
-  splash[i]=part(f,if water then "Spray" else "Flare",v(.32,1.4,.32),if i%3==0 then shine else tint,.16,Enum.PartType.Ball)
+  splash[i]=part(f,"Flare",v(.32,1.4,.32),if i%3==0 then shine else tint,.16,Enum.PartType.Ball)
  end
  local disc=part(f,"Ripple",v(.08,1,1),tint,.56,Enum.PartType.Cylinder)
  local pos=msg.point
@@ -217,7 +300,8 @@ function E.play(msg)
  local f=Instance.new("Folder");f.Name="ItachiFX_"..id
  local step
  if id=="Feathers" or id=="ItachiUtakata" or id=="ItachiCrow" or id=="CrowHit" then step=flock(f,msg.point,if id=="ItachiUtakata" then nil else msg.target,duration,id)
- elseif id=="ItachiWater" or id=="WaterBurst" or id=="YasakaHit" then step=burst(f,msg)
+ elseif id=="ItachiWater" or id=="WaterBurst" then step=water(f,msg)
+ elseif id=="YasakaHit" then step=burst(f,msg)
  elseif id=="ItachiYasaka" and msg.character then step=yasaka(f,msg)
  else step=sigil(msg,f,part) end
  if not step then f:Destroy();return end

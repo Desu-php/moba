@@ -141,8 +141,9 @@ function Controller.Start()
 		end
 		local rotation = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
 		local fox = model:GetAttribute("HeroVisualForm") == "Kurama"
-  local susanoo=((model:GetAttribute("SusanooForm") or 0) :: number)>=3
-		local desiredPivot = root.Position + Vector3.new(0, if fox then Kurama.CameraHeight elseif susanoo then 8 else setting("Height", Config.Height, 0.5, 6), 0)
+		local susanoo=((model:GetAttribute("SusanooForm") or 0) :: number)>=3
+		local spirit=model:GetAttribute("ItachiForm")==2
+		local desiredPivot = root.Position + Vector3.new(0, if fox then Kurama.CameraHeight elseif susanoo then 8 elseif spirit then 6.4 else setting("Height", Config.Height, 0.5, 6), 0)
 		local center, zoom, orbit = Ura.camera(model,workspace:GetServerTimeNow(),yaw)
 		if orbit~=0 then rotation=CFrame.Angles(0,orbit,0)*rotation end
 		if center then desiredPivot=desiredPivot:Lerp(center,zoom) end
@@ -150,9 +151,9 @@ function Controller.Start()
 		pivot = if not oldPivot or (oldPivot - desiredPivot).Magnitude > Config.TeleportDistance then desiredPivot
 			else oldPivot:Lerp(desiredPivot, Rules.alpha(setting("Smoothing", Config.Smoothing, 0, 60), dt))
 		local focus = (pivot :: Vector3) + CFrame.Angles(0, yaw, 0):VectorToWorldSpace(humanoid.CameraOffset)
-		local baseDistance = if fox then Kurama.CameraDistance elseif susanoo then 23 else setting("Distance", Config.Distance, 4, 24)
+		local baseDistance = if fox then Kurama.CameraDistance elseif susanoo then 23 elseif spirit then 20 else setting("Distance", Config.Distance, 4, 24)
 		local desiredOffset = -rotation.LookVector * (baseDistance+math.max(0,16-baseDistance)*zoom)
-			+ rotation.RightVector * setting("Shoulder", if fox or susanoo then Config.LargeFormShoulder else Config.Shoulder, -3, 3)
+			+ rotation.RightVector * setting("Shoulder", if fox or susanoo or spirit then Config.LargeFormShoulder else Config.Shoulder, -3, 3)
 		local params = RaycastParams.new(); params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = exclusions(model); params.RespectCanCollide = true
 		local wall = workspace:Spherecast(focus, Config.CollisionRadius, desiredOffset, params)

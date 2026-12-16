@@ -22,6 +22,9 @@ local I={Visual=Instance.new("BindableEvent")}
 local sessions={}
 local function clock() return workspace:GetServerTimeNow() end
 local function form(s,n)
+ if (s.form==2)~=(n==2) then
+  Fighters.SetAttackProfile(s.f,if n==2 then "ItachiSusanoo" else "Itachi")
+ end
  s.form=n
  if n>0 then s.model:SetAttribute("SusanooFormAt",clock()) end
  s.model:SetAttribute("ItachiForm",n)

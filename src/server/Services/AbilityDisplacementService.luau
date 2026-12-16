@@ -18,13 +18,19 @@ function Service.Reset() table.clear(pushes) end
 -- Troops in the lane should not absorb another unit's forced movement.
 -- Keep terrain, walls and buildings solid throughout the sweep.
 local function clearDistance(root: BasePart, move: Vector3, caster: Model, target: Model): number
+	-- A cast ending exactly flush with a wall may report no contact. Probe
+	-- through the endpoint so the next tick never starts inside the wall.
+	local distance = move.Magnitude
+	if distance < 1e-6 then return 0 end
+	local padding = .01
+	local sweep = move.Unit * (distance + padding)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = {caster, target}
 	params.RespectCanCollide = true
 	while true do
-		local hit = workspace:Blockcast(root.CFrame, root.Size, move, params)
-		if not hit then return move.Magnitude end
+		local hit = workspace:Blockcast(root.CFrame, root.Size, sweep, params)
+		if not hit then return distance end
 		local actor = hit.Instance:FindFirstAncestorOfClass("Model")
 		while actor and actor:GetAttribute("EntityKind") == nil do
 			actor = actor:FindFirstAncestorOfClass("Model")
@@ -33,7 +39,7 @@ local function clearDistance(root: BasePart, move: Vector3, caster: Model, targe
 		if actor and (kind == "Hero" or kind == "Minion" or kind == "Summon") then
 			params:AddToFilter(actor)
 		else
-			return math.max(0, hit.Distance - .01)
+			return math.clamp(hit.Distance - padding, 0, distance)
 		end
 	end
 end
