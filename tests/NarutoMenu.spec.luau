@@ -13,17 +13,21 @@ check(id(1,"F")==nil and id(1,"H")==nil,"no form-only entries in ordinary mode")
 check(id(2,"Q")=="ShadowClones" and id(3,"Q")=="Gamakichi" and id(4,"Q")=="SageMode" and id(5,"Q")=="KCM","five independent learned branches")
 local follow=M.resolve(2,"R",c);local hold=M.resolve(2,"F",c)
 check(follow==nil and hold==nil and id(2,"E")==nil,"summons choose their own targets")
+check(not M.allowed("ShadowSleep") and id(2,"T")==nil,"no clone sleep")
+c.kcm=true
+check(id(1,"T")=="MiniRasenshuriken" and id(1,"H")=="PlanetaryRasengan" and id(1,"Y")=="RasenKyugan","KCM choices visible before preparing Q")
+c.kcm=false
 c.sage=true;c.held=true;c.variant="Rasengan"
 check(id(1,"F")=="SageRasenganStrike" and id(1,"G")=="RasenRenShuriken","sage continuations")
 c.variant="Odama";check(id(1,"T")=="ChoOdama" and id(1,"F")==nil,"Odama continuation replaces ordinary strike")
 c.level=15;check(id(1,"T")==nil,"Cho source level boundary");c.level=30
-c.variant="Rasenshuriken";check(id(1,"F")=="RasenshurikenEnlarge" and id(1,"Q")==nil,"held shuriken can grow but never binds Q throw")
-c.sage=false;check(id(1,"Q")==nil and #M.entries(1,c)==1,"ordinary melee shuriken offers only growth")
+c.variant="Rasenshuriken";check(id(1,"F")=="RasenshurikenEnlarge" and id(1,"G")=="CloneShuriken" and id(2,"G")==nil,"shuriken helper stays with Rasengans")
+c.sage=false;check(id(1,"Q")=="Rasengan" and id(1,"R")=="Rasenshuriken","held shuriken preserves basic buttons")
 c.kcm=true;c.variant="Rasengan"
 check(id(1,"H")=="PlanetaryRasengan" and id(1,"J")=="RasenRangan" and id(1,"Y")=="RasenKyugan" and id(1,"U")=="RasenRampage","KCM charge exposes four working branches")
 check(id(5,"Q")=="KcmCancel" and id(5,"E")=="KcmDash","KCM entry replaced by exit")
-c.variant="KcmRasenganBook";check(id(1,"H")~=nil and id(1,"Y")==nil,"book preserves its actual continuation grants")
-c.kcm=false;c.kurama=true;check(#M.entries(1,c)==0 and id(5,"Q")=="KuramaBomb","full Kurama grants Bijudama instead of KCM")
+c.variant="KcmRasenganBook";check(id(1,"H")~=nil and id(1,"Y")=="RasenKyugan","KCM buttons keep their slots while charge changes")
+c.kcm=false;c.kurama=true;check(id(1,"G")=="KuramaCloneCombo" and id(2,"G")==nil and id(5,"Q")=="KuramaBomb","full Kurama grants Bijudama instead of KCM")
 c.meditation=2;check(id(4,"R")=="MeditationRecall" and id(5,"E")=="KuramaThreeHead","owned meditation clones reveal recall and Kurama fusion")
 c.adult=false;check(id(3,"R")==nil,"no young toad sword")
 c.kurama=false;c.kcm=true;c.headReady=true;c.cloakCount=2

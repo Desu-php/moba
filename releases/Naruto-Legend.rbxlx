@@ -4421,7 +4421,7 @@ function Controller.Cooldown(id: string): (number,number)
  id=Nagato.cooldownKey(id)
  if Sasuke.Spells[id] then id=Sasuke.cooldownKey(id) end
  id=KcmRasengan.cooldownKey(id)
- if id=="ShadowSleep" then id="ShadowClones" elseif id=="MeditationCast" then id="SageMode" end
+ if id=="MeditationCast" then id="SageMode" end
 	if RunService:IsStudio() and Players.LocalPlayer:GetAttribute("DeveloperNoCooldown")==true then return 0,0 end
 	local model = Players.LocalPlayer.Character; if not model then return 0,0 end
 	if id=="ItachiFlame" and ((model:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then return 0,0 end
@@ -4561,7 +4561,7 @@ function Controller.Cost(id: string): number
  end
  if id=="MeditationCast" then id="SageMode" end
  local state=Players.LocalPlayer:FindFirstChild("HeroState")
- return if SageRules.Costs[id] then SageRules.Costs[id] elseif id=="RikudoHY" or id=="RikudoHZ" then 1800 elseif id=="KcmDash" then 100 elseif id=="Odama" or id=="Rasenshuriken" or id=="ShadowSleep" then 200 elseif id=="SageMode" then 25 elseif id == "Rasengan" then 100 elseif id == "ShadowClones" then 200 elseif id=="Gamakichi" then Gama.rank(if state then (state:GetAttribute("Rank_Gamakichi") or 0) :: number else 0) or 0 else 0
+ return if SageRules.Costs[id] then SageRules.Costs[id] elseif id=="RikudoHY" or id=="RikudoHZ" then 1800 elseif id=="KcmDash" then 100 elseif id=="Odama" or id=="Rasenshuriken" then 200 elseif id=="SageMode" then 25 elseif id == "Rasengan" then 100 elseif id == "ShadowClones" then 200 elseif id=="Gamakichi" then Gama.rank(if state then (state:GetAttribute("Rank_Gamakichi") or 0) :: number else 0) or 0 else 0
 end
 local Progression = require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityProgression)
 function Controller.IsUnlocked(id: string): boolean
@@ -4715,7 +4715,6 @@ function Controller.AbilityUnavailable(id: string): string?
   if untilAt<=workspace:GetServerTimeNow() then return "Окно усиления закрыто" end
  end
  if id=="RasenshurikenThrow" and (not SageRules.isShuriken(tostring(model:GetAttribute("RasenganVariant"))) or model:GetAttribute("RasenganPhase")~="Holding") then return "1 → R — подготовьте Расенсюрикен" end
- if id=="ShadowSleep" and (not state or ((state:GetAttribute("Rank_ShadowClones") or 0) :: number)<2) then return "Нужен II ранг клонов" end
 	if id=="KuramaForm" then
   if typeof(level)~="number" or level<21 then return "Курама с уровня 21" end
   if model:GetAttribute("KcmActive")==true then return "Сначала выйдите из KCM: 5 → Q" end
@@ -5078,12 +5077,11 @@ return Controller
 							<ProtectedString name="Source"><![CDATA[--!strict
 -- Current Naruto menu descriptions.
 return {
- ShadowSleep="II ранг клонов: 2 → T → враг → ЛКМ. Ойроке усыпляет противника на 3 с. Попадание или попытка удара пробуждают его. 200 маны; общий КД с призывом и комбинациями клонов.",
  MiniRasenshuriken="KCM I/II и подготовленная ветка Расенгана: T → враг → ЛКМ. Малый сюрикен летит вперёд и взрывается при столкновении, замедляя врагов. 120 маны, КД 60 с. Заряд в руке сохраняется.",
  RasenshurikenEnlarge="Готовый обычный Расенсюрикен → F: увеличить за 200 маны. В режиме мудреца — Чо Одама. Усиление применяется один раз; ЛКМ использует заряд по правилам текущей формы.",
  PlanetaryRasenganAim="Готовый планетарный Расенган в KCM → F → враг → ЛКМ. Оглушение, отталкивание и урон 350 + 4 × сила. Расходует заряд, дополнительная мана не нужна. КД 10 с.",
- CloneShuriken="Готовый Расенсюрикен и техники мудреца → 2 → G → точка → ЛКМ. Клон выполняет специальную атаку, обычные клоны также призываются. 1000 маны, общий КД с призывом. Заряд Наруто сохраняется.",
- KuramaCloneCombo="Полная Курама → 2 → G → точка → ЛКМ. Совместный залп сюрикена и Биджудамы. Два близких клона Курамы расходуются для усиления; без них применяется более слабая версия. 200 маны, общий КД с клонами.",
+ CloneShuriken="Готовый Расенсюрикен и техники мудреца → 1 → G → точка → ЛКМ. Клон выполняет специальную атаку, обычные клоны также призываются. 1000 маны, общий КД с призывом. Заряд Наруто сохраняется.",
+ KuramaCloneCombo="Полная Курама → 1 → G → точка → ЛКМ. Совместный залп сюрикена и Биджудамы. Два близких клона Курамы расходуются для усиления; без них применяется более слабая версия. 200 маны, общий КД с клонами.",
  KuramaHead="KCM II: заранее наведите прицел, нажмите H для появления головы, затем H повторно в течение 0,5 с для Биджудамы. Призыв стоит 100 чакры Курамы, выстрел — ещё 200. Подготовка удерживает Наруто 2,5 с.",
  KuramaHeadBomb="H повторно сразу после призыва головы — выстрел по текущему прицелу. Окно 0,5 с, дополнительно 200 чакры Курамы. Урон Биджудамы: 200 + 10% максимального здоровья.",
  ChakraCloak="KCM II → F → область союзников → ЛКМ. Покров на 100 с: героям +15 силы и ловкости, +10% передвижения, сопротивление магии 35%. Расход чакры Курамы — 4 за союзника в секундный такт по правилу карты. На себя: лечение и снятие Аматерасу.",
@@ -5093,7 +5091,7 @@ return {
  RikudoHZ="Техника Шести Путей отключена в этом наборе.",
  MeditationToggle="Медитация выбирается отдельно: 4 → E. Возврат чакры: 4 → R.",
  Rasengan="1 → Q — подготовить Расенган. ЛКМ — удар вблизи. E готовит Одаму, R — Расенсюрикен; базовая подготовка выполняется автоматически. Усиление использует уже оплаченный заряд.",
- Odama="1 → E — подготовить Одама Расенган: 300 чакры с нуля или ещё 200 при наличии Расенгана. ЛКМ — удар. В KCM открывается особая ветка вместо обычной Одамы.",
+ Odama="1 → E — подготовить Одама Расенган: 300 чакры с нуля или ещё 200 при наличии Расенгана. ЛКМ — удар. В KCM усиливает заряд для H, J или T. Для Y и U нужен обычный заряд Q.",
  Rasenshuriken="1 → R — автоматическая подготовка. С нуля: 300 чакры, в мудреце — 500. В мудреце и KCM ЛКМ по врагу бросает готовый заряд. В обычной форме ЛКМ — ближний удар с уроном владельцу.",
  RasenshurikenThrow="ЛКМ по врагу — бросить готовый Расенсюрикен в режиме мудреца или KCM. В KCM при промахе возвращается по той же линии. Бросок не ранит владельца. КД 30 с.",
  SageRasenganStrike="Режим мудреца, затем 1 → Q → готовый заряд → F → враг → ЛКМ. Сближение, оглушение 3,5 с; урон 150 + сила + 10 × уровень. Расходует заряд. КД 10 с.",
@@ -5104,11 +5102,11 @@ return {
  RasenRangan="KCM I/II: готовый Расенган → 1 → J → враг → ЛКМ. Чо Мини Биджудама через клона: подготовка 1 с, преследование выбранного врага, урон 350 + 4 × сила и отбрасывание. КД 100 с.",
  RasenKyugan="KCM I/II: готовый обычный Расенган → 1 → Y. Притягивает врагов, наносит 300 + 2 × сила и отталкивает. Общая перезарядка с Расен-Ранганом — 30 с.",
  RasenRampage="KCM I/II: готовый обычный Расенган → 1 → U. Волна Расенганов отталкивает окружающих врагов; урон 300 + 2 × сила. Общая перезарядка с Кьюганом — 30 с.",
- ShadowClones="2 → Q — призвать теневых клонов. Количество зависит от ранга; массовый призыв и усиления применяются по текущим условиям. 2 → E — цель для атаки, R — ко мне, F — стоять.",
+ ShadowClones="2 → Q — призвать теневых клонов за 200 маны. Они сами преследуют и атакуют врагов. На IV ранге при запасе от 30% после оплаты выходят 30 клонов за дополнительные 30% максимальной маны. В полной форме Курамы выходят четыре клона.",
  CloneCommand="Прикажите боевым клонам и Гамакичи атаковать одного врага. Наведитесь на противника и подтвердите приказ левой кнопкой мыши.",
  Follow="Боевые клоны и Гамакичи возвращаются к Наруто и следуют за ним. Используйте приказ, чтобы собрать призывы после боя.",
  Hold="Боевые клоны и Гамакичи остаются на месте. Чтобы снова вести их за собой, отдайте приказ «Ко мне».",
- Gamakichi="3 → Q — призвать Гамакичи. Ранг определяет характеристики и взрослую форму. Жаба самостоятельно выбирает врагов. E — вручную применить масло; R — удары мечом взрослой жабы.",
+ Gamakichi="3 → Q — призвать Гамакичи. Он сам выбирает врагов, применяет масло и во взрослой форме атакует мечом.",
  GamakichiOil="3 → E → враг → ЛКМ. Гамакичи выпускает масло, замедляющее врагов около попадания. Требуется живой призыв. ПКМ / Esc — отменить выбор.",
  GamakichiChop="3 → R → область → ЛКМ. Взрослый Гамакичи выполняет четыре удара мечом. Требуется живой взрослый призыв. ПКМ / Esc — отменить выбор.",
  SageMode="4 → Q — собрать природную энергию: 10 / 7 / 4 с по рангу, затем усиление на 51 с. Восстанавливает 200 / 350 / 500 маны. Усиленные атаки появляются в меню 1. Для сочетания с KCM сначала включите KCM.",
@@ -5117,9 +5115,9 @@ return {
  KCM="5 → Q — включить KCM I/II: 200 чакры Курамы, затем 40 в секунду. Повторная Q — выйти. E — рывок; T — обмен чакры на ману. Сначала KCM, затем мудрец — бонусы складываются. Полная Курама и KCM одновременно недоступны.",
  KcmCancel="5 → Q — выйти из KCM. Бонусы мудреца сохраняют собственный таймер. Команда не завершает полную Кураму.",
  KcmDash="5 → E в активном KCM: выберите место или врага и подтвердите ЛКМ. ПКМ / Esc — отменить выбор.",
- KuramaConvert="5 → T: с уровня 16 обменивает 200 чакры Курамы на 200 обычной маны. Запас чакры Курамы показывается в меню 5.",
+ KuramaConvert="5 → T: с уровня 18 обменивает 200 чакры Курамы на 200 обычной маны. Запас чакры Курамы показан под маной.",
  KuramaBomb="5 → Q в полной Кураме: Бомба хвостатого. Выберите направление по земле и подтвердите ЛКМ. Подготовка 2 с, 300 маны, КД 100 с. Взрыв наносит врагам 200 + 10% максимального HP Наруто. Во время подготовки нельзя двигаться или атаковать.",
- KuramaForm="5 → R: полная Курама с уровня 21, стоимость 2500 чакры Курамы, длительность 30 с, КД 160 с. +2500 HP, +20 брони, +90 урона. ЛКМ — взмах лапой. Сначала выйдите из KCM. Бонусы мудреца сохраняют свой таймер.",
+ KuramaForm="5 → R: полная Курама с уровня 22, стоимость 2500 чакры Курамы, длительность 30 с, КД 160 с. +2500 HP, +20 брони, +90 урона. ЛКМ — взмах лапой. Сначала выйдите из KCM. Бонусы мудреца сохраняют свой таймер.",
 }
 ]]></ProtectedString>
 							<string name="ScriptGuid">{7773DFD1-1781-4E50-A637-9FA537DABFC5}</string>
@@ -5222,7 +5220,13 @@ function Module.Start(panel:Frame)
   local alt=Input:IsKeyDown(Enum.KeyCode.LeftAlt) or Input:IsKeyDown(Enum.KeyCode.RightAlt)
   if not shift and not alt and (book.input(input.KeyCode.Name,ctrl) or kakashi.input(input.KeyCode.Name,ctrl) or obito.input(input.KeyCode.Name,ctrl) or itachi.input(input.KeyCode.Name,ctrl) or zabuza.input(input.KeyCode.Name,ctrl) or neji.input(input.KeyCode.Name,ctrl) or guy.input(input.KeyCode.Name,ctrl) or madara.input(input.KeyCode.Name,ctrl)) then return end
   if ctrl then return end
-  if not shift and not alt and (lightning.input(input.KeyCode.Name) or naruto.input(input.KeyCode.Name)) then return end
+  if hero()=="OrangeNinja" then
+   if naruto.input(input.KeyCode.Name) then return end
+   local slot=Kit.index(input.KeyCode.Name,false,hero())
+   if slot then activate(slot) end
+   return
+  end
+  if not shift and not alt and lightning.input(input.KeyCode.Name) then return end
   local index=Kit.index(input.KeyCode.Name,shift or alt,hero())
   if index then activate(index) end
  end)
@@ -5354,13 +5358,24 @@ function HUD.Start()
  local function toggle() statsPanel.Visible=not statsPanel.Visible; player:SetAttribute("StatsOpen",statsPanel.Visible) end
  statsToggle.Activated:Connect(toggle)
  UserInput.InputBegan:Connect(function(input,processed) if not processed and not UserInput:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.I then toggle() end end)
- local function bar(name: string,y: number,color: Color3): (Frame,TextLabel)
+ local function bar(name: string,y: number,color: Color3): (Frame,TextLabel,Frame)
   local track=View.frame(panel,name,UDim2.new(1,-(Layout.SkillLeft+Layout.InventoryInset+Layout.InventoryGap),0,17),UDim2.fromOffset(Layout.SkillLeft,y)); track.BackgroundColor3=View.Card
   local fill=View.frame(track,"Fill",UDim2.fromScale(1,1),UDim2.new()); fill.BackgroundColor3=color
-  local text=View.label(track,"Value",UDim2.fromScale(1,1),UDim2.new(),12); text.TextStrokeTransparency=.35; return fill,text
+  local text=View.label(track,"Value",UDim2.fromScale(1,1),UDim2.new(),12); text.TextStrokeTransparency=.35; return fill,text,track
  end
- local hpFill,hpText=bar("Health",124,Color3.fromRGB(74,144,57))
- local mpFill,mpText=bar("Mana",143,Color3.fromRGB(42,105,171))
+ local hpFill,hpText,hpTrack=bar("Health",124,Color3.fromRGB(74,144,57))
+ local mpFill,mpText,mpTrack=bar("Mana",143,Color3.fromRGB(42,105,171))
+ local foxFill,foxText,foxTrack=bar("KuramaChakra",146,Color3.fromRGB(197,88,23))
+ local function layoutBars()
+  local fox=player:GetAttribute("HeroId")=="OrangeNinja"
+  foxTrack.Visible=fox
+  for i,track in {hpTrack,mpTrack,foxTrack} do
+   track.Position=UDim2.fromOffset(Layout.SkillLeft,if fox then 112+(i-1)*17 else 124+(i-1)*19)
+   track.Size=UDim2.new(1,-(Layout.SkillLeft+Layout.InventoryInset+Layout.InventoryGap),0,if fox then 15 else 17)
+  end
+ end
+ player:GetAttributeChangedSignal("HeroId"):Connect(layoutBars)
+ layoutBars()
  local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, id: string?}}={}
  local function useSlot(index: number, fromButton: boolean)
   local id=inventory[index].id
@@ -5409,6 +5424,14 @@ function HUD.Start()
   local mp=if typeof(mana)=="number" then mana else 0; local maxMP=if typeof(maxMana)=="number" then maxMana else 1
   hpFill.Size=UDim2.fromScale(math.clamp(hp/math.max(1,maximum),0,1),1); hpText.Text=string.format("%d / %d",math.ceil(hp),maximum)
   mpFill.Size=UDim2.fromScale(math.clamp(mp/math.max(1,maxMP),0,1),1); mpText.Text=string.format("%d / %d",math.floor(mp),maxMP)
+  if foxTrack.Visible then
+   local chakra=if model then model:GetAttribute("KuramaChakra") else nil
+   local limit=if model then model:GetAttribute("KuramaChakraThreshold") else nil
+   local value=if typeof(chakra)=="number" then chakra else 0
+   local threshold=if typeof(limit)=="number" and limit>0 then limit else 900+100*math.max(1,number("Level"))
+   foxFill.Size=UDim2.fromScale(math.clamp(value/threshold,0,1),1)
+   foxText.Text=string.format("Курама   %d / %d",math.floor(value),threshold)
+  end
   level.Text=shown("Level","%d"); gold.Text=shown("Gold","%d зол.  ·  Лавка [B]")
   kda.Text=string.format("K/D/A  %d / %d / %d",number("TotalKills"),number("TotalDeaths"),number("Assists"))
   xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
@@ -5597,7 +5620,7 @@ function Targeting.IsTargeted(id: string): boolean
  if Kakashi.Spells[id] then return Kakashi.Spells[id].target~="Self" end
  if Nagato.Spells[id] then return Nagato.Spells[id].target~="Self" end
  if Extras[id] then return Extras[id].target~="Self" end
-	return id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target~="Self") or id == "RasenshurikenThrow" or id=="RasenRangan" or id=="SageRasenganStrike" or id=="ChoOdama" or id == "CloneCommand" or id == "ShadowSleep" or id == "GamakichiOil" or id == "GamakichiChop" or id == "KcmDash" or id == "RikudoHY" or id == "RikudoHZ"
+	return id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target~="Self") or id == "RasenshurikenThrow" or id=="RasenRangan" or id=="SageRasenganStrike" or id=="ChoOdama" or id == "CloneCommand" or id == "GamakichiOil" or id == "GamakichiChop" or id == "KcmDash" or id == "RikudoHY" or id == "RikudoHZ"
 end
 local function exclusions(): {Instance}
 	local player = Players.LocalPlayer
@@ -5723,7 +5746,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 end
 
 local function assistsEnemy(id: string): boolean
-	return id == "RasenshurikenThrow" or id == "ShadowSleep" or id == "GamakichiOil"
+	return id == "RasenshurikenThrow" or id == "GamakichiOil"
 		or id == "RasenRangan" or id == "SageRasenganStrike"
 		or (Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Enemy") or (Neji.Spells[id]~=nil and Neji.Spells[id].target=="Enemy") or (Zabuza.Spells[id]~=nil and Zabuza.Spells[id].target=="Enemy") or (Guy.Spells[id]~=nil and Guy.Spells[id].target=="Enemy") or (Madara.Spells[id]~=nil and Madara.Spells[id].target=="Enemy") or (Obito.Spells[id]~=nil and Obito.Spells[id].target=="Enemy") or (Kakashi.Spells[id]~=nil and Kakashi.Spells[id].target=="Enemy") or (Nagato.Spells[id]~=nil and Nagato.Spells[id].target=="Enemy")
 		or (Extras[id] ~= nil and Extras[id].target == "Unit")
@@ -6930,10 +6953,19 @@ local function showCharacter()
 	table.clear(hiddenParts)
 end
 
-function Controller.IsCaptured(): boolean
+local function controlsActive(allowCursor:boolean): boolean
 	return started and enabled and active and Input.KeyboardEnabled and Rules.captured(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
 		player:GetAttribute("ObitoKamuiMapOpen") == true or player:GetAttribute("ShopOpen") == true or player:GetAttribute("HeroSelectionOpen")==true, player:GetAttribute("StatsOpen") == true,
-		player:GetAttribute("CombatCursorFree") == true or player:GetAttribute("DeveloperConsoleOpen") == true)
+		(not allowCursor and player:GetAttribute("CombatCursorFree") == true) or player:GetAttribute("DeveloperConsoleOpen") == true)
+end
+
+function Controller.IsCaptured(): boolean
+ return controlsActive(false)
+end
+
+function Controller.CanMove(): boolean
+ -- Alt frees the cursor for spell buttons without dropping held movement.
+ return controlsActive(player:GetAttribute("HeroId")=="OrangeNinja" and player:GetAttribute("AbilityFamily")~=nil)
 end
 
 function Controller.GetAimRay(): Ray?
@@ -10910,10 +10942,6 @@ function Icons.draw(parent: GuiObject, id: string): Frame
         canvas.BackgroundColor3=Color3.fromRGB(173,122,31)
         shape("Dash",.55,.45,.16,.65,false,30);shape("DashTip",.55,.68,.20,.37,false,-34)
         for i=1,3 do shape("Speed",.22,.22+i*.18,.32,.04,false,-12) end
-    elseif id=="ShadowSleep" then
-        canvas.BackgroundColor3=Color3.fromRGB(105,72,145)
-        for _,x in {.28,.72} do shape("ClosedEye",x,.58,.29,.06,false) end
-        shape("Sleep",.55,.22,.28,.05,false);shape("Sleep",.55,.31,.28,.05,false,-38);shape("Sleep",.55,.40,.28,.05,false)
     elseif id=="MeditationToggle" or id=="MeditationRecall" then
         canvas.BackgroundColor3=Color3.fromRGB(65,132,117)
         shape("Head",.5,.25,.22,.25,true);shape("Body",.5,.55,.28,.36,true)
@@ -11932,7 +11960,13 @@ local function remove(model: Model)
 	rigs[model] = nil
 end
 local function bind(model: Model)
-	if rigs[model] then rigs[model].joints = RigJoints.Collect(model); return end
+	local existing=rigs[model]
+	if existing then
+		-- Complete R15 clones keep the same limbs for their whole lifetime.
+		if #existing.joints==15 and model:GetAttribute("NativeNarutoClone")==true then return end
+		existing.joints = RigJoints.Collect(model)
+		return
+	end
 	local humanoid = model:FindFirstChildOfClass("Humanoid"); local root = model:FindFirstChild("HumanoidRootPart")
 	if not humanoid or humanoid.Health <= 0 or humanoid.RigType ~= Enum.HumanoidRigType.R15 or not root or not root:IsA("BasePart") then return end
 	local joints = RigJoints.Collect(model)
@@ -12069,6 +12103,9 @@ function Motion.Start()
 			local visuals = workspace:FindFirstChild("LocalHeroVFX")
 			if visuals then for _, model in visuals:GetChildren() do if model:IsA("Model") and model:GetAttribute("RasenganHelper")==true then bind(model) end end end
 		end
+		-- A crowd shares the same sampled idle/run transforms for this frame.
+		-- Each rig still blends from its own last pose and reacts independently.
+		local locomotion: {[string]: {[string]: CFrame}} = {}
 		for model, rig in rigs do
 			if not model:IsDescendantOf(workspace) or rig.humanoid.Health <= 0 then remove(model); continue end
 			if rig.owned and model:GetAttribute("HeroId") then
@@ -12080,6 +12117,36 @@ function Motion.Start()
 			end
 			local camera = workspace.CurrentCamera
 			if camera and (camera.CFrame.Position - rig.root.Position).Magnitude > Config.Visual.ViewDistance and not rig.owned then continue end
+			if model:GetAttribute("NativeNarutoClone")==true and model:GetAttribute("CombatState")~="Stunned"
+				and not model:GetAttribute("RasenganVisible")
+				and now >= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+.28
+				and now >= ((model:GetAttribute("CloneRasenganStrikeAt") or 0) :: number)+.5
+				and now >= ((model:GetAttribute("PawHitAt") or 0) :: number)+.44
+				and now >= ((model:GetAttribute("ChidoriHitAt") or 0) :: number)+.62
+				and now >= ((model:GetAttribute("MeleeHitAt") or 0) :: number)+.18
+				and not GuyMotion.victim(model,now) then
+				local key=if model:GetAttribute("SummonMoving")==true then "Run" else "Idle"
+				local targets=locomotion[key]
+				if not targets then
+					targets={}
+					for name,angle in Poses.sample(key,now,0) do
+						local cf=CFrame.Angles(angle[1],angle[2],angle[3])
+						if name=="Root" and angle[4] then cf=CFrame.new(angle[5] or 0,angle[4],angle[6] or 0)*cf end
+						targets[name]=cf
+					end
+					locomotion[key]=targets
+				end
+				local alpha=1-math.exp(-Config.Visual.BlendSpeed*dt)
+				rig.key=key
+				for _,entry in rig.joints do
+					local joint=entry.joint
+					if not joint.Parent then continue end
+					local current=(rig.poses[joint] or CFrame.identity):Lerp(targets[entry.key] or CFrame.identity,alpha)
+					rig.poses[joint]=current
+					joint.Transform=current
+				end
+				continue
+			end
 			local key, at, duration = active(rig, now)
 			if rig.track and rig.key ~= key then rig.track:Stop(Combat.AnimationFadeTime); rig.track = nil end
 			local holding = model:GetAttribute("RasenganVisible")==true and (key=="Idle" or key=="Run")
@@ -12450,7 +12517,7 @@ function InputController.Start()
 			local character = player.Character
 			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 			if not humanoid then return end
-			if not Camera.IsCaptured() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); humanoid.Jump = false; return end
+			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); humanoid.Jump = false; return end
 			local x = (if UserInputService:IsKeyDown(Enum.KeyCode.D) then 1 else 0) - (if UserInputService:IsKeyDown(Enum.KeyCode.A) then 1 else 0)
 			local z = (if UserInputService:IsKeyDown(Enum.KeyCode.S) then 1 else 0) - (if UserInputService:IsKeyDown(Enum.KeyCode.W) then 1 else 0)
 			x, z = CameraRules.move(x, z)
@@ -14332,6 +14399,8 @@ local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
+local Tooltip=require(script.Parent.AbilityTooltip)
+local Descriptions:{[string]:string}=require(script.Parent.AbilityDescriptions)
 local M={}
 function M.context():Menu.Context
  local p=Players.LocalPlayer;local c=p.Character;local state=p:FindFirstChild("HeroState")
@@ -14349,7 +14418,7 @@ function M.new(panel:Frame,blocked:()->boolean)
  local player=Players.LocalPlayer;local open:number?=nil
  local deck=View.frame(panel,"NarutoChoices",UDim2.fromOffset(450,148),UDim2.fromOffset(240,-156));deck.Visible=false;View.border(deck,View.Gold)
  local title=View.label(deck,"Title",UDim2.fromOffset(400,24),UDim2.fromOffset(8,3),13)
- local close=Instance.new("TextButton");close.Name="Close";close.Text="×";close.Size=UDim2.fromOffset(28,24);close.Position=UDim2.fromOffset(416,3);close.Parent=deck
+ local tooltip=Tooltip.new(panel,blocked)
  local buttons:{[string]:TextButton}={}
  local function hide()
   if open and player:GetAttribute("AbilityFamily")==Menu.Groups[open] then player:SetAttribute("AbilityFamily",nil) end
@@ -14370,17 +14439,20 @@ function M.new(panel:Frame,blocked:()->boolean)
   View.label(b,"Status",UDim2.fromOffset(100,16),UDim2.fromOffset(1,62),10)
   b.Activated:Connect(function() if Pointer.hudClick() then activate(key) end end)
  end
- close.Activated:Connect(function() if Pointer.hudClick() then Controller.CancelCloneCommand();hide() end end)
  player.CharacterRemoving:Connect(hide);player:GetAttributeChangedSignal("HeroId"):Connect(hide)
  local nextUpdate=0
  Run.Heartbeat:Connect(function()
   if not open then return end
-  if blocked() or player:GetAttribute("HeroId")~="OrangeNinja" then Controller.CancelCloneCommand();hide();return end
+  if player:GetAttribute("HeroId")~="OrangeNinja" then hide();return end
+  -- A modal can intercept input temporarily without discarding the selected book.
+  deck.Visible=not blocked()
+  if not deck.Visible then return end
   local now=workspace:GetServerTimeNow();if now<nextUpdate then return end;nextUpdate=now+.05
   local context=M.context();local entries=Menu.entries(open,context);local c=player.Character
   local selected=Controller.SelectedAbility();local selectedVisible=false
-  for _,b in buttons do b.Visible=false end
+  local shown:{[string]:boolean}={}
   for i,entry in entries do
+   shown[entry.key]=true
    local b=buttons[entry.key];b.Visible=true;b.Position=UDim2.fromOffset(8+((i-1)%4)*110,30+math.floor((i-1)/4)*82)
    if b:GetAttribute("AbilityId")~=entry.id then
     b:SetAttribute("AbilityId",entry.id);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,entry.id)
@@ -14393,15 +14465,25 @@ function M.new(panel:Frame,blocked:()->boolean)
    CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
    local active=c~=nil and ((entry.id=="SageMode" and c:GetAttribute("SagePhase")=="Active") or (entry.id=="KuramaForm" and context.kurama))
    local charge=entry.quick~=nil and context.held and (context.variant==entry.quick or (entry.quick=="Odama" and context.variant=="KcmRasenganBook"))
-   local costText=if Extras[entry.id] and Extras[entry.id].chakra>0 then Extras[entry.id].chakra.." чакры Курамы" elseif entry.id=="KCM" or entry.id=="KuramaConvert" then "200 чакры Курамы" elseif entry.id=="KuramaForm" then "2500 чакры Курамы" else cost.." чакры"
+   local costText=if Extras[entry.id] and Extras[entry.id].chakra>0 then Extras[entry.id].chakra.." чакры Курамы" elseif entry.id=="KCM" or entry.id=="KuramaConvert" then "200 чакры Курамы" elseif entry.id=="KuramaForm" then "2500 чакры Курамы" elseif cost==0 then "Без затрат" else cost.." маны"
    local status=b:FindFirstChild("Status") :: TextLabel
    status.Text=if active then "АКТИВЕН" elseif charge then (if c and c:GetAttribute("RasenganPhase")=="Preparing" then "ПОДГОТОВКА" else "ЗАРЯД В РУКЕ") elseif selected==entry.id and not entry.command then "ЛКМ — цель" elseif remaining>0 then "" elseif reason then "Закрыто" else costText
    status.TextColor3=if active or (not reason and remaining<=0) then Color3.fromRGB(120,224,158) else View.Gold
+   if reason and remaining<=0 and context.kcm and open==1 and not entry.quick and not context.held then status.Text="Сначала Q" end
+   if context.variant=="KcmRasenganBook" and (entry.id=="RasenKyugan" or entry.id=="RasenRampage") then status.Text="Только после Q" end
+   if tooltip.hovered(b) then
+    tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,reason or status.Text)
+   end
    if selected==entry.id then selectedVisible=true end
   end
+  for key,b in buttons do if not shown[key] then b.Visible=false end end
   if selected and not selectedVisible then Controller.CancelCloneCommand() end
   local height=116+82*math.max(0,math.ceil(#entries/4)-1);deck.Size=UDim2.fromOffset(450,height);deck.Position=UDim2.fromOffset(240,-height-8)
   title.Text=Menu.Names[open]
+  if open==1 and context.kcm and not context.held then title.Text="РАСЕНГАНЫ  ·  Q для подготовки техник Курамы"
+  elseif open==5 and context.kcm and context.kcmRank>=2 then
+   title.Text=if context.headReady then "H  ·  ВЫСТРЕЛ ПО ПРИЦЕЛУ" else "КУРАМА  ·  Прицелься и дважды нажми H за 0,5 с"
+  end
  end)
  return {close=hide,toggle=function(index:number)
   if open==index then Controller.CancelCloneCommand();hide()
@@ -14410,7 +14492,6 @@ function M.new(panel:Frame,blocked:()->boolean)
   end
  end,input=function(key:string):boolean
   if not open then return false end
-  if key=="Escape" then Controller.CancelCloneCommand();hide();return true end
   if table.find(Menu.Keys,key) then activate(key);return true end
   return false
  end}
@@ -30906,6 +30987,8 @@ function Policy.segmentDistance(ax: number, az: number, bx: number, bz: number, 
 	return math.sqrt((ax + t * dx - px)^2 + (az + t * dz - pz)^2)
 end
 function Policy.clearPeer(ax: number, az: number, bx: number, bz: number, px: number, pz: number, spacing: number): boolean
+	-- Reject distant peers without testing their distance to the whole segment.
+	if math.abs(ax-px) > spacing + math.abs(ax-bx) or math.abs(az-pz) > spacing + math.abs(az-bz) then return true end
 	local before = math.sqrt((ax-px)^2 + (az-pz)^2)
 	local after = math.sqrt((bx-px)^2 + (bz-pz)^2)
 	-- Spawn overlap can escape, but cannot deepen or pass through another unit.
@@ -31549,7 +31632,6 @@ return table.freeze({
 		ManaCost = 200, RangeWarcraft = 2000, Lifetime = 20, SpawnInterval = 0.01,
 		OutgoingMultiplier = 0.30, IncomingMultiplier = 20,
 		MassCount = 30, MassManaFraction = 0.30,
-		SleepDuration = 3, SleepCosmetics = 5, SleepRadiusWarcraft = 120,
 		PayloadLevelFactor = 4, PayloadStrengthFactor = 0.30,
 		PayloadDisplacementWarcraft = 600, PayloadDisplacementDuration = 0.5,
 	}),
@@ -31583,8 +31665,8 @@ local spells:{[string]:Technique}={
  MiniRasenshuriken={name="Мини-Расенсюрикен",mana=120,chakra=0,cd=60,range=2000,radius=300,target="Unit",key="1 → T",line="Rasengan"},
  RasenshurikenEnlarge={name="Увеличить Расенсюрикен",mana=200,chakra=0,cd=0,range=0,radius=0,target="Self",key="1 → F",line="Rasengan"},
  PlanetaryRasenganAim={name="Направить планетарный Расенган",mana=0,chakra=0,cd=10,range=600,radius=0,target="Unit",key="1 → F",line="Rasengan"},
- CloneShuriken={name="Расенсюрикен через клона",mana=1000,chakra=0,cd=0,range=2000,radius=550,target="Point",key="2 → G",line="ShadowClones"},
- KuramaCloneCombo={name="Совместный залп Курамы",mana=200,chakra=0,cd=0,range=2000,radius=687,target="Point",key="2 → G",line="ShadowClones"},
+ CloneShuriken={name="Расенсюрикен через клона",mana=1000,chakra=0,cd=0,range=2000,radius=550,target="Point",key="1 → G",line="ShadowClones"},
+ KuramaCloneCombo={name="Совместный залп Курамы",mana=200,chakra=0,cd=0,range=2000,radius=687,target="Point",key="1 → G",line="ShadowClones"},
  KuramaHead={name="Голова Курамы",mana=0,chakra=100,cd=52.5,range=0,radius=0,target="Self",key="5 → H",line="KCM"},
  KuramaHeadBomb={name="Биджудама головы Курамы",mana=0,chakra=200,cd=0,range=2500,radius=1000,target="Point",key="5 → H ещё раз",line="KCM"},
  ChakraCloak={name="Передать покров чакры",mana=0,chakra=0,cd=1,range=500,radius=200,target="Point",key="5 → F",line="KCM"},
@@ -32319,7 +32401,6 @@ local allowed:{[string]:boolean}={Rasengan=true,Odama=true,Rasenshuriken=true,Ra
  ShadowClones=true,Gamakichi=true,
  SageMode=true,MeditationCast=true,MeditationRecall=true,KCM=true,KcmCancel=true,KcmDash=true,KuramaConvert=true,KuramaForm=true,KuramaBomb=true}
 for id in require("./NarutoExtraCatalog") do allowed[id]=true end
-allowed.ShadowSleep=true
 function M.allowed(id:string):boolean return allowed[id]==true end
 function M.entries(group:number,c:Context):{Entry}
  local out:{Entry}={}
@@ -32328,39 +32409,35 @@ function M.entries(group:number,c:Context):{Entry}
   table.insert(out,{key=key,id=id,name=name,quick=quick,command=command})
  end
  if group==1 then
-  if c.kurama then return out end
-  local shuriken=c.held and (c.variant=="Rasenshuriken" or c.variant=="RasenRenShuriken")
-  if shuriken then
-   if c.variant=="Rasenshuriken" and not c.enlarged then add("F","RasenshurikenEnlarge",if c.sage then "Чо Одама сюрикен" else "Одама сюрикен") end
+  if c.kurama then
+   add("G","KuramaCloneCombo","Совместный залп")
    return out
   end
+  local shuriken=c.held and (c.variant=="Rasenshuriken" or c.variant=="RasenRenShuriken")
   if c.rasengan>=1 then add("Q","Rasengan","Расенган","Rasengan") end
-  if c.rasengan>=2 then add("E","Odama",if c.kcm then "Ветка KCM" else "Одама","Odama") end
+  if c.rasengan>=2 then add("E","Odama",if c.kcm then "Усилить заряд" else "Одама","Odama") end
   if c.rasengan>=3 then add("R","Rasenshuriken","Расенсюрикен","Rasenshuriken") end
+  -- Keep the basic keys on screen while the held technique changes.
+  if shuriken then
+   if c.variant=="Rasenshuriken" and not c.enlarged then add("F","RasenshurikenEnlarge",if c.sage then "Чо Одама сюрикен" else "Одама сюрикен") end
+   if c.sage and c.clones>0 then add("G","CloneShuriken","Клон с сюрикеном") end
+   return out
+  end
   if c.sage then
    if c.held and c.variant=="Rasengan" and not c.kcm then add("F","SageRasenganStrike","Расен Ренган") end
-   if c.held and c.variant=="Odama" and c.level>=16 then add("T","ChoOdama","Чо Одама") end
+   if c.held and c.variant=="Odama" and not c.kcm and c.level>=16 then add("T","ChoOdama","Чо Одама") end
    if c.rasengan>=3 then add("G","RasenRenShuriken","Парный сюрикен","RasenRenShuriken") end
   end
-  if c.kcm and c.held and (c.variant=="Rasengan" or c.variant=="KcmRasenganBook") then
+  if c.kcm then
+   add("T","MiniRasenshuriken","Мини-сюрикен")
    add("H","PlanetaryRasengan","Планетарный")
    add("J","RasenRangan","Мини-Биджудама")
-   if c.variant=="Rasengan" then
-    add("Y","RasenKyugan","Кьюган")
-    add("U","RasenRampage","Ранган")
-   end
-  end
-  if c.kcm and c.held then
-   if c.variant=="PlanetaryRasengan" then add("F","PlanetaryRasenganAim","Направить удар") end
-   if c.variant=="Rasengan" or c.variant=="KcmRasenganBook" or c.variant=="PlanetaryRasengan" then add("T","MiniRasenshuriken","Мини-сюрикен") end
+   add("Y","RasenKyugan","Кьюган")
+   add("U","RasenRampage","Ранган")
+   if c.held and c.variant=="PlanetaryRasengan" then add("F","PlanetaryRasenganAim","Направить удар") end
   end
  elseif group==2 then
   if c.clones>0 then add("Q","ShadowClones","Призвать") end
-  if c.clones>=2 and not c.kurama then add("T","ShadowSleep","Ойроке") end
-  if c.clones>0 then
-   if c.kurama then add("G","KuramaCloneCombo","Совместный залп")
-   elseif c.sage and c.held and (c.variant=="Rasenshuriken" or c.variant=="RasenRenShuriken") then add("G","CloneShuriken","Клон с сюрикеном") end
-  end
  elseif group==3 then
   if c.gama>0 then add("Q","Gamakichi","Призвать") end
  elseif group==4 then
@@ -32655,7 +32732,7 @@ function Policy.castReason(id: string, rank: number, variant: string): string?
   if variant=="Rasenshuriken" then return if rank==3 then nil else "Rank" end
   return "VariantNotImplemented"
  end
- if variant=="EnemySleep" then return if rank>=2 then nil else "Target" end
+ if variant=="EnemySleep" then return "Target" end
  if variant=="OrdinaryPoint" then return if rank==1 then nil else "AdvancedPointPolicyUnknown" end
  if variant~="OrdinarySelf" then return "VariantNotImplemented" end
  return nil
@@ -32772,11 +32849,10 @@ function Module.configure(config: Configuration)
 		if not Module.finite(rank) or rank % 1 ~= 0 or rank < 1 or rank > #config.Clones.Counts then return nil, "Rank" end
 		if not Module.finite(manaAtEffect) or not Module.finite(maxMana) or maxMana <= 0
 			or manaAtEffect < 0 or manaAtEffect > maxMana then return nil, "Resources" end
-		if targetKind ~= "Self" and targetKind ~= "Point" and targetKind ~= "Enemy" then return nil, "Target" end
-		if targetKind == "Enemy" and rank < 2 then return nil, "Target" end
+		if targetKind ~= "Self" and targetKind ~= "Point" then return nil, "Target" end
 		local plan: ClonePlan = {
-			kind = if targetKind == "Enemy" then "Sleep" else "Burst",
-			count = if targetKind == "Enemy" then 0 else config.Clones.Counts[rank],
+			kind = "Burst",
+			count = config.Clones.Counts[rank],
 			cooldown = config.Clones.Cooldowns[rank], nativeManaCost = config.Clones.ManaCost, extraManaDrain = 0,
 		}
 		if rank == 4 and targetKind == "Self" and manaAtEffect / maxMana >= config.Clones.MassManaFraction then
@@ -34483,7 +34559,7 @@ local techniques: {[string]: {[string]: number}} = {
         ObitoBarrier=14, ObitoGuardSelf=14, ReceiverStance=21, ObitoChains=23, RinneStatue=26,
     },
     OrangeNinja = {
-        ShadowClones=1, Gamakichi=3, ShadowSleep=4, Rasengan=6, Odama=8,
+        ShadowClones=1, Gamakichi=3, Rasengan=6, Odama=8,
         Rasenshuriken=11, RasenshurikenEnlarge=11, SageMode=13, MeditationCast=13,
         MeditationRecall=13, RasenshurikenThrow=13, SageRasenganStrike=13,
         SageRasenshuriken=13, RasenRenShuriken=13, CloneShuriken=13, ChoOdama=16,
@@ -40889,7 +40965,6 @@ local abilities: { [string]: Ability } = {
  MeditationRecall={Name="Вернуть чакру",Key="J",KeyLabel="4 → R",Cooldown=5,Windup=0,Duration=0},
  Odama={Name="Одама Расенган",Key="Z",KeyLabel="1 → E",Cooldown=40,Windup=2,Duration=15},
  Rasenshuriken={Name="Расенсюрикен",Key="X",KeyLabel="1 → R",Cooldown=60,Windup=1.3,Duration=15},
- ShadowSleep={Name="Ойроке — сон противника",Key="Unknown",KeyLabel="2 → T",Cooldown=0,Windup=0,Duration=3},
  KuramaBomb={Name="Бомба хвостатого",Key="Q",KeyLabel="5 → Q",Cooldown=100,Windup=2.02,Duration=0},
  KuramaForm={Name="Курама",Key="Six",KeyLabel="5 → R",Cooldown=160,Windup=0,Duration=30},
  KcmDash={Name="Рывок KCM",Key="E",KeyLabel="5 → E",Cooldown=40,Windup=0,Duration=0},
@@ -40936,7 +41011,7 @@ for id,d in require("../Abilities/NarutoExtraCatalog") do
 end
 return table.freeze({
 	Abilities = abilities, Order = { "Rasengan", "ShadowClones", "Gamakichi", "SageMode", "KCM", "KuramaForm" },
-	PrototypeEnabled = table.freeze({ MiniRasenshuriken=true,RasenshurikenEnlarge=true,PlanetaryRasenganAim=true,CloneShuriken=true,KuramaCloneCombo=true,KuramaHead=true,KuramaHeadBomb=true,ChakraCloak=true,ChakraCloakCancel=true,KuramaThreeHead=true, SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true, PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true, MeditationCast=true, RasenshurikenThrow=true, RikudoHY=false, RikudoHZ=false, KuramaBomb=true,KuramaForm=true, KCM=true, KcmDash=true, KcmCancel=true, KuramaConvert=true, Odama=true, Rasenshuriken=true, ShadowSleep=true, Rasengan = true, ShadowClones = true, Gamakichi = true, CloneCommand = true, GamakichiOil=true, GamakichiChop=true, SageMode=true, MeditationToggle=true, MeditationRecall=true }),
+	PrototypeEnabled = table.freeze({ MiniRasenshuriken=true,RasenshurikenEnlarge=true,PlanetaryRasenganAim=true,CloneShuriken=true,KuramaCloneCombo=true,KuramaHead=true,KuramaHeadBomb=true,ChakraCloak=true,ChakraCloakCancel=true,KuramaThreeHead=true, SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true, PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true, MeditationCast=true, RasenshurikenThrow=true, RikudoHY=false, RikudoHZ=false, KuramaBomb=true,KuramaForm=true, KCM=true, KcmDash=true, KcmCancel=true, KuramaConvert=true, Odama=true, Rasenshuriken=true, Rasengan = true, ShadowClones = true, Gamakichi = true, CloneCommand = true, GamakichiOil=true, GamakichiChop=true, SageMode=true, MeditationToggle=true, MeditationRecall=true }),
 	InputAliases = table.freeze({ Q="Rasengan", Z="Odama", X="Rasenshuriken" }),
 	MaxRequestId = 2147483647, Burst = 4, RequestsPerSecond = 3, ReplyInterval = 0.25,
 	Clones = { Count = 2, GlobalLimit = 24, Lifetime = 5, Radius = 18, Range = 4, Damage = 3,
@@ -41356,7 +41431,6 @@ local heroes: { [string]: Hero } = {
 }
 local sasuke = {}
 for id in require("../Abilities/NarutoExtraCatalog") do table.insert(heroes.OrangeNinja.Abilities,id) end
-table.insert(heroes.OrangeNinja.Abilities,"ShadowSleep")
 for id in require("../Abilities/SasukeDefinitions").Spells do table.insert(sasuke,id) end
 heroes.Sasuke = {HUDName="SASUKE",Name="Саске Учиха",Profile="Sasuke",Abilities=sasuke}
 local nagato = {}
@@ -49643,7 +49717,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
  local obito=if typeof(abilityId)=="string" and player:GetAttribute("HeroId")=="Obito" then ObitoDefs.Spells[abilityId] else nil
  local kakashi=if typeof(abilityId)=="string" then KakashiDefs.Spells[abilityId] else nil
 	local extra=if typeof(abilityId)=="string" then Extras[abilityId] else nil
-	if (arity~=3 and arity~=4) or (arity==4 and not (itachi and itachi.target~="Self") and not (zabuza and zabuza.target~="Self") and not (neji and neji.target~="Self") and not (guy and guy.target~="Self") and not (madara and madara.target~="Self") and not (obito and obito.target~="Self") and not (kakashi and kakashi.target~="Self") and not (typeof(abilityId)=="string" and NagatoDefs.Spells[abilityId] and NagatoDefs.Spells[abilityId].target~="Self") and not (extra and extra.target~="Self") and abilityId~="KuramaBomb" and abilityId~="ChoOdama" and abilityId~="SageRasenganStrike" and abilityId~="RasenRangan" and abilityId~="RasenshurikenThrow" and abilityId~="RikudoHY" and abilityId~="RikudoHZ" and abilityId~="KcmDash" and abilityId~="ShadowSleep" and abilityId~="CloneCommand" and abilityId~="ShadowClones" and abilityId~="GamakichiOil" and abilityId~="GamakichiChop" and not (typeof(abilityId)=="string" and SasukeDefs.Spells[abilityId] and SasukeDefs.Spells[abilityId].target~="Self"))
+	if (arity~=3 and arity~=4) or (arity==4 and not (itachi and itachi.target~="Self") and not (zabuza and zabuza.target~="Self") and not (neji and neji.target~="Self") and not (guy and guy.target~="Self") and not (madara and madara.target~="Self") and not (obito and obito.target~="Self") and not (kakashi and kakashi.target~="Self") and not (typeof(abilityId)=="string" and NagatoDefs.Spells[abilityId] and NagatoDefs.Spells[abilityId].target~="Self") and not (extra and extra.target~="Self") and abilityId~="KuramaBomb" and abilityId~="ChoOdama" and abilityId~="SageRasenganStrike" and abilityId~="RasenRangan" and abilityId~="RasenshurikenThrow" and abilityId~="RikudoHY" and abilityId~="RikudoHZ" and abilityId~="KcmDash" and abilityId~="CloneCommand" and abilityId~="ShadowClones" and abilityId~="GamakichiOil" and abilityId~="GamakichiChop" and not (typeof(abilityId)=="string" and SasukeDefs.Spells[abilityId] and SasukeDefs.Spells[abilityId].target~="Self"))
 		or typeof(character)~="Instance"
 		or typeof(abilityId)~="string" or #abilityId>32 or not Config.Abilities[abilityId] then return result(false,"Malformed") end
 	local instance=character :: Instance
@@ -50452,10 +50526,20 @@ local function bodySize(agent: Agent): Vector3
 	local height = math.min(math.max(4, agent.root.Size.Y), 2 * agent.groundOffset - .04)
 	return Vector3.new(math.max(2.2, agent.root.Size.X), height, math.max(2.2, agent.root.Size.Z))
 end
+-- Each immutable ray filter has a matching overlap filter. Weak keys let
+-- both go away together when an agent is registered or removed.
+local overlaps: {[RaycastParams]: OverlapParams} = setmetatable({}, {__mode="k"}) :: any
 local function bodyClear(agent: Agent, point: Vector3, ray: RaycastParams): boolean
-	local overlap = OverlapParams.new(); overlap.FilterType = Enum.RaycastFilterType.Exclude
-	overlap.FilterDescendantsInstances = ray.FilterDescendantsInstances; overlap.RespectCanCollide = true
-	overlap.CollisionGroup = ray.CollisionGroup
+	local overlap = overlaps[ray]
+	if not overlap then
+		overlap = OverlapParams.new()
+		overlap.FilterType = Enum.RaycastFilterType.Exclude
+		overlap.FilterDescendantsInstances = ray.FilterDescendantsInstances
+		overlap.RespectCanCollide = true
+		overlap.CollisionGroup = ray.CollisionGroup
+		overlap.MaxParts = 1
+		overlaps[ray] = overlap
+	end
 	return #workspace:GetPartBoundsInBox(CFrame.new(point), bodySize(agent), overlap) == 0
 end
 local function floorPoint(agent:Agent,position:Vector3,ray:RaycastParams):Vector3?
@@ -50521,7 +50605,9 @@ local function chooseGoal(agent: Agent, target: Model, destination: BasePart, ra
 		if workspace:Raycast(point, center - point, ray) then return nil end
 		return point
 	end
-	if now < agent.nextSlot and agent.goal then
+	if now < agent.nextSlot then
+		-- A blocked ring used to repeat up to 80 probes on every frame.
+		if not agent.goal then return nil end
 		-- Translate the existing slot with a moving target between selection ticks.
 		if agent.slot then
 			local x, z = Policy.slot(agent.slot, radius, Policy.RingSpacing)
@@ -50777,8 +50863,8 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 		local rotated = Vector3.new(forward.X * math.cos(angle) - forward.Z * math.sin(angle), 0,
 			forward.X * math.sin(angle) + forward.Z * math.cos(angle))
 		local point = ground(agent, position + rotated * length, ray)
-		if point and math.abs(point.Y - position.Y) <= math.max(stepHeight,length + 0.25) and stepClear(agent, position, point, ray)
-			and bodyClear(agent, point, ray) and peerClear(agent, point, destination) then
+		if point and math.abs(point.Y - position.Y) <= math.max(stepHeight,length + 0.25)
+			and peerClear(agent, point, destination) and stepClear(agent, position, point, ray) and bodyClear(agent, point, ray) then
 			if drive then drive.Position = point else model:PivotTo(model:GetPivot() + (point - position)) end
 			return true
 		end
@@ -59087,7 +59173,7 @@ local function values(player: Player): Resource.Values
 end
 function Service.GetStats(player: Player): (number, number) return Stats.Get(player).Level, values(player).strength end
 function Service.Get(player: Player): Session? return sessions[player] end
-function Service.IsAbility(id: string): boolean return Extra.IsAbility(id) or Combo.IsAbility(id) or Cloak.IsAbility(id) or ThreeHead.IsAbility(id) or id=="KuramaBomb" or SageRasenganRules.isBranch(id) or KcmRasenganRules.isBranch(id) or id=="MeditationCast" or id=="RasenshurikenThrow" or Ranged.IsAbility(id) or Kcm.IsAbility(id) or id == "MeditationToggle" or id == "MeditationRecall" or id == "ShadowSleep" or id == "Odama" or id == "Rasenshuriken" or id == "SageMode" or id == "GamakichiOil" or id == "GamakichiChop" or id == "Gamakichi" or id == "Rasengan" or id == "ShadowClones" or id == "CloneCommand" end
+function Service.IsAbility(id: string): boolean return Extra.IsAbility(id) or Combo.IsAbility(id) or Cloak.IsAbility(id) or ThreeHead.IsAbility(id) or id=="KuramaBomb" or SageRasenganRules.isBranch(id) or KcmRasenganRules.isBranch(id) or id=="MeditationCast" or id=="RasenshurikenThrow" or Ranged.IsAbility(id) or Kcm.IsAbility(id) or id == "MeditationToggle" or id == "MeditationRecall" or id == "Odama" or id == "Rasenshuriken" or id == "SageMode" or id == "GamakichiOil" or id == "GamakichiChop" or id == "Gamakichi" or id == "Rasengan" or id == "ShadowClones" or id == "CloneCommand" end
 function Service.Ready(player: Player): { [string]: number }
 	local session = sessions[player]; local toad=Gama.Get(player); local ranged=Ranged.Ready(player)
 	local ready:{[string]:number}=if session then { KuramaBomb=Bomb.Ready(player), SageRasenganStrike=session.variants.cooldowns.SageRasenganStrike or 0, ChoOdama=session.variants.cooldowns.ChoOdama or 0, SageRasenshuriken=session.variants.cooldowns.SageRasenshuriken or 0, RasenRenShuriken=session.variants.cooldowns.RasenRenShuriken or 0, RasenshurikenThrow=session.variants.cooldowns.RasenshurikenThrow or 0, PlanetaryRasengan=session.variants.cooldowns.PlanetaryRasengan or 0, RasenRangan=session.variants.cooldowns.RasenRangan or 0, RasenKyugan=session.variants.cooldowns.RasenKyugan or 0, RasenRampage=session.variants.cooldowns.RasenKyugan or 0, RikudoHY=ranged.RikudoHY or 0, RikudoHZ=ranged.RikudoHZ or 0, KuramaForm=if player.Character then (player.Character:GetAttribute("Ready_KuramaForm") or 0) :: number else 0, KCM=if player.Character then (player.Character:GetAttribute("Ready_KCM") or 0) :: number else 0, KcmDash=if player.Character then (player.Character:GetAttribute("Ready_KcmDash") or 0) :: number else 0, MeditationRecall=session.meditationRecallAt, Odama=session.variants.cooldowns.Odama or 0, Rasenshuriken=session.variants.cooldowns.Rasenshuriken or 0, SageMode=session.sage.cooldownAt, Rasengan = session.q.cooldownAt, ShadowClones = session.clones.cooldownAt, Gamakichi=session.gama.cooldownAt, GamakichiOil=if toad then toad.spells.oilReady else 0, GamakichiChop=if toad then toad.spells.chopReady else 0 } else {}
@@ -59369,20 +59455,6 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
 		assert(Resource.spend(session.pool, debit), "Q debit must commit without yielding")
 		session.preparationStunned = false
 		publish(player, session, now); return true, "Accepted"
- elseif id=="ShadowSleep" then
-  local profile=Progression.Get(player);local rank=if profile then profile.Learned.ShadowClones or 0 else 0
-  local plan,reason=RankPolicy.ordinaryClonePlan(rank,"EnemySleep");if not plan then return false,reason end
-  if typeof(targetValue)~="Instance" then return false,"Target" end
-  local targetInstance=targetValue :: Instance;if not targetInstance:IsA("Model") then return false,"Target" end
-  local victim=targetInstance;local victimRoot=victim:FindFirstChild("HumanoidRootPart")
-  if not victimRoot or not victimRoot:IsA("BasePart") or (victimRoot.Position-fighter.root.Position).Magnitude>Units.toStuds(2000) then return false,"Range" end
-  if requestId<=session.clones.lastRequest then return false,"Replay" end
-  if session.clones.burst then return false,"Busy" end
-  if now<session.clones.cooldownAt then return false,"Cooldown" end
-  if session.pool.mana<200 then return false,"Mana" end
-  if not Sleep.Apply(model,victim,now) then return false,"Target" end
-  session.clones.lastRequest=requestId;session.clones.cooldownAt=now+forestCooldown(model,now,plan.cooldown)
-  Resource.spend(session.pool,200);publish(player,session,now);return true,"Accepted"
 	elseif id == "ShadowClones" then
         local profile=Progression.Get(player)
         local rank=if profile then profile.Learned.ShadowClones or 0 else 0
@@ -59523,7 +59595,7 @@ function Service.Update(now: number)
 		if now >= session.nextPublish then publish(player, session, now) end
 	end
  for _,service in extraServices do service.Update(now) end
-	Bomb.Update(now); Ranged.Update(now); Sleep.Update(now); Shuriken.Update(now); Thrown.Update(now); KcmRasengan.Update(now); SageRasengan.Update(now); Displacement.Update(now)
+	Bomb.Update(now); Ranged.Update(now); Shuriken.Update(now); Thrown.Update(now); KcmRasengan.Update(now); SageRasengan.Update(now); Displacement.Update(now)
 end
 function Service.Start()
 	if started then return end; started = true
@@ -60990,7 +61062,6 @@ local Damage=require(script.Parent.DamageService)
 local Teams=require(script.Parent.TeamService)
 local Sleep=require(game.ReplicatedStorage.Shared.Abilities.SleepState)
 local Service={}
-local cosmetics: {[Model]: number}={}
 function Service.CanWakeAlly(attacker: Model,target: Model): boolean
  if attacker==target or not Damage.CanAct(attacker) or not Damage.CanAct(target)
   or Teams.IsNeutral(attacker) or Teams.IsNeutral(target) or target:FindFirstChildOfClass("ForceField") then return false end
@@ -61007,35 +61078,7 @@ function Service.TryWakeAlly(attacker: Model,target: Model): boolean
  -- Wake is not damage: no rewards, offensive procs, or friendly-fire exception.
  Fighters.WakeSleep(fighter); return true
 end
-function Service.Apply(caster: Model,target: Model,now: number): boolean
- if not Damage.CanDamage(caster,target) or target:FindFirstChildOfClass("ForceField") then return false end
- local kind=target:GetAttribute("EntityKind")
- if kind~="Hero" and kind~="Minion" and kind~="Summon" then return false end
- local fighter=Fighters.GetOrCreate(target); if not fighter then return false end
- Fighters.Sleep(fighter,now)
- -- Five noncombat silhouettes: no humanoids, scripts, tags, collision or targeting.
- local folder=Instance.new("Model"); folder.Name="SleepCosmetics"
- local previous=caster.Archivable; caster.Archivable=true
- for i=1,5 do
-  local copy=caster:Clone()
-  for _,tag in game:GetService("CollectionService"):GetTags(copy) do game:GetService("CollectionService"):RemoveTag(copy,tag) end
-  for name in copy:GetAttributes() do copy:SetAttribute(name,nil) end
-  for _,item in copy:GetDescendants() do
-   if item:IsA("LuaSourceContainer") or item:IsA("Humanoid") or item:IsA("Tool") then item:Destroy()
-   elseif item:IsA("BasePart") then item.Anchored=true; item.CanCollide=false; item.CanTouch=false; item.CanQuery=false; item.Transparency=math.max(.5,item.Transparency) end
-  end
-  local angle=2*math.pi*i/5
-  local point=fighter.root.Position+Vector3.new(math.cos(angle),0,math.sin(angle))*7.5
-  copy:PivotTo(CFrame.lookAt(point,fighter.root.Position)); copy.Parent=folder
- end
- caster.Archivable=previous; folder.Parent=workspace; cosmetics[folder]=now+3
- return true
-end
-function Service.Update(now: number)
- for model,deadline in cosmetics do if now>=deadline then cosmetics[model]=nil; model:Destroy() end end
-end
 function Service.Reset()
- for model in cosmetics do model:Destroy() end; table.clear(cosmetics)
  for _,fighter in Fighters.GetAll() do Fighters.WakeSleep(fighter) end
 end
 Damage.Applied.Event:Connect(function(_attacker: Model,target: Model)
@@ -61087,7 +61130,7 @@ local Formation = require(Shared.Abilities.CloneNavigationPolicy)
 local Forms = require(Shared.Abilities.CloneFormRules)
 export type Record = { model: Model, root: BasePart, humanoid: Humanoid, owner: Player, state: Domain.State,
 	clone: Domain.Clone, nextHit: number, attackDamage: number,attackDice:number,attackSides:number,
-	autoTarget: Model?, nextScan: number, returning: boolean,
+	autoTarget: Model?, nextScan: number, returning: boolean, lastStep: number?, nextStep: number,
 	assignedTarget: Model?, lastStrike: number, speed:number, interval:number, reach:number, form:string }
 local Service = { Spawned = Instance.new("BindableEvent"), Visual = Instance.new("BindableEvent") }
 local records: { [Model]: Record } = {}
@@ -61157,8 +61200,14 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
  model:SetAttribute("SageExpiresAt",clone.expiresAt)
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid.EvaluateStateMachine = false
+	-- These anchored, non-colliding copies use kinematic joints and fixed body
+	-- sizes. Keep both R15 joint types, their attachments and all clothing.
+	humanoid.AutomaticScalingEnabled = false
 	for _, item in model:GetDescendants() do
 		if item:IsA("LuaSourceContainer") or item:IsA("Tool") or item:IsA("ForceField") then item:Destroy()
+		elseif item:IsA("NoCollisionConstraint") or item:IsA("BallSocketConstraint")
+			or item:IsA("WrapTarget") or (item:IsA("Vector3Value") and (item.Name=="OriginalSize" or item.Name=="OriginalPosition")) then
+			item:Destroy()
 		elseif item:IsA("BasePart") then item.CanCollide = false; item.CanTouch = false; item.Massless = true end
 	end
 	model:SetAttribute("OilUntil",nil); model:SetAttribute("OilMoveMultiplier",nil); model:SetAttribute("OilMissAt",nil); game:GetService("CollectionService"):RemoveTag(model,"GamakichiOilStatus")
@@ -61211,12 +61260,15 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
  model:SetAttribute("CloneAttackInterval",interval);model:SetAttribute("CloneMoveSpeed",speed)
 	records[model] = { model = model, root = root, humanoid = humanoid, owner = player, state = state, clone = clone,
 		assignedTarget = nil, lastStrike = 0,
-		autoTarget = nil, nextScan = 0, returning = false,
+		autoTarget = nil, nextScan = 0, returning = false, lastStep = nil, nextStep = 0,
 		nextHit = 0, attackDamage = attack,attackDice=attackProfile.DamageDice,attackSides=attackProfile.DamageSides,speed=speed,interval=interval,reach=Units.toStuds(form.range),form=form.form }
 	Navigation.Register(model, root, humanoid)
 	Fighters.GetOrCreate(model); Service.Spawned:Fire(model)
 	return model
 end
+-- Spread mass casts over two 60 Hz frames. Integrate actual elapsed time
+-- for each clone, including on slower servers. Expiry still runs every frame.
+local stepPeriod = 1/30
 function Service.Update(now: number, delta: number, sourceStats: (Player) -> (number, number))
 	coordinate(now)
 	local counts: {[Model]: number} = {}
@@ -61225,17 +61277,24 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		if target and record.humanoid.Health > 0 then counts[target] = (counts[target] or 0) + 1 end
 	end
 	for model, record in records do
-		local previous = record.assignedTarget
-		if previous and record.humanoid.Health > 0 then counts[previous] -= 1 end
-		record.assignedTarget = nil
 		local clone, owner = record.clone, record.owner
 		if not model.Parent or record.humanoid.Health <= 0 or owner.Parent ~= Players or now >= clone.expiresAt
 			or record.root.Position.Y < workspace.FallenPartsDestroyHeight
 			or record.state.clones[clone.id] ~= clone then Service.Remove(model); continue end
-		model:SetAttribute("RasenganHeld", clone.hasPayload); model:SetAttribute("RasenganVisible", clone.hasPayload)
+		if now < record.nextStep then continue end
+		local elapsed = if record.lastStep then now - record.lastStep else delta
+		record.lastStep = now
+		local phase = (clone.id % 2) * stepPeriod / 2
+		record.nextStep = (math.floor((now - phase)/stepPeriod) + 1) * stepPeriod + phase
+		local previous = record.assignedTarget
+		if previous then counts[previous] -= 1 end
+		record.assignedTarget = nil
+		if model:GetAttribute("RasenganHeld") ~= clone.hasPayload then
+			model:SetAttribute("RasenganHeld", clone.hasPayload); model:SetAttribute("RasenganVisible", clone.hasPayload)
+		end
 		local character = owner.Character
 		-- Gravity runs before orders/control locks, so Hold and owner death cannot freeze a falling clone.
-		if not Navigation.Settle(model, character or model, delta) then
+		if not Navigation.Settle(model, character or model, elapsed) then
 			model:SetAttribute("SummonBehavior", "Landing"); Navigation.Stop(model); continue
 		end
 		local fighter = Fighters.Get(model)
@@ -61267,8 +61326,8 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
         -- KCM's native range is zero (collision-edge melee). The Roblox path
         -- solver reserves a 2.5-stud contact slot, so allow that slot to strike.
 		local stop = if target then math.max(2.75,record.reach + (record.root.Size.X + destination.Size.X) / 2) else (if record.form=="Kurama" then 18 else record.root.Size.X * 3)
-		if flat.Magnitude > 0.001 then record.root.CFrame = CFrame.lookAt(record.root.Position, record.root.Position + flat) end
-		if target and Navigation.CanStrike(model, target) and Damage.CanDamage(model, target) and distance.Magnitude <= stop + 0.01 and now >= record.nextHit and Targets.Visible(model, target, record.root.Position, destination.Position) then
+		if flat.Magnitude > 0.001 and record.root.CFrame.LookVector:Dot(flat.Unit) < .99999 then record.root.CFrame = CFrame.lookAt(record.root.Position, record.root.Position + flat) end
+		if target and now >= record.nextHit and distance.Magnitude <= stop + 0.01 and Navigation.CanStrike(model, target) and Targets.Visible(model, target, record.root.Position, destination.Position) then
 			record.nextHit = now + record.interval/KunaiSlow.multiplier(model,now)/(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1)
 			record.lastStrike = now
 			model:SetAttribute("SummonSwingAt", now); model:SetAttribute("SummonSwingStep", 1)
@@ -61295,7 +61354,7 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 				Damage.ApplyAttack(model, humanoid, record.attackDamage+roll)
 			end
 		end
-		local moving = Navigation.Step(model, character, target or character, destination, stop, now, delta,
+		local moving = Navigation.Step(model, character, target or character, destination, stop, now, elapsed,
 			record.speed * Oil.Movement(model, now)*(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1))
 		model:SetAttribute("SummonMoving", moving)
 	end

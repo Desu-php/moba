@@ -32,7 +32,6 @@ return table.freeze({
 		ManaCost = 200, RangeWarcraft = 2000, Lifetime = 20, SpawnInterval = 0.01,
 		OutgoingMultiplier = 0.30, IncomingMultiplier = 20,
 		MassCount = 30, MassManaFraction = 0.30,
-		SleepDuration = 3, SleepCosmetics = 5, SleepRadiusWarcraft = 120,
 		PayloadLevelFactor = 4, PayloadStrengthFactor = 0.30,
 		PayloadDisplacementWarcraft = 600, PayloadDisplacementDuration = 0.5,
 	}),

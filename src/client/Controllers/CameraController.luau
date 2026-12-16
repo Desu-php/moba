@@ -31,10 +31,19 @@ local function showCharacter()
 	table.clear(hiddenParts)
 end
 
-function Controller.IsCaptured(): boolean
+local function controlsActive(allowCursor:boolean): boolean
 	return started and enabled and active and Input.KeyboardEnabled and Rules.captured(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
 		player:GetAttribute("ObitoKamuiMapOpen") == true or player:GetAttribute("ShopOpen") == true or player:GetAttribute("HeroSelectionOpen")==true, player:GetAttribute("StatsOpen") == true,
-		player:GetAttribute("CombatCursorFree") == true or player:GetAttribute("DeveloperConsoleOpen") == true)
+		(not allowCursor and player:GetAttribute("CombatCursorFree") == true) or player:GetAttribute("DeveloperConsoleOpen") == true)
+end
+
+function Controller.IsCaptured(): boolean
+ return controlsActive(false)
+end
+
+function Controller.CanMove(): boolean
+ -- Alt frees the cursor for spell buttons without dropping held movement.
+ return controlsActive(player:GetAttribute("HeroId")=="OrangeNinja" and player:GetAttribute("AbilityFamily")~=nil)
 end
 
 function Controller.GetAimRay(): Ray?

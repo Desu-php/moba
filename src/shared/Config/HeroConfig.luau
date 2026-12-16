@@ -6,7 +6,6 @@ local heroes: { [string]: Hero } = {
 }
 local sasuke = {}
 for id in require("../Abilities/NarutoExtraCatalog") do table.insert(heroes.OrangeNinja.Abilities,id) end
-table.insert(heroes.OrangeNinja.Abilities,"ShadowSleep")
 for id in require("../Abilities/SasukeDefinitions").Spells do table.insert(sasuke,id) end
 heroes.Sasuke = {HUDName="SASUKE",Name="Саске Учиха",Profile="Sasuke",Abilities=sasuke}
 local nagato = {}

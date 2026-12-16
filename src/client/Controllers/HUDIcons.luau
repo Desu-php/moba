@@ -215,10 +215,6 @@ function Icons.draw(parent: GuiObject, id: string): Frame
         canvas.BackgroundColor3=Color3.fromRGB(173,122,31)
         shape("Dash",.55,.45,.16,.65,false,30);shape("DashTip",.55,.68,.20,.37,false,-34)
         for i=1,3 do shape("Speed",.22,.22+i*.18,.32,.04,false,-12) end
-    elseif id=="ShadowSleep" then
-        canvas.BackgroundColor3=Color3.fromRGB(105,72,145)
-        for _,x in {.28,.72} do shape("ClosedEye",x,.58,.29,.06,false) end
-        shape("Sleep",.55,.22,.28,.05,false);shape("Sleep",.55,.31,.28,.05,false,-38);shape("Sleep",.55,.40,.28,.05,false)
     elseif id=="MeditationToggle" or id=="MeditationRecall" then
         canvas.BackgroundColor3=Color3.fromRGB(65,132,117)
         shape("Head",.5,.25,.22,.25,true);shape("Body",.5,.55,.28,.36,true)

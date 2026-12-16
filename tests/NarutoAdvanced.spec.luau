@@ -62,13 +62,11 @@ for rank=1,4 do
   check(kurama.cooldown==50-4*(rank-1),"full Kurama retains ranked native cooldown")
  end
 end
-local kuramaSleep=Plan.create(4,"Enemy",1000,1000,true); assert(kuramaSleep)
-check(kuramaSleep.kind=="Sleep" and kuramaSleep.count==0,"Kurama enemy-target Sleep still precedes clone burst branch")
+check(Plan.create(4,"Enemy",1000,1000,true)==nil,"no enemy sleep in Kurama")
 check(Plan.create(4,"Self",199,1000,true)==nil,"full Kurama does not bypass base mana cost")
 check(Plan.create(0,"Self",1000,1000,true)==nil,"full Kurama does not bypass learned-rank validation")
 for rank=2,4 do
- local enemy=Plan.create(rank,"Enemy",1000,1000); assert(enemy)
- check(enemy.kind=="Sleep" and enemy.count==0 and enemy.extraManaDrain==0,"sleep no battle clones")
+ check(Plan.create(rank,"Enemy",1000,1000)==nil,"enemy sleep removed")
 end
 check(Plan.create(1,"Enemy",1000,1000)==nil,"rank1 no sleep")
 check(Plan.create(4,"Self",199,1000)==nil,"base mana required")

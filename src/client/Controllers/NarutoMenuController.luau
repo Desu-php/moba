@@ -8,6 +8,8 @@ local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
+local Tooltip=require(script.Parent.AbilityTooltip)
+local Descriptions:{[string]:string}=require(script.Parent.AbilityDescriptions)
 local M={}
 function M.context():Menu.Context
  local p=Players.LocalPlayer;local c=p.Character;local state=p:FindFirstChild("HeroState")
@@ -25,7 +27,7 @@ function M.new(panel:Frame,blocked:()->boolean)
  local player=Players.LocalPlayer;local open:number?=nil
  local deck=View.frame(panel,"NarutoChoices",UDim2.fromOffset(450,148),UDim2.fromOffset(240,-156));deck.Visible=false;View.border(deck,View.Gold)
  local title=View.label(deck,"Title",UDim2.fromOffset(400,24),UDim2.fromOffset(8,3),13)
- local close=Instance.new("TextButton");close.Name="Close";close.Text="×";close.Size=UDim2.fromOffset(28,24);close.Position=UDim2.fromOffset(416,3);close.Parent=deck
+ local tooltip=Tooltip.new(panel,blocked)
  local buttons:{[string]:TextButton}={}
  local function hide()
   if open and player:GetAttribute("AbilityFamily")==Menu.Groups[open] then player:SetAttribute("AbilityFamily",nil) end
@@ -46,17 +48,20 @@ function M.new(panel:Frame,blocked:()->boolean)
   View.label(b,"Status",UDim2.fromOffset(100,16),UDim2.fromOffset(1,62),10)
   b.Activated:Connect(function() if Pointer.hudClick() then activate(key) end end)
  end
- close.Activated:Connect(function() if Pointer.hudClick() then Controller.CancelCloneCommand();hide() end end)
  player.CharacterRemoving:Connect(hide);player:GetAttributeChangedSignal("HeroId"):Connect(hide)
  local nextUpdate=0
  Run.Heartbeat:Connect(function()
   if not open then return end
-  if blocked() or player:GetAttribute("HeroId")~="OrangeNinja" then Controller.CancelCloneCommand();hide();return end
+  if player:GetAttribute("HeroId")~="OrangeNinja" then hide();return end
+  -- A modal can intercept input temporarily without discarding the selected book.
+  deck.Visible=not blocked()
+  if not deck.Visible then return end
   local now=workspace:GetServerTimeNow();if now<nextUpdate then return end;nextUpdate=now+.05
   local context=M.context();local entries=Menu.entries(open,context);local c=player.Character
   local selected=Controller.SelectedAbility();local selectedVisible=false
-  for _,b in buttons do b.Visible=false end
+  local shown:{[string]:boolean}={}
   for i,entry in entries do
+   shown[entry.key]=true
    local b=buttons[entry.key];b.Visible=true;b.Position=UDim2.fromOffset(8+((i-1)%4)*110,30+math.floor((i-1)/4)*82)
    if b:GetAttribute("AbilityId")~=entry.id then
     b:SetAttribute("AbilityId",entry.id);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,entry.id)
@@ -69,15 +74,25 @@ function M.new(panel:Frame,blocked:()->boolean)
    CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
    local active=c~=nil and ((entry.id=="SageMode" and c:GetAttribute("SagePhase")=="Active") or (entry.id=="KuramaForm" and context.kurama))
    local charge=entry.quick~=nil and context.held and (context.variant==entry.quick or (entry.quick=="Odama" and context.variant=="KcmRasenganBook"))
-   local costText=if Extras[entry.id] and Extras[entry.id].chakra>0 then Extras[entry.id].chakra.." чакры Курамы" elseif entry.id=="KCM" or entry.id=="KuramaConvert" then "200 чакры Курамы" elseif entry.id=="KuramaForm" then "2500 чакры Курамы" else cost.." чакры"
+   local costText=if Extras[entry.id] and Extras[entry.id].chakra>0 then Extras[entry.id].chakra.." чакры Курамы" elseif entry.id=="KCM" or entry.id=="KuramaConvert" then "200 чакры Курамы" elseif entry.id=="KuramaForm" then "2500 чакры Курамы" elseif cost==0 then "Без затрат" else cost.." маны"
    local status=b:FindFirstChild("Status") :: TextLabel
    status.Text=if active then "АКТИВЕН" elseif charge then (if c and c:GetAttribute("RasenganPhase")=="Preparing" then "ПОДГОТОВКА" else "ЗАРЯД В РУКЕ") elseif selected==entry.id and not entry.command then "ЛКМ — цель" elseif remaining>0 then "" elseif reason then "Закрыто" else costText
    status.TextColor3=if active or (not reason and remaining<=0) then Color3.fromRGB(120,224,158) else View.Gold
+   if reason and remaining<=0 and context.kcm and open==1 and not entry.quick and not context.held then status.Text="Сначала Q" end
+   if context.variant=="KcmRasenganBook" and (entry.id=="RasenKyugan" or entry.id=="RasenRampage") then status.Text="Только после Q" end
+   if tooltip.hovered(b) then
+    tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,reason or status.Text)
+   end
    if selected==entry.id then selectedVisible=true end
   end
+  for key,b in buttons do if not shown[key] then b.Visible=false end end
   if selected and not selectedVisible then Controller.CancelCloneCommand() end
   local height=116+82*math.max(0,math.ceil(#entries/4)-1);deck.Size=UDim2.fromOffset(450,height);deck.Position=UDim2.fromOffset(240,-height-8)
   title.Text=Menu.Names[open]
+  if open==1 and context.kcm and not context.held then title.Text="РАСЕНГАНЫ  ·  Q для подготовки техник Курамы"
+  elseif open==5 and context.kcm and context.kcmRank>=2 then
+   title.Text=if context.headReady then "H  ·  ВЫСТРЕЛ ПО ПРИЦЕЛУ" else "КУРАМА  ·  Прицелься и дважды нажми H за 0,5 с"
+  end
  end)
  return {close=hide,toggle=function(index:number)
   if open==index then Controller.CancelCloneCommand();hide()
@@ -86,7 +101,6 @@ function M.new(panel:Frame,blocked:()->boolean)
   end
  end,input=function(key:string):boolean
   if not open then return false end
-  if key=="Escape" then Controller.CancelCloneCommand();hide();return true end
   if table.find(Menu.Keys,key) then activate(key);return true end
   return false
  end}

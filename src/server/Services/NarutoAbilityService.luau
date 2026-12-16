@@ -77,7 +77,7 @@ local function values(player: Player): Resource.Values
 end
 function Service.GetStats(player: Player): (number, number) return Stats.Get(player).Level, values(player).strength end
 function Service.Get(player: Player): Session? return sessions[player] end
-function Service.IsAbility(id: string): boolean return Extra.IsAbility(id) or Combo.IsAbility(id) or Cloak.IsAbility(id) or ThreeHead.IsAbility(id) or id=="KuramaBomb" or SageRasenganRules.isBranch(id) or KcmRasenganRules.isBranch(id) or id=="MeditationCast" or id=="RasenshurikenThrow" or Ranged.IsAbility(id) or Kcm.IsAbility(id) or id == "MeditationToggle" or id == "MeditationRecall" or id == "ShadowSleep" or id == "Odama" or id == "Rasenshuriken" or id == "SageMode" or id == "GamakichiOil" or id == "GamakichiChop" or id == "Gamakichi" or id == "Rasengan" or id == "ShadowClones" or id == "CloneCommand" end
+function Service.IsAbility(id: string): boolean return Extra.IsAbility(id) or Combo.IsAbility(id) or Cloak.IsAbility(id) or ThreeHead.IsAbility(id) or id=="KuramaBomb" or SageRasenganRules.isBranch(id) or KcmRasenganRules.isBranch(id) or id=="MeditationCast" or id=="RasenshurikenThrow" or Ranged.IsAbility(id) or Kcm.IsAbility(id) or id == "MeditationToggle" or id == "MeditationRecall" or id == "Odama" or id == "Rasenshuriken" or id == "SageMode" or id == "GamakichiOil" or id == "GamakichiChop" or id == "Gamakichi" or id == "Rasengan" or id == "ShadowClones" or id == "CloneCommand" end
 function Service.Ready(player: Player): { [string]: number }
 	local session = sessions[player]; local toad=Gama.Get(player); local ranged=Ranged.Ready(player)
 	local ready:{[string]:number}=if session then { KuramaBomb=Bomb.Ready(player), SageRasenganStrike=session.variants.cooldowns.SageRasenganStrike or 0, ChoOdama=session.variants.cooldowns.ChoOdama or 0, SageRasenshuriken=session.variants.cooldowns.SageRasenshuriken or 0, RasenRenShuriken=session.variants.cooldowns.RasenRenShuriken or 0, RasenshurikenThrow=session.variants.cooldowns.RasenshurikenThrow or 0, PlanetaryRasengan=session.variants.cooldowns.PlanetaryRasengan or 0, RasenRangan=session.variants.cooldowns.RasenRangan or 0, RasenKyugan=session.variants.cooldowns.RasenKyugan or 0, RasenRampage=session.variants.cooldowns.RasenKyugan or 0, RikudoHY=ranged.RikudoHY or 0, RikudoHZ=ranged.RikudoHZ or 0, KuramaForm=if player.Character then (player.Character:GetAttribute("Ready_KuramaForm") or 0) :: number else 0, KCM=if player.Character then (player.Character:GetAttribute("Ready_KCM") or 0) :: number else 0, KcmDash=if player.Character then (player.Character:GetAttribute("Ready_KcmDash") or 0) :: number else 0, MeditationRecall=session.meditationRecallAt, Odama=session.variants.cooldowns.Odama or 0, Rasenshuriken=session.variants.cooldowns.Rasenshuriken or 0, SageMode=session.sage.cooldownAt, Rasengan = session.q.cooldownAt, ShadowClones = session.clones.cooldownAt, Gamakichi=session.gama.cooldownAt, GamakichiOil=if toad then toad.spells.oilReady else 0, GamakichiChop=if toad then toad.spells.chopReady else 0 } else {}
@@ -359,20 +359,6 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
 		assert(Resource.spend(session.pool, debit), "Q debit must commit without yielding")
 		session.preparationStunned = false
 		publish(player, session, now); return true, "Accepted"
- elseif id=="ShadowSleep" then
-  local profile=Progression.Get(player);local rank=if profile then profile.Learned.ShadowClones or 0 else 0
-  local plan,reason=RankPolicy.ordinaryClonePlan(rank,"EnemySleep");if not plan then return false,reason end
-  if typeof(targetValue)~="Instance" then return false,"Target" end
-  local targetInstance=targetValue :: Instance;if not targetInstance:IsA("Model") then return false,"Target" end
-  local victim=targetInstance;local victimRoot=victim:FindFirstChild("HumanoidRootPart")
-  if not victimRoot or not victimRoot:IsA("BasePart") or (victimRoot.Position-fighter.root.Position).Magnitude>Units.toStuds(2000) then return false,"Range" end
-  if requestId<=session.clones.lastRequest then return false,"Replay" end
-  if session.clones.burst then return false,"Busy" end
-  if now<session.clones.cooldownAt then return false,"Cooldown" end
-  if session.pool.mana<200 then return false,"Mana" end
-  if not Sleep.Apply(model,victim,now) then return false,"Target" end
-  session.clones.lastRequest=requestId;session.clones.cooldownAt=now+forestCooldown(model,now,plan.cooldown)
-  Resource.spend(session.pool,200);publish(player,session,now);return true,"Accepted"
 	elseif id == "ShadowClones" then
         local profile=Progression.Get(player)
         local rank=if profile then profile.Learned.ShadowClones or 0 else 0
@@ -513,7 +499,7 @@ function Service.Update(now: number)
 		if now >= session.nextPublish then publish(player, session, now) end
 	end
  for _,service in extraServices do service.Update(now) end
-	Bomb.Update(now); Ranged.Update(now); Sleep.Update(now); Shuriken.Update(now); Thrown.Update(now); KcmRasengan.Update(now); SageRasengan.Update(now); Displacement.Update(now)
+	Bomb.Update(now); Ranged.Update(now); Shuriken.Update(now); Thrown.Update(now); KcmRasengan.Update(now); SageRasengan.Update(now); Displacement.Update(now)
 end
 function Service.Start()
 	if started then return end; started = true

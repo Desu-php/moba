@@ -32,11 +32,10 @@ function Module.configure(config: Configuration)
 		if not Module.finite(rank) or rank % 1 ~= 0 or rank < 1 or rank > #config.Clones.Counts then return nil, "Rank" end
 		if not Module.finite(manaAtEffect) or not Module.finite(maxMana) or maxMana <= 0
 			or manaAtEffect < 0 or manaAtEffect > maxMana then return nil, "Resources" end
-		if targetKind ~= "Self" and targetKind ~= "Point" and targetKind ~= "Enemy" then return nil, "Target" end
-		if targetKind == "Enemy" and rank < 2 then return nil, "Target" end
+		if targetKind ~= "Self" and targetKind ~= "Point" then return nil, "Target" end
 		local plan: ClonePlan = {
-			kind = if targetKind == "Enemy" then "Sleep" else "Burst",
-			count = if targetKind == "Enemy" then 0 else config.Clones.Counts[rank],
+			kind = "Burst",
+			count = config.Clones.Counts[rank],
 			cooldown = config.Clones.Cooldowns[rank], nativeManaCost = config.Clones.ManaCost, extraManaDrain = 0,
 		}
 		if rank == 4 and targetKind == "Self" and manaAtEffect / maxMana >= config.Clones.MassManaFraction then

@@ -51,6 +51,8 @@ function Policy.segmentDistance(ax: number, az: number, bx: number, bz: number, 
 	return math.sqrt((ax + t * dx - px)^2 + (az + t * dz - pz)^2)
 end
 function Policy.clearPeer(ax: number, az: number, bx: number, bz: number, px: number, pz: number, spacing: number): boolean
+	-- Reject distant peers without testing their distance to the whole segment.
+	if math.abs(ax-px) > spacing + math.abs(ax-bx) or math.abs(az-pz) > spacing + math.abs(az-bz) then return true end
 	local before = math.sqrt((ax-px)^2 + (az-pz)^2)
 	local after = math.sqrt((bx-px)^2 + (bz-pz)^2)
 	-- Spawn overlap can escape, but cannot deepen or pass through another unit.

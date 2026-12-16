@@ -110,10 +110,20 @@ local function bodySize(agent: Agent): Vector3
 	local height = math.min(math.max(4, agent.root.Size.Y), 2 * agent.groundOffset - .04)
 	return Vector3.new(math.max(2.2, agent.root.Size.X), height, math.max(2.2, agent.root.Size.Z))
 end
+-- Each immutable ray filter has a matching overlap filter. Weak keys let
+-- both go away together when an agent is registered or removed.
+local overlaps: {[RaycastParams]: OverlapParams} = setmetatable({}, {__mode="k"}) :: any
 local function bodyClear(agent: Agent, point: Vector3, ray: RaycastParams): boolean
-	local overlap = OverlapParams.new(); overlap.FilterType = Enum.RaycastFilterType.Exclude
-	overlap.FilterDescendantsInstances = ray.FilterDescendantsInstances; overlap.RespectCanCollide = true
-	overlap.CollisionGroup = ray.CollisionGroup
+	local overlap = overlaps[ray]
+	if not overlap then
+		overlap = OverlapParams.new()
+		overlap.FilterType = Enum.RaycastFilterType.Exclude
+		overlap.FilterDescendantsInstances = ray.FilterDescendantsInstances
+		overlap.RespectCanCollide = true
+		overlap.CollisionGroup = ray.CollisionGroup
+		overlap.MaxParts = 1
+		overlaps[ray] = overlap
+	end
 	return #workspace:GetPartBoundsInBox(CFrame.new(point), bodySize(agent), overlap) == 0
 end
 local function floorPoint(agent:Agent,position:Vector3,ray:RaycastParams):Vector3?
@@ -179,7 +189,9 @@ local function chooseGoal(agent: Agent, target: Model, destination: BasePart, ra
 		if workspace:Raycast(point, center - point, ray) then return nil end
 		return point
 	end
-	if now < agent.nextSlot and agent.goal then
+	if now < agent.nextSlot then
+		-- A blocked ring used to repeat up to 80 probes on every frame.
+		if not agent.goal then return nil end
 		-- Translate the existing slot with a moving target between selection ticks.
 		if agent.slot then
 			local x, z = Policy.slot(agent.slot, radius, Policy.RingSpacing)
@@ -435,8 +447,8 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 		local rotated = Vector3.new(forward.X * math.cos(angle) - forward.Z * math.sin(angle), 0,
 			forward.X * math.sin(angle) + forward.Z * math.cos(angle))
 		local point = ground(agent, position + rotated * length, ray)
-		if point and math.abs(point.Y - position.Y) <= math.max(stepHeight,length + 0.25) and stepClear(agent, position, point, ray)
-			and bodyClear(agent, point, ray) and peerClear(agent, point, destination) then
+		if point and math.abs(point.Y - position.Y) <= math.max(stepHeight,length + 0.25)
+			and peerClear(agent, point, destination) and stepClear(agent, position, point, ray) and bodyClear(agent, point, ray) then
 			if drive then drive.Position = point else model:PivotTo(model:GetPivot() + (point - position)) end
 			return true
 		end

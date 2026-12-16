@@ -56,7 +56,7 @@ function Policy.castReason(id: string, rank: number, variant: string): string?
   if variant=="Rasenshuriken" then return if rank==3 then nil else "Rank" end
   return "VariantNotImplemented"
  end
- if variant=="EnemySleep" then return if rank>=2 then nil else "Target" end
+ if variant=="EnemySleep" then return "Target" end
  if variant=="OrdinaryPoint" then return if rank==1 then nil else "AdvancedPointPolicyUnknown" end
  if variant~="OrdinarySelf" then return "VariantNotImplemented" end
  return nil

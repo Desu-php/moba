@@ -36,7 +36,7 @@ for rank=1,3 do
  local duplicate,reason=W.begin(a,now+2,rank,plan.count,plan.cooldown)
  check("replay cannot start second burst "..rank,not duplicate and reason=="Replay")
  if rank>1 then check("advanced point closed "..rank,Policy.ordinaryClonePlan(rank,"OrdinaryPoint")==nil) end
- check("enemy branch rank guard "..rank,(Policy.ordinaryClonePlan(rank,"EnemySleep")~=nil)==(rank>=2))
+ check("enemy branch rank guard "..rank,Policy.ordinaryClonePlan(rank,"EnemySleep")==nil)
 end
 local points=p.SkillPoints; p.Level=30
 check("IV enabled with ordinary and mass policy",Learning.learn(p,"ShadowClones") and p.SkillPoints==points-1 and p.Learned.ShadowClones==4)

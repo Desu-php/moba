@@ -26,9 +26,9 @@ Projectiles launch at1.5s and travel35WC/.03s; first valid enemy within500 trigg
 
 The source's final `cripple` order comes from n00A, whose binary ability list is only A0JT/Aloc/Avul/A0JQ; A0JQ is inventory, not Cripple. No damage/speed debuff was invented from an order with no demonstrated ability provider.
 
-## Oiroke / Sexy Jutsu seam
+## Controls
 
-A04N45200–45226 returns early for an enemy unit with clone rankII+:200mana, shared clone cooldown/range2000, no ordinary illusion burst, five decorative figures within120WC for3s. A0IC binary records specify3s ordinary/hero sleep, mana0 on the dummy. Existing `NarutoSleepService.Apply` already creates five noncombat silhouettes and applies3s wakeable sleep. Main integration enables the dedicated ShadowSleep menu/cast route and its shared cooldown; no sexualized character assets are introduced.
+KCM variations are visible in book 1 before preparation. Q prepares the charge. With a Sage shuriken in hand, 1 → G calls the helper. In full Kurama, 1 → G launches the combined attack. Book 2 only summons autonomous clones. The enemy sleep branch of A04N is disabled at every rank.
 
 ## Safety and adaptations
 

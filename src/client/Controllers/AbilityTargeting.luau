@@ -61,7 +61,7 @@ function Targeting.IsTargeted(id: string): boolean
  if Kakashi.Spells[id] then return Kakashi.Spells[id].target~="Self" end
  if Nagato.Spells[id] then return Nagato.Spells[id].target~="Self" end
  if Extras[id] then return Extras[id].target~="Self" end
-	return id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target~="Self") or id == "RasenshurikenThrow" or id=="RasenRangan" or id=="SageRasenganStrike" or id=="ChoOdama" or id == "CloneCommand" or id == "ShadowSleep" or id == "GamakichiOil" or id == "GamakichiChop" or id == "KcmDash" or id == "RikudoHY" or id == "RikudoHZ"
+	return id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target~="Self") or id == "RasenshurikenThrow" or id=="RasenRangan" or id=="SageRasenganStrike" or id=="ChoOdama" or id == "CloneCommand" or id == "GamakichiOil" or id == "GamakichiChop" or id == "KcmDash" or id == "RikudoHY" or id == "RikudoHZ"
 end
 local function exclusions(): {Instance}
 	local player = Players.LocalPlayer
@@ -187,7 +187,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 end
 
 local function assistsEnemy(id: string): boolean
-	return id == "RasenshurikenThrow" or id == "ShadowSleep" or id == "GamakichiOil"
+	return id == "RasenshurikenThrow" or id == "GamakichiOil"
 		or id == "RasenRangan" or id == "SageRasenganStrike"
 		or (Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Enemy") or (Neji.Spells[id]~=nil and Neji.Spells[id].target=="Enemy") or (Zabuza.Spells[id]~=nil and Zabuza.Spells[id].target=="Enemy") or (Guy.Spells[id]~=nil and Guy.Spells[id].target=="Enemy") or (Madara.Spells[id]~=nil and Madara.Spells[id].target=="Enemy") or (Obito.Spells[id]~=nil and Obito.Spells[id].target=="Enemy") or (Kakashi.Spells[id]~=nil and Kakashi.Spells[id].target=="Enemy") or (Nagato.Spells[id]~=nil and Nagato.Spells[id].target=="Enemy")
 		or (Extras[id] ~= nil and Extras[id].target == "Unit")

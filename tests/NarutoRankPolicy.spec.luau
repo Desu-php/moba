@@ -64,7 +64,7 @@ for rank = 1, 3 do
 end
 check(Policy.castReason("ShadowClones", 1, "EnemySleep") == "Target", "rank I no enemy")
 for rank = 2, 4 do
-	check(Policy.castReason("ShadowClones", rank, "EnemySleep") == nil, "wakeable Sleep adapter admitted")
+	check(Policy.castReason("ShadowClones", rank, "EnemySleep") == "Target", "no enemy sleep at higher ranks")
 	check(Policy.castReason("ShadowClones", rank, "OrdinaryPoint") == "AdvancedPointPolicyUnknown", "advanced point closed")
 end
 check(Policy.ordinaryClonePlan(1, "OrdinaryPoint") ~= nil, "base point retained")

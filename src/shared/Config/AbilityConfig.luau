@@ -17,7 +17,6 @@ local abilities: { [string]: Ability } = {
  MeditationRecall={Name="Вернуть чакру",Key="J",KeyLabel="4 → R",Cooldown=5,Windup=0,Duration=0},
  Odama={Name="Одама Расенган",Key="Z",KeyLabel="1 → E",Cooldown=40,Windup=2,Duration=15},
  Rasenshuriken={Name="Расенсюрикен",Key="X",KeyLabel="1 → R",Cooldown=60,Windup=1.3,Duration=15},
- ShadowSleep={Name="Ойроке — сон противника",Key="Unknown",KeyLabel="2 → T",Cooldown=0,Windup=0,Duration=3},
  KuramaBomb={Name="Бомба хвостатого",Key="Q",KeyLabel="5 → Q",Cooldown=100,Windup=2.02,Duration=0},
  KuramaForm={Name="Курама",Key="Six",KeyLabel="5 → R",Cooldown=160,Windup=0,Duration=30},
  KcmDash={Name="Рывок KCM",Key="E",KeyLabel="5 → E",Cooldown=40,Windup=0,Duration=0},
@@ -64,7 +63,7 @@ for id,d in require("../Abilities/NarutoExtraCatalog") do
 end
 return table.freeze({
 	Abilities = abilities, Order = { "Rasengan", "ShadowClones", "Gamakichi", "SageMode", "KCM", "KuramaForm" },
-	PrototypeEnabled = table.freeze({ MiniRasenshuriken=true,RasenshurikenEnlarge=true,PlanetaryRasenganAim=true,CloneShuriken=true,KuramaCloneCombo=true,KuramaHead=true,KuramaHeadBomb=true,ChakraCloak=true,ChakraCloakCancel=true,KuramaThreeHead=true, SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true, PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true, MeditationCast=true, RasenshurikenThrow=true, RikudoHY=false, RikudoHZ=false, KuramaBomb=true,KuramaForm=true, KCM=true, KcmDash=true, KcmCancel=true, KuramaConvert=true, Odama=true, Rasenshuriken=true, ShadowSleep=true, Rasengan = true, ShadowClones = true, Gamakichi = true, CloneCommand = true, GamakichiOil=true, GamakichiChop=true, SageMode=true, MeditationToggle=true, MeditationRecall=true }),
+	PrototypeEnabled = table.freeze({ MiniRasenshuriken=true,RasenshurikenEnlarge=true,PlanetaryRasenganAim=true,CloneShuriken=true,KuramaCloneCombo=true,KuramaHead=true,KuramaHeadBomb=true,ChakraCloak=true,ChakraCloakCancel=true,KuramaThreeHead=true, SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true, PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true, MeditationCast=true, RasenshurikenThrow=true, RikudoHY=false, RikudoHZ=false, KuramaBomb=true,KuramaForm=true, KCM=true, KcmDash=true, KcmCancel=true, KuramaConvert=true, Odama=true, Rasenshuriken=true, Rasengan = true, ShadowClones = true, Gamakichi = true, CloneCommand = true, GamakichiOil=true, GamakichiChop=true, SageMode=true, MeditationToggle=true, MeditationRecall=true }),
 	InputAliases = table.freeze({ Q="Rasengan", Z="Odama", X="Rasenshuriken" }),
 	MaxRequestId = 2147483647, Burst = 4, RequestsPerSecond = 3, ReplyInterval = 0.25,
 	Clones = { Count = 2, GlobalLimit = 24, Lifetime = 5, Radius = 18, Range = 4, Damage = 3,

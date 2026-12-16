@@ -39,7 +39,7 @@ local ok,err=xpcall(function()
  local offensive,damageEvents=0,0
  local attackConnection=Combat.AttackStarted.Event:Connect(function(f)if f.character==actor then offensive+=1 end end)
  local damageConnection=Damage.Applied.Event:Connect(function(a)if a==actor then damageEvents+=1 end end)
- check("real hostile Sleep applies",Sleep.Apply(caster,ally,workspace:GetServerTimeNow()))
+ Fighters.Sleep(victim,workspace:GetServerTimeNow())
  check("active ally can be woken",Sleep.CanWakeAlly(actor,ally))
  check("friendly damage remains denied",not Damage.CanDamage(actor,ally) and Damage.Apply(actor,health,50)==0)
  local default=Hitboxes.GetTargets(actor,root,Profile)

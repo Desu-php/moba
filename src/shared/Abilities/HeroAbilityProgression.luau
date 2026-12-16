@@ -50,7 +50,7 @@ local techniques: {[string]: {[string]: number}} = {
         ObitoBarrier=14, ObitoGuardSelf=14, ReceiverStance=21, ObitoChains=23, RinneStatue=26,
     },
     OrangeNinja = {
-        ShadowClones=1, Gamakichi=3, ShadowSleep=4, Rasengan=6, Odama=8,
+        ShadowClones=1, Gamakichi=3, Rasengan=6, Odama=8,
         Rasenshuriken=11, RasenshurikenEnlarge=11, SageMode=13, MeditationCast=13,
         MeditationRecall=13, RasenshurikenThrow=13, SageRasenganStrike=13,
         SageRasenshuriken=13, RasenRenShuriken=13, CloneShuriken=13, ChoOdama=16,

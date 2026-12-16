@@ -75,7 +75,7 @@ function Controller.Cooldown(id: string): (number,number)
  id=Nagato.cooldownKey(id)
  if Sasuke.Spells[id] then id=Sasuke.cooldownKey(id) end
  id=KcmRasengan.cooldownKey(id)
- if id=="ShadowSleep" then id="ShadowClones" elseif id=="MeditationCast" then id="SageMode" end
+ if id=="MeditationCast" then id="SageMode" end
 	if RunService:IsStudio() and Players.LocalPlayer:GetAttribute("DeveloperNoCooldown")==true then return 0,0 end
 	local model = Players.LocalPlayer.Character; if not model then return 0,0 end
 	if id=="ItachiFlame" and ((model:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then return 0,0 end
@@ -215,7 +215,7 @@ function Controller.Cost(id: string): number
  end
  if id=="MeditationCast" then id="SageMode" end
  local state=Players.LocalPlayer:FindFirstChild("HeroState")
- return if SageRules.Costs[id] then SageRules.Costs[id] elseif id=="RikudoHY" or id=="RikudoHZ" then 1800 elseif id=="KcmDash" then 100 elseif id=="Odama" or id=="Rasenshuriken" or id=="ShadowSleep" then 200 elseif id=="SageMode" then 25 elseif id == "Rasengan" then 100 elseif id == "ShadowClones" then 200 elseif id=="Gamakichi" then Gama.rank(if state then (state:GetAttribute("Rank_Gamakichi") or 0) :: number else 0) or 0 else 0
+ return if SageRules.Costs[id] then SageRules.Costs[id] elseif id=="RikudoHY" or id=="RikudoHZ" then 1800 elseif id=="KcmDash" then 100 elseif id=="Odama" or id=="Rasenshuriken" then 200 elseif id=="SageMode" then 25 elseif id == "Rasengan" then 100 elseif id == "ShadowClones" then 200 elseif id=="Gamakichi" then Gama.rank(if state then (state:GetAttribute("Rank_Gamakichi") or 0) :: number else 0) or 0 else 0
 end
 local Progression = require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityProgression)
 function Controller.IsUnlocked(id: string): boolean
@@ -369,7 +369,6 @@ function Controller.AbilityUnavailable(id: string): string?
   if untilAt<=workspace:GetServerTimeNow() then return "Окно усиления закрыто" end
  end
  if id=="RasenshurikenThrow" and (not SageRules.isShuriken(tostring(model:GetAttribute("RasenganVariant"))) or model:GetAttribute("RasenganPhase")~="Holding") then return "1 → R — подготовьте Расенсюрикен" end
- if id=="ShadowSleep" and (not state or ((state:GetAttribute("Rank_ShadowClones") or 0) :: number)<2) then return "Нужен II ранг клонов" end
 	if id=="KuramaForm" then
   if typeof(level)~="number" or level<21 then return "Курама с уровня 21" end
   if model:GetAttribute("KcmActive")==true then return "Сначала выйдите из KCM: 5 → Q" end

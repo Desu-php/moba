@@ -38,7 +38,13 @@ local function remove(model: Model)
 	rigs[model] = nil
 end
 local function bind(model: Model)
-	if rigs[model] then rigs[model].joints = RigJoints.Collect(model); return end
+	local existing=rigs[model]
+	if existing then
+		-- Complete R15 clones keep the same limbs for their whole lifetime.
+		if #existing.joints==15 and model:GetAttribute("NativeNarutoClone")==true then return end
+		existing.joints = RigJoints.Collect(model)
+		return
+	end
 	local humanoid = model:FindFirstChildOfClass("Humanoid"); local root = model:FindFirstChild("HumanoidRootPart")
 	if not humanoid or humanoid.Health <= 0 or humanoid.RigType ~= Enum.HumanoidRigType.R15 or not root or not root:IsA("BasePart") then return end
 	local joints = RigJoints.Collect(model)
@@ -175,6 +181,9 @@ function Motion.Start()
 			local visuals = workspace:FindFirstChild("LocalHeroVFX")
 			if visuals then for _, model in visuals:GetChildren() do if model:IsA("Model") and model:GetAttribute("RasenganHelper")==true then bind(model) end end end
 		end
+		-- A crowd shares the same sampled idle/run transforms for this frame.
+		-- Each rig still blends from its own last pose and reacts independently.
+		local locomotion: {[string]: {[string]: CFrame}} = {}
 		for model, rig in rigs do
 			if not model:IsDescendantOf(workspace) or rig.humanoid.Health <= 0 then remove(model); continue end
 			if rig.owned and model:GetAttribute("HeroId") then
@@ -186,6 +195,36 @@ function Motion.Start()
 			end
 			local camera = workspace.CurrentCamera
 			if camera and (camera.CFrame.Position - rig.root.Position).Magnitude > Config.Visual.ViewDistance and not rig.owned then continue end
+			if model:GetAttribute("NativeNarutoClone")==true and model:GetAttribute("CombatState")~="Stunned"
+				and not model:GetAttribute("RasenganVisible")
+				and now >= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+.28
+				and now >= ((model:GetAttribute("CloneRasenganStrikeAt") or 0) :: number)+.5
+				and now >= ((model:GetAttribute("PawHitAt") or 0) :: number)+.44
+				and now >= ((model:GetAttribute("ChidoriHitAt") or 0) :: number)+.62
+				and now >= ((model:GetAttribute("MeleeHitAt") or 0) :: number)+.18
+				and not GuyMotion.victim(model,now) then
+				local key=if model:GetAttribute("SummonMoving")==true then "Run" else "Idle"
+				local targets=locomotion[key]
+				if not targets then
+					targets={}
+					for name,angle in Poses.sample(key,now,0) do
+						local cf=CFrame.Angles(angle[1],angle[2],angle[3])
+						if name=="Root" and angle[4] then cf=CFrame.new(angle[5] or 0,angle[4],angle[6] or 0)*cf end
+						targets[name]=cf
+					end
+					locomotion[key]=targets
+				end
+				local alpha=1-math.exp(-Config.Visual.BlendSpeed*dt)
+				rig.key=key
+				for _,entry in rig.joints do
+					local joint=entry.joint
+					if not joint.Parent then continue end
+					local current=(rig.poses[joint] or CFrame.identity):Lerp(targets[entry.key] or CFrame.identity,alpha)
+					rig.poses[joint]=current
+					joint.Transform=current
+				end
+				continue
+			end
 			local key, at, duration = active(rig, now)
 			if rig.track and rig.key ~= key then rig.track:Stop(Combat.AnimationFadeTime); rig.track = nil end
 			local holding = model:GetAttribute("RasenganVisible")==true and (key=="Idle" or key=="Run")

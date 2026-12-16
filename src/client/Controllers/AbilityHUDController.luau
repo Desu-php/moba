@@ -66,13 +66,24 @@ function HUD.Start()
  local function toggle() statsPanel.Visible=not statsPanel.Visible; player:SetAttribute("StatsOpen",statsPanel.Visible) end
  statsToggle.Activated:Connect(toggle)
  UserInput.InputBegan:Connect(function(input,processed) if not processed and not UserInput:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.I then toggle() end end)
- local function bar(name: string,y: number,color: Color3): (Frame,TextLabel)
+ local function bar(name: string,y: number,color: Color3): (Frame,TextLabel,Frame)
   local track=View.frame(panel,name,UDim2.new(1,-(Layout.SkillLeft+Layout.InventoryInset+Layout.InventoryGap),0,17),UDim2.fromOffset(Layout.SkillLeft,y)); track.BackgroundColor3=View.Card
   local fill=View.frame(track,"Fill",UDim2.fromScale(1,1),UDim2.new()); fill.BackgroundColor3=color
-  local text=View.label(track,"Value",UDim2.fromScale(1,1),UDim2.new(),12); text.TextStrokeTransparency=.35; return fill,text
+  local text=View.label(track,"Value",UDim2.fromScale(1,1),UDim2.new(),12); text.TextStrokeTransparency=.35; return fill,text,track
  end
- local hpFill,hpText=bar("Health",124,Color3.fromRGB(74,144,57))
- local mpFill,mpText=bar("Mana",143,Color3.fromRGB(42,105,171))
+ local hpFill,hpText,hpTrack=bar("Health",124,Color3.fromRGB(74,144,57))
+ local mpFill,mpText,mpTrack=bar("Mana",143,Color3.fromRGB(42,105,171))
+ local foxFill,foxText,foxTrack=bar("KuramaChakra",146,Color3.fromRGB(197,88,23))
+ local function layoutBars()
+  local fox=player:GetAttribute("HeroId")=="OrangeNinja"
+  foxTrack.Visible=fox
+  for i,track in {hpTrack,mpTrack,foxTrack} do
+   track.Position=UDim2.fromOffset(Layout.SkillLeft,if fox then 112+(i-1)*17 else 124+(i-1)*19)
+   track.Size=UDim2.new(1,-(Layout.SkillLeft+Layout.InventoryInset+Layout.InventoryGap),0,if fox then 15 else 17)
+  end
+ end
+ player:GetAttributeChangedSignal("HeroId"):Connect(layoutBars)
+ layoutBars()
  local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, id: string?}}={}
  local function useSlot(index: number, fromButton: boolean)
   local id=inventory[index].id
@@ -121,6 +132,14 @@ function HUD.Start()
   local mp=if typeof(mana)=="number" then mana else 0; local maxMP=if typeof(maxMana)=="number" then maxMana else 1
   hpFill.Size=UDim2.fromScale(math.clamp(hp/math.max(1,maximum),0,1),1); hpText.Text=string.format("%d / %d",math.ceil(hp),maximum)
   mpFill.Size=UDim2.fromScale(math.clamp(mp/math.max(1,maxMP),0,1),1); mpText.Text=string.format("%d / %d",math.floor(mp),maxMP)
+  if foxTrack.Visible then
+   local chakra=if model then model:GetAttribute("KuramaChakra") else nil
+   local limit=if model then model:GetAttribute("KuramaChakraThreshold") else nil
+   local value=if typeof(chakra)=="number" then chakra else 0
+   local threshold=if typeof(limit)=="number" and limit>0 then limit else 900+100*math.max(1,number("Level"))
+   foxFill.Size=UDim2.fromScale(math.clamp(value/threshold,0,1),1)
+   foxText.Text=string.format("Курама   %d / %d",math.floor(value),threshold)
+  end
   level.Text=shown("Level","%d"); gold.Text=shown("Gold","%d зол.  ·  Лавка [B]")
   kda.Text=string.format("K/D/A  %d / %d / %d",number("TotalKills"),number("TotalDeaths"),number("Assists"))
   xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)

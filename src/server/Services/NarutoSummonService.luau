@@ -24,7 +24,7 @@ local Formation = require(Shared.Abilities.CloneNavigationPolicy)
 local Forms = require(Shared.Abilities.CloneFormRules)
 export type Record = { model: Model, root: BasePart, humanoid: Humanoid, owner: Player, state: Domain.State,
 	clone: Domain.Clone, nextHit: number, attackDamage: number,attackDice:number,attackSides:number,
-	autoTarget: Model?, nextScan: number, returning: boolean,
+	autoTarget: Model?, nextScan: number, returning: boolean, lastStep: number?, nextStep: number,
 	assignedTarget: Model?, lastStrike: number, speed:number, interval:number, reach:number, form:string }
 local Service = { Spawned = Instance.new("BindableEvent"), Visual = Instance.new("BindableEvent") }
 local records: { [Model]: Record } = {}
@@ -94,8 +94,14 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
  model:SetAttribute("SageExpiresAt",clone.expiresAt)
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	humanoid.EvaluateStateMachine = false
+	-- These anchored, non-colliding copies use kinematic joints and fixed body
+	-- sizes. Keep both R15 joint types, their attachments and all clothing.
+	humanoid.AutomaticScalingEnabled = false
 	for _, item in model:GetDescendants() do
 		if item:IsA("LuaSourceContainer") or item:IsA("Tool") or item:IsA("ForceField") then item:Destroy()
+		elseif item:IsA("NoCollisionConstraint") or item:IsA("BallSocketConstraint")
+			or item:IsA("WrapTarget") or (item:IsA("Vector3Value") and (item.Name=="OriginalSize" or item.Name=="OriginalPosition")) then
+			item:Destroy()
 		elseif item:IsA("BasePart") then item.CanCollide = false; item.CanTouch = false; item.Massless = true end
 	end
 	model:SetAttribute("OilUntil",nil); model:SetAttribute("OilMoveMultiplier",nil); model:SetAttribute("OilMissAt",nil); game:GetService("CollectionService"):RemoveTag(model,"GamakichiOilStatus")
@@ -148,12 +154,15 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
  model:SetAttribute("CloneAttackInterval",interval);model:SetAttribute("CloneMoveSpeed",speed)
 	records[model] = { model = model, root = root, humanoid = humanoid, owner = player, state = state, clone = clone,
 		assignedTarget = nil, lastStrike = 0,
-		autoTarget = nil, nextScan = 0, returning = false,
+		autoTarget = nil, nextScan = 0, returning = false, lastStep = nil, nextStep = 0,
 		nextHit = 0, attackDamage = attack,attackDice=attackProfile.DamageDice,attackSides=attackProfile.DamageSides,speed=speed,interval=interval,reach=Units.toStuds(form.range),form=form.form }
 	Navigation.Register(model, root, humanoid)
 	Fighters.GetOrCreate(model); Service.Spawned:Fire(model)
 	return model
 end
+-- Spread mass casts over two 60 Hz frames. Integrate actual elapsed time
+-- for each clone, including on slower servers. Expiry still runs every frame.
+local stepPeriod = 1/30
 function Service.Update(now: number, delta: number, sourceStats: (Player) -> (number, number))
 	coordinate(now)
 	local counts: {[Model]: number} = {}
@@ -162,17 +171,24 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		if target and record.humanoid.Health > 0 then counts[target] = (counts[target] or 0) + 1 end
 	end
 	for model, record in records do
-		local previous = record.assignedTarget
-		if previous and record.humanoid.Health > 0 then counts[previous] -= 1 end
-		record.assignedTarget = nil
 		local clone, owner = record.clone, record.owner
 		if not model.Parent or record.humanoid.Health <= 0 or owner.Parent ~= Players or now >= clone.expiresAt
 			or record.root.Position.Y < workspace.FallenPartsDestroyHeight
 			or record.state.clones[clone.id] ~= clone then Service.Remove(model); continue end
-		model:SetAttribute("RasenganHeld", clone.hasPayload); model:SetAttribute("RasenganVisible", clone.hasPayload)
+		if now < record.nextStep then continue end
+		local elapsed = if record.lastStep then now - record.lastStep else delta
+		record.lastStep = now
+		local phase = (clone.id % 2) * stepPeriod / 2
+		record.nextStep = (math.floor((now - phase)/stepPeriod) + 1) * stepPeriod + phase
+		local previous = record.assignedTarget
+		if previous then counts[previous] -= 1 end
+		record.assignedTarget = nil
+		if model:GetAttribute("RasenganHeld") ~= clone.hasPayload then
+			model:SetAttribute("RasenganHeld", clone.hasPayload); model:SetAttribute("RasenganVisible", clone.hasPayload)
+		end
 		local character = owner.Character
 		-- Gravity runs before orders/control locks, so Hold and owner death cannot freeze a falling clone.
-		if not Navigation.Settle(model, character or model, delta) then
+		if not Navigation.Settle(model, character or model, elapsed) then
 			model:SetAttribute("SummonBehavior", "Landing"); Navigation.Stop(model); continue
 		end
 		local fighter = Fighters.Get(model)
@@ -204,8 +220,8 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
         -- KCM's native range is zero (collision-edge melee). The Roblox path
         -- solver reserves a 2.5-stud contact slot, so allow that slot to strike.
 		local stop = if target then math.max(2.75,record.reach + (record.root.Size.X + destination.Size.X) / 2) else (if record.form=="Kurama" then 18 else record.root.Size.X * 3)
-		if flat.Magnitude > 0.001 then record.root.CFrame = CFrame.lookAt(record.root.Position, record.root.Position + flat) end
-		if target and Navigation.CanStrike(model, target) and Damage.CanDamage(model, target) and distance.Magnitude <= stop + 0.01 and now >= record.nextHit and Targets.Visible(model, target, record.root.Position, destination.Position) then
+		if flat.Magnitude > 0.001 and record.root.CFrame.LookVector:Dot(flat.Unit) < .99999 then record.root.CFrame = CFrame.lookAt(record.root.Position, record.root.Position + flat) end
+		if target and now >= record.nextHit and distance.Magnitude <= stop + 0.01 and Navigation.CanStrike(model, target) and Targets.Visible(model, target, record.root.Position, destination.Position) then
 			record.nextHit = now + record.interval/KunaiSlow.multiplier(model,now)/(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1)
 			record.lastStrike = now
 			model:SetAttribute("SummonSwingAt", now); model:SetAttribute("SummonSwingStep", 1)
@@ -232,7 +248,7 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 				Damage.ApplyAttack(model, humanoid, record.attackDamage+roll)
 			end
 		end
-		local moving = Navigation.Step(model, character, target or character, destination, stop, now, delta,
+		local moving = Navigation.Step(model, character, target or character, destination, stop, now, elapsed,
 			record.speed * Oil.Movement(model, now)*(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1))
 		model:SetAttribute("SummonMoving", moving)
 	end

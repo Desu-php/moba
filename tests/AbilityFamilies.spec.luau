@@ -29,6 +29,6 @@ for _,key in {"W","A","S","D","Tab","LeftShift","One","Six"} do assert(Families.
 assert(Families.learning("Four")=="SageMode" and Families.learning("Five")=="KCM")
 print("PASS family navigation: "..count.." described, whitelisted choices")
 
-assert(table.find(Heroes.Heroes.OrangeNinja.Abilities,"ShadowSleep"),"source sleep restored to Naruto allowlist")
-assert(Config.PrototypeEnabled.ShadowSleep==true)
+assert(not table.find(Heroes.Heroes.OrangeNinja.Abilities,"ShadowSleep"))
+assert(not (Config.PrototypeEnabled :: {[string]:boolean}).ShadowSleep)
 assert(Families.resolve("E","Z")=="None")

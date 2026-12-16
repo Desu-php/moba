@@ -15,7 +15,6 @@ local allowed:{[string]:boolean}={Rasengan=true,Odama=true,Rasenshuriken=true,Ra
  ShadowClones=true,Gamakichi=true,
  SageMode=true,MeditationCast=true,MeditationRecall=true,KCM=true,KcmCancel=true,KcmDash=true,KuramaConvert=true,KuramaForm=true,KuramaBomb=true}
 for id in require("./NarutoExtraCatalog") do allowed[id]=true end
-allowed.ShadowSleep=true
 function M.allowed(id:string):boolean return allowed[id]==true end
 function M.entries(group:number,c:Context):{Entry}
  local out:{Entry}={}
@@ -24,39 +23,35 @@ function M.entries(group:number,c:Context):{Entry}
   table.insert(out,{key=key,id=id,name=name,quick=quick,command=command})
  end
  if group==1 then
-  if c.kurama then return out end
-  local shuriken=c.held and (c.variant=="Rasenshuriken" or c.variant=="RasenRenShuriken")
-  if shuriken then
-   if c.variant=="Rasenshuriken" and not c.enlarged then add("F","RasenshurikenEnlarge",if c.sage then "Чо Одама сюрикен" else "Одама сюрикен") end
+  if c.kurama then
+   add("G","KuramaCloneCombo","Совместный залп")
    return out
   end
+  local shuriken=c.held and (c.variant=="Rasenshuriken" or c.variant=="RasenRenShuriken")
   if c.rasengan>=1 then add("Q","Rasengan","Расенган","Rasengan") end
-  if c.rasengan>=2 then add("E","Odama",if c.kcm then "Ветка KCM" else "Одама","Odama") end
+  if c.rasengan>=2 then add("E","Odama",if c.kcm then "Усилить заряд" else "Одама","Odama") end
   if c.rasengan>=3 then add("R","Rasenshuriken","Расенсюрикен","Rasenshuriken") end
+  -- Keep the basic keys on screen while the held technique changes.
+  if shuriken then
+   if c.variant=="Rasenshuriken" and not c.enlarged then add("F","RasenshurikenEnlarge",if c.sage then "Чо Одама сюрикен" else "Одама сюрикен") end
+   if c.sage and c.clones>0 then add("G","CloneShuriken","Клон с сюрикеном") end
+   return out
+  end
   if c.sage then
    if c.held and c.variant=="Rasengan" and not c.kcm then add("F","SageRasenganStrike","Расен Ренган") end
-   if c.held and c.variant=="Odama" and c.level>=16 then add("T","ChoOdama","Чо Одама") end
+   if c.held and c.variant=="Odama" and not c.kcm and c.level>=16 then add("T","ChoOdama","Чо Одама") end
    if c.rasengan>=3 then add("G","RasenRenShuriken","Парный сюрикен","RasenRenShuriken") end
   end
-  if c.kcm and c.held and (c.variant=="Rasengan" or c.variant=="KcmRasenganBook") then
+  if c.kcm then
+   add("T","MiniRasenshuriken","Мини-сюрикен")
    add("H","PlanetaryRasengan","Планетарный")
    add("J","RasenRangan","Мини-Биджудама")
-   if c.variant=="Rasengan" then
-    add("Y","RasenKyugan","Кьюган")
-    add("U","RasenRampage","Ранган")
-   end
-  end
-  if c.kcm and c.held then
-   if c.variant=="PlanetaryRasengan" then add("F","PlanetaryRasenganAim","Направить удар") end
-   if c.variant=="Rasengan" or c.variant=="KcmRasenganBook" or c.variant=="PlanetaryRasengan" then add("T","MiniRasenshuriken","Мини-сюрикен") end
+   add("Y","RasenKyugan","Кьюган")
+   add("U","RasenRampage","Ранган")
+   if c.held and c.variant=="PlanetaryRasengan" then add("F","PlanetaryRasenganAim","Направить удар") end
   end
  elseif group==2 then
   if c.clones>0 then add("Q","ShadowClones","Призвать") end
-  if c.clones>=2 and not c.kurama then add("T","ShadowSleep","Ойроке") end
-  if c.clones>0 then
-   if c.kurama then add("G","KuramaCloneCombo","Совместный залп")
-   elseif c.sage and c.held and (c.variant=="Rasenshuriken" or c.variant=="RasenRenShuriken") then add("G","CloneShuriken","Клон с сюрикеном") end
-  end
  elseif group==3 then
   if c.gama>0 then add("Q","Gamakichi","Призвать") end
  elseif group==4 then
