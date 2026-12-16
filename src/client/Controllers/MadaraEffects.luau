@@ -6,6 +6,7 @@ local K=require(game.ReplicatedStorage.Shared.Abilities.MadaraKaton)
 local activeFire:{[Model]:{[string]:Folder}}={}
 local Wood=require(script.Parent.ObitoWoodVisual)
 local Bloom=require(script.Parent.MadaraBloom)
+local Views=require(script.Parent.NpcViews)
 local FX={}
 local function piece(parent:Folder,size:Vector3,position:Vector3,color:Color3,material:Enum.Material):Part
 	local p=Instance.new("Part")
@@ -115,23 +116,25 @@ function FX.play(m:any)
 		local rig=if costume then costume:FindFirstChild("MadaraStoreRig") else nil
 		local root=m.character:FindFirstChild("HumanoidRootPart")
 		if not rig or not root then folder:Destroy();return end
-		local shadows:{{part:BasePart,pose:CFrame,index:number}}={}
+		local shadows:{{source:BasePart,part:BasePart,pose:CFrame,index:number}}={}
 		for _,bone in rig:GetChildren() do
 			if not bone:IsA("BasePart") or bone.Transparency>=1 then continue end
 			local pose=root.CFrame:ToObjectSpace(bone.CFrame)
 			for i=1,if id=="Bind" then 1 else 4 do
-				local part=bone:Clone()
-				for _,item in part:GetChildren() do
-					if not item:IsA("DataModelMesh") then item:Destroy() end
-				end
-				part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
-				part.LocalTransparencyModifier=0;part.Transparency=.54;part.CastShadow=false
+				local part=Views.fragment(bone)
+				part.Transparency=.54
 				part.Color=Color3.fromRGB(90,100,120)
 				part.Parent=folder
-				table.insert(shadows,{part=part,pose=pose,index=i})
+				table.insert(shadows,{source=bone,part=part,pose=pose,index=i})
 			end
 		end
-		update=function(_:number,t:number)
+		Views.afterimage(folder,function()
+			local age=math.max(0,workspace:GetServerTimeNow()-m.at)
+			if not folder.Parent or age>=m.duration or not m.character.Parent or m.character:GetAttribute("LifeId")~=m.life then
+				for _,shadow in shadows do Views.releaseFragment(shadow.source,shadow.part) end
+				return false
+			end
+			local t=math.clamp(age/m.duration,0,1)
 			local target=if m.victim and m.victim.Parent then m.victim:GetPivot().Position else a:Lerp(b,t)
 			for _,shadow in shadows do
 				local angle=shadow.index*math.pi/2
@@ -139,7 +142,9 @@ function FX.play(m:any)
 				shadow.part.CFrame=CFrame.lookAt(target+offset,target)*shadow.pose
 				shadow.part.Transparency=.48+.49*t^4
 			end
-		end
+			return true
+		end)
+		return
 	else folder:Destroy();return end
 	local connection=Run.PreRender:Connect(function()
 		local age=math.max(0,workspace:GetServerTimeNow()-m.at)

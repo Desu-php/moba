@@ -39,13 +39,14 @@ local function remove(model: Model)
 	rigs[model] = nil
 end
 local function bind(model: Model)
+	if model:HasTag("MadaraWoodClone") then return end
 	local visual=Views.get(model)
 	local existing=rigs[model]
 	if existing and existing.visual~=visual then remove(model); existing=nil end
 	if visual==model and model:GetAttribute("NpcSkin") then return end
 	if existing then
 		-- Complete R15 clones keep the same limbs for their whole lifetime.
-		if #existing.joints==15 and model:GetAttribute("NativeNarutoClone")==true then return end
+		if #existing.joints==15 and (visual~=model or model:GetAttribute("RasenganHelper")==true) then return end
 		existing.joints = RigJoints.Collect(visual)
 		return
 	end

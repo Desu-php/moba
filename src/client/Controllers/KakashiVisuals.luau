@@ -1,11 +1,27 @@
 --!strict
+local Views=require(script.Parent.NpcViews)
 local Run=game:GetService("RunService")
 local Debris=game:GetService("Debris")
 local Tween=game:GetService("TweenService")
 local Rig=require(game.ReplicatedStorage.Shared.Combat.RigJoints)
 local Raiden=require(game.ReplicatedStorage.Shared.Abilities.KakashiRaiden)
 local StormLightning=require(script.Parent.StormLightning)
-local activeRaiden: {[Model]: {at:number,folder:Folder}} = {}
+local activeRaiden: {[Model]: {at:number,folder:Folder,decoy:Model,update:(number)->()}} = {}
+local function stop(source:Model)
+	local active=activeRaiden[source]
+	if not active then return end
+	activeRaiden[source]=nil
+	Views.giveBack(active.decoy)
+	active.folder:Destroy()
+end
+Run.RenderStepped:Connect(function()
+	local now=workspace:GetServerTimeNow()
+	for source,e in activeRaiden do
+		local t=now-e.at
+		if not e.folder.Parent or not source.Parent or t>Raiden.duration+.05 then stop(source)
+		else e.update(t) end
+	end
+end)
 local Effects={}
 local function piece(parent:Instance,name:string,size:Vector3,cf:CFrame,color:Color3,material:Enum.Material):Part
 	local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf;p.Anchored=true
@@ -16,7 +32,7 @@ function Effects.cast(msg:any)
 	local id=msg.id
 	if id=="RaidenEnded" then
 		local active=activeRaiden[msg.character]
-		if active and active.at==msg.at then active.folder:Destroy();activeRaiden[msg.character]=nil end
+		if active and active.at==msg.at then stop(msg.character) end
 		return
 	end
 	if id=="KakashiKamui" or id=="KakashiShelter" or id=="KakashiRescue" or id=="KamuiCancel" or id=="KamuiDepart" or id=="KamuiArrive" then
@@ -37,27 +53,15 @@ function Effects.cast(msg:any)
 		local delta=(point-origin)*Vector3.new(1,0,1)
 		if delta.Magnitude<.01 then return end
 		local frame=CFrame.lookAt(origin,origin+delta.Unit)
-		local previous=activeRaiden[msg.character]
-		if previous then previous.folder:Destroy() end
-		activeRaiden[msg.character]={at=msg.at,folder=folder}
-		folder.Destroying:Once(function()
-			local active=activeRaiden[msg.character]
-			if active and active.folder==folder then activeRaiden[msg.character]=nil end
-		end)
-		local decoy:Model
-		do
-			local source=msg.character :: Model
-			local archive=source.Archivable;source.Archivable=true;decoy=source:Clone();source.Archivable=archive
-			for _,v in decoy:GetDescendants() do
-				if v:IsA("LuaSourceContainer") then v:Destroy()
-				elseif v:IsA("BasePart") then v.CanCollide=false;v.CanQuery=false;v.CanTouch=false;v.Anchored=v.Name=="HumanoidRootPart" end
-			end
-			decoy.Name="Райден";decoy.Parent=folder
-		end
+		local source=msg.character :: Model
+		stop(source)
+		local decoy=Views.helper(source,"Raiden",workspace)
+		if not decoy then folder:Destroy();return end
+		-- Debris owns the lightning folder, never the leased costume.
 		local original:{[string]:Rig.Joint}={}
 		for _,entry in Rig.Collect(msg.character) do original[entry.key]=entry.joint end
 		local pairsToMirror:{{from:Rig.Joint,to:Rig.Joint}}={}
-		for _,entry in Rig.Collect(decoy) do
+		for _,entry in Views.joints(decoy) do
 			local k=entry.key
 			local other=if k:sub(1,4)=="Left" then "Right"..k:sub(5) elseif k:sub(1,5)=="Right" then "Left"..k:sub(6) else k
 			if original[other] then table.insert(pairsToMirror,{from=original[other],to=entry.joint}) end
@@ -74,10 +78,7 @@ function Effects.cast(msg:any)
 			local p=piece(folder,"Raikiri",Vector3.one*.7,CFrame.new(origin),Color3.fromRGB(195,238,255),Enum.Material.Neon)
 			p.Shape=Enum.PartType.Ball;table.insert(cores,p)
 		end
-		local update:RBXScriptConnection
-		update=Run.RenderStepped:Connect(function()
-			local t=workspace:GetServerTimeNow()-msg.at
-			if not folder.Parent or not msg.character.Parent or t>Raiden.duration+.05 then update:Disconnect();folder:Destroy();return end
+		activeRaiden[source]={at=msg.at,folder=folder,decoy=decoy,update=function(t:number)
 			for _,pair in pairsToMirror do
 				local cf=pair.from.Transform
 				local x,y,z=cf:ToEulerAnglesXYZ();local pos=cf.Position
@@ -99,7 +100,7 @@ function Effects.cast(msg:any)
 				end
 				if (a-b).Magnitude>.02 then cable.Size=Vector3.new(.1+.045*math.sin(t*67),.13,(a-b).Magnitude);cable.CFrame=CFrame.lookAt((a+b)/2,b) end
 			end
-		end)
+		end}
 	elseif msg.id=="KakashiEarthWall" or msg.id=="KakashiWaterWall" then
 		-- The physical wall is replicated by the server. Animate the rising crest locally.
 		local heading=(point-origin)*Vector3.new(1,0,1)

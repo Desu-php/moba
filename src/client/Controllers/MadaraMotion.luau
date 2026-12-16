@@ -4,10 +4,11 @@ local Players=game:GetService("Players")
 local Tags=game:GetService("CollectionService")
 local Summons=require(script.Parent.MadaraSummonMotion)
 local Avatar=require(script.Parent.MadaraAvatarMotion)
+local Views=require(script.Parent.NpcViews)
 local Motion={}
 local rigs:{[Instance]:{Motor6D}}=setmetatable({},{__mode="k"}) :: any
 local function animate(model:Model,now:number)
-	local folder=model:FindFirstChild("HeroAppearance")
+	local folder=Views.get(model):FindFirstChild("HeroAppearance")
 	local root=model:FindFirstChild("HumanoidRootPart")
 	local hp=model:FindFirstChildOfClass("Humanoid")
 	if not folder or not root or not root:IsA("BasePart") or not hp or hp.Health<=0 then return end
@@ -77,7 +78,7 @@ function Motion.Start()
 			end
 		end
 		for _,model in Tags:GetTagged("MadaraWoodClone") do
-			if model:IsA("Model") then
+			if model:IsA("Model") and Views.get(model)~=model then
 				animate(model,now)
 				if model:GetAttribute("MadaraForm")==2 then Avatar.update(model,now,dt) end
 			end

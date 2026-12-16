@@ -93,24 +93,17 @@ end
 local function removeHelper(source:Model,poof:boolean)
 	local helper=helpers[source]; if not helper then return end
 	if poof and helper.model.Parent then create(helper.model:GetPivot().Position,"Smoke",nil) end
-	helper.model:Destroy(); helpers[source]=nil
+	Views.giveBack(helper.model); helpers[source]=nil
 end
 local function helper(source:Model,cast:number)
-	if helpers[source] then return end
+	if helpers[source] or not folder then return end
 	local root=source:FindFirstChild("HumanoidRootPart"); if not root or not root:IsA("BasePart") then return end
-	local old=source.Archivable; source.Archivable=true; local copy=source:Clone(); source.Archivable=old
- local copiedHumanoid=copy:FindFirstChildOfClass("Humanoid"); if copiedHumanoid then copiedHumanoid.EvaluateStateMachine=false end
-	for _,item in copy:GetDescendants() do
-		if item:IsA("LuaSourceContainer") or item:IsA("Tool") or item:IsA("ForceField") then item:Destroy()
-		elseif item:IsA("BasePart") then item.CanCollide=false; item.CanTouch=false; item.CanQuery=false; item.Massless=true end
-	end
-	copy.Name="RasenganPreparationHelper"; copy:SetAttribute("RasenganHelper",true); copy:SetAttribute("RasenganPhase","")
-	copy:SetAttribute("RasenganVisible",false); copy:SetAttribute("RasenganHeld",false); copy:SetAttribute("EntityKind","Cosmetic")
-	local copyRoot=copy:FindFirstChild("HumanoidRootPart") :: BasePart; copyRoot.Anchored=true
-	local humanoid=copy:FindFirstChildOfClass("Humanoid"); if humanoid then humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end
+	local copy=Views.helper(source,"RasenganPreparationHelper",folder)
+	if not copy then return end
+	copy:SetAttribute("RasenganHelper",true)
 	-- Cosmetic choreography: the helper works beside the palm, not seven studs away.
 	local position=root.Position+root.CFrame.RightVector*2.3+root.CFrame.LookVector*.6
-	copy:PivotTo(CFrame.lookAt(position,root.Position)); copy.Parent=folder
+	copy:PivotTo(CFrame.lookAt(position,root.Position))
 	helpers[source]={model=copy,cast=cast}; create(position,"Smoke",nil)
 end
 local function visible(model:Model,now:number): boolean

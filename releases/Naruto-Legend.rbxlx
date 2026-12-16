@@ -6189,24 +6189,17 @@ end
 local function removeHelper(source:Model,poof:boolean)
 	local helper=helpers[source]; if not helper then return end
 	if poof and helper.model.Parent then create(helper.model:GetPivot().Position,"Smoke",nil) end
-	helper.model:Destroy(); helpers[source]=nil
+	Views.giveBack(helper.model); helpers[source]=nil
 end
 local function helper(source:Model,cast:number)
-	if helpers[source] then return end
+	if helpers[source] or not folder then return end
 	local root=source:FindFirstChild("HumanoidRootPart"); if not root or not root:IsA("BasePart") then return end
-	local old=source.Archivable; source.Archivable=true; local copy=source:Clone(); source.Archivable=old
- local copiedHumanoid=copy:FindFirstChildOfClass("Humanoid"); if copiedHumanoid then copiedHumanoid.EvaluateStateMachine=false end
-	for _,item in copy:GetDescendants() do
-		if item:IsA("LuaSourceContainer") or item:IsA("Tool") or item:IsA("ForceField") then item:Destroy()
-		elseif item:IsA("BasePart") then item.CanCollide=false; item.CanTouch=false; item.CanQuery=false; item.Massless=true end
-	end
-	copy.Name="RasenganPreparationHelper"; copy:SetAttribute("RasenganHelper",true); copy:SetAttribute("RasenganPhase","")
-	copy:SetAttribute("RasenganVisible",false); copy:SetAttribute("RasenganHeld",false); copy:SetAttribute("EntityKind","Cosmetic")
-	local copyRoot=copy:FindFirstChild("HumanoidRootPart") :: BasePart; copyRoot.Anchored=true
-	local humanoid=copy:FindFirstChildOfClass("Humanoid"); if humanoid then humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end
+	local copy=Views.helper(source,"RasenganPreparationHelper",folder)
+	if not copy then return end
+	copy:SetAttribute("RasenganHelper",true)
 	-- Cosmetic choreography: the helper works beside the palm, not seven studs away.
 	local position=root.Position+root.CFrame.RightVector*2.3+root.CFrame.LookVector*.6
-	copy:PivotTo(CFrame.lookAt(position,root.Position)); copy.Parent=folder
+	copy:PivotTo(CFrame.lookAt(position,root.Position))
 	helpers[source]={model=copy,cast=cast}; create(position,"Smoke",nil)
 end
 local function visible(model:Model,now:number): boolean
@@ -10685,6 +10678,7 @@ local function visualCopy(source:Folder,model:Model):Folder
  end
  return copy
 end
+Controller.visualCopy=visualCopy
 local function stage(state:State,folder:Folder)
  if state.source==folder then return end
  if folder:GetAttribute("AppearanceForm")=="Itachi" or state.model:GetAttribute("HeroId")=="Itachi" then
@@ -10746,6 +10740,7 @@ local function stage(state:State,folder:Folder)
  end)
 end
 local function bind(model:Model)
+ if model:GetAttribute("EntityKind")=="Cosmetic" and model:GetAttribute("HeroId")~="Itachi" then return end
  -- Shadow clones keep their spawn costume for their entire lifetime.
  if model:GetAttribute("NativeNarutoClone")==true or states[model] then return end
  local state:State={model=model,source=nil,shown=nil,generation=0,connection=nil};states[model]=state
@@ -11567,13 +11562,14 @@ local function remove(model: Model)
 	rigs[model] = nil
 end
 local function bind(model: Model)
+	if model:HasTag("MadaraWoodClone") then return end
 	local visual=Views.get(model)
 	local existing=rigs[model]
 	if existing and existing.visual~=visual then remove(model); existing=nil end
 	if visual==model and model:GetAttribute("NpcSkin") then return end
 	if existing then
 		-- Complete R15 clones keep the same limbs for their whole lifetime.
-		if #existing.joints==15 and model:GetAttribute("NativeNarutoClone")==true then return end
+		if #existing.joints==15 and (visual~=model or model:GetAttribute("RasenganHelper")==true) then return end
 		existing.joints = RigJoints.Collect(visual)
 		return
 	end
@@ -12201,6 +12197,7 @@ return InputController
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local Views=require(script.Parent.NpcViews)
 local Art=require(script.Parent.RasenganVisual)
 local Poses=require(game.ReplicatedStorage.Shared.Combat.HeroPoses)
 type Effect={group:Model,source:Model,kind:string,at:number,position:Vector3,direction:Vector3,clone:Model?,orb:Art.Orb?,parts:{Part}}
@@ -12208,26 +12205,18 @@ local active:{[number]:Effect}={}
 local V={}
 local function remove(id:number)
  local e=active[id];if not e then return end
- if e.orb then Art.Destroy(e.orb) end;e.group:Destroy();active[id]=nil
+ if e.orb then Art.Destroy(e.orb) end
+ if e.clone then Views.giveBack(e.clone) end
+ e.group:Destroy();active[id]=nil
 end
 function V.Event(m:any,parent:Folder)
  if m.kind=="KcmRasenganEnd" or m.kind=="KcmRasenganHit" and m.ability=="RasenRangan" then remove(m.id);return end
  if m.kind=="KcmRasenganMove" then local e=active[m.id];if e then e.position=m.position;e.direction=m.direction end;return end
  if m.kind~="KcmRasenganStart" then return end
+ remove(m.id)
  local group=Instance.new("Model");group.Name=m.ability.."Effect";group.Parent=parent
  local e:Effect={group=group,source=m.source,kind=m.ability,at=m.at,position=m.position,direction=m.direction,clone=nil,orb=nil,parts={}}
- if e.kind=="RasenRangan" then
-  local old=e.source.Archivable;e.source.Archivable=true;local copy=e.source:Clone();e.source.Archivable=old
-  for _,item in copy:GetDescendants() do
-   if item:IsA("LuaSourceContainer") or item:IsA("Tool") or item:IsA("ForceField") then item:Destroy()
-   elseif item:IsA("BasePart") then item.CanCollide=false;item.CanTouch=false;item.CanQuery=false;item.Massless=true end
-  end
-  copy.Name="KcmRasenganClone";copy:SetAttribute("EntityKind","Cosmetic");copy:SetAttribute("RasenganHeld",false);copy:SetAttribute("RasenganVisible",false)
-  copy:SetAttribute("RasenganVariant","Odama");copy:SetAttribute("RasenganPhase","Holding");copy:SetAttribute("RasenganStartedAt",m.at)
-  local h=copy:FindFirstChildOfClass("Humanoid");if h then h.EvaluateStateMachine=false;h.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end
-  local root=copy:FindFirstChild("HumanoidRootPart");if root and root:IsA("BasePart") then root.Anchored=true end
-  copy.Parent=group;e.clone=copy;e.orb=Art.Create(group,copy,true)
- else
+ if e.kind~="RasenRangan" then
   for i=1,36 do
    local p=Instance.new("Part");p.Name="ChakraArm"..i;p.Material=Enum.Material.Neon;p.Color=Color3.fromRGB(255,173,30);p.Transparency=.28
    p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false;p.CastShadow=false;p.Parent=group;table.insert(e.parts,p)
@@ -12240,10 +12229,21 @@ function V.Update(now:number,dt:number)
   local t=math.max(0,now-e.at)
   if not e.source.Parent or t>15 then remove(id);continue end
   local copy=e.clone
+  if e.kind=="RasenRangan" and not copy then
+   copy=Views.helper(e.source,"KcmRasenganClone",e.group)
+   if not copy then continue end
+   copy:SetAttribute("RasenganVariant","Odama")
+   copy:SetAttribute("RasenganPhase","Holding")
+   copy:SetAttribute("RasenganStartedAt",e.at)
+   e.clone=copy;e.orb=Art.Create(e.group,copy,true)
+  end
   if copy then
    copy:PivotTo(CFrame.lookAt(e.position,e.position+e.direction))
    local pose=Poses.sample(if t<1 then "OdamaPrepare" else "RasenganStrike",t,if t<1 then t else 1)
-   for _,motor in copy:GetDescendants() do if motor:IsA("Motor6D") then local a=pose[motor.Name];if a then motor.Transform=CFrame.Angles(a[1],a[2],a[3]) end end end
+   for _,entry in Views.joints(copy) do
+    local a=pose[entry.key]
+    if a then entry.joint.Transform=CFrame.Angles(a[1],a[2],a[3]) end
+   end
    local hand=copy:FindFirstChild("RightHand");if e.orb and hand and hand:IsA("BasePart") then Art.Update(e.orb,copy,hand,now,dt) end
   else
    local root=e.source:FindFirstChild("HumanoidRootPart");if not root or not root:IsA("BasePart") then remove(id);continue end
@@ -13420,10 +13420,12 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local RS=game:GetService("ReplicatedStorage")
 local Visibility=require(RS.Shared.Combat.EnemyVisibility)
+local Rig=require(RS.Shared.Combat.RigJoints)
+local Costume=require(script.Parent.HeroAppearanceTransition)
 local Stream=require(script.Parent.NpcMotion)
 local Views={appeared=Instance.new("BindableEvent")}
 local shown: {[Model]:boolean}=setmetatable({},{__mode="k"}) :: any
-type View={rig: Model, root: BasePart, hp: Humanoid, key: string, last: CFrame, from: CFrame, at: number}
+type View={rig: Model, root: BasePart, hp: Humanoid, key: string, last: CFrame, from: CFrame, at: number, speed:number, distance:number, wood:boolean}
 local live: {[Model]: View}={}
 local spare: {[string]: {Model}}={}
 local pending: {[Model]: boolean}={}
@@ -13432,11 +13434,18 @@ local lifespan=require(RS.Shared.Abilities.NarutoDefinitions).Clones.Lifetime
 local parent=Instance.new("Folder")
 parent.Name="LocalNpcViews"
 parent.Parent=workspace
-local function release(m: Model, v: View)
- live[m]=nil
- local rig=v.rig
+local function recycle(rig:Model,key:string)
  rig.Parent=nil
- if count>=36 then rig:Destroy() return end
+ if count>=36 then
+  -- Replace a spare from a different form so a full pool can still adapt to new casts.
+  local largest=spare[key]
+  for _,batch in spare do
+   if not largest or #batch>#largest then largest=batch end
+  end
+  if not largest or largest==spare[key] then rig:Destroy();return end
+  local evicted=table.remove(largest)
+  if evicted then evicted:Destroy();count-=1 end
+ end
  for _,item in rig:GetDescendants() do
   if item:IsA("Motor6D") then item.Transform=CFrame.identity
   elseif item:IsA("AnimationConstraint") then item.Transform=CFrame.identity
@@ -13451,9 +13460,55 @@ local function release(m: Model, v: View)
    end
   elseif item:IsA("BasePart") then item.LocalTransparencyModifier=0 end
  end
- if not spare[v.key] then spare[v.key]={} end
- table.insert(spare[v.key],rig)
+ if not spare[key] then spare[key]={} end
+ table.insert(spare[key],rig)
  count+=1
+end
+local function release(m:Model,v:View)
+ live[m]=nil
+ recycle(v.rig,v.key)
+end
+local function take(key:string):Model?
+ local cached=if spare[key] then table.remove(spare[key]) else nil
+ if cached then count-=1 end
+ return cached
+end
+local function prepare(rig:Model)
+ rig:SetAttribute("EntityKind","Cosmetic")
+ if rig:GetAttribute("HeroId")=="Madara" then
+  local store=rig:FindFirstChild("MadaraStoreRig",true)
+  if store then store:SetAttribute("EntityKind","Cosmetic") end
+  return
+ end
+ -- Classic clothes require R15 before the view enters Workspace.
+ local h=Instance.new("Humanoid")
+ h.RigType=Enum.HumanoidRigType.R15
+ h.RequiresNeck=false
+ h.BreakJointsOnDeath=false
+ h.AutomaticScalingEnabled=false
+ h.EvaluateStateMachine=false
+ h.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+ h.Parent=rig
+end
+local function mount(rig:Model,container:Instance)
+ rig.Parent=container
+ -- Humanoid can re-enable torso collisions when entering Workspace, even with AI off.
+ for _,name in {"UpperTorso","LowerTorso"} do
+  local part=rig:FindFirstChild(name,rig:GetAttribute("HeroId")=="Madara")
+  if part and part:IsA("BasePart") then part.CanCollide=false end
+ end
+end
+local function template(key:string):Model?
+ local skins=RS:FindFirstChild("NpcSkins")
+ local skin=skins and skins:FindFirstChild(key)
+ if not skin or not skin:IsA("Model") or not skin.PrimaryPart then return nil end
+ if #skin:GetDescendants()~=skin:GetAttribute("PartsReady") then return nil end
+ return skin:Clone()
+end
+function Views.gait(m:Model,stride:number):(number,number)
+ local v=live[m]
+ if not v then return 0,0 end
+ return v.speed,(v.distance/stride)%1
 end
 function Views.get(m: Model): Model
  local v=live[m]
@@ -13465,6 +13520,117 @@ local function visible(m: Model, root: BasePart, limit: number): boolean
  local viewer=Players.LocalPlayer.Character
  return not Visibility.hidden(viewer,m) and not m:GetAttribute("ZabuzaHidden")
   and (not viewer or viewer:GetAttribute("ObitoRealm")==m:GetAttribute("ObitoRealm"))
+end
+-- Ability helpers may appear before the first combat summon publishes a skin.
+-- In that case copy only the skeleton, classic clothes and the current costume.
+local leases:{[Model]:string}={}
+local bones:{[Model]:{Rig.Entry}}=setmetatable({},{__mode="k"}) :: any
+local function localSkin(source:Model,hero:string):Model?
+ local outfit=source:FindFirstChild("HeroAppearance")
+ if not outfit or not outfit:IsA("Folder") then return nil end
+ local expected=outfit:GetAttribute("AppearanceParts")
+ if typeof(expected)=="number" and #outfit:GetChildren()<expected then return nil end
+ if hero=="OrangeNinja" and (not source:FindFirstChildOfClass("Shirt") or not source:FindFirstChildOfClass("Pants")) then return nil end
+ local descendants=outfit:GetAttribute("AppearanceDescendants")
+ if typeof(descendants)=="number" and #outfit:GetDescendants()<descendants then return nil end
+ local rig=Instance.new("Model")
+ rig:SetAttribute("HeroId",hero)
+ Rig.copyBody(source,rig)
+ if not rig.PrimaryPart then rig:Destroy();return nil end
+ for _,item in source:GetChildren() do
+  if item:IsA("Shirt") or item:IsA("Pants") then item:Clone().Parent=rig end
+ end
+ local display=Costume.visualCopy(outfit,rig)
+ display.Parent=rig
+ if #display:GetChildren()==0 then rig:Destroy();return nil end
+ Rig.cosmetic(rig)
+ return rig
+end
+function Views.helper(source:Model,name:string,container:Instance):Model?
+ if not source.Parent then return nil end
+ local root=source:FindFirstChild("HumanoidRootPart")
+ if not root or not root:IsA("BasePart") or not visible(source,root,290) then return nil end
+ local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
+ local form=tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
+ local skin=hero.."_"..form
+ -- Only preparation helpers are driven by HeroMotionController. Other effects
+ -- can share an identical costume because they supply their own joint poses.
+ local key=(if name=="RasenganPreparationHelper" then "Preparation_" else "Effect_")..skin
+ local rig=take(key)
+ if not rig then
+  local outfit=source:FindFirstChild("HeroAppearance")
+  rig=template(skin)
+  if not rig and outfit and outfit:GetAttribute("AppearanceForm")==form then rig=localSkin(source,hero) end
+  if not rig then return nil end
+  local entries=Rig.Collect(rig)
+  if #entries~=15 then rig:Destroy();return nil end
+  bones[rig]=entries
+  prepare(rig)
+  rig:SetAttribute("RasenganHeld",false)
+  rig:SetAttribute("RasenganVisible",false)
+ end
+ rig.Name=name
+ leases[rig]=key
+ rig:PivotTo(root.CFrame)
+ mount(rig,container)
+ return rig
+end
+function Views.joints(rig:Model):{Rig.Entry}
+ return bones[rig]
+end
+function Views.giveBack(rig:Model)
+ local key=leases[rig]
+ if not key then return end
+ leases[rig]=nil
+ for _,name in {"RasenganHelper","RasenganPhase","RasenganVariant","RasenganStartedAt"} do rig:SetAttribute(name,nil) end
+ recycle(rig,key)
+end
+-- Static silhouettes distort individual parts. Never lease an entire animated rig for them.
+-- Weak keys let an old costume go when its source is replaced.
+local fragments:{[BasePart]:{BasePart}}=setmetatable({},{__mode="k"}) :: any
+local freeFragments=0
+local afterimages:{[Folder]:()->boolean}={}
+function Views.afterimage(folder:Folder,step:()->boolean)
+ afterimages[folder]=step
+end
+Run.PreRender:Connect(function()
+ if not next(afterimages) then return end
+ if freeFragments>=180 then
+  -- Recount once per frame at capacity, after weak keys may have disappeared.
+  freeFragments=0
+  for _,batch in fragments do freeFragments+=#batch end
+ end
+ for folder,step in afterimages do
+  if not step() then afterimages[folder]=nil;folder:Destroy() end
+ end
+end)
+function Views.fragment(source:BasePart):BasePart
+ local batch=fragments[source]
+ local part=if batch then table.remove(batch) else nil
+ if part then
+  freeFragments-=1
+  part.Size=source.Size
+  part.Color=source.Color
+ else
+  part=source:Clone()
+  for _,item in part:GetChildren() do
+   if not (item:IsA("DataModelMesh") or item:IsA("Decal") or item:IsA("SurfaceAppearance")) then item:Destroy() end
+  end
+  for _,tag in part:GetTags() do part:RemoveTag(tag) end
+  part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.CastShadow=false
+  part.LocalTransparencyModifier=0
+ end
+ return part
+end
+function Views.releaseFragment(source:BasePart,part:BasePart)
+ if not part.Parent or not source.Parent then return end
+ if freeFragments>=180 then return end
+ local batch=fragments[source]
+ if not batch then batch={};fragments[source]=batch end
+ if #batch>=4 then return end
+ part.Parent=nil
+ table.insert(batch,part)
+ freeFragments+=1
 end
 local function track(item: Instance)
  if item:IsA("Model") and item:GetAttribute("NpcSkin") then pending[item]=true end
@@ -13478,7 +13644,7 @@ workspace.ChildAdded:Connect(watch)
 local summons=workspace:FindFirstChild("HeroSummons")
 if summons then watch(summons) end
 local nextScan=0
-Run.PreSimulation:Connect(function()
+Run.PreSimulation:Connect(function(dt)
  local now=os.clock()
  debug.profilebegin("NPC.Views")
  if now>=nextScan then
@@ -13490,34 +13656,24 @@ Run.PreSimulation:Connect(function()
  end
  local budget=3
  for m in pending do
-  if not m.Parent or live[m] then pending[m]=nil continue end
+  if not m.Parent then pending[m]=nil;continue end
   local root=m:FindFirstChild("HumanoidRootPart")
   local hp=m:FindFirstChildOfClass("Humanoid")
   if not root or not root:IsA("BasePart") or not hp then continue end
-  if hp.Health<=0 or not visible(m,root,260) then pending[m]=nil continue end
+  if hp.Health<=0 or not visible(m,root,if live[m] then 290 else 260) then pending[m]=nil;continue end
   local key=tostring(m:GetAttribute("NpcSkin"))
-  local skins=RS:FindFirstChild("NpcSkins")
-  local skin=skins and skins:FindFirstChild(key)
-  if not skin or not skin:IsA("Model") or not skin.PrimaryPart then continue end
-  local cached=if spare[key] then table.remove(spare[key]) else nil
-  local rig: Model
-  if cached then rig=cached; count-=1 else
-   if #skin:GetDescendants()~=skin:GetAttribute("PartsReady") then continue end
-   rig=skin:Clone()
-   rig:SetAttribute("EntityKind","Cosmetic")
-   local h=Instance.new("Humanoid")
-   -- Classic clothing needs the R15 layout of the skin before the rig enters Workspace.
-   h.RigType=Enum.HumanoidRigType.R15
-   h.RequiresNeck=false
-   h.BreakJointsOnDeath=false
-   h.AutomaticScalingEnabled=false
-   h.EvaluateStateMachine=false
-   h.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-   h.Parent=rig
+  local previous=live[m]
+  if previous and previous.key==key then pending[m]=nil;continue end
+  local rig=take(key)
+  if not rig then
+   rig=template(key)
+   if not rig then continue end
+   prepare(rig)
   end
+  if previous then release(m,previous) end
   local frame=root.CFrame
   rig:PivotTo(frame)
-  rig.Parent=parent
+  mount(rig,parent)
   if m:GetAttribute("NativeNarutoClone") and not shown[m] then
    shown[m]=true
    local ends=m:GetAttribute("RasenganExpiresAt")
@@ -13525,27 +13681,35 @@ Run.PreSimulation:Connect(function()
     Views.appeared:Fire(frame.Position)
    end
   end
-  live[m]={rig=rig,root=root,hp=hp,key=key,last=frame,from=frame,at=now}
+  live[m]={rig=rig,root=root,hp=hp,key=key,last=frame,from=frame,at=now,wood=rig:GetAttribute("HeroId")=="Madara",speed=if previous then previous.speed else 0,distance=if previous then previous.distance else 0}
   pending[m]=nil
   budget-=1
   if budget==0 then break end
  end
  for m,v in live do
-  if not m.Parent or not v.root.Parent or v.hp.Health<=0 or not visible(m,v.root,290) then release(m,v) continue end
+  if not m.Parent or not v.root.Parent or v.hp.Health<=0 or not visible(m,v.root,290) then release(m,v);continue end
+  if v.wood and m:GetAttribute("NpcSkin")~=v.key then pending[m]=true end
   local step,flags=Stream.sample(m)
   local moving=flags==1 or (v.root.Position-v.last.Position).Magnitude>.025 or (now-v.at<.09 and v.root.Anchored and (v.from.Position-v.last.Position).Magnitude>.02)
   if (m:GetAttribute("SummonMoving")==true)~=moving then m:SetAttribute("SummonMoving",moving) end
   local frame=v.root.CFrame
   local body=v.rig.PrimaryPart
   if not body then continue end
-  if not v.root.Anchored then v.last=frame body.CFrame=frame continue end
-  if frame~=v.last then
+  local before=body.Position
+  if not v.root.Anchored then v.last=frame;body.CFrame=frame
+  elseif frame~=v.last then
    local delta=frame.Position-v.last.Position
    -- Never predict beyond the newest authoritative point or through a teleport.
    v.from=if delta.Magnitude>4 then frame elseif delta.Magnitude>1.6 and step:Dot(delta)>0 and step.Magnitude<delta.Magnitude then frame-step else body.CFrame
    v.last,v.at=frame,now
   end
   if body.CFrame~=frame then body.CFrame=v.from:Lerp(frame,math.min(1,(now-v.at)/.05)) end
+  if v.wood then
+   local delta=((body.Position-before)*Vector3.new(1,0,1)).Magnitude
+   if delta>4 then delta=0 end
+   v.distance+=delta
+   v.speed+=(delta/math.max(.001,dt)-v.speed)*(1-math.exp(-dt*14))
+  end
  end
  debug.profileend()
 end)
@@ -14085,7 +14249,8 @@ return V
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
--- Cosmetic copies have no Humanoids, scripts, tags, collision or targetability.
+local Views=require(script.Parent.NpcViews)
+-- Cosmetic copies have no scripts, tags, collision or targetability.
 type Effect={model:Model,orb:Part,halo:Part,second:Part?,blades:{Part},helper:Model?,caster:Model?,position:Vector3,direction:Vector3,phase:string,ability:string,at:number,last:number,radius:number,fade:number?}
 type Head={model:Model,caster:Model,at:number,untilAt:number}
 local active:{[string]:Effect}={};local heads:{[string]:Head}={}
@@ -14100,19 +14265,15 @@ local function part(parent:Instance,name:string,size:Vector3,color:Color3,shape:
  p.Size=size;p.Color=color;p.Material=Enum.Material.Neon;p.Shape=shape or Enum.PartType.Block;p.Parent=parent;return p
 end
 local function remove(key:string)
- local e=active[key];if e then e.model:Destroy();if e.helper then e.helper:Destroy() end;active[key]=nil end
+ local e=active[key];if e then e.model:Destroy();if e.helper then Views.giveBack(e.helper) end;active[key]=nil end
 end
 local function silhouette(caster:Model,position:Vector3,direction:Vector3):Model?
- local old=caster.Archivable;caster.Archivable=true;local copy=caster:Clone();caster.Archivable=old
+ local copy=Views.helper(caster,"ShurikenHelperClone",folder())
  if not copy then return nil end
- copy.Name="ShurikenHelperClone"
- for _,tag in game:GetService("CollectionService"):GetTags(copy) do game:GetService("CollectionService"):RemoveTag(copy,tag) end
- for key in copy:GetAttributes() do copy:SetAttribute(key,nil) end
  for _,d in copy:GetDescendants() do
-  if d:IsA("LuaSourceContainer") or d:IsA("Humanoid") or d:IsA("Tool") or d:IsA("Highlight") or d:IsA("ForceField") then d:Destroy()
-  elseif d:IsA("BasePart") then d.Anchored=true;d.CanCollide=false;d.CanTouch=false;d.CanQuery=false;d.Transparency=math.max(.25,d.Transparency) end
+  if d:IsA("BasePart") then d.LocalTransparencyModifier=.25 end
  end
- copy:PivotTo(CFrame.lookAt(position,position+direction));copy.Parent=folder();return copy
+ copy:PivotTo(CFrame.lookAt(position,position+direction));return copy
 end
 function V.Handle(m:any)
  if m.kind=="KuramaHeadStart" then
@@ -14153,7 +14314,7 @@ function V.Handle(m:any)
   e.position=m.position;e.direction=m.direction;e.phase=m.phase;e.last=workspace:GetServerTimeNow()
   if m.kind=="NarutoComboBlast" and e.ability=="KuramaHeadBomb" then e.radius=62.5;e.fade=workspace:GetServerTimeNow() end
   if e.phase=="Blast" and e.ability~="KuramaHeadBomb" then e.radius=math.max(1,m.radius or 1) end
-  if e.helper and e.phase~="Preparing" and workspace:GetServerTimeNow()>e.at+2.3 then e.helper:Destroy();e.helper=nil end
+  if e.helper and e.phase~="Preparing" and workspace:GetServerTimeNow()>e.at+2.3 then Views.giveBack(e.helper);e.helper=nil end
  elseif m.kind=="NarutoComboEnd" then
   local e=active[m.key];if e then if e.phase=="Blast" then e.fade=e.fade or workspace:GetServerTimeNow() else remove(m.key) end end
  end
@@ -15018,29 +15179,32 @@ return Controller
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local Views=require(script.Parent.NpcViews)
 local Art=require(script.Parent.RasenganVisual)
 local Poses=require(game.ReplicatedStorage.Shared.Combat.HeroPoses)
 type Held={orb:Art.Orb?,helpers:{Model},started:number}
 type Action={group:Model,source:Model,at:number,direction:Vector3,orb:Art.Orb?,hand:Part,helpers:{Model}}
 local held:{[Model]:Held}={};local actions:{[number]:Action}={};local bursts:{Art.Burst}={}
 local V={}
-local function clone(source:Model,parent:Instance):Model
- local old=source.Archivable;source.Archivable=true;local m=source:Clone();source.Archivable=old
- m.Name="SagePreparationClone";m:SetAttribute("EntityKind","Cosmetic");m:SetAttribute("RasenganHeld",false);m:SetAttribute("RasenganVisible",false)
- for _,item in m:GetDescendants() do
-  if item:IsA("LuaSourceContainer") or item:IsA("Tool") or item:IsA("ForceField") then item:Destroy()
-  elseif item:IsA("BasePart") then item.CanCollide=false;item.CanTouch=false;item.CanQuery=false;item.Massless=true end
+local function fill(helpers:{Model},count:number,source:Model,parent:Instance)
+ while #helpers<count do
+  local m=Views.helper(source,"SagePreparationClone",parent)
+  if not m then break end
+  table.insert(helpers,m)
  end
- local h=m:FindFirstChildOfClass("Humanoid");if h then h.EvaluateStateMachine=false;h.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end
- local root=m:FindFirstChild("HumanoidRootPart");if root and root:IsA("BasePart") then root.Anchored=true end
- m.Parent=parent;return m
 end
 local function pose(m:Model,key:string,t:number)
  local values=Poses.sample(key,t,math.min(1,t))
- for _,motor in m:GetDescendants() do if motor:IsA("Motor6D") then local a=values[motor.Name];if a then motor.Transform=CFrame.Angles(a[1],a[2],a[3]) end end end
+ for _,entry in Views.joints(m) do
+  local a=values[entry.key]
+  if a then entry.joint.Transform=CFrame.Angles(a[1],a[2],a[3]) end
+ end
 end
 local function removeAction(id:number)
- local a=actions[id];if a then a.group:Destroy();actions[id]=nil end
+ local a=actions[id];if a then
+  for _,m in a.helpers do Views.giveBack(m) end
+  a.group:Destroy();actions[id]=nil
+ end
 end
 function V.Event(m:any,parent:Folder)
  if m.kind=="SageActionEnd" then removeAction(m.id);return end
@@ -15048,12 +15212,13 @@ function V.Event(m:any,parent:Folder)
   local b=Art.Burst(parent,m.position,"Odama","Impact",workspace:GetServerTimeNow());b.radius=28.125;b.duration=.45;table.insert(bursts,b);return
  end
  if m.kind~="SageAction" then return end
+ removeAction(m.id)
  local group=Instance.new("Model");group.Name=m.action.."Effect";group.Parent=parent
  local hand=Instance.new("Part");hand.Transparency=1;hand.Anchored=true;hand.CanCollide=false;hand.CanTouch=false;hand.CanQuery=false;hand.Parent=group
  group:SetAttribute("RasenganVariant",if m.action=="ChoOdama" then "ChoOdama" else "Rasengan")
  group:SetAttribute("RasenganPhase","Holding");group:SetAttribute("RasenganStartedAt",m.startAt)
  local a:Action={group=group,source=m.source,at=m.startAt,direction=m.direction,orb=Art.Create(group,group,true),hand=hand,helpers={}}
- if m.action=="ChoOdama" then for _=1,2 do table.insert(a.helpers,clone(m.source,group)) end end
+ if m.action=="ChoOdama" then fill(a.helpers,2,m.source,group) end
  actions[m.id]=a
 end
 function V.Source(source:Model,parent:Folder,now:number,dt:number)
@@ -15063,7 +15228,7 @@ function V.Source(source:Model,parent:Folder,now:number,dt:number)
  local at=(source:GetAttribute("RasenganStartedAt") or 0) :: number
  local h:Held?=held[source]
  if h and (not active or h.started~=at) then
-  if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do m:Destroy() end;held[source]=nil;h=nil
+  if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do Views.giveBack(m) end;held[source]=nil;h=nil
  end
  if not active then return end
  if not h then local fresh:Held={orb=nil,helpers={},started=at};held[source]=fresh;h=fresh end
@@ -15076,8 +15241,8 @@ function V.Source(source:Model,parent:Folder,now:number,dt:number)
  elseif h.orb then Art.Destroy(h.orb);h.orb=nil end
  local ready=(source:GetAttribute("RasenganReadyAt") or 0) :: number
  local count=if now>=at+.1 and now<ready and source:GetAttribute("KcmActive")~=true then (if variant=="RasenRenShuriken" then 4 elseif variant=="Odama" then 1 else 2) else 0
- while #h.helpers<count do table.insert(h.helpers,clone(source,parent)) end
- while #h.helpers>count do local m=table.remove(h.helpers);if m then m:Destroy() end end
+ fill(h.helpers,count,source,parent)
+ while #h.helpers>count do local m=table.remove(h.helpers);if m then Views.giveBack(m) end end
  local root=source:FindFirstChild("HumanoidRootPart")
  if root and root:IsA("BasePart") then for i,m in h.helpers do
   local side=if i%2==0 then 1 else -1;local z=if i>2 then -3 else 2
@@ -15098,11 +15263,11 @@ function V.Update(now:number,dt:number)
  for i=#bursts,1,-1 do local b=bursts[i];if now>b.at+b.duration then b.group:Destroy();table.remove(bursts,i) else
   local p=b.parts[1];Art.UpdateBurst(b,p.Position,now)
  end end
- for model,h in held do if not model.Parent then if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do m:Destroy() end;held[model]=nil end end
+ for model,h in held do if not model.Parent then if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do Views.giveBack(m) end;held[model]=nil end end
 end
 function V.Clear()
  for id in actions do removeAction(id) end
- for _,h in held do if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do m:Destroy() end end;table.clear(held)
+ for _,h in held do if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do Views.giveBack(m) end end;table.clear(held)
  for _,b in bursts do b.group:Destroy() end;table.clear(bursts)
 end
 return V
@@ -19903,13 +20068,29 @@ ODkyMDI0NDY=]]></BinaryString>
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local Views=require(script.Parent.NpcViews)
 local Run=game:GetService("RunService")
 local Debris=game:GetService("Debris")
 local Tween=game:GetService("TweenService")
 local Rig=require(game.ReplicatedStorage.Shared.Combat.RigJoints)
 local Raiden=require(game.ReplicatedStorage.Shared.Abilities.KakashiRaiden)
 local StormLightning=require(script.Parent.StormLightning)
-local activeRaiden: {[Model]: {at:number,folder:Folder}} = {}
+local activeRaiden: {[Model]: {at:number,folder:Folder,decoy:Model,update:(number)->()}} = {}
+local function stop(source:Model)
+	local active=activeRaiden[source]
+	if not active then return end
+	activeRaiden[source]=nil
+	Views.giveBack(active.decoy)
+	active.folder:Destroy()
+end
+Run.RenderStepped:Connect(function()
+	local now=workspace:GetServerTimeNow()
+	for source,e in activeRaiden do
+		local t=now-e.at
+		if not e.folder.Parent or not source.Parent or t>Raiden.duration+.05 then stop(source)
+		else e.update(t) end
+	end
+end)
 local Effects={}
 local function piece(parent:Instance,name:string,size:Vector3,cf:CFrame,color:Color3,material:Enum.Material):Part
 	local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf;p.Anchored=true
@@ -19920,7 +20101,7 @@ function Effects.cast(msg:any)
 	local id=msg.id
 	if id=="RaidenEnded" then
 		local active=activeRaiden[msg.character]
-		if active and active.at==msg.at then active.folder:Destroy();activeRaiden[msg.character]=nil end
+		if active and active.at==msg.at then stop(msg.character) end
 		return
 	end
 	if id=="KakashiKamui" or id=="KakashiShelter" or id=="KakashiRescue" or id=="KamuiCancel" or id=="KamuiDepart" or id=="KamuiArrive" then
@@ -19941,27 +20122,15 @@ function Effects.cast(msg:any)
 		local delta=(point-origin)*Vector3.new(1,0,1)
 		if delta.Magnitude<.01 then return end
 		local frame=CFrame.lookAt(origin,origin+delta.Unit)
-		local previous=activeRaiden[msg.character]
-		if previous then previous.folder:Destroy() end
-		activeRaiden[msg.character]={at=msg.at,folder=folder}
-		folder.Destroying:Once(function()
-			local active=activeRaiden[msg.character]
-			if active and active.folder==folder then activeRaiden[msg.character]=nil end
-		end)
-		local decoy:Model
-		do
-			local source=msg.character :: Model
-			local archive=source.Archivable;source.Archivable=true;decoy=source:Clone();source.Archivable=archive
-			for _,v in decoy:GetDescendants() do
-				if v:IsA("LuaSourceContainer") then v:Destroy()
-				elseif v:IsA("BasePart") then v.CanCollide=false;v.CanQuery=false;v.CanTouch=false;v.Anchored=v.Name=="HumanoidRootPart" end
-			end
-			decoy.Name="Райден";decoy.Parent=folder
-		end
+		local source=msg.character :: Model
+		stop(source)
+		local decoy=Views.helper(source,"Raiden",workspace)
+		if not decoy then folder:Destroy();return end
+		-- Debris owns the lightning folder, never the leased costume.
 		local original:{[string]:Rig.Joint}={}
 		for _,entry in Rig.Collect(msg.character) do original[entry.key]=entry.joint end
 		local pairsToMirror:{{from:Rig.Joint,to:Rig.Joint}}={}
-		for _,entry in Rig.Collect(decoy) do
+		for _,entry in Views.joints(decoy) do
 			local k=entry.key
 			local other=if k:sub(1,4)=="Left" then "Right"..k:sub(5) elseif k:sub(1,5)=="Right" then "Left"..k:sub(6) else k
 			if original[other] then table.insert(pairsToMirror,{from=original[other],to=entry.joint}) end
@@ -19978,10 +20147,7 @@ function Effects.cast(msg:any)
 			local p=piece(folder,"Raikiri",Vector3.one*.7,CFrame.new(origin),Color3.fromRGB(195,238,255),Enum.Material.Neon)
 			p.Shape=Enum.PartType.Ball;table.insert(cores,p)
 		end
-		local update:RBXScriptConnection
-		update=Run.RenderStepped:Connect(function()
-			local t=workspace:GetServerTimeNow()-msg.at
-			if not folder.Parent or not msg.character.Parent or t>Raiden.duration+.05 then update:Disconnect();folder:Destroy();return end
+		activeRaiden[source]={at=msg.at,folder=folder,decoy=decoy,update=function(t:number)
 			for _,pair in pairsToMirror do
 				local cf=pair.from.Transform
 				local x,y,z=cf:ToEulerAnglesXYZ();local pos=cf.Position
@@ -20003,7 +20169,7 @@ function Effects.cast(msg:any)
 				end
 				if (a-b).Magnitude>.02 then cable.Size=Vector3.new(.1+.045*math.sin(t*67),.13,(a-b).Magnitude);cable.CFrame=CFrame.lookAt((a+b)/2,b) end
 			end
-		end)
+		end}
 	elseif msg.id=="KakashiEarthWall" or msg.id=="KakashiWaterWall" then
 		-- The physical wall is replicated by the server. Animate the rising crest locally.
 		local heading=(point-origin)*Vector3.new(1,0,1)
@@ -20148,13 +20314,15 @@ return Overlay
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
-local Run=game:GetService("RunService")
+local Views=require(script.Parent.NpcViews)
 local Afterimage={}
 function Afterimage.play(model:Model,focus:Vector3,axis:Vector3,warp:boolean)
 	local root=model:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then return end
+	local camera=workspace.CurrentCamera
+	if camera and (camera.CFrame.Position-(if warp then focus else root.Position)).Magnitude>290 then return end
 	local folder=Instance.new("Folder");folder.Name=if warp then "KamuiAfterimage" else "EarthDiveAfterimage"
-	local fragments:{ {part:BasePart,cf:CFrame,size:Vector3,alpha:number} }={}
+	local fragments:{ {source:BasePart,part:BasePart,cf:CFrame,size:Vector3,alpha:number} }={}
 	local display=model:FindFirstChild("DisplayedHeroAppearance")
 	local offset=if warp then focus-root.Position else Vector3.zero
 	for _,p in model:GetDescendants() do
@@ -20163,22 +20331,20 @@ function Afterimage.play(model:Model,focus:Vector3,axis:Vector3,warp:boolean)
 		local saved=p:GetAttribute("KakashiVisibleAlpha")
 		local alpha=if typeof(saved)=="number" then saved else p.Transparency
 		if alpha>=.97 then continue end
-		local copy=p:Clone()
-		for _,child in copy:GetChildren() do
-			if not (child:IsA("DataModelMesh") or child:IsA("Decal") or child:IsA("SurfaceAppearance")) then child:Destroy() end
-		end
-		copy.Anchored=true;copy.CanCollide=false;copy.CanQuery=false;copy.CanTouch=false;copy.CastShadow=false
+		local copy=Views.fragment(p)
 		copy.CFrame=p.CFrame+offset
 		copy.Transparency=alpha;copy.Parent=folder
-		table.insert(fragments,{part=copy,cf=copy.CFrame,size=p.Size,alpha=alpha})
+		table.insert(fragments,{source=p,part=copy,cf=copy.CFrame,size=p.Size,alpha=alpha})
 		if #fragments>=90 then break end
 	end
 	folder.Parent=workspace
 	local at=os.clock()
-	local connection:RBXScriptConnection
-	connection=Run.PreRender:Connect(function()
+	Views.afterimage(folder,function()
 		local t=math.clamp((os.clock()-at)/(if warp then .36 else .32),0,1)
-		if t>=1 or not model.Parent then connection:Disconnect();folder:Destroy();return end
+		if t>=1 or not model.Parent or not folder.Parent then
+			for _,f in fragments do Views.releaseFragment(f.source,f.part) end
+			return false
+		end
 		for _,f in fragments do
 			local cf=f.cf
 			if warp then
@@ -20192,6 +20358,7 @@ function Afterimage.play(model:Model,focus:Vector3,axis:Vector3,warp:boolean)
 			end
 			f.part.Transparency=f.alpha+(1-f.alpha)*t^1.5
 		end
+		return true
 	end)
 end
 return Afterimage
@@ -24880,6 +25047,7 @@ local K=require(game.ReplicatedStorage.Shared.Abilities.MadaraKaton)
 local activeFire:{[Model]:{[string]:Folder}}={}
 local Wood=require(script.Parent.ObitoWoodVisual)
 local Bloom=require(script.Parent.MadaraBloom)
+local Views=require(script.Parent.NpcViews)
 local FX={}
 local function piece(parent:Folder,size:Vector3,position:Vector3,color:Color3,material:Enum.Material):Part
 	local p=Instance.new("Part")
@@ -24989,23 +25157,25 @@ function FX.play(m:any)
 		local rig=if costume then costume:FindFirstChild("MadaraStoreRig") else nil
 		local root=m.character:FindFirstChild("HumanoidRootPart")
 		if not rig or not root then folder:Destroy();return end
-		local shadows:{{part:BasePart,pose:CFrame,index:number}}={}
+		local shadows:{{source:BasePart,part:BasePart,pose:CFrame,index:number}}={}
 		for _,bone in rig:GetChildren() do
 			if not bone:IsA("BasePart") or bone.Transparency>=1 then continue end
 			local pose=root.CFrame:ToObjectSpace(bone.CFrame)
 			for i=1,if id=="Bind" then 1 else 4 do
-				local part=bone:Clone()
-				for _,item in part:GetChildren() do
-					if not item:IsA("DataModelMesh") then item:Destroy() end
-				end
-				part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
-				part.LocalTransparencyModifier=0;part.Transparency=.54;part.CastShadow=false
+				local part=Views.fragment(bone)
+				part.Transparency=.54
 				part.Color=Color3.fromRGB(90,100,120)
 				part.Parent=folder
-				table.insert(shadows,{part=part,pose=pose,index=i})
+				table.insert(shadows,{source=bone,part=part,pose=pose,index=i})
 			end
 		end
-		update=function(_:number,t:number)
+		Views.afterimage(folder,function()
+			local age=math.max(0,workspace:GetServerTimeNow()-m.at)
+			if not folder.Parent or age>=m.duration or not m.character.Parent or m.character:GetAttribute("LifeId")~=m.life then
+				for _,shadow in shadows do Views.releaseFragment(shadow.source,shadow.part) end
+				return false
+			end
+			local t=math.clamp(age/m.duration,0,1)
 			local target=if m.victim and m.victim.Parent then m.victim:GetPivot().Position else a:Lerp(b,t)
 			for _,shadow in shadows do
 				local angle=shadow.index*math.pi/2
@@ -25013,7 +25183,9 @@ function FX.play(m:any)
 				shadow.part.CFrame=CFrame.lookAt(target+offset,target)*shadow.pose
 				shadow.part.Transparency=.48+.49*t^4
 			end
-		end
+			return true
+		end)
+		return
 	else folder:Destroy();return end
 	local connection=Run.PreRender:Connect(function()
 		local age=math.max(0,workspace:GetServerTimeNow()-m.at)
@@ -25045,10 +25217,11 @@ local Players=game:GetService("Players")
 local Tags=game:GetService("CollectionService")
 local Summons=require(script.Parent.MadaraSummonMotion)
 local Avatar=require(script.Parent.MadaraAvatarMotion)
+local Views=require(script.Parent.NpcViews)
 local Motion={}
 local rigs:{[Instance]:{Motor6D}}=setmetatable({},{__mode="k"}) :: any
 local function animate(model:Model,now:number)
-	local folder=model:FindFirstChild("HeroAppearance")
+	local folder=Views.get(model):FindFirstChild("HeroAppearance")
 	local root=model:FindFirstChild("HumanoidRootPart")
 	local hp=model:FindFirstChildOfClass("Humanoid")
 	if not folder or not root or not root:IsA("BasePart") or not hp or hp.Health<=0 then return end
@@ -25118,7 +25291,7 @@ function Motion.Start()
 			end
 		end
 		for _,model in Tags:GetTagged("MadaraWoodClone") do
-			if model:IsA("Model") then
+			if model:IsA("Model") and Views.get(model)~=model then
 				animate(model,now)
 				if model:GetAttribute("MadaraForm")==2 then Avatar.update(model,now,dt) end
 			end
@@ -25176,14 +25349,15 @@ local function triangle(parent: Folder, driver: BasePart, a: Vector3, b: Vector3
 	wedge(-right, -back, (a+c)*.5, math.abs(ac:Dot(back)))
 end
 
--- The fan is carried by every wood clone. Bound its fallback to one visual per driver.
-local function fanPart(driver: BasePart, layer: Folder, blade: boolean, alpha: number)
+-- Bound repeated props to one simple shape per driver while mesh data is unavailable.
+local function simplePart(driver: BasePart, layer: Folder, round: boolean, color: Color3, material: Enum.Material, alpha: number)
 	local part = Instance.new("Part")
-	part.Shape = if blade then Enum.PartType.Ball else Enum.PartType.Block
-	part.Color = if blade then Color3.fromRGB(100, 69, 61) else Color3.fromRGB(64, 52, 45)
+	part.Shape = if round then Enum.PartType.Ball else Enum.PartType.Block
+	part.Color = color
 	part.Size, part.CFrame = driver.Size, driver.CFrame
 	part.Transparency = alpha
-	part.Material = Enum.Material.Wood
+	part.Material = material
+	part.CastShadow = false
 	part.CanCollide, part.CanQuery, part.CanTouch, part.Massless = false, false, false, true
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0, weld.Part1 = driver, part
@@ -25200,7 +25374,15 @@ local function show(driver: BasePart)
 	layer.Name = "LowDetail"
 	local alpha = (driver:GetAttribute("PropTransparency") or 0) :: number
 	if driver.Name == "Gunbai0" or driver.Name == "Gunbai1" then
-		fanPart(driver, layer, driver.Name == "Gunbai0", alpha)
+		local blade = driver.Name == "Gunbai0"
+		simplePart(driver, layer, blade, if blade then Color3.fromRGB(100,69,61) else Color3.fromRGB(64,52,45), Enum.Material.Wood, alpha)
+		layer.Parent = driver
+		return
+	end
+	local owner = driver:FindFirstAncestorOfClass("Model")
+	if owner and owner.Name=="Madara_WoodArmor" then
+		local color = if driver.Name=="Susanoo4" then Color3.fromRGB(98,196,247) else Color3.fromRGB(56,132,224)
+		simplePart(driver, layer, true, color, Enum.Material.Neon, math.max(.55,alpha))
 		layer.Parent = driver
 		return
 	end
@@ -28116,28 +28298,19 @@ local Collection = game:GetService("CollectionService")
 local Run = game:GetService("RunService")
 local characterPose = require(game.ReplicatedStorage.Shared.Combat.MadaraPose)
 local dragonMotion = game.ReplicatedStorage.Shared.Combat.WoodDragonMotion
-local cloneTag, dragonTag = "MadaraWoodClone", "MadaraWoodDragon"
+local dragonTag = "MadaraWoodDragon"
+local Views=require(script.Parent.NpcViews)
 type Rig = {
-	root: BasePart, anchor: Part, joints: {Motor6D}, dragon: boolean,
-	speed: number, phase: number, pose: CFrame
+	root: BasePart, anchor: Part, joints: {Motor6D}, pose: CFrame
 }
 local rigs: {[Model]: Rig} = {}
 local pending: {[Model]: boolean} = {}
 local strideLength = 21.67*characterPose.clip("Run").length
-local function bind(model: Model, dragon: boolean): Rig?
+local function bind(model: Model): Rig?
 	local root = model.PrimaryPart
 	if not root or not model:IsDescendantOf(workspace) then return nil end
-	local joints: {Motor6D} = {}
-	if dragon then
-		local body = require(dragonMotion).joints(model)
-		if not body then return nil end
-		joints = body
-	else
-		local folder = model:FindFirstChild("HeroAppearance")
-		local mount = if folder then folder:FindFirstChild("AppearanceMount") else nil
-		if not mount or not mount:IsA("Motor6D") or not mount.Part1 then return nil end
-		table.insert(joints, mount)
-	end
+	local joints=require(dragonMotion).joints(model)
+	if not joints then return nil end
 	-- Only cosmetic joints move to this client-owned anchor. The combat root stays authoritative.
 	local anchor = Instance.new("Part")
 	anchor.Name = "SummonVisualRoot"
@@ -28146,7 +28319,7 @@ local function bind(model: Model, dragon: boolean): Rig?
 	anchor.CFrame = root.CFrame
 	anchor.Parent = model
 	for _,joint in joints do joint.Part0 = anchor end
-	return {root=root,anchor=anchor,joints=joints,dragon=dragon,speed=0,phase=0,pose=root.CFrame}
+	return {root=root,anchor=anchor,joints=joints,pose=root.CFrame}
 end
 local function remove(item:Instance)
 	if not item:IsA("Model") then return end
@@ -28160,47 +28333,36 @@ local function remove(item:Instance)
 	rigs[item] = nil
 end
 local function start()
-	for _,tag in {cloneTag,dragonTag} do
+	do
+		local tag=dragonTag
 		local function add(item:Instance)
-			if item:IsA("Model") then pending[item] = tag==dragonTag end
+			if item:IsA("Model") then pending[item] = true end
 		end
 		Collection:GetInstanceAddedSignal(tag):Connect(add)
 		Collection:GetInstanceRemovedSignal(tag):Connect(remove)
 		for _,item in Collection:GetTagged(tag) do add(item) end
 	end
 	Run.PreSimulation:Connect(function()
-		for model,dragon in pending do
-			local rig = bind(model,dragon)
+		for model in pending do
+			local rig = bind(model)
 			if rig then rigs[model]=rig;pending[model]=nil end
 		end
 		local now=workspace:GetServerTimeNow()
 		for model,rig in rigs do
-			if rig.dragon then require(dragonMotion).animate(model,rig.joints,now) end
+			require(dragonMotion).animate(model,rig.joints,now)
 		end
 	end)
 	Run.PreRender:Connect(function(dt)
 		for _,rig in rigs do
 			local target = rig.root.CFrame
 			local delta = target.Position-rig.pose.Position
-			if delta.Magnitude>14 or dt>.25 then
-				rig.pose,rig.speed = target,0
-			else
-				-- Filter incoming anchored-root snapshots at render frequency, including heading changes.
-				local previous = rig.pose.Position
-				rig.pose = rig.pose:Lerp(target,1-math.exp(-19*dt))
-				local step = rig.pose.Position-previous
-				local speed = Vector2.new(step.X,step.Z).Magnitude/math.max(dt,.001)
-				rig.speed += (speed-rig.speed)*(1-math.exp(-12*dt))
-				if not rig.dragon then rig.phase = (rig.phase + speed*dt/strideLength)%1 end
-			end
+			rig.pose = if delta.Magnitude>14 or dt>.25 then target else rig.pose:Lerp(target,1-math.exp(-19*dt))
 			rig.anchor.CFrame = rig.pose
 		end
 	end)
 end
 return {Start=start, gait=function(model:Model):(number, number)
-	local rig=rigs[model]
-	if not rig then return 0,0 end
-	return rig.speed,rig.phase
+	return Views.gait(model,strideLength)
 end}
 ]]></ProtectedString>
 							<string name="ScriptGuid">{079CD84C-6DAF-40DF-B1C7-93B176C51A77}</string>
@@ -28806,6 +28968,7 @@ return Grove
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Encoding = game:GetService("EncodingService")
 local library = script.Parent:WaitForChild("MadaraAvatarClips")
+local Views = require(script.Parent.NpcViews)
 local Motion = {}
 type Frames = {{CFrame}}
 type Clips = {idle: Frames, run: Frames?, strikes: {Frames}, contacts: {number}}
@@ -28864,17 +29027,22 @@ end
 
 function Motion.update(model: Model, now: number, dt: number)
 	local form = model:GetAttribute("MadaraForm")
-	local folder = model:FindFirstChild("MadaraAvatar")
+	local folder = Views.get(model):FindFirstChild("MadaraAvatar")
 	local root = model:FindFirstChild("HumanoidRootPart")
 	if not folder or folder:GetAttribute("AvatarForm")~=form or not root or not root:IsA("BasePart") then return end
 	local rig = rigs[folder] or bind(folder,root,form :: number)
 	if not rig then return end
 
-	local distance = ((root.Position-rig.position)*Vector3.new(1,0,1)).Magnitude
-	rig.position = root.Position
-	if distance>6 then distance=0 end
-	rig.stride = (rig.stride+distance/15)%1
-	rig.movement += (math.clamp(distance/math.max(.001,dt*12),0,1)-rig.movement)*(1-math.exp(-dt*12))
+	if model:HasTag("MadaraWoodClone") then
+		local speed,phase=Views.gait(model,15)
+		rig.stride,rig.movement=phase,math.clamp(speed/12,0,1)
+	else
+		local distance = ((root.Position-rig.position)*Vector3.new(1,0,1)).Magnitude
+		rig.position = root.Position
+		if distance>6 then distance=0 end
+		rig.stride = (rig.stride+distance/15)%1
+		rig.movement += (math.clamp(distance/math.max(.001,dt*12),0,1)-rig.movement)*(1-math.exp(-dt*12))
+	end
 
 	local start = (model:GetAttribute("CombatLastAttackAt") or 0) :: number
 	local hit = (model:GetAttribute("CombatAttackHitAt") or 0) :: number
@@ -38669,6 +38837,60 @@ function Rig.Collect(model: Model): { Entry }
 		end
 	end
 	return entries
+end
+-- Build a disconnected skeleton without copying the Character, gameplay tags or active effects.
+function Rig.copyBody(source: Model, rig: Model)
+ local parts: {[BasePart]: BasePart} = {}
+ -- Copy individual R15 body parts, never a Character, its scripts or its active costume.
+ for _,part in source:GetChildren() do
+  if not part:IsA("BasePart") or (part.Name~="HumanoidRootPart" and part.Name~="Head"
+   and not part.Name:match("Torso$") and not part.Name:match("Arm$") and not part.Name:match("Hand$")
+   and not part.Name:match("Leg$") and not part.Name:match("Foot$")) then continue end
+  local limb=part:Clone()
+  if not limb then continue end
+  for _,tag in limb:GetTags() do limb:RemoveTag(tag) end
+  for _,item in limb:GetDescendants() do
+   if not (item:IsA("Attachment") or item:IsA("AnimationConstraint") or item:IsA("Motor6D")
+    or item:IsA("DataModelMesh") or item:IsA("SurfaceAppearance")) then item:Destroy() end
+  end
+  for attr in limb:GetAttributes() do limb:SetAttribute(attr,nil) end
+  limb.LocalTransparencyModifier=0
+  limb.Parent=rig
+  parts[part]=limb
+  if part.Name=="HumanoidRootPart" then rig.PrimaryPart=limb end
+ end
+ local function remap(a: Attachment?): Attachment?
+  if not a then return nil end
+  if a:IsDescendantOf(rig) then return a end
+  local parent=parts[a.Parent :: BasePart]
+  return if parent then parent:FindFirstChild(a.Name) :: Attachment? else nil
+ end
+ for _,j in rig:GetDescendants() do
+  if j:IsA("Motor6D") then
+   local a,b=j.Part0,j.Part1
+   if not a or not b then j:Destroy();continue end
+   j.Part0=parts[a] or a
+   j.Part1=parts[b] or b
+   if not j.Part0:IsDescendantOf(rig) or not j.Part1:IsDescendantOf(rig) then j:Destroy();continue end
+   j.Transform=CFrame.identity
+  elseif j:IsA("AnimationConstraint") then
+   j.Attachment0=remap(j.Attachment0)
+   j.Attachment1=remap(j.Attachment1)
+   if not j.Attachment0 or not j.Attachment1 then j:Destroy();continue end
+   j.Transform=CFrame.identity
+  end
+ end
+end
+function Rig.cosmetic(rig: Model)
+ for _,item in rig:GetDescendants() do
+  if item:IsA("BasePart") then
+   item.Anchored=item==rig.PrimaryPart
+   item.Massless=true
+   item.CanCollide=false
+   item.CanQuery=false
+   item.CanTouch=false
+  end
+ end
 end
 return Rig
 ]]></ProtectedString>
@@ -58539,45 +58761,43 @@ local Appearance = require(script.Parent.HeroAppearanceService)
 local templates = Instance.new("Folder")
 templates.Name = "NpcSkins"
 templates.Parent = RS
+local Rig = require(RS.Shared.Combat.RigJoints)
 local Body = {}
+local function publish(rig: Model)
+ Rig.cosmetic(rig)
+ local size=#rig:GetDescendants()
+ rig:SetAttribute("PartsReady",size)
+ Metrics.created+=1+size
+ rig.Parent=templates
+end
+-- Keep the original queryable wood root. The store rig and optional armor are visual only.
+function Body.wood(model: Model, armor: ((Model,number)->())?)
+ local key=if armor then "Madara_WoodArmor" else "Madara_Wood"
+ if not templates:FindFirstChild(key) then
+  local rig=Instance.new("Model")
+  rig.Name=key
+  local root=Instance.new("Part")
+  root.Name="HumanoidRootPart"
+  root.Size=Vector3.new(2,2,1)
+  root.Transparency=1
+  root.Parent=rig
+  rig.PrimaryPart=root
+  rig:SetAttribute("HeroId","Madara")
+  Appearance.Dress(rig)
+  if armor then armor(rig,2) end
+  publish(rig)
+ end
+ model:SetAttribute("NpcSkin",key)
+end
 local function skin(source: Model, hero: string, form: string): string
  local key = hero.."_"..form
  if templates:FindFirstChild(key) then return key end
  debug.profilebegin("NPC.Template")
  local rig = Instance.new("Model")
  rig.Name = key
- local parts: {[BasePart]: BasePart} = {}
- -- Copy individual R15 body parts, never a Character, its scripts or its active costume.
- for _,part in source:GetChildren() do
-  if not part:IsA("BasePart") or (part.Name~="HumanoidRootPart" and part.Name~="Head"
-   and not part.Name:match("Torso$") and not part.Name:match("Arm$") and not part.Name:match("Hand$")
-   and not part.Name:match("Leg$") and not part.Name:match("Foot$")) then continue end
-  local limb=part:Clone()
-  for _,item in limb:GetDescendants() do
-   if not (item:IsA("Attachment") or item:IsA("AnimationConstraint") or item:IsA("Motor6D")
-    or item:IsA("DataModelMesh") or item:IsA("SurfaceAppearance")) then item:Destroy() end
-  end
-  for attr in limb:GetAttributes() do limb:SetAttribute(attr,nil) end
-  limb.Transparency=if part.Name=="HumanoidRootPart" then 1 else 0
-  limb.Parent=rig
-  parts[part]=limb
-  if part.Name=="HumanoidRootPart" then rig.PrimaryPart=limb end
- end
- local function remap(a: Attachment?): Attachment?
-  if not a then return nil end
-  local parent=parts[a.Parent :: BasePart]
-  return if parent then parent:FindFirstChild(a.Name) :: Attachment? else a
- end
- for _,j in rig:GetDescendants() do
-  if j:IsA("Motor6D") then
-   if j.Part0 then j.Part0=parts[j.Part0] or j.Part0 end
-   if j.Part1 then j.Part1=parts[j.Part1] or j.Part1 end
-   j.Transform=CFrame.identity
-  elseif j:IsA("AnimationConstraint") then
-   j.Attachment0=remap(j.Attachment0)
-   j.Attachment1=remap(j.Attachment1)
-   j.Transform=CFrame.identity
-  end
+ Rig.copyBody(source,rig)
+ for _,part in rig:GetChildren() do
+  if part:IsA("BasePart") then part.Transparency=if part==rig.PrimaryPart then 1 else 0 end
  end
  rig:SetAttribute("HeroId",hero)
  rig:SetAttribute("SagePhase",if form=="Sage" then "Active" else "")
@@ -58585,18 +58805,7 @@ local function skin(source: Model, hero: string, form: string): string
  rig:SetAttribute("KcmRank",if form=="Rikudo" then 3 else 1)
  rig:SetAttribute("KuramaActive",form=="Kurama")
  if rig:FindFirstChild("UpperTorso") then Appearance.Dress(rig) end
- for _,item in rig:GetDescendants() do
-  if item:IsA("BasePart") then
-   item.Anchored=item==rig.PrimaryPart
-   item.Massless=true
-   item.CanCollide=false
-   item.CanQuery=false
-   item.CanTouch=false
-  end
- end
- rig:SetAttribute("PartsReady",#rig:GetDescendants())
- Metrics.created+=1+#rig:GetDescendants()
- rig.Parent=templates
+ publish(rig)
  debug.profileend()
  return key
 end
@@ -74043,7 +74252,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		m.PrimaryPart = body
 		m:SetAttribute("SoleHeight", if wood then 2.8 else 2.1)
 		if wood then
-			MadaraAppearance.Apply(m)
+			require(script.Parent.NpcBody).wood(m,nil)
 			m:AddTag("MadaraWoodClone")
 		else
 			MadaraAppearance.attach(script.Parent:WaitForChild("MadaraDragon"),m,body,CFrame.identity,1,0,"DragonJoint")
@@ -93416,7 +93625,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 				if not alive() or not clone.Parent or not Damage.CanAct(clone) then return end
 				clone:SetAttribute("MadaraForm",2)
 				clone:SetAttribute("SummonArmor",10)
-				equipAvatar(clone,2)
+				require(script.Parent.NpcBody).wood(clone,equipAvatar)
 			end)
 		end
 	elseif id=="PerfectSusanoo" then

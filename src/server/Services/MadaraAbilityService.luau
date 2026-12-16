@@ -285,7 +285,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 				if not alive() or not clone.Parent or not Damage.CanAct(clone) then return end
 				clone:SetAttribute("MadaraForm",2)
 				clone:SetAttribute("SummonArmor",10)
-				equipAvatar(clone,2)
+				require(script.Parent.NpcBody).wood(clone,equipAvatar)
 			end)
 		end
 	elseif id=="PerfectSusanoo" then

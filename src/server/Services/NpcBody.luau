@@ -6,45 +6,43 @@ local Appearance = require(script.Parent.HeroAppearanceService)
 local templates = Instance.new("Folder")
 templates.Name = "NpcSkins"
 templates.Parent = RS
+local Rig = require(RS.Shared.Combat.RigJoints)
 local Body = {}
+local function publish(rig: Model)
+ Rig.cosmetic(rig)
+ local size=#rig:GetDescendants()
+ rig:SetAttribute("PartsReady",size)
+ Metrics.created+=1+size
+ rig.Parent=templates
+end
+-- Keep the original queryable wood root. The store rig and optional armor are visual only.
+function Body.wood(model: Model, armor: ((Model,number)->())?)
+ local key=if armor then "Madara_WoodArmor" else "Madara_Wood"
+ if not templates:FindFirstChild(key) then
+  local rig=Instance.new("Model")
+  rig.Name=key
+  local root=Instance.new("Part")
+  root.Name="HumanoidRootPart"
+  root.Size=Vector3.new(2,2,1)
+  root.Transparency=1
+  root.Parent=rig
+  rig.PrimaryPart=root
+  rig:SetAttribute("HeroId","Madara")
+  Appearance.Dress(rig)
+  if armor then armor(rig,2) end
+  publish(rig)
+ end
+ model:SetAttribute("NpcSkin",key)
+end
 local function skin(source: Model, hero: string, form: string): string
  local key = hero.."_"..form
  if templates:FindFirstChild(key) then return key end
  debug.profilebegin("NPC.Template")
  local rig = Instance.new("Model")
  rig.Name = key
- local parts: {[BasePart]: BasePart} = {}
- -- Copy individual R15 body parts, never a Character, its scripts or its active costume.
- for _,part in source:GetChildren() do
-  if not part:IsA("BasePart") or (part.Name~="HumanoidRootPart" and part.Name~="Head"
-   and not part.Name:match("Torso$") and not part.Name:match("Arm$") and not part.Name:match("Hand$")
-   and not part.Name:match("Leg$") and not part.Name:match("Foot$")) then continue end
-  local limb=part:Clone()
-  for _,item in limb:GetDescendants() do
-   if not (item:IsA("Attachment") or item:IsA("AnimationConstraint") or item:IsA("Motor6D")
-    or item:IsA("DataModelMesh") or item:IsA("SurfaceAppearance")) then item:Destroy() end
-  end
-  for attr in limb:GetAttributes() do limb:SetAttribute(attr,nil) end
-  limb.Transparency=if part.Name=="HumanoidRootPart" then 1 else 0
-  limb.Parent=rig
-  parts[part]=limb
-  if part.Name=="HumanoidRootPart" then rig.PrimaryPart=limb end
- end
- local function remap(a: Attachment?): Attachment?
-  if not a then return nil end
-  local parent=parts[a.Parent :: BasePart]
-  return if parent then parent:FindFirstChild(a.Name) :: Attachment? else a
- end
- for _,j in rig:GetDescendants() do
-  if j:IsA("Motor6D") then
-   if j.Part0 then j.Part0=parts[j.Part0] or j.Part0 end
-   if j.Part1 then j.Part1=parts[j.Part1] or j.Part1 end
-   j.Transform=CFrame.identity
-  elseif j:IsA("AnimationConstraint") then
-   j.Attachment0=remap(j.Attachment0)
-   j.Attachment1=remap(j.Attachment1)
-   j.Transform=CFrame.identity
-  end
+ Rig.copyBody(source,rig)
+ for _,part in rig:GetChildren() do
+  if part:IsA("BasePart") then part.Transparency=if part==rig.PrimaryPart then 1 else 0 end
  end
  rig:SetAttribute("HeroId",hero)
  rig:SetAttribute("SagePhase",if form=="Sage" then "Active" else "")
@@ -52,18 +50,7 @@ local function skin(source: Model, hero: string, form: string): string
  rig:SetAttribute("KcmRank",if form=="Rikudo" then 3 else 1)
  rig:SetAttribute("KuramaActive",form=="Kurama")
  if rig:FindFirstChild("UpperTorso") then Appearance.Dress(rig) end
- for _,item in rig:GetDescendants() do
-  if item:IsA("BasePart") then
-   item.Anchored=item==rig.PrimaryPart
-   item.Massless=true
-   item.CanCollide=false
-   item.CanQuery=false
-   item.CanTouch=false
-  end
- end
- rig:SetAttribute("PartsReady",#rig:GetDescendants())
- Metrics.created+=1+#rig:GetDescendants()
- rig.Parent=templates
+ publish(rig)
  debug.profileend()
  return key
 end

@@ -1,5 +1,6 @@
 --!strict
--- Cosmetic copies have no Humanoids, scripts, tags, collision or targetability.
+local Views=require(script.Parent.NpcViews)
+-- Cosmetic copies have no scripts, tags, collision or targetability.
 type Effect={model:Model,orb:Part,halo:Part,second:Part?,blades:{Part},helper:Model?,caster:Model?,position:Vector3,direction:Vector3,phase:string,ability:string,at:number,last:number,radius:number,fade:number?}
 type Head={model:Model,caster:Model,at:number,untilAt:number}
 local active:{[string]:Effect}={};local heads:{[string]:Head}={}
@@ -14,19 +15,15 @@ local function part(parent:Instance,name:string,size:Vector3,color:Color3,shape:
  p.Size=size;p.Color=color;p.Material=Enum.Material.Neon;p.Shape=shape or Enum.PartType.Block;p.Parent=parent;return p
 end
 local function remove(key:string)
- local e=active[key];if e then e.model:Destroy();if e.helper then e.helper:Destroy() end;active[key]=nil end
+ local e=active[key];if e then e.model:Destroy();if e.helper then Views.giveBack(e.helper) end;active[key]=nil end
 end
 local function silhouette(caster:Model,position:Vector3,direction:Vector3):Model?
- local old=caster.Archivable;caster.Archivable=true;local copy=caster:Clone();caster.Archivable=old
+ local copy=Views.helper(caster,"ShurikenHelperClone",folder())
  if not copy then return nil end
- copy.Name="ShurikenHelperClone"
- for _,tag in game:GetService("CollectionService"):GetTags(copy) do game:GetService("CollectionService"):RemoveTag(copy,tag) end
- for key in copy:GetAttributes() do copy:SetAttribute(key,nil) end
  for _,d in copy:GetDescendants() do
-  if d:IsA("LuaSourceContainer") or d:IsA("Humanoid") or d:IsA("Tool") or d:IsA("Highlight") or d:IsA("ForceField") then d:Destroy()
-  elseif d:IsA("BasePart") then d.Anchored=true;d.CanCollide=false;d.CanTouch=false;d.CanQuery=false;d.Transparency=math.max(.25,d.Transparency) end
+  if d:IsA("BasePart") then d.LocalTransparencyModifier=.25 end
  end
- copy:PivotTo(CFrame.lookAt(position,position+direction));copy.Parent=folder();return copy
+ copy:PivotTo(CFrame.lookAt(position,position+direction));return copy
 end
 function V.Handle(m:any)
  if m.kind=="KuramaHeadStart" then
@@ -67,7 +64,7 @@ function V.Handle(m:any)
   e.position=m.position;e.direction=m.direction;e.phase=m.phase;e.last=workspace:GetServerTimeNow()
   if m.kind=="NarutoComboBlast" and e.ability=="KuramaHeadBomb" then e.radius=62.5;e.fade=workspace:GetServerTimeNow() end
   if e.phase=="Blast" and e.ability~="KuramaHeadBomb" then e.radius=math.max(1,m.radius or 1) end
-  if e.helper and e.phase~="Preparing" and workspace:GetServerTimeNow()>e.at+2.3 then e.helper:Destroy();e.helper=nil end
+  if e.helper and e.phase~="Preparing" and workspace:GetServerTimeNow()>e.at+2.3 then Views.giveBack(e.helper);e.helper=nil end
  elseif m.kind=="NarutoComboEnd" then
   local e=active[m.key];if e then if e.phase=="Blast" then e.fade=e.fade or workspace:GetServerTimeNow() else remove(m.key) end end
  end

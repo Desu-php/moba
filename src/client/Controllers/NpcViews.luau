@@ -4,10 +4,12 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local RS=game:GetService("ReplicatedStorage")
 local Visibility=require(RS.Shared.Combat.EnemyVisibility)
+local Rig=require(RS.Shared.Combat.RigJoints)
+local Costume=require(script.Parent.HeroAppearanceTransition)
 local Stream=require(script.Parent.NpcMotion)
 local Views={appeared=Instance.new("BindableEvent")}
 local shown: {[Model]:boolean}=setmetatable({},{__mode="k"}) :: any
-type View={rig: Model, root: BasePart, hp: Humanoid, key: string, last: CFrame, from: CFrame, at: number}
+type View={rig: Model, root: BasePart, hp: Humanoid, key: string, last: CFrame, from: CFrame, at: number, speed:number, distance:number, wood:boolean}
 local live: {[Model]: View}={}
 local spare: {[string]: {Model}}={}
 local pending: {[Model]: boolean}={}
@@ -16,11 +18,18 @@ local lifespan=require(RS.Shared.Abilities.NarutoDefinitions).Clones.Lifetime
 local parent=Instance.new("Folder")
 parent.Name="LocalNpcViews"
 parent.Parent=workspace
-local function release(m: Model, v: View)
- live[m]=nil
- local rig=v.rig
+local function recycle(rig:Model,key:string)
  rig.Parent=nil
- if count>=36 then rig:Destroy() return end
+ if count>=36 then
+  -- Replace a spare from a different form so a full pool can still adapt to new casts.
+  local largest=spare[key]
+  for _,batch in spare do
+   if not largest or #batch>#largest then largest=batch end
+  end
+  if not largest or largest==spare[key] then rig:Destroy();return end
+  local evicted=table.remove(largest)
+  if evicted then evicted:Destroy();count-=1 end
+ end
  for _,item in rig:GetDescendants() do
   if item:IsA("Motor6D") then item.Transform=CFrame.identity
   elseif item:IsA("AnimationConstraint") then item.Transform=CFrame.identity
@@ -35,9 +44,55 @@ local function release(m: Model, v: View)
    end
   elseif item:IsA("BasePart") then item.LocalTransparencyModifier=0 end
  end
- if not spare[v.key] then spare[v.key]={} end
- table.insert(spare[v.key],rig)
+ if not spare[key] then spare[key]={} end
+ table.insert(spare[key],rig)
  count+=1
+end
+local function release(m:Model,v:View)
+ live[m]=nil
+ recycle(v.rig,v.key)
+end
+local function take(key:string):Model?
+ local cached=if spare[key] then table.remove(spare[key]) else nil
+ if cached then count-=1 end
+ return cached
+end
+local function prepare(rig:Model)
+ rig:SetAttribute("EntityKind","Cosmetic")
+ if rig:GetAttribute("HeroId")=="Madara" then
+  local store=rig:FindFirstChild("MadaraStoreRig",true)
+  if store then store:SetAttribute("EntityKind","Cosmetic") end
+  return
+ end
+ -- Classic clothes require R15 before the view enters Workspace.
+ local h=Instance.new("Humanoid")
+ h.RigType=Enum.HumanoidRigType.R15
+ h.RequiresNeck=false
+ h.BreakJointsOnDeath=false
+ h.AutomaticScalingEnabled=false
+ h.EvaluateStateMachine=false
+ h.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+ h.Parent=rig
+end
+local function mount(rig:Model,container:Instance)
+ rig.Parent=container
+ -- Humanoid can re-enable torso collisions when entering Workspace, even with AI off.
+ for _,name in {"UpperTorso","LowerTorso"} do
+  local part=rig:FindFirstChild(name,rig:GetAttribute("HeroId")=="Madara")
+  if part and part:IsA("BasePart") then part.CanCollide=false end
+ end
+end
+local function template(key:string):Model?
+ local skins=RS:FindFirstChild("NpcSkins")
+ local skin=skins and skins:FindFirstChild(key)
+ if not skin or not skin:IsA("Model") or not skin.PrimaryPart then return nil end
+ if #skin:GetDescendants()~=skin:GetAttribute("PartsReady") then return nil end
+ return skin:Clone()
+end
+function Views.gait(m:Model,stride:number):(number,number)
+ local v=live[m]
+ if not v then return 0,0 end
+ return v.speed,(v.distance/stride)%1
 end
 function Views.get(m: Model): Model
  local v=live[m]
@@ -49,6 +104,117 @@ local function visible(m: Model, root: BasePart, limit: number): boolean
  local viewer=Players.LocalPlayer.Character
  return not Visibility.hidden(viewer,m) and not m:GetAttribute("ZabuzaHidden")
   and (not viewer or viewer:GetAttribute("ObitoRealm")==m:GetAttribute("ObitoRealm"))
+end
+-- Ability helpers may appear before the first combat summon publishes a skin.
+-- In that case copy only the skeleton, classic clothes and the current costume.
+local leases:{[Model]:string}={}
+local bones:{[Model]:{Rig.Entry}}=setmetatable({},{__mode="k"}) :: any
+local function localSkin(source:Model,hero:string):Model?
+ local outfit=source:FindFirstChild("HeroAppearance")
+ if not outfit or not outfit:IsA("Folder") then return nil end
+ local expected=outfit:GetAttribute("AppearanceParts")
+ if typeof(expected)=="number" and #outfit:GetChildren()<expected then return nil end
+ if hero=="OrangeNinja" and (not source:FindFirstChildOfClass("Shirt") or not source:FindFirstChildOfClass("Pants")) then return nil end
+ local descendants=outfit:GetAttribute("AppearanceDescendants")
+ if typeof(descendants)=="number" and #outfit:GetDescendants()<descendants then return nil end
+ local rig=Instance.new("Model")
+ rig:SetAttribute("HeroId",hero)
+ Rig.copyBody(source,rig)
+ if not rig.PrimaryPart then rig:Destroy();return nil end
+ for _,item in source:GetChildren() do
+  if item:IsA("Shirt") or item:IsA("Pants") then item:Clone().Parent=rig end
+ end
+ local display=Costume.visualCopy(outfit,rig)
+ display.Parent=rig
+ if #display:GetChildren()==0 then rig:Destroy();return nil end
+ Rig.cosmetic(rig)
+ return rig
+end
+function Views.helper(source:Model,name:string,container:Instance):Model?
+ if not source.Parent then return nil end
+ local root=source:FindFirstChild("HumanoidRootPart")
+ if not root or not root:IsA("BasePart") or not visible(source,root,290) then return nil end
+ local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
+ local form=tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
+ local skin=hero.."_"..form
+ -- Only preparation helpers are driven by HeroMotionController. Other effects
+ -- can share an identical costume because they supply their own joint poses.
+ local key=(if name=="RasenganPreparationHelper" then "Preparation_" else "Effect_")..skin
+ local rig=take(key)
+ if not rig then
+  local outfit=source:FindFirstChild("HeroAppearance")
+  rig=template(skin)
+  if not rig and outfit and outfit:GetAttribute("AppearanceForm")==form then rig=localSkin(source,hero) end
+  if not rig then return nil end
+  local entries=Rig.Collect(rig)
+  if #entries~=15 then rig:Destroy();return nil end
+  bones[rig]=entries
+  prepare(rig)
+  rig:SetAttribute("RasenganHeld",false)
+  rig:SetAttribute("RasenganVisible",false)
+ end
+ rig.Name=name
+ leases[rig]=key
+ rig:PivotTo(root.CFrame)
+ mount(rig,container)
+ return rig
+end
+function Views.joints(rig:Model):{Rig.Entry}
+ return bones[rig]
+end
+function Views.giveBack(rig:Model)
+ local key=leases[rig]
+ if not key then return end
+ leases[rig]=nil
+ for _,name in {"RasenganHelper","RasenganPhase","RasenganVariant","RasenganStartedAt"} do rig:SetAttribute(name,nil) end
+ recycle(rig,key)
+end
+-- Static silhouettes distort individual parts. Never lease an entire animated rig for them.
+-- Weak keys let an old costume go when its source is replaced.
+local fragments:{[BasePart]:{BasePart}}=setmetatable({},{__mode="k"}) :: any
+local freeFragments=0
+local afterimages:{[Folder]:()->boolean}={}
+function Views.afterimage(folder:Folder,step:()->boolean)
+ afterimages[folder]=step
+end
+Run.PreRender:Connect(function()
+ if not next(afterimages) then return end
+ if freeFragments>=180 then
+  -- Recount once per frame at capacity, after weak keys may have disappeared.
+  freeFragments=0
+  for _,batch in fragments do freeFragments+=#batch end
+ end
+ for folder,step in afterimages do
+  if not step() then afterimages[folder]=nil;folder:Destroy() end
+ end
+end)
+function Views.fragment(source:BasePart):BasePart
+ local batch=fragments[source]
+ local part=if batch then table.remove(batch) else nil
+ if part then
+  freeFragments-=1
+  part.Size=source.Size
+  part.Color=source.Color
+ else
+  part=source:Clone()
+  for _,item in part:GetChildren() do
+   if not (item:IsA("DataModelMesh") or item:IsA("Decal") or item:IsA("SurfaceAppearance")) then item:Destroy() end
+  end
+  for _,tag in part:GetTags() do part:RemoveTag(tag) end
+  part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.CastShadow=false
+  part.LocalTransparencyModifier=0
+ end
+ return part
+end
+function Views.releaseFragment(source:BasePart,part:BasePart)
+ if not part.Parent or not source.Parent then return end
+ if freeFragments>=180 then return end
+ local batch=fragments[source]
+ if not batch then batch={};fragments[source]=batch end
+ if #batch>=4 then return end
+ part.Parent=nil
+ table.insert(batch,part)
+ freeFragments+=1
 end
 local function track(item: Instance)
  if item:IsA("Model") and item:GetAttribute("NpcSkin") then pending[item]=true end
@@ -62,7 +228,7 @@ workspace.ChildAdded:Connect(watch)
 local summons=workspace:FindFirstChild("HeroSummons")
 if summons then watch(summons) end
 local nextScan=0
-Run.PreSimulation:Connect(function()
+Run.PreSimulation:Connect(function(dt)
  local now=os.clock()
  debug.profilebegin("NPC.Views")
  if now>=nextScan then
@@ -74,34 +240,24 @@ Run.PreSimulation:Connect(function()
  end
  local budget=3
  for m in pending do
-  if not m.Parent or live[m] then pending[m]=nil continue end
+  if not m.Parent then pending[m]=nil;continue end
   local root=m:FindFirstChild("HumanoidRootPart")
   local hp=m:FindFirstChildOfClass("Humanoid")
   if not root or not root:IsA("BasePart") or not hp then continue end
-  if hp.Health<=0 or not visible(m,root,260) then pending[m]=nil continue end
+  if hp.Health<=0 or not visible(m,root,if live[m] then 290 else 260) then pending[m]=nil;continue end
   local key=tostring(m:GetAttribute("NpcSkin"))
-  local skins=RS:FindFirstChild("NpcSkins")
-  local skin=skins and skins:FindFirstChild(key)
-  if not skin or not skin:IsA("Model") or not skin.PrimaryPart then continue end
-  local cached=if spare[key] then table.remove(spare[key]) else nil
-  local rig: Model
-  if cached then rig=cached; count-=1 else
-   if #skin:GetDescendants()~=skin:GetAttribute("PartsReady") then continue end
-   rig=skin:Clone()
-   rig:SetAttribute("EntityKind","Cosmetic")
-   local h=Instance.new("Humanoid")
-   -- Classic clothing needs the R15 layout of the skin before the rig enters Workspace.
-   h.RigType=Enum.HumanoidRigType.R15
-   h.RequiresNeck=false
-   h.BreakJointsOnDeath=false
-   h.AutomaticScalingEnabled=false
-   h.EvaluateStateMachine=false
-   h.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-   h.Parent=rig
+  local previous=live[m]
+  if previous and previous.key==key then pending[m]=nil;continue end
+  local rig=take(key)
+  if not rig then
+   rig=template(key)
+   if not rig then continue end
+   prepare(rig)
   end
+  if previous then release(m,previous) end
   local frame=root.CFrame
   rig:PivotTo(frame)
-  rig.Parent=parent
+  mount(rig,parent)
   if m:GetAttribute("NativeNarutoClone") and not shown[m] then
    shown[m]=true
    local ends=m:GetAttribute("RasenganExpiresAt")
@@ -109,27 +265,35 @@ Run.PreSimulation:Connect(function()
     Views.appeared:Fire(frame.Position)
    end
   end
-  live[m]={rig=rig,root=root,hp=hp,key=key,last=frame,from=frame,at=now}
+  live[m]={rig=rig,root=root,hp=hp,key=key,last=frame,from=frame,at=now,wood=rig:GetAttribute("HeroId")=="Madara",speed=if previous then previous.speed else 0,distance=if previous then previous.distance else 0}
   pending[m]=nil
   budget-=1
   if budget==0 then break end
  end
  for m,v in live do
-  if not m.Parent or not v.root.Parent or v.hp.Health<=0 or not visible(m,v.root,290) then release(m,v) continue end
+  if not m.Parent or not v.root.Parent or v.hp.Health<=0 or not visible(m,v.root,290) then release(m,v);continue end
+  if v.wood and m:GetAttribute("NpcSkin")~=v.key then pending[m]=true end
   local step,flags=Stream.sample(m)
   local moving=flags==1 or (v.root.Position-v.last.Position).Magnitude>.025 or (now-v.at<.09 and v.root.Anchored and (v.from.Position-v.last.Position).Magnitude>.02)
   if (m:GetAttribute("SummonMoving")==true)~=moving then m:SetAttribute("SummonMoving",moving) end
   local frame=v.root.CFrame
   local body=v.rig.PrimaryPart
   if not body then continue end
-  if not v.root.Anchored then v.last=frame body.CFrame=frame continue end
-  if frame~=v.last then
+  local before=body.Position
+  if not v.root.Anchored then v.last=frame;body.CFrame=frame
+  elseif frame~=v.last then
    local delta=frame.Position-v.last.Position
    -- Never predict beyond the newest authoritative point or through a teleport.
    v.from=if delta.Magnitude>4 then frame elseif delta.Magnitude>1.6 and step:Dot(delta)>0 and step.Magnitude<delta.Magnitude then frame-step else body.CFrame
    v.last,v.at=frame,now
   end
   if body.CFrame~=frame then body.CFrame=v.from:Lerp(frame,math.min(1,(now-v.at)/.05)) end
+  if v.wood then
+   local delta=((body.Position-before)*Vector3.new(1,0,1)).Magnitude
+   if delta>4 then delta=0 end
+   v.distance+=delta
+   v.speed+=(delta/math.max(.001,dt)-v.speed)*(1-math.exp(-dt*14))
+  end
  end
  debug.profileend()
 end)

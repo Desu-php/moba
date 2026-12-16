@@ -32,14 +32,15 @@ local function triangle(parent: Folder, driver: BasePart, a: Vector3, b: Vector3
 	wedge(-right, -back, (a+c)*.5, math.abs(ac:Dot(back)))
 end
 
--- The fan is carried by every wood clone. Bound its fallback to one visual per driver.
-local function fanPart(driver: BasePart, layer: Folder, blade: boolean, alpha: number)
+-- Bound repeated props to one simple shape per driver while mesh data is unavailable.
+local function simplePart(driver: BasePart, layer: Folder, round: boolean, color: Color3, material: Enum.Material, alpha: number)
 	local part = Instance.new("Part")
-	part.Shape = if blade then Enum.PartType.Ball else Enum.PartType.Block
-	part.Color = if blade then Color3.fromRGB(100, 69, 61) else Color3.fromRGB(64, 52, 45)
+	part.Shape = if round then Enum.PartType.Ball else Enum.PartType.Block
+	part.Color = color
 	part.Size, part.CFrame = driver.Size, driver.CFrame
 	part.Transparency = alpha
-	part.Material = Enum.Material.Wood
+	part.Material = material
+	part.CastShadow = false
 	part.CanCollide, part.CanQuery, part.CanTouch, part.Massless = false, false, false, true
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0, weld.Part1 = driver, part
@@ -56,7 +57,15 @@ local function show(driver: BasePart)
 	layer.Name = "LowDetail"
 	local alpha = (driver:GetAttribute("PropTransparency") or 0) :: number
 	if driver.Name == "Gunbai0" or driver.Name == "Gunbai1" then
-		fanPart(driver, layer, driver.Name == "Gunbai0", alpha)
+		local blade = driver.Name == "Gunbai0"
+		simplePart(driver, layer, blade, if blade then Color3.fromRGB(100,69,61) else Color3.fromRGB(64,52,45), Enum.Material.Wood, alpha)
+		layer.Parent = driver
+		return
+	end
+	local owner = driver:FindFirstAncestorOfClass("Model")
+	if owner and owner.Name=="Madara_WoodArmor" then
+		local color = if driver.Name=="Susanoo4" then Color3.fromRGB(98,196,247) else Color3.fromRGB(56,132,224)
+		simplePart(driver, layer, true, color, Enum.Material.Neon, math.max(.55,alpha))
 		layer.Parent = driver
 		return
 	end

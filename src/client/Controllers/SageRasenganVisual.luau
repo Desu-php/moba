@@ -1,27 +1,30 @@
 --!strict
+local Views=require(script.Parent.NpcViews)
 local Art=require(script.Parent.RasenganVisual)
 local Poses=require(game.ReplicatedStorage.Shared.Combat.HeroPoses)
 type Held={orb:Art.Orb?,helpers:{Model},started:number}
 type Action={group:Model,source:Model,at:number,direction:Vector3,orb:Art.Orb?,hand:Part,helpers:{Model}}
 local held:{[Model]:Held}={};local actions:{[number]:Action}={};local bursts:{Art.Burst}={}
 local V={}
-local function clone(source:Model,parent:Instance):Model
- local old=source.Archivable;source.Archivable=true;local m=source:Clone();source.Archivable=old
- m.Name="SagePreparationClone";m:SetAttribute("EntityKind","Cosmetic");m:SetAttribute("RasenganHeld",false);m:SetAttribute("RasenganVisible",false)
- for _,item in m:GetDescendants() do
-  if item:IsA("LuaSourceContainer") or item:IsA("Tool") or item:IsA("ForceField") then item:Destroy()
-  elseif item:IsA("BasePart") then item.CanCollide=false;item.CanTouch=false;item.CanQuery=false;item.Massless=true end
+local function fill(helpers:{Model},count:number,source:Model,parent:Instance)
+ while #helpers<count do
+  local m=Views.helper(source,"SagePreparationClone",parent)
+  if not m then break end
+  table.insert(helpers,m)
  end
- local h=m:FindFirstChildOfClass("Humanoid");if h then h.EvaluateStateMachine=false;h.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end
- local root=m:FindFirstChild("HumanoidRootPart");if root and root:IsA("BasePart") then root.Anchored=true end
- m.Parent=parent;return m
 end
 local function pose(m:Model,key:string,t:number)
  local values=Poses.sample(key,t,math.min(1,t))
- for _,motor in m:GetDescendants() do if motor:IsA("Motor6D") then local a=values[motor.Name];if a then motor.Transform=CFrame.Angles(a[1],a[2],a[3]) end end end
+ for _,entry in Views.joints(m) do
+  local a=values[entry.key]
+  if a then entry.joint.Transform=CFrame.Angles(a[1],a[2],a[3]) end
+ end
 end
 local function removeAction(id:number)
- local a=actions[id];if a then a.group:Destroy();actions[id]=nil end
+ local a=actions[id];if a then
+  for _,m in a.helpers do Views.giveBack(m) end
+  a.group:Destroy();actions[id]=nil
+ end
 end
 function V.Event(m:any,parent:Folder)
  if m.kind=="SageActionEnd" then removeAction(m.id);return end
@@ -29,12 +32,13 @@ function V.Event(m:any,parent:Folder)
   local b=Art.Burst(parent,m.position,"Odama","Impact",workspace:GetServerTimeNow());b.radius=28.125;b.duration=.45;table.insert(bursts,b);return
  end
  if m.kind~="SageAction" then return end
+ removeAction(m.id)
  local group=Instance.new("Model");group.Name=m.action.."Effect";group.Parent=parent
  local hand=Instance.new("Part");hand.Transparency=1;hand.Anchored=true;hand.CanCollide=false;hand.CanTouch=false;hand.CanQuery=false;hand.Parent=group
  group:SetAttribute("RasenganVariant",if m.action=="ChoOdama" then "ChoOdama" else "Rasengan")
  group:SetAttribute("RasenganPhase","Holding");group:SetAttribute("RasenganStartedAt",m.startAt)
  local a:Action={group=group,source=m.source,at=m.startAt,direction=m.direction,orb=Art.Create(group,group,true),hand=hand,helpers={}}
- if m.action=="ChoOdama" then for _=1,2 do table.insert(a.helpers,clone(m.source,group)) end end
+ if m.action=="ChoOdama" then fill(a.helpers,2,m.source,group) end
  actions[m.id]=a
 end
 function V.Source(source:Model,parent:Folder,now:number,dt:number)
@@ -44,7 +48,7 @@ function V.Source(source:Model,parent:Folder,now:number,dt:number)
  local at=(source:GetAttribute("RasenganStartedAt") or 0) :: number
  local h:Held?=held[source]
  if h and (not active or h.started~=at) then
-  if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do m:Destroy() end;held[source]=nil;h=nil
+  if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do Views.giveBack(m) end;held[source]=nil;h=nil
  end
  if not active then return end
  if not h then local fresh:Held={orb=nil,helpers={},started=at};held[source]=fresh;h=fresh end
@@ -57,8 +61,8 @@ function V.Source(source:Model,parent:Folder,now:number,dt:number)
  elseif h.orb then Art.Destroy(h.orb);h.orb=nil end
  local ready=(source:GetAttribute("RasenganReadyAt") or 0) :: number
  local count=if now>=at+.1 and now<ready and source:GetAttribute("KcmActive")~=true then (if variant=="RasenRenShuriken" then 4 elseif variant=="Odama" then 1 else 2) else 0
- while #h.helpers<count do table.insert(h.helpers,clone(source,parent)) end
- while #h.helpers>count do local m=table.remove(h.helpers);if m then m:Destroy() end end
+ fill(h.helpers,count,source,parent)
+ while #h.helpers>count do local m=table.remove(h.helpers);if m then Views.giveBack(m) end end
  local root=source:FindFirstChild("HumanoidRootPart")
  if root and root:IsA("BasePart") then for i,m in h.helpers do
   local side=if i%2==0 then 1 else -1;local z=if i>2 then -3 else 2
@@ -79,11 +83,11 @@ function V.Update(now:number,dt:number)
  for i=#bursts,1,-1 do local b=bursts[i];if now>b.at+b.duration then b.group:Destroy();table.remove(bursts,i) else
   local p=b.parts[1];Art.UpdateBurst(b,p.Position,now)
  end end
- for model,h in held do if not model.Parent then if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do m:Destroy() end;held[model]=nil end end
+ for model,h in held do if not model.Parent then if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do Views.giveBack(m) end;held[model]=nil end end
 end
 function V.Clear()
  for id in actions do removeAction(id) end
- for _,h in held do if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do m:Destroy() end end;table.clear(held)
+ for _,h in held do if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do Views.giveBack(m) end end;table.clear(held)
  for _,b in bursts do b.group:Destroy() end;table.clear(bursts)
 end
 return V

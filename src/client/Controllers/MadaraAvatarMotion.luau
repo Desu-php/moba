@@ -1,6 +1,7 @@
 --!strict
 local Encoding = game:GetService("EncodingService")
 local library = script.Parent:WaitForChild("MadaraAvatarClips")
+local Views = require(script.Parent.NpcViews)
 local Motion = {}
 type Frames = {{CFrame}}
 type Clips = {idle: Frames, run: Frames?, strikes: {Frames}, contacts: {number}}
@@ -59,17 +60,22 @@ end
 
 function Motion.update(model: Model, now: number, dt: number)
 	local form = model:GetAttribute("MadaraForm")
-	local folder = model:FindFirstChild("MadaraAvatar")
+	local folder = Views.get(model):FindFirstChild("MadaraAvatar")
 	local root = model:FindFirstChild("HumanoidRootPart")
 	if not folder or folder:GetAttribute("AvatarForm")~=form or not root or not root:IsA("BasePart") then return end
 	local rig = rigs[folder] or bind(folder,root,form :: number)
 	if not rig then return end
 
-	local distance = ((root.Position-rig.position)*Vector3.new(1,0,1)).Magnitude
-	rig.position = root.Position
-	if distance>6 then distance=0 end
-	rig.stride = (rig.stride+distance/15)%1
-	rig.movement += (math.clamp(distance/math.max(.001,dt*12),0,1)-rig.movement)*(1-math.exp(-dt*12))
+	if model:HasTag("MadaraWoodClone") then
+		local speed,phase=Views.gait(model,15)
+		rig.stride,rig.movement=phase,math.clamp(speed/12,0,1)
+	else
+		local distance = ((root.Position-rig.position)*Vector3.new(1,0,1)).Magnitude
+		rig.position = root.Position
+		if distance>6 then distance=0 end
+		rig.stride = (rig.stride+distance/15)%1
+		rig.movement += (math.clamp(distance/math.max(.001,dt*12),0,1)-rig.movement)*(1-math.exp(-dt*12))
+	end
 
 	local start = (model:GetAttribute("CombatLastAttackAt") or 0) :: number
 	local hit = (model:GetAttribute("CombatAttackHitAt") or 0) :: number

@@ -253,7 +253,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		m.PrimaryPart = body
 		m:SetAttribute("SoleHeight", if wood then 2.8 else 2.1)
 		if wood then
-			MadaraAppearance.Apply(m)
+			require(script.Parent.NpcBody).wood(m,nil)
 			m:AddTag("MadaraWoodClone")
 		else
 			MadaraAppearance.attach(script.Parent:WaitForChild("MadaraDragon"),m,body,CFrame.identity,1,0,"DragonJoint")

@@ -42,6 +42,7 @@ local function visualCopy(source:Folder,model:Model):Folder
  end
  return copy
 end
+Controller.visualCopy=visualCopy
 local function stage(state:State,folder:Folder)
  if state.source==folder then return end
  if folder:GetAttribute("AppearanceForm")=="Itachi" or state.model:GetAttribute("HeroId")=="Itachi" then
@@ -103,6 +104,7 @@ local function stage(state:State,folder:Folder)
  end)
 end
 local function bind(model:Model)
+ if model:GetAttribute("EntityKind")=="Cosmetic" and model:GetAttribute("HeroId")~="Itachi" then return end
  -- Shadow clones keep their spawn costume for their entire lifetime.
  if model:GetAttribute("NativeNarutoClone")==true or states[model] then return end
  local state:State={model=model,source=nil,shown=nil,generation=0,connection=nil};states[model]=state
