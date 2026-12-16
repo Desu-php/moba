@@ -616,7 +616,7 @@ function AI.Update(now: number, lane: string?)
 						-- Jungle units share EntityKind = "Minion" but are outside the lane registry.
 						damage = Config.damageAgainstMinion(npc.kind, damage)
 					end
-					local delay = npc.stats.AttackCooldown/KunaiSlow.multiplier(model,now)
+					local delay = npc.stats.AttackCooldown/KunaiSlow.multiplier(model,now)/((model:GetAttribute("MistAttackRate") or 1) :: number)
 					npc.nextAttack = now + delay
 					-- Presentation timestamp only; the existing server damage/cooldown stays authoritative.
 					if npc.kind == "Melee" then

@@ -15,6 +15,7 @@ heroes.Nagato = {HUDName="NAGATO",Name="Нагато Узумаки", Profile="N
 heroes.Kakashi = {HUDName="KAKASHI",Name="Какаши Хатаке", Profile="Kakashi", Abilities=require("../Abilities/KakashiDefinitions").Ids}
 heroes.Obito = {HUDName="OBITO",Name="Обито Учиха",Profile="Obito",Abilities=require("../Abilities/ObitoDefinitions").Ids}
 heroes.Itachi = {HUDName="ITACHI",Name="Итачи Учиха",Profile="Itachi",Abilities=require("../Abilities/ItachiDefinitions").Ids}
+heroes.Zabuza = {HUDName="ZABUZA",Name="Забуза Момочи",Profile="Zabuza",Abilities=require("../Abilities/ZabuzaDefinitions").Ids}
 heroes.Neji = {HUDName="NEJI",Name="Неджи Хьюга",Profile="Neji",Abilities=require("../Abilities/NejiDefinitions").Ids}
 heroes.Guy = {HUDName="GUY",Name="Майто Гай",Profile="Guy",Abilities=require("../Abilities/GuyDefinitions").Ids}
 heroes.Madara = {HUDName="MADARA",Name="Мадара Учиха",Profile="Madara",Abilities=require("../Abilities/MadaraDefinitions").Ids}

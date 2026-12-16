@@ -47,7 +47,7 @@ local function stage(state:State,folder:Folder)
  if folder:GetAttribute("AppearanceForm")=="Itachi" or state.model:GetAttribute("HeroId")=="Itachi" then
   require(script.Parent.ItachiBody)(state.model,folder)
  end
- if folder:GetAttribute("AppearanceForm")=="Itachi" or state.model:GetAttribute("HeroId")=="Itachi" or folder:GetAttribute("AppearanceForm")=="Neji" or state.model:GetAttribute("HeroId")=="Neji" or folder:GetAttribute("AppearanceForm")=="Guy" or state.model:GetAttribute("HeroId")=="Guy" or folder:GetAttribute("AppearanceForm")=="Madara" or state.model:GetAttribute("HeroId")=="Madara" or state.model:GetAttribute("HeroId")=="Obito" or folder:GetAttribute("AppearanceForm")=="Kakashi" or state.model:GetAttribute("HeroId")=="Kakashi" then
+ if folder:GetAttribute("AppearanceForm")=="Itachi" or state.model:GetAttribute("HeroId")=="Itachi" or folder:GetAttribute("AppearanceForm")=="Neji" or state.model:GetAttribute("HeroId")=="Zabuza" or state.model:GetAttribute("HeroId")=="Neji" or folder:GetAttribute("AppearanceForm")=="Guy" or state.model:GetAttribute("HeroId")=="Guy" or folder:GetAttribute("AppearanceForm")=="Madara" or state.model:GetAttribute("HeroId")=="Madara" or state.model:GetAttribute("HeroId")=="Obito" or folder:GetAttribute("AppearanceForm")=="Kakashi" or state.model:GetAttribute("HeroId")=="Kakashi" then
   state.generation+=1;state.source=folder
   if state.shown then state.shown:Destroy();state.shown=nil end
   return
@@ -119,7 +119,7 @@ local function bind(model:Model)
  model:GetAttributeChangedSignal("KakashiDimension"):Connect(visibility)
  state.connection=model.DescendantAdded:Connect(function(item)
   local parent=item.Parent
-  if parent and model:GetAttribute("HeroId")~="Itachi" and parent:GetAttribute("AppearanceForm")~="Itachi" and model:GetAttribute("HeroId")~="Neji" and parent:GetAttribute("AppearanceForm")~="Neji" and model:GetAttribute("HeroId")~="Guy" and parent:GetAttribute("AppearanceForm")~="Guy" and model:GetAttribute("HeroId")~="Madara" and parent:GetAttribute("AppearanceForm")~="Madara" and model:GetAttribute("HeroId")~="Obito" and parent:GetAttribute("AppearanceForm")~="Obito" and model:GetAttribute("HeroId")~="Kakashi" and parent:GetAttribute("AppearanceForm")~="Kakashi" and (parent.Name=="HeroAppearance" or parent.Name=="PreviousHeroAppearance") and item:IsA("BasePart") then item.Transparency=1 end
+  if parent and model:GetAttribute("HeroId")~="Itachi" and parent:GetAttribute("AppearanceForm")~="Itachi" and model:GetAttribute("HeroId")~="Zabuza" and parent:GetAttribute("AppearanceForm")~="Zabuza" and model:GetAttribute("HeroId")~="Neji" and parent:GetAttribute("AppearanceForm")~="Neji" and model:GetAttribute("HeroId")~="Guy" and parent:GetAttribute("AppearanceForm")~="Guy" and model:GetAttribute("HeroId")~="Madara" and parent:GetAttribute("AppearanceForm")~="Madara" and model:GetAttribute("HeroId")~="Obito" and parent:GetAttribute("AppearanceForm")~="Obito" and model:GetAttribute("HeroId")~="Kakashi" and parent:GetAttribute("AppearanceForm")~="Kakashi" and (parent.Name=="HeroAppearance" or parent.Name=="PreviousHeroAppearance") and item:IsA("BasePart") then item.Transparency=1 end
   if item:IsA("Folder") and item.Parent==model and item.Name=="HeroAppearance" then stage(state,item) end
  end)
  for _,child in model:GetChildren() do

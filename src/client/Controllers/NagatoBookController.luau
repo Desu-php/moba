@@ -1,6 +1,7 @@
 --!strict
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
+local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Input=game:GetService("UserInputService")
@@ -18,7 +19,7 @@ local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
 function Book.new(panel:Frame,blocked:()->boolean,hero:string)
-	local D=if hero=="Itachi" then Itachi elseif hero=="Neji" then Neji elseif hero=="Guy" then Guy elseif hero=="Madara" then Madara elseif hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
+	local D=if hero=="Itachi" then Itachi elseif hero=="Zabuza" then Zabuza elseif hero=="Neji" then Neji elseif hero=="Guy" then Guy elseif hero=="Madara" then Madara elseif hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
 	local keys=D.ActionKeys
 	local family=hero.."Group"
 	local player=Players.LocalPlayer
@@ -89,7 +90,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local function directAction(index:number):string?
 		local state=player:FindFirstChild("HeroState")
 		if hero=="Itachi" then return Itachi.Direct[index] end
-		if hero=="Neji" then return Neji.Ids[index] end
+		if hero=="Zabuza" then return Zabuza.Ids[index] end
+  if hero=="Neji" then return Neji.Ids[index] end
 		if hero=="Guy" then
 			local model=player.Character
 			return Guy.action(index,if model then (model:GetAttribute("GuyGate") or 0) :: number else 0)
@@ -204,7 +206,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				title.Text=if id=="MadaraEye" then (if activeEye then "Закрыть глаз" else "Открыть глаз") else name
 				if tooltip.hovered(b) then
 					local prompt=if spell.target=="Point" then "ЛКМ — указать точку" elseif activeEye then "Закрыть глаз" elseif spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i
-					tooltip.show(b,tostring(i),if hero=="Itachi" then "Итачи" elseif hero=="Neji" then "Неджи" elseif hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or prompt)
+					tooltip.show(b,tostring(i),if hero=="Itachi" then "Итачи" elseif hero=="Neji" then "Неджи" elseif hero=="Zabuza" then "Забуза" elseif hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or prompt)
 				end
 			end
 			if nagato then

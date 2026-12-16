@@ -1,6 +1,7 @@
 --!strict
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
+local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Input = game:GetService("UserInputService")
@@ -154,6 +155,11 @@ function Controller.Cost(id: string): number
   if id=="ItachiFlame" and m and ((m:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then return 0 end
   return Itachi.cost(id,rank,player.Character)+eyeFee(id)
  end
+ if Zabuza.Spells[id] then
+  local state=player:FindFirstChild("HeroState")
+  local rank=if state then (state:GetAttribute("Rank_"..Zabuza.Spells[id].line) or 1) :: number else 1
+  return Zabuza.cost(id,math.max(1,rank))
+ end
  if Neji.Spells[id] then
   local state=player:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_"..Neji.Spells[id].line) or 1) :: number else 1
@@ -222,6 +228,13 @@ function Controller.AbilityUnavailable(id: string): string?
  local obitoModel=Players.LocalPlayer.Character
  if obitoModel and ((obitoModel:GetAttribute("ItachiDisarmUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Изанами · техники заблокированы" end
  if obitoModel and ((obitoModel:GetAttribute("NejiSilenceUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Точки чакры закрыты" end
+ if obitoModel and Zabuza.Spells[id] then
+  if obitoModel:GetAttribute("ZabuzaCast") then return "Техника выполняется" end
+  if id=="ZabuzaVanish" and not obitoModel:GetAttribute("ZabuzaMist") then return "Сначала вызови туман" end
+  if id=="ZabuzaVanish" and obitoModel:GetAttribute("ZabuzaHidden") then return "Уже в тумане" end
+  if ((obitoModel:GetAttribute("Mana") or 0) :: number)<Controller.Cost(id) then return "Недостаточно чакры" end
+  return Controller.Unavailable()
+ end
  if obitoModel and Neji.Spells[id] then
   local casting=obitoModel:GetAttribute("NejiCast")
   if casting and not (casting=="NejiSpin" and id==casting) then return "Техника выполняется" end
@@ -604,6 +617,7 @@ function Controller.GetMessage(): string
  if lastReason~="" then return lastReason end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" then return Obito.ControlsHint end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Itachi" then return "1 — Иллюзии · 2 — Катон · 3 — Глаз · 4 — Подмена · 5 — Вороны · 6 — Мангэкё · 7 — Сусаноо" end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Zabuza" then return "1 — клоны · 2 — захват · 3 — туман · 4 — исчезнуть · 5 — дракон · 6 — волна · 7 — демон" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Neji" then return "1 — Кайтен · 2 — Кушо · 3 — Бьякуган · Колесо ↑ вдаль / ↓ вокруг · 4/6 — ладони · 5 — блок · 7 — Хасангеки" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Guy" then return "1 — Сенпу · 2 — нунчаки · 3 — Нингаме · 4 — врата · 5–7 — техники врат" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Madara" then return "3 — глаз · 1, 2, 4, 5 — книги техник" end

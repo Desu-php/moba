@@ -14,7 +14,7 @@ local HeroesStats:{[string]:Progression.Configuration}={
  OrangeNinja=require(Shared.Config.NarutoStatsConfig).Progression,
  Sasuke=require(Shared.Config.SasukeStatsConfig).Progression,
  Madara=require(Shared.Config.MadaraStatsConfig), Obito=require(Shared.Config.ObitoStatsConfig),
- Guy=require(Shared.Config.GuyStatsConfig), Neji=require(Shared.Config.NejiStatsConfig),
+ Guy=require(Shared.Config.GuyStatsConfig), Zabuza=require(Shared.Config.ZabuzaStatsConfig), Neji=require(Shared.Config.NejiStatsConfig),
  Kakashi=require(Shared.Config.KakashiStatsConfig), Nagato=require(Shared.Config.NagatoStatsConfig),
  Itachi=require(Shared.Config.ItachiStatsConfig),
 }
@@ -31,7 +31,7 @@ local function preview(hero:string,level:number,owned:{[string]:boolean},id:stri
  local b=calc.stats(p)
  local profile=Combat.Profiles[hero]
  local function dps(v:Progression.Stats):number
-  local primary=if hero=="Guy" or hero=="OrangeNinja" then v.Strength elseif hero=="Nagato" then v.Intelligence else v.Agility
+  local primary=if hero=="Guy" or hero=="Zabuza" or hero=="OrangeNinja" then v.Strength elseif hero=="Nagato" then v.Intelligence else v.Agility
   local hit=profile.Damage+primary+v.AttackDamageBonus+profile.DamageDice*(profile.DamageSides+1)/2
   local rate,lo,hi=Attack.summary(profile,Attack.speed(profile,v.Agility,v.Tempo))
   return rate*hit*(lo+hi)/2*(1+.0065*v.Critical)

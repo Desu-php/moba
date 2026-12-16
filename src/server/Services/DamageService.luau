@@ -58,7 +58,7 @@ local function isCombatTarget(target: Model): boolean
 		or target:GetAttribute("KakashiSummon") == true
 end
 local function enemyTarget(attacker: Model, target: Model): boolean
- if target:GetAttribute("ItachiSealed") or target:GetAttribute("ItachiHidden") then return false end
+ if target:GetAttribute("ZabuzaHidden") or target:GetAttribute("ItachiSealed") or target:GetAttribute("ItachiHidden") then return false end
 	return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
 		and ((target:GetAttribute("NejiGuardUntil") or 0) :: number)<=workspace:GetServerTimeNow()
 		and not target:GetAttribute("MadaraGuardActive") and not target:GetAttribute("ObitoPhase")

@@ -172,6 +172,7 @@ local paths: {[string]:{string}} = {
  OrangeNinja={"Ближний бой","StoneWraps FumaShuriken SparkTanto Duel TigerClaw MistMantle","Расенган","Mountain EmberSeal Hourglass VoidInk SunScript MistTabi","ReturnKnot SuppressionSeal Barrier"},
  Sasuke={"Меч","ThreadRing SparkTanto TigerClaw RedFang Breaker Falcon","Чидори","Thunder RainBeads VoidInk Hourglass Eclipse MistTabi","ReleaseBand ReedLining Cinder"},
  Guy={"Серия ударов","StoneWraps FumaShuriken RedFang TigerClaw Falcon Breaker","Врата","Mountain Duel Will Bastion WireGauntlet Barrier","RiverShell ReleaseBand Thorn"},
+ Zabuza={"Засада","Mountain Duel RedFang MistTabi TigerClaw Breaker","Водяная тюрьма","Thunder Hourglass MistMantle Bastion DeepWell Will","RiverShell ReleaseBand Mirror"},
  Neji={"Ладони","ThreadRing Duel TigerClaw Falcon MistTabi RedFang","Кайтен","Thunder Mountain Hourglass MistMantle Oath DeepWell","RiverShell ReleaseBand Mirror"},
  Nagato={"Гравитация","RainBeads EmberSeal Hourglass SunScript DeepWell Will","Поддержка","SageBand StormTabi Banner Sanctuary MistMantle WatchBell","RiverShell Barrier Cinder"},
  Madara={"Катон","EmberSeal Thunder VoidInk Hourglass Dawn MistTabi","Сусаноо","ThreadRing AkatsukiCloak SparkTanto RedFang Fort Falcon","ReturnKnot SuppressionSeal Will"},

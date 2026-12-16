@@ -72,6 +72,12 @@ spirit.MaxTargetDistance=13
 spirit.HitboxSize=table.freeze({X=10,Y=9,Z=spirit.MaxTargetDistance})
 spirit.HitboxOffset=table.freeze({X=0,Y=0,Z=-spirit.MaxTargetDistance/2})
 profiles.ItachiSusanoo=table.freeze(spirit)
+local zabuza=table.clone(ninja)
+zabuza.AnimationSet="Default";zabuza.HitDelay=.32;zabuza.AttackDuration=.75
+zabuza.MaxTargetDistance=170/16
+zabuza.HitboxSize=table.freeze({X=8,Y=6,Z=170/16})
+zabuza.HitboxOffset=table.freeze({X=0,Y=0,Z=-170/32})
+profiles.Zabuza=table.freeze(zabuza)
 local neji=table.clone(ninja)
 neji.AnimationSet="Default";neji.HitDelay=.2;neji.Damage=10;neji.DamageDice=1;neji.DamageSides=3
 profiles.Neji=table.freeze(neji)

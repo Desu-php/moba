@@ -35,6 +35,9 @@ local abilities: { [string]: Ability } = {
 for _, spell in require("../Abilities/ItachiDefinitions").Spells do
  abilities[spell.id]={Name=spell.name,Key="Unknown",KeyLabel="Итачи",Cooldown=spell.cd,Windup=0,Duration=spell.duration}
 end
+for _, spell in require("../Abilities/ZabuzaDefinitions").Spells do
+ abilities[spell.id]={Name=spell.name,Key="Unknown",KeyLabel="Забуза",Cooldown=spell.cd,Windup=0,Duration=spell.duration}
+end
 for _, spell in require("../Abilities/NejiDefinitions").Spells do
  abilities[spell.id]={Name=spell.name,Key="Unknown",KeyLabel="Неджи",Cooldown=spell.cd,Windup=0,Duration=spell.duration}
 end

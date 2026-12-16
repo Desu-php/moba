@@ -17,6 +17,7 @@ type Rig = { model: Model, humanoid: Humanoid, root: BasePart, joints: { RigJoin
 	tracks: { [string]: AnimationTrack }, animations: { Animation }, animate: LocalScript?, animateEnabled: boolean,
 	key: string, track: AnimationTrack?, owned: boolean }
 local ItachiMotion = require(script.Parent.ItachiMotion)
+local ZabuzaMotion = require(script.Parent.ZabuzaMotion)
 local NejiMotion = require(script.Parent.NejiMotion)
 local GuyMotion = require(script.Parent.GuyMotion)
 local Motion = {}
@@ -191,7 +192,7 @@ function Motion.Start()
 			local summoning = now < ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
 			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
 			local linked = GuyMotion.victim(model,now)
-			local published = not linked and model:GetAttribute("HeroId")~="Itachi" and model:GetAttribute("HeroId")~="Neji" and model:GetAttribute("HeroId")~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
+			local published = not linked and model:GetAttribute("HeroId")~="Itachi" and model:GetAttribute("HeroId")~="Zabuza" and model:GetAttribute("HeroId")~="Neji" and model:GetAttribute("HeroId")~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
 			if published then
 				for _,entry in rig.joints do entry.joint.Transform*=Reaction.Offset(model,entry.key,now) end
@@ -207,9 +208,9 @@ function Motion.Start()
 			local contact: number? = nil
 			local strike: Poses.Pose? = nil
 			local kicking = false
-			if model:GetAttribute("EntityKind") == "Hero" and key:match("^Punch%d$") then
+			if model:GetAttribute("EntityKind") == "Hero" and (key:match("^Punch%d$") or (hero=="Zabuza" and key=="HeavyPunch")) then
 				local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
-				if profile and profile.MeleeStyle == "Shinobi" and profile.MaxTargetDistance <= 6 then
+				if profile and profile.MeleeStyle == "Shinobi" and (profile.MaxTargetDistance <= 6 or hero=="Zabuza") then
 					local intent = if rig.owned then prediction else nil
 					local predicted = intent and intent.at == at and intent.key == key
 					local numberInSeries = if predicted and intent then intent.serial else (model:GetAttribute("CombatAttackSerial") or 1) :: number
@@ -246,12 +247,13 @@ function Motion.Start()
 				local run = Poses.sample("Run",now,0)
 				for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee","LeftAnkle","RightAnkle","Root"} do pose[joint] = run[joint] end
 			end
-			local clipPose = if hero=="Itachi" then ItachiMotion.sample(model,now,key,progress,serial,contact) elseif hero=="Neji" then NejiMotion.sample(model,now,key,progress,serial,contact) else nil
+			local clipPose = if hero=="Zabuza" then ZabuzaMotion.sample(model,now,key,progress,serial,contact) elseif hero=="Itachi" then ItachiMotion.sample(model,now,key,progress,serial,contact) elseif hero=="Neji" then NejiMotion.sample(model,now,key,progress,serial,contact) else nil
 			local guyCast = hero=="Guy" and GuyMotion.pose(model,now,pose,key)
 			if summoning then NagatoMotion.summon(now,model:GetAttribute("SummonGestureAt") :: number,pose) end
 			-- Blend into the windup, then sample directly so short attacks reach full extension on time.
 			local alpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
-			if hero=="Itachi" then alpha=1-math.exp(-(if contact then 42 else 26)*dt)
+			if hero=="Zabuza" then alpha=1-math.exp(-(if contact then 60 else 29)*dt)
+   elseif hero=="Itachi" then alpha=1-math.exp(-(if contact then 42 else 26)*dt)
 			elseif clipPose and (contact or model:GetAttribute("NejiCast")) then alpha=1
 			elseif guyCast then
 				-- Preserve individual strikes in the 60 ms barrage even at low frame rates.

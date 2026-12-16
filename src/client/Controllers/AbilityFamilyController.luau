@@ -46,6 +46,7 @@ function Module.Start(panel:Frame)
  local book=books.new(panel,blocked,"Nagato")
  local itachi=books.new(panel,blocked,"Itachi")
  local neji=books.new(panel,blocked,"Neji")
+ local zabuza=books.new(panel,blocked,"Zabuza")
  local guy=books.new(panel,blocked,"Guy")
  local madara=books.new(panel,blocked,"Madara")
  local obito=books.new(panel,blocked,"Obito")
@@ -80,7 +81,7 @@ function Module.Start(panel:Frame)
   local ctrl=Input:IsKeyDown(Enum.KeyCode.LeftControl) or Input:IsKeyDown(Enum.KeyCode.RightControl)
   local shift=Input:IsKeyDown(Enum.KeyCode.LeftShift) or Input:IsKeyDown(Enum.KeyCode.RightShift)
   local alt=Input:IsKeyDown(Enum.KeyCode.LeftAlt) or Input:IsKeyDown(Enum.KeyCode.RightAlt)
-  if not shift and not alt and (book.input(input.KeyCode.Name,ctrl) or kakashi.input(input.KeyCode.Name,ctrl) or obito.input(input.KeyCode.Name,ctrl) or itachi.input(input.KeyCode.Name,ctrl) or neji.input(input.KeyCode.Name,ctrl) or guy.input(input.KeyCode.Name,ctrl) or madara.input(input.KeyCode.Name,ctrl)) then return end
+  if not shift and not alt and (book.input(input.KeyCode.Name,ctrl) or kakashi.input(input.KeyCode.Name,ctrl) or obito.input(input.KeyCode.Name,ctrl) or itachi.input(input.KeyCode.Name,ctrl) or zabuza.input(input.KeyCode.Name,ctrl) or neji.input(input.KeyCode.Name,ctrl) or guy.input(input.KeyCode.Name,ctrl) or madara.input(input.KeyCode.Name,ctrl)) then return end
   if ctrl then return end
   if not shift and not alt and (lightning.input(input.KeyCode.Name) or naruto.input(input.KeyCode.Name)) then return end
   local index=Kit.index(input.KeyCode.Name,shift or alt,hero())

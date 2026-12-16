@@ -225,8 +225,9 @@ end
 function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)->())?):Model?
 	local wood=kind=="WoodClone"
 	local dragon=kind=="WoodDragon"
-	local itachi=kind=="Crow" or kind=="WaterDecoy"
-	local isClone=kind=="Clone" or wood or itachi
+	local water=kind=="ZabuzaClone"
+ local copyHero=kind=="Crow" or kind=="WaterDecoy" or water
+	local isClone=kind=="Clone" or wood or copyHero
 	local m:Model
 	if wood or dragon then
 		m = Instance.new("Model")
@@ -251,10 +252,10 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		m.Name="Молниевый клон"
 		for _,item in m:GetDescendants() do if item:IsA("LuaSourceContainer") or item:IsA("ForceField") then item:Destroy() end end
 		m:SetAttribute("KakashiConcealed",nil)
-		if itachi then
+		if copyHero then
    m.Name=if kind=="Crow" then "Карасу" else "Водяной клон"
    for key in m:GetAttributes() do m:SetAttribute(key,nil) end
-   m:SetAttribute("HeroId","Itachi");m:SetAttribute("ItachiClone",kind)
+   if water then m:SetAttribute("HeroId","Zabuza") else m:SetAttribute("HeroId","Itachi");m:SetAttribute("ItachiClone",kind) end
    for _,p in m:GetDescendants() do
     if p:IsA("BasePart") and p:GetAttribute("KakashiVisibleAlpha") then
      p.Transparency=p:GetAttribute("KakashiVisibleAlpha") :: number
@@ -267,17 +268,17 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	if not root or not root:IsA("BasePart") then m:Destroy();return nil end
 	m.PrimaryPart=root
 	local hp=m:FindFirstChildOfClass("Humanoid") or Instance.new("Humanoid")
-	hp.RequiresNeck=false;hp.BreakJointsOnDeath=false;hp.MaxHealth=if wood then 300+20*(14+math.floor(.9*((summonLevel or 1)-1))) elseif dragon then 5000 elseif isClone then math.max(1,(source:FindFirstChildOfClass("Humanoid") :: Humanoid).MaxHealth*(if itachi then .5 else .05)) else 220
+	hp.RequiresNeck=false;hp.BreakJointsOnDeath=false;hp.MaxHealth=if wood then 300+20*(14+math.floor(.9*((summonLevel or 1)-1))) elseif dragon then 5000 elseif isClone then math.max(1,(source:FindFirstChildOfClass("Humanoid") :: Humanoid).MaxHealth*(if water then .1 elseif copyHero then .5 else .05)) else 220
 	hp.Health=hp.MaxHealth;hp.AutoRotate=false;hp.EvaluateStateMachine=false;hp.Parent=m
 	for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.CanCollide=false;p.Anchored=p==root end end
-	m:SetAttribute("EntityKind","Summon");m:SetAttribute("KakashiSummon",if wood or dragon or itachi then nil else true)
+	m:SetAttribute("EntityKind","Summon");m:SetAttribute("KakashiSummon",if wood or dragon or copyHero then nil else true)
 	m:SetAttribute("AutonomousSummon",true)
 	m:SetAttribute("ObitoRealm",source:GetAttribute("ObitoRealm"))
 	m:SetAttribute("RoundId",source:GetAttribute("RoundId"));m:SetAttribute("TeamId",source:GetAttribute("TeamId"))
 	local owner=Players:GetPlayerFromCharacter(source)
 	if owner then m:SetAttribute("SummonOwner",owner.UserId) end
 	local start=if preferred and preferred.Parent then preferred:GetPivot() else source:GetPivot()
-	local angle=index*math.pi*2/(if wood then 5 else 3)
+	local angle=index*math.pi*2/(if wood or water then 5 else 3)
 	local offset=Vector3.new(2.2*math.cos(angle),0,2.2*math.sin(angle))
 	local height=if isClone and not wood then hp.HipHeight+root.Size.Y*.5 else m:GetAttribute("SoleHeight") :: number
 	local excluded: {Instance}={source,m}
@@ -295,7 +296,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		Collision.Apply(m)
 		if wood then Navigation.Place(m,source,start*CFrame.Angles(0,angle,0),4.5) end
 	else
-		if itachi then Collision.Apply(m) end
+		if copyHero then Collision.Apply(m) end
 		motion,turn=drive(root,21.67)
 	end
 	m.Destroying:Once(function() Navigation.Remove(m) end)
@@ -349,11 +350,11 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			local moving = false
 			local origin = root.Position
 			if t>=gripUntil and grounded and (delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
-				moving = Navigation.Step(m,source,goal,dest,stop,t,if mover and not itachi then .1 else dt,if dragon then 20 else 21.67,mover)
+				moving = Navigation.Step(m,source,goal,dest,stop,t,if mover and not copyHero then .1 else dt,if dragon then 20 else 21.67,mover)
 			end
 			-- Keep the last ground goal at rest. Feeding the simulated root back
 			-- into AlignPosition each tick accumulates vertical drift on R15.
-			if mover and not moving and not itachi then mover.Position = root.Position end
+			if mover and not moving and not copyHero then mover.Position = root.Position end
 			local heading = (if moving then (if mover then mover.Position else root.Position)-origin else delta)*Vector3.new(1,0,1)
 			if heading.Magnitude > .05 then
 				local facing = CFrame.lookAt(Vector3.zero,heading)
@@ -403,8 +404,8 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 					else m:SetAttribute("KakashiBiteAt",t) end
 					if kind=="WaterDecoy" then
       hp.Health=0
-     elseif kind=="Crow" then
-      m:SetAttribute("ItachiStrikeAt",t)
+     elseif kind=="Crow" or water then
+      if not water then m:SetAttribute("ItachiStrikeAt",t) end
       local victim=target
       task.delay(.23,function()
        if m.Parent and hp.Health>0 and current() and Damage.CanDamage(source,victim)
@@ -423,11 +424,11 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 						end)
 					elseif wood or dragon then summonStrike(m,target,attack)
 					else summonStrike(m,target,attack) end
-					nextAttack=t+(if dragon or wood then 2 else 1)/Slow.multiplier(m,t)
+					nextAttack=t+(if water then 2/math.clamp(1+agility*.02,1,5) elseif dragon or wood then 2 else 1)/Slow.multiplier(m,t)/((m:GetAttribute("MistAttackRate") or 1) :: number)
 
 				end
 			end
-			task.wait(if mover and not itachi then .12 else 1/30)
+			task.wait(if mover and not copyHero then .12 else 1/30)
 		end
 		if contact then contact:Disconnect() end
 		summons[m]=nil;m:Destroy()

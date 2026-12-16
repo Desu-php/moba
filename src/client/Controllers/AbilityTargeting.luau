@@ -1,6 +1,7 @@
 --!strict
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
+local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 -- Preview only: server services still decide legality, resources and hits.
 local Players = game:GetService("Players")
@@ -53,6 +54,7 @@ end
 function Targeting.IsTargeted(id: string): boolean
  if Itachi.Spells[id] then return Itachi.Spells[id].target~="Self" end
  if Neji.Spells[id] then return Neji.Spells[id].target~="Self" end
+ if Zabuza.Spells[id] then return Zabuza.Spells[id].target~="Self" end
  if Guy.Spells[id] then return Guy.Spells[id].target~="Self" end
  if Madara.Spells[id] then return Madara.Spells[id].target~="Self" end
  if Obito.Spells[id] then return Obito.Spells[id].target~="Self" end
@@ -122,6 +124,7 @@ function Targeting.Geometry(id: string): (BasePart?, number, number)
 	if Sasuke.Spells[id] then range=Sasuke.Spells[id].range;radius=SasukePresentation.radius(id,Sasuke.Spells[id].radius) end
  if Itachi.Spells[id] then range=Itachi.Spells[id].range;radius=Itachi.Spells[id].radius end
  if Neji.Spells[id] then range=Neji.Spells[id].range;radius=Neji.Spells[id].radius end
+ if Zabuza.Spells[id] then range=Zabuza.Spells[id].range;radius=Zabuza.Spells[id].radius end
  if Guy.Spells[id] then
   local state=game:GetService("Players").LocalPlayer:FindFirstChild("HeroState")
   range=Guy.range(id,if state then (state:GetAttribute("Rank_GuySenpu") or 1) :: number else 1)
@@ -186,7 +189,7 @@ end
 local function assistsEnemy(id: string): boolean
 	return id == "RasenshurikenThrow" or id == "ShadowSleep" or id == "GamakichiOil"
 		or id == "RasenRangan" or id == "SageRasenganStrike"
-		or (Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Enemy") or (Neji.Spells[id]~=nil and Neji.Spells[id].target=="Enemy") or (Guy.Spells[id]~=nil and Guy.Spells[id].target=="Enemy") or (Madara.Spells[id]~=nil and Madara.Spells[id].target=="Enemy") or (Obito.Spells[id]~=nil and Obito.Spells[id].target=="Enemy") or (Kakashi.Spells[id]~=nil and Kakashi.Spells[id].target=="Enemy") or (Nagato.Spells[id]~=nil and Nagato.Spells[id].target=="Enemy")
+		or (Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Enemy") or (Neji.Spells[id]~=nil and Neji.Spells[id].target=="Enemy") or (Zabuza.Spells[id]~=nil and Zabuza.Spells[id].target=="Enemy") or (Guy.Spells[id]~=nil and Guy.Spells[id].target=="Enemy") or (Madara.Spells[id]~=nil and Madara.Spells[id].target=="Enemy") or (Obito.Spells[id]~=nil and Obito.Spells[id].target=="Enemy") or (Kakashi.Spells[id]~=nil and Kakashi.Spells[id].target=="Enemy") or (Nagato.Spells[id]~=nil and Nagato.Spells[id].target=="Enemy")
 		or (Extras[id] ~= nil and Extras[id].target == "Unit")
 		or (Sasuke.Spells[id] ~= nil and Sasuke.Spells[id].target == "Enemy")
 end
@@ -194,7 +197,7 @@ end
 function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3?)
 	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point); if not hit then return nil, "Наведите прицел на цель или землю", nil end
 	local model = modelAt(hit)
-	local area = (Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Point") or (Neji.Spells[id]~=nil and Neji.Spells[id].target=="Point") or (Guy.Spells[id]~=nil and Guy.Spells[id].target=="Point") or (Madara.Spells[id]~=nil and Madara.Spells[id].target=="Point") or (Obito.Spells[id]~=nil and Obito.Spells[id].target=="Point") or (Kakashi.Spells[id]~=nil and Kakashi.Spells[id].target=="Point") or (Nagato.Spells[id]~=nil and Nagato.Spells[id].target=="Point") or (Extras[id]~=nil and Extras[id].target=="Point") or id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target=="Point") or id=="ChoOdama" or id == "GamakichiChop" or id == "RikudoHY" or id == "RikudoHZ"
+	local area = (Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Point") or (Neji.Spells[id]~=nil and Neji.Spells[id].target=="Point") or (Zabuza.Spells[id]~=nil and Zabuza.Spells[id].target=="Point") or (Guy.Spells[id]~=nil and Guy.Spells[id].target=="Point") or (Madara.Spells[id]~=nil and Madara.Spells[id].target=="Point") or (Obito.Spells[id]~=nil and Obito.Spells[id].target=="Point") or (Kakashi.Spells[id]~=nil and Kakashi.Spells[id].target=="Point") or (Nagato.Spells[id]~=nil and Nagato.Spells[id].target=="Point") or (Extras[id]~=nil and Extras[id].target=="Point") or id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target=="Point") or id=="ChoOdama" or id == "GamakichiChop" or id == "RikudoHY" or id == "RikudoHZ"
 	local target: any = if area then hit.Position elseif id == "KcmDash" or id=="Amenotejikara" or (Obito.Spells[id] and Obito.Spells[id].target=="Either") then model or hit.Position else model
 	if not target then return nil, "Наведите прицел на врага", hit.Position end
 	local origin, range = Targeting.Geometry(id); if not origin then return nil, "Источник способности недоступен", hit.Position end

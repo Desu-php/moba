@@ -23,6 +23,7 @@ local Portraits = {}
 function Portraits.draw(frame: Frame, hero: string)
  if hero=="Itachi" then require(script.Parent.ItachiIcons).draw(frame,hero);return end
  if hero=="Neji" then require(script.Parent.NejiIcons).draw(frame,hero);return end
+ if hero=="Zabuza" then require(script.Parent.ZabuzaIcons).draw(frame,hero);return end
  if hero=="Guy" then require(script.Parent.GuyIcons).draw(frame,hero);return end
  local origin = positions[hero]*tile
  if success and texture then

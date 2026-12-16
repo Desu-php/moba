@@ -35,10 +35,10 @@ local sweeps:{[Model]:Sweep}=setmetatable({}, {__mode="k"})
 local CombatService = { AttackStarted = Instance.new("BindableEvent") }
 -- A prepared melee technique may replace the ordinary strike after the server
 -- has verified contact. It must never consume itself merely on attack intent.
-local heroHits:{[string]:(Fighters.Fighter,Model)->()}={}
+local heroHits:{[string]:(Fighters.Fighter,Model,number)->()}={}
 local heroContacts:{[string]:(Fighters.Fighter,Model)->boolean}={}
 local heroGuards:{[string]:(Fighters.Fighter)->boolean}={}
-function CombatService.SetHeroHandlers(id:string,contact:(Fighters.Fighter,Model)->boolean,guard:(Fighters.Fighter)->boolean,hit:((Fighters.Fighter,Model)->())?)
+function CombatService.SetHeroHandlers(id:string,contact:(Fighters.Fighter,Model)->boolean,guard:(Fighters.Fighter)->boolean,hit:((Fighters.Fighter,Model,number)->())?)
  heroContacts[id]=contact;heroGuards[id]=guard;heroHits[id]=hit
 end
 local contactHandler: ((Fighters.Fighter, Model) -> boolean)? = nil
@@ -223,7 +223,7 @@ local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number
 	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
-	return (if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then stats.Tempo else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
+	return ((fighter.character:GetAttribute("MistAttackRate") or 1) :: number)*(if fighter.character:GetAttribute("ZabuzaDemon") then 1.4 else 1)*(if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then stats.Tempo else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
 -- The client may narrow selection to heroes or a specific hero. It cannot
 -- supply a hit, direction, position, reach or damage. Legacy M1 still works.
@@ -368,11 +368,12 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		local move = AttackRules.strike(profile.MeleeStyle, attack.step)
 		local power = if not move then 1 elseif isStructure then move.interval else move.power
 		local damage = profile.Damage * multiplier + weaponRoll + (if stats then stats.AttackDamageBonus else 0)
-		local dealt = Damage.ApplyAttack(fighter.character, humanoid, damage * power)
+		if not isStructure and fighter.character:GetAttribute("ZabuzaDemon") and math.random()<.2 then power*=2.2 end
+  local dealt = Damage.ApplyAttack(fighter.character, humanoid, damage * power)
 		-- Only confirmed server damage is a hit.
 		if dealt <= 0 then continue end
 		local confirmed=heroHits[tostring(fighter.character:GetAttribute("HeroId"))]
-		if confirmed and not isStructure then confirmed(fighter,character) end
+		if confirmed and not isStructure then confirmed(fighter,character,dealt) end
 		if move and not isStructure then
 			character:SetAttribute("MeleeHitDirection", fighter.swingDirection)
 			character:SetAttribute("MeleeHitAt", Workspace:GetServerTimeNow())

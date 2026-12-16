@@ -24,6 +24,7 @@ K.Sasuke={
 } :: {Slot}
 local Itachi=require("./ItachiDefinitions")
 local Neji=require("./NejiDefinitions")
+local Zabuza=require("./ZabuzaDefinitions")
 local Guy=require("./GuyDefinitions")
 local Madara=require("./MadaraDefinitions")
 local Obito=require("./ObitoDefinitions")
@@ -31,12 +32,12 @@ local Sasuke=require("./SasukeDefinitions")
 local Kakashi=require("./KakashiDefinitions")
 local noDirectSlots:{Slot}={}
 function K.slots(hero:string,form:number?):{Slot}
- if hero=="Itachi" or hero=="Neji" or hero=="Guy" or hero=="Madara" or hero=="Obito" or hero=="Kakashi" then return noDirectSlots end
+ if hero=="Itachi" or hero=="Zabuza" or hero=="Neji" or hero=="Guy" or hero=="Madara" or hero=="Obito" or hero=="Kakashi" then return noDirectSlots end
  if hero=="Nagato" then return noDirectSlots end
  return if hero~="Sasuke" then K.Naruto elseif form and form>=3 then Complete.Slots else K.Sasuke
 end
 function K.index(key:string,modified:boolean,hero:string?):number?
- if modified or hero=="Itachi" or hero=="Neji" or hero=="Guy" or hero=="Madara" or hero=="Obito" or hero=="Kakashi" or hero=="Nagato" then return nil end
+ if modified or hero=="Itachi" or hero=="Zabuza" or hero=="Neji" or hero=="Guy" or hero=="Madara" or hero=="Obito" or hero=="Kakashi" or hero=="Nagato" then return nil end
  return table.find(K.Numbers,key)
 end
 function K.keyLabel(hero:string,index:number):string
@@ -65,6 +66,7 @@ end
 function K.allowed(hero:string,id:string,form:number?):boolean
  if hero=="Itachi" then return Itachi.Spells[id]~=nil end
  if hero=="Neji" then return Neji.Spells[id]~=nil end
+ if hero=="Zabuza" then return Zabuza.Spells[id]~=nil end
  if hero=="Guy" then return Guy.Spells[id]~=nil end
  if hero=="Madara" then return Madara.Spells[id]~=nil end
  if hero=="Obito" then return Obito.Spells[id]~=nil end
