@@ -20,6 +20,8 @@ function FX.Message(m:any,parent:Folder):boolean
  local e:any={id=m.id,folder=f,at=m.at,untilAt=m.at+m.duration,serial=m.extra.fireSerial,caster=m.character,target=m.extra.target,origin=m.position,direction=m.extra.direction,nodes={},rails={}}
  table.insert(active,e)
  if e.id=="FireBreath" then
+  local appearance=e.caster and e.caster:FindFirstChild("HeroAppearance")
+  e.lip=if appearance then appearance:FindFirstChild("Lip") else nil
   e.ground=m.extra.origin.Y-2.5
   e.castOrigin=m.extra.origin
   e.fire=StormFire.attach(f,e.origin)
@@ -42,7 +44,16 @@ function FX.Update(now:number)
   if e.id=="FireBreath" then
    local dir=e.direction
    local head=e.caster:FindFirstChild("Head")
-   local mouth=if head and head:IsA("BasePart") then head.Position+dir*.65 else e.origin
+   local mouth=e.origin
+   if head and head:IsA("BasePart") then
+    local lip=e.lip
+    if lip and lip.Parent and lip:IsA("BasePart") then
+     -- Follow the animated face, but never fire through it if the head turns.
+     mouth=lip.Position+dir*math.max(.015,.65-(lip.Position-head.Position):Dot(dir))
+    else
+     mouth=head.Position+dir*.65
+    end
+   end
    StormFire.update(e.fire,mouth,e.castOrigin,dir,age)
    if e.boundaryReady then continue end
    e.boundaryReady=age>=1
