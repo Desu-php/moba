@@ -368,8 +368,9 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		local move = AttackRules.strike(profile.MeleeStyle, attack.step)
 		local power = if not move then 1 elseif isStructure then move.interval else move.power
 		local damage = profile.Damage * multiplier + weaponRoll + (if stats then stats.AttackDamageBonus else 0)
-		if not isStructure and fighter.character:GetAttribute("ZabuzaDemon") and math.random()<.2 then power*=2.2 end
-  local dealt = Damage.ApplyAttack(fighter.character, humanoid, damage * power)
+		local demonCrit = if not isStructure and fighter.character:GetAttribute("ZabuzaDemon") then math.random()<.2 else false
+		if demonCrit then power*=2.2 end
+		local dealt = Damage.ApplyAttack(fighter.character, humanoid, damage * power, demonCrit)
 		-- Only confirmed server damage is a hit.
 		if dealt <= 0 then continue end
 		local confirmed=heroHits[tostring(fighter.character:GetAttribute("HeroId"))]

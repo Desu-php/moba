@@ -110,7 +110,7 @@ function DamageService.IsMagical(kind: string?): boolean
  return kind ~= "Attack" and kind ~= "Physical" and kind ~= "Pure"
 end
 
-function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?, directTechnique: boolean?, damageCap: number?): number
+function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?, directTechnique: boolean?, damageCap: number?, critical: boolean?): number
 	if kind=="Attack" and not DamageService.CanUseBasicAttack(attacker) then return 0 end
 	local target = humanoid.Parent
 	if not target or not target:IsA("Model") then return 0 end
@@ -137,7 +137,11 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
   local boost=if ((attacker:GetAttribute("EclipseUntil") or 0) :: number)>now then 20
    elseif ((attacker:GetAttribute("OilUntil") or 0) :: number)>now then 15 else 0
   amount*=Gear.technique(source.Power+boost,kind)
-  if kind=="Attack" and source.Critical>0 then amount*=Gear.critical(source.Critical,math.random()) end
+  if kind=="Attack" and source.Critical>0 then
+   local multiplier=Gear.critical(source.Critical,math.random())
+   amount*=multiplier
+   critical=critical or multiplier>1
+  end
   if farm then amount*=1+source.Farm*.01 end
  end
  -- Fixed executions and percent-health pulses use the original pure-damage contract.
@@ -207,7 +211,7 @@ function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number
    if hp and hp.Health>0 then DamageService.Apply(target,hp,dealt*.3,"Reflected") end
   end
 		local match = Teams.GetState()
-		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil, kind)
+		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil, kind, critical == true)
 	end
 	return dealt
 end
@@ -223,12 +227,12 @@ function DamageService.NotifyAttackAttempt(attacker: Model,target: Model)
   if bonus and humanoid then DamageService.Apply(attacker,humanoid,50,"Pure") end
  end
 end
-function DamageService.ApplyAttack(attacker: Model,humanoid: Humanoid,amount: number): number
+function DamageService.ApplyAttack(attacker: Model,humanoid: Humanoid,amount: number,critical: boolean?): number
  if not DamageService.CanUseBasicAttack(attacker) then return 0 end
  local target=humanoid.Parent
  if target and target:IsA("Model") then DamageService.NotifyAttackAttempt(attacker,target) end
  if target and target:GetAttribute("NativeAoda")==true and math.random()<.3 then return 0 end
  if Oil.MissesAttack(attacker) then return 0 end
- return DamageService.Apply(attacker,humanoid,amount,"Attack")
+ return DamageService.Apply(attacker,humanoid,amount,"Attack",nil,nil,critical)
 end
 return DamageService

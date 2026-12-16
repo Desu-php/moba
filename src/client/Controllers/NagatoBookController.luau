@@ -90,7 +90,10 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local function directAction(index:number):string?
 		local state=player:FindFirstChild("HeroState")
 		if hero=="Itachi" then return Itachi.Direct[index] end
-		if hero=="Zabuza" then return Zabuza.Ids[index] end
+		if hero=="Zabuza" then
+			local model=player.Character
+			return Zabuza.action(index,model~=nil and model:GetAttribute("ZabuzaMist")~=nil)
+		end
   if hero=="Neji" then return Neji.Ids[index] end
 		if hero=="Guy" then
 			local model=player.Character

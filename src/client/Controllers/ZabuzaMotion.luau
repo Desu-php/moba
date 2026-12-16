@@ -29,14 +29,24 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
   return p
  elseif cast=="ZabuzaDragon" or cast=="ZabuzaWave" then
   local u=elapsed/(if cast=="ZabuzaDragon" then 2 else .9)
-  if u<.7 then
-   local p=clip("Channel",u/.7)
-   local beat=math.sin(elapsed*24)
-   p.LeftWrist*=CFrame.Angles(.28*beat,.19,-.16)
-   p.RightWrist*=CFrame.Angles(-.28*beat,-.19,.16)
-   return p
+  local dragon=cast=="ZabuzaDragon"
+  local p=clip("Channel",math.min(1,u/.72))
+  local beat=math.sin(elapsed*(if dragon then 29 else 19))
+  p.LeftWrist*=CFrame.Angles(.28*beat,.19,-.16)
+  p.RightWrist*=CFrame.Angles(-.28*beat,-.19,.16)
+  p.Waist*=CFrame.Angles(-.09,if dragon then .17 else -.32,0)
+  -- Overlap the last seal and the release so the wrists never snap to a second clip.
+  if u>.57 then
+   local x=math.clamp((u-.57)/.28,0,1)
+   local aim=clip("Spell",.18+.64*math.clamp((u-.57)/.43,0,1))
+   if not dragon then
+    aim.LeftShoulder*=CFrame.Angles(.24,0,-.54)
+    aim.RightShoulder*=CFrame.Angles(.24,0,.54)
+    aim.Waist*=CFrame.Angles(-.26,.25,0)
+   end
+   for joint,frame in aim do p[joint]=p[joint]:Lerp(frame,x*x*(3-2*x)) end
   end
-  return clip("Spell",.25+1.7*(u-.7))
+  return p
  elseif cast=="ZabuzaClones" then return clip("Clones",elapsed/.55)
  elseif cast=="ZabuzaMist" then return clip("Mist",elapsed/.56)
  elseif cast=="ZabuzaVanish" then return clip("Run",elapsed/.25)

@@ -2,7 +2,7 @@
 -- One local rig per cast. No replicated particles or per-frame part allocation.
 local Run=game:GetService("RunService")
 local V,CF,rot=Vector3.new,CFrame.new,CFrame.Angles
-local white,ice,blue,sea=Color3.fromHex("EAFFFF"),Color3.fromHex("86E5FA"),Color3.fromHex("208EC7"),Color3.fromHex("0B597D")
+local white,ice,blue=Color3.fromHex("EAFFFF"),Color3.fromHex("86E5FA"),Color3.fromHex("208EC7")
 local function play(msg)
  local m,id,point=msg.character,msg.id,msg.point
  if not m or not m.Parent or not point or not workspace.CurrentCamera then return end
@@ -86,64 +86,21 @@ local function play(msg)
     p.CFrame=CF(pos)*rot(0,0,i%3-1)*rot(0,i*2.4+t*3,0)*CF(r,0,0)
    end
   end
- elseif id=="ZabuzaDragon" then
-  duration+=.79
-  local body={}
-  for i=1,18 do
-   local d=5.5-.215*i
-   body[i]=part(V(d,d,d*1.33),if i%3==1 then blue else ice,.32)
-  end
-  local head={}
-  local function attach(off,size,color,alpha)
-   local p=part(size,color,alpha)
-   table.insert(head,{p,off})
+ elseif id=="ZabuzaDragon" or id=="ZabuzaWave" then
+  local water=require(script.Parent.ZabuzaWater)
+  local build=if id=="ZabuzaDragon" then water.dragon else water.vortex
+  -- Ball parts force equal axes. Sphere meshes preserve the jaws, fins and droplets.
+  local function fluid(size,color,alpha)
+   local p=part(size,color,alpha,Enum.PartType.Block)
+   if alpha<1 then
+    local mesh=Instance.new("SpecialMesh")
+    mesh.MeshType=Enum.MeshType.Sphere
+    mesh.Parent=p
+   end
    return p
   end
-  local snout=attach(CF(0,.4,-2),V(4.7,2.3,6.2),blue,.14)
-  attach(CF(0,-1.45,-1.77)*rot(-.28,0,0),V(4.1,1,5.3),ice,.18)
-  attach(CF(0,-.64,-1.9),V(3.75,1.23,4.7),sea,.15)
-  for _,s in {-1,1} do
-   attach(CF(s*1.83,1.02,-2.2)*rot(0,0,s*.35),V(.86,.62,1.74),white,0).Material=Enum.Material.Neon
-   attach(CF(s*1.41,2.17,1.5)*rot(-.52,s*.31,0),V(.7,.85,5.85),ice,.16)
-   for i=1,3 do attach(CF(s*1.32,-.52,-2.1-i*.63),V(.34,1,.35),white,.14) end
-  end
-  spray(snout,false)
-  local function path(t)
-   local u=math.clamp(t/2,0,1)
-   local a=math.min(t,2)*4.25
-   local start=facing:PointToWorldSpace(V(math.cos(a)*6,13*u-2,math.sin(a)*6))
-   local k=math.clamp((t-2)/.71,0,1)
-   return start:Lerp(point,k)+V(0,math.sin(k*math.pi)*5,0)
-  end
-  update=function(t)
-   if t>.24 and t<1.88 and m:GetAttribute("ZabuzaCast")~=id then return false end
-   local frame=CFrame.lookAt(path(t),path(t+.02)+dir*.05)
-   for _,item in head do item[1].CFrame=frame*item[2] end
-   for i,p in body do
-    local u=t-i*(.105-.066*math.clamp((t-1.93)*4,0,1))
-    p.CFrame=CFrame.lookAt(path(u),path(u+.03)+dir*.03)
-    p.Transparency=if u<0 then 1 else .28+i*.017
-   end
-  end
- elseif id=="ZabuzaWave" then
-  duration+=1.5
-  local jets={}
-  for i=1,30 do
-   jets[i]=part(Vector3.one,if i%4==0 then white elseif i%2==0 then ice else blue,.42)
-   if i%10==0 then spray(jets[i],false) end
-  end
-  update=function(t)
-   if t>.2 and t<.8 and m:GetAttribute("ZabuzaCast")~=id then return false end
-   local scale=math.min(1,t/.9)
-   local base=facing*CF(0,-2,-6.25-math.max(0,t-.9)*625/16)
-   for i,p in jets do
-    local a=i*math.pi/5+t*6
-    local layer=math.floor((i-1)/10)
-    local r=(5+layer*6.5)*scale
-    p.CFrame=base*rot(0,a,0)*CF(r,layer*3*scale,0)*rot(.34,0,-.4)
-    p.Size=V(9,6,13)*math.max(.05,scale)
-   end
-  end
+  update,duration=build(msg,facing,fluid)
+  update(0)
  else
   local pos=if id=="Splash" or id=="Ambush" then point else msg.origin
   local pool=part(V(1,.22,1),blue,.36)

@@ -617,7 +617,7 @@ function Controller.GetMessage(): string
  if lastReason~="" then return lastReason end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" then return Obito.ControlsHint end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Itachi" then return "1 — Иллюзии · 2 — Катон · 3 — Глаз · 4 — Подмена · 5 — Вороны · 6 — Мангэкё · 7 — Сусаноо" end
- if Players.LocalPlayer:GetAttribute("HeroId")=="Zabuza" then return "1 — клоны · 2 — захват · 3 — туман · 4 — исчезнуть · 5 — дракон · 6 — волна · 7 — демон" end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Zabuza" then return "1 — клоны · 2 — захват · 3 — туман / исчезнуть · 4 — дракон · 5 — водоворот · 6 — демон" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Neji" then return "1 — Кайтен · 2 — Кушо · 3 — Бьякуган · Колесо ↑ вдаль / ↓ вокруг · 4/6 — ладони · 5 — блок · 7 — Хасангеки" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Guy" then return "1 — Сенпу · 2 — нунчаки · 3 — Нингаме · 4 — врата · 5–7 — техники врат" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Madara" then return "3 — глаз · 1, 2, 4, 5 — книги техник" end

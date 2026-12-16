@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.VFXConfig)
 local Debug = require(Shared.Config.DebugConfig)
+local Visibility = require(Shared.Combat.EnemyVisibility)
 local Rounds = require(script.Parent.RoundController)
 
 type Effect = { object: Instance, expiresAt: number, tweens: { Tween } }
@@ -137,6 +138,47 @@ function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
 	remember(group, lifetime, tweens)
 end
 
+-- Snapshot the hit, so a last hit survives despawn and cannot track a fleeing unit.
+local function criticalNumber(target: Model, position: Vector3, amount: number)
+	local viewer = Players.LocalPlayer.Character
+	if Visibility.hidden(viewer,target) or target:GetAttribute("ZabuzaHidden")
+		or (viewer and viewer:GetAttribute("ObitoRealm")~=target:GetAttribute("ObitoRealm")) then return end
+	local head = target:FindFirstChild("Head")
+	local top = if head and head:IsA("BasePart") then head.Position + Vector3.yAxis*head.Size.Y*.5 else position+Vector3.yAxis*2.5
+	local anchor = part("CriticalDamage",top,Vector3.one,Color3.new(1,1,1))
+	anchor.Transparency = 1
+	anchor.Parent = folder
+	local board = Instance.new("BillboardGui")
+	board.Size = UDim2.fromOffset(154,58)
+	board.StudsOffsetWorldSpace = Vector3.yAxis*2.3
+	board.StudsOffset = Vector3.new(1.35,0,0)
+	board.AlwaysOnTop = true
+	board.Parent = anchor
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1,1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack
+	label.Text = tostring(math.max(1,math.round(amount))).."!"
+	label.TextSize = 46
+	label.Rotation = -8
+	label.TextColor3 = Color3.fromRGB(255,217,155)
+	label.TextStrokeColor3 = Color3.fromRGB(68,6,11)
+	label.TextStrokeTransparency = 0
+	label.Parent = board
+	local pop = TweenService:Create(label,TweenInfo.new(.17,Enum.EasingStyle.Quad),{
+		TextSize=32, Rotation=-3, TextColor3=Color3.fromRGB(255,58,47),
+	})
+	local rise = TweenService:Create(board,TweenInfo.new(.88,Enum.EasingStyle.Quad),{
+		StudsOffsetWorldSpace=Vector3.yAxis*5.4, StudsOffset=Vector3.new(2.25,0,0),
+	})
+	local fade = TweenService:Create(label,TweenInfo.new(.28,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,.60),
+		{TextTransparency=1,TextStrokeTransparency=1})
+	pop:Play()
+	rise:Play()
+	fade:Play()
+	remember(anchor,.9,{pop,rise,fade})
+end
+
 -- Only the server's Damage.Applied path sends these messages. Predicted swings
 -- never create numbers, hit markers, impact sound or camera feedback.
 function VFXController.DamageFeedback(message: any)
@@ -146,6 +188,7 @@ function VFXController.DamageFeedback(message: any)
 	local camera = workspace.CurrentCamera
 	if camera and (camera.CFrame.Position-message.position).Magnitude > 240 then return end
 	VFXController.Hit(target,message.position,false)
+	if message.critical then criticalNumber(target,message.position,message.amount) end
 	if os.clock()-lastHitSound >= .09 then
 		lastHitSound=os.clock(); VFXController.Shake(false)
 		Players.LocalPlayer:SetAttribute("CombatHitUntil",workspace:GetServerTimeNow()+.13)

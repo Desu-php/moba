@@ -190,14 +190,14 @@ function Ability.Start()
 	local event=Instance.new("RemoteEvent"); event.Name="HeroAbility"; event.Parent=Storage; remote=event
 	-- Confirmed damage only, private to its owning player. Summons report to their
 	-- owner as well; one message per damage application avoids 5v5 broadcast spam.
-	Damage.Applied.Event:Connect(function(source: Model, target: Model, amount: number, round: number?)
+	Damage.Applied.Event:Connect(function(source: Model, target: Model, amount: number, round: number?, _kind: string?, critical: boolean?)
 		local owner = Players:GetPlayerFromCharacter(source)
 		local ownerId = source:GetAttribute("SummonOwner")
 		if not owner and typeof(ownerId) == "number" then owner = Players:GetPlayerByUserId(ownerId) end
 		local match = Teams.GetState()
 		if not owner or owner.Parent ~= Players or not target.Parent or not match or match.phase ~= "InProgress" or round ~= match.roundId then return end
 		event:FireClient(owner, { kind="DamageFeedback", source=source, target=target,
-			position=target:GetPivot().Position, amount=amount, roundId=round })
+			position=target:GetPivot().Position, amount=amount, roundId=round, critical=critical or nil })
 	end)
 	event.OnServerEvent:Connect(function(player,...: any) Ability.HandleRequest(player,...) end)
 	Players.PlayerRemoving:Connect(function(player) sessions[player]=nil end)

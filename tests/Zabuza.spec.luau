@@ -7,13 +7,21 @@ local Abilities=require("../src/shared/Config/AbilityConfig")
 local Stats=require("../src/shared/Config/ZabuzaStatsConfig")
 local Items=require("../src/shared/Config/ItemConfig")
 assert(#Items.Picks.Zabuza==6 and #Items.Situational.Zabuza==3)
+assert(#D.Groups==6 and #D.GroupKeys==6 and D.GroupKeys[6]=="Six")
+for slot,id in {"ZabuzaClones","ZabuzaPrison","ZabuzaMist","ZabuzaDragon","ZabuzaWave","ZabuzaDemon"} do
+ assert(D.action(slot,false)==id)
+ assert(D.action(slot,true)==(if slot==3 then "ZabuzaVanish" else id))
+end
+assert(D.action(7,true)==nil and D.action(3,false)=="ZabuzaMist")
 assert(#hero.Abilities==7 and #Kit.slots("Zabuza")==0)
 local learned={}
 for level=1,30 do
  Learning.apply(learned,"Zabuza",level)
  for i,id in D.Ids do
   assert(Kit.allowed("Zabuza",id) and not Kit.allowed("Neji",id))
-  assert(table.find(hero.Abilities,id) and Abilities.Abilities[id] and D.Groups[i].ids[1]==id)
+  assert(table.find(hero.Abilities,id) and Abilities.Abilities[id])
+  local key=if i==4 then 3 elseif i>4 then i-1 else i
+  assert(D.action(key,id=="ZabuzaVanish")==id)
   local rank=learned[D.Spells[id].line]
   assert(Learning.unlocked("Zabuza",id,level)==(rank>0 and (id~="ZabuzaWave" or rank>=3)))
  end

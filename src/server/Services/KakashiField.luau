@@ -226,7 +226,15 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	local wood=kind=="WoodClone"
 	local dragon=kind=="WoodDragon"
 	local water=kind=="ZabuzaClone"
- local copyHero=kind=="Crow" or kind=="WaterDecoy" or water
+	local copyHero=kind=="Crow" or kind=="WaterDecoy" or water
+	-- U006 illusions and Uwar copy the owner's movement bonuses. H001 has its own base speed.
+	local speed=if dragon then 20 else 21.67
+	if copyHero then
+		local base=if water then require(game.ReplicatedStorage.Shared.Config.ZabuzaStatsConfig).BaseStats.WalkSpeed
+			else require(game.ReplicatedStorage.Shared.Config.ItachiStatsConfig).BaseStats.WalkSpeed
+		local ownerSpeed=Fighters.GetWalkSpeed(source)
+		speed=if kind=="WaterDecoy" or ownerSpeed<=0 then base else math.min(ownerSpeed,600/16)
+	end
 	local isClone=kind=="Clone" or wood or copyHero
 	local m:Model
 	if wood or dragon then
@@ -297,20 +305,28 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		if wood then Navigation.Place(m,source,start*CFrame.Angles(0,angle,0),4.5) end
 	else
 		if copyHero then Collision.Apply(m) end
-		motion,turn=drive(root,21.67)
+		motion,turn=drive(root,speed)
+		if copyHero then
+			hp.WalkSpeed=speed
+			motion.Responsiveness=64
+		end
 	end
 	m.Destroying:Once(function() Navigation.Remove(m) end)
 	summons[m]=true
 	local dragonMotion = if dragon then bindDragonBody(m) else nil
-	-- WC3 A09H moves 1000 units forward. A fixed, unparented destination
+	-- WC3 A09H and A03A move 1000 units forward. A fixed, unparented destination
 	-- keeps the decoy from leading enemies back to its hidden owner.
 	local advance: BasePart? = nil
-	if kind=="WaterDecoy" then
+	if kind=="WaterDecoy" or kind=="Crow" then
 		local point=Instance.new("Part")
-		point.Position=spawnAt+start.LookVector*(1000/16)
+		local heading=source:GetPivot().LookVector*Vector3.new(1,0,1)
+		if heading.Magnitude<.01 then heading=-Vector3.zAxis end
+		point.Position=floorPosition(spawnAt+heading.Unit*(1000/16),height,excluded)
 		advance=point
 		m.Destroying:Once(function() point:Destroy() end)
 	end
+	local advancing=advance~=nil
+	local arrived=false
 	local nextAttack=clock()+.5
 	local nextGrip=0
 	local gripUntil=0
@@ -342,15 +358,30 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			end
 			if target and not Damage.CanDamage(source,target) then target=nil end
 			local goal = if target and not scout then target else source
-			local dest = if not target and advance then advance else goal:FindFirstChild("HumanoidRootPart")
+			-- The initial crow order is consumed by first contact. Never return to a stale waypoint.
+			if kind=="Crow" and target then advancing=false end
+			local dest = if advancing and not target and advance then advance else goal:FindFirstChild("HumanoidRootPart")
 			if not dest or not dest:IsA("BasePart") then break end
 			local delta = dest.Position-root.Position
 			local stop = if goal == source then 4.5 else 4
+			-- Navigation reserves a ring around every destination. Once the order has
+			-- reached that ring, hold the last safe point instead of orbiting it.
+			if dest==advance and not arrived and (delta*Vector3.new(1,0,1)).Magnitude<=stop then
+				arrived=true
+				Navigation.Stop(m)
+			end
 			local grounded = mover ~= nil or Navigation.Settle(m,source,dt)
 			local moving = false
 			local origin = root.Position
-			if t>=gripUntil and grounded and (delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
-				moving = Navigation.Step(m,source,goal,dest,stop,t,if mover and not copyHero then .1 else dt,if dragon then 20 else 21.67,mover)
+			if not (dest==advance and arrived) and t>=gripUntil and grounded and (delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
+				-- A physics servo brakes as it approaches its goal. Aim ahead along the
+				-- checked segment, keeping the actual speed limited even during slows.
+				if mover and copyHero then
+					local cap=speed*Slow.multiplier(m,t)
+					if math.abs(mover.MaxVelocity-cap)>.001 then mover.MaxVelocity=cap end
+				end
+				local lookAhead=if mover then .1 else dt
+				moving = Navigation.Step(m,source,goal,dest,stop,t,lookAhead,speed,mover)
 			end
 			-- Keep the last ground goal at rest. Feeding the simulated root back
 			-- into AlignPosition each tick accumulates vertical drift on R15.
