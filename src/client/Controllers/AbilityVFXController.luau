@@ -110,7 +110,11 @@ end
 function VFX.Event(message:any)
  if message.kind=="Itachi" then require(script.Parent.ItachiEffects).play(message);return end
  if message.kind=="Neji" then require(script.Parent.NejiEffects).play(message);return end
- if message.kind=="Zabuza" then require(script.Parent.ZabuzaEffects).play(message);return end
+ if message.kind=="Zabuza" then
+  if message.character then HeroVoice.cast(message.character,message.id) end
+  require(script.Parent.ZabuzaEffects).play(message)
+  return
+ end
  if message.kind=="Guy" then require(script.Parent.GuyEffects).play(message);return end
  if message.kind=="Madara" then require(script.Parent.MadaraEffects).play(message);return end
  if message.kind=="Obito" then require(script.Parent.ObitoEffects).play(message);return end
