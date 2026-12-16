@@ -5,7 +5,8 @@ local Policy = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared
 export type Agent = {
 	model: Model, root: BasePart, clock: Policy.Clock, target: Model?, slot: number?, goal: Vector3?,
 	waypoints: { Vector3 }, waypoint: number, pathGoal: Vector3?, nextSlot: number,
-	formationTarget: Model?, frontline: boolean?,
+	formationTarget: Model?, frontline: boolean?, flank: Vector3?,
+	restingAt: Vector3?, escortAnchor: Vector3?, bestGap: number, improvedAt: number,
 	progressAt: number, progressPosition: Vector3, failures: number, serial: number, groundOffset: number, queued: boolean, fallSpeed: number,
 }
 local Stream = require(script.Parent.NpcStream)
@@ -43,7 +44,8 @@ function Navigation.Register(model: Model, root: BasePart, humanoid: Humanoid, g
 	table.clear(filters)
 	serial += 1
 	agents[model] = { model = model, root = root, clock = Policy.new(), target = nil, slot = nil, goal = nil,
-		formationTarget = nil, frontline = nil,
+		formationTarget = nil, frontline = nil, flank = nil,
+		restingAt=nil, escortAnchor=nil, bestGap=math.huge, improvedAt=0,
 		waypoints = {}, waypoint = 1, pathGoal = nil, nextSlot = 0, progressAt = 0,
 		progressPosition = root.Position, failures = 0, serial = serial, fallSpeed = 0,
 		groundOffset = groundOffset or math.max(humanoid.HipHeight + root.Size.Y / 2, math.max(4, root.Size.Y) / 2 + 0.05), queued = false }
@@ -60,8 +62,9 @@ function Navigation.Stop(model: Model)
 	end
 	if model:GetAttribute("NpcSkin") then Stream.move(model,Vector3.zero) else model:SetAttribute("SummonMoving", false) end
 end
-function Navigation.SetFrontline(model: Model, target: Model, frontline: boolean)
+function Navigation.SetFrontline(model: Model, target: Model, frontline: boolean, flank: Vector3?)
 	local agent = agents[model]; if not agent then return end
+	agent.flank = flank
 	if agent.formationTarget == target and agent.frontline == frontline then return end
 	agent.formationTarget = target; agent.frontline = frontline
 	claim(agent,nil); agent.goal = nil; agent.nextSlot = 0; agent.pathGoal = nil
@@ -240,6 +243,10 @@ local function chooseGoal(agent: Agent, target: Model, destination: BasePart, ra
 		local point = candidate(index)
 		if point then
 			local score = flat(point - agent.root.Position).Magnitude + math.floor((index - 1) / Policy.SlotsPerRing) * 20
+			local flank = agent.flank
+			if flank and agent.formationTarget==target then
+				score -= flat(point-center):Dot(flank)*2
+			end
 			if index == agent.slot and agent.failures >= 2 then score += 100 end
 			if score < bestScore then best = point; bestSlot = index; bestScore = score end
 		end
@@ -384,17 +391,54 @@ local function peerClear(agent: Agent, nextPosition: Vector3, destination: BaseP
 	end
 	return true
 end
-function Navigation.Step(model: Model, owner: Model, target: Model, destination: BasePart, radius: number, now: number, delta: number, speed: number, drive: AlignPosition?): boolean
+export type Escort = {offset: Vector3, trail: Vector3, radius: number, heading: Vector3}
+local function followGoal(agent: Agent, destination: BasePart, escort: Escort, ray: RaycastParams, now: number): Vector3?
+	local center = destination.Position
+	local position = agent.root.Position
+	local anchor = agent.escortAnchor
+	if not anchor or flat(anchor-center).Magnitude > 1.5 then
+		agent.escortAnchor = center
+		agent.restingAt = nil
+		agent.bestGap = math.huge
+		agent.improvedAt = now
+	end
+	if agent.restingAt and flat(position-agent.restingAt).Magnitude < 1 then return nil end
+	-- A wall can cut off a side of the formation. Fall in behind the
+	-- owner's recent footsteps there, returning to ranks in open space.
+	local wanted = center + escort.offset
+	local point = ground(agent,wanted,ray)
+	if not point or not bodyClear(agent,point,ray) or workspace:Raycast(center,point-center,ray) then
+		point = ground(agent,escort.trail,ray)
+		if not point or not bodyClear(agent,point,ray) then return nil end
+	end
+	if not point then return nil end
+	local gap = flat(point-position).Magnitude
+	if gap < agent.bestGap-.4 then agent.bestGap=gap; agent.improvedAt=now end
+	local relative = flat(position-center)
+	local behind = relative:Dot(escort.heading) <= 0
+	if gap < 1 or (behind and relative.Magnitude <= escort.radius and now-agent.improvedAt > .65) then
+		agent.restingAt = position
+		unqueue(agent)
+		table.clear(agent.waypoints)
+		agent.pathGoal = nil
+		return nil
+	end
+	return point
+end
+
+function Navigation.Step(model: Model, owner: Model, target: Model, destination: BasePart, radius: number, now: number, delta: number, speed: number, drive: AlignPosition?, escort: Escort?): boolean
 	local agent = agents[model]; if not agent then return false end
 	if model:GetAttribute("NpcSkin") then Stream.move(model,Vector3.zero) end
 	if agent.target ~= target then
 		Policy.change(agent.clock, tostring(agent.clock.generation + 1))
 		claim(agent,nil); agent.target = target; agent.goal = nil; agent.pathGoal = nil; unqueue(agent)
+		agent.restingAt=nil; agent.escortAnchor=nil
 		table.clear(agent.waypoints); agent.nextSlot = 0; agent.failures = 0; agent.progressAt = now
 		agent.progressPosition = agent.root.Position
 	end
 	local ray = parameters(agent, owner, target)
-	agent.goal = chooseGoal(agent, target, destination, math.max(2.5, radius - 0.65), ray, now)
+	agent.goal = if escort then followGoal(agent,destination,escort,ray,now)
+		else chooseGoal(agent, target, destination, math.max(2.5, radius - 0.65), ray, now)
 	local goal = agent.goal
 	if not goal then return false end
 	local position = agent.root.Position
@@ -438,6 +482,7 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 	-- oscillate against a settled melee ring; steer toward a tangent beside its
 	-- nearest blocking body before reaching contact instead.
 	local blockerRoot: BasePart? = nil; local nearest = math.huge
+	local nearestSerial = math.huge
 	table.clear(nearby)
 	Grid.refresh(now)
 	Grid.near(position,math.max(length,6)+agent.root.Size.X/2+16,function(other)
@@ -450,8 +495,10 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 		if other ~= agent and math.abs(p.Y-position.Y) < 4 then
 			local spacing = (agent.root.Size.X + other.root.Size.X) / 2 + 0.5
 			local distance = flat(p-position).Magnitude
-			if distance < nearest and not Policy.clearPeer(position.X,position.Z,look.X,look.Z,p.X,p.Z,spacing) then
-				blockerRoot = other.root; nearest = distance
+			-- Stable ties prevent steering changes when grid buckets reorder.
+			if (distance < nearest or (distance==nearest and other.serial<nearestSerial))
+				and not Policy.clearPeer(position.X,position.Z,look.X,look.Z,p.X,p.Z,spacing) then
+				blockerRoot = other.root; nearest = distance; nearestSerial=other.serial
 			end
 		end
 	end
@@ -473,6 +520,9 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 		local rotated = Vector3.new(forward.X * math.cos(angle) - forward.Z * math.sin(angle), 0,
 			forward.X * math.sin(angle) + forward.Z * math.cos(angle))
 		local point = ground(agent, position + rotated * length, ray)
+		-- Reserve fighters must not cut across occupied melee positions.
+		if point and agent.formationTarget==target and agent.frontline==false
+			and not Policy.clearPeer(position.X,position.Z,point.X,point.Z,center.X,center.Z,radius+.5) then continue end
 		if point and math.abs(point.Y - position.Y) <= math.max(stepHeight,length + 0.25)
 			and peerClear(agent, point, destination) and stepClear(agent, position, point, ray) and bodyClear(agent, point, ray) then
 			if drive then drive.Position = point else model:PivotTo(model:GetPivot() + (point - position)) end

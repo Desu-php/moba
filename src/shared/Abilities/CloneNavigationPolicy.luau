@@ -12,6 +12,35 @@ Policy.SlotsPerRing = 10
 -- Leave two angular gaps for incoming/outgoing fighters instead of sealing the ring.
 Policy.FrontlineLimit = 8
 Policy.RingSpacing = 5
+-- Lateral offset and trailing distance. The reference axis is actual travel,
+-- so turning to aim a jutsu never orders a stationary pack to swap sides.
+function Policy.escort(index: number, large: boolean): (number, number)
+	local columns = if large then 2 else 6
+	local row = math.floor((index - 1) / columns)
+	local pair = math.floor(((index - 1) % columns) / 2)
+	local side = if index % 2 == 1 then -1 else 1
+	if large then return side * 8, 14 + row * 14 end
+	return side * (1.6 + 3.2 * pair), 6 + row * 3.2
+end
+
+function Policy.role(rank: number, total: number): string
+	if rank <= Policy.FrontlineLimit then
+		if total <= Policy.FrontlineLimit and rank >= 3 and rank > total - 2 then return "Flank" end
+		return "Assault"
+	end
+	if rank <= 14 then return "Flank" end
+	if rank <= 20 then return "Support" end
+	if rank <= 24 then return "Guard" end
+	return "Reserve"
+end
+
+function Policy.regroupRadius(index: number, large: boolean): number
+	-- Incoming fighters can reach the back of an occupied formation
+	-- before they can get to their own row. Allow a full body's clearance.
+	local x,z = Policy.escort(math.max(index,if large then 4 else 30),large)
+	return math.min(39, math.sqrt(x*x+z*z)+(if large then 9 else 7))
+end
+
 export type Clock = { generation: number, key: string, nextPath: number, pending: boolean, alive: boolean }
 function Policy.new(): Clock
 	return { generation = 0, key = "", nextPath = 0, pending = false, alive = true }

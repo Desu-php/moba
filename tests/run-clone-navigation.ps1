@@ -15,4 +15,11 @@ try {
     [IO.File]::WriteAllText($generated,$harness.Replace('-- MODULE_UNDER_TEST',$module))
     & (Join-Path $LuauDirectory 'luau.exe') $generated
     if ($LASTEXITCODE -ne 0) { throw 'Navigation adapter mock failed.' }
+    $squad = Get-Content -Raw -Encoding UTF8 tests/clone-squad-mock.luau
+    $squad = $squad.Replace('-- TARGETING_UNDER_TEST',(Get-Content -Raw -Encoding UTF8 src/server/Services/SummonTargeting.luau))
+    $squad = $squad.Replace('-- SUMMONS_UNDER_TEST',(Get-Content -Raw -Encoding UTF8 src/server/Services/NarutoSummonService.luau))
+    $generated = Join-Path $root 'build/clone-squad.generated.luau'
+    [IO.File]::WriteAllText($generated,$harness.Substring(0,$harness.IndexOf('local owner=model')).Replace('-- MODULE_UNDER_TEST',$module)+$squad)
+    & (Join-Path $LuauDirectory 'luau.exe') $generated
+    if ($LASTEXITCODE -ne 0) { throw 'Shadow clone squad regression failed.' }
 } finally { Pop-Location }

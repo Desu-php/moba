@@ -31908,6 +31908,35 @@ Policy.SlotsPerRing = 10
 -- Leave two angular gaps for incoming/outgoing fighters instead of sealing the ring.
 Policy.FrontlineLimit = 8
 Policy.RingSpacing = 5
+-- Lateral offset and trailing distance. The reference axis is actual travel,
+-- so turning to aim a jutsu never orders a stationary pack to swap sides.
+function Policy.escort(index: number, large: boolean): (number, number)
+	local columns = if large then 2 else 6
+	local row = math.floor((index - 1) / columns)
+	local pair = math.floor(((index - 1) % columns) / 2)
+	local side = if index % 2 == 1 then -1 else 1
+	if large then return side * 8, 14 + row * 14 end
+	return side * (1.6 + 3.2 * pair), 6 + row * 3.2
+end
+
+function Policy.role(rank: number, total: number): string
+	if rank <= Policy.FrontlineLimit then
+		if total <= Policy.FrontlineLimit and rank >= 3 and rank > total - 2 then return "Flank" end
+		return "Assault"
+	end
+	if rank <= 14 then return "Flank" end
+	if rank <= 20 then return "Support" end
+	if rank <= 24 then return "Guard" end
+	return "Reserve"
+end
+
+function Policy.regroupRadius(index: number, large: boolean): number
+	-- Incoming fighters can reach the back of an occupied formation
+	-- before they can get to their own row. Allow a full body's clearance.
+	local x,z = Policy.escort(math.max(index,if large then 4 else 30),large)
+	return math.min(39, math.sqrt(x*x+z*z)+(if large then 9 else 7))
+end
+
 export type Clock = { generation: number, key: string, nextPath: number, pending: boolean, alive: boolean }
 function Policy.new(): Clock
 	return { generation = 0, key = "", nextPath = 0, pending = false, alive = true }
@@ -51467,13 +51496,52 @@ return Stats
 local Damage = require(script.Parent.DamageService)
 local Targets = require(script.Parent.AbilityTargetService)
 local Structures = require(script.Parent.StructureService)
+local Teams = require(script.Parent.TeamService)
 local Policy = require(game.ReplicatedStorage.Shared.Abilities.CloneAutonomyPolicy)
 
 local Grid = require(script.Parent.UnitGrid)
 local Targeting = {}
 export type Profile = { read acquire: number, read pursue: number, read siege: number?, read leash: number? }
-function Targeting.choose(actor: Model, point: Vector3, current: Model?, profile: Profile, ownerPoint: Vector3?, counts: {[Model]: number}?): Model?
-	Grid.refresh(workspace:GetServerTimeNow())
+type Candidate = {model: Model, root: BasePart, order: number}
+export type Pack = {units: {Candidate}, towers: {Candidate}, focus: Model?, threat: Model?}
+export type Tactics = {pack: Pack, role: string, charged: boolean, withdrawing: boolean, advance: Vector3?}
+-- One broad phase per owner. Every clone still validates range, visibility,
+-- hostility and dimension from its own position before committing.
+function Targeting.scan(owner: Model, center: Vector3, radius: number, now: number): Pack
+	Grid.refresh(now)
+	local pack: Pack = {units={}, towers={}, focus=nil, threat=nil}
+	Grid.near(center,radius,function(model,root,order)
+		local kind = model:GetAttribute("EntityKind")
+		if (kind=="Hero" or kind=="Minion" or kind=="Summon") and (center-root.Position).Magnitude <= radius
+			and Teams.IsEnemy(owner,model) then
+			table.insert(pack.units,{model=model,root=root,order=order})
+		end
+	end)
+	for model,tower in Structures.GetAll() do
+		if tower.kind=="Tower" and Structures.Alive(tower) and (center-tower.root.Position).Magnitude<=radius then
+			table.insert(pack.towers,{model=model,root=tower.root,order=#pack.towers+1})
+		end
+	end
+	return pack
+end
+
+local function priority(t: Tactics, model: Model, kind: string, ownerDistance: number, occupied: number): number?
+	local hero = kind=="Hero"
+	local danger = hero and (model==t.pack.threat or ownerDistance<=14)
+	if t.withdrawing and not danger then return nil end
+	if t.role=="Guard" and not danger then return nil end
+	if t.role=="Support" and not t.charged and occupied>=8 then return 420 end
+	if hero then
+		if t.role=="Guard" and model==t.pack.threat then return 0 end
+		if model==t.pack.focus then return 0 end
+		if model==t.pack.threat then return 80 end
+		return 160
+	end
+	return if kind=="Summon" then 240 else 320
+end
+
+function Targeting.choose(actor: Model, point: Vector3, current: Model?, profile: Profile, ownerPoint: Vector3?, counts: {[Model]: number}?, tactics: Tactics?): Model?
+	if not tactics then Grid.refresh(workspace:GetServerTimeNow()) end
 	local best: Model? = nil
 	local bestScore, bestOrder = math.huge, math.huge
 	local occluded: Model? = nil
@@ -51486,6 +51554,14 @@ function Targeting.choose(actor: Model, point: Vector3, current: Model?, profile
 		if kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return end
 		local score = distance + (if counts then (counts[model] or 0) * Policy.CrowdCost else 0)
 			- (if kind == "Hero" then 5 else 0) - (if model == current then Policy.SwitchMargin else 0)
+		if tactics and ownerPoint then
+			local advance=tactics.advance
+			if advance and (root.Position-ownerPoint):Dot(advance)<0 then return end
+			local occupied = if counts then counts[model] or 0 else 0
+			local tier = priority(tactics,model,kind,(root.Position-ownerPoint).Magnitude,occupied)
+			if not tier then return end
+			score = tier + distance + math.min(occupied,8)*2 - (if model==current then Policy.SwitchMargin else 0)
+		end
 		if score > bestScore or (score == bestScore and order >= bestOrder) then return end
 		if model:FindFirstChildOfClass("ForceField") or not Damage.CanDamage(actor, model) then return end
 		if Targets.Visible(actor, model, point, root.Position) then
@@ -51498,9 +51574,29 @@ function Targeting.choose(actor: Model, point: Vector3, current: Model?, profile
 		local root = current:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") then consider(current, root, 0) end
 	end
-	Grid.near(point,profile.acquire,function(m,root,order)
-		if m~=current then consider(m,root,order) end
-	end)
+	if tactics then
+		for _,unit in tactics.pack.units do
+			if unit.model~=current and unit.root.Parent then consider(unit.model,unit.root,unit.order) end
+		end
+	else
+		Grid.near(point,profile.acquire,function(m,root,order)
+			if m~=current then consider(m,root,order) end
+		end)
+	end
+	if tactics then
+		if best or not profile.siege or tactics.withdrawing or tactics.role=="Guard" then return best end
+		for _,tower in tactics.pack.towers do
+			if tactics.advance and ownerPoint and (tower.root.Position-ownerPoint):Dot(tactics.advance)<0 then continue end
+			local distance = (tower.root.Position-point).Magnitude
+			local score = distance - (if tower.model==current then Policy.SwitchMargin else 0)
+			if tower.root.Parent and distance<=profile.siege and score<bestScore
+				and (not ownerPoint or not profile.leash or (tower.root.Position-ownerPoint).Magnitude<=profile.leash)
+				and Damage.CanDamage(actor,tower.model) and Targets.Visible(actor,tower.model,point,tower.root.Position) then
+				best,bestScore=tower.model,score
+			end
+		end
+		return best
+	end
 	if best or occluded or not profile.siege then return best or occluded end
 	for model, tower in Structures.GetAll() do
 		if tower.kind ~= "Tower" or not Structures.Alive(tower) then continue end
@@ -51587,7 +51683,8 @@ local Policy = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared
 export type Agent = {
 	model: Model, root: BasePart, clock: Policy.Clock, target: Model?, slot: number?, goal: Vector3?,
 	waypoints: { Vector3 }, waypoint: number, pathGoal: Vector3?, nextSlot: number,
-	formationTarget: Model?, frontline: boolean?,
+	formationTarget: Model?, frontline: boolean?, flank: Vector3?,
+	restingAt: Vector3?, escortAnchor: Vector3?, bestGap: number, improvedAt: number,
 	progressAt: number, progressPosition: Vector3, failures: number, serial: number, groundOffset: number, queued: boolean, fallSpeed: number,
 }
 local Stream = require(script.Parent.NpcStream)
@@ -51625,7 +51722,8 @@ function Navigation.Register(model: Model, root: BasePart, humanoid: Humanoid, g
 	table.clear(filters)
 	serial += 1
 	agents[model] = { model = model, root = root, clock = Policy.new(), target = nil, slot = nil, goal = nil,
-		formationTarget = nil, frontline = nil,
+		formationTarget = nil, frontline = nil, flank = nil,
+		restingAt=nil, escortAnchor=nil, bestGap=math.huge, improvedAt=0,
 		waypoints = {}, waypoint = 1, pathGoal = nil, nextSlot = 0, progressAt = 0,
 		progressPosition = root.Position, failures = 0, serial = serial, fallSpeed = 0,
 		groundOffset = groundOffset or math.max(humanoid.HipHeight + root.Size.Y / 2, math.max(4, root.Size.Y) / 2 + 0.05), queued = false }
@@ -51642,8 +51740,9 @@ function Navigation.Stop(model: Model)
 	end
 	if model:GetAttribute("NpcSkin") then Stream.move(model,Vector3.zero) else model:SetAttribute("SummonMoving", false) end
 end
-function Navigation.SetFrontline(model: Model, target: Model, frontline: boolean)
+function Navigation.SetFrontline(model: Model, target: Model, frontline: boolean, flank: Vector3?)
 	local agent = agents[model]; if not agent then return end
+	agent.flank = flank
 	if agent.formationTarget == target and agent.frontline == frontline then return end
 	agent.formationTarget = target; agent.frontline = frontline
 	claim(agent,nil); agent.goal = nil; agent.nextSlot = 0; agent.pathGoal = nil
@@ -51822,6 +51921,10 @@ local function chooseGoal(agent: Agent, target: Model, destination: BasePart, ra
 		local point = candidate(index)
 		if point then
 			local score = flat(point - agent.root.Position).Magnitude + math.floor((index - 1) / Policy.SlotsPerRing) * 20
+			local flank = agent.flank
+			if flank and agent.formationTarget==target then
+				score -= flat(point-center):Dot(flank)*2
+			end
 			if index == agent.slot and agent.failures >= 2 then score += 100 end
 			if score < bestScore then best = point; bestSlot = index; bestScore = score end
 		end
@@ -51966,17 +52069,54 @@ local function peerClear(agent: Agent, nextPosition: Vector3, destination: BaseP
 	end
 	return true
 end
-function Navigation.Step(model: Model, owner: Model, target: Model, destination: BasePart, radius: number, now: number, delta: number, speed: number, drive: AlignPosition?): boolean
+export type Escort = {offset: Vector3, trail: Vector3, radius: number, heading: Vector3}
+local function followGoal(agent: Agent, destination: BasePart, escort: Escort, ray: RaycastParams, now: number): Vector3?
+	local center = destination.Position
+	local position = agent.root.Position
+	local anchor = agent.escortAnchor
+	if not anchor or flat(anchor-center).Magnitude > 1.5 then
+		agent.escortAnchor = center
+		agent.restingAt = nil
+		agent.bestGap = math.huge
+		agent.improvedAt = now
+	end
+	if agent.restingAt and flat(position-agent.restingAt).Magnitude < 1 then return nil end
+	-- A wall can cut off a side of the formation. Fall in behind the
+	-- owner's recent footsteps there, returning to ranks in open space.
+	local wanted = center + escort.offset
+	local point = ground(agent,wanted,ray)
+	if not point or not bodyClear(agent,point,ray) or workspace:Raycast(center,point-center,ray) then
+		point = ground(agent,escort.trail,ray)
+		if not point or not bodyClear(agent,point,ray) then return nil end
+	end
+	if not point then return nil end
+	local gap = flat(point-position).Magnitude
+	if gap < agent.bestGap-.4 then agent.bestGap=gap; agent.improvedAt=now end
+	local relative = flat(position-center)
+	local behind = relative:Dot(escort.heading) <= 0
+	if gap < 1 or (behind and relative.Magnitude <= escort.radius and now-agent.improvedAt > .65) then
+		agent.restingAt = position
+		unqueue(agent)
+		table.clear(agent.waypoints)
+		agent.pathGoal = nil
+		return nil
+	end
+	return point
+end
+
+function Navigation.Step(model: Model, owner: Model, target: Model, destination: BasePart, radius: number, now: number, delta: number, speed: number, drive: AlignPosition?, escort: Escort?): boolean
 	local agent = agents[model]; if not agent then return false end
 	if model:GetAttribute("NpcSkin") then Stream.move(model,Vector3.zero) end
 	if agent.target ~= target then
 		Policy.change(agent.clock, tostring(agent.clock.generation + 1))
 		claim(agent,nil); agent.target = target; agent.goal = nil; agent.pathGoal = nil; unqueue(agent)
+		agent.restingAt=nil; agent.escortAnchor=nil
 		table.clear(agent.waypoints); agent.nextSlot = 0; agent.failures = 0; agent.progressAt = now
 		agent.progressPosition = agent.root.Position
 	end
 	local ray = parameters(agent, owner, target)
-	agent.goal = chooseGoal(agent, target, destination, math.max(2.5, radius - 0.65), ray, now)
+	agent.goal = if escort then followGoal(agent,destination,escort,ray,now)
+		else chooseGoal(agent, target, destination, math.max(2.5, radius - 0.65), ray, now)
 	local goal = agent.goal
 	if not goal then return false end
 	local position = agent.root.Position
@@ -52020,6 +52160,7 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 	-- oscillate against a settled melee ring; steer toward a tangent beside its
 	-- nearest blocking body before reaching contact instead.
 	local blockerRoot: BasePart? = nil; local nearest = math.huge
+	local nearestSerial = math.huge
 	table.clear(nearby)
 	Grid.refresh(now)
 	Grid.near(position,math.max(length,6)+agent.root.Size.X/2+16,function(other)
@@ -52032,8 +52173,10 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 		if other ~= agent and math.abs(p.Y-position.Y) < 4 then
 			local spacing = (agent.root.Size.X + other.root.Size.X) / 2 + 0.5
 			local distance = flat(p-position).Magnitude
-			if distance < nearest and not Policy.clearPeer(position.X,position.Z,look.X,look.Z,p.X,p.Z,spacing) then
-				blockerRoot = other.root; nearest = distance
+			-- Stable ties prevent steering changes when grid buckets reorder.
+			if (distance < nearest or (distance==nearest and other.serial<nearestSerial))
+				and not Policy.clearPeer(position.X,position.Z,look.X,look.Z,p.X,p.Z,spacing) then
+				blockerRoot = other.root; nearest = distance; nearestSerial=other.serial
 			end
 		end
 	end
@@ -52055,6 +52198,9 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 		local rotated = Vector3.new(forward.X * math.cos(angle) - forward.Z * math.sin(angle), 0,
 			forward.X * math.sin(angle) + forward.Z * math.cos(angle))
 		local point = ground(agent, position + rotated * length, ray)
+		-- Reserve fighters must not cut across occupied melee positions.
+		if point and agent.formationTarget==target and agent.frontline==false
+			and not Policy.clearPeer(position.X,position.Z,point.X,point.Z,center.X,center.Z,radius+.5) then continue end
 		if point and math.abs(point.Y - position.Y) <= math.max(stepHeight,length + 0.25)
 			and peerClear(agent, point, destination) and stepClear(agent, position, point, ray) and bodyClear(agent, point, ray) then
 			if drive then drive.Position = point else model:PivotTo(model:GetPivot() + (point - position)) end
@@ -62421,30 +62567,129 @@ local Forms = require(Shared.Abilities.CloneFormRules)
 export type Record = { model: Model, root: BasePart, humanoid: Humanoid, owner: Player, state: Domain.State,
 	clone: Domain.Clone, nextHit: number, attackDamage: number,attackDice:number,attackSides:number,
 	autoTarget: Model?, nextScan: number, returning: boolean, lastStep: number?, nextStep: number,
-	assignedTarget: Model?, lastStrike: number, speed:number, interval:number, reach:number, form:string }
+	assignedTarget: Model?, front: Model?, slot: number, role: string, cover: boolean, breakUntil: number, speed:number, interval:number, reach:number, form:string }
 local Service = { Visual = Instance.new("BindableEvent") }
 local records: { [Model]: Record } = {}
 local targetSerial = 0
+type Squad = {
+	heading: Vector3, anchor: Vector3, movedAt: number, trail: {Vector3},
+	pack: Targeting.Pack?, scanAt: number, slots: {[number]: boolean},
+}
+local squads: {[Player]: Squad} = {}
+type Contact = {model: Model, untilAt: number}
+local attacks: {[Model]: Contact} = setmetatable({}, {__mode="k"}) :: any
+local threats: {[Model]: Contact} = setmetatable({}, {__mode="k"}) :: any
+local function remember(attacker: Model, victim: Model)
+	if attacker:GetAttribute("EntityKind")~="Hero" or victim:GetAttribute("EntityKind")~="Hero" then return end
+	local deadline=workspace:GetServerTimeNow()+Autonomy.RecallGrace
+	attacks[attacker]={model=victim,untilAt=deadline}
+	threats[victim]={model=attacker,untilAt=deadline}
+end
+Damage.AttackAttempt.Event:Connect(remember)
+Damage.Applied.Event:Connect(function(attacker: Model, victim: Model, dealt: number)
+	if dealt>0 then remember(attacker,victim) end
+end)
+
+local function reserve(player: Player, root: BasePart): (Squad, number)
+	local squad = squads[player]
+	if not squad then
+		local look = root.CFrame.LookVector * Vector3.new(1,0,1)
+		local created: Squad = {
+			heading=if look.Magnitude>.01 then look.Unit else Vector3.new(0,0,-1),
+			anchor=root.Position,movedAt=0,trail={root.Position},pack=nil,scanAt=0,slots={},
+		}
+		squad=created
+		squads[player]=created
+	end
+	local index=1
+	while squad.slots[index] do index+=1 end
+	squad.slots[index]=true
+	return squad,index
+end
+
+local function travel(squad: Squad, center: Vector3, now: number)
+	local delta = (center-squad.anchor)*Vector3.new(1,0,1)
+	if delta.Magnitude<1.5 then return end
+	if delta.Magnitude>Autonomy.OwnerLeash then
+		table.clear(squad.trail)
+		squad.scanAt=0
+	end
+	squad.heading=delta.Unit
+	squad.anchor=center
+	squad.movedAt=now
+	table.insert(squad.trail,1,center)
+	if #squad.trail>26 then table.remove(squad.trail) end
+end
+
+local function escortFor(squad: Squad, slot: number, large: boolean, center: Vector3): Navigation.Escort
+	local x,z = Formation.escort(slot,large)
+	local heading=squad.heading
+	local right=Vector3.new(-heading.Z,0,heading.X)
+	local trail=squad.trail
+	local depth=math.min(36,z+math.abs(x))
+	local fallback=trail[math.min(#trail,1+math.floor(depth/1.5))]
+	if #trail==1 then fallback=center-heading*z end
+	return {offset=right*x-heading*z,heading=heading,trail=fallback,radius=Formation.regroupRadius(slot,large)}
+end
+
+local function scan(squad: Squad, character: Model, center: Vector3, now: number): Targeting.Pack
+	local pack=squad.pack
+	if not pack or now>=squad.scanAt then
+		pack=Targeting.scan(character,center,Autonomy.OwnerLeash,now)
+		squad.pack=pack
+		squad.scanAt=now+Autonomy.ScanInterval*.5
+	end
+	assert(pack)
+	local hit,threat=attacks[character],threats[character]
+	pack.focus=if hit and hit.untilAt>now then hit.model else nil
+	pack.threat=if threat and threat.untilAt>now then threat.model else nil
+	return pack
+end
+
 local nextFormation = 0
 local counts: {[Model]: number} = {}
 local function coordinate(now: number)
-	if now < nextFormation then return end; nextFormation = now + .2
+	if now < nextFormation then return end
+	nextFormation = now + .2
 	local groups: { [Model]: { Record } } = {}
+	local owners: { [Player]: { Record } } = {}
 	for _, record in records do
+		if record.humanoid.Health<=0 then continue end
+		if not owners[record.owner] then owners[record.owner]={} end
+		table.insert(owners[record.owner],record)
 		local target = record.assignedTarget
-		if target and record.humanoid.Health > 0 and Damage.CanDamage(record.model, target) then
+		if target and Damage.CanDamage(record.model, target) then
 			if not groups[target] then groups[target] = {} end
 			table.insert(groups[target], record)
 		end
 	end
+	for _,team in owners do
+		table.sort(team,function(a: Record,b: Record) return a.slot<b.slot end)
+		for rank,record in team do
+			record.role=Formation.role(rank,#team)
+			record.cover=rank<=math.min(4,math.ceil(#team/4))
+		end
+	end
 	for target, group in groups do
-		-- Clones that have not struck yet get the next free place. Regular attack cooldowns remain intact.
-		table.sort(group, function(a: Record, b: Record): boolean
-			if a.lastStrike ~= b.lastStrike then return a.lastStrike < b.lastStrike end
-			if a.owner.UserId ~= b.owner.UserId then return a.owner.UserId < b.owner.UserId end
-			return a.clone.id < b.clone.id
+		-- Keep a fighter in place through its cooldown. Charged clones
+		-- have first claim to contact so they can deliver their Rasengan.
+		table.sort(group, function(a: Record,b: Record): boolean
+			if a.clone.hasPayload~=b.clone.hasPayload then return a.clone.hasPayload end
+			local af,bf=a.front==target,b.front==target
+			if af~=bf then return af end
+			if a.owner.UserId~=b.owner.UserId then return a.owner.UserId<b.owner.UserId end
+			return a.slot<b.slot
 		end)
-		for index, record in group do Navigation.SetFrontline(record.model, target, index <= Formation.FrontlineLimit) end
+		for index,record in group do
+			local front=index<=Formation.FrontlineLimit
+			record.front=if front then target else nil
+			local flank: Vector3? = nil
+			if record.role=="Flank" then
+				local axis=squads[record.owner].heading
+				flank=Vector3.new(-axis.Z,0,axis.X)*(if record.slot%2==1 then -1 else 1)
+			end
+			Navigation.SetFrontline(record.model,target,front,flank)
+		end
 	end
 end
 local function targetId(model: Model): string
@@ -62457,12 +62702,20 @@ function Service.GetAll(): { [Model]: Record } return records end
 function Service.GetCount(): number local count = 0; for _ in records do count += 1 end; return count end
 function Service.Remove(model: Model)
 	local record = records[model]; if not record then return end
+	local squad=squads[record.owner]
+	squad.slots[record.slot]=nil
+	if not next(squad.slots) then squads[record.owner]=nil end
 	Navigation.Remove(model); records[model] = nil; Domain.remove(record.state, record.clone); Fighters.Remove(model); model:Destroy()
 end
 function Service.ClearOwner(player: Player)
 	for model, record in records do if record.owner == player then Service.Remove(model) end end
 end
-function Service.Reset() for model in records do Service.Remove(model) end end
+function Service.Reset()
+	for model in records do Service.Remove(model) end
+	table.clear(attacks)
+	table.clear(threats)
+	nextFormation=0
+end
 function Service.Spawn(player: Player, character: Model, state: Domain.State, clone: Domain.Clone, _commands: Commands.State,payloadVariant:string?): Model?
 	local sourceRoot = character:FindFirstChild("HumanoidRootPart"); local sourceHumanoid = character:FindFirstChildOfClass("Humanoid")
 	if not sourceRoot or not sourceRoot:IsA("BasePart") or not sourceHumanoid or sourceHumanoid.Health <= 0 then Domain.remove(state, clone); return nil end
@@ -62496,14 +62749,14 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None; humanoid.BreakJointsOnDeath = false
 	root.Anchored = true; model.PrimaryPart = root
 	-- Give each new clone its own spawn position, including a mass cast.
+	local squad,slot=reserve(player,sourceRoot)
 	local offset = Vector3.zero
 	local nearby: {BasePart} = {}
 	for _,other in records do
 		if (other.root.Position-sourceRoot.Position).Magnitude < (if form.form=="Kurama" then 176 else 96) then table.insert(nearby,other.root) end
 	end
-	for index = 1, 80 do
-		local x, z = Formation.slot(index, if form.form=="Kurama" then 15 else math.max(4.2, sourceRoot.Size.X * 2), if form.form=="Kurama" then 8 else 3)
-		local candidate = sourceRoot.CFrame:VectorToWorldSpace(Vector3.new(x, 0, z))
+	for index = slot, slot+79 do
+		local candidate = escortFor(squad,index,form.form=="Kurama",sourceRoot.Position).offset
 		local free = true
 		for _, other in nearby do
 			if (other.Position - (sourceRoot.Position + candidate)).Magnitude < (if form.form=="Kurama" then 13 else 2.5) then free = false; break end
@@ -62526,7 +62779,7 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
  model:SetAttribute("CloneAttackDamage",attack);model:SetAttribute("CloneAttackMin",attack+attackProfile.DamageDice);model:SetAttribute("CloneAttackMax",attack+attackProfile.DamageDice*attackProfile.DamageSides)
  model:SetAttribute("CloneAttackInterval",interval);model:SetAttribute("CloneMoveSpeed",speed)
 	records[model] = { model = model, root = root, humanoid = humanoid, owner = player, state = state, clone = clone,
-		assignedTarget = nil, lastStrike = 0,
+		assignedTarget=nil, front=nil, slot=slot, role=Formation.role(slot,slot), cover=slot==1, breakUntil=0,
 		autoTarget = nil, nextScan = 0, returning = false, lastStep = nil, nextStep = 0,
 		nextHit = 0, attackDamage = attack,attackDice=attackProfile.DamageDice,attackSides=attackProfile.DamageSides,speed=speed,interval=interval,reach=Units.toStuds(form.range),form=form.form }
 	Navigation.Register(model, root, humanoid)
@@ -62571,32 +62824,64 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		end
 		local ownerRoot = character:FindFirstChild("HumanoidRootPart")
 		if not ownerRoot or not ownerRoot:IsA("BasePart") then Navigation.Stop(model); continue end
+		local squad=squads[owner]
+		travel(squad,ownerRoot.Position,now)
+		local large=record.form=="Kurama"
 		local ownerDistance = (ownerRoot.Position - record.root.Position).Magnitude
 		if ownerDistance > Autonomy.OwnerLeash then record.returning = true end
-		if record.returning and ownerDistance < Autonomy.ReturnRadius then record.returning = false end
-		if record.returning then
-			record.autoTarget = nil
-		elseif now >= record.nextScan then
-			record.nextScan = now + Autonomy.ScanInterval
-			record.autoTarget = Targeting.choose(model, record.root.Position, record.autoTarget, cloneProfile, ownerRoot.Position, counts)
+		if record.returning and ownerDistance <= Formation.regroupRadius(record.slot,large) then
+			record.returning=false
+			record.nextScan=0
 		end
-		local target = record.autoTarget
-		if target and not Damage.CanDamage(model, target) then target = nil; record.autoTarget = nil end
-		record.assignedTarget = target
-		if target then counts[target] = (counts[target] or 0) + 1 end
-		model:SetAttribute("SummonBehavior", if target then (if target:GetAttribute("EntityKind")=="Tower" then "Siege" else "Attack") elseif record.returning then "Return" else "Follow")
-		model:SetAttribute("SummonTarget", if target then target.Name else "")
-		local destination = if target then target:FindFirstChild("HumanoidRootPart") else character:FindFirstChild("HumanoidRootPart")
+		local target=record.autoTarget
+		if target and not Damage.CanDamage(model,target) then
+			record.nextScan=0
+			target=nil
+		end
+		if record.returning then
+			target=nil
+		elseif now>=record.nextScan then
+			local pack=scan(squad,character,ownerRoot.Position,now)
+			if now-squad.movedAt<.2 then
+				local previousRoot=if target then target:FindFirstChild("HumanoidRootPart") else nil
+				if previousRoot and previousRoot:IsA("BasePart") then
+					local lead=(ownerRoot.Position-previousRoot.Position):Dot(squad.heading)
+					if lead>12 then record.breakUntil=now+.8 end
+				elseif now<record.breakUntil then
+					record.breakUntil=now+.8
+				end
+			end
+			local withdrawing=now<record.breakUntil
+			target=Targeting.choose(model,record.root.Position,target,cloneProfile,ownerRoot.Position,counts,{
+				pack=pack,role=record.role,charged=clone.hasPayload,withdrawing=withdrawing and record.cover,
+				advance=if withdrawing and not record.cover then squad.heading else nil,
+			})
+			record.nextScan=now+Autonomy.ScanInterval
+		end
+		record.autoTarget=target
+		if record.front~=target then record.front=nil end
+		record.assignedTarget=target
+		if target then counts[target]=(counts[target] or 0)+1 end
+		local speed=record.speed*Oil.Movement(model,now)*(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1)
+		local reserve=target and record.front~=target and (record.role=="Reserve" or record.role=="Support")
+		if not target or reserve then
+			model:SetAttribute("SummonBehavior",if record.returning then "Return" elseif reserve then "Reserve" else "Follow")
+			model:SetAttribute("SummonTarget","")
+			Navigation.Step(model,character,character,ownerRoot,0,now,elapsed,speed,nil,escortFor(squad,record.slot,large,ownerRoot.Position))
+			continue
+		end
+		model:SetAttribute("SummonBehavior",if target:GetAttribute("EntityKind")=="Tower" then "Siege" else "Attack")
+		model:SetAttribute("SummonTarget",target.Name)
+		local destination = target:FindFirstChild("HumanoidRootPart")
 		if not destination or not destination:IsA("BasePart") then Navigation.Stop(model); continue end
 		local distance = destination.Position - record.root.Position
 		local flat = distance * Vector3.new(1, 0, 1)
         -- KCM's native range is zero (collision-edge melee). The Roblox path
         -- solver reserves a 2.5-stud contact slot, so allow that slot to strike.
-		local stop = if target then math.max(2.75,record.reach + (record.root.Size.X + destination.Size.X) / 2) else (if record.form=="Kurama" then 18 else record.root.Size.X * 3)
+		local stop = math.max(2.75,record.reach + (record.root.Size.X + destination.Size.X) / 2)
 		if flat.Magnitude > 0.001 and record.root.CFrame.LookVector:Dot(flat.Unit) < .99999 then record.root.CFrame = CFrame.lookAt(record.root.Position, record.root.Position + flat) end
-		if target and now >= record.nextHit and distance.Magnitude <= stop + 0.01 and Navigation.CanStrike(model, target) and Targets.Visible(model, target, record.root.Position, destination.Position) then
+		if record.front==target and now >= record.nextHit and distance.Magnitude <= stop + 0.01 and Navigation.CanStrike(model, target) and Targets.Visible(model, target, record.root.Position, destination.Position) then
 			record.nextHit = now + record.interval/KunaiSlow.multiplier(model,now)/(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1)
-			record.lastStrike = now
 			model:SetAttribute("SummonSwingAt", now); model:SetAttribute("SummonSwingStep", 1)
             model:SetAttribute("SummonSwingSerial",((model:GetAttribute("SummonSwingSerial") or 0) :: number)+1)
 			local humanoid = target:FindFirstChildOfClass("Humanoid")
@@ -62621,8 +62906,7 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 				Damage.ApplyAttack(model, humanoid, record.attackDamage+roll)
 			end
 		end
-		Navigation.Step(model, character, target or character, destination, stop, now, elapsed,
-			record.speed * Oil.Movement(model, now)*(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1))
+		Navigation.Step(model,character,target,destination,stop,now,elapsed,speed)
 	end
 end
 return Service
