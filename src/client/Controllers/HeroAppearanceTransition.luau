@@ -43,12 +43,15 @@ local function visualCopy(source:Folder,model:Model):Folder
  return copy
 end
 local function stage(state:State,folder:Folder)
+ if state.source==folder then return end
+ if folder:GetAttribute("AppearanceForm")=="Itachi" or state.model:GetAttribute("HeroId")=="Itachi" then
+  require(script.Parent.ItachiBody)(state.model,folder)
+ end
  if folder:GetAttribute("AppearanceForm")=="Itachi" or state.model:GetAttribute("HeroId")=="Itachi" or folder:GetAttribute("AppearanceForm")=="Neji" or state.model:GetAttribute("HeroId")=="Neji" or folder:GetAttribute("AppearanceForm")=="Guy" or state.model:GetAttribute("HeroId")=="Guy" or folder:GetAttribute("AppearanceForm")=="Madara" or state.model:GetAttribute("HeroId")=="Madara" or state.model:GetAttribute("HeroId")=="Obito" or folder:GetAttribute("AppearanceForm")=="Kakashi" or state.model:GetAttribute("HeroId")=="Kakashi" then
   state.generation+=1;state.source=folder
   if state.shown then state.shown:Destroy();state.shown=nil end
   return
  end
- if state.source==folder then return end
  state.source=folder;state.generation+=1
  local generation=state.generation
  hide(folder)

@@ -129,7 +129,9 @@ local function perform(s,id,rank,t,point,now)
  end
  startCast(s,id,duration)
  s.busy=now+(if id=="ItachiSeal" then .7 else .28)
- if id=="ItachiEye" then eye(s,not m:GetAttribute("ItachiEye"))
+ if id=="ItachiEye" then
+  eye(s,not m:GetAttribute("ItachiEye"))
+  return -- The eye attribute drives the same iris flash on manual and automatic opening.
  elseif id=="ItachiWater" then Summons.water(s,rank,stats)
  elseif id=="ItachiCrow" then Summons.crow(s,point,rank,s.profile.Learned.ItachiGen or 0,stats)
  elseif id=="ItachiMirror" then s.mirror=now+8;s.triggered=false;duration=8

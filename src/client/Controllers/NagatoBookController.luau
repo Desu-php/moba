@@ -35,7 +35,13 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		local view=screen.AbsoluteSize
 		local bottom=panel.AbsolutePosition.Y-screen.AbsolutePosition.Y-8
 		scale.Scale=math.max(.1,math.min(1.1,(view.X-16)/450,(bottom-8)/190))
-		deck.Position=UDim2.new(.5,0,0,bottom)
+		if hero=="Itachi" then
+			-- Keep the open book off the player and crosshair, including after a resize.
+			scale.Scale=math.min(scale.Scale,math.max(.1,(view.X*.41-12)/450))
+			deck.Position=UDim2.fromOffset(12+225*scale.Scale,bottom)
+		else
+			deck.Position=UDim2.new(.5,0,0,bottom)
+		end
 	end
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeDeck)
 	panel:GetPropertyChangedSignal("AbsolutePosition"):Connect(placeDeck)

@@ -180,10 +180,10 @@ local function build(msg,f,make)
    a(base*rot(0,0,3*t),radius,1,fade)
    b(base*rot(0,0,-5*t),radius*.81,.8,.21+.79*fade)
   end
- elseif id=="ItachiEye" or id=="ItachiFlame" or id=="ItachiExtinguish" then
-  local icon=iris(make,f,if id=="ItachiEye" then 1.3 else 2.25,id~="ItachiEye")
+ elseif id=="ItachiFlame" or id=="ItachiExtinguish" then
+  local icon=iris(make,f,2.25,true)
   return function(t,fade)
-   local pos=if id=="ItachiEye" then owner()+v(0,3,0) else point+v(0,1.5,0)
+   local pos=point+v(0,1.5,0)
    icon(face(pos)*rot(0,0,3.5*(1-(1-t)^2)),fade)
   end
  end

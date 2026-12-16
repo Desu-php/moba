@@ -314,7 +314,7 @@ function E.play(msg)
   -- Never attach an observer effect to a concealed unit. Substitution and
   -- delayed area impacts use their immutable cast points.
   local hide=(id~="ItachiSeal" and id~="ItachiUtakata" and unseen(msg.target))
-    or ((id=="ItachiMirror" or id=="ItachiYata" or id=="ItachiEye" or id=="ItachiRibs" or id=="ItachiSusanoo" or id=="Windup" or id=="MirrorReturn") and unseen(msg.character))
+    or ((id=="ItachiMirror" or id=="ItachiYata" or id=="ItachiRibs" or id=="ItachiSusanoo" or id=="Windup" or id=="MirrorReturn") and unseen(msg.character))
   if hide or t>=1 or not f.Parent or step(t,fade)==false then
    connection:Disconnect();live-=1;f:Destroy()
   end

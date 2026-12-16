@@ -113,7 +113,7 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
   local phase=if t<hit then peaks[i]*t/hit else peaks[i]+(1-peaks[i])*(t-hit)/(1-hit)
   overlay=clip(strikes[i],phase,moving)
   blend=smooth(math.min(t*9,(1-t)*6))
- elseif age>=0 and age<duration then
+ elseif age>=0 and age<duration and (cast~="ItachiEye" or m:GetAttribute("ItachiEye")==true) then
   overlay,blend=gesture(cast,age,duration,moving,pose.Root)
  end
  if overlay then

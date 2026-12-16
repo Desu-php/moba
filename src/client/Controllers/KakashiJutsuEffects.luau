@@ -2,6 +2,7 @@
 local Tween=game:GetService("TweenService")
 local Debris=game:GetService("Debris")
 local Effects={}
+local Flash=require(script.Parent.SharinganFlash)
 local smoke=Color3.fromRGB(203,197,188)
 local dirt=Color3.fromRGB(128,103,78)
 local spark=Color3.fromRGB(150,220,255)
@@ -66,8 +67,7 @@ function Effects.play(msg:any):boolean
 		local costume=caster:FindFirstChild("HeroAppearance")
 		local eye=if costume then costume:FindFirstChild("LeftSharingan") else nil
 		if eye and eye:IsA("BasePart") and (id=="KakashiGenjutsu" or caster:GetAttribute("KakashiEyeActive")) then
-			local glow=Instance.new("PointLight");glow.Color=Color3.fromRGB(219,35,44);glow.Range=2;glow.Brightness=1.1;glow.Parent=eye
-			Tween:Create(glow,TweenInfo.new(.32),{Brightness=0}):Play();Debris:AddItem(glow,.35)
+			Flash(eye,1.1)
 		end
 	else return false end
 	return true
