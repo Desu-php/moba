@@ -26,7 +26,8 @@ export type Fighter = {
 	castLockUntil: number?, holdFrame: CFrame?, releaseHold: (() -> ())?,
 }
 
-local FighterStateService = { Changed = Instance.new("BindableEvent") }
+local FighterStateService = { IndexRevision=0, Changed = Instance.new("BindableEvent") }
+local Grid = require(script.Parent.UnitGrid)
 local fighters: { [Model]: Fighter } = {}
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
 local started = false
@@ -167,6 +168,7 @@ function FighterStateService.Remove(character: Model)
 	local fighter = fighters[character]
 	if not fighter then return end
 	fighters[character] = nil
+	FighterStateService.IndexRevision += 1
 	if fighter.releaseHold then fighter.releaseHold() end
 	character:RemoveTag("CombatStunned")
  releaseNetworkLease(fighter,Workspace:GetServerTimeNow(),true)
@@ -210,7 +212,7 @@ function FighterStateService.GetOrCreate(character: Model): Fighter?
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not character:IsDescendantOf(Workspace) or not humanoid or not root or not root:IsA("BasePart") then return nil end
 	-- Lane poses and forest skins are procedural. Neither loads animation tracks.
-	if character:GetAttribute("EntityKind") ~= "Minion" and not humanoid:FindFirstChildOfClass("Animator") then
+	if character:GetAttribute("EntityKind") ~= "Minion" and not character:GetAttribute("NpcSkin") and not humanoid:FindFirstChildOfClass("Animator") then
 		Instance.new("Animator").Parent = humanoid
 	end
 	local fighter: Fighter = {
@@ -225,6 +227,8 @@ function FighterStateService.GetOrCreate(character: Model): Fighter?
 		fighter.profile = Config.Profiles[hero.Profile] or Config.Profiles[Config.DefaultProfile]
 	end
 	fighters[character] = fighter
+	Grid.track(character, root, humanoid)
+	FighterStateService.IndexRevision += 1
 	Life.Register(character)
 	table.insert(fighter.connections, humanoid.Died:Connect(function()
 		State.Kill(fighter.logic)

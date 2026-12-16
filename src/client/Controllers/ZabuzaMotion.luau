@@ -1,12 +1,13 @@
 --!strict
+local Views = require(script.Parent.NpcViews)
 local clip=require(script.Parent.PoseClipBank)(require(script.Parent.ZabuzaClips))
 local swings={"A","B","C","D"}
 local peaks={.40,.47,.51,.50}
 local function sword(m:Model,draw:boolean,trail:boolean)
- local folder=m:FindFirstChild("HeroAppearance")
+ local folder=Views.get(m):FindFirstChild("HeroAppearance")
  local grip=folder and folder:FindFirstChild("Kubikiribocho")
  local weld=grip and grip:FindFirstChild("FormVisualWeld")
- local body=m:FindFirstChild(if draw then "RightHand" else "UpperTorso")
+ local body=Views.get(m):FindFirstChild(if draw then "RightHand" else "UpperTorso")
  if not grip or not weld or not weld:IsA("Weld") or not body or not body:IsA("BasePart") then return end
  if weld.Part0~=body then
   weld.C0=if draw then CFrame.identity else grip:GetAttribute("Rest") :: CFrame

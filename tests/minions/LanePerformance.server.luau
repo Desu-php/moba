@@ -23,11 +23,6 @@ local function record(model)
 		if key == "MinionAim" or key == "MinionNextAttackAt" or key == "MinionAttackAt"
 			or key == "MinionBackhand" or key == "MinionAttackDelay" then changes += 1 end
 	end))
-	table.insert(connections, model.ChildAdded:Connect(function(obj)
-		if obj.Name ~= "MinionAimTarget" then return end
-		changes += 1
-		table.insert(connections, obj.Changed:Connect(function() changes += 1 end))
-	end))
 end
 for i = 1, 18 do
 	for _, lane in {"Top", "Mid", "Bottom"} do

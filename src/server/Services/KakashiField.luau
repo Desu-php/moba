@@ -106,6 +106,7 @@ function Field.dimension(source:Model,target:Model,seconds:number?):boolean
 end
 local dog = require(script.Parent.KakashiHoundRig).new
 local Run = game:GetService("RunService")
+local Clock=require(script.Parent.SummonClock)
 -- Keep authority on the server. Goals can change at AI frequency while the
 -- physics solver advances and replicates the moving assembly between decisions.
 local function drive(root: BasePart, speed: number): (AlignPosition, AlignOrientation)
@@ -170,7 +171,7 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)->(),
 		local started=clock()
 		local sampled=0
 		while m.Parent and current() and Damage.CanDamage(source,victim) and distance<156.25 and clock()-started<4 do
-			local dt=Run.Heartbeat:Wait()
+			local dt=Clock.wait(0)
 			if not m.Parent then break end
 			local here=wolfRoot.Position
 			local target=victim:GetPivot().Position
@@ -198,6 +199,12 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)->(),
 		summons[m]=nil;m:Destroy()
 	end)
 end
+local dragons: {[Model]: (number)->()}={}
+Run.PreSimulation:Connect(function()
+	if not next(dragons) then return end
+	local now=clock()
+	for m,animate in dragons do if m.Parent then animate(now) else dragons[m]=nil end end
+end)
 local function bindDragonBody(model: Model)
 	local motion = require(game.ReplicatedStorage.Shared.Combat.WoodDragonMotion)
 	local joints = assert(motion.joints(model))
@@ -210,10 +217,7 @@ local function bindDragonBody(model: Model)
 	end
 	model:SetAttribute("MeleeBodyReach", reach)
 	model:SetAttribute("DragonStrideAt", clock())
-	local update = Run.PreSimulation:Connect(function()
-		motion.animate(model, joints, clock())
-	end)
-	model.Destroying:Once(function() update:Disconnect() end)
+	dragons[model]=function(now) motion.animate(model,joints,now) end
 	return motion
 end
 
@@ -256,20 +260,11 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			m:AddTag("MadaraWoodDragon")
 		end
 	elseif isClone then
-		local was=source.Archivable;source.Archivable=true;m=source:Clone();source.Archivable=was
+		m=require(script.Parent.NpcBody).create(source)
 		m.Name="Молниевый клон"
-		for _,item in m:GetDescendants() do if item:IsA("LuaSourceContainer") or item:IsA("ForceField") then item:Destroy() end end
-		m:SetAttribute("KakashiConcealed",nil)
 		if copyHero then
    m.Name=if kind=="Crow" then "Карасу" else "Водяной клон"
-   for key in m:GetAttributes() do m:SetAttribute(key,nil) end
-   if water then m:SetAttribute("HeroId","Zabuza") else m:SetAttribute("HeroId","Itachi");m:SetAttribute("ItachiClone",kind) end
-   for _,p in m:GetDescendants() do
-    if p:IsA("BasePart") and p:GetAttribute("KakashiVisibleAlpha") then
-     p.Transparency=p:GetAttribute("KakashiVisibleAlpha") :: number
-     p:SetAttribute("KakashiVisibleAlpha",nil)
-    end
-   end
+   if not water then m:SetAttribute("ItachiClone",kind) end
   else m:SetAttribute("HeroId",nil);m:SetAttribute("KakashiLightningClone",true) end
 	else m=dog(kind=="Pakkun",index) end
 	local root=m:FindFirstChild("HumanoidRootPart")
@@ -392,10 +387,10 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 				if rotation then rotation.CFrame = facing else root.CFrame = CFrame.new(root.Position)*facing end
 			end
 			if dragonMotion and moving ~= (m:GetAttribute("SummonMoving") == true) then
-				m:SetAttribute("DragonStridePhase", dragonMotion.phase(m,t))
+				m:SetAttribute("DragonStridePhase", assert(dragonMotion).phase(m,t))
 				m:SetAttribute("DragonStrideAt", t)
 			end
-			m:SetAttribute("SummonMoving",moving)
+			if not m:GetAttribute("NpcSkin") then m:SetAttribute("SummonMoving",moving) end
 			if target and t>=nextAttack then
 				if scout then
 					nextAttack=t+1
@@ -459,7 +454,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 
 				end
 			end
-			task.wait(if mover and not copyHero then .12 else 1/30)
+			Clock.wait(if mover and not copyHero then .12 else 1/30)
 		end
 		if contact then contact:Disconnect() end
 		summons[m]=nil;m:Destroy()

@@ -26,10 +26,11 @@ export type Record = { model: Model, root: BasePart, humanoid: Humanoid, owner: 
 	clone: Domain.Clone, nextHit: number, attackDamage: number,attackDice:number,attackSides:number,
 	autoTarget: Model?, nextScan: number, returning: boolean, lastStep: number?, nextStep: number,
 	assignedTarget: Model?, lastStrike: number, speed:number, interval:number, reach:number, form:string }
-local Service = { Spawned = Instance.new("BindableEvent"), Visual = Instance.new("BindableEvent") }
+local Service = { Visual = Instance.new("BindableEvent") }
 local records: { [Model]: Record } = {}
 local targetSerial = 0
 local nextFormation = 0
+local counts: {[Model]: number} = {}
 local function coordinate(now: number)
 	if now < nextFormation then return end; nextFormation = now + .2
 	local groups: { [Model]: { Record } } = {}
@@ -69,46 +70,20 @@ function Service.Reset() for model in records do Service.Remove(model) end end
 function Service.Spawn(player: Player, character: Model, state: Domain.State, clone: Domain.Clone, _commands: Commands.State,payloadVariant:string?): Model?
 	local sourceRoot = character:FindFirstChild("HumanoidRootPart"); local sourceHumanoid = character:FindFirstChildOfClass("Humanoid")
 	if not sourceRoot or not sourceRoot:IsA("BasePart") or not sourceHumanoid or sourceHumanoid.Health <= 0 then Domain.remove(state, clone); return nil end
-	local previous = character.Archivable; character.Archivable = true
-	local model = character:Clone(); character.Archivable = previous
 	local now=workspace:GetServerTimeNow()
  local sage=character:GetAttribute("SagePhase")=="Active"
  local kcmRank=if character:GetAttribute("KcmActive")==true then math.clamp((character:GetAttribute("KcmRank") or 1) :: number,1,2) else 0
  local form=Forms.profile(sage,kcmRank,character:GetAttribute("KuramaActive")==true)
  local stats=Stats.Get(player)
- -- Illusions copy appearance/stats at creation, not the owner's cast locks,
- -- active abilities, charge timers, cooldowns or future transformation events.
- for key in model:GetAttributes() do model:SetAttribute(key,nil) end
- for _,key in {"HeroId","TeamId","RoundId"} do model:SetAttribute(key,character:GetAttribute(key)) end
- for _,child in model:GetChildren() do
-  if child.Name=="HeroAppearance" and child:GetAttribute("AppearanceForm")==form.form then
-   -- Cloning the entire rig already remapped its cosmetic welds to the new limbs.
-   model:SetAttribute("HeroVisualForm",form.form)
-   model:SetAttribute("HeroAppearanceVersion",child:GetAttribute("AppearanceVersion"))
-  elseif child.Name=="HeroAppearance" or child.Name=="PreviousHeroAppearance" or child.Name=="KuramaCombatBody" or child:IsA("Highlight") then child:Destroy() end
- end
+ local model = require(script.Parent.NpcBody).create(character,form.form)
  model:SetAttribute("NativeNarutoClone",true);model:SetAttribute("CloneForm",form.form);model:SetAttribute("CloneRawtype",form.rawtype)
  model:SetAttribute("KuramaActive",form.form=="Kurama");model:SetAttribute("KcmActive",form.form=="KCM");model:SetAttribute("KcmRank",kcmRank)
  model:SetAttribute("SagePhase",if sage then "Active" else "")
  model:SetAttribute("SageAuraUntil",if sage and ((character:GetAttribute("SageAuraUntil") or 0) :: number)>now then clone.expiresAt else 0)
  model:SetAttribute("SageExpiresAt",clone.expiresAt)
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
-	humanoid.EvaluateStateMachine = false
-	-- These anchored, non-colliding copies use kinematic joints and fixed body
-	-- sizes. Keep both R15 joint types, their attachments and all clothing.
-	humanoid.AutomaticScalingEnabled = false
-	for _, item in model:GetDescendants() do
-		if item:IsA("LuaSourceContainer") or item:IsA("Tool") or item:IsA("ForceField") then item:Destroy()
-		elseif item:IsA("NoCollisionConstraint") or item:IsA("BallSocketConstraint")
-			or item:IsA("WrapTarget") or (item:IsA("Vector3Value") and (item.Name=="OriginalSize" or item.Name=="OriginalPosition")) then
-			item:Destroy()
-		elseif item:IsA("BasePart") then item.CanCollide = false; item.CanTouch = false; item.Massless = true end
-	end
-	model:SetAttribute("OilUntil",nil); model:SetAttribute("OilMoveMultiplier",nil); model:SetAttribute("OilMissAt",nil); game:GetService("CollectionService"):RemoveTag(model,"GamakichiOilStatus")
- game:GetService("CollectionService"):RemoveTag(model,"NarutoSage")
  model:SetAttribute("RasenganVariant",if clone.hasPayload then payloadVariant or "Rasengan" else nil)
- if not model:FindFirstChild("HeroAppearance") then require(script.Parent.HeroAppearanceService).Apply(model) end
- model.Name = "ShadowClone"; model:SetAttribute("EntityKind", "Summon"); model:SetAttribute("NativeNarutoClone", true)
+ model.Name = "ShadowClone"; model:SetAttribute("EntityKind", "Summon"); model:SetAttribute("AutonomousSummon", true)
 	model:SetAttribute("SummonOwner", player.UserId); model:SetAttribute("CombatDisabled", false)
 	model:SetAttribute("AbilityId", ""); model:SetAttribute("AbilityEntityId", nil); model:SetAttribute("LifeId", nil)
 	model:SetAttribute("RasenganPhase", ""); model:SetAttribute("RasenganSelfPauseUntil", 0)
@@ -117,8 +92,6 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 	model:SetAttribute("OutgoingDamageMultiplier", clone.outgoingMultiplier); model:SetAttribute("IncomingDamageMultiplier", clone.incomingMultiplier)
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
  if form.form=="Kurama" then root.Size=Vector3.new(13,root.Size.Y,13) end
-	-- Navigation owns movement. Collision groups also protect against copied-rig
-	-- initialization restoring CanCollide after these explicit flags are set.
 	-- Explicit prototype inheritance policy: copy current/max HP once, without .05 scaling.
 	local speed=stats.WalkSpeed -- Native IllusionsGetMoveSpeedBonus=1, including owned items.
  humanoid.WalkSpeed=speed; humanoid.MaxHealth = sourceHumanoid.MaxHealth; humanoid.Health = sourceHumanoid.Health
@@ -128,12 +101,16 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 	root.Anchored = true; model.PrimaryPart = root
 	-- Give each new clone its own spawn position, including a mass cast.
 	local offset = Vector3.zero
+	local nearby: {BasePart} = {}
+	for _,other in records do
+		if (other.root.Position-sourceRoot.Position).Magnitude < (if form.form=="Kurama" then 176 else 96) then table.insert(nearby,other.root) end
+	end
 	for index = 1, 80 do
 		local x, z = Formation.slot(index, if form.form=="Kurama" then 15 else math.max(4.2, sourceRoot.Size.X * 2), if form.form=="Kurama" then 8 else 3)
 		local candidate = sourceRoot.CFrame:VectorToWorldSpace(Vector3.new(x, 0, z))
 		local free = true
-		for _, other in records do
-			if (other.root.Position - (sourceRoot.Position + candidate)).Magnitude < (if form.form=="Kurama" then 13 else 2.5) then free = false; break end
+		for _, other in nearby do
+			if (other.Position - (sourceRoot.Position + candidate)).Magnitude < (if form.form=="Kurama" then 13 else 2.5) then free = false; break end
 		end
 		if free then offset = candidate; break end
 	end
@@ -157,15 +134,15 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 		autoTarget = nil, nextScan = 0, returning = false, lastStep = nil, nextStep = 0,
 		nextHit = 0, attackDamage = attack,attackDice=attackProfile.DamageDice,attackSides=attackProfile.DamageSides,speed=speed,interval=interval,reach=Units.toStuds(form.range),form=form.form }
 	Navigation.Register(model, root, humanoid)
-	Fighters.GetOrCreate(model); Service.Spawned:Fire(model)
+	Fighters.GetOrCreate(model)
 	return model
 end
--- Spread mass casts over two 60 Hz frames. Integrate actual elapsed time
+-- Spread mass casts over three 60 Hz frames. Integrate actual elapsed time
 -- for each clone, including on slower servers. Expiry still runs every frame.
-local stepPeriod = 1/30
+local stepPeriod = 1/20
 function Service.Update(now: number, delta: number, sourceStats: (Player) -> (number, number))
 	coordinate(now)
-	local counts: {[Model]: number} = {}
+	table.clear(counts)
 	for _, record in records do
 		local target = record.assignedTarget
 		if target and record.humanoid.Health > 0 then counts[target] = (counts[target] or 0) + 1 end
@@ -178,7 +155,7 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		if now < record.nextStep then continue end
 		local elapsed = if record.lastStep then now - record.lastStep else delta
 		record.lastStep = now
-		local phase = (clone.id % 2) * stepPeriod / 2
+		local phase = (clone.id % 3) * stepPeriod / 3
 		record.nextStep = (math.floor((now - phase)/stepPeriod) + 1) * stepPeriod + phase
 		local previous = record.assignedTarget
 		if previous then counts[previous] -= 1 end
@@ -248,9 +225,8 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 				Damage.ApplyAttack(model, humanoid, record.attackDamage+roll)
 			end
 		end
-		local moving = Navigation.Step(model, character, target or character, destination, stop, now, elapsed,
+		Navigation.Step(model, character, target or character, destination, stop, now, elapsed,
 			record.speed * Oil.Movement(model, now)*(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1))
-		model:SetAttribute("SummonMoving", moving)
 	end
 end
 return Service

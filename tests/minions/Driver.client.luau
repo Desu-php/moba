@@ -1,4 +1,5 @@
 --!strict
+local Appearance=require(script.Parent.MinionAppearance)
 local Motion = require(script.Parent:WaitForChild("MinionMotionController"))
 Motion.Start()
 local camera = workspace.CurrentCamera
@@ -21,20 +22,19 @@ repeat
 	task.wait(.1)
 	local ready = #folder:GetChildren() == 4
 	for _, model in folder:GetChildren() do
-		if not model:FindFirstChild("MinionCosmetics") then ready = false end
+		if not Appearance.Skin(model :: Model) then ready = false end
 	end
 until ready or os.clock() > deadline
 assert(#folder:GetChildren() == 4, "missing visual fixtures")
 for _, model in folder:GetChildren() do
 	local kind = model:GetAttribute("MinionType")
-	local cosmetics = model:FindFirstChild("MinionCosmetics") :: Folder
+	local cosmetics = Appearance.Skin(model :: Model) :: Folder
 	assert(#cosmetics:GetChildren() <= 18, "bounded primitive budget")
 	for _, part in cosmetics:GetChildren() do
 		assert(part:IsA("BasePart") and not part.CanCollide and not part.CanTouch and not part.CanQuery and part.Massless, "cosmetic cannot alter combat/physics")
 	end
 	if kind == "Ranged" then
-		local arm = model:FindFirstChild("Left Arm") :: BasePart
-		local pull = arm:FindFirstChild("BowPull")
+		local pull = Appearance.Pull(model :: Model)
 		local strings = 0
 		for _, part in cosmetics:GetChildren() do
 			local line = part:FindFirstChild("ChakraString")

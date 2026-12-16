@@ -69,17 +69,7 @@ function Service.Spawn(owner: Player, character: Model, state: Domain.State, clo
   return
  end
  for index,clone in clones do
-  local archivable=character.Archivable; character.Archivable=true
-  local model=character:Clone(); character.Archivable=archivable
-  -- Remove inherited combat/VFX tags and state, keep only identity/team/round.
-  for _,tag in game:GetService("CollectionService"):GetTags(model) do game:GetService("CollectionService"):RemoveTag(model,tag) end
-  for key in model:GetAttributes() do
-   if key~="TeamId" and key~="RoundId" and key~="HeroId" then model:SetAttribute(key,nil) end
-  end
-  for _,item in model:GetDescendants() do
-   if item:IsA("LuaSourceContainer") or item:IsA("Tool") or item:IsA("ForceField") then item:Destroy()
-   elseif item:IsA("BasePart") then item.CanCollide=false; item.CanTouch=false; item.Massless=true end
-  end
+  local model=require(script.Parent.NpcBody).create(character)
   local root=model:FindFirstChild("HumanoidRootPart")
   local humanoid=model:FindFirstChildOfClass("Humanoid")
   if not root or not root:IsA("BasePart") or not humanoid then

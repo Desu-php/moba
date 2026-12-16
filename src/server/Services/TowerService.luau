@@ -1,4 +1,5 @@
 --!strict
+local Targets = require(script.Parent.AbilityTargetService)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Players = game:GetService("Players")
 local Config = require(Shared.Config.TowerConfig)
@@ -115,12 +116,7 @@ local function valid(tower: Tower, model: Model): boolean
 	if not root or not root:IsA("BasePart") then return false end
 	if not Hitboxes.IsFiniteCFrame(root.CFrame) or not Hitboxes.IsFiniteCFrame(tower.structure.root.CFrame) then return false end
 	if (root.Position - tower.structure.root.Position).Magnitude > Config.Range or not Damage.CanDamage(tower.structure.model, model) then return false end
-	local excluded: { Instance } = { tower.structure.model, model }
-	for actor in Fighters.GetAll() do table.insert(excluded, actor) end
-	local summons = workspace:FindFirstChild("HeroSummons"); if summons then table.insert(excluded, summons) end
-	local ray = RaycastParams.new(); ray.FilterType = Enum.RaycastFilterType.Exclude; ray.FilterDescendantsInstances = excluded; ray.RespectCanCollide = true
-	-- Use the combat center for LOS so a short solid wall cannot be bypassed by the decorative crystal's height.
-	return workspace:Raycast(tower.structure.root.Position, root.Position - tower.structure.root.Position, ray) == nil
+	return Targets.Visible(tower.structure.model,model,tower.structure.root.Position,root.Position)
 end
 function Service.CancelAll()
 	for _, tower in records do

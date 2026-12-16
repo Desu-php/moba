@@ -8,7 +8,25 @@ export type Agent = {
 	formationTarget: Model?, frontline: boolean?,
 	progressAt: number, progressPosition: Vector3, failures: number, serial: number, groundOffset: number, queued: boolean, fallSpeed: number,
 }
+local Stream = require(script.Parent.NpcStream)
+local Grid = require(script.Parent.UnitGrid)
 local Navigation = {}
+local reservations: {[Model]: {[number]: Agent}} = {}
+local function claim(agent: Agent, slot: number?)
+	local target = agent.target
+	if target then
+		local seats = reservations[target]
+		if seats and agent.slot then
+			seats[agent.slot] = nil
+			if not next(seats) then reservations[target] = nil end
+		end
+		if slot then
+			if not reservations[target] then reservations[target] = {} end
+			reservations[target][slot] = agent
+		end
+	end
+	agent.slot = slot
+end
 local agents: { [Model]: Agent } = {}
 -- All registered agents are excluded for the same owner/target pair.
 local filters: {[Model]: {[Model]: RaycastParams}} = {}
@@ -20,6 +38,8 @@ local function unqueue(agent: Agent)
 	for index = #waiting, 1, -1 do if waiting[index].agent == agent then table.remove(waiting, index) end end
 end
 function Navigation.Register(model: Model, root: BasePart, humanoid: Humanoid, groundOffset: number?)
+	Grid.track(model,root,humanoid)
+	if model:GetAttribute("NpcSkin") then Stream.track(model,root,humanoid) end
 	table.clear(filters)
 	serial += 1
 	agents[model] = { model = model, root = root, clock = Policy.new(), target = nil, slot = nil, goal = nil,
@@ -30,21 +50,21 @@ function Navigation.Register(model: Model, root: BasePart, humanoid: Humanoid, g
 end
 function Navigation.Remove(model: Model)
 	local agent = agents[model]; if not agent then return end
-	Policy.cancel(agent.clock); unqueue(agent); agents[model] = nil
+	claim(agent,nil); Policy.cancel(agent.clock); unqueue(agent); agents[model] = nil
 	table.clear(filters)
 end
 function Navigation.Stop(model: Model)
 	local agent = agents[model]; if not agent then return end
 	if Policy.change(agent.clock, "idle") then
-		agent.target = nil; agent.slot = nil; agent.goal = nil; table.clear(agent.waypoints); agent.pathGoal = nil; unqueue(agent)
+		claim(agent,nil); agent.target = nil; agent.goal = nil; table.clear(agent.waypoints); agent.pathGoal = nil; unqueue(agent)
 	end
-	model:SetAttribute("SummonMoving", false)
+	if model:GetAttribute("NpcSkin") then Stream.move(model,Vector3.zero) else model:SetAttribute("SummonMoving", false) end
 end
 function Navigation.SetFrontline(model: Model, target: Model, frontline: boolean)
 	local agent = agents[model]; if not agent then return end
 	if agent.formationTarget == target and agent.frontline == frontline then return end
 	agent.formationTarget = target; agent.frontline = frontline
-	agent.slot = nil; agent.goal = nil; agent.nextSlot = 0; agent.pathGoal = nil
+	claim(agent,nil); agent.goal = nil; agent.nextSlot = 0; agent.pathGoal = nil
 	table.clear(agent.waypoints); unqueue(agent)
 	Policy.change(agent.clock, tostring(agent.clock.generation + 1))
 	model:SetAttribute("SummonFrontline", frontline)
@@ -167,10 +187,8 @@ local function stepClear(agent: Agent, origin: Vector3, goal: Vector3, ray: Rayc
 		and clear(agent,up,across,ray) and bodyClear(agent,across,ray) and clear(agent,across,goal,ray)
 end
 local function available(agent: Agent, target: Model, index: number): boolean
-	for _, other in agents do
-		if other ~= agent and other.target == target and other.slot == index then return false end
-	end
-	return true
+	local seats = reservations[target]
+	return not seats or not seats[index] or seats[index]==agent
 end
 local function chooseGoal(agent: Agent, target: Model, destination: BasePart, radius: number, ray: RaycastParams, now: number): Vector3?
 	local center = destination.Position
@@ -212,7 +230,7 @@ local function chooseGoal(agent: Agent, target: Model, destination: BasePart, ra
 			end
 			if index % Policy.SlotsPerRing == 0 and innerBest then break end
 		end
-		if innerBest then agent.slot = innerSlot; return innerBest end
+		if innerBest then claim(agent,innerSlot); return innerBest end
 		local point = candidate(agent.slot); if point then return point end
 	end
 	local best: Vector3? = nil; local bestSlot: number? = nil; local bestScore = math.huge
@@ -227,7 +245,7 @@ local function chooseGoal(agent: Agent, target: Model, destination: BasePart, ra
 		end
 		if index % Policy.SlotsPerRing == 0 and best then break end
 	end
-	agent.slot = bestSlot; agent.failures = 0
+	claim(agent,bestSlot); agent.failures = 0
 	return best
 end
 -- Roblox's navmesh can omit collidable parts inside Humanoid models (towers).
@@ -352,11 +370,12 @@ local function request(requester: Agent, now: number, ray: RaycastParams)
 		end
 	end)
 end
+local nearby: {Agent} = {}
 local function peerClear(agent: Agent, nextPosition: Vector3, destination: BasePart): boolean
 	local origin, center = agent.root.Position, destination.Position
 	if math.abs(center.Y-nextPosition.Y) < 4 and not Policy.clearPeer(origin.X,origin.Z,nextPosition.X,nextPosition.Z,
 		center.X,center.Z,(agent.root.Size.X+destination.Size.X)/2+0.2) then return false end
-	for _, other in agents do
+	for _, other in nearby do
 		if other ~= agent and math.abs(other.root.Position.Y - nextPosition.Y) < 4 then
 			local p = other.root.Position; local a = agent.root.Position
 			local spacing = (agent.root.Size.X + other.root.Size.X) / 2 + 0.35
@@ -367,9 +386,10 @@ local function peerClear(agent: Agent, nextPosition: Vector3, destination: BaseP
 end
 function Navigation.Step(model: Model, owner: Model, target: Model, destination: BasePart, radius: number, now: number, delta: number, speed: number, drive: AlignPosition?): boolean
 	local agent = agents[model]; if not agent then return false end
+	if model:GetAttribute("NpcSkin") then Stream.move(model,Vector3.zero) end
 	if agent.target ~= target then
 		Policy.change(agent.clock, tostring(agent.clock.generation + 1))
-		agent.target = target; agent.slot = nil; agent.goal = nil; agent.pathGoal = nil; unqueue(agent)
+		claim(agent,nil); agent.target = target; agent.goal = nil; agent.pathGoal = nil; unqueue(agent)
 		table.clear(agent.waypoints); agent.nextSlot = 0; agent.failures = 0; agent.progressAt = now
 		agent.progressPosition = agent.root.Position
 	end
@@ -418,8 +438,14 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 	-- oscillate against a settled melee ring; steer toward a tangent beside its
 	-- nearest blocking body before reaching contact instead.
 	local blockerRoot: BasePart? = nil; local nearest = math.huge
+	table.clear(nearby)
+	Grid.refresh(now)
+	Grid.near(position,math.max(length,6)+agent.root.Size.X/2+16,function(other)
+		local otherAgent = agents[other]
+		if otherAgent then table.insert(nearby,otherAgent) end
+	end)
 	local look = position + forward * math.min(direction.Magnitude, 6)
-	for _, other in agents do
+	for _, other in nearby do
 		local p = other.root.Position
 		if other ~= agent and math.abs(p.Y-position.Y) < 4 then
 			local spacing = (agent.root.Size.X + other.root.Size.X) / 2 + 0.5
@@ -450,6 +476,8 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 		if point and math.abs(point.Y - position.Y) <= math.max(stepHeight,length + 0.25)
 			and peerClear(agent, point, destination) and stepClear(agent, position, point, ray) and bodyClear(agent, point, ray) then
 			if drive then drive.Position = point else model:PivotTo(model:GetPivot() + (point - position)) end
+			Grid.touch(model)
+			Stream.move(model,point-position)
 			return true
 		end
 	end

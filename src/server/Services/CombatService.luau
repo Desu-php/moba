@@ -1,4 +1,5 @@
 --!strict
+local Metrics=require(script.Parent.SimulationMetrics)
 local KunaiSlow=require(script.Parent.KunaiSlow)
 
 local Players = game:GetService("Players")
@@ -55,7 +56,7 @@ local started = false
 local function sendOwnerState(fighter: Fighters.Fighter)
 	local remote, player = eventRemote, fighter.player
 	if remote and player and player.Parent == Players and player.Character == fighter.character then
-		remote:FireClient(player, { kind = "State", snapshot = Fighters.Snapshot(fighter) })
+		Metrics.calls+=1; remote:FireClient(player, { kind = "State", snapshot = Fighters.Snapshot(fighter) })
 	end
 end
 
@@ -63,7 +64,7 @@ local function reject(player: Player, requestId: number, character: Model?, reas
 	local remote = eventRemote
 	if not remote then return end
 	local fighter = if character then Fighters.Get(character) else nil
-	remote:FireClient(player, {
+	Metrics.calls+=1; remote:FireClient(player, {
 		kind = "Rejected", requestId = requestId, character = character, reason = reason,
 		snapshot = if fighter then Fighters.Snapshot(fighter) else nil,
 	})
@@ -191,7 +192,7 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 		end
 	end
     if not wakeOnly then CombatService.AttackStarted:Fire(fighter,model) end
-	remote:FireAllClients({ kind = "Started", snapshot = Fighters.Snapshot(fighter), attack = attack, approachEnd = approachEnd })
+	Metrics.calls+=1; remote:FireAllClients({ kind = "Started", snapshot = Fighters.Snapshot(fighter), attack = attack, approachEnd = approachEnd })
 	if Debug.LogCombat then
 		print(string.format("[Combat] %s M1-%d request=%d", fighter.character.Name, attack.step, attack.requestId))
 	end
@@ -284,7 +285,7 @@ function CombatService.TryAttack(player: Player, ...: any): string
 	elseif result == "Buffered" then
 		session.buffered = intent
 		local remote = eventRemote
-		if remote then remote:FireClient(player, { kind = "Buffered", requestId = requestId, snapshot = Fighters.Snapshot(fighter) }) end
+		if remote then Metrics.calls+=1; remote:FireClient(player, { kind = "Buffered", requestId = requestId, snapshot = Fighters.Snapshot(fighter) }) end
 	else
 		reject(player, requestId, character, reason or "Unavailable")
 	end
@@ -397,7 +398,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 	end
 	local remote = eventRemote
 	if remote then
-		remote:FireAllClients({
+		Metrics.calls+=1; remote:FireAllClients({
 			kind = "Hit", snapshot = Fighters.Snapshot(fighter), attackId = attack.id,
 			step = attack.step, hits = hits,
 			hitboxCFrame = if Debug.DebugHitboxes then box else nil,
@@ -418,6 +419,7 @@ local function heartbeat()
 		end
 		Fighters.Update(fighter, now)
 		local active = fighter.logic.active
+		if not active and not fighter.logic.buffered and fighter.profileId~="Kurama" then continue end
 		local aim = if active then aims[active] else nil
 		local window = fighter.profile.ContactWindow
 		if active and aim and aim.tracking and not active.hitClaimed and now <= active.hitAt + window then
@@ -484,7 +486,13 @@ function CombatService.Start()
 	Players.PlayerRemoving:Connect(function(player: Player) sessions[player] = nil end)
 	Fighters.Changed.Event:Connect(sendOwnerState)
 	Fighters.Start()
-	RunService.Heartbeat:Connect(heartbeat)
+	RunService.Heartbeat:Connect(function()
+		debug.profilebegin("Combat.Fighters")
+		local start=os.clock()
+		heartbeat()
+		Metrics.combat=math.max(Metrics.combat,(os.clock()-start)*1000)
+		debug.profileend()
+	end)
 	started = true
 	folder.Parent = ReplicatedStorage
 end

@@ -1,4 +1,5 @@
 --!strict
+local Metrics=require(script.Parent.SimulationMetrics)
 local Physics = game:GetService("PhysicsService")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.MinionConfig)
 local Factory = {}
@@ -66,6 +67,7 @@ function Factory.Create(kind: string, teamId: string, color: Color3, position: V
 		end
 		if not zetsu then head.Color = Color3.fromRGB(218, 177, 141) end
 	end
+	Metrics.created+=1+#model:GetDescendants()
 	return model
 end
 return Factory

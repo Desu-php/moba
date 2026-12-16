@@ -23,9 +23,23 @@ local shakeHumanoid: Humanoid? = nil
 local cameraOffset = Vector3.zero
 local lastHitSound = 0
 
+local pools: {[string]: {Part}} = {MinionProjectile={},CriticalDamage={},Flash={},Spark={}}
+local function recycle(p: Part)
+	local list=pools[p.Name]
+	if not list or #list>=32 then p:Destroy() return end
+	p.Parent=nil
+	p.Transparency=0
+	p.CFrame=CFrame.identity
+	table.insert(list,p)
+end
 local function dispose(effect: Effect)
-	for _, tween in effect.tweens do tween:Cancel() end
-	effect.object:Destroy()
+	for _, tween in effect.tweens do tween:Cancel(); tween:Destroy() end
+	local obj=effect.object
+	if obj:IsA("Part") then recycle(obj) return end
+	if obj.Name=="ConfirmedHit" then
+		for _,child in obj:GetChildren() do if child:IsA("Part") then recycle(child) end end
+	end
+	obj:Destroy()
 end
 function VFXController.Clear()
 	for _, effect in effects do dispose(effect) end; table.clear(effects)
@@ -47,7 +61,8 @@ local function remember(object: Instance, lifetime: number, tweens: { Tween }, d
 end
 
 local function part(name: string, position: Vector3, size: Vector3, color: Color3): Part
-	local object = Instance.new("Part")
+	local list=pools[name]
+	local object = (if list then table.remove(list) else nil) or Instance.new("Part")
 	object.Name = name
 	object.Anchored = true
 	object.CanCollide = false
@@ -117,7 +132,7 @@ function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
 	table.insert(tweens, flashTween)
 	flashTween:Play()
 	local reaction = Instance.new("Highlight")
-	reaction.Adornee = character
+	reaction.Adornee = require(script.Parent.NpcViews).get(character)
 	reaction.DepthMode = Enum.HighlightDepthMode.Occluded
 	reaction.FillColor = Config.ReactionColor
 	reaction.FillTransparency = 0.65
@@ -148,13 +163,14 @@ local function criticalNumber(target: Model, position: Vector3, amount: number)
 	local anchor = part("CriticalDamage",top,Vector3.one,Color3.new(1,1,1))
 	anchor.Transparency = 1
 	anchor.Parent = folder
-	local board = Instance.new("BillboardGui")
+	local board = anchor:FindFirstChildOfClass("BillboardGui") or Instance.new("BillboardGui")
 	board.Size = UDim2.fromOffset(154,58)
 	board.StudsOffsetWorldSpace = Vector3.yAxis*2.3
 	board.StudsOffset = Vector3.new(1.35,0,0)
 	board.AlwaysOnTop = true
 	board.Parent = anchor
-	local label = Instance.new("TextLabel")
+	local label = board:FindFirstChildOfClass("TextLabel") or Instance.new("TextLabel")
+	label.TextTransparency=0
 	label.Size = UDim2.fromScale(1,1)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBlack

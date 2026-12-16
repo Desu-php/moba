@@ -66,7 +66,5 @@ return table.freeze({
 	PrototypeEnabled = table.freeze({ MiniRasenshuriken=true,RasenshurikenEnlarge=true,PlanetaryRasenganAim=true,CloneShuriken=true,KuramaCloneCombo=true,KuramaHead=true,KuramaHeadBomb=true,ChakraCloak=true,ChakraCloakCancel=true,KuramaThreeHead=true, SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true, PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true, MeditationCast=true, RasenshurikenThrow=true, RikudoHY=false, RikudoHZ=false, KuramaBomb=true,KuramaForm=true, KCM=true, KcmDash=true, KcmCancel=true, KuramaConvert=true, Odama=true, Rasenshuriken=true, Rasengan = true, ShadowClones = true, Gamakichi = true, CloneCommand = true, GamakichiOil=true, GamakichiChop=true, SageMode=true, MeditationToggle=true, MeditationRecall=true }),
 	InputAliases = table.freeze({ Q="Rasengan", Z="Odama", X="Rasenshuriken" }),
 	MaxRequestId = 2147483647, Burst = 4, RequestsPerSecond = 3, ReplyInterval = 0.25,
-	Clones = { Count = 2, GlobalLimit = 24, Lifetime = 5, Radius = 18, Range = 4, Damage = 3,
-		MaxHits = 3, Interval = 0.8, UpdateInterval = 0.1, Speed = 16, SpawnOffset = 3, SpawnForward = 1 },
 	Visual = { MaxEffects = 32, SmokeLifetime = 0.55, ViewDistance = 240, BlendSpeed = 20, HUDInterval = 0.1 },
 })

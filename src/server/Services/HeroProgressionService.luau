@@ -1,4 +1,5 @@
 --!strict
+local Metrics=require(script.Parent.SimulationMetrics)
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.ProgressionConfig)
@@ -101,7 +102,7 @@ function Progression.Start()
  Progression.Changed.Event:Connect(function(player: Player, reason: string, levels: number, roundId: number?)
   local match, data, hero = Teams.GetState(), records[player], player.Character
   if reason ~= "XP" or levels <= 0 or not match or match.phase ~= "InProgress" or match.roundId ~= roundId then return end
-  if data and hero and hero:GetAttribute("RoundId") == roundId then levelUp:FireAllClients(hero, data.Level, roundId) end
+  if data and hero and hero:GetAttribute("RoundId") == roundId then Metrics.calls+=1; levelUp:FireAllClients(hero, data.Level, roundId) end
  end)
  Economy.GoldChanged.Event:Connect(function(player: Player, _balance: number, _delta: number, _reason: string, roundId: number?)
   local match = Teams.GetState(); if match and roundId ~= match.roundId then return end

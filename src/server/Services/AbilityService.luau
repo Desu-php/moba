@@ -1,4 +1,5 @@
 --!strict
+local Metrics=require(script.Parent.SimulationMetrics)
 -- Network/application boundary. Hero mechanics live in NarutoAbilityService/domain.
 local Players = game:GetService("Players")
 local Storage = game:GetService("ReplicatedStorage")
@@ -48,7 +49,7 @@ local narutoCastClips: {[string]: string} = {
 }
 local function sendAll(message: any)
 	local match = Teams.GetState(); if not remote or not match or match.phase ~= "InProgress" then return end
-	message.roundId = match.roundId; remote:FireAllClients(message)
+	message.roundId = match.roundId; Metrics.calls+=1; remote:FireAllClients(message)
 end
 function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if player.Parent ~= Players then return false,"Unavailable" end
@@ -61,7 +62,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local function result(ok: boolean,reason: string): (boolean,string)
 		local match=Teams.GetState()
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
-			session.lastReply=now; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
+			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
 		if ok and player.Character then player.Character:SetAttribute("ForestRevealUntil",now+2) end
 		return ok,reason
@@ -186,7 +187,6 @@ function Ability.Start()
  Kakashi.Start();Kakashi.Visual.Event:Connect(sendAll)
  Nagato.Start();Nagato.Visual.Event:Connect(sendAll)
  Sasuke.Start();Sasuke.Visual.Event:Connect(sendAll)
-	require(script.Parent.NarutoSummonService).Spawned.Event:Connect(function(model: Model) sendAll({kind="Smoke",position=model:GetPivot().Position}) end)
 	local event=Instance.new("RemoteEvent"); event.Name="HeroAbility"; event.Parent=Storage; remote=event
 	-- Confirmed damage only, private to its owning player. Summons report to their
 	-- owner as well; one message per damage application avoids 5v5 broadcast spam.
@@ -196,11 +196,17 @@ function Ability.Start()
 		if not owner and typeof(ownerId) == "number" then owner = Players:GetPlayerByUserId(ownerId) end
 		local match = Teams.GetState()
 		if not owner or owner.Parent ~= Players or not target.Parent or not match or match.phase ~= "InProgress" or round ~= match.roundId then return end
-		event:FireClient(owner, { kind="DamageFeedback", source=source, target=target,
+		Metrics.calls+=1; event:FireClient(owner, { kind="DamageFeedback", source=source, target=target,
 			position=target:GetPivot().Position, amount=amount, roundId=round, critical=critical or nil })
 	end)
 	event.OnServerEvent:Connect(function(player,...: any) Ability.HandleRequest(player,...) end)
 	Players.PlayerRemoving:Connect(function(player) sessions[player]=nil end)
-	game:GetService("RunService").Heartbeat:Connect(function() Naruto.Update(workspace:GetServerTimeNow());Sasuke.Update(workspace:GetServerTimeNow()) end)
+	game:GetService("RunService").Heartbeat:Connect(function()
+		debug.profilebegin("Combat.Abilities")
+		local now=workspace:GetServerTimeNow()
+		Naruto.Update(now)
+		Sasuke.Update(now)
+		debug.profileend()
+	end)
 end
 return Ability

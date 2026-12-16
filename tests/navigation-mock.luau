@@ -71,8 +71,19 @@ local game = {GetService=function(_,name)
 end}
 local task = {spawn=function(job) table.insert(jobs,{run=job,at=now}) end}
 local originalRequire = require
+local script={Parent={KunaiSlow="slow",UnitGrid="grid",NpcStream="stream"}}
+local tracked={}
+local function noop() end
 local function require(name)
-	assert(name=="policy"); return originalRequire("../src/shared/Abilities/CloneNavigationPolicy")
+	if name=="slow" then return {multiplier=function() return 1 end} end
+ if name=="stream" then return {move=noop} end
+ if name=="grid" then
+  return {track=function(m) tracked[m]=true end, refresh=noop, touch=noop,
+   near=function(p,r,visit)
+    for m in tracked do if (m.root.Position-p).Magnitude<=r then visit(m) end end
+   end}
+ end
+ assert(name=="policy"); return originalRequire("../src/shared/Abilities/CloneNavigationPolicy")
 end
 local function loadNavigation()
 -- MODULE_UNDER_TEST
@@ -80,7 +91,8 @@ end
 local Navigation=loadNavigation()
 local function model(x,z)
 	local m={root={Position=V.new(x,3,z),Size=V.new(2,2,1)},attributes={}}
-	function m:GetPivot() return self.root.Position end
+	function m:GetAttribute(k) return self.attributes[k] end
+ function m:GetPivot() return self.root.Position end
 	function m:PivotTo(p) self.root.Position=p end
 	function m:SetAttribute(k,v) self.attributes[k]=v end
 	return m

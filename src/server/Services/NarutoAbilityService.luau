@@ -1,4 +1,5 @@
 --!strict
+local Metrics=require(script.Parent.SimulationMetrics)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 -- Application layer for source-derived base melee variants. Domain modules own timers/rules;
 -- Roblox services own entities, input admission, resource transactions and world effects.
@@ -622,9 +623,13 @@ function Service.Start()
 	local last = workspace:GetServerTimeNow()
 	game:GetService("RunService").Heartbeat:Connect(function()
 		local now = workspace:GetServerTimeNow(); local delta = math.max(0, now - last); last = now
+		debug.profilebegin("NPC.Summons")
+		local start=os.clock()
 		Summons.Update(now, delta, Service.GetStats)
 		Gama.Update(now,delta)
         MeditationClones.Update(now)
+		Metrics.summons=math.max(Metrics.summons,(os.clock()-start)*1000)
+		debug.profileend()
 	end)
 	for _, player in Players:GetPlayers() do bind(player) end
 end

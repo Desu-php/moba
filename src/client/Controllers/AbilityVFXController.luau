@@ -1,4 +1,5 @@
 --!strict
+local Views = require(script.Parent.NpcViews)
 -- Original Roblox presentation following the map's timing/attachment sequence.
 local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
@@ -33,15 +34,25 @@ local sageHighlights:{[Model]:Highlight}={}
 local folder:Folder?=nil
 local VFX={}
 local started=false
+local particles: {Part}={}
+local pieces: {Part}={}
 local function part(name:string,color:Color3,size:Vector3): Part
-	local p=Instance.new("Part"); p.Name=name; p.Anchored=true; p.CanCollide=false; p.CanTouch=false; p.CanQuery=false
+	local p=table.remove(if name=="CloneSmoke" then particles else pieces) or Instance.new("Part")
+	p.Transparency=0; p.CFrame=CFrame.identity; p.Shape=Enum.PartType.Block
+	p.Name=name; p.Anchored=true; p.CanCollide=false; p.CanTouch=false; p.CanQuery=false
 	p.Color=color; p.Size=size; p.Material=Enum.Material.Neon; p.CastShadow=false; p.Parent=folder; return p
 end
 local function remove(index:number)
 	local effect=effects[index]; if effect.model then orbs[effect.model]=nil end
 	if effect.orb then RasenganArt.Destroy(effect.orb) end
 	if effect.burst then effect.burst.group:Destroy() end
-	for _,p in effect.parts do p:Destroy() end; table.remove(effects,index)
+	for _,p in effect.parts do
+		local cache=if effect.kind=="Smoke" then particles else pieces
+		local emit=p:FindFirstChildOfClass("ParticleEmitter")
+		if emit then emit:Clear() end
+		if p:IsA("Part") and #cache<(if emit then 32 else 128) then p.Parent=nil; table.insert(cache,p) else p:Destroy() end
+	end
+	table.remove(effects,index)
 end
 local function create(position:Vector3,kind:string,model:Model?,variant:string?): Effect?
 	local camera=workspace.CurrentCamera
@@ -59,7 +70,7 @@ local function create(position:Vector3,kind:string,model:Model?,variant:string?)
  if kind=="Smoke" then
   local pin=part("CloneSmoke",Color3.new(1,1,1),Vector3.one)
   pin.Transparency=1;pin.Position=position
-  local smoke=Instance.new("ParticleEmitter")
+  local smoke=pin:FindFirstChildOfClass("ParticleEmitter") or Instance.new("ParticleEmitter")
   smoke.Texture="rbxasset://textures/particles/smoke_main.dds"
   smoke.Rate=0;smoke.Lifetime=NumberRange.new(.3,.5);smoke.Speed=NumberRange.new(4,8)
   smoke.SpreadAngle=Vector2.new(180,180);smoke.Acceleration=Vector3.new(0,5,0)
@@ -212,7 +223,9 @@ function VFX.Start()
 		for i=#effects,1,-1 do remove(i) end
 		for model in helpers do removeHelper(model,false) end
 	end)
+	Views.appeared.Event:Connect(function(pos: Vector3) create(pos,"Smoke",nil) end)
 	RunService.PreRender:Connect(function(dt)
+		debug.profilebegin("Combat.AbilityVFX")
 		local now=workspace:GetServerTimeNow(); local match=game:GetService("ReplicatedStorage"):FindFirstChild("SurvivalState")
 		local active=match~=nil and match:GetAttribute("Phase")=="InProgress"
         ChakraAura.Update(created,now)
@@ -227,8 +240,9 @@ function VFX.Start()
                 local untilAt=model:GetAttribute("SageAuraUntil")
                 if hp and hp.Health>0 and typeof(untilAt)=="number" and now<untilAt then
                     sageTagged[model]=true
-                    if not sageHighlights[model] then
-                        local h=Instance.new("Highlight"); h.Name="SageAura"; h.Adornee=model; h.DepthMode=Enum.HighlightDepthMode.Occluded
+                    local existing=sageHighlights[model]
+                    if existing then existing.Adornee=Views.get(model) else
+                        local h=Instance.new("Highlight"); h.Name="SageAura"; h.Adornee=Views.get(model); h.DepthMode=Enum.HighlightDepthMode.Occluded
                         h.FillColor=Color3.fromRGB(231,140,42); h.OutlineColor=Color3.fromRGB(250,195,75); h.FillTransparency=.88; h.OutlineTransparency=.45; h.Parent=folder; sageHighlights[model]=h
                     end
                 end
@@ -239,8 +253,9 @@ function VFX.Start()
 		if active then for _,model in game:GetService("CollectionService"):GetTagged("GamakichiOilStatus") do
 			if model:IsA("Model") and model.Parent and ((model:GetAttribute("OilUntil") or 0) :: number)>now then
 				tagged[model]=true
-				if not oilHighlights[model] then
-					local h=Instance.new("Highlight"); h.Name="OilStatus"; h.FillColor=Color3.fromRGB(92,55,21); h.FillTransparency=.45; h.OutlineTransparency=.6; h.DepthMode=Enum.HighlightDepthMode.Occluded; h.Adornee=model; h.Parent=folder; oilHighlights[model]=h
+				local existing=oilHighlights[model]
+                    if existing then existing.Adornee=Views.get(model) else
+					local h=Instance.new("Highlight"); h.Name="OilStatus"; h.FillColor=Color3.fromRGB(92,55,21); h.FillTransparency=.45; h.OutlineTransparency=.6; h.DepthMode=Enum.HighlightDepthMode.Occluded; h.Adornee=Views.get(model); h.Parent=folder; oilHighlights[model]=h
 				end
 			end
 		end end
@@ -260,15 +275,19 @@ function VFX.Start()
 		end
 		for _,player in Players:GetPlayers() do if player.Character then source(player.Character) end end
 		local summons=workspace:FindFirstChild("HeroSummons")
-		if summons then for _,model in summons:GetChildren() do if model:IsA("Model") then source(model) end end end
+		if summons then for _,model in summons:GetChildren() do if model:IsA("Model") and model:GetAttribute("NativeNarutoClone") and Views.get(model)~=model and model:GetAttribute("RasenganVisible") then source(model) end end end
 		for model in helpers do if not model:IsDescendantOf(workspace) then removeHelper(model,false) end end
 		for index=#effects,1,-1 do
 			local effect=effects[index]; local model=effect.model
 			local humanoid=if model then model:FindFirstChildOfClass("Humanoid") else nil
 			if not active or now>=effect.untilAt or (effect.caster and not effect.caster.Parent) or (model and (not model.Parent or not humanoid or humanoid.Health<=0 or not visible(model,now))) then remove(index); continue end
+			local camera=workspace.CurrentCamera
+			if camera and not model and #effect.parts>4 and (camera.CFrame.Position-effect.origin).Magnitude>Config.Visual.ViewDistance+60 then
+				remove(index); continue
+			end
 			local elapsed=now-effect.at
 			if model then
-				local hand=model:FindFirstChild("RightHand"); if not hand or not hand:IsA("BasePart") then remove(index); continue end
+				local hand=Views.get(model):FindFirstChild("RightHand"); if not hand or not hand:IsA("BasePart") then remove(index); continue end
                 if effect.orb then RasenganArt.Update(effect.orb,model,hand,now,dt) end
             elseif effect.kind=="Smoke" then
                 continue -- The particle emitter animates the whole burst.
@@ -326,6 +345,7 @@ function VFX.Start()
 				end
 			end
 		end
+		debug.profileend()
 	end)
 end
 return VFX

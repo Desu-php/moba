@@ -1,5 +1,7 @@
 # Minion visual pass
 
+Current implementation — [simulation and profiling](PERFORMANCE.md). Client outfits live under LocalMinionSkins. Use MinionAppearance.Skin and Pull for inspection. The ranged aim offset comes from NpcMotion. Check both fresh and reused outfits. The following baseline describes the earlier visual pass.
+
 Base: `78bb59a071963599df04e807829122157190517c`. Blue uses original Alliance shinobi silhouettes (flak vests, forehead plates, shin wraps; melee kunai, ranged scroll/cuff). Red uses original pale Zetsu silhouettes (leaf collars, face growth, spine; melee root blades, ranged seed pod/arm). Factions are world identities, so a Red player still sees Zetsu on their own side. No external assets or animation upload is required.
 
 The six original physical parts/root keep their sizes and positions. Shoulder/hip pivots move to anatomical attachment points with compensating C1 offsets. Cosmetics are massless, noncollidable, untouchable, unqueryable welded primitives (at most 18 per NPC). No damage, cooldown, range, route, population, reward or corpse-lifetime config changed.

@@ -1,4 +1,5 @@
 --!strict
+local Metrics=require(script.Parent.SimulationMetrics)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -108,7 +109,7 @@ function Shop.Start(arena: Folder)
   prompt.Triggered:Connect(function(player)
    local humanoid = Shop.Availability(player)
    local match = Teams.GetState()
-   if humanoid and player:GetAttribute("TeamId") == id and remote and match then remote:FireClient(player, "Open", nil, nil, nil, match.roundId) end
+   if humanoid and player:GetAttribute("TeamId") == id and remote and match then Metrics.calls+=1; remote:FireClient(player, "Open", nil, nil, nil, match.roundId) end
   end)
  end
  ;(remote :: RemoteEvent).OnServerEvent:Connect(function(player: Player, ...: any)
@@ -118,7 +119,7 @@ function Shop.Start(arena: Folder)
   if typeof(requestId) == "number" and requestId == requestId and requestId >= 1 and requestId <= Config.MaxRequestId
    and reason ~= "RateLimited" and reason ~= "StaleRound" and remote then
    local match = Teams.GetState()
-   remote:FireClient(player, "Result", requestId, success, reason, if match then match.roundId else nil)
+   Metrics.calls+=1; remote:FireClient(player, "Result", requestId, success, reason, if match then match.roundId else nil)
   end
  end)
  Players.PlayerRemoving:Connect(function(player) sessions[player] = nil end)

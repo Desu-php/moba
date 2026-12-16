@@ -9,6 +9,7 @@ type Rig = {
 	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
 	root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
 local GuyMotion = require(script.Parent.GuyMotion)
+local Stream = require(script.Parent.NpcMotion)
 local Motion = {}
 local rigs: { [Model]: Rig } = {}
 local connection: RBXScriptConnection? = nil
@@ -40,7 +41,7 @@ local function scan()
 		for _, item in model:GetDescendants() do
 			if item:IsA("Motor6D") and names[item.Name] then table.insert(joints, item) end
 		end
-		if rig then reset(rig) end
+		if rig then reset(rig); Appearance.Release(model) end
 		rigs[model] = { dressed = false, step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
 			rest = Vector3.zero, root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
 	end
@@ -53,17 +54,18 @@ local function drawString(rig: Rig, left: CFrame, right: CFrame, amount: number)
 	rig.lastDraw = amount
 	local hand = Vector3.new(3,0,0) + right * Vector3.new(0,-Poses.HandReach,0)
 	local inArm = left:PointToObjectSpace(hand) + Vector3.new(0,.75,0)
-	pull.Position = rig.rest:Lerp(inArm, amount)
+	pull.Position = rig.rest:Lerp(Appearance.gemOffset:PointToObjectSpace(inArm), amount)
 end
 function Motion.Stop()
 	if connection then connection:Disconnect(); connection = nil end
-	for _, rig in rigs do reset(rig) end
+	for model, rig in rigs do reset(rig); Appearance.Release(model) end
 	table.clear(rigs); nextScan = 0
 end
 function Motion.Start()
 	if connection then return end
 	-- One shared loop, no Animation instances, per-NPC event connections, or server pose replication.
 	connection = RunService.PreSimulation:Connect(function()
+		debug.profilebegin("NPC.MinionPose")
 		local now = workspace:GetServerTimeNow()
 		if now >= nextScan then nextScan = now + .5; scan() end
 		local camera = workspace.CurrentCamera
@@ -72,7 +74,7 @@ function Motion.Start()
 		for model, rig in rigs do
 			if now < rig.nextAt then continue end
 			if not model:IsDescendantOf(workspace) or not rig.root:IsDescendantOf(model) or not rig.humanoid:IsDescendantOf(model) then
-				reset(rig); rigs[model] = nil; continue
+				reset(rig); Appearance.Release(model); rigs[model] = nil; continue
 			end
 			local distance = if camera then (camera.CFrame.Position - rig.root.Position).Magnitude else math.huge
 			if not rig.dressed and distance <= Poses.FarDistance then
@@ -80,8 +82,7 @@ function Motion.Start()
 				budget -= 1
 				rig.dressed = Appearance.Apply(model)
 				if not rig.dressed then rig.nextAt = now + .1; continue end
-				local arm = model:FindFirstChild("Left Arm")
-				local pull = if arm then arm:FindFirstChild("BowPull") :: Attachment? else nil
+				local pull = Appearance.Pull(model)
 				if pull then
 					rig.pull, rig.rest = pull, pull.Position
 					rig.charge = pull:FindFirstChild("DrawnChakra") :: Beam?
@@ -111,11 +112,10 @@ function Motion.Start()
 			rig.lastAt = now
 			if state == "Run" then rig.step += math.min(velocity.Magnitude, 18) * dt end
 			local windup, pitch, yaw, swing = 0, 0, 0, 0
-			local ref = model:FindFirstChild("MinionAimTarget")
-			local target = if ref and ref:IsA("ObjectValue") then ref.Value else nil
-			if model:GetAttribute("AIState") == "Attacking" and target and target:IsA("BasePart") and target.Parent
+			local offset,flags = Stream.sample(model)
+			if model:GetAttribute("AIState") == "Attacking" and flags==2
 				and (state == "Attack" or state == "Idle") and not model:GetAttribute("CombatDisabled") then
-				local aim = target.Position
+				local aim = rig.root.Position+offset
 				local delta = rig.root.CFrame:PointToObjectSpace(aim)
 				local range = math.sqrt(delta.X*delta.X + delta.Z*delta.Z)
 				if range > .01 then yaw = math.atan2(-delta.X, -delta.Z) end
@@ -153,6 +153,7 @@ function Motion.Start()
 			if ranged then drawString(rig, left, right, windup * windup) end
 			rig.neutral = false
 		end
+		debug.profileend()
 	end)
 end
 return Motion

@@ -15,7 +15,7 @@ export type Minion = {
 	stats: Config.Stats, route: { Vector3 }, waypoint: number, target: Model?, mode: string,
 	nextAttack: number, spawnedAt: number, deadAt: number?, lastPosition: Vector3,
 	progressAt: number, recoveries: number, recoveryUntil: number, recoveryGoal: Vector3?,
-	aimTarget: ObjectValue?, attackDelay: number?,
+	aimTarget: BasePart?, attackDelay: number?,
 	projectedAt: Vector3?, segment: number, fraction: number, road: Vector3,
 	serial: number, combatTarget: Model?, combatOffset: Vector3?,
 	engageFrom: Vector3?, returnTo: Vector3?, lastSeen: Vector3?, seenAt: number,
@@ -24,20 +24,24 @@ export type Minion = {
 	connections: { RBXScriptConnection },
 }
 local Slots = require(script.Parent.MinionSlots)
+local Stream = require(script.Parent.NpcStream)
 local AI = { Shot = Instance.new("BindableEvent") }
 local records: { [Model]: Minion } = {}
 local Pacing = require(Shared.Game.MatchPacingRules)
 local towerAttacks: {[Model]: {[string]: {number}}} = {}
 local towerSlots: {[string]: number} = {}
 for _, kind in Config.WaveComposition do towerSlots[kind] = (towerSlots[kind] or 0) + 1 end
-local grid: { [Vector3]: { Model } } = {}
-local spareBuckets: {{Model}} = {}
+local Grid = require(script.Parent.UnitGrid)
+local grid = Grid.cells
+local lanes: {[string]: {[Model]: Minion}} = {}
 local active = 0
 local running = false
 local serial = 0
 local function flat(v: Vector3): Vector3 return v*Vector3.new(1,0,1) end
 local function setMode(npc: Minion, mode: string)
-	if npc.mode ~= mode then npc.mode = mode; npc.model:SetAttribute("AIState", mode) end
+	if npc.mode ~= mode then
+		if mode~="Attacking" then npc.aimTarget=nil Stream.aim(npc.model,nil) end
+		npc.mode = mode; npc.model:SetAttribute("AIState", mode) end
 end
 -- AutoRotate follows movement, so stopping alone leaves the rig looking down the lane.
 local function faceTarget(npc: Minion, targetRoot: BasePart): CFrame
@@ -49,17 +53,8 @@ local function faceTarget(npc: Minion, targetRoot: BasePart): CFrame
 		frame = CFrame.lookAlong(root.Position, direction)
 		if root.CFrame.LookVector:Dot(frame.LookVector) < .99995 then root.CFrame = frame end
 	end
-	-- Follow the already replicated target locally, even between AI updates.
-	local ref = npc.aimTarget
-	if not ref then
-		ref = Instance.new("ObjectValue")
-		ref.Name = "MinionAimTarget"
-		ref.Value = targetRoot
-		ref.Parent = npc.model
-		npc.aimTarget = ref
-	elseif ref.Value ~= targetRoot then
-		ref.Value = targetRoot
-	end
+	npc.aimTarget=targetRoot
+	Stream.aim(npc.model,targetRoot)
 	return frame
 end
 -- Physical reservations are independent of the tower damage/cooldown budget.
@@ -96,6 +91,7 @@ function AI.Remove(model: Model)
 	if not npc.deadAt then active -= 1 end
 	reserve(npc, nil, nil)
 	records[model] = nil
+	lanes[npc.lane][model] = nil
 	for _, connection in npc.connections do connection:Disconnect() end
 	Fighters.Remove(model); model:Destroy()
 end
@@ -113,6 +109,9 @@ function AI.Register(model: Model, teamId: string, kind: string, lane: string, r
 		lastPosition = root.Position, progressAt = now, recoveries = 0, recoveryUntil = 0, recoveryGoal = nil, connections = {},
 		seenAt=0,aggroUntil=-math.huge,serial=serial,combatTarget=nil,combatOffset=nil,laneAssault=false,passUntil=0,passGoal=nil,passes=0 }
 	records[model] = npc; active += 1
+	Stream.track(model,root,humanoid)
+	if not lanes[lane] then lanes[lane] = {} end
+	lanes[lane][model] = npc
 	model:SetAttribute("Lane", lane); model:SetAttribute("AIState", "Spawning")
 	if root:CanSetNetworkOwnership() then root:SetNetworkOwner(nil) end
 	Fighters.GetOrCreate(model)
@@ -125,7 +124,7 @@ function AI.GetCount(): number return active end
 function AI.Reset()
 	running = false
 	for model in records do AI.Remove(model) end
-	table.clear(grid); table.clear(positions); table.clear(neighbors); table.clear(towerAttacks); active = 0
+	table.clear(lanes); table.clear(positions); table.clear(neighbors); table.clear(towerAttacks); active = 0
 end
 function AI.GetAll(): { [Model]: Minion } return records end
 function AI.SetRunning(value: boolean)
@@ -140,28 +139,6 @@ end
 function AI.RemoveTeam(id: string)
 	local remove = {}; for model, npc in records do if npc.teamId == id then table.insert(remove, model) end end
 	for _, model in remove do AI.Remove(model) end
-end
-local function rebuildGrid()
-	-- Reuse buckets but read live positions on every pass. Units knocked into
-	-- another lane must affect its next collision and aggro queries immediately.
-	for _, bucket in grid do
-		table.clear(bucket)
-		table.insert(spareBuckets, bucket)
-	end
-	table.clear(grid)
-	local size = Config.SpatialCellSize
-	for model, fighter in Fighters.GetAll() do
-		if fighter.humanoid.Health > 0 and model.Parent then
-			local p = fighter.root.Position
-			local key = Vector3.new(math.floor(p.X / size), 0, math.floor(p.Z / size))
-			local bucket = grid[key]
-			if not bucket then
-				bucket = table.remove(spareBuckets) or {}
-				grid[key] = bucket
-			end
-			table.insert(bucket, model)
-		end
-	end
 end
 local function projectRoute(route: {Vector3}, position: Vector3): (number, number, Vector3)
 	local bestDistance = math.huge
@@ -285,12 +262,12 @@ local function selectMobile(npc: Minion, now: number): Model?
 	end
 	local nearestNPC, nearestHero: Model? = nil,nil
 	local npcDistance, heroDistance = math.huge,math.huge
-	local minX,maxX=math.floor((origin.X-radius)/Config.SpatialCellSize), math.floor((origin.X+radius)/Config.SpatialCellSize)
-	local minZ,maxZ=math.floor((origin.Z-radius)/Config.SpatialCellSize), math.floor((origin.Z+radius)/Config.SpatialCellSize)
+	local minX,maxX=math.floor((origin.X-radius-4)/Config.SpatialCellSize), math.floor((origin.X+radius+4)/Config.SpatialCellSize)
+	local minZ,maxZ=math.floor((origin.Z-radius-4)/Config.SpatialCellSize), math.floor((origin.Z+radius+4)/Config.SpatialCellSize)
 	for x=minX,maxX do for z=minZ,maxZ do
 		local bucket=grid[Vector3.new(x, 0, z)]
 		if not bucket then continue end
-		for _,model in bucket do
+		for model in bucket do
 			-- Discard the local formation before expensive character, status
 			-- and protection checks. All surviving candidates still go through CanDamage.
 			local peer = records[model]
@@ -318,12 +295,15 @@ Damage.AttackAttempt.Event:Connect(function(attacker: Model, victim: Model)
 	local fighter=Fighters.Get(attacker)
 	if not fighter then return end
 	local now=workspace:GetServerTimeNow()
-	for _,npc in records do
-		if npc.deadAt or npc.returnTo or npc.teamId~=Teams.GetId(victim) or now<npc.aggroUntil+Config.AggroCooldown-Config.AggroDuration then continue end
+	local team=Teams.GetId(victim)
+	Grid.refresh(now)
+	Grid.near(fighter.root.Position,Config.HeroAggroRange,function(m)
+		local npc=records[m]
+		if not npc or npc.deadAt or npc.returnTo or npc.teamId~=team or now<npc.aggroUntil+Config.AggroCooldown-Config.AggroDuration then return end
 		if (npc.root.Position-fighter.root.Position).Magnitude<=Config.HeroAggroRange and mobileTarget(npc,attacker,fighter.root.Position) then
 			npc.aggroHero=attacker; npc.aggroUntil=now+Config.AggroDuration
 		end
-	end
+	end)
 end)
 
 local function laneTower(npc: Minion): Model?
@@ -371,11 +351,11 @@ local function collectNeighbors(npc: Minion): boolean
 	local origin = npc.root.Position
 	local radius, size = Config.AvoidanceRadius, Config.SpatialCellSize
 	local congestion = false
-	for x = math.floor((origin.X-radius)/size), math.floor((origin.X+radius)/size) do
-		for z = math.floor((origin.Z-radius)/size), math.floor((origin.Z+radius)/size) do
+	for x = math.floor((origin.X-radius-4)/size), math.floor((origin.X+radius+4)/size) do
+		for z = math.floor((origin.Z-radius-4)/size), math.floor((origin.Z+radius+4)/size) do
 			local bucket = grid[Vector3.new(x, 0, z)]
 			if not bucket then continue end
-			for _, model in bucket do
+			for model in bucket do
 				local peer = records[model]
 				if not peer or peer == npc or peer.deadAt then continue end
 				local delta = peer.root.Position - origin
@@ -545,17 +525,13 @@ local function laneGoal(npc: Minion, objective: Vector3?): Vector3?
 	return point+Vector3.new(-direction.Z,0,direction.X)*((npc.model:GetAttribute("LaneOffset") or 0) :: number)
 end
 function AI.Update(now: number, lane: string?)
-	-- Corpse cleanup also runs after the match has stopped.
-	local remove = {}
-	for model, npc in records do
-		if (not lane or npc.lane == lane) and npc.deadAt and now - npc.deadAt >= Config.CorpseLifetime then table.insert(remove, model) end
-	end
-	for _, model in remove do AI.Remove(model) end
-	if not running or active == 0 then return end
+	local group: {[Model]: Minion}? = if lane then lanes[lane] else records
+	if not group then return end
+	Grid.refresh(now)
 	sightFolder = nil
-	rebuildGrid()
-	for model, npc in records do
-		if lane and npc.lane ~= lane then continue end
+	for model, npc in group do
+		if npc.deadAt and now - npc.deadAt >= Config.CorpseLifetime then AI.Remove(model); continue end
+		if not running then continue end
 		if npc.deadAt or now - npc.spawnedAt < Config.SpawnGrace then continue end
 		if npc.humanoid.Health <= 0 then dead(npc); continue end
 		if npc.root.Position.Y < MapConfig.Origin.Y - 15 then AI.Remove(model); continue end

@@ -1,4 +1,5 @@
 --!strict
+local Metrics=require(script.Parent.SimulationMetrics)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
@@ -28,6 +29,8 @@ local Life = require(script.Parent.CombatLifeService)
 local Jungle = require(script.Parent.JungleService)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Visuals = require(Shared.Config.VFXConfig)
+local Grid=require(script.Parent.UnitGrid)
+local Stream=require(script.Parent.NpcStream)
 local MatchService = {}
 
 -- No reliable camera origin for spectators or during respawn. Let their client cull.
@@ -54,16 +57,16 @@ local function connectShots(remote: UnreliableRemoteEvent, match: Rules.State)
 				if eye and not Visuals.nearShot(eye, hit[1], hit[2], Visuals.MinionViewDistance + Visuals.ShotCameraMargin) then continue end
 				table.insert(batch, hit)
 				if #batch == Visuals.ShotBatchSize then
-					remote:FireClient(player, epoch, batch)
+					Metrics.calls+=1; remote:FireClient(player, epoch, batch)
 					batch = {}
 				end
 			end
-			if #batch > 0 then remote:FireClient(player, epoch, batch) end
+			if #batch > 0 then Metrics.calls+=1; remote:FireClient(player, epoch, batch) end
 		end
 	end
 	AI.Shot.Event:Connect(function(origin: Vector3, target: Vector3, kind: string, id: string, model: Model, epoch: number)
 		if epoch ~= match.roundId then return end
-		table.insert(pending, {origin, target, kind, id, model})
+		table.insert(pending, {origin, target, kind, id, model} :: {any})
 		if #pending == 1 then task.defer(flush, epoch) end
 	end)
 end
@@ -142,17 +145,18 @@ function MatchService.Start(arrivals: {Player}?)
 	local shots = Instance.new("UnreliableRemoteEvent"); shots.Name = "MinionShot"; shots.Parent = replicated
 	local towerEvents = Instance.new("RemoteEvent"); towerEvents.Name = "TowerEvent"; towerEvents.Parent = replicated
 	connectShots(shots, initial)
+	Stream.start(replicated)
 	local function sendTowerEvent(kind: string, model: Model, origin: Vector3, destination: Vector3, teamId: string, lane: string, roundId: number)
 		if roundId ~= initial.roundId then return end
 		if kind == "Destroyed" then
-			towerEvents:FireAllClients(kind, model, origin, destination, teamId, lane, roundId)
+			Metrics.calls+=1; towerEvents:FireAllClients(kind, model, origin, destination, teamId, lane, roundId)
 			MatchService.Publish()
 			return
 		end
 		for _, player in Players:GetPlayers() do
 			local eye = viewerPosition(player)
 			if not eye or Visuals.nearShot(eye, origin, destination, TowerConfig.Visual.ViewDistance + Visuals.ShotCameraMargin) then
-				towerEvents:FireClient(player, kind, model, origin, destination, teamId, lane, roundId)
+				Metrics.calls+=1; towerEvents:FireClient(player, kind, model, origin, destination, teamId, lane, roundId)
 			end
 		end
 	end
@@ -177,9 +181,10 @@ function MatchService.Start(arrivals: {Player}?)
 	local spacing = MinionConfig.UpdateInterval / phases
 	local cycleStart, phase = 0, phases + 1
 	local totalMs, peakMs = 0, 0
-	local measure = RunService:IsStudio() or MinionConfig.DebugPerformance
+	local nextMetrics=0
 	local clockStart, peakStep = os.clock(), 0
 	RunService.Heartbeat:Connect(function(dt)
+		Metrics.frame(dt)
 		peakStep = math.max(peakStep, dt)
 		local current = state; if not current then return end
 		local now = workspace:GetServerTimeNow()
@@ -205,31 +210,45 @@ function MatchService.Start(arrivals: {Player}?)
 		local waveDue = now >= current.nextWaveAt and current.phase == "InProgress" and Spawner.HasRoom()
 			and Rules.waveDue(current, now, MinionConfig.WaveInterval)
 		if waveDue then Spawner.Wave(current.wave, now) end
+		debug.profilebegin("NPC.Spawn")
 		Spawner.Step()
+		debug.profileend()
 		if waveDue then MatchService.Publish() end
 		if phase > phases and now >= cycleStart + MinionConfig.UpdateInterval then
 			cycleStart, phase, totalMs, peakMs = now, 1, 0, 0
 		end
 		if phase <= phases and now >= cycleStart + (phase - 1) * spacing then
 			local before = os.clock()
+			local steps = 0
 			repeat
+				steps += 1
 				local lane = Mode.Layout().lanes[phase]
 				if lane then
+					debug.profilebegin("NPC.Lane")
 					AI.Update(now, lane)
+					debug.profileend()
 				elseif current.phase == "InProgress" then
+					debug.profilebegin("NPC.Jungle")
 					Jungle.Update(now)
+					debug.profileend()
 				end
 				phase += 1
-			until phase > phases or now < cycleStart + (phase - 1) * spacing
-			if measure then
+			until steps >= 2 or phase > phases or now < cycleStart + (phase - 1) * spacing
+			do
 				local ms = (os.clock() - before) * 1000
+				Metrics.ai=math.max(Metrics.ai,ms)
 				totalMs += ms
 				peakMs = math.max(peakMs, ms)
-				if phase > phases then
+				if phase > phases and (RunService:IsStudio() or MinionConfig.DebugPerformance) then
 					script:SetAttribute("PeakAIFrameMs", peakMs)
 					workspace:SetAttribute("SurvivalAIUpdateMs", totalMs)
 				end
 			end
+		end
+		Stream.update(now)
+		if now>=nextMetrics then
+			nextMetrics=now+1
+			Metrics.publish(replicated,Grid.count())
 		end
 		if now >= nextSnapshot then
 			nextSnapshot = now + Config.SnapshotInterval
@@ -240,7 +259,7 @@ function MatchService.Start(arrivals: {Player}?)
 		end
 		Rewards.Update(now)
 		Fountains.Update(now, sendTowerEvent)
-		if now >= nextTower then nextTower = now + TowerConfig.UpdateInterval; Towers.Update(now) end
+		if now >= nextTower then nextTower = now + TowerConfig.UpdateInterval; debug.profilebegin("NPC.Towers"); Towers.Update(now); debug.profileend() end
 		if MinionConfig.DebugPerformance and now >= nextDiagnostics then
 			nextDiagnostics = now + MinionConfig.DiagnosticInterval
 			print(string.format("[Minions] active=%d cap=%d updateMs=%.2f", AI.GetCount(), MinionConfig.activeLimit(Pacing.elapsed(current.phase, current.startedAt, now)), workspace:GetAttribute("SurvivalAIUpdateMs") :: number))

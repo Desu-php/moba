@@ -1,4 +1,5 @@
 --!strict
+local Views = require(script.Parent.NpcViews)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -13,7 +14,7 @@ local Ids = require(Shared.Config.AnimationIds)
 local RigJoints = require(Shared.Combat.RigJoints)
 local Reaction = require(Shared.Combat.HitReaction)
 type Prediction = { serial: number, hitAt: number, id: number, key: string, at: number, duration: number }
-type Rig = { model: Model, humanoid: Humanoid, root: BasePart, joints: { RigJoints.Entry }, poses: { [Instance]: CFrame },
+type Rig = { visual: Model, model: Model, humanoid: Humanoid, root: BasePart, joints: { RigJoints.Entry }, poses: { [Instance]: CFrame },
 	tracks: { [string]: AnimationTrack }, animations: { Animation }, animate: LocalScript?, animateEnabled: boolean,
 	key: string, track: AnimationTrack?, owned: boolean }
 local ItachiMotion = require(script.Parent.ItachiMotion)
@@ -38,21 +39,24 @@ local function remove(model: Model)
 	rigs[model] = nil
 end
 local function bind(model: Model)
+	local visual=Views.get(model)
 	local existing=rigs[model]
+	if existing and existing.visual~=visual then remove(model); existing=nil end
+	if visual==model and model:GetAttribute("NpcSkin") then return end
 	if existing then
 		-- Complete R15 clones keep the same limbs for their whole lifetime.
 		if #existing.joints==15 and model:GetAttribute("NativeNarutoClone")==true then return end
-		existing.joints = RigJoints.Collect(model)
+		existing.joints = RigJoints.Collect(visual)
 		return
 	end
 	local humanoid = model:FindFirstChildOfClass("Humanoid"); local root = model:FindFirstChild("HumanoidRootPart")
-	if not humanoid or humanoid.Health <= 0 or humanoid.RigType ~= Enum.HumanoidRigType.R15 or not root or not root:IsA("BasePart") then return end
-	local joints = RigJoints.Collect(model)
+	if not humanoid or humanoid.Health <= 0 or (visual==model and humanoid.RigType ~= Enum.HumanoidRigType.R15) or not root or not root:IsA("BasePart") then return end
+	local joints = RigJoints.Collect(visual)
 	if #joints == 0 then return end -- Refresh as streamed limbs arrive; do not require 15 legacy motors.
 	local localOwner = model == Players.LocalPlayer.Character
 	local animate = model:FindFirstChild("Animate")
 	local scriptAnimate = if localOwner and animate and animate:IsA("LocalScript") then animate else nil
-	local rig: Rig = { model = model, humanoid = humanoid, root = root, joints = joints, poses = {}, tracks = {}, animations = {},
+	local rig: Rig = { visual=visual, model = model, humanoid = humanoid, root = root, joints = joints, poses = {}, tracks = {}, animations = {},
 		animate = scriptAnimate, animateEnabled = if scriptAnimate then scriptAnimate.Enabled else false,
 		key = "", track = nil, owned = localOwner }
 	if scriptAnimate and model:GetAttribute("HeroId") then
@@ -185,7 +189,7 @@ function Motion.Start()
 		-- Each rig still blends from its own last pose and reacts independently.
 		local locomotion: {[string]: {[string]: CFrame}} = {}
 		for model, rig in rigs do
-			if not model:IsDescendantOf(workspace) or rig.humanoid.Health <= 0 then remove(model); continue end
+			if rig.visual~=Views.get(model) or not model:IsDescendantOf(workspace) or rig.humanoid.Health <= 0 then remove(model); continue end
 			if rig.owned and model:GetAttribute("HeroId") then
 				local animate = model:FindFirstChild("Animate")
 				if animate and animate:IsA("LocalScript") then

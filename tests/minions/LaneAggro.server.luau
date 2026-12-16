@@ -61,7 +61,7 @@ local function run()
 	local front=creep.PrimaryPart.Position
 	local enemy=unit("EnemyFront","Red",front+Vector3.xAxis*4,"Melee","Mid",false)
 	untilTrue(function()return meleeAI.target==enemy and enemy.Humanoid.Health<3000 end,3,"frontline fight")
-	assert(creep.MinionAimTarget.Value==enemy.PrimaryPart,"aim reference missing on attack")
+	assert(meleeAI.aimTarget==enemy.PrimaryPart,"aim reference missing on attack")
 	assert(creep:GetAttribute("MinionAim")==nil,"position updates should stay local")
 	assert(math.abs(creep:GetAttribute("MinionAttackAt")+creep:GetAttribute("MinionAttackDelay")-meleeAI.nextAttack)<.001,"windup diverged")
 	local attacker=unit("EnemyHero","Red",front+Vector3.new(0,0,8),"Melee",nil,false)

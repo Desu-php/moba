@@ -110,7 +110,7 @@ function DamageService.IsMagical(kind: string?): boolean
  return kind ~= "Attack" and kind ~= "Physical" and kind ~= "Pure"
 end
 
-function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?, directTechnique: boolean?, damageCap: number?, critical: boolean?): number
+local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?, directTechnique: boolean?, damageCap: number?, critical: boolean?): number
 	if kind=="Attack" and not DamageService.CanUseBasicAttack(attacker) then return 0 end
 	local target = humanoid.Parent
 	if not target or not target:IsA("Model") then return 0 end
@@ -226,6 +226,12 @@ function DamageService.NotifyAttackAttempt(attacker: Model,target: Model)
   local humanoid=target:FindFirstChildOfClass("Humanoid")
   if bonus and humanoid then DamageService.Apply(attacker,humanoid,50,"Pure") end
  end
+end
+function DamageService.Apply(attacker: Model, humanoid: Humanoid, amount: number, kind:string?, directTechnique: boolean?, damageCap: number?, critical: boolean?): number
+	debug.profilebegin("Combat.Damage")
+	local dealt=apply(attacker,humanoid,amount,kind,directTechnique,damageCap,critical)
+	debug.profileend()
+	return dealt
 end
 function DamageService.ApplyAttack(attacker: Model,humanoid: Humanoid,amount: number,critical: boolean?): number
  if not DamageService.CanUseBasicAttack(attacker) then return 0 end

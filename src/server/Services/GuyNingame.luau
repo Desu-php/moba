@@ -4,7 +4,7 @@ local Collision=require(script.Parent.SummonCollision)
 local Targeting=require(script.Parent.SummonTargeting)
 local Targets=require(script.Parent.AbilityTargetService)
 local Damage=require(script.Parent.DamageService)
-local Run=game:GetService("RunService")
+local Clock=require(script.Parent.SummonClock)
 local Fighters=require(script.Parent.FighterStateService)
 local Spells=require(game.ReplicatedStorage.Shared.Abilities.GamakichiSpells)
 local Oil=require(script.Parent.OilStatusService)
@@ -83,7 +83,7 @@ function Turtle.spawn(owner,player,rank,current)
  local target
  local shellReady,oilCheck,healedAt=0,0,0
  while m.Parent and current() and hp.Health>0 and clock()<ends do
-  local dt=math.min(.1,Run.Heartbeat:Wait())
+  local dt=math.min(.1,Clock.wait(.05))
   if not m.Parent or not current() or hp.Health<=0 then break end
   local now=clock()
   local fighter=Fighters.Get(m)

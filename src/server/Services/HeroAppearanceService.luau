@@ -89,6 +89,7 @@ local function dress(model: Model)
  -- This grace window also covers replication of the new folder and its children.
  if previous then game:GetService("Debris"):AddItem(previous,3) end
 end
+Appearance.Dress = dress
 function Appearance.Apply(model: Model)
  dress(model)
  if bound[model] then return end

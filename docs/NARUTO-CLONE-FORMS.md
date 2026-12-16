@@ -8,6 +8,8 @@ A ready Rasenshuriken no longer adds a Q throw entry. LMB throws only with an ac
 
 ## Clone behavior
 
+The server captures the form in NpcBody. Clients reuse a local R15 view for that skin. See [NPC lifetime and profiling](PERFORMANCE.md).
+
 `Clones_Handler` (`war3map.j:123022`) samples the owner on each illusion spawn: B00T gives a small Rasengan, B00L gives a large Rasengan. Actual ordinary/Sage/KCM/paired shuriken buffs are B00L, so their copies hold a **large melee Rasengan**, not another throwable shuriken. Stable KCM and Sage book states have no buff; KCM's initial one-second B00L window is preserved. Each clone can spend its own orb once, independently of later owner charge changes.
 
 `Rasen_attack_klon` (`war3map.j:45479`) damages an enemy nonstructure for `4 × owner level + .3 × owner STR`, consumes the orb, and pushes 600 Warcraft units over .5 seconds. The port uses confirmed contact instead of an attack-intent exploit, credits the owner for spell damage, and pushes away from the clone. Large art does not invent extra damage or Sage AoE. The alternate formula behind YReal[88] has no demonstrated writer in this map, so no mode is assigned that bonus.

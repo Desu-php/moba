@@ -13,6 +13,7 @@
         "MinionDriver": { "$path": "minions/Driver.client.luau" },
         "GuyUraClip": { "$path": "../src/client/Controllers/GuyUraClip.luau" },
         "GuyMotion": { "$path": "../src/client/Controllers/GuyMotion.luau" },
+        "NpcMotion": { "$path": "../src/client/Controllers/NpcMotion.luau" },
         "MinionAppearance": { "$path": "../src/client/Controllers/MinionAppearance.luau" },
         "MinionMotionController": { "$path": "../src/client/Controllers/MinionMotionController.luau" }
       }

@@ -4,7 +4,7 @@ local KunaiSlow=require(script.Parent.KunaiSlow)
 local Targeting = require(script.Parent.SummonTargeting)
 local Targets = require(script.Parent.AbilityTargetService)
 local Shared=game.ReplicatedStorage.Shared
-local Run=game:GetService("RunService")
+local Clock=require(script.Parent.SummonClock)
 local Policy=require(Shared.Abilities.CloneAutonomyPolicy)
 local Definitions=require(Shared.Abilities.NagatoDefinitions)
 local SummoningCast=require(script.Parent.SummoningCast)
@@ -298,7 +298,7 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 			end)
 		end
 		while live(c,pet) and clock()<expires do
-			local dt=math.min(Run.Heartbeat:Wait(),.1)
+			local dt=math.min(Clock.wait(.05),.1)
 			local now=clock()
 			if not live(c,pet) or now>=expires then break end
 			if model:HasTag("CombatStunned") then

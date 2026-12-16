@@ -1,4 +1,5 @@
 --!strict
+local Metrics=require(script.Parent.SimulationMetrics)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ContentProvider = game:GetService("ContentProvider")
@@ -106,11 +107,11 @@ function HeroService.Start()
 		if select("#", ...) ~= 0 then return end
 		local now = os.clock()
 		if now - (selections[player] or -10) < .5 then
-			selection:FireClient(player, false, "Подождите перед повторным выбором"); return
+			Metrics.calls+=1; selection:FireClient(player, false, "Подождите перед повторным выбором"); return
 		end
 		selections[player] = now
 		local ok, message = HeroService.TrySelect(player, id)
-		selection:FireClient(player, ok, message)
+		Metrics.calls+=1; selection:FireClient(player, ok, message)
 	end)
 	Players.PlayerAdded:Connect(bind)
 	Players.PlayerRemoving:Connect(function(player)

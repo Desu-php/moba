@@ -32,7 +32,7 @@ local validColor, invalidColor = Color3.fromRGB(94,225,205), Color3.fromRGB(255,
 local rangedRadius, hyMaximumRadius = 636, 636 + 4*58
 local actors: {[Model]: boolean} = {}
 local function actorAdded(item: Instance)
-	if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then actors[item.Parent] = true end
+	if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") and item.Parent:GetAttribute("EntityKind")~="Cosmetic" then actors[item.Parent] = true end
 end
 for _, item in workspace:GetDescendants() do actorAdded(item) end
 workspace.DescendantAdded:Connect(actorAdded)

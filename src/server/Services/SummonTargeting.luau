@@ -4,48 +4,11 @@ local Targets = require(script.Parent.AbilityTargetService)
 local Structures = require(script.Parent.StructureService)
 local Policy = require(game.ReplicatedStorage.Shared.Abilities.CloneAutonomyPolicy)
 
--- One spatial snapshot for every pack. A search never iterates scenery or rig limbs.
-local cellSize = 32
-local humanoids: {[Humanoid]: number} = {}
-local cells: {[Vector3]: {Humanoid}} = {}
-local serial, refreshAt = 0, 0
-local started = false
-local function track(item: Instance)
-	if item:IsA("Humanoid") and not humanoids[item] then
-		serial += 1
-		humanoids[item] = serial
-	end
-end
-local function cell(point: Vector3): Vector3
-	return Vector3.new(math.floor(point.X / cellSize), 0, math.floor(point.Z / cellSize))
-end
-local function refresh(now: number)
-	if not started then
-		started = true
-		workspace.DescendantAdded:Connect(track)
-		workspace.DescendantRemoving:Connect(function(item)
-			if item:IsA("Humanoid") then humanoids[item] = nil end
-		end)
-		for _, item in workspace:GetDescendants() do track(item) end
-	end
-	if now < refreshAt then return end
-	refreshAt = now + .15
-	table.clear(cells)
-	for hp in humanoids do
-		local root = hp.RootPart or (hp.Parent and hp.Parent:FindFirstChild("HumanoidRootPart"))
-		if hp.Health > 0 and root and root:IsA("BasePart") then
-			local key = cell(root.Position)
-			local bucket = cells[key]
-			if not bucket then bucket = {}; cells[key] = bucket end
-			table.insert(bucket, hp)
-		end
-	end
-end
-
+local Grid = require(script.Parent.UnitGrid)
 local Targeting = {}
 export type Profile = { read acquire: number, read pursue: number, read siege: number?, read leash: number? }
 function Targeting.choose(actor: Model, point: Vector3, current: Model?, profile: Profile, ownerPoint: Vector3?, counts: {[Model]: number}?): Model?
-	refresh(workspace:GetServerTimeNow())
+	Grid.refresh(workspace:GetServerTimeNow())
 	local best: Model? = nil
 	local bestScore, bestOrder = math.huge, math.huge
 	local occluded: Model? = nil
@@ -70,20 +33,9 @@ function Targeting.choose(actor: Model, point: Vector3, current: Model?, profile
 		local root = current:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") then consider(current, root, 0) end
 	end
-	local span = Vector3.new(profile.acquire, 0, profile.acquire)
-	local low, high = cell(point - span), cell(point + span)
-	for x = low.X, high.X do
-		for z = low.Z, high.Z do
-			local bucket = cells[Vector3.new(x, 0, z)]
-			if not bucket then continue end
-			for _, hp in bucket do
-				local model = hp.Parent
-				if not model or not model:IsA("Model") or model == current or hp.Health <= 0 then continue end
-				local root = model:FindFirstChild("HumanoidRootPart")
-				if root and root:IsA("BasePart") then consider(model, root, humanoids[hp] or math.huge) end
-			end
-		end
-	end
+	Grid.near(point,profile.acquire,function(m,root,order)
+		if m~=current then consider(m,root,order) end
+	end)
 	if best or occluded or not profile.siege then return best or occluded end
 	for model, tower in Structures.GetAll() do
 		if tower.kind ~= "Tower" or not Structures.Alive(tower) then continue end

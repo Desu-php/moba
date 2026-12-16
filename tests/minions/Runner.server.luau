@@ -46,14 +46,24 @@ for wave = 1, 3 do
 	check(#folder:GetChildren() == 0, "wave destroyed")
 	task.wait(.25)
 end
+local stream=require(Services.NpcStream)
+local state=Instance.new("Folder")
+state.Name="SurvivalState"
+stream.start(state)
+state.Parent=game.ReplicatedStorage
+game:GetService("RunService").Heartbeat:Connect(function() stream.update(workspace:GetServerTimeNow()) end)
+local targets: {[Model]:Part}={}
 local samples: { Model } = {}
 for index = 1, 4 do
 	local model = make(if index <= 2 then "Blue" else "Red", if index % 2 == 0 then "Ranged" else "Melee", Vector3.new((index - 2.5) * 7, 3, 0))
 	table.insert(samples, model)
 	local target = Instance.new("Part")
 	target.Anchored = true; target.Transparency = 1; target.CanCollide = false; target.Parent = workspace
-	local ref = Instance.new("ObjectValue")
-	ref.Name = "MinionAimTarget"; ref.Value = target; ref.Parent = model
+	local dummy=Instance.new("Model",workspace)
+	target.Parent=dummy
+	targets[model]=target
+	stream.track(model,model.PrimaryPart :: BasePart,model:FindFirstChildOfClass("Humanoid") :: Humanoid)
+	stream.aim(model,target)
 end
 print(string.format("[MinionVisualTests] PASS %d invariant checks; 3 x %d cleanup; four visual samples remain", checks, Config.MaxActiveNPCs))
 -- Actual displacement drives run; timestamp is the same presentation contract used by AI.
@@ -69,8 +79,7 @@ while true do
 		local root = model.PrimaryPart :: BasePart; root.Anchored = true
 		local now = workspace:GetServerTimeNow()
 		model:SetAttribute("AIState", "Attacking")
-		local ref = model:FindFirstChild("MinionAimTarget") :: ObjectValue
-		local target = ref.Value :: BasePart
+		local target = targets[model]
 		target.Position = root.Position + Vector3.new(6, 1, -12)
 		model:SetAttribute("MinionAttackDelay", .65)
 		model:SetAttribute("MinionAttackAt", now + .65)

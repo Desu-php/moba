@@ -1,4 +1,5 @@
 --!strict
+local Metrics=require(script.Parent.SimulationMetrics)
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -60,7 +61,7 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
   local attacker = if killer.userId then recipients[killer.userId] else nil
   local victim = if event.victimUserId then recipients[event.victimUserId] else nil
   local attackerName = if attacker then attacker.DisplayName else killer.sourceName or killer.teamId
-  heroKill:FireAllClients(attackerName, killer.teamId, if victim then victim.DisplayName else event.model.Name, event.teamId, event.roundId)
+  Metrics.calls+=1; heroKill:FireAllClients(attackerName, killer.teamId, if victim then victim.DisplayName else event.model.Name, event.teamId, event.roundId)
  end
  for id, grant in plan do
   local player = recipients[id]
@@ -68,7 +69,7 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
   if grant.Gold > 0 then
    local credited = Economy.AddGold(player, grant.Gold, if grant.Assists > 0 then "Assist" elseif event.kind=="Minion" and grant.MinionKills==0 then "LaneShare" else "Kill")
    if grant.MinionKills > 0 and credited > 0 then
-    lastHitGold:FireClient(player, event.position, credited, event.roundId)
+    Metrics.calls+=1; lastHitGold:FireClient(player, event.position, credited, event.roundId)
    end
   end
   if grant.Kills > 0 then

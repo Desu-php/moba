@@ -1,4 +1,5 @@
 --!strict
+local Metrics=require(script.Parent.SimulationMetrics)
 -- Studio-only command boundary. No arbitrary code, player targets, or live-server access.
 local RunService=game:GetService("RunService")
 local Players=game:GetService("Players")
@@ -89,7 +90,7 @@ function Service.Start()
  remote.OnServerEvent:Connect(function(player,raw,...)
   if not RunService:IsStudio() or select("#",...)~=0 then return end
   local now=os.clock();if now<(requests[player] or 0) then return end;requests[player]=now+.15
-  local ok,message=Service.Execute(player,raw);remote:FireClient(player,ok,message)
+  local ok,message=Service.Execute(player,raw);Metrics.calls+=1; remote:FireClient(player,ok,message)
  end)
  RunService.Heartbeat:Connect(function()
   for player,enabled in noCooldown do if enabled and player.Parent==Players then cooldowns(player) end end
