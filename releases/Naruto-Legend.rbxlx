@@ -17029,39 +17029,46 @@ function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
 	remember(group, lifetime, tweens)
 end
 
--- Snapshot the hit, so a last hit survives despawn and cannot track a fleeing unit.
+-- Anchor to the impact, not the moving target. Keep the number above the HP bar
+-- at any camera zoom and separate consecutive hits on the same unit.
+local lastCritical: {[Model]: {at: number, side: number}} = setmetatable({}, {__mode="k"}) :: any
 local function criticalNumber(target: Model, position: Vector3, amount: number)
 	local viewer = Players.LocalPlayer.Character
 	if Visibility.hidden(viewer,target) or target:GetAttribute("ZabuzaHidden")
 		or (viewer and viewer:GetAttribute("ObitoRealm")~=target:GetAttribute("ObitoRealm")) then return end
-	local head = target:FindFirstChild("Head")
-	local top = if head and head:IsA("BasePart") then head.Position + Vector3.yAxis*head.Size.Y*.5 else position+Vector3.yAxis*2.5
+	local root = target:FindFirstChild("HumanoidRootPart")
+	local plate = root and root:FindFirstChild("EnemyVitals")
+	local top = if root and root:IsA("BasePart") and plate and plate:IsA("BillboardGui")
+		then root.Position + plate.StudsOffsetWorldSpace else position + Vector3.yAxis*4
+	local now = os.clock()
+	local previous = lastCritical[target]
+	local side = if previous and now-previous.at < .88 then -previous.side else 1
+	lastCritical[target] = {at=now, side=side}
 	local anchor = part("CriticalDamage",top,Vector3.one,Color3.new(1,1,1))
 	anchor.Transparency = 1
 	anchor.Parent = folder
 	local board = anchor:FindFirstChildOfClass("BillboardGui") or Instance.new("BillboardGui")
-	board.Size = UDim2.fromOffset(154,58)
-	board.StudsOffsetWorldSpace = Vector3.yAxis*2.3
-	board.StudsOffset = Vector3.new(1.35,0,0)
+	board.Size = UDim2.fromOffset(208,64)
+	board.SizeOffset = Vector2.new(if side < 0 then -.34 else .14, .62)
 	board.AlwaysOnTop = true
 	board.Parent = anchor
 	local label = board:FindFirstChildOfClass("TextLabel") or Instance.new("TextLabel")
-	label.TextTransparency=0
 	label.Size = UDim2.fromScale(1,1)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBlack
-	label.Text = tostring(math.max(1,math.round(amount))).."!"
-	label.TextSize = 46
-	label.Rotation = -8
-	label.TextColor3 = Color3.fromRGB(255,217,155)
-	label.TextStrokeColor3 = Color3.fromRGB(68,6,11)
+	label.Text = tostring(math.max(1,math.round(amount))).."ϟ"
+	label.TextSize = 44
+	label.Rotation = -6
+	label.TextColor3 = Color3.fromRGB(255,66,54)
+	label.TextTransparency = 0
+	label.TextStrokeColor3 = Color3.fromRGB(56,3,8)
 	label.TextStrokeTransparency = 0
 	label.Parent = board
-	local pop = TweenService:Create(label,TweenInfo.new(.17,Enum.EasingStyle.Quad),{
-		TextSize=32, Rotation=-3, TextColor3=Color3.fromRGB(255,58,47),
+	local pop = TweenService:Create(label,TweenInfo.new(.16,Enum.EasingStyle.Quad),{
+		TextSize=32, Rotation=-2, TextColor3=Color3.fromRGB(255,38,32),
 	})
 	local rise = TweenService:Create(board,TweenInfo.new(.88,Enum.EasingStyle.Quad),{
-		StudsOffsetWorldSpace=Vector3.yAxis*5.4, StudsOffset=Vector3.new(2.25,0,0),
+		SizeOffset=Vector2.new(if side < 0 then -.44 else .25, 1.35),
 	})
 	local fade = TweenService:Create(label,TweenInfo.new(.28,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,.60),
 		{TextTransparency=1,TextStrokeTransparency=1})
@@ -17074,13 +17081,16 @@ end
 -- Only the server's Damage.Applied path sends these messages. Predicted swings
 -- never create numbers, hit markers, impact sound or camera feedback.
 function VFXController.DamageFeedback(message: any)
-	if typeof(message.amount) ~= "number" or message.amount <= 0 or typeof(message.position) ~= "Vector3" then return end
+	if typeof(message.position) ~= "Vector3" then return end
 	local target = message.target
 	if typeof(target) ~= "Instance" or not target:IsA("Model") then return end
 	local camera = workspace.CurrentCamera
 	if camera and (camera.CFrame.Position-message.position).Magnitude > 240 then return end
+	if typeof(message.criticalAmount) == "number" and message.criticalAmount > 0 then
+		criticalNumber(target,message.position,message.criticalAmount)
+	end
+	if typeof(message.amount) ~= "number" or message.amount <= 0 then return end
 	VFXController.Hit(target,message.position,false)
-	if message.critical then criticalNumber(target,message.position,message.amount) end
 	if os.clock()-lastHitSound >= .09 then
 		lastHitSound=os.clock(); VFXController.Shake(false)
 		Players.LocalPlayer:SetAttribute("CombatHitUntil",workspace:GetServerTimeNow()+.13)
@@ -51576,16 +51586,27 @@ function Ability.Start()
  Nagato.Start();Nagato.Visual.Event:Connect(sendAll)
  Sasuke.Start();Sasuke.Visual.Event:Connect(sendAll)
 	local event=Instance.new("RemoteEvent"); event.Name="HeroAbility"; event.Parent=Storage; remote=event
-	-- Confirmed damage only, private to its owning player. Summons report to their
-	-- owner as well; one message per damage application avoids 5v5 broadcast spam.
-	Damage.Applied.Event:Connect(function(source: Model, target: Model, amount: number, round: number?, _kind: string?, critical: boolean?)
+	-- Only the attacker gets hit confirmation, sound and camera feedback.
+	Damage.Applied.Event:Connect(function(source: Model, target: Model, amount: number, round: number?, _kind: string?, _critical: boolean?, criticalAmount: number?)
 		local owner = Players:GetPlayerFromCharacter(source)
 		local ownerId = source:GetAttribute("SummonOwner")
 		if not owner and typeof(ownerId) == "number" then owner = Players:GetPlayerByUserId(ownerId) end
 		local match = Teams.GetState()
 		if not owner or owner.Parent ~= Players or not target.Parent or not match or match.phase ~= "InProgress" or round ~= match.roundId then return end
+		local position = target:GetPivot().Position
 		Metrics.calls+=1; event:FireClient(owner, { kind="DamageFeedback", source=source, target=target,
-			position=target:GetPivot().Position, amount=amount, roundId=round, critical=critical or nil })
+			position=position, amount=amount, roundId=round, criticalAmount=criticalAmount })
+		if not criticalAmount or target:GetAttribute("ZabuzaHidden") then return end
+		-- Nearby viewers get just the number, without revealing the attacker's position.
+		for _, player in Players:GetPlayers() do
+			local viewer = player.Character
+			if player == owner or not viewer or not Teams.IsParticipant(player) then continue end
+			if viewer:GetAttribute("ObitoRealm") ~= target:GetAttribute("ObitoRealm")
+				or Visibility.hidden(viewer,target) or (viewer:GetPivot().Position-position).Magnitude > 125 then continue end
+			Metrics.calls+=1
+			event:FireClient(player, { kind="DamageFeedback", target=target, position=position,
+				roundId=round, criticalAmount=criticalAmount })
+		end
 	end)
 	event.OnServerEvent:Connect(function(player,...: any) Ability.HandleRequest(player,...) end)
 	Players.PlayerRemoving:Connect(function(player) sessions[player]=nil end)
@@ -53682,6 +53703,8 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
   humanoid:TakeDamage(1)
   return 1
  end
+ -- Snapshot before incoming modifiers, armor and overkill clipping.
+ local criticalAmount = if critical then amount else nil
  local guard=aodaGuards[target]
  if guard then
   if workspace:GetServerTimeNow()>=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
@@ -53732,7 +53755,7 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
    if hp and hp.Health>0 then DamageService.Apply(target,hp,dealt*.3,"Reflected") end
   end
 		local match = Teams.GetState()
-		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil, kind, critical == true)
+		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil, kind, critical == true, criticalAmount)
 	end
 	return dealt
 end

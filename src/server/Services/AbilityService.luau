@@ -188,16 +188,27 @@ function Ability.Start()
  Nagato.Start();Nagato.Visual.Event:Connect(sendAll)
  Sasuke.Start();Sasuke.Visual.Event:Connect(sendAll)
 	local event=Instance.new("RemoteEvent"); event.Name="HeroAbility"; event.Parent=Storage; remote=event
-	-- Confirmed damage only, private to its owning player. Summons report to their
-	-- owner as well; one message per damage application avoids 5v5 broadcast spam.
-	Damage.Applied.Event:Connect(function(source: Model, target: Model, amount: number, round: number?, _kind: string?, critical: boolean?)
+	-- Only the attacker gets hit confirmation, sound and camera feedback.
+	Damage.Applied.Event:Connect(function(source: Model, target: Model, amount: number, round: number?, _kind: string?, _critical: boolean?, criticalAmount: number?)
 		local owner = Players:GetPlayerFromCharacter(source)
 		local ownerId = source:GetAttribute("SummonOwner")
 		if not owner and typeof(ownerId) == "number" then owner = Players:GetPlayerByUserId(ownerId) end
 		local match = Teams.GetState()
 		if not owner or owner.Parent ~= Players or not target.Parent or not match or match.phase ~= "InProgress" or round ~= match.roundId then return end
+		local position = target:GetPivot().Position
 		Metrics.calls+=1; event:FireClient(owner, { kind="DamageFeedback", source=source, target=target,
-			position=target:GetPivot().Position, amount=amount, roundId=round, critical=critical or nil })
+			position=position, amount=amount, roundId=round, criticalAmount=criticalAmount })
+		if not criticalAmount or target:GetAttribute("ZabuzaHidden") then return end
+		-- Nearby viewers get just the number, without revealing the attacker's position.
+		for _, player in Players:GetPlayers() do
+			local viewer = player.Character
+			if player == owner or not viewer or not Teams.IsParticipant(player) then continue end
+			if viewer:GetAttribute("ObitoRealm") ~= target:GetAttribute("ObitoRealm")
+				or Visibility.hidden(viewer,target) or (viewer:GetPivot().Position-position).Magnitude > 125 then continue end
+			Metrics.calls+=1
+			event:FireClient(player, { kind="DamageFeedback", target=target, position=position,
+				roundId=round, criticalAmount=criticalAmount })
+		end
 	end)
 	event.OnServerEvent:Connect(function(player,...: any) Ability.HandleRequest(player,...) end)
 	Players.PlayerRemoving:Connect(function(player) sessions[player]=nil end)

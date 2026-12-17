@@ -153,39 +153,46 @@ function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
 	remember(group, lifetime, tweens)
 end
 
--- Snapshot the hit, so a last hit survives despawn and cannot track a fleeing unit.
+-- Anchor to the impact, not the moving target. Keep the number above the HP bar
+-- at any camera zoom and separate consecutive hits on the same unit.
+local lastCritical: {[Model]: {at: number, side: number}} = setmetatable({}, {__mode="k"}) :: any
 local function criticalNumber(target: Model, position: Vector3, amount: number)
 	local viewer = Players.LocalPlayer.Character
 	if Visibility.hidden(viewer,target) or target:GetAttribute("ZabuzaHidden")
 		or (viewer and viewer:GetAttribute("ObitoRealm")~=target:GetAttribute("ObitoRealm")) then return end
-	local head = target:FindFirstChild("Head")
-	local top = if head and head:IsA("BasePart") then head.Position + Vector3.yAxis*head.Size.Y*.5 else position+Vector3.yAxis*2.5
+	local root = target:FindFirstChild("HumanoidRootPart")
+	local plate = root and root:FindFirstChild("EnemyVitals")
+	local top = if root and root:IsA("BasePart") and plate and plate:IsA("BillboardGui")
+		then root.Position + plate.StudsOffsetWorldSpace else position + Vector3.yAxis*4
+	local now = os.clock()
+	local previous = lastCritical[target]
+	local side = if previous and now-previous.at < .88 then -previous.side else 1
+	lastCritical[target] = {at=now, side=side}
 	local anchor = part("CriticalDamage",top,Vector3.one,Color3.new(1,1,1))
 	anchor.Transparency = 1
 	anchor.Parent = folder
 	local board = anchor:FindFirstChildOfClass("BillboardGui") or Instance.new("BillboardGui")
-	board.Size = UDim2.fromOffset(154,58)
-	board.StudsOffsetWorldSpace = Vector3.yAxis*2.3
-	board.StudsOffset = Vector3.new(1.35,0,0)
+	board.Size = UDim2.fromOffset(208,64)
+	board.SizeOffset = Vector2.new(if side < 0 then -.34 else .14, .62)
 	board.AlwaysOnTop = true
 	board.Parent = anchor
 	local label = board:FindFirstChildOfClass("TextLabel") or Instance.new("TextLabel")
-	label.TextTransparency=0
 	label.Size = UDim2.fromScale(1,1)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBlack
-	label.Text = tostring(math.max(1,math.round(amount))).."!"
-	label.TextSize = 46
-	label.Rotation = -8
-	label.TextColor3 = Color3.fromRGB(255,217,155)
-	label.TextStrokeColor3 = Color3.fromRGB(68,6,11)
+	label.Text = tostring(math.max(1,math.round(amount))).."ϟ"
+	label.TextSize = 44
+	label.Rotation = -6
+	label.TextColor3 = Color3.fromRGB(255,66,54)
+	label.TextTransparency = 0
+	label.TextStrokeColor3 = Color3.fromRGB(56,3,8)
 	label.TextStrokeTransparency = 0
 	label.Parent = board
-	local pop = TweenService:Create(label,TweenInfo.new(.17,Enum.EasingStyle.Quad),{
-		TextSize=32, Rotation=-3, TextColor3=Color3.fromRGB(255,58,47),
+	local pop = TweenService:Create(label,TweenInfo.new(.16,Enum.EasingStyle.Quad),{
+		TextSize=32, Rotation=-2, TextColor3=Color3.fromRGB(255,38,32),
 	})
 	local rise = TweenService:Create(board,TweenInfo.new(.88,Enum.EasingStyle.Quad),{
-		StudsOffsetWorldSpace=Vector3.yAxis*5.4, StudsOffset=Vector3.new(2.25,0,0),
+		SizeOffset=Vector2.new(if side < 0 then -.44 else .25, 1.35),
 	})
 	local fade = TweenService:Create(label,TweenInfo.new(.28,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,.60),
 		{TextTransparency=1,TextStrokeTransparency=1})
@@ -198,13 +205,16 @@ end
 -- Only the server's Damage.Applied path sends these messages. Predicted swings
 -- never create numbers, hit markers, impact sound or camera feedback.
 function VFXController.DamageFeedback(message: any)
-	if typeof(message.amount) ~= "number" or message.amount <= 0 or typeof(message.position) ~= "Vector3" then return end
+	if typeof(message.position) ~= "Vector3" then return end
 	local target = message.target
 	if typeof(target) ~= "Instance" or not target:IsA("Model") then return end
 	local camera = workspace.CurrentCamera
 	if camera and (camera.CFrame.Position-message.position).Magnitude > 240 then return end
+	if typeof(message.criticalAmount) == "number" and message.criticalAmount > 0 then
+		criticalNumber(target,message.position,message.criticalAmount)
+	end
+	if typeof(message.amount) ~= "number" or message.amount <= 0 then return end
 	VFXController.Hit(target,message.position,false)
-	if message.critical then criticalNumber(target,message.position,message.amount) end
 	if os.clock()-lastHitSound >= .09 then
 		lastHitSound=os.clock(); VFXController.Shake(false)
 		Players.LocalPlayer:SetAttribute("CombatHitUntil",workspace:GetServerTimeNow()+.13)

@@ -161,6 +161,8 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
   humanoid:TakeDamage(1)
   return 1
  end
+ -- Snapshot before incoming modifiers, armor and overkill clipping.
+ local criticalAmount = if critical then amount else nil
  local guard=aodaGuards[target]
  if guard then
   if workspace:GetServerTimeNow()>=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
@@ -211,7 +213,7 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
    if hp and hp.Health>0 then DamageService.Apply(target,hp,dealt*.3,"Reflected") end
   end
 		local match = Teams.GetState()
-		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil, kind, critical == true)
+		DamageService.Applied:Fire(attacker, target, dealt, if match then match.roundId else nil, kind, critical == true, criticalAmount)
 	end
 	return dealt
 end
