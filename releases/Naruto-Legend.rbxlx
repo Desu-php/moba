@@ -5161,7 +5161,12 @@ return Controller
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 -- Current Naruto menu descriptions.
+local comboKeys="1 → Q → 2"
+local comboSteps="Подготовьте Расенган и нажмите 2. Не тратьте заряд, пока не появятся все клоны."
+local combo="\n\n"..comboKeys.."  ·  Клоны с Расенганом\n"..comboSteps.." Клоны копируют заряд только при появлении."
 return {
+ CloneComboKeys=comboKeys,
+ CloneComboSteps=comboSteps,
  MiniRasenshuriken="KCM I/II — T → враг → ЛКМ. Автоподготовка Расенгана при пустой руке стоит ещё 100 маны. Малый сюрикен летит вперёд и взрывается при столкновении, замедляя врагов. 120 маны, КД 60 с. Заряд в руке сохраняется.",
  RasenshurikenEnlarge="Готовый обычный Расенсюрикен → F: увеличить за 200 маны. В режиме мудреца — Чо Одама. Усиление применяется один раз; ЛКМ использует заряд по правилам текущей формы.",
  PlanetaryRasenganAim="Прицел открывается автоматически. ЛКМ по врагу для удара. ПКМ отменяет прицел, F возвращает его. Оглушение, отталкивание и урон 350 + 4 × сила. Расходует заряд, дополнительная мана не нужна. КД 10 с.",
@@ -5174,7 +5179,7 @@ return {
  RikudoHY="Техника Шести Путей отключена в этом наборе.",
  RikudoHZ="Техника Шести Путей отключена в этом наборе.",
  MeditationToggle="Медитация выбирается отдельно: 4 → E. Возврат чакры: 4 → R.",
- Rasengan="1 → Q — подготовить Расенган. ЛКМ — удар вблизи. E готовит Одаму, R — Расенсюрикен; базовая подготовка выполняется автоматически. Усиление использует уже оплаченный заряд.",
+ Rasengan="1 → Q — подготовить Расенган. ЛКМ — удар вблизи. E готовит Одаму, R — Расенсюрикен. Если заряд уже есть, повторно платить за него не нужно."..combo,
  Odama="1 → E — подготовить Одама Расенган: 300 чакры с нуля или ещё 200 при наличии Расенгана. ЛКМ — удар. В KCM усиливает заряд для F, G или T. Для Z и X подходит только обычный Расенган.",
  Rasenshuriken="1 → R — автоматическая подготовка. С нуля: 300 чакры, в мудреце — 500. В мудреце и KCM ЛКМ по врагу бросает готовый заряд. В обычной форме ЛКМ — ближний удар с уроном владельцу.",
  RasenshurikenThrow="ЛКМ по врагу — бросить готовый Расенсюрикен в режиме мудреца или KCM. В KCM при промахе возвращается по той же линии. Бросок не ранит владельца. КД 30 с.",
@@ -5186,7 +5191,7 @@ return {
  RasenRangan="KCM I/II: 1 → G → враг → ЛКМ. Расенган готовится автоматически. Чо Мини Биджудама через клона: подготовка 1 с, преследование выбранного врага, урон 350 + 4 × сила и отбрасывание. КД 100 с.",
  RasenKyugan="KCM I/II: 1 → Z. Обычный Расенган готовится автоматически. Притягивает врагов, наносит 300 + 2 × сила и отталкивает. Общая перезарядка с Расен-Ранганом — 30 с.",
  RasenRampage="KCM I/II: 1 → X. Обычный Расенган готовится автоматически. Волна Расенганов отталкивает окружающих врагов; урон 300 + 2 × сила. Общая перезарядка с Кьюганом — 30 с.",
- ShadowClones="2 — призвать теневых клонов за 200 маны. Они сами преследуют и атакуют врагов. На IV ранге при запасе от 30% после оплаты выходят 30 клонов за дополнительные 30% максимальной маны. В полной форме Курамы выходят четыре клона.",
+ ShadowClones="2 — призвать теневых клонов за 200 маны. Они сами преследуют и атакуют врагов."..combo.." Каждый применяет Расенган один раз.\n\nНа IV ранге при запасе от 30% после оплаты выходят 30 клонов за дополнительные 30% максимальной маны. В полной форме Курамы выходят четыре клона.",
  CloneCommand="Прикажите боевым клонам и Гамакичи атаковать одного врага. Наведитесь на противника и подтвердите приказ левой кнопкой мыши.",
  Follow="Боевые клоны и Гамакичи возвращаются к Наруто и следуют за ним. Используйте приказ, чтобы собрать призывы после боя.",
  Hold="Боевые клоны и Гамакичи остаются на месте. Чтобы снова вести их за собой, отдайте приказ «Ко мне».",
@@ -5233,6 +5238,7 @@ local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Lightning=require(script.Parent.SasukeLightningController)
 local NarutoMenu=require(script.Parent.NarutoMenuController)
 local NarutoGroups=require(game.ReplicatedStorage.Shared.Abilities.NarutoMenu)
+local Progression=require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityProgression)
 local FireMenu=require(game.ReplicatedStorage.Shared.Abilities.SasukeFireMenu)
 local Eyes=require(game.ReplicatedStorage.Shared.Abilities.SasukeEyesMenu)
 local Pointer=require(script.Parent.AbilityPointerInput)
@@ -5361,8 +5367,14 @@ function Module.Start(panel:Frame)
    end
    status.Visible=remaining<=0
    status.Text=if menu then (if player:GetAttribute("AbilityFamily")==family then "ОТКРЫТО" else "ОТКРЫТЬ") elseif active then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then "Закрыто" else "Готово"
-   if hero()=="OrangeNinja" and not menu and tooltip.hovered(b) then
-    tooltip.show(b,tostring(i),"Наруто Узумаки",slot.name,Descriptions[id] or slot.hint,Controller.Cost(id).." маны",reason or status.Text)
+   if isNaruto and id=="Rasengan" and tooltip.hovered(b) then
+    tooltip.show(b,"1","Наруто Узумаки",slot.name,Descriptions.Rasengan,nil,status.Text)
+   elseif isNaruto and not menu and tooltip.hovered(b) then
+    local details=Descriptions[id] or slot.hint
+    if id=="ShadowClones" and not Controller.IsUnlocked("Rasengan") then
+     details="Расенган откроется на "..tostring(Progression.levelFor("OrangeNinja","Rasengan")).."-м уровне.\n"..details
+    end
+    tooltip.show(b,tostring(i),"Наруто Узумаки",slot.name,details,Controller.Cost(id).." маны",reason or status.Text)
    elseif hero()=="Kakashi" and tooltip.hovered(b) then
     tooltip.show(b,tostring(i),"Какаши Хатаке",slot.name,slot.hint,Controller.Cost(id).." чакры",reason or status.Text)
    end
@@ -14608,6 +14620,7 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Menu=require(game.ReplicatedStorage.Shared.Abilities.NarutoMenu)
 local Controller=require(script.Parent.AbilityController)
+local Rounds=require(script.Parent.RoundController)
 local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
@@ -14627,6 +14640,35 @@ function M.context():Menu.Context
   variant=if c then tostring(c:GetAttribute("RasenganVariant") or "") else "",meditation=n("MeditationCloneCount"),
   phase=if c then tostring(c:GetAttribute("RasenganPhase") or "") else "",enlarged=n("RasenshurikenUpgradeBase")>0,
   cloakCount=n("ChakraCloakCount"),threeHead=c~=nil and c:GetAttribute("KuramaThreeHeadActive")==true}
+end
+-- Show the combo once per round, counting only time the player can read it.
+local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
+ local tip=View.frame(panel,"CloneComboTip",UDim2.fromOffset(450,78),UDim2.fromOffset(240,-8))
+ tip.AnchorPoint=Vector2.new(0,1);tip.Visible=false;View.border(tip,View.Gold)
+ local keys=View.label(tip,"Keys",UDim2.fromOffset(126,28),UDim2.fromOffset(10,4),19)
+ keys.BackgroundTransparency=0;keys.BackgroundColor3=View.Card;keys.Font=Enum.Font.GothamBold
+ keys.Text=Descriptions.CloneComboKeys;keys.TextColor3=View.Gold
+ local heading=View.label(tip,"Title",UDim2.fromOffset(290,28),UDim2.fromOffset(148,4),17)
+ heading.TextXAlignment=Enum.TextXAlignment.Left;heading.Font=Enum.Font.GothamBold
+ heading.Text="Клоны с Расенганом"
+ local body=View.label(tip,"Steps",UDim2.fromOffset(426,40),UDim2.fromOffset(12,33),16)
+ body.Text=Descriptions.CloneComboSteps;body.TextXAlignment=Enum.TextXAlignment.Left
+ body.TextWrapped=true;body.TextTruncate=Enum.TextTruncate.None
+ local remaining=12
+ Rounds.Watch(function() remaining=12;tip.Visible=false end)
+ return function(dt:number)
+  if remaining<=0 then return end
+  local p=Players.LocalPlayer
+  local state=p:FindFirstChild("HeroState")
+  local ready=p:GetAttribute("HeroId")=="OrangeNinja" and state~=nil
+   and ((state:GetAttribute("Rank_Rasengan") or 0) :: number)>0
+   and ((state:GetAttribute("Rank_ShadowClones") or 0) :: number)>0
+  tip.Visible=ready and not blocked() and not Controller.SelectedAbility() and Rounds.Accepts(Rounds.Current())
+  if not tip.Visible then return end
+  tip.Position=UDim2.fromOffset(240,if deck.Visible then deck.Position.Y.Offset-8 else -8)
+  remaining-=dt
+  if remaining<=0 then tip.Visible=false end
+ end
 end
 function M.new(panel:Frame,blocked:()->boolean)
  local player=Players.LocalPlayer;local open:number?=nil
@@ -14663,14 +14705,17 @@ function M.new(panel:Frame,blocked:()->boolean)
   b.Activated:Connect(function() if Pointer.hudClick() then activate(key) end end)
  end
  player.CharacterRemoving:Connect(hide);player:GetAttributeChangedSignal("HeroId"):Connect(hide)
- local nextUpdate=0
- Run.Heartbeat:Connect(function()
+ local updateTip=cloneTip(panel,deck,blocked)
+ local elapsed=.05
+ Run.Heartbeat:Connect(function(dt)
+  elapsed+=dt
+  if elapsed<.05 then return end
+  updateTip(elapsed);elapsed=0
   if not open then return end
   if player:GetAttribute("HeroId")~="OrangeNinja" then hide();return end
   -- A modal can intercept input temporarily without discarding the selected book.
   deck.Visible=not blocked()
   if not deck.Visible then return end
-  local now=workspace:GetServerTimeNow();if now<nextUpdate then return end;nextUpdate=now+.05
   local context=M.context();local entries=Menu.entries(open,context);local c=player.Character
   local selected=Controller.SelectedAbility();local selectedVisible=false
   local shown:{[string]:boolean}={}
@@ -14722,7 +14767,7 @@ function M.new(panel:Frame,blocked:()->boolean)
  return {close=hide,toggle=function(index:number)
   if open==index then Controller.CancelCloneCommand();hide()
   elseif not blocked() and player:GetAttribute("HeroId")=="OrangeNinja" then
-   Controller.CancelCloneCommand();open=index;deck.Visible=true;nextUpdate=0;player:SetAttribute("AbilityFamily",Menu.Groups[index])
+   Controller.CancelCloneCommand();open=index;deck.Visible=true;elapsed=.05;player:SetAttribute("AbilityFamily",Menu.Groups[index])
   end
  end,input=function(key:string):boolean
   if not open then return false end

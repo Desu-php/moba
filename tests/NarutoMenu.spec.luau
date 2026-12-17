@@ -50,6 +50,12 @@ c.kcmRank=1;check(id(5,"H")==nil and id(5,"F")==nil,"head and sharing require KC
 c.kcm=false;check(id(5,"G")=="ChakraCloakCancel","cloak can be revoked after KCM exit")
 c.kurama=true;c.threeHead=true;check(id(5,"E")==nil,"three heads cannot be activated twice")
 c.kcmRank=2;c.threeHead=false;c.cloakCount=0
+local hints=require("../src/client/Controllers/AbilityDescriptions")
+check(hints.CloneComboKeys=="1 → Q → 2","combo matches active controls")
+for _,id in {"ShadowClones","Rasengan"} do
+ local description=(hints :: {[string]:string})[id]
+ check(string.find(description,hints.CloneComboKeys,1,true)~=nil and string.find(description,hints.CloneComboSteps,1,true)~=nil,"combo remains available on "..id)
+end
 local icons=require("../src/client/Controllers/NarutoIconData")
 local seen:{[string]:boolean}={}
 for _,sage in {false,true} do for _,kcm in {false,true} do for _,kurama in {false,true} do

@@ -12,6 +12,7 @@ local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Lightning=require(script.Parent.SasukeLightningController)
 local NarutoMenu=require(script.Parent.NarutoMenuController)
 local NarutoGroups=require(game.ReplicatedStorage.Shared.Abilities.NarutoMenu)
+local Progression=require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityProgression)
 local FireMenu=require(game.ReplicatedStorage.Shared.Abilities.SasukeFireMenu)
 local Eyes=require(game.ReplicatedStorage.Shared.Abilities.SasukeEyesMenu)
 local Pointer=require(script.Parent.AbilityPointerInput)
@@ -140,8 +141,14 @@ function Module.Start(panel:Frame)
    end
    status.Visible=remaining<=0
    status.Text=if menu then (if player:GetAttribute("AbilityFamily")==family then "ОТКРЫТО" else "ОТКРЫТЬ") elseif active then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then "Закрыто" else "Готово"
-   if hero()=="OrangeNinja" and not menu and tooltip.hovered(b) then
-    tooltip.show(b,tostring(i),"Наруто Узумаки",slot.name,Descriptions[id] or slot.hint,Controller.Cost(id).." маны",reason or status.Text)
+   if isNaruto and id=="Rasengan" and tooltip.hovered(b) then
+    tooltip.show(b,"1","Наруто Узумаки",slot.name,Descriptions.Rasengan,nil,status.Text)
+   elseif isNaruto and not menu and tooltip.hovered(b) then
+    local details=Descriptions[id] or slot.hint
+    if id=="ShadowClones" and not Controller.IsUnlocked("Rasengan") then
+     details="Расенган откроется на "..tostring(Progression.levelFor("OrangeNinja","Rasengan")).."-м уровне.\n"..details
+    end
+    tooltip.show(b,tostring(i),"Наруто Узумаки",slot.name,details,Controller.Cost(id).." маны",reason or status.Text)
    elseif hero()=="Kakashi" and tooltip.hovered(b) then
     tooltip.show(b,tostring(i),"Какаши Хатаке",slot.name,slot.hint,Controller.Cost(id).." чакры",reason or status.Text)
    end

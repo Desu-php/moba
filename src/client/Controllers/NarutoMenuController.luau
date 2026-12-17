@@ -4,6 +4,7 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Menu=require(game.ReplicatedStorage.Shared.Abilities.NarutoMenu)
 local Controller=require(script.Parent.AbilityController)
+local Rounds=require(script.Parent.RoundController)
 local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
@@ -23,6 +24,35 @@ function M.context():Menu.Context
   variant=if c then tostring(c:GetAttribute("RasenganVariant") or "") else "",meditation=n("MeditationCloneCount"),
   phase=if c then tostring(c:GetAttribute("RasenganPhase") or "") else "",enlarged=n("RasenshurikenUpgradeBase")>0,
   cloakCount=n("ChakraCloakCount"),threeHead=c~=nil and c:GetAttribute("KuramaThreeHeadActive")==true}
+end
+-- Show the combo once per round, counting only time the player can read it.
+local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
+ local tip=View.frame(panel,"CloneComboTip",UDim2.fromOffset(450,78),UDim2.fromOffset(240,-8))
+ tip.AnchorPoint=Vector2.new(0,1);tip.Visible=false;View.border(tip,View.Gold)
+ local keys=View.label(tip,"Keys",UDim2.fromOffset(126,28),UDim2.fromOffset(10,4),19)
+ keys.BackgroundTransparency=0;keys.BackgroundColor3=View.Card;keys.Font=Enum.Font.GothamBold
+ keys.Text=Descriptions.CloneComboKeys;keys.TextColor3=View.Gold
+ local heading=View.label(tip,"Title",UDim2.fromOffset(290,28),UDim2.fromOffset(148,4),17)
+ heading.TextXAlignment=Enum.TextXAlignment.Left;heading.Font=Enum.Font.GothamBold
+ heading.Text="Клоны с Расенганом"
+ local body=View.label(tip,"Steps",UDim2.fromOffset(426,40),UDim2.fromOffset(12,33),16)
+ body.Text=Descriptions.CloneComboSteps;body.TextXAlignment=Enum.TextXAlignment.Left
+ body.TextWrapped=true;body.TextTruncate=Enum.TextTruncate.None
+ local remaining=12
+ Rounds.Watch(function() remaining=12;tip.Visible=false end)
+ return function(dt:number)
+  if remaining<=0 then return end
+  local p=Players.LocalPlayer
+  local state=p:FindFirstChild("HeroState")
+  local ready=p:GetAttribute("HeroId")=="OrangeNinja" and state~=nil
+   and ((state:GetAttribute("Rank_Rasengan") or 0) :: number)>0
+   and ((state:GetAttribute("Rank_ShadowClones") or 0) :: number)>0
+  tip.Visible=ready and not blocked() and not Controller.SelectedAbility() and Rounds.Accepts(Rounds.Current())
+  if not tip.Visible then return end
+  tip.Position=UDim2.fromOffset(240,if deck.Visible then deck.Position.Y.Offset-8 else -8)
+  remaining-=dt
+  if remaining<=0 then tip.Visible=false end
+ end
 end
 function M.new(panel:Frame,blocked:()->boolean)
  local player=Players.LocalPlayer;local open:number?=nil
@@ -59,14 +89,17 @@ function M.new(panel:Frame,blocked:()->boolean)
   b.Activated:Connect(function() if Pointer.hudClick() then activate(key) end end)
  end
  player.CharacterRemoving:Connect(hide);player:GetAttributeChangedSignal("HeroId"):Connect(hide)
- local nextUpdate=0
- Run.Heartbeat:Connect(function()
+ local updateTip=cloneTip(panel,deck,blocked)
+ local elapsed=.05
+ Run.Heartbeat:Connect(function(dt)
+  elapsed+=dt
+  if elapsed<.05 then return end
+  updateTip(elapsed);elapsed=0
   if not open then return end
   if player:GetAttribute("HeroId")~="OrangeNinja" then hide();return end
   -- A modal can intercept input temporarily without discarding the selected book.
   deck.Visible=not blocked()
   if not deck.Visible then return end
-  local now=workspace:GetServerTimeNow();if now<nextUpdate then return end;nextUpdate=now+.05
   local context=M.context();local entries=Menu.entries(open,context);local c=player.Character
   local selected=Controller.SelectedAbility();local selectedVisible=false
   local shown:{[string]:boolean}={}
@@ -118,7 +151,7 @@ function M.new(panel:Frame,blocked:()->boolean)
  return {close=hide,toggle=function(index:number)
   if open==index then Controller.CancelCloneCommand();hide()
   elseif not blocked() and player:GetAttribute("HeroId")=="OrangeNinja" then
-   Controller.CancelCloneCommand();open=index;deck.Visible=true;nextUpdate=0;player:SetAttribute("AbilityFamily",Menu.Groups[index])
+   Controller.CancelCloneCommand();open=index;deck.Visible=true;elapsed=.05;player:SetAttribute("AbilityFamily",Menu.Groups[index])
   end
  end,input=function(key:string):boolean
   if not open then return false end
