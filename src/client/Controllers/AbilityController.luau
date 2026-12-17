@@ -27,7 +27,7 @@ local Feedback=require(script.Parent.VFXController)
 local quickKey: Enum.KeyCode? = nil
 local UpgradeQueue=require(Shared.Abilities.RasenganUpgradeQueue)
 local QuickRules=require(Shared.Abilities.RasenganQuickCast)
-type QuickPlan={model:Model,wanted:string,steps:{string},awaiting:string?,castId:number,at:number,sentAt:number,sage:boolean,kcm:boolean}
+type QuickPlan={model:Model,target:Model?,wanted:string,steps:{string},awaiting:string?,castId:number,at:number,sentAt:number,sage:boolean,kcm:boolean}
 local quickPlan:QuickPlan?=nil
 local upgrades: UpgradeQueue.State? = nil
 local upgradeCharacter: Model? = nil
@@ -400,9 +400,16 @@ end
 local function reject(reason: string): boolean
  lastReason=reason; Controller.Changed:Fire(); return false
 end
+local function aimReason(id:string):string?
+ if QuickRules.isKcmFinish(id) then
+  local reason,remaining=Controller.QuickStatus(id)
+  return reason or (if remaining>0 then "Способность восстанавливается" else nil)
+ end
+ return Controller.AbilityUnavailable(id)
+end
 function Controller.BeginTarget(id: string): boolean
  if not needsTarget(id) then return false end
- local reason=Controller.AbilityUnavailable(id)
+ local reason=aimReason(id)
  if reason then return reject(reason) end
  if Controller.Remaining(id)>0 then return reject("Способность восстанавливается") end
  quickKey=nil; selectingCommand=id; Players.LocalPlayer:SetAttribute("SelectingCloneTarget",true)
@@ -414,12 +421,23 @@ function Controller.ConfirmTarget(): boolean
  if not selectingCommand then return false end
  local target,reason=Targeting.Evaluate(selectingCommand)
  if reason then return reject(reason) end
+ if QuickRules.isKcmFinish(selectingCommand) then
+  if typeof(target)~="Instance" or not target:IsA("Model") then return reject("Выберите врага") end
+  return Controller.QuickCast(selectingCommand,target)
+ end
  return Controller.TryCast(selectingCommand,target)
 end
 function Controller.Command(mode: string): boolean
  if mode=="Follow" or mode=="Hold" then return Controller.TryCast("CloneCommand",mode) end
  if not Controller.BeginCloneCommand() then return false end
  return Controller.ConfirmTarget()
+end
+local function finishSelection()
+ selectingCommand=nil;quickKey=nil;Targeting.Clear()
+ -- Leave the aiming click consumed for the other input listeners this frame.
+ RunService.PreRender:Once(function()
+  if not selectingCommand then Players.LocalPlayer:SetAttribute("SelectingCloneTarget",nil) end
+ end)
 end
 local function dispatch(id: string, selectedTarget: any): boolean
 	if not remote or not Config.Abilities[id] then return false end
@@ -430,13 +448,7 @@ local function dispatch(id: string, selectedTarget: any): boolean
 	if needsTarget(id) and not target then return Controller.BeginTarget(id) end
 	serial += 1; if serial > Config.MaxRequestId then return false end
 	pendingId = serial; pendingAt = workspace:GetServerTimeNow(); pendingAbility=id; lastReason = ""
-	if selectingCommand then
-		selectingCommand = nil; quickKey=nil; Targeting.Clear()
-		-- Consume the target-selection click for every InputBegan listener this frame.
-		RunService.PreRender:Once(function()
-			if not selectingCommand then Players.LocalPlayer:SetAttribute("SelectingCloneTarget", nil) end
-		end)
-	end
+ if selectingCommand then finishSelection() end
 	if target then remote:FireServer(serial, model, id, target, Rounds.Current())
 	else remote:FireServer(serial, model, id, Rounds.Current()) end
 	Controller.Changed:Fire(); return true
@@ -493,7 +505,8 @@ function Controller.QuickStatus(wanted:string):(string?,number,number,number)
  local p=Players.LocalPlayer;local m=p.Character
  if not m then return "Недоступно",0,0,0 end
  local state=p:FindFirstChild("HeroState");local rank=if state then (state:GetAttribute("Rank_Rasengan") or 0) :: number else 0
- local minimum=if wanted=="Rasengan" then 1 elseif wanted=="Odama" then 2 else 3
+ local minimum=QuickRules.rank(wanted)
+ if not Controller.IsUnlocked(wanted) then return "Техника ещё не открыта",0,0,0 end
  if rank<minimum then return "Нужен ранг "..minimum.." Расенгана",0,0,0 end
  local variant=if m:GetAttribute("RasenganHeld")==true then tostring(m:GetAttribute("RasenganVariant")) else ""
  local steps=QuickRules.plan(variant,wanted,m:GetAttribute("SageTechniquesReady")==true,m:GetAttribute("KcmRasenganGranted")==true)
@@ -509,8 +522,15 @@ function Controller.QuickStatus(wanted:string):(string?,number,number,number)
  return Controller.Unavailable(),remaining,total,duration
 end
 
-function Controller.QuickCast(wanted:string):boolean
+function Controller.QuickCast(wanted:string,target:Model?):boolean
  local p=Players.LocalPlayer;local m=p.Character;if not m or p:GetAttribute("HeroId")=="Sasuke" then return false end
+ if QuickRules.isKcmFinish(wanted) then
+  if not Controller.IsUnlocked(wanted) or m:GetAttribute("KcmRasenganGranted")~=true then return reject("Нужен KCM I или II") end
+  if needsTarget(wanted) and not target then
+   clearUpgrades()
+   return Controller.BeginTarget(wanted)
+  end
+ end
  local prior=quickPlan
  if prior and prior.model==m and prior.wanted==wanted then return true end
  if m:GetAttribute("RasenganHeld")==true and m:GetAttribute("RasenganPhase")~="Consumed"
@@ -533,7 +553,7 @@ function Controller.QuickCast(wanted:string):boolean
  if not steps then return reject(if wanted=="RasenRenShuriken" and not sage then "Парный Расенсюрикен доступен в режиме мудреца" else "Сначала используйте заряд в руке") end
  if #steps==0 and not awaiting then return true end
  local hero=p:FindFirstChild("HeroState");local rank=if hero then (hero:GetAttribute("Rank_Rasengan") or 0) :: number else 0
- if rank<(if wanted=="Rasengan" then 1 elseif wanted=="Odama" then 2 else 3) then return reject("Нужен следующий ранг Расенгана") end
+ if rank<QuickRules.rank(wanted) then return reject("Нужен следующий ранг Расенгана") end
  if (m:GetAttribute("KcmActive")==true and not kcm) or m:GetAttribute("KuramaActive")==true then return reject("Недоступно в текущей форме") end
  if wanted=="Rasenshuriken" and Controller.Remaining("RasenshurikenThrow")>0 then return reject("Бросок восстанавливается") end
  local total=0
@@ -542,10 +562,11 @@ function Controller.QuickCast(wanted:string):boolean
   total+=Controller.Cost(id)
  end
  if ((m:GetAttribute("Mana") or 0) :: number)<total then return reject("Нужно "..total.." чакры на подготовку") end
- clearUpgrades();Controller.CancelCloneCommand()
+ clearUpgrades()
+ if target then finishSelection() else Controller.CancelCloneCommand() end
  if steps[1]=="Rasengan" then castId+=1 end
  local now=workspace:GetServerTimeNow()
- quickPlan={model=m,wanted=wanted,steps=steps,awaiting=awaiting,castId=castId,at=now,sentAt=if awaiting then (if prior then prior.sentAt else pendingAt) else now-.36,sage=sage,kcm=kcm}
+ quickPlan={model=m,target=target,wanted=wanted,steps=steps,awaiting=awaiting,castId=castId,at=now,sentAt=if awaiting then (if prior then prior.sentAt else pendingAt) else now-.36,sage=sage,kcm=kcm}
  lastReason="";Controller.Changed:Fire();return true
 end
 local function flushQuickCast()
@@ -566,6 +587,17 @@ local function flushQuickCast()
  if now-q.sentAt<.36 then return end
  local id=q.steps[1]
  if id~="Rasengan" and m:GetAttribute("NarutoCastId")~=q.castId then clearUpgrades();return end
+ if QuickRules.isKcmFinish(id) then
+  if m:GetAttribute("RasenganPhase")=="Preparing" or now<((m:GetAttribute("RasenganReadyAt") or 0) :: number) then return end
+  local target=q.target
+  quickPlan=nil
+  if target then
+   local humanoid=target:FindFirstChildOfClass("Humanoid")
+   if not target:IsDescendantOf(workspace) or not humanoid or humanoid.Health<=0 then reject("Цель потеряна");return end
+  end
+  dispatch(id,target)
+  return
+ end
  if dispatch(id,nil) then table.remove(q.steps,1);q.awaiting=QuickRules.variant(id,q.sage,q.kcm);q.sentAt=now
  else clearUpgrades() end
 end
@@ -669,7 +701,7 @@ function Controller.Start()
 	RunService.Heartbeat:Connect(function()
   flushQuickCast();flushUpgrades()
 		if selectingCommand then
-   if Controller.AbilityUnavailable(selectingCommand) then Controller.CancelCloneCommand(); Controller.Changed:Fire()
+   if aimReason(selectingCommand) then Controller.CancelCloneCommand(); Controller.Changed:Fire()
    else
     local reason=Targeting.Preview(selectingCommand)
     lastReason=(reason or "Цель доступна")..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ / Esc — отмена")

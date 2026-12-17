@@ -10,6 +10,7 @@ local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Tooltip=require(script.Parent.AbilityTooltip)
 local Descriptions:{[string]:string}=require(script.Parent.AbilityDescriptions)
+local bookSlots:{[string]:number}={Q=1,E=2,R=3,T=4,F=5,G=6,Z=7,X=8}
 local M={}
 function M.context():Menu.Context
  local p=Players.LocalPlayer;local c=p.Character;local state=p:FindFirstChild("HeroState")
@@ -44,8 +45,17 @@ function M.new(panel:Frame,blocked:()->boolean)
  for _,key in Menu.Keys do
   local b=Instance.new("TextButton");b.Name=key;b.Text="";b.Size=UDim2.fromOffset(102,78);b.BackgroundColor3=View.Card;b.Parent=deck;buttons[key]=b
   View.frame(b,"Symbol",UDim2.fromOffset(38,38),UDim2.fromOffset(32,1))
-  local name=View.label(b,"Name",UDim2.fromOffset(100,25),UDim2.fromOffset(1,38),10);name.TextWrapped=true
+  local hotkey=View.label(b,"Hotkey",UDim2.fromOffset(26,26),UDim2.fromOffset(2,5),17)
+  hotkey.Text=key;hotkey.TextColor3=View.Gold;hotkey.Font=Enum.Font.GothamBold
+  local name=View.label(b,"Name",UDim2.fromOffset(100,25),UDim2.fromOffset(1,38),11);name.TextWrapped=true
   View.label(b,"Status",UDim2.fromOffset(100,16),UDim2.fromOffset(1,62),10)
+  if key=="C" then
+   local symbol=b:FindFirstChild("Symbol") :: Frame
+   symbol.Size=UDim2.fromOffset(24,24);symbol.Position=UDim2.fromOffset(0,0)
+   hotkey.Position=UDim2.fromOffset(26,0)
+   name.Position=UDim2.fromOffset(54,0);name.Size=UDim2.fromOffset(83,24)
+   local status=b:FindFirstChild("Status") :: TextLabel;status.Visible=false
+  end
   b.Activated:Connect(function() if Pointer.hudClick() then activate(key) end end)
  end
  player.CharacterRemoving:Connect(hide);player:GetAttributeChangedSignal("HeroId"):Connect(hide)
@@ -60,14 +70,25 @@ function M.new(panel:Frame,blocked:()->boolean)
   local context=M.context();local entries=Menu.entries(open,context);local c=player.Character
   local selected=Controller.SelectedAbility();local selectedVisible=false
   local shown:{[string]:boolean}={}
+  local compact=open==1 and context.kcm and not context.kurama
+  local lastSlot=0
   for i,entry in entries do
    shown[entry.key]=true
-   local b=buttons[entry.key];b.Visible=true;b.Position=UDim2.fromOffset(8+((i-1)%4)*110,30+math.floor((i-1)/4)*82)
+   local b=buttons[entry.key];b.Visible=true
+   local slot=if compact then bookSlots[entry.key] or i else i
+   if entry.key=="C" then
+    -- Sage and KCM together retain the paired throw without a third row.
+    b.Position=UDim2.fromOffset(302,2);b.Size=UDim2.fromOffset(140,25)
+
+   else
+    lastSlot=math.max(lastSlot,slot)
+    b.Position=UDim2.fromOffset(8+((slot-1)%4)*110,30+math.floor((slot-1)/4)*82)
+   end
    if b:GetAttribute("AbilityId")~=entry.id then
     b:SetAttribute("AbilityId",entry.id);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,entry.id)
    end
    b:SetAttribute("Command",entry.command);
-   (b:FindFirstChild("Name") :: TextLabel).Text=entry.key.." · "..entry.name
+   (b:FindFirstChild("Name") :: TextLabel).Text=entry.name
    local reason:string?;local remaining:number;local cost:number;local duration:number
    if entry.quick then reason,remaining,cost,duration=Controller.QuickStatus(entry.quick)
    else reason=Controller.AbilityUnavailable(entry.id);remaining,duration=Controller.Cooldown(entry.id);cost=Controller.Cost(entry.id) end
@@ -78,8 +99,6 @@ function M.new(panel:Frame,blocked:()->boolean)
    local status=b:FindFirstChild("Status") :: TextLabel
    status.Text=if active then "АКТИВЕН" elseif charge then (if c and c:GetAttribute("RasenganPhase")=="Preparing" then "ПОДГОТОВКА" else "ЗАРЯД В РУКЕ") elseif selected==entry.id and not entry.command then "ЛКМ — цель" elseif remaining>0 then "" elseif reason then "Закрыто" else costText
    status.TextColor3=if active or (not reason and remaining<=0) then Color3.fromRGB(120,224,158) else View.Gold
-   if reason and remaining<=0 and context.kcm and open==1 and not entry.quick and not context.held then status.Text="Сначала Q" end
-   if context.variant=="KcmRasenganBook" and (entry.id=="RasenKyugan" or entry.id=="RasenRampage") then status.Text="Только после Q" end
    if tooltip.hovered(b) then
     tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,reason or status.Text)
    end
@@ -87,9 +106,10 @@ function M.new(panel:Frame,blocked:()->boolean)
   end
   for key,b in buttons do if not shown[key] then b.Visible=false end end
   if selected and not selectedVisible then Controller.CancelCloneCommand() end
-  local height=116+82*math.max(0,math.ceil(#entries/4)-1);deck.Size=UDim2.fromOffset(450,height);deck.Position=UDim2.fromOffset(240,-height-8)
+  local height=116+82*math.max(0,math.ceil(lastSlot/4)-1);deck.Size=UDim2.fromOffset(450,height);deck.Position=UDim2.fromOffset(240,-height-8)
   title.Text=Menu.Names[open]
-  if open==1 and context.kcm and not context.held then title.Text="РАСЕНГАНЫ  ·  Q для подготовки техник Курамы"
+  title.Size=UDim2.fromOffset(if shown.C then 284 else 400,24)
+  if compact then title.Text=if context.held then "РАСЕНГАНЫ  ·  KCM" else "РАСЕНГАНЫ  ·  Автоподготовка"
   elseif open==5 and context.kcm and context.kcmRank>=2 then
    title.Text="КУРАМА  ·  H → ЛКМ для Бомбы хвостатого"
   end

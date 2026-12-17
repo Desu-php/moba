@@ -1,6 +1,13 @@
 --!strict
 -- A requested final technique expands into the existing authoritative casts.
+local Kcm=require("./KcmRasenganRules")
 local R={}
+function R.isKcmFinish(id:string):boolean
+ return Kcm.isBranch(id) or id=="MiniRasenshuriken"
+end
+function R.rank(id:string):number
+ return if id=="Rasengan" or R.isKcmFinish(id) then 1 elseif id=="Odama" then 2 else 3
+end
 function R.variant(id:string,sage:boolean,kcm:boolean):string
  if id=="Odama" and kcm then return "KcmRasenganBook" end
  if id=="Rasenshuriken" and sage then return "SageShurikenBook" end
@@ -8,6 +15,14 @@ function R.variant(id:string,sage:boolean,kcm:boolean):string
  return id
 end
 function R.plan(current:string,wanted:string,sage:boolean,kcm:boolean):{string}?
+ if R.isKcmFinish(wanted) then
+  if not kcm then return nil end
+  if current=="" then return {"Rasengan",wanted} end
+  if wanted=="MiniRasenshuriken" then
+   if current=="Rasengan" or current=="KcmRasenganBook" or current=="PlanetaryRasengan" then return {wanted} end
+  elseif Kcm.compatible(wanted,current) then return {wanted} end
+  return nil
+ end
  if wanted~="Rasengan" and wanted~="Odama" and wanted~="Rasenshuriken" and wanted~="RasenRenShuriken" then return nil end
  if wanted=="RasenRenShuriken" and not sage then return nil end
  if current==R.variant(wanted,false,kcm) then return {} end

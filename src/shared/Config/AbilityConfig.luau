@@ -1,14 +1,14 @@
 --!strict
 export type Ability = { Name: string, Key: string, KeyLabel: string, Cooldown: number, Windup: number, Duration: number }
 local abilities: { [string]: Ability } = {
- PlanetaryRasengan={Name="Планетарный Расенган",Key="Unknown",KeyLabel="1 → H",Cooldown=100,Windup=1,Duration=14},
+ PlanetaryRasengan={Name="Планетарный Расенган",Key="Unknown",KeyLabel="1 → F",Cooldown=100,Windup=1,Duration=14},
  SageRasenganStrike={Name="Расенган мудреца",Key="Unknown",KeyLabel="1 → F",Cooldown=10,Windup=1.5,Duration=1.5},
  ChoOdama={Name="Чо Одама Расенган",Key="Unknown",KeyLabel="1 → T",Cooldown=40,Windup=.7,Duration=5.2},
  SageRasenshuriken={Name="Один Расенсюрикен",Key="Unknown",KeyLabel="1 → R",Cooldown=60,Windup=1.3,Duration=15},
  RasenRenShuriken={Name="Парный Расенсюрикен",Key="Unknown",KeyLabel="1 → G",Cooldown=60,Windup=1.3,Duration=15},
- RasenRangan={Name="Чо Мини Биджудама",Key="Unknown",KeyLabel="1 → J",Cooldown=100,Windup=1,Duration=15},
- RasenKyugan={Name="Расен Кюган",Key="Unknown",KeyLabel="1 → Y",Cooldown=30,Windup=1,Duration=1.6},
- RasenRampage={Name="Расен-Ранган",Key="Unknown",KeyLabel="1 → U",Cooldown=30,Windup=.8,Duration=.8},
+ RasenRangan={Name="Чо Мини Биджудама",Key="Unknown",KeyLabel="1 → G",Cooldown=100,Windup=1,Duration=15},
+ RasenKyugan={Name="Расен Кюган",Key="Unknown",KeyLabel="1 → Z",Cooldown=30,Windup=1,Duration=1.6},
+ RasenRampage={Name="Расен-Ранган",Key="Unknown",KeyLabel="1 → X",Cooldown=30,Windup=.8,Duration=.8},
  MeditationCast={Name="Медитация с клонами",Key="Unknown",KeyLabel="4 → E",Cooldown=150,Windup=0,Duration=51},
  RasenshurikenThrow={Name="Бросок Расенсюрикена",Key="Unknown",KeyLabel="ЛКМ",Cooldown=30,Windup=.2,Duration=3.5},
  RikudoHY={Name="Cho Bijudama RS",Key="V",KeyLabel="F → Z",Cooldown=60,Windup=1.5,Duration=8},

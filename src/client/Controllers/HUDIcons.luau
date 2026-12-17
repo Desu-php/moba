@@ -1,5 +1,6 @@
 --!strict
--- Original code-drawn Naruto symbols. No uploaded images or Valve assets.
+local Naruto=require(game.ReplicatedStorage.Shared.Abilities.NarutoMenu)
+local narutoArt: {draw:(GuiObject,string)->()}?=nil
 local Icons = {}
 local palettes: {[string]: Color3} = {
 	Rasengan=Color3.fromRGB(32,133,190), Odama=Color3.fromRGB(23,92,178), Rasenshuriken=Color3.fromRGB(36,115,126), ShadowClones=Color3.fromRGB(183,104,39),
@@ -19,9 +20,17 @@ local obitoIcons:{[string]:string}={
  ObitoMangekyo="KakashiMangekyo",ObitoDimension="KakashiShelter",ObitoPhase="KakashiRescue",ObitoTravel="KcmDash",ObitoShuriken="CloneShuriken",ObitoChains="BanshoTenin",
 }
 function Icons.draw(parent: GuiObject, id: string): Frame
+ local original=id
  id=obitoIcons[id] or id
 	local canvas=Instance.new("Frame"); canvas.Name="Icon"; canvas.Size=UDim2.fromScale(1,1)
 	canvas.BackgroundColor3=palettes[id] or Color3.fromRGB(65,87,105); canvas.BorderSizePixel=0; canvas.Parent=parent
+ if Naruto.allowed(original) or original=="GamakichiOil" or original=="GamakichiChop" then
+  local tiles=require(script.Parent.NarutoIconData)
+  if (tiles :: any)[original]~=nil then
+   local renderer=narutoArt or require(script.Parent.AbilityIconAtlas).new(tiles)
+   narutoArt=renderer;renderer.draw(canvas,original);return canvas
+  end
+ end
 	if id:sub(1,6)=="Itachi" then require(script.Parent.ItachiIcons).draw(canvas,id);return canvas end
 	if id:sub(1,4)=="Neji" then require(script.Parent.NejiIcons).draw(canvas,id);return canvas end
 	if id:sub(1,6)=="Zabuza" then require(script.Parent.ZabuzaIcons).draw(canvas,id);return canvas end

@@ -21,6 +21,14 @@ check("Rasenshuriken","Odama",true,false,nil)
 check("Rasenshuriken","RasenRenShuriken",true,false,nil)
 check("","RasenRenShuriken",false,true,nil)
 check("SageShurikenBook","RasenRenShuriken",false,false,nil)
+for _,id in {"PlanetaryRasengan","RasenRangan","RasenKyugan","RasenRampage","MiniRasenshuriken"} do
+ check("",id,false,true,"Rasengan,"..id)
+ check("Rasengan",id,false,true,id)
+ check("",id,false,false,nil)
+ check("Rasenshuriken",id,true,true,nil)
+ check("KcmRasenganBook",id,false,true,if id=="RasenKyugan" or id=="RasenRampage" then nil else id)
+end
+check("PlanetaryRasengan","MiniRasenshuriken",false,true,"MiniRasenshuriken")
 check("","Unknown",true,false,nil)
 assert(R.variant("Rasenshuriken",true,false)=="SageShurikenBook");n+=1
 assert(R.variant("Odama",false,true)=="KcmRasenganBook");n+=1

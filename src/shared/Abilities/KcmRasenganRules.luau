@@ -8,10 +8,13 @@ local R={
  Cost=0,
 }
 function R.isBranch(id:string):boolean return R.Cooldowns[id]~=nil end
-function R.allowed(id:string,variant:string,phase:string,now:number,ready:number,expires:number):boolean
- if not R.isBranch(id) or phase=="Consumed" or now<ready or now>=expires then return false end
+function R.compatible(id:string,variant:string):boolean
+ if not R.isBranch(id) then return false end
  if id=="RasenKyugan" or id=="RasenRampage" then return variant=="Rasengan" end
  return variant=="Rasengan" or variant=="KcmRasenganBook"
+end
+function R.allowed(id:string,variant:string,phase:string,now:number,ready:number,expires:number):boolean
+ return phase~="Consumed" and now>=ready and now<expires and R.compatible(id,variant)
 end
 function R.cooldownKey(id:string):string return if id=="RasenRampage" then "RasenKyugan" else id end
 function R.damage(id:string,strength:number):number

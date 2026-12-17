@@ -129,6 +129,15 @@ function Module.Start(panel:Frame)
    local active=c~=nil and ((eyeToggle and ((c:GetAttribute("SasukeMode") or 0) :: number)>0) or (id=="SageMode" and c:GetAttribute("SagePhase")=="Active") or (id=="Susanoo" and c:GetAttribute("SusanooForm")==2))
    local selected=Controller.SelectedAbility()==id
    local status=b:FindFirstChild("Status") :: TextLabel
+   local isNaruto=hero()=="OrangeNinja"
+   if status:GetAttribute("Compact")~=isNaruto then
+    status:SetAttribute("Compact",isNaruto)
+    status.Position=if isNaruto then UDim2.fromOffset(21,-18) else UDim2.fromOffset(1,20)
+    status.Size=if isNaruto then UDim2.fromOffset(64,18) else UDim2.fromOffset(84,20)
+    status.TextSize=if isNaruto then 10 else 11
+    local key=b:FindFirstChild("Key") :: TextLabel
+    key.Size=UDim2.fromOffset(if isNaruto then 18 else 58,18)
+   end
    status.Visible=remaining<=0
    status.Text=if menu then (if player:GetAttribute("AbilityFamily")==family then "ОТКРЫТО" else "ОТКРЫТЬ") elseif active then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then "Закрыто" else "Готово"
    if hero()=="OrangeNinja" and not menu and tooltip.hovered(b) then

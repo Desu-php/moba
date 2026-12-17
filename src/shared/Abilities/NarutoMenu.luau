@@ -6,7 +6,7 @@ export type Context={rasengan:number,clones:number,gama:number,sageRank:number,k
  phase:string,enlarged:boolean,cloakCount:number,threeHead:boolean}
 local Progression=require("./HeroAbilityProgression")
 local M={MaxKcmRank=2}
-M.Keys={"Q","E","R","F","T","G","H","J","Y","U"}
+M.Keys={"Q","E","R","F","T","G","H","Z","X","C"}
 -- Numeric slots without a book cast the equipped ability directly.
 M.Groups={[1]="NarutoRasengan",[3]="NarutoGamakichi",[4]="NarutoSage",[5]="NarutoKurama"}
 M.Names={[1]="РАСЕНГАНЫ",[3]="ГАМАКИЧИ",[4]="РЕЖИМ МУДРЕЦА",[5]="ЧАКРА КУРАМЫ"}
@@ -38,18 +38,24 @@ function M.entries(group:number,c:Context):{Entry}
    if c.sage and c.clones>0 then add("G","CloneShuriken","Клон с сюрикеном") end
    return out
   end
-  if c.sage then
-   if c.held and c.variant=="Rasengan" and not c.kcm then add("F","SageRasenganStrike","Расен Ренган") end
-   if c.held and c.variant=="Odama" and not c.kcm and c.level>=16 then add("T","ChoOdama","Чо Одама") end
+  if c.sage and not c.kcm then
+   if c.held and c.variant=="Rasengan" then add("F","SageRasenganStrike","Расен Ренган") end
+   if c.held and c.variant=="Odama" and c.level>=16 then add("T","ChoOdama","Чо Одама") end
    if c.rasengan>=3 then add("G","RasenRenShuriken","Парный сюрикен","RasenRenShuriken") end
   end
   if c.kcm then
-   add("T","MiniRasenshuriken","Мини-сюрикен")
-   add("H","PlanetaryRasengan","Планетарный")
-   add("J","RasenRangan","Мини-Биджудама")
-   add("Y","RasenKyugan","Кьюган")
-   add("U","RasenRampage","Ранган")
-   if c.held and c.variant=="PlanetaryRasengan" then add("F","PlanetaryRasenganAim","Направить удар") end
+   add("T","MiniRasenshuriken","Мини-сюрикен","MiniRasenshuriken")
+   if c.held and c.variant=="PlanetaryRasengan" then
+    if c.phase=="Holding" then add("F","PlanetaryRasenganAim","Направить удар") end
+    return out
+   end
+   add("F","PlanetaryRasengan","Планетарный","PlanetaryRasengan")
+   add("G","RasenRangan","Мини-Биджудама","RasenRangan")
+   if c.variant~="KcmRasenganBook" then
+    add("Z","RasenKyugan","Кьюган","RasenKyugan")
+    add("X","RasenRampage","Ранган","RasenRampage")
+   end
+   if c.sage then add("C","RasenRenShuriken","Парный","RasenRenShuriken") end
   end
  elseif group==3 then
   if c.gama>0 then add("Q","Gamakichi","Призвать") end
