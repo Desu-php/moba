@@ -78,13 +78,14 @@ local ok,err=xpcall(function(): string
  check("no crossowner debit",other:GetAttribute("KuramaChakra")==otherPool)
  check("no skillpoint purchase",pa.SkillPoints==points)
  check("Ewar retained layer",ha.MaxHealth==base.MaxHealth+2500 and Stats.Get(a).Defense==base.Defense+20 and Stats.Get(a).AttackDamageBonus==base.AttackDamageBonus+90)
- check("capacity does not heal",ha.Health==100)
+ local transformedHP=100*ha.MaxHealth/base.MaxHealth
+ check("full form preserves HP percentage",math.abs(ha.Health-transformedHP)<.01)
  check("ordinarymaxmana retained",sa.pool.maximum==base.MaxMana and sa.pool.mana<101)
  check("source30s not25",math.abs((actor:GetAttribute("KuramaExpiresAt") :: number)-workspace:GetServerTimeNow()-30)<.2)
  check("meditation gets Kurama",require(Services.NarutoKcmService).MeditationForm(a)=="Kurama")
  check("KCM blocked byfullform",not cast(a,"KCM"))
  check("second owner independentform",cast(b,"KuramaForm") and Kurama.IsActive(a) and Kurama.IsActive(b))
- waitFor(function() return ha.Health>=120 end,2,"passive20HP")
+ waitFor(function() return ha.Health>=transformedHP+19.99 end,2,"passive20HP")
  check("passive ordinarymana",sa.pool.mana>=120)
  local id=other:GetAttribute("KuramaCastId") :: number
  local life=other:GetAttribute("LifeId") :: number

@@ -24,7 +24,7 @@ The visual is a non-archivable orange Highlight on the retained R15 character. I
 
 ### Explicit Ewar retention policy
 
-`EwarBaseDeltaPreserveLedgerV1`: add one owned `NarutoKurama` layer, using raw Ewar minus Hpal base deltas: HP capacity+2500, armor+20, attack+90, movement+105 Warcraft units. Preserve progression/growth ledger, learned abilities, items and current ordinary mana/max mana. Preserve current HP at entry; increasing capacity does not heal it. On removal, current HP clamps to the remaining maximum through the existing Stats service. Existing M1 cadence/reach and regeneration behavior remain unchanged.
+`EwarBaseDeltaPreserveLedgerV1`: add one owned `NarutoKurama` layer, using raw Ewar minus Hpal base deltas: HP capacity+2500, armor+20, attack+90, movement+105 Warcraft units. Preserve progression/growth ledger, learned abilities, items and current ordinary mana/max mana. The stats service preserves the HP percentage on entry and uses the current percentage again on removal, including damage and regeneration during the form. Existing M1 cadence/reach and regeneration behavior remain unchanged.
 
 These are selected Roblox semantics, not certified native morph retention. Ewar is HPbase2800/armor20/attack100/speed375/MPbase1300; it is **not** Ewrd/KCMIII. Never replace live permanent stats with either raw unit record. A separate `NarutoSage` layer remains composed and expires on its own schedule; no whole-profile snapshot restoration is used.
 

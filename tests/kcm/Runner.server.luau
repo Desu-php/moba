@@ -51,7 +51,7 @@ local ok,err=xpcall(function(): string
  local chakraA=actor:GetAttribute("KuramaChakra") :: number
  check("rank1 network cast",cast(a,"KCM",nil))
  check("entry chakra debit200",actor:GetAttribute("KuramaChakra")==chakraA-200)
- check("no mana morph rewrite",math.abs(sa.pool.mana-500)<1 and sa.pool.maximum==maxMana)
+ check("KCM keeps mana percentage",sa.pool.maximum==maxMana-600 and math.abs(sa.pool.mana-500*sa.pool.maximum/maxMana)<1)
  check("rank1 retained layer",Stats.Get(a).AttackDamageBonus==baseA.AttackDamageBonus+25 and Stats.Get(a).Defense==baseA.Defense+5)
  check("rank1 health retention",ha.MaxHealth==baseA.MaxHealth)
  check("rank2 network cast",cast(b,"KCM",nil))

@@ -33468,7 +33468,7 @@ return table.freeze(C)
 -- Chosen Roblox retention/safety policies, not certified native metamorph semantics.
 local G={}
 G.Policy=table.freeze({Id="KcmRawBaseDeltaPreserveResourcesV1",Health="PreserveCurrentAndMaximum",
- Mana="RawUnitCapacityClampCurrentNoRefill",Progression="NeverReplace",AttackCadence="Source1.8SecondsWithAgility",
+ Mana="PreservePercentage",Progression="NeverReplace",AttackCadence="Source1.8SecondsWithAgility",
  DashAdmission="EnemyNonStructureOrWalkablePointNoWallCrossing",DashDamage="ExistingServerDamageMitigation"})
 G.Dash=table.freeze({Mana=100,Cooldown=40,RangeWarcraft=650})
 export type DashState={cooldownAt: number,lastRequest: number}
@@ -34210,9 +34210,24 @@ function Module.update(pool: Pool, now: number)
 	if not finite(now) or now < pool.at then return end
 	pool.mana = math.min(pool.maximum, pool.mana + (now - pool.at) * pool.regen); pool.at = now
 end
+-- HP and ordinary chakra keep their fill fraction on both gain and loss.
+-- Round only for display. Reapplying an unchanged maximum is a no-op.
+function Module.rescale(current: number, previous: number, maximum: number): number
+	if current <= 0 or previous <= 0 or maximum <= 0 then return 0 end
+	if current >= previous then return maximum end
+	if previous == maximum then return current end
+	return current / previous * maximum
+end
+function Module.resizeMana(pool: Pool, maximum: number, now: number)
+	-- Settle elapsed regeneration against the old cap and rate first.
+	Module.update(pool, now)
+	if pool.maximum == maximum then return end
+	pool.mana = Module.rescale(pool.mana, pool.maximum, maximum)
+	pool.maximum = maximum
+end
 function Module.recalculate(pool: Pool, values: Values, now: number)
-	Module.update(pool, now); pool.maximum = values.maxMana; pool.regen = values.regen
-	pool.mana = math.min(pool.mana, pool.maximum) -- Level-up does not invent a mana refill.
+	Module.resizeMana(pool, values.maxMana, now)
+	pool.regen = values.regen
 end
 function Module.spend(pool: Pool, amount: number): boolean
 	if not finite(amount) or amount < 0 or amount > pool.mana then return false end
@@ -34828,7 +34843,7 @@ S.Mana=25; S.Cooldown=150
 S.Source=table.freeze({MinimumLevels={6,10,14},Preparation={10,7,4},ManaRestore={200,350,500},Attack={10,30,50},SpeedWarcraft=105})
 -- A07Y inherits vanilla AIl2=300; custom objects do not inherit modifications
 -- to the original AIl2. Native 1.26 AbilityData.slk resolves AId3/AId7 armor.
-S.Policy=table.freeze({RuntimeRanks=3,Armor={3,7,15},ArmorProvisional=false,Health={150,200,300},Rank3HealthProvisional=false,Rank3HealthBasis="NativeAIl2DataA1_300",CleanupSeconds=51,AuraSeconds=47,CapacityDoesNotHeal=true,MeditationImplemented=true})
+S.Policy=table.freeze({RuntimeRanks=3,Armor={3,7,15},ArmorProvisional=false,Health={150,200,300},Rank3HealthProvisional=false,Rank3HealthBasis="NativeAIl2DataA1_300",CleanupSeconds=51,AuraSeconds=47,PreserveHealthPercentage=true,MeditationImplemented=true})
 export type Modifier={health: number,armor: number,attack: number,speedWarcraft: number}
 export type Cast={id: number,owner: string,round: number,life: number,rank: number,phase: string,readyAt: number,expiresAt: number,auraUntil: number,activated: boolean,meditation: boolean,cloneSpawnAt: number,clonesSpawned: boolean}
 export type State={owner: string,round: number,life: number,serial: number,lastRequest: number,cooldownAt: number,active: Cast?}
@@ -43754,7 +43769,6 @@ return table.freeze({
  StartingLevel = 1, MaxLevel = 30, StartingGold = 100,
  XPBase = 100, XPPerLevel = 50, MaxGrant = 1000000, MaxGold = 1000000,
  BaseStats = { WalkSpeed = 16, AttackDamageMultiplier = 1, Defense = 0 },
- LevelHeal = 10,
  DefenseScale = 100, XPRange = 70, AttributionWindow = 10,
  PassiveGold = 18, PassiveInterval = 10,
  SingleLanePassive=32, SingleLaneShare=.65, ClassicShare=.20,
@@ -51830,6 +51844,7 @@ local Progression = require(script.Parent.HeroProgressionService)
 local Fighters = require(script.Parent.FighterStateService)
 local Teams = require(script.Parent.TeamService)
 local Layers = require(Shared.Abilities.StatLayers)
+local Resource = require(Shared.Abilities.NarutoResources)
 local modifiers: {[Model]: Layers.Layers} = setmetatable({}, {__mode="k"})
 type AttributeLayer={strength:number,agility:number,speedMultiplier:number}
 local attributeLayers:{[Model]:{[string]:AttributeLayer}}=setmetatable({}, {__mode="k"})
@@ -51886,16 +51901,30 @@ function Stats.GetForModel(model: Model): Logic.Stats?
  local player = Players:GetPlayerFromCharacter(model)
  return if player and Progression.Get(player) then Stats.Get(player) else nil
 end
-function Stats.RecalculateStats(player: Player, fullHealth: boolean?, healing: number?)
+-- Resolve the current life at commit time, including purchases between two casts.
+local manaPool: ((Player, Model) -> Resource.Pool?)? = nil
+function Stats.BindManaPool(provider: (Player, Model) -> Resource.Pool?)
+ manaPool=provider
+end
+function Stats.RecalculateStats(player: Player, fullHealth: boolean?)
  local model = player.Character; local profile = Progression.Get(player)
  if not model or not profile then return end
  local humanoid = model:FindFirstChildOfClass("Humanoid"); if not humanoid then return end
- local values = Stats.Get(player); local before = humanoid.Health
+ local values = Stats.Get(player)
+ local before, previous = humanoid.Health, humanoid.MaxHealth
  equipped[model]=values
  model:SetAttribute("ItemHaste",values.Haste)
  model:SetAttribute("ItemTenacity",values.Tenacity)
- humanoid.MaxHealth = values.MaxHealth
- if before > 0 then humanoid.Health = if fullHealth then values.MaxHealth else math.min(values.MaxHealth, before + (healing or 0)) end
+ if previous~=values.MaxHealth then humanoid.MaxHealth=values.MaxHealth end
+ if before>0 and (fullHealth or previous~=humanoid.MaxHealth) then
+  humanoid.Health=if fullHealth then humanoid.MaxHealth else Resource.rescale(before,previous,humanoid.MaxHealth)
+ end
+ local pool=if manaPool then manaPool(player,model) else nil
+ if pool and pool.maximum~=values.MaxMana then
+  Resource.resizeMana(pool,values.MaxMana,workspace:GetServerTimeNow())
+  model:SetAttribute("MaxMana",pool.maximum)
+  model:SetAttribute("Mana",pool.mana)
+ end
  Fighters.SetWalkSpeed(model, values.WalkSpeed)
  local folder = Progression.GetFolder(player)
  if folder then
@@ -51967,9 +51996,9 @@ function Stats.Start()
    end
   end
  end)
- Progression.Changed.Event:Connect(function(player: Player, reason: string, levels: number, roundId: number?)
+ Progression.Changed.Event:Connect(function(player: Player, reason: string, _levels: number, roundId: number?)
   local match = Teams.GetState(); if match and roundId ~= match.roundId then return end
-  Stats.RecalculateStats(player, reason == "Reset", levels * Config.LevelHeal)
+  Stats.RecalculateStats(player, reason == "Reset")
  end)
  local function add(player: Player)
   connections[player] = {
@@ -61658,6 +61687,10 @@ function Service.Update(now: number)
 end
 function Service.Start()
 	if started then return end; started = true
+ Stats.BindManaPool(function(player:Player,model:Model):Resource.Pool?
+  local session=sessions[player]
+  return if session and session.character==model then session.pool else nil
+ end)
  local extraHooks={
   session=function(p:Player) return sessions[p] end,
   spend=function(p:Player,amount:number) local s=sessions[p];return s~=nil and Resource.spend(s.pool,amount) end,

@@ -36,7 +36,7 @@ local ok,err=xpcall(function()
  local sa,sb=Naruto.Get(a),Naruto.Get(b); assert(sa and sb)
  local ha=actor:FindFirstChildOfClass("Humanoid"); local hb=other:FindFirstChildOfClass("Humanoid"); assert(ha and hb)
  for _,c in {actor,other} do local h=c:FindFirstChild("Health"); if h and h:IsA("Script") then h:Destroy() end end -- isolate explicit capacity changes from Roblox passive regeneration
- ha.Health=200; hb.Health=250
+ ha.Health=ha.MaxHealth; hb.Health=hb.MaxHealth
  local baseA,baseB=Stats.Get(a),Stats.Get(b)
  sa.pool.mana=500; sb.pool.mana=500
  check("rank1 real cast",Ability.HandleRequest(a,1,actor,"SageMode",state.roundId))
@@ -47,7 +47,7 @@ local ok,err=xpcall(function()
  check("source10and7 preparation",math.abs(ca.readyAt-workspace:GetServerTimeNow()-10)<.1 and math.abs(cb.readyAt-workspace:GetServerTimeNow()-7)<.1)
  check("cooldown150 from cast",math.abs(sa.sage.cooldownAt-workspace:GetServerTimeNow()-150)<.1)
  check("preparation immobilizes",ha.WalkSpeed==0 and hb.WalkSpeed==0)
- check("no early modifiers or heal",Stats.Get(a).AttackDamageBonus==0 and ha.MaxHealth==baseA.MaxHealth and ha.Health==200)
+ check("no early modifiers",Stats.Get(a).AttackDamageBonus==0 and ha.MaxHealth==baseA.MaxHealth and ha.Health==ha.MaxHealth)
  check("M1 rejected during preparation",Combat.HandleRequest(a,1,actor,state.roundId)=="Rejected")
  local accepted,reason=Ability.HandleRequest(a,2,actor,"Rasengan",state.roundId)
  check("other hero casts blocked during prep",not accepted and reason=="Busy")
@@ -61,7 +61,7 @@ local ok,err=xpcall(function()
  check("rank2 direct mana restore350",math.abs(sb.pool.mana-(475+(workspace:GetServerTimeNow()-(cb.readyAt-7))*baseB.ManaRegen+350))<2)
  waitFor(function() return ca.phase=="Active" end,4,"rank1 activation")
  check("rank1 exact layer",Stats.Get(a).AttackDamageBonus==10 and ha.MaxHealth==baseA.MaxHealth+150 and Stats.Get(a).Defense==baseA.Defense+3)
- check("capacity addition does not heal",ha.Health==200 and hb.Health==250)
+ check("both ranks preserve full HP",ha.Health==ha.MaxHealth and hb.Health==hb.MaxHealth)
  check("speed105 converted once",math.abs(ha.WalkSpeed-baseA.WalkSpeed-105/16)<.01)
  check("rank1 direct mana restore200",math.abs(sa.pool.mana-(475+(workspace:GetServerTimeNow()-(ca.readyAt-10))*baseA.ManaRegen+200))<2)
  local target=Instance.new("Model"); target.Name="SageM1Target"

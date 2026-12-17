@@ -506,6 +506,10 @@ function Service.Update(now: number)
 end
 function Service.Start()
 	if started then return end; started = true
+ Stats.BindManaPool(function(player:Player,model:Model):Resource.Pool?
+  local session=sessions[player]
+  return if session and session.character==model then session.pool else nil
+ end)
  local extraHooks={
   session=function(p:Player) return sessions[p] end,
   spend=function(p:Player,amount:number) local s=sessions[p];return s~=nil and Resource.spend(s.pool,amount) end,

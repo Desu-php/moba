@@ -12,12 +12,13 @@ for index,p in Players:GetPlayers() do
  repeat task.wait(.1) until p.Character and p.Character:GetAttribute("HeroAppearanceVersion")
  local native=require(services.NarutoAbilityService).Get(p); assert(native)
  for _,child in p.Character:GetChildren() do if child:IsA("Script") and child.Name=="Health" then child:Destroy() end end -- Isolate level healing from default passive regeneration.
- local beforeMana=native.pool.mana; local beforeHealth=p.Character.Humanoid.Health
+ local manaFraction=native.pool.mana/native.pool.maximum
+ local hpFraction=p.Character.Humanoid.Health/p.Character.Humanoid.MaxHealth
  require(services.HeroProgressionService).AddXP(p,450)
  local deadline=os.clock()+1; repeat task.wait(.01) until native.pool.maximum==1555 or os.clock()>=deadline
- assert(math.abs(native.pool.mana-beforeMana)<1 and native.pool.maximum==1555,"Level-up unexpectedly refilled mana")
- assert(p.Character.Humanoid.Health==math.min(p.Character.Humanoid.MaxHealth,beforeHealth+30),"Unexpected HP level-up healing")
- print("[LearningGrowth] PASS HP/MP capacity update without refill",p.Name,beforeMana,native.pool.mana,p.Character.Humanoid.Health,p.Character.Humanoid.MaxHealth)
+ assert(math.abs(native.pool.mana-manaFraction*native.pool.maximum)<1 and native.pool.maximum==1555,"Level-up changed mana percentage")
+ assert(math.abs(p.Character.Humanoid.Health-hpFraction*p.Character.Humanoid.MaxHealth)<1,"Level-up changed HP percentage")
+ print("[LearningGrowth] PASS HP/MP percentages",p.Name,native.pool.mana,p.Character.Humanoid.Health,p.Character.Humanoid.MaxHealth)
  local c=p.Character; c:PivotTo(CFrame.new((index-1)*12,36,0)); c.HumanoidRootPart:SetNetworkOwner(p)
  local t=Instance.new("Model"); t.Name="ManualEnemy"..p.Name
  local r=Instance.new("Part"); r.Name="HumanoidRootPart"; r.Size=Vector3.new(4,5,3); r.Anchored=true; r.Color=Color3.new(1,.2,.2); r.CFrame=CFrame.new((index-1)*12,36,-5); r.Parent=t

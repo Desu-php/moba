@@ -74,7 +74,7 @@ local ok,err=xpcall(function()
  for rank=1,2 do
   profile.Learned.KCM=rank;Progress.Publish(p);Dev.Execute(p,"refresh");cast("KCM")
   snapshot(1420,1345,({91,116})[rank],({12.2,17.2})[rank],({320,370})[rank],"NarutoKcm")
-  check(N.Get(p).pool.mana<=1345,"KCM capacity clamps current mana")
+  check(near(N.Get(p).pool.mana,1345),"KCM keeps full chakra full")
   check(Fighters.Get(m).profile.AttackCooldown==1.8,"KCM native base cadence")
   if rank==2 then
    cast("SageMode");waitFor(function()return m:GetAttribute("SagePhase")=="Active"end,6)
@@ -82,7 +82,7 @@ local ok,err=xpcall(function()
   end
   N.Get(p).pool.mana=400;cast("KcmCancel")
   waitFor(function()return not m:GetAttribute("KcmActive")end,3)
-  check(N.Get(p).pool.mana<420,"exit does not refill mana")
+  check(math.abs(N.Get(p).pool.mana-400*1945/1345)<4,"KCM exit keeps chakra percentage plus elapsed regeneration")
   if rank==2 then snapshot(1720,1945,116,22.2,375,"OrangeNinja");expireSage()end
   snapshot(1420,1945,66,7.2,270,"OrangeNinja")
  end
@@ -96,7 +96,7 @@ local ok,err=xpcall(function()
  check(Kurama.ObserveBuffRemoved(p,m:GetAttribute("LifeId"),m:GetAttribute("RoundId"),m:GetAttribute("KuramaCastId")),"native-style full form expiry")
  waitFor(function()return not m:GetAttribute("KuramaActive")end,2)
  snapshot(1420,1945,66,7.2,270,"OrangeNinja")
- check(h.Health<=math.min(beforeHP,1420)+2 and N.Get(p).pool.mana<=beforeMP+3,"expiry no free refill")
+ check(math.abs(h.Health-beforeHP*1420/3920)<3 and N.Get(p).pool.mana<=beforeMP+3,"expiry preserves HP fraction")
  K.Remove(p);task.wait(.15);Dev.Execute(p,"refresh")
  -- Bind retained full-form balance, then explicitly reset development cooldown.
  serial+=1;local admitted,why=N.TryCast(p,"KuramaForm",serial,workspace:GetServerTimeNow())

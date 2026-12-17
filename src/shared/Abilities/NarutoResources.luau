@@ -29,9 +29,24 @@ function Module.update(pool: Pool, now: number)
 	if not finite(now) or now < pool.at then return end
 	pool.mana = math.min(pool.maximum, pool.mana + (now - pool.at) * pool.regen); pool.at = now
 end
+-- HP and ordinary chakra keep their fill fraction on both gain and loss.
+-- Round only for display. Reapplying an unchanged maximum is a no-op.
+function Module.rescale(current: number, previous: number, maximum: number): number
+	if current <= 0 or previous <= 0 or maximum <= 0 then return 0 end
+	if current >= previous then return maximum end
+	if previous == maximum then return current end
+	return current / previous * maximum
+end
+function Module.resizeMana(pool: Pool, maximum: number, now: number)
+	-- Settle elapsed regeneration against the old cap and rate first.
+	Module.update(pool, now)
+	if pool.maximum == maximum then return end
+	pool.mana = Module.rescale(pool.mana, pool.maximum, maximum)
+	pool.maximum = maximum
+end
 function Module.recalculate(pool: Pool, values: Values, now: number)
-	Module.update(pool, now); pool.maximum = values.maxMana; pool.regen = values.regen
-	pool.mana = math.min(pool.mana, pool.maximum) -- Level-up does not invent a mana refill.
+	Module.resizeMana(pool, values.maxMana, now)
+	pool.regen = values.regen
 end
 function Module.spend(pool: Pool, amount: number): boolean
 	if not finite(amount) or amount < 0 or amount > pool.mana then return false end

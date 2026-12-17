@@ -18,7 +18,6 @@ return table.freeze({
  StartingLevel = 1, MaxLevel = 30, StartingGold = 100,
  XPBase = 100, XPPerLevel = 50, MaxGrant = 1000000, MaxGold = 1000000,
  BaseStats = { WalkSpeed = 16, AttackDamageMultiplier = 1, Defense = 0 },
- LevelHeal = 10,
  DefenseScale = 100, XPRange = 70, AttributionWindow = 10,
  PassiveGold = 18, PassiveInterval = 10,
  SingleLanePassive=32, SingleLaneShare=.65, ClassicShare=.20,

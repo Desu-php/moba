@@ -21,6 +21,7 @@ local Progression = require(script.Parent.HeroProgressionService)
 local Fighters = require(script.Parent.FighterStateService)
 local Teams = require(script.Parent.TeamService)
 local Layers = require(Shared.Abilities.StatLayers)
+local Resource = require(Shared.Abilities.NarutoResources)
 local modifiers: {[Model]: Layers.Layers} = setmetatable({}, {__mode="k"})
 type AttributeLayer={strength:number,agility:number,speedMultiplier:number}
 local attributeLayers:{[Model]:{[string]:AttributeLayer}}=setmetatable({}, {__mode="k"})
@@ -77,16 +78,30 @@ function Stats.GetForModel(model: Model): Logic.Stats?
  local player = Players:GetPlayerFromCharacter(model)
  return if player and Progression.Get(player) then Stats.Get(player) else nil
 end
-function Stats.RecalculateStats(player: Player, fullHealth: boolean?, healing: number?)
+-- Resolve the current life at commit time, including purchases between two casts.
+local manaPool: ((Player, Model) -> Resource.Pool?)? = nil
+function Stats.BindManaPool(provider: (Player, Model) -> Resource.Pool?)
+ manaPool=provider
+end
+function Stats.RecalculateStats(player: Player, fullHealth: boolean?)
  local model = player.Character; local profile = Progression.Get(player)
  if not model or not profile then return end
  local humanoid = model:FindFirstChildOfClass("Humanoid"); if not humanoid then return end
- local values = Stats.Get(player); local before = humanoid.Health
+ local values = Stats.Get(player)
+ local before, previous = humanoid.Health, humanoid.MaxHealth
  equipped[model]=values
  model:SetAttribute("ItemHaste",values.Haste)
  model:SetAttribute("ItemTenacity",values.Tenacity)
- humanoid.MaxHealth = values.MaxHealth
- if before > 0 then humanoid.Health = if fullHealth then values.MaxHealth else math.min(values.MaxHealth, before + (healing or 0)) end
+ if previous~=values.MaxHealth then humanoid.MaxHealth=values.MaxHealth end
+ if before>0 and (fullHealth or previous~=humanoid.MaxHealth) then
+  humanoid.Health=if fullHealth then humanoid.MaxHealth else Resource.rescale(before,previous,humanoid.MaxHealth)
+ end
+ local pool=if manaPool then manaPool(player,model) else nil
+ if pool and pool.maximum~=values.MaxMana then
+  Resource.resizeMana(pool,values.MaxMana,workspace:GetServerTimeNow())
+  model:SetAttribute("MaxMana",pool.maximum)
+  model:SetAttribute("Mana",pool.mana)
+ end
  Fighters.SetWalkSpeed(model, values.WalkSpeed)
  local folder = Progression.GetFolder(player)
  if folder then
@@ -158,9 +173,9 @@ function Stats.Start()
    end
   end
  end)
- Progression.Changed.Event:Connect(function(player: Player, reason: string, levels: number, roundId: number?)
+ Progression.Changed.Event:Connect(function(player: Player, reason: string, _levels: number, roundId: number?)
   local match = Teams.GetState(); if match and roundId ~= match.roundId then return end
-  Stats.RecalculateStats(player, reason == "Reset", levels * Config.LevelHeal)
+  Stats.RecalculateStats(player, reason == "Reset")
  end)
  local function add(player: Player)
   connections[player] = {

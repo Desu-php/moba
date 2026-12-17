@@ -2,7 +2,7 @@
 
 Source: `source/naruto-progression-and-branches-contract.txt`, A09J and Meditation Mode; exact map SHA256 `8c5750f178a7f1d66a4f04e8d0c585168e51f93c924149858fbb8d731193a5c8`. This implementation does not import Warcraft assets or claim native-engine parity.
 
-Sage ranks I/II/III learn at 6/10/14, consume one point each, prepare 10/7/4 seconds, spend 25 ordinary mana and start a 150 second cooldown. Direct mode restores 200/350/500 once at activation. Attack bonuses 10/30/50 and movement 105 Warcraft units use the existing stat layer. Rank III armor 15 is explicit source data. Existing 51 second modifier cleanup and 47 second aura policies are retained. Capacity never heals current HP.
+Sage ranks I/II/III learn at 6/10/14, consume one point each, prepare 10/7/4 seconds, spend 25 ordinary mana and start a 150 second cooldown. Direct mode restores 200/350/500 once at activation. Attack bonuses 10/30/50 and movement 105 Warcraft units use the existing stat layer. Rank III armor 15 is explicit source data. Existing 51 second modifier cleanup and 47 second aura policies are retained. Entering and leaving Sage mode preserves the current health percentage.
 
 Rank III HP uses an explicit **provisional 300 capacity policy** from the tooltip. The source's A07Y/AIl2 inheritance can resolve to 150 or 300 depending on native original-object override handling, which is not certified. `SageState.Policy.Rank3HealthProvisional` and character `SageHealthProvisional` expose this distinction. Ranks I/II inherited armor remains the existing provisional 3/7 policy.
 
