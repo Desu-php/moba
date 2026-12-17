@@ -206,6 +206,9 @@ function HUD.Start()
    end
    points.Text=table.concat(flags,"  ·  ")
   end
+  local reason=Controller.Rejection()
+  points.TextColor3=if reason then Color3.fromRGB(255,150,110) else View.Gold
+  if reason then points.Text=reason end
  end)
 end
 return HUD

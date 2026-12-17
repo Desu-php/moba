@@ -100,10 +100,10 @@ function Summons.crow(s,point,rank,book,stats)
    if not active() or not clone.Parent then return end
    local pos=clone:GetPivot().Position
    for _,t in Field.near(m,pos,31.25) do
-    if t:GetAttribute("EntityKind")~="Hero" or not Illusions.available(t) or t:GetAttribute("SleepUntil") or not Targets.Visible(clone,t,pos,t:GetPivot().Position) then continue end
+    if t:GetAttribute("EntityKind")~="Hero" or not Targets.Visible(clone,t,pos,t:GetPivot().Position) then continue end
     for i=math.min(4,book),1,-1 do
-     local id=D.Groups[1].ids[i]
-     if (m:GetAttribute("Ready_"..id) or 0)>clock() or (pos-t:GetPivot().Position).Magnitude>D.Spells[id].range/16 then continue end
+     local id=D.Groups[D.GenjutsuSlot].ids[i]
+     if (m:GetAttribute("Ready_"..id) or 0)>clock() or (pos-t:GetPivot().Position).Magnitude>D.Spells[id].range/16 or not Illusions.available(t,id) then continue end
      s.cooldown(id)
      clone:SetAttribute("ItachiCast",id);clone:SetAttribute("ItachiCastAt",clock());clone:SetAttribute("ItachiDuration",.7)
      Illusions.cast(s,id,t,stats.Intelligence,clone)

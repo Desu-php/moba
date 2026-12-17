@@ -84,7 +84,7 @@ function Field.eyeStrike(model:Model,root:BasePart,enemy:Model,agility:number,ra
 end
 function Field.illusion(target:Model,now:number)
  local fighter=Fighters.GetOrCreate(target)
- if fighter then Fighters.Sleep(fighter,now);target:SetAttribute("SasukeGenjutsuUntil",now+3) end
+ if fighter then Fighters.Sleep(fighter,now,3,true) end
 end
 local transit:{[Model]:()->()}={}
 function Field.dimension(source:Model,target:Model,seconds:number?):boolean

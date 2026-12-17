@@ -182,15 +182,19 @@ function I.TryCast(player,id,now,target)
  if not f or f.logic.mode~="Idle" or (f.castLockUntil or 0)>now or (f.sleep and f.sleep.active) then return false,"Busy" end
  local s=session(player,m,f,profile)
  if id=="ItachiWater" and s.detonate then s.detonate();return true,"Accepted" end
- if (s.busy or 0)>now or s.fire or D.gate(id,m,now) then return false,"Busy" end
+ local gate=D.gate(id,m,now)
+ if gate then return false,gate end
+ if (s.busy or 0)>now or s.fire then return false,"Busy" end
  local origin=f.root.Position
  local point=origin
  if spell.target=="Enemy" then
-  if typeof(target)~="Instance" or not target:IsA("Model") or target:GetAttribute("EntityKind")~="Hero"
-   or not target:FindFirstChild("HumanoidRootPart") or target:FindFirstChildOfClass("ForceField")
-   or not Illusions.available(target) or not Damage.CanDamage(m,target) then return false,"Target" end
+  if typeof(target)~="Instance" or not target:IsA("Model") or target:GetAttribute("EntityKind")~="Hero" then return false,"Выберите вражеского героя" end
+  if not target:FindFirstChild("HumanoidRootPart") then return false,"Target" end
+  if target:FindFirstChildOfClass("ForceField") then return false,"Цель защищена силовым полем" end
+  if not Damage.CanDamage(m,target) then return false,"Target" end
+  if not Illusions.available(target,id) then return false,"Цель уже удерживается другой техникой" end
   point=target.HumanoidRootPart.Position
-  if not Targets.Visible(m,target,origin,point) then return false,"Target" end
+  if not Targets.Visible(m,target,origin,point) then return false,"Препятствие закрывает цель" end
  elseif spell.target=="Point" then
   if typeof(target)~="Vector3" then return false,"Target" end
   point=target

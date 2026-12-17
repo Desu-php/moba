@@ -2,7 +2,9 @@
 local Balance = require("../Config/BalanceConfig")
 -- Udre, Naruto Legend 1.7a FIX20.3. Numbers use Warcraft units.
 export type Spell={id:string,name:string,line:string,target:string,range:number,radius:number,mana:number,cd:number,duration:number,eye:number,hint:string}
+local KATON,GENJUTSU=1,2
 local D={
+ GenjutsuSlot=GENJUTSU,
  -- H001, war3map.j 96242, 96617, 96751, 114354. One snapshot and 25 radial steps.
  WaterWave=table.freeze({duration=1,interval=.04,step=16,splashRadius=120}),
  TsukiTick=.49, PaperTick=.1, LoopPenalty=20, LoopCap=50, LoopBreak=700,
@@ -11,8 +13,8 @@ local D={
  Direct={[3]="ItachiEye",[4]="ItachiWater",[5]="ItachiCrow"} :: {[number]:string},
  Spells={} :: {[string]:Spell}, Ids={} :: {string},
  Groups={
-  {name="Гендзюцу",ids={"ItachiBind","ItachiPaper","ItachiDark","ItachiUtakata","ItachiMirror","ItachiLoop"}},
   {name="Катон",ids={"ItachiFire","ItachiPhoenix","ItachiJump","ItachiBlackFire"}},
+  {name="Гендзюцу",ids={"ItachiBind","ItachiPaper","ItachiDark","ItachiUtakata","ItachiMirror","ItachiLoop"}},
   {name="Шаринган",ids={"ItachiEye"}},
   {name="Подмена",ids={"ItachiWater"}},
   {name="Карасу",ids={"ItachiCrow"}},
@@ -22,20 +24,20 @@ local D={
 }
 local function add(g:number,i:number,name:string,target:string,range:number,radius:number,mana:number,cd:number,duration:number,eye:number,hint:string)
  local id=D.Groups[g].ids[i]
- local line=if g==1 then "ItachiGen" elseif g==2 then "ItachiFire" elseif g==4 or g==5 then id else "ItachiEye"
+ local line=if g==GENJUTSU then "ItachiGen" elseif g==KATON then "ItachiFire" elseif g==4 or g==5 then id else "ItachiEye"
  D.Spells[id]={id=id,name=name,line=line,target=target,range=range,radius=radius,mana=mana,cd=cd,duration=duration,eye=eye,hint=hint}
  table.insert(D.Ids,id)
 end
-add(1,1,"Касегуи","Enemy",300,0,70,60,3,1,"Сон на 3 с и потеря 80 чакры. Удар будит цель, вражеская атака добавляет 50 чистого урона.")
-add(1,2,"Моеру Ками","Enemy",450,0,80,40,4,1,"Удерживает 4 с даже под ударами и сжигает 50 чакры в секунду.")
-add(1,3,"Агаре Куро","Enemy",460,0,100,80,3,1,"Сон на 3 с, потеря 20 чакры в секунду. Если не разбудить, цель замедлится на 40% на 6 с.")
-add(1,4,"Утаката","Enemy",500,140,100,60,3.7,1,"После сна вороны бьют по исходной точке. Урон 250 + 4 × интеллект. Союзник может разбудить цель.")
-add(1,5,"Кьё Тенчитен","Self",0,0,100,120,8,1,"Первый удар за 8 с открывает 4 с зеркала. Урон возвращается врагу в пределах 2000.")
-add(1,6,"Изанами","Enemy",240,0,100,240,5,1,"5 с записи. Движение и атаки продлевают петлю до 50 с. Вражеский удар прерывает её с 700 урона, иначе 20 с без атак и техник. Правый глаз закрыт на 240 с.")
-add(2,1,"Гикаку","Point",1000,300,50,35,4,0,"Огненное дыхание. Удержание расходует 25 чакры в секунду. Общий откат Катона.")
-add(2,2,"Хосенка","Point",1500,100,50,35,4,0,"Серия из 20 огненных снарядов, урон вблизи снижен.")
-add(2,3,"Тсумабени","Point",1500,100,180,35,.5,0,"Отскок назад и веер из 14 огненных снарядов.")
-add(2,4,"Чёрный Катон","Point",1000,300,390,100,4,4,"После трёх секунд дыхания поджигает землю чёрным пламенем. Запускает и откат Катона.")
+add(GENJUTSU,1,"Касегуи","Enemy",300,0,70,60,3,1,"Сон на 3 с и потеря 80 чакры. Удар будит цель, вражеская атака добавляет 50 чистого урона.")
+add(GENJUTSU,2,"Моеру Ками","Enemy",450,0,80,40,4,1,"Удерживает 4 с даже под ударами и сжигает 50 чакры в секунду.")
+add(GENJUTSU,3,"Агаре Куро","Enemy",460,0,100,80,3,1,"Сон на 3 с, потеря 20 чакры в секунду. Если не разбудить, цель замедлится на 40% на 6 с.")
+add(GENJUTSU,4,"Утаката","Enemy",500,140,100,60,3.7,1,"После сна вороны бьют по исходной точке. Урон 250 + 4 × интеллект. Союзник может разбудить цель.")
+add(GENJUTSU,5,"Кьё Тенчитен","Self",0,0,100,120,8,1,"Первый удар за 8 с открывает 4 с зеркала. Урон возвращается врагу в пределах 2000.")
+add(GENJUTSU,6,"Изанами","Enemy",240,0,100,240,5,1,"5 с записи. Движение и атаки продлевают петлю до 50 с. Вражеский удар прерывает её с 700 урона, иначе 20 с без атак и техник. Правый глаз закрыт на 240 с.")
+add(KATON,1,"Гикаку","Point",1000,300,50,35,4,0,"Огненное дыхание. Удержание расходует 25 чакры в секунду. Общий откат Катона.")
+add(KATON,2,"Хосенка","Point",1500,100,50,35,4,0,"Серия из 20 огненных снарядов, урон вблизи снижен.")
+add(KATON,3,"Тсумабени","Point",1500,100,180,35,.5,0,"Отскок назад и веер из 14 огненных снарядов.")
+add(KATON,4,"Чёрный Катон","Point",1000,300,390,100,4,4,"После трёх секунд дыхания поджигает землю чёрным пламенем. Запускает и откат Катона.")
 add(3,1,"Шаринган","Self",0,0,20,.5,0,0,"Глазные техники сами открывают глаз. 10 чакры/с, Мангэкё ещё 2. Шанс перемещения с ударом растёт с рангом.")
 add(4,1,"Подмена","Self",0,300,50,40,20,0,"Исчезните на 3 с. Клон взрывается при атаке или повторном нажатии 4. Волна отбрасывает врагов на 25 студов за 1 с. Урон 60 × ранг + ловкость.")
 add(5,1,"Карасу","Point",400,100,150,100,14,0,"Укажите врага для 4 с помех атакам или свободное место для призыва возле себя. Ворон сам сражается и применяет одну иллюзию с общим откатом.")

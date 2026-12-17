@@ -47,9 +47,15 @@ local correctionModel: Model? = nil
 -- Corrections bridge replication latency; replicated deadlines remain authoritative after that window.
 local correctionUntil = 0
 local lastReason = ""
+local rejection: string? = nil
+local rejectionUntil=0
+function Controller.Rejection():string?
+ return if os.clock()<rejectionUntil then rejection else nil
+end
 local selectingCommand: string? = nil
 local needsTarget = Targeting.IsTargeted
 function Controller.CancelCloneCommand()
+ rejection=nil
 	selectingCommand = nil; quickKey = nil; Targeting.Clear(); Players.LocalPlayer:SetAttribute("SelectingCloneTarget", nil); lastReason = ""
 end
 function Controller.SelectedAbility(): string? return selectingCommand end
@@ -114,8 +120,13 @@ function Controller.Unavailable(summonOrder: boolean?): string?
 	if Gui.MenuIsOpen or player:GetAttribute("StatsOpen")==true or player:GetAttribute("DeveloperConsoleOpen")==true then return "Закройте меню" end
 	local match = ReplicatedStorage:FindFirstChild("SurvivalState")
 	if not match or match:GetAttribute("Phase") ~= "InProgress" then return "Ожидание матча" end
-	if ((model:GetAttribute("SleepUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Sleep" end
-	if not summonOrder and model:GetAttribute("CombatState") == "Stunned" then return "Контроль" end
+	local now=workspace:GetServerTimeNow()
+	local sleep=(model:GetAttribute("SleepUntil") or 0) :: number
+	if sleep>now then return string.format("Вы спите ещё %.1f с",sleep-now) end
+	if not summonOrder and model:GetAttribute("CombatState") == "Stunned" then
+		local left=((model:GetAttribute("CombatStunUntil") or 0) :: number)-now
+		return if left>0 then string.format("Вы под контролем ещё %.1f с",left) else "Вы под контролем"
+	end
 	if not summonOrder and model:GetAttribute("AbilityId") ~= "" and model:GetAttribute("AbilityId") ~= nil then return "Подготовка" end
 	local nextM1 = model:GetAttribute("CombatNextAttackAt")
 	if not summonOrder and typeof(nextM1) == "number" and nextM1 > workspace:GetServerTimeNow() then return "Восстановление" end
@@ -398,7 +409,12 @@ function Controller.AbilityUnavailable(id: string): string?
  return nil
 end
 local function reject(reason: string): boolean
+ rejection=reason;rejectionUntil=os.clock()+2
  lastReason=reason; Controller.Changed:Fire(); return false
+end
+local function cooldownReason(id:string):string?
+ local left=Controller.Remaining(id)
+ return if left>0 then string.format("Перезарядка · ещё %.1f с",math.ceil(left*10)/10) else nil
 end
 local function aimReason(id:string):string?
  if QuickRules.isKcmFinish(id) then
@@ -407,11 +423,18 @@ local function aimReason(id:string):string?
  end
  return Controller.AbilityUnavailable(id)
 end
+function Controller.CheckCast(id:string):boolean
+ local reason=Controller.AbilityUnavailable(id) or cooldownReason(id)
+ if reason then return reject(reason) end
+ return true
+end
 function Controller.BeginTarget(id: string): boolean
  if not needsTarget(id) then return false end
  local reason=aimReason(id)
  if reason then return reject(reason) end
- if Controller.Remaining(id)>0 then return reject("Способность восстанавливается") end
+ local cooldown=cooldownReason(id)
+ if cooldown then return reject(cooldown) end
+ rejection=nil
  quickKey=nil; selectingCommand=id; Players.LocalPlayer:SetAttribute("SelectingCloneTarget",true)
  lastReason="ЛКМ — применить · ПКМ / Esc — отмена"; Controller.Changed:Fire(); return true
 end
@@ -441,13 +464,12 @@ local function finishSelection()
 end
 local function dispatch(id: string, selectedTarget: any): boolean
 	if not remote or not Config.Abilities[id] then return false end
-	local reason=Controller.AbilityUnavailable(id); if reason then return reject(reason) end
-	if Controller.Remaining(id)>0 then return reject("Способность восстанавливается") end
+	if not Controller.CheckCast(id) then return false end
 	local model = Players.LocalPlayer.Character; if not model then return false end
 	local target = if needsTarget(id) or id=="RasenshurikenThrow" then selectedTarget else nil
 	if needsTarget(id) and not target then return Controller.BeginTarget(id) end
 	serial += 1; if serial > Config.MaxRequestId then return false end
-	pendingId = serial; pendingAt = workspace:GetServerTimeNow(); pendingAbility=id; lastReason = ""
+	pendingId = serial; pendingAt = workspace:GetServerTimeNow(); pendingAbility=id; lastReason = ""; rejection=nil
  if selectingCommand then finishSelection() end
 	if target then remote:FireServer(serial, model, id, target, Rounds.Current())
 	else remote:FireServer(serial, model, id, Rounds.Current()) end
@@ -472,7 +494,7 @@ local function queueUpgrade(id: string): boolean
  local queue=upgrades
  -- Repeated presses on a submitted/queued step never send a second request.
  if queue and not queue.closed and (queue.awaiting==id or queue.stage==id or table.find(queue.items,id)) then return true end
- if Controller.Remaining(id)>0 then return reject("Способность восстанавливается") end
+ local cooldown=cooldownReason(id);if cooldown then return reject(cooldown) end
  if ((model:GetAttribute("Mana") or 0) :: number)<200 then return reject("Для усиления нужно ещё 200 чакры") end
  if not queue or queue.closed or upgradeCharacter~=model then
   local variant=model:GetAttribute("RasenganVariant");if variant=="KcmRasenganBook" then variant="Odama" end
@@ -562,7 +584,7 @@ function Controller.QuickCast(wanted:string,target:Model?):boolean
  if wanted=="Rasenshuriken" and Controller.Remaining("RasenshurikenThrow")>0 then return reject("Бросок восстанавливается") end
  local total=0
  for _,id in steps do
-  if Controller.Remaining(id)>0 then return reject("Способность восстанавливается") end
+  local cooldown=cooldownReason(id);if cooldown then return reject(cooldown) end
   total+=Controller.Cost(id)
  end
  if ((m:GetAttribute("Mana") or 0) :: number)<total then return reject("Нужно "..total.." чакры на подготовку") end
@@ -656,7 +678,7 @@ function Controller.GetMessage(): string
  local model=Players.LocalPlayer.Character
  if lastReason~="" then return lastReason end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" then return Obito.ControlsHint end
- if Players.LocalPlayer:GetAttribute("HeroId")=="Itachi" then return "1 — Иллюзии · 2 — Катон · 3 — Глаз · 4 — Подмена · 5 — Вороны · 6 — Мангэкё · 7 — Сусаноо" end
+ if Players.LocalPlayer:GetAttribute("HeroId")=="Itachi" then return "1 — Катон · 2 — Гендзюцу · 3 — Глаз · 4 — Подмена · 5 — Вороны · 6 — Мангэкё · 7 — Сусаноо" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Zabuza" then return "1 — клоны · 2 — захват · 3 — туман / исчезнуть · 4 — дракон · 5 — водоворот · 6 — демон" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Neji" then return "1 — Кайтен · 2 — Кушо · 3 — Бьякуган · Колесо ↑ вдаль / ↓ вокруг · 4/6 — ладони · 5 — блок · 7 — Хасангеки" end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Guy" then return "1 — Сенпу · 2 — нунчаки · 3 — Нингаме · 4 — врата · 5–7 — техники врат" end
@@ -716,7 +738,8 @@ function Controller.Start()
 	RunService.Heartbeat:Connect(function()
   flushQuickCast();flushUpgrades()
 		if selectingCommand then
-   if aimReason(selectingCommand) then Controller.CancelCloneCommand(); Controller.Changed:Fire()
+   local blocked=aimReason(selectingCommand)
+   if blocked then Controller.CancelCloneCommand(); reject(blocked)
    else
     local reason=Targeting.Preview(selectingCommand)
     lastReason=(reason or "Цель доступна")..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ / Esc — отмена")
@@ -731,8 +754,12 @@ function Controller.Start()
 		pendingId = 0; pendingAbility=nil; if not message.accepted then clearUpgrades() end; correctionModel = message.character; corrections = message.ready; correctionUntil = workspace:GetServerTimeNow() + 1.5
 		local reasons: { [string]: string } = { Window="Окно усиления закрыто", Rank="Нужен следующий ранг Расенгана", FormAdapterUnverified="Усиления доступны в обычной форме", Unlearned="Способность не изучена", Rikudo="Нужен активный Рикудо", Hagoromo="Требуется дар Хагоромо", Chakra="Недостаточно чакры Курамы", Form="Недоступно в текущей форме", Range="Слишком далеко", Blocked="Путь перекрыт", Ground="Выберите устойчивую поверхность", Busy = "Дождитесь завершения действия", Cooldown = "Способность восстанавливается",
 			Unavailable = "Сейчас недоступно", RateLimited = "Слишком часто", Replay = "Запрос уже обработан", Mana = "Недостаточно маны",
-			Level = "Требуется уровень 4", Target = "Выберите доступного врага", Unsupported = "Ещё не доступно", UnsupportedTarget = "Эта ветка ещё не доступна" }
-		lastReason = if message.accepted then "" else reasons[message.reason] or (if typeof(message.reason)=="string" and string.find(message.reason,"[^%w]") then message.reason else "Запрос отклонён")
+			Level = "Требуется уровень 4", Target = "Выберите доступного врага", Stunned="Вы под контролем", Unsupported = "Ещё не доступно", UnsupportedTarget = "Эта ветка ещё не доступна" }
+		if not message.accepted then
+			reject(reasons[message.reason] or (if typeof(message.reason)=="string" and string.find(message.reason,"[^%w]") then message.reason else "Запрос отклонён"))
+			return
+		end
+		lastReason="";rejection=nil
 		Controller.Changed:Fire()
 	end)
 	Players.LocalPlayer.CharacterAdded:Connect(function() pendingId = 0; pendingAbility=nil; clearUpgrades(); corrections = {}; correctionModel = nil; Controller.CancelCloneCommand() end)

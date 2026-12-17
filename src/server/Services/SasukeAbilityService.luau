@@ -285,12 +285,8 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  elseif id=="SasukeGenjutsu" and victim then
   local vf=Fighters.GetOrCreate(victim)
   if vf then
-   Fighters.Sleep(vf,now)
-   if vf.sleep then
-    vf.sleep.untilAt=now+(if s.mode>=2 then 4 else 3)
-    vf.sleep.wakeSlowDuration=if s.mode==3 then 6 else nil
-    (victim :: Model):SetAttribute("SleepUntil",vf.sleep.untilAt);(victim :: Model):SetAttribute("SasukeGenjutsuUntil",vf.sleep.untilAt)
-   end
+   Fighters.Sleep(vf,now,if s.mode>=2 then 4 else 3,true)
+   if vf.sleep and s.mode==3 then vf.sleep.wakeSlowDuration=6 end
   end
   emit(s,"Genjutsu",point,2,1,{rinnegan=s.mode==3})
  elseif id=="Amenotejikara" then

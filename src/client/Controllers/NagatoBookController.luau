@@ -83,7 +83,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local function activate(i:number)
 		local id=action(page,i);if not id or blocked() then return end
 		if map and id=="ObitoTravel" then hide();map.toggle();return end
-		if Controller.AbilityUnavailable(id) or Controller.Remaining(id)>0 then return end
+		-- The shared cast path reports the reason without closing the book.
+		if not Controller.CheckCast(id) then return end
 		Controller.CancelCloneCommand()
 		if Controller.TryCast(id) and hero~="Obito" and hero~="Itachi" and hero~="Madara" and hero~="Kakashi" then hide() end
 	end

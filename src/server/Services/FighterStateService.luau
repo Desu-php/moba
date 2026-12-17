@@ -271,14 +271,25 @@ function FighterStateService.LockCast(fighter: Fighter, untilAt: number)
  if untilAt>Workspace:GetServerTimeNow() then lockMovement(fighter)
  elseif fighter.logic.mode~="Stunned" then restoreMovement(fighter) end
 end
-function FighterStateService.Sleep(fighter: Fighter, now: number)
+function FighterStateService.Sleep(fighter: Fighter, now: number, duration: number?, attackBonus: boolean?)
  if fighter.humanoid.Health<=0 then return end
  fighter.logic.step=0
  Equipment.control(fighter.character)
- fighter.sleep=Sleep.new(now)
+ -- Overlapping dreams wake together. Keep the status identity for active drains.
+ local status=fighter.sleep
+ if not status or not Sleep.isActive(status,now) then
+  status=Sleep.new(now)
+  fighter.sleep=status
+ end
+ local deadline=now+(duration or 3)
+ status.untilAt=math.max(status.untilAt,deadline)
+ if attackBonus then
+  local previous=(fighter.character:GetAttribute("SasukeGenjutsuUntil") or 0) :: number
+  fighter.character:SetAttribute("SasukeGenjutsuUntil",math.max(previous,deadline))
+ end
  fighter.logic.active=nil; fighter.logic.buffered=nil
  if fighter.logic.mode=="Attacking" then fighter.logic.mode="Idle" end
- fighter.character:SetAttribute("SleepUntil",now+3)
+ fighter.character:SetAttribute("SleepUntil",status.untilAt)
  lockMovement(fighter); FighterStateService.Publish(fighter)
 end
 function FighterStateService.WakeSleep(fighter: Fighter)

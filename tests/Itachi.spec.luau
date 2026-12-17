@@ -7,6 +7,12 @@ local Stats=require("../src/shared/Config/ItachiStatsConfig")
 local seen:{[string]:boolean}={}
 assert(Stats.Attributes.Strength==13 and Stats.Attributes.Agility==16)
 assert(#D.GroupKeys==7 and #D.Groups==7)
+assert(Kit.learning("Itachi","One")=="ItachiFire" and Kit.learning("Itachi","Two")=="ItachiGen")
+assert(D.Groups[1].ids[1]=="ItachiFire" and Learning.unlocked("Itachi",D.Groups[1].ids[1],1))
+assert(D.GenjutsuSlot==2 and D.Groups[2].ids[2]=="ItachiPaper")
+for _,id in D.Groups[D.GenjutsuSlot].ids do
+ assert(D.Spells[id].line=="ItachiGen" and not Learning.unlocked("Itachi",id,1))
+end
 for i,g in D.Groups do
  assert(#g.ids<=#D.ActionKeys and Kit.learning("Itachi",D.GroupKeys[i])==D.Spells[g.ids[1]].line)
  for _,id in g.ids do

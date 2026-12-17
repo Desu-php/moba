@@ -1,6 +1,5 @@
 --!nonstrict
--- Status ownership is per victim. A later effect never releases an older
--- channel's replacement or restores resources from a previous life.
+-- Each illusion owns its timer. Only the physical restraint is shared.
 local Players=game:GetService("Players")
 local Field=require(script.Parent.KakashiField)
 local Fighters=require(script.Parent.FighterStateService)
@@ -16,10 +15,36 @@ local function drain(target,n)
  local s=p and Resource.Get(p)
  if s then s.pool.mana=math.max(0,s.pool.mana-n);s.nextPublish=0 end
 end
+local function currentHold(target)
+ local group=holds[target]
+ if group and (group.f.releaseHold~=group.release or Fighters.Get(target)~=group.f) then
+  holds[target]=nil
+  return nil
+ end
+ return group
+end
+local function holding(target,token)
+ local group=currentHold(target)
+ return group and group.effects[token]
+end
+local function publishDeadline(group)
+ local latest=0
+ for effect in group.effects do latest=math.max(latest,effect.deadline) end
+ if latest~=group.f.logic.holdUntil then
+  group.f.logic.holdUntil=latest
+  Fighters.Publish(group.f)
+ end
+end
 local function endHold(target,token,completed)
- if holds[target]~=token then return end
- holds[target]=nil
- token.release()
+ local group=holds[target]
+ if not group or not group.effects[token] then return end
+ group.effects[token]=nil
+ if not next(group.effects) then
+  holds[target]=nil
+  group.release()
+ elseif currentHold(target) then
+  publishDeadline(group)
+ end
  if token.seal then
   local player=Players:GetPlayerFromCharacter(target)
   local spawn=player and player.RespawnLocation
@@ -37,20 +62,50 @@ local function endHold(target,token,completed)
 end
 local function hold(s,target,duration,seal)
  local f=Fighters.GetOrCreate(target)
- if not f or f.logic.holdUntil or f.root.Anchored then return nil end
+ if not f then return nil end
+ local group=currentHold(target)
+ local deadline=now()+duration+.1
+ if group then
+  if seal or group.seal then return nil end
+ else
+  if f.logic.holdUntil or f.root.Anchored then return nil end
+  group={f=f,release=Fighters.HoldForChannel(f,deadline),effects={},seal=seal}
+  holds[target]=group
+ end
  local token={owner=s,life=target:GetAttribute("LifeId"),round=target:GetAttribute("RoundId"),
-  release=Fighters.HoldForChannel(f,now()+duration+.1),seal=seal}
- holds[target]=token
+  deadline=deadline,seal=seal}
+ group.effects[token]=true
+ publishDeadline(group)
  if seal then target:SetAttribute("ItachiSealed",true);Field.hide(target,"ItachiSeal",true) end
  if seal then task.delay(duration,endHold,target,token,true) end
  return token
 end
-function I.available(t)
- return not holds[t] and not loops[t] and (t:GetAttribute("ItachiResistUntil") or 0)<=now() and not t:GetAttribute("SoulHeld")
+function I.available(t,id)
+ -- Totsuka and other heroes' captures still require exclusive control.
+ local group=currentHold(t)
+ if id=="ItachiSeal" and (group or loops[t]) then return false end
+ if group then return not group.seal end
+ if t:GetAttribute("SoulHeld") then return false end
+ if id=="ItachiPaper" or id=="ItachiTsuki" or id=="ItachiSeal" then
+  local root=t:FindFirstChild("HumanoidRootPart")
+  if not root or root.Anchored then return false end
+ end
+ return true
+end
+local function removeLoop(t,token)
+ local active=loops[t]
+ if not active or not active[token] then return end
+ active[token]=nil
+ if not next(active) then loops[t]=nil end
+ if token.hold then endHold(t,token.hold) end
 end
 function I.reset(s)
- for t,token in holds do if token.owner==s then endHold(t,token) end end
- for t,token in loops do if token.owner==s then loops[t]=nil end end
+ for t,active in loops do
+  for token in active do if token.owner==s then removeLoop(t,token) end end
+ end
+ for t,group in holds do
+  for token in group.effects do if token.owner==s then endHold(t,token) end end
+ end
 end
 function I.cast(s,id,t,int,source)
  local f=Fighters.GetOrCreate(t)
@@ -60,9 +115,6 @@ function I.cast(s,id,t,int,source)
  local seconds=D.Spells[id].duration
  local function valid()
   return s.current() and t.Parent and t:GetAttribute("LifeId")==life and Damage.CanDamage(s.model,t)
- end
- local function resist(sec)
-  t:SetAttribute("ItachiResistUntil",now()+sec+2)
  end
  local function pulse(name,duration)
   s.fx(name,origin,t,duration,source)
@@ -75,7 +127,9 @@ function I.cast(s,id,t,int,source)
   end)
  elseif id=="ItachiLoop" then
   local token={owner=s,attacks=0}
-  loops[t]=token
+  local active=loops[t] or {}
+  loops[t]=active
+  active[token]=true
   pulse(id,seconds)
   task.spawn(function()
    local start=now()
@@ -83,10 +137,7 @@ function I.cast(s,id,t,int,source)
    local moving=0
    for i=1,math.round(seconds/.05) do
     task.wait(math.max(0,start+i*.05-now()))
-    if loops[t]~=token or not valid() then
-     if loops[t]==token then loops[t]=nil end
-     return
-    end
+    if not active[token] or not valid() then removeLoop(t,token);return end
     local point=f.root.Position
     if ((point-last)*Vector3.new(1,0,1)).Magnitude>.025 then moving+=1 end
     last=point
@@ -99,36 +150,34 @@ function I.cast(s,id,t,int,source)
    local mana=pool and pool.pool.mana
    if duration>0 then
     token.hold=hold(s,t,duration)
-    if not token.hold then loops[t]=nil;return end
+    if not token.hold then removeLoop(t,token);return end
     pulse("LoopHold",duration)
     local begin=now()
     for i=1,math.ceil(duration) do
      task.wait(math.max(0,begin+math.min(i,duration)-now()))
-     if loops[t]~=token then return end
-     if not valid() or holds[t]~=token.hold then
-      loops[t]=nil;endHold(t,token.hold);return
+     if not active[token] or not valid() or not holding(t,token.hold) then
+      removeLoop(t,token);return
      end
      if i<=duration then
       f.humanoid.Health=math.min(hp,f.humanoid.MaxHealth)
       if pool and Resource.Get(player)==pool then pool.pool.mana=math.min(mana,pool.pool.maximum);pool.nextPublish=0 end
      end
     end
-    endHold(t,token.hold)
    end
-   loops[t]=nil
+   removeLoop(t,token)
    if valid() then t:SetAttribute("ItachiDisarmUntil",now()+D.LoopPenalty) end
   end)
  elseif id=="ItachiTsuki" then
   local token=hold(s,t,seconds)
   if not token then return end
-  pulse(id,seconds);resist(seconds)
+  pulse(id,seconds)
   local begin=now()
   local lock=begin+seconds
   Fighters.LockCast(s.f,lock)
   task.spawn(function()
    for i=1,math.ceil(seconds/D.TsukiTick) do
     task.wait(math.max(0,begin+math.min(seconds,i*D.TsukiTick)-now()))
-    if holds[t]~=token or not valid() or not s.model:GetAttribute("ItachiEye") or s.f.logic.mode=="Stunned" or s.f.sleep then break end
+    if not holding(t,token) or not valid() or not s.model:GetAttribute("ItachiEye") or s.f.logic.mode=="Stunned" or s.f.sleep then break end
     if i*D.TsukiTick<=seconds then
      Field.hit(s.model,t,int*.5,0,true)
      s.f.humanoid.Health=math.max(1,s.f.humanoid.Health-int*.25)
@@ -141,25 +190,24 @@ function I.cast(s,id,t,int,source)
  elseif id=="ItachiPaper" then
   local token=hold(s,t,seconds)
   if not token then return end
-  resist(seconds);pulse(id,seconds)
+  pulse(id,seconds)
   local begin=now()
   task.spawn(function()
    for i=1,math.round(seconds/D.PaperTick) do
     task.wait(math.max(0,begin+i*D.PaperTick-now()))
-    if not valid() or holds[t]~=token then break end
+    if not valid() or not holding(t,token) then break end
     drain(t,5)
    end
    endHold(t,token)
   end)
  else
   local duration=seconds
-  Field.illusion(t,now())
+  Fighters.Sleep(f,now(),duration,id=="ItachiBind")
   local sleep=f.sleep
   if not sleep then return end
-  sleep.untilAt=now()+duration
-  t:SetAttribute("SleepUntil",sleep.untilAt);t:SetAttribute("SasukeGenjutsuUntil",if id=="ItachiBind" then sleep.untilAt else nil)
-  resist(duration);pulse(id,duration)
-  if id=="ItachiBind" then drain(t,80)
+  pulse(id,duration)
+  if id=="ItachiBind" then
+   drain(t,80)
   elseif id=="ItachiDark" then
    task.spawn(function()
     for i=1,3 do
@@ -178,19 +226,23 @@ function I.cast(s,id,t,int,source)
  end
 end
 Damage.AttackAttempt.Event:Connect(function(attacker,target)
- local track=loops[attacker]
- if track and not track.hold then
+ local tracks=loops[attacker]
+ if tracks then
   -- NotifyAttackAttempt fires at windup and again on contact.
   local serial=attacker:GetAttribute("CombatAttackSerial")
-  if not serial or serial~=track.serial then track.attacks+=1;track.serial=serial end
+  for track in tracks do
+   if not track.hold and (not serial or serial~=track.serial) then track.attacks+=1;track.serial=serial end
+  end
  end
- local token=loops[target]
- if not token or not token.hold or holds[target]~=token.hold then return end
- loops[target]=nil
- endHold(target,token.hold)
- if token.owner.current() then
-  local hp=target:FindFirstChildOfClass("Humanoid")
-  if hp then Damage.Apply(token.owner.model,hp,D.LoopBreak,"Pure") end
+ local active=loops[target]
+ if not active then return end
+ for token in active do
+  if not token.hold or not holding(target,token.hold) then continue end
+  removeLoop(target,token)
+  if token.owner.current() then
+   local hp=target:FindFirstChildOfClass("Humanoid")
+   if hp then Damage.Apply(token.owner.model,hp,D.LoopBreak,"Pure") end
+  end
  end
 end)
 return I
