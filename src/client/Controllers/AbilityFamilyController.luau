@@ -15,6 +15,7 @@ local NarutoGroups=require(game.ReplicatedStorage.Shared.Abilities.NarutoMenu)
 local FireMenu=require(game.ReplicatedStorage.Shared.Abilities.SasukeFireMenu)
 local Eyes=require(game.ReplicatedStorage.Shared.Abilities.SasukeEyesMenu)
 local Pointer=require(script.Parent.AbilityPointerInput)
+local Descriptions:{[string]:string}=require(script.Parent.AbilityDescriptions)
 local Module={}
 local started=false
 function Module.Start(panel:Frame)
@@ -57,8 +58,9 @@ function Module.Start(panel:Frame)
   local id=action(index)
   if blocked() or not id or not Controller.IsUnlocked(id) then return end
   book.close();kakashi.close();obito.close()
-  if hero()=="OrangeNinja" then lightning.close();naruto.toggle(index);return end
-  naruto.close()
+  if hero()=="OrangeNinja" then
+   if NarutoGroups.Groups[index] then lightning.close();naruto.toggle(index);return end
+  else naruto.close() end
   if hero()=="Sasuke" and form()<3 and (index==1 or index==2 or index==5) then lightning.toggle(if index==1 then "Lightning" elseif index==2 then "Fire" else "Eyes");return end
   if id~="Sharingan" then lightning.close() end
   local slot=Kit.slots(hero(),form())[index];if not slot then return end
@@ -109,7 +111,7 @@ function Module.Start(panel:Frame)
    b.Visible=slot~=nil and id~=nil and Controller.IsUnlocked(id)
    if slot and state then View.showRank(b,hero(),if b.Visible then (state:GetAttribute("Rank_"..slot.line) or 0) :: number else 0) end
    if not slot or not id or not b.Visible then continue end
-   local menu=hero()=="OrangeNinja" or (not complete and hero()=="Sasuke" and (i==1 or i==2 or i==5))
+   local menu=(hero()=="OrangeNinja" and NarutoGroups.Groups[i]~=nil) or (not complete and hero()=="Sasuke" and (i==1 or i==2 or i==5))
    local family=if hero()=="OrangeNinja" then NarutoGroups.Groups[i] elseif i==1 then "Lightning" elseif i==2 then "Fire" else "Eyes"
    local rank=if state then (state:GetAttribute("Rank_SasukeEyes") or 0) :: number else 0
    local eyeToggle=not complete and hero()=="Sasuke" and i==4
@@ -129,7 +131,9 @@ function Module.Start(panel:Frame)
    local status=b:FindFirstChild("Status") :: TextLabel
    status.Visible=remaining<=0
    status.Text=if menu then (if player:GetAttribute("AbilityFamily")==family then "ОТКРЫТО" else "ОТКРЫТЬ") elseif active then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then "Закрыто" else "Готово"
-   if hero()=="Kakashi" and tooltip.hovered(b) then
+   if hero()=="OrangeNinja" and not menu and tooltip.hovered(b) then
+    tooltip.show(b,tostring(i),"Наруто Узумаки",slot.name,Descriptions[id] or slot.hint,Controller.Cost(id).." маны",reason or status.Text)
+   elseif hero()=="Kakashi" and tooltip.hovered(b) then
     tooltip.show(b,tostring(i),"Какаши Хатаке",slot.name,slot.hint,Controller.Cost(id).." чакры",reason or status.Text)
    end
    status.TextColor3=if active or (not reason and remaining<=0) then Color3.fromRGB(120,224,158) else View.Gold

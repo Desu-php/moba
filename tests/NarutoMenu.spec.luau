@@ -10,7 +10,8 @@ local c:M.Context={rasengan=3,clones=4,gama=10,sageRank=3,kcmRank=2,level=30,sag
 local function id(group:number,key:string):string? local e=M.resolve(group,key,c);return if e then e.id else nil end
 check(id(1,"Q")=="Rasengan" and id(1,"E")=="Odama" and id(1,"R")=="Rasenshuriken","ordinary three choices")
 check(id(1,"F")==nil and id(1,"H")==nil,"no form-only entries in ordinary mode")
-check(id(2,"Q")=="ShadowClones" and id(3,"Q")=="Gamakichi" and id(4,"Q")=="SageMode" and id(5,"Q")=="KCM","five independent learned branches")
+check(M.Groups[2]==nil and #M.entries(2,c)==0 and M.allowed("ShadowClones"),"clone summon has no submenu")
+check(id(3,"Q")=="Gamakichi" and id(4,"Q")=="SageMode" and id(5,"Q")=="KCM","other books keep their original keys")
 local follow=M.resolve(2,"R",c);local hold=M.resolve(2,"F",c)
 check(follow==nil and hold==nil and id(2,"E")==nil,"summons choose their own targets")
 check(not M.allowed("ShadowSleep") and id(2,"T")==nil,"no clone sleep")

@@ -5139,7 +5139,7 @@ return {
  RasenRangan="KCM I/II: готовый Расенган → 1 → J → враг → ЛКМ. Чо Мини Биджудама через клона: подготовка 1 с, преследование выбранного врага, урон 350 + 4 × сила и отбрасывание. КД 100 с.",
  RasenKyugan="KCM I/II: готовый обычный Расенган → 1 → Y. Притягивает врагов, наносит 300 + 2 × сила и отталкивает. Общая перезарядка с Расен-Ранганом — 30 с.",
  RasenRampage="KCM I/II: готовый обычный Расенган → 1 → U. Волна Расенганов отталкивает окружающих врагов; урон 300 + 2 × сила. Общая перезарядка с Кьюганом — 30 с.",
- ShadowClones="2 → Q — призвать теневых клонов за 200 маны. Они сами преследуют и атакуют врагов. На IV ранге при запасе от 30% после оплаты выходят 30 клонов за дополнительные 30% максимальной маны. В полной форме Курамы выходят четыре клона.",
+ ShadowClones="2 — призвать теневых клонов за 200 маны. Они сами преследуют и атакуют врагов. На IV ранге при запасе от 30% после оплаты выходят 30 клонов за дополнительные 30% максимальной маны. В полной форме Курамы выходят четыре клона.",
  CloneCommand="Прикажите боевым клонам и Гамакичи атаковать одного врага. Наведитесь на противника и подтвердите приказ левой кнопкой мыши.",
  Follow="Боевые клоны и Гамакичи возвращаются к Наруто и следуют за ним. Используйте приказ, чтобы собрать призывы после боя.",
  Hold="Боевые клоны и Гамакичи остаются на месте. Чтобы снова вести их за собой, отдайте приказ «Ко мне».",
@@ -5189,6 +5189,7 @@ local NarutoGroups=require(game.ReplicatedStorage.Shared.Abilities.NarutoMenu)
 local FireMenu=require(game.ReplicatedStorage.Shared.Abilities.SasukeFireMenu)
 local Eyes=require(game.ReplicatedStorage.Shared.Abilities.SasukeEyesMenu)
 local Pointer=require(script.Parent.AbilityPointerInput)
+local Descriptions:{[string]:string}=require(script.Parent.AbilityDescriptions)
 local Module={}
 local started=false
 function Module.Start(panel:Frame)
@@ -5231,8 +5232,9 @@ function Module.Start(panel:Frame)
   local id=action(index)
   if blocked() or not id or not Controller.IsUnlocked(id) then return end
   book.close();kakashi.close();obito.close()
-  if hero()=="OrangeNinja" then lightning.close();naruto.toggle(index);return end
-  naruto.close()
+  if hero()=="OrangeNinja" then
+   if NarutoGroups.Groups[index] then lightning.close();naruto.toggle(index);return end
+  else naruto.close() end
   if hero()=="Sasuke" and form()<3 and (index==1 or index==2 or index==5) then lightning.toggle(if index==1 then "Lightning" elseif index==2 then "Fire" else "Eyes");return end
   if id~="Sharingan" then lightning.close() end
   local slot=Kit.slots(hero(),form())[index];if not slot then return end
@@ -5283,7 +5285,7 @@ function Module.Start(panel:Frame)
    b.Visible=slot~=nil and id~=nil and Controller.IsUnlocked(id)
    if slot and state then View.showRank(b,hero(),if b.Visible then (state:GetAttribute("Rank_"..slot.line) or 0) :: number else 0) end
    if not slot or not id or not b.Visible then continue end
-   local menu=hero()=="OrangeNinja" or (not complete and hero()=="Sasuke" and (i==1 or i==2 or i==5))
+   local menu=(hero()=="OrangeNinja" and NarutoGroups.Groups[i]~=nil) or (not complete and hero()=="Sasuke" and (i==1 or i==2 or i==5))
    local family=if hero()=="OrangeNinja" then NarutoGroups.Groups[i] elseif i==1 then "Lightning" elseif i==2 then "Fire" else "Eyes"
    local rank=if state then (state:GetAttribute("Rank_SasukeEyes") or 0) :: number else 0
    local eyeToggle=not complete and hero()=="Sasuke" and i==4
@@ -5303,7 +5305,9 @@ function Module.Start(panel:Frame)
    local status=b:FindFirstChild("Status") :: TextLabel
    status.Visible=remaining<=0
    status.Text=if menu then (if player:GetAttribute("AbilityFamily")==family then "ОТКРЫТО" else "ОТКРЫТЬ") elseif active then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then "Закрыто" else "Готово"
-   if hero()=="Kakashi" and tooltip.hovered(b) then
+   if hero()=="OrangeNinja" and not menu and tooltip.hovered(b) then
+    tooltip.show(b,tostring(i),"Наруто Узумаки",slot.name,Descriptions[id] or slot.hint,Controller.Cost(id).." маны",reason or status.Text)
+   elseif hero()=="Kakashi" and tooltip.hovered(b) then
     tooltip.show(b,tostring(i),"Какаши Хатаке",slot.name,slot.hint,Controller.Cost(id).." чакры",reason or status.Text)
    end
    status.TextColor3=if active or (not reason and remaining<=0) then Color3.fromRGB(120,224,158) else View.Gold
@@ -33563,8 +33567,9 @@ export type Context={rasengan:number,clones:number,gama:number,sageRank:number,k
 local Progression=require("./HeroAbilityProgression")
 local M={MaxKcmRank=2}
 M.Keys={"Q","E","R","F","T","G","H","J","Y","U"}
-M.Groups={"NarutoRasengan","NarutoClones","NarutoGamakichi","NarutoSage","NarutoKurama"}
-M.Names={"РАСЕНГАНЫ","ТЕНЕВЫЕ КЛОНЫ","ГАМАКИЧИ","РЕЖИМ МУДРЕЦА","ЧАКРА КУРАМЫ"}
+-- Numeric slots without a book cast the equipped ability directly.
+M.Groups={[1]="NarutoRasengan",[3]="NarutoGamakichi",[4]="NarutoSage",[5]="NarutoKurama"}
+M.Names={[1]="РАСЕНГАНЫ",[3]="ГАМАКИЧИ",[4]="РЕЖИМ МУДРЕЦА",[5]="ЧАКРА КУРАМЫ"}
 local allowed:{[string]:boolean}={Rasengan=true,Odama=true,Rasenshuriken=true,RasenshurikenThrow=true,
  SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true,
  PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true,
@@ -33606,8 +33611,6 @@ function M.entries(group:number,c:Context):{Entry}
    add("U","RasenRampage","Ранган")
    if c.held and c.variant=="PlanetaryRasengan" then add("F","PlanetaryRasenganAim","Направить удар") end
   end
- elseif group==2 then
-  if c.clones>0 then add("Q","ShadowClones","Призвать") end
  elseif group==3 then
   if c.gama>0 then add("Q","Gamakichi","Призвать") end
  elseif group==4 then
@@ -35001,7 +35004,7 @@ local Naruto=require("./NarutoMenu")
 local K={Keys={"Q","E","R","F","C"},Numbers={"One","Two","Three","Four","Five"}}
 K.Naruto={
  {id="Rasengan",name="Расенганы",line="Rasengan",hint="1 — меню Расенганов. Q — обычный, E — Одама, R — Расенсюрикен. Подготовка автоматическая. В мудреце и KCM появляются дополнительные варианты."},
- {id="ShadowClones",name="Клоны",line="ShadowClones",hint="2 — меню клонов. Q — призыв, клоны самостоятельно выбирают цели. Число и усиления клонов зависят от ранга и формы."},
+ {id="ShadowClones",name="Клоны",line="ShadowClones",hint="2 — призвать теневых клонов. Они самостоятельно выбирают цели. Число и усиления клонов зависят от ранга и формы."},
  {id="Gamakichi",name="Гамакичи",line="Gamakichi",hint="3 — меню призыва. Q — Гамакичи. Жаба сама применяет масло, а взрослая жаба также атакует мечом."},
  {id="SageMode",name="Мудрец",line="SageMode",hint="4 — режим мудреца. Q — включить, E — медитирующие клоны, R — вернуть их чакру. Усиленные Расенганы находятся на 1."},
  {id="KCM",name="Чакра Курамы",line="KCM",hint="5 — KCM и Курама. Q — включить / выйти из KCM, E — рывок, R — полная Курама, T — обмен чакры. Прокачка до KCM II, без Рикудо."},
@@ -42345,7 +42348,7 @@ local abilities: { [string]: Ability } = {
  GamakichiOil={Name="Масло",Key="G",KeyLabel="3 → E",Cooldown=25,Windup=0,Duration=6},
  GamakichiChop={Name="Рубящий канал",Key="H",KeyLabel="3 → R",Cooldown=30,Windup=.5,Duration=3.5},
 	Rasengan = { Name = "Расенган I", Key = "One", KeyLabel = "1 → Q", Cooldown = 60, Windup = 2, Duration = 15 },
-	ShadowClones = { Name = "Клоны I", Key = "Two", KeyLabel = "2 → Q", Cooldown = 50, Windup = 0.25, Duration = 20 },
+	ShadowClones = { Name = "Теневые клоны", Key = "Two", KeyLabel = "2", Cooldown = 50, Windup = 0.25, Duration = 20 },
 	Gamakichi = { Name = "Гамакичи", Key = "Three", KeyLabel = "3 → Q", Cooldown = 0, Windup = 0, Duration = 0 },
 	SageMode = { Name = "Режим мудреца", Key = "Four", KeyLabel = "4 → Q", Cooldown = 150, Windup = 10, Duration = 51 },
 	KCM = { Name = "KCM", Key = "Five", KeyLabel = "5 → Q", Cooldown = 10, Windup = 0, Duration = 0 },

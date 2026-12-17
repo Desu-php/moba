@@ -7,8 +7,9 @@ export type Context={rasengan:number,clones:number,gama:number,sageRank:number,k
 local Progression=require("./HeroAbilityProgression")
 local M={MaxKcmRank=2}
 M.Keys={"Q","E","R","F","T","G","H","J","Y","U"}
-M.Groups={"NarutoRasengan","NarutoClones","NarutoGamakichi","NarutoSage","NarutoKurama"}
-M.Names={"РАСЕНГАНЫ","ТЕНЕВЫЕ КЛОНЫ","ГАМАКИЧИ","РЕЖИМ МУДРЕЦА","ЧАКРА КУРАМЫ"}
+-- Numeric slots without a book cast the equipped ability directly.
+M.Groups={[1]="NarutoRasengan",[3]="NarutoGamakichi",[4]="NarutoSage",[5]="NarutoKurama"}
+M.Names={[1]="РАСЕНГАНЫ",[3]="ГАМАКИЧИ",[4]="РЕЖИМ МУДРЕЦА",[5]="ЧАКРА КУРАМЫ"}
 local allowed:{[string]:boolean}={Rasengan=true,Odama=true,Rasenshuriken=true,RasenshurikenThrow=true,
  SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true,
  PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true,
@@ -50,8 +51,6 @@ function M.entries(group:number,c:Context):{Entry}
    add("U","RasenRampage","Ранган")
    if c.held and c.variant=="PlanetaryRasengan" then add("F","PlanetaryRasenganAim","Направить удар") end
   end
- elseif group==2 then
-  if c.clones>0 then add("Q","ShadowClones","Призвать") end
  elseif group==3 then
   if c.gama>0 then add("Q","Gamakichi","Призвать") end
  elseif group==4 then

@@ -1,14 +1,14 @@
-# Naruto five-group command card
+# Naruto ability bar
 
-This replaces the simplified five direct-cast buttons with five numeric groups, matching the Sasuke navigation model. Only one submenu can be open. Press its number again or Escape to close it. Ctrl+1–5 and the plus buttons learn the corresponding source lines.
+Slots 1, 3, 4 and 5 toggle spellbooks. Selecting a different book switches to it. Pressing 2 or clicking the clone icon summons immediately and leaves the current book open.
 
 | Group | Playable keys |
 | --- | --- |
 | 1 — Rasengan | Q normal, E Odama, R Rasenshuriken. Sage: F targeted Rasengan, T Cho Odama, G paired Rasenshuriken. KCM: H planetary, J clone attack (source A0HS Cho Mini Bijudama), Y Kyugan pull, U Rangan wave. Held eligible KCM charge: T mini shuriken; held planetary: F directed strike. Held ordinary/Sage shuriken: F enlargement once. |
-| 2 — Clones | Q summon; E select an attack target; R follow; F hold. T Oiroke from clone rank II. G helper shuriken with Sage-ready held shuriken, or G paired volley in full Kurama. Commands also apply to Gamakichi. |
+| 2 — Clones | Direct summon. Clones choose their targets automatically. The helper shuriken and full Kurama volley remain on 1 → G. |
 | 3 — Gamakichi | Q summon, E oil, R adult sword channel. |
 | 4 — Sage | Q direct activation, E meditation preparation, R return meditation-clone chakra. |
-| 5 — Kurama chakra | Q KCM entry/exit or full-form Bijudama, E active KCM dash, R full Kurama, T chakra conversion. KCM II: F cloak area, H fox head then H again within 0.5s fires at current aim. G revokes owned cloaks. Full Kurama with two meditation clones: E three-headed form. |
+| 5 — Kurama chakra | Q KCM entry/exit or full-form Bijudama, E active KCM dash, R full Kurama, T chakra conversion. KCM II: F cloak area, H then LMB to aim the automatic fox-head bomb. G revokes owned cloaks. Full Kurama with two meditation clones: E three-headed form. |
 
 Only rank/form/charge-compatible branches appear. A held shuriken hides preparation buttons. Release uses LMB only in Sage/KCM; Q is never rebound to throw. Ordinary melee shuriken retains LMB contact, without a false ranged button. Source preparation costs, server grants and cooldowns remain authoritative. Full Kurama hides handheld Rasengan actions. Existing clone rank/mass-count and summon mechanics are preserved.
 

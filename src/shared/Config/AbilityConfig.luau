@@ -25,7 +25,7 @@ local abilities: { [string]: Ability } = {
  GamakichiOil={Name="Масло",Key="G",KeyLabel="3 → E",Cooldown=25,Windup=0,Duration=6},
  GamakichiChop={Name="Рубящий канал",Key="H",KeyLabel="3 → R",Cooldown=30,Windup=.5,Duration=3.5},
 	Rasengan = { Name = "Расенган I", Key = "One", KeyLabel = "1 → Q", Cooldown = 60, Windup = 2, Duration = 15 },
-	ShadowClones = { Name = "Клоны I", Key = "Two", KeyLabel = "2 → Q", Cooldown = 50, Windup = 0.25, Duration = 20 },
+	ShadowClones = { Name = "Теневые клоны", Key = "Two", KeyLabel = "2", Cooldown = 50, Windup = 0.25, Duration = 20 },
 	Gamakichi = { Name = "Гамакичи", Key = "Three", KeyLabel = "3 → Q", Cooldown = 0, Windup = 0, Duration = 0 },
 	SageMode = { Name = "Режим мудреца", Key = "Four", KeyLabel = "4 → Q", Cooldown = 150, Windup = 10, Duration = 51 },
 	KCM = { Name = "KCM", Key = "Five", KeyLabel = "5 → Q", Cooldown = 10, Windup = 0, Duration = 0 },

@@ -18,6 +18,7 @@ for _,hero in {"OrangeNinja","Sasuke"} do
   check(Kit.allowed(hero,slots[i].id) and Config.Abilities[slots[i].id]~=nil,"displayed action reaches server")
  end
 end
+check(Kit.slots("OrangeNinja")[2].id=="ShadowClones" and Config.Abilities.ShadowClones.KeyLabel=="2","direct clone summon on 2")
 for _,key in {"Z","X","T","V","B","G","H","J","K","N","Six","Tab","W","A","S","D"} do
  check(Kit.index(key,false)==nil,"retired binding / locomotion ignored: "..key)
 end
