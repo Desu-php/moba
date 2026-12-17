@@ -1,15 +1,15 @@
 --!strict
 -- Playable non-Six-Paths branches. Source-only techniques are not cast buttons.
 export type Entry={key:string,id:string,name:string,quick:string?,command:string?}
-export type Context={rasengan:number,clones:number,gama:number,sageRank:number,kcmRank:number,level:number,
- sage:boolean,kcm:boolean,kurama:boolean,held:boolean,variant:string,adult:boolean,meditation:number,
+export type Context={rasengan:number,clones:number,sageRank:number,kcmRank:number,level:number,
+ sage:boolean,kcm:boolean,kurama:boolean,held:boolean,variant:string,meditation:number,
  phase:string,enlarged:boolean,cloakCount:number,threeHead:boolean}
 local Progression=require("./HeroAbilityProgression")
 local M={MaxKcmRank=2}
 M.Keys={"Q","E","R","F","T","G","H","Z","X","C"}
 -- Numeric slots without a book cast the equipped ability directly.
-M.Groups={[1]="NarutoRasengan",[3]="NarutoGamakichi",[4]="NarutoSage",[5]="NarutoKurama"}
-M.Names={[1]="РАСЕНГАНЫ",[3]="ГАМАКИЧИ",[4]="РЕЖИМ МУДРЕЦА",[5]="ЧАКРА КУРАМЫ"}
+M.Groups={[1]="NarutoRasengan",[4]="NarutoSage",[5]="NarutoKurama"}
+M.Names={[1]="РАСЕНГАНЫ",[4]="РЕЖИМ МУДРЕЦА",[5]="ЧАКРА КУРАМЫ"}
 local allowed:{[string]:boolean}={Rasengan=true,Odama=true,Rasenshuriken=true,RasenshurikenThrow=true,
  SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true,
  PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true,
@@ -58,8 +58,6 @@ function M.entries(group:number,c:Context):{Entry}
    end
    if c.sage then add("C","RasenRenShuriken","Парный","RasenRenShuriken") end
   end
- elseif group==3 then
-  if c.gama>0 then add("Q","Gamakichi","Призвать") end
  elseif group==4 then
   if c.sageRank>0 then add("Q","SageMode","Включить") end
   if c.sageRank>0 then add("E","MeditationCast","Медитация") end

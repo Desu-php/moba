@@ -16,11 +16,11 @@ function M.context():Menu.Context
  local p=Players.LocalPlayer;local c=p.Character;local state=p:FindFirstChild("HeroState")
  local function rank(id:string):number return if state then (state:GetAttribute("Rank_"..id) or 0) :: number else 0 end
  local function n(id:string):number return if c then (c:GetAttribute(id) or 0) :: number else 0 end
- return {rasengan=rank("Rasengan"),clones=rank("ShadowClones"),gama=rank("Gamakichi"),sageRank=rank("SageMode"),kcmRank=if c and c:GetAttribute("KcmActive")==true then n("KcmRank") else math.min(2,rank("KCM")),
+ return {rasengan=rank("Rasengan"),clones=rank("ShadowClones"),sageRank=rank("SageMode"),kcmRank=if c and c:GetAttribute("KcmActive")==true then n("KcmRank") else math.min(2,rank("KCM")),
   level=if state then (state:GetAttribute("Level") or 1) :: number else 1,
   sage=c~=nil and c:GetAttribute("SageTechniquesReady")==true,kcm=c~=nil and c:GetAttribute("KcmActive")==true,
   kurama=c~=nil and c:GetAttribute("KuramaActive")==true,held=c~=nil and c:GetAttribute("RasenganHeld")==true,
-  variant=if c then tostring(c:GetAttribute("RasenganVariant") or "") else "",adult=c~=nil and c:GetAttribute("GamakichiAdult")==true,meditation=n("MeditationCloneCount"),
+  variant=if c then tostring(c:GetAttribute("RasenganVariant") or "") else "",meditation=n("MeditationCloneCount"),
   phase=if c then tostring(c:GetAttribute("RasenganPhase") or "") else "",enlarged=n("RasenshurikenUpgradeBase")>0,
   cloakCount=n("ChakraCloakCount"),threeHead=c~=nil and c:GetAttribute("KuramaThreeHeadActive")==true}
 end

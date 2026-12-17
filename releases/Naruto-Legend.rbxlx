@@ -5190,9 +5190,9 @@ return {
  CloneCommand="Прикажите боевым клонам и Гамакичи атаковать одного врага. Наведитесь на противника и подтвердите приказ левой кнопкой мыши.",
  Follow="Боевые клоны и Гамакичи возвращаются к Наруто и следуют за ним. Используйте приказ, чтобы собрать призывы после боя.",
  Hold="Боевые клоны и Гамакичи остаются на месте. Чтобы снова вести их за собой, отдайте приказ «Ко мне».",
- Gamakichi="3 → Q — призвать Гамакичи. Он сам выбирает врагов, применяет масло и во взрослой форме атакует мечом.",
- GamakichiOil="3 → E → враг → ЛКМ. Гамакичи выпускает масло, замедляющее врагов около попадания. Требуется живой призыв. ПКМ / Esc — отменить выбор.",
- GamakichiChop="3 → R → область → ЛКМ. Взрослый Гамакичи выполняет четыре удара мечом. Требуется живой взрослый призыв. ПКМ / Esc — отменить выбор.",
+ Gamakichi="3 — призвать Гамакичи. Он сам выбирает врагов, применяет масло и во взрослой форме атакует мечом.",
+ GamakichiOil="Гамакичи сам выпускает масло и замедляет врагов в области попадания.",
+ GamakichiChop="Взрослый Гамакичи сам выполняет серию из четырёх ударов мечом.",
  SageMode="4 → Q — собрать природную энергию: 10 / 7 / 4 с по рангу, затем усиление на 51 с. Восстанавливает 200 / 350 / 500 маны. Усиленные атаки появляются в меню 1. Для сочетания с KCM сначала включите KCM.",
  MeditationCast="4 → E — подготовить режим мудреца с медитирующими клонами. Они копят чакру вместо мгновенного восстановления маны. 4 → R возвращает накопленное. Общая перезарядка с обычным включением мудреца.",
  MeditationRecall="4 → R — вернуть накопленную чакру медитирующих клонов. Боевые клоны этой командой не отзываются.",
@@ -14620,11 +14620,11 @@ function M.context():Menu.Context
  local p=Players.LocalPlayer;local c=p.Character;local state=p:FindFirstChild("HeroState")
  local function rank(id:string):number return if state then (state:GetAttribute("Rank_"..id) or 0) :: number else 0 end
  local function n(id:string):number return if c then (c:GetAttribute(id) or 0) :: number else 0 end
- return {rasengan=rank("Rasengan"),clones=rank("ShadowClones"),gama=rank("Gamakichi"),sageRank=rank("SageMode"),kcmRank=if c and c:GetAttribute("KcmActive")==true then n("KcmRank") else math.min(2,rank("KCM")),
+ return {rasengan=rank("Rasengan"),clones=rank("ShadowClones"),sageRank=rank("SageMode"),kcmRank=if c and c:GetAttribute("KcmActive")==true then n("KcmRank") else math.min(2,rank("KCM")),
   level=if state then (state:GetAttribute("Level") or 1) :: number else 1,
   sage=c~=nil and c:GetAttribute("SageTechniquesReady")==true,kcm=c~=nil and c:GetAttribute("KcmActive")==true,
   kurama=c~=nil and c:GetAttribute("KuramaActive")==true,held=c~=nil and c:GetAttribute("RasenganHeld")==true,
-  variant=if c then tostring(c:GetAttribute("RasenganVariant") or "") else "",adult=c~=nil and c:GetAttribute("GamakichiAdult")==true,meditation=n("MeditationCloneCount"),
+  variant=if c then tostring(c:GetAttribute("RasenganVariant") or "") else "",meditation=n("MeditationCloneCount"),
   phase=if c then tostring(c:GetAttribute("RasenganPhase") or "") else "",enlarged=n("RasenshurikenUpgradeBase")>0,
   cloakCount=n("ChakraCloakCount"),threeHead=c~=nil and c:GetAttribute("KuramaThreeHeadActive")==true}
 end
@@ -15674,7 +15674,8 @@ function M.new(panel:Frame,blocked:()->boolean)
   return Menu.resolve(key,held())
  end
  local function hide()
-  open=nil;deck.Visible=false;player:SetAttribute("AbilityFamily",nil)
+  if open and player:GetAttribute("AbilityFamily")==open then player:SetAttribute("AbilityFamily",nil) end
+  open=nil;deck.Visible=false
  end
  local function complete():boolean
   local c=player.Character;return c~=nil and ((c:GetAttribute("SusanooForm") or 0) :: number)>=3
@@ -33726,15 +33727,15 @@ return F
 						<ProtectedString name="Source"><![CDATA[--!strict
 -- Playable non-Six-Paths branches. Source-only techniques are not cast buttons.
 export type Entry={key:string,id:string,name:string,quick:string?,command:string?}
-export type Context={rasengan:number,clones:number,gama:number,sageRank:number,kcmRank:number,level:number,
- sage:boolean,kcm:boolean,kurama:boolean,held:boolean,variant:string,adult:boolean,meditation:number,
+export type Context={rasengan:number,clones:number,sageRank:number,kcmRank:number,level:number,
+ sage:boolean,kcm:boolean,kurama:boolean,held:boolean,variant:string,meditation:number,
  phase:string,enlarged:boolean,cloakCount:number,threeHead:boolean}
 local Progression=require("./HeroAbilityProgression")
 local M={MaxKcmRank=2}
 M.Keys={"Q","E","R","F","T","G","H","Z","X","C"}
 -- Numeric slots without a book cast the equipped ability directly.
-M.Groups={[1]="NarutoRasengan",[3]="NarutoGamakichi",[4]="NarutoSage",[5]="NarutoKurama"}
-M.Names={[1]="РАСЕНГАНЫ",[3]="ГАМАКИЧИ",[4]="РЕЖИМ МУДРЕЦА",[5]="ЧАКРА КУРАМЫ"}
+M.Groups={[1]="NarutoRasengan",[4]="NarutoSage",[5]="NarutoKurama"}
+M.Names={[1]="РАСЕНГАНЫ",[4]="РЕЖИМ МУДРЕЦА",[5]="ЧАКРА КУРАМЫ"}
 local allowed:{[string]:boolean}={Rasengan=true,Odama=true,Rasenshuriken=true,RasenshurikenThrow=true,
  SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true,
  PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true,
@@ -33783,8 +33784,6 @@ function M.entries(group:number,c:Context):{Entry}
    end
    if c.sage then add("C","RasenRenShuriken","Парный","RasenRenShuriken") end
   end
- elseif group==3 then
-  if c.gama>0 then add("Q","Gamakichi","Призвать") end
  elseif group==4 then
   if c.sageRank>0 then add("Q","SageMode","Включить") end
   if c.sageRank>0 then add("E","MeditationCast","Медитация") end
@@ -35208,7 +35207,7 @@ local K={Keys={"Q","E","R","F","C"},Numbers={"One","Two","Three","Four","Five"}}
 K.Naruto={
  {id="Rasengan",name="Расенганы",line="Rasengan",hint="1 — меню Расенганов. Q — обычный, E — Одама, R — Расенсюрикен. Подготовка автоматическая. В мудреце и KCM появляются дополнительные варианты."},
  {id="ShadowClones",name="Клоны",line="ShadowClones",hint="2 — призвать теневых клонов. Они самостоятельно выбирают цели. Число и усиления клонов зависят от ранга и формы."},
- {id="Gamakichi",name="Гамакичи",line="Gamakichi",hint="3 — меню призыва. Q — Гамакичи. Жаба сама применяет масло, а взрослая жаба также атакует мечом."},
+ {id="Gamakichi",name="Гамакичи",line="Gamakichi",hint="3 — призвать Гамакичи. Жаба сама применяет масло, а взрослая жаба также атакует мечом."},
  {id="SageMode",name="Мудрец",line="SageMode",hint="4 — режим мудреца. Q — включить, E — медитирующие клоны, R — вернуть их чакру. Усиленные Расенганы находятся на 1."},
  {id="KCM",name="Чакра Курамы",line="KCM",hint="5 — KCM и Курама. Q — включить / выйти из KCM, E — рывок, R — полная Курама, T — обмен чакры. Прокачка до KCM II, без Рикудо."},
 } :: {Slot}
@@ -42548,11 +42547,11 @@ local abilities: { [string]: Ability } = {
  KcmDash={Name="Рывок KCM",Key="E",KeyLabel="5 → E",Cooldown=40,Windup=0,Duration=0},
  KcmCancel={Name="Выйти из KCM",Key="X",KeyLabel="5 → Q",Cooldown=0,Windup=0,Duration=0},
  KuramaConvert={Name="Обмен чакры",Key="Left",KeyLabel="5 → T",Cooldown=0,Windup=0,Duration=0},
- GamakichiOil={Name="Масло",Key="G",KeyLabel="3 → E",Cooldown=25,Windup=0,Duration=6},
- GamakichiChop={Name="Рубящий канал",Key="H",KeyLabel="3 → R",Cooldown=30,Windup=.5,Duration=3.5},
+ GamakichiOil={Name="Масло",Key="Unknown",KeyLabel="Авто",Cooldown=25,Windup=0,Duration=6},
+ GamakichiChop={Name="Рубящий канал",Key="Unknown",KeyLabel="Авто",Cooldown=30,Windup=.5,Duration=3.5},
 	Rasengan = { Name = "Расенган I", Key = "One", KeyLabel = "1 → Q", Cooldown = 60, Windup = 2, Duration = 15 },
 	ShadowClones = { Name = "Теневые клоны", Key = "Two", KeyLabel = "2", Cooldown = 50, Windup = 0.25, Duration = 20 },
-	Gamakichi = { Name = "Гамакичи", Key = "Three", KeyLabel = "3 → Q", Cooldown = 0, Windup = 0, Duration = 0 },
+	Gamakichi = { Name = "Гамакичи", Key = "Three", KeyLabel = "3", Cooldown = 0, Windup = 0, Duration = 0 },
 	SageMode = { Name = "Режим мудреца", Key = "Four", KeyLabel = "4 → Q", Cooldown = 150, Windup = 10, Duration = 51 },
 	KCM = { Name = "KCM", Key = "Five", KeyLabel = "5 → Q", Cooldown = 10, Windup = 0, Duration = 0 },
 	CloneCommand = { Name = "Цель клонам", Key = "F", KeyLabel = "2 → E / R / F", Cooldown = 0, Windup = 0, Duration = 0 },

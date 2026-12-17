@@ -19,6 +19,7 @@ for _,hero in {"OrangeNinja","Sasuke"} do
  end
 end
 check(Kit.slots("OrangeNinja")[2].id=="ShadowClones" and Config.Abilities.ShadowClones.KeyLabel=="2","direct clone summon on 2")
+check(Kit.index("Three",false,"OrangeNinja")==3 and Kit.slots("OrangeNinja")[3].id=="Gamakichi" and Config.Abilities.Gamakichi.KeyLabel=="3","direct toad summon on 3")
 for _,key in {"Z","X","T","V","B","G","H","J","K","N","Six","Tab","W","A","S","D"} do
  check(Kit.index(key,false)==nil,"retired binding / locomotion ignored: "..key)
 end

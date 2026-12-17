@@ -1,12 +1,12 @@
 # Naruto ability bar
 
-Slots 1, 3, 4 and 5 toggle spellbooks. Selecting a different book switches to it. Pressing 2 or clicking the clone icon summons immediately and leaves the current book open.
+Slots 1, 4 and 5 toggle spellbooks. Selecting a different book switches to it. Keys 2 and 3 and their HUD icons summon clones and Gamakichi directly without closing the current book.
 
 | Group | Playable keys |
 | --- | --- |
 | 1 — Rasengan | Q Rasengan, E Odama, R shuriken. Sage uses F strike, T Cho Odama, G paired shuriken. KCM uses T mini shuriken, F planetary with automatic targeting, G mini bomb, Z pull and X push. Combined Sage and KCM puts paired shuriken on C. Held shuriken uses F enlargement and G clone assist in Sage. |
 | 2 — Clones | Direct summon. Clones choose their targets automatically. The helper shuriken and full Kurama volley remain on 1 → G. |
-| 3 — Gamakichi | Q summon, E oil, R adult sword channel. |
+| 3 — Gamakichi | Direct summon. Gamakichi uses oil automatically and gains sword attacks as an adult. |
 | 4 — Sage | Q direct activation, E meditation preparation, R return meditation-clone chakra. |
 | 5 — Kurama chakra | Q KCM entry/exit or full-form Bijudama, E active KCM dash, R full Kurama, T chakra conversion. KCM II: F cloak area, H then LMB to aim the automatic fox-head bomb. G revokes owned cloaks. Full Kurama with two meditation clones: E three-headed form. |
 

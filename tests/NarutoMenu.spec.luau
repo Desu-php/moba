@@ -6,12 +6,13 @@ local Config=require("../src/shared/Config/AbilityConfig")
 local Quick=require("../src/shared/Abilities/RasenganQuickCast")
 local checks=0
 local function check(ok:boolean,name:string) assert(ok,name);checks+=1 end
-local c:M.Context={rasengan=3,clones=4,gama=10,sageRank=3,kcmRank=2,level=30,sage=false,kcm=false,kurama=false,held=false,variant="",adult=true,meditation=0,phase="Holding",enlarged=false,cloakCount=0,threeHead=false}
+local c:M.Context={rasengan=3,clones=4,sageRank=3,kcmRank=2,level=30,sage=false,kcm=false,kurama=false,held=false,variant="",meditation=0,phase="Holding",enlarged=false,cloakCount=0,threeHead=false}
 local function id(group:number,key:string):string? local e=M.resolve(group,key,c);return if e then e.id else nil end
 check(id(1,"Q")=="Rasengan" and id(1,"E")=="Odama" and id(1,"R")=="Rasenshuriken","ordinary three choices")
 check(id(1,"F")==nil and id(1,"Z")==nil,"no form-only entries in ordinary mode")
 check(M.Groups[2]==nil and #M.entries(2,c)==0 and M.allowed("ShadowClones"),"clone summon has no submenu")
-check(id(3,"Q")=="Gamakichi" and id(4,"Q")=="SageMode" and id(5,"Q")=="KCM","other books keep their original keys")
+check(M.Groups[3]==nil and M.Names[3]==nil and #M.entries(3,c)==0 and M.allowed("Gamakichi"),"direct toad summon has no submenu")
+check(id(4,"Q")=="SageMode" and id(5,"Q")=="KCM","other books keep their original keys")
 local follow=M.resolve(2,"R",c);local hold=M.resolve(2,"F",c)
 check(follow==nil and hold==nil and id(2,"E")==nil,"summons choose their own targets")
 check(not M.allowed("ShadowSleep") and id(2,"T")==nil,"no clone sleep")
@@ -42,7 +43,6 @@ c.variant="PlanetaryRasengan";c.phase="Preparing";check(quick("F")=="PlanetaryRa
 c.phase="Holding";check(id(1,"F")=="PlanetaryRasenganAim" and id(1,"T")=="MiniRasenshuriken","F follows planetary and mini stays available")
 c.kcm=false;c.kurama=true;check(id(1,"G")=="KuramaCloneCombo" and id(2,"G")==nil and id(5,"Q")=="KuramaBomb","full Kurama grants Bijudama instead of KCM")
 c.meditation=2;check(id(4,"R")=="MeditationRecall" and id(5,"E")=="KuramaThreeHead","owned meditation clones reveal recall and Kurama fusion")
-c.adult=false;check(id(3,"R")==nil,"no young toad sword")
 c.kurama=false;c.kcm=true;c.cloakCount=2
 check(id(5,"H")=="KuramaHead" and id(5,"F")=="ChakraCloak" and id(5,"G")=="ChakraCloakCancel","KCM II head bomb and cloak controls")
 c.kcmRank=1;check(id(5,"H")==nil,"KCM I cannot summon a head");c.kcmRank=2
@@ -54,7 +54,7 @@ local icons=require("../src/client/Controllers/NarutoIconData")
 local seen:{[string]:boolean}={}
 for _,sage in {false,true} do for _,kcm in {false,true} do for _,kurama in {false,true} do
  for _,variant in {"","Rasengan","Odama","SageShurikenBook","KcmRasenganBook","Rasenshuriken","RasenRenShuriken","PlanetaryRasengan"} do
-  c.sage=sage;c.kcm=kcm;c.kurama=kurama;c.variant=variant;c.held=variant~="";c.adult=true
+  c.sage=sage;c.kcm=kcm;c.kurama=kurama;c.variant=variant;c.held=variant~=""
   for group=1,5 do
    local keys:{[string]:boolean}={}
    for _,entry in M.entries(group,c) do

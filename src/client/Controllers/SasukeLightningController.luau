@@ -38,7 +38,8 @@ function M.new(panel:Frame,blocked:()->boolean)
   return Menu.resolve(key,held())
  end
  local function hide()
-  open=nil;deck.Visible=false;player:SetAttribute("AbilityFamily",nil)
+  if open and player:GetAttribute("AbilityFamily")==open then player:SetAttribute("AbilityFamily",nil) end
+  open=nil;deck.Visible=false
  end
  local function complete():boolean
   local c=player.Character;return c~=nil and ((c:GetAttribute("SusanooForm") or 0) :: number)>=3
