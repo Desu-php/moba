@@ -32,7 +32,7 @@ local function cooldowns(player: Player, includeSummon: boolean?)
  if includeSummon and toad then toad.spells.oilReady=0;toad.spells.chopReady=0 end
  local ranged=Ranged.Inspect(player);if ranged then table.clear(ranged.cooldowns) end
  Kcm.StudioResetCooldowns(player,includeSummon);Kurama.StudioResetCooldowns(player);require(script.Parent.KuramaBombService).StudioResetCooldowns(player)
- for _,name in {"NarutoExtraRasenganService","NarutoComboService","NarutoCloakService","NarutoThreeHeadService"} do
+ for _,name in {"NarutoExtraRasenganService","NarutoCloakService","NarutoThreeHeadService"} do
   local module=script.Parent:FindFirstChild(name);if module then (require(module) :: any).StudioResetCooldowns(player) end
  end
  local model=player.Character

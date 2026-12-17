@@ -232,7 +232,7 @@ function Icons.draw(parent: GuiObject, id: string): Frame
 			shape("EyeMark",x,.49,.32,.28,true).BackgroundColor3=Color3.fromRGB(78,36,28)
 			shape("Eye",x,.49,.24,.12,true); shape("Pupil",x,.49,.15,.035,false).BackgroundColor3=Color3.fromRGB(33,30,25)
 		end
-	elseif id=="KuramaBomb" or id=="KuramaHeadBomb" then
+	elseif id=="KuramaBomb" then
   local orb=Instance.new("Frame");orb.Size=UDim2.fromScale(.64,.64);orb.Position=UDim2.fromScale(.18,.18);orb.BackgroundColor3=Color3.fromRGB(24,6,38);orb.BorderSizePixel=0;orb.Parent=canvas
   local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(1,0);corner.Parent=orb
   local edge=Instance.new("UIStroke");edge.Color=Color3.fromRGB(184,77,255);edge.Thickness=3;edge.Parent=orb

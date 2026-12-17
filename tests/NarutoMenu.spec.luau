@@ -6,7 +6,7 @@ local Config=require("../src/shared/Config/AbilityConfig")
 local Quick=require("../src/shared/Abilities/RasenganQuickCast")
 local checks=0
 local function check(ok:boolean,name:string) assert(ok,name);checks+=1 end
-local c:M.Context={rasengan=3,clones=4,gama=10,sageRank=3,kcmRank=2,level=30,sage=false,kcm=false,kurama=false,held=false,variant="",adult=true,meditation=0,phase="Holding",enlarged=false,headReady=false,cloakCount=0,threeHead=false}
+local c:M.Context={rasengan=3,clones=4,gama=10,sageRank=3,kcmRank=2,level=30,sage=false,kcm=false,kurama=false,held=false,variant="",adult=true,meditation=0,phase="Holding",enlarged=false,cloakCount=0,threeHead=false}
 local function id(group:number,key:string):string? local e=M.resolve(group,key,c);return if e then e.id else nil end
 check(id(1,"Q")=="Rasengan" and id(1,"E")=="Odama" and id(1,"R")=="Rasenshuriken","ordinary three choices")
 check(id(1,"F")==nil and id(1,"H")==nil,"no form-only entries in ordinary mode")
@@ -30,9 +30,9 @@ c.variant="KcmRasenganBook";check(id(1,"H")~=nil and id(1,"Y")=="RasenKyugan","K
 c.kcm=false;c.kurama=true;check(id(1,"G")=="KuramaCloneCombo" and id(2,"G")==nil and id(5,"Q")=="KuramaBomb","full Kurama grants Bijudama instead of KCM")
 c.meditation=2;check(id(4,"R")=="MeditationRecall" and id(5,"E")=="KuramaThreeHead","owned meditation clones reveal recall and Kurama fusion")
 c.adult=false;check(id(3,"R")==nil,"no young toad sword")
-c.kurama=false;c.kcm=true;c.headReady=true;c.cloakCount=2
-check(id(5,"H")=="KuramaHeadBomb" and id(5,"F")=="ChakraCloak" and id(5,"G")=="ChakraCloakCancel","KCM II head continuation and cloak controls")
-c.headReady=false;check(id(5,"H")=="KuramaHead","head button restored after window")
+c.kurama=false;c.kcm=true;c.cloakCount=2
+check(id(5,"H")=="KuramaHead" and id(5,"F")=="ChakraCloak" and id(5,"G")=="ChakraCloakCancel","KCM II head bomb and cloak controls")
+c.kcmRank=1;check(id(5,"H")==nil,"KCM I cannot summon a head");c.kcmRank=2
 c.kcmRank=1;check(id(5,"H")==nil and id(5,"F")==nil,"head and sharing require KCM II")
 c.kcm=false;check(id(5,"G")=="ChakraCloakCancel","cloak can be revoked after KCM exit")
 c.kurama=true;c.threeHead=true;check(id(5,"E")==nil,"three heads cannot be activated twice")

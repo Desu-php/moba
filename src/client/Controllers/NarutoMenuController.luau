@@ -21,7 +21,7 @@ function M.context():Menu.Context
   kurama=c~=nil and c:GetAttribute("KuramaActive")==true,held=c~=nil and c:GetAttribute("RasenganHeld")==true,
   variant=if c then tostring(c:GetAttribute("RasenganVariant") or "") else "",adult=c~=nil and c:GetAttribute("GamakichiAdult")==true,meditation=n("MeditationCloneCount"),
   phase=if c then tostring(c:GetAttribute("RasenganPhase") or "") else "",enlarged=n("RasenshurikenUpgradeBase")>0,
-  headReady=n("KuramaHeadReadyUntil")>workspace:GetServerTimeNow(),cloakCount=n("ChakraCloakCount"),threeHead=c~=nil and c:GetAttribute("KuramaThreeHeadActive")==true}
+  cloakCount=n("ChakraCloakCount"),threeHead=c~=nil and c:GetAttribute("KuramaThreeHeadActive")==true}
 end
 function M.new(panel:Frame,blocked:()->boolean)
  local player=Players.LocalPlayer;local open:number?=nil
@@ -91,7 +91,7 @@ function M.new(panel:Frame,blocked:()->boolean)
   title.Text=Menu.Names[open]
   if open==1 and context.kcm and not context.held then title.Text="РАСЕНГАНЫ  ·  Q для подготовки техник Курамы"
   elseif open==5 and context.kcm and context.kcmRank>=2 then
-   title.Text=if context.headReady then "H  ·  ВЫСТРЕЛ ПО ПРИЦЕЛУ" else "КУРАМА  ·  Прицелься и дважды нажми H за 0,5 с"
+   title.Text="КУРАМА  ·  H → ЛКМ для Бомбы хвостатого"
   end
  end)
  return {close=hide,toggle=function(index:number)

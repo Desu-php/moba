@@ -78,10 +78,10 @@ local function values(player: Player): Resource.Values
 end
 function Service.GetStats(player: Player): (number, number) return Stats.Get(player).Level, values(player).strength end
 function Service.Get(player: Player): Session? return sessions[player] end
-function Service.IsAbility(id: string): boolean return Extra.IsAbility(id) or Combo.IsAbility(id) or Cloak.IsAbility(id) or ThreeHead.IsAbility(id) or id=="KuramaBomb" or SageRasenganRules.isBranch(id) or KcmRasenganRules.isBranch(id) or id=="MeditationCast" or id=="RasenshurikenThrow" or Ranged.IsAbility(id) or Kcm.IsAbility(id) or id == "MeditationToggle" or id == "MeditationRecall" or id == "Odama" or id == "Rasenshuriken" or id == "SageMode" or id == "GamakichiOil" or id == "GamakichiChop" or id == "Gamakichi" or id == "Rasengan" or id == "ShadowClones" or id == "CloneCommand" end
+function Service.IsAbility(id: string): boolean return Extra.IsAbility(id) or Combo.IsAbility(id) or Cloak.IsAbility(id) or ThreeHead.IsAbility(id) or id=="KuramaBomb" or id=="KuramaHead" or SageRasenganRules.isBranch(id) or KcmRasenganRules.isBranch(id) or id=="MeditationCast" or id=="RasenshurikenThrow" or Ranged.IsAbility(id) or Kcm.IsAbility(id) or id == "MeditationToggle" or id == "MeditationRecall" or id == "Odama" or id == "Rasenshuriken" or id == "SageMode" or id == "GamakichiOil" or id == "GamakichiChop" or id == "Gamakichi" or id == "Rasengan" or id == "ShadowClones" or id == "CloneCommand" end
 function Service.Ready(player: Player): { [string]: number }
 	local session = sessions[player]; local toad=Gama.Get(player); local ranged=Ranged.Ready(player)
-	local ready:{[string]:number}=if session then { KuramaBomb=Bomb.Ready(player), SageRasenganStrike=session.variants.cooldowns.SageRasenganStrike or 0, ChoOdama=session.variants.cooldowns.ChoOdama or 0, SageRasenshuriken=session.variants.cooldowns.SageRasenshuriken or 0, RasenRenShuriken=session.variants.cooldowns.RasenRenShuriken or 0, RasenshurikenThrow=session.variants.cooldowns.RasenshurikenThrow or 0, PlanetaryRasengan=session.variants.cooldowns.PlanetaryRasengan or 0, RasenRangan=session.variants.cooldowns.RasenRangan or 0, RasenKyugan=session.variants.cooldowns.RasenKyugan or 0, RasenRampage=session.variants.cooldowns.RasenKyugan or 0, RikudoHY=ranged.RikudoHY or 0, RikudoHZ=ranged.RikudoHZ or 0, KuramaForm=if player.Character then (player.Character:GetAttribute("Ready_KuramaForm") or 0) :: number else 0, KCM=if player.Character then (player.Character:GetAttribute("Ready_KCM") or 0) :: number else 0, KcmDash=if player.Character then (player.Character:GetAttribute("Ready_KcmDash") or 0) :: number else 0, MeditationRecall=session.meditationRecallAt, Odama=session.variants.cooldowns.Odama or 0, Rasenshuriken=session.variants.cooldowns.Rasenshuriken or 0, SageMode=session.sage.cooldownAt, Rasengan = session.q.cooldownAt, ShadowClones = session.clones.cooldownAt, Gamakichi=session.gama.cooldownAt, GamakichiOil=if toad then toad.spells.oilReady else 0, GamakichiChop=if toad then toad.spells.chopReady else 0 } else {}
+	local ready:{[string]:number}=if session then { KuramaBomb=Bomb.Ready(player), KuramaHead=Bomb.Ready(player,true), SageRasenganStrike=session.variants.cooldowns.SageRasenganStrike or 0, ChoOdama=session.variants.cooldowns.ChoOdama or 0, SageRasenshuriken=session.variants.cooldowns.SageRasenshuriken or 0, RasenRenShuriken=session.variants.cooldowns.RasenRenShuriken or 0, RasenshurikenThrow=session.variants.cooldowns.RasenshurikenThrow or 0, PlanetaryRasengan=session.variants.cooldowns.PlanetaryRasengan or 0, RasenRangan=session.variants.cooldowns.RasenRangan or 0, RasenKyugan=session.variants.cooldowns.RasenKyugan or 0, RasenRampage=session.variants.cooldowns.RasenKyugan or 0, RikudoHY=ranged.RikudoHY or 0, RikudoHZ=ranged.RikudoHZ or 0, KuramaForm=if player.Character then (player.Character:GetAttribute("Ready_KuramaForm") or 0) :: number else 0, KCM=if player.Character then (player.Character:GetAttribute("Ready_KCM") or 0) :: number else 0, KcmDash=if player.Character then (player.Character:GetAttribute("Ready_KcmDash") or 0) :: number else 0, MeditationRecall=session.meditationRecallAt, Odama=session.variants.cooldowns.Odama or 0, Rasenshuriken=session.variants.cooldowns.Rasenshuriken or 0, SageMode=session.sage.cooldownAt, Rasengan = session.q.cooldownAt, ShadowClones = session.clones.cooldownAt, Gamakichi=session.gama.cooldownAt, GamakichiOil=if toad then toad.spells.oilReady else 0, GamakichiChop=if toad then toad.spells.chopReady else 0 } else {}
  for _,service in extraServices do for id,deadline in service.Ready(player) do ready[id]=deadline end end
  return ready
 end
@@ -117,6 +117,8 @@ local function publish(player: Player, session: Session, now: number)
 	model:SetAttribute("Mana", session.pool.mana); model:SetAttribute("MaxMana", session.pool.maximum)
 	model:SetAttribute("Strength", values(player).strength); model:SetAttribute("NativeStatsProvisional", true)
 	model:SetAttribute("Ready_Rasengan", session.q.cooldownAt); model:SetAttribute("Ready_ShadowClones", session.clones.cooldownAt)
+ model:SetAttribute("Ready_CloneShuriken",session.clones.cooldownAt)
+ model:SetAttribute("Ready_KuramaCloneCombo",session.clones.cooldownAt)
 	model:SetAttribute("RasenganPhase", if cast then cast.phase else "")
 	model:SetAttribute("RasenganHeld", Q.hasMarker(session.q, now))
 	model:SetAttribute("RasenganVisible", Q.hasMarker(session.q, now) and cast ~= nil and cast.variant~="KcmRasenganBook" and cast.variant~="SageShurikenBook" and now >= cast.startedAt + (if SageRasenganRules.isShuriken(cast.variant) then .6 elseif cast.variant=="PlanetaryRasengan" then 0 else Definitions.Rasengan.HandEffectDelay))
@@ -198,14 +200,14 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
 	if fighter.sleep and fighter.sleep.active then return false, "Busy" end
 	Resource.recalculate(session.pool, values(player), now)
 	if Bomb.Busy(player) then return false,"Busy" end
- if id~="KuramaHeadBomb" and id~="ChakraCloakCancel" and (Extra.Busy(player) or Combo.Busy(player)) then return false,"Busy" end
+ if id~="ChakraCloakCancel" and (Extra.Busy(player) or Combo.Busy(player)) then return false,"Busy" end
  for _,service in extraServices do
   if service.IsAbility(id) then
    local ok,reason=service.TryCast(player,id,requestId,now,targetValue)
    publish(player,session,now);return ok,reason
   end
  end
- if id=="KuramaBomb" then return Bomb.TryCast(player,requestId,now,targetValue) end
+ if id=="KuramaBomb" or id=="KuramaHead" then return Bomb.TryCast(player,requestId,now,targetValue,id=="KuramaHead") end
 	if Ranged.IsAbility(id) then return Ranged.TryCast(player,id,requestId,now,targetValue) end
 	if Kcm.IsAbility(id) then
 	 local ok,reason=Kcm.TryCast(player,id,requestId,now,targetValue)

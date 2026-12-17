@@ -4713,15 +4713,15 @@ function Controller.AbilityUnavailable(id: string): string?
  if not Kit.allowed(tostring(Players.LocalPlayer:GetAttribute("HeroId")),id) then return "Недоступно в этом наборе" end
  if id=="MeditationCast" then return Controller.AbilityUnavailable("SageMode") end
 	if not (Config.PrototypeEnabled :: { [string]: boolean })[id] then return "В разработке" end
-	local unavailable = Controller.Unavailable(id=="KuramaHeadBomb" or id=="ChakraCloakCancel" or id=="CloneCommand" or id=="KcmCancel" or id=="GamakichiOil" or id=="GamakichiChop"); if unavailable then return unavailable end
+	local unavailable = Controller.Unavailable(id=="ChakraCloakCancel" or id=="CloneCommand" or id=="KcmCancel" or id=="GamakichiOil" or id=="GamakichiChop"); if unavailable then return unavailable end
 	local player = Players.LocalPlayer; local model = player.Character; if not model then return "Недоступно" end
 	if (id=="RikudoHY" or id=="RikudoHZ") and model:GetAttribute("RikudoRangedGranted")~=true then return "Нужен активный Рикудо" end
  if id=="KuramaBomb" and model:GetAttribute("KuramaActive")~=true then return "Нужна полная форма Курамы" end
  if ((model:GetAttribute("KuramaBombPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Подготовка Бомбы хвостатого" end
- if id~="KuramaHeadBomb" and id~="ChakraCloakCancel" and (((model:GetAttribute("NarutoComboPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow() or ((model:GetAttribute("NarutoExtraPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow()) then return "Подготовка техники" end
+ if id~="ChakraCloakCancel" and (((model:GetAttribute("NarutoComboPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow() or ((model:GetAttribute("NarutoExtraPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow()) then return "Подготовка техники" end
  local extra=Extras[id]
  if extra then
-  local now=workspace:GetServerTimeNow();local variant=tostring(model:GetAttribute("RasenganVariant") or "")
+  local variant=tostring(model:GetAttribute("RasenganVariant") or "")
   local kcm=model:GetAttribute("KcmActive")==true;local rank=(model:GetAttribute("KcmRank") or 0) :: number
   if extra.chakra>((model:GetAttribute("KuramaChakra") or 0) :: number) then return "Недостаточно чакры Курамы" end
   if id=="MiniRasenshuriken" and (not kcm or (variant~="Rasengan" and variant~="KcmRasenganBook" and variant~="PlanetaryRasengan")) then return "KCM → подготовьте ветку Расенгана" end
@@ -4730,9 +4730,8 @@ function Controller.AbilityUnavailable(id: string): string?
   if id=="CloneShuriken" and (model:GetAttribute("SageTechniquesReady")~=true or (variant~="Rasenshuriken" and variant~="RasenRenShuriken")) then return "Нужен Расенсюрикен и готовность техник мудреца" end
   if (id=="KuramaCloneCombo" or id=="KuramaThreeHead") and model:GetAttribute("KuramaActive")~=true then return "Нужна полная Курама" end
   if id=="KuramaThreeHead" and (((model:GetAttribute("MeditationCloneCount") or 0) :: number)<2 or model:GetAttribute("KuramaThreeHeadActive")==true) then return "Курама → 4 → E: подготовьте двух медитирующих клонов" end
-  if (id=="ChakraCloak" or id=="KuramaHead" or id=="KuramaHeadBomb") and (not kcm or rank<2) then return "Нужен KCM II" end
-  if id=="KuramaHeadBomb" and ((model:GetAttribute("KuramaHeadReadyUntil") or 0) :: number)<=now then return "Нажмите H повторно сразу после призыва головы" end
- end
+  if (id=="ChakraCloak" or id=="KuramaHead") and (not kcm or rank<2) then return "Нужен KCM II" end
+  end
  local state = player:FindFirstChild("HeroState"); local level = if state then state:GetAttribute("Level") else nil
  local line=if id=="KcmDash" or id=="KcmCancel" then "KCM" elseif id=="MeditationToggle" or id=="MeditationRecall" then "SageMode" elseif id=="CloneCommand" then "ShadowClones" elseif id=="GamakichiOil" or id=="GamakichiChop" then "Gamakichi" else id
  if (id=="KCM" or id=="KcmDash" or id=="KcmCancel" or id=="GamakichiOil" or id=="GamakichiChop" or id=="Rasengan" or id=="ShadowClones" or id=="Gamakichi" or id=="SageMode" or id=="MeditationToggle" or id=="MeditationRecall" or id=="CloneCommand") and (not state or (if id=="CloneCommand" then math.max((state:GetAttribute("Rank_ShadowClones") or 0) :: number,(state:GetAttribute("Rank_Gamakichi") or 0) :: number) else ((state:GetAttribute("Rank_"..line) or 0) :: number))<1) then return "Не изучено" end
@@ -4866,11 +4865,6 @@ local function queueUpgrade(id: string): boolean
  lastReason=""; Controller.Changed:Fire(); return true
 end
 function Controller.TryCast(id: string, selectedTarget: any): boolean
- if id=="KuramaHeadBomb" and selectedTarget==nil then
-  local target,reason=Targeting.Evaluate(id)
-  if reason then return reject(reason) end
-  return dispatch(id,target)
- end
  if id=="Odama" or id=="Rasenshuriken" then return queueUpgrade(id) end
  local ok=dispatch(id,selectedTarget)
  if ok then
@@ -5126,8 +5120,7 @@ return {
  PlanetaryRasenganAim="Готовый планетарный Расенган в KCM → F → враг → ЛКМ. Оглушение, отталкивание и урон 350 + 4 × сила. Расходует заряд, дополнительная мана не нужна. КД 10 с.",
  CloneShuriken="Готовый Расенсюрикен и техники мудреца → 1 → G → точка → ЛКМ. Клон выполняет специальную атаку, обычные клоны также призываются. 1000 маны, общий КД с призывом. Заряд Наруто сохраняется.",
  KuramaCloneCombo="Полная Курама → 1 → G → точка → ЛКМ. Совместный залп сюрикена и Биджудамы. Два близких клона Курамы расходуются для усиления; без них применяется более слабая версия. 200 маны, общий КД с клонами.",
- KuramaHead="KCM II: заранее наведите прицел, нажмите H для появления головы, затем H повторно в течение 0,5 с для Биджудамы. Призыв стоит 100 чакры Курамы, выстрел — ещё 200. Подготовка удерживает Наруто 2,5 с.",
- KuramaHeadBomb="H повторно сразу после призыва головы — выстрел по текущему прицелу. Окно 0,5 с, дополнительно 200 чакры Курамы. Урон Биджудамы: 200 + 10% максимального здоровья.",
+ KuramaHead="KCM II (5 → H). Укажите направление по земле и подтвердите ЛКМ. Голова Курамы за 2 с заряжает Бомбу хвостатого и автоматически выпускает её. Стоимость — 300 чакры Курамы. Урон — 200 + 10% максимального здоровья Наруто.",
  ChakraCloak="KCM II → F → область союзников → ЛКМ. Покров на 100 с: героям +15 силы и ловкости, +10% передвижения, сопротивление магии 35%. Расход чакры Курамы — 4 за союзника в секундный такт по правилу карты. На себя: лечение и снятие Аматерасу.",
  ChakraCloakCancel="Снять выданные союзникам покровы и прекратить их расход чакры. КД 2 с.",
  KuramaThreeHead="Полная Курама → 4 → E: подготовьте двух медитирующих клонов. Затем 5 → E объединяет их: +80 атаки и +10 брони до конца формы, накопленная клонами мана возвращается. КД 600 с.",
@@ -10558,7 +10551,7 @@ function Icons.draw(parent: GuiObject, id: string): Frame
 			shape("EyeMark",x,.49,.32,.28,true).BackgroundColor3=Color3.fromRGB(78,36,28)
 			shape("Eye",x,.49,.24,.12,true); shape("Pupil",x,.49,.15,.035,false).BackgroundColor3=Color3.fromRGB(33,30,25)
 		end
-	elseif id=="KuramaBomb" or id=="KuramaHeadBomb" then
+	elseif id=="KuramaBomb" then
   local orb=Instance.new("Frame");orb.Size=UDim2.fromScale(.64,.64);orb.Position=UDim2.fromScale(.18,.18);orb.BackgroundColor3=Color3.fromRGB(24,6,38);orb.BorderSizePixel=0;orb.Parent=canvas
   local corner=Instance.new("UICorner");corner.CornerRadius=UDim.new(1,0);corner.Parent=orb
   local edge=Instance.new("UIStroke");edge.Color=Color3.fromRGB(184,77,255);edge.Thickness=3;edge.Parent=orb
@@ -12285,25 +12278,58 @@ return V
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
-local R=require(game:GetService("ReplicatedStorage").Shared.Abilities.KuramaBombRules)
-type Effect={orb:Part,halo:Part,at:number,release:number,position:Vector3,direction:Vector3,caster:Model?,burst:boolean}
+local Shared=game:GetService("ReplicatedStorage").Shared
+local R=require(Shared.Abilities.KuramaBombRules)
+local Units=require(Shared.Abilities.WorldUnits)
+local Factory=require(Shared.CreatorVisualFactory)
+local Forms=require(Shared.Config.NarutoFormVisualData)
+local Avatar=require(Shared.KuramaAvatar)
+type Effect={fromHead:boolean,head:Model?,orb:Part,halo:Part,at:number,release:number,position:Vector3,direction:Vector3,caster:Model?,burst:boolean}
 local active:{[string]:Effect}={}
 local V={}
 local function remove(key:string)
- local e=active[key];if e then e.orb:Destroy();e.halo:Destroy();active[key]=nil end
+ local e=active[key];if e then if e.head then e.head:Destroy() end;e.orb:Destroy();e.halo:Destroy();active[key]=nil end
 end
-local function ball(folder:Folder,name:string,color:Color3,material:Enum.Material):Part
+local function ball(folder:Instance,name:string,color:Color3,material:Enum.Material):Part
  local p=Instance.new("Part");p.Name=name;p.Shape=Enum.PartType.Ball;p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false;p.Color=color;p.Material=material;p.Parent=folder;return p
+end
+local function createHead(folder:Folder,position:Vector3,direction:Vector3):Model
+ local model=Instance.new("Model");model.Name="KcmKuramaHead"
+ local origin=CFrame.lookAt(position,position+direction)
+ for _,spec in Forms.Kurama do
+  if spec.name~="Kurama_Model_hea" and spec.name~="Kurama_Model_eyes" then continue end
+  local piece,mesh=Factory.Part(spec)
+  Avatar.Style(piece,mesh)
+  local offset=Avatar.Offset(Factory.Frame(spec.cf))
+  piece.Anchored=true
+  piece.CFrame=offset
+  if spec.name=="Kurama_Model_hea" then
+   piece.Color=Color3.fromRGB(255,151,32)
+   piece.Material=Enum.Material.SmoothPlastic
+   piece.Transparency=.38
+   model.PrimaryPart=piece
+  end
+  piece.Parent=model
+ end
+ -- Close the neck opening of the detached mesh without hiding the charge from behind.
+ local glow=ball(model,"ChakraVeil",Color3.fromRGB(255,157,40),Enum.Material.SmoothPlastic)
+ glow.Size=Vector3.new(6.4,6.2,4.5);glow.Transparency=.62
+ glow.CFrame=model:GetPivot()*CFrame.new(0,-.1,1.2)
+ model:ScaleTo(.75)
+ model:PivotTo(origin*CFrame.new(0,6.9,8.7)*model:GetPivot().Rotation)
+ model.Parent=folder
+ return model
 end
 function V.Event(m:any,folder:Folder)
  if m.kind=="KuramaBombStart" then
   remove(m.key)
   local orb=ball(folder,"Bijudama",Color3.fromRGB(17,5,30),Enum.Material.SmoothPlastic)
   local halo=ball(folder,"BijudamaChakra",Color3.fromRGB(163,57,255),Enum.Material.ForceField)
-  local light=Instance.new("PointLight");light.Color=halo.Color;light.Range=22;light.Brightness=3;light.Parent=orb
-  active[m.key]={orb=orb,halo=halo,at=m.startedAt,release=m.releaseAt,position=m.position,direction=m.direction,caster=m.caster,burst=false}
+  local light=Instance.new("PointLight");light.Color=halo.Color;light.Range=if m.head then 13 else 22;light.Brightness=if m.head then 1.6 else 3;light.Parent=orb
+  active[m.key]={fromHead=m.head==true,head=if m.head then createHead(folder,m.position,m.direction) else nil,orb=orb,halo=halo,at=m.startedAt,release=m.releaseAt,position=m.position,direction=m.direction,caster=m.caster,burst=false}
  elseif m.kind=="KuramaBombExplode" then
   local e=active[m.key];if not e then return end
+  if e.head then e.head:Destroy();e.head=nil end
   e.burst=true;e.at=workspace:GetServerTimeNow();e.position=m.position;e.caster=nil
   e.orb.Color=Color3.fromRGB(255,198,106);e.orb.Material=Enum.Material.Neon
  elseif m.kind=="KuramaBombEnd" then
@@ -12319,14 +12345,16 @@ function V.Update(now:number)
    e.orb.Transparency=.6+.4*t;e.halo.Transparency=.3+.7*t
   else
    local caster=e.caster;local hp=if caster then caster:FindFirstChildOfClass("Humanoid") else nil
-   if not caster or not caster.Parent or not hp or hp.Health<=0 or caster:GetAttribute("KuramaActive")~=true or now>e.release+3 then remove(key);continue end
+   if not caster or not caster.Parent or not hp or hp.Health<=0 or (not e.fromHead and caster:GetAttribute("KuramaActive")~=true) or now>e.release+3 then remove(key);continue end
    local t=math.clamp((now-e.at)/R.Charge,0,1)
-   local distance=math.max(0,now-e.release)*125
-   -- Keep the seven-stud sphere in front of the large avatar's muzzle.
-   local position=e.position+Vector3.new(0,4,0)+e.direction*(distance+3.5)
+   local distance=math.max(0,now-e.release)*Units.toStuds(R.Step)/R.Tick
+   if e.head and now>=e.release then e.head:Destroy();e.head=nil end
+   -- The growing orb stays against the muzzle and reaches its launch origin at release.
+   local position=e.position+Vector3.new(0,4,0)+e.direction*(distance+(if e.fromHead then -3.2*(1-t) else 3.5))
    e.orb.Position=position;e.halo.Position=position
    e.orb.Size=Vector3.one*(.3+6.7*t);e.halo.Size=e.orb.Size*(1.12+.035*math.sin(now*28))
-   e.orb.Transparency=if now-e.at<.5 then 1 else 0;e.halo.Transparency=if now-e.at<.5 then 1 else .15
+   local hidden=not e.fromHead and now-e.at<.5
+   e.orb.Transparency=if hidden then 1 else 0;e.halo.Transparency=if hidden then 1 else .15
   end
  end
 end
@@ -14252,8 +14280,7 @@ return V
 local Views=require(script.Parent.NpcViews)
 -- Cosmetic copies have no scripts, tags, collision or targetability.
 type Effect={model:Model,orb:Part,halo:Part,second:Part?,blades:{Part},helper:Model?,caster:Model?,position:Vector3,direction:Vector3,phase:string,ability:string,at:number,last:number,radius:number,fade:number?}
-type Head={model:Model,caster:Model,at:number,untilAt:number}
-local active:{[string]:Effect}={};local heads:{[string]:Head}={}
+local active:{[string]:Effect}={}
 local rootFolder:Folder?=nil
 local V={}
 local function folder():Folder
@@ -14276,31 +14303,13 @@ local function silhouette(caster:Model,position:Vector3,direction:Vector3):Model
  copy:PivotTo(CFrame.lookAt(position,position+direction));return copy
 end
 function V.Handle(m:any)
- if m.kind=="KuramaHeadStart" then
-  local existing=heads[m.key];if existing then existing.model:Destroy() end
-  if typeof(m.caster)~="Instance" then return end
-  local caster=m.caster :: Instance;if not caster:IsA("Model") then return end
-  local model=Instance.new("Model");model.Name="KcmKuramaHead"
-  local orange=Color3.fromRGB(255,174,34);local gold=Color3.fromRGB(255,226,91)
-  local skull=part(model,"Head",Vector3.new(7,7,6),orange,Enum.PartType.Ball);skull.Transparency=.25
-  local muzzle=part(model,"Muzzle",Vector3.new(5,2.7,5),gold);muzzle.CFrame=CFrame.new(0,-1,-3.4)
-  local jaw=part(model,"Jaw",Vector3.new(4.7,1,4.8),orange);jaw.CFrame=CFrame.new(0,-2.8,-3.3)
-  for _,side in {-1,1} do
-   local ear=part(model,"Ear",Vector3.new(1.5,4,2),orange);ear.CFrame=CFrame.new(side*2.7,4,0)*CFrame.Angles(0,0,-side*.32)
-   local eye=part(model,"Eye",Vector3.new(1.7,.3,.25),Color3.fromRGB(20,9,8));eye.CFrame=CFrame.new(side*1.7,.5,-2.9)*CFrame.Angles(0,0,side*.18)
-   local tooth=part(model,"Fang",Vector3.new(.45,1.3,.45),Color3.fromRGB(255,250,205));tooth.CFrame=CFrame.new(side*1.7,-2,-5)
-  end
-  model.PrimaryPart=skull;model.Parent=folder();heads[m.key]={model=model,caster=caster,at=m.at,untilAt=m.untilAt}
- elseif m.kind=="KuramaHeadEnd" then
-  local head=heads[m.key];if head then head.model:Destroy();heads[m.key]=nil end
- elseif m.kind=="NarutoComboStart" then
+ if m.kind=="NarutoComboStart" then
   remove(m.key);local model=Instance.new("Model");model.Name=m.ability;model.Parent=folder()
   local blue=Color3.fromRGB(107,217,255)
-  local orb=part(model,"Core",Vector3.one,if m.ability=="KuramaHeadBomb" then Color3.fromRGB(31,5,40) else blue,Enum.PartType.Ball)
-  if m.ability=="KuramaHeadBomb" then orb.Material=Enum.Material.SmoothPlastic end
-  local halo=part(model,"Chakra",Vector3.one*1.3,if m.ability=="KuramaHeadBomb" then Color3.fromRGB(165,80,255) else blue,Enum.PartType.Ball);halo.Material=Enum.Material.ForceField;halo.Transparency=.3
+  local orb=part(model,"Core",Vector3.one,blue,Enum.PartType.Ball)
+  local halo=part(model,"Chakra",Vector3.one*1.3,blue,Enum.PartType.Ball);halo.Material=Enum.Material.ForceField;halo.Transparency=.3
   local blades:{Part}={}
-  if m.ability~="KuramaHeadBomb" then for _=1,4 do local blade=part(model,"WindBlade",Vector3.new(.12,.3,8),Color3.fromRGB(196,247,255));blade.Transparency=.3;table.insert(blades,blade) end end
+  for _=1,4 do local blade=part(model,"WindBlade",Vector3.new(.12,.3,8),Color3.fromRGB(196,247,255));blade.Transparency=.3;table.insert(blades,blade) end
   local second:Part?=nil
   if m.ability=="KuramaCloneCombo" then second=part(model,"Bijudama",Vector3.one*(if m.empowered then 5 else 3),Color3.fromRGB(31,5,40),Enum.PartType.Ball);second.Material=Enum.Material.SmoothPlastic end
   local helper:Model?=nil
@@ -14312,27 +14321,21 @@ function V.Handle(m:any)
  elseif m.kind=="NarutoComboMove" or m.kind=="NarutoComboLaunch" or m.kind=="NarutoComboBlast" then
   local e=active[m.key];if not e then return end
   e.position=m.position;e.direction=m.direction;e.phase=m.phase;e.last=workspace:GetServerTimeNow()
-  if m.kind=="NarutoComboBlast" and e.ability=="KuramaHeadBomb" then e.radius=62.5;e.fade=workspace:GetServerTimeNow() end
-  if e.phase=="Blast" and e.ability~="KuramaHeadBomb" then e.radius=math.max(1,m.radius or 1) end
+  if e.phase=="Blast" then e.radius=math.max(1,m.radius or 1) end
   if e.helper and e.phase~="Preparing" and workspace:GetServerTimeNow()>e.at+2.3 then Views.giveBack(e.helper);e.helper=nil end
  elseif m.kind=="NarutoComboEnd" then
   local e=active[m.key];if e then if e.phase=="Blast" then e.fade=e.fade or workspace:GetServerTimeNow() else remove(m.key) end end
  end
 end
 function V.Update(now:number)
- for key,h in heads do
-  local root=h.caster:FindFirstChild("HumanoidRootPart")
-  if not root or not root:IsA("BasePart") or not h.caster.Parent or now>=h.untilAt then h.model:Destroy();heads[key]=nil
-  else h.model:PivotTo(root.CFrame*CFrame.new(0,4,-4));for _,d in h.model:GetDescendants() do if d:IsA("BasePart") then d.LocalTransparencyModifier=math.clamp((now-h.untilAt+.3)/.3,0,1) end end end
- end
  for key,e in active do
   if now-e.last>16 or not e.model.Parent then remove(key);continue end
   local fade=if e.fade then math.clamp((now-e.fade)/.6,0,1) else 0
   if fade>=1 then remove(key);continue end
-  local size=if e.ability=="KuramaHeadBomb" then .5+6.5*math.clamp((now-e.at)/2.02,0,1) elseif e.ability=="KuramaCloneCombo" then 3 else 2
-  local pos=e.position+Vector3.new(0,if e.ability=="KuramaHeadBomb" then 4 else 2,0)
+  local size=if e.ability=="KuramaCloneCombo" then 3 else 2
+  local pos=e.position+Vector3.new(0,2,0)
   if e.phase=="Blast" then
-   size=e.radius*2*(if e.fade and e.ability=="KuramaHeadBomb" then math.max(.05,fade) else 1)
+   size=e.radius*2
    e.orb.Transparency=.84+.16*fade;e.halo.Transparency=.65+.35*fade
   else e.orb.Transparency=fade;e.halo.Transparency=.25+.75*fade end
   local side=e.direction:Cross(Vector3.yAxis)
@@ -14346,7 +14349,7 @@ function V.Update(now:number)
  end
 end
 function V.Reset()
- for key in active do remove(key) end;for key,h in heads do h.model:Destroy();heads[key]=nil end
+ for key in active do remove(key) end
  if rootFolder then rootFolder:Destroy();rootFolder=nil end
 end
 V.Event=V.Handle;V.Clear=V.Reset
@@ -14477,7 +14480,7 @@ function M.context():Menu.Context
   kurama=c~=nil and c:GetAttribute("KuramaActive")==true,held=c~=nil and c:GetAttribute("RasenganHeld")==true,
   variant=if c then tostring(c:GetAttribute("RasenganVariant") or "") else "",adult=c~=nil and c:GetAttribute("GamakichiAdult")==true,meditation=n("MeditationCloneCount"),
   phase=if c then tostring(c:GetAttribute("RasenganPhase") or "") else "",enlarged=n("RasenshurikenUpgradeBase")>0,
-  headReady=n("KuramaHeadReadyUntil")>workspace:GetServerTimeNow(),cloakCount=n("ChakraCloakCount"),threeHead=c~=nil and c:GetAttribute("KuramaThreeHeadActive")==true}
+  cloakCount=n("ChakraCloakCount"),threeHead=c~=nil and c:GetAttribute("KuramaThreeHeadActive")==true}
 end
 function M.new(panel:Frame,blocked:()->boolean)
  local player=Players.LocalPlayer;local open:number?=nil
@@ -14547,7 +14550,7 @@ function M.new(panel:Frame,blocked:()->boolean)
   title.Text=Menu.Names[open]
   if open==1 and context.kcm and not context.held then title.Text="РАСЕНГАНЫ  ·  Q для подготовки техник Курамы"
   elseif open==5 and context.kcm and context.kcmRank>=2 then
-   title.Text=if context.headReady then "H  ·  ВЫСТРЕЛ ПО ПРИЦЕЛУ" else "КУРАМА  ·  Прицелься и дважды нажми H за 0,5 с"
+   title.Text="КУРАМА  ·  H → ЛКМ для Бомбы хвостатого"
   end
  end)
  return {close=hide,toggle=function(index:number)
@@ -32735,7 +32738,6 @@ local R={
  CloneRange=2000,CloneMana=200,HelperExtraMana=800,HelperPrepare=1.3,HelperFlight=1,
  HelperStep=40,HelperFlightTick=.03,HelperDelay=.5,HelperTicks=87,HelperTick=.04,
  PairRange=500,PairPrepare=1.5,PairFlight=3.25,PairStep=35,PairTick=.03,PairContact=500,PairTicks=130,
- HeadCost=100,HeadBombCost=200,HeadWindow=.5,HeadDuration=2.5,HeadCooldown=52.5,
 }
 function R.helperReady(variant:string,phase:string,sage:boolean,kurama:boolean):boolean
  return not kurama and sage and phase=="Holding" and (variant=="Rasenshuriken" or variant=="RasenRenShuriken")
@@ -32749,9 +32751,6 @@ function R.pairRadius(tick:number):number return 687+10*tick end
 function R.pairPush(tick:number):number
  local step=(tick-1)%26
  return if step<11 then 11-step elseif step<24 then step-24 else 13-(step-24)
-end
-function R.headBombReady(started:number,now:number,used:boolean):boolean
- return not used and now>=started and now<started+R.HeadWindow
 end
 return table.freeze(R)
 ]]></ProtectedString>
@@ -32839,8 +32838,7 @@ local spells:{[string]:Technique}={
  PlanetaryRasenganAim={name="Направить планетарный Расенган",mana=0,chakra=0,cd=10,range=600,radius=0,target="Unit",key="1 → F",line="Rasengan"},
  CloneShuriken={name="Расенсюрикен через клона",mana=1000,chakra=0,cd=0,range=2000,radius=550,target="Point",key="1 → G",line="ShadowClones"},
  KuramaCloneCombo={name="Совместный залп Курамы",mana=200,chakra=0,cd=0,range=2000,radius=687,target="Point",key="1 → G",line="ShadowClones"},
- KuramaHead={name="Голова Курамы",mana=0,chakra=100,cd=52.5,range=0,radius=0,target="Self",key="5 → H",line="KCM"},
- KuramaHeadBomb={name="Биджудама головы Курамы",mana=0,chakra=200,cd=0,range=2500,radius=1000,target="Point",key="5 → H ещё раз",line="KCM"},
+ KuramaHead={name="Голова Курамы",mana=0,chakra=300,cd=52.5,range=2500,radius=1000,target="Point",key="5 → H",line="KCM"},
  ChakraCloak={name="Передать покров чакры",mana=0,chakra=0,cd=1,range=500,radius=200,target="Point",key="5 → F",line="KCM"},
  ChakraCloakCancel={name="Снять покров союзников",mana=0,chakra=0,cd=2,range=0,radius=0,target="Self",key="5 → G",line="KCM"},
  KuramaThreeHead={name="Трёхголовая Курама",mana=0,chakra=0,cd=600,range=0,radius=0,target="Self",key="5 → E",line="SageMode"},
@@ -33561,7 +33559,7 @@ return F
 export type Entry={key:string,id:string,name:string,quick:string?,command:string?}
 export type Context={rasengan:number,clones:number,gama:number,sageRank:number,kcmRank:number,level:number,
  sage:boolean,kcm:boolean,kurama:boolean,held:boolean,variant:string,adult:boolean,meditation:number,
- phase:string,enlarged:boolean,headReady:boolean,cloakCount:number,threeHead:boolean}
+ phase:string,enlarged:boolean,cloakCount:number,threeHead:boolean}
 local Progression=require("./HeroAbilityProgression")
 local M={MaxKcmRank=2}
 M.Keys={"Q","E","R","F","T","G","H","J","Y","U"}
@@ -33624,7 +33622,7 @@ function M.entries(group:number,c:Context):{Entry}
   if c.level>=16 then add("T","KuramaConvert","Обмен чакры") end
   if c.kcm and c.kcmRank>=2 then
    add("F","ChakraCloak","Покров союзникам")
-   add("H",if c.headReady then "KuramaHeadBomb" else "KuramaHead",if c.headReady then "Выстрел по прицелу" else "Голова Курамы")
+   add("H","KuramaHead","Голова Курамы")
   end
   if c.cloakCount>0 then add("G","ChakraCloakCancel","Снять покров") end
   if c.kurama and c.meditation>=2 and not c.threeHead then add("E","KuramaThreeHead","Три головы") end
@@ -35738,7 +35736,7 @@ local techniques: {[string]: {[string]: number}} = {
         KCM=18, KcmDash=18, KcmCancel=18, KuramaConvert=18, PlanetaryRasengan=18,
         PlanetaryRasenganAim=18, MiniRasenshuriken=18, RasenRangan=18, RasenKyugan=18,
         RasenRampage=18, KuramaForm=22, KuramaBomb=22, KuramaCloneCombo=22,
-        ChakraCloak=22, ChakraCloakCancel=22, KuramaHead=22, KuramaHeadBomb=22, KuramaThreeHead=28,
+        ChakraCloak=22, ChakraCloakCancel=22, KuramaHead=22, KuramaThreeHead=28,
     },
     Sasuke = {
         SasukeFireball=1, Sharingan=2, SasukeModeOff=2, PhoenixFlowers=3, Chidori=5,
@@ -42385,7 +42383,7 @@ for id,d in require("../Abilities/NarutoExtraCatalog") do
 end
 return table.freeze({
 	Abilities = abilities, Order = { "Rasengan", "ShadowClones", "Gamakichi", "SageMode", "KCM", "KuramaForm" },
-	PrototypeEnabled = table.freeze({ MiniRasenshuriken=true,RasenshurikenEnlarge=true,PlanetaryRasenganAim=true,CloneShuriken=true,KuramaCloneCombo=true,KuramaHead=true,KuramaHeadBomb=true,ChakraCloak=true,ChakraCloakCancel=true,KuramaThreeHead=true, SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true, PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true, MeditationCast=true, RasenshurikenThrow=true, RikudoHY=false, RikudoHZ=false, KuramaBomb=true,KuramaForm=true, KCM=true, KcmDash=true, KcmCancel=true, KuramaConvert=true, Odama=true, Rasenshuriken=true, Rasengan = true, ShadowClones = true, Gamakichi = true, CloneCommand = true, GamakichiOil=true, GamakichiChop=true, SageMode=true, MeditationToggle=true, MeditationRecall=true }),
+	PrototypeEnabled = table.freeze({ MiniRasenshuriken=true,RasenshurikenEnlarge=true,PlanetaryRasenganAim=true,CloneShuriken=true,KuramaCloneCombo=true,KuramaHead=true,ChakraCloak=true,ChakraCloakCancel=true,KuramaThreeHead=true, SageRasenganStrike=true,ChoOdama=true,SageRasenshuriken=true,RasenRenShuriken=true, PlanetaryRasengan=true,RasenRangan=true,RasenKyugan=true,RasenRampage=true, MeditationCast=true, RasenshurikenThrow=true, RikudoHY=false, RikudoHZ=false, KuramaBomb=true,KuramaForm=true, KCM=true, KcmDash=true, KcmCancel=true, KuramaConvert=true, Odama=true, Rasenshuriken=true, Rasengan = true, ShadowClones = true, Gamakichi = true, CloneCommand = true, GamakichiOil=true, GamakichiChop=true, SageMode=true, MeditationToggle=true, MeditationRecall=true }),
 	InputAliases = table.freeze({ Q="Rasengan", Z="Odama", X="Rasenshuriken" }),
 	MaxRequestId = 2147483647, Burst = 4, RequestsPerSecond = 3, ReplyInterval = 0.25,
 	Visual = { MaxEffects = 32, SmokeLifetime = 0.55, ViewDistance = 240, BlendSpeed = 20, HUDInterval = 0.1 },
@@ -51137,7 +51135,7 @@ local Ability = {}
 local narutoCastClips: {[string]: string} = {
 	Gamakichi = "Gamakichi", ChoOdama = "ChoOdama", SageRasenganStrike = "Rasengan",
 	RasenRangan = "RasenRangan", RasenKyugan = "RasenKyugan", MiniRasenshuriken = "MiniRasenshuriken",
-	KuramaThreeHead = "KuramaThreeHead", KuramaBomb = "KuramaBomb", KuramaHeadBomb = "KuramaHeadBomb",
+	KuramaThreeHead = "KuramaThreeHead", KuramaBomb = "KuramaBomb", KuramaHead = "KuramaHeadBomb",
 	KCM = "KCM", RikudoHZ = "RikudoHZ", CloneShuriken = "Rasenshuriken",
 }
 local function sendAll(message: any)
@@ -53503,7 +53501,7 @@ local function cooldowns(player: Player, includeSummon: boolean?)
  if includeSummon and toad then toad.spells.oilReady=0;toad.spells.chopReady=0 end
  local ranged=Ranged.Inspect(player);if ranged then table.clear(ranged.cooldowns) end
  Kcm.StudioResetCooldowns(player,includeSummon);Kurama.StudioResetCooldowns(player);require(script.Parent.KuramaBombService).StudioResetCooldowns(player)
- for _,name in {"NarutoExtraRasenganService","NarutoComboService","NarutoCloakService","NarutoThreeHeadService"} do
+ for _,name in {"NarutoExtraRasenganService","NarutoCloakService","NarutoThreeHeadService"} do
   local module=script.Parent:FindFirstChild(name);if module then (require(module) :: any).StudioResetCooldowns(player) end
  end
  local model=player.Character
@@ -57800,6 +57798,8 @@ return KnockbackService
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local R=require(Shared.Abilities.KuramaBombRules)
+local Head=require(Shared.Abilities.NarutoExtraCatalog).KuramaHead
+local Kcm=require(script.Parent.NarutoKcmService)
 local Units=require(Shared.Abilities.WorldUnits)
 local Structures=require(Shared.Game.StructureRules)
 local Kurama=require(script.Parent.NarutoKuramaService)
@@ -57808,13 +57808,20 @@ local Damage=require(script.Parent.DamageService)
 local Teams=require(script.Parent.TeamService)
 local Hitboxes=require(script.Parent.HitboxService)
 type Hooks={spend:(Player,number)->boolean,busy:(Player)->boolean}
-type Cast={model:Model,life:any,form:number,round:number,key:string,release:number,nextTick:number,position:Vector3,direction:Vector3,flight:R.Flight,launched:boolean}
+type Cast={model:Model,life:any,form:number,head:boolean,round:number,key:string,release:number,nextTick:number,position:Vector3,direction:Vector3,flight:R.Flight,launched:boolean}
 local casts:{[Player]:Cast}={}
-local cooldowns:{[Player]:{round:number,at:number}}={}
+local cooldowns:{[Player]:{round:number,at:number,head:number}}={}
 local hooks:Hooks?=nil
 local S={Visual=Instance.new("BindableEvent")}
 local function epoch():number local state=Teams.GetState();return if state then state.roundId else 0 end
-function S.Ready(p:Player):number local c=cooldowns[p];return if c and c.round==epoch() then c.at else 0 end
+function S.Ready(p:Player,head:boolean?):number
+ local c=cooldowns[p];if not c or c.round~=epoch() then return 0 end
+ return if head then c.head else c.at
+end
+local function activeForm(p:Player,head:boolean):number?
+ if not head then return Kurama.ActiveCastId(p) end
+ return if Kcm.ActiveRank(p)==2 then Kcm.RasenganGrant(p) else nil
+end
 function S.Busy(p:Player):boolean local c=casts[p];return c~=nil and workspace:GetServerTimeNow()<c.release end
 local function finish(p:Player)
  local c=casts[p];if not c then return end;casts[p]=nil
@@ -57823,12 +57830,12 @@ local function finish(p:Player)
  if f and f.castLockUntil==c.release then Fighters.LockCast(f,0) end
  S.Visual:Fire({kind="KuramaBombEnd",key=c.key})
 end
-function S.TryCast(p:Player,request:number,now:number,target:any):(boolean,string)
- local h=hooks;local model=p.Character;local form=Kurama.ActiveCastId(p)
+function S.TryCast(p:Player,request:number,now:number,target:any,head:boolean):(boolean,string)
+ local h=hooks;local model=p.Character;local form=activeForm(p,head)
  if not h or not model or not form then return false,"Form" end
  local f=Fighters.Get(model)
  if not f or not Damage.CanAct(model) or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or f.root.Anchored or casts[p] or h.busy(p) then return false,"Busy" end
- if now<S.Ready(p) then return false,"Cooldown" end
+ if now<S.Ready(p,head) then return false,"Cooldown" end
  if typeof(target)~="Vector3" or not Hitboxes.IsFiniteCFrame(CFrame.new(target)) then return false,"Target" end
  local delta=(target-f.root.Position)*Vector3.new(1,0,1)
  if (target-f.root.Position).Magnitude>Units.toStuds(R.Range) then return false,"Range" end
@@ -57837,23 +57844,36 @@ function S.TryCast(p:Player,request:number,now:number,target:any):(boolean,strin
  for actor in Fighters.GetAll() do table.insert(ignored,actor) end
  params.FilterDescendantsInstances=ignored;params.RespectCanCollide=true
  if not workspace:Raycast(target+Vector3.new(0,12,0),Vector3.new(0,-36,0),params) then return false,"Ground" end
- if not h.spend(p,R.Mana) then return false,"Mana" end
+ if head then
+  if not Kcm.SpendChakra(p,Head.chakra) then return false,"Chakra" end
+ elseif not h.spend(p,R.Mana) then return false,"Mana" end
  local direction=delta.Unit;f.root.CFrame=CFrame.lookAt(f.root.Position,f.root.Position+direction)
- local c:Cast={model=model,life=model:GetAttribute("LifeId"),form=form,round=epoch(),key=tostring(p.UserId)..":"..request,
+ local c:Cast={model=model,life=model:GetAttribute("LifeId"),form=form,head=head,round=epoch(),key=tostring(p.UserId)..":"..request,
   release=now+R.Charge,nextTick=now+R.Charge+R.Tick,position=f.root.Position+direction*Units.toStuds(R.Spawn),direction=direction,flight=R.new(),launched=false}
- casts[p]=c;cooldowns[p]={round=c.round,at=now+R.Cooldown}
- model:SetAttribute("Ready_KuramaBomb",now+R.Cooldown);model:SetAttribute("KuramaBombPreparingUntil",c.release)
+ casts[p]=c
+ local cd=cooldowns[p]
+ if not cd or cd.round~=c.round then cd={round=c.round,at=0,head=0};cooldowns[p]=cd end
+ if head then cd.head=now+Head.cd;model:SetAttribute("Ready_KuramaHead",cd.head)
+ else cd.at=now+R.Cooldown;model:SetAttribute("Ready_KuramaBomb",cd.at) end
+ model:SetAttribute("KuramaBombPreparingUntil",c.release)
  Fighters.LockCast(f,c.release)
- S.Visual:Fire({kind="KuramaBombStart",key=c.key,caster=model,position=c.position,direction=direction,startedAt=now,releaseAt=c.release})
+ S.Visual:Fire({kind="KuramaBombStart",head=head,key=c.key,caster=model,position=c.position,direction=direction,startedAt=now,releaseAt=c.release})
  return true,"Accepted"
 end
 local function eligible(c:Cast,model:Model,f:Fighters.Fighter):boolean
  return model~=c.model and Teams.IsEnemy(c.model,model) and Damage.CanAct(model) and f.humanoid.MaxHealth>200 and not Structures.isStructure(model:GetAttribute("EntityKind"))
 end
 function S.Update(now:number)
- for p in cooldowns do if p.Character then p.Character:SetAttribute("Ready_KuramaBomb",S.Ready(p)) end end
+ for p,cd in cooldowns do
+  local model=p.Character
+  if model and cd.round==epoch() then
+   if model:GetAttribute("Ready_KuramaBomb")~=cd.at then model:SetAttribute("Ready_KuramaBomb",cd.at) end
+   if model:GetAttribute("Ready_KuramaHead")~=cd.head then model:SetAttribute("Ready_KuramaHead",cd.head) end
+  end
+ end
  for p,c in casts do
-  if p.Character~=c.model or c.life~=c.model:GetAttribute("LifeId") or c.round~=epoch() or Kurama.ActiveCastId(p)~=c.form or not Damage.CanAct(c.model) then finish(p);continue end
+  -- A summoned head is paid for up front. KCM upkeep may exhaust the remaining chakra before release.
+  if p.Character~=c.model or c.life~=c.model:GetAttribute("LifeId") or c.round~=epoch() or (not c.head and Kurama.ActiveCastId(p)~=c.form) or not Damage.CanAct(c.model) then finish(p);continue end
   if now>=c.release and not c.launched then
    c.launched=true;c.model:SetAttribute("KuramaBombPreparingUntil",nil)
    S.Visual:Fire({kind="KuramaBombLaunch",key=c.key,position=c.position,at=c.release})
@@ -57876,12 +57896,15 @@ function S.Update(now:number)
  end
 end
 function S.Remove(p:Player) finish(p);cooldowns[p]=nil end
+local function clearCooldown(p:Player)
+ cooldowns[p]=nil
+ if p.Character then p.Character:SetAttribute("Ready_KuramaBomb",0);p.Character:SetAttribute("Ready_KuramaHead",0) end
+end
 function S.Reset()
  for p in casts do finish(p) end
- for p in cooldowns do if p.Character then p.Character:SetAttribute("Ready_KuramaBomb",0) end end
- table.clear(cooldowns)
+ for p in cooldowns do clearCooldown(p) end
 end
-function S.StudioResetCooldowns(p:Player) cooldowns[p]=nil;if p.Character then p.Character:SetAttribute("Ready_KuramaBomb",0) end end
+S.StudioResetCooldowns=clearCooldown
 function S.Start(h:Hooks) hooks=h end
 return S
 ]]></ProtectedString>
@@ -60857,10 +60880,10 @@ local function values(player: Player): Resource.Values
 end
 function Service.GetStats(player: Player): (number, number) return Stats.Get(player).Level, values(player).strength end
 function Service.Get(player: Player): Session? return sessions[player] end
-function Service.IsAbility(id: string): boolean return Extra.IsAbility(id) or Combo.IsAbility(id) or Cloak.IsAbility(id) or ThreeHead.IsAbility(id) or id=="KuramaBomb" or SageRasenganRules.isBranch(id) or KcmRasenganRules.isBranch(id) or id=="MeditationCast" or id=="RasenshurikenThrow" or Ranged.IsAbility(id) or Kcm.IsAbility(id) or id == "MeditationToggle" or id == "MeditationRecall" or id == "Odama" or id == "Rasenshuriken" or id == "SageMode" or id == "GamakichiOil" or id == "GamakichiChop" or id == "Gamakichi" or id == "Rasengan" or id == "ShadowClones" or id == "CloneCommand" end
+function Service.IsAbility(id: string): boolean return Extra.IsAbility(id) or Combo.IsAbility(id) or Cloak.IsAbility(id) or ThreeHead.IsAbility(id) or id=="KuramaBomb" or id=="KuramaHead" or SageRasenganRules.isBranch(id) or KcmRasenganRules.isBranch(id) or id=="MeditationCast" or id=="RasenshurikenThrow" or Ranged.IsAbility(id) or Kcm.IsAbility(id) or id == "MeditationToggle" or id == "MeditationRecall" or id == "Odama" or id == "Rasenshuriken" or id == "SageMode" or id == "GamakichiOil" or id == "GamakichiChop" or id == "Gamakichi" or id == "Rasengan" or id == "ShadowClones" or id == "CloneCommand" end
 function Service.Ready(player: Player): { [string]: number }
 	local session = sessions[player]; local toad=Gama.Get(player); local ranged=Ranged.Ready(player)
-	local ready:{[string]:number}=if session then { KuramaBomb=Bomb.Ready(player), SageRasenganStrike=session.variants.cooldowns.SageRasenganStrike or 0, ChoOdama=session.variants.cooldowns.ChoOdama or 0, SageRasenshuriken=session.variants.cooldowns.SageRasenshuriken or 0, RasenRenShuriken=session.variants.cooldowns.RasenRenShuriken or 0, RasenshurikenThrow=session.variants.cooldowns.RasenshurikenThrow or 0, PlanetaryRasengan=session.variants.cooldowns.PlanetaryRasengan or 0, RasenRangan=session.variants.cooldowns.RasenRangan or 0, RasenKyugan=session.variants.cooldowns.RasenKyugan or 0, RasenRampage=session.variants.cooldowns.RasenKyugan or 0, RikudoHY=ranged.RikudoHY or 0, RikudoHZ=ranged.RikudoHZ or 0, KuramaForm=if player.Character then (player.Character:GetAttribute("Ready_KuramaForm") or 0) :: number else 0, KCM=if player.Character then (player.Character:GetAttribute("Ready_KCM") or 0) :: number else 0, KcmDash=if player.Character then (player.Character:GetAttribute("Ready_KcmDash") or 0) :: number else 0, MeditationRecall=session.meditationRecallAt, Odama=session.variants.cooldowns.Odama or 0, Rasenshuriken=session.variants.cooldowns.Rasenshuriken or 0, SageMode=session.sage.cooldownAt, Rasengan = session.q.cooldownAt, ShadowClones = session.clones.cooldownAt, Gamakichi=session.gama.cooldownAt, GamakichiOil=if toad then toad.spells.oilReady else 0, GamakichiChop=if toad then toad.spells.chopReady else 0 } else {}
+	local ready:{[string]:number}=if session then { KuramaBomb=Bomb.Ready(player), KuramaHead=Bomb.Ready(player,true), SageRasenganStrike=session.variants.cooldowns.SageRasenganStrike or 0, ChoOdama=session.variants.cooldowns.ChoOdama or 0, SageRasenshuriken=session.variants.cooldowns.SageRasenshuriken or 0, RasenRenShuriken=session.variants.cooldowns.RasenRenShuriken or 0, RasenshurikenThrow=session.variants.cooldowns.RasenshurikenThrow or 0, PlanetaryRasengan=session.variants.cooldowns.PlanetaryRasengan or 0, RasenRangan=session.variants.cooldowns.RasenRangan or 0, RasenKyugan=session.variants.cooldowns.RasenKyugan or 0, RasenRampage=session.variants.cooldowns.RasenKyugan or 0, RikudoHY=ranged.RikudoHY or 0, RikudoHZ=ranged.RikudoHZ or 0, KuramaForm=if player.Character then (player.Character:GetAttribute("Ready_KuramaForm") or 0) :: number else 0, KCM=if player.Character then (player.Character:GetAttribute("Ready_KCM") or 0) :: number else 0, KcmDash=if player.Character then (player.Character:GetAttribute("Ready_KcmDash") or 0) :: number else 0, MeditationRecall=session.meditationRecallAt, Odama=session.variants.cooldowns.Odama or 0, Rasenshuriken=session.variants.cooldowns.Rasenshuriken or 0, SageMode=session.sage.cooldownAt, Rasengan = session.q.cooldownAt, ShadowClones = session.clones.cooldownAt, Gamakichi=session.gama.cooldownAt, GamakichiOil=if toad then toad.spells.oilReady else 0, GamakichiChop=if toad then toad.spells.chopReady else 0 } else {}
  for _,service in extraServices do for id,deadline in service.Ready(player) do ready[id]=deadline end end
  return ready
 end
@@ -60896,6 +60919,8 @@ local function publish(player: Player, session: Session, now: number)
 	model:SetAttribute("Mana", session.pool.mana); model:SetAttribute("MaxMana", session.pool.maximum)
 	model:SetAttribute("Strength", values(player).strength); model:SetAttribute("NativeStatsProvisional", true)
 	model:SetAttribute("Ready_Rasengan", session.q.cooldownAt); model:SetAttribute("Ready_ShadowClones", session.clones.cooldownAt)
+ model:SetAttribute("Ready_CloneShuriken",session.clones.cooldownAt)
+ model:SetAttribute("Ready_KuramaCloneCombo",session.clones.cooldownAt)
 	model:SetAttribute("RasenganPhase", if cast then cast.phase else "")
 	model:SetAttribute("RasenganHeld", Q.hasMarker(session.q, now))
 	model:SetAttribute("RasenganVisible", Q.hasMarker(session.q, now) and cast ~= nil and cast.variant~="KcmRasenganBook" and cast.variant~="SageShurikenBook" and now >= cast.startedAt + (if SageRasenganRules.isShuriken(cast.variant) then .6 elseif cast.variant=="PlanetaryRasengan" then 0 else Definitions.Rasengan.HandEffectDelay))
@@ -60977,14 +61002,14 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
 	if fighter.sleep and fighter.sleep.active then return false, "Busy" end
 	Resource.recalculate(session.pool, values(player), now)
 	if Bomb.Busy(player) then return false,"Busy" end
- if id~="KuramaHeadBomb" and id~="ChakraCloakCancel" and (Extra.Busy(player) or Combo.Busy(player)) then return false,"Busy" end
+ if id~="ChakraCloakCancel" and (Extra.Busy(player) or Combo.Busy(player)) then return false,"Busy" end
  for _,service in extraServices do
   if service.IsAbility(id) then
    local ok,reason=service.TryCast(player,id,requestId,now,targetValue)
    publish(player,session,now);return ok,reason
   end
  end
- if id=="KuramaBomb" then return Bomb.TryCast(player,requestId,now,targetValue) end
+ if id=="KuramaBomb" or id=="KuramaHead" then return Bomb.TryCast(player,requestId,now,targetValue,id=="KuramaHead") end
 	if Ranged.IsAbility(id) then return Ranged.TryCast(player,id,requestId,now,targetValue) end
 	if Kcm.IsAbility(id) then
 	 local ok,reason=Kcm.TryCast(player,id,requestId,now,targetValue)
@@ -61573,7 +61598,6 @@ return S
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Shared=game.ReplicatedStorage.Shared
 local R=require(Shared.Abilities.NarutoComboRules)
-local B=require(Shared.Abilities.KuramaBombRules)
 local D=require(Shared.Abilities.NarutoDefinitions)
 local W=require(Shared.Abilities.CloneState).configure(D.Clones)
 local Units=require(Shared.Abilities.WorldUnits)
@@ -61587,28 +61611,22 @@ local Kurama=require(script.Parent.NarutoKuramaService)
 local Kcm=require(script.Parent.NarutoKcmService)
 local Hitboxes=require(script.Parent.HitboxService)
 type Hooks={session:(Player)->any,spend:(Player,number)->boolean,busy:(Player)->boolean,
- strength:(Player)->number,kcmRank:(Player)->number,spendChakra:(Player,number)->boolean,chakra:(Player)->number}
+ strength:(Player)->number}
 type Cast={key:string,kind:string,owner:Player,model:Model,life:any,round:number,form:number?,kcm:number?,
  at:number,nextAt:number,position:Vector3,direction:Vector3,target:Vector3,phase:string,tick:number,empowered:boolean,
- pair:{Model},flight:B.Flight?,lockUntil:number,damage:number,strength:number}
-type Head={key:string,model:Model,life:any,round:number,kcm:number,at:number,used:boolean}
-local casts:{[Player]:Cast}={};local heads:{[Player]:Head}={}
-local cooldowns:{[Player]:{round:number,head:number,last:number}}={}
+ pair:{Model},lockUntil:number,damage:number,strength:number}
+local casts:{[Player]:Cast}={}
 local hooks:Hooks?=nil
 local S={Visual=Instance.new("BindableEvent")}
 local function epoch():number local m=Teams.GetState();return if m then m.roundId else 0 end
-local function balance(p:Player):{round:number,head:number,last:number}
- local b=cooldowns[p];if not b or b.round~=epoch() then b={round=epoch(),head=0,last=0};cooldowns[p]=b end;return b
-end
-function S.IsAbility(id:string):boolean return id=="KuramaHead" or id=="KuramaHeadBomb" or id=="CloneShuriken" or id=="KuramaCloneCombo" end
+function S.IsAbility(id:string):boolean return id=="CloneShuriken" or id=="KuramaCloneCombo" end
 function S.Ready(p:Player):{[string]:number}
- local b=balance(p);local h=hooks;local session=if h then h.session(p) else nil
+ local h=hooks;local session=if h then h.session(p) else nil
  local clones=if session then session.clones.cooldownAt else 0
- return {KuramaHead=b.head,KuramaHeadBomb=0,CloneShuriken=clones,KuramaCloneCombo=clones}
+ return {CloneShuriken=clones,KuramaCloneCombo=clones}
 end
 function S.Busy(p:Player):boolean
- local c=casts[p];local head=heads[p];local now=workspace:GetServerTimeNow()
- return (c~=nil and now<c.lockUntil) or (head~=nil and now<head.at+R.HeadDuration)
+ local c=casts[p];return c~=nil and workspace:GetServerTimeNow()<c.lockUntil
 end
 local function emit(c:Cast,kind:string)
  S.Visual:Fire({kind=kind,key=c.key,caster=c.model,ability=c.kind,position=c.position,direction=c.direction,
@@ -61616,17 +61634,8 @@ local function emit(c:Cast,kind:string)
 end
 local function finish(p:Player)
  local c=casts[p];if not c then return end;casts[p]=nil
- local head=heads[p];local remaining=if head and head.model==c.model and head.at+R.HeadDuration>workspace:GetServerTimeNow() then head.at+R.HeadDuration else 0
- local f=Fighters.Get(c.model);if f and f.castLockUntil==c.lockUntil then Fighters.LockCast(f,remaining) end
- c.model:SetAttribute("NarutoComboPreparingUntil",if remaining>0 then remaining else nil);emit(c,"NarutoComboEnd")
-end
-local function removeHead(p:Player)
- local head=heads[p];if not head then return end;heads[p]=nil
- head.model:SetAttribute("KuramaHeadUntil",nil);head.model:SetAttribute("KuramaHeadBombUntil",nil);head.model:SetAttribute("KuramaHeadReadyUntil",nil)
- local f=Fighters.Get(head.model)
- if f and f.castLockUntil==head.at+R.HeadDuration then Fighters.LockCast(f,0) end
- if not casts[p] then head.model:SetAttribute("NarutoComboPreparingUntil",nil) end
- S.Visual:Fire({kind="KuramaHeadEnd",key=head.key})
+ local f=Fighters.Get(c.model);if f and f.castLockUntil==c.lockUntil then Fighters.LockCast(f,0) end
+ c.model:SetAttribute("NarutoComboPreparingUntil",nil);emit(c,"NarutoComboEnd")
 end
 local function valid(c:Cast):boolean
  return c.owner.Character==c.model and c.model:GetAttribute("LifeId")==c.life and epoch()==c.round and Damage.CanAct(c.model)
@@ -61641,9 +61650,8 @@ local function ground(model:Model,target:any,range:number):(Vector3?,Vector3?)
  if not workspace:Raycast(target+Vector3.new(0,12,0),Vector3.new(0,-36,0),params) then return nil,nil end
  return target,delta.Unit
 end
-local function candidate(c:Cast,model:Model,f:Fighters.Fighter,minHealth:boolean):boolean
+local function candidate(c:Cast,model:Model):boolean
  return not Structures.isStructure(model:GetAttribute("EntityKind")) and Damage.CanDamage(c.model,model)
-  and (not minHealth or f.humanoid.MaxHealth>200)
 end
 local function move(model:Model,delta:Vector3)
  local f=Fighters.Get(model);if not f or delta.Magnitude<.001 then return end
@@ -61657,36 +61665,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  local h=hooks;local model=p.Character;local f=if model then Fighters.Get(model) else nil
  if not h or not model or not f or p:GetAttribute("HeroId")~="OrangeNinja" or not Damage.CanAct(model) then return false,"Unavailable" end
  if request~=request or request%1~=0 or request<1 or request==math.huge or now~=now or math.abs(now)==math.huge then return false,"Malformed" end
- local b=balance(p);if request<=b.last then return false,"Replay" end;b.last=request
- if id=="KuramaHeadBomb" then
-  local head=heads[p];local form=Kcm.RasenganGrant(p)
-  if not head or head.model~=model or head.life~=model:GetAttribute("LifeId") or head.round~=epoch() or form~=head.kcm or h.kcmRank(p)~=2 then return false,"Form" end
-  if not R.headBombReady(head.at,now,head.used) then return false,"Window" end
-  if casts[p] or f.logic.mode~="Idle" or (f.sleep and f.sleep.active) then return false,"Busy" end
-  local point,direction=ground(model,target,B.Range);if not point or not direction then return false,"Target" end
-  if not h.spendChakra(p,R.HeadBombCost) then return false,"Chakra" end
-  head.used=true;model:SetAttribute("KuramaHeadBombUntil",0);model:SetAttribute("KuramaHeadReadyUntil",0)
-  f.root.CFrame=CFrame.lookAt(f.root.Position,f.root.Position+direction)
-  local c:Cast={key=tostring(p.UserId)..":headbomb:"..request,kind=id,owner=p,model=model,life=model:GetAttribute("LifeId"),round=epoch(),form=nil,kcm=form,
-   at=now,nextAt=now+B.Charge+B.Tick,position=f.root.Position+direction*Units.toStuds(B.Spawn),direction=direction,target=point,
-   phase="Charging",tick=0,empowered=false,pair={},flight=B.new(),lockUntil=math.max(now+B.Charge,head.at+R.HeadDuration),damage=0,strength=h.strength(p)}
-  casts[p]=c;Fighters.LockCast(f,c.lockUntil);model:SetAttribute("NarutoComboPreparingUntil",c.lockUntil);emit(c,"NarutoComboStart")
-  return true,"Accepted"
- end
- if casts[p] or heads[p] or h.busy(p) or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or f.root.Anchored or (f.sleep and f.sleep.active) then return false,"Busy" end
- if id=="KuramaHead" then
-  if target~=nil then return false,"Malformed" end
-  local form=Kcm.RasenganGrant(p);if h.kcmRank(p)~=2 or not form or Kurama.IsActive(p) then return false,"Form" end
-  if now<b.head then return false,"Cooldown" end
-  if not h.spendChakra(p,R.HeadCost) then return false,"Chakra" end
-  b.head=now+R.HeadCooldown
-  local head:Head={key=tostring(p.UserId)..":head:"..request,model=model,life=model:GetAttribute("LifeId"),round=epoch(),kcm=form,at=now,used=false}
-  heads[p]=head;model:SetAttribute("KuramaHeadUntil",now+R.HeadDuration);model:SetAttribute("KuramaHeadBombUntil",now+R.HeadWindow)
-  model:SetAttribute("KuramaHeadReadyUntil",now+R.HeadWindow)
-  model:SetAttribute("Ready_KuramaHead",b.head);model:SetAttribute("NarutoComboPreparingUntil",now+R.HeadDuration)
-  Fighters.LockCast(f,now+R.HeadDuration);S.Visual:Fire({kind="KuramaHeadStart",key=head.key,caster=model,at=now,untilAt=now+R.HeadDuration})
-  return true,"Accepted"
- end
+ if casts[p] or h.busy(p) or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or f.root.Anchored or (f.sleep and f.sleep.active) then return false,"Busy" end
  if id~="CloneShuriken" and id~="KuramaCloneCombo" then return false,"Unsupported" end
  local profile=Progress.Get(p);local rank=if profile then profile.Learned.ShadowClones or 0 else 0
  if rank<1 or rank>4 then return false,"Unlearned" end
@@ -61710,7 +61689,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  assert(h.spend(p,cost),"validated clone-combo debit")
  local c:Cast={key=tostring(p.UserId)..":"..id..":"..request,kind=id,owner=p,model=model,life=model:GetAttribute("LifeId"),round=epoch(),form=full,kcm=Kcm.RasenganGrant(p),
   at=now,nextAt=now+(if full then R.PairPrepare else R.HelperPrepare),position=f.root.Position+(if full then Vector3.zero else -f.root.CFrame.RightVector*Units.toStuds(150)),direction=direction,target=point,
-  phase="Preparing",tick=0,empowered=full~=nil and #selected==2,pair=selected,flight=nil,lockUntil=if full then now+2.75 else now,damage=0,strength=h.strength(p)}
+  phase="Preparing",tick=0,empowered=full~=nil and #selected==2,pair=selected,lockUntil=if full then now+2.75 else now,damage=0,strength=h.strength(p)}
  c.damage=R.pairDamage(c.strength,c.empowered)
  if id=="CloneShuriken" then local delta=(point-c.position)*Vector3.new(1,0,1);if delta.Magnitude>.01 then c.direction=delta.Unit end end
  casts[p]=c
@@ -61719,9 +61698,6 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
 end
 function S.Update(now:number)
  local h=hooks;if not h then return end
- for p,head in heads do
-  if p.Character~=head.model or head.life~=head.model:GetAttribute("LifeId") or epoch()~=head.round or not Damage.CanAct(head.model) or Kcm.RasenganGrant(p)~=head.kcm or now>=head.at+R.HeadDuration then removeHead(p) end
- end
  for p,c in casts do
   if not valid(c) or now>c.at+15 then finish(p);continue end
   if c.empowered and #c.pair==2 and now>=c.at+.25 then
@@ -61731,57 +61707,41 @@ function S.Update(now:number)
    table.clear(c.pair)
   end
   if c.phase=="Preparing" and now>=c.nextAt then c.phase="Flight";c.tick=0;emit(c,"NarutoComboLaunch") end
-  if c.kind=="KuramaHeadBomb" then
-   if c.phase=="Charging" and now>=c.at+B.Charge then c.phase="Flight";emit(c,"NarutoComboLaunch") end
-   while casts[p]==c and now>=c.nextAt do
-    c.nextAt+=B.Tick;local flight=c.flight;assert(flight)
+  while casts[p]==c and now>=c.nextAt do
+   if c.phase=="Flight" then
+    local helper=c.kind=="CloneShuriken";local interval=if helper then R.HelperFlightTick else R.PairTick
+    c.tick+=1;c.position+=c.direction*Units.toStuds(if helper then R.HelperStep else R.PairStep)
     local contact=false
-    if flight.stop>10 then for model,f in Fighters.GetAll() do if candidate(c,model,f,true) and ((f.root.Position-c.position)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(B.Contact) then contact=true;break end end end
-    if B.step(flight,contact) then
-     local owner=Fighters.Get(c.model);local amount=B.damage(if owner then owner.humanoid.MaxHealth else 0)
-     for model,f in Fighters.GetAll() do if candidate(c,model,f,true) and ((f.root.Position-c.position)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(B.Radius) then Damage.Apply(c.model,f.humanoid,amount) end end
-     c.phase="Blast";emit(c,"NarutoComboBlast");finish(p)
-    else c.position+=c.direction*Units.toStuds(B.Step) end
-   end
-  else
-   while casts[p]==c and now>=c.nextAt do
-    if c.phase=="Flight" then
-     local helper=c.kind=="CloneShuriken";local interval=if helper then R.HelperFlightTick else R.PairTick
-     c.tick+=1;c.position+=c.direction*Units.toStuds(if helper then R.HelperStep else R.PairStep)
-     local contact=false
-     if helper then contact=((c.target-c.position)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(80) or c.tick*interval>=R.HelperFlight
-     else
-      for model,f in Fighters.GetAll() do if candidate(c,model,f,true) and ((f.root.Position-c.position)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(R.PairContact) then contact=true;break end end
-      if not contact and c.tick*interval>=R.PairFlight then finish(p);break end
+    if helper then contact=((c.target-c.position)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(80) or c.tick*interval>=R.HelperFlight
+    else
+     for model,f in Fighters.GetAll() do if candidate(c,model) and ((f.root.Position-c.position)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(R.PairContact) then contact=true;break end end
+     if not contact and c.tick*interval>=R.PairFlight then finish(p);break end
+    end
+    c.nextAt+=interval
+    if contact then
+     c.phase="Blast";c.tick=0
+     if helper then c.nextAt+=R.HelperDelay end
+     emit(c,"NarutoComboBlast")
+    end
+   elseif c.phase=="Blast" then
+    local helper=c.kind=="CloneShuriken";c.tick+=1
+    local radius=Units.toStuds(if helper then R.helperRadius(c.tick) else R.pairRadius(c.tick))
+    for model,f in Fighters.GetAll() do
+     local delta=(f.root.Position-c.position)*Vector3.new(1,0,1)
+     if candidate(c,model) and delta.Magnitude<=radius then
+      Damage.Apply(c.model,f.humanoid,if helper then R.helperDamage(h.strength(p)) else c.damage)
+      if delta.Magnitude>.01 then move(model,delta.Unit*Units.toStuds(if helper then -3 else R.pairPush(c.tick))) end
      end
-     c.nextAt+=interval
-     if contact then
-      c.phase="Blast";c.tick=0
-      if helper then c.nextAt+=R.HelperDelay end
-      emit(c,"NarutoComboBlast")
-     end
-    elseif c.phase=="Blast" then
-     local helper=c.kind=="CloneShuriken";c.tick+=1
-     local radius=Units.toStuds(if helper then R.helperRadius(c.tick) else R.pairRadius(c.tick))
-     for model,f in Fighters.GetAll() do
-      local delta=(f.root.Position-c.position)*Vector3.new(1,0,1)
-      if candidate(c,model,f,false) and delta.Magnitude<=radius then
-       Damage.Apply(c.model,f.humanoid,if helper then R.helperDamage(h.strength(p)) else c.damage)
-       if delta.Magnitude>.01 then move(model,delta.Unit*Units.toStuds(if helper then -3 else R.pairPush(c.tick))) end
-      end
-     end
-     c.nextAt+=if helper then R.HelperTick else R.PairTick
-     if c.tick>=(if helper then R.HelperTicks else R.PairTicks) then finish(p);break end
-    else break end
-   end
+    end
+    c.nextAt+=if helper then R.HelperTick else R.PairTick
+    if c.tick>=(if helper then R.HelperTicks else R.PairTicks) then finish(p);break end
+   else break end
   end
   if casts[p]==c then emit(c,"NarutoComboMove") end
  end
- for p in cooldowns do local model=p.Character;if model then for id,at in S.Ready(p) do model:SetAttribute("Ready_"..id,at) end end end
 end
-function S.Remove(p:Player) finish(p);removeHead(p);cooldowns[p]=nil end
-function S.Reset() for p in casts do finish(p) end;for p in heads do removeHead(p) end;table.clear(cooldowns) end
-function S.StudioResetCooldowns(p:Player) balance(p).head=0 end
+function S.Remove(p:Player) finish(p) end
+function S.Reset() for p in casts do finish(p) end end
 function S.Start(h:Hooks) hooks=h end
 return S
 ]]></ProtectedString>

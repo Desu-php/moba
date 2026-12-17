@@ -12,9 +12,8 @@ workspace:SetAttribute("NarutoComboQAStatus","RUNNING");workspace:SetAttribute("
 local function check(ok,label) assert(ok,label);count+=1;workspace:SetAttribute("NarutoComboQAChecks",count);workspace:SetAttribute("NarutoComboQAStage",label) end
 local function waitFor(fn,limit) local t=os.clock()+limit;repeat if fn()then return end;task.wait(.03)until os.clock()>t;error("timeout: "..tostring(workspace:GetAttribute("NarutoComboQAStage")))end
 -- Exercise the same request validation, catalog and rate limiter as the client.
--- The head's second press intentionally bypasses the delay: its window is .5 s.
-local function cast(id,target,immediate)
- if not immediate then task.wait(.38) end
+local function cast(id,target)
+ task.wait(.38)
  serial+=1;Resource.update(N.Get(p).pool,workspace:GetServerTimeNow());local before=N.Get(p).pool.mana;local ok,reason
  if target==nil then ok,reason=A.TryCast(p,serial,p.Character,id)
  else ok,reason=A.TryCast(p,serial,p.Character,id,target) end
@@ -74,14 +73,26 @@ local ok,err=xpcall(function()
  waitFor(function()return p.Character and p.Character~=oldCharacter and N.Get(p) and N.Get(p).character==p.Character and p.Character:FindFirstChild("HumanoidRootPart")end,10)
  placeCharacter();root.Position=m.HumanoidRootPart.Position+Vector3.new(0,0,-45)
  refresh();check(cast("KCM"),"KCM II admitted");task.wait(.6)
- local mana=N.Get(p).pool.mana;check(cast("KuramaHead"),"head costs private chakra")
- check(m:GetAttribute("KuramaHeadReadyUntil")>workspace:GetServerTimeNow(),"head continuation published")
- check(cast("KuramaHeadBomb",root.Position,true),"immediate followup accepted at public ingress")
- check(N.Get(p).pool.mana>=mana-.1,"head never spends ordinary mana")
- local before=hp.Health;waitFor(function()return hp.Health<before end,6)
- check(before-hp.Health>=342-.1 and before-hp.Health<=342+.1,"head A011 owner HP damage")
- waitFor(function()return not Combo.Busy(p)end,4);check(not cast("KuramaHead"),"head cooldown retained")
- check(cast("KcmCancel"),"leave KCM");waitFor(function()return not m:GetAttribute("KcmActive")end,3)
+ local Kcm=require(S.NarutoKcmService);local Bomb=require(S.KuramaBombService)
+ local launches,explosions=0,0
+ local monitor=Bomb.Visual.Event:Connect(function(msg)
+  if msg.kind=="KuramaBombLaunch" then launches+=1 elseif msg.kind=="KuramaBombExplode" then explosions+=1 end
+ end)
+ check(not cast("KuramaHead"),"head requires ground aim")
+ check(not cast("KuramaHead",root.Position+Vector3.xAxis*300) and Bomb.Ready(p,true)==0,"invalid aim does not start cooldown")
+ local before=hp.Health
+ -- Leave just enough for the cast. Passive KCM drain must not erase a paid shot.
+ check(Kcm.SpendChakra(p,Kcm.Chakra(p)-350),"low chakra setup")
+ local chakra=Kcm.Chakra(p)
+ check(cast("KuramaHead",root.Position),"one aimed head cast at public ingress")
+ check(math.abs(lastDebit)<.1 and chakra-Kcm.Chakra(p)>=300,"private chakra only")
+ check(Bomb.Busy(p) and Bomb.Ready(p)==0,"charging leaves full form cooldown untouched")
+ check(not cast("KuramaHead",root.Position) and hp.Health==before,"no double cast or early damage")
+ waitFor(function()return hp.Health<before and explosions==1 end,6);monitor:Disconnect()
+ check(launches==1 and explosions==1,"one automatic launch and blast")
+ check(Bomb.Ready(p,true)>workspace:GetServerTimeNow() and not cast("KuramaHead",root.Position),"head cooldown retained")
+ check(math.abs(before-hp.Health-342)<.1,"head damage uses Naruto max health")
+ if Kcm.ActiveRank(p)==2 then cast("KcmCancel") end;waitFor(function()return not m:GetAttribute("KcmActive")end,3)
  refresh();check(cast("KuramaForm"),"full Kurama admitted");local target=m.HumanoidRootPart.Position+Vector3.new(0,0,-45)
  check(cast("ShadowClones"),"four ordinary Kurama clones");waitFor(function()return clones()==4 end,2)
  check(not cast("CloneCommand","Hold"),"no manual control of pair candidates")

@@ -57,7 +57,7 @@ local techniques: {[string]: {[string]: number}} = {
         KCM=18, KcmDash=18, KcmCancel=18, KuramaConvert=18, PlanetaryRasengan=18,
         PlanetaryRasenganAim=18, MiniRasenshuriken=18, RasenRangan=18, RasenKyugan=18,
         RasenRampage=18, KuramaForm=22, KuramaBomb=22, KuramaCloneCombo=22,
-        ChakraCloak=22, ChakraCloakCancel=22, KuramaHead=22, KuramaHeadBomb=22, KuramaThreeHead=28,
+        ChakraCloak=22, ChakraCloakCancel=22, KuramaHead=22, KuramaThreeHead=28,
     },
     Sasuke = {
         SasukeFireball=1, Sharingan=2, SasukeModeOff=2, PhoenixFlowers=3, Chidori=5,

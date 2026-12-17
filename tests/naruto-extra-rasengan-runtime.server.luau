@@ -74,7 +74,7 @@ local function eventCount(kind)
 end
 local function noQThrow()
  local entries=Menu.entries(1,{rasengan=3,clones=4,gama=10,sageRank=3,kcmRank=2,level=30,sage=session.sageTechniquesReady,kcm=K.ActiveRank(player)>0,
-  kurama=false,held=true,variant="Rasenshuriken",adult=false,meditation=0,phase="Holding",enlarged=true,headReady=false,cloakCount=0,threeHead=false})
+  kurama=false,held=true,variant="Rasenshuriken",adult=false,meditation=0,phase="Holding",enlarged=true,cloakCount=0,threeHead=false})
  for _,entry in entries do if entry.key=="Q" or entry.id=="RasenshurikenThrow" then return false end end
  return true
 end

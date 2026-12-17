@@ -15,7 +15,7 @@
 - `tests/naruto-extra-rasengan-runtime.server.luau`: **58 PASS**, via public AbilityService admission. Invalid targets, actual damage pulses, interception, slows, expenses, cooldowns, charge preservation/consumption, ordinary/Sage enlargement, KCM exit and death cancellation.
 - `tests/naruto-cloak-threehead-runtime.server.luau`: **65 PASS**, via public admission. Healing ticks, ally protection/movement, nonstacking hero attribute layer, revoke/death cleanup, full-form pair consumption, chakra settlement, +80 attack/+10 armor, expiry and respawn restoration.
 - `tests/naruto-combo-runtime.server.luau`: **44 PASS**, via public admission. Oiroke rank gate, 200 mana/shared clone cooldown/wake/expiry, helper 1,000 mana and retained held charge, KCM head followup, full-form pair consumption, projectile damage and death cleanup.
-- Real keyboard: group 5 → Q enters KCM II; H then H after 180 ms successfully emits `KuramaHeadBomb`. Ordinary mana is separate from the private Kurama resource. Menu displays 100 Kurama chakra for the head.
+- KCM II — select 5 → H and confirm a ground direction with LMB. The head charges and fires automatically for 300 Kurama chakra. Check that cancelling targeting consumes nothing.
 - Visual inspection: the three-headed costume displays two additional fox heads using the existing model geometry. Expiry returns the ordinary costume; the lifecycle fixture checks death/respawn as well. New menu labels fit their cards. Clean final session has Naruto level 30, 1,420 HP and 1,945 mana with all supported lines learned; no QA actors, floors or camera overrides survive the Play restart.
 
 ## Bugs found and corrected during integration

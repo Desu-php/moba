@@ -44,7 +44,7 @@ local Ability = {}
 local narutoCastClips: {[string]: string} = {
 	Gamakichi = "Gamakichi", ChoOdama = "ChoOdama", SageRasenganStrike = "Rasengan",
 	RasenRangan = "RasenRangan", RasenKyugan = "RasenKyugan", MiniRasenshuriken = "MiniRasenshuriken",
-	KuramaThreeHead = "KuramaThreeHead", KuramaBomb = "KuramaBomb", KuramaHeadBomb = "KuramaHeadBomb",
+	KuramaThreeHead = "KuramaThreeHead", KuramaBomb = "KuramaBomb", KuramaHead = "KuramaHeadBomb",
 	KCM = "KCM", RikudoHZ = "RikudoHZ", CloneShuriken = "Rasenshuriken",
 }
 local function sendAll(message: any)

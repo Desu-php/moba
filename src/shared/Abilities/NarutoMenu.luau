@@ -3,7 +3,7 @@
 export type Entry={key:string,id:string,name:string,quick:string?,command:string?}
 export type Context={rasengan:number,clones:number,gama:number,sageRank:number,kcmRank:number,level:number,
  sage:boolean,kcm:boolean,kurama:boolean,held:boolean,variant:string,adult:boolean,meditation:number,
- phase:string,enlarged:boolean,headReady:boolean,cloakCount:number,threeHead:boolean}
+ phase:string,enlarged:boolean,cloakCount:number,threeHead:boolean}
 local Progression=require("./HeroAbilityProgression")
 local M={MaxKcmRank=2}
 M.Keys={"Q","E","R","F","T","G","H","J","Y","U"}
@@ -66,7 +66,7 @@ function M.entries(group:number,c:Context):{Entry}
   if c.level>=16 then add("T","KuramaConvert","Обмен чакры") end
   if c.kcm and c.kcmRank>=2 then
    add("F","ChakraCloak","Покров союзникам")
-   add("H",if c.headReady then "KuramaHeadBomb" else "KuramaHead",if c.headReady then "Выстрел по прицелу" else "Голова Курамы")
+   add("H","KuramaHead","Голова Курамы")
   end
   if c.cloakCount>0 then add("G","ChakraCloakCancel","Снять покров") end
   if c.kurama and c.meditation>=2 and not c.threeHead then add("E","KuramaThreeHead","Три головы") end

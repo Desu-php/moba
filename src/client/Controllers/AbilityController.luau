@@ -323,15 +323,15 @@ function Controller.AbilityUnavailable(id: string): string?
  if not Kit.allowed(tostring(Players.LocalPlayer:GetAttribute("HeroId")),id) then return "Недоступно в этом наборе" end
  if id=="MeditationCast" then return Controller.AbilityUnavailable("SageMode") end
 	if not (Config.PrototypeEnabled :: { [string]: boolean })[id] then return "В разработке" end
-	local unavailable = Controller.Unavailable(id=="KuramaHeadBomb" or id=="ChakraCloakCancel" or id=="CloneCommand" or id=="KcmCancel" or id=="GamakichiOil" or id=="GamakichiChop"); if unavailable then return unavailable end
+	local unavailable = Controller.Unavailable(id=="ChakraCloakCancel" or id=="CloneCommand" or id=="KcmCancel" or id=="GamakichiOil" or id=="GamakichiChop"); if unavailable then return unavailable end
 	local player = Players.LocalPlayer; local model = player.Character; if not model then return "Недоступно" end
 	if (id=="RikudoHY" or id=="RikudoHZ") and model:GetAttribute("RikudoRangedGranted")~=true then return "Нужен активный Рикудо" end
  if id=="KuramaBomb" and model:GetAttribute("KuramaActive")~=true then return "Нужна полная форма Курамы" end
  if ((model:GetAttribute("KuramaBombPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Подготовка Бомбы хвостатого" end
- if id~="KuramaHeadBomb" and id~="ChakraCloakCancel" and (((model:GetAttribute("NarutoComboPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow() or ((model:GetAttribute("NarutoExtraPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow()) then return "Подготовка техники" end
+ if id~="ChakraCloakCancel" and (((model:GetAttribute("NarutoComboPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow() or ((model:GetAttribute("NarutoExtraPreparingUntil") or 0) :: number)>workspace:GetServerTimeNow()) then return "Подготовка техники" end
  local extra=Extras[id]
  if extra then
-  local now=workspace:GetServerTimeNow();local variant=tostring(model:GetAttribute("RasenganVariant") or "")
+  local variant=tostring(model:GetAttribute("RasenganVariant") or "")
   local kcm=model:GetAttribute("KcmActive")==true;local rank=(model:GetAttribute("KcmRank") or 0) :: number
   if extra.chakra>((model:GetAttribute("KuramaChakra") or 0) :: number) then return "Недостаточно чакры Курамы" end
   if id=="MiniRasenshuriken" and (not kcm or (variant~="Rasengan" and variant~="KcmRasenganBook" and variant~="PlanetaryRasengan")) then return "KCM → подготовьте ветку Расенгана" end
@@ -340,9 +340,8 @@ function Controller.AbilityUnavailable(id: string): string?
   if id=="CloneShuriken" and (model:GetAttribute("SageTechniquesReady")~=true or (variant~="Rasenshuriken" and variant~="RasenRenShuriken")) then return "Нужен Расенсюрикен и готовность техник мудреца" end
   if (id=="KuramaCloneCombo" or id=="KuramaThreeHead") and model:GetAttribute("KuramaActive")~=true then return "Нужна полная Курама" end
   if id=="KuramaThreeHead" and (((model:GetAttribute("MeditationCloneCount") or 0) :: number)<2 or model:GetAttribute("KuramaThreeHeadActive")==true) then return "Курама → 4 → E: подготовьте двух медитирующих клонов" end
-  if (id=="ChakraCloak" or id=="KuramaHead" or id=="KuramaHeadBomb") and (not kcm or rank<2) then return "Нужен KCM II" end
-  if id=="KuramaHeadBomb" and ((model:GetAttribute("KuramaHeadReadyUntil") or 0) :: number)<=now then return "Нажмите H повторно сразу после призыва головы" end
- end
+  if (id=="ChakraCloak" or id=="KuramaHead") and (not kcm or rank<2) then return "Нужен KCM II" end
+  end
  local state = player:FindFirstChild("HeroState"); local level = if state then state:GetAttribute("Level") else nil
  local line=if id=="KcmDash" or id=="KcmCancel" then "KCM" elseif id=="MeditationToggle" or id=="MeditationRecall" then "SageMode" elseif id=="CloneCommand" then "ShadowClones" elseif id=="GamakichiOil" or id=="GamakichiChop" then "Gamakichi" else id
  if (id=="KCM" or id=="KcmDash" or id=="KcmCancel" or id=="GamakichiOil" or id=="GamakichiChop" or id=="Rasengan" or id=="ShadowClones" or id=="Gamakichi" or id=="SageMode" or id=="MeditationToggle" or id=="MeditationRecall" or id=="CloneCommand") and (not state or (if id=="CloneCommand" then math.max((state:GetAttribute("Rank_ShadowClones") or 0) :: number,(state:GetAttribute("Rank_Gamakichi") or 0) :: number) else ((state:GetAttribute("Rank_"..line) or 0) :: number))<1) then return "Не изучено" end
@@ -476,11 +475,6 @@ local function queueUpgrade(id: string): boolean
  lastReason=""; Controller.Changed:Fire(); return true
 end
 function Controller.TryCast(id: string, selectedTarget: any): boolean
- if id=="KuramaHeadBomb" and selectedTarget==nil then
-  local target,reason=Targeting.Evaluate(id)
-  if reason then return reject(reason) end
-  return dispatch(id,target)
- end
  if id=="Odama" or id=="Rasenshuriken" then return queueUpgrade(id) end
  local ok=dispatch(id,selectedTarget)
  if ok then
