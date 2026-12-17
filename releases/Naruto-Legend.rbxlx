@@ -4417,7 +4417,7 @@ local Feedback=require(script.Parent.VFXController)
 local quickKey: Enum.KeyCode? = nil
 local UpgradeQueue=require(Shared.Abilities.RasenganUpgradeQueue)
 local QuickRules=require(Shared.Abilities.RasenganQuickCast)
-type QuickPlan={model:Model,target:Model?,wanted:string,steps:{string},awaiting:string?,castId:number,at:number,sentAt:number,sage:boolean,kcm:boolean}
+type QuickPlan={model:Model,target:Model?,wanted:string,steps:{string},awaiting:string?,castId:number,sentAt:number,sage:boolean,kcm:boolean}
 local quickPlan:QuickPlan?=nil
 local upgrades: UpgradeQueue.State? = nil
 local upgradeCharacter: Model? = nil
@@ -4744,7 +4744,7 @@ function Controller.AbilityUnavailable(id: string): string?
  if SageRules.isBranch(id) then
   local now=workspace:GetServerTimeNow()
   if not SageRules.allowed(id,tostring(model:GetAttribute("RasenganVariant")),tostring(model:GetAttribute("RasenganPhase")),now,(model:GetAttribute("RasenganReadyAt") or 0) :: number,(model:GetAttribute("RasenganExpiresAt") or 0) :: number,if typeof(level)=="number" then level else 0,model:GetAttribute("SageTechniquesReady")==true) then
-   return if id=="ChoOdama" then "Мудрец, уровень 16 → 1 → E → готовая Одама" elseif id=="SageRasenganStrike" then "Мудрец → 1 → Q → готовый Расенган" else "Мудрец → 1 → R или G"
+   return if id=="ChoOdama" then "Мудрец, уровень 16 → 1 → T" elseif id=="SageRasenganStrike" then "Мудрец → 1 → F" else "Мудрец → 1 → R или G"
   end
   if id=="SageRasenganStrike" and model:GetAttribute("RasenganSagePrepared")~=true then return "Нужен Расенган, подготовленный в режиме мудреца" end
  end
@@ -4891,6 +4891,9 @@ function Controller.TryCast(id: string, selectedTarget: any): boolean
  end
  return ok
 end
+function Controller.PreparingQuickCast(id:string):boolean
+ return quickPlan~=nil and quickPlan.wanted==id
+end
 function Controller.QuickStatus(wanted:string):(string?,number,number,number)
  local p=Players.LocalPlayer;local m=p.Character
  if not m then return "Недоступно",0,0,0 end
@@ -4914,8 +4917,9 @@ end
 
 function Controller.QuickCast(wanted:string,target:Model?):boolean
  local p=Players.LocalPlayer;local m=p.Character;if not m or p:GetAttribute("HeroId")=="Sasuke" then return false end
+ if not Controller.IsUnlocked(wanted) then return reject("Техника ещё не открыта") end
  if QuickRules.isKcmFinish(wanted) then
-  if not Controller.IsUnlocked(wanted) or m:GetAttribute("KcmRasenganGranted")~=true then return reject("Нужен KCM I или II") end
+  if m:GetAttribute("KcmRasenganGranted")~=true then return reject("Нужен KCM I или II") end
   if needsTarget(wanted) and not target then
    clearUpgrades()
    return Controller.BeginTarget(wanted)
@@ -4923,7 +4927,7 @@ function Controller.QuickCast(wanted:string,target:Model?):boolean
  end
  local prior=quickPlan
  if prior and prior.model==m and prior.wanted==wanted then return true end
- if m:GetAttribute("RasenganHeld")==true and m:GetAttribute("RasenganPhase")~="Consumed"
+ if wanted~="PlanetaryRasengan" and m:GetAttribute("RasenganHeld")==true and m:GetAttribute("RasenganPhase")~="Consumed"
   and m:GetAttribute("RasenganVariant")==QuickRules.variant(wanted,false,m:GetAttribute("KcmRasenganGranted")==true) then return true end
  local unavailable=Controller.Unavailable()
  if unavailable and unavailable~="Ожидание ответа" then return reject(unavailable) end
@@ -4956,14 +4960,14 @@ function Controller.QuickCast(wanted:string,target:Model?):boolean
  if target then finishSelection() else Controller.CancelCloneCommand() end
  if steps[1]=="Rasengan" then castId+=1 end
  local now=workspace:GetServerTimeNow()
- quickPlan={model=m,target=target,wanted=wanted,steps=steps,awaiting=awaiting,castId=castId,at=now,sentAt=if awaiting then (if prior then prior.sentAt else pendingAt) else now-.36,sage=sage,kcm=kcm}
+ quickPlan={model=m,target=target,wanted=wanted,steps=steps,awaiting=awaiting,castId=castId,sentAt=if awaiting then (if prior then prior.sentAt else pendingAt) else now-.36,sage=sage,kcm=kcm}
  lastReason="";Controller.Changed:Fire();return true
 end
 local function flushQuickCast()
  local q=quickPlan;if not q then return end
  local p=Players.LocalPlayer;local m=p.Character;local now=workspace:GetServerTimeNow()
  local hp=if m then m:FindFirstChildOfClass("Humanoid") else nil
- if m~=q.model or not m or not hp or hp.Health<=0 or now-q.at>4 or Gui.MenuIsOpen or Input:GetFocusedTextBox()
+ if m~=q.model or not m or not hp or hp.Health<=0 or now-q.sentAt>4 or Gui.MenuIsOpen or Input:GetFocusedTextBox()
   or p:GetAttribute("ShopOpen")==true or p:GetAttribute("StatsOpen")==true or p:GetAttribute("HeroSelectionOpen")==true
   or (m:GetAttribute("SageTechniquesReady")==true)~=q.sage or (m:GetAttribute("KcmRasenganGranted")==true)~=q.kcm then clearUpgrades();return end
  if pendingId>0 then if now-pendingAt>1.5 then clearUpgrades();reject("Нет ответа на подготовку") end;return end
@@ -4977,8 +4981,19 @@ local function flushQuickCast()
  if now-q.sentAt<.36 then return end
  local id=q.steps[1]
  if id~="Rasengan" and m:GetAttribute("NarutoCastId")~=q.castId then clearUpgrades();return end
- if QuickRules.isKcmFinish(id) then
-  if m:GetAttribute("RasenganPhase")=="Preparing" or now<((m:GetAttribute("RasenganReadyAt") or 0) :: number) then return end
+ if QuickRules.isKcmFinish(id) or QuickRules.isAimStep(id) then
+  if m:GetAttribute("RasenganPhase")=="Consumed" then clearUpgrades();return end
+  if m:GetAttribute("RasenganHeld")~=true then return end
+  if m:GetAttribute("RasenganPhase")~="Holding" or now<((m:GetAttribute("RasenganReadyAt") or 0) :: number) then return end
+  -- The server may replicate the ready charge just before releasing its preparation stun.
+  if m:GetAttribute("CombatState")=="Stunned" then return end
+  if QuickRules.isAimStep(id) then
+   quickPlan=nil
+   if not selectingCommand and p:GetAttribute("AbilityFamily")=="NarutoRasengan" then Controller.BeginTarget(id) end
+   return
+  end
+ end
+ if QuickRules.isKcmFinish(id) and #q.steps==1 then
   local target=q.target
   quickPlan=nil
   if target then
@@ -5149,7 +5164,7 @@ return Controller
 return {
  MiniRasenshuriken="KCM I/II — T → враг → ЛКМ. Автоподготовка Расенгана при пустой руке стоит ещё 100 маны. Малый сюрикен летит вперёд и взрывается при столкновении, замедляя врагов. 120 маны, КД 60 с. Заряд в руке сохраняется.",
  RasenshurikenEnlarge="Готовый обычный Расенсюрикен → F: увеличить за 200 маны. В режиме мудреца — Чо Одама. Усиление применяется один раз; ЛКМ использует заряд по правилам текущей формы.",
- PlanetaryRasenganAim="Готовый планетарный Расенган в KCM → F → враг → ЛКМ. Оглушение, отталкивание и урон 350 + 4 × сила. Расходует заряд, дополнительная мана не нужна. КД 10 с.",
+ PlanetaryRasenganAim="Прицел открывается автоматически. ЛКМ по врагу для удара. ПКМ отменяет прицел, F возвращает его. Оглушение, отталкивание и урон 350 + 4 × сила. Расходует заряд, дополнительная мана не нужна. КД 10 с.",
  CloneShuriken="Готовый Расенсюрикен и техники мудреца → 1 → G → точка → ЛКМ. Клон выполняет специальную атаку, обычные клоны также призываются. 1000 маны, общий КД с призывом. Заряд Наруто сохраняется.",
  KuramaCloneCombo="Полная Курама → 1 → G → точка → ЛКМ. Совместный залп сюрикена и Биджудамы. Два близких клона Курамы расходуются для усиления; без них применяется более слабая версия. 200 маны, общий КД с клонами.",
  KuramaHead="KCM II (5 → H). Укажите направление по земле и подтвердите ЛКМ. Голова Курамы за 2 с заряжает Бомбу хвостатого и автоматически выпускает её. Стоимость — 300 чакры Курамы. Урон — 200 + 10% максимального здоровья Наруто.",
@@ -5163,11 +5178,11 @@ return {
  Odama="1 → E — подготовить Одама Расенган: 300 чакры с нуля или ещё 200 при наличии Расенгана. ЛКМ — удар. В KCM усиливает заряд для F, G или T. Для Z и X подходит только обычный Расенган.",
  Rasenshuriken="1 → R — автоматическая подготовка. С нуля: 300 чакры, в мудреце — 500. В мудреце и KCM ЛКМ по врагу бросает готовый заряд. В обычной форме ЛКМ — ближний удар с уроном владельцу.",
  RasenshurikenThrow="ЛКМ по врагу — бросить готовый Расенсюрикен в режиме мудреца или KCM. В KCM при промахе возвращается по той же линии. Бросок не ранит владельца. КД 30 с.",
- SageRasenganStrike="Режим мудреца, затем 1 → Q → готовый заряд → F → враг → ЛКМ. Сближение, оглушение 3,5 с; урон 150 + сила + 10 × уровень. Расходует заряд. КД 10 с.",
- ChoOdama="Мудрец, уровень 16: 1 → E → готовая Одама → T → точка → ЛКМ. Доступна 9 с после подготовки. Сближение, удар и восемь импульсов в области. КД 40 с.",
+ SageRasenganStrike="В режиме мудреца 1 → F автоматически готовит Расенган. ЛКМ по врагу. Сближение, оглушение 3,5 с; урон 150 + сила + 10 × уровень. Расходует заряд. КД 10 с.",
+ ChoOdama="В режиме мудреца с уровня 16 нажмите 1 → T. Расенган и Одама готовятся автоматически. ЛКМ по точке. Доступна 9 с после подготовки. Сближение, удар и восемь импульсов в области. КД 40 с.",
  SageRasenshuriken="Одиночный вариант мудреца. Подготовка через 1 → R выполняет необходимые этапы автоматически. ЛКМ по врагу — бросок. Подготовка 1,3 с; заряд живёт 15 с.",
  RasenRenShuriken="Мудрец — 1 → G, вместе с KCM — 1 → C. Подготовить парный Расенсюрикен. С нуля 800 чакры; из открытого выбора — 500. Подготовка 1,3 с, заряд 15 с. ЛКМ по врагу бросает пару; область урона общая. КД 60 с.",
- PlanetaryRasengan="KCM I/II: 1 → F. Автоподготовка при пустой руке. Повторное F после подготовки — направленный удар. Планетарный Расенган готовится 1 с. ЛКМ вблизи наносит 350 + 4 × сила, оглушает и отбрасывает. Заряд 14 с; КД 100 с.",
+ PlanetaryRasengan="KCM I/II: 1 → F. Расенган, планетарный заряд и прицел готовятся автоматически. ЛКМ по врагу для направленного удара. ПКМ снимает прицел. Планетарный Расенган готовится 1 с. ЛКМ вблизи наносит 350 + 4 × сила, оглушает и отбрасывает. Заряд 14 с; КД 100 с.",
  RasenRangan="KCM I/II: 1 → G → враг → ЛКМ. Расенган готовится автоматически. Чо Мини Биджудама через клона: подготовка 1 с, преследование выбранного врага, урон 350 + 4 × сила и отбрасывание. КД 100 с.",
  RasenKyugan="KCM I/II: 1 → Z. Обычный Расенган готовится автоматически. Притягивает врагов, наносит 300 + 2 × сила и отталкивает. Общая перезарядка с Расен-Ранганом — 30 с.",
  RasenRampage="KCM I/II: 1 → X. Обычный Расенган готовится автоматически. Волна Расенганов отталкивает окружающих врагов; урон 300 + 2 × сила. Общая перезарядка с Кьюганом — 30 с.",
@@ -14659,7 +14674,7 @@ function M.new(panel:Frame,blocked:()->boolean)
   local context=M.context();local entries=Menu.entries(open,context);local c=player.Character
   local selected=Controller.SelectedAbility();local selectedVisible=false
   local shown:{[string]:boolean}={}
-  local compact=open==1 and context.kcm and not context.kurama
+  local compact=open==1 and (context.kcm or context.sage) and not context.kurama
   local lastSlot=0
   for i,entry in entries do
    shown[entry.key]=true
@@ -14683,10 +14698,11 @@ function M.new(panel:Frame,blocked:()->boolean)
    else reason=Controller.AbilityUnavailable(entry.id);remaining,duration=Controller.Cooldown(entry.id);cost=Controller.Cost(entry.id) end
    CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
    local active=c~=nil and ((entry.id=="SageMode" and c:GetAttribute("SagePhase")=="Active") or (entry.id=="KuramaForm" and context.kurama))
+   local preparing=entry.quick~=nil and Controller.PreparingQuickCast(entry.quick)
    local charge=entry.quick~=nil and context.held and (context.variant==entry.quick or (entry.quick=="Odama" and context.variant=="KcmRasenganBook"))
    local costText=if Extras[entry.id] and Extras[entry.id].chakra>0 then Extras[entry.id].chakra.." чакры Курамы" elseif entry.id=="KCM" or entry.id=="KuramaConvert" then "200 чакры Курамы" elseif entry.id=="KuramaForm" then "2500 чакры Курамы" elseif cost==0 then "Без затрат" else cost.." маны"
    local status=b:FindFirstChild("Status") :: TextLabel
-   status.Text=if active then "АКТИВЕН" elseif charge then (if c and c:GetAttribute("RasenganPhase")=="Preparing" then "ПОДГОТОВКА" else "ЗАРЯД В РУКЕ") elseif selected==entry.id and not entry.command then "ЛКМ — цель" elseif remaining>0 then "" elseif reason then "Закрыто" else costText
+   status.Text=if active then "АКТИВЕН" elseif preparing then "ПОДГОТОВКА" elseif charge then (if c and c:GetAttribute("RasenganPhase")=="Preparing" then "ПОДГОТОВКА" else "ЗАРЯД В РУКЕ") elseif selected==entry.id and not entry.command then "ЛКМ — цель" elseif remaining>0 then "" elseif reason then "Закрыто" else costText
    status.TextColor3=if active or (not reason and remaining<=0) then Color3.fromRGB(120,224,158) else View.Gold
    if tooltip.hovered(b) then
     tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,reason or status.Text)
@@ -14698,7 +14714,7 @@ function M.new(panel:Frame,blocked:()->boolean)
   local height=116+82*math.max(0,math.ceil(lastSlot/4)-1);deck.Size=UDim2.fromOffset(450,height);deck.Position=UDim2.fromOffset(240,-height-8)
   title.Text=Menu.Names[open]
   title.Size=UDim2.fromOffset(if shown.C then 284 else 400,24)
-  if compact then title.Text=if context.held then "РАСЕНГАНЫ  ·  KCM" else "РАСЕНГАНЫ  ·  Автоподготовка"
+  if compact then title.Text=if not context.held then "РАСЕНГАНЫ  ·  Автоподготовка" elseif context.kcm then "РАСЕНГАНЫ  ·  KCM" else "РАСЕНГАНЫ  ·  Мудрец"
   elseif open==5 and context.kcm and context.kcmRank>=2 then
    title.Text="КУРАМА  ·  H → ЛКМ для Бомбы хвостатого"
   end
@@ -33748,14 +33764,15 @@ function M.entries(group:number,c:Context):{Entry}
    return out
   end
   if c.sage and not c.kcm then
-   if c.held and c.variant=="Rasengan" then add("F","SageRasenganStrike","Расен Ренган") end
-   if c.held and c.variant=="Odama" and c.level>=16 then add("T","ChoOdama","Чо Одама") end
+   if c.rasengan>=1 and (not c.held or c.variant=="Rasengan") then add("F","SageRasenganStrike","Расен Ренган","SageRasenganStrike") end
+   if c.rasengan>=2 and (not c.held or c.variant=="Rasengan" or c.variant=="Odama") then add("T","ChoOdama","Чо Одама","ChoOdama") end
    if c.rasengan>=3 then add("G","RasenRenShuriken","Парный сюрикен","RasenRenShuriken") end
   end
   if c.kcm then
    add("T","MiniRasenshuriken","Мини-сюрикен","MiniRasenshuriken")
    if c.held and c.variant=="PlanetaryRasengan" then
-    if c.phase=="Holding" then add("F","PlanetaryRasenganAim","Направить удар") end
+    if c.phase=="Holding" then add("F","PlanetaryRasenganAim","Направить удар")
+    elseif c.phase=="Preparing" then add("F","PlanetaryRasengan","Планетарный","PlanetaryRasengan") end
     return out
    end
    add("F","PlanetaryRasengan","Планетарный","PlanetaryRasengan")
@@ -34361,8 +34378,12 @@ local R={}
 function R.isKcmFinish(id:string):boolean
  return Kcm.isBranch(id) or id=="MiniRasenshuriken"
 end
+-- The last step opens targeting only. The player still chooses where to strike.
+function R.isAimStep(id:string):boolean
+ return id=="PlanetaryRasenganAim" or id=="SageRasenganStrike" or id=="ChoOdama"
+end
 function R.rank(id:string):number
- return if id=="Rasengan" or R.isKcmFinish(id) then 1 elseif id=="Odama" then 2 else 3
+ return if id=="Rasengan" or id=="SageRasenganStrike" or R.isKcmFinish(id) then 1 elseif id=="Odama" or id=="ChoOdama" then 2 else 3
 end
 function R.variant(id:string,sage:boolean,kcm:boolean):string
  if id=="Odama" and kcm then return "KcmRasenganBook" end
@@ -34371,8 +34392,20 @@ function R.variant(id:string,sage:boolean,kcm:boolean):string
  return id
 end
 function R.plan(current:string,wanted:string,sage:boolean,kcm:boolean):{string}?
+ if wanted=="SageRasenganStrike" or wanted=="ChoOdama" then
+  if not sage or kcm then return nil end
+  local steps=R.plan(current,if wanted=="ChoOdama" then "Odama" else "Rasengan",sage,kcm)
+  if steps then table.insert(steps,wanted) end
+  return steps
+ end
  if R.isKcmFinish(wanted) then
   if not kcm then return nil end
+  if wanted=="PlanetaryRasengan" then
+   if current==wanted then return {"PlanetaryRasenganAim"} end
+   if current=="" then return {"Rasengan",wanted,"PlanetaryRasenganAim"} end
+   if Kcm.compatible(wanted,current) then return {wanted,"PlanetaryRasenganAim"} end
+   return nil
+  end
   if current=="" then return {"Rasengan",wanted} end
   if wanted=="MiniRasenshuriken" then
    if current=="Rasengan" or current=="KcmRasenganBook" or current=="PlanetaryRasengan" then return {wanted} end

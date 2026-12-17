@@ -5,8 +5,12 @@ local R={}
 function R.isKcmFinish(id:string):boolean
  return Kcm.isBranch(id) or id=="MiniRasenshuriken"
 end
+-- The last step opens targeting only. The player still chooses where to strike.
+function R.isAimStep(id:string):boolean
+ return id=="PlanetaryRasenganAim" or id=="SageRasenganStrike" or id=="ChoOdama"
+end
 function R.rank(id:string):number
- return if id=="Rasengan" or R.isKcmFinish(id) then 1 elseif id=="Odama" then 2 else 3
+ return if id=="Rasengan" or id=="SageRasenganStrike" or R.isKcmFinish(id) then 1 elseif id=="Odama" or id=="ChoOdama" then 2 else 3
 end
 function R.variant(id:string,sage:boolean,kcm:boolean):string
  if id=="Odama" and kcm then return "KcmRasenganBook" end
@@ -15,8 +19,20 @@ function R.variant(id:string,sage:boolean,kcm:boolean):string
  return id
 end
 function R.plan(current:string,wanted:string,sage:boolean,kcm:boolean):{string}?
+ if wanted=="SageRasenganStrike" or wanted=="ChoOdama" then
+  if not sage or kcm then return nil end
+  local steps=R.plan(current,if wanted=="ChoOdama" then "Odama" else "Rasengan",sage,kcm)
+  if steps then table.insert(steps,wanted) end
+  return steps
+ end
  if R.isKcmFinish(wanted) then
   if not kcm then return nil end
+  if wanted=="PlanetaryRasengan" then
+   if current==wanted then return {"PlanetaryRasenganAim"} end
+   if current=="" then return {"Rasengan",wanted,"PlanetaryRasenganAim"} end
+   if Kcm.compatible(wanted,current) then return {wanted,"PlanetaryRasenganAim"} end
+   return nil
+  end
   if current=="" then return {"Rasengan",wanted} end
   if wanted=="MiniRasenshuriken" then
    if current=="Rasengan" or current=="KcmRasenganBook" or current=="PlanetaryRasengan" then return {wanted} end

@@ -27,7 +27,7 @@ local Feedback=require(script.Parent.VFXController)
 local quickKey: Enum.KeyCode? = nil
 local UpgradeQueue=require(Shared.Abilities.RasenganUpgradeQueue)
 local QuickRules=require(Shared.Abilities.RasenganQuickCast)
-type QuickPlan={model:Model,target:Model?,wanted:string,steps:{string},awaiting:string?,castId:number,at:number,sentAt:number,sage:boolean,kcm:boolean}
+type QuickPlan={model:Model,target:Model?,wanted:string,steps:{string},awaiting:string?,castId:number,sentAt:number,sage:boolean,kcm:boolean}
 local quickPlan:QuickPlan?=nil
 local upgrades: UpgradeQueue.State? = nil
 local upgradeCharacter: Model? = nil
@@ -354,7 +354,7 @@ function Controller.AbilityUnavailable(id: string): string?
  if SageRules.isBranch(id) then
   local now=workspace:GetServerTimeNow()
   if not SageRules.allowed(id,tostring(model:GetAttribute("RasenganVariant")),tostring(model:GetAttribute("RasenganPhase")),now,(model:GetAttribute("RasenganReadyAt") or 0) :: number,(model:GetAttribute("RasenganExpiresAt") or 0) :: number,if typeof(level)=="number" then level else 0,model:GetAttribute("SageTechniquesReady")==true) then
-   return if id=="ChoOdama" then "Мудрец, уровень 16 → 1 → E → готовая Одама" elseif id=="SageRasenganStrike" then "Мудрец → 1 → Q → готовый Расенган" else "Мудрец → 1 → R или G"
+   return if id=="ChoOdama" then "Мудрец, уровень 16 → 1 → T" elseif id=="SageRasenganStrike" then "Мудрец → 1 → F" else "Мудрец → 1 → R или G"
   end
   if id=="SageRasenganStrike" and model:GetAttribute("RasenganSagePrepared")~=true then return "Нужен Расенган, подготовленный в режиме мудреца" end
  end
@@ -501,6 +501,9 @@ function Controller.TryCast(id: string, selectedTarget: any): boolean
  end
  return ok
 end
+function Controller.PreparingQuickCast(id:string):boolean
+ return quickPlan~=nil and quickPlan.wanted==id
+end
 function Controller.QuickStatus(wanted:string):(string?,number,number,number)
  local p=Players.LocalPlayer;local m=p.Character
  if not m then return "Недоступно",0,0,0 end
@@ -524,8 +527,9 @@ end
 
 function Controller.QuickCast(wanted:string,target:Model?):boolean
  local p=Players.LocalPlayer;local m=p.Character;if not m or p:GetAttribute("HeroId")=="Sasuke" then return false end
+ if not Controller.IsUnlocked(wanted) then return reject("Техника ещё не открыта") end
  if QuickRules.isKcmFinish(wanted) then
-  if not Controller.IsUnlocked(wanted) or m:GetAttribute("KcmRasenganGranted")~=true then return reject("Нужен KCM I или II") end
+  if m:GetAttribute("KcmRasenganGranted")~=true then return reject("Нужен KCM I или II") end
   if needsTarget(wanted) and not target then
    clearUpgrades()
    return Controller.BeginTarget(wanted)
@@ -533,7 +537,7 @@ function Controller.QuickCast(wanted:string,target:Model?):boolean
  end
  local prior=quickPlan
  if prior and prior.model==m and prior.wanted==wanted then return true end
- if m:GetAttribute("RasenganHeld")==true and m:GetAttribute("RasenganPhase")~="Consumed"
+ if wanted~="PlanetaryRasengan" and m:GetAttribute("RasenganHeld")==true and m:GetAttribute("RasenganPhase")~="Consumed"
   and m:GetAttribute("RasenganVariant")==QuickRules.variant(wanted,false,m:GetAttribute("KcmRasenganGranted")==true) then return true end
  local unavailable=Controller.Unavailable()
  if unavailable and unavailable~="Ожидание ответа" then return reject(unavailable) end
@@ -566,14 +570,14 @@ function Controller.QuickCast(wanted:string,target:Model?):boolean
  if target then finishSelection() else Controller.CancelCloneCommand() end
  if steps[1]=="Rasengan" then castId+=1 end
  local now=workspace:GetServerTimeNow()
- quickPlan={model=m,target=target,wanted=wanted,steps=steps,awaiting=awaiting,castId=castId,at=now,sentAt=if awaiting then (if prior then prior.sentAt else pendingAt) else now-.36,sage=sage,kcm=kcm}
+ quickPlan={model=m,target=target,wanted=wanted,steps=steps,awaiting=awaiting,castId=castId,sentAt=if awaiting then (if prior then prior.sentAt else pendingAt) else now-.36,sage=sage,kcm=kcm}
  lastReason="";Controller.Changed:Fire();return true
 end
 local function flushQuickCast()
  local q=quickPlan;if not q then return end
  local p=Players.LocalPlayer;local m=p.Character;local now=workspace:GetServerTimeNow()
  local hp=if m then m:FindFirstChildOfClass("Humanoid") else nil
- if m~=q.model or not m or not hp or hp.Health<=0 or now-q.at>4 or Gui.MenuIsOpen or Input:GetFocusedTextBox()
+ if m~=q.model or not m or not hp or hp.Health<=0 or now-q.sentAt>4 or Gui.MenuIsOpen or Input:GetFocusedTextBox()
   or p:GetAttribute("ShopOpen")==true or p:GetAttribute("StatsOpen")==true or p:GetAttribute("HeroSelectionOpen")==true
   or (m:GetAttribute("SageTechniquesReady")==true)~=q.sage or (m:GetAttribute("KcmRasenganGranted")==true)~=q.kcm then clearUpgrades();return end
  if pendingId>0 then if now-pendingAt>1.5 then clearUpgrades();reject("Нет ответа на подготовку") end;return end
@@ -587,8 +591,19 @@ local function flushQuickCast()
  if now-q.sentAt<.36 then return end
  local id=q.steps[1]
  if id~="Rasengan" and m:GetAttribute("NarutoCastId")~=q.castId then clearUpgrades();return end
- if QuickRules.isKcmFinish(id) then
-  if m:GetAttribute("RasenganPhase")=="Preparing" or now<((m:GetAttribute("RasenganReadyAt") or 0) :: number) then return end
+ if QuickRules.isKcmFinish(id) or QuickRules.isAimStep(id) then
+  if m:GetAttribute("RasenganPhase")=="Consumed" then clearUpgrades();return end
+  if m:GetAttribute("RasenganHeld")~=true then return end
+  if m:GetAttribute("RasenganPhase")~="Holding" or now<((m:GetAttribute("RasenganReadyAt") or 0) :: number) then return end
+  -- The server may replicate the ready charge just before releasing its preparation stun.
+  if m:GetAttribute("CombatState")=="Stunned" then return end
+  if QuickRules.isAimStep(id) then
+   quickPlan=nil
+   if not selectingCommand and p:GetAttribute("AbilityFamily")=="NarutoRasengan" then Controller.BeginTarget(id) end
+   return
+  end
+ end
+ if QuickRules.isKcmFinish(id) and #q.steps==1 then
   local target=q.target
   quickPlan=nil
   if target then

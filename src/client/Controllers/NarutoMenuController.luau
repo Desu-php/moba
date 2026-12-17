@@ -70,7 +70,7 @@ function M.new(panel:Frame,blocked:()->boolean)
   local context=M.context();local entries=Menu.entries(open,context);local c=player.Character
   local selected=Controller.SelectedAbility();local selectedVisible=false
   local shown:{[string]:boolean}={}
-  local compact=open==1 and context.kcm and not context.kurama
+  local compact=open==1 and (context.kcm or context.sage) and not context.kurama
   local lastSlot=0
   for i,entry in entries do
    shown[entry.key]=true
@@ -94,10 +94,11 @@ function M.new(panel:Frame,blocked:()->boolean)
    else reason=Controller.AbilityUnavailable(entry.id);remaining,duration=Controller.Cooldown(entry.id);cost=Controller.Cost(entry.id) end
    CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
    local active=c~=nil and ((entry.id=="SageMode" and c:GetAttribute("SagePhase")=="Active") or (entry.id=="KuramaForm" and context.kurama))
+   local preparing=entry.quick~=nil and Controller.PreparingQuickCast(entry.quick)
    local charge=entry.quick~=nil and context.held and (context.variant==entry.quick or (entry.quick=="Odama" and context.variant=="KcmRasenganBook"))
    local costText=if Extras[entry.id] and Extras[entry.id].chakra>0 then Extras[entry.id].chakra.." чакры Курамы" elseif entry.id=="KCM" or entry.id=="KuramaConvert" then "200 чакры Курамы" elseif entry.id=="KuramaForm" then "2500 чакры Курамы" elseif cost==0 then "Без затрат" else cost.." маны"
    local status=b:FindFirstChild("Status") :: TextLabel
-   status.Text=if active then "АКТИВЕН" elseif charge then (if c and c:GetAttribute("RasenganPhase")=="Preparing" then "ПОДГОТОВКА" else "ЗАРЯД В РУКЕ") elseif selected==entry.id and not entry.command then "ЛКМ — цель" elseif remaining>0 then "" elseif reason then "Закрыто" else costText
+   status.Text=if active then "АКТИВЕН" elseif preparing then "ПОДГОТОВКА" elseif charge then (if c and c:GetAttribute("RasenganPhase")=="Preparing" then "ПОДГОТОВКА" else "ЗАРЯД В РУКЕ") elseif selected==entry.id and not entry.command then "ЛКМ — цель" elseif remaining>0 then "" elseif reason then "Закрыто" else costText
    status.TextColor3=if active or (not reason and remaining<=0) then Color3.fromRGB(120,224,158) else View.Gold
    if tooltip.hovered(b) then
     tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,reason or status.Text)
@@ -109,7 +110,7 @@ function M.new(panel:Frame,blocked:()->boolean)
   local height=116+82*math.max(0,math.ceil(lastSlot/4)-1);deck.Size=UDim2.fromOffset(450,height);deck.Position=UDim2.fromOffset(240,-height-8)
   title.Text=Menu.Names[open]
   title.Size=UDim2.fromOffset(if shown.C then 284 else 400,24)
-  if compact then title.Text=if context.held then "РАСЕНГАНЫ  ·  KCM" else "РАСЕНГАНЫ  ·  Автоподготовка"
+  if compact then title.Text=if not context.held then "РАСЕНГАНЫ  ·  Автоподготовка" elseif context.kcm then "РАСЕНГАНЫ  ·  KCM" else "РАСЕНГАНЫ  ·  Мудрец"
   elseif open==5 and context.kcm and context.kcmRank>=2 then
    title.Text="КУРАМА  ·  H → ЛКМ для Бомбы хвостатого"
   end

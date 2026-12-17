@@ -18,7 +18,15 @@ check(not M.allowed("ShadowSleep") and id(2,"T")==nil,"no clone sleep")
 c.kcm=true
 check(id(1,"T")=="MiniRasenshuriken" and id(1,"F")=="PlanetaryRasengan" and id(1,"Z")=="RasenKyugan","KCM choices visible before preparing Q")
 c.kcm=false
-c.sage=true;c.held=true;c.variant="Rasengan"
+c.sage=true
+local function quick(key:string):string?
+ local entry=M.resolve(1,key,c)
+ return if entry then entry.quick else nil
+end
+check(quick("F")=="SageRasenganStrike" and quick("T")=="ChoOdama","empty hand offers direct sage finishes")
+c.level=15;check(not id(1,"T"),"empty hand respects Cho level");c.level=30
+c.held=true;c.variant="Rasengan"
+check(quick("T")=="ChoOdama","one press can still upgrade an existing charge")
 check(id(1,"F")=="SageRasenganStrike" and id(1,"G")=="RasenRenShuriken","sage continuations")
 c.variant="Odama";check(id(1,"T")=="ChoOdama" and id(1,"F")==nil,"Odama continuation replaces ordinary strike")
 c.level=15;check(id(1,"T")==nil,"Cho source level boundary");c.level=30
@@ -30,7 +38,7 @@ check(id(5,"Q")=="KcmCancel" and id(5,"E")=="KcmDash","KCM entry replaced by exi
 check(#M.entries(1,c)==8 and id(1,"H")==nil and id(1,"J")==nil and id(1,"Y")==nil and id(1,"U")==nil,"two rows near WASD")
 c.sage=true;check(id(1,"C")=="RasenRenShuriken" and id(1,"G")=="RasenRangan","combined Sage/KCM keeps paired attack")
 c.sage=false;c.variant="KcmRasenganBook";check(id(1,"F")=="PlanetaryRasengan" and not id(1,"Z") and not id(1,"X"),"upgraded charge excludes ordinary-only finishers")
-c.variant="PlanetaryRasengan";c.phase="Preparing";check(not id(1,"F"),"no early directed strike")
+c.variant="PlanetaryRasengan";c.phase="Preparing";check(quick("F")=="PlanetaryRasengan","keep charge visible without enabling an early directed strike")
 c.phase="Holding";check(id(1,"F")=="PlanetaryRasenganAim" and id(1,"T")=="MiniRasenshuriken","F follows planetary and mini stays available")
 c.kcm=false;c.kurama=true;check(id(1,"G")=="KuramaCloneCombo" and id(2,"G")==nil and id(5,"Q")=="KuramaBomb","full Kurama grants Bijudama instead of KCM")
 c.meditation=2;check(id(4,"R")=="MeditationRecall" and id(5,"E")=="KuramaThreeHead","owned meditation clones reveal recall and Kurama fusion")

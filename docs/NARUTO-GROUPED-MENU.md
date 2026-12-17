@@ -4,13 +4,13 @@ Slots 1, 3, 4 and 5 toggle spellbooks. Selecting a different book switches to it
 
 | Group | Playable keys |
 | --- | --- |
-| 1 — Rasengan | Q Rasengan, E Odama, R shuriken. Sage uses F strike, T Cho Odama, G paired shuriken. KCM uses T mini shuriken, F planetary then F directed strike, G mini bomb, Z pull and X push. Combined Sage and KCM puts paired shuriken on C. Held shuriken uses F enlargement and G clone assist in Sage. |
+| 1 — Rasengan | Q Rasengan, E Odama, R shuriken. Sage uses F strike, T Cho Odama, G paired shuriken. KCM uses T mini shuriken, F planetary with automatic targeting, G mini bomb, Z pull and X push. Combined Sage and KCM puts paired shuriken on C. Held shuriken uses F enlargement and G clone assist in Sage. |
 | 2 — Clones | Direct summon. Clones choose their targets automatically. The helper shuriken and full Kurama volley remain on 1 → G. |
 | 3 — Gamakichi | Q summon, E oil, R adult sword channel. |
 | 4 — Sage | Q direct activation, E meditation preparation, R return meditation-clone chakra. |
 | 5 — Kurama chakra | Q KCM entry/exit or full-form Bijudama, E active KCM dash, R full Kurama, T chakra conversion. KCM II: F cloak area, H then LMB to aim the automatic fox-head bomb. G revokes owned cloaks. Full Kurama with two meditation clones: E three-headed form. |
 
-KCM finishers prepare a missing base charge through the regular cast queue. G and T lock the selected enemy on confirmation. Z and X require an ordinary charge and share a cooldown. The fixed KCM rows are Q E R T and F G Z X.
+KCM finishers prepare a missing base charge through the regular cast queue. G and T lock the selected enemy on confirmation. Z and X require an ordinary charge and share a cooldown. Press F once for Planetary in KCM or the Sage strike in Sage mode. Sage T prepares Rasengan and Odama for Cho Odama. Targeting opens automatically when the selected charge is ready. Confirm the enemy or point with LMB. RMB cancels aiming and keeps the charge. The fixed KCM rows are Q E R T and F G Z X.
 
 Only rank/form/charge-compatible branches appear. A held shuriken keeps Q, E and R in place and shows compatible follow-ups. LMB throws in Sage or KCM. Ordinary melee shuriken retains LMB contact, without a false ranged button. Source preparation costs, server grants and cooldowns remain authoritative. Full Kurama hides handheld Rasengan actions. Existing clone rank/mass-count and summon mechanics are preserved.
 

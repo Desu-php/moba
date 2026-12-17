@@ -39,14 +39,15 @@ function M.entries(group:number,c:Context):{Entry}
    return out
   end
   if c.sage and not c.kcm then
-   if c.held and c.variant=="Rasengan" then add("F","SageRasenganStrike","Расен Ренган") end
-   if c.held and c.variant=="Odama" and c.level>=16 then add("T","ChoOdama","Чо Одама") end
+   if c.rasengan>=1 and (not c.held or c.variant=="Rasengan") then add("F","SageRasenganStrike","Расен Ренган","SageRasenganStrike") end
+   if c.rasengan>=2 and (not c.held or c.variant=="Rasengan" or c.variant=="Odama") then add("T","ChoOdama","Чо Одама","ChoOdama") end
    if c.rasengan>=3 then add("G","RasenRenShuriken","Парный сюрикен","RasenRenShuriken") end
   end
   if c.kcm then
    add("T","MiniRasenshuriken","Мини-сюрикен","MiniRasenshuriken")
    if c.held and c.variant=="PlanetaryRasengan" then
-    if c.phase=="Holding" then add("F","PlanetaryRasenganAim","Направить удар") end
+    if c.phase=="Holding" then add("F","PlanetaryRasenganAim","Направить удар")
+    elseif c.phase=="Preparing" then add("F","PlanetaryRasengan","Планетарный","PlanetaryRasengan") end
     return out
    end
    add("F","PlanetaryRasengan","Планетарный","PlanetaryRasengan")
