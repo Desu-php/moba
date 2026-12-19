@@ -24,7 +24,8 @@ local Structures = require(Shared.Game.StructureRules)
 local Teams = require(script.Parent.TeamService)
 local RoundProtocol = require(Shared.Game.RoundProtocol)
 
-type Intent = { heroes: boolean, continuing: boolean, pin: Model?, heading: Vector3?, cursor: Model? }
+type Intent = { heroes: boolean, continuing: boolean, pin: Model?, heading: Vector3?, cursor: Model?, auto: Model? }
+type AutoContact = { target: Humanoid, point: Vector3?, direct: boolean }
 type Aim = { intent: Intent, start: Vector3, rewind: boolean, ping: number, targetLife: any }
 local aims: {[State.Attack]: Aim} = setmetatable({}, {__mode = "k"}) :: any
 type Session = { buffered: Intent?, bucket: RequestLimiter.Bucket, lastRequestId: number, lastRejectAt: number }
@@ -74,7 +75,7 @@ local function canTarget(fighter: Fighters.Fighter, target: Model): boolean
 end
 
 local function commitDirection(fighter: Fighters.Fighter, origin: CFrame, target: Model?, contact: Vector3?, direct: boolean): Vector3?
-	local endpoint: Vector3? = nil
+	local step: Vector3? = nil
 	local root = fighter.root
 	local facing = origin.LookVector * Vector3.new(1,0,1)
 	if facing.Magnitude < .001 then return nil end
@@ -110,17 +111,17 @@ local function commitDirection(fighter: Fighters.Fighter, origin: CFrame, target
 				if wall then distance = math.clamp(wall.Distance - .12, 0, distance) end
 				local endAt = root.Position + facing * distance
 				if Workspace:Raycast(endAt, -Vector3.yAxis * (fighter.humanoid.HipHeight + root.Size.Y/2 + .65), params) then
-					endpoint = endAt
+					step = facing * distance
 				end
 			end
 		end
 	end
 	fighter.swingDirection = facing
 	fighter.character:SetAttribute("CombatSwingDirection", facing)
-	return endpoint
+	return step
 end
 
-local function announceStart(fighter: Fighters.Fighter, intent: Intent)
+local function announceStart(fighter: Fighters.Fighter, intent: Intent, auto: AutoContact?)
 	local attack, remote = fighter.logic.active, eventRemote
 	if not attack or not remote then return end
 	Fighters.Publish(fighter)
@@ -139,7 +140,10 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 	local candidates: {Humanoid}
 	local contact: Vector3? = nil
 	local direct = false
-	if assisted then
+	if auto then
+		candidates = {auto.target}
+		contact, direct = auto.point, auto.direct
+	elseif assisted then
 		local target, point, inReach = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
 			if standard and intent.heroes then
 				return model:GetAttribute("EntityKind") == "Hero" and (not intent.pin or model == intent.pin)
@@ -157,10 +161,10 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 	local first = candidates[1]
 	local model = if first then first.Parent :: Model else nil
 	local singleHover = fighter.profile.MaxTargets == 1 and model == intent.cursor
-	fighter.swingTarget = if assisted or singleHover then model else nil
-	local approachEnd: Vector3? = nil
+	fighter.swingTarget = if assisted or singleHover or auto then model else nil
+	local approachStep: Vector3? = nil
 	if assisted then
-		approachEnd = commitDirection(fighter, origin, model, contact, direct)
+		approachStep = commitDirection(fighter, origin, model, contact, direct)
 	else
 		fighter.swingDirection = intent.heading
 		fighter.character:SetAttribute("CombatSwingDirection", intent.heading)
@@ -190,7 +194,7 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 		end
 	end
     if not wakeOnly then CombatService.AttackStarted:Fire(fighter,model) end
-	Metrics.calls+=1; remote:FireAllClients({ kind = "Started", snapshot = Fighters.Snapshot(fighter), attack = attack, approachEnd = approachEnd })
+	Metrics.calls+=1; remote:FireAllClients({ kind = "Started", snapshot = Fighters.Snapshot(fighter), attack = attack, approachStep = approachStep })
 	if Debug.LogCombat then
 		print(string.format("[Combat] %s M1-%d request=%d", fighter.character.Name, attack.step, attack.requestId))
 	end
@@ -224,6 +228,27 @@ local function attackSpeed(fighter: Fighters.Fighter): number
 	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
 	return ((fighter.character:GetAttribute("MistAttackRate") or 1) :: number)*(if fighter.character:GetAttribute("ZabuzaDemon") then 1.4 else 1)*(if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then stats.Tempo else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
+
+-- A stale automatic selection must neither spend a cooldown nor strike a
+-- different unit. Resolve it only when due, including after input buffering.
+local function requestAttack(fighter: Fighters.Fighter, intent: Intent, now: number, requestId: number): (string, string?)
+	local auto: AutoContact? = nil
+	if intent.auto and now >= fighter.logic.nextAttackAt then
+		if not intent.heading or fighter.profile.MaxTargets ~= 1 then return "Rejected", "Unavailable" end
+		local origin = CFrame.lookAlong(fighter.root.Position, intent.heading)
+		local target, point, direct = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(candidate)
+			return candidate == intent.auto and canTarget(fighter, candidate)
+		end, Damage.IsGuardedBy, nil, origin, intent.auto)
+		if not target or (not direct and (fighter.humanoid.WalkSpeed <= 0 or fighter.humanoid.FloorMaterial == Enum.Material.Air)) then
+			return "Rejected", "OutOfReach"
+		end
+		auto = {target = target, point = point, direct = direct}
+	end
+	local result, reason = State.Request(fighter.logic, fighter.profile, now, requestId, attackSpeed(fighter))
+	if result == "Started" then announceStart(fighter, intent, auto) end
+	return result, reason
+end
+
 -- Only the server determines hit, reach, position, damage and timing.
 function CombatService.TryAttack(player: Player, ...: any): string
 	if player.Parent ~= Players then return "Rejected" end
@@ -273,18 +298,17 @@ function CombatService.TryAttack(player: Player, ...: any): string
 		continuing = mode == "Hold" or mode == "HoldHeroes",
 		heroes = mode == "Pin" or mode == "Heroes" or mode == "HoldHeroes",
 		pin = if aim and mode == "Pin" then aim.target else nil,
-		cursor = if aim and mode ~= "Pin" then aim.target else nil,
+		auto = if aim and mode == "Auto" then aim.target else nil,
+		cursor = if aim and mode ~= "Pin" and mode ~= "Auto" then aim.target else nil,
 		heading = if aim then aim.heading else nil,
 	}
 	Fighters.Update(fighter, now)
-	local result, reason = State.Request(fighter.logic, fighter.profile, now, requestId, attackSpeed(fighter))
-	if result == "Started" then
-		announceStart(fighter, intent)
-	elseif result == "Buffered" then
+	local result, reason = requestAttack(fighter, intent, now, requestId)
+	if result == "Buffered" then
 		session.buffered = intent
 		local remote = eventRemote
 		if remote then Metrics.calls+=1; remote:FireClient(player, { kind = "Buffered", requestId = requestId, snapshot = Fighters.Snapshot(fighter) }) end
-	else
+	elseif result == "Rejected" then
 		reject(player, requestId, character, reason or "Unavailable")
 	end
 	return result
@@ -304,7 +328,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 	local locked = fighter.swingTarget
 	local direction = fighter.swingDirection
 	-- Re-sample the actual position throughout the contact window. The client
-	-- may cancel the step with WASD; an unused endpoint grants no extra reach.
+	-- may cancel the step by turning away. Unused steps grant no extra reach.
 	local origin = if direction then CFrame.lookAlong(fighter.root.Position, direction) else nil
 	local targets, box, size, contacts = Query.GetTargets(fighter.character, fighter.root, profile, function(target)
 		if aim and locked == target and target:GetAttribute("LifeId") ~= aim.targetLife then return false end
@@ -414,12 +438,12 @@ local function heartbeat()
 		local requestId, valid = State.TakeBuffer(fighter.logic, now)
 		if requestId then
 			if valid and canAttack(fighter) then
-				local result = State.Request(fighter.logic, fighter.profile, now, requestId, attackSpeed(fighter))
-				if result == "Started" then
-					local session = if fighter.player then sessions[fighter.player] else nil
-					local intent = if session then session.buffered else nil
-					if session then session.buffered = nil end
-					announceStart(fighter, intent or {heroes = false, continuing = false, pin = nil})
+				local session = if fighter.player then sessions[fighter.player] else nil
+				local intent = if session then session.buffered else nil
+				if session then session.buffered = nil end
+				local result, reason = requestAttack(fighter, intent or {heroes = false, continuing = false, pin = nil}, now, requestId)
+				if result == "Rejected" and fighter.player then
+					reject(fighter.player, requestId, character, reason or "Unavailable")
 				end
 			elseif fighter.player then
 				reject(fighter.player, requestId, character, "BufferExpired")

@@ -35,9 +35,10 @@ local function test()
 	assert(not Protocol.decodeAim(CFrame.new(), "Press", nil), "reject position supplied as heading")
 	assert(not Protocol.decodeAim(heading, "Attack", nil), "reject unknown mode")
 	assert(not Protocol.decodeAim(heading, "Pin", nil), "pin requires a model")
+	assert(not Protocol.decodeAim(heading, "Auto", nil), "automatic strikes require a model")
 	assert(not Protocol.decodeAim(heading, "Press", body), "reject part as target")
 	assert(not Protocol.decodeAim(heading, "Hold", {damage=900}), "reject table as target")
-	for _, mode in {"Press", "Hold", "Heroes", "HoldHeroes", "Pin"} do
+	for _, mode in {"Press", "Hold", "Heroes", "HoldHeroes", "Pin", "Auto"} do
 		local aim = assert(Protocol.decodeAim(heading, mode, hero))
 		assert(aim.heading == heading and aim.mode == mode and aim.target == hero)
 	end

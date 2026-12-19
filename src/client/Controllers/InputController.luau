@@ -13,6 +13,7 @@ local Abilities = require(script.Parent.AbilityController)
 local Throw=require(script.Parent.ItemThrowInput)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Neji=require(game.ReplicatedStorage.Shared.Abilities.NejiDefinitions)
+local HeroMovement = require(game.ReplicatedStorage.Shared.Combat.HeroMovement)
 local interruptKeys: { [string]: boolean } = {}
 for _,key in {"Q","E","R","T","F","C","G","B","H","Z","X","V","One","Two","Three","Four","Five","Six","Seven","I"} do interruptKeys[key]=true end
 
@@ -91,9 +92,7 @@ function InputController.Start()
 	local function configureMovement(character: Model)
 		local humanoid = character:WaitForChild("Humanoid", 10)
 		if player.Character ~= character or not humanoid or not humanoid:IsA("Humanoid") then return end
-		-- SetStateEnabled does not replicate; apply on the physics-owning client too.
-		humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-		humanoid.AutoJumpEnabled = false
+		HeroMovement.bind(humanoid)
 	end
 	player.CharacterAdded:Connect(configureMovement)
 	if player.Character then task.spawn(configureMovement, player.Character) end
@@ -179,7 +178,7 @@ function InputController.Start()
 			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,jump:GetState()) end
 			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); humanoid.Jump = false; return end
 			player:Move(Camera.MoveDirection(x, z), false)
-			humanoid.Jump = jump:GetState()
+			humanoid.Jump = jump:GetState() and humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping)
 		end)
 	end
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)

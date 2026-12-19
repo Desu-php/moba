@@ -1,6 +1,7 @@
 --!strict
 
 local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -128,7 +129,8 @@ end
 
 function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
 	if concealed(character) then return end
-	local lifetime = if heavy then Config.HeavyLifetime else Config.HitLifetime
+	local touch = Input.PreferredInput == Enum.PreferredInput.Touch
+	local lifetime = (if heavy then Config.HeavyLifetime else Config.HitLifetime) * (if touch then .75 else 1)
 	local color = if heavy then Config.HeavyColor else Config.NormalColor
 	local group = Instance.new("Folder")
 	group.Name = "ConfirmedHit"
@@ -138,7 +140,7 @@ function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
 	sphere.Shape = Enum.PartType.Ball
 	sphere.Parent = group
 	local flashTween = TweenService:Create(sphere, TweenInfo.new(lifetime), {
-		Size = Vector3.one * (if heavy then Config.HeavyExpansion else Config.HitExpansion), Transparency = 1,
+		Size = Vector3.one * (if heavy then Config.HeavyExpansion else Config.HitExpansion) * (if touch then .7 else 1), Transparency = 1,
 	})
 	table.insert(tweens, flashTween)
 	flashTween:Play()
@@ -146,7 +148,7 @@ function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
 	reaction.Adornee = require(script.Parent.NpcViews).get(character)
 	reaction.DepthMode = Enum.HighlightDepthMode.Occluded
 	reaction.FillColor = Config.ReactionColor
-	reaction.FillTransparency = 0.65
+	reaction.FillTransparency = if touch then .84 else .65
 	reaction.OutlineTransparency = 1
 	reaction.Parent = group
 	for index = 1, Config.SparkCount do
@@ -168,6 +170,7 @@ end
 -- at any camera zoom and separate consecutive hits on the same unit.
 local lastCritical: {[Model]: {at: number, side: number}} = setmetatable({}, {__mode="k"}) :: any
 local function damageNumber(target: Model, position: Vector3, amount: number, critical: boolean)
+	local touch = Input.PreferredInput == Enum.PreferredInput.Touch
 	local now, side = os.clock(), if critical then 1 else -1
 	if critical then
 		local previous = lastCritical[target]
@@ -188,18 +191,28 @@ local function damageNumber(target: Model, position: Vector3, amount: number, cr
 			end
 			side = -total.side
 		end
-		if count >= 8 then return end
+		if count >= (if touch then 5 else 8) then return end
 	end
 	local root = target:FindFirstChild("HumanoidRootPart")
-	local plate = root and root:FindFirstChild("EnemyVitals")
+	local plate = root and (root:FindFirstChild("EnemyVitals") or root:FindFirstChild("SelfVitals") or root:FindFirstChild("AllyVitals"))
 	local top = if root and root:IsA("BasePart") and plate and plate:IsA("BillboardGui")
 		then root.Position + plate.StudsOffsetWorldSpace else position + Vector3.yAxis*4
 	local anchor = part(if critical then "CriticalDamage" else "NormalDamage",top,Vector3.one,Color3.new(1,1,1))
 	anchor.Transparency = 1
 	anchor.Parent = folder
 	local board = anchor:FindFirstChildOfClass("BillboardGui") or Instance.new("BillboardGui")
-	board.Size = if critical then UDim2.fromOffset(208,64) else UDim2.fromOffset(112,36)
-	board.SizeOffset = if critical then Vector2.new(if side < 0 then -.34 else .14, .62) else Vector2.new(side*.40, .82)
+	local destination: Vector2
+	if touch then
+		local clearance = if plate and plate:IsA("BillboardGui") then (plate.SizeOffset.Y+.5)*plate.Size.Y.Offset else 12
+		local height = if critical then 28 else 20
+		board.Size = UDim2.fromOffset(if critical then 84 else 60,height)
+		board.SizeOffset = Vector2.new(side*.35, .5+(clearance+2)/height)
+		destination = board.SizeOffset + Vector2.new(side*.12, 16/height)
+	else
+		board.Size = if critical then UDim2.fromOffset(208,64) else UDim2.fromOffset(112,36)
+		board.SizeOffset = if critical then Vector2.new(if side < 0 then -.34 else .14, .62) else Vector2.new(side*.40, .82)
+		destination = if critical then Vector2.new(if side < 0 then -.44 else .25, 1.35) else Vector2.new(side*.52, 1.65)
+	end
 	board.AlwaysOnTop = critical
 	board.Parent = anchor
 	local label = board:FindFirstChildOfClass("TextLabel") or Instance.new("TextLabel")
@@ -207,7 +220,7 @@ local function damageNumber(target: Model, position: Vector3, amount: number, cr
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBlack
 	label.Text = tostring(math.max(1,math.round(amount))) .. (if critical then "ϟ" else "")
-	label.TextSize = if critical then 44 else 26
+	label.TextSize = if touch then (if critical then 21 else 15) elseif critical then 44 else 26
 	label.Rotation = if critical then -6 else 0
 	label.TextColor3 = if critical then Color3.fromRGB(255,66,54) else Color3.fromRGB(255,232,153)
 	label.TextTransparency = 0
@@ -215,12 +228,12 @@ local function damageNumber(target: Model, position: Vector3, amount: number, cr
 	label.TextStrokeTransparency = 0
 	label.Parent = board
 	local pop = TweenService:Create(label,TweenInfo.new(.16,Enum.EasingStyle.Quad),{
-		TextSize=if critical then 32 else 20, Rotation=if critical then -2 else 0,
+		TextSize=if touch then (if critical then 17 else 13) elseif critical then 32 else 20, Rotation=if critical then -2 else 0,
 		TextColor3=if critical then Color3.fromRGB(255,38,32) else Color3.fromRGB(255,172,65),
 	})
-	local duration = if critical then .88 else .64
+	local duration = if touch then (if critical then .65 else .48) elseif critical then .88 else .64
 	local rise = TweenService:Create(board,TweenInfo.new(duration,Enum.EasingStyle.Quad),{
-		SizeOffset=if critical then Vector2.new(if side < 0 then -.44 else .25, 1.35) else Vector2.new(side*.52, 1.65),
+		SizeOffset=destination,
 	})
 	local fade = TweenService:Create(label,TweenInfo.new(.28,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,duration-.28),
 		{TextTransparency=1,TextStrokeTransparency=1})
@@ -268,7 +281,7 @@ local function stopShake()
 end
 
 function VFXController.Shake(heavy: boolean)
-	if not shakeEnabled then return end
+	if not shakeEnabled or Input.PreferredInput == Enum.PreferredInput.Touch then return end
 	local character = Players.LocalPlayer.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 	if not humanoid or humanoid.Health <= 0 then return end

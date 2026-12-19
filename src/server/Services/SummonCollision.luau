@@ -31,7 +31,7 @@ function Collision.Apply(model: Model)
 	end
 end
 -- The original queryable root remains available to combat and targeting.
-function Collision.Hull(model: Model, root: BasePart, size: Vector3, offset: CFrame?): Part
+function Collision.Hull(parent: Instance, root: BasePart, size: Vector3, offset: CFrame?): Part
 	initialize()
 	local part = Instance.new("Part")
 	part.Name = "CreatureBody"
@@ -42,7 +42,7 @@ function Collision.Hull(model: Model, root: BasePart, size: Vector3, offset: CFr
 	part.CollisionGroup = "CreatureBodies"
 	part.CanCollide = true
 	part.CanTouch = false
-	part.Parent = model
+	part.Parent = parent
 	return part
 end
 return Collision

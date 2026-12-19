@@ -2,6 +2,8 @@
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local Field=require(script.Parent.KakashiField)
 local Definitions=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
+local HeroMovement = require(game.ReplicatedStorage.Shared.Combat.HeroMovement)
+local Collision = require(script.Parent.SummonCollision)
 local Fighters=require(script.Parent.FighterStateService)
 local Waves=require(script.Parent.MadaraWaves)
 local FieldSpells={}
@@ -15,7 +17,11 @@ local function slow(model:Model,multiplier:number,seconds:number)
 		if model.Parent and model:GetAttribute(key)==deadline then model:SetAttribute(key,nil);Fighters.RefreshWalkSpeed(model) end
 	end)
 end
-local function dragonGrove(c:any,dragon:Model,center:Vector3)
+local trunkCount, groveRadius, groveDuration = 15, 12.5, 6.8
+-- Tangent segments meet at each corner. Only bodies collide with these
+-- connections, so line-of-sight rays still see the original individual trunks.
+local segmentWidth = 2 * groveRadius * math.tan(math.pi / trunkCount) + .1
+function FieldSpells.dragonGrove(c:any,dragon:Model,center:Vector3,victim:Model)
 	task.delay(1.22,function()
 		if not c.alive() or not dragon.Parent then return end
 		local grove=Instance.new("Folder")
@@ -23,10 +29,12 @@ local function dragonGrove(c:any,dragon:Model,center:Vector3)
 		grove.Parent=workspace
 		local ray=RaycastParams.new()
 		ray.RespectCanCollide=true
-		ray.FilterDescendantsInstances={c.model,dragon,grove}
-		for i=1,15 do
-			local angle=math.rad(24*i)
-			local point=center+Vector3.new(math.cos(angle),0,math.sin(angle))*12.5
+		ray.ExcludeInstances={c.model,dragon,grove,victim}
+		local segments = 0
+		for i=1,trunkCount do
+			local angle=2*math.pi*i/trunkCount
+			local direction=Vector3.new(math.cos(angle),0,math.sin(angle))
+			local point=center+direction*groveRadius
 			local floor=workspace:Raycast(point+Vector3.yAxis*5,-Vector3.yAxis*16,ray)
 			if floor and floor.Normal.Y>.5 then
 				local trunk=Instance.new("Part")
@@ -37,14 +45,32 @@ local function dragonGrove(c:any,dragon:Model,center:Vector3)
 				trunk.Transparency=1
 				trunk.Position=floor.Position+Vector3.yAxis*3
 				trunk.Parent=grove
-				c.emit("Tree",floor.Position,floor.Position,6.8)
+				local bottom = math.min(floor.Position.Y,center.Y-3)
+				local top = math.max(floor.Position.Y+6,center.Y+3)
+				local offset = Vector3.yAxis*((top+bottom)*.5-trunk.Position.Y)
+				Collision.Hull(trunk,trunk,Vector3.new(segmentWidth,top-bottom,2.8),CFrame.lookAlong(offset,direction))
+				segments += 1
+				c.emit("Tree",floor.Position,floor.Position,groveDuration)
 			end
 		end
-		task.spawn(function()
-			local expires=clock()+6.8
-			repeat task.wait(.2) until clock()>=expires or not c.alive()
-			grove:Destroy()
-		end)
+		local expires = clock() + groveDuration
+		local humanoid = victim:FindFirstChildOfClass("Humanoid")
+		local function inside(): boolean
+			return victim.Parent ~= nil and humanoid ~= nil and humanoid.Health > 0
+				and (victim:GetPivot().Position-center).Magnitude <= groveRadius
+		end
+		local release: (() -> ())? = nil
+		if segments == trunkCount and victim:GetAttribute("EntityKind") == "Hero" and humanoid and inside() then
+			local unlock = HeroMovement.lockJump(humanoid)
+			release = unlock
+			grove.ChildRemoved:Once(function() unlock() end)
+		end
+		while grove.Parent and c.alive() and clock() < expires do
+			if release and not inside() then release(); release = nil end
+			task.wait(math.min(.2,math.max(0,expires-clock())))
+		end
+		if release then release() end
+		grove:Destroy()
 	end)
 end
 local function forest(c:any)
@@ -132,7 +158,7 @@ function FieldSpells.cast(c:any):boolean
 			if not wood and c.state.dragon and c.state.dragon.Parent then c.state.dragon:Destroy() end
 			for i=1,count do
 				local summon=Field.summon(c.model,if wood then "WoodClone" else "WoodDragon",i,nil,c.spell.duration,
-					if wood then 26+math.floor(1.3*(c.level-1)) else 140,c.agi,c.alive,if wood then nil else c.point,c.level,if wood then nil else function(dragon:Model,point:Vector3) dragonGrove(c,dragon,point) end)
+					if wood then 26+math.floor(1.3*(c.level-1)) else 140,c.agi,c.alive,if wood then nil else c.point,c.level,if wood then nil else function(dragon:Model,point:Vector3,victim:Model) FieldSpells.dragonGrove(c,dragon,point,victim) end)
 				if not wood then c.state.dragon=summon end
 			end
 		end)

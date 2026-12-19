@@ -3,6 +3,8 @@ local Visibility=require(script.Parent.KamuiVisibility)
 local Appearance=require(script.Parent.HeroAppearanceTransition)
 local Heroes=require(game:GetService("ReplicatedStorage").Shared.Config.HeroConfig).Heroes
 local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
+local Touch = require(script.Parent.TouchLayout)
 local RunService = game:GetService("RunService")
 local Collection = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,7 +16,7 @@ local started = false
 type Bar = {track: Frame, fill: Frame}
 type Plate = {
 	gui: BillboardGui, header: TextLabel, health: Bar, mana: Bar,
-	level: TextLabel?, leader: boolean, owned: boolean,
+	level: TextLabel?, leader: boolean, owned: boolean, friendly: boolean, compact: boolean,
 	hp: Humanoid, display: Enum.HumanoidDisplayDistanceType,
 }
 
@@ -34,19 +36,22 @@ local function bar(parent: BillboardGui, name: string, color: Color3, y: number,
 	return {track = track, fill = fill}
 end
 
-local function heroBars(gui: BillboardGui, health: Bar, mana: Bar, owned: boolean): TextLabel
-	local accent = if owned then Color3.fromRGB(93, 231, 109) else Color3.fromRGB(53, 207, 218)
+local function heroBars(gui: BillboardGui, health: Bar, mana: Bar, owned: boolean, friendly: boolean, compact: boolean): TextLabel
+	local accent = if owned then Color3.fromRGB(93, 231, 109)
+		elseif friendly then Color3.fromRGB(53, 207, 218) else Color3.fromRGB(245, 78, 71)
 	local dark = Color3.fromRGB(13, 20, 30)
-	gui.Size = UDim2.fromOffset(if owned then 118 else 103, 20)
+	local badge = if compact then 12 else 18
+	gui.Size = if compact then UDim2.fromOffset(if owned then 74 else 66, 14)
+		else UDim2.fromOffset(if owned then 118 else 103, 20)
 	gui.AlwaysOnTop = owned
 	local level = Instance.new("TextLabel")
 	level.Name = "Level"
-	level.Size = UDim2.fromOffset(18, 18)
+	level.Size = UDim2.fromOffset(badge, badge)
 	level.Position = UDim2.fromOffset(1, 1)
 	level.BackgroundColor3 = dark
 	level.BorderSizePixel = 0
 	level.Font = Enum.Font.GothamBold
-	level.TextSize = 12
+	level.TextSize = if compact then 10 else 12
 	level.TextColor3 = Color3.new(1, 1, 1)
 	level.Parent = gui
 	local rim = Instance.new("UIStroke")
@@ -55,20 +60,23 @@ local function heroBars(gui: BillboardGui, health: Bar, mana: Bar, owned: boolea
 	rim.Parent = level
 	for _, row in {health, mana} do
 		local isHP = row == health
-		row.track.Position = UDim2.fromOffset(21, if isHP then 3 else 14)
-		row.track.Size = UDim2.new(1, -22, 0, if isHP then 9 else 3)
+		local y = if compact then (if isHP then 2 else 10) else (if isHP then 3 else 14)
+		local h = if compact then (if isHP then 6 else 2) else (if isHP then 9 else 3)
+		row.track.Position = UDim2.fromOffset(badge+3, y)
+		row.track.Size = UDim2.new(1, -badge-4, 0, h)
 		row.fill.BackgroundColor3 = if isHP then accent else Color3.fromRGB(67, 152, 255)
 		local stroke = Instance.new("UIStroke")
 		stroke.Color = dark
 		stroke.Parent = row.track
 	end
-	for i = 1, 9 do
+	local segments = if compact then 4 else 10
+	for i = 1, segments-1 do
 		local tick = Instance.new("Frame")
 		tick.Name = "Divider"
 		tick.Size = UDim2.new(0, 1, 1, 0)
-		tick.Position = UDim2.fromScale(i / 10, 0)
+		tick.Position = UDim2.fromScale(i / segments, 0)
 		tick.BackgroundColor3 = dark
-		tick.BackgroundTransparency = if i == 5 then .12 else .47
+		tick.BackgroundTransparency = if i == segments/2 then .12 else .47
 		tick.BorderSizePixel = 0
 		tick.ZIndex = 2
 		tick.Parent = health.track
@@ -76,7 +84,7 @@ local function heroBars(gui: BillboardGui, health: Bar, mana: Bar, owned: boolea
 	return level
 end
 
-local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean, friendly: boolean, owned: boolean): Plate
+local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean, friendly: boolean, owned: boolean, compact: boolean): Plate
 	local gui = Instance.new("BillboardGui")
 	gui.Name = if owned then "SelfVitals" elseif friendly then "AllyVitals" else "EnemyVitals"
 	gui.Adornee = root
@@ -91,19 +99,27 @@ local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean,
 	header.TextColor3 = Color3.fromRGB(255, 224, 208)
 	header.TextStrokeTransparency = .15
 	header.TextTruncate = Enum.TextTruncate.AtEnd
-	header.Visible = not friendly and (kind ~= "Minion" or leader)
+	header.Visible = not compact and not friendly and (kind ~= "Minion" or leader)
 	header.Parent = gui
 	local top = if header.Visible then 16 else 0
-	local h = if kind == "Minion" and not leader then 5 else 8
+	local h = if compact then (if leader then 5 else 3) elseif kind == "Minion" and not leader then 5 else 8
 	local health = bar(gui, "HP", Color3.fromRGB(176, 54, 57), top, h)
 	local mana = bar(gui, "MP", Color3.fromRGB(43, 109, 172), top + h + 1, 5)
-	local level = if friendly then heroBars(gui, health, mana, owned) else nil
+	local level = if kind == "Hero" and (compact or friendly) then heroBars(gui, health, mana, owned, friendly, compact) else nil
+	if compact and not level then
+		gui.Size = UDim2.fromOffset(if leader then 50 elseif kind == "Summon" then 36 else 28, h)
+		gui.SizeOffset = Vector2.new(0,.8)
+		health.fill.BackgroundColor3 = Color3.fromRGB(242, 77, 66)
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromRGB(31,17,22)
+		stroke.Parent = health.track
+	end
 	local display = hp.DisplayDistanceType
 	hp.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	gui.Archivable = false
 	gui.Parent = root
 	return {gui = gui, header = header, health = health, mana = mana, hp = hp, display = display,
-		level = level, leader = leader, owned = owned}
+		level = level, leader = leader, owned = owned, friendly = friendly, compact = compact}
 end
 
 local function remove(plate: Plate)
@@ -118,13 +134,58 @@ end
 
 -- BillboardGui.MaxDistance measures from the camera lens. Keep the same
 -- battlefield radius for health bars and signs as the player changes zoom.
-local function updateLabels(origin: Vector3?)
+local function structureLabel(board: BillboardGui, compact: boolean)
+	local large = board:FindFirstChild("TextLabel")
+	if not large or not large:IsA("TextLabel") then return end
+	local tower = board.Name == "TowerHealth"
+	local small = board:FindFirstChild("TouchHealth") :: TextLabel?
+	if not compact then
+		if small then
+			small.Visible = false
+			large.Visible = true
+			board.Size = if tower then UDim2.fromOffset(230,88) else UDim2.fromOffset(200,68)
+		end
+		return
+	end
+	local model = board:FindFirstAncestorOfClass("Model")
+	if not model then return end
+	if not small then
+		small = large:Clone() :: TextLabel
+		small.Name = "TouchHealth"
+		small.Size = UDim2.new(1,0,1,-6)
+		small.TextSize = 11
+		small.TextStrokeTransparency = .1
+		small.Parent = board
+	end
+	if not small then return end
+	large.Visible = false
+	small.Visible = true
+	board.Size = UDim2.fromOffset(92,20)
+	local shield = model:GetAttribute("ProtectedByPreviousTower") or model:GetAttribute("ProtectedByTowers")
+	local hp = (model:GetAttribute("CurrentHealth") or 0) :: number
+	small.Text = (if shield then "ЩИТ  " else "") .. math.ceil(hp)
+end
+
+local function updateLabels(origin: Vector3?, compact: boolean)
 	for _, board in Collection:GetTagged("BattlefieldLabel") do
 		if not board:IsA("BillboardGui") then continue end
 		local part = board.Adornee or board.Parent
 		local range = board:GetAttribute("DisplayRange")
 		local visible = origin ~= nil and part ~= nil and part:IsA("BasePart")
 			and typeof(range) == "number" and range > 0 and (origin - part.Position).Magnitude <= range
+		if visible then
+			if board.Name == "Wayfinding" then
+				-- Road signs are decoration. They should never cover a duel on a phone.
+				visible = not compact
+			elseif board.Name == "TowerHealth" or board.Name == "BaseHealth" then
+				local model = board:FindFirstAncestorOfClass("Model")
+				if compact and model and model:GetAttribute("IsDestroyed") then
+					visible = false
+				else
+					structureLabel(board, compact)
+				end
+			end
+		end
 		if board.Enabled ~= visible then board.Enabled = visible end
 	end
 end
@@ -186,7 +247,9 @@ function Controller.Start()
 		local match = ReplicatedStorage:FindFirstChild("SurvivalState")
 		local team = viewer:GetAttribute("TeamId")
 		local round = if match then match:GetAttribute("RoundId") else nil
-		updateLabels(if match and match:GetAttribute("Phase") == "InProgress" then origin else nil)
+		local compact = Input.PreferredInput == Enum.PreferredInput.Touch
+		local rows: {Touch.Row} = {}
+		updateLabels(if match and match:GetAttribute("Phase") == "InProgress" then origin else nil, compact)
 		local function visit(model: Instance, kind: string, player: Player?)
 			if not origin or not model:IsA("Model") or model:GetAttribute("EntityKind") ~= kind then return end
 			local other = model:GetAttribute("TeamId")
@@ -207,9 +270,9 @@ function Controller.Start()
 			local leader = profile ~= nil and model:GetAttribute("PackSlot") == 1
 			local plate = plates[model]
 			if not plate or plate.hp ~= hp or plate.gui.Parent ~= root or plate.leader ~= leader
-				or plate.owned ~= owned or (plate.level ~= nil) ~= friendly then
+				or plate.owned ~= owned or plate.friendly ~= friendly or plate.compact ~= compact then
 				if plate then remove(plate) end
-				plate = make(hp, root, kind, leader, friendly, owned)
+				plate = make(hp, root, kind, leader, friendly, owned, compact)
 				plates[model] = plate
 			end
 			plate.gui.Adornee = root
@@ -221,26 +284,33 @@ function Controller.Start()
 			if plate.level and player then
 				local state = player:FindFirstChild("HeroState")
 				plate.level.Text = tostring(if state then state:GetAttribute("Level") or 1 else 1)
+				if compact and camera then
+					local point, visible = camera:WorldToViewportPoint(root.Position + plate.gui.StudsOffsetWorldSpace)
+					local lift = if visible then Touch.heroRow(rows,point.X,point.Y,plate.gui.Size.X.Offset) else 0
+					plate.gui.SizeOffset = Vector2.new(0, .5 + (lift+2)/plate.gui.Size.Y.Offset)
+				end
 			elseif leader then
 				plate.header.Text = profile.name
 			elseif player then
 				local hero=Heroes[tostring(model:GetAttribute("HeroId"))]
 				plate.header.Text = (if hero then hero.Name:split(" · ")[1] else "Герой") .. " · " .. player.DisplayName
-			elseif kind == "Summon" then
+			elseif kind == "Summon" and not compact then
 				plate.header.Text = if model:GetAttribute("ItachiClone") then model.Name elseif model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
 			end
 			updateBar(plate.health, hp.Health, hp.MaxHealth)
 			local mana, maxMana = model:GetAttribute("Mana"), model:GetAttribute("MaxMana")
 			local hasMana = typeof(mana) == "number" and typeof(maxMana) == "number" and maxMana > 0
-			plate.mana.track.Visible = hasMana
-			if hasMana then updateBar(plate.mana, mana :: number, maxMana :: number) end
-			if not friendly then
+			plate.mana.track.Visible = hasMana and (not compact or player ~= nil)
+			if plate.mana.track.Visible then updateBar(plate.mana, mana :: number, maxMana :: number) end
+			if not friendly and not compact then
 				local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 58
 				plate.gui.Size = UDim2.fromOffset(width, (if plate.header.Visible then 24 else 5) + (if hasMana then 6 else 0))
 			end
 		end
 		if team and round and match and match:GetAttribute("Phase") == "InProgress" and not viewer:GetAttribute("Spectating") then
+			if viewer.Character then visit(viewer.Character, "Hero", viewer) end
 			for _, player in Players:GetPlayers() do
+				if player == viewer then continue end
 				local model = player.Character
 				if model then visit(model, "Hero", player) end
 			end

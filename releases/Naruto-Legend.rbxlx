@@ -5728,6 +5728,25 @@ return TouchHUD
 local arc = {{135,37},{123,108},{39,135},{207,37},{184,104},{143,166},{77,195}}
 local Layout = { Width=262, Height=100, AttackX=52, AttackY=51, AttackSize=82, Size=56 }
 
+-- Only visible heroes take a row. Keep the local bar closest to its owner,
+-- then lift overlapping bars by the minimum number of screen pixels.
+export type Row = {x: number, y: number, half: number}
+function Layout.heroRow(rows: {Row}, x: number, bottom: number, width: number): number
+	local half = width / 2
+	local y = bottom
+	for _ = 1, #rows do
+		local last = y
+		for _, row in rows do
+			if math.abs(x - row.x) < half + row.half + 2 and math.abs(y - row.y) < 16 then
+				y = row.y - 16
+			end
+		end
+		if y == last then break end
+	end
+	table.insert(rows, {x=x, y=y, half=half})
+	return bottom - y
+end
+
 function Layout.metrics(w: number,h: number): (number,number)
 	local scale = math.min(1.28, math.max(.76,h/444), w/656)
 	local left = w*.23
@@ -7186,6 +7205,7 @@ local Input = game:GetService("UserInputService")
 local Camera = require(script.Parent.CameraController)
 local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local AttackRules = require(Shared.Combat.BasicAttackRules)
 local Units = require(Shared.Abilities.WorldUnits)
 local Definitions = require(Shared.Abilities.NarutoDefinitions)
 local Spells = require(Shared.Abilities.GamakichiSpells)
@@ -7487,7 +7507,7 @@ end
 -- Rank only the actors already tracked for combat. Filter by distance before
 -- projecting, and test sight only if a candidate can improve the current pick.
 local function nearest(origin: Vector3, range: number, ally: boolean, melee: boolean, heading: Vector3?,
-	accept: (Model, Vector3, Vector2) -> boolean): (Model?, Vector3?, Vector2?)
+	accept: (Model, Vector3, Vector2) -> boolean, focus: Model?): (Model?, Vector3?, Vector2?)
 	local camera = workspace.CurrentCamera
 	if not camera then return nil, nil, nil end
 	local player = Players.LocalPlayer
@@ -7504,7 +7524,9 @@ local function nearest(origin: Vector3, range: number, ally: boolean, melee: boo
 		local radius = if melee then math.max((model:GetAttribute("CombatBodyRadius") or 0) :: number,
 			(model:GetAttribute("MeleeBodyReach") or 0) :: number) else 0
 		local distance = math.max(0, offset.Magnitude - radius)
-		if distance > range or distance >= score then continue end
+		if distance > range then continue end
+		if melee then distance = AttackRules.touchScore(distance, range, model:GetAttribute("EntityKind") == "Hero", model == focus) end
+		if distance >= score then continue end
 		if heading then
 			local flat = offset * Vector3.new(1, 0, 1)
 			if flat.Magnitude < .01 then continue end
@@ -7530,10 +7552,10 @@ local function nearest(origin: Vector3, range: number, ally: boolean, melee: boo
 	return best, position, point
 end
 
-function Targeting.NearestEnemy(origin: Vector3, radius: number, admit: (Model, Vector3) -> boolean): (Model?, Vector3?)
+function Targeting.MeleeEnemy(origin: Vector3, radius: number, focus: Model?, admit: (Model, Vector3) -> boolean): (Model?, Vector3?)
 	local model, position = nearest(origin, radius, false, true, nil, function(candidate, location)
 		return admit(candidate, location)
-	end)
+	end, focus)
 	return model, position
 end
 
@@ -8555,7 +8577,8 @@ local Input = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage").Shared
-local Profiles = require(Shared.Config.CombatConfig).Profiles
+local Config = require(Shared.Config.CombatConfig)
+local Profiles = Config.Profiles
 local AttackRules = require(Shared.Combat.BasicAttackRules)
 local Protocol = require(Shared.Combat.CombatProtocol)
 local Query = require(Shared.Combat.MeleeQuery)
@@ -8597,6 +8620,12 @@ local function continuingHold(): boolean
 	return holding and model ~= nil and ((model:GetAttribute("CombatAttackSerial") or 0) :: number) > pressSerial
 end
 
+local function meleeFocus(model: Model): Model?
+	local focus = model:FindFirstChild("MeleeFocus")
+	local value = if focus and focus:IsA("ObjectValue") then focus.Value else nil
+	return if value and value:IsA("Model") then value else nil
+end
+
 local function eligible(model: Model): boolean
 	local ownTeam = player:GetAttribute("TeamId")
 	local kind = model:GetAttribute("EntityKind")
@@ -8623,7 +8652,8 @@ end
 
 -- Use the same ray for the guide, a fresh click, and M3. At arm's length a
 -- ray through a head can intersect the horizontal aim plane behind the body.
-local function cursorAim(root: BasePart, reach: number, onlyHeroes: boolean, lock: Model?): (Vector3?, Model?)
+local function cursorAim(root: BasePart, profile: Config.AttackProfile, onlyHeroes: boolean, lock: Model?): (Vector3?, Model?)
+	local reach = profile.MaxTargetDistance
 	local direction = Camera.GetAimDirection()
 	if not direction then return nil, nil end
 	if Input.PreferredInput == Enum.PreferredInput.Touch then
@@ -8632,13 +8662,23 @@ local function cursorAim(root: BasePart, reach: number, onlyHeroes: boolean, loc
 		-- server still check the actual strike, including walls and limbs.
 		if touchDrag then return direction, nil end
 		local origin = root.Position
-		local target, point = Targeting.NearestEnemy(origin, AttackRules.assistReach(reach), function(model, position)
+		local own = player.Character
+		local focus = if own and continuingHold() then meleeFocus(own) else nil
+		local hp = if own then own:FindFirstChildOfClass("Humanoid") else nil
+		local motion = if hp then hp.MoveDirection else Vector3.zero
+		local radiusLimit = if profile.MeleeStyle ~= "" then AttackRules.assistReach(reach) else reach
+		local target, point = Targeting.MeleeEnemy(origin, radiusLimit, focus, function(model, position)
 			if not eligible(model) then return false end
 			local offset = position-origin
 			local radius = (model:GetAttribute("CombatBodyRadius") or 0) :: number
 			local kind = model:GetAttribute("EntityKind")
-			if radius > 0 or kind == "Tower" or kind == "Base" then return offset.Magnitude <= reach+radius end
+			if profile.MeleeStyle == "" or radius > 0 or kind == "Tower" or kind == "Base" then return offset.Magnitude <= reach+radius end
 			local flat = offset * Vector3.new(1,0,1)
+			if flat.Magnitude < .01 then return false end
+			if offset.Magnitude > reach then
+				if not hp or hp.WalkSpeed <= 0 or hp.FloorMaterial == Enum.Material.Air then return false end
+				if motion.Magnitude > .01 and not AttackRules.canApproach(motion.Unit:Dot(flat.Unit)) then return false end
+			end
 			return AttackRules.inAssistCone(0,flat.Magnitude,offset.Y,reach)
 		end)
 		if point then
@@ -8670,9 +8710,20 @@ function Controller.Intent(continuing: boolean): Protocol.Aim?
 	local standard = profile.MaxTargetDistance <= 6 and profile.ContactWindow > 0
 	local lock = if standard and Input.PreferredInput ~= Enum.PreferredInput.Touch and pinned and pinned.Parent and enemyHero(pinned) then pinned else nil
 	local onlyHeroes = standard and (lock ~= nil or heroesOnly())
-	local heading, hover = cursorAim(root, profile.MaxTargetDistance, onlyHeroes, lock)
+	local heading, hover = cursorAim(root, profile, onlyHeroes, lock)
 	if not heading then return nil end
 	if lock then return { heading = heading, mode = "Pin", target = lock } end
+	if Input.PreferredInput == Enum.PreferredInput.Touch and not touchDrag then
+		-- A snake's flank, a dragon segment or a sleeping ally can be within
+		-- striking distance even when there is no enemy navigation root nearby.
+		if not hover then
+			local hits = Query.GetTargets(model, root, profile, eligible, guarded, CFrame.lookAlong(root.Position, heading))
+			if not hits[1] then return nil end
+			hover = hits[1].Parent :: Model
+		end
+		-- The giant paw still sweeps all bodies along its animated trajectory.
+		return { heading = heading, mode = if profile.MaxTargets == 1 then "Auto" else "Press", target = hover }
+	end
 	continuing = standard and continuing and continuingHold()
 	local mode = if onlyHeroes then (if continuing then "HoldHeroes" else "Heroes") else (if continuing then "Hold" else "Press")
 	return { heading = heading, mode = mode, target = hover }
@@ -8685,7 +8736,7 @@ function Controller.TogglePin()
 	if not model or not root or not root:IsA("BasePart") or not Camera.CanAim() or Abilities.ThrowEquipped(model) then return end
 	local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 	if not profile or profile.MaxTargetDistance > 6 or profile.ContactWindow <= 0 then return end
-	local heading, hover = cursorAim(root, profile.MaxTargetDistance, true)
+	local heading, hover = cursorAim(root, profile, true)
 	if not heading then return end
 	local hp = Query.Acquire(model, root, profile, enemyHero, guarded, nil, CFrame.lookAlong(root.Position, heading), hover)
 	if hp then pinned = hp.Parent :: Model end
@@ -8800,16 +8851,14 @@ function Controller.Start()
 			nearby = Targeting.EnemyNearby(root.Position, profile.MaxTargetDistance + 10)
 			selected, selectedOffset, direct, guideDirection = nil, nil, false, nil
 			if nearby then
-				local focus = model:FindFirstChild("MeleeFocus")
-				local value = if focus and focus:IsA("ObjectValue") then focus.Value else nil
-				local locked = if value and value:IsA("Model") then value else nil
+				local locked = meleeFocus(model)
 				local standard = profile.MaxTargetDistance <= 6
 				if not standard then pinned = nil end
 				local attacking = model:GetAttribute("CombatState") == "Attacking"
 				local onlyHeroes = standard and (pinned ~= nil or heroesOnly())
 				local hover: Model? = nil
 				if not attacking then
-					guideDirection, hover = cursorAim(root, profile.MaxTargetDistance, onlyHeroes, pinned)
+					guideDirection, hover = cursorAim(root, profile, onlyHeroes, pinned)
 				end
 				if attacking then
 					local committed = model:GetAttribute("CombatSwingDirection")
@@ -8844,7 +8893,8 @@ function Controller.Start()
 			and (selected:GetAttribute("EntityKind") == "Hero" or selected:GetAttribute("EntityKind") == "Minion"
 				or selected:GetAttribute("EntityKind") == "Summon") and not selected:GetAttribute("CombatBodyRadius") then
 			outline.Adornee, outline.OutlineColor, outline.Enabled = NpcViews.get(selected), color, true
-			marker.Adornee, marker.Enabled = victimRoot, true
+			-- On touch the outline and floor ring mark the target without covering its face.
+			marker.Adornee, marker.Enabled = victimRoot, Input.PreferredInput ~= Enum.PreferredInput.Touch
 			diamond.BackgroundColor3 = color
 			border.Thickness = if selected == pinned then 3 else 1
 			border.Color = if selected == pinned then Color3.new(1,1,1) else Color3.fromRGB(41,24,24)
@@ -8854,7 +8904,7 @@ function Controller.Start()
 		else
 			clearMarker()
 		end
-		brackets.Enabled = victimRoot ~= nil and not marker.Enabled
+		brackets.Enabled = victimRoot ~= nil and not outline.Enabled
 		if not (nearby or holding) then canvas.hide(); return end
 		local reach = profile.MaxTargetDistance
 		local dir = guideDirection or Camera.GetAimDirection() or root.CFrame.LookVector
@@ -8933,7 +8983,7 @@ local previousType = Enum.CameraType.Custom
 local previousFov = 70
 local previousListener: {any}? = nil
 local pivot: Vector3? = nil
-local zoom, distance = Config.Distance, Config.Distance
+local desktopZoom, touchZoom, distance = Config.Distance, Config.Touch.Distance, Config.Distance
 local scout = Vector3.zero
 local faded: {[BasePart]: number} = {}
 local nextScan = 0
@@ -8942,7 +8992,7 @@ local checkedFrame = -1
 local pointerPosition = Vector2.zero
 local overWorld = false
 local feedback: Frame? = nil
-type Travel = {entry: Vector3, center: Vector3, savedZoom: number, x: number, z: number, recenter: boolean}
+type Travel = {entry: Vector3, center: Vector3, savedZoom: number, savedTouch: number, x: number, z: number, recenter: boolean}
 local travel: Travel? = nil
 local kamuiEntry: Vector3? = nil
 local touchScout = Vector2.zero
@@ -9027,12 +9077,13 @@ function Controller.MoveDirection(x: number, z: number): Vector3
 end
 
 function Controller.Zoom(steps: number)
-	zoom = math.clamp(zoom - steps * Config.ZoomStep, Config.MinimumDistance, Config.MaximumDistance)
+	desktopZoom = math.clamp(desktopZoom - steps * Config.ZoomStep, Config.MinimumDistance, Config.MaximumDistance)
 end
 
 function Controller.CycleZoom()
-	zoom = if zoom == Config.Distance then Config.MaximumDistance
-		elseif zoom > Config.Distance then Config.MinimumDistance else Config.Distance
+	local preset = Config.Touch
+	touchZoom = if touchZoom == preset.Distance then preset.MinimumDistance
+		elseif touchZoom < preset.Distance then preset.MaximumDistance else preset.Distance
 end
 
 function Controller.IsTraveling(): boolean
@@ -9042,7 +9093,7 @@ end
 function Controller.BeginTravel(entry: Vector3)
 	if travel then return end
 	local start = Landing.clamp(entry)
-	travel = {entry = start, center = start, savedZoom = zoom, x = 0, z = 0, recenter = true}
+	travel = {entry = start, center = start, savedZoom = desktopZoom, savedTouch = touchZoom, x = 0, z = 0, recenter = true}
 	nextScan = 0
 end
 
@@ -9050,7 +9101,7 @@ function Controller.EndTravel()
 	local view = travel
 	if not view then return end
 	travel = nil
-	zoom = view.savedZoom
+	desktopZoom, touchZoom = view.savedZoom, view.savedTouch
 	pivot, scout, nextScan = nil, Vector3.zero, 0
 end
 
@@ -9300,7 +9351,10 @@ local function render(dt: number)
 	end
 
 	local horizontal = CFrame.lookAlong(Vector3.zero, Controller.MoveDirection(0,-1))
-	local rotation = horizontal * CFrame.Angles(-math.rad(Config.Depression), 0, 0)
+	local touch = Input.PreferredInput == Enum.PreferredInput.Touch
+	local preset = if touch then Config.Touch else Config
+	local zoom = if touch then touchZoom else desktopZoom
+	local rotation = horizontal * CFrame.Angles(-math.rad(preset.Depression), 0, 0)
 	local entry = model:GetAttribute("ObitoKamuiEntry")
 	if typeof(entry) == "Vector3" then
 		kamuiEntry = entry
@@ -9342,7 +9396,7 @@ local function render(dt: number)
 		distance += (zoom*scale - distance) * Rules.alpha(Config.ZoomSpeed,dt)
 		scout = scout:Lerp(lookAhead(camera, horizontal), Rules.alpha(Config.ScoutSpeed,dt))
 	end
-	local lift = Rules.lift(distance, Config.FieldOfView, Config.HeroScreenY)
+	local lift = Rules.lift(distance, Config.FieldOfView, preset.HeroScreenY)
 	local focus = (pivot :: Vector3) + scout - rotation.UpVector*lift + horizontal:VectorToWorldSpace(humanoid.CameraOffset)
 	camera.CFrame = CFrame.new(focus - rotation.LookVector*distance) * rotation
 	-- Rendering budgets, world labels and audio stay anchored at the local hero.
@@ -9564,6 +9618,7 @@ return Visual
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Input = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.CombatConfig)
 local Debug = require(Shared.Config.DebugConfig)
@@ -9574,7 +9629,7 @@ local Animations = require(script.Parent.AnimationController)
 local VFX = require(script.Parent.VFXController)
 local Rounds = require(script.Parent.RoundController)
 
-type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, character: Model }
+type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, automatic: boolean, character: Model }
 local CombatController = {}
 local attackRemote: RemoteEvent? = nil
 local snapshot: Protocol.Snapshot? = nil
@@ -9634,16 +9689,15 @@ local function playPrediction(intent: Pending)
 	VFX.Swing(intent.character, intent.step)
 end
 
--- Only the owning client advances the character. Never replay the server's
--- older root position or add another step to a player who already ran ahead.
-local function approach(model: Model, endpoint: Vector3, attack: Protocol.Attack)
+-- Spend only the server-approved step, without replacing or cancelling the
+-- left stick's normal movement. A fixed world endpoint goes stale in a chase.
+local function approach(model: Model, step: Vector3, attack: Protocol.Attack)
 	local root = model:FindFirstChild("HumanoidRootPart")
 	local hp = model:FindFirstChildOfClass("Humanoid")
 	if not root or not root:IsA("BasePart") or not hp then return end
-	local direction = model:GetAttribute("CombatSwingDirection")
-	if typeof(direction) ~= "Vector3" then return end
-	local distance = math.min((endpoint - root.Position):Dot(direction), AttackRules.MaxStep)
+	local distance = math.min(step.Magnitude, AttackRules.MaxStep)
 	if distance <= .01 then return end
+	local direction = step.Unit
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = {model}
 	params.RespectCanCollide = true
@@ -9653,11 +9707,24 @@ local function approach(model: Model, endpoint: Vector3, attack: Protocol.Attack
 	while distance > .01 do
 		local dt = RunService.PreSimulation:Wait()
 		if Players.LocalPlayer.Character ~= model or not root.Parent or not hp.Parent or hp.Health <= 0
-			or workspace:GetServerTimeNow() >= endAt or model:GetAttribute("CombatState") ~= "Attacking"
-			or model:GetAttribute("CombatAttackSerial") ~= attack.id or model:GetAttribute("CombatDisabled")
+			or workspace:GetServerTimeNow() >= endAt or model:GetAttribute("CombatDisabled")
 			or root.Anchored or hp.WalkSpeed <= 0 or hp.FloorMaterial == Enum.Material.Air
-			or hp.MoveDirection.Magnitude > .01 or hp.Sit or hp.PlatformStand then return end
-		local amount = math.min(distance, (endpoint - root.Position):Dot(direction), speed * math.min(dt, 1/30))
+			or hp.Sit or hp.PlatformStand then return end
+		-- The reliable event can arrive a frame before the replicated focus.
+		local serial = (model:GetAttribute("CombatAttackSerial") or 0) :: number
+		if serial < attack.id then continue end
+		if serial ~= attack.id or model:GetAttribute("CombatState") ~= "Attacking" then return end
+		local focus = model:FindFirstChild("MeleeFocus")
+		local target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
+		if not target then continue end
+		local body = target:FindFirstChild("HumanoidRootPart")
+		local victim = target:FindFirstChildOfClass("Humanoid")
+		if not body or not body:IsA("BasePart") or not victim or victim.Health <= 0 then return end
+		local gap = body.Position - root.Position
+		local motion = hp.MoveDirection
+		local alignment = if motion.Magnitude > .01 then motion.Unit:Dot(direction) else nil
+		local allowance = AttackRules.stepAllowance(distance, alignment, gap:Dot(direction), gap.Y, currentProfile.MaxTargetDistance)
+		local amount = math.min(allowance, speed * math.min(dt, 1/30))
 		if amount <= .001 then return end
 		local move = direction * amount
 		if workspace:Blockcast(root.CFrame, root.Size, move, params)
@@ -9674,7 +9741,7 @@ local function onEvent(message: Protocol.Event)
 	if message.kind == "Rejected" then
 		if incoming then reconcile(incoming) end
 		if pending and pending.id == message.requestId and character == pending.character then
-			Animations.Stop(pending.id)
+			if pending.played then Animations.Stop(pending.id) end
 			pending = nil
 			queued = nil
 			localNextAttackAt = if snapshot then snapshot.nextAttackAt else workspace:GetServerTimeNow()
@@ -9693,7 +9760,7 @@ local function onEvent(message: Protocol.Event)
 		if not attack or (seenStarted[character] or 0) >= attack.id then return end
 		seenStarted[character] = attack.id
 		if localCharacter then
-			if message.approachEnd then task.spawn(approach, character, message.approachEnd, attack) end
+			if message.approachStep then task.spawn(approach, character, message.approachStep, attack) end
 			local predicted = pending
 			local alreadyPlayed = predicted and predicted.id == attack.requestId and predicted.played and predicted.step == attack.step
 			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt, attack.id, attack.hitAt)
@@ -9722,6 +9789,9 @@ local function onEvent(message: Protocol.Event)
 end
 
 local function tryAttack(aim: Protocol.Aim?): boolean
+	-- A held auto-attack keeps polling while closing the gap. It must not
+	-- fall back to the unaimed request used in isolated desktop tests.
+	if not aim and Input.PreferredInput == Enum.PreferredInput.Touch then return false end
 	local remote = attackRemote
 	local character = Players.LocalPlayer.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
@@ -9756,11 +9826,13 @@ local function tryAttack(aim: Protocol.Aim?): boolean
 	local step = AttackRules.nextStep(currentProfile.MeleeStyle, localStep, localNextAttackAt, dueAt)
 	local intent: Pending = {
 		id = CombatController.NextRequestId(), step = step, sentAt = now,
-		startAt = dueAt, played = false, character = character,
+		startAt = dueAt, played = false, automatic = aim ~= nil and aim.mode == "Auto", character = character,
 	}
 	pending = intent
 	queued = nil
-	if dueAt <= now then
+	-- The target may already appear closer here than on the server. Do not
+	-- play a string of cancelled punches during the last steps of a chase.
+	if not intent.automatic and dueAt <= now then
 		playPrediction(intent)
 		localStep = step
 		localNextAttackAt = now + AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, step), attackSpeed())
@@ -9828,7 +9900,7 @@ function CombatController.Start()
 				pending = nil
 				queued = nil
 				localNextAttackAt = if snapshot then snapshot.nextAttackAt else now
-			elseif not intent.played and now >= intent.startAt then
+			elseif not intent.automatic and not intent.played and now >= intent.startAt then
 				playPrediction(intent)
 			end
 		elseif queued then
@@ -9999,6 +10071,8 @@ local Visibility=require(script.Parent.KamuiVisibility)
 local Appearance=require(script.Parent.HeroAppearanceTransition)
 local Heroes=require(game:GetService("ReplicatedStorage").Shared.Config.HeroConfig).Heroes
 local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
+local Touch = require(script.Parent.TouchLayout)
 local RunService = game:GetService("RunService")
 local Collection = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10010,7 +10084,7 @@ local started = false
 type Bar = {track: Frame, fill: Frame}
 type Plate = {
 	gui: BillboardGui, header: TextLabel, health: Bar, mana: Bar,
-	level: TextLabel?, leader: boolean, owned: boolean,
+	level: TextLabel?, leader: boolean, owned: boolean, friendly: boolean, compact: boolean,
 	hp: Humanoid, display: Enum.HumanoidDisplayDistanceType,
 }
 
@@ -10030,19 +10104,22 @@ local function bar(parent: BillboardGui, name: string, color: Color3, y: number,
 	return {track = track, fill = fill}
 end
 
-local function heroBars(gui: BillboardGui, health: Bar, mana: Bar, owned: boolean): TextLabel
-	local accent = if owned then Color3.fromRGB(93, 231, 109) else Color3.fromRGB(53, 207, 218)
+local function heroBars(gui: BillboardGui, health: Bar, mana: Bar, owned: boolean, friendly: boolean, compact: boolean): TextLabel
+	local accent = if owned then Color3.fromRGB(93, 231, 109)
+		elseif friendly then Color3.fromRGB(53, 207, 218) else Color3.fromRGB(245, 78, 71)
 	local dark = Color3.fromRGB(13, 20, 30)
-	gui.Size = UDim2.fromOffset(if owned then 118 else 103, 20)
+	local badge = if compact then 12 else 18
+	gui.Size = if compact then UDim2.fromOffset(if owned then 74 else 66, 14)
+		else UDim2.fromOffset(if owned then 118 else 103, 20)
 	gui.AlwaysOnTop = owned
 	local level = Instance.new("TextLabel")
 	level.Name = "Level"
-	level.Size = UDim2.fromOffset(18, 18)
+	level.Size = UDim2.fromOffset(badge, badge)
 	level.Position = UDim2.fromOffset(1, 1)
 	level.BackgroundColor3 = dark
 	level.BorderSizePixel = 0
 	level.Font = Enum.Font.GothamBold
-	level.TextSize = 12
+	level.TextSize = if compact then 10 else 12
 	level.TextColor3 = Color3.new(1, 1, 1)
 	level.Parent = gui
 	local rim = Instance.new("UIStroke")
@@ -10051,20 +10128,23 @@ local function heroBars(gui: BillboardGui, health: Bar, mana: Bar, owned: boolea
 	rim.Parent = level
 	for _, row in {health, mana} do
 		local isHP = row == health
-		row.track.Position = UDim2.fromOffset(21, if isHP then 3 else 14)
-		row.track.Size = UDim2.new(1, -22, 0, if isHP then 9 else 3)
+		local y = if compact then (if isHP then 2 else 10) else (if isHP then 3 else 14)
+		local h = if compact then (if isHP then 6 else 2) else (if isHP then 9 else 3)
+		row.track.Position = UDim2.fromOffset(badge+3, y)
+		row.track.Size = UDim2.new(1, -badge-4, 0, h)
 		row.fill.BackgroundColor3 = if isHP then accent else Color3.fromRGB(67, 152, 255)
 		local stroke = Instance.new("UIStroke")
 		stroke.Color = dark
 		stroke.Parent = row.track
 	end
-	for i = 1, 9 do
+	local segments = if compact then 4 else 10
+	for i = 1, segments-1 do
 		local tick = Instance.new("Frame")
 		tick.Name = "Divider"
 		tick.Size = UDim2.new(0, 1, 1, 0)
-		tick.Position = UDim2.fromScale(i / 10, 0)
+		tick.Position = UDim2.fromScale(i / segments, 0)
 		tick.BackgroundColor3 = dark
-		tick.BackgroundTransparency = if i == 5 then .12 else .47
+		tick.BackgroundTransparency = if i == segments/2 then .12 else .47
 		tick.BorderSizePixel = 0
 		tick.ZIndex = 2
 		tick.Parent = health.track
@@ -10072,7 +10152,7 @@ local function heroBars(gui: BillboardGui, health: Bar, mana: Bar, owned: boolea
 	return level
 end
 
-local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean, friendly: boolean, owned: boolean): Plate
+local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean, friendly: boolean, owned: boolean, compact: boolean): Plate
 	local gui = Instance.new("BillboardGui")
 	gui.Name = if owned then "SelfVitals" elseif friendly then "AllyVitals" else "EnemyVitals"
 	gui.Adornee = root
@@ -10087,19 +10167,27 @@ local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean,
 	header.TextColor3 = Color3.fromRGB(255, 224, 208)
 	header.TextStrokeTransparency = .15
 	header.TextTruncate = Enum.TextTruncate.AtEnd
-	header.Visible = not friendly and (kind ~= "Minion" or leader)
+	header.Visible = not compact and not friendly and (kind ~= "Minion" or leader)
 	header.Parent = gui
 	local top = if header.Visible then 16 else 0
-	local h = if kind == "Minion" and not leader then 5 else 8
+	local h = if compact then (if leader then 5 else 3) elseif kind == "Minion" and not leader then 5 else 8
 	local health = bar(gui, "HP", Color3.fromRGB(176, 54, 57), top, h)
 	local mana = bar(gui, "MP", Color3.fromRGB(43, 109, 172), top + h + 1, 5)
-	local level = if friendly then heroBars(gui, health, mana, owned) else nil
+	local level = if kind == "Hero" and (compact or friendly) then heroBars(gui, health, mana, owned, friendly, compact) else nil
+	if compact and not level then
+		gui.Size = UDim2.fromOffset(if leader then 50 elseif kind == "Summon" then 36 else 28, h)
+		gui.SizeOffset = Vector2.new(0,.8)
+		health.fill.BackgroundColor3 = Color3.fromRGB(242, 77, 66)
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromRGB(31,17,22)
+		stroke.Parent = health.track
+	end
 	local display = hp.DisplayDistanceType
 	hp.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	gui.Archivable = false
 	gui.Parent = root
 	return {gui = gui, header = header, health = health, mana = mana, hp = hp, display = display,
-		level = level, leader = leader, owned = owned}
+		level = level, leader = leader, owned = owned, friendly = friendly, compact = compact}
 end
 
 local function remove(plate: Plate)
@@ -10114,13 +10202,58 @@ end
 
 -- BillboardGui.MaxDistance measures from the camera lens. Keep the same
 -- battlefield radius for health bars and signs as the player changes zoom.
-local function updateLabels(origin: Vector3?)
+local function structureLabel(board: BillboardGui, compact: boolean)
+	local large = board:FindFirstChild("TextLabel")
+	if not large or not large:IsA("TextLabel") then return end
+	local tower = board.Name == "TowerHealth"
+	local small = board:FindFirstChild("TouchHealth") :: TextLabel?
+	if not compact then
+		if small then
+			small.Visible = false
+			large.Visible = true
+			board.Size = if tower then UDim2.fromOffset(230,88) else UDim2.fromOffset(200,68)
+		end
+		return
+	end
+	local model = board:FindFirstAncestorOfClass("Model")
+	if not model then return end
+	if not small then
+		small = large:Clone() :: TextLabel
+		small.Name = "TouchHealth"
+		small.Size = UDim2.new(1,0,1,-6)
+		small.TextSize = 11
+		small.TextStrokeTransparency = .1
+		small.Parent = board
+	end
+	if not small then return end
+	large.Visible = false
+	small.Visible = true
+	board.Size = UDim2.fromOffset(92,20)
+	local shield = model:GetAttribute("ProtectedByPreviousTower") or model:GetAttribute("ProtectedByTowers")
+	local hp = (model:GetAttribute("CurrentHealth") or 0) :: number
+	small.Text = (if shield then "ЩИТ  " else "") .. math.ceil(hp)
+end
+
+local function updateLabels(origin: Vector3?, compact: boolean)
 	for _, board in Collection:GetTagged("BattlefieldLabel") do
 		if not board:IsA("BillboardGui") then continue end
 		local part = board.Adornee or board.Parent
 		local range = board:GetAttribute("DisplayRange")
 		local visible = origin ~= nil and part ~= nil and part:IsA("BasePart")
 			and typeof(range) == "number" and range > 0 and (origin - part.Position).Magnitude <= range
+		if visible then
+			if board.Name == "Wayfinding" then
+				-- Road signs are decoration. They should never cover a duel on a phone.
+				visible = not compact
+			elseif board.Name == "TowerHealth" or board.Name == "BaseHealth" then
+				local model = board:FindFirstAncestorOfClass("Model")
+				if compact and model and model:GetAttribute("IsDestroyed") then
+					visible = false
+				else
+					structureLabel(board, compact)
+				end
+			end
+		end
 		if board.Enabled ~= visible then board.Enabled = visible end
 	end
 end
@@ -10182,7 +10315,9 @@ function Controller.Start()
 		local match = ReplicatedStorage:FindFirstChild("SurvivalState")
 		local team = viewer:GetAttribute("TeamId")
 		local round = if match then match:GetAttribute("RoundId") else nil
-		updateLabels(if match and match:GetAttribute("Phase") == "InProgress" then origin else nil)
+		local compact = Input.PreferredInput == Enum.PreferredInput.Touch
+		local rows: {Touch.Row} = {}
+		updateLabels(if match and match:GetAttribute("Phase") == "InProgress" then origin else nil, compact)
 		local function visit(model: Instance, kind: string, player: Player?)
 			if not origin or not model:IsA("Model") or model:GetAttribute("EntityKind") ~= kind then return end
 			local other = model:GetAttribute("TeamId")
@@ -10203,9 +10338,9 @@ function Controller.Start()
 			local leader = profile ~= nil and model:GetAttribute("PackSlot") == 1
 			local plate = plates[model]
 			if not plate or plate.hp ~= hp or plate.gui.Parent ~= root or plate.leader ~= leader
-				or plate.owned ~= owned or (plate.level ~= nil) ~= friendly then
+				or plate.owned ~= owned or plate.friendly ~= friendly or plate.compact ~= compact then
 				if plate then remove(plate) end
-				plate = make(hp, root, kind, leader, friendly, owned)
+				plate = make(hp, root, kind, leader, friendly, owned, compact)
 				plates[model] = plate
 			end
 			plate.gui.Adornee = root
@@ -10217,26 +10352,33 @@ function Controller.Start()
 			if plate.level and player then
 				local state = player:FindFirstChild("HeroState")
 				plate.level.Text = tostring(if state then state:GetAttribute("Level") or 1 else 1)
+				if compact and camera then
+					local point, visible = camera:WorldToViewportPoint(root.Position + plate.gui.StudsOffsetWorldSpace)
+					local lift = if visible then Touch.heroRow(rows,point.X,point.Y,plate.gui.Size.X.Offset) else 0
+					plate.gui.SizeOffset = Vector2.new(0, .5 + (lift+2)/plate.gui.Size.Y.Offset)
+				end
 			elseif leader then
 				plate.header.Text = profile.name
 			elseif player then
 				local hero=Heroes[tostring(model:GetAttribute("HeroId"))]
 				plate.header.Text = (if hero then hero.Name:split(" · ")[1] else "Герой") .. " · " .. player.DisplayName
-			elseif kind == "Summon" then
+			elseif kind == "Summon" and not compact then
 				plate.header.Text = if model:GetAttribute("ItachiClone") then model.Name elseif model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
 			end
 			updateBar(plate.health, hp.Health, hp.MaxHealth)
 			local mana, maxMana = model:GetAttribute("Mana"), model:GetAttribute("MaxMana")
 			local hasMana = typeof(mana) == "number" and typeof(maxMana) == "number" and maxMana > 0
-			plate.mana.track.Visible = hasMana
-			if hasMana then updateBar(plate.mana, mana :: number, maxMana :: number) end
-			if not friendly then
+			plate.mana.track.Visible = hasMana and (not compact or player ~= nil)
+			if plate.mana.track.Visible then updateBar(plate.mana, mana :: number, maxMana :: number) end
+			if not friendly and not compact then
 				local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 58
 				plate.gui.Size = UDim2.fromOffset(width, (if plate.header.Visible then 24 else 5) + (if hasMana then 6 else 0))
 			end
 		end
 		if team and round and match and match:GetAttribute("Phase") == "InProgress" and not viewer:GetAttribute("Spectating") then
+			if viewer.Character then visit(viewer.Character, "Hero", viewer) end
 			for _, player in Players:GetPlayers() do
+				if player == viewer then continue end
 				local model = player.Character
 				if model then visit(model, "Hero", player) end
 			end
@@ -15033,6 +15175,7 @@ local Abilities = require(script.Parent.AbilityController)
 local Throw=require(script.Parent.ItemThrowInput)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Neji=require(game.ReplicatedStorage.Shared.Abilities.NejiDefinitions)
+local HeroMovement = require(game.ReplicatedStorage.Shared.Combat.HeroMovement)
 local interruptKeys: { [string]: boolean } = {}
 for _,key in {"Q","E","R","T","F","C","G","B","H","Z","X","V","One","Two","Three","Four","Five","Six","Seven","I"} do interruptKeys[key]=true end
 
@@ -15111,9 +15254,7 @@ function InputController.Start()
 	local function configureMovement(character: Model)
 		local humanoid = character:WaitForChild("Humanoid", 10)
 		if player.Character ~= character or not humanoid or not humanoid:IsA("Humanoid") then return end
-		-- SetStateEnabled does not replicate; apply on the physics-owning client too.
-		humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-		humanoid.AutoJumpEnabled = false
+		HeroMovement.bind(humanoid)
 	end
 	player.CharacterAdded:Connect(configureMovement)
 	if player.Character then task.spawn(configureMovement, player.Character) end
@@ -15199,7 +15340,7 @@ function InputController.Start()
 			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,jump:GetState()) end
 			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); humanoid.Jump = false; return end
 			player:Move(Camera.MoveDirection(x, z), false)
-			humanoid.Jump = jump:GetState()
+			humanoid.Jump = jump:GetState() and humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping)
 		end)
 	end
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
@@ -15578,6 +15719,7 @@ return Visual
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Storage = game:GetService("ReplicatedStorage")
+local Input = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local Rounds = require(script.Parent.RoundController)
@@ -15603,7 +15745,9 @@ function Controller.Start()
 		anchor.Position = position
 		anchor.Parent = effects
 		local board = Instance.new("BillboardGui")
-		board.Size = UDim2.fromOffset(108, 40)
+		local touch = Input.PreferredInput == Enum.PreferredInput.Touch
+		board.Size = if touch then UDim2.fromOffset(62, 20) else UDim2.fromOffset(108, 40)
+		if touch then board.SizeOffset = Vector2.new(.32,.6) end
 		board.StudsOffsetWorldSpace = Vector3.yAxis * 4
 		board.AlwaysOnTop = true
 		board.Parent = anchor
@@ -15611,7 +15755,7 @@ function Controller.Start()
 		label.Size = UDim2.fromScale(1, 1)
 		label.BackgroundTransparency = 1
 		label.Font = Enum.Font.GothamBold
-		label.TextSize = 27
+		label.TextSize = if touch then 14 else 27
 		label.TextColor3 = Color3.fromRGB(255, 213, 70)
 		label.TextStrokeColor3 = Color3.fromRGB(68, 38, 13)
 		label.TextStrokeTransparency = 0.15
@@ -20074,6 +20218,7 @@ return Controller
 							<ProtectedString name="Source"><![CDATA[--!strict
 
 local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -20201,7 +20346,8 @@ end
 
 function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
 	if concealed(character) then return end
-	local lifetime = if heavy then Config.HeavyLifetime else Config.HitLifetime
+	local touch = Input.PreferredInput == Enum.PreferredInput.Touch
+	local lifetime = (if heavy then Config.HeavyLifetime else Config.HitLifetime) * (if touch then .75 else 1)
 	local color = if heavy then Config.HeavyColor else Config.NormalColor
 	local group = Instance.new("Folder")
 	group.Name = "ConfirmedHit"
@@ -20211,7 +20357,7 @@ function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
 	sphere.Shape = Enum.PartType.Ball
 	sphere.Parent = group
 	local flashTween = TweenService:Create(sphere, TweenInfo.new(lifetime), {
-		Size = Vector3.one * (if heavy then Config.HeavyExpansion else Config.HitExpansion), Transparency = 1,
+		Size = Vector3.one * (if heavy then Config.HeavyExpansion else Config.HitExpansion) * (if touch then .7 else 1), Transparency = 1,
 	})
 	table.insert(tweens, flashTween)
 	flashTween:Play()
@@ -20219,7 +20365,7 @@ function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
 	reaction.Adornee = require(script.Parent.NpcViews).get(character)
 	reaction.DepthMode = Enum.HighlightDepthMode.Occluded
 	reaction.FillColor = Config.ReactionColor
-	reaction.FillTransparency = 0.65
+	reaction.FillTransparency = if touch then .84 else .65
 	reaction.OutlineTransparency = 1
 	reaction.Parent = group
 	for index = 1, Config.SparkCount do
@@ -20241,6 +20387,7 @@ end
 -- at any camera zoom and separate consecutive hits on the same unit.
 local lastCritical: {[Model]: {at: number, side: number}} = setmetatable({}, {__mode="k"}) :: any
 local function damageNumber(target: Model, position: Vector3, amount: number, critical: boolean)
+	local touch = Input.PreferredInput == Enum.PreferredInput.Touch
 	local now, side = os.clock(), if critical then 1 else -1
 	if critical then
 		local previous = lastCritical[target]
@@ -20261,18 +20408,28 @@ local function damageNumber(target: Model, position: Vector3, amount: number, cr
 			end
 			side = -total.side
 		end
-		if count >= 8 then return end
+		if count >= (if touch then 5 else 8) then return end
 	end
 	local root = target:FindFirstChild("HumanoidRootPart")
-	local plate = root and root:FindFirstChild("EnemyVitals")
+	local plate = root and (root:FindFirstChild("EnemyVitals") or root:FindFirstChild("SelfVitals") or root:FindFirstChild("AllyVitals"))
 	local top = if root and root:IsA("BasePart") and plate and plate:IsA("BillboardGui")
 		then root.Position + plate.StudsOffsetWorldSpace else position + Vector3.yAxis*4
 	local anchor = part(if critical then "CriticalDamage" else "NormalDamage",top,Vector3.one,Color3.new(1,1,1))
 	anchor.Transparency = 1
 	anchor.Parent = folder
 	local board = anchor:FindFirstChildOfClass("BillboardGui") or Instance.new("BillboardGui")
-	board.Size = if critical then UDim2.fromOffset(208,64) else UDim2.fromOffset(112,36)
-	board.SizeOffset = if critical then Vector2.new(if side < 0 then -.34 else .14, .62) else Vector2.new(side*.40, .82)
+	local destination: Vector2
+	if touch then
+		local clearance = if plate and plate:IsA("BillboardGui") then (plate.SizeOffset.Y+.5)*plate.Size.Y.Offset else 12
+		local height = if critical then 28 else 20
+		board.Size = UDim2.fromOffset(if critical then 84 else 60,height)
+		board.SizeOffset = Vector2.new(side*.35, .5+(clearance+2)/height)
+		destination = board.SizeOffset + Vector2.new(side*.12, 16/height)
+	else
+		board.Size = if critical then UDim2.fromOffset(208,64) else UDim2.fromOffset(112,36)
+		board.SizeOffset = if critical then Vector2.new(if side < 0 then -.34 else .14, .62) else Vector2.new(side*.40, .82)
+		destination = if critical then Vector2.new(if side < 0 then -.44 else .25, 1.35) else Vector2.new(side*.52, 1.65)
+	end
 	board.AlwaysOnTop = critical
 	board.Parent = anchor
 	local label = board:FindFirstChildOfClass("TextLabel") or Instance.new("TextLabel")
@@ -20280,7 +20437,7 @@ local function damageNumber(target: Model, position: Vector3, amount: number, cr
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBlack
 	label.Text = tostring(math.max(1,math.round(amount))) .. (if critical then "ϟ" else "")
-	label.TextSize = if critical then 44 else 26
+	label.TextSize = if touch then (if critical then 21 else 15) elseif critical then 44 else 26
 	label.Rotation = if critical then -6 else 0
 	label.TextColor3 = if critical then Color3.fromRGB(255,66,54) else Color3.fromRGB(255,232,153)
 	label.TextTransparency = 0
@@ -20288,12 +20445,12 @@ local function damageNumber(target: Model, position: Vector3, amount: number, cr
 	label.TextStrokeTransparency = 0
 	label.Parent = board
 	local pop = TweenService:Create(label,TweenInfo.new(.16,Enum.EasingStyle.Quad),{
-		TextSize=if critical then 32 else 20, Rotation=if critical then -2 else 0,
+		TextSize=if touch then (if critical then 17 else 13) elseif critical then 32 else 20, Rotation=if critical then -2 else 0,
 		TextColor3=if critical then Color3.fromRGB(255,38,32) else Color3.fromRGB(255,172,65),
 	})
-	local duration = if critical then .88 else .64
+	local duration = if touch then (if critical then .65 else .48) elseif critical then .88 else .64
 	local rise = TweenService:Create(board,TweenInfo.new(duration,Enum.EasingStyle.Quad),{
-		SizeOffset=if critical then Vector2.new(if side < 0 then -.44 else .25, 1.35) else Vector2.new(side*.52, 1.65),
+		SizeOffset=destination,
 	})
 	local fade = TweenService:Create(label,TweenInfo.new(.28,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,duration-.28),
 		{TextTransparency=1,TextStrokeTransparency=1})
@@ -20341,7 +20498,7 @@ local function stopShake()
 end
 
 function VFXController.Shake(heavy: boolean)
-	if not shakeEnabled then return end
+	if not shakeEnabled or Input.PreferredInput == Enum.PreferredInput.Touch then return end
 	local character = Players.LocalPlayer.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 	if not humanoid or humanoid.Health <= 0 then return end
@@ -24368,6 +24525,7 @@ return Warp
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 local Collection = game:GetService("CollectionService")
+local Input = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24455,7 +24613,23 @@ function Controller.Start()
 			if model:GetAttribute("KuramaActive") then height = math.max(height, 20)
 			elseif ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3 then height = math.max(height, 18) end
 			marker.gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
+			local touch = Input.PreferredInput == Enum.PreferredInput.Touch
+			local plate = if touch then root:FindFirstChild("EnemyVitals") else nil
+			if plate and plate:IsA("BillboardGui") then
+				marker.gui.StudsOffsetWorldSpace = plate.StudsOffsetWorldSpace
+				marker.gui.SizeOffset = Vector2.new(0, ((plate.SizeOffset.Y+.5)*plate.Size.Y.Offset+7)/23)
+			else
+				marker.gui.SizeOffset = Vector2.zero
+			end
 			for i, star in marker.stars do
+				if touch then
+					star.Visible = i == 1
+					star.Position = UDim2.fromScale(.5,.5)
+					star.TextSize = 13
+					star.Rotation = 0
+					continue
+				end
+				star.Visible = true
 				local angle = now*5 + (i-1)*math.pi*2/3
 				local depth = math.sin(angle)
 				star.Position = UDim2.fromScale(.5 + .32*math.cos(angle), .5 + .23*depth)
@@ -41404,7 +41578,50 @@ return Contact
 						<UniqueId name="UniqueId">40a14d68f398799f0b19ede500000442</UniqueId>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="101">
+				<Item class="ModuleScript" referent="RBX97899C33249248BCA30DC123B79B75AF">
+				<Properties>
+					<ProtectedString name="Source"><![CDATA[--!strict
+local HeroMovement = { JumpHeight = 1.25 }
+
+function HeroMovement.canJump(humanoid: Humanoid): boolean
+	return humanoid.JumpHeight > 0 and not humanoid:GetAttribute("JumpLocks")
+end
+
+-- SetStateEnabled is local to each simulation. Mirror the server's height
+-- (zero during a stun, sleep or cast) and independent jump-only restrictions.
+function HeroMovement.bind(humanoid: Humanoid)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
+	humanoid.AutoJumpEnabled = false
+	local function refresh()
+		local enabled = HeroMovement.canJump(humanoid)
+		humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, enabled)
+		if not enabled then humanoid.Jump = false end
+	end
+	humanoid:GetPropertyChangedSignal("JumpHeight"):Connect(refresh)
+	humanoid:GetAttributeChangedSignal("JumpLocks"):Connect(refresh)
+	refresh()
+end
+
+-- A trap can outlive the stun or overlap another trap. Never overwrite the
+-- movement snapshot that FighterStateService restores after crowd control.
+function HeroMovement.lockJump(humanoid: Humanoid): () -> ()
+	local count = (humanoid:GetAttribute("JumpLocks") or 0) :: number
+	humanoid:SetAttribute("JumpLocks", count + 1)
+	local released = false
+	return function()
+		if released then return end
+		released = true
+		local remaining = ((humanoid:GetAttribute("JumpLocks") or 0) :: number) - 1
+		humanoid:SetAttribute("JumpLocks", if remaining > 0 then remaining else nil)
+	end
+end
+
+return table.freeze(HeroMovement)
+]]></ProtectedString>
+					<string name="Name">HeroMovement</string>
+				</Properties>
+			</Item>
+			<Item class="ModuleScript" referent="101">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
@@ -41481,11 +41698,38 @@ function Rules.inAssistCone(side: number, forward: number, height: number, reach
 	return math.abs(side) <= forward * stepSlope + epsilon and side*side + forward*forward <= limit*limit + epsilon
 end
 
+local function stepGap(distance: number, height: number, reach: number): number
+	return distance - math.sqrt(math.max(0, reach*reach - height*height)) + .35
+end
+
 function Rules.approachStep(distance: number, height: number, reach: number, direct: boolean): number
 	if direct then return 0 end
 	if reach > 6 then return math.clamp(distance - 3.7, 0, 1.75) end
-	local horizontal = math.sqrt(math.max(0, reach*reach - height*height))
-	return math.clamp(distance - horizontal + .35, 0, Rules.MaxStep)
+	return math.clamp(stepGap(distance, height, reach), 0, Rules.MaxStep)
+end
+
+-- A touch hold keeps the same visible hero ahead of a passing creep.
+-- All accepted candidates have already passed the range test.
+function Rules.touchScore(distance: number, range: number, hero: boolean, focused: boolean): number
+	return distance - (if hero then range + 1 else 0) - (if hero and focused then range + 1 else 0)
+end
+
+-- The step is a finite allowance for this one swing, independent of normal
+-- running. Recheck the gap as both players move. Strafing or retreat cancels it.
+local toward = math.cos(math.rad(Rules.AssistAngle))
+function Rules.canApproach(alignment: number?): boolean
+	return alignment == nil or alignment >= toward
+end
+
+function Rules.stepAllowance(budget: number, alignment: number?, forward: number, height: number, reach: number): number
+	if not Rules.canApproach(alignment) or forward <= 0 or math.abs(height) > 2.5 then return 0 end
+	-- During a chase the displayed victim trails the server by several studs.
+	-- Honour the validated step except at body contact. A stationary fighter
+	-- can still stop at weapon reach, and a long weapon keeps its original lead.
+	if alignment ~= nil or reach > 6 then
+		return math.clamp(forward - (if reach > 6 then 3.7 else 2.5), 0, budget)
+	end
+	return math.clamp(stepGap(forward, height, reach), 0, budget)
 end
 
 function Rules.aimScore(side: number, forward: number, hero: boolean, preferred: boolean, reach: number): number
@@ -41641,6 +41885,7 @@ return Rules
 
 -- Match M1: (requestId, character, heading, mode, [target], roundId).
 -- A cursor hint ranks legal candidates. Pin restricts the query to one hero.
+-- Auto waits for a valid target before the server commits the swing.
 -- Trusted or isolated attacks can omit the aim and use the body's facing.
 -- CombatEvent is server -> clients only; see docs/COMBAT.md for packet fields.
 export type Aim = { heading: Vector3, mode: string, target: Model? }
@@ -41648,9 +41893,9 @@ export type Aim = { heading: Vector3, mode: string, target: Model? }
 local function decodeAim(heading: any, mode: any, target: any): Aim?
 	-- Positive bounds also reject NaN and infinity. Never accept a world origin.
 	if typeof(heading) ~= "Vector3" or heading.Y ~= 0 or not (math.abs(heading.Magnitude - 1) < .001) then return nil end
-	if mode ~= "Press" and mode ~= "Hold" and mode ~= "Heroes" and mode ~= "HoldHeroes" and mode ~= "Pin" then return nil end
+	if mode ~= "Press" and mode ~= "Hold" and mode ~= "Heroes" and mode ~= "HoldHeroes" and mode ~= "Pin" and mode ~= "Auto" then return nil end
 	if target ~= nil and (typeof(target) ~= "Instance" or not (target :: Instance):IsA("Model")) then return nil end
-	if mode == "Pin" and not target then return nil end
+	if (mode == "Pin" or mode == "Auto") and not target then return nil end
 	return { heading = heading.Unit, mode = mode, target = target }
 end
 export type Snapshot = {
@@ -41661,7 +41906,7 @@ export type Snapshot = {
 export type Attack = { id: number, requestId: number, step: number, startedAt: number, hitAt: number, endsAt: number }
 export type Event = {
 	kind: string, snapshot: Snapshot?, character: Model?, requestId: number?, reason: string?,
-	attack: Attack?, approachEnd: Vector3?, attackId: number?, step: number?,
+	attack: Attack?, approachStep: Vector3?, attackId: number?, step: number?,
 	hits: { { character: Model, position: Vector3 } }?, hitboxCFrame: CFrame?, hitboxSize: Vector3?,
 }
 return table.freeze({
@@ -46373,6 +46618,14 @@ return table.freeze({
 	ZoomSpeed = 10,
 	TeleportDistance = 32,
 	HeroScreenY = 0.43,
+	-- Touch keeps the whole desktop view available on the third step.
+	Touch = table.freeze({
+		Depression = 46,
+		HeroScreenY = 0.45,
+		Distance = 50,
+		MinimumDistance = 38,
+		MaximumDistance = 79,
+	}),
 	AimDeadzone = 0.85,
 	ScoutRange = 145,
 	ScoutSpeed = 10,
@@ -56736,7 +56989,8 @@ local Structures = require(Shared.Game.StructureRules)
 local Teams = require(script.Parent.TeamService)
 local RoundProtocol = require(Shared.Game.RoundProtocol)
 
-type Intent = { heroes: boolean, continuing: boolean, pin: Model?, heading: Vector3?, cursor: Model? }
+type Intent = { heroes: boolean, continuing: boolean, pin: Model?, heading: Vector3?, cursor: Model?, auto: Model? }
+type AutoContact = { target: Humanoid, point: Vector3?, direct: boolean }
 type Aim = { intent: Intent, start: Vector3, rewind: boolean, ping: number, targetLife: any }
 local aims: {[State.Attack]: Aim} = setmetatable({}, {__mode = "k"}) :: any
 type Session = { buffered: Intent?, bucket: RequestLimiter.Bucket, lastRequestId: number, lastRejectAt: number }
@@ -56786,7 +57040,7 @@ local function canTarget(fighter: Fighters.Fighter, target: Model): boolean
 end
 
 local function commitDirection(fighter: Fighters.Fighter, origin: CFrame, target: Model?, contact: Vector3?, direct: boolean): Vector3?
-	local endpoint: Vector3? = nil
+	local step: Vector3? = nil
 	local root = fighter.root
 	local facing = origin.LookVector * Vector3.new(1,0,1)
 	if facing.Magnitude < .001 then return nil end
@@ -56822,17 +57076,17 @@ local function commitDirection(fighter: Fighters.Fighter, origin: CFrame, target
 				if wall then distance = math.clamp(wall.Distance - .12, 0, distance) end
 				local endAt = root.Position + facing * distance
 				if Workspace:Raycast(endAt, -Vector3.yAxis * (fighter.humanoid.HipHeight + root.Size.Y/2 + .65), params) then
-					endpoint = endAt
+					step = facing * distance
 				end
 			end
 		end
 	end
 	fighter.swingDirection = facing
 	fighter.character:SetAttribute("CombatSwingDirection", facing)
-	return endpoint
+	return step
 end
 
-local function announceStart(fighter: Fighters.Fighter, intent: Intent)
+local function announceStart(fighter: Fighters.Fighter, intent: Intent, auto: AutoContact?)
 	local attack, remote = fighter.logic.active, eventRemote
 	if not attack or not remote then return end
 	Fighters.Publish(fighter)
@@ -56851,7 +57105,10 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 	local candidates: {Humanoid}
 	local contact: Vector3? = nil
 	local direct = false
-	if assisted then
+	if auto then
+		candidates = {auto.target}
+		contact, direct = auto.point, auto.direct
+	elseif assisted then
 		local target, point, inReach = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
 			if standard and intent.heroes then
 				return model:GetAttribute("EntityKind") == "Hero" and (not intent.pin or model == intent.pin)
@@ -56869,10 +57126,10 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 	local first = candidates[1]
 	local model = if first then first.Parent :: Model else nil
 	local singleHover = fighter.profile.MaxTargets == 1 and model == intent.cursor
-	fighter.swingTarget = if assisted or singleHover then model else nil
-	local approachEnd: Vector3? = nil
+	fighter.swingTarget = if assisted or singleHover or auto then model else nil
+	local approachStep: Vector3? = nil
 	if assisted then
-		approachEnd = commitDirection(fighter, origin, model, contact, direct)
+		approachStep = commitDirection(fighter, origin, model, contact, direct)
 	else
 		fighter.swingDirection = intent.heading
 		fighter.character:SetAttribute("CombatSwingDirection", intent.heading)
@@ -56902,7 +57159,7 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 		end
 	end
     if not wakeOnly then CombatService.AttackStarted:Fire(fighter,model) end
-	Metrics.calls+=1; remote:FireAllClients({ kind = "Started", snapshot = Fighters.Snapshot(fighter), attack = attack, approachEnd = approachEnd })
+	Metrics.calls+=1; remote:FireAllClients({ kind = "Started", snapshot = Fighters.Snapshot(fighter), attack = attack, approachStep = approachStep })
 	if Debug.LogCombat then
 		print(string.format("[Combat] %s M1-%d request=%d", fighter.character.Name, attack.step, attack.requestId))
 	end
@@ -56936,6 +57193,27 @@ local function attackSpeed(fighter: Fighters.Fighter): number
 	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
 	return ((fighter.character:GetAttribute("MistAttackRate") or 1) :: number)*(if fighter.character:GetAttribute("ZabuzaDemon") then 1.4 else 1)*(if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then stats.Tempo else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
+
+-- A stale automatic selection must neither spend a cooldown nor strike a
+-- different unit. Resolve it only when due, including after input buffering.
+local function requestAttack(fighter: Fighters.Fighter, intent: Intent, now: number, requestId: number): (string, string?)
+	local auto: AutoContact? = nil
+	if intent.auto and now >= fighter.logic.nextAttackAt then
+		if not intent.heading or fighter.profile.MaxTargets ~= 1 then return "Rejected", "Unavailable" end
+		local origin = CFrame.lookAlong(fighter.root.Position, intent.heading)
+		local target, point, direct = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(candidate)
+			return candidate == intent.auto and canTarget(fighter, candidate)
+		end, Damage.IsGuardedBy, nil, origin, intent.auto)
+		if not target or (not direct and (fighter.humanoid.WalkSpeed <= 0 or fighter.humanoid.FloorMaterial == Enum.Material.Air)) then
+			return "Rejected", "OutOfReach"
+		end
+		auto = {target = target, point = point, direct = direct}
+	end
+	local result, reason = State.Request(fighter.logic, fighter.profile, now, requestId, attackSpeed(fighter))
+	if result == "Started" then announceStart(fighter, intent, auto) end
+	return result, reason
+end
+
 -- Only the server determines hit, reach, position, damage and timing.
 function CombatService.TryAttack(player: Player, ...: any): string
 	if player.Parent ~= Players then return "Rejected" end
@@ -56985,18 +57263,17 @@ function CombatService.TryAttack(player: Player, ...: any): string
 		continuing = mode == "Hold" or mode == "HoldHeroes",
 		heroes = mode == "Pin" or mode == "Heroes" or mode == "HoldHeroes",
 		pin = if aim and mode == "Pin" then aim.target else nil,
-		cursor = if aim and mode ~= "Pin" then aim.target else nil,
+		auto = if aim and mode == "Auto" then aim.target else nil,
+		cursor = if aim and mode ~= "Pin" and mode ~= "Auto" then aim.target else nil,
 		heading = if aim then aim.heading else nil,
 	}
 	Fighters.Update(fighter, now)
-	local result, reason = State.Request(fighter.logic, fighter.profile, now, requestId, attackSpeed(fighter))
-	if result == "Started" then
-		announceStart(fighter, intent)
-	elseif result == "Buffered" then
+	local result, reason = requestAttack(fighter, intent, now, requestId)
+	if result == "Buffered" then
 		session.buffered = intent
 		local remote = eventRemote
 		if remote then Metrics.calls+=1; remote:FireClient(player, { kind = "Buffered", requestId = requestId, snapshot = Fighters.Snapshot(fighter) }) end
-	else
+	elseif result == "Rejected" then
 		reject(player, requestId, character, reason or "Unavailable")
 	end
 	return result
@@ -57016,7 +57293,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 	local locked = fighter.swingTarget
 	local direction = fighter.swingDirection
 	-- Re-sample the actual position throughout the contact window. The client
-	-- may cancel the step with WASD; an unused endpoint grants no extra reach.
+	-- may cancel the step by turning away. Unused steps grant no extra reach.
 	local origin = if direction then CFrame.lookAlong(fighter.root.Position, direction) else nil
 	local targets, box, size, contacts = Query.GetTargets(fighter.character, fighter.root, profile, function(target)
 		if aim and locked == target and target:GetAttribute("LifeId") ~= aim.targetLife then return false end
@@ -57126,12 +57403,12 @@ local function heartbeat()
 		local requestId, valid = State.TakeBuffer(fighter.logic, now)
 		if requestId then
 			if valid and canAttack(fighter) then
-				local result = State.Request(fighter.logic, fighter.profile, now, requestId, attackSpeed(fighter))
-				if result == "Started" then
-					local session = if fighter.player then sessions[fighter.player] else nil
-					local intent = if session then session.buffered else nil
-					if session then session.buffered = nil end
-					announceStart(fighter, intent or {heroes = false, continuing = false, pin = nil})
+				local session = if fighter.player then sessions[fighter.player] else nil
+				local intent = if session then session.buffered else nil
+				if session then session.buffered = nil end
+				local result, reason = requestAttack(fighter, intent or {heroes = false, continuing = false, pin = nil}, now, requestId)
+				if result == "Rejected" and fighter.player then
+					reject(fighter.player, requestId, character, reason or "Unavailable")
 				end
 			elseif fighter.player then
 				reject(fighter.player, requestId, character, "BufferExpired")
@@ -69364,7 +69641,7 @@ function Collision.Apply(model: Model)
 	end
 end
 -- The original queryable root remains available to combat and targeting.
-function Collision.Hull(model: Model, root: BasePart, size: Vector3, offset: CFrame?): Part
+function Collision.Hull(parent: Instance, root: BasePart, size: Vector3, offset: CFrame?): Part
 	initialize()
 	local part = Instance.new("Part")
 	part.Name = "CreatureBody"
@@ -69375,7 +69652,7 @@ function Collision.Hull(model: Model, root: BasePart, size: Vector3, offset: CFr
 	part.CollisionGroup = "CreatureBodies"
 	part.CanCollide = true
 	part.CanTouch = false
-	part.Parent = model
+	part.Parent = parent
 	return part
 end
 return Collision
@@ -69419,6 +69696,7 @@ local Teams = game:GetService("Teams")
 local Physics = game:GetService("PhysicsService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.GameModeConfig)
+local HeroMovement = require(Shared.Combat.HeroMovement)
 local Rules = require(Shared.Game.MatchState)
 local Roster = require(Shared.Game.MatchRoster)
 local Pacing = require(Shared.Game.MatchPacingRules)
@@ -69601,9 +69879,9 @@ local function characterAdded(player: Player, character: Model)
 		local root = character:WaitForChild("HumanoidRootPart", 10)
 		if player.Character ~= character or player.Parent ~= Players then return end
 		if not humanoid or not humanoid:IsA("Humanoid") or not root or not root:IsA("BasePart") then return end
-		-- Humanoid treats other rigs as climbable geometry. Lane contact must stay planar.
-		humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-		humanoid.AutoJumpEnabled = false
+		humanoid.UseJumpPower = false
+		humanoid.JumpHeight = HeroMovement.JumpHeight
+		HeroMovement.bind(humanoid)
 		if epoch ~= current.roundId or not canSpawn(player) then invalidateCharacter(player); return end
 		local respawn = player.RespawnLocation
 		if respawn then character:PivotTo(respawn.CFrame + Vector3.new(0, 4, 0)) end
@@ -78339,7 +78617,7 @@ local function summonStrike(summon: Model, victim: Model, amount: number)
 	if hp then Damage.ApplyAttack(summon, hp, amount) end
 end
 
-function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)->())?):Model?
+function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3,Model)->())?):Model?
 	local wood=kind=="WoodClone"
 	local dragon=kind=="WoodDragon"
 	local water=kind=="ZabuzaClone"
@@ -78518,7 +78796,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 					nextAttack=gripUntil
 					m:SetAttribute("DragonBiteAt",t)
 					local notifyGrip=onDragonGrip
-					if notifyGrip then notifyGrip(m,dest.Position) end
+					if notifyGrip then notifyGrip(m,dest.Position,victim) end
 					Navigation.Place(m,source,dest.CFrame,2.5)
 					local player=Players:GetPlayerFromCharacter(victim)
 					local life=victim:GetAttribute("LifeId")
@@ -99939,6 +100217,8 @@ return Appearance
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local Field=require(script.Parent.KakashiField)
 local Definitions=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
+local HeroMovement = require(game.ReplicatedStorage.Shared.Combat.HeroMovement)
+local Collision = require(script.Parent.SummonCollision)
 local Fighters=require(script.Parent.FighterStateService)
 local Waves=require(script.Parent.MadaraWaves)
 local FieldSpells={}
@@ -99952,7 +100232,11 @@ local function slow(model:Model,multiplier:number,seconds:number)
 		if model.Parent and model:GetAttribute(key)==deadline then model:SetAttribute(key,nil);Fighters.RefreshWalkSpeed(model) end
 	end)
 end
-local function dragonGrove(c:any,dragon:Model,center:Vector3)
+local trunkCount, groveRadius, groveDuration = 15, 12.5, 6.8
+-- Tangent segments meet at each corner. Only bodies collide with these
+-- connections, so line-of-sight rays still see the original individual trunks.
+local segmentWidth = 2 * groveRadius * math.tan(math.pi / trunkCount) + .1
+function FieldSpells.dragonGrove(c:any,dragon:Model,center:Vector3,victim:Model)
 	task.delay(1.22,function()
 		if not c.alive() or not dragon.Parent then return end
 		local grove=Instance.new("Folder")
@@ -99960,10 +100244,12 @@ local function dragonGrove(c:any,dragon:Model,center:Vector3)
 		grove.Parent=workspace
 		local ray=RaycastParams.new()
 		ray.RespectCanCollide=true
-		ray.FilterDescendantsInstances={c.model,dragon,grove}
-		for i=1,15 do
-			local angle=math.rad(24*i)
-			local point=center+Vector3.new(math.cos(angle),0,math.sin(angle))*12.5
+		ray.ExcludeInstances={c.model,dragon,grove,victim}
+		local segments = 0
+		for i=1,trunkCount do
+			local angle=2*math.pi*i/trunkCount
+			local direction=Vector3.new(math.cos(angle),0,math.sin(angle))
+			local point=center+direction*groveRadius
 			local floor=workspace:Raycast(point+Vector3.yAxis*5,-Vector3.yAxis*16,ray)
 			if floor and floor.Normal.Y>.5 then
 				local trunk=Instance.new("Part")
@@ -99974,14 +100260,32 @@ local function dragonGrove(c:any,dragon:Model,center:Vector3)
 				trunk.Transparency=1
 				trunk.Position=floor.Position+Vector3.yAxis*3
 				trunk.Parent=grove
-				c.emit("Tree",floor.Position,floor.Position,6.8)
+				local bottom = math.min(floor.Position.Y,center.Y-3)
+				local top = math.max(floor.Position.Y+6,center.Y+3)
+				local offset = Vector3.yAxis*((top+bottom)*.5-trunk.Position.Y)
+				Collision.Hull(trunk,trunk,Vector3.new(segmentWidth,top-bottom,2.8),CFrame.lookAlong(offset,direction))
+				segments += 1
+				c.emit("Tree",floor.Position,floor.Position,groveDuration)
 			end
 		end
-		task.spawn(function()
-			local expires=clock()+6.8
-			repeat task.wait(.2) until clock()>=expires or not c.alive()
-			grove:Destroy()
-		end)
+		local expires = clock() + groveDuration
+		local humanoid = victim:FindFirstChildOfClass("Humanoid")
+		local function inside(): boolean
+			return victim.Parent ~= nil and humanoid ~= nil and humanoid.Health > 0
+				and (victim:GetPivot().Position-center).Magnitude <= groveRadius
+		end
+		local release: (() -> ())? = nil
+		if segments == trunkCount and victim:GetAttribute("EntityKind") == "Hero" and humanoid and inside() then
+			local unlock = HeroMovement.lockJump(humanoid)
+			release = unlock
+			grove.ChildRemoved:Once(function() unlock() end)
+		end
+		while grove.Parent and c.alive() and clock() < expires do
+			if release and not inside() then release(); release = nil end
+			task.wait(math.min(.2,math.max(0,expires-clock())))
+		end
+		if release then release() end
+		grove:Destroy()
 	end)
 end
 local function forest(c:any)
@@ -100069,7 +100373,7 @@ function FieldSpells.cast(c:any):boolean
 			if not wood and c.state.dragon and c.state.dragon.Parent then c.state.dragon:Destroy() end
 			for i=1,count do
 				local summon=Field.summon(c.model,if wood then "WoodClone" else "WoodDragon",i,nil,c.spell.duration,
-					if wood then 26+math.floor(1.3*(c.level-1)) else 140,c.agi,c.alive,if wood then nil else c.point,c.level,if wood then nil else function(dragon:Model,point:Vector3) dragonGrove(c,dragon,point) end)
+					if wood then 26+math.floor(1.3*(c.level-1)) else 140,c.agi,c.alive,if wood then nil else c.point,c.level,if wood then nil else function(dragon:Model,point:Vector3,victim:Model) FieldSpells.dragonGrove(c,dragon,point,victim) end)
 				if not wood then c.state.dragon=summon end
 			end
 		end)

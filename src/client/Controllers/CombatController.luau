@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Input = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.CombatConfig)
 local Debug = require(Shared.Config.DebugConfig)
@@ -13,7 +14,7 @@ local Animations = require(script.Parent.AnimationController)
 local VFX = require(script.Parent.VFXController)
 local Rounds = require(script.Parent.RoundController)
 
-type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, character: Model }
+type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, automatic: boolean, character: Model }
 local CombatController = {}
 local attackRemote: RemoteEvent? = nil
 local snapshot: Protocol.Snapshot? = nil
@@ -73,16 +74,15 @@ local function playPrediction(intent: Pending)
 	VFX.Swing(intent.character, intent.step)
 end
 
--- Only the owning client advances the character. Never replay the server's
--- older root position or add another step to a player who already ran ahead.
-local function approach(model: Model, endpoint: Vector3, attack: Protocol.Attack)
+-- Spend only the server-approved step, without replacing or cancelling the
+-- left stick's normal movement. A fixed world endpoint goes stale in a chase.
+local function approach(model: Model, step: Vector3, attack: Protocol.Attack)
 	local root = model:FindFirstChild("HumanoidRootPart")
 	local hp = model:FindFirstChildOfClass("Humanoid")
 	if not root or not root:IsA("BasePart") or not hp then return end
-	local direction = model:GetAttribute("CombatSwingDirection")
-	if typeof(direction) ~= "Vector3" then return end
-	local distance = math.min((endpoint - root.Position):Dot(direction), AttackRules.MaxStep)
+	local distance = math.min(step.Magnitude, AttackRules.MaxStep)
 	if distance <= .01 then return end
+	local direction = step.Unit
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = {model}
 	params.RespectCanCollide = true
@@ -92,11 +92,24 @@ local function approach(model: Model, endpoint: Vector3, attack: Protocol.Attack
 	while distance > .01 do
 		local dt = RunService.PreSimulation:Wait()
 		if Players.LocalPlayer.Character ~= model or not root.Parent or not hp.Parent or hp.Health <= 0
-			or workspace:GetServerTimeNow() >= endAt or model:GetAttribute("CombatState") ~= "Attacking"
-			or model:GetAttribute("CombatAttackSerial") ~= attack.id or model:GetAttribute("CombatDisabled")
+			or workspace:GetServerTimeNow() >= endAt or model:GetAttribute("CombatDisabled")
 			or root.Anchored or hp.WalkSpeed <= 0 or hp.FloorMaterial == Enum.Material.Air
-			or hp.MoveDirection.Magnitude > .01 or hp.Sit or hp.PlatformStand then return end
-		local amount = math.min(distance, (endpoint - root.Position):Dot(direction), speed * math.min(dt, 1/30))
+			or hp.Sit or hp.PlatformStand then return end
+		-- The reliable event can arrive a frame before the replicated focus.
+		local serial = (model:GetAttribute("CombatAttackSerial") or 0) :: number
+		if serial < attack.id then continue end
+		if serial ~= attack.id or model:GetAttribute("CombatState") ~= "Attacking" then return end
+		local focus = model:FindFirstChild("MeleeFocus")
+		local target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
+		if not target then continue end
+		local body = target:FindFirstChild("HumanoidRootPart")
+		local victim = target:FindFirstChildOfClass("Humanoid")
+		if not body or not body:IsA("BasePart") or not victim or victim.Health <= 0 then return end
+		local gap = body.Position - root.Position
+		local motion = hp.MoveDirection
+		local alignment = if motion.Magnitude > .01 then motion.Unit:Dot(direction) else nil
+		local allowance = AttackRules.stepAllowance(distance, alignment, gap:Dot(direction), gap.Y, currentProfile.MaxTargetDistance)
+		local amount = math.min(allowance, speed * math.min(dt, 1/30))
 		if amount <= .001 then return end
 		local move = direction * amount
 		if workspace:Blockcast(root.CFrame, root.Size, move, params)
@@ -113,7 +126,7 @@ local function onEvent(message: Protocol.Event)
 	if message.kind == "Rejected" then
 		if incoming then reconcile(incoming) end
 		if pending and pending.id == message.requestId and character == pending.character then
-			Animations.Stop(pending.id)
+			if pending.played then Animations.Stop(pending.id) end
 			pending = nil
 			queued = nil
 			localNextAttackAt = if snapshot then snapshot.nextAttackAt else workspace:GetServerTimeNow()
@@ -132,7 +145,7 @@ local function onEvent(message: Protocol.Event)
 		if not attack or (seenStarted[character] or 0) >= attack.id then return end
 		seenStarted[character] = attack.id
 		if localCharacter then
-			if message.approachEnd then task.spawn(approach, character, message.approachEnd, attack) end
+			if message.approachStep then task.spawn(approach, character, message.approachStep, attack) end
 			local predicted = pending
 			local alreadyPlayed = predicted and predicted.id == attack.requestId and predicted.played and predicted.step == attack.step
 			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt, attack.id, attack.hitAt)
@@ -161,6 +174,9 @@ local function onEvent(message: Protocol.Event)
 end
 
 local function tryAttack(aim: Protocol.Aim?): boolean
+	-- A held auto-attack keeps polling while closing the gap. It must not
+	-- fall back to the unaimed request used in isolated desktop tests.
+	if not aim and Input.PreferredInput == Enum.PreferredInput.Touch then return false end
 	local remote = attackRemote
 	local character = Players.LocalPlayer.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
@@ -195,11 +211,13 @@ local function tryAttack(aim: Protocol.Aim?): boolean
 	local step = AttackRules.nextStep(currentProfile.MeleeStyle, localStep, localNextAttackAt, dueAt)
 	local intent: Pending = {
 		id = CombatController.NextRequestId(), step = step, sentAt = now,
-		startAt = dueAt, played = false, character = character,
+		startAt = dueAt, played = false, automatic = aim ~= nil and aim.mode == "Auto", character = character,
 	}
 	pending = intent
 	queued = nil
-	if dueAt <= now then
+	-- The target may already appear closer here than on the server. Do not
+	-- play a string of cancelled punches during the last steps of a chase.
+	if not intent.automatic and dueAt <= now then
 		playPrediction(intent)
 		localStep = step
 		localNextAttackAt = now + AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, step), attackSpeed())
@@ -267,7 +285,7 @@ function CombatController.Start()
 				pending = nil
 				queued = nil
 				localNextAttackAt = if snapshot then snapshot.nextAttackAt else now
-			elseif not intent.played and now >= intent.startAt then
+			elseif not intent.automatic and not intent.played and now >= intent.startAt then
 				playPrediction(intent)
 			end
 		elseif queued then

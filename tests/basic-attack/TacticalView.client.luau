@@ -7,6 +7,7 @@ local starter = game:GetService("StarterPlayer")
 local camera = assert(workspace.CurrentCamera)
 local shared = game:GetService("ReplicatedStorage").Shared
 local settings = require(shared.Config.CameraConfig)
+local preset = if input.PreferredInput == Enum.PreferredInput.Touch then settings.Touch else settings
 local character = assert(player.Character)
 local root = character:WaitForChild("HumanoidRootPart") :: BasePart
 local team = player:GetAttribute("TeamId")
@@ -18,11 +19,14 @@ assert(camera.CameraType == Enum.CameraType.Scriptable)
 assert(input.MouseBehavior == Enum.MouseBehavior.Default and input.MouseIconEnabled)
 assert(math.abs(camera.FieldOfView - settings.FieldOfView) < .01)
 local forward = camera.CFrame.LookVector
-assert(math.abs(math.deg(math.asin(-forward.Y)) - settings.Depression) < .01)
+assert(math.abs(math.deg(math.asin(-forward.Y)) - preset.Depression) < .01)
 assert((camera.Focus.Position - root.Position).Magnitude < .1, "focus detached from hero")
 local point, visible = camera:WorldToViewportPoint(root.Position)
-local size = camera.ViewportSize
-assert(visible and math.abs(point.X/size.X - .5) < .01 and math.abs(point.Y/size.Y - settings.HeroScreenY) < .01)
+-- The projection uses the full screen, while ViewportSize omits phone cutouts.
+local full = player.PlayerGui:WaitForChild("CombatPointer") :: ScreenGui
+local axis = camera:WorldToViewportPoint(camera.CFrame.Position + forward*50)
+assert(visible and math.abs(point.X-axis.X) < 2)
+assert(math.abs((axis.Y-point.Y)/full.AbsoluteSize.Y - (.5-preset.HeroScreenY)) < .01, "wrong framing")
 local direction = if team == "Blue" then Vector3.xAxis else -Vector3.xAxis
 local lane = camera:WorldToViewportPoint(root.Position + direction * 10)
 assert(lane.X > point.X and lane.Y < point.Y, "opponent base should be upper right")

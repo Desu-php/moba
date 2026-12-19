@@ -1,6 +1,17 @@
 --!strict
 local Layout = require("../src/client/Controllers/TouchLayout")
 local Movement = require("../src/client/Controllers/TouchMovement")
+local rows: {Layout.Row} = {}
+assert(Layout.heroRow(rows,320,120,74)==0)
+assert(Layout.heroRow(rows,330,123,66)==19)
+assert(Layout.heroRow(rows,220,120,66)==0)
+for i=4,10 do Layout.heroRow(rows,310+i,121-i,66) end
+for i,a in rows do
+	for j=1,i-1 do
+		local b=rows[j]
+		assert(math.abs(a.x-b.x)>=a.half+b.half+2 or math.abs(a.y-b.y)>=16,"overlapping health bars")
+	end
+end
 local sizes = {{568,320},{640,360},{667,375},{730,354},{812,375},{852,393},{932,430},{1024,768},{1180,820},{1366,1024}}
 for _,screen in sizes do
 	local w,h=screen[1],screen[2]

@@ -66,6 +66,14 @@ for _, side in {1,-1} do
 end
 check(Config.Depression > Config.FieldOfView/2)
 check(Config.MinimumDistance < Config.Distance and Config.Distance < Config.MaximumDistance)
+local phone = Config.Touch
+check(phone.MinimumDistance < phone.Distance and phone.Distance < phone.MaximumDistance)
+check(phone.Distance < Config.MinimumDistance and phone.MaximumDistance >= Config.Distance)
+check(phone.Depression < Config.Depression and phone.Depression > Config.FieldOfView/2)
+for _, d in {phone.MinimumDistance, phone.Distance, phone.MaximumDistance * Config.KuramaScale} do
+	local h = Rules.lift(d, Config.FieldOfView, phone.HeroScreenY)
+	near(.5 - h/(2*d*math.tan(math.rad(Config.FieldOfView)/2)), phone.HeroScreenY)
+end
 for _, d in {Config.MinimumDistance, Config.Distance, Config.MaximumDistance * Config.KuramaScale} do
 	local h = Rules.lift(d,Config.FieldOfView,Config.HeroScreenY)
 	near(.5 - h/(2*d*math.tan(math.rad(Config.FieldOfView)/2)), Config.HeroScreenY)

@@ -9,6 +9,7 @@ local Input = game:GetService("UserInputService")
 local Camera = require(script.Parent.CameraController)
 local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local AttackRules = require(Shared.Combat.BasicAttackRules)
 local Units = require(Shared.Abilities.WorldUnits)
 local Definitions = require(Shared.Abilities.NarutoDefinitions)
 local Spells = require(Shared.Abilities.GamakichiSpells)
@@ -310,7 +311,7 @@ end
 -- Rank only the actors already tracked for combat. Filter by distance before
 -- projecting, and test sight only if a candidate can improve the current pick.
 local function nearest(origin: Vector3, range: number, ally: boolean, melee: boolean, heading: Vector3?,
-	accept: (Model, Vector3, Vector2) -> boolean): (Model?, Vector3?, Vector2?)
+	accept: (Model, Vector3, Vector2) -> boolean, focus: Model?): (Model?, Vector3?, Vector2?)
 	local camera = workspace.CurrentCamera
 	if not camera then return nil, nil, nil end
 	local player = Players.LocalPlayer
@@ -327,7 +328,9 @@ local function nearest(origin: Vector3, range: number, ally: boolean, melee: boo
 		local radius = if melee then math.max((model:GetAttribute("CombatBodyRadius") or 0) :: number,
 			(model:GetAttribute("MeleeBodyReach") or 0) :: number) else 0
 		local distance = math.max(0, offset.Magnitude - radius)
-		if distance > range or distance >= score then continue end
+		if distance > range then continue end
+		if melee then distance = AttackRules.touchScore(distance, range, model:GetAttribute("EntityKind") == "Hero", model == focus) end
+		if distance >= score then continue end
 		if heading then
 			local flat = offset * Vector3.new(1, 0, 1)
 			if flat.Magnitude < .01 then continue end
@@ -353,10 +356,10 @@ local function nearest(origin: Vector3, range: number, ally: boolean, melee: boo
 	return best, position, point
 end
 
-function Targeting.NearestEnemy(origin: Vector3, radius: number, admit: (Model, Vector3) -> boolean): (Model?, Vector3?)
+function Targeting.MeleeEnemy(origin: Vector3, radius: number, focus: Model?, admit: (Model, Vector3) -> boolean): (Model?, Vector3?)
 	local model, position = nearest(origin, radius, false, true, nil, function(candidate, location)
 		return admit(candidate, location)
-	end)
+	end, focus)
 	return model, position
 end
 

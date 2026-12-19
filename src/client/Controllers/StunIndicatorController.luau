@@ -1,6 +1,7 @@
 --!strict
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 local Collection = game:GetService("CollectionService")
+local Input = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -88,7 +89,23 @@ function Controller.Start()
 			if model:GetAttribute("KuramaActive") then height = math.max(height, 20)
 			elseif ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3 then height = math.max(height, 18) end
 			marker.gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
+			local touch = Input.PreferredInput == Enum.PreferredInput.Touch
+			local plate = if touch then root:FindFirstChild("EnemyVitals") else nil
+			if plate and plate:IsA("BillboardGui") then
+				marker.gui.StudsOffsetWorldSpace = plate.StudsOffsetWorldSpace
+				marker.gui.SizeOffset = Vector2.new(0, ((plate.SizeOffset.Y+.5)*plate.Size.Y.Offset+7)/23)
+			else
+				marker.gui.SizeOffset = Vector2.zero
+			end
 			for i, star in marker.stars do
+				if touch then
+					star.Visible = i == 1
+					star.Position = UDim2.fromScale(.5,.5)
+					star.TextSize = 13
+					star.Rotation = 0
+					continue
+				end
+				star.Visible = true
 				local angle = now*5 + (i-1)*math.pi*2/3
 				local depth = math.sin(angle)
 				star.Position = UDim2.fromScale(.5 + .32*math.cos(angle), .5 + .23*depth)

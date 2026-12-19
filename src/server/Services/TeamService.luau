@@ -4,6 +4,7 @@ local Teams = game:GetService("Teams")
 local Physics = game:GetService("PhysicsService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.GameModeConfig)
+local HeroMovement = require(Shared.Combat.HeroMovement)
 local Rules = require(Shared.Game.MatchState)
 local Roster = require(Shared.Game.MatchRoster)
 local Pacing = require(Shared.Game.MatchPacingRules)
@@ -186,9 +187,9 @@ local function characterAdded(player: Player, character: Model)
 		local root = character:WaitForChild("HumanoidRootPart", 10)
 		if player.Character ~= character or player.Parent ~= Players then return end
 		if not humanoid or not humanoid:IsA("Humanoid") or not root or not root:IsA("BasePart") then return end
-		-- Humanoid treats other rigs as climbable geometry. Lane contact must stay planar.
-		humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-		humanoid.AutoJumpEnabled = false
+		humanoid.UseJumpPower = false
+		humanoid.JumpHeight = HeroMovement.JumpHeight
+		HeroMovement.bind(humanoid)
 		if epoch ~= current.roundId or not canSpawn(player) then invalidateCharacter(player); return end
 		local respawn = player.RespawnLocation
 		if respawn then character:PivotTo(respawn.CFrame + Vector3.new(0, 4, 0)) end

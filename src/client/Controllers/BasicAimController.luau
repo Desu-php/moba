@@ -4,7 +4,8 @@ local Input = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage").Shared
-local Profiles = require(Shared.Config.CombatConfig).Profiles
+local Config = require(Shared.Config.CombatConfig)
+local Profiles = Config.Profiles
 local AttackRules = require(Shared.Combat.BasicAttackRules)
 local Protocol = require(Shared.Combat.CombatProtocol)
 local Query = require(Shared.Combat.MeleeQuery)
@@ -46,6 +47,12 @@ local function continuingHold(): boolean
 	return holding and model ~= nil and ((model:GetAttribute("CombatAttackSerial") or 0) :: number) > pressSerial
 end
 
+local function meleeFocus(model: Model): Model?
+	local focus = model:FindFirstChild("MeleeFocus")
+	local value = if focus and focus:IsA("ObjectValue") then focus.Value else nil
+	return if value and value:IsA("Model") then value else nil
+end
+
 local function eligible(model: Model): boolean
 	local ownTeam = player:GetAttribute("TeamId")
 	local kind = model:GetAttribute("EntityKind")
@@ -72,7 +79,8 @@ end
 
 -- Use the same ray for the guide, a fresh click, and M3. At arm's length a
 -- ray through a head can intersect the horizontal aim plane behind the body.
-local function cursorAim(root: BasePart, reach: number, onlyHeroes: boolean, lock: Model?): (Vector3?, Model?)
+local function cursorAim(root: BasePart, profile: Config.AttackProfile, onlyHeroes: boolean, lock: Model?): (Vector3?, Model?)
+	local reach = profile.MaxTargetDistance
 	local direction = Camera.GetAimDirection()
 	if not direction then return nil, nil end
 	if Input.PreferredInput == Enum.PreferredInput.Touch then
@@ -81,13 +89,23 @@ local function cursorAim(root: BasePart, reach: number, onlyHeroes: boolean, loc
 		-- server still check the actual strike, including walls and limbs.
 		if touchDrag then return direction, nil end
 		local origin = root.Position
-		local target, point = Targeting.NearestEnemy(origin, AttackRules.assistReach(reach), function(model, position)
+		local own = player.Character
+		local focus = if own and continuingHold() then meleeFocus(own) else nil
+		local hp = if own then own:FindFirstChildOfClass("Humanoid") else nil
+		local motion = if hp then hp.MoveDirection else Vector3.zero
+		local radiusLimit = if profile.MeleeStyle ~= "" then AttackRules.assistReach(reach) else reach
+		local target, point = Targeting.MeleeEnemy(origin, radiusLimit, focus, function(model, position)
 			if not eligible(model) then return false end
 			local offset = position-origin
 			local radius = (model:GetAttribute("CombatBodyRadius") or 0) :: number
 			local kind = model:GetAttribute("EntityKind")
-			if radius > 0 or kind == "Tower" or kind == "Base" then return offset.Magnitude <= reach+radius end
+			if profile.MeleeStyle == "" or radius > 0 or kind == "Tower" or kind == "Base" then return offset.Magnitude <= reach+radius end
 			local flat = offset * Vector3.new(1,0,1)
+			if flat.Magnitude < .01 then return false end
+			if offset.Magnitude > reach then
+				if not hp or hp.WalkSpeed <= 0 or hp.FloorMaterial == Enum.Material.Air then return false end
+				if motion.Magnitude > .01 and not AttackRules.canApproach(motion.Unit:Dot(flat.Unit)) then return false end
+			end
 			return AttackRules.inAssistCone(0,flat.Magnitude,offset.Y,reach)
 		end)
 		if point then
@@ -119,9 +137,20 @@ function Controller.Intent(continuing: boolean): Protocol.Aim?
 	local standard = profile.MaxTargetDistance <= 6 and profile.ContactWindow > 0
 	local lock = if standard and Input.PreferredInput ~= Enum.PreferredInput.Touch and pinned and pinned.Parent and enemyHero(pinned) then pinned else nil
 	local onlyHeroes = standard and (lock ~= nil or heroesOnly())
-	local heading, hover = cursorAim(root, profile.MaxTargetDistance, onlyHeroes, lock)
+	local heading, hover = cursorAim(root, profile, onlyHeroes, lock)
 	if not heading then return nil end
 	if lock then return { heading = heading, mode = "Pin", target = lock } end
+	if Input.PreferredInput == Enum.PreferredInput.Touch and not touchDrag then
+		-- A snake's flank, a dragon segment or a sleeping ally can be within
+		-- striking distance even when there is no enemy navigation root nearby.
+		if not hover then
+			local hits = Query.GetTargets(model, root, profile, eligible, guarded, CFrame.lookAlong(root.Position, heading))
+			if not hits[1] then return nil end
+			hover = hits[1].Parent :: Model
+		end
+		-- The giant paw still sweeps all bodies along its animated trajectory.
+		return { heading = heading, mode = if profile.MaxTargets == 1 then "Auto" else "Press", target = hover }
+	end
 	continuing = standard and continuing and continuingHold()
 	local mode = if onlyHeroes then (if continuing then "HoldHeroes" else "Heroes") else (if continuing then "Hold" else "Press")
 	return { heading = heading, mode = mode, target = hover }
@@ -134,7 +163,7 @@ function Controller.TogglePin()
 	if not model or not root or not root:IsA("BasePart") or not Camera.CanAim() or Abilities.ThrowEquipped(model) then return end
 	local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 	if not profile or profile.MaxTargetDistance > 6 or profile.ContactWindow <= 0 then return end
-	local heading, hover = cursorAim(root, profile.MaxTargetDistance, true)
+	local heading, hover = cursorAim(root, profile, true)
 	if not heading then return end
 	local hp = Query.Acquire(model, root, profile, enemyHero, guarded, nil, CFrame.lookAlong(root.Position, heading), hover)
 	if hp then pinned = hp.Parent :: Model end
@@ -249,16 +278,14 @@ function Controller.Start()
 			nearby = Targeting.EnemyNearby(root.Position, profile.MaxTargetDistance + 10)
 			selected, selectedOffset, direct, guideDirection = nil, nil, false, nil
 			if nearby then
-				local focus = model:FindFirstChild("MeleeFocus")
-				local value = if focus and focus:IsA("ObjectValue") then focus.Value else nil
-				local locked = if value and value:IsA("Model") then value else nil
+				local locked = meleeFocus(model)
 				local standard = profile.MaxTargetDistance <= 6
 				if not standard then pinned = nil end
 				local attacking = model:GetAttribute("CombatState") == "Attacking"
 				local onlyHeroes = standard and (pinned ~= nil or heroesOnly())
 				local hover: Model? = nil
 				if not attacking then
-					guideDirection, hover = cursorAim(root, profile.MaxTargetDistance, onlyHeroes, pinned)
+					guideDirection, hover = cursorAim(root, profile, onlyHeroes, pinned)
 				end
 				if attacking then
 					local committed = model:GetAttribute("CombatSwingDirection")
@@ -293,7 +320,8 @@ function Controller.Start()
 			and (selected:GetAttribute("EntityKind") == "Hero" or selected:GetAttribute("EntityKind") == "Minion"
 				or selected:GetAttribute("EntityKind") == "Summon") and not selected:GetAttribute("CombatBodyRadius") then
 			outline.Adornee, outline.OutlineColor, outline.Enabled = NpcViews.get(selected), color, true
-			marker.Adornee, marker.Enabled = victimRoot, true
+			-- On touch the outline and floor ring mark the target without covering its face.
+			marker.Adornee, marker.Enabled = victimRoot, Input.PreferredInput ~= Enum.PreferredInput.Touch
 			diamond.BackgroundColor3 = color
 			border.Thickness = if selected == pinned then 3 else 1
 			border.Color = if selected == pinned then Color3.new(1,1,1) else Color3.fromRGB(41,24,24)
@@ -303,7 +331,7 @@ function Controller.Start()
 		else
 			clearMarker()
 		end
-		brackets.Enabled = victimRoot ~= nil and not marker.Enabled
+		brackets.Enabled = victimRoot ~= nil and not outline.Enabled
 		if not (nearby or holding) then canvas.hide(); return end
 		local reach = profile.MaxTargetDistance
 		local dir = guideDirection or Camera.GetAimDirection() or root.CFrame.LookVector

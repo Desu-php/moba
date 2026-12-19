@@ -72,11 +72,38 @@ function Rules.inAssistCone(side: number, forward: number, height: number, reach
 	return math.abs(side) <= forward * stepSlope + epsilon and side*side + forward*forward <= limit*limit + epsilon
 end
 
+local function stepGap(distance: number, height: number, reach: number): number
+	return distance - math.sqrt(math.max(0, reach*reach - height*height)) + .35
+end
+
 function Rules.approachStep(distance: number, height: number, reach: number, direct: boolean): number
 	if direct then return 0 end
 	if reach > 6 then return math.clamp(distance - 3.7, 0, 1.75) end
-	local horizontal = math.sqrt(math.max(0, reach*reach - height*height))
-	return math.clamp(distance - horizontal + .35, 0, Rules.MaxStep)
+	return math.clamp(stepGap(distance, height, reach), 0, Rules.MaxStep)
+end
+
+-- A touch hold keeps the same visible hero ahead of a passing creep.
+-- All accepted candidates have already passed the range test.
+function Rules.touchScore(distance: number, range: number, hero: boolean, focused: boolean): number
+	return distance - (if hero then range + 1 else 0) - (if hero and focused then range + 1 else 0)
+end
+
+-- The step is a finite allowance for this one swing, independent of normal
+-- running. Recheck the gap as both players move. Strafing or retreat cancels it.
+local toward = math.cos(math.rad(Rules.AssistAngle))
+function Rules.canApproach(alignment: number?): boolean
+	return alignment == nil or alignment >= toward
+end
+
+function Rules.stepAllowance(budget: number, alignment: number?, forward: number, height: number, reach: number): number
+	if not Rules.canApproach(alignment) or forward <= 0 or math.abs(height) > 2.5 then return 0 end
+	-- During a chase the displayed victim trails the server by several studs.
+	-- Honour the validated step except at body contact. A stationary fighter
+	-- can still stop at weapon reach, and a long weapon keeps its original lead.
+	if alignment ~= nil or reach > 6 then
+		return math.clamp(forward - (if reach > 6 then 3.7 else 2.5), 0, budget)
+	end
+	return math.clamp(stepGap(forward, height, reach), 0, budget)
 end
 
 function Rules.aimScore(side: number, forward: number, hero: boolean, preferred: boolean, reach: number): number
