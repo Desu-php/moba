@@ -21,14 +21,15 @@ function FX.play(m:any)
 		if effect then effect:Destroy() end
 		return
 	end
+	if not m.character or not m.character.Parent then return end
+	local id=m.id
+	-- Retain the server deadlines even if the camera is scouting elsewhere.
+	if id=="Tree" or id=="Flower" or id=="BurningTree" then Bloom.play(m);return end
 	local camera=workspace.CurrentCamera
-	if not camera or not m.character or not m.character.Parent then return end
+	if not camera then return end
 	local a:Vector3=m.origin
 	local b:Vector3=m.position
 	if math.min((camera.Focus.Position-a).Magnitude,(camera.Focus.Position-b).Magnitude)>420 then return end
-	local id=m.id
-	if id=="Tree" or id=="Flower" then Bloom.play(m);return end
-	if id=="BurningTree" then Bloom.ignite(m.character,b,m.duration) end
 	if id=="Roots" then
 		Wood.play({id="ObitoWoodSpikes",character=m.character,origin=a,position=b,at=m.at,duration=m.duration});return
 	end
@@ -45,11 +46,7 @@ function FX.play(m:any)
 	end
 	local blue=Color3.fromRGB(88,154,255)
 	local update:(number,number)->()
-	if id=="BurningTree" then
-		local p=piece(folder,Vector3.one,b,Color3.new(),Enum.Material.SmoothPlastic);p.Transparency=1
-		local fire=Instance.new("Fire");fire.Size=12;fire.Heat=9;fire.Parent=p
-		return
-	elseif id=="Ash" then
+	if id=="Ash" then
 		local p=piece(folder,Vector3.one,a,Color3.new(),Enum.Material.SmoothPlastic);p.Transparency=1
 		local smoke=Instance.new("Smoke");smoke.Opacity=.8;smoke.RiseVelocity=1;smoke.Color=Color3.fromRGB(67,61,59);smoke.Parent=p
 		update=function(age:number)

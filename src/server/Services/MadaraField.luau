@@ -104,7 +104,7 @@ local function forest(c:any)
 			local burned:{[Model]:boolean}={}
 			for _,tree in trees do
 				if tree.burnUntil>clock() then
-					for _,enemy in Field.near(c.model,tree.point,12.5) do
+					for _,enemy in Field.near(c.model,tree.point,Definitions.BurnRadius) do
 						if not burned[enemy] then burned[enemy]=true;Field.hit(c.model,enemy,30,0) end
 					end
 				elseif tree.flower and clock()>=tree.bloomAt then

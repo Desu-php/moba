@@ -19,11 +19,11 @@ local function wood(runner:boolean,twig:boolean?):Shape
 	local segments,sides=18,10
 	for j=0,segments do
 		local t=j/segments
-		local p=if runner then Vector3.new(3.1*math.sin(t*tau),4.6*math.sin(t*math.pi)^1.4,20*t)
+		local p=if runner then Vector3.new(4.2*math.sin(t*tau)+1.1*math.sin(t*tau*2),5*math.sin(t*math.pi)^1.4*(.7+.3*math.cos(t*tau*2)),20*t)
 			elseif twig then Vector3.new(6*t*t-1.9*math.sin(t*tau),15*t-3*t^4,5*t^2)
 			else Vector3.new(4*math.sin(t*tau-.35)+1.37,17*t,4*math.sin(t*math.pi)*math.sin(t*math.pi*.75))
 		s.path[j+1]=p
-		s.widths[j+1]=if runner then 1.55+.8*math.sin(t*math.pi) elseif twig then .07+1.7*(1-t)^.8 else 2.65*(1-.71*t)
+		s.widths[j+1]=if runner then 2.45-1.38*t+.28*math.sin(t*tau*3) elseif twig then .07+1.7*(1-t)^.8 else 2.65*(1-.71*t)
 	end
 	for j,p in s.path do
 		local forward=(s.path[math.min(#s.path,j+1)]-s.path[math.max(1,j-1)]).Unit

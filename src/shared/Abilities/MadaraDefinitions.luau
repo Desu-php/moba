@@ -4,6 +4,7 @@ local Balance = require("../Config/BalanceConfig")
 local Nagato = require("./NagatoDefinitions")
 local D = {}
 D.BloomDelay = 3
+D.BurnRadius = 12.5 -- studs
 D.GroupKeys = {"One","Two","Three","Four","Five"}
 D.ActionKeys = {"Q","E","R","F","C","T","G"}
 D.Groups = {
