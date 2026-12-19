@@ -1,5 +1,6 @@
 --!strict
 local Pose=require(game.ReplicatedStorage.Shared.Combat.MadaraPose)
+local CameraRules=require(game.ReplicatedStorage.Shared.Combat.CombatCameraRules)
 local Players=game:GetService("Players")
 local Tags=game:GetService("CollectionService")
 local Summons=require(script.Parent.MadaraSummonMotion)
@@ -70,15 +71,18 @@ function Motion.Start()
 	require(script.Parent.MadaraPropVisuals).Start()
 	game:GetService("RunService").PreSimulation:Connect(function(dt)
 		local now=workspace:GetServerTimeNow()
+		local view=CameraRules.view(workspace.CurrentCamera)
 		for _,player in Players:GetPlayers() do
 			local model=player.Character
 			if model and model:GetAttribute("HeroId")=="Madara" then
+				if player~=Players.LocalPlayer and not CameraRules.intersects(view,model:GetPivot().Position,40) then continue end
 				animate(model,now)
 				if ((model:GetAttribute("MadaraForm") or 0) :: number)>=2 then Avatar.update(model,now,dt) end
 			end
 		end
 		for _,model in Tags:GetTagged("MadaraWoodClone") do
 			if model:IsA("Model") and Views.get(model)~=model then
+				if not CameraRules.intersects(view,model:GetPivot().Position,24) then continue end
 				animate(model,now)
 				if model:GetAttribute("MadaraForm")==2 then Avatar.update(model,now,dt) end
 			end

@@ -1,7 +1,7 @@
 --!strict
 -- Pure choreography, radians. Server hit timestamps are the only attack trigger.
 export type Pose = { [string]: { number } }
-local Poses = { BowTurn = 1.36, HandReach = 1.57, AttackDuration = .38, DeathDuration = .65, NearDistance = 85, FarDistance = 220 }
+local Poses = { BowTurn = 1.36, HandReach = 1.57, AttackDuration = .38, DeathDuration = .65, NearDistance = 85 }
 function Poses.State(dead: boolean, stunned: boolean, disabled: boolean, speed: number, now: number, attackAt: number?): (string, number)
 	if dead then return "Dead", 0 end
 	if stunned then return "Stun", 0 end
@@ -10,7 +10,7 @@ function Poses.State(dead: boolean, stunned: boolean, disabled: boolean, speed: 
 	return if speed > 1.2 then "Run" else "Idle", 0
 end
 function Poses.Interval(distance: number, visible: boolean): number
-	if not visible or distance > Poses.FarDistance then return .25 end
+	if not visible then return .25 end
 	return if distance > Poses.NearDistance then .1 else 1 / 30
 end
 -- The custom six-joint rig uses Y for yaw and local -Y along each arm.

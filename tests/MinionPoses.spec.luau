@@ -16,7 +16,7 @@ check(Poses.State(false, false, true, 8, 10, 10) == "Idle", "match stop suppress
 check(Poses.State(true, true, true, 8, 10, 10) == "Dead", "death wins all priorities")
 check(Poses.Interval(50, true) == 1 / 30, "near animation limited to 30 Hz")
 check(Poses.Interval(100, true) == .1, "distant animation limited to 10 Hz")
-check(Poses.Interval(221, true) == .25 and Poses.Interval(10, false) == .25, "culled rigs only check four times per second")
+check(Poses.Interval(275, true) == .1 and Poses.Interval(10, false) == .25, "scouted rigs animate, off-screen rigs sleep")
 for _, zetsu in { false, true } do
 	for _, ranged in { false, true } do
 		for _, key in { "Idle", "Run", "Attack", "Dead", "Stun" } do

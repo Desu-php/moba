@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Collection = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CameraRules = require(ReplicatedStorage.Shared.Combat.CombatCameraRules)
 local profiles = require(ReplicatedStorage.Shared.Config.JungleConfig).Profiles
 local Controller = {}
 local started = false
@@ -182,6 +183,7 @@ function Controller.Start()
 		-- CameraController anchors Focus to the hero even when aiming ahead.
 		local camera = workspace.CurrentCamera
 		local origin = if camera then camera.Focus.Position else nil
+		local view = CameraRules.view(camera)
 		local match = ReplicatedStorage:FindFirstChild("SurvivalState")
 		local team = viewer:GetAttribute("TeamId")
 		local round = if match then match:GetAttribute("RoundId") else nil
@@ -191,12 +193,16 @@ function Controller.Start()
 			local other = model:GetAttribute("TeamId")
 			local friendly = other == team
 			local owned = player == viewer
-			if hidden(model) or not other or (friendly and not player) or model:GetAttribute("RoundId") ~= round then return end
+			if not other or (friendly and not player) or model:GetAttribute("RoundId") ~= round then return end
 			local root = model:FindFirstChild("HumanoidRootPart")
-			local hp = model:FindFirstChildOfClass("Humanoid")
-			if not root or not root:IsA("BasePart") or not hp or hp.Health <= 0 or suppressed[hp] then return end
+			if not root or not root:IsA("BasePart") then return end
 			local range = if kind == "Hero" then 125 elseif kind == "Summon" then 90 else 55
 			if (origin - root.Position).Magnitude > range then return end
+			-- Keep the same gameplay ranges and allow for raised labels,
+			-- large forms and a small margin at the screen edge.
+			if not owned and not CameraRules.intersects(view, root.Position, if player then 30 else 16) then return end
+			local hp = model:FindFirstChildOfClass("Humanoid")
+			if not hp or hp.Health <= 0 or suppressed[hp] or hidden(model) then return end
 			seen[model] = true
 			local profile = profiles[model:GetAttribute("ForestKind")]
 			local leader = profile ~= nil and model:GetAttribute("PackSlot") == 1

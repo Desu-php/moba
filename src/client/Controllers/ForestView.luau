@@ -1,5 +1,6 @@
 --!strict
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
+local CameraRules=require(game:GetService("ReplicatedStorage").Shared.Combat.CombatCameraRules)
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 local Players=game:GetService("Players")
 local viewer=Players.LocalPlayer
@@ -127,7 +128,7 @@ local function start()
 	local animals=workspace:WaitForChild("JungleCamps")
 	local map=workspace:WaitForChild("Map")
 	local scenery=map:WaitForChild("ShinobiScenery")
-	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number}}={}
+	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number,drawn:Vector3}}={}
 	local faded:{[BasePart]:boolean}={}
 	local labels:{[BasePart]:TextLabel}={}
 	local trees:{[Model]:BasePart}={}
@@ -152,14 +153,14 @@ local function start()
 	local hud=viewer:WaitForChild("PlayerGui"):WaitForChild("AbilityHUD")
 	local updateStatus=forestStatus(hud:WaitForChild("Abilities") :: Frame)
 	local nextScan=0
-	local function scan(now:number,origin:Vector3,eye:Vector3)
+	local function scan(now:number,origin:Vector3,eye:Vector3,view:CameraRules.View)
 		for model in rigs do if not model.Parent then rigs[model]=nil end end
 		for _,model in animals:GetChildren() do
 			if not model:IsA("Model") or rigs[model] then continue end
 			local root=model:FindFirstChild("HumanoidRootPart")
 			local kind=model:GetAttribute("ForestKind")
-			if root and root:IsA("BasePart") and typeof(kind)=="string" and (root.Position-origin).Magnitude<215 then
-				rigs[model]={tick=skin(model,root,kind),root=root,last=now}
+			if root and root:IsA("BasePart") and typeof(kind)=="string" and CameraRules.intersects(view,root.Position,40) then
+				rigs[model]={tick=skin(model,root,kind),root=root,last=0,drawn=root.Position}
 			end
 		end
 		for part,text in labels do
@@ -207,7 +208,7 @@ local function start()
 		for model,trunk in trees do
 			-- Build the local details once, on first approach. Parent them to
 			-- the destructible tree so they are removed and restored with it.
-			if trunk.CanCollide and (trunk.Position-eye).Magnitude < 180 and not model:FindFirstChild("RootShade") then
+			if trunk.CanCollide and CameraRules.intersects(view,trunk.Position,24) and not model:FindFirstChild("RootShade") then
 				groundCover(model,trunk)
 			end
 			-- Check the crown against the actual sight line. Trees beside the
@@ -237,12 +238,18 @@ local function start()
 	game:GetService("RunService").RenderStepped:Connect(function()
 		local camera=workspace.CurrentCamera;if not camera then return end
 		local now=workspace:GetServerTimeNow();local origin=camera.Focus.Position
-		if now>=nextScan then nextScan=now+.12;scan(now,origin,camera.CFrame.Position) end
+		local view=CameraRules.view(camera)
+		if not view then return end
+		if now>=nextScan then nextScan=now+.12;scan(now,origin,camera.CFrame.Position,view) end
 		for m,r in rigs do
 			if not r.root.Parent or not m.Parent then rigs[m]=nil;continue end
-			local dist=(r.root.Position-origin).Magnitude
-			if dist>210 or (dist>90 and now-r.last<.075) then continue end
-			r.tick(now,math.min(.1,now-r.last));r.last=now
+			-- The local animal consists of anchored parts. If its old position
+			-- re-enters first, move it away before it can appear as a ghost.
+			local position=r.root.Position
+			local visible=CameraRules.intersects(view,position,18)
+			if not visible and not CameraRules.intersects(view,r.drawn,18) then continue end
+			if visible and (position-origin).Magnitude>90 and now-r.last<.075 then continue end
+			r.tick(now,math.min(.1,now-r.last));r.last=now;r.drawn=position
 		end
 	end)
 end

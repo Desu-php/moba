@@ -6,6 +6,7 @@ local RunService=game:GetService("RunService")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Visibility=require(Shared.Combat.EnemyVisibility)
 local Config=require(Shared.Config.AbilityConfig)
+local CameraRules=require(Shared.Combat.CombatCameraRules)
 local Definition=require(Shared.Abilities.NarutoDefinitions).Rasengan
 local Rounds=require(script.Parent.RoundController)
 local Ranged=require(script.Parent.NarutoRangedVFXController)
@@ -58,7 +59,12 @@ end
 local function create(position:Vector3,kind:string,model:Model?,variant:string?): Effect?
 	local camera=workspace.CurrentCamera
 	local distance=if camera then (camera.Focus.Position-position).Magnitude else 0
-	if #effects>=Config.Visual.MaxEffects or distance>Config.Visual.ViewDistance then return nil end
+	if #effects>=Config.Visual.MaxEffects then return nil end
+	-- Smoke and trails are short cosmetic bursts. Persistent damage zones
+	-- and moving attacks must survive even when the camera pans away.
+	if kind=="Smoke" or kind=="Trail" or kind=="Orb" then
+		if not CameraRules.intersects(CameraRules.view(camera),position,if kind=="Orb" then 20 else 12) then return nil end
+	elseif distance>Config.Visual.ViewDistance and not CameraRules.intersects(CameraRules.view(camera),position,64) then return nil end
 	local now=workspace:GetServerTimeNow()
 	local effect:Effect={parts={},at=now,untilAt=now+(if kind=="Area" then 3.5 elseif kind=="Orb" then 20 elseif kind=="Finish" then .7 else .5),origin=position,model=model,kind=kind}
 	if kind=="Orb" and model and folder then
@@ -288,16 +294,19 @@ function VFX.Start()
 		for model in helpers do if not model:IsDescendantOf(workspace) then removeHelper(model,false) end end
 		local camera=workspace.CurrentCamera
 		local origin=if camera then camera.Focus.Position else nil
+		local view=CameraRules.view(camera)
 		for index=#effects,1,-1 do
 			local effect=effects[index]; local model=effect.model
 			local humanoid=if model then model:FindFirstChildOfClass("Humanoid") else nil
 			if not active or now>=effect.untilAt or (effect.caster and not effect.caster.Parent) or (model and (not model.Parent or not humanoid or humanoid.Health<=0 or not visible(model,now))) then remove(index); continue end
-			if origin and not model and #effect.parts>4 and (origin-effect.origin).Magnitude>Config.Visual.ViewDistance+60 then
+			if origin and not model and #effect.parts>4 and (origin-effect.origin).Magnitude>Config.Visual.ViewDistance+60
+				and not CameraRules.intersects(view,effect.origin,64) then
 				remove(index); continue
 			end
 			local elapsed=now-effect.at
 			if model then
 				local hand=Views.get(model):FindFirstChild("RightHand"); if not hand or not hand:IsA("BasePart") then remove(index); continue end
+				if not CameraRules.intersects(view,hand.Position,32) then remove(index); continue end
                 if effect.orb then RasenganArt.Update(effect.orb,model,hand,now,dt) end
             elseif effect.kind=="Smoke" then
                 continue -- The particle emitter animates the whole burst.
@@ -342,8 +351,7 @@ function VFX.Start()
                         local b=rotation:PointToWorldSpace(Vector3.new(math.cos(angle+.2)*radius,math.sin(angle+.2)*radius,0))
                         p.Size=Vector3.new(.07,.25,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b);p.Transparency=progress
                     elseif effect.kind=="Channel" or effect.kind=="OilImpact" then
-						local radius=(effect.radius or 1)*(if effect.kind=="Area" then 1+math.min(elapsed/1.6,1)*2/3 elseif effect.kind=="Channel" then 1 else progress)
-                        if effect.kind=="Area" and effect.caster then effect.origin=effect.caster:GetPivot().Position end
+						local radius=(effect.radius or 1)*(if effect.kind=="Channel" then 1 else progress)
 						if effect.kind=="OilImpact" then p.Position=effect.origin+Vector3.new(math.cos(angle)*radius,0,math.sin(angle)*radius); p.Transparency=progress
 						else p.Size=Vector3.new(.1,radius*2,radius*2); p.CFrame=CFrame.new(effect.origin+Vector3.new(0,.12+i*.02,0))*CFrame.Angles(0,0,math.pi/2); p.Transparency=.7+progress*.3 end
 					elseif finish and i==1 then

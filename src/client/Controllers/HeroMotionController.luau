@@ -3,6 +3,7 @@ local Views = require(script.Parent.NpcViews)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local CameraRules = require(Shared.Combat.CombatCameraRules)
 local AttackRules = require(Shared.Combat.BasicAttackRules)
 local NagatoMotion=require(script.Parent.NagatoMotion)
 local KakashiCasts=require(Shared.Combat.KakashiCastPoses)
@@ -175,6 +176,8 @@ end
 function Motion.Start()
 	if started then return end; started = true
 	Players.LocalPlayer.CharacterRemoving:Connect(function(model) prediction = nil; remove(model) end)
+	-- A pooled clone can reappear between the periodic discovery passes.
+	Views.mounted.Event:Connect(bind)
 	-- Animator evaluates after PreAnimation. Apply fallback joint transforms in PreSimulation.
 	RunService.PreSimulation:Connect(function(dt)
 		local now = workspace:GetServerTimeNow()
@@ -189,8 +192,8 @@ function Motion.Start()
 		-- A crowd shares the same sampled idle/run transforms for this frame.
 		-- Each rig still blends from its own last pose and reacts independently.
 		local locomotion: {[string]: {[string]: CFrame}} = {}
-		local camera = workspace.CurrentCamera
-		local origin = if camera then camera.Focus.Position else nil
+		local view = CameraRules.view(workspace.CurrentCamera)
+		debug.profilebegin("Combat.HeroPose")
 		for model, rig in rigs do
 			if rig.visual~=Views.get(model) or not model:IsDescendantOf(workspace) or rig.humanoid.Health <= 0 then remove(model); continue end
 			if rig.owned and model:GetAttribute("HeroId") then
@@ -200,7 +203,11 @@ function Motion.Start()
 					animate.Enabled = false
 				end
 			end
-			if origin and (origin - rig.root.Position).Magnitude > Config.Visual.ViewDistance and not rig.owned then continue end
+			if not rig.owned and not CameraRules.intersects(view, rig.root.Position, 8) then
+				-- Large forms and linked throws can reach into the frame.
+				local large = model:GetAttribute("KuramaActive") or ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3
+				if not (large and CameraRules.intersects(view, rig.root.Position, 40)) and not GuyMotion.victim(model, now) then continue end
+			end
 			if model:GetAttribute("NativeNarutoClone")==true and model:GetAttribute("CombatState")~="Stunned"
 				and not model:GetAttribute("RasenganVisible")
 				and now >= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+.28
@@ -320,6 +327,7 @@ function Motion.Start()
 				motor.Transform = current*Reaction.Offset(model,entry.key,now)
 			end
 		end
+		debug.profileend()
 	end)
 end
 return Motion

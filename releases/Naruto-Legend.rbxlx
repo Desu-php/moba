@@ -6507,6 +6507,7 @@ local RunService=game:GetService("RunService")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Visibility=require(Shared.Combat.EnemyVisibility)
 local Config=require(Shared.Config.AbilityConfig)
+local CameraRules=require(Shared.Combat.CombatCameraRules)
 local Definition=require(Shared.Abilities.NarutoDefinitions).Rasengan
 local Rounds=require(script.Parent.RoundController)
 local Ranged=require(script.Parent.NarutoRangedVFXController)
@@ -6559,7 +6560,12 @@ end
 local function create(position:Vector3,kind:string,model:Model?,variant:string?): Effect?
 	local camera=workspace.CurrentCamera
 	local distance=if camera then (camera.Focus.Position-position).Magnitude else 0
-	if #effects>=Config.Visual.MaxEffects or distance>Config.Visual.ViewDistance then return nil end
+	if #effects>=Config.Visual.MaxEffects then return nil end
+	-- Smoke and trails are short cosmetic bursts. Persistent damage zones
+	-- and moving attacks must survive even when the camera pans away.
+	if kind=="Smoke" or kind=="Trail" or kind=="Orb" then
+		if not CameraRules.intersects(CameraRules.view(camera),position,if kind=="Orb" then 20 else 12) then return nil end
+	elseif distance>Config.Visual.ViewDistance and not CameraRules.intersects(CameraRules.view(camera),position,64) then return nil end
 	local now=workspace:GetServerTimeNow()
 	local effect:Effect={parts={},at=now,untilAt=now+(if kind=="Area" then 3.5 elseif kind=="Orb" then 20 elseif kind=="Finish" then .7 else .5),origin=position,model=model,kind=kind}
 	if kind=="Orb" and model and folder then
@@ -6789,16 +6795,19 @@ function VFX.Start()
 		for model in helpers do if not model:IsDescendantOf(workspace) then removeHelper(model,false) end end
 		local camera=workspace.CurrentCamera
 		local origin=if camera then camera.Focus.Position else nil
+		local view=CameraRules.view(camera)
 		for index=#effects,1,-1 do
 			local effect=effects[index]; local model=effect.model
 			local humanoid=if model then model:FindFirstChildOfClass("Humanoid") else nil
 			if not active or now>=effect.untilAt or (effect.caster and not effect.caster.Parent) or (model and (not model.Parent or not humanoid or humanoid.Health<=0 or not visible(model,now))) then remove(index); continue end
-			if origin and not model and #effect.parts>4 and (origin-effect.origin).Magnitude>Config.Visual.ViewDistance+60 then
+			if origin and not model and #effect.parts>4 and (origin-effect.origin).Magnitude>Config.Visual.ViewDistance+60
+				and not CameraRules.intersects(view,effect.origin,64) then
 				remove(index); continue
 			end
 			local elapsed=now-effect.at
 			if model then
 				local hand=Views.get(model):FindFirstChild("RightHand"); if not hand or not hand:IsA("BasePart") then remove(index); continue end
+				if not CameraRules.intersects(view,hand.Position,32) then remove(index); continue end
                 if effect.orb then RasenganArt.Update(effect.orb,model,hand,now,dt) end
             elseif effect.kind=="Smoke" then
                 continue -- The particle emitter animates the whole burst.
@@ -6843,8 +6852,7 @@ function VFX.Start()
                         local b=rotation:PointToWorldSpace(Vector3.new(math.cos(angle+.2)*radius,math.sin(angle+.2)*radius,0))
                         p.Size=Vector3.new(.07,.25,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b);p.Transparency=progress
                     elseif effect.kind=="Channel" or effect.kind=="OilImpact" then
-						local radius=(effect.radius or 1)*(if effect.kind=="Area" then 1+math.min(elapsed/1.6,1)*2/3 elseif effect.kind=="Channel" then 1 else progress)
-                        if effect.kind=="Area" and effect.caster then effect.origin=effect.caster:GetPivot().Position end
+						local radius=(effect.radius or 1)*(if effect.kind=="Channel" then 1 else progress)
 						if effect.kind=="OilImpact" then p.Position=effect.origin+Vector3.new(math.cos(angle)*radius,0,math.sin(angle)*radius); p.Transparency=progress
 						else p.Size=Vector3.new(.1,radius*2,radius*2); p.CFrame=CFrame.new(effect.origin+Vector3.new(0,.12+i*.02,0))*CFrame.Angles(0,0,math.pi/2); p.Transparency=.7+progress*.3 end
 					elseif finish and i==1 then
@@ -7782,36 +7790,62 @@ return Controller
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Players=game:GetService("Players")
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local CameraRules=require(game:GetService("ReplicatedStorage").Shared.Combat.CombatCameraRules)
+local Views=require(script.Parent.NpcViews)
 local Kurama=require(script.Parent.KuramaVisual)
 local Aura={}
 type Layer={folder:Folder,parts:{Part},at:number}
 type State={folder:Folder,layers:{[string]:Layer}}
 local states:{[Model]:State}={}
+-- Reuse the detached neon pieces without keeping references to the owner.
+local spare:{Layer}={}
+local function recycle(layer:Layer)
+ if #spare>=36 then layer.folder:Destroy();return end
+ layer.folder.Parent=nil
+ table.insert(spare,layer)
+end
+local function acquire():Layer
+ local cached=table.remove(spare)
+ if cached then return cached end
+ local f=Instance.new("Folder")
+ local parts:{Part}={}
+ for _=1,18 do
+  local p=Instance.new("Part")
+  p.Name="ChakraStream"
+  p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
+  p.Material=Enum.Material.Neon;p.Parent=f;table.insert(parts,p)
+ end
+ return {folder=f,parts=parts,at=0}
+end
 local function updateLayer(state:State,form:string,enabled:boolean,root:BasePart,now:number)
  local layer=state.layers[form]
  if not enabled then
-  if layer then layer.folder:Destroy();state.layers[form]=nil end
+  if layer then recycle(layer);state.layers[form]=nil end
   return
  end
  if not layer then
-  local f=Instance.new("Folder");f.Name=form.."Aura";f.Parent=state.folder
-  local parts:{Part}={}
-  for _=1,18 do
-   local p=Instance.new("Part");p.Name="ChakraStream";p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false;p.Material=Enum.Material.Neon;p.Parent=f;table.insert(parts,p)
+  local fresh=acquire()
+  fresh.folder.Name=form.."Aura"
+  fresh.at=now
+  for _,p in fresh.parts do
+   p.Color=if form=="Kurama" then Color3.fromRGB(255,151,25) else Color3.fromRGB(231,174,80)
+   if form~="Kurama" then p.Size=Vector3.new(.035,.18,.035) end
   end
-  local created:Layer={folder=f,parts=parts,at=now};layer=created;state.layers[form]=created
+  layer=fresh
+  state.layers[form]=fresh
  end
  local t=now-layer.at
+ local center=root.Position
  for i,p in layer.parts do
   local phase=(t*(if form=="Kurama" then 1.2 else .55)+i/18)%1
   local angle=i*2.399+t*.7
   local radius=(if form=="Kurama" then 1.5 else 2.2)+math.sin(phase*math.pi)*.5
-  local pos=root.Position+Vector3.new(math.cos(angle)*radius,-2.7+phase*6,math.sin(angle)*radius)
-  p.Color=if form=="Kurama" then Color3.fromRGB(255,151,25) else Color3.fromRGB(231,174,80)
-  p.Size=Vector3.new(.035,if form=="Kurama" then .7+phase else .18,.035)
+  local pos=center+Vector3.new(math.cos(angle)*radius,-2.7+phase*6,math.sin(angle)*radius)
+  if form=="Kurama" then p.Size=Vector3.new(.035,.7+phase,.035) end
   p.CFrame=CFrame.new(pos)*CFrame.Angles(0,angle,math.sin(angle)*.3)
   p.Transparency=.25+math.abs(phase-.5)*1.4
  end
+ if not layer.folder.Parent then layer.folder.Parent=state.folder end
 end
 function Aura.Update(parent:Folder,now:number)
  local viewer=Players.LocalPlayer
@@ -7821,15 +7855,19 @@ function Aura.Update(parent:Folder,now:number)
  for _,player in Players:GetPlayers() do if player.Character then table.insert(models,player.Character) end end
  local summons=workspace:FindFirstChild("HeroSummons")
  if summons then for _,model in summons:GetChildren() do if model:IsA("Model") and model:GetAttribute("NativeNarutoClone")==true then table.insert(models,model) end end end
- local camera=workspace.CurrentCamera
- local origin=if camera then camera.Focus.Position else nil
+ local view=CameraRules.view(workspace.CurrentCamera)
  for _,model in models do
-  local root=model:FindFirstChild("HumanoidRootPart");local hp=model:FindFirstChildOfClass("Humanoid")
+  if model:GetAttribute("NativeNarutoClone") and Views.get(model)==model then continue end
+  local root=model:FindFirstChild("HumanoidRootPart")
+  if not root or not root:IsA("BasePart") then continue end
+  local radius=if model:GetAttribute("HeroVisualForm")=="Kurama" then 40 elseif states[model] then 14 else 8
+  if not CameraRules.intersects(view,root.Position,radius) then continue end
+  local hp=model:FindFirstChildOfClass("Humanoid")
   local chakra=model:GetAttribute("KcmActive")==true or model:GetAttribute("KuramaActive")==true
   local sagePhase=model:GetAttribute("SagePhase");local auraUntil=model:GetAttribute("SageAuraUntil")
   -- Sage's visible aura ends before its stat layer. Morphs do not replace that independent timer.
   local sage=sagePhase=="Preparing" or (sagePhase=="Active" and typeof(auraUntil)=="number" and now<auraUntil)
-  if not (chakra or sage) or not root or not root:IsA("BasePart") or not hp or hp.Health<=0 or (origin and (root.Position-origin).Magnitude>120) then continue end
+  if not (chakra or sage) or not hp or hp.Health<=0 then continue end
   local mask=Visibility.presentation(viewer.Character,team,model)
   if mask>=1 then continue end
   if model:GetAttribute("HeroVisualForm")=="Kurama" then Kurama.Avatar(model,root,now) end
@@ -7843,7 +7881,11 @@ function Aura.Update(parent:Folder,now:number)
   updateLayer(state,"Kurama",chakra,root,now)
   updateLayer(state,"Sage",sage,root,now)
  end
- for model,state in states do if not live[model] then state.folder:Destroy();states[model]=nil end end
+ for model,state in states do
+  if live[model] then continue end
+  for _,layer in state.layers do recycle(layer) end
+  state.folder:Destroy();states[model]=nil
+ end
 end
 return Aura
 ]]></ProtectedString>
@@ -8276,6 +8318,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Collection = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CameraRules = require(ReplicatedStorage.Shared.Combat.CombatCameraRules)
 local profiles = require(ReplicatedStorage.Shared.Config.JungleConfig).Profiles
 local Controller = {}
 local started = false
@@ -8452,6 +8495,7 @@ function Controller.Start()
 		-- CameraController anchors Focus to the hero even when aiming ahead.
 		local camera = workspace.CurrentCamera
 		local origin = if camera then camera.Focus.Position else nil
+		local view = CameraRules.view(camera)
 		local match = ReplicatedStorage:FindFirstChild("SurvivalState")
 		local team = viewer:GetAttribute("TeamId")
 		local round = if match then match:GetAttribute("RoundId") else nil
@@ -8461,12 +8505,16 @@ function Controller.Start()
 			local other = model:GetAttribute("TeamId")
 			local friendly = other == team
 			local owned = player == viewer
-			if hidden(model) or not other or (friendly and not player) or model:GetAttribute("RoundId") ~= round then return end
+			if not other or (friendly and not player) or model:GetAttribute("RoundId") ~= round then return end
 			local root = model:FindFirstChild("HumanoidRootPart")
-			local hp = model:FindFirstChildOfClass("Humanoid")
-			if not root or not root:IsA("BasePart") or not hp or hp.Health <= 0 or suppressed[hp] then return end
+			if not root or not root:IsA("BasePart") then return end
 			local range = if kind == "Hero" then 125 elseif kind == "Summon" then 90 else 55
 			if (origin - root.Position).Magnitude > range then return end
+			-- Keep the same gameplay ranges and allow for raised labels,
+			-- large forms and a small margin at the screen edge.
+			if not owned and not CameraRules.intersects(view, root.Position, if player then 30 else 16) then return end
+			local hp = model:FindFirstChildOfClass("Humanoid")
+			if not hp or hp.Health <= 0 or suppressed[hp] or hidden(model) then return end
 			seen[model] = true
 			local profile = profiles[model:GetAttribute("ForestKind")]
 			local leader = profile ~= nil and model:GetAttribute("PackSlot") == 1
@@ -12321,6 +12369,7 @@ local Views = require(script.Parent.NpcViews)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local CameraRules = require(Shared.Combat.CombatCameraRules)
 local AttackRules = require(Shared.Combat.BasicAttackRules)
 local NagatoMotion=require(script.Parent.NagatoMotion)
 local KakashiCasts=require(Shared.Combat.KakashiCastPoses)
@@ -12493,6 +12542,8 @@ end
 function Motion.Start()
 	if started then return end; started = true
 	Players.LocalPlayer.CharacterRemoving:Connect(function(model) prediction = nil; remove(model) end)
+	-- A pooled clone can reappear between the periodic discovery passes.
+	Views.mounted.Event:Connect(bind)
 	-- Animator evaluates after PreAnimation. Apply fallback joint transforms in PreSimulation.
 	RunService.PreSimulation:Connect(function(dt)
 		local now = workspace:GetServerTimeNow()
@@ -12507,8 +12558,8 @@ function Motion.Start()
 		-- A crowd shares the same sampled idle/run transforms for this frame.
 		-- Each rig still blends from its own last pose and reacts independently.
 		local locomotion: {[string]: {[string]: CFrame}} = {}
-		local camera = workspace.CurrentCamera
-		local origin = if camera then camera.Focus.Position else nil
+		local view = CameraRules.view(workspace.CurrentCamera)
+		debug.profilebegin("Combat.HeroPose")
 		for model, rig in rigs do
 			if rig.visual~=Views.get(model) or not model:IsDescendantOf(workspace) or rig.humanoid.Health <= 0 then remove(model); continue end
 			if rig.owned and model:GetAttribute("HeroId") then
@@ -12518,7 +12569,11 @@ function Motion.Start()
 					animate.Enabled = false
 				end
 			end
-			if origin and (origin - rig.root.Position).Magnitude > Config.Visual.ViewDistance and not rig.owned then continue end
+			if not rig.owned and not CameraRules.intersects(view, rig.root.Position, 8) then
+				-- Large forms and linked throws can reach into the frame.
+				local large = model:GetAttribute("KuramaActive") or ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3
+				if not (large and CameraRules.intersects(view, rig.root.Position, 40)) and not GuyMotion.victim(model, now) then continue end
+			end
 			if model:GetAttribute("NativeNarutoClone")==true and model:GetAttribute("CombatState")~="Stunned"
 				and not model:GetAttribute("RasenganVisible")
 				and now >= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+.28
@@ -12638,6 +12693,7 @@ function Motion.Start()
 				motor.Transform = current*Reaction.Offset(model,entry.key,now)
 			end
 		end
+		debug.profileend()
 	end)
 end
 return Motion
@@ -13770,6 +13826,7 @@ return skin
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
+local CameraRules=require(game:GetService("ReplicatedStorage").Shared.Combat.CombatCameraRules)
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 local Players=game:GetService("Players")
 local viewer=Players.LocalPlayer
@@ -13897,7 +13954,7 @@ local function start()
 	local animals=workspace:WaitForChild("JungleCamps")
 	local map=workspace:WaitForChild("Map")
 	local scenery=map:WaitForChild("ShinobiScenery")
-	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number}}={}
+	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number,drawn:Vector3}}={}
 	local faded:{[BasePart]:boolean}={}
 	local labels:{[BasePart]:TextLabel}={}
 	local trees:{[Model]:BasePart}={}
@@ -13922,14 +13979,14 @@ local function start()
 	local hud=viewer:WaitForChild("PlayerGui"):WaitForChild("AbilityHUD")
 	local updateStatus=forestStatus(hud:WaitForChild("Abilities") :: Frame)
 	local nextScan=0
-	local function scan(now:number,origin:Vector3,eye:Vector3)
+	local function scan(now:number,origin:Vector3,eye:Vector3,view:CameraRules.View)
 		for model in rigs do if not model.Parent then rigs[model]=nil end end
 		for _,model in animals:GetChildren() do
 			if not model:IsA("Model") or rigs[model] then continue end
 			local root=model:FindFirstChild("HumanoidRootPart")
 			local kind=model:GetAttribute("ForestKind")
-			if root and root:IsA("BasePart") and typeof(kind)=="string" and (root.Position-origin).Magnitude<215 then
-				rigs[model]={tick=skin(model,root,kind),root=root,last=now}
+			if root and root:IsA("BasePart") and typeof(kind)=="string" and CameraRules.intersects(view,root.Position,40) then
+				rigs[model]={tick=skin(model,root,kind),root=root,last=0,drawn=root.Position}
 			end
 		end
 		for part,text in labels do
@@ -13977,7 +14034,7 @@ local function start()
 		for model,trunk in trees do
 			-- Build the local details once, on first approach. Parent them to
 			-- the destructible tree so they are removed and restored with it.
-			if trunk.CanCollide and (trunk.Position-eye).Magnitude < 180 and not model:FindFirstChild("RootShade") then
+			if trunk.CanCollide and CameraRules.intersects(view,trunk.Position,24) and not model:FindFirstChild("RootShade") then
 				groundCover(model,trunk)
 			end
 			-- Check the crown against the actual sight line. Trees beside the
@@ -14007,12 +14064,18 @@ local function start()
 	game:GetService("RunService").RenderStepped:Connect(function()
 		local camera=workspace.CurrentCamera;if not camera then return end
 		local now=workspace:GetServerTimeNow();local origin=camera.Focus.Position
-		if now>=nextScan then nextScan=now+.12;scan(now,origin,camera.CFrame.Position) end
+		local view=CameraRules.view(camera)
+		if not view then return end
+		if now>=nextScan then nextScan=now+.12;scan(now,origin,camera.CFrame.Position,view) end
 		for m,r in rigs do
 			if not r.root.Parent or not m.Parent then rigs[m]=nil;continue end
-			local dist=(r.root.Position-origin).Magnitude
-			if dist>210 or (dist>90 and now-r.last<.075) then continue end
-			r.tick(now,math.min(.1,now-r.last));r.last=now
+			-- The local animal consists of anchored parts. If its old position
+			-- re-enters first, move it away before it can appear as a ghost.
+			local position=r.root.Position
+			local visible=CameraRules.intersects(view,position,18)
+			if not visible and not CameraRules.intersects(view,r.drawn,18) then continue end
+			if visible and (position-origin).Magnitude>90 and now-r.last<.075 then continue end
+			r.tick(now,math.min(.1,now-r.last));r.last=now;r.drawn=position
 		end
 	end)
 end
@@ -14296,12 +14359,13 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local RS=game:GetService("ReplicatedStorage")
 local Visibility=require(RS.Shared.Combat.EnemyVisibility)
+local CameraRules=require(RS.Shared.Combat.CombatCameraRules)
 local Rig=require(RS.Shared.Combat.RigJoints)
 local Costume=require(script.Parent.HeroAppearanceTransition)
 local Stream=require(script.Parent.NpcMotion)
-local Views={appeared=Instance.new("BindableEvent")}
+local Views={appeared=Instance.new("BindableEvent"),mounted=Instance.new("BindableEvent")}
 local shown: {[Model]:boolean}=setmetatable({},{__mode="k"}) :: any
-type View={rig: Model, root: BasePart, hp: Humanoid, key: string, last: CFrame, from: CFrame, at: number, speed:number, distance:number, wood:boolean}
+type View={rig: Model, root: BasePart, hp: Humanoid, key: string, last: CFrame, from: CFrame, at: number, speed:number, distance:number, wood:boolean, keepUntil:number}
 local live: {[Model]: View}={}
 local spare: {[string]: {Model}}={}
 local pending: {[Model]: boolean}={}
@@ -14390,12 +14454,7 @@ function Views.get(m: Model): Model
  local v=live[m]
  return if v then v.rig else m
 end
-local function viewerPosition(): Vector3?
- local cam=workspace.CurrentCamera
- return if cam then cam.Focus.Position else nil
-end
-local function visible(m: Model, root: BasePart, origin: Vector3?, limit: number): boolean
- if origin and (origin-root.Position).Magnitude>limit then return false end
+local function visible(m: Model): boolean
  local viewer=Players.LocalPlayer.Character
  return not Visibility.hidden(viewer,m) and not m:GetAttribute("ZabuzaHidden")
   and (not viewer or viewer:GetAttribute("ObitoRealm")==m:GetAttribute("ObitoRealm"))
@@ -14428,7 +14487,10 @@ end
 function Views.helper(source:Model,name:string,container:Instance):Model?
  if not source.Parent then return nil end
  local root=source:FindFirstChild("HumanoidRootPart")
- if not root or not root:IsA("BasePart") or not visible(source,root,viewerPosition(),290) then return nil end
+ if not root or not root:IsA("BasePart") or not visible(source) then return nil end
+ -- One-shot helpers can travel into the frame from an off-screen cast.
+ local camera=workspace.CurrentCamera
+ if camera and (root.Position-camera.Focus.Position).Magnitude>290 and not CameraRules.intersects(CameraRules.view(camera),root.Position,32) then return nil end
  local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
  local form=tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
  local skin=hero.."_"..form
@@ -14523,10 +14585,14 @@ workspace.ChildAdded:Connect(watch)
 local summons=workspace:FindFirstChild("HeroSummons")
 if summons then watch(summons) end
 local nextScan=0
+local lastEye:Vector3?=nil
 Run.PreSimulation:Connect(function(dt)
  local now=os.clock()
  debug.profilebegin("NPC.Views")
- if now>=nextScan then
+ local view=CameraRules.view(workspace.CurrentCamera)
+ local eye=if view then view.frame.Position else nil
+ if now>=nextScan or (eye and (not lastEye or (eye-lastEye).Magnitude>12)) then
+  lastEye=eye
   nextScan=now+.1
   local folder=workspace:FindFirstChild("HeroSummons")
   if folder then
@@ -14534,22 +14600,22 @@ Run.PreSimulation:Connect(function(dt)
   end
  end
  local budget=3
- local origin=viewerPosition()
  for m in pending do
   if not m.Parent then pending[m]=nil;continue end
   local root=m:FindFirstChild("HumanoidRootPart")
   local hp=m:FindFirstChildOfClass("Humanoid")
   if not root or not root:IsA("BasePart") or not hp then continue end
-  if hp.Health<=0 or not visible(m,root,origin,if live[m] then 290 else 260) then pending[m]=nil;continue end
+  -- Prewarm outside the edge. A larger exit margin and a short grace
+  -- period avoid rebuilding a group on brief Alt taps.
+  local radius=if m:GetAttribute("KuramaActive") then 44 else 24
+  if hp.Health<=0 or not CameraRules.intersects(view,root.Position,radius) or not visible(m) then pending[m]=nil;continue end
   local key=tostring(m:GetAttribute("NpcSkin"))
   local previous=live[m]
   if previous and previous.key==key then pending[m]=nil;continue end
-  local rig=take(key)
-  if not rig then
-   rig=template(key)
-   if not rig then continue end
-   prepare(rig)
-  end
+  local cached=take(key)
+  local rig=cached or template(key)
+  if not rig then continue end
+  if not cached then prepare(rig) end
   if previous then release(m,previous) end
   local frame=root.CFrame
   rig:PivotTo(frame)
@@ -14561,13 +14627,17 @@ Run.PreSimulation:Connect(function(dt)
     Views.appeared:Fire(frame.Position)
    end
   end
-  live[m]={rig=rig,root=root,hp=hp,key=key,last=frame,from=frame,at=now,wood=rig:GetAttribute("HeroId")=="Madara",speed=if previous then previous.speed else 0,distance=if previous then previous.distance else 0}
+  live[m]={rig=rig,root=root,hp=hp,key=key,last=frame,from=frame,at=now,wood=rig:GetAttribute("HeroId")=="Madara",speed=if previous then previous.speed else 0,distance=if previous then previous.distance else 0,keepUntil=now+.35}
+  Views.mounted:Fire(m)
   pending[m]=nil
   budget-=1
   if budget==0 then break end
  end
  for m,v in live do
-  if not m.Parent or not v.root.Parent or v.hp.Health<=0 or not visible(m,v.root,origin,290) then release(m,v);continue end
+  if not m.Parent or not v.root.Parent or not v.hp.Parent or v.hp.Health<=0 or not visible(m) then release(m,v);continue end
+  if CameraRules.intersects(view,v.root.Position,if m:GetAttribute("KuramaActive") then 60 else 40) then
+   v.keepUntil=now+.35
+  elseif now>=v.keepUntil then release(m,v);continue end
   if v.wood and m:GetAttribute("NpcSkin")~=v.key then pending[m]=true end
   local step,flags=Stream.sample(m)
   local moving=flags==1 or (v.root.Position-v.last.Position).Magnitude>.025 or (now-v.at<.09 and v.root.Anchored and (v.from.Position-v.last.Position).Magnitude>.02)
@@ -14614,10 +14684,11 @@ return Views
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Poses = require(Shared.Combat.MinionPoses)
+local CameraRules = require(Shared.Combat.CombatCameraRules)
 local Reaction = require(Shared.Combat.HitReaction)
 local Appearance = require(script.Parent.MinionAppearance)
 type Rig = {
-	dressed: boolean,
+	dressed: boolean, keepUntil: number,
 	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
 	root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
 local GuyMotion = require(script.Parent.GuyMotion)
@@ -14654,7 +14725,7 @@ local function scan()
 			if item:IsA("Motor6D") and names[item.Name] then table.insert(joints, item) end
 		end
 		if rig then reset(rig); Appearance.Release(model) end
-		rigs[model] = { dressed = false, step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
+		rigs[model] = { dressed = false, keepUntil = 0, step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
 			rest = Vector3.zero, root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
 	end
 end
@@ -14675,22 +14746,44 @@ function Motion.Stop()
 end
 function Motion.Start()
 	if connection then return end
+	local previous: CameraRules.View? = nil
 	-- One shared loop, no Animation instances, per-NPC event connections, or server pose replication.
 	connection = RunService.PreSimulation:Connect(function()
 		debug.profilebegin("NPC.MinionPose")
 		local now = workspace:GetServerTimeNow()
 		if now >= nextScan then nextScan = now + .5; scan() end
 		local camera = workspace.CurrentCamera
+		local view = CameraRules.view(camera)
+		-- Wake sleeping rigs promptly on Alt, zoom, viewport changes and teleports.
+		local last = previous
+		local moved = view and (not last or (view.frame.Position-last.frame.Position).Magnitude > 10
+			or view.x ~= last.x or view.y ~= last.y or view.frame.LookVector:Dot(last.frame.LookVector) < .995)
+		if moved then previous = view end
 		local origin = if camera then camera.Focus.Position else nil
-		-- Spread new waves across frames. Keep mounted details until the model despawns.
 		local budget = 2
 		for model, rig in rigs do
-			if now < rig.nextAt then continue end
+			if now < rig.nextAt and not (moved and rig.neutral) then continue end
 			if not model:IsDescendantOf(workspace) or not rig.root:IsDescendantOf(model) or not rig.humanoid:IsDescendantOf(model) then
 				reset(rig); Appearance.Release(model); rigs[model] = nil; continue
 			end
-			local distance = if origin then (origin - rig.root.Position).Magnitude else math.huge
-			if not rig.dressed and distance <= Poses.FarDistance then
+			local position = rig.root.Position
+			local visible = view ~= nil and CameraRules.intersects(view, position, 8)
+			if not visible then
+				if not rig.neutral then reset(rig) end
+				rig.nextAt = now + Poses.Interval(0, false)
+				if rig.dressed and now > rig.keepUntil and not CameraRules.intersects(view, position, 36) then
+					Appearance.Release(model)
+					rig.dressed, rig.pull, rig.charge = false, nil, nil
+				end
+				-- Spare frames can prepare the next wave just before it enters.
+				if not view or rig.dressed or not CameraRules.intersects(view, position, 18) then continue end
+				rig.nextAt = now + .05
+				if budget < 2 then continue end
+			else
+				rig.nextAt = now
+				rig.keepUntil = now + .75
+			end
+			if not rig.dressed then
 				if budget == 0 then continue end
 				budget -= 1
 				rig.dressed = Appearance.Apply(model)
@@ -14701,15 +14794,9 @@ function Motion.Start()
 					rig.charge = pull:FindFirstChild("DrawnChakra") :: Beam?
 				end
 			end
-			local visible = false
-			if camera and distance <= Poses.FarDistance then
-				local _, onScreen = camera:WorldToViewportPoint(rig.root.Position); visible = onScreen
-			end
-			rig.nextAt = now + Poses.Interval(distance, visible)
-			if not visible or distance > Poses.FarDistance then
-				if not rig.neutral then reset(rig) end
-				continue
-			end
+			if not visible then continue end
+			local distance = if origin then (origin-position).Magnitude else math.huge
+			rig.nextAt = now + Poses.Interval(distance, true)
 			local velocity = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
 			local at = model:GetAttribute("MinionAttackAt")
 			local dead = rig.humanoid.Health <= 0 or model:GetAttribute("AIState") == "Dead"
@@ -17351,7 +17438,7 @@ local VFX=require(script.Parent.VFXController)
 local Rounds=require(script.Parent.RoundController)
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
-local Visuals = require(Shared.Config.VFXConfig)
+local CameraRules = require(Shared.Combat.CombatCameraRules)
 local HUD={}
 
 local started=false
@@ -17490,10 +17577,9 @@ function HUD.Start()
 		end
 		shots.OnClientEvent:Connect(function(epoch: number, batch: {{any}})
 			if not Rounds.Accepts(epoch) then return end
-			local camera = workspace.CurrentCamera
-			local origin = if camera then camera.Focus.Position else nil
+			local view = CameraRules.view(workspace.CurrentCamera)
 			for _, shot in batch do
-				if origin and not Visuals.nearShot(origin, shot[1], shot[2], Visuals.MinionViewDistance) then continue end
+				if not CameraRules.crosses(view, shot[1], shot[2], 8) then continue end
 				drawShot(shot[1], shot[2], shot[3], shot[4], shot[5], epoch)
 			end
 		end)
@@ -17659,6 +17745,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage:WaitForChild("Shared").Config.TowerConfig)
+local CameraRules = require(ReplicatedStorage.Shared.Combat.CombatCameraRules)
 local Rounds = require(script.Parent.RoundController)
 type Effect = { object: BasePart, tween: Tween, endsAt: number }
 local Controller = {}
@@ -17677,8 +17764,7 @@ function Controller.Start()
 		local folder = Instance.new("Folder"); folder.Name = "LocalTowerVFX"; folder.Parent = workspace
 		event.OnClientEvent:Connect(function(kind: string, _model: Model, origin: Vector3, destination: Vector3, teamId: string, _lane: string, roundId: number)
 			if not Rounds.Accepts(roundId) then return end
-			local camera = workspace.CurrentCamera
-			if camera and (origin - camera.Focus.Position).Magnitude > Config.Visual.ViewDistance then return end
+			if not CameraRules.crosses(CameraRules.view(workspace.CurrentCamera), origin, destination, 12) then return end
 			while #effects >= Config.Visual.MaxEffects do remove(1) end
 			local team = state:FindFirstChild(teamId)
 			local color = if team then team:GetAttribute("Color") else Color3.new(1, 1, 1)
@@ -17697,10 +17783,12 @@ function Controller.Start()
 			local map = workspace:FindFirstChild("Map"); local towers = if map then map:FindFirstChild("Towers") else nil
 			if not towers then return end
 			local now = workspace:GetServerTimeNow()
+			local view = CameraRules.view(workspace.CurrentCamera)
 			for _, model in towers:GetChildren() do
 				if model:GetAttribute("ManagedTower") ~= true then continue end
 				local crystal = model:FindFirstChild("Crystal")
 				if not crystal or not crystal:IsA("BasePart") then continue end
+				if not CameraRules.intersects(view, crystal.Position, 20) then continue end
 				local light = crystal:FindFirstChildOfClass("PointLight")
 				local charging = model:GetAttribute("TowerState") == "Charging"
 				local chargeEnd = (model:GetAttribute("ChargeEndsAt") or 0) :: number
@@ -26378,6 +26466,7 @@ return FX
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Pose=require(game.ReplicatedStorage.Shared.Combat.MadaraPose)
+local CameraRules=require(game.ReplicatedStorage.Shared.Combat.CombatCameraRules)
 local Players=game:GetService("Players")
 local Tags=game:GetService("CollectionService")
 local Summons=require(script.Parent.MadaraSummonMotion)
@@ -26448,15 +26537,18 @@ function Motion.Start()
 	require(script.Parent.MadaraPropVisuals).Start()
 	game:GetService("RunService").PreSimulation:Connect(function(dt)
 		local now=workspace:GetServerTimeNow()
+		local view=CameraRules.view(workspace.CurrentCamera)
 		for _,player in Players:GetPlayers() do
 			local model=player.Character
 			if model and model:GetAttribute("HeroId")=="Madara" then
+				if player~=Players.LocalPlayer and not CameraRules.intersects(view,model:GetPivot().Position,40) then continue end
 				animate(model,now)
 				if ((model:GetAttribute("MadaraForm") or 0) :: number)>=2 then Avatar.update(model,now,dt) end
 			end
 		end
 		for _,model in Tags:GetTagged("MadaraWoodClone") do
 			if model:IsA("Model") and Views.get(model)~=model then
+				if not CameraRules.intersects(view,model:GetPivot().Position,24) then continue end
 				animate(model,now)
 				if model:GetAttribute("MadaraForm")==2 then Avatar.update(model,now,dt) end
 			end
@@ -39070,6 +39162,51 @@ function Rules.planeDistance(originY: number, directionY: number, planeY: number
 	return if t >= 0 and t < math.huge then t else nil
 end
 
+-- Presentation only. Focus is the audio/gameplay anchor, and can be far
+-- outside the frame when scouting. All tests use the actual camera pose.
+export type View = {frame: CFrame, x: number, y: number, nx: number, ny: number}
+local cached: View? = nil
+local lastFov, lastAspect = 0, 0
+
+function Rules.view(camera: Camera?): View?
+	if not camera then return nil end
+	local size = camera.ViewportSize
+	if size.X <= 1 or size.Y <= 1 then return nil end
+	local aspect, fov, frame = size.X / size.Y, camera.FieldOfView, camera.CFrame
+	local old = cached
+	if old and lastAspect == aspect and lastFov == fov then
+		if old.frame == frame then return old end
+		cached = { frame = frame, x = old.x, y = old.y, nx = old.nx, ny = old.ny }
+	else
+		local y = math.tan(math.rad(fov) / 2)
+		local x = y * aspect
+		-- Length of each side plane's normal converts a world-space
+		-- radius to the plane's unnormalised coordinates.
+		cached = { frame = frame, x = x, y = y, nx = math.sqrt(1+x*x), ny = math.sqrt(1+y*y) }
+		lastFov, lastAspect = fov, aspect
+	end
+	return cached
+end
+
+function Rules.intersects(view: View?, position: Vector3, radius: number): boolean
+	if not view then return true end
+	local p = view.frame:PointToObjectSpace(position)
+	return p.Z <= radius and math.abs(p.X) <= radius*view.nx - p.Z*view.x
+		and math.abs(p.Y) <= radius*view.ny - p.Z*view.y
+end
+
+-- Only reject when both ends are outside the same plane. A projectile
+-- crossing the frame must survive even when neither endpoint is visible.
+function Rules.crosses(view: View?, origin: Vector3, destination: Vector3, radius: number): boolean
+	if not view then return true end
+	local a, b = view.frame:PointToObjectSpace(origin), view.frame:PointToObjectSpace(destination)
+	if a.Z > radius and b.Z > radius then return false end
+	local ax, bx = radius*view.nx - a.Z*view.x, radius*view.nx - b.Z*view.x
+	if (a.X > ax and b.X > bx) or (-a.X > ax and -b.X > bx) then return false end
+	local ay, by = radius*view.ny - a.Z*view.y, radius*view.ny - b.Z*view.y
+	return not ((a.Y > ay and b.Y > by) or (-a.Y > ay and -b.Y > by))
+end
+
 return Rules
 ]]></ProtectedString>
 						<string name="ScriptGuid">{DFADF2B7-CE6D-48B1-8AC0-54A857D1BD27}</string>
@@ -39919,7 +40056,7 @@ return table.freeze(Packet)
 						<ProtectedString name="Source"><![CDATA[--!strict
 -- Pure choreography, radians. Server hit timestamps are the only attack trigger.
 export type Pose = { [string]: { number } }
-local Poses = { BowTurn = 1.36, HandReach = 1.57, AttackDuration = .38, DeathDuration = .65, NearDistance = 85, FarDistance = 220 }
+local Poses = { BowTurn = 1.36, HandReach = 1.57, AttackDuration = .38, DeathDuration = .65, NearDistance = 85 }
 function Poses.State(dead: boolean, stunned: boolean, disabled: boolean, speed: number, now: number, attackAt: number?): (string, number)
 	if dead then return "Dead", 0 end
 	if stunned then return "Stun", 0 end
@@ -39928,7 +40065,7 @@ function Poses.State(dead: boolean, stunned: boolean, disabled: boolean, speed: 
 	return if speed > 1.2 then "Run" else "Idle", 0
 end
 function Poses.Interval(distance: number, visible: boolean): number
-	if not visible or distance > Poses.FarDistance then return .25 end
+	if not visible then return .25 end
 	return if distance > Poses.NearDistance then .1 else 1 / 30
 end
 -- The custom six-joint rig uses Y for yaw and local -Y along each arm.

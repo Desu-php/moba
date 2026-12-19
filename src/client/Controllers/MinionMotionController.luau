@@ -2,10 +2,11 @@
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Poses = require(Shared.Combat.MinionPoses)
+local CameraRules = require(Shared.Combat.CombatCameraRules)
 local Reaction = require(Shared.Combat.HitReaction)
 local Appearance = require(script.Parent.MinionAppearance)
 type Rig = {
-	dressed: boolean,
+	dressed: boolean, keepUntil: number,
 	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
 	root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
 local GuyMotion = require(script.Parent.GuyMotion)
@@ -42,7 +43,7 @@ local function scan()
 			if item:IsA("Motor6D") and names[item.Name] then table.insert(joints, item) end
 		end
 		if rig then reset(rig); Appearance.Release(model) end
-		rigs[model] = { dressed = false, step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
+		rigs[model] = { dressed = false, keepUntil = 0, step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
 			rest = Vector3.zero, root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
 	end
 end
@@ -63,22 +64,44 @@ function Motion.Stop()
 end
 function Motion.Start()
 	if connection then return end
+	local previous: CameraRules.View? = nil
 	-- One shared loop, no Animation instances, per-NPC event connections, or server pose replication.
 	connection = RunService.PreSimulation:Connect(function()
 		debug.profilebegin("NPC.MinionPose")
 		local now = workspace:GetServerTimeNow()
 		if now >= nextScan then nextScan = now + .5; scan() end
 		local camera = workspace.CurrentCamera
+		local view = CameraRules.view(camera)
+		-- Wake sleeping rigs promptly on Alt, zoom, viewport changes and teleports.
+		local last = previous
+		local moved = view and (not last or (view.frame.Position-last.frame.Position).Magnitude > 10
+			or view.x ~= last.x or view.y ~= last.y or view.frame.LookVector:Dot(last.frame.LookVector) < .995)
+		if moved then previous = view end
 		local origin = if camera then camera.Focus.Position else nil
-		-- Spread new waves across frames. Keep mounted details until the model despawns.
 		local budget = 2
 		for model, rig in rigs do
-			if now < rig.nextAt then continue end
+			if now < rig.nextAt and not (moved and rig.neutral) then continue end
 			if not model:IsDescendantOf(workspace) or not rig.root:IsDescendantOf(model) or not rig.humanoid:IsDescendantOf(model) then
 				reset(rig); Appearance.Release(model); rigs[model] = nil; continue
 			end
-			local distance = if origin then (origin - rig.root.Position).Magnitude else math.huge
-			if not rig.dressed and distance <= Poses.FarDistance then
+			local position = rig.root.Position
+			local visible = view ~= nil and CameraRules.intersects(view, position, 8)
+			if not visible then
+				if not rig.neutral then reset(rig) end
+				rig.nextAt = now + Poses.Interval(0, false)
+				if rig.dressed and now > rig.keepUntil and not CameraRules.intersects(view, position, 36) then
+					Appearance.Release(model)
+					rig.dressed, rig.pull, rig.charge = false, nil, nil
+				end
+				-- Spare frames can prepare the next wave just before it enters.
+				if not view or rig.dressed or not CameraRules.intersects(view, position, 18) then continue end
+				rig.nextAt = now + .05
+				if budget < 2 then continue end
+			else
+				rig.nextAt = now
+				rig.keepUntil = now + .75
+			end
+			if not rig.dressed then
 				if budget == 0 then continue end
 				budget -= 1
 				rig.dressed = Appearance.Apply(model)
@@ -89,15 +112,9 @@ function Motion.Start()
 					rig.charge = pull:FindFirstChild("DrawnChakra") :: Beam?
 				end
 			end
-			local visible = false
-			if camera and distance <= Poses.FarDistance then
-				local _, onScreen = camera:WorldToViewportPoint(rig.root.Position); visible = onScreen
-			end
-			rig.nextAt = now + Poses.Interval(distance, visible)
-			if not visible or distance > Poses.FarDistance then
-				if not rig.neutral then reset(rig) end
-				continue
-			end
+			if not visible then continue end
+			local distance = if origin then (origin-position).Magnitude else math.huge
+			rig.nextAt = now + Poses.Interval(distance, true)
 			local velocity = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
 			local at = model:GetAttribute("MinionAttackAt")
 			local dead = rig.humanoid.Health <= 0 or model:GetAttribute("AIState") == "Dead"

@@ -4,12 +4,13 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local RS=game:GetService("ReplicatedStorage")
 local Visibility=require(RS.Shared.Combat.EnemyVisibility)
+local CameraRules=require(RS.Shared.Combat.CombatCameraRules)
 local Rig=require(RS.Shared.Combat.RigJoints)
 local Costume=require(script.Parent.HeroAppearanceTransition)
 local Stream=require(script.Parent.NpcMotion)
-local Views={appeared=Instance.new("BindableEvent")}
+local Views={appeared=Instance.new("BindableEvent"),mounted=Instance.new("BindableEvent")}
 local shown: {[Model]:boolean}=setmetatable({},{__mode="k"}) :: any
-type View={rig: Model, root: BasePart, hp: Humanoid, key: string, last: CFrame, from: CFrame, at: number, speed:number, distance:number, wood:boolean}
+type View={rig: Model, root: BasePart, hp: Humanoid, key: string, last: CFrame, from: CFrame, at: number, speed:number, distance:number, wood:boolean, keepUntil:number}
 local live: {[Model]: View}={}
 local spare: {[string]: {Model}}={}
 local pending: {[Model]: boolean}={}
@@ -98,12 +99,7 @@ function Views.get(m: Model): Model
  local v=live[m]
  return if v then v.rig else m
 end
-local function viewerPosition(): Vector3?
- local cam=workspace.CurrentCamera
- return if cam then cam.Focus.Position else nil
-end
-local function visible(m: Model, root: BasePart, origin: Vector3?, limit: number): boolean
- if origin and (origin-root.Position).Magnitude>limit then return false end
+local function visible(m: Model): boolean
  local viewer=Players.LocalPlayer.Character
  return not Visibility.hidden(viewer,m) and not m:GetAttribute("ZabuzaHidden")
   and (not viewer or viewer:GetAttribute("ObitoRealm")==m:GetAttribute("ObitoRealm"))
@@ -136,7 +132,10 @@ end
 function Views.helper(source:Model,name:string,container:Instance):Model?
  if not source.Parent then return nil end
  local root=source:FindFirstChild("HumanoidRootPart")
- if not root or not root:IsA("BasePart") or not visible(source,root,viewerPosition(),290) then return nil end
+ if not root or not root:IsA("BasePart") or not visible(source) then return nil end
+ -- One-shot helpers can travel into the frame from an off-screen cast.
+ local camera=workspace.CurrentCamera
+ if camera and (root.Position-camera.Focus.Position).Magnitude>290 and not CameraRules.intersects(CameraRules.view(camera),root.Position,32) then return nil end
  local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
  local form=tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
  local skin=hero.."_"..form
@@ -231,10 +230,14 @@ workspace.ChildAdded:Connect(watch)
 local summons=workspace:FindFirstChild("HeroSummons")
 if summons then watch(summons) end
 local nextScan=0
+local lastEye:Vector3?=nil
 Run.PreSimulation:Connect(function(dt)
  local now=os.clock()
  debug.profilebegin("NPC.Views")
- if now>=nextScan then
+ local view=CameraRules.view(workspace.CurrentCamera)
+ local eye=if view then view.frame.Position else nil
+ if now>=nextScan or (eye and (not lastEye or (eye-lastEye).Magnitude>12)) then
+  lastEye=eye
   nextScan=now+.1
   local folder=workspace:FindFirstChild("HeroSummons")
   if folder then
@@ -242,22 +245,22 @@ Run.PreSimulation:Connect(function(dt)
   end
  end
  local budget=3
- local origin=viewerPosition()
  for m in pending do
   if not m.Parent then pending[m]=nil;continue end
   local root=m:FindFirstChild("HumanoidRootPart")
   local hp=m:FindFirstChildOfClass("Humanoid")
   if not root or not root:IsA("BasePart") or not hp then continue end
-  if hp.Health<=0 or not visible(m,root,origin,if live[m] then 290 else 260) then pending[m]=nil;continue end
+  -- Prewarm outside the edge. A larger exit margin and a short grace
+  -- period avoid rebuilding a group on brief Alt taps.
+  local radius=if m:GetAttribute("KuramaActive") then 44 else 24
+  if hp.Health<=0 or not CameraRules.intersects(view,root.Position,radius) or not visible(m) then pending[m]=nil;continue end
   local key=tostring(m:GetAttribute("NpcSkin"))
   local previous=live[m]
   if previous and previous.key==key then pending[m]=nil;continue end
-  local rig=take(key)
-  if not rig then
-   rig=template(key)
-   if not rig then continue end
-   prepare(rig)
-  end
+  local cached=take(key)
+  local rig=cached or template(key)
+  if not rig then continue end
+  if not cached then prepare(rig) end
   if previous then release(m,previous) end
   local frame=root.CFrame
   rig:PivotTo(frame)
@@ -269,13 +272,17 @@ Run.PreSimulation:Connect(function(dt)
     Views.appeared:Fire(frame.Position)
    end
   end
-  live[m]={rig=rig,root=root,hp=hp,key=key,last=frame,from=frame,at=now,wood=rig:GetAttribute("HeroId")=="Madara",speed=if previous then previous.speed else 0,distance=if previous then previous.distance else 0}
+  live[m]={rig=rig,root=root,hp=hp,key=key,last=frame,from=frame,at=now,wood=rig:GetAttribute("HeroId")=="Madara",speed=if previous then previous.speed else 0,distance=if previous then previous.distance else 0,keepUntil=now+.35}
+  Views.mounted:Fire(m)
   pending[m]=nil
   budget-=1
   if budget==0 then break end
  end
  for m,v in live do
-  if not m.Parent or not v.root.Parent or v.hp.Health<=0 or not visible(m,v.root,origin,290) then release(m,v);continue end
+  if not m.Parent or not v.root.Parent or not v.hp.Parent or v.hp.Health<=0 or not visible(m) then release(m,v);continue end
+  if CameraRules.intersects(view,v.root.Position,if m:GetAttribute("KuramaActive") then 60 else 40) then
+   v.keepUntil=now+.35
+  elseif now>=v.keepUntil then release(m,v);continue end
   if v.wood and m:GetAttribute("NpcSkin")~=v.key then pending[m]=true end
   local step,flags=Stream.sample(m)
   local moving=flags==1 or (v.root.Position-v.last.Position).Magnitude>.025 or (now-v.at<.09 and v.root.Anchored and (v.from.Position-v.last.Position).Magnitude>.02)
