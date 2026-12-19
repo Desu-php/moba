@@ -142,7 +142,7 @@ function C.Start()
   if shown~=selected then
    shown=selected;role.Text=hero.role;name.Text=hero.name;name.TextColor3=hero.color;description.Text=hero.description;skills:ClearAllChildren()
    for index,id in hero.skills do
-    Icons.draw(frame(skills,id,(index-1)*143,0,54,54,hero.color),id)
+    Icons.draw(frame(skills,id,(index-1)*143,0,54,54,hero.color),hero.id,id)
     label(skills,"Name"..index,hero.names[index],(index-1)*143,61,130,19,12)
    end
   end

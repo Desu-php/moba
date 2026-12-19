@@ -13,6 +13,10 @@ local View=require(script.Parent.MobaHUDView)
 local Controller=require(script.Parent.AbilityController)
 local Targeting=require(script.Parent.AbilityTargeting)
 local Icons=require(script.Parent.HUDIcons)
+local artKey=require(script.Parent.AbilityIconKey)
+local Tooltip=require(script.Parent.AbilityTooltip)
+-- Extra Animal Path choices have no separate command textures in FIX20.3.
+local animalNames: {[string]: string} = {RinneOx="Бык", RinneRhino="Носорог", RinnePanda="Панда", RinneCrab="Рак", RinneCentipede="Сороконожка"}
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
@@ -68,7 +72,7 @@ local function isActive(id:string,status:string,character:Model?):boolean
 	return status=="Закрыть глаз" or status=="Выключить"
 		or (id=="ObitoPhase" and character~=nil and character:GetAttribute("ObitoPhase")==true)
 end
-function Book.new(panel:Frame,blocked:()->boolean,hero:string)
+function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Card)
 	local D=if hero=="Itachi" then Itachi elseif hero=="Zabuza" then Zabuza elseif hero=="Neji" then Neji elseif hero=="Guy" then Guy elseif hero=="Madara" then Madara elseif hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
 	local keys=D.ActionKeys :: {string}
 	local family=hero.."Group"
@@ -85,7 +89,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		for _,b in spells do if b.Visible then table.insert(visible,b) end end
 		dock(visible)
 	end
-	local tooltip=require(script.Parent.AbilityTooltip).new(panel,blocked)
 	local function hide()
 		deck.Visible=false
 		if player:GetAttribute("AbilityFamily")==family then player:SetAttribute("AbilityFamily",nil) end
@@ -108,13 +111,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		end
 		if id=="ObitoDimension" and c and c:GetAttribute("ObitoDimension") then return "ObitoTravel" end
 		return id
-	end
-	local function showIcon(b:TextButton,id:string)
-		if b:GetAttribute("AbilityId")==id then return end
-		b:SetAttribute("AbilityId",id)
-		local symbol=b:FindFirstChild("Symbol") :: Frame
-		symbol:ClearAllChildren()
-		Icons.draw(symbol,id)
 	end
 	local function activate(i:number)
 		local id=action(page,i);if not id or blocked() then return end
@@ -179,7 +175,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			if id then
 				(b:FindFirstChild("Name") :: TextLabel).Text=D.Spells[id].name;
 				(b:FindFirstChild("Status") :: TextLabel).Text=""
-				showIcon(b,id)
+				Icons.update(b,hero,id)
 			end
 		end
 		placeDeck()
@@ -187,7 +183,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	for i,group in D.Groups do
 		local b=View.skill(panel,family..i,i)
 		pageButtons[i]=b
-		showIcon(b,group.ids[1])
 		local key=b:FindFirstChild("Key") :: TextLabel
 		local title=b:FindFirstChild("Name") :: TextLabel
 		key.Text=tostring(i)
@@ -227,6 +222,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local open=deck.Visible and i==page
 			local reason=if id then Controller.AbilityUnavailable(id) else nil
 			local actionHint:string?=nil
+			local gateIcon:number?=nil
 			local character=player.Character
 			local activeEye=character~=nil and ((id=="ItachiEye" and character:GetAttribute("ItachiEye")==true) or (hero=="Neji" and id=="NejiEye" and character:GetAttribute("NejiEye")==true) or (hero=="Madara" and id=="MadaraEye" and character:GetAttribute("MadaraEye")==true) or (hero=="Obito" and id~=nil and character:GetAttribute("ObitoEye")==true)
 				or (hero=="Kakashi" and i==5 and character:GetAttribute("KakashiEyeActive")==true))
@@ -236,19 +232,20 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				rank=if state then (state:GetAttribute("Rank_"..spell.line) or 0) :: number else 0
 				local name=if id=="MadaraEye" then Madara.eyeName(rank) else spell.name
 				if character and id=="ItachiWater" and character:GetAttribute("ItachiDecoy") then name="Взорвать";actionHint=name end
-				if id=="ItachiEye" and activeEye then name="Закрыть глаз" end
+				if id=="ItachiEye" and rank>=3 then name="Мангэкё" end
 				if character and id=="NejiSpin" and character:GetAttribute("NejiCast")==id then name="Остановить";actionHint="Стоп" end
 				if character and id=="NejiEye" and character:GetAttribute("NejiForward") then name="Взгляд вдаль";actionHint="Вдаль" end
 				if id=="GuyGate" and character then
 					local gate=(character:GetAttribute("GuyGate") or 0) :: number
 					local remaining=((character:GetAttribute("GuyAdvanceUntil") or 0) :: number)-workspace:GetServerTimeNow()
 					name=if gate==0 then "Врата I" elseif gate<rank and remaining>0 then "→ "..(gate+1).." · "..math.ceil(remaining).." с" else "Врата "..gate
+					gateIcon=if gate<rank and remaining>0 then gate+1 else math.max(1,gate)
 					if gate>0 then actionHint=name end
 				end
 				title.Text=if id=="MadaraEye" then (if activeEye then "Закрыть глаз" else "Открыть глаз") else name
 				if tooltip.hovered(b) then
 					local prompt=if spell.target=="Point" then "ЛКМ — указать точку" elseif activeEye then "Закрыть глаз" elseif spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i
-					tooltip.show(b,tostring(i),if hero=="Itachi" then "Итачи" elseif hero=="Neji" then "Неджи" elseif hero=="Zabuza" then "Забуза" elseif hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",reason or prompt,id)
+					tooltip.show(b,tostring(i),name,spell.hint,Controller.Cost(id).." чакры",reason or prompt,id)
 				end
 			else
 				title.Text=group.name
@@ -260,12 +257,12 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 							table.insert(hints,key.." · "..D.Spells[technique].name)
 						end
 					end
-					tooltip.show(b,tostring(i),"Группа техник",group.name,table.concat(hints,"\n"),nil,tostring(i)..(if open then " — закрыть" else " — открыть"))
+					tooltip.show(b,tostring(i),group.name,table.concat(hints,"    "),nil,if open then "Закрыть" else "Открыть")
 				end
 			end
 			if b:GetAttribute("ActionHint")~=actionHint then b:SetAttribute("ActionHint",actionHint) end
 			local first=id or action(i,1) or group.ids[1]
-			showIcon(b,first)
+			Icons.update(b,hero,first,artKey(hero,first,id==nil,rank,gateIcon))
 			local remaining,duration=Controller.Cooldown(first)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local status=b:FindFirstChild("Status") :: TextLabel
@@ -280,7 +277,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local id=action(page,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
 			if not id or not b.Visible then continue end
-			showIcon(b,id)
+			Icons.update(b,hero,id)
 			local spell=D.Spells[id]
 			local title=b:FindFirstChild("Name") :: TextLabel
 			title.Text=if id=="ObitoPhase" and player.Character and player.Character:GetAttribute("ObitoPhase") then "Материализация" else spell.name
@@ -301,12 +298,14 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			View.skillState(b,active,selected,false,0,remaining>0 or reason~=nil)
 			local caption=b:FindFirstChild("Caption") :: TextLabel
 			local cost=Controller.Cost(id)
+			caption.Font=if animalNames[id] then Enum.Font.RobotoCondensed else Enum.Font.GothamBold
 			caption.Text=if selected then "Цель" elseif active then "Выход"
 				elseif id=="SoulMode" and remaining<=0 and not reason then status
+				elseif animalNames[id] then animalNames[id]
 				elseif id=="ObitoTravel" then "Выход" elseif cost>0 then tostring(cost) else "—"
 			caption.TextColor3=if active then View.Gold elseif selected then Color3.fromRGB(103,237,200)
 				elseif reason or remaining>0 then Color3.fromRGB(163,177,194) else Color3.fromRGB(133,211,255)
-			if tooltip.hovered(b) then tooltip.show(b,keys[i],D.Groups[page].name,title.Text,spell.hint,cost.." чакры",status,id) end
+			if tooltip.hovered(b) then tooltip.show(b,keys[i],title.Text,spell.hint,cost.." чакры",status,id) end
 		end
 		placeDeck()
 	end)

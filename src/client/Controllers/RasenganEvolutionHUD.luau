@@ -43,7 +43,7 @@ function HUD.Start(gui: ScreenGui)
 		local round = Instance.new("UICorner"); round.CornerRadius = UDim.new(0,5); round.Parent = button
 		local stroke = Instance.new("UIStroke"); stroke.Color = colors[i]; stroke.Transparency = .7; stroke.Parent = button
 		local iconHolder = View.frame(button,"Symbol",UDim2.fromOffset(44,44),UDim2.fromOffset(7,10))
-		local icon = Icons.draw(iconHolder,id)
+		local icon = Icons.draw(iconHolder,"OrangeNinja",id)
 		local name = View.label(button,"Name",UDim2.fromOffset(190,22),UDim2.fromOffset(57,5),13)
 		name.TextXAlignment = Enum.TextXAlignment.Left; name.Font = Enum.Font.GothamBold; name.Text = names[i]
 		local state = View.label(button,"State",UDim2.fromOffset(190,20),UDim2.fromOffset(57,30),11)

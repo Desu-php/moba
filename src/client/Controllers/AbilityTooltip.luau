@@ -7,37 +7,38 @@ local Targeting = require(script.Parent.AbilityTargeting)
 
 export type Card = {
 	hovered: (GuiButton) -> boolean,
-	show: (GuiButton, string, string, string, string, string?, string, string?) -> (),
+	show: (GuiButton, string, string, string, string?, string, string?) -> (),
 }
 
 local Tooltip = {}
+local width, margin = 284, 6
 
+-- One card follows the active slot across the main bar and every spellbook.
 function Tooltip.new(panel: Frame, blocked: () -> boolean): Card
 	local screen = assert(panel:FindFirstAncestorOfClass("ScreenGui"))
-	local card = View.frame(screen, "AbilityTooltip", UDim2.fromOffset(352, 0), UDim2.new())
+	local card = View.frame(screen, "AbilityTooltip", UDim2.fromOffset(width, 0), UDim2.new())
 	card.AutomaticSize = Enum.AutomaticSize.Y
-	card.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	card.AnchorPoint = Vector2.new(0, 1)
+	card.BackgroundColor3 = Color3.new(1, 1, 1)
+	card.BackgroundTransparency = .035
 	card.ZIndex = 20
 	card.Visible = false
 	View.round(card, 8)
-	View.border(card, View.Brass)
-	local gradient = Instance.new("UIGradient")
-	gradient.Rotation = 90
-	gradient.Color = ColorSequence.new(Color3.fromRGB(33, 47, 66), View.Ink)
-	gradient.Parent = card
+	View.rim(card, Color3.fromRGB(175, 135, 78), 1)
+	View.tint(card, Color3.fromRGB(34, 49, 69), View.Ink)
 	local padding = Instance.new("UIPadding")
-	padding.PaddingLeft = UDim.new(0, 16)
-	padding.PaddingRight = UDim.new(0, 16)
-	padding.PaddingTop = UDim.new(0, 12)
-	padding.PaddingBottom = UDim.new(0, 14)
+	padding.PaddingLeft = UDim.new(0, 10)
+	padding.PaddingRight = padding.PaddingLeft
+	padding.PaddingTop = UDim.new(0, 8)
+	padding.PaddingBottom = padding.PaddingTop
 	padding.Parent = card
 	local layout = Instance.new("UIListLayout")
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 6)
+	layout.Padding = UDim.new(0, 4)
 	layout.Parent = card
 
-	local function row(name: string, order: number, size: number, color: Color3): TextLabel
-		local label = View.label(card, name, UDim2.new(1, 0, 0, 0), UDim2.new(), size)
+	local function row(parent: Frame, name: string, order: number, size: number, color: Color3): TextLabel
+		local label = View.label(parent, name, UDim2.new(1, 0, 0, 0), UDim2.new(), size)
 		label.LayoutOrder = order
 		label.AutomaticSize = Enum.AutomaticSize.Y
 		label.TextWrapped = true
@@ -46,22 +47,30 @@ function Tooltip.new(panel: Frame, blocked: () -> boolean): Card
 		label.TextColor3 = color
 		return label
 	end
-	local category = row("Category", 1, 12, View.Gold)
-	local title = row("Title", 2, 22, Color3.fromRGB(249, 244, 230))
+	local header = View.frame(card, "Heading", UDim2.new(1, 0, 0, 20), UDim2.new())
+	header.BackgroundTransparency = 1
+	header.AutomaticSize = Enum.AutomaticSize.Y
+	header.LayoutOrder = 1
+	local badge = View.label(header, "Key", UDim2.fromOffset(19, 19), UDim2.fromOffset(0, 1), 13)
+	badge.Font = Enum.Font.GothamBold
+	badge.BackgroundTransparency = 0
+	badge.BackgroundColor3 = View.Ink
+	View.round(badge)
+	View.rim(badge, View.Brass, 1)
+	local title = row(header, "Title", 1, 15, Color3.fromRGB(255, 222, 161))
+	title.Position = UDim2.fromOffset(26, 0)
+	title.Size = UDim2.new(1, -26, 0, 20)
 	title.Font = Enum.Font.GothamBold
-	local rule = View.frame(card, "Divider", UDim2.new(1, 0, 0, 1), UDim2.new())
-	rule.LayoutOrder = 3
-	rule.BackgroundColor3 = View.Gold
-	rule.BackgroundTransparency = 0.6
-	local body = row("Description", 4, 15, Color3.fromRGB(222, 226, 228))
-	local cost = row("Cost", 5, 14, Color3.fromRGB(137, 205, 246))
-	local status = row("Status", 6, 13, Color3.fromRGB(200, 206, 198))
+	local body = row(card, "Description", 2, 13, Color3.fromRGB(234, 237, 241))
+	local info = row(card, "Cost", 3, 12, Color3.fromRGB(141, 214, 255))
+	local status = row(card, "Status", 4, 13, Color3.fromRGB(255, 192, 132))
 
 	local anchor: GuiButton? = nil
 	local focused = true
 	Input.WindowFocusReleased:Connect(function() focused = false; card.Visible = false end)
 	Input.WindowFocused:Connect(function() focused = true end)
 	local function hovered(button: GuiButton): boolean
+		if Input.PreferredInput==Enum.PreferredInput.Touch then return false end
 		if not focused or not Input.MouseEnabled or not Pointer.hudClick() or blocked() then return false end
 		local mouse = Input:GetMouseLocation() - (button.AbsolutePosition - screen.AbsolutePosition)
 		local size = button.AbsoluteSize
@@ -73,45 +82,53 @@ function Tooltip.new(panel: Frame, blocked: () -> boolean): Card
 		end
 		return screen.Enabled and parent == screen
 	end
-	Run.PreRender:Connect(function()
+
+	local function place(button: GuiButton)
+		local viewport = screen.AbsoluteSize
+		local w = math.clamp(viewport.X - 2*margin, 1, width)
+		card.Size = UDim2.fromOffset(w, 0)
+		local top = button.AbsolutePosition - screen.AbsolutePosition
+		local edge = panel.AbsolutePosition.Y - screen.AbsolutePosition.Y
+		for _, notice in panel:GetChildren() do
+			if notice:IsA("GuiObject") and notice.Visible and (notice:GetAttribute("Spellbook")
+				or notice.Name == "AbilityStatus" or notice.Name == "CloneComboTip" or notice.Name == "ItemTooltip") then
+				edge = math.min(edge, notice.AbsolutePosition.Y - screen.AbsolutePosition.Y)
+			end
+		end
+		local x = math.clamp(top.X + (button.AbsoluteSize.X - w)/2, margin, math.max(margin, viewport.X - w - margin))
+		local bottom = math.max(edge - margin, card.AbsoluteSize.Y + margin)
+		if bottom > top.Y then
+			local left, right = top.X - w - margin, top.X + button.AbsoluteSize.X + margin
+			if left >= margin then x = left elseif right + w <= viewport.X - margin then x = right end
+		end
+		card.Position = UDim2.fromOffset(math.round(x), math.round(bottom))
+	end
+	local function refresh()
 		local button = anchor
 		if not card.Visible or not button then return end
 		if not hovered(button) then card.Visible = false; return end
-		local viewport = screen.AbsoluteSize
-		local width = math.clamp(viewport.X - 16, 1, 352)
-		card.Size = UDim2.fromOffset(width, 0)
-		local top = button.AbsolutePosition - screen.AbsolutePosition
-		local deck = button.Parent
-		local edge = if deck and deck:IsA("Frame") then deck.AbsolutePosition.Y - screen.AbsolutePosition.Y else top.Y
-		-- Leave the aiming prompt and clone instruction visible above the primary row.
-		if deck == panel or (deck and deck:GetAttribute("Spellbook")) then
-			for _,notice in panel:GetChildren() do
-				if notice:IsA("GuiObject") and notice.Visible and (notice:GetAttribute("Spellbook")
-					or notice.Name=="AbilityStatus" or notice.Name=="CloneComboTip" or notice.Name=="ItemTooltip") then
-					edge = math.min(edge, notice.AbsolutePosition.Y - screen.AbsolutePosition.Y)
-				end
-			end
-		end
-		local h = card.AbsoluteSize.Y
-		local x = math.clamp(top.X, 8, math.max(8, viewport.X - width - 8))
-		local y = math.clamp(edge - h - 6, 8, math.max(8, viewport.Y - h - 8))
-		-- Keep the hovered slot accessible when a tall deck leaves little room above it.
-		if y + h > top.Y and y < top.Y + button.AbsoluteSize.Y then
-			local left = top.X - width - 6
-			local right = top.X + button.AbsoluteSize.X + 6
-			if left >= 8 then x = left elseif right + width <= viewport.X - 8 then x = right end
-		end
-		card.Position = UDim2.fromOffset(x, y)
+		place(button)
+	end
+	card:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)
+	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(refresh)
+	Run.PreRender:Connect(function()
+		if card.Visible and anchor and not hovered(anchor) then card.Visible = false end
 	end)
-	local function show(button: GuiButton, key: string, group: string, name: string, detail: string, expense: string?, state: string, id: string?)
+
+	local function show(button: GuiButton, key: string, name: string, detail: string, expense: string?, state: string, id: string?)
 		anchor = button
-		category.Text = key .. "   /   " .. group
+		badge.Text = key
 		title.Text = name
 		body.Text = detail
-		local aim = if id and Targeting.IsTargeted(id) then Targeting.Caption(id) .. "    /    " else ""
-		cost.Text = if expense then aim .. "Расход · " .. expense else ""
-		cost.Visible = expense ~= nil
+		body.Visible = detail ~= ""
+		local targeted = id and Targeting.IsTargeted(id)
+		local cost = if expense == "0 маны" or expense == "0 чакры" then "Без затрат" else expense
+		local aim = if targeted and id then "ЛКМ · " .. Targeting.Caption(id) else ""
+		info.Text = if not cost then state .. " книгу" elseif aim == "" then cost else cost .. "    " .. aim
+		status.Visible = cost ~= nil and state ~= "" and state ~= "Готово" and state ~= "Сразу"
+			and state ~= "Нажмите " .. key and not (targeted and state:sub(1, #"ЛКМ") == "ЛКМ")
 		status.Text = state
+		place(button)
 		card.Visible = true
 	end
 	return { hovered = hovered, show = show }

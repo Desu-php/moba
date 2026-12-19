@@ -1,14 +1,14 @@
 --!strict
 local Encoding=game:GetService("EncodingService")
 -- Both 48 px sheets and 64 px strips use one lazily decoded image per hero.
-local function new(tiles:any,stripLength:number?)
- local side=if stripLength then 64 else 48
- local columns=stripLength or 8
- local size=Vector2.new(columns*side,if stripLength then side else 3*side)
+local function new(tiles:any)
+ local side,columns=tiles.side,tiles.columns
+ local size=Vector2.new(columns*side,tiles.rows*side)
  local atlas:EditableImage?=nil
  local fallback:buffer?=nil
  local function draw(parent:GuiObject,id:string)
-  local tile=tiles[id] or 0
+  local tile=tiles[id]
+  if type(tile)~="number" then warn("Missing WC3 icon for "..id);return end
   local offset=tile%columns*side
   local rowStart=math.floor(tile/columns)*side
   if not atlas and not fallback then

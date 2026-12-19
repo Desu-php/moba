@@ -28,15 +28,15 @@ end
 local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
  local prompt=panel:WaitForChild("AbilityStatus") :: TextLabel
  local item=panel:WaitForChild("ItemTooltip") :: TextLabel
- local tip=View.frame(panel,"CloneComboTip",UDim2.fromOffset(450,78),UDim2.new(.5,0,0,-10))
+ local tip=View.frame(panel,"CloneComboTip",UDim2.fromOffset(296,64),UDim2.new(.5,0,0,-8))
  tip.AnchorPoint=Vector2.new(.5,1);tip.Visible=false;View.round(tip,8);tip.BackgroundColor3=View.Ink;View.border(tip,View.Brass)
- local keys=View.label(tip,"Keys",UDim2.fromOffset(126,28),UDim2.fromOffset(10,4),19)
+ local keys=View.label(tip,"Keys",UDim2.fromOffset(84,20),UDim2.fromOffset(8,5),14)
  keys.BackgroundTransparency=0;keys.BackgroundColor3=View.Card;keys.Font=Enum.Font.GothamBold
  keys.Text=Descriptions.CloneComboKeys;keys.TextColor3=View.Gold
- local heading=View.label(tip,"Title",UDim2.fromOffset(290,28),UDim2.fromOffset(148,4),17)
+ local heading=View.label(tip,"Title",UDim2.fromOffset(186,20),UDim2.fromOffset(100,5),14)
  heading.TextXAlignment=Enum.TextXAlignment.Left;heading.Font=Enum.Font.GothamBold
  heading.Text="Клоны с Расенганом"
- local body=View.label(tip,"Steps",UDim2.fromOffset(426,40),UDim2.fromOffset(12,33),16)
+ local body=View.label(tip,"Steps",UDim2.fromOffset(278,34),UDim2.fromOffset(9,26),13)
  body.Text=Descriptions.CloneComboSteps;body.TextXAlignment=Enum.TextXAlignment.Left
  body.TextWrapped=true;body.TextTruncate=Enum.TextTruncate.None
  local remaining=12
@@ -54,12 +54,11 @@ local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
   if remaining<=0 then tip.Visible=false end
  end
 end
-function M.new(panel:Frame,blocked:()->boolean)
+function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
  local player=Players.LocalPlayer;local open:number?=nil
  local deck=View.frame(panel,"NarutoChoices",UDim2.new(),UDim2.new());deck.Visible=false
  local title=View.label(deck,"Title",UDim2.new(),UDim2.new(),13)
  local dock=require(script.Parent.NagatoBookController).dock(panel,deck,title)
- local tooltip=Tooltip.new(panel,blocked)
  local buttons:{[string]:TextButton}={}
  local function hide()
   if open and player:GetAttribute("AbilityFamily")==Menu.Groups[open] then player:SetAttribute("AbilityFamily",nil) end
@@ -99,9 +98,7 @@ function M.new(panel:Frame,blocked:()->boolean)
    shown[entry.key]=true
    local b=buttons[entry.key];b.Visible=true
    table.insert(visible,b)
-   if b:GetAttribute("AbilityId")~=entry.id then
-    b:SetAttribute("AbilityId",entry.id);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,entry.id)
-   end
+   Icons.update(b,"OrangeNinja",entry.id)
    b:SetAttribute("Command",entry.command);
    (b:FindFirstChild("Name") :: TextLabel).Text=entry.name
    local reason:string?;local remaining:number;local cost:number;local duration:number
@@ -127,7 +124,7 @@ function M.new(panel:Frame,blocked:()->boolean)
    status.Text=if aiming then "ЛКМ — цель" elseif forming then "Подготовка" elseif charge then "Заряд в руке" elseif active then "Активен"
     elseif reason then reason elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..entry.key
    if tooltip.hovered(b) then
-    tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,status.Text,entry.id)
+    tooltip.show(b,entry.key,entry.name,Descriptions[entry.id] or entry.name,costText,status.Text,entry.id)
    end
    if selected==entry.id then selectedVisible=true end
   end

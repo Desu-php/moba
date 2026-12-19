@@ -46,6 +46,7 @@ function Shapes.directional(id: string): boolean
 end
 function Shapes.caption(id: string, target: string, radius: number): string
 	if id=="ObitoTravel" then return "Выход из Камуи" end
+	if id=="BanshoTenin" then return "Враг или союзник" end
 	if target=="Self" then return "Сразу" end
 	if id=="GuyJump" or id=="GuySenpu" or id=="ChoOdama" or id=="KcmDash" then return "Рывок" end
 	if id=="KakashiEarthWall" or id=="KakashiWaterWall" then return "Стена" end

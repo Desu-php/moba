@@ -8,6 +8,7 @@ local Kit=require(game.ReplicatedStorage.Shared.Abilities.SimpleAbilityKit)
 local Controller=require(script.Parent.AbilityController)
 local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
+local artKey=require(script.Parent.AbilityIconKey)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Lightning=require(script.Parent.SasukeLightningController)
 local NarutoMenu=require(script.Parent.NarutoMenuController)
@@ -61,16 +62,16 @@ function Module.Start(panel:Frame)
  end
  local tooltip=require(script.Parent.AbilityTooltip).new(panel,blocked)
  local books=require(script.Parent.NagatoBookController)
- local book=books.new(panel,blocked,"Nagato")
- local itachi=books.new(panel,blocked,"Itachi")
- local neji=books.new(panel,blocked,"Neji")
- local zabuza=books.new(panel,blocked,"Zabuza")
- local guy=books.new(panel,blocked,"Guy")
- local madara=books.new(panel,blocked,"Madara")
- local obito=books.new(panel,blocked,"Obito")
- local kakashi=books.new(panel,blocked,"Kakashi")
- local lightning=Lightning.new(panel,blocked)
- local naruto=NarutoMenu.new(panel,blocked)
+ local book=books.new(panel,blocked,"Nagato",tooltip)
+ local itachi=books.new(panel,blocked,"Itachi",tooltip)
+ local neji=books.new(panel,blocked,"Neji",tooltip)
+ local zabuza=books.new(panel,blocked,"Zabuza",tooltip)
+ local guy=books.new(panel,blocked,"Guy",tooltip)
+ local madara=books.new(panel,blocked,"Madara",tooltip)
+ local obito=books.new(panel,blocked,"Obito",tooltip)
+ local kakashi=books.new(panel,blocked,"Kakashi",tooltip)
+ local lightning=Lightning.new(panel,blocked,tooltip)
+ local naruto=NarutoMenu.new(panel,blocked,tooltip)
  local function activate(index:number)
   local id=action(index)
   if blocked() or not id or not Controller.IsUnlocked(id) then return end
@@ -130,10 +131,8 @@ function Module.Start(panel:Frame)
    local family=if isNaruto then NarutoGroups.Groups[i] elseif i==1 then "Lightning" elseif i==2 then "Fire" else "Eyes"
    local open=menu and player:GetAttribute("AbilityFamily")==family
    local eyeToggle=not complete and heroId=="Sasuke" and i==4
-   local icon=if eyeToggle then Eyes.icon(skillRank) else id
-   if b:GetAttribute("AbilityId")~=icon then
-    b:SetAttribute("AbilityId",icon);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,icon)
-   end
+   local icon=if eyeToggle then Eyes.icon(skillRank) else artKey(heroId,id,menu,skillRank)
+   Icons.update(b,heroId,id,icon)
    local key=b:FindFirstChild("Key") :: TextLabel
    local name=b:FindFirstChild("Name") :: TextLabel
    key.Text=Kit.keyLabel(heroId,i)
@@ -168,23 +167,22 @@ function Module.Start(panel:Frame)
    local status=b:FindFirstChild("Status") :: TextLabel
    status.Text=if menu then (if open then "ОТКРЫТО" else "ОТКРЫТЬ") elseif active then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then "Закрыто" elseif remaining>0 then math.ceil(remaining).." с" else "Готово"
    if not hovered then continue end
-   local owner=if isNaruto then "Наруто Узумаки" else "Саске Учиха"
    if menu then
-    local details=if id=="Rasengan" then Descriptions.Rasengan else slot.hint
     local hints:{string}={}
     if entries then
      for _,entry in entries do table.insert(hints,entry.key.." · "..entry.name) end
     elseif c and heroId=="Sasuke" then
      hints=sasukeHints(family,c,skillRank,now)
     end
-    if #hints>0 then details=details.."\n\nСейчас доступны\n"..table.concat(hints,"   ") end
-    tooltip.show(b,key.Text,owner,name.Text,details,nil,key.Text..(if open then " — закрыть" else " — открыть"))
+    local list=if #hints>0 then table.concat(hints,"    ") else slot.hint
+    if id=="Rasengan" then list..="\n"..Descriptions.CloneComboKeys.."  ·  Клоны с Расенганом" end
+    tooltip.show(b,key.Text,name.Text,list,nil,if open then "Закрыть" else "Открыть")
    else
     local details=if isNaruto then Descriptions[id] or slot.hint else slot.hint
     if id=="ShadowClones" and not Controller.IsUnlocked("Rasengan") then
      details="Расенган откроется на "..tostring(Progression.levelFor("OrangeNinja","Rasengan")).."-м уровне.\n"..details
     end
-    tooltip.show(b,key.Text,owner,name.Text,details,Controller.Cost(id)..(if isNaruto then " маны" else " чакры"),reason or status.Text,id)
+    tooltip.show(b,key.Text,name.Text,details,Controller.Cost(id)..(if isNaruto then " маны" else " чакры"),reason or status.Text,id)
    end
   end
  end)

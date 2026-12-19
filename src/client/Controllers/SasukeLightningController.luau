@@ -14,12 +14,11 @@ local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Tooltip=require(script.Parent.AbilityTooltip)
 local M={}
-function M.new(panel:Frame,blocked:()->boolean)
+function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
  local player=Players.LocalPlayer
  local open:string?=nil
  local deck=View.frame(panel,"FamilyChoices",UDim2.new(),UDim2.new())
  deck.Visible=false
- local tooltip=Tooltip.new(panel,blocked)
  local title=View.label(deck,"Title",UDim2.new(),UDim2.new(),13)
  local dock=require(script.Parent.NagatoBookController).dock(panel,deck,title)
  title.Text="МОЛНИЯ"
@@ -80,9 +79,7 @@ function M.new(panel:Frame,blocked:()->boolean)
    local id=resolve(key);b.Visible=id~=nil and Controller.IsUnlocked(id)
    if not id or not b.Visible then continue end
    table.insert(visible,b)
-   if b:GetAttribute("AbilityId")~=id then
-    b:SetAttribute("AbilityId",id);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,id)
-   end
+   Icons.update(b,"Sasuke",id)
    local spell=Sasuke.Spells[id]
    local name=b:FindFirstChild("Name") :: TextLabel
    name.Text=spell.name
@@ -107,7 +104,7 @@ function M.new(panel:Frame,blocked:()->boolean)
     elseif cancelling then key.." — остановить" elseif redirect then key.." — сменить цель" elseif active then "Активен"
     elseif timer then "Применить в течение "..timer elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..key
    if tooltip.hovered(b) then
-    tooltip.show(b,key,title.Text,name.Text,spell.description,if cost>0 then cost.." чакры" else "Без затрат",status.Text,id)
+    tooltip.show(b,key,name.Text,spell.description,if cost>0 then cost.." чакры" else "Без затрат",status.Text,id)
    end
   end
   dock(visible)
