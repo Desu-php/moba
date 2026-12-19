@@ -14,13 +14,10 @@ return table.freeze({
 	ZoomSpeed = 10,
 	TeleportDistance = 32,
 	HeroScreenY = 0.43,
-	-- Touch keeps the whole desktop view available on the third step.
 	Touch = table.freeze({
 		Depression = 46,
 		HeroScreenY = 0.45,
 		Distance = 50,
-		MinimumDistance = 38,
-		MaximumDistance = 79,
 	}),
 	AimDeadzone = 0.85,
 	ScoutRange = 145,

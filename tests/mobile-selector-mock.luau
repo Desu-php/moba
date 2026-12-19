@@ -60,13 +60,17 @@ local Instance={new=function(class)
 end}
 local calls, preview={}, nil
 local changed, stopped, desktop=0,0,0
+local sights={}
 local blocked, playing=false,true
 local selected=nil
 local modules={
 	TouchLayout=Layout,
 	MobaHUDView={frame=widget,label=widget,round=noop,rim=noop,fit=noop},
 	HUDIcons={draw=noop},
-	InputController={StopTouchAttack=function() stopped+=1 end},
+	InputController={
+		StopTouchAttack=function() stopped+=1 end,
+		ChangeSight=function(direction) table.insert(sights,direction) end,
+	},
 	AbilityController={
 		SelectedAbility=function() return selected end,
 		CancelCloneCommand=function() selected=nil end,
@@ -247,4 +251,22 @@ input.PreferredInput="KeyboardAndMouse"
 begin(book)
 book.Activated:Fire({UserInputType="MouseButton1"})
 check(not skills.busy() and desktop==1 and #calls==6,"desktop path still works")
+input.PreferredInput="Touch"
+local eye=object()
+eye.AbsoluteSize=direct.AbsoluteSize
+skills.bind(eye,disabled,function() return {{id="NejiEye",name="Byakugan"}},false end,click)
+finger=begin(eye)
+move(finger,720,295)
+finish(finger,eye)
+check(#calls==7 and calls[7].id=="NejiEye" and #sights==0,"tap toggles Byakugan")
+for _,dy in {-50,50} do
+	finger=begin(eye)
+	move(finger,720,300+dy)
+	finish(finger,eye)
+	check(sights[#sights]==-dy and #calls==7,"vertical swipe selects sight direction without toggling Byakugan")
+end
+finger=begin(eye)
+move(finger,579,100)
+finish(finger,eye)
+check(#sights==2 and #calls==7,"cancel suppresses both actions")
 print("PASS TouchSkills",checks,"checks")

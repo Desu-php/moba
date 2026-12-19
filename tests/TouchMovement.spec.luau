@@ -6,7 +6,7 @@ for _, viewport in {{568,320},{667,375},{760,360},{812,354},{932,430},{1024,768}
 	local width, height = viewport[1], viewport[2]
 	local diameter = Touch.diameter(width,height)
 	assert(diameter*1.15 < width*.23, "stick obscures the item belt")
-	assert(diameter*1.68 < height*.55, "stick obscures the battlefield")
+	assert(diameter*1.15 < height*.38, "stick obscures the battlefield")
 	local radius = diameter*.32
 	local dx, dy = Touch.axes(radius*.08, radius*.075, radius)
 	assert(dx == 0 and dy == 0)

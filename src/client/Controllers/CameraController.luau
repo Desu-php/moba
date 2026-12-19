@@ -22,7 +22,7 @@ local previousType = Enum.CameraType.Custom
 local previousFov = 70
 local previousListener: {any}? = nil
 local pivot: Vector3? = nil
-local desktopZoom, touchZoom, distance = Config.Distance, Config.Touch.Distance, Config.Distance
+local desktopZoom, distance = Config.Distance, Config.Distance
 local scout = Vector3.zero
 local faded: {[BasePart]: number} = {}
 local nextScan = 0
@@ -31,15 +31,10 @@ local checkedFrame = -1
 local pointerPosition = Vector2.zero
 local overWorld = false
 local feedback: Frame? = nil
-type Travel = {entry: Vector3, center: Vector3, savedZoom: number, savedTouch: number, x: number, z: number, recenter: boolean}
+type Travel = {entry: Vector3, center: Vector3, savedZoom: number, x: number, z: number, recenter: boolean}
 local travel: Travel? = nil
 local kamuiEntry: Vector3? = nil
-local touchScout = Vector2.zero
 local touchDirection: Vector3? = nil
-
-function Controller.SetTouchScout(offset: Vector2)
-	touchScout = offset
-end
 
 function Controller.SetTouchDirection(direction: Vector3?)
 	touchDirection = direction
@@ -119,12 +114,6 @@ function Controller.Zoom(steps: number)
 	desktopZoom = math.clamp(desktopZoom - steps * Config.ZoomStep, Config.MinimumDistance, Config.MaximumDistance)
 end
 
-function Controller.CycleZoom()
-	local preset = Config.Touch
-	touchZoom = if touchZoom == preset.Distance then preset.MinimumDistance
-		elseif touchZoom < preset.Distance then preset.MaximumDistance else preset.Distance
-end
-
 function Controller.IsTraveling(): boolean
 	return travel ~= nil
 end
@@ -132,7 +121,7 @@ end
 function Controller.BeginTravel(entry: Vector3)
 	if travel then return end
 	local start = Landing.clamp(entry)
-	travel = {entry = start, center = start, savedZoom = desktopZoom, savedTouch = touchZoom, x = 0, z = 0, recenter = true}
+	travel = {entry = start, center = start, savedZoom = desktopZoom, x = 0, z = 0, recenter = true}
 	nextScan = 0
 end
 
@@ -140,7 +129,7 @@ function Controller.EndTravel()
 	local view = travel
 	if not view then return end
 	travel = nil
-	desktopZoom, touchZoom = view.savedZoom, view.savedTouch
+	desktopZoom = view.savedZoom
 	pivot, scout, nextScan = nil, Vector3.zero, 0
 end
 
@@ -330,9 +319,6 @@ function Controller.SetEnabled(value: boolean)
 end
 
 local function lookAhead(camera: Camera, horizontal: CFrame): Vector3
-	if Input.PreferredInput == Enum.PreferredInput.Touch then
-		return if Controller.CanMove() then Controller.MoveDirection(touchScout.X, touchScout.Y) * Config.ScoutRange else Vector3.zero
-	end
 	if not (Input:IsKeyDown(Enum.KeyCode.LeftAlt) or Input:IsKeyDown(Enum.KeyCode.RightAlt)) or not Controller.CanAim() then return Vector3.zero end
 	local size = camera.ViewportSize
 	if size.X <= 0 or size.Y <= 0 then return Vector3.zero end
@@ -392,7 +378,7 @@ local function render(dt: number)
 	local horizontal = CFrame.lookAlong(Vector3.zero, Controller.MoveDirection(0,-1))
 	local touch = Input.PreferredInput == Enum.PreferredInput.Touch
 	local preset = if touch then Config.Touch else Config
-	local zoom = if touch then touchZoom else desktopZoom
+	local zoom = if touch then Config.Touch.Distance else desktopZoom
 	local rotation = horizontal * CFrame.Angles(-math.rad(preset.Depression), 0, 0)
 	local entry = model:GetAttribute("ObitoKamuiEntry")
 	if typeof(entry) == "Vector3" then
@@ -433,7 +419,7 @@ local function render(dt: number)
 	else
 		pivot = last:Lerp(anchor, Rules.alpha(Config.Smoothing,dt))
 		distance += (zoom*scale - distance) * Rules.alpha(Config.ZoomSpeed,dt)
-		scout = scout:Lerp(lookAhead(camera, horizontal), Rules.alpha(Config.ScoutSpeed,dt))
+		scout = if touch then Vector3.zero else scout:Lerp(lookAhead(camera, horizontal), Rules.alpha(Config.ScoutSpeed,dt))
 	end
 	local lift = Rules.lift(distance, Config.FieldOfView, preset.HeroScreenY)
 	local focus = (pivot :: Vector3) + scout - rotation.UpVector*lift + horizontal:VectorToWorldSpace(humanoid.CameraOffset)

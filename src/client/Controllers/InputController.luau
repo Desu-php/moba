@@ -77,9 +77,11 @@ local function updateAttack(release: boolean)
 	if release then InputController.StopTouchAttack() end
 end
 
-local function changeSight()
+function InputController.ChangeSight(direction: number)
+	local character = player.Character
+	if not character or not Neji.switchSight(direction, character:GetAttribute("NejiForward") == true) then return end
 	if Abilities.SelectedAbility() or player:GetAttribute("TouchSkillHeld") then return end
-	-- Suppress repeated wheel ticks, but let explicit taps show cast errors.
+	-- Suppress repeated wheel ticks, but let explicit swipes show cast errors.
 	if not touchMode() and (Abilities.Remaining("NejiSight") > 0 or Abilities.AbilityUnavailable("NejiSight")) then return end
 	Abilities.TryCast("NejiSight")
 end
@@ -115,33 +117,22 @@ function InputController.Start()
 		end
 		local forward, back = bind(Enum.KeyCode.W), bind(Enum.KeyCode.S)
 		local left, right = bind(Enum.KeyCode.A), bind(Enum.KeyCode.D)
-		local jump = bind(Enum.KeyCode.Space)
+		local recenter = bind(Enum.KeyCode.Space)
 		context.Parent = game:GetService("ReplicatedStorage")
 		context.Enabled = true
-		local controls: typeof(Touch.mount(jump, function() end))? = nil
+		local controls: typeof(Touch.mount())? = nil
 		local function reset()
 			InputController.StopTouchAttack()
 			setHeld(false)
 			if controls then controls.reset() end
-			Camera.SetTouchScout(Vector2.zero)
 			Camera.SetTravelInput(0,0,false)
 		end
 		local function switchInput()
 			reset()
 			if touchMode() then
-				-- The tactical controller owns both movement and jump. Suppress
-				-- Roblox's built-in mobile pad underneath the attack buttons.
+				-- Use only our movement stick. Hide Roblox's native pad and jump.
 				Gui.TouchControlsEnabled = false
-				if not controls then
-					controls = Touch.mount(jump, function()
-						if not Camera.CanAim() then return end
-						if player:GetAttribute("HeroId") == "Neji" and Abilities.IsUnlocked("NejiSight") then
-							changeSight()
-						else
-							Camera.CycleZoom()
-						end
-					end)
-				end
+				if not controls then controls = Touch.mount() end
 			elseif controls then
 				controls.sample(false)
 			end
@@ -157,28 +148,26 @@ function InputController.Start()
 		RunService:BindToRenderStep("CombatMovement", Enum.RenderPriority.Character.Value + 1, function()
 			local character = player.Character
 			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-			local x, z = 0, 0
+			local x, z, center = 0, 0, false
 			if touchMode() and controls then
 				local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
 				local enabled = humanoid ~= nil and humanoid.Health > 0 and Camera.CanAim()
 					and not player:GetAttribute("Spectating") and (not state or state:GetAttribute("Phase") == "InProgress")
-				if traveling and not Camera.IsTraveling() then controls.reset() end
+				if traveling ~= Camera.IsTraveling() then controls.reset() end
 				traveling = Camera.IsTraveling()
-				local scout
-				x, z, scout = controls.sample(enabled)
-				Camera.SetTouchScout(scout)
+				x, z, center = controls.sample(enabled)
 				if not enabled then InputController.StopTouchAttack() end
 			elseif UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
+				center = recenter:GetState()
 				x = (if right:GetState() then 1 else 0) - (if left:GetState() then 1 else 0)
 				z = (if back:GetState() then 1 else 0) - (if forward:GetState() then 1 else 0)
 			else
 				return
 			end
 			if not humanoid then return end
-			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,jump:GetState()) end
-			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); humanoid.Jump = false; return end
+			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,center) end
+			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); return end
 			player:Move(Camera.MoveDirection(x, z), false)
-			humanoid.Jump = jump:GetState() and humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping)
 		end)
 	end
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
@@ -211,10 +200,7 @@ function InputController.Start()
 			Camera.Zoom(input.Position.Z)
 			return
 		end
-		local character = player.Character
-		if not character or not Neji.switchSight(input.Position.Z, character:GetAttribute("NejiForward") == true) then return end
-		-- Don't cancel a targeted technique or send extra toggles during a wheel burst.
-		changeSight()
+		InputController.ChangeSight(input.Position.Z)
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
 		if attack and input == attack.input then updateAttack(true)

@@ -173,7 +173,7 @@ end
 
 function Aim.hint(reason: string?): string
 	if Input.PreferredInput == Enum.PreferredInput.Touch then
-		return (reason or "Коснитесь места выхода или врага").."\nСтик — обзор  ·  Прыжок — к входу"
+		return (reason or "Коснитесь места выхода или врага").."\nСтик — обзор  ·  Тап по центру стика — к входу"
 	end
 	local action = reason or (if lastVictim then "ЛКМ — выход с ударом" else "ЛКМ — выход")
 	return action.."  ·  ПКМ / E — отмена\nWASD / край экрана — обзор  ·  Пробел — к входу"

@@ -5775,8 +5775,7 @@ return table.freeze(Layout)
 					<Item class="ModuleScript" referent="RBXF37530A0047348ACBEE5FFD6BF9BECD3">
 						<Properties>
 							<ProtectedString name="Source"><![CDATA[--!strict
--- Both thumbs are tracked by InputObject identity, including outside the
--- original hit areas. Only the three GuiButtons consume world taps.
+-- Follow the stick finger by identity so the other thumb can attack or aim.
 local Touch = {}
 
 function Touch.diameter(width: number, height: number): number
@@ -5791,7 +5790,7 @@ function Touch.axes(x: number, y: number, radius: number): (number, number)
 	return x*scale, y*scale
 end
 
-function Touch.mount(jump: InputAction, tapView: () -> ())
+function Touch.mount()
 	local View = require(script.Parent.MobaHUDView)
 	local input = game:GetService("UserInputService")
 	local gui = Instance.new("ScreenGui")
@@ -5803,17 +5802,6 @@ function Touch.mount(jump: InputAction, tapView: () -> ())
 	gui.Enabled = false
 
 	local cyan = Color3.fromRGB(121,227,235)
-	local function button(name: string)
-		local b = Instance.new("TextButton")
-		b.Name, b.Text, b.AutoButtonColor = name, "", false
-		b.AnchorPoint = Vector2.new(.5,.5)
-		b.BackgroundColor3 = View.Ink
-		b.BackgroundTransparency = .24
-		View.round(b)
-		View.rim(b, View.Brass, 1.5).Transparency = .22
-		b.Parent = gui
-		return b
-	end
 	local function dot(parent: GuiObject, name: string, size: number, color: Color3)
 		local f = View.frame(parent, name, UDim2.fromScale(size,size), UDim2.fromScale(.5,.5))
 		f.AnchorPoint = Vector2.new(.5,.5)
@@ -5821,7 +5809,13 @@ function Touch.mount(jump: InputAction, tapView: () -> ())
 		View.round(f)
 		return f
 	end
-	local pad = button("Move")
+	local pad = Instance.new("TextButton")
+	pad.Name, pad.Text, pad.AutoButtonColor = "Move", "", false
+	pad.AnchorPoint = Vector2.new(.5,.5)
+	pad.BackgroundColor3 = View.Ink
+	View.round(pad)
+	View.rim(pad, View.Brass, 1.5).Transparency = .22
+	pad.Parent = gui
 	pad.BackgroundTransparency = .53
 	local track = dot(pad, "Track", .73, View.Ink)
 	track.BackgroundTransparency = .78
@@ -5837,105 +5831,59 @@ function Touch.mount(jump: InputAction, tapView: () -> ())
 	local core = dot(knob, "Core", .64, cyan)
 	core.BackgroundTransparency = .65
 	dot(core, "Center", .35, View.Text)
-	local leap = button("Jump")
-	for _, y in {.4, .61} do
-		for side = -1,1,2 do
-			local bar = View.frame(leap, "Chevron", UDim2.fromScale(.33,.076), UDim2.fromScale(.5+.12*side,y))
-			bar.AnchorPoint, bar.Rotation, bar.BackgroundColor3 = Vector2.new(.5,.5), side*39, View.Text
-			View.round(bar)
-		end
-	end
-	local binding = Instance.new("InputBinding")
-	binding.Name = "TouchJump"
-	binding.UIButton, binding.Parent = leap, jump
-	local scope = button("Scout")
-	local lens = dot(scope, "Lens", .49, View.Ink)
-	View.rim(lens, View.Text, 2)
-	dot(lens, "Pupil", .37, cyan)
-	for side = -1,1,2 do
-		local mark = dot(scope, "Focus", .085, View.Text)
-		mark.Position = UDim2.fromScale(.5+side*.35,.5)
-	end
-
 	local move: InputObject? = nil
-	local scout: InputObject? = nil
-	local start = Vector2.zero
-	local dragged = false
-	local function releaseMove()
+	local tapUntil, recenter = 0, false
+	local function nearCenter(touch: InputObject): boolean
+		local center = pad.AbsolutePosition + pad.AbsoluteSize*.5
+		return (Vector2.new(touch.Position.X,touch.Position.Y)-center).Magnitude <= pad.AbsoluteSize.X*.15
+	end
+	local function reset()
+		tapUntil, recenter = 0, false
 		move = nil
 		knob.Position = UDim2.fromScale(.5,.5)
 		rim.Color, core.BackgroundTransparency = View.Gold, .65
-	end
-	local function releaseScout()
-		scout = nil
-		scope.BackgroundColor3 = View.Ink
-	end
-	local function reset()
-		releaseMove()
-		releaseScout()
 	end
 	local function resize()
 		reset()
 		local size = gui.AbsoluteSize
 		local d = Touch.diameter(size.X, size.Y)
-		local small = math.clamp(math.floor(d*.43), math.min(40, d*.46), 58)
 		pad.Size = UDim2.fromOffset(d,d)
 		pad.Position = UDim2.new(0,d*.65,1,-d*.65)
-		scope.Size, leap.Size = UDim2.fromOffset(small,small), UDim2.fromOffset(small,small)
-		local y = -d*1.22 - small/2
-		scope.Position = UDim2.new(0,d*.4,1,y)
-		leap.Position = UDim2.new(0,d*.9,1,y)
 	end
 	pad.InputBegan:Connect(function(touch)
 		if move or touch.UserInputType ~= Enum.UserInputType.Touch then return end
 		move = touch
+		tapUntil = if nearCenter(touch) then os.clock()+.25 else 0
 		rim.Color, core.BackgroundTransparency = cyan, .28
 	end)
-	scope.InputBegan:Connect(function(touch)
-		if scout or touch.UserInputType ~= Enum.UserInputType.Touch then return end
-		scout = touch
-		start, dragged = Vector2.new(touch.Position.X,touch.Position.Y), false
-		scope.BackgroundColor3 = Color3.fromRGB(46,100,120)
-	end)
 	input.TouchEnded:Connect(function(touch)
-		if touch == move then
-			releaseMove()
-		elseif touch == scout then
-			releaseScout()
-			local delta = Vector2.new(touch.Position.X,touch.Position.Y)-start
-			if not dragged and delta.Magnitude < 9 and touch.UserInputState == Enum.UserInputState.End then tapView() end
-		end
+		if touch ~= move then return end
+		local tap = touch.UserInputState == Enum.UserInputState.End and os.clock() <= tapUntil and nearCenter(touch)
+		reset()
+		recenter = tap
 	end)
 	gui.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 	resize()
 
-	local function sample(enabled: boolean): (number, number, Vector2)
+	local function sample(enabled: boolean): (number, number, boolean)
 		if gui.Enabled ~= enabled then
 			gui.Enabled = enabled
 			if not enabled then reset() end
 		end
 		local x, y = 0, 0
-		local view = Vector2.zero
+		local tap = recenter
+		recenter = false
 		local stick = move
 		if stick and stick.UserInputState == Enum.UserInputState.Cancel then
-			releaseMove()
+			reset()
 		elseif stick then
+			if tapUntil > 0 and not nearCenter(stick) then tapUntil = 0 end
 			local center = pad.AbsolutePosition + pad.AbsoluteSize*.5
 			x,y = Touch.axes(stick.Position.X-center.X, stick.Position.Y-center.Y, pad.AbsoluteSize.X*.32)
 			knob.Position = UDim2.fromScale(.5+x*.31,.5+y*.31)
 		end
-		local finger = scout
-		if finger and finger.UserInputState == Enum.UserInputState.Cancel then
-			releaseScout()
-		elseif finger then
-			local delta = Vector2.new(finger.Position.X,finger.Position.Y)-start
-			if delta.Magnitude >= 9 then
-				dragged = true
-				view = Vector2.new(Touch.axes(delta.X,delta.Y,scope.AbsoluteSize.X*1.2))
-			end
-		end
-		return x, y, view
+		return x, y, tap
 	end
 	return {sample=sample, reset=reset}
 end
@@ -6038,6 +5986,7 @@ local function paint(g:Gesture)
 	cost.Text = reason or (if remaining>0 then string.format("Откат  %.1f с",remaining) elseif price and price>0 then tostring(price).." чакры" else "Без затрат")
 	local aim = Targeting.IsTargeted(aimId(choice)) and choice.id~="ObitoTravel"
 	hint.Text = if g.cancel then "Отпусти для отмены"
+		elseif choice.id=="NejiEye" then "↑ Взгляд вдаль   ↓ Вокруг"
 		elseif aim and expanded then "←  Сдвинь для прицела"
 		elseif aim and g.delta then "Отпусти для удара"
 		elseif aim then "Автоприцел"
@@ -6105,7 +6054,12 @@ local function release(input:InputObject)
 		Abilities.SelectionChanged()
 		return
 	end
-	Abilities.ReleaseTouch(choice.id,choice.quick,choice.command,g.delta)
+	local delta=g.delta
+	if choice.id=="NejiEye" and delta and math.abs(delta.Y)>=g.step and math.abs(delta.Y)>math.abs(delta.X) then
+		CombatInput.ChangeSight(-delta.Y)
+		return
+	end
+	Abilities.ReleaseTouch(choice.id,choice.quick,choice.command,delta)
 end
 
 function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,desktop:()->())
@@ -7183,7 +7137,7 @@ end
 
 function Aim.hint(reason: string?): string
 	if Input.PreferredInput == Enum.PreferredInput.Touch then
-		return (reason or "Коснитесь места выхода или врага").."\nСтик — обзор  ·  Прыжок — к входу"
+		return (reason or "Коснитесь места выхода или врага").."\nСтик — обзор  ·  Тап по центру стика — к входу"
 	end
 	local action = reason or (if lastVictim then "ЛКМ — выход с ударом" else "ЛКМ — выход")
 	return action.."  ·  ПКМ / E — отмена\nWASD / край экрана — обзор  ·  Пробел — к входу"
@@ -8983,7 +8937,7 @@ local previousType = Enum.CameraType.Custom
 local previousFov = 70
 local previousListener: {any}? = nil
 local pivot: Vector3? = nil
-local desktopZoom, touchZoom, distance = Config.Distance, Config.Touch.Distance, Config.Distance
+local desktopZoom, distance = Config.Distance, Config.Distance
 local scout = Vector3.zero
 local faded: {[BasePart]: number} = {}
 local nextScan = 0
@@ -8992,15 +8946,10 @@ local checkedFrame = -1
 local pointerPosition = Vector2.zero
 local overWorld = false
 local feedback: Frame? = nil
-type Travel = {entry: Vector3, center: Vector3, savedZoom: number, savedTouch: number, x: number, z: number, recenter: boolean}
+type Travel = {entry: Vector3, center: Vector3, savedZoom: number, x: number, z: number, recenter: boolean}
 local travel: Travel? = nil
 local kamuiEntry: Vector3? = nil
-local touchScout = Vector2.zero
 local touchDirection: Vector3? = nil
-
-function Controller.SetTouchScout(offset: Vector2)
-	touchScout = offset
-end
 
 function Controller.SetTouchDirection(direction: Vector3?)
 	touchDirection = direction
@@ -9080,12 +9029,6 @@ function Controller.Zoom(steps: number)
 	desktopZoom = math.clamp(desktopZoom - steps * Config.ZoomStep, Config.MinimumDistance, Config.MaximumDistance)
 end
 
-function Controller.CycleZoom()
-	local preset = Config.Touch
-	touchZoom = if touchZoom == preset.Distance then preset.MinimumDistance
-		elseif touchZoom < preset.Distance then preset.MaximumDistance else preset.Distance
-end
-
 function Controller.IsTraveling(): boolean
 	return travel ~= nil
 end
@@ -9093,7 +9036,7 @@ end
 function Controller.BeginTravel(entry: Vector3)
 	if travel then return end
 	local start = Landing.clamp(entry)
-	travel = {entry = start, center = start, savedZoom = desktopZoom, savedTouch = touchZoom, x = 0, z = 0, recenter = true}
+	travel = {entry = start, center = start, savedZoom = desktopZoom, x = 0, z = 0, recenter = true}
 	nextScan = 0
 end
 
@@ -9101,7 +9044,7 @@ function Controller.EndTravel()
 	local view = travel
 	if not view then return end
 	travel = nil
-	desktopZoom, touchZoom = view.savedZoom, view.savedTouch
+	desktopZoom = view.savedZoom
 	pivot, scout, nextScan = nil, Vector3.zero, 0
 end
 
@@ -9291,9 +9234,6 @@ function Controller.SetEnabled(value: boolean)
 end
 
 local function lookAhead(camera: Camera, horizontal: CFrame): Vector3
-	if Input.PreferredInput == Enum.PreferredInput.Touch then
-		return if Controller.CanMove() then Controller.MoveDirection(touchScout.X, touchScout.Y) * Config.ScoutRange else Vector3.zero
-	end
 	if not (Input:IsKeyDown(Enum.KeyCode.LeftAlt) or Input:IsKeyDown(Enum.KeyCode.RightAlt)) or not Controller.CanAim() then return Vector3.zero end
 	local size = camera.ViewportSize
 	if size.X <= 0 or size.Y <= 0 then return Vector3.zero end
@@ -9353,7 +9293,7 @@ local function render(dt: number)
 	local horizontal = CFrame.lookAlong(Vector3.zero, Controller.MoveDirection(0,-1))
 	local touch = Input.PreferredInput == Enum.PreferredInput.Touch
 	local preset = if touch then Config.Touch else Config
-	local zoom = if touch then touchZoom else desktopZoom
+	local zoom = if touch then Config.Touch.Distance else desktopZoom
 	local rotation = horizontal * CFrame.Angles(-math.rad(preset.Depression), 0, 0)
 	local entry = model:GetAttribute("ObitoKamuiEntry")
 	if typeof(entry) == "Vector3" then
@@ -9394,7 +9334,7 @@ local function render(dt: number)
 	else
 		pivot = last:Lerp(anchor, Rules.alpha(Config.Smoothing,dt))
 		distance += (zoom*scale - distance) * Rules.alpha(Config.ZoomSpeed,dt)
-		scout = scout:Lerp(lookAhead(camera, horizontal), Rules.alpha(Config.ScoutSpeed,dt))
+		scout = if touch then Vector3.zero else scout:Lerp(lookAhead(camera, horizontal), Rules.alpha(Config.ScoutSpeed,dt))
 	end
 	local lift = Rules.lift(distance, Config.FieldOfView, preset.HeroScreenY)
 	local focus = (pivot :: Vector3) + scout - rotation.UpVector*lift + horizontal:VectorToWorldSpace(humanoid.CameraOffset)
@@ -15239,9 +15179,11 @@ local function updateAttack(release: boolean)
 	if release then InputController.StopTouchAttack() end
 end
 
-local function changeSight()
+function InputController.ChangeSight(direction: number)
+	local character = player.Character
+	if not character or not Neji.switchSight(direction, character:GetAttribute("NejiForward") == true) then return end
 	if Abilities.SelectedAbility() or player:GetAttribute("TouchSkillHeld") then return end
-	-- Suppress repeated wheel ticks, but let explicit taps show cast errors.
+	-- Suppress repeated wheel ticks, but let explicit swipes show cast errors.
 	if not touchMode() and (Abilities.Remaining("NejiSight") > 0 or Abilities.AbilityUnavailable("NejiSight")) then return end
 	Abilities.TryCast("NejiSight")
 end
@@ -15277,33 +15219,22 @@ function InputController.Start()
 		end
 		local forward, back = bind(Enum.KeyCode.W), bind(Enum.KeyCode.S)
 		local left, right = bind(Enum.KeyCode.A), bind(Enum.KeyCode.D)
-		local jump = bind(Enum.KeyCode.Space)
+		local recenter = bind(Enum.KeyCode.Space)
 		context.Parent = game:GetService("ReplicatedStorage")
 		context.Enabled = true
-		local controls: typeof(Touch.mount(jump, function() end))? = nil
+		local controls: typeof(Touch.mount())? = nil
 		local function reset()
 			InputController.StopTouchAttack()
 			setHeld(false)
 			if controls then controls.reset() end
-			Camera.SetTouchScout(Vector2.zero)
 			Camera.SetTravelInput(0,0,false)
 		end
 		local function switchInput()
 			reset()
 			if touchMode() then
-				-- The tactical controller owns both movement and jump. Suppress
-				-- Roblox's built-in mobile pad underneath the attack buttons.
+				-- Use only our movement stick. Hide Roblox's native pad and jump.
 				Gui.TouchControlsEnabled = false
-				if not controls then
-					controls = Touch.mount(jump, function()
-						if not Camera.CanAim() then return end
-						if player:GetAttribute("HeroId") == "Neji" and Abilities.IsUnlocked("NejiSight") then
-							changeSight()
-						else
-							Camera.CycleZoom()
-						end
-					end)
-				end
+				if not controls then controls = Touch.mount() end
 			elseif controls then
 				controls.sample(false)
 			end
@@ -15319,28 +15250,26 @@ function InputController.Start()
 		RunService:BindToRenderStep("CombatMovement", Enum.RenderPriority.Character.Value + 1, function()
 			local character = player.Character
 			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
-			local x, z = 0, 0
+			local x, z, center = 0, 0, false
 			if touchMode() and controls then
 				local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
 				local enabled = humanoid ~= nil and humanoid.Health > 0 and Camera.CanAim()
 					and not player:GetAttribute("Spectating") and (not state or state:GetAttribute("Phase") == "InProgress")
-				if traveling and not Camera.IsTraveling() then controls.reset() end
+				if traveling ~= Camera.IsTraveling() then controls.reset() end
 				traveling = Camera.IsTraveling()
-				local scout
-				x, z, scout = controls.sample(enabled)
-				Camera.SetTouchScout(scout)
+				x, z, center = controls.sample(enabled)
 				if not enabled then InputController.StopTouchAttack() end
 			elseif UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
+				center = recenter:GetState()
 				x = (if right:GetState() then 1 else 0) - (if left:GetState() then 1 else 0)
 				z = (if back:GetState() then 1 else 0) - (if forward:GetState() then 1 else 0)
 			else
 				return
 			end
 			if not humanoid then return end
-			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,jump:GetState()) end
-			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); humanoid.Jump = false; return end
+			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,center) end
+			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); return end
 			player:Move(Camera.MoveDirection(x, z), false)
-			humanoid.Jump = jump:GetState() and humanoid:GetStateEnabled(Enum.HumanoidStateType.Jumping)
 		end)
 	end
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
@@ -15373,10 +15302,7 @@ function InputController.Start()
 			Camera.Zoom(input.Position.Z)
 			return
 		end
-		local character = player.Character
-		if not character or not Neji.switchSight(input.Position.Z, character:GetAttribute("NejiForward") == true) then return end
-		-- Don't cancel a targeted technique or send extra toggles during a wheel burst.
-		changeSight()
+		InputController.ChangeSight(input.Position.Z)
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
 		if attack and input == attack.input then updateAttack(true)
@@ -41581,39 +41507,17 @@ return Contact
 				<Item class="ModuleScript" referent="RBX97899C33249248BCA30DC123B79B75AF">
 				<Properties>
 					<ProtectedString name="Source"><![CDATA[--!strict
-local HeroMovement = { JumpHeight = 1.25 }
+local HeroMovement = {}
 
-function HeroMovement.canJump(humanoid: Humanoid): boolean
-	return humanoid.JumpHeight > 0 and not humanoid:GetAttribute("JumpLocks")
-end
-
--- SetStateEnabled is local to each simulation. Mirror the server's height
--- (zero during a stun, sleep or cast) and independent jump-only restrictions.
+-- SetStateEnabled does not replicate. Apply on both the server and the owner.
+-- Keep freefall and vertical impulses available to abilities and knockbacks.
 function HeroMovement.bind(humanoid: Humanoid)
 	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
 	humanoid.AutoJumpEnabled = false
-	local function refresh()
-		local enabled = HeroMovement.canJump(humanoid)
-		humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, enabled)
-		if not enabled then humanoid.Jump = false end
-	end
-	humanoid:GetPropertyChangedSignal("JumpHeight"):Connect(refresh)
-	humanoid:GetAttributeChangedSignal("JumpLocks"):Connect(refresh)
-	refresh()
-end
-
--- A trap can outlive the stun or overlap another trap. Never overwrite the
--- movement snapshot that FighterStateService restores after crowd control.
-function HeroMovement.lockJump(humanoid: Humanoid): () -> ()
-	local count = (humanoid:GetAttribute("JumpLocks") or 0) :: number
-	humanoid:SetAttribute("JumpLocks", count + 1)
-	local released = false
-	return function()
-		if released then return end
-		released = true
-		local remaining = ((humanoid:GetAttribute("JumpLocks") or 0) :: number) - 1
-		humanoid:SetAttribute("JumpLocks", if remaining > 0 then remaining else nil)
-	end
+	humanoid.Jump = false
+	humanoid.JumpPower = 0
+	humanoid.JumpHeight = 0
 end
 
 return table.freeze(HeroMovement)
@@ -46618,13 +46522,10 @@ return table.freeze({
 	ZoomSpeed = 10,
 	TeleportDistance = 32,
 	HeroScreenY = 0.43,
-	-- Touch keeps the whole desktop view available on the third step.
 	Touch = table.freeze({
 		Depression = 46,
 		HeroScreenY = 0.45,
 		Distance = 50,
-		MinimumDistance = 38,
-		MaximumDistance = 79,
 	}),
 	AimDeadzone = 0.85,
 	ScoutRange = 145,
@@ -57984,8 +57885,8 @@ local function restoreMovement(fighter: Fighter)
 	local humanoid, root = fighter.humanoid, fighter.root
 	if humanoid.Parent then
 		humanoid.WalkSpeed = effectiveSpeed(fighter.character,walkSpeeds[fighter.character] or saved.walkSpeed)
-		humanoid.JumpPower = saved.jumpPower
-		humanoid.JumpHeight = saved.jumpHeight
+		humanoid.JumpPower = if fighter.player then 0 else saved.jumpPower
+		humanoid.JumpHeight = if fighter.player then 0 else saved.jumpHeight
 		humanoid.AutoRotate = saved.autoRotate
 	end
 	if saved.ownershipChanged and not fighter.networkLease and root.Parent and root:CanSetNetworkOwnership() then
@@ -69879,8 +69780,6 @@ local function characterAdded(player: Player, character: Model)
 		local root = character:WaitForChild("HumanoidRootPart", 10)
 		if player.Character ~= character or player.Parent ~= Players then return end
 		if not humanoid or not humanoid:IsA("Humanoid") or not root or not root:IsA("BasePart") then return end
-		humanoid.UseJumpPower = false
-		humanoid.JumpHeight = HeroMovement.JumpHeight
 		HeroMovement.bind(humanoid)
 		if epoch ~= current.roundId or not canSpawn(player) then invalidateCharacter(player); return end
 		local respawn = player.RespawnLocation
@@ -78617,7 +78516,7 @@ local function summonStrike(summon: Model, victim: Model, amount: number)
 	if hp then Damage.ApplyAttack(summon, hp, amount) end
 end
 
-function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3,Model)->())?):Model?
+function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)->())?):Model?
 	local wood=kind=="WoodClone"
 	local dragon=kind=="WoodDragon"
 	local water=kind=="ZabuzaClone"
@@ -78796,7 +78695,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 					nextAttack=gripUntil
 					m:SetAttribute("DragonBiteAt",t)
 					local notifyGrip=onDragonGrip
-					if notifyGrip then notifyGrip(m,dest.Position,victim) end
+					if notifyGrip then notifyGrip(m,dest.Position) end
 					Navigation.Place(m,source,dest.CFrame,2.5)
 					local player=Players:GetPlayerFromCharacter(victim)
 					local life=victim:GetAttribute("LifeId")
@@ -100217,7 +100116,6 @@ return Appearance
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local Field=require(script.Parent.KakashiField)
 local Definitions=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
-local HeroMovement = require(game.ReplicatedStorage.Shared.Combat.HeroMovement)
 local Collision = require(script.Parent.SummonCollision)
 local Fighters=require(script.Parent.FighterStateService)
 local Waves=require(script.Parent.MadaraWaves)
@@ -100236,7 +100134,7 @@ local trunkCount, groveRadius, groveDuration = 15, 12.5, 6.8
 -- Tangent segments meet at each corner. Only bodies collide with these
 -- connections, so line-of-sight rays still see the original individual trunks.
 local segmentWidth = 2 * groveRadius * math.tan(math.pi / trunkCount) + .1
-function FieldSpells.dragonGrove(c:any,dragon:Model,center:Vector3,victim:Model)
+function FieldSpells.dragonGrove(c:any,dragon:Model,center:Vector3)
 	task.delay(1.22,function()
 		if not c.alive() or not dragon.Parent then return end
 		local grove=Instance.new("Folder")
@@ -100244,8 +100142,7 @@ function FieldSpells.dragonGrove(c:any,dragon:Model,center:Vector3,victim:Model)
 		grove.Parent=workspace
 		local ray=RaycastParams.new()
 		ray.RespectCanCollide=true
-		ray.ExcludeInstances={c.model,dragon,grove,victim}
-		local segments = 0
+		ray.ExcludeInstances={c.model,dragon,grove}
 		for i=1,trunkCount do
 			local angle=2*math.pi*i/trunkCount
 			local direction=Vector3.new(math.cos(angle),0,math.sin(angle))
@@ -100264,27 +100161,13 @@ function FieldSpells.dragonGrove(c:any,dragon:Model,center:Vector3,victim:Model)
 				local top = math.max(floor.Position.Y+6,center.Y+3)
 				local offset = Vector3.yAxis*((top+bottom)*.5-trunk.Position.Y)
 				Collision.Hull(trunk,trunk,Vector3.new(segmentWidth,top-bottom,2.8),CFrame.lookAlong(offset,direction))
-				segments += 1
 				c.emit("Tree",floor.Position,floor.Position,groveDuration)
 			end
 		end
 		local expires = clock() + groveDuration
-		local humanoid = victim:FindFirstChildOfClass("Humanoid")
-		local function inside(): boolean
-			return victim.Parent ~= nil and humanoid ~= nil and humanoid.Health > 0
-				and (victim:GetPivot().Position-center).Magnitude <= groveRadius
-		end
-		local release: (() -> ())? = nil
-		if segments == trunkCount and victim:GetAttribute("EntityKind") == "Hero" and humanoid and inside() then
-			local unlock = HeroMovement.lockJump(humanoid)
-			release = unlock
-			grove.ChildRemoved:Once(function() unlock() end)
-		end
 		while grove.Parent and c.alive() and clock() < expires do
-			if release and not inside() then release(); release = nil end
 			task.wait(math.min(.2,math.max(0,expires-clock())))
 		end
-		if release then release() end
 		grove:Destroy()
 	end)
 end
@@ -100373,7 +100256,7 @@ function FieldSpells.cast(c:any):boolean
 			if not wood and c.state.dragon and c.state.dragon.Parent then c.state.dragon:Destroy() end
 			for i=1,count do
 				local summon=Field.summon(c.model,if wood then "WoodClone" else "WoodDragon",i,nil,c.spell.duration,
-					if wood then 26+math.floor(1.3*(c.level-1)) else 140,c.agi,c.alive,if wood then nil else c.point,c.level,if wood then nil else function(dragon:Model,point:Vector3,victim:Model) FieldSpells.dragonGrove(c,dragon,point,victim) end)
+					if wood then 26+math.floor(1.3*(c.level-1)) else 140,c.agi,c.alive,if wood then nil else c.point,c.level,if wood then nil else function(dragon:Model,point:Vector3) FieldSpells.dragonGrove(c,dragon,point) end)
 				if not wood then c.state.dragon=summon end
 			end
 		end)

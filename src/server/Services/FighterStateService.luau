@@ -74,8 +74,8 @@ local function restoreMovement(fighter: Fighter)
 	local humanoid, root = fighter.humanoid, fighter.root
 	if humanoid.Parent then
 		humanoid.WalkSpeed = effectiveSpeed(fighter.character,walkSpeeds[fighter.character] or saved.walkSpeed)
-		humanoid.JumpPower = saved.jumpPower
-		humanoid.JumpHeight = saved.jumpHeight
+		humanoid.JumpPower = if fighter.player then 0 else saved.jumpPower
+		humanoid.JumpHeight = if fighter.player then 0 else saved.jumpHeight
 		humanoid.AutoRotate = saved.autoRotate
 	end
 	if saved.ownershipChanged and not fighter.networkLease and root.Parent and root:CanSetNetworkOwnership() then

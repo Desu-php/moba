@@ -230,7 +230,7 @@ local function summonStrike(summon: Model, victim: Model, amount: number)
 	if hp then Damage.ApplyAttack(summon, hp, amount) end
 end
 
-function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3,Model)->())?):Model?
+function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)->())?):Model?
 	local wood=kind=="WoodClone"
 	local dragon=kind=="WoodDragon"
 	local water=kind=="ZabuzaClone"
@@ -409,7 +409,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 					nextAttack=gripUntil
 					m:SetAttribute("DragonBiteAt",t)
 					local notifyGrip=onDragonGrip
-					if notifyGrip then notifyGrip(m,dest.Position,victim) end
+					if notifyGrip then notifyGrip(m,dest.Position) end
 					Navigation.Place(m,source,dest.CFrame,2.5)
 					local player=Players:GetPlayerFromCharacter(victim)
 					local life=victim:GetAttribute("LifeId")

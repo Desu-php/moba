@@ -89,6 +89,7 @@ local function paint(g:Gesture)
 	cost.Text = reason or (if remaining>0 then string.format("Откат  %.1f с",remaining) elseif price and price>0 then tostring(price).." чакры" else "Без затрат")
 	local aim = Targeting.IsTargeted(aimId(choice)) and choice.id~="ObitoTravel"
 	hint.Text = if g.cancel then "Отпусти для отмены"
+		elseif choice.id=="NejiEye" then "↑ Взгляд вдаль   ↓ Вокруг"
 		elseif aim and expanded then "←  Сдвинь для прицела"
 		elseif aim and g.delta then "Отпусти для удара"
 		elseif aim then "Автоприцел"
@@ -156,7 +157,12 @@ local function release(input:InputObject)
 		Abilities.SelectionChanged()
 		return
 	end
-	Abilities.ReleaseTouch(choice.id,choice.quick,choice.command,g.delta)
+	local delta=g.delta
+	if choice.id=="NejiEye" and delta and math.abs(delta.Y)>=g.step and math.abs(delta.Y)>math.abs(delta.X) then
+		CombatInput.ChangeSight(-delta.Y)
+		return
+	end
+	Abilities.ReleaseTouch(choice.id,choice.quick,choice.command,delta)
 end
 
 function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,desktop:()->())
