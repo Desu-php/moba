@@ -2,6 +2,7 @@
 -- Travel uses the shared ability selection lifecycle, but the caster and
 -- destination are in different spaces. Never cast a ray from the room.
 local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Landing = require(Shared.Combat.ObitoKamuiLanding)
 local Camera = require(script.Parent.CameraController)
@@ -142,7 +143,8 @@ function Aim.evaluate(point: Vector2?, confirm: boolean): (any,string?,Vector3?)
 		if hit.Instance:IsDescendantOf(include[index]) then actor = include[index] :: Model; break end
 	end
 	local victim = if actor and actor:GetAttribute("TeamId") ~= own:GetAttribute("TeamId") then actor else nil
-	if confirm and lastVictim and victim ~= lastVictim then return nil, "Цель сместилась. Выберите выход ещё раз", hit.Position end
+	-- A tap chooses its own destination, independent of the camera-centre preview.
+	if confirm and not point and lastVictim and victim ~= lastVictim then return nil, "Цель сместилась. Выберите выход ещё раз", hit.Position end
 	if victim and not Visibility.selectable(victim,confirm) then return nil, "Враг недоступен для удара", hit.Position end
 	local raw = if actor then actor:GetPivot().Position else hit.Position
 	local center = Landing.resolve(own,raw,victim,hidden)
@@ -150,11 +152,11 @@ function Aim.evaluate(point: Vector2?, confirm: boolean): (any,string?,Vector3?)
 	return victim or raw, nil, center - Vector3.yAxis*3.35
 end
 
-function Aim.preview(): string?
+function Aim.preview(point: Vector2?): string?
 	local v = view
 	if not v then return "Выход недоступен" end
 	local target, reason, position
-	if Camera.CanAim() then target, reason, position = Aim.evaluate(nil,false) end
+	if Camera.CanAim() then target, reason, position = Aim.evaluate(point,false) end
 	local victim = if typeof(target) == "Instance" then target :: Model else nil
 	lastVictim = victim
 	v.outline.Adornee, v.outline.Enabled = victim, victim ~= nil
@@ -170,6 +172,9 @@ function Aim.preview(): string?
 end
 
 function Aim.hint(reason: string?): string
+	if Input.PreferredInput == Enum.PreferredInput.Touch then
+		return (reason or "Коснитесь места выхода или врага").."\nСтик — обзор  ·  Прыжок — к входу"
+	end
 	local action = reason or (if lastVictim then "ЛКМ — выход с ударом" else "ЛКМ — выход")
 	return action.."  ·  ПКМ / E — отмена\nWASD / край экрана — обзор  ·  Пробел — к входу"
 end

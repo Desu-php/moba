@@ -28,12 +28,13 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
   local state=player:FindFirstChild("HeroState")
   return if state then (state:GetAttribute("Rank_SasukeEyes") or 0) :: number else 0
  end
- local function resolve(key:string):string?
-  if open=="Eyes" then
+ local function resolve(key:string,family:string?):string?
+  local mode=family or open
+  if mode=="Eyes" then
    local c=player.Character
    return EyesMenu.resolve(key,eyeRank(),if c then (c:GetAttribute("SusanooForm") or 0) :: number else 0)
   end
-  if open=="Fire" then
+  if mode=="Fire" then
    local c=player.Character
    return FireMenu.resolve(key,if c then (c:GetAttribute("KirinReadyAt") or 0) :: number else 0,if c then (c:GetAttribute("KirinUntil") or 0) :: number else 0,workspace:GetServerTimeNow())
   end
@@ -111,6 +112,7 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
  end
  Run.Heartbeat:Connect(refresh)
  return {
+  resolve=resolve,
   close=hide,
   toggle=function(family:string)
    if open==family then Controller.CancelCloneCommand();hide()

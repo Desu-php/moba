@@ -4183,6 +4183,7 @@ Humanoid.HealthChanged:connect(regenHealth)
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
+local Input = game:GetService("UserInputService")
 local View = require(script.Parent.MobaHUDView)
 local Config = require(RS.Shared.Config.GameModeConfig)
 local Lobby = {}
@@ -4307,7 +4308,24 @@ function Lobby.Start()
 	end
 
 	local function layout()
-		local stacked = list.AbsoluteSize.X < 590
+		-- Keep both mode buttons and Start fixed. Only the team list scrolls,
+		-- even on a short landscape phone with the Roblox bar above the panel.
+		local touch = Input.PreferredInput == Enum.PreferredInput.Touch
+		title.TextSize = if touch then 19 else 27
+		title.Position = UDim2.fromOffset(16, if touch then 0 else 10)
+		hostName.Position = if touch then UDim2.fromOffset(160, 8) else UDim2.fromOffset(17, 51)
+		hostName.Size = UDim2.new(1, if touch then -248 else -34, 0, 24)
+		count.Position = UDim2.new(1, -116, 0, if touch then 5 else 17)
+		modes.Position = UDim2.fromOffset(16, if touch then 40 else 84)
+		detail.Position = UDim2.fromOffset(16, if touch then 82 else 132)
+		list.Position = UDim2.fromOffset(16, if touch then 114 else 170)
+		list.Size = UDim2.new(1, -32, 1, if touch then -174 else -244)
+		footer.Position = UDim2.new(0, 16, 1, if touch then -57 else -63)
+		for _, row in rows do
+			row.control.Size = UDim2.fromOffset(92, if touch then 44 else 40)
+			row.name.TextSize = if touch then 13 else 15
+		end
+		local stacked = panel.AbsoluteSize.X - 32 < (if touch then 488 else 590)
 		for side, column in columns do
 			column.Size = if stacked then UDim2.new(1, -6, 0, teamHeight) else UDim2.new(.5, -9, 0, teamHeight)
 			column.Position = if stacked then UDim2.fromOffset(0, (side - 1) * (teamHeight + 12))
@@ -4367,7 +4385,8 @@ function Lobby.Start()
 	end
 	table.insert(connections, remote.AttributeChanged:Connect(update))
 	table.insert(connections, Players.PlayerAdded:Connect(render))
-	table.insert(connections, list:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout))
+	table.insert(connections, panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout))
+	table.insert(connections, Input:GetPropertyChangedSignal("PreferredInput"):Connect(layout))
 	layout()
 	update()
 end
@@ -4418,7 +4437,7 @@ local Feedback=require(script.Parent.VFXController)
 local quickKey: Enum.KeyCode? = nil
 local UpgradeQueue=require(Shared.Abilities.RasenganUpgradeQueue)
 local QuickRules=require(Shared.Abilities.RasenganQuickCast)
-type QuickPlan={model:Model,target:Model?,wanted:string,steps:{string},awaiting:string?,castId:number,sentAt:number,sage:boolean,kcm:boolean}
+type QuickPlan={model:Model,target:Model?,wanted:string,steps:{string},awaiting:string?,castId:number,sentAt:number,sage:boolean,kcm:boolean,touch:boolean?,delta:Vector2?}
 local quickPlan:QuickPlan?=nil
 local upgrades: UpgradeQueue.State? = nil
 local upgradeCharacter: Model? = nil
@@ -4806,6 +4825,9 @@ local function reject(reason: string): boolean
  rejection=reason;rejectionUntil=os.clock()+2
  lastReason=reason; Controller.Changed:Fire(); return false
 end
+function Controller.SelectionChanged()
+ reject("Набор техник изменился · выберите заново")
+end
 local function cooldownReason(id:string):string?
  local left=Controller.Remaining(id)
  return if left>0 then string.format("Перезарядка · ещё %.1f с",math.ceil(left*10)/10) else nil
@@ -5021,7 +5043,14 @@ local function flushQuickCast()
   if m:GetAttribute("CombatState")=="Stunned" then return end
   if QuickRules.isAimStep(id) then
    quickPlan=nil
-   if not selectingCommand and p:GetAttribute("AbilityFamily")=="NarutoRasengan" then Controller.BeginTarget(id) end
+   if not selectingCommand then
+    if q.touch and Input.PreferredInput==Enum.PreferredInput.Touch then
+     if Controller.BeginTarget(id) then
+      local point=Targeting.TouchPoint(id,q.delta)
+      if point then Controller.ConfirmTarget(point) end
+     end
+    elseif p:GetAttribute("AbilityFamily")=="NarutoRasengan" then Controller.BeginTarget(id) end
+   end
    return
   end
  end
@@ -5043,15 +5072,38 @@ function Controller.ThrowEquipped(model: Model): boolean
 		and (model:GetAttribute("SageTechniquesReady") == true or model:GetAttribute("KcmRasenganGranted") == true)
 end
 
-function Controller.TryThrowRasenshuriken(): boolean
+function Controller.TryThrowRasenshuriken(point:Vector2?): boolean
  if quickPlan then return true end
  local model=Players.LocalPlayer.Character
  if not model or not Controller.ThrowEquipped(model) then return false end
  if model:GetAttribute("RasenganPhase")~="Holding" then return true end
- local target,reason=Targeting.Evaluate("RasenshurikenThrow")
+ if not point and Input.PreferredInput==Enum.PreferredInput.Touch then return not reject("Нет цели в выбранном направлении") end
+ local target,reason=Targeting.Evaluate("RasenshurikenThrow",point)
  if not target then reject(reason or "Выберите врага");return true end
  dispatch("RasenshurikenThrow",target)
  return true
+end
+-- The selector only commits on release. Use the normal validation, target
+-- confirmation and multi-step cast paths, including their rejection messages.
+function Controller.ReleaseTouch(id:string, quick:string?, command:string?, delta:Vector2?)
+ if selectingCommand=="ObitoTravel" then
+  if id=="ObitoTravel" then Controller.CancelCloneCommand() end
+  return
+ end
+ Controller.CancelCloneCommand()
+ if quick then
+  if not Controller.QuickCast(quick) then return end
+  if quickPlan and quickPlan.wanted==quick then
+   quickPlan.touch=true
+   quickPlan.delta=delta
+  end
+ elseif command then Controller.Command(command);return
+ elseif not Controller.TryCast(id) then return end
+ local aiming=Controller.SelectedAbility()
+ if aiming and aiming~="ObitoTravel" then
+  local point=Targeting.TouchPoint(aiming,delta)
+  if point then Controller.ConfirmTarget(point) end
+ end
 end
 local function flushUpgrades()
  local queue=upgrades; if not queue then return end
@@ -5159,7 +5211,9 @@ function Controller.Start()
    if blocked then Controller.CancelCloneCommand(); reject(blocked)
    else
     local reason=Targeting.Preview(selectingCommand)
-    lastReason=if selectingCommand=="ObitoTravel" then Travel.hint(reason) elseif reason then reason.." · ПКМ — отмена" else Targeting.Caption(selectingCommand)..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ — отмена")
+    lastReason=if selectingCommand=="ObitoTravel" then Travel.hint(reason)
+     elseif Input.PreferredInput==Enum.PreferredInput.Touch then Targeting.Caption(selectingCommand).." · коснитесь поля"
+     elseif reason then reason.." · ПКМ — отмена" else Targeting.Caption(selectingCommand)..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ — отмена")
    end
   end
 	end)
@@ -5186,11 +5240,19 @@ function Controller.Start()
   if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then clearUpgrades() end
   if selectingCommand and input.KeyCode==Enum.KeyCode.Escape then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
   if processed or Input:GetFocusedTextBox() or Gui.MenuIsOpen then return end
+  if input.UserInputType==Enum.UserInputType.Touch then
+   if not Pointer.worldClick(processed,input.Position) then return end
+   local point=Vector2.new(input.Position.X,input.Position.Y)
+   local item=Throw.selected()
+   if selectingCommand then Controller.ConfirmTarget(point)
+   elseif item then Throw.cast(item,false,point) end
+   return
+  end
   if selectingCommand then
    if input.UserInputType==Enum.UserInputType.MouseButton2 then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
-   if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+   if input.UserInputType==Enum.UserInputType.MouseButton1 then
     if not Pointer.worldClick(processed,input.Position) then return end
-    Controller.ConfirmTarget(if input.UserInputType==Enum.UserInputType.Touch then Vector2.new(input.Position.X,input.Position.Y) else nil)
+    Controller.ConfirmTarget()
    end
   end
  end)
@@ -5290,6 +5352,7 @@ local Gui=game:GetService("GuiService")
 local Run=game:GetService("RunService")
 local Kit=require(game.ReplicatedStorage.Shared.Abilities.SimpleAbilityKit)
 local Controller=require(script.Parent.AbilityController)
+local Touch=require(script.Parent.TouchSkills)
 local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local artKey=require(script.Parent.AbilityIconKey)
@@ -5356,6 +5419,35 @@ function Module.Start(panel:Frame)
  local kakashi=books.new(panel,blocked,"Kakashi",tooltip)
  local lightning=Lightning.new(panel,blocked,tooltip)
  local naruto=NarutoMenu.new(panel,blocked,tooltip)
+ Input:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+  if Touch.enabled() then
+   book.close();itachi.close();zabuza.close();neji.close();guy.close()
+   madara.close();obito.close();kakashi.close();lightning.close();naruto.close()
+  end
+  Controller.CancelCloneCommand()
+ end)
+ local function choices(i:number):({Touch.Choice},boolean)
+  local list:{Touch.Choice}={}
+  local id=action(i)
+  local slot=Kit.slots(hero(),form())[i]
+  if not id or not slot or not Controller.IsUnlocked(id) then return list,false end
+  if hero()=="OrangeNinja" and NarutoGroups.Groups[i] then
+   for _,entry in NarutoGroups.entries(i,NarutoMenu.context()) do
+    table.insert(list,{id=entry.id,name=entry.name,quick=entry.quick,command=entry.command})
+   end
+   return list,true
+  end
+  if hero()=="Sasuke" and form()<3 and (i==1 or i==2 or i==5) then
+   local family=if i==1 then "Lightning" elseif i==2 then "Fire" else "Eyes"
+   for _,key in Eyes.Keys do
+    local skill=lightning.resolve(key,family)
+    if skill and Controller.IsUnlocked(skill) then table.insert(list,{id=skill,name=Sasuke.Spells[skill].name}) end
+   end
+   return list,true
+  end
+  table.insert(list,{id=id,name=slot.name,quick=if slot.quick then wanted(i) else nil})
+  return list,false
+ end
  local function activate(index:number)
   local id=action(index)
   if blocked() or not id or not Controller.IsUnlocked(id) then return end
@@ -5372,7 +5464,7 @@ function Module.Start(panel:Frame)
  for i=1,5 do
   local b=View.skill(panel,"AbilitySlot"..i,i)
   buttons[i]=b
-  b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
+  Touch.bind(b,blocked,function() return choices(i) end,function() if Pointer.hudClick() then activate(i) end end)
  end
  Input.InputBegan:Connect(function(input,processed)
   if blocked() then return end
@@ -5485,6 +5577,651 @@ return Module
 							<UniqueId name="UniqueId">40a14d68f398799f0b19ede50000051a</UniqueId>
 						</Properties>
 					</Item>
+					<Item class="ModuleScript" referent="RBX1F9E44EBDC31491198BBDD29172C0AA2">
+						<Properties>
+							<ProtectedString name="Source"><![CDATA[--!strict
+local View = require(script.Parent.MobaHUDView)
+local Layout = require(script.Parent.TouchLayout)
+local Skills = require(script.Parent.TouchSkills)
+local CombatInput = require(script.Parent.InputController)
+local TouchHUD = {}
+
+local function attackButton(parent:Frame):TextButton
+	local b=Instance.new("TextButton")
+	b.Name="Attack"
+	b.Text=""
+	b.AnchorPoint=Vector2.new(.5,.5)
+	b.Size=UDim2.fromOffset(Layout.AttackSize,Layout.AttackSize)
+	b.BackgroundColor3=View.Ink
+	b.BackgroundTransparency=.12
+	b.Visible=false
+	View.round(b)
+	View.rim(b,View.Brass,2)
+	b.Parent=parent
+	local disc=View.frame(b,"Lacquer",UDim2.fromOffset(72,72),UDim2.fromOffset(5,5))
+	disc.BackgroundColor3=Color3.new(1,1,1)
+	View.round(disc)
+	View.rim(disc,View.Ember,1.5)
+	View.tint(disc,Color3.fromRGB(176,71,35),Color3.fromRGB(64,27,29))
+	local weapon=View.frame(disc,"Kunai",UDim2.fromScale(1,1),UDim2.new())
+	weapon.BackgroundTransparency=1
+	weapon.Rotation=41
+	local function part(x:number,y:number,w:number,h:number,color:Color3):Frame
+		local p=View.frame(weapon,"Detail",UDim2.fromOffset(w,h),UDim2.fromOffset(x,y))
+		p.AnchorPoint=Vector2.new(.5,.5)
+		p.BackgroundColor3=color
+		return p
+	end
+	local white=Color3.fromRGB(255,240,198)
+	part(36,22,18,18,white).Rotation=45
+	part(36,31,14,19,white)
+	part(39,30,6,21,View.Brass)
+	part(36,40,27,4,View.Ink)
+	part(36,41,25,2,white)
+	part(36,50,7,15,View.Ink)
+	for y=45,55,4 do part(36,y,7,2,View.Brass).Rotation=-18 end
+	local ring=part(36,61,8,8,View.Ink)
+	View.round(ring)
+	View.rim(ring,white,2)
+	b.InputBegan:Connect(function(input)
+		if not Skills.busy() then CombatInput.BeginTouchAttack(input,b) end
+	end)
+	return b
+end
+
+-- All values, art, cooldowns and interactions still belong to the desktop
+-- HUD's live controls. Save geometry once so hybrid devices can switch back.
+function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextButton})
+	Skills.mount(screen)
+	local attack=attackButton(panel)
+	local home:{[GuiObject]:{size:UDim2,pos:UDim2}}={}
+	local function find(name:string):GuiObject
+		return panel:FindFirstChild(name) :: GuiObject
+	end
+	local function place(obj:GuiObject,x:number,y:number,w:number,h:number)
+		if not home[obj] then home[obj]={size=obj.Size,pos=obj.Position} end
+		obj.Size=UDim2.fromOffset(w,h)
+		obj.Position=UDim2.fromOffset(x,y)
+	end
+	local stats=find("CharacterStats")
+	local statsScale=Instance.new("UIScale",stats)
+	local statsKey=find("StatsToggle"):FindFirstChild("Key") :: TextLabel
+	local gold=find("Gold") :: TextLabel
+	local toggle=find("StatsToggle")
+	local shop=View.label(gold,"Shop",UDim2.new(1,0,0,15),UDim2.new(0,0,1,-15),12)
+	shop.Text="ЛАВКА"
+	shop.Font=Enum.Font.GothamBold
+	shop.TextColor3=View.Gold
+	shop.Visible=false
+	View.round(gold,8)
+	local rim=View.rim(gold,View.Brass,1)
+	rim.Enabled=false
+	local active=false
+	return function(fox:boolean):boolean
+		local enabled=Skills.enabled()
+		if enabled~=active then
+			active=enabled
+			screen.ScreenInsets=if enabled then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.None
+			attack.Visible=enabled
+			for _,name in {"CombatStats","Inventory","Cord","HeroName"} do find(name).Visible=not enabled end
+			statsKey.Visible=not enabled
+			shop.Visible=enabled
+			rim.Enabled=enabled
+			gold.BackgroundTransparency=if enabled then .1 else 1
+			gold.BackgroundColor3=View.Ink
+			gold.TextYAlignment=if enabled then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center
+			gold.TextSize=if enabled then 18 else 16
+			for _,b in buttons do
+				(b:FindFirstChild("Key") :: TextLabel).Visible=not enabled
+				b.Size=UDim2.fromOffset(Layout.Size,if enabled then Layout.Size else Layout.Size+13)
+			end
+			if not enabled then
+				for obj,saved in home do obj.Size=saved.size;obj.Position=saved.pos end
+				panel.Position=UDim2.new(.5,0,1,-8)
+				statsScale.Scale=1
+				stats.Position=UDim2.fromOffset(0,-10)
+			end
+		end
+		if not enabled then return false end
+		local width,height=screen.AbsoluteSize.X,screen.AbsoluteSize.Y
+		if width<=0 or height<=0 then return true end
+		local s,center=Layout.metrics(width,height)
+		scale.Scale=s
+		panel.Size=UDim2.fromOffset(Layout.Width,Layout.Height)
+		panel.Position=UDim2.new(0,center,1,-6)
+		local right=(width-center)/s+Layout.Width/2
+		local bottom=Layout.Height+6/s
+		attack.Position=UDim2.fromOffset(right-Layout.AttackX,bottom-Layout.AttackY)
+		-- A newly learned technique must not move a button under the thumb.
+		for _,b in buttons do
+			if not b.Visible then continue end
+			local x,y=Layout.slot(b:GetAttribute("SkillIndex") :: number)
+			b.Position=UDim2.fromOffset(right-x-Layout.Size/2,bottom-y-Layout.Size/2)
+		end
+		place(find("Portrait"),3,50,46,46)
+		place(toggle,0,47,54,53)
+		place(find("Level"),32,77,22,22)
+		place(find("XP"),57,95,136,4)
+		place(find("Health"),57,if fox then 47 else 52,136,if fox then 15 else 18)
+		place(find("Mana"),57,if fox then 64 else 73,136,if fox then 14 else 17)
+		place(find("KuramaChakra"),57,80,136,13)
+		place(gold,199,54,62,39)
+		for i=1,6 do place(find("Item"..i),4+43*(i-1),3,39,39) end
+		local prompt=find("AbilityStatus")
+		place(prompt,Layout.Width/2,-6,268,38)
+		local fit=math.min(1.2,(height-18)/382,(width-16)/352)
+		statsScale.Scale=fit/s
+		stats.Position=UDim2.fromOffset(Layout.Width/2+(width/2-center-176*fit)/s,bottom-(height/2-191*fit)/s)
+		return true
+	end
+end
+return TouchHUD
+]]></ProtectedString>
+							<string name="Name">TouchHUD</string>
+						</Properties>
+					</Item>
+					<Item class="ModuleScript" referent="RBXE761D1CCD1AC4E87B2D2711BC163BE71">
+						<Properties>
+							<ProtectedString name="Source"><![CDATA[--!strict
+-- Centres measured inward from the lower-right corner of the device-safe area.
+-- Additional seals fill a second arc without moving the attack button.
+local arc = {{135,37},{123,108},{39,135},{207,37},{184,104},{143,166},{77,195}}
+local Layout = { Width=262, Height=100, AttackX=52, AttackY=51, AttackSize=82, Size=56 }
+
+function Layout.metrics(w: number,h: number): (number,number)
+	local scale = math.min(1.28, math.max(.76,h/444), w/656)
+	local left = w*.23
+	local right = w-242*scale
+	return scale, (left+right)/2
+end
+
+function Layout.slot(index: number): (number,number)
+	local center = arc[index]
+	return center[1], center[2]
+end
+
+-- Move by detents relative to the last change. A small reversal must not
+-- undo a deliberate choice. At the top edge a held stick keeps scrolling.
+function Layout.select(index: number, count: number, travel: number, step: number): (number,number)
+	local steps = math.modf(travel/step)
+	local nextIndex = 1 + (index-1+steps)%count
+	return nextIndex, steps*step
+end
+
+return table.freeze(Layout)
+]]></ProtectedString>
+							<string name="Name">TouchLayout</string>
+						</Properties>
+					</Item>
+					<Item class="ModuleScript" referent="RBXF37530A0047348ACBEE5FFD6BF9BECD3">
+						<Properties>
+							<ProtectedString name="Source"><![CDATA[--!strict
+-- Both thumbs are tracked by InputObject identity, including outside the
+-- original hit areas. Only the three GuiButtons consume world taps.
+local Touch = {}
+
+function Touch.diameter(width: number, height: number): number
+	return math.max(1, math.floor(math.min(width * .194, height * .32, 160)))
+end
+
+function Touch.axes(x: number, y: number, radius: number): (number, number)
+	local length = math.sqrt(x*x + y*y)
+	local dead = radius * .15
+	if length <= dead or radius <= 0 then return 0, 0 end
+	local scale = math.min(1, (length-dead)/(radius-dead)) / length
+	return x*scale, y*scale
+end
+
+function Touch.mount(jump: InputAction, tapView: () -> ())
+	local View = require(script.Parent.MobaHUDView)
+	local input = game:GetService("UserInputService")
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "TouchMovement"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.DisplayOrder = 7
+	gui.Enabled = false
+
+	local cyan = Color3.fromRGB(121,227,235)
+	local function button(name: string)
+		local b = Instance.new("TextButton")
+		b.Name, b.Text, b.AutoButtonColor = name, "", false
+		b.AnchorPoint = Vector2.new(.5,.5)
+		b.BackgroundColor3 = View.Ink
+		b.BackgroundTransparency = .24
+		View.round(b)
+		View.rim(b, View.Brass, 1.5).Transparency = .22
+		b.Parent = gui
+		return b
+	end
+	local function dot(parent: GuiObject, name: string, size: number, color: Color3)
+		local f = View.frame(parent, name, UDim2.fromScale(size,size), UDim2.fromScale(.5,.5))
+		f.AnchorPoint = Vector2.new(.5,.5)
+		f.BackgroundColor3 = color
+		View.round(f)
+		return f
+	end
+	local pad = button("Move")
+	pad.BackgroundTransparency = .53
+	local track = dot(pad, "Track", .73, View.Ink)
+	track.BackgroundTransparency = .78
+	View.rim(track, cyan, 1).Transparency = .56
+	for i = 0,7 do
+		local angle = i * math.pi/4
+		local mark = dot(pad, "Bearing", if i%2 == 0 then .048 else .022, View.Gold)
+		mark.Position = UDim2.fromScale(.5+.43*math.cos(angle), .5+.43*math.sin(angle))
+	end
+	local knob = dot(pad, "Thumb", .39, View.Ink)
+	knob.BackgroundTransparency = .18
+	local rim = View.rim(knob, View.Gold, 2)
+	local core = dot(knob, "Core", .64, cyan)
+	core.BackgroundTransparency = .65
+	dot(core, "Center", .35, View.Text)
+	local leap = button("Jump")
+	for _, y in {.4, .61} do
+		for side = -1,1,2 do
+			local bar = View.frame(leap, "Chevron", UDim2.fromScale(.33,.076), UDim2.fromScale(.5+.12*side,y))
+			bar.AnchorPoint, bar.Rotation, bar.BackgroundColor3 = Vector2.new(.5,.5), side*39, View.Text
+			View.round(bar)
+		end
+	end
+	local binding = Instance.new("InputBinding")
+	binding.Name = "TouchJump"
+	binding.UIButton, binding.Parent = leap, jump
+	local scope = button("Scout")
+	local lens = dot(scope, "Lens", .49, View.Ink)
+	View.rim(lens, View.Text, 2)
+	dot(lens, "Pupil", .37, cyan)
+	for side = -1,1,2 do
+		local mark = dot(scope, "Focus", .085, View.Text)
+		mark.Position = UDim2.fromScale(.5+side*.35,.5)
+	end
+
+	local move: InputObject? = nil
+	local scout: InputObject? = nil
+	local start = Vector2.zero
+	local dragged = false
+	local function releaseMove()
+		move = nil
+		knob.Position = UDim2.fromScale(.5,.5)
+		rim.Color, core.BackgroundTransparency = View.Gold, .65
+	end
+	local function releaseScout()
+		scout = nil
+		scope.BackgroundColor3 = View.Ink
+	end
+	local function reset()
+		releaseMove()
+		releaseScout()
+	end
+	local function resize()
+		reset()
+		local size = gui.AbsoluteSize
+		local d = Touch.diameter(size.X, size.Y)
+		local small = math.clamp(math.floor(d*.43), math.min(40, d*.46), 58)
+		pad.Size = UDim2.fromOffset(d,d)
+		pad.Position = UDim2.new(0,d*.65,1,-d*.65)
+		scope.Size, leap.Size = UDim2.fromOffset(small,small), UDim2.fromOffset(small,small)
+		local y = -d*1.22 - small/2
+		scope.Position = UDim2.new(0,d*.4,1,y)
+		leap.Position = UDim2.new(0,d*.9,1,y)
+	end
+	pad.InputBegan:Connect(function(touch)
+		if move or touch.UserInputType ~= Enum.UserInputType.Touch then return end
+		move = touch
+		rim.Color, core.BackgroundTransparency = cyan, .28
+	end)
+	scope.InputBegan:Connect(function(touch)
+		if scout or touch.UserInputType ~= Enum.UserInputType.Touch then return end
+		scout = touch
+		start, dragged = Vector2.new(touch.Position.X,touch.Position.Y), false
+		scope.BackgroundColor3 = Color3.fromRGB(46,100,120)
+	end)
+	input.TouchEnded:Connect(function(touch)
+		if touch == move then
+			releaseMove()
+		elseif touch == scout then
+			releaseScout()
+			local delta = Vector2.new(touch.Position.X,touch.Position.Y)-start
+			if not dragged and delta.Magnitude < 9 and touch.UserInputState == Enum.UserInputState.End then tapView() end
+		end
+	end)
+	gui.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+	resize()
+
+	local function sample(enabled: boolean): (number, number, Vector2)
+		if gui.Enabled ~= enabled then
+			gui.Enabled = enabled
+			if not enabled then reset() end
+		end
+		local x, y = 0, 0
+		local view = Vector2.zero
+		local stick = move
+		if stick and stick.UserInputState == Enum.UserInputState.Cancel then
+			releaseMove()
+		elseif stick then
+			local center = pad.AbsolutePosition + pad.AbsoluteSize*.5
+			x,y = Touch.axes(stick.Position.X-center.X, stick.Position.Y-center.Y, pad.AbsoluteSize.X*.32)
+			knob.Position = UDim2.fromScale(.5+x*.31,.5+y*.31)
+		end
+		local finger = scout
+		if finger and finger.UserInputState == Enum.UserInputState.Cancel then
+			releaseScout()
+		elseif finger then
+			local delta = Vector2.new(finger.Position.X,finger.Position.Y)-start
+			if delta.Magnitude >= 9 then
+				dragged = true
+				view = Vector2.new(Touch.axes(delta.X,delta.Y,scope.AbsoluteSize.X*1.2))
+			end
+		end
+		return x, y, view
+	end
+	return {sample=sample, reset=reset}
+end
+
+return Touch
+]]></ProtectedString>
+							<string name="Name">TouchMovement</string>
+						</Properties>
+					</Item>
+					<Item class="ModuleScript" referent="RBXDCC558CC25B34864B08ECD9F58F43F5F">
+						<Properties>
+							<ProtectedString name="Source"><![CDATA[--!strict
+-- One finger owns the selector until release, even outside the original button.
+-- The movement stick and other touches cannot commit this selection.
+local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
+local Gui = game:GetService("GuiService")
+local Run = game:GetService("RunService")
+local View = require(script.Parent.MobaHUDView)
+local Icons = require(script.Parent.HUDIcons)
+local Layout = require(script.Parent.TouchLayout)
+local Abilities = require(script.Parent.AbilityController)
+local Targeting = require(script.Parent.AbilityTargeting)
+local CombatInput = require(script.Parent.InputController)
+local Rounds = require(script.Parent.RoundController)
+local Throw = require(script.Parent.ItemThrowInput)
+local player = Players.LocalPlayer
+local Skills = {}
+export type Choice = {id:string,name:string,quick:string?,command:string?}
+type Resolve = () -> ({Choice},boolean)
+type Gesture = {
+	input:InputObject, button:TextButton, resolve:Resolve, choices:{Choice}, book:boolean,
+	start:Vector2, anchorY:number, aimCenter:Vector2?, delta:Vector2?, index:number,
+	cancel:boolean, nextRepeat:number, step:number, blocked:()->boolean,
+}
+local held:Gesture? = nil
+local cancel:TextButton
+local panel:Frame
+local cursor:Frame
+local upper:TextLabel
+local lower:TextLabel
+local row:Frame
+local title:TextLabel
+local cost:TextLabel
+local count:TextLabel
+local hint:TextLabel
+local icon:Frame
+local nextPreview = 0
+
+function Skills.enabled():boolean
+	return Input.PreferredInput==Enum.PreferredInput.Touch
+end
+
+local function position(input:InputObject):Vector2
+	return Vector2.new(input.Position.X,input.Position.Y)
+end
+
+local function clear()
+	if not held then return end
+	held=nil
+	player:SetAttribute("TouchSkillHeld",nil)
+	panel.Visible=false
+	cursor.Visible=false
+	cancel.Visible=false
+	Targeting.Clear()
+end
+
+local function aimId(choice:Choice):string
+	-- The planetary charge itself is a self cast. Its final step takes the target.
+	return if choice.quick=="PlanetaryRasengan" then "PlanetaryRasenganAim" else choice.id
+end
+
+local function paint(g:Gesture)
+	local choice = g.choices[g.index]
+	local n = #g.choices
+	local expanded = g.book and n>1 and not g.aimCenter
+	panel.Size=UDim2.fromOffset(222,if expanded then 128 else 88)
+	row.Position=UDim2.fromOffset(5,if expanded then 25 else 5)
+	hint.Position=UDim2.fromOffset(if expanded then 45 else 5,if expanded then 104 else 64)
+	hint.Size=UDim2.fromOffset(if expanded then 171 else 212,19)
+	upper.Text = if expanded then "▲   "..g.choices[g.index%n+1].name else ""
+	lower.Text = if expanded then "▼   "..g.choices[1+(g.index-2)%n].name else ""
+	title.Text = choice.name
+	count.Text = if expanded then g.index.."/"..n else ""
+	local code = tostring(player:GetAttribute("HeroId"))..":"..choice.id
+	if icon:GetAttribute("Art")~=code then
+		icon:SetAttribute("Art",code)
+		icon:ClearAllChildren()
+		Icons.draw(icon,tostring(player:GetAttribute("HeroId")),choice.id)
+	end
+	local reason:string?
+	local remaining:number=0
+	local price:number=0
+	if choice.quick then
+		reason,remaining,price=Abilities.QuickStatus(choice.quick)
+	else
+		reason,remaining,price=Abilities.AbilityUnavailable(choice.id),Abilities.Remaining(choice.id),Abilities.Cost(choice.id)
+	end
+	cost.TextColor3 = if reason or remaining>0 then Color3.fromRGB(255,161,120) else Color3.fromRGB(144,214,255)
+	cost.Text = reason or (if remaining>0 then string.format("Откат  %.1f с",remaining) elseif price and price>0 then tostring(price).." чакры" else "Без затрат")
+	local aim = Targeting.IsTargeted(aimId(choice)) and choice.id~="ObitoTravel"
+	hint.Text = if g.cancel then "Отпусти для отмены"
+		elseif aim and expanded then "←  Сдвинь для прицела"
+		elseif aim and g.delta then "Отпусти для удара"
+		elseif aim then "Автоприцел"
+		elseif expanded then "↕  Выбор техники" else "Отпусти для применения"
+	hint.TextColor3 = if g.cancel then Color3.fromRGB(255,141,100) else View.Brass
+end
+
+local function move(g:Gesture,now:number)
+	local p=position(g.input)
+	local origin=cancel.AbsolutePosition+cancel.AbsoluteSize/2
+	local over=(p-origin).Magnitude<cancel.AbsoluteSize.X*.68
+	if g.cancel~=over then
+		g.cancel=over
+		if over then Targeting.Clear() end
+		cancel.BackgroundColor3=if over then View.Ember else View.Ink
+		paint(g)
+	end
+	if over then return end
+	local choice=g.choices[g.index]
+	if g.book and #g.choices>1 and not g.aimCenter then
+		-- Pulling left fixes the spell and starts a fresh two-axis aiming stick.
+		if g.start.X-p.X>g.step*2 and choice.id~="ObitoTravel" and Targeting.IsTargeted(aimId(choice)) then
+			g.aimCenter=p
+			paint(g)
+		else
+			local nextIndex, distance=Layout.select(g.index,#g.choices,g.anchorY-p.Y,g.step)
+			local edge=Gui:GetGuiInset()
+			if distance~=0 then
+				g.anchorY-=distance
+				g.nextRepeat=now+.48
+			elseif p.Y+edge.Y<18 and g.start.Y-p.Y>g.step and now>=g.nextRepeat then
+				nextIndex=g.index%#g.choices+1
+				g.nextRepeat=now+.29
+			end
+			if g.index~=nextIndex then
+				g.index=nextIndex
+				nextPreview=0
+				Targeting.Clear()
+				paint(g)
+			end
+			return
+		end
+	end
+	local offset=p-(g.aimCenter or g.start)
+	g.delta=if offset.Magnitude>10 then offset else nil
+end
+
+local function valid(g:Gesture):boolean
+	return Skills.enabled() and not g.blocked() and g.button.Visible and Rounds.Accepts(Rounds.Current())
+end
+
+local function release(input:InputObject)
+	local g=held
+	if not g or input~=g.input then return end
+	if input.UserInputState~=Enum.UserInputState.End or not valid(g) then clear(); return end
+	move(g,os.clock())
+	clear()
+	if g.cancel then return end
+	local choice=g.choices[g.index]
+	-- A charge, stance or rank may have changed while the button was held.
+	-- Never silently cast the replacement that moved into the same slot.
+	local current,book=g.resolve()
+	local live=current[g.index]
+	if book~=g.book or not live or live.id~=choice.id or live.quick~=choice.quick or live.command~=choice.command then
+		Abilities.SelectionChanged()
+		return
+	end
+	Abilities.ReleaseTouch(choice.id,choice.quick,choice.command,g.delta)
+end
+
+function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,desktop:()->())
+	button.Activated:Connect(function(input:InputObject)
+		if input.UserInputType~=Enum.UserInputType.Touch and not Skills.enabled() then desktop() end
+	end)
+	button.InputBegan:Connect(function(input:InputObject)
+		if input.UserInputType~=Enum.UserInputType.Touch or held or not Skills.enabled() or blocked() or not panel then return end
+		if not Rounds.Accepts(Rounds.Current()) or not button.Visible then return end
+		if Abilities.SelectedAbility()=="ObitoTravel" then return end
+		local choices,book=resolve()
+		if #choices==0 then Abilities.SelectionChanged(); return end
+		CombatInput.StopTouchAttack()
+		Abilities.CancelCloneCommand()
+		local p=position(input)
+		local g:Gesture={input=input,button=button,resolve=resolve,choices=choices,book=book,start=p,
+			anchorY=p.Y,index=1,cancel=false,nextRepeat=os.clock()+.5,step=math.clamp(button.AbsoluteSize.Y*.49,21,34),blocked=blocked}
+		held=g
+		player:SetAttribute("TouchSkillHeld",true)
+		nextPreview=0
+		panel.Visible=true
+		cursor.Parent=button
+		cursor.Visible=true
+		cancel.BackgroundColor3=View.Ink
+		cancel.Visible=true
+		paint(g)
+	end)
+end
+
+function Skills.busy():boolean return held~=nil end
+
+function Skills.mount(screen:ScreenGui)
+	local function label(parent:GuiObject,name:string,x:number,y:number,w:number,h:number,size:number):TextLabel
+		local t=View.label(parent,name,UDim2.fromOffset(w,h),UDim2.fromOffset(x,y),size)
+		t.Font=Enum.Font.GothamBold
+		View.fit(t,size)
+		return t
+	end
+	panel=View.frame(screen,"TouchSelection",UDim2.fromOffset(222,128),UDim2.new())
+	panel.AnchorPoint=Vector2.new(1,.5)
+	panel.Visible=false
+	panel.ZIndex=12
+	panel.BackgroundColor3=View.Ink
+	panel.BackgroundTransparency=.06
+	View.round(panel,14)
+	View.rim(panel,View.Brass,1.5)
+	local scale=Instance.new("UIScale",panel)
+	upper=label(panel,"Up",10,3,202,20,14)
+	lower=label(panel,"Down",10,83,202,20,14)
+	upper.TextColor3=Color3.fromRGB(182,200,217)
+	lower.TextColor3=upper.TextColor3
+	row=View.frame(panel,"Selected",UDim2.fromOffset(212,56),UDim2.fromOffset(5,25))
+	row.BackgroundColor3=Color3.fromRGB(45,63,84)
+	View.round(row,10)
+	local arrow=label(row,"Arrow",0,0,17,56,15)
+	arrow.Text="▶"
+	arrow.TextColor3=View.Ember
+	icon=View.frame(row,"Symbol",UDim2.fromOffset(40,40),UDim2.fromOffset(17,8))
+	icon:SetAttribute("RoundArt",true)
+	icon.BackgroundTransparency=1
+	title=label(row,"Name",61,4,146,23,16)
+	title.TextColor3=Color3.fromRGB(255,231,178)
+	cost=label(row,"Cost",61,27,146,24,13)
+	cost.TextWrapped=true
+	count=label(panel,"Index",7,104,38,19,13)
+	hint=label(panel,"Action",45,104,171,19,13)
+	cursor=View.frame(panel,"TouchRing",UDim2.fromScale(1,1),UDim2.new())
+	cursor.ZIndex=8
+	cursor.Visible=false
+	cursor.BackgroundTransparency=1
+	View.round(cursor)
+	View.rim(cursor,Color3.fromRGB(115,243,237),3)
+	cancel=Instance.new("TextButton")
+	cancel.Name="CancelAim"
+	cancel.AnchorPoint=Vector2.new(.5,.5)
+	cancel.Text="×"
+	cancel.Font=Enum.Font.GothamBold
+	cancel.TextSize=32
+	cancel.TextColor3=Color3.fromRGB(255,200,172)
+	cancel.BackgroundColor3=View.Ink
+	cancel.BackgroundTransparency=.1
+	cancel.Visible=false
+	cancel.ZIndex=13
+	View.round(cancel)
+	View.rim(cancel,View.Ember,2)
+	cancel.Parent=screen
+	cancel.Activated:Connect(function()
+		if not held then Abilities.CancelCloneCommand() end
+	end)
+	local function resize()
+		clear()
+		local w,h=screen.AbsoluteSize.X,screen.AbsoluteSize.Y
+		local unit=math.clamp(h/394,.8,1.16)
+		scale.Scale=unit
+		panel.Position=UDim2.new(1,-10,0,math.min(h*.34,146*unit))
+		local s=Layout.metrics(w,h)
+		cancel.Position=UDim2.new(1,-math.max(267*s,260*unit),0,math.min(h*.34,146*unit))
+		cancel.Size=UDim2.fromOffset(math.max(44,52*unit),math.max(44,52*unit))
+	end
+	resize()
+	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+	Input.TouchMoved:Connect(function(input)
+		local g=held
+		if g and input==g.input then move(g,os.clock()) end
+	end)
+	Input.TouchEnded:Connect(release)
+	Input.WindowFocusReleased:Connect(clear)
+	Gui.MenuOpened:Connect(clear)
+	Input:GetPropertyChangedSignal("PreferredInput"):Connect(clear)
+	player.CharacterRemoving:Connect(clear)
+	player:GetAttributeChangedSignal("HeroId"):Connect(clear)
+	Rounds.Watch(clear)
+	Run.Heartbeat:Connect(function()
+		local g=held
+		if not g then
+			cancel.Visible=Skills.enabled() and (Abilities.SelectedAbility()~=nil or Throw.selected()~=nil)
+			return
+		end
+		if not valid(g) or g.input.UserInputState==Enum.UserInputState.Cancel then clear(); return end
+		local now=os.clock()
+		if now<nextPreview then return end
+		nextPreview=now+.06
+		move(g,now)
+		paint(g)
+		local id=aimId(g.choices[g.index])
+		if g.cancel or not Targeting.IsTargeted(id) or id=="ObitoTravel" then return end
+		local point=Targeting.TouchPoint(id,g.delta)
+		if point then Targeting.Preview(id,point) else Targeting.Clear() end
+	end)
+end
+return Skills
+]]></ProtectedString>
+							<string name="Name">TouchSkills</string>
+						</Properties>
+					</Item>
 					<Item class="ModuleScript" referent="318">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
@@ -5500,6 +6237,8 @@ local BasicRules=require(Shared.Combat.BasicAttackRules)
 local Controller=require(script.Parent.AbilityController)
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
+local Touch=require(script.Parent.TouchSkills)
+local TouchHUD=require(script.Parent.TouchHUD)
 local Shop=require(script.Parent.HeroHUDController)
 local Icons=require(script.Parent.ItemIcons)
 local ThrowInput=require(script.Parent.ItemThrowInput)
@@ -5540,8 +6279,9 @@ local function numberLabel(parent: GuiObject,name: string,x: number,y: number,w:
 end
 
 -- Only visible buttons participate. A form change can hide and show several in one pass.
-local function bindLayout(panel: Frame,player: Player,foxTrack: Frame)
+local function bindLayout(gui:ScreenGui,panel: Frame,player: Player,foxTrack: Frame,scale:UIScale)
  local buttons: {TextButton}={}
+ local mobile=TouchHUD.new(gui,panel,scale,buttons)
  local queued=false
  local function reflow()
   queued=false
@@ -5549,6 +6289,7 @@ local function bindLayout(panel: Frame,player: Player,foxTrack: Frame)
   for _,button in buttons do if button.Visible then count+=1 end end
   local fox=player:GetAttribute("HeroId")=="OrangeNinja"
   foxTrack.Visible=fox
+  if mobile(fox) then return end
   panel.Size=UDim2.fromOffset(Layout.consoleWidth(count),if fox then Layout.FoxHeight else Layout.ConsoleHeight)
   local index=0
   for _,button in buttons do
@@ -5572,7 +6313,14 @@ local function bindLayout(panel: Frame,player: Player,foxTrack: Frame)
  table.sort(buttons,function(a,b)
   return (a:GetAttribute("SkillIndex") :: number)<(b:GetAttribute("SkillIndex") :: number)
  end)
- player:GetAttributeChangedSignal("HeroId"):Connect(queue)
+ player:GetAttributeChangedSignal("HeroId"):Connect(function()
+  -- Hero controllers refresh independently. Retire the old bar before the
+  -- new family starts showing buttons on its next update.
+  for _,button in buttons do button.Visible=false end
+  queue()
+ end)
+ UserInput:GetPropertyChangedSignal("PreferredInput"):Connect(queue)
+ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(queue)
  reflow()
 end
 
@@ -5796,7 +6544,7 @@ function HUD.Start()
  local hovered: number?=nil
  local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, count: TextLabel, id: string?}}={}
  local function useSlot(index: number, fromButton: boolean)
-  if player:GetAttribute("KamuiAiming") then return end
+  if Touch.busy() or player:GetAttribute("KamuiAiming") then return end
   local id=inventory[index].id
   if id and (Items.Items[id].Throw or Items.Items[id].ActiveCooldown) then
    if Items.Items[id].Throw then Controller.CancelCloneCommand() end
@@ -5838,12 +6586,20 @@ function HUD.Start()
   end)
  end
  require(script.Parent.AbilityFamilyController).Start(panel)
- bindLayout(panel,player,foxTrack)
+ bindLayout(gui,panel,player,foxTrack,scale)
+ local match=game.ReplicatedStorage:WaitForChild("SurvivalState")
  local nextUpdate=0
  RunService.Heartbeat:Connect(function()
   local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.1
   local camera=workspace.CurrentCamera
-  if camera then
+  local touch=Touch.enabled()
+  if touch then
+   panel.Visible=not player:GetAttribute("HeroSelectionOpen") and not player:GetAttribute("ShopOpen")
+    and match:GetAttribute("Phase")=="InProgress"
+  else
+   panel.Visible=true
+  end
+  if camera and not touch then
    scale.Scale=Layout.panelScale(camera.ViewportSize.X,camera.ViewportSize.Y,panel.Size.X.Offset)
   end
   local model=player.Character; View.updatePortrait(portrait,model)
@@ -5913,13 +6669,13 @@ function HUD.Start()
    local spec=if id then Items.Items[id].Throw else nil
    local active=if id then Items.Items[id].ActiveCooldown else nil
    local passive=if id then Items.Items[id].PassiveCooldown else nil
-   slot.key.Visible=spec~=nil or active~=nil
+   slot.key.Visible=not touch and (spec~=nil or active~=nil)
    slot.name.Text=if id then (if Items.Items[id].Stack then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
    local personal=if id and (spec or active or passive) then number("Ready_"..id) else 0
    local shared=if spec then number("NextThrow") else 0
    Overlay.update(slot.frame,math.max(personal,shared)-now,active or passive or (if spec and personal>=shared then spec.Cooldown else Items.ThrowInterval))
   end
-  local focus=if hovered and available() and not statsPanel.Visible then inventory[hovered] else nil
+  local focus=if not touch and hovered and available() and not statsPanel.Visible then inventory[hovered] else nil
   hover.Visible=focus~=nil
   if focus then
    hover.Text=if not focus.id then "Лавка  [B]" else focus.name.Text.."\n"..(if focus.key.Visible then "Применить   ·   "..focus.key.Text else "В лавке   ·   ЛКМ")
@@ -5929,8 +6685,8 @@ function HUD.Start()
   if kakashi then
    local flags={}
    if kakashi:GetAttribute("KakashiEyeActive") then table.insert(flags,if kakashi:GetAttribute("KakashiMangekyoActive") then "Мангэкё · 12 чакры/с" else "Шаринган · 10 чакры/с") end
-   if ((kakashi:GetAttribute("RaikiriUntil") or 0) :: number)>workspace:GetServerTimeNow() then table.insert(flags,"Райкири · ЛКМ") end
-   if kakashi:GetAttribute("KakashiBuried") then table.insert(flags,"Под землёй · 2 — выйти") end
+   if ((kakashi:GetAttribute("RaikiriUntil") or 0) :: number)>workspace:GetServerTimeNow() then table.insert(flags,if touch then "Райкири · атака" else "Райкири · ЛКМ") end
+   if kakashi:GetAttribute("KakashiBuried") then table.insert(flags,if touch then "Под землёй · повтори для выхода" else "Под землёй · 2 — выйти") end
    if #flags>0 then points.Text=table.concat(flags,"   /   ") end
   end
   local targeting=Controller.SelectedAbility()
@@ -5938,9 +6694,9 @@ function HUD.Start()
   if targeting then
    points.Text=Controller.GetMessage()
   elseif model and model:GetAttribute("ObitoDimension") then
-   points.Text=if player:GetAttribute("AbilityFamily")=="ObitoGroup" then "Книга Камуи  ·  E — выбрать выход" else "Камуи  ·  E — выбрать выход"
+   points.Text=if touch then "Камуи · выбери выход в книге" elseif player:GetAttribute("AbilityFamily")=="ObitoGroup" then "Книга Камуи  ·  E — выбрать выход" else "Камуи  ·  E — выбрать выход"
   elseif throw then
-   points.Text=Items.Items[throw].Name.." · ЛКМ — бросить · ПКМ — отмена"
+   points.Text=Items.Items[throw].Name..(if touch then " · коснись цели" else " · ЛКМ — бросить · ПКМ — отмена")
   end
   if model and points.Text=="" then
    local flags={}
@@ -5956,7 +6712,7 @@ function HUD.Start()
   local reason=Controller.Rejection()
   points.TextColor3=if reason then Color3.fromRGB(255,150,110) else View.Gold
   if reason then points.Text=reason end
-  points.Visible=points.Text~="" and not statsPanel.Visible and (reason~=nil or not hover.Visible)
+  points.Visible=points.Text~="" and not Touch.busy() and not statsPanel.Visible and (reason~=nil or not hover.Visible)
   if points.Visible then hover.Visible=false end
  end)
 end
@@ -6237,6 +6993,7 @@ return View
 -- Travel uses the shared ability selection lifecycle, but the caster and
 -- destination are in different spaces. Never cast a ray from the room.
 local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Landing = require(Shared.Combat.ObitoKamuiLanding)
 local Camera = require(script.Parent.CameraController)
@@ -6377,7 +7134,8 @@ function Aim.evaluate(point: Vector2?, confirm: boolean): (any,string?,Vector3?)
 		if hit.Instance:IsDescendantOf(include[index]) then actor = include[index] :: Model; break end
 	end
 	local victim = if actor and actor:GetAttribute("TeamId") ~= own:GetAttribute("TeamId") then actor else nil
-	if confirm and lastVictim and victim ~= lastVictim then return nil, "Цель сместилась. Выберите выход ещё раз", hit.Position end
+	-- A tap chooses its own destination, independent of the camera-centre preview.
+	if confirm and not point and lastVictim and victim ~= lastVictim then return nil, "Цель сместилась. Выберите выход ещё раз", hit.Position end
 	if victim and not Visibility.selectable(victim,confirm) then return nil, "Враг недоступен для удара", hit.Position end
 	local raw = if actor then actor:GetPivot().Position else hit.Position
 	local center = Landing.resolve(own,raw,victim,hidden)
@@ -6385,11 +7143,11 @@ function Aim.evaluate(point: Vector2?, confirm: boolean): (any,string?,Vector3?)
 	return victim or raw, nil, center - Vector3.yAxis*3.35
 end
 
-function Aim.preview(): string?
+function Aim.preview(point: Vector2?): string?
 	local v = view
 	if not v then return "Выход недоступен" end
 	local target, reason, position
-	if Camera.CanAim() then target, reason, position = Aim.evaluate(nil,false) end
+	if Camera.CanAim() then target, reason, position = Aim.evaluate(point,false) end
 	local victim = if typeof(target) == "Instance" then target :: Model else nil
 	lastVictim = victim
 	v.outline.Adornee, v.outline.Enabled = victim, victim ~= nil
@@ -6405,6 +7163,9 @@ function Aim.preview(): string?
 end
 
 function Aim.hint(reason: string?): string
+	if Input.PreferredInput == Enum.PreferredInput.Touch then
+		return (reason or "Коснитесь места выхода или врага").."\nСтик — обзор  ·  Прыжок — к входу"
+	end
 	local action = reason or (if lastVictim then "ЛКМ — выход с ударом" else "ЛКМ — выход")
 	return action.."  ·  ПКМ / E — отмена\nWASD / край экрана — обзор  ·  Пробел — к входу"
 end
@@ -6421,6 +7182,7 @@ local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.Zabuz
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 -- Preview only: server services still decide legality, resources and hits.
 local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
 local Camera = require(script.Parent.CameraController)
 local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -6633,9 +7395,7 @@ function Targeting.Caption(id: string): string
 	return Shapes.caption(shapeId(id,Players.LocalPlayer.Character),targetKind(id),radius)
 end
 
-function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3?)
-	if id=="ObitoTravel" then return Travel.evaluate(point,true) end
-	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point); if not hit then return nil, "Наведите курсор на цель или землю", nil end
+local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vector3?)
 	local model = modelAt(hit)
 	local kind = targetKind(id)
 	local area = kind=="Point"
@@ -6660,7 +7420,9 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 	elseif area then
 		-- Aiming at a torso anchors the area to the floor under it, not to its side normal.
 		local ground = workspace:Raycast(position+Vector3.new(0,12,0),Vector3.new(0,-36,0),terrainParams())
-		if not ground then return nil, "Наведите курсор на землю", position end
+		if not ground then
+			return nil, if Input.PreferredInput == Enum.PreferredInput.Touch then "Коснитесь земли" else "Наведите курсор на землю", position
+		end
 		if id=="ObitoWood" and ground.Normal.Y<.5 then return nil,"Выберите поверхность земли",position end
 		position = ground.Position; target = position
 	end
@@ -6674,9 +7436,9 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 			or (targetModel:GetAttribute("TeamId")~=ownTeam and (targetModel:GetAttribute("ZabuzaHidden") or Visibility.hidden(caster,targetModel)))
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
-		local kind = targetModel:GetAttribute("EntityKind")
-		if heroOnly(id) and kind~="Hero" then return nil,"Выберите вражеского героя",hit.Position end
-		if id ~= "CloneCommand" and kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil, "Выберите бойца", hit.Position end
+		local role = targetModel:GetAttribute("EntityKind")
+		if heroOnly(id) and role~="Hero" then return nil,"Выберите вражеского героя",hit.Position end
+		if id ~= "CloneCommand" and role ~= "Hero" and role ~= "Minion" and role ~= "Summon" then return nil, "Выберите бойца", hit.Position end
 		position = root.Position
 	end
 	if Obito.Spells[id] then range=Units.toStuds(Obito.castRange(id,typeof(target)=="Instance")) end
@@ -6712,6 +7474,107 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 	end
 	return target, nil, position
 end
+
+function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3?)
+	if id=="ObitoTravel" then return Travel.evaluate(point,true) end
+	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point)
+	if not hit then
+		return nil, if Input.PreferredInput == Enum.PreferredInput.Touch then "Коснитесь цели или земли" else "Наведите курсор на цель или землю", nil
+	end
+	return evaluateHit(id, hit)
+end
+
+-- Rank only the actors already tracked for combat. Filter by distance before
+-- projecting, and test sight only if a candidate can improve the current pick.
+local function nearest(origin: Vector3, range: number, ally: boolean, melee: boolean, heading: Vector3?,
+	accept: (Model, Vector3, Vector2) -> boolean): (Model?, Vector3?, Vector2?)
+	local camera = workspace.CurrentCamera
+	if not camera then return nil, nil, nil end
+	local player = Players.LocalPlayer
+	local caster, team = player.Character, player:GetAttribute("TeamId")
+	local best: Model? = nil
+	local position: Vector3? = nil
+	local point: Vector2? = nil
+	local score = math.huge
+	for model in actors do
+		if model == caster or (team ~= nil and model:GetAttribute("TeamId") == team) ~= ally then continue end
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then continue end
+		local offset = root.Position - origin
+		local radius = if melee then math.max((model:GetAttribute("CombatBodyRadius") or 0) :: number,
+			(model:GetAttribute("MeleeBodyReach") or 0) :: number) else 0
+		local distance = math.max(0, offset.Magnitude - radius)
+		if distance > range or distance >= score then continue end
+		if heading then
+			local flat = offset * Vector3.new(1, 0, 1)
+			if flat.Magnitude < .01 then continue end
+			local alignment = heading:Dot(flat.Unit)
+			if alignment < math.cos(math.rad(30)) then continue end
+			-- Dragging at a unit favours a precise line over a closer bystander.
+			distance += (1 - alignment) * range * 6
+			if distance >= score then continue end
+		end
+		local hp = model:FindFirstChildOfClass("Humanoid")
+		if not hp or hp.Health <= 0 or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled")
+			or model:GetAttribute("IsDestroyed") or model:GetAttribute("ObitoPhase")
+			or (caster and model:GetAttribute("ObitoRealm") ~= caster:GetAttribute("ObitoRealm"))
+			or (not ally and (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(caster,model))) then continue end
+		-- ScreenPointToRay takes coordinates relative to the same inset as touch.
+		local projected, onScreen = camera:WorldToScreenPoint(root.Position)
+		if not onScreen or workspace:Raycast(origin, offset, terrainParams()) then continue end
+		local screen = Vector2.new(projected.X, projected.Y)
+		if accept(model, root.Position, screen) then
+			best, position, point, score = model, root.Position, screen, distance
+		end
+	end
+	return best, position, point
+end
+
+function Targeting.NearestEnemy(origin: Vector3, radius: number, admit: (Model, Vector3) -> boolean): (Model?, Vector3?)
+	local model, position = nearest(origin, radius, false, true, nil, function(candidate, location)
+		return admit(candidate, location)
+	end)
+	return model, position
+end
+
+-- A touch on a button is never itself a world coordinate. Return a screen
+-- point so preview and release still use the normal ray and cast validation.
+function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
+	local kind = targetKind(id)
+	if kind == "Self" or id == "ObitoTravel" then return nil end
+	local camera = workspace.CurrentCamera
+	local root, range = Targeting.Geometry(id)
+	if not camera or not root or range <= 0 then return nil end
+	local heading = if delta and delta.Magnitude >= 8 then Camera.MoveDirection(delta.X, delta.Y) else nil
+	if not heading or (kind ~= "Point" and kind ~= "Either") then
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = exclusions(true)
+		local _, _, point = nearest(root.Position, range, kind == "Ally", false, heading, function(model, _, screen)
+			local role = model:GetAttribute("EntityKind")
+			if role ~= "Hero" and (heroOnly(id) or (role ~= "Minion" and role ~= "Summon")) then return false end
+			local ray = Camera.GetAimRay(screen)
+			if not ray then return false end
+			local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+			if not hit or modelAt(hit) ~= model then return false end
+			local _, reason = evaluateHit(id, hit)
+			return reason == nil
+		end)
+		if point then return point end
+	end
+	-- Without a target a directional shot still has a useful facing. Never
+	-- invent a destination for a dash, teleport or an area cast on a short tap.
+	local directional = kind == "Point" and Shapes.directional(id)
+	if not directional and (not heading or (kind ~= "Point" and kind ~= "Either")) then return nil end
+	local direction = heading or root.CFrame.LookVector * Vector3.new(1,0,1)
+	if direction.Magnitude < .01 then return nil end
+	if id == "ObitoChains" then range = Units.toStuds(Obito.castRange(id,false)) end
+	local reach = if directional then math.min(range, 16) else range * math.min(.97, (if delta then delta.Magnitude else 0) / 68)
+	local center = root.Position + direction.Unit * reach
+	local surface = workspace:Raycast(center + Vector3.yAxis * 12, -Vector3.yAxis * 36, terrainParams())
+	local projected = camera:WorldToScreenPoint(if surface then surface.Position else center)
+	return if projected.Z > 0 then Vector2.new(projected.X, projected.Y) else nil
+end
+
 local lastId: string? = nil
 local nextPreview = 0
 local lastReason: string? = nil
@@ -6732,19 +7595,20 @@ local function floorPoint(position: Vector3): Vector3
 end
 
 -- Clicks always evaluate the live pointer. Only the cosmetic preview is capped.
-function Targeting.Preview(id: string): string?
+function Targeting.Preview(id: string, point: Vector2?): string?
 	local now=os.clock()
 	if id==lastId and now<nextPreview then return lastReason end
 	if id=="ObitoTravel" and lastId~=id then View.clear() end
 	lastId,nextPreview=id,now+1/30
 	if id=="ObitoTravel" then
-		lastReason=Travel.preview()
+		lastReason=Travel.preview(point)
 		return lastReason
 	end
 	local root,range,radius=Targeting.Geometry(id)
 	local target,reason,position
 	if not root then reason="Источник способности недоступен"
-	elseif Camera.CanAim() then target,reason,position=Targeting.Evaluate(id)
+	elseif not point and Input.PreferredInput == Enum.PreferredInput.Touch then reason="Коснитесь цели на поле"
+	elseif Camera.CanAim() then target,reason,position=Targeting.Evaluate(id,point)
 	else reason="Наведите курсор на поле" end
 	local player=Players.LocalPlayer
 	player:SetAttribute("AimTargetValid",reason==nil)
@@ -6753,8 +7617,8 @@ function Targeting.Preview(id: string): string?
 		local shape=shapeId(id,player.Character)
 		if id=="ObitoChains" then range=Units.toStuds(Obito.castRange(id,unit~=nil)) end
 		local base=floorPoint(root.Position)
-		local point = if not position then nil elseif id=="KakashiKamui" then position else floorPoint(position)
-		View.render(shape,base,point,range,radius,unit,reason==nil,terrainParams(),root)
+		local marker = if not position then nil elseif id=="KakashiKamui" then position else floorPoint(position)
+		View.render(shape,base,marker,range,radius,unit,reason==nil,terrainParams(),root)
 	else View.clear() end
 	lastReason=reason
 	return reason
@@ -7708,6 +8572,13 @@ local ready, approach = Ink.chakra, Ink.gold
 local pinned: Model? = nil
 local holding = false
 local pressSerial = 0
+local touchDrag: Vector2? = nil
+
+function Controller.SetTouchDrag(delta: Vector2?)
+	if touchDrag == delta then return end
+	touchDrag = delta
+	Camera.SetTouchDirection(if delta then Camera.MoveDirection(delta.X, delta.Y) else nil)
+end
 
 local function heroesOnly(): boolean
 	return Input:IsKeyDown(Enum.KeyCode.LeftShift) or Input:IsKeyDown(Enum.KeyCode.RightShift)
@@ -7755,6 +8626,27 @@ end
 local function cursorAim(root: BasePart, reach: number, onlyHeroes: boolean, lock: Model?): (Vector3?, Model?)
 	local direction = Camera.GetAimDirection()
 	if not direction then return nil, nil end
+	if Input.PreferredInput == Enum.PreferredInput.Touch then
+		-- A manual swipe takes precedence over nearby units. In automatic
+		-- mode only propose a heading and target. Query.Acquire and the
+		-- server still check the actual strike, including walls and limbs.
+		if touchDrag then return direction, nil end
+		local origin = root.Position
+		local target, point = Targeting.NearestEnemy(origin, AttackRules.assistReach(reach), function(model, position)
+			if not eligible(model) then return false end
+			local offset = position-origin
+			local radius = (model:GetAttribute("CombatBodyRadius") or 0) :: number
+			local kind = model:GetAttribute("EntityKind")
+			if radius > 0 or kind == "Tower" or kind == "Base" then return offset.Magnitude <= reach+radius end
+			local flat = offset * Vector3.new(1,0,1)
+			return AttackRules.inAssistCone(0,flat.Magnitude,offset.Y,reach)
+		end)
+		if point then
+			local flat = (point-origin) * Vector3.new(1,0,1)
+			if flat.Magnitude > .01 then return flat.Unit, target end
+		end
+		return direction, nil
+	end
 	local target = Targeting.PickModel()
 	if not target or (lock and lock ~= target) then return direction, nil end
 	if not eligible(target) or (onlyHeroes and target:GetAttribute("EntityKind") ~= "Hero") then return direction, nil end
@@ -7776,7 +8668,7 @@ function Controller.Intent(continuing: boolean): Protocol.Aim?
 	local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 	if not profile then return nil end
 	local standard = profile.MaxTargetDistance <= 6 and profile.ContactWindow > 0
-	local lock = if standard and pinned and pinned.Parent and enemyHero(pinned) then pinned else nil
+	local lock = if standard and Input.PreferredInput ~= Enum.PreferredInput.Touch and pinned and pinned.Parent and enemyHero(pinned) then pinned else nil
 	local onlyHeroes = standard and (lock ~= nil or heroesOnly())
 	local heading, hover = cursorAim(root, profile.MaxTargetDistance, onlyHeroes, lock)
 	if not heading then return nil end
@@ -7881,7 +8773,7 @@ function Controller.Start()
 		local hp = if model then model:FindFirstChildOfClass("Humanoid") else nil
 		local match = game.ReplicatedStorage:FindFirstChild("SurvivalState")
 		if not model or not root or not root:IsA("BasePart") or not hp or hp.Health <= 0
-			or not Camera.CanMove() or model:GetAttribute("CombatDisabled") or player:GetAttribute("SelectingCloneTarget")
+			or not Camera.CanMove() or model:GetAttribute("CombatDisabled") or player:GetAttribute("SelectingCloneTarget") or player:GetAttribute("TouchSkillHeld")
 			or model:GetAttribute("CombatState") == "Stunned" or (match and match:GetAttribute("Phase") ~= "InProgress") then hide(); return end
 		if not Camera.CanAim() then hide(true); return end
 		local throwing = Abilities.ThrowEquipped(model)
@@ -7889,12 +8781,18 @@ function Controller.Start()
 		if not profile or (not throwing and profile.ContactWindow <= 0) then hide(); return end
 		if throwing then
 			if model:GetAttribute("RasenganPhase") ~= "Holding" then hide(); return end
-			if not showingThrow then hide(); showingThrow = true end
-			Targeting.Preview("RasenshurikenThrow")
+			if not showingThrow then hide(); showingThrow = true; nextScan = 0 end
+			if Input.PreferredInput == Enum.PreferredInput.Touch then
+				if os.clock() < nextScan then return end
+				nextScan = os.clock() + .05
+				Targeting.Preview("RasenshurikenThrow",Targeting.TouchPoint("RasenshurikenThrow",touchDrag))
+			else
+				Targeting.Preview("RasenshurikenThrow")
+			end
 			return
 		end
 		clearThrow()
-		if previous and previous ~= model then pinned = nil end
+		if (previous and previous ~= model) or Input.PreferredInput == Enum.PreferredInput.Touch then pinned = nil end
 		local now = os.clock()
 		if previous ~= model or now >= nextScan then
 			nextScan = now + 0.05
@@ -8047,6 +8945,16 @@ local feedback: Frame? = nil
 type Travel = {entry: Vector3, center: Vector3, savedZoom: number, x: number, z: number, recenter: boolean}
 local travel: Travel? = nil
 local kamuiEntry: Vector3? = nil
+local touchScout = Vector2.zero
+local touchDirection: Vector3? = nil
+
+function Controller.SetTouchScout(offset: Vector2)
+	touchScout = offset
+end
+
+function Controller.SetTouchDirection(direction: Vector3?)
+	touchDirection = direction
+end
 
 local function canControl(): boolean
 	return started and enabled and active and Rules.canControl(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
@@ -8062,6 +8970,9 @@ end
 function Controller.CanAim(): boolean
 	local camera = workspace.CurrentCamera
 	if not camera or not canControl() then return false end
+	-- Touch actions own their finger. A mouse position over a HUD button
+	-- must never suppress the other thumb's aim or the travel reticle.
+	if Input.PreferredInput == Enum.PreferredInput.Touch then return true end
 	local mouse = Input:GetMouseLocation()
 	if checkedFrame ~= frame or mouse ~= pointerPosition then
 		checkedFrame, pointerPosition = frame, mouse
@@ -8074,6 +8985,10 @@ function Controller.GetAimRay(point: Vector2?): Ray?
 	local camera = workspace.CurrentCamera
 	if not camera then return nil end
 	if point then return camera:ScreenPointToRay(point.X, point.Y) end
+	if Input.PreferredInput == Enum.PreferredInput.Touch then
+		local center = camera.ViewportSize * .5
+		return camera:ViewportPointToRay(center.X, center.Y)
+	end
 	local mouse = Input:GetMouseLocation()
 	return camera:ViewportPointToRay(mouse.X, mouse.Y)
 end
@@ -8083,6 +8998,16 @@ function Controller.GetAimDirection(): Vector3?
 	local model = player.Character
 	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
 	if not root or not root:IsA("BasePart") then return nil end
+	if Input.PreferredInput == Enum.PreferredInput.Touch then
+		if touchDirection then return touchDirection end
+		local hp = if model then model:FindFirstChildOfClass("Humanoid") else nil
+		local move = if hp then hp.MoveDirection * Vector3.new(1,0,1) else Vector3.zero
+		if move.Magnitude > .01 then return move.Unit end
+		-- The attack protocol requires horizontal unit vectors even while
+		-- the character is pitching on a slope or being knocked back.
+		local flat = root.CFrame.LookVector * Vector3.new(1,0,1)
+		return if flat.Magnitude > .001 then flat.Unit else nil
+	end
 	local ray = Controller.GetAimRay()
 	if ray and Controller.CanAim() then
 		local t = Rules.planeDistance(ray.Origin.Y, ray.Direction.Y, root.Position.Y)
@@ -8103,6 +9028,11 @@ end
 
 function Controller.Zoom(steps: number)
 	zoom = math.clamp(zoom - steps * Config.ZoomStep, Config.MinimumDistance, Config.MaximumDistance)
+end
+
+function Controller.CycleZoom()
+	zoom = if zoom == Config.Distance then Config.MaximumDistance
+		elseif zoom > Config.Distance then Config.MinimumDistance else Config.Distance
 end
 
 function Controller.IsTraveling(): boolean
@@ -8141,6 +9071,7 @@ local function panTravel(view: Travel, camera: Camera, dt: number)
 	end
 	local x, z = view.x, view.z
 	if x == 0 and z == 0 then
+		if Input.PreferredInput == Enum.PreferredInput.Touch then return end
 		local mouse, size = Input:GetMouseLocation(), camera.ViewportSize
 		x, z = Rules.edgePan(mouse.X, mouse.Y, size.X, size.Y, Config.TravelEdge)
 		if (x == 0 and z == 0) or Pointer.overHUD(mouse - Gui:GetGuiInset()) then return end
@@ -8309,6 +9240,9 @@ function Controller.SetEnabled(value: boolean)
 end
 
 local function lookAhead(camera: Camera, horizontal: CFrame): Vector3
+	if Input.PreferredInput == Enum.PreferredInput.Touch then
+		return if Controller.CanMove() then Controller.MoveDirection(touchScout.X, touchScout.Y) * Config.ScoutRange else Vector3.zero
+	end
 	if not (Input:IsKeyDown(Enum.KeyCode.LeftAlt) or Input:IsKeyDown(Enum.KeyCode.RightAlt)) or not Controller.CanAim() then return Vector3.zero end
 	local size = camera.ViewportSize
 	if size.X <= 0 or size.Y <= 0 then return Vector3.zero end
@@ -8419,7 +9353,7 @@ local function render(dt: number)
 		local valid = player:GetAttribute("AimTargetValid")
 		local untilAt = player:GetAttribute("CombatHitUntil")
 		local hit = typeof(untilAt)=="number" and untilAt>workspace:GetServerTimeNow()
-		feedback.Visible = (hit or valid ~= nil) and Controller.CanAim()
+		feedback.Visible = Input.PreferredInput ~= Enum.PreferredInput.Touch and (hit or valid ~= nil) and Controller.CanAim()
 		if feedback.Visible then
 			feedback.Position = UDim2.fromOffset(pointerPosition.X + 14, pointerPosition.Y + 15)
 			feedback.BackgroundColor3 = if hit then Color3.fromRGB(255,211,101) elseif valid then Color3.fromRGB(90,239,196) else Color3.fromRGB(255,104,98)
@@ -8428,7 +9362,7 @@ local function render(dt: number)
 end
 
 function Controller.Start()
-	if started or not Input.KeyboardEnabled then return end
+	if started then return end
 	started = true
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "CombatPointer"; gui.ResetOnSpawn = false; gui.ScreenInsets = Enum.ScreenInsets.None; gui.DisplayOrder = 5
@@ -8898,7 +9832,9 @@ function CombatController.Start()
 				playPrediction(intent)
 			end
 		elseif queued then
-			if now > queued.untilAt then
+			local player=Players.LocalPlayer
+			if now > queued.untilAt or player:GetAttribute("TouchSkillHeld") or player:GetAttribute("ShopOpen")
+				or player:GetAttribute("StatsOpen") or player:GetAttribute("SelectingCloneTarget") then
 				queued = nil
 			elseif now >= localNextAttackAt - currentProfile.InputBufferWindow then
 				local captured = queued.aim
@@ -8938,8 +9874,9 @@ function Controller.Start()
  local hint=Instance.new("TextButton");hint.Name="Toggle";hint.Text="DEV · F8";hint.Size=UDim2.fromOffset(96,30);hint.Position=UDim2.fromOffset(12,60)
  hint.BackgroundColor3=Color3.fromRGB(28,35,45);hint.TextColor3=Color3.fromRGB(255,211,110);hint.Font=Enum.Font.GothamBold;hint.TextSize=14;hint.Parent=gui
  local function updateHint()
-  hint.Visible=not player:GetAttribute("ShopOpen")
+  hint.Visible=input.PreferredInput~=Enum.PreferredInput.Touch and not player:GetAttribute("ShopOpen")
  end
+ input:GetPropertyChangedSignal("PreferredInput"):Connect(updateHint)
  player:GetAttributeChangedSignal("ShopOpen"):Connect(updateHint)
  updateHint()
  local panel=Instance.new("Frame");panel.Name="Panel";panel.Size=UDim2.new(.9,0,0,290);panel.Position=UDim2.new(.5,0,.18,0);panel.AnchorPoint=Vector2.new(.5,0)
@@ -12475,6 +13412,7 @@ return Controller
 							<string name="Name">QuickShopView</string>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Input = game:GetService("UserInputService")
 local Items = require(Shared.Config.ItemConfig)
 local Suggestions = require(Shared.Game.ShopSuggestions)
 local Icons = require(script.Parent.ItemIcons)
@@ -12514,7 +13452,7 @@ function QuickShop.new(gui: ScreenGui, open: () -> (), buy: (string) -> ())
  View.fit(balance,17)
  local hint = View.label(wallet,"Label",UDim2.fromOffset(50,32),UDim2.fromOffset(97,3),13)
  hint.Text = "Лавка"
- wallet.Activated:Connect(open)
+ wallet.Activated:Connect(function() open() end)
  local feedback = View.label(dock,"Feedback",UDim2.fromOffset(187,42),UDim2.new(1,0,0,172),13)
  feedback.AnchorPoint = Vector2.new(1,0)
  feedback.TextWrapped = true
@@ -12545,26 +13483,37 @@ function QuickShop.new(gui: ScreenGui, open: () -> (), buy: (string) -> ())
   end)
  end
  local function layout()
+  local touch = Input.PreferredInput == Enum.PreferredInput.Touch
   local compact = gui.AbsoluteSize.X < 850 or gui.AbsoluteSize.Y < 460
+  -- On touch the permanent gold button is already in the lower HUD. Keep
+  -- both offers above the combat controls, even on short landscape screens.
+  wallet.Visible = not touch
+  dock.Size = if touch then UDim2.fromOffset(110,60) else UDim2.fromOffset(188,166)
+  dock.Position = if touch then UDim2.new(1,-6,0,5) else UDim2.new(1,-12,0,9)
   wallet.Size = UDim2.fromOffset(if compact then 104 else 154,38)
   hint.Visible = not compact
-  for _,row in rows do
-   row.button.Size = UDim2.fromOffset(if compact then 104 else 188,54)
-   row.caption.Visible = not compact
-   row.price.Position = if compact then UDim2.fromOffset(3,11) else UDim2.fromOffset(9,31)
-   row.price.Size = if compact then UDim2.fromOffset(47,32) else UDim2.fromOffset(126,19)
-   row.price.TextXAlignment = if compact then Enum.TextXAlignment.Center else Enum.TextXAlignment.Right
+  for i,row in rows do
+   row.button.Position = if touch then UDim2.new(1,-58*(i-1),0,0) else UDim2.new(1,0,0,46+(i-1)*61)
+   row.button.Size = if touch then UDim2.fromOffset(52,60) else UDim2.fromOffset(if compact then 104 else 188,54)
+   row.art.Position = if touch then UDim2.fromOffset(7,4) else UDim2.new(1,-48,0,6)
+   row.art.Size = if touch then UDim2.fromOffset(38,38) else UDim2.fromOffset(42,42)
+   row.caption.Visible = not touch and not compact
+   row.price.Position = if touch then UDim2.fromOffset(0,43) elseif compact then UDim2.fromOffset(3,11) else UDim2.fromOffset(9,31)
+   row.price.Size = if touch then UDim2.fromOffset(52,16) elseif compact then UDim2.fromOffset(47,32) else UDim2.fromOffset(126,19)
+   row.price.TextXAlignment = if touch or compact then Enum.TextXAlignment.Center else Enum.TextXAlignment.Right
   end
  end
  gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+ Input:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
  layout()
  local function show(gold: number, offers: {Suggestions.Offer}, pending: boolean, message: string, color: Color3)
-  dock.Visible = true
+  local touch = Input.PreferredInput == Enum.PreferredInput.Touch
+  dock.Visible = not touch or #offers > 0 or message ~= ""
   balance.Text = tostring(gold)
   feedback.Visible = message ~= ""
   feedback.Text = message
   feedback.TextColor3 = color
-  feedback.Position = UDim2.new(1,0,0,46+#offers*61)
+  feedback.Position = UDim2.new(1,0,0,if touch then (if #offers > 0 then 65 else 0) else 46+#offers*61)
   for i,row in rows do
    local offer = offers[i]
    row.button.Visible = offer ~= nil
@@ -12687,6 +13636,19 @@ local function button(parent: Instance, name: string, caption: string): TextButt
  return b
 end
 
+local function scroll(parent: GuiObject, name: string, thickness: number): ScrollingFrame
+ local frame = Instance.new("ScrollingFrame")
+ frame.Name = name
+ frame.BackgroundTransparency = 1
+ frame.BorderSizePixel = 0
+ frame.CanvasSize = UDim2.new()
+ frame.ScrollBarThickness = thickness
+ frame.ScrollBarImageColor3 = muted
+ frame.ScrollingDirection = Enum.ScrollingDirection.Y
+ frame.Parent = parent
+ return frame
+end
+
 function HUD.Start()
  if started then return end
  started = true
@@ -12763,20 +13725,14 @@ function HUD.Start()
   for _, key in tabOrder do tabs[key] = button(panel,key,key) end
   tabs[sections[2]].Text = "Весь каталог"
   local filters: {[string]: TextButton} = {}
+  local rail = scroll(panel,"Categories",3)
+  rail.Visible = false
   for _,key in Items.Groups do
    local chip = button(panel,key,key)
    chip.TextSize = 12
    filters[key] = chip
   end
-  local list = Instance.new("ScrollingFrame")
-  list.Name = "Items"
-  list.BackgroundTransparency = 1
-  list.BorderSizePixel = 0
-  list.CanvasSize = UDim2.new()
-  list.ScrollBarThickness = 4
-  list.ScrollBarImageColor3 = muted
-  list.Parent = panel
-  list.ScrollingDirection = Enum.ScrollingDirection.Y
+  local list = scroll(panel,"Items",4)
   local core = label(list,"Core","",13)
   local situational = label(list,"Situational","ПО СИТУАЦИИ",13)
   local upgrades = label(list,"Upgrades","УЛУЧШЕНИЯ В ИНВЕНТАРЕ",13)
@@ -12797,6 +13753,16 @@ function HUD.Start()
   local note = label(detail,"Build","",12)
   note.TextColor3 = muted
   fit(note)
+  -- Keep prices and purchase targets fixed while a long description scrolls.
+  local info = scroll(detail,"Details",3)
+  info.Visible = false
+  info.AutomaticCanvasSize = Enum.AutomaticSize.Y
+  local stack = Instance.new("UIListLayout")
+  stack.SortOrder = Enum.SortOrder.LayoutOrder
+  stack.Padding = UDim.new(0,4)
+  stack.Parent = info
+  note.LayoutOrder = 1
+  local described: string? = nil
   local portrait = View.frame(detail,"Artwork",UDim2.new(),UDim2.new())
   View.rim(portrait,View.Brass,1)
   local price = label(detail,"Price","",12)
@@ -12846,6 +13812,8 @@ function HUD.Start()
   local group: string? = nil
   local listWidth = 0
   local narrow = false
+  local touch = false
+  local tradeHeight = 34
   local selected: string? = nil
   local history: {string} = {}
   local pending: number? = nil
@@ -12921,58 +13889,91 @@ function HUD.Start()
    local viewport = shade.AbsoluteSize
    if viewport.X < 1 or viewport.Y < 1 then return end
    narrow = viewport.X < viewport.Y and viewport.X < 700
+   touch = Input.PreferredInput == Enum.PreferredInput.Touch and not narrow
    local compact = viewport.X < 850 or viewport.Y < 460
    local w = if narrow then 382 elseif compact then 784 else 904
    local h = if narrow then 825 elseif compact then 420 else 480
+   if touch then
+    -- Fill the safe area first. Scale down only when even two columns and
+    -- the recipe cannot fit alongside each other at their native size.
+    local factor = math.max(.01,math.min(1,(viewport.X-12)/568,(viewport.Y-12)/364))
+    w = math.clamp(math.floor((viewport.X-12)/factor),568,1040)
+    h = math.clamp(math.floor((viewport.Y-12)/factor),364,560)
+   end
    scale.Scale = math.max(.01,math.min(1,(viewport.X-12)/w,(viewport.Y-12)/h))
    for _,limit in limits do limit.MaxTextSize = math.max(5,math.round(13*scale.Scale)) end
    panel.Size = UDim2.fromOffset(w,h)
-   place(title,14,8,176,34)
-   place(balanceLabel,w-177,8,121,34)
-   place(close,w-49,6,38,38)
-   if narrow then place(search,12,48,w-24,32) else place(search,202,9,w-404,32) end
-   local tabY = if narrow then 86 else 48
+   title.Visible = not touch or w*scale.Scale >= 820
+   place(title,if touch then math.ceil(182/scale.Scale) else 14,8,176,34)
+   place(balanceLabel,w-177,8,if touch then 114 else 121,34)
+   place(close,if touch then w-50 else w-49,6,if touch then 44 else 38,if touch then 42 else 38)
+   search.PlaceholderText = if touch then "Найти предмет" else "Поиск по названию или бонусу"
+   if touch then
+    -- Leave the top-left corner free for Roblox menu and chat buttons.
+    local left = title.Position.X.Offset+(if title.Visible then 188 else 0)
+    place(search,left,6,w-left-178,42)
+   elseif narrow then place(search,12,48,w-24,32) else place(search,202,9,w-404,32) end
+   local tabY = if narrow then 86 elseif touch then 56 else 48
+   local mobileDetailWidth = math.clamp(math.floor(w*.414),256,352)
+   local tabWidth = (if touch then w-30-mobileDetailWidth else w-24)/#sections
    for i,key in tabOrder do
-    local tabWidth = (w-24)/#sections
     tabs[key].TextWrapped=true
-    tabs[key].TextSize=if narrow then 11 else 13
-    place(tabs[key],12+(i-1)*tabWidth,tabY,tabWidth-2,32)
+    tabs[key].TextSize=if narrow then 11 elseif touch and tabWidth < 110 then 12 else 13
+    place(tabs[key],12+(i-1)*tabWidth,tabY,tabWidth-2,if touch then 40 else 32)
    end
    local across = if narrow then 4 else 1
-   local chipWidth = if narrow then (w-24)/across elseif compact then 104 else 114
-   local chipStep = if narrow then 33 else (h-tabY-73)/#Items.Groups
-   for i,key in Items.Groups do
-    place(filters[key],12+(i-1)%across*chipWidth,tabY+37+math.floor((i-1)/across)*chipStep,chipWidth-2,chipStep-3)
-   end
-   local top = if narrow then tabY+41+math.ceil(#Items.Groups/across)*33 else tabY+37
-   local listX = if narrow then 12 else chipWidth+20
-   listWidth = if narrow then w-24 elseif compact then 326 else 414
-   local detailWidth = if narrow then w-24 else w-listX-listWidth-22
+   local chipWidth = if narrow then (w-24)/across elseif touch then 94 elseif compact then 104 else 114
+   local chipStep = if narrow then 33 elseif touch then 44 else (h-tabY-73)/#Items.Groups
+   local top = if narrow then tabY+41+math.ceil(#Items.Groups/across)*33 elseif touch then tabY+46 else tabY+37
    local listHeight = if narrow then 274 else h-top-36
+   rail.Visible = touch
+   if touch then
+    place(rail,10,top,chipWidth+3,listHeight)
+    rail.CanvasSize = UDim2.fromOffset(0,chipStep*#Items.Groups)
+   end
+   for i,key in Items.Groups do
+    filters[key].Parent = if touch then rail else panel
+    local x = if touch then 0 else 12+(i-1)%across*chipWidth
+    local y = (if touch then 0 else tabY+37)+math.floor((i-1)/across)*chipStep
+    place(filters[key],x,y,chipWidth-2,chipStep-3)
+   end
+   local listX = if narrow then 12 else chipWidth+20
+   listWidth = if narrow then w-24 elseif touch then w-listX-mobileDetailWidth-22 elseif compact then 326 else 414
+   local detailWidth = if narrow then w-24 else w-listX-listWidth-22
    place(list,listX,top,listWidth,listHeight)
    place(empty,listX+8,top+8,listWidth-22,48)
-   local detailHeight = if narrow then 286 else listHeight
-   place(detail,if narrow then 12 else listX+listWidth+10,if narrow then top+listHeight+4 else top,detailWidth,detailHeight)
+   local detailHeight = if narrow then 286 elseif touch then h-tabY-36 else listHeight
+   place(detail,if narrow then 12 else listX+listWidth+10,if narrow then top+listHeight+4 elseif touch then tabY else top,detailWidth,detailHeight)
    place(portrait,12,9,48,48)
    place(name,69,6,detailWidth-81,36)
    place(price,69,41,detailWidth-81,17)
-   place(back,detailWidth-73,9,61,31)
-   local recipeY = detailHeight-121
-   place(description,12,61,detailWidth-24,recipeY-112)
-   place(note,12,recipeY-51,detailWidth-24,30)
+   place(back,detailWidth-73,9,61,if touch then 40 else 31)
+   tradeHeight = if touch then 42 else 34
+   local partHeight = if touch then 82 else 70
+   local recipeY = detailHeight-tradeHeight-partHeight-17
+   info.Visible = touch
+   for _,line in {description,note} do
+    line.Parent = if touch then info else detail
+    line.TextScaled = not touch
+    line.AutomaticSize = if touch then Enum.AutomaticSize.Y else Enum.AutomaticSize.None
+    if touch then line.Size = UDim2.new(1,-7,0,0) end
+   end
+   if not touch then
+    place(description,12,61,detailWidth-24,recipeY-112)
+    place(note,12,recipeY-51,detailWidth-24,30)
+   end
    place(recipeTitle,12,recipeY-21,detailWidth-24,20)
    for i,part in parts do
-    place(part.card,12+(i-1)*(detailWidth-16)/2,recipeY,(detailWidth-32)/2,70)
+    place(part.card,12+(i-1)*(detailWidth-16)/2,recipeY,(detailWidth-32)/2,partHeight)
+    part.buy.Size = UDim2.new(1,0,0,partHeight-42)
+    part.buy.TextSize = if touch then 12 else 13
    end
-   place(action,12,detailHeight-41,detailWidth-24,34)
-   place(pin,12,detailHeight-41,110,34)
+   place(pin,12,detailHeight-tradeHeight-7,if touch then 90 else 110,tradeHeight)
+   pin.TextSize = if touch then 12 else 13
+   action.TextSize = if touch then 13 else 14
    place(status,14,h-31,w-28,28)
    place(comparison,14,h-31,w-28,28)
   end
-  shade:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-   layout()
-   refresh()
-  end)
   local function amount(attribute: string): number
    local value = state:GetAttribute(attribute)
    return if typeof(value) == "number" then value else 0
@@ -13008,6 +14009,11 @@ function HUD.Start()
    local upgraded = Suggestions.upgrades(owned)
    if priority and (owned[priority] or upgraded[priority]) then priority = nil end
    if not shade.Visible then
+    if Input.PreferredInput == Enum.PreferredInput.Touch and (player:GetAttribute("TouchSkillHeld") or player:GetAttribute("SelectingCloneTarget")
+     or player:GetAttribute("StatsOpen") or player:GetAttribute("DeveloperConsoleOpen")) then
+     quick.dock.Visible = false
+     return
+    end
     local path = if build == sections[4] then Items.Alternate[hero] else Items.Picks[hero]
     quick.show(balance,Suggestions.offers(owned,balance,path or {},priority),pending ~= nil,status.Text,status.TextColor3)
     return
@@ -13040,7 +14046,7 @@ function HUD.Start()
    local first: string? = nil
    local nextBuy: string? = nil
    local reasons: {[string]: string} = {}
-   local columns = if guide or listWidth < 400 then 3 else 4
+   local columns = if touch and listWidth < 286 then 2 elseif guide or listWidth < 400 then 3 else 4
    local width = math.floor((listWidth-6-(columns-1)*5)/columns)
    local x,y = 0,0
    local function heading(header: TextLabel)
@@ -13078,7 +14084,7 @@ function HUD.Start()
    local hasUpgrades = false
    if guide then
     local heroName = Heroes[hero].Name:gsub(" ·.*","")
-    core.Text = heroName.."   /   ПОРЯДОК ПОКУПКИ"
+    core.Text = if touch and listWidth < 315 then "ПОРЯДОК ПОКУПКИ" else heroName.."   /   ПОРЯДОК ПОКУПКИ"
     heading(core)
     local picks: {Items.Pick} = if second then Items.Alternate[hero] else Items.Picks[hero]
     for index,pick in picks do
@@ -13123,7 +14129,7 @@ function HUD.Start()
    showArt(portrait,id)
    back.Visible = #history > 0
    name.Size = UDim2.new(1,if back.Visible then -147 else -81,0,36)
-   name.TextSize = if back.Visible then 14 else 16
+   name.TextSize = if back.Visible then (if touch then 12 else 14) elseif touch then 14 else 16
    name.Text = item.Name
    description.Text = item.Description
    local base = if item.Recipe and #item.Recipe == 1 then Items.Items[item.Recipe[1]] else nil
@@ -13137,8 +14143,13 @@ function HUD.Start()
    price.Text = if cost < item.Cost and not finished and not bag
     then string.format("Осталось %d из %d зол.",cost,item.Cost)
     else tostring(item.Cost).." зол."
-   recipeTitle.Visible = not bag and item.Recipe ~= nil
-   recipeTitle.Text = if finished then "Компоненты" elseif Input.MouseEnabled then "Состав    ·    Покупка по ПКМ или по цене" else "Состав    ·    Нажми на цену для покупки"
+   recipeTitle.Visible = not bag and item.Recipe ~= nil and (not touch or detail.Size.Y.Offset >= 320)
+   recipeTitle.Text = if finished then "Компоненты" elseif touch then "Компоненты  ·  Нажми на цену" elseif Input.MouseEnabled then "Состав    ·    Покупка по ПКМ или по цене" else "Состав    ·    Нажми на цену для покупки"
+   if touch then
+    local bottom = if recipeTitle.Visible then recipeTitle.Position.Y.Offset elseif not bag and item.Recipe then parts[1].card.Position.Y.Offset else pin.Position.Y.Offset
+    place(info,12,61,detail.Size.X.Offset-20,bottom-65)
+    if described ~= id then info.CanvasPosition = Vector2.zero; described = id end
+   end
    for index,part in parts do
     local partId = if item.Recipe then item.Recipe[index] else nil
     part.card.Visible = not bag and partId ~= nil
@@ -13188,9 +14199,9 @@ function HUD.Start()
    pin.Text = if priority == id then "Снять ★" else "В приоритет"
    pin.BackgroundColor3 = if priority == id then gold else View.Ink
    pin.TextColor3 = if priority == id then View.Ink else gold
-   local offset = if pin.Visible then 132 else 12
-   action.Position = UDim2.fromOffset(offset,detail.Size.Y.Offset-41)
-   action.Size = UDim2.new(1,-offset-12,0,34)
+   local offset = if pin.Visible then pin.Size.X.Offset+22 else 12
+   action.Position = UDim2.fromOffset(offset,detail.Size.Y.Offset-tradeHeight-7)
+   action.Size = UDim2.new(1,-offset-12,0,tradeHeight)
    action.AutoButtonColor = action.Active
    action.BackgroundColor3 = if action.Active then gold else ink
    action.TextColor3 = if action.Active then ink else muted
@@ -13273,8 +14284,9 @@ function HUD.Start()
    end
    part.inspect.Activated:Connect(function()
     local id = component()
-    if not id or not selected then return end
-    table.insert(history,selected)
+    local parentId = selected
+    if not id or not parentId then return end
+    table.insert(history,parentId)
     selected = id
     status.Text = ""
     refresh()
@@ -13347,12 +14359,24 @@ function HUD.Start()
   for _,key in {"Eliminated","Spectating","HeroSelectionOpen","TeamId"} do
    player:GetAttributeChangedSignal(key):Connect(refresh)
   end
+  for _,key in {"TouchSkillHeld","SelectingCloneTarget","StatsOpen","DeveloperConsoleOpen"} do
+   player:GetAttributeChangedSignal(key):Connect(function()
+    if Input.PreferredInput == Enum.PreferredInput.Touch and not shade.Visible then refresh() end
+   end)
+  end
   player:GetAttributeChangedSignal("HeroId"):Connect(function()
    priority = nil
    navigate(sections[1],nil,nil)
   end)
   inventory()
-  refresh()
+  local function reflow()
+   gui.ScreenInsets = if Input.PreferredInput == Enum.PreferredInput.Touch then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.CoreUISafeInsets
+   layout()
+   refresh()
+  end
+  shade:GetPropertyChangedSignal("AbsoluteSize"):Connect(reflow)
+  Input:GetPropertyChangedSignal("PreferredInput"):Connect(reflow)
+  reflow()
   task.spawn(function()
    while gui.Parent do
     task.wait(.25)
@@ -13730,6 +14754,7 @@ return Motion
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
+local Input = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Icons = require(script.Parent.HUDIcons)
 local Portraits = require(script.Parent.DraftPortraits)
@@ -13786,20 +14811,39 @@ function C.Start()
  local gradient=Instance.new("UIGradient");gradient.Rotation=25;gradient.Color=ColorSequence.new(Color3.fromRGB(80,104,137),Color3.fromRGB(23,24,38));gradient.Parent=backdrop
  local panel=frame(backdrop,"Draft",0,0,1374,690,Color3.fromRGB(18,24,36));panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5)
  local scale=Instance.new("UIScale");scale.Parent=panel
+ -- Reflow the existing cards and labels on input changes. Both layouts use
+ -- the same portraits, selection state, and Activated connections.
+ local variants: {(boolean)->()} = {}
+ local function compact(item: GuiObject, x:number, y:number, w:number, h:number, fontSize:number?)
+  local pos, size = item.Position, item.Size
+  local desktopFont = if item:IsA("TextLabel") then item.TextSize else 0
+  table.insert(variants, function(touch:boolean)
+   item.Position = if touch then UDim2.fromOffset(x,y) else pos
+   item.Size = if touch then UDim2.fromOffset(w,h) else size
+   if fontSize and item:IsA("TextLabel") then item.TextSize = if touch then fontSize else desktopFont end
+  end)
+ end
  local muted=Color3.fromRGB(149,163,184)
- label(panel,"Mode","ВЫБОР ГЕРОЕВ",34,18,270,24,14,Color3.fromRGB(235,188,109))
+ local mode=label(panel,"Mode","ВЫБОР ГЕРОЕВ",34,18,270,24,14,Color3.fromRGB(235,188,109))
  local heading=label(panel,"Heading","ВЫБЕРИ СВОЕГО ШИНОБИ",34,44,740,35,27)
  local phaseLabel=label(panel,"Phase","ПОДГОТОВКА К МАТЧУ",1088,33,244,24,12,muted);phaseLabel.TextXAlignment=Enum.TextXAlignment.Right
  local teams: {{name:TextLabel,pick:TextLabel,status:TextLabel,id:string}}={}
  for index,definition in {{id="Blue",name="АЛЬЯНС ШИНОБИ",color=Color3.fromRGB(99,170,255)},{id="Red",name="АКАЦУКИ",color=Color3.fromRGB(255,114,116)}} do
-  local team=frame(panel,definition.id,34+(index-1)*658,98,640,99,Color3.fromRGB(27,35,49));frame(team,"Accent",0,0,3,99,definition.color)
-  label(team,"Team",definition.name,18,10,280,18,12,definition.color)
+  local team=frame(panel,definition.id,34+(index-1)*658,98,640,99,Color3.fromRGB(27,35,49))
+  local accent=frame(team,"Accent",0,0,3,99,definition.color)
+  local title=label(team,"Team",definition.name,18,10,280,18,12,definition.color)
   local name=label(team,"Player","Ожидание игрока…",18,35,606,25,18)
   local pick=label(team,"Hero","Не выбран",18,69,370,18,13,muted)
   local status=label(team,"Ready","СВОБОДНО",407,69,215,18,12,muted);status.TextXAlignment=Enum.TextXAlignment.Right
+  compact(team,8+(index-1)*338,6,334,45)
+  compact(accent,0,0,3,45)
+  compact(title,10,2,151,20,13)
+  compact(status,162,2,163,20,13)
+  compact(name,10,22,150,20,13)
+  compact(pick,166,22,159,20,13)
   table.insert(teams,{name=name,pick=pick,status=status,id=definition.id})
  end
- label(panel,"RosterLabel","ДОСТУПНЫЕ ГЕРОИ",34,214,480,25,12,muted)
+ local rosterLabel=label(panel,"RosterLabel","ДОСТУПНЫЕ ГЕРОИ",34,214,480,25,12,muted)
  local roster=Instance.new("ScrollingFrame")
  roster.Name="Roster";roster.BackgroundTransparency=1;roster.BorderSizePixel=0
  roster.Size=UDim2.fromOffset(820,310);roster.Position=UDim2.fromOffset(30,244)
@@ -13822,6 +14866,11 @@ function C.Start()
   local caption=label(card,"Name",hero.name,2,99,90,44,14,hero.color)
   caption.TextXAlignment=Enum.TextXAlignment.Center
   local tag=label(card,"Selected","",68,4,22,22,15)
+  compact(art,2,2,58,62)
+  compact(caption,1,65,60,24,13)
+  compact(tag,39,3,20,20,14)
+  local shortName = if hero.id=="Guy" then "Гай" else string.split(hero.name," ")[1]
+  table.insert(variants,function(touch:boolean) caption.Text=if touch then shortName else hero.name end)
   tag.TextXAlignment=Enum.TextXAlignment.Center;tag.BackgroundColor3=Color3.fromRGB(18,24,36)
   tag.TextColor3=hero.color;tag.ZIndex=5
   card.Activated:Connect(function()
@@ -13838,7 +14887,32 @@ function C.Start()
  local notice=label(panel,"Notice","",34,568,790,48,16,muted)
  local confirm=Instance.new("TextButton");confirm.Name="Confirm";confirm.Position=UDim2.fromOffset(862,570);confirm.Size=UDim2.fromOffset(470,54);confirm.BorderSizePixel=0
  confirm.Font=Enum.Font.GothamBold;confirm.TextSize=16;confirm.TextColor3=Color3.fromRGB(18,24,36);confirm.Parent=panel
- label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,628,992,20,12,muted)
+ local hint=label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,628,992,20,12,muted)
+ compact(roster,8,55,344,194)
+ compact(details,358,59,322,188)
+ compact(name,10,2,302,24,19)
+ compact(role,10,26,302,19,13)
+ compact(description,10,47,302,85,14)
+ compact(skills,10,134,302,52)
+ compact(notice,12,252,332,34,14)
+ compact(hint,12,286,332,31,12)
+ compact(confirm,358,255,322,58)
+ local touch = false
+ local function layout()
+  touch = Input.PreferredInput == Enum.PreferredInput.Touch
+  gui.ScreenInsets = if touch then Enum.ScreenInsets.CoreUISafeInsets else Enum.ScreenInsets.None
+  panel.Size = if touch then UDim2.fromOffset(688,320) else UDim2.fromOffset(1374,690)
+  for _,apply in variants do apply(touch) end
+  mode.Visible, heading.Visible, phaseLabel.Visible, rosterLabel.Visible = not touch, not touch, not touch, not touch
+  grid.CellSize = if touch then UDim2.fromOffset(62,90) else UDim2.fromOffset(94,146)
+  grid.CellPadding = if touch then UDim2.fromOffset(6,6) else UDim2.fromOffset(8,8)
+  grid.FillDirectionMaxCells = if touch then 5 else 8
+  local rows = math.ceil(#heroes/grid.FillDirectionMaxCells)
+  roster.CanvasSize = UDim2.fromOffset(0,rows*(if touch then 96 else 154)+ (if touch then 0 else 4))
+  shown=0
+ end
+ layout()
+ Input:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
  confirm.Activated:Connect(function()
   local phase=state:GetAttribute("Phase")
   if requestAt or player:GetAttribute("Spectating")==true or player:GetAttribute("HeroChosenRound")==state:GetAttribute("RoundId") or phase~="SelectingHeroes" then return end
@@ -13853,8 +14927,12 @@ function C.Start()
   backdrop.Visible=visible
   if player:GetAttribute("HeroSelectionOpen")~=visible then player:SetAttribute("HeroSelectionOpen",visible) end
   if not visible then return end
-  local camera=workspace.CurrentCamera
-  if camera then scale.Scale=math.max(.1,math.min(1,(camera.ViewportSize.X-32)/1374,(camera.ViewportSize.Y-32)/690)) end
+  if touch then
+   scale.Scale=math.max(.1,math.min(1.75,gui.AbsoluteSize.X/688,gui.AbsoluteSize.Y/320))
+  else
+   local camera=workspace.CurrentCamera
+   if camera then scale.Scale=math.max(.1,math.min(1,(camera.ViewportSize.X-32)/1374,(camera.ViewportSize.Y-32)/690)) end
+  end
   local roundId=state:GetAttribute("RoundId")
   local chosen=roundId~=nil and player:GetAttribute("HeroChosenRound")==roundId
   local spectator=player:GetAttribute("Spectating")==true
@@ -13871,8 +14949,15 @@ function C.Start()
   if shown~=selected then
    shown=selected;role.Text=hero.role;name.Text=hero.name;name.TextColor3=hero.color;description.Text=hero.description;skills:ClearAllChildren()
    for index,id in hero.skills do
-    Icons.draw(frame(skills,id,(index-1)*143,0,54,54,hero.color),hero.id,id)
-    label(skills,"Name"..index,hero.names[index],(index-1)*143,61,130,19,12)
+    local x = (index-1)*(if touch then 101 else 143)
+    local size = if touch then 32 else 54
+    Icons.draw(frame(skills,id,if touch then x+34 else x,0,size,size,hero.color),hero.id,id)
+    local caption=label(skills,"Name"..index,hero.names[index],x,if touch then 33 else 61,if touch then 100 else 130,19,12)
+    if touch then
+     caption.TextXAlignment=Enum.TextXAlignment.Center
+     caption.TextScaled=true
+     local limit=Instance.new("UITextSizeConstraint");limit.MaxTextSize=12;limit.Parent=caption
+    end
    end
   end
   local count=0
@@ -13937,6 +15022,10 @@ return C
 
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local Gui = game:GetService("GuiService")
+local player = game:GetService("Players").LocalPlayer
+local Touch = require(script.Parent.TouchMovement)
+local Targeting = require(script.Parent.AbilityTargeting)
 local CombatController = require(script.Parent.CombatController)
 local Aim = require(script.Parent.BasicAimController)
 local Camera = require(script.Parent.CameraController)
@@ -13955,13 +15044,70 @@ local function setHeld(value: boolean)
 	Aim.SetHeld(value)
 end
 local nextPoll = 0
+type Attack = {input: InputObject, button: GuiButton, start: Vector2, time: number, tool: string?, shuriken: boolean}
+local attack: Attack? = nil
+
+local function touchMode(): boolean
+	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+
+function InputController.StopTouchAttack()
+	if not attack then return end
+	attack = nil
+	setHeld(false)
+	Aim.SetTouchDrag(nil)
+end
+
+function InputController.BeginTouchAttack(input: InputObject, button: GuiButton)
+	if attack or input.UserInputType ~= Enum.UserInputType.Touch or not touchMode()
+		or not Camera.CanMove() or Abilities.SelectedAbility() then return end
+	local model = player.Character
+	if not model then return end
+	attack = {
+		input=input, button=button, start=Vector2.new(input.Position.X, input.Position.Y),
+		time=os.clock(), tool=Throw.selected(), shuriken=Abilities.ThrowEquipped(model),
+	}
+end
+
+-- Give a tap and a directed swipe one shared first strike. Repeats go through
+-- the existing recovery gate, never a second timer for touch.
+local function updateAttack(release: boolean)
+	local a = attack
+	if not a then return end
+	local model = player.Character
+	if not model or not touchMode() or not Camera.CanMove() or Abilities.SelectedAbility()
+		or not a.button.Parent or not a.button.Visible or a.input.UserInputState == Enum.UserInputState.Cancel
+		or a.tool ~= Throw.selected() or a.shuriken ~= Abilities.ThrowEquipped(model) then
+		InputController.StopTouchAttack()
+		return
+	end
+	local delta = Vector2.new(a.input.Position.X, a.input.Position.Y)-a.start
+	local drag = if delta.Magnitude >= 10 then delta else nil
+	Aim.SetTouchDrag(drag)
+	if a.tool then
+		if release then Throw.cast(a.tool,false) end
+	elseif a.shuriken then
+		if release then Abilities.TryThrowRasenshuriken(Targeting.TouchPoint("RasenshurikenThrow", drag)) end
+	elseif not held and (release or drag or os.clock()-a.time >= .1) then
+		if Abilities.TryThrowRasenshuriken() then InputController.StopTouchAttack(); return end
+		setHeld(true)
+		CombatController.TryAttack()
+	end
+	if release then InputController.StopTouchAttack() end
+end
+
+local function changeSight()
+	if Abilities.SelectedAbility() or player:GetAttribute("TouchSkillHeld") then return end
+	-- Suppress repeated wheel ticks, but let explicit taps show cast errors.
+	if not touchMode() and (Abilities.Remaining("NejiSight") > 0 or Abilities.AbilityUnavailable("NejiSight")) then return end
+	Abilities.TryCast("NejiSight")
+end
 
 function InputController.Start()
 	if started then
 		return
 	end
 	started = true
-	local player = game:GetService("Players").LocalPlayer
 	local function configureMovement(character: Model)
 		local humanoid = character:WaitForChild("Humanoid", 10)
 		if player.Character ~= character or not humanoid or not humanoid:IsA("Humanoid") then return end
@@ -13971,7 +15117,7 @@ function InputController.Start()
 	end
 	player.CharacterAdded:Connect(configureMovement)
 	if player.Character then task.spawn(configureMovement, player.Character) end
-	if UserInputService.KeyboardEnabled then
+	do
 		-- Consume only our movement keys. Abilities, text input and UI retain
 		-- their own bindings and a pointer click can never issue a move order.
 		local context = Instance.new("InputContext")
@@ -13993,19 +15139,71 @@ function InputController.Start()
 		local jump = bind(Enum.KeyCode.Space)
 		context.Parent = game:GetService("ReplicatedStorage")
 		context.Enabled = true
+		local controls: typeof(Touch.mount(jump, function() end))? = nil
+		local function reset()
+			InputController.StopTouchAttack()
+			setHeld(false)
+			if controls then controls.reset() end
+			Camera.SetTouchScout(Vector2.zero)
+			Camera.SetTravelInput(0,0,false)
+		end
+		local function switchInput()
+			reset()
+			if touchMode() then
+				-- The tactical controller owns both movement and jump. Suppress
+				-- Roblox's built-in mobile pad underneath the attack buttons.
+				Gui.TouchControlsEnabled = false
+				if not controls then
+					controls = Touch.mount(jump, function()
+						if not Camera.CanAim() then return end
+						if player:GetAttribute("HeroId") == "Neji" and Abilities.IsUnlocked("NejiSight") then
+							changeSight()
+						else
+							Camera.CycleZoom()
+						end
+					end)
+				end
+			elseif controls then
+				controls.sample(false)
+			end
+		end
+		switchInput()
+		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(switchInput)
+		UserInputService.WindowFocusReleased:Connect(reset)
+		Gui.MenuOpened:Connect(reset)
+		player.CharacterAdded:Connect(reset)
+		player.CharacterRemoving:Connect(reset)
+		require(script.Parent.RoundController).Watch(reset)
+		local traveling = false
 		RunService:BindToRenderStep("CombatMovement", Enum.RenderPriority.Character.Value + 1, function()
 			local character = player.Character
 			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+			local x, z = 0, 0
+			if touchMode() and controls then
+				local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
+				local enabled = humanoid ~= nil and humanoid.Health > 0 and Camera.CanAim()
+					and not player:GetAttribute("Spectating") and (not state or state:GetAttribute("Phase") == "InProgress")
+				if traveling and not Camera.IsTraveling() then controls.reset() end
+				traveling = Camera.IsTraveling()
+				local scout
+				x, z, scout = controls.sample(enabled)
+				Camera.SetTouchScout(scout)
+				if not enabled then InputController.StopTouchAttack() end
+			elseif UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
+				x = (if right:GetState() then 1 else 0) - (if left:GetState() then 1 else 0)
+				z = (if back:GetState() then 1 else 0) - (if forward:GetState() then 1 else 0)
+			else
+				return
+			end
 			if not humanoid then return end
-			local x = (if right:GetState() then 1 else 0) - (if left:GetState() then 1 else 0)
-			local z = (if back:GetState() then 1 else 0) - (if forward:GetState() then 1 else 0)
-			if Camera.IsTraveling() then Camera.SetTravelInput(x, z, jump:GetState()) end
+			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,jump:GetState()) end
 			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); humanoid.Jump = false; return end
 			player:Move(Camera.MoveDirection(x, z), false)
 			humanoid.Jump = jump:GetState()
 		end)
 	end
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if touchMode() then return end
 		-- A skill/command key interrupts a held attack; it cannot manufacture M1.
 		local key=input.KeyCode.Name
 		if interruptKeys[key] then setHeld(false) end
@@ -14037,21 +15235,17 @@ function InputController.Start()
 		local character = player.Character
 		if not character or not Neji.switchSight(input.Position.Z, character:GetAttribute("NejiForward") == true) then return end
 		-- Don't cancel a targeted technique or send extra toggles during a wheel burst.
-		if Abilities.SelectedAbility() or Abilities.Remaining("NejiSight") > 0 or Abilities.AbilityUnavailable("NejiSight") then return end
-		Abilities.TryCast("NejiSight")
+		changeSight()
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 then setHeld(false) end
+		if attack and input == attack.input then updateAttack(true)
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 and not touchMode() then setHeld(false) end
 	end)
-	UserInputService.WindowFocusReleased:Connect(function() setHeld(false) end)
-	player.CharacterAdded:Connect(function() setHeld(false) end)
-	player.CharacterRemoving:Connect(function() setHeld(false) end)
-	require(script.Parent.RoundController).Watch(function() setHeld(false) end)
 	RunService.Heartbeat:Connect(function()
 		if Throw.selected() and not Camera.CanMove() then Throw.cancel() end
+		if attack then updateAttack(false) end
 		if not held or os.clock() < nextPoll then return end
 		nextPoll = os.clock() + 0.05
-		local player = game:GetService("Players").LocalPlayer
 		if not Camera.CanAim() or player:GetAttribute("SelectingCloneTarget") == true then
 			setHeld(false); return
 		end
@@ -14864,8 +16058,19 @@ local function forestStatus(panel:Frame)
 	local function fit()
 		local camera=workspace.CurrentCamera
 		if not camera or panel.AbsoluteSize.X<=0 then return end
-		local available=(camera.ViewportSize.X-panel.AbsoluteSize.X)/2
 		local unit=panel.AbsoluteSize.X/panel.Size.X.Offset
+		local touch=game:GetService("UserInputService").PreferredInput==Enum.PreferredInput.Touch
+		if touch then
+			stack.AnchorPoint=Vector2.new(0,0)
+			local screen=panel.Parent :: ScreenGui
+			local offset=screen.AbsolutePosition-panel.AbsolutePosition
+			stack.Position=UDim2.fromOffset((offset.X+6)/unit,(offset.Y+62)/unit)
+			scale.Scale=math.clamp((screen.AbsoluteSize.Y*.45-66)/Layout.ForestHeight/unit,.55,.94)
+			return
+		end
+		stack.AnchorPoint=Vector2.new(0,1)
+		stack.Position=UDim2.new(1,8,1,0)
+		local available=(camera.ViewportSize.X-panel.AbsoluteSize.X)/2
 		scale.Scale=math.clamp((available/unit-14)/158,.1,math.max(1,.85/unit))
 	end
 	panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
@@ -16594,6 +17799,7 @@ local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Tooltip=require(script.Parent.AbilityTooltip)
+local Touch=require(script.Parent.TouchSkills)
 local Descriptions=require(script.Parent.AbilityDescriptions) :: {[string]:string}
 local M={}
 function M.context():Menu.Context
@@ -16632,8 +17838,10 @@ local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
   local ready=p:GetAttribute("HeroId")=="OrangeNinja" and state~=nil
    and ((state:GetAttribute("Rank_Rasengan") or 0) :: number)>0
    and ((state:GetAttribute("Rank_ShadowClones") or 0) :: number)>0
-  tip.Visible=ready and not prompt.Visible and not item.Visible and not deck.Visible and not blocked() and not Controller.SelectedAbility() and not Controller.Rejection() and Rounds.Accepts(Rounds.Current())
+  tip.Visible=ready and not Touch.busy() and not prompt.Visible and not item.Visible and not deck.Visible and not blocked() and not Controller.SelectedAbility() and not Controller.Rejection() and Rounds.Accepts(Rounds.Current())
   if not tip.Visible then return end
+  keys.Text=if Touch.enabled() then "Комбо" else Descriptions.CloneComboKeys
+  body.Text=if Touch.enabled() then "Заряди Расенган, призови клонов и держи заряд до их появления." else Descriptions.CloneComboSteps
   remaining-=dt
   if remaining<=0 then tip.Visible=false end
  end
@@ -17668,12 +18876,13 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
   local state=player:FindFirstChild("HeroState")
   return if state then (state:GetAttribute("Rank_SasukeEyes") or 0) :: number else 0
  end
- local function resolve(key:string):string?
-  if open=="Eyes" then
+ local function resolve(key:string,family:string?):string?
+  local mode=family or open
+  if mode=="Eyes" then
    local c=player.Character
    return EyesMenu.resolve(key,eyeRank(),if c then (c:GetAttribute("SusanooForm") or 0) :: number else 0)
   end
-  if open=="Fire" then
+  if mode=="Fire" then
    local c=player.Character
    return FireMenu.resolve(key,if c then (c:GetAttribute("KirinReadyAt") or 0) :: number else 0,if c then (c:GetAttribute("KirinUntil") or 0) :: number else 0,workspace:GetServerTimeNow())
   end
@@ -17751,6 +18960,7 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
  end
  Run.Heartbeat:Connect(refresh)
  return {
+  resolve=resolve,
   close=hide,
   toggle=function(family:string)
    if open==family then Controller.CancelCloneCommand();hide()
@@ -18441,6 +19651,7 @@ return V
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local RunService=game:GetService("RunService")
+local Input=game:GetService("UserInputService")
 local Shared=RS:WaitForChild("Shared")
 local Minions=require(Shared.Config.MinionConfig)
 local VFX=require(script.Parent.VFXController)
@@ -18458,23 +19669,19 @@ function HUD.Start()
 		local player=Players.LocalPlayer
 		local gui=Instance.new("ScreenGui"); gui.Name="SurvivalHUD"; gui.ResetOnSpawn=false; gui.DisplayOrder=5
 		gui.ScreenInsets=Enum.ScreenInsets.None; gui.Parent=player:WaitForChild("PlayerGui")
-		local panel=View.frame(gui,"MatchPanel",UDim2.fromOffset(Layout.TopWidth,Layout.TopHeight),UDim2.new(.5,0,0,0)); panel.AnchorPoint=Vector2.new(.5,0)
+		local panel=View.frame(gui,"MatchPanel",UDim2.new(),UDim2.new()); panel.AnchorPoint=Vector2.new(.5,0)
 		local scale=Instance.new("UIScale"); scale.Parent=panel
-		local clock=View.label(panel,"Clock",UDim2.fromOffset(140,20),UDim2.fromOffset(390,25),15)
-		local score=View.label(panel,"Score",UDim2.fromOffset(140,27),UDim2.fromOffset(390,0),23); score.TextColor3=View.Gold
-		local status=View.label(gui,"Status",UDim2.fromOffset(460,25),UDim2.new(.5,0,0,82),14); status.AnchorPoint=Vector2.new(.5,0); status.TextColor3=View.Gold
+		local clock=View.label(panel,"Clock",UDim2.new(),UDim2.new(),15)
+		local score=View.label(panel,"Score",UDim2.new(),UDim2.new(),23); score.TextColor3=View.Gold
+		local status=View.label(gui,"Status",UDim2.new(),UDim2.new(),14); status.AnchorPoint=Vector2.new(.5,0); status.TextColor3=View.Gold
 		local capacity = (state:GetAttribute("TeamCapacity") or 1) :: number
-        local topWidth = capacity * 152 + 160
-        panel.Size = UDim2.fromOffset(topWidth,Layout.TopHeight)
-        clock.Position = UDim2.fromOffset(capacity*76+10,25); score.Position = UDim2.fromOffset(capacity*76+10,0)
-        local slots: { {frame: Frame,portrait: View.Portrait,name: TextLabel,condition: TextLabel,shade: Frame,team: string,index: number} }={}
+		local slots: { {frame: Frame,portrait: View.Portrait,name: TextLabel,condition: TextLabel,shade: Frame,team: string,index: number} }={}
 		for side,team in {"Blue","Red"} do
 			for index=1,capacity do
-				local x=if side==1 then (index-1)*76+4 else capacity*76+156+(index-1)*76
-				local cell=View.frame(panel,team..index,UDim2.fromOffset(72,46),UDim2.fromOffset(x,0)); View.border(cell,if side==1 then Color3.fromRGB(81,151,112) else Color3.fromRGB(186,82,74))
-				local portrait=View.portrait(cell,UDim2.fromOffset(70,44),UDim2.fromOffset(1,0))
-				local shade=View.frame(cell,"Dead",UDim2.fromOffset(70,44),UDim2.fromOffset(1,0)); shade.BackgroundTransparency=.35; shade.Visible=false
-				local condition=View.label(cell,"Condition",UDim2.fromOffset(70,22),UDim2.fromOffset(1,11),11); condition.ZIndex=3
+				local cell=View.frame(panel,team..index,UDim2.new(),UDim2.new()); View.border(cell,if side==1 then Color3.fromRGB(81,151,112) else Color3.fromRGB(186,82,74))
+				local portrait=View.portrait(cell,UDim2.new(1,-2,1,-2),UDim2.fromOffset(1,0))
+				local shade=View.frame(cell,"Dead",portrait.viewport.Size,UDim2.fromOffset(1,0)); shade.BackgroundTransparency=.35; shade.Visible=false
+				local condition=View.label(cell,"Condition",UDim2.new(),UDim2.new(),11); condition.ZIndex=3
 				local name=View.label(cell,"Player",UDim2.fromOffset(70,13),UDim2.fromOffset(1,30),9)
 				table.insert(slots,{frame=cell,portrait=portrait,name=name,condition=condition,shade=shade,team=team,index=index})
 			end
@@ -18485,8 +19692,6 @@ function HUD.Start()
 		local explanation=View.label(ending,"Explanation",UDim2.new(1,-24,0,42),UDim2.fromOffset(12,80),14); explanation.TextWrapped=true
 		local feed = Instance.new("Frame")
 		feed.Name = "HeroKillFeed"
-		feed.Position = UDim2.fromOffset(12, 100)
-		feed.Size = UDim2.new(0.45, -12, 0, 84)
 		feed.BackgroundTransparency = 1
 		feed.Parent = gui
 		local layout = Instance.new("UIListLayout")
@@ -18495,6 +19700,53 @@ function HUD.Start()
 		layout.Parent = feed
 		local rows: {Frame} = {}
 		local serial = 0
+		local touch = false
+		local function reflow()
+			touch = Input.PreferredInput == Enum.PreferredInput.Touch
+			gui.ScreenInsets = if touch then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.None
+			local width, height = gui.AbsoluteSize.X, gui.AbsoluteSize.Y
+			if width < 1 or height < 1 then return end
+			-- Never shrink the clock to the scale of a ten-player roster. Reserve
+			-- space on both sides for Roblox controls and the quick-buy cards.
+			local step = if touch then math.clamp(math.floor((width-450)/(2*capacity)),0,38) else 76
+			if step < 22 then step = 0 end
+			local center = if touch then 90 else 160
+			local side = step*capacity
+			local inset = if touch and width < 450 then 56 else 0
+			scale.Scale = if touch then 1 else Layout.scale(width,height)
+			panel.Size = UDim2.fromOffset(side*2+center,if touch then 42 else Layout.TopHeight)
+			panel.Position = UDim2.new(.5,0,0,inset)
+			clock.Size = UDim2.fromOffset(center-20,if touch then 17 else 20)
+			score.Size = UDim2.fromOffset(center-20,if touch then 23 else 27)
+			clock.Position = UDim2.fromOffset(side+10,if touch then 22 else 25)
+			score.Position = UDim2.fromOffset(side+10,0)
+			score.TextSize = if touch then 18 else 23
+			clock.TextSize = if touch then 13 else 15
+			local size = if touch then math.max(2,step-2) else 72
+			local h = if touch then size else 46
+			for _,slot in slots do
+				local x = if slot.team=="Blue" then (slot.index-1)*step else side+center+(slot.index-1)*step
+				local dx = if touch then 1 elseif slot.team=="Blue" then 4 else -4
+				slot.frame.Visible = step > 0
+				slot.frame.Position = UDim2.fromOffset(x+dx,if touch then (42-h)/2 else 0)
+				slot.frame.Size = UDim2.fromOffset(size,h)
+				slot.name.Visible = not touch
+				slot.condition.Position = if touch then UDim2.new() else UDim2.fromOffset(1,11)
+				slot.condition.Size = if touch then UDim2.fromScale(1,1) else UDim2.fromOffset(70,22)
+			end
+			endingScale.Scale = math.min(1,math.max(.1,(width-24)/420))
+			status.Position = UDim2.new(.5,0,0,inset+panel.Size.Y.Offset*scale.Scale+7)
+			status.Size = UDim2.fromOffset(if touch then math.clamp(width-400,148,300) else math.min(460,width-16),25)
+			feed.Position = if touch then UDim2.fromOffset(6,58) else UDim2.fromOffset(12,100)
+			feed.Size = UDim2.fromOffset(if touch then math.min(228,width*.31) else math.min(320,width*.45),84)
+			-- The movement stick and scout controls occupy the lower half.
+			if touch and height < 310 then
+				feed.Size = UDim2.fromOffset(feed.Size.X.Offset,math.max(51,height*.45-58))
+			end
+		end
+		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(reflow)
+		Input:GetPropertyChangedSignal("PreferredInput"):Connect(reflow)
+		reflow()
 		Rounds.Watch(function()
 			for _,row in rows do row:Destroy() end
 			table.clear(rows)
@@ -18512,7 +19764,7 @@ function HUD.Start()
 				table.remove(rows, 1)
 			end
 			serial += 1
-			local row = View.frame(feed, "HeroKill", UDim2.new(1, 0, 0, 24), UDim2.new())
+			local row = View.frame(feed, "HeroKill", UDim2.new(1, 0, 1/3, -4), UDim2.new())
 			row.BackgroundTransparency = 0.25
 			row.LayoutOrder = serial
 			local left = View.label(row, "Killer", UDim2.new(.5, -16, 1, 0), UDim2.fromOffset(4, 0), 14)
@@ -18543,14 +19795,14 @@ function HUD.Start()
 			end
 			for _,team in members do table.sort(team,function(a: Player,b: Player) return a.UserId<b.UserId end) end
 			local blue=state:FindFirstChild("Blue"); local red=state:FindFirstChild("Red")
-			score.Text=string.format("%d   :   %d",if blue then (blue:GetAttribute("Kills") or 0) :: number else 0,if red then (red:GetAttribute("Kills") or 0) :: number else 0)
+			score.Text=string.format(if touch then "%d : %d" else "%d   :   %d",if blue then (blue:GetAttribute("Kills") or 0) :: number else 0,if red then (red:GetAttribute("Kills") or 0) :: number else 0)
 			for _,slot in slots do
 				local member=members[slot.team][slot.index]; local model=if member then member.Character else nil
-				View.updatePortrait(slot.portrait,model)
+				View.updatePortrait(slot.portrait,if slot.frame.Visible then model else nil)
 				slot.name.Text=if member then member.DisplayName else "Пусто"
 				local humanoid=if model then model:FindFirstChildOfClass("Humanoid") else nil
 				local dead=member~=nil and (not humanoid or humanoid.Health<=0)
-				slot.shade.Visible=dead; slot.condition.Text=if not member then "—" elseif dead then "Погиб" else ""
+				slot.shade.Visible=dead; slot.condition.Text=if not member then "—" elseif dead then (if touch then "×" else "Погиб") else ""
 				local respawnAt = if member then member:GetAttribute("RespawnAt") else nil
 				if dead and not finished and typeof(respawnAt) == "number" then slot.condition.Text = tostring(math.max(0, math.ceil(respawnAt - now))) end
 			end
@@ -18565,12 +19817,6 @@ function HUD.Start()
 			result.TextColor3=if winner==team then Color3.fromRGB(127,192,111) else View.Gold
 			local winningTeam=if typeof(winner)=="string" then state:FindFirstChild(winner) else nil
 			explanation.Text=if winningTeam then tostring(winningTeam:GetAttribute("DisplayName")).."\n"..(if winner==team then "Вражеский трон разрушен" elseif typeof(team)=="string" then "Ваш трон разрушен" else "Трон разрушен") else "Трон разрушен"
-			local camera=workspace.CurrentCamera
-			if camera then
-				local width=camera.ViewportSize.X; scale.Scale=Layout.scale(width,camera.ViewportSize.Y); endingScale.Scale=math.min(1,(width-24)/420)
-				status.Position=UDim2.new(.5,0,0,Layout.TopHeight*scale.Scale+7); status.Size=UDim2.fromOffset(math.min(460,width-16),25)
-				feed.Size = UDim2.fromOffset(math.min(320, width * .45), 84)
-			end
 		end)
 		local shots=state:WaitForChild("MinionShot") :: UnreliableRemoteEvent
 		local function drawShot(origin: Vector3,destination: Vector3,kind: string,id: string,target: Model?,epoch: number)
@@ -20025,6 +21271,7 @@ local Obito=require(game.ReplicatedStorage.Shared.Abilities.ObitoDefinitions)
 local Kakashi=require(game.ReplicatedStorage.Shared.Abilities.KakashiDefinitions)
 local View=require(script.Parent.MobaHUDView)
 local Controller=require(script.Parent.AbilityController)
+local Touch=require(script.Parent.TouchSkills)
 local Targeting=require(script.Parent.AbilityTargeting)
 local Icons=require(script.Parent.HUDIcons)
 local artKey=require(script.Parent.AbilityIconKey)
@@ -20201,7 +21448,20 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 		local title=b:FindFirstChild("Name") :: TextLabel
 		key.Text=tostring(i)
 		title.Text=group.name
-		b.Activated:Connect(function() if Pointer.hudClick() then toggleGroup(i) end end)
+		Touch.bind(b,blocked,function():({Touch.Choice},boolean)
+			local list:{Touch.Choice}={}
+			if player:GetAttribute("HeroId")~=hero or not groupUnlocked(i) then return list,false end
+			local direct=directAction(i)
+			if direct then
+				table.insert(list,{id=direct,name=title.Text})
+				return list,false
+			end
+			for j in group.ids do
+				local id=action(i,j)
+				if id and Controller.IsUnlocked(id) then table.insert(list,{id=id,name=D.Spells[id].name}) end
+			end
+			return list,true
+		end,function() if Pointer.hudClick() then toggleGroup(i) end end)
 	end
 	for i,key in keys do
 		local b=View.bookSkill(deck,key)
@@ -31658,7 +32918,7 @@ end
 function Throw.selected(): string?
  return selected
 end
-function Throw.cast(id: string,clicked: boolean)
+function Throw.cast(id: string,clicked: boolean,point: Vector2?)
  local previous=selected
  selected=nil
  local p=Players.LocalPlayer
@@ -31688,7 +32948,14 @@ function Throw.cast(id: string,clicked: boolean)
  local direction=Aim.GetAimDirection()
  if not direction then return end
  local aim=root.Position+Vector3.yAxis*.8+direction*100
- local hit=Targeting.Pick()
+ local hit=if point or Input.PreferredInput~=Enum.PreferredInput.Touch then Targeting.Pick(point) else nil
+ if point then
+  local ray=Aim.GetAimRay(point)
+  if ray and math.abs(ray.Direction.Y)>.001 then
+   local flat=(ray.Origin+ray.Direction*((root.Position.Y-ray.Origin.Y)/ray.Direction.Y)-root.Position)*Vector3.new(1,0,1)
+   if flat.Magnitude>.01 then aim=root.Position+Vector3.yAxis*.8+flat.Unit*100 end
+  end
+ end
  if hit then
   local model=hit.Instance:FindFirstAncestorOfClass("Model")
   local body=if model then model:FindFirstChild("HumanoidRootPart") else nil

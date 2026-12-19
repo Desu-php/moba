@@ -10,6 +10,7 @@ local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Tooltip=require(script.Parent.AbilityTooltip)
+local Touch=require(script.Parent.TouchSkills)
 local Descriptions=require(script.Parent.AbilityDescriptions) :: {[string]:string}
 local M={}
 function M.context():Menu.Context
@@ -48,8 +49,10 @@ local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
   local ready=p:GetAttribute("HeroId")=="OrangeNinja" and state~=nil
    and ((state:GetAttribute("Rank_Rasengan") or 0) :: number)>0
    and ((state:GetAttribute("Rank_ShadowClones") or 0) :: number)>0
-  tip.Visible=ready and not prompt.Visible and not item.Visible and not deck.Visible and not blocked() and not Controller.SelectedAbility() and not Controller.Rejection() and Rounds.Accepts(Rounds.Current())
+  tip.Visible=ready and not Touch.busy() and not prompt.Visible and not item.Visible and not deck.Visible and not blocked() and not Controller.SelectedAbility() and not Controller.Rejection() and Rounds.Accepts(Rounds.Current())
   if not tip.Visible then return end
+  keys.Text=if Touch.enabled() then "Комбо" else Descriptions.CloneComboKeys
+  body.Text=if Touch.enabled() then "Заряди Расенган, призови клонов и держи заряд до их появления." else Descriptions.CloneComboSteps
   remaining-=dt
   if remaining<=0 then tip.Visible=false end
  end

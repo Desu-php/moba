@@ -21,6 +21,13 @@ local ready, approach = Ink.chakra, Ink.gold
 local pinned: Model? = nil
 local holding = false
 local pressSerial = 0
+local touchDrag: Vector2? = nil
+
+function Controller.SetTouchDrag(delta: Vector2?)
+	if touchDrag == delta then return end
+	touchDrag = delta
+	Camera.SetTouchDirection(if delta then Camera.MoveDirection(delta.X, delta.Y) else nil)
+end
 
 local function heroesOnly(): boolean
 	return Input:IsKeyDown(Enum.KeyCode.LeftShift) or Input:IsKeyDown(Enum.KeyCode.RightShift)
@@ -68,6 +75,27 @@ end
 local function cursorAim(root: BasePart, reach: number, onlyHeroes: boolean, lock: Model?): (Vector3?, Model?)
 	local direction = Camera.GetAimDirection()
 	if not direction then return nil, nil end
+	if Input.PreferredInput == Enum.PreferredInput.Touch then
+		-- A manual swipe takes precedence over nearby units. In automatic
+		-- mode only propose a heading and target. Query.Acquire and the
+		-- server still check the actual strike, including walls and limbs.
+		if touchDrag then return direction, nil end
+		local origin = root.Position
+		local target, point = Targeting.NearestEnemy(origin, AttackRules.assistReach(reach), function(model, position)
+			if not eligible(model) then return false end
+			local offset = position-origin
+			local radius = (model:GetAttribute("CombatBodyRadius") or 0) :: number
+			local kind = model:GetAttribute("EntityKind")
+			if radius > 0 or kind == "Tower" or kind == "Base" then return offset.Magnitude <= reach+radius end
+			local flat = offset * Vector3.new(1,0,1)
+			return AttackRules.inAssistCone(0,flat.Magnitude,offset.Y,reach)
+		end)
+		if point then
+			local flat = (point-origin) * Vector3.new(1,0,1)
+			if flat.Magnitude > .01 then return flat.Unit, target end
+		end
+		return direction, nil
+	end
 	local target = Targeting.PickModel()
 	if not target or (lock and lock ~= target) then return direction, nil end
 	if not eligible(target) or (onlyHeroes and target:GetAttribute("EntityKind") ~= "Hero") then return direction, nil end
@@ -89,7 +117,7 @@ function Controller.Intent(continuing: boolean): Protocol.Aim?
 	local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 	if not profile then return nil end
 	local standard = profile.MaxTargetDistance <= 6 and profile.ContactWindow > 0
-	local lock = if standard and pinned and pinned.Parent and enemyHero(pinned) then pinned else nil
+	local lock = if standard and Input.PreferredInput ~= Enum.PreferredInput.Touch and pinned and pinned.Parent and enemyHero(pinned) then pinned else nil
 	local onlyHeroes = standard and (lock ~= nil or heroesOnly())
 	local heading, hover = cursorAim(root, profile.MaxTargetDistance, onlyHeroes, lock)
 	if not heading then return nil end
@@ -194,7 +222,7 @@ function Controller.Start()
 		local hp = if model then model:FindFirstChildOfClass("Humanoid") else nil
 		local match = game.ReplicatedStorage:FindFirstChild("SurvivalState")
 		if not model or not root or not root:IsA("BasePart") or not hp or hp.Health <= 0
-			or not Camera.CanMove() or model:GetAttribute("CombatDisabled") or player:GetAttribute("SelectingCloneTarget")
+			or not Camera.CanMove() or model:GetAttribute("CombatDisabled") or player:GetAttribute("SelectingCloneTarget") or player:GetAttribute("TouchSkillHeld")
 			or model:GetAttribute("CombatState") == "Stunned" or (match and match:GetAttribute("Phase") ~= "InProgress") then hide(); return end
 		if not Camera.CanAim() then hide(true); return end
 		local throwing = Abilities.ThrowEquipped(model)
@@ -202,12 +230,18 @@ function Controller.Start()
 		if not profile or (not throwing and profile.ContactWindow <= 0) then hide(); return end
 		if throwing then
 			if model:GetAttribute("RasenganPhase") ~= "Holding" then hide(); return end
-			if not showingThrow then hide(); showingThrow = true end
-			Targeting.Preview("RasenshurikenThrow")
+			if not showingThrow then hide(); showingThrow = true; nextScan = 0 end
+			if Input.PreferredInput == Enum.PreferredInput.Touch then
+				if os.clock() < nextScan then return end
+				nextScan = os.clock() + .05
+				Targeting.Preview("RasenshurikenThrow",Targeting.TouchPoint("RasenshurikenThrow",touchDrag))
+			else
+				Targeting.Preview("RasenshurikenThrow")
+			end
 			return
 		end
 		clearThrow()
-		if previous and previous ~= model then pinned = nil end
+		if (previous and previous ~= model) or Input.PreferredInput == Enum.PreferredInput.Touch then pinned = nil end
 		local now = os.clock()
 		if previous ~= model or now >= nextScan then
 			nextScan = now + 0.05

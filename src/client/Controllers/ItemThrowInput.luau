@@ -21,7 +21,7 @@ end
 function Throw.selected(): string?
  return selected
 end
-function Throw.cast(id: string,clicked: boolean)
+function Throw.cast(id: string,clicked: boolean,point: Vector2?)
  local previous=selected
  selected=nil
  local p=Players.LocalPlayer
@@ -51,7 +51,14 @@ function Throw.cast(id: string,clicked: boolean)
  local direction=Aim.GetAimDirection()
  if not direction then return end
  local aim=root.Position+Vector3.yAxis*.8+direction*100
- local hit=Targeting.Pick()
+ local hit=if point or Input.PreferredInput~=Enum.PreferredInput.Touch then Targeting.Pick(point) else nil
+ if point then
+  local ray=Aim.GetAimRay(point)
+  if ray and math.abs(ray.Direction.Y)>.001 then
+   local flat=(ray.Origin+ray.Direction*((root.Position.Y-ray.Origin.Y)/ray.Direction.Y)-root.Position)*Vector3.new(1,0,1)
+   if flat.Magnitude>.01 then aim=root.Position+Vector3.yAxis*.8+flat.Unit*100 end
+  end
+ end
  if hit then
   local model=hit.Instance:FindFirstAncestorOfClass("Model")
   local body=if model then model:FindFirstChild("HumanoidRootPart") else nil

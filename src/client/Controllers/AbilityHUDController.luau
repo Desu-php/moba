@@ -10,6 +10,8 @@ local BasicRules=require(Shared.Combat.BasicAttackRules)
 local Controller=require(script.Parent.AbilityController)
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
+local Touch=require(script.Parent.TouchSkills)
+local TouchHUD=require(script.Parent.TouchHUD)
 local Shop=require(script.Parent.HeroHUDController)
 local Icons=require(script.Parent.ItemIcons)
 local ThrowInput=require(script.Parent.ItemThrowInput)
@@ -50,8 +52,9 @@ local function numberLabel(parent: GuiObject,name: string,x: number,y: number,w:
 end
 
 -- Only visible buttons participate. A form change can hide and show several in one pass.
-local function bindLayout(panel: Frame,player: Player,foxTrack: Frame)
+local function bindLayout(gui:ScreenGui,panel: Frame,player: Player,foxTrack: Frame,scale:UIScale)
  local buttons: {TextButton}={}
+ local mobile=TouchHUD.new(gui,panel,scale,buttons)
  local queued=false
  local function reflow()
   queued=false
@@ -59,6 +62,7 @@ local function bindLayout(panel: Frame,player: Player,foxTrack: Frame)
   for _,button in buttons do if button.Visible then count+=1 end end
   local fox=player:GetAttribute("HeroId")=="OrangeNinja"
   foxTrack.Visible=fox
+  if mobile(fox) then return end
   panel.Size=UDim2.fromOffset(Layout.consoleWidth(count),if fox then Layout.FoxHeight else Layout.ConsoleHeight)
   local index=0
   for _,button in buttons do
@@ -82,7 +86,14 @@ local function bindLayout(panel: Frame,player: Player,foxTrack: Frame)
  table.sort(buttons,function(a,b)
   return (a:GetAttribute("SkillIndex") :: number)<(b:GetAttribute("SkillIndex") :: number)
  end)
- player:GetAttributeChangedSignal("HeroId"):Connect(queue)
+ player:GetAttributeChangedSignal("HeroId"):Connect(function()
+  -- Hero controllers refresh independently. Retire the old bar before the
+  -- new family starts showing buttons on its next update.
+  for _,button in buttons do button.Visible=false end
+  queue()
+ end)
+ UserInput:GetPropertyChangedSignal("PreferredInput"):Connect(queue)
+ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(queue)
  reflow()
 end
 
@@ -306,7 +317,7 @@ function HUD.Start()
  local hovered: number?=nil
  local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, count: TextLabel, id: string?}}={}
  local function useSlot(index: number, fromButton: boolean)
-  if player:GetAttribute("KamuiAiming") then return end
+  if Touch.busy() or player:GetAttribute("KamuiAiming") then return end
   local id=inventory[index].id
   if id and (Items.Items[id].Throw or Items.Items[id].ActiveCooldown) then
    if Items.Items[id].Throw then Controller.CancelCloneCommand() end
@@ -348,12 +359,20 @@ function HUD.Start()
   end)
  end
  require(script.Parent.AbilityFamilyController).Start(panel)
- bindLayout(panel,player,foxTrack)
+ bindLayout(gui,panel,player,foxTrack,scale)
+ local match=game.ReplicatedStorage:WaitForChild("SurvivalState")
  local nextUpdate=0
  RunService.Heartbeat:Connect(function()
   local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.1
   local camera=workspace.CurrentCamera
-  if camera then
+  local touch=Touch.enabled()
+  if touch then
+   panel.Visible=not player:GetAttribute("HeroSelectionOpen") and not player:GetAttribute("ShopOpen")
+    and match:GetAttribute("Phase")=="InProgress"
+  else
+   panel.Visible=true
+  end
+  if camera and not touch then
    scale.Scale=Layout.panelScale(camera.ViewportSize.X,camera.ViewportSize.Y,panel.Size.X.Offset)
   end
   local model=player.Character; View.updatePortrait(portrait,model)
@@ -423,13 +442,13 @@ function HUD.Start()
    local spec=if id then Items.Items[id].Throw else nil
    local active=if id then Items.Items[id].ActiveCooldown else nil
    local passive=if id then Items.Items[id].PassiveCooldown else nil
-   slot.key.Visible=spec~=nil or active~=nil
+   slot.key.Visible=not touch and (spec~=nil or active~=nil)
    slot.name.Text=if id then (if Items.Items[id].Stack then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
    local personal=if id and (spec or active or passive) then number("Ready_"..id) else 0
    local shared=if spec then number("NextThrow") else 0
    Overlay.update(slot.frame,math.max(personal,shared)-now,active or passive or (if spec and personal>=shared then spec.Cooldown else Items.ThrowInterval))
   end
-  local focus=if hovered and available() and not statsPanel.Visible then inventory[hovered] else nil
+  local focus=if not touch and hovered and available() and not statsPanel.Visible then inventory[hovered] else nil
   hover.Visible=focus~=nil
   if focus then
    hover.Text=if not focus.id then "Лавка  [B]" else focus.name.Text.."\n"..(if focus.key.Visible then "Применить   ·   "..focus.key.Text else "В лавке   ·   ЛКМ")
@@ -439,8 +458,8 @@ function HUD.Start()
   if kakashi then
    local flags={}
    if kakashi:GetAttribute("KakashiEyeActive") then table.insert(flags,if kakashi:GetAttribute("KakashiMangekyoActive") then "Мангэкё · 12 чакры/с" else "Шаринган · 10 чакры/с") end
-   if ((kakashi:GetAttribute("RaikiriUntil") or 0) :: number)>workspace:GetServerTimeNow() then table.insert(flags,"Райкири · ЛКМ") end
-   if kakashi:GetAttribute("KakashiBuried") then table.insert(flags,"Под землёй · 2 — выйти") end
+   if ((kakashi:GetAttribute("RaikiriUntil") or 0) :: number)>workspace:GetServerTimeNow() then table.insert(flags,if touch then "Райкири · атака" else "Райкири · ЛКМ") end
+   if kakashi:GetAttribute("KakashiBuried") then table.insert(flags,if touch then "Под землёй · повтори для выхода" else "Под землёй · 2 — выйти") end
    if #flags>0 then points.Text=table.concat(flags,"   /   ") end
   end
   local targeting=Controller.SelectedAbility()
@@ -448,9 +467,9 @@ function HUD.Start()
   if targeting then
    points.Text=Controller.GetMessage()
   elseif model and model:GetAttribute("ObitoDimension") then
-   points.Text=if player:GetAttribute("AbilityFamily")=="ObitoGroup" then "Книга Камуи  ·  E — выбрать выход" else "Камуи  ·  E — выбрать выход"
+   points.Text=if touch then "Камуи · выбери выход в книге" elseif player:GetAttribute("AbilityFamily")=="ObitoGroup" then "Книга Камуи  ·  E — выбрать выход" else "Камуи  ·  E — выбрать выход"
   elseif throw then
-   points.Text=Items.Items[throw].Name.." · ЛКМ — бросить · ПКМ — отмена"
+   points.Text=Items.Items[throw].Name..(if touch then " · коснись цели" else " · ЛКМ — бросить · ПКМ — отмена")
   end
   if model and points.Text=="" then
    local flags={}
@@ -466,7 +485,7 @@ function HUD.Start()
   local reason=Controller.Rejection()
   points.TextColor3=if reason then Color3.fromRGB(255,150,110) else View.Gold
   if reason then points.Text=reason end
-  points.Visible=points.Text~="" and not statsPanel.Visible and (reason~=nil or not hover.Visible)
+  points.Visible=points.Text~="" and not Touch.busy() and not statsPanel.Visible and (reason~=nil or not hover.Visible)
   if points.Visible then hover.Visible=false end
  end)
 end

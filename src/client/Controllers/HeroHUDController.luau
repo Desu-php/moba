@@ -95,6 +95,19 @@ local function button(parent: Instance, name: string, caption: string): TextButt
  return b
 end
 
+local function scroll(parent: GuiObject, name: string, thickness: number): ScrollingFrame
+ local frame = Instance.new("ScrollingFrame")
+ frame.Name = name
+ frame.BackgroundTransparency = 1
+ frame.BorderSizePixel = 0
+ frame.CanvasSize = UDim2.new()
+ frame.ScrollBarThickness = thickness
+ frame.ScrollBarImageColor3 = muted
+ frame.ScrollingDirection = Enum.ScrollingDirection.Y
+ frame.Parent = parent
+ return frame
+end
+
 function HUD.Start()
  if started then return end
  started = true
@@ -171,20 +184,14 @@ function HUD.Start()
   for _, key in tabOrder do tabs[key] = button(panel,key,key) end
   tabs[sections[2]].Text = "Весь каталог"
   local filters: {[string]: TextButton} = {}
+  local rail = scroll(panel,"Categories",3)
+  rail.Visible = false
   for _,key in Items.Groups do
    local chip = button(panel,key,key)
    chip.TextSize = 12
    filters[key] = chip
   end
-  local list = Instance.new("ScrollingFrame")
-  list.Name = "Items"
-  list.BackgroundTransparency = 1
-  list.BorderSizePixel = 0
-  list.CanvasSize = UDim2.new()
-  list.ScrollBarThickness = 4
-  list.ScrollBarImageColor3 = muted
-  list.Parent = panel
-  list.ScrollingDirection = Enum.ScrollingDirection.Y
+  local list = scroll(panel,"Items",4)
   local core = label(list,"Core","",13)
   local situational = label(list,"Situational","ПО СИТУАЦИИ",13)
   local upgrades = label(list,"Upgrades","УЛУЧШЕНИЯ В ИНВЕНТАРЕ",13)
@@ -205,6 +212,16 @@ function HUD.Start()
   local note = label(detail,"Build","",12)
   note.TextColor3 = muted
   fit(note)
+  -- Keep prices and purchase targets fixed while a long description scrolls.
+  local info = scroll(detail,"Details",3)
+  info.Visible = false
+  info.AutomaticCanvasSize = Enum.AutomaticSize.Y
+  local stack = Instance.new("UIListLayout")
+  stack.SortOrder = Enum.SortOrder.LayoutOrder
+  stack.Padding = UDim.new(0,4)
+  stack.Parent = info
+  note.LayoutOrder = 1
+  local described: string? = nil
   local portrait = View.frame(detail,"Artwork",UDim2.new(),UDim2.new())
   View.rim(portrait,View.Brass,1)
   local price = label(detail,"Price","",12)
@@ -254,6 +271,8 @@ function HUD.Start()
   local group: string? = nil
   local listWidth = 0
   local narrow = false
+  local touch = false
+  local tradeHeight = 34
   local selected: string? = nil
   local history: {string} = {}
   local pending: number? = nil
@@ -329,58 +348,91 @@ function HUD.Start()
    local viewport = shade.AbsoluteSize
    if viewport.X < 1 or viewport.Y < 1 then return end
    narrow = viewport.X < viewport.Y and viewport.X < 700
+   touch = Input.PreferredInput == Enum.PreferredInput.Touch and not narrow
    local compact = viewport.X < 850 or viewport.Y < 460
    local w = if narrow then 382 elseif compact then 784 else 904
    local h = if narrow then 825 elseif compact then 420 else 480
+   if touch then
+    -- Fill the safe area first. Scale down only when even two columns and
+    -- the recipe cannot fit alongside each other at their native size.
+    local factor = math.max(.01,math.min(1,(viewport.X-12)/568,(viewport.Y-12)/364))
+    w = math.clamp(math.floor((viewport.X-12)/factor),568,1040)
+    h = math.clamp(math.floor((viewport.Y-12)/factor),364,560)
+   end
    scale.Scale = math.max(.01,math.min(1,(viewport.X-12)/w,(viewport.Y-12)/h))
    for _,limit in limits do limit.MaxTextSize = math.max(5,math.round(13*scale.Scale)) end
    panel.Size = UDim2.fromOffset(w,h)
-   place(title,14,8,176,34)
-   place(balanceLabel,w-177,8,121,34)
-   place(close,w-49,6,38,38)
-   if narrow then place(search,12,48,w-24,32) else place(search,202,9,w-404,32) end
-   local tabY = if narrow then 86 else 48
+   title.Visible = not touch or w*scale.Scale >= 820
+   place(title,if touch then math.ceil(182/scale.Scale) else 14,8,176,34)
+   place(balanceLabel,w-177,8,if touch then 114 else 121,34)
+   place(close,if touch then w-50 else w-49,6,if touch then 44 else 38,if touch then 42 else 38)
+   search.PlaceholderText = if touch then "Найти предмет" else "Поиск по названию или бонусу"
+   if touch then
+    -- Leave the top-left corner free for Roblox menu and chat buttons.
+    local left = title.Position.X.Offset+(if title.Visible then 188 else 0)
+    place(search,left,6,w-left-178,42)
+   elseif narrow then place(search,12,48,w-24,32) else place(search,202,9,w-404,32) end
+   local tabY = if narrow then 86 elseif touch then 56 else 48
+   local mobileDetailWidth = math.clamp(math.floor(w*.414),256,352)
+   local tabWidth = (if touch then w-30-mobileDetailWidth else w-24)/#sections
    for i,key in tabOrder do
-    local tabWidth = (w-24)/#sections
     tabs[key].TextWrapped=true
-    tabs[key].TextSize=if narrow then 11 else 13
-    place(tabs[key],12+(i-1)*tabWidth,tabY,tabWidth-2,32)
+    tabs[key].TextSize=if narrow then 11 elseif touch and tabWidth < 110 then 12 else 13
+    place(tabs[key],12+(i-1)*tabWidth,tabY,tabWidth-2,if touch then 40 else 32)
    end
    local across = if narrow then 4 else 1
-   local chipWidth = if narrow then (w-24)/across elseif compact then 104 else 114
-   local chipStep = if narrow then 33 else (h-tabY-73)/#Items.Groups
-   for i,key in Items.Groups do
-    place(filters[key],12+(i-1)%across*chipWidth,tabY+37+math.floor((i-1)/across)*chipStep,chipWidth-2,chipStep-3)
-   end
-   local top = if narrow then tabY+41+math.ceil(#Items.Groups/across)*33 else tabY+37
-   local listX = if narrow then 12 else chipWidth+20
-   listWidth = if narrow then w-24 elseif compact then 326 else 414
-   local detailWidth = if narrow then w-24 else w-listX-listWidth-22
+   local chipWidth = if narrow then (w-24)/across elseif touch then 94 elseif compact then 104 else 114
+   local chipStep = if narrow then 33 elseif touch then 44 else (h-tabY-73)/#Items.Groups
+   local top = if narrow then tabY+41+math.ceil(#Items.Groups/across)*33 elseif touch then tabY+46 else tabY+37
    local listHeight = if narrow then 274 else h-top-36
+   rail.Visible = touch
+   if touch then
+    place(rail,10,top,chipWidth+3,listHeight)
+    rail.CanvasSize = UDim2.fromOffset(0,chipStep*#Items.Groups)
+   end
+   for i,key in Items.Groups do
+    filters[key].Parent = if touch then rail else panel
+    local x = if touch then 0 else 12+(i-1)%across*chipWidth
+    local y = (if touch then 0 else tabY+37)+math.floor((i-1)/across)*chipStep
+    place(filters[key],x,y,chipWidth-2,chipStep-3)
+   end
+   local listX = if narrow then 12 else chipWidth+20
+   listWidth = if narrow then w-24 elseif touch then w-listX-mobileDetailWidth-22 elseif compact then 326 else 414
+   local detailWidth = if narrow then w-24 else w-listX-listWidth-22
    place(list,listX,top,listWidth,listHeight)
    place(empty,listX+8,top+8,listWidth-22,48)
-   local detailHeight = if narrow then 286 else listHeight
-   place(detail,if narrow then 12 else listX+listWidth+10,if narrow then top+listHeight+4 else top,detailWidth,detailHeight)
+   local detailHeight = if narrow then 286 elseif touch then h-tabY-36 else listHeight
+   place(detail,if narrow then 12 else listX+listWidth+10,if narrow then top+listHeight+4 elseif touch then tabY else top,detailWidth,detailHeight)
    place(portrait,12,9,48,48)
    place(name,69,6,detailWidth-81,36)
    place(price,69,41,detailWidth-81,17)
-   place(back,detailWidth-73,9,61,31)
-   local recipeY = detailHeight-121
-   place(description,12,61,detailWidth-24,recipeY-112)
-   place(note,12,recipeY-51,detailWidth-24,30)
+   place(back,detailWidth-73,9,61,if touch then 40 else 31)
+   tradeHeight = if touch then 42 else 34
+   local partHeight = if touch then 82 else 70
+   local recipeY = detailHeight-tradeHeight-partHeight-17
+   info.Visible = touch
+   for _,line in {description,note} do
+    line.Parent = if touch then info else detail
+    line.TextScaled = not touch
+    line.AutomaticSize = if touch then Enum.AutomaticSize.Y else Enum.AutomaticSize.None
+    if touch then line.Size = UDim2.new(1,-7,0,0) end
+   end
+   if not touch then
+    place(description,12,61,detailWidth-24,recipeY-112)
+    place(note,12,recipeY-51,detailWidth-24,30)
+   end
    place(recipeTitle,12,recipeY-21,detailWidth-24,20)
    for i,part in parts do
-    place(part.card,12+(i-1)*(detailWidth-16)/2,recipeY,(detailWidth-32)/2,70)
+    place(part.card,12+(i-1)*(detailWidth-16)/2,recipeY,(detailWidth-32)/2,partHeight)
+    part.buy.Size = UDim2.new(1,0,0,partHeight-42)
+    part.buy.TextSize = if touch then 12 else 13
    end
-   place(action,12,detailHeight-41,detailWidth-24,34)
-   place(pin,12,detailHeight-41,110,34)
+   place(pin,12,detailHeight-tradeHeight-7,if touch then 90 else 110,tradeHeight)
+   pin.TextSize = if touch then 12 else 13
+   action.TextSize = if touch then 13 else 14
    place(status,14,h-31,w-28,28)
    place(comparison,14,h-31,w-28,28)
   end
-  shade:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-   layout()
-   refresh()
-  end)
   local function amount(attribute: string): number
    local value = state:GetAttribute(attribute)
    return if typeof(value) == "number" then value else 0
@@ -416,6 +468,11 @@ function HUD.Start()
    local upgraded = Suggestions.upgrades(owned)
    if priority and (owned[priority] or upgraded[priority]) then priority = nil end
    if not shade.Visible then
+    if Input.PreferredInput == Enum.PreferredInput.Touch and (player:GetAttribute("TouchSkillHeld") or player:GetAttribute("SelectingCloneTarget")
+     or player:GetAttribute("StatsOpen") or player:GetAttribute("DeveloperConsoleOpen")) then
+     quick.dock.Visible = false
+     return
+    end
     local path = if build == sections[4] then Items.Alternate[hero] else Items.Picks[hero]
     quick.show(balance,Suggestions.offers(owned,balance,path or {},priority),pending ~= nil,status.Text,status.TextColor3)
     return
@@ -448,7 +505,7 @@ function HUD.Start()
    local first: string? = nil
    local nextBuy: string? = nil
    local reasons: {[string]: string} = {}
-   local columns = if guide or listWidth < 400 then 3 else 4
+   local columns = if touch and listWidth < 286 then 2 elseif guide or listWidth < 400 then 3 else 4
    local width = math.floor((listWidth-6-(columns-1)*5)/columns)
    local x,y = 0,0
    local function heading(header: TextLabel)
@@ -486,7 +543,7 @@ function HUD.Start()
    local hasUpgrades = false
    if guide then
     local heroName = Heroes[hero].Name:gsub(" ·.*","")
-    core.Text = heroName.."   /   ПОРЯДОК ПОКУПКИ"
+    core.Text = if touch and listWidth < 315 then "ПОРЯДОК ПОКУПКИ" else heroName.."   /   ПОРЯДОК ПОКУПКИ"
     heading(core)
     local picks: {Items.Pick} = if second then Items.Alternate[hero] else Items.Picks[hero]
     for index,pick in picks do
@@ -531,7 +588,7 @@ function HUD.Start()
    showArt(portrait,id)
    back.Visible = #history > 0
    name.Size = UDim2.new(1,if back.Visible then -147 else -81,0,36)
-   name.TextSize = if back.Visible then 14 else 16
+   name.TextSize = if back.Visible then (if touch then 12 else 14) elseif touch then 14 else 16
    name.Text = item.Name
    description.Text = item.Description
    local base = if item.Recipe and #item.Recipe == 1 then Items.Items[item.Recipe[1]] else nil
@@ -545,8 +602,13 @@ function HUD.Start()
    price.Text = if cost < item.Cost and not finished and not bag
     then string.format("Осталось %d из %d зол.",cost,item.Cost)
     else tostring(item.Cost).." зол."
-   recipeTitle.Visible = not bag and item.Recipe ~= nil
-   recipeTitle.Text = if finished then "Компоненты" elseif Input.MouseEnabled then "Состав    ·    Покупка по ПКМ или по цене" else "Состав    ·    Нажми на цену для покупки"
+   recipeTitle.Visible = not bag and item.Recipe ~= nil and (not touch or detail.Size.Y.Offset >= 320)
+   recipeTitle.Text = if finished then "Компоненты" elseif touch then "Компоненты  ·  Нажми на цену" elseif Input.MouseEnabled then "Состав    ·    Покупка по ПКМ или по цене" else "Состав    ·    Нажми на цену для покупки"
+   if touch then
+    local bottom = if recipeTitle.Visible then recipeTitle.Position.Y.Offset elseif not bag and item.Recipe then parts[1].card.Position.Y.Offset else pin.Position.Y.Offset
+    place(info,12,61,detail.Size.X.Offset-20,bottom-65)
+    if described ~= id then info.CanvasPosition = Vector2.zero; described = id end
+   end
    for index,part in parts do
     local partId = if item.Recipe then item.Recipe[index] else nil
     part.card.Visible = not bag and partId ~= nil
@@ -596,9 +658,9 @@ function HUD.Start()
    pin.Text = if priority == id then "Снять ★" else "В приоритет"
    pin.BackgroundColor3 = if priority == id then gold else View.Ink
    pin.TextColor3 = if priority == id then View.Ink else gold
-   local offset = if pin.Visible then 132 else 12
-   action.Position = UDim2.fromOffset(offset,detail.Size.Y.Offset-41)
-   action.Size = UDim2.new(1,-offset-12,0,34)
+   local offset = if pin.Visible then pin.Size.X.Offset+22 else 12
+   action.Position = UDim2.fromOffset(offset,detail.Size.Y.Offset-tradeHeight-7)
+   action.Size = UDim2.new(1,-offset-12,0,tradeHeight)
    action.AutoButtonColor = action.Active
    action.BackgroundColor3 = if action.Active then gold else ink
    action.TextColor3 = if action.Active then ink else muted
@@ -681,8 +743,9 @@ function HUD.Start()
    end
    part.inspect.Activated:Connect(function()
     local id = component()
-    if not id or not selected then return end
-    table.insert(history,selected)
+    local parentId = selected
+    if not id or not parentId then return end
+    table.insert(history,parentId)
     selected = id
     status.Text = ""
     refresh()
@@ -755,12 +818,24 @@ function HUD.Start()
   for _,key in {"Eliminated","Spectating","HeroSelectionOpen","TeamId"} do
    player:GetAttributeChangedSignal(key):Connect(refresh)
   end
+  for _,key in {"TouchSkillHeld","SelectingCloneTarget","StatsOpen","DeveloperConsoleOpen"} do
+   player:GetAttributeChangedSignal(key):Connect(function()
+    if Input.PreferredInput == Enum.PreferredInput.Touch and not shade.Visible then refresh() end
+   end)
+  end
   player:GetAttributeChangedSignal("HeroId"):Connect(function()
    priority = nil
    navigate(sections[1],nil,nil)
   end)
   inventory()
-  refresh()
+  local function reflow()
+   gui.ScreenInsets = if Input.PreferredInput == Enum.PreferredInput.Touch then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.CoreUISafeInsets
+   layout()
+   refresh()
+  end
+  shade:GetPropertyChangedSignal("AbsoluteSize"):Connect(reflow)
+  Input:GetPropertyChangedSignal("PreferredInput"):Connect(reflow)
+  reflow()
   task.spawn(function()
    while gui.Parent do
     task.wait(.25)

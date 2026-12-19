@@ -1,6 +1,7 @@
 --!strict
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
+local Input = game:GetService("UserInputService")
 local View = require(script.Parent.MobaHUDView)
 local Config = require(RS.Shared.Config.GameModeConfig)
 local Lobby = {}
@@ -125,7 +126,24 @@ function Lobby.Start()
 	end
 
 	local function layout()
-		local stacked = list.AbsoluteSize.X < 590
+		-- Keep both mode buttons and Start fixed. Only the team list scrolls,
+		-- even on a short landscape phone with the Roblox bar above the panel.
+		local touch = Input.PreferredInput == Enum.PreferredInput.Touch
+		title.TextSize = if touch then 19 else 27
+		title.Position = UDim2.fromOffset(16, if touch then 0 else 10)
+		hostName.Position = if touch then UDim2.fromOffset(160, 8) else UDim2.fromOffset(17, 51)
+		hostName.Size = UDim2.new(1, if touch then -248 else -34, 0, 24)
+		count.Position = UDim2.new(1, -116, 0, if touch then 5 else 17)
+		modes.Position = UDim2.fromOffset(16, if touch then 40 else 84)
+		detail.Position = UDim2.fromOffset(16, if touch then 82 else 132)
+		list.Position = UDim2.fromOffset(16, if touch then 114 else 170)
+		list.Size = UDim2.new(1, -32, 1, if touch then -174 else -244)
+		footer.Position = UDim2.new(0, 16, 1, if touch then -57 else -63)
+		for _, row in rows do
+			row.control.Size = UDim2.fromOffset(92, if touch then 44 else 40)
+			row.name.TextSize = if touch then 13 else 15
+		end
+		local stacked = panel.AbsoluteSize.X - 32 < (if touch then 488 else 590)
 		for side, column in columns do
 			column.Size = if stacked then UDim2.new(1, -6, 0, teamHeight) else UDim2.new(.5, -9, 0, teamHeight)
 			column.Position = if stacked then UDim2.fromOffset(0, (side - 1) * (teamHeight + 12))
@@ -185,7 +203,8 @@ function Lobby.Start()
 	end
 	table.insert(connections, remote.AttributeChanged:Connect(update))
 	table.insert(connections, Players.PlayerAdded:Connect(render))
-	table.insert(connections, list:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout))
+	table.insert(connections, panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout))
+	table.insert(connections, Input:GetPropertyChangedSignal("PreferredInput"):Connect(layout))
 	layout()
 	update()
 end

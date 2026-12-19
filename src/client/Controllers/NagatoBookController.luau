@@ -11,6 +11,7 @@ local Obito=require(game.ReplicatedStorage.Shared.Abilities.ObitoDefinitions)
 local Kakashi=require(game.ReplicatedStorage.Shared.Abilities.KakashiDefinitions)
 local View=require(script.Parent.MobaHUDView)
 local Controller=require(script.Parent.AbilityController)
+local Touch=require(script.Parent.TouchSkills)
 local Targeting=require(script.Parent.AbilityTargeting)
 local Icons=require(script.Parent.HUDIcons)
 local artKey=require(script.Parent.AbilityIconKey)
@@ -187,7 +188,20 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 		local title=b:FindFirstChild("Name") :: TextLabel
 		key.Text=tostring(i)
 		title.Text=group.name
-		b.Activated:Connect(function() if Pointer.hudClick() then toggleGroup(i) end end)
+		Touch.bind(b,blocked,function():({Touch.Choice},boolean)
+			local list:{Touch.Choice}={}
+			if player:GetAttribute("HeroId")~=hero or not groupUnlocked(i) then return list,false end
+			local direct=directAction(i)
+			if direct then
+				table.insert(list,{id=direct,name=title.Text})
+				return list,false
+			end
+			for j in group.ids do
+				local id=action(i,j)
+				if id and Controller.IsUnlocked(id) then table.insert(list,{id=id,name=D.Spells[id].name}) end
+			end
+			return list,true
+		end,function() if Pointer.hudClick() then toggleGroup(i) end end)
 	end
 	for i,key in keys do
 		local b=View.bookSkill(deck,key)

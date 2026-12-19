@@ -34,6 +34,16 @@ local feedback: Frame? = nil
 type Travel = {entry: Vector3, center: Vector3, savedZoom: number, x: number, z: number, recenter: boolean}
 local travel: Travel? = nil
 local kamuiEntry: Vector3? = nil
+local touchScout = Vector2.zero
+local touchDirection: Vector3? = nil
+
+function Controller.SetTouchScout(offset: Vector2)
+	touchScout = offset
+end
+
+function Controller.SetTouchDirection(direction: Vector3?)
+	touchDirection = direction
+end
 
 local function canControl(): boolean
 	return started and enabled and active and Rules.canControl(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
@@ -49,6 +59,9 @@ end
 function Controller.CanAim(): boolean
 	local camera = workspace.CurrentCamera
 	if not camera or not canControl() then return false end
+	-- Touch actions own their finger. A mouse position over a HUD button
+	-- must never suppress the other thumb's aim or the travel reticle.
+	if Input.PreferredInput == Enum.PreferredInput.Touch then return true end
 	local mouse = Input:GetMouseLocation()
 	if checkedFrame ~= frame or mouse ~= pointerPosition then
 		checkedFrame, pointerPosition = frame, mouse
@@ -61,6 +74,10 @@ function Controller.GetAimRay(point: Vector2?): Ray?
 	local camera = workspace.CurrentCamera
 	if not camera then return nil end
 	if point then return camera:ScreenPointToRay(point.X, point.Y) end
+	if Input.PreferredInput == Enum.PreferredInput.Touch then
+		local center = camera.ViewportSize * .5
+		return camera:ViewportPointToRay(center.X, center.Y)
+	end
 	local mouse = Input:GetMouseLocation()
 	return camera:ViewportPointToRay(mouse.X, mouse.Y)
 end
@@ -70,6 +87,16 @@ function Controller.GetAimDirection(): Vector3?
 	local model = player.Character
 	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
 	if not root or not root:IsA("BasePart") then return nil end
+	if Input.PreferredInput == Enum.PreferredInput.Touch then
+		if touchDirection then return touchDirection end
+		local hp = if model then model:FindFirstChildOfClass("Humanoid") else nil
+		local move = if hp then hp.MoveDirection * Vector3.new(1,0,1) else Vector3.zero
+		if move.Magnitude > .01 then return move.Unit end
+		-- The attack protocol requires horizontal unit vectors even while
+		-- the character is pitching on a slope or being knocked back.
+		local flat = root.CFrame.LookVector * Vector3.new(1,0,1)
+		return if flat.Magnitude > .001 then flat.Unit else nil
+	end
 	local ray = Controller.GetAimRay()
 	if ray and Controller.CanAim() then
 		local t = Rules.planeDistance(ray.Origin.Y, ray.Direction.Y, root.Position.Y)
@@ -90,6 +117,11 @@ end
 
 function Controller.Zoom(steps: number)
 	zoom = math.clamp(zoom - steps * Config.ZoomStep, Config.MinimumDistance, Config.MaximumDistance)
+end
+
+function Controller.CycleZoom()
+	zoom = if zoom == Config.Distance then Config.MaximumDistance
+		elseif zoom > Config.Distance then Config.MinimumDistance else Config.Distance
 end
 
 function Controller.IsTraveling(): boolean
@@ -128,6 +160,7 @@ local function panTravel(view: Travel, camera: Camera, dt: number)
 	end
 	local x, z = view.x, view.z
 	if x == 0 and z == 0 then
+		if Input.PreferredInput == Enum.PreferredInput.Touch then return end
 		local mouse, size = Input:GetMouseLocation(), camera.ViewportSize
 		x, z = Rules.edgePan(mouse.X, mouse.Y, size.X, size.Y, Config.TravelEdge)
 		if (x == 0 and z == 0) or Pointer.overHUD(mouse - Gui:GetGuiInset()) then return end
@@ -296,6 +329,9 @@ function Controller.SetEnabled(value: boolean)
 end
 
 local function lookAhead(camera: Camera, horizontal: CFrame): Vector3
+	if Input.PreferredInput == Enum.PreferredInput.Touch then
+		return if Controller.CanMove() then Controller.MoveDirection(touchScout.X, touchScout.Y) * Config.ScoutRange else Vector3.zero
+	end
 	if not (Input:IsKeyDown(Enum.KeyCode.LeftAlt) or Input:IsKeyDown(Enum.KeyCode.RightAlt)) or not Controller.CanAim() then return Vector3.zero end
 	local size = camera.ViewportSize
 	if size.X <= 0 or size.Y <= 0 then return Vector3.zero end
@@ -406,7 +442,7 @@ local function render(dt: number)
 		local valid = player:GetAttribute("AimTargetValid")
 		local untilAt = player:GetAttribute("CombatHitUntil")
 		local hit = typeof(untilAt)=="number" and untilAt>workspace:GetServerTimeNow()
-		feedback.Visible = (hit or valid ~= nil) and Controller.CanAim()
+		feedback.Visible = Input.PreferredInput ~= Enum.PreferredInput.Touch and (hit or valid ~= nil) and Controller.CanAim()
 		if feedback.Visible then
 			feedback.Position = UDim2.fromOffset(pointerPosition.X + 14, pointerPosition.Y + 15)
 			feedback.BackgroundColor3 = if hit then Color3.fromRGB(255,211,101) elseif valid then Color3.fromRGB(90,239,196) else Color3.fromRGB(255,104,98)
@@ -415,7 +451,7 @@ local function render(dt: number)
 end
 
 function Controller.Start()
-	if started or not Input.KeyboardEnabled then return end
+	if started then return end
 	started = true
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "CombatPointer"; gui.ResetOnSpawn = false; gui.ScreenInsets = Enum.ScreenInsets.None; gui.DisplayOrder = 5

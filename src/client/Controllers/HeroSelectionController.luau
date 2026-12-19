@@ -1,6 +1,7 @@
 --!strict
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
+local Input = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Icons = require(script.Parent.HUDIcons)
 local Portraits = require(script.Parent.DraftPortraits)
@@ -57,20 +58,39 @@ function C.Start()
  local gradient=Instance.new("UIGradient");gradient.Rotation=25;gradient.Color=ColorSequence.new(Color3.fromRGB(80,104,137),Color3.fromRGB(23,24,38));gradient.Parent=backdrop
  local panel=frame(backdrop,"Draft",0,0,1374,690,Color3.fromRGB(18,24,36));panel.AnchorPoint=Vector2.new(.5,.5);panel.Position=UDim2.fromScale(.5,.5)
  local scale=Instance.new("UIScale");scale.Parent=panel
+ -- Reflow the existing cards and labels on input changes. Both layouts use
+ -- the same portraits, selection state, and Activated connections.
+ local variants: {(boolean)->()} = {}
+ local function compact(item: GuiObject, x:number, y:number, w:number, h:number, fontSize:number?)
+  local pos, size = item.Position, item.Size
+  local desktopFont = if item:IsA("TextLabel") then item.TextSize else 0
+  table.insert(variants, function(touch:boolean)
+   item.Position = if touch then UDim2.fromOffset(x,y) else pos
+   item.Size = if touch then UDim2.fromOffset(w,h) else size
+   if fontSize and item:IsA("TextLabel") then item.TextSize = if touch then fontSize else desktopFont end
+  end)
+ end
  local muted=Color3.fromRGB(149,163,184)
- label(panel,"Mode","ВЫБОР ГЕРОЕВ",34,18,270,24,14,Color3.fromRGB(235,188,109))
+ local mode=label(panel,"Mode","ВЫБОР ГЕРОЕВ",34,18,270,24,14,Color3.fromRGB(235,188,109))
  local heading=label(panel,"Heading","ВЫБЕРИ СВОЕГО ШИНОБИ",34,44,740,35,27)
  local phaseLabel=label(panel,"Phase","ПОДГОТОВКА К МАТЧУ",1088,33,244,24,12,muted);phaseLabel.TextXAlignment=Enum.TextXAlignment.Right
  local teams: {{name:TextLabel,pick:TextLabel,status:TextLabel,id:string}}={}
  for index,definition in {{id="Blue",name="АЛЬЯНС ШИНОБИ",color=Color3.fromRGB(99,170,255)},{id="Red",name="АКАЦУКИ",color=Color3.fromRGB(255,114,116)}} do
-  local team=frame(panel,definition.id,34+(index-1)*658,98,640,99,Color3.fromRGB(27,35,49));frame(team,"Accent",0,0,3,99,definition.color)
-  label(team,"Team",definition.name,18,10,280,18,12,definition.color)
+  local team=frame(panel,definition.id,34+(index-1)*658,98,640,99,Color3.fromRGB(27,35,49))
+  local accent=frame(team,"Accent",0,0,3,99,definition.color)
+  local title=label(team,"Team",definition.name,18,10,280,18,12,definition.color)
   local name=label(team,"Player","Ожидание игрока…",18,35,606,25,18)
   local pick=label(team,"Hero","Не выбран",18,69,370,18,13,muted)
   local status=label(team,"Ready","СВОБОДНО",407,69,215,18,12,muted);status.TextXAlignment=Enum.TextXAlignment.Right
+  compact(team,8+(index-1)*338,6,334,45)
+  compact(accent,0,0,3,45)
+  compact(title,10,2,151,20,13)
+  compact(status,162,2,163,20,13)
+  compact(name,10,22,150,20,13)
+  compact(pick,166,22,159,20,13)
   table.insert(teams,{name=name,pick=pick,status=status,id=definition.id})
  end
- label(panel,"RosterLabel","ДОСТУПНЫЕ ГЕРОИ",34,214,480,25,12,muted)
+ local rosterLabel=label(panel,"RosterLabel","ДОСТУПНЫЕ ГЕРОИ",34,214,480,25,12,muted)
  local roster=Instance.new("ScrollingFrame")
  roster.Name="Roster";roster.BackgroundTransparency=1;roster.BorderSizePixel=0
  roster.Size=UDim2.fromOffset(820,310);roster.Position=UDim2.fromOffset(30,244)
@@ -93,6 +113,11 @@ function C.Start()
   local caption=label(card,"Name",hero.name,2,99,90,44,14,hero.color)
   caption.TextXAlignment=Enum.TextXAlignment.Center
   local tag=label(card,"Selected","",68,4,22,22,15)
+  compact(art,2,2,58,62)
+  compact(caption,1,65,60,24,13)
+  compact(tag,39,3,20,20,14)
+  local shortName = if hero.id=="Guy" then "Гай" else string.split(hero.name," ")[1]
+  table.insert(variants,function(touch:boolean) caption.Text=if touch then shortName else hero.name end)
   tag.TextXAlignment=Enum.TextXAlignment.Center;tag.BackgroundColor3=Color3.fromRGB(18,24,36)
   tag.TextColor3=hero.color;tag.ZIndex=5
   card.Activated:Connect(function()
@@ -109,7 +134,32 @@ function C.Start()
  local notice=label(panel,"Notice","",34,568,790,48,16,muted)
  local confirm=Instance.new("TextButton");confirm.Name="Confirm";confirm.Position=UDim2.fromOffset(862,570);confirm.Size=UDim2.fromOffset(470,54);confirm.BorderSizePixel=0
  confirm.Font=Enum.Font.GothamBold;confirm.TextSize=16;confirm.TextColor3=Color3.fromRGB(18,24,36);confirm.Parent=panel
- label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,628,992,20,12,muted)
+ local hint=label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,628,992,20,12,muted)
+ compact(roster,8,55,344,194)
+ compact(details,358,59,322,188)
+ compact(name,10,2,302,24,19)
+ compact(role,10,26,302,19,13)
+ compact(description,10,47,302,85,14)
+ compact(skills,10,134,302,52)
+ compact(notice,12,252,332,34,14)
+ compact(hint,12,286,332,31,12)
+ compact(confirm,358,255,322,58)
+ local touch = false
+ local function layout()
+  touch = Input.PreferredInput == Enum.PreferredInput.Touch
+  gui.ScreenInsets = if touch then Enum.ScreenInsets.CoreUISafeInsets else Enum.ScreenInsets.None
+  panel.Size = if touch then UDim2.fromOffset(688,320) else UDim2.fromOffset(1374,690)
+  for _,apply in variants do apply(touch) end
+  mode.Visible, heading.Visible, phaseLabel.Visible, rosterLabel.Visible = not touch, not touch, not touch, not touch
+  grid.CellSize = if touch then UDim2.fromOffset(62,90) else UDim2.fromOffset(94,146)
+  grid.CellPadding = if touch then UDim2.fromOffset(6,6) else UDim2.fromOffset(8,8)
+  grid.FillDirectionMaxCells = if touch then 5 else 8
+  local rows = math.ceil(#heroes/grid.FillDirectionMaxCells)
+  roster.CanvasSize = UDim2.fromOffset(0,rows*(if touch then 96 else 154)+ (if touch then 0 else 4))
+  shown=0
+ end
+ layout()
+ Input:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
  confirm.Activated:Connect(function()
   local phase=state:GetAttribute("Phase")
   if requestAt or player:GetAttribute("Spectating")==true or player:GetAttribute("HeroChosenRound")==state:GetAttribute("RoundId") or phase~="SelectingHeroes" then return end
@@ -124,8 +174,12 @@ function C.Start()
   backdrop.Visible=visible
   if player:GetAttribute("HeroSelectionOpen")~=visible then player:SetAttribute("HeroSelectionOpen",visible) end
   if not visible then return end
-  local camera=workspace.CurrentCamera
-  if camera then scale.Scale=math.max(.1,math.min(1,(camera.ViewportSize.X-32)/1374,(camera.ViewportSize.Y-32)/690)) end
+  if touch then
+   scale.Scale=math.max(.1,math.min(1.75,gui.AbsoluteSize.X/688,gui.AbsoluteSize.Y/320))
+  else
+   local camera=workspace.CurrentCamera
+   if camera then scale.Scale=math.max(.1,math.min(1,(camera.ViewportSize.X-32)/1374,(camera.ViewportSize.Y-32)/690)) end
+  end
   local roundId=state:GetAttribute("RoundId")
   local chosen=roundId~=nil and player:GetAttribute("HeroChosenRound")==roundId
   local spectator=player:GetAttribute("Spectating")==true
@@ -142,8 +196,15 @@ function C.Start()
   if shown~=selected then
    shown=selected;role.Text=hero.role;name.Text=hero.name;name.TextColor3=hero.color;description.Text=hero.description;skills:ClearAllChildren()
    for index,id in hero.skills do
-    Icons.draw(frame(skills,id,(index-1)*143,0,54,54,hero.color),hero.id,id)
-    label(skills,"Name"..index,hero.names[index],(index-1)*143,61,130,19,12)
+    local x = (index-1)*(if touch then 101 else 143)
+    local size = if touch then 32 else 54
+    Icons.draw(frame(skills,id,if touch then x+34 else x,0,size,size,hero.color),hero.id,id)
+    local caption=label(skills,"Name"..index,hero.names[index],x,if touch then 33 else 61,if touch then 100 else 130,19,12)
+    if touch then
+     caption.TextXAlignment=Enum.TextXAlignment.Center
+     caption.TextScaled=true
+     local limit=Instance.new("UITextSizeConstraint");limit.MaxTextSize=12;limit.Parent=caption
+    end
    end
   end
   local count=0

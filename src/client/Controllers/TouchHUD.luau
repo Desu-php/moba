@@ -1,0 +1,137 @@
+--!strict
+local View = require(script.Parent.MobaHUDView)
+local Layout = require(script.Parent.TouchLayout)
+local Skills = require(script.Parent.TouchSkills)
+local CombatInput = require(script.Parent.InputController)
+local TouchHUD = {}
+
+local function attackButton(parent:Frame):TextButton
+	local b=Instance.new("TextButton")
+	b.Name="Attack"
+	b.Text=""
+	b.AnchorPoint=Vector2.new(.5,.5)
+	b.Size=UDim2.fromOffset(Layout.AttackSize,Layout.AttackSize)
+	b.BackgroundColor3=View.Ink
+	b.BackgroundTransparency=.12
+	b.Visible=false
+	View.round(b)
+	View.rim(b,View.Brass,2)
+	b.Parent=parent
+	local disc=View.frame(b,"Lacquer",UDim2.fromOffset(72,72),UDim2.fromOffset(5,5))
+	disc.BackgroundColor3=Color3.new(1,1,1)
+	View.round(disc)
+	View.rim(disc,View.Ember,1.5)
+	View.tint(disc,Color3.fromRGB(176,71,35),Color3.fromRGB(64,27,29))
+	local weapon=View.frame(disc,"Kunai",UDim2.fromScale(1,1),UDim2.new())
+	weapon.BackgroundTransparency=1
+	weapon.Rotation=41
+	local function part(x:number,y:number,w:number,h:number,color:Color3):Frame
+		local p=View.frame(weapon,"Detail",UDim2.fromOffset(w,h),UDim2.fromOffset(x,y))
+		p.AnchorPoint=Vector2.new(.5,.5)
+		p.BackgroundColor3=color
+		return p
+	end
+	local white=Color3.fromRGB(255,240,198)
+	part(36,22,18,18,white).Rotation=45
+	part(36,31,14,19,white)
+	part(39,30,6,21,View.Brass)
+	part(36,40,27,4,View.Ink)
+	part(36,41,25,2,white)
+	part(36,50,7,15,View.Ink)
+	for y=45,55,4 do part(36,y,7,2,View.Brass).Rotation=-18 end
+	local ring=part(36,61,8,8,View.Ink)
+	View.round(ring)
+	View.rim(ring,white,2)
+	b.InputBegan:Connect(function(input)
+		if not Skills.busy() then CombatInput.BeginTouchAttack(input,b) end
+	end)
+	return b
+end
+
+-- All values, art, cooldowns and interactions still belong to the desktop
+-- HUD's live controls. Save geometry once so hybrid devices can switch back.
+function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextButton})
+	Skills.mount(screen)
+	local attack=attackButton(panel)
+	local home:{[GuiObject]:{size:UDim2,pos:UDim2}}={}
+	local function find(name:string):GuiObject
+		return panel:FindFirstChild(name) :: GuiObject
+	end
+	local function place(obj:GuiObject,x:number,y:number,w:number,h:number)
+		if not home[obj] then home[obj]={size=obj.Size,pos=obj.Position} end
+		obj.Size=UDim2.fromOffset(w,h)
+		obj.Position=UDim2.fromOffset(x,y)
+	end
+	local stats=find("CharacterStats")
+	local statsScale=Instance.new("UIScale",stats)
+	local statsKey=find("StatsToggle"):FindFirstChild("Key") :: TextLabel
+	local gold=find("Gold") :: TextLabel
+	local toggle=find("StatsToggle")
+	local shop=View.label(gold,"Shop",UDim2.new(1,0,0,15),UDim2.new(0,0,1,-15),12)
+	shop.Text="ЛАВКА"
+	shop.Font=Enum.Font.GothamBold
+	shop.TextColor3=View.Gold
+	shop.Visible=false
+	View.round(gold,8)
+	local rim=View.rim(gold,View.Brass,1)
+	rim.Enabled=false
+	local active=false
+	return function(fox:boolean):boolean
+		local enabled=Skills.enabled()
+		if enabled~=active then
+			active=enabled
+			screen.ScreenInsets=if enabled then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.None
+			attack.Visible=enabled
+			for _,name in {"CombatStats","Inventory","Cord","HeroName"} do find(name).Visible=not enabled end
+			statsKey.Visible=not enabled
+			shop.Visible=enabled
+			rim.Enabled=enabled
+			gold.BackgroundTransparency=if enabled then .1 else 1
+			gold.BackgroundColor3=View.Ink
+			gold.TextYAlignment=if enabled then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center
+			gold.TextSize=if enabled then 18 else 16
+			for _,b in buttons do
+				(b:FindFirstChild("Key") :: TextLabel).Visible=not enabled
+				b.Size=UDim2.fromOffset(Layout.Size,if enabled then Layout.Size else Layout.Size+13)
+			end
+			if not enabled then
+				for obj,saved in home do obj.Size=saved.size;obj.Position=saved.pos end
+				panel.Position=UDim2.new(.5,0,1,-8)
+				statsScale.Scale=1
+				stats.Position=UDim2.fromOffset(0,-10)
+			end
+		end
+		if not enabled then return false end
+		local width,height=screen.AbsoluteSize.X,screen.AbsoluteSize.Y
+		if width<=0 or height<=0 then return true end
+		local s,center=Layout.metrics(width,height)
+		scale.Scale=s
+		panel.Size=UDim2.fromOffset(Layout.Width,Layout.Height)
+		panel.Position=UDim2.new(0,center,1,-6)
+		local right=(width-center)/s+Layout.Width/2
+		local bottom=Layout.Height+6/s
+		attack.Position=UDim2.fromOffset(right-Layout.AttackX,bottom-Layout.AttackY)
+		-- A newly learned technique must not move a button under the thumb.
+		for _,b in buttons do
+			if not b.Visible then continue end
+			local x,y=Layout.slot(b:GetAttribute("SkillIndex") :: number)
+			b.Position=UDim2.fromOffset(right-x-Layout.Size/2,bottom-y-Layout.Size/2)
+		end
+		place(find("Portrait"),3,50,46,46)
+		place(toggle,0,47,54,53)
+		place(find("Level"),32,77,22,22)
+		place(find("XP"),57,95,136,4)
+		place(find("Health"),57,if fox then 47 else 52,136,if fox then 15 else 18)
+		place(find("Mana"),57,if fox then 64 else 73,136,if fox then 14 else 17)
+		place(find("KuramaChakra"),57,80,136,13)
+		place(gold,199,54,62,39)
+		for i=1,6 do place(find("Item"..i),4+43*(i-1),3,39,39) end
+		local prompt=find("AbilityStatus")
+		place(prompt,Layout.Width/2,-6,268,38)
+		local fit=math.min(1.2,(height-18)/382,(width-16)/352)
+		statsScale.Scale=fit/s
+		stats.Position=UDim2.fromOffset(Layout.Width/2+(width/2-center-176*fit)/s,bottom-(height/2-191*fit)/s)
+		return true
+	end
+end
+return TouchHUD

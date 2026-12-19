@@ -1,0 +1,36 @@
+--!strict
+local Layout = require("../src/client/Controllers/TouchLayout")
+local Movement = require("../src/client/Controllers/TouchMovement")
+local sizes = {{568,320},{640,360},{667,375},{730,354},{812,375},{852,393},{932,430},{1024,768},{1180,820},{1366,1024}}
+for _,screen in sizes do
+	local w,h=screen[1],screen[2]
+	local s,center=Layout.metrics(w,h)
+	local left,right=center-Layout.Width*s/2,center+Layout.Width*s/2
+	assert(left>Movement.diameter(w,h)*1.15, "inventory overlaps stick")
+	local buttons={{Layout.AttackX,Layout.AttackY,Layout.AttackSize}}
+	for i=1,7 do
+		local x,y=Layout.slot(i)
+		table.insert(buttons,{x,y,Layout.Size})
+	end
+	for i,b in buttons do
+		local x,y,r=b[1],b[2],b[3]/2
+		assert(x-r>0 and y-r>0 and w-(x+r)*s>right and h-(y+r)*s>50)
+		assert(2*r*s>=42)
+		for j=1,i-1 do
+			local a=buttons[j]
+			assert(math.max(math.abs(x-a[1]),math.abs(y-a[2]))>=r+a[3]/2, "overlapping hit boxes "..i.." / "..j)
+		end
+	end
+end
+for n=1,10 do
+	for index=1,n do
+		for steps=-12,12 do
+			local travel=steps*25+math.sign(steps)*12
+			local choice,spent=Layout.select(index,n,travel,25)
+			assert(choice==1+(index-1+steps)%n and spent==steps*25)
+			assert(Layout.select(choice,n,travel-spent,25)==choice)
+			assert(Layout.select(choice,n,-spent,25)==index)
+		end
+	end
+end
+print("PASS TouchLayout",#sizes,"device sizes and 1375 selection paths")

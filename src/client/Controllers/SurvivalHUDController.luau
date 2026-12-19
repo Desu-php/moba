@@ -2,6 +2,7 @@
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local RunService=game:GetService("RunService")
+local Input=game:GetService("UserInputService")
 local Shared=RS:WaitForChild("Shared")
 local Minions=require(Shared.Config.MinionConfig)
 local VFX=require(script.Parent.VFXController)
@@ -19,23 +20,19 @@ function HUD.Start()
 		local player=Players.LocalPlayer
 		local gui=Instance.new("ScreenGui"); gui.Name="SurvivalHUD"; gui.ResetOnSpawn=false; gui.DisplayOrder=5
 		gui.ScreenInsets=Enum.ScreenInsets.None; gui.Parent=player:WaitForChild("PlayerGui")
-		local panel=View.frame(gui,"MatchPanel",UDim2.fromOffset(Layout.TopWidth,Layout.TopHeight),UDim2.new(.5,0,0,0)); panel.AnchorPoint=Vector2.new(.5,0)
+		local panel=View.frame(gui,"MatchPanel",UDim2.new(),UDim2.new()); panel.AnchorPoint=Vector2.new(.5,0)
 		local scale=Instance.new("UIScale"); scale.Parent=panel
-		local clock=View.label(panel,"Clock",UDim2.fromOffset(140,20),UDim2.fromOffset(390,25),15)
-		local score=View.label(panel,"Score",UDim2.fromOffset(140,27),UDim2.fromOffset(390,0),23); score.TextColor3=View.Gold
-		local status=View.label(gui,"Status",UDim2.fromOffset(460,25),UDim2.new(.5,0,0,82),14); status.AnchorPoint=Vector2.new(.5,0); status.TextColor3=View.Gold
+		local clock=View.label(panel,"Clock",UDim2.new(),UDim2.new(),15)
+		local score=View.label(panel,"Score",UDim2.new(),UDim2.new(),23); score.TextColor3=View.Gold
+		local status=View.label(gui,"Status",UDim2.new(),UDim2.new(),14); status.AnchorPoint=Vector2.new(.5,0); status.TextColor3=View.Gold
 		local capacity = (state:GetAttribute("TeamCapacity") or 1) :: number
-        local topWidth = capacity * 152 + 160
-        panel.Size = UDim2.fromOffset(topWidth,Layout.TopHeight)
-        clock.Position = UDim2.fromOffset(capacity*76+10,25); score.Position = UDim2.fromOffset(capacity*76+10,0)
-        local slots: { {frame: Frame,portrait: View.Portrait,name: TextLabel,condition: TextLabel,shade: Frame,team: string,index: number} }={}
+		local slots: { {frame: Frame,portrait: View.Portrait,name: TextLabel,condition: TextLabel,shade: Frame,team: string,index: number} }={}
 		for side,team in {"Blue","Red"} do
 			for index=1,capacity do
-				local x=if side==1 then (index-1)*76+4 else capacity*76+156+(index-1)*76
-				local cell=View.frame(panel,team..index,UDim2.fromOffset(72,46),UDim2.fromOffset(x,0)); View.border(cell,if side==1 then Color3.fromRGB(81,151,112) else Color3.fromRGB(186,82,74))
-				local portrait=View.portrait(cell,UDim2.fromOffset(70,44),UDim2.fromOffset(1,0))
-				local shade=View.frame(cell,"Dead",UDim2.fromOffset(70,44),UDim2.fromOffset(1,0)); shade.BackgroundTransparency=.35; shade.Visible=false
-				local condition=View.label(cell,"Condition",UDim2.fromOffset(70,22),UDim2.fromOffset(1,11),11); condition.ZIndex=3
+				local cell=View.frame(panel,team..index,UDim2.new(),UDim2.new()); View.border(cell,if side==1 then Color3.fromRGB(81,151,112) else Color3.fromRGB(186,82,74))
+				local portrait=View.portrait(cell,UDim2.new(1,-2,1,-2),UDim2.fromOffset(1,0))
+				local shade=View.frame(cell,"Dead",portrait.viewport.Size,UDim2.fromOffset(1,0)); shade.BackgroundTransparency=.35; shade.Visible=false
+				local condition=View.label(cell,"Condition",UDim2.new(),UDim2.new(),11); condition.ZIndex=3
 				local name=View.label(cell,"Player",UDim2.fromOffset(70,13),UDim2.fromOffset(1,30),9)
 				table.insert(slots,{frame=cell,portrait=portrait,name=name,condition=condition,shade=shade,team=team,index=index})
 			end
@@ -46,8 +43,6 @@ function HUD.Start()
 		local explanation=View.label(ending,"Explanation",UDim2.new(1,-24,0,42),UDim2.fromOffset(12,80),14); explanation.TextWrapped=true
 		local feed = Instance.new("Frame")
 		feed.Name = "HeroKillFeed"
-		feed.Position = UDim2.fromOffset(12, 100)
-		feed.Size = UDim2.new(0.45, -12, 0, 84)
 		feed.BackgroundTransparency = 1
 		feed.Parent = gui
 		local layout = Instance.new("UIListLayout")
@@ -56,6 +51,53 @@ function HUD.Start()
 		layout.Parent = feed
 		local rows: {Frame} = {}
 		local serial = 0
+		local touch = false
+		local function reflow()
+			touch = Input.PreferredInput == Enum.PreferredInput.Touch
+			gui.ScreenInsets = if touch then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.None
+			local width, height = gui.AbsoluteSize.X, gui.AbsoluteSize.Y
+			if width < 1 or height < 1 then return end
+			-- Never shrink the clock to the scale of a ten-player roster. Reserve
+			-- space on both sides for Roblox controls and the quick-buy cards.
+			local step = if touch then math.clamp(math.floor((width-450)/(2*capacity)),0,38) else 76
+			if step < 22 then step = 0 end
+			local center = if touch then 90 else 160
+			local side = step*capacity
+			local inset = if touch and width < 450 then 56 else 0
+			scale.Scale = if touch then 1 else Layout.scale(width,height)
+			panel.Size = UDim2.fromOffset(side*2+center,if touch then 42 else Layout.TopHeight)
+			panel.Position = UDim2.new(.5,0,0,inset)
+			clock.Size = UDim2.fromOffset(center-20,if touch then 17 else 20)
+			score.Size = UDim2.fromOffset(center-20,if touch then 23 else 27)
+			clock.Position = UDim2.fromOffset(side+10,if touch then 22 else 25)
+			score.Position = UDim2.fromOffset(side+10,0)
+			score.TextSize = if touch then 18 else 23
+			clock.TextSize = if touch then 13 else 15
+			local size = if touch then math.max(2,step-2) else 72
+			local h = if touch then size else 46
+			for _,slot in slots do
+				local x = if slot.team=="Blue" then (slot.index-1)*step else side+center+(slot.index-1)*step
+				local dx = if touch then 1 elseif slot.team=="Blue" then 4 else -4
+				slot.frame.Visible = step > 0
+				slot.frame.Position = UDim2.fromOffset(x+dx,if touch then (42-h)/2 else 0)
+				slot.frame.Size = UDim2.fromOffset(size,h)
+				slot.name.Visible = not touch
+				slot.condition.Position = if touch then UDim2.new() else UDim2.fromOffset(1,11)
+				slot.condition.Size = if touch then UDim2.fromScale(1,1) else UDim2.fromOffset(70,22)
+			end
+			endingScale.Scale = math.min(1,math.max(.1,(width-24)/420))
+			status.Position = UDim2.new(.5,0,0,inset+panel.Size.Y.Offset*scale.Scale+7)
+			status.Size = UDim2.fromOffset(if touch then math.clamp(width-400,148,300) else math.min(460,width-16),25)
+			feed.Position = if touch then UDim2.fromOffset(6,58) else UDim2.fromOffset(12,100)
+			feed.Size = UDim2.fromOffset(if touch then math.min(228,width*.31) else math.min(320,width*.45),84)
+			-- The movement stick and scout controls occupy the lower half.
+			if touch and height < 310 then
+				feed.Size = UDim2.fromOffset(feed.Size.X.Offset,math.max(51,height*.45-58))
+			end
+		end
+		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(reflow)
+		Input:GetPropertyChangedSignal("PreferredInput"):Connect(reflow)
+		reflow()
 		Rounds.Watch(function()
 			for _,row in rows do row:Destroy() end
 			table.clear(rows)
@@ -73,7 +115,7 @@ function HUD.Start()
 				table.remove(rows, 1)
 			end
 			serial += 1
-			local row = View.frame(feed, "HeroKill", UDim2.new(1, 0, 0, 24), UDim2.new())
+			local row = View.frame(feed, "HeroKill", UDim2.new(1, 0, 1/3, -4), UDim2.new())
 			row.BackgroundTransparency = 0.25
 			row.LayoutOrder = serial
 			local left = View.label(row, "Killer", UDim2.new(.5, -16, 1, 0), UDim2.fromOffset(4, 0), 14)
@@ -104,14 +146,14 @@ function HUD.Start()
 			end
 			for _,team in members do table.sort(team,function(a: Player,b: Player) return a.UserId<b.UserId end) end
 			local blue=state:FindFirstChild("Blue"); local red=state:FindFirstChild("Red")
-			score.Text=string.format("%d   :   %d",if blue then (blue:GetAttribute("Kills") or 0) :: number else 0,if red then (red:GetAttribute("Kills") or 0) :: number else 0)
+			score.Text=string.format(if touch then "%d : %d" else "%d   :   %d",if blue then (blue:GetAttribute("Kills") or 0) :: number else 0,if red then (red:GetAttribute("Kills") or 0) :: number else 0)
 			for _,slot in slots do
 				local member=members[slot.team][slot.index]; local model=if member then member.Character else nil
-				View.updatePortrait(slot.portrait,model)
+				View.updatePortrait(slot.portrait,if slot.frame.Visible then model else nil)
 				slot.name.Text=if member then member.DisplayName else "Пусто"
 				local humanoid=if model then model:FindFirstChildOfClass("Humanoid") else nil
 				local dead=member~=nil and (not humanoid or humanoid.Health<=0)
-				slot.shade.Visible=dead; slot.condition.Text=if not member then "—" elseif dead then "Погиб" else ""
+				slot.shade.Visible=dead; slot.condition.Text=if not member then "—" elseif dead then (if touch then "×" else "Погиб") else ""
 				local respawnAt = if member then member:GetAttribute("RespawnAt") else nil
 				if dead and not finished and typeof(respawnAt) == "number" then slot.condition.Text = tostring(math.max(0, math.ceil(respawnAt - now))) end
 			end
@@ -126,12 +168,6 @@ function HUD.Start()
 			result.TextColor3=if winner==team then Color3.fromRGB(127,192,111) else View.Gold
 			local winningTeam=if typeof(winner)=="string" then state:FindFirstChild(winner) else nil
 			explanation.Text=if winningTeam then tostring(winningTeam:GetAttribute("DisplayName")).."\n"..(if winner==team then "Вражеский трон разрушен" elseif typeof(team)=="string" then "Ваш трон разрушен" else "Трон разрушен") else "Трон разрушен"
-			local camera=workspace.CurrentCamera
-			if camera then
-				local width=camera.ViewportSize.X; scale.Scale=Layout.scale(width,camera.ViewportSize.Y); endingScale.Scale=math.min(1,(width-24)/420)
-				status.Position=UDim2.new(.5,0,0,Layout.TopHeight*scale.Scale+7); status.Size=UDim2.fromOffset(math.min(460,width-16),25)
-				feed.Size = UDim2.fromOffset(math.min(320, width * .45), 84)
-			end
 		end)
 		local shots=state:WaitForChild("MinionShot") :: UnreliableRemoteEvent
 		local function drawShot(origin: Vector3,destination: Vector3,kind: string,id: string,target: Model?,epoch: number)

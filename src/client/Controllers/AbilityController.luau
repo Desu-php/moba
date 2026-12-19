@@ -28,7 +28,7 @@ local Feedback=require(script.Parent.VFXController)
 local quickKey: Enum.KeyCode? = nil
 local UpgradeQueue=require(Shared.Abilities.RasenganUpgradeQueue)
 local QuickRules=require(Shared.Abilities.RasenganQuickCast)
-type QuickPlan={model:Model,target:Model?,wanted:string,steps:{string},awaiting:string?,castId:number,sentAt:number,sage:boolean,kcm:boolean}
+type QuickPlan={model:Model,target:Model?,wanted:string,steps:{string},awaiting:string?,castId:number,sentAt:number,sage:boolean,kcm:boolean,touch:boolean?,delta:Vector2?}
 local quickPlan:QuickPlan?=nil
 local upgrades: UpgradeQueue.State? = nil
 local upgradeCharacter: Model? = nil
@@ -416,6 +416,9 @@ local function reject(reason: string): boolean
  rejection=reason;rejectionUntil=os.clock()+2
  lastReason=reason; Controller.Changed:Fire(); return false
 end
+function Controller.SelectionChanged()
+ reject("Набор техник изменился · выберите заново")
+end
 local function cooldownReason(id:string):string?
  local left=Controller.Remaining(id)
  return if left>0 then string.format("Перезарядка · ещё %.1f с",math.ceil(left*10)/10) else nil
@@ -631,7 +634,14 @@ local function flushQuickCast()
   if m:GetAttribute("CombatState")=="Stunned" then return end
   if QuickRules.isAimStep(id) then
    quickPlan=nil
-   if not selectingCommand and p:GetAttribute("AbilityFamily")=="NarutoRasengan" then Controller.BeginTarget(id) end
+   if not selectingCommand then
+    if q.touch and Input.PreferredInput==Enum.PreferredInput.Touch then
+     if Controller.BeginTarget(id) then
+      local point=Targeting.TouchPoint(id,q.delta)
+      if point then Controller.ConfirmTarget(point) end
+     end
+    elseif p:GetAttribute("AbilityFamily")=="NarutoRasengan" then Controller.BeginTarget(id) end
+   end
    return
   end
  end
@@ -653,15 +663,38 @@ function Controller.ThrowEquipped(model: Model): boolean
 		and (model:GetAttribute("SageTechniquesReady") == true or model:GetAttribute("KcmRasenganGranted") == true)
 end
 
-function Controller.TryThrowRasenshuriken(): boolean
+function Controller.TryThrowRasenshuriken(point:Vector2?): boolean
  if quickPlan then return true end
  local model=Players.LocalPlayer.Character
  if not model or not Controller.ThrowEquipped(model) then return false end
  if model:GetAttribute("RasenganPhase")~="Holding" then return true end
- local target,reason=Targeting.Evaluate("RasenshurikenThrow")
+ if not point and Input.PreferredInput==Enum.PreferredInput.Touch then return not reject("Нет цели в выбранном направлении") end
+ local target,reason=Targeting.Evaluate("RasenshurikenThrow",point)
  if not target then reject(reason or "Выберите врага");return true end
  dispatch("RasenshurikenThrow",target)
  return true
+end
+-- The selector only commits on release. Use the normal validation, target
+-- confirmation and multi-step cast paths, including their rejection messages.
+function Controller.ReleaseTouch(id:string, quick:string?, command:string?, delta:Vector2?)
+ if selectingCommand=="ObitoTravel" then
+  if id=="ObitoTravel" then Controller.CancelCloneCommand() end
+  return
+ end
+ Controller.CancelCloneCommand()
+ if quick then
+  if not Controller.QuickCast(quick) then return end
+  if quickPlan and quickPlan.wanted==quick then
+   quickPlan.touch=true
+   quickPlan.delta=delta
+  end
+ elseif command then Controller.Command(command);return
+ elseif not Controller.TryCast(id) then return end
+ local aiming=Controller.SelectedAbility()
+ if aiming and aiming~="ObitoTravel" then
+  local point=Targeting.TouchPoint(aiming,delta)
+  if point then Controller.ConfirmTarget(point) end
+ end
 end
 local function flushUpgrades()
  local queue=upgrades; if not queue then return end
@@ -769,7 +802,9 @@ function Controller.Start()
    if blocked then Controller.CancelCloneCommand(); reject(blocked)
    else
     local reason=Targeting.Preview(selectingCommand)
-    lastReason=if selectingCommand=="ObitoTravel" then Travel.hint(reason) elseif reason then reason.." · ПКМ — отмена" else Targeting.Caption(selectingCommand)..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ — отмена")
+    lastReason=if selectingCommand=="ObitoTravel" then Travel.hint(reason)
+     elseif Input.PreferredInput==Enum.PreferredInput.Touch then Targeting.Caption(selectingCommand).." · коснитесь поля"
+     elseif reason then reason.." · ПКМ — отмена" else Targeting.Caption(selectingCommand)..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ — отмена")
    end
   end
 	end)
@@ -796,11 +831,19 @@ function Controller.Start()
   if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then clearUpgrades() end
   if selectingCommand and input.KeyCode==Enum.KeyCode.Escape then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
   if processed or Input:GetFocusedTextBox() or Gui.MenuIsOpen then return end
+  if input.UserInputType==Enum.UserInputType.Touch then
+   if not Pointer.worldClick(processed,input.Position) then return end
+   local point=Vector2.new(input.Position.X,input.Position.Y)
+   local item=Throw.selected()
+   if selectingCommand then Controller.ConfirmTarget(point)
+   elseif item then Throw.cast(item,false,point) end
+   return
+  end
   if selectingCommand then
    if input.UserInputType==Enum.UserInputType.MouseButton2 then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
-   if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+   if input.UserInputType==Enum.UserInputType.MouseButton1 then
     if not Pointer.worldClick(processed,input.Position) then return end
-    Controller.ConfirmTarget(if input.UserInputType==Enum.UserInputType.Touch then Vector2.new(input.Position.X,input.Position.Y) else nil)
+    Controller.ConfirmTarget()
    end
   end
  end)

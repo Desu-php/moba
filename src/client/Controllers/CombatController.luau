@@ -271,7 +271,9 @@ function CombatController.Start()
 				playPrediction(intent)
 			end
 		elseif queued then
-			if now > queued.untilAt then
+			local player=Players.LocalPlayer
+			if now > queued.untilAt or player:GetAttribute("TouchSkillHeld") or player:GetAttribute("ShopOpen")
+				or player:GetAttribute("StatsOpen") or player:GetAttribute("SelectingCloneTarget") then
 				queued = nil
 			elseif now >= localNextAttackAt - currentProfile.InputBufferWindow then
 				local captured = queued.aim

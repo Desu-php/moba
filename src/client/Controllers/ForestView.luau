@@ -23,8 +23,19 @@ local function forestStatus(panel:Frame)
 	local function fit()
 		local camera=workspace.CurrentCamera
 		if not camera or panel.AbsoluteSize.X<=0 then return end
-		local available=(camera.ViewportSize.X-panel.AbsoluteSize.X)/2
 		local unit=panel.AbsoluteSize.X/panel.Size.X.Offset
+		local touch=game:GetService("UserInputService").PreferredInput==Enum.PreferredInput.Touch
+		if touch then
+			stack.AnchorPoint=Vector2.new(0,0)
+			local screen=panel.Parent :: ScreenGui
+			local offset=screen.AbsolutePosition-panel.AbsolutePosition
+			stack.Position=UDim2.fromOffset((offset.X+6)/unit,(offset.Y+62)/unit)
+			scale.Scale=math.clamp((screen.AbsoluteSize.Y*.45-66)/Layout.ForestHeight/unit,.55,.94)
+			return
+		end
+		stack.AnchorPoint=Vector2.new(0,1)
+		stack.Position=UDim2.new(1,8,1,0)
+		local available=(camera.ViewportSize.X-panel.AbsoluteSize.X)/2
 		scale.Scale=math.clamp((available/unit-14)/158,.1,math.max(1,.85/unit))
 	end
 	panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)

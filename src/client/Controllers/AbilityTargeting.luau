@@ -5,6 +5,7 @@ local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.Zabuz
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 -- Preview only: server services still decide legality, resources and hits.
 local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
 local Camera = require(script.Parent.CameraController)
 local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -217,9 +218,7 @@ function Targeting.Caption(id: string): string
 	return Shapes.caption(shapeId(id,Players.LocalPlayer.Character),targetKind(id),radius)
 end
 
-function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3?)
-	if id=="ObitoTravel" then return Travel.evaluate(point,true) end
-	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point); if not hit then return nil, "Наведите курсор на цель или землю", nil end
+local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vector3?)
 	local model = modelAt(hit)
 	local kind = targetKind(id)
 	local area = kind=="Point"
@@ -244,7 +243,9 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 	elseif area then
 		-- Aiming at a torso anchors the area to the floor under it, not to its side normal.
 		local ground = workspace:Raycast(position+Vector3.new(0,12,0),Vector3.new(0,-36,0),terrainParams())
-		if not ground then return nil, "Наведите курсор на землю", position end
+		if not ground then
+			return nil, if Input.PreferredInput == Enum.PreferredInput.Touch then "Коснитесь земли" else "Наведите курсор на землю", position
+		end
 		if id=="ObitoWood" and ground.Normal.Y<.5 then return nil,"Выберите поверхность земли",position end
 		position = ground.Position; target = position
 	end
@@ -258,9 +259,9 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 			or (targetModel:GetAttribute("TeamId")~=ownTeam and (targetModel:GetAttribute("ZabuzaHidden") or Visibility.hidden(caster,targetModel)))
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
-		local kind = targetModel:GetAttribute("EntityKind")
-		if heroOnly(id) and kind~="Hero" then return nil,"Выберите вражеского героя",hit.Position end
-		if id ~= "CloneCommand" and kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil, "Выберите бойца", hit.Position end
+		local role = targetModel:GetAttribute("EntityKind")
+		if heroOnly(id) and role~="Hero" then return nil,"Выберите вражеского героя",hit.Position end
+		if id ~= "CloneCommand" and role ~= "Hero" and role ~= "Minion" and role ~= "Summon" then return nil, "Выберите бойца", hit.Position end
 		position = root.Position
 	end
 	if Obito.Spells[id] then range=Units.toStuds(Obito.castRange(id,typeof(target)=="Instance")) end
@@ -296,6 +297,107 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 	end
 	return target, nil, position
 end
+
+function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3?)
+	if id=="ObitoTravel" then return Travel.evaluate(point,true) end
+	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point)
+	if not hit then
+		return nil, if Input.PreferredInput == Enum.PreferredInput.Touch then "Коснитесь цели или земли" else "Наведите курсор на цель или землю", nil
+	end
+	return evaluateHit(id, hit)
+end
+
+-- Rank only the actors already tracked for combat. Filter by distance before
+-- projecting, and test sight only if a candidate can improve the current pick.
+local function nearest(origin: Vector3, range: number, ally: boolean, melee: boolean, heading: Vector3?,
+	accept: (Model, Vector3, Vector2) -> boolean): (Model?, Vector3?, Vector2?)
+	local camera = workspace.CurrentCamera
+	if not camera then return nil, nil, nil end
+	local player = Players.LocalPlayer
+	local caster, team = player.Character, player:GetAttribute("TeamId")
+	local best: Model? = nil
+	local position: Vector3? = nil
+	local point: Vector2? = nil
+	local score = math.huge
+	for model in actors do
+		if model == caster or (team ~= nil and model:GetAttribute("TeamId") == team) ~= ally then continue end
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then continue end
+		local offset = root.Position - origin
+		local radius = if melee then math.max((model:GetAttribute("CombatBodyRadius") or 0) :: number,
+			(model:GetAttribute("MeleeBodyReach") or 0) :: number) else 0
+		local distance = math.max(0, offset.Magnitude - radius)
+		if distance > range or distance >= score then continue end
+		if heading then
+			local flat = offset * Vector3.new(1, 0, 1)
+			if flat.Magnitude < .01 then continue end
+			local alignment = heading:Dot(flat.Unit)
+			if alignment < math.cos(math.rad(30)) then continue end
+			-- Dragging at a unit favours a precise line over a closer bystander.
+			distance += (1 - alignment) * range * 6
+			if distance >= score then continue end
+		end
+		local hp = model:FindFirstChildOfClass("Humanoid")
+		if not hp or hp.Health <= 0 or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled")
+			or model:GetAttribute("IsDestroyed") or model:GetAttribute("ObitoPhase")
+			or (caster and model:GetAttribute("ObitoRealm") ~= caster:GetAttribute("ObitoRealm"))
+			or (not ally and (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(caster,model))) then continue end
+		-- ScreenPointToRay takes coordinates relative to the same inset as touch.
+		local projected, onScreen = camera:WorldToScreenPoint(root.Position)
+		if not onScreen or workspace:Raycast(origin, offset, terrainParams()) then continue end
+		local screen = Vector2.new(projected.X, projected.Y)
+		if accept(model, root.Position, screen) then
+			best, position, point, score = model, root.Position, screen, distance
+		end
+	end
+	return best, position, point
+end
+
+function Targeting.NearestEnemy(origin: Vector3, radius: number, admit: (Model, Vector3) -> boolean): (Model?, Vector3?)
+	local model, position = nearest(origin, radius, false, true, nil, function(candidate, location)
+		return admit(candidate, location)
+	end)
+	return model, position
+end
+
+-- A touch on a button is never itself a world coordinate. Return a screen
+-- point so preview and release still use the normal ray and cast validation.
+function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
+	local kind = targetKind(id)
+	if kind == "Self" or id == "ObitoTravel" then return nil end
+	local camera = workspace.CurrentCamera
+	local root, range = Targeting.Geometry(id)
+	if not camera or not root or range <= 0 then return nil end
+	local heading = if delta and delta.Magnitude >= 8 then Camera.MoveDirection(delta.X, delta.Y) else nil
+	if not heading or (kind ~= "Point" and kind ~= "Either") then
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = exclusions(true)
+		local _, _, point = nearest(root.Position, range, kind == "Ally", false, heading, function(model, _, screen)
+			local role = model:GetAttribute("EntityKind")
+			if role ~= "Hero" and (heroOnly(id) or (role ~= "Minion" and role ~= "Summon")) then return false end
+			local ray = Camera.GetAimRay(screen)
+			if not ray then return false end
+			local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+			if not hit or modelAt(hit) ~= model then return false end
+			local _, reason = evaluateHit(id, hit)
+			return reason == nil
+		end)
+		if point then return point end
+	end
+	-- Without a target a directional shot still has a useful facing. Never
+	-- invent a destination for a dash, teleport or an area cast on a short tap.
+	local directional = kind == "Point" and Shapes.directional(id)
+	if not directional and (not heading or (kind ~= "Point" and kind ~= "Either")) then return nil end
+	local direction = heading or root.CFrame.LookVector * Vector3.new(1,0,1)
+	if direction.Magnitude < .01 then return nil end
+	if id == "ObitoChains" then range = Units.toStuds(Obito.castRange(id,false)) end
+	local reach = if directional then math.min(range, 16) else range * math.min(.97, (if delta then delta.Magnitude else 0) / 68)
+	local center = root.Position + direction.Unit * reach
+	local surface = workspace:Raycast(center + Vector3.yAxis * 12, -Vector3.yAxis * 36, terrainParams())
+	local projected = camera:WorldToScreenPoint(if surface then surface.Position else center)
+	return if projected.Z > 0 then Vector2.new(projected.X, projected.Y) else nil
+end
+
 local lastId: string? = nil
 local nextPreview = 0
 local lastReason: string? = nil
@@ -316,19 +418,20 @@ local function floorPoint(position: Vector3): Vector3
 end
 
 -- Clicks always evaluate the live pointer. Only the cosmetic preview is capped.
-function Targeting.Preview(id: string): string?
+function Targeting.Preview(id: string, point: Vector2?): string?
 	local now=os.clock()
 	if id==lastId and now<nextPreview then return lastReason end
 	if id=="ObitoTravel" and lastId~=id then View.clear() end
 	lastId,nextPreview=id,now+1/30
 	if id=="ObitoTravel" then
-		lastReason=Travel.preview()
+		lastReason=Travel.preview(point)
 		return lastReason
 	end
 	local root,range,radius=Targeting.Geometry(id)
 	local target,reason,position
 	if not root then reason="Источник способности недоступен"
-	elseif Camera.CanAim() then target,reason,position=Targeting.Evaluate(id)
+	elseif not point and Input.PreferredInput == Enum.PreferredInput.Touch then reason="Коснитесь цели на поле"
+	elseif Camera.CanAim() then target,reason,position=Targeting.Evaluate(id,point)
 	else reason="Наведите курсор на поле" end
 	local player=Players.LocalPlayer
 	player:SetAttribute("AimTargetValid",reason==nil)
@@ -337,8 +440,8 @@ function Targeting.Preview(id: string): string?
 		local shape=shapeId(id,player.Character)
 		if id=="ObitoChains" then range=Units.toStuds(Obito.castRange(id,unit~=nil)) end
 		local base=floorPoint(root.Position)
-		local point = if not position then nil elseif id=="KakashiKamui" then position else floorPoint(position)
-		View.render(shape,base,point,range,radius,unit,reason==nil,terrainParams(),root)
+		local marker = if not position then nil elseif id=="KakashiKamui" then position else floorPoint(position)
+		View.render(shape,base,marker,range,radius,unit,reason==nil,terrainParams(),root)
 	else View.clear() end
 	lastReason=reason
 	return reason

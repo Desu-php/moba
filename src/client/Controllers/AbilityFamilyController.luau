@@ -6,6 +6,7 @@ local Gui=game:GetService("GuiService")
 local Run=game:GetService("RunService")
 local Kit=require(game.ReplicatedStorage.Shared.Abilities.SimpleAbilityKit)
 local Controller=require(script.Parent.AbilityController)
+local Touch=require(script.Parent.TouchSkills)
 local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local artKey=require(script.Parent.AbilityIconKey)
@@ -72,6 +73,35 @@ function Module.Start(panel:Frame)
  local kakashi=books.new(panel,blocked,"Kakashi",tooltip)
  local lightning=Lightning.new(panel,blocked,tooltip)
  local naruto=NarutoMenu.new(panel,blocked,tooltip)
+ Input:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+  if Touch.enabled() then
+   book.close();itachi.close();zabuza.close();neji.close();guy.close()
+   madara.close();obito.close();kakashi.close();lightning.close();naruto.close()
+  end
+  Controller.CancelCloneCommand()
+ end)
+ local function choices(i:number):({Touch.Choice},boolean)
+  local list:{Touch.Choice}={}
+  local id=action(i)
+  local slot=Kit.slots(hero(),form())[i]
+  if not id or not slot or not Controller.IsUnlocked(id) then return list,false end
+  if hero()=="OrangeNinja" and NarutoGroups.Groups[i] then
+   for _,entry in NarutoGroups.entries(i,NarutoMenu.context()) do
+    table.insert(list,{id=entry.id,name=entry.name,quick=entry.quick,command=entry.command})
+   end
+   return list,true
+  end
+  if hero()=="Sasuke" and form()<3 and (i==1 or i==2 or i==5) then
+   local family=if i==1 then "Lightning" elseif i==2 then "Fire" else "Eyes"
+   for _,key in Eyes.Keys do
+    local skill=lightning.resolve(key,family)
+    if skill and Controller.IsUnlocked(skill) then table.insert(list,{id=skill,name=Sasuke.Spells[skill].name}) end
+   end
+   return list,true
+  end
+  table.insert(list,{id=id,name=slot.name,quick=if slot.quick then wanted(i) else nil})
+  return list,false
+ end
  local function activate(index:number)
   local id=action(index)
   if blocked() or not id or not Controller.IsUnlocked(id) then return end
@@ -88,7 +118,7 @@ function Module.Start(panel:Frame)
  for i=1,5 do
   local b=View.skill(panel,"AbilitySlot"..i,i)
   buttons[i]=b
-  b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
+  Touch.bind(b,blocked,function() return choices(i) end,function() if Pointer.hudClick() then activate(i) end end)
  end
  Input.InputBegan:Connect(function(input,processed)
   if blocked() then return end

@@ -10,8 +10,9 @@ function Controller.Start()
  local hint=Instance.new("TextButton");hint.Name="Toggle";hint.Text="DEV · F8";hint.Size=UDim2.fromOffset(96,30);hint.Position=UDim2.fromOffset(12,60)
  hint.BackgroundColor3=Color3.fromRGB(28,35,45);hint.TextColor3=Color3.fromRGB(255,211,110);hint.Font=Enum.Font.GothamBold;hint.TextSize=14;hint.Parent=gui
  local function updateHint()
-  hint.Visible=not player:GetAttribute("ShopOpen")
+  hint.Visible=input.PreferredInput~=Enum.PreferredInput.Touch and not player:GetAttribute("ShopOpen")
  end
+ input:GetPropertyChangedSignal("PreferredInput"):Connect(updateHint)
  player:GetAttributeChangedSignal("ShopOpen"):Connect(updateHint)
  updateHint()
  local panel=Instance.new("Frame");panel.Name="Panel";panel.Size=UDim2.new(.9,0,0,290);panel.Position=UDim2.new(.5,0,.18,0);panel.AnchorPoint=Vector2.new(.5,0)
