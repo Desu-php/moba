@@ -95,11 +95,11 @@ function FX.Clear()
  for _,e in active do e.folder:Destroy() end;table.clear(active)
  for _,e in avatars do e.folder:Destroy() end;table.clear(avatars)
 end
-function FX.Avatar(model:Model,now:number)
+function FX.Avatar(model:Model,now:number,concealed:boolean)
  local form=(model:GetAttribute("SusanooForm") or 0) :: number
  local h=model:FindFirstChildOfClass("Humanoid");local root=model:FindFirstChild("HumanoidRootPart")
  local e=avatars[model]
- if form<=0 or not model.Parent or not h or h.Health<=0 or not root or not root:IsA("BasePart") then
+ if concealed or form<=0 or not model.Parent or not h or h.Health<=0 or not root or not root:IsA("BasePart") then
   if e then e.folder:Destroy();avatars[model]=nil end;return
  end
  if not e then

@@ -6450,10 +6450,10 @@ function Tooltip.new(panel: Frame, blocked: () -> boolean): Card
 		local deck = button.Parent
 		local edge = if deck and deck:IsA("Frame") then deck.AbsolutePosition.Y - screen.AbsolutePosition.Y else top.Y
 		-- Leave the aiming prompt and clone instruction visible above the primary row.
-		if deck == panel then
-			for _,name in {"AbilityStatus", "CloneComboTip", "ItemTooltip"} do
-				local notice = panel:FindFirstChild(name)
-				if notice and notice:IsA("GuiObject") and notice.Visible then
+		if deck == panel or (deck and deck:GetAttribute("Spellbook")) then
+			for _,notice in panel:GetChildren() do
+				if notice:IsA("GuiObject") and notice.Visible and (notice:GetAttribute("Spellbook")
+					or notice.Name=="AbilityStatus" or notice.Name=="CloneComboTip" or notice.Name=="ItemTooltip") then
 					edge = math.min(edge, notice.AbsolutePosition.Y - screen.AbsolutePosition.Y)
 				end
 			end
@@ -6505,6 +6505,7 @@ local Views = require(script.Parent.NpcViews)
 local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Visibility=require(Shared.Combat.EnemyVisibility)
 local Config=require(Shared.Config.AbilityConfig)
 local Definition=require(Shared.Abilities.NarutoDefinitions).Rasengan
 local Rounds=require(script.Parent.RoundController)
@@ -6608,10 +6609,21 @@ local function helper(source:Model,cast:number)
 	copy:PivotTo(CFrame.lookAt(position,root.Position))
 	helpers[source]={model=copy,cast=cast}; create(position,"Smoke",nil)
 end
+-- Held effects live outside the character. Hide them independently of the rig
+-- without suppressing area warnings, travelling attacks or past impacts.
+local frameMasks: {[Model]: boolean}={}
+local function concealed(model: Model): boolean
+	local cached=frameMasks[model]
+	if cached~=nil then return cached end
+	local viewer=Players.LocalPlayer
+	local hidden=Visibility.presentation(viewer.Character,viewer:GetAttribute("TeamId") :: string?,model)>0
+	frameMasks[model]=hidden
+	return hidden
+end
 local function visible(model:Model,now:number): boolean
-	if model:GetAttribute("NativeNarutoClone")==true then return model:GetAttribute("RasenganVisible")==true end
+	if model:GetAttribute("NativeNarutoClone")==true then return model:GetAttribute("RasenganVisible")==true and not concealed(model) end
 	local at=model:GetAttribute("RasenganStartedAt")
-	return model:GetAttribute("RasenganHeld")==true and typeof(at)=="number" and now>=at+.08
+	return model:GetAttribute("RasenganHeld")==true and typeof(at)=="number" and now>=at+.08 and not concealed(model)
 end
 function VFX.Event(message:any)
  if message.kind=="Itachi" then require(script.Parent.ItachiEffects).play(message);return end
@@ -6721,6 +6733,7 @@ function VFX.Start()
 	Views.appeared.Event:Connect(function(pos: Vector3) create(pos,"Smoke",nil) end)
 	RunService.PreRender:Connect(function(dt)
 		debug.profilebegin("Combat.AbilityVFX")
+		table.clear(frameMasks)
 		local now=workspace:GetServerTimeNow(); local match=game:GetService("ReplicatedStorage"):FindFirstChild("SurvivalState")
 		local active=match~=nil and match:GetAttribute("Phase")=="InProgress"
         ChakraAura.Update(created,now)
@@ -6733,7 +6746,7 @@ function VFX.Start()
             if model:IsA("Model") and model.Parent then
                 local hp=model:FindFirstChildOfClass("Humanoid")
                 local untilAt=model:GetAttribute("SageAuraUntil")
-                if hp and hp.Health>0 and typeof(untilAt)=="number" and now<untilAt then
+                if hp and hp.Health>0 and typeof(untilAt)=="number" and now<untilAt and not concealed(model) then
                     sageTagged[model]=true
                     local existing=sageHighlights[model]
                     if existing then existing.Adornee=Views.get(model) else
@@ -6746,7 +6759,7 @@ function VFX.Start()
         for model,h in sageHighlights do if not sageTagged[model] then h:Destroy(); sageHighlights[model]=nil end end
         local tagged:{[Model]:boolean}={}
 		if active then for _,model in game:GetService("CollectionService"):GetTagged("GamakichiOilStatus") do
-			if model:IsA("Model") and model.Parent and ((model:GetAttribute("OilUntil") or 0) :: number)>now then
+			if model:IsA("Model") and model.Parent and ((model:GetAttribute("OilUntil") or 0) :: number)>now and not concealed(model) then
 				tagged[model]=true
 				local existing=oilHighlights[model]
                     if existing then existing.Adornee=Views.get(model) else
@@ -6757,7 +6770,9 @@ function VFX.Start()
 		for model,h in oilHighlights do if not tagged[model] then h:Destroy(); oilHighlights[model]=nil end end
 		local function source(model:Model)
 			local humanoid=model:FindFirstChildOfClass("Humanoid"); if not active or not humanoid or humanoid.Health<=0 then removeHelper(model,false); return end
-            if folder then SageArt.Source(model,folder,now,dt) end
+            local hidden=concealed(model)
+            if folder then SageArt.Source(model,folder,now,dt,hidden) end
+            if hidden then removeHelper(model,false);return end
 			local at=model:GetAttribute("RasenganStartedAt"); local ready=model:GetAttribute("RasenganReadyAt"); local cast=model:GetAttribute("NarutoCastId")
 			if model:GetAttribute("RasenganSagePrepared")~=true and model:GetAttribute("KcmActive")~=true and model:GetAttribute("NativeNarutoClone")~=true and typeof(at)=="number" and typeof(ready)=="number" and typeof(cast)=="number" and model:GetAttribute("RasenganPhase")=="Preparing"
 				and now>=at+Definition.VariantWindow and now<ready then
@@ -7766,6 +7781,7 @@ return Controller
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Players=game:GetService("Players")
+local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 local Kurama=require(script.Parent.KuramaVisual)
 local Aura={}
 type Layer={folder:Folder,parts:{Part},at:number}
@@ -7798,6 +7814,8 @@ local function updateLayer(state:State,form:string,enabled:boolean,root:BasePart
  end
 end
 function Aura.Update(parent:Folder,now:number)
+ local viewer=Players.LocalPlayer
+ local team=viewer:GetAttribute("TeamId") :: string?
  local live:{[Model]:boolean}={}
  local models:{Model}={}
  for _,player in Players:GetPlayers() do if player.Character then table.insert(models,player.Character) end end
@@ -7812,8 +7830,11 @@ function Aura.Update(parent:Folder,now:number)
   -- Sage's visible aura ends before its stat layer. Morphs do not replace that independent timer.
   local sage=sagePhase=="Preparing" or (sagePhase=="Active" and typeof(auraUntil)=="number" and now<auraUntil)
   if not (chakra or sage) or not root or not root:IsA("BasePart") or not hp or hp.Health<=0 or (origin and (root.Position-origin).Magnitude>120) then continue end
-  live[model]=true
+  local mask=Visibility.presentation(viewer.Character,team,model)
+  if mask>=1 then continue end
   if model:GetAttribute("HeroVisualForm")=="Kurama" then Kurama.Avatar(model,root,now) end
+  if mask>0 then continue end
+  live[model]=true
   local state=states[model]
   if not state then
    local f=Instance.new("Folder");f.Name="ChakraAura";f.Parent=parent
@@ -8249,6 +8270,7 @@ return Controller
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Appearance=require(script.Parent.HeroAppearanceTransition)
 local Heroes=require(game:GetService("ReplicatedStorage").Shared.Config.HeroConfig).Heroes
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -8383,23 +8405,34 @@ function Controller.Start()
 	local plates: {[Model]: Plate} = {}
 	-- Keep native labels suppressed even if a hidden hero is out of plate range.
 	local suppressed: {[Humanoid]: Enum.HumanoidDisplayDistanceType} = {}
+	local tracked: {[Player]:Model}={}
+	local function release(player:Player)
+		local old=tracked[player]
+		if old then Appearance.conceal(old,0);tracked[player]=nil end
+	end
+	Players.PlayerRemoving:Connect(release)
 	local function hidden(model: Model): boolean
-		local own=viewer.Character
-		return model:GetAttribute("ZabuzaHidden") ~= nil or Visibility.hidden(own,model)
-			or (own ~= nil and own:GetAttribute("ObitoRealm") ~= model:GetAttribute("ObitoRealm"))
+		return Visibility.presentation(viewer.Character,viewer:GetAttribute("TeamId") :: string?,model)==1
 	end
 	RunService.PreRender:Connect(function()
 		local team=viewer:GetAttribute("TeamId")
 		for hp,display in suppressed do
 			local m=hp.Parent
-			if not m or not m:IsA("Model") or not m:IsDescendantOf(workspace) or not team or not hidden(m) then
+			if not m or not m:IsA("Model") or not m:IsDescendantOf(workspace) or not hidden(m) then
 				if m then hp.DisplayDistanceType=display end
 				suppressed[hp]=nil
 			end
 		end
 		for _,player in Players:GetPlayers() do
 			local m=player.Character
-			if m and team and hidden(m) then
+			if tracked[player] and tracked[player]~=m then release(player) end
+			if not m then continue end
+			local alpha=Visibility.presentation(viewer.Character,team :: string?,m)
+			if alpha>0 then
+				Appearance.conceal(m,alpha)
+				tracked[player]=m
+			elseif tracked[player] then release(player) end
+			if alpha==1 then
 				local hp=m:FindFirstChildOfClass("Humanoid")
 				local plate=plates[m]
 				if plate then remove(plate);plates[m]=nil end
@@ -11261,7 +11294,7 @@ return Icons
 							<ProtectedString name="Source"><![CDATA[--!strict
 -- Design units at 1080p. Keep the two side panels balanced about the skill row.
 local Layout = {
-	TopWidth = 920, TopHeight = 48, DeckHeight = 126,
+	TopWidth = 920, TopHeight = 48, DeckHeight = 90, DeckStep = 60, DeckGap = 10,
 	ConsoleWidth = 516, ConsoleHeight = 116, FoxHeight = 131,
 	SkillLeft = 156, SkillSize = 56, SkillStep = 66,
 	InventoryInset = 144, InventoryGap = 12,
@@ -11277,6 +11310,14 @@ end
 function Layout.skill(index: number, count: number): (number, number, number, number)
 	local center = Layout.consoleWidth(count)/2 + (index - (count+1)/2) * Layout.SkillStep
 	return center - Layout.SkillSize/2, 3, Layout.SkillSize, Layout.SkillSize
+end
+-- A single row keeps keys stable while the player aims. Short books reserve
+-- just enough width for the heading, long books grow equally on both sides.
+function Layout.bookWidth(count: number, titleLength: number): number
+	return math.max(count*Layout.DeckStep+14, math.clamp(42+titleLength*8,136,336))
+end
+function Layout.bookSlot(index: number, count: number, width: number): (number,number)
+	return (width-count*Layout.DeckStep)/2+(index-1)*Layout.DeckStep, 20
 end
 function Layout.itemOffset(index: number): (number,number)
 	return -Layout.InventoryInset + 11 + ((index-1)%3)*41, 7 + math.floor((index-1)/3)*40
@@ -11315,6 +11356,99 @@ local Controller={}
 type State={model:Model,source:Folder?,shown:Folder?,generation:number,connection:RBXScriptConnection?}
 local states:{[Model]:State}={}
 local started=false
+-- Only models with an active mask are tracked. Preserve independent local
+-- modifiers (phase, tail fade, mesh fallback) and never change replicated alpha.
+type Surface = BasePart | Decal
+type Effect = ParticleEmitter | Beam | Trail | Light | Highlight | BillboardGui | Fire | Smoke | Sparkles
+type Muted = {connection:RBXScriptConnection?,restore:boolean}
+type Mask = {
+ alpha:number, parts:{[Surface]:number}, effects:{[Effect]:Muted},
+ added:RBXScriptConnection?, removing:RBXScriptConnection?, outline:Highlight?,
+}
+local masks:{[Model]:Mask}={}
+local layers:{[Surface]:Mask}={}
+
+function Controller.localFade(part:Surface,base:number)
+ local mask=layers[part]
+ if mask then mask.parts[part]=base end
+ part.LocalTransparencyModifier=if mask then math.max(base,mask.alpha) else base
+end
+
+local function unmask(mask:Mask,item:Instance)
+ if item:IsA("BasePart") or item:IsA("Decal") then
+  local base=mask.parts[item]
+  if base~=nil then
+   layers[item]=nil
+   mask.parts[item]=nil
+   item.LocalTransparencyModifier=base
+  end
+ elseif item:IsA("ParticleEmitter") or item:IsA("Trail") or item:IsA("Beam") or item:IsA("Light")
+  or item:IsA("Highlight") or item:IsA("BillboardGui") or item:IsA("Fire") or item:IsA("Smoke") or item:IsA("Sparkles") then
+  local muted=mask.effects[item]
+  if muted then
+   if muted.connection then muted.connection:Disconnect() end
+   mask.effects[item]=nil
+   if muted.restore then item.Enabled=true end
+  end
+ end
+end
+
+local function applyMask(mask:Mask,item:Instance)
+ if item:IsA("BasePart") or item:IsA("Decal") then
+  if mask.parts[item]~=nil then return end
+  -- Backups mirror the matching limb, including changes to its modifier.
+  if item.Name:sub(1,6)=="Backup" and item:GetAttribute("HeroCosmetic") then return end
+  layers[item]=mask
+  Controller.localFade(item,item.LocalTransparencyModifier)
+ elseif mask.alpha==1 and (item:IsA("ParticleEmitter") or item:IsA("Trail") or item:IsA("Beam") or item:IsA("Light")
+  or item:IsA("Highlight") or item:IsA("BillboardGui") or item:IsA("Fire") or item:IsA("Smoke") or item:IsA("Sparkles")) then
+  if mask.effects[item] then return end
+  if item:IsA("ParticleEmitter") then item:Clear() elseif item:IsA("Trail") then item:Clear() end
+  local muted:Muted={restore=item.Enabled,connection=nil}
+  mask.effects[item]=muted
+  item.Enabled=false
+  muted.connection=item:GetPropertyChangedSignal("Enabled"):Connect(function()
+   if mask.effects[item] and item.Enabled then
+    muted.restore=true
+    item.Enabled=false
+   end
+  end)
+ end
+end
+
+function Controller.conceal(model:Model,transparency:number)
+ local old=masks[model]
+ if old then
+  if old.alpha==transparency then return end
+  if old.added then old.added:Disconnect() end
+  if old.removing then old.removing:Disconnect() end
+  if old.outline then old.outline:Destroy() end
+  for part in old.parts do unmask(old,part) end
+  for effect in old.effects do unmask(old,effect) end
+  masks[model]=nil
+ end
+ if transparency==0 then return end
+ local mask:Mask={alpha=transparency,parts={},effects={},added=nil,removing=nil,outline=nil}
+ masks[model]=mask
+ if transparency<1 then
+  local outline=Instance.new("Highlight")
+  outline.Name="StealthSilhouette"
+  outline.DepthMode=Enum.HighlightDepthMode.Occluded
+  outline.Adornee=model
+  outline.FillColor=Color3.fromRGB(72,164,201)
+  outline.FillTransparency=.89
+  outline.OutlineColor=Color3.fromRGB(143,232,247)
+  outline.OutlineTransparency=.34
+  outline.Archivable=false
+  outline.Parent=model
+  mask.outline=outline
+ end
+ for _,item in model:GetDescendants() do applyMask(mask,item) end
+ mask.added=model.DescendantAdded:Connect(function(item) applyMask(mask,item) end)
+ mask.removing=model.DescendantRemoving:Connect(function(item) unmask(mask,item) end)
+end
+
+
 local function hide(folder:Instance)
  for _,part in folder:GetDescendants() do if part:IsA("BasePart") then part.Transparency=1 end end
 end
@@ -11345,7 +11479,7 @@ local function visualCopy(source:Folder,model:Model):Folder
   part.Transparency=if typeof(target)=="number" then target else 0
   part:SetAttribute("TransitionTransparency",part.Transparency)
   part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.Massless=true;part.Anchored=false
-  part.LocalTransparencyModifier=if model:GetAttribute("NagatoHidden") or model:GetAttribute("KakashiConcealed") or model:GetAttribute("KakashiDimension") then 1 else 0;part.CFrame=body.CFrame*offset;part.Parent=copy
+  part.LocalTransparencyModifier=0;part.CFrame=body.CFrame*offset;part.Parent=copy
   local weld=Instance.new("Weld");weld.Name="FormVisualWeld";weld.Part0=body;weld.Part1=part;weld.C0=offset;weld.Parent=part
  end
  return copy
@@ -11416,17 +11550,6 @@ local function bind(model:Model)
  -- Shadow clones keep their spawn costume for their entire lifetime.
  if model:GetAttribute("NativeNarutoClone")==true or states[model] then return end
  local state:State={model=model,source=nil,shown=nil,generation=0,connection=nil};states[model]=state
- local function visibility()
-  local transparency=if model:GetAttribute("NagatoHidden") or model:GetAttribute("KakashiConcealed") or model:GetAttribute("KakashiDimension") then 1 else 0
-  for _,folder in model:GetChildren() do
-   if folder.Name=="DisplayedHeroAppearance" then
-    for _,p in folder:GetChildren() do if p:IsA("BasePart") then p.LocalTransparencyModifier=transparency end end
-   end
-  end
- end
- model:GetAttributeChangedSignal("NagatoHidden"):Connect(visibility)
- model:GetAttributeChangedSignal("KakashiConcealed"):Connect(visibility)
- model:GetAttributeChangedSignal("KakashiDimension"):Connect(visibility)
  state.connection=model.DescendantAdded:Connect(function(item)
   local parent=item.Parent
   if parent and model:GetAttribute("HeroId")~="Itachi" and parent:GetAttribute("AppearanceForm")~="Itachi" and model:GetAttribute("HeroId")~="Zabuza" and parent:GetAttribute("AppearanceForm")~="Zabuza" and model:GetAttribute("HeroId")~="Neji" and parent:GetAttribute("AppearanceForm")~="Neji" and model:GetAttribute("HeroId")~="Guy" and parent:GetAttribute("AppearanceForm")~="Guy" and model:GetAttribute("HeroId")~="Madara" and parent:GetAttribute("AppearanceForm")~="Madara" and model:GetAttribute("HeroId")~="Obito" and parent:GetAttribute("AppearanceForm")~="Obito" and model:GetAttribute("HeroId")~="Kakashi" and parent:GetAttribute("AppearanceForm")~="Kakashi" and (parent.Name=="HeroAppearance" or parent.Name=="PreviousHeroAppearance") and item:IsA("BasePart") then item.Transparency=1 end
@@ -13070,6 +13193,7 @@ return V
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local localFade=require(script.Parent.HeroAppearanceTransition).localFade
 local Views = require(script.Parent.NpcViews)
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Players=game:GetService("Players")
@@ -13126,7 +13250,7 @@ function Visual.Avatar(model:Model,root:BasePart,now:number)
   if model==Players.LocalPlayer.Character and string.find(part.Name,"Tail",1,true) then
    local camera=workspace.CurrentCamera
    local behind=camera~=nil and root.CFrame:PointToObjectSpace(camera.CFrame.Position).Z>0
-   part.LocalTransparencyModifier=if behind then .62 else 0
+   localFade(part,if behind then .62 else 0)
   end
   if string.find(part.Name,"Hand",1,true) then
    local side=if string.find(part.Name,"Left",1,true) then -1 else 1
@@ -13774,7 +13898,6 @@ local function start()
 	local map=workspace:WaitForChild("Map")
 	local scenery=map:WaitForChild("ShinobiScenery")
 	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number}}={}
-	local hidden:{[BasePart]:number}={}
 	local faded:{[BasePart]:boolean}={}
 	local labels:{[BasePart]:TextLabel}={}
 	local trees:{[Model]:BasePart}={}
@@ -13825,7 +13948,6 @@ local function start()
 				text.Text=if spawnAt>now then name.."  "..math.ceil(spawnAt-now).." с" else ""
 			end
 		end
-		local concealed:{[BasePart]:boolean}={}
 		local team=viewer:GetAttribute("TeamId") :: string?
 		for _,p in Players:GetPlayers() do
 			local m=p.Character
@@ -13833,14 +13955,6 @@ local function start()
 			local enemy=team~=nil and team~=p:GetAttribute("TeamId")
 			local seeing=enemy and Neji.sees(viewer.Character,m)
 			local hide=enemy and m:GetAttribute("BrushHidden")==true and not seeing
-			if hide then
-				for _,obj in m:GetDescendants() do
-					if obj:IsA("BasePart") then
-						if hidden[obj]==nil then hidden[obj]=obj.LocalTransparencyModifier end
-						concealed[obj]=true;obj.LocalTransparencyModifier=1
-					end
-				end
-			end
 			local sight=m:FindFirstChild("ScrollSight")
 			if enemy and not hide and not Visibility.concealed(m) and (seeing or m:GetAttribute("RiverSight")) then
 				if not sight then
@@ -13851,9 +13965,6 @@ local function start()
 					sight.FillColor=if seeing then Color3.fromRGB(82,153,236) else Color3.new(1,0,0)
 				end
 			elseif sight then sight:Destroy() end
-		end
-		for obj,old in hidden do
-			if not concealed[obj] then if obj.Parent then obj.LocalTransparencyModifier=old end;hidden[obj]=nil end
 		end
 		for obj in faded do if obj.Parent then obj.LocalTransparencyModifier=0 end end
 		table.clear(faded)
@@ -14828,6 +14939,36 @@ function View.skillState(button: TextButton, active: boolean, selected: boolean,
 	hint.Text = if typeof(action) == "string" then action else ""
 end
 
+-- Secondary seals share the art and input state with the main row. Put
+-- the letter on the lower left to leave the middle free for cooldowns.
+function View.bookSkill(deck: Frame, key: string): TextButton
+	local button = View.skill(deck,key,0)
+	button:SetAttribute("SkillIndex",nil)
+	button.Size = UDim2.fromOffset(Layout.DeckStep,68)
+	local shadow = button:FindFirstChild("Shadow") :: Frame
+	shadow.Size = UDim2.fromOffset(48,48)
+	shadow.Position = UDim2.fromOffset(6,0)
+	local disc = button:FindFirstChild("Disc") :: Frame
+	disc.Size = UDim2.fromOffset(44,44)
+	disc.Position = UDim2.fromOffset(8,2)
+	local art = button:FindFirstChild("Symbol") :: Frame
+	art.Size = UDim2.fromOffset(39,39)
+	art.Position = UDim2.fromOffset(10.5,4.5)
+	local dim = button:FindFirstChild("Dim") :: Frame
+	dim.Size = art.Size
+	dim.Position = art.Position
+	local hotkey = button:FindFirstChild("Key") :: TextLabel
+	hotkey.Size = UDim2.fromOffset(21,21)
+	hotkey.Position = UDim2.fromOffset(11,38)
+	hotkey.Text = key
+	local caption = View.label(button,"Caption",UDim2.fromOffset(60,15),UDim2.fromOffset(0,51),13)
+	caption.Font = Enum.Font.GothamBold
+	caption.TextColor3 = Color3.fromRGB(133,211,255)
+	View.fit(caption,13)
+	View.skillState(button,false,false,false,0,false)
+	return button
+end
+
 -- Remember the rank while a slot is hidden so its first unlock also flashes.
 function View.showRank(button: GuiObject, hero: string, rank: number)
  local previous = button:GetAttribute("ShownRank")
@@ -15397,7 +15538,7 @@ local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
 end
 function M.new(panel:Frame,blocked:()->boolean)
  local player=Players.LocalPlayer;local open:number?=nil
- local deck=View.frame(panel,"NarutoChoices",UDim2.new(),UDim2.new());deck.Visible=false;View.border(deck,View.Gold)
+ local deck=View.frame(panel,"NarutoChoices",UDim2.new(),UDim2.new());deck.Visible=false
  local title=View.label(deck,"Title",UDim2.new(),UDim2.new(),13)
  local dock=require(script.Parent.NagatoBookController).dock(panel,deck,title)
  local tooltip=Tooltip.new(panel,blocked)
@@ -15415,19 +15556,8 @@ function M.new(panel:Frame,blocked:()->boolean)
   else Controller.TryCast(entry.id) end
  end
  for _,key in Menu.Keys do
-  local b=Instance.new("TextButton");b.Name=key;b.Text="";b.Size=UDim2.fromOffset(102,78);b.BackgroundColor3=View.Card;b.Parent=deck;buttons[key]=b
-  View.frame(b,"Symbol",UDim2.fromOffset(38,38),UDim2.fromOffset(32,1))
-  local hotkey=View.label(b,"Hotkey",UDim2.fromOffset(26,26),UDim2.fromOffset(2,5),17)
-  hotkey.Text=key;hotkey.TextColor3=View.Gold;hotkey.Font=Enum.Font.GothamBold
-  local name=View.label(b,"Name",UDim2.fromOffset(100,25),UDim2.fromOffset(1,38),11);name.TextWrapped=true
-  View.label(b,"Status",UDim2.fromOffset(100,16),UDim2.fromOffset(1,62),10)
-  if key=="C" then
-   local symbol=b:FindFirstChild("Symbol") :: Frame
-   symbol.Size=UDim2.fromOffset(24,24);symbol.Position=UDim2.fromOffset(0,0)
-   hotkey.Position=UDim2.fromOffset(26,0)
-   name.Position=UDim2.fromOffset(54,0);name.Size=UDim2.fromOffset(83,24)
-   local status=b:FindFirstChild("Status") :: TextLabel;status.Visible=false
-  end
+  local b=View.bookSkill(deck,key)
+  buttons[key]=b
   b.Activated:Connect(function() if Pointer.hudClick() then activate(key) end end)
  end
  player.CharacterRemoving:Connect(hide);player:GetAttributeChangedSignal("HeroId"):Connect(hide)
@@ -15450,12 +15580,7 @@ function M.new(panel:Frame,blocked:()->boolean)
   for _,entry in entries do
    shown[entry.key]=true
    local b=buttons[entry.key];b.Visible=true
-   if entry.key=="C" then
-    -- Sage and KCM together retain the paired throw without a third row.
-    b.Size=UDim2.fromOffset(140,25)
-   else
-    table.insert(visible,b)
-   end
+   table.insert(visible,b)
    if b:GetAttribute("AbilityId")~=entry.id then
     b:SetAttribute("AbilityId",entry.id);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,entry.id)
    end
@@ -15468,12 +15593,23 @@ function M.new(panel:Frame,blocked:()->boolean)
    local active=c~=nil and ((entry.id=="SageMode" and c:GetAttribute("SagePhase")=="Active") or (entry.id=="KuramaForm" and context.kurama))
    local preparing=entry.quick~=nil and Controller.PreparingQuickCast(entry.quick)
    local charge=entry.quick~=nil and context.held and (context.variant==entry.quick or (entry.quick=="Odama" and context.variant=="KcmRasenganBook"))
-   local costText=if Extras[entry.id] and Extras[entry.id].chakra>0 then Extras[entry.id].chakra.." чакры Курамы" elseif entry.id=="KCM" or entry.id=="KuramaConvert" then "200 чакры Курамы" elseif entry.id=="KuramaForm" then "2500 чакры Курамы" elseif cost==0 then "Без затрат" else cost.." маны"
+   local foxCost=if Extras[entry.id] then Extras[entry.id].chakra elseif entry.id=="KCM" or entry.id=="KuramaConvert" then 200 elseif entry.id=="KuramaForm" then 2500 else 0
+   local costText=if foxCost>0 then foxCost.." чакры Курамы" elseif cost==0 then "Без затрат" else cost.." маны"
+   local aiming=selected==entry.id and not entry.command
+   local forming=preparing or (charge and context.phase=="Preparing")
+   local disabled=reason~=nil or remaining>0
+   View.skillState(b,active or forming or charge,aiming,false,0,disabled)
+   local caption=b:FindFirstChild("Caption") :: TextLabel
+   local action=if aiming then "Цель" elseif forming then "Зарядка" elseif charge then "Заряд" elseif active then "Активен"
+    elseif entry.id=="KcmCancel" then "Выход" elseif entry.id=="ChakraCloakCancel" then "Снять"
+    elseif entry.id=="PlanetaryRasenganAim" then "Навести" else nil
+   caption.Text=action or (if foxCost>0 then tostring(foxCost) elseif cost>0 then tostring(cost) elseif disabled then "—" else "Готово")
+   caption.TextColor3=if action then View.Gold elseif foxCost>0 then Color3.fromRGB(255,170,86) else Color3.fromRGB(137,205,246)
    local status=b:FindFirstChild("Status") :: TextLabel
-   status.Text=if active then "АКТИВЕН" elseif preparing then "ПОДГОТОВКА" elseif charge then (if c and c:GetAttribute("RasenganPhase")=="Preparing" then "ПОДГОТОВКА" else "ЗАРЯД В РУКЕ") elseif selected==entry.id and not entry.command then "ЛКМ — цель" elseif remaining>0 then "" elseif reason then "Закрыто" else costText
-   status.TextColor3=if active or (not reason and remaining<=0) then Color3.fromRGB(120,224,158) else View.Gold
+   status.Text=if aiming then "ЛКМ — цель" elseif forming then "Подготовка" elseif charge then "Заряд в руке" elseif active then "Активен"
+    elseif reason then reason elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..entry.key
    if tooltip.hovered(b) then
-    tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,reason or status.Text)
+    tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,status.Text)
    end
    if selected==entry.id then selectedVisible=true end
   end
@@ -15484,7 +15620,7 @@ function M.new(panel:Frame,blocked:()->boolean)
   elseif open==5 and context.kcm and context.kcmRank>=2 then
    title.Text="КУРАМА  ·  H → ЛКМ для Бомбы хвостатого"
   end
-  dock(visible,if shown.C then buttons.C else nil)
+  dock(visible)
  end
  Run.Heartbeat:Connect(refresh)
  return {close=hide,toggle=function(index:number)
@@ -16159,9 +16295,9 @@ function V.Event(m:any,parent:Folder)
  if m.action=="ChoOdama" then fill(a.helpers,2,m.source,group) end
  actions[m.id]=a
 end
-function V.Source(source:Model,parent:Folder,now:number,dt:number)
+function V.Source(source:Model,parent:Folder,now:number,dt:number,hidden:boolean)
  local variant=source:GetAttribute("RasenganVariant")
- local active=source:GetAttribute("RasenganHeld")==true and source:GetAttribute("RasenganSagePrepared")==true
+ local active=not hidden and source:GetAttribute("RasenganHeld")==true and source:GetAttribute("RasenganSagePrepared")==true
  local hp=source:FindFirstChildOfClass("Humanoid");active=active and hp~=nil and hp.Health>0
  local at=(source:GetAttribute("RasenganStartedAt") or 0) :: number
  local h:Held?=held[source]
@@ -16411,17 +16547,20 @@ local Shared=game.ReplicatedStorage.Shared
 local Menu=require(Shared.Abilities.SasukeLightningMenu)
 local FireMenu=require(Shared.Abilities.SasukeFireMenu)
 local EyesMenu=require(Shared.Abilities.SasukeEyesMenu)
+local Sasuke=require(Shared.Abilities.SasukeDefinitions)
 local Controller=require(script.Parent.AbilityController)
 local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
+local Tooltip=require(script.Parent.AbilityTooltip)
 local M={}
 function M.new(panel:Frame,blocked:()->boolean)
  local player=Players.LocalPlayer
  local open:string?=nil
  local deck=View.frame(panel,"FamilyChoices",UDim2.new(),UDim2.new())
- deck.Visible=false;View.border(deck,View.Gold)
+ deck.Visible=false
+ local tooltip=Tooltip.new(panel,blocked)
  local title=View.label(deck,"Title",UDim2.new(),UDim2.new(),13)
  local dock=require(script.Parent.NagatoBookController).dock(panel,deck,title)
  title.Text="МОЛНИЯ"
@@ -16455,11 +16594,8 @@ function M.new(panel:Frame,blocked:()->boolean)
   Controller.CancelCloneCommand();Controller.TryCast(id)
  end
  for _,key in EyesMenu.Keys do
-  local b=Instance.new("TextButton");b.Name=key;b.Text="";b.Size=UDim2.fromOffset(102,78);b.BackgroundColor3=View.Card;b.Parent=deck;buttons[key]=b
-  View.frame(b,"Symbol",UDim2.fromOffset(40,40),UDim2.fromOffset(31,0))
-  local name=View.label(b,"Name",UDim2.fromOffset(100,20),UDim2.fromOffset(1,40),11)
-  View.label(b,"Status",UDim2.fromOffset(100,18),UDim2.fromOffset(1,60),10)
-  name.Text=key
+  local b=View.bookSkill(deck,key)
+  buttons[key]=b
   b.Activated:Connect(function() if Pointer.hudClick() then activate(key) end end)
  end
  player.CharacterRemoving:Connect(hide)
@@ -16488,14 +16624,34 @@ function M.new(panel:Frame,blocked:()->boolean)
    if b:GetAttribute("AbilityId")~=id then
     b:SetAttribute("AbilityId",id);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,id)
    end
-   (b:FindFirstChild("Name") :: TextLabel).Text=key.." · "..(if open=="Eyes" then EyesMenu.shortName(key) elseif open=="Fire" then (if key=="Q" then "Гокакью" elseif key=="E" then "Хосенка" elseif preparing then "Подготовка" elseif id=="Kirin" then "Кирин" else "Готовить Кирин") elseif key=="Q" then (if charged then "Сенбон" else "Чидори") elseif key=="E" then "Нагаши" elseif key=="R" then "Меч молнии" else "Эйсо")
+   local spell=Sasuke.Spells[id]
+   local name=b:FindFirstChild("Name") :: TextLabel
+   name.Text=spell.name
    local reason=Controller.AbilityUnavailable(id);local remaining,duration=Controller.Cooldown(id)
    CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
-   local cancelling=id=="ChidoriNagashi" and c~=nil and ((c:GetAttribute("NagashiUntil") or 0) :: number)>now
-   local active=c~=nil and ((id=="ChidoriKatana" and ((c:GetAttribute("SasukeKatanaUntil") or 0) :: number)>now) or (id=="SusanooRibs" and c:GetAttribute("SusanooForm")==1) or (id=="Susanoo" and c:GetAttribute("SusanooForm")==2) or (id=="CompleteSusanoo" and c:GetAttribute("SusanooForm")==3));
-   (b:FindFirstChild("Status") :: TextLabel).Text=if key=="R" and preparing then string.format("%.1f с",math.max(0,nowReady-now)) elseif cancelling then "ОСТАНОВИТЬ" elseif active then "АКТИВЕН" elseif Controller.SelectedAbility()==id then "ЛКМ — цель" elseif remaining>0 then "" elseif reason then "Закрыто" else Controller.Cost(id).." чакры"
+   local cancelling=c~=nil and ((id=="ChidoriNagashi" and ((c:GetAttribute("NagashiUntil") or 0) :: number)>now)
+    or (id=="SusanooRibs" and c:GetAttribute("SusanooForm")==1))
+   local redirect=id=="Amaterasu" and c~=nil and ((c:GetAttribute("AmaterasuControlUntil") or 0) :: number)>now
+   local active=c~=nil and ((id=="ChidoriKatana" and ((c:GetAttribute("SasukeKatanaUntil") or 0) :: number)>now)
+    or (id=="Susanoo" and c:GetAttribute("SusanooForm")==2))
+   local timer=if key=="R" and preparing then string.format("%.1f с",nowReady-now) elseif id=="Kirin" then math.ceil(untilAt-now).." с" else nil
+   local aiming=selected==id
+   local cost=Controller.Cost(id)
+   local disabled=reason~=nil or remaining>0
+   View.skillState(b,active or cancelling or redirect or timer~=nil,aiming,false,0,disabled)
+   local caption=b:FindFirstChild("Caption") :: TextLabel
+   local action=if aiming then "Цель" elseif cancelling then "Стоп" elseif redirect then "Навести" elseif active then "Активен" else timer
+   caption.Text=action or (if cost>0 then tostring(cost) elseif disabled then "—" else "Готово")
+   caption.TextColor3=if action then View.Gold else Color3.fromRGB(137,205,246)
+   local status=b:FindFirstChild("Status") :: TextLabel
+   status.Text=if timer and preparing then "Подготовка · "..timer elseif aiming then "ЛКМ — цель" elseif reason then reason
+    elseif cancelling then key.." — остановить" elseif redirect then key.." — сменить цель" elseif active then "Активен"
+    elseif timer then "Применить в течение "..timer elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..key
+   if tooltip.hovered(b) then
+    tooltip.show(b,key,title.Text,name.Text,spell.description,if cost>0 then cost.." чакры" else "Без затрат",status.Text)
+   end
   end
-  dock(visible,nil)
+  dock(visible)
  end
  Run.Heartbeat:Connect(refresh)
  return {
@@ -16630,11 +16786,11 @@ function FX.Clear()
  for _,e in active do e.folder:Destroy() end;table.clear(active)
  for _,e in avatars do e.folder:Destroy() end;table.clear(avatars)
 end
-function FX.Avatar(model:Model,now:number)
+function FX.Avatar(model:Model,now:number,concealed:boolean)
  local form=(model:GetAttribute("SusanooForm") or 0) :: number
  local h=model:FindFirstChildOfClass("Humanoid");local root=model:FindFirstChild("HumanoidRootPart")
  local e=avatars[model]
- if form<=0 or not model.Parent or not h or h.Health<=0 or not root or not root:IsA("BasePart") then
+ if concealed or form<=0 or not model.Parent or not h or h.Health<=0 or not root or not root:IsA("BasePart") then
   if e then e.folder:Destroy();avatars[model]=nil end;return
  end
  if not e then
@@ -16915,6 +17071,8 @@ return FX
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
+local Visibility=require(Shared.Combat.EnemyVisibility)
+local viewer=game:GetService("Players").LocalPlayer
 local Data=require(Shared.Config.SasukeParticleData) :: any
 local Spells=require(script.Parent.SasukeSpellEffects)
 local Susanoo=require(script.Parent.SusanooVisualController)
@@ -17047,6 +17205,7 @@ function V.Start()
  workspace.DescendantAdded:Connect(add);workspace.DescendantRemoving:Connect(function(item) if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then models[item.Parent]=nil end end)
  Run.RenderStepped:Connect(function(dt)
   local now=workspace:GetServerTimeNow()
+  local team=viewer:GetAttribute("TeamId") :: string?
   Spells.Update(now)
   for model in models do
    if not model.Parent then models[model]=nil;continue end
@@ -17057,22 +17216,22 @@ function V.Start()
     local form=(model:GetAttribute("ItachiForm") or 0) :: number
     if form>0 or model:FindFirstChild("ItachiAvatar") then
      local camera=workspace.CurrentCamera
-     if model:GetAttribute("KakashiConcealed") or (camera and (model:GetPivot().Position-camera.Focus.Position).Magnitude>230) then form=0 end
+     if Visibility.presentation(viewer.Character,team,model)>0 or (camera and (model:GetPivot().Position-camera.Focus.Position).Magnitude>230) then form=0 end
      require(script.Parent.ItachiEffects).avatar(model,form)
      if form>0 then Susanoo.Update(model,now,dt) end
     end
     continue
    end
    if hero~="Sasuke" and not kakashi then continue end
+   local concealed=Visibility.presentation(viewer.Character,team,model)>0
    if not kakashi then
     Susanoo.Update(model,now,dt)
-    Spells.Avatar(model,now)
+    Spells.Avatar(model,now,concealed)
    end
    local hand=if kakashi then model:FindFirstChild("RightHand") else model:FindFirstChild("LeftHand") or model:FindFirstChild("RightHand")
    local variant=model:GetAttribute("ChidoriVariant")
    if variant=="SusanooChidori" then local costume=model:FindFirstChild("DisplayedHeroAppearance");hand=if costume then costume:FindFirstChild("SusanooLeftGrip") or hand else hand end
    local active=if kakashi then ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now else model:GetAttribute("ChidoriHeld")==true or ((model:GetAttribute("ChidoriStrikeUntil") or 0) :: number)>now
-   local concealed = model:GetAttribute("KakashiConcealed") == true or model:GetAttribute("NagatoHidden") == true
    local basicLightning=kakashi or variant==nil or variant=="Chidori"
    if basicLightning and active and not concealed and hand and hand:IsA("BasePart") then
     local sprite=stormHeld[model]
@@ -17120,7 +17279,7 @@ function V.Start()
    if sword then
     local ends=(model:GetAttribute("CombatAttackEndsAt") or 0) :: number
     local phase=(now-attackAt)/math.max(.001,ends-attackAt)
-    sword.trail.Enabled=not active and ((model:GetAttribute("SusanooForm") or 0) :: number)<3 and phase>.12 and phase<.7 and now<ends
+    sword.trail.Enabled=not concealed and not active and ((model:GetAttribute("SusanooForm") or 0) :: number)<3 and phase>.12 and phase<.7 and now<ends
    end
    if appearance and root and root:IsA("BasePart") then for _,p in appearance:GetChildren() do
     if p:IsA("BasePart") and p:GetAttribute("CosmeticBody")=="RightHand" then
@@ -18737,58 +18896,65 @@ local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
--- All three spellbook controllers use the same screen-space dock. Keep the
--- actual buttons (and their keys) in order, packing only unlocked techniques.
+local Layout=require(script.Parent.HUDLayout)
+-- Share the main HUD's scale. Prompts move above the book, so that aiming,
+-- casting or hovering an item never shifts a hotkey under the cursor.
 function Book.dock(panel: Frame, deck: Frame, title: TextLabel)
-	local screen=assert(panel:FindFirstAncestorOfClass("ScreenGui"))
-	deck.Parent=screen
-	deck.AnchorPoint=Vector2.new(0,1)
+	deck.Parent=panel
+	deck:SetAttribute("Spellbook",true)
+	deck.AnchorPoint=Vector2.new(.5,1)
+	deck.Position=UDim2.new(.5,0,0,-Layout.DeckGap)
 	deck.ZIndex=8
-	deck.BackgroundColor3=Color3.fromRGB(18,26,38)
-	local corner=Instance.new("UICorner",deck)
-	corner.CornerRadius=UDim.new(0,8)
-	local trim=deck:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke",deck)
-	trim.Color=Color3.fromRGB(192,156,94)
-	trim.Thickness=1
-	trim.Transparency=.3
-	local scale=Instance.new("UIScale",deck)
-	local limit=Instance.new("UITextSizeConstraint",title)
-	limit.MaxTextSize=14
-	title.TextScaled=true
-	title.TextColor3=Color3.fromRGB(248,216,152)
-	title.TextXAlignment=Enum.TextXAlignment.Left
-	title.Position=UDim2.fromOffset(8,3)
-	return function(visible: {TextButton}, extra: TextButton?)
-		local bottom=panel.AbsolutePosition.Y-screen.AbsolutePosition.Y-8
-		local room=screen.AbsoluteSize.X*.42-12
-		local columns=math.min(math.max(1,#visible),math.clamp(math.floor(room/90),2,4))
-		local width=math.max(columns*110+8,if extra then 310 else math.min(184,16+9*(utf8.len(title.Text) or 0)))
-		local height=30+math.ceil(#visible/columns)*82+4
-		deck.Size=UDim2.fromOffset(width,height)
-		deck.Position=UDim2.fromOffset(10,bottom)
-		scale.Scale=math.clamp(math.min(room/width,(bottom-10)/height),.1,1)
-		title.Size=UDim2.fromOffset(width-(if extra then 164 else 16),23)
-		if extra then extra.Position=UDim2.fromOffset(width-148,2) end
-		for i,b in visible do
-			local column=(i-1)%columns
-			local row=math.floor((i-1)/columns)
-			local x=(width-columns*110)/2+column*110+(110-b.Size.X.Offset)/2
-			b.Position=UDim2.fromOffset(x,30+row*82)
+	deck.BackgroundColor3=Color3.new(1,1,1)
+	deck.BackgroundTransparency=.045
+	View.tint(deck,Color3.fromRGB(34,49,69),View.Ink)
+	View.round(deck,12)
+	View.rim(deck,Color3.fromRGB(175,135,78),1)
+	title.Font=Enum.Font.GothamBold
+	title.TextColor3=Color3.fromRGB(255,222,161)
+	title.Position=UDim2.fromOffset(20,2)
+	title.Size=UDim2.new(1,-40,0,16)
+	View.fit(title,13)
+	for _,side in {0,1} do
+		local seal=View.frame(deck,"Seal",UDim2.fromOffset(7,7),UDim2.new(side,if side==0 then 13 else -13,0,11))
+		seal.AnchorPoint=Vector2.new(.5,.5)
+		seal.BackgroundColor3=View.Ember
+		seal.Rotation=45
+	end
+	local function adjustPrompts()
+		local open=false
+		for _,item in panel:GetChildren() do
+			if item:IsA("Frame") and item.Visible and item:GetAttribute("Spellbook") then open=true;break end
+		end
+		local offset=if open then Layout.DeckHeight+Layout.DeckGap else 0
+		for _,name in {"AbilityStatus","ItemTooltip"} do
+			local label=panel:FindFirstChild(name)
+			if label and label:IsA("TextLabel") then
+				label.Position=UDim2.new(label.Position.X,UDim.new(0,-10-offset))
+			end
 		end
 	end
+	deck:GetPropertyChangedSignal("Visible"):Connect(adjustPrompts)
+	return function(visible: {TextButton})
+		local width=Layout.bookWidth(#visible,utf8.len(title.Text) or 0)
+		deck.Size=UDim2.fromOffset(width,Layout.DeckHeight)
+		for i,b in visible do
+			local x,y=Layout.bookSlot(i,#visible,width)
+			b.Position=UDim2.fromOffset(x,y)
+		end
+	end
+end
+local function isActive(id:string,status:string,character:Model?):boolean
+	return status=="Закрыть глаз" or status=="Выключить"
+		or (id=="ObitoPhase" and character~=nil and character:GetAttribute("ObitoPhase")==true)
 end
 function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local D=if hero=="Itachi" then Itachi elseif hero=="Zabuza" then Zabuza elseif hero=="Neji" then Neji elseif hero=="Guy" then Guy elseif hero=="Madara" then Madara elseif hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
 	local keys=D.ActionKeys :: {string}
 	local family=hero.."Group"
 	local player=Players.LocalPlayer
-	local function button(parent:Instance,name:string,x:number,y:number,w:number,h:number):TextButton
-		local b=Instance.new("TextButton");b.Name=name;b.Text="";b.Font=Enum.Font.GothamMedium;b.TextSize=12
-		b.TextColor3=Color3.fromRGB(235,226,243);b.BackgroundColor3=View.Card;b.BorderSizePixel=0
-		b.Size=UDim2.fromOffset(w,h);b.Position=UDim2.fromOffset(x,y);b.Parent=parent;return b
-	end
 	local screen=assert(panel:FindFirstAncestorOfClass("ScreenGui"))
-	local deck=View.frame(screen,hero.."Techniques",UDim2.new(),UDim2.new())
+	local deck=View.frame(panel,hero.."Techniques",UDim2.new(),UDim2.new())
 	deck.Visible=false
 	local page=1
 	local pageButtons:{TextButton}={}
@@ -18798,7 +18964,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local function placeDeck()
 		local visible: {TextButton}={}
 		for _,b in spells do if b.Visible then table.insert(visible,b) end end
-		dock(visible,nil)
+		dock(visible)
 	end
 	local tooltip=require(script.Parent.AbilityTooltip).new(panel,blocked)
 	local function hide()
@@ -18886,8 +19052,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local id=action(index,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
 			if id then
-				(b:FindFirstChild("Title") :: TextLabel).Text=D.Spells[id].name;
-				(b:FindFirstChild("State") :: TextLabel).Text=""
+				(b:FindFirstChild("Name") :: TextLabel).Text=D.Spells[id].name;
+				(b:FindFirstChild("Status") :: TextLabel).Text=""
 				showIcon(b,id)
 			end
 		end
@@ -18904,12 +19070,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		b.Activated:Connect(function() if Pointer.hudClick() then toggleGroup(i) end end)
 	end
 	for i,key in keys do
-		local b=button(deck,key,0,0,104,78);spells[i]=b
-		View.frame(b,"Symbol",UDim2.fromOffset(36,36),UDim2.fromOffset(34,1))
-		local hotkey=View.label(b,"Key",UDim2.fromOffset(22,22),UDim2.fromOffset(3,2),15)
-		hotkey.Text=key;hotkey.TextColor3=View.Gold
-		local title=View.label(b,"Title",UDim2.fromOffset(102,25),UDim2.fromOffset(1,37),11);title.TextWrapped=true
-		View.label(b,"State",UDim2.fromOffset(102,16),UDim2.fromOffset(1,61),10)
+		local b=View.bookSkill(deck,key)
+		spells[i]=b
 		b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
 	end
 	player.CharacterRemoving:Connect(hide)
@@ -18995,7 +19157,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			if not id or not b.Visible then continue end
 			showIcon(b,id)
 			local spell=D.Spells[id]
-			local title=b:FindFirstChild("Title") :: TextLabel
+			local title=b:FindFirstChild("Name") :: TextLabel
 			title.Text=if id=="ObitoPhase" and player.Character and player.Character:GetAttribute("ObitoPhase") then "Материализация" else spell.name
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
@@ -19007,10 +19169,19 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				if id=="KakashiMangekyo" and character:GetAttribute("KakashiMangekyoActive") then status="Выключить" end
 			end
 			if id=="SoulMode" and not reason and player.Character then status=({"Обычный","С пушкой","Пушка + Кьюин"})[((player.Character:GetAttribute("SoulMode") or 0) :: number)+1] end
-			local label=b:FindFirstChild("State") :: TextLabel
-			label.Text=if remaining>0 then "" else status;label.TextScaled=true
-			b.BackgroundColor3=if reason or remaining>0 then View.Background else View.Card
-			if tooltip.hovered(b) then tooltip.show(b,keys[i],D.Groups[page].name,spell.name,spell.hint,Controller.Cost(id).." чакры",status) end
+			local label=b:FindFirstChild("Status") :: TextLabel
+			label.Text=status
+			local selected=selectedId==id
+			local active=isActive(id,status,character)
+			View.skillState(b,active,selected,false,0,remaining>0 or reason~=nil)
+			local caption=b:FindFirstChild("Caption") :: TextLabel
+			local cost=Controller.Cost(id)
+			caption.Text=if selected then "Цель" elseif active then "Выход"
+				elseif id=="SoulMode" and remaining<=0 and not reason then status
+				elseif id=="ObitoTravel" then "Карта" elseif cost>0 then tostring(cost) else "—"
+			caption.TextColor3=if active then View.Gold elseif selected then Color3.fromRGB(103,237,200)
+				elseif reason or remaining>0 then Color3.fromRGB(163,177,194) else Color3.fromRGB(133,211,255)
+			if tooltip.hovered(b) then tooltip.show(b,keys[i],D.Groups[page].name,title.Text,spell.hint,cost.." чакры",status) end
 		end
 		placeDeck()
 	end)
@@ -21320,8 +21491,7 @@ function Afterimage.play(model:Model,focus:Vector3,axis:Vector3,warp:boolean)
 	for _,p in model:GetDescendants() do
 		if not p:IsA("BasePart") or p==root or not p.Archivable or p.LocalTransparencyModifier>=1 then continue end
 		if display and p.Parent~=model and not p:IsDescendantOf(display) then continue end
-		local saved=p:GetAttribute("KakashiVisibleAlpha")
-		local alpha=if typeof(saved)=="number" then saved else p.Transparency
+		local alpha=p.Transparency
 		if alpha>=.97 then continue end
 		local copy=Views.fragment(p)
 		copy.CFrame=p.CFrame+offset
@@ -23054,6 +23224,7 @@ return Geometry
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local localFade=require(script.Parent.HeroAppearanceTransition).localFade
 local Geometry=require(script.Parent.ObitoGeometry)
 type Surface=Geometry.Surface
 type Bone = {fallback: {BasePart}, surface: MeshPart?}
@@ -23110,10 +23281,10 @@ function Mesh.update(bone: BasePart, phased: boolean)
 		end
 	end
 	local alpha = if phased then .42 else 0
-	for _, piece in state.fallback do piece.LocalTransparencyModifier = if state.surface then 1 else alpha end
+	for _, piece in state.fallback do localFade(piece,if state.surface then 1 else alpha) end
 	if state.surface then
 		state.surface.Transparency = bone.Transparency
-		state.surface.LocalTransparencyModifier = alpha
+		localFade(state.surface,alpha)
 	end
 end
 return Mesh
@@ -25616,6 +25787,7 @@ return M
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local localFade=require(script.Parent.HeroAppearanceTransition).localFade
 local bones: {[string]: number} = {
 	LowerTorso = 0, UpperTorso = 1, Head = 29,
 	RightUpperArm = 3, RightLowerArm = 28, RightHand = 4,
@@ -25699,7 +25871,7 @@ function Motion.apply(rig: Model, name: string, clip: Pose.Clip, frame: number, 
 		joint.displayed = if alpha == 1 then target else joint.previous:Lerp(target, alpha)
 		joint.motor.Transform = joint.displayed
 	end
-	for _, item in state.visuals do item.LocalTransparencyModifier = if phased then .42 else 0 end
+	for _, item in state.visuals do localFade(item,if phased then .42 else 0) end
 end
 
 return Motion
@@ -29238,21 +29410,6 @@ end
 
 local function track(item: Instance)
 	if not item:IsA("BasePart") or not item:IsDescendantOf(workspace) then return end
-	if item.Parent and item.Parent.Name=="Gunbai" then
-		local owner=item:FindFirstAncestorOfClass("Model")
-		if owner then
-			local function visibility(part:Instance)
-				if part:IsA("BasePart") then
-					part.LocalTransparencyModifier=if owner:GetAttribute("KakashiConcealed") then 1 else 0
-				end
-			end
-			item.DescendantAdded:Connect(visibility)
-			local changed=owner:GetAttributeChangedSignal("KakashiConcealed"):Connect(function()
-				for _,part in item:GetDescendants() do visibility(part) end
-			end)
-			item.Destroying:Once(function() changed:Disconnect() end)
-		end
-	end
 	local key = item.Name
 	local template = templates[key]
 	if template then mount(item, template); return end
@@ -30987,6 +31144,11 @@ return {dragon=dragon,vortex=vortex}
 							<ProtectedString name="Source"><![CDATA[--!nonstrict
 -- One local rig per cast. No replicated particles or per-frame part allocation.
 local Run=game:GetService("RunService")
+local viewer=game:GetService("Players").LocalPlayer
+local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local function concealed(model)
+ return Visibility.presentation(viewer.Character,viewer:GetAttribute("TeamId"),model)>0
+end
 local V,CF,rot=Vector3.new,CFrame.new,CFrame.Angles
 local white,ice,blue=Color3.fromHex("EAFFFF"),Color3.fromHex("86E5FA"),Color3.fromHex("208EC7")
 local function play(msg)
@@ -30995,7 +31157,8 @@ local function play(msg)
  local dist=(workspace.CurrentCamera.Focus.Position-msg.origin).Magnitude
  if dist>260 then return end
  local folder=Instance.new("Folder")
- folder.Name="Mist_"..id;folder.Parent=workspace.CurrentCamera
+ folder.Name="Mist_"..id
+ if id~="Demon" and id~="ZabuzaPrison" then folder.Parent=workspace.CurrentCamera end
  local function part(size,color,alpha,shape)
   local p=Instance.new("Part")
   p.Name="Water";p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
@@ -31051,7 +31214,7 @@ local function play(msg)
    local frame=m:GetPivot()*CF(0,2.1+.24*math.sin(t*4),1.8)
    aura.CFrame=frame
    for i,p in eyes do local s=i*2-3;p.CFrame=frame*CF(s*.86,1.28,-1.23)*rot(0,0,s*.31) end
-   folder.Parent=if m:GetAttribute("KakashiConcealed") then nil else workspace.CurrentCamera
+   folder.Parent=if concealed(m) then nil else workspace.CurrentCamera
   end
  elseif id=="ZabuzaPrison" and msg.target then
   local victim=msg.target
@@ -31062,10 +31225,13 @@ local function play(msg)
   spray(bubble,false)
   update=function(t)
    if not victim.Parent or (t>.2 and m:GetAttribute("ZabuzaCast")~=id) then return false end
+   folder.Parent=if concealed(victim) then nil else workspace.CurrentCamera
+   if not folder.Parent then return end
    local pos=victim:GetPivot().Position
    local r=3.65*math.min(1,.15+t*4)+.08*math.sin(t*6)
    bubble.Position=pos;bubble.Size=Vector3.one*r*2
    local hand=m:FindFirstChild("LeftHand")
+   stream.Transparency=if concealed(m) then 1 else .36
    local a=if hand then hand.Position else msg.origin
    stream.CFrame=CFrame.lookAt((pos+a)/2,pos);stream.Size=V(.7,.82,(pos-a).Magnitude)
    for i,p in beads do
@@ -40411,6 +40577,22 @@ end
 function Visibility.hidden(viewer: Model?, target: Model): boolean
 	return Visibility.concealed(target)
 		or (target:GetAttribute("BrushHidden") == true and not Neji.sees(viewer, target))
+end
+-- Rendering is observer-specific. Keep hidden() independent for combat,
+-- where revealing a silhouette to allies must never change target legality.
+function Visibility.presentation(viewer: Model?, team: string?, target: Model): number
+	if target:GetAttribute("ItachiSealed") or target:GetAttribute("KakashiDimension")
+		or (viewer and viewer:GetAttribute("ObitoRealm") ~= target:GetAttribute("ObitoRealm")) then
+		return 1
+	end
+	local friendly = viewer == target or (team ~= nil and target:GetAttribute("TeamId") == team)
+	if target:GetAttribute("KakashiConcealed") or target:GetAttribute("ItachiHidden")
+		or target:GetAttribute("ZabuzaHidden") or target:GetAttribute("NagatoHidden")
+		or target:GetAttribute("KakashiBuried") then
+		return if friendly then .52 else 1
+	end
+	if not friendly and target:GetAttribute("BrushHidden") and not Neji.sees(viewer,target) then return 1 end
+	return 0
 end
 return table.freeze(Visibility)
 ]]></ProtectedString>
@@ -67423,7 +67605,9 @@ end
 local function opacity(model:Model,seconds:number):()->()
 	local old:{[BasePart]:number}={}
 	local active=true
-	for _,p in model:GetDescendants() do if p:IsA("BasePart") then old[p]=p.Transparency;p.Transparency=1 end end
+	if not game:GetService("Players"):GetPlayerFromCharacter(model) then
+		for _,p in model:GetDescendants() do if p:IsA("BasePart") then old[p]=p.Transparency;p.Transparency=1 end end
+	end
 	model:SetAttribute("NagatoHidden",true)
 	local function restore()
 		if not active then return end
@@ -75261,15 +75445,19 @@ function Field.hide(model:Model,reason:string,on:boolean)
 			state={parts={},reasons={}}
 			hidden[model]=state
 			model:SetAttribute("KakashiConcealed",true)
-			for _,p in model:GetDescendants() do
-				if p:IsA("BasePart") then state.parts[p]=p.Transparency;p:SetAttribute("KakashiVisibleAlpha",p.Transparency);p.Transparency=1 end
+			-- Player models have an observer-specific fade. Only world NPCs
+			-- still need a replicated hide, as they have no player visual layer.
+			if not Players:GetPlayerFromCharacter(model) then
+				for _,p in model:GetDescendants() do
+					if p:IsA("BasePart") then state.parts[p]=p.Transparency;p.Transparency=1 end
+				end
 			end
 		end
 		state.reasons[reason]=true
 	elseif state then
 		state.reasons[reason]=nil
 		if not next(state.reasons) then
-			for p,alpha in state.parts do if p.Parent then p.Transparency=alpha;p:SetAttribute("KakashiVisibleAlpha",nil) end end
+			for p,alpha in state.parts do if p.Parent then p.Transparency=alpha end end
 			hidden[model]=nil
 			model:SetAttribute("KakashiConcealed",nil)
 		end

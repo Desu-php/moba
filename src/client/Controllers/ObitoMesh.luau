@@ -1,4 +1,5 @@
 --!strict
+local localFade=require(script.Parent.HeroAppearanceTransition).localFade
 local Geometry=require(script.Parent.ObitoGeometry)
 type Surface=Geometry.Surface
 type Bone = {fallback: {BasePart}, surface: MeshPart?}
@@ -55,10 +56,10 @@ function Mesh.update(bone: BasePart, phased: boolean)
 		end
 	end
 	local alpha = if phased then .42 else 0
-	for _, piece in state.fallback do piece.LocalTransparencyModifier = if state.surface then 1 else alpha end
+	for _, piece in state.fallback do localFade(piece,if state.surface then 1 else alpha) end
 	if state.surface then
 		state.surface.Transparency = bone.Transparency
-		state.surface.LocalTransparencyModifier = alpha
+		localFade(state.surface,alpha)
 	end
 end
 return Mesh

@@ -23,15 +23,19 @@ function Field.hide(model:Model,reason:string,on:boolean)
 			state={parts={},reasons={}}
 			hidden[model]=state
 			model:SetAttribute("KakashiConcealed",true)
-			for _,p in model:GetDescendants() do
-				if p:IsA("BasePart") then state.parts[p]=p.Transparency;p:SetAttribute("KakashiVisibleAlpha",p.Transparency);p.Transparency=1 end
+			-- Player models have an observer-specific fade. Only world NPCs
+			-- still need a replicated hide, as they have no player visual layer.
+			if not Players:GetPlayerFromCharacter(model) then
+				for _,p in model:GetDescendants() do
+					if p:IsA("BasePart") then state.parts[p]=p.Transparency;p.Transparency=1 end
+				end
 			end
 		end
 		state.reasons[reason]=true
 	elseif state then
 		state.reasons[reason]=nil
 		if not next(state.reasons) then
-			for p,alpha in state.parts do if p.Parent then p.Transparency=alpha;p:SetAttribute("KakashiVisibleAlpha",nil) end end
+			for p,alpha in state.parts do if p.Parent then p.Transparency=alpha end end
 			hidden[model]=nil
 			model:SetAttribute("KakashiConcealed",nil)
 		end

@@ -1,6 +1,11 @@
 --!nonstrict
 -- One local rig per cast. No replicated particles or per-frame part allocation.
 local Run=game:GetService("RunService")
+local viewer=game:GetService("Players").LocalPlayer
+local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local function concealed(model)
+ return Visibility.presentation(viewer.Character,viewer:GetAttribute("TeamId"),model)>0
+end
 local V,CF,rot=Vector3.new,CFrame.new,CFrame.Angles
 local white,ice,blue=Color3.fromHex("EAFFFF"),Color3.fromHex("86E5FA"),Color3.fromHex("208EC7")
 local function play(msg)
@@ -9,7 +14,8 @@ local function play(msg)
  local dist=(workspace.CurrentCamera.Focus.Position-msg.origin).Magnitude
  if dist>260 then return end
  local folder=Instance.new("Folder")
- folder.Name="Mist_"..id;folder.Parent=workspace.CurrentCamera
+ folder.Name="Mist_"..id
+ if id~="Demon" and id~="ZabuzaPrison" then folder.Parent=workspace.CurrentCamera end
  local function part(size,color,alpha,shape)
   local p=Instance.new("Part")
   p.Name="Water";p.Anchored=true;p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false
@@ -65,7 +71,7 @@ local function play(msg)
    local frame=m:GetPivot()*CF(0,2.1+.24*math.sin(t*4),1.8)
    aura.CFrame=frame
    for i,p in eyes do local s=i*2-3;p.CFrame=frame*CF(s*.86,1.28,-1.23)*rot(0,0,s*.31) end
-   folder.Parent=if m:GetAttribute("KakashiConcealed") then nil else workspace.CurrentCamera
+   folder.Parent=if concealed(m) then nil else workspace.CurrentCamera
   end
  elseif id=="ZabuzaPrison" and msg.target then
   local victim=msg.target
@@ -76,10 +82,13 @@ local function play(msg)
   spray(bubble,false)
   update=function(t)
    if not victim.Parent or (t>.2 and m:GetAttribute("ZabuzaCast")~=id) then return false end
+   folder.Parent=if concealed(victim) then nil else workspace.CurrentCamera
+   if not folder.Parent then return end
    local pos=victim:GetPivot().Position
    local r=3.65*math.min(1,.15+t*4)+.08*math.sin(t*6)
    bubble.Position=pos;bubble.Size=Vector3.one*r*2
    local hand=m:FindFirstChild("LeftHand")
+   stream.Transparency=if concealed(m) then 1 else .36
    local a=if hand then hand.Position else msg.origin
    stream.CFrame=CFrame.lookAt((pos+a)/2,pos);stream.Size=V(.7,.82,(pos-a).Magnitude)
    for i,p in beads do

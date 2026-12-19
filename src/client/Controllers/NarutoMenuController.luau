@@ -56,7 +56,7 @@ local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
 end
 function M.new(panel:Frame,blocked:()->boolean)
  local player=Players.LocalPlayer;local open:number?=nil
- local deck=View.frame(panel,"NarutoChoices",UDim2.new(),UDim2.new());deck.Visible=false;View.border(deck,View.Gold)
+ local deck=View.frame(panel,"NarutoChoices",UDim2.new(),UDim2.new());deck.Visible=false
  local title=View.label(deck,"Title",UDim2.new(),UDim2.new(),13)
  local dock=require(script.Parent.NagatoBookController).dock(panel,deck,title)
  local tooltip=Tooltip.new(panel,blocked)
@@ -74,19 +74,8 @@ function M.new(panel:Frame,blocked:()->boolean)
   else Controller.TryCast(entry.id) end
  end
  for _,key in Menu.Keys do
-  local b=Instance.new("TextButton");b.Name=key;b.Text="";b.Size=UDim2.fromOffset(102,78);b.BackgroundColor3=View.Card;b.Parent=deck;buttons[key]=b
-  View.frame(b,"Symbol",UDim2.fromOffset(38,38),UDim2.fromOffset(32,1))
-  local hotkey=View.label(b,"Hotkey",UDim2.fromOffset(26,26),UDim2.fromOffset(2,5),17)
-  hotkey.Text=key;hotkey.TextColor3=View.Gold;hotkey.Font=Enum.Font.GothamBold
-  local name=View.label(b,"Name",UDim2.fromOffset(100,25),UDim2.fromOffset(1,38),11);name.TextWrapped=true
-  View.label(b,"Status",UDim2.fromOffset(100,16),UDim2.fromOffset(1,62),10)
-  if key=="C" then
-   local symbol=b:FindFirstChild("Symbol") :: Frame
-   symbol.Size=UDim2.fromOffset(24,24);symbol.Position=UDim2.fromOffset(0,0)
-   hotkey.Position=UDim2.fromOffset(26,0)
-   name.Position=UDim2.fromOffset(54,0);name.Size=UDim2.fromOffset(83,24)
-   local status=b:FindFirstChild("Status") :: TextLabel;status.Visible=false
-  end
+  local b=View.bookSkill(deck,key)
+  buttons[key]=b
   b.Activated:Connect(function() if Pointer.hudClick() then activate(key) end end)
  end
  player.CharacterRemoving:Connect(hide);player:GetAttributeChangedSignal("HeroId"):Connect(hide)
@@ -109,12 +98,7 @@ function M.new(panel:Frame,blocked:()->boolean)
   for _,entry in entries do
    shown[entry.key]=true
    local b=buttons[entry.key];b.Visible=true
-   if entry.key=="C" then
-    -- Sage and KCM together retain the paired throw without a third row.
-    b.Size=UDim2.fromOffset(140,25)
-   else
-    table.insert(visible,b)
-   end
+   table.insert(visible,b)
    if b:GetAttribute("AbilityId")~=entry.id then
     b:SetAttribute("AbilityId",entry.id);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,entry.id)
    end
@@ -127,12 +111,23 @@ function M.new(panel:Frame,blocked:()->boolean)
    local active=c~=nil and ((entry.id=="SageMode" and c:GetAttribute("SagePhase")=="Active") or (entry.id=="KuramaForm" and context.kurama))
    local preparing=entry.quick~=nil and Controller.PreparingQuickCast(entry.quick)
    local charge=entry.quick~=nil and context.held and (context.variant==entry.quick or (entry.quick=="Odama" and context.variant=="KcmRasenganBook"))
-   local costText=if Extras[entry.id] and Extras[entry.id].chakra>0 then Extras[entry.id].chakra.." чакры Курамы" elseif entry.id=="KCM" or entry.id=="KuramaConvert" then "200 чакры Курамы" elseif entry.id=="KuramaForm" then "2500 чакры Курамы" elseif cost==0 then "Без затрат" else cost.." маны"
+   local foxCost=if Extras[entry.id] then Extras[entry.id].chakra elseif entry.id=="KCM" or entry.id=="KuramaConvert" then 200 elseif entry.id=="KuramaForm" then 2500 else 0
+   local costText=if foxCost>0 then foxCost.." чакры Курамы" elseif cost==0 then "Без затрат" else cost.." маны"
+   local aiming=selected==entry.id and not entry.command
+   local forming=preparing or (charge and context.phase=="Preparing")
+   local disabled=reason~=nil or remaining>0
+   View.skillState(b,active or forming or charge,aiming,false,0,disabled)
+   local caption=b:FindFirstChild("Caption") :: TextLabel
+   local action=if aiming then "Цель" elseif forming then "Зарядка" elseif charge then "Заряд" elseif active then "Активен"
+    elseif entry.id=="KcmCancel" then "Выход" elseif entry.id=="ChakraCloakCancel" then "Снять"
+    elseif entry.id=="PlanetaryRasenganAim" then "Навести" else nil
+   caption.Text=action or (if foxCost>0 then tostring(foxCost) elseif cost>0 then tostring(cost) elseif disabled then "—" else "Готово")
+   caption.TextColor3=if action then View.Gold elseif foxCost>0 then Color3.fromRGB(255,170,86) else Color3.fromRGB(137,205,246)
    local status=b:FindFirstChild("Status") :: TextLabel
-   status.Text=if active then "АКТИВЕН" elseif preparing then "ПОДГОТОВКА" elseif charge then (if c and c:GetAttribute("RasenganPhase")=="Preparing" then "ПОДГОТОВКА" else "ЗАРЯД В РУКЕ") elseif selected==entry.id and not entry.command then "ЛКМ — цель" elseif remaining>0 then "" elseif reason then "Закрыто" else costText
-   status.TextColor3=if active or (not reason and remaining<=0) then Color3.fromRGB(120,224,158) else View.Gold
+   status.Text=if aiming then "ЛКМ — цель" elseif forming then "Подготовка" elseif charge then "Заряд в руке" elseif active then "Активен"
+    elseif reason then reason elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..entry.key
    if tooltip.hovered(b) then
-    tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,reason or status.Text)
+    tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,status.Text)
    end
    if selected==entry.id then selectedVisible=true end
   end
@@ -143,7 +138,7 @@ function M.new(panel:Frame,blocked:()->boolean)
   elseif open==5 and context.kcm and context.kcmRank>=2 then
    title.Text="КУРАМА  ·  H → ЛКМ для Бомбы хвостатого"
   end
-  dock(visible,if shown.C then buttons.C else nil)
+  dock(visible)
  end
  Run.Heartbeat:Connect(refresh)
  return {close=hide,toggle=function(index:number)

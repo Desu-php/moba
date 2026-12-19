@@ -6,17 +6,20 @@ local Shared=game.ReplicatedStorage.Shared
 local Menu=require(Shared.Abilities.SasukeLightningMenu)
 local FireMenu=require(Shared.Abilities.SasukeFireMenu)
 local EyesMenu=require(Shared.Abilities.SasukeEyesMenu)
+local Sasuke=require(Shared.Abilities.SasukeDefinitions)
 local Controller=require(script.Parent.AbilityController)
 local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
+local Tooltip=require(script.Parent.AbilityTooltip)
 local M={}
 function M.new(panel:Frame,blocked:()->boolean)
  local player=Players.LocalPlayer
  local open:string?=nil
  local deck=View.frame(panel,"FamilyChoices",UDim2.new(),UDim2.new())
- deck.Visible=false;View.border(deck,View.Gold)
+ deck.Visible=false
+ local tooltip=Tooltip.new(panel,blocked)
  local title=View.label(deck,"Title",UDim2.new(),UDim2.new(),13)
  local dock=require(script.Parent.NagatoBookController).dock(panel,deck,title)
  title.Text="МОЛНИЯ"
@@ -50,11 +53,8 @@ function M.new(panel:Frame,blocked:()->boolean)
   Controller.CancelCloneCommand();Controller.TryCast(id)
  end
  for _,key in EyesMenu.Keys do
-  local b=Instance.new("TextButton");b.Name=key;b.Text="";b.Size=UDim2.fromOffset(102,78);b.BackgroundColor3=View.Card;b.Parent=deck;buttons[key]=b
-  View.frame(b,"Symbol",UDim2.fromOffset(40,40),UDim2.fromOffset(31,0))
-  local name=View.label(b,"Name",UDim2.fromOffset(100,20),UDim2.fromOffset(1,40),11)
-  View.label(b,"Status",UDim2.fromOffset(100,18),UDim2.fromOffset(1,60),10)
-  name.Text=key
+  local b=View.bookSkill(deck,key)
+  buttons[key]=b
   b.Activated:Connect(function() if Pointer.hudClick() then activate(key) end end)
  end
  player.CharacterRemoving:Connect(hide)
@@ -83,14 +83,34 @@ function M.new(panel:Frame,blocked:()->boolean)
    if b:GetAttribute("AbilityId")~=id then
     b:SetAttribute("AbilityId",id);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,id)
    end
-   (b:FindFirstChild("Name") :: TextLabel).Text=key.." · "..(if open=="Eyes" then EyesMenu.shortName(key) elseif open=="Fire" then (if key=="Q" then "Гокакью" elseif key=="E" then "Хосенка" elseif preparing then "Подготовка" elseif id=="Kirin" then "Кирин" else "Готовить Кирин") elseif key=="Q" then (if charged then "Сенбон" else "Чидори") elseif key=="E" then "Нагаши" elseif key=="R" then "Меч молнии" else "Эйсо")
+   local spell=Sasuke.Spells[id]
+   local name=b:FindFirstChild("Name") :: TextLabel
+   name.Text=spell.name
    local reason=Controller.AbilityUnavailable(id);local remaining,duration=Controller.Cooldown(id)
    CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
-   local cancelling=id=="ChidoriNagashi" and c~=nil and ((c:GetAttribute("NagashiUntil") or 0) :: number)>now
-   local active=c~=nil and ((id=="ChidoriKatana" and ((c:GetAttribute("SasukeKatanaUntil") or 0) :: number)>now) or (id=="SusanooRibs" and c:GetAttribute("SusanooForm")==1) or (id=="Susanoo" and c:GetAttribute("SusanooForm")==2) or (id=="CompleteSusanoo" and c:GetAttribute("SusanooForm")==3));
-   (b:FindFirstChild("Status") :: TextLabel).Text=if key=="R" and preparing then string.format("%.1f с",math.max(0,nowReady-now)) elseif cancelling then "ОСТАНОВИТЬ" elseif active then "АКТИВЕН" elseif Controller.SelectedAbility()==id then "ЛКМ — цель" elseif remaining>0 then "" elseif reason then "Закрыто" else Controller.Cost(id).." чакры"
+   local cancelling=c~=nil and ((id=="ChidoriNagashi" and ((c:GetAttribute("NagashiUntil") or 0) :: number)>now)
+    or (id=="SusanooRibs" and c:GetAttribute("SusanooForm")==1))
+   local redirect=id=="Amaterasu" and c~=nil and ((c:GetAttribute("AmaterasuControlUntil") or 0) :: number)>now
+   local active=c~=nil and ((id=="ChidoriKatana" and ((c:GetAttribute("SasukeKatanaUntil") or 0) :: number)>now)
+    or (id=="Susanoo" and c:GetAttribute("SusanooForm")==2))
+   local timer=if key=="R" and preparing then string.format("%.1f с",nowReady-now) elseif id=="Kirin" then math.ceil(untilAt-now).." с" else nil
+   local aiming=selected==id
+   local cost=Controller.Cost(id)
+   local disabled=reason~=nil or remaining>0
+   View.skillState(b,active or cancelling or redirect or timer~=nil,aiming,false,0,disabled)
+   local caption=b:FindFirstChild("Caption") :: TextLabel
+   local action=if aiming then "Цель" elseif cancelling then "Стоп" elseif redirect then "Навести" elseif active then "Активен" else timer
+   caption.Text=action or (if cost>0 then tostring(cost) elseif disabled then "—" else "Готово")
+   caption.TextColor3=if action then View.Gold else Color3.fromRGB(137,205,246)
+   local status=b:FindFirstChild("Status") :: TextLabel
+   status.Text=if timer and preparing then "Подготовка · "..timer elseif aiming then "ЛКМ — цель" elseif reason then reason
+    elseif cancelling then key.." — остановить" elseif redirect then key.." — сменить цель" elseif active then "Активен"
+    elseif timer then "Применить в течение "..timer elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..key
+   if tooltip.hovered(b) then
+    tooltip.show(b,key,title.Text,name.Text,spell.description,if cost>0 then cost.." чакры" else "Без затрат",status.Text)
+   end
   end
-  dock(visible,nil)
+  dock(visible)
  end
  Run.Heartbeat:Connect(refresh)
  return {

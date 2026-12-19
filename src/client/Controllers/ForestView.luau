@@ -128,7 +128,6 @@ local function start()
 	local map=workspace:WaitForChild("Map")
 	local scenery=map:WaitForChild("ShinobiScenery")
 	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number}}={}
-	local hidden:{[BasePart]:number}={}
 	local faded:{[BasePart]:boolean}={}
 	local labels:{[BasePart]:TextLabel}={}
 	local trees:{[Model]:BasePart}={}
@@ -179,7 +178,6 @@ local function start()
 				text.Text=if spawnAt>now then name.."  "..math.ceil(spawnAt-now).." с" else ""
 			end
 		end
-		local concealed:{[BasePart]:boolean}={}
 		local team=viewer:GetAttribute("TeamId") :: string?
 		for _,p in Players:GetPlayers() do
 			local m=p.Character
@@ -187,14 +185,6 @@ local function start()
 			local enemy=team~=nil and team~=p:GetAttribute("TeamId")
 			local seeing=enemy and Neji.sees(viewer.Character,m)
 			local hide=enemy and m:GetAttribute("BrushHidden")==true and not seeing
-			if hide then
-				for _,obj in m:GetDescendants() do
-					if obj:IsA("BasePart") then
-						if hidden[obj]==nil then hidden[obj]=obj.LocalTransparencyModifier end
-						concealed[obj]=true;obj.LocalTransparencyModifier=1
-					end
-				end
-			end
 			local sight=m:FindFirstChild("ScrollSight")
 			if enemy and not hide and not Visibility.concealed(m) and (seeing or m:GetAttribute("RiverSight")) then
 				if not sight then
@@ -205,9 +195,6 @@ local function start()
 					sight.FillColor=if seeing then Color3.fromRGB(82,153,236) else Color3.new(1,0,0)
 				end
 			elseif sight then sight:Destroy() end
-		end
-		for obj,old in hidden do
-			if not concealed[obj] then if obj.Parent then obj.LocalTransparencyModifier=old end;hidden[obj]=nil end
 		end
 		for obj in faded do if obj.Parent then obj.LocalTransparencyModifier=0 end end
 		table.clear(faded)

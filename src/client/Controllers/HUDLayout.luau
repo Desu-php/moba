@@ -1,7 +1,7 @@
 --!strict
 -- Design units at 1080p. Keep the two side panels balanced about the skill row.
 local Layout = {
-	TopWidth = 920, TopHeight = 48, DeckHeight = 126,
+	TopWidth = 920, TopHeight = 48, DeckHeight = 90, DeckStep = 60, DeckGap = 10,
 	ConsoleWidth = 516, ConsoleHeight = 116, FoxHeight = 131,
 	SkillLeft = 156, SkillSize = 56, SkillStep = 66,
 	InventoryInset = 144, InventoryGap = 12,
@@ -17,6 +17,14 @@ end
 function Layout.skill(index: number, count: number): (number, number, number, number)
 	local center = Layout.consoleWidth(count)/2 + (index - (count+1)/2) * Layout.SkillStep
 	return center - Layout.SkillSize/2, 3, Layout.SkillSize, Layout.SkillSize
+end
+-- A single row keeps keys stable while the player aims. Short books reserve
+-- just enough width for the heading, long books grow equally on both sides.
+function Layout.bookWidth(count: number, titleLength: number): number
+	return math.max(count*Layout.DeckStep+14, math.clamp(42+titleLength*8,136,336))
+end
+function Layout.bookSlot(index: number, count: number, width: number): (number,number)
+	return (width-count*Layout.DeckStep)/2+(index-1)*Layout.DeckStep, 20
 end
 function Layout.itemOffset(index: number): (number,number)
 	return -Layout.InventoryInset + 11 + ((index-1)%3)*41, 7 + math.floor((index-1)/3)*40

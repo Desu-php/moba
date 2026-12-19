@@ -41,9 +41,9 @@ function V.Event(m:any,parent:Folder)
  if m.action=="ChoOdama" then fill(a.helpers,2,m.source,group) end
  actions[m.id]=a
 end
-function V.Source(source:Model,parent:Folder,now:number,dt:number)
+function V.Source(source:Model,parent:Folder,now:number,dt:number,hidden:boolean)
  local variant=source:GetAttribute("RasenganVariant")
- local active=source:GetAttribute("RasenganHeld")==true and source:GetAttribute("RasenganSagePrepared")==true
+ local active=not hidden and source:GetAttribute("RasenganHeld")==true and source:GetAttribute("RasenganSagePrepared")==true
  local hp=source:FindFirstChildOfClass("Humanoid");active=active and hp~=nil and hp.Health>0
  local at=(source:GetAttribute("RasenganStartedAt") or 0) :: number
  local h:Held?=held[source]

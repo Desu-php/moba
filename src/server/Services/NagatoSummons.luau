@@ -50,7 +50,9 @@ end
 local function opacity(model:Model,seconds:number):()->()
 	local old:{[BasePart]:number}={}
 	local active=true
-	for _,p in model:GetDescendants() do if p:IsA("BasePart") then old[p]=p.Transparency;p.Transparency=1 end end
+	if not game:GetService("Players"):GetPlayerFromCharacter(model) then
+		for _,p in model:GetDescendants() do if p:IsA("BasePart") then old[p]=p.Transparency;p.Transparency=1 end end
+	end
 	model:SetAttribute("NagatoHidden",true)
 	local function restore()
 		if not active then return end

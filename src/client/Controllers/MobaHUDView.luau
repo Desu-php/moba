@@ -151,6 +151,36 @@ function View.skillState(button: TextButton, active: boolean, selected: boolean,
 	hint.Text = if typeof(action) == "string" then action else ""
 end
 
+-- Secondary seals share the art and input state with the main row. Put
+-- the letter on the lower left to leave the middle free for cooldowns.
+function View.bookSkill(deck: Frame, key: string): TextButton
+	local button = View.skill(deck,key,0)
+	button:SetAttribute("SkillIndex",nil)
+	button.Size = UDim2.fromOffset(Layout.DeckStep,68)
+	local shadow = button:FindFirstChild("Shadow") :: Frame
+	shadow.Size = UDim2.fromOffset(48,48)
+	shadow.Position = UDim2.fromOffset(6,0)
+	local disc = button:FindFirstChild("Disc") :: Frame
+	disc.Size = UDim2.fromOffset(44,44)
+	disc.Position = UDim2.fromOffset(8,2)
+	local art = button:FindFirstChild("Symbol") :: Frame
+	art.Size = UDim2.fromOffset(39,39)
+	art.Position = UDim2.fromOffset(10.5,4.5)
+	local dim = button:FindFirstChild("Dim") :: Frame
+	dim.Size = art.Size
+	dim.Position = art.Position
+	local hotkey = button:FindFirstChild("Key") :: TextLabel
+	hotkey.Size = UDim2.fromOffset(21,21)
+	hotkey.Position = UDim2.fromOffset(11,38)
+	hotkey.Text = key
+	local caption = View.label(button,"Caption",UDim2.fromOffset(60,15),UDim2.fromOffset(0,51),13)
+	caption.Font = Enum.Font.GothamBold
+	caption.TextColor3 = Color3.fromRGB(133,211,255)
+	View.fit(caption,13)
+	View.skillState(button,false,false,false,0,false)
+	return button
+end
+
 -- Remember the rank while a slot is hidden so its first unlock also flashes.
 function View.showRank(button: GuiObject, hero: string, rank: number)
  local previous = button:GetAttribute("ShownRank")

@@ -36,7 +36,9 @@ for _,viewport in viewports do
    local height,barEnd=panel[1],panel[2]
    check(height-barEnd>=3,"last resource bar clears the lower border")
    check(height*scale<=h*.15,"console leaves the playfield clear")
-   check((height+Layout.DeckHeight)*scale+Layout.TopHeight*topScale<h,"deck fits above the resource bars")
+   local bookTop=h-8-(height+Layout.DeckGap+Layout.DeckHeight)*scale
+   check(Layout.DeckGap*scale>=3,"book clears the primary seals")
+   check(bookTop-(10+44)*scale>Layout.TopHeight*topScale,"book and item or targeting prompt fit below the roster")
   end
 
   local first,previousRight=0,0
@@ -75,6 +77,43 @@ for _,viewport in viewports do
   end
  end
 end
+
+-- The full Sage + KCM menu has nine spells including C. The heading may
+-- change while the same spells are selected, without moving their hit boxes.
+local titles={"Катон","РАСЕНГАНЫ  ·  Автоподготовка","КУРАМА  ·  H → ЛКМ для Бомбы хвостатого",string.rep("Ж",100)}
+local buttonHeight,captionWidth=68,60
+for count=1,9 do
+ local centers:{number}={}
+ local previousWidth=0
+ for _,title in titles do
+  local length=utf8.len(title) or error("Invalid UTF-8 in test heading")
+  context=string.format("Spellbook %d keys, %d characters",count,length)
+  local width=Layout.bookWidth(count,length)
+  check(width>=previousWidth,"longer heading never narrows the book")
+  check(width-40>=math.min(296,length*8),"heading fits between the two seals until text scaling is needed")
+  check(width<=math.max(336,count*Layout.DeckStep+14),"long titles do not stretch a short book indefinitely")
+  previousWidth=width
+  local firstX,firstY=Layout.bookSlot(1,count,width)
+  local right=0
+  for index=1,count do
+   local x,y=Layout.bookSlot(index,count,width)
+   check(x>=right and Layout.DeckStep>=captionWidth,"hit boxes and captions do not overlap")
+   check(y==firstY and y>=20 and y+buttonHeight<=Layout.DeckHeight,"one row clears the heading and lower edge")
+   local center=x+Layout.DeckStep/2-width/2
+   if centers[index] then check(center==centers[index],"changing the title keeps the key under the cursor") end
+   centers[index]=center
+   right=x+Layout.DeckStep
+  end
+  check(firstX>=7 and firstX==width-right,"row is centered with equal side padding")
+  for _,viewport in viewports do
+   local w,h=viewport[1],viewport[2]
+   local scale=Layout.panelScale(w,h,Layout.consoleWidth(1))
+   check(width*scale<=w-24,"even on the narrowest primary panel the book fits the viewport")
+   check(Layout.DeckStep*scale>=23,"scaled hotkeys retain a clickable area")
+  end
+ end
+end
+check(Layout.bookWidth(1,5)<Layout.bookWidth(1,39),"a short title with one spell stays compact")
 context="Ultrawide"
 check(Layout.scale(2560,1080)==Layout.scale(1920,1080),"roster does not stretch")
 local widest=Layout.consoleWidth(8)

@@ -1,6 +1,8 @@
 --!strict
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
+local Visibility=require(Shared.Combat.EnemyVisibility)
+local viewer=game:GetService("Players").LocalPlayer
 local Data=require(Shared.Config.SasukeParticleData) :: any
 local Spells=require(script.Parent.SasukeSpellEffects)
 local Susanoo=require(script.Parent.SusanooVisualController)
@@ -133,6 +135,7 @@ function V.Start()
  workspace.DescendantAdded:Connect(add);workspace.DescendantRemoving:Connect(function(item) if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then models[item.Parent]=nil end end)
  Run.RenderStepped:Connect(function(dt)
   local now=workspace:GetServerTimeNow()
+  local team=viewer:GetAttribute("TeamId") :: string?
   Spells.Update(now)
   for model in models do
    if not model.Parent then models[model]=nil;continue end
@@ -143,22 +146,22 @@ function V.Start()
     local form=(model:GetAttribute("ItachiForm") or 0) :: number
     if form>0 or model:FindFirstChild("ItachiAvatar") then
      local camera=workspace.CurrentCamera
-     if model:GetAttribute("KakashiConcealed") or (camera and (model:GetPivot().Position-camera.Focus.Position).Magnitude>230) then form=0 end
+     if Visibility.presentation(viewer.Character,team,model)>0 or (camera and (model:GetPivot().Position-camera.Focus.Position).Magnitude>230) then form=0 end
      require(script.Parent.ItachiEffects).avatar(model,form)
      if form>0 then Susanoo.Update(model,now,dt) end
     end
     continue
    end
    if hero~="Sasuke" and not kakashi then continue end
+   local concealed=Visibility.presentation(viewer.Character,team,model)>0
    if not kakashi then
     Susanoo.Update(model,now,dt)
-    Spells.Avatar(model,now)
+    Spells.Avatar(model,now,concealed)
    end
    local hand=if kakashi then model:FindFirstChild("RightHand") else model:FindFirstChild("LeftHand") or model:FindFirstChild("RightHand")
    local variant=model:GetAttribute("ChidoriVariant")
    if variant=="SusanooChidori" then local costume=model:FindFirstChild("DisplayedHeroAppearance");hand=if costume then costume:FindFirstChild("SusanooLeftGrip") or hand else hand end
    local active=if kakashi then ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now else model:GetAttribute("ChidoriHeld")==true or ((model:GetAttribute("ChidoriStrikeUntil") or 0) :: number)>now
-   local concealed = model:GetAttribute("KakashiConcealed") == true or model:GetAttribute("NagatoHidden") == true
    local basicLightning=kakashi or variant==nil or variant=="Chidori"
    if basicLightning and active and not concealed and hand and hand:IsA("BasePart") then
     local sprite=stormHeld[model]
@@ -206,7 +209,7 @@ function V.Start()
    if sword then
     local ends=(model:GetAttribute("CombatAttackEndsAt") or 0) :: number
     local phase=(now-attackAt)/math.max(.001,ends-attackAt)
-    sword.trail.Enabled=not active and ((model:GetAttribute("SusanooForm") or 0) :: number)<3 and phase>.12 and phase<.7 and now<ends
+    sword.trail.Enabled=not concealed and not active and ((model:GetAttribute("SusanooForm") or 0) :: number)<3 and phase>.12 and phase<.7 and now<ends
    end
    if appearance and root and root:IsA("BasePart") then for _,p in appearance:GetChildren() do
     if p:IsA("BasePart") and p:GetAttribute("CosmeticBody")=="RightHand" then

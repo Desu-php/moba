@@ -13,8 +13,7 @@ function Afterimage.play(model:Model,focus:Vector3,axis:Vector3,warp:boolean)
 	for _,p in model:GetDescendants() do
 		if not p:IsA("BasePart") or p==root or not p.Archivable or p.LocalTransparencyModifier>=1 then continue end
 		if display and p.Parent~=model and not p:IsDescendantOf(display) then continue end
-		local saved=p:GetAttribute("KakashiVisibleAlpha")
-		local alpha=if typeof(saved)=="number" then saved else p.Transparency
+		local alpha=p.Transparency
 		if alpha>=.97 then continue end
 		local copy=Views.fragment(p)
 		copy.CFrame=p.CFrame+offset

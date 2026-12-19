@@ -16,58 +16,65 @@ local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
--- All three spellbook controllers use the same screen-space dock. Keep the
--- actual buttons (and their keys) in order, packing only unlocked techniques.
+local Layout=require(script.Parent.HUDLayout)
+-- Share the main HUD's scale. Prompts move above the book, so that aiming,
+-- casting or hovering an item never shifts a hotkey under the cursor.
 function Book.dock(panel: Frame, deck: Frame, title: TextLabel)
-	local screen=assert(panel:FindFirstAncestorOfClass("ScreenGui"))
-	deck.Parent=screen
-	deck.AnchorPoint=Vector2.new(0,1)
+	deck.Parent=panel
+	deck:SetAttribute("Spellbook",true)
+	deck.AnchorPoint=Vector2.new(.5,1)
+	deck.Position=UDim2.new(.5,0,0,-Layout.DeckGap)
 	deck.ZIndex=8
-	deck.BackgroundColor3=Color3.fromRGB(18,26,38)
-	local corner=Instance.new("UICorner",deck)
-	corner.CornerRadius=UDim.new(0,8)
-	local trim=deck:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke",deck)
-	trim.Color=Color3.fromRGB(192,156,94)
-	trim.Thickness=1
-	trim.Transparency=.3
-	local scale=Instance.new("UIScale",deck)
-	local limit=Instance.new("UITextSizeConstraint",title)
-	limit.MaxTextSize=14
-	title.TextScaled=true
-	title.TextColor3=Color3.fromRGB(248,216,152)
-	title.TextXAlignment=Enum.TextXAlignment.Left
-	title.Position=UDim2.fromOffset(8,3)
-	return function(visible: {TextButton}, extra: TextButton?)
-		local bottom=panel.AbsolutePosition.Y-screen.AbsolutePosition.Y-8
-		local room=screen.AbsoluteSize.X*.42-12
-		local columns=math.min(math.max(1,#visible),math.clamp(math.floor(room/90),2,4))
-		local width=math.max(columns*110+8,if extra then 310 else math.min(184,16+9*(utf8.len(title.Text) or 0)))
-		local height=30+math.ceil(#visible/columns)*82+4
-		deck.Size=UDim2.fromOffset(width,height)
-		deck.Position=UDim2.fromOffset(10,bottom)
-		scale.Scale=math.clamp(math.min(room/width,(bottom-10)/height),.1,1)
-		title.Size=UDim2.fromOffset(width-(if extra then 164 else 16),23)
-		if extra then extra.Position=UDim2.fromOffset(width-148,2) end
-		for i,b in visible do
-			local column=(i-1)%columns
-			local row=math.floor((i-1)/columns)
-			local x=(width-columns*110)/2+column*110+(110-b.Size.X.Offset)/2
-			b.Position=UDim2.fromOffset(x,30+row*82)
+	deck.BackgroundColor3=Color3.new(1,1,1)
+	deck.BackgroundTransparency=.045
+	View.tint(deck,Color3.fromRGB(34,49,69),View.Ink)
+	View.round(deck,12)
+	View.rim(deck,Color3.fromRGB(175,135,78),1)
+	title.Font=Enum.Font.GothamBold
+	title.TextColor3=Color3.fromRGB(255,222,161)
+	title.Position=UDim2.fromOffset(20,2)
+	title.Size=UDim2.new(1,-40,0,16)
+	View.fit(title,13)
+	for _,side in {0,1} do
+		local seal=View.frame(deck,"Seal",UDim2.fromOffset(7,7),UDim2.new(side,if side==0 then 13 else -13,0,11))
+		seal.AnchorPoint=Vector2.new(.5,.5)
+		seal.BackgroundColor3=View.Ember
+		seal.Rotation=45
+	end
+	local function adjustPrompts()
+		local open=false
+		for _,item in panel:GetChildren() do
+			if item:IsA("Frame") and item.Visible and item:GetAttribute("Spellbook") then open=true;break end
+		end
+		local offset=if open then Layout.DeckHeight+Layout.DeckGap else 0
+		for _,name in {"AbilityStatus","ItemTooltip"} do
+			local label=panel:FindFirstChild(name)
+			if label and label:IsA("TextLabel") then
+				label.Position=UDim2.new(label.Position.X,UDim.new(0,-10-offset))
+			end
 		end
 	end
+	deck:GetPropertyChangedSignal("Visible"):Connect(adjustPrompts)
+	return function(visible: {TextButton})
+		local width=Layout.bookWidth(#visible,utf8.len(title.Text) or 0)
+		deck.Size=UDim2.fromOffset(width,Layout.DeckHeight)
+		for i,b in visible do
+			local x,y=Layout.bookSlot(i,#visible,width)
+			b.Position=UDim2.fromOffset(x,y)
+		end
+	end
+end
+local function isActive(id:string,status:string,character:Model?):boolean
+	return status=="Закрыть глаз" or status=="Выключить"
+		or (id=="ObitoPhase" and character~=nil and character:GetAttribute("ObitoPhase")==true)
 end
 function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local D=if hero=="Itachi" then Itachi elseif hero=="Zabuza" then Zabuza elseif hero=="Neji" then Neji elseif hero=="Guy" then Guy elseif hero=="Madara" then Madara elseif hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
 	local keys=D.ActionKeys :: {string}
 	local family=hero.."Group"
 	local player=Players.LocalPlayer
-	local function button(parent:Instance,name:string,x:number,y:number,w:number,h:number):TextButton
-		local b=Instance.new("TextButton");b.Name=name;b.Text="";b.Font=Enum.Font.GothamMedium;b.TextSize=12
-		b.TextColor3=Color3.fromRGB(235,226,243);b.BackgroundColor3=View.Card;b.BorderSizePixel=0
-		b.Size=UDim2.fromOffset(w,h);b.Position=UDim2.fromOffset(x,y);b.Parent=parent;return b
-	end
 	local screen=assert(panel:FindFirstAncestorOfClass("ScreenGui"))
-	local deck=View.frame(screen,hero.."Techniques",UDim2.new(),UDim2.new())
+	local deck=View.frame(panel,hero.."Techniques",UDim2.new(),UDim2.new())
 	deck.Visible=false
 	local page=1
 	local pageButtons:{TextButton}={}
@@ -77,7 +84,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local function placeDeck()
 		local visible: {TextButton}={}
 		for _,b in spells do if b.Visible then table.insert(visible,b) end end
-		dock(visible,nil)
+		dock(visible)
 	end
 	local tooltip=require(script.Parent.AbilityTooltip).new(panel,blocked)
 	local function hide()
@@ -165,8 +172,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local id=action(index,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
 			if id then
-				(b:FindFirstChild("Title") :: TextLabel).Text=D.Spells[id].name;
-				(b:FindFirstChild("State") :: TextLabel).Text=""
+				(b:FindFirstChild("Name") :: TextLabel).Text=D.Spells[id].name;
+				(b:FindFirstChild("Status") :: TextLabel).Text=""
 				showIcon(b,id)
 			end
 		end
@@ -183,12 +190,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		b.Activated:Connect(function() if Pointer.hudClick() then toggleGroup(i) end end)
 	end
 	for i,key in keys do
-		local b=button(deck,key,0,0,104,78);spells[i]=b
-		View.frame(b,"Symbol",UDim2.fromOffset(36,36),UDim2.fromOffset(34,1))
-		local hotkey=View.label(b,"Key",UDim2.fromOffset(22,22),UDim2.fromOffset(3,2),15)
-		hotkey.Text=key;hotkey.TextColor3=View.Gold
-		local title=View.label(b,"Title",UDim2.fromOffset(102,25),UDim2.fromOffset(1,37),11);title.TextWrapped=true
-		View.label(b,"State",UDim2.fromOffset(102,16),UDim2.fromOffset(1,61),10)
+		local b=View.bookSkill(deck,key)
+		spells[i]=b
 		b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
 	end
 	player.CharacterRemoving:Connect(hide)
@@ -274,7 +277,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			if not id or not b.Visible then continue end
 			showIcon(b,id)
 			local spell=D.Spells[id]
-			local title=b:FindFirstChild("Title") :: TextLabel
+			local title=b:FindFirstChild("Name") :: TextLabel
 			title.Text=if id=="ObitoPhase" and player.Character and player.Character:GetAttribute("ObitoPhase") then "Материализация" else spell.name
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
@@ -286,10 +289,19 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				if id=="KakashiMangekyo" and character:GetAttribute("KakashiMangekyoActive") then status="Выключить" end
 			end
 			if id=="SoulMode" and not reason and player.Character then status=({"Обычный","С пушкой","Пушка + Кьюин"})[((player.Character:GetAttribute("SoulMode") or 0) :: number)+1] end
-			local label=b:FindFirstChild("State") :: TextLabel
-			label.Text=if remaining>0 then "" else status;label.TextScaled=true
-			b.BackgroundColor3=if reason or remaining>0 then View.Background else View.Card
-			if tooltip.hovered(b) then tooltip.show(b,keys[i],D.Groups[page].name,spell.name,spell.hint,Controller.Cost(id).." чакры",status) end
+			local label=b:FindFirstChild("Status") :: TextLabel
+			label.Text=status
+			local selected=selectedId==id
+			local active=isActive(id,status,character)
+			View.skillState(b,active,selected,false,0,remaining>0 or reason~=nil)
+			local caption=b:FindFirstChild("Caption") :: TextLabel
+			local cost=Controller.Cost(id)
+			caption.Text=if selected then "Цель" elseif active then "Выход"
+				elseif id=="SoulMode" and remaining<=0 and not reason then status
+				elseif id=="ObitoTravel" then "Карта" elseif cost>0 then tostring(cost) else "—"
+			caption.TextColor3=if active then View.Gold elseif selected then Color3.fromRGB(103,237,200)
+				elseif reason or remaining>0 then Color3.fromRGB(163,177,194) else Color3.fromRGB(133,211,255)
+			if tooltip.hovered(b) then tooltip.show(b,keys[i],D.Groups[page].name,title.Text,spell.hint,cost.." чакры",status) end
 		end
 		placeDeck()
 	end)

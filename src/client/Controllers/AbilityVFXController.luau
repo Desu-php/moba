@@ -4,6 +4,7 @@ local Views = require(script.Parent.NpcViews)
 local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Visibility=require(Shared.Combat.EnemyVisibility)
 local Config=require(Shared.Config.AbilityConfig)
 local Definition=require(Shared.Abilities.NarutoDefinitions).Rasengan
 local Rounds=require(script.Parent.RoundController)
@@ -107,10 +108,21 @@ local function helper(source:Model,cast:number)
 	copy:PivotTo(CFrame.lookAt(position,root.Position))
 	helpers[source]={model=copy,cast=cast}; create(position,"Smoke",nil)
 end
+-- Held effects live outside the character. Hide them independently of the rig
+-- without suppressing area warnings, travelling attacks or past impacts.
+local frameMasks: {[Model]: boolean}={}
+local function concealed(model: Model): boolean
+	local cached=frameMasks[model]
+	if cached~=nil then return cached end
+	local viewer=Players.LocalPlayer
+	local hidden=Visibility.presentation(viewer.Character,viewer:GetAttribute("TeamId") :: string?,model)>0
+	frameMasks[model]=hidden
+	return hidden
+end
 local function visible(model:Model,now:number): boolean
-	if model:GetAttribute("NativeNarutoClone")==true then return model:GetAttribute("RasenganVisible")==true end
+	if model:GetAttribute("NativeNarutoClone")==true then return model:GetAttribute("RasenganVisible")==true and not concealed(model) end
 	local at=model:GetAttribute("RasenganStartedAt")
-	return model:GetAttribute("RasenganHeld")==true and typeof(at)=="number" and now>=at+.08
+	return model:GetAttribute("RasenganHeld")==true and typeof(at)=="number" and now>=at+.08 and not concealed(model)
 end
 function VFX.Event(message:any)
  if message.kind=="Itachi" then require(script.Parent.ItachiEffects).play(message);return end
@@ -220,6 +232,7 @@ function VFX.Start()
 	Views.appeared.Event:Connect(function(pos: Vector3) create(pos,"Smoke",nil) end)
 	RunService.PreRender:Connect(function(dt)
 		debug.profilebegin("Combat.AbilityVFX")
+		table.clear(frameMasks)
 		local now=workspace:GetServerTimeNow(); local match=game:GetService("ReplicatedStorage"):FindFirstChild("SurvivalState")
 		local active=match~=nil and match:GetAttribute("Phase")=="InProgress"
         ChakraAura.Update(created,now)
@@ -232,7 +245,7 @@ function VFX.Start()
             if model:IsA("Model") and model.Parent then
                 local hp=model:FindFirstChildOfClass("Humanoid")
                 local untilAt=model:GetAttribute("SageAuraUntil")
-                if hp and hp.Health>0 and typeof(untilAt)=="number" and now<untilAt then
+                if hp and hp.Health>0 and typeof(untilAt)=="number" and now<untilAt and not concealed(model) then
                     sageTagged[model]=true
                     local existing=sageHighlights[model]
                     if existing then existing.Adornee=Views.get(model) else
@@ -245,7 +258,7 @@ function VFX.Start()
         for model,h in sageHighlights do if not sageTagged[model] then h:Destroy(); sageHighlights[model]=nil end end
         local tagged:{[Model]:boolean}={}
 		if active then for _,model in game:GetService("CollectionService"):GetTagged("GamakichiOilStatus") do
-			if model:IsA("Model") and model.Parent and ((model:GetAttribute("OilUntil") or 0) :: number)>now then
+			if model:IsA("Model") and model.Parent and ((model:GetAttribute("OilUntil") or 0) :: number)>now and not concealed(model) then
 				tagged[model]=true
 				local existing=oilHighlights[model]
                     if existing then existing.Adornee=Views.get(model) else
@@ -256,7 +269,9 @@ function VFX.Start()
 		for model,h in oilHighlights do if not tagged[model] then h:Destroy(); oilHighlights[model]=nil end end
 		local function source(model:Model)
 			local humanoid=model:FindFirstChildOfClass("Humanoid"); if not active or not humanoid or humanoid.Health<=0 then removeHelper(model,false); return end
-            if folder then SageArt.Source(model,folder,now,dt) end
+            local hidden=concealed(model)
+            if folder then SageArt.Source(model,folder,now,dt,hidden) end
+            if hidden then removeHelper(model,false);return end
 			local at=model:GetAttribute("RasenganStartedAt"); local ready=model:GetAttribute("RasenganReadyAt"); local cast=model:GetAttribute("NarutoCastId")
 			if model:GetAttribute("RasenganSagePrepared")~=true and model:GetAttribute("KcmActive")~=true and model:GetAttribute("NativeNarutoClone")~=true and typeof(at)=="number" and typeof(ready)=="number" and typeof(cast)=="number" and model:GetAttribute("RasenganPhase")=="Preparing"
 				and now>=at+Definition.VariantWindow and now<ready then

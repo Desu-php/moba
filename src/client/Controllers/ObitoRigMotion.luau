@@ -1,4 +1,5 @@
 --!strict
+local localFade=require(script.Parent.HeroAppearanceTransition).localFade
 local bones: {[string]: number} = {
 	LowerTorso = 0, UpperTorso = 1, Head = 29,
 	RightUpperArm = 3, RightLowerArm = 28, RightHand = 4,
@@ -82,7 +83,7 @@ function Motion.apply(rig: Model, name: string, clip: Pose.Clip, frame: number, 
 		joint.displayed = if alpha == 1 then target else joint.previous:Lerp(target, alpha)
 		joint.motor.Transform = joint.displayed
 	end
-	for _, item in state.visuals do item.LocalTransparencyModifier = if phased then .42 else 0 end
+	for _, item in state.visuals do localFade(item,if phased then .42 else 0) end
 end
 
 return Motion

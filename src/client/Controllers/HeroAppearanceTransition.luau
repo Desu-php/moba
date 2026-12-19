@@ -7,6 +7,99 @@ local Controller={}
 type State={model:Model,source:Folder?,shown:Folder?,generation:number,connection:RBXScriptConnection?}
 local states:{[Model]:State}={}
 local started=false
+-- Only models with an active mask are tracked. Preserve independent local
+-- modifiers (phase, tail fade, mesh fallback) and never change replicated alpha.
+type Surface = BasePart | Decal
+type Effect = ParticleEmitter | Beam | Trail | Light | Highlight | BillboardGui | Fire | Smoke | Sparkles
+type Muted = {connection:RBXScriptConnection?,restore:boolean}
+type Mask = {
+ alpha:number, parts:{[Surface]:number}, effects:{[Effect]:Muted},
+ added:RBXScriptConnection?, removing:RBXScriptConnection?, outline:Highlight?,
+}
+local masks:{[Model]:Mask}={}
+local layers:{[Surface]:Mask}={}
+
+function Controller.localFade(part:Surface,base:number)
+ local mask=layers[part]
+ if mask then mask.parts[part]=base end
+ part.LocalTransparencyModifier=if mask then math.max(base,mask.alpha) else base
+end
+
+local function unmask(mask:Mask,item:Instance)
+ if item:IsA("BasePart") or item:IsA("Decal") then
+  local base=mask.parts[item]
+  if base~=nil then
+   layers[item]=nil
+   mask.parts[item]=nil
+   item.LocalTransparencyModifier=base
+  end
+ elseif item:IsA("ParticleEmitter") or item:IsA("Trail") or item:IsA("Beam") or item:IsA("Light")
+  or item:IsA("Highlight") or item:IsA("BillboardGui") or item:IsA("Fire") or item:IsA("Smoke") or item:IsA("Sparkles") then
+  local muted=mask.effects[item]
+  if muted then
+   if muted.connection then muted.connection:Disconnect() end
+   mask.effects[item]=nil
+   if muted.restore then item.Enabled=true end
+  end
+ end
+end
+
+local function applyMask(mask:Mask,item:Instance)
+ if item:IsA("BasePart") or item:IsA("Decal") then
+  if mask.parts[item]~=nil then return end
+  -- Backups mirror the matching limb, including changes to its modifier.
+  if item.Name:sub(1,6)=="Backup" and item:GetAttribute("HeroCosmetic") then return end
+  layers[item]=mask
+  Controller.localFade(item,item.LocalTransparencyModifier)
+ elseif mask.alpha==1 and (item:IsA("ParticleEmitter") or item:IsA("Trail") or item:IsA("Beam") or item:IsA("Light")
+  or item:IsA("Highlight") or item:IsA("BillboardGui") or item:IsA("Fire") or item:IsA("Smoke") or item:IsA("Sparkles")) then
+  if mask.effects[item] then return end
+  if item:IsA("ParticleEmitter") then item:Clear() elseif item:IsA("Trail") then item:Clear() end
+  local muted:Muted={restore=item.Enabled,connection=nil}
+  mask.effects[item]=muted
+  item.Enabled=false
+  muted.connection=item:GetPropertyChangedSignal("Enabled"):Connect(function()
+   if mask.effects[item] and item.Enabled then
+    muted.restore=true
+    item.Enabled=false
+   end
+  end)
+ end
+end
+
+function Controller.conceal(model:Model,transparency:number)
+ local old=masks[model]
+ if old then
+  if old.alpha==transparency then return end
+  if old.added then old.added:Disconnect() end
+  if old.removing then old.removing:Disconnect() end
+  if old.outline then old.outline:Destroy() end
+  for part in old.parts do unmask(old,part) end
+  for effect in old.effects do unmask(old,effect) end
+  masks[model]=nil
+ end
+ if transparency==0 then return end
+ local mask:Mask={alpha=transparency,parts={},effects={},added=nil,removing=nil,outline=nil}
+ masks[model]=mask
+ if transparency<1 then
+  local outline=Instance.new("Highlight")
+  outline.Name="StealthSilhouette"
+  outline.DepthMode=Enum.HighlightDepthMode.Occluded
+  outline.Adornee=model
+  outline.FillColor=Color3.fromRGB(72,164,201)
+  outline.FillTransparency=.89
+  outline.OutlineColor=Color3.fromRGB(143,232,247)
+  outline.OutlineTransparency=.34
+  outline.Archivable=false
+  outline.Parent=model
+  mask.outline=outline
+ end
+ for _,item in model:GetDescendants() do applyMask(mask,item) end
+ mask.added=model.DescendantAdded:Connect(function(item) applyMask(mask,item) end)
+ mask.removing=model.DescendantRemoving:Connect(function(item) unmask(mask,item) end)
+end
+
+
 local function hide(folder:Instance)
  for _,part in folder:GetDescendants() do if part:IsA("BasePart") then part.Transparency=1 end end
 end
@@ -37,7 +130,7 @@ local function visualCopy(source:Folder,model:Model):Folder
   part.Transparency=if typeof(target)=="number" then target else 0
   part:SetAttribute("TransitionTransparency",part.Transparency)
   part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.Massless=true;part.Anchored=false
-  part.LocalTransparencyModifier=if model:GetAttribute("NagatoHidden") or model:GetAttribute("KakashiConcealed") or model:GetAttribute("KakashiDimension") then 1 else 0;part.CFrame=body.CFrame*offset;part.Parent=copy
+  part.LocalTransparencyModifier=0;part.CFrame=body.CFrame*offset;part.Parent=copy
   local weld=Instance.new("Weld");weld.Name="FormVisualWeld";weld.Part0=body;weld.Part1=part;weld.C0=offset;weld.Parent=part
  end
  return copy
@@ -108,17 +201,6 @@ local function bind(model:Model)
  -- Shadow clones keep their spawn costume for their entire lifetime.
  if model:GetAttribute("NativeNarutoClone")==true or states[model] then return end
  local state:State={model=model,source=nil,shown=nil,generation=0,connection=nil};states[model]=state
- local function visibility()
-  local transparency=if model:GetAttribute("NagatoHidden") or model:GetAttribute("KakashiConcealed") or model:GetAttribute("KakashiDimension") then 1 else 0
-  for _,folder in model:GetChildren() do
-   if folder.Name=="DisplayedHeroAppearance" then
-    for _,p in folder:GetChildren() do if p:IsA("BasePart") then p.LocalTransparencyModifier=transparency end end
-   end
-  end
- end
- model:GetAttributeChangedSignal("NagatoHidden"):Connect(visibility)
- model:GetAttributeChangedSignal("KakashiConcealed"):Connect(visibility)
- model:GetAttributeChangedSignal("KakashiDimension"):Connect(visibility)
  state.connection=model.DescendantAdded:Connect(function(item)
   local parent=item.Parent
   if parent and model:GetAttribute("HeroId")~="Itachi" and parent:GetAttribute("AppearanceForm")~="Itachi" and model:GetAttribute("HeroId")~="Zabuza" and parent:GetAttribute("AppearanceForm")~="Zabuza" and model:GetAttribute("HeroId")~="Neji" and parent:GetAttribute("AppearanceForm")~="Neji" and model:GetAttribute("HeroId")~="Guy" and parent:GetAttribute("AppearanceForm")~="Guy" and model:GetAttribute("HeroId")~="Madara" and parent:GetAttribute("AppearanceForm")~="Madara" and model:GetAttribute("HeroId")~="Obito" and parent:GetAttribute("AppearanceForm")~="Obito" and model:GetAttribute("HeroId")~="Kakashi" and parent:GetAttribute("AppearanceForm")~="Kakashi" and (parent.Name=="HeroAppearance" or parent.Name=="PreviousHeroAppearance") and item:IsA("BasePart") then item.Transparency=1 end

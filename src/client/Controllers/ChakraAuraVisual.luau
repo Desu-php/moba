@@ -1,5 +1,6 @@
 --!strict
 local Players=game:GetService("Players")
+local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 local Kurama=require(script.Parent.KuramaVisual)
 local Aura={}
 type Layer={folder:Folder,parts:{Part},at:number}
@@ -32,6 +33,8 @@ local function updateLayer(state:State,form:string,enabled:boolean,root:BasePart
  end
 end
 function Aura.Update(parent:Folder,now:number)
+ local viewer=Players.LocalPlayer
+ local team=viewer:GetAttribute("TeamId") :: string?
  local live:{[Model]:boolean}={}
  local models:{Model}={}
  for _,player in Players:GetPlayers() do if player.Character then table.insert(models,player.Character) end end
@@ -46,8 +49,11 @@ function Aura.Update(parent:Folder,now:number)
   -- Sage's visible aura ends before its stat layer. Morphs do not replace that independent timer.
   local sage=sagePhase=="Preparing" or (sagePhase=="Active" and typeof(auraUntil)=="number" and now<auraUntil)
   if not (chakra or sage) or not root or not root:IsA("BasePart") or not hp or hp.Health<=0 or (origin and (root.Position-origin).Magnitude>120) then continue end
-  live[model]=true
+  local mask=Visibility.presentation(viewer.Character,team,model)
+  if mask>=1 then continue end
   if model:GetAttribute("HeroVisualForm")=="Kurama" then Kurama.Avatar(model,root,now) end
+  if mask>0 then continue end
+  live[model]=true
   local state=states[model]
   if not state then
    local f=Instance.new("Folder");f.Name="ChakraAura";f.Parent=parent

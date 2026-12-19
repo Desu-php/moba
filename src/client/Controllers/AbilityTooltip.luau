@@ -83,10 +83,10 @@ function Tooltip.new(panel: Frame, blocked: () -> boolean): Card
 		local deck = button.Parent
 		local edge = if deck and deck:IsA("Frame") then deck.AbsolutePosition.Y - screen.AbsolutePosition.Y else top.Y
 		-- Leave the aiming prompt and clone instruction visible above the primary row.
-		if deck == panel then
-			for _,name in {"AbilityStatus", "CloneComboTip", "ItemTooltip"} do
-				local notice = panel:FindFirstChild(name)
-				if notice and notice:IsA("GuiObject") and notice.Visible then
+		if deck == panel or (deck and deck:GetAttribute("Spellbook")) then
+			for _,notice in panel:GetChildren() do
+				if notice:IsA("GuiObject") and notice.Visible and (notice:GetAttribute("Spellbook")
+					or notice.Name=="AbilityStatus" or notice.Name=="CloneComboTip" or notice.Name=="ItemTooltip") then
 					edge = math.min(edge, notice.AbsolutePosition.Y - screen.AbsolutePosition.Y)
 				end
 			end

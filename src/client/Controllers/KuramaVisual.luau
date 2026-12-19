@@ -1,4 +1,5 @@
 --!strict
+local localFade=require(script.Parent.HeroAppearanceTransition).localFade
 local Views = require(script.Parent.NpcViews)
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Players=game:GetService("Players")
@@ -55,7 +56,7 @@ function Visual.Avatar(model:Model,root:BasePart,now:number)
   if model==Players.LocalPlayer.Character and string.find(part.Name,"Tail",1,true) then
    local camera=workspace.CurrentCamera
    local behind=camera~=nil and root.CFrame:PointToObjectSpace(camera.CFrame.Position).Z>0
-   part.LocalTransparencyModifier=if behind then .62 else 0
+   localFade(part,if behind then .62 else 0)
   end
   if string.find(part.Name,"Hand",1,true) then
    local side=if string.find(part.Name,"Left",1,true) then -1 else 1

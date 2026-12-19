@@ -1,5 +1,6 @@
 --!strict
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Appearance=require(script.Parent.HeroAppearanceTransition)
 local Heroes=require(game:GetService("ReplicatedStorage").Shared.Config.HeroConfig).Heroes
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -134,23 +135,34 @@ function Controller.Start()
 	local plates: {[Model]: Plate} = {}
 	-- Keep native labels suppressed even if a hidden hero is out of plate range.
 	local suppressed: {[Humanoid]: Enum.HumanoidDisplayDistanceType} = {}
+	local tracked: {[Player]:Model}={}
+	local function release(player:Player)
+		local old=tracked[player]
+		if old then Appearance.conceal(old,0);tracked[player]=nil end
+	end
+	Players.PlayerRemoving:Connect(release)
 	local function hidden(model: Model): boolean
-		local own=viewer.Character
-		return model:GetAttribute("ZabuzaHidden") ~= nil or Visibility.hidden(own,model)
-			or (own ~= nil and own:GetAttribute("ObitoRealm") ~= model:GetAttribute("ObitoRealm"))
+		return Visibility.presentation(viewer.Character,viewer:GetAttribute("TeamId") :: string?,model)==1
 	end
 	RunService.PreRender:Connect(function()
 		local team=viewer:GetAttribute("TeamId")
 		for hp,display in suppressed do
 			local m=hp.Parent
-			if not m or not m:IsA("Model") or not m:IsDescendantOf(workspace) or not team or not hidden(m) then
+			if not m or not m:IsA("Model") or not m:IsDescendantOf(workspace) or not hidden(m) then
 				if m then hp.DisplayDistanceType=display end
 				suppressed[hp]=nil
 			end
 		end
 		for _,player in Players:GetPlayers() do
 			local m=player.Character
-			if m and team and hidden(m) then
+			if tracked[player] and tracked[player]~=m then release(player) end
+			if not m then continue end
+			local alpha=Visibility.presentation(viewer.Character,team :: string?,m)
+			if alpha>0 then
+				Appearance.conceal(m,alpha)
+				tracked[player]=m
+			elseif tracked[player] then release(player) end
+			if alpha==1 then
 				local hp=m:FindFirstChildOfClass("Humanoid")
 				local plate=plates[m]
 				if plate then remove(plate);plates[m]=nil end
