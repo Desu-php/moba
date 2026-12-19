@@ -10,7 +10,6 @@ local Madara=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
 local Obito=require(game.ReplicatedStorage.Shared.Abilities.ObitoDefinitions)
 local Kakashi=require(game.ReplicatedStorage.Shared.Abilities.KakashiDefinitions)
 local View=require(script.Parent.MobaHUDView)
-local Layout=require(script.Parent.HUDLayout)
 local Controller=require(script.Parent.AbilityController)
 local Targeting=require(script.Parent.AbilityTargeting)
 local Icons=require(script.Parent.HUDIcons)
@@ -24,11 +23,18 @@ function Book.dock(panel: Frame, deck: Frame, title: TextLabel)
 	deck.Parent=screen
 	deck.AnchorPoint=Vector2.new(0,1)
 	deck.ZIndex=8
+	deck.BackgroundColor3=Color3.fromRGB(18,26,38)
+	local corner=Instance.new("UICorner",deck)
+	corner.CornerRadius=UDim.new(0,8)
+	local trim=deck:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke",deck)
+	trim.Color=Color3.fromRGB(192,156,94)
+	trim.Thickness=1
+	trim.Transparency=.3
 	local scale=Instance.new("UIScale",deck)
 	local limit=Instance.new("UITextSizeConstraint",title)
 	limit.MaxTextSize=14
 	title.TextScaled=true
-	title.TextColor3=View.Gold
+	title.TextColor3=Color3.fromRGB(248,216,152)
 	title.TextXAlignment=Enum.TextXAlignment.Left
 	title.Position=UDim2.fromOffset(8,3)
 	return function(visible: {TextButton}, extra: TextButton?)
@@ -62,7 +68,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	end
 	local screen=assert(panel:FindFirstAncestorOfClass("ScreenGui"))
 	local deck=View.frame(screen,hero.."Techniques",UDim2.new(),UDim2.new())
-	deck.Visible=false;deck.BackgroundColor3=Color3.fromRGB(28,24,35);View.border(deck,Color3.fromRGB(158,133,180))
+	deck.Visible=false
 	local page=1
 	local pageButtons:{TextButton}={}
 	local spells:{TextButton}={}
@@ -167,14 +173,13 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		placeDeck()
 	end
 	for i,group in D.Groups do
-		local b=button(panel,family..i,Layout.skill(i))
-		b.Visible=false;pageButtons[i]=b;View.border(b,View.Gold)
-		View.frame(b,"Symbol",UDim2.fromOffset(40,40),UDim2.fromOffset(16,11))
+		local b=View.skill(panel,family..i,i)
+		pageButtons[i]=b
 		showIcon(b,group.ids[1])
-		local key=View.label(b,"Key",UDim2.fromOffset(16,18),UDim2.fromOffset(2,1),14)
-		key.Text=tostring(i);key.TextColor3=View.Gold
-		local title=View.label(b,"Name",UDim2.fromOffset(70,29),UDim2.fromOffset(1,55),12)
-		title.Text=group.name;title.TextWrapped=true
+		local key=b:FindFirstChild("Key") :: TextLabel
+		local title=b:FindFirstChild("Name") :: TextLabel
+		key.Text=tostring(i)
+		title.Text=group.name
 		b.Activated:Connect(function() if Pointer.hudClick() then toggleGroup(i) end end)
 	end
 	for i,key in keys do
@@ -192,56 +197,72 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	Run.Heartbeat:Connect(function()
 		if os.clock()<nextAt then return end;nextAt=os.clock()+.12
 		local nagato=player:GetAttribute("HeroId")==hero
-		local lastSlot=0
+		local state=player:FindFirstChild("HeroState")
+		local selectedId=Controller.SelectedAbility()
 		for i,b in pageButtons do
 			b.Visible=nagato and groupUnlocked(i)
-			if b.Visible then lastSlot=i end
-			local id=if nagato then directAction(i) else nil
-			if nagato then
-				local state=player:FindFirstChild("HeroState")
-				local score=0
-				for _,technique in D.Groups[i].ids do
-					if state and Controller.IsUnlocked(technique) then
-						score+=1+((state:GetAttribute("Rank_"..D.Spells[technique].line) or 0) :: number)
-					end
+			if not nagato then continue end
+			local group=D.Groups[i]
+			local id=directAction(i)
+			local selected=id~=nil and selectedId==id
+			local score,rank=0,0
+			for j,technique in group.ids do
+				if state and Controller.IsUnlocked(technique) then
+					local current=(state:GetAttribute("Rank_"..D.Spells[technique].line) or 0) :: number
+					score+=1+current
+					rank=math.max(rank,current)
 				end
-				View.showRank(b,hero,score)
+				if not id and selectedId and selectedId==action(i,j) then selected=true end
 			end
+			View.showRank(b,hero,score)
+			if not b.Visible then continue end
+			local open=deck.Visible and i==page
+			local reason=if id then Controller.AbilityUnavailable(id) else nil
+			local actionHint:string?=nil
 			local character=player.Character
 			local activeEye=character~=nil and ((id=="ItachiEye" and character:GetAttribute("ItachiEye")==true) or (hero=="Neji" and id=="NejiEye" and character:GetAttribute("NejiEye")==true) or (hero=="Madara" and id=="MadaraEye" and character:GetAttribute("MadaraEye")==true) or (hero=="Obito" and id~=nil and character:GetAttribute("ObitoEye")==true)
-				or (hero=="Kakashi" and i==5 and nagato and character:GetAttribute("KakashiEyeActive")==true))
+				or (hero=="Kakashi" and i==5 and character:GetAttribute("KakashiEyeActive")==true))
+			local title=b:FindFirstChild("Name") :: TextLabel
 			if id then
 				local spell=D.Spells[id]
-				local title=b:FindFirstChild("Name") :: TextLabel
-				local state=player:FindFirstChild("HeroState")
-				local name=if id=="MadaraEye" then Madara.eyeName(if state then (state:GetAttribute("Rank_MadaraEye") or 0) :: number else 0) else spell.name
-				if character and id=="ItachiWater" and character:GetAttribute("ItachiDecoy") then name="Взорвать" end
-                if id=="ItachiEye" and activeEye then name="Закрыть глаз" end
-                if character and id=="NejiSpin" and character:GetAttribute("NejiCast")==id then name="Остановить" end
-                if character and id=="NejiEye" and character:GetAttribute("NejiForward") then name="Взгляд вдаль" end
-                if id=="GuyGate" and character then
+				rank=if state then (state:GetAttribute("Rank_"..spell.line) or 0) :: number else 0
+				local name=if id=="MadaraEye" then Madara.eyeName(rank) else spell.name
+				if character and id=="ItachiWater" and character:GetAttribute("ItachiDecoy") then name="Взорвать";actionHint=name end
+				if id=="ItachiEye" and activeEye then name="Закрыть глаз" end
+				if character and id=="NejiSpin" and character:GetAttribute("NejiCast")==id then name="Остановить";actionHint="Стоп" end
+				if character and id=="NejiEye" and character:GetAttribute("NejiForward") then name="Взгляд вдаль";actionHint="Вдаль" end
+				if id=="GuyGate" and character then
 					local gate=(character:GetAttribute("GuyGate") or 0) :: number
-					local rank=if state then (state:GetAttribute("Rank_GuyGate") or 0) :: number else 0
 					local remaining=((character:GetAttribute("GuyAdvanceUntil") or 0) :: number)-workspace:GetServerTimeNow()
 					name=if gate==0 then "Врата I" elseif gate<rank and remaining>0 then "→ "..(gate+1).." · "..math.ceil(remaining).." с" else "Врата "..gate
+					if gate>0 then actionHint=name end
 				end
 				title.Text=if id=="MadaraEye" then (if activeEye then "Закрыть глаз" else "Открыть глаз") else name
 				if tooltip.hovered(b) then
 					local prompt=if spell.target=="Point" then "ЛКМ — указать точку" elseif activeEye then "Закрыть глаз" elseif spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i
-					tooltip.show(b,tostring(i),if hero=="Itachi" then "Итачи" elseif hero=="Neji" then "Неджи" elseif hero=="Zabuza" then "Забуза" elseif hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",Controller.AbilityUnavailable(id) or prompt)
+					tooltip.show(b,tostring(i),if hero=="Itachi" then "Итачи" elseif hero=="Neji" then "Неджи" elseif hero=="Zabuza" then "Забуза" elseif hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",reason or prompt)
+				end
+			else
+				title.Text=group.name
+				if tooltip.hovered(b) then
+					local hints:{string}={}
+					for j,key in keys do
+						local technique=action(i,j)
+						if technique and Controller.IsUnlocked(technique) then
+							table.insert(hints,key.." · "..D.Spells[technique].name)
+						end
+					end
+					tooltip.show(b,tostring(i),"Группа техник",group.name,table.concat(hints,"\n"),nil,tostring(i)..(if open then " — закрыть" else " — открыть"))
 				end
 			end
-			if nagato then
-				local first=id or action(i,1) or D.Groups[i].ids[1]
-				showIcon(b,first)
-				local remaining,duration=Controller.Cooldown(first)
-				CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
-			end
-			b.BackgroundColor3=if (deck.Visible and i==page) or activeEye then Color3.fromRGB(87,59,104) else View.Card
-		end
-		if nagato then
-			local width=Layout.consoleWidth(lastSlot)
-			if panel.Size.X.Offset~=width then panel.Size=UDim2.fromOffset(width,Layout.ConsoleHeight) end
+			if b:GetAttribute("ActionHint")~=actionHint then b:SetAttribute("ActionHint",actionHint) end
+			local first=id or action(i,1) or group.ids[1]
+			showIcon(b,first)
+			local remaining,duration=Controller.Cooldown(first)
+			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
+			local status=b:FindFirstChild("Status") :: TextLabel
+			status.Text=if not id then (if open then "ОТКРЫТО" else "ОТКРЫТЬ") elseif activeEye then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then reason elseif remaining>0 then math.ceil(remaining).." с" else "Готово"
+			View.skillState(b,activeEye or open,selected,id==nil,rank,id~=nil and (reason~=nil or remaining>0))
 		end
 		if player:GetAttribute("AbilityFamily")~=family then deck.Visible=false;return end
 		if not nagato then hide();return end

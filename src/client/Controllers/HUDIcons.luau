@@ -24,6 +24,10 @@ function Icons.draw(parent: GuiObject, id: string): Frame
  id=obitoIcons[id] or id
 	local canvas=Instance.new("Frame"); canvas.Name="Icon"; canvas.Size=UDim2.fromScale(1,1)
 	canvas.BackgroundColor3=palettes[id] or Color3.fromRGB(65,87,105); canvas.BorderSizePixel=0; canvas.Parent=parent
+	if parent:GetAttribute("RoundArt") then
+		canvas:SetAttribute("RoundArt",true)
+		Instance.new("UICorner",canvas).CornerRadius=UDim.new(1,0)
+	end
  if Naruto.allowed(original) or original=="GamakichiOil" or original=="GamakichiChop" then
   local tiles=require(script.Parent.NarutoIconData)
   if (tiles :: any)[original]~=nil then

@@ -1,19 +1,32 @@
 --!strict
--- Reference space: 1920x1080. Scale with height; never stretch on ultrawide.
-local Layout = { ConsoleWidth = 900, ConsoleHeight = 164, TopWidth = 920, TopHeight = 48, DeckHeight=126,
-	SkillLeft = 240, InventoryInset = 196, InventoryGap = 14 }
-local stride = 75
-function Layout.skill(index: number): (number, number, number, number)
-	return Layout.SkillLeft+(index-1)*stride,24,72,90
+-- Design units at 1080p. Keep the two side panels balanced about the skill row.
+local Layout = {
+	TopWidth = 920, TopHeight = 48, DeckHeight = 126,
+	ConsoleWidth = 516, ConsoleHeight = 116, FoxHeight = 131,
+	SkillLeft = 156, SkillSize = 56, SkillStep = 66,
+	InventoryInset = 144, InventoryGap = 12,
+	ItemSize = 36, ForestHeight = 164,
+}
+function Layout.consoleWidth(count: number): number
+	local row = count * Layout.SkillStep - (Layout.SkillStep - Layout.SkillSize)
+	return math.max(Layout.ConsoleWidth, Layout.SkillLeft + row + Layout.InventoryGap + Layout.InventoryInset)
 end
--- Locked groups can leave holes. Reserve space through the last visible hotkey.
-function Layout.consoleWidth(lastSlot: number): number
-	return math.max(Layout.ConsoleWidth,Layout.SkillLeft+lastSlot*stride+Layout.InventoryGap+Layout.InventoryInset)
+
+-- Index is the position among visible skills. Locked slots never reserve a gap
+-- or change a shortcut, even if a form temporarily hides a skill in the middle.
+function Layout.skill(index: number, count: number): (number, number, number, number)
+	local center = Layout.consoleWidth(count)/2 + (index - (count+1)/2) * Layout.SkillStep
+	return center - Layout.SkillSize/2, 3, Layout.SkillSize, Layout.SkillSize
 end
 function Layout.itemOffset(index: number): (number,number)
-	return -Layout.InventoryInset+((index-1)%3)*62,24+math.floor((index-1)/3)*52
+	return -Layout.InventoryInset + 11 + ((index-1)%3)*41, 7 + math.floor((index-1)/3)*40
 end
-function Layout.scale(width: number, height: number, consoleWidth: number?): number
-	return math.min(height / 1080, (width - 32) / (consoleWidth or Layout.ConsoleWidth), (width - 240) / Layout.TopWidth)
+-- Shared scoreboard and roster scaling.
+function Layout.scale(width: number, height: number): number
+	return math.min(height/1080, (width-240)/Layout.TopWidth)
+end
+function Layout.panelScale(width: number, height: number, panelWidth: number): number
+	-- Small screens keep a readable key label and space on either side for buffs.
+	return math.max(.1, math.min(.32 + height/1588, height/924, (width-24)/(panelWidth+238)))
 end
 return table.freeze(Layout)

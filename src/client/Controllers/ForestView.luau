@@ -14,7 +14,7 @@ local function deadline(source: Instance, key: string): number
 end
 -- Keep all seven possible effects beside the inventory, below the spellbooks.
 local function forestStatus(panel:Frame)
-	local stack=View.frame(panel,"ForestStatus",UDim2.fromOffset(158,Layout.ConsoleHeight),UDim2.new(1,8,1,0))
+	local stack=View.frame(panel,"ForestStatus",UDim2.fromOffset(158,Layout.ForestHeight),UDim2.new(1,8,1,0))
 	stack.BackgroundTransparency=1
 	stack.AnchorPoint=Vector2.new(0,1)
 	local scale=Instance.new("UIScale")

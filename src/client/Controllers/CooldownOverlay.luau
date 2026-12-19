@@ -2,7 +2,7 @@
 local Run = game:GetService("RunService")
 local Overlay = {}
 type Display = {
-	root: Frame, halves: {Frame}, gradients: {UIGradient}, label: TextLabel,
+	round: boolean, root: Frame, halves: {Frame}, gradients: {UIGradient}, label: TextLabel,
 	finish: number, duration: number, seconds: number,
 }
 local displays: {[GuiObject]: Display} = {}
@@ -17,7 +17,7 @@ local function create(icon: GuiObject): Display
 	local root=Instance.new("Frame")
 	root.Name="Cooldown";root.BackgroundTransparency=1;root.Size=UDim2.fromScale(1,1)
 	root.ZIndex=2;root.Parent=icon
-	local display: Display={root=root,halves={},gradients={},label=Instance.new("TextLabel"),finish=0,duration=0,seconds=-1}
+	local display: Display={round=icon:GetAttribute("RoundArt")==true,root=root,halves={},gradients={},label=Instance.new("TextLabel"),finish=0,duration=0,seconds=-1}
 	for i=1,2 do
 		-- Both gradients rotate around the centre of the original square.
 		local right=i==1
@@ -29,6 +29,7 @@ local function create(icon: GuiObject): Display
 		shade.Name="Fog";shade.BorderSizePixel=0;shade.BackgroundColor3=Color3.fromRGB(42,48,59)
 		shade.BackgroundTransparency=.22;shade.Size=UDim2.fromScale(2,1)
 		shade.Position=UDim2.fromScale(if right then -1 else 0,0);shade.Parent=clip
+		if display.round then Instance.new("UICorner",shade).CornerRadius=UDim.new(1,0) end
 		local gradient=Instance.new("UIGradient")
 		gradient.Transparency=edge;gradient.Parent=shade
 		display.halves[i]=clip;display.gradients[i]=gradient
@@ -60,7 +61,7 @@ local function paint(d: Display, now: number)
 	-- the corners of a square icon. Start at twelve o'clock and move clockwise.
 	local progress=math.clamp(1-left/d.duration,0,1)
 	local quadrant=math.floor(progress*4+.5)
-	local angle=90*quadrant+math.deg(math.atan((4*progress-quadrant)*2))
+	local angle=if d.round then 360*progress else 90*quadrant+math.deg(math.atan((4*progress-quadrant)*2))
 	d.halves[1].Visible=progress<.5
 	d.gradients[1].Rotation=math.min(180,angle)
 	d.gradients[2].Enabled=progress>.5

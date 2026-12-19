@@ -26,8 +26,10 @@ function M.context():Menu.Context
 end
 -- Show the combo once per round, counting only time the player can read it.
 local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
- local tip=View.frame(panel,"CloneComboTip",UDim2.fromOffset(450,78),UDim2.fromOffset(240,-8))
- tip.AnchorPoint=Vector2.new(0,1);tip.Visible=false;View.border(tip,View.Gold)
+ local prompt=panel:WaitForChild("AbilityStatus") :: TextLabel
+ local item=panel:WaitForChild("ItemTooltip") :: TextLabel
+ local tip=View.frame(panel,"CloneComboTip",UDim2.fromOffset(450,78),UDim2.new(.5,0,0,-10))
+ tip.AnchorPoint=Vector2.new(.5,1);tip.Visible=false;View.round(tip,8);tip.BackgroundColor3=View.Ink;View.border(tip,View.Brass)
  local keys=View.label(tip,"Keys",UDim2.fromOffset(126,28),UDim2.fromOffset(10,4),19)
  keys.BackgroundTransparency=0;keys.BackgroundColor3=View.Card;keys.Font=Enum.Font.GothamBold
  keys.Text=Descriptions.CloneComboKeys;keys.TextColor3=View.Gold
@@ -46,7 +48,7 @@ local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
   local ready=p:GetAttribute("HeroId")=="OrangeNinja" and state~=nil
    and ((state:GetAttribute("Rank_Rasengan") or 0) :: number)>0
    and ((state:GetAttribute("Rank_ShadowClones") or 0) :: number)>0
-  tip.Visible=ready and not deck.Visible and not blocked() and not Controller.SelectedAbility() and Rounds.Accepts(Rounds.Current())
+  tip.Visible=ready and not prompt.Visible and not item.Visible and not deck.Visible and not blocked() and not Controller.SelectedAbility() and not Controller.Rejection() and Rounds.Accepts(Rounds.Current())
   if not tip.Visible then return end
   remaining-=dt
   if remaining<=0 then tip.Visible=false end

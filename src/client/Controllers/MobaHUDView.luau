@@ -16,15 +16,150 @@ end
 function View.border(parent: GuiObject, color: Color3)
 	local stroke = Instance.new("UIStroke"); stroke.Color = color; stroke.Transparency = .35; stroke.Parent = parent
 end
+-- The round seals share the same art, rank state and key bindings as the spellbooks.
+local Layout = require(script.Parent.HUDLayout)
+View.Ink = Color3.fromRGB(13, 21, 34)
+View.Brass = Color3.fromRGB(222, 173, 94)
+View.Ember = Color3.fromRGB(246, 101, 51)
+local cyan = Color3.fromRGB(102, 228, 244)
+local muted = Color3.fromRGB(115, 131, 156)
+local numerals = {"I","II","III","IV","V","VI","VII","VIII","IX","X"}
+function View.round(object: GuiObject, radius: number?)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = if radius then UDim.new(0,radius) else UDim.new(1,0)
+	corner.Parent = object
+end
+
+function View.rim(object: GuiObject, color: Color3, thickness: number): UIStroke
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Color = color
+	stroke.Thickness = thickness
+	stroke.Parent = object
+	return stroke
+end
+
+function View.tint(object: GuiObject, top: Color3, bottom: Color3)
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new(top, bottom)
+	gradient.Rotation = 90
+	gradient.Parent = object
+end
+
+function View.fit(label: TextLabel, size: number)
+	label.TextTruncate = Enum.TextTruncate.None
+	label.TextScaled = true
+	local cap = Instance.new("UITextSizeConstraint")
+	cap.MaxTextSize = size
+	cap.Parent = label
+end
+
+function View.skill(panel: Frame, name: string, index: number): TextButton
+	local button = Instance.new("TextButton")
+	button.Name = name
+	button.Text = ""
+	button.AutoButtonColor = false
+	button.BackgroundTransparency = 1
+	-- The bottom of the key badge is part of the clickable area.
+	button.Size = UDim2.fromOffset(Layout.SkillSize,Layout.SkillSize+13)
+	button.Visible = false
+	button:SetAttribute("SkillIndex",index)
+	local shadow = View.frame(button,"Shadow",UDim2.fromOffset(62,62),UDim2.fromOffset(-3,-2))
+	shadow.BackgroundColor3 = View.Ink
+	View.round(shadow)
+	local disc = View.frame(button,"Disc",UDim2.fromOffset(56,56),UDim2.new())
+	disc.BackgroundColor3 = View.Ink
+	View.round(disc)
+	View.rim(disc,View.Brass,1.5)
+	local art = View.frame(button,"Symbol",UDim2.fromOffset(50,50),UDim2.fromOffset(3,3))
+	art.BackgroundTransparency = 1
+	art:SetAttribute("RoundArt",true)
+	local dim = View.frame(button,"Dim",art.Size,art.Position)
+	dim.ZIndex = 2
+	dim.BackgroundColor3 = View.Ink
+	dim.BackgroundTransparency = .52
+	dim.Visible = false
+	View.round(dim)
+	local key = View.label(button,"Key",UDim2.fromOffset(23,23),UDim2.new(.5,0,0,57),16)
+	key.AnchorPoint = Vector2.new(.5,.5)
+	key.Font = Enum.Font.GothamBold
+	key.BackgroundTransparency = 0
+	key.BackgroundColor3 = View.Ink
+	key.TextColor3 = Color3.new(1,1,1)
+	key.ZIndex = 4
+	View.round(key)
+	View.rim(key,View.Brass,1)
+	View.fit(key,16)
+	local rank = View.label(button,"Rank",UDim2.fromOffset(22,16),UDim2.new(1,-17,0,0),11)
+	rank.TextColor3 = Color3.fromRGB(255,223,158)
+	rank.Font = Enum.Font.GothamBold
+	rank.BackgroundColor3 = View.Ink
+	rank.BackgroundTransparency = .04
+	rank.ZIndex = 3
+	View.round(rank,6)
+	View.fit(rank,11)
+	-- A vermilion seal marks a group of jutsu, independent of its active state.
+	local seal = View.frame(button,"Book",UDim2.fromOffset(13,13),UDim2.fromOffset(0,3))
+	seal.Rotation = 45
+	seal.BackgroundColor3 = Color3.fromRGB(183,55,34)
+	seal.ZIndex = 3
+	View.round(seal,2)
+	View.rim(seal,Color3.fromRGB(255,198,121),1)
+	for _,x in {4,8} do
+		local line = View.frame(seal,"Fold",UDim2.fromOffset(2,7),UDim2.fromOffset(x-1,3))
+		line.BackgroundColor3 = Color3.fromRGB(255,231,193)
+	end
+	local hint = View.label(button,"Hint",UDim2.fromOffset(64,17),UDim2.fromOffset(-4,33),12)
+	hint.Font = Enum.Font.GothamBold
+	hint.BackgroundTransparency = .04
+	hint.BackgroundColor3 = View.Ink
+	hint.TextColor3 = Color3.fromRGB(255,215,139)
+	hint.ZIndex = 3
+	hint.Visible = false
+	View.fit(hint,12)
+	View.round(hint,5)
+	for _,field in {"Name","Status"} do
+		local label = View.label(button,field,UDim2.new(),UDim2.new(),12)
+		label.Visible = false
+	end
+	button.Parent = panel
+	return button
+end
+
+function View.skillState(button: TextButton, active: boolean, selected: boolean, book: boolean, rank: number, disabled: boolean)
+	local color = if selected then cyan elseif active then View.Ember elseif disabled then muted else View.Brass
+	local rim = (button:FindFirstChild("Disc") :: Frame):FindFirstChildOfClass("UIStroke")
+	if rim then rim.Color = color end
+	local shadow = button:FindFirstChild("Shadow") :: Frame
+	shadow.BackgroundColor3 = if selected or active then color:Lerp(View.Ink,.32) else View.Ink
+	local key = button:FindFirstChild("Key") :: TextLabel
+	local ring = key:FindFirstChildOfClass("UIStroke")
+	if ring then ring.Color = color end
+	key.BackgroundColor3 = if selected or active then color else View.Ink
+	key.TextColor3 = if selected or active then View.Ink else Color3.new(1,1,1)
+	local medal = button:FindFirstChild("Rank") :: TextLabel
+	medal.Visible = rank > 0
+	medal.Text = numerals[rank] or tostring(rank)
+	local seal = button:FindFirstChild("Book") :: Frame
+	seal.Visible = book
+	local dim = button:FindFirstChild("Dim") :: Frame
+	local clock = (button:FindFirstChild("Symbol") :: Frame):FindFirstChild("Cooldown")
+	dim.Visible = disabled and not active and not selected and not (clock and clock:IsA("Frame") and clock.Visible)
+	local hint = button:FindFirstChild("Hint") :: TextLabel
+	local action = button:GetAttribute("ActionHint")
+	hint.Visible = typeof(action) == "string"
+	hint.Text = if typeof(action) == "string" then action else ""
+end
+
 -- Remember the rank while a slot is hidden so its first unlock also flashes.
 function View.showRank(button: GuiObject, hero: string, rank: number)
  local previous = button:GetAttribute("ShownRank")
  if button:GetAttribute("RankOwner") == hero and rank == previous then return end
  if button:GetAttribute("RankOwner") == hero and typeof(previous) == "number" and rank > previous then
-  local border = button:FindFirstChildOfClass("UIStroke")
+  local border = (button:FindFirstChild("Disc") or button):FindFirstChildOfClass("UIStroke")
   if border then
    border.Thickness = 3
-   game:GetService("TweenService"):Create(border,TweenInfo.new(.55),{Thickness=1}):Play()
+   game:GetService("TweenService"):Create(border,TweenInfo.new(.55),{Thickness=1.5}):Play()
   end
  end
  button:SetAttribute("RankOwner",hero)
@@ -38,6 +173,11 @@ function View.portrait(parent: Instance, size: UDim2, position: UDim2): Portrait
 	viewport.Ambient = Color3.fromRGB(180,180,180); viewport.Parent = parent
 	return { viewport = viewport, source = nil, copy = nil, appearance = "",generation=0,pending=nil,pendingSource=nil }
 end
+local function clearBust(viewport: ViewportFrame)
+	for _,child in viewport:GetChildren() do
+		if child:IsA("WorldModel") or child:IsA("Camera") then child:Destroy() end
+	end
+end
 function View.updatePortrait(portrait: Portrait, source: Model?)
 	local costume = if source then source:FindFirstChild("HeroAppearance") else nil
  local owner=if source then game:GetService("Players"):GetPlayerFromCharacter(source) else nil
@@ -45,7 +185,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  local hero=if typeof(heroValue)=="string" then heroValue else nil
  if portrait.hero~=hero then
   portrait.generation+=1
-  portrait.viewport:ClearAllChildren()
+  clearBust(portrait.viewport)
   portrait.hero=hero
   portrait.copy=nil
   portrait.source=nil
@@ -60,7 +200,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  end
 	if not source then
   portrait.generation+=1;portrait.pending=nil;portrait.pendingSource=nil
-  portrait.source=nil;portrait.appearance="";portrait.copy=nil;portrait.viewport:ClearAllChildren();return
+  portrait.source=nil;portrait.appearance="";portrait.copy=nil;clearBust(portrait.viewport);return
  end
  -- Keep the current portrait through partial replication and texture loading.
  if not costume or costume:GetAttribute("AppearanceVersion")~=appearance then return end
@@ -148,7 +288,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
    if portrait.generation==generation then portrait.pending=nil;portrait.pendingSource=nil end
    return
   end
-  portrait.viewport:ClearAllChildren()
+  clearBust(portrait.viewport)
   world.Parent=portrait.viewport;camera.Parent=portrait.viewport;portrait.viewport.CurrentCamera=camera
   portrait.copy=copy;portrait.source=source;portrait.appearance=appearance;portrait.pending=nil;portrait.pendingSource=nil
  end)

@@ -22,6 +22,70 @@ local timedEffects={
 }
 local HUD={}
 local started=false
+local paper=Color3.fromRGB(255,224,166)
+local soft=Color3.fromRGB(159,184,202)
+local trim=Color3.fromRGB(150,120,78)
+
+local function plate(parent: Instance,name: string,size: UDim2,position: UDim2): Frame
+ local box=View.frame(parent,name,size,position)
+ box.BackgroundColor3=Color3.new(1,1,1)
+ View.round(box,10)
+ View.tint(box,Color3.fromRGB(33,47,66),View.Ink)
+ View.rim(box,trim,1)
+ return box
+end
+
+local function mark(parent: GuiObject,x: number,y: number,w: number,h: number,angle: number,color: Color3)
+ local stroke=View.frame(parent,"Mark",UDim2.fromOffset(w,h),UDim2.fromOffset(x,y))
+ stroke.AnchorPoint=Vector2.new(.5,.5)
+ stroke.Rotation=angle
+ stroke.BackgroundColor3=color
+end
+
+local function numberLabel(parent: GuiObject,name: string,x: number,y: number,w: number,h: number,size: number): TextLabel
+ local label=View.label(parent,name,UDim2.fromOffset(w,h),UDim2.fromOffset(x,y),size)
+ label.Font=Enum.Font.GothamBold
+ View.fit(label,size)
+ return label
+end
+
+-- Only visible buttons participate. A form change can hide and show several in one pass.
+local function bindLayout(panel: Frame,player: Player,foxTrack: Frame)
+ local buttons: {TextButton}={}
+ local queued=false
+ local function reflow()
+  queued=false
+  local count=0
+  for _,button in buttons do if button.Visible then count+=1 end end
+  local fox=player:GetAttribute("HeroId")=="OrangeNinja"
+  foxTrack.Visible=fox
+  panel.Size=UDim2.fromOffset(Layout.consoleWidth(count),if fox then Layout.FoxHeight else Layout.ConsoleHeight)
+  local index=0
+  for _,button in buttons do
+   if not button.Visible then continue end
+   index+=1
+   local x,y=Layout.skill(index,count)
+   button.Position=UDim2.fromOffset(x,y)
+  end
+ end
+ local function queue()
+  if queued then return end
+  queued=true
+  task.defer(reflow)
+ end
+ for _,child in panel:GetChildren() do
+  if child:IsA("TextButton") and child:GetAttribute("SkillIndex") then
+   table.insert(buttons,child)
+   child:GetPropertyChangedSignal("Visible"):Connect(queue)
+  end
+ end
+ table.sort(buttons,function(a,b)
+  return (a:GetAttribute("SkillIndex") :: number)<(b:GetAttribute("SkillIndex") :: number)
+ end)
+ player:GetAttributeChangedSignal("HeroId"):Connect(queue)
+ reflow()
+end
+
 function HUD.Start()
  if started then return end; started=true; Controller.Start()
  local player=Players.LocalPlayer
@@ -30,24 +94,83 @@ function HUD.Start()
  local gui=Instance.new("ScreenGui"); gui.Name="AbilityHUD"; gui.ResetOnSpawn=false; gui.DisplayOrder=8
  gui.ScreenInsets=Enum.ScreenInsets.None; gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; gui.Parent=player:WaitForChild("PlayerGui")
  local panel=View.frame(gui,"Abilities",UDim2.fromOffset(Layout.ConsoleWidth,Layout.ConsoleHeight),UDim2.fromScale(.5,1)); panel.AnchorPoint=Vector2.new(.5,1)
- View.border(panel,View.Gold); local scale=Instance.new("UIScale"); scale.Parent=panel
- local portrait=View.portrait(panel,UDim2.fromOffset(108,132),UDim2.fromOffset(4,25))
- local hero=View.label(panel,"HeroName",UDim2.fromOffset(108,22),UDim2.fromOffset(4,2),13)
+ panel.Position=UDim2.new(.5,0,1,-8)
+ panel.BackgroundTransparency=1
+ local scale=Instance.new("UIScale",panel)
+ -- Narrow braided cord links the seals without covering the map between them.
+ local cord=View.frame(panel,"Cord",UDim2.new(1,-288,0,7),UDim2.fromOffset(144,28))
+ cord.BackgroundColor3=View.Ink
+ local braid=View.frame(cord,"Braid",UDim2.new(1,0,0,3),UDim2.fromOffset(0,2))
+ braid.BackgroundColor3=Color3.fromRGB(184,66,42)
+ for _,side in {0,1} do
+  local knot=View.frame(cord,"Knot",UDim2.fromOffset(9,9),UDim2.new(side,if side==0 then 5 else -5,.5,0))
+  knot.AnchorPoint=Vector2.new(.5,.5)
+  knot.Rotation=45
+  knot.BackgroundColor3=View.Brass
+  View.rim(knot,View.Ink,1)
+  mark(knot,4.5,4.5,4,4,0,View.Ink)
+ end
+ local card=plate(panel,"CombatStats",UDim2.fromOffset(144,111),UDim2.new())
+ local portrait=View.portrait(panel,UDim2.fromOffset(66,66),UDim2.fromOffset(7,7))
+ View.round(portrait.viewport)
+ View.rim(portrait.viewport,View.Brass,2)
+ portrait.viewport.BackgroundColor3=Color3.fromRGB(50,64,83)
+ local level=numberLabel(panel,"Level",50,51,25,25,15)
+ level.BackgroundTransparency=0
+ level.BackgroundColor3=View.Ink
+ level.TextColor3=paper
+ View.round(level)
+ View.rim(level,View.Ember,2)
+ -- Kunai, armour and speed marks sit beside the three combat values.
+ local steel=Color3.fromRGB(253,159,112)
+ mark(card,87,17,4,12,42,steel)
+ mark(card,83,22,10,2,42,steel)
+ mark(card,81,25,2,5,42,steel)
+ mark(card,85,42,10,10,45,soft)
+ mark(card,85,39,14,7,0,soft)
+ mark(card,85,41,2,9,0,View.Ink)
+ for i=0,2 do mark(card,80+i*5,64,3,11,25,paper) end
+ local attack=numberLabel(card,"Attack",95,9,45,21,14)
+ local defense=numberLabel(card,"Defense",95,32,45,21,14)
+ local speed=numberLabel(card,"Speed",95,54,45,21,14)
+ local hero=numberLabel(panel,"HeroName",7,85,104,20,14)
+ hero.TextColor3=paper
  local function updateHeroName()
-  panel.Size=UDim2.fromOffset(Layout.ConsoleWidth,Layout.ConsoleHeight)
   local heroId=player:GetAttribute("HeroId")
   local selected=if typeof(heroId)=="string" then Heroes[heroId] else nil
   hero.Text=if selected then selected.HUDName else "—"
  end
  player:GetAttributeChangedSignal("HeroId"):Connect(updateHeroName)
  updateHeroName()
- local level=View.label(panel,"Level",UDim2.fromOffset(30,26),UDim2.fromOffset(82,130),17); level.BackgroundTransparency=0; level.BackgroundColor3=View.Background; level.TextColor3=View.Gold
- local xpTrack=View.frame(panel,"XP",UDim2.fromOffset(108,4),UDim2.fromOffset(4,159)); xpTrack.BackgroundColor3=View.Card
- local xpFill=View.frame(xpTrack,"Fill",UDim2.fromScale(0,1),UDim2.new()); xpFill.BackgroundColor3=View.Gold
- local stats=View.label(panel,"CombatStats",UDim2.fromOffset(116,124),UDim2.fromOffset(119,29),13); stats.TextXAlignment=Enum.TextXAlignment.Left; stats.TextYAlignment=Enum.TextYAlignment.Top
- local kda=View.label(panel,"KDA",UDim2.fromOffset(116,22),UDim2.fromOffset(119,2),12)
- local points=View.label(panel,"AbilityStatus",UDim2.fromOffset(336,16),UDim2.fromOffset(240,0),12); points.TextColor3=View.Gold
- local gold=View.label(panel,"Gold",UDim2.fromOffset(186,27),UDim2.new(1,-Layout.InventoryInset,0,128),17); gold.TextColor3=View.Gold
+ local xpTrack=View.frame(panel,"XP",UDim2.fromOffset(126,4),UDim2.fromOffset(9,79))
+ xpTrack.BackgroundColor3=Color3.fromRGB(64,75,88)
+ local xpFill=View.frame(xpTrack,"Fill",UDim2.fromScale(0,1),UDim2.new())
+ xpFill.BackgroundColor3=View.Brass
+ local points=View.label(panel,"AbilityStatus",UDim2.fromOffset(480,34),UDim2.new(.5,0,0,-9),15)
+ points.AnchorPoint=Vector2.new(.5,1)
+ points.BackgroundTransparency=.07
+ points.BackgroundColor3=View.Ink
+ points.ZIndex=9
+ points.TextWrapped=true
+ points.Visible=false
+ View.round(points,8)
+ View.fit(points,15)
+ View.rim(points,trim,1)
+ local bag=plate(panel,"Inventory",UDim2.fromOffset(Layout.InventoryInset,111),UDim2.new(1,-Layout.InventoryInset,0,0))
+ local gold=View.label(panel,"Gold",UDim2.fromOffset(122,22),UDim2.new(1,-Layout.InventoryInset+11,0,86),16)
+ gold.Font=Enum.Font.GothamBold
+ gold.TextColor3=paper
+ local coin=View.frame(bag,"Ryo",UDim2.fromOffset(15,15),UDim2.fromOffset(15,89))
+ View.round(coin)
+ coin.BackgroundColor3=Color3.fromRGB(255,194,76)
+ View.rim(coin,Color3.fromRGB(157,91,29),1)
+ mark(coin,7.5,7.5,6,6,0,View.Ink)
+ local shopKey=numberLabel(bag,"ShopKey",110,87,21,19,13)
+ shopKey.Text="B"
+ shopKey.BackgroundColor3=View.Ink
+ shopKey.BackgroundTransparency=0
+ View.round(shopKey,5)
+ View.rim(shopKey,trim,1)
  local function shopButton(parent: GuiObject, onClick: () -> ())
   local hit = Instance.new("TextButton")
   hit.Name = "OpenShop"
@@ -59,31 +182,129 @@ function HUD.Start()
   hit.Activated:Connect(function() onClick() end)
  end
  shopButton(gold,function() Shop.OpenFromHUD:Fire() end)
- local statsToggle=Instance.new("TextButton"); statsToggle.Name="StatsToggle"; statsToggle.Text="I  Характеристики"; statsToggle.Size=UDim2.fromOffset(116,23); statsToggle.Position=UDim2.fromOffset(119,137); statsToggle.TextSize=10; statsToggle.BackgroundColor3=View.Card; statsToggle.TextColor3=View.Gold; statsToggle.Parent=panel
- local statsPanel=View.frame(panel,"CharacterStats",UDim2.fromOffset(350,374),UDim2.fromOffset(0,-384)); statsPanel.Visible=false; View.border(statsPanel,View.Gold)
- local statsText=View.label(statsPanel,"Values",UDim2.new(1,-24,1,-24),UDim2.fromOffset(12,12),14); statsText.TextXAlignment=Enum.TextXAlignment.Left; statsText.TextYAlignment=Enum.TextYAlignment.Top
- local function toggle() statsPanel.Visible=not statsPanel.Visible; player:SetAttribute("StatsOpen",statsPanel.Visible) end
+ local statsToggle=Instance.new("TextButton")
+ statsToggle.Name="StatsToggle"
+ statsToggle.Text=""
+ statsToggle.Size=card.Size
+ statsToggle.BackgroundTransparency=1
+ statsToggle.ZIndex=4
+ statsToggle.Parent=panel
+ local info=numberLabel(statsToggle,"Key",111,86,21,19,13)
+ info.BackgroundColor3=View.Ink
+ info.BackgroundTransparency=0
+ info.Text="I"
+ View.round(info,5)
+ View.rim(info,trim,1)
+ local statsPanel=plate(panel,"CharacterStats",UDim2.fromOffset(352,382),UDim2.fromOffset(0,-10))
+ statsPanel.AnchorPoint=Vector2.new(0,1)
+ statsPanel.Visible=false
+ statsPanel.ZIndex=15
+ statsPanel.Active=true
+ local heading=View.label(statsPanel,"Title",UDim2.fromOffset(280,24),UDim2.fromOffset(16,12),16)
+ heading.Font=Enum.Font.GothamBold
+ heading.TextXAlignment=Enum.TextXAlignment.Left
+ heading.TextColor3=paper
+ local kda=View.label(statsPanel,"KDA",UDim2.fromOffset(306,22),UDim2.fromOffset(16,38),13)
+ kda.TextXAlignment=Enum.TextXAlignment.Left
+ kda.TextColor3=soft
+ mark(statsPanel,176,67,320,1,0,trim)
+ mark(statsPanel,176,67,8,8,45,View.Ember)
+ local close=Instance.new("TextButton")
+ close.Name="Close"
+ close.BackgroundTransparency=1
+ close.Text="×"
+ close.TextSize=24
+ close.TextColor3=paper
+ close.Size=UDim2.fromOffset(36,36)
+ close.Position=UDim2.new(1,-43,0,4)
+ close.Parent=statsPanel
+ local values=View.frame(statsPanel,"Values",UDim2.fromOffset(320,288),UDim2.fromOffset(16,81))
+ values.BackgroundTransparency=1
+ local fields: {[string]: TextLabel}={}
+ local function field(id: string,title: string,x: number,y: number,width: number)
+  local caption=View.label(values,id.."Title",UDim2.fromOffset(width-43,20),UDim2.fromOffset(x,y),13)
+  caption.Text=title
+  caption.TextColor3=soft
+  caption.TextXAlignment=Enum.TextXAlignment.Left
+  local value=numberLabel(values,id,x+width-63,y,63,20,14)
+  value.TextXAlignment=Enum.TextXAlignment.Right
+  fields[id]=value
+ end
+ for i,pair in {{"Strength","Сила"},{"Agility","Ловкость"},{"Intelligence","Интеллект"}} do
+  local badge=plate(values,pair[1],UDim2.fromOffset(100,47),UDim2.fromOffset((i-1)*110,0))
+  local caption=View.label(badge,"Title",UDim2.fromOffset(100,20),UDim2.new(),12)
+  caption.Text=pair[2]
+  caption.TextColor3=soft
+  local value=numberLabel(badge,"Value",0,19,100,23,17)
+  value.TextColor3=paper
+  fields[pair[1]]=value
+ end
+ for i,pair in {{"Attack","Атака"},{"Defense","Броня"},{"MagicResistance","Маг. защита"},{"HealthRegen","Лечение/с"},
+  {"ManaRegen","Чакра/с"},{"AttackDamageMultiplier","Множитель"},{"AttackDamageBonus","Бонус атаки"},
+  {"Pierce","Проб. брони"},{"Breach","Проб. магии"}} do
+  field(pair[1],pair[2],0,59+(i-1)*26,149)
+ end
+ mark(values,160,173,1,222,0,Color3.fromRGB(64,77,94))
+ for i,pair in {{"Rate","Ударов/с"},{"WalkSpeed","Скорость"},{"Tenacity","Стойкость"},{"Power","Техники"},
+  {"Haste","Ускор. КД"},{"Critical","Крит"},{"Drain","Вампиризм"},{"Tempo","Темп"}} do
+  field(pair[1],pair[2],172,59+(i-1)*26,148)
+ end
+ local function available(): boolean
+  return gui.Enabled and panel.Visible and not player:GetAttribute("HeroSelectionOpen")
+   and not player:GetAttribute("ShopOpen") and not player:GetAttribute("DeveloperConsoleOpen")
+ end
+ local function setOpen(open: boolean)
+  statsPanel.Visible=open
+  player:SetAttribute("StatsOpen",open)
+  info.BackgroundColor3=if open then View.Ember else View.Ink
+ end
+ local function toggle()
+  setOpen(not statsPanel.Visible and available())
+ end
+ close.Activated:Connect(function() setOpen(false) end)
  statsToggle.Activated:Connect(toggle)
- UserInput.InputBegan:Connect(function(input,processed) if not processed and not UserInput:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.I then toggle() end end)
- local function bar(name: string,y: number,color: Color3): (Frame,TextLabel,Frame)
-  local track=View.frame(panel,name,UDim2.new(1,-(Layout.SkillLeft+Layout.InventoryInset+Layout.InventoryGap),0,17),UDim2.fromOffset(Layout.SkillLeft,y)); track.BackgroundColor3=View.Card
-  local fill=View.frame(track,"Fill",UDim2.fromScale(1,1),UDim2.new()); fill.BackgroundColor3=color
-  local text=View.label(track,"Value",UDim2.fromScale(1,1),UDim2.new(),12); text.TextStrokeTransparency=.35; return fill,text,track
- end
- local hpFill,hpText,hpTrack=bar("Health",124,Color3.fromRGB(74,144,57))
- local mpFill,mpText,mpTrack=bar("Mana",143,Color3.fromRGB(42,105,171))
- local foxFill,foxText,foxTrack=bar("KuramaChakra",146,Color3.fromRGB(197,88,23))
- local function layoutBars()
-  local fox=player:GetAttribute("HeroId")=="OrangeNinja"
-  foxTrack.Visible=fox
-  for i,track in {hpTrack,mpTrack,foxTrack} do
-   track.Position=UDim2.fromOffset(Layout.SkillLeft,if fox then 112+(i-1)*17 else 124+(i-1)*19)
-   track.Size=UDim2.new(1,-(Layout.SkillLeft+Layout.InventoryInset+Layout.InventoryGap),0,if fox then 15 else 17)
+ UserInput.InputBegan:Connect(function(input,processed)
+  if not processed and not UserInput:GetFocusedTextBox() and input.KeyCode==Enum.KeyCode.I then toggle() end
+ end)
+
+ local function bar(name: string,y: number,height: number,top: Color3,bottom: Color3): (Frame,TextLabel,Frame)
+  local width=Layout.SkillLeft+Layout.InventoryInset+Layout.InventoryGap
+  local track=View.frame(panel,name,UDim2.new(1,-width,0,height),UDim2.fromOffset(Layout.SkillLeft,y))
+  track.BackgroundColor3=Color3.fromRGB(32,42,54)
+  View.round(track,4)
+  View.rim(track,View.Ink,2)
+  local fill=View.frame(track,"Fill",UDim2.fromScale(1,1),UDim2.new())
+  fill.BackgroundColor3=Color3.new(1,1,1)
+  View.round(fill,4)
+  View.tint(fill,top,bottom)
+  if name=="Health" then
+   for i=1,9 do
+    local notch=View.frame(track,"Tick",UDim2.fromOffset(1,5),UDim2.fromScale(i/10,0))
+    notch.BackgroundTransparency=.36
+   end
   end
+  local value=View.label(track,"Value",UDim2.fromScale(1,1),UDim2.new(),height-2)
+  value.Font=Enum.Font.GothamBold
+  value.TextColor3=Color3.new(1,1,1)
+  value.TextStrokeTransparency=.24
+  return fill,value,track
  end
- player:GetAttributeChangedSignal("HeroId"):Connect(layoutBars)
- layoutBars()
- local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, id: string?}}={}
+ local hpFill,hpText=bar("Health",77,17,Color3.fromRGB(84,212,121),Color3.fromRGB(24,124,77))
+ local mpFill,mpText=bar("Mana",97,15,Color3.fromRGB(67,175,245),Color3.fromRGB(25,82,163))
+ local foxFill,foxText,foxTrack=bar("KuramaChakra",115,14,Color3.fromRGB(255,161,51),Color3.fromRGB(182,63,28))
+ local hover=View.label(panel,"ItemTooltip",UDim2.fromOffset(276,44),UDim2.new(1,0,0,-10),14)
+ hover.BackgroundColor3=View.Ink
+ hover.BackgroundTransparency=.04
+ hover.TextColor3=paper
+ hover.AnchorPoint=Vector2.new(1,1)
+ hover.ZIndex=10
+ hover.Visible=false
+ hover.TextWrapped=true
+ View.fit(hover,14)
+ View.round(hover,7)
+ View.rim(hover,trim,1)
+ local hovered: number?=nil
+ local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, count: TextLabel, id: string?}}={}
  local function useSlot(index: number, fromButton: boolean)
   local id=inventory[index].id
   if id and (Items.Items[id].Throw or Items.Items[id].ActiveCooldown) then
@@ -100,27 +321,39 @@ function HUD.Start()
  end)
  for index=1,Items.Slots do
   local x,y=Layout.itemOffset(index)
-  local slot=View.frame(panel,"Item"..index,UDim2.fromOffset(58,48),UDim2.new(1,x,0,y)); slot.BackgroundColor3=View.Card
-  local name=View.label(slot,"Name",UDim2.new(1,0,0,20),UDim2.new(0,0,1,-20),9); name.BackgroundColor3=Color3.fromRGB(16,21,30); name.ZIndex=2; name.TextWrapped=true; name.TextTruncate=Enum.TextTruncate.None; name.TextStrokeTransparency=.15
-  View.border(slot,Color3.fromRGB(91,97,103))
-  local key=View.label(slot,"Shortcut",UDim2.fromOffset(39,12),UDim2.fromOffset(1,1),9)
+  local slot=View.frame(panel,"Item"..index,UDim2.fromOffset(Layout.ItemSize,Layout.ItemSize),UDim2.new(1,x,0,y))
+  slot.BackgroundColor3=View.Ink
+  View.round(slot,5)
+  View.rim(slot,Color3.fromRGB(75,91,112),1)
+  mark(slot,18,18,8,8,45,Color3.fromRGB(43,56,75))
+  mark(slot,18,18,4,4,45,View.Ink)
+  local name=View.label(slot,"Name",UDim2.new(),UDim2.new(),12)
+  name.Visible=false
+  local key=numberLabel(slot,"Shortcut",0,24,36,12,10)
   key.Text=ThrowInput.Labels[index]
-  key.BackgroundTransparency=.25
+  key.BackgroundTransparency=.1
+  key.BackgroundColor3=View.Ink
   key.ZIndex=3
   key.Visible=false
-  table.insert(inventory,{frame=slot,name=name,key=key,id=nil})
+  local count=numberLabel(slot,"Stack",17,-1,20,12,12)
+  count.TextColor3=paper
+  count.TextStrokeTransparency=.08
+  count.ZIndex=3
+  slot.MouseEnter:Connect(function() hovered=index end)
+  slot.MouseLeave:Connect(function() if hovered==index then hovered=nil end end)
+  table.insert(inventory,{frame=slot,name=name,key=key,count=count,id=nil})
   shopButton(slot,function()
    if require(script.Parent.AbilityPointerInput).hudClick() then useSlot(index,true) end
   end)
  end
- local itemTitle=View.label(panel,"Inventory",UDim2.fromOffset(186,22),UDim2.new(1,-Layout.InventoryInset,0,0),11); itemTitle.Text="ПРЕДМЕТЫ"
  require(script.Parent.AbilityFamilyController).Start(panel)
+ bindLayout(panel,player,foxTrack)
  local nextUpdate=0
  RunService.Heartbeat:Connect(function()
   local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.1
   local camera=workspace.CurrentCamera
   if camera then
-   scale.Scale=Layout.scale(camera.ViewportSize.X,camera.ViewportSize.Y,panel.Size.X.Offset)
+   scale.Scale=Layout.panelScale(camera.ViewportSize.X,camera.ViewportSize.Y,panel.Size.X.Offset)
   end
   local model=player.Character; View.updatePortrait(portrait,model)
   local state=player:FindFirstChild("HeroState")
@@ -140,15 +373,32 @@ function HUD.Start()
    foxFill.Size=UDim2.fromScale(math.clamp(value/threshold,0,1),1)
    foxText.Text=string.format("Курама   %d / %d",math.floor(value),threshold)
   end
-  level.Text=shown("Level","%d"); gold.Text=shown("Gold","%d зол.  ·  Лавка [B]")
-  kda.Text=string.format("K/D/A  %d / %d / %d",number("TotalKills"),number("TotalDeaths"),number("Assists"))
+  level.Text=shown("Level","%d"); gold.Text=shown("Gold","%d")
+
   xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
   local profile=Combat.Profiles[if model then tostring(model:GetAttribute("CombatProfileId")) else "OrangeNinja"] or Combat.Profiles.OrangeNinja
   local rawAttack=profile.Damage*number("AttackDamageMultiplier")+number("AttackDamageBonus")
   local attacksPerSecond, minPower, maxPower = BasicRules.summary(profile, BasicRules.speed(profile,number("Agility"),number("Tempo")))
-  stats.Text="STR  "..shown("Strength","%.1f").."\nAGI  "..shown("Agility","%.1f").."\nINT   "..shown("Intelligence","%.1f")..string.format("\nАтака %s · %.2f/с",if profile.DamageDice>0 then string.format("%.0f–%.0f",(rawAttack+profile.DamageDice)*minPower,(rawAttack+profile.DamageDice*profile.DamageSides)*maxPower) else string.format("%.1f",rawAttack),attacksPerSecond).."\nБроня  "..shown("Defense","%.1f").."\nСкор.  "..shown("WalkSpeed","%.1f")
-  statsText.Text=hero.Text.."  •  Уровень "..shown("Level","%d").."\nXP "..shown("CurrentXP","%d").." / "..shown("XPToNextLevel","%d").."\n\n"..stats.Text.."\nМаг. сопротивление  "..shown("MagicResistance","%.0f%%").."\n\nМножитель M1  "..shown("AttackDamageMultiplier","x%.2f").."\nБонус M1  "..shown("AttackDamageBonus","+%.0f").."\nРеген. маны  "..shown("ManaRegen","%.2f/с")
-  statsText.Text..=string.format("\nРеген. здоровья  %.2f/с\nТехники +%g%%  ·  КД −%g%%\nКрит %g%%  ·  Вампиризм %g%%\nПробивание брони %g%%\nМаг. пробивание %g%%\nСтойкость %g%%  ·  Темп +%g%%",number("HealthRegen"),number("Power"),number("Haste"),number("Critical"),number("Drain"),number("Pierce"),number("Breach"),number("Tenacity"),number("Tempo"))
+  local damage=if profile.DamageDice>0 then string.format("%.0f–%.0f",(rawAttack+profile.DamageDice)*minPower,
+   (rawAttack+profile.DamageDice*profile.DamageSides)*maxPower) else string.format("%.1f",rawAttack)
+  attack.Text=damage
+  defense.Text=shown("Defense","%.1f")
+  speed.Text=shown("WalkSpeed","%.1f")
+  if statsPanel.Visible and not available() then setOpen(false) end
+  if statsPanel.Visible then
+   heading.Text=hero.Text.."   ·   Уровень "..level.Text
+   kda.Text=string.format("K/D/A   %d / %d / %d      XP   %d / %d",number("TotalKills"),number("TotalDeaths"),
+    number("Assists"),number("CurrentXP"),number("XPToNextLevel"))
+   for _,id in {"Strength","Agility","Intelligence","Defense","WalkSpeed"} do fields[id].Text=shown(id,"%.1f") end
+   for _,id in {"Power","Haste","Critical","Drain","Pierce","Breach","Tenacity","Tempo"} do fields[id].Text=shown(id,"%g%%") end
+   fields.Attack.Text=damage
+   fields.Rate.Text=string.format("%.2f",attacksPerSecond)
+   fields.MagicResistance.Text=shown("MagicResistance","%.0f%%")
+   fields.AttackDamageMultiplier.Text=shown("AttackDamageMultiplier","x%.2f")
+   fields.AttackDamageBonus.Text=shown("AttackDamageBonus","%+.0f")
+   fields.HealthRegen.Text=shown("HealthRegen","%.2f")
+   fields.ManaRegen.Text=shown("ManaRegen","%.2f")
+  end
   -- Keep surviving items in their slots so consuming or selling a neighbour never moves a shortcut.
   local owned: {[number]: string}={}
   local assigned: {[string]: boolean}={}
@@ -168,7 +418,7 @@ function HUD.Start()
     if id then Icons.draw(slot.frame,id) end
     slot.id=id
    end
-   slot.name.BackgroundTransparency=if id then .36 else 1
+   slot.count.Text=if id and Items.Items[id].Stack then "×"..number("Count_"..id) else ""
    local spec=if id then Items.Items[id].Throw else nil
    local active=if id then Items.Items[id].ActiveCooldown else nil
    local passive=if id then Items.Items[id].PassiveCooldown else nil
@@ -177,6 +427,11 @@ function HUD.Start()
    local personal=if id and (spec or active or passive) then number("Ready_"..id) else 0
    local shared=if spec then number("NextThrow") else 0
    Overlay.update(slot.frame,math.max(personal,shared)-now,active or passive or (if spec and personal>=shared then spec.Cooldown else Items.ThrowInterval))
+  end
+  local focus=if hovered and available() and not statsPanel.Visible then inventory[hovered] else nil
+  hover.Visible=focus~=nil
+  if focus then
+   hover.Text=if not focus.id then "Лавка  [B]" else focus.name.Text.."\n"..(if focus.key.Visible then "Применить   ·   "..focus.key.Text else "В лавке   ·   ЛКМ")
   end
   points.Text=""
   local kakashi=if player:GetAttribute("HeroId")=="Kakashi" then player.Character else nil
@@ -208,6 +463,8 @@ function HUD.Start()
   local reason=Controller.Rejection()
   points.TextColor3=if reason then Color3.fromRGB(255,150,110) else View.Gold
   if reason then points.Text=reason end
+  points.Visible=points.Text~="" and not statsPanel.Visible and (reason~=nil or not hover.Visible)
+  if points.Visible then hover.Visible=false end
  end)
 end
 return HUD

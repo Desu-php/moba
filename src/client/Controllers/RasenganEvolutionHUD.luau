@@ -67,7 +67,7 @@ function HUD.Start(gui: ScreenGui)
 		local camera = workspace.CurrentCamera
 		if camera then
 			scale.Scale = math.clamp(camera.ViewportSize.Y/900,.72,1)
-			panel.Position = UDim2.new(0,18,1,-(Layout.ConsoleHeight*Layout.scale(camera.ViewportSize.X,camera.ViewportSize.Y)+18))
+			panel.Position = UDim2.new(0,18,1,-(Layout.FoxHeight*Layout.panelScale(camera.ViewportSize.X,camera.ViewportSize.Y,Layout.consoleWidth(5))+18))
 		end
 		local now = workspace:GetServerTimeNow()
 		local profile = player:FindFirstChild("HeroState")

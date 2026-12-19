@@ -18,10 +18,11 @@ function Tooltip.new(panel: Frame, blocked: () -> boolean): Card
 	card.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	card.ZIndex = 20
 	card.Visible = false
-	View.border(card, View.Gold)
+	View.round(card, 8)
+	View.border(card, View.Brass)
 	local gradient = Instance.new("UIGradient")
 	gradient.Rotation = 90
-	gradient.Color = ColorSequence.new(Color3.fromRGB(47, 51, 53), Color3.fromRGB(17, 21, 27))
+	gradient.Color = ColorSequence.new(Color3.fromRGB(33, 47, 66), View.Ink)
 	gradient.Parent = card
 	local padding = Instance.new("UIPadding")
 	padding.PaddingLeft = UDim.new(0, 16)
@@ -81,6 +82,15 @@ function Tooltip.new(panel: Frame, blocked: () -> boolean): Card
 		local top = button.AbsolutePosition - screen.AbsolutePosition
 		local deck = button.Parent
 		local edge = if deck and deck:IsA("Frame") then deck.AbsolutePosition.Y - screen.AbsolutePosition.Y else top.Y
+		-- Leave the aiming prompt and clone instruction visible above the primary row.
+		if deck == panel then
+			for _,name in {"AbilityStatus", "CloneComboTip", "ItemTooltip"} do
+				local notice = panel:FindFirstChild(name)
+				if notice and notice:IsA("GuiObject") and notice.Visible then
+					edge = math.min(edge, notice.AbsolutePosition.Y - screen.AbsolutePosition.Y)
+				end
+			end
+		end
 		local h = card.AbsoluteSize.Y
 		local x = math.clamp(top.X, 8, math.max(8, viewport.X - width - 8))
 		local y = math.clamp(edge - h - 6, 8, math.max(8, viewport.Y - h - 8))
