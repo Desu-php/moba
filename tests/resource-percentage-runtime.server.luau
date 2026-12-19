@@ -16,8 +16,8 @@ local function test()
  local model=p.Character
  local h=model.Humanoid
  local pool=Sessions.Get(p).pool
- local shop=assert(Shop.GetLocation(p:GetAttribute("TeamId")))
- model:PivotTo(shop.CFrame+Vector3.new(0,3,0))
+ -- Buy, combine and sell on the middle lane, away from fountain regeneration.
+ model:PivotTo(CFrame.new(require(Shared.Config.MapConfig).Origin+Vector3.new(0,4,0)))
  assert(require(S.EconomyService).AddGold(p,4000,"Test")==4000)
  local function check(label,hp,mp)
   assert(math.abs(h.Health-hp*h.MaxHealth)<.01,label.." HP "..h.Health.."/"..h.MaxHealth)

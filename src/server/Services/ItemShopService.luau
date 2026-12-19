@@ -6,6 +6,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.ProgressionConfig)
 local Items = require(Shared.Config.ItemConfig)
 local Rules = require(Shared.Game.ProgressionRules).configure(Config, Items.Items)
+local ShopZone = require(Shared.Game.ShopZone)
+local Gear = require(Shared.Game.EquipmentRules)
 local Progression = require(script.Parent.HeroProgressionService)
 local Economy = require(script.Parent.EconomyService)
 local Stats = require(script.Parent.CharacterStatsService)
@@ -14,24 +16,18 @@ local Teams = require(script.Parent.TeamService)
 local RoundProtocol = require(Shared.Game.RoundProtocol)
 type Session = { bucket: Limiter.Bucket, lastId: number, busy: boolean }
 local Shop = {}
-local shops: { [string]: BasePart } = {}
 local sessions: { [Player]: Session } = {}
-local remote: RemoteEvent? = nil
 local started = false
-function Shop.GetLocation(teamId: string): BasePart? return shops[teamId] end
-function Shop.Availability(player: Player): (Humanoid?, string?)
+function Shop.Availability(player: Player, requiresBase: boolean?): (Humanoid?, string?)
  if not Economy.IsEligible(player) then return nil, "Unavailable" end
  local model = player.Character
  local match = Teams.GetState()
- if not model or not match or model:GetAttribute("ObitoPhase") or model:GetAttribute("RoundId") ~= match.roundId or model:GetAttribute("CombatDisabled") == true then return nil, "Unavailable" end
- local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
- local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
+ if not model or not model:IsDescendantOf(workspace) or not match or model:GetAttribute("RoundId") ~= match.roundId
+  or model:GetAttribute("ObitoPhase") or model:GetAttribute("CombatDisabled") == true then return nil, "Unavailable" end
+ local humanoid = model:FindFirstChildOfClass("Humanoid")
+ local root = model:FindFirstChild("HumanoidRootPart")
  if not humanoid or humanoid.Health <= 0 or not root or not root:IsA("BasePart") then return nil, "Dead" end
- local id = player:GetAttribute("TeamId")
- local shop = if typeof(id) == "string" then shops[id] else nil
- if not shop or not shop:IsDescendantOf(workspace) then return nil, "Unavailable" end
- local distance = (root.Position - shop.Position).Magnitude
- if distance ~= distance or distance > Config.ShopDistance then return nil, "TooFar" end
+ if requiresBase and not ShopZone.contains(player:GetAttribute("TeamId"), root.Position) then return nil, "BaseOnly" end
  return humanoid, nil
 end
 local function trade(player: Player, ...: any): (boolean, string)
@@ -46,12 +42,13 @@ local function trade(player: Player, ...: any): (boolean, string)
   or requestId > Config.MaxRequestId or requestId % 1 ~= 0 or typeof(itemId) ~= "string" or #itemId > 48 then return false, "Malformed" end
  if requestId <= session.lastId then return false, "Replay" end
  session.lastId = requestId
- if not Items.Items[itemId] then return false, "UnknownItem" end
+ local item = Items.Items[itemId]
+ if not item then return false, "UnknownItem" end
  if session.busy then return false, "Busy" end
  session.busy = true
  -- Entire transaction is non-yielding, including all server validation and mutations.
  local function transaction(): (boolean, string)
-  local humanoid, reason = Shop.Availability(player)
+  local humanoid, reason = Shop.Availability(player, not selling and not item.Permanent)
   if not humanoid then return false, reason or "Unavailable" end
   local profile = Progression.Get(player); if not profile then return false, "Unavailable" end
   if selling then
@@ -67,7 +64,6 @@ local function trade(player: Player, ...: any): (boolean, string)
   end
   reason = Rules.purchaseReason(profile, Economy.GetGold(player), itemId, humanoid.Health, humanoid.MaxHealth)
   if reason then return false, reason end
-  local item = Items.Items[itemId]
   if not Economy.SpendGold(player, Rules.purchaseCost(profile.Owned, itemId), "Purchase:" .. itemId) then return false, "NotEnoughGold" end
   if item.Permanent then
    assert(Progression.Equip(player, itemId), "Validated equipment transaction failed")
@@ -76,7 +72,7 @@ local function trade(player: Player, ...: any): (boolean, string)
    Rules.addCharge(profile,itemId,now)
    Progression.Publish(player)
   elseif item.Heal then
-   humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + item.Heal*require(Shared.Game.EquipmentRules).healing(humanoid.Parent,now))
+   humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + item.Heal * Gear.healing(humanoid.Parent,now))
   end
   return true, "Purchased"
  end
@@ -96,32 +92,22 @@ function Shop.HandleRequest(player: Player, ...: any): (boolean, string)
  if not match or not RoundProtocol.accepts(match.roundId, args[args.n]) then return false, "StaleRound" end
  return trade(player, table.unpack(args, 1, args.n - 1))
 end
-function Shop.Start(arena: Folder)
+function Shop.Start()
  if started then return end; started = true
  require(script.Parent.ThrownToolService).Start()
- remote = Instance.new("RemoteEvent"); remote.Name = "ItemShop"; remote.Parent = ReplicatedStorage
- local locations = arena:FindFirstChild("Shops"); assert(locations, "Map.Shops missing")
- for _, part in locations:GetChildren() do
-  if not part:IsA("BasePart") then continue end
-  local id = part:GetAttribute("TeamId"); assert(typeof(id) == "string", "Shop needs TeamId")
-  shops[id] = part
-  local prompt = part:FindFirstChildOfClass("ProximityPrompt"); assert(prompt, "Shop needs ProximityPrompt")
-  prompt.Triggered:Connect(function(player)
-   local humanoid = Shop.Availability(player)
-   local match = Teams.GetState()
-   if humanoid and player:GetAttribute("TeamId") == id and remote and match then Metrics.calls+=1; remote:FireClient(player, "Open", nil, nil, nil, match.roundId) end
-  end)
- end
- ;(remote :: RemoteEvent).OnServerEvent:Connect(function(player: Player, ...: any)
+ local remote = Instance.new("RemoteEvent")
+ remote.Name = "ItemShop"
+ remote.OnServerEvent:Connect(function(player: Player, ...: any)
   local requestId = ...
   local success, reason = Shop.HandleRequest(player, ...)
   -- Invalid floods receive no amplification; well-formed requests get a bounded response.
   if typeof(requestId) == "number" and requestId == requestId and requestId >= 1 and requestId <= Config.MaxRequestId
-   and reason ~= "RateLimited" and reason ~= "StaleRound" and remote then
+   and reason ~= "RateLimited" and reason ~= "StaleRound" then
    local match = Teams.GetState()
    Metrics.calls+=1; remote:FireClient(player, "Result", requestId, success, reason, if match then match.roundId else nil)
   end
  end)
+ remote.Parent = ReplicatedStorage
  Players.PlayerRemoving:Connect(function(player) sessions[player] = nil end)
 end
 return Shop

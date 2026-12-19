@@ -66,7 +66,14 @@ end
 local function exclusions(forPointer: boolean?): {Instance}
 	local player = Players.LocalPlayer
 	local excluded: {Instance} = {}
-	if forPointer then Camera.IgnoreOccluders(excluded) end
+	if forPointer then
+		Camera.IgnoreOccluders(excluded)
+		-- The camera can sit outside the arena while aiming back at a fountain.
+		local map = workspace:FindFirstChild("Map")
+		local ground = if map then map:FindFirstChild("Ground") else nil
+		local guards = if ground then ground:FindFirstChild("BaseBoundaries") else nil
+		if guards then table.insert(excluded, guards) end
+	end
 	if player.Character then table.insert(excluded, player.Character) end
 	if folder then table.insert(excluded, folder) end
 	for _,other in Players:GetPlayers() do

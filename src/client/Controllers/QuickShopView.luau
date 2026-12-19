@@ -1,0 +1,111 @@
+--!strict
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Items = require(Shared.Config.ItemConfig)
+local Suggestions = require(Shared.Game.ShopSuggestions)
+local Icons = require(script.Parent.ItemIcons)
+local View = require(script.Parent.MobaHUDView)
+local QuickShop = {}
+
+local function button(parent: Instance, name: string, size: UDim2, y: number): TextButton
+ local b = Instance.new("TextButton")
+ b.Name = name
+ b.Text = ""
+ b.AnchorPoint = Vector2.new(1,0)
+ b.Position = UDim2.new(1,0,0,y)
+ b.Size = size
+ b.BackgroundColor3 = View.Ink
+ b.BackgroundTransparency = .08
+ b.BorderSizePixel = 0
+ View.round(b,9)
+ b.Parent = parent
+ return b
+end
+
+function QuickShop.new(gui: ScreenGui, open: () -> (), buy: (string) -> ())
+ local dock = View.frame(gui,"QuickShop",UDim2.fromOffset(188,166),UDim2.new(1,-12,0,9))
+ dock.AnchorPoint = Vector2.new(1,0)
+ dock.BackgroundTransparency = 1
+ dock.Visible = false
+ local wallet = button(dock,"OpenShop",UDim2.fromOffset(154,38),0)
+ View.rim(wallet,View.Brass,1)
+ local coin = View.frame(wallet,"Ryo",UDim2.fromOffset(18,18),UDim2.fromOffset(10,10))
+ coin.BackgroundColor3 = View.Gold
+ View.round(coin)
+ View.rim(coin,Color3.fromRGB(171,107,38),1.5)
+ View.frame(coin,"Center",UDim2.fromOffset(6,6),UDim2.fromOffset(6,6)).BackgroundColor3 = View.Ink
+ local balance = View.label(wallet,"Gold",UDim2.fromOffset(68,32),UDim2.fromOffset(31,3),17)
+ balance.Font = Enum.Font.GothamBold
+ balance.TextColor3 = View.Gold
+ View.fit(balance,17)
+ local hint = View.label(wallet,"Label",UDim2.fromOffset(50,32),UDim2.fromOffset(97,3),13)
+ hint.Text = "Лавка"
+ wallet.Activated:Connect(open)
+ local feedback = View.label(dock,"Feedback",UDim2.fromOffset(187,42),UDim2.new(1,0,0,172),13)
+ feedback.AnchorPoint = Vector2.new(1,0)
+ feedback.TextWrapped = true
+ feedback.BackgroundTransparency = .1
+ feedback.BackgroundColor3 = View.Ink
+ feedback.Visible = false
+ View.round(feedback,7)
+ local rows: {{button: TextButton, caption: TextLabel, price: TextLabel, art: Frame, id: string?}} = {}
+ for i=1,2 do
+  local card = button(dock,"Offer"..i,UDim2.fromOffset(188,54),46+(i-1)*61)
+  local rim = View.rim(card,View.Brass,1)
+  rim.Transparency = if i==1 then .25 else .65
+  local art = View.frame(card,"Art",UDim2.fromOffset(42,42),UDim2.new(1,-48,0,6))
+  View.rim(art,View.Gold,1)
+  local caption = View.label(card,"ItemName",UDim2.fromOffset(126,29),UDim2.fromOffset(9,3),13)
+  caption.TextWrapped = true
+  caption.TextXAlignment = Enum.TextXAlignment.Right
+  View.fit(caption,13)
+  local price = View.label(card,"Price",UDim2.fromOffset(126,19),UDim2.fromOffset(9,31),14)
+  price.Font = Enum.Font.GothamBold
+  price.TextColor3 = View.Gold
+  price.TextXAlignment = Enum.TextXAlignment.Right
+  local row = {button=card,caption=caption,price=price,art=art,id=nil :: string?}
+  rows[i] = row
+  card.Visible = false
+  card.Activated:Connect(function()
+   if dock.Visible and card.Visible and card.Active and row.id then buy(row.id) end
+  end)
+ end
+ local function layout()
+  local compact = gui.AbsoluteSize.X < 850 or gui.AbsoluteSize.Y < 460
+  wallet.Size = UDim2.fromOffset(if compact then 104 else 154,38)
+  hint.Visible = not compact
+  for _,row in rows do
+   row.button.Size = UDim2.fromOffset(if compact then 104 else 188,54)
+   row.caption.Visible = not compact
+   row.price.Position = if compact then UDim2.fromOffset(3,11) else UDim2.fromOffset(9,31)
+   row.price.Size = if compact then UDim2.fromOffset(47,32) else UDim2.fromOffset(126,19)
+   row.price.TextXAlignment = if compact then Enum.TextXAlignment.Center else Enum.TextXAlignment.Right
+  end
+ end
+ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+ layout()
+ local function show(gold: number, offers: {Suggestions.Offer}, pending: boolean, message: string, color: Color3)
+  dock.Visible = true
+  balance.Text = tostring(gold)
+  feedback.Visible = message ~= ""
+  feedback.Text = message
+  feedback.TextColor3 = color
+  feedback.Position = UDim2.new(1,0,0,46+#offers*61)
+  for i,row in rows do
+   local offer = offers[i]
+   row.button.Visible = offer ~= nil
+   row.button.Active = not pending
+   row.button.AutoButtonColor = not pending
+   if not offer then continue end
+   if row.id ~= offer.id then
+    row.id = offer.id
+    local old = row.art:FindFirstChild("Icon")
+    if old then old:Destroy() end
+    Icons.draw(row.art,offer.id)
+    row.caption.Text = Items.Items[offer.id].Name
+   end
+   row.price.Text = if pending then "…" else tostring(offer.cost)
+  end
+ end
+ return {dock=dock,show=show}
+end
+return QuickShop

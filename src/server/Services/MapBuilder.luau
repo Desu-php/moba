@@ -2,37 +2,12 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.MapConfig)
 local Mode = require(Shared.Config.GameModeConfig)
-local Progression = require(Shared.Config.ProgressionConfig)
 local TowerFactory = require(script.Parent.TowerFactory)
 local MapScenery = require(script.Parent.MapScenery)
 local GameMode = require(script.Parent.GameModeService)
 local MapBuilder = {}
 local settings = Config.Teams :: { [string]: typeof(Config.Teams.Blue) }
-function MapBuilder.EnsureShops(map: Folder)
-	local existing = map:FindFirstChild("Shops")
-	assert(not existing or existing:IsA("Folder"), "Map.Shops must be a Folder")
-	local shops = existing or Instance.new("Folder"); shops.Name = "Shops"; shops.Parent = map
-	local spawns = map:FindFirstChild("SpawnPoints"); assert(spawns)
-	for _, team in Mode.Teams do
-		if shops:FindFirstChild(team.Id) then continue end
-		local points = spawns:FindFirstChild(team.Id); assert(points)
-		local hero = points:FindFirstChild("Hero"); assert(hero and hero:IsA("BasePart"))
-		local offset = Progression.ShopOffset
-		local shop = Instance.new("Part"); shop.Name = team.Id; shop.Size = Vector3.new(5, 3, 5); shop.Anchored = true
-		if hero:GetAttribute("FountainCenter") ~= nil then
-			shop.Position = Config.Origin + settings[team.Id].Shop
-			shop.Transparency = 1
-			shop.CanCollide, shop.CanQuery, shop.CanTouch = false, false, false
-		else
-			shop.Position = hero.Position + Vector3.new(offset.X, offset.Y, offset.Z)
-		end
-		shop.Color = Color3.fromRGB(226, 181, 68); shop.Material = Enum.Material.Metal
-		shop:SetAttribute("TeamId", team.Id); shop.Parent = shops
-		local prompt = Instance.new("ProximityPrompt"); prompt.Name = "ShopPrompt"; prompt.ActionText = "Магазин"
-		prompt.ObjectText = team.Id .. " • предметы за Gold"; prompt.MaxActivationDistance = Progression.ShopPromptDistance
-		prompt.HoldDuration = 0; prompt.RequiresLineOfSight = false; prompt.Parent = shop
-	end
-end
+
 local function folder(parent: Instance, name: string): Folder
 	local item = Instance.new("Folder"); item.Name = name; item.Parent = parent; return item
 end
@@ -42,6 +17,21 @@ local function part(parent: Instance, name: string, size: Vector3, position: Vec
 	item.Color = color; item.Material = Enum.Material.SmoothPlastic; item.TopSurface = Enum.SurfaceType.Smooth
 	item.BottomSurface = Enum.SurfaceType.Smooth; item.Parent = parent; return item
 end
+
+-- The decorative ridge stays low beneath the overhead camera. A clear,
+-- solid extension keeps jumping or knocked-back heroes inside the arena.
+local function guardBaseEdges(ground: Folder)
+	local arena = ground:FindFirstChild("Arena") :: Part
+	local guards = folder(ground, "BaseBoundaries")
+	for _, side in {-1, 1} do
+		local wall = part(guards, "BaseBoundary", Vector3.new(4, 52, arena.Size.Z),
+			Vector3.new(side * (arena.Size.X / 2 + 2), 37, 0), Color3.new())
+		wall.Transparency = 1
+		wall.CastShadow = false
+		wall.CanTouch = false
+	end
+end
+
 local function classicGround(ground: Folder)
 	local battlefield=part(ground,"ScorchedFront",Vector3.new(610,.06,130),Vector3.new(0,1.035,-270),Color3.fromRGB(134,122,98))
 	battlefield.Material=Enum.Material.Ground;battlefield.CanCollide=false;battlefield.CanQuery=false
@@ -53,7 +43,7 @@ local function classicGround(ground: Folder)
 end
 
 -- Follow the bends of Mid with paired rock walls. Leave the courtyards wide
--- enough for both fortresses, their shops and their respawn locations.
+-- enough for both fortresses and their respawn locations.
 local function canyon(ground: Folder)
 	local width = Config.GroundSize.X
 	local floor = ground:FindFirstChild("Arena") :: Part
@@ -64,7 +54,12 @@ local function canyon(ground: Folder)
 	local rock = Color3.fromRGB(96, 91, 83)
 	local shale = Color3.fromRGB(125, 112, 93)
 	for _, side in {-1, 1} do
-		part(ground, "EndRidge", Vector3.new(10, 28, 184), Vector3.new(side*(width/2+5), 8, 0), rock).Material = Enum.Material.Rock
+		part(ground, "EndRidge", Vector3.new(10, 18, 184), Vector3.new(side*(width/2+5), 3, 0), rock).Material = Enum.Material.Rock
+		-- Single lane has no jungle bedrock beneath the distant fortress skyline.
+		local shelf = part(ground, "BackdropBedrock", Vector3.new(96, 40, 184),
+			Vector3.new(side * (width / 2 + 48), -19, 0), rock)
+		shelf.Material = Enum.Material.Rock
+		shelf.CanCollide, shelf.CanTouch, shelf.CanQuery = false, false, false
 		local last = Vector3.new(-width/2, 6, side*82)
 		for i = 1, #route + 1 do
 			local p = route[i] or Vector3.new(width/2, 4, 0)
@@ -117,6 +112,7 @@ function MapBuilder.Complete(map: Folder)
 	local lanes = folder(map, "Lanes")
 	local waypoints = folder(map, "Waypoints")
 	if layout.jungle then classicGround(ground) else canyon(ground) end
+	guardBaseEdges(ground)
 	local routes = Config.Routes :: { [string]: { Vector3 } }
 	for _, name in layout.lanes do
 		local lane = folder(lanes, name); local points = folder(waypoints, name)
@@ -155,7 +151,6 @@ function MapBuilder.Build(lobbyOnly: boolean?): Folder
 	if existing then
 		assert(existing:IsA("Folder") and (existing:GetAttribute("SurvivalMapVersion") == Config.Version or existing:GetAttribute("AuthoredSurvivalMap") == true),
 			"Workspace.Map is not a supported survival map; rename your existing container or supply an authored map")
-		MapBuilder.EnsureShops(existing)
 		if not lobbyOnly then MapBuilder.Complete(existing) end
 		return existing
 	end
@@ -200,7 +195,6 @@ function MapBuilder.Build(lobbyOnly: boolean?): Folder
 		part(decorations, "Rock" .. index, Vector3.new(15, 8, 12), position, Color3.fromRGB(65, 72, 77)).Material = Enum.Material.Rock
 	end
 	map.Parent = workspace
-	MapBuilder.EnsureShops(map)
 	if not lobbyOnly then MapBuilder.Complete(map) end
 	return map
 end

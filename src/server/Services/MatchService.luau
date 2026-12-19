@@ -130,7 +130,7 @@ function MatchService.Start(arrivals: {Player}?)
 	Progression.Start(); Stats.Start()
 	Teams.Start(initial, arena, arrivals); Bases.Start(arena); Spawner.Start(arena)
 	Fountains.Start(arena)
-	Shop.Start(arena)
+	Shop.Start()
 	local replicated = Instance.new("Folder"); replicated.Name = "SurvivalState"
 	local heroKill = Instance.new("RemoteEvent"); heroKill.Name = "HeroKill"; heroKill.Parent = replicated
 	local lastHitGold = Instance.new("RemoteEvent")

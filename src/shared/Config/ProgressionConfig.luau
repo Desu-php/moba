@@ -25,6 +25,5 @@ return table.freeze({
  laneRewards = laneRewards,
  MinionRewards = { Melee = stages[1].Melee, Ranged = stages[1].Ranged, Jungle = { XP = 250, Gold = 35 } },
  HeroReward = { XP = 450, Gold = 100 }, AssistReward = { XP = 200, Gold = 25 },
- ShopDistance = 14, ShopPromptDistance = 10, ShopOffset = { X = 0, Y = 1, Z = 10 },
  ShopBurst = 4, ShopRequestsPerSecond = 2, MaxRequestId = 2147483647,
 })

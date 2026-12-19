@@ -17,9 +17,9 @@ local function fortress(template: string, title: string, side: number)
 		return frame:PointToWorldSpace(Vector3.new(x, y, z) * scale)
 	end
 	return {
-		Template = template, Title = title, Frame = frame, Scale = scale,
-		Base = point(0, 4.7, 17.5), Hero = point(-37, 12.9, -46),
-		Shop = point(20, 15, -39), Spring = point(-25, 12.6, -50),
+		Template = template, Title = title, Frame = frame, Scale = scale, CourtyardRadius = 80 * scale,
+		Base = point(0, 4.7, 17.5), Hero = point(-37, 0.9, -46),
+		Spring = point(-25, 0.6, -50),
 		Reverse = side > 0,
 	}
 end
