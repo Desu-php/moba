@@ -40,15 +40,34 @@ for _,screen in sizes do
 		end
 	end
 end
-for n=1,10 do
-	for index=1,n do
-		for steps=-12,12 do
-			local travel=steps*25+math.sign(steps)*12
-			local choice,spent=Layout.select(index,n,travel,25)
-			assert(choice==1+(index-1+steps)%n and spent==steps*25)
-			assert(Layout.select(choice,n,travel-spent,25)==choice)
-			assert(Layout.select(choice,n,-spent,25)==index)
+local branches=0
+for _,screen in sizes do
+	local w,h=screen[1],screen[2]
+	local scale=Layout.metrics(w,h)
+	for total=5,7 do
+		for slot=1,total do
+			local dx,dy=Layout.slot(slot,total)
+			local x,y=w-dx*scale,h-dy*scale
+			for count=2,10 do
+				local layout=Layout.branch(w,h,x,y,count)
+				assert(#layout.leaves==count and layout.size>=42)
+				assert(not Layout.hit(layout,x,y),"root covered by a leaf")
+				assert(not Layout.hit(layout,w-33,29),"cancel covered by a leaf")
+				for i,leaf in layout.leaves do
+					local r=layout.size/2
+					assert(leaf.x>r and leaf.x<w-r and leaf.y>=58+r and leaf.y<h-r,"clipped leaf")
+					assert(leaf.x-r>Movement.diameter(w,h)*1.15,"stick overlap")
+					assert(leaf.parent<i and leaf.parent>=0,"branch must lead back to root")
+					assert(Layout.hit(layout,leaf.x,leaf.y)==i)
+					assert(math.max(math.abs(x-leaf.x),math.abs(y-leaf.y))>=r+Layout.Size*scale/2,"touch targets overlap")
+					for j=1,i-1 do
+						local other=layout.leaves[j]
+						assert(math.max(math.abs(other.x-leaf.x),math.abs(other.y-leaf.y))>=layout.size+4,"leaves overlap")
+					end
+				end
+				branches+=1
+			end
 		end
 	end
 end
-print("PASS TouchLayout",#sizes,"device sizes and 1375 selection paths")
+print("PASS TouchLayout",#sizes,"device sizes and",branches,"branch layouts")

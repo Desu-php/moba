@@ -238,11 +238,16 @@ function Controller.IsUnlocked(id: string): boolean
  local state = player:FindFirstChild("HeroState")
  return state ~= nil and Progression.unlocked(tostring(player:GetAttribute("HeroId")), id, (state:GetAttribute("Level") or 0) :: number)
 end
+local function silenceReason(model:Model?):string?
+ if model and ((model:GetAttribute("ItachiDisarmUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Изанами · техники заблокированы" end
+ if model and ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Точки чакры закрыты" end
+ return nil
+end
 function Controller.AbilityUnavailable(id: string): string?
  if not Controller.IsUnlocked(id) then return "Техника ещё не открыта" end
  local obitoModel=Players.LocalPlayer.Character
- if obitoModel and ((obitoModel:GetAttribute("ItachiDisarmUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Изанами · техники заблокированы" end
- if obitoModel and ((obitoModel:GetAttribute("NejiSilenceUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Точки чакры закрыты" end
+ local silence=silenceReason(obitoModel)
+ if silence then return silence end
  if obitoModel and Zabuza.Spells[id] then
   if obitoModel:GetAttribute("ZabuzaCast") then return "Техника выполняется" end
   if id=="ZabuzaVanish" and not obitoModel:GetAttribute("ZabuzaMist") then return "Сначала вызови туман" end
@@ -419,6 +424,9 @@ end
 function Controller.SelectionChanged()
  reject("Набор техник изменился · выберите заново")
 end
+function Controller.RejectTouch(reason:string)
+ reject(reason)
+end
 local function cooldownReason(id:string):string?
  local left=Controller.Remaining(id)
  return if left>0 then string.format("Перезарядка · ещё %.1f с",math.ceil(left*10)/10) else nil
@@ -558,6 +566,23 @@ function Controller.QuickStatus(wanted:string):(string?,number,number,number)
  if wanted=="Rasenshuriken" then include("RasenshurikenThrow") end
  if ((m:GetAttribute("Mana") or 0) :: number)<total then return "Недостаточно чакры",remaining,total,duration end
  return Controller.Unavailable(),remaining,total,duration
+end
+
+-- A quick cast needs the cost and availability of its whole preparation,
+-- even when its final step would be locked as a standalone spell.
+function Controller.TouchStatus(id:string,quick:string?):(string?,number,number,number?)
+ local key=quick or id
+ local p=Players.LocalPlayer
+ if not Controller.IsUnlocked(key) then
+  local level=Progression.levelFor(tostring(p:GetAttribute("HeroId")),key)
+  return if level then "Откроется на уровне "..level else "Техника ещё не открыта",0,0,level
+ end
+ if quick then
+  local reason,left,cost=Controller.QuickStatus(quick)
+  return silenceReason(p.Character) or reason,left,cost,nil
+ end
+ local reason=Controller.AbilityUnavailable(id)
+ return reason,Controller.Remaining(id),if reason then 0 else Controller.Cost(id),nil
 end
 
 function Controller.QuickCast(wanted:string,target:Model?):boolean

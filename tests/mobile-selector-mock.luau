@@ -40,6 +40,7 @@ end
 local player, input, screen = object(), object(), object()
 player.CharacterRemoving=signal()
 player:SetAttribute("HeroId","Hero")
+screen.AbsolutePosition=Vector2.new(18,-36)
 screen.AbsoluteSize=Vector2.new(800,394)
 input.TouchMoved, input.TouchEnded, input.WindowFocusReleased=signal(),signal(),signal()
 input.PreferredInput="Touch"
@@ -48,9 +49,10 @@ local heartbeat, roundChanged=signal(),signal()
 local services={Players={LocalPlayer=player},UserInputService=input,GuiService=gui,RunService={Heartbeat=heartbeat}}
 local game={GetService=function(_,key) return assert(services[key],key) end}
 local controls, cancel={}, nil
-local function widget(_,name)
+local function widget(parent,name)
 	local item=object()
 	controls[name]=item
+	parent[name]=item
 	return item
 end
 local Instance={new=function(class)
@@ -61,11 +63,13 @@ end}
 local calls, preview={}, nil
 local changed, stopped, desktop=0,0,0
 local sights={}
+local unavailable={}
+local rejection=nil
 local blocked, playing=false,true
 local selected=nil
 local modules={
 	TouchLayout=Layout,
-	MobaHUDView={frame=widget,label=widget,round=noop,rim=noop,fit=noop},
+	MobaHUDView={frame=widget,label=widget,round=noop,rim=object,fit=noop},
 	HUDIcons={draw=noop},
 	InputController={
 		StopTouchAttack=function() stopped+=1 end,
@@ -75,8 +79,12 @@ local modules={
 		SelectedAbility=function() return selected end,
 		CancelCloneCommand=function() selected=nil end,
 		SelectionChanged=function() changed+=1 end,
-		AbilityUnavailable=noop,Remaining=function() return 0 end,Cost=function() return 20 end,
-		QuickStatus=function() return nil,0,15 end,
+		TouchStatus=function(id,quick)
+			local s=unavailable[quick or id]
+			if s then return s.reason,s.left or 0,0,s.level end
+			return nil,0,0,nil
+		end,
+		RejectTouch=function(reason) rejection=reason end,
 		ReleaseTouch=function(id,quick,command,delta)
 			table.insert(calls,{id=id,quick=quick,command=command,delta=delta})
 		end,
@@ -92,6 +100,10 @@ local modules={
 }
 local script={Parent=modules}
 local function require(module) return assert(module,"unexpected dependency") end
+local function loadBranch()
+-- BRANCH_UNDER_TEST
+end
+modules.TouchBranch=loadBranch()
 local function loadSelector()
 -- SELECTOR_UNDER_TEST
 end
@@ -101,6 +113,7 @@ cancel.AbsoluteSize=cancel.Size
 cancel.AbsolutePosition=Vector2.new(553,74)
 local book, direct=object(), object()
 book.AbsoluteSize, direct.AbsoluteSize=Vector2.new(56,56),Vector2.new(56,56)
+book.AbsolutePosition, direct.AbsolutePosition=Vector2.new(692,272),Vector2.new(692,272)
 local first={id="Charge",name="First",quick="ChargePlan"}
 local second={id="Shot",name="Second"}
 local third={id="Guard",name="Third"}
@@ -136,49 +149,53 @@ end
 
 local finger=begin(book)
 check(skills.busy() and player:GetAttribute("TouchSkillHeld") and stopped==1,"one finger owns selector and suspends attack")
-check(controls.TouchSelection.Visible and controls.Name.Text=="First" and controls.Index.Text=="1/3","first technique selected on press")
-check(controls.Up.Text:find("Second") and controls.Down.Text:find("Third"),"adjacent choices")
+local function leaf(index)
+	return controls["Option"..index].Position+screen.AbsolutePosition
+end
+local function choose(index)
+	local p=leaf(index)
+	move(finger,p.X,p.Y)
+end
+check(controls.TouchSelection.Visible and controls.SelectedIcon:GetAttribute("Art")=="Hero:Charge" and controls.Option1.Chosen.Visible,"first usable technique on press")
+check(controls.TouchBranch.Visible and controls.Option2.Visible and controls.Option3.Visible,"all siblings visible at once")
+check(not controls.Caption and not controls.Name,"techniques use artwork without labels")
 move(finger,721,295)
-check(#calls==0 and controls.Name.Text=="First","finger jitter does not cast or scroll")
+check(#calls==0 and controls.SelectedIcon:GetAttribute("Art")=="Hero:Charge","jitter stays inside dead zone")
 finish(finger,book)
 finish(finger,book)
-check(#calls==1 and calls[1].quick=="ChargePlan" and calls[1].id=="Charge" and desktop==0,"tap commits once without desktop activation")
-check(not skills.busy() and not controls.TouchSelection.Visible and not player:GetAttribute("TouchSkillHeld"),"release clears selector")
+check(#calls==1 and calls[1].quick=="ChargePlan" and calls[1].id=="Charge" and desktop==0,"tap commits once")
+check(not skills.busy() and not controls.TouchBranch.Visible and not player:GetAttribute("TouchSkillHeld"),"release clears tree")
 
 finger=begin(book)
-move(finger,720,270)
-tick()
-check(controls.Name.Text=="Second" and preview and preview.point=="automatic","up selects next and previews auto-aim")
+choose(2)
+check(controls.SelectedIcon:GetAttribute("Art")=="Hero:Shot" and preview and preview.point=="automatic","sliding onto a leaf does not turn the shot")
 local other=begin(direct)
 move(other,450,110)
 finish(other,direct)
-check(skills.busy() and stopped==2 and #calls==1 and controls.Name.Text=="Second","second touch cannot steal, scroll or commit")
-move(finger,720,300)
-check(controls.Name.Text=="First" and not preview,"down returns to previous and removes stale preview")
-move(finger,720,330)
+check(skills.busy() and stopped==2 and #calls==1 and controls.SelectedIcon:GetAttribute("Art")=="Hero:Shot","second touch cannot steal or commit")
+choose(1)
+check(controls.SelectedIcon:GetAttribute("Art")=="Hero:Charge" and not preview,"switching removes stale preview")
+choose(3)
 finish(finger,book)
-check(#calls==2 and calls[2].id=="Guard" and calls[2].delta==nil,"down wraps from first to last")
+check(#calls==2 and calls[2].id=="Guard" and calls[2].delta==nil,"release directly on any leaf")
 
 finger=begin(book)
-move(finger,720,270)
-move(finger,650,270)
-move(finger,620,220)
+choose(2)
+tick(.18)
+check(controls.AimStick.Visible and not controls.TouchBranch.Visible,"resting on a targeted leaf anchors the stick")
+local start=leaf(2)
+choose(1)
 tick()
-check(preview and preview.id=="Shot" and preview.point.X==-30 and preview.point.Y==-50,"left locks technique and starts independent aim")
+check(preview and preview.id=="Shot" and preview.point.X==leaf(1).X-start.X and preview.point.Y==0,"aim across siblings without switching")
 finish(finger,book)
-check(#calls==3 and calls[3].id=="Shot" and calls[3].delta.X==-30 and calls[3].delta.Y==-50 and not preview,"release matches preview outside button")
+check(#calls==3 and calls[3].id=="Shot" and calls[3].delta.X==leaf(1).X-start.X and not preview,"release matches preview")
 finger=begin(direct)
 move(finger,742,260)
 finish(finger,direct)
 check(#calls==4 and calls[4].delta.X==22 and calls[4].delta.Y==-40,"direct technique uses full drag from initial press")
 
 finger=begin(book)
-move(finger,720,-32)
-local before=controls.Name.Text
-tick(.2)
-check(controls.Name.Text==before,"top edge respects repeat delay")
-tick(.4)
-check(controls.Name.Text~=before,"holding on edge repeats")
+choose(2)
 move(finger,579,100)
 finish(finger,book)
 check(#calls==4 and not skills.busy(),"cancel zone discards release")
@@ -227,14 +244,13 @@ cancel.Activated:Fire()
 check(selected==nil,"cancel button exits manual targeting")
 finger=begin(book)
 tick(.75)
-check(#calls==4 and controls.Name.Text=="First","stationary long press still waits for release")
-finger.Position=Vector2.new(720,270) -- A fast flick can end before the next TouchMoved.
+check(#calls==4 and controls.SelectedIcon:GetAttribute("Art")=="Hero:Charge","stationary long press still waits for release")
+finger.Position=leaf(2) -- A fast flick can end before the next TouchMoved.
 finish(finger,book)
 check(#calls==5 and calls[5].id=="Shot" and calls[5].delta==nil,"release samples final position and uses automatic aim")
 entries={{id="PlanetaryRasengan",quick="PlanetaryRasengan",name="Charge"},third}
 finger=begin(book)
-move(finger,650,300)
-move(finger,605,260)
+move(finger,675,260)
 tick()
 check(preview and preview.id=="PlanetaryRasenganAim","preview the final aimed step, not the charge")
 finish(finger,book)
@@ -254,6 +270,7 @@ check(not skills.busy() and desktop==1 and #calls==6,"desktop path still works")
 input.PreferredInput="Touch"
 local eye=object()
 eye.AbsoluteSize=direct.AbsoluteSize
+eye.AbsolutePosition=direct.AbsolutePosition
 skills.bind(eye,disabled,function() return {{id="NejiEye",name="Byakugan"}},false end,click)
 finger=begin(eye)
 move(finger,720,295)
@@ -269,4 +286,74 @@ finger=begin(eye)
 move(finger,579,100)
 finish(finger,eye)
 check(#sights==2 and #calls==7,"cancel suppresses both actions")
+entries={first,second,third}
+unavailable.ChargePlan={reason="Level 8",level=8}
+unavailable.Guard={left=2.5}
+finger=begin(book)
+check(controls.Option1.Locked.Tag.Lock.Visible and controls.Option1.Locked.Tag.Requirement.Text=="8"
+	and not controls.Option3.Locked.Tag.Lock.Visible and controls.Option3.Locked.Tag.Requirement.Text=="3 с","lock with level or remaining cooldown")
+check(controls.Option2.Chosen.Visible and preview and preview.point=="automatic","skip blocked first technique, show aim immediately")
+move(finger,746,320)
+check(preview.point.X==26 and preview.point.Y==20,"aim default directly without a left lock gesture")
+move(finger,720,302)
+check(preview.point=="automatic","return to centre restores auto aim")
+choose(1)
+tick(.4)
+check(not preview and not controls.Option1.Chosen.Visible and not controls.Option2.Chosen.Visible and not controls.AimStick.Visible,"locked technique cannot be active")
+finish(finger,book)
+check(#calls==7 and rejection=="Level 8","release over locked choice cannot cast an alternative")
+finger=begin(book)
+choose(3)
+finish(finger,book)
+check(#calls==7 and rejection:find("2.5"),"cooldown rejection")
+unavailable.Shot={reason="Low chakra"}
+finger=begin(book)
+check(not preview and not controls.Option1.Chosen.Visible and not controls.Option2.Chosen.Visible,"all blocked means no active spell")
+choose(2)
+finish(finger,book)
+check(#calls==7 and rejection=="Low chakra","no cast when all locked")
+unavailable.Shot=nil
+finger=begin(book)
+choose(2)
+unavailable.Shot={reason="Silenced"}
+finish(finger,book)
+check(#calls==7 and rejection=="Silenced","availability rechecked at release before next frame")
+unavailable={}
+entries={first,second,third,first,second,third,first,second,third}
+finger=begin(book)
+check(controls.Option9.Visible,"largest tree is visible")
+choose(8)
+local far=leaf(8)
+move(finger,far.X+12,far.Y-53)
+tick()
+finish(finger,book)
+check(#calls==8 and calls[8].id=="Shot" and calls[8].delta.X==12 and calls[8].delta.Y==-53,"swipe straight out of outer tier")
+entries={first,second,third}
+finger=begin(book)
+check(not controls.Option9.Visible and not controls.Option4.Visible,"reuse leaves without stale icons")
+choose(2)
+unavailable.Shot={left=3}
+tick()
+check(not preview and not controls.Option2.Chosen.Visible,"losing availability clears preview and highlight")
+finish(finger,book)
+check(#calls==8,"blocked spell is not replaced with a ready one")
+unavailable={}
+finger=begin(book)
+entries={first,{id="Kirin"},third}
+tick(.15)
+check(controls.Option2.Symbol:GetAttribute("Art")=="Hero:Kirin","charge updates the unselected leaf in place")
+choose(2)
+entries={first,second,third}
+tick(.15)
+finish(finger,book)
+check(not skills.busy() and #calls==8 and changed==3,"changing the held action cancels rather than casting its replacement")
+finger=begin(book)
+choose(2)
+tick(.2)
+choose(1)
+unavailable.Shot={reason="Silenced"}
+tick(.15)
+check(controls.TouchBranch.Visible and not controls.AimStick.Visible,"restore book if selected aim becomes unavailable")
+finish(finger,book)
+check(#calls==8 and rejection=="Silenced","neighbour under the stick is not selected automatically")
 print("PASS TouchSkills",checks,"checks")

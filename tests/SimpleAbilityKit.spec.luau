@@ -93,6 +93,11 @@ state.now=29.5;check(Sasuke.reason("Kirin",state)~=nil,"expired storm cannot cas
 print("PASS Katon menu, shared cooldown, Kirin preparation/ready/expiry")
 
 local Eyes=require("../src/shared/Abilities/SasukeEyesMenu")
+for _,key in Eyes.Keys do
+ local id=Eyes.id(key)
+ check(id~=nil and id==Eyes.resolve(key,4,3),"touch shows every eye technique independently of rank and form")
+end
+check(Eyes.id("H")=="SusanooChidori" and not Eyes.resolve("H",2,0),"viewing locked Chidori does not grant it")
 for rank=0,4 do
  local count=0
  for _,key in Eyes.Keys do

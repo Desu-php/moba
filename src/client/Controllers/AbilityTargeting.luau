@@ -10,6 +10,7 @@ local Camera = require(script.Parent.CameraController)
 local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local AttackRules = require(Shared.Combat.BasicAttackRules)
+local CameraRules = require(Shared.Combat.CombatCameraRules)
 local Units = require(Shared.Abilities.WorldUnits)
 local Definitions = require(Shared.Abilities.NarutoDefinitions)
 local Spells = require(Shared.Abilities.GamakichiSpells)
@@ -53,6 +54,12 @@ local special: {[string]: string} = {
 	KuramaBomb="Point", RasenshurikenThrow="Enemy", RasenRangan="Enemy", SageRasenganStrike="Enemy",
 	ChoOdama="Point", CloneCommand="Unit", GamakichiOil="Enemy", GamakichiChop="Point",
 	KcmDash="Either", RikudoHY="Point", RikudoHZ="Point",
+}
+
+-- Support areas still submit a ground point. Only the initial mobile aim
+-- follows a friendly hero, so dragging can place the area anywhere in range.
+local friendlyArea: {[string]: boolean} = {
+	ChakraCloak=true, KakashiWaterWall=true, Extinguish=true, ItachiExtinguish=true,
 }
 
 local function targetKind(id: string): string
@@ -219,6 +226,13 @@ function Targeting.Caption(id: string): string
 	return Shapes.caption(shapeId(id,Players.LocalPlayer.Character),targetKind(id),radius)
 end
 
+-- A heading can point beyond cast range, but the submitted point must not.
+local function directionalPoint(origin: Vector3, range: number, position: Vector3): Vector3?
+	local delta = (position-origin)*Vector3.new(1,0,1)
+	if delta.Magnitude < .05 or range <= .01 then return nil end
+	return origin+delta.Unit*math.min(delta.Magnitude,range-.01)
+end
+
 local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vector3?)
 	local model = modelAt(hit)
 	local kind = targetKind(id)
@@ -232,12 +246,9 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 	local origin, range = Targeting.Geometry(id); if not origin then return nil, "Источник способности недоступен", hit.Position end
 	local position = hit.Position
 	if area and Shapes.directional(id) then
-		-- Only the horizontal direction is consumed. A distant pointer is a
-		-- valid heading, but the submitted point must still pass server range.
-		local delta = (position-origin.Position)*Vector3.new(1,0,1)
-		if delta.Magnitude < .05 then return nil,"Укажите направление",nil end
-		position = origin.Position+delta.Unit*math.min(delta.Magnitude,range-.01)
-		target = position
+		local projected = directionalPoint(origin.Position, range, position)
+		if not projected then return nil,"Укажите направление",nil end
+		position, target = projected, projected
 	elseif id=="KakashiKamui" then
 		if not model and hit.Normal.Y>.65 then position+=Vector3.yAxis*2.25 end
 		target=position
@@ -301,6 +312,19 @@ end
 
 function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3?)
 	if id=="ObitoTravel" then return Travel.evaluate(point,true) end
+	if point and Input.PreferredInput == Enum.PreferredInput.Touch and targetKind(id)=="Point" and Shapes.directional(id) then
+		-- Resolve both preview and release against the caster's horizontal plane.
+		-- A head, wall or slope under the virtual stick cannot deflect the shot.
+		local root, range = Targeting.Geometry(id)
+		if not root then return nil, "Источник способности недоступен", nil end
+		local ray = Camera.GetAimRay(point)
+		if ray then
+			local t = CameraRules.planeDistance(ray.Origin.Y, ray.Direction.Y, root.Position.Y)
+			local projected = if t then directionalPoint(root.Position, range, ray.Origin + ray.Direction*t) else nil
+			if projected then return projected, nil, projected end
+		end
+		return nil, "Укажите направление", nil
+	end
 	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point)
 	if not hit then
 		return nil, if Input.PreferredInput == Enum.PreferredInput.Touch then "Коснитесь цели или земли" else "Наведите курсор на цель или землю", nil
@@ -329,7 +353,11 @@ local function nearest(origin: Vector3, range: number, ally: boolean, melee: boo
 			(model:GetAttribute("MeleeBodyReach") or 0) :: number) else 0
 		local distance = math.max(0, offset.Magnitude - radius)
 		if distance > range then continue end
-		if melee then distance = AttackRules.touchScore(distance, range, model:GetAttribute("EntityKind") == "Hero", model == focus) end
+		-- A hero outranks even a point-blank creep on auto aim. A manual unit
+		-- pick still follows the stick, and ally spells keep their own ordering.
+		if melee or (not ally and not heading) then
+			distance = AttackRules.touchScore(distance, range, model:GetAttribute("EntityKind") == "Hero", model == focus)
+		end
 		if distance >= score then continue end
 		if heading then
 			local flat = offset * Vector3.new(1, 0, 1)
@@ -363,21 +391,41 @@ function Targeting.MeleeEnemy(origin: Vector3, radius: number, focus: Model?, ad
 	return model, position
 end
 
--- A touch on a button is never itself a world coordinate. Return a screen
--- point so preview and release still use the normal ray and cast validation.
+-- A touch on a button is never itself a world coordinate. Both preview and
+-- release receive a screen point relative to the same camera and GUI inset.
 function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 	local kind = targetKind(id)
 	if kind == "Self" or id == "ObitoTravel" then return nil end
 	local camera = workspace.CurrentCamera
 	local root, range = Targeting.Geometry(id)
 	if not camera or not root or range <= 0 then return nil end
+	local directional = kind == "Point" and Shapes.directional(id)
+	if directional and delta and delta.Magnitude >= 8 then
+		-- Offset from the caster in screen space. Rotating just by camera yaw
+		-- would flatten diagonal swipes on the tilted battlefield.
+		local center = camera:WorldToScreenPoint(root.Position)
+		return Vector2.new(center.X,center.Y) + delta.Unit * math.min(68, camera.ViewportSize.Y*.2)
+	end
 	local heading = if delta and delta.Magnitude >= 8 then Camera.MoveDirection(delta.X, delta.Y) else nil
 	if not heading or (kind ~= "Point" and kind ~= "Either") then
-		local params = RaycastParams.new()
-		params.FilterDescendantsInstances = exclusions(true)
-		local _, _, point = nearest(root.Position, range, kind == "Ally", false, heading, function(model, _, screen)
+		local params = if directional then nil else RaycastParams.new()
+		if params then params.FilterDescendantsInstances = exclusions(true) end
+		local origin = root.Position
+		local support = friendlyArea[id] == true
+		local _, position, point = nearest(origin, range, kind == "Ally" or support, false, heading, function(model, location, screen)
 			local role = model:GetAttribute("EntityKind")
-			if role ~= "Hero" and (heroOnly(id) or (role ~= "Minion" and role ~= "Summon")) then return false end
+			if role ~= "Hero" and (support or heroOnly(id) or (role ~= "Minion" and role ~= "Summon")) then return false end
+			if support then
+				local player = Players.LocalPlayer
+				if Visibility.presentation(player.Character, player:GetAttribute("TeamId") :: string?, model) >= 1 then return false end
+				if id=="ChakraCloak" and ((model:GetAttribute("SusanooForm") or 0) :: number)>=2 then return false end
+			end
+			if directional then
+				-- Aim at the centre, not at the surface of a limb or intervening creep.
+				local eye = camera.CFrame.Position
+				return ((location-origin)*Vector3.new(1,0,1)).Magnitude >= .05
+					and not workspace:Raycast(eye, location-eye, terrainParams())
+			end
 			local ray = Camera.GetAimRay(screen)
 			if not ray then return false end
 			local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
@@ -385,18 +433,19 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 			local _, reason = evaluateHit(id, hit)
 			return reason == nil
 		end)
-		if point then return point end
+		if directional and position then
+			heading = (position-origin) * Vector3.new(1,0,1)
+		elseif point then return point end
 	end
 	-- Without a target a directional shot still has a useful facing. Never
 	-- invent a destination for a dash, teleport or an area cast on a short tap.
-	local directional = kind == "Point" and Shapes.directional(id)
 	if not directional and (not heading or (kind ~= "Point" and kind ~= "Either")) then return nil end
 	local direction = heading or root.CFrame.LookVector * Vector3.new(1,0,1)
 	if direction.Magnitude < .01 then return nil end
 	if id == "ObitoChains" then range = Units.toStuds(Obito.castRange(id,false)) end
 	local reach = if directional then math.min(range, 16) else range * math.min(.97, (if delta then delta.Magnitude else 0) / 68)
 	local center = root.Position + direction.Unit * reach
-	local surface = workspace:Raycast(center + Vector3.yAxis * 12, -Vector3.yAxis * 36, terrainParams())
+	local surface = if directional then nil else workspace:Raycast(center + Vector3.yAxis * 12, -Vector3.yAxis * 36, terrainParams())
 	local projected = camera:WorldToScreenPoint(if surface then surface.Position else center)
 	return if projected.Z > 0 then Vector2.new(projected.X, projected.Y) else nil
 end
@@ -431,7 +480,7 @@ function Targeting.Preview(id: string, point: Vector2?): string?
 		return lastReason
 	end
 	local root,range,radius=Targeting.Geometry(id)
-	local target,reason,position
+	local target:any,reason:string?,position:Vector3?
 	if not root then reason="Источник способности недоступен"
 	elseif not point and Input.PreferredInput == Enum.PreferredInput.Touch then reason="Коснитесь цели на поле"
 	elseif Camera.CanAim() then target,reason,position=Targeting.Evaluate(id,point)

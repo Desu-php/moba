@@ -12,6 +12,10 @@ local entries:{[string]:{id:string,rank:number,form:number,name:string}}={
  B={id="EntonMagatama",rank=4,form=2,name="Магатама"},
  H={id="SusanooChidori",rank=4,form=3,name="Чидори Сусаноо"},
 }
+function M.id(key:string):string?
+ local e=entries[key]
+ return if e then e.id else nil
+end
 function M.resolve(key:string,rank:number,form:number):string?
  local e=entries[key]
  return if e and rank>=e.rank and form>=e.form then e.id else nil

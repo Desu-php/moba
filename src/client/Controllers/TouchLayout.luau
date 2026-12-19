@@ -38,12 +38,47 @@ function Layout.slot(index: number, count: number): (number,number)
 	return Layout.AttackX + Layout.Radius*math.cos(angle), Layout.AttackY + Layout.Radius*math.sin(angle)
 end
 
--- Move by detents relative to the last change. A small reversal must not
--- undo a deliberate choice. At the top edge a held stick keeps scrolling.
-function Layout.select(index: number, count: number, travel: number, step: number): (number,number)
-	local steps = math.modf(travel/step)
-	local nextIndex = 1 + (index-1+steps)%count
-	return nextIndex, steps*step
+-- Branches grow into the safe area above the held seal. A second tier
+-- shares the same roots, so even the longest book fits without scrolling.
+export type Leaf = {x:number, y:number, parent:number}
+export type Branch = {leaves:{Leaf}, size:number, pitch:number, row:number, x:number, y:number}
+function Layout.branch(w:number, h:number, x:number, y:number, count:number):Branch
+	local size = math.clamp(math.floor(math.min(h/8, w/14)), 42, 60)
+	local columns = if count <= 5 then count else math.ceil(count/2)
+	local pitch = size + (if columns<=3 then 34 elseif columns==4 then 23 elseif w<640 then 9 else 14)
+	local row = size+19
+	local span = (columns-1)*pitch
+	local high = count>columns
+	local margin = pitch/2+5
+	local cx = math.clamp(x, margin+span/2, math.max(margin+span/2,w-margin-span/2))
+	local cy = math.max(58+size/2+(if high then row else 0), y-2*row)
+	-- For a high slot on a short phone, move the fork inwards instead of
+	-- covering either the original touch or the cancel button.
+	if y-cy < size*1.55 then
+		cx = math.max(w*.23+size/2+span/2, x-size*1.85-span/2)
+	end
+	local leaves:{Leaf} = {}
+	for i=1,count do
+		local outer = i>columns
+		local col = (i-1)%columns
+		local width = if outer then count-columns else columns
+		local parent = if outer then col+1 else 0
+		table.insert(leaves,{x=cx+(col-(width-1)/2)*pitch, y=if outer then cy-row else cy, parent=parent})
+	end
+	return {leaves=leaves, size=size, pitch=pitch, row=row, x=cx, y=cy+row*.92}
+end
+
+-- Include the gaps between neighbouring seals, but never wrap across a row.
+function Layout.hit(branch:Branch, x:number, y:number):number?
+	local best, distance = nil :: number?, math.huge
+	for i,leaf in branch.leaves do
+		local dx,dy = math.abs(x-leaf.x),math.abs(y-leaf.y)
+		local d = dx*dx+dy*dy
+		if dx<=branch.pitch*.51 and dy<=branch.row*.52 and d<distance then
+			best,distance=i,d
+		end
+	end
+	return best
 end
 
 return table.freeze(Layout)

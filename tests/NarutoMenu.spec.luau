@@ -10,6 +10,23 @@ local c:M.Context={rasengan=3,clones=4,sageRank=3,kcmRank=2,level=30,sage=false,
 local function id(group:number,key:string):string? local e=M.resolve(group,key,c);return if e then e.id else nil end
 check(id(1,"Q")=="Rasengan" and id(1,"E")=="Odama" and id(1,"R")=="Rasenshuriken","ordinary three choices")
 check(id(1,"F")==nil and id(1,"Z")==nil,"no form-only entries in ordinary mode")
+local early=table.clone(c)
+early.level=6;early.rasengan=1
+local basic=M.entries(1,early,true)
+check(#basic==3 and basic[1].id=="Rasengan" and basic[2].id=="Odama" and basic[3].id=="Rasenshuriken","touch keeps locked ranks in order")
+check(#M.entries(1,early)==1 and not M.resolve(1,"E",early),"preview does not unlock the desktop shortcut")
+early.level=13;early.rasengan=3;early.sage=true
+check(M.entries(1,early,true)[5].id=="ChoOdama" and not M.resolve(1,"T",early),"sage branch shows future level")
+check(M.entries(4,early,true)[3].id=="MeditationRecall" and not M.resolve(4,"R",early),"recall visible without existing clone")
+early.level=18;early.kcmRank=1;early.sage=false
+local fox=M.entries(5,early,true)
+check(#fox==6 and fox[1].id=="KCM" and fox[2].id=="KcmDash" and fox[3].id=="KuramaForm" and fox[6].id=="KuramaHead","KCM book shows locked dash, form and higher rank")
+check(not M.resolve(5,"E",early) and not M.resolve(5,"H",early),"preview leaves KCM permissions unchanged")
+early.kcm=true
+check(M.entries(5,early,true)[1].id=="KcmCancel","touch follows active KCM replacement")
+early.kcm=false;early.kurama=true
+check(M.entries(1,early,true)[1].id=="KuramaCloneCombo" and #M.entries(1,early,true)==1,"full form replaces the branch")
+check(M.entries(5,early,true)[4].id=="KuramaThreeHead" and not M.resolve(5,"E",early),"three heads visible before requirement")
 check(M.Groups[2]==nil and #M.entries(2,c)==0 and M.allowed("ShadowClones"),"clone summon has no submenu")
 check(M.Groups[3]==nil and M.Names[3]==nil and #M.entries(3,c)==0 and M.allowed("Gamakichi"),"direct toad summon has no submenu")
 check(id(4,"Q")=="SageMode" and id(5,"Q")=="KCM","other books keep their original keys")
@@ -52,9 +69,9 @@ c.kurama=true;c.threeHead=true;check(id(5,"E")==nil,"three heads cannot be activ
 c.kcmRank=2;c.threeHead=false;c.cloakCount=0
 local hints=require("../src/client/Controllers/AbilityDescriptions")
 check(hints.CloneComboKeys=="1 → Q → 2","combo matches active controls")
-for _,id in {"ShadowClones","Rasengan"} do
- local description=(hints :: {[string]:string})[id]
- check(string.find(description,hints.CloneComboKeys,1,true)~=nil and string.find(description,hints.CloneComboSteps,1,true)~=nil,"combo remains available on "..id)
+for _,technique in {"ShadowClones","Rasengan"} do
+ local description=(hints :: {[string]:string})[technique]
+ check(string.find(description,hints.CloneComboKeys,1,true)~=nil and string.find(description,hints.CloneComboSteps,1,true)~=nil,"combo remains available on "..technique)
 end
 local icons=require("../src/client/Controllers/NarutoIconData")
 local seen:{[string]:boolean}={}
@@ -62,8 +79,16 @@ for _,sage in {false,true} do for _,kcm in {false,true} do for _,kurama in {fals
  for _,variant in {"","Rasengan","Odama","SageShurikenBook","KcmRasenganBook","Rasenshuriken","RasenRenShuriken","PlanetaryRasengan"} do
   c.sage=sage;c.kcm=kcm;c.kurama=kurama;c.variant=variant;c.held=variant~=""
   for group=1,5 do
+   local mobileKeys:{[string]:string}={}
+   local mobile=M.entries(group,c,true)
+   check(#mobile<=9,"touch book fits all nodes")
+   for _,entry in mobile do
+    check(not mobileKeys[entry.key],"touch form resolves each key once")
+    mobileKeys[entry.key]=entry.id
+   end
    local keys:{[string]:boolean}={}
    for _,entry in M.entries(group,c) do
+    check(mobileKeys[entry.key]==entry.id,"every active shortcut has an equivalent touch node")
     check(not keys[entry.key] and table.find(M.Keys,entry.key)~=nil,"unique supported keys")
     keys[entry.key]=true;seen[entry.id]=true
     check((icons :: any)[entry.id]~=nil,"icon missing for "..entry.id)

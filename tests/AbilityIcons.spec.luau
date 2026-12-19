@@ -12,6 +12,33 @@ local art: {[string]: any} = {
 	Itachi = require("../src/client/Controllers/ItachiIconData"),
 	OrangeNinja = require("../src/client/Controllers/NarutoIconData"),
 }
+local pages = require("../src/client/Controllers/SpellIconIndex")
+local variants: {[string]: any} = {
+	SpellIconData1 = require("../src/client/Controllers/SpellIconData1"),
+	SpellIconData2 = require("../src/client/Controllers/SpellIconData2"),
+	SpellIconData3 = require("../src/client/Controllers/SpellIconData3"),
+	SpellIconData4 = require("../src/client/Controllers/SpellIconData4"),
+}
+for id, page in pages do
+	local sheet = assert(variants[page])
+	local index = sheet[id]
+	assert(type(index)=="number" and index>=0 and index<sheet.columns*sheet.rows, id)
+	local known = false
+	for _, src in art do
+		if src[id] then known = true end
+	end
+	assert(known, "unused variant "..id)
+end
+local function distinct(hero: string, ids: {string})
+	local used: {[string]: string} = {}
+	for _, id in ids do
+		local page = pages[id] or hero
+		local tile = (variants[page] or art[hero])[id]
+		local key = page.."/"..tostring(assert(tile, id))
+		assert(not used[key], hero..": repeated icon for "..id.." and "..tostring(used[key]))
+		used[key] = id
+	end
+end
 local definitions: {[string]: any} = {
 	Sasuke = require("../src/shared/Abilities/SasukeDefinitions"),
 	Madara = require("../src/shared/Abilities/MadaraDefinitions"),
@@ -38,6 +65,7 @@ end
 for hero, kit in definitions do
 	for id in kit.Spells do check(hero, id) end
 	for _, group in kit.Groups or {} do
+		distinct(hero, group.ids)
 		for _, id in group.ids do check(hero, id) end
 		check(hero, key(hero, group.ids[1], true, 1))
 	end
@@ -62,7 +90,16 @@ for gate=1,8 do
 	expect("Guy","GuyGate",false,8,if gate==1 then "GuyGate" else "GuyGate"..gate,gate)
 end
 assert(art.Guy.GuySix==art.Guy.GuyGate6 and art.Guy.GuySix~=art.Guy.GuyGate)
-assert(art.Itachi.ItachiBlackFire==art.Itachi.ItachiFire)
+distinct("Sasuke",{"Chidori","ChidoriSenbon","ChidoriNagashi","ChidoriKatana","ChidoriEiso","OnyxChidori","AmaterasuChidori"})
+distinct("Sasuke",{"SasukeFireball","PhoenixFlowers","KirinPrepare","Kirin"})
+local eyes = require("../src/shared/Abilities/SasukeEyesMenu")
+local eyeIds = {}
+for _, button in eyes.Keys do table.insert(eyeIds, assert(eyes.id(button))) end
+distinct("Sasuke",eyeIds)
+distinct("OrangeNinja",{"Rasengan","Odama","Rasenshuriken","RasenshurikenEnlarge","MiniRasenshuriken","PlanetaryRasengan","RasenRangan","RasenKyugan","RasenRampage","RasenRenShuriken","CloneShuriken"})
+distinct("OrangeNinja",{"KCM","KcmCancel","KcmDash","KuramaConvert","KuramaForm","KuramaHead","KuramaBomb","KuramaThreeHead","ChakraCloak","ChakraCloakCancel"})
+distinct("OrangeNinja",{"SageMode","MeditationCast","MeditationRecall"})
+distinct("Neji",{"NejiPalm","NejiTwin","Neji64","Neji128"})
 assert(art.Zabuza.ZabuzaVanish~=art.Zabuza.ZabuzaMist)
 assert(art.Obito.ObitoTravel~=art.Obito.ObitoDimension)
 print("PASS AbilityIcons: spells, book covers, alternate actions and ranks")

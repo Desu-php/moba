@@ -86,20 +86,24 @@ function Module.Start(panel:Frame)
   local slot=Kit.slots(hero(),form())[i]
   if not id or not slot or not Controller.IsUnlocked(id) then return list,false end
   if hero()=="OrangeNinja" and NarutoGroups.Groups[i] then
-   for _,entry in NarutoGroups.entries(i,NarutoMenu.context()) do
-    table.insert(list,{id=entry.id,name=entry.name,quick=entry.quick,command=entry.command})
+   for _,entry in NarutoGroups.entries(i,NarutoMenu.context(),true) do
+    table.insert(list,{id=entry.id,quick=entry.quick,command=entry.command})
    end
    return list,true
   end
   if hero()=="Sasuke" and form()<3 and (i==1 or i==2 or i==5) then
    local family=if i==1 then "Lightning" elseif i==2 then "Fire" else "Eyes"
-   for _,key in Eyes.Keys do
-    local skill=lightning.resolve(key,family)
-    if skill and Controller.IsUnlocked(skill) then table.insert(list,{id=skill,name=Sasuke.Spells[skill].name}) end
+   local keys:{string}=if family=="Lightning" then LightningMenu.Keys elseif family=="Fire" then FireMenu.Keys else Eyes.Keys
+   for _,key in keys do
+    -- Keep charge-dependent replacements, but show a locked continuation
+    -- even when its key would be hidden on the keyboard.
+    local skill=if family=="Eyes" then Eyes.id(key) else lightning.resolve(key,family)
+    if family=="Lightning" and not skill then skill=LightningMenu.resolve(key,true) end
+    if skill then table.insert(list,{id=skill}) end
    end
    return list,true
   end
-  table.insert(list,{id=id,name=slot.name,quick=if slot.quick then wanted(i) else nil})
+  table.insert(list,{id=id,quick=if slot.quick then wanted(i) else nil})
   return list,false
  end
  local function activate(index:number)

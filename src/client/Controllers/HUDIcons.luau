@@ -1,6 +1,11 @@
 --!strict
 local Atlas = require(script.Parent.AbilityIconAtlas)
+local spellPages = require(script.Parent.SpellIconIndex)
 local sheets: {[string]: () -> any} = {
+	SpellIconData1 = function() return require(script.Parent.SpellIconData1) end,
+	SpellIconData2 = function() return require(script.Parent.SpellIconData2) end,
+	SpellIconData3 = function() return require(script.Parent.SpellIconData3) end,
+	SpellIconData4 = function() return require(script.Parent.SpellIconData4) end,
 	OrangeNinja = function() return require(script.Parent.NarutoIconData) end,
 	Sasuke = function() return require(script.Parent.SasukeIconData) end,
 	Nagato = function() return require(script.Parent.NagatoIconData) end,
@@ -17,12 +22,13 @@ local Icons = {}
 
 -- The draft, portrait and live HUD share the same decoded texture.
 function Icons.paint(parent: GuiObject, hero: string, key: string)
-	local renderer = loaded[hero]
+	local page = spellPages[key] or hero
+	local renderer = loaded[page]
 	if not renderer then
-		local sheet = sheets[hero]
+		local sheet = sheets[page]
 		if not sheet then return end
 		renderer = Atlas.new(sheet())
-		loaded[hero] = renderer
+		loaded[page] = renderer
 	end
 	renderer.draw(parent, key)
 end

@@ -53,6 +53,26 @@ end
 function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextButton})
 	Skills.mount(screen)
 	local attack=attackButton(panel)
+	-- The tree occupies the ring while the finger is down. Leave visibility
+	-- and slot positions owned by the hero controllers, even on a level-up.
+	local masks:{[TextButton]:UIScale}={}
+	local function mask(button:TextButton,hidden:boolean)
+		local scale=masks[button]
+		if not scale then
+			if not hidden then return end
+			scale=Instance.new("UIScale")
+			scale.Parent=button
+			masks[button]=scale
+		end
+		scale.Scale=if hidden then 0 else 1
+	end
+	game:GetService("Players").LocalPlayer:GetAttributeChangedSignal("TouchSkillHeld"):Connect(function()
+		local owner=Skills.bookOwner()
+		mask(attack,owner~=nil)
+		for _,button in buttons do
+			mask(button,owner~=nil and button~=owner)
+		end
+	end)
 	local home:{[GuiObject]:{size:UDim2,pos:UDim2}}={}
 	local function find(name:string):GuiObject
 		return panel:FindFirstChild(name) :: GuiObject

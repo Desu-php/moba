@@ -16,8 +16,6 @@ local Targeting=require(script.Parent.AbilityTargeting)
 local Icons=require(script.Parent.HUDIcons)
 local artKey=require(script.Parent.AbilityIconKey)
 local Tooltip=require(script.Parent.AbilityTooltip)
--- Extra Animal Path choices have no separate command textures in FIX20.3.
-local animalNames: {[string]: string} = {RinneOx="Бык", RinneRhino="Носорог", RinnePanda="Панда", RinneCrab="Рак", RinneCentipede="Сороконожка"}
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
@@ -194,12 +192,14 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 			if player:GetAttribute("HeroId")~=hero or not groupUnlocked(i) then return list,false end
 			local direct=directAction(i)
 			if direct then
-				table.insert(list,{id=direct,name=title.Text})
+				table.insert(list,{id=direct})
 				return list,false
 			end
+			-- Preserve the authored branch order, even when its first spell
+			-- unlocks later than another one (e.g. Nagato's gravity book).
 			for j in group.ids do
 				local id=action(i,j)
-				if id and Controller.IsUnlocked(id) then table.insert(list,{id=id,name=D.Spells[id].name}) end
+				if id then table.insert(list,{id=id}) end
 			end
 			return list,true
 		end,function() if Pointer.hudClick() then toggleGroup(i) end end)
@@ -313,10 +313,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 			View.skillState(b,active,selected,false,0,remaining>0 or reason~=nil)
 			local caption=b:FindFirstChild("Caption") :: TextLabel
 			local cost=Controller.Cost(id)
-			caption.Font=if animalNames[id] then Enum.Font.RobotoCondensed else Enum.Font.GothamBold
 			caption.Text=if selected then "Цель" elseif active then "Выход"
 				elseif id=="SoulMode" and remaining<=0 and not reason then status
-				elseif animalNames[id] then animalNames[id]
 				elseif id=="ObitoTravel" then "Выход" elseif cost>0 then tostring(cost) else "—"
 			caption.TextColor3=if active then View.Gold elseif selected then Color3.fromRGB(103,237,200)
 				elseif reason or remaining>0 then Color3.fromRGB(163,177,194) else Color3.fromRGB(133,211,255)

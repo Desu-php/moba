@@ -17,10 +17,12 @@ local allowed:{[string]:boolean}={Rasengan=true,Odama=true,Rasenshuriken=true,Ra
  SageMode=true,MeditationCast=true,MeditationRecall=true,KCM=true,KcmCancel=true,KcmDash=true,KuramaConvert=true,KuramaForm=true,KuramaBomb=true}
 for id in require("./NarutoExtraCatalog") do allowed[id]=true end
 function M.allowed(id:string):boolean return allowed[id]==true end
-function M.entries(group:number,c:Context):{Entry}
+-- Touch shows locked nodes in the current branch. The live form/charge
+-- still decides which branch and which action each slot represents.
+function M.entries(group:number,c:Context,includeLocked:boolean?):{Entry}
  local out:{Entry}={}
  local function add(key:string,id:string,name:string,quick:string?,command:string?)
-  if not Progression.unlocked("OrangeNinja",id,c.level) then return end
+  if not includeLocked and not Progression.unlocked("OrangeNinja",id,c.level) then return end
   table.insert(out,{key=key,id=id,name=name,quick=quick,command=command})
  end
  if group==1 then
@@ -29,19 +31,19 @@ function M.entries(group:number,c:Context):{Entry}
    return out
   end
   local shuriken=c.held and (c.variant=="Rasenshuriken" or c.variant=="RasenRenShuriken")
-  if c.rasengan>=1 then add("Q","Rasengan","Расенган","Rasengan") end
-  if c.rasengan>=2 then add("E","Odama",if c.kcm then "Усилить заряд" else "Одама","Odama") end
-  if c.rasengan>=3 then add("R","Rasenshuriken","Расенсюрикен","Rasenshuriken") end
+  if includeLocked or c.rasengan>=1 then add("Q","Rasengan","Расенган","Rasengan") end
+  if includeLocked or c.rasengan>=2 then add("E","Odama",if c.kcm then "Усилить заряд" else "Одама","Odama") end
+  if includeLocked or c.rasengan>=3 then add("R","Rasenshuriken","Расенсюрикен","Rasenshuriken") end
   -- Keep the basic keys on screen while the held technique changes.
   if shuriken then
-   if c.variant=="Rasenshuriken" and not c.enlarged then add("F","RasenshurikenEnlarge",if c.sage then "Чо Одама сюрикен" else "Одама сюрикен") end
+   if c.variant=="Rasenshuriken" and (includeLocked or not c.enlarged) then add("F","RasenshurikenEnlarge",if c.sage then "Чо Одама сюрикен" else "Одама сюрикен") end
    if c.sage and c.clones>0 then add("G","CloneShuriken","Клон с сюрикеном") end
    return out
   end
   if c.sage and not c.kcm then
-   if c.rasengan>=1 and (not c.held or c.variant=="Rasengan") then add("F","SageRasenganStrike","Расен Ренган","SageRasenganStrike") end
-   if c.rasengan>=2 and (not c.held or c.variant=="Rasengan" or c.variant=="Odama") then add("T","ChoOdama","Чо Одама","ChoOdama") end
-   if c.rasengan>=3 then add("G","RasenRenShuriken","Парный сюрикен","RasenRenShuriken") end
+   if includeLocked or (c.rasengan>=1 and (not c.held or c.variant=="Rasengan")) then add("F","SageRasenganStrike","Расен Ренган","SageRasenganStrike") end
+   if includeLocked or (c.rasengan>=2 and (not c.held or c.variant=="Rasengan" or c.variant=="Odama")) then add("T","ChoOdama","Чо Одама","ChoOdama") end
+   if includeLocked or c.rasengan>=3 then add("G","RasenRenShuriken","Парный сюрикен","RasenRenShuriken") end
   end
   if c.kcm then
    add("T","MiniRasenshuriken","Мини-сюрикен","MiniRasenshuriken")
@@ -52,7 +54,7 @@ function M.entries(group:number,c:Context):{Entry}
    end
    add("F","PlanetaryRasengan","Планетарный","PlanetaryRasengan")
    add("G","RasenRangan","Мини-Биджудама","RasenRangan")
-   if c.variant~="KcmRasenganBook" then
+   if includeLocked or c.variant~="KcmRasenganBook" then
     add("Z","RasenKyugan","Кьюган","RasenKyugan")
     add("X","RasenRampage","Ранган","RasenRampage")
    end
@@ -61,19 +63,20 @@ function M.entries(group:number,c:Context):{Entry}
  elseif group==4 then
   if c.sageRank>0 then add("Q","SageMode","Включить") end
   if c.sageRank>0 then add("E","MeditationCast","Медитация") end
-  if c.meditation>0 then add("R","MeditationRecall","Вернуть чакру") end
+  if includeLocked or c.meditation>0 then add("R","MeditationRecall","Вернуть чакру") end
  elseif group==5 then
   if c.kurama then add("Q","KuramaBomb","Бомба хвостатого")
-  elseif c.kcm then add("Q","KcmCancel","Выйти из KCM");add("E","KcmDash","Рывок")
+  elseif c.kcm then add("Q","KcmCancel","Выйти из KCM")
   elseif c.kcmRank>0 and not c.kurama then add("Q","KCM",if c.kcmRank>=2 then "KCM II" else "KCM I") end
-  if c.level>=21 then add("R","KuramaForm","Полная Курама") end
-  if c.level>=16 then add("T","KuramaConvert","Обмен чакры") end
-  if c.kcm and c.kcmRank>=2 then
+  if not c.kurama and (includeLocked or c.kcm) then add("E","KcmDash","Рывок") end
+  if includeLocked or c.level>=21 then add("R","KuramaForm","Полная Курама") end
+  if includeLocked or c.level>=16 then add("T","KuramaConvert","Обмен чакры") end
+  if (includeLocked and not c.kurama) or (c.kcm and c.kcmRank>=2) then
    add("F","ChakraCloak","Покров союзникам")
    add("H","KuramaHead","Голова Курамы")
   end
   if c.cloakCount>0 then add("G","ChakraCloakCancel","Снять покров") end
-  if c.kurama and c.meditation>=2 and not c.threeHead then add("E","KuramaThreeHead","Три головы") end
+  if c.kurama and (includeLocked or (c.meditation>=2 and not c.threeHead)) then add("E","KuramaThreeHead","Три головы") end
  end
  return out
 end
