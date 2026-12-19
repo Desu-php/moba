@@ -16,6 +16,22 @@ function Rules.canControl(focused: boolean, menu: boolean, text: boolean, modal:
 	return focused and not (menu or text or modal)
 end
 
+-- Pan gradually when approaching a screen edge. Ignore the pointer outside
+-- the viewport, e.g. on a second monitor or in another Studio panel.
+function Rules.edgePan(x: number, y: number, width: number, height: number, margin: number): (number, number)
+	if x < 0 or y < 0 or x >= width or y >= height or margin <= 0 then return 0, 0 end
+	local band = math.min(margin, width/2, height/2)
+	local function axis(p: number, size: number): number
+		return (math.max(0, p+1-size+band) - math.max(0, band-p)) / band
+	end
+	return Rules.move(axis(x, width), axis(y, height))
+end
+
+function Rules.travelStep(speed: number, distance: number, normal: number, dt: number): number
+	-- A single stalled frame should never carry the camera across the arena.
+	return speed * distance / normal * math.clamp(dt, 0, .1)
+end
+
 -- Transform normalized screen axes into the horizontal plane. Camera pitch
 -- never affects walking speed, including diagonals and the mirrored side.
 function Rules.worldMove(x: number, z: number, yaw: number): (number, number)

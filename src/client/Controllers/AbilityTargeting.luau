@@ -6,6 +6,7 @@ local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.Enem
 -- Preview only: server services still decide legality, resources and hits.
 local Players = game:GetService("Players")
 local Camera = require(script.Parent.CameraController)
+local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Units = require(Shared.Abilities.WorldUnits)
 local Definitions = require(Shared.Abilities.NarutoDefinitions)
@@ -217,6 +218,7 @@ function Targeting.Caption(id: string): string
 end
 
 function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3?)
+	if id=="ObitoTravel" then return Travel.evaluate(point,true) end
 	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point); if not hit then return nil, "Наведите курсор на цель или землю", nil end
 	local model = modelAt(hit)
 	local kind = targetKind(id)
@@ -254,7 +256,7 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		local caster = Players.LocalPlayer.Character
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
 			or (targetModel:GetAttribute("TeamId")~=ownTeam and (targetModel:GetAttribute("ZabuzaHidden") or Visibility.hidden(caster,targetModel)))
-			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (id~="ObitoTravel" and caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
+			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local kind = targetModel:GetAttribute("EntityKind")
 		if heroOnly(id) and kind~="Hero" then return nil,"Выберите вражеского героя",hit.Position end
@@ -298,6 +300,7 @@ local lastId: string? = nil
 local nextPreview = 0
 local lastReason: string? = nil
 function Targeting.Clear()
+	Travel.clear()
 	View.clear()
 	lastId,lastReason=nil,nil
 	Players.LocalPlayer:SetAttribute("AimTargetValid", nil)
@@ -316,7 +319,12 @@ end
 function Targeting.Preview(id: string): string?
 	local now=os.clock()
 	if id==lastId and now<nextPreview then return lastReason end
+	if id=="ObitoTravel" and lastId~=id then View.clear() end
 	lastId,nextPreview=id,now+1/30
+	if id=="ObitoTravel" then
+		lastReason=Travel.preview()
+		return lastReason
+	end
 	local root,range,radius=Targeting.Geometry(id)
 	local target,reason,position
 	if not root then reason="Источник способности недоступен"

@@ -1,14 +1,15 @@
 --!strict
 local Players = game:GetService("Players")
+local Visibility = require("./EnemyVisibility")
 local Sight = {}
 
--- Use the same team sight rule for the map marker and the server-side strike.
+-- Seeing a location through a teammate does not reveal concealed enemies.
 function Sight.canSpot(observer: Model, target: Model): boolean
 	local team = observer:GetAttribute("TeamId")
 	local humanoid = target:FindFirstChildOfClass("Humanoid")
 	if not team or not humanoid or humanoid.Health <= 0 or target:GetAttribute("RoundId") ~= observer:GetAttribute("RoundId")
-		or target:GetAttribute("ObitoRealm") or target:GetAttribute("ObitoPhase") or target:GetAttribute("KakashiConcealed")
-		or target:GetAttribute("NagatoHidden") or target:GetAttribute("KakashiBuried") then return false end
+		or target:GetAttribute("ObitoRealm") or target:GetAttribute("ObitoPhase")
+		or target:GetAttribute("ZabuzaHidden") or Visibility.hidden(observer, target) then return false end
 	local to = target:GetPivot().Position + Vector3.yAxis
 	local function sees(ally: Model?): boolean
 		local h = if ally then ally:FindFirstChildOfClass("Humanoid") else nil

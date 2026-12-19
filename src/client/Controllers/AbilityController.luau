@@ -23,6 +23,7 @@ local Gama=require(Shared.Abilities.GamakichiState)
 local KcmRasengan=require(Shared.Abilities.KcmRasenganRules)
 local Extras=require(Shared.Abilities.NarutoExtraCatalog)
 local Targeting=require(script.Parent.AbilityTargeting)
+local Travel=require(script.Parent.KamuiAim)
 local Feedback=require(script.Parent.VFXController)
 local quickKey: Enum.KeyCode? = nil
 local UpgradeQueue=require(Shared.Abilities.RasenganUpgradeQueue)
@@ -54,8 +55,10 @@ function Controller.Rejection():string?
  return if os.clock()<rejectionUntil then rejection else nil
 end
 local selectingCommand: string? = nil
+local heldEntry: Model? = nil
 local needsTarget = Targeting.IsTargeted
 function Controller.CancelCloneCommand()
+ heldEntry=nil
  Throw.cancel()
  rejection=nil
 	selectingCommand = nil; quickKey = nil; Targeting.Clear(); Players.LocalPlayer:SetAttribute("SelectingCloneTarget", nil); lastReason = ""
@@ -436,6 +439,7 @@ function Controller.BeginTarget(id: string): boolean
  if reason then return reject(reason) end
  local cooldown=cooldownReason(id)
  if cooldown then return reject(cooldown) end
+ if id=="ObitoTravel" and not Travel.begin() then return reject("Дождитесь входа в Камуи") end
  rejection=nil
  quickKey=nil; selectingCommand=id; Players.LocalPlayer:SetAttribute("SelectingCloneTarget",true)
  lastReason="ЛКМ — применить · ПКМ — отмена"; Controller.Changed:Fire(); return true
@@ -444,6 +448,7 @@ function Controller.BeginCloneCommand(): boolean return Controller.BeginTarget("
 function Controller.PickCloneTarget(point: Vector2?): Model? return Targeting.PickModel(point) end
 function Controller.ConfirmTarget(point: Vector2?): boolean
  if not selectingCommand then return false end
+ if selectingCommand=="ObitoTravel" and pendingAbility=="ObitoTravel" then return false end
  local target,reason=Targeting.Evaluate(selectingCommand,point)
  if reason then return reject(reason) end
  if QuickRules.isKcmFinish(selectingCommand) then
@@ -473,7 +478,9 @@ local function dispatch(id: string, selectedTarget: any): boolean
 	if needsTarget(id) and not target then return Controller.BeginTarget(id) end
 	serial += 1; if serial > Config.MaxRequestId then return false end
 	pendingId = serial; pendingAt = workspace:GetServerTimeNow(); pendingAbility=id; lastReason = ""; rejection=nil
- if selectingCommand then finishSelection() end
+ -- The hold is only an intent. Only a confirmed entry may detach the camera.
+ heldEntry=if id=="ObitoDimension" and Input:IsKeyDown(Enum.KeyCode.E) then model else nil
+ if selectingCommand and id~="ObitoTravel" then finishSelection() end
 	if target then remote:FireServer(serial, model, id, target, Rounds.Current())
 	else remote:FireServer(serial, model, id, Rounds.Current()) end
 	Controller.Changed:Fire(); return true
@@ -740,12 +747,29 @@ function Controller.Start()
 	remote = event; VFX.Start()
 	RunService.Heartbeat:Connect(function()
   flushQuickCast();flushUpgrades()
+  if heldEntry then
+   local c=heldEntry
+   if c~=Players.LocalPlayer.Character or not Input:IsKeyDown(Enum.KeyCode.E) or workspace:GetServerTimeNow()-pendingAt>3 then
+    heldEntry=nil
+   elseif c:GetAttribute("ObitoDimension") and c:GetAttribute("ObitoKamuiEntry") and pendingId==0 then
+    heldEntry=nil
+    Controller.BeginTarget("ObitoTravel")
+   end
+  end
+  if selectingCommand=="ObitoTravel" then
+   local c=Players.LocalPlayer.Character
+   if not c or not c:GetAttribute("ObitoDimension") then Controller.CancelCloneCommand(); return end
+   if pendingAbility=="ObitoTravel" then
+    if workspace:GetServerTimeNow()-pendingAt<1.5 then lastReason="Выход из Камуи…"; return end
+    pendingId=0;pendingAbility=nil;reject("Нет ответа. Выберите точку снова")
+   end
+  end
 		if selectingCommand then
    local blocked=aimReason(selectingCommand)
    if blocked then Controller.CancelCloneCommand(); reject(blocked)
    else
     local reason=Targeting.Preview(selectingCommand)
-    lastReason=if reason then reason.." · ПКМ — отмена" else Targeting.Caption(selectingCommand)..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ — отмена")
+    lastReason=if selectingCommand=="ObitoTravel" then Travel.hint(reason) elseif reason then reason.." · ПКМ — отмена" else Targeting.Caption(selectingCommand)..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ — отмена")
    end
   end
 	end)
@@ -754,6 +778,8 @@ function Controller.Start()
 		if message.kind == "DamageFeedback" then Feedback.DamageFeedback(message); return end
 		if message.kind ~= "Result" then VFX.Event(message); return end
 		if message.character ~= Players.LocalPlayer.Character or message.requestId ~= pendingId then return end
+		if not message.accepted then heldEntry=nil end
+		if message.accepted and pendingAbility=="ObitoTravel" and selectingCommand=="ObitoTravel" then finishSelection() end
 		pendingId = 0; pendingAbility=nil; if not message.accepted then clearUpgrades() end; correctionModel = message.character; corrections = message.ready; correctionUntil = workspace:GetServerTimeNow() + 1.5
 		local reasons: { [string]: string } = { Window="Окно усиления закрыто", Rank="Нужен следующий ранг Расенгана", FormAdapterUnverified="Усиления доступны в обычной форме", Unlearned="Способность не изучена", Rikudo="Нужен активный Рикудо", Hagoromo="Требуется дар Хагоромо", Chakra="Недостаточно чакры Курамы", Form="Недоступно в текущей форме", Range="Слишком далеко", Blocked="Путь перекрыт", Ground="Выберите устойчивую поверхность", Busy = "Дождитесь завершения действия", Cooldown = "Способность восстанавливается",
 			Unavailable = "Сейчас недоступно", RateLimited = "Слишком часто", Replay = "Запрос уже обработан", Mana = "Недостаточно маны",
@@ -777,6 +803,9 @@ function Controller.Start()
     Controller.ConfirmTarget(if input.UserInputType==Enum.UserInputType.Touch then Vector2.new(input.Position.X,input.Position.Y) else nil)
    end
   end
+ end)
+ Input.InputEnded:Connect(function(input)
+  if input.KeyCode==Enum.KeyCode.E then heldEntry=nil end
  end)
  Input.WindowFocusReleased:Connect(function() clearUpgrades(); Controller.CancelCloneCommand() end)
  Players.LocalPlayer.CharacterRemoving:Connect(function() clearUpgrades(); Controller.CancelCloneCommand() end)

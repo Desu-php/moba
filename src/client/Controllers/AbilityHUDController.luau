@@ -306,6 +306,7 @@ function HUD.Start()
  local hovered: number?=nil
  local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, count: TextLabel, id: string?}}={}
  local function useSlot(index: number, fromButton: boolean)
+  if player:GetAttribute("KamuiAiming") then return end
   local id=inventory[index].id
   if id and (Items.Items[id].Throw or Items.Items[id].ActiveCooldown) then
    if Items.Items[id].Throw then Controller.CancelCloneCommand() end
@@ -446,6 +447,8 @@ function HUD.Start()
   local throw=ThrowInput.selected()
   if targeting then
    points.Text=Controller.GetMessage()
+  elseif model and model:GetAttribute("ObitoDimension") then
+   points.Text=if player:GetAttribute("AbilityFamily")=="ObitoGroup" then "Книга Камуи  ·  E — выбрать выход" else "Камуи  ·  E — выбрать выход"
   elseif throw then
    points.Text=Items.Items[throw].Name.." · ЛКМ — бросить · ПКМ — отмена"
   end

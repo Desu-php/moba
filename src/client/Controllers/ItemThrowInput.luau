@@ -25,7 +25,7 @@ function Throw.cast(id: string,clicked: boolean)
  local previous=selected
  selected=nil
  local p=Players.LocalPlayer
- if Gui.MenuIsOpen or Input:GetFocusedTextBox() or p:GetAttribute("StatsOpen") or p:GetAttribute("ShopOpen") or p:GetAttribute("HeroSelectionOpen") or p:GetAttribute("DeveloperConsoleOpen") or p:GetAttribute("ObitoKamuiMapOpen") then return end
+ if Gui.MenuIsOpen or Input:GetFocusedTextBox() or p:GetAttribute("StatsOpen") or p:GetAttribute("ShopOpen") or p:GetAttribute("HeroSelectionOpen") or p:GetAttribute("DeveloperConsoleOpen") or p:GetAttribute("KamuiAiming") then return end
  local char=p.Character
  local state=p:FindFirstChild("HeroState")
  local remote=Storage:FindFirstChild("ThrowTool")

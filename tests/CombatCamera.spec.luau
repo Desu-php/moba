@@ -22,6 +22,31 @@ for blocked = 1, 3 do
 end
 
 local function near(a: number, b: number) check(math.abs(a-b) < 1e-6) end
+-- The travel view can pan continuously beyond the normal Alt preview.
+local function edge(px: number, py: number, expectedX: number, expectedZ: number)
+	local right, back = Rules.edgePan(px,py,1280,720,Config.TravelEdge)
+	near(right,expectedX)
+	near(back,expectedZ)
+end
+edge(640,360,0,0)
+edge(-1,0,0,0)
+edge(1280,719,0,0)
+edge(1279,-1,0,0)
+edge(0,720,0,0)
+edge(0,360,-1,0)
+edge(1279,360,1,0)
+edge(640,0,0,-1)
+edge(640,719,0,1)
+edge(Config.TravelEdge/2,360,-.5,0)
+edge(1279,0,math.sqrt(.5),-math.sqrt(.5))
+for _, fps in {30,60,144} do
+	local step = Rules.travelStep(Config.TravelSpeed, Config.Distance, Config.Distance, 1/fps)
+	near(step * fps, Config.TravelSpeed)
+	check(step * fps > Config.ScoutRange)
+end
+near(Rules.travelStep(100,120,60,.05),10)
+near(Rules.travelStep(100,60,60,2),10)
+near(Rules.travelStep(100,60,60,-1),0)
 for _, side in {1,-1} do
 	local yaw = math.rad(Config.Yaw) + (if side < 0 then math.pi else 0)
 	local wx, wz = Rules.worldMove(0, -1, yaw)
@@ -50,4 +75,4 @@ near(assert(Rules.planeDistance(64, -.8, 4)), 75)
 check(Rules.planeDistance(64,0,4)==nil)
 check(Rules.planeDistance(64,.2,4)==nil)
 check(Rules.planeDistance(4,-.8,64)==nil)
-print("PASS CombatCamera: " .. count .. " checks for both teams, movement, cursor, framing and modal UI")
+print("PASS CombatCamera: " .. count .. " checks for both teams, travel, movement, cursor, framing and modal UI")

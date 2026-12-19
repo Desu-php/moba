@@ -20,6 +20,7 @@ local Displace=require(script.Parent.AbilityDisplacementService)
 local Run=game:GetService("RunService")
 local Players=game:GetService("Players")
 local Sight=require(Shared.Combat.ObitoKamuiSight)
+local Landing=require(Shared.Combat.ObitoKamuiLanding)
 local Room=require(script.Parent.ObitoKamuiRoom)
 local Phase=require(script.Parent.ObitoPhaseBody)
 local random=Random.new()
@@ -61,6 +62,7 @@ local function leave(s:any, destination:CFrame?)
 	end
 	model:SetAttribute("ObitoDimension",nil)
 	model:SetAttribute("ObitoKamuiEntry",nil)
+	model:SetAttribute("ObitoKamuiFacing",nil)
 	model:SetAttribute("ObitoRealm",nil)
 	s.releaseRoom()
 	s.releaseRoom=nil
@@ -391,8 +393,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	if id=="ObitoTravel" then
 		if target and not Sight.canSpot(source,target) then return false,"Target" end
 		if not s.entry or pool.pool.mana<=D.ChakraReserve then return false,"Mana" end
-		local facing=s.entry.LookVector
-		destination=Room.landing(source,if target then point-facing*4 else point,target)
+		destination=Landing.resolve(source,point,target)
 		if not destination then return false,"Ground" end
 	end
 	if id=="ObitoPhase" and not phased then
@@ -435,6 +436,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			s.releaseRoom=release
 			source:SetAttribute("ObitoRealm",Room.id(source))
 			source:SetAttribute("ObitoKamuiEntry",s.entry.Position)
+			source:SetAttribute("ObitoKamuiFacing",s.entry.LookVector)
 			fighter.root.AssemblyLinearVelocity=Vector3.zero
 			source:PivotTo(spawn*s.entry.Rotation)
 			source:SetAttribute("ObitoDimension",true)

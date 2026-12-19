@@ -17,4 +17,6 @@ return table.freeze({
 	AimDeadzone = 0.85,
 	ScoutRange = 145,
 	ScoutSpeed = 10,
+	TravelSpeed = 220, -- studs/s at normal zoom
+	TravelEdge = 24, -- pixels from the viewport border
 })

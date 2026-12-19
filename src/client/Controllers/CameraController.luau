@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.CameraConfig)
 local Rules = require(Shared.Combat.CombatCameraRules)
+local Landing = require(Shared.Combat.ObitoKamuiLanding)
 local Pointer = require(script.Parent.AbilityPointerInput)
 local Ura = require(script.Parent.GuyMotion).ura
 
@@ -30,17 +31,24 @@ local checkedFrame = -1
 local pointerPosition = Vector2.zero
 local overWorld = false
 local feedback: Frame? = nil
+type Travel = {entry: Vector3, center: Vector3, savedZoom: number, x: number, z: number, recenter: boolean}
+local travel: Travel? = nil
+local kamuiEntry: Vector3? = nil
 
-function Controller.CanMove(): boolean
+local function canControl(): boolean
 	return started and enabled and active and Rules.canControl(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
-		player:GetAttribute("ObitoKamuiMapOpen") == true or player:GetAttribute("ShopOpen") == true
+		player:GetAttribute("ShopOpen") == true
 		or player:GetAttribute("HeroSelectionOpen") == true or player:GetAttribute("StatsOpen") == true
 		or player:GetAttribute("DeveloperConsoleOpen") == true)
 end
 
+function Controller.CanMove(): boolean
+	return travel == nil and canControl()
+end
+
 function Controller.CanAim(): boolean
 	local camera = workspace.CurrentCamera
-	if not camera or not Controller.CanMove() then return false end
+	if not camera or not canControl() then return false end
 	local mouse = Input:GetMouseLocation()
 	if checkedFrame ~= frame or mouse ~= pointerPosition then
 		checkedFrame, pointerPosition = frame, mouse
@@ -58,6 +66,7 @@ function Controller.GetAimRay(point: Vector2?): Ray?
 end
 
 function Controller.GetAimDirection(): Vector3?
+	if travel then return nil end
 	local model = player.Character
 	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
 	if not root or not root:IsA("BasePart") then return nil end
@@ -81,6 +90,50 @@ end
 
 function Controller.Zoom(steps: number)
 	zoom = math.clamp(zoom - steps * Config.ZoomStep, Config.MinimumDistance, Config.MaximumDistance)
+end
+
+function Controller.IsTraveling(): boolean
+	return travel ~= nil
+end
+
+function Controller.BeginTravel(entry: Vector3)
+	if travel then return end
+	local start = Landing.clamp(entry)
+	travel = {entry = start, center = start, savedZoom = zoom, x = 0, z = 0, recenter = true}
+	nextScan = 0
+end
+
+function Controller.EndTravel()
+	local view = travel
+	if not view then return end
+	travel = nil
+	zoom = view.savedZoom
+	pivot, scout, nextScan = nil, Vector3.zero, 0
+end
+
+-- Reuse the same movement actions and team orientation as normal movement.
+function Controller.SetTravelInput(x: number, z: number, recenter: boolean)
+	local view = travel
+	if view then view.x, view.z, view.recenter = x, z, recenter end
+end
+
+local function panTravel(view: Travel, camera: Camera, dt: number)
+	if not canControl() then return end
+	if view.recenter then
+		if view.center ~= view.entry then
+			view.center = view.entry
+			nextScan = 0
+		end
+		return
+	end
+	local x, z = view.x, view.z
+	if x == 0 and z == 0 then
+		local mouse, size = Input:GetMouseLocation(), camera.ViewportSize
+		x, z = Rules.edgePan(mouse.X, mouse.Y, size.X, size.Y, Config.TravelEdge)
+		if (x == 0 and z == 0) or Pointer.overHUD(mouse - Gui:GetGuiInset()) then return end
+	end
+	local step = Rules.travelStep(Config.TravelSpeed, distance, Config.Distance, dt)
+	view.center = Landing.clamp(view.center + Controller.MoveDirection(x, z) * step)
 end
 
 -- Only the local view of scenery changes. Cast validation and collision stay intact.
@@ -174,11 +227,32 @@ local function updateOcclusion(camera: Camera, model: Model, position: Vector3)
 	local now = os.clock()
 	if now < nextScan then return end
 	nextScan = now + .08
+	local visible: {[BasePart]: boolean} = {}
+	local realm = model:GetAttribute("ObitoRealm")
+	if realm and not travel then
+		-- The room is outside Map. An overhead camera sits above the ceiling
+		-- and looks through both near walls. Cut them away for this viewer only.
+		local room = workspace:FindFirstChild("Kamui_" .. tostring(realm))
+		local floor = if room then room:FindFirstChild("Floor") else nil
+		if room and floor and floor:IsA("BasePart") then
+			local look = camera.CFrame.LookVector * Vector3.new(1, 0, 1)
+			for _, part in room:GetChildren() do
+				if part:IsA("BasePart") and (part.Name == "Ceiling"
+					or (part.Name == "Wall" and (part.Position - floor.Position):Dot(look) < 0)) then
+					cover(visible, part, 1)
+				end
+			end
+			for _, part in camera:GetPartsObscuringTarget({position}, {model}) do
+				if part:IsA("BasePart") and part.Parent == room and part.Name == "Pillar" then cover(visible, part, .85) end
+			end
+		end
+		restoreParts(visible)
+		return
+	end
 	local map = workspace:FindFirstChild("Map")
 	if not map then restoreParts(nil); table.clear(structures); table.clear(rockTops); indexedMap = nil; return end
 	if indexedMap ~= map and map:GetAttribute("BattlefieldReady") then indexStructures(map) end
 	local side = camera.CFrame.RightVector * 2
-	local visible: {[BasePart]: boolean} = {}
 	local points = {position, position + Vector3.yAxis*2, position - side, position + side, position - Vector3.yAxis*2}
 	for _, part in camera:GetPartsObscuringTarget(points, {model}) do
 		if not part:IsA("BasePart") or not part:IsDescendantOf(map) or part.Transparency >= .9 then continue end
@@ -204,6 +278,8 @@ local function restoreCamera()
 end
 
 local function restore()
+	Controller.EndTravel()
+	kamuiEntry = nil
 	restoreParts(nil)
 	restoreCamera()
 	if previousHumanoid and previousHumanoid.Parent then previousHumanoid.AutoRotate = previousAutoRotate end
@@ -247,6 +323,12 @@ local function render(dt: number)
 	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
 	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
 	local camera = workspace.CurrentCamera
+	-- The room floor is destroyed on death. Keep the last arena view even
+	-- when the dead rig falls below FallenPartsDestroyHeight before respawn.
+	if kamuiEntry and model and followed == model and not active and not root and camera then
+		camera.Focus = CFrame.new(kamuiEntry)
+		return
+	end
 	if not model or not humanoid or not root or not root:IsA("BasePart") or not camera then
 		if followed then restore() end
 		return
@@ -272,6 +354,33 @@ local function render(dt: number)
 
 	local horizontal = CFrame.lookAlong(Vector3.zero, Controller.MoveDirection(0,-1))
 	local rotation = horizontal * CFrame.Angles(-math.rad(Config.Depression), 0, 0)
+	local entry = model:GetAttribute("ObitoKamuiEntry")
+	if typeof(entry) == "Vector3" then
+		kamuiEntry = entry
+	elseif active then
+		kamuiEntry = nil
+	end
+	if not active and kamuiEntry then
+		Controller.EndTravel()
+		distance = zoom
+		camera.CFrame = CFrame.new(kamuiEntry - rotation.LookVector*distance) * rotation
+		camera.Focus = CFrame.new(kamuiEntry)
+		updateOcclusion(camera,model,kamuiEntry)
+		if feedback then feedback.Visible = false end
+		return
+	end
+	local view = travel
+	if view and active and model:GetAttribute("ObitoDimension") then
+		panTravel(view, camera, dt)
+		distance += (zoom - distance) * Rules.alpha(Config.ZoomSpeed,dt)
+		camera.CFrame = CFrame.new(view.center - rotation.LookVector*distance) * rotation
+		camera.Focus = CFrame.new(view.center)
+		updateOcclusion(camera, model, view.center)
+		if feedback then feedback.Visible = false end
+		return
+	elseif view then
+		Controller.EndTravel()
+	end
 	local fox = model:GetAttribute("HeroVisualForm") == "Kurama"
 	local large = ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3 or model:GetAttribute("ItachiForm") == 2
 	local scale = if fox then Config.KuramaScale elseif large then Config.LargeFormScale else 1

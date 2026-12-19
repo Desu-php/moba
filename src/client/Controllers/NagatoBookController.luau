@@ -73,7 +73,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local keys=D.ActionKeys :: {string}
 	local family=hero.."Group"
 	local player=Players.LocalPlayer
-	local screen=assert(panel:FindFirstAncestorOfClass("ScreenGui"))
 	local deck=View.frame(panel,hero.."Techniques",UDim2.new(),UDim2.new())
 	deck.Visible=false
 	local page=1
@@ -91,9 +90,14 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		deck.Visible=false
 		if player:GetAttribute("AbilityFamily")==family then player:SetAttribute("AbilityFamily",nil) end
 	end
-	local map=if hero=="Obito" then require(script.Parent.ObitoKamuiMap).new(screen,function(target:any)
-		return Controller.TryCast("ObitoTravel",target)
-	end,Controller.GetMessage) else nil
+	local function toggleTravel()
+		if Controller.SelectedAbility()=="ObitoTravel" then
+			Controller.CancelCloneCommand()
+		elseif Controller.CheckCast("ObitoTravel") then
+			Controller.CancelCloneCommand()
+			Controller.BeginTarget("ObitoTravel")
+		end
+	end
 	local function action(group:number,i:number):string?
 		local id=D.Groups[group].ids[i]
 		local c=player.Character
@@ -114,7 +118,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	end
 	local function activate(i:number)
 		local id=action(page,i);if not id or blocked() then return end
-		if map and id=="ObitoTravel" then map.toggle();return end
+		if id=="ObitoTravel" then toggleTravel();return end
+		if Controller.SelectedAbility()=="ObitoTravel" then return end
 		-- The shared cast path reports the reason without closing the book.
 		if not Controller.CheckCast(id) then return end
 		Controller.CancelCloneCommand()
@@ -269,7 +274,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		end
 		if player:GetAttribute("AbilityFamily")~=family then deck.Visible=false;return end
 		if not nagato then hide();return end
-		deck.Visible=not blocked() and not player:GetAttribute("ObitoKamuiMapOpen")
+		deck.Visible=not blocked()
 		if not deck.Visible then return end
 		for i,b in spells do
 			local id=action(page,i)
@@ -282,7 +287,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local reason=Controller.AbilityUnavailable(id)
-			local status=if remaining>0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Карта выхода" elseif id=="ObitoWood" then "ЛКМ — область" elseif id=="ObitoWoodSpear" then "ЛКМ — направление" elseif spell.target=="Point" then "ЛКМ — точка" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
+			local status=if remaining>0 then math.ceil(remaining).." с" elseif reason then reason elseif id=="ObitoTravel" then "Выбрать выход" elseif id=="ObitoWood" then "ЛКМ — область" elseif id=="ObitoWoodSpear" then "ЛКМ — направление" elseif spell.target=="Point" then "ЛКМ — точка" elseif spell.target=="Self" then "Сразу" else "ЛКМ — цель"
 			local character=player.Character
 			if character and not reason and remaining<=0 then
 				if id=="KakashiSharingan" and character:GetAttribute("KakashiEyeActive") then status="Закрыть глаз" end
@@ -298,7 +303,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local cost=Controller.Cost(id)
 			caption.Text=if selected then "Цель" elseif active then "Выход"
 				elseif id=="SoulMode" and remaining<=0 and not reason then status
-				elseif id=="ObitoTravel" then "Карта" elseif cost>0 then tostring(cost) else "—"
+				elseif id=="ObitoTravel" then "Выход" elseif cost>0 then tostring(cost) else "—"
 			caption.TextColor3=if active then View.Gold elseif selected then Color3.fromRGB(103,237,200)
 				elseif reason or remaining>0 then Color3.fromRGB(163,177,194) else Color3.fromRGB(133,211,255)
 			if tooltip.hovered(b) then tooltip.show(b,keys[i],D.Groups[page].name,title.Text,spell.hint,cost.." чакры",status,id) end
@@ -309,13 +314,13 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if player:GetAttribute("HeroId")~=hero or blocked() then return false end
 		if ctrl then return false end
 		local c=player.Character
-		if map and c and not c:GetAttribute("ObitoRealm") and key=="R" and (c:GetAttribute("ObitoPhase") or not deck.Visible) then
+		if hero=="Obito" and c and not c:GetAttribute("ObitoRealm") and key=="R" and (c:GetAttribute("ObitoPhase") or not deck.Visible) then
 			Controller.CancelCloneCommand()
 			Controller.TryCast("ObitoPhase")
 			return true
 		end
-		if map and c and c:GetAttribute("ObitoDimension") and key=="E" and (not deck.Visible or player:GetAttribute("ObitoKamuiMapOpen")) then map.toggle();return true end
-		if map and player:GetAttribute("ObitoKamuiMapOpen") then return true end
+		if hero=="Obito" and c and c:GetAttribute("ObitoDimension") and key=="E"
+			and (not deck.Visible or Controller.SelectedAbility()=="ObitoTravel") then toggleTravel();return true end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
 		local i=table.find(keys,key);if i then if D.Groups[page].ids[i] then activate(i) end;return true end

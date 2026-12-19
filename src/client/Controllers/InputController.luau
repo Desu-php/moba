@@ -62,9 +62,10 @@ function InputController.Start()
 			local character = player.Character
 			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 			if not humanoid then return end
-			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); humanoid.Jump = false; return end
 			local x = (if right:GetState() then 1 else 0) - (if left:GetState() then 1 else 0)
 			local z = (if back:GetState() then 1 else 0) - (if forward:GetState() then 1 else 0)
+			if Camera.IsTraveling() then Camera.SetTravelInput(x, z, jump:GetState()) end
+			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); humanoid.Jump = false; return end
 			player:Move(Camera.MoveDirection(x, z), false)
 			humanoid.Jump = jump:GetState()
 		end)
@@ -74,7 +75,7 @@ function InputController.Start()
 		local key=input.KeyCode.Name
 		if interruptKeys[key] then setHeld(false) end
 		if key=="Escape" or input.UserInputType==Enum.UserInputType.MouseButton2 then Throw.cancel() end
-		if not Camera.CanAim() then
+		if Camera.IsTraveling() or not Camera.CanAim() then
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton3 and not gameProcessed then

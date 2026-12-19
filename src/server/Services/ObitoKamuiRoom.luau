@@ -1,5 +1,6 @@
 --!strict
 local Map = require(game.ReplicatedStorage.Shared.Config.MapConfig)
+local Landing = require(game.ReplicatedStorage.Shared.Combat.ObitoKamuiLanding)
 local Room = {}
 local slots: {[number]: Model} = {}
 
@@ -127,32 +128,5 @@ function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: (
 	return leave
 end
 
--- Project map coordinates onto the arena and check standing clearance independently of client Y.
-function Room.landing(character: Model, point: Vector3, victim: Model?): Vector3?
-	local map = workspace:FindFirstChild("Map")
-	local floor = if map then map:FindFirstChild("Ground") else nil
-	if not floor or not (math.abs(point.X - Map.Origin.X) <= Map.GroundSize.X / 2
-		and math.abs(point.Z - Map.Origin.Z) <= Map.GroundSize.Z / 2) then return nil end
-	local ray = RaycastParams.new()
-	ray.FilterType = Enum.RaycastFilterType.Include
-	ray.FilterDescendantsInstances = {floor}
-	ray.RespectCanCollide = true
-	local overlap = OverlapParams.new()
-	overlap.FilterDescendantsInstances = if victim then {character, victim} else {character}
-	overlap.RespectCanCollide = true
-	overlap.CollisionGroup = "SurvivalHeroes"
-	overlap.MaxParts = 1
-	for _, radius in {0, 4, 8, 14, 22} do
-		for i = 1, if radius == 0 then 1 else 8 do
-			local angle = i * math.pi / 4
-			local top = Vector3.new(point.X + math.cos(angle)*radius, Map.Origin.Y + 32, point.Z + math.sin(angle)*radius)
-			if math.abs(top.X-Map.Origin.X) > Map.GroundSize.X/2-2 or math.abs(top.Z-Map.Origin.Z) > Map.GroundSize.Z/2-2 then continue end
-			local hit = workspace:Raycast(top, -Vector3.yAxis * 70, ray)
-			if not hit or hit.Normal.Y < .65 then continue end
-			local center = hit.Position + Vector3.yAxis * 3.5
-			if #workspace:GetPartBoundsInBox(CFrame.new(center), Vector3.new(3.4, 5.4, 3.4), overlap) == 0 then return center end
-		end
-	end
-	return nil
-end
+Room.landing = Landing.findFree
 return Room

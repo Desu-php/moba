@@ -1,5 +1,5 @@
 --!strict
-local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local Appearance=require(script.Parent.HeroAppearanceTransition)
 local Heroes=require(game:GetService("ReplicatedStorage").Shared.Config.HeroConfig).Heroes
 local Players = game:GetService("Players")
@@ -143,10 +143,9 @@ function Controller.Start()
 	end
 	Players.PlayerRemoving:Connect(release)
 	local function hidden(model: Model): boolean
-		return Visibility.presentation(viewer.Character,viewer:GetAttribute("TeamId") :: string?,model)==1
+		return Visibility.presentation(model)==1
 	end
 	RunService.PreRender:Connect(function()
-		local team=viewer:GetAttribute("TeamId")
 		for hp,display in suppressed do
 			local m=hp.Parent
 			if not m or not m:IsA("Model") or not m:IsDescendantOf(workspace) or not hidden(m) then
@@ -158,7 +157,7 @@ function Controller.Start()
 			local m=player.Character
 			if tracked[player] and tracked[player]~=m then release(player) end
 			if not m then continue end
-			local alpha=Visibility.presentation(viewer.Character,team :: string?,m)
+			local alpha=Visibility.presentation(m)
 			if alpha>0 then
 				Appearance.conceal(m,alpha)
 				tracked[player]=m
@@ -180,7 +179,7 @@ function Controller.Start()
 		if elapsed < .15 then return end
 		elapsed = 0
 		local seen: {[Model]: boolean} = {}
-		-- CameraController anchors Focus to the hero even when aiming ahead.
+		-- Focus follows the battlefield cursor only during Kamui travel.
 		local camera = workspace.CurrentCamera
 		local origin = if camera then camera.Focus.Position else nil
 		local view = CameraRules.view(camera)
@@ -204,7 +203,7 @@ function Controller.Start()
 			local hp = model:FindFirstChildOfClass("Humanoid")
 			if not hp or hp.Health <= 0 or suppressed[hp] or hidden(model) then return end
 			seen[model] = true
-			local profile = profiles[model:GetAttribute("ForestKind")]
+			local profile = profiles[model:GetAttribute("ForestKind") :: string]
 			local leader = profile ~= nil and model:GetAttribute("PackSlot") == 1
 			local plate = plates[model]
 			if not plate or plate.hp ~= hp or plate.gui.Parent ~= root or plate.leader ~= leader
