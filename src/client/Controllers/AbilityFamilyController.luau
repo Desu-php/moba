@@ -184,7 +184,7 @@ function Module.Start(panel:Frame)
     if id=="ShadowClones" and not Controller.IsUnlocked("Rasengan") then
      details="Расенган откроется на "..tostring(Progression.levelFor("OrangeNinja","Rasengan")).."-м уровне.\n"..details
     end
-    tooltip.show(b,key.Text,owner,name.Text,details,Controller.Cost(id)..(if isNaruto then " маны" else " чакры"),reason or status.Text)
+    tooltip.show(b,key.Text,owner,name.Text,details,Controller.Cost(id)..(if isNaruto then " маны" else " чакры"),reason or status.Text,id)
    end
   end
  end)

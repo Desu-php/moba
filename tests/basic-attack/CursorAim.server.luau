@@ -26,7 +26,7 @@ end
 local function test()
 	local at = Vector3.new(0, 500, 0)
 	local attacker, root = unit("Hero", at)
-	local hero, _, heroHp = unit("Hero", at + Vector3.xAxis * 3)
+	local hero, heroBody, heroHp = unit("Hero", at + Vector3.xAxis * 3)
 	local creep, body, creepHp = unit("Minion", at + Vector3.new(4, 0, 1))
 	local heading = Vector3.xAxis
 	for _, invalid in {Vector3.zero, Vector3.yAxis, Vector3.xAxis * 2, Vector3.new(0/0, 0, 1), Vector3.new(math.huge, 0, 0)} do
@@ -42,20 +42,41 @@ local function test()
 		assert(aim.heading == heading and aim.mode == mode and aim.target == hero)
 	end
 	local origin = CFrame.lookAlong(root.Position, heading)
-	local function pick(cursor: Model?, heroesOnly: boolean?, long: boolean?): Humanoid?
+	local function pick(cursor: Model?, heroesOnly: boolean?, long: boolean?): (Humanoid?, boolean)
 		local profile = if long then profiles.Zabuza else profiles.OrangeNinja
-		local chosen = Query.Acquire(attacker, root, profile, function(candidate)
+		local chosen, _, direct = Query.Acquire(attacker, root, profile, function(candidate)
 			return candidate == hero or (not heroesOnly and candidate == creep)
 		end, function() return false end, hero, origin, cursor)
-		return chosen
+		return chosen, direct
 	end
 	assert(root.CFrame.LookVector:Dot(heading) == 0, "fixture must simulate stale facing")
 	assert(pick(nil) == heroHp, "use click heading and normal assist")
 	assert(pick(creep) == creepHp, "direct cursor overrides previous hero focus")
 	assert(pick(creep, true) == heroHp, "hero-only filter beats cursor")
 	assert(pick(creep, false, true) == creepHp, "long melee also respects cursor")
+	heroBody.Position = at + Vector3.new(3, 0, 1)
+	body.Position = at + heading * 4
+	assert(pick(nil) == creepHp, "held hero off-centre cannot steal a last hit")
+	assert(pick(hero) == heroHp, "explicit hover still wins in the sector")
+	heroBody.Position = at + Vector3.new(3, 0, 2.5)
+	assert(not pick(hero, true), "side target outside the arc cannot be hit through a stale cursor hint")
+	heroBody.Position = at + heading * 7
+	body.Position = at + Vector3.new(4, 0, 1)
+	assert(pick(nil) == creepHp, "reachable target beats an unrequested step")
+	local stepped, inReach = pick(hero)
+	assert(stepped == heroHp and not inReach, "explicitly aimed step still takes priority")
+	heroBody.Position = at + heading * 6
+	local atEdge, direct = pick(nil, true)
+	assert(atEdge == heroHp and direct, "thin roots are hittable at full reach")
+	heroBody.Position = at + heading * 3
 	body.Position = at + Vector3.xAxis * 8
 	assert(pick(creep) == creepHp, "hover beats direct candidate inside assisted reach")
+	local hits = Query.GetTargets(attacker, root, profiles.OrangeNinja, function(candidate)
+		return candidate == creep
+	end, function() return false end, origin)
+	assert(#hits == 0, "an untravelled step does not grant direct damage")
+	body.Position = at + Vector3.new(7, 0, 2)
+	assert(pick(creep) == heroHp, "no lateral step to a stale cursor target")
 	body.Position = at + Vector3.xAxis * 10
 	assert(pick(creep) == heroHp, "hover does not extend range")
 	body.Position = at - Vector3.xAxis * 3

@@ -15,10 +15,9 @@ local Targeting = require(script.Parent.AbilityTargeting)
 
 local Controller = {}
 local player = Players.LocalPlayer
-local neutral = Color3.fromRGB(182, 209, 220)
-local ready = Color3.fromRGB(112, 236, 167)
-
-local approach = Color3.fromRGB(255, 200, 79)
+local Ink = require(script.Parent.AimGuide)
+local NpcViews = require(script.Parent.NpcViews)
+local ready, approach = Ink.chakra, Ink.gold
 local pinned: Model? = nil
 local holding = false
 local pressSerial = 0
@@ -137,18 +136,7 @@ local function makeBrackets(): BillboardGui
 end
 
 function Controller.Start()
-	local guide = Instance.new("Folder")
-	guide.Name = "LocalMeleeAim"
-	local edges: {Part} = {}
-	for i = 1, 3 do
-		local edge = Instance.new("Part")
-		edge.Name = "Reach"
-		edge.Anchored = true
-		edge.CanCollide, edge.CanQuery, edge.CanTouch, edge.CastShadow = false, false, false, false
-		edge.Material = Enum.Material.Neon
-		edge.Parent = guide
-		edges[i] = edge
-	end
+	local canvas = Ink.new("LocalMeleeAim",true)
 	local brackets = makeBrackets()
 	-- One local overlay, reused for every opponent. Occluded geometry stays hidden.
 	local outline = Instance.new("Highlight")
@@ -157,7 +145,7 @@ function Controller.Start()
 	outline.OutlineTransparency = .15
 	outline.DepthMode = Enum.HighlightDepthMode.Occluded
 	outline.Enabled = false
-	outline.Parent = guide
+	outline.Parent = canvas.layer
 	local marker = Instance.new("BillboardGui")
 	marker.Name = "MeleeMarker"
 	marker.ResetOnSpawn = false
@@ -176,35 +164,24 @@ function Controller.Start()
 	local border = Instance.new("UIStroke")
 	border.Color = Color3.fromRGB(41,24,24)
 	border.Parent = diamond
-	local ring = Instance.new("Part")
-	ring.Name = "TargetRing"
-	ring.Anchored, ring.CanCollide, ring.CanTouch, ring.CanQuery = true, false, false, false
-	ring.Size, ring.Transparency = Vector3.new(4,.02,4), 1
-	local surface = Instance.new("SurfaceGui")
-	surface.Face, surface.CanvasSize, surface.LightInfluence = Enum.NormalId.Top, Vector2.new(128,128), 0
-	surface.Parent = ring
-	local circle = Instance.new("Frame")
-	circle.BackgroundTransparency = 1
-	circle.Position, circle.Size = UDim2.fromOffset(6,6), UDim2.fromOffset(116,116)
-	circle.Parent = surface
-	Instance.new("UICorner", circle).CornerRadius = UDim.new(.5,0)
-	local stroke = Instance.new("UIStroke")
-	stroke.Color, stroke.Thickness = Color3.fromRGB(255,75,66), 4
-	stroke.Parent = circle
 	local direct = false
 	local function clearMarker()
 		marker.Enabled, outline.Enabled = false, false
-		marker.Adornee, outline.Adornee, ring.Parent = workspace.Terrain, workspace.Terrain, nil
+		marker.Adornee, outline.Adornee = workspace.Terrain, nil
 	end
 	local nextScan = 0
 	local nearby = false
 	local selected: Model? = nil
 	local selectedOffset: Vector3? = nil
 	local previous: Model? = nil
-	local previousThrow = false
+	local showingThrow = false
 	local guideDirection: Vector3? = nil
+	local function clearThrow()
+		if showingThrow then Targeting.ClearThrow(); showingThrow = false end
+	end
 	local function hide(keepPin: boolean?)
-		guide.Parent = nil
+		clearThrow()
+		canvas.hide()
 		brackets.Enabled = false
 		brackets.Adornee = workspace.Terrain
 		selected, previous, guideDirection = nil, nil, nil
@@ -223,19 +200,21 @@ function Controller.Start()
 		local throwing = Abilities.ThrowEquipped(model)
 		local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 		if not profile or (not throwing and profile.ContactWindow <= 0) then hide(); return end
-		if throwing and model:GetAttribute("RasenganPhase") ~= "Holding" then hide(); return end
+		if throwing then
+			if model:GetAttribute("RasenganPhase") ~= "Holding" then hide(); return end
+			if not showingThrow then hide(); showingThrow = true end
+			Targeting.Preview("RasenshurikenThrow")
+			return
+		end
+		clearThrow()
 		if previous and previous ~= model then pinned = nil end
 		local now = os.clock()
-		if previous ~= model or previousThrow ~= throwing or now >= nextScan then
+		if previous ~= model or now >= nextScan then
 			nextScan = now + 0.05
-			previous, previousThrow = model, throwing
-			nearby = throwing or Targeting.EnemyNearby(root.Position, profile.MaxTargetDistance + 10)
+			previous = model
+			nearby = Targeting.EnemyNearby(root.Position, profile.MaxTargetDistance + 10)
 			selected, selectedOffset, direct, guideDirection = nil, nil, false, nil
-			if throwing then
-				pinned = nil
-				local target = Targeting.Evaluate("RasenshurikenThrow")
-				if typeof(target) == "Instance" then selected = target :: Model end
-			elseif nearby then
+			if nearby then
 				local focus = model:FindFirstChild("MeleeFocus")
 				local value = if focus and focus:IsA("ObjectValue") then focus.Value else nil
 				local locked = if value and value:IsA("Model") then value else nil
@@ -246,6 +225,10 @@ function Controller.Start()
 				local hover: Model? = nil
 				if not attacking then
 					guideDirection, hover = cursorAim(root, profile.MaxTargetDistance, onlyHeroes, pinned)
+				end
+				if attacking then
+					local committed = model:GetAttribute("CombatSwingDirection")
+					if typeof(committed) == "Vector3" then guideDirection = committed end
 				end
 				local origin = if guideDirection then CFrame.lookAlong(root.Position, guideDirection) else root.CFrame
 				local function admit(candidate: Model): boolean
@@ -267,38 +250,61 @@ function Controller.Start()
 		end
 		if selected and selected:GetAttribute("TeamId") ~= player:GetAttribute("TeamId") and Visibility.hidden(player.Character,selected) then selected=nil;pinned=nil end
 		local victimRoot = if selected then selected:FindFirstChild("HumanoidRootPart") else nil
-		brackets.StudsOffsetWorldSpace = if selected and selectedOffset and not throwing then selected:GetPivot():VectorToWorldSpace(selectedOffset) else Vector3.new(0,-1.4,0)
+		brackets.StudsOffsetWorldSpace = if selected and selectedOffset then selected:GetPivot():VectorToWorldSpace(selectedOffset) else Vector3.new(0,-1.4,0)
 		brackets.Adornee = victimRoot or workspace.Terrain
-		local color = if direct then ready else approach
-		if selected and victimRoot and victimRoot:IsA("BasePart") and not throwing and not selectedOffset
+		canvas.begin()
+		local color = if not selected then Ink.paper elseif direct then ready else approach
+		if selected and victimRoot and victimRoot:IsA("BasePart") and not selectedOffset
 			and selected:GetAttribute("TeamId") ~= player:GetAttribute("TeamId")
 			and (selected:GetAttribute("EntityKind") == "Hero" or selected:GetAttribute("EntityKind") == "Minion"
 				or selected:GetAttribute("EntityKind") == "Summon") and not selected:GetAttribute("CombatBodyRadius") then
-			outline.Adornee, outline.OutlineColor, outline.Enabled = selected, color, true
+			outline.Adornee, outline.OutlineColor, outline.Enabled = NpcViews.get(selected), color, true
 			marker.Adornee, marker.Enabled = victimRoot, true
 			diamond.BackgroundColor3 = color
 			border.Thickness = if selected == pinned then 3 else 1
 			border.Color = if selected == pinned then Color3.new(1,1,1) else Color3.fromRGB(41,24,24)
 			local victim = selected:FindFirstChildOfClass("Humanoid")
 			local lift = if victim and victim.RigType == Enum.HumanoidRigType.R15 then victim.HipHeight else 2
-			ring.CFrame = CFrame.new(victimRoot.Position - Vector3.yAxis * (lift + victimRoot.Size.Y/2 - .12))
-			ring.Parent = guide
+			canvas.disc(victimRoot.Position - Vector3.yAxis * (lift + victimRoot.Size.Y/2 - .12), 1.95, color, .91)
 		else
 			clearMarker()
 		end
 		brackets.Enabled = victimRoot ~= nil and not marker.Enabled
-		if not nearby or throwing then guide.Parent = nil; return end
-		local box, size = Query.Bounds(if guideDirection then CFrame.lookAlong(root.Position, guideDirection) else root.CFrame, profile)
-		local floorY = -hp.HipHeight - root.Size.Y / 2 + 0.09
-		for i, edge in edges do
-			local side = i - 2
-			local front = side == 0
-			edge.Size = if front then Vector3.new(size.X, 0.035, 0.085) else Vector3.new(0.07, 0.035, size.Z)
-			edge.CFrame = box * CFrame.new(side * size.X / 2, floorY, if front then -size.Z / 2 else 0)
-			edge.Color = if selected then color else neutral
-			edge.Transparency = if selected then 0.32 else 0.62
+		if not (nearby or holding) then canvas.hide(); return end
+		local reach = profile.MaxTargetDistance
+		local dir = guideDirection or Camera.GetAimDirection() or root.CFrame.LookVector
+		dir = Vector3.new(dir.X,0,dir.Z)
+		if dir.Magnitude < .001 then canvas.hide(); return end
+		dir = dir.Unit
+		local base = root.Position - Vector3.yAxis*(hp.HipHeight + root.Size.Y/2 - .11)
+		local side = dir:Cross(Vector3.yAxis)
+		local alpha = if selected then .12 else .48
+		canvas.disc(base,1.48,ready,1,true)
+		if reach <= 6 then
+			local half = math.rad(AttackRules.AssistAngle)
+			canvas.arc(base,dir,reach,half,.14,color,alpha)
+			for sign=-1,1,2 do
+				local edge = dir*math.cos(half) + side*(sign*math.sin(half))
+				canvas.line(base+edge*1.55,base+edge*reach,.095,color,alpha+.2)
+			end
+			if selected and not direct then
+				local limit = AttackRules.assistReach(reach)
+				canvas.line(base+dir*reach,base+dir*limit,.13,color,.27)
+				canvas.tip(base+dir*limit,dir,1.1,color)
+			else
+				canvas.tip(base+dir*(reach-.32),dir,1.25,color)
+			end
+		else
+			local box, size = Query.Bounds(CFrame.lookAlong(base,dir),profile)
+			local front = box.Position+dir*(size.Z*.5)
+			local offset = side*(size.X*.5)
+			for sign=-1,1,2 do
+				canvas.line(front+offset*sign-dir*size.Z,front+offset*sign,.12,color,alpha+.15)
+			end
+			canvas.line(front-offset,front+offset,.14,color,alpha)
+			canvas.tip(front-dir*.35,dir,1.55,color)
 		end
-		guide.Parent = workspace
+		canvas.finish()
 	end)
 end
 return Controller

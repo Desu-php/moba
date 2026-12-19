@@ -25,7 +25,7 @@ local Teams = require(script.Parent.TeamService)
 local RoundProtocol = require(Shared.Game.RoundProtocol)
 
 type Intent = { heroes: boolean, continuing: boolean, pin: Model?, heading: Vector3?, cursor: Model? }
-type Aim = { intent: Intent, start: Vector3, facing: Vector3, tracking: boolean, ping: number, step: Vector3?, from: Vector3, targetLife: any }
+type Aim = { intent: Intent, start: Vector3, rewind: boolean, ping: number, targetLife: any }
 local aims: {[State.Attack]: Aim} = setmetatable({}, {__mode = "k"}) :: any
 type Session = { buffered: Intent?, bucket: RequestLimiter.Bucket, lastRequestId: number, lastRejectAt: number }
 local KuramaSwipe=require(script.Parent.KuramaSwipeService)
@@ -73,29 +73,35 @@ local function canTarget(fighter: Fighters.Fighter, target: Model): boolean
 	return Damage.CanDamage(fighter.character, target) or Sleep.CanWakeAlly(fighter.character, target)
 end
 
-local function commitDirection(fighter: Fighters.Fighter, origin: CFrame, target: Model?, contact: Vector3?): Vector3?
+local function commitDirection(fighter: Fighters.Fighter, origin: CFrame, target: Model?, contact: Vector3?, direct: boolean): Vector3?
 	local endpoint: Vector3? = nil
 	local root = fighter.root
 	local facing = origin.LookVector * Vector3.new(1,0,1)
 	if facing.Magnitude < .001 then return nil end
 	facing = facing.Unit
 	local part = if target then target:FindFirstChild("HumanoidRootPart") else nil
-	if target and part and part:IsA("BasePart") and not Structures.isStructure(target:GetAttribute("EntityKind"))
+	local reach = fighter.profile.MaxTargetDistance
+	if (not direct or reach > 6) and target and part and part:IsA("BasePart") and not Structures.isStructure(target:GetAttribute("EntityKind"))
 		and not target:GetAttribute("NativeAoda") and not Sleep.CanWakeAlly(fighter.character, target) then
 		local position = contact or part.Position
 		local point = origin:PointToObjectSpace(position)
-		if AttackRules.inAssistCone(point.X, -point.Z, point.Y, fighter.profile.MaxTargetDistance) then
+		if AttackRules.inAssistCone(point.X, -point.Z, point.Y, reach) then
 			local delta = (position - root.Position) * Vector3.new(1,0,1)
-			local localVelocity = origin:VectorToObjectSpace(part.AssemblyLinearVelocity)
-			local active = fighter.logic.active
-			local windup = if active then active.hitAt - active.startedAt else 0
-			local standard = fighter.profile.MaxTargetDistance <= 6
-			local edge = -point.Z * math.tan(math.rad(if standard then AttackRules.AssistAngle else 30))
-			local lateral = math.clamp(point.X + math.clamp(localVelocity.X * windup, -1.25, 1.25), -edge, edge)
-			local aim = origin:VectorToWorldSpace(Vector3.new(lateral, 0, point.Z)) * Vector3.new(1,0,1)
-			if aim.Magnitude > .001 then facing = aim.Unit end
-			local distance = math.clamp(delta.Magnitude - 3.7, 0, if standard then AttackRules.MaxStep else 1.75)
-			if distance > .01 and fighter.humanoid.WalkSpeed > 0 and fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
+			if reach > 6 then
+				-- Keep long weapons' existing lead. A hand strike commits to
+				-- the click, with only the narrow step allowed to adjust it.
+				local localVelocity = origin:VectorToObjectSpace(part.AssemblyLinearVelocity)
+				local active = fighter.logic.active
+				local windup = if active then active.hitAt - active.startedAt else 0
+				local edge = -point.Z * math.tan(math.rad(30))
+				local lateral = math.clamp(point.X + math.clamp(localVelocity.X * windup, -1.25, 1.25), -edge, edge)
+				local aim = origin:VectorToWorldSpace(Vector3.new(lateral, 0, point.Z)) * Vector3.new(1,0,1)
+				if aim.Magnitude > .001 then facing = aim.Unit end
+			elseif delta.Magnitude > .001 then
+				facing = delta.Unit
+			end
+			local distance = AttackRules.approachStep(delta.Magnitude, point.Y, reach, direct)
+			if distance > .01 and not root.Anchored and fighter.humanoid.WalkSpeed > 0 and fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
 				local params = RaycastParams.new()
 				params.FilterDescendantsInstances = {fighter.character}
 				params.RespectCanCollide = true
@@ -112,22 +118,6 @@ local function commitDirection(fighter: Fighters.Fighter, origin: CFrame, target
 	fighter.swingDirection = facing
 	fighter.character:SetAttribute("CombatSwingDirection", facing)
 	return endpoint
-end
-
--- Track only the chosen opponent, within both the initial view and the
--- committed swing. A dash behind the attacker cannot rotate the hitbox.
-local function track(fighter: Fighters.Fighter, aim: Aim)
-	local target = fighter.swingTarget
-	local part = if target then target:FindFirstChild("HumanoidRootPart") else nil
-	if not target or not part or not part:IsA("BasePart") or not Damage.CanDamage(fighter.character, target) then return end
-	local delta = (part.Position - fighter.root.Position) * Vector3.new(1, 0, 1)
-	if delta.Magnitude < .01 or delta.Magnitude > AttackRules.assistReach(fighter.profile.MaxTargetDistance) then return end
-	local direction = delta.Unit
-	if direction:Dot(aim.start) < math.cos(math.rad(AttackRules.AssistAngle))
-		or direction:Dot(aim.facing) < math.cos(math.rad(AttackRules.TrackingAngle)) then return end
-	if fighter.swingDirection and direction:Dot(fighter.swingDirection) > .9994 then return end
-	fighter.swingDirection = direction
-	fighter.character:SetAttribute("CombatSwingDirection", direction)
 end
 
 local function announceStart(fighter: Fighters.Fighter, intent: Intent)
@@ -148,15 +138,16 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 	local start = origin.LookVector
 	local candidates: {Humanoid}
 	local contact: Vector3? = nil
+	local direct = false
 	if assisted then
-		local target, point = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
+		local target, point, inReach = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
 			if standard and intent.heroes then
 				return model:GetAttribute("EntityKind") == "Hero" and (not intent.pin or model == intent.pin)
 					and Damage.CanDamage(fighter.character, model)
 			end
 			return canTarget(fighter, model)
 		end, Damage.IsGuardedBy, preferred, origin, intent.cursor)
-		contact = point
+		contact, direct = point, inReach
 		candidates = if target then {target} else {}
 	else
 		candidates = Query.GetTargets(fighter.character, fighter.root, fighter.profile, function(target)
@@ -167,16 +158,20 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 	local model = if first then first.Parent :: Model else nil
 	local singleHover = fighter.profile.MaxTargets == 1 and model == intent.cursor
 	fighter.swingTarget = if assisted or singleHover then model else nil
-	fighter.swingDirection = if not assisted then intent.heading else nil
-	fighter.character:SetAttribute("CombatSwingDirection", fighter.swingDirection)
-	local approachEnd = if assisted then commitDirection(fighter, origin, model, contact) else nil
+	local approachEnd: Vector3? = nil
+	if assisted then
+		approachEnd = commitDirection(fighter, origin, model, contact, direct)
+	else
+		fighter.swingDirection = intent.heading
+		fighter.character:SetAttribute("CombatSwingDirection", intent.heading)
+	end
 	if standard then
-		local tracking = model ~= nil and contact == nil and not Structures.isStructure(model:GetAttribute("EntityKind"))
+		local rewind = model ~= nil and contact == nil and model:GetAttribute("EntityKind") == "Hero"
 			and not model:GetAttribute("CombatBodyRadius") and not Sleep.CanWakeAlly(fighter.character, model)
 		aims[attack] = {
-			intent = intent, start = start, facing = fighter.swingDirection or start, tracking = tracking,
+			intent = intent, start = start, rewind = rewind,
 			ping = if fighter.player then fighter.player:GetNetworkPing() else 0,
-			step = approachEnd, from = fighter.root.Position, targetLife = if model then model:GetAttribute("LifeId") else nil,
+			targetLife = if model then model:GetAttribute("LifeId") else nil,
 		}
 	end
 	local focus = fighter.character:FindFirstChild("MeleeFocus") :: ObjectValue?
@@ -295,26 +290,6 @@ function CombatService.TryAttack(player: Player, ...: any): string
 	return result
 end
 
--- The owner can still be replicating the approved step at impact. Only
--- account for its untravelled portion, never add a second lunge to a run.
-local function swingOrigin(fighter: Fighters.Fighter, aim: Aim?, direction: Vector3): CFrame
-	local root = fighter.root
-	local position = root.Position
-	local frame = CFrame.lookAlong(position, direction)
-	if not aim or not aim.step or fighter.humanoid.WalkSpeed <= 0 or fighter.humanoid.FloorMaterial == Enum.Material.Air then return frame end
-	local traveled = position - aim.from
-	local remaining = (aim.step - position):Dot(aim.facing)
-	if remaining <= .01 or traveled:Dot(aim.facing) < -.05 or (traveled - aim.facing * traveled:Dot(aim.facing)).Magnitude > .5 then return frame end
-	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = {fighter.character}
-	params.CollisionGroup = root.CollisionGroup
-	params.RespectCanCollide = true
-	local move = aim.facing * math.min(remaining, AttackRules.MaxStep)
-	if Workspace:Blockcast(root.CFrame, root.Size, move, params)
-		or not Workspace:Raycast(position + move, -Vector3.yAxis * (fighter.humanoid.HipHeight + root.Size.Y/2 + .65), params) then return frame end
-	return frame + move
-end
-
 local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept: {Humanoid}?, seen: {[Humanoid]:boolean}?)
 	-- This committed swing already woke its one ally at attack-start. It must not
 	-- retarget an enemy at impact or consume a held Rasengan/offensive proc.
@@ -328,21 +303,18 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 	local aim = aims[attack]
 	local locked = fighter.swingTarget
 	local direction = fighter.swingDirection
-	local origin = if direction then swingOrigin(fighter, aim, direction) else nil
+	-- Re-sample the actual position throughout the contact window. The client
+	-- may cancel the step with WASD; an unused endpoint grants no extra reach.
+	local origin = if direction then CFrame.lookAlong(fighter.root.Position, direction) else nil
 	local targets, box, size, contacts = Query.GetTargets(fighter.character, fighter.root, profile, function(target)
-		-- A target crossing behind the original facing must evade even if
-		-- the rotated edge of the swing still overlaps a limb.
-		if aim and aim.tracking and locked == target then
-			local part = target:FindFirstChild("HumanoidRootPart")
-			if not part or not part:IsA("BasePart") or (part.Position - fighter.root.Position):Dot(aim.start) <= 0 then return false end
-		end
+		if aim and locked == target and target:GetAttribute("LifeId") ~= aim.targetLife then return false end
 		if aim and aim.intent.heroes and (target:GetAttribute("EntityKind") ~= "Hero"
 			or (aim.intent.pin and aim.intent.pin ~= target)) then return false end
 		return (locked == nil or locked == target) and Damage.CanDamage(fighter.character, target)
 	end, Damage.IsGuardedBy, origin)
 	if swept then
 		targets = swept
-	elseif #targets == 0 and aim and aim.tracking and locked and origin and locked:GetAttribute("EntityKind") == "Hero"
+	elseif #targets == 0 and aim and aim.rewind and locked and origin
 		and locked:GetAttribute("LifeId") == aim.targetLife and Damage.CanDamage(fighter.character, locked) then
 		local hp = History.contact(fighter.character, locked, origin, profile, aim.start, Workspace:GetServerTimeNow(), aim.ping)
 		if hp then table.insert(targets, hp) end
@@ -423,11 +395,7 @@ local function heartbeat()
 		Fighters.Update(fighter, now)
 		local active = fighter.logic.active
 		if not active and not fighter.logic.buffered and fighter.profileId~="Kurama" then continue end
-		local aim = if active then aims[active] else nil
 		local window = fighter.profile.ContactWindow
-		if active and aim and aim.tracking and not active.hitClaimed and now <= active.hitAt + window then
-			track(fighter, aim)
-		end
 		local attack = if window > 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
 		if fighter.profileId=="Kurama" then
    local current=fighter.logic.active

@@ -243,7 +243,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				title.Text=if id=="MadaraEye" then (if activeEye then "Закрыть глаз" else "Открыть глаз") else name
 				if tooltip.hovered(b) then
 					local prompt=if spell.target=="Point" then "ЛКМ — указать точку" elseif activeEye then "Закрыть глаз" elseif spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i
-					tooltip.show(b,tostring(i),if hero=="Itachi" then "Итачи" elseif hero=="Neji" then "Неджи" elseif hero=="Zabuza" then "Забуза" elseif hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",reason or prompt)
+					tooltip.show(b,tostring(i),if hero=="Itachi" then "Итачи" elseif hero=="Neji" then "Неджи" elseif hero=="Zabuza" then "Забуза" elseif hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",reason or prompt,id)
 				end
 			else
 				title.Text=group.name
@@ -301,7 +301,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				elseif id=="ObitoTravel" then "Карта" elseif cost>0 then tostring(cost) else "—"
 			caption.TextColor3=if active then View.Gold elseif selected then Color3.fromRGB(103,237,200)
 				elseif reason or remaining>0 then Color3.fromRGB(163,177,194) else Color3.fromRGB(133,211,255)
-			if tooltip.hovered(b) then tooltip.show(b,keys[i],D.Groups[page].name,title.Text,spell.hint,cost.." чакры",status) end
+			if tooltip.hovered(b) then tooltip.show(b,keys[i],D.Groups[page].name,title.Text,spell.hint,cost.." чакры",status,id) end
 		end
 		placeDeck()
 	end)

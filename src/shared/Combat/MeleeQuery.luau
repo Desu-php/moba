@@ -40,9 +40,19 @@ local function findHumanoid(part: BasePart): Humanoid?
 	return nil
 end
 
-function MeleeQuery.Bounds(origin: CFrame, profile: Config.AttackProfile): (CFrame, Vector3)
+local function physicalBounds(origin: CFrame, profile: Config.AttackProfile): (CFrame, Vector3)
 	local dimensions, offset = profile.HitboxSize, profile.HitboxOffset
 	return origin * CFrame.new(offset.X, offset.Y, offset.Z), Vector3.new(dimensions.X, dimensions.Y, dimensions.Z)
+end
+
+function MeleeQuery.Bounds(origin: CFrame, profile: Config.AttackProfile): (CFrame, Vector3)
+	-- Broad phase must include a thin body centred exactly on the arc.
+	-- Root distance and sector below, not limb size, determine the hit.
+	local reach = profile.MaxTargetDistance
+	if profile.MeleeStyle ~= "" and reach <= 6 then
+		return origin * CFrame.new(0, 0, -reach/2), Vector3.new(profile.HitboxSize.X, profile.HitboxSize.Y, reach)
+	end
+	return physicalBounds(origin, profile)
 end
 
 local function score(origin: CFrame, model: Model, position: Vector3, preferred: Model?, reach: number): number
@@ -56,10 +66,11 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 	if not MeleeQuery.IsFiniteCFrame(origin) then
 		return {}, box, size, {}
 	end
+	local standard = profile.MeleeStyle ~= "" and profile.MaxTargetDistance <= 6
 	if acquire then
 		local reach = Rules.assistReach(profile.MaxTargetDistance)
 		box = origin * CFrame.new(0, 0, -reach/2)
-		local width = if profile.MaxTargetDistance <= 6 then 2 * reach * math.sin(math.rad(Rules.AssistAngle)) else reach + 2
+		local width = if standard then 2 * reach * math.sin(math.rad(Rules.TrackingAngle)) else reach + 2
 		size = Vector3.new(width, size.Y, reach)
 	end
 	local overlap = OverlapParams.new()
@@ -120,11 +131,16 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 		local delta = contact - origin.Position
 		-- The overlap already touched a real hurtbox. A giant's root must not reject a hit on its flank.
 		local radius = bodyRadius(character)
+		local kind = character:GetAttribute("EntityKind")
+		local physical = radius > 0 or kind == "Tower" or kind == "Base"
+			or (attacker:GetAttribute("TeamId") ~= nil and character:GetAttribute("TeamId") == attacker:GetAttribute("TeamId"))
 		if acquire then
+			if physical then continue end
 			local point = origin:PointToObjectSpace(contact)
-			local kind = character:GetAttribute("EntityKind")
-			if radius > 0 or kind == "Tower" or kind == "Base" or (attacker:GetAttribute("TeamId") ~= nil and character:GetAttribute("TeamId") == attacker:GetAttribute("TeamId")) then continue end
 			if not Rules.inAssistCone(point.X, -point.Z, point.Y, profile.MaxTargetDistance) then continue end
+		elseif standard and not physical and not segment then
+			local point = origin:PointToObjectSpace(contact)
+			if not Rules.inStrikeCone(point.X, -point.Z, point.Y, profile.MaxTargetDistance) then continue end
 		elseif delta.Magnitude > profile.MaxTargetDistance + radius then continue end
 		if delta.Magnitude > Config.PositionEpsilon and origin.LookVector:Dot(delta) < delta.Magnitude * profile.MinimumForwardDot - radius then continue end
 		-- A nearby limb alone must not let an attack pass through a solid wall.
@@ -143,13 +159,14 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 	local summons = Workspace:FindFirstChild("HeroSummons")
 	if summons and not acquire then
 		local now = Workspace:GetServerTimeNow()
+		local contactBox, contactSize = physicalBounds(origin, profile)
 		for _, snake in summons:GetChildren() do
 			if not snake:IsA("Model") or not snake:GetAttribute("NativeAoda") then continue end
 			if snake:FindFirstChildOfClass("ForceField") then continue end
 			if not eligible(snake) then continue end
 			local hp = snake:FindFirstChildOfClass("Humanoid")
 			if not hp then continue end
-			local point, distance = AodaContact.find(snake, origin, box, size, profile, rayParams, now)
+			local point, distance = AodaContact.find(snake, origin, contactBox, contactSize, profile, rayParams, now)
 			if not point then continue end
 			-- A coil around a reachable ally must not absorb a single-target swing meant for that ally.
 			local guardsTarget = false
@@ -201,18 +218,12 @@ function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.Att
 	local directPoint = if direct then directPoints[direct] else nil
 	if profile.MeleeStyle == "" then return direct, directPoint, direct ~= nil end
 	if direct and direct.Parent and attacker:GetAttribute("TeamId") ~= nil and direct.Parent:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then return direct, directPoint, true end
-	if direct and cursor and direct.Parent == cursor then return direct, directPoint, true end
+	-- A target already in reach wins over a step, unless the player explicitly
+	-- points at another legal target. Skip the second overlap in the common case.
+	if direct and (not cursor or direct.Parent == cursor) then return direct, directPoint, true end
 	local assisted, _, _, nearPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, origin, true, preferred, cursor)
 	local near = assisted[1]
-	if not near or near == direct then return direct, directPoint, direct ~= nil end
-	local nearPoint = nearPoints[near]
-	if not direct or (cursor and near.Parent == cursor) then return near, nearPoint, false end
-	local function rank(hp: Humanoid, point: Vector3?): number
-		local model = hp.Parent :: Model
-		local part = model:FindFirstChild("HumanoidRootPart") :: BasePart
-		return score(origin, model, point or part.Position, preferred, profile.MaxTargetDistance)
-	end
-	if rank(near, nearPoint) < rank(direct, directPoint) then return near, nearPoint, false end
-	return direct, directPoint, true
+	if near and (not direct or near.Parent == cursor) then return near, nearPoints[near], false end
+	return direct, directPoint, direct ~= nil
 end
 return MeleeQuery

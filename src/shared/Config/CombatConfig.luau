@@ -65,9 +65,9 @@ nagato.HitDelay=.25
 profiles.Nagato=table.freeze(nagato)
 local itachi=table.clone(ninja)
 itachi.AnimationSet="Default";itachi.HitDelay=.22;itachi.Damage=10;itachi.DamageDice=2;itachi.DamageSides=3
-profiles.Itachi=table.freeze(itachi)
 -- Same attack chain, attack speed, dice and single target as the unarmoured hero.
 local spirit=table.clone(itachi)
+profiles.Itachi=table.freeze(itachi)
 spirit.MaxTargetDistance=13
 spirit.HitboxSize=table.freeze({X=10,Y=9,Z=spirit.MaxTargetDistance})
 spirit.HitboxOffset=table.freeze({X=0,Y=0,Z=-spirit.MaxTargetDistance/2})

@@ -79,12 +79,12 @@ check("a contact or dodge spends the swing", State.ContactSample(state, swing.hi
 local function score(angle: number, distance: number, hero: boolean, preferred: boolean): number
 	return Rate.aimScore(distance * math.sin(math.rad(angle)), distance * math.cos(math.rad(angle)), hero, preferred, 6)
 end
-for _,angle in {0, 10, 15, 25, 40, 50} do
+for _,angle in {0, 2, 5} do
 	check("aligned crowd at "..angle, score(angle, 4, true, false) < score(angle, 2, false, false))
 end
-check("centred minion can be last-hit", score(0, 2, false, false) < score(20, 4, true, false))
-check("held hero beats crossing clone", score(30, 4, true, true) < score(0, 2, false, false))
-check("camera can break soft focus", score(45, 4, true, true) > score(0, 4, true, false))
+check("near ties favour the held hero", score(3, 4, true, true) < score(0, 2, false, false))
+check("centred minion can be last-hit over held hero", score(0, 2, false, false) < score(4, 4, true, true))
+check("outside centre prefer precise angle to previous target", score(15, 3, false, false) < score(16, 4, true, true))
 check("contact bounds", melee.HitboxSize.X == 6.5 and melee.MaxTargets == 1 and melee.MaxTargetDistance == 6)
 check("large forms retain original profile", Config.Profiles.MadaraSusanoo.ContactWindow == .10
 	and Config.Profiles.SasukeSusanoo.HitboxSize.X == 12 and Rate.assistReach(13) == 14.75)
@@ -107,7 +107,19 @@ for style, count in lengths do
 	State.Stun(chain, at+.52, .1, true)
 	check(style.." stun breaks the chain", chain.step == 0)
 end
-check("assist allows front fringe target", Rate.inAssistCone(2.3,6.5,0,6))
-check("assist widens only for regular melee", Rate.inAssistCone(6.9,5,0,6) and not Rate.inAssistCone(6.9,5,0,13))
-check("assist rejects back, side, height and long range", not Rate.inAssistCone(0,-4,0,6) and not Rate.inAssistCone(5,3,0,6) and not Rate.inAssistCone(0,4,3,6) and not Rate.inAssistCone(0,9.01,0,6))
+for _, sign in {-1, 1} do
+	local angle = math.rad(sign * Rate.AssistAngle)
+	check("arc includes outer corner "..sign, Rate.inStrikeCone(6*math.sin(angle), 6*math.cos(angle), 0, 6))
+	angle = math.rad(sign * (Rate.AssistAngle + .1))
+	check("sidestep clears arc "..sign, not Rate.inStrikeCone(3*math.sin(angle), 3*math.cos(angle), 0, 6))
+end
+check("contact rejects back, height and excess range", not Rate.inStrikeCone(0,-3,0,6)
+	and not Rate.inStrikeCone(0,4,2.51,6) and not Rate.inStrikeCone(0,6.01,0,6))
+check("assist requires a central direction", Rate.inAssistCone(.5,7,0,6) and not Rate.inAssistCone(2.3,6.5,0,6))
+check("step never adds reach to the strike", Rate.inAssistCone(0,8.5,0,6) and not Rate.inStrikeCone(0,8.5,0,6)
+	and not Rate.inAssistCone(0,8.51,0,6) and not Rate.inAssistCone(0,8.25,2.5,6))
+check("assist rejects back and height", not Rate.inAssistCone(0,-4,0,6) and not Rate.inAssistCone(0,4,3,6))
+check("direct contact never pulls the attacker", Rate.approachStep(5.9,0,6,true)==0 and Rate.approachStep(10,0,13,true)==0)
+check("assisted step only pays for missing distance", Rate.approachStep(6.1,0,6,false)<.5
+	and Rate.approachStep(8.5,0,6,false)==Rate.MaxStep)
 print(string.format("ALL PASS: %d basic attack/state checks",passed))

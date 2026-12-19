@@ -107,7 +107,7 @@ function M.new(panel:Frame,blocked:()->boolean)
     elseif cancelling then key.." — остановить" elseif redirect then key.." — сменить цель" elseif active then "Активен"
     elseif timer then "Применить в течение "..timer elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..key
    if tooltip.hovered(b) then
-    tooltip.show(b,key,title.Text,name.Text,spell.description,if cost>0 then cost.." чакры" else "Без затрат",status.Text)
+    tooltip.show(b,key,title.Text,name.Text,spell.description,if cost>0 then cost.." чакры" else "Без затрат",status.Text,id)
    end
   end
   dock(visible)

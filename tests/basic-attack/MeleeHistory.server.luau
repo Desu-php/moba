@@ -49,6 +49,13 @@ local function test()
 	assert(not contact(.15), "no stale life")
 	record(6.75,10.03)
 	assert(not contact(.15), "no previous life after respawn")
+	enemy:SetAttribute("LifeId", 3)
+	for i=0,10 do
+		root.Position = origin.Position + forward * 3 + Vector3.xAxis * 2.5
+		History.record(enemy, root, 10.1 + i*.02)
+	end
+	assert(not History.contact(attacker, enemy, origin, profile, forward, 10.3, .15),
+		"rewind cannot hit a side target outside the strike arc")
 end
 local ok, failure = pcall(test)
 container:Destroy()

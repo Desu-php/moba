@@ -4,7 +4,7 @@
 local Workspace = game:GetService("Workspace")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config.CombatConfig)
-local Query = require(Shared.Combat.MeleeQuery)
+local Rules = require(Shared.Combat.BasicAttackRules)
 local History = {}
 
 local maxAge = .20
@@ -66,11 +66,9 @@ function History.contact(attacker: Model, target: Model, origin: CFrame, profile
 	-- Reject dashes, teleports, targets that have crossed behind us and stale samples.
 	if (present-point).Magnitude > math.min(4, hp.WalkSpeed * age + .75)
 		or (present-origin.Position):Dot(start) <= 0 or delta:Dot(start) <= 0
-		or delta.Magnitude > profile.MaxTargetDistance
 		or delta:Dot(origin.LookVector) < profile.MinimumForwardDot * delta.Magnitude then return nil end
-	local box, size = Query.Bounds(origin, profile)
-	local p = box:PointToObjectSpace(point)
-	if math.abs(p.X) > size.X/2 or math.abs(p.Y) > size.Y/2 or math.abs(p.Z) > size.Z/2 then return nil end
+	local p = origin:PointToObjectSpace(point)
+	if not Rules.inStrikeCone(p.X, -p.Z, p.Y, profile.MaxTargetDistance) then return nil end
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = {attacker, target}
 	params.RespectCanCollide = true

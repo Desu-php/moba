@@ -189,15 +189,17 @@ function Ability.Start()
  Sasuke.Start();Sasuke.Visual.Event:Connect(sendAll)
 	local event=Instance.new("RemoteEvent"); event.Name="HeroAbility"; event.Parent=Storage; remote=event
 	-- Only the attacker gets hit confirmation, sound and camera feedback.
-	Damage.Applied.Event:Connect(function(source: Model, target: Model, amount: number, round: number?, _kind: string?, _critical: boolean?, criticalAmount: number?)
+	Damage.Applied.Event:Connect(function(source: Model, target: Model, amount: number, round: number?, kind: string?, _critical: boolean?, criticalAmount: number?)
 		local owner = Players:GetPlayerFromCharacter(source)
+		-- Direct weapon contacts already carry the exact hit point in Combat.Hit.
+		local melee = if owner and kind == "Attack" and target:GetAttribute("EntityKind") ~= "WatchBell" then true else nil
 		local ownerId = source:GetAttribute("SummonOwner")
 		if not owner and typeof(ownerId) == "number" then owner = Players:GetPlayerByUserId(ownerId) end
 		local match = Teams.GetState()
 		if not owner or owner.Parent ~= Players or not target.Parent or not match or match.phase ~= "InProgress" or round ~= match.roundId then return end
 		local position = target:GetPivot().Position
 		Metrics.calls+=1; event:FireClient(owner, { kind="DamageFeedback", source=source, target=target,
-			position=position, amount=amount, roundId=round, criticalAmount=criticalAmount })
+			position=position, amount=amount, roundId=round, criticalAmount=criticalAmount, melee=melee })
 		if not criticalAmount or target:GetAttribute("ZabuzaHidden") then return end
 		-- Nearby viewers get just the number, without revealing the attacker's position.
 		for _, player in Players:GetPlayers() do

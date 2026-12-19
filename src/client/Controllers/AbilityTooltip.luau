@@ -3,10 +3,11 @@ local Input = game:GetService("UserInputService")
 local Run = game:GetService("RunService")
 local View = require(script.Parent.MobaHUDView)
 local Pointer = require(script.Parent.AbilityPointerInput)
+local Targeting = require(script.Parent.AbilityTargeting)
 
 export type Card = {
 	hovered: (GuiButton) -> boolean,
-	show: (GuiButton, string, string, string, string, string?, string) -> (),
+	show: (GuiButton, string, string, string, string, string?, string, string?) -> (),
 }
 
 local Tooltip = {}
@@ -102,12 +103,13 @@ function Tooltip.new(panel: Frame, blocked: () -> boolean): Card
 		end
 		card.Position = UDim2.fromOffset(x, y)
 	end)
-	local function show(button: GuiButton, key: string, group: string, name: string, detail: string, expense: string?, state: string)
+	local function show(button: GuiButton, key: string, group: string, name: string, detail: string, expense: string?, state: string, id: string?)
 		anchor = button
 		category.Text = key .. "   /   " .. group
 		title.Text = name
 		body.Text = detail
-		cost.Text = if expense then "Расход · " .. expense else ""
+		local aim = if id and Targeting.IsTargeted(id) then Targeting.Caption(id) .. "    /    " else ""
+		cost.Text = if expense then aim .. "Расход · " .. expense else ""
 		cost.Visible = expense ~= nil
 		status.Text = state
 		card.Visible = true

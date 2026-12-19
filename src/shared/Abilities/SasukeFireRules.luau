@@ -12,8 +12,9 @@ function F.phoenixDamage(rank:number,agility:number,distance:number):number
  return (30+10*rank+.2*agility)*(if distance<F.CloseDistance then .4 else 1)
 end
 function F.phoenixDue(age:number):number return math.clamp(math.floor((age+1e-6)/F.PhoenixInterval),0,F.PhoenixCount) end
+F.BreathCircles = {{100,100},{300,300},{675,450}}
 function F.inBreath(along:number,side:number):boolean
- for _,circle in {{100,100},{300,300},{675,450}} do
+ for _,circle in F.BreathCircles do
   if (along-circle[1])^2+side^2<=circle[2]^2 then return true end
  end
  return false

@@ -438,7 +438,7 @@ function Controller.BeginTarget(id: string): boolean
  if cooldown then return reject(cooldown) end
  rejection=nil
  quickKey=nil; selectingCommand=id; Players.LocalPlayer:SetAttribute("SelectingCloneTarget",true)
- lastReason="ЛКМ — применить · ПКМ / Esc — отмена"; Controller.Changed:Fire(); return true
+ lastReason="ЛКМ — применить · ПКМ — отмена"; Controller.Changed:Fire(); return true
 end
 function Controller.BeginCloneCommand(): boolean return Controller.BeginTarget("CloneCommand") end
 function Controller.PickCloneTarget(point: Vector2?): Model? return Targeting.PickModel(point) end
@@ -447,7 +447,7 @@ function Controller.ConfirmTarget(point: Vector2?): boolean
  local target,reason=Targeting.Evaluate(selectingCommand,point)
  if reason then return reject(reason) end
  if QuickRules.isKcmFinish(selectingCommand) then
-  if typeof(target)~="Instance" or not target:IsA("Model") then return reject("Выберите врага") end
+  if typeof(target)~="Instance" or not (target :: Instance):IsA("Model") then return reject("Выберите врага") end
   return Controller.QuickCast(selectingCommand,target)
  end
  return Controller.TryCast(selectingCommand,target)
@@ -745,7 +745,7 @@ function Controller.Start()
    if blocked then Controller.CancelCloneCommand(); reject(blocked)
    else
     local reason=Targeting.Preview(selectingCommand)
-    lastReason=(reason or "Цель доступна")..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ / Esc — отмена")
+    lastReason=if reason then reason.." · ПКМ — отмена" else Targeting.Caption(selectingCommand)..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ — отмена")
    end
   end
 	end)

@@ -127,7 +127,7 @@ function M.new(panel:Frame,blocked:()->boolean)
    status.Text=if aiming then "ЛКМ — цель" elseif forming then "Подготовка" elseif charge then "Заряд в руке" elseif active then "Активен"
     elseif reason then reason elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..entry.key
    if tooltip.hovered(b) then
-    tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,status.Text)
+    tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,status.Text,entry.id)
    end
    if selected==entry.id then selectedVisible=true end
   end

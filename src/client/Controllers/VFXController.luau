@@ -9,7 +9,8 @@ local Debug = require(Shared.Config.DebugConfig)
 local Visibility = require(Shared.Combat.EnemyVisibility)
 local Rounds = require(script.Parent.RoundController)
 
-type Effect = { object: Instance, expiresAt: number, tweens: { Tween } }
+type DamageTotal = { target: Model, label: TextLabel, amount: number, mergeUntil: number, side: number }
+type Effect = { object: Instance, expiresAt: number, tweens: { Tween }, total: DamageTotal? }
 local VFXController = {}
 local effects: { Effect } = {}
 local debugEffects: { Effect } = {}
@@ -23,7 +24,7 @@ local shakeHumanoid: Humanoid? = nil
 local cameraOffset = Vector3.zero
 local lastHitSound = 0
 
-local pools: {[string]: {Part}} = {MinionProjectile={},CriticalDamage={},Flash={},Spark={}}
+local pools: {[string]: {Part}} = {MinionProjectile={},CriticalDamage={},NormalDamage={},Flash={},Spark={}}
 local function recycle(p: Part)
 	local list=pools[p.Name]
 	if not list or #list>=32 then p:Destroy() return end
@@ -50,14 +51,16 @@ function VFXController.Clear()
 end
 Rounds.Watch(VFXController.Clear)
 
-local function remember(object: Instance, lifetime: number, tweens: { Tween }, debugEffect: boolean?)
+local function remember(object: Instance, lifetime: number, tweens: { Tween }, debugEffect: boolean?): Effect
 	local list = if debugEffect then debugEffects else effects
 	local limit = if debugEffect then Debug.MaxDebugHitboxes else Config.MaxEffects
 	while #list >= limit do
 		local oldest = table.remove(list, 1)
 		if oldest then dispose(oldest) end
 	end
-	table.insert(list, { object = object, expiresAt = os.clock() + lifetime, tweens = tweens })
+	local effect: Effect = { object = object, expiresAt = os.clock() + lifetime, tweens = tweens }
+	table.insert(list, effect)
+	return effect
 end
 
 local function part(name: string, position: Vector3, size: Vector3, color: Color3): Part
@@ -76,7 +79,14 @@ local function part(name: string, position: Vector3, size: Vector3, color: Color
 	return object
 end
 
+local function concealed(character: Model): boolean
+	local viewer = Players.LocalPlayer.Character
+	return Visibility.hidden(viewer, character) or character:GetAttribute("ZabuzaHidden") == true
+		or (viewer ~= nil and viewer:GetAttribute("ObitoRealm") ~= character:GetAttribute("ObitoRealm"))
+end
+
 function VFXController.Swing(character: Model, step: number)
+	if character ~= Players.LocalPlayer.Character and concealed(character) then return end
 	if ((character:GetAttribute("MadaraForm") or 0) :: number)>=2 then return end
  local profile = character:GetAttribute("CombatProfileId")
  if profile=="Kurama" or profile=="ItachiSusanoo" then return end -- Avatar trails follow the animated limb.
@@ -117,6 +127,7 @@ function VFXController.Projectile(origin: Vector3, destination: Vector3, color: 
 end
 
 function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
+	if concealed(character) then return end
 	local lifetime = if heavy then Config.HeavyLifetime else Config.HitLifetime
 	local color = if heavy then Config.HeavyColor else Config.NormalColor
 	local group = Instance.new("Folder")
@@ -156,50 +167,70 @@ end
 -- Anchor to the impact, not the moving target. Keep the number above the HP bar
 -- at any camera zoom and separate consecutive hits on the same unit.
 local lastCritical: {[Model]: {at: number, side: number}} = setmetatable({}, {__mode="k"}) :: any
-local function criticalNumber(target: Model, position: Vector3, amount: number)
-	local viewer = Players.LocalPlayer.Character
-	if Visibility.hidden(viewer,target) or target:GetAttribute("ZabuzaHidden")
-		or (viewer and viewer:GetAttribute("ObitoRealm")~=target:GetAttribute("ObitoRealm")) then return end
+local function damageNumber(target: Model, position: Vector3, amount: number, critical: boolean)
+	local now, side = os.clock(), if critical then 1 else -1
+	if critical then
+		local previous = lastCritical[target]
+		if previous and now-previous.at < .88 then side = -previous.side end
+		lastCritical[target] = {at=now, side=side}
+	else
+		-- Only live effects own a total, so eviction or pool reuse cannot update a stale label.
+		local count = 0
+		for _, effect in effects do
+			local total = effect.total
+			if not total then continue end
+			count += 1
+			if total.target ~= target then continue end
+			if now < total.mergeUntil then
+				total.amount += amount
+				total.label.Text = tostring(math.max(1, math.round(total.amount)))
+				return
+			end
+			side = -total.side
+		end
+		if count >= 8 then return end
+	end
 	local root = target:FindFirstChild("HumanoidRootPart")
 	local plate = root and root:FindFirstChild("EnemyVitals")
 	local top = if root and root:IsA("BasePart") and plate and plate:IsA("BillboardGui")
 		then root.Position + plate.StudsOffsetWorldSpace else position + Vector3.yAxis*4
-	local now = os.clock()
-	local previous = lastCritical[target]
-	local side = if previous and now-previous.at < .88 then -previous.side else 1
-	lastCritical[target] = {at=now, side=side}
-	local anchor = part("CriticalDamage",top,Vector3.one,Color3.new(1,1,1))
+	local anchor = part(if critical then "CriticalDamage" else "NormalDamage",top,Vector3.one,Color3.new(1,1,1))
 	anchor.Transparency = 1
 	anchor.Parent = folder
 	local board = anchor:FindFirstChildOfClass("BillboardGui") or Instance.new("BillboardGui")
-	board.Size = UDim2.fromOffset(208,64)
-	board.SizeOffset = Vector2.new(if side < 0 then -.34 else .14, .62)
-	board.AlwaysOnTop = true
+	board.Size = if critical then UDim2.fromOffset(208,64) else UDim2.fromOffset(112,36)
+	board.SizeOffset = if critical then Vector2.new(if side < 0 then -.34 else .14, .62) else Vector2.new(side*.40, .82)
+	board.AlwaysOnTop = critical
 	board.Parent = anchor
 	local label = board:FindFirstChildOfClass("TextLabel") or Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1,1)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBlack
-	label.Text = tostring(math.max(1,math.round(amount))).."ϟ"
-	label.TextSize = 44
-	label.Rotation = -6
-	label.TextColor3 = Color3.fromRGB(255,66,54)
+	label.Text = tostring(math.max(1,math.round(amount))) .. (if critical then "ϟ" else "")
+	label.TextSize = if critical then 44 else 26
+	label.Rotation = if critical then -6 else 0
+	label.TextColor3 = if critical then Color3.fromRGB(255,66,54) else Color3.fromRGB(255,232,153)
 	label.TextTransparency = 0
-	label.TextStrokeColor3 = Color3.fromRGB(56,3,8)
+	label.TextStrokeColor3 = if critical then Color3.fromRGB(56,3,8) else Color3.fromRGB(53,24,9)
 	label.TextStrokeTransparency = 0
 	label.Parent = board
 	local pop = TweenService:Create(label,TweenInfo.new(.16,Enum.EasingStyle.Quad),{
-		TextSize=32, Rotation=-2, TextColor3=Color3.fromRGB(255,38,32),
+		TextSize=if critical then 32 else 20, Rotation=if critical then -2 else 0,
+		TextColor3=if critical then Color3.fromRGB(255,38,32) else Color3.fromRGB(255,172,65),
 	})
-	local rise = TweenService:Create(board,TweenInfo.new(.88,Enum.EasingStyle.Quad),{
-		SizeOffset=Vector2.new(if side < 0 then -.44 else .25, 1.35),
+	local duration = if critical then .88 else .64
+	local rise = TweenService:Create(board,TweenInfo.new(duration,Enum.EasingStyle.Quad),{
+		SizeOffset=if critical then Vector2.new(if side < 0 then -.44 else .25, 1.35) else Vector2.new(side*.52, 1.65),
 	})
-	local fade = TweenService:Create(label,TweenInfo.new(.28,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,.60),
+	local fade = TweenService:Create(label,TweenInfo.new(.28,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,duration-.28),
 		{TextTransparency=1,TextStrokeTransparency=1})
 	pop:Play()
 	rise:Play()
 	fade:Play()
-	remember(anchor,.9,{pop,rise,fade})
+	local effect = remember(anchor,duration+.02,{pop,rise,fade})
+	if not critical then
+		effect.total = {target=target, label=label, amount=amount, mergeUntil=now+.18, side=side}
+	end
 end
 
 -- Only the server's Damage.Applied path sends these messages. Predicted swings
@@ -207,16 +238,22 @@ end
 function VFXController.DamageFeedback(message: any)
 	if typeof(message.position) ~= "Vector3" then return end
 	local target = message.target
-	if typeof(target) ~= "Instance" or not target:IsA("Model") then return end
+	if typeof(target) ~= "Instance" or not target:IsA("Model") or concealed(target) then return end
 	local camera = workspace.CurrentCamera
 	if camera and (camera.Focus.Position-message.position).Magnitude > 240 then return end
 	if typeof(message.criticalAmount) == "number" and message.criticalAmount > 0 then
-		criticalNumber(target,message.position,message.criticalAmount)
+		damageNumber(target,message.position,message.criticalAmount,true)
+	elseif camera and message.source and message.source == Players.LocalPlayer.Character
+		and typeof(message.amount) == "number" and message.amount > 0 then
+		local _, onScreen = camera:WorldToViewportPoint(message.position)
+		if onScreen then damageNumber(target,message.position,message.amount,false) end
 	end
 	if typeof(message.amount) ~= "number" or message.amount <= 0 then return end
-	VFXController.Hit(target,message.position,false)
+	-- Melee also has a confirmed combat event with the contact point and strike weight.
+	if message.melee ~= true then VFXController.Hit(target,message.position,false) end
 	if os.clock()-lastHitSound >= .09 then
-		lastHitSound=os.clock(); VFXController.Shake(false)
+		lastHitSound=os.clock()
+		if message.melee ~= true then VFXController.Shake(false) end
 		Players.LocalPlayer:SetAttribute("CombatHitUntil",workspace:GetServerTimeNow()+.13)
 		local sound=Instance.new("Sound"); sound.SoundId="rbxasset://sounds/impact_water.mp3"; sound.Volume=.22; sound.PlaybackSpeed=1.8; sound.Parent=target:FindFirstChild("HumanoidRootPart") or target; sound:Play()
 		game:GetService("Debris"):AddItem(sound, 1)

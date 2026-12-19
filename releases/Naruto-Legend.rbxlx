@@ -4828,7 +4828,7 @@ function Controller.BeginTarget(id: string): boolean
  if cooldown then return reject(cooldown) end
  rejection=nil
  quickKey=nil; selectingCommand=id; Players.LocalPlayer:SetAttribute("SelectingCloneTarget",true)
- lastReason="ЛКМ — применить · ПКМ / Esc — отмена"; Controller.Changed:Fire(); return true
+ lastReason="ЛКМ — применить · ПКМ — отмена"; Controller.Changed:Fire(); return true
 end
 function Controller.BeginCloneCommand(): boolean return Controller.BeginTarget("CloneCommand") end
 function Controller.PickCloneTarget(point: Vector2?): Model? return Targeting.PickModel(point) end
@@ -4837,7 +4837,7 @@ function Controller.ConfirmTarget(point: Vector2?): boolean
  local target,reason=Targeting.Evaluate(selectingCommand,point)
  if reason then return reject(reason) end
  if QuickRules.isKcmFinish(selectingCommand) then
-  if typeof(target)~="Instance" or not target:IsA("Model") then return reject("Выберите врага") end
+  if typeof(target)~="Instance" or not (target :: Instance):IsA("Model") then return reject("Выберите врага") end
   return Controller.QuickCast(selectingCommand,target)
  end
  return Controller.TryCast(selectingCommand,target)
@@ -5135,7 +5135,7 @@ function Controller.Start()
    if blocked then Controller.CancelCloneCommand(); reject(blocked)
    else
     local reason=Targeting.Preview(selectingCommand)
-    lastReason=(reason or "Цель доступна")..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ / Esc — отмена")
+    lastReason=if reason then reason.." · ПКМ — отмена" else Targeting.Caption(selectingCommand)..(if quickKey then " · ЛКМ — рывок · ПКМ — отмена" else " · ЛКМ — применить · ПКМ — отмена")
    end
   end
 	end)
@@ -5439,7 +5439,7 @@ function Module.Start(panel:Frame)
     if id=="ShadowClones" and not Controller.IsUnlocked("Rasengan") then
      details="Расенган откроется на "..tostring(Progression.levelFor("OrangeNinja","Rasengan")).."-м уровне.\n"..details
     end
-    tooltip.show(b,key.Text,owner,name.Text,details,Controller.Cost(id)..(if isNaruto then " маны" else " чакры"),reason or status.Text)
+    tooltip.show(b,key.Text,owner,name.Text,details,Controller.Cost(id)..(if isNaruto then " маны" else " чакры"),reason or status.Text,id)
    end
   end
  end)
@@ -5993,6 +5993,216 @@ return Pointer
 							<UniqueId name="UniqueId">40a14d68f398799f0b19ede50000051c</UniqueId>
 						</Properties>
 					</Item>
+					<Item class="ModuleScript" referent="RBX7AABDFD58D8652D292C118212AC1EA6A">
+						<Properties>
+							<string name="Name">AbilityAimView</string>
+							<ProtectedString name="Source"><![CDATA[--!strict
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Ink = require(script.Parent.AimGuide)
+local Shapes = require(Shared.Abilities.AimShapes)
+local Fire = require(Shared.Abilities.SasukeFireRules)
+local Katon = require(Shared.Abilities.MadaraKaton)
+local Raiden = require(Shared.Abilities.KakashiRaiden)
+local Guy = require(Shared.Abilities.GuyDefinitions)
+local Units = require(Shared.Abilities.WorldUnits)
+local View = {}
+local draw = Ink.new("LocalAbilityAim")
+local NpcViews = require(script.Parent.NpcViews)
+local outline = Instance.new("Highlight")
+outline.DepthMode = Enum.HighlightDepthMode.Occluded
+outline.FillTransparency = .83
+outline.Parent = draw.layer
+local flat = Vector3.new(1,0,1)
+local water = Color3.fromRGB(85,202,255)
+local flame = Color3.fromRGB(255,168,71)
+local rangeInk = Color3.fromRGB(145,221,238)
+
+function View.clear()
+	draw.hide()
+	outline.Enabled = false
+	outline.Adornee = nil
+end
+
+-- Precompute the silhouette of the actual overlapping fire pulses once.
+local function contour(id: string): {Vector2}
+	local zones: {Vector3} = {}
+	local first,last = 0,0
+	if id=="GreatFireFront" or id=="GreatFireLine" then
+		local front = id=="GreatFireFront"
+		for i=1,if front then 4 else 3 do
+			local x,y,r = Katon.zone(front,Katon.ChannelTicks,i)
+			table.insert(zones,Vector3.new(x,y,r))
+		end
+	else
+		for _,circle in Fire.BreathCircles do table.insert(zones,Vector3.new(circle[1],0,circle[2])) end
+	end
+	for _,z in zones do
+		first = math.min(first,z.X-z.Z)
+		last = math.max(last,z.X+z.Z)
+	end
+	local result: {Vector2} = {}
+	for i=0,24 do
+		local x = first+(last-first)*(.5-.5*math.cos(math.pi*i/24))
+		local width = 0
+		for _,z in zones do
+			local square = z.Z*z.Z-(x-z.X)^2
+			if square >= 0 then width = math.max(width, math.abs(z.Y)+math.sqrt(square)) end
+		end
+		table.insert(result,Vector2.new(Units.toStuds(x),Units.toStuds(width)))
+	end
+	return result
+end
+local fire = contour("SasukeFireball")
+local fronts: {[string]: {Vector2}} = {GreatFireFront=contour("GreatFireFront"),GreatFireLine=contour("GreatFireLine")}
+
+-- Point-cast chains bend toward the centre by 4 degrees per tick. Draw the
+-- extreme paths only. The random shots inside are resolved on the server.
+local function chainEdge(degrees: number): {Vector2}
+	local points = {Vector2.zero}
+	for tick=1,30 do
+		local angle = math.rad(math.max(0,degrees-4*(tick-1)))
+		points[tick+1] = points[tick]+Vector2.new(math.cos(angle),math.sin(angle))*Units.toStuds(40)
+	end
+	return points
+end
+local chainEdges = {chainEdge(30),chainEdge(80)}
+
+local function ribbon(a: Vector3, b: Vector3, dir: Vector3, r: number, color: Color3, endRadius: number?)
+	local side = dir:Cross(Vector3.yAxis)
+	local tail = endRadius or r
+	draw.line(a,b,2*math.min(r,tail),color,.91)
+	for sign=-1,1,2 do
+		draw.line(a+side*r*sign,b+side*tail*sign,.19,color,.17)
+	end
+	draw.arc(a,-dir,r,math.pi*.5,.19,color,.29)
+	draw.arc(b,dir,tail,math.pi*.5,.19,color,.17)
+end
+
+local function arrow(a: Vector3, b: Vector3, color: Color3)
+	local delta = (b-a)*flat
+	if delta.Magnitude < 1.8 then return end
+	local dir = delta.Unit
+	local length = delta.Magnitude
+	local size = math.clamp(length*.15,.9,2.7)
+	local start = a+dir*math.min(1.65,length*.3)
+	local tip = b-dir*.25
+	draw.line(start,tip-dir*size*.7,.35,Color3.fromRGB(19,48,56),.36)
+	draw.line(start+Vector3.yAxis*.03,tip-dir*size*.7+Vector3.yAxis*.03,.16,color,.05)
+	draw.tip(tip,dir,size,color)
+	-- A second flight near the caster stays visible when the end is off screen.
+	if length>15 then draw.tip(a+dir*math.min(length*.48,10),dir,1.8,color) end
+end
+
+function View.render(id: string, origin: Vector3, point: Vector3?, range: number, radius: number,
+		target: Model?, valid: boolean, terrain: RaycastParams, root: BasePart)
+	draw.begin()
+	local fan = Shapes.fan(id)
+	local lane = Shapes.lane(id)
+	local breath = Shapes.breath(id)
+	local color = if not valid then Ink.blocked
+		elseif breath or id=="ObitoRanbu" or id=="DragonFlames" or id=="PhoenixFlowers" or id=="ItachiPhoenix" or id=="ItachiJump" then flame
+		elseif id=="ZabuzaWave" or id=="ZabuzaDragon" or id=="KakashiWaterWall" then water else Ink.chakra
+	local accent = if valid then Ink.paper else color
+	outline.Adornee = if target then NpcViews.get(target) else nil
+	outline.Enabled = target ~= nil
+	outline.FillColor, outline.OutlineColor = color, color
+	draw.disc(origin,1.6,Ink.chakra,1)
+	if not Shapes.directional(id) then draw.disc(origin,range,rangeInk,.975,true) end
+	if not point then draw.finish(); return end
+	local delta = (point-origin)*flat
+	local dir = if delta.Magnitude > .01 then delta.Unit else Vector3.zAxis
+	local side = dir:Cross(Vector3.yAxis)
+	local finish = point
+	local width = math.clamp(range*.005,.16,.27)
+	if id=="ObitoChains" and not target and valid then
+		for _,path in chainEdges do
+			for sign=-1,1,2 do
+				local prev = origin
+				for i=3,#path,2 do
+					local offset = path[i]
+					local p = origin + dir*offset.X + side*(offset.Y*sign)
+					draw.line(prev,p,.18,color,.18)
+					prev = p
+				end
+			end
+		end
+		finish = origin + dir*chainEdges[1][31].X
+	elseif breath then
+		local points = fronts[id] or fire
+		for sign=-1,1,2 do
+			local prev: Vector3? = nil
+			for _,v in points do
+				local p = origin+dir*v.X+side*v.Y*sign
+				if prev then draw.line(prev,p,width,color,.12) end
+				prev=p
+			end
+		end
+		local endPoint = points[#points]
+		finish = origin+dir*endPoint.X
+		if endPoint.Y>0 then draw.line(finish-side*endPoint.Y,finish+side*endPoint.Y,width,color,.12) end
+	elseif fan then
+		finish = origin+dir*fan.length
+		draw.arc(origin,dir,fan.length,fan.halfAngle,width,color,.16)
+		for sign=-1,1,2 do
+			local edge = dir*math.cos(fan.halfAngle)+side*(sign*math.sin(fan.halfAngle))
+			draw.line(origin+edge*1.6,origin+edge*fan.length,width,color,.07)
+		end
+	elseif lane then
+		local a = origin+dir*lane.start
+		finish = origin+dir*lane.finish
+		if id=="Enton" and root.Parent and ((root.Parent:GetAttribute("SusanooForm") or 0) :: number)>=2 then
+			a = origin+dir*Units.toStuds(60)
+			finish = a+dir*math.min(Units.toStuds(1550),(point-a).Magnitude+Units.toStuds(550))
+		end
+		if id=="ObitoWoodSpear" or id=="Enton" then
+			local wall = workspace:Raycast(root.Position,finish-origin,terrain)
+			if wall then finish=origin+dir*wall.Distance end
+		end
+		ribbon(a,finish,dir,lane.radius,color)
+	elseif id=="KakashiRaiden" then
+		local a = origin+side*Raiden.separation(0)*.5
+		local n = Raiden.ticks-1
+		finish = a+dir*Raiden.forward(n)
+		ribbon(a,finish,dir,Raiden.separation(0),color,Raiden.separation(n))
+	elseif id=="NejiPalm" then
+		finish = origin+dir*Units.toStuds(85)
+		draw.disc(finish,radius,color,.89)
+	else
+		local outer = Shapes.outerRadius(id)
+		if id=="KakashiEarthWall" or id=="KakashiWaterWall" then
+			draw.line(point-side*12,point+side*12,1.5,color,.34)
+			draw.line(point-side*12,point+side*12,.2,accent,.06)
+		elseif id=="GuyTiger" then
+			ribbon(origin,point,dir,Units.toStuds(Guy.Tiger.travelRadius),color)
+			outer=radius
+			radius=Units.toStuds(Guy.Tiger.startRadius)
+		elseif id=="ChoOdama" then
+			finish=point+dir*Units.toStuds(100)
+			radius=Units.toStuds(450)
+		elseif id=="ChidoriSenbon" then
+			for sign=-1,1,2 do draw.line(origin+side*(6*sign),point,.16,color,.18) end
+		elseif id=="RasenshurikenThrow" then
+			radius=Units.toStuds(300)
+		end
+		if outer>0 then draw.disc(finish,outer,color,1,true) end
+		if radius>0 then draw.disc(finish,radius,color,.88) end
+		-- Small seal marks the exact landing point even inside a large circle.
+		if radius==0 or radius>4 then draw.disc(point,if target then 2.1 else 1.6,color,.78) end
+		if not valid then
+			for sign=-1,1,2 do
+				local cross = (dir+side*sign)*1.4
+				draw.line(point-cross,point+cross,.27,color,0)
+			end
+		end
+		finish=point-dir*math.min(2,delta.Magnitude*.28)
+	end
+	arrow(origin,finish,accent)
+	draw.finish()
+end
+return View
+]]></ProtectedString>
+						</Properties>
+					</Item>
 					<Item class="ModuleScript" referent="320">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
@@ -6019,23 +6229,18 @@ local Sasuke=require(Shared.Abilities.SasukeDefinitions)
 local SasukePresentation=require(Shared.Abilities.SasukePresentation)
 local Extras=require(Shared.Abilities.NarutoExtraCatalog)
 local Targeting = {}
-local folder: Folder? = nil
-local ring: {Part} = {}
-local line: Part? = nil
-local marker: Part? = nil
-local growthRing: {Part} = {}
-local highlight: Highlight? = nil
-local validColor, invalidColor = Color3.fromRGB(94,225,205), Color3.fromRGB(255,104,98)
--- NarutoRangedState starts both explosions at 636 WC; HY expands by 4 for 58 pulses.
-local rangedRadius, hyMaximumRadius = 636, 636 + 4*58
+local Shapes = require(Shared.Abilities.AimShapes)
+local View = require(script.Parent.AbilityAimView)
+local rangedRadius = 636
 local actors: {[Model]: boolean} = {}
+local revision = 1
 local function actorAdded(item: Instance)
-	if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") and item.Parent:GetAttribute("EntityKind")~="Cosmetic" then actors[item.Parent] = true end
+	if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") and item.Parent:GetAttribute("EntityKind")~="Cosmetic" then actors[item.Parent] = true; revision+=1 end
 end
 for _, item in workspace:GetDescendants() do actorAdded(item) end
 workspace.DescendantAdded:Connect(actorAdded)
 workspace.DescendantRemoving:Connect(function(item)
-	if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then actors[item.Parent] = nil end
+	if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then actors[item.Parent] = nil; revision+=1 end
 end)
 
 function Targeting.EnemyNearby(origin: Vector3, radius: number): boolean
@@ -6049,17 +6254,23 @@ function Targeting.EnemyNearby(origin: Vector3, radius: number): boolean
 	return false
 end
 
+local special: {[string]: string} = {
+	KuramaBomb="Point", RasenshurikenThrow="Enemy", RasenRangan="Enemy", SageRasenganStrike="Enemy",
+	ChoOdama="Point", CloneCommand="Unit", GamakichiOil="Enemy", GamakichiChop="Point",
+	KcmDash="Either", RikudoHY="Point", RikudoHZ="Point",
+}
+
+local function targetKind(id: string): string
+	local spell = Itachi.Spells[id] or Neji.Spells[id] or Zabuza.Spells[id] or Guy.Spells[id]
+		or Madara.Spells[id] or Obito.Spells[id] or Kakashi.Spells[id] or Nagato.Spells[id]
+		or Extras[id] or Sasuke.Spells[id]
+	return if spell then spell.target else special[id] or "Self"
+end
 function Targeting.IsTargeted(id: string): boolean
- if Itachi.Spells[id] then return Itachi.Spells[id].target~="Self" end
- if Neji.Spells[id] then return Neji.Spells[id].target~="Self" end
- if Zabuza.Spells[id] then return Zabuza.Spells[id].target~="Self" end
- if Guy.Spells[id] then return Guy.Spells[id].target~="Self" end
- if Madara.Spells[id] then return Madara.Spells[id].target~="Self" end
- if Obito.Spells[id] then return Obito.Spells[id].target~="Self" end
- if Kakashi.Spells[id] then return Kakashi.Spells[id].target~="Self" end
- if Nagato.Spells[id] then return Nagato.Spells[id].target~="Self" end
- if Extras[id] then return Extras[id].target~="Self" end
-	return id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target~="Self") or id == "RasenshurikenThrow" or id=="RasenRangan" or id=="SageRasenganStrike" or id=="ChoOdama" or id == "CloneCommand" or id == "GamakichiOil" or id == "GamakichiChop" or id == "KcmDash" or id == "RikudoHY" or id == "RikudoHZ"
+	return targetKind(id)~="Self"
+end
+local function heroOnly(id: string): boolean
+	return Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Enemy"
 end
 local function exclusions(forPointer: boolean?): {Instance}
 	local player = Players.LocalPlayer
@@ -6073,7 +6284,6 @@ local function exclusions(forPointer: boolean?): {Instance}
 		if guards then table.insert(excluded, guards) end
 	end
 	if player.Character then table.insert(excluded, player.Character) end
-	if folder then table.insert(excluded, folder) end
 	for _,other in Players:GetPlayers() do
 		local m=other.Character
 		if m and (m:GetAttribute("ZabuzaHidden") or Visibility.hidden(player.Character,m)) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
@@ -6099,11 +6309,16 @@ local function modelAt(hit: RaycastResult?): Model?
 	return nil
 end
 function Targeting.PickModel(point: Vector2?): Model? return modelAt(Targeting.Pick(point)) end
+local terrain = RaycastParams.new()
+terrain.RespectCanCollide = true
+local indexed = 0
 local function terrainParams(): RaycastParams
-	local ignored = exclusions()
+	if indexed==revision then return terrain end
+	local ignored: {Instance} = {}
 	for actor in actors do table.insert(ignored, actor) end
-	local params = RaycastParams.new(); params.FilterDescendantsInstances = ignored; params.RespectCanCollide = true
-	return params
+	terrain.FilterDescendantsInstances = ignored
+	indexed = revision
+	return terrain
 end
 function Targeting.Geometry(id: string): (BasePart?, number, number)
 	local player = Players.LocalPlayer
@@ -6138,6 +6353,7 @@ function Targeting.Geometry(id: string): (BasePart?, number, number)
 	end
  if Nagato.Spells[id] then range=Nagato.Spells[id].range;radius=Nagato.Spells[id].radius end
  if Extras[id] then range=Extras[id].range;radius=Extras[id].radius end
+	if id=="SasukeGenjutsu" and model and model:GetAttribute("SasukeMode")==3 then range=500 end
 	return if root and root:IsA("BasePart") then root else nil, Units.toStuds(range), Units.toStuds(radius)
 end
 -- Probe actual visible surfaces just outside the pointer. A wall blocks each ray
@@ -6159,7 +6375,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		local root = model:FindFirstChild("HumanoidRootPart")
 		local kind = model:GetAttribute("EntityKind")
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
-		if kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil end
+		if kind ~= "Hero" and (heroOnly(id) or (kind ~= "Minion" and kind ~= "Summon")) then return nil end
 		if (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(Players.LocalPlayer.Character,model)) and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
@@ -6186,25 +6402,52 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 end
 
 local function assistsEnemy(id: string): boolean
-	return id == "RasenshurikenThrow" or id == "GamakichiOil"
-		or id == "RasenRangan" or id == "SageRasenganStrike"
-		or (Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Enemy") or (Neji.Spells[id]~=nil and Neji.Spells[id].target=="Enemy") or (Zabuza.Spells[id]~=nil and Zabuza.Spells[id].target=="Enemy") or (Guy.Spells[id]~=nil and Guy.Spells[id].target=="Enemy") or (Madara.Spells[id]~=nil and Madara.Spells[id].target=="Enemy") or (Obito.Spells[id]~=nil and Obito.Spells[id].target=="Enemy") or (Kakashi.Spells[id]~=nil and Kakashi.Spells[id].target=="Enemy") or (Nagato.Spells[id]~=nil and Nagato.Spells[id].target=="Enemy")
-		or (Extras[id] ~= nil and Extras[id].target == "Unit")
-		or (Sasuke.Spells[id] ~= nil and Sasuke.Spells[id].target == "Enemy")
+	return targetKind(id)=="Enemy" or (Extras[id]~=nil and Extras[id].target=="Unit")
+end
+
+local function shapeId(id: string, caster: Model?): string
+	if caster then
+		if id=="ObitoFire" and caster:GetAttribute("ObitoMangekyo")
+			and ((caster:GetAttribute("Ready_ObitoTravel") or 0) :: number)<=workspace:GetServerTimeNow() then return "ObitoRanbu" end
+		if id=="YasakaVolley" and ((caster:GetAttribute("MadaraForm") or 0) :: number)>=2 then return "YasakaWide" end
+		if id=="GreatFireFront" then
+			local state=Players.LocalPlayer:FindFirstChild("HeroState")
+			local rank=if state then (state:GetAttribute("Rank_MadaraFire") or 1) :: number else 1
+			return Madara.fireVariant(id,rank,(caster:GetAttribute("Mana") or 0) :: number)
+		end
+	end
+	return id
+end
+function Targeting.Caption(id: string): string
+	if heroOnly(id) then return "Вражеский герой" end
+	local _,_,radius=Targeting.Geometry(id)
+	return Shapes.caption(shapeId(id,Players.LocalPlayer.Character),targetKind(id),radius)
 end
 
 function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3?)
 	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point); if not hit then return nil, "Наведите курсор на цель или землю", nil end
 	local model = modelAt(hit)
-	local area = (Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Point") or (Neji.Spells[id]~=nil and Neji.Spells[id].target=="Point") or (Zabuza.Spells[id]~=nil and Zabuza.Spells[id].target=="Point") or (Guy.Spells[id]~=nil and Guy.Spells[id].target=="Point") or (Madara.Spells[id]~=nil and Madara.Spells[id].target=="Point") or (Obito.Spells[id]~=nil and Obito.Spells[id].target=="Point") or (Kakashi.Spells[id]~=nil and Kakashi.Spells[id].target=="Point") or (Nagato.Spells[id]~=nil and Nagato.Spells[id].target=="Point") or (Extras[id]~=nil and Extras[id].target=="Point") or id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target=="Point") or id=="ChoOdama" or id == "GamakichiChop" or id == "RikudoHY" or id == "RikudoHZ"
-	local target: any = if area then hit.Position elseif id == "KcmDash" or id=="Amenotejikara" or (Obito.Spells[id] and Obito.Spells[id].target=="Either") then model or hit.Position else model
-	if not target then return nil, "Наведите курсор на врага", hit.Position end
+	local kind = targetKind(id)
+	local area = kind=="Point"
+	local target: any = if area then hit.Position elseif kind=="Either" or id=="Amenotejikara" then model or hit.Position else model
+	if not target then
+		local reason = if kind=="Ally" then "Выберите союзника" elseif heroOnly(id) then "Выберите вражеского героя"
+			elseif kind=="Unit" or id=="BanshoTenin" then "Выберите бойца" else "Выберите противника"
+		return nil,reason,hit.Position
+	end
 	local origin, range = Targeting.Geometry(id); if not origin then return nil, "Источник способности недоступен", hit.Position end
 	local position = hit.Position
-	if id=="KakashiKamui" then
+	if area and Shapes.directional(id) then
+		-- Only the horizontal direction is consumed. A distant pointer is a
+		-- valid heading, but the submitted point must still pass server range.
+		local delta = (position-origin.Position)*Vector3.new(1,0,1)
+		if delta.Magnitude < .05 then return nil,"Укажите направление",nil end
+		position = origin.Position+delta.Unit*math.min(delta.Magnitude,range-.01)
+		target = position
+	elseif id=="KakashiKamui" then
 		if not model and hit.Normal.Y>.65 then position+=Vector3.yAxis*2.25 end
 		target=position
-	elseif area and id~="KakashiRaiden" then
+	elseif area then
 		-- Aiming at a torso anchors the area to the floor under it, not to its side normal.
 		local ground = workspace:Raycast(position+Vector3.new(0,12,0),Vector3.new(0,-36,0),terrainParams())
 		if not ground then return nil, "Наведите курсор на землю", position end
@@ -6222,6 +6465,7 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (id~="ObitoTravel" and caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local kind = targetModel:GetAttribute("EntityKind")
+		if heroOnly(id) and kind~="Hero" then return nil,"Выберите вражеского героя",hit.Position end
 		if id ~= "CloneCommand" and kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil, "Выберите бойца", hit.Position end
 		position = root.Position
 	end
@@ -6233,8 +6477,8 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
  end
 	-- Only these techniques use server terrain visibility checks. Clone orders,
 	-- Sleep and ranged ultimates must not acquire a new client-only LOS restriction.
-	if id == "KcmDash" or id == "GamakichiOil" or id == "GamakichiChop" then
-		local destination = if id == "KcmDash" then position else position+Vector3.new(0,.1,0)
+	if heroOnly(id) or id == "KcmDash" or id == "GamakichiOil" or id == "GamakichiChop" then
+		local destination = if id == "KcmDash" or heroOnly(id) then position else position+Vector3.new(0,.1,0)
 		if workspace:Raycast(origin.Position, destination-origin.Position, terrainParams()) then return nil, "Путь перекрыт", position end
 	end
 	if id == "KcmDash" then
@@ -6258,101 +6502,45 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 	end
 	return target, nil, position
 end
+local lastId: string? = nil
+local nextPreview = 0
+local lastReason: string? = nil
 function Targeting.Clear()
-	if folder then folder:Destroy(); folder = nil end
-	table.clear(ring); table.clear(growthRing); line = nil; marker = nil; highlight = nil
+	View.clear()
+	lastId,lastReason=nil,nil
 	Players.LocalPlayer:SetAttribute("AimTargetValid", nil)
 end
-local function part(name: string): Part
-	local p = Instance.new("Part"); p.Name = name; p.Anchored = true; p.CanCollide = false; p.CanQuery = false; p.CanTouch = false
-	p.Material = Enum.Material.Neon; p.CastShadow = false; p.Transparency = .35; p.Parent = folder; return p
+
+function Targeting.ClearThrow()
+	if lastId == "RasenshurikenThrow" then Targeting.Clear() end
 end
+
+local function floorPoint(position: Vector3): Vector3
+	local hit=workspace:Raycast(position+Vector3.yAxis*2,-Vector3.yAxis*32,terrainParams())
+	return (if hit then hit.Position else position)+Vector3.yAxis*.14
+end
+
+-- Clicks always evaluate the live pointer. Only the cosmetic preview is capped.
 function Targeting.Preview(id: string): string?
-	if not folder then
-		local created = Instance.new("Folder"); created.Name = "LocalAbilityAim"; created.Parent = workspace; folder = created
-		for _ = 1,32 do table.insert(ring, part("Range")) end
-		for _ = 1,32 do table.insert(growthRing, part("ExpansionLimit")) end
-		line = part("Direction"); marker = part("Area"); marker.Shape = Enum.PartType.Cylinder
-		highlight = Instance.new("Highlight"); highlight.DepthMode = Enum.HighlightDepthMode.Occluded; highlight.FillTransparency = .85; highlight.Parent = folder
-	end
-	local target, reason, position
-	if Camera.CanAim() then target, reason, position = Targeting.Evaluate(id)
-	else reason = "Наведите курсор на поле" end
-	local terrain = terrainParams()
-	local root, range, radius = Targeting.Geometry(id)
-	local color = if reason then invalidColor else validColor
- if not reason and Sasuke.Spells[id] then color=if id=="Kirin" or string.find(id,"Chidori") then Color3.fromRGB(126,216,255) elseif id=="SasukeFireball" or id=="PhoenixFlowers" then Color3.fromRGB(255,159,70) else Color3.fromRGB(191,128,255) end
-	Players.LocalPlayer:SetAttribute("AimTargetValid", reason == nil)
+	local now=os.clock()
+	if id==lastId and now<nextPreview then return lastReason end
+	lastId,nextPreview=id,now+1/30
+	local root,range,radius=Targeting.Geometry(id)
+	local target,reason,position
+	if not root then reason="Источник способности недоступен"
+	elseif Camera.CanAim() then target,reason,position=Targeting.Evaluate(id)
+	else reason="Наведите курсор на поле" end
+	local player=Players.LocalPlayer
+	player:SetAttribute("AimTargetValid",reason==nil)
 	if root then
-		local floor = workspace:Raycast(root.Position,Vector3.new(0,-20,0),terrain)
-		local center = if floor then floor.Position+Vector3.new(0,.08,0) else root.Position-Vector3.new(0,2.6,0)
-		for i,p in ring do
-			local a,b = (i-1)*math.pi/16, i*math.pi/16
-			local first = center+Vector3.new(math.cos(a),0,math.sin(a))*range
-			local last = center+Vector3.new(math.cos(b),0,math.sin(b))*range
-			p.Size = Vector3.new(.13,.13,(last-first).Magnitude); p.CFrame = CFrame.lookAt((first+last)/2,last); p.Color = color
-		end
-		if line then
-			line.Transparency = if position then .4 else 1
-			if position and (position-root.Position).Magnitude > .01 then
-				line.Size = Vector3.new(.13,.13,(position-root.Position).Magnitude); line.CFrame = CFrame.lookAt((root.Position+position)/2, position); line.Color = color
-			end
-		end
-	end
-	if marker then
-		marker.Transparency = if position then .8 else 1
-		if position then marker.Size = Vector3.new(.06,math.max(1,radius*2),math.max(1,radius*2)); marker.CFrame = CFrame.new(position+Vector3.new(0,.08,0))*CFrame.Angles(0,0,math.pi/2); marker.Color = color end
-	end
-	local cone = id=="SasukeFireball" or id=="PhoenixFlowers" or id=="EntonMagatama"
-	local boundary=not cone and (Sasuke.Spells[id]~=nil or Madara.Spells[id]~=nil or id=="ObitoWood") and radius>0 and id~="ChidoriEiso" and id~="Enton"
-	local boundaryParams=if boundary then terrain else nil
-	for i,p in growthRing do
-		p.Transparency = if (id == "RikudoHY" or boundary) and position then .25 else 1
-		if (id == "RikudoHY" or boundary) and position then
-			local a,b = (i-1)*math.pi/16, i*math.pi/16
-			local size=if boundary then radius else Units.toStuds(hyMaximumRadius)
-			local first = position+Vector3.new(math.cos(a),0,math.sin(a))*size
-			local last = position+Vector3.new(math.cos(b),0,math.sin(b))*size
-			if boundary then local aHit=workspace:Raycast(first+Vector3.new(0,5,0),Vector3.new(0,-25,0),boundaryParams);local bHit=workspace:Raycast(last+Vector3.new(0,5,0),Vector3.new(0,-25,0),boundaryParams);if aHit then first=aHit.Position+Vector3.new(0,.1,0) end;if bHit then last=bHit.Position+Vector3.new(0,.1,0) end end
-			p.Size=Vector3.new(.1,.1,(last-first).Magnitude); p.CFrame=CFrame.lookAt((first+last)/2,last); p.Color=color
-		end
-	end
- if cone and root and position and marker then
-  marker.Transparency=1
-  local delta=(position-root.Position)*Vector3.new(1,0,1)
-  if delta.Magnitude>.01 then
-   local dir=delta.Unit;local side=dir:Cross(Vector3.yAxis)
-   local function edge(index:number):Vector3
-     local half=index<=16;local t=if half then index/16 else (32-index)/16
-     local along=if id=="SasukeFireball" then 1125*t else 1000*t
-     local width=0
-     if id=="SasukeFireball" then
-      for _,circle in {{100,100},{300,300},{675,450}} do width=math.max(width,math.sqrt(math.max(0,circle[2]^2-(along-circle[1])^2))) end
-     else local angle=math.rad(if id=="PhoenixFlowers" then 25 else 50);width=math.sin(angle)*along;along*=math.cos(angle) end
-     local pos=root.Position+dir*Units.toStuds(along)+side*Units.toStuds(width*(if half then 1 else -1))
-     local hit=workspace:Raycast(pos+Vector3.yAxis*5,-Vector3.yAxis*25,terrain)
-     return if hit then hit.Position+Vector3.yAxis*.1 else pos-Vector3.yAxis*2.5
-    end
-   local a=edge(0)
-   for i,p in growthRing do
-    local b=edge(i)
-    p.Transparency=.4;p.Color=color;p.Size=Vector3.new(.1,.1,math.max(.01,(b-a).Magnitude));p.CFrame=CFrame.lookAt((a+b)/2,b)
-    a=b
-   end
-  end
- elseif (id=="Enton" or id=="ObitoWoodSpear") and root and position and marker then
-  local delta=position-root.Position
-  if id=="ObitoWoodSpear" then delta*=Vector3.new(1,0,1) end
-  local distance=if id=="ObitoWoodSpear" then range else math.min(range,delta.Magnitude)
-  if distance>.01 and delta.Magnitude>.01 then
-   local finish=root.Position+delta.Unit*distance;local hit=workspace:Raycast(root.Position,finish-root.Position,terrain);if hit then finish=hit.Position end
-   marker.Shape=Enum.PartType.Block;marker.Size=Vector3.new(radius*2,.06,math.max(.1,(finish-root.Position).Magnitude));marker.CFrame=CFrame.lookAt((root.Position+finish)/2,finish);marker.Transparency=.78
-  end
- elseif id=="KakashiKamui" and position and marker then
-  marker.Shape=Enum.PartType.Ball;marker.Size=Vector3.one*.38;marker.CFrame=CFrame.new(position);marker.Transparency=.18
-  if line then line.Transparency=1 end
- elseif marker then marker.Shape=Enum.PartType.Cylinder end
-	if highlight then highlight.Adornee = if typeof(target) == "Instance" then target else nil; highlight.FillColor = color; highlight.OutlineColor = color end
+		local unit = if typeof(target)=="Instance" then target :: Model else nil
+		local shape=shapeId(id,player.Character)
+		if id=="ObitoChains" then range=Units.toStuds(Obito.castRange(id,unit~=nil)) end
+		local base=floorPoint(root.Position)
+		local point = if not position then nil elseif id=="KakashiKamui" then position else floorPoint(position)
+		View.render(shape,base,point,range,radius,unit,reason==nil,terrainParams(),root)
+	else View.clear() end
+	lastReason=reason
 	return reason
 end
 return Targeting
@@ -6377,10 +6565,11 @@ local Input = game:GetService("UserInputService")
 local Run = game:GetService("RunService")
 local View = require(script.Parent.MobaHUDView)
 local Pointer = require(script.Parent.AbilityPointerInput)
+local Targeting = require(script.Parent.AbilityTargeting)
 
 export type Card = {
 	hovered: (GuiButton) -> boolean,
-	show: (GuiButton, string, string, string, string, string?, string) -> (),
+	show: (GuiButton, string, string, string, string, string?, string, string?) -> (),
 }
 
 local Tooltip = {}
@@ -6476,12 +6665,13 @@ function Tooltip.new(panel: Frame, blocked: () -> boolean): Card
 		end
 		card.Position = UDim2.fromOffset(x, y)
 	end)
-	local function show(button: GuiButton, key: string, group: string, name: string, detail: string, expense: string?, state: string)
+	local function show(button: GuiButton, key: string, group: string, name: string, detail: string, expense: string?, state: string, id: string?)
 		anchor = button
 		category.Text = key .. "   /   " .. group
 		title.Text = name
 		body.Text = detail
-		cost.Text = if expense then "Расход · " .. expense else ""
+		local aim = if id and Targeting.IsTargeted(id) then Targeting.Caption(id) .. "    /    " else ""
+		cost.Text = if expense then aim .. "Расход · " .. expense else ""
 		cost.Visible = expense ~= nil
 		status.Text = state
 		card.Visible = true
@@ -7131,6 +7321,134 @@ return M
 							<UniqueId name="UniqueId">40a14d68f398799f0b19ede500000521</UniqueId>
 						</Properties>
 					</Item>
+					<Item class="ModuleScript" referent="RBX9C3870652BED5898918ADEBC8D496128">
+						<Properties>
+							<string name="Name">AimGuide</string>
+							<ProtectedString name="Source"><![CDATA[--!strict
+-- Client-only ground ink. Reuse the same few discs and strokes across casts.
+local Guide = {}
+Guide.chakra = Color3.fromRGB(74, 225, 224)
+Guide.paper = Color3.fromRGB(214, 255, 249)
+Guide.gold = Color3.fromRGB(255, 190, 84)
+Guide.blocked = Color3.fromRGB(255, 97, 82)
+
+local function plate(parent: Folder, name: string): Part
+	local p = Instance.new("Part")
+	p.Name, p.Anchored, p.CastShadow = name, true, false
+	p.CanCollide, p.CanTouch, p.CanQuery = false, false, false
+	p.Transparency = 1
+	p.Parent = parent
+	return p
+end
+
+local function newDisc(parent: Folder)
+	local base = plate(parent, "Seal")
+	local surface = Instance.new("SurfaceGui")
+	surface.Active = false
+	surface.Face = Enum.NormalId.Top
+	surface.LightInfluence = 0
+	surface.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	surface.CanvasSize = Vector2.new(512, 512)
+	surface.Parent = base
+	local circle = Instance.new("Frame")
+	circle.BorderSizePixel = 0
+	circle.AnchorPoint = Vector2.new(.5,.5)
+	circle.Position = UDim2.fromScale(.5,.5)
+	circle.Size = UDim2.fromOffset(488,488)
+	circle.Parent = surface
+	Instance.new("UICorner", circle).CornerRadius = UDim.new(.5,0)
+	local stroke = Instance.new("UIStroke")
+	stroke.Parent = circle
+	local ticks: {Frame} = {}
+	for i=0,3 do
+		local mark = Instance.new("Frame")
+		mark.BorderSizePixel = 0
+		mark.AnchorPoint = Vector2.new(.5,.5)
+		mark.Size = UDim2.fromOffset(14,14)
+		mark.Position = UDim2.new(.5,244*math.cos(i*math.pi/2),.5,244*math.sin(i*math.pi/2))
+		mark.Rotation = 45
+		mark.Parent = circle
+		table.insert(ticks,mark)
+	end
+	return {base=base, surface=surface, circle=circle, stroke=stroke, ticks=ticks}
+end
+
+function Guide.new(name: string, glow: boolean?)
+	local layer = Instance.new("Folder")
+	layer.Name = name
+	local lines: {Part} = {}
+	local discs: {typeof(newDisc(layer))} = {}
+	local count, used, oldCount, oldUsed = 0,0,0,0
+	local function begin()
+		count, used = 0,0
+	end
+	local function finish()
+		for i=count+1,oldCount do lines[i].Transparency = 1 end
+		for i=used+1,oldUsed do discs[i].surface.Enabled = false end
+		oldCount,oldUsed = count,used
+		layer.Parent = workspace
+	end
+	local function hide()
+		layer.Parent = nil
+	end
+	local function line(a: Vector3, b: Vector3, width: number, color: Color3, transparency: number)
+		local d = b-a
+		if d.Magnitude < .025 then return end
+		count += 1
+		local p = lines[count]
+		if not p then
+			p = plate(layer,"Stroke")
+			p.Material = if glow then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			lines[count] = p
+		end
+		p.Size = Vector3.new(width,.025,d.Magnitude+.015)
+		p.CFrame = CFrame.lookAlong((a+b)*.5,d)
+		p.Color, p.Transparency = color, transparency
+	end
+	local function disc(center: Vector3, radius: number, color: Color3, fill: number, faint: boolean?)
+		if radius <= 0 then return end
+		used += 1
+		local v = discs[used]
+		if not v then v=newDisc(layer); discs[used]=v end
+		local diameter = radius*2*512/488
+		v.base.Size = Vector3.new(diameter,.025,diameter)
+		v.base.Position = center
+		v.surface.Enabled = true
+		v.circle.BackgroundColor3, v.circle.BackgroundTransparency = color,fill
+		v.stroke.Color = color
+		v.stroke.Thickness = math.clamp(54/radius,1.25,19)
+		v.stroke.Transparency = if faint then .44 else .08
+		for _,mark in v.ticks do
+			mark.Visible = not faint and radius <= 32
+			mark.BackgroundColor3 = if color==Guide.blocked then color else Guide.paper
+		end
+	end
+	local function arc(center: Vector3, dir: Vector3, radius: number, half: number, width: number, color: Color3, alpha: number)
+		local side = dir:Cross(Vector3.yAxis)
+		local n = math.clamp(math.ceil(radius*half*.9), 8, 22)
+		local last = center+(dir*math.cos(half)-side*math.sin(half))*radius
+		for i=1,n do
+			local angle = (2*i/n-1)*half
+			local point = center+(dir*math.cos(angle)+side*math.sin(angle))*radius
+			line(last,point,width,color,alpha)
+			last=point
+		end
+	end
+	local function tip(at: Vector3, dir: Vector3, size: number, color: Color3)
+		local side = dir:Cross(Vector3.yAxis)*size*.48
+		local back = at-dir*size
+		for sign=-1,1,2 do
+			line(at,back+side*sign,.17*size,color,.06)
+			line(back+side*sign,at-dir*size*.68,.11*size,color,.24)
+		end
+	end
+	return {layer=layer, begin=begin, finish=finish, hide=hide, line=line, disc=disc, arc=arc, tip=tip}
+end
+export type Canvas = typeof(Guide.new(""))
+return Guide
+]]></ProtectedString>
+						</Properties>
+					</Item>
 					<Item class="ModuleScript" referent="325">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
@@ -7151,10 +7469,9 @@ local Targeting = require(script.Parent.AbilityTargeting)
 
 local Controller = {}
 local player = Players.LocalPlayer
-local neutral = Color3.fromRGB(182, 209, 220)
-local ready = Color3.fromRGB(112, 236, 167)
-
-local approach = Color3.fromRGB(255, 200, 79)
+local Ink = require(script.Parent.AimGuide)
+local NpcViews = require(script.Parent.NpcViews)
+local ready, approach = Ink.chakra, Ink.gold
 local pinned: Model? = nil
 local holding = false
 local pressSerial = 0
@@ -7273,18 +7590,7 @@ local function makeBrackets(): BillboardGui
 end
 
 function Controller.Start()
-	local guide = Instance.new("Folder")
-	guide.Name = "LocalMeleeAim"
-	local edges: {Part} = {}
-	for i = 1, 3 do
-		local edge = Instance.new("Part")
-		edge.Name = "Reach"
-		edge.Anchored = true
-		edge.CanCollide, edge.CanQuery, edge.CanTouch, edge.CastShadow = false, false, false, false
-		edge.Material = Enum.Material.Neon
-		edge.Parent = guide
-		edges[i] = edge
-	end
+	local canvas = Ink.new("LocalMeleeAim",true)
 	local brackets = makeBrackets()
 	-- One local overlay, reused for every opponent. Occluded geometry stays hidden.
 	local outline = Instance.new("Highlight")
@@ -7293,7 +7599,7 @@ function Controller.Start()
 	outline.OutlineTransparency = .15
 	outline.DepthMode = Enum.HighlightDepthMode.Occluded
 	outline.Enabled = false
-	outline.Parent = guide
+	outline.Parent = canvas.layer
 	local marker = Instance.new("BillboardGui")
 	marker.Name = "MeleeMarker"
 	marker.ResetOnSpawn = false
@@ -7312,35 +7618,24 @@ function Controller.Start()
 	local border = Instance.new("UIStroke")
 	border.Color = Color3.fromRGB(41,24,24)
 	border.Parent = diamond
-	local ring = Instance.new("Part")
-	ring.Name = "TargetRing"
-	ring.Anchored, ring.CanCollide, ring.CanTouch, ring.CanQuery = true, false, false, false
-	ring.Size, ring.Transparency = Vector3.new(4,.02,4), 1
-	local surface = Instance.new("SurfaceGui")
-	surface.Face, surface.CanvasSize, surface.LightInfluence = Enum.NormalId.Top, Vector2.new(128,128), 0
-	surface.Parent = ring
-	local circle = Instance.new("Frame")
-	circle.BackgroundTransparency = 1
-	circle.Position, circle.Size = UDim2.fromOffset(6,6), UDim2.fromOffset(116,116)
-	circle.Parent = surface
-	Instance.new("UICorner", circle).CornerRadius = UDim.new(.5,0)
-	local stroke = Instance.new("UIStroke")
-	stroke.Color, stroke.Thickness = Color3.fromRGB(255,75,66), 4
-	stroke.Parent = circle
 	local direct = false
 	local function clearMarker()
 		marker.Enabled, outline.Enabled = false, false
-		marker.Adornee, outline.Adornee, ring.Parent = workspace.Terrain, workspace.Terrain, nil
+		marker.Adornee, outline.Adornee = workspace.Terrain, nil
 	end
 	local nextScan = 0
 	local nearby = false
 	local selected: Model? = nil
 	local selectedOffset: Vector3? = nil
 	local previous: Model? = nil
-	local previousThrow = false
+	local showingThrow = false
 	local guideDirection: Vector3? = nil
+	local function clearThrow()
+		if showingThrow then Targeting.ClearThrow(); showingThrow = false end
+	end
 	local function hide(keepPin: boolean?)
-		guide.Parent = nil
+		clearThrow()
+		canvas.hide()
 		brackets.Enabled = false
 		brackets.Adornee = workspace.Terrain
 		selected, previous, guideDirection = nil, nil, nil
@@ -7359,19 +7654,21 @@ function Controller.Start()
 		local throwing = Abilities.ThrowEquipped(model)
 		local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 		if not profile or (not throwing and profile.ContactWindow <= 0) then hide(); return end
-		if throwing and model:GetAttribute("RasenganPhase") ~= "Holding" then hide(); return end
+		if throwing then
+			if model:GetAttribute("RasenganPhase") ~= "Holding" then hide(); return end
+			if not showingThrow then hide(); showingThrow = true end
+			Targeting.Preview("RasenshurikenThrow")
+			return
+		end
+		clearThrow()
 		if previous and previous ~= model then pinned = nil end
 		local now = os.clock()
-		if previous ~= model or previousThrow ~= throwing or now >= nextScan then
+		if previous ~= model or now >= nextScan then
 			nextScan = now + 0.05
-			previous, previousThrow = model, throwing
-			nearby = throwing or Targeting.EnemyNearby(root.Position, profile.MaxTargetDistance + 10)
+			previous = model
+			nearby = Targeting.EnemyNearby(root.Position, profile.MaxTargetDistance + 10)
 			selected, selectedOffset, direct, guideDirection = nil, nil, false, nil
-			if throwing then
-				pinned = nil
-				local target = Targeting.Evaluate("RasenshurikenThrow")
-				if typeof(target) == "Instance" then selected = target :: Model end
-			elseif nearby then
+			if nearby then
 				local focus = model:FindFirstChild("MeleeFocus")
 				local value = if focus and focus:IsA("ObjectValue") then focus.Value else nil
 				local locked = if value and value:IsA("Model") then value else nil
@@ -7382,6 +7679,10 @@ function Controller.Start()
 				local hover: Model? = nil
 				if not attacking then
 					guideDirection, hover = cursorAim(root, profile.MaxTargetDistance, onlyHeroes, pinned)
+				end
+				if attacking then
+					local committed = model:GetAttribute("CombatSwingDirection")
+					if typeof(committed) == "Vector3" then guideDirection = committed end
 				end
 				local origin = if guideDirection then CFrame.lookAlong(root.Position, guideDirection) else root.CFrame
 				local function admit(candidate: Model): boolean
@@ -7403,38 +7704,61 @@ function Controller.Start()
 		end
 		if selected and selected:GetAttribute("TeamId") ~= player:GetAttribute("TeamId") and Visibility.hidden(player.Character,selected) then selected=nil;pinned=nil end
 		local victimRoot = if selected then selected:FindFirstChild("HumanoidRootPart") else nil
-		brackets.StudsOffsetWorldSpace = if selected and selectedOffset and not throwing then selected:GetPivot():VectorToWorldSpace(selectedOffset) else Vector3.new(0,-1.4,0)
+		brackets.StudsOffsetWorldSpace = if selected and selectedOffset then selected:GetPivot():VectorToWorldSpace(selectedOffset) else Vector3.new(0,-1.4,0)
 		brackets.Adornee = victimRoot or workspace.Terrain
-		local color = if direct then ready else approach
-		if selected and victimRoot and victimRoot:IsA("BasePart") and not throwing and not selectedOffset
+		canvas.begin()
+		local color = if not selected then Ink.paper elseif direct then ready else approach
+		if selected and victimRoot and victimRoot:IsA("BasePart") and not selectedOffset
 			and selected:GetAttribute("TeamId") ~= player:GetAttribute("TeamId")
 			and (selected:GetAttribute("EntityKind") == "Hero" or selected:GetAttribute("EntityKind") == "Minion"
 				or selected:GetAttribute("EntityKind") == "Summon") and not selected:GetAttribute("CombatBodyRadius") then
-			outline.Adornee, outline.OutlineColor, outline.Enabled = selected, color, true
+			outline.Adornee, outline.OutlineColor, outline.Enabled = NpcViews.get(selected), color, true
 			marker.Adornee, marker.Enabled = victimRoot, true
 			diamond.BackgroundColor3 = color
 			border.Thickness = if selected == pinned then 3 else 1
 			border.Color = if selected == pinned then Color3.new(1,1,1) else Color3.fromRGB(41,24,24)
 			local victim = selected:FindFirstChildOfClass("Humanoid")
 			local lift = if victim and victim.RigType == Enum.HumanoidRigType.R15 then victim.HipHeight else 2
-			ring.CFrame = CFrame.new(victimRoot.Position - Vector3.yAxis * (lift + victimRoot.Size.Y/2 - .12))
-			ring.Parent = guide
+			canvas.disc(victimRoot.Position - Vector3.yAxis * (lift + victimRoot.Size.Y/2 - .12), 1.95, color, .91)
 		else
 			clearMarker()
 		end
 		brackets.Enabled = victimRoot ~= nil and not marker.Enabled
-		if not nearby or throwing then guide.Parent = nil; return end
-		local box, size = Query.Bounds(if guideDirection then CFrame.lookAlong(root.Position, guideDirection) else root.CFrame, profile)
-		local floorY = -hp.HipHeight - root.Size.Y / 2 + 0.09
-		for i, edge in edges do
-			local side = i - 2
-			local front = side == 0
-			edge.Size = if front then Vector3.new(size.X, 0.035, 0.085) else Vector3.new(0.07, 0.035, size.Z)
-			edge.CFrame = box * CFrame.new(side * size.X / 2, floorY, if front then -size.Z / 2 else 0)
-			edge.Color = if selected then color else neutral
-			edge.Transparency = if selected then 0.32 else 0.62
+		if not (nearby or holding) then canvas.hide(); return end
+		local reach = profile.MaxTargetDistance
+		local dir = guideDirection or Camera.GetAimDirection() or root.CFrame.LookVector
+		dir = Vector3.new(dir.X,0,dir.Z)
+		if dir.Magnitude < .001 then canvas.hide(); return end
+		dir = dir.Unit
+		local base = root.Position - Vector3.yAxis*(hp.HipHeight + root.Size.Y/2 - .11)
+		local side = dir:Cross(Vector3.yAxis)
+		local alpha = if selected then .12 else .48
+		canvas.disc(base,1.48,ready,1,true)
+		if reach <= 6 then
+			local half = math.rad(AttackRules.AssistAngle)
+			canvas.arc(base,dir,reach,half,.14,color,alpha)
+			for sign=-1,1,2 do
+				local edge = dir*math.cos(half) + side*(sign*math.sin(half))
+				canvas.line(base+edge*1.55,base+edge*reach,.095,color,alpha+.2)
+			end
+			if selected and not direct then
+				local limit = AttackRules.assistReach(reach)
+				canvas.line(base+dir*reach,base+dir*limit,.13,color,.27)
+				canvas.tip(base+dir*limit,dir,1.1,color)
+			else
+				canvas.tip(base+dir*(reach-.32),dir,1.25,color)
+			end
+		else
+			local box, size = Query.Bounds(CFrame.lookAlong(base,dir),profile)
+			local front = box.Position+dir*(size.Z*.5)
+			local offset = side*(size.X*.5)
+			for sign=-1,1,2 do
+				canvas.line(front+offset*sign-dir*size.Z,front+offset*sign,.12,color,alpha+.15)
+			end
+			canvas.line(front-offset,front+offset,.14,color,alpha)
+			canvas.tip(front-dir*.35,dir,1.55,color)
 		end
-		guide.Parent = workspace
+		canvas.finish()
 	end)
 end
 return Controller
@@ -15907,7 +16231,7 @@ function M.new(panel:Frame,blocked:()->boolean)
    status.Text=if aiming then "ЛКМ — цель" elseif forming then "Подготовка" elseif charge then "Заряд в руке" elseif active then "Активен"
     elseif reason then reason elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..entry.key
    if tooltip.hovered(b) then
-    tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,status.Text)
+    tooltip.show(b,entry.key,Menu.Names[open],entry.name,Descriptions[entry.id] or entry.name,costText,status.Text,entry.id)
    end
    if selected==entry.id then selectedVisible=true end
   end
@@ -16946,7 +17270,7 @@ function M.new(panel:Frame,blocked:()->boolean)
     elseif cancelling then key.." — остановить" elseif redirect then key.." — сменить цель" elseif active then "Активен"
     elseif timer then "Применить в течение "..timer elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..key
    if tooltip.hovered(b) then
-    tooltip.show(b,key,title.Text,name.Text,spell.description,if cost>0 then cost.." чакры" else "Без затрат",status.Text)
+    tooltip.show(b,key,title.Text,name.Text,spell.description,if cost>0 then cost.." чакры" else "Без затрат",status.Text,id)
    end
   end
   dock(visible)
@@ -18038,7 +18362,8 @@ local Debug = require(Shared.Config.DebugConfig)
 local Visibility = require(Shared.Combat.EnemyVisibility)
 local Rounds = require(script.Parent.RoundController)
 
-type Effect = { object: Instance, expiresAt: number, tweens: { Tween } }
+type DamageTotal = { target: Model, label: TextLabel, amount: number, mergeUntil: number, side: number }
+type Effect = { object: Instance, expiresAt: number, tweens: { Tween }, total: DamageTotal? }
 local VFXController = {}
 local effects: { Effect } = {}
 local debugEffects: { Effect } = {}
@@ -18052,7 +18377,7 @@ local shakeHumanoid: Humanoid? = nil
 local cameraOffset = Vector3.zero
 local lastHitSound = 0
 
-local pools: {[string]: {Part}} = {MinionProjectile={},CriticalDamage={},Flash={},Spark={}}
+local pools: {[string]: {Part}} = {MinionProjectile={},CriticalDamage={},NormalDamage={},Flash={},Spark={}}
 local function recycle(p: Part)
 	local list=pools[p.Name]
 	if not list or #list>=32 then p:Destroy() return end
@@ -18079,14 +18404,16 @@ function VFXController.Clear()
 end
 Rounds.Watch(VFXController.Clear)
 
-local function remember(object: Instance, lifetime: number, tweens: { Tween }, debugEffect: boolean?)
+local function remember(object: Instance, lifetime: number, tweens: { Tween }, debugEffect: boolean?): Effect
 	local list = if debugEffect then debugEffects else effects
 	local limit = if debugEffect then Debug.MaxDebugHitboxes else Config.MaxEffects
 	while #list >= limit do
 		local oldest = table.remove(list, 1)
 		if oldest then dispose(oldest) end
 	end
-	table.insert(list, { object = object, expiresAt = os.clock() + lifetime, tweens = tweens })
+	local effect: Effect = { object = object, expiresAt = os.clock() + lifetime, tweens = tweens }
+	table.insert(list, effect)
+	return effect
 end
 
 local function part(name: string, position: Vector3, size: Vector3, color: Color3): Part
@@ -18105,7 +18432,14 @@ local function part(name: string, position: Vector3, size: Vector3, color: Color
 	return object
 end
 
+local function concealed(character: Model): boolean
+	local viewer = Players.LocalPlayer.Character
+	return Visibility.hidden(viewer, character) or character:GetAttribute("ZabuzaHidden") == true
+		or (viewer ~= nil and viewer:GetAttribute("ObitoRealm") ~= character:GetAttribute("ObitoRealm"))
+end
+
 function VFXController.Swing(character: Model, step: number)
+	if character ~= Players.LocalPlayer.Character and concealed(character) then return end
 	if ((character:GetAttribute("MadaraForm") or 0) :: number)>=2 then return end
  local profile = character:GetAttribute("CombatProfileId")
  if profile=="Kurama" or profile=="ItachiSusanoo" then return end -- Avatar trails follow the animated limb.
@@ -18146,6 +18480,7 @@ function VFXController.Projectile(origin: Vector3, destination: Vector3, color: 
 end
 
 function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
+	if concealed(character) then return end
 	local lifetime = if heavy then Config.HeavyLifetime else Config.HitLifetime
 	local color = if heavy then Config.HeavyColor else Config.NormalColor
 	local group = Instance.new("Folder")
@@ -18185,50 +18520,70 @@ end
 -- Anchor to the impact, not the moving target. Keep the number above the HP bar
 -- at any camera zoom and separate consecutive hits on the same unit.
 local lastCritical: {[Model]: {at: number, side: number}} = setmetatable({}, {__mode="k"}) :: any
-local function criticalNumber(target: Model, position: Vector3, amount: number)
-	local viewer = Players.LocalPlayer.Character
-	if Visibility.hidden(viewer,target) or target:GetAttribute("ZabuzaHidden")
-		or (viewer and viewer:GetAttribute("ObitoRealm")~=target:GetAttribute("ObitoRealm")) then return end
+local function damageNumber(target: Model, position: Vector3, amount: number, critical: boolean)
+	local now, side = os.clock(), if critical then 1 else -1
+	if critical then
+		local previous = lastCritical[target]
+		if previous and now-previous.at < .88 then side = -previous.side end
+		lastCritical[target] = {at=now, side=side}
+	else
+		-- Only live effects own a total, so eviction or pool reuse cannot update a stale label.
+		local count = 0
+		for _, effect in effects do
+			local total = effect.total
+			if not total then continue end
+			count += 1
+			if total.target ~= target then continue end
+			if now < total.mergeUntil then
+				total.amount += amount
+				total.label.Text = tostring(math.max(1, math.round(total.amount)))
+				return
+			end
+			side = -total.side
+		end
+		if count >= 8 then return end
+	end
 	local root = target:FindFirstChild("HumanoidRootPart")
 	local plate = root and root:FindFirstChild("EnemyVitals")
 	local top = if root and root:IsA("BasePart") and plate and plate:IsA("BillboardGui")
 		then root.Position + plate.StudsOffsetWorldSpace else position + Vector3.yAxis*4
-	local now = os.clock()
-	local previous = lastCritical[target]
-	local side = if previous and now-previous.at < .88 then -previous.side else 1
-	lastCritical[target] = {at=now, side=side}
-	local anchor = part("CriticalDamage",top,Vector3.one,Color3.new(1,1,1))
+	local anchor = part(if critical then "CriticalDamage" else "NormalDamage",top,Vector3.one,Color3.new(1,1,1))
 	anchor.Transparency = 1
 	anchor.Parent = folder
 	local board = anchor:FindFirstChildOfClass("BillboardGui") or Instance.new("BillboardGui")
-	board.Size = UDim2.fromOffset(208,64)
-	board.SizeOffset = Vector2.new(if side < 0 then -.34 else .14, .62)
-	board.AlwaysOnTop = true
+	board.Size = if critical then UDim2.fromOffset(208,64) else UDim2.fromOffset(112,36)
+	board.SizeOffset = if critical then Vector2.new(if side < 0 then -.34 else .14, .62) else Vector2.new(side*.40, .82)
+	board.AlwaysOnTop = critical
 	board.Parent = anchor
 	local label = board:FindFirstChildOfClass("TextLabel") or Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1,1)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBlack
-	label.Text = tostring(math.max(1,math.round(amount))).."ϟ"
-	label.TextSize = 44
-	label.Rotation = -6
-	label.TextColor3 = Color3.fromRGB(255,66,54)
+	label.Text = tostring(math.max(1,math.round(amount))) .. (if critical then "ϟ" else "")
+	label.TextSize = if critical then 44 else 26
+	label.Rotation = if critical then -6 else 0
+	label.TextColor3 = if critical then Color3.fromRGB(255,66,54) else Color3.fromRGB(255,232,153)
 	label.TextTransparency = 0
-	label.TextStrokeColor3 = Color3.fromRGB(56,3,8)
+	label.TextStrokeColor3 = if critical then Color3.fromRGB(56,3,8) else Color3.fromRGB(53,24,9)
 	label.TextStrokeTransparency = 0
 	label.Parent = board
 	local pop = TweenService:Create(label,TweenInfo.new(.16,Enum.EasingStyle.Quad),{
-		TextSize=32, Rotation=-2, TextColor3=Color3.fromRGB(255,38,32),
+		TextSize=if critical then 32 else 20, Rotation=if critical then -2 else 0,
+		TextColor3=if critical then Color3.fromRGB(255,38,32) else Color3.fromRGB(255,172,65),
 	})
-	local rise = TweenService:Create(board,TweenInfo.new(.88,Enum.EasingStyle.Quad),{
-		SizeOffset=Vector2.new(if side < 0 then -.44 else .25, 1.35),
+	local duration = if critical then .88 else .64
+	local rise = TweenService:Create(board,TweenInfo.new(duration,Enum.EasingStyle.Quad),{
+		SizeOffset=if critical then Vector2.new(if side < 0 then -.44 else .25, 1.35) else Vector2.new(side*.52, 1.65),
 	})
-	local fade = TweenService:Create(label,TweenInfo.new(.28,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,.60),
+	local fade = TweenService:Create(label,TweenInfo.new(.28,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,0,false,duration-.28),
 		{TextTransparency=1,TextStrokeTransparency=1})
 	pop:Play()
 	rise:Play()
 	fade:Play()
-	remember(anchor,.9,{pop,rise,fade})
+	local effect = remember(anchor,duration+.02,{pop,rise,fade})
+	if not critical then
+		effect.total = {target=target, label=label, amount=amount, mergeUntil=now+.18, side=side}
+	end
 end
 
 -- Only the server's Damage.Applied path sends these messages. Predicted swings
@@ -18236,16 +18591,22 @@ end
 function VFXController.DamageFeedback(message: any)
 	if typeof(message.position) ~= "Vector3" then return end
 	local target = message.target
-	if typeof(target) ~= "Instance" or not target:IsA("Model") then return end
+	if typeof(target) ~= "Instance" or not target:IsA("Model") or concealed(target) then return end
 	local camera = workspace.CurrentCamera
 	if camera and (camera.Focus.Position-message.position).Magnitude > 240 then return end
 	if typeof(message.criticalAmount) == "number" and message.criticalAmount > 0 then
-		criticalNumber(target,message.position,message.criticalAmount)
+		damageNumber(target,message.position,message.criticalAmount,true)
+	elseif camera and message.source and message.source == Players.LocalPlayer.Character
+		and typeof(message.amount) == "number" and message.amount > 0 then
+		local _, onScreen = camera:WorldToViewportPoint(message.position)
+		if onScreen then damageNumber(target,message.position,message.amount,false) end
 	end
 	if typeof(message.amount) ~= "number" or message.amount <= 0 then return end
-	VFXController.Hit(target,message.position,false)
+	-- Melee also has a confirmed combat event with the contact point and strike weight.
+	if message.melee ~= true then VFXController.Hit(target,message.position,false) end
 	if os.clock()-lastHitSound >= .09 then
-		lastHitSound=os.clock(); VFXController.Shake(false)
+		lastHitSound=os.clock()
+		if message.melee ~= true then VFXController.Shake(false) end
 		Players.LocalPlayer:SetAttribute("CombatHitUntil",workspace:GetServerTimeNow()+.13)
 		local sound=Instance.new("Sound"); sound.SoundId="rbxasset://sounds/impact_water.mp3"; sound.Volume=.22; sound.PlaybackSpeed=1.8; sound.Parent=target:FindFirstChild("HumanoidRootPart") or target; sound:Play()
 		game:GetService("Debris"):AddItem(sound, 1)
@@ -19422,7 +19783,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				title.Text=if id=="MadaraEye" then (if activeEye then "Закрыть глаз" else "Открыть глаз") else name
 				if tooltip.hovered(b) then
 					local prompt=if spell.target=="Point" then "ЛКМ — указать точку" elseif activeEye then "Закрыть глаз" elseif spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i
-					tooltip.show(b,tostring(i),if hero=="Itachi" then "Итачи" elseif hero=="Neji" then "Неджи" elseif hero=="Zabuza" then "Забуза" elseif hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",reason or prompt)
+					tooltip.show(b,tostring(i),if hero=="Itachi" then "Итачи" elseif hero=="Neji" then "Неджи" elseif hero=="Zabuza" then "Забуза" elseif hero=="Guy" then "Гай" elseif hero=="Madara" then "Мадара" elseif hero=="Obito" then "Обито" else "Какаши",name,spell.hint,Controller.Cost(id).." чакры",reason or prompt,id)
 				end
 			else
 				title.Text=group.name
@@ -19480,7 +19841,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				elseif id=="ObitoTravel" then "Карта" elseif cost>0 then tostring(cost) else "—"
 			caption.TextColor3=if active then View.Gold elseif selected then Color3.fromRGB(103,237,200)
 				elseif reason or remaining>0 then Color3.fromRGB(163,177,194) else Color3.fromRGB(133,211,255)
-			if tooltip.hovered(b) then tooltip.show(b,keys[i],D.Groups[page].name,title.Text,spell.hint,cost.." чакры",status) end
+			if tooltip.hovered(b) then tooltip.show(b,keys[i],D.Groups[page].name,title.Text,spell.hint,cost.." чакры",status,id) end
 		end
 		placeDeck()
 	end)
@@ -36326,6 +36687,77 @@ return M
 						<UniqueId name="UniqueId">40a14d68f398799f0b19ede50000040d</UniqueId>
 					</Properties>
 				</Item>
+				<Item class="ModuleScript" referent="RBX1EFC0AE0BBDF556A9CC3FD150A20F8A9">
+					<Properties>
+						<string name="Name">AimShapes</string>
+						<ProtectedString name="Source"><![CDATA[--!strict
+-- Cast points and damage footprints differ. Only skills which consume a
+-- heading (never a destination or a unit) may project an outlying click.
+local Fire = require("./SasukeFireRules")
+local Units = require("./WorldUnits")
+local Bomb = require("./KuramaBombRules")
+local Shapes = {}
+type Lane = {start: number, finish: number, radius: number}
+type Fan = {length: number, halfAngle: number}
+local function lane(first: number, last: number, radius: number): Lane
+	return {start=Units.toStuds(first), finish=Units.toStuds(last), radius=Units.toStuds(radius)}
+end
+local function fan(length: number, degrees: number): Fan
+	return {length=Units.toStuds(length), halfAngle=math.rad(degrees)}
+end
+local bomb = lane(Bomb.Spawn, Bomb.Spawn + math.ceil((Bomb.Range-Bomb.new().stop)/Bomb.Step)*Bomb.Step, Bomb.Contact)
+local lanes: {[string]: Lane} = {
+	ZabuzaWave=lane(100,1025,400), ForestAdvance=lane(30,750,220),
+	LimboPush=lane(30,510,900), SwordCleave=lane(0,2800,250),
+	ReceiverThrow=lane(20,800,150), ShuraCannon=lane(75,2000,80),
+	ObitoWoodSpear=lane(0,1000,100), ObitoRanbu=lane(69,1679,350),
+	YasakaVolley=lane(0,900,140+90), YasakaWide=lane(0,900,180*math.sin(math.rad(80))+90),
+	KuramaBomb=bomb, KuramaHead=bomb, Enton=lane(150,1150,150),
+}
+local phoenix = fan(1000, Fire.PhoenixSpread)
+local fans: {[string]: Fan} = {
+	PhoenixFlowers=phoenix, ItachiPhoenix=phoenix, ItachiJump=fan(1000,35),
+	EntonMagatama=fan(1600,50), ObitoShuriken=fan(1500,15), DragonFlames=fan(1470,25),
+}
+local breath: {[string]: boolean} = {
+	ObitoFire=true, ItachiFire=true, ItachiBlackFire=true, SasukeFireball=true,
+	GreatFireLine=true, GreatFireFront=true,
+}
+local expansion: {[string]: number} = {
+	RikudoHY=636+4*58, RikudoHZ=636+4*116, CloneShuriken=750, RasenshurikenThrow=500,
+}
+function Shapes.outerRadius(id: string): number
+	return Units.toStuds(expansion[id] or 0)
+end
+function Shapes.lane(id: string): Lane? return lanes[id] end
+function Shapes.fan(id: string): Fan? return fans[id] end
+function Shapes.breath(id: string): boolean return breath[id] == true end
+function Shapes.directional(id: string): boolean
+	return (lanes[id] ~= nil and id ~= "Enton") or fans[id] ~= nil or Shapes.breath(id)
+		or id=="KakashiRaiden" or id=="NejiPalm"
+end
+function Shapes.caption(id: string, target: string, radius: number): string
+	if id=="ObitoTravel" then return "Выход из Камуи" end
+	if target=="Self" then return "Сразу" end
+	if id=="GuyJump" or id=="GuySenpu" or id=="ChoOdama" or id=="KcmDash" then return "Рывок" end
+	if id=="KakashiEarthWall" or id=="KakashiWaterWall" then return "Стена" end
+	if id=="ObitoChains" or id=="Amenotejikara" then return "Цель или точка" end
+	if id=="GuyTiger" then return "Волна и взрыв" end
+	if id=="ShuraCannon" or id=="ReceiverThrow" or id=="ObitoWoodSpear" then return "До первой цели" end
+	if id=="KuramaHead" or id=="KuramaBomb" or id=="KuramaCloneCombo" then return "Полёт и взрыв" end
+	if lanes[id] or id=="KakashiRaiden" then return "По линии" end
+	if fans[id] then return "Веер" end
+	if Shapes.breath(id) or id=="NejiPalm" then return "По направлению" end
+	if target=="Ally" then return "Союзник" end
+	if target=="Enemy" then return "Противник" end
+	if target=="Unit" then return "Боец" end
+	if target=="Point" then return if radius > 0 then "Область" else "Точка" end
+	return "Цель"
+end
+return table.freeze(Shapes)
+]]></ProtectedString>
+					</Properties>
+				</Item>
 				<Item class="ModuleScript" referent="48">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
@@ -36343,8 +36775,9 @@ function F.phoenixDamage(rank:number,agility:number,distance:number):number
  return (30+10*rank+.2*agility)*(if distance<F.CloseDistance then .4 else 1)
 end
 function F.phoenixDue(age:number):number return math.clamp(math.floor((age+1e-6)/F.PhoenixInterval),0,F.PhoenixCount) end
+F.BreathCircles = {{100,100},{300,300},{675,450}}
 function F.inBreath(along:number,side:number):boolean
- for _,circle in {{100,100},{300,300},{675,450}} do
+ for _,circle in F.BreathCircles do
   if (along-circle[1])^2+side^2<=circle[2]^2 then return true end
  end
  return false
@@ -39288,20 +39721,40 @@ function Rules.roll(count:number,sides:number,random:(number,number)->number):nu
  for _=1,count do result+=random(1,sides) end
  return result
 end
--- Body-sized attacks use camera-relative angles so a nearer creep cannot win
--- simply because its distance from the same aim ray is smaller.
-Rules.AssistAngle = 55
+-- Half-angles in degrees. The outer edge of the hand strike fits inside
+-- the original 6.5-stud wide box at full reach. Only a central aim can step.
+Rules.AssistAngle = 32
 Rules.MaxStep = 2.5
-Rules.TrackingAngle = 20
+Rules.TrackingAngle = 8
+local strikeSlope = math.tan(math.rad(Rules.AssistAngle))
+local stepSlope = math.tan(math.rad(Rules.TrackingAngle))
+local longSlope = math.tan(math.rad(30))
+local epsilon = 1e-5 -- CFrame transforms round to float32 at the sector boundary.
+
+function Rules.inStrikeCone(side: number, forward: number, height: number, reach: number): boolean
+	return forward > 0 and math.abs(side) <= forward * strikeSlope + epsilon and math.abs(height) <= 2.5
+		and side*side + forward*forward + height*height <= reach*reach + epsilon
+end
 
 function Rules.assistReach(reach: number): number
-	return reach + (if reach <= 6 then 3 else 1.75)
+	return reach + (if reach <= 6 then Rules.MaxStep else 1.75)
 end
 
 function Rules.inAssistCone(side: number, forward: number, height: number, reach: number): boolean
-	local angle = if reach <= 6 then Rules.AssistAngle else 30
-	return forward > 0 and math.abs(side) <= forward * math.tan(math.rad(angle)) and math.abs(height) <= 2.5
-		and side*side + forward*forward + height*height <= Rules.assistReach(reach)^2
+	if forward <= 0 or math.abs(height) > 2.5 then return false end
+	if reach > 6 then
+		return math.abs(side) <= forward * longSlope and side*side + forward*forward + height*height <= Rules.assistReach(reach)^2
+	end
+	-- A horizontal step can't pay for vertical separation from the target.
+	local limit = math.sqrt(math.max(0, reach*reach - height*height)) + Rules.MaxStep
+	return math.abs(side) <= forward * stepSlope + epsilon and side*side + forward*forward <= limit*limit + epsilon
+end
+
+function Rules.approachStep(distance: number, height: number, reach: number, direct: boolean): number
+	if direct then return 0 end
+	if reach > 6 then return math.clamp(distance - 3.7, 0, 1.75) end
+	local horizontal = math.sqrt(math.max(0, reach*reach - height*height))
+	return math.clamp(distance - horizontal + .35, 0, Rules.MaxStep)
 end
 
 function Rules.aimScore(side: number, forward: number, hero: boolean, preferred: boolean, reach: number): number
@@ -39311,8 +39764,10 @@ function Rules.aimScore(side: number, forward: number, hero: boolean, preferred:
 	local angle = math.deg(math.atan2(math.abs(side), forward))
 	local distance = math.sqrt(side*side + forward*forward)
 	local fringe = math.max(0, distance - reach) * 3
-	local stickiness = if preferred then (if hero then 28 else 12) else 0
-	return angle + fringe - (if hero then 14 else 0) - stickiness
+	-- Break near ties around the pointer. Even a held hero cannot steal an
+	-- aimed last hit from the centre merely by being somewhere in the sector.
+	local bias = if angle <= Rules.TrackingAngle then (if hero then 2 else 0) + (if preferred then 1.5 else 0) else 0
+	return angle + fringe - bias
 end
 
 function Rules.speed(profile: Profile, agility: number, tempo:number?): number
@@ -40014,9 +40469,19 @@ local function findHumanoid(part: BasePart): Humanoid?
 	return nil
 end
 
-function MeleeQuery.Bounds(origin: CFrame, profile: Config.AttackProfile): (CFrame, Vector3)
+local function physicalBounds(origin: CFrame, profile: Config.AttackProfile): (CFrame, Vector3)
 	local dimensions, offset = profile.HitboxSize, profile.HitboxOffset
 	return origin * CFrame.new(offset.X, offset.Y, offset.Z), Vector3.new(dimensions.X, dimensions.Y, dimensions.Z)
+end
+
+function MeleeQuery.Bounds(origin: CFrame, profile: Config.AttackProfile): (CFrame, Vector3)
+	-- Broad phase must include a thin body centred exactly on the arc.
+	-- Root distance and sector below, not limb size, determine the hit.
+	local reach = profile.MaxTargetDistance
+	if profile.MeleeStyle ~= "" and reach <= 6 then
+		return origin * CFrame.new(0, 0, -reach/2), Vector3.new(profile.HitboxSize.X, profile.HitboxSize.Y, reach)
+	end
+	return physicalBounds(origin, profile)
 end
 
 local function score(origin: CFrame, model: Model, position: Vector3, preferred: Model?, reach: number): number
@@ -40030,10 +40495,11 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 	if not MeleeQuery.IsFiniteCFrame(origin) then
 		return {}, box, size, {}
 	end
+	local standard = profile.MeleeStyle ~= "" and profile.MaxTargetDistance <= 6
 	if acquire then
 		local reach = Rules.assistReach(profile.MaxTargetDistance)
 		box = origin * CFrame.new(0, 0, -reach/2)
-		local width = if profile.MaxTargetDistance <= 6 then 2 * reach * math.sin(math.rad(Rules.AssistAngle)) else reach + 2
+		local width = if standard then 2 * reach * math.sin(math.rad(Rules.TrackingAngle)) else reach + 2
 		size = Vector3.new(width, size.Y, reach)
 	end
 	local overlap = OverlapParams.new()
@@ -40094,11 +40560,16 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 		local delta = contact - origin.Position
 		-- The overlap already touched a real hurtbox. A giant's root must not reject a hit on its flank.
 		local radius = bodyRadius(character)
+		local kind = character:GetAttribute("EntityKind")
+		local physical = radius > 0 or kind == "Tower" or kind == "Base"
+			or (attacker:GetAttribute("TeamId") ~= nil and character:GetAttribute("TeamId") == attacker:GetAttribute("TeamId"))
 		if acquire then
+			if physical then continue end
 			local point = origin:PointToObjectSpace(contact)
-			local kind = character:GetAttribute("EntityKind")
-			if radius > 0 or kind == "Tower" or kind == "Base" or (attacker:GetAttribute("TeamId") ~= nil and character:GetAttribute("TeamId") == attacker:GetAttribute("TeamId")) then continue end
 			if not Rules.inAssistCone(point.X, -point.Z, point.Y, profile.MaxTargetDistance) then continue end
+		elseif standard and not physical and not segment then
+			local point = origin:PointToObjectSpace(contact)
+			if not Rules.inStrikeCone(point.X, -point.Z, point.Y, profile.MaxTargetDistance) then continue end
 		elseif delta.Magnitude > profile.MaxTargetDistance + radius then continue end
 		if delta.Magnitude > Config.PositionEpsilon and origin.LookVector:Dot(delta) < delta.Magnitude * profile.MinimumForwardDot - radius then continue end
 		-- A nearby limb alone must not let an attack pass through a solid wall.
@@ -40117,13 +40588,14 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 	local summons = Workspace:FindFirstChild("HeroSummons")
 	if summons and not acquire then
 		local now = Workspace:GetServerTimeNow()
+		local contactBox, contactSize = physicalBounds(origin, profile)
 		for _, snake in summons:GetChildren() do
 			if not snake:IsA("Model") or not snake:GetAttribute("NativeAoda") then continue end
 			if snake:FindFirstChildOfClass("ForceField") then continue end
 			if not eligible(snake) then continue end
 			local hp = snake:FindFirstChildOfClass("Humanoid")
 			if not hp then continue end
-			local point, distance = AodaContact.find(snake, origin, box, size, profile, rayParams, now)
+			local point, distance = AodaContact.find(snake, origin, contactBox, contactSize, profile, rayParams, now)
 			if not point then continue end
 			-- A coil around a reachable ally must not absorb a single-target swing meant for that ally.
 			local guardsTarget = false
@@ -40175,19 +40647,13 @@ function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.Att
 	local directPoint = if direct then directPoints[direct] else nil
 	if profile.MeleeStyle == "" then return direct, directPoint, direct ~= nil end
 	if direct and direct.Parent and attacker:GetAttribute("TeamId") ~= nil and direct.Parent:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then return direct, directPoint, true end
-	if direct and cursor and direct.Parent == cursor then return direct, directPoint, true end
+	-- A target already in reach wins over a step, unless the player explicitly
+	-- points at another legal target. Skip the second overlap in the common case.
+	if direct and (not cursor or direct.Parent == cursor) then return direct, directPoint, true end
 	local assisted, _, _, nearPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, origin, true, preferred, cursor)
 	local near = assisted[1]
-	if not near or near == direct then return direct, directPoint, direct ~= nil end
-	local nearPoint = nearPoints[near]
-	if not direct or (cursor and near.Parent == cursor) then return near, nearPoint, false end
-	local function rank(hp: Humanoid, point: Vector3?): number
-		local model = hp.Parent :: Model
-		local part = model:FindFirstChild("HumanoidRootPart") :: BasePart
-		return score(origin, model, point or part.Position, preferred, profile.MaxTargetDistance)
-	end
-	if rank(near, nearPoint) < rank(direct, directPoint) then return near, nearPoint, false end
-	return direct, directPoint, true
+	if near and (not direct or near.Parent == cursor) then return near, nearPoints[near], false end
+	return direct, directPoint, direct ~= nil
 end
 return MeleeQuery
 ]]></ProtectedString>
@@ -44166,9 +44632,9 @@ nagato.HitDelay=.25
 profiles.Nagato=table.freeze(nagato)
 local itachi=table.clone(ninja)
 itachi.AnimationSet="Default";itachi.HitDelay=.22;itachi.Damage=10;itachi.DamageDice=2;itachi.DamageSides=3
-profiles.Itachi=table.freeze(itachi)
 -- Same attack chain, attack speed, dice and single target as the unarmoured hero.
 local spirit=table.clone(itachi)
+profiles.Itachi=table.freeze(itachi)
 spirit.MaxTargetDistance=13
 spirit.HitboxSize=table.freeze({X=10,Y=9,Z=spirit.MaxTargetDistance})
 spirit.HitboxOffset=table.freeze({X=0,Y=0,Z=-spirit.MaxTargetDistance/2})
@@ -52954,15 +53420,17 @@ function Ability.Start()
  Sasuke.Start();Sasuke.Visual.Event:Connect(sendAll)
 	local event=Instance.new("RemoteEvent"); event.Name="HeroAbility"; event.Parent=Storage; remote=event
 	-- Only the attacker gets hit confirmation, sound and camera feedback.
-	Damage.Applied.Event:Connect(function(source: Model, target: Model, amount: number, round: number?, _kind: string?, _critical: boolean?, criticalAmount: number?)
+	Damage.Applied.Event:Connect(function(source: Model, target: Model, amount: number, round: number?, kind: string?, _critical: boolean?, criticalAmount: number?)
 		local owner = Players:GetPlayerFromCharacter(source)
+		-- Direct weapon contacts already carry the exact hit point in Combat.Hit.
+		local melee = if owner and kind == "Attack" and target:GetAttribute("EntityKind") ~= "WatchBell" then true else nil
 		local ownerId = source:GetAttribute("SummonOwner")
 		if not owner and typeof(ownerId) == "number" then owner = Players:GetPlayerByUserId(ownerId) end
 		local match = Teams.GetState()
 		if not owner or owner.Parent ~= Players or not target.Parent or not match or match.phase ~= "InProgress" or round ~= match.roundId then return end
 		local position = target:GetPivot().Position
 		Metrics.calls+=1; event:FireClient(owner, { kind="DamageFeedback", source=source, target=target,
-			position=position, amount=amount, roundId=round, criticalAmount=criticalAmount })
+			position=position, amount=amount, roundId=round, criticalAmount=criticalAmount, melee=melee })
 		if not criticalAmount or target:GetAttribute("ZabuzaHidden") then return end
 		-- Nearby viewers get just the number, without revealing the attacker's position.
 		for _, player in Players:GetPlayers() do
@@ -54304,7 +54772,7 @@ return LifeService
 local Workspace = game:GetService("Workspace")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config.CombatConfig)
-local Query = require(Shared.Combat.MeleeQuery)
+local Rules = require(Shared.Combat.BasicAttackRules)
 local History = {}
 
 local maxAge = .20
@@ -54366,11 +54834,9 @@ function History.contact(attacker: Model, target: Model, origin: CFrame, profile
 	-- Reject dashes, teleports, targets that have crossed behind us and stale samples.
 	if (present-point).Magnitude > math.min(4, hp.WalkSpeed * age + .75)
 		or (present-origin.Position):Dot(start) <= 0 or delta:Dot(start) <= 0
-		or delta.Magnitude > profile.MaxTargetDistance
 		or delta:Dot(origin.LookVector) < profile.MinimumForwardDot * delta.Magnitude then return nil end
-	local box, size = Query.Bounds(origin, profile)
-	local p = box:PointToObjectSpace(point)
-	if math.abs(p.X) > size.X/2 or math.abs(p.Y) > size.Y/2 or math.abs(p.Z) > size.Z/2 then return nil end
+	local p = origin:PointToObjectSpace(point)
+	if not Rules.inStrikeCone(p.X, -p.Z, p.Y, profile.MaxTargetDistance) then return nil end
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = {attacker, target}
 	params.RespectCanCollide = true
@@ -54422,7 +54888,7 @@ local Teams = require(script.Parent.TeamService)
 local RoundProtocol = require(Shared.Game.RoundProtocol)
 
 type Intent = { heroes: boolean, continuing: boolean, pin: Model?, heading: Vector3?, cursor: Model? }
-type Aim = { intent: Intent, start: Vector3, facing: Vector3, tracking: boolean, ping: number, step: Vector3?, from: Vector3, targetLife: any }
+type Aim = { intent: Intent, start: Vector3, rewind: boolean, ping: number, targetLife: any }
 local aims: {[State.Attack]: Aim} = setmetatable({}, {__mode = "k"}) :: any
 type Session = { buffered: Intent?, bucket: RequestLimiter.Bucket, lastRequestId: number, lastRejectAt: number }
 local KuramaSwipe=require(script.Parent.KuramaSwipeService)
@@ -54470,29 +54936,35 @@ local function canTarget(fighter: Fighters.Fighter, target: Model): boolean
 	return Damage.CanDamage(fighter.character, target) or Sleep.CanWakeAlly(fighter.character, target)
 end
 
-local function commitDirection(fighter: Fighters.Fighter, origin: CFrame, target: Model?, contact: Vector3?): Vector3?
+local function commitDirection(fighter: Fighters.Fighter, origin: CFrame, target: Model?, contact: Vector3?, direct: boolean): Vector3?
 	local endpoint: Vector3? = nil
 	local root = fighter.root
 	local facing = origin.LookVector * Vector3.new(1,0,1)
 	if facing.Magnitude < .001 then return nil end
 	facing = facing.Unit
 	local part = if target then target:FindFirstChild("HumanoidRootPart") else nil
-	if target and part and part:IsA("BasePart") and not Structures.isStructure(target:GetAttribute("EntityKind"))
+	local reach = fighter.profile.MaxTargetDistance
+	if (not direct or reach > 6) and target and part and part:IsA("BasePart") and not Structures.isStructure(target:GetAttribute("EntityKind"))
 		and not target:GetAttribute("NativeAoda") and not Sleep.CanWakeAlly(fighter.character, target) then
 		local position = contact or part.Position
 		local point = origin:PointToObjectSpace(position)
-		if AttackRules.inAssistCone(point.X, -point.Z, point.Y, fighter.profile.MaxTargetDistance) then
+		if AttackRules.inAssistCone(point.X, -point.Z, point.Y, reach) then
 			local delta = (position - root.Position) * Vector3.new(1,0,1)
-			local localVelocity = origin:VectorToObjectSpace(part.AssemblyLinearVelocity)
-			local active = fighter.logic.active
-			local windup = if active then active.hitAt - active.startedAt else 0
-			local standard = fighter.profile.MaxTargetDistance <= 6
-			local edge = -point.Z * math.tan(math.rad(if standard then AttackRules.AssistAngle else 30))
-			local lateral = math.clamp(point.X + math.clamp(localVelocity.X * windup, -1.25, 1.25), -edge, edge)
-			local aim = origin:VectorToWorldSpace(Vector3.new(lateral, 0, point.Z)) * Vector3.new(1,0,1)
-			if aim.Magnitude > .001 then facing = aim.Unit end
-			local distance = math.clamp(delta.Magnitude - 3.7, 0, if standard then AttackRules.MaxStep else 1.75)
-			if distance > .01 and fighter.humanoid.WalkSpeed > 0 and fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
+			if reach > 6 then
+				-- Keep long weapons' existing lead. A hand strike commits to
+				-- the click, with only the narrow step allowed to adjust it.
+				local localVelocity = origin:VectorToObjectSpace(part.AssemblyLinearVelocity)
+				local active = fighter.logic.active
+				local windup = if active then active.hitAt - active.startedAt else 0
+				local edge = -point.Z * math.tan(math.rad(30))
+				local lateral = math.clamp(point.X + math.clamp(localVelocity.X * windup, -1.25, 1.25), -edge, edge)
+				local aim = origin:VectorToWorldSpace(Vector3.new(lateral, 0, point.Z)) * Vector3.new(1,0,1)
+				if aim.Magnitude > .001 then facing = aim.Unit end
+			elseif delta.Magnitude > .001 then
+				facing = delta.Unit
+			end
+			local distance = AttackRules.approachStep(delta.Magnitude, point.Y, reach, direct)
+			if distance > .01 and not root.Anchored and fighter.humanoid.WalkSpeed > 0 and fighter.humanoid.FloorMaterial ~= Enum.Material.Air then
 				local params = RaycastParams.new()
 				params.FilterDescendantsInstances = {fighter.character}
 				params.RespectCanCollide = true
@@ -54509,22 +54981,6 @@ local function commitDirection(fighter: Fighters.Fighter, origin: CFrame, target
 	fighter.swingDirection = facing
 	fighter.character:SetAttribute("CombatSwingDirection", facing)
 	return endpoint
-end
-
--- Track only the chosen opponent, within both the initial view and the
--- committed swing. A dash behind the attacker cannot rotate the hitbox.
-local function track(fighter: Fighters.Fighter, aim: Aim)
-	local target = fighter.swingTarget
-	local part = if target then target:FindFirstChild("HumanoidRootPart") else nil
-	if not target or not part or not part:IsA("BasePart") or not Damage.CanDamage(fighter.character, target) then return end
-	local delta = (part.Position - fighter.root.Position) * Vector3.new(1, 0, 1)
-	if delta.Magnitude < .01 or delta.Magnitude > AttackRules.assistReach(fighter.profile.MaxTargetDistance) then return end
-	local direction = delta.Unit
-	if direction:Dot(aim.start) < math.cos(math.rad(AttackRules.AssistAngle))
-		or direction:Dot(aim.facing) < math.cos(math.rad(AttackRules.TrackingAngle)) then return end
-	if fighter.swingDirection and direction:Dot(fighter.swingDirection) > .9994 then return end
-	fighter.swingDirection = direction
-	fighter.character:SetAttribute("CombatSwingDirection", direction)
 end
 
 local function announceStart(fighter: Fighters.Fighter, intent: Intent)
@@ -54545,15 +55001,16 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 	local start = origin.LookVector
 	local candidates: {Humanoid}
 	local contact: Vector3? = nil
+	local direct = false
 	if assisted then
-		local target, point = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
+		local target, point, inReach = Query.Acquire(fighter.character, fighter.root, fighter.profile, function(model)
 			if standard and intent.heroes then
 				return model:GetAttribute("EntityKind") == "Hero" and (not intent.pin or model == intent.pin)
 					and Damage.CanDamage(fighter.character, model)
 			end
 			return canTarget(fighter, model)
 		end, Damage.IsGuardedBy, preferred, origin, intent.cursor)
-		contact = point
+		contact, direct = point, inReach
 		candidates = if target then {target} else {}
 	else
 		candidates = Query.GetTargets(fighter.character, fighter.root, fighter.profile, function(target)
@@ -54564,16 +55021,20 @@ local function announceStart(fighter: Fighters.Fighter, intent: Intent)
 	local model = if first then first.Parent :: Model else nil
 	local singleHover = fighter.profile.MaxTargets == 1 and model == intent.cursor
 	fighter.swingTarget = if assisted or singleHover then model else nil
-	fighter.swingDirection = if not assisted then intent.heading else nil
-	fighter.character:SetAttribute("CombatSwingDirection", fighter.swingDirection)
-	local approachEnd = if assisted then commitDirection(fighter, origin, model, contact) else nil
+	local approachEnd: Vector3? = nil
+	if assisted then
+		approachEnd = commitDirection(fighter, origin, model, contact, direct)
+	else
+		fighter.swingDirection = intent.heading
+		fighter.character:SetAttribute("CombatSwingDirection", intent.heading)
+	end
 	if standard then
-		local tracking = model ~= nil and contact == nil and not Structures.isStructure(model:GetAttribute("EntityKind"))
+		local rewind = model ~= nil and contact == nil and model:GetAttribute("EntityKind") == "Hero"
 			and not model:GetAttribute("CombatBodyRadius") and not Sleep.CanWakeAlly(fighter.character, model)
 		aims[attack] = {
-			intent = intent, start = start, facing = fighter.swingDirection or start, tracking = tracking,
+			intent = intent, start = start, rewind = rewind,
 			ping = if fighter.player then fighter.player:GetNetworkPing() else 0,
-			step = approachEnd, from = fighter.root.Position, targetLife = if model then model:GetAttribute("LifeId") else nil,
+			targetLife = if model then model:GetAttribute("LifeId") else nil,
 		}
 	end
 	local focus = fighter.character:FindFirstChild("MeleeFocus") :: ObjectValue?
@@ -54692,26 +55153,6 @@ function CombatService.TryAttack(player: Player, ...: any): string
 	return result
 end
 
--- The owner can still be replicating the approved step at impact. Only
--- account for its untravelled portion, never add a second lunge to a run.
-local function swingOrigin(fighter: Fighters.Fighter, aim: Aim?, direction: Vector3): CFrame
-	local root = fighter.root
-	local position = root.Position
-	local frame = CFrame.lookAlong(position, direction)
-	if not aim or not aim.step or fighter.humanoid.WalkSpeed <= 0 or fighter.humanoid.FloorMaterial == Enum.Material.Air then return frame end
-	local traveled = position - aim.from
-	local remaining = (aim.step - position):Dot(aim.facing)
-	if remaining <= .01 or traveled:Dot(aim.facing) < -.05 or (traveled - aim.facing * traveled:Dot(aim.facing)).Magnitude > .5 then return frame end
-	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = {fighter.character}
-	params.CollisionGroup = root.CollisionGroup
-	params.RespectCanCollide = true
-	local move = aim.facing * math.min(remaining, AttackRules.MaxStep)
-	if Workspace:Blockcast(root.CFrame, root.Size, move, params)
-		or not Workspace:Raycast(position + move, -Vector3.yAxis * (fighter.humanoid.HipHeight + root.Size.Y/2 + .65), params) then return frame end
-	return frame + move
-end
-
 local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept: {Humanoid}?, seen: {[Humanoid]:boolean}?)
 	-- This committed swing already woke its one ally at attack-start. It must not
 	-- retarget an enemy at impact or consume a held Rasengan/offensive proc.
@@ -54725,21 +55166,18 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 	local aim = aims[attack]
 	local locked = fighter.swingTarget
 	local direction = fighter.swingDirection
-	local origin = if direction then swingOrigin(fighter, aim, direction) else nil
+	-- Re-sample the actual position throughout the contact window. The client
+	-- may cancel the step with WASD; an unused endpoint grants no extra reach.
+	local origin = if direction then CFrame.lookAlong(fighter.root.Position, direction) else nil
 	local targets, box, size, contacts = Query.GetTargets(fighter.character, fighter.root, profile, function(target)
-		-- A target crossing behind the original facing must evade even if
-		-- the rotated edge of the swing still overlaps a limb.
-		if aim and aim.tracking and locked == target then
-			local part = target:FindFirstChild("HumanoidRootPart")
-			if not part or not part:IsA("BasePart") or (part.Position - fighter.root.Position):Dot(aim.start) <= 0 then return false end
-		end
+		if aim and locked == target and target:GetAttribute("LifeId") ~= aim.targetLife then return false end
 		if aim and aim.intent.heroes and (target:GetAttribute("EntityKind") ~= "Hero"
 			or (aim.intent.pin and aim.intent.pin ~= target)) then return false end
 		return (locked == nil or locked == target) and Damage.CanDamage(fighter.character, target)
 	end, Damage.IsGuardedBy, origin)
 	if swept then
 		targets = swept
-	elseif #targets == 0 and aim and aim.tracking and locked and origin and locked:GetAttribute("EntityKind") == "Hero"
+	elseif #targets == 0 and aim and aim.rewind and locked and origin
 		and locked:GetAttribute("LifeId") == aim.targetLife and Damage.CanDamage(fighter.character, locked) then
 		local hp = History.contact(fighter.character, locked, origin, profile, aim.start, Workspace:GetServerTimeNow(), aim.ping)
 		if hp then table.insert(targets, hp) end
@@ -54820,11 +55258,7 @@ local function heartbeat()
 		Fighters.Update(fighter, now)
 		local active = fighter.logic.active
 		if not active and not fighter.logic.buffered and fighter.profileId~="Kurama" then continue end
-		local aim = if active then aims[active] else nil
 		local window = fighter.profile.ContactWindow
-		if active and aim and aim.tracking and not active.hitClaimed and now <= active.hitAt + window then
-			track(fighter, aim)
-		end
 		local attack = if window > 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
 		if fighter.profileId=="Kurama" then
    local current=fighter.logic.active

@@ -43,20 +43,40 @@ function Rules.roll(count:number,sides:number,random:(number,number)->number):nu
  for _=1,count do result+=random(1,sides) end
  return result
 end
--- Body-sized attacks use camera-relative angles so a nearer creep cannot win
--- simply because its distance from the same aim ray is smaller.
-Rules.AssistAngle = 55
+-- Half-angles in degrees. The outer edge of the hand strike fits inside
+-- the original 6.5-stud wide box at full reach. Only a central aim can step.
+Rules.AssistAngle = 32
 Rules.MaxStep = 2.5
-Rules.TrackingAngle = 20
+Rules.TrackingAngle = 8
+local strikeSlope = math.tan(math.rad(Rules.AssistAngle))
+local stepSlope = math.tan(math.rad(Rules.TrackingAngle))
+local longSlope = math.tan(math.rad(30))
+local epsilon = 1e-5 -- CFrame transforms round to float32 at the sector boundary.
+
+function Rules.inStrikeCone(side: number, forward: number, height: number, reach: number): boolean
+	return forward > 0 and math.abs(side) <= forward * strikeSlope + epsilon and math.abs(height) <= 2.5
+		and side*side + forward*forward + height*height <= reach*reach + epsilon
+end
 
 function Rules.assistReach(reach: number): number
-	return reach + (if reach <= 6 then 3 else 1.75)
+	return reach + (if reach <= 6 then Rules.MaxStep else 1.75)
 end
 
 function Rules.inAssistCone(side: number, forward: number, height: number, reach: number): boolean
-	local angle = if reach <= 6 then Rules.AssistAngle else 30
-	return forward > 0 and math.abs(side) <= forward * math.tan(math.rad(angle)) and math.abs(height) <= 2.5
-		and side*side + forward*forward + height*height <= Rules.assistReach(reach)^2
+	if forward <= 0 or math.abs(height) > 2.5 then return false end
+	if reach > 6 then
+		return math.abs(side) <= forward * longSlope and side*side + forward*forward + height*height <= Rules.assistReach(reach)^2
+	end
+	-- A horizontal step can't pay for vertical separation from the target.
+	local limit = math.sqrt(math.max(0, reach*reach - height*height)) + Rules.MaxStep
+	return math.abs(side) <= forward * stepSlope + epsilon and side*side + forward*forward <= limit*limit + epsilon
+end
+
+function Rules.approachStep(distance: number, height: number, reach: number, direct: boolean): number
+	if direct then return 0 end
+	if reach > 6 then return math.clamp(distance - 3.7, 0, 1.75) end
+	local horizontal = math.sqrt(math.max(0, reach*reach - height*height))
+	return math.clamp(distance - horizontal + .35, 0, Rules.MaxStep)
 end
 
 function Rules.aimScore(side: number, forward: number, hero: boolean, preferred: boolean, reach: number): number
@@ -66,8 +86,10 @@ function Rules.aimScore(side: number, forward: number, hero: boolean, preferred:
 	local angle = math.deg(math.atan2(math.abs(side), forward))
 	local distance = math.sqrt(side*side + forward*forward)
 	local fringe = math.max(0, distance - reach) * 3
-	local stickiness = if preferred then (if hero then 28 else 12) else 0
-	return angle + fringe - (if hero then 14 else 0) - stickiness
+	-- Break near ties around the pointer. Even a held hero cannot steal an
+	-- aimed last hit from the centre merely by being somewhere in the sector.
+	local bias = if angle <= Rules.TrackingAngle then (if hero then 2 else 0) + (if preferred then 1.5 else 0) else 0
+	return angle + fringe - bias
 end
 
 function Rules.speed(profile: Profile, agility: number, tempo:number?): number
