@@ -8,6 +8,10 @@ local profiles=config.Profiles
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
 local skin=require(script.Parent.ForestCreatures)
+local function deadline(source: Instance, key: string): number
+	local value = source:GetAttribute(key)
+	return if typeof(value) == "number" then value else 0
+end
 -- Keep all seven possible effects beside the inventory, below the spellbooks.
 local function forestStatus(panel:Frame)
 	local stack=View.frame(panel,"ForestStatus",UDim2.fromOffset(158,Layout.ConsoleHeight),UDim2.new(1,8,1,0))
@@ -65,13 +69,13 @@ local function forestStatus(panel:Frame)
 		if not me or not team or not hp or hp.Health<=0 then stack.Visible=false;return end
 		local function scroll(name:string):number
 			local part=scenery:FindFirstChild(name)
-			return if part and part:GetAttribute("Owner")==team then (part:GetAttribute("Expires") or 0)-now else 0
+			return if part and part:GetAttribute("Owner")==team then deadline(part,"Expires")-now else 0
 		end
 		cover(if me:GetAttribute("BrushHidden") then 1 else 0)
-		spirit((me:GetAttribute("SpiritUntil") or 0)-now)
-		vitality((me:GetAttribute("VitalityUntil") or 0)-now)
-		renewal((workspace:GetAttribute("Renewal"..team) or 0)-now)
-		siege((workspace:GetAttribute("Siege"..team) or 0)-now)
+		spirit(deadline(me,"SpiritUntil")-now)
+		vitality(deadline(me,"VitalityUntil")-now)
+		renewal(deadline(workspace,"Renewal"..team)-now)
+		siege(deadline(workspace,"Siege"..team)-now)
 		sky(scroll("Scroll1"))
 		earth(scroll("Scroll2"))
 		stack.Visible=true
@@ -88,18 +92,33 @@ local function label(part:BasePart,offset:number):TextLabel
 	return text
 end
 local Trees=require(game.ReplicatedStorage.Shared.ForestTrees)
-local function understory(tree:Model,trunk:BasePart)
-	if tree:FindFirstChild("Understory") or not trunk.CanCollide then return end
-	local foot=trunk.Position-Vector3.yAxis*trunk.Size.X*.5
-	local yaw=math.rad((foot.X*13+foot.Z*31)%360)
-	local cf=CFrame.new(foot)*CFrame.Angles(0,yaw,0)
-	local ash=foot.X>0
-	local leaf=if ash then Color3.fromRGB(63,80,66) else Color3.fromRGB(60,103,50)
-	-- The additional foliage is visual only. Parent to the destructible tree so
-	-- it disappears with the trunk and returns when the forest is restored.
-	Trees.crown(tree,"Understory",cf*CFrame.new(1,1.6,0),Vector3.new(16,5,13),leaf)
-	Trees.crown(tree,"Fern",cf*CFrame.new(-6,.6,3),Vector3.new(11,3,9),leaf:Lerp(Color3.fromRGB(153,168,78),.33))
-	Trees.crown(tree,"LowBough",cf*CFrame.new(3,9,-1),Vector3.new(20,8,17),leaf)
+local shadeTexture = Content.fromUri("rbxasset://textures/particles/smoke_main.dds")
+local function groundCover(tree: Model, trunk: BasePart)
+	local foot = trunk.Position - Vector3.yAxis * (trunk.Size.X * .5)
+	local cf = CFrame.new(foot) * CFrame.Angles(0,math.rad((foot.X*13 + foot.Z*31)%360),0)
+	local ash = foot.X > 40
+	local seed = (foot.X*3 + foot.Z*13)%7
+	-- Short, uneven clusters stay within the crown and mark the solid footprint.
+	local leaf = if ash then Color3.fromRGB(57,75,65) else Color3.fromRGB(61,95,48)
+	Trees.crown(tree,"Fern",cf*CFrame.new(-1,1.1,0),Vector3.new(6.4,2.2,5.4),leaf)
+	if seed ~= 1 then
+		local dark = if ash then Color3.fromRGB(46,64,55) else Color3.fromRGB(42,78,46)
+		Trees.crown(tree,"SideLeaf",cf*CFrame.new(2.9,3,0)*CFrame.Angles(0,.7,.21),Vector3.new(6,4.65+seed*.19,6.2),dark)
+	end
+	-- Soft contact shadow on the flat forest floor. No dynamic shadow pass.
+	local patch = Instance.new("Part")
+	patch.Name = "RootShade"
+	patch.Size = Vector3.new(13,.04,13)
+	patch.CFrame = cf*CFrame.new(0,.02,0)
+	patch.Anchored,patch.CanCollide,patch.CanTouch,patch.CanQuery = true,false,false,false
+	patch.Transparency,patch.CastShadow = 1,false
+	local shade = Instance.new("Decal")
+	shade.Face = Enum.NormalId.Top
+	shade.ColorMapContent = shadeTexture
+	shade.Color3 = Color3.fromRGB(5,16,14)
+	shade.Transparency = .14
+	shade.Parent = patch
+	patch.Parent = tree
 end
 local function start()
 	local state = game:GetService("ReplicatedStorage"):WaitForChild("SurvivalState")
@@ -114,11 +133,17 @@ local function start()
 	local labels:{[BasePart]:TextLabel}={}
 	local trees:{[Model]:BasePart}={}
 	local function register(obj:Instance)
-		if obj:IsA("Model") and obj.PrimaryPart and obj.PrimaryPart.Name=="Trunk" then trees[obj]=obj.PrimaryPart;understory(obj,obj.PrimaryPart) end
+		if obj:IsA("Model") then
+			local trunk = obj.PrimaryPart
+			if trunk and trunk.Name == "Trunk" then trees[obj] = trunk end
+		end
 		if obj:IsA("BasePart") and obj.Name:match("^Scroll%d") then labels[obj]=label(obj,3.6) end
 	end
 	for _,obj in scenery:GetChildren() do register(obj) end
 	scenery.ChildAdded:Connect(register)
+	scenery.ChildRemoved:Connect(function(obj)
+		if obj:IsA("Model") then trees[obj]=nil end
+	end)
 	local markers=map:WaitForChild("Jungle")
 	local function den(obj:Instance)
 		if obj:IsA("BasePart") and obj:GetAttribute("Kind") then labels[obj]=label(obj,3) end
@@ -134,7 +159,7 @@ local function start()
 			if not model:IsA("Model") or rigs[model] then continue end
 			local root=model:FindFirstChild("HumanoidRootPart")
 			local kind=model:GetAttribute("ForestKind")
-			if root and root:IsA("BasePart") and kind and (root.Position-origin).Magnitude<215 then
+			if root and root:IsA("BasePart") and typeof(kind)=="string" and (root.Position-origin).Magnitude<215 then
 				rigs[model]={tick=skin(model,root,kind),root=root,last=now}
 			end
 		end
@@ -142,20 +167,20 @@ local function start()
 			-- BillboardGui.MaxDistance measures from the elevated lens.
 			text.Visible=(part.Position-origin).Magnitude<=64
 			if not text.Visible then continue end
-			local spawnAt=part:GetAttribute("SpawnAt")
+			local spawnAt=deadline(part,"SpawnAt")
 			if part.Name:match("^Scroll%d") then
 				local title=if part.Name=="Scroll1" then "Небо" else "Земля"
-				local progress=part:GetAttribute("Capture")
-				local left=math.ceil((part:GetAttribute("Expires") or 0)-now)
+				local progress=part:GetAttribute("Capture") :: number?
+				local left=math.ceil(deadline(part,"Expires")-now)
 				text.Text=title..(if progress then "  "..progress.."%" elseif left>0 then "  "..left.." с" else "")
 			else
 				local kind=part:GetAttribute("Kind")
-				local name=if profiles[kind] then profiles[kind].name else ""
-				text.Text=if spawnAt and spawnAt>now then name.."  "..math.ceil(spawnAt-now).." с" else ""
+				local name=if typeof(kind)=="string" and profiles[kind] then profiles[kind].name else ""
+				text.Text=if spawnAt>now then name.."  "..math.ceil(spawnAt-now).." с" else ""
 			end
 		end
 		local concealed:{[BasePart]:boolean}={}
-		local team=viewer:GetAttribute("TeamId")
+		local team=viewer:GetAttribute("TeamId") :: string?
 		for _,p in Players:GetPlayers() do
 			local m=p.Character
 			if not m or p==viewer then continue end
@@ -191,13 +216,28 @@ local function start()
 		if not me then return end
 		local pos=me:GetPivot().Position
 		local toEye=eye-pos
+		local lengthSquared = math.max(1,toEye:Dot(toEye))
 		for model,trunk in trees do
-			if not model.Parent then continue end
-			local diff=trunk.Position-pos
-			local t=math.clamp(diff:Dot(toEye)/math.max(1,toEye:Dot(toEye)),0,1)
-			local off=diff-toEye*t
-			if off.X^2+off.Z^2<144 and math.abs(off.Y)<40 then
-				for _,obj in model:GetChildren() do if obj:IsA("BasePart") then obj.LocalTransparencyModifier=.78;faded[obj]=true end end
+			-- Build the local details once, on first approach. Parent them to
+			-- the destructible tree so they are removed and restored with it.
+			if trunk.CanCollide and (trunk.Position-eye).Magnitude < 180 and not model:FindFirstChild("RootShade") then
+				groundCover(model,trunk)
+			end
+			-- Check the crown against the actual sight line. Trees beside the
+			-- player stay opaque even at minimum zoom or on the mirrored camera.
+			local height = trunk.Size.X
+			local delta = trunk.Position + Vector3.yAxis * (height*.22) - pos
+			local t = delta:Dot(toEye) / lengthSquared
+			if t <= 0 or t >= 1 then continue end
+			local off = delta - toEye*t
+			local radius = math.min(height*.51,5.6) + 1.35
+			if off:Dot(off) < radius*radius then
+				for _,obj in model:GetChildren() do
+					if obj:IsA("MeshPart") and obj.Name ~= "Fern" then
+						obj.LocalTransparencyModifier=.78
+						faded[obj]=true
+					end
+				end
 			end
 		end
 		local index=me:GetAttribute("BrushIndex")

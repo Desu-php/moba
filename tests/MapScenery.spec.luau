@@ -5,10 +5,27 @@ local first,second=Plan.Build(),Plan.Build()
 assert(#first==#second and #first<=Plan.PartBudget)
 local names: {[string]:boolean}={}
 local solid,bridges=0,0
+local trees, border = 0, 0
+local footprints: {[string]: boolean} = {}
 for index,piece in first do
 	assert(not names[piece.name],"Duplicate scenery name: "..piece.name);names[piece.name]=true
 	for key,value in piece :: any do assert((second[index] :: any)[key]==value,"Non-deterministic scenery") end
 	assert(piece.sx>0 and piece.sy>0 and piece.sz>0)
+	if piece.treeStyle then
+		assert(piece.sy>=10 and piece.sy<=14 and math.abs(piece.y-piece.sy/2-1)<.001, "Tree height or ground contact: "..piece.name)
+		if piece.solid then
+			trees+=1
+			assert(piece.sx==3.8 and piece.sz==3.8, "Changed tree collision width")
+			footprints[piece.x..","..piece.z]=true
+			for _,route in Plan.Routes do assert(Plan.Distance(piece.x,piece.z,route)>Plan.LaneWidth/2+Plan.TreeRadius) end
+			for _,path in Plan.Paths do assert(Plan.Distance(piece.x,piece.z,path)>9+Plan.TreeRadius) end
+		else
+			border+=1
+		end
+	end
+	if piece.name:match("^Divine") then
+		assert(not piece.solid and piece.x>Plan.Width/2 and piece.y+piece.sy/2<=15,"Giant backdrop: "..piece.name)
+	end
 	if piece.solid then
 		solid+=1
 		local radius=math.sqrt(piece.sx^2+piece.sz^2)/2
@@ -17,6 +34,12 @@ for index,piece in first do
 		for _,camp in Plan.Camps do assert((piece.x-camp[1])^2+(piece.z-camp[2])^2>(30+radius)^2,"Blocked camp leash") end
 	end
 	if string.sub(piece.name,1,10)=="BridgeDeck" then bridges+=1 end
+end
+assert(trees==210 and border==54 and Plan.TreeRadius<=7)
+for _,piece in first do
+	if piece.solid and piece.treeStyle then
+		assert(footprints[(-piece.x)..","..(-piece.z)],"Unpaired tree: "..piece.name)
+	end
 end
 assert(solid>20 and bridges==3)
 assert(not names.AllianceGateLintel and not names.EnemyGateRib and names.DivineTreeTrunk and names.CraterFloor0)

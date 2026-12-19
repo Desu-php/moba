@@ -104,9 +104,20 @@ end
 type Decoration = {part: BasePart, radius: number}
 type Structure = {center: Vector3, radius: number, pieces: {Decoration}}
 local structures: {Structure} = {}
+local rockTops: {[Vector3]: BasePart} = {}
 local indexedMap: Instance? = nil
 local function indexStructures(map: Instance)
 	table.clear(structures)
+	table.clear(rockTops)
+	-- The grass caps share their rocks' X/Z positions but cannot be raycast.
+	local scenery = map:FindFirstChild("ShinobiScenery")
+	if scenery then
+		for _, part in scenery:GetChildren() do
+			if part:IsA("BasePart") and (part.Name == "Ledge" or part.Name:match("^Cap%-?%d")) then
+				rockTops[Vector3.new(part.Position.X,0,part.Position.Z)] = part
+			end
+		end
+	end
 	for _, name in {"Decorations", "Bases", "Towers"} do
 		local folder = map:FindFirstChild(name)
 		if not folder then continue end
@@ -164,7 +175,7 @@ local function updateOcclusion(camera: Camera, model: Model, position: Vector3)
 	if now < nextScan then return end
 	nextScan = now + .08
 	local map = workspace:FindFirstChild("Map")
-	if not map then restoreParts(nil); table.clear(structures); indexedMap = nil; return end
+	if not map then restoreParts(nil); table.clear(structures); table.clear(rockTops); indexedMap = nil; return end
 	if indexedMap ~= map and map:GetAttribute("BattlefieldReady") then indexStructures(map) end
 	local side = camera.CFrame.RightVector * 2
 	local visible: {[BasePart]: boolean} = {}
@@ -175,6 +186,10 @@ local function updateOcclusion(camera: Camera, model: Model, position: Vector3)
 		if part:GetAttribute("Bush") or part:FindFirstAncestor("ShinobiScenery") and part.Parent and part.Parent:FindFirstChild("Trunk") then continue end
 		if part.Position.Y + part.Size.Magnitude/2 < position.Y then continue end
 		cover(visible,part,.85)
+		if part.Name == "Spur" or part.Name:match("^Outcrop") then
+			local top = rockTops[Vector3.new(part.Position.X,0,part.Position.Z)]
+			if top and top.Parent then cover(visible,top,.94) end
+		end
 	end
 	fadeStructures(visible,position,camera.CFrame.Position)
 	restoreParts(visible)

@@ -27,7 +27,15 @@ local function plant(parent: Folder, piece: Plan.Piece, style: string)
 	trunk.Transparency, trunk.CastShadow = 1, false
 	trunk.Parent = tree
 	tree.PrimaryPart = trunk
-	ForestTrees.draw(tree,style,foot,piece.treeHeight :: number,if piece.solid then 22 else nil,piece.palette=="Ash",(piece.yaw%31)/31)
+	-- Choose fixed highlights from the coordinates so both clients see the same grove.
+	local ash = piece.palette == "Ash"
+	local variant = (piece.x*37 + piece.z*13) % 17
+	local accent = if variant == 0 and not ash then Color3.fromRGB(235,167,177)
+		elseif variant == 1 or variant == 2 then Color3.fromRGB(194,142,61)
+		elseif variant < 7 then (if ash then Color3.fromRGB(77,121,107) else Color3.fromRGB(62,126,81))
+		elseif ash then Color3.fromRGB(83,104,73) else Color3.fromRGB(109,151,71)
+	accent = accent:Lerp(Color3.fromRGB(15,38,42),.23)
+	ForestTrees.draw(tree,style,foot,piece.sy,Plan.TreeRadius,ash,(piece.yaw%31)/31,accent)
 	tree.Parent = parent
 end
 function MapScenery.FellTrees(center: Vector3, radius: number, square: boolean)

@@ -1,11 +1,11 @@
 --!strict
 -- War-inspired MOBA layout, not a literal reconstruction of canonical geography.
-local Plan = { Version = 8, PartBudget = 2800, Width = 820, Depth = 620, LaneWidth = 28 }
+local Plan = { Version = 9, TreeRadius = 7, PartBudget = 2800, Width = 820, Depth = 620, LaneWidth = 28 }
 export type Point = { number }
 export type Piece = {
 	name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number,
 	yaw: number, palette: string, shape: string, material: string, solid: boolean, pitch: number?,
-	treeStyle: string?, treeHeight: number?,
+	treeStyle: string?,
 }
 Plan.Routes = {
 	Top = { {-340,-17}, {-335,-45}, {-300,-84}, {-276,-158}, {-230,-210}, {-156,-218}, {-86,-192}, {0,-204}, {86,-192}, {156,-218}, {230,-210}, {276,-158}, {300,-84}, {326,-40}, {338,-16} },
@@ -72,12 +72,14 @@ function Plan.Build(): { Piece }
 		pieces[#pieces].pitch=math.deg(math.atan2(horizontal,dy))
 	end
 	local function tree(id: string,x: number,z: number,index: number,inside: boolean?)
-		local h=20+index%4*3;local burnt=x>40
-		local seed=math.floor(x/7)+math.floor(z/11)+index*13
-		add(id,x,1+h/2,z,3.8,h,3.8,if burnt then "Ash" else "Bark","Cylinder",(seed*137.5)%360,"Wood",inside)
-		local treePiece=pieces[#pieces]
-		treePiece.treeStyle=if burnt and index%3==0 then "Bare" elseif seed%5==0 then "Cedar" elseif seed%2==0 then "Leaning" else "Forked"
-		treePiece.treeHeight=h+(if inside then 7 else 15)
+		local burnt = x > 40
+		local seed = math.floor(x/7) + math.floor(z/11) + index*13
+		local style = if burnt and index%3 == 0 then "Bare" elseif seed%5 == 0 then "Cedar" elseif seed%2 == 0 then "Leaning" else "Forked"
+		-- One shared height for the mesh and the vertical blocker. Keep the
+		-- existing paired footprints. Slender cedars can be a little taller.
+		local height = (if style == "Cedar" then 12.4 else 10) + (index*7%9)*.175
+		add(id,x,1+height/2,z,3.8,height,3.8,if burnt then "Ash" else "Bark","Cylinder",(seed*137.5)%360,"Wood",inside)
+		pieces[#pieces].treeStyle = style
 	end
 	for side=-1,1,2 do
 		for i=0,26 do tree("Forest"..side.."_"..i,-390+i*30,side*(327+i%2*14),i) end
@@ -103,8 +105,6 @@ function Plan.Build(): { Piece }
 					add("Cap"..key,tx,h*.93,tz,13.7,h*.24,13.7,if side==1 then "Moss" else "DarkRock","Block",index*13,"Rock")
 				else
 					tree("Jungle"..key,tx,tz,index,true)
-					pieces[#pieces].treeHeight=if index%6==0 then 65 else 34+index%17
-					if index%3==0 then add("Roots"..key,tx,1.1,tz,11,3,8,"Bark","Ball",index*17,"Wood") end
 				end
 			end
 		end
@@ -131,6 +131,8 @@ function Plan.Build(): { Piece }
 		end
 		for i=-8,8 do add("BridgeBoard"..z.."_"..i,i*2.4,1.35,z,.12,.04,32.8,"Ash",nil,nil,"Wood") end
 	end
+	-- Keep the eastern landmark outside the fortress, scaled as one unit around its roots.
+	local landmarkStart = #pieces + 1
 	add("DivineTreeTrunk",452,51,0,34,100,35,"Bone","Cylinder",nil,"Wood")
 	branch("DivineUpperTrunk",452,82,0,460,133,5,26,"Bone")
 	for i=0,9 do
@@ -153,6 +155,12 @@ function Plan.Build(): { Piece }
 		add("DivineCrown"..i,452+dx*55,129+i%3*6,dz*55,58,21,42,"DarkLeaf","Foliage",-i*36,"Grass")
 	end
 	add("DivineBud",460,150,5,27,37,27,"Enemy","Ball",nil,"Neon")
+	local scale = .08
+	for i = landmarkStart, #pieces do
+		local p = pieces[i]
+		p.x, p.y, p.z = 420 + (p.x-452)*scale, 1 + (p.y-1)*scale, p.z*scale
+		p.sx, p.sy, p.sz = p.sx*scale, p.sy*scale, p.sz*scale
+	end
 	assert(#pieces<=Plan.PartBudget,"Map scenery exceeds part budget")
 	return pieces
 end

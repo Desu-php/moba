@@ -9,7 +9,7 @@ function ForestTrees.crown(parent: Instance, name: string, frame: CFrame, size: 
 	mesh.CFrame,mesh.Size,mesh.Color,mesh.Material=frame,size,color,Enum.Material.SmoothPlastic
 	mesh.Parent=parent
 end
-function ForestTrees.draw(parent: Instance, style: string, foot: CFrame, height: number, maxRadius: number?, ash: boolean, shade: number): Vector3
+function ForestTrees.draw(parent: Instance, style: string, foot: CFrame, height: number, maxRadius: number?, ash: boolean, shade: number, accent: Color3?): Vector3
 	local template = treeModels:FindFirstChild(style) :: Folder
 	local scale = height/30
 	if maxRadius then scale=math.min(scale,maxRadius/(template:FindFirstChild("Radius") :: NumberValue).Value) end
@@ -21,7 +21,8 @@ function ForestTrees.draw(parent: Instance, style: string, foot: CFrame, height:
 		mesh.CFrame = foot*CFrame.new(original.Position*scale)*original.CFrame.Rotation
 		if mesh.Name=="Leaves" then
 			local light = math.clamp((original.Position.Y-7)/24 + shade*.18,0,1)
-			mesh.Color = if ash then Color3.fromRGB(46,63,55):Lerp(Color3.fromRGB(83,104,73),light)
+			mesh.Color = if accent then accent:Lerp(Color3.fromRGB(27,45,41),.67*(1-light))
+				elseif ash then Color3.fromRGB(46,63,55):Lerp(Color3.fromRGB(83,104,73),light)
 				else Color3.fromRGB(45,86,58):Lerp(Color3.fromRGB(109,151,71),light)
 			mesh.Material = Enum.Material.SmoothPlastic
 		else
