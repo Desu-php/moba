@@ -67,7 +67,7 @@ function Visual.Event(message:any,parent:Folder)
  if message.kind~="KuramaShockwave" or typeof(message.center)~="Vector3" or typeof(message.radius)~="number"
   or typeof(message.startAt)~="number" or message.radius<=0 or message.radius>50 then return end
  local now=workspace:GetServerTimeNow();if now-message.startAt>.65 then return end
- local camera=workspace.CurrentCamera;if camera and (camera.CFrame.Position-message.center).Magnitude>220 then return end
+ local camera=workspace.CurrentCamera;if camera and (camera.Focus.Position-message.center).Magnitude>220 then return end
  while #waves>=6 do local old=table.remove(waves,1);if old then old.folder:Destroy() end end
  local group=Instance.new("Folder");group.Name="KuramaShockwave";group.Parent=parent
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude

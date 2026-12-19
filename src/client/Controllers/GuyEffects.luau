@@ -199,7 +199,7 @@ end
 function Effects.play(msg)
 	local m,id,a,b=msg.character,msg.id,msg.origin,msg.point
 	local cam=workspace.CurrentCamera
-	if not m or not m.Parent or not cam or math.min((cam.CFrame.Position-a).Magnitude,(cam.CFrame.Position-b).Magnitude)>210 then return end
+	if not m or not m.Parent or not cam or math.min((cam.Focus.Position-a).Magnitude,(cam.Focus.Position-b).Magnitude)>210 then return end
 	local root=m:FindFirstChild("HumanoidRootPart")
 	if not root then return end
 	local c=Color3.fromHex(if msg.gate==8 then "FF3B24" elseif msg.gate==7 then "76DFFF" else "6BFFB4")

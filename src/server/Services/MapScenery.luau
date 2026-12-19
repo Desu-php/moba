@@ -99,7 +99,12 @@ function MapScenery.Ensure(map: Folder)
 		marker.CanCollide=false;marker.CanQuery=false;marker.CanTouch=false
 		marker.Material=Enum.Material.Wood;marker.Color=palette.Bark;marker.Parent=root
 		local gui=Instance.new("BillboardGui");gui.Name="Wayfinding";gui.Size=UDim2.fromOffset(240,44)
-		gui.StudsOffsetWorldSpace=Vector3.new(0,5,0);gui.MaxDistance=115;gui.AlwaysOnTop=false;gui.Parent=marker
+		gui.StudsOffsetWorldSpace=Vector3.new(0,5,0)
+		gui.AlwaysOnTop=false
+		gui.Enabled=false
+		gui:SetAttribute("DisplayRange",115)
+		gui:AddTag("BattlefieldLabel")
+		gui.Parent=marker
 		local text=Instance.new("TextLabel");text.Size=UDim2.fromScale(1,1);text.BackgroundColor3=Color3.fromRGB(26,33,29)
 		text.BackgroundTransparency=.15;text.BorderSizePixel=0;text.Text=label;text.TextColor3=color
 		text.Font=Enum.Font.GothamBold;text.TextSize=16;text.TextWrapped=true;text.Parent=gui

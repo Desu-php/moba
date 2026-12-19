@@ -4,7 +4,6 @@ local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDef
 local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
-local Input=game:GetService("UserInputService")
 local Nagato=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions)
 local Guy=require(game.ReplicatedStorage.Shared.Abilities.GuyDefinitions)
 local Madara=require(game.ReplicatedStorage.Shared.Abilities.MadaraDefinitions)
@@ -18,9 +17,42 @@ local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
+-- All three spellbook controllers use the same screen-space dock. Keep the
+-- actual buttons (and their keys) in order, packing only unlocked techniques.
+function Book.dock(panel: Frame, deck: Frame, title: TextLabel)
+	local screen=assert(panel:FindFirstAncestorOfClass("ScreenGui"))
+	deck.Parent=screen
+	deck.AnchorPoint=Vector2.new(0,1)
+	deck.ZIndex=8
+	local scale=Instance.new("UIScale",deck)
+	local limit=Instance.new("UITextSizeConstraint",title)
+	limit.MaxTextSize=14
+	title.TextScaled=true
+	title.TextColor3=View.Gold
+	title.TextXAlignment=Enum.TextXAlignment.Left
+	title.Position=UDim2.fromOffset(8,3)
+	return function(visible: {TextButton}, extra: TextButton?)
+		local bottom=panel.AbsolutePosition.Y-screen.AbsolutePosition.Y-8
+		local room=screen.AbsoluteSize.X*.42-12
+		local columns=math.min(math.max(1,#visible),math.clamp(math.floor(room/90),2,4))
+		local width=math.max(columns*110+8,if extra then 310 else math.min(184,16+9*(utf8.len(title.Text) or 0)))
+		local height=30+math.ceil(#visible/columns)*82+4
+		deck.Size=UDim2.fromOffset(width,height)
+		deck.Position=UDim2.fromOffset(10,bottom)
+		scale.Scale=math.clamp(math.min(room/width,(bottom-10)/height),.1,1)
+		title.Size=UDim2.fromOffset(width-(if extra then 164 else 16),23)
+		if extra then extra.Position=UDim2.fromOffset(width-148,2) end
+		for i,b in visible do
+			local column=(i-1)%columns
+			local row=math.floor((i-1)/columns)
+			local x=(width-columns*110)/2+column*110+(110-b.Size.X.Offset)/2
+			b.Position=UDim2.fromOffset(x,30+row*82)
+		end
+	end
+end
 function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	local D=if hero=="Itachi" then Itachi elseif hero=="Zabuza" then Zabuza elseif hero=="Neji" then Neji elseif hero=="Guy" then Guy elseif hero=="Madara" then Madara elseif hero=="Kakashi" then Kakashi elseif hero=="Obito" then Obito else Nagato
-	local keys=D.ActionKeys
+	local keys=D.ActionKeys :: {string}
 	local family=hero.."Group"
 	local player=Players.LocalPlayer
 	local function button(parent:Instance,name:string,x:number,y:number,w:number,h:number):TextButton
@@ -29,31 +61,18 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		b.Size=UDim2.fromOffset(w,h);b.Position=UDim2.fromOffset(x,y);b.Parent=parent;return b
 	end
 	local screen=assert(panel:FindFirstAncestorOfClass("ScreenGui"))
-	local deck=View.frame(screen,hero.."Techniques",UDim2.fromOffset(450,190),UDim2.new())
-	deck.AnchorPoint=Vector2.new(.5,1);deck.ZIndex=8
-	local scale=Instance.new("UIScale");scale.Parent=deck
-	local function placeDeck()
-		local view=screen.AbsoluteSize
-		local bottom=panel.AbsolutePosition.Y-screen.AbsolutePosition.Y-8
-		scale.Scale=math.max(.1,math.min(1.1,(view.X-16)/450,(bottom-8)/190))
-		if hero=="Itachi" then
-			-- Keep the open book off the player and crosshair, including after a resize.
-			scale.Scale=math.min(scale.Scale,math.max(.1,(view.X*.41-12)/450))
-			deck.Position=UDim2.fromOffset(12+225*scale.Scale,bottom)
-		else
-			deck.Position=UDim2.new(.5,0,0,bottom)
-		end
-	end
-	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeDeck)
-	panel:GetPropertyChangedSignal("AbsolutePosition"):Connect(placeDeck)
-	placeDeck()
+	local deck=View.frame(screen,hero.."Techniques",UDim2.new(),UDim2.new())
 	deck.Visible=false;deck.BackgroundColor3=Color3.fromRGB(28,24,35);View.border(deck,Color3.fromRGB(158,133,180))
 	local page=1
 	local pageButtons:{TextButton}={}
 	local spells:{TextButton}={}
-	local close=button(deck,"Close",410,5,32,24);close.Text="×";close.Visible=hero~="Itachi" and hero~="Madara"
-	local heading=View.label(deck,"GroupName",UDim2.fromOffset(380,24),UDim2.fromOffset(12,5),16)
-	heading.TextXAlignment=Enum.TextXAlignment.Left
+	local heading=View.label(deck,"GroupName",UDim2.new(),UDim2.new(),14)
+	local dock=Book.dock(panel,deck,heading)
+	local function placeDeck()
+		local visible: {TextButton}={}
+		for _,b in spells do if b.Visible then table.insert(visible,b) end end
+		dock(visible,nil)
+	end
 	local tooltip=require(script.Parent.AbilityTooltip).new(panel,blocked)
 	local function hide()
 		deck.Visible=false
@@ -82,11 +101,11 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 	end
 	local function activate(i:number)
 		local id=action(page,i);if not id or blocked() then return end
-		if map and id=="ObitoTravel" then hide();map.toggle();return end
+		if map and id=="ObitoTravel" then map.toggle();return end
 		-- The shared cast path reports the reason without closing the book.
 		if not Controller.CheckCast(id) then return end
 		Controller.CancelCloneCommand()
-		if Controller.TryCast(id) and hero~="Obito" and hero~="Itachi" and hero~="Madara" and hero~="Kakashi" then hide() end
+		Controller.TryCast(id)
 	end
 	local function directAction(index:number):string?
 		local state=player:FindFirstChild("HeroState")
@@ -122,7 +141,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if blocked() or not groupUnlocked(index) then return end
 		local direct=directAction(index)
 		if direct then
-			if hero~="Itachi" and hero~="Madara" and hero~="Obito" and hero~="Kakashi" then hide() end
 			Controller.CancelCloneCommand()
 			local target = nil
 			if keyboard and direct=="KakashiNinken" then
@@ -135,7 +153,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		if deck.Visible and page==index then Controller.CancelCloneCommand();hide();return end
 		page=index
 		heading.Text=tostring(index).."   "..D.Groups[index].name
-		Controller.CancelCloneCommand();placeDeck();deck.Visible=true;player:SetAttribute("AbilityFamily",family)
+		Controller.CancelCloneCommand();deck.Visible=true;player:SetAttribute("AbilityFamily",family)
 		-- Update hit targets before the next heartbeat, including rapid group switches.
 		for i,b in spells do
 			local id=action(index,i)
@@ -146,8 +164,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 				showIcon(b,id)
 			end
 		end
+		placeDeck()
 	end
-	close.Activated:Connect(hide)
 	for i,group in D.Groups do
 		local b=button(panel,family..i,Layout.skill(i))
 		b.Visible=false;pageButtons[i]=b;View.border(b,View.Gold)
@@ -160,15 +178,15 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 		b.Activated:Connect(function() if Pointer.hudClick() then toggleGroup(i) end end)
 	end
 	for i,key in keys do
-		local b=button(deck,key,8+(i-1)%4*109,36+math.floor((i-1)/4)*76,104,70);spells[i]=b
-		View.frame(b,"Symbol",UDim2.fromOffset(27,27),UDim2.fromOffset(39,1))
-		View.label(b,"Key",UDim2.fromOffset(18,18),UDim2.fromOffset(3,2),12).Text=key
-		local title=View.label(b,"Title",UDim2.fromOffset(102,25),UDim2.fromOffset(1,27),10);title.TextWrapped=true
-		View.label(b,"State",UDim2.fromOffset(102,16),UDim2.fromOffset(1,52),10)
+		local b=button(deck,key,0,0,104,78);spells[i]=b
+		View.frame(b,"Symbol",UDim2.fromOffset(36,36),UDim2.fromOffset(34,1))
+		local hotkey=View.label(b,"Key",UDim2.fromOffset(22,22),UDim2.fromOffset(3,2),15)
+		hotkey.Text=key;hotkey.TextColor3=View.Gold
+		local title=View.label(b,"Title",UDim2.fromOffset(102,25),UDim2.fromOffset(1,37),11);title.TextWrapped=true
+		View.label(b,"State",UDim2.fromOffset(102,16),UDim2.fromOffset(1,61),10)
 		b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
 	end
 	player.CharacterRemoving:Connect(hide)
-	if hero~="Itachi" and hero~="Madara" then Input.WindowFocusReleased:Connect(hide) end
 	player:GetAttributeChangedSignal("HeroId"):Connect(hide)
 	local nextAt=0
 	Run.Heartbeat:Connect(function()
@@ -225,9 +243,10 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			local width=Layout.consoleWidth(lastSlot)
 			if panel.Size.X.Offset~=width then panel.Size=UDim2.fromOffset(width,Layout.ConsoleHeight) end
 		end
-		if not deck.Visible then return end
+		if player:GetAttribute("AbilityFamily")~=family then deck.Visible=false;return end
 		if not nagato then hide();return end
-		if blocked() then if hero~="Itachi" and hero~="Madara" then hide() end;return end
+		deck.Visible=not blocked() and not player:GetAttribute("ObitoKamuiMapOpen")
+		if not deck.Visible then return end
 		for i,b in spells do
 			local id=action(page,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
@@ -251,6 +270,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			b.BackgroundColor3=if reason or remaining>0 then View.Background else View.Card
 			if tooltip.hovered(b) then tooltip.show(b,keys[i],D.Groups[page].name,spell.name,spell.hint,Controller.Cost(id).." чакры",status) end
 		end
+		placeDeck()
 	end)
 	return {close=hide,input=function(key:string,ctrl:boolean):boolean
 		if player:GetAttribute("HeroId")~=hero or blocked() then return false end
@@ -261,12 +281,11 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string)
 			Controller.TryCast("ObitoPhase")
 			return true
 		end
-		if map and c and c:GetAttribute("ObitoDimension") and key=="E" and (not deck.Visible or player:GetAttribute("ObitoKamuiMapOpen")) then hide();map.toggle();return true end
+		if map and c and c:GetAttribute("ObitoDimension") and key=="E" and (not deck.Visible or player:GetAttribute("ObitoKamuiMapOpen")) then map.toggle();return true end
 		if map and player:GetAttribute("ObitoKamuiMapOpen") then return true end
 		local group=table.find(D.GroupKeys,key);if group then toggleGroup(group,true);return true end
 		if not deck.Visible then return false end
 		local i=table.find(keys,key);if i then if D.Groups[page].ids[i] then activate(i) end;return true end
-		if key=="Escape" and hero~="Obito" and hero~="Itachi" and hero~="Madara" then hide();return true end
 		return false
 	end}
 end

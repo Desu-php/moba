@@ -6,7 +6,6 @@ return table.freeze({
  BodyOffset=table.freeze({X=0,Y=3,Z=0}),BodyRadius=6.5,
  -- Ewar attack range 150 Warcraft units, measured beyond the large body.
  AttackReach=150/16+6.5,
- CameraHeight=18,CameraDistance=76,
  HitPhase=.8/1.7,
  SwipeStart=.28,SwipeEnd=.64,
 })

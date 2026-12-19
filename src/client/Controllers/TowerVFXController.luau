@@ -22,7 +22,7 @@ function Controller.Start()
 		event.OnClientEvent:Connect(function(kind: string, _model: Model, origin: Vector3, destination: Vector3, teamId: string, _lane: string, roundId: number)
 			if not Rounds.Accepts(roundId) then return end
 			local camera = workspace.CurrentCamera
-			if camera and (origin - camera.CFrame.Position).Magnitude > Config.Visual.ViewDistance then return end
+			if camera and (origin - camera.Focus.Position).Magnitude > Config.Visual.ViewDistance then return end
 			while #effects >= Config.Visual.MaxEffects do remove(1) end
 			local team = state:FindFirstChild(teamId)
 			local color = if team then team:GetAttribute("Color") else Color3.new(1, 1, 1)

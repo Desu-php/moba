@@ -72,7 +72,7 @@ end
 
 function Lightning.impact(position: Vector3, at: number, duration: number)
 	local camera = workspace.CurrentCamera
-	if camera and (camera.CFrame.Position - position).Magnitude > 300 then return end
+	if camera and (camera.Focus.Position - position).Magnitude > 300 then return end
 	if duration <= 0 or workspace:GetServerTimeNow() >= at + duration then return end
 	local anchor = Instance.new("Part")
 	anchor.Name = "StormRaikiriImpact"

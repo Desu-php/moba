@@ -30,7 +30,7 @@ function V.Event(message:any)
   if typeof(message.caster)~="Instance" or not (message.caster :: Instance):IsA("Model")
    or typeof(message.origin)~="Vector3" or typeof(message.target)~="Vector3" then return end
   local camera=workspace.CurrentCamera
-  if camera and (camera.CFrame.Position-message.origin).Magnitude>260 then return end
+  if camera and (camera.Focus.Position-message.origin).Magnitude>260 then return end
   remove(key)
   local count=0;local oldest:string?=nil;local at=math.huge
   for id,e in active do count+=1;if e.startedAt<at then at=e.startedAt;oldest=id end end

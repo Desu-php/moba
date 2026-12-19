@@ -1,24 +1,33 @@
 --!strict
--- A locked pointer aims at the world, even when a HUD label covers the reticle.
-local Players=game:GetService("Players")
-local Input=game:GetService("UserInputService")
-local Camera=require(script.Parent.CameraController)
-local M={}
-function M.overHUD(position:Vector3):boolean
- local gui=Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
- local hud=if gui then gui:FindFirstChild("AbilityHUD") else nil
- if gui and hud then
-  for _,object in gui:GetGuiObjectsAtPosition(position.X,position.Y) do
-   if object:IsDescendantOf(hud) then return true end
-  end
- end
- return false
+local Players = game:GetService("Players")
+local Gui = game:GetService("GuiService")
+local Input = game:GetService("UserInputService")
+local Pointer = {}
+
+-- GetGuiObjectsAtPosition and InputObject.Position use inset-relative pixels.
+-- GetMouseLocation and ViewportPointToRay use pixels from the window origin.
+function Pointer.overHUD(position: Vector2): boolean
+	local gui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if not gui then return false end
+	local hud = gui:FindFirstChild("AbilityHUD")
+	for _, object in gui:GetGuiObjectsAtPosition(position.X, position.Y) do
+		if (hud and object:IsDescendantOf(hud)) or object:IsA("GuiButton") then return true end
+	end
+	return false
 end
-function M.worldClick(processed:boolean,position:Vector3):boolean
- local over=M.overHUD(position)
- return if Camera.IsCaptured() then not processed or over else not processed and not over
+
+function Pointer.overWorld(mouse: Vector2, viewport: Vector2): boolean
+	local inset = Gui:GetGuiInset()
+	if mouse.X < 0 or mouse.Y < inset.Y or mouse.X >= viewport.X or mouse.Y >= viewport.Y then return false end
+	return not Pointer.overHUD(mouse - inset)
 end
-function M.hudClick():boolean
- return not Input.MouseEnabled or not Camera.IsCaptured()
+
+function Pointer.worldClick(processed: boolean, position: Vector3): boolean
+	return not processed and not Pointer.overHUD(Vector2.new(position.X, position.Y))
 end
-return M
+
+function Pointer.hudClick(): boolean
+	return not Gui.MenuIsOpen and Input:GetFocusedTextBox() == nil
+end
+
+return Pointer

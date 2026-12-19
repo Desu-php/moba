@@ -50,7 +50,7 @@ local function score(origin: CFrame, model: Model, position: Vector3, preferred:
 	return Rules.aimScore(point.X, -point.Z, model:GetAttribute("EntityKind") == "Hero", model == preferred, reach)
 end
 
-function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, originOverride: CFrame?, acquire: boolean?, preferred: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})
+function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, originOverride: CFrame?, acquire: boolean?, preferred: Model?, cursor: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})
 	local origin = originOverride or root.CFrame
 	local box, size = MeleeQuery.Bounds(origin, profile)
 	if not MeleeQuery.IsFiniteCFrame(origin) then
@@ -171,6 +171,7 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 		local model = humanoid.Parent :: Model
 		if model:GetAttribute("TeamId") ~= nil and model:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then
 			directed = false
+			cursor = nil
 			break
 		end
 	end
@@ -183,6 +184,8 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 		end
 	end
 	table.sort(targets, function(a, b)
+		-- Hover wins only after the server's geometry, sight and eligibility checks.
+		if cursor and (a.Parent == cursor) ~= (b.Parent == cursor) then return a.Parent == cursor end
 		if directed and scores[a] ~= scores[b] then return scores[a] < scores[b] end
 		return distances[a] < distances[b]
 	end)
@@ -191,21 +194,23 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 end
 
 -- Physical contact stays available for structures, giant bodies and the ally-wake interaction.
-function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?): (Humanoid?, Vector3?, boolean)
-	local hits, _, _, directPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, false, preferred)
+function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?, originOverride: CFrame?, cursor: Model?): (Humanoid?, Vector3?, boolean)
+	local origin = originOverride or root.CFrame
+	local hits, _, _, directPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, origin, false, preferred, cursor)
 	local direct = hits[1]
 	local directPoint = if direct then directPoints[direct] else nil
 	if profile.MeleeStyle == "" then return direct, directPoint, direct ~= nil end
 	if direct and direct.Parent and attacker:GetAttribute("TeamId") ~= nil and direct.Parent:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then return direct, directPoint, true end
-	local assisted, _, _, nearPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, nil, true, preferred)
+	if direct and cursor and direct.Parent == cursor then return direct, directPoint, true end
+	local assisted, _, _, nearPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, origin, true, preferred, cursor)
 	local near = assisted[1]
 	if not near or near == direct then return direct, directPoint, direct ~= nil end
 	local nearPoint = nearPoints[near]
-	if not direct then return near, nearPoint, false end
+	if not direct or (cursor and near.Parent == cursor) then return near, nearPoint, false end
 	local function rank(hp: Humanoid, point: Vector3?): number
 		local model = hp.Parent :: Model
 		local part = model:FindFirstChild("HumanoidRootPart") :: BasePart
-		return score(root.CFrame, model, point or part.Position, preferred, profile.MaxTargetDistance)
+		return score(origin, model, point or part.Position, preferred, profile.MaxTargetDistance)
 	end
 	if rank(near, nearPoint) < rank(direct, directPoint) then return near, nearPoint, false end
 	return direct, directPoint, true

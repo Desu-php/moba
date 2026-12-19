@@ -6,12 +6,11 @@ local CombatController = require(script.Parent.CombatController)
 local Aim = require(script.Parent.BasicAimController)
 local Camera = require(script.Parent.CameraController)
 local Abilities = require(script.Parent.AbilityController)
+local Throw=require(script.Parent.ItemThrowInput)
 local Pointer=require(script.Parent.AbilityPointerInput)
-local Nagato=require(game.ReplicatedStorage.Shared.Abilities.NagatoDefinitions)
 local Neji=require(game.ReplicatedStorage.Shared.Abilities.NejiDefinitions)
-local CameraRules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Combat.CombatCameraRules)
 local interruptKeys: { [string]: boolean } = {}
-for _,key in {"Q","E","R","T","F","C","G","B","H","One","Two","Three","Four","Five","I"} do interruptKeys[key]=true end
+for _,key in {"Q","E","R","T","F","C","G","B","H","Z","X","V","One","Two","Three","Four","Five","Six","Seven","I"} do interruptKeys[key]=true end
 
 local InputController = {}
 local started = false
@@ -38,37 +37,44 @@ function InputController.Start()
 	player.CharacterAdded:Connect(configureMovement)
 	if player.Character then task.spawn(configureMovement, player.Character) end
 	if UserInputService.KeyboardEnabled then
-		-- Own PC locomotion so user-selected ClickToMove never competes with aim clicks.
-		-- The existing Humanoid still applies authoritative speed, jump and control locks.
-		task.spawn(function()
-			local scripts = player:WaitForChild("PlayerScripts")
-			local module = scripts:WaitForChild("PlayerModule", 15)
-			if module and module:IsA("ModuleScript") then
-				-- Roblox injects PlayerModule at runtime, outside the Rojo source map.
-				local loadRuntimeModule: any = require
-				local defaultPlayer = loadRuntimeModule(module)
-				defaultPlayer:GetControls():Disable()
-			end
-		end)
+		-- Consume only our movement keys. Abilities, text input and UI retain
+		-- their own bindings and a pointer click can never issue a move order.
+		local context = Instance.new("InputContext")
+		context.Name = "CombatMovement"
+		context.Priority = 2000
+		context.Sink = true
+		local function bind(key: Enum.KeyCode): InputAction
+			local action = Instance.new("InputAction")
+			action.Name = key.Name
+			action.Type = Enum.InputActionType.Bool
+			local binding = Instance.new("InputBinding")
+			binding.KeyCode = key
+			binding.Parent = action
+			action.Parent = context
+			return action
+		end
+		local forward, back = bind(Enum.KeyCode.W), bind(Enum.KeyCode.S)
+		local left, right = bind(Enum.KeyCode.A), bind(Enum.KeyCode.D)
+		local jump = bind(Enum.KeyCode.Space)
+		context.Parent = game:GetService("ReplicatedStorage")
+		context.Enabled = true
 		RunService:BindToRenderStep("CombatMovement", Enum.RenderPriority.Character.Value + 1, function()
 			local character = player.Character
 			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 			if not humanoid then return end
 			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); humanoid.Jump = false; return end
-			local x = (if UserInputService:IsKeyDown(Enum.KeyCode.D) then 1 else 0) - (if UserInputService:IsKeyDown(Enum.KeyCode.A) then 1 else 0)
-			local z = (if UserInputService:IsKeyDown(Enum.KeyCode.S) then 1 else 0) - (if UserInputService:IsKeyDown(Enum.KeyCode.W) then 1 else 0)
-			x, z = CameraRules.move(x, z)
-			player:Move(Vector3.new(x, 0, z), true)
-			humanoid.Jump = UserInputService:IsKeyDown(Enum.KeyCode.Space)
+			local x = (if right:GetState() then 1 else 0) - (if left:GetState() then 1 else 0)
+			local z = (if back:GetState() then 1 else 0) - (if forward:GetState() then 1 else 0)
+			player:Move(Camera.MoveDirection(x, z), false)
+			humanoid.Jump = jump:GetState()
 		end)
 	end
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		-- A skill/command key interrupts a held attack; it cannot manufacture M1.
 		local key=input.KeyCode.Name
-		if player:GetAttribute("HeroId")=="Nagato" or player:GetAttribute("HeroId")=="Kakashi" then
-			if table.find(Nagato.GroupKeys,key) or key=="I" or ((player:GetAttribute("AbilityFamily")=="NagatoGroup" or player:GetAttribute("AbilityFamily")=="KakashiGroup") and table.find(Nagato.ActionKeys,key)) then setHeld(false) end
-		elseif interruptKeys[key] then setHeld(false) end
-		if not Camera.IsCaptured() then
+		if interruptKeys[key] then setHeld(false) end
+		if key=="Escape" or input.UserInputType==Enum.UserInputType.MouseButton2 then Throw.cancel() end
+		if not Camera.CanAim() then
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton3 and not gameProcessed then
@@ -77,7 +83,9 @@ function InputController.Start()
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			if not Pointer.worldClick(gameProcessed,input.Position) then return end
-			if game:GetService("Players").LocalPlayer:GetAttribute("SelectingCloneTarget") == true then return end
+			if player:GetAttribute("SelectingCloneTarget") == true then return end
+			local tool = Throw.selected()
+			if tool then setHeld(false); Throw.cast(tool,false); return end
 			if Abilities.TryThrowRasenshuriken() then setHeld(false); return end
 			setHeld(true)
 			CombatController.TryAttack()
@@ -85,7 +93,11 @@ function InputController.Start()
 	end)
 	UserInputService.InputChanged:Connect(function(input: InputObject, processed: boolean)
 		if input.UserInputType ~= Enum.UserInputType.MouseWheel or processed then return end
-		if player:GetAttribute("HeroId") ~= "Neji" or not Camera.IsCaptured() then return end
+		if not Camera.CanAim() then return end
+		if player:GetAttribute("HeroId") ~= "Neji" or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl) then
+			Camera.Zoom(input.Position.Z)
+			return
+		end
 		local character = player.Character
 		if not character or not Neji.switchSight(input.Position.Z, character:GetAttribute("NejiForward") == true) then return end
 		-- Don't cancel a targeted technique or send extra toggles during a wheel burst.
@@ -100,10 +112,11 @@ function InputController.Start()
 	player.CharacterRemoving:Connect(function() setHeld(false) end)
 	require(script.Parent.RoundController).Watch(function() setHeld(false) end)
 	RunService.Heartbeat:Connect(function()
+		if Throw.selected() and not Camera.CanMove() then Throw.cancel() end
 		if not held or os.clock() < nextPoll then return end
 		nextPoll = os.clock() + 0.05
 		local player = game:GetService("Players").LocalPlayer
-		if not Camera.IsCaptured() or player:GetAttribute("SelectingCloneTarget") == true then
+		if not Camera.CanAim() or player:GetAttribute("SelectingCloneTarget") == true then
 			setHeld(false); return
 		end
 		CombatController.TryHeldAttack()

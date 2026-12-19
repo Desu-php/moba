@@ -39,6 +39,7 @@ local function clearUpgrades()
 end
 local SageRules=require(game.ReplicatedStorage.Shared.Abilities.SageRasenganRules)
 local Pointer=require(script.Parent.AbilityPointerInput)
+local Throw=require(script.Parent.ItemThrowInput)
 local Controller = { Changed = Instance.new("BindableEvent") }
 local remote: RemoteEvent? = nil
 local serial, pendingId, pendingAt = 0, 0, 0
@@ -55,6 +56,7 @@ end
 local selectingCommand: string? = nil
 local needsTarget = Targeting.IsTargeted
 function Controller.CancelCloneCommand()
+ Throw.cancel()
  rejection=nil
 	selectingCommand = nil; quickKey = nil; Targeting.Clear(); Players.LocalPlayer:SetAttribute("SelectingCloneTarget", nil); lastReason = ""
 end
@@ -116,7 +118,6 @@ function Controller.Unavailable(summonOrder: boolean?): string?
 	if player:GetAttribute("HeroSelectionOpen")==true then return "Выберите героя" end
 	if player:GetAttribute("ShopOpen") == true then return "Закройте магазин" end
 	if Input:GetFocusedTextBox() then return "Ввод текста" end
-	-- Alt only exposes the cursor for HUD buttons and mouse targeting.
 	if Gui.MenuIsOpen or player:GetAttribute("StatsOpen")==true or player:GetAttribute("DeveloperConsoleOpen")==true then return "Закройте меню" end
 	local match = ReplicatedStorage:FindFirstChild("SurvivalState")
 	if not match or match:GetAttribute("Phase") ~= "InProgress" then return "Ожидание матча" end
@@ -429,6 +430,7 @@ function Controller.CheckCast(id:string):boolean
  return true
 end
 function Controller.BeginTarget(id: string): boolean
+ Throw.cancel()
  if not needsTarget(id) then return false end
  local reason=aimReason(id)
  if reason then return reject(reason) end
@@ -440,9 +442,9 @@ function Controller.BeginTarget(id: string): boolean
 end
 function Controller.BeginCloneCommand(): boolean return Controller.BeginTarget("CloneCommand") end
 function Controller.PickCloneTarget(point: Vector2?): Model? return Targeting.PickModel(point) end
-function Controller.ConfirmTarget(): boolean
+function Controller.ConfirmTarget(point: Vector2?): boolean
  if not selectingCommand then return false end
- local target,reason=Targeting.Evaluate(selectingCommand)
+ local target,reason=Targeting.Evaluate(selectingCommand,point)
  if reason then return reject(reason) end
  if QuickRules.isKcmFinish(selectingCommand) then
   if typeof(target)~="Instance" or not target:IsA("Model") then return reject("Выберите врага") end
@@ -463,6 +465,7 @@ local function finishSelection()
  end)
 end
 local function dispatch(id: string, selectedTarget: any): boolean
+	Throw.cancel()
 	if not remote or not Config.Abilities[id] then return false end
 	if not Controller.CheckCast(id) then return false end
 	local model = Players.LocalPlayer.Character; if not model then return false end
@@ -766,13 +769,12 @@ function Controller.Start()
  Input.InputBegan:Connect(function(input,processed)
   if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then clearUpgrades() end
   if selectingCommand and input.KeyCode==Enum.KeyCode.Escape then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
-  local click=input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch
-  if (processed and not (click and Pointer.worldClick(processed,input.Position))) or Input:GetFocusedTextBox() or Gui.MenuIsOpen then return end
+  if processed or Input:GetFocusedTextBox() or Gui.MenuIsOpen then return end
   if selectingCommand then
    if input.UserInputType==Enum.UserInputType.MouseButton2 then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
    if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
     if not Pointer.worldClick(processed,input.Position) then return end
-    Controller.ConfirmTarget()
+    Controller.ConfirmTarget(if input.UserInputType==Enum.UserInputType.Touch then Vector2.new(input.Position.X,input.Position.Y) else nil)
    end
   end
  end)

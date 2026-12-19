@@ -189,6 +189,8 @@ function Motion.Start()
 		-- A crowd shares the same sampled idle/run transforms for this frame.
 		-- Each rig still blends from its own last pose and reacts independently.
 		local locomotion: {[string]: {[string]: CFrame}} = {}
+		local camera = workspace.CurrentCamera
+		local origin = if camera then camera.Focus.Position else nil
 		for model, rig in rigs do
 			if rig.visual~=Views.get(model) or not model:IsDescendantOf(workspace) or rig.humanoid.Health <= 0 then remove(model); continue end
 			if rig.owned and model:GetAttribute("HeroId") then
@@ -198,8 +200,7 @@ function Motion.Start()
 					animate.Enabled = false
 				end
 			end
-			local camera = workspace.CurrentCamera
-			if camera and (camera.CFrame.Position - rig.root.Position).Magnitude > Config.Visual.ViewDistance and not rig.owned then continue end
+			if origin and (origin - rig.root.Position).Magnitude > Config.Visual.ViewDistance and not rig.owned then continue end
 			if model:GetAttribute("NativeNarutoClone")==true and model:GetAttribute("CombatState")~="Stunned"
 				and not model:GetAttribute("RasenganVisible")
 				and now >= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+.28

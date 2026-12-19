@@ -5,7 +5,7 @@ local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.Zabuz
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
 -- Preview only: server services still decide legality, resources and hits.
 local Players = game:GetService("Players")
-local Input = game:GetService("UserInputService")
+local Camera = require(script.Parent.CameraController)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Units = require(Shared.Abilities.WorldUnits)
 local Definitions = require(Shared.Abilities.NarutoDefinitions)
@@ -46,7 +46,7 @@ function Targeting.EnemyNearby(origin: Vector3, radius: number): boolean
 	for model in actors do
 		if Visibility.hidden(Players.LocalPlayer.Character,model) or model == player.Character or (team ~= nil and team == model:GetAttribute("TeamId")) then continue end
 		local root = model:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") and (root.Position - origin).Magnitude <= radius + (model:GetAttribute("MeleeBodyReach") or 0) then return true end
+		if root and root:IsA("BasePart") and (root.Position - origin).Magnitude <= radius + ((model:GetAttribute("MeleeBodyReach") or 0) :: number) then return true end
 	end
 	return false
 end
@@ -63,32 +63,26 @@ function Targeting.IsTargeted(id: string): boolean
  if Extras[id] then return Extras[id].target~="Self" end
 	return id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target~="Self") or id == "RasenshurikenThrow" or id=="RasenRangan" or id=="SageRasenganStrike" or id=="ChoOdama" or id == "CloneCommand" or id == "GamakichiOil" or id == "GamakichiChop" or id == "KcmDash" or id == "RikudoHY" or id == "RikudoHZ"
 end
-local function exclusions(): {Instance}
+local function exclusions(forPointer: boolean?): {Instance}
 	local player = Players.LocalPlayer
 	local excluded: {Instance} = {}
+	if forPointer then Camera.IgnoreOccluders(excluded) end
 	if player.Character then table.insert(excluded, player.Character) end
 	if folder then table.insert(excluded, folder) end
 	for _,other in Players:GetPlayers() do
 		local m=other.Character
-		if m and Visibility.hidden(player.Character,m) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
+		if m and (m:GetAttribute("ZabuzaHidden") or Visibility.hidden(player.Character,m)) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
 	end
 	local summons = workspace:FindFirstChild("HeroSummons")
 	if summons then for _, model in summons:GetChildren() do
-		if model:GetAttribute("TeamId") == player:GetAttribute("TeamId") or Visibility.hidden(player.Character,model) then table.insert(excluded, model) end
+		if model:IsA("Model") and (model:GetAttribute("TeamId") == player:GetAttribute("TeamId") or Visibility.hidden(player.Character,model)) then table.insert(excluded, model) end
 	end end
 	return excluded
 end
-local function aimRay(point: Vector2?): Ray?
-	local camera = workspace.CurrentCamera; if not camera then return nil end
-	local mouse = point or Input:GetMouseLocation()
-	return if Input.MouseBehavior == Enum.MouseBehavior.LockCenter
-		then camera:ViewportPointToRay(camera.ViewportSize.X/2, camera.ViewportSize.Y/2)
-		else camera:ScreenPointToRay(mouse.X, mouse.Y)
-end
 function Targeting.Pick(point: Vector2?): RaycastResult?
-	local ray = aimRay(point)
+	local ray = Camera.GetAimRay(point)
 	if not ray then return nil end
-	local params = RaycastParams.new(); params.FilterDescendantsInstances = exclusions()
+	local params = RaycastParams.new(); params.FilterDescendantsInstances = exclusions(true)
 	return workspace:Raycast(ray.Origin, ray.Direction*500, params)
 end
 local function modelAt(hit: RaycastResult?): Model?
@@ -141,13 +135,13 @@ function Targeting.Geometry(id: string): (BasePart?, number, number)
  if Extras[id] then range=Extras[id].range;radius=Extras[id].radius end
 	return if root and root:IsA("BasePart") then root else nil, Units.toStuds(range), Units.toStuds(radius)
 end
--- Probe actual visible surfaces just outside the reticle. A wall blocks each ray
+-- Probe actual visible surfaces just outside the pointer. A wall blocks each ray
 -- independently and a ground-targeted cast never enters this path.
 local function assistedHit(id: string, point: Vector2?): RaycastResult?
-	local ray = aimRay(point)
+	local ray = Camera.GetAimRay(point)
 	if not ray then return nil end
 	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = exclusions()
+	params.FilterDescendantsInstances = exclusions(true)
 	local direct = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
 	local origin, range = Targeting.Geometry(id)
 	if not origin then return direct end
@@ -161,7 +155,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		local kind = model:GetAttribute("EntityKind")
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return nil end
-		if Visibility.hidden(Players.LocalPlayer.Character,model) and model:GetAttribute("TeamId")~=team then return nil end
+		if (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(Players.LocalPlayer.Character,model)) and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
 		if (root.Position - (origin :: BasePart).Position).Magnitude > range then return nil end
@@ -195,11 +189,11 @@ local function assistsEnemy(id: string): boolean
 end
 
 function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3?)
-	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point); if not hit then return nil, "Наведите прицел на цель или землю", nil end
+	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point); if not hit then return nil, "Наведите курсор на цель или землю", nil end
 	local model = modelAt(hit)
 	local area = (Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Point") or (Neji.Spells[id]~=nil and Neji.Spells[id].target=="Point") or (Zabuza.Spells[id]~=nil and Zabuza.Spells[id].target=="Point") or (Guy.Spells[id]~=nil and Guy.Spells[id].target=="Point") or (Madara.Spells[id]~=nil and Madara.Spells[id].target=="Point") or (Obito.Spells[id]~=nil and Obito.Spells[id].target=="Point") or (Kakashi.Spells[id]~=nil and Kakashi.Spells[id].target=="Point") or (Nagato.Spells[id]~=nil and Nagato.Spells[id].target=="Point") or (Extras[id]~=nil and Extras[id].target=="Point") or id=="KuramaBomb" or (Sasuke.Spells[id]~=nil and Sasuke.Spells[id].target=="Point") or id=="ChoOdama" or id == "GamakichiChop" or id == "RikudoHY" or id == "RikudoHZ"
 	local target: any = if area then hit.Position elseif id == "KcmDash" or id=="Amenotejikara" or (Obito.Spells[id] and Obito.Spells[id].target=="Either") then model or hit.Position else model
-	if not target then return nil, "Наведите прицел на врага", hit.Position end
+	if not target then return nil, "Наведите курсор на врага", hit.Position end
 	local origin, range = Targeting.Geometry(id); if not origin then return nil, "Источник способности недоступен", hit.Position end
 	local position = hit.Position
 	if id=="KakashiKamui" then
@@ -208,7 +202,7 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 	elseif area and id~="KakashiRaiden" then
 		-- Aiming at a torso anchors the area to the floor under it, not to its side normal.
 		local ground = workspace:Raycast(position+Vector3.new(0,12,0),Vector3.new(0,-36,0),terrainParams())
-		if not ground then return nil, "Наведите прицел на землю", position end
+		if not ground then return nil, "Наведите курсор на землю", position end
 		if id=="ObitoWood" and ground.Normal.Y<.5 then return nil,"Выберите поверхность земли",position end
 		position = ground.Position; target = position
 	end
@@ -219,7 +213,7 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		local ownTeam = Players.LocalPlayer:GetAttribute("TeamId")
 		local caster = Players.LocalPlayer.Character
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
-			or (targetModel:GetAttribute("TeamId")~=ownTeam and Visibility.hidden(caster,targetModel))
+			or (targetModel:GetAttribute("TeamId")~=ownTeam and (targetModel:GetAttribute("ZabuzaHidden") or Visibility.hidden(caster,targetModel)))
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (id~="ObitoTravel" and caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local kind = targetModel:GetAttribute("EntityKind")
@@ -276,24 +270,27 @@ function Targeting.Preview(id: string): string?
 		line = part("Direction"); marker = part("Area"); marker.Shape = Enum.PartType.Cylinder
 		highlight = Instance.new("Highlight"); highlight.DepthMode = Enum.HighlightDepthMode.Occluded; highlight.FillTransparency = .85; highlight.Parent = folder
 	end
-	local target, reason, position = Targeting.Evaluate(id)
+	local target, reason, position
+	if Camera.CanAim() then target, reason, position = Targeting.Evaluate(id)
+	else reason = "Наведите курсор на поле" end
+	local terrain = terrainParams()
 	local root, range, radius = Targeting.Geometry(id)
 	local color = if reason then invalidColor else validColor
  if not reason and Sasuke.Spells[id] then color=if id=="Kirin" or string.find(id,"Chidori") then Color3.fromRGB(126,216,255) elseif id=="SasukeFireball" or id=="PhoenixFlowers" then Color3.fromRGB(255,159,70) else Color3.fromRGB(191,128,255) end
 	Players.LocalPlayer:SetAttribute("AimTargetValid", reason == nil)
 	if root then
-		local floor = workspace:Raycast(root.Position,Vector3.new(0,-20,0),terrainParams())
+		local floor = workspace:Raycast(root.Position,Vector3.new(0,-20,0),terrain)
 		local center = if floor then floor.Position+Vector3.new(0,.08,0) else root.Position-Vector3.new(0,2.6,0)
 		for i,p in ring do
 			local a,b = (i-1)*math.pi/16, i*math.pi/16
 			local first = center+Vector3.new(math.cos(a),0,math.sin(a))*range
 			local last = center+Vector3.new(math.cos(b),0,math.sin(b))*range
-			p.Size = Vector3.new(.08,.08,(last-first).Magnitude); p.CFrame = CFrame.lookAt((first+last)/2,last); p.Color = color
+			p.Size = Vector3.new(.13,.13,(last-first).Magnitude); p.CFrame = CFrame.lookAt((first+last)/2,last); p.Color = color
 		end
 		if line then
 			line.Transparency = if position then .4 else 1
 			if position and (position-root.Position).Magnitude > .01 then
-				line.Size = Vector3.new(.08,.08,(position-root.Position).Magnitude); line.CFrame = CFrame.lookAt((root.Position+position)/2, position); line.Color = color
+				line.Size = Vector3.new(.13,.13,(position-root.Position).Magnitude); line.CFrame = CFrame.lookAt((root.Position+position)/2, position); line.Color = color
 			end
 		end
 	end
@@ -301,8 +298,9 @@ function Targeting.Preview(id: string): string?
 		marker.Transparency = if position then .8 else 1
 		if position then marker.Size = Vector3.new(.06,math.max(1,radius*2),math.max(1,radius*2)); marker.CFrame = CFrame.new(position+Vector3.new(0,.08,0))*CFrame.Angles(0,0,math.pi/2); marker.Color = color end
 	end
-	local boundary=(Sasuke.Spells[id]~=nil or Madara.Spells[id]~=nil or id=="ObitoWood") and radius>0 and id~="ChidoriEiso" and id~="Enton"
-	local boundaryParams=if boundary then terrainParams() else nil
+	local cone = id=="SasukeFireball" or id=="PhoenixFlowers" or id=="EntonMagatama"
+	local boundary=not cone and (Sasuke.Spells[id]~=nil or Madara.Spells[id]~=nil or id=="ObitoWood") and radius>0 and id~="ChidoriEiso" and id~="Enton"
+	local boundaryParams=if boundary then terrain else nil
 	for i,p in growthRing do
 		p.Transparency = if (id == "RikudoHY" or boundary) and position then .25 else 1
 		if (id == "RikudoHY" or boundary) and position then
@@ -314,13 +312,12 @@ function Targeting.Preview(id: string): string?
 			p.Size=Vector3.new(.1,.1,(last-first).Magnitude); p.CFrame=CFrame.lookAt((first+last)/2,last); p.Color=color
 		end
 	end
- if (id=="SasukeFireball" or id=="PhoenixFlowers" or id=="EntonMagatama") and root and position and marker then
+ if cone and root and position and marker then
   marker.Transparency=1
   local delta=(position-root.Position)*Vector3.new(1,0,1)
   if delta.Magnitude>.01 then
    local dir=delta.Unit;local side=dir:Cross(Vector3.yAxis)
-   for i,p in growthRing do
-    local function edge(index:number):Vector3
+   local function edge(index:number):Vector3
      local half=index<=16;local t=if half then index/16 else (32-index)/16
      local along=if id=="SasukeFireball" then 1125*t else 1000*t
      local width=0
@@ -328,11 +325,14 @@ function Targeting.Preview(id: string): string?
       for _,circle in {{100,100},{300,300},{675,450}} do width=math.max(width,math.sqrt(math.max(0,circle[2]^2-(along-circle[1])^2))) end
      else local angle=math.rad(if id=="PhoenixFlowers" then 25 else 50);width=math.sin(angle)*along;along*=math.cos(angle) end
      local pos=root.Position+dir*Units.toStuds(along)+side*Units.toStuds(width*(if half then 1 else -1))
-     local hit=workspace:Raycast(pos+Vector3.yAxis*5,-Vector3.yAxis*25,terrainParams())
+     local hit=workspace:Raycast(pos+Vector3.yAxis*5,-Vector3.yAxis*25,terrain)
      return if hit then hit.Position+Vector3.yAxis*.1 else pos-Vector3.yAxis*2.5
     end
-    local a,b=edge(i-1),edge(i)
+   local a=edge(0)
+   for i,p in growthRing do
+    local b=edge(i)
     p.Transparency=.4;p.Color=color;p.Size=Vector3.new(.1,.1,math.max(.01,(b-a).Magnitude));p.CFrame=CFrame.lookAt((a+b)/2,b)
+    a=b
    end
   end
  elseif (id=="Enton" or id=="ObitoWoodSpear") and root and position and marker then
@@ -340,7 +340,7 @@ function Targeting.Preview(id: string): string?
   if id=="ObitoWoodSpear" then delta*=Vector3.new(1,0,1) end
   local distance=if id=="ObitoWoodSpear" then range else math.min(range,delta.Magnitude)
   if distance>.01 and delta.Magnitude>.01 then
-   local finish=root.Position+delta.Unit*distance;local hit=workspace:Raycast(root.Position,finish-root.Position,terrainParams());if hit then finish=hit.Position end
+   local finish=root.Position+delta.Unit*distance;local hit=workspace:Raycast(root.Position,finish-root.Position,terrain);if hit then finish=hit.Position end
    marker.Shape=Enum.PartType.Block;marker.Size=Vector3.new(radius*2,.06,math.max(.1,(finish-root.Position).Magnitude));marker.CFrame=CFrame.lookAt((root.Position+finish)/2,finish);marker.Transparency=.78
   end
  elseif id=="KakashiKamui" and position and marker then

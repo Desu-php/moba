@@ -21,9 +21,7 @@ local pending: Pending? = nil
 local requestSerial = 0
 local localNextAttackAt = 0
 local localStep = 0
-local queuedUntil = 0
-local queuedMode: string? = nil
-local queuedPin: Model? = nil
+local queued: { untilAt: number, aim: Protocol.Aim? }? = nil
 local currentProfile = Config.Profiles[Config.DefaultProfile]
 local seenStarted: { [Model]: number } = setmetatable({}, { __mode = "k" })
 local seenHits: { [Model]: {id:number,targets:{[Model]:boolean}} } = setmetatable({}, { __mode = "k" })
@@ -38,7 +36,7 @@ end
 local function reset()
 	Animations.Stop()
 	snapshot, pending = nil, nil
-	localNextAttackAt, localStep, queuedUntil = 0, 0, 0
+	localNextAttackAt, localStep, queued = 0, 0, nil
 	currentProfile = Config.Profiles[Config.DefaultProfile]
 end
 
@@ -53,7 +51,7 @@ local function reconcile(incoming: Protocol.Snapshot): boolean
 	if incoming.mode == "Stunned" or incoming.mode == "Dead" then
 		Animations.Stop()
 		pending = nil
-		queuedUntil = 0
+		queued = nil
 	end
 	return true
 end
@@ -117,7 +115,7 @@ local function onEvent(message: Protocol.Event)
 		if pending and pending.id == message.requestId and character == pending.character then
 			Animations.Stop(pending.id)
 			pending = nil
-			queuedUntil = 0
+			queued = nil
 			localNextAttackAt = if snapshot then snapshot.nextAttackAt else workspace:GetServerTimeNow()
 		end
 		return
@@ -162,7 +160,7 @@ local function onEvent(message: Protocol.Event)
 	end
 end
 
-local function tryAttack(mode: string?, pin: Model?): boolean
+local function tryAttack(aim: Protocol.Aim?): boolean
 	local remote = attackRemote
 	local character = Players.LocalPlayer.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
@@ -187,9 +185,8 @@ local function tryAttack(mode: string?, pin: Model?): boolean
 	if not authoritative and character:GetAttribute("CombatState") == "Stunned" then return false end
 	if pending then
 		-- Only an additional real click near recovery can occupy this one local slot.
-		if queuedUntil == 0 and now >= localNextAttackAt - currentProfile.InputBufferWindow and now <= localNextAttackAt then
-			queuedUntil = localNextAttackAt + currentProfile.InputBufferWindow
-			queuedMode, queuedPin = mode, pin
+		if not queued and now >= localNextAttackAt - currentProfile.InputBufferWindow and now <= localNextAttackAt then
+			queued = { untilAt = localNextAttackAt + currentProfile.InputBufferWindow, aim = aim }
 		end
 		return false
 	end
@@ -201,16 +198,17 @@ local function tryAttack(mode: string?, pin: Model?): boolean
 		startAt = dueAt, played = false, character = character,
 	}
 	pending = intent
-	queuedUntil = 0
+	queued = nil
 	if dueAt <= now then
 		playPrediction(intent)
 		localStep = step
 		localNextAttackAt = now + AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, step), attackSpeed())
 	end
 	local args: {any} = {intent.id, character}
-	if currentProfile.ContactWindow > 0 and currentProfile.MaxTargetDistance <= 6 and mode then
-		table.insert(args, mode)
-		if pin then table.insert(args, pin) end
+	if aim then
+		table.insert(args, aim.heading)
+		table.insert(args, aim.mode)
+		if aim.target then table.insert(args, aim.target) end
 	end
 	if match then table.insert(args, Rounds.Current()) end
 	remote:FireServer(table.unpack(args))
@@ -228,7 +226,7 @@ function CombatController.TryHeldAttack(): boolean
 end
 
 function CombatController.GetDiagnostics()
-	return { pendingRequestId = if pending then pending.id else 0, queued = queuedUntil > 0 }
+	return { pendingRequestId = if pending then pending.id else 0, queued = queued ~= nil }
 end
 
 function CombatController.Start()
@@ -251,7 +249,7 @@ function CombatController.Start()
 		if abilityConnection then abilityConnection:Disconnect() end
 		abilityConnection = character:GetAttributeChangedSignal("AbilityId"):Connect(function()
 			if character ~= Players.LocalPlayer.Character then return end
-			if character:GetAttribute("AbilityId") ~= "" then Animations.Stop(); pending = nil; queuedUntil = 0 end
+			if character:GetAttribute("AbilityId") ~= "" then Animations.Stop(); pending = nil; queued = nil end
 		end)
 	end
 	Players.LocalPlayer.CharacterAdded:Connect(bindAbilities)
@@ -267,18 +265,18 @@ function CombatController.Start()
 			if intent.character ~= Players.LocalPlayer.Character or now - intent.sentAt > Config.PredictionTimeout then
 				Animations.Stop(intent.id)
 				pending = nil
-				queuedUntil = 0
+				queued = nil
 				localNextAttackAt = if snapshot then snapshot.nextAttackAt else now
 			elseif not intent.played and now >= intent.startAt then
 				playPrediction(intent)
 			end
-		elseif queuedUntil > 0 then
-			if now > queuedUntil then
-				queuedUntil = 0
+		elseif queued then
+			if now > queued.untilAt then
+				queued = nil
 			elseif now >= localNextAttackAt - currentProfile.InputBufferWindow then
-				queuedUntil = 0
-				tryAttack(queuedMode, queuedPin)
-				queuedMode, queuedPin = nil, nil
+				local captured = queued.aim
+				queued = nil
+				tryAttack(captured)
 			end
 		end
 	end)

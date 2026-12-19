@@ -83,7 +83,7 @@ function HUD.Start(gui: ScreenGui)
 		local ready = math.max(0,number(model,"RasenganReadyAt")-now,if phase~="Consumed" then number(model,"RasenganSelfPauseUntil")-now else 0)
 		header.Text = "РАСЕНГАН  /  ЦЕПОЧКА УСИЛЕНИЙ"
 		header.TextColor3 = colors[1]
-		footer.Text = "1 → Z → X  ·  На каждое усиление — 1 секунда.  Alt — курсор."
+		footer.Text = "1 → Z → X  ·  На каждое усиление — 1 секунда.  Alt — дальний обзор."
 		if not ordinary then
 			footer.Text = "Усиления Z и X доступны в обычной форме Наруто."
 		elseif rank==0 then

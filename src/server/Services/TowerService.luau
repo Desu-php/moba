@@ -182,7 +182,12 @@ local function register(model: Model)
 	local record = Structures.Register(model)
 	local crystal = model:FindFirstChild("Crystal"); assert(crystal and crystal:IsA("BasePart"))
 	local board = Instance.new("BillboardGui"); board.Name = "TowerHealth"; board.Size = UDim2.fromOffset(230, 88)
-	board.StudsOffset = Vector3.new(0, 10+tier(model).Height, 0); board.MaxDistance = 105; board.AlwaysOnTop = true; board.Parent = record.root
+	board.StudsOffset = Vector3.new(0, 10+tier(model).Height, 0)
+	board.AlwaysOnTop = true
+	board.Enabled = false
+	board:SetAttribute("DisplayRange", 105)
+	board:AddTag("BattlefieldLabel")
+	board.Parent = record.root
 	local label = Instance.new("TextLabel"); label.Size = UDim2.new(1, 0, 1, -8); label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBold; label.TextSize = 14; label.TextColor3 = Color3.new(1, 1, 1); label.TextStrokeTransparency = 0.25; label.Parent = board
 	local track = Instance.new("Frame"); track.Size = UDim2.new(1, 0, 0, 5); track.Position = UDim2.new(0, 0, 1, -5)

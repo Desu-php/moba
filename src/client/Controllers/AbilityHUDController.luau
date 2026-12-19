@@ -7,7 +7,6 @@ local Heroes=require(Shared.Config.HeroConfig).Heroes
 local Items=require(Shared.Config.ItemConfig)
 local Combat=require(Shared.Config.CombatConfig)
 local BasicRules=require(Shared.Combat.BasicAttackRules)
-local Nagato=require(Shared.Abilities.NagatoDefinitions)
 local Controller=require(script.Parent.AbilityController)
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
@@ -88,6 +87,7 @@ function HUD.Start()
  local function useSlot(index: number, fromButton: boolean)
   local id=inventory[index].id
   if id and (Items.Items[id].Throw or Items.Items[id].ActiveCooldown) then
+   if Items.Items[id].Throw then Controller.CancelCloneCommand() end
    ThrowInput.cast(id,fromButton)
   elseif fromButton then
    Shop.OpenFromHUD:Fire(id)
@@ -188,12 +188,11 @@ function HUD.Start()
    if #flags>0 then points.Text=table.concat(flags,"   /   ") end
   end
   local targeting=Controller.SelectedAbility()
-  if targeting and player:GetAttribute("HeroId")=="Kakashi" then
-   local spell=require(Shared.Abilities.KakashiDefinitions).Spells[targeting]
-   if spell then points.Text=spell.name.." · ЛКМ применить · ПКМ отменить" end
-  end
-  if targeting and player:GetAttribute("HeroId")=="Nagato" and Nagato.Spells[targeting] then
-   points.Text=Nagato.Spells[targeting].name.." · ЛКМ применить · ПКМ отменить"
+  local throw=ThrowInput.selected()
+  if targeting then
+   points.Text=Controller.GetMessage()
+  elseif throw then
+   points.Text=Items.Items[throw].Name.." · ЛКМ — бросить · ПКМ — отмена"
   end
   if model and points.Text=="" then
    local flags={}

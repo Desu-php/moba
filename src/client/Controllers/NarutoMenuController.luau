@@ -10,8 +10,7 @@ local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Tooltip=require(script.Parent.AbilityTooltip)
-local Descriptions:{[string]:string}=require(script.Parent.AbilityDescriptions)
-local bookSlots:{[string]:number}={Q=1,E=2,R=3,T=4,F=5,G=6,Z=7,X=8}
+local Descriptions=require(script.Parent.AbilityDescriptions) :: {[string]:string}
 local M={}
 function M.context():Menu.Context
  local p=Players.LocalPlayer;local c=p.Character;local state=p:FindFirstChild("HeroState")
@@ -47,17 +46,17 @@ local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
   local ready=p:GetAttribute("HeroId")=="OrangeNinja" and state~=nil
    and ((state:GetAttribute("Rank_Rasengan") or 0) :: number)>0
    and ((state:GetAttribute("Rank_ShadowClones") or 0) :: number)>0
-  tip.Visible=ready and not blocked() and not Controller.SelectedAbility() and Rounds.Accepts(Rounds.Current())
+  tip.Visible=ready and not deck.Visible and not blocked() and not Controller.SelectedAbility() and Rounds.Accepts(Rounds.Current())
   if not tip.Visible then return end
-  tip.Position=UDim2.fromOffset(240,if deck.Visible then deck.Position.Y.Offset-8 else -8)
   remaining-=dt
   if remaining<=0 then tip.Visible=false end
  end
 end
 function M.new(panel:Frame,blocked:()->boolean)
  local player=Players.LocalPlayer;local open:number?=nil
- local deck=View.frame(panel,"NarutoChoices",UDim2.fromOffset(450,148),UDim2.fromOffset(240,-156));deck.Visible=false;View.border(deck,View.Gold)
- local title=View.label(deck,"Title",UDim2.fromOffset(400,24),UDim2.fromOffset(8,3),13)
+ local deck=View.frame(panel,"NarutoChoices",UDim2.new(),UDim2.new());deck.Visible=false;View.border(deck,View.Gold)
+ local title=View.label(deck,"Title",UDim2.new(),UDim2.new(),13)
+ local dock=require(script.Parent.NagatoBookController).dock(panel,deck,title)
  local tooltip=Tooltip.new(panel,blocked)
  local buttons:{[string]:TextButton}={}
  local function hide()
@@ -91,7 +90,7 @@ function M.new(panel:Frame,blocked:()->boolean)
  player.CharacterRemoving:Connect(hide);player:GetAttributeChangedSignal("HeroId"):Connect(hide)
  local updateTip=cloneTip(panel,deck,blocked)
  local elapsed=.05
- Run.Heartbeat:Connect(function(dt)
+ local function refresh(dt:number)
   elapsed+=dt
   if elapsed<.05 then return end
   updateTip(elapsed);elapsed=0
@@ -104,18 +103,15 @@ function M.new(panel:Frame,blocked:()->boolean)
   local selected=Controller.SelectedAbility();local selectedVisible=false
   local shown:{[string]:boolean}={}
   local compact=open==1 and (context.kcm or context.sage) and not context.kurama
-  local lastSlot=0
-  for i,entry in entries do
+  local visible:{TextButton}={}
+  for _,entry in entries do
    shown[entry.key]=true
    local b=buttons[entry.key];b.Visible=true
-   local slot=if compact then bookSlots[entry.key] or i else i
    if entry.key=="C" then
     -- Sage and KCM together retain the paired throw without a third row.
-    b.Position=UDim2.fromOffset(302,2);b.Size=UDim2.fromOffset(140,25)
-
+    b.Size=UDim2.fromOffset(140,25)
    else
-    lastSlot=math.max(lastSlot,slot)
-    b.Position=UDim2.fromOffset(8+((slot-1)%4)*110,30+math.floor((slot-1)/4)*82)
+    table.insert(visible,b)
    end
    if b:GetAttribute("AbilityId")~=entry.id then
     b:SetAttribute("AbilityId",entry.id);local symbol=b:FindFirstChild("Symbol") :: Frame;symbol:ClearAllChildren();Icons.draw(symbol,entry.id)
@@ -140,18 +136,19 @@ function M.new(panel:Frame,blocked:()->boolean)
   end
   for key,b in buttons do if not shown[key] then b.Visible=false end end
   if selected and not selectedVisible then Controller.CancelCloneCommand() end
-  local height=116+82*math.max(0,math.ceil(lastSlot/4)-1);deck.Size=UDim2.fromOffset(450,height);deck.Position=UDim2.fromOffset(240,-height-8)
   title.Text=Menu.Names[open]
-  title.Size=UDim2.fromOffset(if shown.C then 284 else 400,24)
   if compact then title.Text=if not context.held then "РАСЕНГАНЫ  ·  Автоподготовка" elseif context.kcm then "РАСЕНГАНЫ  ·  KCM" else "РАСЕНГАНЫ  ·  Мудрец"
   elseif open==5 and context.kcm and context.kcmRank>=2 then
    title.Text="КУРАМА  ·  H → ЛКМ для Бомбы хвостатого"
   end
- end)
+  dock(visible,if shown.C then buttons.C else nil)
+ end
+ Run.Heartbeat:Connect(refresh)
  return {close=hide,toggle=function(index:number)
   if open==index then Controller.CancelCloneCommand();hide()
   elseif not blocked() and player:GetAttribute("HeroId")=="OrangeNinja" then
    Controller.CancelCloneCommand();open=index;deck.Visible=true;elapsed=.05;player:SetAttribute("AbilityFamily",Menu.Groups[index])
+   refresh(0)
   end
  end,input=function(key:string):boolean
   if not open then return false end

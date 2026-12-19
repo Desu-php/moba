@@ -6,7 +6,7 @@ local white,ice,blue=Color3.fromHex("EAFFFF"),Color3.fromHex("86E5FA"),Color3.fr
 local function play(msg)
  local m,id,point=msg.character,msg.id,msg.point
  if not m or not m.Parent or not point or not workspace.CurrentCamera then return end
- local dist=(workspace.CurrentCamera.CFrame.Position-msg.origin).Magnitude
+ local dist=(workspace.CurrentCamera.Focus.Position-msg.origin).Magnitude
  if dist>260 then return end
  local folder=Instance.new("Folder")
  folder.Name="Mist_"..id;folder.Parent=workspace.CurrentCamera

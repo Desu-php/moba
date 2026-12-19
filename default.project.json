@@ -14,7 +14,7 @@
       "Server": { "$path": "src/server" }
     },
     "StarterPlayer": {
-      "$properties": { "GameSettingsAvatar": "R15", "LoadCharacterAppearance": false },
+      "$properties": { "GameSettingsAvatar": "R15", "LoadCharacterAppearance": false, "DevComputerMovementMode": "Scriptable", "EnableMouseLockOption": false },
       "$ignoreUnknownInstances": true,
       "StarterPlayerScripts": {
         "$ignoreUnknownInstances": true,

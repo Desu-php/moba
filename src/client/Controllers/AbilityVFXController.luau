@@ -56,11 +56,12 @@ local function remove(index:number)
 end
 local function create(position:Vector3,kind:string,model:Model?,variant:string?): Effect?
 	local camera=workspace.CurrentCamera
-	if #effects>=Config.Visual.MaxEffects or (camera and (camera.CFrame.Position-position).Magnitude>Config.Visual.ViewDistance) then return nil end
+	local distance=if camera then (camera.Focus.Position-position).Magnitude else 0
+	if #effects>=Config.Visual.MaxEffects or distance>Config.Visual.ViewDistance then return nil end
 	local now=workspace:GetServerTimeNow()
 	local effect:Effect={parts={},at=now,untilAt=now+(if kind=="Area" then 3.5 elseif kind=="Orb" then 20 elseif kind=="Finish" then .7 else .5),origin=position,model=model,kind=kind}
 	if kind=="Orb" and model and folder then
-  local detailed=model:GetAttribute("NativeNarutoClone")~=true and (not camera or (camera.CFrame.Position-position).Magnitude<90)
+  local detailed=model:GetAttribute("NativeNarutoClone")~=true and distance<90
   effect.orb=RasenganArt.Create(folder,model,detailed); table.insert(effects,effect); return effect
  end
  if (kind=="Contact" or kind=="Impact" or kind=="Finish") and folder then
@@ -270,12 +271,13 @@ function VFX.Start()
 		local summons=workspace:FindFirstChild("HeroSummons")
 		if summons then for _,model in summons:GetChildren() do if model:IsA("Model") and model:GetAttribute("NativeNarutoClone") and Views.get(model)~=model and model:GetAttribute("RasenganVisible") then source(model) end end end
 		for model in helpers do if not model:IsDescendantOf(workspace) then removeHelper(model,false) end end
+		local camera=workspace.CurrentCamera
+		local origin=if camera then camera.Focus.Position else nil
 		for index=#effects,1,-1 do
 			local effect=effects[index]; local model=effect.model
 			local humanoid=if model then model:FindFirstChildOfClass("Humanoid") else nil
 			if not active or now>=effect.untilAt or (effect.caster and not effect.caster.Parent) or (model and (not model.Parent or not humanoid or humanoid.Health<=0 or not visible(model,now))) then remove(index); continue end
-			local camera=workspace.CurrentCamera
-			if camera and not model and #effect.parts>4 and (camera.CFrame.Position-effect.origin).Magnitude>Config.Visual.ViewDistance+60 then
+			if origin and not model and #effect.parts>4 and (origin-effect.origin).Magnitude>Config.Visual.ViewDistance+60 then
 				remove(index); continue
 			end
 			local elapsed=now-effect.at

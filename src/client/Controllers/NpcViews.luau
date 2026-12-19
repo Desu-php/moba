@@ -98,9 +98,12 @@ function Views.get(m: Model): Model
  local v=live[m]
  return if v then v.rig else m
 end
-local function visible(m: Model, root: BasePart, limit: number): boolean
+local function viewerPosition(): Vector3?
  local cam=workspace.CurrentCamera
- if cam and (cam.CFrame.Position-root.Position).Magnitude>limit then return false end
+ return if cam then cam.Focus.Position else nil
+end
+local function visible(m: Model, root: BasePart, origin: Vector3?, limit: number): boolean
+ if origin and (origin-root.Position).Magnitude>limit then return false end
  local viewer=Players.LocalPlayer.Character
  return not Visibility.hidden(viewer,m) and not m:GetAttribute("ZabuzaHidden")
   and (not viewer or viewer:GetAttribute("ObitoRealm")==m:GetAttribute("ObitoRealm"))
@@ -133,7 +136,7 @@ end
 function Views.helper(source:Model,name:string,container:Instance):Model?
  if not source.Parent then return nil end
  local root=source:FindFirstChild("HumanoidRootPart")
- if not root or not root:IsA("BasePart") or not visible(source,root,290) then return nil end
+ if not root or not root:IsA("BasePart") or not visible(source,root,viewerPosition(),290) then return nil end
  local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
  local form=tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
  local skin=hero.."_"..form
@@ -239,12 +242,13 @@ Run.PreSimulation:Connect(function(dt)
   end
  end
  local budget=3
+ local origin=viewerPosition()
  for m in pending do
   if not m.Parent then pending[m]=nil;continue end
   local root=m:FindFirstChild("HumanoidRootPart")
   local hp=m:FindFirstChildOfClass("Humanoid")
   if not root or not root:IsA("BasePart") or not hp then continue end
-  if hp.Health<=0 or not visible(m,root,if live[m] then 290 else 260) then pending[m]=nil;continue end
+  if hp.Health<=0 or not visible(m,root,origin,if live[m] then 290 else 260) then pending[m]=nil;continue end
   local key=tostring(m:GetAttribute("NpcSkin"))
   local previous=live[m]
   if previous and previous.key==key then pending[m]=nil;continue end
@@ -271,7 +275,7 @@ Run.PreSimulation:Connect(function(dt)
   if budget==0 then break end
  end
  for m,v in live do
-  if not m.Parent or not v.root.Parent or v.hp.Health<=0 or not visible(m,v.root,290) then release(m,v);continue end
+  if not m.Parent or not v.root.Parent or v.hp.Health<=0 or not visible(m,v.root,origin,290) then release(m,v);continue end
   if v.wood and m:GetAttribute("NpcSkin")~=v.key then pending[m]=true end
   local step,flags=Stream.sample(m)
   local moving=flags==1 or (v.root.Position-v.last.Position).Magnitude>.025 or (now-v.at<.09 and v.root.Anchored and (v.from.Position-v.last.Position).Magnitude>.02)

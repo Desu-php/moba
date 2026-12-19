@@ -2,66 +2,201 @@
 local Players = game:GetService("Players")
 local Input = game:GetService("UserInputService")
 local Gui = game:GetService("GuiService")
+local Sound = game:GetService("SoundService")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.CameraConfig)
 local Rules = require(Shared.Combat.CombatCameraRules)
+local Pointer = require(script.Parent.AbilityPointerInput)
 local Ura = require(script.Parent.GuyMotion).ura
-local Kurama = require(Shared.Config.KuramaAvatarConfig)
 
 local Controller = {}
 local player = Players.LocalPlayer
-local started, focused, active = false, true, false
-local enabled = true
-local yaw, pitch = 0, math.rad(Config.InitialPitch)
+local started, focused, active, enabled = false, true, false, true
 local followed: Model? = nil
 local previousHumanoid: Humanoid? = nil
 local previousAutoRotate = true
 local previousCamera: Camera? = nil
 local previousType = Enum.CameraType.Custom
+local previousFov = 70
+local previousListener: {any}? = nil
 local pivot: Vector3? = nil
-local distance = Config.Distance
-local reticle: ScreenGui? = nil
-local hiddenParts: { [BasePart]: number } = {}
-
-local function showCharacter()
-	for part, transparency in hiddenParts do
-		if part.Parent then part.LocalTransparencyModifier = transparency end
-	end
-	table.clear(hiddenParts)
-end
-
-local function controlsActive(allowCursor:boolean): boolean
-	return started and enabled and active and Input.KeyboardEnabled and Rules.captured(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
-		player:GetAttribute("ObitoKamuiMapOpen") == true or player:GetAttribute("ShopOpen") == true or player:GetAttribute("HeroSelectionOpen")==true, player:GetAttribute("StatsOpen") == true,
-		(not allowCursor and player:GetAttribute("CombatCursorFree") == true) or player:GetAttribute("DeveloperConsoleOpen") == true)
-end
-
-function Controller.IsCaptured(): boolean
- return controlsActive(false)
-end
+local zoom, distance = Config.Distance, Config.Distance
+local scout = Vector3.zero
+local faded: {[BasePart]: number} = {}
+local nextScan = 0
+local frame = 0
+local checkedFrame = -1
+local pointerPosition = Vector2.zero
+local overWorld = false
+local feedback: Frame? = nil
 
 function Controller.CanMove(): boolean
- -- Alt frees the cursor for spell buttons without dropping held movement.
- return controlsActive(player:GetAttribute("HeroId")=="OrangeNinja" and player:GetAttribute("AbilityFamily")~=nil)
+	return started and enabled and active and Rules.canControl(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
+		player:GetAttribute("ObitoKamuiMapOpen") == true or player:GetAttribute("ShopOpen") == true
+		or player:GetAttribute("HeroSelectionOpen") == true or player:GetAttribute("StatsOpen") == true
+		or player:GetAttribute("DeveloperConsoleOpen") == true)
 end
 
-function Controller.GetAimRay(): Ray?
+function Controller.CanAim(): boolean
+	local camera = workspace.CurrentCamera
+	if not camera or not Controller.CanMove() then return false end
+	local mouse = Input:GetMouseLocation()
+	if checkedFrame ~= frame or mouse ~= pointerPosition then
+		checkedFrame, pointerPosition = frame, mouse
+		overWorld = Pointer.overWorld(mouse, camera.ViewportSize)
+	end
+	return overWorld
+end
+
+function Controller.GetAimRay(point: Vector2?): Ray?
 	local camera = workspace.CurrentCamera
 	if not camera then return nil end
-	return camera:ViewportPointToRay(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+	if point then return camera:ScreenPointToRay(point.X, point.Y) end
+	local mouse = Input:GetMouseLocation()
+	return camera:ViewportPointToRay(mouse.X, mouse.Y)
+end
+
+function Controller.GetAimDirection(): Vector3?
+	local model = player.Character
+	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
+	if not root or not root:IsA("BasePart") then return nil end
+	local ray = Controller.GetAimRay()
+	if ray and Controller.CanAim() then
+		local t = Rules.planeDistance(ray.Origin.Y, ray.Direction.Y, root.Position.Y)
+		if t then
+			local flat = (ray.Origin + ray.Direction*t - root.Position) * Vector3.new(1,0,1)
+			if flat.Magnitude > Config.AimDeadzone then return flat.Unit end
+		end
+	end
+	local look = root.CFrame.LookVector * Vector3.new(1,0,1)
+	return if look.Magnitude > .001 then look.Unit else nil
+end
+
+function Controller.MoveDirection(x: number, z: number): Vector3
+	local yaw = math.rad(Config.Yaw) + (if player:GetAttribute("TeamId") == "Red" then math.pi else 0)
+	local dx, dz = Rules.worldMove(x, z, yaw)
+	return Vector3.new(dx, 0, dz)
+end
+
+function Controller.Zoom(steps: number)
+	zoom = math.clamp(zoom - steps * Config.ZoomStep, Config.MinimumDistance, Config.MaximumDistance)
+end
+
+-- Only the local view of scenery changes. Cast validation and collision stay intact.
+function Controller.IgnoreOccluders(excluded: {Instance})
+	for part in faded do
+		if part.CanQuery and not part:FindFirstAncestor("Towers") and not part:FindFirstAncestor("Bases") then table.insert(excluded, part) end
+	end
+end
+
+local function restoreParts(visible: {[BasePart]: boolean}?)
+	for part, original in faded do
+		if visible and visible[part] then continue end
+		if part.Parent then part.LocalTransparencyModifier = original end
+		faded[part] = nil
+	end
+end
+
+-- Most fortress roofs, cliffs and tower meshes have CanQuery=false.
+-- Cache their bounds by structure once per map rather than changing collision
+-- flags or querying the whole scene every time the hero moves.
+type Decoration = {part: BasePart, radius: number}
+type Structure = {center: Vector3, radius: number, pieces: {Decoration}}
+local structures: {Structure} = {}
+local indexedMap: Instance? = nil
+local function indexStructures(map: Instance)
+	table.clear(structures)
+	for _, name in {"Decorations", "Bases", "Towers"} do
+		local folder = map:FindFirstChild(name)
+		if not folder then continue end
+		for _, building in folder:GetChildren() do
+			if not building:IsA("Model") then continue end
+			local bounds, size = building:GetBoundingBox()
+			local pieces: {Decoration} = {}
+			for _, part in building:GetDescendants() do
+				if part:IsA("BasePart") and part.Transparency < .95 and part.Name ~= "HumanoidRootPart" then
+					table.insert(pieces, {part = part, radius = part.Size.Magnitude * .5})
+				end
+			end
+			table.insert(structures, {center = bounds.Position, radius = size.Magnitude * .5, pieces = pieces})
+		end
+	end
+	indexedMap = map
+end
+
+local function cover(visible: {[BasePart]: boolean}, part: BasePart, fade: number)
+	visible[part] = true
+	if not faded[part] then faded[part] = part.LocalTransparencyModifier end
+	part.LocalTransparencyModifier = math.max(fade, faded[part])
+end
+
+local function fadeStructures(visible: {[BasePart]: boolean}, position: Vector3, eye: Vector3)
+	local segment = eye - position
+	if segment.Magnitude < 1 then return end
+	local view = CFrame.lookAlong(position, segment)
+	local length = segment.Magnitude
+	local function near(point: Vector3, radius: number): boolean
+		local offset = view:PointToObjectSpace(point)
+		return offset.Z < radius and offset.Z > -length-radius
+			and offset.X^2 + offset.Y^2 < (radius + 6)^2
+	end
+	for _, structure in structures do
+		if not near(structure.center, structure.radius) then continue end
+		for _, piece in structure.pieces do
+			local part = piece.part
+			if not part.Parent or not near(part.Position, piece.radius) then continue end
+			local half = part.Size * .5
+			local cf = part.CFrame
+			if part.Position.Y + cf:VectorToObjectSpace(Vector3.yAxis):Abs():Dot(half) < position.Y + 1 then continue end
+			local relative = view:ToObjectSpace(cf)
+			local p = relative.Position
+			local extent = relative.RightVector:Abs()*half.X + relative.UpVector:Abs()*half.Y + relative.LookVector:Abs()*half.Z
+			if math.abs(p.X) < extent.X+5 and math.abs(p.Y) < extent.Y+5 and p.Z < extent.Z-1 and p.Z > -length-extent.Z then
+				cover(visible, part, if piece.radius > 8 then .98 else .93)
+			end
+		end
+	end
+end
+
+local function updateOcclusion(camera: Camera, model: Model, position: Vector3)
+	local now = os.clock()
+	if now < nextScan then return end
+	nextScan = now + .08
+	local map = workspace:FindFirstChild("Map")
+	if not map then restoreParts(nil); table.clear(structures); indexedMap = nil; return end
+	if indexedMap ~= map and map:GetAttribute("BattlefieldReady") then indexStructures(map) end
+	local side = camera.CFrame.RightVector * 2
+	local visible: {[BasePart]: boolean} = {}
+	local points = {position, position + Vector3.yAxis*2, position - side, position + side, position - Vector3.yAxis*2}
+	for _, part in camera:GetPartsObscuringTarget(points, {model}) do
+		if not part:IsA("BasePart") or not part:IsDescendantOf(map) or part.Transparency >= .9 then continue end
+		-- Trees and bushes already have a local fade in ForestView.
+		if part:GetAttribute("Bush") or part:FindFirstAncestor("ShinobiScenery") and part.Parent and part.Parent:FindFirstChild("Trunk") then continue end
+		if part.Position.Y + part.Size.Magnitude/2 < position.Y then continue end
+		cover(visible,part,.85)
+	end
+	fadeStructures(visible,position,camera.CFrame.Position)
+	restoreParts(visible)
+end
+
+local function restoreCamera()
+	local camera = previousCamera
+	if camera and camera.Parent then
+		camera.CameraType, camera.FieldOfView = previousType, previousFov
+	end
+	previousCamera = nil
 end
 
 local function restore()
-	showCharacter()
+	restoreParts(nil)
+	restoreCamera()
 	if previousHumanoid and previousHumanoid.Parent then previousHumanoid.AutoRotate = previousAutoRotate end
 	previousHumanoid = nil
-	if previousCamera and previousCamera.Parent then previousCamera.CameraType = previousType end
-	previousCamera = nil
+	if previousListener then Sound:SetListener(table.unpack(previousListener)); previousListener = nil end
 	followed, pivot, active = nil, nil, false
-	Input.MouseBehavior = Enum.MouseBehavior.Default
-	Input.MouseIconEnabled = true
-	if reticle then reticle.Enabled = false end
+	scout = Vector3.zero
+	if feedback then feedback.Visible = false end
 end
 
 function Controller.SetEnabled(value: boolean)
@@ -69,129 +204,106 @@ function Controller.SetEnabled(value: boolean)
 	if not value then restore() end
 end
 
-local function setting(name: string, fallback: number, minimum: number, maximum: number): number
-	return Rules.setting(player:GetAttribute("CombatCamera" .. name), fallback, minimum, maximum)
+local function lookAhead(camera: Camera, horizontal: CFrame): Vector3
+	if not (Input:IsKeyDown(Enum.KeyCode.LeftAlt) or Input:IsKeyDown(Enum.KeyCode.RightAlt)) or not Controller.CanAim() then return Vector3.zero end
+	local size = camera.ViewportSize
+	if size.X <= 0 or size.Y <= 0 then return Vector3.zero end
+	local mouse = Input:GetMouseLocation()
+	local x = (mouse.X/size.X - .5) / .43
+	local z = (mouse.Y/size.Y - Config.HeroScreenY) / .34
+	return horizontal:VectorToWorldSpace(Vector3.new(x, 0, z)) * (Config.ScoutRange / math.max(1, math.sqrt(x*x + z*z)))
 end
 
-local function exclusions(character: Model): { Instance }
-	local excluded: { Instance } = { character }
-	-- Summons, characters and VFX must never pump the camera in and out.
-	for _, name in { "HeroSummons", "LocalHeroVFX", "Effects", "JungleCamps", "NPCs" } do
-		local object = workspace:FindFirstChild(name)
-		if object then table.insert(excluded, object) end
+local function faceCursor(model: Model, humanoid: Humanoid, root: BasePart)
+	if humanoid.WalkSpeed <= 0 or humanoid.PlatformStand or humanoid.Sit or root.Anchored
+		or model:GetAttribute("CombatDisabled") or model:GetAttribute("CombatState") == "Stunned" then return end
+	local strike = model:GetAttribute("CombatSwingDirection")
+	local direction = if typeof(strike)=="Vector3" and model:GetAttribute("CombatState")=="Attacking" then strike
+		elseif Controller.CanAim() then Controller.GetAimDirection() else nil
+	if direction and direction.Magnitude > .001 and root.CFrame.LookVector:Dot(direction) < .999999 then
+		root.CFrame = CFrame.lookAlong(root.Position, direction)
 	end
-	for _, other in Players:GetPlayers() do
-		if other.Character and other.Character ~= character then table.insert(excluded, other.Character) end
+end
+
+local function render(dt: number)
+	if not enabled then return end
+	frame += 1
+	local model = player.Character
+	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
+	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
+	local camera = workspace.CurrentCamera
+	if not model or not humanoid or not root or not root:IsA("BasePart") or not camera then
+		if followed then restore() end
+		return
 	end
-	return excluded
+	if followed ~= model or previousHumanoid ~= humanoid then
+		restore()
+		followed, previousHumanoid, previousAutoRotate = model, humanoid, humanoid.AutoRotate
+		previousListener = {Sound:GetListener()}
+		Sound:SetListener(Enum.ListenerType.ObjectPosition, root)
+	end
+	if previousCamera ~= camera then
+		restoreCamera()
+		previousCamera, previousType, previousFov = camera, camera.CameraType, camera.FieldOfView
+	end
+	active = humanoid.Health > 0
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.FieldOfView = Config.FieldOfView
+	humanoid.AutoRotate = false
+	if focused and not Gui.MenuIsOpen then
+		Input.MouseBehavior = Enum.MouseBehavior.Default
+		Input.MouseIconEnabled = true
+	end
+
+	local horizontal = CFrame.lookAlong(Vector3.zero, Controller.MoveDirection(0,-1))
+	local rotation = horizontal * CFrame.Angles(-math.rad(Config.Depression), 0, 0)
+	local fox = model:GetAttribute("HeroVisualForm") == "Kurama"
+	local large = ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3 or model:GetAttribute("ItachiForm") == 2
+	local scale = if fox then Config.KuramaScale elseif large then Config.LargeFormScale else 1
+	local anchor = root.Position + Vector3.yAxis * (if fox then 8 elseif large then 3 else 0)
+	local center, weight = Ura.camera(model, workspace:GetServerTimeNow())
+	if center then anchor = anchor:Lerp(center, weight) end
+	local last = pivot
+	if not last or (last-anchor).Magnitude > Config.TeleportDistance then
+		pivot, scout, distance, nextScan = anchor, Vector3.zero, zoom*scale, 0
+	else
+		pivot = last:Lerp(anchor, Rules.alpha(Config.Smoothing,dt))
+		distance += (zoom*scale - distance) * Rules.alpha(Config.ZoomSpeed,dt)
+		scout = scout:Lerp(lookAhead(camera, horizontal), Rules.alpha(Config.ScoutSpeed,dt))
+	end
+	local lift = Rules.lift(distance, Config.FieldOfView, Config.HeroScreenY)
+	local focus = (pivot :: Vector3) + scout - rotation.UpVector*lift + horizontal:VectorToWorldSpace(humanoid.CameraOffset)
+	camera.CFrame = CFrame.new(focus - rotation.LookVector*distance) * rotation
+	-- Rendering budgets, world labels and audio stay anchored at the local hero.
+	camera.Focus = CFrame.new(root.Position)
+	updateOcclusion(camera, model, root.Position)
+	if active then faceCursor(model, humanoid, root) end
+	if feedback then
+		local valid = player:GetAttribute("AimTargetValid")
+		local untilAt = player:GetAttribute("CombatHitUntil")
+		local hit = typeof(untilAt)=="number" and untilAt>workspace:GetServerTimeNow()
+		feedback.Visible = (hit or valid ~= nil) and Controller.CanAim()
+		if feedback.Visible then
+			feedback.Position = UDim2.fromOffset(pointerPosition.X + 14, pointerPosition.Y + 15)
+			feedback.BackgroundColor3 = if hit then Color3.fromRGB(255,211,101) elseif valid then Color3.fromRGB(90,239,196) else Color3.fromRGB(255,104,98)
+		end
+	end
 end
 
 function Controller.Start()
 	if started or not Input.KeyboardEnabled then return end
 	started = true
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "CombatReticle"; gui.ResetOnSpawn = false; gui.ScreenInsets = Enum.ScreenInsets.None; gui.DisplayOrder = 5
-	for _, axis in { true, false } do
-		local line = Instance.new("Frame")
-		line.Name = if axis then "Horizontal" else "Vertical"
-		line.AnchorPoint = Vector2.new(0.5, 0.5); line.Position = UDim2.fromScale(0.5, 0.5)
-		line.Size = UDim2.fromOffset(if axis then 11 else 2, if axis then 2 else 11)
-		line.BorderSizePixel = 0; line.BackgroundColor3 = Color3.fromRGB(240, 244, 250); line.BackgroundTransparency = 0.2
-		local outline = Instance.new("UIStroke"); outline.Thickness = 1; outline.Transparency = 0.35; outline.Parent = line
-		line.Parent = gui
-	end
-	gui.Parent = player:WaitForChild("PlayerGui"); reticle = gui
-	Input.WindowFocusReleased:Connect(function() focused = false; player:SetAttribute("CombatCursorFree", false) end)
+	gui.Name = "CombatPointer"; gui.ResetOnSpawn = false; gui.ScreenInsets = Enum.ScreenInsets.None; gui.DisplayOrder = 5
+	local dot = Instance.new("Frame")
+	dot.Name = "Feedback"; dot.Size = UDim2.fromOffset(7,7); dot.Rotation = 45; dot.Visible = false
+	dot.AnchorPoint = Vector2.new(.5,.5); dot.BorderSizePixel = 0; dot.Parent = gui
+	local outline = Instance.new("UIStroke"); outline.Thickness = 1.5; outline.Color = Color3.fromRGB(17,25,32); outline.Parent = dot
+	gui.Parent = player:WaitForChild("PlayerGui"); feedback = dot
+	Input.WindowFocusReleased:Connect(function() focused = false end)
 	Input.WindowFocused:Connect(function() focused = true end)
-	Input.InputBegan:Connect(function(input, processed)
-		if input.KeyCode == Enum.KeyCode.LeftAlt and not processed and not Input:GetFocusedTextBox() then player:SetAttribute("CombatCursorFree", true) end
-	end)
-	Input.InputEnded:Connect(function(input)
-		if input.KeyCode == Enum.KeyCode.LeftAlt then player:SetAttribute("CombatCursorFree", false) end
-	end)
 	player.CharacterRemoving:Connect(restore)
-	RunService:BindToRenderStep("CombatShoulderCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
-		if not enabled then return end
-		local model = player.Character
-		local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
-		local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
-		local camera = workspace.CurrentCamera
-		if not model or not humanoid or not root or not root:IsA("BasePart") or humanoid.Health <= 0 or not camera then
-			if active then restore() end
-			return
-		end
-		if followed ~= model then
-			local look = root.CFrame.LookVector
-			yaw = math.atan2(-look.X, -look.Z); pitch = math.rad(Config.InitialPitch)
-			followed = model; pivot = nil; distance = Config.Distance
-			previousHumanoid = humanoid; previousAutoRotate = humanoid.AutoRotate
-		end
-		if previousCamera ~= camera then
-			if previousCamera and previousCamera.Parent then previousCamera.CameraType = previousType end
-			previousCamera, previousType = camera, camera.CameraType
-		end
-		active = true
-		camera.CameraType = Enum.CameraType.Scriptable
-		humanoid.AutoRotate = false
-		local captured = Controller.IsCaptured()
-		Input.MouseBehavior = if captured then Enum.MouseBehavior.LockCenter else Enum.MouseBehavior.Default
-		Input.MouseIconEnabled = not captured; gui.Enabled = captured
-		local hitUntil = player:GetAttribute("CombatHitUntil")
-		local validTarget = player:GetAttribute("AimTargetValid")
-		local color = if typeof(hitUntil) == "number" and hitUntil > workspace:GetServerTimeNow() then Color3.fromRGB(255, 211, 101)
-			elseif validTarget == true then Color3.fromRGB(119, 234, 157)
-			elseif validTarget == false then Color3.fromRGB(244, 102, 100) else Color3.fromRGB(240, 244, 250)
-		for _, line in gui:GetChildren() do if line:IsA("Frame") then line.BackgroundColor3 = color end end
-		if captured then
-			local delta = Input:GetMouseDelta()
-			local sensitivity = math.rad(setting("Sensitivity", Config.Sensitivity, 0.03, 1))
-			yaw -= delta.X * sensitivity
-			pitch = math.clamp(pitch - delta.Y * sensitivity, math.rad(Config.MinimumPitch), math.rad(Config.MaximumPitch))
-		end
-		local rotation = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
-		local fox = model:GetAttribute("HeroVisualForm") == "Kurama"
-		local susanoo=((model:GetAttribute("SusanooForm") or 0) :: number)>=3
-		local spirit=model:GetAttribute("ItachiForm")==2
-		local desiredPivot = root.Position + Vector3.new(0, if fox then Kurama.CameraHeight elseif susanoo then 8 elseif spirit then 6.4 else setting("Height", Config.Height, 0.5, 6), 0)
-		local center, zoom, orbit = Ura.camera(model,workspace:GetServerTimeNow(),yaw)
-		if orbit~=0 then rotation=CFrame.Angles(0,orbit,0)*rotation end
-		if center then desiredPivot=desiredPivot:Lerp(center,zoom) end
-		local oldPivot = pivot
-		pivot = if not oldPivot or (oldPivot - desiredPivot).Magnitude > Config.TeleportDistance then desiredPivot
-			else oldPivot:Lerp(desiredPivot, Rules.alpha(setting("Smoothing", Config.Smoothing, 0, 60), dt))
-		local focus = (pivot :: Vector3) + CFrame.Angles(0, yaw, 0):VectorToWorldSpace(humanoid.CameraOffset)
-		local baseDistance = if fox then Kurama.CameraDistance elseif susanoo then 23 elseif spirit then 20 else setting("Distance", Config.Distance, 4, 24)
-		local desiredOffset = -rotation.LookVector * (baseDistance+math.max(0,16-baseDistance)*zoom)
-			+ rotation.RightVector * setting("Shoulder", if fox or susanoo or spirit then Config.LargeFormShoulder else Config.Shoulder, -3, 3)
-		local params = RaycastParams.new(); params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = exclusions(model); params.RespectCanCollide = true
-		local wall = workspace:Spherecast(focus, Config.CollisionRadius, desiredOffset, params)
-		local safeDistance = if wall then math.max(0, wall.Distance - Config.CollisionPadding) else desiredOffset.Magnitude
-		-- A new obstruction retracts immediately; leaving a wall restores distance gradually.
-		distance = if safeDistance < distance then safeDistance else distance + (safeDistance - distance) * Rules.alpha(Config.ReturnSpeed, dt)
-		camera.CFrame = CFrame.new(focus + desiredOffset.Unit * distance) * rotation
-		camera.Focus = CFrame.new(focus)
-		-- At a very close wall the camera can enter the avatar. Hide only local
-		-- character geometry until there is room again; other players still see it.
-		if distance < 2 then
-			for _, part in model:GetDescendants() do
-				if part:IsA("BasePart") then
-					if hiddenParts[part] == nil then hiddenParts[part] = part.LocalTransparencyModifier end
-					part.LocalTransparencyModifier = 1
-				end
-			end
-		elseif next(hiddenParts) ~= nil then showCharacter() end
-		-- Server-owned control/knockback keeps its orientation. Never unanchor or change WalkSpeed.
-		if captured and humanoid.WalkSpeed > 0 and not humanoid.PlatformStand and not humanoid.Sit and not root.Anchored
-			and model:GetAttribute("CombatState") ~= "Stunned" then
-			local strike = model:GetAttribute("CombatSwingDirection")
-			if typeof(strike) == "Vector3" and model:GetAttribute("CombatState") == "Attacking" then
-				root.CFrame = CFrame.lookAlong(root.Position, strike)
-			else
-				root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, yaw, 0)
-			end
-		end
-	end)
+	RunService:BindToRenderStep("CombatTacticalCamera", Enum.RenderPriority.Camera.Value + 1, render)
 end
 
 return Controller

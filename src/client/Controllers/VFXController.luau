@@ -209,7 +209,7 @@ function VFXController.DamageFeedback(message: any)
 	local target = message.target
 	if typeof(target) ~= "Instance" or not target:IsA("Model") then return end
 	local camera = workspace.CurrentCamera
-	if camera and (camera.CFrame.Position-message.position).Magnitude > 240 then return end
+	if camera and (camera.Focus.Position-message.position).Magnitude > 240 then return end
 	if typeof(message.criticalAmount) == "number" and message.criticalAmount > 0 then
 		criticalNumber(target,message.position,message.criticalAmount)
 	end

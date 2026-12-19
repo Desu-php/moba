@@ -5,7 +5,7 @@ function Afterimage.play(model:Model,focus:Vector3,axis:Vector3,warp:boolean)
 	local root=model:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") then return end
 	local camera=workspace.CurrentCamera
-	if camera and (camera.CFrame.Position-(if warp then focus else root.Position)).Magnitude>290 then return end
+	if camera and (camera.Focus.Position-(if warp then focus else root.Position)).Magnitude>290 then return end
 	local folder=Instance.new("Folder");folder.Name=if warp then "KamuiAfterimage" else "EarthDiveAfterimage"
 	local fragments:{ {source:BasePart,part:BasePart,cf:CFrame,size:Vector3,alpha:number} }={}
 	local display=model:FindFirstChild("DisplayedHeroAppearance")

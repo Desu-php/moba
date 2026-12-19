@@ -34,7 +34,7 @@ local overcast = Color3.fromRGB(218, 230, 255)
 while script.Parent do
 	local camera = workspace.CurrentCamera
 	local intensity = 0
-	local position = if camera then camera.CFrame.Position else Vector3.zero
+	local position = if camera then camera.Focus.Position else Vector3.zero
 	local map = workspace:FindFirstChild("Map")
 	local decor = map and map:FindFirstChild("Decorations")
 	if camera and decor and decor:FindFirstChild(Map.Teams.Red.Template) then

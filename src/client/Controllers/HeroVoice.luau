@@ -35,7 +35,7 @@ register("action_get_up.mp3", {"Sharingan","Mangekyo","KakashiSharingan","Kakash
 local function castSound(model: Model, id: string)
 	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
 	local camera = workspace.CurrentCamera
-	if not root or not root:IsA("BasePart") or not camera or (root.Position-camera.CFrame.Position).Magnitude >= 115 then return end
+	if not root or not root:IsA("BasePart") or not camera or (root.Position-camera.Focus.Position).Magnitude >= 115 then return end
 	-- A one-shot stays where the cast occurred, including when Kakashi disappears.
 	local pin = Instance.new("Attachment")
 	pin.Parent = workspace.Terrain
@@ -57,7 +57,7 @@ function Voice.play(model: Model, folder: string, clip: string, settings: Instan
 	local head = model:FindFirstChild("Head") or model.PrimaryPart
 	if not head or not head:IsA("BasePart") then return end
 	local camera = workspace.CurrentCamera
-	if not camera or (camera.CFrame.Position-head.Position).Magnitude>=115 then return end
+	if not camera or (camera.Focus.Position-head.Position).Magnitude>=115 then return end
 	-- Published places use the experience's permitted Roblox audio IDs.
 	local assetId = settings:GetAttribute(clip)
 	-- Packed recordings store the track on the folder key and one region per cast.

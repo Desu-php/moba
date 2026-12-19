@@ -61,7 +61,7 @@ end
 function Audio.at(id: string, position: Vector3, parent: Instance)
 	local effect = effects[id]
 	local camera = workspace.CurrentCamera
-	if not effect or not camera or (position-camera.CFrame.Position).Magnitude >= effect.range then return end
+	if not effect or not camera or (position-camera.Focus.Position).Magnitude >= effect.range then return end
 	local pin = Instance.new("Attachment")
 	pin.Name = "NagatoAudioPoint"
 	pin.Parent = workspace.Terrain

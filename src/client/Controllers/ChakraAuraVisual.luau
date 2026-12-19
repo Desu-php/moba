@@ -37,14 +37,15 @@ function Aura.Update(parent:Folder,now:number)
  for _,player in Players:GetPlayers() do if player.Character then table.insert(models,player.Character) end end
  local summons=workspace:FindFirstChild("HeroSummons")
  if summons then for _,model in summons:GetChildren() do if model:IsA("Model") and model:GetAttribute("NativeNarutoClone")==true then table.insert(models,model) end end end
+ local camera=workspace.CurrentCamera
+ local origin=if camera then camera.Focus.Position else nil
  for _,model in models do
   local root=model:FindFirstChild("HumanoidRootPart");local hp=model:FindFirstChildOfClass("Humanoid")
   local chakra=model:GetAttribute("KcmActive")==true or model:GetAttribute("KuramaActive")==true
   local sagePhase=model:GetAttribute("SagePhase");local auraUntil=model:GetAttribute("SageAuraUntil")
   -- Sage's visible aura ends before its stat layer. Morphs do not replace that independent timer.
   local sage=sagePhase=="Preparing" or (sagePhase=="Active" and typeof(auraUntil)=="number" and now<auraUntil)
-  local camera=workspace.CurrentCamera
-  if not (chakra or sage) or not root or not root:IsA("BasePart") or not hp or hp.Health<=0 or (camera and (root.Position-camera.CFrame.Position).Magnitude>120) then continue end
+  if not (chakra or sage) or not root or not root:IsA("BasePart") or not hp or hp.Health<=0 or (origin and (root.Position-origin).Magnitude>120) then continue end
   live[model]=true
   if model:GetAttribute("HeroVisualForm")=="Kurama" then Kurama.Avatar(model,root,now) end
   local state=states[model]

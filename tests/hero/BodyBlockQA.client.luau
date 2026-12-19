@@ -3,7 +3,7 @@
 local RunService = game:GetService("RunService")
 if not RunService:IsStudio() or workspace:GetAttribute("RunBodyBlockQA") ~= true then return end
 local player = game:GetService("Players").LocalPlayer
-RunService:UnbindFromRenderStep("CombatShoulderCamera")
+RunService:UnbindFromRenderStep("CombatTacticalCamera")
 RunService:UnbindFromRenderStep("CombatMovement")
 RunService:BindToRenderStep("BodyBlockQA", Enum.RenderPriority.Character.Value + 2, function()
 	local character = player.Character

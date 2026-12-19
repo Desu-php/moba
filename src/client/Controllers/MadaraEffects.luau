@@ -25,7 +25,7 @@ function FX.play(m:any)
 	if not camera or not m.character or not m.character.Parent then return end
 	local a:Vector3=m.origin
 	local b:Vector3=m.position
-	if math.min((camera.CFrame.Position-a).Magnitude,(camera.CFrame.Position-b).Magnitude)>420 then return end
+	if math.min((camera.Focus.Position-a).Magnitude,(camera.Focus.Position-b).Magnitude)>420 then return end
 	local id=m.id
 	if id=="Tree" or id=="Flower" then Bloom.play(m);return end
 	if id=="BurningTree" then Bloom.ignite(m.character,b,m.duration) end

@@ -120,7 +120,7 @@ end
 local function play(msg)
  local m=msg.character
  local root=m and m:FindFirstChild("HumanoidRootPart")
- if not root or not workspace.CurrentCamera or (workspace.CurrentCamera.CFrame.Position-msg.point).Magnitude>340 then return end
+ if not root or not workspace.CurrentCamera or (workspace.CurrentCamera.Focus.Position-msg.point).Magnitude>340 then return end
  local id=msg.id
  local frame=root.CFrame
  if id=="Strike" then
@@ -166,7 +166,7 @@ local function play(msg)
   if id=="Neji64" and msg.target and msg.target:FindFirstChild("HumanoidRootPart") then
    local board=Instance.new("BillboardGui")
    board.Adornee=msg.target.HumanoidRootPart;board.Size=UDim2.fromOffset(72,38)
-   board.StudsOffset=Vector3.new(1.9,2.2,0);board.MaxDistance=80;board.Parent=folder
+   board.StudsOffset=Vector3.new(1.9,2.2,0);board.Parent=folder
    counter=Instance.new("TextLabel");counter.BackgroundTransparency=1;counter.Size=UDim2.fromScale(1,1)
    counter.Font=Enum.Font.GothamBold;counter.TextSize=23;counter.TextColor3=jade;counter.TextStrokeTransparency=.22
    counter.Text="";counter.Parent=board
@@ -185,7 +185,8 @@ local function play(msg)
     counter.Visible=false
     return
    end
-   counter.Visible=true
+   local camera=workspace.CurrentCamera
+   counter.Visible=camera~=nil and (camera.Focus.Position-msg.target:GetPivot().Position).Magnitude<=80
    local n=math.clamp(math.floor((t-.1)/.125),0,16)
    if n>last and msg.target.Parent then
     counter.Text=tostring(n*4)

@@ -12,7 +12,7 @@ local plum=Color3.fromRGB(137,87,150)
 function V.play(message:any,parent:Folder)
 	local origin:Vector3=message.position
 	local camera=workspace.CurrentCamera
-	if camera and (camera.CFrame.Position-origin).Magnitude>300 then return end
+	if camera and (camera.Focus.Position-origin).Magnitude>300 then return end
 	local owner=message.character
 	if message.id=="AsuraBeam" or message.id=="ReceiverHit" then
 		local name=if message.id=="AsuraBeam" then "AsuraFlight" else "ReceiverFlight"

@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Profiles = require(Shared.Config.CombatConfig).Profiles
 local AttackRules = require(Shared.Combat.BasicAttackRules)
+local Protocol = require(Shared.Combat.CombatProtocol)
 local Query = require(Shared.Combat.MeleeQuery)
 local Fountain = require(Shared.Game.FountainZone)
 local Camera = require(script.Parent.CameraController)
@@ -39,17 +40,10 @@ local function continuingHold(): boolean
 	return holding and model ~= nil and ((model:GetAttribute("CombatAttackSerial") or 0) :: number) > pressSerial
 end
 
-function Controller.Intent(continuing: boolean): (string?, Model?)
-	continuing = continuing and continuingHold()
-	if pinned and not Visibility.hidden(player.Character,pinned) then return "Pin", pinned end
-	if heroesOnly() then return if continuing then "HoldHeroes" else "Heroes", nil end
-	return if continuing then "Hold" else nil, nil
-end
-
 local function eligible(model: Model): boolean
 	local ownTeam = player:GetAttribute("TeamId")
 	local kind = model:GetAttribute("EntityKind")
-	if model:GetAttribute("KakashiBuried") or model:GetAttribute("NagatoHidden") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return false end
+	if model:GetAttribute("ZabuzaHidden") or model:GetAttribute("KakashiBuried") or model:GetAttribute("NagatoHidden") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return false end
 	if ownTeam ~= nil and model:GetAttribute("TeamId") == ownTeam then
 		return ((model:GetAttribute("SleepUntil") or 0) :: number) > workspace:GetServerTimeNow()
 	end
@@ -70,14 +64,52 @@ local function enemyHero(model: Model): boolean
 	return model:GetAttribute("EntityKind") == "Hero" and model:GetAttribute("TeamId") ~= player:GetAttribute("TeamId") and eligible(model)
 end
 
+-- Use the same ray for the guide, a fresh click, and M3. At arm's length a
+-- ray through a head can intersect the horizontal aim plane behind the body.
+local function cursorAim(root: BasePart, reach: number, onlyHeroes: boolean, lock: Model?): (Vector3?, Model?)
+	local direction = Camera.GetAimDirection()
+	if not direction then return nil, nil end
+	local target = Targeting.PickModel()
+	if not target or (lock and lock ~= target) then return direction, nil end
+	if not eligible(target) or (onlyHeroes and target:GetAttribute("EntityKind") ~= "Hero") then return direction, nil end
+	local hp = target:FindFirstChildOfClass("Humanoid")
+	local body = target:FindFirstChild("HumanoidRootPart")
+	if not hp or hp.Health <= 0 or not body or not body:IsA("BasePart") or target:FindFirstChildOfClass("ForceField") then return direction, nil end
+	if target:GetAttribute("NativeAoda") or target:HasTag("MadaraWoodDragon") or target:GetAttribute("CombatBodyRadius") then
+		return direction, target -- these bodies have contact points separate from their navigation root
+	end
+	local offset = (body.Position - root.Position) * Vector3.new(1, 0, 1)
+	if offset.Magnitude > AttackRules.assistReach(reach) then return direction, nil end
+	return if offset.Magnitude > .01 then offset.Unit else direction, target
+end
+
+function Controller.Intent(continuing: boolean): Protocol.Aim?
+	local model = player.Character
+	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
+	if not model or not root or not root:IsA("BasePart") or not Camera.CanAim() then return nil end
+	local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
+	if not profile then return nil end
+	local standard = profile.MaxTargetDistance <= 6 and profile.ContactWindow > 0
+	local lock = if standard and pinned and pinned.Parent and enemyHero(pinned) then pinned else nil
+	local onlyHeroes = standard and (lock ~= nil or heroesOnly())
+	local heading, hover = cursorAim(root, profile.MaxTargetDistance, onlyHeroes, lock)
+	if not heading then return nil end
+	if lock then return { heading = heading, mode = "Pin", target = lock } end
+	continuing = standard and continuing and continuingHold()
+	local mode = if onlyHeroes then (if continuing then "HoldHeroes" else "Heroes") else (if continuing then "Hold" else "Press")
+	return { heading = heading, mode = mode, target = hover }
+end
+
 function Controller.TogglePin()
 	if pinned then pinned = nil; return end
 	local model = player.Character
 	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
-	if not model or not root or not root:IsA("BasePart") or not Camera.IsCaptured() or Abilities.ThrowEquipped(model) then return end
+	if not model or not root or not root:IsA("BasePart") or not Camera.CanAim() or Abilities.ThrowEquipped(model) then return end
 	local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 	if not profile or profile.MaxTargetDistance > 6 or profile.ContactWindow <= 0 then return end
-	local hp = Query.Acquire(model, root, profile, enemyHero, guarded, nil)
+	local heading, hover = cursorAim(root, profile.MaxTargetDistance, true)
+	if not heading then return end
+	local hp = Query.Acquire(model, root, profile, enemyHero, guarded, nil, CFrame.lookAlong(root.Position, heading), hover)
 	if hp then pinned = hp.Parent :: Model end
 end
 
@@ -170,11 +202,13 @@ function Controller.Start()
 	local selectedOffset: Vector3? = nil
 	local previous: Model? = nil
 	local previousThrow = false
-	local function hide()
+	local guideDirection: Vector3? = nil
+	local function hide(keepPin: boolean?)
 		guide.Parent = nil
 		brackets.Enabled = false
 		brackets.Adornee = workspace.Terrain
-		selected, previous, pinned = nil, nil, nil
+		selected, previous, guideDirection = nil, nil, nil
+		if not keepPin then pinned = nil end
 		clearMarker()
 	end
 	RunService:BindToRenderStep("BasicAttackGuide", Enum.RenderPriority.Character.Value + 2, function()
@@ -183,8 +217,9 @@ function Controller.Start()
 		local hp = if model then model:FindFirstChildOfClass("Humanoid") else nil
 		local match = game.ReplicatedStorage:FindFirstChild("SurvivalState")
 		if not model or not root or not root:IsA("BasePart") or not hp or hp.Health <= 0
-			or not Camera.IsCaptured() or model:GetAttribute("CombatDisabled") or player:GetAttribute("SelectingCloneTarget")
+			or not Camera.CanMove() or model:GetAttribute("CombatDisabled") or player:GetAttribute("SelectingCloneTarget")
 			or model:GetAttribute("CombatState") == "Stunned" or (match and match:GetAttribute("Phase") ~= "InProgress") then hide(); return end
+		if not Camera.CanAim() then hide(true); return end
 		local throwing = Abilities.ThrowEquipped(model)
 		local profile = Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 		if not profile or (not throwing and profile.ContactWindow <= 0) then hide(); return end
@@ -195,7 +230,7 @@ function Controller.Start()
 			nextScan = now + 0.05
 			previous, previousThrow = model, throwing
 			nearby = throwing or Targeting.EnemyNearby(root.Position, profile.MaxTargetDistance + 10)
-			selected, selectedOffset, direct = nil, nil, false
+			selected, selectedOffset, direct, guideDirection = nil, nil, false, nil
 			if throwing then
 				pinned = nil
 				local target = Targeting.Evaluate("RasenshurikenThrow")
@@ -208,6 +243,11 @@ function Controller.Start()
 				if not standard then pinned = nil end
 				local attacking = model:GetAttribute("CombatState") == "Attacking"
 				local onlyHeroes = standard and (pinned ~= nil or heroesOnly())
+				local hover: Model? = nil
+				if not attacking then
+					guideDirection, hover = cursorAim(root, profile.MaxTargetDistance, onlyHeroes, pinned)
+				end
+				local origin = if guideDirection then CFrame.lookAlong(root.Position, guideDirection) else root.CFrame
 				local function admit(candidate: Model): boolean
 					if attacking and locked then return candidate == locked and eligible(candidate) end
 					if pinned and candidate ~= pinned then return false end
@@ -216,7 +256,7 @@ function Controller.Start()
 				local nextStep = AttackRules.nextStep(profile.MeleeStyle, (model:GetAttribute("CombatStrikeStep") or 0) :: number,
 					(model:GetAttribute("CombatNextAttackAt") or 0) :: number, workspace:GetServerTimeNow())
 				local prefer = if standard then continuingHold() else nextStep > 1
-				local target, point, inBox = Query.Acquire(model, root, profile, admit, guarded, if prefer then locked else nil)
+				local target, point, inBox = Query.Acquire(model, root, profile, admit, guarded, if prefer then locked else nil, origin, hover)
 				if target then selected = target.Parent :: Model end
 				if pinned and not attacking and selected ~= pinned then pinned = nil end
 				direct = inBox
@@ -248,7 +288,7 @@ function Controller.Start()
 		end
 		brackets.Enabled = victimRoot ~= nil and not marker.Enabled
 		if not nearby or throwing then guide.Parent = nil; return end
-		local box, size = Query.Bounds(root.CFrame, profile)
+		local box, size = Query.Bounds(if guideDirection then CFrame.lookAlong(root.Position, guideDirection) else root.CFrame, profile)
 		local floorY = -hp.HipHeight - root.Size.Y / 2 + 0.09
 		for i, edge in edges do
 			local side = i - 2

@@ -3,13 +3,6 @@ local Rules = require("../src/shared/Combat/CombatCameraRules")
 local Config = require("../src/shared/Config/CameraConfig")
 local count = 0
 local function check(value: boolean) assert(value); count += 1 end
-check(Rules.setting(nil, 11, 4, 24) == 11)
-check(Rules.setting(0 / 0, 11, 4, 24) == 11)
-check(Rules.setting(math.huge, 11, 4, 24) == 11)
-check(Rules.setting(-math.huge, 11, 4, 24) == 11)
-check(Rules.setting(-500, 11, 4, 24) == 4)
-check(Rules.setting(500, 11, 4, 24) == 24)
-check(Rules.setting(15, 11, 4, 24) == 15)
 check(Rules.alpha(0, 1 / 60) == 1)
 check(Rules.alpha(25, 0) == 0)
 -- Follow response is frame-rate independent for a fixed endpoint.
@@ -22,9 +15,39 @@ for _, input in { { 1, 1 }, { -1, 1 }, { 1, -1 }, { -1, -1 } } do
 end
 local x, z = Rules.move(0, 0); check(x == 0 and z == 0)
 x, z = Rules.move(0, -1); check(x == 0 and z == -1)
-check(Rules.captured(true, false, false, false, false, false))
-check(not Rules.captured(false, false, false, false, false, false))
-for blocked = 1, 5 do
-	check(not Rules.captured(true, blocked == 1, blocked == 2, blocked == 3, blocked == 4, blocked == 5))
+check(Rules.canControl(true, false, false, false))
+check(not Rules.canControl(false, false, false, false))
+for blocked = 1, 3 do
+	check(not Rules.canControl(true, blocked == 1, blocked == 2, blocked == 3))
 end
-print("PASS CombatCamera: " .. count .. " checks; finite settings, normalized movement and UI capture")
+
+local function near(a: number, b: number) check(math.abs(a-b) < 1e-6) end
+for _, side in {1,-1} do
+	local yaw = math.rad(Config.Yaw) + (if side < 0 then math.pi else 0)
+	local wx, wz = Rules.worldMove(0, -1, yaw)
+	local dx, dz = Rules.worldMove(1, 0, yaw)
+	near(wx*dx + wz*dz, 0)
+	near(wx*wx + wz*wz, 1)
+	near(dx*dx + dz*dz, 1)
+	for _, input in {{1,0}, {-1,0}, {0,-1}, {0,1}, {1,-1}, {-1,1}, {0,0}} do
+		local mx, mz = Rules.worldMove(input[1], input[2], yaw)
+		local right, back = Rules.move(input[1],input[2])
+		near(mx*dx + mz*dz, right)
+		near(mx*wx + mz*wz, -back)
+	end
+	local along, across = Rules.worldMove(1,-1,yaw)
+	near(along,side)
+	near(across,0)
+end
+check(Config.Depression > Config.FieldOfView/2)
+check(Config.MinimumDistance < Config.Distance and Config.Distance < Config.MaximumDistance)
+for _, d in {Config.MinimumDistance, Config.Distance, Config.MaximumDistance * Config.KuramaScale} do
+	local h = Rules.lift(d,Config.FieldOfView,Config.HeroScreenY)
+	near(.5 - h/(2*d*math.tan(math.rad(Config.FieldOfView)/2)), Config.HeroScreenY)
+	check(Config.HeroScreenY > .35 and Config.HeroScreenY < .5)
+end
+near(assert(Rules.planeDistance(64, -.8, 4)), 75)
+check(Rules.planeDistance(64,0,4)==nil)
+check(Rules.planeDistance(64,.2,4)==nil)
+check(Rules.planeDistance(4,-.8,64)==nil)
+print("PASS CombatCamera: " .. count .. " checks for both teams, movement, cursor, framing and modal UI")

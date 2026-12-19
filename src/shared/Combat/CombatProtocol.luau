@@ -1,9 +1,19 @@
 --!strict
 
--- Match M1: (requestId, character, [Hold | Heroes | HoldHeroes | Pin, [pinnedHero]], roundId).
--- A pin only restricts the server query. It never authorizes a hit.
--- Isolated CombatOnlyTest keeps the two-argument protocol.
+-- Match M1: (requestId, character, heading, mode, [target], roundId).
+-- A cursor hint ranks legal candidates. Pin restricts the query to one hero.
+-- Trusted or isolated attacks can omit the aim and use the body's facing.
 -- CombatEvent is server -> clients only; see docs/COMBAT.md for packet fields.
+export type Aim = { heading: Vector3, mode: string, target: Model? }
+
+local function decodeAim(heading: any, mode: any, target: any): Aim?
+	-- Positive bounds also reject NaN and infinity. Never accept a world origin.
+	if typeof(heading) ~= "Vector3" or heading.Y ~= 0 or not (math.abs(heading.Magnitude - 1) < .001) then return nil end
+	if mode ~= "Press" and mode ~= "Hold" and mode ~= "Heroes" and mode ~= "HoldHeroes" and mode ~= "Pin" then return nil end
+	if target ~= nil and (typeof(target) ~= "Instance" or not (target :: Instance):IsA("Model")) then return nil end
+	if mode == "Pin" and not target then return nil end
+	return { heading = heading.Unit, mode = mode, target = target }
+end
 export type Snapshot = {
 	roundId: number?,
 	character: Model, profileId: string, revision: number, mode: string,
@@ -16,6 +26,7 @@ export type Event = {
 	hits: { { character: Model, position: Vector3 } }?, hitboxCFrame: CFrame?, hitboxSize: Vector3?,
 }
 return table.freeze({
+	decodeAim = decodeAim,
 	FolderName = "CombatRemotes",
 	BasicAttackName = "BasicAttack",
 	EventName = "CombatEvent",

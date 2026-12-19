@@ -16,7 +16,7 @@ local Progression=require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityPro
 local FireMenu=require(game.ReplicatedStorage.Shared.Abilities.SasukeFireMenu)
 local Eyes=require(game.ReplicatedStorage.Shared.Abilities.SasukeEyesMenu)
 local Pointer=require(script.Parent.AbilityPointerInput)
-local Descriptions:{[string]:string}=require(script.Parent.AbilityDescriptions)
+local Descriptions=require(script.Parent.AbilityDescriptions) :: {[string]:string}
 local Module={}
 local started=false
 function Module.Start(panel:Frame)
@@ -63,7 +63,6 @@ function Module.Start(panel:Frame)
    if NarutoGroups.Groups[index] then lightning.close();naruto.toggle(index);return end
   else naruto.close() end
   if hero()=="Sasuke" and form()<3 and (index==1 or index==2 or index==5) then lightning.toggle(if index==1 then "Lightning" elseif index==2 then "Fire" else "Eyes");return end
-  if id~="Sharingan" then lightning.close() end
   local slot=Kit.slots(hero(),form())[index];if not slot then return end
   if slot.quick then Controller.QuickCast(wanted(index));return end
   Controller.CancelCloneCommand()
@@ -78,13 +77,11 @@ function Module.Start(panel:Frame)
   b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
  end
  Input.InputBegan:Connect(function(input,processed)
-  if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then book.close();kakashi.close() end
   if blocked() then return end
   if processed then return end
   local ctrl=Input:IsKeyDown(Enum.KeyCode.LeftControl) or Input:IsKeyDown(Enum.KeyCode.RightControl)
   local shift=Input:IsKeyDown(Enum.KeyCode.LeftShift) or Input:IsKeyDown(Enum.KeyCode.RightShift)
-  local alt=Input:IsKeyDown(Enum.KeyCode.LeftAlt) or Input:IsKeyDown(Enum.KeyCode.RightAlt)
-  if not shift and not alt and (book.input(input.KeyCode.Name,ctrl) or kakashi.input(input.KeyCode.Name,ctrl) or obito.input(input.KeyCode.Name,ctrl) or itachi.input(input.KeyCode.Name,ctrl) or zabuza.input(input.KeyCode.Name,ctrl) or neji.input(input.KeyCode.Name,ctrl) or guy.input(input.KeyCode.Name,ctrl) or madara.input(input.KeyCode.Name,ctrl)) then return end
+  if not shift and (book.input(input.KeyCode.Name,ctrl) or kakashi.input(input.KeyCode.Name,ctrl) or obito.input(input.KeyCode.Name,ctrl) or itachi.input(input.KeyCode.Name,ctrl) or zabuza.input(input.KeyCode.Name,ctrl) or neji.input(input.KeyCode.Name,ctrl) or guy.input(input.KeyCode.Name,ctrl) or madara.input(input.KeyCode.Name,ctrl)) then return end
   if ctrl then return end
   if hero()=="OrangeNinja" then
    if naruto.input(input.KeyCode.Name) then return end
@@ -92,8 +89,8 @@ function Module.Start(panel:Frame)
    if slot then activate(slot) end
    return
   end
-  if not shift and not alt and lightning.input(input.KeyCode.Name) then return end
-  local index=Kit.index(input.KeyCode.Name,shift or alt,hero())
+  if not shift and lightning.input(input.KeyCode.Name) then return end
+  local index=Kit.index(input.KeyCode.Name,shift,hero())
   if index then activate(index) end
  end)
  local previousModel:Model?=nil

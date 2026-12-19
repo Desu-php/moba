@@ -59,6 +59,7 @@ function Controller.Start()
 		if not next(tracked) then return end
 		local now = workspace:GetServerTimeNow()
 		local camera = workspace.CurrentCamera
+		local origin = if camera then camera.Focus.Position else nil
 		local team = viewer:GetAttribute("TeamId")
 		local match = ReplicatedStorage:FindFirstChild("SurvivalState")
 		for model in tracked do
@@ -66,12 +67,12 @@ function Controller.Start()
 			local root = model:FindFirstChild("HumanoidRootPart")
 			local hp = model:FindFirstChildOfClass("Humanoid")
 			local enemyTeam = model:GetAttribute("TeamId")
-			if not camera or not model:IsDescendantOf(workspace) or model == viewer.Character
+			if not origin or not model:IsDescendantOf(workspace) or model == viewer.Character
 				or (team ~= nil and enemyTeam == team) or Visibility.hidden(viewer.Character,model)
 				or (match and (match:GetAttribute("Phase") ~= "InProgress" or model:GetAttribute("RoundId") ~= match:GetAttribute("RoundId")))
 				or not hp or hp.Health <= 0 or not root or not root:IsA("BasePart")
 				or typeof(untilAt) ~= "number" or untilAt <= now
-				or (camera.CFrame.Position - root.Position).Magnitude > Config.Visual.ViewDistance then
+				or (origin - root.Position).Magnitude > Config.Visual.ViewDistance then
 				clear(model)
 				continue
 			end

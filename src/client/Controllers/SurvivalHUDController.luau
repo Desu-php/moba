@@ -135,8 +135,6 @@ function HUD.Start()
 		end)
 		local shots=state:WaitForChild("MinionShot") :: UnreliableRemoteEvent
 		local function drawShot(origin: Vector3,destination: Vector3,kind: string,id: string,target: Model?,epoch: number)
-			local camera = workspace.CurrentCamera
-			if camera and not Visuals.nearShot(camera.CFrame.Position, origin, destination, Visuals.MinionViewDistance) then return end
 			local team=state:FindFirstChild(id); local color=if team then team:GetAttribute("Color") else Color3.new(1,1,1)
 			if kind == "Ranged" then
 				VFX.Projectile(origin, destination, color :: Color3, Minions.ProjectileDuration)
@@ -149,7 +147,10 @@ function HUD.Start()
 		end
 		shots.OnClientEvent:Connect(function(epoch: number, batch: {{any}})
 			if not Rounds.Accepts(epoch) then return end
+			local camera = workspace.CurrentCamera
+			local origin = if camera then camera.Focus.Position else nil
 			for _, shot in batch do
+				if origin and not Visuals.nearShot(origin, shot[1], shot[2], Visuals.MinionViewDistance) then continue end
 				drawShot(shot[1], shot[2], shot[3], shot[4], shot[5], epoch)
 			end
 		end)

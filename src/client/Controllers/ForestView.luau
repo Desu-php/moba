@@ -80,8 +80,9 @@ end
 local function label(part:BasePart,offset:number):TextLabel
 	local gui=Instance.new("BillboardGui")
 	gui.Name="ForestLabel";gui.Size=UDim2.fromOffset(220,25);gui.StudsOffsetWorldSpace=Vector3.yAxis*offset
-	gui.MaxDistance=64;gui.Parent=part
+	gui.Parent=part
 	local text=Instance.new("TextLabel")
+	text.Visible=false
 	text.Size=UDim2.fromScale(1,1);text.BackgroundTransparency=1;text.Font=Enum.Font.GothamBold
 	text.TextColor3=Color3.fromRGB(246,226,163);text.TextStrokeTransparency=.24;text.TextSize=13;text.Parent=gui
 	return text
@@ -127,17 +128,20 @@ local function start()
 	local hud=viewer:WaitForChild("PlayerGui"):WaitForChild("AbilityHUD")
 	local updateStatus=forestStatus(hud:WaitForChild("Abilities") :: Frame)
 	local nextScan=0
-	local function scan(now:number,eye:Vector3)
+	local function scan(now:number,origin:Vector3,eye:Vector3)
 		for model in rigs do if not model.Parent then rigs[model]=nil end end
 		for _,model in animals:GetChildren() do
 			if not model:IsA("Model") or rigs[model] then continue end
 			local root=model:FindFirstChild("HumanoidRootPart")
 			local kind=model:GetAttribute("ForestKind")
-			if root and root:IsA("BasePart") and kind and (root.Position-eye).Magnitude<215 then
+			if root and root:IsA("BasePart") and kind and (root.Position-origin).Magnitude<215 then
 				rigs[model]={tick=skin(model,root,kind),root=root,last=now}
 			end
 		end
 		for part,text in labels do
+			-- BillboardGui.MaxDistance measures from the elevated lens.
+			text.Visible=(part.Position-origin).Magnitude<=64
+			if not text.Visible then continue end
 			local spawnAt=part:GetAttribute("SpawnAt")
 			if part.Name:match("^Scroll%d") then
 				local title=if part.Name=="Scroll1" then "Небо" else "Земля"
@@ -205,11 +209,11 @@ local function start()
 	end
 	game:GetService("RunService").RenderStepped:Connect(function()
 		local camera=workspace.CurrentCamera;if not camera then return end
-		local now=workspace:GetServerTimeNow();local eye=camera.CFrame.Position
-		if now>=nextScan then nextScan=now+.12;scan(now,eye) end
+		local now=workspace:GetServerTimeNow();local origin=camera.Focus.Position
+		if now>=nextScan then nextScan=now+.12;scan(now,origin,camera.CFrame.Position) end
 		for m,r in rigs do
 			if not r.root.Parent or not m.Parent then rigs[m]=nil;continue end
-			local dist=(r.root.Position-eye).Magnitude
+			local dist=(r.root.Position-origin).Magnitude
 			if dist>210 or (dist>90 and now-r.last<.075) then continue end
 			r.tick(now,math.min(.1,now-r.last));r.last=now
 		end

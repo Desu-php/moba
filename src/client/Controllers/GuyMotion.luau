@@ -16,7 +16,7 @@ local function pulse(t:number,a:number,b:number,c:number):number
 end
 
 -- Both participants sample one arc. The server sends the actual contact time after the dash.
-type Pair = {caster:Model,target:Model,id:string,start:number,finish:number,floor:number,axes:{Vector3},orbit:number?}
+type Pair = {caster:Model,target:Model,id:string,start:number,finish:number,floor:number,axes:{Vector3}}
 local pairsByModel:{[Model]:Pair} = {}
 function Motion.link(caster:Model,target:Model,id:string,start:number,finish:number,floor:number,heading:Vector3?)
 	local axes:{Vector3}={}
@@ -152,25 +152,15 @@ function Ura.center(model:Model,now:number):(Vector3?,number)
 	local pos=pair.target:GetPivot().Position
 	return Vector3.new(pos.X,pair.floor+height,pos.Z)+offset,t
 end
-function Ura.camera(model:Model,now:number,yaw:number):(Vector3?,number,number)
+function Ura.camera(model:Model,now:number):(Vector3?,number)
 	local pair=active(model,now)
-	if not pair or pair.id~="GuyUra" then return nil,0,0 end
-	if not pair.orbit then
-		-- Choose the less obstructed side once. Keep manual mouse yaw independent of this offset.
-		local best=-math.huge
-		for _,angle in {0,math.rad(52),math.rad(-52)} do
-			local look=CFrame.Angles(0,yaw+angle,0).LookVector
-			local score=-.1*math.abs(angle)
-			for _,axis in pair.axes do score+=1-math.abs(look:Dot(axis)) end
-			if score>best then best=score;pair.orbit=angle end
-		end
-	end
+	if not pair or pair.id~="GuyUra" then return nil,0 end
 	local t=Ura.duration*(now-pair.start)/(pair.finish-pair.start)
 	local offset=path(pair,t)
 	local weight=ease(t,0,.23)*(1-ease(t,1.84,2.2))
 	local base=pair.target:GetPivot().Position
 	-- Follow the pair, never the rapidly changing heading of the attacker.
-	return Vector3.new(base.X,pair.floor+Ura.height(t,false)*.84+1,base.Z)+offset*.67,weight,(pair.orbit or 0)*ease(t,0,.44)*(1-ease(t,1.82,2.2))
+	return Vector3.new(base.X,pair.floor+Ura.height(t,false)*.84+1,base.Z)+offset*.67,weight
 end
 
 

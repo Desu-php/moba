@@ -53,7 +53,7 @@ end
 
 while base.Parent do
 	local camera = workspace.CurrentCamera
-	if camera and (camera.CFrame.Position - origin.Position).Magnitude < 240 then break end
+	if camera and (camera.Focus.Position - origin.Position).Magnitude < 240 then break end
 	task.wait(0.4)
 end
 if not base.Parent or base:GetAttribute("IsDestroyed") then return end

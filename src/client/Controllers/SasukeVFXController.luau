@@ -54,7 +54,7 @@ end
 function V.Message(message:any)
  if message.kind~="Sasuke" or typeof(message.position)~="Vector3" then return end
  if message.id=="AreaEnd" or message.id=="FireEnd" then Spells.Message(message);return end
- local camera=workspace.CurrentCamera;if camera and (camera.CFrame.Position-message.position).Magnitude>300 then return end
+ local camera=workspace.CurrentCamera;if camera and (camera.Focus.Position-message.position).Magnitude>300 then return end
  if message.id=="ChibakuDrop" then
   for i=#effects,1,-1 do local e=effects[i];if e.id=="Chibaku" and e.caster==message.character then e.folder:Destroy();table.remove(effects,i) end end
  end
@@ -143,7 +143,7 @@ function V.Start()
     local form=(model:GetAttribute("ItachiForm") or 0) :: number
     if form>0 or model:FindFirstChild("ItachiAvatar") then
      local camera=workspace.CurrentCamera
-     if model:GetAttribute("KakashiConcealed") or (camera and (model:GetPivot().Position-camera.CFrame.Position).Magnitude>230) then form=0 end
+     if model:GetAttribute("KakashiConcealed") or (camera and (model:GetPivot().Position-camera.Focus.Position).Magnitude>230) then form=0 end
      require(script.Parent.ItachiEffects).avatar(model,form)
      if form>0 then Susanoo.Update(model,now,dt) end
     end

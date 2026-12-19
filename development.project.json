@@ -20,7 +20,7 @@
     "StarterPlayer": {
       "$properties": {
         "GameSettingsAvatar": "R15",
-        "LoadCharacterAppearance": false
+        "LoadCharacterAppearance": false, "DevComputerMovementMode": "Scriptable", "EnableMouseLockOption": false
       },
       "$ignoreUnknownInstances": true,
       "StarterPlayerScripts": {

@@ -290,7 +290,7 @@ end
 local live=0
 function E.play(msg)
  local camera=workspace.CurrentCamera
- if not camera or not msg.point or live>=32 or (camera.CFrame.Position-msg.point).Magnitude>200 then return end
+ if not camera or not msg.point or live>=32 or (camera.Focus.Position-msg.point).Magnitude>200 then return end
  local id=msg.id
  local duration=math.max(.1,msg.duration or .5)
  if id=="ItachiYasaka" then duration=.6 end

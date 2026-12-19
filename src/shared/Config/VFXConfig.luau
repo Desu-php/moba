@@ -12,7 +12,7 @@ end
 
 return table.freeze({
 	nearShot = nearShot,
-	ShotCameraMargin = 64, -- over-shoulder camera, large forms and movement between snapshots
+	ShotCameraMargin = 64, -- allow for movement between viewer and projectile snapshots
 	ShotBatchSize = 8,
 	MaxEffects = 24,
 	MinionViewDistance = 220,

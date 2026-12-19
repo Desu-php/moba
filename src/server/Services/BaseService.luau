@@ -40,7 +40,11 @@ function BaseService.Start(map: Folder, roundId: number?)
 		else
 			billboard.StudsOffset = Vector3.new(0, 6, 0)
 		end
-		billboard.AlwaysOnTop = true; billboard.MaxDistance = 240; billboard.Parent = root
+		billboard.AlwaysOnTop = true
+		billboard.Enabled = false
+		billboard:SetAttribute("DisplayRange", 240)
+		billboard:AddTag("BattlefieldLabel")
+		billboard.Parent = root
 		table.insert(boards, billboard)
 		local label = Instance.new("TextLabel"); label.Size = UDim2.fromScale(1, 0.65)
 		label.BackgroundTransparency = 1; label.TextColor3 = Color3.new(1, 1, 1); label.TextStrokeTransparency = 0.4
@@ -60,7 +64,7 @@ function BaseService.Start(map: Folder, roundId: number?)
 				root.CanCollide = false; root.CanQuery = false
 				if statue then
 					-- Leave the stone dais in place. StructureReset restores the statue.
-					billboard.Enabled = false
+					billboard:SetAttribute("DisplayRange", 0)
 					for _, part in statue:GetChildren() do
 						if part:IsA("BasePart") then
 							part.Transparency = 1

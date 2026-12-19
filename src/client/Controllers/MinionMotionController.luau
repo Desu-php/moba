@@ -69,6 +69,7 @@ function Motion.Start()
 		local now = workspace:GetServerTimeNow()
 		if now >= nextScan then nextScan = now + .5; scan() end
 		local camera = workspace.CurrentCamera
+		local origin = if camera then camera.Focus.Position else nil
 		-- Spread new waves across frames. Keep mounted details until the model despawns.
 		local budget = 2
 		for model, rig in rigs do
@@ -76,7 +77,7 @@ function Motion.Start()
 			if not model:IsDescendantOf(workspace) or not rig.root:IsDescendantOf(model) or not rig.humanoid:IsDescendantOf(model) then
 				reset(rig); Appearance.Release(model); rigs[model] = nil; continue
 			end
-			local distance = if camera then (camera.CFrame.Position - rig.root.Position).Magnitude else math.huge
+			local distance = if origin then (origin - rig.root.Position).Magnitude else math.huge
 			if not rig.dressed and distance <= Poses.FarDistance then
 				if budget == 0 then continue end
 				budget -= 1

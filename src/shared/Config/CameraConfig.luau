@@ -1,18 +1,20 @@
 --!strict
--- PC camera defaults. LocalPlayer CombatCamera* attributes may override these
--- within the bounds enforced by CombatCameraRules (e.g. a settings menu).
+-- Both teams see their lane running from lower left to upper right.
 return table.freeze({
-	Sensitivity = 0.18, -- Degrees per mouse pixel; rotation is never smoothed.
-	Distance = 11,
-	Height = 2.6,
-	Shoulder = 0,
-	LargeFormShoulder = 1.8,
-	Smoothing = 25, -- Follow interpolation rate; 0 means immediate follow.
-	MinimumPitch = -65,
-	MaximumPitch = 75,
-	InitialPitch = -10,
-	CollisionRadius = 0.45,
-	CollisionPadding = 0.15,
-	ReturnSpeed = 14,
-	TeleportDistance = 30,
+	Yaw = -45,
+	Depression = 51,
+	FieldOfView = 41,
+	Distance = 79,
+	MinimumDistance = 58,
+	MaximumDistance = 118,
+	ZoomStep = 7,
+	LargeFormScale = 1.28,
+	KuramaScale = 1.75,
+	Smoothing = 22,
+	ZoomSpeed = 10,
+	TeleportDistance = 32,
+	HeroScreenY = 0.43,
+	AimDeadzone = 0.85,
+	ScoutRange = 145,
+	ScoutSpeed = 10,
 })

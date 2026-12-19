@@ -366,7 +366,7 @@ function View.start()
 		for model,a in actors do
 			if not model.Parent then actors[model]=nil;seen[model]=nil;continue end
 			local target=a.root.CFrame
-			local near=not camera or (target.Position-camera.CFrame.Position).Magnitude<=240
+			local near=not camera or (target.Position-camera.Focus.Position).Magnitude<=240
 			local pose=a.anchor.CFrame
 			-- Keep distant summons moving at a lower update rate.
 			local elapsed=dt+a.deferred

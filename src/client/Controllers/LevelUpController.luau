@@ -77,7 +77,7 @@ function Controller.Start()
 		local root = hero:FindFirstChild("HumanoidRootPart")
 		local hp = hero:FindFirstChildOfClass("Humanoid")
 		local camera = workspace.CurrentCamera
-		if root and root:IsA("BasePart") and hp and hp.Health > 0 and camera and (camera.CFrame.Position - root.Position).Magnitude <= 125 then
+		if root and root:IsA("BasePart") and hp and hp.Health > 0 and camera and (camera.Focus.Position - root.Position).Magnitude <= 125 then
 			play(root, hp)
 		end
 	end)
