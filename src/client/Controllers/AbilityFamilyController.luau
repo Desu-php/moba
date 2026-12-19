@@ -115,8 +115,9 @@ function Module.Start(panel:Frame)
   Controller.CancelCloneCommand()
   Controller.TryCast(id)
  end
- for i=1,5 do
+ for i=1,#Kit.Numbers do
   local b=View.skill(panel,"AbilitySlot"..i,i)
+  b:SetAttribute("SkillCount",#Kit.Numbers)
   buttons[i]=b
   Touch.bind(b,blocked,function() return choices(i) end,function() if Pointer.hudClick() then activate(i) end end)
  end

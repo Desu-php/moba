@@ -1,8 +1,9 @@
 --!strict
 -- Centres measured inward from the lower-right corner of the device-safe area.
--- Additional seals fill a second arc without moving the attack button.
-local arc = {{135,37},{123,108},{39,135},{207,37},{184,104},{143,166},{77,195}}
-local Layout = { Width=262, Height=100, AttackX=52, AttackY=51, AttackSize=82, Size=56 }
+local Layout = {
+	Width=262, Height=100, AttackX=128, AttackY=128, AttackSize=82,
+	Radius=92, Size=56, DiscSize=46,
+}
 
 -- Only visible heroes take a row. Keep the local bar closest to its owner,
 -- then lift overlapping bars by the minimum number of screen pixels.
@@ -30,9 +31,11 @@ function Layout.metrics(w: number,h: number): (number,number)
 	return scale, (left+right)/2
 end
 
-function Layout.slot(index: number): (number,number)
-	local center = arc[index]
-	return center[1], center[2]
+-- Number clockwise from the lower left with slot 3 at the top. Reserve
+-- locked slots so learning a technique never moves one under the thumb.
+function Layout.slot(index: number, count: number): (number,number)
+	local angle = math.pi/2 + (index-3)*2*math.pi/count
+	return Layout.AttackX + Layout.Radius*math.cos(angle), Layout.AttackY + Layout.Radius*math.sin(angle)
 end
 
 -- Move by detents relative to the last change. A small reversal must not

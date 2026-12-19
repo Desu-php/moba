@@ -5461,8 +5461,9 @@ function Module.Start(panel:Frame)
   Controller.CancelCloneCommand()
   Controller.TryCast(id)
  end
- for i=1,5 do
+ for i=1,#Kit.Numbers do
   local b=View.skill(panel,"AbilitySlot"..i,i)
+  b:SetAttribute("SkillCount",#Kit.Numbers)
   buttons[i]=b
   Touch.bind(b,blocked,function() return choices(i) end,function() if Pointer.hudClick() then activate(i) end end)
  end
@@ -5643,6 +5644,21 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		obj.Size=UDim2.fromOffset(w,h)
 		obj.Position=UDim2.fromOffset(x,y)
 	end
+	-- Keep the full transparent touch target. Only shrink the artwork and its
+	-- overlays; the existing controls continue to own aim, cooldowns and books.
+	local function compact(b:TextButton)
+		local d=Layout.DiscSize
+		local inset=(Layout.Size-d)/2
+		local function child(name:string):GuiObject
+			return b:FindFirstChild(name) :: GuiObject
+		end
+		place(child("Shadow"),inset-2,inset-1,d+4,d+4)
+		place(child("Disc"),inset,inset,d,d)
+		for _,name in {"Symbol","Dim"} do place(child(name),inset+3,inset+3,d-6,d-6) end
+		place(child("Rank"),36,2,19,15)
+		place(child("Book"),4,5,13,13)
+		place(child("Hint"),1,34,54,15)
+	end
 	local stats=find("CharacterStats")
 	local statsScale=Instance.new("UIScale",stats)
 	local statsKey=find("StatsToggle"):FindFirstChild("Key") :: TextLabel
@@ -5673,7 +5689,10 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 			gold.TextSize=if enabled then 18 else 16
 			for _,b in buttons do
 				(b:FindFirstChild("Key") :: TextLabel).Visible=not enabled
-				b.Size=UDim2.fromOffset(Layout.Size,if enabled then Layout.Size else Layout.Size+13)
+				if enabled then
+					place(b,0,0,Layout.Size,Layout.Size)
+					compact(b)
+				end
 			end
 			if not enabled then
 				for obj,saved in home do obj.Size=saved.size;obj.Position=saved.pos end
@@ -5695,7 +5714,7 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		-- A newly learned technique must not move a button under the thumb.
 		for _,b in buttons do
 			if not b.Visible then continue end
-			local x,y=Layout.slot(b:GetAttribute("SkillIndex") :: number)
+			local x,y=Layout.slot(b:GetAttribute("SkillIndex") :: number,b:GetAttribute("SkillCount") :: number)
 			b.Position=UDim2.fromOffset(right-x-Layout.Size/2,bottom-y-Layout.Size/2)
 		end
 		place(find("Portrait"),3,50,46,46)
@@ -5724,9 +5743,10 @@ return TouchHUD
 						<Properties>
 							<ProtectedString name="Source"><![CDATA[--!strict
 -- Centres measured inward from the lower-right corner of the device-safe area.
--- Additional seals fill a second arc without moving the attack button.
-local arc = {{135,37},{123,108},{39,135},{207,37},{184,104},{143,166},{77,195}}
-local Layout = { Width=262, Height=100, AttackX=52, AttackY=51, AttackSize=82, Size=56 }
+local Layout = {
+	Width=262, Height=100, AttackX=128, AttackY=128, AttackSize=82,
+	Radius=92, Size=56, DiscSize=46,
+}
 
 -- Only visible heroes take a row. Keep the local bar closest to its owner,
 -- then lift overlapping bars by the minimum number of screen pixels.
@@ -5754,9 +5774,11 @@ function Layout.metrics(w: number,h: number): (number,number)
 	return scale, (left+right)/2
 end
 
-function Layout.slot(index: number): (number,number)
-	local center = arc[index]
-	return center[1], center[2]
+-- Number clockwise from the lower left with slot 3 at the top. Reserve
+-- locked slots so learning a technique never moves one under the thumb.
+function Layout.slot(index: number, count: number): (number,number)
+	local angle = math.pi/2 + (index-3)*2*math.pi/count
+	return Layout.AttackX + Layout.Radius*math.cos(angle), Layout.AttackY + Layout.Radius*math.sin(angle)
 end
 
 -- Move by detents relative to the last change. A small reversal must not
@@ -21526,6 +21548,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 	end
 	for i,group in D.Groups do
 		local b=View.skill(panel,family..i,i)
+		b:SetAttribute("SkillCount",#D.Groups)
 		pageButtons[i]=b
 		local key=b:FindFirstChild("Key") :: TextLabel
 		local title=b:FindFirstChild("Name") :: TextLabel

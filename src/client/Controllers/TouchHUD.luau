@@ -62,6 +62,21 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		obj.Size=UDim2.fromOffset(w,h)
 		obj.Position=UDim2.fromOffset(x,y)
 	end
+	-- Keep the full transparent touch target. Only shrink the artwork and its
+	-- overlays; the existing controls continue to own aim, cooldowns and books.
+	local function compact(b:TextButton)
+		local d=Layout.DiscSize
+		local inset=(Layout.Size-d)/2
+		local function child(name:string):GuiObject
+			return b:FindFirstChild(name) :: GuiObject
+		end
+		place(child("Shadow"),inset-2,inset-1,d+4,d+4)
+		place(child("Disc"),inset,inset,d,d)
+		for _,name in {"Symbol","Dim"} do place(child(name),inset+3,inset+3,d-6,d-6) end
+		place(child("Rank"),36,2,19,15)
+		place(child("Book"),4,5,13,13)
+		place(child("Hint"),1,34,54,15)
+	end
 	local stats=find("CharacterStats")
 	local statsScale=Instance.new("UIScale",stats)
 	local statsKey=find("StatsToggle"):FindFirstChild("Key") :: TextLabel
@@ -92,7 +107,10 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 			gold.TextSize=if enabled then 18 else 16
 			for _,b in buttons do
 				(b:FindFirstChild("Key") :: TextLabel).Visible=not enabled
-				b.Size=UDim2.fromOffset(Layout.Size,if enabled then Layout.Size else Layout.Size+13)
+				if enabled then
+					place(b,0,0,Layout.Size,Layout.Size)
+					compact(b)
+				end
 			end
 			if not enabled then
 				for obj,saved in home do obj.Size=saved.size;obj.Position=saved.pos end
@@ -114,7 +132,7 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		-- A newly learned technique must not move a button under the thumb.
 		for _,b in buttons do
 			if not b.Visible then continue end
-			local x,y=Layout.slot(b:GetAttribute("SkillIndex") :: number)
+			local x,y=Layout.slot(b:GetAttribute("SkillIndex") :: number,b:GetAttribute("SkillCount") :: number)
 			b.Position=UDim2.fromOffset(right-x-Layout.Size/2,bottom-y-Layout.Size/2)
 		end
 		place(find("Portrait"),3,50,46,46)

@@ -183,6 +183,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 	end
 	for i,group in D.Groups do
 		local b=View.skill(panel,family..i,i)
+		b:SetAttribute("SkillCount",#D.Groups)
 		pageButtons[i]=b
 		local key=b:FindFirstChild("Key") :: TextLabel
 		local title=b:FindFirstChild("Name") :: TextLabel
