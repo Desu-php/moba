@@ -18,6 +18,16 @@ function Layout.skill(index: number, count: number): (number, number, number, nu
 	local center = Layout.consoleWidth(count)/2 + (index - (count+1)/2) * Layout.SkillStep
 	return center - Layout.SkillSize/2, 3, Layout.SkillSize, Layout.SkillSize
 end
+-- Clockwise in deck order. Short books sit on the upper left. Longer ones
+-- wrap around both sides, leaving the bottom free for the key or rank.
+function Layout.bookMarker(index: number, count: number, diameter: number): (number, number, number)
+	local radius = math.min(24.5, diameter/2+1.5)
+	local step = if count <= 3 then 43 elseif count == 4 then 40 else 250/(count-1)
+	local start = if count <= 3 then 224-(count-1)*step/2 elseif count == 4 then 146 else 145
+	local angle = math.rad(start+(index-1)*step)
+	local size = math.min(15, math.floor(2*radius*math.sin(math.rad(step/2))-2))
+	return radius*math.cos(angle), radius*math.sin(angle), size
+end
 -- A single row keeps keys stable while the player aims. Short books reserve
 -- just enough width for the heading, long books grow equally on both sides.
 function Layout.bookWidth(count: number, titleLength: number): number

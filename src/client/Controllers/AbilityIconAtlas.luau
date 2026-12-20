@@ -31,18 +31,20 @@ local function new(tiles:any)
    return
   end
   local pixels=assert(fallback)
-  for y=0,31 do
+  -- The small book markers never need a full 32-row fallback.
+  local rows=if parent:GetAttribute("Miniature") then 10 else 32
+  for y=0,rows-1 do
    -- Match the round crop even when EditableImage is unavailable.
-   local span=if round then math.sqrt(1-((y+.5)/16-1)^2) else 1
+   local span=if round then math.sqrt(1-((y+.5)*2/rows-1)^2) else 1
    local left=(1-span)/2
    local colors={}
    for x=0,17 do
-    local i=4*((rowStart+math.floor((y+.5)*side/32))*size.X+offset+math.round((left+span*x/17)*(side-1)))
+    local i=4*((rowStart+math.floor((y+.5)*side/rows))*size.X+offset+math.round((left+span*x/17)*(side-1)))
     table.insert(colors,ColorSequenceKeypoint.new(x/17,Color3.fromRGB(buffer.readu8(pixels,i),buffer.readu8(pixels,i+1),buffer.readu8(pixels,i+2))))
    end
    local row=Instance.new("Frame")
    row.BorderSizePixel=0;row.BackgroundColor3=Color3.new(1,1,1)
-   row.Position=UDim2.fromScale(left,y/32);row.Size=UDim2.new(span,0,1/32,1)
+   row.Position=UDim2.fromScale(left,y/rows);row.Size=UDim2.new(span,0,1/rows,1)
    local gradient=Instance.new("UIGradient");gradient.Color=ColorSequence.new(colors);gradient.Parent=row
    row.Parent=parent
   end

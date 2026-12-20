@@ -5382,6 +5382,7 @@ local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local artKey=require(script.Parent.AbilityIconKey)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
+local BookCooldowns=require(script.Parent.BookCooldowns)
 local Lightning=require(script.Parent.SasukeLightningController)
 local NarutoMenu=require(script.Parent.NarutoMenuController)
 local NarutoGroups=require(game.ReplicatedStorage.Shared.Abilities.NarutoMenu)
@@ -5394,25 +5395,12 @@ local Pointer=require(script.Parent.AbilityPointerInput)
 local Descriptions=require(script.Parent.AbilityDescriptions) :: {[string]:string}
 local Module={}
 local started=false
-local function sasukeHints(family:string,c:Model,rank:number,now:number):{string}
- local hints:{string}={}
- for _,key in Eyes.Keys do
-  local id:string?
-  if family=="Lightning" then id=LightningMenu.resolve(key,c:GetAttribute("ChidoriHeld")==true)
-  elseif family=="Fire" then id=FireMenu.resolve(key,(c:GetAttribute("KirinReadyAt") or 0) :: number,(c:GetAttribute("KirinUntil") or 0) :: number,now)
-  else id=Eyes.resolve(key,rank,(c:GetAttribute("SusanooForm") or 0) :: number) end
-  if id and Controller.IsUnlocked(id) then
-   local name=if family=="Eyes" then Eyes.shortName(key) else Sasuke.Spells[id].name
-   table.insert(hints,key.." · "..name)
-  end
- end
- return hints
-end
 function Module.Start(panel:Frame)
  if started then return end;started=true
  local player=Players.LocalPlayer
  player:SetAttribute("AbilityFamily",nil)
  local buttons:{TextButton}={}
+ local covers:{BookCooldowns.Cover}={}
  local function hero():string return tostring(player:GetAttribute("HeroId")) end
  local function form():number
   local c=player.Character;local h=if c then c:FindFirstChildOfClass("Humanoid") else nil
@@ -5494,6 +5482,7 @@ function Module.Start(panel:Frame)
   local b=View.skill(panel,"AbilitySlot"..i,i)
   b:SetAttribute("SkillCount",#Kit.Numbers)
   buttons[i]=b
+  covers[i]=BookCooldowns.new(b)
   Touch.bind(b,blocked,function() return choices(i) end,function() if Pointer.hudClick() then activate(i) end end)
  end
  Input.InputBegan:Connect(function(input,processed)
@@ -5543,23 +5532,38 @@ function Module.Start(panel:Frame)
    local name=b:FindFirstChild("Name") :: TextLabel
    key.Text=Kit.keyLabel(heroId,i)
    name.Text=if id=="CloneCommand" then "Ко мне" elseif id=="AodaGuardSelf" then "Защита Аоды" elseif eyeToggle then Eyes.name(skillRank) elseif complete and i==2 then (if id=="Kirin" then "Применить Кирин" else "Подготовить Кирин") else slot.name
-   local reason:string?;local remaining:number;local duration:number
-   if slot.quick then
+   local selected=selectedId==id
+   local hovered=tooltip.hovered(b)
+   local hints:{string}={}
+   local reason:string?=nil
+   local remaining,duration=0,0
+   if menu then
+    local cover=covers[i]
+    if isNaruto then
+     for _,entry in NarutoGroups.entries(i,NarutoMenu.context()) do
+      cover.add(heroId,entry.id,entry.quick)
+      if selectedId==entry.id then selected=true end
+      if hovered then table.insert(hints,entry.key.." · "..entry.name) end
+     end
+    else
+     for _,shortcut in Eyes.Keys do
+      local skill=lightning.resolve(shortcut,family)
+      if not skill or not Controller.IsUnlocked(skill) then continue end
+      cover.add(heroId,skill)
+      if selectedId==skill then selected=true end
+      if hovered then
+       local label=if family=="Eyes" then Eyes.shortName(shortcut) else Sasuke.Spells[skill].name
+       table.insert(hints,shortcut.." · "..label)
+      end
+     end
+    end
+    cover.finish()
+   elseif slot.quick then
     local quickReason,left,_,length=Controller.QuickStatus(wanted(i))
     reason,remaining,duration=quickReason,left,length
    else reason=Controller.AbilityUnavailable(id);remaining,duration=Controller.Cooldown(id) end
    CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
    local active=c~=nil and ((eyeToggle and ((c:GetAttribute("SasukeMode") or 0) :: number)>0) or (id=="SageMode" and c:GetAttribute("SagePhase")=="Active") or (id=="KCM" and c:GetAttribute("KcmActive")==true) or (id=="Susanoo" and c:GetAttribute("SusanooForm")==2))
-   local selected=selectedId==id
-   local hovered=tooltip.hovered(b)
-   local entries=if isNaruto and menu and (selectedId or hovered) then NarutoGroups.entries(i,NarutoMenu.context()) else nil
-   if selectedId and menu then
-    if entries then
-     for _,entry in entries do if entry.id==selectedId then selected=true;break end end
-    elseif family=="Lightning" then selected=LightningMenu.allowed(selectedId)
-    elseif family=="Fire" then selected=FireMenu.allowed(selectedId)
-    elseif family=="Eyes" then selected=Eyes.allowed(selectedId) end
-   end
    local actionHint:string?=nil
    if heroId=="Sasuke" and i==2 and c then
     local ready=(c:GetAttribute("KirinReadyAt") or 0) :: number
@@ -5574,12 +5578,6 @@ function Module.Start(panel:Frame)
    status.Text=if menu then (if open then "ОТКРЫТО" else "ОТКРЫТЬ") elseif active then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then "Закрыто" elseif remaining>0 then math.ceil(remaining).." с" else "Готово"
    if not hovered then continue end
    if menu then
-    local hints:{string}={}
-    if entries then
-     for _,entry in entries do table.insert(hints,entry.key.." · "..entry.name) end
-    elseif c and heroId=="Sasuke" then
-     hints=sasukeHints(family,c,skillRank,now)
-    end
     local list=if #hints>0 then table.concat(hints,"    ") else slot.hint
     if id=="Rasengan" then list..="\n"..Descriptions.CloneComboKeys.."  ·  Клоны с Расенганом" end
     tooltip.show(b,key.Text,name.Text,list,nil,if open then "Закрыть" else "Открыть")
@@ -5702,10 +5700,9 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 			return b:FindFirstChild(name) :: GuiObject
 		end
 		place(child("Shadow"),inset-2,inset-1,d+4,d+4)
-		place(child("Disc"),inset,inset,d,d)
+		for _,name in {"Disc","Book"} do place(child(name),inset,inset,d,d) end
 		for _,name in {"Symbol","Dim"} do place(child(name),inset+3,inset+3,d-6,d-6) end
 		place(child("Rank"),36,2,19,15)
-		place(child("Book"),4,5,13,13)
 		place(child("Hint"),1,34,54,15)
 	end
 	local stats=find("CharacterStats")
@@ -6765,6 +6762,102 @@ return {
 }
 ]]></ProtectedString>
 							<string name="Name">SpellIconData4</string>
+						</Properties>
+					</Item>
+					<Item class="ModuleScript" referent="RBX32D1B18BD8DC4D53A02E685E48EF827F">
+						<Properties>
+							<ProtectedString name="Source"><![CDATA[--!strict
+-- Updated with the existing HUD refresh. These are passive children of the
+-- original button, so tapping a marker still opens/aims the same book.
+local Controller = require(script.Parent.AbilityController)
+local View = require(script.Parent.MobaHUDView)
+local Layout = require(script.Parent.HUDLayout)
+local Icons = require(script.Parent.HUDIcons)
+local ready = Color3.fromRGB(112,241,207)
+local blocked = Color3.fromRGB(118,133,156)
+local cooling = Color3.fromRGB(255,148,78)
+
+local function marker(parent: Frame, index: number)
+	local disc = View.frame(parent,"Technique"..index,UDim2.new(),UDim2.new())
+	disc.AnchorPoint = Vector2.new(.5,.5)
+	disc.BackgroundColor3 = View.Ink
+	View.round(disc)
+	local rim = View.rim(disc,ready,1)
+	local icon = View.frame(disc,"Icon",UDim2.new(1,-2,1,-2),UDim2.fromOffset(1,1))
+	icon.BackgroundTransparency = 1
+	icon:SetAttribute("RoundArt",true)
+	icon:SetAttribute("Miniature",true)
+	local timer = View.label(disc,"Seconds",UDim2.fromScale(1,1),UDim2.new(),12)
+	timer.Font = Enum.Font.GothamBold
+	timer.BackgroundColor3 = View.Ink
+	timer.TextColor3 = Color3.new(1,1,1)
+	timer.ZIndex = 2
+	View.round(timer)
+	View.fit(timer,12)
+	return {disc=disc, icon=icon, rim=rim, timer=timer, hero="", id="", seconds=-1, color=ready}
+end
+
+export type Cover = {add: (string, string, string?) -> (), finish: () -> ()}
+local function new(button: TextButton): Cover
+	local layer = button:FindFirstChild("Book") :: Frame
+	local markers: {typeof(marker(layer,1))} = {}
+	local count, previous, diameter = 0, 0, 0
+	local function add(hero: string, id: string, quick: string?)
+		count += 1
+		local item = markers[count]
+		if not item then
+			item = marker(layer,count)
+			markers[count] = item
+		end
+		if item.hero ~= hero or item.id ~= id then
+			item.hero, item.id = hero, id
+			item.disc:SetAttribute("AbilityId",id)
+			item.icon:ClearAllChildren()
+			Icons.paint(item.icon,hero,id)
+		end
+		-- Include required quick-cast steps and real shared cooldowns, just
+		-- as in the expanded branch. A resource/form restriction has no timer.
+		local reason: string? = nil
+		local left: number
+		if quick then
+			reason, left = Controller.TouchStatus(id,quick)
+		else
+			left = Controller.Remaining(id)
+			if left <= 0 then reason = Controller.AbilityUnavailable(id) end
+		end
+		local seconds = math.ceil(left)
+		local color = if seconds > 0 then cooling elseif reason then blocked else ready
+		if item.color ~= color then
+			item.color = color
+			item.rim.Color = color
+			item.timer.BackgroundTransparency = if seconds > 0 then .12 elseif reason then .42 else 1
+		end
+		if item.seconds ~= seconds then
+			item.seconds = seconds
+			item.timer.Text = if seconds > 0 then tostring(seconds) else ""
+		end
+	end
+	local function finish()
+		if previous ~= count or diameter ~= layer.Size.X.Offset then
+			diameter = layer.Size.X.Offset
+			layer:SetAttribute("Wide",count > 4)
+			for i,item in markers do
+				item.disc.Visible = i <= count
+				if i > count then continue end
+				local x,y,size = Layout.bookMarker(i,count,diameter)
+				item.disc.Position = UDim2.new(.5,x,.5,y)
+				item.disc.Size = UDim2.fromOffset(size,size)
+			end
+			previous = count
+		end
+		count = 0
+	end
+	return {add=add,finish=finish}
+end
+
+return {new=new}
+]]></ProtectedString>
+							<string name="Name">BookCooldowns</string>
 						</Properties>
 					</Item>
 					<Item class="ModuleScript" referent="318">
@@ -12814,18 +12907,20 @@ local function new(tiles:any)
    return
   end
   local pixels=assert(fallback)
-  for y=0,31 do
+  -- The small book markers never need a full 32-row fallback.
+  local rows=if parent:GetAttribute("Miniature") then 10 else 32
+  for y=0,rows-1 do
    -- Match the round crop even when EditableImage is unavailable.
-   local span=if round then math.sqrt(1-((y+.5)/16-1)^2) else 1
+   local span=if round then math.sqrt(1-((y+.5)*2/rows-1)^2) else 1
    local left=(1-span)/2
    local colors={}
    for x=0,17 do
-    local i=4*((rowStart+math.floor((y+.5)*side/32))*size.X+offset+math.round((left+span*x/17)*(side-1)))
+    local i=4*((rowStart+math.floor((y+.5)*side/rows))*size.X+offset+math.round((left+span*x/17)*(side-1)))
     table.insert(colors,ColorSequenceKeypoint.new(x/17,Color3.fromRGB(buffer.readu8(pixels,i),buffer.readu8(pixels,i+1),buffer.readu8(pixels,i+2))))
    end
    local row=Instance.new("Frame")
    row.BorderSizePixel=0;row.BackgroundColor3=Color3.new(1,1,1)
-   row.Position=UDim2.fromScale(left,y/32);row.Size=UDim2.new(span,0,1/32,1)
+   row.Position=UDim2.fromScale(left,y/rows);row.Size=UDim2.new(span,0,1/rows,1)
    local gradient=Instance.new("UIGradient");gradient.Color=ColorSequence.new(colors);gradient.Parent=row
    row.Parent=parent
   end
@@ -13819,6 +13914,16 @@ end
 function Layout.skill(index: number, count: number): (number, number, number, number)
 	local center = Layout.consoleWidth(count)/2 + (index - (count+1)/2) * Layout.SkillStep
 	return center - Layout.SkillSize/2, 3, Layout.SkillSize, Layout.SkillSize
+end
+-- Clockwise in deck order. Short books sit on the upper left. Longer ones
+-- wrap around both sides, leaving the bottom free for the key or rank.
+function Layout.bookMarker(index: number, count: number, diameter: number): (number, number, number)
+	local radius = math.min(24.5, diameter/2+1.5)
+	local step = if count <= 3 then 43 elseif count == 4 then 40 else 250/(count-1)
+	local start = if count <= 3 then 224-(count-1)*step/2 elseif count == 4 then 146 else 145
+	local angle = math.rad(start+(index-1)*step)
+	local size = math.min(15, math.floor(2*radius*math.sin(math.rad(step/2))-2))
+	return radius*math.cos(angle), radius*math.sin(angle), size
 end
 -- A single row keeps keys stable while the player aims. Short books reserve
 -- just enough width for the heading, long books grow equally on both sides.
@@ -17890,17 +17995,10 @@ function View.skill(panel: Frame, name: string, index: number): TextButton
 	rank.ZIndex = 3
 	View.round(rank,6)
 	View.fit(rank,11)
-	-- A vermilion seal marks a group of jutsu, independent of its active state.
-	local seal = View.frame(button,"Book",UDim2.fromOffset(13,13),UDim2.fromOffset(0,3))
-	seal.Rotation = 45
-	seal.BackgroundColor3 = Color3.fromRGB(183,55,34)
-	seal.ZIndex = 3
-	View.round(seal,2)
-	View.rim(seal,Color3.fromRGB(255,198,121),1)
-	for _,x in {4,8} do
-		local line = View.frame(seal,"Fold",UDim2.fromOffset(2,7),UDim2.fromOffset(x-1,3))
-		line.BackgroundColor3 = Color3.fromRGB(255,231,193)
-	end
+	local seal = View.frame(button,"Book",disc.Size,disc.Position)
+	seal.BackgroundTransparency = 1
+	seal.ZIndex = 4
+	seal.Visible = false
 	local hint = View.label(button,"Hint",UDim2.fromOffset(64,17),UDim2.fromOffset(-4,33),12)
 	hint.Font = Enum.Font.GothamBold
 	hint.BackgroundTransparency = .04
@@ -17934,6 +18032,14 @@ function View.skillState(button: TextButton, active: boolean, selected: boolean,
 	medal.Text = numerals[rank] or tostring(rank)
 	local seal = button:FindFirstChild("Book") :: Frame
 	seal.Visible = book
+	if rank > 0 then
+		local compact = seal.Size.X.Offset < Layout.SkillSize
+		if book and seal:GetAttribute("Wide") then
+			medal.Position = if compact then UDim2.fromOffset(18.5,41) else UDim2.fromOffset(41,54)
+		else
+			medal.Position = if compact then UDim2.fromOffset(36,2) else UDim2.new(1,-17,0,0)
+		end
+	end
 	local dim = button:FindFirstChild("Dim") :: Frame
 	local clock = (button:FindFirstChild("Symbol") :: Frame):FindFirstChild("Cooldown")
 	dim.Visible = disabled and not active and not selected and not (clock and clock:IsA("Frame") and clock.Visible)
@@ -21987,6 +22093,7 @@ local Icons=require(script.Parent.HUDIcons)
 local artKey=require(script.Parent.AbilityIconKey)
 local Tooltip=require(script.Parent.AbilityTooltip)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
+local BookCooldowns=require(script.Parent.BookCooldowns)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
 local Layout=require(script.Parent.HUDLayout)
@@ -22050,6 +22157,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 	deck.Visible=false
 	local page=1
 	local pageButtons:{TextButton}={}
+	local covers:{BookCooldowns.Cover}={}
 	local spells:{TextButton}={}
 	local heading=View.label(deck,"GroupName",UDim2.new(),UDim2.new(),14)
 	local dock=Book.dock(panel,deck,heading)
@@ -22153,6 +22261,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 		local b=View.skill(panel,family..i,i)
 		b:SetAttribute("SkillCount",#D.Groups)
 		pageButtons[i]=b
+		covers[i]=BookCooldowns.new(b)
 		local key=b:FindFirstChild("Key") :: TextLabel
 		local title=b:FindFirstChild("Name") :: TextLabel
 		key.Text=tostring(i)
@@ -22200,8 +22309,15 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 					score+=1+current
 					rank=math.max(rank,current)
 				end
-				if not id and selectedId and selectedId==action(i,j) then selected=true end
+				if not id and b.Visible then
+					local current=action(i,j)
+					if current and Controller.IsUnlocked(current) then
+						covers[i].add(hero,current)
+						if selectedId==current then selected=true end
+					end
+				end
 			end
+			if not id then covers[i].finish() end
 			View.showRank(b,hero,score)
 			if not b.Visible then continue end
 			local open=deck.Visible and i==page
@@ -22248,7 +22364,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 			if b:GetAttribute("ActionHint")~=actionHint then b:SetAttribute("ActionHint",actionHint) end
 			local first=id or action(i,1) or group.ids[1]
 			Icons.update(b,hero,first,artKey(hero,first,id==nil,rank,gateIcon))
-			local remaining,duration=Controller.Cooldown(first)
+			local remaining,duration=0,0
+			if id then remaining,duration=Controller.Cooldown(id) end
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local status=b:FindFirstChild("Status") :: TextLabel
 			status.Text=if not id then (if open then "ОТКРЫТО" else "ОТКРЫТЬ") elseif activeEye then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then reason elseif remaining>0 then math.ceil(remaining).." с" else "Готово"

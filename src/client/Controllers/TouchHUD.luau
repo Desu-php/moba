@@ -91,10 +91,9 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 			return b:FindFirstChild(name) :: GuiObject
 		end
 		place(child("Shadow"),inset-2,inset-1,d+4,d+4)
-		place(child("Disc"),inset,inset,d,d)
+		for _,name in {"Disc","Book"} do place(child(name),inset,inset,d,d) end
 		for _,name in {"Symbol","Dim"} do place(child(name),inset+3,inset+3,d-6,d-6) end
 		place(child("Rank"),36,2,19,15)
-		place(child("Book"),4,5,13,13)
 		place(child("Hint"),1,34,54,15)
 	end
 	local stats=find("CharacterStats")

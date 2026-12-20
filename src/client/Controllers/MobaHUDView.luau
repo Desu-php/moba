@@ -98,17 +98,10 @@ function View.skill(panel: Frame, name: string, index: number): TextButton
 	rank.ZIndex = 3
 	View.round(rank,6)
 	View.fit(rank,11)
-	-- A vermilion seal marks a group of jutsu, independent of its active state.
-	local seal = View.frame(button,"Book",UDim2.fromOffset(13,13),UDim2.fromOffset(0,3))
-	seal.Rotation = 45
-	seal.BackgroundColor3 = Color3.fromRGB(183,55,34)
-	seal.ZIndex = 3
-	View.round(seal,2)
-	View.rim(seal,Color3.fromRGB(255,198,121),1)
-	for _,x in {4,8} do
-		local line = View.frame(seal,"Fold",UDim2.fromOffset(2,7),UDim2.fromOffset(x-1,3))
-		line.BackgroundColor3 = Color3.fromRGB(255,231,193)
-	end
+	local seal = View.frame(button,"Book",disc.Size,disc.Position)
+	seal.BackgroundTransparency = 1
+	seal.ZIndex = 4
+	seal.Visible = false
 	local hint = View.label(button,"Hint",UDim2.fromOffset(64,17),UDim2.fromOffset(-4,33),12)
 	hint.Font = Enum.Font.GothamBold
 	hint.BackgroundTransparency = .04
@@ -142,6 +135,14 @@ function View.skillState(button: TextButton, active: boolean, selected: boolean,
 	medal.Text = numerals[rank] or tostring(rank)
 	local seal = button:FindFirstChild("Book") :: Frame
 	seal.Visible = book
+	if rank > 0 then
+		local compact = seal.Size.X.Offset < Layout.SkillSize
+		if book and seal:GetAttribute("Wide") then
+			medal.Position = if compact then UDim2.fromOffset(18.5,41) else UDim2.fromOffset(41,54)
+		else
+			medal.Position = if compact then UDim2.fromOffset(36,2) else UDim2.new(1,-17,0,0)
+		end
+	end
 	local dim = button:FindFirstChild("Dim") :: Frame
 	local clock = (button:FindFirstChild("Symbol") :: Frame):FindFirstChild("Cooldown")
 	dim.Visible = disabled and not active and not selected and not (clock and clock:IsA("Frame") and clock.Visible)

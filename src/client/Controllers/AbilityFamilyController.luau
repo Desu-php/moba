@@ -11,6 +11,7 @@ local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local artKey=require(script.Parent.AbilityIconKey)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
+local BookCooldowns=require(script.Parent.BookCooldowns)
 local Lightning=require(script.Parent.SasukeLightningController)
 local NarutoMenu=require(script.Parent.NarutoMenuController)
 local NarutoGroups=require(game.ReplicatedStorage.Shared.Abilities.NarutoMenu)
@@ -23,25 +24,12 @@ local Pointer=require(script.Parent.AbilityPointerInput)
 local Descriptions=require(script.Parent.AbilityDescriptions) :: {[string]:string}
 local Module={}
 local started=false
-local function sasukeHints(family:string,c:Model,rank:number,now:number):{string}
- local hints:{string}={}
- for _,key in Eyes.Keys do
-  local id:string?
-  if family=="Lightning" then id=LightningMenu.resolve(key,c:GetAttribute("ChidoriHeld")==true)
-  elseif family=="Fire" then id=FireMenu.resolve(key,(c:GetAttribute("KirinReadyAt") or 0) :: number,(c:GetAttribute("KirinUntil") or 0) :: number,now)
-  else id=Eyes.resolve(key,rank,(c:GetAttribute("SusanooForm") or 0) :: number) end
-  if id and Controller.IsUnlocked(id) then
-   local name=if family=="Eyes" then Eyes.shortName(key) else Sasuke.Spells[id].name
-   table.insert(hints,key.." · "..name)
-  end
- end
- return hints
-end
 function Module.Start(panel:Frame)
  if started then return end;started=true
  local player=Players.LocalPlayer
  player:SetAttribute("AbilityFamily",nil)
  local buttons:{TextButton}={}
+ local covers:{BookCooldowns.Cover}={}
  local function hero():string return tostring(player:GetAttribute("HeroId")) end
  local function form():number
   local c=player.Character;local h=if c then c:FindFirstChildOfClass("Humanoid") else nil
@@ -123,6 +111,7 @@ function Module.Start(panel:Frame)
   local b=View.skill(panel,"AbilitySlot"..i,i)
   b:SetAttribute("SkillCount",#Kit.Numbers)
   buttons[i]=b
+  covers[i]=BookCooldowns.new(b)
   Touch.bind(b,blocked,function() return choices(i) end,function() if Pointer.hudClick() then activate(i) end end)
  end
  Input.InputBegan:Connect(function(input,processed)
@@ -172,23 +161,38 @@ function Module.Start(panel:Frame)
    local name=b:FindFirstChild("Name") :: TextLabel
    key.Text=Kit.keyLabel(heroId,i)
    name.Text=if id=="CloneCommand" then "Ко мне" elseif id=="AodaGuardSelf" then "Защита Аоды" elseif eyeToggle then Eyes.name(skillRank) elseif complete and i==2 then (if id=="Kirin" then "Применить Кирин" else "Подготовить Кирин") else slot.name
-   local reason:string?;local remaining:number;local duration:number
-   if slot.quick then
+   local selected=selectedId==id
+   local hovered=tooltip.hovered(b)
+   local hints:{string}={}
+   local reason:string?=nil
+   local remaining,duration=0,0
+   if menu then
+    local cover=covers[i]
+    if isNaruto then
+     for _,entry in NarutoGroups.entries(i,NarutoMenu.context()) do
+      cover.add(heroId,entry.id,entry.quick)
+      if selectedId==entry.id then selected=true end
+      if hovered then table.insert(hints,entry.key.." · "..entry.name) end
+     end
+    else
+     for _,shortcut in Eyes.Keys do
+      local skill=lightning.resolve(shortcut,family)
+      if not skill or not Controller.IsUnlocked(skill) then continue end
+      cover.add(heroId,skill)
+      if selectedId==skill then selected=true end
+      if hovered then
+       local label=if family=="Eyes" then Eyes.shortName(shortcut) else Sasuke.Spells[skill].name
+       table.insert(hints,shortcut.." · "..label)
+      end
+     end
+    end
+    cover.finish()
+   elseif slot.quick then
     local quickReason,left,_,length=Controller.QuickStatus(wanted(i))
     reason,remaining,duration=quickReason,left,length
    else reason=Controller.AbilityUnavailable(id);remaining,duration=Controller.Cooldown(id) end
    CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
    local active=c~=nil and ((eyeToggle and ((c:GetAttribute("SasukeMode") or 0) :: number)>0) or (id=="SageMode" and c:GetAttribute("SagePhase")=="Active") or (id=="KCM" and c:GetAttribute("KcmActive")==true) or (id=="Susanoo" and c:GetAttribute("SusanooForm")==2))
-   local selected=selectedId==id
-   local hovered=tooltip.hovered(b)
-   local entries=if isNaruto and menu and (selectedId or hovered) then NarutoGroups.entries(i,NarutoMenu.context()) else nil
-   if selectedId and menu then
-    if entries then
-     for _,entry in entries do if entry.id==selectedId then selected=true;break end end
-    elseif family=="Lightning" then selected=LightningMenu.allowed(selectedId)
-    elseif family=="Fire" then selected=FireMenu.allowed(selectedId)
-    elseif family=="Eyes" then selected=Eyes.allowed(selectedId) end
-   end
    local actionHint:string?=nil
    if heroId=="Sasuke" and i==2 and c then
     local ready=(c:GetAttribute("KirinReadyAt") or 0) :: number
@@ -203,12 +207,6 @@ function Module.Start(panel:Frame)
    status.Text=if menu then (if open then "ОТКРЫТО" else "ОТКРЫТЬ") elseif active then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then "Закрыто" elseif remaining>0 then math.ceil(remaining).." с" else "Готово"
    if not hovered then continue end
    if menu then
-    local hints:{string}={}
-    if entries then
-     for _,entry in entries do table.insert(hints,entry.key.." · "..entry.name) end
-    elseif c and heroId=="Sasuke" then
-     hints=sasukeHints(family,c,skillRank,now)
-    end
     local list=if #hints>0 then table.concat(hints,"    ") else slot.hint
     if id=="Rasengan" then list..="\n"..Descriptions.CloneComboKeys.."  ·  Клоны с Расенганом" end
     tooltip.show(b,key.Text,name.Text,list,nil,if open then "Закрыть" else "Открыть")

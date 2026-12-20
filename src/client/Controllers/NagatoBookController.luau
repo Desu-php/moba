@@ -17,6 +17,7 @@ local Icons=require(script.Parent.HUDIcons)
 local artKey=require(script.Parent.AbilityIconKey)
 local Tooltip=require(script.Parent.AbilityTooltip)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
+local BookCooldowns=require(script.Parent.BookCooldowns)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
 local Layout=require(script.Parent.HUDLayout)
@@ -80,6 +81,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 	deck.Visible=false
 	local page=1
 	local pageButtons:{TextButton}={}
+	local covers:{BookCooldowns.Cover}={}
 	local spells:{TextButton}={}
 	local heading=View.label(deck,"GroupName",UDim2.new(),UDim2.new(),14)
 	local dock=Book.dock(panel,deck,heading)
@@ -183,6 +185,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 		local b=View.skill(panel,family..i,i)
 		b:SetAttribute("SkillCount",#D.Groups)
 		pageButtons[i]=b
+		covers[i]=BookCooldowns.new(b)
 		local key=b:FindFirstChild("Key") :: TextLabel
 		local title=b:FindFirstChild("Name") :: TextLabel
 		key.Text=tostring(i)
@@ -230,8 +233,15 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 					score+=1+current
 					rank=math.max(rank,current)
 				end
-				if not id and selectedId and selectedId==action(i,j) then selected=true end
+				if not id and b.Visible then
+					local current=action(i,j)
+					if current and Controller.IsUnlocked(current) then
+						covers[i].add(hero,current)
+						if selectedId==current then selected=true end
+					end
+				end
 			end
+			if not id then covers[i].finish() end
 			View.showRank(b,hero,score)
 			if not b.Visible then continue end
 			local open=deck.Visible and i==page
@@ -278,7 +288,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 			if b:GetAttribute("ActionHint")~=actionHint then b:SetAttribute("ActionHint",actionHint) end
 			local first=id or action(i,1) or group.ids[1]
 			Icons.update(b,hero,first,artKey(hero,first,id==nil,rank,gateIcon))
-			local remaining,duration=Controller.Cooldown(first)
+			local remaining,duration=0,0
+			if id then remaining,duration=Controller.Cooldown(id) end
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local status=b:FindFirstChild("Status") :: TextLabel
 			status.Text=if not id then (if open then "ОТКРЫТО" else "ОТКРЫТЬ") elseif activeEye then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then reason elseif remaining>0 then math.ceil(remaining).." с" else "Готово"

@@ -114,6 +114,32 @@ for count=1,9 do
  end
 end
 check(Layout.bookWidth(1,5)<Layout.bookWidth(1,39),"a short title with one spell stays compact")
+-- Include the one-pixel rim, the rank and the desktop hotkey. Even two
+-- adjacent large books must fit inside their own columns.
+for _,diameter in {Layout.SkillSize,require("../src/client/Controllers/TouchLayout").DiscSize} do
+ local compact=diameter<Layout.SkillSize
+ for count=1,9 do
+  context=string.format("Book markers %d px, %d spells",diameter,count)
+  local wide=count>4
+  local rankX=if compact then (if wide then 18.5 else 36) else (if wide then 41 else 39)
+  local rankY=if compact then (if wide then 41 else 2) else (if wide then 54 else 0)
+  for i=1,count do
+   local x,y,size=Layout.bookMarker(i,count,diameter)
+   local radius=size/2+1
+   check(size>=11 and math.abs(x)+radius<Layout.SkillStep/2,"marker fits its column")
+   check(y-radius>=-Layout.SkillSize/2-Layout.DeckGap,"marker clears open deck")
+   local dx=x+28-math.clamp(x+28,rankX,rankX+(if compact then 19 else 22))
+   local dy=y+28-math.clamp(y+28,rankY,rankY+(if compact then 15 else 16))
+   check(dx*dx+dy*dy>=radius^2,"marker clears rank")
+   if not compact then check(x*x+(y-29)^2>=(radius+12.5)^2,"marker clears key") end
+   if count<=3 then check(x<0 and y<0,"short arc stays on upper left") end
+   for j=1,i-1 do
+    local px,py,previousSize=Layout.bookMarker(j,count,diameter)
+    check((px-x)^2+(py-y)^2>=(radius+previousSize/2+1)^2,"timers do not overlap")
+   end
+  end
+ end
+end
 context="Ultrawide"
 check(Layout.scale(2560,1080)==Layout.scale(1920,1080),"roster does not stretch")
 local widest=Layout.consoleWidth(8)
