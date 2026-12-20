@@ -14,7 +14,7 @@ local function fortress(template: string, title: string, side: number)
 	local frame = CFrame.new(356 * side, 1.8, 0) * CFrame.Angles(0, -side * math.pi / 2, 0)
 	local scale = 0.64
 	local function point(x: number, y: number, z: number): Vector3
-		return frame:PointToWorldSpace(Vector3.new(x, y, z) * scale)
+		return (frame:PointToWorldSpace(Vector3.new(x, y, z) * scale))
 	end
 	return {
 		Template = template, Title = title, Frame = frame, Scale = scale, CourtyardRadius = 80 * scale,

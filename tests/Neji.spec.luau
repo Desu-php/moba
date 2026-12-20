@@ -9,7 +9,8 @@ local Items=require("../src/shared/Config/ItemConfig")
 local hero=Heroes.Heroes.Neji
 assert(hero.Name=="Неджи Хьюга" and hero.HUDName=="NEJI" and hero.Profile=="Neji" and #hero.Abilities==8 and #Kit.slots("Neji")==0)
 assert(Stats.Attributes.Strength==15 and Stats.Attributes.Agility==17 and Stats.Attributes.Intelligence==13)
-assert(#Items.Picks.Neji==6 and #Items.Situational.Neji==3)
+local build=Items.Builds.Neji[1]
+assert(#build.Items==Items.Slots and #build.Situational==3)
 local learned={}
 for level=1,30 do
  Learning.apply(learned,"Neji",level)

@@ -2,57 +2,17 @@
 local Players = game:GetService("Players")
 local Storage = game:GetService("ReplicatedStorage")
 local Input = game:GetService("UserInputService")
+local Text = game:GetService("TextService")
 local Shared = Storage:WaitForChild("Shared")
 local Items = require(Shared.Config.ItemConfig)
-local Heroes = require(Shared.Config.HeroConfig).Heroes
 local Config = require(Shared.Config.ProgressionConfig)
 local Progression=require(Shared.Game.ProgressionRules)
 local Rules=Progression.configure(Config,Items.Items)
 local Suggestions = require(Shared.Game.ShopSuggestions)
 local ShopZone = require(Shared.Game.ShopZone)
 local QuickShop = require(script.Parent.QuickShopView)
-local Combat=require(Shared.Config.CombatConfig)
-local Attack=require(Shared.Combat.BasicAttackRules)
-local HeroesStats:{[string]:Progression.Configuration}={
- OrangeNinja=require(Shared.Config.NarutoStatsConfig).Progression,
- Sasuke=require(Shared.Config.SasukeStatsConfig).Progression,
- Madara=require(Shared.Config.MadaraStatsConfig), Obito=require(Shared.Config.ObitoStatsConfig),
- Guy=require(Shared.Config.GuyStatsConfig), Zabuza=require(Shared.Config.ZabuzaStatsConfig), Neji=require(Shared.Config.NejiStatsConfig),
- Kakashi=require(Shared.Config.KakashiStatsConfig), Nagato=require(Shared.Config.NagatoStatsConfig),
- Itachi=require(Shared.Config.ItachiStatsConfig),
-}
--- Compare the actual post-recipe inventory, including removed ingredients and caps.
-local function preview(hero:string,level:number,owned:{[string]:boolean},id:string):string
- local config=HeroesStats[hero]
- if not config or not Items.Items[id].Permanent or owned[id] then return "" end
- local calc=Progression.configure(config,Items.Items)
- local p=calc.new()
- p.Level=math.max(1,level)
- p.Owned=table.clone(owned)
- local a=calc.stats(p)
- calc.equip(p.Owned,id)
- local b=calc.stats(p)
- local profile=Combat.Profiles[hero]
- local function dps(v:Progression.Stats):number
-  local primary=if hero=="Guy" or hero=="Zabuza" or hero=="OrangeNinja" then v.Strength elseif hero=="Nagato" then v.Intelligence else v.Agility
-  local hit=profile.Damage+primary+v.AttackDamageBonus+profile.DamageDice*(profile.DamageSides+1)/2
-  local rate,lo,hi=Attack.summary(profile,Attack.speed(profile,v.Agility,v.Tempo))
-  return rate*hit*(lo+hi)/2*(1+.0065*v.Critical)
- end
- local parts:{string}={}
- local function delta(label:string,x:number,y:number,suffix:string)
-  if math.abs(y-x)>.001 and #parts<3 then table.insert(parts,string.format("%s %g→%g%s",label,math.round(x*10)/10,math.round(y*10)/10,suffix)) end
- end
- delta("Техники",a.Power,b.Power,"%")
- delta("Урон/с",dps(a),dps(b),"")
- delta("HP",a.MaxHealth,b.MaxHealth,"")
- delta("Броня",a.Defense,b.Defense,"")
- delta("Маг. защ.",a.MagicResistance,b.MagicResistance,"%")
- delta("Чакра",a.MaxMana,b.MaxMana,"")
- delta("КД −",a.Haste,b.Haste,"%")
- delta("Бег",a.WalkSpeed,b.WalkSpeed,"")
- return table.concat(parts,"  ·  ")
-end
+local preview = require(Shared.Game.EquipmentPreview)
+local BuildTabs = require(script.Parent.ShopBuildTabs)
 local Icons = require(script.Parent.ItemIcons)
 local Rounds = require(script.Parent.RoundController)
 local View = require(script.Parent.MobaHUDView)
@@ -179,10 +139,10 @@ function HUD.Start()
   search.Parent = panel
 
   local tabs: {[string]: TextButton} = {}
-  local sections = {"Для героя","Каталог","Инвентарь","Вторая сборка"}
-  local tabOrder = {sections[1],sections[4],sections[2],sections[3]}
-  for _, key in tabOrder do tabs[key] = button(panel,key,key) end
-  tabs[sections[2]].Text = "Весь каталог"
+  local guidePage, catalogPage, bagPage = "Для героя","Каталог","Инвентарь"
+  local sections = {guidePage,catalogPage,bagPage}
+  for _,key in sections do tabs[key] = button(panel,key,key) end
+  tabs[guidePage].Text = "Сборки"
   local filters: {[string]: TextButton} = {}
   local rail = scroll(panel,"Categories",3)
   rail.Visible = false
@@ -192,6 +152,12 @@ function HUD.Start()
    filters[key] = chip
   end
   local list = scroll(panel,"Items",4)
+  local summary = label(list,"BuildDescription","",13)
+  summary.TextWrapped = true
+  summary.TextColor3 = muted
+  local due = label(list,"Remaining","",13)
+  due.TextColor3 = gold
+  due.TextXAlignment = Enum.TextXAlignment.Right
   local core = label(list,"Core","",13)
   local situational = label(list,"Situational","ПО СИТУАЦИИ",13)
   local upgrades = label(list,"Upgrades","УЛУЧШЕНИЯ В ИНВЕНТАРЕ",13)
@@ -265,11 +231,12 @@ function HUD.Start()
   comparison.TextColor3=green
   comparison.TextXAlignment=Enum.TextXAlignment.Center
 
-  local section = sections[1]
-  local build = sections[1]
+  local section = guidePage
+  local chosen: {[string]: string} = {}
+  local expanded = false
   local priority: string? = nil
   local group: string? = nil
-  local listWidth = 0
+  local catalogX, catalogWidth, listTop, listHeight = 0,0,0,0
   local narrow = false
   local touch = false
   local tradeHeight = 34
@@ -282,7 +249,7 @@ function HUD.Start()
   local quick = QuickShop.new(gui,function() HUD.OpenFromHUD:Fire() end,function(id)
    if not shade.Visible then trade(id,false) end
   end)
-  local tiles: {[string]: {button: TextButton, cost: TextLabel, art: Frame, badge: TextLabel, search: string}} = {}
+  local tiles: {[string]: {button: TextButton, cost: TextLabel, art: Frame, badge: TextLabel, caption: TextLabel, rim: UIStroke, search: string}} = {}
   -- Limit live artwork to the viewport and one extra row on either side.
   local queued=false
   local function scheduleArt()
@@ -304,6 +271,23 @@ function HUD.Start()
   end
   list:GetPropertyChangedSignal("CanvasPosition"):Connect(scheduleArt)
   local refresh: () -> ()
+  local buildTabs = BuildTabs.new(panel,function(id)
+   local hero = tostring(player:GetAttribute("HeroId"))
+   local active = Suggestions.build(hero,chosen[hero])
+   if not active or active.Id == id then return end
+   chosen[hero] = id
+   priority = nil
+   selected = nil
+   expanded = false
+   table.clear(history)
+   list.CanvasPosition = Vector2.zero
+   status.Text = ""
+   refresh()
+  end,function()
+   expanded = not expanded
+   list.CanvasPosition = Vector2.zero
+   refresh()
+  end)
   local function setOpen(open: boolean)
    shade.Visible = open
    quick.dock.Visible = false
@@ -317,7 +301,11 @@ function HUD.Start()
    tile.ClipsDescendants = true
    local badge = label(tile,"Order","",13)
    badge.TextColor3 = gold
-   place(badge,7,4,24,19)
+   place(badge,1,1,18,18)
+   badge.TextXAlignment = Enum.TextXAlignment.Center
+   badge.ZIndex = 2
+   badge.BackgroundColor3 = View.Ink
+   View.round(badge,5)
    local art = View.frame(tile,"Art",UDim2.fromOffset(38,38),UDim2.fromScale(.5,0))
    art.Position = UDim2.new(.5,0,0,5)
    art.AnchorPoint = Vector2.new(.5,0)
@@ -335,7 +323,9 @@ function HUD.Start()
    for _,key in Items.Groups do
     if Items.Members[key][id] then keywords ..= " "..key end
    end
-   tiles[id] = {button=tile,cost=cost,art=art,badge=badge,search=fold(keywords)}
+   local rim = View.rim(tile,gold,1.6)
+   rim.Enabled = false
+   tiles[id] = {button=tile,cost=cost,art=art,badge=badge,caption=caption,rim=rim,search=fold(keywords)}
    tile.Activated:Connect(function()
     table.clear(history)
     selected = id
@@ -375,7 +365,7 @@ function HUD.Start()
    local tabY = if narrow then 86 elseif touch then 56 else 48
    local mobileDetailWidth = math.clamp(math.floor(w*.414),256,352)
    local tabWidth = (if touch then w-30-mobileDetailWidth else w-24)/#sections
-   for i,key in tabOrder do
+   for i,key in sections do
     tabs[key].TextWrapped=true
     tabs[key].TextSize=if narrow then 11 elseif touch and tabWidth < 110 then 12 else 13
     place(tabs[key],12+(i-1)*tabWidth,tabY,tabWidth-2,if touch then 40 else 32)
@@ -384,8 +374,7 @@ function HUD.Start()
    local chipWidth = if narrow then (w-24)/across elseif touch then 94 elseif compact then 104 else 114
    local chipStep = if narrow then 33 elseif touch then 44 else (h-tabY-73)/#Items.Groups
    local top = if narrow then tabY+41+math.ceil(#Items.Groups/across)*33 elseif touch then tabY+46 else tabY+37
-   local listHeight = if narrow then 274 else h-top-36
-   rail.Visible = touch
+   listHeight = if narrow then 274 else h-top-36
    if touch then
     place(rail,10,top,chipWidth+3,listHeight)
     rail.CanvasSize = UDim2.fromOffset(0,chipStep*#Items.Groups)
@@ -397,9 +386,9 @@ function HUD.Start()
     place(filters[key],x,y,chipWidth-2,chipStep-3)
    end
    local listX = if narrow then 12 else chipWidth+20
-   listWidth = if narrow then w-24 elseif touch then w-listX-mobileDetailWidth-22 elseif compact then 326 else 414
+   local listWidth = if narrow then w-24 elseif touch then w-listX-mobileDetailWidth-22 elseif compact then 326 else 414
+   catalogX,catalogWidth,listTop = listX,listWidth,top
    local detailWidth = if narrow then w-24 else w-listX-listWidth-22
-   place(list,listX,top,listWidth,listHeight)
    place(empty,listX+8,top+8,listWidth-22,48)
    local detailHeight = if narrow then 286 elseif touch then h-tabY-36 else listHeight
    place(detail,if narrow then 12 else listX+listWidth+10,if narrow then top+listHeight+4 elseif touch then tabY else top,detailWidth,detailHeight)
@@ -414,8 +403,7 @@ function HUD.Start()
    for _,line in {description,note} do
     line.Parent = if touch then info else detail
     line.TextScaled = not touch
-    line.AutomaticSize = if touch then Enum.AutomaticSize.Y else Enum.AutomaticSize.None
-    if touch then line.Size = UDim2.new(1,-7,0,0) end
+    line.AutomaticSize = Enum.AutomaticSize.None
    end
    if not touch then
     place(description,12,61,detailWidth-24,recipeY-112)
@@ -464,6 +452,7 @@ function HUD.Start()
     return
    end
    local hero = tostring(player:GetAttribute("HeroId"))
+   local build = Suggestions.build(hero,chosen[hero])
    local balance = amount("Gold")
    local upgraded = Suggestions.upgrades(owned)
    if priority and (owned[priority] or upgraded[priority]) then priority = nil end
@@ -473,22 +462,28 @@ function HUD.Start()
      quick.dock.Visible = false
      return
     end
-    local path = if build == sections[4] then Items.Alternate[hero] else Items.Picks[hero]
-    quick.show(balance,Suggestions.offers(owned,balance,path or {},priority),pending ~= nil,status.Text,status.TextColor3)
+    quick.show(balance,Suggestions.offers(owned,balance,if build then build.Items else {},priority),pending ~= nil,status.Text,status.TextColor3)
     return
    end
    local health = amount("CurrentHealth")
    onBase = inBase()
    balanceLabel.Text = tostring(balance).." зол."
-   local second=section==sections[4]
-   local guide = (section == sections[1] or second) and Items.Picks[hero] ~= nil
-   local styles=Items.Styles[hero]
-   if styles then
-    tabs[sections[1]].Text=styles[1]
-    tabs[sections[4]].Text=styles[2]
+   local guide = section == guidePage and build ~= nil
+   local bag = section == bagPage
+   local mobile = Input.PreferredInput == Enum.PreferredInput.Touch
+   local listWidth = catalogWidth
+   rail.Visible = touch and not guide
+   if guide and build then
+    listWidth += catalogX-12
+    local top = if narrow then 126 else listTop
+    local bar = buildTabs.show(Items.Builds[hero],build,mobile,expanded,top,listWidth,scale.Scale)
+    place(list,12,top+bar,listWidth,listTop+listHeight-top-bar)
+   else
+    buildTabs.hide()
+    place(list,catalogX,listTop,listWidth,listHeight)
    end
-   local bag = section == sections[3]
    for key,chip in filters do
+    chip.Visible = not guide
     chip.BackgroundColor3 = if group == key then gold else View.Card
     chip.TextColor3 = if group == key then ink else paper
    end
@@ -498,40 +493,56 @@ function HUD.Start()
     tab.BackgroundColor3 = if active then gold else View.Card
     tab.TextColor3 = if active then ink else muted
    end
-   tabs[sections[3]].Text = string.format("Инвентарь %d/%d",count,Items.Slots)
+   tabs[bagPage].Text = string.format("Инвентарь %d/%d",count,Items.Slots)
    local filter = group
    local query = fold(search.Text)
    local now = workspace:GetServerTimeNow()
    local first: string? = nil
    local nextBuy: string? = nil
    local reasons: {[string]: string} = {}
-   local columns = if touch and listWidth < 286 then 2 elseif guide or listWidth < 400 then 3 else 4
-   local width = math.floor((listWidth-6-(columns-1)*5)/columns)
+   local compactTiles = guide and (mobile or listWidth < 450)
+   local columns = if guide then Items.Slots elseif touch and listWidth < 286 then 2 elseif listWidth < 400 then 3 else 4
+   local gap = if compactTiles then 4 else 6
+   local width = math.floor((listWidth-8-(columns-1)*gap)/columns)
+   local tileHeight = if compactTiles then math.clamp(math.floor((list.Size.Y.Offset-54)/2),60,72) else 94
+   local step = tileHeight+gap
    local x,y = 0,0
    local function heading(header: TextLabel)
-    if x > 0 then x = 0; y += 99 end
-    place(header,1,y,listWidth-8,24)
-    y += 24
+    if x > 0 then x = 0; y += step end
+    local h = if compactTiles then 22 else 28
+    place(header,2,y,listWidth-10,h)
+    y += h
    end
    local function show(id: string, badge: string, reason: string?)
     local tile = tiles[id]
     local item = Items.Items[id]
-    place(tile.button,x*(width+5),y,width,94)
+    place(tile.button,2+x*(width+gap),y+2,width,tileHeight)
     x += 1
-    if x == columns then x = 0; y += 99 end
-    tile.badge.Text = if priority==id then "★" elseif badge~="" then badge elseif item.ActiveCooldown then "◆" elseif item.PassiveCooldown then "◇" else ""
+    if x == columns then x = 0; y += step end
+    local done = guide and (owned[id] or upgraded[id] ~= nil)
+    local nextItem = guide and id == nextBuy
+    tile.rim.Enabled = nextItem
+    tile.caption.Visible = not compactTiles
+    local side = if compactTiles then math.min(width-4,tileHeight-22,48) else 38
+    tile.art.Size = UDim2.fromOffset(side,side)
+    tile.cost.Position = UDim2.fromOffset(0,tileHeight-18)
+    tile.badge.Text = if done and not compactTiles then "✓" elseif priority==id then "★" elseif badge~="" then badge elseif item.ActiveCooldown then "◆" elseif item.PassiveCooldown then "◇" else ""
+    tile.badge.Visible = tile.badge.Text ~= ""
+    tile.badge.TextColor3 = if done or nextItem then View.Ink else gold
+    tile.badge.BackgroundColor3 = if done then green elseif nextItem then gold else View.Ink
+    tile.badge.BackgroundTransparency = if guide then 0 else 1
     if reason then reasons[id] = reason end
     first = first or id
     if bag then
      tile.cost.Text = tostring(Rules.saleValue(id,amount("RefundUntil_"..id),now)).." зол."
     elseif not item.Permanent and not onBase then
      tile.cost.Text = "На базе · "..item.Cost
-    elseif guide and upgraded[id] and not owned[id] then
-     tile.cost.Text = "Улучшено"
+    elseif done then
+     tile.cost.Text = if compactTiles then "✓" elseif owned[id] then "Куплено" else "Улучшено"
     elseif owned[id] and not item.Stack then
      tile.cost.Text = "В инвентаре"
     else
-     tile.cost.Text = tostring(Rules.purchaseCost(owned,id)).." зол."
+     tile.cost.Text = tostring(Rules.purchaseCost(owned,id))..(if guide then "" else " зол.")
     end
     if item.Stack and (bag or onBase) then tile.cost.Text ..= " · ×"..amount("Count_"..id) end
     tile.button:SetAttribute("Upgraded",guide and upgraded[id] ~= nil and not owned[id])
@@ -539,19 +550,32 @@ function HUD.Start()
      elseif not bag and (owned[id] or (guide and upgraded[id])) then green else gold
    end
    core.Visible = guide
-   situational.Visible = guide
+   due.Visible = guide
+   summary.Visible = guide and (not mobile or expanded)
+   situational.Visible = false
    local hasUpgrades = false
-   if guide then
-    local heroName = Heroes[hero].Name:gsub(" ·.*","")
-    core.Text = if touch and listWidth < 315 then "ПОРЯДОК ПОКУПКИ" else heroName.."   /   ПОРЯДОК ПОКУПКИ"
-    heading(core)
-    local picks: {Items.Pick} = if second then Items.Alternate[hero] else Items.Picks[hero]
-    for index,pick in picks do
-     show(pick.Id,tostring(index),pick.Reason)
-     if not owned[pick.Id] and not upgraded[pick.Id] then nextBuy = nextBuy or pick.Id end
+   if guide and build then
+    local progress = Suggestions.progress(owned,build.Items,upgraded)
+    nextBuy = progress.nextBuy
+    if summary.Visible then
+     summary.Text = build.Description
+     local bounds = Text:GetTextSize(summary.Text,summary.TextSize,summary.Font,Vector2.new(listWidth-14,1000))
+     y = bounds.Y+8
+     place(summary,2,0,listWidth-10,y)
     end
-    heading(situational)
-    for _,pick in Items.Situational[hero] do show(pick.Id,"",pick.Reason) end
+    core.Text = (if listWidth < 355 then "СБОРКА" else "ПОРЯДОК ПОКУПКИ").."  "..progress.completed.."/"..#build.Items
+    due.Text = if progress.remaining == 0 then "Собрано ✓" else "Осталось "..progress.remaining..(if compactTiles then "" else " из "..progress.total.." зол.")
+    due.TextColor3 = if progress.remaining == 0 then green else gold
+    heading(core)
+    due.Position,due.Size = core.Position,core.Size
+    for index,id in build.Items do
+     show(id,tostring(index),Items.advice(id))
+    end
+    if #build.Situational > 0 then
+     situational.Visible = true
+     heading(situational)
+     for _,id in build.Situational do show(id,"",Items.advice(id)) end
+    end
    end
    for _,id in Items.Order do
     local tile = tiles[id]
@@ -570,7 +594,7 @@ function HUD.Start()
    end
    upgrades.Visible = hasUpgrades
    scheduleArt()
-   list.CanvasSize = UDim2.fromOffset(0,y+(if x > 0 then 99 else 0))
+   list.CanvasSize = UDim2.fromOffset(0,y+(if x > 0 then step else 0))
    local rootId = history[1] or selected
    if not rootId or not tiles[rootId].button.Visible then
     table.clear(history)
@@ -654,6 +678,15 @@ function HUD.Start()
     action.Text = "Только на своей базе"
     action.Active = false
    end
+   if touch then
+    -- Size wrapped text explicitly inside the scaled, scrollable recipe pane.
+    -- AutomaticSize can report a single line after switching input devices.
+    local textWidth = info.Size.X.Offset-7
+    for _,line in {description,note} do
+     local bounds = Text:GetTextSize(line.Text,line.TextSize,line.Font,Vector2.new(textWidth-6,2048))
+     line.Size = UDim2.fromOffset(textWidth,bounds.Y+4)
+    end
+   end
    pin.Visible = not bag and item.Permanent and not owned[id] and not upgraded[id]
    pin.Text = if priority == id then "Снять ★" else "В приоритет"
    pin.BackgroundColor3 = if priority == id then gold else View.Ink
@@ -668,7 +701,7 @@ function HUD.Start()
   local function navigate(page: string, filter: string?, id: string?)
    table.clear(history)
    section = page
-   if page == sections[1] or page == sections[4] then build = page end
+   expanded = false
    group = filter
    selected = id
    search.Text = ""
@@ -696,11 +729,11 @@ function HUD.Start()
    tabs[key].Activated:Connect(function() navigate(key,nil,nil) end)
   end
   for _,key in Items.Groups do
-   filters[key].Activated:Connect(function() navigate(sections[2],if key == group then nil else key,nil) end)
+   filters[key].Activated:Connect(function() navigate(catalogPage,if key == group then nil else key,nil) end)
   end
   search:GetPropertyChangedSignal("Text"):Connect(function()
    table.clear(history)
-   if (section == sections[1] or section == sections[4]) and search.Text ~= "" then section = sections[2] end
+   if section == guidePage and search.Text ~= "" then section = catalogPage end
    list.CanvasPosition = Vector2.zero
    refresh()
   end)
@@ -733,11 +766,11 @@ function HUD.Start()
    end)
   end
   action.Activated:Connect(function()
-   if selected and action.Active then trade(selected,section == sections[3]) end
+   if selected and action.Active then trade(selected,section == bagPage) end
   end)
   for index,part in parts do
    local function component(): string?
-    if not selected or not part.card.Visible or section == sections[3] then return nil end
+    if not selected or not part.card.Visible or section == bagPage then return nil end
     local recipe = Items.Items[selected].Recipe
     return if recipe then recipe[index] else nil
    end
@@ -760,7 +793,7 @@ function HUD.Start()
   end
   for id,tile in tiles do
    tile.button.MouseButton2Click:Connect(function()
-    if section == sections[3] or not tile.button.Visible or pending then return end
+    if section == bagPage or not tile.button.Visible or pending then return end
     if tile.button:GetAttribute("Upgraded") then return end
     if not Items.Items[id].Stack and state:GetAttribute("Own_"..id) then return end
     trade(id,false)
@@ -771,9 +804,9 @@ function HUD.Start()
    if not playing() then return end
    setOpen(true)
    layout()
-   if id then navigate(sections[3],nil,id)
-   elseif priority then navigate(sections[2],nil,priority)
-   else navigate(build,nil,nil) end
+   if id then navigate(bagPage,nil,id)
+   elseif priority then navigate(catalogPage,nil,priority)
+   else navigate(guidePage,nil,nil) end
   end
   HUD.OpenFromHUD.Event:Connect(browse)
   Input.InputBegan:Connect(function(input,processed)
@@ -794,8 +827,8 @@ function HUD.Start()
   Rounds.Watch(function()
    pending = nil
    priority = nil
-   build = sections[1]
-   section = build
+   table.clear(chosen)
+   section = guidePage
    group = nil
    selected = nil
    status.Text = ""
@@ -825,7 +858,7 @@ function HUD.Start()
   end
   player:GetAttributeChangedSignal("HeroId"):Connect(function()
    priority = nil
-   navigate(sections[1],nil,nil)
+   navigate(guidePage,nil,nil)
   end)
   inventory()
   local function reflow()
@@ -839,7 +872,7 @@ function HUD.Start()
   task.spawn(function()
    while gui.Parent do
     task.wait(.25)
-    if shade.Visible and (section == sections[3] or onBase ~= inBase()) then refresh() end
+    if shade.Visible and (section == bagPage or onBase ~= inBase()) then refresh() end
    end
   end)
  end)

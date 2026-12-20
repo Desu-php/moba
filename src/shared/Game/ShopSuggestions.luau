@@ -6,6 +6,18 @@ type Inventory = {[string]: boolean}
 export type Offer = {id: string, cost: number, target: string}
 local Suggestions = {}
 
+-- The caller owns the per-round selection. No player, character or inventory state here.
+function Suggestions.build(hero: string, selectedId: string?): Catalog.Build?
+ local builds = Catalog.Builds[hero]
+ if not builds then return nil end
+ if selectedId then
+  for _,build in builds do
+   if build.Id == selectedId then return build end
+  end
+ end
+ return builds[1]
+end
+
 -- Treat a finished upgrade as progress on a build, without hiding starter
 -- components that may also be needed by another piece of equipment.
 function Suggestions.upgrades(owned: Inventory): {[string]: string}
@@ -20,7 +32,27 @@ function Suggestions.upgrades(owned: Inventory): {[string]: string}
  return result
 end
 
-function Suggestions.offers(owned: Inventory, gold: number, picks: {Catalog.Pick}, priority: string?): {Offer}
+-- Simulate the purchase order on a copy. Two recipes can share an ingredient,
+-- but only the first can consume it. Individual quotes still use the live bag.
+function Suggestions.progress(owned: Inventory, items: {string}, upgraded: {[string]: string})
+ local bag = table.clone(owned)
+ local total, remaining, completed = 0, 0, 0
+ local first, nextBuy = nil :: string?, nil :: string?
+ for _,id in items do
+  total += Catalog.Items[id].Cost
+  if owned[id] or upgraded[id] then
+   completed += 1
+  else
+   first = first or id
+   if not nextBuy and Rules.hasRoom(owned,id) then nextBuy = id end
+   remaining += Rules.purchaseCost(bag,id)
+   Rules.equip(bag,id)
+  end
+ end
+ return {total=total,remaining=remaining,completed=completed,nextBuy=nextBuy or first}
+end
+
+function Suggestions.offers(owned: Inventory, gold: number, items: {string}, priority: string?): {Offer}
  local offers: {Offer} = {}
  local upgraded = Suggestions.upgrades(owned)
  local function add(id: string, target: string)
@@ -42,8 +74,7 @@ function Suggestions.offers(owned: Inventory, gold: number, picks: {Catalog.Pick
   return offers
  end
  -- Finish the current recipe before proposing more loose components.
- for _,pick in picks do
-  local id = pick.Id
+ for _,id in items do
   if owned[id] or upgraded[id] or not Rules.hasRoom(owned,id) then continue end
   add(id,id)
   if #offers == 2 or not offers[1] or offers[1].id ~= id then break end

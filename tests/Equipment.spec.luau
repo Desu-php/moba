@@ -9,6 +9,7 @@ local Income=require("../src/shared/Game/RewardRules")
 local Economy=require("../src/shared/Config/ProgressionConfig")
 local Guy=require("../src/shared/Abilities/GuyDefinitions")
 local Neji=require("../src/shared/Abilities/NejiDefinitions")
+local Zabuza=require("../src/shared/Abilities/ZabuzaDefinitions")
 local Obito=require("../src/shared/Abilities/ObitoDefinitions")
 local Sasuke=require("../src/shared/Abilities/SasukeDefinitions")
 local Rasengan=require("../src/shared/Abilities/RasenganVariants")
@@ -22,6 +23,7 @@ local configs:{[string]:Progression.Configuration}={
  Kakashi=require("../src/shared/Config/KakashiStatsConfig"),
  Itachi=require("../src/shared/Config/ItachiStatsConfig"),
  Neji=require("../src/shared/Config/NejiStatsConfig"),
+ Zabuza=require("../src/shared/Config/ZabuzaStatsConfig"),
 }
 local function near(a:number,b:number)
  assert(math.abs(a-b)<.00001,tostring(a).." vs "..tostring(b))
@@ -86,13 +88,14 @@ end
 local function metrics(id:string,v:Progression.Stats)
  local profile=Profiles[id]
  local S,A,I=v.Strength,v.Agility,v.Intelligence
- local primary=if id=="Guy" or id=="OrangeNinja" then S elseif id=="Nagato" then I else A
+ local primary=if id=="Guy" or id=="OrangeNinja" or id=="Zabuza" then S elseif id=="Nagato" then I else A
  local raw=profile.Damage*v.AttackDamageMultiplier+primary+v.AttackDamageBonus+profile.DamageDice*(profile.DamageSides+1)/2
  local aps,lo,hi=Attack.summary(profile,Attack.speed(profile,A,v.Tempo))
  local dps=aps*raw*(lo+hi)/2*(1+.0065*v.Critical)
  local amount=0
  if id=="Guy" then amount=Guy.damage("GuySenpu",S,4,1)
  elseif id=="Neji" then amount=Neji.spinDamage(5,A)/Neji.Spin.tick
+ elseif id=="Zabuza" then amount=Zabuza.dragon(5,S,false)
  elseif id=="OrangeNinja" then amount=Rasengan.damage("Rasengan",30,S,false)
  elseif id=="Sasuke" then amount=Sasuke.chidoriDamage(30,A,"Chidori")
  elseif id=="Kakashi" then amount=420+A
@@ -105,37 +108,38 @@ local function metrics(id:string,v:Progression.Stats)
  local ehp=v.MaxHealth/(1-v.BasicAttackReduction)/Gear.physical(v.Defense-v.GearArmor,v.GearArmor,0,id=="OrangeNinja")
  return dps,cast,ehp
 end
-local rows=0
+local rows,buildCount=0,0
 for hero,cfg in configs do
  local r=Progression.configure(cfg,Catalog.Items)
- for index,path in {Catalog.Picks[hero],Catalog.Alternate[hero]} do
-  assert(#path==6)
+ for _,build in Catalog.Builds[hero] do
+  buildCount+=1
+  assert(#build.Items==Catalog.Slots)
   local p=r.new()
   p.Level=30
   local unarmed=r.stats(p)
   local d0,c0,h0=metrics(hero,unarmed)
   local total=0
   local seen:{[string]:boolean}={}
-  for n,pick in path do
-   assert(not seen[pick.Id])
-   seen[pick.Id]=true
-   local cost=r.purchaseCost(p.Owned,pick.Id)
-   assert(cost==Catalog.Items[pick.Id].Cost and not r.purchaseReason(p,cost,pick.Id,1,2))
-   r.recordPurchase(p,pick.Id,n)
+  for n,id in build.Items do
+   assert(not seen[id])
+   seen[id]=true
+   local cost=r.purchaseCost(p.Owned,id)
+   assert(cost==Catalog.Items[id].Cost and not r.purchaseReason(p,cost,id,1,2))
+   r.recordPurchase(p,id,n)
    total+=cost
    local d,c,h=metrics(hero,r.stats(p))
    assert(d>=d0 and c>=c0 and h>=h0)
-   if n==1 or n==3 or n==6 then
+   if n==1 or n==3 or n==Catalog.Slots then
     rows+=1
-    print(string.format("%s %d slots=%d gold=%d DPS=%.2fx cast=%.1f->%.1f EHP=%.2fx classic=%d single=%d",hero,index,n,total,d/d0,c0,c,h/h0,spendAt(total,false),spendAt(total,true)))
+    print(string.format("%s %s slots=%d gold=%d DPS=%.2fx cast=%.1f->%.1f EHP=%.2fx classic=%d single=%d",hero,build.Id,n,total,d/d0,c0,c,h/h0,spendAt(total,false),spendAt(total,true)))
    end
   end
-  for _,pick in Catalog.Situational[hero] do assert(not seen[pick.Id],hero..pick.Id) end
+  for _,id in build.Situational do assert(not seen[id],hero..id) end
   local d,c,h=metrics(hero,r.stats(p))
   assert(math.max(d/d0,c/c0,h/h0)>1.5 and total<9500)
-  if hero=="Sasuke" and index==2 then assert(c>=850 and c<=1050) end
-  if hero=="Guy" and index==1 then assert(d/d0>2.5) end
+  if hero=="Sasuke" and build.Id=="chidori" then assert(c>=850 and c<=1050) end
+  if hero=="Guy" and build.Id=="combo" then assert(d/d0>2.5) end
  end
 end
-assert(rows==54)
-print("PASS: 18 builds, 54 purchase milestones, 2 mode budgets, combat and inventory limits")
+assert(rows==buildCount*3)
+print(string.format("PASS: %d builds, %d purchase milestones, 2 mode budgets, combat and inventory limits",buildCount,rows))

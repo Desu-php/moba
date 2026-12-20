@@ -5,7 +5,7 @@ local Progression = require("../src/shared/Game/ProgressionRules")
 local Rules = Progression.configure(Economy,Catalog.Items)
 local Suggestions = require("../src/shared/Game/ShopSuggestions")
 
-local function offers(p: Progression.Profile, gold: number, path: {Catalog.Pick}, priority: string?)
+local function offers(p: Progression.Profile, gold: number, path: {string}, priority: string?)
  local rows = Suggestions.offers(p.Owned,gold,path,priority)
  assert(#rows <= 2)
  if #rows == 2 then assert(rows[1].id ~= rows[2].id) end
@@ -18,40 +18,57 @@ local function offers(p: Progression.Profile, gold: number, path: {Catalog.Pick}
 end
 
 -- Follow the first suggestion as income arrives, including the final slot.
-local paths, purchases = 0, 0
-for hero in Catalog.Picks do
- for _,builds in {Catalog.Picks,Catalog.Alternate} do
-  local path = assert(builds[hero],hero)
+local paths, purchases, switches = 0, 0, 0
+for hero,builds in Catalog.Builds do
+ for _,build in builds do
+  local path = build.Items
+  local label = hero.." / "..build.Id
   local p = Rules.new()
   local gold = Economy.StartingGold
-  assert(#path == Catalog.Slots,hero)
+  assert(#path == Catalog.Slots,label)
   local ready = offers(p,10000,path,nil)
-  assert(#ready == 2 and ready[1].id == path[1].Id and ready[2].id == path[2].Id,hero)
-  for _,pick in path do
+  assert(#ready == 2 and ready[1].id == path[1] and ready[2].id == path[2],label)
+  for _,id in path do
    local spent = 0
-   while not p.Owned[pick.Id] do
+   while not p.Owned[id] do
     local offer = offers(p,gold,path,nil)[1]
     if not offer then
-     assert(gold < Rules.purchaseCost(p.Owned,pick.Id),hero.." stuck on "..pick.Id)
+     assert(gold < Rules.purchaseCost(p.Owned,id),label.." stuck on "..id)
      gold += 50
      continue
     end
-    assert(offer.target == pick.Id,hero.." skipped "..pick.Id)
+    assert(offer.target == id,label.." skipped "..id)
     spent += offer.cost
-    assert(spent <= Catalog.Items[pick.Id].Cost,pick.Id)
+    assert(spent <= Catalog.Items[id].Cost,id)
     gold -= offer.cost
     Rules.recordPurchase(p,offer.id,0)
     purchases += 1
    end
-   assert(spent == Catalog.Items[pick.Id].Cost,pick.Id)
+   assert(spent == Catalog.Items[id].Cost,id)
   end
-  for _,pick in path do assert(p.Owned[pick.Id],pick.Id) end
-  assert(#offers(p,10000,path,nil) == 0,hero)
+  for _,id in path do assert(p.Owned[id],id) end
+  assert(#offers(p,10000,path,nil) == 0,label)
   paths += 1
+
+  -- Reuse the same partial inventory across every pair of tabs. A preview
+  -- must neither consume the component nor keep the previous build's target.
+  local part = assert(Catalog.Items[path[1]].Recipe)[1]
+  while Catalog.Items[part].Recipe do part = assert(Catalog.Items[part].Recipe)[1] end
+  local partial = Rules.new()
+  Rules.recordPurchase(partial,part,0)
+  for _,other in builds do
+   if other == build then continue end
+   local alternative = offers(partial,Economy.MaxGold,other.Items,nil)[1]
+   assert(alternative.target == other.Items[1],label.." -> "..other.Id)
+   local resumed = offers(partial,Economy.MaxGold,path,nil)[1]
+   assert(resumed.id == path[1] and resumed.cost == Catalog.Items[path[1]].Cost-Catalog.Items[part].Cost,label)
+   assert(partial.Owned[part] and not partial.Owned[resumed.id],label)
+   switches += 1
+  end
  end
 end
 
-local path = Catalog.Picks.OrangeNinja
+local path = Catalog.Builds.OrangeNinja[1].Items
 local p = Rules.new()
 for id,item in Catalog.Items do
  if not item.Permanent then
@@ -79,7 +96,7 @@ Rules.recordPurchase(p,"SparkTanto",0)
 assert(offers(p,100,path,"SparkTanto")[1].id == "AnbuGuard")
 assert(offers(p,100,path,"Kusanagi")[1].id == "AnbuGuard")
 -- Base equipment is upgraded, but a shared ingredient may be needed again.
-local other = {{Id="Kusanagi",Reason=""},{Id="FumaShuriken",Reason=""}}
+local other = {"Kusanagi","FumaShuriken"}
 assert(offers(p,75,other,nil)[1].id == "IronBlade")
 
 -- A full bag permits a recipe only if it will replace at least one slot.
@@ -92,4 +109,4 @@ assert(offers(full,1035,path,nil)[1].id == "FumaShuriken")
 assert(#offers(full,1049,path,"SparkTanto") == 0)
 assert(offers(full,1050,path,"SparkTanto")[1].id == "Kusanagi")
 assert(offers(full,1625,path,"SparkTanto")[1].id == "SparkTanto")
-print("Shop suggestions passed",paths,"builds",purchases,"purchases")
+print("Shop suggestions passed",paths,"builds",purchases,"purchases",switches,"switches")

@@ -201,6 +201,10 @@ try {
             & $runner $suite
             if ($LASTEXITCODE -ne 0) { throw "Unit tests failed: $suite" }
         }
+        foreach ($suite in @('Equipment','ShopIcons','ShopSuggestions','ShopProgress','MadaraSustain')) {
+            & $runner "tests/$suite.spec.luau"
+            if ($LASTEXITCODE -ne 0) { throw "Shop tests failed: $suite" }
+        }
         Write-Output "PASS Luau syntax ($($files.Count) files), pure logic types and unit tests"
     }
     else {

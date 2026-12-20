@@ -162,25 +162,175 @@ items.ThrowShuriken = {Name="Метательный сюрикен", Description
 items.ThrowKunai = {Name="Метательный кунай", Description="32 урона при попадании и ещё 14 от кровотечения через секунду.", Cost=25, Permanent=false, Throw={Cooldown=5, Speed=74, Range=70, ClashRadius=.85, Damage=32}}
 items.ThrowSenbon = {Name="Сэнбон", Description="14 урона. Лишает цель обычной атаки на 1,2 с.", Cost=40, Permanent=false, Throw={Cooldown=8, Speed=94, Range=78, ClashRadius=.45, Damage=14}}
 items.ThrowTag = {Name="Кунай с взрывной печатью", Description="Взрыв: 100 + сила + ловкость + интеллект. Враги теряют 30% скорости бега и атак на 4 с.", Cost=450, Permanent=false, Throw={Cooldown=6, Speed=60, Range=62, ClashRadius=1, Damage=100}}
-export type Pick = {Id: string, Reason: string}
 for _,id in throwOrder do
  items[id].Stack=true
  table.insert(order,id)
 end
--- Two independent six-slot paths. The three counters stay visible for either path.
-local paths: {[string]:{string}} = {
- OrangeNinja={"Ближний бой","StoneWraps FumaShuriken SparkTanto Duel TigerClaw MistMantle","Расенган","Mountain EmberSeal Hourglass VoidInk SunScript MistTabi","ReturnKnot SuppressionSeal Barrier"},
- Sasuke={"Меч","ThreadRing SparkTanto TigerClaw RedFang Breaker Falcon","Чидори","Thunder RainBeads VoidInk Hourglass Eclipse MistTabi","ReleaseBand ReedLining Cinder"},
- Guy={"Серия ударов","StoneWraps FumaShuriken RedFang TigerClaw Falcon Breaker","Врата","Mountain Duel Will Bastion WireGauntlet Barrier","RiverShell ReleaseBand Thorn"},
- Zabuza={"Засада","Mountain Duel RedFang MistTabi TigerClaw Breaker","Водяная тюрьма","Thunder Hourglass MistMantle Bastion DeepWell Will","RiverShell ReleaseBand Mirror"},
- Neji={"Ладони","ThreadRing Duel TigerClaw Falcon MistTabi RedFang","Кайтен","Thunder Mountain Hourglass MistMantle Oath DeepWell","RiverShell ReleaseBand Mirror"},
- Nagato={"Гравитация","RainBeads EmberSeal Hourglass SunScript DeepWell Will","Поддержка","SageBand StormTabi Banner Sanctuary MistMantle WatchBell","RiverShell Barrier Cinder"},
- Madara={"Катон","EmberSeal Thunder VoidInk Hourglass Dawn MistTabi","Сусаноо","ThreadRing AkatsukiCloak SparkTanto RedFang Fort Falcon","ReturnKnot SuppressionSeal Will"},
- Obito={"Инициация","ReedLining Mountain MistTabi Pulse Banner Bastion","Засада","Thunder SparkTanto Mountain Hourglass ColdStar Tempest","RiverShell ReleaseBand Mirror"},
- Kakashi={"Райкири","Thunder SparkTanto Hourglass VoidInk SunScript MistTabi","Преследование","Chase WireGauntlet RedFang TigerClaw ColdStar March","ReleaseBand WatchBell MistMantle"},
- Itachi={"Иллюзии","RainBeads Hourglass SunScript Dawn Eclipse MistTabi","Затяжной бой","AkatsukiCloak DeepWell Thunder Sanctuary Will Oath","DispelScroll ReleaseBand Mirror"},
+
+export type Build = {
+ Id: string, Name: string, Description: string,
+ Items: {string}, Situational: {string},
 }
-local advice: {[string]:string}={
+
+local narutoCounters = table.freeze({"ReturnKnot","SuppressionSeal","Barrier"})
+local sasukeCounters = table.freeze({"ReleaseBand","ReedLining","Cinder"})
+local guyCounters = table.freeze({"RiverShell","ReleaseBand","Thorn"})
+local meleeCounters = table.freeze({"RiverShell","ReleaseBand","Mirror"})
+local nagatoCounters = table.freeze({"RiverShell","Barrier","Cinder"})
+local madaraCounters = table.freeze({"ReturnKnot","SuppressionSeal","Will"})
+local kakashiCounters = table.freeze({"ReleaseBand","WatchBell","MistMantle"})
+local itachiCounters = table.freeze({"DispelScroll","ReleaseBand","Mirror"})
+
+-- First entry is the default. IDs are stable within a hero and independent of display order.
+local builds: {[string]: {Build}} = {
+ OrangeNinja={
+  {
+   Id="melee", Name="Ближний бой",
+   Description="Сближайся, чередуй техники с ударами и восстанавливай здоровье в бою.",
+   Items={"StoneWraps","FumaShuriken","SparkTanto","Duel","TigerClaw","MistMantle"},
+   Situational=narutoCounters,
+  },
+  {
+   Id="rasengan", Name="Расенган",
+   Description="Усиль Расенган и пробивай магическую защиту цели.",
+   Items={"Mountain","EmberSeal","Hourglass","VoidInk","SunScript","MistTabi"},
+   Situational=narutoCounters,
+  },
+ },
+ Sasuke={
+  {
+   Id="sword", Name="Меч",
+   Description="Быстрые удары мечом, критический урон и пробивание брони.",
+   Items={"ThreadRing","SparkTanto","TigerClaw","RedFang","Breaker","Falcon"},
+   Situational=sasukeCounters,
+  },
+  {
+   Id="chidori", Name="Чидори",
+   Description="Усиль Чидори и чаще повторяй комбинации техник.",
+   Items={"Thunder","RainBeads","VoidInk","Hourglass","Eclipse","MistTabi"},
+   Situational=sasukeCounters,
+  },
+ },
+ Guy={
+  {
+   Id="combo", Name="Серия ударов",
+   Description="Частые критические удары и восстановление здоровья от атак.",
+   Items={"StoneWraps","FumaShuriken","RedFang","TigerClaw","Falcon","Breaker"},
+   Situational=guyCounters,
+  },
+  {
+   Id="gates", Name="Врата",
+   Description="Запас здоровья и стойкость к оглушению для боя во Вратах.",
+   Items={"Mountain","Duel","Will","Bastion","WireGauntlet","Barrier"},
+   Situational=guyCounters,
+  },
+ },
+ Zabuza={
+  {
+   Id="ambush", Name="Засада",
+   Description="Сильные удары из засады и пробивание брони.",
+   Items={"Mountain","Duel","RedFang","MistTabi","TigerClaw","Breaker"},
+   Situational=meleeCounters,
+  },
+  {
+   Id="water_prison", Name="Водяная тюрьма",
+   Description="Больше здоровья и чакры для повторного захвата цели.",
+   Items={"Thunder","Hourglass","MistMantle","Bastion","DeepWell","Will"},
+   Situational=meleeCounters,
+  },
+ },
+ Neji={
+  {
+   Id="palms", Name="Ладони",
+   Description="Ускорь серию ударов ладонями и удерживай цель в ближнем бою.",
+   Items={"ThreadRing","Duel","TigerClaw","Falcon","MistTabi","RedFang"},
+   Situational=meleeCounters,
+  },
+  {
+   Id="kaiten", Name="Кайтен",
+   Description="Сократи перезарядку Кайтена и переживи ответные атаки.",
+   Items={"Thunder","Mountain","Hourglass","MistMantle","Oath","DeepWell"},
+   Situational=meleeCounters,
+  },
+ },
+ Nagato={
+  {
+   Id="gravity", Name="Гравитация",
+   Description="Запас чакры и сила техник для серий притяжений и отталкиваний.",
+   Items={"RainBeads","EmberSeal","Hourglass","SunScript","DeepWell","Will"},
+   Situational=nagatoCounters,
+  },
+  {
+   Id="support", Name="Поддержка",
+   Description="Прикрывай союзников, восстанавливай их здоровье и замедляй врагов.",
+   Items={"SageBand","StormTabi","Banner","Sanctuary","MistMantle","WatchBell"},
+   Situational=nagatoCounters,
+  },
+ },
+ Madara={
+  {
+   Id="katon", Name="Катон",
+   Description="Усиль огненные техники и пробивай магическую защиту врагов.",
+   Items={"EmberSeal","Thunder","VoidInk","Hourglass","Dawn","MistTabi"},
+   Situational=madaraCounters,
+  },
+  {
+   Id="susanoo", Name="Сусаноо",
+   Description="Чередуй техники с ударами Сусаноо. Броня поможет выдержать ответные атаки.",
+   Items={"ThreadRing","AkatsukiCloak","SparkTanto","RedFang","Fort","Falcon"},
+   Situational=madaraCounters,
+  },
+  {
+   Id="sustain", Name="Затяжной бой",
+   Description="Высокий запас чакры, восстановление ресурсов и контроль противников. Эффективна против клонов, призывов и в продолжительных сражениях.",
+   Items={"AkatsukiCloak","DeepWell","MistTabi","DispelScroll","Thunder","VoidInk"},
+   Situational={"RiverShell","SuppressionSeal","MistMantle","Fort","Cinder"},
+  },
+ },
+ Obito={
+  {
+   Id="initiation", Name="Инициация",
+   Description="Врывайся первым, замедляй врагов и прикрывай союзников.",
+   Items={"ReedLining","Mountain","MistTabi","Pulse","Banner","Bastion"},
+   Situational=meleeCounters,
+  },
+  {
+   Id="ambush", Name="Засада",
+   Description="Сблизься с целью и закрепи попадание техникой усиленным ударом.",
+   Items={"Thunder","SparkTanto","Mountain","Hourglass","ColdStar","Tempest"},
+   Situational=meleeCounters,
+  },
+ },
+ Kakashi={
+  {
+   Id="raikiri", Name="Райкири",
+   Description="Усиль Райкири и подкрепи его ударом после попадания.",
+   Items={"Thunder","SparkTanto","Hourglass","VoidInk","SunScript","MistTabi"},
+   Situational=kakashiCounters,
+  },
+  {
+   Id="pursuit", Name="Преследование",
+   Description="Догоняй цель, чаще атакуй и ускоряй союзников.",
+   Items={"Chase","WireGauntlet","RedFang","TigerClaw","ColdStar","March"},
+   Situational=kakashiCounters,
+  },
+ },
+ Itachi={
+  {
+   Id="illusions", Name="Иллюзии",
+   Description="Усиль техники и успей провести серию атак, пока враг под контролем.",
+   Items={"RainBeads","Hourglass","SunScript","Dawn","Eclipse","MistTabi"},
+   Situational=itachiCounters,
+  },
+  {
+   Id="sustain", Name="Затяжной бой",
+   Description="Восполняй чакру, лечи союзников и выдерживай долгие сражения.",
+   Items={"AkatsukiCloak","DeepWell","Thunder","Sanctuary","Will","Oath"},
+   Situational=itachiCounters,
+  },
+ },
+}
+local tips: {[string]:string}={
  StoneWraps="Усиль техники и здоровье перед входом в ближний бой.",
  ThreadRing="Ловкость усиливает удары и техники. Скорость поможет догнать цель.",
  RainBeads="Интеллект, сила техник и восстановление для первых разменов.",
@@ -190,41 +340,27 @@ local advice: {[string]:string}={
  WildFire="Для зачистки лагерей и волн техниками.",
  ReleaseBand="Против оглушения и корней. Не снимает захваты и сон.",
  Thorn="Против вампиризма и лечения.",
- Cinder="Подавляй лечение вражеской команды техниками.",
+ Cinder="Против сильного лечения. Наноси урон техниками, чтобы ослабить его.",
  VoidInk="Пробей магическую защиту. Чистому урону пробивание не нужно.",
  Breaker="Против высокой брони.",
- SuppressionSeal="Против героев с армией боевых призывов.",
- RiverShell="Против частых атак клонов и призывов.",
- MistMantle="Если не переживаешь комбинацию вражеского мага.",
+ SuppressionSeal="Против массовых призывов.",
+ RiverShell="Против физических атак клонов и призывов.",
+ MistMantle="Против большого магического урона.",
+ Fort="Против физического урона.",
  Mirror="Против серий обычных атак.",
  ReturnKnot="Защита, когда тебя ловят в контроль.",
  SparkTanto="После попадания техникой ударь ту же цель в течение 3 с.",
  Barrier="Включи перед основной серией атак противника.",
 }
-local function picks(line:string): {Pick}
- local result: {Pick}={}
- for _,id in string.split(line," ") do
-  local item=assert(items[id],id)
-  local reason=advice[id] or (if item.ActiveCooldown then "Активный предмет. Используй клавишу слота или нажми на значок."
-   elseif item.Power then "Для усиления техник. Чистый урон получает половину бонуса."
-   elseif item.Tempo or item.Critical then "Усиль непрерывную серию обычных атак."
-   elseif item.MagicResistance then "Защита от магии при сближении."
-   elseif item.Drain then "Восстанавливай здоровье ударами по героям."
-   elseif item.Haste then "Чаще применяй техники в затяжном бою."
-   else "Выдержи ответную комбинацию противника.")
-  table.insert(result,{Id=id,Reason=reason})
- end
- return result
-end
-local primary:{[string]:{Pick}}={}
-local alternate:{[string]:{Pick}}={}
-local situational:{[string]:{Pick}}={}
-local styles:{[string]:{string}}={}
-for hero,row in paths do
- primary[hero]=picks(row[2])
- alternate[hero]=picks(row[4])
- situational[hero]=picks(row[5])
- styles[hero]={row[1],row[3]}
+local function advice(id: string): string
+ local item=assert(items[id],id)
+ return tips[id] or (if item.ActiveCooldown then "Активный предмет. Используй клавишу слота или нажми на значок."
+  elseif item.Power then "Для усиления техник. Чистый урон получает половину бонуса."
+  elseif item.Tempo or item.Critical then "Усиль непрерывную серию обычных атак."
+  elseif item.MagicResistance then "Защита от магии при сближении."
+  elseif item.Drain then "Восстанавливай здоровье ударами по героям."
+  elseif item.Haste then "Чаще применяй техники в затяжном бою."
+  else "Выдержи ответную комбинацию противника.")
 end
 local groups={"Физ. урон","Маг. урон","Чакра","Здоровье","Броня","Маг. защита","Скорость","Расходники","Активные","Поддержка","Фарм","Контроль"}
 local members: {[string]: {[string]: boolean}} = {}
@@ -249,6 +385,6 @@ for id,v in items do
 end
 return {
  KunaiBlast={Radius=require("../Abilities/WorldUnits").toStuds(300), AuraLife=.6, Duration=4, SpeedMultiplier=.7},
- Situational=situational, Groups=groups, Members=members, MagicHints=hints, Alternate=alternate, Styles=styles,
- Items=items, Picks=primary, ThrowOrder=throwOrder, StackLimit=8, ThrowInterval=1.25, Slots=6, FullRefundSeconds=10, Order=order,
+ Builds=builds, advice=advice, Groups=groups, Members=members, MagicHints=hints,
+ Items=items, ThrowOrder=throwOrder, StackLimit=8, ThrowInterval=1.25, Slots=6, FullRefundSeconds=10, Order=order,
 }

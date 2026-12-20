@@ -141,26 +141,37 @@ check("attack and mobility overlap",Items.Members["Физ. урон"].ThreadRing
 check("chakra alone does not boost magic damage",Items.Members["Чакра"].ChakraPaper and not Items.Members["Маг. урон"].ChakraPaper)
 check("damage types",Items.Members["Маг. урон"].ThrowTag and not Items.Members["Физ. урон"].ThrowTag and Items.Members["Физ. урон"].ThrowKunai)
 check("inherited armor",Items.Members["Броня"].RiverShell and Items.Members["Маг. защита"].MistMantle)
+for hero in Items.Builds do assert(heroes[hero],"Unknown hero in shop: "..hero) end
 for hero in heroes do
- local picks = assert(Items.Picks[hero],hero)
- local options = assert(Items.Situational[hero],hero)
- local distinct: {[string]: boolean} = {}
- local bag = Rules.new()
- check(hero.." has six build goals and three alternatives", #picks == Items.Slots and #options == 3)
- for _,row in {picks,options} do
-  for _,pick in row do
-   local id = pick.Id
-   assert(listed[id] and not distinct[id] and #pick.Reason > 0,hero.." "..id)
-   distinct[id] = true
-   assert(Items.Items[id].Permanent and Items.Items[id].Recipe,id)
-   if row == picks then
-    assert(Rules.purchaseReason(bag,Config.MaxGold,id,10,100)==nil,id)
-    Rules.recordPurchase(bag,id,0)
+ local builds = assert(Items.Builds[hero],hero)
+ local ids: {[string]: boolean} = {}
+ local names: {[string]: boolean} = {}
+ assert(#builds > 0,hero.." has no default build")
+ for _,build in builds do
+  assert(build.Id:find("%S") and not ids[build.Id],hero.." invalid or repeated build ID")
+  assert(build.Name:find("%S") and not names[build.Name],hero.." invalid or repeated tab")
+  ids[build.Id], names[build.Name] = true, true
+  local label = hero.." / "..build.Id
+  assert(build.Description:find("%S"),label.." missing description")
+  check(label.." has a full build and alternatives", #build.Items == Items.Slots and #build.Situational > 0)
+  local distinct: {[string]: boolean} = {}
+  local bag = Rules.new()
+  for _,row in {build.Items,build.Situational} do
+   for _,id in row do
+    assert(listed[id] and not distinct[id] and Items.advice(id):find("%S"),label.." "..id)
+    distinct[id] = true
+    assert(Items.Items[id].Permanent and Items.Items[id].Recipe,id)
+    if row == build.Items then
+     assert(Rules.purchaseReason(bag,Config.MaxGold,id,10,100)==nil,id)
+     Rules.recordPurchase(bag,id,0)
+    end
    end
   end
+  for _,id in build.Items do assert(bag.Owned[id],label.." lost "..id.." as an ingredient") end
  end
- for _,pick in picks do assert(bag.Owned[pick.Id],hero.." lost "..pick.Id.." as an ingredient") end
 end
+local madara = Items.Builds.Madara
+assert(madara[1].Id=="katon" and madara[1].Name=="Катон" and madara[2].Id=="susanoo" and madara[2].Name=="Сусаноо")
 local configs: {[string]: Progression.Configuration} = {
  Guy=require("../src/shared/Config/GuyStatsConfig"),
  OrangeNinja=require("../src/shared/Config/NarutoStatsConfig").Progression,
@@ -174,7 +185,7 @@ for hero,config in configs do
   local bag = rules.new()
   bag.Level = level
   local before = rules.stats(bag)
-  local id = Items.Picks[hero][1].Id
+  local id = Items.Builds[hero][1].Items[1]
   rules.recordPurchase(bag,id,0)
   local after = rules.stats(bag)
   local firstItem=Items.Items[id]

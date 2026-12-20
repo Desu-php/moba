@@ -6,7 +6,8 @@ local hero=require("../src/shared/Config/HeroConfig").Heroes.Zabuza
 local Abilities=require("../src/shared/Config/AbilityConfig")
 local Stats=require("../src/shared/Config/ZabuzaStatsConfig")
 local Items=require("../src/shared/Config/ItemConfig")
-assert(#Items.Picks.Zabuza==6 and #Items.Situational.Zabuza==3)
+local build=Items.Builds.Zabuza[1]
+assert(#build.Items==Items.Slots and #build.Situational==3)
 assert(#D.Groups==6 and #D.GroupKeys==6 and D.GroupKeys[6]=="Six")
 for slot,id in {"ZabuzaClones","ZabuzaPrison","ZabuzaMist","ZabuzaDragon","ZabuzaWave","ZabuzaDemon"} do
  assert(D.action(slot,false)==id)

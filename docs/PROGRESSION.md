@@ -128,7 +128,7 @@ HeroHUD слушает изменения реплицируемых атриб�
 - DamageService.luau: атрибуция фактического урона и Defense.
 - CombatService.luau: серверный множитель для M1 на момент попадания.
 - FighterStateService.luau: регистрация жизни и обновление скорости без снятия stun.
-- shared/Game/ShopZone.luau и ShopSuggestions.luau определяют границы двора и быстрые покупки.
+- `shared/Game/ShopZone.luau` определяет границы двора. Сборки из `shared/Config/ItemConfig.luau`, выбор, остаток и быстрые покупки в `shared/Game/ShopSuggestions.luau` описаны в [руководстве по лавке](EQUIPMENT.md). Сравнение характеристик до и после покупки выполняет `shared/Game/EquipmentPreview.luau`.
 - MatchService.luau: запуск сервисов, пассивное золото и reset API.
 - client/Main.client.luau, InputController.luau, SurvivalHUDController.luau: запуск UI, защита ввода, размещение панелей.
 
