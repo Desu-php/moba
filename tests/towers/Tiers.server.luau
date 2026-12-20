@@ -4,6 +4,7 @@ assert(game:GetService("RunService"):IsStudio())
 local S=game.ServerScriptService.Server.Services
 local Shared=game.ReplicatedStorage.Shared
 local Config=require(Shared.Config.TowerConfig)
+local originalWindup=Config.Windup
 local Match=require(S.MatchService)
 local Towers=require(S.TowerService)
 local Structures=require(S.StructureService)
@@ -74,7 +75,7 @@ local ok,err=xpcall(function()
   check("tier "..level.." respects its interval",shots[2].at-shots[1].at>=Config.AttackInterval*Config.Tiers[level].IntervalMultiplier-.02)
  end
  Fighters.Remove(target);target:Destroy()
- Config.Range=0;Towers.CancelAll()
+ Config.Windup=90;Towers.CancelAll()
  -- A physical lane minion must progress through all three tower positions.
  for level=1,3 do map.Towers[enemyTeam.."_Mid"..(if level==1 then "" else "_T"..level)].Humanoid.Health=8 end
  local unit=require(S.MinionSpawnerService).Spawn(tostring(c:GetAttribute("TeamId")),"Mid","Melee",1);assert(unit)
@@ -103,7 +104,8 @@ local ok,err=xpcall(function()
   local level=t.structure.model:GetAttribute("TowerTier")
   check("reset preserves tier "..level.." health",t.structure.humanoid.Health==Config.Health*Config.Tiers[level].HealthMultiplier)
  end
- Config.Range=28
+ Config.Windup=originalWindup
  workspace:SetAttribute("TowerTiersStatus","PASS")
 end,debug.traceback)
+Config.Windup=originalWindup
 if not ok then workspace:SetAttribute("TowerTiersStatus","FAIL");workspace:SetAttribute("TowerTiersError",err);warn(err) end

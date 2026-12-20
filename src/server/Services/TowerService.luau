@@ -5,34 +5,39 @@ local Players = game:GetService("Players")
 local Config = require(Shared.Config.TowerConfig)
 local Rules = require(Shared.Game.TowerRules)
 local Structures = require(script.Parent.StructureService)
-local Fighters = require(script.Parent.FighterStateService)
+local Grid = require(script.Parent.UnitGrid)
+local Defense = require(script.Parent.TowerDefense)
+local Visibility = require(Shared.Combat.EnemyVisibility)
 local Damage = require(script.Parent.DamageService)
 local Teams = require(script.Parent.TeamService)
 local Factory = require(script.Parent.TowerFactory)
 local Hitboxes = require(script.Parent.HitboxService)
 local Reset = require(script.Parent.StructureReset)
+type Target = {kind: string, model: Model, hp: Humanoid, root: BasePart, life: any}
 export type Tower = { structure: Structures.Structure, logic: Rules.State, crystal: BasePart,
 	label: TextLabel, fill: Frame, connections: { RBXScriptConnection } }
 local Service = { Event = Instance.new("BindableEvent") }
 local records: { [Model]: Tower } = {}
-local ids: { [Model]: number } = setmetatable({}, { __mode = "k" })
-local models: { [number]: Model } = setmetatable({}, { __mode = "v" })
-local serial = 0
 local started = false
 local currentRound = 0
 local arena: Folder? = nil
 local visuals: { [Model]: Reset.Snapshot } = {}
-local function idFor(model: Model): number
-	if ids[model] then return ids[model] end
-	serial += 1; ids[model] = serial; models[serial] = model; return serial
-end
 function Service.GetAll(): { [Model]: Tower } return records end
 local function tier(model: Model)
 	return Config.Tiers[math.clamp(math.floor((model:GetAttribute("TowerTier") or 1) :: number),1,#Config.Tiers)]
 end
+local function attribute(model: Model, name: string, value: any)
+	if model:GetAttribute(name) ~= value then model:SetAttribute(name,value) end
+end
 local function mode(tower: Tower, value: string)
-	tower.structure.model:SetAttribute("TowerState", value)
-	tower.structure.model:SetAttribute("ChargeEndsAt", if tower.logic.shot then tower.logic.contactAt else 0)
+	local model = tower.structure.model
+	attribute(model, "TowerState", value)
+	attribute(model, "ChargeEndsAt", if tower.logic.shot then tower.logic.contactAt else 0)
+end
+local function publishFocus(tower: Tower)
+	local target = tower.logic.target :: Target?
+	local player = if target and target.kind == "Hero" then Players:GetPlayerFromCharacter(target.model) else nil
+	attribute(tower.structure.model, "TowerFocus", if player then player.UserId elseif target then 0 else nil)
 end
 local function health(tower: Tower)
 	local record = tower.structure
@@ -45,9 +50,13 @@ local function health(tower: Tower)
 	local shield=record.model:FindFirstChild("ProtectionShield")
 	if shield and shield:IsA("Highlight") then shield.Enabled=blocking~=nil and record.humanoid.Health>0 end
 	tower.label.Text = string.format("%s • %s\n%s · %s  |  %d–%d по герою\n%d / %d", record.teamId, record.lane, profile.Mark, profile.Name,
-		profile.HeroDamage, Rules.heroDamage(profile.HeroDamage, Config.HeroRamp.MaxStacks),
+		profile.HeroDamage, Rules.heroDamage(profile.HeroDamage, #Config.HeroRamp.Multipliers-1),
 		math.ceil(record.humanoid.Health), record.humanoid.MaxHealth)
-	if blocking then tower.label.Text ..= "\nЩИТ · сначала вышка "..Config.Tiers[blocking].Mark end
+	if blocking then
+		tower.label.Text ..= "\nЩИТ · сначала вышка "..Config.Tiers[blocking].Mark
+	elseif record.model:GetAttribute("WaveShield") then
+		tower.label.Text ..= string.format("\n−%d%% без волны",math.round((1-Config.UnsupportedDamage)*100))
+	end
 	tower.fill.Size = UDim2.fromScale(math.clamp(record.humanoid.Health / record.humanoid.MaxHealth, 0, 1), 1)
 end
 local function refreshProtection()
@@ -57,6 +66,8 @@ local function destroy(tower: Tower)
 	if not Rules.destroy(tower.logic) then return end
 	local record = tower.structure
 	record.model:SetAttribute("IsDestroyed", true); mode(tower, "Destroyed")
+	publishFocus(tower)
+	record.model:SetAttribute("WaveShield",false)
 	local shield=record.model:FindFirstChild("ProtectionShield")
 	if shield and shield:IsA("Highlight") then shield.Enabled=false end
 	for _, item in record.model:GetDescendants() do
@@ -70,104 +81,118 @@ local function destroy(tower: Tower)
 	refreshProtection()
 	Service.Event:Fire("Destroyed", record.model, tower.crystal.Position, tower.crystal.Position, record.teamId, record.lane, currentRound)
 end
--- Index the few tower ranges once per tick. Each fighter visits just its own
--- cell, preserving fighter traversal order for aggro and exact distance ties.
-local function nearbyFighters(): {[Tower]: {Model}}
-	local cells: {[Vector3]: {Tower}} = {}
-	local nearby: {[Tower]: {Model}} = {}
-	local r = Config.Range
-	local size = 2 * r
-	for _, tower in records do
-		if tower.logic.destroyed or tower.logic.shot then continue end
-		local p = tower.structure.root.Position
-		for x = math.floor((p.X-r)/size), math.floor((p.X+r)/size) do
-			for z = math.floor((p.Z-r)/size), math.floor((p.Z+r)/size) do
-				local key = Vector3.new(x, 0, z)
-				local list = cells[key]
-				if not list then list = {}; cells[key] = list end
-				table.insert(list, tower)
-			end
-		end
+-- A lock and a projectile can refer to different lives. Keep both snapshots
+-- bounded to one per tower, independent of how many enemies cross its lane.
+local function available(tower: Tower, actor: Model, root: BasePart, kind: string): boolean
+	if not Config.TargetPriority[kind] or Teams.IsNeutral(actor) or actor:FindFirstChildOfClass("ForceField")
+		or actor:GetAttribute("RoundId") ~= currentRound or Visibility.hidden(tower.structure.model,actor)
+		or not Hitboxes.IsFiniteCFrame(root.CFrame) then return false end
+	if kind == "Hero" then
+		local player = Players:GetPlayerFromCharacter(actor)
+		if not player or player.Parent ~= Players or player:GetAttribute("Eliminated") then return false end
 	end
-	for actor, fighter in Fighters.GetAll() do
-		idFor(actor)
-		local p = fighter.root.Position
-		if not Hitboxes.IsFiniteCFrame(fighter.root.CFrame) then continue end
-		local bucket = cells[Vector3.new(math.floor(p.X/size), 0, math.floor(p.Z/size))]
-		if not bucket then continue end
-		for _, tower in bucket do
-			if (p - tower.structure.root.Position).Magnitude > r then continue end
-			local list = nearby[tower]
-			if not list then list = {}; nearby[tower] = list end
-			table.insert(list, actor)
-		end
-	end
-	return nearby
+	return Damage.CanDamage(tower.structure.model,actor)
+		and Targets.Visible(tower.structure.model,actor,tower.structure.root.Position,root.Position)
+end
+local function valid(tower: Tower, target: Target, launched: boolean): boolean
+	local actor, root = target.model, target.root
+	return root.Parent == actor and target.hp.Parent == actor and target.hp.Health > 0
+		and actor:GetAttribute("LifeId") == target.life and actor:GetAttribute("EntityKind") == target.kind
+		and (launched or (root.Position - tower.structure.root.Position).Magnitude <= Config.Range)
+		and available(tower, actor, root, target.kind)
+end
+local function snapshot(model: Model, root: BasePart, kind: string): Target?
+	local hp=model:FindFirstChildOfClass("Humanoid")
+	if not hp or hp.Health<=0 then return nil end
+	return {model=model, root=root, hp=hp, life=model:GetAttribute("LifeId"), kind=kind}
 end
 
-local function valid(tower: Tower, model: Model): boolean
-	local kind = tostring(model:GetAttribute("EntityKind"))
-	if not (Config.TargetPriority :: { [string]: number })[kind] or (kind == "Summon" and not Config.AllowSummons) then return false end
-	if kind == "Hero" then
-		local player = Players:GetPlayerFromCharacter(model)
-		if not player or player.Parent ~= Players or player:GetAttribute("Eliminated") == true then return false end
+local function acquire(tower: Tower)
+	local record, logic = tower.structure, tower.logic
+	local target = logic.target :: Target?
+	if target and not valid(tower,target,false) then Rules.release(logic) end
+	local wave = false
+	local best: Model?, body: BasePart? = nil,nil
+	local rank, distance, order = math.huge, math.huge, math.huge
+	local origin = record.root.Position
+	Grid.near(origin, Config.Range, function(actor, root, sequence)
+		if (logic.target and wave) or actor == record.model then return end
+		local gap = (root.Position - origin).Magnitude
+		if not (gap <= Config.Range) then return end
+		if not wave and Defense.supports(record.model,actor) then wave=true end
+		if logic.target then return end
+		local kind = actor:GetAttribute("EntityKind") :: string?
+		if not kind then return end
+		local score = Rules.rank(kind, actor:GetAttribute("MinionType") :: string?)
+		if not score or not Rules.better(score,gap,sequence,rank,distance,order) then return end
+		if available(tower,actor,root,kind) then
+			best,body,rank,distance,order = actor,root,score,gap,sequence
+		end
+	end)
+	if record.model:GetAttribute("WaveShield") ~= (not wave) then
+		record.model:SetAttribute("WaveShield",not wave)
+		health(tower)
 	end
-	local root = model:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") then return false end
-	if not Hitboxes.IsFiniteCFrame(root.CFrame) or not Hitboxes.IsFiniteCFrame(tower.structure.root.CFrame) then return false end
-	if (root.Position - tower.structure.root.Position).Magnitude > Config.Range or not Damage.CanDamage(tower.structure.model, model) then return false end
-	return Targets.Visible(tower.structure.model,model,tower.structure.root.Position,root.Position)
+	if best and body then
+		local candidate = snapshot(best,body,tostring(best:GetAttribute("EntityKind")))
+		if candidate then Rules.focus(logic,candidate,false) end
+	end
+	if logic.target ~= target then publishFocus(tower) end
+end
+
+local function stop(tower: Tower)
+	Rules.cancel(tower.logic)
+	publishFocus(tower)
+	if not tower.logic.destroyed then mode(tower,"Idle") end
 end
 function Service.CancelAll()
-	for _, tower in records do
-		Rules.cancel(tower.logic)
-		if not tower.logic.destroyed then mode(tower, "Idle") end
+	for _,tower in records do stop(tower) end
+end
+
+local function update(tower: Tower, now: number)
+	local record, logic = tower.structure, tower.logic
+	local model = record.model
+	if Config.Range <= 0 or not Damage.CanAct(model) or not Hitboxes.IsFiniteCFrame(record.root.CFrame) then
+		stop(tower)
+		return
+	end
+	local profile = tier(model)
+	-- Leaving range prevents the next shot, not a missile already in flight.
+	-- Disappearing, changing lives or getting behind cover still breaks it.
+	local hit = Rules.impact(logic,now) :: Target?
+	if hit and valid(tower,hit,true) then
+		local amount = Rules.damage(logic,hit.kind,now,profile)
+		if Damage.Apply(model,hit.hp,amount,"Physical") > 0 then Rules.recordHit(logic,hit.kind,now) end
+	end
+	acquire(tower)
+	if logic.shot then
+		local launched = Rules.launch(logic,now) :: Target?
+		if launched then
+			mode(tower,"Attacking")
+			model:SetAttribute("LastShotAt",now)
+			local stacks = if launched.kind == "Hero" then Rules.stacks(logic,now) else 0
+			Service.Event:Fire("Shot",model,tower.crystal.Position,launched.root.Position,record.teamId,
+				record.lane,currentRound,launched.model,logic.impactAt,stacks)
+		end
+	elseif Rules.begin(logic,now,profile) then
+		mode(tower,"Charging")
+	elseif not logic.flight then
+		mode(tower,"Idle")
 	end
 end
+
 function Service.Update(now: number)
 	local match = Teams.GetState()
-	if not match or match.phase ~= "InProgress" then Service.CancelAll(); return end
-	local nearby = nearbyFighters()
-	for model, tower in records do
+	if not match or match.phase ~= "InProgress" or match.roundId ~= currentRound then Service.CancelAll(); return end
+	Grid.refresh(now)
+	for model,tower in records do
 		if not model:IsDescendantOf(workspace) or tower.structure.humanoid.Parent ~= model or not tower.structure.root:IsDescendantOf(model) then
 			Rules.destroy(tower.logic); Structures.Remove(model)
-			for _, connection in tower.connections do connection:Disconnect() end
+			for _,connection in tower.connections do connection:Disconnect() end
 			records[model] = nil; visuals[model] = nil; refreshProtection(); continue
 		end
 		if tower.structure.humanoid.Health <= 0 then destroy(tower) end
-		if tower.logic.destroyed then continue end
-		if not Damage.CanAct(model) then Rules.cancel(tower.logic); mode(tower, "Idle"); continue end
-		local pending = tower.logic.shot
-		if pending then
-			local target = models[pending]
-			local confirmed = Rules.contact(tower.logic, now, target ~= nil and valid(tower, target), true)
-			if confirmed and target then
-				local humanoid = target:FindFirstChildOfClass("Humanoid")
-				local root = target:FindFirstChild("HumanoidRootPart")
-				mode(tower, "Attacking"); model:SetAttribute("LastShotAt", now)
-				if humanoid and root and root:IsA("BasePart") then
-					local position = root.Position
-					local kind = tostring(target:GetAttribute("EntityKind"))
-					local amount = Rules.damage(tower.logic, confirmed, kind, now, tier(model), Teams.IsNeutral(target))
-					if Damage.Apply(model, humanoid, amount, "Physical") > 0 then
-						Rules.recordHit(tower.logic, confirmed, kind, now)
-					end
-					Service.Event:Fire("Shot", model, tower.crystal.Position, position, tower.structure.teamId, tower.structure.lane, currentRound)
-				end
-			elseif not tower.logic.shot then mode(tower, "Idle") end
-			continue
-		end
-		local samples: { Rules.Candidate } = {}
-		for _, actor in nearby[tower] or {} do
-			local fighter = Fighters.Get(actor)
-			if not fighter then continue end
-			table.insert(samples, { id = idFor(actor), kind = tostring(actor:GetAttribute("EntityKind")),
-				distance = (fighter.root.Position - tower.structure.root.Position).Magnitude, valid = valid(tower, actor) })
-		end
-		local target = Rules.choose(tower.logic, samples, now, Config.TargetPriority, Config.AllowSummons)
-		tower.logic.target = target
-		if target and Rules.begin(tower.logic, target, now, Config.Windup, Config.AttackInterval*tier(model).IntervalMultiplier) then mode(tower, "Charging")
-		elseif now >= ((model:GetAttribute("LastShotAt") or 0) :: number) + Config.Visual.ProjectileDuration then mode(tower, "Idle") end
+		if not tower.logic.destroyed then update(tower,now) end
 	end
 end
 local function bindHealth(tower: Tower)
@@ -194,19 +219,22 @@ local function register(model: Model)
 	track.BackgroundColor3 = Color3.fromRGB(25, 28, 35); track.BorderSizePixel = 0; track.Parent = board
 	local fill = Instance.new("Frame"); fill.BackgroundColor3 = crystal.Color; fill.BorderSizePixel = 0; fill.Parent = track
 	local tower: Tower = { structure = record, logic = Rules.new(), crystal = crystal, label = label, fill = fill, connections = {} }
-	records[model] = tower; health(tower)
+	records[model] = tower
+	model:SetAttribute("WaveShield",true)
+	model:SetAttribute("HeroAttackInterval",Config.HeroRamp.Interval)
+	health(tower)
 	bindHealth(tower)
 end
 function Service.Reset(roundId: number)
 	if roundId <= currentRound then return end
 	Service.CancelAll(); currentRound = roundId
-	table.clear(ids); table.clear(models); serial = 0
 	for model, tower in records do
 		for _, connection in tower.connections do connection:Disconnect() end; table.clear(tower.connections)
 		visuals[model].restore(); Structures.Remove(model)
 		Reset.humanoid(model, Config.Health*tier(model).HealthMultiplier)
 		model:SetAttribute("RoundId", roundId); model:SetAttribute("IsDestroyed", false)
 		model:SetAttribute("LastShotAt", 0); model:SetAttribute("CombatDisabled", false)
+		model:SetAttribute("WaveShield",true)
 		tower.structure = Structures.Register(model); tower.logic = Rules.new()
 		mode(tower, "Idle"); health(tower); bindHealth(tower)
 	end
@@ -216,20 +244,38 @@ function Service.Reset(roundId: number)
 	end
 	refreshProtection()
 end
+local function inRange(tower: Tower, attacker: Model): Target?
+	local root = attacker:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") or (root.Position-tower.structure.root.Position).Magnitude > Config.Range then return nil end
+	local kind = tostring(attacker:GetAttribute("EntityKind"))
+	if not available(tower,attacker,root,kind) then return nil end
+	return snapshot(attacker,root,kind)
+end
+
 local function defend(attacker: Model, victim: Model)
 	if victim:GetAttribute("EntityKind") ~= "Hero" or attacker:GetAttribute("RoundId") ~= currentRound
-		or victim:GetAttribute("RoundId") ~= currentRound then return end
-	local kind = tostring(attacker:GetAttribute("EntityKind"))
-	if not Config.DefensePriority[kind] then return end
-	local root = victim:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") then return end
+		or victim:GetAttribute("RoundId") ~= currentRound or Config.Range <= 0 then return end
 	local team = Teams.GetId(victim)
-	local now = workspace:GetServerTimeNow()
-	for _, tower in records do
-		if not tower.logic.destroyed and team == tower.structure.teamId
-			and (root.Position - tower.structure.root.Position).Magnitude <= Config.Range
-			and valid(tower, attacker) then
-			Rules.aggress(tower.logic, idFor(attacker), kind, now)
+	local owner: Model? = nil
+	if attacker:GetAttribute("EntityKind") == "Summon" then
+		local userId = attacker:GetAttribute("SummonOwner")
+		local player = if typeof(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+		if player and player.Character and Teams.GetId(player.Character) == Teams.GetId(attacker) then owner=player.Character end
+	end
+	-- It is the aggressor who must be under the turret. A ranged ability can
+	-- strike the defender further down the lane. Real damage is required.
+	for _,tower in records do
+		if tower.logic.destroyed or team ~= tower.structure.teamId then continue end
+		local locked = tower.logic.target :: Target?
+		if locked and locked.kind == "Hero" then
+			if valid(tower,locked,false) then continue end
+			Rules.release(tower.logic)
+			publishFocus(tower)
+		end
+		local nextTarget = (if owner then inRange(tower,owner) else nil) or inRange(tower,attacker)
+		if nextTarget and Rules.focus(tower.logic,nextTarget,true) then
+			publishFocus(tower)
+			if not tower.logic.flight then mode(tower,"Idle") end
 		end
 	end
 end
@@ -244,15 +290,13 @@ function Service.Start(map: Folder)
 		register(model)
 	end
 	refreshProtection()
-	-- Server-validated attack starts protect immediately. Applied also covers spells.
-	Damage.AttackAttempt.Event:Connect(defend)
-	Damage.Applied.Event:Connect(function(attacker: Model, victim: Model, amount: number, roundId: number?)
+	Damage.Aggression.Event:Connect(defend)
+	Damage.Applied.Event:Connect(function(_attacker: Model, victim: Model, amount: number, roundId: number?)
 		if amount <= 0 or roundId ~= currentRound then return end
 		local killed = records[victim]
 		if killed and killed.structure.humanoid.Health <= 0 then
 			destroy(killed)
 		end
-		defend(attacker, victim)
 	end)
 end
 return Service

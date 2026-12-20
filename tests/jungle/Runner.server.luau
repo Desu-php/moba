@@ -67,8 +67,14 @@ local ok, failure = xpcall(function()
 	model:SetAttribute("RoundId",state.roundId)
 	local original=model:GetPivot().Position
 	move(blue,camp.home+Vector3.new(9,0,0),camp.home)
+	task.wait(.7)
+	check("a passing hero never starts combat",camp.target==nil and camp.logic.mode=="Idle")
+	check("hit on juvenile admitted",Damage.Apply(blue.Character :: Model,camp.members[2].hp,1)>0)
 	waitFor(function() return model:GetAttribute("AIState")=="Chasing" end,3,"aggro")
-	check("nearby hero acquires aggro", camp.target==blue.Character)
+	check("pack retaliates for its juvenile", camp.target==blue.Character)
+	for _,member in camp.members do
+		check("shared aggro on "..member.model.Name,member.model:GetAttribute("CampPatience")==100)
+	end
 	local health=(blue.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
 	local before=health.Health
 	waitFor(function() return health.Health<before end,5,"neutral melee")
@@ -79,7 +85,10 @@ local ok, failure = xpcall(function()
 	waitFor(function() return humanoid.Health<hp end,2,"M1 impact")
 	check("normal M1 damages registered camp", humanoid.Health<hp)
 	move(blue,camp.home+Vector3.new(40,0,0))
+	waitFor(function() return (model:GetAttribute("CampPatience") or 100)<100 end,1,"leash warning")
+	check("brief exit drains patience before reset",camp.logic.mode=="Chasing")
 	waitFor(function() return model:GetAttribute("AIState")=="Returning" end,3,"leash")
+	move(blue,camp.home+Vector3.new(10,0,0),camp.home)
 	check("leash rejects damage during return", Damage.Apply(blue.Character :: Model,humanoid,10)==0)
 	waitFor(function() return model:GetAttribute("AIState")=="Idle" end,9,"bounded home return")
 	check("return restores full health and clears target", humanoid.Health==humanoid.MaxHealth and camp.target==nil)

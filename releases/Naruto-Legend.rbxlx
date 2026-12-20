@@ -11495,6 +11495,8 @@ local Collection = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CameraRules = require(ReplicatedStorage.Shared.Combat.CombatCameraRules)
 local profiles = require(ReplicatedStorage.Shared.Config.JungleConfig).Profiles
+local towerReduction = math.round((1 - require(ReplicatedStorage.Shared.Config.TowerConfig).UnsupportedDamage) * 100)
+local waveShield = "−" .. towerReduction .. "%  "
 local Controller = {}
 local started = false
 
@@ -11657,7 +11659,8 @@ local function structureLabel(board: BillboardGui, compact: boolean)
 	board.Size = UDim2.fromOffset(92,20)
 	local shield = model:GetAttribute("ProtectedByPreviousTower") or model:GetAttribute("ProtectedByTowers")
 	local hp = (model:GetAttribute("CurrentHealth") or 0) :: number
-	small.Text = (if shield then "ЩИТ  " else "") .. math.ceil(hp)
+	local prefix = if shield then "ЩИТ  " elseif tower and model:GetAttribute("WaveShield") then waveShield else ""
+	small.Text = prefix .. math.ceil(hp)
 end
 
 local function updateLabels(origin: Vector3?, compact: boolean)
@@ -11794,8 +11797,27 @@ function Controller.Start()
 			updateBar(plate.health, hp.Health, hp.MaxHealth)
 			local mana, maxMana = model:GetAttribute("Mana"), model:GetAttribute("MaxMana")
 			local hasMana = typeof(mana) == "number" and typeof(maxMana) == "number" and maxMana > 0
-			plate.mana.track.Visible = hasMana and (not compact or player ~= nil)
-			if plate.mana.track.Visible then updateBar(plate.mana, mana :: number, maxMana :: number) end
+			if profile then
+				-- Wildlife has no mana. Reuse that row for the shared return timer.
+				local patience = model:GetAttribute("CampPatience")
+				local row = plate.mana
+				local h = if compact then 2 else 3
+				if row.track.Name ~= "CampPatience" then
+					row.track.Name = "CampPatience"
+					row.track.Size = UDim2.new(1, 0, 0, h)
+				end
+				row.track.Visible = typeof(patience) == "number"
+				if typeof(patience) == "number" then
+					row.fill.BackgroundColor3 = if patience <= 30 then Color3.fromRGB(255,112,51) else Color3.fromRGB(255,213,81)
+					updateBar(row,patience,100)
+				end
+				local bottom = plate.health.track.Position.Y.Offset + plate.health.track.Size.Y.Offset
+				local width = if compact then (if leader then 50 else 28) else (if leader then 160 else 58)
+				plate.gui.Size = UDim2.fromOffset(width, bottom + (if row.track.Visible then h+1 else 0))
+			else
+				plate.mana.track.Visible = hasMana and (not compact or player ~= nil)
+				if plate.mana.track.Visible then updateBar(plate.mana, mana :: number, maxMana :: number) end
+			end
 			local kurama = plate.kurama
 			if kurama then
 				local value, limit = model:GetAttribute("KuramaChakra"), model:GetAttribute("KuramaChakraThreshold")
@@ -11807,7 +11829,7 @@ function Controller.Start()
 				end
 				if show then updateBar(kurama, value :: number, limit :: number) end
 			end
-			if not friendly and not compact then
+			if not profile and not friendly and not compact then
 				local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 58
 				plate.gui.Size = UDim2.fromOffset(width, (if plate.header.Visible then 24 else 5) + (if hasMana then 6 else 0))
 			end
@@ -17420,7 +17442,8 @@ return Controller
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 -- One lightweight local rig per nearby animal. Only the invisible server rig participates in combat.
-local profiles = require(game.ReplicatedStorage.Shared.Config.JungleConfig).Profiles
+local config = require(game.ReplicatedStorage.Shared.Config.JungleConfig)
+local profiles = config.Profiles
 local V, At, Turn = Vector3.new, CFrame.new, CFrame.Angles
 local sides = {-1, 1}
 local ink, ivory, amber = 0x241D2A, 0xFFE7B5, 0xFFCE42
@@ -17612,7 +17635,7 @@ local function skin(model: Model, root: BasePart, kind: string)
 		end
 	end
 
-	local frames = table.create(#parts)
+	local frames: {CFrame} = table.create(#parts, CFrame.identity)
 	local phase = root.Position.X % 6
 	local function offset(x:number,y:number,z:number): CFrame
 		return At(x*scale,y*scale,z*scale)
@@ -17620,42 +17643,48 @@ local function skin(model: Model, root: BasePart, kind: string)
 	return function(now:number, dt:number)
 		local speed = math.min(1, root.AssemblyLinearVelocity.Magnitude/8)
 		phase += dt*(2+speed*10)
-		local elapsed = now-(model:GetAttribute("StrikeAt") or 0)
-		local hit = math.sin(math.pi*math.clamp(elapsed/.43,0,1))
+		-- Pull back before contact. Only a confirmed hit extends the tongue/web.
+		local untilAt = model:GetAttribute("CampWindupUntil")
+		local windup = if typeof(untilAt)=="number" then math.clamp(1-(untilAt-now)/config.Windup,0,1) else 0
+		local brace = math.sin(math.pi * windup)
+		local lunge = math.clamp((windup-.58)/.42,0,1)
+		local elapsed = now-((model:GetAttribute("StrikeAt") or 0) :: number)
+		local hit = 1-math.clamp(elapsed/.32,0,1)
+		local extension = math.max(lunge,hit) - .5*brace
 		local step = math.abs(math.sin(phase))
 		local hop = if kind=="Toad" then .49 else .11
-		local body = root.CFrame*At(0,-3,0)*offset(0,.045*math.sin(phase)+speed*hop*step,-hit*.29)
-		local head = offset(0,-hit*.18,-hit*.46)
+		local body = root.CFrame*At(0,-3,0)*offset(0,.045*math.sin(phase)+speed*hop*step-.14*brace,-extension*.29)
+		local head = offset(0,-extension*.18,-extension*.46)*Turn(.18*brace,0,0)
 		for i,b in bones do
 			local cf, id = b.cf, b.id
 			if b.role=="leg" or b.role=="paw" then
 				local swing = math.sin(phase+math.abs(id)*1.7)*math.sign(id)*speed
 				cf = offset(0,math.max(0,swing)*.25,swing*.39)*cf*Turn(swing*.23,0,0)
 				if b.role=="paw" then
-					cf = offset(.73,1.98,-1.31)*Turn(hit*1.16,0,0)*offset(-.73,-1.98,1.31)*cf
+					cf = offset(.73,1.98,-1.31)*Turn(extension*1.16,0,0)*offset(-.73,-1.98,1.31)*cf
 				end
 			elseif b.role=="head" then
 				cf = head*cf
 			elseif b.role=="arm" then
-				local raise = math.max(0,math.sin(math.pi*math.clamp(elapsed/.23,0,1)))
+				local raise = extension - .6*brace
 				local swing = speed*id*math.sin(phase)*.17
 				cf = offset(0,3.4,-.22)*Turn(raise*.81+swing,0,0)*offset(0,-3.4,.22)*cf
 			elseif b.role=="tail" then
 				cf = offset(math.sin(phase*.62-id*.18)*id*.14,0,0)*cf
 			elseif b.role=="coil" then
-				cf = offset(math.sin(phase*.7-id*.7)*id*.099,-hit*.18,-hit*.46*math.max(0,1-id*.24))*cf
+				cf = offset(math.sin(phase*.7-id*.7)*id*.099,-extension*.18,-extension*.46*math.max(0,1-id*.24))*cf
 			elseif b.role=="segment" or b.role=="foot" then
 				local j = math.abs(id)
 				local wave = math.sin(phase-j*.88)
 				if kind=="Leech" then
-					cf = offset(0,.15*wave,-hit*.46*(1-j/8)+wave*.18)*cf
+					cf = offset(0,.15*wave,-extension*.46*(1-j/8)+wave*.18)*cf
 				else
 					local stride = if b.role=="foot" then wave*math.sign(id)*speed else 0
-					cf = offset(wave*j*.06,math.max(0,stride)*.23,stride*.36-hit*.46*math.max(0,1-j*.25))*cf
+					cf = offset(wave*j*.06,math.max(0,stride)*.23,stride*.36-extension*.46*math.max(0,1-j*.25))*cf
 				end
 			elseif b.role=="lash" then
 				local p = parts[i]
-				local length = math.max(.08,(model:GetAttribute("StrikeDistance") or 0)+cf.Z-.75*scale)*hit
+				local length = math.max(.08,((model:GetAttribute("StrikeDistance") or 0) :: number)+cf.Z-.75*scale)*hit
 				p.Transparency = if length>.06 then 0 else 1
 				if length>.06 then
 					p.Size = V(p.Size.X,p.Size.Y,length)
@@ -17695,6 +17724,7 @@ local profiles=config.Profiles
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
 local skin=require(script.Parent.ForestCreatures)
+local Ink=require(script.Parent.AimGuide)
 local function deadline(source: Instance, key: string): number
 	local value = source:GetAttribute(key)
 	return if typeof(value) == "number" then value else 0
@@ -17849,6 +17879,31 @@ local function start()
 	markers.ChildAdded:Connect(den)
 	local hud=viewer:WaitForChild("PlayerGui"):WaitForChild("AbilityHUD")
 	local updateStatus=forestStatus(hud:WaitForChild("Abilities") :: Frame)
+	local leash = Ink.new("CampLeash")
+	local function drawLeash(view: CameraRules.View)
+		local character = viewer.Character
+		local hp = if character then character:FindFirstChildOfClass("Humanoid") else nil
+		if not character or not hp or hp.Health<=0 or viewer:GetAttribute("Spectating")
+			or state:GetAttribute("Phase")~="InProgress" then leash.hide();return end
+		local position = character:GetPivot().Position
+		local nearest = config.Leash+config.ChaseMargin
+		local selected: Vector3? = nil
+		local warning = false
+		for actor in rigs do
+			local patience = actor:GetAttribute("CampPatience")
+			if typeof(patience)~="number" or patience<=0 then continue end
+			local home = actor:GetAttribute("CampHome")
+			if typeof(home)~="Vector3" then continue end
+			local distance = (home-position).Magnitude
+			if distance < nearest and CameraRules.intersects(view,home,config.Leash) then
+				selected,nearest,warning = home,distance,patience < 100
+			end
+		end
+		if not selected then leash.hide();return end
+		leash.begin()
+		leash.disc(selected-Vector3.yAxis*2.76,config.Leash,if warning then Ink.blocked else Ink.gold,1,not warning)
+		leash.finish()
+	end
 	local nextScan=0
 	local function scan(now:number,origin:Vector3,eye:Vector3,view:CameraRules.View)
 		for model in rigs do if not model.Parent then rigs[model]=nil end end
@@ -17860,6 +17915,7 @@ local function start()
 				rigs[model]={tick=skin(model,root,kind),root=root,last=0,drawn=root.Position}
 			end
 		end
+		drawLeash(view)
 		for part,text in labels do
 			-- BillboardGui.MaxDistance measures from the elevated lens.
 			text.Visible=(part.Position-origin).Magnitude<=64
@@ -18555,6 +18611,8 @@ return Views
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Poses = require(Shared.Combat.MinionPoses)
+local Lane = require(Shared.Game.LaneRules)
+local Config = require(Shared.Config.MinionConfig)
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local Reaction = require(Shared.Combat.HitReaction)
 local Appearance = require(script.Parent.MinionAppearance)
@@ -18692,14 +18750,17 @@ function Motion.Start()
 				if range > .01 then yaw = math.atan2(-delta.X, -delta.Z) end
 				pitch = Poses.AimPitch(delta.Y, range)
 				local delay = model:GetAttribute("MinionAttackDelay")
-				if state == "Idle" and typeof(at) == "number" and typeof(delay) == "number" then
-					local nextAt = at + delay
-					windup = Poses.Windup(ranged, nextAt - now)
-					if not ranged then swing = math.clamp(1 - (nextAt - now) / .12, 0, 1) end
+				if state == "Idle" and typeof(at) == "number" and at>now and typeof(delay) == "number" then
+					-- Animate a real pending hit. Do not invent a second attack
+					-- while the minion is disarmed or a siege slot is occupied.
+					local kind = if ranged then "Ranged" else "Melee"
+					local full = if ranged then Config.Windup.Ranged else Config.Windup.Melee
+					local remaining = (at-now) * full / Lane.windup(kind,delay)
+					windup = Poses.Windup(ranged,remaining)
+					if not ranged then swing = math.clamp(1 - remaining / .12, 0, 1) end
 				end
 			end
 			local alternate = model:GetAttribute("MinionBackhand") == true
-			if windup > 0 then alternate = not alternate end
 			local angles, lift, advance = Poses.Sample(state, now, phase, ranged,
 				model:GetAttribute("MinionVisual") == "WhiteZetsu", windup, pitch, rig.step, alternate, swing)
 			local left, right = CFrame.identity, CFrame.identity
@@ -21688,59 +21749,126 @@ return V
 							<ProtectedString name="Source"><![CDATA[--!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
+local player = game:GetService("Players").LocalPlayer
 local Config = require(ReplicatedStorage:WaitForChild("Shared").Config.TowerConfig)
 local CameraRules = require(ReplicatedStorage.Shared.Combat.CombatCameraRules)
+local Visibility = require(ReplicatedStorage.Shared.Combat.EnemyVisibility)
 local Rounds = require(script.Parent.RoundController)
-type Effect = { object: BasePart, tween: Tween, endsAt: number }
+local Ink = require(script.Parent.AimGuide)
+
+type Effect = {
+	object: Part, target: BasePart?, origin: Vector3, destination: Vector3,
+	endsAt: number, duration: number, size: number, ruin: boolean,
+}
 local Controller = {}
 local started = false
-local effects: { Effect } = {}
+local effects: {Effect} = {}
+local spare: {Part} = {}
+local occupied = Color3.fromRGB(90,227,145)
 local function remove(index: number)
-	local effect = effects[index]; effect.tween:Cancel(); effect.object:Destroy(); table.remove(effects, index)
+	local part = effects[index].object
+	part.Parent = nil
+	table.insert(spare,part)
+	table.remove(effects,index)
+end
+local function sphere(): Part
+	local recycled = table.remove(spare)
+	if recycled then return recycled end
+	local object = Instance.new("Part")
+	object.Shape = Enum.PartType.Ball
+	object.Anchored = true
+	object.CanCollide, object.CanQuery, object.CanTouch, object.CastShadow = false,false,false,false
+	object.Material = Enum.Material.Neon
+	return object
+end
+local function animate(now: number)
+	for i=#effects,1,-1 do
+		local v = effects[i]
+		if now >= v.endsAt then remove(i); continue end
+		local body = v.target
+		local actor = if body then body.Parent else nil
+		if body and actor and actor:IsA("Model") and not actor:GetAttribute("ZabuzaHidden")
+			and not Visibility.hidden(player.Character,actor) then v.destination=body.Position end
+		local t = math.clamp(1-(v.endsAt-now)/v.duration,0,1)
+		v.object.Position = v.origin:Lerp(v.destination,t)
+		v.object.Size = Vector3.one * (if v.ruin then 3+9*t else v.size*(1-.45*t))
+		v.object.Transparency = if v.ruin then t else t*t*t
+	end
 end
 function Controller.GetActiveCount(): number return #effects end
 function Controller.Start()
-	if started then return end; started = true
-	Rounds.Watch(function() for i = #effects, 1, -1 do remove(i) end end)
+	if started then return end
+	started = true
+	local rings = Ink.new("TowerRanges")
+	Rounds.Watch(function()
+		for i=#effects,1,-1 do remove(i) end
+		rings.hide()
+	end)
 	task.spawn(function()
-		local state = ReplicatedStorage:WaitForChild("SurvivalState", 30); if not state then return end
+		local state = ReplicatedStorage:WaitForChild("SurvivalState",30)
+		if not state then return end
 		local event = state:WaitForChild("TowerEvent") :: RemoteEvent
-		local folder = Instance.new("Folder"); folder.Name = "LocalTowerVFX"; folder.Parent = workspace
-		event.OnClientEvent:Connect(function(kind: string, _model: Model, origin: Vector3, destination: Vector3, teamId: string, _lane: string, roundId: number)
-			if not Rounds.Accepts(roundId) then return end
-			if not CameraRules.crosses(CameraRules.view(workspace.CurrentCamera), origin, destination, 12) then return end
+		local folder = Instance.new("Folder")
+		folder.Name = "LocalTowerVFX"
+		folder.Parent = workspace
+		event.OnClientEvent:Connect(function(kind: string, _model: Model, origin: Vector3, destination: Vector3,
+			teamId: string, _lane: string, roundId: number, target: Model?, impactAt: number?, stacks: number?)
+			if not Rounds.Accepts(roundId) or not CameraRules.crosses(CameraRules.view(workspace.CurrentCamera),origin,destination,12) then return end
+			local now = workspace:GetServerTimeNow()
+			if impactAt and impactAt <= now then return end
 			while #effects >= Config.Visual.MaxEffects do remove(1) end
 			local team = state:FindFirstChild(teamId)
-			local color = if team then team:GetAttribute("Color") else Color3.new(1, 1, 1)
-			local object = Instance.new("Part"); object.Name = "Tower" .. kind; object.Shape = Enum.PartType.Ball
-			object.Anchored = true; object.CanCollide = false; object.CanQuery = false; object.CanTouch = false; object.CastShadow = false
-			object.Material = Enum.Material.Neon; object.Color = color :: Color3; object.Position = origin
-			object.Size = Vector3.one * (if kind == "Destroyed" then 3 else 0.85); object.Parent = folder
-			local duration = if kind == "Destroyed" then Config.Visual.RuinFlashLifetime else Config.Visual.ProjectileDuration
-			local tween = TweenService:Create(object, TweenInfo.new(duration, Enum.EasingStyle.Quad), {
-				Position = destination, Size = Vector3.one * (if kind == "Destroyed" then 12 else 0.25), Transparency = 1,
-			})
-			table.insert(effects, { object = object, tween = tween, endsAt = os.clock() + duration }); tween:Play()
+			local color = if team then team:GetAttribute("Color") :: Color3 else Color3.new(1,1,1)
+			local ruin = kind == "Destroyed"
+			local duration = if ruin then Config.Visual.RuinFlashLifetime elseif impactAt then Config.Flight else Config.Visual.ProjectileDuration
+			local body = if target then target:FindFirstChild("HumanoidRootPart") else nil
+			local heat = (stacks or 0)/(#Config.HeroRamp.Multipliers-1)
+			local object = sphere()
+			object.Name = "Tower"..kind
+			object.Position = origin
+			object.Size = Vector3.one * (if ruin then 3 else .85 + heat*.65)
+			object.Color = color:Lerp(Ink.blocked,heat*.85)
+			object.Transparency = 0
+			object.Parent = folder
+			table.insert(effects,{object=object, target=if body and body:IsA("BasePart") then body else nil,
+				origin=origin, destination=destination, endsAt=impactAt or now+duration, duration=duration, size=object.Size.X, ruin=ruin})
 		end)
+		local nextRing = 0
 		RunService.PreRender:Connect(function()
-			for index = #effects, 1, -1 do if os.clock() >= effects[index].endsAt then remove(index) end end
-			local map = workspace:FindFirstChild("Map"); local towers = if map then map:FindFirstChild("Towers") else nil
-			if not towers then return end
 			local now = workspace:GetServerTimeNow()
+			animate(now)
+			local map = workspace:FindFirstChild("Map")
+			local towers = if map then map:FindFirstChild("Towers") else nil
+			if not towers or state:GetAttribute("Phase") ~= "InProgress" then rings.hide(); return end
 			local view = CameraRules.view(workspace.CurrentCamera)
-			for _, model in towers:GetChildren() do
-				if model:GetAttribute("ManagedTower") ~= true then continue end
+			local actor = player.Character
+			local root = if actor then actor:FindFirstChild("HumanoidRootPart") else nil
+			local team = player:GetAttribute("TeamId")
+			local draw = now >= nextRing
+			if draw then nextRing=now+Config.UpdateInterval; rings.begin() end
+			for _,model in towers:GetChildren() do
+				if not model:IsA("Model") or not model:GetAttribute("ManagedTower") or model:GetAttribute("IsDestroyed") then continue end
+				local base = model.PrimaryPart
+				if draw and root and root:IsA("BasePart") and base and team and team ~= model:GetAttribute("TeamId")
+					and not player:GetAttribute("Spectating") and (root.Position-base.Position).Magnitude <= Config.Range+15
+					and CameraRules.intersects(view,base.Position,Config.Range) then
+					local focus = model:GetAttribute("TowerFocus")
+					local aimed = focus == player.UserId
+					local shade = if aimed then Ink.blocked elseif focus ~= nil then occupied else Ink.gold
+					local floor = base.Position-Vector3.yAxis*(base.Size.Y*.5-.32)
+					rings.disc(floor,Config.Range,shade,if aimed then .93 else .98,not aimed)
+				end
 				local crystal = model:FindFirstChild("Crystal")
-				if not crystal or not crystal:IsA("BasePart") then continue end
-				if not CameraRules.intersects(view, crystal.Position, 20) then continue end
+				if not crystal or not crystal:IsA("BasePart") or not CameraRules.intersects(view,crystal.Position,20) then continue end
 				local light = crystal:FindFirstChildOfClass("PointLight")
 				local charging = model:GetAttribute("TowerState") == "Charging"
 				local chargeEnd = (model:GetAttribute("ChargeEndsAt") or 0) :: number
-				local progress = if charging then math.clamp(1 - (chargeEnd - now) / Config.Windup, 0, 1) else 0
-				crystal.Size = Vector3.one * (((model:GetAttribute("CrystalSize") or 2.6) :: number) + progress * 1.5)
-				if light then light.Brightness = 0.8 + progress * 5 end
+				local progress = if charging then math.clamp(1-(chargeEnd-now)/Config.Windup,0,1) else 0
+				local scale = ((model:GetAttribute("CrystalSize") or 2.6) :: number)+progress*1.5
+				if math.abs(crystal.Size.X-scale)>.001 then crystal.Size=Vector3.one*scale end
+				if light and math.abs(light.Brightness-(.8+progress*5))>.001 then light.Brightness=.8+progress*5 end
 			end
+			if draw then rings.finish() end
 		end)
 	end)
 end
@@ -49934,7 +50062,10 @@ local function cooldown(model:Model,now:number,seconds:number):number
 end
 return table.freeze({
 	cooldown=cooldown,
-	TeamId="Neutral", Leash=27, DetectionRange=14, AttackRange=5.5, CorpseLifetime=1,
+	TeamId="Neutral", Leash=27, AttackRange=5.5, BossRange=8, CorpseLifetime=1,
+	AttackCooldown=1.45, Windup=.24, FirstStrikeDelay=.6,
+	-- Distances are in studs. This is a shared camp budget in seconds.
+	Patience=2.4, ThreatMemory=5, ChaseMargin=6, ReturnRecovery=.35, ReturnTimeout=5,
 	RespawnDelay=74, BossRespawn=300, UpdateInterval=.15, Camps=camps, Profiles=profiles,
 	SealDuration=90, CaptureTime=3, ScrollDuration=65, TeamDuration=105,
 })
@@ -50087,8 +50218,11 @@ return table.freeze({
 	UpdateInterval = 0.15, SpawnSpacing = 4.2, SpawnGrace = 0.3,
 	BodyDiameter = 3.4, Separation = 4.2, AvoidanceRadius = 6,
 	StructureDetectionRange = 24, -- Includes both edges of the lane formation.
-	AggroDuration = 2.3, AggroCooldown = 3, HeroAggroRange = 500/16, MaxPursuitDistance = 32,
-	WaypointRadius = 3, StuckTime = 3, ProgressDistance = 1,
+	-- A targeted attack calls the nearby wave for one second. The same
+	-- attack can signal both at windup and on contact.
+	AggroDuration = 1, AggroRepeatGuard = .35, HeroAggroRange = 500/16, MaxPursuitDistance = 32,
+	Windup = table.freeze({Melee = .38, Ranged = .58}),
+	StuckTime = 3, ProgressDistance = 1,
 	MaxRecoveryAttempts = 3, RecoveryOffset = 5, CorpseLifetime = 1,
 	SpatialCellSize = 24, ProjectileDuration = 0.18,
 	DebugPerformance = false, DiagnosticInterval = 10,
@@ -50385,21 +50519,20 @@ return table.freeze({ OrdinaryScale=.20, OrdinaryHeight=5.8, CompleteScale=.23, 
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 -- Positions relative to MapConfig.Origin; decorative plinths sit outside lane centerlines.
-local priority: { [string]: number } = { Minion = 1, Hero = 2, Summon = 3 }
 return {
-	Health = 600, Range = 28, AttackInterval = 1.2, Windup = 0.3,
-	UpdateInterval = 0.1, AggroDuration = 3, TeamGold = 50,
-	TargetPriority = priority,
-	-- Threats to an allied hero override normal lane priority. Lower wins.
-	DefensePriority = { Hero = 1, Summon = 2, Minion = 3 } :: { [string]: number },
-	HeroRamp = { PerHit = 0.4, MaxStacks = 3, Timeout = 3 },
-	AllowSummons = true, -- Source clones are damageable illusions; DamageService excludes legacy cosmetics.
+	Health = 600, Range = 28, AttackInterval = 1.2, Windup = .3, Flight = .2,
+	UpdateInterval = .1, TeamGold = 50, UnsupportedDamage = .25,
+	-- A tie within the acquisition tick goes to the front line. Once
+	-- acquired, the first valid enemy keeps the tower's attention.
+	TargetPriority = { Minion = 1, Summon = 3, Hero = 4 } :: { [string]: number },
+	-- Wild Rift 7.0 anti-dive curve. Keep our own tier stats and lane cadence.
+	HeroRamp = { Multipliers = {1, 1.5, 2.15, 3}, Timeout = 3, Interval = 1 },
 	-- Both lane roles (360/330 HP) fall in 6/4/3 shots without hero ramp.
 	-- Ordered from the river/front line toward the defending team's base.
 	Tiers = {
-		{ Name = "Внешняя", Mark = "I", HealthMultiplier = 1, HeroDamage = 110, MinionDamage = 60, NeutralDamage = 18, IntervalMultiplier = 1, Height = 0 },
-		{ Name = "Внутренняя", Mark = "II", HealthMultiplier = 1.75, HeroDamage = 145, MinionDamage = 90, NeutralDamage = 27, IntervalMultiplier = 1.1/1.2, Height = 2 },
-		{ Name = "Базовая", Mark = "III", HealthMultiplier = 2.75, HeroDamage = 180, MinionDamage = 120, NeutralDamage = 36, IntervalMultiplier = 1/1.2, Height = 4 },
+		{ Name = "Внешняя", Mark = "I", HealthMultiplier = 1, HeroDamage = 110, MinionDamage = 60, IntervalMultiplier = 1, Height = 0 },
+		{ Name = "Внутренняя", Mark = "II", HealthMultiplier = 1.75, HeroDamage = 145, MinionDamage = 90, IntervalMultiplier = 1.1/1.2, Height = 2 },
+		{ Name = "Базовая", Mark = "III", HealthMultiplier = 2.75, HeroDamage = 180, MinionDamage = 120, IntervalMultiplier = 1/1.2, Height = 4 },
 	},
 	Positions = {
 		Blue = {
@@ -53202,9 +53335,9 @@ return Rules
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 -- Engine-independent camp lifecycle; all time and distances supplied by application.
-export type Camp = { mode: string, respawnAt: number }
+export type Camp = { mode: string, respawnAt: number, patience: number, updatedAt: number }
 local Rules = {}
-function Rules.new(): Camp return { mode = "Idle", respawnAt = 0 } end
+function Rules.new(): Camp return { mode = "Idle", respawnAt = 0, patience = 1, updatedAt = 0 } end
 function Rules.hostile(aNeutral: boolean, bNeutral: boolean, aActive: boolean, bActive: boolean): boolean
 	return (aNeutral and not bNeutral and bActive) or (bNeutral and not aNeutral and aActive)
 end
@@ -53212,16 +53345,49 @@ function Rules.die(camp: Camp, now: number, delay: number)
 	if camp.mode == "Dead" then return end
 	camp.mode = "Dead"; camp.respawnAt = now + delay
 end
-function Rules.step(camp: Camp, now: number, running: boolean, homeDistance: number, targetValid: boolean, targetHomeDistance: number, leash: number): string
+-- Only confirmed damage can wake a camp. Subsequent hits cannot refill
+-- its patience, or a pair of ranged attackers could drag it indefinitely.
+function Rules.provoke(camp: Camp, now: number): boolean
+	if camp.mode == "Idle" then
+		camp.mode, camp.updatedAt = "Chasing", now
+	end
+	return camp.mode == "Chasing"
+end
+
+-- Prefer recent aggressors still in the camp. A one-stud tolerance
+-- prevents two attackers trading focus when standing shoulder to shoulder.
+function Rules.priority(inside: boolean, recent: boolean, current: boolean, distance: number): (number, number)
+	local group = (if inside then 0 else 2) + (if recent then 0 else 1)
+	return group, distance - (if current then 1 else 0)
+end
+
+function Rules.step(camp: Camp, now: number, running: boolean, homeDistance: number, targetValid: boolean,
+	targetHomeDistance: number, leash: number, seconds: number): string
 	if not running then return "Stopped" end
 	if camp.mode == "Dead" then return if now >= camp.respawnAt then "Spawn" else "Dead" end
+	local delta = math.max(0, now - camp.updatedAt)
+	camp.updatedAt = now
 	if camp.mode == "Returning" then
-		if homeDistance <= 3 then camp.mode = "Idle" end
-	elseif homeDistance > leash or (targetValid and targetHomeDistance > leash) then camp.mode = "Returning"
-	elseif targetValid then camp.mode = "Chasing"
-	elseif homeDistance > 3 then camp.mode = "Returning"
-	else camp.mode = "Idle" end
+		if homeDistance <= 3 then
+			camp.mode, camp.patience = "Idle", 1
+		end
+	elseif camp.mode == "Chasing" then
+		local excess = math.max(homeDistance, targetHomeDistance) - leash
+		if not targetValid or excess > 0 then
+			local rate = 1 + math.clamp(excess / leash, 0, 1)
+			camp.patience = math.max(0, camp.patience - rate * delta / seconds)
+			if camp.patience <= 1e-6 then
+				camp.mode, camp.patience = "Returning", 0
+			end
+		else
+			camp.patience = math.min(1, camp.patience + delta / seconds)
+		end
+	end
 	return camp.mode
+end
+
+function Rules.heal(health: number, maximum: number, elapsed: number, rate: number): number
+	return math.min(maximum, health + maximum * math.max(0, elapsed) * rate)
 end
 -- Small packs punish trading hits with the whole group. The single seal
 -- guardians already have a larger health pool and hit harder individually.
@@ -54275,112 +54441,104 @@ return Rules
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
-export type Candidate = { id: number, kind: string, distance: number, valid: boolean }
 local Config = require("../Config/TowerConfig")
 local ramp = Config.HeroRamp
-type Threat = { rank: number, expires: number }
+type Tier = typeof(Config.Tiers[1])
+-- The service extends this immutable identity with model, root, health and life.
+export type Target = {kind: string}
 export type State = {
-	target: number?, aggro: number?, threats: { [number]: Threat }, readyAt: number,
-	shot: number?, contactAt: number, destroyed: boolean, rewarded: boolean,
-	lastHero: number?, stacks: number, expiresAt: number,
+	target: Target?, readyAt: number,
+	shot: Target?, contactAt: number,
+	flight: Target?, impactAt: number,
+	destroyed: boolean, rewarded: boolean,
+	stacks: number, expiresAt: number,
 }
 local Rules = {}
 function Rules.new(): State
-	return { target = nil, aggro = nil, threats = {}, readyAt = 0, shot = nil, contactAt = 0,
-		destroyed = false, rewarded = false, lastHero = nil, stacks = 0, expiresAt = 0 }
-end
-local function clearRamp(state: State)
-	state.lastHero = nil
-	state.stacks = 0
-	state.expiresAt = 0
-end
-function Rules.cancel(state: State)
-	state.target = nil; state.shot = nil; state.aggro = nil
-	table.clear(state.threats)
-	clearRamp(state)
+	return {target=nil, readyAt=0, shot=nil, contactAt=0, flight=nil, impactAt=0,
+		destroyed=false, rewarded=false, stacks=0, expiresAt=0}
 end
 
--- Only successful damage advances the next shot. Never carry a bonus across victims.
-local function stacks(state: State, target: number, now: number): number
-	return if target == state.lastHero and now < state.expiresAt then state.stacks else 0
+function Rules.cancel(state: State)
+	state.target, state.shot, state.flight = nil, nil, nil
+	state.readyAt, state.contactAt, state.impactAt = 0, 0, 0
+	state.stacks, state.expiresAt = 0, 0
+end
+
+function Rules.rank(kind: string, role: string?): number?
+	if kind == "Minion" and role == "Ranged" then return 2 end
+	return Config.TargetPriority[kind]
+end
+
+function Rules.better(rank: number, distance: number, order: number,
+	bestRank: number, bestDistance: number, bestOrder: number): boolean
+	if rank ~= bestRank then return rank < bestRank end
+	if math.abs(distance-bestDistance) > .001 then return distance < bestDistance end
+	return order < bestOrder
+end
+
+-- Explicit release handles death, disappearance, range and immunity. A
+-- cancelled windup did not spend the attack. A launched projectile did.
+function Rules.release(state: State)
+	state.target = nil
+	if state.shot then
+		state.shot = nil
+		state.readyAt = 0
+	end
+end
+
+function Rules.focus(state: State, target: Target, defending: boolean): boolean
+	if state.destroyed or not Config.TargetPriority[target.kind] then return false end
+	local current = state.target
+	if current then
+		if not defending or current.kind == "Hero" then return false end
+		if target.kind ~= "Hero" and not (target.kind == "Summon" and current.kind == "Minion") then return false end
+		Rules.release(state)
+	end
+	state.target = target
+	return true
+end
+
+function Rules.begin(state: State, now: number, profile: Tier): boolean
+	local target = state.target
+	if state.destroyed or not target or state.shot or state.flight or now < state.readyAt then return false end
+	state.shot = target
+	state.contactAt = now + Config.Windup
+	state.readyAt = now + (if target.kind == "Hero" then ramp.Interval else Config.AttackInterval*profile.IntervalMultiplier)
+	return true
+end
+
+function Rules.launch(state: State, now: number): Target?
+	if state.destroyed or not state.shot or now < state.contactAt then return nil end
+	state.flight, state.shot = state.shot, nil
+	state.impactAt = now + Config.Flight
+	return state.flight
+end
+
+function Rules.impact(state: State, now: number): Target?
+	if state.destroyed or not state.flight or now < state.impactAt then return nil end
+	local target = state.flight
+	state.flight = nil
+	return target
+end
+
+-- Heat belongs to this turret. Only hits that damage champions add heat.
+-- Other targets take their own fixed damage and cannot carry or refresh it.
+function Rules.stacks(state: State, now: number): number
+	return if now < state.expiresAt then state.stacks else 0
 end
 function Rules.heroDamage(base: number, count: number): number
-	return math.round(base * (1 + math.min(count, ramp.MaxStacks) * ramp.PerHit))
+	return math.round(base * ramp.Multipliers[math.clamp(count+1, 1, #ramp.Multipliers)])
 end
-function Rules.damage(state: State, target: number, kind: string, now: number, profile: typeof(Config.Tiers[1]), neutral: boolean?): number
-	if kind == "Minion" then return if neutral then profile.NeutralDamage else profile.MinionDamage end
-	if kind == "Hero" then return Rules.heroDamage(profile.HeroDamage, stacks(state, target, now)) end
+function Rules.damage(state: State, kind: string, now: number, profile: Tier): number
+	if kind == "Minion" then return profile.MinionDamage end
+	if kind == "Hero" then return Rules.heroDamage(profile.HeroDamage, Rules.stacks(state,now)) end
 	return profile.HeroDamage
 end
-function Rules.recordHit(state: State, target: number, kind: string, now: number)
-	if kind ~= "Hero" then clearRamp(state); return end
-	state.stacks = math.min(stacks(state, target, now) + 1, ramp.MaxStacks)
-	state.lastHero = target
+function Rules.recordHit(state: State, kind: string, now: number)
+	if state.destroyed or kind ~= "Hero" then return end
+	state.stacks = math.min(Rules.stacks(state,now)+1, #ramp.Multipliers-1)
 	state.expiresAt = now + ramp.Timeout
-end
-
--- Keep all recent attackers, but never let two heroes cancel each other's windups.
-function Rules.aggress(state: State, attacker: number, kind: string, now: number)
-	local rank = Config.DefensePriority[kind]
-	if state.destroyed or not rank then return end
-	local locked = state.aggro and state.threats[state.aggro]
-	state.threats[attacker] = { rank = rank, expires = now + Config.AggroDuration }
-	if locked and now < locked.expires and locked.rank <= rank then return end
-	state.aggro = attacker
-	if state.shot and state.shot ~= attacker then
-		state.shot = nil
-		state.readyAt = math.min(state.readyAt, now)
-	end
-end
-
-function Rules.choose(state: State, candidates: { Candidate }, now: number, priority: { [string]: number }, allowSummons: boolean): number?
-	if state.destroyed then return nil end
-	for id, threat in state.threats do
-		-- A fighter outside the range query is no longer an eligible threat.
-		local present = false
-		if now < threat.expires then
-			for _, candidate in candidates do
-				if candidate.id == id then present = true; break end
-			end
-		end
-		if not present then state.threats[id] = nil end
-	end
-	local best: Candidate? = nil
-	local threatTarget: Candidate? = nil
-	local defenseRank = math.huge
-	for _, candidate in candidates do
-		local rank = priority[candidate.kind]
-		if not candidate.valid or not rank or (candidate.kind == "Summon" and not allowSummons) then
-			state.threats[candidate.id] = nil
-			continue
-		end
-		local threat = state.threats[candidate.id]
-		if threat and (threat.rank < defenseRank or (threat.rank == defenseRank and candidate.id == state.aggro)) then
-			threatTarget = candidate
-			defenseRank = threat.rank
-		end
-		local previous = best
-		if not previous or rank < priority[previous.kind]
-			or (rank == priority[previous.kind] and (candidate.distance < previous.distance - 0.001
-				or (math.abs(candidate.distance - previous.distance) <= 0.001 and
-					(candidate.id == state.target or (previous.id ~= state.target and candidate.id < previous.id))))) then best = candidate end
-	end
-	state.aggro = if threatTarget then threatTarget.id else nil
-	return state.aggro or (if best then best.id else nil)
-end
-function Rules.begin(state: State, target: number, now: number, windup: number, interval: number): boolean
-	if state.destroyed or state.shot or now < state.readyAt then return false end
-	state.target = target; state.shot = target; state.contactAt = now + windup; state.readyAt = now + interval; return true
-end
-function Rules.contact(state: State, now: number, targetValid: boolean, inProgress: boolean): number?
-	if state.destroyed or not inProgress or not targetValid then
-		if state.shot then state.threats[state.shot] = nil end
-		if state.shot == state.aggro then state.aggro = nil end
-		state.shot = nil
-		return nil
-	end
-	if not state.shot or now < state.contactAt then return nil end
-	local target = state.shot; state.shot = nil; return target
 end
 function Rules.destroy(state: State): boolean
 	if state.destroyed then return false end
@@ -54553,6 +54711,52 @@ end
 return preview
 ]]></ProtectedString>
 						<string name="Name">EquipmentPreview</string>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX1ADE182ACE7A5FB4C992A0E09D286855">
+					<Properties>
+						<ProtectedString name="Source"><![CDATA[--!strict
+-- Aggression toward a champion is a temporary override. Last-hitting a
+-- creep must not by itself pull the entire opposing wave onto a hero.
+local Config = require("../Config/MinionConfig")
+local Rules = {}
+
+function Rules.canDefend(now: number, untilAt: number, same: boolean): boolean
+	if now >= untilAt then return true end
+	return same and now >= untilAt - Config.AggroDuration + Config.AggroRepeatGuard
+end
+
+-- Higher priority first, then distance, then stable grid insertion order.
+-- Compare fresh targets only. Walking across a fight doesn't break a duel.
+function Rules.rank(kind: unknown, attacking: unknown): number?
+	if kind == "Minion" then
+		if attacking == "Hero" then return 1 end
+		if attacking == "Minion" then return 2 end
+		return 3
+	end
+	if kind == "Summon" or kind == "Clone" then return 4 end
+	if kind == "Hero" then return 5 end
+	return nil
+end
+
+function Rules.better(rank: number, distance: number, serial: number,
+	bestRank: number, bestDistance: number, bestSerial: number): boolean
+	if rank ~= bestRank then return rank < bestRank end
+	if distance ~= bestDistance then return distance < bestDistance end
+	return serial < bestSerial
+end
+
+-- The delay measures one whole attack cycle. Charging is inside that
+-- cycle, even on the first hit and when attack speed changes.
+function Rules.windup(kind: string, delay: number): number
+	local ranged = kind == "Ranged"
+	local base = if ranged then Config.Windup.Ranged else Config.Windup.Melee
+	return base * math.min(1, delay / Config.Types[kind].AttackCooldown)
+end
+
+return table.freeze(Rules)
+]]></ProtectedString>
+						<string name="Name">LaneRules</string>
 					</Properties>
 				</Item>
 			</Item>
@@ -60100,13 +60304,18 @@ local Life = require(script.Parent.CombatLifeService)
 local FountainZone = require(script.Parent.FountainZone)
 local Structures = require(script.Parent.StructureService)
 local TowerRewards = require(script.Parent.TowerRewardService)
+local TowerDefense = require(script.Parent.TowerDefense)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Forest=require(Shared.Config.JungleConfig)
 local StructureRules=require(Shared.Game.StructureRules)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Rules = require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig), require(Shared.Config.ItemConfig).Items)
 local NarutoRules=require(Shared.Combat.WarcraftArmor)
-local DamageService = { Applied = Instance.new("BindableEvent"), AttackAttempt = Instance.new("BindableEvent") }
+local DamageService = {
+	Applied = Instance.new("BindableEvent"),
+	AttackAttempt = Instance.new("BindableEvent"),
+	Aggression = Instance.new("BindableEvent"),
+}
 local Equipment = require(script.Parent.EquipmentEffects)
 local Gear=require(Shared.Game.EquipmentRules)
 local enabled = true
@@ -60282,7 +60491,9 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
 	elseif target:GetAttribute("Ningame") or target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
 	amount = Equipment.defend(attacker, target, amount, kind, now)
 	Life.Register(target)
-	if target:GetAttribute("EntityKind") == "Base" then
+	if victimKind == "Tower" then
+		amount *= TowerDefense.multiplier(target)
+	elseif victimKind == "Base" then
 		local match = Teams.GetState()
 		if match then amount *= Pacing.structureDamage(Pacing.elapsed(match.phase, match.startedAt, workspace:GetServerTimeNow())) end
 	end
@@ -60300,6 +60511,17 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
   end
 		if spark then Equipment.consumeStrike(attacker, now) end
 		if directTechnique then Equipment.techniqueHit(attacker, target, now) end
+		if hero then
+			-- No escalation from friendly hazards, attempted hits or minion trades.
+			-- A tower also defends against collateral damage. Lane minions react
+			-- to deliberate attacks and direct techniques, never an area tick.
+			local actor = attacker:GetAttribute("EntityKind")
+			if (actor == "Hero" or actor == "Summon") and Teams.IsEnemy(attacker,target) then
+				local targeted = kind == "Attack" or (directTechnique == true and kind ~= "Area"
+					and kind ~= "Reflected" and kind ~= "Amaterasu")
+				DamageService.Aggression:Fire(attacker,target,targeted,kind)
+			end
+		end
 		TowerRewards.Confirmed(attacker, target)
 		Life.Record(attacker, target)
   if source and kind=="Attack" and hero and ((target:GetAttribute("MirrorUntil") or 0) :: number)>now then
@@ -64325,36 +64547,48 @@ local Teams=require(script.Parent.TeamService)
 local Life=require(script.Parent.CombatLifeService)
 local Targets=require(script.Parent.AbilityTargetService)
 local Field=require(script.Parent.ForestControl)
-type Member={model:Model,root:BasePart,hp:Humanoid,home:Vector3,damage:number,nextHit:number,deadAt:number?,speed:number}
-type Camp={id:string,kind:string,home:Vector3,logic:Rules.Camp,model:Model?,target:Model?,members:{Member},candidates:{Model},first:number,returnAt:number,marker:Part}
+local Grid=require(script.Parent.UnitGrid)
+local Slots=require(script.Parent.MinionSlots)
+local Strike=require(script.Parent.NpcStrike)
+local Visibility=require(Shared.Combat.EnemyVisibility)
+local KunaiSlow=require(script.Parent.KunaiSlow)
+
+type Member={
+	model:Model, root:BasePart, hp:Humanoid, home:Vector3, damage:number, speed:number,
+	nextHit:number, deadAt:number?, slot:Vector3?, goal:Vector3?, movedAt:number, winding:boolean,
+}
+type Threat={life:any, untilAt:number, retainUntil:number}
+type Camp={
+	id:string, kind:string, home:Vector3, logic:Rules.Camp, model:Model?, target:Model?,
+	members:{Member}, threats:{[Model]:Threat}, first:number, returnAt:number, marker:Part,
+}
 local Jungle={}
 local camps:{Camp}={}
--- Static camp detection areas. Bucket each fighter once per tick; exact
--- range, visibility, hostility and leash checks still use the live target.
-local cellSize = Config.DetectionRange * 2
-local campGrid: {[Vector3]: {Camp}} = {}
-local function indexCamp(c: Camp)
-	local p, r = c.home, Config.DetectionRange
-	for x = math.floor((p.X-r)/cellSize), math.floor((p.X+r)/cellSize) do
-		for z = math.floor((p.Z-r)/cellSize), math.floor((p.Z+r)/cellSize) do
-			local key = Vector3.new(x,0,z)
-			local bucket = campGrid[key]
-			if not bucket then bucket = {}; campGrid[key] = bucket end
-			table.insert(bucket,c)
-		end
+local byId:{[string]:Camp}={}
+local horizontal=Vector3.new(1,0,1)
+local function stop(m:Member)
+	if m.goal then m.hp:Move(Vector3.zero);m.goal=nil end
+end
+local function move(m:Member,goal:Vector3,now:number)
+	if m.goal and (m.goal-goal).Magnitude<.45 and now-m.movedAt<1 then return end
+	m.hp:MoveTo(goal)
+	m.goal,m.movedAt=goal,now
+end
+local function cancel(m:Member)
+	if not m.winding then return end
+	Strike.cancel(m.model)
+	m.winding=false
+	m.model:SetAttribute("CampWindupUntil",nil)
+end
+local function forget(c:Camp)
+	c.target=nil
+	table.clear(c.threats)
+	for _,m in c.members do
+		m.slot=nil
+		cancel(m)
 	end
 end
-local function collectCandidates()
-	for _, c in camps do table.clear(c.candidates) end
-	for model, fighter in Fighters.GetAll() do
-		if Teams.IsNeutral(model) then continue end
-		local p = fighter.root.Position
-		local bucket = campGrid[Vector3.new(math.floor(p.X/cellSize),0,math.floor(p.Z/cellSize))]
-		if bucket then
-			for _, c in bucket do table.insert(c.candidates, model) end
-		end
-	end
-end
+
 local folder:Folder?=nil
 local running=false
 local profiles=Config.Profiles
@@ -64365,7 +64599,8 @@ end
 local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
 	local p=profiles[c.kind]
 	local boss=p.tier>=4
-	c.logic=Rules.new();c.returnAt=0;c.target=nil;c.marker:SetAttribute("SpawnAt",nil)
+	forget(c)
+	c.logic=Rules.new();c.returnAt=0;c.marker:SetAttribute("SpawnAt",nil)
 	for slot=1,p.count do
 		local small=slot>1
 		local a=(slot-2)*math.pi*2/math.max(1,p.count-1)
@@ -64373,7 +64608,7 @@ local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
 		local health, damage = Rules.memberStats(p.tier, p.hp, p.damage, slot, elapsed)
 		local stats={MaxHealth=health, Damage=damage,
 			WalkSpeed=p.speed or (if boss then 10 else 12),
-			AttackCooldown=1.45,AttackRange=5.5,DetectionRange=14}
+			AttackCooldown=Config.AttackCooldown,AttackRange=p.reach or (if boss then Config.BossRange else Config.AttackRange),DetectionRange=Config.Leash}
 		local model=Factory.Create("Jungle",Config.TeamId,Color3.fromRGB(116,89,62),home,stats)
 		model.Name=c.id.."_"..slot
 		model:SetAttribute("CampHome",c.home);model:SetAttribute("NeutralCampId",c.id);model:SetAttribute("RoundId",roundId)
@@ -64386,14 +64621,14 @@ local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
 		Teams.RegisterNeutral(model);Fighters.GetOrCreate(model);Life.Register(model)
 		local root=model.PrimaryPart :: BasePart
 		if root:CanSetNetworkOwnership() then root:SetNetworkOwner(nil) end
-		table.insert(c.members,{model=model,hp=hp,root=root,home=home,damage=stats.Damage,speed=stats.WalkSpeed,nextHit=now+.6})
+		table.insert(c.members,{model=model,hp=hp,root=root,home=home,damage=stats.Damage,speed=stats.WalkSpeed,nextHit=now+Config.FirstStrikeDelay,movedAt=0,winding=false})
 		if slot==1 then c.model=model end
 	end
 end
 function Jungle.Stop()
 	running=false
 	for _,c in camps do
-		c.target=nil
+		forget(c)
 		for _,m in c.members do
 			m.model:SetAttribute("CombatDisabled",true);m.hp:Move(Vector3.zero);m.hp.WalkSpeed=0
 		end
@@ -64413,33 +64648,132 @@ function Jungle.Start(arena:Folder)
 		marker.CFrame=CFrame.new(home-Vector3.yAxis*2.79)*CFrame.Angles(0,0,math.pi/2)
 		marker.Color=if def.First>0 then Color3.fromRGB(79,65,73) else Color3.fromRGB(115,91,59)
 		marker.Material=Enum.Material.Ground;marker:SetAttribute("Kind",def.Kind);marker.Parent=markers
-		table.insert(camps,{id=def.Id,kind=def.Kind,first=def.First,home=home,marker=marker,
-			logic={mode="Dead",respawnAt=0},members={},candidates={},returnAt=0})
-		indexCamp(camps[#camps])
+		local logic=Rules.new()
+		Rules.die(logic,0,0)
+		local camp:Camp={id=def.Id,kind=def.Kind,first=def.First,home=home,marker=marker,
+			logic=logic,members={},threats={},returnAt=0}
+		table.insert(camps,camp)
+		byId[camp.id]=camp
 	end
 	running=true
 	Field.start(arena)
-	Damage.Applied.Event:Connect(function(attacker:Model,target:Model)
-		if not running or not Teams.IsNeutral(target) then return end
-		local root=attacker:FindFirstChild("HumanoidRootPart")
-		for _,c in camps do
-			if c.id==target:GetAttribute("NeutralCampId") and c.logic.mode~="Returning" and root and root:IsA("BasePart")
-				and (root.Position-c.home).Magnitude<=Config.Leash then c.target=attacker end
+	Damage.Applied.Event:Connect(function(attacker:Model,target:Model,amount:number,roundId:number?)
+		if not running or amount<=0 or not Teams.IsNeutral(target) or target:GetAttribute("RoundId")~=roundId then return end
+		local c=byId[target:GetAttribute("NeutralCampId") :: string]
+		if not c then return end
+		local now=workspace:GetServerTimeNow()
+		if not Rules.provoke(c.logic,now) then return end
+		local threat=c.threats[attacker]
+		if not threat or threat.life~=attacker:GetAttribute("LifeId") then
+			threat={life=attacker:GetAttribute("LifeId"),untilAt=now,retainUntil=now}
+			c.threats[attacker]=threat
 		end
+		threat.untilAt=now+Config.ThreatMemory
 	end)
 end
-local function acquire(c:Camp):Model?
-	local nearest=Config.DetectionRange
-	local found:Model?=nil
-	for _,model in c.candidates do
-		local fighter=Fighters.Get(model)
-		if not fighter then continue end
-		local range=(fighter.root.Position-c.home).Magnitude
-		if range<nearest and Damage.CanDamage(c.model :: Model,model) and Targets.Visible(c.model :: Model,model,c.home,fighter.root.Position) then
-			found=model;nearest=range
-		end
+
+-- Idle camps do no searches. Once provoked, the shared grid narrows the
+-- candidates to nearby aggressors. A passing hero never inherits a chase.
+local function acquire(c:Camp,leader:Model,now:number):(Model?,Vector3?)
+	for model,threat in c.threats do
+		if not model.Parent or model:GetAttribute("LifeId")~=threat.life
+			or (model~=c.target and now>=threat.untilAt and now>=threat.retainUntil) then c.threats[model]=nil end
 	end
-	return found
+	if not next(c.threats) then return nil,nil end
+	Grid.refresh(now)
+	local chosen:Model?,dest:Vector3?=nil,nil
+	local group,distance,order=math.huge,math.huge,math.huge
+	local radius=Config.Leash+Config.ChaseMargin
+	Grid.near(c.home,radius,function(model,root,id)
+		local threat=c.threats[model]
+		if not threat then return end
+		local at=root.Position
+		local range=(at-c.home).Magnitude
+		if range>radius or not Damage.CanDamage(leader,model) or Visibility.hidden(leader,model)
+			or model:FindFirstChildOfClass("ForceField") then return end
+		-- The adult can be dead or obstructed while a juvenile still has sight.
+		local gap=math.huge
+		for _,m in c.members do
+			if m.deadAt then continue end
+			local from=m.root.Position
+			local d=(at-from).Magnitude
+			if d<gap and Targets.Visible(m.model,model,from,at) then gap=d end
+		end
+		if gap==math.huge then return end
+		local rank,score=Rules.priority(range<=Config.Leash,now<threat.untilAt,model==c.target,gap)
+		if rank<group or (rank==group and (score<distance or (score==distance and id<order))) then
+			chosen,dest,group,distance,order=model,at,rank,score,id
+		end
+	end)
+	return chosen,dest
+end
+
+-- Seven bearings leave 3.8 studs of clearance around an ordinary hero.
+-- Use the lane slot selector, with a small bias for the previous approach.
+local bearings:{Vector3}={}
+for i=1,7 do
+	local angle=i*math.pi*2/7
+	table.insert(bearings,Vector3.new(math.cos(angle),0,math.sin(angle)))
+end
+local occupied:{[Vector3]:boolean}={}
+local distances:{number}={}
+local function approach(m:Member,dest:Vector3,reach:number):Vector3
+	local radius=reach-1.1
+	local delta=(m.root.Position-dest)*horizontal
+	local slot=Slots.nearest(bearings,function(axis:Vector3)
+		return (delta-axis*radius).Magnitude-(if axis==m.slot then 1 else 0)
+	end,function(axis:Vector3) return not occupied[axis] end,distances)
+	m.slot=slot
+	if slot then occupied[slot]=true;return dest+slot*radius end
+	return dest
+end
+
+local function contact(model:Model,target:Model,now:number)
+	local kind=model:GetAttribute("ForestKind") :: string
+	if profiles[kind].web or kind=="Toad" then
+		model:SetAttribute("StrikeDistance",(target:GetPivot().Position-model:GetPivot().Position).Magnitude)
+	end
+	model:SetAttribute("CampWindupUntil",nil)
+	model:SetAttribute("StrikeAt",now)
+	Field.strike(kind,model,target,now)
+end
+
+local function engage(c:Camp,m:Member,target:Model,dest:Vector3,now:number)
+	local model=m.model
+	local fighter=Fighters.Get(model)
+	if not fighter or fighter.logic.mode=="Stunned" or (fighter.sleep and fighter.sleep.active)
+		or model:GetAttribute("CombatDisabled") then
+		cancel(m);stop(m);return
+	end
+	local p=profiles[c.kind]
+	local reach=p.reach or (if p.tier>=4 then Config.BossRange else Config.AttackRange)
+	local goal=approach(m,dest,reach)
+	if m.winding then
+		if Strike.busy(model) then stop(m);return end
+		cancel(m)
+	end
+	local from=m.root.Position
+	local dist=(dest-from).Magnitude
+	local speed=if dist>8 then p.rush or m.speed else m.speed
+	if Fighters.GetWalkSpeed(model)~=speed then Fighters.SetWalkSpeed(model,speed) end
+	if dist>reach or not Targets.Visible(model,target,from,dest) then
+		local offset=(goal-c.home)*horizontal
+		if offset.Magnitude>Config.Leash then goal=c.home+offset.Unit*Config.Leash end
+		move(m,goal,now)
+		return
+	end
+	stop(m)
+	local facing=(dest-from)*horizontal
+	if facing.Magnitude>.1 and facing.Unit:Dot(m.root.CFrame.LookVector)<.97 then m.root.CFrame=CFrame.lookAlong(from,facing) end
+	if now<m.nextHit then return end
+	local speedFactor=KunaiSlow.multiplier(model,now)*((model:GetAttribute("MistAttackRate") or 1) :: number)
+	if speedFactor<=0 then return end
+	local windup=Config.Windup/speedFactor
+	if Strike.begin(model,target,now,windup,reach,m.damage,contact) then
+		m.winding=true
+		m.nextHit=now+Config.AttackCooldown/speedFactor
+		model:SetAttribute("CampWindupUntil",now+windup)
+	end
 end
 local function updateCamp(c:Camp,now:number,elapsed:number,roundId:number)
 	if c.logic.mode=="Dead" then
@@ -64452,67 +64786,82 @@ local function updateCamp(c:Camp,now:number,elapsed:number,roundId:number)
 	for i=#c.members,1,-1 do
 		local m=c.members[i]
 		if not m.model.Parent or m.hp.Health<=0 then
+			cancel(m)
 			m.deadAt=m.deadAt or now
 			if now-(m.deadAt :: number)>=Config.CorpseLifetime then remove(m);table.remove(c.members,i) end
 		else
-			c.model=m.model;farthest=math.max(farthest,(m.root.Position-m.home).Magnitude)
+			c.model=m.model
+			local home=if c.logic.mode=="Chasing" then c.home else m.home
+			farthest=math.max(farthest,(m.root.Position-home).Magnitude)
 		end
 	end
 	if not c.model then
+		forget(c)
 		if #c.members==0 then
 			Rules.die(c.logic,now,(if c.first>0 then Config.BossRespawn else Config.RespawnDelay)-Config.CorpseLifetime)
 			c.marker:SetAttribute("SpawnAt",c.logic.respawnAt)
 		end
 		return
 	end
-	local target=c.target
-	if target and not Damage.CanDamage(c.model,target) then target=nil end
-	if not target and c.logic.mode~="Returning" then target=acquire(c) end
-	local root=if target then target:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
-	local dest=if root then root.Position else c.home
-	local mode=Rules.step(c.logic,now,true,farthest,root~=nil,(dest-c.home).Magnitude,Config.Leash)
-	c.target=if mode=="Chasing" then target else nil
-	if mode=="Returning" then
-		if c.returnAt==0 then c.returnAt=now end
-	else c.returnAt=0 end
+	local leader=c.model
+	local target:Model?,dest:Vector3?=nil,nil
+	if c.logic.mode=="Chasing" then target,dest=acquire(c,leader,now) end
+	if target~=c.target then
+		-- A long duel can outlive ThreatMemory. Give its current aggressor
+		-- the same brief chance to re-enter the leash as a fresh attacker.
+		local old=c.target
+		if not target and old and c.threats[old] then c.threats[old].retainUntil=now+Config.Patience end
+		for _,m in c.members do m.slot=nil;cancel(m) end
+		c.target=target
+	end
+	local delta=now-c.logic.updatedAt
+	local previous=c.logic.mode
+	local mode=Rules.step(c.logic,now,true,farthest,target~=nil,
+		if dest then (dest-c.home).Magnitude else 0,Config.Leash,Config.Patience)
+	if mode=="Returning" and previous~="Returning" then
+		forget(c)
+		c.returnAt=now
+	end
+	local patience=if mode=="Chasing" then math.max(5,math.round(c.logic.patience*20)*5)
+		elseif mode=="Returning" then 0 else nil
+	table.clear(occupied)
 	for _,m in c.members do
 		if m.deadAt then continue end
 		local model=m.model
-		if model:GetAttribute("AIState")~=mode then model:SetAttribute("AIState",mode);model:SetAttribute("CombatDisabled",mode=="Returning") end
-		if mode=="Returning" then
-			if now-c.returnAt>5 then model:PivotTo(CFrame.new(m.home)) end
-			m.hp:MoveTo(m.home)
-		elseif mode=="Idle" then
-			if m.hp.Health<m.hp.MaxHealth then m.hp.Health=m.hp.MaxHealth end
-			if (m.root.Position-m.home).Magnitude>1.5 then m.hp:MoveTo(m.home) end
-		elseif target then
-			local fighter=Fighters.Get(model)
-			if not fighter or fighter.logic.mode=="Stunned" then continue end
-			local dist=(m.root.Position-dest).Magnitude
-			local profile=profiles[c.kind]
-			local reach=profile.reach or (if c.first>0 then 8 else Config.AttackRange)
-			Fighters.SetWalkSpeed(model,if dist>8 then profile.rush or m.speed else m.speed)
-			if dist>reach then m.hp:MoveTo(dest)
-			else
-				m.hp:MoveTo(m.root.Position)
-				local facing=(dest-m.root.Position)*Vector3.new(1,0,1)
-				if facing.Magnitude>.1 and facing.Unit:Dot(m.root.CFrame.LookVector)<.97 then m.root.CFrame=CFrame.lookAlong(m.root.Position,facing) end
-				if now>=m.nextHit and Targets.Visible(model,target,m.root.Position,dest) then
-					m.nextHit=now+1.45
-					if profile.web or c.kind=="Toad" then model:SetAttribute("StrikeDistance",dist) end
-					model:SetAttribute("StrikeAt",now)
-					local hp=target:FindFirstChildOfClass("Humanoid")
-					if hp and Damage.ApplyAttack(model,hp,m.damage)>0 then Field.strike(c.kind,model,target,now) end
-				end
+		if model:GetAttribute("AIState")~=mode then
+			model:SetAttribute("AIState",mode)
+			if mode=="Returning" then
+				model:SetAttribute("CombatDisabled",true)
+			elseif previous=="Returning" then
+				model:SetAttribute("CombatDisabled",false)
+				Fighters.SetWalkSpeed(model,m.speed)
+				m.hp.Health=m.hp.MaxHealth
 			end
 		end
+		if model:GetAttribute("CampPatience")~=patience then model:SetAttribute("CampPatience",patience) end
+		if mode=="Returning" then
+			-- CombatDisabled rejects new damage and aggro. RefreshWalkSpeed
+			-- normally freezes disabled actors, so walking home is explicit.
+			if m.hp.WalkSpeed~=m.speed then m.hp.WalkSpeed=m.speed end
+			if m.hp.Health<m.hp.MaxHealth then
+				m.hp.Health=Rules.heal(m.hp.Health,m.hp.MaxHealth,delta,Config.ReturnRecovery)
+			end
+			if now-c.returnAt>Config.ReturnTimeout then
+				model:PivotTo(CFrame.new(m.home))
+				m.root.AssemblyLinearVelocity=Vector3.zero
+				stop(m)
+			elseif (m.root.Position-m.home).Magnitude>1.5 then move(m,m.home,now)
+			else stop(m) end
+		elseif mode=="Idle" then
+			if (m.root.Position-m.home).Magnitude>1.5 then move(m,m.home,now) else stop(m) end
+		elseif target and dest then engage(c,m,target,dest,now)
+		else stop(m) end
 	end
 end
 function Jungle.Update(now:number)
 	local state=Teams.GetState()
 	if not running or not state or state.phase~="InProgress" then return end
 	Field.update(now)
-	collectCandidates()
 	for _,c in camps do updateCamp(c,now,now-state.startedAt,state.roundId) end
 end
 return Jungle
@@ -65332,6 +65681,7 @@ local Bases = require(script.Parent.BaseService)
 local Fountains = require(script.Parent.FountainService)
 local Damage = require(script.Parent.DamageService)
 local AI = require(script.Parent.MinionAIService)
+local Strike = require(script.Parent.NpcStrike)
 local Spawner = require(script.Parent.MinionSpawnerService)
 local Progression = require(script.Parent.HeroProgressionService)
 local Stats = require(script.Parent.CharacterStatsService)
@@ -65342,7 +65692,6 @@ local Structures = require(script.Parent.StructureService)
 local TowerConfig = require(Shared.Config.TowerConfig)
 local Ability = require(script.Parent.AbilityService)
 local Fighters = require(script.Parent.FighterStateService)
-local Life = require(script.Parent.CombatLifeService)
 local Jungle = require(script.Parent.JungleService)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Visuals = require(Shared.Config.VFXConfig)
@@ -65430,6 +65779,7 @@ local function eliminate(id: string, roundId: number)
 	if not Rules.eliminate(current, id, workspace:GetServerTimeNow()) then return end
 	Teams.Eliminate(id); AI.RemoveTeam(id)
 	if current.phase == "Finished" then
+		Strike.reset()
 		Damage.SetEnabled(false); Jungle.Stop(); AI.SetRunning(false); Towers.CancelAll(); Ability.Reset(); Fighters.Reset(); Teams.Finish()
 		print("[Match] Winner: " .. (current.winner or "Draw"))
 		print(string.format("[MatchPacing] duration=%.1fs waves=%d winner=%s", current.finishedAt - current.startedAt, current.wave, current.winner or "Draw"))
@@ -65463,7 +65813,7 @@ function MatchService.Start(arrivals: {Player}?)
 	local towerEvents = Instance.new("RemoteEvent"); towerEvents.Name = "TowerEvent"; towerEvents.Parent = replicated
 	connectShots(shots, initial)
 	Stream.start(replicated)
-	local function sendTowerEvent(kind: string, model: Model, origin: Vector3, destination: Vector3, teamId: string, lane: string, roundId: number)
+	local function sendTowerEvent(kind: string, model: Model, origin: Vector3, destination: Vector3, teamId: string, lane: string, roundId: number, ...: Model | number)
 		if roundId ~= initial.roundId then return end
 		if kind == "Destroyed" then
 			Metrics.calls+=1; towerEvents:FireAllClients(kind, model, origin, destination, teamId, lane, roundId)
@@ -65473,7 +65823,7 @@ function MatchService.Start(arrivals: {Player}?)
 		for _, player in Players:GetPlayers() do
 			local eye = viewerPosition(player)
 			if not eye or Visuals.nearShot(eye, origin, destination, TowerConfig.Visual.ViewDistance + Visuals.ShotCameraMargin) then
-				Metrics.calls+=1; towerEvents:FireClient(player, kind, model, origin, destination, teamId, lane, roundId)
+				Metrics.calls+=1; towerEvents:FireClient(player, kind, model, origin, destination, teamId, lane, roundId, ...)
 			end
 		end
 	end
@@ -65524,6 +65874,8 @@ function MatchService.Start(arrivals: {Player}?)
 			end
 			MatchService.Publish()
 		end
+		-- Contact uses current positions even between two lane navigation phases.
+		if current.phase == "InProgress" then Strike.update(now) end
 		local waveDue = now >= current.nextWaveAt and current.phase == "InProgress" and Spawner.HasRoom()
 			and Rules.waveDue(current, now, MinionConfig.WaveInterval)
 		if waveDue then Spawner.Wave(current.wave, now) end
@@ -66241,7 +66593,10 @@ return Grid
 						<ProtectedString name="Source"><![CDATA[--!strict
 local KunaiSlow=require(script.Parent.KunaiSlow)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local Players = game:GetService("Players")
+local Targets = require(script.Parent.AbilityTargetService)
+local Strike = require(script.Parent.NpcStrike)
+local Lane = require(Shared.Game.LaneRules)
+local Visibility = require(Shared.Combat.EnemyVisibility)
 local Config = require(Shared.Config.MinionConfig)
 local Poses = require(Shared.Combat.MinionPoses)
 local MapConfig = require(Shared.Config.MapConfig)
@@ -66258,8 +66613,8 @@ export type Minion = {
 	aimTarget: BasePart?, attackDelay: number?,
 	projectedAt: Vector3?, segment: number, fraction: number, road: Vector3,
 	serial: number, combatTarget: Model?, combatOffset: Vector3?,
-	engageFrom: Vector3?, returnTo: Vector3?, lastSeen: Vector3?, seenAt: number,
-	aggroHero: Model?, aggroUntil: number,
+	engageFrom: Vector3?, returnTo: Vector3?,
+	aggroHero: Model?, aggroLife: any?, aggroUntil: number,
 	laneAssault: boolean, passUntil: number, passGoal: Vector3?, passes: number,
 	connections: { RBXScriptConnection },
 }
@@ -66280,7 +66635,7 @@ local serial = 0
 local function flat(v: Vector3): Vector3 return v*Vector3.new(1,0,1) end
 local function setMode(npc: Minion, mode: string)
 	if npc.mode ~= mode then
-		if mode~="Attacking" then npc.aimTarget=nil Stream.aim(npc.model,nil) end
+		if mode~="Attacking" then npc.aimTarget=nil; Stream.aim(npc.model,nil) end
 		npc.mode = mode; npc.model:SetAttribute("AIState", mode) end
 end
 -- AutoRotate follows movement, so stopping alone leaves the rig looking down the lane.
@@ -66317,8 +66672,17 @@ local function reserve(npc: Minion, target: Model?, offset: Vector3?)
 	end
 end
 
+local function cancelSwing(npc: Minion)
+	if not Strike.busy(npc.model) then return end
+	Strike.cancel(npc.model)
+	-- No hit has been committed. A different next target must still
+	-- receive a full windup, without spending this cancelled cycle.
+	npc.nextAttack = 0
+	npc.model:SetAttribute("MinionAttackAt", nil)
+end
 local function dead(npc: Minion)
 	if npc.deadAt then return end
+	cancelSwing(npc)
 	reserve(npc, nil, nil)
 	active -= 1; npc.deadAt = workspace:GetServerTimeNow(); npc.target = nil
 	npc.model:SetAttribute("MinionDiedAt", npc.deadAt)
@@ -66329,6 +66693,7 @@ end
 function AI.Remove(model: Model)
 	local npc = records[model]; if not npc then return end
 	if not npc.deadAt then active -= 1 end
+	cancelSwing(npc)
 	reserve(npc, nil, nil)
 	records[model] = nil
 	lanes[npc.lane][model] = nil
@@ -66347,7 +66712,7 @@ function AI.Register(model: Model, teamId: string, kind: string, lane: string, r
 		nextAttack = now + Config.SpawnGrace, spawnedAt = now, deadAt = nil,
 		segment = 1, fraction = 0, road = root.Position,
 		lastPosition = root.Position, progressAt = now, recoveries = 0, recoveryUntil = 0, recoveryGoal = nil, connections = {},
-		seenAt=0,aggroUntil=-math.huge,serial=serial,combatTarget=nil,combatOffset=nil,laneAssault=false,passUntil=0,passGoal=nil,passes=0 }
+		aggroUntil=-math.huge,serial=serial,combatTarget=nil,combatOffset=nil,laneAssault=false,passUntil=0,passGoal=nil,passes=0 }
 	records[model] = npc; active += 1
 	Stream.track(model,root,humanoid)
 	if not lanes[lane] then lanes[lane] = {} end
@@ -66371,6 +66736,10 @@ function AI.SetRunning(value: boolean)
 	running = value
 	if not value then
 		for _, npc in records do
+			cancelSwing(npc)
+			reserve(npc, nil, nil)
+			npc.aggroHero, npc.aggroLife, npc.aggroUntil = nil, nil, -math.huge
+			if not npc.deadAt then setMode(npc, "Waiting") end
 			npc.target = nil; npc.humanoid:MoveTo(npc.root.Position); npc.humanoid.WalkSpeed = 0
 			npc.model:SetAttribute("CombatDisabled", true)
 		end
@@ -66406,44 +66775,19 @@ local function projectCurrent(npc: Minion): (number, number, Vector3)
 	return npc.segment, npc.fraction, npc.road
 end
 
--- Lane actors share one exclusion list. Rebuild it on the next AI step
--- so respawns and newly joined players are accounted for.
-local sight = RaycastParams.new()
-sight.RespectCanCollide = true
-local sightFolder: Instance? = nil
-local excluded: {Instance} = {}
-local specialSight = RaycastParams.new()
-specialSight.RespectCanCollide = true
 local function visible(npc: Minion, target: Model, position: Vector3): boolean
-	local folder = npc.model.Parent :: Instance
-	if sightFolder ~= folder then
-		sightFolder = folder
-		table.clear(excluded)
-		table.insert(excluded, folder)
-		for _, player in Players:GetPlayers() do
-			if player.Character then table.insert(excluded, player.Character :: Model) end
-		end
-		sight.ExcludeInstances = excluded
-	end
-	local params = sight
-	if target.Parent ~= folder and not table.find(excluded, target) then
-		-- The tower, summon or other target must not block its own ray.
-		table.insert(excluded, target)
-		specialSight.ExcludeInstances = excluded
-		table.remove(excluded)
-		params = specialSight
-	end
-	local origin = npc.root.Position
-	return workspace:Raycast(origin, position - origin, params) == nil
+	return Targets.Visible(npc.model, target, npc.root.Position, position)
 end
 -- Mobile targets share one engagement anchor, even if a second fighter draws aggro.
 local function mobileTarget(npc: Minion, model: Model, position: Vector3): boolean
 	local kind = model:GetAttribute("EntityKind")
-	if kind=="Tower" or kind=="Base" then return false end
+	if not Lane.rank(kind, nil) or Teams.IsNeutral(model) then return false end
 	local lane = model:GetAttribute("Lane")
 	if kind=="Minion" and lane and lane~=npc.lane then return false end
 	local anchor = npc.engageFrom or npc.root.Position
-	return flat(position-anchor).Magnitude<=Config.MaxPursuitDistance and Damage.CanDamage(npc.model,model)
+	return flat(position-anchor).Magnitude <= Config.MaxPursuitDistance
+		and not Visibility.hidden(npc.model, model) and not model:FindFirstChildOfClass("ForceField")
+		and Damage.CanDamage(npc.model,model)
 end
 
 local function displacedFromLane(npc: Minion): Vector3?
@@ -66462,14 +66806,19 @@ end
 
 local function beginReturn(npc: Minion)
 	local anchor = npc.engageFrom
-	npc.engageFrom=nil; npc.lastSeen=nil; npc.aggroHero=nil
+	npc.engageFrom=nil
+	npc.aggroHero, npc.aggroLife, npc.aggroUntil = nil, nil, -math.huge
 	reserve(npc, nil, nil); npc.passGoal=nil; npc.recoveryGoal=nil
 	if not anchor then return end
 	local segment,fraction,road=projectCurrent(npc)
 	local startSegment,startFraction=projectRoute(npc.route,anchor)
 	local backtracked=segment+fraction<startSegment+startFraction and flat(npc.root.Position-anchor).Magnitude>Config.Separation*1.5
-	if backtracked or flat(npc.root.Position-road).Magnitude>MapConfig.LaneWidth/2 then
-		npc.returnTo=anchor
+	-- If combat advanced the front, return to the road level with our
+	-- new position. Only recover the old ground after being dragged back.
+	if backtracked then
+		npc.returnTo = anchor
+	elseif flat(npc.root.Position-road).Magnitude > Config.Separation*1.5 then
+		npc.returnTo = road
 	end
 end
 
@@ -66477,73 +66826,70 @@ local function selectMobile(npc: Minion, now: number): Model?
 	local origin = npc.root.Position
 	local radius = npc.stats.DetectionRange
 	local forced = npc.aggroHero
-	if forced and now<npc.aggroUntil then
+	if forced and now < npc.aggroUntil and forced:GetAttribute("LifeId")==npc.aggroLife then
 		local fighter = Fighters.Get(forced)
 		if fighter and mobileTarget(npc,forced,fighter.root.Position) and visible(npc,forced,fighter.root.Position) then
-			npc.lastSeen=fighter.root.Position; npc.seenAt=now
 			return forced
 		end
 	end
-	local expired = forced~=nil
-	npc.aggroHero=nil
-	local current=npc.target
-	if current and npc.engageFrom and not expired then
-		local fighter=Fighters.Get(current)
-		if fighter and mobileTarget(npc,current,fighter.root.Position) then
-			local position=fighter.root.Position
-			if (position-origin).Magnitude<=radius and visible(npc,current,position) then
-				npc.seenAt=now; npc.lastSeen=position
-				return current
-			end
-			if npc.lastSeen and now-npc.seenAt<Config.AggroDuration and flat(npc.lastSeen-origin).Magnitude>Config.WaypointRadius then
-				return current
-			end
+	if forced then
+		npc.aggroHero, npc.aggroLife, npc.aggroUntil = nil, nil, -math.huge
+	end
+	local current = npc.target
+	if current and not npc.engageFrom and npc.mode=="Attacking" then
+		-- Finish a siege already in reach. A confirmed call for help
+		-- above can still peel this unit off a structure.
+		local kind = current:GetAttribute("EntityKind")
+		local root = current.PrimaryPart
+		if (kind=="Tower" or kind=="Base") and root and (root.Position-origin).Magnitude <= npc.stats.AttackRange
+			and Damage.CanDamage(npc.model,current) then return nil end
+	end
+	if current and npc.engageFrom and not forced then
+		local fighter = Fighters.Get(current)
+		if fighter and (fighter.root.Position-origin).Magnitude <= radius
+			and mobileTarget(npc,current,fighter.root.Position) and visible(npc,current,fighter.root.Position) then
+			return current
 		end
 	end
-	local nearestNPC, nearestHero: Model? = nil,nil
-	local npcDistance, heroDistance = math.huge,math.huge
-	local minX,maxX=math.floor((origin.X-radius-4)/Config.SpatialCellSize), math.floor((origin.X+radius+4)/Config.SpatialCellSize)
-	local minZ,maxZ=math.floor((origin.Z-radius-4)/Config.SpatialCellSize), math.floor((origin.Z+radius+4)/Config.SpatialCellSize)
-	for x=minX,maxX do for z=minZ,maxZ do
-		local bucket=grid[Vector3.new(x, 0, z)]
-		if not bucket then continue end
-		for model in bucket do
-			-- Discard the local formation before expensive character, status
-			-- and protection checks. All surviving candidates still go through CanDamage.
-			local peer = records[model]
-			if peer and (peer.teamId == npc.teamId or peer.lane ~= npc.lane) then continue end
-			local fighter=Fighters.Get(model)
-			if not fighter then continue end
-			local position=fighter.root.Position
-			local distance=(position-origin).Magnitude
-			if distance>radius then continue end
-			local minion=peer ~= nil or model:GetAttribute("EntityKind")=="Minion"
-			if distance>=(if minion then npcDistance else heroDistance) then continue end
-			if not mobileTarget(npc,model,position) or not visible(npc,model,position) then continue end
-			if minion then nearestNPC,npcDistance=model,distance else nearestHero,heroDistance=model,distance end
-		end
-	end end
-	local chosen=nearestNPC or nearestHero
-	if chosen then
-		npc.lastSeen=((chosen :: Model):FindFirstChild("HumanoidRootPart") :: BasePart).Position; npc.seenAt=now
-	end
-	return chosen
+
+	local best: Model? = nil
+	local bestRank, bestDistance, bestSerial = math.huge, math.huge, math.huge
+	Grid.near(origin,radius,function(model, root, order)
+		local peer = records[model]
+		if peer and (peer.teamId == npc.teamId or peer.lane ~= npc.lane) then return end
+		local distance = (root.Position-origin).Magnitude
+		if distance > radius then return end
+		local victim = if peer and peer.mode == "Attacking" then peer.target else nil
+		local kind = if peer then "Minion" else model:GetAttribute("EntityKind")
+		local rank = Lane.rank(kind, if victim then victim:GetAttribute("EntityKind") else nil)
+		if not rank or not Lane.better(rank,distance,order,bestRank,bestDistance,bestSerial) then return end
+		if not mobileTarget(npc,model,root.Position) or not visible(npc,model,root.Position) then return end
+		best, bestRank, bestDistance, bestSerial = model, rank, distance, order
+	end)
+	return best
 end
 
-Damage.AttackAttempt.Event:Connect(function(attacker: Model, victim: Model)
+local function defend(attacker: Model, victim: Model)
 	if not running or attacker:GetAttribute("EntityKind")~="Hero" or victim:GetAttribute("EntityKind")~="Hero" then return end
-	local fighter=Fighters.Get(attacker)
+	local fighter = Fighters.Get(attacker)
 	if not fighter then return end
-	local now=workspace:GetServerTimeNow()
-	local team=Teams.GetId(victim)
+	local now = workspace:GetServerTimeNow()
+	local team = Teams.GetId(victim)
+	local origin = fighter.root.Position
 	Grid.refresh(now)
-	Grid.near(fighter.root.Position,Config.HeroAggroRange,function(m)
-		local npc=records[m]
-		if not npc or npc.deadAt or npc.returnTo or npc.teamId~=team or now<npc.aggroUntil+Config.AggroCooldown-Config.AggroDuration then return end
-		if (npc.root.Position-fighter.root.Position).Magnitude<=Config.HeroAggroRange and mobileTarget(npc,attacker,fighter.root.Position) then
-			npc.aggroHero=attacker; npc.aggroUntil=now+Config.AggroDuration
-		end
+	Grid.near(origin, Config.HeroAggroRange, function(m)
+		local npc = records[m]
+		if not npc or npc.deadAt or npc.returnTo or npc.teamId~=team then return end
+		if not Lane.canDefend(now,npc.aggroUntil,npc.aggroHero==attacker) then return end
+		if (npc.root.Position-origin).Magnitude > Config.HeroAggroRange or not mobileTarget(npc,attacker,origin)
+			or not visible(npc,attacker,origin) then return end
+		npc.aggroHero, npc.aggroLife = attacker, attacker:GetAttribute("LifeId")
+		npc.aggroUntil = now + Config.AggroDuration
 	end)
+end
+Damage.AttackAttempt.Event:Connect(defend)
+Damage.Aggression.Event:Connect(function(attacker: Model, victim: Model, targeted: boolean, kind: string?)
+	if targeted and kind ~= "Attack" then defend(attacker,victim) end
 end)
 
 local function laneTower(npc: Minion): Model?
@@ -66661,7 +67007,17 @@ local function combatGoal(npc: Minion, target: Model, center: Vector3): Vector3?
 		return flat(center + offset - origin).Magnitude
 	end
 	local radius=npc.stats.AttackRange-.6
-	if npc.combatOffset and npc.combatOffset.Magnitude<=radius+.01 and free(npc.combatOffset) then return center+npc.combatOffset end
+	local existing = npc.combatOffset
+	local approach = flat(origin-center)
+	-- A crossing target can put the old slot on its far side. Use a
+	-- straight approach whenever possible before testing other angles.
+	if existing and existing.Magnitude <= radius+.01 and existing:Dot(approach) >= 0 and free(existing) then
+		return center + existing
+	end
+	if approach.Magnitude > radius then
+		local direct = approach.Unit * radius
+		if free(direct) then reserve(npc,target,direct); return center + direct end
+	end
 	-- Full melee positions must not strand the rest of a wave at the old tower.
 	-- Reserve spaced waiting rings and promote them as inner positions become free.
 	for ring=0,3 do
@@ -66764,11 +67120,61 @@ local function laneGoal(npc: Minion, objective: Vector3?): Vector3?
 	local point=npc.route[index];local direction=flat(point-npc.route[index-1]).Unit
 	return point+Vector3.new(-direction.Z,0,direction.X)*((npc.model:GetAttribute("LaneOffset") or 0) :: number)
 end
+-- Shared callback, no closure or timer allocated per basic attack. The
+-- server has already validated and applied the hit at the contact tick.
+local function onHit(model: Model, target: Model, _now: number)
+	local npc = records[model]
+	local root = target:FindFirstChild("HumanoidRootPart")
+	if not npc or not root or not root:IsA("BasePart") then return end
+	local position = root.Position
+	local origin = npc.root.Position
+	if npc.kind == "Ranged" then
+		local delta = position - origin
+		local distance = flat(delta).Magnitude
+		local pitch = Poses.AimPitch(delta.Y, distance)
+		local offset = Vector3.new(Poses.LaunchOffset(pitch))
+		local facing = faceTarget(npc,root)
+		-- Keep the projectile behind its victim even at point blank.
+		origin = facing * (offset * math.min(1, distance * .85 / -offset.Z))
+	end
+	AI.Shot:Fire(origin, position, npc.kind, npc.teamId, target, model:GetAttribute("RoundId"))
+end
+
+local function attack(npc: Minion, target: Model, now: number)
+	local model = npc.model
+	local base = Config.Types[npc.kind]
+	if now + Lane.windup(npc.kind,base.AttackCooldown) < npc.nextAttack then return end
+	if not Damage.CanUseBasicAttack(model) then return end
+	local delay = npc.stats.AttackCooldown/KunaiSlow.multiplier(model,now)/((model:GetAttribute("MistAttackRate") or 1) :: number)
+	local windup = Lane.windup(npc.kind,delay)
+	local contact = now + windup
+	if contact < npc.nextAttack then return end
+	local damage = npc.stats.Damage
+	if target:GetAttribute("EntityKind") == "Tower" then
+		local slots = towerAttacks[target]
+		if not slots then slots = {Melee={}, Ranged={}}; towerAttacks[target] = slots end
+		if not Pacing.claimTowerAttack(slots[npc.kind],towerSlots[npc.kind],now,base.AttackCooldown) then return end
+		damage = base.Damage
+	elseif records[target] then
+		damage = Config.damageAgainstMinion(npc.kind,damage)
+	end
+	if not Strike.begin(model,target,now,windup,npc.stats.AttackRange,damage,onHit) then return end
+	npc.nextAttack = contact + delay
+	if npc.kind == "Melee" then
+		model:SetAttribute("MinionBackhand",model:GetAttribute("MinionBackhand")==false)
+	end
+	if npc.attackDelay ~= delay then
+		npc.attackDelay = delay
+		model:SetAttribute("MinionAttackDelay",delay)
+	end
+	-- The client sees the coming strike, including the first one.
+	model:SetAttribute("MinionAttackAt",contact)
+end
+
 function AI.Update(now: number, lane: string?)
 	local group: {[Model]: Minion}? = if lane then lanes[lane] else records
 	if not group then return end
 	Grid.refresh(now)
-	sightFolder = nil
 	for model, npc in group do
 		if npc.deadAt and now - npc.deadAt >= Config.CorpseLifetime then AI.Remove(model); continue end
 		if not running then continue end
@@ -66776,11 +67182,14 @@ function AI.Update(now: number, lane: string?)
 		if npc.humanoid.Health <= 0 then dead(npc); continue end
 		if npc.root.Position.Y < MapConfig.Origin.Y - 15 then AI.Remove(model); continue end
 		local fighter = Fighters.Get(model)
-		if not fighter or fighter.logic.mode == "Stunned" or (fighter.sleep and fighter.sleep.active) then
+		if not fighter or fighter.logic.mode == "Stunned" or (fighter.sleep and fighter.sleep.active) or not Damage.CanAct(model) then
+			cancelSwing(npc)
 			npc.progressAt = now; npc.lastPosition = npc.root.Position; continue
 		end
-		if not Damage.CanAct(model) then continue end
 		local target: Model?=nil
+		if npc.engageFrom and flat(npc.root.Position-npc.engageFrom).Magnitude>Config.MaxPursuitDistance then
+			beginReturn(npc)
+		end
 		if not npc.engageFrom and not npc.returnTo then npc.returnTo=displacedFromLane(npc) end
 		if not npc.returnTo then
 			target=selectMobile(npc,now)
@@ -66790,6 +67199,8 @@ function AI.Update(now: number, lane: string?)
 		end
 		if npc.returnTo then
 			local home=npc.returnTo
+			cancelSwing(npc)
+			reserve(npc,nil,nil)
 			npc.target=nil
 			if flat(npc.root.Position-home).Magnitude>Config.Separation*1.5 then
 				move(npc,home,now);continue
@@ -66797,14 +67208,20 @@ function AI.Update(now: number, lane: string?)
 			npc.returnTo=nil
 		end
 		if not target then target=structureTarget(npc) end
-		npc.target = target
+		if target ~= npc.target then
+			cancelSwing(npc)
+			reserve(npc,nil,nil)
+			npc.target = target
+		end
 		local goal: Vector3? = nil
 		if target then
 			if target:GetAttribute("EntityKind")=="Tower" and target:GetAttribute("Lane")==npc.lane then npc.laneAssault=true end
 			local targetRoot = target:FindFirstChild("HumanoidRootPart") :: BasePart
 			local position=targetRoot.Position
-			if npc.engageFrom and npc.lastSeen and npc.seenAt<now then
-				move(npc,npc.lastSeen,now);continue
+			if Strike.busy(model) then
+				faceTarget(npc,targetRoot)
+				stop(npc,"Attacking",now)
+				continue
 			end
 			if target:GetAttribute("EntityKind")=="Tower" and target:GetAttribute("Lane")==npc.lane and flat(position-npc.root.Position).Magnitude>30 then
 				local routeGoal=laneGoal(npc,position)
@@ -66814,49 +67231,13 @@ function AI.Update(now: number, lane: string?)
 				end
 			end
 			-- Mobile selection already tested this line of sight in the same pass.
-			local seen = npc.engageFrom ~= nil and npc.seenAt == now and npc.lastSeen == position
+			local seen = npc.engageFrom ~= nil
 			if (position - npc.root.Position).Magnitude <= npc.stats.AttackRange and (seen or visible(npc, target, position)) then
 				reserve(npc, target, flat(npc.root.Position-position))
 				npc.passGoal=nil; npc.recoveryGoal=nil
-				local facing = faceTarget(npc, targetRoot)
+				faceTarget(npc, targetRoot)
 				stop(npc, "Attacking", now)
-				if now >= npc.nextAttack then
-					local damage = npc.stats.Damage
-					if target:GetAttribute("EntityKind") == "Tower" then
-						local slots = towerAttacks[target]
-						if not slots then slots = {Melee={}, Ranged={}}; towerAttacks[target] = slots end
-						local base = Config.Types[npc.kind]
-						if not Pacing.claimTowerAttack(slots[npc.kind], towerSlots[npc.kind], now, base.AttackCooldown) then continue end
-						damage = base.Damage
-					elseif records[target] then
-						-- Jungle units share EntityKind = "Minion" but are outside the lane registry.
-						damage = Config.damageAgainstMinion(npc.kind, damage)
-					end
-					local delay = npc.stats.AttackCooldown/KunaiSlow.multiplier(model,now)/((model:GetAttribute("MistAttackRate") or 1) :: number)
-					npc.nextAttack = now + delay
-					-- Presentation timestamp only; the existing server damage/cooldown stays authoritative.
-					if npc.kind == "Melee" then
-						model:SetAttribute("MinionBackhand", model:GetAttribute("MinionBackhand") == false)
-					end
-					if npc.attackDelay ~= delay then
-						npc.attackDelay = delay
-						model:SetAttribute("MinionAttackDelay", delay)
-					end
-					model:SetAttribute("MinionAttackAt", now)
-					local humanoid = target:FindFirstChildOfClass("Humanoid")
-					if humanoid and Damage.ApplyAttack(model, humanoid, damage) > 0 then
-						local origin = facing.Position
-						if npc.kind == "Ranged" then
-							local delta = position - origin
-							local distance = flat(delta).Magnitude
-							local pitch = Poses.AimPitch(delta.Y, distance)
-							local offset = Vector3.new(Poses.LaunchOffset(pitch))
-							-- A point-blank shot must not start on the far side of its victim.
-							origin = facing * (offset * math.min(1, distance * .85 / -offset.Z))
-						end
-						AI.Shot:Fire(origin, position, npc.kind, npc.teamId, target, model:GetAttribute("RoundId"))
-					end
-				end
+				attack(npc, target, now)
 				continue
 			end
 			goal = combatGoal(npc,target,position)
@@ -72866,34 +73247,39 @@ local Players = game:GetService("Players")
 local Config = require(Shared.Config.TowerConfig)
 local Rules = require(Shared.Game.TowerRules)
 local Structures = require(script.Parent.StructureService)
-local Fighters = require(script.Parent.FighterStateService)
+local Grid = require(script.Parent.UnitGrid)
+local Defense = require(script.Parent.TowerDefense)
+local Visibility = require(Shared.Combat.EnemyVisibility)
 local Damage = require(script.Parent.DamageService)
 local Teams = require(script.Parent.TeamService)
 local Factory = require(script.Parent.TowerFactory)
 local Hitboxes = require(script.Parent.HitboxService)
 local Reset = require(script.Parent.StructureReset)
+type Target = {kind: string, model: Model, hp: Humanoid, root: BasePart, life: any}
 export type Tower = { structure: Structures.Structure, logic: Rules.State, crystal: BasePart,
 	label: TextLabel, fill: Frame, connections: { RBXScriptConnection } }
 local Service = { Event = Instance.new("BindableEvent") }
 local records: { [Model]: Tower } = {}
-local ids: { [Model]: number } = setmetatable({}, { __mode = "k" })
-local models: { [number]: Model } = setmetatable({}, { __mode = "v" })
-local serial = 0
 local started = false
 local currentRound = 0
 local arena: Folder? = nil
 local visuals: { [Model]: Reset.Snapshot } = {}
-local function idFor(model: Model): number
-	if ids[model] then return ids[model] end
-	serial += 1; ids[model] = serial; models[serial] = model; return serial
-end
 function Service.GetAll(): { [Model]: Tower } return records end
 local function tier(model: Model)
 	return Config.Tiers[math.clamp(math.floor((model:GetAttribute("TowerTier") or 1) :: number),1,#Config.Tiers)]
 end
+local function attribute(model: Model, name: string, value: any)
+	if model:GetAttribute(name) ~= value then model:SetAttribute(name,value) end
+end
 local function mode(tower: Tower, value: string)
-	tower.structure.model:SetAttribute("TowerState", value)
-	tower.structure.model:SetAttribute("ChargeEndsAt", if tower.logic.shot then tower.logic.contactAt else 0)
+	local model = tower.structure.model
+	attribute(model, "TowerState", value)
+	attribute(model, "ChargeEndsAt", if tower.logic.shot then tower.logic.contactAt else 0)
+end
+local function publishFocus(tower: Tower)
+	local target = tower.logic.target :: Target?
+	local player = if target and target.kind == "Hero" then Players:GetPlayerFromCharacter(target.model) else nil
+	attribute(tower.structure.model, "TowerFocus", if player then player.UserId elseif target then 0 else nil)
 end
 local function health(tower: Tower)
 	local record = tower.structure
@@ -72906,9 +73292,13 @@ local function health(tower: Tower)
 	local shield=record.model:FindFirstChild("ProtectionShield")
 	if shield and shield:IsA("Highlight") then shield.Enabled=blocking~=nil and record.humanoid.Health>0 end
 	tower.label.Text = string.format("%s • %s\n%s · %s  |  %d–%d по герою\n%d / %d", record.teamId, record.lane, profile.Mark, profile.Name,
-		profile.HeroDamage, Rules.heroDamage(profile.HeroDamage, Config.HeroRamp.MaxStacks),
+		profile.HeroDamage, Rules.heroDamage(profile.HeroDamage, #Config.HeroRamp.Multipliers-1),
 		math.ceil(record.humanoid.Health), record.humanoid.MaxHealth)
-	if blocking then tower.label.Text ..= "\nЩИТ · сначала вышка "..Config.Tiers[blocking].Mark end
+	if blocking then
+		tower.label.Text ..= "\nЩИТ · сначала вышка "..Config.Tiers[blocking].Mark
+	elseif record.model:GetAttribute("WaveShield") then
+		tower.label.Text ..= string.format("\n−%d%% без волны",math.round((1-Config.UnsupportedDamage)*100))
+	end
 	tower.fill.Size = UDim2.fromScale(math.clamp(record.humanoid.Health / record.humanoid.MaxHealth, 0, 1), 1)
 end
 local function refreshProtection()
@@ -72918,6 +73308,8 @@ local function destroy(tower: Tower)
 	if not Rules.destroy(tower.logic) then return end
 	local record = tower.structure
 	record.model:SetAttribute("IsDestroyed", true); mode(tower, "Destroyed")
+	publishFocus(tower)
+	record.model:SetAttribute("WaveShield",false)
 	local shield=record.model:FindFirstChild("ProtectionShield")
 	if shield and shield:IsA("Highlight") then shield.Enabled=false end
 	for _, item in record.model:GetDescendants() do
@@ -72931,104 +73323,118 @@ local function destroy(tower: Tower)
 	refreshProtection()
 	Service.Event:Fire("Destroyed", record.model, tower.crystal.Position, tower.crystal.Position, record.teamId, record.lane, currentRound)
 end
--- Index the few tower ranges once per tick. Each fighter visits just its own
--- cell, preserving fighter traversal order for aggro and exact distance ties.
-local function nearbyFighters(): {[Tower]: {Model}}
-	local cells: {[Vector3]: {Tower}} = {}
-	local nearby: {[Tower]: {Model}} = {}
-	local r = Config.Range
-	local size = 2 * r
-	for _, tower in records do
-		if tower.logic.destroyed or tower.logic.shot then continue end
-		local p = tower.structure.root.Position
-		for x = math.floor((p.X-r)/size), math.floor((p.X+r)/size) do
-			for z = math.floor((p.Z-r)/size), math.floor((p.Z+r)/size) do
-				local key = Vector3.new(x, 0, z)
-				local list = cells[key]
-				if not list then list = {}; cells[key] = list end
-				table.insert(list, tower)
-			end
-		end
+-- A lock and a projectile can refer to different lives. Keep both snapshots
+-- bounded to one per tower, independent of how many enemies cross its lane.
+local function available(tower: Tower, actor: Model, root: BasePart, kind: string): boolean
+	if not Config.TargetPriority[kind] or Teams.IsNeutral(actor) or actor:FindFirstChildOfClass("ForceField")
+		or actor:GetAttribute("RoundId") ~= currentRound or Visibility.hidden(tower.structure.model,actor)
+		or not Hitboxes.IsFiniteCFrame(root.CFrame) then return false end
+	if kind == "Hero" then
+		local player = Players:GetPlayerFromCharacter(actor)
+		if not player or player.Parent ~= Players or player:GetAttribute("Eliminated") then return false end
 	end
-	for actor, fighter in Fighters.GetAll() do
-		idFor(actor)
-		local p = fighter.root.Position
-		if not Hitboxes.IsFiniteCFrame(fighter.root.CFrame) then continue end
-		local bucket = cells[Vector3.new(math.floor(p.X/size), 0, math.floor(p.Z/size))]
-		if not bucket then continue end
-		for _, tower in bucket do
-			if (p - tower.structure.root.Position).Magnitude > r then continue end
-			local list = nearby[tower]
-			if not list then list = {}; nearby[tower] = list end
-			table.insert(list, actor)
-		end
-	end
-	return nearby
+	return Damage.CanDamage(tower.structure.model,actor)
+		and Targets.Visible(tower.structure.model,actor,tower.structure.root.Position,root.Position)
+end
+local function valid(tower: Tower, target: Target, launched: boolean): boolean
+	local actor, root = target.model, target.root
+	return root.Parent == actor and target.hp.Parent == actor and target.hp.Health > 0
+		and actor:GetAttribute("LifeId") == target.life and actor:GetAttribute("EntityKind") == target.kind
+		and (launched or (root.Position - tower.structure.root.Position).Magnitude <= Config.Range)
+		and available(tower, actor, root, target.kind)
+end
+local function snapshot(model: Model, root: BasePart, kind: string): Target?
+	local hp=model:FindFirstChildOfClass("Humanoid")
+	if not hp or hp.Health<=0 then return nil end
+	return {model=model, root=root, hp=hp, life=model:GetAttribute("LifeId"), kind=kind}
 end
 
-local function valid(tower: Tower, model: Model): boolean
-	local kind = tostring(model:GetAttribute("EntityKind"))
-	if not (Config.TargetPriority :: { [string]: number })[kind] or (kind == "Summon" and not Config.AllowSummons) then return false end
-	if kind == "Hero" then
-		local player = Players:GetPlayerFromCharacter(model)
-		if not player or player.Parent ~= Players or player:GetAttribute("Eliminated") == true then return false end
+local function acquire(tower: Tower)
+	local record, logic = tower.structure, tower.logic
+	local target = logic.target :: Target?
+	if target and not valid(tower,target,false) then Rules.release(logic) end
+	local wave = false
+	local best: Model?, body: BasePart? = nil,nil
+	local rank, distance, order = math.huge, math.huge, math.huge
+	local origin = record.root.Position
+	Grid.near(origin, Config.Range, function(actor, root, sequence)
+		if (logic.target and wave) or actor == record.model then return end
+		local gap = (root.Position - origin).Magnitude
+		if not (gap <= Config.Range) then return end
+		if not wave and Defense.supports(record.model,actor) then wave=true end
+		if logic.target then return end
+		local kind = actor:GetAttribute("EntityKind") :: string?
+		if not kind then return end
+		local score = Rules.rank(kind, actor:GetAttribute("MinionType") :: string?)
+		if not score or not Rules.better(score,gap,sequence,rank,distance,order) then return end
+		if available(tower,actor,root,kind) then
+			best,body,rank,distance,order = actor,root,score,gap,sequence
+		end
+	end)
+	if record.model:GetAttribute("WaveShield") ~= (not wave) then
+		record.model:SetAttribute("WaveShield",not wave)
+		health(tower)
 	end
-	local root = model:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") then return false end
-	if not Hitboxes.IsFiniteCFrame(root.CFrame) or not Hitboxes.IsFiniteCFrame(tower.structure.root.CFrame) then return false end
-	if (root.Position - tower.structure.root.Position).Magnitude > Config.Range or not Damage.CanDamage(tower.structure.model, model) then return false end
-	return Targets.Visible(tower.structure.model,model,tower.structure.root.Position,root.Position)
+	if best and body then
+		local candidate = snapshot(best,body,tostring(best:GetAttribute("EntityKind")))
+		if candidate then Rules.focus(logic,candidate,false) end
+	end
+	if logic.target ~= target then publishFocus(tower) end
+end
+
+local function stop(tower: Tower)
+	Rules.cancel(tower.logic)
+	publishFocus(tower)
+	if not tower.logic.destroyed then mode(tower,"Idle") end
 end
 function Service.CancelAll()
-	for _, tower in records do
-		Rules.cancel(tower.logic)
-		if not tower.logic.destroyed then mode(tower, "Idle") end
+	for _,tower in records do stop(tower) end
+end
+
+local function update(tower: Tower, now: number)
+	local record, logic = tower.structure, tower.logic
+	local model = record.model
+	if Config.Range <= 0 or not Damage.CanAct(model) or not Hitboxes.IsFiniteCFrame(record.root.CFrame) then
+		stop(tower)
+		return
+	end
+	local profile = tier(model)
+	-- Leaving range prevents the next shot, not a missile already in flight.
+	-- Disappearing, changing lives or getting behind cover still breaks it.
+	local hit = Rules.impact(logic,now) :: Target?
+	if hit and valid(tower,hit,true) then
+		local amount = Rules.damage(logic,hit.kind,now,profile)
+		if Damage.Apply(model,hit.hp,amount,"Physical") > 0 then Rules.recordHit(logic,hit.kind,now) end
+	end
+	acquire(tower)
+	if logic.shot then
+		local launched = Rules.launch(logic,now) :: Target?
+		if launched then
+			mode(tower,"Attacking")
+			model:SetAttribute("LastShotAt",now)
+			local stacks = if launched.kind == "Hero" then Rules.stacks(logic,now) else 0
+			Service.Event:Fire("Shot",model,tower.crystal.Position,launched.root.Position,record.teamId,
+				record.lane,currentRound,launched.model,logic.impactAt,stacks)
+		end
+	elseif Rules.begin(logic,now,profile) then
+		mode(tower,"Charging")
+	elseif not logic.flight then
+		mode(tower,"Idle")
 	end
 end
+
 function Service.Update(now: number)
 	local match = Teams.GetState()
-	if not match or match.phase ~= "InProgress" then Service.CancelAll(); return end
-	local nearby = nearbyFighters()
-	for model, tower in records do
+	if not match or match.phase ~= "InProgress" or match.roundId ~= currentRound then Service.CancelAll(); return end
+	Grid.refresh(now)
+	for model,tower in records do
 		if not model:IsDescendantOf(workspace) or tower.structure.humanoid.Parent ~= model or not tower.structure.root:IsDescendantOf(model) then
 			Rules.destroy(tower.logic); Structures.Remove(model)
-			for _, connection in tower.connections do connection:Disconnect() end
+			for _,connection in tower.connections do connection:Disconnect() end
 			records[model] = nil; visuals[model] = nil; refreshProtection(); continue
 		end
 		if tower.structure.humanoid.Health <= 0 then destroy(tower) end
-		if tower.logic.destroyed then continue end
-		if not Damage.CanAct(model) then Rules.cancel(tower.logic); mode(tower, "Idle"); continue end
-		local pending = tower.logic.shot
-		if pending then
-			local target = models[pending]
-			local confirmed = Rules.contact(tower.logic, now, target ~= nil and valid(tower, target), true)
-			if confirmed and target then
-				local humanoid = target:FindFirstChildOfClass("Humanoid")
-				local root = target:FindFirstChild("HumanoidRootPart")
-				mode(tower, "Attacking"); model:SetAttribute("LastShotAt", now)
-				if humanoid and root and root:IsA("BasePart") then
-					local position = root.Position
-					local kind = tostring(target:GetAttribute("EntityKind"))
-					local amount = Rules.damage(tower.logic, confirmed, kind, now, tier(model), Teams.IsNeutral(target))
-					if Damage.Apply(model, humanoid, amount, "Physical") > 0 then
-						Rules.recordHit(tower.logic, confirmed, kind, now)
-					end
-					Service.Event:Fire("Shot", model, tower.crystal.Position, position, tower.structure.teamId, tower.structure.lane, currentRound)
-				end
-			elseif not tower.logic.shot then mode(tower, "Idle") end
-			continue
-		end
-		local samples: { Rules.Candidate } = {}
-		for _, actor in nearby[tower] or {} do
-			local fighter = Fighters.Get(actor)
-			if not fighter then continue end
-			table.insert(samples, { id = idFor(actor), kind = tostring(actor:GetAttribute("EntityKind")),
-				distance = (fighter.root.Position - tower.structure.root.Position).Magnitude, valid = valid(tower, actor) })
-		end
-		local target = Rules.choose(tower.logic, samples, now, Config.TargetPriority, Config.AllowSummons)
-		tower.logic.target = target
-		if target and Rules.begin(tower.logic, target, now, Config.Windup, Config.AttackInterval*tier(model).IntervalMultiplier) then mode(tower, "Charging")
-		elseif now >= ((model:GetAttribute("LastShotAt") or 0) :: number) + Config.Visual.ProjectileDuration then mode(tower, "Idle") end
+		if not tower.logic.destroyed then update(tower,now) end
 	end
 end
 local function bindHealth(tower: Tower)
@@ -73055,19 +73461,22 @@ local function register(model: Model)
 	track.BackgroundColor3 = Color3.fromRGB(25, 28, 35); track.BorderSizePixel = 0; track.Parent = board
 	local fill = Instance.new("Frame"); fill.BackgroundColor3 = crystal.Color; fill.BorderSizePixel = 0; fill.Parent = track
 	local tower: Tower = { structure = record, logic = Rules.new(), crystal = crystal, label = label, fill = fill, connections = {} }
-	records[model] = tower; health(tower)
+	records[model] = tower
+	model:SetAttribute("WaveShield",true)
+	model:SetAttribute("HeroAttackInterval",Config.HeroRamp.Interval)
+	health(tower)
 	bindHealth(tower)
 end
 function Service.Reset(roundId: number)
 	if roundId <= currentRound then return end
 	Service.CancelAll(); currentRound = roundId
-	table.clear(ids); table.clear(models); serial = 0
 	for model, tower in records do
 		for _, connection in tower.connections do connection:Disconnect() end; table.clear(tower.connections)
 		visuals[model].restore(); Structures.Remove(model)
 		Reset.humanoid(model, Config.Health*tier(model).HealthMultiplier)
 		model:SetAttribute("RoundId", roundId); model:SetAttribute("IsDestroyed", false)
 		model:SetAttribute("LastShotAt", 0); model:SetAttribute("CombatDisabled", false)
+		model:SetAttribute("WaveShield",true)
 		tower.structure = Structures.Register(model); tower.logic = Rules.new()
 		mode(tower, "Idle"); health(tower); bindHealth(tower)
 	end
@@ -73077,20 +73486,38 @@ function Service.Reset(roundId: number)
 	end
 	refreshProtection()
 end
+local function inRange(tower: Tower, attacker: Model): Target?
+	local root = attacker:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") or (root.Position-tower.structure.root.Position).Magnitude > Config.Range then return nil end
+	local kind = tostring(attacker:GetAttribute("EntityKind"))
+	if not available(tower,attacker,root,kind) then return nil end
+	return snapshot(attacker,root,kind)
+end
+
 local function defend(attacker: Model, victim: Model)
 	if victim:GetAttribute("EntityKind") ~= "Hero" or attacker:GetAttribute("RoundId") ~= currentRound
-		or victim:GetAttribute("RoundId") ~= currentRound then return end
-	local kind = tostring(attacker:GetAttribute("EntityKind"))
-	if not Config.DefensePriority[kind] then return end
-	local root = victim:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") then return end
+		or victim:GetAttribute("RoundId") ~= currentRound or Config.Range <= 0 then return end
 	local team = Teams.GetId(victim)
-	local now = workspace:GetServerTimeNow()
-	for _, tower in records do
-		if not tower.logic.destroyed and team == tower.structure.teamId
-			and (root.Position - tower.structure.root.Position).Magnitude <= Config.Range
-			and valid(tower, attacker) then
-			Rules.aggress(tower.logic, idFor(attacker), kind, now)
+	local owner: Model? = nil
+	if attacker:GetAttribute("EntityKind") == "Summon" then
+		local userId = attacker:GetAttribute("SummonOwner")
+		local player = if typeof(userId) == "number" then Players:GetPlayerByUserId(userId) else nil
+		if player and player.Character and Teams.GetId(player.Character) == Teams.GetId(attacker) then owner=player.Character end
+	end
+	-- It is the aggressor who must be under the turret. A ranged ability can
+	-- strike the defender further down the lane. Real damage is required.
+	for _,tower in records do
+		if tower.logic.destroyed or team ~= tower.structure.teamId then continue end
+		local locked = tower.logic.target :: Target?
+		if locked and locked.kind == "Hero" then
+			if valid(tower,locked,false) then continue end
+			Rules.release(tower.logic)
+			publishFocus(tower)
+		end
+		local nextTarget = (if owner then inRange(tower,owner) else nil) or inRange(tower,attacker)
+		if nextTarget and Rules.focus(tower.logic,nextTarget,true) then
+			publishFocus(tower)
+			if not tower.logic.flight then mode(tower,"Idle") end
 		end
 	end
 end
@@ -73105,15 +73532,13 @@ function Service.Start(map: Folder)
 		register(model)
 	end
 	refreshProtection()
-	-- Server-validated attack starts protect immediately. Applied also covers spells.
-	Damage.AttackAttempt.Event:Connect(defend)
-	Damage.Applied.Event:Connect(function(attacker: Model, victim: Model, amount: number, roundId: number?)
+	Damage.Aggression.Event:Connect(defend)
+	Damage.Applied.Event:Connect(function(_attacker: Model, victim: Model, amount: number, roundId: number?)
 		if amount <= 0 or roundId ~= currentRound then return end
 		local killed = records[victim]
 		if killed and killed.structure.humanoid.Health <= 0 then
 			destroy(killed)
 		end
-		defend(attacker, victim)
 	end)
 end
 return Service
@@ -354096,6 +354521,159 @@ end
 return table.freeze(Strike)
 ]]></ProtectedString>
 						<string name="Name">MeleeStrike</string>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBXC94DE798D3405D12E4B355F513B02F7F">
+					<Properties>
+						<ProtectedString name="Source"><![CDATA[--!strict
+-- One pending swing per attacker. MatchService advances all contacts on its
+-- existing clock, independently of the staggered navigation updates.
+local Damage = require(script.Parent.DamageService)
+local Fighters = require(script.Parent.FighterStateService)
+local Targets = require(script.Parent.AbilityTargetService)
+local Visibility = require(game.ReplicatedStorage.Shared.Combat.EnemyVisibility)
+local Strike = {}
+
+type Hit = (Model, Model, number) -> ()
+type Swing = {
+	target: Model, body: BasePart, hp: Humanoid, root: BasePart,
+	sourceLife: any, targetLife: any, round: any,
+	at: number, reach: number, damage: number, onHit: Hit?,
+}
+local pending: {[Model]: Swing} = {}
+local nextContact = math.huge
+local count = 0
+
+local function ready(model: Model): boolean
+	local fighter = Fighters.Get(model)
+	return fighter ~= nil and fighter.logic.mode ~= "Stunned" and fighter.logic.mode ~= "Dead"
+		and not (fighter.sleep and fighter.sleep.active)
+		and model:GetAttribute("CombatState") ~= "Stunned"
+		and Damage.CanUseBasicAttack(model)
+end
+
+local function reachable(source: Model, target: Model, a: BasePart, b: BasePart, reach: number): boolean
+	local from, to = a.Position, b.Position
+	return (from-to).Magnitude <= reach
+		and not target:FindFirstChildOfClass("ForceField")
+		and not Visibility.hidden(source, target)
+		and Targets.Visible(source, target, from, to)
+end
+
+function Strike.begin(source: Model, target: Model, now: number, windup: number,
+	reach: number, damage: number, onHit: Hit?): boolean
+	if pending[source] or source == target or windup <= 0 or source:GetAttribute("EntityKind") ~= "Minion"
+		or not ready(source) or not Damage.CanDamage(source, target) then return false end
+	local root = source:FindFirstChild("HumanoidRootPart")
+	local body = target:FindFirstChild("HumanoidRootPart")
+	local hp = target:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not body or not body:IsA("BasePart") or not hp
+		or not reachable(source, target, root, body, reach) then return false end
+	local at = now + windup
+	pending[source] = {
+		target=target, root=root, body=body, hp=hp, at=at, reach=reach, damage=damage, onHit=onHit,
+		sourceLife=source:GetAttribute("LifeId"), targetLife=target:GetAttribute("LifeId"),
+		round=source:GetAttribute("RoundId"),
+	}
+	nextContact = math.min(nextContact, at)
+	count += 1
+	return true
+end
+
+function Strike.cancel(source: Model)
+	if pending[source] then
+		pending[source] = nil
+		count -= 1
+	end
+end
+
+function Strike.busy(source: Model): boolean
+	return pending[source] ~= nil
+end
+
+function Strike.count(): number
+	return count
+end
+
+function Strike.reset()
+	table.clear(pending)
+	nextContact = math.huge
+	count = 0
+end
+
+local function resolve(source: Model, swing: Swing, now: number)
+	local target = swing.target
+	if swing.root.Parent ~= source or swing.body.Parent ~= target or swing.hp.Parent ~= target
+		or swing.hp.Health <= 0 or source:GetAttribute("RoundId") ~= swing.round
+		or target:GetAttribute("RoundId") ~= swing.round
+		or source:GetAttribute("LifeId") ~= swing.sourceLife or target:GetAttribute("LifeId") ~= swing.targetLife
+		or not ready(source) or not reachable(source, target, swing.root, swing.body, swing.reach) then return end
+	-- ApplyAttack also rechecks teams, immunities, match state and structure protection.
+	-- Never transfer a missed swing to another enemy who walked into range.
+	if Damage.ApplyAttack(source, swing.hp, swing.damage) > 0 and swing.onHit then
+		swing.onHit(source, target, now)
+	end
+end
+
+function Strike.update(now: number)
+	if now < nextContact then return end
+	debug.profilebegin("NPC.Contact")
+	nextContact = math.huge
+	for source, swing in pending do
+		if now < swing.at then
+			nextContact = math.min(nextContact, swing.at)
+		else
+			-- Damage can kill an NPC or end a match synchronously.
+			Strike.cancel(source)
+			resolve(source, swing, now)
+		end
+	end
+	debug.profileend()
+end
+
+return table.freeze(Strike)
+]]></ProtectedString>
+						<string name="Name">NpcStrike</string>
+					</Properties>
+				</Item>
+				<Item class="ModuleScript" referent="RBX5F8D8E50777BC9EE5A6F7F3BDC896E16">
+					<Properties>
+						<ProtectedString name="Source"><![CDATA[--!strict
+-- Dependencies stay below TowerService so attacks and skills share one gate.
+local Config = require(game.ReplicatedStorage.Shared.Config.TowerConfig)
+local Teams = require(script.Parent.TeamService)
+local Grid = require(script.Parent.UnitGrid)
+local Defense = {}
+
+function Defense.supports(tower: Model, actor: Model): boolean
+	return actor:GetAttribute("EntityKind") == "Minion"
+		and actor:GetAttribute("Lane") ~= nil and actor:GetAttribute("MinionType") ~= nil
+		and not actor:GetAttribute("CombatDisabled") and not Teams.IsNeutral(actor)
+		and actor:GetAttribute("RoundId") == tower:GetAttribute("RoundId")
+		and Teams.IsEnemy(tower, actor)
+end
+
+-- Resolve support from live positions, not the last tower shot or a UI flag.
+function Defense.supported(tower: Model): boolean
+	local root = tower:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then return false end
+	local at, radius = root.Position, Config.Range
+	local wave = false
+	Grid.refresh(workspace:GetServerTimeNow())
+	Grid.near(at, radius, function(m, body)
+		if not wave and (body.Position-at).Magnitude <= radius and Defense.supports(tower,m) then wave=true end
+	end)
+	return wave
+end
+
+function Defense.multiplier(tower: Model): number
+	if tower:GetAttribute("ManagedTower") ~= true or Defense.supported(tower) then return 1 end
+	return Config.UnsupportedDamage
+end
+
+return table.freeze(Defense)
+]]></ProtectedString>
+						<string name="Name">TowerDefense</string>
 					</Properties>
 				</Item>
 			</Item>

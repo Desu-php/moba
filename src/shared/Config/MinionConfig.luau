@@ -20,8 +20,11 @@ return table.freeze({
 	UpdateInterval = 0.15, SpawnSpacing = 4.2, SpawnGrace = 0.3,
 	BodyDiameter = 3.4, Separation = 4.2, AvoidanceRadius = 6,
 	StructureDetectionRange = 24, -- Includes both edges of the lane formation.
-	AggroDuration = 2.3, AggroCooldown = 3, HeroAggroRange = 500/16, MaxPursuitDistance = 32,
-	WaypointRadius = 3, StuckTime = 3, ProgressDistance = 1,
+	-- A targeted attack calls the nearby wave for one second. The same
+	-- attack can signal both at windup and on contact.
+	AggroDuration = 1, AggroRepeatGuard = .35, HeroAggroRange = 500/16, MaxPursuitDistance = 32,
+	Windup = table.freeze({Melee = .38, Ranged = .58}),
+	StuckTime = 3, ProgressDistance = 1,
 	MaxRecoveryAttempts = 3, RecoveryOffset = 5, CorpseLifetime = 1,
 	SpatialCellSize = 24, ProjectileDuration = 0.18,
 	DebugPerformance = false, DiagnosticInterval = 10,

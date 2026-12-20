@@ -2,6 +2,8 @@
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Poses = require(Shared.Combat.MinionPoses)
+local Lane = require(Shared.Game.LaneRules)
+local Config = require(Shared.Config.MinionConfig)
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local Reaction = require(Shared.Combat.HitReaction)
 local Appearance = require(script.Parent.MinionAppearance)
@@ -139,14 +141,17 @@ function Motion.Start()
 				if range > .01 then yaw = math.atan2(-delta.X, -delta.Z) end
 				pitch = Poses.AimPitch(delta.Y, range)
 				local delay = model:GetAttribute("MinionAttackDelay")
-				if state == "Idle" and typeof(at) == "number" and typeof(delay) == "number" then
-					local nextAt = at + delay
-					windup = Poses.Windup(ranged, nextAt - now)
-					if not ranged then swing = math.clamp(1 - (nextAt - now) / .12, 0, 1) end
+				if state == "Idle" and typeof(at) == "number" and at>now and typeof(delay) == "number" then
+					-- Animate a real pending hit. Do not invent a second attack
+					-- while the minion is disarmed or a siege slot is occupied.
+					local kind = if ranged then "Ranged" else "Melee"
+					local full = if ranged then Config.Windup.Ranged else Config.Windup.Melee
+					local remaining = (at-now) * full / Lane.windup(kind,delay)
+					windup = Poses.Windup(ranged,remaining)
+					if not ranged then swing = math.clamp(1 - remaining / .12, 0, 1) end
 				end
 			end
 			local alternate = model:GetAttribute("MinionBackhand") == true
-			if windup > 0 then alternate = not alternate end
 			local angles, lift, advance = Poses.Sample(state, now, phase, ranged,
 				model:GetAttribute("MinionVisual") == "WhiteZetsu", windup, pitch, rig.step, alternate, swing)
 			local left, right = CFrame.identity, CFrame.identity

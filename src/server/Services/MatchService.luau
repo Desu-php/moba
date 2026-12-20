@@ -15,6 +15,7 @@ local Bases = require(script.Parent.BaseService)
 local Fountains = require(script.Parent.FountainService)
 local Damage = require(script.Parent.DamageService)
 local AI = require(script.Parent.MinionAIService)
+local Strike = require(script.Parent.NpcStrike)
 local Spawner = require(script.Parent.MinionSpawnerService)
 local Progression = require(script.Parent.HeroProgressionService)
 local Stats = require(script.Parent.CharacterStatsService)
@@ -25,7 +26,6 @@ local Structures = require(script.Parent.StructureService)
 local TowerConfig = require(Shared.Config.TowerConfig)
 local Ability = require(script.Parent.AbilityService)
 local Fighters = require(script.Parent.FighterStateService)
-local Life = require(script.Parent.CombatLifeService)
 local Jungle = require(script.Parent.JungleService)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Visuals = require(Shared.Config.VFXConfig)
@@ -113,6 +113,7 @@ local function eliminate(id: string, roundId: number)
 	if not Rules.eliminate(current, id, workspace:GetServerTimeNow()) then return end
 	Teams.Eliminate(id); AI.RemoveTeam(id)
 	if current.phase == "Finished" then
+		Strike.reset()
 		Damage.SetEnabled(false); Jungle.Stop(); AI.SetRunning(false); Towers.CancelAll(); Ability.Reset(); Fighters.Reset(); Teams.Finish()
 		print("[Match] Winner: " .. (current.winner or "Draw"))
 		print(string.format("[MatchPacing] duration=%.1fs waves=%d winner=%s", current.finishedAt - current.startedAt, current.wave, current.winner or "Draw"))
@@ -146,7 +147,7 @@ function MatchService.Start(arrivals: {Player}?)
 	local towerEvents = Instance.new("RemoteEvent"); towerEvents.Name = "TowerEvent"; towerEvents.Parent = replicated
 	connectShots(shots, initial)
 	Stream.start(replicated)
-	local function sendTowerEvent(kind: string, model: Model, origin: Vector3, destination: Vector3, teamId: string, lane: string, roundId: number)
+	local function sendTowerEvent(kind: string, model: Model, origin: Vector3, destination: Vector3, teamId: string, lane: string, roundId: number, ...: Model | number)
 		if roundId ~= initial.roundId then return end
 		if kind == "Destroyed" then
 			Metrics.calls+=1; towerEvents:FireAllClients(kind, model, origin, destination, teamId, lane, roundId)
@@ -156,7 +157,7 @@ function MatchService.Start(arrivals: {Player}?)
 		for _, player in Players:GetPlayers() do
 			local eye = viewerPosition(player)
 			if not eye or Visuals.nearShot(eye, origin, destination, TowerConfig.Visual.ViewDistance + Visuals.ShotCameraMargin) then
-				Metrics.calls+=1; towerEvents:FireClient(player, kind, model, origin, destination, teamId, lane, roundId)
+				Metrics.calls+=1; towerEvents:FireClient(player, kind, model, origin, destination, teamId, lane, roundId, ...)
 			end
 		end
 	end
@@ -207,6 +208,8 @@ function MatchService.Start(arrivals: {Player}?)
 			end
 			MatchService.Publish()
 		end
+		-- Contact uses current positions even between two lane navigation phases.
+		if current.phase == "InProgress" then Strike.update(now) end
 		local waveDue = now >= current.nextWaveAt and current.phase == "InProgress" and Spawner.HasRoom()
 			and Rules.waveDue(current, now, MinionConfig.WaveInterval)
 		if waveDue then Spawner.Wave(current.wave, now) end

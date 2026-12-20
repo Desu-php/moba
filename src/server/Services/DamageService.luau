@@ -6,13 +6,18 @@ local Life = require(script.Parent.CombatLifeService)
 local FountainZone = require(script.Parent.FountainZone)
 local Structures = require(script.Parent.StructureService)
 local TowerRewards = require(script.Parent.TowerRewardService)
+local TowerDefense = require(script.Parent.TowerDefense)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Forest=require(Shared.Config.JungleConfig)
 local StructureRules=require(Shared.Game.StructureRules)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Rules = require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig), require(Shared.Config.ItemConfig).Items)
 local NarutoRules=require(Shared.Combat.WarcraftArmor)
-local DamageService = { Applied = Instance.new("BindableEvent"), AttackAttempt = Instance.new("BindableEvent") }
+local DamageService = {
+	Applied = Instance.new("BindableEvent"),
+	AttackAttempt = Instance.new("BindableEvent"),
+	Aggression = Instance.new("BindableEvent"),
+}
 local Equipment = require(script.Parent.EquipmentEffects)
 local Gear=require(Shared.Game.EquipmentRules)
 local enabled = true
@@ -188,7 +193,9 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
 	elseif target:GetAttribute("Ningame") or target:HasTag("MadaraWoodClone") or target:GetAttribute("MadaraGunbaiBarrier")==true or target:GetAttribute("NativeNagatoSummon")==true or target:GetAttribute("NativeGamakichi")==true or target:GetAttribute("NativeAoda")==true or target:GetAttribute("NativeNarutoClone")==true then amount=armorRules.mitigate(amount,(target:GetAttribute("SummonArmor") or 0) :: number) end
 	amount = Equipment.defend(attacker, target, amount, kind, now)
 	Life.Register(target)
-	if target:GetAttribute("EntityKind") == "Base" then
+	if victimKind == "Tower" then
+		amount *= TowerDefense.multiplier(target)
+	elseif victimKind == "Base" then
 		local match = Teams.GetState()
 		if match then amount *= Pacing.structureDamage(Pacing.elapsed(match.phase, match.startedAt, workspace:GetServerTimeNow())) end
 	end
@@ -206,6 +213,17 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
   end
 		if spark then Equipment.consumeStrike(attacker, now) end
 		if directTechnique then Equipment.techniqueHit(attacker, target, now) end
+		if hero then
+			-- No escalation from friendly hazards, attempted hits or minion trades.
+			-- A tower also defends against collateral damage. Lane minions react
+			-- to deliberate attacks and direct techniques, never an area tick.
+			local actor = attacker:GetAttribute("EntityKind")
+			if (actor == "Hero" or actor == "Summon") and Teams.IsEnemy(attacker,target) then
+				local targeted = kind == "Attack" or (directTechnique == true and kind ~= "Area"
+					and kind ~= "Reflected" and kind ~= "Amaterasu")
+				DamageService.Aggression:Fire(attacker,target,targeted,kind)
+			end
+		end
 		TowerRewards.Confirmed(attacker, target)
 		Life.Record(attacker, target)
   if source and kind=="Attack" and hero and ((target:GetAttribute("MirrorUntil") or 0) :: number)>now then

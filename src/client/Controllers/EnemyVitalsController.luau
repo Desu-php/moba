@@ -10,6 +10,8 @@ local Collection = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CameraRules = require(ReplicatedStorage.Shared.Combat.CombatCameraRules)
 local profiles = require(ReplicatedStorage.Shared.Config.JungleConfig).Profiles
+local towerReduction = math.round((1 - require(ReplicatedStorage.Shared.Config.TowerConfig).UnsupportedDamage) * 100)
+local waveShield = "−" .. towerReduction .. "%  "
 local Controller = {}
 local started = false
 
@@ -172,7 +174,8 @@ local function structureLabel(board: BillboardGui, compact: boolean)
 	board.Size = UDim2.fromOffset(92,20)
 	local shield = model:GetAttribute("ProtectedByPreviousTower") or model:GetAttribute("ProtectedByTowers")
 	local hp = (model:GetAttribute("CurrentHealth") or 0) :: number
-	small.Text = (if shield then "ЩИТ  " else "") .. math.ceil(hp)
+	local prefix = if shield then "ЩИТ  " elseif tower and model:GetAttribute("WaveShield") then waveShield else ""
+	small.Text = prefix .. math.ceil(hp)
 end
 
 local function updateLabels(origin: Vector3?, compact: boolean)
@@ -309,8 +312,27 @@ function Controller.Start()
 			updateBar(plate.health, hp.Health, hp.MaxHealth)
 			local mana, maxMana = model:GetAttribute("Mana"), model:GetAttribute("MaxMana")
 			local hasMana = typeof(mana) == "number" and typeof(maxMana) == "number" and maxMana > 0
-			plate.mana.track.Visible = hasMana and (not compact or player ~= nil)
-			if plate.mana.track.Visible then updateBar(plate.mana, mana :: number, maxMana :: number) end
+			if profile then
+				-- Wildlife has no mana. Reuse that row for the shared return timer.
+				local patience = model:GetAttribute("CampPatience")
+				local row = plate.mana
+				local h = if compact then 2 else 3
+				if row.track.Name ~= "CampPatience" then
+					row.track.Name = "CampPatience"
+					row.track.Size = UDim2.new(1, 0, 0, h)
+				end
+				row.track.Visible = typeof(patience) == "number"
+				if typeof(patience) == "number" then
+					row.fill.BackgroundColor3 = if patience <= 30 then Color3.fromRGB(255,112,51) else Color3.fromRGB(255,213,81)
+					updateBar(row,patience,100)
+				end
+				local bottom = plate.health.track.Position.Y.Offset + plate.health.track.Size.Y.Offset
+				local width = if compact then (if leader then 50 else 28) else (if leader then 160 else 58)
+				plate.gui.Size = UDim2.fromOffset(width, bottom + (if row.track.Visible then h+1 else 0))
+			else
+				plate.mana.track.Visible = hasMana and (not compact or player ~= nil)
+				if plate.mana.track.Visible then updateBar(plate.mana, mana :: number, maxMana :: number) end
+			end
 			local kurama = plate.kurama
 			if kurama then
 				local value, limit = model:GetAttribute("KuramaChakra"), model:GetAttribute("KuramaChakraThreshold")
@@ -322,7 +344,7 @@ function Controller.Start()
 				end
 				if show then updateBar(kurama, value :: number, limit :: number) end
 			end
-			if not friendly and not compact then
+			if not profile and not friendly and not compact then
 				local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 58
 				plate.gui.Size = UDim2.fromOffset(width, (if plate.header.Visible then 24 else 5) + (if hasMana then 6 else 0))
 			end

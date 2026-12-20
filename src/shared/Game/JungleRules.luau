@@ -1,8 +1,8 @@
 --!strict
 -- Engine-independent camp lifecycle; all time and distances supplied by application.
-export type Camp = { mode: string, respawnAt: number }
+export type Camp = { mode: string, respawnAt: number, patience: number, updatedAt: number }
 local Rules = {}
-function Rules.new(): Camp return { mode = "Idle", respawnAt = 0 } end
+function Rules.new(): Camp return { mode = "Idle", respawnAt = 0, patience = 1, updatedAt = 0 } end
 function Rules.hostile(aNeutral: boolean, bNeutral: boolean, aActive: boolean, bActive: boolean): boolean
 	return (aNeutral and not bNeutral and bActive) or (bNeutral and not aNeutral and aActive)
 end
@@ -10,16 +10,49 @@ function Rules.die(camp: Camp, now: number, delay: number)
 	if camp.mode == "Dead" then return end
 	camp.mode = "Dead"; camp.respawnAt = now + delay
 end
-function Rules.step(camp: Camp, now: number, running: boolean, homeDistance: number, targetValid: boolean, targetHomeDistance: number, leash: number): string
+-- Only confirmed damage can wake a camp. Subsequent hits cannot refill
+-- its patience, or a pair of ranged attackers could drag it indefinitely.
+function Rules.provoke(camp: Camp, now: number): boolean
+	if camp.mode == "Idle" then
+		camp.mode, camp.updatedAt = "Chasing", now
+	end
+	return camp.mode == "Chasing"
+end
+
+-- Prefer recent aggressors still in the camp. A one-stud tolerance
+-- prevents two attackers trading focus when standing shoulder to shoulder.
+function Rules.priority(inside: boolean, recent: boolean, current: boolean, distance: number): (number, number)
+	local group = (if inside then 0 else 2) + (if recent then 0 else 1)
+	return group, distance - (if current then 1 else 0)
+end
+
+function Rules.step(camp: Camp, now: number, running: boolean, homeDistance: number, targetValid: boolean,
+	targetHomeDistance: number, leash: number, seconds: number): string
 	if not running then return "Stopped" end
 	if camp.mode == "Dead" then return if now >= camp.respawnAt then "Spawn" else "Dead" end
+	local delta = math.max(0, now - camp.updatedAt)
+	camp.updatedAt = now
 	if camp.mode == "Returning" then
-		if homeDistance <= 3 then camp.mode = "Idle" end
-	elseif homeDistance > leash or (targetValid and targetHomeDistance > leash) then camp.mode = "Returning"
-	elseif targetValid then camp.mode = "Chasing"
-	elseif homeDistance > 3 then camp.mode = "Returning"
-	else camp.mode = "Idle" end
+		if homeDistance <= 3 then
+			camp.mode, camp.patience = "Idle", 1
+		end
+	elseif camp.mode == "Chasing" then
+		local excess = math.max(homeDistance, targetHomeDistance) - leash
+		if not targetValid or excess > 0 then
+			local rate = 1 + math.clamp(excess / leash, 0, 1)
+			camp.patience = math.max(0, camp.patience - rate * delta / seconds)
+			if camp.patience <= 1e-6 then
+				camp.mode, camp.patience = "Returning", 0
+			end
+		else
+			camp.patience = math.min(1, camp.patience + delta / seconds)
+		end
+	end
 	return camp.mode
+end
+
+function Rules.heal(health: number, maximum: number, elapsed: number, rate: number): number
+	return math.min(maximum, health + maximum * math.max(0, elapsed) * rate)
 end
 -- Small packs punish trading hits with the whole group. The single seal
 -- guardians already have a larger health pool and hit harder individually.

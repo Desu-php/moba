@@ -34,7 +34,7 @@ local ok, err = xpcall(function()
 	state.startedAt = workspace:GetServerTimeNow() - 1501
 	check("protected core rejects overtime damage", Damage.Apply(character, core.humanoid, 100) == 0)
 	local outer = workspace.Map.Towers[enemy .. "_Mid"]
-	check("25 minute siege leaves tower damage unchanged", Damage.Apply(character, outer.Humanoid, 10) == 10)
+	check("overtime does not bypass unsupported siege protection", Damage.Apply(character, outer.Humanoid, 10) == 10 * towerConfig.UnsupportedDamage)
 	local enemyUnit = Spawner.Spawn(enemy, "Mid", "Melee", 1)
 	check("siege does not multiply damage to units", Damage.Apply(character, enemyUnit.Humanoid, 10) == 10)
 	local enemyDamage = Pacing.minionDamageMultiplier(1501, false)

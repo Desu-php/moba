@@ -39,7 +39,10 @@ local function cooldown(model:Model,now:number,seconds:number):number
 end
 return table.freeze({
 	cooldown=cooldown,
-	TeamId="Neutral", Leash=27, DetectionRange=14, AttackRange=5.5, CorpseLifetime=1,
+	TeamId="Neutral", Leash=27, AttackRange=5.5, BossRange=8, CorpseLifetime=1,
+	AttackCooldown=1.45, Windup=.24, FirstStrikeDelay=.6,
+	-- Distances are in studs. This is a shared camp budget in seconds.
+	Patience=2.4, ThreatMemory=5, ChaseMargin=6, ReturnRecovery=.35, ReturnTimeout=5,
 	RespawnDelay=74, BossRespawn=300, UpdateInterval=.15, Camps=camps, Profiles=profiles,
 	SealDuration=90, CaptureTime=3, ScrollDuration=65, TeamDuration=105,
 })

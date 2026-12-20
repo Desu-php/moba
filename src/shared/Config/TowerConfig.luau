@@ -1,20 +1,19 @@
 --!strict
 -- Positions relative to MapConfig.Origin; decorative plinths sit outside lane centerlines.
-local priority: { [string]: number } = { Minion = 1, Hero = 2, Summon = 3 }
 return {
-	Health = 600, Range = 28, AttackInterval = 1.2, Windup = 0.3,
-	UpdateInterval = 0.1, AggroDuration = 3, TeamGold = 50,
-	TargetPriority = priority,
-	-- Threats to an allied hero override normal lane priority. Lower wins.
-	DefensePriority = { Hero = 1, Summon = 2, Minion = 3 } :: { [string]: number },
-	HeroRamp = { PerHit = 0.4, MaxStacks = 3, Timeout = 3 },
-	AllowSummons = true, -- Source clones are damageable illusions; DamageService excludes legacy cosmetics.
+	Health = 600, Range = 28, AttackInterval = 1.2, Windup = .3, Flight = .2,
+	UpdateInterval = .1, TeamGold = 50, UnsupportedDamage = .25,
+	-- A tie within the acquisition tick goes to the front line. Once
+	-- acquired, the first valid enemy keeps the tower's attention.
+	TargetPriority = { Minion = 1, Summon = 3, Hero = 4 } :: { [string]: number },
+	-- Wild Rift 7.0 anti-dive curve. Keep our own tier stats and lane cadence.
+	HeroRamp = { Multipliers = {1, 1.5, 2.15, 3}, Timeout = 3, Interval = 1 },
 	-- Both lane roles (360/330 HP) fall in 6/4/3 shots without hero ramp.
 	-- Ordered from the river/front line toward the defending team's base.
 	Tiers = {
-		{ Name = "Внешняя", Mark = "I", HealthMultiplier = 1, HeroDamage = 110, MinionDamage = 60, NeutralDamage = 18, IntervalMultiplier = 1, Height = 0 },
-		{ Name = "Внутренняя", Mark = "II", HealthMultiplier = 1.75, HeroDamage = 145, MinionDamage = 90, NeutralDamage = 27, IntervalMultiplier = 1.1/1.2, Height = 2 },
-		{ Name = "Базовая", Mark = "III", HealthMultiplier = 2.75, HeroDamage = 180, MinionDamage = 120, NeutralDamage = 36, IntervalMultiplier = 1/1.2, Height = 4 },
+		{ Name = "Внешняя", Mark = "I", HealthMultiplier = 1, HeroDamage = 110, MinionDamage = 60, IntervalMultiplier = 1, Height = 0 },
+		{ Name = "Внутренняя", Mark = "II", HealthMultiplier = 1.75, HeroDamage = 145, MinionDamage = 90, IntervalMultiplier = 1.1/1.2, Height = 2 },
+		{ Name = "Базовая", Mark = "III", HealthMultiplier = 2.75, HeroDamage = 180, MinionDamage = 120, IntervalMultiplier = 1/1.2, Height = 4 },
 	},
 	Positions = {
 		Blue = {

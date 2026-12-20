@@ -9,6 +9,7 @@ local profiles=config.Profiles
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
 local skin=require(script.Parent.ForestCreatures)
+local Ink=require(script.Parent.AimGuide)
 local function deadline(source: Instance, key: string): number
 	local value = source:GetAttribute(key)
 	return if typeof(value) == "number" then value else 0
@@ -163,6 +164,31 @@ local function start()
 	markers.ChildAdded:Connect(den)
 	local hud=viewer:WaitForChild("PlayerGui"):WaitForChild("AbilityHUD")
 	local updateStatus=forestStatus(hud:WaitForChild("Abilities") :: Frame)
+	local leash = Ink.new("CampLeash")
+	local function drawLeash(view: CameraRules.View)
+		local character = viewer.Character
+		local hp = if character then character:FindFirstChildOfClass("Humanoid") else nil
+		if not character or not hp or hp.Health<=0 or viewer:GetAttribute("Spectating")
+			or state:GetAttribute("Phase")~="InProgress" then leash.hide();return end
+		local position = character:GetPivot().Position
+		local nearest = config.Leash+config.ChaseMargin
+		local selected: Vector3? = nil
+		local warning = false
+		for actor in rigs do
+			local patience = actor:GetAttribute("CampPatience")
+			if typeof(patience)~="number" or patience<=0 then continue end
+			local home = actor:GetAttribute("CampHome")
+			if typeof(home)~="Vector3" then continue end
+			local distance = (home-position).Magnitude
+			if distance < nearest and CameraRules.intersects(view,home,config.Leash) then
+				selected,nearest,warning = home,distance,patience < 100
+			end
+		end
+		if not selected then leash.hide();return end
+		leash.begin()
+		leash.disc(selected-Vector3.yAxis*2.76,config.Leash,if warning then Ink.blocked else Ink.gold,1,not warning)
+		leash.finish()
+	end
 	local nextScan=0
 	local function scan(now:number,origin:Vector3,eye:Vector3,view:CameraRules.View)
 		for model in rigs do if not model.Parent then rigs[model]=nil end end
@@ -174,6 +200,7 @@ local function start()
 				rigs[model]={tick=skin(model,root,kind),root=root,last=0,drawn=root.Position}
 			end
 		end
+		drawLeash(view)
 		for part,text in labels do
 			-- BillboardGui.MaxDistance measures from the elevated lens.
 			text.Visible=(part.Position-origin).Magnitude<=64

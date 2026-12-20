@@ -9,7 +9,7 @@ local camps=require(S.JungleService).GetAll()
 local function go(v)
  root.CFrame=CFrame.new(v);root.AssemblyLinearVelocity=Vector3.zero;task.wait(.45)
 end
-go(camps[1].home+Vector3.new(0,0,8))
+go(camps[1].home+Vector3.new(0,0,4.5))
 local dmg=require(S.DamageService)
 local gold=require(S.EconomyService)
 local kills=0

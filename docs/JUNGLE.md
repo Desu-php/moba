@@ -1,5 +1,7 @@
 # Ordinary jungle / PC slice
 
+> Архивный отчёт. Текущие [правила боя NPC](NPC-COMBAT.md) описывают выбор целей, атаки и возврат в лагерь.
+
 PC only: keyboard/mouse, desktop resizing; mobile is outside acceptance.
 
 Four symmetric camps at (+/-32,+/-44), relative to MapConfig.Origin, each contain

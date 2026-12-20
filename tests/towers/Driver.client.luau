@@ -11,7 +11,10 @@ towerEvent.OnClientEvent:Connect(function(kind: string) if kind == "Shot" then s
 remote.OnClientEvent:Connect(function(id: number, mode: string)
 	local result: any = {}
 	if mode == "attack" then
-		result.accepted = require(controllers.CombatController).TryAttack(); task.wait(0.6)
+		local actor = assert(player.Character)
+		local root = actor:WaitForChild("HumanoidRootPart") :: BasePart
+		result.accepted = require(controllers.CombatController).TryAttack({heading=root.CFrame.LookVector,mode="Press"},false,nil)
+		task.wait(0.6)
 	else
 		local gui = player.PlayerGui
 		local survival = gui:FindFirstChild("SurvivalHUD"); local panel = if survival then survival:FindFirstChild("MatchPanel") else nil

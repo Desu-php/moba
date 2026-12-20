@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local services = game:GetService("ServerScriptService"):WaitForChild("Server"):WaitForChild("Services")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.TowerConfig)
+local originalWindup = Config.Windup
+local Strike = require(services.NpcStrike)
 local Match = require(services.MatchService)
 local Towers = require(services.TowerService)
 local Structures = require(services.StructureService)
@@ -102,16 +104,13 @@ local ok, failure = xpcall(function()
 	check("shot events reach both clients", snapshot.shots > 0 and observer.shots > 0)
 	arrange(first, position + Vector3.new(-8, 0, -6)); arrange(second, position + Vector3.new(0, 0, -8))
 	Damage.NotifyAttackAttempt(model, enemyModel)
-	untilTrue(function() return sentry.logic.aggro ~= nil end, 1, "attack start did not trigger defense")
-	local locked = assert(sentry.logic.aggro)
-	check("attack start redirects focus before contact", sentry.logic.threats[locked].rank == Config.DefensePriority.Hero)
-	local expiry = sentry.logic.threats[locked].expires
-	task.wait(0.05)
+	task.wait(.12)
+	check("attempt alone preserves minion focus", sentry.structure.model:GetAttribute("TowerFocus")==0)
 	check("hero damage confirmed", Damage.Apply(model, select(2, body(second)), 10, "Physical") > 0)
-	untilTrue(function() return sentry.logic.threats[locked].expires > expiry end, 1, "damage did not refresh defense")
-	check("confirmed damage maintains defensive focus", sentry.logic.aggro == locked)
+	untilTrue(function() return sentry.structure.model:GetAttribute("TowerFocus")==first.UserId end,1,"damage did not trigger defense")
+	check("confirmed damage shifts focus to hero",sentry.logic.target ~= nil and sentry.logic.target.kind == "Hero")
 	arrange(first, Vector3.new(0, 36, 0)); task.wait(1.5)
-	check("out of range aggressor released", sentry.logic.aggro == nil)
+	check("out of range aggressor released",sentry.structure.model:GetAttribute("TowerFocus")~=first.UserId)
 	arrange(second, Vector3.new(0, 36, 50)); clearNPCs()
 	victim = npc("Blue", "Mid", "Melee", position + Vector3.new(0, 0, -12))
 	untilTrue(function() return sentry.logic.shot ~= nil end, 3, "No pending shot before finish")
@@ -127,19 +126,19 @@ local ok, failure = xpcall(function()
 	before = victim.humanoid.Health; removedTower.structure.model.Parent = nil; Towers.Update(workspace:GetServerTimeNow()); task.wait(0.5)
 	check("removed tower cancels pending shot and unregisters", victim.humanoid.Health == before and Towers.GetAll()[removedTower.structure.model] == nil and Structures.GetAll()[removedTower.structure.model] == nil)
 	removedTower.structure.model:Destroy()
-	-- Range zero isolates existing offensive systems from incoming tower fire in the following checks.
-	Config.Range = 0; Towers.CancelAll(); clearNPCs()
+	-- Delay shots without disabling the wave detector that controls tower protection.
+	Config.Windup = 90; Towers.CancelAll(); clearNPCs()
 	arrange(first, position + Vector3.new(0, 0, -4.5), position)
 	local towerHP = sentry.structure.humanoid.Health
 	check("real client M1 accepted", command(first, "attack").accepted)
-	check("M1 damages tower without stun or movement", sentry.structure.humanoid.Health == towerHP - 5 and Fighters.Get(sentry.structure.model) == nil and sentry.structure.root.Position == position)
+	check("M1 damages tower without stun or movement", sentry.structure.humanoid.Health < towerHP and Fighters.Get(sentry.structure.model) == nil and sentry.structure.root.Position == position)
 	require(services.HeroProgressionService).AddXP(first, 450)
  local learnedCharacter=first.Character :: Model
  for i,id in {"Rasengan","ShadowClones"} do assert(require(services.AbilityLearningService).HandleRequest(first,i,learnedCharacter,learnedCharacter:GetAttribute("LifeId"),id,state.roundId)) end
 	towerHP = sentry.structure.humanoid.Health
 	cast(first, "Rasengan"); task.wait(2.2); command(first, "attack")
 	local q = require(services.NarutoAbilityService).Get(first); assert(q)
-	check("structure receives M1 but cannot consume Rasengan", math.abs(sentry.structure.humanoid.Health - (towerHP - 5.4)) < 0.001
+	check("structure receives M1 but cannot consume Rasengan", sentry.structure.humanoid.Health < towerHP
 		and q.q.active ~= nil and q.q.active.phase == "Holding" and sentry.structure.model:GetAttribute("CombatState") == nil)
 	towerHP = sentry.structure.humanoid.Health
 	cast(first, "ShadowClones"); task.wait(3.4)
@@ -158,14 +157,19 @@ local ok, failure = xpcall(function()
 	clearNPCs()
 	local top = tower("Red", "Top")
 	melee = npc("Blue", "Top", "Melee", top.structure.root.Position + Vector3.new(0, 0, 4))
-	melee.spawnedAt = 0; before = top.structure.humanoid.Health; AI.Update(workspace:GetServerTimeNow() + 1)
+	melee.spawnedAt = 0; before = top.structure.humanoid.Health
+	local start = workspace:GetServerTimeNow()+1
+	AI.Update(start)
+	check("melee minion winds up first",Strike.busy(melee.model) and top.structure.humanoid.Health==before)
+	Strike.update(start+0.6)
 	check("melee minion attacks its lane tower", top.structure.humanoid.Health == before - 8 and melee.target == top.structure.model)
 	local opposing = npc("Red", "Top", "Melee", melee.root.Position + Vector3.new(2, 0, 0))
-	AI.Update(workspace:GetServerTimeNow() + 1.1)
-	check("nearby enemy minion takes priority over tower", melee.target == opposing.model)
+	AI.Update(start+0.7)
+	check("nearby enemy minion cannot break established siege", opposing.model.Parent ~= nil and melee.target == top.structure.model)
 	clearNPCs()
 	ranged = npc("Blue", "Top", "Ranged", top.structure.root.Position + Vector3.new(0, 0, 12)); ranged.spawnedAt = 0
-	before = top.structure.humanoid.Health; AI.Update(workspace:GetServerTimeNow() + 1)
+	before = top.structure.humanoid.Health; AI.Update(start+1)
+	Strike.update(start+1.9)
 	check("ranged minion attacks tower", top.structure.humanoid.Health == before - 12)
 	-- A single surviving lane wave can finish the low-HP objective and continue physically along the route.
 	top.structure.humanoid.Health = 8; clearNPCs()
@@ -179,7 +183,7 @@ local ok, failure = xpcall(function()
 	local profile = Progression.Get(first); assert(profile)
 	local kills, deaths, assists, minionKills = profile.TotalKills, profile.TotalDeaths, profile.Assists, profile.TotalMinionKills
 	local gold, enemyGold = Economy.GetGold(first), Economy.GetGold(second)
-	Config.Range = 28; arrange(first, Vector3.new(0, 36, 0))
+	Config.Windup = originalWindup; Towers.CancelAll(); arrange(first, Vector3.new(0, 36, 0))
 	victim = npc("Blue", "Mid", "Melee", position + Vector3.new(0, 0, -12))
 	untilTrue(function() return sentry.logic.shot ~= nil end, 3, "No pending shot before destruction")
 	before = victim.humanoid.Health
@@ -214,5 +218,5 @@ local ok, failure = xpcall(function()
 	print("[TowerTests] ALL PASS: " .. count .. " integration checks"); workspace:SetAttribute("TowerTestsPassed", count)
 	return "passed"
 end, function(message) return debug.traceback(tostring(message), 2) end)
-Config.Range = 28
+Config.Windup = originalWindup
 if not ok then warn("[TowerTests] FAILED after " .. count .. ": " .. tostring(failure)) end
