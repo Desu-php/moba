@@ -8223,8 +8223,8 @@ function Pointer.overHUD(position: Vector2): boolean
 	local hud = gui:FindFirstChild("AbilityHUD")
 	local layout = if hud and Input.PreferredInput == Enum.PreferredInput.Touch then hud:FindFirstChild("Abilities") else nil
 	for _, object in gui:GetGuiObjectsAtPosition(position.X, position.Y) do
-		-- The mobile layout frame includes empty space between buttons.
-		if object == layout then continue end
+		-- Keep empty space and the non-interactive aim hint tappable.
+		if layout and (object == layout or (object.Parent == layout and object.Name == "AbilityStatus")) then continue end
 		if (hud and object:IsDescendantOf(hud)) or object:IsA("GuiButton") then return true end
 	end
 	return false
