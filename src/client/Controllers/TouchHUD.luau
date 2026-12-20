@@ -151,7 +151,7 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		-- A newly learned technique must not move a button under the thumb.
 		for _,b in buttons do
 			if not b.Visible then continue end
-			local x,y=Layout.slot(b:GetAttribute("SkillIndex") :: number,b:GetAttribute("SkillCount") :: number)
+			local x,y=Layout.mobileSlot(b:GetAttribute("SkillIndex") :: number,b:GetAttribute("SkillCount") :: number)
 			b.Position=UDim2.fromOffset(right-x-Layout.Size/2,bottom-y-Layout.Size/2)
 		end
 		place(find("Portrait"),3,50,46,46)

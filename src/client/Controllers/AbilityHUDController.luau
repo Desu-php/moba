@@ -359,6 +359,7 @@ function HUD.Start()
   end)
  end
  require(script.Parent.AbilityFamilyController).Start(panel)
+ local updateShortcuts=require(script.Parent.TouchQuickBar).mount(panel,statsPanel)
  bindLayout(gui,panel,player,foxTrack,scale)
  local match=game.ReplicatedStorage:WaitForChild("SurvivalState")
  local nextUpdate=0
@@ -372,6 +373,7 @@ function HUD.Start()
   else
    panel.Visible=true
   end
+  updateShortcuts()
   if camera and not touch then
    scale.Scale=Layout.panelScale(camera.ViewportSize.X,camera.ViewportSize.Y,panel.Size.X.Offset)
   end

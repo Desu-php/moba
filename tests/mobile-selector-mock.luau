@@ -69,6 +69,7 @@ local blocked, playing=false,true
 local selected=nil
 local modules={
 	TouchLayout=Layout,
+	TouchLoadout=require("../src/client/Controllers/TouchLoadout"),
 	MobaHUDView={frame=widget,label=widget,round=noop,rim=object,fit=noop},
 	HUDIcons={draw=noop},
 	InputController={
@@ -76,6 +77,7 @@ local modules={
 		ChangeSight=function(direction) table.insert(sights,direction) end,
 	},
 	AbilityController={
+		IsUnlocked=function(id) return not (unavailable[id] and unavailable[id].level) end,
 		SelectedAbility=function() return selected end,
 		CancelCloneCommand=function() selected=nil end,
 		SelectionChanged=function() changed+=1 end,
@@ -188,7 +190,7 @@ check(controls.AimStick.Visible and not controls.TouchBranch.Visible,"resting on
 local start=leaf(2)
 choose(1)
 tick()
-check(preview and preview.id=="Shot" and preview.point.X==leaf(1).X-start.X and preview.point.Y==0,"aim across siblings without switching")
+check(preview and preview.id=="Shot" and preview.point.X==leaf(1).X-start.X and preview.point.Y==leaf(1).Y-start.Y,"aim across siblings without switching")
 finish(finger,book)
 check(#calls==3 and calls[3].id=="Shot" and calls[3].delta.X==leaf(1).X-start.X and not preview,"release matches preview")
 finger=begin(direct)
@@ -366,7 +368,8 @@ local before=cancel.Position
 choose(2)
 tick(.2)
 local after=cancel.Position
-check((before-after).Magnitude>10 and math.abs((after+screen.AbsolutePosition-leaf(2)).Magnitude-104)<1,"cross follows settled leaf")
+local reach=(after+screen.AbsolutePosition-leaf(2)).Magnitude
+check((before-after).Magnitude>10 and reach>68+Layout.CancelSize/2 and reach<=104.01,"cross follows settled leaf within safe bounds")
 toCancel(finger)
 tick(.2)
 check(not preview and cancel.Position==after,"cancel stays where it was drawn")
@@ -390,4 +393,88 @@ check((cancel.Position+screen.AbsolutePosition-leaf(3)).Magnitude<130,"cancel be
 toCancel(finger)
 finish(finger,book)
 check(#calls==9,"cancel self cast")
-print("PASS TouchSkills",checks,"checks")
+-- A pinned technique is the sole tap action, before and during its cooldown.
+player:SetAttribute("HeroId","Madara")
+book:SetAttribute("SkillIndex",1)
+entries={first,second,third}
+modules.TouchLoadout.assign("Madara",1,"Shot",0)
+check(skills.cover(book)=="Shot","cover shows pinned technique")
+finger=begin(book)
+check(preview and preview.id=="Shot" and controls.Option2.Chosen.Visible,"pinned leaf instead of first available")
+move(finger,720,232)
+finish(finger,book)
+check(#calls==10 and calls[10].id=="Shot" and calls[10].delta.Y==-68,"full upward drag from root keeps pin")
+unavailable.Shot={left=8}
+finger=begin(book)
+check(not preview and not controls.Option1.Chosen.Visible and not controls.Option2.Chosen.Visible,"pin stays disabled on cooldown")
+finish(finger,book)
+check(#calls==10 and rejection:find("8"),"no substitution with a defensive skill")
+finger=begin(book)
+choose(3)
+finish(finger,book)
+check(#calls==11 and calls[11].id=="Guard","deliberate swipe still casts ready alternative")
+unavailable={}
+modules.TouchLoadout.reset("Madara")
+book:SetAttribute("SkillIndex",4)
+entries={{id="MadaraIllusion"},{id="MadaraSusanoo"},{id="SwordWaves"},{id="SwordCleave"}}
+player.Character=object()
+finger=begin(book)
+check(skills.cover(book)=="MadaraSusanoo","default avatar")
+player.Character:SetAttribute("MadaraForm",2)
+finish(finger,book)
+check(#calls==11 and skills.cover(book)=="SwordWaves","form transition during hold never fires another spell")
+finger=begin(book)
+finish(finger,book)
+check(#calls==12 and calls[12].id=="SwordWaves","waves require a new press")
+player.Character:SetAttribute("MadaraForm",3)
+finger=begin(book)
+finish(finger,book)
+check(#calls==13 and calls[13].id=="SwordCleave","perfect form cleave")
+-- A slow slide to a distant seal must not stop on an intervening shot.
+player:SetAttribute("HeroId","Hero")
+book:SetAttribute("SkillIndex",nil)
+entries={first,second,third}
+finger=begin(book)
+choose(2)
+local centre=leaf(2)
+for j=1,3 do
+	now+=.07
+	move(finger,centre.X+5*j,centre.Y)
+end
+choose(3)
+finish(finger,book)
+check(calls[#calls].id=="Guard","moving across a seal does not lock the stick")
+-- Replay actual swipes through the inner arc and gaps. All leaves are
+-- directional here, so any accidental stick lock selects the wrong spell.
+local swipes=0
+for _,size in {{705,338},{750,381},{568,320},{1024,768}} do
+	screen.AbsoluteSize=Vector2.new(size[1],size[2])
+	local scale=Layout.metrics(size[1],size[2])
+	for slot,count in {6,5,1,7,7} do
+		if count==1 then continue end
+		local x,y=Layout.mobileSlot(slot,5)
+		local root=Vector2.new(size[1]-x*scale,size[2]-y*scale)+screen.AbsolutePosition
+		book.AbsoluteSize=Vector2.new(56*scale,56*scale)
+		book.AbsolutePosition=root-book.AbsoluteSize/2
+		entries={}
+		for i=1,count do entries[i]={id="Shot",command=tostring(i)} end
+		for i=1,count do
+			for _,corner in {{0,0},{-26,-26},{26,26},{-26,26},{26,-26}} do
+				local origin=root+Vector2.new(corner[1]*scale,corner[2]*scale)
+				finger={UserInputType="Touch",UserInputState="Begin",Position=origin}
+				book.InputBegan:Fire(finger)
+				local prior=#calls
+				local target=leaf(i)
+				for step=1,18 do
+					local point=origin+(target-origin)/(18/step)
+					now+=.02
+					move(finger,point.X,point.Y)
+				end
+				finish(finger,book)
+				assert(#calls==prior+1 and calls[#calls].command==tostring(i) and not calls[#calls].delta,"swipe misdirected")
+				swipes+=1
+			end
+		end
+	end
+end
+print("PASS TouchSkills",checks,"checks",swipes,"swipes")

@@ -38,34 +38,84 @@ function Layout.slot(index: number, count: number): (number,number)
 	return Layout.AttackX + Layout.Radius*math.cos(angle), Layout.AttackY + Layout.Radius*math.sin(angle)
 end
 
--- Branches grow into the safe area above the held seal. A second tier
--- shares the same roots, so even the longest book fits without scrolling.
+-- Always reserve the same two positions, even before a favourite unlocks.
+-- Six and seven skills already fill the ring. Continue its arc above the bag.
+function Layout.mobileSlot(index:number,count:number):(number,number)
+	if count==5 then return Layout.slot(index,7) end
+	if index<=count then return Layout.slot(index,count) end
+	if index==count+1 then return 282,151 end
+	return 268,219
+end
+
+-- A short fan faces up. Near the top of the HUD it turns sideways so the
+-- outer arc stays on screen. Positions never depend on unlocks or cooldowns.
 export type Leaf = {x:number, y:number, parent:number}
 export type Branch = {leaves:{Leaf}, size:number, pitch:number, row:number, x:number, y:number, rootX:number, rootY:number}
-function Layout.branch(w:number, h:number, x:number, y:number, count:number):Branch
-	local size = math.clamp(math.floor(math.min(h/8, w/14)), 42, 60)
-	local columns = if count <= 5 then count else math.ceil(count/2)
-	local pitch = size + (if columns<=3 then 34 elseif columns==4 then 23 elseif w<640 then 9 else 14)
-	local row = size+19
-	local span = (columns-1)*pitch
-	local high = count>columns
-	local margin = pitch/2+5
-	local cx = math.clamp(x, margin+span/2, math.max(margin+span/2,w-margin-span/2))
-	local cy = math.max(58+size/2+(if high then row else 0), y-2*row)
-	-- For a high slot on a short phone, move the fork inwards instead of
-	-- covering the original touch.
-	if y-cy < size*1.55 then
-		cx = math.max(w*.23+size/2+span/2, x-size*1.85-span/2)
+function Layout.branch(w:number,h:number,x:number,y:number,count:number):Branch
+	local scale,bar=Layout.metrics(w,h)
+	local right,top=bar+Layout.Width*scale/2,h-Layout.Height*scale-6
+	local size=math.clamp(math.floor(math.min(h/8,w/14)),42,50)
+	local radius,pitch=size/2,size+5
+	local columns=if count<=3 then count else math.ceil(count/2)
+	local bend=pitch*.34
+	-- Leave a full 68 px drag even when pressed at an edge. The gap below
+	-- a bottom slot beside the bag must accommodate the cancel button too.
+	local gap=if y>h-52 and x-right<140 then 128 else 76+30*scale
+	if x-columns*pitch*.64<right+radius then
+		gap=math.max(gap,y-top+radius+1+bend)
 	end
-	local leaves:{Leaf} = {}
-	for i=1,count do
-		local outer = i>columns
-		local col = (i-1)%columns
-		local width = if outer then count-columns else columns
-		local parent = if outer then col+1 else 0
-		table.insert(leaves,{x=cx+(col-(width-1)/2)*pitch, y=if outer then cy-row else cy, parent=parent})
+	local side=y<59+radius+gap+(if count>columns then pitch else 0)
+	local origin=if side then y else x
+	local low=if side then 59+radius else w*.23+radius+1
+	local high=if side then h-radius-7 else w-radius-2
+	local flip=false
+	if side and x-gap-pitch<right+radius+2 then
+		-- A left-hand slot may have more room across the empty ring.
+		if top-radius-4-low<(columns-1)*pitch and x+gap+pitch<w-radius-2 then
+			flip=true
+		else
+			high=top-radius-4
+		end
 	end
-	return {leaves=leaves, size=size, pitch=pitch, rootX=x,rootY=y,row=row, x=cx, y=cy+row*.92}
+	local capacity=math.max(1,math.min(columns,math.floor((high-low)/pitch)+1))
+	local leaves:{Leaf}={}
+	local forkX,forkY=x,y
+	for tier=0,math.ceil(count/capacity)-1 do
+		local n=math.min(capacity,count-tier*capacity)
+		local room=2*math.min(origin-low,high-origin)/math.max(1,n-1)
+		local step=math.clamp(room,pitch,pitch*(if tier==0 then 1.09 else 1.63))
+		local shift=if columns*2==count then step*(if tier==0 then -.25 else .25) else 0
+		local span=(n-1)*step/2
+		local center=math.clamp(origin+shift,low+span,math.max(low+span,high-span))
+		if tier==0 then
+			local stem=gap*.47
+			if side then
+				forkX=x+(if flip then stem else -stem)
+				forkY=(y+center)/2
+			else
+				forkX,forkY=(x+center)/2,y-stem
+			end
+		end
+		for i=1,n do
+			local offset=center-span+(i-1)*step
+			local depth=gap+tier*pitch
+			local d=depth-math.min((offset-origin)^2/(pitch*5.2),bend)
+			local parent,nearest=0,math.huge
+			-- Bow the ends towards the thumb, stopping short of the inner arc.
+			for j=1,tier*capacity do
+				local leaf=leaves[j]
+				local across=math.abs((if side then leaf.y else leaf.x)-offset)
+				if across<pitch then
+					d=math.max(d,pitch+math.abs(if side then leaf.x-x else leaf.y-y))
+				end
+				if j>(tier-1)*capacity and across<nearest then parent,nearest=j,across end
+			end
+			local u,v=offset,y-d
+			if side then u,v=x+(if flip then d else -d),offset end
+			table.insert(leaves,{x=u,y=v,parent=parent})
+		end
+	end
+	return {leaves=leaves,size=size,pitch=pitch,row=pitch,rootX=x,rootY=y,x=forkX,y=forkY}
 end
 
 -- Once the finger lifts, the attack ring is live again. Keep the tap
@@ -120,15 +170,14 @@ function Layout.cancel(w:number,h:number,x:number,y:number,branch:Branch?):(numb
 	return fallbackX,fallbackY
 end
 
--- Include the gaps between neighbouring seals, but never wrap across a row.
+-- The centre belongs to the stick. Only enter a seal within its round
+-- hit area; its corners must not catch swipes heading for the next tier.
 function Layout.hit(branch:Branch, x:number, y:number):number?
-	local best, distance = nil :: number?, math.huge
+	if (x-branch.rootX)^2+(y-branch.rootY)^2<=68^2 then return nil end
+	local best,distance=nil :: number?,(branch.size/2+4)^2
 	for i,leaf in branch.leaves do
-		local dx,dy = math.abs(x-leaf.x),math.abs(y-leaf.y)
-		local d = dx*dx+dy*dy
-		if dx<=branch.pitch*.51 and dy<=branch.row*.52 and d<distance then
-			best,distance=i,d
-		end
+		local d=(x-leaf.x)^2+(y-leaf.y)^2
+		if d<distance then best,distance=i,d end
 	end
 	return best
 end

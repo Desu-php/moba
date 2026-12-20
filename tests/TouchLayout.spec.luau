@@ -1,5 +1,6 @@
 --!strict
 local Layout = require("../src/client/Controllers/TouchLayout")
+local HUD = require("../src/client/Controllers/HUDLayout")
 local Movement = require("../src/client/Controllers/TouchMovement")
 local rows: {Layout.Row} = {}
 assert(Layout.heroRow(rows,320,120,74)==0)
@@ -12,7 +13,7 @@ for i,a in rows do
 		assert(math.abs(a.x-b.x)>=a.half+b.half+2 or math.abs(a.y-b.y)>=16,"overlapping health bars")
 	end
 end
-local sizes = {{568,320},{640,360},{667,375},{730,354},{750,381},{812,375},{852,393},{932,430},{1024,768},{1180,820},{1366,1024}}
+local sizes = {{568,320},{640,360},{667,375},{705,338},{730,354},{750,381},{812,375},{852,393},{932,430},{900,720},{1024,768},{1180,820},{1366,1024}}
 for _,screen in sizes do
 	local w,h=screen[1],screen[2]
 	local s,center=Layout.metrics(w,h)
@@ -38,6 +39,35 @@ for _,screen in sizes do
 				assert(math.max(math.abs(x-a[1]),math.abs(y-a[2]))>=r+a[3]/2, "overlapping hit boxes "..i.." / "..j)
 			end
 		end
+		-- Favourites share the ring on a five-slot hero, otherwise curve
+		-- above the bag. Book markers are passive and must clear neighbours.
+		local targets={{Layout.AttackX,Layout.AttackY,Layout.AttackSize/2}}
+		local cx,cy=Layout.pendingCancel(w,h)
+		table.insert(targets,{(w-cx)/s,(h-cy)/s,Layout.CancelSize/(2*s)})
+		for i=1,count+2 do
+			local x,y=Layout.mobileSlot(i,count)
+			local r=Layout.Size/2
+			assert(x>r and y>r and h-(y+r)*s>54,"slot clipped")
+			assert(w-(x+r)*s>right or y-r>Layout.Height+6/s,"slot overlaps inventory")
+			for _,b in targets do
+				assert(math.max(math.abs(x-b[1]),math.abs(y-b[2]))>=r+b[3],"overlapping shortcut")
+			end
+			table.insert(targets,{x,y,r})
+		end
+		for i=1,count do
+			local x,y=Layout.mobileSlot(i,count)
+			for n=1,10 do for j=1,n do
+				local dx,dy,size=HUD.bookMarker(j,n,Layout.DiscSize)
+				local u,v,r=x-dx,y-dy,size/2+1
+				assert(u>r and v>r and h-(v+r)*s>54,"marker clipped")
+				assert(w-(u+r)*s>right or v-r>Layout.Height+6/s,"marker over inventory")
+				for k,b in targets do
+					if k==i+2 then continue end
+					local d=if k>2 and k<=count+2 then Layout.DiscSize/2+10 else b[3]
+					assert((u-b[1])^2+(v-b[2])^2>=(d+r)^2,"marker over shortcut or another marker")
+				end
+			end end
+		end
 	end
 end
 local branches,cancels=0,0
@@ -61,11 +91,11 @@ local function checkCancel(w:number,h:number,x:number,y:number,layout:Layout.Bra
 end
 for _,screen in sizes do
 	local w,h=screen[1],screen[2]
-	local scale=Layout.metrics(w,h)
+	local scale,bar=Layout.metrics(w,h)
 	for total=5,7 do
 		for slot=1,total do
-			local dx,dy=Layout.slot(slot,total)
-			local x,y=w-dx*scale,h-dy*scale
+			local insetX,insetY=Layout.slot(slot,total)
+			local x,y=w-insetX*scale,h-insetY*scale
 			local px,py=Layout.pendingCancel(w,h)
 			assert(math.max(math.abs(px-x),math.abs(py-y))>=scale*Layout.Size/2+Layout.CancelSize/2,"pending cancel covers skill")
 			for count=1,10 do
@@ -82,6 +112,13 @@ for _,screen in sizes do
 					local r=layout.size/2
 					assert(leaf.x>r and leaf.x<w-r and leaf.y>=58+r and leaf.y<h-r,"clipped leaf")
 					assert(leaf.x-r>Movement.diameter(w,h)*1.15,"stick overlap")
+					assert(leaf.x-r>bar+Layout.Width*scale/2 or leaf.y+r<h-Layout.Height*scale-6,"leaf over inventory")
+					local dx,dy=leaf.x-x,leaf.y-y
+					local distance=math.sqrt(dx^2+dy^2)
+					assert(not Layout.hit(layout,x+dx*67.99/distance,y+dy*67.99/distance),"fan catches full aim")
+					local edge=Layout.Size*scale/2
+					assert(math.max(0,math.abs(dx)-edge)^2+math.max(0,math.abs(dy)-edge)^2>68^2,"off-centre press cannot reach leaf")
+					if count<=7 then assert(distance<=200,"fan too far from thumb") end
 					assert(leaf.parent<i and leaf.parent>=0,"branch must lead back to root")
 					assert(Layout.hit(layout,leaf.x,leaf.y)==i)
 					assert(math.max(math.abs(x-leaf.x),math.abs(y-leaf.y))>=r+Layout.Size*scale/2,"touch targets overlap")

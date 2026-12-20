@@ -156,7 +156,8 @@ function Module.Start(panel:Frame)
    local open=menu and player:GetAttribute("AbilityFamily")==family
    local eyeToggle=not complete and heroId=="Sasuke" and i==4
    local icon=if eyeToggle then Eyes.icon(skillRank) else artKey(heroId,id,menu,skillRank)
-   Icons.update(b,heroId,id,icon)
+   local primary=if menu then Touch.cover(b) else nil
+   Icons.update(b,heroId,primary or id,primary or icon)
    local key=b:FindFirstChild("Key") :: TextLabel
    local name=b:FindFirstChild("Name") :: TextLabel
    key.Text=Kit.keyLabel(heroId,i)

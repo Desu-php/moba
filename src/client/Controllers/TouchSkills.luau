@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local Input = game:GetService("UserInputService")
 local Gui = game:GetService("GuiService")
 local Run = game:GetService("RunService")
+local Loadout = require(script.Parent.TouchLoadout)
 local Layout = require(script.Parent.TouchLayout)
 local Branch = require(script.Parent.TouchBranch)
 local Abilities = require(script.Parent.AbilityController)
@@ -13,13 +14,15 @@ local Rounds = require(script.Parent.RoundController)
 local Throw = require(script.Parent.ItemThrowInput)
 local player = Players.LocalPlayer
 local Skills = {}
-export type Choice = {id:string,quick:string?,command:string?}
+export type Choice = Loadout.Choice
 type Resolve = () -> ({Choice},boolean)
+type Binding = {resolve:Resolve,blocked:()->boolean}
+local bindings:{[TextButton]:Binding}={}
 type Status = {reason:string?, badge:string?, cost:number, cooling:boolean}
 type Gesture = {
 	input:InputObject, button:TextButton, resolve:Resolve, choices:{Choice}, book:boolean,
-	start:Vector2, layout:Layout.Branch?, cancelCenter:Vector2, index:number, hover:number?, since:number,
-	aimCenter:Vector2?, rearm:Vector2?, delta:Vector2?, cancel:boolean, blocked:()->boolean,
+	start:Vector2, layout:Layout.Branch?, cancelCenter:Vector2, index:number, hover:number?, since:number, rest:Vector2?, primary:number?,
+	aimCenter:Vector2?, trail:Vector2?, rearm:Vector2?, delta:Vector2?, cancel:boolean, blocked:()->boolean,
 	status:{Status}, nextUpdate:number, nextPreview:number,
 }
 local held:Gesture? = nil
@@ -29,6 +32,29 @@ local settle = .16 -- Resting on a leaf turns it into a stick in any direction.
 
 function Skills.enabled():boolean
 	return Input.PreferredInput==Enum.PreferredInput.Touch
+end
+
+function Skills.binding(button:TextButton):Binding?
+	return bindings[button]
+end
+
+local function primary(button:TextButton,choices:{Choice}):number?
+	local group=button:GetAttribute("SkillIndex")
+	if typeof(group)~="number" then return nil end
+	local model=player.Character
+	local form=if model then (model:GetAttribute("MadaraForm") or 0) :: number else 0
+	return Loadout.primary(tostring(player:GetAttribute("HeroId")),group,choices,form,Abilities.IsUnlocked)
+end
+
+-- The two HUD families and the actual gesture use the same live menu.
+function Skills.cover(button:TextButton):string?
+	if not Skills.enabled() then return nil end
+	local binding=bindings[button]
+	if not binding then return nil end
+	local list,book=binding.resolve()
+	if not book then return nil end
+	local index=primary(button,list)
+	return if index then list[index].id else nil
 end
 
 local function position(input:InputObject):Vector2
@@ -82,9 +108,7 @@ local function refresh(g:Gesture,now:number)
 		g.status[i]=state
 		if first==0 and not state.reason then first=i end
 	end
-	-- Pick the first usable technique only on opening. Never substitute a
-	-- different spell if a cooldown, silence or form changes while aiming.
-	if g.index==0 then g.index=math.max(1,first) end
+	if g.index==0 then g.index=g.primary or math.max(1,first) end
 	g.nextUpdate=now+.1
 end
 
@@ -133,16 +157,20 @@ local function move(g:Gesture,now:number)
 	g.delta=nil
 	if not over and not g.rearm then
 		if layout and not g.aimCenter then
-			local hit=Layout.hit(layout,p.X,p.Y)
+			-- Keep the full stick travel free, even for an off-centre press.
+			local hit=if not g.hover and (p-g.start).Magnitude<=68 then nil else Layout.hit(layout,p.X,p.Y)
 			if hit then
 				if hit~=g.hover then
-					g.hover,g.since,g.index=hit,now,hit
+					g.hover,g.since,g.index,g.rest,g.trail=hit,now,hit,p,nil
 					g.status[hit]=status(g.choices[hit])
 					dirty=true
+				elseif g.rest and (p-g.rest).Magnitude>8 then
+					-- Passing through a nearby seal is not a hold on that seal.
+					g.since,g.rest=now,p
 				elseif now-g.since>=settle and not g.status[hit].reason then
 					-- Re-anchor only on a deliberate hold. A moving finger must
 					-- be able to reach the cross it already saw during a swipe.
-					g.since=math.huge
+					g.since,g.rest=math.huge,nil
 					if aimId(g.choices[hit]) then
 						g.aimCenter=p
 						g.cancelCenter=view.placeCancel(p,nil)
@@ -154,24 +182,24 @@ local function move(g:Gesture,now:number)
 					dirty=true
 				end
 			elseif g.hover then
-				-- A continuous swipe out of the tree can aim immediately. A
-				-- short pause on a leaf also allows aiming across its neighbours.
+				-- Keep aiming from the last leaf on a flick, but don't lock
+				-- the stick in a gap on the way to a more distant choice.
 				local leaf=layout.leaves[g.hover]
 				if not g.status[g.index].reason and aimId(g.choices[g.index]) then
-					g.aimCenter=Vector2.new(leaf.x,leaf.y)
+					g.trail=Vector2.new(leaf.x,leaf.y)
 				end
 				g.hover=nil
 				dirty=true
 			end
 		end
 		if g.aimCenter or not g.hover then
-			local offset=p-(g.aimCenter or g.start)
+			local offset=p-(g.aimCenter or g.trail or g.start)
 			if offset.Magnitude>10 then g.delta=offset end
 		end
 	end
 	if (previous==nil)~=(g.delta==nil) then dirty=true end
 	local canAim=not over and not g.status[g.index].reason and aimId(g.choices[g.index])~=nil
-	view.aim(g.aimCenter or g.start,if canAim then g.delta else nil,canAim and g.aimCenter~=nil,layout~=nil and not g.aimCenter)
+	view.aim(g.aimCenter or g.trail or g.start,if canAim then g.delta else nil,canAim and g.aimCenter~=nil,layout~=nil and not g.aimCenter)
 	if dirty then
 		paint(g)
 		g.nextPreview=0
@@ -194,7 +222,7 @@ local function release(input:InputObject)
 	local choice=g.choices[g.index]
 	local current,book=g.resolve()
 	local live=current[g.index]
-	if book~=g.book or not matches(choice,live) then
+	if book~=g.book or not matches(choice,live) or (g.primary==g.index and primary(g.button,current)~=g.index) then
 		Abilities.SelectionChanged()
 		return
 	end
@@ -210,6 +238,7 @@ local function release(input:InputObject)
 end
 
 function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,desktop:()->())
+	bindings[button]={blocked=blocked,resolve=resolve}
 	button.Activated:Connect(function(input:InputObject)
 		if input.UserInputType~=Enum.UserInputType.Touch and not Skills.enabled() then desktop() end
 	end)
@@ -224,7 +253,7 @@ function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,deskt
 		local start=position(input)
 		local layout=view.open(button,if book then #choices else 0)
 		local g:Gesture={input=input,button=button,resolve=resolve,choices=choices,book=book,start=start,
-			index=0,cancel=false,since=now,blocked=blocked,status={},nextUpdate=0,nextPreview=0,
+			index=0,primary=if book then primary(button,choices) else nil,cancel=false,since=now,blocked=blocked,status={},nextUpdate=0,nextPreview=0,
 			layout=layout,cancelCenter=view.placeCancel(start,layout)}
 		held=g
 		player:SetAttribute("TouchSkillHeld",true)

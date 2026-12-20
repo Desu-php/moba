@@ -5527,7 +5527,8 @@ function Module.Start(panel:Frame)
    local open=menu and player:GetAttribute("AbilityFamily")==family
    local eyeToggle=not complete and heroId=="Sasuke" and i==4
    local icon=if eyeToggle then Eyes.icon(skillRank) else artKey(heroId,id,menu,skillRank)
-   Icons.update(b,heroId,id,icon)
+   local primary=if menu then Touch.cover(b) else nil
+   Icons.update(b,heroId,primary or id,primary or icon)
    local key=b:FindFirstChild("Key") :: TextLabel
    local name=b:FindFirstChild("Name") :: TextLabel
    key.Text=Kit.keyLabel(heroId,i)
@@ -5760,7 +5761,7 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		-- A newly learned technique must not move a button under the thumb.
 		for _,b in buttons do
 			if not b.Visible then continue end
-			local x,y=Layout.slot(b:GetAttribute("SkillIndex") :: number,b:GetAttribute("SkillCount") :: number)
+			local x,y=Layout.mobileSlot(b:GetAttribute("SkillIndex") :: number,b:GetAttribute("SkillCount") :: number)
 			b.Position=UDim2.fromOffset(right-x-Layout.Size/2,bottom-y-Layout.Size/2)
 		end
 		place(find("Portrait"),3,50,46,46)
@@ -5827,34 +5828,84 @@ function Layout.slot(index: number, count: number): (number,number)
 	return Layout.AttackX + Layout.Radius*math.cos(angle), Layout.AttackY + Layout.Radius*math.sin(angle)
 end
 
--- Branches grow into the safe area above the held seal. A second tier
--- shares the same roots, so even the longest book fits without scrolling.
+-- Always reserve the same two positions, even before a favourite unlocks.
+-- Six and seven skills already fill the ring. Continue its arc above the bag.
+function Layout.mobileSlot(index:number,count:number):(number,number)
+	if count==5 then return Layout.slot(index,7) end
+	if index<=count then return Layout.slot(index,count) end
+	if index==count+1 then return 282,151 end
+	return 268,219
+end
+
+-- A short fan faces up. Near the top of the HUD it turns sideways so the
+-- outer arc stays on screen. Positions never depend on unlocks or cooldowns.
 export type Leaf = {x:number, y:number, parent:number}
 export type Branch = {leaves:{Leaf}, size:number, pitch:number, row:number, x:number, y:number, rootX:number, rootY:number}
-function Layout.branch(w:number, h:number, x:number, y:number, count:number):Branch
-	local size = math.clamp(math.floor(math.min(h/8, w/14)), 42, 60)
-	local columns = if count <= 5 then count else math.ceil(count/2)
-	local pitch = size + (if columns<=3 then 34 elseif columns==4 then 23 elseif w<640 then 9 else 14)
-	local row = size+19
-	local span = (columns-1)*pitch
-	local high = count>columns
-	local margin = pitch/2+5
-	local cx = math.clamp(x, margin+span/2, math.max(margin+span/2,w-margin-span/2))
-	local cy = math.max(58+size/2+(if high then row else 0), y-2*row)
-	-- For a high slot on a short phone, move the fork inwards instead of
-	-- covering the original touch.
-	if y-cy < size*1.55 then
-		cx = math.max(w*.23+size/2+span/2, x-size*1.85-span/2)
+function Layout.branch(w:number,h:number,x:number,y:number,count:number):Branch
+	local scale,bar=Layout.metrics(w,h)
+	local right,top=bar+Layout.Width*scale/2,h-Layout.Height*scale-6
+	local size=math.clamp(math.floor(math.min(h/8,w/14)),42,50)
+	local radius,pitch=size/2,size+5
+	local columns=if count<=3 then count else math.ceil(count/2)
+	local bend=pitch*.34
+	-- Leave a full 68 px drag even when pressed at an edge. The gap below
+	-- a bottom slot beside the bag must accommodate the cancel button too.
+	local gap=if y>h-52 and x-right<140 then 128 else 76+30*scale
+	if x-columns*pitch*.64<right+radius then
+		gap=math.max(gap,y-top+radius+1+bend)
 	end
-	local leaves:{Leaf} = {}
-	for i=1,count do
-		local outer = i>columns
-		local col = (i-1)%columns
-		local width = if outer then count-columns else columns
-		local parent = if outer then col+1 else 0
-		table.insert(leaves,{x=cx+(col-(width-1)/2)*pitch, y=if outer then cy-row else cy, parent=parent})
+	local side=y<59+radius+gap+(if count>columns then pitch else 0)
+	local origin=if side then y else x
+	local low=if side then 59+radius else w*.23+radius+1
+	local high=if side then h-radius-7 else w-radius-2
+	local flip=false
+	if side and x-gap-pitch<right+radius+2 then
+		-- A left-hand slot may have more room across the empty ring.
+		if top-radius-4-low<(columns-1)*pitch and x+gap+pitch<w-radius-2 then
+			flip=true
+		else
+			high=top-radius-4
+		end
 	end
-	return {leaves=leaves, size=size, pitch=pitch, rootX=x,rootY=y,row=row, x=cx, y=cy+row*.92}
+	local capacity=math.max(1,math.min(columns,math.floor((high-low)/pitch)+1))
+	local leaves:{Leaf}={}
+	local forkX,forkY=x,y
+	for tier=0,math.ceil(count/capacity)-1 do
+		local n=math.min(capacity,count-tier*capacity)
+		local room=2*math.min(origin-low,high-origin)/math.max(1,n-1)
+		local step=math.clamp(room,pitch,pitch*(if tier==0 then 1.09 else 1.63))
+		local shift=if columns*2==count then step*(if tier==0 then -.25 else .25) else 0
+		local span=(n-1)*step/2
+		local center=math.clamp(origin+shift,low+span,math.max(low+span,high-span))
+		if tier==0 then
+			local stem=gap*.47
+			if side then
+				forkX=x+(if flip then stem else -stem)
+				forkY=(y+center)/2
+			else
+				forkX,forkY=(x+center)/2,y-stem
+			end
+		end
+		for i=1,n do
+			local offset=center-span+(i-1)*step
+			local depth=gap+tier*pitch
+			local d=depth-math.min((offset-origin)^2/(pitch*5.2),bend)
+			local parent,nearest=0,math.huge
+			-- Bow the ends towards the thumb, stopping short of the inner arc.
+			for j=1,tier*capacity do
+				local leaf=leaves[j]
+				local across=math.abs((if side then leaf.y else leaf.x)-offset)
+				if across<pitch then
+					d=math.max(d,pitch+math.abs(if side then leaf.x-x else leaf.y-y))
+				end
+				if j>(tier-1)*capacity and across<nearest then parent,nearest=j,across end
+			end
+			local u,v=offset,y-d
+			if side then u,v=x+(if flip then d else -d),offset end
+			table.insert(leaves,{x=u,y=v,parent=parent})
+		end
+	end
+	return {leaves=leaves,size=size,pitch=pitch,row=pitch,rootX=x,rootY=y,x=forkX,y=forkY}
 end
 
 -- Once the finger lifts, the attack ring is live again. Keep the tap
@@ -5909,15 +5960,14 @@ function Layout.cancel(w:number,h:number,x:number,y:number,branch:Branch?):(numb
 	return fallbackX,fallbackY
 end
 
--- Include the gaps between neighbouring seals, but never wrap across a row.
+-- The centre belongs to the stick. Only enter a seal within its round
+-- hit area; its corners must not catch swipes heading for the next tier.
 function Layout.hit(branch:Branch, x:number, y:number):number?
-	local best, distance = nil :: number?, math.huge
+	if (x-branch.rootX)^2+(y-branch.rootY)^2<=68^2 then return nil end
+	local best,distance=nil :: number?,(branch.size/2+4)^2
 	for i,leaf in branch.leaves do
-		local dx,dy = math.abs(x-leaf.x),math.abs(y-leaf.y)
-		local d = dx*dx+dy*dy
-		if dx<=branch.pitch*.51 and dy<=branch.row*.52 and d<distance then
-			best,distance=i,d
-		end
+		local d=(x-leaf.x)^2+(y-leaf.y)^2
+		if d<distance then best,distance=i,d end
 	end
 	return best
 end
@@ -6056,6 +6106,7 @@ local Players = game:GetService("Players")
 local Input = game:GetService("UserInputService")
 local Gui = game:GetService("GuiService")
 local Run = game:GetService("RunService")
+local Loadout = require(script.Parent.TouchLoadout)
 local Layout = require(script.Parent.TouchLayout)
 local Branch = require(script.Parent.TouchBranch)
 local Abilities = require(script.Parent.AbilityController)
@@ -6065,13 +6116,15 @@ local Rounds = require(script.Parent.RoundController)
 local Throw = require(script.Parent.ItemThrowInput)
 local player = Players.LocalPlayer
 local Skills = {}
-export type Choice = {id:string,quick:string?,command:string?}
+export type Choice = Loadout.Choice
 type Resolve = () -> ({Choice},boolean)
+type Binding = {resolve:Resolve,blocked:()->boolean}
+local bindings:{[TextButton]:Binding}={}
 type Status = {reason:string?, badge:string?, cost:number, cooling:boolean}
 type Gesture = {
 	input:InputObject, button:TextButton, resolve:Resolve, choices:{Choice}, book:boolean,
-	start:Vector2, layout:Layout.Branch?, cancelCenter:Vector2, index:number, hover:number?, since:number,
-	aimCenter:Vector2?, rearm:Vector2?, delta:Vector2?, cancel:boolean, blocked:()->boolean,
+	start:Vector2, layout:Layout.Branch?, cancelCenter:Vector2, index:number, hover:number?, since:number, rest:Vector2?, primary:number?,
+	aimCenter:Vector2?, trail:Vector2?, rearm:Vector2?, delta:Vector2?, cancel:boolean, blocked:()->boolean,
 	status:{Status}, nextUpdate:number, nextPreview:number,
 }
 local held:Gesture? = nil
@@ -6081,6 +6134,29 @@ local settle = .16 -- Resting on a leaf turns it into a stick in any direction.
 
 function Skills.enabled():boolean
 	return Input.PreferredInput==Enum.PreferredInput.Touch
+end
+
+function Skills.binding(button:TextButton):Binding?
+	return bindings[button]
+end
+
+local function primary(button:TextButton,choices:{Choice}):number?
+	local group=button:GetAttribute("SkillIndex")
+	if typeof(group)~="number" then return nil end
+	local model=player.Character
+	local form=if model then (model:GetAttribute("MadaraForm") or 0) :: number else 0
+	return Loadout.primary(tostring(player:GetAttribute("HeroId")),group,choices,form,Abilities.IsUnlocked)
+end
+
+-- The two HUD families and the actual gesture use the same live menu.
+function Skills.cover(button:TextButton):string?
+	if not Skills.enabled() then return nil end
+	local binding=bindings[button]
+	if not binding then return nil end
+	local list,book=binding.resolve()
+	if not book then return nil end
+	local index=primary(button,list)
+	return if index then list[index].id else nil
 end
 
 local function position(input:InputObject):Vector2
@@ -6134,9 +6210,7 @@ local function refresh(g:Gesture,now:number)
 		g.status[i]=state
 		if first==0 and not state.reason then first=i end
 	end
-	-- Pick the first usable technique only on opening. Never substitute a
-	-- different spell if a cooldown, silence or form changes while aiming.
-	if g.index==0 then g.index=math.max(1,first) end
+	if g.index==0 then g.index=g.primary or math.max(1,first) end
 	g.nextUpdate=now+.1
 end
 
@@ -6185,16 +6259,20 @@ local function move(g:Gesture,now:number)
 	g.delta=nil
 	if not over and not g.rearm then
 		if layout and not g.aimCenter then
-			local hit=Layout.hit(layout,p.X,p.Y)
+			-- Keep the full stick travel free, even for an off-centre press.
+			local hit=if not g.hover and (p-g.start).Magnitude<=68 then nil else Layout.hit(layout,p.X,p.Y)
 			if hit then
 				if hit~=g.hover then
-					g.hover,g.since,g.index=hit,now,hit
+					g.hover,g.since,g.index,g.rest,g.trail=hit,now,hit,p,nil
 					g.status[hit]=status(g.choices[hit])
 					dirty=true
+				elseif g.rest and (p-g.rest).Magnitude>8 then
+					-- Passing through a nearby seal is not a hold on that seal.
+					g.since,g.rest=now,p
 				elseif now-g.since>=settle and not g.status[hit].reason then
 					-- Re-anchor only on a deliberate hold. A moving finger must
 					-- be able to reach the cross it already saw during a swipe.
-					g.since=math.huge
+					g.since,g.rest=math.huge,nil
 					if aimId(g.choices[hit]) then
 						g.aimCenter=p
 						g.cancelCenter=view.placeCancel(p,nil)
@@ -6206,24 +6284,24 @@ local function move(g:Gesture,now:number)
 					dirty=true
 				end
 			elseif g.hover then
-				-- A continuous swipe out of the tree can aim immediately. A
-				-- short pause on a leaf also allows aiming across its neighbours.
+				-- Keep aiming from the last leaf on a flick, but don't lock
+				-- the stick in a gap on the way to a more distant choice.
 				local leaf=layout.leaves[g.hover]
 				if not g.status[g.index].reason and aimId(g.choices[g.index]) then
-					g.aimCenter=Vector2.new(leaf.x,leaf.y)
+					g.trail=Vector2.new(leaf.x,leaf.y)
 				end
 				g.hover=nil
 				dirty=true
 			end
 		end
 		if g.aimCenter or not g.hover then
-			local offset=p-(g.aimCenter or g.start)
+			local offset=p-(g.aimCenter or g.trail or g.start)
 			if offset.Magnitude>10 then g.delta=offset end
 		end
 	end
 	if (previous==nil)~=(g.delta==nil) then dirty=true end
 	local canAim=not over and not g.status[g.index].reason and aimId(g.choices[g.index])~=nil
-	view.aim(g.aimCenter or g.start,if canAim then g.delta else nil,canAim and g.aimCenter~=nil,layout~=nil and not g.aimCenter)
+	view.aim(g.aimCenter or g.trail or g.start,if canAim then g.delta else nil,canAim and g.aimCenter~=nil,layout~=nil and not g.aimCenter)
 	if dirty then
 		paint(g)
 		g.nextPreview=0
@@ -6246,7 +6324,7 @@ local function release(input:InputObject)
 	local choice=g.choices[g.index]
 	local current,book=g.resolve()
 	local live=current[g.index]
-	if book~=g.book or not matches(choice,live) then
+	if book~=g.book or not matches(choice,live) or (g.primary==g.index and primary(g.button,current)~=g.index) then
 		Abilities.SelectionChanged()
 		return
 	end
@@ -6262,6 +6340,7 @@ local function release(input:InputObject)
 end
 
 function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,desktop:()->())
+	bindings[button]={blocked=blocked,resolve=resolve}
 	button.Activated:Connect(function(input:InputObject)
 		if input.UserInputType~=Enum.UserInputType.Touch and not Skills.enabled() then desktop() end
 	end)
@@ -6276,7 +6355,7 @@ function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,deskt
 		local start=position(input)
 		local layout=view.open(button,if book then #choices else 0)
 		local g:Gesture={input=input,button=button,resolve=resolve,choices=choices,book=book,start=start,
-			index=0,cancel=false,since=now,blocked=blocked,status={},nextUpdate=0,nextPreview=0,
+			index=0,primary=if book then primary(button,choices) else nil,cancel=false,since=now,blocked=blocked,status={},nextUpdate=0,nextPreview=0,
 			layout=layout,cancelCenter=view.placeCancel(start,layout)}
 		held=g
 		player:SetAttribute("TouchSkillHeld",true)
@@ -6860,6 +6939,519 @@ return {new=new}
 							<string name="Name">BookCooldowns</string>
 						</Properties>
 					</Item>
+					<Item class="ModuleScript" referent="RBXC714061DDDEA4F9FAC550348FA82934B">
+						<Properties>
+							<ProtectedString name="Source"><![CDATA[--!strict
+-- Local to this client session. A binding points to a technique, never to
+-- the current index of a leaf (forms and charges can rebuild the branch).
+local Loadout = {}
+export type Choice = {id:string,quick:string?,command:string?}
+export type Shortcut = {group:number,id:string}
+type Setup = {pins:{[number]:string}, favorites:{[number]:Shortcut}}
+local profiles:{[string]:Setup} = {}
+local madara:{[number]:string} = {
+	[1]="GreatFireFront", [2]="WoodDragon", [4]="MadaraSusanoo", [5]="LimboBind",
+}
+local function profile(hero:string):Setup
+	local saved=profiles[hero]
+	if not saved then
+		saved={pins={},favorites={}}
+		if hero=="Madara" then
+			saved.favorites[1]={group=1,id="GunbaiGuard"}
+			saved.favorites[2]={group=5,id="TengaiShinsei"}
+		end
+		profiles[hero]=saved
+	end
+	return saved
+end
+
+-- Only follow an explicit continuation of the same action. In particular
+-- a cooldown, silence or missing chakra must never choose a different cast.
+local function canonical(hero:string,id:string):string
+	if hero=="Madara" then
+		if id=="KyuinCancel" then return "KyuinShield" end
+		if id=="ReceiverThrow" then return "ReceiverStance" end
+	elseif hero=="Sasuke" then
+		if id=="Kirin" then return "KirinPrepare" end
+		if id=="ChidoriSenbon" then return "Chidori" end
+	elseif hero=="OrangeNinja" then
+		if id=="KcmCancel" then return "KCM" end
+		if id=="PlanetaryRasenganAim" then return "PlanetaryRasengan" end
+	elseif hero=="Obito" and id=="ObitoTravel" then return "ObitoDimension" end
+	return id
+end
+
+function Loadout.find(hero:string,list:{Choice},id:string):number?
+	local key=canonical(hero,id)
+	for i,choice in list do
+		if canonical(hero,choice.id)==key then return i end
+	end
+	return nil
+end
+
+function Loadout.primary(hero:string,group:number,list:{Choice},form:number,learned:(string)->boolean):number?
+	local pin=profile(hero).pins[group]
+	local id=pin or (if hero=="Madara" then madara[group] else nil)
+	if id then
+		if hero=="Madara" and (id=="MadaraSusanoo" or id=="PerfectSusanoo") then
+			if form==3 then id="SwordCleave"
+			elseif form==2 and id=="MadaraSusanoo" then id="SwordWaves" end
+		end
+		local index=Loadout.find(hero,list,id)
+		if index and learned(list[index].id) then return index end
+	end
+	-- Until the preset is learned keep the first learned technique,
+	-- including during its cooldown. The tree stays in authored order.
+	for i,choice in list do
+		if learned(choice.id) then return i end
+	end
+	return nil
+end
+
+function Loadout.favorite(hero:string,slot:number):Shortcut?
+	return profile(hero).favorites[slot]
+end
+
+function Loadout.assign(hero:string,group:number,id:string,slot:number)
+	local saved=profile(hero)
+	local key=canonical(hero,id)
+	if slot==0 then
+		saved.pins[group]=key
+	elseif slot==1 or slot==2 then
+		local other=3-slot
+		local current=saved.favorites[other]
+		if current and current.id==key then saved.favorites[other]=saved.favorites[slot] end
+		saved.favorites[slot]={group=group,id=key}
+	end
+end
+
+function Loadout.reset(hero:string)
+	profiles[hero]=nil
+end
+return table.freeze(Loadout)
+]]></ProtectedString>
+							<string name="Name">TouchLoadout</string>
+						</Properties>
+					</Item>
+					<Item class="ModuleScript" referent="RBXC0B71102092D4FE0BFE73311746D6F88">
+						<Properties>
+							<ProtectedString name="Source"><![CDATA[--!strict
+-- Use the current book's resolver for quick casts too, including live changes
+-- to a charge, command or form. No shortcut owns its own cooldown or cast.
+local player=game:GetService("Players").LocalPlayer
+local Shared=game:GetService("ReplicatedStorage").Shared
+local Config=require(Shared.Config.AbilityConfig)
+local Progression=require(Shared.Abilities.HeroAbilityProgression)
+local Controller=require(script.Parent.AbilityController)
+local Cooldown=require(script.Parent.CooldownOverlay)
+local Editor=require(script.Parent.TouchBookEditor)
+local Icons=require(script.Parent.HUDIcons)
+local Loadout=require(script.Parent.TouchLoadout)
+local Skills=require(script.Parent.TouchSkills)
+local View=require(script.Parent.MobaHUDView)
+local Bar={}
+
+function Bar.mount(panel:Frame,stats:Frame)
+	local roots:{TextButton}={}
+	for _,b in panel:GetChildren() do
+		if b:IsA("TextButton") and b:GetAttribute("SkillIndex") and Skills.binding(b) then
+			table.insert(roots,b)
+		end
+	end
+	local function root(group:number):TextButton?
+		for _,b in roots do
+			if b.Visible and b:GetAttribute("SkillIndex")==group then return b end
+		end
+		return nil
+	end
+	local function hero():string
+		return tostring(player:GetAttribute("HeroId"))
+	end
+	local function favorite(slot:number):(Loadout.Choice?,TextButton?)
+		local owner=hero()
+		local shortcut=Loadout.favorite(owner,slot)
+		if not shortcut then return nil,nil end
+		local button=root(shortcut.group)
+		local binding=if button then Skills.binding(button) else nil
+		if not binding then return nil,nil end
+		local choices,book=binding.resolve()
+		if not book then return nil,nil end
+		local index=Loadout.find(owner,choices,shortcut.id)
+		if not index or not Controller.IsUnlocked(choices[index].id) then return nil,nil end
+		return choices[index],button
+	end
+	local shortcuts:{TextButton}={}
+	for slot=1,2 do
+		local b=View.skill(panel,"Favorite"..slot,7+slot)
+		shortcuts[slot]=b
+		local function resolve():({Loadout.Choice},boolean)
+			local choice=favorite(slot)
+			if choice then return {choice},false end
+			return {},false
+		end
+		local function blocked():boolean
+			local config=Loadout.favorite(hero(),slot)
+			local button=if config then root(config.group) else nil
+			local binding=if button then Skills.binding(button) else nil
+			return not binding or binding.blocked()
+		end
+		Skills.bind(b,blocked,resolve,function() end)
+	end
+	local function update()
+		local enabled=Skills.enabled() and panel.Visible
+		for slot,b in shortcuts do
+			if not enabled then b.Visible=false; continue end
+			local choice,button=favorite(slot)
+			if not choice or not button then b.Visible=false; continue end
+			local count=button:GetAttribute("SkillCount") :: number
+			if b:GetAttribute("SkillCount")~=count then
+				b:SetAttribute("SkillCount",count)
+				b:SetAttribute("SkillIndex",count+slot)
+			end
+			local id=choice.id
+			Icons.update(b,hero(),id)
+			local reason:string?,left:number,duration:number
+			if choice.quick then
+				local why,remaining,_,length=Controller.QuickStatus(choice.quick)
+				reason,left,duration=why,remaining,length
+			else
+				reason=Controller.AbilityUnavailable(id)
+				left,duration=Controller.Cooldown(id)
+			end
+			Cooldown.update(b:FindFirstChild("Symbol") :: Frame,left,duration)
+			View.skillState(b,false,Controller.SelectedAbility()==id,false,0,reason~=nil or left>0)
+			b.Visible=true
+		end
+	end
+	local function data():Editor.Data?
+		if not Skills.enabled() then return nil end
+		local owner=hero()
+		local out:Editor.Data={hero=owner,books={},favorites={},favoriteHints={}}
+		for _,button in roots do
+			if not button.Visible then continue end
+			local binding=Skills.binding(button)
+			if not binding then continue end
+			local choices,book=binding.resolve()
+			if not book or #choices==0 then continue end
+			local group=button:GetAttribute("SkillIndex") :: number
+			local title=(button:FindFirstChild("Name") :: TextLabel).Text
+			local entries:{{id:string,name:string,level:number?}}={}
+			for _,choice in choices do
+				local id=choice.id
+				local spell=Config.Abilities[id]
+				local level=if Controller.IsUnlocked(id) then nil else Progression.levelFor(owner,id)
+				table.insert(entries,{id=id,name=if spell then spell.Name else title,level=level})
+			end
+			table.insert(out.books,{group=group,title=title,primary=Skills.cover(button) or choices[1].id,entries=entries})
+		end
+		if #out.books==0 then return nil end
+		table.sort(out.books,function(a:Editor.Book,b:Editor.Book) return a.group<b.group end)
+		for i=1,2 do
+			local current=favorite(i)
+			local assigned=Loadout.favorite(owner,i)
+			out.favorites[i]=if current then current.id elseif assigned then assigned.id else ""
+			if assigned and not current then
+				local level=Progression.levelFor(owner,assigned.id)
+				out.favoriteHints[i]=if level and not Controller.IsUnlocked(assigned.id) then "Ур. "..level else "Форма"
+			end
+		end
+		return out
+	end
+	local function assign(group:number,id:string,slot:number)
+		local button=root(group)
+		local binding=if button then Skills.binding(button) else nil
+		if not binding or not Controller.IsUnlocked(id) then return end
+		local choices,book=binding.resolve()
+		if not book then return end
+		for _,choice in choices do
+			if choice.id==id then
+				Loadout.assign(hero(),group,id,slot)
+				update()
+				return
+			end
+		end
+	end
+	local refresh=Editor.mount(stats,data,assign,function()
+		Loadout.reset(hero())
+		update()
+	end)
+	-- The hero state can replicate after this HUD mounts. Compare live menu
+	-- identities on the existing HUD tick only while the stats page is open.
+	local previous=""
+	return function()
+		update()
+		if not stats.Visible or not Skills.enabled() then previous=""; return end
+		local state=player:FindFirstChild("HeroState")
+		local keys={hero(),tostring(if state then state:GetAttribute("Level") else nil)}
+		for _,button in roots do
+			if not button.Visible then continue end
+			local binding=Skills.binding(button)
+			if not binding then continue end
+			local choices,book=binding.resolve()
+			if not book then continue end
+			table.insert(keys,tostring(button:GetAttribute("AbilityId")))
+			for _,choice in choices do table.insert(keys,choice.id) end
+		end
+		local current=table.concat(keys,"/")
+		if previous~=current then
+			previous=current
+			refresh()
+		end
+	end
+end
+return Bar
+]]></ProtectedString>
+							<string name="Name">TouchQuickBar</string>
+						</Properties>
+					</Item>
+					<Item class="ModuleScript" referent="RBXD95DBD05AA7D4D36BDAFAEA4F6AEC471">
+						<Properties>
+							<ProtectedString name="Source"><![CDATA[--!strict
+-- A second page of CharacterStats. The stats modal already suspends combat
+-- input, including when the user leaves a finger on the movement stick.
+local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
+local View = require(script.Parent.MobaHUDView)
+local Icons = require(script.Parent.HUDIcons)
+local Editor = {}
+
+type Entry = {id:string, name:string, level:number?}
+export type Book = {group:number, title:string, primary:string, entries:{Entry}}
+export type Data = {hero:string, books:{Book}, favorites:{string}, favoriteHints:{[number]:string}}
+type Assign = (group:number, id:string, slot:number) -> ()
+
+local cyan = Color3.fromRGB(112,241,228)
+local paper = Color3.fromRGB(255,231,178)
+local quiet = Color3.fromRGB(159,184,202)
+local line = Color3.fromRGB(73,92,115)
+local tile = Color3.fromRGB(30,45,64)
+local pos = UDim2.fromOffset
+
+local function label(parent:Instance,name:string,x:number,y:number,w:number,h:number,size:number,color:Color3)
+	local t = View.label(parent,name,pos(w,h),pos(x,y),size)
+	t.Font = Enum.Font.GothamBold
+	t.TextColor3 = color
+	View.fit(t,size)
+	return t
+end
+
+local function button(parent:Instance,name:string,x:number,y:number,w:number,h:number,caption:string)
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.Text = caption
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 14
+	b.TextColor3 = paper
+	b.Position = pos(x,y)
+	b.Size = pos(w,h)
+	b.BorderSizePixel = 0
+	b.BackgroundColor3 = tile
+	View.round(b,8)
+	b.Parent = parent
+	return b
+end
+
+local function symbol(b:TextButton,x:number,y:number,size:number)
+	local f = View.frame(b,"Symbol",pos(size,size),pos(x,y))
+	f.BackgroundTransparency = 1
+	f:SetAttribute("RoundArt",true)
+end
+
+local function makeChoice(parent:Frame,index:number)
+	local b = button(parent,"Choice"..index,0,0,54,54,"")
+	b.BackgroundTransparency = 1
+	local disc = View.frame(b,"Disc",pos(50,50),pos(2,2))
+	disc.BackgroundColor3 = View.Ink
+	View.round(disc)
+	local rim = View.rim(disc,View.Brass,1.5)
+	symbol(b,4,4,46)
+	local lock = label(b,"Locked",3,3,48,48,14,paper)
+	lock.BackgroundColor3 = View.Ink
+	lock.BackgroundTransparency = .36
+	lock.ZIndex = 2
+	View.round(lock)
+	return {button=b,rim=rim,lock=lock}
+end
+
+local function makeSlot(parent:Frame,index:number)
+	local name = if index==0 then "Primary" else "Favorite"..index
+	local b = button(parent,name,16+index*109,281,102,85,"")
+	local rim = View.rim(b,line,1)
+	local disc = View.frame(b,"Disc",pos(46,46),pos(28,8))
+	disc.BackgroundColor3 = View.Ink
+	View.round(disc)
+	View.rim(disc,View.Brass,1)
+	label(disc,"Empty",0,0,46,46,24,quiet).Text = "+"
+	symbol(b,29,9,44)
+	local lock = label(b,"Locked",29,9,44,44,13,paper)
+	lock.BackgroundColor3 = View.Ink
+	lock.BackgroundTransparency = .32
+	View.round(lock)
+	local t = label(b,"Caption",3,57,96,21,13,paper)
+	t.Text = if index==0 then "Основная" else "Избранное "..index
+	return {button=b,rim=rim,caption=t,lock=lock}
+end
+
+local function build(stats:Frame,assign:Assign,reset:()->(),refresh:()->())
+	local panel = View.frame(stats,"BookEditor",UDim2.fromScale(1,1),UDim2.new())
+	panel.ZIndex = 5
+	panel.Active = true
+	panel.BackgroundColor3 = Color3.new(1,1,1)
+	View.round(panel,10)
+	View.tint(panel,Color3.fromRGB(33,47,66),View.Ink)
+	local back = button(panel,"Back",12,8,78,36,"Назад")
+	label(panel,"Heading",94,8,154,36,17,paper).Text = "Техники"
+	local defaults = button(panel,"Reset",252,8,88,36,"Сбросить")
+	defaults.TextColor3 = quiet
+	View.frame(panel,"Rule",pos(320,1),pos(16,50)).BackgroundColor3 = line
+	local prev = button(panel,"Previous",16,57,48,42,"‹")
+	local nextBook = button(panel,"Next",288,57,48,42,"›")
+	prev.TextSize,nextBook.TextSize = 30,30
+	local title = label(panel,"BookTitle",69,56,214,24,17,paper)
+	local page = label(panel,"Page",69,80,214,17,12,quiet)
+	local selectedName = label(panel,"Selection",14,231,324,24,17,cyan)
+	local prompt = label(panel,"Prompt",14,256,324,18,13,quiet)
+
+	local books:{Book} = {}
+	local index = 1
+	local selected:Entry? = nil
+	local choices:{typeof(makeChoice(panel,1))} = {}
+	local slots:{typeof(makeSlot(panel,0))} = {}
+	local function show(data:Data)
+		local previous = books[index]
+		books = data.books
+		index = 1
+		if previous then
+			for i,book in books do
+				if book.group==previous.group then index=i; break end
+			end
+		end
+		local book = books[index]
+		if #book.entries==0 then panel.Visible=false; return end
+		title.Text = book.title
+		page.Text = string.format("%d / %d",index,#books)
+		prev.Visible = #books>1
+		nextBook.Visible = prev.Visible
+		local wanted = if selected then selected.id else book.primary
+		local found:Entry? = nil
+		for _,entry in book.entries do
+			if entry.id==wanted then found=entry; break end
+		end
+		local choice = found or book.entries[1]
+		selected = choice
+		local locked = choice.level~=nil
+		selectedName.Text = choice.name
+		selectedName.TextColor3 = if locked then quiet else cyan
+		prompt.Text = if locked then "Откроется на уровне "..tostring(choice.level) else "Выберите слот для этой техники"
+
+		local count = #book.entries
+		local columns = if count<=5 then count else math.ceil(count/2)
+		for i,entry in book.entries do
+			local cell = choices[i]
+			if not cell then
+				cell = makeChoice(panel,i)
+				choices[i] = cell
+				cell.button.Activated:Connect(function()
+					local active = books[index]
+					if not active or not panel.Visible then return end
+					selected = active.entries[i]
+					refresh()
+				end)
+			end
+			local row = if i<=columns then 0 else 1
+			local width = if row==0 then columns else count-columns
+			local col = (i-1)%columns
+			cell.button.Position = pos(149+(col-(width-1)/2)*64,if count<=5 then 139 else 109+row*62)
+			cell.button.Visible = true
+			Icons.update(cell.button,data.hero,entry.id)
+			cell.lock.Visible = entry.level~=nil
+			cell.lock.Text = if entry.level then "Ур. "..entry.level else ""
+			local chosen = entry==choice and not locked
+			cell.rim.Color = if chosen then cyan elseif entry.level then line else View.Brass
+			cell.rim.Thickness = if chosen then 3 else 1.5
+		end
+		for i=count+1,#choices do choices[i].button.Visible=false end
+		for slot,cell in slots do
+			local id = if slot==0 then book.primary else data.favorites[slot] or ""
+			local equipped = id==choice.id and not locked
+			cell.rim.Color = if equipped then cyan else line
+			cell.rim.Thickness = if equipped then 2 else 1
+			cell.caption.TextColor3 = if equipped then cyan elseif locked then quiet else paper
+			cell.button.AutoButtonColor = not locked
+			local icon = cell.button:FindFirstChild("Symbol") :: Frame
+			icon.Visible = id~=""
+			cell.lock.Visible = data.favoriteHints[slot]~=nil
+			cell.lock.Text = data.favoriteHints[slot] or ""
+			if id~="" then Icons.update(cell.button,data.hero,id) end
+		end
+	end
+	local function turn(direction:number)
+		if #books<2 then return end
+		index = (index-1+direction)%#books+1
+		selected = nil
+		refresh()
+	end
+	prev.Activated:Connect(function() turn(-1) end)
+	nextBook.Activated:Connect(function() turn(1) end)
+	back.Activated:Connect(function() panel.Visible=false end)
+	defaults.Activated:Connect(function()
+		reset()
+		selected=nil
+		refresh()
+	end)
+	for i=0,2 do
+		local slot = makeSlot(panel,i)
+		slots[i] = slot
+		slot.button.Activated:Connect(function()
+			local active,choice = books[index],selected
+			if not active or not choice or choice.level or not panel.Visible then return end
+			assign(active.group,choice.id,i)
+			refresh()
+		end)
+	end
+	return {panel=panel,render=show}
+end
+
+function Editor.mount(stats:Frame,get:()->Data?,assign:Assign,reset:()->())
+	local title = stats:FindFirstChild("Title") :: TextLabel
+	local full = title.Size
+	local open = button(stats,"Techniques",204,5,98,33,"Техники")
+	open.Visible = false
+	open.ZIndex = 3
+	View.rim(open,View.Brass,1)
+	local page:typeof(build(stats,assign,reset,function() end))? = nil
+	local function refresh()
+		local data = if stats.Visible then get() else nil
+		open.Visible = data~=nil and #data.books>0
+		title.Size = if open.Visible then pos(182,24) else full
+		local ui = page
+		if not ui or not ui.panel.Visible then return end
+		if data and #data.books>0 then ui.render(data) else ui.panel.Visible=false end
+	end
+	open.Activated:Connect(function()
+		if not open.Visible or not stats.Visible then return end
+		local ui = page or build(stats,assign,reset,refresh)
+		page = ui
+		ui.panel.Visible = true
+		refresh()
+	end)
+	local player = Players.LocalPlayer
+	stats:GetPropertyChangedSignal("Visible"):Connect(refresh)
+	Input:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
+	player:GetAttributeChangedSignal("HeroId"):Connect(function()
+		local ui = page
+		if ui then ui.panel.Visible=false end
+		refresh()
+	end)
+	refresh()
+	return refresh
+end
+
+return Editor
+]]></ProtectedString>
+							<string name="Name">TouchBookEditor</string>
+						</Properties>
+					</Item>
 					<Item class="ModuleScript" referent="318">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
@@ -7224,6 +7816,7 @@ function HUD.Start()
   end)
  end
  require(script.Parent.AbilityFamilyController).Start(panel)
+ local updateShortcuts=require(script.Parent.TouchQuickBar).mount(panel,statsPanel)
  bindLayout(gui,panel,player,foxTrack,scale)
  local match=game.ReplicatedStorage:WaitForChild("SurvivalState")
  local nextUpdate=0
@@ -7237,6 +7830,7 @@ function HUD.Start()
   else
    panel.Visible=true
   end
+  updateShortcuts()
   if camera and not touch then
    scale.Scale=Layout.panelScale(camera.ViewportSize.X,camera.ViewportSize.Y,panel.Size.X.Offset)
   end
@@ -22363,7 +22957,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 			end
 			if b:GetAttribute("ActionHint")~=actionHint then b:SetAttribute("ActionHint",actionHint) end
 			local first=id or action(i,1) or group.ids[1]
-			Icons.update(b,hero,first,artKey(hero,first,id==nil,rank,gateIcon))
+			local primary=if not id then Touch.cover(b) else nil
+			Icons.update(b,hero,primary or first,primary or artKey(hero,first,id==nil,rank,gateIcon))
 			local remaining,duration=0,0
 			if id then remaining,duration=Controller.Cooldown(id) end
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)

@@ -287,7 +287,8 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 			end
 			if b:GetAttribute("ActionHint")~=actionHint then b:SetAttribute("ActionHint",actionHint) end
 			local first=id or action(i,1) or group.ids[1]
-			Icons.update(b,hero,first,artKey(hero,first,id==nil,rank,gateIcon))
+			local primary=if not id then Touch.cover(b) else nil
+			Icons.update(b,hero,primary or first,primary or artKey(hero,first,id==nil,rank,gateIcon))
 			local remaining,duration=0,0
 			if id then remaining,duration=Controller.Cooldown(id) end
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
