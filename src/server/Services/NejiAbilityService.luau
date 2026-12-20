@@ -276,7 +276,7 @@ function Neji.TryCast(player,id,now,target)
  if rank<1 or (id=="NejiTwin" and rank<5) then return false,"Unlearned" end
  local s=active[m]
  if s and s.cast=="NejiSpin" and id==s.cast then finish(m,s);return true,"Accepted" end
- if not f or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or (f.castLockUntil or 0)>now or (f.sleep and f.sleep.active) or (s and s.cast) then return false,"Busy" end
+ if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now or (s and s.cast) then return false,"Busy" end
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  local key=D.key(id)
  if not free and (m:GetAttribute("Ready_"..key) or 0)>now then return false,"Cooldown" end

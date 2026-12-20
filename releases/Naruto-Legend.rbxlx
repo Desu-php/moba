@@ -4366,9 +4366,7 @@ function Controller.Unavailable(summonOrder: boolean?): string?
 		return if left>0 then string.format("Вы под контролем ещё %.1f с",left) else "Вы под контролем"
 	end
 	if not summonOrder and model:GetAttribute("AbilityId") ~= "" and model:GetAttribute("AbilityId") ~= nil then return "Подготовка" end
-	local nextM1 = model:GetAttribute("CombatNextAttackAt")
-	if not summonOrder and typeof(nextM1) == "number" and nextM1 > workspace:GetServerTimeNow() then return "Восстановление" end
-	if pendingId > 0 and workspace:GetServerTimeNow() - pendingAt < 1.5 then return "Ожидание ответа" end
+	if pendingId > 0 and now - pendingAt < 1.5 then return "Ожидание ответа" end
 	return nil
 end
 local function eyeActivation(id:string):Kit.EyeActivation?
@@ -45143,10 +45141,14 @@ export type State = { life: number, serial: number, active: Cast?, ready: { [str
 local Rules = {}
 function Rules.new(life: number): State return { life = life, serial = 0, active = nil, ready = {} } end
 function Rules.remaining(state: State, id: string, now: number): number return math.max(0, (state.ready[id] or 0) - now) end
+-- The basic attack timer only gates the next swing. Casting never resets it.
+function Rules.allowsCast(mode: string): boolean
+	return mode == "Idle" or mode == "Attacking"
+end
 function Rules.request(state: State, id: string, definition: Definition, now: number, requestId: number,
-	mode: string, nextM1: number, allowed: boolean): (Cast?, string)
-	if not allowed or mode == "Dead" or mode == "Stunned" then return nil, "Unavailable" end
-	if state.active or mode ~= "Idle" or now < nextM1 then return nil, "Busy" end
+	mode: string, allowed: boolean): (Cast?, string)
+	if not allowed or not Rules.allowsCast(mode) then return nil, "Unavailable" end
+	if state.active then return nil, "Busy" end
 	if Rules.remaining(state, id, now) > 0 then return nil, "Cooldown" end
 	state.serial += 1
 	local cast: Cast = { id = state.serial, life = state.life, abilityId = id, requestId = requestId,
@@ -62110,6 +62112,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.CombatConfig)
 local State = require(Shared.Combat.CombatState)
+local AbilityState = require(Shared.Combat.AbilityState)
 local Life = require(script.Parent.CombatLifeService)
 local Heroes = require(Shared.Config.HeroConfig)
 local Structures = require(Shared.Game.StructureRules)
@@ -62287,6 +62290,9 @@ function FighterStateService.GetWalkSpeed(character: Model): number
 end
 function FighterStateService.Get(character: Model): Fighter?
 	return fighters[character]
+end
+function FighterStateService.CanStartAbility(fighter: Fighter): boolean
+	return AbilityState.allowsCast(fighter.logic.mode) and not (fighter.sleep and fighter.sleep.active)
 end
 function FighterStateService.Reset()
 	for character in fighters do FighterStateService.Remove(character) end
@@ -63157,7 +63163,7 @@ function Guy.TryCast(player,id,now,target)
  local spell=D.Spells[id]
  if not m or m:GetAttribute("HeroId")~="Guy" or not profile or not session or not spell then return false,"Unavailable" end
  local f=Fighters.GetOrCreate(m)
- if not f or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or (f.castLockUntil or 0)>now or (f.sleep and f.sleep.active) then return false,"Busy" end
+ if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now then return false,"Busy" end
  local rank=profile.Learned[spell.line] or 0
  local gate=m:GetAttribute("GuyGate") or 0
  local steps=m:GetAttribute("GuySteps") or 0
@@ -63886,7 +63892,7 @@ function I.TryCast(player,id,now,target)
  local eyeRank=profile.Learned.ItachiEye or 0
  if rank<1 or eyeRank<spell.eye or not Learning.unlocked("Itachi",id,profile.Level) then return false,"Unlearned" end
  local f=Fighters.GetOrCreate(m)
- if not f or f.logic.mode~="Idle" or (f.castLockUntil or 0)>now or (f.sleep and f.sleep.active) then return false,"Busy" end
+ if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now then return false,"Busy" end
  local s=session(player,m,f,profile)
  if id=="ItachiWater" and s.detonate then s.detonate();return true,"Accepted" end
  local gate=D.gate(id,m,now)
@@ -64777,7 +64783,7 @@ function Neji.TryCast(player,id,now,target)
  if rank<1 or (id=="NejiTwin" and rank<5) then return false,"Unlearned" end
  local s=active[m]
  if s and s.cast=="NejiSpin" and id==s.cast then finish(m,s);return true,"Accepted" end
- if not f or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or (f.castLockUntil or 0)>now or (f.sleep and f.sleep.active) or (s and s.cast) then return false,"Busy" end
+ if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now or (s and s.cast) then return false,"Busy" end
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  local key=D.key(id)
  if not free and (m:GetAttribute("Ready_"..key) or 0)>now then return false,"Cooldown" end
@@ -66476,7 +66482,7 @@ function S.TryCast(p:Player,request:number,now:number,target:any,head:boolean):(
  local h=hooks;local model=p.Character;local form=activeForm(p,head)
  if not h or not model or not form then return false,"Form" end
  local f=Fighters.Get(model)
- if not f or not Damage.CanAct(model) or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or f.root.Anchored or casts[p] or h.busy(p) then return false,"Busy" end
+ if not f or not Damage.CanAct(model) or not Fighters.CanStartAbility(f) or f.root.Anchored or casts[p] or h.busy(p) then return false,"Busy" end
  if now<S.Ready(p,head) then return false,"Cooldown" end
  if typeof(target)~="Vector3" or not Hitboxes.IsFiniteCFrame(CFrame.new(target)) then return false,"Target" end
  local delta=(target-f.root.Position)*Vector3.new(1,0,1)
@@ -68947,8 +68953,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 	local sharedMadara=source~=nil and source:GetAttribute("HeroId")=="Madara" and (id=="RinneStatue" or id=="KyuinShield" or id=="KyuinDrain" or id=="KyuinCancel" or id=="ReceiverStance" or id=="ReceiverThrow")
 	if not spell or not source or not profile or not pool or (source:GetAttribute("HeroId")~="Nagato" and not sharedObito and not sharedMadara) then return false,"Unavailable" end
 	local fighter = Fighters.GetOrCreate(source)
-	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or ((fighter.castLockUntil or 0)>now and id~="KyuinCancel")
-		or (fighter.sleep and fighter.sleep.active) then return false,"Busy" end
+	if not fighter or not Fighters.CanStartAbility(fighter) or ((fighter.castLockUntil or 0)>now and id~="KyuinCancel") then return false,"Busy" end
 	local rank = profile.Learned[if sharedMadara then "MadaraEye" elseif sharedObito then "ObitoEye" else spell.line] or 0
 	if rank<(spell.minRank or 1) then return false,"Unlearned" end
 	local cooldownKey=Definitions.cooldownKey(id)
@@ -69700,7 +69705,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
 	if Kcm.Blocked(model,id) then return false,"Form" end
  if id=="MeditationToggle" or id=="MeditationRecall" then
   if targetValue~=nil then return false,"Malformed" end
-  if fighter.logic.mode~="Idle" or session.selfControlUntil>now then return false,"Busy" end
+  if not Fighters.CanStartAbility(fighter) or session.selfControlUntil>now then return false,"Busy" end
   if id=="MeditationToggle" then
    session.meditationMode=not session.meditationMode
   else
@@ -69712,7 +69717,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
   publish(player,session,now); return true,"Accepted"
  end
 	if id=="CloneCommand" or id=="GamakichiOil" or id=="GamakichiChop" then return false,"Unavailable" end
-	if (fighter.sleep and fighter.sleep.active) or fighter.logic.mode ~= "Idle" or fighter.logic.nextAttackAt > now or session.selfControlUntil > now
+	if not Fighters.CanStartAbility(fighter) or session.selfControlUntil > now
 		or (model:GetAttribute("AbilityId") ~= nil and model:GetAttribute("AbilityId") ~= "") then return false, "Busy" end
 	if id=="RasenshurikenThrow" then
         local cast=session.q.active;local profile=Progression.Get(player)
@@ -70218,7 +70223,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  else return false,"Target" end
  if point.X~=point.X or point.Y~=point.Y or point.Z~=point.Z or math.abs(point.X)==math.huge or math.abs(point.Y)==math.huge or math.abs(point.Z)==math.huge then return false,"Malformed" end
  local distance=((point-fighter.root.Position)*Vector3.new(1,0,1)).Magnitude/Units.StudsPerWarcraftUnit
- local ok,reason=R.request(request,r.last,now,r.state.cooldownAt,hooks.kcmRank(p),true,hooks.busy(p) or fighter.logic.mode~="Idle" or (fighter.sleep~=nil and fighter.sleep.active),distance)
+ local ok,reason=R.request(request,r.last,now,r.state.cooldownAt,hooks.kcmRank(p),true,hooks.busy(p) or not Fighters.CanStartAbility(fighter),distance)
  if not ok then return false,reason end;r.last=request
  local targets:{Domain.Target}={}
  for candidate in Fighters.GetAll() do local t=description(r,candidate,point);if t then table.insert(targets,t) end end
@@ -70341,7 +70346,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  local h=hooks;local model=p.Character;local f=if model then Fighters.Get(model) else nil
  if not h or not model or not f or p:GetAttribute("HeroId")~="OrangeNinja" or not Damage.CanAct(model) then return false,"Unavailable" end
  if request~=request or request%1~=0 or request<1 or request==math.huge or now~=now or math.abs(now)==math.huge then return false,"Malformed" end
- if casts[p] or h.busy(p) or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or f.root.Anchored or (f.sleep and f.sleep.active) then return false,"Busy" end
+ if casts[p] or h.busy(p) or not Fighters.CanStartAbility(f) or f.root.Anchored then return false,"Busy" end
  if id~="CloneShuriken" and id~="KuramaCloneCombo" then return false,"Unsupported" end
  local profile=Progress.Get(p);local rank=if profile then profile.Learned.ShadowClones or 0 else 0
  if rank<1 or rank>4 then return false,"Unlearned" end
@@ -70498,7 +70503,7 @@ function S.TryCast(p:Player,id:string,_request:number,now:number,target:any):(bo
  local s=h.session(p);local source=p.Character
  if not s or not source or p:GetAttribute("HeroId")~="OrangeNinja" or not Damage.CanAct(source) then return false,"Unavailable" end
  local f=Fighters.Get(source);local r=record(p)
- if not f or now<r.busyUntil or h.busy(p) or f.logic.mode~="Idle" or (f.sleep and f.sleep.active) or f.logic.nextAttackAt>now then return false,"Busy" end
+ if not f or now<r.busyUntil or h.busy(p) or not Fighters.CanStartAbility(f) then return false,"Busy" end
  local charge=s.q.active
  if not charge or not Rules.allowed(id,charge.variant,charge.phase,now,charge.readyAt,charge.expiresAt,h.kcmRank(p),charge.shurikenUpgradeBase~=nil) then return false,"Window" end
  if now<(r.ready[id] or 0) then return false,"Cooldown" end
@@ -70662,7 +70667,7 @@ local function snapshot(owner: string): Adapter.Snapshot?
  local live=Damage.CanAct(model)
  return {life=(model:GetAttribute("LifeId") or 0) :: number,epoch=round(),eligible=p.Parent==Players and p:GetAttribute("HeroId")=="OrangeNinja"
   and match~=nil and match.phase=="InProgress" and Teams.IsParticipant(p),
-  canCast=live and not (fighter.sleep and fighter.sleep.active) and fighter.logic.mode=="Idle" and fighter.logic.nextAttackAt<=workspace:GetServerTimeNow()
+  canCast=live and Fighters.CanStartAbility(fighter)
    and not fighter.root.Anchored and not h.busy(p),
   context={level=profile.Level,rank=math.min(Config.PlayableMaxRank,profile.Learned.KCM or 0),hagoromo=r.hagoromo.granted,alive=live,
    fullKurama=Kurama.IsActive(p),kuramaCooldown=Kurama.IsLocked(p),sageRemaining=left,sageAuraPresent=aura},
@@ -71055,7 +71060,7 @@ function S.TryCast(p: Player,request: number,now: number,target: any): (boolean,
  events(r,Form.update(r.state,now,true))
  local before=table.clone(r.state)
  local accepted,reason,cost=Form.request(r.state,now,{level=Stats.Get(p).Level,alive=true,
-  canCast=fighter.logic.mode=="Idle" and fighter.logic.nextAttackAt<=now and not fighter.root.Anchored and not h.busy(p),
+  canCast=Fighters.CanStartAbility(fighter) and not fighter.root.Anchored and not h.busy(p),
   kcm=h.kcm(p),chakra=h.chakra(p) or 0})
  if not accepted then return false,reason end
  -- Resource owner and policy application are synchronous; no client debit/attributes are accepted.
@@ -71255,8 +71260,8 @@ function S.TryCast(p:Player,id:string,requestId:number,now:number,target:any):(b
  if not grant or not kcmCast then publish(r,nil);return false,"Rikudo" end
  if r.kcmCast and r.kcmCast~=kcmCast then cancel(r) end;r.kcmCast=kcmCast
  local fighter=Fighters.Get(r.model)
- if not fighter or not Damage.CanAct(r.model) or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now
-  or (fighter.sleep and fighter.sleep.active) or fighter.root.Anchored or h.busy(p) or S.Busy(p) then return false,"Busy" end
+ if not fighter or not Damage.CanAct(r.model) or not Fighters.CanStartAbility(fighter)
+  or fighter.root.Anchored or h.busy(p) or S.Busy(p) then return false,"Busy" end
  if typeof(target)~="Vector3" or not Hitboxes.IsFiniteCFrame(CFrame.new(target)) then return false,"Target" end
  local point=target :: Vector3;local origin=fighter.root.Position
  if (point-origin).Magnitude>Units.toStuds(Domain.RangeWarcraft) then return false,"Range" end
@@ -72620,8 +72625,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   local fighter=Fighters.Get(s.model);if fighter then Fighters.LockCast(fighter,0) end
   emit(s,"NagashiEnd",r.Position,0,.1);publish(s);return true,"Cancelled"
  end
- local f=Fighters.GetOrCreate(s.model);if not f or f.logic.mode=="Stunned" or (f.sleep and f.sleep.active) then return false,"Контроль" end
- if id=="KirinPrepare" and f.logic.mode=="Attacking" then return false,"Завершите текущую атаку" end
+ local f=Fighters.GetOrCreate(s.model);if not f or not Fighters.CanStartAbility(f) then return false,"Контроль" end
  local rank=profile.Learned[d.line] or 0
  local opening=SimpleKit.eyeActivation("Sasuke",id,profile.Learned.SasukeEyes or 0,s.mode>0)
  local mode=if opening then opening.mode else s.mode
@@ -82450,7 +82454,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	local reason=D.gate(id,eye or opening~=nil,advanced,((source:GetAttribute("RaikiriUntil") or 0) :: number)>now,source:GetAttribute("KakashiBuried")==true,source:GetAttribute("ObitoRealm")~=nil)
 	if reason then return false,reason end
 	local fighter=Fighters.GetOrCreate(source)
-	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or (id~="KakashiEmerge" and (fighter.castLockUntil or 0)>now) or (fighter.sleep and fighter.sleep.active) then return false,"Busy" end
+	if not fighter or not Fighters.CanStartAbility(fighter) or (id~="KakashiEmerge" and (fighter.castLockUntil or 0)>now) then return false,"Busy" end
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	if not noCD and ((source:GetAttribute("Ready_"..id) or 0) :: number)>now then return false,"Cooldown" end
 	if opening and not noCD and ((source:GetAttribute("Ready_"..opening.key) or 0) :: number)>now then return false,"Cooldown" end
@@ -83939,7 +83943,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		spell=D.Spells[id]
 	end
 	local fighter=Fighters.GetOrCreate(source)
-	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or (fighter.sleep and fighter.sleep.active)
+	if not fighter or not Fighters.CanStartAbility(fighter)
 		or (fighter.castLockUntil or 0)>now or ((source:GetAttribute("ObitoChannelUntil") or 0) :: number)>now then return false,"Busy" end
 	local eye=source:GetAttribute("ObitoEye")==true
 	local phased=source:GetAttribute("ObitoPhase")==true
@@ -97707,7 +97711,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	if not model or model:GetAttribute("HeroId")~="Madara" or not profile or not pool or not spell then return false,"Unavailable" end
 	local f=Fighters.GetOrCreate(model)
 	local s=state(player,model)
-	if not f or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or (f.sleep and f.sleep.active)
+	if not f or not Fighters.CanStartAbility(f)
 		or (id~="KyuinCancel" and (f.castLockUntil or 0)>now) or s.busy>now then return false,"Busy" end
 	local eye=model:GetAttribute("MadaraEye")==true
 	local form=(model:GetAttribute("MadaraForm") or 0) :: number
@@ -351997,7 +352001,7 @@ function Z.TryCast(player,id,now,target)
  local rank=profile.Learned[spell.line] or 0
  if rank<1 or (id=="ZabuzaWave" and rank<3) then return false,"Unlearned" end
  local f=Fighters.GetOrCreate(m)
- if not f or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or (f.castLockUntil or 0)>now or (f.sleep and f.sleep.active) or m:GetAttribute("ZabuzaCast") then return false,"Busy" end
+ if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now or m:GetAttribute("ZabuzaCast") then return false,"Busy" end
  if id=="ZabuzaMist" and m:GetAttribute("ZabuzaMist") then return false,"Unavailable" end
  if id=="ZabuzaVanish" and (not m:GetAttribute("ZabuzaMist") or m:GetAttribute("ZabuzaHidden")) then return false,"Unavailable" end
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true

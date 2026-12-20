@@ -179,7 +179,7 @@ function I.TryCast(player,id,now,target)
  local eyeRank=profile.Learned.ItachiEye or 0
  if rank<1 or eyeRank<spell.eye or not Learning.unlocked("Itachi",id,profile.Level) then return false,"Unlearned" end
  local f=Fighters.GetOrCreate(m)
- if not f or f.logic.mode~="Idle" or (f.castLockUntil or 0)>now or (f.sleep and f.sleep.active) then return false,"Busy" end
+ if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now then return false,"Busy" end
  local s=session(player,m,f,profile)
  if id=="ItachiWater" and s.detonate then s.detonate();return true,"Accepted" end
  local gate=D.gate(id,m,now)

@@ -38,7 +38,7 @@ local function snapshot(owner: string): Adapter.Snapshot?
  local live=Damage.CanAct(model)
  return {life=(model:GetAttribute("LifeId") or 0) :: number,epoch=round(),eligible=p.Parent==Players and p:GetAttribute("HeroId")=="OrangeNinja"
   and match~=nil and match.phase=="InProgress" and Teams.IsParticipant(p),
-  canCast=live and not (fighter.sleep and fighter.sleep.active) and fighter.logic.mode=="Idle" and fighter.logic.nextAttackAt<=workspace:GetServerTimeNow()
+  canCast=live and Fighters.CanStartAbility(fighter)
    and not fighter.root.Anchored and not h.busy(p),
   context={level=profile.Level,rank=math.min(Config.PlayableMaxRank,profile.Learned.KCM or 0),hagoromo=r.hagoromo.granted,alive=live,
    fullKurama=Kurama.IsActive(p),kuramaCooldown=Kurama.IsLocked(p),sageRemaining=left,sageAuraPresent=aura},

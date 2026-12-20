@@ -7,10 +7,14 @@ export type State = { life: number, serial: number, active: Cast?, ready: { [str
 local Rules = {}
 function Rules.new(life: number): State return { life = life, serial = 0, active = nil, ready = {} } end
 function Rules.remaining(state: State, id: string, now: number): number return math.max(0, (state.ready[id] or 0) - now) end
+-- The basic attack timer only gates the next swing. Casting never resets it.
+function Rules.allowsCast(mode: string): boolean
+	return mode == "Idle" or mode == "Attacking"
+end
 function Rules.request(state: State, id: string, definition: Definition, now: number, requestId: number,
-	mode: string, nextM1: number, allowed: boolean): (Cast?, string)
-	if not allowed or mode == "Dead" or mode == "Stunned" then return nil, "Unavailable" end
-	if state.active or mode ~= "Idle" or now < nextM1 then return nil, "Busy" end
+	mode: string, allowed: boolean): (Cast?, string)
+	if not allowed or not Rules.allowsCast(mode) then return nil, "Unavailable" end
+	if state.active then return nil, "Busy" end
 	if Rules.remaining(state, id, now) > 0 then return nil, "Cooldown" end
 	state.serial += 1
 	local cast: Cast = { id = state.serial, life = state.life, abilityId = id, requestId = requestId,

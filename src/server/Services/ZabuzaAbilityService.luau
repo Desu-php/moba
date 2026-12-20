@@ -236,7 +236,7 @@ function Z.TryCast(player,id,now,target)
  local rank=profile.Learned[spell.line] or 0
  if rank<1 or (id=="ZabuzaWave" and rank<3) then return false,"Unlearned" end
  local f=Fighters.GetOrCreate(m)
- if not f or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or (f.castLockUntil or 0)>now or (f.sleep and f.sleep.active) or m:GetAttribute("ZabuzaCast") then return false,"Busy" end
+ if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now or m:GetAttribute("ZabuzaCast") then return false,"Busy" end
  if id=="ZabuzaMist" and m:GetAttribute("ZabuzaMist") then return false,"Unavailable" end
  if id=="ZabuzaVanish" and (not m:GetAttribute("ZabuzaMist") or m:GetAttribute("ZabuzaHidden")) then return false,"Unavailable" end
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true

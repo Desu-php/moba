@@ -37,7 +37,7 @@ function S.TryCast(p:Player,request:number,now:number,target:any,head:boolean):(
  local h=hooks;local model=p.Character;local form=activeForm(p,head)
  if not h or not model or not form then return false,"Form" end
  local f=Fighters.Get(model)
- if not f or not Damage.CanAct(model) or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or f.root.Anchored or casts[p] or h.busy(p) then return false,"Busy" end
+ if not f or not Damage.CanAct(model) or not Fighters.CanStartAbility(f) or f.root.Anchored or casts[p] or h.busy(p) then return false,"Busy" end
  if now<S.Ready(p,head) then return false,"Cooldown" end
  if typeof(target)~="Vector3" or not Hitboxes.IsFiniteCFrame(CFrame.new(target)) then return false,"Target" end
  local delta=(target-f.root.Position)*Vector3.new(1,0,1)

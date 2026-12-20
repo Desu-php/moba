@@ -133,9 +133,7 @@ function Controller.Unavailable(summonOrder: boolean?): string?
 		return if left>0 then string.format("Вы под контролем ещё %.1f с",left) else "Вы под контролем"
 	end
 	if not summonOrder and model:GetAttribute("AbilityId") ~= "" and model:GetAttribute("AbilityId") ~= nil then return "Подготовка" end
-	local nextM1 = model:GetAttribute("CombatNextAttackAt")
-	if not summonOrder and typeof(nextM1) == "number" and nextM1 > workspace:GetServerTimeNow() then return "Восстановление" end
-	if pendingId > 0 and workspace:GetServerTimeNow() - pendingAt < 1.5 then return "Ожидание ответа" end
+	if pendingId > 0 and now - pendingAt < 1.5 then return "Ожидание ответа" end
 	return nil
 end
 local function eyeActivation(id:string):Kit.EyeActivation?

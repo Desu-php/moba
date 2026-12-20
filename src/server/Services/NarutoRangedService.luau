@@ -78,8 +78,8 @@ function S.TryCast(p:Player,id:string,requestId:number,now:number,target:any):(b
  if not grant or not kcmCast then publish(r,nil);return false,"Rikudo" end
  if r.kcmCast and r.kcmCast~=kcmCast then cancel(r) end;r.kcmCast=kcmCast
  local fighter=Fighters.Get(r.model)
- if not fighter or not Damage.CanAct(r.model) or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now
-  or (fighter.sleep and fighter.sleep.active) or fighter.root.Anchored or h.busy(p) or S.Busy(p) then return false,"Busy" end
+ if not fighter or not Damage.CanAct(r.model) or not Fighters.CanStartAbility(fighter)
+  or fighter.root.Anchored or h.busy(p) or S.Busy(p) then return false,"Busy" end
  if typeof(target)~="Vector3" or not Hitboxes.IsFiniteCFrame(CFrame.new(target)) then return false,"Target" end
  local point=target :: Vector3;local origin=fighter.root.Position
  if (point-origin).Magnitude>Units.toStuds(Domain.RangeWarcraft) then return false,"Range" end

@@ -173,8 +173,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   local fighter=Fighters.Get(s.model);if fighter then Fighters.LockCast(fighter,0) end
   emit(s,"NagashiEnd",r.Position,0,.1);publish(s);return true,"Cancelled"
  end
- local f=Fighters.GetOrCreate(s.model);if not f or f.logic.mode=="Stunned" or (f.sleep and f.sleep.active) then return false,"Контроль" end
- if id=="KirinPrepare" and f.logic.mode=="Attacking" then return false,"Завершите текущую атаку" end
+ local f=Fighters.GetOrCreate(s.model);if not f or not Fighters.CanStartAbility(f) then return false,"Контроль" end
  local rank=profile.Learned[d.line] or 0
  local opening=SimpleKit.eyeActivation("Sasuke",id,profile.Learned.SasukeEyes or 0,s.mode>0)
  local mode=if opening then opening.mode else s.mode

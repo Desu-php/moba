@@ -60,7 +60,7 @@ function S.TryCast(p:Player,id:string,_request:number,now:number,target:any):(bo
  local s=h.session(p);local source=p.Character
  if not s or not source or p:GetAttribute("HeroId")~="OrangeNinja" or not Damage.CanAct(source) then return false,"Unavailable" end
  local f=Fighters.Get(source);local r=record(p)
- if not f or now<r.busyUntil or h.busy(p) or f.logic.mode~="Idle" or (f.sleep and f.sleep.active) or f.logic.nextAttackAt>now then return false,"Busy" end
+ if not f or now<r.busyUntil or h.busy(p) or not Fighters.CanStartAbility(f) then return false,"Busy" end
  local charge=s.q.active
  if not charge or not Rules.allowed(id,charge.variant,charge.phase,now,charge.readyAt,charge.expiresAt,h.kcmRank(p),charge.shurikenUpgradeBase~=nil) then return false,"Window" end
  if now<(r.ready[id] or 0) then return false,"Cooldown" end

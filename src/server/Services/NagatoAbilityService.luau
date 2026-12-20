@@ -89,8 +89,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 	local sharedMadara=source~=nil and source:GetAttribute("HeroId")=="Madara" and (id=="RinneStatue" or id=="KyuinShield" or id=="KyuinDrain" or id=="KyuinCancel" or id=="ReceiverStance" or id=="ReceiverThrow")
 	if not spell or not source or not profile or not pool or (source:GetAttribute("HeroId")~="Nagato" and not sharedObito and not sharedMadara) then return false,"Unavailable" end
 	local fighter = Fighters.GetOrCreate(source)
-	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or ((fighter.castLockUntil or 0)>now and id~="KyuinCancel")
-		or (fighter.sleep and fighter.sleep.active) then return false,"Busy" end
+	if not fighter or not Fighters.CanStartAbility(fighter) or ((fighter.castLockUntil or 0)>now and id~="KyuinCancel") then return false,"Busy" end
 	local rank = profile.Learned[if sharedMadara then "MadaraEye" elseif sharedObito then "ObitoEye" else spell.line] or 0
 	if rank<(spell.minRank or 1) then return false,"Unlearned" end
 	local cooldownKey=Definitions.cooldownKey(id)

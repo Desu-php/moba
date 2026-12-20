@@ -217,7 +217,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
 	if Kcm.Blocked(model,id) then return false,"Form" end
  if id=="MeditationToggle" or id=="MeditationRecall" then
   if targetValue~=nil then return false,"Malformed" end
-  if fighter.logic.mode~="Idle" or session.selfControlUntil>now then return false,"Busy" end
+  if not Fighters.CanStartAbility(fighter) or session.selfControlUntil>now then return false,"Busy" end
   if id=="MeditationToggle" then
    session.meditationMode=not session.meditationMode
   else
@@ -229,7 +229,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
   publish(player,session,now); return true,"Accepted"
  end
 	if id=="CloneCommand" or id=="GamakichiOil" or id=="GamakichiChop" then return false,"Unavailable" end
-	if (fighter.sleep and fighter.sleep.active) or fighter.logic.mode ~= "Idle" or fighter.logic.nextAttackAt > now or session.selfControlUntil > now
+	if not Fighters.CanStartAbility(fighter) or session.selfControlUntil > now
 		or (model:GetAttribute("AbilityId") ~= nil and model:GetAttribute("AbilityId") ~= "") then return false, "Busy" end
 	if id=="RasenshurikenThrow" then
         local cast=session.q.active;local profile=Progression.Get(player)

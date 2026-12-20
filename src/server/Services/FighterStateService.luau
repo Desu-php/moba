@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.CombatConfig)
 local State = require(Shared.Combat.CombatState)
+local AbilityState = require(Shared.Combat.AbilityState)
 local Life = require(script.Parent.CombatLifeService)
 local Heroes = require(Shared.Config.HeroConfig)
 local Structures = require(Shared.Game.StructureRules)
@@ -185,6 +186,9 @@ function FighterStateService.GetWalkSpeed(character: Model): number
 end
 function FighterStateService.Get(character: Model): Fighter?
 	return fighters[character]
+end
+function FighterStateService.CanStartAbility(fighter: Fighter): boolean
+	return AbilityState.allowsCast(fighter.logic.mode) and not (fighter.sleep and fighter.sleep.active)
 end
 function FighterStateService.Reset()
 	for character in fighters do FighterStateService.Remove(character) end

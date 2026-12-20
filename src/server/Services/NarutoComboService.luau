@@ -68,7 +68,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  local h=hooks;local model=p.Character;local f=if model then Fighters.Get(model) else nil
  if not h or not model or not f or p:GetAttribute("HeroId")~="OrangeNinja" or not Damage.CanAct(model) then return false,"Unavailable" end
  if request~=request or request%1~=0 or request<1 or request==math.huge or now~=now or math.abs(now)==math.huge then return false,"Malformed" end
- if casts[p] or h.busy(p) or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or f.root.Anchored or (f.sleep and f.sleep.active) then return false,"Busy" end
+ if casts[p] or h.busy(p) or not Fighters.CanStartAbility(f) or f.root.Anchored then return false,"Busy" end
  if id~="CloneShuriken" and id~="KuramaCloneCombo" then return false,"Unsupported" end
  local profile=Progress.Get(p);local rank=if profile then profile.Learned.ShadowClones or 0 else 0
  if rank<1 or rank>4 then return false,"Unlearned" end

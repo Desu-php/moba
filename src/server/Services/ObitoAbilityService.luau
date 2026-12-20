@@ -319,7 +319,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		spell=D.Spells[id]
 	end
 	local fighter=Fighters.GetOrCreate(source)
-	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or (fighter.sleep and fighter.sleep.active)
+	if not fighter or not Fighters.CanStartAbility(fighter)
 		or (fighter.castLockUntil or 0)>now or ((source:GetAttribute("ObitoChannelUntil") or 0) :: number)>now then return false,"Busy" end
 	local eye=source:GetAttribute("ObitoEye")==true
 	local phased=source:GetAttribute("ObitoPhase")==true
