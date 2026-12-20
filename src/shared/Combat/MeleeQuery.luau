@@ -60,19 +60,13 @@ local function score(origin: CFrame, model: Model, position: Vector3, preferred:
 	return Rules.aimScore(point.X, -point.Z, model:GetAttribute("EntityKind") == "Hero", model == preferred, reach)
 end
 
-function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, originOverride: CFrame?, acquire: boolean?, preferred: Model?, cursor: Model?, locked: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})
+function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, originOverride: CFrame?, preferred: Model?, cursor: Model?, locked: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})
 	local origin = originOverride or root.CFrame
 	local box, size = MeleeQuery.Bounds(origin, profile)
 	if not MeleeQuery.IsFiniteCFrame(origin) then
 		return {}, box, size, {}
 	end
 	local standard = profile.MeleeStyle ~= "" and profile.MaxTargetDistance <= 6
-	if acquire then
-		local reach = Rules.assistReach(profile.MaxTargetDistance)
-		box = origin * CFrame.new(0, 0, -reach/2)
-		local width = if standard then 2 * reach * math.sin(math.rad(Rules.TrackingAngle)) else reach + 2
-		size = Vector3.new(width, size.Y, reach)
-	end
 	local overlap = OverlapParams.new()
 	overlap.FilterType = Enum.RaycastFilterType.Exclude
 	overlap.FilterDescendantsInstances = { attacker }
@@ -138,11 +132,7 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 		local kind = character:GetAttribute("EntityKind")
 		local physical = radius > 0 or kind == "Tower" or kind == "Base"
 			or (attacker:GetAttribute("TeamId") ~= nil and character:GetAttribute("TeamId") == attacker:GetAttribute("TeamId"))
-		if acquire then
-			if physical then continue end
-			local point = origin:PointToObjectSpace(contact)
-			if not Rules.inAssistCone(point.X, -point.Z, point.Y, profile.MaxTargetDistance) then continue end
-		elseif standard and not physical and not segment then
+		if standard and not physical and not segment then
 			local point = origin:PointToObjectSpace(contact)
 			if not Rules.inStrikeCone(point.X, -point.Z, point.Y, profile.MaxTargetDistance) then continue end
 		elseif delta.Magnitude > profile.MaxTargetDistance + radius then continue end
@@ -161,7 +151,7 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 		end
 	end
 	local summons = Workspace:FindFirstChild("HeroSummons")
-	if summons and not acquire and (not locked or locked:GetAttribute("NativeAoda")) then
+	if summons and (not locked or locked:GetAttribute("NativeAoda")) then
 		local now = Workspace:GetServerTimeNow()
 		local contactBox, contactSize = physicalBounds(origin, profile)
 		for _, snake in if locked then {locked} else summons:GetChildren() do
@@ -216,20 +206,11 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
  return targets, box, size, contacts
 end
 
--- Physical contact stays available for structures, giant bodies and the ally-wake interaction.
-function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?, originOverride: CFrame?, cursor: Model?, locked: Model?): (Humanoid?, Vector3?, boolean)
-	local origin = originOverride or root.CFrame
-	local hits, _, _, directPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, origin, false, preferred, cursor, locked)
-	local direct = hits[1]
-	local directPoint = if direct then directPoints[direct] else nil
-	if profile.MeleeStyle == "" then return direct, directPoint, direct ~= nil end
-	if direct and direct.Parent and attacker:GetAttribute("TeamId") ~= nil and direct.Parent:GetAttribute("TeamId") == attacker:GetAttribute("TeamId") then return direct, directPoint, true end
-	-- A target already in reach wins over a step, unless the player explicitly
-	-- points at another legal target. Skip the second overlap in the common case.
-	if direct and (not cursor or direct.Parent == cursor) then return direct, directPoint, true end
-	local assisted, _, _, nearPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, origin, true, preferred, cursor, locked)
-	local near = assisted[1]
-	if near and (not direct or near.Parent == cursor) then return near, nearPoints[near], false end
-	return direct, directPoint, direct ~= nil
+-- The best single target in the struck volume. Physical contact stays
+-- available for structures, giant bodies and the ally-wake interaction.
+function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?, originOverride: CFrame?, cursor: Model?, locked: Model?): (Humanoid?, Vector3?)
+	local hits, _, _, points = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, originOverride or root.CFrame, preferred, cursor, locked)
+	local hit = hits[1]
+	return hit, if hit then points[hit] else nil
 end
 return MeleeQuery

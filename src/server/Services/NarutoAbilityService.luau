@@ -584,22 +584,13 @@ function Service.Start()
 			elseif fighter.logic.mode == "Stunned" or (fighter.sleep and fighter.sleep.active) then cancelQ(player, session, workspace:GetServerTimeNow()) end
 		end
 	end)
-	Combat.AttackStarted.Event:Connect(function(fighter: Fighters.Fighter)
+	-- The swing's own locked target, not a second search along the body's facing.
+	Combat.AttackStarted.Event:Connect(function(fighter: Fighters.Fighter, target: Model?)
 		local player = fighter.player; local session = if player then sessions[player] else nil
 		if not player or not session then return end
-		local candidates = Hitboxes.GetTargets(fighter.character, fighter.root, fighter.profile)
-		local chosen: Model? = nil; local nearest = math.huge
-		for _, humanoid in candidates do
-			local target = humanoid.Parent
-			if target and target:IsA("Model") and not target:FindFirstChildOfClass("ForceField") and Damage.CanDamage(fighter.character, target) then
-				local root = target:FindFirstChild("HumanoidRootPart")
-				if root and root:IsA("BasePart") then
-					local distance = (root.Position - fighter.root.Position).Magnitude
-					if distance < nearest then nearest = distance; chosen = target end
-				end
-			end
-		end
-		Kcm.OnAttackStarted(player,chosen~=nil)
+		local hostile = target ~= nil and target.Parent ~= nil and not target:FindFirstChildOfClass("ForceField")
+			and Damage.CanDamage(fighter.character, target)
+		Kcm.OnAttackStarted(player, hostile)
 	end)
 	Combat.SetAttackGuard(function(fighter: Fighters.Fighter): boolean
 		if fighter.player and (Bomb.Busy(fighter.player) or Extra.Busy(fighter.player) or Combo.Busy(fighter.player)) then return false end

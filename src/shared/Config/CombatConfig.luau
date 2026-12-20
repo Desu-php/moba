@@ -138,6 +138,9 @@ return table.freeze({
 	RemoteLimit = table.freeze({ Burst = 8, RequestsPerSecond = 20, RejectReplyInterval = 0.25 }),
 	MaxRequestId = 2147483647,
 	PredictionTimeout = 1.5,
+	-- Replication interpolation added to network latency when a server
+	-- check replays what an attacker saw. Bounded by MeleeHistory.MaxAge.
+	ViewDelay = 0.12,
 	CharacterReadyTimeout = 15,
 	PositionEpsilon = 0.001,
 	AnimationFadeTime = 0.06,

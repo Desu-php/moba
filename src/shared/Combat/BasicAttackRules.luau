@@ -44,60 +44,37 @@ function Rules.roll(count:number,sides:number,random:(number,number)->number):nu
  return result
 end
 -- Half-angles in degrees. The outer edge of the hand strike fits inside
--- the original 6.5-stud wide box at full reach. Only a central aim can step.
+-- the original 6.5-stud wide box at full reach. TrackingAngle only breaks
+-- ties between free-aim candidates near the pointer.
 Rules.AssistAngle = 32
-Rules.MaxStep = 2.5
 Rules.TrackingAngle = 8
 local strikeSlope = math.tan(math.rad(Rules.AssistAngle))
-local stepSlope = math.tan(math.rad(Rules.TrackingAngle))
-local longSlope = math.tan(math.rad(30))
 local epsilon = 1e-5 -- CFrame transforms round to float32 at the sector boundary.
+
+-- Target-locked attack, as in MOBA basic attacks. A swing starts when the
+-- target is within weapon reach plus a small tolerance for the attacker's
+-- delayed view. Once it has started, the impact only needs the same target
+-- inside the leash. Running cannot escape a committed swing; a long dash,
+-- a blink, death, invisibility or a wall can.
+Rules.StartTolerance = 1.5
+Rules.Leash = 4
+Rules.MaxRise = 3
 
 function Rules.inStrikeCone(side: number, forward: number, height: number, reach: number): boolean
 	return forward > 0 and math.abs(side) <= forward * strikeSlope + epsilon and math.abs(height) <= 2.5
 		and side*side + forward*forward + height*height <= reach*reach + epsilon
 end
 
-function Rules.assistReach(reach: number): number
-	return reach + (if reach <= 6 then Rules.MaxStep else 1.75)
+-- Offset from the attacker's root to the target's root. Facing is irrelevant:
+-- the attacker turns to its lock. The body radius extends a giant's reach.
+function Rules.withinReach(dx: number, dy: number, dz: number, reach: number, radius: number, extra: number): boolean
+	if not (math.abs(dy) <= Rules.MaxRise) then return false end
+	local limit = reach + math.max(0, radius) + extra
+	return dx*dx + dz*dz <= limit*limit + epsilon
 end
 
-function Rules.inAssistCone(side: number, forward: number, height: number, reach: number): boolean
-	if forward <= 0 or math.abs(height) > 2.5 then return false end
-	if reach > 6 then
-		return math.abs(side) <= forward * longSlope and side*side + forward*forward + height*height <= Rules.assistReach(reach)^2
-	end
-	-- A horizontal step can't pay for vertical separation from the target.
-	local limit = math.sqrt(math.max(0, reach*reach - height*height)) + Rules.MaxStep
-	return math.abs(side) <= forward * stepSlope + epsilon and side*side + forward*forward <= limit*limit + epsilon
-end
-
-local function stepGap(distance: number, height: number, reach: number): number
-	return distance - math.sqrt(math.max(0, reach*reach - height*height)) + .35
-end
-
-function Rules.approachStep(distance: number, height: number, reach: number, direct: boolean): number
-	if direct then return 0 end
-	if reach > 6 then return math.clamp(distance - 3.7, 0, 1.75) end
-	return math.clamp(stepGap(distance, height, reach), 0, Rules.MaxStep)
-end
-
--- The step is a finite allowance for this one swing, independent of normal
--- running. Recheck the gap as both players move. Strafing or retreat cancels it.
-local toward = math.cos(math.rad(Rules.AssistAngle))
-function Rules.canApproach(alignment: number?): boolean
-	return alignment == nil or alignment >= toward
-end
-
-function Rules.stepAllowance(budget: number, alignment: number?, forward: number, height: number, reach: number): number
-	if not Rules.canApproach(alignment) or forward <= 0 or math.abs(height) > 2.5 then return 0 end
-	-- During a chase the displayed victim trails the server by several studs.
-	-- Honour the validated step except at body contact. A stationary fighter
-	-- can still stop at weapon reach, and a long weapon keeps its original lead.
-	if alignment ~= nil or reach > 6 then
-		return math.clamp(forward - (if reach > 6 then 3.7 else 2.5), 0, budget)
-	end
-	return math.clamp(stepGap(forward, height, reach), 0, budget)
+function Rules.startReach(reach: number): number
+	return reach + Rules.StartTolerance
 end
 
 function Rules.aimScore(side: number, forward: number, hero: boolean, preferred: boolean, reach: number): number

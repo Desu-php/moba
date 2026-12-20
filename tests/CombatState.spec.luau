@@ -87,7 +87,7 @@ check("centred minion can be last-hit over held hero", score(0, 2, false, false)
 check("outside centre prefer precise angle to previous target", score(15, 3, false, false) < score(16, 4, true, true))
 check("contact bounds", melee.HitboxSize.X == 6.5 and melee.MaxTargets == 1 and melee.MaxTargetDistance == 6)
 check("large forms retain original profile", Config.Profiles.MadaraSusanoo.ContactWindow == .10
-	and Config.Profiles.SasukeSusanoo.HitboxSize.X == 12 and Rate.assistReach(13) == 14.75)
+	and Config.Profiles.SasukeSusanoo.HitboxSize.X == 12 and Rate.startReach(13) == 13 + Rate.StartTolerance)
 check("Kurama keeps its separate sweep", Config.Profiles.Kurama.ContactWindow == 0)
 local lengths: {[string]: number} = {Shinobi=2, RockLee=3, MightGuy=3}
 for style, count in lengths do
@@ -115,11 +115,15 @@ for _, sign in {-1, 1} do
 end
 check("contact rejects back, height and excess range", not Rate.inStrikeCone(0,-3,0,6)
 	and not Rate.inStrikeCone(0,4,2.51,6) and not Rate.inStrikeCone(0,6.01,0,6))
-check("assist requires a central direction", Rate.inAssistCone(.5,7,0,6) and not Rate.inAssistCone(2.3,6.5,0,6))
-check("step never adds reach to the strike", Rate.inAssistCone(0,8.5,0,6) and not Rate.inStrikeCone(0,8.5,0,6)
-	and not Rate.inAssistCone(0,8.51,0,6) and not Rate.inAssistCone(0,8.25,2.5,6))
-check("assist rejects back and height", not Rate.inAssistCone(0,-4,0,6) and not Rate.inAssistCone(0,4,3,6))
-check("direct contact never pulls the attacker", Rate.approachStep(5.9,0,6,true)==0 and Rate.approachStep(10,0,13,true)==0)
-check("assisted step only pays for missing distance", Rate.approachStep(6.1,0,6,false)<.5
-	and Rate.approachStep(8.5,0,6,false)==Rate.MaxStep)
+-- Locked swings: facing is irrelevant, reach is horizontal from root to
+-- root plus the body radius, the start tolerance and the impact leash.
+check("lock reach ignores facing", Rate.withinReach(-6,0,0,6,0,0) and Rate.withinReach(0,0,-6,6,0,0)
+	and Rate.withinReach(4.24,0,4.24,6,0,0))
+check("lock reach rejects excess range and height", not Rate.withinReach(6.01,0,0,6,0,0)
+	and not Rate.withinReach(0,Rate.MaxRise+.01,1,6,0,0) and not Rate.withinReach(0,0/0,1,6,0,0))
+check("start tolerance and leash extend only their own phase",
+	Rate.withinReach(6+Rate.StartTolerance,0,0,6,0,Rate.StartTolerance) and not Rate.withinReach(6+Rate.StartTolerance+.01,0,0,6,0,Rate.StartTolerance)
+	and Rate.withinReach(6+Rate.Leash,0,0,6,0,Rate.Leash) and not Rate.withinReach(6+Rate.Leash+.01,0,0,6,0,Rate.Leash))
+check("leash covers what start admits", Rate.Leash > Rate.StartTolerance)
+check("body radius extends a giant's reach", Rate.withinReach(9,0,0,6,3,0) and not Rate.withinReach(9,0,0,6,-3,0))
 print(string.format("ALL PASS: %d basic attack/state checks",passed))

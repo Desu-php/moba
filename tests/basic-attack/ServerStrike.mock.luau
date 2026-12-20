@@ -204,7 +204,7 @@ local function attack(mode,t)
 end
 creep.HumanoidRootPart.Position=move*2
 assert(attack("Auto",nil)=="Rejected" and packet.reason=="Malformed")
-assert(attack("Auto",hero)=="Rejected" and packet.reason=="OutOfReach","stale contact cannot hit a creep")
+assert(attack("Auto",hero)=="Rejected" and packet.reason=="OutOfReach","a hero beyond start reach cannot be locked")
 assert(fighter.logic.attackSerial==0 and fighter.logic.nextAttackAt==0)
 hero.HumanoidRootPart.Position=move*7.5
 hero.Hidden=true
@@ -213,25 +213,28 @@ hero.Hidden=false
 wall=true
 assert(attack("Auto",hero)=="Rejected" and packet.reason=="OutOfReach")
 wall=false
-assert(attack("Auto",hero)=="Started" and packet.kind=="Started")
-assert(fighter.swingTarget==hero and math.abs(packet.approachStep.Magnitude - 1.85)<.001)
-now=packet.attack.hitAt
+assert(attack("Auto",hero)=="Started" and packet.kind=="Started" and packet.approachStep==nil)
+assert(fighter.swingTarget==hero,"the swing locks the named hero")
+-- Both keep moving through the windup. The victim runs away, the attacker
+-- follows part of the way: the lock still lands once, at impact.
+local due=packet.attack.hitAt
+now=due-.01
 run.Heartbeat:Fire()
-assert(#hits==0,"untravelled step does not grant damage")
-now+=.05
-root.Position=move*(3+1.85)
-hero.HumanoidRootPart.Position=move*(3+7.5)
+assert(#hits==0,"no damage before impact")
+root.Position=move*1.5
+hero.HumanoidRootPart.Position=move*(7.5+2.5)
+now=due
 run.Heartbeat:Fire()
 run.Heartbeat:Fire()
 assert(#hits==1 and hits[1]==hero,"one hit on the fleeing target")
 now=fighter.logic.nextAttackAt-.05
 assert(attack("Auto",hero)=="Buffered")
-hero.HumanoidRootPart.Position=move*20
+hero.HumanoidRootPart.Position=move*30
 now=fighter.logic.nextAttackAt
 run.Heartbeat:Fire()
 assert(packet.kind=="Rejected" and packet.reason=="OutOfReach" and fighter.logic.attackSerial==1,"buffer must recheck reach")
 creep.HumanoidRootPart.Position=root.Position+move*3
-assert(attack("Press",nil)=="Started" and fighter.swingTarget==creep,"desktop targeting unchanged")
+assert(attack("Press",nil)=="Started" and fighter.swingTarget==creep,"free aim locks the unit in its sector")
 
 local function ready()
  now=fighter.logic.nextAttackAt+.5
@@ -245,11 +248,12 @@ local function hit()
 end
 local side=Vector3.new(0,0,1)
 ready()
-hero.HumanoidRootPart.Position=root.Position+move*7+side*2
-assert(attack("Auto",hero)=="Started" and packet.approachStep:Dot(side) > 0,"step tracks a lateral move during input delay")
+hero.HumanoidRootPart.Position=root.Position+move*6+side*3
+assert(attack("Auto",hero)=="Started" and fighter.swingDirection:Dot(side) > .4,"the swing turns to a target moved aside")
 ready()
 hero.HumanoidRootPart.Position=root.Position-move*4
-assert(attack("Auto",hero)=="Rejected","a reversed heading cannot request the step")
+assert(attack("Auto",hero)=="Started" and fighter.swingDirection:Dot(move) < -.99,"a lock behind the attacker turns it around")
+hit()
 ready()
 local wakeHits=#hits
 hero.TeamId,hero.Sleeping="Blue",false
@@ -283,6 +287,7 @@ hero.LifeId=1
 now=due
 run.Heartbeat:Fire()
 assert(packet.kind=="Rejected" and fighter.logic.attackSerial==old and fighter.logic.nextAttackAt==due,"life changed during queue")
+local leash=fighter.profile.MaxTargetDistance+rules.Leash
 local cases={
  {"wall",function(b) wall=b end},
  {"death",function(b) hero.Humanoid.Health=if b then 0 else 500 end},
@@ -290,7 +295,7 @@ local cases={
  {"invulnerable",function(b) hero.ForceField=b end},
  {"new life",function(b) hero.LifeId=if b then 99 else 1 end},
  {"new round",function(b) hero.RoundId=if b then 42 else nil end},
- {"range",function(b) hero.HumanoidRootPart.Position=root.Position+move*(if b then 9 else 4) end},
+ {"leash",function(b) hero.HumanoidRootPart.Position=root.Position+move*(if b then leash+.5 else 4) end},
 }
 for _,case in cases do
  ready()
@@ -307,22 +312,22 @@ for _,profileId in {"Zabuza","MadaraSusanoo","MadaraPerfectSusanoo","ItachiSusan
  fighter.profile=config.Profiles[profileId]
  hero.HumanoidRootPart.Position=root.Position+move*10
  local count=#hits
- assert(attack("Auto",hero)=="Started" and not packet.approachStep,profileId.." long range")
+ assert(attack("Auto",hero)=="Started",profileId.." long range")
  hero.HumanoidRootPart.Position=root.Position+side*10
  hit()
  assert(#hits==count+1 and hits[#hits]==hero,profileId.." tracks selected hero and never cleaves a bystander")
 end
 fighter.profileId="OrangeNinja"
 fighter.profile=config.Profiles.OrangeNinja
--- A planted attacker made contact at 5.8. Ordinary running during the
--- windup must not turn this into a missed swing or permit a free dash.
+-- Contact at 5.8 with an ordinary runner. Running through the windup cannot
+-- escape the lock. A wall, a blink, a retreat past the leash or stealth can.
 for _,result in {"run","wall","blink","retreat","stealth"} do
  ready()
  local before=#hits
  local origin=root.Position
  local b=hero.HumanoidRootPart
  b.Position=origin+move*5.8
- assert(attack("Auto",hero)=="Started" and not packet.approachStep)
+ assert(attack("Auto",hero)=="Started")
  local start,due=now,packet.attack.hitAt
  while now<due do
   now=math.min(due,now+.02)
@@ -338,47 +343,14 @@ for _,result in {"run","wall","blink","retreat","stealth"} do
  assert(#hits==before+(if result=="run" then 1 else 0),"windup exit: "..result)
  wall,hero.KakashiConcealed,root.Position=false,false,origin
 end
--- A real approach reaches the opponent before the windup ends. Keep
--- the confirmed contact while the attacker plants for the last frames.
-do
- ready()
- local before=#hits
- local body=hero.HumanoidRootPart
- body.Position=root.Position+move*7.5
- assert(attack("Auto",hero)=="Started" and packet.approachStep)
- local due=packet.attack.hitAt
- root.Position+=packet.approachStep
- now=due-.06
- run.Heartbeat:Fire()
- assert(#hits==before,"approach cannot deal early damage")
- body.Position+=move*(17*.06)
- hit()
- assert(#hits==before+1 and hits[#hits]==hero,"lost contact after the verified approach")
-end
--- Movement replication may deliver the final step just after the
--- regular contact window. Never claim it beyond animation recovery.
-for _,late in {false,true} do
- ready()
- local before=#hits
- local body=hero.HumanoidRootPart
- body.Position=root.Position+move*8.1
- assert(attack("Auto",hero)=="Started" and packet.approachStep)
- local attackData,offset=packet.attack,packet.approachStep
- now=attackData.hitAt+fighter.profile.ContactWindow
- run.Heartbeat:Fire()
- assert(#hits==before,"no borrowed distance while waiting for the step")
- root.Position+=offset
- now=if late then attackData.endsAt+.01 else now+.02
- run.Heartbeat:Fire()
- assert(#hits==before+(if late then 0 else 1),"late step crossed recovery boundary")
-end
--- Both heroes run at 17 studs/s. The server sees a gap of 8.7, outside
--- even the step, while the target seen 180 ms earlier is 5.64 away.
+-- Both heroes run at 17 studs/s with a server gap of 10.5, beyond start
+-- reach. The attacker's screen shows the target where it was up to its
+-- latency plus the interpolation delay earlier; the server rewinds that far.
 do
  local body=hero.HumanoidRootPart
  hero.LifeId=1
  refs[hero]={character=hero,root=body,humanoid=hero.Humanoid,logic=state.new(),profileId=fighter.profileId,profile=fighter.profile}
- local speed,gap=17,8.7
+ local speed,gap=17,10.5
  local function runFrame()
   now+=.02
   root.Position+=move*(speed*.02)
@@ -393,41 +365,54 @@ do
  end
  for _,mode in {"Auto","Pin"} do
   ready()
-  for _=1,15 do runFrame() end
-  denied(mode,"no extra reach without latency")
-  local stride=modules.MeleeHistory.stride(hero,body.Position,move,now,speed)
-  assert(stride>.8 and stride<=speed*.05,"approach must anticipate a running target")
-  assert(modules.MeleeHistory.stride(hero,body.Position,-move,now,speed)==0,"no step for an approaching victim")
-  assert(modules.MeleeHistory.stride(hero,body.Position+move*5,move,now,speed)==0,"no step for a blink")
+  for _=1,20 do runFrame() end
+  denied(mode,"interpolation alone does not cover this gap")
   ping=.18
-  local origin=CFrame.lookAlong(root.Position,move)
-  assert(modules.MeleeHistory.contact(own,hero,origin,fighter.profile,move,now,ping)==hero.Humanoid,"missing chase history")
   wall=true
   denied(mode,"wall must block a historical target")
   wall=false
   hero.LifeId+=1
   denied(mode,"old samples cannot select a new life")
-  for _=1,15 do runFrame() end
+  for _=1,20 do runFrame() end
   local before=#hits
-  assert(attack(mode,hero)=="Started",mode.." rejected visible fleeing hero at 5.64 studs")
-  assert(fighter.swingTarget==hero and not packet.approachStep,"historical contact must not grant a movement step")
+  assert(attack(mode,hero)=="Started",mode.." rejected a fleeing hero shown in reach")
+  assert(fighter.swingTarget==hero)
   local impact=packet.attack.hitAt
   for _=1,20 do
    runFrame()
    if now<impact then assert(#hits==before,"chase bypassed windup") end
   end
   assert(#hits==before+1 and hits[#hits]==hero,mode.." must hit the fleeing hero exactly once")
-  -- The admission check cannot commit damage through a new wall or a blink.
+  -- The admission cannot commit damage through a new wall or a blink.
   ready()
-  for _=1,15 do runFrame() end
+  for _=1,20 do runFrame() end
   assert(attack(mode,hero)=="Started")
   if mode=="Auto" then wall=true else gap+=12 end
   for _=1,20 do runFrame() end
   assert(#hits==before+1,mode.." must recheck at impact")
-  wall,gap=false,8.7
+  wall,gap=false,10.5
   ping=0
  end
  refs[hero]=nil
+end
+-- The server's copy of a running attacker trails its client. A lead along its
+-- velocity, capped at walk speed over the view delay, covers that and no more.
+do
+ local edge=fighter.profile.MaxTargetDistance+rules.StartTolerance
+ local function place(gap,velocity)
+  ready()
+  root.AssemblyLinearVelocity=velocity
+  hero.HumanoidRootPart.Position=root.Position+move*gap
+  for _=1,10 do now+=.02;run.Heartbeat:Fire() end
+ end
+ place(edge+1.5,nil)
+ assert(attack("Auto",hero)=="Rejected","a standing attacker gets no lead")
+ place(edge+1.5,move*17)
+ assert(attack("Auto",hero)=="Started","the trailing server copy of a running attacker")
+ hit()
+ place(edge+17*config.ViewDelay+.3,move*25.5)
+ assert(attack("Auto",hero)=="Rejected","the lead is capped by walk speed")
+ root.AssemblyLinearVelocity=nil
 end
 ready()
 local countAtStart=#hits
@@ -443,4 +428,4 @@ end
 for i=1,60 do now+=.025;run.Heartbeat:Fire() end
 local swings=fighter.logic.attackSerial-beforeSerial
 assert(swings>100 and swings<160 and #hits-countAtStart==swings,"bounded admission and one impact per attack")
-print("PASS server melee, pursuit under latency, long weapons, ally wake, lock, turn, farm, pin, buffer, wall, death, hiding, invulnerability, life, round, reach, 2500 inputs",swings,"swings")
+print("PASS server melee: locked swings between moving fighters, rewind under latency, leash, long weapons, ally wake, turn, farm, pin, buffer, wall, death, hiding, invulnerability, life, round, 2500 inputs",swings,"swings")

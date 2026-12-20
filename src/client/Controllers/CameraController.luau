@@ -416,8 +416,17 @@ local function faceCursor(model: Model, humanoid: Humanoid, root: BasePart)
 	if humanoid.WalkSpeed <= 0 or humanoid.PlatformStand or humanoid.Sit or root.Anchored
 		or model:GetAttribute("CombatDisabled") or model:GetAttribute("CombatState") == "Stunned" then return end
 	local strike = model:GetAttribute("CombatSwingDirection")
-	local direction = if typeof(strike)=="Vector3" and model:GetAttribute("CombatState")=="Attacking" then strike
-		elseif Controller.CanAim() then Controller.GetAimDirection() else nil
+	local direction: Vector3? = nil
+	if model:GetAttribute("CombatState")=="Attacking" then
+		-- A locked swing keeps facing its target while either fighter moves.
+		local focus = model:FindFirstChild("MeleeFocus")
+		local target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
+		local body = if target then target:FindFirstChild("HumanoidRootPart") else nil
+		local offset = if body and body:IsA("BasePart") then (body.Position-root.Position)*Vector3.new(1,0,1) else nil
+		direction = if offset and offset.Magnitude > .05 then offset.Unit elseif typeof(strike)=="Vector3" then strike else nil
+	elseif Controller.CanAim() then
+		direction = Controller.GetAimDirection()
+	end
 	if direction and direction.Magnitude > .001 and root.CFrame.LookVector:Dot(direction) < .999999 then
 		root.CFrame = CFrame.lookAlong(root.Position, direction)
 	end

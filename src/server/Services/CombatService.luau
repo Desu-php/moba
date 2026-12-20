@@ -34,7 +34,10 @@ local KuramaSwipe=require(script.Parent.KuramaSwipeService)
 local KuramaShape=require(Shared.Config.KuramaAvatarConfig)
 type Sweep={id:number,phase:number,origin:CFrame,seen:{[Humanoid]:boolean}}
 local sweeps:{[Model]:Sweep}=setmetatable({}, {__mode="k"})
-local CombatService = { AttackStarted = Instance.new("BindableEvent") }
+-- AttackStarted: a swing committed, with its locked target if any.
+-- AttackLanded: the swing connected with a target, by damage or by a
+-- prepared technique that replaced it. On-hit procs belong here.
+local CombatService = { AttackStarted = Instance.new("BindableEvent"), AttackLanded = Instance.new("BindableEvent") }
 -- A prepared melee technique may replace the ordinary strike after the server
 -- has verified contact. It must never consume itself merely on attack intent.
 local heroHits:{[string]:(Fighters.Fighter,Model,number)->()}={}
@@ -82,7 +85,7 @@ local function announceStart(fighter: Fighters.Fighter, strike: Strike.Strike)
 	fighter.attackRoundId = character:GetAttribute("RoundId")
 	fighter.attackProfileId = fighter.profileId
 	fighter.swingTarget = if strike.locked then strike.locked.model else nil
-	local direction, step = Strike.direction(fighter, strike, attack.hitAt - attack.startedAt)
+	local direction = Strike.direction(fighter, strike)
 	fighter.swingDirection = direction
 	character:SetAttribute("CombatSwingDirection", direction)
 	local focus = character:FindFirstChild("MeleeFocus") :: ObjectValue?
@@ -105,7 +108,7 @@ local function announceStart(fighter: Fighters.Fighter, strike: Strike.Strike)
 	end
 	if not wakeOnly then CombatService.AttackStarted:Fire(fighter, model) end
 	Metrics.calls += 1
-	remote:FireAllClients({kind="Started", snapshot=Fighters.Snapshot(fighter), attack=attack, approachStep=step})
+	remote:FireAllClients({kind="Started", snapshot=Fighters.Snapshot(fighter), attack=attack})
 	if Debug.LogCombat then
 		print(string.format("[Combat] %s M1-%d request=%d", character.Name, attack.step, attack.requestId))
 	end
@@ -242,7 +245,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		targets = swept
 	else
 		targets, box, size, contacts = Strike.contact(fighter, strike, Workspace:GetServerTimeNow())
-		if profile.ContactWindow > 0 then
+		if profile.ContactWindow > 0 and not strike.tracked then
 			if #targets == 0 then return end
 			attack.hitClaimed = true
 		end
@@ -263,7 +266,11 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		local victim = if isStructure then nil else Fighters.GetOrCreate(character)
 		if not isStructure and not victim then continue end
 		local handler = heroContacts[tostring(fighter.character:GetAttribute("HeroId"))] or contactHandler
-		if handler and handler(fighter, character) then continue end
+		if handler and handler(fighter, character) then
+			-- A prepared technique replaced this strike. It still connected.
+			CombatService.AttackLanded:Fire(fighter, character)
+			continue
+		end
 		local weaponRoll=AttackRules.roll(profile.DamageDice,profile.DamageSides,math.random)
 		local move = AttackRules.strike(profile.MeleeStyle, attack.step)
 		local power = if not move then 1 elseif isStructure then move.interval else move.power
@@ -275,6 +282,7 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		if dealt <= 0 then continue end
 		local confirmed=heroHits[tostring(fighter.character:GetAttribute("HeroId"))]
 		if confirmed and not isStructure then confirmed(fighter,character,dealt) end
+		CombatService.AttackLanded:Fire(fighter, character)
 		if move and not isStructure then
 			character:SetAttribute("MeleeHitDirection", fighter.swingDirection)
 			character:SetAttribute("MeleeHitAt", Workspace:GetServerTimeNow())
@@ -319,20 +327,10 @@ local function heartbeat()
 		Fighters.Update(fighter, now)
 		local active = fighter.logic.active
 		if not active and not fighter.logic.buffered and fighter.profileId~="Kurama" then continue end
-		local window = fighter.profile.ContactWindow
-		if active and not active.hitClaimed and window > 0 then
-			local strike = strikes[active]
-			if strike and not strike.direct and strike.follow and strike.locked
-				and strike.locked.model:GetAttribute("EntityKind") == "Hero" then
-				if now < active.hitAt and not strike.committed then
-					Strike.observe(fighter, strike, active.hitAt - now)
-				end
-				-- Position updates for the approved step may arrive after
-				-- the usual contact window. Sample only this hero, only in
-				-- actual reach, and never past the end of this swing.
-				window = active.endsAt - active.hitAt
-			end
-		end
+		-- A locked swing resolves once at impact against its leash. A free
+		-- swing samples its physical volume through the contact window.
+		local locked = if active then strikes[active] else nil
+		local window = if locked and locked.tracked then 0 else fighter.profile.ContactWindow
 		local attack = if window > 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
 		if fighter.profileId=="Kurama" then
    local current=fighter.logic.active

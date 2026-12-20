@@ -12,7 +12,7 @@ local Animations = require(script.Parent.AnimationController)
 local VFX = require(script.Parent.VFXController)
 local Rounds = require(script.Parent.RoundController)
 
-type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, automatic: boolean, target: Model?, character: Model, onShort: (() -> ())? }
+type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, character: Model, onShort: (() -> ())? }
 local CombatController = {}
 local attackRemote: RemoteEvent? = nil
 local snapshot: Protocol.Snapshot? = nil
@@ -21,9 +21,11 @@ local requestSerial = 0
 local localNextAttackAt = 0
 local localStep = 0
 local retryAfter = 0
-local plantUntil, approachingUntil = 0, 0
+-- The fighter keeps moving through a swing. Until its impact, an order
+-- that started it may keep closing on the locked target.
+local swingHitAt = 0
 local function clearFootwork()
-	plantUntil, approachingUntil = 0, 0
+	swingHitAt = 0
 end
 local currentProfile = Config.Profiles[Config.DefaultProfile]
 local seenStarted: { [Model]: number } = setmetatable({}, { __mode = "k" })
@@ -77,62 +79,6 @@ local function playPrediction(intent: Pending)
 	VFX.Swing(intent.character, intent.step)
 end
 
--- Spend only the server-approved step, without replacing or cancelling the
--- left stick's normal movement. A fixed world endpoint goes stale in a chase.
-local function approach(model: Model, step: Vector3, attack: Protocol.Attack, exact: Model?)
-	local root = model:FindFirstChild("HumanoidRootPart")
-	local hp = model:FindFirstChildOfClass("Humanoid")
-	if not root or not root:IsA("BasePart") or not hp then return end
-	local distance = math.min(step.Magnitude, AttackRules.MaxStep)
-	if distance <= .01 then return end
-	local direction = step.Unit
-	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = {model}
-	params.RespectCanCollide = true
-	params.CollisionGroup = root.CollisionGroup
-	local endAt = math.min(attack.endsAt, attack.hitAt + currentProfile.ContactWindow)
-	-- A reliable confirmation can arrive before the focus marker. Spend
-	-- the same bounded step early enough for its movement to replicate.
-	local speed = distance / math.max(.06, (attack.hitAt - workspace:GetServerTimeNow()) * .5)
-	while distance > .01 do
-		local dt = RunService.PreSimulation:Wait()
-		if Players.LocalPlayer.Character ~= model or not root.Parent or not hp.Parent or hp.Health <= 0
-			or workspace:GetServerTimeNow() >= endAt or model:GetAttribute("CombatDisabled")
-			or root.Anchored or hp.WalkSpeed <= 0 or hp.FloorMaterial == Enum.Material.Air
-			or hp.Sit or hp.PlatformStand then return end
-		-- The reliable event can arrive a frame before the replicated focus.
-		local serial = (model:GetAttribute("CombatAttackSerial") or 0) :: number
-		if serial > attack.id or (serial == attack.id and model:GetAttribute("CombatState") ~= "Attacking") then return end
-		if model:GetAttribute("CombatState") == "Stunned" or (model:GetAttribute("AbilityId") or "") ~= "" then return end
-		local target: Instance? = exact
-		if not target then
-			if serial < attack.id then continue end
-			local focus = model:FindFirstChild("MeleeFocus")
-			target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
-		end
-		if not target then continue end
-		local body = target:FindFirstChild("HumanoidRootPart")
-		local victim = target:FindFirstChildOfClass("Humanoid")
-		if not body or not body:IsA("BasePart") or not victim or victim.Health <= 0 then return end
-		local gap = body.Position - root.Position
-		local motion = hp.MoveDirection
-		local alignment = if motion.Magnitude > .01 then motion.Unit:Dot(direction) else nil
-		local allowance = AttackRules.stepAllowance(distance, alignment, gap:Dot(direction), gap.Y, currentProfile.MaxTargetDistance)
-		local amount = math.min(allowance, speed * math.min(dt, 1/30))
-		if amount <= .001 then return end
-		local move = direction * amount
-		if workspace:Blockcast(root.CFrame, root.Size, move, params)
-			or not workspace:Raycast(root.Position + move, -Vector3.yAxis * (hp.HipHeight + root.Size.Y/2 + .65), params) then return end
-		root.CFrame += move
-		distance -= amount
-	end
-	-- The step ended before the strike. Plant for just the remaining
-	-- windup, provided this is still the same swing.
-	if approachingUntil == attack.hitAt then
-		approachingUntil, plantUntil = 0, attack.hitAt
-	end
-end
-
 local function onEvent(message: Protocol.Event)
 	local incoming = message.snapshot
 	if incoming and not Rounds.Accepts(incoming.roundId) then return end
@@ -162,18 +108,8 @@ local function onEvent(message: Protocol.Event)
 		seenStarted[character] = attack.id
 		if localCharacter then
 			local predicted = pending
-			clearFootwork()
-			if message.approachStep then
-				-- A validated final step is still movement into reach. Do not
-				-- brake before the local character has taken it.
-				approachingUntil = attack.hitAt
-				local exact = if predicted and predicted.id == attack.requestId and predicted.automatic then predicted.target else nil
-				task.spawn(approach, character, message.approachStep, attack, exact)
-			elseif currentProfile.MeleeStyle ~= "" and currentProfile.MaxTargets == 1 then
-				-- Use the server clock. A delayed Started packet cannot add
-				-- another windup or immobilise the player during recovery.
-				plantUntil = attack.hitAt
-			end
+			-- Use the server clock. A delayed Started packet cannot extend the swing.
+			swingHitAt = attack.hitAt
 			local alreadyPlayed = predicted and predicted.id == attack.requestId and predicted.played and predicted.step == attack.step
 			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt, attack.id, attack.hitAt)
 			if not alreadyPlayed and workspace:GetServerTimeNow() < attack.endsAt then VFX.Swing(character, attack.step) end
@@ -200,15 +136,9 @@ local function onEvent(message: Protocol.Event)
 	end
 end
 
-function CombatController.WindingUp(): boolean
-	if plantUntil == 0 then return false end
-	if workspace:GetServerTimeNow() < plantUntil then return true end
-	plantUntil = 0
-	return false
-end
-
-function CombatController.Approaching(): boolean
-	return pending ~= nil or workspace:GetServerTimeNow() < approachingUntil
+-- A request is in flight, or the accepted swing has not reached its impact.
+function CombatController.Committed(): boolean
+	return pending ~= nil or workspace:GetServerTimeNow() < swingHitAt
 end
 
 -- First presses may use the server's single early-input slot. A held
@@ -245,12 +175,12 @@ function CombatController.TryAttack(aim: Protocol.Aim, repeated: boolean, onShor
 	local step = AttackRules.nextStep(currentProfile.MeleeStyle, localStep, localNextAttackAt, dueAt)
 	local intent: Pending = {
 		id = CombatController.NextRequestId(), step = step, sentAt = now,
-		startAt = dueAt, played = false, onShort = onShort, target = aim.target, automatic = aim.mode == "Auto" or aim.mode == "Pin", character = character,
+		startAt = dueAt, played = false, onShort = onShort, character = character,
 	}
 	pending = intent
-	-- The target may already appear closer here than on the server. Do not
-	-- play a string of cancelled punches during the last steps of a chase.
-	if not intent.automatic and dueAt <= now then
+	-- The server replays the attacker's view for a locked target, so a swing
+	-- sent in reach here is normally accepted. Animate it at once.
+	if dueAt <= now then
 		playPrediction(intent)
 		localStep = step
 		localNextAttackAt = now + AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, step), attackSpeed())
@@ -303,7 +233,7 @@ function CombatController.Start()
 				Animations.Stop(intent.id)
 				pending = nil
 				localNextAttackAt = if snapshot then snapshot.nextAttackAt else now
-			elseif not intent.automatic and not intent.played and now >= intent.startAt then
+			elseif not intent.played and now >= intent.startAt then
 				playPrediction(intent)
 			end
 

@@ -2,60 +2,45 @@
 -- Run as a server Script in a Studio copy of the full place.
 assert(game:GetService("RunService"):IsStudio())
 local History = require(game.ServerScriptService.Server.Services.MeleeHistory)
-local profile = require(game.ReplicatedStorage.Shared.Config.CombatConfig).Profiles.OrangeNinja
 local container = Instance.new("Folder")
 container.Name = "MeleeHistoryTest"
 container.Parent = workspace
 local function test()
-	local attacker = Instance.new("Model", container)
 	local enemy = Instance.new("Model", container)
 	local root = Instance.new("Part")
 	root.Anchored = true
 	root.Name = "HumanoidRootPart"
 	root.Parent = enemy
-	local hp = Instance.new("Humanoid", enemy)
-	hp.RequiresNeck = false
-	hp.WalkSpeed = 17
-	local origin = CFrame.new(0, 500, 0)
-	local forward = origin.LookVector
-	local function contact(age: number): boolean
-		return History.contact(attacker, enemy, origin, profile, forward, 10, age) == hp
-	end
+	local origin = Vector3.new(0, 500, 0)
+	local forward = Vector3.zAxis
 	local function record(distance: number, at: number)
-		root.Position = origin.Position + forward * distance
+		root.Position = origin + forward * distance
 		History.record(enemy, root, at)
 	end
-	for i=0,50 do record(6.75 - (50-i)*.32, 9 + i*.02) end
-	assert(contact(.15), "interpolate a retreating hero across the ring boundary")
-	assert(not contact(.02), "short ping cannot borrow a longer window")
-	local wall = Instance.new("Part")
-	wall.Anchored = true
-	wall.Size = Vector3.new(6,6,.5)
-	wall.Position = origin.Position + forward*3
-	wall.Parent = container
-	assert(not contact(.15), "wall blocks historical contact")
-	wall.Position = origin.Position + forward*5.75
-	assert(not contact(.15), "wall blocks current line of sight")
-	wall:Destroy()
-	local shield = Instance.new("ForceField", enemy)
-	assert(not contact(.15), "current spawn protection")
-	shield:Destroy()
-	root.Position = origin.Position - forward
-	assert(not contact(.15), "cannot hit behind")
-	root.Position = origin.Position + forward*15
-	assert(not contact(.15), "cannot catch a teleport")
-	enemy:SetAttribute("LifeId", 2)
-	root.Position = origin.Position + forward*6.75
-	assert(not contact(.15), "no stale life")
-	record(6.75,10.03)
-	assert(not contact(.15), "no previous life after respawn")
-	enemy:SetAttribute("LifeId", 3)
-	for i=0,10 do
-		root.Position = origin.Position + forward * 3 + Vector3.xAxis * 2.5
-		History.record(enemy, root, 10.1 + i*.02)
+	local function near(limit: number): (Vector3) -> boolean
+		return function(p: Vector3) return (p - origin).Magnitude <= limit end
 	end
-	assert(not History.contact(attacker, enemy, origin, profile, forward, 10.3, .15),
-		"rewind cannot hit a side target outside the strike arc")
+	-- A hero retreats at 16 studs/s, sampled at 50 Hz across the ring boundary.
+	for i = 0, 50 do record(6.75 + i*.32, 9 + i*.02) end
+	local now = 10
+	assert(History.recent(enemy, now, .2, near(20)) ~= nil, "a position inside the window")
+	assert(History.recent(enemy, now, .05, near(20)) == nil, "short latency cannot borrow a longer window")
+	assert(History.recent(enemy, now, 5, near(12)) == nil, "the window never exceeds MaxAge")
+	assert(History.recent(enemy, now, .35, near(18)) ~= nil, "up to MaxAge")
+	local newest = History.recent(enemy, now, .35, function() return true end)
+	assert(newest and (newest - (origin + forward*(6.75+50*.32))).Magnitude < 1e-3, "the newest match is preferred")
+	-- A teleport starts a new track: no rewind reaches the old ground.
+	record(60, 10.02)
+	assert(History.recent(enemy, 10.02, .35, near(30)) == nil, "cannot rewind across a teleport")
+	-- A new life starts a new track.
+	record(60.2, 10.04)
+	enemy:SetAttribute("LifeId", 2)
+	assert(History.recent(enemy, 10.04, .35, near(80)) == nil, "no stale life")
+	record(60.4, 10.06)
+	assert(History.recent(enemy, 10.06, .35, near(80)) ~= nil, "the new life records again")
+	enemy:SetAttribute("ObitoPhase", true)
+	record(60.6, 10.08)
+	assert(History.recent(enemy, 10.08, .35, near(80)) == nil, "phased bodies are not recorded")
 end
 local ok, failure = pcall(test)
 container:Destroy()

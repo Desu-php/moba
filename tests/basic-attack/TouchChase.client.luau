@@ -13,7 +13,6 @@ local plays=animation.GetLogicalPlayCount()
 local shoulder=actor:FindFirstChild("RightShoulder",true)
 local camera=require(controllers.CameraController)
 local direction=camera.MoveDirection
-local combat=require(controllers.CombatController)
 local targeting=require(controllers.AbilityTargeting)
 local root=actor.HumanoidRootPart
 local hp=actor.Humanoid
@@ -32,38 +31,30 @@ melee.Begin("Main",target:GetAttribute("TapOnly") ~= true)
 local started=os.clock()
 local jointFrames=0
 local previous=nil
-local planted,resumed,paused,still=0,0,0,0
-local firstAt,releaseAt=nil,nil
+local moving,swinging,paused=0,0,0
 while target.Parent and os.clock()-started<8 do
 	game:GetService("RunService").RenderStepped:Wait()
-	local now=os.clock()
 	if not camera.CanMove() then paused+=1 end
 	if shoulder and (shoulder:IsA("AnimationConstraint") or shoulder:IsA("Motor6D")) and actor:GetAttribute("CombatState")=="Attacking" then
 		local pose=shoulder.Transform
 		if previous and previous~=pose then jointFrames+=1 end
 		previous=pose
 	end
-	if combat.WindingUp() then
-		firstAt=firstAt or now
-		if hp.MoveDirection.Magnitude<.01 then planted+=1 end
-		if math.abs(root.AssemblyLinearVelocity.X)<.5 then still+=1 end
-	elseif firstAt and not releaseAt and hp.MoveDirection.X>.9 then
-		releaseAt=now
-	elseif releaseAt and hp.MoveDirection.X>.9 then
-		resumed+=1
+	-- The fighter keeps moving through its own swing: nothing plants it.
+	if actor:GetAttribute("CombatState")=="Attacking" then
+		swinging+=1
+		if hp.MoveDirection.Magnitude>.9 then moving+=1 end
 	end
 end
 script:SetAttribute("SwingsPlayed",animation.GetLogicalPlayCount()-plays)
 script:SetAttribute("ArmPoseChanges",jointFrames)
 script:SetAttribute("PausedFrames",paused)
-script:SetAttribute("PlantedFrames",planted)
-script:SetAttribute("StillFrames",still)
-script:SetAttribute("ResumedFrames",resumed)
-if firstAt and releaseAt then script:SetAttribute("ResumeAfter",releaseAt-firstAt) end
+script:SetAttribute("SwingFrames",swinging)
+script:SetAttribute("MovingSwingFrames",moving)
 camera.MoveDirection=direction
 melee.Cancel(true)
 script:SetAttribute("Count",(actor:GetAttribute("CombatAttackSerial") or 0)-counter)
 if script:GetAttribute("StartClose") and script:GetAttribute("MoveStick") then
-	assert(planted>0 and still>0 and resumed>0,"the stick must pause during windup and resume during recovery")
+	assert(swinging>0 and moving>0,"the stick must keep moving the fighter during its swing")
 end
 script:SetAttribute("Completed",true)

@@ -45,13 +45,13 @@ local function test()
 	local origin = CFrame.lookAlong(root.Position, heading)
 	local function pick(cursor: Model?, heroesOnly: boolean?, long: boolean?): (Humanoid?, boolean)
 		local profile = if long then profiles.Zabuza else profiles.OrangeNinja
-		local chosen, _, direct = Query.Acquire(attacker, root, profile, function(candidate)
+		local chosen = Query.Acquire(attacker, root, profile, function(candidate)
 			return candidate == hero or (not heroesOnly and candidate == creep)
 		end, function() return false end, hero, origin, cursor)
-		return chosen, direct
+		return chosen, chosen ~= nil
 	end
 	assert(root.CFrame.LookVector:Dot(heading) == 0, "fixture must simulate stale facing")
-	assert(pick(nil) == heroHp, "use click heading and normal assist")
+	assert(pick(nil) == heroHp, "use click heading")
 	assert(pick(creep) == creepHp, "direct cursor overrides previous hero focus")
 	local function locked(model: Model): Humanoid?
 		local chosen = Query.Acquire(attacker, root, profiles.OrangeNinja, function() return true end,
@@ -72,16 +72,16 @@ local function test()
 	assert(not pick(hero, true), "side target outside the arc cannot be hit through a stale cursor hint")
 	heroBody.Position = at + heading * 7
 	body.Position = at + Vector3.new(4, 0, 1)
-	assert(pick(nil) == creepHp, "reachable target beats an unrequested step")
-	local stepped, inReach = pick(hero)
-	assert(stepped == heroHp and not inReach, "explicitly aimed step still takes priority")
+	assert(pick(nil) == creepHp, "the reachable target wins")
+	local stepped = pick(hero)
+	assert(stepped == creepHp, "a hover beyond reach cannot extend the strike")
 	heroBody.Position = at + heading * 6
 	local atEdge, direct = pick(nil, true)
 	assert(atEdge == heroHp and direct, "thin roots are hittable at full reach")
 	heroBody.Position = at + heading * 3
 	body.Position = at + Vector3.xAxis * 8
-	assert(pick(creep) == creepHp, "hover beats direct candidate inside assisted reach")
-	assert(locked(creep) == creepHp, "a locked unit can be approached even in a crowd")
+	assert(pick(creep) == heroHp, "a hover beyond reach cannot pull the strike")
+	assert(locked(creep) == nil, "the strike volume never extends reach; a lock uses the server leash")
 	local hits = Query.GetTargets(attacker, root, profiles.OrangeNinja, function(candidate)
 		return candidate == creep
 	end, function() return false end, origin)

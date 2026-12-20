@@ -453,7 +453,8 @@ function Service.Start()
  for _,item in workspace:GetDescendants() do add(item) end
  workspace.DescendantAdded:Connect(add);workspace.DescendantRemoving:Connect(function(item) if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then actors[item.Parent]=nil end end)
  Players.PlayerRemoving:Connect(function(player) sessions[player]=nil end)
- Combat.AttackStarted.Event:Connect(function(f:Fighters.Fighter,target:Model?)
+ -- On-hit procs: a swing that misses, or is dodged by a blink, grants none.
+ Combat.AttackLanded.Event:Connect(function(f:Fighters.Fighter,target:Model?)
   local p=f.player;local s=if p then sessions[p] else nil
   if not p or not s or not target or not Damage.CanDamage(s.model,target) or target:FindFirstChildOfClass("ForceField") then return end
   local kind=target:GetAttribute("EntityKind");local unit=kind~="Tower" and kind~="Core" and kind~="Structure";local now=clock();local stats=Stats.Get(p)
