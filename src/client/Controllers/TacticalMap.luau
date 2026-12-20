@@ -1,0 +1,279 @@
+--!strict
+-- The map only moves the view. Even during Kamui a landing must be
+-- confirmed on the battlefield, where obstacles and targets are visible.
+local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
+local Gui = game:GetService("GuiService")
+local Run = game:GetService("RunService")
+local Storage = game:GetService("ReplicatedStorage")
+local Shared = Storage:WaitForChild("Shared")
+local Sight = require(Shared.Combat.TeamSight)
+local CameraRules = require(Shared.Combat.CombatCameraRules)
+local CameraConfig = require(Shared.Config.CameraConfig)
+local Config = require(Shared.Config.MapConfig)
+local Plan = require(Shared.Game.MapSceneryPlan)
+local Camera = require(script.Parent.CameraController)
+local Visibility = require(script.Parent.KamuiVisibility)
+local Rules = require(script.Parent.TacticalMapRules)
+local Layout = require(script.Parent.HUDLayout)
+local View = require(script.Parent.MobaHUDView)
+local player = Players.LocalPlayer
+local ally = Color3.fromRGB(80,219,252)
+local enemy = Color3.fromRGB(255,109,99)
+local white = Color3.fromRGB(247,248,224)
+local TacticalMap = {}
+local started = false
+
+type Chart = {
+	arena: BasePart, size: Vector3, team: string, classic: boolean, plot: Rules.Plot,
+	refresh: (Instance,Model)->(), footprint: (Camera)->(),
+}
+local function draw(button: TextButton, arena: BasePart, team: string, classic: boolean): Chart
+	local size = arena.Size
+	local origin = arena.Position
+	local plot = Rules.plot(size.X,size.Z,CameraConfig.Yaw,team=="Red")
+	local function point(p: Vector3): UDim2
+		return UDim2.fromScale(Rules.project(plot,p.X,p.Z))
+	end
+	local function mark(name: string, color: Color3, layer: number): Frame
+		local f = View.frame(button,name,UDim2.new(),UDim2.fromScale(.5,.5))
+		f.AnchorPoint = Vector2.new(.5,.5)
+		f.BackgroundColor3 = color
+		f.ZIndex = layer
+		return f
+	end
+	local terrain = mark("Arena",Color3.fromRGB(29,48,53),1)
+	terrain.Size = UDim2.fromScale(size.X/plot.span,size.Z/plot.span)
+	terrain.Rotation = CameraConfig.Yaw
+	local function line(a: Vector3, b: Vector3, color: Color3, width: number)
+		local delta = b-a
+		local segment = mark("Road",color,3)
+		segment.Size = UDim2.new((delta.Magnitude+width*.6)/plot.span,0,width/plot.span,0)
+		segment.Position = point((a+b)*.5)
+		segment.Rotation = CameraConfig.Yaw+math.deg(math.atan2(delta.Z,delta.X))
+	end
+	if classic then
+		line(-Vector3.zAxis*size.Z*.48,Vector3.zAxis*size.Z*.48,Color3.fromRGB(46,104,130),32)
+		for _,camp in Plan.Camps do
+			local f = mark("Camp",View.Gold,3)
+			f.Position = point(Vector3.new(camp[1],0,camp[2]))
+			f.Size = UDim2.new(.01,1,.01,1)
+			f.Rotation = 45
+		end
+	end
+	for _,lane in if classic then Config.LaneOrder else {"Mid"} do
+		local route = Config.Routes[lane]
+		for i=2,#route do
+			line(route[i-1],route[i],Color3.fromRGB(165,151,116),Config.LaneWidth)
+		end
+	end
+	local viewport = mark("Camera",white,6)
+	viewport.BackgroundTransparency = .88
+	View.rim(viewport,white,1)
+	local function footprint(cam: Camera)
+		local w,h = cam.ViewportSize.X,cam.ViewportSize.Y
+		local function ground(x: number, y: number): Vector3?
+			local ray = cam:ViewportPointToRay(x,y)
+			local distance = CameraRules.planeDistance(ray.Origin.Y,ray.Direction.Y,origin.Y+size.Y*.5)
+			return if distance then ray.Origin+ray.Direction*distance-origin else nil
+		end
+		local top,bottom = ground(w*.5,0),ground(w*.5,h)
+		local right = ground(w,h*.5)
+		local middle = ground(w*.5,h*.5)
+		if not top or not bottom or not right or not middle then viewport.Visible=false; return end
+		viewport.Visible = true
+		viewport.Position = point((top+bottom)*.5)
+		viewport.Size = UDim2.fromScale(2*(right-middle).Magnitude/plot.span,(top-bottom).Magnitude/plot.span)
+	end
+
+	-- Nearby sources share a single disc on the small display. This never
+	-- influences a hero's visibility or the legal targets for a spell.
+	local pool: {Frame} = {}
+	local count = 0
+	local function pin(name: string, p: Vector3, color: Color3, layer: number, diameter: UDim2)
+		count += 1
+		local f = pool[count]
+		if not f then
+			f = mark(name,color,layer)
+			View.round(f)
+			pool[count] = f
+		end
+		f.Visible = true
+		f.Name, f.Position, f.Size = name, point(p-origin), diameter
+		f.BackgroundColor3, f.ZIndex = color, layer
+	end
+	local occupied: {[number]: boolean} = {}
+	local function refresh(map: Instance, own: Model)
+		local previous = count
+		count = 0
+		table.clear(occupied)
+		for _,source in Sight.sources(own) do
+			local relative = source.position-origin
+			local x,y = Rules.project(plot,relative.X,relative.Z)
+			local key = math.round(x*80)*256+math.round(y*80)
+			if occupied[key] then continue end
+			occupied[key] = true
+			local d = 2*source.radius/plot.span
+			pin("Vision",source.position,Color3.fromRGB(57,103,94),2,UDim2.fromScale(d,d))
+		end
+		for _,name in {"Towers","Bases"} do
+			local folder = map:FindFirstChild(name)
+			if not folder then continue end
+			local d = if name=="Bases" then .05 else .021
+			for _,m in folder:GetChildren() do
+				if m:GetAttribute("IsDestroyed") then continue end
+				local root = m:FindFirstChild("HumanoidRootPart")
+				if root and root:IsA("BasePart") then
+					local color = if m:GetAttribute("TeamId")==team then ally else enemy
+					pin(name,root.Position,color,4,UDim2.new(d,1,d,1))
+				end
+			end
+		end
+		-- Mark the front of each visible wave. Merge nearby dots on the
+		-- same side so overlapping melee units don't obscure the lane.
+		local npcs = workspace:FindFirstChild("NPCs")
+		local waves = if npcs then npcs:FindFirstChild("SurvivalMinions") else nil
+		if waves then
+			table.clear(occupied)
+			for _,unit in waves:GetChildren() do
+				if not unit:IsA("Model") or unit:GetAttribute("EntityKind")~="Minion" then continue end
+				local side = unit:GetAttribute("TeamId")
+				if side~="Red" and side~="Blue" then continue end
+				local hp = unit:FindFirstChildOfClass("Humanoid")
+				local root = unit:FindFirstChild("HumanoidRootPart")
+				if not hp or hp.Health<=0 or not root or not root:IsA("BasePart") or Visibility.hidden(unit) then continue end
+				local p = root.Position-origin
+				local x,y = Rules.project(plot,p.X,p.Z)
+				local key = (math.round(x*60)*256+math.round(y*60))*2 + (if side==team then 0 else 1)
+				if occupied[key] then continue end
+				occupied[key] = true
+				pin("Wave",root.Position,if side==team then ally else enemy,4,UDim2.new(.009,1,.009,1))
+			end
+		end
+		for _,member in Players:GetPlayers() do
+			local m = member.Character
+			local hp = if m then m:FindFirstChildOfClass("Humanoid") else nil
+			if not m or not hp or hp.Health<=0 or member:GetAttribute("Spectating")
+				or m:GetAttribute("EntityKind")~="Hero" or not m:GetAttribute("TeamId")
+				or m:GetAttribute("RoundId")~=own:GetAttribute("RoundId") then continue end
+			local entry = if m==own and Camera.IsTraveling() then m:GetAttribute("ObitoKamuiEntry") else nil
+			if typeof(entry)=="Vector3" then
+				pin("Entry",entry,View.Gold,8,UDim2.new(.04,3,.04,3))
+			elseif not m:GetAttribute("ObitoRealm") and Visibility.presentation(m)<1 then
+				local color = if m==own then white elseif m:GetAttribute("TeamId")==team then ally else enemy
+				local layer = if m==own then 8 else 5
+				local position = m:GetPivot().Position
+				pin("Outline",position,View.Ink,layer,UDim2.new(.04,4,.04,4))
+				pin("Hero",position,color,layer+1,UDim2.new(.04,2,.04,2))
+			end
+		end
+		for i=count+1,previous do pool[i].Visible = false end
+	end
+	return {arena=arena, size=size, team=team, classic=classic, plot=plot, refresh=refresh, footprint=footprint}
+end
+
+function TacticalMap.Start()
+	if started then return end
+	started = true
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "TacticalMap"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.DisplayOrder = 6
+	gui.Enabled = false
+	local button = Instance.new("TextButton")
+	button.Name, button.Text, button.AutoButtonColor = "Browse","",false
+	button.BackgroundColor3, button.BackgroundTransparency = View.Ink,.15
+	button.BorderSizePixel = 0
+	button.ClipsDescendants = true
+	button.Parent = gui
+	local rim = View.rim(button,View.Brass,1.5)
+	local scene: Chart? = nil
+	local held: InputObject? = nil
+	local function release()
+		if not held then return end
+		held = nil
+		rim.Color = View.Brass
+		Camera.MapPoint(nil)
+	end
+	local function move(input: InputObject)
+		local chart = scene
+		if not chart or not gui.Enabled or button.AbsoluteSize.X<=0 then release(); return end
+		local pixel = Vector2.new(input.Position.X,input.Position.Y)-button.AbsolutePosition
+		local x,z = Rules.unproject(chart.plot,pixel.X/button.AbsoluteSize.X,pixel.Y/button.AbsoluteSize.Y)
+		Camera.MapPoint(chart.arena.Position+Vector3.new(x,0,z))
+	end
+	button.InputBegan:Connect(function(input)
+		if held or (input.UserInputType~=Enum.UserInputType.Touch and input.UserInputType~=Enum.UserInputType.MouseButton1) then return end
+		held = input
+		rim.Color = white
+		move(input)
+	end)
+	Input.InputChanged:Connect(function(input)
+		local drag = held
+		if drag and (drag==input or (drag.UserInputType==Enum.UserInputType.MouseButton1
+			and input.UserInputType==Enum.UserInputType.MouseMovement)) then move(input) end
+	end)
+	Input.InputEnded:Connect(function(input)
+		if input==held or (held and held.UserInputType==Enum.UserInputType.MouseButton1
+			and input.UserInputType==Enum.UserInputType.MouseButton1) then release() end
+	end)
+	Input.WindowFocusReleased:Connect(release)
+	Gui.MenuOpened:Connect(release)
+	player.CharacterRemoving:Connect(release)
+	player:GetAttributeChangedSignal("KamuiAiming"):Connect(release)
+	local function resize()
+		release()
+		local width,height = gui.AbsoluteSize.X,gui.AbsoluteSize.Y
+		local touch = Input.PreferredInput==Enum.PreferredInput.Touch
+		local side = Rules.size(width,height,touch)
+		local strip = Layout.matchStrip(width,height,touch,5)
+		button.Position = UDim2.fromOffset(6,math.max(58,strip.y+strip.height+5))
+		button.Size = UDim2.fromOffset(side,side)
+	end
+	gui.Parent = player:WaitForChild("PlayerGui")
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+	Input:GetPropertyChangedSignal("PreferredInput"):Connect(resize)
+	resize()
+	local nextScan, nextFrame = 0,0
+	Run.Heartbeat:Connect(function()
+		local now = os.clock()
+		local cam = workspace.CurrentCamera
+		if now>=nextScan then
+			nextScan = now+.1
+			local state = Storage:FindFirstChild("SurvivalState")
+			local map = workspace:FindFirstChild("Map")
+			local ground = if map then map:FindFirstChild("Ground") else nil
+			local arena = if ground then ground:FindFirstChild("Arena") else nil
+			local team = player:GetAttribute("TeamId")
+			local own = player.Character
+			local hp = if own then own:FindFirstChildOfClass("Humanoid") else nil
+			if not state or state:GetAttribute("Phase")~="InProgress" or not map or not arena or not arena:IsA("BasePart")
+				or (team~="Red" and team~="Blue") or not own or not hp or hp.Health<=0
+				or (own:GetAttribute("ObitoRealm") and not Camera.IsTraveling()) or own:GetAttribute("KakashiDimension")
+				or player:GetAttribute("Spectating") or player:GetAttribute("ShopOpen") or player:GetAttribute("StatsOpen")
+				or player:GetAttribute("HeroSelectionOpen") or player:GetAttribute("DeveloperConsoleOpen") then
+				release()
+				gui.Enabled = false
+				return
+			end
+			local classic = state:GetAttribute("MatchMode")=="Classic"
+			local chart = scene
+			if not chart or chart.arena~=arena or chart.team~=team or chart.size~=arena.Size or chart.classic~=classic then
+				release()
+				for _,child in button:GetChildren() do if child~=rim then child:Destroy() end end
+				chart = draw(button,arena,team,classic)
+				scene = chart
+			end
+			gui.Enabled = true
+			assert(chart).refresh(map,own)
+		end
+		if held and held.UserInputState==Enum.UserInputState.Cancel then release() end
+		if gui.Enabled and scene and cam and now>=nextFrame then
+			nextFrame = now+1/30
+			scene.footprint(cam)
+		end
+	end)
+end
+
+return TacticalMap

@@ -1,5 +1,6 @@
 --!strict
 local Assets = game:GetService("AssetService")
+local Costume = require(script.Parent.HeroAppearanceTransition)
 local Skin = {}
 -- Cross sections run from the muzzle toward the tail. Each section specifies
 -- depth, half-width, underside and crest in model space.
@@ -99,14 +100,14 @@ function Skin.fit(model: Model)
 		part.CFrame=host.CFrame*offset
 		local weld=Instance.new("WeldConstraint");weld.Part0=host;weld.Part1=part;weld.Parent=part
 		part.Parent=model
-		host.LocalTransparencyModifier=1
+		Costume.localFade(host,1)
 	end
 	local chest=model:FindFirstChild("Ribcage")
 	local rump=model:FindFirstChild("Haunch")
 	local head=model:FindFirstChild("Head")
 	if not chest or not chest:IsA("BasePart") or not head or not head:IsA("BasePart") then return end
 	fit("Coat",chest,chest.Size*Vector3.new(1.04,1.04,1.27),CFrame.new(0,0,chest.Size.Z*.12)*CFrame.Angles(math.rad(5),0,0))
-	if rump and rump:IsA("BasePart") then rump.LocalTransparencyModifier=1 end
+	if rump and rump:IsA("BasePart") then Costume.localFade(rump,1) end
 	fit("Skull",head,head.Size,CFrame.identity)
 	for _,p in model:GetChildren() do
 		if p.Name=="Ear" and p:IsA("BasePart") then

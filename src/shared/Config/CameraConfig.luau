@@ -18,10 +18,18 @@ return table.freeze({
 		Depression = 46,
 		HeroScreenY = 0.45,
 		Distance = 50,
+		TravelDistance = 128,
+		DragThreshold = 10,
+		DragGain = 1.65,
 	}),
 	AimDeadzone = 0.85,
 	ScoutRange = 145,
 	ScoutSpeed = 10,
+	TravelDistance = 154,
+	TravelDepression = 59,
+	TravelMin = 85,
+	TravelMax = 196,
+	DragThreshold = 5,
 	TravelSpeed = 220, -- studs/s at normal zoom
 	TravelEdge = 24, -- pixels from the viewport border
 })

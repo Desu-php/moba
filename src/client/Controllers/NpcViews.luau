@@ -1,9 +1,8 @@
 --!strict
 -- A pooled view is never used as a target. The combat Model remains the key everywhere.
-local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local RS=game:GetService("ReplicatedStorage")
-local Visibility=require(RS.Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local CameraRules=require(RS.Shared.Combat.CombatCameraRules)
 local Rig=require(RS.Shared.Combat.RigJoints)
 local Costume=require(script.Parent.HeroAppearanceTransition)
@@ -100,13 +99,11 @@ function Views.get(m: Model): Model
  return if v then v.rig else m
 end
 local function visible(m: Model): boolean
- local viewer=Players.LocalPlayer.Character
- return not Visibility.hidden(viewer,m) and not m:GetAttribute("ZabuzaHidden")
-  and (not viewer or viewer:GetAttribute("ObitoRealm")==m:GetAttribute("ObitoRealm"))
+ return Visibility.presentation(m)<1
 end
 -- Ability helpers may appear before the first combat summon publishes a skin.
 -- In that case copy only the skeleton, classic clothes and the current costume.
-local leases:{[Model]:string}={}
+local leases:{[Model]:{key:string,source:Model}}={}
 local bones:{[Model]:{Rig.Entry}}=setmetatable({},{__mode="k"}) :: any
 local function localSkin(source:Model,hero:string):Model?
  local outfit=source:FindFirstChild("HeroAppearance")
@@ -143,11 +140,14 @@ function Views.helper(source:Model,name:string,container:Instance):Model?
  -- can share an identical costume because they supply their own joint poses.
  local key=(if name=="RasenganPreparationHelper" then "Preparation_" else "Effect_")..skin
  local rig=take(key)
+ local cached=rig~=nil
  if not rig then
   local outfit=source:FindFirstChild("HeroAppearance")
   rig=template(skin)
   if not rig and outfit and outfit:GetAttribute("AppearanceForm")==form then rig=localSkin(source,hero) end
-  if not rig then return nil end
+ end
+ if not rig then return nil end
+ if not cached then
   local entries=Rig.Collect(rig)
   if #entries~=15 then rig:Destroy();return nil end
   bones[rig]=entries
@@ -156,7 +156,7 @@ function Views.helper(source:Model,name:string,container:Instance):Model?
   rig:SetAttribute("RasenganVisible",false)
  end
  rig.Name=name
- leases[rig]=key
+ leases[rig]={key=key,source=source}
  rig:PivotTo(root.CFrame)
  mount(rig,container)
  return rig
@@ -165,11 +165,12 @@ function Views.joints(rig:Model):{Rig.Entry}
  return bones[rig]
 end
 function Views.giveBack(rig:Model)
- local key=leases[rig]
- if not key then return end
+ local lease=leases[rig]
+ if not lease then return end
  leases[rig]=nil
+ Costume.conceal(rig,0)
  for _,name in {"RasenganHelper","RasenganPhase","RasenganVariant","RasenganStartedAt"} do rig:SetAttribute(name,nil) end
- recycle(rig,key)
+ recycle(rig,lease.key)
 end
 -- Static silhouettes distort individual parts. Never lease an entire animated rig for them.
 -- Weak keys let an old costume go when its source is replaced.
@@ -206,7 +207,7 @@ function Views.fragment(source:BasePart):BasePart
   part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.CastShadow=false
   part.LocalTransparencyModifier=0
  end
- return part
+ return assert(part)
 end
 function Views.releaseFragment(source:BasePart,part:BasePart)
  if not part.Parent or not source.Parent then return end
@@ -218,17 +219,32 @@ function Views.releaseFragment(source:BasePart,part:BasePart)
  table.insert(batch,part)
  freeFragments+=1
 end
+-- Non-pooled summons keep their actual geometry under the combat model.
+-- The same mask also covers late-arriving meshes, trails and silhouettes.
+local masked:{[Model]:boolean}={}
+local groups={"HeroSummons","ThrownTools"}
 local function track(item: Instance)
- if item:IsA("Model") and item:GetAttribute("NpcSkin") then pending[item]=true end
+ if not item:IsA("Model") then return end
+ local kind=item:GetAttribute("EntityKind")
+ if item:GetAttribute("NpcSkin") then
+  pending[item]=true
+ elseif (kind=="Summon" or kind=="WatchBell") and not visible(item) then
+  Costume.conceal(item,1)
+  masked[item]=true
+  return
+ end
+ if masked[item] then Costume.conceal(item,0);masked[item]=nil end
 end
 local function watch(folder: Instance)
- if folder.Name~="HeroSummons" then return end
+ if not table.find(groups,folder.Name) then return end
  folder.ChildAdded:Connect(track)
  for _,m in folder:GetChildren() do track(m) end
 end
 workspace.ChildAdded:Connect(watch)
-local summons=workspace:FindFirstChild("HeroSummons")
-if summons then watch(summons) end
+for _,name in groups do
+ local group=workspace:FindFirstChild(name)
+ if group then watch(group) end
+end
 local nextScan=0
 local lastEye:Vector3?=nil
 Run.PreSimulation:Connect(function(dt)
@@ -239,9 +255,21 @@ Run.PreSimulation:Connect(function(dt)
  if now>=nextScan or (eye and (not lastEye or (eye-lastEye).Magnitude>12)) then
   lastEye=eye
   nextScan=now+.1
-  local folder=workspace:FindFirstChild("HeroSummons")
-  if folder then
-   for _,m in folder:GetChildren() do if m:IsA("Model") and not live[m] then track(m) end end
+  -- Preparation helpers may outlive their caster's time in sight.
+  for rig,lease in leases do
+   Costume.conceal(rig,if lease.source.Parent and visible(lease.source) then 0 else 1)
+  end
+  for model in masked do
+   local parentFolder=model.Parent
+   if not parentFolder or parentFolder.Parent~=workspace or not table.find(groups,parentFolder.Name) then
+    Costume.conceal(model,0);masked[model]=nil
+   end
+  end
+  for _,name in groups do
+   local group=workspace:FindFirstChild(name)
+   if group then
+    for _,m in group:GetChildren() do if m:IsA("Model") and not live[m] then track(m) end end
+   end
   end
  end
  local budget=3

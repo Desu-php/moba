@@ -7,11 +7,15 @@ function Controller.Start()
  local remote=game:GetService("ReplicatedStorage"):WaitForChild("DeveloperCommand",15)
  if not remote or not remote:IsA("RemoteEvent") then return end
  local gui=Instance.new("ScreenGui");gui.Name="DeveloperConsole";gui.ResetOnSpawn=false;gui.DisplayOrder=100;gui.Parent=player:WaitForChild("PlayerGui")
- local hint=Instance.new("TextButton");hint.Name="Toggle";hint.Text="DEV · F8";hint.Size=UDim2.fromOffset(96,30);hint.Position=UDim2.fromOffset(12,60)
+ local mapRules=require(script.Parent.TacticalMapRules)
+ local hint=Instance.new("TextButton");hint.Name="Toggle";hint.Text="DEV · F8";hint.Size=UDim2.fromOffset(96,30)
  hint.BackgroundColor3=Color3.fromRGB(28,35,45);hint.TextColor3=Color3.fromRGB(255,211,110);hint.Font=Enum.Font.GothamBold;hint.TextSize=14;hint.Parent=gui
  local function updateHint()
+  local size=gui.AbsoluteSize
+  hint.Position=UDim2.fromOffset(8,mapRules.size(size.X,size.Y+game:GetService("GuiService"):GetGuiInset().Y,false)+10)
   hint.Visible=input.PreferredInput~=Enum.PreferredInput.Touch and not player:GetAttribute("ShopOpen")
  end
+ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateHint)
  input:GetPropertyChangedSignal("PreferredInput"):Connect(updateHint)
  player:GetAttributeChangedSignal("ShopOpen"):Connect(updateHint)
  updateHint()

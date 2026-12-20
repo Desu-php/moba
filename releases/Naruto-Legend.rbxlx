@@ -4449,6 +4449,7 @@ local function clearUpgrades()
 end
 local SageRules=require(game.ReplicatedStorage.Shared.Abilities.SageRasenganRules)
 local Pointer=require(script.Parent.AbilityPointerInput)
+local Camera=require(script.Parent.CameraController)
 local Throw=require(script.Parent.ItemThrowInput)
 local Controller = { Changed = Instance.new("BindableEvent") }
 local remote: RemoteEvent? = nil
@@ -5251,7 +5252,7 @@ function Controller.Start()
 		if message.accepted and pendingAbility=="ObitoTravel" and selectingCommand=="ObitoTravel" then finishSelection() end
 		pendingId = 0; pendingAbility=nil; if not message.accepted then clearUpgrades() end; correctionModel = message.character; corrections = message.ready; correctionUntil = workspace:GetServerTimeNow() + 1.5
 		local reasons: { [string]: string } = { Window="Окно усиления закрыто", Rank="Нужен следующий ранг Расенгана", FormAdapterUnverified="Усиления доступны в обычной форме", Unlearned="Способность не изучена", Rikudo="Нужен активный Рикудо", Hagoromo="Требуется дар Хагоромо", Chakra="Недостаточно чакры Курамы", Form="Недоступно в текущей форме", Range="Слишком далеко", Blocked="Путь перекрыт", Ground="Выберите устойчивую поверхность", Busy = "Дождитесь завершения действия", Cooldown = "Способность восстанавливается",
-			Unavailable = "Сейчас недоступно", RateLimited = "Слишком часто", Replay = "Запрос уже обработан", Mana = "Недостаточно маны",
+			OutOfSight = "Цель вне поля зрения команды", Unavailable = "Сейчас недоступно", RateLimited = "Слишком часто", Replay = "Запрос уже обработан", Mana = "Недостаточно маны",
 			Level = "Требуется уровень 4", Target = "Выберите доступного врага", Stunned="Вы под контролем", Unsupported = "Ещё не доступно", UnsupportedTarget = "Эта ветка ещё не доступна" }
 		if not message.accepted then
 			reject(reasons[message.reason] or (if typeof(message.reason)=="string" and string.find(message.reason,"[^%w]") then message.reason else "Запрос отклонён"))
@@ -5261,10 +5262,15 @@ function Controller.Start()
 		Controller.Changed:Fire()
 	end)
 	Players.LocalPlayer.CharacterAdded:Connect(function() pendingId = 0; pendingAbility=nil; clearUpgrades(); corrections = {}; correctionModel = nil; Controller.CancelCloneCommand() end)
+ Camera.TravelTap.Event:Connect(function(point:Vector2?)
+  if selectingCommand=="ObitoTravel" and Camera.IsTraveling() and Camera.CanAim() then Controller.ConfirmTarget(point) end
+ end)
  Input.InputBegan:Connect(function(input,processed)
   if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then clearUpgrades() end
   if selectingCommand and input.KeyCode==Enum.KeyCode.Escape then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
   if processed or Input:GetFocusedTextBox() or Gui.MenuIsOpen then return end
+  -- CameraController owns the entire drag/tap sequence while choosing the exit.
+  if selectingCommand=="ObitoTravel" and input.UserInputType~=Enum.UserInputType.MouseButton2 then return end
   if input.UserInputType==Enum.UserInputType.Touch then
    if not Pointer.worldClick(processed,input.Position) then return end
    local point=Vector2.new(input.Position.X,input.Position.Y)
@@ -8643,10 +8649,10 @@ end
 
 function Aim.hint(reason: string?): string
 	if Input.PreferredInput == Enum.PreferredInput.Touch then
-		return (reason or "Коснитесь места выхода или врага").."\nСтик — обзор  ·  Тап по центру стика — к входу"
+		return (reason or "Коснитесь земли или врага").."\nОбзор — свайп, стик или миникарта"
 	end
 	local action = reason or (if lastVictim then "ЛКМ — выход с ударом" else "ЛКМ — выход")
-	return action.."  ·  ПКМ / E — отмена\nWASD / край экрана — обзор  ·  Пробел — к входу"
+	return action.."  ·  ПКМ / E — отмена\nWASD, ЛКМ, миникарта — обзор  ·  Пробел — к входу"
 end
 
 return Aim
@@ -8658,7 +8664,7 @@ return Aim
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
-local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 -- Preview only: server services still decide legality, resources and hits.
 local Players = game:GetService("Players")
 local Input = game:GetService("UserInputService")
@@ -8749,11 +8755,11 @@ local function exclusions(forPointer: boolean?): {Instance}
 	if player.Character then table.insert(excluded, player.Character) end
 	for _,other in Players:GetPlayers() do
 		local m=other.Character
-		if m and (m:GetAttribute("ZabuzaHidden") or Visibility.hidden(player.Character,m)) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
+		if m and (m:GetAttribute("ZabuzaHidden") or Visibility.hidden(m)) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
 	end
 	local summons = workspace:FindFirstChild("HeroSummons")
 	if summons then for _, model in summons:GetChildren() do
-		if model:IsA("Model") and (model:GetAttribute("TeamId") == player:GetAttribute("TeamId") or Visibility.hidden(player.Character,model)) then table.insert(excluded, model) end
+		if model:IsA("Model") and (model:GetAttribute("TeamId") == player:GetAttribute("TeamId") or Visibility.hidden(model)) then table.insert(excluded, model) end
 	end end
 	return excluded
 end
@@ -8855,7 +8861,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		local kind = model:GetAttribute("EntityKind")
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and (heroOnly(id) or (kind ~= "Minion" and kind ~= "Summon")) then return nil end
-		if (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(Players.LocalPlayer.Character,model)) and model:GetAttribute("TeamId")~=team then return nil end
+		if (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(model)) and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
 		if (root.Position - (origin :: BasePart).Position).Magnitude > range then return nil end
@@ -8945,7 +8951,7 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 		local ownTeam = Players.LocalPlayer:GetAttribute("TeamId")
 		local caster = Players.LocalPlayer.Character
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
-			or (targetModel:GetAttribute("TeamId")~=ownTeam and (targetModel:GetAttribute("ZabuzaHidden") or Visibility.hidden(caster,targetModel)))
+			or (targetModel:GetAttribute("TeamId")~=ownTeam and (targetModel:GetAttribute("ZabuzaHidden") or Visibility.hidden(targetModel)))
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local role = targetModel:GetAttribute("EntityKind")
@@ -9048,7 +9054,7 @@ local function nearest(origin: Vector3, range: number, ally: boolean, heading: V
 		if not hp or hp.Health <= 0 or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled")
 			or model:GetAttribute("IsDestroyed") or model:GetAttribute("ObitoPhase")
 			or (caster and model:GetAttribute("ObitoRealm") ~= caster:GetAttribute("ObitoRealm"))
-			or (not ally and (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(caster,model))) then continue end
+			or (not ally and (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(model))) then continue end
 		-- ScreenPointToRay takes coordinates relative to the same inset as touch.
 		local projected, onScreen = camera:WorldToScreenPoint(root.Position)
 		if not onScreen or workspace:Raycast(origin, offset, terrainParams()) then continue end
@@ -9077,7 +9083,7 @@ function Targeting.MeleeEligible(target: Model): boolean
 		or target:GetAttribute("NativeNagatoSummon") or target:GetAttribute("KakashiSummon")
 	) then return false end
 	return not target:GetAttribute("CombatDisabled") and not target:GetAttribute("IsDestroyed")
-		and not target:GetAttribute("ZabuzaHidden") and not Visibility.hidden(caster, target)
+		and not target:GetAttribute("ZabuzaHidden") and not Visibility.hidden(target)
 		and not target:GetAttribute("ObitoPhase") and caster:GetAttribute("ObitoRealm") == target:GetAttribute("ObitoRealm")
 		and not target:GetAttribute("MadaraGuardActive") and not target:FindFirstChildOfClass("ForceField")
 		and not target:GetAttribute("ProtectedByTowers") and not target:GetAttribute("ProtectedByPreviousTower")
@@ -9239,8 +9245,7 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 			local role = model:GetAttribute("EntityKind")
 			if role ~= "Hero" and (support or heroOnly(id) or (role ~= "Minion" and role ~= "Summon")) then return false end
 			if support then
-				local player = Players.LocalPlayer
-				if Visibility.presentation(player.Character, player:GetAttribute("TeamId") :: string?, model) >= 1 then return false end
+				if Visibility.presentation(model) >= 1 then return false end
 				if id=="ChakraCloak" and ((model:GetAttribute("SusanooForm") or 0) :: number)>=2 then return false end
 			end
 			if directional then
@@ -9497,7 +9502,7 @@ local Views = require(script.Parent.NpcViews)
 local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local Visibility=require(Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local Config=require(Shared.Config.AbilityConfig)
 local CameraRules=require(Shared.Combat.CombatCameraRules)
 local Definition=require(Shared.Abilities.NarutoDefinitions).Rasengan
@@ -9613,8 +9618,7 @@ local frameMasks: {[Model]: boolean}={}
 local function concealed(model: Model): boolean
 	local cached=frameMasks[model]
 	if cached~=nil then return cached end
-	local viewer=Players.LocalPlayer
-	local hidden=Visibility.presentation(viewer.Character,viewer:GetAttribute("TeamId") :: string?,model)>0
+	local hidden=Visibility.presentation(model)>0
 	frameMasks[model]=hidden
 	return hidden
 end
@@ -10256,7 +10260,7 @@ local player = game:GetService("Players").LocalPlayer
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config.CombatConfig)
 local Rules = require(Shared.Combat.BasicAttackRules)
-local Visibility = require(Shared.Combat.EnemyVisibility)
+local Visibility = require(script.Parent.KamuiVisibility)
 local Melee = require(script.Parent.MeleeController)
 local Ink = require(script.Parent.AimGuide)
 local Targeting = require(script.Parent.AbilityTargeting)
@@ -10364,7 +10368,7 @@ function Controller.Start()
 		local target=selected
 		local body=if target then target:FindFirstChild("HumanoidRootPart") else nil
 		local health=if target then target:FindFirstChildOfClass("Humanoid") else nil
-		if target and (not body or not health or health.Health<=0 or Visibility.hidden(actor,target)
+		if target and (not body or not health or health.Health<=0 or Visibility.hidden(target)
 			or target:GetAttribute("ZabuzaHidden") or not target:IsDescendantOf(workspace)) then clear(); return end
 		if not active and not target then outline.Enabled=false; outline.Adornee=nil; canvas.hide(); return end
 		local start=floor(root,hp)
@@ -10433,7 +10437,7 @@ local Landing = require(Shared.Combat.ObitoKamuiLanding)
 local Pointer = require(script.Parent.AbilityPointerInput)
 local Ura = require(script.Parent.GuyMotion).ura
 
-local Controller = {}
+local Controller = {TravelTap = Instance.new("BindableEvent")}
 local player = Players.LocalPlayer
 local started, focused, active, enabled = false, true, false, true
 local followed: Model? = nil
@@ -10453,10 +10457,18 @@ local checkedFrame = -1
 local pointerPosition = Vector2.zero
 local overWorld = false
 local feedback: Frame? = nil
-type Travel = {entry: Vector3, center: Vector3, savedZoom: number, x: number, z: number, recenter: boolean}
+type Travel = {entry: Vector3, center: Vector3, zoom: number, x: number, z: number, recenter: boolean}
 local travel: Travel? = nil
 local kamuiEntry: Vector3? = nil
 local touchDirection: Vector3? = nil
+local browse: Vector3? = nil
+local mapHeld = false
+type Drag = {owner: InputObject, start: Vector2, last: Vector2, moved: boolean, touch: boolean, view: Travel?}
+local drag: Drag? = nil
+
+local function releasePan()
+	drag, browse, mapHeld = nil, nil, false
+end
 
 function Controller.SetTouchDirection(direction: Vector3?)
 	touchDirection = direction
@@ -10533,6 +10545,10 @@ function Controller.MoveDirection(x: number, z: number): Vector3
 end
 
 function Controller.Zoom(steps: number)
+	if travel then
+		travel.zoom = math.clamp(travel.zoom - steps * Config.ZoomStep, Config.TravelMin, Config.TravelMax)
+		return
+	end
 	desktopZoom = math.clamp(desktopZoom - steps * Config.ZoomStep, Config.MinimumDistance, Config.MaximumDistance)
 end
 
@@ -10542,8 +10558,9 @@ end
 
 function Controller.BeginTravel(entry: Vector3)
 	if travel then return end
+	releasePan()
 	local start = Landing.clamp(entry)
-	travel = {entry = start, center = start, savedZoom = desktopZoom, x = 0, z = 0, recenter = true}
+	travel = {entry = start, center = start, zoom = Config.TravelDistance, x = 0, z = 0, recenter = false}
 	nextScan = 0
 end
 
@@ -10551,8 +10568,77 @@ function Controller.EndTravel()
 	local view = travel
 	if not view then return end
 	travel = nil
-	desktopZoom = view.savedZoom
+	releasePan()
 	pivot, scout, nextScan = nil, Vector3.zero, 0
+end
+
+local function canPan(): boolean
+	local actor = player.Character
+	if not canControl() or not actor or player:GetAttribute("Spectating") then return false end
+	if travel then return actor:GetAttribute("ObitoDimension") == true end
+	local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
+	return state ~= nil and state:GetAttribute("Phase") == "InProgress"
+		and not actor:GetAttribute("ObitoRealm") and not player:GetAttribute("SelectingCloneTarget")
+		and not player:GetAttribute("SelectingItem") and not player:GetAttribute("TouchSkillHeld")
+		and not player:GetAttribute("MeleeButton")
+end
+
+-- The minimap navigates only. Releasing it never confirms an ability.
+function Controller.MapPoint(point: Vector3?)
+	if not point then
+		if mapHeld then releasePan() end
+		return
+	end
+	if drag or not canPan() then return end
+	local view = travel
+	local at = if view then view.entry else pivot
+	if not at then return end
+	mapHeld = true
+	local center = Landing.clamp(Vector3.new(point.X, at.Y, point.Z))
+	if view then view.center = center else browse = center end
+	nextScan = 0
+end
+
+local function position(input: InputObject): Vector2
+	return Vector2.new(input.Position.X, input.Position.Y)
+end
+
+local function beginDrag(input: InputObject, processed: boolean)
+	local touch = input.UserInputType == Enum.UserInputType.Touch
+	if not touch and (not travel or input.UserInputType ~= Enum.UserInputType.MouseButton1) then return end
+	if drag or mapHeld or not canPan() or not Pointer.worldClick(processed, input.Position) then return end
+	local point = position(input)
+	drag = {owner=input, start=point, last=point, moved=false, touch=touch, view=travel}
+end
+
+local function moveDrag(g: Drag, point: Vector2)
+	local camera = workspace.CurrentCamera
+	local view = travel
+	if not camera or not canPan() or g.view ~= view then releasePan(); return end
+	local offset = point - g.start
+	g.moved = Rules.dragging(g.moved, offset.X, offset.Y,
+		if g.touch then Config.Touch.DragThreshold else Config.DragThreshold)
+	if not g.moved then return end
+	local change = point - g.last
+	g.last = point
+	local at = if view then view.center else browse or pivot
+	if not at or change.Magnitude == 0 then return end
+	local pitch = if view then Config.TravelDepression else Config.Touch.Depression
+	local dx, dz = Rules.panDelta(change.X, change.Y, camera.ViewportSize.Y, distance,
+		Config.FieldOfView, pitch, if g.touch then Config.Touch.DragGain else 1)
+	local center = Landing.clamp(at + Controller.MoveDirection(1,0)*dx + Controller.MoveDirection(0,1)*dz)
+	if view then view.center = center else browse = center end
+end
+
+local function endDrag(input: InputObject)
+	local g = drag
+	if not g or (g.owner ~= input and (g.touch or input.UserInputType ~= Enum.UserInputType.MouseButton1)) then return end
+	local point = if g.touch then position(input) else Input:GetMouseLocation() - Gui:GetGuiInset()
+	if input.UserInputState == Enum.UserInputState.End then moveDrag(g, point) end
+	local confirm = drag == g and travel ~= nil and not g.moved
+		and input.UserInputState == Enum.UserInputState.End and not Pointer.overHUD(point)
+	releasePan()
+	if confirm then Controller.TravelTap:Fire(if g.touch then point else nil) end
 end
 
 -- Reuse the same movement actions and team orientation as normal movement.
@@ -10570,6 +10656,7 @@ local function panTravel(view: Travel, camera: Camera, dt: number)
 		end
 		return
 	end
+	if mapHeld or drag then return end
 	local x, z = view.x, view.z
 	if x == 0 and z == 0 then
 		if Input.PreferredInput == Enum.PreferredInput.Touch then return end
@@ -10724,6 +10811,7 @@ end
 
 local function restore()
 	Controller.EndTravel()
+	releasePan()
 	kamuiEntry = nil
 	restoreParts(nil)
 	restoreCamera()
@@ -10789,6 +10877,7 @@ local function render(dt: number)
 		previousCamera, previousType, previousFov = camera, camera.CameraType, camera.FieldOfView
 	end
 	active = humanoid.Health > 0
+	if (drag or mapHeld) and not canPan() then releasePan() end
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = Config.FieldOfView
 	humanoid.AutoRotate = false
@@ -10820,7 +10909,9 @@ local function render(dt: number)
 	local view = travel
 	if view and active and model:GetAttribute("ObitoDimension") then
 		panTravel(view, camera, dt)
-		distance += (zoom - distance) * Rules.alpha(Config.ZoomSpeed,dt)
+		local overview = if touch then Config.Touch.TravelDistance else view.zoom
+		distance += (overview - distance) * Rules.alpha(Config.ZoomSpeed,dt)
+		rotation = horizontal * CFrame.Angles(-math.rad(Config.TravelDepression), 0, 0)
 		camera.CFrame = CFrame.new(view.center - rotation.LookVector*distance) * rotation
 		camera.Focus = CFrame.new(view.center)
 		updateOcclusion(camera, model, view.center)
@@ -10837,19 +10928,29 @@ local function render(dt: number)
 	if center then anchor = anchor:Lerp(center, weight) end
 	local last = pivot
 	if not last or (last-anchor).Magnitude > Config.TeleportDistance then
+		releasePan()
 		pivot, scout, distance, nextScan = anchor, Vector3.zero, zoom*scale, 0
 	else
 		pivot = last:Lerp(anchor, Rules.alpha(Config.Smoothing,dt))
 		distance += (zoom*scale - distance) * Rules.alpha(Config.ZoomSpeed,dt)
-		scout = if touch then Vector3.zero else scout:Lerp(lookAhead(camera, horizontal), Rules.alpha(Config.ScoutSpeed,dt))
+		local target = browse
+		local offset = if target then target - (pivot :: Vector3) elseif touch or model:GetAttribute("ObitoRealm") then Vector3.zero else lookAhead(camera, horizontal)
+		scout = if mapHeld then offset else scout:Lerp(offset, Rules.alpha(if target then Config.Smoothing else Config.ScoutSpeed,dt))
+		if scout.Magnitude < .01 then scout = Vector3.zero end
 	end
 	local lift = Rules.lift(distance, Config.FieldOfView, preset.HeroScreenY)
-	local focus = (pivot :: Vector3) + scout - rotation.UpVector*lift + horizontal:VectorToWorldSpace(humanoid.CameraOffset)
+	local aim = pivot :: Vector3
+	if scout ~= Vector3.zero then
+		aim = if mapHeld and browse then browse else Landing.clamp(aim + scout)
+		scout = aim - (pivot :: Vector3)
+	end
+	local focus = aim - rotation.UpVector*lift + horizontal:VectorToWorldSpace(humanoid.CameraOffset)
 	camera.CFrame = CFrame.new(focus - rotation.LookVector*distance) * rotation
-	-- Rendering budgets, world labels and audio stay anchored at the local hero.
-	camera.Focus = CFrame.new(root.Position)
-	updateOcclusion(camera, model, root.Position)
-	if active then faceCursor(model, humanoid, root) end
+	-- Labels and occluders follow the inspected area. Audio and team sight stay with the hero.
+	local subject = if scout == Vector3.zero then root.Position else aim
+	camera.Focus = CFrame.new(subject)
+	updateOcclusion(camera, model, subject)
+	if active and not mapHeld then faceCursor(model, humanoid, root) end
 	if feedback then
 		local valid = player:GetAttribute("AimTargetValid")
 		local untilAt = player:GetAttribute("CombatHitUntil")
@@ -10872,7 +10973,17 @@ function Controller.Start()
 	dot.AnchorPoint = Vector2.new(.5,.5); dot.BorderSizePixel = 0; dot.Parent = gui
 	local outline = Instance.new("UIStroke"); outline.Thickness = 1.5; outline.Color = Color3.fromRGB(17,25,32); outline.Parent = dot
 	gui.Parent = player:WaitForChild("PlayerGui"); feedback = dot
-	Input.WindowFocusReleased:Connect(function() focused = false end)
+	Input.InputBegan:Connect(beginDrag)
+	Input.InputChanged:Connect(function(input)
+		local g = drag
+		if g and (input == g.owner or (not g.touch and input.UserInputType == Enum.UserInputType.MouseMovement)) then
+			moveDrag(g, position(input))
+		end
+	end)
+	Input.InputEnded:Connect(endDrag)
+	Gui.MenuOpened:Connect(releasePan)
+	Input:GetPropertyChangedSignal("PreferredInput"):Connect(releasePan)
+	Input.WindowFocusReleased:Connect(function() focused = false; releasePan() end)
 	Input.WindowFocused:Connect(function() focused = true end)
 	player.CharacterRemoving:Connect(restore)
 	RunService:BindToRenderStep("CombatTacticalCamera", Enum.RenderPriority.Camera.Value + 1, render)
@@ -10897,7 +11008,7 @@ return Controller
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Players=game:GetService("Players")
-local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local CameraRules=require(game:GetService("ReplicatedStorage").Shared.Combat.CombatCameraRules)
 local Views=require(script.Parent.NpcViews)
 local Kurama=require(script.Parent.KuramaVisual)
@@ -10956,8 +11067,6 @@ local function updateLayer(state:State,form:string,enabled:boolean,root:BasePart
  if not layer.folder.Parent then layer.folder.Parent=state.folder end
 end
 function Aura.Update(parent:Folder,now:number)
- local viewer=Players.LocalPlayer
- local team=viewer:GetAttribute("TeamId") :: string?
  local live:{[Model]:boolean}={}
  local models:{Model}={}
  for _,player in Players:GetPlayers() do if player.Character then table.insert(models,player.Character) end end
@@ -10976,7 +11085,7 @@ function Aura.Update(parent:Folder,now:number)
   -- Sage's visible aura ends before its stat layer. Morphs do not replace that independent timer.
   local sage=sagePhase=="Preparing" or (sagePhase=="Active" and typeof(auraUntil)=="number" and now<auraUntil)
   if not (chakra or sage) or not hp or hp.Health<=0 then continue end
-  local mask=Visibility.presentation(viewer.Character,team,model)
+  local mask=Visibility.presentation(model)
   if mask>=1 then continue end
   if model:GetAttribute("HeroVisualForm")=="Kurama" then Kurama.Avatar(model,root,now) end
   if mask>0 then continue end
@@ -11360,11 +11469,15 @@ function Controller.Start()
  local remote=game:GetService("ReplicatedStorage"):WaitForChild("DeveloperCommand",15)
  if not remote or not remote:IsA("RemoteEvent") then return end
  local gui=Instance.new("ScreenGui");gui.Name="DeveloperConsole";gui.ResetOnSpawn=false;gui.DisplayOrder=100;gui.Parent=player:WaitForChild("PlayerGui")
- local hint=Instance.new("TextButton");hint.Name="Toggle";hint.Text="DEV · F8";hint.Size=UDim2.fromOffset(96,30);hint.Position=UDim2.fromOffset(12,60)
+ local mapRules=require(script.Parent.TacticalMapRules)
+ local hint=Instance.new("TextButton");hint.Name="Toggle";hint.Text="DEV · F8";hint.Size=UDim2.fromOffset(96,30)
  hint.BackgroundColor3=Color3.fromRGB(28,35,45);hint.TextColor3=Color3.fromRGB(255,211,110);hint.Font=Enum.Font.GothamBold;hint.TextSize=14;hint.Parent=gui
  local function updateHint()
+  local size=gui.AbsoluteSize
+  hint.Position=UDim2.fromOffset(8,mapRules.size(size.X,size.Y+game:GetService("GuiService"):GetGuiInset().Y,false)+10)
   hint.Visible=input.PreferredInput~=Enum.PreferredInput.Touch and not player:GetAttribute("ShopOpen")
  end
+ gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateHint)
  input:GetPropertyChangedSignal("PreferredInput"):Connect(updateHint)
  player:GetAttributeChangedSignal("ShopOpen"):Connect(updateHint)
  updateHint()
@@ -11412,70 +11525,81 @@ return Controller
 						</Properties>
 					</Item>
 					<Item class="ModuleScript" referent="RBX928F0355F03051974ECF6A5EF0CF419B"><Properties><string name="Name">KamuiVisibility</string><ProtectedString name="Source"><![CDATA[--!strict
--- Arena preview affects only the local rig, vitals and travel cursor. The
--- hero remains in Kamui for combat and NPC replication until the server exits.
+-- One visibility decision for battlefield models, targeting, markers and
+-- persistent effects. Kamui changes which realm is drawn, never who sees it.
 local Players = game:GetService("Players")
-local Shared = game:GetService("ReplicatedStorage").Shared
+local Storage = game:GetService("ReplicatedStorage")
+local Shared = Storage.Shared
 local Visibility = require(Shared.Combat.EnemyVisibility)
-local Sight = require(Shared.Combat.ObitoKamuiSight)
+local Sight = require(Shared.Combat.TeamSight)
 local Fountain = require(Shared.Game.FountainZone)
 local viewer = Players.LocalPlayer
 local Preview = {}
 
--- Cache only team LOS. Check concealment, realm and life on every read,
--- including between sight updates. Never use a cached result for a click.
-type Sample = {expires: number, visible: boolean}
-local samples: {[Model]: Sample} = {}
-viewer:GetAttributeChangedSignal("KamuiAiming"):Connect(function()
-	table.clear(samples)
-end)
-
-local function arenaAlpha(own: Model, target: Model, fresh: boolean?): number
-	local team = own:GetAttribute("TeamId")
-	local other = target:GetAttribute("TeamId")
-	local round = own:GetAttribute("RoundId")
-	if typeof(team) ~= "string" or not other or not round or target:GetAttribute("RoundId") ~= round
-		or target:GetAttribute("EntityKind") ~= "Hero" or target:GetAttribute("ObitoRealm")
-		or target:GetAttribute("ObitoPhase") or target:GetAttribute("IsDestroyed")
-		or not target:IsDescendantOf(workspace) or not Players:GetPlayerFromCharacter(target) then return 1 end
-	local hp = target:FindFirstChildOfClass("Humanoid")
-	local root = target:FindFirstChild("HumanoidRootPart")
-	local camera = workspace.CurrentCamera
-	if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") or not camera then return 1 end
-	-- Use the battlefield camera, not the physical position of the observer.
-	if (camera.Focus.Position - root.Position).Magnitude > 125 then
-		local _, onScreen = camera:WorldToViewportPoint(root.Position)
-		if not onScreen then return 1 end
-	end
-	-- A nil observer applies the normal arena masks without crossing realms
-	-- or granting the observer another hero's true sight.
-	local alpha = Visibility.presentation(nil, team, target)
-	if team == other or alpha == 1 then return alpha end
-	local now = os.clock()
-	local sample = samples[target]
-	if fresh or not sample or sample.expires <= now then
-		sample = {visible = Sight.canSpot(own, target), expires = now + .1}
-		samples[target] = sample
-	end
-	return if sample.visible then alpha else 1
+local function inMatch(own: Model): boolean
+	local state = Storage:FindFirstChild("SurvivalState")
+	return state ~= nil and state:GetAttribute("Phase") == "InProgress"
+		and own:GetAttribute("TeamId") ~= nil and not viewer:GetAttribute("Spectating")
 end
 
-function Preview.presentation(target: Model): number
+local function aiming(own: Model): boolean
+	return viewer:GetAttribute("KamuiAiming") == true and own:GetAttribute("ObitoDimension") == true
+end
+
+function Preview.visibleAt(position: Vector3): boolean
 	local own = viewer.Character
-	if viewer:GetAttribute("KamuiAiming") and own and own:GetAttribute("ObitoDimension") then
-		return arenaAlpha(own, target, false)
+	if not own or not inMatch(own) then return true end
+	if own:GetAttribute("ObitoRealm") and not aiming(own) then return false end
+	return Sight.visibleAt(own, position)
+end
+
+function Preview.presentation(target: Model, fresh: boolean?): number
+	local own = viewer.Character
+	local team = viewer:GetAttribute("TeamId") :: string?
+	if not own or not inMatch(own) then return Visibility.presentation(own,team,target) end
+	local preview = aiming(own)
+	local alpha = Visibility.presentation(if preview then nil else own, team, target)
+	if alpha == 1 then return 1 end
+	if preview then
+		if target:GetAttribute("ObitoRealm") or target:GetAttribute("ObitoPhase") then return 1 end
+	elseif own:GetAttribute("ObitoRealm") then
+		return alpha
 	end
-	return Visibility.presentation(own, viewer:GetAttribute("TeamId") :: string?, target)
+	local kind = target:GetAttribute("EntityKind")
+	if kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" and kind ~= "WatchBell" then return alpha end
+	if own:GetAttribute("RoundId") ~= target:GetAttribute("RoundId") then return 1 end
+	if own == target or (team and team == target:GetAttribute("TeamId")) then
+		if preview and kind=="Hero" then
+			local hp=target:FindFirstChildOfClass("Humanoid")
+			if not hp or hp.Health<=0 then return 1 end
+		end
+		return alpha
+	end
+	-- Leave the death animation and last damage number visible to observers
+	-- who can see the location. A corpse is never a valid travel target.
+	local hp = target:FindFirstChildOfClass("Humanoid")
+	if not preview and hp and hp.Health <= 0 then
+		return if Sight.visibleAt(own,target:GetPivot().Position) then alpha else 1
+	end
+	if kind == "Summon" and target:GetAttribute("DragonStart") then
+		return if Sight.visibleAt(own,target:GetPivot().Position) then alpha else 1
+	end
+	return if Sight.canSpot(own, target, fresh) then alpha else 1
+end
+
+function Preview.hidden(target: Model): boolean
+	return Preview.presentation(target) == 1
 end
 
 function Preview.selectable(target: Model, fresh: boolean?): boolean
 	local own = viewer.Character
-	if not viewer:GetAttribute("KamuiAiming") or not own or not own:GetAttribute("ObitoDimension")
+	if not own or not aiming(own) or target:GetAttribute("EntityKind") ~= "Hero"
+		or not Players:GetPlayerFromCharacter(target) or not target:GetAttribute("TeamId")
 		or own:GetAttribute("TeamId") == target:GetAttribute("TeamId")
 		or target:GetAttribute("CombatDisabled") or target:GetAttribute("MadaraGuardActive")
 		or ((target:GetAttribute("NejiGuardUntil") or 0) :: number) > workspace:GetServerTimeNow()
 		or target:FindFirstChildOfClass("ForceField") or Fountain.Protects(target) then return false end
-	return arenaAlpha(own, target, fresh) == 0
+	return Preview.presentation(target, fresh) == 0
 end
 
 return table.freeze(Preview)
@@ -11676,7 +11800,9 @@ local function updateLabels(origin: Vector3?, compact: boolean)
 				visible = not compact
 			elseif board.Name == "TowerHealth" or board.Name == "BaseHealth" then
 				local model = board:FindFirstAncestorOfClass("Model")
-				if compact and model and model:GetAttribute("IsDestroyed") then
+				if model and ((compact and model:GetAttribute("IsDestroyed"))
+					or (model:GetAttribute("TeamId")~=Players.LocalPlayer:GetAttribute("TeamId")
+						and not Visibility.visibleAt(model:GetPivot().Position))) then
 					visible = false
 				else
 					structureLabel(board, compact)
@@ -11692,8 +11818,16 @@ function Controller.Start()
 	started = true
 	local viewer = Players.LocalPlayer
 	local plates: {[Model]: Plate} = {}
-	-- Keep native labels suppressed even if a hidden hero is out of plate range.
+	-- A hidden unit must not regain its native nameplate when its custom one is removed.
 	local suppressed: {[Humanoid]: Enum.HumanoidDisplayDistanceType} = {}
+	local function suppress(m: Model, hp: Humanoid?)
+		local plate=plates[m]
+		if plate then remove(plate);plates[m]=nil end
+		if hp and not suppressed[hp] and hp.DisplayDistanceType~=Enum.HumanoidDisplayDistanceType.None then
+			suppressed[hp]=hp.DisplayDistanceType
+			hp.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+		end
+	end
 	local tracked: {[Player]:Model}={}
 	local function release(player:Player)
 		local old=tracked[player]
@@ -11704,13 +11838,6 @@ function Controller.Start()
 		return Visibility.presentation(model)==1
 	end
 	RunService.PreRender:Connect(function()
-		for hp,display in suppressed do
-			local m=hp.Parent
-			if not m or not m:IsA("Model") or not m:IsDescendantOf(workspace) or not hidden(m) then
-				if m then hp.DisplayDistanceType=display end
-				suppressed[hp]=nil
-			end
-		end
 		for _,player in Players:GetPlayers() do
 			local m=player.Character
 			if tracked[player] and tracked[player]~=m then release(player) end
@@ -11720,15 +11847,7 @@ function Controller.Start()
 				Appearance.conceal(m,alpha)
 				tracked[player]=m
 			elseif tracked[player] then release(player) end
-			if alpha==1 then
-				local hp=m:FindFirstChildOfClass("Humanoid")
-				local plate=plates[m]
-				if plate then remove(plate);plates[m]=nil end
-				if hp and not suppressed[hp] then
-					suppressed[hp]=hp.DisplayDistanceType
-					hp.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-				end
-			end
+			if alpha==1 then suppress(m,m:FindFirstChildOfClass("Humanoid")) end
 		end
 	end)
 	local elapsed = 0
@@ -11736,6 +11855,14 @@ function Controller.Start()
 		elapsed += dt
 		if elapsed < .15 then return end
 		elapsed = 0
+		-- Recheck suppressed labels at the same cadence as visible plates.
+		for hp,display in suppressed do
+			local m=hp.Parent
+			if not m or not m:IsA("Model") or not m:IsDescendantOf(workspace) or not hidden(m) then
+				if m then hp.DisplayDistanceType=display end
+				suppressed[hp]=nil
+			end
+		end
 		local seen: {[Model]: boolean} = {}
 		-- Focus follows the battlefield cursor only during Kamui travel.
 		local camera = workspace.CurrentCamera
@@ -11761,7 +11888,8 @@ function Controller.Start()
 			-- large forms and a small margin at the screen edge.
 			if not owned and not CameraRules.intersects(view, root.Position, if player then 30 else 16) then return end
 			local hp = model:FindFirstChildOfClass("Humanoid")
-			if not hp or hp.Health <= 0 or suppressed[hp] or hidden(model) then return end
+			if not hp or hp.Health <= 0 or suppressed[hp] then return end
+			if hidden(model) then suppress(model,hp);return end
 			seen[model] = true
 			local profile = profiles[model:GetAttribute("ForestKind") :: string]
 			local leader = profile ~= nil and model:GetAttribute("PackSlot") == 1
@@ -13183,7 +13311,7 @@ local function play(msg)
  Debris:AddItem(folder,duration+.2)
  local updateSpin
  local counter
- local visibility=require(game.ReplicatedStorage.Shared.Combat.EnemyVisibility)
+ local visibility=require(script.Parent.KamuiVisibility)
  if id=="NejiSpin" then
   updateSpin=spin(folder,m,root)
  else
@@ -13207,7 +13335,7 @@ local function play(msg)
   if updateSpin then
    updateSpin(math.max(0,t))
   elseif counter then
-   if not msg.target.Parent or visibility.hidden(game.Players.LocalPlayer.Character,msg.target) then
+   if not msg.target.Parent or visibility.hidden(msg.target) then
     counter.Visible=false
     return
    end
@@ -13300,10 +13428,10 @@ local D=require(Shared.Abilities.ItachiDefinitions)
 local Units=require(Shared.Abilities.WorldUnits)
 local Spirit=require(script.Parent.ItachiSpirit)
 local Content=game:GetService("ContentProvider")
-local Visibility=require(Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local viewer=game:GetService("Players").LocalPlayer
 local function unseen(m)
- return m and m.Parent and viewer and m:GetAttribute("TeamId")~=viewer:GetAttribute("TeamId") and Visibility.hidden(viewer.Character,m)
+ return m and m.Parent and viewer and m:GetAttribute("TeamId")~=viewer:GetAttribute("TeamId") and Visibility.hidden(m)
 end
 local function smooth(t)
  t=math.clamp(t,0,1)
@@ -17716,7 +17844,9 @@ return skin
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local CameraRules=require(game:GetService("ReplicatedStorage").Shared.Combat.CombatCameraRules)
-local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
+local Costume=require(script.Parent.HeroAppearanceTransition)
+local MapRules=require(script.Parent.TacticalMapRules)
 local Players=game:GetService("Players")
 local viewer=Players.LocalPlayer
 local config=require(game.ReplicatedStorage.Shared.Config.JungleConfig)
@@ -17745,7 +17875,8 @@ local function forestStatus(panel:Frame)
 			stack.AnchorPoint=Vector2.new(0,0)
 			local screen=panel.Parent :: ScreenGui
 			local offset=screen.AbsolutePosition-panel.AbsolutePosition
-			stack.Position=UDim2.fromOffset((offset.X+6)/unit,(offset.Y+62)/unit)
+			local mapSize=MapRules.size(screen.AbsoluteSize.X,screen.AbsoluteSize.Y,true)
+			stack.Position=UDim2.fromOffset((offset.X+14+mapSize)/unit,(offset.Y+62)/unit)
 			scale.Scale=math.clamp((screen.AbsoluteSize.Y*.45-66)/Layout.ForestHeight/unit,.55,.94)
 			return
 		end
@@ -17855,7 +17986,7 @@ local function start()
 	local animals=workspace:WaitForChild("JungleCamps")
 	local map=workspace:WaitForChild("Map")
 	local scenery=map:WaitForChild("ShinobiScenery")
-	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number,drawn:Vector3}}={}
+	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number,drawn:Vector3,hidden:boolean}}={}
 	local faded:{[BasePart]:boolean}={}
 	local labels:{[BasePart]:TextLabel}={}
 	local trees:{[Model]:BasePart}={}
@@ -17889,7 +18020,8 @@ local function start()
 		local nearest = config.Leash+config.ChaseMargin
 		local selected: Vector3? = nil
 		local warning = false
-		for actor in rigs do
+		for actor,rig in rigs do
+			if rig.hidden then continue end
 			local patience = actor:GetAttribute("CampPatience")
 			if typeof(patience)~="number" or patience<=0 then continue end
 			local home = actor:GetAttribute("CampHome")
@@ -17906,19 +18038,31 @@ local function start()
 	end
 	local nextScan=0
 	local function scan(now:number,origin:Vector3,eye:Vector3,view:CameraRules.View)
-		for model in rigs do if not model.Parent then rigs[model]=nil end end
+		for model,rig in rigs do
+			if not model.Parent or not rig.root.Parent then
+				Costume.conceal(model,0)
+				rigs[model]=nil
+				continue
+			end
+			local hidden=Visibility.presentation(model)==1
+			if hidden~=rig.hidden then
+				Costume.conceal(model,if hidden then 1 else 0)
+				rig.hidden,rig.last=hidden,0
+			end
+		end
 		for _,model in animals:GetChildren() do
 			if not model:IsA("Model") or rigs[model] then continue end
 			local root=model:FindFirstChild("HumanoidRootPart")
 			local kind=model:GetAttribute("ForestKind")
-			if root and root:IsA("BasePart") and typeof(kind)=="string" and CameraRules.intersects(view,root.Position,40) then
-				rigs[model]={tick=skin(model,root,kind),root=root,last=0,drawn=root.Position}
+			if root and root:IsA("BasePart") and typeof(kind)=="string" and CameraRules.intersects(view,root.Position,40)
+				and Visibility.presentation(model)<1 then
+				rigs[model]={tick=skin(model,root,kind),root=root,last=0,drawn=root.Position,hidden=false}
 			end
 		end
 		drawLeash(view)
 		for part,text in labels do
 			-- BillboardGui.MaxDistance measures from the elevated lens.
-			text.Visible=(part.Position-origin).Magnitude<=64
+			text.Visible=(part.Position-origin).Magnitude<=64 and Visibility.visibleAt(part.Position)
 			if not text.Visible then continue end
 			local spawnAt=deadline(part,"SpawnAt")
 			if part.Name:match("^Scroll%d") then
@@ -17938,9 +18082,8 @@ local function start()
 			if not m or p==viewer then continue end
 			local enemy=team~=nil and team~=p:GetAttribute("TeamId")
 			local seeing=enemy and Neji.sees(viewer.Character,m)
-			local hide=enemy and m:GetAttribute("BrushHidden")==true and not seeing
 			local sight=m:FindFirstChild("ScrollSight")
-			if enemy and not hide and not Visibility.concealed(m) and (seeing or m:GetAttribute("RiverSight")) then
+			if enemy and (seeing or m:GetAttribute("RiverSight")) and Visibility.presentation(m)==0 then
 				if not sight then
 					local h=Instance.new("Highlight");h.Name="ScrollSight";h.FillTransparency=.8;h.OutlineColor=Color3.fromRGB(244,186,79);h.Parent=m;sight=h
 				end
@@ -17995,7 +18138,7 @@ local function start()
 		if not view then return end
 		if now>=nextScan then nextScan=now+.12;scan(now,origin,camera.CFrame.Position,view) end
 		for m,r in rigs do
-			if not r.root.Parent or not m.Parent then rigs[m]=nil;continue end
+			if r.hidden or not r.root.Parent or not m.Parent then continue end
 			-- The local animal consists of anchored parts. If its old position
 			-- re-enters first, move it away before it can appear as a ghost.
 			local position=r.root.Position
@@ -18282,10 +18425,9 @@ return Motion
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 -- A pooled view is never used as a target. The combat Model remains the key everywhere.
-local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local RS=game:GetService("ReplicatedStorage")
-local Visibility=require(RS.Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local CameraRules=require(RS.Shared.Combat.CombatCameraRules)
 local Rig=require(RS.Shared.Combat.RigJoints)
 local Costume=require(script.Parent.HeroAppearanceTransition)
@@ -18382,13 +18524,11 @@ function Views.get(m: Model): Model
  return if v then v.rig else m
 end
 local function visible(m: Model): boolean
- local viewer=Players.LocalPlayer.Character
- return not Visibility.hidden(viewer,m) and not m:GetAttribute("ZabuzaHidden")
-  and (not viewer or viewer:GetAttribute("ObitoRealm")==m:GetAttribute("ObitoRealm"))
+ return Visibility.presentation(m)<1
 end
 -- Ability helpers may appear before the first combat summon publishes a skin.
 -- In that case copy only the skeleton, classic clothes and the current costume.
-local leases:{[Model]:string}={}
+local leases:{[Model]:{key:string,source:Model}}={}
 local bones:{[Model]:{Rig.Entry}}=setmetatable({},{__mode="k"}) :: any
 local function localSkin(source:Model,hero:string):Model?
  local outfit=source:FindFirstChild("HeroAppearance")
@@ -18425,11 +18565,14 @@ function Views.helper(source:Model,name:string,container:Instance):Model?
  -- can share an identical costume because they supply their own joint poses.
  local key=(if name=="RasenganPreparationHelper" then "Preparation_" else "Effect_")..skin
  local rig=take(key)
+ local cached=rig~=nil
  if not rig then
   local outfit=source:FindFirstChild("HeroAppearance")
   rig=template(skin)
   if not rig and outfit and outfit:GetAttribute("AppearanceForm")==form then rig=localSkin(source,hero) end
-  if not rig then return nil end
+ end
+ if not rig then return nil end
+ if not cached then
   local entries=Rig.Collect(rig)
   if #entries~=15 then rig:Destroy();return nil end
   bones[rig]=entries
@@ -18438,7 +18581,7 @@ function Views.helper(source:Model,name:string,container:Instance):Model?
   rig:SetAttribute("RasenganVisible",false)
  end
  rig.Name=name
- leases[rig]=key
+ leases[rig]={key=key,source=source}
  rig:PivotTo(root.CFrame)
  mount(rig,container)
  return rig
@@ -18447,11 +18590,12 @@ function Views.joints(rig:Model):{Rig.Entry}
  return bones[rig]
 end
 function Views.giveBack(rig:Model)
- local key=leases[rig]
- if not key then return end
+ local lease=leases[rig]
+ if not lease then return end
  leases[rig]=nil
+ Costume.conceal(rig,0)
  for _,name in {"RasenganHelper","RasenganPhase","RasenganVariant","RasenganStartedAt"} do rig:SetAttribute(name,nil) end
- recycle(rig,key)
+ recycle(rig,lease.key)
 end
 -- Static silhouettes distort individual parts. Never lease an entire animated rig for them.
 -- Weak keys let an old costume go when its source is replaced.
@@ -18488,7 +18632,7 @@ function Views.fragment(source:BasePart):BasePart
   part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.CastShadow=false
   part.LocalTransparencyModifier=0
  end
- return part
+ return assert(part)
 end
 function Views.releaseFragment(source:BasePart,part:BasePart)
  if not part.Parent or not source.Parent then return end
@@ -18500,17 +18644,32 @@ function Views.releaseFragment(source:BasePart,part:BasePart)
  table.insert(batch,part)
  freeFragments+=1
 end
+-- Non-pooled summons keep their actual geometry under the combat model.
+-- The same mask also covers late-arriving meshes, trails and silhouettes.
+local masked:{[Model]:boolean}={}
+local groups={"HeroSummons","ThrownTools"}
 local function track(item: Instance)
- if item:IsA("Model") and item:GetAttribute("NpcSkin") then pending[item]=true end
+ if not item:IsA("Model") then return end
+ local kind=item:GetAttribute("EntityKind")
+ if item:GetAttribute("NpcSkin") then
+  pending[item]=true
+ elseif (kind=="Summon" or kind=="WatchBell") and not visible(item) then
+  Costume.conceal(item,1)
+  masked[item]=true
+  return
+ end
+ if masked[item] then Costume.conceal(item,0);masked[item]=nil end
 end
 local function watch(folder: Instance)
- if folder.Name~="HeroSummons" then return end
+ if not table.find(groups,folder.Name) then return end
  folder.ChildAdded:Connect(track)
  for _,m in folder:GetChildren() do track(m) end
 end
 workspace.ChildAdded:Connect(watch)
-local summons=workspace:FindFirstChild("HeroSummons")
-if summons then watch(summons) end
+for _,name in groups do
+ local group=workspace:FindFirstChild(name)
+ if group then watch(group) end
+end
 local nextScan=0
 local lastEye:Vector3?=nil
 Run.PreSimulation:Connect(function(dt)
@@ -18521,9 +18680,21 @@ Run.PreSimulation:Connect(function(dt)
  if now>=nextScan or (eye and (not lastEye or (eye-lastEye).Magnitude>12)) then
   lastEye=eye
   nextScan=now+.1
-  local folder=workspace:FindFirstChild("HeroSummons")
-  if folder then
-   for _,m in folder:GetChildren() do if m:IsA("Model") and not live[m] then track(m) end end
+  -- Preparation helpers may outlive their caster's time in sight.
+  for rig,lease in leases do
+   Costume.conceal(rig,if lease.source.Parent and visible(lease.source) then 0 else 1)
+  end
+  for model in masked do
+   local parentFolder=model.Parent
+   if not parentFolder or parentFolder.Parent~=workspace or not table.find(groups,parentFolder.Name) then
+    Costume.conceal(model,0);masked[model]=nil
+   end
+  end
+  for _,name in groups do
+   local group=workspace:FindFirstChild(name)
+   if group then
+    for _,m in group:GetChildren() do if m:IsA("Model") and not live[m] then track(m) end end
+   end
   end
  end
  local budget=3
@@ -18616,6 +18787,8 @@ local Config = require(Shared.Config.MinionConfig)
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local Reaction = require(Shared.Combat.HitReaction)
 local Appearance = require(script.Parent.MinionAppearance)
+local Costume = require(script.Parent.HeroAppearanceTransition)
+local Visibility = require(script.Parent.KamuiVisibility)
 type Rig = {
 	dressed: boolean, keepUntil: number,
 	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
@@ -18625,6 +18798,8 @@ local Stream = require(script.Parent.NpcMotion)
 local Motion = {}
 local rigs: { [Model]: Rig } = {}
 local connection: RBXScriptConnection? = nil
+local observed: Instance? = nil
+local added: RBXScriptConnection? = nil
 local nextScan = 0
 local names = { RootJoint = true, Neck = true, ["Left Shoulder"] = true, ["Right Shoulder"] = true, ["Left Hip"] = true, ["Right Hip"] = true }
 local function reset(rig: Rig)
@@ -18637,6 +18812,12 @@ end
 local function scan()
 	local npcs = workspace:FindFirstChild("NPCs")
 	local folder = if npcs then npcs:FindFirstChild("SurvivalMinions") else nil
+	if observed ~= folder then
+		if added then added:Disconnect(); added = nil end
+		observed = folder
+		-- Apply sight on the first frame of a wave, before the periodic rescan.
+		if folder then added = folder.ChildAdded:Connect(function() nextScan = 0 end) end
+	end
 	if not folder then return end
 	for _, model in folder:GetChildren() do
 		if not model:IsA("Model") or model:GetAttribute("EntityKind") ~= "Minion" then continue end
@@ -18670,7 +18851,9 @@ local function drawString(rig: Rig, left: CFrame, right: CFrame, amount: number)
 end
 function Motion.Stop()
 	if connection then connection:Disconnect(); connection = nil end
-	for model, rig in rigs do reset(rig); Appearance.Release(model) end
+	if added then added:Disconnect(); added = nil end
+	observed = nil
+	for model, rig in rigs do reset(rig); Appearance.Release(model); Costume.conceal(model,0) end
 	table.clear(rigs); nextScan = 0
 end
 function Motion.Start()
@@ -18693,9 +18876,22 @@ function Motion.Start()
 		for model, rig in rigs do
 			if now < rig.nextAt and not (moved and rig.neutral) then continue end
 			if not model:IsDescendantOf(workspace) or not rig.root:IsDescendantOf(model) or not rig.humanoid:IsDescendantOf(model) then
-				reset(rig); Appearance.Release(model); rigs[model] = nil; continue
+				reset(rig); Appearance.Release(model); Costume.conceal(model,0); rigs[model] = nil; continue
 			end
 			local position = rig.root.Position
+			-- The replicated six-part body and the pooled bow/outfit live in
+			-- different containers. Mask the body and return the outfit together.
+			local hidden = Visibility.presentation(model) == 1
+			Costume.conceal(model, if hidden then 1 else 0)
+			if hidden then
+				if not rig.neutral then reset(rig) end
+				if rig.dressed then
+					Appearance.Release(model)
+					rig.dressed, rig.pull, rig.charge = false, nil, nil
+				end
+				rig.nextAt = now + .1
+				continue
+			end
 			local visible = view ~= nil and CameraRules.intersects(view, position, 8)
 			if not visible then
 				if not rig.neutral then reset(rig) end
@@ -21090,8 +21286,7 @@ return FX
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
-local Visibility=require(Shared.Combat.EnemyVisibility)
-local viewer=game:GetService("Players").LocalPlayer
+local Visibility=require(script.Parent.KamuiVisibility)
 local Data=require(Shared.Config.SasukeParticleData) :: any
 local Spells=require(script.Parent.SasukeSpellEffects)
 local Susanoo=require(script.Parent.SusanooVisualController)
@@ -21224,7 +21419,6 @@ function V.Start()
  workspace.DescendantAdded:Connect(add);workspace.DescendantRemoving:Connect(function(item) if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then models[item.Parent]=nil end end)
  Run.RenderStepped:Connect(function(dt)
   local now=workspace:GetServerTimeNow()
-  local team=viewer:GetAttribute("TeamId") :: string?
   Spells.Update(now)
   for model in models do
    if not model.Parent then models[model]=nil;continue end
@@ -21235,14 +21429,14 @@ function V.Start()
     local form=(model:GetAttribute("ItachiForm") or 0) :: number
     if form>0 or model:FindFirstChild("ItachiAvatar") then
      local camera=workspace.CurrentCamera
-     if Visibility.presentation(viewer.Character,team,model)>0 or (camera and (model:GetPivot().Position-camera.Focus.Position).Magnitude>230) then form=0 end
+     if Visibility.presentation(model)>0 or (camera and (model:GetPivot().Position-camera.Focus.Position).Magnitude>230) then form=0 end
      require(script.Parent.ItachiEffects).avatar(model,form)
      if form>0 then Susanoo.Update(model,now,dt) end
     end
     continue
    end
    if hero~="Sasuke" and not kakashi then continue end
-   local concealed=Visibility.presentation(viewer.Character,team,model)>0
+   local concealed=Visibility.presentation(model)>0
    if not kakashi then
     Susanoo.Update(model,now,dt)
     Spells.Avatar(model,now,concealed)
@@ -21371,6 +21565,8 @@ local VFX=require(script.Parent.VFXController)
 local Rounds=require(script.Parent.RoundController)
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
+local MapRules=require(script.Parent.TacticalMapRules)
+local Visibility=require(script.Parent.KamuiVisibility)
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local HUD={}
 
@@ -21463,12 +21659,17 @@ function HUD.Start()
 			end
 			endingScale.Scale = math.min(1,math.max(.1,(width-24)/420))
 			local below = strip.y+strip.height+3
-			feed.Position = if touch then UDim2.fromOffset(6,math.max(58,below)) else UDim2.fromOffset(12,math.max(100,below+25))
-			feed.Size = UDim2.fromOffset(if touch then math.min(228,width*.31) else math.min(320,width*.45),84)
+			-- Leave the map free to drag, including during a triple kill.
+			-- On phones the forest statuses also occupy the strip to its right.
+			local sideMap = MapRules.size(width,height,touch)
+			local feedWidth = if touch then math.min(228,width*.28) else math.min(320,width*.45)
+			local feedX = if touch then math.max(sideMap+14+math.min(150,height*.38),(width-feedWidth)/2) else sideMap+14
+			feed.Position = UDim2.fromOffset(feedX,if touch then math.max(58,below+25) else math.max(100,below+25))
+			feed.Size = UDim2.fromOffset(feedWidth,84)
 			local margin = if touch then math.max(120,feed.Size.X.Offset+10) elseif width < 850 then 120 else 204
 			status.Position = UDim2.new(.5,0,0,below)
 			status.Size = UDim2.fromOffset(math.clamp(width-2*margin,1,300),25)
-			-- The movement stick and scout controls occupy the lower half.
+			-- The movement stick and combat controls occupy the lower half.
 			if touch and height < 310 then
 				feed.Size = UDim2.fromOffset(feed.Size.X.Offset,math.max(51,height*.45-58))
 			end
@@ -21573,11 +21774,13 @@ function HUD.Start()
 		local function drawShot(origin: Vector3,destination: Vector3,kind: string,id: string,target: Model?,epoch: number)
 			local team=state:FindFirstChild(id); local color=if team then team:GetAttribute("Color") else Color3.new(1,1,1)
 			if kind == "Ranged" then
-				VFX.Projectile(origin, destination, color :: Color3, Minions.ProjectileDuration)
+				if Visibility.visibleAt(origin) and Visibility.visibleAt(destination) then
+					VFX.Projectile(origin, destination, color :: Color3, Minions.ProjectileDuration)
+				end
 				task.delay(Minions.ProjectileDuration, function()
-					if Rounds.Accepts(epoch) and target and target.Parent then VFX.Hit(target, destination, false) end
+					if Rounds.Accepts(epoch) and target and target.Parent and Visibility.presentation(target)<1 then VFX.Hit(target, destination, false) end
 				end)
-			elseif target and target.Parent then
+			elseif target and target.Parent and Visibility.presentation(target)<1 then
 				VFX.Hit(target, destination, false)
 			end
 		end
@@ -21752,7 +21955,7 @@ local RunService = game:GetService("RunService")
 local player = game:GetService("Players").LocalPlayer
 local Config = require(ReplicatedStorage:WaitForChild("Shared").Config.TowerConfig)
 local CameraRules = require(ReplicatedStorage.Shared.Combat.CombatCameraRules)
-local Visibility = require(ReplicatedStorage.Shared.Combat.EnemyVisibility)
+local Visibility = require(script.Parent.KamuiVisibility)
 local Rounds = require(script.Parent.RoundController)
 local Ink = require(script.Parent.AimGuide)
 
@@ -21788,7 +21991,7 @@ local function animate(now: number)
 		local body = v.target
 		local actor = if body then body.Parent else nil
 		if body and actor and actor:IsA("Model") and not actor:GetAttribute("ZabuzaHidden")
-			and not Visibility.hidden(player.Character,actor) then v.destination=body.Position end
+			and not Visibility.hidden(actor) then v.destination=body.Position end
 		local t = math.clamp(1-(v.endsAt-now)/v.duration,0,1)
 		v.object.Position = v.origin:Lerp(v.destination,t)
 		v.object.Size = Vector3.one * (if v.ruin then 3+9*t else v.size*(1-.45*t))
@@ -21814,6 +22017,8 @@ function Controller.Start()
 		event.OnClientEvent:Connect(function(kind: string, _model: Model, origin: Vector3, destination: Vector3,
 			teamId: string, _lane: string, roundId: number, target: Model?, impactAt: number?, stacks: number?)
 			if not Rounds.Accepts(roundId) or not CameraRules.crosses(CameraRules.view(workspace.CurrentCamera),origin,destination,12) then return end
+			if not Visibility.visibleAt(origin) and not Visibility.visibleAt(destination) then return end
+			if target and Visibility.hidden(target) then return end
 			local now = workspace:GetServerTimeNow()
 			if impactAt and impactAt <= now then return end
 			while #effects >= Config.Visual.MaxEffects do remove(1) end
@@ -21898,7 +22103,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.VFXConfig)
 local Debug = require(Shared.Config.DebugConfig)
-local Visibility = require(Shared.Combat.EnemyVisibility)
+local Visibility = require(script.Parent.KamuiVisibility)
 local Rounds = require(script.Parent.RoundController)
 
 type DamageTotal = { target: Model, label: TextLabel, amount: number, mergeUntil: number, side: number }
@@ -21972,9 +22177,7 @@ local function part(name: string, position: Vector3, size: Vector3, color: Color
 end
 
 local function concealed(character: Model): boolean
-	local viewer = Players.LocalPlayer.Character
-	return Visibility.hidden(viewer, character) or character:GetAttribute("ZabuzaHidden") == true
-		or (viewer ~= nil and viewer:GetAttribute("ObitoRealm") ~= character:GetAttribute("ObitoRealm"))
+	return Visibility.hidden(character) or character:GetAttribute("ZabuzaHidden") == true
 end
 
 function VFXController.Swing(character: Model, step: number)
@@ -25889,6 +26092,7 @@ return Controller
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Assets = game:GetService("AssetService")
+local Costume = require(script.Parent.HeroAppearanceTransition)
 local Skin = {}
 -- Cross sections run from the muzzle toward the tail. Each section specifies
 -- depth, half-width, underside and crest in model space.
@@ -25988,14 +26192,14 @@ function Skin.fit(model: Model)
 		part.CFrame=host.CFrame*offset
 		local weld=Instance.new("WeldConstraint");weld.Part0=host;weld.Part1=part;weld.Parent=part
 		part.Parent=model
-		host.LocalTransparencyModifier=1
+		Costume.localFade(host,1)
 	end
 	local chest=model:FindFirstChild("Ribcage")
 	local rump=model:FindFirstChild("Haunch")
 	local head=model:FindFirstChild("Head")
 	if not chest or not chest:IsA("BasePart") or not head or not head:IsA("BasePart") then return end
 	fit("Coat",chest,chest.Size*Vector3.new(1.04,1.04,1.27),CFrame.new(0,0,chest.Size.Z*.12)*CFrame.Angles(math.rad(5),0,0))
-	if rump and rump:IsA("BasePart") then rump.LocalTransparencyModifier=1 end
+	if rump and rump:IsA("BasePart") then Costume.localFade(rump,1) end
 	fit("Skull",head,head.Size,CFrame.identity)
 	for _,p in model:GetChildren() do
 		if p.Name=="Ear" and p:IsA("BasePart") then
@@ -26217,7 +26421,7 @@ return Warp
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
-local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local Collection = game:GetService("CollectionService")
 local Input = game:GetService("UserInputService")
 local Players = game:GetService("Players")
@@ -26287,7 +26491,7 @@ function Controller.Start()
 			local hp = model:FindFirstChildOfClass("Humanoid")
 			local enemyTeam = model:GetAttribute("TeamId")
 			if not origin or not model:IsDescendantOf(workspace) or model == viewer.Character
-				or (team ~= nil and enemyTeam == team) or Visibility.hidden(viewer.Character,model)
+				or (team ~= nil and enemyTeam == team) or Visibility.hidden(model)
 				or (match and (match:GetAttribute("Phase") ~= "InProgress" or model:GetAttribute("RoundId") ~= match:GetAttribute("RoundId")))
 				or not hp or hp.Health <= 0 or not root or not root:IsA("BasePart")
 				or typeof(untilAt) ~= "number" or untilAt <= now
@@ -33624,7 +33828,7 @@ local Run = game:GetService("RunService")
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local CameraRules = require(Shared.Combat.CombatCameraRules)
-local Visibility = require(Shared.Combat.EnemyVisibility)
+local Visibility = require(script.Parent.KamuiVisibility)
 local Rules = require(Shared.Abilities.MadaraDefinitions)
 local Geometry = require(script.Parent.MadaraBloomGeometry)
 local Grove = require(script.Parent.MadaraBloomTrees)
@@ -33748,12 +33952,10 @@ end
 local heroes: {Vector3} = {}
 local function gatherHeroes()
 	table.clear(heroes)
-	local viewer = Players.LocalPlayer
-	local team = viewer:GetAttribute("TeamId") :: string?
 	for _,player in Players:GetPlayers() do
 		local model = player.Character
 		local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
-		if model and root and root:IsA("BasePart") and Visibility.presentation(viewer.Character,team,model)<1 then
+		if model and root and root:IsA("BasePart") and Visibility.presentation(model)<1 then
 			table.insert(heroes,root.Position)
 		end
 	end
@@ -35424,10 +35626,9 @@ return {dragon=dragon,vortex=vortex}
 							<ProtectedString name="Source"><![CDATA[--!nonstrict
 -- One local rig per cast. No replicated particles or per-frame part allocation.
 local Run=game:GetService("RunService")
-local viewer=game:GetService("Players").LocalPlayer
-local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local function concealed(model)
- return Visibility.presentation(viewer.Character,viewer:GetAttribute("TeamId"),model)>0
+ return Visibility.presentation(model)>0
 end
 local V,CF,rot=Vector3.new,CFrame.new,CFrame.Angles
 local white,ice,blue=Color3.fromHex("EAFFFF"),Color3.fromHex("86E5FA"),Color3.fromHex("208EC7")
@@ -35702,7 +35903,7 @@ local Config = require(Shared.Config.CombatConfig)
 local Rules = require(Shared.Combat.BasicAttackRules)
 local Orders = require(Shared.Combat.MeleeOrders)
 local Query = require(Shared.Combat.MeleeQuery)
-local Visibility = require(Shared.Combat.EnemyVisibility)
+local Visibility = require(script.Parent.KamuiVisibility)
 local Camera = require(script.Parent.CameraController)
 local Targeting = require(script.Parent.AbilityTargeting)
 local Combat = require(script.Parent.CombatController)
@@ -36024,7 +36225,7 @@ function Controller.Motion(manual: Vector3): Vector3
 	if active~=o then return manual end
 	local motion = o.motion
 	local target = o.target
-	if motion and target and target.Parent and not Visibility.hidden(o.actor,target) then
+	if motion and target and target.Parent and not Visibility.hidden(target) then
 		if manual.Magnitude>.01 and not (touch() and player:GetAttribute("MeleeForceFollow")==true
 			and now-o.started<Orders.ForceWindow) then return manual end
 		return motion
@@ -36503,6 +36704,593 @@ return Tabs
 							<string name="Name">ShopBuildTabs</string>
 						</Properties>
 					</Item>
+					<Item class="ModuleScript" referent="RBXC6F4A4E3BD22DC4013FEB3920E3A6778">
+						<Properties>
+							<ProtectedString name="Source"><![CDATA[--!strict
+-- The mask only shades terrain. TeamSight and the combat rules decide which
+-- units are visible. Looking elsewhere never contributes a vision source.
+local FogOfWar = {}
+type View = {frame: CFrame, x: number, y: number}
+type Source = {position: Vector3, radius: number, model: Model}
+type Disc = {x: number, z: number, inner: number, outer: number, scale: number}
+local pool: {Disc} = {}
+local discs: {Disc} = {}
+local nearest: {Disc} = {}
+local starts: {number} = {}
+local function byRadiusX(a: Disc, b: Disc): boolean
+	if a.outer ~= b.outer then return a.outer < b.outer end
+	return a.x < b.x
+end
+
+-- Intersect a screen scanline with the combat floor. Our unrolled tactical
+-- cameras have horizontal RightVector, so all pixels on a row share a depth.
+-- Sorting gives linear scanlines per radius, even when waves overlap.
+function FogOfWar.raster(pixels: buffer, width: number, height: number, view: View, floorY: number, sources: {Source}): boolean
+	local frame = view.frame
+	local eye, right = frame.Position, frame.RightVector
+	local h, sin, cos = eye.Y-floorY, -frame.LookVector.Y, frame.UpVector.Y
+	if h <= 0 or sin <= view.y*cos then return false end
+	local top, bottom = h/(sin-view.y*cos), h/(sin+view.y*cos)
+	local far, near = top*(cos+view.y*sin), bottom*(cos-view.y*sin)
+	local count = 0
+	table.clear(discs)
+	for _, source in sources do
+		local delta = source.position - eye
+		local x = delta.X*right.X + delta.Z*right.Z
+		local z = delta.X*right.Z - delta.Z*right.X
+		local radius = source.radius
+		local feather = math.min(8, radius*.35)
+		local outer = radius + feather
+		if radius <= 0 or math.abs(x) > top*view.x + outer or z < near-outer or z > far+outer then continue end
+		local inner2 = (radius-feather)^2
+		-- A single ally often covers the whole phone screen. The farthest
+		-- point in a convex footprint is always one of its four corners.
+		if (math.abs(x)+top*view.x)^2 + (z-far)^2 <= inner2
+			and (math.abs(x)+bottom*view.x)^2 + (z-near)^2 <= inner2 then return false end
+		count += 1
+		local disc = pool[count]
+		if not disc then
+			disc = {x=0,z=0,inner=0,outer=0,scale=0}
+			pool[count] = disc
+		end
+		disc.x, disc.z, disc.inner, disc.outer = x, z, inner2, outer*outer
+		discs[count] = disc
+		disc.scale = 1 / (disc.outer - inner2)
+	end
+
+	buffer.fill(pixels, 0, 255)
+	if count == 0 then return true end
+	table.sort(discs,byRadiusX)
+	local mid = (width-1)*.5
+	local shaded = false
+	for row=0,height-1 do
+		local v = (1-(2*row+1)/height)*view.y
+		local depth = h/(sin-v*cos)
+		local z, step = depth*(cos+v*sin), 2*view.x*depth/width
+		local base = row*width*4
+		local n = 0
+		for i,disc in discs do
+			-- Along this line every pair of equal-radius sources has a
+			-- single nearest-source boundary. Keep the ordered boundaries
+			-- and pop intervals hidden by a closer ally.
+			if (disc.z-z)^2 < disc.outer then
+				local cut = -math.huge
+				while n > 0 do
+					local prev = nearest[n]
+					if disc.x == prev.x then
+						cut = if (disc.z-z)^2 >= (prev.z-z)^2 then math.huge else -math.huge
+					else
+						cut = (disc.x+prev.x + ((disc.z-z)^2-(prev.z-z)^2)/(disc.x-prev.x))*.5
+					end
+					if cut > starts[n] then break end
+					n -= 1
+				end
+				if cut < math.huge then
+					n += 1
+					starts[n] = if n == 1 then -math.huge else cut
+					nearest[n] = disc
+				end
+			end
+			if i == count or discs[i+1].outer ~= disc.outer then
+				local first = 0
+				for j=1,n do
+					local last = if j == n then width-1 else math.min(width-1,math.floor(mid+starts[j+1]/step))
+					local d = nearest[j]
+					local dz = (d.z-z)^2-d.inner
+					for x=first,last do
+						local t = (((x-mid)*step-d.x)^2+dz)*d.scale
+						local offset = base+x*4+3
+						if t <= 0 then buffer.writeu8(pixels,offset,0)
+						elseif t < 1 then
+							local alpha = t*t*(3-2*t)*255
+							if alpha < buffer.readu8(pixels,offset) then buffer.writeu8(pixels,offset,alpha) end
+						end
+					end
+					first = math.max(0,last+1)
+					if first == width then break end
+				end
+				n = 0
+			end
+		end
+		if not shaded then
+			for offset=base+3,base+width*4-1,4 do
+				if buffer.readu8(pixels,offset) > 0 then shaded = true; break end
+			end
+		end
+	end
+	return shaded
+end
+
+local opacity = .54
+local width, height = 80, 44
+local columns, rows = 19, 32
+
+-- Devices without editable image access use a small number of horizontal
+-- gradients fed by the same mask. Only update strips whose samples changed.
+local function strips(gui: ScreenGui, tint: Color3)
+	local gradients: {UIGradient} = {}
+	local lines: {Frame} = {}
+	local previous: {string} = {}
+	for y=0,rows-1 do
+		local line = Instance.new("Frame")
+		line.BorderSizePixel = 0
+		line.BackgroundColor3 = tint
+		line.BackgroundTransparency = 1-opacity
+		lines[y+1] = line
+		local gradient = Instance.new("UIGradient")
+		gradient.Parent = line
+		line.Parent = gui
+		gradients[y+1] = gradient
+	end
+	-- Round shared edges once so non-integral row heights never leave seams.
+	local function resize()
+		local h = gui.AbsoluteSize.Y
+		for i,line in lines do
+			local y = math.floor((i-1)*h/rows)
+			line.Position = UDim2.fromOffset(0,y)
+			line.Size = UDim2.new(1,0,0,math.floor(i*h/rows)-y)
+		end
+	end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+	resize()
+	return function(pixels: buffer)
+		for i,gradient in gradients do
+			local base = (i-1)*columns*4
+			local bytes = buffer.readstring(pixels,base,columns*4)
+			if previous[i] == bytes then continue end
+			previous[i] = bytes
+			local points: {NumberSequenceKeypoint} = {}
+			for x=0,columns-1 do
+				points[x+1] = NumberSequenceKeypoint.new(x/(columns-1),1-buffer.readu8(pixels,base+x*4+3)/255)
+			end
+			gradient.Transparency = NumberSequence.new(points)
+		end
+	end
+end
+
+local function layer(parent: PlayerGui)
+	local tint = Color3.fromRGB(8,19,40)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "FogOfWar"
+	gui.DisplayOrder = -100
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	gui.Enabled = false
+	local label = Instance.new("ImageLabel")
+	local image: EditableImage? = nil
+	local ok = pcall(function()
+		local texture = game:GetService("AssetService"):CreateEditableImage({Size=Vector2.new(width,height)})
+		if not texture then return end
+		image = texture
+		label.ImageContent = Content.fromObject(texture)
+		label.BackgroundTransparency = 1
+		label.ImageColor3 = tint
+		label.ImageTransparency = 1-opacity
+		label.Size = UDim2.fromScale(1,1)
+		label.Parent = gui
+	end)
+	local fallback: ((buffer)->())? = nil
+	local pixels = buffer.create(width*height*4)
+	local function useStrips()
+		label:Destroy()
+		if image then image:Destroy(); image=nil end
+		fallback = strips(gui,tint)
+		pixels = buffer.create(columns*rows*4)
+	end
+	if not ok or not image then useStrips() end
+	gui.Parent = parent
+	local function draw(view: View, floorY: number, sources: {Source})
+		local texture = image
+		if texture then
+			gui.Enabled = FogOfWar.raster(pixels,width,height,view,floorY,sources)
+			if not gui.Enabled then return end
+			if pcall(texture.WritePixelsBuffer,texture,Vector2.zero,texture.Size,pixels) then return end
+			useStrips()
+		end
+		-- Gradient endpoints sit on the viewport edges, not pixel centres.
+		local stripView = {frame=view.frame, x=view.x*columns/(columns-1), y=view.y}
+		gui.Enabled = FogOfWar.raster(pixels,columns,rows,stripView,floorY,sources)
+		if gui.Enabled and fallback then fallback(pixels) end
+	end
+	local function destroy()
+		gui:Destroy()
+		if image then image:Destroy() end
+	end
+	return {gui=gui,draw=draw,destroy=destroy}
+end
+
+local started = false
+function FogOfWar.Start()
+	if started then return end
+	started = true
+	local storage = game:GetService("ReplicatedStorage")
+	local player = game:GetService("Players").LocalPlayer
+	local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+	local cameraRules = require(storage.Shared.Combat.CombatCameraRules)
+	local sight = require(storage.Shared.Combat.TeamSight)
+	local mask: typeof(layer(playerGui))? = nil
+	local lastView: View? = nil
+	local lastSources: {Source}? = nil
+	require(script.Parent.RoundController).Watch(function()
+		if mask then mask.destroy(); mask=nil end
+		lastView, lastSources = nil, nil
+	end)
+	game:GetService("RunService"):BindToRenderStep("CombatFog",Enum.RenderPriority.Camera.Value+2,function()
+		local observer = player.Character
+		local state = storage:FindFirstChild("SurvivalState")
+		local map = workspace:FindFirstChild("Map")
+		local ground = if map then map:FindFirstChild("Ground") else nil
+		local arena = if ground then ground:FindFirstChild("Arena") else nil
+		local view = cameraRules.view(workspace.CurrentCamera)
+		if not observer or not state or state:GetAttribute("Phase") ~= "InProgress"
+			or not arena or not arena:IsA("BasePart") or not view or not observer:GetAttribute("TeamId")
+			or observer:GetAttribute("RoundId") ~= state:GetAttribute("RoundId")
+			or player:GetAttribute("Spectating") or player:GetAttribute("HeroSelectionOpen")
+			or observer:GetAttribute("KakashiDimension")
+			or (observer:GetAttribute("ObitoRealm") and not player:GetAttribute("KamuiAiming")) then
+			if mask then mask.gui.Enabled=false end
+			lastView, lastSources = nil, nil
+			return
+		end
+		-- Both modules publish new snapshots on change. Keep the mask
+		-- locked to fast pans but skip uploads between still snapshots.
+		local sources = sight.sources(observer)
+		if view == lastView and sources == lastSources then return end
+		lastView, lastSources = view, sources
+		local active = mask or layer(playerGui)
+		mask = active
+		active.draw(view,arena.Position.Y+arena.Size.Y*.5,sources)
+	end)
+end
+
+return table.freeze(FogOfWar)
+]]></ProtectedString>
+							<string name="Name">FogOfWar</string>
+						</Properties>
+					</Item>
+					<Item class="ModuleScript" referent="RBXDB1D041B8845BEA35973F53EA431D5D9">
+						<Properties>
+							<ProtectedString name="Source"><![CDATA[--!strict
+-- The map only moves the view. Even during Kamui a landing must be
+-- confirmed on the battlefield, where obstacles and targets are visible.
+local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
+local Gui = game:GetService("GuiService")
+local Run = game:GetService("RunService")
+local Storage = game:GetService("ReplicatedStorage")
+local Shared = Storage:WaitForChild("Shared")
+local Sight = require(Shared.Combat.TeamSight)
+local CameraRules = require(Shared.Combat.CombatCameraRules)
+local CameraConfig = require(Shared.Config.CameraConfig)
+local Config = require(Shared.Config.MapConfig)
+local Plan = require(Shared.Game.MapSceneryPlan)
+local Camera = require(script.Parent.CameraController)
+local Visibility = require(script.Parent.KamuiVisibility)
+local Rules = require(script.Parent.TacticalMapRules)
+local Layout = require(script.Parent.HUDLayout)
+local View = require(script.Parent.MobaHUDView)
+local player = Players.LocalPlayer
+local ally = Color3.fromRGB(80,219,252)
+local enemy = Color3.fromRGB(255,109,99)
+local white = Color3.fromRGB(247,248,224)
+local TacticalMap = {}
+local started = false
+
+type Chart = {
+	arena: BasePart, size: Vector3, team: string, classic: boolean, plot: Rules.Plot,
+	refresh: (Instance,Model)->(), footprint: (Camera)->(),
+}
+local function draw(button: TextButton, arena: BasePart, team: string, classic: boolean): Chart
+	local size = arena.Size
+	local origin = arena.Position
+	local plot = Rules.plot(size.X,size.Z,CameraConfig.Yaw,team=="Red")
+	local function point(p: Vector3): UDim2
+		return UDim2.fromScale(Rules.project(plot,p.X,p.Z))
+	end
+	local function mark(name: string, color: Color3, layer: number): Frame
+		local f = View.frame(button,name,UDim2.new(),UDim2.fromScale(.5,.5))
+		f.AnchorPoint = Vector2.new(.5,.5)
+		f.BackgroundColor3 = color
+		f.ZIndex = layer
+		return f
+	end
+	local terrain = mark("Arena",Color3.fromRGB(29,48,53),1)
+	terrain.Size = UDim2.fromScale(size.X/plot.span,size.Z/plot.span)
+	terrain.Rotation = CameraConfig.Yaw
+	local function line(a: Vector3, b: Vector3, color: Color3, width: number)
+		local delta = b-a
+		local segment = mark("Road",color,3)
+		segment.Size = UDim2.new((delta.Magnitude+width*.6)/plot.span,0,width/plot.span,0)
+		segment.Position = point((a+b)*.5)
+		segment.Rotation = CameraConfig.Yaw+math.deg(math.atan2(delta.Z,delta.X))
+	end
+	if classic then
+		line(-Vector3.zAxis*size.Z*.48,Vector3.zAxis*size.Z*.48,Color3.fromRGB(46,104,130),32)
+		for _,camp in Plan.Camps do
+			local f = mark("Camp",View.Gold,3)
+			f.Position = point(Vector3.new(camp[1],0,camp[2]))
+			f.Size = UDim2.new(.01,1,.01,1)
+			f.Rotation = 45
+		end
+	end
+	for _,lane in if classic then Config.LaneOrder else {"Mid"} do
+		local route = Config.Routes[lane]
+		for i=2,#route do
+			line(route[i-1],route[i],Color3.fromRGB(165,151,116),Config.LaneWidth)
+		end
+	end
+	local viewport = mark("Camera",white,6)
+	viewport.BackgroundTransparency = .88
+	View.rim(viewport,white,1)
+	local function footprint(cam: Camera)
+		local w,h = cam.ViewportSize.X,cam.ViewportSize.Y
+		local function ground(x: number, y: number): Vector3?
+			local ray = cam:ViewportPointToRay(x,y)
+			local distance = CameraRules.planeDistance(ray.Origin.Y,ray.Direction.Y,origin.Y+size.Y*.5)
+			return if distance then ray.Origin+ray.Direction*distance-origin else nil
+		end
+		local top,bottom = ground(w*.5,0),ground(w*.5,h)
+		local right = ground(w,h*.5)
+		local middle = ground(w*.5,h*.5)
+		if not top or not bottom or not right or not middle then viewport.Visible=false; return end
+		viewport.Visible = true
+		viewport.Position = point((top+bottom)*.5)
+		viewport.Size = UDim2.fromScale(2*(right-middle).Magnitude/plot.span,(top-bottom).Magnitude/plot.span)
+	end
+
+	-- Nearby sources share a single disc on the small display. This never
+	-- influences a hero's visibility or the legal targets for a spell.
+	local pool: {Frame} = {}
+	local count = 0
+	local function pin(name: string, p: Vector3, color: Color3, layer: number, diameter: UDim2)
+		count += 1
+		local f = pool[count]
+		if not f then
+			f = mark(name,color,layer)
+			View.round(f)
+			pool[count] = f
+		end
+		f.Visible = true
+		f.Name, f.Position, f.Size = name, point(p-origin), diameter
+		f.BackgroundColor3, f.ZIndex = color, layer
+	end
+	local occupied: {[number]: boolean} = {}
+	local function refresh(map: Instance, own: Model)
+		local previous = count
+		count = 0
+		table.clear(occupied)
+		for _,source in Sight.sources(own) do
+			local relative = source.position-origin
+			local x,y = Rules.project(plot,relative.X,relative.Z)
+			local key = math.round(x*80)*256+math.round(y*80)
+			if occupied[key] then continue end
+			occupied[key] = true
+			local d = 2*source.radius/plot.span
+			pin("Vision",source.position,Color3.fromRGB(57,103,94),2,UDim2.fromScale(d,d))
+		end
+		for _,name in {"Towers","Bases"} do
+			local folder = map:FindFirstChild(name)
+			if not folder then continue end
+			local d = if name=="Bases" then .05 else .021
+			for _,m in folder:GetChildren() do
+				if m:GetAttribute("IsDestroyed") then continue end
+				local root = m:FindFirstChild("HumanoidRootPart")
+				if root and root:IsA("BasePart") then
+					local color = if m:GetAttribute("TeamId")==team then ally else enemy
+					pin(name,root.Position,color,4,UDim2.new(d,1,d,1))
+				end
+			end
+		end
+		-- Mark the front of each visible wave. Merge nearby dots on the
+		-- same side so overlapping melee units don't obscure the lane.
+		local npcs = workspace:FindFirstChild("NPCs")
+		local waves = if npcs then npcs:FindFirstChild("SurvivalMinions") else nil
+		if waves then
+			table.clear(occupied)
+			for _,unit in waves:GetChildren() do
+				if not unit:IsA("Model") or unit:GetAttribute("EntityKind")~="Minion" then continue end
+				local side = unit:GetAttribute("TeamId")
+				if side~="Red" and side~="Blue" then continue end
+				local hp = unit:FindFirstChildOfClass("Humanoid")
+				local root = unit:FindFirstChild("HumanoidRootPart")
+				if not hp or hp.Health<=0 or not root or not root:IsA("BasePart") or Visibility.hidden(unit) then continue end
+				local p = root.Position-origin
+				local x,y = Rules.project(plot,p.X,p.Z)
+				local key = (math.round(x*60)*256+math.round(y*60))*2 + (if side==team then 0 else 1)
+				if occupied[key] then continue end
+				occupied[key] = true
+				pin("Wave",root.Position,if side==team then ally else enemy,4,UDim2.new(.009,1,.009,1))
+			end
+		end
+		for _,member in Players:GetPlayers() do
+			local m = member.Character
+			local hp = if m then m:FindFirstChildOfClass("Humanoid") else nil
+			if not m or not hp or hp.Health<=0 or member:GetAttribute("Spectating")
+				or m:GetAttribute("EntityKind")~="Hero" or not m:GetAttribute("TeamId")
+				or m:GetAttribute("RoundId")~=own:GetAttribute("RoundId") then continue end
+			local entry = if m==own and Camera.IsTraveling() then m:GetAttribute("ObitoKamuiEntry") else nil
+			if typeof(entry)=="Vector3" then
+				pin("Entry",entry,View.Gold,8,UDim2.new(.04,3,.04,3))
+			elseif not m:GetAttribute("ObitoRealm") and Visibility.presentation(m)<1 then
+				local color = if m==own then white elseif m:GetAttribute("TeamId")==team then ally else enemy
+				local layer = if m==own then 8 else 5
+				local position = m:GetPivot().Position
+				pin("Outline",position,View.Ink,layer,UDim2.new(.04,4,.04,4))
+				pin("Hero",position,color,layer+1,UDim2.new(.04,2,.04,2))
+			end
+		end
+		for i=count+1,previous do pool[i].Visible = false end
+	end
+	return {arena=arena, size=size, team=team, classic=classic, plot=plot, refresh=refresh, footprint=footprint}
+end
+
+function TacticalMap.Start()
+	if started then return end
+	started = true
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "TacticalMap"
+	gui.ResetOnSpawn = false
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.DisplayOrder = 6
+	gui.Enabled = false
+	local button = Instance.new("TextButton")
+	button.Name, button.Text, button.AutoButtonColor = "Browse","",false
+	button.BackgroundColor3, button.BackgroundTransparency = View.Ink,.15
+	button.BorderSizePixel = 0
+	button.ClipsDescendants = true
+	button.Parent = gui
+	local rim = View.rim(button,View.Brass,1.5)
+	local scene: Chart? = nil
+	local held: InputObject? = nil
+	local function release()
+		if not held then return end
+		held = nil
+		rim.Color = View.Brass
+		Camera.MapPoint(nil)
+	end
+	local function move(input: InputObject)
+		local chart = scene
+		if not chart or not gui.Enabled or button.AbsoluteSize.X<=0 then release(); return end
+		local pixel = Vector2.new(input.Position.X,input.Position.Y)-button.AbsolutePosition
+		local x,z = Rules.unproject(chart.plot,pixel.X/button.AbsoluteSize.X,pixel.Y/button.AbsoluteSize.Y)
+		Camera.MapPoint(chart.arena.Position+Vector3.new(x,0,z))
+	end
+	button.InputBegan:Connect(function(input)
+		if held or (input.UserInputType~=Enum.UserInputType.Touch and input.UserInputType~=Enum.UserInputType.MouseButton1) then return end
+		held = input
+		rim.Color = white
+		move(input)
+	end)
+	Input.InputChanged:Connect(function(input)
+		local drag = held
+		if drag and (drag==input or (drag.UserInputType==Enum.UserInputType.MouseButton1
+			and input.UserInputType==Enum.UserInputType.MouseMovement)) then move(input) end
+	end)
+	Input.InputEnded:Connect(function(input)
+		if input==held or (held and held.UserInputType==Enum.UserInputType.MouseButton1
+			and input.UserInputType==Enum.UserInputType.MouseButton1) then release() end
+	end)
+	Input.WindowFocusReleased:Connect(release)
+	Gui.MenuOpened:Connect(release)
+	player.CharacterRemoving:Connect(release)
+	player:GetAttributeChangedSignal("KamuiAiming"):Connect(release)
+	local function resize()
+		release()
+		local width,height = gui.AbsoluteSize.X,gui.AbsoluteSize.Y
+		local touch = Input.PreferredInput==Enum.PreferredInput.Touch
+		local side = Rules.size(width,height,touch)
+		local strip = Layout.matchStrip(width,height,touch,5)
+		button.Position = UDim2.fromOffset(6,math.max(58,strip.y+strip.height+5))
+		button.Size = UDim2.fromOffset(side,side)
+	end
+	gui.Parent = player:WaitForChild("PlayerGui")
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+	Input:GetPropertyChangedSignal("PreferredInput"):Connect(resize)
+	resize()
+	local nextScan, nextFrame = 0,0
+	Run.Heartbeat:Connect(function()
+		local now = os.clock()
+		local cam = workspace.CurrentCamera
+		if now>=nextScan then
+			nextScan = now+.1
+			local state = Storage:FindFirstChild("SurvivalState")
+			local map = workspace:FindFirstChild("Map")
+			local ground = if map then map:FindFirstChild("Ground") else nil
+			local arena = if ground then ground:FindFirstChild("Arena") else nil
+			local team = player:GetAttribute("TeamId")
+			local own = player.Character
+			local hp = if own then own:FindFirstChildOfClass("Humanoid") else nil
+			if not state or state:GetAttribute("Phase")~="InProgress" or not map or not arena or not arena:IsA("BasePart")
+				or (team~="Red" and team~="Blue") or not own or not hp or hp.Health<=0
+				or (own:GetAttribute("ObitoRealm") and not Camera.IsTraveling()) or own:GetAttribute("KakashiDimension")
+				or player:GetAttribute("Spectating") or player:GetAttribute("ShopOpen") or player:GetAttribute("StatsOpen")
+				or player:GetAttribute("HeroSelectionOpen") or player:GetAttribute("DeveloperConsoleOpen") then
+				release()
+				gui.Enabled = false
+				return
+			end
+			local classic = state:GetAttribute("MatchMode")=="Classic"
+			local chart = scene
+			if not chart or chart.arena~=arena or chart.team~=team or chart.size~=arena.Size or chart.classic~=classic then
+				release()
+				for _,child in button:GetChildren() do if child~=rim then child:Destroy() end end
+				chart = draw(button,arena,team,classic)
+				scene = chart
+			end
+			gui.Enabled = true
+			assert(chart).refresh(map,own)
+		end
+		if held and held.UserInputState==Enum.UserInputState.Cancel then release() end
+		if gui.Enabled and scene and cam and now>=nextFrame then
+			nextFrame = now+1/30
+			scene.footprint(cam)
+		end
+	end)
+end
+
+return TacticalMap
+]]></ProtectedString>
+							<string name="Name">TacticalMap</string>
+						</Properties>
+					</Item>
+					<Item class="ModuleScript" referent="RBX26C1A91E272F284F2B66778E3E811C0E">
+						<Properties>
+							<ProtectedString name="Source"><![CDATA[--!strict
+-- Coordinates are fractions of the square, with +v going down the screen.
+-- Keep one scale for both axes, even for the narrow single-lane arena.
+local Rules = {}
+export type Plot = {cos: number, sin: number, span: number}
+
+function Rules.plot(width: number, depth: number, yaw: number, reverse: boolean): Plot
+	local angle = math.rad(yaw) + (if reverse then math.pi else 0)
+	local c, s = math.cos(angle), math.sin(angle)
+	local horizontal = width * math.abs(c) + depth * math.abs(s)
+	local vertical = width * math.abs(s) + depth * math.abs(c)
+	return {cos=c, sin=s, span=math.max(horizontal,vertical,1)}
+end
+
+function Rules.project(plot: Plot, x: number, z: number): (number, number)
+	return .5 + (x*plot.cos - z*plot.sin)/plot.span, .5 + (x*plot.sin + z*plot.cos)/plot.span
+end
+
+function Rules.unproject(plot: Plot, u: number, v: number): (number, number)
+	local dx = math.clamp(u - .5, -.5, .5)*plot.span
+	local dy = math.clamp(v - .5, -.5, .5)*plot.span
+	return dx*plot.cos + dy*plot.sin, dy*plot.cos - dx*plot.sin
+end
+
+function Rules.size(width: number, height: number, touch: boolean): number
+	-- Even if the score moves to the second row, keep the map above the stick.
+	local side = if touch then math.min(width*.17,height*.29,height*.63-94,160)
+		else math.min(width*.18,height*.26,200)
+	return math.max(1,math.floor(side))
+end
+
+return table.freeze(Rules)
+]]></ProtectedString>
+							<string name="Name">TacticalMapRules</string>
+						</Properties>
+					</Item>
 				</Item>
 				<Item class="LocalScript" referent="369">
 					<Properties>
@@ -36524,6 +37312,8 @@ require(script.Parent.Controllers.ObitoMotion).Start()
 require(script.Parent.Controllers.MadaraMotion).Start()
 if not (game:GetService("RunService"):IsStudio() and workspace:GetAttribute("CombatOnlyTest") == true) then
 	task.spawn(function() require(script.Parent.Controllers.EnemyVitalsController).Start() end)
+	task.spawn(function() require(script.Parent.Controllers.FogOfWar).Start() end)
+	task.spawn(function() require(script.Parent.Controllers.TacticalMap).Start() end)
 	task.spawn(function() require(script.Parent.Controllers.LevelUpController).Start() end)
 	task.spawn(function() require(script.Parent.Controllers.LastHitGoldController).Start() end)
 		require(script.Parent.Controllers.HeroAppearanceTransition).Start()
@@ -42194,7 +42984,7 @@ add("ObitoIllusion","Гендзюцу","ObitoEye","Enemy",250,0,90,60,3,"Усы�
 add("ObitoVortex","Камуи · воронка","ObitoEye","Unit",100,0,110,0,12,"На арене перенесите врага или союзника в Камуи. Внутри Камуи верните перенесённую цель на арену.")
 add("ObitoDimension","Смена измерения","ObitoEye","Self",0,0,110,1,0,"Стойте на месте 1 с. Нажмите E, чтобы войти в Камуи и сражаться там, или удерживайте E до входа, чтобы сразу выбрать выход. При 30 чакры вернётесь к месту входа.")
 add("ObitoPhase","Дематериализация","ObitoEye","Self",0,0,5,2,0,"Нажмите R, чтобы проходить сквозь препятствия и бойцов. В этом состоянии можно только двигаться. Тело в Камуи уязвимо для врагов. Повторите R для возврата.")
-add("ObitoTravel","Джикукан Идо","ObitoEye","Either",99999,0,0,6,1,"Двигайте камеру клавишами WASD или курсором у края экрана. Колесо меняет масштаб, пробел возвращает обзор к месту входа. ЛКМ по земле — выход, по видимому врагу — удар с отбрасыванием. ПКМ или E — отмена.")
+add("ObitoTravel","Джикукан Идо","ObitoEye","Either",99999,0,0,6,1,"Перетащите поле или выберите район на миникарте. Нажмите на землю для выхода или на видимого врага для удара с отбрасыванием. К входу — центр стика или пробел. На ПК работают WASD, край экрана и колесо. Отмена — ×, ПКМ или E.")
 add("ObitoShuriken","Камуи-сюрикены","ObitoEye","Point",1500,0,100,20,1,"Выпустите до шести сюрикенов. Каждый дополнительно расходует 8 чакры. Вблизи они наносят 40% урона.")
 add("ObitoChains","Мазо но Кусари","ObitoEye","Either",1700,0,120,100,4,"В цель — длинная цепь. В направлении — десять цепей поочерёдно вправо и влево. Попадание приковывает на четыре секунды.")
 local nagato=require("./NagatoDefinitions")
@@ -44298,6 +45088,21 @@ end
 function Rules.travelStep(speed: number, distance: number, normal: number, dt: number): number
 	-- A single stalled frame should never carry the camera across the arena.
 	return speed * distance / normal * math.clamp(dt, 0, .1)
+end
+
+-- Dragging the terrain to the right moves the lens to the left. Scale by
+-- the footprint at the centre of the screen, including pitch foreshortening.
+function Rules.panDelta(dx: number, dy: number, height: number, distance: number,
+	fov: number, pitch: number, gain: number): (number, number)
+	if height < 2 then return 0, 0 end
+	local studs = -2 * distance * math.tan(math.rad(fov) * .5) * gain / height
+	return dx * studs, dy * studs / math.max(.1, math.sin(math.rad(pitch)))
+end
+
+-- Once a drag starts it can never turn back into a tap, even if a finger
+-- returns to its starting position before release.
+function Rules.dragging(previous: boolean, dx: number, dy: number, threshold: number): boolean
+	return previous or dx*dx + dy*dy >= threshold*threshold
 end
 
 -- Transform normalized screen axes into the horizontal plane. Camera pitch
@@ -47269,60 +48074,7 @@ end
 
 return table.freeze(Landing)
 ]]></ProtectedString></Properties></Item>
-<Item class="ModuleScript" referent="RBXE4A44E456C465E359CFD1DAF3888DDDF">
-					<Properties>
-						<Content name="LinkedSource"><null></null></Content>
-						<ProtectedString name="Source"><![CDATA[--!strict
-local Players = game:GetService("Players")
-local Visibility = require("./EnemyVisibility")
-local Sight = {}
 
--- Seeing a location through a teammate does not reveal concealed enemies.
-function Sight.canSpot(observer: Model, target: Model): boolean
-	local team = observer:GetAttribute("TeamId")
-	local humanoid = target:FindFirstChildOfClass("Humanoid")
-	if not team or not humanoid or humanoid.Health <= 0 or target:GetAttribute("RoundId") ~= observer:GetAttribute("RoundId")
-		or target:GetAttribute("ObitoRealm") or target:GetAttribute("ObitoPhase")
-		or target:GetAttribute("ZabuzaHidden") or Visibility.hidden(observer, target) then return false end
-	local to = target:GetPivot().Position + Vector3.yAxis
-	local function sees(ally: Model?): boolean
-		local h = if ally then ally:FindFirstChildOfClass("Humanoid") else nil
-		if not ally or not h or h.Health <= 0 or ally:GetAttribute("TeamId") ~= team
-			or ally:GetAttribute("ObitoRealm") or ally:GetAttribute("KakashiDimension") then return false end
-		local from = ally:GetPivot().Position + Vector3.yAxis
-		if (from-to).Magnitude > 85 then return false end
-		local ray = RaycastParams.new()
-		ray.FilterDescendantsInstances = {ally, target}
-		ray.RespectCanCollide = true
-		return workspace:Raycast(from, to-from, ray) == nil
-	end
-	for _, player in Players:GetPlayers() do
-		if sees(player.Character) then return true end
-	end
-	local npcs = workspace:FindFirstChild("NPCs")
-	local map = workspace:FindFirstChild("Map")
-	for _, folder in {if npcs then npcs:FindFirstChild("SurvivalMinions") else nil, if map then map:FindFirstChild("Towers") else nil} do
-		if not folder then continue end
-		for _, unit in folder:GetChildren() do
-			if unit:IsA("Model") and sees(unit) then return true end
-		end
-	end
-	return false
-end
-return Sight
-]]></ProtectedString>
-						<string name="ScriptGuid">{D7947305-6972-4B89-91FF-D5E81E846964}</string>
-						<BinaryString name="AttributesSerialize"></BinaryString>
-						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
-						<bool name="DefinesCapabilities">false</bool>
-						<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
-						<string name="Name">ObitoKamuiSight</string>
-						<BinaryString name="SerializedOverrides"></BinaryString>
-						<int64 name="SourceAssetId">-1</int64>
-						<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
-						<UniqueId name="UniqueId">12e13cb8393983a30b2e90f20000058f</UniqueId>
-					</Properties>
-				</Item>
 				<Item class="Folder" referent="RBX5C73E46F8E95512197A0E448C3DFE5CD">
 					<Properties>
 						<Content name="ExplorerIconContent">
@@ -49070,6 +49822,160 @@ return table.freeze(Selection)
 						<string name="Name">MeleeSelection</string>
 					</Properties>
 				</Item>
+				<Item class="ModuleScript" referent="RBX42E4A0FF435ABE4B8751DA8899A96150">
+					<Properties>
+						<ProtectedString name="Source"><![CDATA[--!strict
+-- The view follows the camera. Sight always belongs to living units on
+-- the battlefield. The room, preview reticle and camera grant no sight.
+local Players = game:GetService("Players")
+local Neji = require("../Abilities/NejiDefinitions")
+local Visibility = require("./EnemyVisibility")
+local Sight = {}
+local radius = 85 -- existing Kamui allied sight distance, in studs
+local interval = .1
+
+export type Source = {position: Vector3, radius: number, model: Model}
+type Sample = {position: Vector3, visible: boolean}
+type Frame = {
+	map: Instance?, round: any, realm: any, expires: number,
+	sources: {Source}, cells: {[number]: {[number]: {Source}}},
+	ray: RaycastParams, samples: {[Model]: Sample},
+}
+local frames: {[string]: Frame} = {}
+
+-- Index coverage, not possible attack targets. Each point falls in just
+-- one bucket even where several waves and a group of clones overlap.
+local function add(frame: Frame, model: Model, team: string)
+	if model:GetAttribute("TeamId") ~= team or model:GetAttribute("RoundId") ~= frame.round
+		or model:GetAttribute("ObitoRealm") or model:GetAttribute("ObitoDimension")
+		or model:GetAttribute("KakashiDimension") or model:GetAttribute("ItachiSealed") or model:GetAttribute("IsDestroyed")
+		or not model:IsDescendantOf(workspace) then return end
+	local hp = model:FindFirstChildOfClass("Humanoid")
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return end
+	local p = root.Position
+	if not (p.Magnitude < math.huge) then return end
+	local source: Source = {position=p, radius=radius, model=model}
+	table.insert(frame.sources, source)
+	local cx, cz = math.floor(p.X/radius), math.floor(p.Z/radius)
+	for dx=-1,1 do
+		local x = cx+dx
+		local row = frame.cells[x]
+		if not row then row = {}; frame.cells[x] = row end
+		for dz=-1,1 do
+			local z = cz+dz
+			local cell = row[z]
+			if not cell then cell = {}; row[z] = cell end
+			table.insert(cell,source)
+		end
+	end
+end
+
+local function snapshot(observer: Model, fresh: boolean?): Frame?
+	local team = observer:GetAttribute("TeamId")
+	if typeof(team) ~= "string" then return nil end
+	local now, map = os.clock(), workspace:FindFirstChild("Map")
+	local round, realm = observer:GetAttribute("RoundId"), observer:GetAttribute("ObitoRealm")
+	local old = frames[team]
+	if not fresh and old and now < old.expires and old.round == round and old.map == map and old.realm == realm then
+		return old
+	end
+	local frame: Frame = {
+		map=map, round=round, realm=realm, expires=now+interval,
+		sources={}, cells={}, ray=RaycastParams.new(), samples={},
+	}
+	-- Bodies in the lane must not continually hide one another. Keep the
+	-- terrain, solid scenery and dynamically created walls in the sight ray.
+	local exclude: {Instance} = {}
+	for _, player in Players:GetPlayers() do
+		local model = player.Character
+		if model then
+			table.insert(exclude, model)
+			add(frame,model,team)
+		end
+	end
+	local function collect(parent: Instance?, name: string, kind: string)
+		local group = if parent then parent:FindFirstChild(name) else nil
+		if not group then return end
+		if kind == "Minion" or kind == "Summon" then table.insert(exclude,group) end
+		for _, unit in group:GetChildren() do
+			if unit:IsA("Model") and unit:GetAttribute("EntityKind") == kind then add(frame,unit,team) end
+		end
+	end
+	collect(workspace:FindFirstChild("NPCs"),"SurvivalMinions","Minion")
+	collect(workspace,"HeroSummons","Summon")
+	collect(map,"Towers","Tower")
+	collect(map,"Bases","Base")
+	local jungle = workspace:FindFirstChild("JungleCamps")
+	if jungle then table.insert(exclude,jungle) end
+	frame.ray.RespectCanCollide = true
+	frame.ray.ExcludeInstances = exclude
+	frames[team] = frame
+	return frame
+end
+
+function Sight.sources(observer: Model): {Source}
+	local frame = snapshot(observer)
+	return if frame then frame.sources else {}
+end
+
+local function covers(frame: Frame, point: Vector3, target: Model?): boolean
+	if not (point.Magnitude < math.huge) then return false end
+	local row = frame.cells[math.floor(point.X/radius)]
+	local cell = if row then row[math.floor(point.Z/radius)] else nil
+	if not cell then return false end
+	for _, source in cell do
+		local p = source.position
+		local dx, dz = point.X-p.X, point.Z-p.Z
+		if dx*dx + dz*dz > source.radius*source.radius then continue end
+		if not target then return true end
+		local hit = workspace:Raycast(p+Vector3.yAxis,point-p,frame.ray)
+		if not hit or hit.Instance:IsDescendantOf(target) then return true end
+	end
+	return false
+end
+
+-- The fog paints a footprint on the ground. Units inside the footprint
+-- still require visibility through terrain and all their concealment checks.
+function Sight.visibleAt(observer: Model, point: Vector3): boolean
+	local frame = snapshot(observer)
+	return frame ~= nil and covers(frame,point,nil)
+end
+
+-- For hostile arena targets only. Allies, spectators and combat inside
+-- the same room use their normal presentation and targeting rules.
+function Sight.canSpot(observer: Model, target: Model, fresh: boolean?): boolean
+	if target:GetAttribute("RoundId") ~= observer:GetAttribute("RoundId")
+		or target:GetAttribute("ObitoRealm") or (observer:GetAttribute("ObitoRealm") and target:GetAttribute("ObitoPhase"))
+		or target:GetAttribute("IsDestroyed") or target:GetAttribute("ZabuzaHidden")
+		or not target:IsDescendantOf(workspace) or Visibility.hidden(observer,target) then return false end
+	local hp = target:FindFirstChildOfClass("Humanoid")
+	local root = target:FindFirstChild("HumanoidRootPart")
+	if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return false end
+	if target:GetAttribute("RiverSight") or Neji.sees(observer,target) then return true end
+	local frame = snapshot(observer,fresh)
+	if not frame then return false end
+	local position = root.Position
+	local sample = frame.samples[target]
+	if sample and (sample.position-position).Magnitude <= 4 then return sample.visible end
+	local visible = covers(frame,position,target)
+	-- A long summon may have its navigation root behind a wall while a
+	-- moving segment is within sight. Match the contact hulls used by M1.
+	if not visible and (target:GetAttribute("NativeAoda") or target:GetAttribute("MeleeBodyReach")) then
+		for _, part in target:GetChildren() do
+			if part:IsA("BasePart") and (part.Name == "CreatureBody" or part:GetAttribute("WoodDragonHurtbox"))
+				and covers(frame,part.Position,target) then visible=true; break end
+		end
+	end
+	frame.samples[target] = {position=position, visible=visible}
+	return visible
+end
+
+return table.freeze(Sight)
+]]></ProtectedString>
+						<string name="Name">TeamSight</string>
+					</Properties>
+				</Item>
 			</Item>
 			<Item class="Folder" referent="116">
 				<Properties>
@@ -49251,10 +50157,18 @@ return table.freeze({
 		Depression = 46,
 		HeroScreenY = 0.45,
 		Distance = 50,
+		TravelDistance = 128,
+		DragThreshold = 10,
+		DragGain = 1.65,
 	}),
 	AimDeadzone = 0.85,
 	ScoutRange = 145,
 	ScoutSpeed = 10,
+	TravelDistance = 154,
+	TravelDepression = 59,
+	TravelMin = 85,
+	TravelMax = 196,
+	DragThreshold = 5,
 	TravelSpeed = 220, -- studs/s at normal zoom
 	TravelEdge = 24, -- pixels from the viewport border
 })
@@ -58277,6 +59191,7 @@ local Zabuza=require(script.Parent.ZabuzaAbilityService)
 local Guy=require(script.Parent.GuyAbilityService)
 local ItachiDefs=require(Shared.Abilities.ItachiDefinitions)
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Sight=require(Shared.Combat.TeamSight)
 local NejiDefs=require(Shared.Abilities.NejiDefinitions)
 local ZabuzaDefs=require(Shared.Abilities.ZabuzaDefinitions)
 local GuyDefs=require(Shared.Abilities.GuyDefinitions)
@@ -58305,6 +59220,17 @@ local function sendAll(message: any)
 	local match = Teams.GetState(); if not remote or not match or match.phase ~= "InProgress" then return end
 	message.roundId = match.roundId; Metrics.calls+=1; remote:FireAllClients(message)
 end
+-- Check named targets at cast time. Ground casts and subsequent area
+-- damage use each spell's own rules, even when aimed into fog.
+local function targetRejection(model: Model, selected: Model): string?
+	local realm = model:GetAttribute("ObitoRealm")
+	if selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm") ~= realm then return "Target" end
+	if selected:GetAttribute("TeamId") == model:GetAttribute("TeamId") then return nil end
+	if Visibility.hidden(model, selected) or selected:GetAttribute("ZabuzaHidden") then return "Target" end
+	if not realm and model:GetAttribute("TeamId") and not Sight.canSpot(model, selected, true) then return "OutOfSight" end
+	return nil
+end
+
 function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if player.Parent ~= Players then return false,"Unavailable" end
 	local now = workspace:GetServerTimeNow()
@@ -58348,7 +59274,10 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if model:GetAttribute("ObitoPhase") and abilityId~="ObitoPhase" then return result(false,"Busy") end
 	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then
 		local selected=target :: Instance
-		if selected:IsA("Model") and (Visibility.hidden(model,selected) and selected:GetAttribute("TeamId")~=model:GetAttribute("TeamId") or selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
+		if selected:IsA("Model") then
+			local reason = targetRejection(model, selected)
+			if reason then return result(false, reason) end
+		end
 	end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
 	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)
@@ -82294,7 +83223,7 @@ local Teams=require(script.Parent.TeamService)
 local Displace=require(script.Parent.AbilityDisplacementService)
 local Run=game:GetService("RunService")
 local Players=game:GetService("Players")
-local Sight=require(Shared.Combat.ObitoKamuiSight)
+local Sight=require(Shared.Combat.TeamSight)
 local Landing=require(Shared.Combat.ObitoKamuiLanding)
 local Room=require(script.Parent.ObitoKamuiRoom)
 local Phase=require(script.Parent.ObitoPhaseBody)
@@ -82666,7 +83595,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	end
 	local destination:Vector3?=nil
 	if id=="ObitoTravel" then
-		if target and not Sight.canSpot(source,target) then return false,"Target" end
+		if target and not Sight.canSpot(source,target,true) then return false,"OutOfSight" end
 		if not s.entry or pool.pool.mana<=D.ChakraReserve then return false,"Mana" end
 		destination=Landing.resolve(source,point,target)
 		if not destination then return false,"Ground" end

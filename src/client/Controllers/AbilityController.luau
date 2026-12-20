@@ -40,6 +40,7 @@ local function clearUpgrades()
 end
 local SageRules=require(game.ReplicatedStorage.Shared.Abilities.SageRasenganRules)
 local Pointer=require(script.Parent.AbilityPointerInput)
+local Camera=require(script.Parent.CameraController)
 local Throw=require(script.Parent.ItemThrowInput)
 local Controller = { Changed = Instance.new("BindableEvent") }
 local remote: RemoteEvent? = nil
@@ -842,7 +843,7 @@ function Controller.Start()
 		if message.accepted and pendingAbility=="ObitoTravel" and selectingCommand=="ObitoTravel" then finishSelection() end
 		pendingId = 0; pendingAbility=nil; if not message.accepted then clearUpgrades() end; correctionModel = message.character; corrections = message.ready; correctionUntil = workspace:GetServerTimeNow() + 1.5
 		local reasons: { [string]: string } = { Window="Окно усиления закрыто", Rank="Нужен следующий ранг Расенгана", FormAdapterUnverified="Усиления доступны в обычной форме", Unlearned="Способность не изучена", Rikudo="Нужен активный Рикудо", Hagoromo="Требуется дар Хагоромо", Chakra="Недостаточно чакры Курамы", Form="Недоступно в текущей форме", Range="Слишком далеко", Blocked="Путь перекрыт", Ground="Выберите устойчивую поверхность", Busy = "Дождитесь завершения действия", Cooldown = "Способность восстанавливается",
-			Unavailable = "Сейчас недоступно", RateLimited = "Слишком часто", Replay = "Запрос уже обработан", Mana = "Недостаточно маны",
+			OutOfSight = "Цель вне поля зрения команды", Unavailable = "Сейчас недоступно", RateLimited = "Слишком часто", Replay = "Запрос уже обработан", Mana = "Недостаточно маны",
 			Level = "Требуется уровень 4", Target = "Выберите доступного врага", Stunned="Вы под контролем", Unsupported = "Ещё не доступно", UnsupportedTarget = "Эта ветка ещё не доступна" }
 		if not message.accepted then
 			reject(reasons[message.reason] or (if typeof(message.reason)=="string" and string.find(message.reason,"[^%w]") then message.reason else "Запрос отклонён"))
@@ -852,10 +853,15 @@ function Controller.Start()
 		Controller.Changed:Fire()
 	end)
 	Players.LocalPlayer.CharacterAdded:Connect(function() pendingId = 0; pendingAbility=nil; clearUpgrades(); corrections = {}; correctionModel = nil; Controller.CancelCloneCommand() end)
+ Camera.TravelTap.Event:Connect(function(point:Vector2?)
+  if selectingCommand=="ObitoTravel" and Camera.IsTraveling() and Camera.CanAim() then Controller.ConfirmTarget(point) end
+ end)
  Input.InputBegan:Connect(function(input,processed)
   if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then clearUpgrades() end
   if selectingCommand and input.KeyCode==Enum.KeyCode.Escape then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
   if processed or Input:GetFocusedTextBox() or Gui.MenuIsOpen then return end
+  -- CameraController owns the entire drag/tap sequence while choosing the exit.
+  if selectingCommand=="ObitoTravel" and input.UserInputType~=Enum.UserInputType.MouseButton2 then return end
   if input.UserInputType==Enum.UserInputType.Touch then
    if not Pointer.worldClick(processed,input.Position) then return end
    local point=Vector2.new(input.Position.X,input.Position.Y)

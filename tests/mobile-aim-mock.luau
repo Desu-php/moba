@@ -101,7 +101,11 @@ rs.Shared = shared
 local services = {ReplicatedStorage=rs,UserInputService={PreferredInput="Touch"},
 	Players={LocalPlayer=player,GetPlayers=function() return {player} end}}
 local game = {GetService=function(_,key) return services[key] end}
-local script = {Parent={CameraController=Camera,AbilityAimView={},KamuiAim={}}}
+local visible = shared.Combat.EnemyVisibility
+local script = {Parent={CameraController=Camera,AbilityAimView={},KamuiAim={},KamuiVisibility={
+	hidden=function(m) return m.InFog or visible.hidden(player.Character,m) end,
+	presentation=function(m) return if m.InFog then 1 else visible.presentation(player.Character,player.TeamId,m) end,
+}}}
 local function require(mod) return mod end
 local function typeof(obj) return if obj.class then "Instance" else type(obj) end
 local function loadController()
@@ -165,7 +169,7 @@ for _,red in {false,true} do
 	assert(shot("ItachiFire").Unit:Dot(V.new(-2,0,-6).Unit)>.99999,"wall blocks closest hero")
 	wall = nil
 	far.Humanoid.Health = 0
-	for _,attr in {"ItachiHidden","NagatoHidden","ZabuzaHidden","BrushHidden","ObitoPhase","CombatDisabled"} do
+	for _,attr in {"InFog","ItachiHidden","NagatoHidden","ZabuzaHidden","BrushHidden","ObitoPhase","CombatDisabled"} do
 		near[attr] = true
 		assert(shot("ItachiFire").Unit.X>.99999,"ignore "..attr.." and dead targets")
 		near[attr] = nil
@@ -238,7 +242,7 @@ for _,red in {false,true} do
 	assert(picks("BanshoTenin",near),"blocked lock cannot acquire through a wall")
 	wall = nil
 	assert(aim.PickMelee(origin,10,"Main",near,nil,function(m) return m~=near end)==far,"admit filter")
-	for _, attr in {"ItachiHidden","NagatoHidden","ZabuzaHidden","BrushHidden","ObitoPhase","CombatDisabled","AtFountain","IsDestroyed"} do
+	for _, attr in {"InFog","ItachiHidden","NagatoHidden","ZabuzaHidden","BrushHidden","ObitoPhase","CombatDisabled","AtFountain","IsDestroyed"} do
 		aim.SetMeleeLock(far)
 		far[attr] = true
 		assert(not aim.MeleeLock() and not pick("Exact",far) and #aim.MeleeHeroes(origin,10)==1,attr)

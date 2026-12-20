@@ -82,4 +82,24 @@ near(assert(Rules.planeDistance(64, -.8, 4)), 75)
 check(Rules.planeDistance(64,0,4)==nil)
 check(Rules.planeDistance(64,.2,4)==nil)
 check(Rules.planeDistance(4,-.8,64)==nil)
+check(phone.TravelDistance > phone.Distance * 2)
+check(Config.TravelDistance > Config.MaximumDistance)
+check(Config.TravelMin < Config.TravelDistance and Config.TravelDistance < Config.TravelMax)
+for _,threshold in {phone.DragThreshold, Config.DragThreshold} do
+	check(not Rules.dragging(false,threshold-1,0,threshold))
+	check(Rules.dragging(false,0,-threshold,threshold))
+	check(Rules.dragging(false,threshold*.8,threshold*.8,threshold))
+	check(Rules.dragging(true,0,0,threshold))
+end
+for _,height in {360, 390, 768, 1080} do
+	for _,zoom in {phone.Distance,phone.TravelDistance,Config.TravelDistance} do
+		local pitch = Config.TravelDepression
+		local xPan, zPan = Rules.panDelta(height/2,-height/2,height,zoom,Config.FieldOfView,pitch,1)
+		near(-xPan,zoom * math.tan(math.rad(Config.FieldOfView/2)))
+		near(-xPan,zPan * math.sin(math.rad(pitch)))
+		local dx, dz = Rules.panDelta(-height/2,height/2,height,zoom,Config.FieldOfView,pitch,1)
+		near(dx+xPan,0)
+		near(dz+zPan,0)
+	end
+end
 print("PASS CombatCamera: " .. count .. " checks for both teams, travel, movement, cursor, framing and modal UI")

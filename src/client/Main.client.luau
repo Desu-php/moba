@@ -16,6 +16,8 @@ require(script.Parent.Controllers.ObitoMotion).Start()
 require(script.Parent.Controllers.MadaraMotion).Start()
 if not (game:GetService("RunService"):IsStudio() and workspace:GetAttribute("CombatOnlyTest") == true) then
 	task.spawn(function() require(script.Parent.Controllers.EnemyVitalsController).Start() end)
+	task.spawn(function() require(script.Parent.Controllers.FogOfWar).Start() end)
+	task.spawn(function() require(script.Parent.Controllers.TacticalMap).Start() end)
 	task.spawn(function() require(script.Parent.Controllers.LevelUpController).Start() end)
 	task.spawn(function() require(script.Parent.Controllers.LastHitGoldController).Start() end)
 		require(script.Parent.Controllers.HeroAppearanceTransition).Start()

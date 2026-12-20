@@ -4,7 +4,7 @@ local RunService = game:GetService("RunService")
 local player = game:GetService("Players").LocalPlayer
 local Config = require(ReplicatedStorage:WaitForChild("Shared").Config.TowerConfig)
 local CameraRules = require(ReplicatedStorage.Shared.Combat.CombatCameraRules)
-local Visibility = require(ReplicatedStorage.Shared.Combat.EnemyVisibility)
+local Visibility = require(script.Parent.KamuiVisibility)
 local Rounds = require(script.Parent.RoundController)
 local Ink = require(script.Parent.AimGuide)
 
@@ -40,7 +40,7 @@ local function animate(now: number)
 		local body = v.target
 		local actor = if body then body.Parent else nil
 		if body and actor and actor:IsA("Model") and not actor:GetAttribute("ZabuzaHidden")
-			and not Visibility.hidden(player.Character,actor) then v.destination=body.Position end
+			and not Visibility.hidden(actor) then v.destination=body.Position end
 		local t = math.clamp(1-(v.endsAt-now)/v.duration,0,1)
 		v.object.Position = v.origin:Lerp(v.destination,t)
 		v.object.Size = Vector3.one * (if v.ruin then 3+9*t else v.size*(1-.45*t))
@@ -66,6 +66,8 @@ function Controller.Start()
 		event.OnClientEvent:Connect(function(kind: string, _model: Model, origin: Vector3, destination: Vector3,
 			teamId: string, _lane: string, roundId: number, target: Model?, impactAt: number?, stacks: number?)
 			if not Rounds.Accepts(roundId) or not CameraRules.crosses(CameraRules.view(workspace.CurrentCamera),origin,destination,12) then return end
+			if not Visibility.visibleAt(origin) and not Visibility.visibleAt(destination) then return end
+			if target and Visibility.hidden(target) then return end
 			local now = workspace:GetServerTimeNow()
 			if impactAt and impactAt <= now then return end
 			while #effects >= Config.Visual.MaxEffects do remove(1) end

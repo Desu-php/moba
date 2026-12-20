@@ -7,10 +7,10 @@ local D=require(Shared.Abilities.ItachiDefinitions)
 local Units=require(Shared.Abilities.WorldUnits)
 local Spirit=require(script.Parent.ItachiSpirit)
 local Content=game:GetService("ContentProvider")
-local Visibility=require(Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local viewer=game:GetService("Players").LocalPlayer
 local function unseen(m)
- return m and m.Parent and viewer and m:GetAttribute("TeamId")~=viewer:GetAttribute("TeamId") and Visibility.hidden(viewer.Character,m)
+ return m and m.Parent and viewer and m:GetAttribute("TeamId")~=viewer:GetAttribute("TeamId") and Visibility.hidden(m)
 end
 local function smooth(t)
  t=math.clamp(t,0,1)

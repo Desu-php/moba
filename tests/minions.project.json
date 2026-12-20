@@ -14,6 +14,10 @@
         "GuyUraClip": { "$path": "../src/client/Controllers/GuyUraClip.luau" },
         "GuyMotion": { "$path": "../src/client/Controllers/GuyMotion.luau" },
         "NpcMotion": { "$path": "../src/client/Controllers/NpcMotion.luau" },
+        "HeroAppearanceTransition": { "$path": "../src/client/Controllers/HeroAppearanceTransition.luau" },
+        "ItachiBody": { "$path": "../src/client/Controllers/ItachiBody.luau" },
+        "SharinganFlash": { "$path": "../src/client/Controllers/SharinganFlash.luau" },
+        "KamuiVisibility": { "$path": "../src/client/Controllers/KamuiVisibility.luau" },
         "MinionAppearance": { "$path": "../src/client/Controllers/MinionAppearance.luau" },
         "MinionMotionController": { "$path": "../src/client/Controllers/MinionMotionController.luau" }
       }

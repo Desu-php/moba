@@ -19,7 +19,7 @@ local Teams=require(script.Parent.TeamService)
 local Displace=require(script.Parent.AbilityDisplacementService)
 local Run=game:GetService("RunService")
 local Players=game:GetService("Players")
-local Sight=require(Shared.Combat.ObitoKamuiSight)
+local Sight=require(Shared.Combat.TeamSight)
 local Landing=require(Shared.Combat.ObitoKamuiLanding)
 local Room=require(script.Parent.ObitoKamuiRoom)
 local Phase=require(script.Parent.ObitoPhaseBody)
@@ -391,7 +391,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	end
 	local destination:Vector3?=nil
 	if id=="ObitoTravel" then
-		if target and not Sight.canSpot(source,target) then return false,"Target" end
+		if target and not Sight.canSpot(source,target,true) then return false,"OutOfSight" end
 		if not s.entry or pool.pool.mana<=D.ChakraReserve then return false,"Mana" end
 		destination=Landing.resolve(source,point,target)
 		if not destination then return false,"Ground" end

@@ -1,10 +1,9 @@
 --!nonstrict
 -- One local rig per cast. No replicated particles or per-frame part allocation.
 local Run=game:GetService("RunService")
-local viewer=game:GetService("Players").LocalPlayer
-local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local function concealed(model)
- return Visibility.presentation(viewer.Character,viewer:GetAttribute("TeamId"),model)>0
+ return Visibility.presentation(model)>0
 end
 local V,CF,rot=Vector3.new,CFrame.new,CFrame.Angles
 local white,ice,blue=Color3.fromHex("EAFFFF"),Color3.fromHex("86E5FA"),Color3.fromHex("208EC7")

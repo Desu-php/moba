@@ -32,6 +32,21 @@ function Rules.travelStep(speed: number, distance: number, normal: number, dt: n
 	return speed * distance / normal * math.clamp(dt, 0, .1)
 end
 
+-- Dragging the terrain to the right moves the lens to the left. Scale by
+-- the footprint at the centre of the screen, including pitch foreshortening.
+function Rules.panDelta(dx: number, dy: number, height: number, distance: number,
+	fov: number, pitch: number, gain: number): (number, number)
+	if height < 2 then return 0, 0 end
+	local studs = -2 * distance * math.tan(math.rad(fov) * .5) * gain / height
+	return dx * studs, dy * studs / math.max(.1, math.sin(math.rad(pitch)))
+end
+
+-- Once a drag starts it can never turn back into a tap, even if a finger
+-- returns to its starting position before release.
+function Rules.dragging(previous: boolean, dx: number, dy: number, threshold: number): boolean
+	return previous or dx*dx + dy*dy >= threshold*threshold
+end
+
 -- Transform normalized screen axes into the horizontal plane. Camera pitch
 -- never affects walking speed, including diagonals and the mirrored side.
 function Rules.worldMove(x: number, z: number, yaw: number): (number, number)

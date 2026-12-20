@@ -7,7 +7,7 @@ local player = game:GetService("Players").LocalPlayer
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config.CombatConfig)
 local Rules = require(Shared.Combat.BasicAttackRules)
-local Visibility = require(Shared.Combat.EnemyVisibility)
+local Visibility = require(script.Parent.KamuiVisibility)
 local Melee = require(script.Parent.MeleeController)
 local Ink = require(script.Parent.AimGuide)
 local Targeting = require(script.Parent.AbilityTargeting)
@@ -115,7 +115,7 @@ function Controller.Start()
 		local target=selected
 		local body=if target then target:FindFirstChild("HumanoidRootPart") else nil
 		local health=if target then target:FindFirstChildOfClass("Humanoid") else nil
-		if target and (not body or not health or health.Health<=0 or Visibility.hidden(actor,target)
+		if target and (not body or not health or health.Health<=0 or Visibility.hidden(target)
 			or target:GetAttribute("ZabuzaHidden") or not target:IsDescendantOf(workspace)) then clear(); return end
 		if not active and not target then outline.Enabled=false; outline.Adornee=nil; canvas.hide(); return end
 		local start=floor(root,hp)

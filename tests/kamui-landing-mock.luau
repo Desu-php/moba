@@ -2,7 +2,9 @@
 -- tests/run-kamui-landing.ps1 embeds both production modules. Only the
 -- Roblox engine, map queries and character records are doubled here.
 local Visibility = require("../src/shared/Combat/EnemyVisibility")
+local Neji = require("../src/shared/Abilities/NejiDefinitions")
 local function require(path)
+	if path == "../Abilities/NejiDefinitions" then return Neji end
 	assert(path == "./EnemyVisibility")
 	return Visibility
 end
@@ -29,9 +31,15 @@ local map = {Ground=ground,FindFirstChild=child}
 local workspace = {Map=map,FindFirstChild=child}
 local roster = {}
 local game = {GetService=function() return {GetPlayers=function() return roster end} end}
+local clock, now, sightRays = os.clock, 0, 0
+local os = {clock=function() return now end}
 local height, blocked, obstruction, rays = 33, false, false, 0
 function workspace:Raycast(p,d,params)
-	if not params.FilterType then return if obstruction then {} else nil end
+	if not params.FilterType then
+		assert(params.RespectCanCollide and params.ExcludeInstances)
+		sightRays += 1
+		return if obstruction then {Instance={IsDescendantOf=function() return false end}} else nil
+	end
 	assert(params.RespectCanCollide and params.CollisionGroup=="SurvivalHeroes")
 	if params.FilterDescendantsInstances[1]==ground then
 		assert(d.Y==0 and p.Z==0)
@@ -49,8 +57,13 @@ function workspace:GetPartBoundsInBox(p,size,params)
 	end
 	return if blocked==true or (blocked=="origin" and p.X==0 and p.Z==0) then {1} else {}
 end
-local function character(team,x)
-	local model = {TeamId=team, RoundId=1, Health=100, Position=v(x,36,0), GetAttribute=child}
+local function character(team,x,kind,z)
+	local model = {TeamId=team, RoundId=1, Health=100, EntityKind=kind or "Hero", Position=v(x,36,z or 0), GetAttribute=child}
+	function model:IsDescendantOf(where) return not self.removed and where==workspace end
+	function model:IsA(class) return class=="Model" end
+	function model:FindFirstChild(name)
+		if name=="HumanoidRootPart" then return {Position=self.Position,IsA=function(_,k) return k=="BasePart" end} end
+	end
 	function model:FindFirstChildOfClass() return self end
 	function model:GetPivot() return self end
 	return model
@@ -104,12 +117,110 @@ for _,key in {"KakashiConcealed","KakashiDimension","KakashiBuried","NagatoHidde
 	target[key]=nil
 end
 obstruction=true
-assert(not Sight.canSpot(owner,target))
+assert(Sight.canSpot(owner,target) and sightRays==1,"one LOS sample per target")
+assert(not Sight.canSpot(owner,target,true),"a fresh cast sees the new wall immediately")
 obstruction=false
 ally.Position=v(130,36,0)
+now+=.11
 assert(not Sight.canSpot(owner,target))
 ally.Position=v(0,36,0)
-assert(Sight.canSpot(owner,target))
+assert(Sight.canSpot(owner,target,true))
 target.RoundId=2
 assert(not Sight.canSpot(owner,target))
 print("PASS Kamui projection, clearance, strike offset, canyon walls, allied vision and concealment")
+
+target.RoundId=1
+local function folder(list) return {GetChildren=function() return list end,FindFirstChild=child} end
+local wave, summons, towers, bases = {}, {}, {}, {}
+workspace.NPCs=folder({})
+workspace.NPCs.SurvivalMinions=folder(wave)
+workspace.HeroSummons=folder(summons)
+map.Towers,map.Bases=folder(towers),folder(bases)
+local blue = character("Blue",-180,"Minion")
+wave[1],wave[2]=blue,character("Red",0,"Minion")
+summons[1]=character("Blue",300,"Summon")
+towers[1]=character("Blue",100,"Tower")
+bases[1]=character("Blue",-350,"Base")
+ally.Health=0
+now+=.11
+local list=Sight.sources(owner)
+assert(#list==4 and list==Sight.sources(owner),"neither the room nor dead allies grant sight")
+for _, point in {-435,-265,-95,15,185,215,385} do assert(Sight.visibleAt(owner,v(point,36,0)),point) end
+for _, point in {-436,-94,0,14,186,214,386} do assert(not Sight.visibleAt(owner,v(point,36,0)),point) end
+assert(not Sight.visibleAt(owner,v(-100,36,-70)),"corners of the bucket are outside the circle")
+assert(Sight.canSpot(owner,target))
+towers[1].IsDestroyed=true
+assert(not Sight.canSpot(owner,target,true))
+target.RiverSight=true
+assert(Sight.canSpot(owner,target))
+target.ItachiHidden=true
+assert(not Sight.canSpot(owner,target),"river vision cannot reveal true concealment")
+target.ItachiHidden,target.RiverSight=nil,nil
+owner.ObitoRealm=nil
+assert(Sight.canSpot(owner,target),"leaving the room grants the hero's own sight")
+target.ObitoPhase=true
+assert(Sight.canSpot(owner,target),"a phased projection remains visible on the battlefield")
+target.ObitoPhase=nil
+target.Position=v(100,36,0)
+target.BrushHidden=true
+assert(not Sight.canSpot(owner,target))
+owner.NejiEye,owner.NejiEyeRank=true,1
+assert(Sight.canSpot(owner,target),"personal vision still works beyond normal sight")
+target.ZabuzaHidden=471
+assert(not Sight.canSpot(owner,target))
+owner.NejiEye,target.ZabuzaHidden,target.BrushHidden=nil,nil,nil
+target.Position=v(500,36,0)
+for _, kind in {"Minion","Summon","Hero"} do
+	target.EntityKind=kind
+	assert(not Sight.canSpot(owner,target))
+	target.Position=v(-140,36,0)
+	assert(Sight.canSpot(owner,target),"teleport invalidates cached LOS")
+	target.Position=v(500,36,0)
+end
+local tail={Name="CreatureBody",Position=v(76,36,0),IsA=function(_,name) return name=="BasePart" end}
+target.EntityKind,target.NativeAoda,target.Position="Summon",true,v(95,36,0)
+function target:GetChildren() return {tail} end
+assert(Sight.canSpot(owner,target,true),"the tail can enter vision before the navigation root")
+obstruction=true
+assert(not Sight.canSpot(owner,target,true),"the same wall blocks every segment")
+obstruction=false
+owner.RoundId=2
+assert(#Sight.sources(owner)==1,"previous round emitters discarded")
+owner.RoundId=1
+blue.removed=true
+summons[1].KakashiDimension=true
+bases[1].Health=0
+assert(#Sight.sources(owner)==1,"despawned, dead and off-map units grant no sight")
+
+-- 5v5 roster, 108 lane units, 30 clones, 60 neutral targets. Re-read
+-- every target five times for duplicate callers in one sight update.
+local targets={}
+table.clear(wave)
+table.clear(summons)
+table.clear(roster)
+for i=1,10 do
+	local hero=character(if i<=5 then "Blue" else "Red",i*60-300)
+	roster[i]={Character=hero}
+	if i>5 then table.insert(targets,hero) end
+end
+owner=roster[1].Character
+for i=1,108 do
+	wave[i]=character(if i<=54 then "Blue" else "Red",i%18*38-330,"Minion",i%3*110-110)
+	if i>54 then table.insert(targets,wave[i]) end
+end
+for i=1,30 do summons[i]=character("Blue",i-15,"Summon") end
+for i=1,60 do table.insert(targets,character("Neutral",i%10*70-315,"Minion",i%6*90-225)) end
+local start=clock()
+sightRays=0
+local seen=0
+for step=1,100 do
+	now+=.11
+	assert(#Sight.sources(owner)==89)
+	for _, model in targets do
+		local visible=Sight.visibleAt(owner,model.Position)
+		if visible then seen+=1 end
+		for _=1,5 do assert(Sight.canSpot(owner,model)==visible) end
+	end
+end
+assert(sightRays==seen and seen>0 and seen<100*#targets)
+print(string.format("PASS sight: %d lookups, %d LOS rays, %.3f ms/update (mock)",#targets*500,sightRays,(clock()-start)*10))

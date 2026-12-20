@@ -11,7 +11,7 @@ local Landing = require(Shared.Combat.ObitoKamuiLanding)
 local Pointer = require(script.Parent.AbilityPointerInput)
 local Ura = require(script.Parent.GuyMotion).ura
 
-local Controller = {}
+local Controller = {TravelTap = Instance.new("BindableEvent")}
 local player = Players.LocalPlayer
 local started, focused, active, enabled = false, true, false, true
 local followed: Model? = nil
@@ -31,10 +31,18 @@ local checkedFrame = -1
 local pointerPosition = Vector2.zero
 local overWorld = false
 local feedback: Frame? = nil
-type Travel = {entry: Vector3, center: Vector3, savedZoom: number, x: number, z: number, recenter: boolean}
+type Travel = {entry: Vector3, center: Vector3, zoom: number, x: number, z: number, recenter: boolean}
 local travel: Travel? = nil
 local kamuiEntry: Vector3? = nil
 local touchDirection: Vector3? = nil
+local browse: Vector3? = nil
+local mapHeld = false
+type Drag = {owner: InputObject, start: Vector2, last: Vector2, moved: boolean, touch: boolean, view: Travel?}
+local drag: Drag? = nil
+
+local function releasePan()
+	drag, browse, mapHeld = nil, nil, false
+end
 
 function Controller.SetTouchDirection(direction: Vector3?)
 	touchDirection = direction
@@ -111,6 +119,10 @@ function Controller.MoveDirection(x: number, z: number): Vector3
 end
 
 function Controller.Zoom(steps: number)
+	if travel then
+		travel.zoom = math.clamp(travel.zoom - steps * Config.ZoomStep, Config.TravelMin, Config.TravelMax)
+		return
+	end
 	desktopZoom = math.clamp(desktopZoom - steps * Config.ZoomStep, Config.MinimumDistance, Config.MaximumDistance)
 end
 
@@ -120,8 +132,9 @@ end
 
 function Controller.BeginTravel(entry: Vector3)
 	if travel then return end
+	releasePan()
 	local start = Landing.clamp(entry)
-	travel = {entry = start, center = start, savedZoom = desktopZoom, x = 0, z = 0, recenter = true}
+	travel = {entry = start, center = start, zoom = Config.TravelDistance, x = 0, z = 0, recenter = false}
 	nextScan = 0
 end
 
@@ -129,8 +142,77 @@ function Controller.EndTravel()
 	local view = travel
 	if not view then return end
 	travel = nil
-	desktopZoom = view.savedZoom
+	releasePan()
 	pivot, scout, nextScan = nil, Vector3.zero, 0
+end
+
+local function canPan(): boolean
+	local actor = player.Character
+	if not canControl() or not actor or player:GetAttribute("Spectating") then return false end
+	if travel then return actor:GetAttribute("ObitoDimension") == true end
+	local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
+	return state ~= nil and state:GetAttribute("Phase") == "InProgress"
+		and not actor:GetAttribute("ObitoRealm") and not player:GetAttribute("SelectingCloneTarget")
+		and not player:GetAttribute("SelectingItem") and not player:GetAttribute("TouchSkillHeld")
+		and not player:GetAttribute("MeleeButton")
+end
+
+-- The minimap navigates only. Releasing it never confirms an ability.
+function Controller.MapPoint(point: Vector3?)
+	if not point then
+		if mapHeld then releasePan() end
+		return
+	end
+	if drag or not canPan() then return end
+	local view = travel
+	local at = if view then view.entry else pivot
+	if not at then return end
+	mapHeld = true
+	local center = Landing.clamp(Vector3.new(point.X, at.Y, point.Z))
+	if view then view.center = center else browse = center end
+	nextScan = 0
+end
+
+local function position(input: InputObject): Vector2
+	return Vector2.new(input.Position.X, input.Position.Y)
+end
+
+local function beginDrag(input: InputObject, processed: boolean)
+	local touch = input.UserInputType == Enum.UserInputType.Touch
+	if not touch and (not travel or input.UserInputType ~= Enum.UserInputType.MouseButton1) then return end
+	if drag or mapHeld or not canPan() or not Pointer.worldClick(processed, input.Position) then return end
+	local point = position(input)
+	drag = {owner=input, start=point, last=point, moved=false, touch=touch, view=travel}
+end
+
+local function moveDrag(g: Drag, point: Vector2)
+	local camera = workspace.CurrentCamera
+	local view = travel
+	if not camera or not canPan() or g.view ~= view then releasePan(); return end
+	local offset = point - g.start
+	g.moved = Rules.dragging(g.moved, offset.X, offset.Y,
+		if g.touch then Config.Touch.DragThreshold else Config.DragThreshold)
+	if not g.moved then return end
+	local change = point - g.last
+	g.last = point
+	local at = if view then view.center else browse or pivot
+	if not at or change.Magnitude == 0 then return end
+	local pitch = if view then Config.TravelDepression else Config.Touch.Depression
+	local dx, dz = Rules.panDelta(change.X, change.Y, camera.ViewportSize.Y, distance,
+		Config.FieldOfView, pitch, if g.touch then Config.Touch.DragGain else 1)
+	local center = Landing.clamp(at + Controller.MoveDirection(1,0)*dx + Controller.MoveDirection(0,1)*dz)
+	if view then view.center = center else browse = center end
+end
+
+local function endDrag(input: InputObject)
+	local g = drag
+	if not g or (g.owner ~= input and (g.touch or input.UserInputType ~= Enum.UserInputType.MouseButton1)) then return end
+	local point = if g.touch then position(input) else Input:GetMouseLocation() - Gui:GetGuiInset()
+	if input.UserInputState == Enum.UserInputState.End then moveDrag(g, point) end
+	local confirm = drag == g and travel ~= nil and not g.moved
+		and input.UserInputState == Enum.UserInputState.End and not Pointer.overHUD(point)
+	releasePan()
+	if confirm then Controller.TravelTap:Fire(if g.touch then point else nil) end
 end
 
 -- Reuse the same movement actions and team orientation as normal movement.
@@ -148,6 +230,7 @@ local function panTravel(view: Travel, camera: Camera, dt: number)
 		end
 		return
 	end
+	if mapHeld or drag then return end
 	local x, z = view.x, view.z
 	if x == 0 and z == 0 then
 		if Input.PreferredInput == Enum.PreferredInput.Touch then return end
@@ -302,6 +385,7 @@ end
 
 local function restore()
 	Controller.EndTravel()
+	releasePan()
 	kamuiEntry = nil
 	restoreParts(nil)
 	restoreCamera()
@@ -367,6 +451,7 @@ local function render(dt: number)
 		previousCamera, previousType, previousFov = camera, camera.CameraType, camera.FieldOfView
 	end
 	active = humanoid.Health > 0
+	if (drag or mapHeld) and not canPan() then releasePan() end
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = Config.FieldOfView
 	humanoid.AutoRotate = false
@@ -398,7 +483,9 @@ local function render(dt: number)
 	local view = travel
 	if view and active and model:GetAttribute("ObitoDimension") then
 		panTravel(view, camera, dt)
-		distance += (zoom - distance) * Rules.alpha(Config.ZoomSpeed,dt)
+		local overview = if touch then Config.Touch.TravelDistance else view.zoom
+		distance += (overview - distance) * Rules.alpha(Config.ZoomSpeed,dt)
+		rotation = horizontal * CFrame.Angles(-math.rad(Config.TravelDepression), 0, 0)
 		camera.CFrame = CFrame.new(view.center - rotation.LookVector*distance) * rotation
 		camera.Focus = CFrame.new(view.center)
 		updateOcclusion(camera, model, view.center)
@@ -415,19 +502,29 @@ local function render(dt: number)
 	if center then anchor = anchor:Lerp(center, weight) end
 	local last = pivot
 	if not last or (last-anchor).Magnitude > Config.TeleportDistance then
+		releasePan()
 		pivot, scout, distance, nextScan = anchor, Vector3.zero, zoom*scale, 0
 	else
 		pivot = last:Lerp(anchor, Rules.alpha(Config.Smoothing,dt))
 		distance += (zoom*scale - distance) * Rules.alpha(Config.ZoomSpeed,dt)
-		scout = if touch then Vector3.zero else scout:Lerp(lookAhead(camera, horizontal), Rules.alpha(Config.ScoutSpeed,dt))
+		local target = browse
+		local offset = if target then target - (pivot :: Vector3) elseif touch or model:GetAttribute("ObitoRealm") then Vector3.zero else lookAhead(camera, horizontal)
+		scout = if mapHeld then offset else scout:Lerp(offset, Rules.alpha(if target then Config.Smoothing else Config.ScoutSpeed,dt))
+		if scout.Magnitude < .01 then scout = Vector3.zero end
 	end
 	local lift = Rules.lift(distance, Config.FieldOfView, preset.HeroScreenY)
-	local focus = (pivot :: Vector3) + scout - rotation.UpVector*lift + horizontal:VectorToWorldSpace(humanoid.CameraOffset)
+	local aim = pivot :: Vector3
+	if scout ~= Vector3.zero then
+		aim = if mapHeld and browse then browse else Landing.clamp(aim + scout)
+		scout = aim - (pivot :: Vector3)
+	end
+	local focus = aim - rotation.UpVector*lift + horizontal:VectorToWorldSpace(humanoid.CameraOffset)
 	camera.CFrame = CFrame.new(focus - rotation.LookVector*distance) * rotation
-	-- Rendering budgets, world labels and audio stay anchored at the local hero.
-	camera.Focus = CFrame.new(root.Position)
-	updateOcclusion(camera, model, root.Position)
-	if active then faceCursor(model, humanoid, root) end
+	-- Labels and occluders follow the inspected area. Audio and team sight stay with the hero.
+	local subject = if scout == Vector3.zero then root.Position else aim
+	camera.Focus = CFrame.new(subject)
+	updateOcclusion(camera, model, subject)
+	if active and not mapHeld then faceCursor(model, humanoid, root) end
 	if feedback then
 		local valid = player:GetAttribute("AimTargetValid")
 		local untilAt = player:GetAttribute("CombatHitUntil")
@@ -450,7 +547,17 @@ function Controller.Start()
 	dot.AnchorPoint = Vector2.new(.5,.5); dot.BorderSizePixel = 0; dot.Parent = gui
 	local outline = Instance.new("UIStroke"); outline.Thickness = 1.5; outline.Color = Color3.fromRGB(17,25,32); outline.Parent = dot
 	gui.Parent = player:WaitForChild("PlayerGui"); feedback = dot
-	Input.WindowFocusReleased:Connect(function() focused = false end)
+	Input.InputBegan:Connect(beginDrag)
+	Input.InputChanged:Connect(function(input)
+		local g = drag
+		if g and (input == g.owner or (not g.touch and input.UserInputType == Enum.UserInputType.MouseMovement)) then
+			moveDrag(g, position(input))
+		end
+	end)
+	Input.InputEnded:Connect(endDrag)
+	Gui.MenuOpened:Connect(releasePan)
+	Input:GetPropertyChangedSignal("PreferredInput"):Connect(releasePan)
+	Input.WindowFocusReleased:Connect(function() focused = false; releasePan() end)
 	Input.WindowFocused:Connect(function() focused = true end)
 	player.CharacterRemoving:Connect(restore)
 	RunService:BindToRenderStep("CombatTacticalCamera", Enum.RenderPriority.Camera.Value + 1, render)

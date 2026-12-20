@@ -1,7 +1,9 @@
 --!strict
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local CameraRules=require(game:GetService("ReplicatedStorage").Shared.Combat.CombatCameraRules)
-local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
+local Costume=require(script.Parent.HeroAppearanceTransition)
+local MapRules=require(script.Parent.TacticalMapRules)
 local Players=game:GetService("Players")
 local viewer=Players.LocalPlayer
 local config=require(game.ReplicatedStorage.Shared.Config.JungleConfig)
@@ -30,7 +32,8 @@ local function forestStatus(panel:Frame)
 			stack.AnchorPoint=Vector2.new(0,0)
 			local screen=panel.Parent :: ScreenGui
 			local offset=screen.AbsolutePosition-panel.AbsolutePosition
-			stack.Position=UDim2.fromOffset((offset.X+6)/unit,(offset.Y+62)/unit)
+			local mapSize=MapRules.size(screen.AbsoluteSize.X,screen.AbsoluteSize.Y,true)
+			stack.Position=UDim2.fromOffset((offset.X+14+mapSize)/unit,(offset.Y+62)/unit)
 			scale.Scale=math.clamp((screen.AbsoluteSize.Y*.45-66)/Layout.ForestHeight/unit,.55,.94)
 			return
 		end
@@ -140,7 +143,7 @@ local function start()
 	local animals=workspace:WaitForChild("JungleCamps")
 	local map=workspace:WaitForChild("Map")
 	local scenery=map:WaitForChild("ShinobiScenery")
-	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number,drawn:Vector3}}={}
+	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number,drawn:Vector3,hidden:boolean}}={}
 	local faded:{[BasePart]:boolean}={}
 	local labels:{[BasePart]:TextLabel}={}
 	local trees:{[Model]:BasePart}={}
@@ -174,7 +177,8 @@ local function start()
 		local nearest = config.Leash+config.ChaseMargin
 		local selected: Vector3? = nil
 		local warning = false
-		for actor in rigs do
+		for actor,rig in rigs do
+			if rig.hidden then continue end
 			local patience = actor:GetAttribute("CampPatience")
 			if typeof(patience)~="number" or patience<=0 then continue end
 			local home = actor:GetAttribute("CampHome")
@@ -191,19 +195,31 @@ local function start()
 	end
 	local nextScan=0
 	local function scan(now:number,origin:Vector3,eye:Vector3,view:CameraRules.View)
-		for model in rigs do if not model.Parent then rigs[model]=nil end end
+		for model,rig in rigs do
+			if not model.Parent or not rig.root.Parent then
+				Costume.conceal(model,0)
+				rigs[model]=nil
+				continue
+			end
+			local hidden=Visibility.presentation(model)==1
+			if hidden~=rig.hidden then
+				Costume.conceal(model,if hidden then 1 else 0)
+				rig.hidden,rig.last=hidden,0
+			end
+		end
 		for _,model in animals:GetChildren() do
 			if not model:IsA("Model") or rigs[model] then continue end
 			local root=model:FindFirstChild("HumanoidRootPart")
 			local kind=model:GetAttribute("ForestKind")
-			if root and root:IsA("BasePart") and typeof(kind)=="string" and CameraRules.intersects(view,root.Position,40) then
-				rigs[model]={tick=skin(model,root,kind),root=root,last=0,drawn=root.Position}
+			if root and root:IsA("BasePart") and typeof(kind)=="string" and CameraRules.intersects(view,root.Position,40)
+				and Visibility.presentation(model)<1 then
+				rigs[model]={tick=skin(model,root,kind),root=root,last=0,drawn=root.Position,hidden=false}
 			end
 		end
 		drawLeash(view)
 		for part,text in labels do
 			-- BillboardGui.MaxDistance measures from the elevated lens.
-			text.Visible=(part.Position-origin).Magnitude<=64
+			text.Visible=(part.Position-origin).Magnitude<=64 and Visibility.visibleAt(part.Position)
 			if not text.Visible then continue end
 			local spawnAt=deadline(part,"SpawnAt")
 			if part.Name:match("^Scroll%d") then
@@ -223,9 +239,8 @@ local function start()
 			if not m or p==viewer then continue end
 			local enemy=team~=nil and team~=p:GetAttribute("TeamId")
 			local seeing=enemy and Neji.sees(viewer.Character,m)
-			local hide=enemy and m:GetAttribute("BrushHidden")==true and not seeing
 			local sight=m:FindFirstChild("ScrollSight")
-			if enemy and not hide and not Visibility.concealed(m) and (seeing or m:GetAttribute("RiverSight")) then
+			if enemy and (seeing or m:GetAttribute("RiverSight")) and Visibility.presentation(m)==0 then
 				if not sight then
 					local h=Instance.new("Highlight");h.Name="ScrollSight";h.FillTransparency=.8;h.OutlineColor=Color3.fromRGB(244,186,79);h.Parent=m;sight=h
 				end
@@ -280,7 +295,7 @@ local function start()
 		if not view then return end
 		if now>=nextScan then nextScan=now+.12;scan(now,origin,camera.CFrame.Position,view) end
 		for m,r in rigs do
-			if not r.root.Parent or not m.Parent then rigs[m]=nil;continue end
+			if r.hidden or not r.root.Parent or not m.Parent then continue end
 			-- The local animal consists of anchored parts. If its old position
 			-- re-enters first, move it away before it can appear as a ghost.
 			local position=r.root.Position

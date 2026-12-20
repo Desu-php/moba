@@ -191,7 +191,9 @@ local function updateLabels(origin: Vector3?, compact: boolean)
 				visible = not compact
 			elseif board.Name == "TowerHealth" or board.Name == "BaseHealth" then
 				local model = board:FindFirstAncestorOfClass("Model")
-				if compact and model and model:GetAttribute("IsDestroyed") then
+				if model and ((compact and model:GetAttribute("IsDestroyed"))
+					or (model:GetAttribute("TeamId")~=Players.LocalPlayer:GetAttribute("TeamId")
+						and not Visibility.visibleAt(model:GetPivot().Position))) then
 					visible = false
 				else
 					structureLabel(board, compact)
@@ -207,8 +209,16 @@ function Controller.Start()
 	started = true
 	local viewer = Players.LocalPlayer
 	local plates: {[Model]: Plate} = {}
-	-- Keep native labels suppressed even if a hidden hero is out of plate range.
+	-- A hidden unit must not regain its native nameplate when its custom one is removed.
 	local suppressed: {[Humanoid]: Enum.HumanoidDisplayDistanceType} = {}
+	local function suppress(m: Model, hp: Humanoid?)
+		local plate=plates[m]
+		if plate then remove(plate);plates[m]=nil end
+		if hp and not suppressed[hp] and hp.DisplayDistanceType~=Enum.HumanoidDisplayDistanceType.None then
+			suppressed[hp]=hp.DisplayDistanceType
+			hp.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+		end
+	end
 	local tracked: {[Player]:Model}={}
 	local function release(player:Player)
 		local old=tracked[player]
@@ -219,13 +229,6 @@ function Controller.Start()
 		return Visibility.presentation(model)==1
 	end
 	RunService.PreRender:Connect(function()
-		for hp,display in suppressed do
-			local m=hp.Parent
-			if not m or not m:IsA("Model") or not m:IsDescendantOf(workspace) or not hidden(m) then
-				if m then hp.DisplayDistanceType=display end
-				suppressed[hp]=nil
-			end
-		end
 		for _,player in Players:GetPlayers() do
 			local m=player.Character
 			if tracked[player] and tracked[player]~=m then release(player) end
@@ -235,15 +238,7 @@ function Controller.Start()
 				Appearance.conceal(m,alpha)
 				tracked[player]=m
 			elseif tracked[player] then release(player) end
-			if alpha==1 then
-				local hp=m:FindFirstChildOfClass("Humanoid")
-				local plate=plates[m]
-				if plate then remove(plate);plates[m]=nil end
-				if hp and not suppressed[hp] then
-					suppressed[hp]=hp.DisplayDistanceType
-					hp.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-				end
-			end
+			if alpha==1 then suppress(m,m:FindFirstChildOfClass("Humanoid")) end
 		end
 	end)
 	local elapsed = 0
@@ -251,6 +246,14 @@ function Controller.Start()
 		elapsed += dt
 		if elapsed < .15 then return end
 		elapsed = 0
+		-- Recheck suppressed labels at the same cadence as visible plates.
+		for hp,display in suppressed do
+			local m=hp.Parent
+			if not m or not m:IsA("Model") or not m:IsDescendantOf(workspace) or not hidden(m) then
+				if m then hp.DisplayDistanceType=display end
+				suppressed[hp]=nil
+			end
+		end
 		local seen: {[Model]: boolean} = {}
 		-- Focus follows the battlefield cursor only during Kamui travel.
 		local camera = workspace.CurrentCamera
@@ -276,7 +279,8 @@ function Controller.Start()
 			-- large forms and a small margin at the screen edge.
 			if not owned and not CameraRules.intersects(view, root.Position, if player then 30 else 16) then return end
 			local hp = model:FindFirstChildOfClass("Humanoid")
-			if not hp or hp.Health <= 0 or suppressed[hp] or hidden(model) then return end
+			if not hp or hp.Health <= 0 or suppressed[hp] then return end
+			if hidden(model) then suppress(model,hp);return end
 			seen[model] = true
 			local profile = profiles[model:GetAttribute("ForestKind") :: string]
 			local leader = profile ~= nil and model:GetAttribute("PackSlot") == 1

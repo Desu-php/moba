@@ -16,7 +16,7 @@ for _, item in workspace:GetDescendants() do
 	end
 end
 Motion.Start()
-local folder = workspace.NPCs.SurvivalMinions
+local folder = workspace:WaitForChild("NPCs"):WaitForChild("SurvivalMinions")
 local deadline = os.clock() + 15
 repeat
 	task.wait(.1)
@@ -49,4 +49,46 @@ for _, model in folder:GetChildren() do
 	assert(require(script.Parent.MinionAppearance).Apply(model :: Model))
 	assert(#model:GetDescendants() == before, "duplicate cosmetics")
 end
-print("[MinionVisualClient] PASS local visuals, bow, idempotence and restart")
+-- While the observer is in Kamui, keeping the lens on the wave must not
+-- give vision. A living allied wave in the same round reveals it again.
+local viewer=game:GetService("Players").LocalPlayer
+local hero=viewer.Character or viewer.CharacterAdded:Wait()
+local state=game:GetService("ReplicatedStorage"):WaitForChild("SurvivalState")
+local function verify(revealed: boolean)
+	local untilAt=os.clock()+2
+	repeat
+		task.wait(.05)
+		local count=0
+		for _,item in folder:GetChildren() do
+			if item:IsA("Model") and item:GetAttribute("TeamId")=="Red" then
+				local torso=item:FindFirstChild("Torso") :: BasePart
+				if torso.LocalTransparencyModifier==(if revealed then 0 else 1)
+					and (Appearance.Skin(item)~=nil)==revealed then count+=1 end
+			end
+		end
+		if count==2 then return end
+	until os.clock()>untilAt
+	error(if revealed then "allied sight did not restore both rigs" else "enemy body or pooled weapon visible through fog")
+end
+viewer:SetAttribute("TeamId","Blue")
+hero:SetAttribute("TeamId","Blue")
+hero:SetAttribute("RoundId",1)
+hero:SetAttribute("ObitoRealm",1)
+hero:SetAttribute("ObitoDimension",true)
+viewer:SetAttribute("KamuiAiming",true)
+state:SetAttribute("Phase","InProgress")
+for _,item in folder:GetChildren() do
+	if item:GetAttribute("TeamId")=="Red" then item:SetAttribute("RoundId",1) end
+end
+verify(false)
+for _,item in folder:GetChildren() do item:SetAttribute("RoundId",1) end
+verify(true)
+for _,item in folder:GetChildren() do item:SetAttribute("RoundId",nil) end
+viewer:SetAttribute("KamuiAiming",nil)
+hero:SetAttribute("ObitoRealm",nil)
+hero:SetAttribute("ObitoDimension",nil)
+hero:SetAttribute("RoundId",nil)
+hero:SetAttribute("TeamId",nil)
+viewer:SetAttribute("TeamId",nil)
+state:SetAttribute("Phase",nil)
+print("[MinionVisualClient] PASS local visuals, bow, idempotence, restart and Kamui team sight")

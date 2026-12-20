@@ -2,7 +2,7 @@
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
-local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 -- Preview only: server services still decide legality, resources and hits.
 local Players = game:GetService("Players")
 local Input = game:GetService("UserInputService")
@@ -93,11 +93,11 @@ local function exclusions(forPointer: boolean?): {Instance}
 	if player.Character then table.insert(excluded, player.Character) end
 	for _,other in Players:GetPlayers() do
 		local m=other.Character
-		if m and (m:GetAttribute("ZabuzaHidden") or Visibility.hidden(player.Character,m)) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
+		if m and (m:GetAttribute("ZabuzaHidden") or Visibility.hidden(m)) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
 	end
 	local summons = workspace:FindFirstChild("HeroSummons")
 	if summons then for _, model in summons:GetChildren() do
-		if model:IsA("Model") and (model:GetAttribute("TeamId") == player:GetAttribute("TeamId") or Visibility.hidden(player.Character,model)) then table.insert(excluded, model) end
+		if model:IsA("Model") and (model:GetAttribute("TeamId") == player:GetAttribute("TeamId") or Visibility.hidden(model)) then table.insert(excluded, model) end
 	end end
 	return excluded
 end
@@ -199,7 +199,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		local kind = model:GetAttribute("EntityKind")
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and (heroOnly(id) or (kind ~= "Minion" and kind ~= "Summon")) then return nil end
-		if (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(Players.LocalPlayer.Character,model)) and model:GetAttribute("TeamId")~=team then return nil end
+		if (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(model)) and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
 		if (root.Position - (origin :: BasePart).Position).Magnitude > range then return nil end
@@ -289,7 +289,7 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 		local ownTeam = Players.LocalPlayer:GetAttribute("TeamId")
 		local caster = Players.LocalPlayer.Character
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
-			or (targetModel:GetAttribute("TeamId")~=ownTeam and (targetModel:GetAttribute("ZabuzaHidden") or Visibility.hidden(caster,targetModel)))
+			or (targetModel:GetAttribute("TeamId")~=ownTeam and (targetModel:GetAttribute("ZabuzaHidden") or Visibility.hidden(targetModel)))
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local role = targetModel:GetAttribute("EntityKind")
@@ -392,7 +392,7 @@ local function nearest(origin: Vector3, range: number, ally: boolean, heading: V
 		if not hp or hp.Health <= 0 or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled")
 			or model:GetAttribute("IsDestroyed") or model:GetAttribute("ObitoPhase")
 			or (caster and model:GetAttribute("ObitoRealm") ~= caster:GetAttribute("ObitoRealm"))
-			or (not ally and (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(caster,model))) then continue end
+			or (not ally and (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(model))) then continue end
 		-- ScreenPointToRay takes coordinates relative to the same inset as touch.
 		local projected, onScreen = camera:WorldToScreenPoint(root.Position)
 		if not onScreen or workspace:Raycast(origin, offset, terrainParams()) then continue end
@@ -421,7 +421,7 @@ function Targeting.MeleeEligible(target: Model): boolean
 		or target:GetAttribute("NativeNagatoSummon") or target:GetAttribute("KakashiSummon")
 	) then return false end
 	return not target:GetAttribute("CombatDisabled") and not target:GetAttribute("IsDestroyed")
-		and not target:GetAttribute("ZabuzaHidden") and not Visibility.hidden(caster, target)
+		and not target:GetAttribute("ZabuzaHidden") and not Visibility.hidden(target)
 		and not target:GetAttribute("ObitoPhase") and caster:GetAttribute("ObitoRealm") == target:GetAttribute("ObitoRealm")
 		and not target:GetAttribute("MadaraGuardActive") and not target:FindFirstChildOfClass("ForceField")
 		and not target:GetAttribute("ProtectedByTowers") and not target:GetAttribute("ProtectedByPreviousTower")
@@ -583,8 +583,7 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 			local role = model:GetAttribute("EntityKind")
 			if role ~= "Hero" and (support or heroOnly(id) or (role ~= "Minion" and role ~= "Summon")) then return false end
 			if support then
-				local player = Players.LocalPlayer
-				if Visibility.presentation(player.Character, player:GetAttribute("TeamId") :: string?, model) >= 1 then return false end
+				if Visibility.presentation(model) >= 1 then return false end
 				if id=="ChakraCloak" and ((model:GetAttribute("SusanooForm") or 0) :: number)>=2 then return false end
 			end
 			if directional then

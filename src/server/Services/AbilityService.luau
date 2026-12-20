@@ -23,6 +23,7 @@ local Zabuza=require(script.Parent.ZabuzaAbilityService)
 local Guy=require(script.Parent.GuyAbilityService)
 local ItachiDefs=require(Shared.Abilities.ItachiDefinitions)
 local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Sight=require(Shared.Combat.TeamSight)
 local NejiDefs=require(Shared.Abilities.NejiDefinitions)
 local ZabuzaDefs=require(Shared.Abilities.ZabuzaDefinitions)
 local GuyDefs=require(Shared.Abilities.GuyDefinitions)
@@ -51,6 +52,17 @@ local function sendAll(message: any)
 	local match = Teams.GetState(); if not remote or not match or match.phase ~= "InProgress" then return end
 	message.roundId = match.roundId; Metrics.calls+=1; remote:FireAllClients(message)
 end
+-- Check named targets at cast time. Ground casts and subsequent area
+-- damage use each spell's own rules, even when aimed into fog.
+local function targetRejection(model: Model, selected: Model): string?
+	local realm = model:GetAttribute("ObitoRealm")
+	if selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm") ~= realm then return "Target" end
+	if selected:GetAttribute("TeamId") == model:GetAttribute("TeamId") then return nil end
+	if Visibility.hidden(model, selected) or selected:GetAttribute("ZabuzaHidden") then return "Target" end
+	if not realm and model:GetAttribute("TeamId") and not Sight.canSpot(model, selected, true) then return "OutOfSight" end
+	return nil
+end
+
 function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if player.Parent ~= Players then return false,"Unavailable" end
 	local now = workspace:GetServerTimeNow()
@@ -94,7 +106,10 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if model:GetAttribute("ObitoPhase") and abilityId~="ObitoPhase" then return result(false,"Busy") end
 	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then
 		local selected=target :: Instance
-		if selected:IsA("Model") and (Visibility.hidden(model,selected) and selected:GetAttribute("TeamId")~=model:GetAttribute("TeamId") or selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm")~=model:GetAttribute("ObitoRealm")) then return result(false,"Target") end
+		if selected:IsA("Model") then
+			local reason = targetRejection(model, selected)
+			if reason then return result(false, reason) end
+		end
 	end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
 	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)

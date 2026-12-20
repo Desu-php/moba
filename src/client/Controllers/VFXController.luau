@@ -7,7 +7,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.VFXConfig)
 local Debug = require(Shared.Config.DebugConfig)
-local Visibility = require(Shared.Combat.EnemyVisibility)
+local Visibility = require(script.Parent.KamuiVisibility)
 local Rounds = require(script.Parent.RoundController)
 
 type DamageTotal = { target: Model, label: TextLabel, amount: number, mergeUntil: number, side: number }
@@ -81,9 +81,7 @@ local function part(name: string, position: Vector3, size: Vector3, color: Color
 end
 
 local function concealed(character: Model): boolean
-	local viewer = Players.LocalPlayer.Character
-	return Visibility.hidden(viewer, character) or character:GetAttribute("ZabuzaHidden") == true
-		or (viewer ~= nil and viewer:GetAttribute("ObitoRealm") ~= character:GetAttribute("ObitoRealm"))
+	return Visibility.hidden(character) or character:GetAttribute("ZabuzaHidden") == true
 end
 
 function VFXController.Swing(character: Model, step: number)

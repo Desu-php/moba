@@ -3,7 +3,7 @@ local Run = game:GetService("RunService")
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local CameraRules = require(Shared.Combat.CombatCameraRules)
-local Visibility = require(Shared.Combat.EnemyVisibility)
+local Visibility = require(script.Parent.KamuiVisibility)
 local Rules = require(Shared.Abilities.MadaraDefinitions)
 local Geometry = require(script.Parent.MadaraBloomGeometry)
 local Grove = require(script.Parent.MadaraBloomTrees)
@@ -127,12 +127,10 @@ end
 local heroes: {Vector3} = {}
 local function gatherHeroes()
 	table.clear(heroes)
-	local viewer = Players.LocalPlayer
-	local team = viewer:GetAttribute("TeamId") :: string?
 	for _,player in Players:GetPlayers() do
 		local model = player.Character
 		local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
-		if model and root and root:IsA("BasePart") and Visibility.presentation(viewer.Character,team,model)<1 then
+		if model and root and root:IsA("BasePart") and Visibility.presentation(model)<1 then
 			table.insert(heroes,root.Position)
 		end
 	end

@@ -7,6 +7,8 @@ local Config = require(Shared.Config.MinionConfig)
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local Reaction = require(Shared.Combat.HitReaction)
 local Appearance = require(script.Parent.MinionAppearance)
+local Costume = require(script.Parent.HeroAppearanceTransition)
+local Visibility = require(script.Parent.KamuiVisibility)
 type Rig = {
 	dressed: boolean, keepUntil: number,
 	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
@@ -16,6 +18,8 @@ local Stream = require(script.Parent.NpcMotion)
 local Motion = {}
 local rigs: { [Model]: Rig } = {}
 local connection: RBXScriptConnection? = nil
+local observed: Instance? = nil
+local added: RBXScriptConnection? = nil
 local nextScan = 0
 local names = { RootJoint = true, Neck = true, ["Left Shoulder"] = true, ["Right Shoulder"] = true, ["Left Hip"] = true, ["Right Hip"] = true }
 local function reset(rig: Rig)
@@ -28,6 +32,12 @@ end
 local function scan()
 	local npcs = workspace:FindFirstChild("NPCs")
 	local folder = if npcs then npcs:FindFirstChild("SurvivalMinions") else nil
+	if observed ~= folder then
+		if added then added:Disconnect(); added = nil end
+		observed = folder
+		-- Apply sight on the first frame of a wave, before the periodic rescan.
+		if folder then added = folder.ChildAdded:Connect(function() nextScan = 0 end) end
+	end
 	if not folder then return end
 	for _, model in folder:GetChildren() do
 		if not model:IsA("Model") or model:GetAttribute("EntityKind") ~= "Minion" then continue end
@@ -61,7 +71,9 @@ local function drawString(rig: Rig, left: CFrame, right: CFrame, amount: number)
 end
 function Motion.Stop()
 	if connection then connection:Disconnect(); connection = nil end
-	for model, rig in rigs do reset(rig); Appearance.Release(model) end
+	if added then added:Disconnect(); added = nil end
+	observed = nil
+	for model, rig in rigs do reset(rig); Appearance.Release(model); Costume.conceal(model,0) end
 	table.clear(rigs); nextScan = 0
 end
 function Motion.Start()
@@ -84,9 +96,22 @@ function Motion.Start()
 		for model, rig in rigs do
 			if now < rig.nextAt and not (moved and rig.neutral) then continue end
 			if not model:IsDescendantOf(workspace) or not rig.root:IsDescendantOf(model) or not rig.humanoid:IsDescendantOf(model) then
-				reset(rig); Appearance.Release(model); rigs[model] = nil; continue
+				reset(rig); Appearance.Release(model); Costume.conceal(model,0); rigs[model] = nil; continue
 			end
 			local position = rig.root.Position
+			-- The replicated six-part body and the pooled bow/outfit live in
+			-- different containers. Mask the body and return the outfit together.
+			local hidden = Visibility.presentation(model) == 1
+			Costume.conceal(model, if hidden then 1 else 0)
+			if hidden then
+				if not rig.neutral then reset(rig) end
+				if rig.dressed then
+					Appearance.Release(model)
+					rig.dressed, rig.pull, rig.charge = false, nil, nil
+				end
+				rig.nextAt = now + .1
+				continue
+			end
 			local visible = view ~= nil and CameraRules.intersects(view, position, 8)
 			if not visible then
 				if not rig.neutral then reset(rig) end

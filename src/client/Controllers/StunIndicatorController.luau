@@ -1,5 +1,5 @@
 --!strict
-local Visibility=require(game:GetService("ReplicatedStorage").Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local Collection = game:GetService("CollectionService")
 local Input = game:GetService("UserInputService")
 local Players = game:GetService("Players")
@@ -69,7 +69,7 @@ function Controller.Start()
 			local hp = model:FindFirstChildOfClass("Humanoid")
 			local enemyTeam = model:GetAttribute("TeamId")
 			if not origin or not model:IsDescendantOf(workspace) or model == viewer.Character
-				or (team ~= nil and enemyTeam == team) or Visibility.hidden(viewer.Character,model)
+				or (team ~= nil and enemyTeam == team) or Visibility.hidden(model)
 				or (match and (match:GetAttribute("Phase") ~= "InProgress" or model:GetAttribute("RoundId") ~= match:GetAttribute("RoundId")))
 				or not hp or hp.Health <= 0 or not root or not root:IsA("BasePart")
 				or typeof(untilAt) ~= "number" or untilAt <= now

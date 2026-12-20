@@ -8,7 +8,7 @@ local Config = require(Shared.Config.CombatConfig)
 local Rules = require(Shared.Combat.BasicAttackRules)
 local Orders = require(Shared.Combat.MeleeOrders)
 local Query = require(Shared.Combat.MeleeQuery)
-local Visibility = require(Shared.Combat.EnemyVisibility)
+local Visibility = require(script.Parent.KamuiVisibility)
 local Camera = require(script.Parent.CameraController)
 local Targeting = require(script.Parent.AbilityTargeting)
 local Combat = require(script.Parent.CombatController)
@@ -330,7 +330,7 @@ function Controller.Motion(manual: Vector3): Vector3
 	if active~=o then return manual end
 	local motion = o.motion
 	local target = o.target
-	if motion and target and target.Parent and not Visibility.hidden(o.actor,target) then
+	if motion and target and target.Parent and not Visibility.hidden(target) then
 		if manual.Magnitude>.01 and not (touch() and player:GetAttribute("MeleeForceFollow")==true
 			and now-o.started<Orders.ForceWindow) then return manual end
 		return motion

@@ -4,7 +4,7 @@ local Views = require(script.Parent.NpcViews)
 local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local Visibility=require(Shared.Combat.EnemyVisibility)
+local Visibility=require(script.Parent.KamuiVisibility)
 local Config=require(Shared.Config.AbilityConfig)
 local CameraRules=require(Shared.Combat.CombatCameraRules)
 local Definition=require(Shared.Abilities.NarutoDefinitions).Rasengan
@@ -120,8 +120,7 @@ local frameMasks: {[Model]: boolean}={}
 local function concealed(model: Model): boolean
 	local cached=frameMasks[model]
 	if cached~=nil then return cached end
-	local viewer=Players.LocalPlayer
-	local hidden=Visibility.presentation(viewer.Character,viewer:GetAttribute("TeamId") :: string?,model)>0
+	local hidden=Visibility.presentation(model)>0
 	frameMasks[model]=hidden
 	return hidden
 end

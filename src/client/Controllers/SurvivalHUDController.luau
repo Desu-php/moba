@@ -9,6 +9,8 @@ local VFX=require(script.Parent.VFXController)
 local Rounds=require(script.Parent.RoundController)
 local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
+local MapRules=require(script.Parent.TacticalMapRules)
+local Visibility=require(script.Parent.KamuiVisibility)
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local HUD={}
 
@@ -101,12 +103,17 @@ function HUD.Start()
 			end
 			endingScale.Scale = math.min(1,math.max(.1,(width-24)/420))
 			local below = strip.y+strip.height+3
-			feed.Position = if touch then UDim2.fromOffset(6,math.max(58,below)) else UDim2.fromOffset(12,math.max(100,below+25))
-			feed.Size = UDim2.fromOffset(if touch then math.min(228,width*.31) else math.min(320,width*.45),84)
+			-- Leave the map free to drag, including during a triple kill.
+			-- On phones the forest statuses also occupy the strip to its right.
+			local sideMap = MapRules.size(width,height,touch)
+			local feedWidth = if touch then math.min(228,width*.28) else math.min(320,width*.45)
+			local feedX = if touch then math.max(sideMap+14+math.min(150,height*.38),(width-feedWidth)/2) else sideMap+14
+			feed.Position = UDim2.fromOffset(feedX,if touch then math.max(58,below+25) else math.max(100,below+25))
+			feed.Size = UDim2.fromOffset(feedWidth,84)
 			local margin = if touch then math.max(120,feed.Size.X.Offset+10) elseif width < 850 then 120 else 204
 			status.Position = UDim2.new(.5,0,0,below)
 			status.Size = UDim2.fromOffset(math.clamp(width-2*margin,1,300),25)
-			-- The movement stick and scout controls occupy the lower half.
+			-- The movement stick and combat controls occupy the lower half.
 			if touch and height < 310 then
 				feed.Size = UDim2.fromOffset(feed.Size.X.Offset,math.max(51,height*.45-58))
 			end
@@ -211,11 +218,13 @@ function HUD.Start()
 		local function drawShot(origin: Vector3,destination: Vector3,kind: string,id: string,target: Model?,epoch: number)
 			local team=state:FindFirstChild(id); local color=if team then team:GetAttribute("Color") else Color3.new(1,1,1)
 			if kind == "Ranged" then
-				VFX.Projectile(origin, destination, color :: Color3, Minions.ProjectileDuration)
+				if Visibility.visibleAt(origin) and Visibility.visibleAt(destination) then
+					VFX.Projectile(origin, destination, color :: Color3, Minions.ProjectileDuration)
+				end
 				task.delay(Minions.ProjectileDuration, function()
-					if Rounds.Accepts(epoch) and target and target.Parent then VFX.Hit(target, destination, false) end
+					if Rounds.Accepts(epoch) and target and target.Parent and Visibility.presentation(target)<1 then VFX.Hit(target, destination, false) end
 				end)
-			elseif target and target.Parent then
+			elseif target and target.Parent and Visibility.presentation(target)<1 then
 				VFX.Hit(target, destination, false)
 			end
 		end

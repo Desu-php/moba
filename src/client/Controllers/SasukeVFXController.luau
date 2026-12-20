@@ -1,8 +1,7 @@
 --!strict
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
-local Visibility=require(Shared.Combat.EnemyVisibility)
-local viewer=game:GetService("Players").LocalPlayer
+local Visibility=require(script.Parent.KamuiVisibility)
 local Data=require(Shared.Config.SasukeParticleData) :: any
 local Spells=require(script.Parent.SasukeSpellEffects)
 local Susanoo=require(script.Parent.SusanooVisualController)
@@ -135,7 +134,6 @@ function V.Start()
  workspace.DescendantAdded:Connect(add);workspace.DescendantRemoving:Connect(function(item) if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then models[item.Parent]=nil end end)
  Run.RenderStepped:Connect(function(dt)
   local now=workspace:GetServerTimeNow()
-  local team=viewer:GetAttribute("TeamId") :: string?
   Spells.Update(now)
   for model in models do
    if not model.Parent then models[model]=nil;continue end
@@ -146,14 +144,14 @@ function V.Start()
     local form=(model:GetAttribute("ItachiForm") or 0) :: number
     if form>0 or model:FindFirstChild("ItachiAvatar") then
      local camera=workspace.CurrentCamera
-     if Visibility.presentation(viewer.Character,team,model)>0 or (camera and (model:GetPivot().Position-camera.Focus.Position).Magnitude>230) then form=0 end
+     if Visibility.presentation(model)>0 or (camera and (model:GetPivot().Position-camera.Focus.Position).Magnitude>230) then form=0 end
      require(script.Parent.ItachiEffects).avatar(model,form)
      if form>0 then Susanoo.Update(model,now,dt) end
     end
     continue
    end
    if hero~="Sasuke" and not kakashi then continue end
-   local concealed=Visibility.presentation(viewer.Character,team,model)>0
+   local concealed=Visibility.presentation(model)>0
    if not kakashi then
     Susanoo.Update(model,now,dt)
     Spells.Avatar(model,now,concealed)

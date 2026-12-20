@@ -6,7 +6,7 @@ try {
     New-Item -ItemType Directory -Force build | Out-Null
     $test = Get-Content -Raw -Encoding UTF8 tests/kamui-landing-mock.luau
     $landing = Get-Content -Raw -Encoding UTF8 src/shared/Combat/ObitoKamuiLanding.luau
-    $sight = Get-Content -Raw -Encoding UTF8 src/shared/Combat/ObitoKamuiSight.luau
+    $sight = Get-Content -Raw -Encoding UTF8 src/shared/Combat/TeamSight.luau
     $file = Join-Path $root 'build/kamui-landing.generated.luau'
     [IO.File]::WriteAllText($file, $test.Replace('-- LANDING_MODULE', $landing).Replace('-- SIGHT_MODULE', $sight))
     & (Join-Path $LuauDirectory 'luau.exe') $file

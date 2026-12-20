@@ -157,7 +157,7 @@ local function play(msg)
  Debris:AddItem(folder,duration+.2)
  local updateSpin
  local counter
- local visibility=require(game.ReplicatedStorage.Shared.Combat.EnemyVisibility)
+ local visibility=require(script.Parent.KamuiVisibility)
  if id=="NejiSpin" then
   updateSpin=spin(folder,m,root)
  else
@@ -181,7 +181,7 @@ local function play(msg)
   if updateSpin then
    updateSpin(math.max(0,t))
   elseif counter then
-   if not msg.target.Parent or visibility.hidden(game.Players.LocalPlayer.Character,msg.target) then
+   if not msg.target.Parent or visibility.hidden(msg.target) then
     counter.Visible=false
     return
    end
