@@ -69,10 +69,11 @@ local function build(stats:Frame)
 			refresh()
 		end
 	end
+	-- The first choice is the default (MeleeSelection.DefaultPriority).
 	row("MeleePriority","Какого героя атаковать первым",60,{
+		{value="Closest",caption="Ближайший"},
 		{value="Percent",caption="Мин. % HP"},
 		{value="Health",caption="Мин. HP"},
-		{value="Closest",caption="Ближайший"},
 	})
 	local seconds=string.format("%.2f",Orders.ForceWindow):gsub("%.",",")
 	row("MeleeForceFollow","Куда двигаться первые "..seconds.." с атаки",148,{

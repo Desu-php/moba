@@ -503,7 +503,7 @@ function Targeting.PickMelee(origin: Vector3, range: number, mode: string, focus
 	local player = Players.LocalPlayer
 	local caster = player.Character
 	if not camera or not caster or range <= 0 or (mode == "Manual" and not reticle) then return nil, nil end
-	local priority = (player:GetAttribute("MeleePriority") or "Percent") :: string
+	local priority = (player:GetAttribute("MeleePriority") or Selection.DefaultPriority) :: string
 	local heroesOnly = player:GetAttribute("MeleeHeroLockOnly") == true
 	local best: Model?, point: Vector3? = nil, nil
 	local bestGroup, bestMetric, bestDistance = math.huge, math.huge, math.huge
@@ -511,7 +511,7 @@ function Targeting.PickMelee(origin: Vector3, range: number, mode: string, focus
 		local hp = actors[model]
 		if not hp or model == caster or hp.Health <= 0 then return end
 		local kind = model:GetAttribute("EntityKind") :: string?
-		local group = Selection.group(mode, kind, model == focus, heroesOnly, model:GetAttribute("PackSlot") :: number?)
+		local group = Selection.group(mode, kind, model == focus, heroesOnly)
 		if not group or group > bestGroup then return end
 		local long = model:GetAttribute("MeleeBodyReach") or model:GetAttribute("NativeAoda")
 		local location = if long then bodyPoint(model, origin, range, camera) else root.Position

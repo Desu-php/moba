@@ -210,9 +210,11 @@ for _,red in {false,true} do
 	assert(not pick("Siege"),"protected tower never falls back to a different group")
 	tower.ProtectedByPreviousTower = nil
 	boss.Humanoid.Health = 95
-	assert(pick("Farm")==boss and pick("Farm",creep)==creep,"adult monster first, focus wins")
+	assert(pick("Farm")==creep and pick("Farm",boss)==boss,"nearest creep first, even before a wounded adult; focus wins")
 	boss.Humanoid.Health, creep.Humanoid.Health = 0,100
 	near.Humanoid.Health, far.Humanoid.Health, far.Humanoid.MaxHealth = 55,90,200
+	assert(pick("Main")==near,"nearest hero by default")
+	player.MeleePriority = "Percent"
 	assert(pick("Main")==far,"low percentage first")
 	player.MeleePriority = "Health"
 	assert(pick("Main")==near,"lowest HP first")

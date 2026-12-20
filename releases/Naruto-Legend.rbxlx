@@ -1070,6 +1070,50 @@ gcLgc4RKxr21zq2UlJSM]]></BinaryString>
 						<UniqueId name="UniqueId">35f7e740ea4495760b3993f9000003e5</UniqueId>
 					</Properties>
 				</Item>
+				<Item class="Weld" referent="RBXD6EB02499A3241D5BB4D586A93812F7D">
+					<Properties>
+						<CoordinateFrame name="C0">
+							<X>0</X>
+							<Y>0.5</Y>
+							<Z>0</Z>
+							<R00>1</R00>
+							<R01>0</R01>
+							<R02>0</R02>
+							<R10>0</R10>
+							<R11>1</R11>
+							<R12>0</R12>
+							<R20>0</R20>
+							<R21>0</R21>
+							<R22>1</R22>
+						</CoordinateFrame>
+						<CoordinateFrame name="C1">
+							<X>-0.00530135585</X>
+							<Y>0.576558292</Y>
+							<Z>0.0516262464</Z>
+							<R00>-0.998950899</R00>
+							<R01>3.12068805e-05</R01>
+							<R02>-0.0457930863</R02>
+							<R10>2.98089908e-05</R10>
+							<R11>1</R11>
+							<R12>3.12090451e-05</R12>
+							<R20>0.0457930863</R20>
+							<R21>2.98112609e-05</R21>
+							<R22>-0.998950899</R22>
+						</CoordinateFrame>
+						<bool name="Enabled">true</bool>
+						<Ref name="Part0">RBX3234A90F27DE49F09D3B0DC1A736C318</Ref>
+						<Ref name="Part1">RBXE13F9F114B724C8F96D5DDBC5FC1C0C8</Ref>
+						<BinaryString name="AttributesSerialize"></BinaryString>
+						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+						<bool name="DefinesCapabilities">false</bool>
+						<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
+						<string name="Name">HeadWeld</string>
+						<BinaryString name="SerializedOverrides"></BinaryString>
+						<int64 name="SourceAssetId">-1</int64>
+						<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+						<UniqueId name="UniqueId">1bbb75d94ad7927e0b399bc80000215d</UniqueId>
+					</Properties>
+				</Item>
 			</Item>
 			<Item class="Part" referent="RBX46CF6191289F49F38E9290E4EF63729B">
 				<Properties>
@@ -9374,7 +9418,7 @@ function Targeting.PickMelee(origin: Vector3, range: number, mode: string, focus
 	local player = Players.LocalPlayer
 	local caster = player.Character
 	if not camera or not caster or range <= 0 or (mode == "Manual" and not reticle) then return nil, nil end
-	local priority = (player:GetAttribute("MeleePriority") or "Percent") :: string
+	local priority = (player:GetAttribute("MeleePriority") or Selection.DefaultPriority) :: string
 	local heroesOnly = player:GetAttribute("MeleeHeroLockOnly") == true
 	local best: Model?, point: Vector3? = nil, nil
 	local bestGroup, bestMetric, bestDistance = math.huge, math.huge, math.huge
@@ -9382,7 +9426,7 @@ function Targeting.PickMelee(origin: Vector3, range: number, mode: string, focus
 		local hp = actors[model]
 		if not hp or model == caster or hp.Health <= 0 then return end
 		local kind = model:GetAttribute("EntityKind") :: string?
-		local group = Selection.group(mode, kind, model == focus, heroesOnly, model:GetAttribute("PackSlot") :: number?)
+		local group = Selection.group(mode, kind, model == focus, heroesOnly)
 		if not group or group > bestGroup then return end
 		local long = model:GetAttribute("MeleeBodyReach") or model:GetAttribute("NativeAoda")
 		local location = if long then bodyPoint(model, origin, range, camera) else root.Position
@@ -36850,10 +36894,11 @@ local function build(stats:Frame)
 			refresh()
 		end
 	end
+	-- The first choice is the default (MeleeSelection.DefaultPriority).
 	row("MeleePriority","Какого героя атаковать первым",60,{
+		{value="Closest",caption="Ближайший"},
 		{value="Percent",caption="Мин. % HP"},
 		{value="Health",caption="Мин. HP"},
-		{value="Closest",caption="Ближайший"},
 	})
 	local seconds=string.format("%.2f",Orders.ForceWindow):gsub("%.",",")
 	row("MeleeForceFollow","Куда двигаться первые "..seconds.." с атаки",148,{
@@ -50076,11 +50121,12 @@ return table.freeze(Orders)
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
--- Compare (group, metric, distance) lexicographically. HP and distances can
--- have any scale, so a wounded creep can never outrank a reachable hero.
-local Selection = { ReticleRadius = 40 }
+-- Touch attack buttons. Compare (group, metric, distance) lexicographically:
+-- the button decides which kinds come first, then the nearest one is struck.
+-- HP and distances can have any scale, so a creep never outranks a hero.
+local Selection = { ReticleRadius = 40, DefaultPriority = "Closest" }
 
-function Selection.group(mode: string, kind: string?, focused: boolean, heroesOnly: boolean, packSlot: number?): number?
+function Selection.group(mode: string, kind: string?, focused: boolean, heroesOnly: boolean): number?
 	local hero = kind == "Hero"
 	local siege = kind == "Tower" or kind == "Base"
 	local boss = kind == "Boss" or kind == "JungleBoss"
@@ -50096,18 +50142,15 @@ function Selection.group(mode: string, kind: string?, focused: boolean, heroesOn
 		return nil
 	end
 	if hero then return if focused then 1 else 2 end
-	if focused then return 3 end
-	-- A camp's first slot is the adult. Young monsters have a higher slot.
-	if boss or (farm and packSlot == 1) then return 4 end
-	return 5
+	return if focused then 3 else 4
 end
 
+-- Heroes follow the player's choice in the attack menu. Creeps, monsters
+-- and buildings are always taken nearest first.
 function Selection.metric(priority: string, hero: boolean, hp: number, maximum: number, distance: number): number
-	if hero then
-		if priority == "Closest" then return distance end
-		if priority == "Health" then return hp end
-	end
-	return hp / math.max(1, maximum)
+	if hero and priority == "Percent" then return hp / math.max(1, maximum) end
+	if hero and priority == "Health" then return hp end
+	return distance
 end
 
 function Selection.better(group: number, metric: number, distance: number,
@@ -52757,7 +52800,7 @@ OWNhNDVhZThk]]></BinaryString>
 												<Y>1.49586177</Y>
 												<Z>-1.52587887e-07</Z>
 												<R00>0.886910141</R00>
-												<R01>-0.0382389463</R01>
+												<R01>-0.0382389389</R01>
 												<R02>-0.460356832</R02>
 												<R10>-0.0935910717</R10>
 												<R11>0.961025417</R11>
@@ -52925,7 +52968,7 @@ OWNhNDVhZThk]]></BinaryString>
 												<Y>1.49586177</Y>
 												<Z>-1.52587887e-07</Z>
 												<R00>0.886910141</R00>
-												<R01>0.0382389463</R01>
+												<R01>0.0382389389</R01>
 												<R02>0.460356832</R02>
 												<R10>0.0935910717</R10>
 												<R11>0.961025417</R11>
@@ -100667,7 +100710,7 @@ return FieldSpells
 						</Vector3>
 						<token name="ModelStreamingMode">0</token>
 						<bool name="NeedsPivotMigration">false</bool>
-						<Ref name="PrimaryPart">null</Ref>
+						<Ref name="PrimaryPart">RBX5EA6D07FA80F5CE48AC673F17186FD7A</Ref>
 						<float name="ScaleFactor">1</float>
 						<SharedString name="SlimHash">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
 						<SharedString name="SlimNormalizationData">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
@@ -352564,7 +352607,7 @@ return table.freeze(Strike)
 						</Vector3>
 						<token name="ModelStreamingMode">0</token>
 						<bool name="NeedsPivotMigration">false</bool>
-						<Ref name="PrimaryPart">null</Ref>
+						<Ref name="PrimaryPart">RBX67694BB5BC3558B9847C538827292674</Ref>
 						<float name="ScaleFactor">1</float>
 						<SharedString name="SlimHash">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
 						<SharedString name="SlimNormalizationData">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>

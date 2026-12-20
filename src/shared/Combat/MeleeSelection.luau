@@ -1,9 +1,10 @@
 --!strict
--- Compare (group, metric, distance) lexicographically. HP and distances can
--- have any scale, so a wounded creep can never outrank a reachable hero.
-local Selection = { ReticleRadius = 40 }
+-- Touch attack buttons. Compare (group, metric, distance) lexicographically:
+-- the button decides which kinds come first, then the nearest one is struck.
+-- HP and distances can have any scale, so a creep never outranks a hero.
+local Selection = { ReticleRadius = 40, DefaultPriority = "Closest" }
 
-function Selection.group(mode: string, kind: string?, focused: boolean, heroesOnly: boolean, packSlot: number?): number?
+function Selection.group(mode: string, kind: string?, focused: boolean, heroesOnly: boolean): number?
 	local hero = kind == "Hero"
 	local siege = kind == "Tower" or kind == "Base"
 	local boss = kind == "Boss" or kind == "JungleBoss"
@@ -19,18 +20,15 @@ function Selection.group(mode: string, kind: string?, focused: boolean, heroesOn
 		return nil
 	end
 	if hero then return if focused then 1 else 2 end
-	if focused then return 3 end
-	-- A camp's first slot is the adult. Young monsters have a higher slot.
-	if boss or (farm and packSlot == 1) then return 4 end
-	return 5
+	return if focused then 3 else 4
 end
 
+-- Heroes follow the player's choice in the attack menu. Creeps, monsters
+-- and buildings are always taken nearest first.
 function Selection.metric(priority: string, hero: boolean, hp: number, maximum: number, distance: number): number
-	if hero then
-		if priority == "Closest" then return distance end
-		if priority == "Health" then return hp end
-	end
-	return hp / math.max(1, maximum)
+	if hero and priority == "Percent" then return hp / math.max(1, maximum) end
+	if hero and priority == "Health" then return hp end
+	return distance
 end
 
 function Selection.better(group: number, metric: number, distance: number,
