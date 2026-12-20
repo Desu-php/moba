@@ -40,8 +40,9 @@ function CombatState.Update(state: Fighter, now: number): boolean
 	return false
 end
 
-function CombatState.Request(state: Fighter, profile: Profile, now: number, requestId: number, speedMultiplier: number?): (string, string?)
-	CombatState.Update(state, now)
+-- A ready action can still fail its target check. Inspect the gate before
+-- running spatial queries or reserving cooldown, including on buffer expiry.
+function CombatState.Gate(state: Fighter, profile: Profile, now: number): (string, string?)
 	if state.mode == "Dead" or state.mode == "Stunned" then
 		return "Rejected", state.mode
 	end
@@ -51,13 +52,23 @@ function CombatState.Request(state: Fighter, profile: Profile, now: number, requ
 	if now < state.nextAttackAt or state.mode == "Attacking" then
 		local remaining = state.nextAttackAt - now
 		if remaining > 0 and remaining <= profile.InputBufferWindow then
-			state.buffered = { requestId = requestId, dueAt = state.nextAttackAt, expiresAt = state.nextAttackAt + profile.InputBufferWindow }
 			return "Buffered", nil
 		end
 		return "Rejected", "Cooldown"
 	end
+	return "Ready", nil
+end
+
+function CombatState.Request(state: Fighter, profile: Profile, now: number, requestId: number, speedMultiplier: number?): (string, string?)
+	CombatState.Update(state, now)
+	local gate, reason = CombatState.Gate(state, profile, now)
+	if gate == "Rejected" then return gate, reason end
 	local speed = speedMultiplier or 1
 	if speed ~= speed or speed <= 0 or speed == math.huge then return "Rejected", "InvalidSpeed" end
+	if gate == "Buffered" then
+		state.buffered = { requestId = requestId, dueAt = state.nextAttackAt, expiresAt = state.nextAttackAt + profile.InputBufferWindow }
+		return gate, nil
+	end
 	local step = Rules.nextStep(profile.MeleeStyle, state.step, state.nextAttackAt, now)
 	local interval, duration, windup = Rules.timing(profile, Rules.strike(profile.MeleeStyle, step), speed)
 	state.step = step

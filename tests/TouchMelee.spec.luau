@@ -5,13 +5,6 @@ local State = require("../src/shared/Combat/CombatState")
 local profiles = require("../src/shared/Config/CombatConfig").Profiles
 local reach = profiles.OrangeNinja.MaxTargetDistance
 local range = Rules.assistReach(reach)
-local function score(distance: number, hero: boolean, focused: boolean): number
-	return Rules.touchScore(distance, range, hero, focused)
-end
-assert(score(range, true, false) < score(1, false, false), "creep cannot steal a chase")
-assert(score(range, true, true) < score(1, true, false), "continue attacking the same reachable hero")
-assert(score(3, true, false) < score(4, true, false), "nearest hero on new touch")
-assert(score(3, false, false) < score(4, false, true), "nearest creep if no hero is in range")
 assert(Rules.stepAllowance(2, 0, 8, 0, reach) == 0, "strafe cancels the step")
 assert(Rules.stepAllowance(2, -1, 8, 0, reach) == 0, "retreat cancels the step")
 assert(Rules.stepAllowance(2, nil, 8, 0, reach) == 2, "stationary assist")

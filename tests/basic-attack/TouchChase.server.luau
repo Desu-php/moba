@@ -1,5 +1,7 @@
 -- Fresh solo Play with a normal melee hero and the device simulator active.
 -- Start the companion LocalScript first, then run this in ServerScriptService.
+-- Set the server script attribute TapOnly=true for the stationary single-tap case.
+local tap = script:GetAttribute("TapOnly") == true
 local run = game:GetService("RunService")
 assert(run:IsStudio() and run:IsServer() and #game.Players:GetPlayers()==1)
 local player = game.Players:GetPlayers()[1]
@@ -11,6 +13,7 @@ hero.Archivable = true
 local target = hero:Clone()
 hero.Archivable = original
 target.Name = "ChaseOpponent"
+target:SetAttribute("TapOnly",tap)
 for _,obj in target:GetDescendants() do
 	if obj:IsA("LuaSourceContainer") or obj:IsA("ForceField") or obj:IsA("ObjectValue") then obj:Destroy() end
 end
@@ -49,7 +52,8 @@ while os.clock()-started < 8 do
 	run.Heartbeat:Wait()
 	local now = os.clock()
 	if not go and initial.X-root.Position.X <= 8 then go = now end
-	if go then
+	if tap and now-started >= 2.4 then break end
+	if go and not tap then
 		target:PivotTo(CFrame.lookAlong(initial + Vector3.xAxis*((now-go)*speed),-Vector3.xAxis))
 	elseif (hero:GetAttribute("CombatAttackSerial") or 0) > serial and initial.X-root.Position.X>8.6 then
 		early = true
@@ -63,6 +67,13 @@ target:Destroy()
 task.wait(.25)
 hero:PivotTo(home)
 slab:Destroy()
+if tap then
+	local count = (hero:GetAttribute("CombatAttackSerial") or 0) - serial
+	assert(go and not early and hits == 1 and count == 1,"tap must give exactly one swing and one hit")
+	script:SetAttribute("Completed",true)
+	print("PASS Tap",hits,"hit after approaching a stationary opponent")
+	return
+end
 assert(go and not early and hits >= 2 and script:GetAttribute("Travel")>60,"chase failed")
 script:SetAttribute("Completed",true)
 print("PASS Chase", hits, "hits during continuous movement")

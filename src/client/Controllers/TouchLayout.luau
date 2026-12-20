@@ -2,7 +2,8 @@
 -- Centres measured inward from the lower-right corner of the device-safe area.
 local Layout = {
 	Width=262, Height=100, AttackX=128, AttackY=128, AttackSize=82,
-	Radius=92, Size=56, DiscSize=46, CancelSize=46,
+	Size=56, DiscSize=46, CancelSize=46,
+	FarmX=36, FarmY=93, SiegeX=36, SiegeY=163,
 }
 
 -- Only visible heroes take a row. Keep the local bar closest to its owner,
@@ -25,26 +26,24 @@ function Layout.heroRow(rows: {Row}, x: number, bottom: number, width: number): 
 end
 
 function Layout.metrics(w: number,h: number): (number,number)
-	local scale = math.min(1.28, math.max(.76,h/444), w/656)
+	local scale = math.min(1.28, math.max(.76,h/444), w/680)
 	local left = w*.23
 	local right = w-242*scale
 	return scale, (left+right)/2
 end
 
--- Number clockwise from the lower left with slot 3 at the top. Reserve
--- locked slots so learning a technique never moves one under the thumb.
-function Layout.slot(index: number, count: number): (number,number)
-	local angle = math.pi/2 + (index-3)*2*math.pi/count
-	return Layout.AttackX + Layout.Radius*math.cos(angle), Layout.AttackY + Layout.Radius*math.sin(angle)
-end
-
--- Always reserve the same two positions, even before a favourite unlocks.
--- Six and seven skills already fill the ring. Continue its arc above the bag.
-function Layout.mobileSlot(index:number,count:number):(number,number)
-	if count==5 then return Layout.slot(index,7) end
-	if index<=count then return Layout.slot(index,count) end
-	if index==count+1 then return 282,151 end
-	return 268,219
+-- A nine-button ring. Keep the right edge for tower and minion targeting.
+-- The arc has flat sides to clear the square touch boxes and book markers.
+-- Favourites follow the hero's fixed slots, spilling above the bag only
+-- when needed. Learning a technique never moves an existing button.
+local slots = {
+	{214,128}, {200,193}, {140,221}, {70,221},
+	{70,35}, {140,35}, {200,63},
+	{282,179}, {256,237},
+}
+function Layout.mobileSlot(index:number):(number,number)
+	local slot=slots[index]
+	return slot[1],slot[2]
 end
 
 -- A short fan faces up. Near the top of the HUD it turns sideways so the
@@ -60,7 +59,8 @@ function Layout.branch(w:number,h:number,x:number,y:number,count:number):Branch
 	local bend=pitch*.34
 	-- Leave a full 68 px drag even when pressed at an edge. The gap below
 	-- a bottom slot beside the bag must accommodate the cancel button too.
-	local gap=if y>h-52 and x-right<140 then 128 else 76+30*scale
+	local bottom=y>h-52*scale
+	local gap=if bottom and x-right<140 then 128 else 76+30*scale
 	if x-columns*pitch*.64<right+radius then
 		gap=math.max(gap,y-top+radius+1+bend)
 	end
@@ -68,6 +68,9 @@ function Layout.branch(w:number,h:number,x:number,y:number,count:number):Branch
 	local origin=if side then y else x
 	local low=if side then 59+radius else w*.23+radius+1
 	local high=if side then h-radius-7 else w-radius-2
+	-- Leave the right diagonal open for cancel when the inventory blocks
+	-- a swipe to the left on a narrow device.
+	if not side and bottom and x-right<110 then high=math.min(high,x+radius) end
 	local flip=false
 	if side and x-gap-pitch<right+radius+2 then
 		-- A left-hand slot may have more room across the empty ring.
@@ -112,6 +115,11 @@ function Layout.branch(w:number,h:number,x:number,y:number,count:number):Branch
 			end
 			local u,v=offset,y-d
 			if side then u,v=x+(if flip then d else -d),offset end
+			-- A fourth tier with a single seal would cover the movement
+			-- stick. Attach it to the free side of the root instead.
+			if side and not flip and tier>=3 and n==1 and u-radius<w*.23 and x+gap+radius<w then
+				u,v,parent=x+gap,y,0
+			end
 			table.insert(leaves,{x=u,y=v,parent=parent})
 		end
 	end
@@ -122,7 +130,7 @@ end
 -- target just outside it for a pending world target, Kamui or item throw.
 function Layout.pendingCancel(w:number,h:number):(number,number)
 	local scale=Layout.metrics(w,h)
-	return w-(Layout.AttackX-86)*scale,h-(Layout.AttackY+136)*scale
+	return w-(Layout.AttackX-86)*scale,h-(Layout.AttackY+164)*scale
 end
 
 -- Keep cancel outside the 68 px full-range drag. Try diagonals first, then

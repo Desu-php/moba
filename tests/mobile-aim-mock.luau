@@ -4,10 +4,12 @@
 local config = require("../src/shared/Config/CameraConfig")
 local shared = {
 	Combat = {
-		BasicAttackRules = require("../src/shared/Combat/BasicAttackRules"),
+		MeleeSelection = require("../src/shared/Combat/MeleeSelection"),
 		CombatCameraRules = require("../src/shared/Combat/CombatCameraRules"),
 		EnemyVisibility = require("../src/shared/Combat/EnemyVisibility"),
 	},
+	Game = {FountainZone={Protects=function(model) return model.AtFountain == true end}},
+	Config = {KuramaAvatarConfig=require("../src/shared/Config/KuramaAvatarConfig")},
 	Abilities = setmetatable({
 		WorldUnits = require("../src/shared/Abilities/WorldUnits"),
 		AimShapes = require("../src/shared/Abilities/AimShapes"),
@@ -38,6 +40,8 @@ end
 function V.__index(v,k)
 	if k=="Unit" then return v*(1/v.Magnitude) end
 	if k=="Dot" then return function(a,b) return a.X*b.X+a.Y*b.Y+a.Z*b.Z end end
+	if k=="Max" then return function(a,b) return V.new(math.max(a.X,b.X),math.max(a.Y,b.Y),math.max(a.Z,b.Z)) end end
+	if k=="Min" then return function(a,b) return V.new(math.min(a.X,b.X),math.min(a.Y,b.Y),math.min(a.Z,b.Z)) end end
 end
 function V.__add(a,b) return V.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
 function V.__sub(a,b) return V.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
@@ -50,17 +54,33 @@ local Vector2, Vector3 = V, V
 Vector3.yAxis = V.new(0,1,0)
 local Enum = {PreferredInput={Touch="Touch"}}
 local RaycastParams = {new=function() return {} end}
+local OverlapParams = {new=function() return {} end}
 local Camera = {IgnoreOccluders=noop}
 local camera = {ViewportSize=V.new(844,390)}
 local workspace = object("Workspace")
 workspace.CurrentCamera = camera
-workspace.DescendantAdded,workspace.DescendantRemoving = {Connect=noop},{Connect=noop}
+local function event()
+	return {Connect=function(self,fn) self.fire=fn end}
+end
+workspace.DescendantAdded,workspace.DescendantRemoving = event(),event()
+function workspace:GetServerTimeNow() return 1000 end
 local units = {}
 function workspace:GetDescendants() return units end
+local radiusQueries = 0
+function workspace:GetPartBoundsInRadius(origin,range,params)
+	radiusQueries += 1
+	local roots = {}
+	for _, root in assert(params.IncludeInstances) do
+		if (root.Position-origin).Magnitude <= range then table.insert(roots,root) end
+	end
+	return roots
+end
 local function unit(team,kind,x,y,z)
 	local model,hp,part = object("Model"),object("Humanoid"),object("BasePart")
 	model.TeamId, model.EntityKind, model.Humanoid, model.HumanoidRootPart = team,kind,hp,part
 	hp.Parent, hp.Health, part.Parent, part.Position = model,100,model,V.new(x,y,z)
+	hp.MaxHealth, model.Parent = 100, workspace
+	model.RoundId, model.LifeId = 1,1
 	table.insert(units,hp)
 	return model
 end
@@ -72,6 +92,10 @@ local near = unit("Red","Hero",-4,1,1)
 local far = unit("Red","Hero",-2,0,-6)
 local ally = unit("Blue","Hero",0,0,7)
 local alliedCreep = unit("Blue","Minion",0,0,-1)
+local tower = unit("Red","Tower",8,0,1)
+local boss = unit("Neutral","Minion",1,0,8)
+boss.PackSlot, boss.MinionType = 1, "Jungle"
+boss.Humanoid.Health = 0
 local rs = object("ReplicatedStorage")
 rs.Shared = shared
 local services = {ReplicatedStorage=rs,UserInputService={PreferredInput="Touch"},
@@ -168,7 +192,102 @@ for _,red in {false,true} do
 	assert(picks("BanshoTenin",near),"unit auto aim")
 	local direction = camera:WorldToScreenPoint(creep.HumanoidRootPart.Position)
 	assert(picks("BanshoTenin",creep,V.new(direction.X-422,direction.Y-195)),"manual unit choice")
-	assert(aim.MeleeEnemy(V.new(0,0,0),10,far,function() return true end)==far,"melee focus")
+	local origin = V.new(0,0,0)
+	local function allow() return true end
+	local function pick(mode, focus, point)
+		return aim.PickMelee(origin,10,mode,focus,point,allow)
+	end
+	assert(pick("Main",far)==far,"melee focus")
+	assert(pick("Main")==near,"nearest hero wins tie in percent")
+	creep.Humanoid.Health = 1
+	assert(pick("Main",creep)==near,"creep focus cannot steal engage")
+	assert(pick("Farm",far)==creep and pick("Siege",far)==tower,"buttons select different groups")
+	tower.ProtectedByPreviousTower = true
+	assert(not pick("Siege"),"protected tower never falls back to a different group")
+	tower.ProtectedByPreviousTower = nil
+	boss.Humanoid.Health = 95
+	assert(pick("Farm")==boss and pick("Farm",creep)==creep,"adult monster first, focus wins")
+	boss.Humanoid.Health, creep.Humanoid.Health = 0,100
+	near.Humanoid.Health, far.Humanoid.Health, far.Humanoid.MaxHealth = 55,90,200
+	assert(pick("Main")==far,"low percentage first")
+	player.MeleePriority = "Health"
+	assert(pick("Main")==near,"lowest HP first")
+	player.MeleePriority = "Closest"
+	far.Humanoid.Health = 1
+	assert(pick("Main")==near,"closest ignores HP")
+	player.MeleePriority = nil
+	far.Humanoid.MaxHealth, far.Humanoid.Health,near.Humanoid.Health = 100,100,100
+	local previousQueries = radiusQueries
+	assert(pick("Exact",creep)==creep and pick("Exact",tower)==tower,"exact includes nonheroes")
+	assert(not pick("Exact") and not pick("Exact",ally),"exact never switches")
+	assert(radiusQueries==previousQueries,"held lock has no radius scan")
+	local projected = camera:WorldToScreenPoint(creep.HumanoidRootPart.Position)
+	local pointer = V.new(projected.X,projected.Y)
+	assert(pick("Manual",far,pointer)==creep and not pick("Manual",far,V.new(50,20)),"drag near or away")
+	player.MeleeHeroLockOnly = true
+	assert(pick("Manual",nil,pointer)~=creep,"hero filter")
+	player.MeleeHeroLockOnly = false
+	assert(#aim.MeleeHeroes(origin,10)==2,"portrait list excludes creeps, allies and structures")
+	aim.SetMeleeLock(far)
+	assert(aim.MeleeLock()==far and picks("BanshoTenin",far),"lock guides unit cast")
+	assert(shot("ItachiFire").Unit:Dot(V.new(-2,0,-6).Unit)>.99999,"lock guides directional shot")
+	assert(picks("KakashiRescue", ally),"lock never steers ally spell")
+	assert(picks("BanshoTenin",creep,V.new(direction.X-422,direction.Y-195)),"manual aim overrides lock")
+	wall = far
+	assert(not pick("Exact",far) and pick("Main",far)==near and #aim.MeleeHeroes(origin,10)==1,"wall")
+	assert(picks("BanshoTenin",near),"blocked lock cannot acquire through a wall")
+	wall = nil
+	assert(aim.PickMelee(origin,10,"Main",near,nil,function(m) return m~=near end)==far,"admit filter")
+	for _, attr in {"ItachiHidden","NagatoHidden","ZabuzaHidden","BrushHidden","ObitoPhase","CombatDisabled","AtFountain","IsDestroyed"} do
+		aim.SetMeleeLock(far)
+		far[attr] = true
+		assert(not aim.MeleeLock() and not pick("Exact",far) and #aim.MeleeHeroes(origin,10)==1,attr)
+		far[attr] = nil
+		assert(not aim.MeleeLock(),"revealing an enemy must not restore an old lock")
+	end
+	for _, owner in {far,player.Character} do
+		for _, attr in {"LifeId","RoundId"} do
+			aim.SetMeleeLock(far)
+			owner[attr] += 1
+			assert(not aim.MeleeLock(),"stale "..attr)
+			owner[attr] -= 1
+		end
+	end
+	aim.SetMeleeLock(far)
+	far.Humanoid.Health = 0
+	assert(not aim.MeleeLock() and not pick("Exact",far),"dead lock")
+	far.Humanoid.Health = 100
+	far.NejiGuardUntil = 1001
+	assert(not pick("Exact",far),"active guard")
+	far.NejiGuardUntil = 999
+	assert(pick("Exact",far)==far,"guard expired")
+	assert(not aim.PickMelee(origin,1,"Main",nil,nil),"distant actors outside radius")
+	assert(aim.MeleeEligible(far) and not aim.MeleeEligible(ally),"eligibility excludes allies")
+	for _,snake in {true,false} do
+		local summon = unit("Red","Summon",25,0,0)
+		if snake then summon.NativeAoda=true else summon.MeleeBodyReach=24 end
+		local body = object("BasePart")
+		body.Name = if snake then "CreatureBody" else "Dragon12"
+		body.WoodDragonHurtbox = not snake
+		body.Position, body.Size = V.new(4,0,0), V.new(2,2,2)
+		body.CFrame = {
+			PointToObjectSpace=function(_,point) return point-body.Position end,
+			PointToWorldSpace=function(_,point) return point+body.Position end,
+		}
+		function summon:GetChildren() return {body} end
+		workspace.DescendantAdded.fire(summon.Humanoid)
+		if not snake then
+			assert(not aim.MeleeEligible(summon),"summon without a combat role")
+			summon.AutonomousSummon = true
+		end
+		local selected, point = aim.PickMelee(origin,6,"Main",nil,nil,function(model) return model == summon end)
+		assert(selected==summon and point.X==3,"body in range despite distant navigation root")
+		aim.SetMeleeLock(summon)
+		summon.Humanoid.Parent=nil
+		workspace.DescendantRemoving.fire(summon.Humanoid)
+		assert(not aim.MeleeLock() and not pick("Exact",summon),"despawn releases tracked body and aim")
+		table.remove(units)
+	end
 	services.UserInputService.PreferredInput = "KeyboardAndMouse"
 	local hit = aim.Evaluate("ItachiFire",V.new(10,40))
 	assert((hit-creep.HumanoidRootPart.Position).Magnitude<.001,"desktop uses world hit")

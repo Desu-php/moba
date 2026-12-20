@@ -54,7 +54,7 @@ end
 -- Only visible buttons participate. A form change can hide and show several in one pass.
 local function bindLayout(gui:ScreenGui,panel: Frame,player: Player,foxTrack: Frame,scale:UIScale)
  local buttons: {TextButton}={}
- local mobile=TouchHUD.new(gui,panel,scale,buttons)
+ local mobile,setAttackReserved=TouchHUD.new(gui,panel,scale,buttons)
  local queued=false
  local function reflow()
   queued=false
@@ -95,6 +95,7 @@ local function bindLayout(gui:ScreenGui,panel: Frame,player: Player,foxTrack: Fr
  UserInput:GetPropertyChangedSignal("PreferredInput"):Connect(queue)
  gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(queue)
  reflow()
+ return setAttackReserved
 end
 
 function HUD.Start()
@@ -360,7 +361,7 @@ function HUD.Start()
  end
  require(script.Parent.AbilityFamilyController).Start(panel)
  local updateShortcuts=require(script.Parent.TouchQuickBar).mount(panel,statsPanel)
- bindLayout(gui,panel,player,foxTrack,scale)
+ local setAttackReserved=bindLayout(gui,panel,player,foxTrack,scale)
  local match=game.ReplicatedStorage:WaitForChild("SurvivalState")
  local nextUpdate=0
  RunService.Heartbeat:Connect(function()
@@ -378,6 +379,10 @@ function HUD.Start()
    scale.Scale=Layout.panelScale(camera.ViewportSize.X,camera.ViewportSize.Y,panel.Size.X.Offset)
   end
   local model=player.Character; View.updatePortrait(portrait,model)
+  if touch then
+   setAttackReserved(ThrowInput.selected()~=nil or Controller.SelectedAbility()~=nil
+    or (model~=nil and Controller.ThrowEquipped(model)))
+  end
   local state=player:FindFirstChild("HeroState")
   local function number(name: string): number local value=if state then state:GetAttribute(name) else nil; return if typeof(value)=="number" then value else 0 end
   local function shown(name: string,format: string): string local value=if state then state:GetAttribute(name) else nil; return if typeof(value)=="number" then string.format(format,value) else "—" end

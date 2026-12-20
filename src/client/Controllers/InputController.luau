@@ -6,8 +6,8 @@ local Gui = game:GetService("GuiService")
 local player = game:GetService("Players").LocalPlayer
 local Touch = require(script.Parent.TouchMovement)
 local Targeting = require(script.Parent.AbilityTargeting)
-local CombatController = require(script.Parent.CombatController)
-local Aim = require(script.Parent.BasicAimController)
+local Melee = require(script.Parent.MeleeController)
+local Orders = require(game.ReplicatedStorage.Shared.Combat.MeleeOrders)
 local Camera = require(script.Parent.CameraController)
 local Abilities = require(script.Parent.AbilityController)
 local Throw=require(script.Parent.ItemThrowInput)
@@ -19,62 +19,81 @@ for _,key in {"Q","E","R","T","F","C","G","B","H","Z","X","V","One","Two","Three
 
 local InputController = {}
 local started = false
-local held = false
-local function setHeld(value: boolean)
-	held = value
-	Aim.SetHeld(value)
-end
-local nextPoll = 0
-type Attack = {input: InputObject, button: GuiButton, start: Vector2, time: number, tool: string?, shuriken: boolean}
+type Attack = {
+	input: InputObject, button: GuiButton, start: Vector2, time: number, tool: string?, shuriken: boolean,
+	mode: string, repeating: boolean, dragging: boolean, actor: Model,
+}
 local attack: Attack? = nil
 
 local function touchMode(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
 
-function InputController.StopTouchAttack()
-	if not attack then return end
+local function finish()
 	attack = nil
-	setHeld(false)
-	Aim.SetTouchDrag(nil)
+	player:SetAttribute("MeleeButton",nil)
+	player:SetAttribute("MeleeAiming",nil)
+	Melee.SetThrowDrag(nil)
 end
 
-function InputController.BeginTouchAttack(input: InputObject, button: GuiButton)
+function InputController.StopTouchAttack()
+	if attack then finish() end
+	Melee.Cancel()
+end
+
+function InputController.BeginTouchAttack(input: InputObject, button: GuiButton, priority: string?)
 	if attack or input.UserInputType ~= Enum.UserInputType.Touch or not touchMode()
-		or not Camera.CanMove() or Abilities.SelectedAbility() then return end
+		or not Camera.CanMove() or Abilities.SelectedAbility() or player:GetAttribute("TouchSkillHeld") then return end
 	local model = player.Character
 	if not model then return end
+	local tool, shuriken = Throw.selected(), Abilities.ThrowEquipped(model)
+	local mode = priority or "Main"
+	if mode ~= "Main" and (tool or shuriken) then return end
+	Melee.Cancel()
+	player:SetAttribute("MeleeButton",mode)
 	attack = {
-		input=input, button=button, start=Vector2.new(input.Position.X, input.Position.Y),
-		time=os.clock(), tool=Throw.selected(), shuriken=Abilities.ThrowEquipped(model),
+		input=input, button=button, actor=model, start=Vector2.new(input.Position.X, input.Position.Y),
+		time=os.clock(), tool=tool, shuriken=shuriken, mode=mode, repeating=false, dragging=false,
 	}
 end
 
--- Give a tap and a directed swipe one shared first strike. Repeats go through
--- the existing recovery gate, never a second timer for touch.
+-- Only the initiating finger can release a tap or commit a lock. Beginning
+-- a drag ends repeat attacks immediately, including after a long hold.
 local function updateAttack(release: boolean)
 	local a = attack
 	if not a then return end
 	local model = player.Character
-	if not model or not touchMode() or not Camera.CanMove() or Abilities.SelectedAbility()
+	if not model or model~=a.actor or not touchMode() or not Camera.CanMove() or Abilities.SelectedAbility()
 		or not a.button.Parent or not a.button.Visible or a.input.UserInputState == Enum.UserInputState.Cancel
+		or model:GetAttribute("CombatState")=="Stunned" or model:GetAttribute("CombatDisabled")
 		or a.tool ~= Throw.selected() or a.shuriken ~= Abilities.ThrowEquipped(model) then
 		InputController.StopTouchAttack()
 		return
 	end
 	local delta = Vector2.new(a.input.Position.X, a.input.Position.Y)-a.start
-	local drag = if delta.Magnitude >= 10 then delta else nil
-	Aim.SetTouchDrag(drag)
-	if a.tool then
-		if release then Throw.cast(a.tool,false) end
-	elseif a.shuriken then
-		if release then Abilities.TryThrowRasenshuriken(Targeting.TouchPoint("RasenshurikenThrow", drag)) end
-	elseif not held and (release or drag or os.clock()-a.time >= .1) then
-		if Abilities.TryThrowRasenshuriken() then InputController.StopTouchAttack(); return end
-		setHeld(true)
-		CombatController.TryAttack()
+	if a.tool or a.shuriken then
+		local aim = if delta.Magnitude >= 10 then delta else nil
+		Melee.SetThrowDrag(aim)
+		if release then
+			if a.tool then Throw.cast(a.tool,false)
+			else Abilities.TryThrowRasenshuriken(Targeting.TouchPoint("RasenshurikenThrow", aim)) end
+		end
+	else
+		local motion = if a.mode=="Main" then delta.Magnitude else 0
+		local action = Orders.gesture(motion,a.button.AbsoluteSize.X,os.clock()-a.time,a.dragging,a.repeating,release)
+		if action=="Tap" or action=="Hold" then
+			if Abilities.TryThrowRasenshuriken() then InputController.StopTouchAttack(); return end
+			a.repeating = action=="Hold"
+			Melee.Begin(a.mode,a.repeating)
+		elseif action=="Aim" or action=="Lock" then
+			if not a.dragging then player:SetAttribute("MeleeAiming",true) end
+			a.dragging = true
+			Melee.Drag(delta,release)
+		elseif action=="Stop" then
+			Melee.Cancel()
+		end
 	end
-	if release then InputController.StopTouchAttack() end
+	if release then finish() end
 end
 
 function InputController.ChangeSight(direction: number)
@@ -91,6 +110,7 @@ function InputController.Start()
 		return
 	end
 	started = true
+	require(script.Parent.MeleePortraits).mount(Melee.TogglePin)
 	local function configureMovement(character: Model)
 		local humanoid = character:WaitForChild("Humanoid", 10)
 		if player.Character ~= character or not humanoid or not humanoid:IsA("Humanoid") then return end
@@ -123,7 +143,7 @@ function InputController.Start()
 		local controls: typeof(Touch.mount())? = nil
 		local function reset()
 			InputController.StopTouchAttack()
-			setHeld(false)
+			Melee.Cancel(true)
 			if controls then controls.reset() end
 			Camera.SetTravelInput(0,0,false)
 		end
@@ -156,7 +176,7 @@ function InputController.Start()
 				if traveling ~= Camera.IsTraveling() then controls.reset() end
 				traveling = Camera.IsTraveling()
 				x, z, center = controls.sample(enabled)
-				if not enabled then InputController.StopTouchAttack() end
+				if not enabled and attack then InputController.StopTouchAttack() end
 			elseif UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
 				center = recenter:GetState()
 				x = (if right:GetState() then 1 else 0) - (if left:GetState() then 1 else 0)
@@ -166,31 +186,34 @@ function InputController.Start()
 			end
 			if not humanoid then return end
 			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,center) end
-			if not Camera.CanMove() or humanoid.Health <= 0 then player:Move(Vector3.zero, false); return end
-			player:Move(Camera.MoveDirection(x, z), false)
+			if not Camera.CanMove() or humanoid.Health <= 0 then
+				Melee.Cancel(humanoid.Health<=0)
+				player:Move(Vector3.zero,false)
+				return
+			end
+			player:Move(Melee.Motion(Camera.MoveDirection(x,z)),false)
 		end)
 	end
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		if touchMode() then return end
 		-- A skill/command key interrupts a held attack; it cannot manufacture M1.
 		local key=input.KeyCode.Name
-		if interruptKeys[key] then setHeld(false) end
-		if key=="Escape" or input.UserInputType==Enum.UserInputType.MouseButton2 then Throw.cancel() end
+		if interruptKeys[key] then Melee.Cancel() end
+		if key=="Escape" or input.UserInputType==Enum.UserInputType.MouseButton2 then Throw.cancel(); Melee.Cancel(true) end
 		if Camera.IsTraveling() or not Camera.CanAim() then
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton3 and not gameProcessed then
-			Aim.TogglePin()
+			Melee.TogglePin(nil)
 			return
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			if not Pointer.worldClick(gameProcessed,input.Position) then return end
 			if player:GetAttribute("SelectingCloneTarget") == true then return end
 			local tool = Throw.selected()
-			if tool then setHeld(false); Throw.cast(tool,false); return end
-			if Abilities.TryThrowRasenshuriken() then setHeld(false); return end
-			setHeld(true)
-			CombatController.TryAttack()
+			if tool then Melee.Cancel(); Throw.cast(tool,false); return end
+			if Abilities.TryThrowRasenshuriken() then Melee.Cancel(); return end
+			Melee.Begin("Main",true)
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input: InputObject, processed: boolean)
@@ -204,17 +227,11 @@ function InputController.Start()
 	end)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
 		if attack and input == attack.input then updateAttack(true)
-		elseif input.UserInputType == Enum.UserInputType.MouseButton1 and not touchMode() then setHeld(false) end
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 and not touchMode() then Melee.Release() end
 	end)
 	RunService.Heartbeat:Connect(function()
 		if Throw.selected() and not Camera.CanMove() then Throw.cancel() end
 		if attack then updateAttack(false) end
-		if not held or os.clock() < nextPoll then return end
-		nextPoll = os.clock() + 0.05
-		if not Camera.CanAim() or player:GetAttribute("SelectingCloneTarget") == true then
-			setHeld(false); return
-		end
-		CombatController.TryHeldAttack()
 	end)
 end
 

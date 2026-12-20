@@ -3,7 +3,23 @@ local View = require(script.Parent.MobaHUDView)
 local Layout = require(script.Parent.TouchLayout)
 local Skills = require(script.Parent.TouchSkills)
 local CombatInput = require(script.Parent.InputController)
+local AttackMenu = require(script.Parent.TouchAttackMenu)
+local player = game:GetService("Players").LocalPlayer
 local TouchHUD = {}
+
+local function pressFeedback(b:GuiObject,mode:string,color:Color3,dim:Frame?)
+	local thickness=if dim then 1.5 else 2
+	local rim=View.rim(b,color,thickness)
+	local function refresh()
+		local down=player:GetAttribute("MeleeButton")==mode
+		rim.Color=if down then Color3.new(1,1,1) else color
+		rim.Thickness=if down then 3 else thickness
+		rim.Transparency=if dim and dim.Visible then .65 else 0
+	end
+	player:GetAttributeChangedSignal("MeleeButton"):Connect(refresh)
+	if dim then dim:GetPropertyChangedSignal("Visible"):Connect(refresh) end
+	refresh()
+end
 
 local function attackButton(parent:Frame):TextButton
 	local b=Instance.new("TextButton")
@@ -15,7 +31,7 @@ local function attackButton(parent:Frame):TextButton
 	b.BackgroundTransparency=.12
 	b.Visible=false
 	View.round(b)
-	View.rim(b,View.Brass,2)
+	pressFeedback(b,"Main",View.Brass)
 	b.Parent=parent
 	local disc=View.frame(b,"Lacquer",UDim2.fromOffset(72,72),UDim2.fromOffset(5,5))
 	disc.BackgroundColor3=Color3.new(1,1,1)
@@ -48,11 +64,76 @@ local function attackButton(parent:Frame):TextButton
 	return b
 end
 
+-- Reserve a full-size tap target around the smaller painted medallion.
+local function focusButton(parent:Frame,mode:"Farm"|"Siege")
+	local farm=mode=="Farm"
+	local b=Instance.new("TextButton")
+	b.Name=mode
+	b.Text=""
+	b.AnchorPoint=Vector2.new(.5,.5)
+	b.Size=UDim2.fromOffset(Layout.Size,Layout.Size)
+	b.BackgroundTransparency=1
+	b.Visible=false
+	b.Parent=parent
+	local inset=(Layout.Size-Layout.DiscSize)/2
+	local disc=View.frame(b,"Seal",UDim2.fromOffset(Layout.DiscSize,Layout.DiscSize),UDim2.fromOffset(inset,inset))
+	View.round(disc)
+	disc.BackgroundColor3=Color3.new(1,1,1)
+	View.tint(disc,if farm then Color3.fromRGB(30,100,121) else Color3.fromRGB(130,70,42),View.Ink)
+	local pale=if farm then Color3.fromRGB(181,251,245) else Color3.fromRGB(255,228,163)
+	local function mark(x:number,y:number,w:number,h:number,color:Color3,rotation:number?):Frame
+		local f=View.frame(disc,"Detail",UDim2.fromOffset(w,h),UDim2.fromOffset(x,y))
+		f.AnchorPoint=Vector2.new(.5,.5)
+		f.Rotation=rotation or 0
+		f.BackgroundColor3=color
+		return f
+	end
+	if farm then
+		-- Masked minion with a forehead protector and tied band.
+		mark(35,16,10,4,pale,-35)
+		mark(35,21,9,3,pale,14)
+		View.round(mark(22,23,24,26,pale),10)
+		View.round(mark(22,23,20,22,View.Ink),8)
+		View.round(mark(22,16,24,7,pale),2)
+		mark(22,16,4,4,View.Ink,45)
+		for sign=-1,1,2 do
+			mark(22+sign*5,24,7,3,pale,-sign*14)
+			mark(22+sign*5,33,12,4,pale,-sign*27)
+		end
+	else
+		-- Watchtower, with flared eaves, an open gate and a pennant.
+		mark(23,11,2,9,pale)
+		mark(27,9,8,4,View.Ember)
+		for sign=-1,1,2 do
+			mark(23+sign*6,17,16,4,pale,sign*25)
+			mark(23+sign*7,28,4,16,pale,-sign*5)
+		end
+		mark(23,21,30,3,pale)
+		mark(23,25,15,5,pale)
+		mark(23,36,24,3,pale)
+	end
+	local dim=View.frame(b,"Dim",disc.Size,disc.Position)
+	View.round(dim)
+	dim.BackgroundColor3=View.Ink
+	dim.BackgroundTransparency=.33
+	dim.Visible=false
+	local ring=View.frame(b,"Ring",disc.Size,disc.Position)
+	ring.BackgroundTransparency=1
+	View.round(ring)
+	pressFeedback(ring,mode,pale,dim)
+	b.InputBegan:Connect(function(input)
+		if not dim.Visible and not Skills.busy() then CombatInput.BeginTouchAttack(input,b,mode) end
+	end)
+	return b,dim
+end
+
 -- All values, art, cooldowns and interactions still belong to the desktop
 -- HUD's live controls. Save geometry once so hybrid devices can switch back.
 function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextButton})
 	Skills.mount(screen)
 	local attack=attackButton(panel)
+	local farm,farmDim=focusButton(panel,"Farm")
+	local siege,siegeDim=focusButton(panel,"Siege")
 	-- A held technique reserves the ring for its stick, branch and cancel. Leave visibility
 	-- and slot positions owned by the hero controllers, even on a level-up.
 	local masks:{[TextButton]:UIScale}={}
@@ -66,9 +147,11 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		end
 		scale.Scale=if hidden then 0 else 1
 	end
-	game:GetService("Players").LocalPlayer:GetAttributeChangedSignal("TouchSkillHeld"):Connect(function()
+	player:GetAttributeChangedSignal("TouchSkillHeld"):Connect(function()
 		local owner=Skills.heldButton()
 		mask(attack,owner~=nil)
+		mask(farm,owner~=nil)
+		mask(siege,owner~=nil)
 		for _,button in buttons do
 			mask(button,owner~=nil and button~=owner)
 		end
@@ -96,7 +179,8 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		place(child("Rank"),36,2,19,15)
 		place(child("Hint"),1,34,54,15)
 	end
-	local stats=find("CharacterStats")
+	local stats=find("CharacterStats") :: Frame
+	local enableAttackMenu=AttackMenu.mount(stats)
 	local statsScale=Instance.new("UIScale",stats)
 	local statsKey=find("StatsToggle"):FindFirstChild("Key") :: TextLabel
 	local gold=find("Gold") :: TextLabel
@@ -110,12 +194,15 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 	local rim=View.rim(gold,View.Brass,1)
 	rim.Enabled=false
 	local active=false
-	return function(fox:boolean):boolean
+	local function layout(fox:boolean):boolean
 		local enabled=Skills.enabled()
 		if enabled~=active then
 			active=enabled
 			screen.ScreenInsets=if enabled then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.None
 			attack.Visible=enabled
+			farm.Visible=enabled
+			siege.Visible=enabled
+			enableAttackMenu(enabled)
 			for _,name in {"CombatStats","Inventory","Cord","HeroName"} do find(name).Visible=not enabled end
 			statsKey.Visible=not enabled
 			shop.Visible=enabled
@@ -148,10 +235,12 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		local right=(width-center)/s+Layout.Width/2
 		local bottom=Layout.Height+6/s
 		attack.Position=UDim2.fromOffset(right-Layout.AttackX,bottom-Layout.AttackY)
+		farm.Position=UDim2.fromOffset(right-Layout.FarmX,bottom-Layout.FarmY)
+		siege.Position=UDim2.fromOffset(right-Layout.SiegeX,bottom-Layout.SiegeY)
 		-- A newly learned technique must not move a button under the thumb.
 		for _,b in buttons do
 			if not b.Visible then continue end
-			local x,y=Layout.mobileSlot(b:GetAttribute("SkillIndex") :: number,b:GetAttribute("SkillCount") :: number)
+			local x,y=Layout.mobileSlot(b:GetAttribute("SkillIndex") :: number)
 			b.Position=UDim2.fromOffset(right-x-Layout.Size/2,bottom-y-Layout.Size/2)
 		end
 		place(find("Portrait"),3,50,46,46)
@@ -164,11 +253,17 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		place(gold,199,54,62,39)
 		for i=1,6 do place(find("Item"..i),4+43*(i-1),3,39,39) end
 		local prompt=find("AbilityStatus")
-		place(prompt,Layout.Width/2,-6,268,38)
+		place(prompt,Layout.Width/2,-3,268,38)
 		local fit=math.min(1.2,(height-18)/382,(width-16)/352)
 		statsScale.Scale=fit/s
 		stats.Position=UDim2.fromOffset(Layout.Width/2+(width/2-center-176*fit)/s,bottom-(height/2-191*fit)/s)
 		return true
 	end
+	local function setReserved(reserved:boolean)
+		if farmDim.Visible==reserved then return end
+		farmDim.Visible=reserved
+		siegeDim.Visible=reserved
+	end
+	return layout,setReserved
 end
 return TouchHUD

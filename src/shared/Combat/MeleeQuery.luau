@@ -60,7 +60,7 @@ local function score(origin: CFrame, model: Model, position: Vector3, preferred:
 	return Rules.aimScore(point.X, -point.Z, model:GetAttribute("EntityKind") == "Hero", model == preferred, reach)
 end
 
-function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, originOverride: CFrame?, acquire: boolean?, preferred: Model?, cursor: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})
+function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, originOverride: CFrame?, acquire: boolean?, preferred: Model?, cursor: Model?, locked: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})
 	local origin = originOverride or root.CFrame
 	local box, size = MeleeQuery.Bounds(origin, profile)
 	if not MeleeQuery.IsFiniteCFrame(origin) then
@@ -91,9 +91,13 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 	-- Other fighters in the same swing must not occlude a multi-target hit.
 	local occlusionFilter: { Instance } = { attacker }
 	local filtered: { [Instance]: boolean } = { [attacker] = true }
-	for _, part in parts do
+	-- Keep other bodies transparent to the sight ray, but only test contact
+	-- on the committed unit. Cache the hierarchy walk once per physical part.
+	local owners: {[number]: Humanoid} = {}
+	for index, part in parts do
 		local humanoid = findHumanoid(part)
 		local model = if humanoid then humanoid.Parent else nil
+		if humanoid and (not locked or model == locked) then owners[index] = humanoid end
 		if model and not filtered[model] then
 			filtered[model] = true
 			table.insert(occlusionFilter, model)
@@ -102,12 +106,12 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 	rayParams.FilterDescendantsInstances = occlusionFilter
 	rayParams.RespectCanCollide = true
 
-	for _, part in parts do
-		local humanoid = findHumanoid(part)
+	for index, humanoid in owners do
+		local part = parts[index]
 		local segment = part:GetAttribute("WoodDragonHurtbox") == true
 		-- Ordinary limbs share the same root. Check rejected candidates just
 		-- once per scan too, but sample each independent dragon segment.
-		if not humanoid or (checked[humanoid] and not segment) then
+		if checked[humanoid] and not segment then
 			continue
 		end
 		checked[humanoid] = true
@@ -157,10 +161,11 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 		end
 	end
 	local summons = Workspace:FindFirstChild("HeroSummons")
-	if summons and not acquire then
+	if summons and not acquire and (not locked or locked:GetAttribute("NativeAoda")) then
 		local now = Workspace:GetServerTimeNow()
 		local contactBox, contactSize = physicalBounds(origin, profile)
-		for _, snake in summons:GetChildren() do
+		for _, snake in if locked then {locked} else summons:GetChildren() do
+			if snake.Parent ~= summons then continue end
 			if not snake:IsA("Model") or not snake:GetAttribute("NativeAoda") then continue end
 			if snake:FindFirstChildOfClass("ForceField") then continue end
 			if not eligible(snake) then continue end
@@ -181,6 +186,7 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 			end
 		end
 	end
+	if #targets < 2 then return targets, box, size, contacts end
 	local scores: {[Humanoid]: number} = {}
 	-- Sleeping allies retain the existing nearest-contact interaction.
 	local directed = profile.ContactWindow > 0
@@ -211,9 +217,9 @@ function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.
 end
 
 -- Physical contact stays available for structures, giant bodies and the ally-wake interaction.
-function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?, originOverride: CFrame?, cursor: Model?): (Humanoid?, Vector3?, boolean)
+function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, preferred: Model?, originOverride: CFrame?, cursor: Model?, locked: Model?): (Humanoid?, Vector3?, boolean)
 	local origin = originOverride or root.CFrame
-	local hits, _, _, directPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, origin, false, preferred, cursor)
+	local hits, _, _, directPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, origin, false, preferred, cursor, locked)
 	local direct = hits[1]
 	local directPoint = if direct then directPoints[direct] else nil
 	if profile.MeleeStyle == "" then return direct, directPoint, direct ~= nil end
@@ -221,7 +227,7 @@ function MeleeQuery.Acquire(attacker: Model, root: BasePart, profile: Config.Att
 	-- A target already in reach wins over a step, unless the player explicitly
 	-- points at another legal target. Skip the second overlap in the common case.
 	if direct and (not cursor or direct.Parent == cursor) then return direct, directPoint, true end
-	local assisted, _, _, nearPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, origin, true, preferred, cursor)
+	local assisted, _, _, nearPoints = MeleeQuery.GetTargets(attacker, root, profile, eligible, guarded, origin, true, preferred, cursor, locked)
 	local near = assisted[1]
 	if near and (not direct or near.Parent == cursor) then return near, nearPoints[near], false end
 	return direct, directPoint, direct ~= nil

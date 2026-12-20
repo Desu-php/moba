@@ -9,7 +9,9 @@ local Input = game:GetService("UserInputService")
 local Camera = require(script.Parent.CameraController)
 local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local AttackRules = require(Shared.Combat.BasicAttackRules)
+local Selection = require(Shared.Combat.MeleeSelection)
+local Fountain = require(Shared.Game.FountainZone)
+local Avatar = require(Shared.Config.KuramaAvatarConfig)
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local Units = require(Shared.Abilities.WorldUnits)
 local Definitions = require(Shared.Abilities.NarutoDefinitions)
@@ -28,27 +30,30 @@ local Targeting = {}
 local Shapes = require(Shared.Abilities.AimShapes)
 local View = require(script.Parent.AbilityAimView)
 local rangedRadius = 636
-local actors: {[Model]: boolean} = {}
+local actors: {[Model]: Humanoid} = {}
+local owners: {[Humanoid]: Model} = {}
 local revision = 1
 local function actorAdded(item: Instance)
-	if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") and item.Parent:GetAttribute("EntityKind")~="Cosmetic" then actors[item.Parent] = true; revision+=1 end
+	local model = item.Parent
+	if item:IsA("Humanoid") and model and model:IsA("Model") and model:GetAttribute("EntityKind") ~= "Cosmetic" then
+		actors[model], owners[item] = item, model
+		revision += 1
+	elseif item.Name == "HumanoidRootPart" and model and model:IsA("Model") and actors[model] then
+		revision += 1 -- a streamed combat root can arrive after the humanoid
+	end
 end
 for _, item in workspace:GetDescendants() do actorAdded(item) end
 workspace.DescendantAdded:Connect(actorAdded)
 workspace.DescendantRemoving:Connect(function(item)
-	if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then actors[item.Parent] = nil; revision+=1 end
-end)
-
-function Targeting.EnemyNearby(origin: Vector3, radius: number): boolean
-	local player = Players.LocalPlayer
-	local team = player:GetAttribute("TeamId")
-	for model in actors do
-		if Visibility.hidden(Players.LocalPlayer.Character,model) or model == player.Character or (team ~= nil and team == model:GetAttribute("TeamId")) then continue end
-		local root = model:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") and (root.Position - origin).Magnitude <= radius + ((model:GetAttribute("MeleeBodyReach") or 0) :: number) then return true end
+	if item:IsA("Humanoid") then
+		local model = owners[item]
+		if model and actors[model] == item then actors[model] = nil end
+		owners[item] = nil
+		revision += 1
+	elseif item.Name == "HumanoidRootPart" then
+		revision += 1
 	end
-	return false
-end
+end)
 
 local special: {[string]: string} = {
 	KuramaBomb="Point", RasenshurikenThrow="Enemy", RasenRangan="Enemy", SageRasenganStrike="Enemy",
@@ -113,11 +118,27 @@ end
 function Targeting.PickModel(point: Vector2?): Model? return modelAt(Targeting.Pick(point)) end
 local terrain = RaycastParams.new()
 terrain.RespectCanCollide = true
+local combatRoots = OverlapParams.new()
+local bodyPadding = Avatar.BodyRadius
 local indexed = 0
+local function bodyExtent(model: Model): number
+	if model:GetAttribute("NativeAoda") then return 30 * ((model:GetAttribute("AodaScale") or 1) :: number) end
+	return (model:GetAttribute("MeleeBodyReach") or model:GetAttribute("CombatBodyRadius") or 0) :: number
+end
 local function terrainParams(): RaycastParams
 	if indexed==revision then return terrain end
-	local ignored: {Instance} = {}
-	for actor in actors do table.insert(ignored, actor) end
+	-- Share one membership refresh with terrain LOS. Only live root positions
+	-- enter the engine's radius query. Decorations never distort priority.
+	local ignored: {Instance}, roots: {Instance} = {}, {}
+	bodyPadding = Avatar.BodyRadius
+	for actor in actors do
+		table.insert(ignored, actor)
+		local root = actor:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then continue end
+		table.insert(roots, root)
+		bodyPadding = math.max(bodyPadding, bodyExtent(actor))
+	end
+	combatRoots.IncludeInstances = roots
 	terrain.FilterDescendantsInstances = ignored
 	indexed = revision
 	return terrain
@@ -334,7 +355,7 @@ end
 
 -- Rank only the actors already tracked for combat. Filter by distance before
 -- projecting, and test sight only if a candidate can improve the current pick.
-local function nearest(origin: Vector3, range: number, ally: boolean, melee: boolean, heading: Vector3?,
+local function nearest(origin: Vector3, range: number, ally: boolean, heading: Vector3?,
 	accept: (Model, Vector3, Vector2) -> boolean, focus: Model?): (Model?, Vector3?, Vector2?)
 	local camera = workspace.CurrentCamera
 	if not camera then return nil, nil, nil end
@@ -349,14 +370,13 @@ local function nearest(origin: Vector3, range: number, ally: boolean, melee: boo
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if not root or not root:IsA("BasePart") then continue end
 		local offset = root.Position - origin
-		local radius = if melee then math.max((model:GetAttribute("CombatBodyRadius") or 0) :: number,
-			(model:GetAttribute("MeleeBodyReach") or 0) :: number) else 0
-		local distance = math.max(0, offset.Magnitude - radius)
+		local distance = offset.Magnitude
 		if distance > range then continue end
 		-- A hero outranks even a point-blank creep on auto aim. A manual unit
 		-- pick still follows the stick, and ally spells keep their own ordering.
-		if melee or (not ally and not heading) then
-			distance = AttackRules.touchScore(distance, range, model:GetAttribute("EntityKind") == "Hero", model == focus)
+		if not ally and not heading then
+			if model == focus then distance = -math.huge
+			elseif model:GetAttribute("EntityKind") == "Hero" then distance -= range + 1 end
 		end
 		if distance >= score then continue end
 		if heading then
@@ -384,11 +404,156 @@ local function nearest(origin: Vector3, range: number, ally: boolean, melee: boo
 	return best, position, point
 end
 
-function Targeting.MeleeEnemy(origin: Vector3, radius: number, focus: Model?, admit: (Model, Vector3) -> boolean): (Model?, Vector3?)
-	local model, position = nearest(origin, radius, false, true, nil, function(candidate, location)
-		return admit(candidate, location)
-	end, focus)
-	return model, position
+function Targeting.MeleeEligible(target: Model): boolean
+	local caster = Players.LocalPlayer.Character
+	local hp = actors[target]
+	if not caster or not hp or hp.Health <= 0 or target == caster or not target.Parent then return false end
+	local team = Players.LocalPlayer:GetAttribute("TeamId")
+	if team ~= nil and target:GetAttribute("TeamId") == team then return false end
+	local round = caster:GetAttribute("RoundId")
+	if round ~= nil and target:GetAttribute("RoundId") ~= round then return false end
+	local guardUntil = target:GetAttribute("NejiGuardUntil") :: number?
+	if guardUntil and guardUntil > workspace:GetServerTimeNow() then return false end
+	if target:GetAttribute("EntityKind") == "Summon" and not (
+		target:GetAttribute("AutonomousSummon") or target:GetAttribute("MadaraGunbaiBarrier")
+		or target:GetAttribute("NativeNarutoClone") or target:GetAttribute("NativeMeditationClone")
+		or target:GetAttribute("NativeGamakichi") or target:GetAttribute("NativeAoda")
+		or target:GetAttribute("NativeNagatoSummon") or target:GetAttribute("KakashiSummon")
+	) then return false end
+	return not target:GetAttribute("CombatDisabled") and not target:GetAttribute("IsDestroyed")
+		and not target:GetAttribute("ZabuzaHidden") and not Visibility.hidden(caster, target)
+		and not target:GetAttribute("ObitoPhase") and caster:GetAttribute("ObitoRealm") == target:GetAttribute("ObitoRealm")
+		and not target:GetAttribute("MadaraGuardActive") and not target:FindFirstChildOfClass("ForceField")
+		and not target:GetAttribute("ProtectedByTowers") and not target:GetAttribute("ProtectedByPreviousTower")
+		and not Fountain.Protects(target)
+end
+
+-- A lock belongs to two specific lives. Never reacquire a returning hero
+-- just because the respawn system reused the model.
+type Lock = {caster: Model, target: Model, casterLife: any, targetLife: any, round: any}
+local lock: Lock? = nil
+function Targeting.SetMeleeLock(target: Model?)
+	local caster = Players.LocalPlayer.Character
+	lock = nil
+	if not caster or not target or not Targeting.MeleeEligible(target) then return end
+	lock = {caster = caster, target = target, casterLife = caster:GetAttribute("LifeId"),
+		targetLife = target:GetAttribute("LifeId"), round = caster:GetAttribute("RoundId")}
+end
+
+function Targeting.MeleeLock(): Model?
+	local saved = lock
+	if not saved then return nil end
+	local caster, target = saved.caster, saved.target
+	local hp = actors[caster]
+	if Players.LocalPlayer.Character ~= caster or not hp or hp.Health <= 0
+		or saved.casterLife ~= caster:GetAttribute("LifeId") or saved.targetLife ~= target:GetAttribute("LifeId")
+		or saved.round ~= caster:GetAttribute("RoundId") or not Targeting.MeleeEligible(target)
+		or (Players.LocalPlayer:GetAttribute("MeleeHeroLockOnly") and target:GetAttribute("EntityKind") ~= "Hero") then
+		lock = nil
+		return nil
+	end
+	return target
+end
+
+local function meleeRoots(origin: Vector3, range: number): {BasePart}
+	terrainParams()
+	return workspace:GetPartBoundsInRadius(origin, range + bodyPadding, combatRoots)
+end
+
+function Targeting.MeleeHeroes(origin: Vector3, range: number): {Model}
+	local camera, caster = workspace.CurrentCamera, Players.LocalPlayer.Character
+	local heroes: {Model} = {}
+	if not camera or not caster then return heroes end
+	for _, root in meleeRoots(origin, range) do
+		local model = root.Parent
+		if not model or not model:IsA("Model") or model:GetAttribute("EntityKind") ~= "Hero" then continue end
+		local delta = root.Position - origin
+		if delta.Magnitude > range + ((model:GetAttribute("CombatBodyRadius") or 0) :: number)
+			or not Targeting.MeleeEligible(model) then continue end
+		local _, onScreen = camera:WorldToScreenPoint(root.Position)
+		if onScreen and not workspace:Raycast(origin, delta, terrainParams()) then table.insert(heroes, model) end
+	end
+	return heroes
+end
+
+-- Long summons turn independently of their navigation root. Aim at a
+-- visible body segment. MeleeQuery still decides the actual strike contact.
+local function bodyPoint(model: Model, origin: Vector3, range: number, camera: Camera): Vector3?
+	local nearestPoint: Vector3? = nil
+	local limit = range
+	for _, part in model:GetChildren() do
+		if not part:IsA("BasePart") or (part.Name ~= "CreatureBody" and not part:GetAttribute("WoodDragonHurtbox")) then continue end
+		local half = part.Size * .5
+		local probe = part.CFrame:PointToObjectSpace(origin)
+		local point = part.CFrame:PointToWorldSpace(probe:Max(-half):Min(half))
+		local delta = point - origin
+		if delta.Magnitude < .01 then point = part.Position; delta = point - origin end
+		if delta.Magnitude > limit then continue end
+		local _, onScreen = camera:WorldToScreenPoint(point)
+		if onScreen and not workspace:Raycast(origin, delta, terrainParams()) then
+			nearestPoint, limit = point, delta.Magnitude
+		end
+	end
+	return nearestPoint
+end
+
+function Targeting.PickMelee(origin: Vector3, range: number, mode: string, focus: Model?, reticle: Vector2?,
+	admit: ((Model, Vector3) -> boolean)?): (Model?, Vector3?)
+	local camera = workspace.CurrentCamera
+	local player = Players.LocalPlayer
+	local caster = player.Character
+	if not camera or not caster or range <= 0 or (mode == "Manual" and not reticle) then return nil, nil end
+	local priority = (player:GetAttribute("MeleePriority") or "Percent") :: string
+	local heroesOnly = player:GetAttribute("MeleeHeroLockOnly") == true
+	local best: Model?, point: Vector3? = nil, nil
+	local bestGroup, bestMetric, bestDistance = math.huge, math.huge, math.huge
+	local function consider(model: Model, root: BasePart)
+		local hp = actors[model]
+		if not hp or model == caster or hp.Health <= 0 then return end
+		local kind = model:GetAttribute("EntityKind") :: string?
+		local group = Selection.group(mode, kind, model == focus, heroesOnly, model:GetAttribute("PackSlot") :: number?)
+		if not group or group > bestGroup then return end
+		local long = model:GetAttribute("MeleeBodyReach") or model:GetAttribute("NativeAoda")
+		local location = if long then bodyPoint(model, origin, range, camera) else root.Position
+		if not location then return end
+		local delta = location - origin
+		local distance = math.max(0, delta.Magnitude - ((model:GetAttribute("CombatBodyRadius") or 0) :: number))
+		if distance > range then return end
+		local manual = mode == "Manual"
+		local metric: number
+		if manual and reticle then
+			local screen, onScreen = camera:WorldToScreenPoint(location)
+			if not onScreen then return end
+			metric = (reticle - Vector2.new(screen.X, screen.Y)).Magnitude
+			if metric > Selection.ReticleRadius then return end
+		else
+			metric = Selection.metric(priority, kind == "Hero", hp.Health, hp.MaxHealth, distance)
+		end
+		if not Selection.better(group, metric, distance, bestGroup, bestMetric, bestDistance)
+			or not Targeting.MeleeEligible(model) then return end
+		if not long then
+			if not manual then
+				local _, onScreen = camera:WorldToScreenPoint(location)
+				if not onScreen then return end
+			end
+			if workspace:Raycast(origin, delta, terrainParams()) then return end
+		end
+		if admit and not admit(model, location) then return end
+		bestGroup, bestMetric, bestDistance = group, metric, distance
+		best, point = model, location
+	end
+	if mode == "Exact" then
+		if focus then
+			local root = focus:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then consider(focus, root) end
+		end
+	else
+		for _, root in meleeRoots(origin, range) do
+			local model = root.Parent
+			if model and model:IsA("Model") then consider(model, root) end
+		end
+	end
+	return best, point
 end
 
 -- A touch on a button is never itself a world coordinate. Both preview and
@@ -412,7 +577,9 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 		if params then params.FilterDescendantsInstances = exclusions(true) end
 		local origin = root.Position
 		local support = friendlyArea[id] == true
-		local _, position, point = nearest(origin, range, kind == "Ally" or support, false, heading, function(model, location, screen)
+		local friendly = kind == "Ally" or support
+		local locked = if not friendly and not heading then Targeting.MeleeLock() else nil
+		local _, position, point = nearest(origin, range, friendly, heading, function(model, location, screen)
 			local role = model:GetAttribute("EntityKind")
 			if role ~= "Hero" and (support or heroOnly(id) or (role ~= "Minion" and role ~= "Summon")) then return false end
 			if support then
@@ -432,7 +599,7 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 			if not hit or modelAt(hit) ~= model then return false end
 			local _, reason = evaluateHit(id, hit)
 			return reason == nil
-		end)
+		end, locked)
 		if directional and position then
 			heading = (position-origin) * Vector3.new(1,0,1)
 		elseif point then return point end

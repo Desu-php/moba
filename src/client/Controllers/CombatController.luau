@@ -3,18 +3,16 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Input = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.CombatConfig)
 local Debug = require(Shared.Config.DebugConfig)
 local AttackRules = require(Shared.Combat.BasicAttackRules)
-local Aim = require(script.Parent.BasicAimController)
 local Protocol = require(Shared.Combat.CombatProtocol)
 local Animations = require(script.Parent.AnimationController)
 local VFX = require(script.Parent.VFXController)
 local Rounds = require(script.Parent.RoundController)
 
-type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, automatic: boolean, character: Model }
+type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, automatic: boolean, character: Model, onShort: (() -> ())? }
 local CombatController = {}
 local attackRemote: RemoteEvent? = nil
 local snapshot: Protocol.Snapshot? = nil
@@ -22,7 +20,7 @@ local pending: Pending? = nil
 local requestSerial = 0
 local localNextAttackAt = 0
 local localStep = 0
-local queued: { untilAt: number, aim: Protocol.Aim? }? = nil
+local retryAfter = 0
 local currentProfile = Config.Profiles[Config.DefaultProfile]
 local seenStarted: { [Model]: number } = setmetatable({}, { __mode = "k" })
 local seenHits: { [Model]: {id:number,targets:{[Model]:boolean}} } = setmetatable({}, { __mode = "k" })
@@ -37,7 +35,7 @@ end
 local function reset()
 	Animations.Stop()
 	snapshot, pending = nil, nil
-	localNextAttackAt, localStep, queued = 0, 0, nil
+	localNextAttackAt, localStep, retryAfter = 0, 0, 0
 	currentProfile = Config.Profiles[Config.DefaultProfile]
 end
 
@@ -52,7 +50,6 @@ local function reconcile(incoming: Protocol.Snapshot): boolean
 	if incoming.mode == "Stunned" or incoming.mode == "Dead" then
 		Animations.Stop()
 		pending = nil
-		queued = nil
 	end
 	return true
 end
@@ -126,10 +123,12 @@ local function onEvent(message: Protocol.Event)
 	if message.kind == "Rejected" then
 		if incoming then reconcile(incoming) end
 		if pending and pending.id == message.requestId and character == pending.character then
+			local onShort = pending.onShort
 			if pending.played then Animations.Stop(pending.id) end
+			retryAfter = workspace:GetServerTimeNow()+.085
 			pending = nil
-			queued = nil
 			localNextAttackAt = if snapshot then snapshot.nextAttackAt else workspace:GetServerTimeNow()
+			if onShort and message.reason == "OutOfReach" then onShort() end
 		end
 		return
 	end
@@ -173,10 +172,17 @@ local function onEvent(message: Protocol.Event)
 	end
 end
 
-local function tryAttack(aim: Protocol.Aim?): boolean
-	-- A held auto-attack keeps polling while closing the gap. It must not
-	-- fall back to the unaimed request used in isolated desktop tests.
-	if not aim and Input.PreferredInput == Enum.PreferredInput.Touch then return false end
+-- First presses may use the server's single early-input slot. A held
+-- order samples a fresh position on recovery. No captured target is replayed.
+function CombatController.Ready(repeated: boolean): boolean
+	if pending then return false end
+	local now = workspace:GetServerTimeNow()
+	local advance = if repeated then 0 else currentProfile.InputBufferWindow
+	return now >= retryAfter and now >= localNextAttackAt - advance
+end
+
+function CombatController.TryAttack(aim: Protocol.Aim, repeated: boolean, onShort: (() -> ())?): boolean
+	if not CombatController.Ready(repeated) then return false end
 	local remote = attackRemote
 	local character = Players.LocalPlayer.Character
 	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
@@ -194,27 +200,15 @@ local function tryAttack(aim: Protocol.Aim?): boolean
 	local authoritative = snapshot
 	-- Form changes publish their profile even before the next combat-event snapshot.
 	currentProfile = Config.Profiles[tostring(character:GetAttribute("CombatProfileId"))] or currentProfile
-	if not authoritative then
-		currentProfile = Config.Profiles[tostring(character:GetAttribute("CombatProfileId"))] or currentProfile
-	end
 	if authoritative and (authoritative.mode == "Dead" or (authoritative.mode == "Stunned" and now < authoritative.stunUntil)) then return false end
 	if not authoritative and character:GetAttribute("CombatState") == "Stunned" then return false end
-	if pending then
-		-- Only an additional real click near recovery can occupy this one local slot.
-		if not queued and now >= localNextAttackAt - currentProfile.InputBufferWindow and now <= localNextAttackAt then
-			queued = { untilAt = localNextAttackAt + currentProfile.InputBufferWindow, aim = aim }
-		end
-		return false
-	end
-	if now < localNextAttackAt - currentProfile.InputBufferWindow then return false end
 	local dueAt = math.max(now, localNextAttackAt)
 	local step = AttackRules.nextStep(currentProfile.MeleeStyle, localStep, localNextAttackAt, dueAt)
 	local intent: Pending = {
 		id = CombatController.NextRequestId(), step = step, sentAt = now,
-		startAt = dueAt, played = false, automatic = aim ~= nil and aim.mode == "Auto", character = character,
+		startAt = dueAt, played = false, onShort = onShort, automatic = aim.mode == "Auto" or aim.mode == "Pin", character = character,
 	}
 	pending = intent
-	queued = nil
 	-- The target may already appear closer here than on the server. Do not
 	-- play a string of cancelled punches during the last steps of a chase.
 	if not intent.automatic and dueAt <= now then
@@ -222,29 +216,15 @@ local function tryAttack(aim: Protocol.Aim?): boolean
 		localStep = step
 		localNextAttackAt = now + AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, step), attackSpeed())
 	end
-	local args: {any} = {intent.id, character}
-	if aim then
-		table.insert(args, aim.heading)
-		table.insert(args, aim.mode)
-		if aim.target then table.insert(args, aim.target) end
-	end
+	local args: {any} = {intent.id,character,aim.heading,aim.mode}
+	if aim.target then table.insert(args,aim.target) end
 	if match then table.insert(args, Rounds.Current()) end
 	remote:FireServer(table.unpack(args))
 	return true
 end
 
-function CombatController.TryAttack(): boolean
-	return tryAttack(Aim.Intent(false))
-end
-
--- Holding repeats only once recovery ends. It never fills a future input buffer.
-function CombatController.TryHeldAttack(): boolean
-	if pending or workspace:GetServerTimeNow() < localNextAttackAt then return false end
-	return tryAttack(Aim.Intent(true))
-end
-
 function CombatController.GetDiagnostics()
-	return { pendingRequestId = if pending then pending.id else 0, queued = queued ~= nil }
+	return { pendingRequestId = if pending then pending.id else 0, queued = pending ~= nil and pending.startAt > workspace:GetServerTimeNow() }
 end
 
 function CombatController.Start()
@@ -267,7 +247,7 @@ function CombatController.Start()
 		if abilityConnection then abilityConnection:Disconnect() end
 		abilityConnection = character:GetAttributeChangedSignal("AbilityId"):Connect(function()
 			if character ~= Players.LocalPlayer.Character then return end
-			if character:GetAttribute("AbilityId") ~= "" then Animations.Stop(); pending = nil; queued = nil end
+			if character:GetAttribute("AbilityId") ~= "" then Animations.Stop(); pending = nil end
 		end)
 	end
 	Players.LocalPlayer.CharacterAdded:Connect(bindAbilities)
@@ -283,21 +263,11 @@ function CombatController.Start()
 			if intent.character ~= Players.LocalPlayer.Character or now - intent.sentAt > Config.PredictionTimeout then
 				Animations.Stop(intent.id)
 				pending = nil
-				queued = nil
 				localNextAttackAt = if snapshot then snapshot.nextAttackAt else now
 			elseif not intent.automatic and not intent.played and now >= intent.startAt then
 				playPrediction(intent)
 			end
-		elseif queued then
-			local player=Players.LocalPlayer
-			if now > queued.untilAt or player:GetAttribute("TouchSkillHeld") or player:GetAttribute("ShopOpen")
-				or player:GetAttribute("StatsOpen") or player:GetAttribute("SelectingCloneTarget") then
-				queued = nil
-			elseif now >= localNextAttackAt - currentProfile.InputBufferWindow then
-				local captured = queued.aim
-				queued = nil
-				tryAttack(captured)
-			end
+
 		end
 	end)
 end

@@ -53,6 +53,15 @@ local function test()
 	assert(root.CFrame.LookVector:Dot(heading) == 0, "fixture must simulate stale facing")
 	assert(pick(nil) == heroHp, "use click heading and normal assist")
 	assert(pick(creep) == creepHp, "direct cursor overrides previous hero focus")
+	local function locked(model: Model): Humanoid?
+		local chosen = Query.Acquire(attacker, root, profiles.OrangeNinja, function() return true end,
+			function() return false end, nil, origin, nil, model)
+		return chosen
+	end
+	assert(locked(creep) == creepHp, "locked farm attack ignores a closer champion")
+	local shield = Instance.new("ForceField", creep)
+	assert(locked(creep) == nil, "spawn protection cannot redirect the hit to a bystander")
+	shield:Destroy()
 	assert(pick(creep, true) == heroHp, "hero-only filter beats cursor")
 	assert(pick(creep, false, true) == creepHp, "long melee also respects cursor")
 	heroBody.Position = at + Vector3.new(3, 0, 1)
@@ -72,6 +81,7 @@ local function test()
 	heroBody.Position = at + heading * 3
 	body.Position = at + Vector3.xAxis * 8
 	assert(pick(creep) == creepHp, "hover beats direct candidate inside assisted reach")
+	assert(locked(creep) == creepHp, "a locked unit can be approached even in a crowd")
 	local hits = Query.GetTargets(attacker, root, profiles.OrangeNinja, function(candidate)
 		return candidate == creep
 	end, function() return false end, origin)
@@ -80,6 +90,7 @@ local function test()
 	assert(pick(creep) == heroHp, "no lateral step to a stale cursor target")
 	body.Position = at + Vector3.xAxis * 10
 	assert(pick(creep) == heroHp, "hover does not extend range")
+	assert(locked(creep) == nil, "a stale lock is a miss, not a new search")
 	body.Position = at - Vector3.xAxis * 3
 	assert(pick(creep) == heroHp, "hover cannot bypass facing")
 	body.Position = at + Vector3.xAxis * 4
@@ -89,6 +100,7 @@ local function test()
 	wall.Position = at + Vector3.xAxis * 1.5
 	wall.Parent = scene
 	assert(not pick(creep), "cursor cannot bypass solid walls")
+	assert(locked(hero) == nil, "locked units cannot be hit through walls")
 end
 local ok, failure = pcall(test)
 scene:Destroy()

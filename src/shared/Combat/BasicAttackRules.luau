@@ -82,12 +82,6 @@ function Rules.approachStep(distance: number, height: number, reach: number, dir
 	return math.clamp(stepGap(distance, height, reach), 0, Rules.MaxStep)
 end
 
--- A touch hold keeps the same visible hero ahead of a passing creep.
--- All accepted candidates have already passed the range test.
-function Rules.touchScore(distance: number, range: number, hero: boolean, focused: boolean): number
-	return distance - (if hero then range + 1 else 0) - (if hero and focused then range + 1 else 0)
-end
-
 -- The step is a finite allowance for this one swing, independent of normal
 -- running. Recheck the gap as both players move. Strafing or retreat cancels it.
 local toward = math.cos(math.rad(Rules.AssistAngle))

@@ -1,26 +1,17 @@
--- Requires Touch preferred input. Exercise real movement, aim, remotes and hit resolution.
-local run = game:GetService("RunService")
-assert(run:IsStudio() and run:IsClient())
+-- In Studio Play, start the normal battle HUD first. No synthetic Move()
+-- and no calls to the combat remote: the production order owns pursuit.
+assert(game:GetService("RunService"):IsStudio() and game:GetService("RunService"):IsClient())
 assert(game:GetService("UserInputService").PreferredInput == Enum.PreferredInput.Touch)
 local p=game.Players.LocalPlayer
-local con=p.PlayerScripts.Client.Controllers
-local aim=require(con.BasicAimController)
-local combat=require(con.CombatController)
-local m=p.Character
-local enemy=assert(workspace:WaitForChild("ChaseOpponent",30))
-local start=os.clock()
-aim.SetHeld(true)
-run:BindToRenderStep("ChaseQA", Enum.RenderPriority.Character.Value+2, function()
-	m.Humanoid:Move(Vector3.xAxis,false)
-end)
-local count = 0
-while enemy.Parent and os.clock()-start<8 do
-	if combat.TryHeldAttack() then
-		count+=1
-		script:SetAttribute("Count",count)
-	end
-	task.wait(.05)
-end
-run:UnbindFromRenderStep("ChaseQA")
-aim.SetHeld(false)
-m.Humanoid:Move(Vector3.zero)
+local controllers=p.PlayerScripts:WaitForChild("Client"):WaitForChild("Controllers")
+local melee=require(controllers:WaitForChild("MeleeController"))
+local target=assert(workspace:WaitForChild("ChaseOpponent",120))
+local actor=assert(p.Character)
+local counter=actor:GetAttribute("CombatAttackSerial") or 0
+melee.Cancel(true)
+melee.Begin("Main",target:GetAttribute("TapOnly") ~= true)
+local started=os.clock()
+while target.Parent and os.clock()-started<8 do task.wait(.05) end
+melee.Cancel(true)
+script:SetAttribute("Count",(actor:GetAttribute("CombatAttackSerial") or 0)-counter)
+script:SetAttribute("Completed",true)
