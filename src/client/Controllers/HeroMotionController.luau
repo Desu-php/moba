@@ -167,6 +167,37 @@ local function hasPublished(rig: Rig, key: string, at: number, duration: number)
 	end
 	return false
 end
+local flat = Vector3.new(1, 0, 1)
+-- Another fighter's locked swing, in this client's view: a root-space turn
+-- and step toward the target as shown here (BasicAttackRules.swingView).
+local function swingView(rig: Rig, now: number): CFrame?
+	local model = rig.model
+	if rig.owned or rig.visual ~= model or model:GetAttribute("CombatState") ~= "Attacking" then return nil end
+	local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
+	local focus = model:FindFirstChild("MeleeFocus")
+	local target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
+	local body = if target and target.Parent then target:FindFirstChild("HumanoidRootPart") else nil
+	local at, hit, ends = model:GetAttribute("CombatLastAttackAt"), model:GetAttribute("CombatAttackHitAt"), model:GetAttribute("CombatAttackEndsAt")
+	if not profile or profile.MaxTargetDistance > AttackRules.LungeReach or not body or not body:IsA("BasePart")
+		or typeof(at) ~= "number" or typeof(hit) ~= "number" or typeof(ends) ~= "number" then return nil end
+	local offset = (body.Position - rig.root.Position)*flat
+	local distance = offset.Magnitude
+	if distance < .05 then return nil end
+	local radius = (target :: Instance):GetAttribute("CombatBodyRadius")
+	local gap = distance - profile.MaxTargetDistance - (if typeof(radius) == "number" then math.max(0, radius) else 0)
+	local turn, step = AttackRules.swingView(now, at, hit, ends, gap)
+	if turn <= 0 then return nil end
+	local direction = rig.root.CFrame:VectorToObjectSpace(offset/distance)*flat
+	if direction.Magnitude < .05 then return nil end
+	direction = direction.Unit
+	return CFrame.new(direction*step)*CFrame.Angles(0, math.atan2(-direction.X, -direction.Z)*turn, 0)
+end
+-- Apply a root-space frame outside the animated root joint.
+local function present(joint: RigJoints.Joint, frame: CFrame)
+	local attachment = if joint:IsA("AnimationConstraint") then joint.Attachment0 else nil
+	local base = if joint:IsA("Motor6D") then joint.C0 elseif attachment then attachment.CFrame else CFrame.identity
+	joint.Transform = base:Inverse()*frame*base*joint.Transform
+end
 function Motion.GetDiagnostics(model: Model): (string?, number)
 	local rig = rigs[model]; if not rig then return nil, 0 end
 	local moved = 0
@@ -246,8 +277,12 @@ function Motion.Start()
 			local linked = GuyMotion.victim(model,now)
 			local published = not linked and model:GetAttribute("HeroId")~="Itachi" and model:GetAttribute("HeroId")~="Zabuza" and model:GetAttribute("HeroId")~="Neji" and model:GetAttribute("HeroId")~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
+			local reach = swingView(rig, now)
 			if published then
-				for _,entry in rig.joints do entry.joint.Transform*=Reaction.Offset(model,entry.key,now) end
+				for _,entry in rig.joints do
+					entry.joint.Transform*=Reaction.Offset(model,entry.key,now)
+					if reach and entry.key == "Root" then present(entry.joint, reach) end
+				end
 				table.clear(rig.poses); continue
 			end
 			if not linked and not model:GetAttribute("HeroId") and not model:GetAttribute("KakashiLightningClone") and (key == "Idle" or key == "Run") then
@@ -325,6 +360,7 @@ function Motion.Start()
 				rig.poses[motor] = current
 				if linked and entry.key=="Root" then current=linked*current end
 				motor.Transform = current*Reaction.Offset(model,entry.key,now)
+				if reach and entry.key == "Root" then present(motor, reach) end
 			end
 		end
 		debug.profileend()

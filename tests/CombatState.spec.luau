@@ -119,6 +119,23 @@ check("contact rejects back, height and excess range", not Rate.inStrikeCone(0,-
 -- root plus the body radius, the start tolerance and the impact leash.
 check("lock reach ignores facing", Rate.withinReach(-6,0,0,6,0,0) and Rate.withinReach(0,0,-6,6,0,0)
 	and Rate.withinReach(4.24,0,4.24,6,0,0))
+do
+	-- Another client's view of a swing from 10 to 10.6, impact at 10.15.
+	local function view(now: number, gap: number) return Rate.swingView(now, 10, 10.15, 10.6, gap) end
+	local t0, s0 = view(9.99, 3)
+	local tMid, sMid = view(10.075, 3)
+	local tHit, sHit = view(10.15, 3)
+	local tEnd, sEnd = view(10.6, 3)
+	local _, sFar = view(10.15, 40)
+	local tNear, sNear = view(10.15, -2)
+	check("swing view steps across the gap by the impact", t0 == 0 and s0 == 0 and tMid == 1 and math.abs(sMid - 1.5) < 1e-6
+		and tHit == 1 and math.abs(sHit - 3) < 1e-6 and tEnd == 0 and sEnd == 0)
+	check("swing view caps the step and never pushes back", math.abs(sFar - Rate.LungeLimit) < 1e-6 and tNear == 1 and sNear == 0)
+	local _, back = view(10.375, 3)
+	local turnIn = view(10.03, 3)
+	check("swing view eases the turn and returns after impact", math.abs(turnIn - .5) < 1e-6 and math.abs(back - 1.5) < 1e-6
+		and select(2, Rate.swingView(10.15, 10, 0, 10.6, 3)) > 0)
+end
 check("lock reach rejects excess range and height", not Rate.withinReach(6.01,0,0,6,0,0)
 	and not Rate.withinReach(0,Rate.MaxRise+.01,1,6,0,0) and not Rate.withinReach(0,0/0,1,6,0,0))
 check("start tolerance and leash extend only their own phase",

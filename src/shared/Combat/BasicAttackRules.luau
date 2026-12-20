@@ -77,6 +77,23 @@ function Rules.startReach(reach: number): number
 	return reach + Rules.StartTolerance
 end
 
+-- Presentation of another fighter's locked swing. That client aimed at where
+-- it saw the target, which trails where this client shows it, so the swing
+-- would land on air here. The body turns to the target as shown here and
+-- steps across the gap beyond its reach by the impact, then returns. Root,
+-- hurtbox and server checks never move. Weapons beyond LungeReach belong to
+-- giant forms drawn by their own visuals.
+Rules.LungeReach = 11
+Rules.LungeLimit = Rules.StartTolerance + Rules.Leash
+function Rules.swingView(now: number, at: number, hitAt: number, ends: number, gap: number): (number, number)
+	if not (now >= at and now < ends and ends > at) then return 0, 0 end
+	local turn = math.min(1, (now - at)/.06, (ends - now)/.08)
+	local impact = if hitAt > at and hitAt < ends then hitAt else at + (ends - at)*.36
+	local x = if now <= impact then (now - at)/(impact - at) else 1 - (now - impact)/(ends - impact)
+	local step = x*x*(3 - 2*x)
+	return math.max(0, turn), math.clamp(gap, 0, Rules.LungeLimit)*step
+end
+
 function Rules.aimScore(side: number, forward: number, hero: boolean, preferred: boolean, reach: number): number
 	if reach > 6 then
 		return math.abs(side) - (if hero then .3 else 0) - (if preferred then .18 else 0)
