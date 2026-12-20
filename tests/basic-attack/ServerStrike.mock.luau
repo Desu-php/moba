@@ -21,6 +21,7 @@ end
 function Vector3.__index(v,k)
  if k=="Unit" then return Vector3.new(v.X/v.Magnitude,v.Y/v.Magnitude,v.Z/v.Magnitude) end
  if k=="Dot" then return function(a,b) return a.X*b.X+a.Y*b.Y+a.Z*b.Z end end
+ if k=="Lerp" then return function(a,b,t) return a+(b-a)*t end end
 end
 function Vector3.__add(a,b) return Vector3.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
 function Vector3.__sub(a,b) return Vector3.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
@@ -148,7 +149,8 @@ folder.CombatEvent=remote
 rs.Shared={Config={CombatConfig=config,DebugConfig={}},Combat={BasicAttackRules=rules,CombatState=state,EnemyVisibility={hidden=function(_,target) return target.KakashiConcealed end}},Game={StructureRules={isStructure=no}}}
 local players={PlayerRemoving=signal()}
 player.Parent=players
-player.GetNetworkPing=function()return 0 end
+local ping=0
+player.GetNetworkPing=function()return ping end
 local run={Heartbeat=signal()}
 local services={Players=players,ReplicatedStorage=rs,RunService=run,Workspace=workspace}
 local game={GetService=function(_,key)return services[key] end}
@@ -170,7 +172,7 @@ local sleep={
  end
 }
 local modules={RequestLimiter=limiter,FighterStateService=fighters,DamageService=damage,SimulationMetrics={calls=0,combat=0},
- KunaiSlow={multiplier=function()return 1 end},CharacterStatsService={GetForModel=noop},NarutoSleepService=sleep,MeleeHistory={record=noop,contact=noop}}
+ KunaiSlow={multiplier=function()return 1 end},CharacterStatsService={GetForModel=noop},NarutoSleepService=sleep}
 local script={Parent=rs.Shared.Combat}
 local function require(v) return v or {} end
 local function loadProtocol()
@@ -182,6 +184,10 @@ local function loadQuery()
 end
 rs.Shared.Combat.MeleeQuery=loadQuery()
 script.Parent=modules
+local function loadHistory()
+-- MODULE_HISTORY
+end
+modules.MeleeHistory=loadHistory()
 local function loadStrike()
 -- MODULE_STRIKE
 end
@@ -308,6 +314,121 @@ for _,profileId in {"Zabuza","MadaraSusanoo","MadaraPerfectSusanoo","ItachiSusan
 end
 fighter.profileId="OrangeNinja"
 fighter.profile=config.Profiles.OrangeNinja
+-- A planted attacker made contact at 5.8. Ordinary running during the
+-- windup must not turn this into a missed swing or permit a free dash.
+for _,result in {"run","wall","blink","retreat","stealth"} do
+ ready()
+ local before=#hits
+ local origin=root.Position
+ local b=hero.HumanoidRootPart
+ b.Position=origin+move*5.8
+ assert(attack("Auto",hero)=="Started" and not packet.approachStep)
+ local start,due=now,packet.attack.hitAt
+ while now<due do
+  now=math.min(due,now+.02)
+  b.Position=origin+move*(5.8+17*(now-start))
+  if result=="wall" then wall=true end
+  if result=="blink" then b.Position+=move*9 end
+  if result=="retreat" then root.Position=origin-move*3 end
+  if result=="stealth" then hero.KakashiConcealed=true end
+  run.Heartbeat:Fire()
+  assert(now>=due or #hits==before,"no damage during windup")
+ end
+ hit()
+ assert(#hits==before+(if result=="run" then 1 else 0),"windup exit: "..result)
+ wall,hero.KakashiConcealed,root.Position=false,false,origin
+end
+-- A real approach reaches the opponent before the windup ends. Keep
+-- the confirmed contact while the attacker plants for the last frames.
+do
+ ready()
+ local before=#hits
+ local body=hero.HumanoidRootPart
+ body.Position=root.Position+move*7.5
+ assert(attack("Auto",hero)=="Started" and packet.approachStep)
+ local due=packet.attack.hitAt
+ root.Position+=packet.approachStep
+ now=due-.06
+ run.Heartbeat:Fire()
+ assert(#hits==before,"approach cannot deal early damage")
+ body.Position+=move*(17*.06)
+ hit()
+ assert(#hits==before+1 and hits[#hits]==hero,"lost contact after the verified approach")
+end
+-- Movement replication may deliver the final step just after the
+-- regular contact window. Never claim it beyond animation recovery.
+for _,late in {false,true} do
+ ready()
+ local before=#hits
+ local body=hero.HumanoidRootPart
+ body.Position=root.Position+move*8.1
+ assert(attack("Auto",hero)=="Started" and packet.approachStep)
+ local attackData,offset=packet.attack,packet.approachStep
+ now=attackData.hitAt+fighter.profile.ContactWindow
+ run.Heartbeat:Fire()
+ assert(#hits==before,"no borrowed distance while waiting for the step")
+ root.Position+=offset
+ now=if late then attackData.endsAt+.01 else now+.02
+ run.Heartbeat:Fire()
+ assert(#hits==before+(if late then 0 else 1),"late step crossed recovery boundary")
+end
+-- Both heroes run at 17 studs/s. The server sees a gap of 8.7, outside
+-- even the step, while the target seen 180 ms earlier is 5.64 away.
+do
+ local body=hero.HumanoidRootPart
+ hero.LifeId=1
+ refs[hero]={character=hero,root=body,humanoid=hero.Humanoid,logic=state.new(),profileId=fighter.profileId,profile=fighter.profile}
+ local speed,gap=17,8.7
+ local function runFrame()
+  now+=.02
+  root.Position+=move*(speed*.02)
+  body.Position=root.Position+move*gap
+  creep.HumanoidRootPart.Position=root.Position+move*2
+  run.Heartbeat:Fire()
+ end
+ local function denied(mode,reason)
+  local count,due=fighter.logic.attackSerial,fighter.logic.nextAttackAt
+  assert(attack(mode,hero)=="Rejected" and packet.reason=="OutOfReach",reason)
+  assert(fighter.logic.attackSerial==count and fighter.logic.nextAttackAt==due,"rejected chase spent cooldown")
+ end
+ for _,mode in {"Auto","Pin"} do
+  ready()
+  for _=1,15 do runFrame() end
+  denied(mode,"no extra reach without latency")
+  local stride=modules.MeleeHistory.stride(hero,body.Position,move,now,speed)
+  assert(stride>.8 and stride<=speed*.05,"approach must anticipate a running target")
+  assert(modules.MeleeHistory.stride(hero,body.Position,-move,now,speed)==0,"no step for an approaching victim")
+  assert(modules.MeleeHistory.stride(hero,body.Position+move*5,move,now,speed)==0,"no step for a blink")
+  ping=.18
+  local origin=CFrame.lookAlong(root.Position,move)
+  assert(modules.MeleeHistory.contact(own,hero,origin,fighter.profile,move,now,ping)==hero.Humanoid,"missing chase history")
+  wall=true
+  denied(mode,"wall must block a historical target")
+  wall=false
+  hero.LifeId+=1
+  denied(mode,"old samples cannot select a new life")
+  for _=1,15 do runFrame() end
+  local before=#hits
+  assert(attack(mode,hero)=="Started",mode.." rejected visible fleeing hero at 5.64 studs")
+  assert(fighter.swingTarget==hero and not packet.approachStep,"historical contact must not grant a movement step")
+  local impact=packet.attack.hitAt
+  for _=1,20 do
+   runFrame()
+   if now<impact then assert(#hits==before,"chase bypassed windup") end
+  end
+  assert(#hits==before+1 and hits[#hits]==hero,mode.." must hit the fleeing hero exactly once")
+  -- The admission check cannot commit damage through a new wall or a blink.
+  ready()
+  for _=1,15 do runFrame() end
+  assert(attack(mode,hero)=="Started")
+  if mode=="Auto" then wall=true else gap+=12 end
+  for _=1,20 do runFrame() end
+  assert(#hits==before+1,mode.." must recheck at impact")
+  wall,gap=false,8.7
+  ping=0
+ end
+ refs[hero]=nil
+end
 ready()
 local countAtStart=#hits
 local beforeSerial=fighter.logic.attackSerial
@@ -322,4 +443,4 @@ end
 for i=1,60 do now+=.025;run.Heartbeat:Fire() end
 local swings=fighter.logic.attackSerial-beforeSerial
 assert(swings>100 and swings<160 and #hits-countAtStart==swings,"bounded admission and one impact per attack")
-print("PASS server melee, long weapons, ally wake, lock, turn, farm, pin, buffer, wall, death, hiding, invulnerability, life, round, reach, 2500 inputs",swings,"swings")
+print("PASS server melee, pursuit under latency, long weapons, ally wake, lock, turn, farm, pin, buffer, wall, death, hiding, invulnerability, life, round, reach, 2500 inputs",swings,"swings")

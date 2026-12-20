@@ -1,7 +1,10 @@
 -- Fresh solo Play with a normal melee hero and the device simulator active.
 -- Start the companion LocalScript first, then run this in ServerScriptService.
--- Set the server script attribute TapOnly=true for the stationary single-tap case.
+-- TapOnly checks one attack, FleeOnTap starts the victim running at reach.
+-- StartClose starts at 5.8 and flees on windup. Set MoveStick on the client
+-- to check a continuously held movement direction during the same attack.
 local tap = script:GetAttribute("TapOnly") == true
+local flee = not tap or script:GetAttribute("FleeOnTap") == true
 local run = game:GetService("RunService")
 assert(run:IsStudio() and run:IsServer() and #game.Players:GetPlayers()==1)
 local player = game.Players:GetPlayers()[1]
@@ -30,9 +33,12 @@ hero:PivotTo(CFrame.new(-65,153,0))
 task.wait(.8)
 local root = hero.HumanoidRootPart
 local start = root.Position
-local initial = start + Vector3.xAxis*18
+local close = script:GetAttribute("StartClose") == true
+local initial = start + Vector3.xAxis*(if close then 5.8 else 18)
 target:PivotTo(CFrame.lookAlong(initial,-Vector3.xAxis))
 target.Parent = workspace
+local fighters=require(game.ServerScriptService.Server.Services.FighterStateService)
+fighters.GetOrCreate(target)
 local hits = 0
 local lastHP = target.Humanoid.Health
 local connection = target.Humanoid.HealthChanged:Connect(function(value)
@@ -51,17 +57,24 @@ local speed = hp.WalkSpeed
 while os.clock()-started < 8 do
 	run.Heartbeat:Wait()
 	local now = os.clock()
-	if not go and initial.X-root.Position.X <= 8 then go = now end
-	if tap and now-started >= 2.4 then break end
-	if go and not tap then
+	if not go and (if close then (hero:GetAttribute("CombatAttackSerial") or 0)>serial else initial.X-root.Position.X <= (if tap and flee then 6 else 8)) then go = now end
+	if tap and now-started >= 3.0 then break end
+	if go and flee then
 		target:PivotTo(CFrame.lookAlong(initial + Vector3.xAxis*((now-go)*speed),-Vector3.xAxis))
 	elseif (hero:GetAttribute("CombatAttackSerial") or 0) > serial and initial.X-root.Position.X>8.6 then
 		early = true
 	end
-	if go and now-go > 4 then break end
+	if go and now-go > 4 then
+		-- Keep simulating the running victim through the final in-flight swing.
+		local fighter=fighters.Get(hero)
+		local attack=fighter and fighter.logic.active
+		if not attack or attack.hitClaimed or now-go > 4.5 then break end
+	end
 end
 connection:Disconnect()
 script:SetAttribute("Travel", root.Position.X-start.X)
+script:SetAttribute("Swings", (hero:GetAttribute("CombatAttackSerial") or 0) - serial)
+script:SetAttribute("Damage",50000-target.Humanoid.Health)
 script:SetAttribute("Early", early)
 target:Destroy()
 task.wait(.25)
@@ -71,7 +84,7 @@ if tap then
 	local count = (hero:GetAttribute("CombatAttackSerial") or 0) - serial
 	assert(go and not early and hits == 1 and count == 1,"tap must give exactly one swing and one hit")
 	script:SetAttribute("Completed",true)
-	print("PASS Tap",hits,"hit after approaching a stationary opponent")
+	print("PASS Tap",hits,if flee then "against a running opponent" else "after approaching a stationary opponent")
 	return
 end
 assert(go and not early and hits >= 2 and script:GetAttribute("Travel")>60,"chase failed")

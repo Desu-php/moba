@@ -20,7 +20,7 @@ local horizontal = Vector3.new(1,0,1)
 
 type Order = {
 	actor: Model, life: any, started: number, held: boolean, sent: boolean,
-	mode: string, target: Model?, targetLife: any, locked: boolean,
+	mode: string, target: Model?, targetLife: any, locked: boolean, finishing: boolean?,
 	checkAt: number, pursueUntil: number, blockedAt: number?, from: Vector3, motion: Vector3?,
 	point: Vector3?, heading: Vector3?, retreat: boolean,
 }
@@ -142,17 +142,22 @@ local function swing(o: Order, heading: Vector3, mode: string, target: Model?)
 	-- A tap may reach the server before the final movement update. Only
 	-- an explicit rejection can resume it, once, for this exact order.
 	local onShort: (() -> ())? = nil
-	if not o.held and not o.sent and target and mode=="Auto" then
+	if not o.sent and target and mode=="Auto" and (not o.held or not touch()) then
 		local token = generation
 		onShort = function()
-			if generation ~= token or active or stick.Magnitude > .01 then return end
-			o.checkAt, o.motion = 0, nil
+			if o.held or generation ~= token or (active and active ~= o) then return end
+			if stick.Magnitude > .01 and not Rules.canApproach(stick.Unit:Dot(heading)) then return end
+			o.checkAt, o.motion, o.finishing = 0, nil, nil
 			active = o
 		end
 	end
 	local sent = Combat.TryAttack({heading=heading,mode=mode,target=target},o.sent,onShort)
 	if sent then o.sent = true end
-	if not o.held then active = nil end
+	if not o.held then
+		-- Continue only the last step of this one tap. A held order is
+		-- the only input allowed to launch another swing after contact.
+		if sent and o.motion and mode=="Auto" then o.finishing = true else active = nil end
+	end
 end
 
 local function freeSwing(o: Order)
@@ -221,12 +226,13 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	local hand = profile.MeleeStyle ~= "" and reach <= 6
 	local front = profile.HitboxSize.Z/2 - profile.HitboxOffset.Z
 	local stopAt = Orders.stopDistance(reach,front,radius,hand and not physical)
-	if hand and not physical and o.held then
+	local fleeing = lastPoint and target == previous and (point-lastPoint):Dot(heading)>.08
+	if hand and not physical then
 		-- Allow time for the first replicated position when the victim
 		-- reacts to our approach. Renew only when it is running away.
 		if target~=previous then
 			o.pursueUntil = if gap>reach then now+.3 else 0
-		elseif gap>Rules.assistReach(reach) or (lastPoint and (point-lastPoint):Dot(heading)>.08) then
+		elseif gap>Rules.assistReach(reach) or fleeing then
 			o.pursueUntil=now+.3
 		end
 		stopAt = Orders.pursuitDistance(stopAt,now<o.pursueUntil,hp.WalkSpeed)
@@ -248,15 +254,16 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 		o.blockedAt = nil
 	end
 	local direct = offset.Magnitude <= reach + radius
-	-- A single tap should finish its approach before releasing movement.
-	-- A held attack can request the short final step while still running.
-	if not o.held and o.motion then return end
+	if o.finishing then return end
 	local assist = not physical and profile.MeleeStyle~="" and Rules.inAssistCone(0,gap,offset.Y,reach)
 	local closing = o.motion ~= nil or (alignment and Rules.canApproach(alignment))
 	if not direct and (not assist or not closing) then
 		if retreat and not o.held then active=nil end
 		return
 	end
+	-- Issue a tap as soon as the target enters reach, even while moving.
+	-- Spend a final step outside reach only when needed to catch a runner.
+	if not direct and not fleeing and (hand or not o.held) then return end
 	-- A broad-phase radius is insufficient for obstacles, structures,
 	-- elongated bodies and weapons with a shorter box. Confirm the contact.
 	if not Combat.Ready(o.sent) then
@@ -307,17 +314,21 @@ end
 function Controller.Release()
 	local o = active
 	if not o then return end
-	if o.sent or not o.target or o.retreat or os.clock()-o.started >= Orders.HoldDelay then
+	if not o.target or o.retreat or os.clock()-o.started >= Orders.HoldDelay then
 		Controller.Cancel()
 	else
-		-- A short mouse click may still be approaching the clicked enemy.
-		o.held=false
+		-- A short click may still be moving or awaiting its server reply.
+		o.held, o.finishing = false, o.sent
 	end
 end
 
 function Controller.Motion(manual: Vector3): Vector3
 	stick = manual
 	local o = active
+	if o and o.finishing and not Combat.Approaching() then active, o = nil, nil end
+	-- Sample the stick even while planted. The first frame after contact
+	-- uses the latest direction, including a turn or a retreat.
+	if Combat.WindingUp() then return Vector3.zero end
 	if not o then return manual end
 	local now = os.clock()
 	local root,hp,profile = controlled(o.actor)

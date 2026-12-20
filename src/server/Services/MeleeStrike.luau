@@ -21,6 +21,7 @@ export type Intent = {
 export type Strike = {
 	origin: CFrame, targets: {Humanoid}, locked: Lock?, follow: boolean,
 	heroesOnly: boolean, point: Vector3?, direct: boolean, ping: number,
+	committed: Vector3?, windup: number?, contactOrigin: CFrame?,
 }
 local Strike = {}
 local flat = Vector3.new(1, 0, 1)
@@ -65,6 +66,14 @@ function Strike.capture(fighter: Fighters.Fighter, aim: Protocol.Aim?): Intent?
 	}
 end
 
+local function historyPing(fighter: Fighters.Fighter, lock: Lock?, point: Vector3?): number
+	local profile = fighter.profile
+	if not fighter.player or not lock or point or profile.MeleeStyle == "" or profile.MaxTargetDistance > 6
+		or lock.model:GetAttribute("EntityKind") ~= "Hero" or lock.model:GetAttribute("CombatBodyRadius")
+		or lock.model:GetAttribute("NativeAoda") or lock.model:HasTag("MadaraWoodDragon") then return 0 end
+	return fighter.player:GetNetworkPing()
+end
+
 -- Resolve immediately before committing the cooldown. A directional swing
 -- may miss. An explicit target must pass the actual server query first.
 function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number): Strike?
@@ -88,6 +97,7 @@ function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number):
 		return (not exact or exact.model == model) and selectable(attacker, model, heroesOnly)
 	end
 	local direct, point = false, nil :: Vector3?
+	local ping = historyPing(fighter, exact, nil)
 	local targets: {Humanoid}
 	if profile.MeleeStyle ~= "" or exact then
 		local continuing = if profile.MaxTargetDistance <= 6
@@ -95,6 +105,13 @@ function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number):
 		local preferred = if continuing then fighter.swingTarget else nil
 		local hp, at, inReach = Query.Acquire(attacker, root, profile, admit, Damage.IsGuardedBy, preferred,
 			origin, intent.hint, if exact then exact.model else nil)
+		-- Equal-speed runners can stay outside the server's approach box
+		-- while already touching on the attacker's screen. Use the same
+		-- bounded history for admission and contact. Never add a lunge.
+		if exact and not inReach and ping > 0 and admit(exact.model)
+			and History.contact(attacker, exact.model, origin, profile, origin.LookVector, Workspace:GetServerTimeNow(), ping) == exact.hp then
+			hp, at, inReach = exact.hp, nil, true
+		end
 		if exact and (hp ~= exact.hp or (not inReach and
 			(fighter.humanoid.WalkSpeed <= 0 or fighter.humanoid.FloorMaterial == Enum.Material.Air))) then return nil end
 		targets = if hp then {hp} else {}
@@ -110,12 +127,11 @@ function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number):
 		locked = snapshot(model)
 		if not locked or locked.hp ~= first then return nil end
 	end
-	local rewind = locked and profile.MeleeStyle ~= "" and profile.MaxTargetDistance <= 6 and not point
-		and locked.model:GetAttribute("EntityKind") == "Hero" and not locked.model:GetAttribute("CombatBodyRadius")
+	if not exact then ping = historyPing(fighter, locked, point) end
 	return {
 		origin=origin, targets=targets, locked=locked, follow=exact ~= nil and point == nil,
 		heroesOnly=heroesOnly, direct=direct, point=point,
-		ping=if rewind and fighter.player then fighter.player:GetNetworkPing() else 0,
+		ping=ping,
 	}
 end
 
@@ -147,6 +163,10 @@ function Strike.direction(fighter: Fighters.Fighter, strike: Strike, windup: num
 	local delta = (position - origin.Position) * flat
 	local point = origin:PointToObjectSpace(position)
 	if strike.follow and delta.Magnitude > .001 then facing = delta.Unit end
+	if strike.direct and not strike.point and lock.model:GetAttribute("EntityKind") == "Hero"
+		and not lock.model:GetAttribute("CombatBodyRadius") then
+		strike.committed, strike.windup = position, windup
+	end
 	if not Rules.inAssistCone(point.X, -point.Z, point.Y, reach) then return facing, nil end
 	if reach > 6 and not strike.follow then
 		-- Preserve leading with a manually aimed long weapon.
@@ -159,7 +179,32 @@ function Strike.direction(fighter: Fighters.Fighter, strike: Strike, windup: num
 		facing = delta.Unit
 	end
 	local distance = Rules.approachStep(delta.Magnitude, point.Y, reach, strike.direct)
+	if distance > 0 and strike.follow and reach <= 6 and lock.model:GetAttribute("EntityKind") == "Hero" then
+		local lead = History.stride(lock.model, position, facing, Workspace:GetServerTimeNow(), lock.hp.WalkSpeed)
+		distance = math.min(Rules.MaxStep, distance + lead)
+	end
 	return facing, safeStep(fighter, facing, distance)
+end
+
+-- A legal step can complete before the damage frame. Remember the
+-- first real contact, without rewarding an untravelled step. The cheap
+-- distance check keeps overlap queries out of the approach loop.
+function Strike.observe(fighter: Fighters.Fighter, strike: Strike, remaining: number)
+	local lock = strike.locked
+	if not lock or not strike.follow or strike.direct or strike.committed or lock.model:GetAttribute("EntityKind") ~= "Hero"
+		or lock.model:GetAttribute("CombatBodyRadius") or not sameLife(lock) then return end
+	local root = fighter.root
+	local delta = lock.body.Position - root.Position
+	local heading = delta * flat
+	if delta.Magnitude > fighter.profile.MaxTargetDistance or heading.Magnitude <= .001
+		or not attackable(fighter.character, lock.model) then return end
+	local frame = CFrame.lookAlong(root.Position, heading.Unit)
+	local hits = Query.GetTargets(fighter.character, root, fighter.profile, function(m)
+		return m == lock.model
+	end, Damage.IsGuardedBy, frame, false, nil, nil, lock.model)
+	if hits[1] == lock.hp then
+		strike.committed, strike.windup, strike.contactOrigin = lock.body.Position, remaining, frame
+	end
 end
 
 -- Recompute the bearing only for targeted attacks. A manually directed
@@ -185,6 +230,12 @@ function Strike.contact(fighter: Fighters.Fighter, strike: Strike, now: number):
 	local hits, box, size, points = Query.GetTargets(attacker, root, profile, admit, Damage.IsGuardedBy,
 		origin, false, nil, nil, if lock then lock.model else nil)
 	if lock then
+		local committed = strike.committed
+		strike.committed = nil -- only the first contact sample can use the windup allowance
+		if not hits[1] and committed and strike.windup
+			and History.finish(attacker, lock.model, strike.contactOrigin or strike.origin, committed, root.Position, lock.body, lock.hp, strike.windup) then
+			hits[1] = lock.hp
+		end
 		if not hits[1] and strike.ping > 0 then
 			local past = History.contact(attacker, lock.model, origin, profile, strike.origin.LookVector, now, strike.ping)
 			if past == lock.hp then hits[1] = past end

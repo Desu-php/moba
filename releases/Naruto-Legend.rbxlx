@@ -11183,7 +11183,7 @@ local Animations = require(script.Parent.AnimationController)
 local VFX = require(script.Parent.VFXController)
 local Rounds = require(script.Parent.RoundController)
 
-type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, automatic: boolean, character: Model, onShort: (() -> ())? }
+type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, automatic: boolean, target: Model?, character: Model, onShort: (() -> ())? }
 local CombatController = {}
 local attackRemote: RemoteEvent? = nil
 local snapshot: Protocol.Snapshot? = nil
@@ -11192,6 +11192,10 @@ local requestSerial = 0
 local localNextAttackAt = 0
 local localStep = 0
 local retryAfter = 0
+local plantUntil, approachingUntil = 0, 0
+local function clearFootwork()
+	plantUntil, approachingUntil = 0, 0
+end
 local currentProfile = Config.Profiles[Config.DefaultProfile]
 local seenStarted: { [Model]: number } = setmetatable({}, { __mode = "k" })
 local seenHits: { [Model]: {id:number,targets:{[Model]:boolean}} } = setmetatable({}, { __mode = "k" })
@@ -11204,6 +11208,7 @@ function CombatController.NextRequestId(): number
 end
 
 local function reset()
+	clearFootwork()
 	Animations.Stop()
 	snapshot, pending = nil, nil
 	localNextAttackAt, localStep, retryAfter = 0, 0, 0
@@ -11219,6 +11224,7 @@ local function reconcile(incoming: Protocol.Snapshot): boolean
 	localNextAttackAt = incoming.nextAttackAt
 	localStep = incoming.step
 	if incoming.mode == "Stunned" or incoming.mode == "Dead" then
+		clearFootwork()
 		Animations.Stop()
 		pending = nil
 	end
@@ -11244,7 +11250,7 @@ end
 
 -- Spend only the server-approved step, without replacing or cancelling the
 -- left stick's normal movement. A fixed world endpoint goes stale in a chase.
-local function approach(model: Model, step: Vector3, attack: Protocol.Attack)
+local function approach(model: Model, step: Vector3, attack: Protocol.Attack, exact: Model?)
 	local root = model:FindFirstChild("HumanoidRootPart")
 	local hp = model:FindFirstChildOfClass("Humanoid")
 	if not root or not root:IsA("BasePart") or not hp then return end
@@ -11256,7 +11262,9 @@ local function approach(model: Model, step: Vector3, attack: Protocol.Attack)
 	params.RespectCanCollide = true
 	params.CollisionGroup = root.CollisionGroup
 	local endAt = math.min(attack.endsAt, attack.hitAt + currentProfile.ContactWindow)
-	local speed = distance / math.max(.06, attack.hitAt - attack.startedAt)
+	-- A reliable confirmation can arrive before the focus marker. Spend
+	-- the same bounded step early enough for its movement to replicate.
+	local speed = distance / math.max(.06, (attack.hitAt - workspace:GetServerTimeNow()) * .5)
 	while distance > .01 do
 		local dt = RunService.PreSimulation:Wait()
 		if Players.LocalPlayer.Character ~= model or not root.Parent or not hp.Parent or hp.Health <= 0
@@ -11265,10 +11273,14 @@ local function approach(model: Model, step: Vector3, attack: Protocol.Attack)
 			or hp.Sit or hp.PlatformStand then return end
 		-- The reliable event can arrive a frame before the replicated focus.
 		local serial = (model:GetAttribute("CombatAttackSerial") or 0) :: number
-		if serial < attack.id then continue end
-		if serial ~= attack.id or model:GetAttribute("CombatState") ~= "Attacking" then return end
-		local focus = model:FindFirstChild("MeleeFocus")
-		local target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
+		if serial > attack.id or (serial == attack.id and model:GetAttribute("CombatState") ~= "Attacking") then return end
+		if model:GetAttribute("CombatState") == "Stunned" or (model:GetAttribute("AbilityId") or "") ~= "" then return end
+		local target: Instance? = exact
+		if not target then
+			if serial < attack.id then continue end
+			local focus = model:FindFirstChild("MeleeFocus")
+			target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
+		end
 		if not target then continue end
 		local body = target:FindFirstChild("HumanoidRootPart")
 		local victim = target:FindFirstChildOfClass("Humanoid")
@@ -11284,6 +11296,11 @@ local function approach(model: Model, step: Vector3, attack: Protocol.Attack)
 			or not workspace:Raycast(root.Position + move, -Vector3.yAxis * (hp.HipHeight + root.Size.Y/2 + .65), params) then return end
 		root.CFrame += move
 		distance -= amount
+	end
+	-- The step ended before the strike. Plant for just the remaining
+	-- windup, provided this is still the same swing.
+	if approachingUntil == attack.hitAt then
+		approachingUntil, plantUntil = 0, attack.hitAt
 	end
 end
 
@@ -11315,8 +11332,19 @@ local function onEvent(message: Protocol.Event)
 		if not attack or (seenStarted[character] or 0) >= attack.id then return end
 		seenStarted[character] = attack.id
 		if localCharacter then
-			if message.approachStep then task.spawn(approach, character, message.approachStep, attack) end
 			local predicted = pending
+			clearFootwork()
+			if message.approachStep then
+				-- A validated final step is still movement into reach. Do not
+				-- brake before the local character has taken it.
+				approachingUntil = attack.hitAt
+				local exact = if predicted and predicted.id == attack.requestId and predicted.automatic then predicted.target else nil
+				task.spawn(approach, character, message.approachStep, attack, exact)
+			elseif currentProfile.MeleeStyle ~= "" and currentProfile.MaxTargets == 1 then
+				-- Use the server clock. A delayed Started packet cannot add
+				-- another windup or immobilise the player during recovery.
+				plantUntil = attack.hitAt
+			end
 			local alreadyPlayed = predicted and predicted.id == attack.requestId and predicted.played and predicted.step == attack.step
 			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt, attack.id, attack.hitAt)
 			if not alreadyPlayed and workspace:GetServerTimeNow() < attack.endsAt then VFX.Swing(character, attack.step) end
@@ -11341,6 +11369,17 @@ local function onEvent(message: Protocol.Event)
 		if localCharacter and #hits > 0 then VFX.Shake(heavy) end
 		if message.hitboxCFrame and message.hitboxSize then VFX.DebugBox(message.hitboxCFrame, message.hitboxSize) end
 	end
+end
+
+function CombatController.WindingUp(): boolean
+	if plantUntil == 0 then return false end
+	if workspace:GetServerTimeNow() < plantUntil then return true end
+	plantUntil = 0
+	return false
+end
+
+function CombatController.Approaching(): boolean
+	return pending ~= nil or workspace:GetServerTimeNow() < approachingUntil
 end
 
 -- First presses may use the server's single early-input slot. A held
@@ -11377,7 +11416,7 @@ function CombatController.TryAttack(aim: Protocol.Aim, repeated: boolean, onShor
 	local step = AttackRules.nextStep(currentProfile.MeleeStyle, localStep, localNextAttackAt, dueAt)
 	local intent: Pending = {
 		id = CombatController.NextRequestId(), step = step, sentAt = now,
-		startAt = dueAt, played = false, onShort = onShort, automatic = aim.mode == "Auto" or aim.mode == "Pin", character = character,
+		startAt = dueAt, played = false, onShort = onShort, target = aim.target, automatic = aim.mode == "Auto" or aim.mode == "Pin", character = character,
 	}
 	pending = intent
 	-- The target may already appear closer here than on the server. Do not
@@ -11418,7 +11457,7 @@ function CombatController.Start()
 		if abilityConnection then abilityConnection:Disconnect() end
 		abilityConnection = character:GetAttributeChangedSignal("AbilityId"):Connect(function()
 			if character ~= Players.LocalPlayer.Character then return end
-			if character:GetAttribute("AbilityId") ~= "" then Animations.Stop(); pending = nil end
+			if character:GetAttribute("AbilityId") ~= "" then clearFootwork(); Animations.Stop(); pending = nil end
 		end)
 	end
 	Players.LocalPlayer.CharacterAdded:Connect(bindAbilities)
@@ -35915,7 +35954,7 @@ local horizontal = Vector3.new(1,0,1)
 
 type Order = {
 	actor: Model, life: any, started: number, held: boolean, sent: boolean,
-	mode: string, target: Model?, targetLife: any, locked: boolean,
+	mode: string, target: Model?, targetLife: any, locked: boolean, finishing: boolean?,
 	checkAt: number, pursueUntil: number, blockedAt: number?, from: Vector3, motion: Vector3?,
 	point: Vector3?, heading: Vector3?, retreat: boolean,
 }
@@ -36037,17 +36076,22 @@ local function swing(o: Order, heading: Vector3, mode: string, target: Model?)
 	-- A tap may reach the server before the final movement update. Only
 	-- an explicit rejection can resume it, once, for this exact order.
 	local onShort: (() -> ())? = nil
-	if not o.held and not o.sent and target and mode=="Auto" then
+	if not o.sent and target and mode=="Auto" and (not o.held or not touch()) then
 		local token = generation
 		onShort = function()
-			if generation ~= token or active or stick.Magnitude > .01 then return end
-			o.checkAt, o.motion = 0, nil
+			if o.held or generation ~= token or (active and active ~= o) then return end
+			if stick.Magnitude > .01 and not Rules.canApproach(stick.Unit:Dot(heading)) then return end
+			o.checkAt, o.motion, o.finishing = 0, nil, nil
 			active = o
 		end
 	end
 	local sent = Combat.TryAttack({heading=heading,mode=mode,target=target},o.sent,onShort)
 	if sent then o.sent = true end
-	if not o.held then active = nil end
+	if not o.held then
+		-- Continue only the last step of this one tap. A held order is
+		-- the only input allowed to launch another swing after contact.
+		if sent and o.motion and mode=="Auto" then o.finishing = true else active = nil end
+	end
 end
 
 local function freeSwing(o: Order)
@@ -36116,12 +36160,13 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	local hand = profile.MeleeStyle ~= "" and reach <= 6
 	local front = profile.HitboxSize.Z/2 - profile.HitboxOffset.Z
 	local stopAt = Orders.stopDistance(reach,front,radius,hand and not physical)
-	if hand and not physical and o.held then
+	local fleeing = lastPoint and target == previous and (point-lastPoint):Dot(heading)>.08
+	if hand and not physical then
 		-- Allow time for the first replicated position when the victim
 		-- reacts to our approach. Renew only when it is running away.
 		if target~=previous then
 			o.pursueUntil = if gap>reach then now+.3 else 0
-		elseif gap>Rules.assistReach(reach) or (lastPoint and (point-lastPoint):Dot(heading)>.08) then
+		elseif gap>Rules.assistReach(reach) or fleeing then
 			o.pursueUntil=now+.3
 		end
 		stopAt = Orders.pursuitDistance(stopAt,now<o.pursueUntil,hp.WalkSpeed)
@@ -36143,15 +36188,16 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 		o.blockedAt = nil
 	end
 	local direct = offset.Magnitude <= reach + radius
-	-- A single tap should finish its approach before releasing movement.
-	-- A held attack can request the short final step while still running.
-	if not o.held and o.motion then return end
+	if o.finishing then return end
 	local assist = not physical and profile.MeleeStyle~="" and Rules.inAssistCone(0,gap,offset.Y,reach)
 	local closing = o.motion ~= nil or (alignment and Rules.canApproach(alignment))
 	if not direct and (not assist or not closing) then
 		if retreat and not o.held then active=nil end
 		return
 	end
+	-- Issue a tap as soon as the target enters reach, even while moving.
+	-- Spend a final step outside reach only when needed to catch a runner.
+	if not direct and not fleeing and (hand or not o.held) then return end
 	-- A broad-phase radius is insufficient for obstacles, structures,
 	-- elongated bodies and weapons with a shorter box. Confirm the contact.
 	if not Combat.Ready(o.sent) then
@@ -36202,17 +36248,21 @@ end
 function Controller.Release()
 	local o = active
 	if not o then return end
-	if o.sent or not o.target or o.retreat or os.clock()-o.started >= Orders.HoldDelay then
+	if not o.target or o.retreat or os.clock()-o.started >= Orders.HoldDelay then
 		Controller.Cancel()
 	else
-		-- A short mouse click may still be approaching the clicked enemy.
-		o.held=false
+		-- A short click may still be moving or awaiting its server reply.
+		o.held, o.finishing = false, o.sent
 	end
 end
 
 function Controller.Motion(manual: Vector3): Vector3
 	stick = manual
 	local o = active
+	if o and o.finishing and not Combat.Approaching() then active, o = nil, nil end
+	-- Sample the stick even while planted. The first frame after contact
+	-- uses the latest direction, including a turn or a retreat.
+	if Combat.WindingUp() then return Vector3.zero end
 	if not o then return manual end
 	local now = os.clock()
 	local root,hp,profile = controlled(o.actor)
@@ -49765,6 +49815,9 @@ end
 -- loses contact. This only changes the stopping point for ordinary walking.
 function Orders.pursuitDistance(contact: number, running: boolean, speed: number): number
 	if not running then return contact end
+	-- Close to one body width when pursuing a running melee target.
+	-- Leave room for one more movement sample before the next order poll.
+	if contact <= 6 then return math.max(2.5, contact - speed * (.2 + Orders.Poll)) end
 	return math.max(3, contact - math.min(3.25, speed * .2))
 end
 
@@ -60769,6 +60822,42 @@ local function pastPosition(track: Track, at: number): Vector3?
 	return nil
 end
 
+-- Lead a running opponent only by the ground they covered in the last
+-- three samples. This influences a collision-tested step, never hit range.
+function History.stride(target: Model, position: Vector3, facing: Vector3, now: number, speed: number): number
+	local track = tracks[target]
+	if not track or track.life ~= target:GetAttribute("LifeId") or track.round ~= target:GetAttribute("RoundId")
+		or track.realm ~= target:GetAttribute("ObitoRealm") then return 0 end
+	local duration = 3 * interval
+	local past = pastPosition(track, now - duration)
+	if not past then return 0 end
+	local travel = position - past
+	if travel.Magnitude > speed * duration + .5 then return 0 end
+	return math.clamp(travel:Dot(facing), 0, speed * duration)
+end
+
+local function clearPath(attacker: Model, target: Model, from: Vector3, to: Vector3, past: Vector3): boolean
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = {attacker, target}
+	params.RespectCanCollide = true
+	return not Workspace:Raycast(from, to-from, params) and not Workspace:Raycast(from, past-from, params)
+end
+
+-- Only a real, already validated hero contact can finish as the victim walks
+-- out of reach during windup. Never grant a second approach, chase a blink,
+-- or let the attacker walk away and deal damage from across the gap.
+function History.finish(attacker: Model, target: Model, origin: CFrame, at: Vector3, from: Vector3,
+	body: BasePart, hp: Humanoid, windup: number): boolean
+	local present = body.Position
+	local advance = present - at
+	local allowed = math.min(4, hp.WalkSpeed * windup + .5)
+	local gap = present - from
+	if advance.Magnitude > allowed or advance:Dot(origin.LookVector) <= 0
+		or (from-origin.Position):Dot(origin.LookVector) < -.5 or (from-origin.Position).Magnitude > 4
+		or math.abs(gap.Y) > 2.5 or gap:Dot(origin.LookVector) <= 0 then return false end
+	return clearPath(attacker, target, from, present, at)
+end
+
 function History.contact(attacker: Model, target: Model, origin: CFrame, profile: Config.AttackProfile,
 	start: Vector3, now: number, ping: number): Humanoid?
 	local track = tracks[target]
@@ -60789,10 +60878,7 @@ function History.contact(attacker: Model, target: Model, origin: CFrame, profile
 		or delta:Dot(origin.LookVector) < profile.MinimumForwardDot * delta.Magnitude then return nil end
 	local p = origin:PointToObjectSpace(point)
 	if not Rules.inStrikeCone(p.X, -p.Z, p.Y, profile.MaxTargetDistance) then return nil end
-	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = {attacker, target}
-	params.RespectCanCollide = true
-	if Workspace:Raycast(origin.Position, delta, params) or Workspace:Raycast(origin.Position, present-origin.Position, params) then return nil end
+	if not clearPath(attacker, target, origin.Position, present, point) then return nil end
 	return hp
 end
 
@@ -61135,6 +61221,19 @@ local function heartbeat()
 		local active = fighter.logic.active
 		if not active and not fighter.logic.buffered and fighter.profileId~="Kurama" then continue end
 		local window = fighter.profile.ContactWindow
+		if active and not active.hitClaimed and window > 0 then
+			local strike = strikes[active]
+			if strike and not strike.direct and strike.follow and strike.locked
+				and strike.locked.model:GetAttribute("EntityKind") == "Hero" then
+				if now < active.hitAt and not strike.committed then
+					Strike.observe(fighter, strike, active.hitAt - now)
+				end
+				-- Position updates for the approved step may arrive after
+				-- the usual contact window. Sample only this hero, only in
+				-- actual reach, and never past the end of this swing.
+				window = active.endsAt - active.hitAt
+			end
+		end
 		local attack = if window > 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
 		if fighter.profileId=="Kurama" then
    local current=fighter.logic.active
@@ -355270,6 +355369,7 @@ export type Intent = {
 export type Strike = {
 	origin: CFrame, targets: {Humanoid}, locked: Lock?, follow: boolean,
 	heroesOnly: boolean, point: Vector3?, direct: boolean, ping: number,
+	committed: Vector3?, windup: number?, contactOrigin: CFrame?,
 }
 local Strike = {}
 local flat = Vector3.new(1, 0, 1)
@@ -355314,6 +355414,14 @@ function Strike.capture(fighter: Fighters.Fighter, aim: Protocol.Aim?): Intent?
 	}
 end
 
+local function historyPing(fighter: Fighters.Fighter, lock: Lock?, point: Vector3?): number
+	local profile = fighter.profile
+	if not fighter.player or not lock or point or profile.MeleeStyle == "" or profile.MaxTargetDistance > 6
+		or lock.model:GetAttribute("EntityKind") ~= "Hero" or lock.model:GetAttribute("CombatBodyRadius")
+		or lock.model:GetAttribute("NativeAoda") or lock.model:HasTag("MadaraWoodDragon") then return 0 end
+	return fighter.player:GetNetworkPing()
+end
+
 -- Resolve immediately before committing the cooldown. A directional swing
 -- may miss. An explicit target must pass the actual server query first.
 function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number): Strike?
@@ -355337,6 +355445,7 @@ function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number):
 		return (not exact or exact.model == model) and selectable(attacker, model, heroesOnly)
 	end
 	local direct, point = false, nil :: Vector3?
+	local ping = historyPing(fighter, exact, nil)
 	local targets: {Humanoid}
 	if profile.MeleeStyle ~= "" or exact then
 		local continuing = if profile.MaxTargetDistance <= 6
@@ -355344,6 +355453,13 @@ function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number):
 		local preferred = if continuing then fighter.swingTarget else nil
 		local hp, at, inReach = Query.Acquire(attacker, root, profile, admit, Damage.IsGuardedBy, preferred,
 			origin, intent.hint, if exact then exact.model else nil)
+		-- Equal-speed runners can stay outside the server's approach box
+		-- while already touching on the attacker's screen. Use the same
+		-- bounded history for admission and contact. Never add a lunge.
+		if exact and not inReach and ping > 0 and admit(exact.model)
+			and History.contact(attacker, exact.model, origin, profile, origin.LookVector, Workspace:GetServerTimeNow(), ping) == exact.hp then
+			hp, at, inReach = exact.hp, nil, true
+		end
 		if exact and (hp ~= exact.hp or (not inReach and
 			(fighter.humanoid.WalkSpeed <= 0 or fighter.humanoid.FloorMaterial == Enum.Material.Air))) then return nil end
 		targets = if hp then {hp} else {}
@@ -355359,12 +355475,11 @@ function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number):
 		locked = snapshot(model)
 		if not locked or locked.hp ~= first then return nil end
 	end
-	local rewind = locked and profile.MeleeStyle ~= "" and profile.MaxTargetDistance <= 6 and not point
-		and locked.model:GetAttribute("EntityKind") == "Hero" and not locked.model:GetAttribute("CombatBodyRadius")
+	if not exact then ping = historyPing(fighter, locked, point) end
 	return {
 		origin=origin, targets=targets, locked=locked, follow=exact ~= nil and point == nil,
 		heroesOnly=heroesOnly, direct=direct, point=point,
-		ping=if rewind and fighter.player then fighter.player:GetNetworkPing() else 0,
+		ping=ping,
 	}
 end
 
@@ -355396,6 +355511,10 @@ function Strike.direction(fighter: Fighters.Fighter, strike: Strike, windup: num
 	local delta = (position - origin.Position) * flat
 	local point = origin:PointToObjectSpace(position)
 	if strike.follow and delta.Magnitude > .001 then facing = delta.Unit end
+	if strike.direct and not strike.point and lock.model:GetAttribute("EntityKind") == "Hero"
+		and not lock.model:GetAttribute("CombatBodyRadius") then
+		strike.committed, strike.windup = position, windup
+	end
 	if not Rules.inAssistCone(point.X, -point.Z, point.Y, reach) then return facing, nil end
 	if reach > 6 and not strike.follow then
 		-- Preserve leading with a manually aimed long weapon.
@@ -355408,7 +355527,32 @@ function Strike.direction(fighter: Fighters.Fighter, strike: Strike, windup: num
 		facing = delta.Unit
 	end
 	local distance = Rules.approachStep(delta.Magnitude, point.Y, reach, strike.direct)
+	if distance > 0 and strike.follow and reach <= 6 and lock.model:GetAttribute("EntityKind") == "Hero" then
+		local lead = History.stride(lock.model, position, facing, Workspace:GetServerTimeNow(), lock.hp.WalkSpeed)
+		distance = math.min(Rules.MaxStep, distance + lead)
+	end
 	return facing, safeStep(fighter, facing, distance)
+end
+
+-- A legal step can complete before the damage frame. Remember the
+-- first real contact, without rewarding an untravelled step. The cheap
+-- distance check keeps overlap queries out of the approach loop.
+function Strike.observe(fighter: Fighters.Fighter, strike: Strike, remaining: number)
+	local lock = strike.locked
+	if not lock or not strike.follow or strike.direct or strike.committed or lock.model:GetAttribute("EntityKind") ~= "Hero"
+		or lock.model:GetAttribute("CombatBodyRadius") or not sameLife(lock) then return end
+	local root = fighter.root
+	local delta = lock.body.Position - root.Position
+	local heading = delta * flat
+	if delta.Magnitude > fighter.profile.MaxTargetDistance or heading.Magnitude <= .001
+		or not attackable(fighter.character, lock.model) then return end
+	local frame = CFrame.lookAlong(root.Position, heading.Unit)
+	local hits = Query.GetTargets(fighter.character, root, fighter.profile, function(m)
+		return m == lock.model
+	end, Damage.IsGuardedBy, frame, false, nil, nil, lock.model)
+	if hits[1] == lock.hp then
+		strike.committed, strike.windup, strike.contactOrigin = lock.body.Position, remaining, frame
+	end
 end
 
 -- Recompute the bearing only for targeted attacks. A manually directed
@@ -355434,6 +355578,12 @@ function Strike.contact(fighter: Fighters.Fighter, strike: Strike, now: number):
 	local hits, box, size, points = Query.GetTargets(attacker, root, profile, admit, Damage.IsGuardedBy,
 		origin, false, nil, nil, if lock then lock.model else nil)
 	if lock then
+		local committed = strike.committed
+		strike.committed = nil -- only the first contact sample can use the windup allowance
+		if not hits[1] and committed and strike.windup
+			and History.finish(attacker, lock.model, strike.contactOrigin or strike.origin, committed, root.Position, lock.body, lock.hp, strike.windup) then
+			hits[1] = lock.hp
+		end
 		if not hits[1] and strike.ping > 0 then
 			local past = History.contact(attacker, lock.model, origin, profile, strike.origin.LookVector, now, strike.ping)
 			if past == lock.hp then hits[1] = past end

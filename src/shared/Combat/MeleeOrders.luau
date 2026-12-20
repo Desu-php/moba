@@ -51,6 +51,9 @@ end
 -- loses contact. This only changes the stopping point for ordinary walking.
 function Orders.pursuitDistance(contact: number, running: boolean, speed: number): number
 	if not running then return contact end
+	-- Close to one body width when pursuing a running melee target.
+	-- Leave room for one more movement sample before the next order poll.
+	if contact <= 6 then return math.max(2.5, contact - speed * (.2 + Orders.Poll)) end
 	return math.max(3, contact - math.min(3.25, speed * .2))
 end
 

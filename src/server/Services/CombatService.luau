@@ -320,6 +320,19 @@ local function heartbeat()
 		local active = fighter.logic.active
 		if not active and not fighter.logic.buffered and fighter.profileId~="Kurama" then continue end
 		local window = fighter.profile.ContactWindow
+		if active and not active.hitClaimed and window > 0 then
+			local strike = strikes[active]
+			if strike and not strike.direct and strike.follow and strike.locked
+				and strike.locked.model:GetAttribute("EntityKind") == "Hero" then
+				if now < active.hitAt and not strike.committed then
+					Strike.observe(fighter, strike, active.hitAt - now)
+				end
+				-- Position updates for the approved step may arrive after
+				-- the usual contact window. Sample only this hero, only in
+				-- actual reach, and never past the end of this swing.
+				window = active.endsAt - active.hitAt
+			end
+		end
 		local attack = if window > 0 then State.ContactSample(fighter.logic, now, window) else State.ClaimHit(fighter.logic, now)
 		if fighter.profileId=="Kurama" then
    local current=fighter.logic.active

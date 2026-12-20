@@ -4,6 +4,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $modules = @{
     'PROTOCOL' = 'src/shared/Combat/CombatProtocol.luau'
     'QUERY' = 'src/shared/Combat/MeleeQuery.luau'
+    'HISTORY' = 'src/server/Services/MeleeHistory.luau'
     'STRIKE' = 'src/server/Services/MeleeStrike.luau'
     'SERVICE' = 'src/server/Services/CombatService.luau'
 }
