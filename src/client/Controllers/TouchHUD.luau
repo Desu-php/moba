@@ -53,7 +53,7 @@ end
 function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextButton})
 	Skills.mount(screen)
 	local attack=attackButton(panel)
-	-- The tree occupies the ring while the finger is down. Leave visibility
+	-- A held technique reserves the ring for its stick, branch and cancel. Leave visibility
 	-- and slot positions owned by the hero controllers, even on a level-up.
 	local masks:{[TextButton]:UIScale}={}
 	local function mask(button:TextButton,hidden:boolean)
@@ -67,7 +67,7 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		scale.Scale=if hidden then 0 else 1
 	end
 	game:GetService("Players").LocalPlayer:GetAttributeChangedSignal("TouchSkillHeld"):Connect(function()
-		local owner=Skills.bookOwner()
+		local owner=Skills.heldButton()
 		mask(attack,owner~=nil)
 		for _,button in buttons do
 			mask(button,owner~=nil and button~=owner)

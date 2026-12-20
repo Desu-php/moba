@@ -109,8 +109,6 @@ local function loadSelector()
 end
 local skills=loadSelector()
 skills.mount(screen)
-cancel.AbsoluteSize=cancel.Size
-cancel.AbsolutePosition=Vector2.new(553,74)
 local book, direct=object(), object()
 book.AbsoluteSize, direct.AbsoluteSize=Vector2.new(56,56),Vector2.new(56,56)
 book.AbsolutePosition, direct.AbsolutePosition=Vector2.new(692,272),Vector2.new(692,272)
@@ -136,6 +134,10 @@ end
 local function move(finger,x,y)
 	finger.Position=Vector2.new(x,y)
 	input.TouchMoved:Fire(finger)
+end
+local function toCancel(finger)
+	local center=cancel.Position+screen.AbsolutePosition
+	move(finger,center.X,center.Y)
 end
 local function finish(finger,button)
 	finger.UserInputState="End"
@@ -196,7 +198,7 @@ check(#calls==4 and calls[4].delta.X==22 and calls[4].delta.Y==-40,"direct techn
 
 finger=begin(book)
 choose(2)
-move(finger,579,100)
+toCancel(finger)
 finish(finger,book)
 check(#calls==4 and not skills.busy(),"cancel zone discards release")
 finger=begin(book)
@@ -240,6 +242,8 @@ selected="ObitoTravel"
 begin(book)
 tick()
 check(not skills.busy() and cancel.Visible,"travel targeting keeps exclusive control")
+local px,py=Layout.pendingCancel(screen.AbsoluteSize.X,screen.AbsoluteSize.Y)
+check(cancel.Position.X==px and cancel.Position.Y==py,"pending cancel clears the live skill ring")
 cancel.Activated:Fire()
 check(selected==nil,"cancel button exits manual targeting")
 finger=begin(book)
@@ -260,7 +264,7 @@ finger=begin(book)
 move(finger,720,260)
 tick()
 check(preview and preview.point.Y==-40,"a single unlocked technique accepts a directional drag")
-move(finger,579,100)
+toCancel(finger)
 check(not preview,"cancel clears the last target preview")
 finish(finger,book)
 input.PreferredInput="KeyboardAndMouse"
@@ -283,7 +287,7 @@ for _,dy in {-50,50} do
 	check(sights[#sights]==-dy and #calls==7,"vertical swipe selects sight direction without toggling Byakugan")
 end
 finger=begin(eye)
-move(finger,579,100)
+toCancel(finger)
 finish(finger,eye)
 check(#sights==2 and #calls==7,"cancel suppresses both actions")
 entries={first,second,third}
@@ -356,4 +360,34 @@ tick(.15)
 check(controls.TouchBranch.Visible and not controls.AimStick.Visible,"restore book if selected aim becomes unavailable")
 finish(finger,book)
 check(#calls==8 and rejection=="Silenced","neighbour under the stick is not selected automatically")
+unavailable={}
+finger=begin(book)
+local before=cancel.Position
+choose(2)
+tick(.2)
+local after=cancel.Position
+check((before-after).Magnitude>10 and math.abs((after+screen.AbsolutePosition-leaf(2)).Magnitude-104)<1,"cross follows settled leaf")
+toCancel(finger)
+tick(.2)
+check(not preview and cancel.Position==after,"cancel stays where it was drawn")
+finish(finger,book)
+check(#calls==8 and not cancel.Visible,"cancel on locked stick never commits")
+finger=begin(direct)
+local toward=cancel.Position+screen.AbsolutePosition-finger.Position
+local edge=finger.Position+toward/(toward.Magnitude/68)
+move(finger,edge.X,edge.Y)
+check(preview and preview.id=="Shot","full distance aim is safe toward the cross")
+toCancel(finger)
+move(finger,edge.X,edge.Y)
+check(preview and preview.id=="Shot","leaving cancel restores aim")
+finish(finger,direct)
+check(#calls==9,"release after leaving cancel casts once")
+finger=begin(book)
+choose(3)
+tick(.2)
+check(controls.TouchBranch.Visible and not controls.AimStick.Visible,"self cast keeps the other options")
+check((cancel.Position+screen.AbsolutePosition-leaf(3)).Magnitude<130,"cancel beside the held self cast")
+toCancel(finger)
+finish(finger,book)
+check(#calls==9,"cancel self cast")
 print("PASS TouchSkills",checks,"checks")

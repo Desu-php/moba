@@ -5664,7 +5664,7 @@ end
 function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextButton})
 	Skills.mount(screen)
 	local attack=attackButton(panel)
-	-- The tree occupies the ring while the finger is down. Leave visibility
+	-- A held technique reserves the ring for its stick, branch and cancel. Leave visibility
 	-- and slot positions owned by the hero controllers, even on a level-up.
 	local masks:{[TextButton]:UIScale}={}
 	local function mask(button:TextButton,hidden:boolean)
@@ -5678,7 +5678,7 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		scale.Scale=if hidden then 0 else 1
 	end
 	game:GetService("Players").LocalPlayer:GetAttributeChangedSignal("TouchSkillHeld"):Connect(function()
-		local owner=Skills.bookOwner()
+		local owner=Skills.heldButton()
 		mask(attack,owner~=nil)
 		for _,button in buttons do
 			mask(button,owner~=nil and button~=owner)
@@ -5794,7 +5794,7 @@ return TouchHUD
 -- Centres measured inward from the lower-right corner of the device-safe area.
 local Layout = {
 	Width=262, Height=100, AttackX=128, AttackY=128, AttackSize=82,
-	Radius=92, Size=56, DiscSize=46,
+	Radius=92, Size=56, DiscSize=46, CancelSize=46,
 }
 
 -- Only visible heroes take a row. Keep the local bar closest to its owner,
@@ -5833,7 +5833,7 @@ end
 -- Branches grow into the safe area above the held seal. A second tier
 -- shares the same roots, so even the longest book fits without scrolling.
 export type Leaf = {x:number, y:number, parent:number}
-export type Branch = {leaves:{Leaf}, size:number, pitch:number, row:number, x:number, y:number}
+export type Branch = {leaves:{Leaf}, size:number, pitch:number, row:number, x:number, y:number, rootX:number, rootY:number}
 function Layout.branch(w:number, h:number, x:number, y:number, count:number):Branch
 	local size = math.clamp(math.floor(math.min(h/8, w/14)), 42, 60)
 	local columns = if count <= 5 then count else math.ceil(count/2)
@@ -5845,7 +5845,7 @@ function Layout.branch(w:number, h:number, x:number, y:number, count:number):Bra
 	local cx = math.clamp(x, margin+span/2, math.max(margin+span/2,w-margin-span/2))
 	local cy = math.max(58+size/2+(if high then row else 0), y-2*row)
 	-- For a high slot on a short phone, move the fork inwards instead of
-	-- covering either the original touch or the cancel button.
+	-- covering the original touch.
 	if y-cy < size*1.55 then
 		cx = math.max(w*.23+size/2+span/2, x-size*1.85-span/2)
 	end
@@ -5857,7 +5857,59 @@ function Layout.branch(w:number, h:number, x:number, y:number, count:number):Bra
 		local parent = if outer then col+1 else 0
 		table.insert(leaves,{x=cx+(col-(width-1)/2)*pitch, y=if outer then cy-row else cy, parent=parent})
 	end
-	return {leaves=leaves, size=size, pitch=pitch, row=row, x=cx, y=cy+row*.92}
+	return {leaves=leaves, size=size, pitch=pitch, rootX=x,rootY=y,row=row, x=cx, y=cy+row*.92}
+end
+
+-- Once the finger lifts, the attack ring is live again. Keep the tap
+-- target just outside it for a pending world target, Kamui or item throw.
+function Layout.pendingCancel(w:number,h:number):(number,number)
+	local scale=Layout.metrics(w,h)
+	return w-(Layout.AttackX-86)*scale,h-(Layout.AttackY+136)*scale
+end
+
+-- Keep cancel outside the 68 px full-range drag. Try diagonals first, then
+-- shallower angles for the narrow strip between the inventory and a book.
+local bearings = {-45,-135,0,180,-90,45,135,90,-25,-155,25,155,-20,-160,-30,-150}
+-- The longer offsets are for a seal surrounded by other visible leaves.
+local reaches = {104,92,128,152,176}
+local margin = Layout.CancelSize/2+3
+
+local function blocksBranch(branch:Branch,x:number,y:number,dx:number,dy:number):boolean
+	for _,leaf in branch.leaves do
+		local lx,ly=leaf.x-x,leaf.y-y
+		if (lx-dx)^2+(ly-dy)^2<(branch.size/2+margin)^2 then return true end
+		-- Perpendicular distance from the cross to the swipe towards this seal.
+		local dot=lx*dx+ly*dy
+		if dot>0 and dot<lx*lx+ly*ly and (lx*dy-ly*dx)^2<(lx*lx+ly*ly)*(Layout.CancelSize/2+1)^2 then
+			return true
+		end
+	end
+	return false
+end
+
+function Layout.cancel(w:number,h:number,x:number,y:number,branch:Branch?):(number,number)
+	if w<2*margin or h<54+2*margin then return w/2,h/2 end
+	local scale,center=Layout.metrics(w,h)
+	local right=center+Layout.Width*scale/2+margin
+	local top=h-Layout.Height*scale-6-margin
+	local fallbackX,fallbackY=math.max(margin,x-reaches[1]),math.clamp(y,margin,h-margin)
+	for _,reach in reaches do
+		for _,angle in bearings do
+			local cx=math.clamp(x+math.cos(math.rad(angle))*reach,margin,w-margin)
+			local cy=math.clamp(y+math.sin(math.rad(angle))*reach,54+margin,h-margin)
+			local dx,dy=cx-x,cy-y
+			if dx*dx+dy*dy<=(68+Layout.CancelSize/2)^2 then continue end
+			if branch then
+				if (cx-branch.rootX)^2+(cy-branch.rootY)^2<(Layout.Size*scale/2+margin)^2 then continue end
+				if blocksBranch(branch,x,y,dx,dy) then continue end
+			end
+			if cy<=top or cx>=right then return cx,cy end
+			-- On very small viewports prefer crossing the status bar to
+			-- covering a choice or shortening the usable aim distance.
+			fallbackX,fallbackY=cx,cy
+		end
+	end
+	return fallbackX,fallbackY
 end
 
 -- Include the gaps between neighbouring seals, but never wrap across a row.
@@ -6021,7 +6073,7 @@ type Resolve = () -> ({Choice},boolean)
 type Status = {reason:string?, badge:string?, cost:number, cooling:boolean}
 type Gesture = {
 	input:InputObject, button:TextButton, resolve:Resolve, choices:{Choice}, book:boolean,
-	start:Vector2, layout:Layout.Branch?, index:number, hover:number?, since:number,
+	start:Vector2, layout:Layout.Branch?, cancelCenter:Vector2, index:number, hover:number?, since:number,
 	aimCenter:Vector2?, rearm:Vector2?, delta:Vector2?, cancel:boolean, blocked:()->boolean,
 	status:{Status}, nextUpdate:number, nextPreview:number,
 }
@@ -6117,9 +6169,7 @@ end
 
 local function move(g:Gesture,now:number)
 	local p=position(g.input)
-	local cancel=view.cancel
-	local origin=cancel.AbsolutePosition+cancel.AbsoluteSize/2-screen.AbsolutePosition
-	local over=(p-origin).Magnitude<cancel.AbsoluteSize.X*.62
+	local over=(p-g.cancelCenter).Magnitude<=Layout.CancelSize/2
 	local dirty=g.cancel~=over or now>=g.nextUpdate
 	if now>=g.nextUpdate then
 		refresh(g,now)
@@ -6128,6 +6178,7 @@ local function move(g:Gesture,now:number)
 			-- Restore the branch. A finger already over a neighbour must
 			-- move deliberately before the new technique can be selected.
 			g.aimCenter,g.hover,g.rearm=nil,nil,p
+			g.cancelCenter=view.placeCancel(g.start,g.layout)
 		end
 	end
 	if g.rearm and (p-g.rearm).Magnitude>10 then g.rearm=nil end
@@ -6143,8 +6194,18 @@ local function move(g:Gesture,now:number)
 					g.hover,g.since,g.index=hit,now,hit
 					g.status[hit]=status(g.choices[hit])
 					dirty=true
-				elseif now-g.since>=settle and not g.status[hit].reason and aimId(g.choices[hit]) then
-					g.aimCenter=p
+				elseif now-g.since>=settle and not g.status[hit].reason then
+					-- Re-anchor only on a deliberate hold. A moving finger must
+					-- be able to reach the cross it already saw during a swipe.
+					g.since=math.huge
+					if aimId(g.choices[hit]) then
+						g.aimCenter=p
+						g.cancelCenter=view.placeCancel(p,nil)
+					else
+						-- Self casts keep the other options available.
+						local leaf=layout.leaves[hit]
+						g.cancelCenter=view.placeCancel(Vector2.new(leaf.x,leaf.y),layout)
+					end
 					dirty=true
 				end
 			elseif g.hover then
@@ -6215,9 +6276,11 @@ function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,deskt
 		CombatInput.StopTouchAttack()
 		Abilities.CancelCloneCommand()
 		local now=os.clock()
-		local g:Gesture={input=input,button=button,resolve=resolve,choices=choices,book=book,start=position(input),
+		local start=position(input)
+		local layout=view.open(button,if book then #choices else 0)
+		local g:Gesture={input=input,button=button,resolve=resolve,choices=choices,book=book,start=start,
 			index=0,cancel=false,since=now,blocked=blocked,status={},nextUpdate=0,nextPreview=0,
-			layout=view.open(button,if book then #choices else 0)}
+			layout=layout,cancelCenter=view.placeCancel(start,layout)}
 		held=g
 		player:SetAttribute("TouchSkillHeld",true)
 		refresh(g,now)
@@ -6227,9 +6290,9 @@ function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,deskt
 end
 
 function Skills.busy():boolean return held~=nil end
-function Skills.bookOwner():TextButton?
+function Skills.heldButton():TextButton?
 	local g=held
-	return if g and g.layout then g.button else nil
+	return if g then g.button else nil
 end
 
 function Skills.mount(gui:ScreenGui)
@@ -6238,7 +6301,10 @@ function Skills.mount(gui:ScreenGui)
 	view.cancel.Activated:Connect(function()
 		if not held then Abilities.CancelCloneCommand() end
 	end)
-	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(clear)
+	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		clear()
+		view.cancel.Visible=false
+	end)
 	Input.TouchMoved:Connect(function(input:InputObject)
 		local g=held
 		if g and input==g.input then move(g,os.clock()) end
@@ -6253,7 +6319,9 @@ function Skills.mount(gui:ScreenGui)
 	Run.Heartbeat:Connect(function()
 		local g=held
 		if not g then
-			view.cancel.Visible=Skills.enabled() and (Abilities.SelectedAbility()~=nil or Throw.selected()~=nil)
+			local pending=Skills.enabled() and (Abilities.SelectedAbility()~=nil or Throw.selected()~=nil)
+			if pending and not view.cancel.Visible then view.placeCancel(nil,nil)
+			elseif not pending then view.cancel.Visible=false end
 			return
 		end
 		if not valid(g) or g.input.UserInputState==Enum.UserInputState.Cancel then clear(); return end
@@ -6366,7 +6434,7 @@ function Branch.new(screen:ScreenGui)
 	fork.BackgroundColor3=View.Brass
 	fork.ZIndex=2
 	View.rim(fork,View.Ink,2)
-	local panel=View.frame(screen,"TouchSelection",UDim2.fromOffset(116,48),UDim2.new(1,-64,0,5))
+	local panel=View.frame(screen,"TouchSelection",UDim2.fromOffset(116,48),UDim2.new(1,-8,0,5))
 	panel.AnchorPoint=Vector2.new(1,0)
 	panel.Visible=false
 	panel.ZIndex=12
@@ -6411,17 +6479,28 @@ function Branch.new(screen:ScreenGui)
 	cancel.BackgroundTransparency=.1
 	cancel.Visible=false
 	cancel.ZIndex=14
-	cancel.Size=UDim2.fromOffset(46,46)
-	cancel.Position=UDim2.new(1,-33,0,29)
+	cancel.Size=UDim2.fromOffset(Layout.CancelSize,Layout.CancelSize)
 	View.round(cancel)
 	View.rim(cancel,View.Ember,2)
 	cancel.Parent=screen
 
+	local function placeCancel(origin:Vector2?,layout:Layout.Branch?):Vector2
+		local size=screen.AbsoluteSize
+		local x,y
+		if origin then
+			x,y=Layout.cancel(size.X,size.Y,origin.X,origin.Y,layout)
+		else
+			x,y=Layout.pendingCancel(size.X,size.Y)
+		end
+		cancel.Position=UDim2.fromOffset(x,y)
+		cancel.BackgroundColor3=View.Ink
+		cancel.Visible=true
+		return Vector2.new(x,y)
+	end
+
 	local function open(button:TextButton,count:number):Layout.Branch?
 		cursor.Parent=button
 		cursor.Visible=true
-		cancel.BackgroundColor3=View.Ink
-		cancel.Visible=true
 		tree.Visible=count>1
 		if not tree.Visible then return nil end
 		local root=button.AbsolutePosition+button.AbsoluteSize/2-screen.AbsolutePosition
@@ -6463,10 +6542,9 @@ function Branch.new(screen:ScreenGui)
 
 	local function describe(hero:string,id:string,cost:number,reason:string?,over:boolean)
 		local unavailable=reason~=nil
-		-- The finger can cover the chosen seal. Mirror its artwork by the
-		-- cancel button, without putting names over the branch or the field.
+		-- The finger can cover the chosen seal. Mirror its artwork at the top.
 		local message=reason or (if id=="NejiEye" then "↑ Вдаль  ↓ Вокруг" else nil)
-		local width=if message then math.clamp((screen.AbsoluteSize.X-470)/2-68,126,208)
+		local width=if message then math.clamp((screen.AbsoluteSize.X-470)/2-12,126,208)
 			elseif cost>0 then 90 else 48
 		panel.Size=UDim2.fromOffset(width,48)
 		panel.Visible=not over
@@ -6495,7 +6573,7 @@ function Branch.new(screen:ScreenGui)
 		stick.Visible=false
 	end
 
-	return {open=open,option=option,describe=describe,aim=aim,close=close,cancel=cancel}
+	return {open=open,option=option,describe=describe,aim=aim,close=close,cancel=cancel,placeCancel=placeCancel}
 end
 return Branch
 ]]></ProtectedString>

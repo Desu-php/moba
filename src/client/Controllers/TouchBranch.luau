@@ -96,7 +96,7 @@ function Branch.new(screen:ScreenGui)
 	fork.BackgroundColor3=View.Brass
 	fork.ZIndex=2
 	View.rim(fork,View.Ink,2)
-	local panel=View.frame(screen,"TouchSelection",UDim2.fromOffset(116,48),UDim2.new(1,-64,0,5))
+	local panel=View.frame(screen,"TouchSelection",UDim2.fromOffset(116,48),UDim2.new(1,-8,0,5))
 	panel.AnchorPoint=Vector2.new(1,0)
 	panel.Visible=false
 	panel.ZIndex=12
@@ -141,17 +141,28 @@ function Branch.new(screen:ScreenGui)
 	cancel.BackgroundTransparency=.1
 	cancel.Visible=false
 	cancel.ZIndex=14
-	cancel.Size=UDim2.fromOffset(46,46)
-	cancel.Position=UDim2.new(1,-33,0,29)
+	cancel.Size=UDim2.fromOffset(Layout.CancelSize,Layout.CancelSize)
 	View.round(cancel)
 	View.rim(cancel,View.Ember,2)
 	cancel.Parent=screen
 
+	local function placeCancel(origin:Vector2?,layout:Layout.Branch?):Vector2
+		local size=screen.AbsoluteSize
+		local x,y
+		if origin then
+			x,y=Layout.cancel(size.X,size.Y,origin.X,origin.Y,layout)
+		else
+			x,y=Layout.pendingCancel(size.X,size.Y)
+		end
+		cancel.Position=UDim2.fromOffset(x,y)
+		cancel.BackgroundColor3=View.Ink
+		cancel.Visible=true
+		return Vector2.new(x,y)
+	end
+
 	local function open(button:TextButton,count:number):Layout.Branch?
 		cursor.Parent=button
 		cursor.Visible=true
-		cancel.BackgroundColor3=View.Ink
-		cancel.Visible=true
 		tree.Visible=count>1
 		if not tree.Visible then return nil end
 		local root=button.AbsolutePosition+button.AbsoluteSize/2-screen.AbsolutePosition
@@ -193,10 +204,9 @@ function Branch.new(screen:ScreenGui)
 
 	local function describe(hero:string,id:string,cost:number,reason:string?,over:boolean)
 		local unavailable=reason~=nil
-		-- The finger can cover the chosen seal. Mirror its artwork by the
-		-- cancel button, without putting names over the branch or the field.
+		-- The finger can cover the chosen seal. Mirror its artwork at the top.
 		local message=reason or (if id=="NejiEye" then "↑ Вдаль  ↓ Вокруг" else nil)
-		local width=if message then math.clamp((screen.AbsoluteSize.X-470)/2-68,126,208)
+		local width=if message then math.clamp((screen.AbsoluteSize.X-470)/2-12,126,208)
 			elseif cost>0 then 90 else 48
 		panel.Size=UDim2.fromOffset(width,48)
 		panel.Visible=not over
@@ -225,6 +235,6 @@ function Branch.new(screen:ScreenGui)
 		stick.Visible=false
 	end
 
-	return {open=open,option=option,describe=describe,aim=aim,close=close,cancel=cancel}
+	return {open=open,option=option,describe=describe,aim=aim,close=close,cancel=cancel,placeCancel=placeCancel}
 end
 return Branch

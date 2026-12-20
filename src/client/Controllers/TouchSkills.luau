@@ -18,7 +18,7 @@ type Resolve = () -> ({Choice},boolean)
 type Status = {reason:string?, badge:string?, cost:number, cooling:boolean}
 type Gesture = {
 	input:InputObject, button:TextButton, resolve:Resolve, choices:{Choice}, book:boolean,
-	start:Vector2, layout:Layout.Branch?, index:number, hover:number?, since:number,
+	start:Vector2, layout:Layout.Branch?, cancelCenter:Vector2, index:number, hover:number?, since:number,
 	aimCenter:Vector2?, rearm:Vector2?, delta:Vector2?, cancel:boolean, blocked:()->boolean,
 	status:{Status}, nextUpdate:number, nextPreview:number,
 }
@@ -114,9 +114,7 @@ end
 
 local function move(g:Gesture,now:number)
 	local p=position(g.input)
-	local cancel=view.cancel
-	local origin=cancel.AbsolutePosition+cancel.AbsoluteSize/2-screen.AbsolutePosition
-	local over=(p-origin).Magnitude<cancel.AbsoluteSize.X*.62
+	local over=(p-g.cancelCenter).Magnitude<=Layout.CancelSize/2
 	local dirty=g.cancel~=over or now>=g.nextUpdate
 	if now>=g.nextUpdate then
 		refresh(g,now)
@@ -125,6 +123,7 @@ local function move(g:Gesture,now:number)
 			-- Restore the branch. A finger already over a neighbour must
 			-- move deliberately before the new technique can be selected.
 			g.aimCenter,g.hover,g.rearm=nil,nil,p
+			g.cancelCenter=view.placeCancel(g.start,g.layout)
 		end
 	end
 	if g.rearm and (p-g.rearm).Magnitude>10 then g.rearm=nil end
@@ -140,8 +139,18 @@ local function move(g:Gesture,now:number)
 					g.hover,g.since,g.index=hit,now,hit
 					g.status[hit]=status(g.choices[hit])
 					dirty=true
-				elseif now-g.since>=settle and not g.status[hit].reason and aimId(g.choices[hit]) then
-					g.aimCenter=p
+				elseif now-g.since>=settle and not g.status[hit].reason then
+					-- Re-anchor only on a deliberate hold. A moving finger must
+					-- be able to reach the cross it already saw during a swipe.
+					g.since=math.huge
+					if aimId(g.choices[hit]) then
+						g.aimCenter=p
+						g.cancelCenter=view.placeCancel(p,nil)
+					else
+						-- Self casts keep the other options available.
+						local leaf=layout.leaves[hit]
+						g.cancelCenter=view.placeCancel(Vector2.new(leaf.x,leaf.y),layout)
+					end
 					dirty=true
 				end
 			elseif g.hover then
@@ -212,9 +221,11 @@ function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,deskt
 		CombatInput.StopTouchAttack()
 		Abilities.CancelCloneCommand()
 		local now=os.clock()
-		local g:Gesture={input=input,button=button,resolve=resolve,choices=choices,book=book,start=position(input),
+		local start=position(input)
+		local layout=view.open(button,if book then #choices else 0)
+		local g:Gesture={input=input,button=button,resolve=resolve,choices=choices,book=book,start=start,
 			index=0,cancel=false,since=now,blocked=blocked,status={},nextUpdate=0,nextPreview=0,
-			layout=view.open(button,if book then #choices else 0)}
+			layout=layout,cancelCenter=view.placeCancel(start,layout)}
 		held=g
 		player:SetAttribute("TouchSkillHeld",true)
 		refresh(g,now)
@@ -224,9 +235,9 @@ function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,deskt
 end
 
 function Skills.busy():boolean return held~=nil end
-function Skills.bookOwner():TextButton?
+function Skills.heldButton():TextButton?
 	local g=held
-	return if g and g.layout then g.button else nil
+	return if g then g.button else nil
 end
 
 function Skills.mount(gui:ScreenGui)
@@ -235,7 +246,10 @@ function Skills.mount(gui:ScreenGui)
 	view.cancel.Activated:Connect(function()
 		if not held then Abilities.CancelCloneCommand() end
 	end)
-	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(clear)
+	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		clear()
+		view.cancel.Visible=false
+	end)
 	Input.TouchMoved:Connect(function(input:InputObject)
 		local g=held
 		if g and input==g.input then move(g,os.clock()) end
@@ -250,7 +264,9 @@ function Skills.mount(gui:ScreenGui)
 	Run.Heartbeat:Connect(function()
 		local g=held
 		if not g then
-			view.cancel.Visible=Skills.enabled() and (Abilities.SelectedAbility()~=nil or Throw.selected()~=nil)
+			local pending=Skills.enabled() and (Abilities.SelectedAbility()~=nil or Throw.selected()~=nil)
+			if pending and not view.cancel.Visible then view.placeCancel(nil,nil)
+			elseif not pending then view.cancel.Visible=false end
 			return
 		end
 		if not valid(g) or g.input.UserInputState==Enum.UserInputState.Cancel then clear(); return end
