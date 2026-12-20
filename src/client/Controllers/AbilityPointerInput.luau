@@ -10,7 +10,10 @@ function Pointer.overHUD(position: Vector2): boolean
 	local gui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	if not gui then return false end
 	local hud = gui:FindFirstChild("AbilityHUD")
+	local layout = if hud and Input.PreferredInput == Enum.PreferredInput.Touch then hud:FindFirstChild("Abilities") else nil
 	for _, object in gui:GetGuiObjectsAtPosition(position.X, position.Y) do
+		-- The mobile layout frame includes empty space between buttons.
+		if object == layout then continue end
 		if (hud and object:IsDescendantOf(hud)) or object:IsA("GuiButton") then return true end
 	end
 	return false

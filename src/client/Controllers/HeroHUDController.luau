@@ -469,7 +469,7 @@ function HUD.Start()
    if priority and (owned[priority] or upgraded[priority]) then priority = nil end
    if not shade.Visible then
     if Input.PreferredInput == Enum.PreferredInput.Touch and (player:GetAttribute("TouchSkillHeld") or player:GetAttribute("SelectingCloneTarget")
-     or player:GetAttribute("StatsOpen") or player:GetAttribute("DeveloperConsoleOpen")) then
+     or player:GetAttribute("SelectingItem") or player:GetAttribute("StatsOpen") or player:GetAttribute("DeveloperConsoleOpen")) then
      quick.dock.Visible = false
      return
     end
@@ -818,7 +818,7 @@ function HUD.Start()
   for _,key in {"Eliminated","Spectating","HeroSelectionOpen","TeamId"} do
    player:GetAttributeChangedSignal(key):Connect(refresh)
   end
-  for _,key in {"TouchSkillHeld","SelectingCloneTarget","StatsOpen","DeveloperConsoleOpen"} do
+  for _,key in {"TouchSkillHeld","SelectingCloneTarget","SelectingItem","StatsOpen","DeveloperConsoleOpen"} do
    player:GetAttributeChangedSignal(key):Connect(function()
     if Input.PreferredInput == Enum.PreferredInput.Touch and not shade.Visible then refresh() end
    end)

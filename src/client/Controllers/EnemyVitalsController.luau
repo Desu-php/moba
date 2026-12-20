@@ -15,7 +15,7 @@ local started = false
 
 type Bar = {track: Frame, fill: Frame}
 type Plate = {
-	gui: BillboardGui, header: TextLabel, health: Bar, mana: Bar,
+	gui: BillboardGui, header: TextLabel, health: Bar, mana: Bar, kurama: Bar?,
 	level: TextLabel?, leader: boolean, owned: boolean, friendly: boolean, compact: boolean,
 	hp: Humanoid, display: Enum.HumanoidDisplayDistanceType,
 }
@@ -106,6 +106,15 @@ local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean,
 	local health = bar(gui, "HP", Color3.fromRGB(176, 54, 57), top, h)
 	local mana = bar(gui, "MP", Color3.fromRGB(43, 109, 172), top + h + 1, 5)
 	local level = if kind == "Hero" and (compact or friendly) then heroBars(gui, health, mana, owned, friendly, compact) else nil
+	local kurama: Bar? = nil
+	if owned and compact then
+		-- The self plate is the only persistent resource display on touch.
+		-- Keep the extra gauge inside the same 14px footprint.
+		kurama = bar(gui, "KuramaChakra", Color3.fromRGB(255,159,52), 12, 2)
+		kurama.track.Size = mana.track.Size
+		kurama.track.Position = UDim2.fromOffset(15,12)
+		kurama.track.Visible = false
+	end
 	if compact and not level then
 		gui.Size = UDim2.fromOffset(if leader then 50 elseif kind == "Summon" then 36 else 28, h)
 		gui.SizeOffset = Vector2.new(0,.8)
@@ -118,7 +127,7 @@ local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean,
 	hp.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	gui.Archivable = false
 	gui.Parent = root
-	return {gui = gui, header = header, health = health, mana = mana, hp = hp, display = display,
+	return {gui = gui, header = header, health = health, mana = mana, kurama = kurama, hp = hp, display = display,
 		level = level, leader = leader, owned = owned, friendly = friendly, compact = compact}
 end
 
@@ -302,6 +311,17 @@ function Controller.Start()
 			local hasMana = typeof(mana) == "number" and typeof(maxMana) == "number" and maxMana > 0
 			plate.mana.track.Visible = hasMana and (not compact or player ~= nil)
 			if plate.mana.track.Visible then updateBar(plate.mana, mana :: number, maxMana :: number) end
+			local kurama = plate.kurama
+			if kurama then
+				local value, limit = model:GetAttribute("KuramaChakra"), model:GetAttribute("KuramaChakraThreshold")
+				local show = typeof(value) == "number" and typeof(limit) == "number" and limit > 0
+				if show ~= kurama.track.Visible then
+					kurama.track.Visible = show
+					plate.mana.track.Position = UDim2.fromOffset(15, if show then 8 else 10)
+					plate.health.track.Size = UDim2.new(1,-16,0,if show then 4 else 6)
+				end
+				if show then updateBar(kurama, value :: number, limit :: number) end
+			end
 			if not friendly and not compact then
 				local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 58
 				plate.gui.Size = UDim2.fromOffset(width, (if plate.header.Visible then 24 else 5) + (if hasMana then 6 else 0))

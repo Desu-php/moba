@@ -2,6 +2,11 @@
 local Layout = require("../src/client/Controllers/TouchLayout")
 local HUD = require("../src/client/Controllers/HUDLayout")
 local Movement = require("../src/client/Controllers/TouchMovement")
+local Items = require("../src/shared/Config/ItemConfig")
+local Portraits = require("../src/client/Controllers/MeleePortraits")
+for id,item in Items.Items do
+	assert((Items.Members["Активные"][id]==true)==(item.Throw~=nil or item.ActiveCooldown~=nil),id)
+end
 local rows: {Layout.Row} = {}
 assert(Layout.heroRow(rows,320,120,74)==0)
 assert(Layout.heroRow(rows,330,123,66)==19)
@@ -24,6 +29,25 @@ for _,screen in sizes do
 	local left,right=center-Layout.Width*s/2,center+Layout.Width*s/2
 	assert(left>Movement.diameter(w,h)*1.15, "inventory overlaps stick")
 	assert(Layout.DiscSize < Layout.Size)
+	local portraitSize,_,portraitBottom=Portraits.metrics(w,h,s)
+	assert(Layout.offerTop(w,h)+42<h-portraitBottom-portraitSize,"quick buy covers target portrait")
+	for count=1,Items.Slots do
+		for i=1,count do
+			local x,y,size=Layout.itemSlot(w,h,i,count)
+			local x0,y0=left+x*s,h-6-Layout.Height*s+y*s
+			assert(size*s>=42 and y0+size*s<=h-5,"small or clipped item")
+			assert(x0>Movement.diameter(w,h)*1.15,"item covers stick")
+			for j=1,i-1 do
+				local u,v=Layout.itemSlot(w,h,j,count)
+				assert(math.max(math.abs(x-u),math.abs(y-v))>=size+4,"items overlap")
+			end
+			for j=1,9 do
+				local u,v=Layout.mobileSlot(j)
+				assert(x0+size*s<w-(u+Layout.Size/2)*s or y0>h-(v-Layout.Size/2)*s,"item covers technique")
+			end
+			assert(x0+size*s<w-(Layout.AttackX+Layout.AttackSize/2)*s,"item covers attack")
+		end
+	end
 	for count=5,7 do
 		-- Every mode has a dedicated touch target, including with two
 		-- favourite slots equipped and all book markers visible.

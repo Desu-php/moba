@@ -4,6 +4,7 @@ local Layout = require(script.Parent.TouchLayout)
 local Skills = require(script.Parent.TouchSkills)
 local CombatInput = require(script.Parent.InputController)
 local AttackMenu = require(script.Parent.TouchAttackMenu)
+local Items = require(game:GetService("ReplicatedStorage").Shared.Config.ItemConfig)
 local player = game:GetService("Players").LocalPlayer
 local TouchHUD = {}
 
@@ -127,6 +128,79 @@ local function focusButton(parent:Frame,mode:"Farm"|"Siege")
 	return b,dim
 end
 
+-- Keep the existing stats and shop actions. Their tap areas span the full
+-- height of this strip, even though the visible KDA background is thinner.
+local function matchInfo(screen:ScreenGui,panel:Frame,toggle:GuiObject,gold:TextLabel)
+	local strip=View.frame(screen,"MatchInfo",UDim2.new(),UDim2.new(1,-5,0,2))
+	strip.AnchorPoint=Vector2.new(1,0)
+	strip.BackgroundTransparency=1
+	strip.Visible=false
+	local counters=View.frame(toggle,"KDA",UDim2.new(1,0,0,25),UDim2.fromOffset(0,2))
+	counters.BackgroundColor3=View.Ink
+	counters.BackgroundTransparency=.22
+	counters.Visible=false
+	View.round(counters,6)
+	local labels:{TextLabel}={}
+	for i,name in {"TotalKills","TotalDeaths","Assists"} do
+		local offset=(i-1)/3
+		local value=View.label(counters,name,UDim2.new(1/3,-17,1,0),UDim2.new(offset,16,0,0),14)
+		value.Font=Enum.Font.GothamBold
+		View.fit(value,14)
+		labels[i]=value
+		local color=if i==1 then Color3.fromRGB(158,221,255) elseif i==2 then Color3.fromRGB(255,154,135) else Color3.fromRGB(152,235,196)
+		local function mark(x:number,y:number,w:number,h:number,angle:number?,fill:Color3?)
+			local f=View.frame(counters,"Detail",UDim2.fromOffset(w,h),UDim2.new(offset,x,0,y))
+			f.AnchorPoint=Vector2.new(.5,.5)
+			f.BackgroundColor3=fill or color
+			f.Rotation=angle or 0
+			return f
+		end
+		if i==1 then
+			for sign=-1,1,2 do
+				mark(10,12,2,15,sign*45)
+				mark(10-sign*3,15,6,2,sign*45)
+			end
+		elseif i==2 then
+			View.round(mark(10,11,12,10))
+			mark(10,16,7,4)
+			for x=8,12,4 do View.round(mark(x,12,3,3,0,View.Ink)) end
+		else
+			for x=7,13,6 do
+				View.round(mark(x,9,5,5))
+				View.round(mark(x,15,7,6),3)
+			end
+		end
+	end
+	local coin=View.frame(gold,"Ryo",UDim2.fromOffset(13,13),UDim2.new(.5,0,0,3))
+	coin.AnchorPoint=Vector2.new(.5,0)
+	coin.BackgroundColor3=View.Gold
+	coin.Visible=false
+	View.round(coin)
+	View.frame(coin,"Center",UDim2.fromOffset(5,5),UDim2.fromOffset(4,4)).BackgroundColor3=View.Ink
+	View.round(gold,7)
+	local rim=View.rim(gold,View.Brass,1)
+	rim.Enabled=false
+	local function mode(enabled:boolean)
+		toggle.Parent=if enabled then strip else panel
+		gold.Parent=toggle.Parent
+		counters.Visible=enabled
+		coin.Visible=enabled
+		rim.Enabled=enabled
+		gold.BackgroundTransparency=if enabled then .1 else 1
+		gold.BackgroundColor3=View.Ink
+		gold.TextYAlignment=if enabled then Enum.TextYAlignment.Bottom else Enum.TextYAlignment.Center
+		gold.TextSize=if enabled then 14 else 16
+		if not enabled then strip.Visible=false end
+	end
+	local function update(kills:number,deaths:number,assists:number)
+		strip.Visible=panel.Visible and not Skills.busy() and not player:GetAttribute("StatsOpen")
+		labels[1].Text=tostring(kills)
+		labels[2].Text=tostring(deaths)
+		labels[3].Text=tostring(assists)
+	end
+	return strip,mode,update
+end
+
 -- All values, art, cooldowns and interactions still belong to the desktop
 -- HUD's live controls. Save geometry once so hybrid devices can switch back.
 function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextButton})
@@ -136,8 +210,10 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 	local siege,siegeDim=focusButton(panel,"Siege")
 	-- A held technique reserves the ring for its stick, branch and cancel. Leave visibility
 	-- and slot positions owned by the hero controllers, even on a level-up.
-	local masks:{[TextButton]:UIScale}={}
-	local function mask(button:TextButton,hidden:boolean)
+	local items:{GuiObject}={}
+	for i=1,Items.Slots do items[i]=panel:FindFirstChild("Item"..i) :: GuiObject end
+	local masks:{[GuiObject]:UIScale}={}
+	local function mask(button:GuiObject,hidden:boolean)
 		local scale=masks[button]
 		if not scale then
 			if not hidden then return end
@@ -152,6 +228,7 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		mask(attack,owner~=nil)
 		mask(farm,owner~=nil)
 		mask(siege,owner~=nil)
+		for _,item in items do mask(item,owner~=nil) end
 		for _,button in buttons do
 			mask(button,owner~=nil and button~=owner)
 		end
@@ -185,16 +262,9 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 	local statsKey=find("StatsToggle"):FindFirstChild("Key") :: TextLabel
 	local gold=find("Gold") :: TextLabel
 	local toggle=find("StatsToggle")
-	local shop=View.label(gold,"Shop",UDim2.new(1,0,0,15),UDim2.new(0,0,1,-15),12)
-	shop.Text="ЛАВКА"
-	shop.Font=Enum.Font.GothamBold
-	shop.TextColor3=View.Gold
-	shop.Visible=false
-	View.round(gold,8)
-	local rim=View.rim(gold,View.Brass,1)
-	rim.Enabled=false
+	local strip,setInfoMode,updateInfo=matchInfo(screen,panel,toggle,gold)
 	local active=false
-	local function layout(fox:boolean):boolean
+	local function layout():boolean
 		local enabled=Skills.enabled()
 		if enabled~=active then
 			active=enabled
@@ -203,14 +273,11 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 			farm.Visible=enabled
 			siege.Visible=enabled
 			enableAttackMenu(enabled)
-			for _,name in {"CombatStats","Inventory","Cord","HeroName"} do find(name).Visible=not enabled end
+			for _,name in {"CombatStats","Inventory","Cord","HeroName","Level","Portrait","XP","Health","Mana"} do
+				find(name).Visible=not enabled
+			end
 			statsKey.Visible=not enabled
-			shop.Visible=enabled
-			rim.Enabled=enabled
-			gold.BackgroundTransparency=if enabled then .1 else 1
-			gold.BackgroundColor3=View.Ink
-			gold.TextYAlignment=if enabled then Enum.TextYAlignment.Top else Enum.TextYAlignment.Center
-			gold.TextSize=if enabled then 18 else 16
+			setInfoMode(enabled)
 			for _,b in buttons do
 				(b:FindFirstChild("Key") :: TextLabel).Visible=not enabled
 				if enabled then
@@ -243,17 +310,24 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 			local x,y=Layout.mobileSlot(b:GetAttribute("SkillIndex") :: number)
 			b.Position=UDim2.fromOffset(right-x-Layout.Size/2,bottom-y-Layout.Size/2)
 		end
-		place(find("Portrait"),3,50,46,46)
-		place(toggle,0,47,54,53)
-		place(find("Level"),32,77,22,22)
-		place(find("XP"),57,95,136,4)
-		place(find("Health"),57,if fox then 47 else 52,136,if fox then 15 else 18)
-		place(find("Mana"),57,if fox then 64 else 73,136,if fox then 14 else 17)
-		place(find("KuramaChakra"),57,80,136,13)
-		place(gold,199,54,62,39)
-		for i=1,6 do place(find("Item"..i),4+43*(i-1),3,39,39) end
+		local infoWidth=if width<370 then 140 else 160
+		local infoHeight=Layout.offerTop(width,height)-5
+		strip.Size=UDim2.fromOffset(infoWidth,infoHeight)
+		place(toggle,0,0,infoWidth-52,infoHeight)
+		place(gold,infoWidth-48,0,48,infoHeight)
+		local count,index=0,0
+		for _,item in items do if item.Visible then count+=1 end end
+		local top=Layout.Height
+		for _,item in items do
+			if not item.Visible then continue end
+			index+=1
+			local x,y,size=Layout.itemSlot(width,height,index,count)
+			place(item,x,y,size,size)
+			top=math.min(top,y)
+		end
 		local prompt=find("AbilityStatus")
-		place(prompt,Layout.Width/2,-3,268,38)
+		-- A second row can reach the outer favourites on a short phone.
+		place(prompt,Layout.Width/2,top-5,268,math.min(38,top+36))
 		local fit=math.min(1.2,(height-18)/382,(width-16)/352)
 		statsScale.Scale=fit/s
 		stats.Position=UDim2.fromOffset(Layout.Width/2+(width/2-center-176*fit)/s,bottom-(height/2-191*fit)/s)
@@ -264,6 +338,6 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		farmDim.Visible=reserved
 		siegeDim.Visible=reserved
 	end
-	return layout,setReserved
+	return layout,setReserved,updateInfo
 end
 return TouchHUD

@@ -69,12 +69,21 @@ local function paint(d: Display, now: number)
 end
 
 function Overlay.update(icon: GuiObject, remaining: number, duration: number)
-	local d=displays[icon]
+	local cached=displays[icon]
 	if remaining<=0 or duration<=0 then
-		if d then d.root.Visible=false;ticking[d]=nil end
+		if cached then cached.root.Visible=false;ticking[cached]=nil end
 		return
 	end
-	if not d or d.root.Parent~=icon then d=create(icon) end
+	local d:Display
+	if cached and cached.root.Parent==icon and cached.round==(icon:GetAttribute("RoundArt")==true) then
+		d=cached
+	else
+		if cached then
+			ticking[cached]=nil
+			cached.root:Destroy()
+		end
+		d=create(icon)
+	end
 	local now=workspace:GetServerTimeNow()
 	d.finish=now+remaining;d.duration=duration;d.root.Visible=true
 	if not ticking[d] then ticking[d]=true;paint(d,now) end

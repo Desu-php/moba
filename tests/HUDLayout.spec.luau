@@ -15,12 +15,31 @@ local panels={{Layout.ConsoleHeight,111},{Layout.FoxHeight,128}}
 check(Layout.FoxHeight>Layout.ConsoleHeight,"Kurama adds room for a third bar")
 check(Layout.consoleWidth(0)==Layout.ConsoleWidth,"empty panel retains its minimum width")
 
+for _,touch in {true,false} do
+ for _,w in {320,375,420,480,512,568,600,640,667,720,815,896,1024,1280,1920,3840} do
+  local h=math.round(w*.56)
+  for side=0,5 do
+   context=string.format("Roster %dx%d, touch %s, %dv%d",w,h,tostring(touch),side,side)
+   local strip=Layout.matchStrip(w,h,touch,side)
+   check(strip.width==4*strip.score+2*side*strip.step,"only occupied ranks take space")
+   check(strip.score>=24 and strip.height>=24,"clock and scores remain legible")
+   check(strip.step-2<=strip.height and strip.step>=10,"portraits remain visible in one row")
+   if w>=480 then check(strip.step>=18,"readable portrait timers") end
+   if strip.y<56 then
+    local right=if touch then 166 elseif w<850 then 120 else 172
+    check(strip.x>=180 and strip.x+strip.width<=w-right,"clear Roblox controls and wallet")
+   else
+    check(strip.x>=4 and strip.x+strip.width<=w-120,"clear quick-buy cards below the top bar")
+   end
+   if w>=640 then check(strip.y==4,"no second row on ordinary screens") end
+  end
+ end
+end
+
 for _,viewport in viewports do
  local w,h=viewport[1],viewport[2]
  context=string.format("%dx%d",w,h)
- local topScale=Layout.scale(w,h)
- check(topScale==math.min(h/1080,(w-240)/Layout.TopWidth),"roster keeps its independent scale")
- check(Layout.TopWidth*topScale<=w-240+.001,"roster clears corner controls")
+ local strip=Layout.matchStrip(w,h,false,5)
 
  for count=0,8 do
   context=string.format("%dx%d, %d visible skills",w,h,count)
@@ -38,7 +57,7 @@ for _,viewport in viewports do
    check(height*scale<=h*.15,"console leaves the playfield clear")
    local bookTop=h-8-(height+Layout.DeckGap+Layout.DeckHeight)*scale
    check(Layout.DeckGap*scale>=3,"book clears the primary seals")
-   check(bookTop-(10+44)*scale>Layout.TopHeight*topScale,"book and item or targeting prompt fit below the roster")
+   check(bookTop-(10+44)*scale>strip.y+strip.height,"book and item or targeting prompt fit below the roster")
   end
 
   local first,previousRight=0,0
@@ -141,7 +160,7 @@ for _,diameter in {Layout.SkillSize,require("../src/client/Controllers/TouchLayo
  end
 end
 context="Ultrawide"
-check(Layout.scale(2560,1080)==Layout.scale(1920,1080),"roster does not stretch")
+check(Layout.matchStrip(2560,1080,false,5).width==Layout.matchStrip(1920,1080,false,5).width,"roster does not stretch")
 local widest=Layout.consoleWidth(8)
 check(Layout.panelScale(2560,1080,widest)==Layout.panelScale(1920,1080,widest),"skill panel does not stretch")
 print("HUD layout PASS: "..checks.." checks")

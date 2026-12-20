@@ -17,13 +17,14 @@ function Throw.slot(key: Enum.KeyCode): number?
 end
 function Throw.cancel()
  selected=nil
+ Players.LocalPlayer:SetAttribute("SelectingItem",nil)
 end
 function Throw.selected(): string?
  return selected
 end
 function Throw.cast(id: string,clicked: boolean,point: Vector2?)
  local previous=selected
- selected=nil
+ Throw.cancel()
  local p=Players.LocalPlayer
  if Gui.MenuIsOpen or Input:GetFocusedTextBox() or p:GetAttribute("StatsOpen") or p:GetAttribute("ShopOpen") or p:GetAttribute("HeroSelectionOpen") or p:GetAttribute("DeveloperConsoleOpen") or p:GetAttribute("KamuiAiming") then return end
  local char=p.Character
@@ -40,7 +41,10 @@ function Throw.cast(id: string,clicked: boolean,point: Vector2?)
  local cd=math.max((state:GetAttribute("NextThrow") or 0) :: number,(state:GetAttribute("Ready_"..id) or 0) :: number)
  if cd>workspace:GetServerTimeNow() then return end
  if clicked then
-  if previous~=id then selected=id end
+  if previous~=id then
+   selected=id
+   p:SetAttribute("SelectingItem",id)
+  end
   return
  end
  if not Aim.CanAim() then return end

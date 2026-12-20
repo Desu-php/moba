@@ -60,11 +60,13 @@ function Portraits.mount(toggle: (Model) -> ())
 		local match = storage:FindFirstChild("SurvivalState")
 		if match and match:GetAttribute("Phase") ~= "InProgress" then return nil end
 		-- A short phone temporarily uses this same strip for shop receipts.
-		if gui.AbsoluteSize.Y - bottom - size < 112 then
+		local top = gui.AbsoluteSize.Y - bottom - size
+		if top < 134 then
 			local hud = playerGui:FindFirstChild("HeroHUD")
 			local shop = if hud then hud:FindFirstChild("QuickShop") else nil
 			local receipt = if shop and shop:IsA("Frame") and shop.Visible then shop:FindFirstChild("Feedback") else nil
-			if receipt and receipt:IsA("TextLabel") and receipt.Visible and receipt.Position.Y.Offset > 0 then return nil end
+			if receipt and receipt:IsA("TextLabel") and receipt.Visible
+				and receipt.AbsolutePosition.Y+receipt.AbsoluteSize.Y > gui.AbsolutePosition.Y+top then return nil end
 		end
 		local own = player.Character
 		if not own or own:GetAttribute("CombatDisabled") or Abilities.ThrowEquipped(own) then return nil end

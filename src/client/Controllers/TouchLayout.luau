@@ -32,6 +32,29 @@ function Layout.metrics(w: number,h: number): (number,number)
 	return scale, (left+right)/2
 end
 
+-- Pack usable items between the movement stick and the attack ring.
+-- Use a second row on small phones instead of shrinking the hit area.
+function Layout.itemSlot(w:number,h:number,index:number,count:number):(number,number,number)
+	local scale,center=Layout.metrics(w,h)
+	local size=math.max(46,math.ceil(42/scale))
+	local pitch=size+5
+	local right=(w-center)/scale-247
+	local columns=math.max(1,math.floor((2*right+5)/pitch))
+	local rows=math.ceil(count/columns)
+	local across=math.ceil(count/rows)
+	local row=math.floor((index-1)/across)
+	local n=math.min(across,count-row*across)
+	local span=n*pitch-5
+	local start=math.min(right-span,(w*.55-center)/scale-span/2)
+	return Layout.Width/2+start+(index-1)%across*pitch,Layout.Height-size-row*pitch,size
+end
+
+-- Leave room for target portraits directly below the two shop suggestions.
+function Layout.offerTop(w:number,h:number):number
+	local scale=Layout.metrics(w,h)
+	return if h-math.ceil(265*scale)<134 then 33 else 44
+end
+
 -- A nine-button ring. Keep the right edge for tower and minion targeting.
 -- The arc has flat sides to clear the square touch boxes and book markers.
 -- Favourites follow the hero's fixed slots, spilling above the bag only

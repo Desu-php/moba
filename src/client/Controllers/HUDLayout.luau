@@ -1,7 +1,7 @@
 --!strict
 -- Design units at 1080p. Keep the two side panels balanced about the skill row.
 local Layout = {
-	TopWidth = 920, TopHeight = 48, DeckHeight = 90, DeckStep = 60, DeckGap = 10,
+	DeckHeight = 90, DeckStep = 60, DeckGap = 10,
 	ConsoleWidth = 516, ConsoleHeight = 116, FoxHeight = 131,
 	SkillLeft = 156, SkillSize = 56, SkillStep = 66,
 	InventoryInset = 144, InventoryGap = 12,
@@ -39,9 +39,22 @@ end
 function Layout.itemOffset(index: number): (number,number)
 	return -Layout.InventoryInset + 11 + ((index-1)%3)*41, 7 + math.floor((index-1)/3)*40
 end
--- Shared scoreboard and roster scaling.
-function Layout.scale(width: number, height: number): number
-	return math.min(height/1080, (width-240)/Layout.TopWidth)
+-- Portraits grow outwards from the clock. Keep the score legible in a full
+-- match, moving below the Roblox menu and wallet only on very narrow screens.
+function Layout.matchStrip(width: number, height: number, touch: boolean, sideCount: number)
+	local h = if touch then math.clamp(math.round(height/20),24,30) else math.clamp(math.round(height/32),28,48)
+	local score = math.min(h+2,math.max(24,math.floor(width/16)))
+	local center = 4*score -- one score on either side of a double-width clock
+	local left = 180
+	local right = if touch then 166 elseif width < 850 then 120 else 172
+	local y = 4
+	if width-left-right < center+2*sideCount*18 then
+		left, right, y = 4, 120, 56 -- leave the quick-buy cards on the right
+	end
+	local step = math.clamp(math.floor((width-left-right-center)/math.max(1,2*sideCount)),3,h+2)
+	local span = center+2*step*sideCount
+	local x = math.clamp(math.floor((width-span)/2),left,math.max(left,width-span-right))
+	return {x=x,y=y,width=span,height=h,step=step,score=score}
 end
 function Layout.panelScale(width: number, height: number, panelWidth: number): number
 	-- Small screens keep a readable key label and space on either side for buffs.

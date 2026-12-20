@@ -54,15 +54,15 @@ end
 -- Only visible buttons participate. A form change can hide and show several in one pass.
 local function bindLayout(gui:ScreenGui,panel: Frame,player: Player,foxTrack: Frame,scale:UIScale)
  local buttons: {TextButton}={}
- local mobile,setAttackReserved=TouchHUD.new(gui,panel,scale,buttons)
+ local mobile,setAttackReserved,updateInfo=TouchHUD.new(gui,panel,scale,buttons)
  local queued=false
  local function reflow()
   queued=false
   local count=0
   for _,button in buttons do if button.Visible then count+=1 end end
   local fox=player:GetAttribute("HeroId")=="OrangeNinja"
-  foxTrack.Visible=fox
-  if mobile(fox) then return end
+  foxTrack.Visible=fox and not Touch.enabled()
+  if mobile() then return end
   panel.Size=UDim2.fromOffset(Layout.consoleWidth(count),if fox then Layout.FoxHeight else Layout.ConsoleHeight)
   local index=0
   for _,button in buttons do
@@ -93,9 +93,13 @@ local function bindLayout(gui:ScreenGui,panel: Frame,player: Player,foxTrack: Fr
   queue()
  end)
  UserInput:GetPropertyChangedSignal("PreferredInput"):Connect(queue)
+ for i=1,Items.Slots do
+  local slot=panel:FindFirstChild("Item"..i) :: Frame
+  slot:GetPropertyChangedSignal("Visible"):Connect(queue)
+ end
  gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(queue)
  reflow()
- return setAttackReserved
+ return setAttackReserved,updateInfo
 end
 
 function HUD.Start()
@@ -316,14 +320,14 @@ function HUD.Start()
  View.round(hover,7)
  View.rim(hover,trim,1)
  local hovered: number?=nil
- local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, count: TextLabel, id: string?}}={}
+ local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, count: TextLabel, rim:UIStroke, id: string?}}={}
  local function useSlot(index: number, fromButton: boolean)
   if Touch.busy() or player:GetAttribute("KamuiAiming") then return end
   local id=inventory[index].id
-  if id and (Items.Items[id].Throw or Items.Items[id].ActiveCooldown) then
-   if Items.Items[id].Throw then Controller.CancelCloneCommand() end
+  if id and Items.Members["Активные"][id] then
+   if Items.Items[id].Throw and ThrowInput.selected()~=id then Controller.CancelCloneCommand() end
    ThrowInput.cast(id,fromButton)
-  elseif fromButton then
+  elseif fromButton and not Touch.enabled() then
    Shop.OpenFromHUD:Fire(id)
   end
  end
@@ -337,7 +341,8 @@ function HUD.Start()
   local slot=View.frame(panel,"Item"..index,UDim2.fromOffset(Layout.ItemSize,Layout.ItemSize),UDim2.new(1,x,0,y))
   slot.BackgroundColor3=View.Ink
   View.round(slot,5)
-  View.rim(slot,Color3.fromRGB(75,91,112),1)
+  local rim=View.rim(slot,Color3.fromRGB(75,91,112),1)
+  slot.Visible=not Touch.enabled()
   mark(slot,18,18,8,8,45,Color3.fromRGB(43,56,75))
   mark(slot,18,18,4,4,45,View.Ink)
   local name=View.label(slot,"Name",UDim2.new(),UDim2.new(),12)
@@ -349,19 +354,22 @@ function HUD.Start()
   key.ZIndex=3
   key.Visible=false
   local count=numberLabel(slot,"Stack",17,-1,20,12,12)
+  count.BackgroundColor3=View.Ink
+  View.round(count,6)
   count.TextColor3=paper
   count.TextStrokeTransparency=.08
   count.ZIndex=3
   slot.MouseEnter:Connect(function() hovered=index end)
   slot.MouseLeave:Connect(function() if hovered==index then hovered=nil end end)
-  table.insert(inventory,{frame=slot,name=name,key=key,count=count,id=nil})
+  table.insert(inventory,{frame=slot,name=name,key=key,count=count,rim=rim,id=nil})
   shopButton(slot,function()
    if require(script.Parent.AbilityPointerInput).hudClick() then useSlot(index,true) end
   end)
  end
  require(script.Parent.AbilityFamilyController).Start(panel)
  local updateShortcuts=require(script.Parent.TouchQuickBar).mount(panel,statsPanel)
- local setAttackReserved=bindLayout(gui,panel,player,foxTrack,scale)
+ local setAttackReserved,updateInfo=bindLayout(gui,panel,player,foxTrack,scale)
+ local lastTouch:boolean?=nil
  local match=game.ReplicatedStorage:WaitForChild("SurvivalState")
  local nextUpdate=0
  RunService.Heartbeat:Connect(function()
@@ -378,53 +386,61 @@ function HUD.Start()
   if camera and not touch then
    scale.Scale=Layout.panelScale(camera.ViewportSize.X,camera.ViewportSize.Y,panel.Size.X.Offset)
   end
-  local model=player.Character; View.updatePortrait(portrait,model)
+  local model=player.Character
   if touch then
    setAttackReserved(ThrowInput.selected()~=nil or Controller.SelectedAbility()~=nil
     or (model~=nil and Controller.ThrowEquipped(model)))
+  else
+   View.updatePortrait(portrait,model)
   end
   local state=player:FindFirstChild("HeroState")
   local function number(name: string): number local value=if state then state:GetAttribute(name) else nil; return if typeof(value)=="number" then value else 0 end
   local function shown(name: string,format: string): string local value=if state then state:GetAttribute(name) else nil; return if typeof(value)=="number" then string.format(format,value) else "—" end
-  local humanoid=if model then model:FindFirstChildOfClass("Humanoid") else nil
-  local hp=if humanoid then humanoid.Health else 0; local maximum=if humanoid then humanoid.MaxHealth else 1
-  local mana=if model then model:GetAttribute("Mana") else nil; local maxMana=if model then model:GetAttribute("MaxMana") else nil
-  local mp=if typeof(mana)=="number" then mana else 0; local maxMP=if typeof(maxMana)=="number" then maxMana else 1
-  hpFill.Size=UDim2.fromScale(math.clamp(hp/math.max(1,maximum),0,1),1); hpText.Text=string.format("%d / %d",math.ceil(hp),maximum)
-  mpFill.Size=UDim2.fromScale(math.clamp(mp/math.max(1,maxMP),0,1),1); mpText.Text=string.format("%d / %d",math.floor(mp),maxMP)
-  if foxTrack.Visible then
-   local chakra=if model then model:GetAttribute("KuramaChakra") else nil
-   local limit=if model then model:GetAttribute("KuramaChakraThreshold") else nil
-   local value=if typeof(chakra)=="number" then chakra else 0
-   local threshold=if typeof(limit)=="number" and limit>0 then limit else 900+100*math.max(1,number("Level"))
-   foxFill.Size=UDim2.fromScale(math.clamp(value/threshold,0,1),1)
-   foxText.Text=string.format("Курама   %d / %d",math.floor(value),threshold)
+  if touch then
+   updateInfo(number("TotalKills"),number("TotalDeaths"),number("Assists"))
+  else
+   local humanoid=if model then model:FindFirstChildOfClass("Humanoid") else nil
+   local hp=if humanoid then humanoid.Health else 0; local maximum=if humanoid then humanoid.MaxHealth else 1
+   local mana=if model then model:GetAttribute("Mana") else nil; local maxMana=if model then model:GetAttribute("MaxMana") else nil
+   local mp=if typeof(mana)=="number" then mana else 0; local maxMP=if typeof(maxMana)=="number" then maxMana else 1
+   hpFill.Size=UDim2.fromScale(math.clamp(hp/math.max(1,maximum),0,1),1); hpText.Text=string.format("%d / %d",math.ceil(hp),maximum)
+   mpFill.Size=UDim2.fromScale(math.clamp(mp/math.max(1,maxMP),0,1),1); mpText.Text=string.format("%d / %d",math.floor(mp),maxMP)
+   if foxTrack.Visible then
+    local chakra=if model then model:GetAttribute("KuramaChakra") else nil
+    local limit=if model then model:GetAttribute("KuramaChakraThreshold") else nil
+    local value=if typeof(chakra)=="number" then chakra else 0
+    local threshold=if typeof(limit)=="number" and limit>0 then limit else 900+100*math.max(1,number("Level"))
+    foxFill.Size=UDim2.fromScale(math.clamp(value/threshold,0,1),1)
+    foxText.Text=string.format("Курама   %d / %d",math.floor(value),threshold)
+   end
+   xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
   end
-  level.Text=shown("Level","%d"); gold.Text=shown("Gold","%d")
-
-  xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
-  local profile=Combat.Profiles[if model then tostring(model:GetAttribute("CombatProfileId")) else "OrangeNinja"] or Combat.Profiles.OrangeNinja
-  local rawAttack=profile.Damage*number("AttackDamageMultiplier")+number("AttackDamageBonus")
-  local attacksPerSecond, minPower, maxPower = BasicRules.summary(profile, BasicRules.speed(profile,number("Agility"),number("Tempo")))
-  local damage=if profile.DamageDice>0 then string.format("%.0f–%.0f",(rawAttack+profile.DamageDice)*minPower,
-   (rawAttack+profile.DamageDice*profile.DamageSides)*maxPower) else string.format("%.1f",rawAttack)
-  attack.Text=damage
-  defense.Text=shown("Defense","%.1f")
-  speed.Text=shown("WalkSpeed","%.1f")
+  gold.Text=shown("Gold","%d")
   if statsPanel.Visible and not available() then setOpen(false) end
-  if statsPanel.Visible then
-   heading.Text=hero.Text.."   ·   Уровень "..level.Text
-   kda.Text=string.format("K/D/A   %d / %d / %d      XP   %d / %d",number("TotalKills"),number("TotalDeaths"),
-    number("Assists"),number("CurrentXP"),number("XPToNextLevel"))
-   for _,id in {"Strength","Agility","Intelligence","Defense","WalkSpeed"} do fields[id].Text=shown(id,"%.1f") end
-   for _,id in {"Power","Haste","Critical","Drain","Pierce","Breach","Tenacity","Tempo"} do fields[id].Text=shown(id,"%g%%") end
-   fields.Attack.Text=damage
-   fields.Rate.Text=string.format("%.2f",attacksPerSecond)
-   fields.MagicResistance.Text=shown("MagicResistance","%.0f%%")
-   fields.AttackDamageMultiplier.Text=shown("AttackDamageMultiplier","x%.2f")
-   fields.AttackDamageBonus.Text=shown("AttackDamageBonus","%+.0f")
-   fields.HealthRegen.Text=shown("HealthRegen","%.2f")
-   fields.ManaRegen.Text=shown("ManaRegen","%.2f")
+  if not touch or statsPanel.Visible then
+   level.Text=shown("Level","%d")
+   local profile=Combat.Profiles[if model then tostring(model:GetAttribute("CombatProfileId")) else "OrangeNinja"] or Combat.Profiles.OrangeNinja
+   local rawAttack=profile.Damage*number("AttackDamageMultiplier")+number("AttackDamageBonus")
+   local attacksPerSecond, minPower, maxPower = BasicRules.summary(profile, BasicRules.speed(profile,number("Agility"),number("Tempo")))
+   local damage=if profile.DamageDice>0 then string.format("%.0f–%.0f",(rawAttack+profile.DamageDice)*minPower,
+    (rawAttack+profile.DamageDice*profile.DamageSides)*maxPower) else string.format("%.1f",rawAttack)
+   attack.Text=damage
+   defense.Text=shown("Defense","%.1f")
+   speed.Text=shown("WalkSpeed","%.1f")
+   if statsPanel.Visible then
+    heading.Text=hero.Text.."   ·   Уровень "..level.Text
+    kda.Text=string.format("K/D/A   %d / %d / %d      XP   %d / %d",number("TotalKills"),number("TotalDeaths"),
+     number("Assists"),number("CurrentXP"),number("XPToNextLevel"))
+    for _,id in {"Strength","Agility","Intelligence","Defense","WalkSpeed"} do fields[id].Text=shown(id,"%.1f") end
+    for _,id in {"Power","Haste","Critical","Drain","Pierce","Breach","Tenacity","Tempo"} do fields[id].Text=shown(id,"%g%%") end
+    fields.Attack.Text=damage
+    fields.Rate.Text=string.format("%.2f",attacksPerSecond)
+    fields.MagicResistance.Text=shown("MagicResistance","%.0f%%")
+    fields.AttackDamageMultiplier.Text=shown("AttackDamageMultiplier","x%.2f")
+    fields.AttackDamageBonus.Text=shown("AttackDamageBonus","%+.0f")
+    fields.HealthRegen.Text=shown("HealthRegen","%.2f")
+    fields.ManaRegen.Text=shown("ManaRegen","%.2f")
+   end
   end
   -- Keep surviving items in their slots so consuming or selling a neighbour never moves a shortcut.
   local owned: {[number]: string}={}
@@ -438,23 +454,46 @@ function HUD.Start()
    while owned[empty] do empty+=1 end
    owned[empty]=id
   end
+  local selected=ThrowInput.selected()
+  if selected and (not state or not state:GetAttribute("Own_"..selected)) then ThrowInput.cancel() end
   for index,slot in inventory do
    local id=owned[index]
-   if slot.id~=id then
-    local old=slot.frame:FindFirstChild("Icon"); if old then old:Destroy() end
-    if id then Icons.draw(slot.frame,id) end
-    slot.id=id
+   local usable=id~=nil and Items.Members["Активные"][id]==true
+   local visible=not touch or usable
+   if lastTouch~=touch then
+    slot.frame:SetAttribute("RoundArt",touch)
+    local corner=slot.frame:FindFirstChildOfClass("UICorner") :: UICorner
+    corner.CornerRadius=if touch then UDim.new(1,0) else UDim.new(0,5)
+    slot.count.Position=if touch then UDim2.new(1,-17,0,-1) else UDim2.fromOffset(17,-1)
+    slot.count.Size=if touch then UDim2.fromOffset(20,16) else UDim2.fromOffset(20,12)
+    slot.count.BackgroundTransparency=if touch then .08 else 1
    end
+   if slot.id~=id or lastTouch~=touch then
+    local old=slot.frame:FindFirstChild("Icon"); if old then old:Destroy() end
+    if id and visible then Icons.draw(slot.frame,id) end
+    slot.id=id
+    slot.frame.Visible=visible
+    slot.key.Visible=not touch and usable
+    slot.count.Visible=id~=nil and Items.Items[id].Stack==true
+    if not visible then Overlay.update(slot.frame,0,0) end
+   end
+   if not visible then continue end
+   local aiming=touch and id~=nil and selected==id
+   slot.rim.Color=if aiming then Color3.fromRGB(113,242,233) elseif touch then View.Brass else Color3.fromRGB(75,91,112)
+   slot.rim.Thickness=if aiming then 3 elseif touch then 1.5 else 1
    slot.count.Text=if id and Items.Items[id].Stack then "×"..number("Count_"..id) else ""
    local spec=if id then Items.Items[id].Throw else nil
    local active=if id then Items.Items[id].ActiveCooldown else nil
    local passive=if id then Items.Items[id].PassiveCooldown else nil
-   slot.key.Visible=not touch and (spec~=nil or active~=nil)
-   slot.name.Text=if id then (if Items.Items[id].Stack then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
+
+   if not touch then
+    slot.name.Text=if id then (if Items.Items[id].Stack then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
+   end
    local personal=if id and (spec or active or passive) then number("Ready_"..id) else 0
    local shared=if spec then number("NextThrow") else 0
    Overlay.update(slot.frame,math.max(personal,shared)-now,active or passive or (if spec and personal>=shared then spec.Cooldown else Items.ThrowInterval))
   end
+  lastTouch=touch
   local focus=if not touch and hovered and available() and not statsPanel.Visible then inventory[hovered] else nil
   hover.Visible=focus~=nil
   if focus then

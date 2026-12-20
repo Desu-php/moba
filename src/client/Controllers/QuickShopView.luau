@@ -5,6 +5,7 @@ local Items = require(Shared.Config.ItemConfig)
 local Suggestions = require(Shared.Game.ShopSuggestions)
 local Icons = require(script.Parent.ItemIcons)
 local View = require(script.Parent.MobaHUDView)
+local TouchLayout = require(script.Parent.TouchLayout)
 local QuickShop = {}
 
 local function button(parent: Instance, name: string, size: UDim2, y: number): TextButton
@@ -73,21 +74,23 @@ function QuickShop.new(gui: ScreenGui, open: () -> (), buy: (string) -> ())
  local function layout()
   local touch = Input.PreferredInput == Enum.PreferredInput.Touch
   local compact = gui.AbsoluteSize.X < 850 or gui.AbsoluteSize.Y < 460
-  -- On touch the permanent gold button is already in the lower HUD. Keep
-  -- both offers above the combat controls, even on short landscape screens.
+  -- TouchHUD owns the balance beside KDA. Leave the next row for offers.
   wallet.Visible = not touch
-  dock.Size = if touch then UDim2.fromOffset(110,60) else UDim2.fromOffset(188,166)
-  dock.Position = if touch then UDim2.new(1,-6,0,5) else UDim2.new(1,-12,0,9)
+  dock.Size = if touch then UDim2.fromOffset(100,42) else UDim2.fromOffset(188,166)
+  dock.Position = if touch then UDim2.new(1,-5,0,TouchLayout.offerTop(gui.AbsoluteSize.X,gui.AbsoluteSize.Y)) else UDim2.new(1,-12,0,9)
   wallet.Size = UDim2.fromOffset(if compact then 104 else 154,38)
   hint.Visible = not compact
   for i,row in rows do
-   row.button.Position = if touch then UDim2.new(1,-58*(i-1),0,0) else UDim2.new(1,0,0,46+(i-1)*61)
-   row.button.Size = if touch then UDim2.fromOffset(52,60) else UDim2.fromOffset(if compact then 104 else 188,54)
-   row.art.Position = if touch then UDim2.fromOffset(7,4) else UDim2.new(1,-48,0,6)
-   row.art.Size = if touch then UDim2.fromOffset(38,38) else UDim2.fromOffset(42,42)
+   row.button.Position = if touch then UDim2.new(1,-52*(i-1),0,0) else UDim2.new(1,0,0,46+(i-1)*61)
+   row.button.Size = if touch then UDim2.fromOffset(48,42) else UDim2.fromOffset(if compact then 104 else 188,54)
+   row.art.Position = if touch then UDim2.fromOffset(6,2) else UDim2.new(1,-48,0,6)
+   row.art.Size = if touch then UDim2.fromOffset(36,36) else UDim2.fromOffset(42,42)
    row.caption.Visible = not touch and not compact
-   row.price.Position = if touch then UDim2.fromOffset(0,43) elseif compact then UDim2.fromOffset(3,11) else UDim2.fromOffset(9,31)
-   row.price.Size = if touch then UDim2.fromOffset(52,16) elseif compact then UDim2.fromOffset(47,32) else UDim2.fromOffset(126,19)
+   row.price.BackgroundColor3=View.Ink
+   row.price.BackgroundTransparency=if touch then .13 else 1
+   row.price.TextSize=if touch then 12 else 14
+   row.price.Position = if touch then UDim2.fromOffset(2,27) elseif compact then UDim2.fromOffset(3,11) else UDim2.fromOffset(9,31)
+   row.price.Size = if touch then UDim2.fromOffset(44,15) elseif compact then UDim2.fromOffset(47,32) else UDim2.fromOffset(126,19)
    row.price.TextXAlignment = if touch or compact then Enum.TextXAlignment.Center else Enum.TextXAlignment.Right
   end
  end
@@ -101,7 +104,7 @@ function QuickShop.new(gui: ScreenGui, open: () -> (), buy: (string) -> ())
   feedback.Visible = message ~= ""
   feedback.Text = message
   feedback.TextColor3 = color
-  feedback.Position = UDim2.new(1,0,0,if touch then (if #offers > 0 then 65 else 0) else 46+#offers*61)
+  feedback.Position = UDim2.new(1,0,0,if touch then (if #offers > 0 then 46 else 0) else 46+#offers*61)
   for i,row in rows do
    local offer = offers[i]
    row.button.Visible = offer ~= nil
