@@ -151,7 +151,8 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
    amount*=multiplier
    critical=critical or multiplier>1
   end
-  if farm then amount*=1+source.Farm*.01 end
+  -- Courtyard defenders share minion targeting, but are not farm targets.
+  if farm and source.Farm>0 and target:GetAttribute("MinionType")~="Guard" then amount*=1+source.Farm*.01 end
  end
  -- Fixed executions and percent-health pulses use the original pure-damage contract.
  if kind=="Fixed" then kind="Pure" elseif kind=="Tool" then kind="Area" end

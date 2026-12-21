@@ -18,13 +18,12 @@ local Strike = require(script.Parent.NpcStrike)
 local Slow = require(script.Parent.KunaiSlow)
 
 local Guards = {}
-local melee = {health=1200, damage=80, speed=21, range=5.8, windup=Minions.Windup.Melee, delay=1.2}
-local ranged = {health=900, damage=65, speed=17, range=23, windup=Minions.Windup.Ranged, delay=1.8}
+local Config = Minions.Guards
 type Guard = {
-	model: Model, root: BasePart, hp: Humanoid, stats: typeof(melee),
+	model: Model, root: BasePart, hp: Humanoid, stats: typeof(Config.Melee),
 	center: Vector3, radius: number, post: Vector3, forward: Vector3,
 	marker: BasePart, escort: Navigation.Escort,
-	ready: number, target: Model?, body: BasePart?,
+	ready: number, target: Model?, body: BasePart?, castReady: number, victims: {Humanoid},
 }
 local active: {Guard} = {}
 local container: Folder? = nil
@@ -52,7 +51,7 @@ local function spawnGuard(folder: Folder, marker: BasePart, team: string, roundI
 	skin: string, name: string, archer: boolean)
 	local layout = (Map.teamsFor("SingleLane") :: {[string]: typeof(Map.Teams.Blue)})[team]
 	local frame = CFrame.new(Map.Origin) * layout.Frame
-	local stats = if archer then ranged else melee
+	local stats = if archer then Config.Ranged else Config.Melee
 	-- Rotate both posts with the fortress. Keep the middle free for the wave.
 	local post = frame * Vector3.new(if archer then 10 else -10, 3, 18)
 	local forward = frame.ZVector
@@ -71,6 +70,7 @@ local function spawnGuard(folder: Folder, marker: BasePart, team: string, roundI
 	model:SetAttribute("MinionType", "Guard")
 	model:SetAttribute("GuardName", name)
 	model:SetAttribute("GuardRanged", archer)
+	model:SetAttribute("MagicResistance", Config.MagicResistance)
 	model:SetAttribute("NpcSkin", skin)
 	Collision.Apply(model)
 	model.Parent = folder
@@ -80,7 +80,7 @@ local function spawnGuard(folder: Folder, marker: BasePart, team: string, roundI
 		model=model, root=root, hp=hp, stats=stats, center=frame.Position,
 		radius=layout.CourtyardRadius-3, post=post, forward=forward, marker=marker,
 		escort={offset=post-marker.Position, trail=post, radius=1, heading=forward},
-		ready=0, target=nil, body=nil,
+		ready=0, target=nil, body=nil, castReady=0, victims={},
 	})
 end
 
@@ -127,7 +127,35 @@ local function inside(g: Guard, position: Vector3): boolean
 	return ((position-g.center)*horizontal).Magnitude <= g.radius
 end
 
-local function choose(g: Guard)
+local function cast(g: Guard, now: number, origin: Vector3)
+	local stats, model = g.stats, g.model
+	g.castReady = now + stats.cooldown
+	model:SetAttribute("GuardCastOrigin", origin)
+	model:SetAttribute("GuardCastAt", now)
+	local hit = false
+	-- Resolve only after leaving the grid iterator. A lethal hit may remove
+	-- a unit from the same cell. Damage.Apply validates each live target.
+	for _, hp in g.victims do
+		local enemy = hp.Parent
+		if enemy and enemy:IsA("Model") and Damage.Apply(model, hp, stats.areaDamage, "Area") > 0 then
+			hit = true
+			if stats.slowDuration > 0 and hp.Health > 0 then
+				Fighters.ApplyKunaiSlow(enemy, stats.slowDuration)
+			end
+		end
+	end
+	-- A wave of clones must never multiply the heal.
+	if hit and stats.healFraction > 0 and g.hp.Health > 0 then
+		g.hp.Health = math.min(g.hp.MaxHealth, g.hp.Health + g.hp.MaxHealth * stats.healFraction)
+	end
+end
+
+local function scanCourt(g: Guard, now: number, swinging: boolean)
+	local m = g.model
+	local canCast = now >= g.castReady and not m:GetAttribute("SoulHeld")
+		and ((m:GetAttribute("NejiSilenceUntil") or 0) :: number) <= now
+		and ((m:GetAttribute("ItachiDisarmUntil") or 0) :: number) <= now
+	if swinging and not canCast then return end
 	local from, team = g.root.Position, g.model:GetAttribute("TeamId")
 	local selected: Model?, body: BasePart? = nil, nil
 	local best, order = math.huge, math.huge
@@ -139,19 +167,30 @@ local function choose(g: Guard)
 		if not inside(g, at) or math.abs(at.Y-from.Y) > 10 then return end
 		-- Prioritize intruding heroes, then the nearest body. A small bias
 		-- prevents two moving targets trading focus on every scan.
-		local score = (at-from).Magnitude - (if kind == "Hero" then 100 else 0) - (if enemy == g.target then 3 else 0)
-		if score > best or (score == best and serial >= order) then return end
+		local distance = (at-from).Magnitude
+		local score = distance - (if kind == "Hero" then 100 else 0) - (if enemy == g.target then 3 else 0)
+		local better = not swinging and (score < best or (score == best and serial < order))
+		local inArea = canCast and distance <= g.stats.radius
+		if not better and not inArea then return end
 		if enemy:FindFirstChildOfClass("ForceField") or Visibility.hidden(g.model, enemy)
 			or not Damage.CanDamage(g.model, enemy) or not Targets.Visible(g.model, enemy, from, at) then return end
-		selected, body, best, order = enemy, root, score, serial
+		if better then selected, body, best, order = enemy, root, score, serial end
+		if inArea then
+			local hp = enemy:FindFirstChildOfClass("Humanoid")
+			if hp then table.insert(g.victims, hp) end
+		end
 	end)
-	g.target, g.body = selected, body
+	if not swinging then g.target, g.body = selected, body end
+	if #g.victims >= Config.MinEnemies then cast(g, now, from) end
+	table.clear(g.victims)
 end
 
 local function update(g: Guard, now: number, dt: number, scan: boolean)
 	local m, root = g.model, g.root
 	local fighter = Fighters.Get(m)
 	if not fighter or fighter.logic.mode == "Stunned" or (fighter.sleep and fighter.sleep.active)
+		or m:GetAttribute("CombatState") == "Stunned" or ((m:GetAttribute("CombatStunUntil") or 0) :: number) > now
+		or ((m:GetAttribute("SleepUntil") or 0) :: number) > now
 		or m:GetAttribute("ObitoRealm") or m:GetAttribute("ItachiSealed") or not Damage.CanAct(m) then
 		if Strike.busy(m) then
 			Strike.cancel(m)
@@ -162,8 +201,9 @@ local function update(g: Guard, now: number, dt: number, scan: boolean)
 		g.target, g.body = nil, nil
 		return
 	end
-	if Strike.busy(m) then return end
-	if scan and inside(g,root.Position) then choose(g) end
+	local swinging = Strike.busy(m)
+	if scan and inside(g,root.Position) then scanCourt(g,now,swinging) end
+	if swinging then return end
 	local target, body = g.target, g.body
 	if not target or not body or body.Parent ~= target or not inside(g, body.Position) or not inside(g,root.Position)
 		or Visibility.hidden(m,target) or not Damage.CanDamage(m,target) then

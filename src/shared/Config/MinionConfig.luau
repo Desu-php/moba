@@ -14,6 +14,19 @@ local formation = table.freeze({ "Melee", "Melee", "Melee", "Ranged" })
 local capacity = 108
 local function activeLimit(_elapsed: number): number return capacity end
 local function waveAt(_elapsed: number): {string} return formation end
+local windup = table.freeze({Melee = .38, Ranged = .58})
+-- Both villages use the same profiles. A cast has its own reach and clock.
+local guards = table.freeze({
+	MinEnemies = 3, MagicResistance = 20,
+	Melee = table.freeze({
+		health = 2400, damage = 110, speed = 21, range = 5.8, windup = windup.Melee, delay = 1.2,
+		radius = 15, cooldown = 8, areaDamage = 140, healFraction = .10, slowDuration = 0,
+	}),
+	Ranged = table.freeze({
+		health = 1800, damage = 85, speed = 17, range = 23, windup = windup.Ranged, delay = 1.8,
+		radius = 23, cooldown = 10, areaDamage = 100, healFraction = 0, slowDuration = 2,
+	}),
+})
 return table.freeze({
 	Types = types, damageAgainstMinion = damageAgainstMinion, WaveComposition = formation, waveAt = waveAt,
 	FirstWaveDelay = 5, WaveInterval = 20, MaxActiveNPCs = capacity, activeLimit = activeLimit,
@@ -23,7 +36,7 @@ return table.freeze({
 	-- A targeted attack calls the nearby wave for one second. The same
 	-- attack can signal both at windup and on contact.
 	AggroDuration = 1, AggroRepeatGuard = .35, HeroAggroRange = 500/16, MaxPursuitDistance = 32,
-	Windup = table.freeze({Melee = .38, Ranged = .58}),
+	Windup = windup, Guards = guards,
 	StuckTime = 3, ProgressDistance = 1,
 	MaxRecoveryAttempts = 3, RecoveryOffset = 5, CorpseLifetime = 1,
 	SpatialCellSize = 24, ProjectileDuration = 0.18,

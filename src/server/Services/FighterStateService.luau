@@ -223,6 +223,21 @@ function FighterStateService.RefreshWalkSpeed(character:Model)
  if h then FighterStateService.SetWalkSpeed(character,walkSpeeds[character] or h.WalkSpeed) end
 end
 
+-- The guard volley and explosive kunai share one slow. Never shorten a
+-- longer effect or refresh movement after a newer cast has taken over.
+function FighterStateService.ApplyKunaiSlow(model: Model, duration: number)
+	local untilAt = Workspace:GetServerTimeNow() + duration
+	if ((model:GetAttribute("KunaiSlowUntil") or 0) :: number) >= untilAt then return end
+	model:SetAttribute("KunaiSlowUntil", untilAt)
+	FighterStateService.RefreshWalkSpeed(model)
+	task.delay(duration, function()
+		if model.Parent and model:GetAttribute("KunaiSlowUntil") == untilAt then
+			model:SetAttribute("KunaiSlowUntil", nil)
+			FighterStateService.RefreshWalkSpeed(model)
+		end
+	end)
+end
+
 function FighterStateService.GetOrCreate(character: Model): Fighter?
 	if Structures.isStructure(character:GetAttribute("EntityKind")) then return nil end
 	if fighters[character] then return fighters[character] end

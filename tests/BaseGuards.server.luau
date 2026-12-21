@@ -81,7 +81,8 @@ local function check()
 			assert(g:GetAttribute("TeamId")==s.team and g:GetAttribute("RoundId")==state.roundId)
 			assert(g:GetAttribute("NpcSkin")==g.Name and g:GetAttribute("NpcToken"))
 			assert(g:GetAttribute("GuardRanged")==(g==s.ranged))
-			assert(g.Humanoid.Health==(if g==s.melee then 1200 else 900))
+			assert(g.Humanoid.Health==(if g==s.melee then 2400 else 1800))
+			assert(g:GetAttribute("MagicResistance")==20)
 			assert(not g:GetAttribute("Lane") and g:GetAttribute("MinionType")=="Guard")
 		end
 		s.post=s.melee.PrimaryPart.Position
@@ -94,7 +95,8 @@ local function check()
 		return true
 	end)
 	for _,s in sides do
-		assert(hits[s.melee].amount==80 and hits[s.ranged].amount==65,"wrong raw damage")
+		assert(hits[s.melee].amount==110 and hits[s.ranged].amount==85,"wrong raw damage")
+		assert(not s.melee:GetAttribute("GuardCastAt") and not s.ranged:GetAttribute("GuardCastAt"),"cast on one")
 		assert(hits[s.melee].victim==s.unit and hits[s.ranged].victim==s.unit,"wrong target")
 		assert((s.post-s.melee.PrimaryPart.Position).Magnitude>2,"no pursuit")
 		s.unit.PrimaryPart.Position=origin+Vector3.new((courtX-81)*s.sign,4.8,0)

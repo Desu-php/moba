@@ -3,7 +3,11 @@
 -- copy per post, so only the two guards in a visible courtyard need parts.
 local anbu = require(script.Parent.AnbuCostume)
 local gedo = require(script.Parent.GedoCostume)
-local Minions = require(game:GetService("ReplicatedStorage").Shared.Config.MinionConfig)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Minions = require(Shared.Config.MinionConfig)
+local CameraRules = require(Shared.Combat.CombatCameraRules)
+local Visibility = require(script.Parent.KamuiVisibility)
+local Ink = require(script.Parent.AimGuide)
 local Guard = {}
 Guard.throwAt = Minions.Windup.Ranged - Minions.ProjectileDuration
 type MovingPart = {weld: Weld, rest: CFrame}
@@ -65,6 +69,55 @@ function Guard.extend(weapon: Weapon, aim: Vector3?, elapsed: number)
 	local offset = if tether then Vector3.new(.23,0,-1.77) else Vector3.new(.07,-.05,0)
 	local shift = CFrame.new((target-offset)*fraction)
 	for _,p in weapon.pieces do p.weld.C0 = shift*p.rest end
+end
+
+-- One pooled canvas for the whole frame. Strokes stay at the impact point
+-- even if a guard immediately resumes pursuit. No target positions are sent.
+local casts = Ink.new("GuardCasts", true)
+local drawing = false
+function Guard.drawCast(model: Model, now: number, view: CameraRules.View?)
+	local at = model:GetAttribute("GuardCastAt")
+	if typeof(at) ~= "number" then return end
+	local t = (now-at)/.65
+	if t < 0 or t >= 1 then return end
+	local origin = model:GetAttribute("GuardCastOrigin")
+	local ranged = model:GetAttribute("GuardRanged") == true
+	local radius = if ranged then Minions.Guards.Ranged.radius else Minions.Guards.Melee.radius
+	if typeof(origin) ~= "Vector3" or not CameraRules.intersects(view,origin,radius)
+		or Visibility.hidden(model) or not Visibility.visibleAt(origin) then return end
+	if not drawing then casts.begin(); drawing = true end
+	local tint = if model:GetAttribute("TeamId") == "Blue" then Ink.chakra else Ink.blocked
+	-- Both posts use a three-stud root offset. Lift the ink above the road.
+	local center = origin - Vector3.yAxis * (if ranged then 2.68 else 2.74)
+	casts.disc(center,radius,tint,.91+.09*t,t>.56)
+	local reach = radius*(1-.8*(1-t)^2)
+	local fade = .08+.92*t*t
+	if ranged then
+		-- Outgoing arrowheads describe the volley without marking hidden units.
+		for i=0,7 do
+			local a = math.pi*(i+.5)/4
+			local dir = Vector3.new(math.cos(a),0,math.sin(a))
+			local tip = center + dir*reach
+			local tail = tip - dir*2.8 + Vector3.yAxis*.65
+			local side = dir:Cross(Vector3.yAxis)*.82
+			casts.line(tail+side,tip,.32,tint,fade)
+			casts.line(tail-side,tip,.32,tint,fade)
+		end
+	else
+		local a = math.pi*t
+		local dir = Vector3.new(math.cos(a),0,math.sin(a))
+		casts.arc(center,dir,reach,.55,.45,tint,fade)
+		casts.arc(center,-dir,reach,.55,.45,tint,fade)
+	end
+end
+
+function Guard.finishCasts()
+	if drawing then
+		casts.finish()
+		drawing = false
+	elseif casts.layer.Parent then
+		casts.hide()
+	end
 end
 
 local designs = {

@@ -281,6 +281,7 @@ function Motion.Start()
 		debug.profilebegin("Combat.HeroPose")
 		for model, rig in rigs do
 			if rig.visual~=Views.get(model) or not model:IsDescendantOf(workspace) or rig.humanoid.Health <= 0 then remove(model); continue end
+			if rig.guard then Guard.drawCast(model,now,view) end
 			if rig.owned and model:GetAttribute("HeroId") then
 				local animate = model:FindFirstChild("Animate")
 				if animate and animate:IsA("LocalScript") then
@@ -471,6 +472,7 @@ function Motion.Start()
 				if turn and entry.key == "Root" then present(motor, turn) end
 			end
 		end
+		Guard.finishCasts()
 		debug.profileend()
 	end)
 end

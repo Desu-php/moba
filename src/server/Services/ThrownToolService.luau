@@ -81,17 +81,6 @@ local function isUnit(m: Model): boolean
  local kind=m:GetAttribute("EntityKind")
  return kind~="Base" and kind~="Tower" and kind~="Structure"
 end
-local function applySlow(model: Model)
- local untilAt=workspace:GetServerTimeNow()+blast.Duration
- model:SetAttribute("KunaiSlowUntil",untilAt)
- Fighters.RefreshWalkSpeed(model)
- task.delay(blast.Duration,function()
-  if model.Parent and model:GetAttribute("KunaiSlowUntil")==untilAt then
-   model:SetAttribute("KunaiSlowUntil",nil)
-   Fighters.RefreshWalkSpeed(model)
-  end
- end)
-end
 local function dispelTargets(owner: Model, point: Vector3): {Model}
  local seen: {[Model]: boolean}={}
  local targets: {Model}={}
@@ -125,7 +114,7 @@ local function explode(shot: Flight,point: Vector3)
    if not Damage.CanDamage(shot.owner,model) then continue end
    affected[model]=true
    if initial then Damage.Apply(shot.owner,hp,amount,"Tool") end
-   if hp.Health>0 then applySlow(model) end
+   if hp.Health>0 then Fighters.ApplyKunaiSlow(model,blast.Duration) end
   end
  end
  pulse(true)
