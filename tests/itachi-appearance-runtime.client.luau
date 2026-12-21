@@ -16,7 +16,7 @@ local function run()
  missing("Head");missing("LeftUpperLeg")
  local eyes={}
  for i=1,2 do
-  eyes[i]=Instance.new("Part");eyes[i].Name="Sharingan";eyes[i].Parent=costume
+  eyes[i]=Instance.new("Part");eyes[i].Name="Iris";eyes[i].Parent=costume
  end
  bind(model,costume)
  local arm=missing("RightUpperArm")
@@ -26,10 +26,10 @@ local function run()
  assert(proxy.Massless and not proxy.CanCollide and not proxy.CanQuery and not proxy.CanTouch)
  assert(not costume:FindFirstChild("BackupHead") and not costume:FindFirstChild("BackupLeftUpperLeg"))
  assert(costume.BackupRightUpperArm:FindFirstChildOfClass("WeldConstraint").Part0==arm)
- model:SetAttribute("ItachiEye",true)
+ model:SetAttribute("ItachiEye",true);costume:SetAttribute("RosterVariant","Face1")
  task.wait()
  for _,eye in eyes do assert(eye:FindFirstChild("SharinganFlash")) end
- model:SetAttribute("ItachiEye",false)
+ model:SetAttribute("ItachiEye",false);costume:SetAttribute("RosterVariant","Face0")
  torso.Transparency=1
  arm.LocalTransparencyModifier=1
  task.wait()
@@ -37,7 +37,7 @@ local function run()
  assert(proxy.Transparency==1 and costume.BackupRightUpperArm.LocalTransparencyModifier==1)
  torso.Transparency=0;arm.LocalTransparencyModifier=0
  model:SetAttribute("KakashiConcealed",true)
- model:SetAttribute("ItachiEye",true)
+ model:SetAttribute("ItachiEye",true);costume:SetAttribute("RosterVariant","Face1")
  task.wait()
  assert(proxy.Transparency==0 and costume.BackupRightUpperArm.LocalTransparencyModifier==0)
  for _,eye in eyes do assert(not eye:FindFirstChild("SharinganFlash")) end

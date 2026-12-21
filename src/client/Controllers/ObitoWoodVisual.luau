@@ -11,9 +11,7 @@ local up = Vector3.yAxis
 local spearLength = 3.8
 
 local function palm(source: Model): BasePart?
-	local rig=source:FindFirstChild("HeroAppearance")
-	local hand=if rig then rig:FindFirstChild("RightHand",true) else nil
-	hand=hand or source:FindFirstChild("RightHand") or source:FindFirstChild("HumanoidRootPart")
+	local hand=source:FindFirstChild("RightHand") or source:FindFirstChild("HumanoidRootPart")
 	return if hand and hand:IsA("BasePart") then hand else nil
 end
 

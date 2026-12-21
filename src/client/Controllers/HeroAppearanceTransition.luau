@@ -1,11 +1,9 @@
 --!strict
--- Presentation only: keep a loaded costume while its successor is replicated/preloaded.
-local Content=game:GetService("ContentProvider")
-local Run=game:GetService("RunService")
-local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+-- One visibility mask for the original R15 body, locally mounted gear and
+-- techniques. Replacing a costume must not reveal a hidden player.
+local Tags=game:GetService("CollectionService")
+local Players=game:GetService("Players")
 local Controller={}
-type State={model:Model,source:Folder?,shown:Folder?,generation:number,connection:RBXScriptConnection?}
-local states:{[Model]:State}={}
 local started=false
 -- Only models with an active mask are tracked. Preserve independent local
 -- modifiers (phase, tail fade, mesh fallback) and never change replicated alpha.
@@ -99,22 +97,8 @@ function Controller.conceal(model:Model,transparency:number)
  mask.removing=model.DescendantRemoving:Connect(function(item) unmask(mask,item) end)
 end
 
-
-local function hide(folder:Instance)
- for _,part in folder:GetDescendants() do if part:IsA("BasePart") then part.Transparency=1 end end
-end
-local function alpha(folder:Folder,value:number)
- for _,part in folder:GetChildren() do
-  if part:IsA("BasePart") then
-   local model=folder.Parent
-   if model and model:GetAttribute("HeroId")=="Sasuke" and ((model:GetAttribute("SusanooForm") or 0) :: number)>=3 and part:GetAttribute("SusanooChakra")~=true then part.Transparency=1;continue end
-   local original=part:GetAttribute("TransitionTransparency")
-   part.Transparency=(if typeof(original)=="number" then original else 0)+(1-(if typeof(original)=="number" then original else 0))*value
-  end
- end
-end
-local function visualCopy(source:Folder,model:Model):Folder
- local copy=Instance.new("Folder");copy.Name="DisplayedHeroAppearance"
+function Controller.visualCopy(source:Folder,model:Model):Folder
+ local copy=Instance.new("Folder");copy.Name="HeroAppearance"
  copy:SetAttribute("AppearanceVersion",source:GetAttribute("AppearanceVersion"))
  copy:SetAttribute("AppearanceForm",source:GetAttribute("AppearanceForm"))
  for _,original in source:GetChildren() do
@@ -127,121 +111,62 @@ local function visualCopy(source:Folder,model:Model):Folder
    if not child:IsA("DataModelMesh") and not child:IsA("Decal") and not child:IsA("SurfaceAppearance") then child:Destroy() end
   end
   local target=original:GetAttribute("AppearanceTransparency")
-  part.Transparency=if typeof(target)=="number" then target else 0
-  part:SetAttribute("TransitionTransparency",part.Transparency)
+  if typeof(target)=="number" then part.Transparency=target end
   part.CanCollide=false;part.CanTouch=false;part.CanQuery=false;part.Massless=true;part.Anchored=false
   part.LocalTransparencyModifier=0;part.CFrame=body.CFrame*offset;part.Parent=copy
   local weld=Instance.new("Weld");weld.Name="FormVisualWeld";weld.Part0=body;weld.Part1=part;weld.C0=offset;weld.Parent=part
  end
  return copy
 end
-Controller.visualCopy=visualCopy
-local function stage(state:State,folder:Folder)
- if state.source==folder then return end
- if folder:GetAttribute("AppearanceForm")=="Itachi" or state.model:GetAttribute("HeroId")=="Itachi" then
-  require(script.Parent.ItachiBody)(state.model,folder)
+
+-- Keep the phase visible to its owner even when the detailed costume arrives
+-- after activation. Enemy masks compose with this local effect via localFade.
+local function phase(model:Model,folder:Folder)
+ local active=false
+ local function apply(item:Instance)
+  if item:IsA("BasePart") and item.Name~="HumanoidRootPart" then
+   Controller.localFade(item,if active then .42 else 0)
+  end
  end
- if folder:GetAttribute("AppearanceForm")=="Itachi" or state.model:GetAttribute("HeroId")=="Itachi" or folder:GetAttribute("AppearanceForm")=="Neji" or state.model:GetAttribute("HeroId")=="Zabuza" or state.model:GetAttribute("HeroId")=="Neji" or folder:GetAttribute("AppearanceForm")=="Guy" or state.model:GetAttribute("HeroId")=="Guy" or folder:GetAttribute("AppearanceForm")=="Madara" or state.model:GetAttribute("HeroId")=="Madara" or state.model:GetAttribute("HeroId")=="Obito" or folder:GetAttribute("AppearanceForm")=="Kakashi" or state.model:GetAttribute("HeroId")=="Kakashi" then
-  state.generation+=1;state.source=folder
-  if state.shown then state.shown:Destroy();state.shown=nil end
-  return
+ local function refresh()
+  local on=model:GetAttribute("ObitoPhase")==true and model==Players.LocalPlayer.Character
+  if on==active then return end
+  active=on
+  for _,item in model:GetChildren() do apply(item) end
+  for _,item in folder:GetChildren() do apply(item) end
  end
- state.source=folder;state.generation+=1
- local generation=state.generation
- hide(folder)
- if state.shown then alpha(state.shown,0) end
- task.spawn(function()
-  local function current():boolean return state.model.Parent~=nil and state.generation==generation and folder.Parent==state.model end
-  -- Attribute/descendant replication is not atomic, even when the server builds off-tree.
-  while current() do
-   local expected=folder:GetAttribute("AppearanceParts")
-   local descendants=folder:GetAttribute("AppearanceDescendants")
-   if typeof(expected)=="number" and #folder:GetChildren()>=expected and typeof(descendants)=="number" and #folder:GetDescendants()>=descendants then break end
-   Run.Heartbeat:Wait()
+ local changed=model:GetAttributeChangedSignal("ObitoPhase"):Connect(refresh)
+ local body=model.ChildAdded:Connect(function(item) if active then apply(item) end end)
+ local added=folder.ChildAdded:Connect(function(item) if active then apply(item) end end)
+ folder.Destroying:Once(function()
+  changed:Disconnect()
+  body:Disconnect()
+  added:Disconnect()
+  if active then
+   active=false
+   for _,item in model:GetChildren() do apply(item) end
   end
-  if not current() then return end
-  local copy=visualCopy(folder,state.model)
-  if not state.shown then
-   -- First spawn has no previous costume; show it while warming its textures.
-   copy.Parent=state.model;state.shown=copy
-   pcall(function() Content:PreloadAsync({copy}) end)
-   return
-  end
-  local fetched=true
-  local ready=true
-  if folder:GetAttribute("AppearanceForm")=="Sasuke" then
-   -- Sasuke has a procedural face. A slow optional mesh must not hold an entire
-   -- mode transition (or mode exit) behind an obsolete costume for many seconds.
-   task.spawn(function() pcall(function() Content:PreloadAsync({copy}) end) end)
-  else
-   ready=pcall(function() Content:PreloadAsync({copy},function(_id,status)
-    if status~=Enum.AssetFetchStatus.Success then fetched=false end
-   end) end)
-  end
-  if not current() or not ready or not fetched then copy:Destroy();return end
-  local previous=state.shown
-  alpha(copy,1);copy.Parent=state.model
-  local at=os.clock()
-  while current() do
-   local t=math.clamp((os.clock()-at)/.55,0,1)
-   -- Keep the old face fully opaque until the new face is opaque.
-   local incoming=math.clamp(t/.6,0,1);incoming=incoming*incoming*(3-2*incoming)
-   local outgoing=math.clamp((t-.6)/.4,0,1);outgoing=outgoing*outgoing*(3-2*outgoing)
-   alpha(copy,1-incoming);if previous then alpha(previous,outgoing) end
-   if t>=1 then break end
-   Run.RenderStepped:Wait()
-  end
-  if not current() then copy:Destroy();if previous and previous.Parent then alpha(previous,0) end;return end
-  if previous then previous:Destroy() end
-  state.shown=copy;alpha(copy,0)
  end)
+ refresh()
 end
-local function bind(model:Model)
- if model:GetAttribute("EntityKind")=="Cosmetic" and model:GetAttribute("HeroId")~="Itachi" then return end
- -- Shadow clones keep their spawn costume for their entire lifetime.
- if model:GetAttribute("NativeNarutoClone")==true or states[model] then return end
- local state:State={model=model,source=nil,shown=nil,generation=0,connection=nil};states[model]=state
- state.connection=model.DescendantAdded:Connect(function(item)
-  local parent=item.Parent
-  if parent and model:GetAttribute("HeroId")~="Itachi" and parent:GetAttribute("AppearanceForm")~="Itachi" and model:GetAttribute("HeroId")~="Zabuza" and parent:GetAttribute("AppearanceForm")~="Zabuza" and model:GetAttribute("HeroId")~="Neji" and parent:GetAttribute("AppearanceForm")~="Neji" and model:GetAttribute("HeroId")~="Guy" and parent:GetAttribute("AppearanceForm")~="Guy" and model:GetAttribute("HeroId")~="Madara" and parent:GetAttribute("AppearanceForm")~="Madara" and model:GetAttribute("HeroId")~="Obito" and parent:GetAttribute("AppearanceForm")~="Obito" and model:GetAttribute("HeroId")~="Kakashi" and parent:GetAttribute("AppearanceForm")~="Kakashi" and (parent.Name=="HeroAppearance" or parent.Name=="PreviousHeroAppearance") and item:IsA("BasePart") then item.Transparency=1 end
-  if item:IsA("Folder") and item.Parent==model and item.Name=="HeroAppearance" then stage(state,item) end
- end)
- for _,child in model:GetChildren() do
-  if child.Name=="PreviousHeroAppearance" then hide(child) end
-  if child:IsA("Folder") and child.Name=="HeroAppearance" then stage(state,child) end
- end
- model.Destroying:Once(function()
-  state.generation+=1;if state.connection then state.connection:Disconnect() end
-  if state.shown then state.shown:Destroy() end;states[model]=nil
- end)
+
+local bound:{[Instance]:boolean}=setmetatable({},{__mode="k"}) :: any
+local function bind(folder:Instance)
+ if bound[folder] or not folder:IsA("Folder") or not folder:IsDescendantOf(workspace) then return end
+ local model=folder.Parent
+ if not model or not model:IsA("Model") or model:GetAttribute("EntityKind")=="Cosmetic" then return end
+ bound[folder]=true
+ local key=folder:GetAttribute("CostumeKey")
+ if key=="Itachi" then require(script.Parent.ItachiBody)(model,folder)
+ elseif key=="Sasuke" then
+  require(script.Parent.SasukeAvatar).bind(model,folder,function(part,alpha) Controller.localFade(part,alpha) end)
+ elseif key=="Obito" then phase(model,folder) end
 end
+
 function Controller.Start()
- if started then return end;started=true
- task.spawn(function()
-  local cache=Instance.new("Folder");local factory=require(Shared.CreatorVisualFactory)
-  local data=require(Shared.Config.SasukeVisualData)
-  for _,specs in {data.appearance,data.susanoo} do for _,spec in specs do factory.Part(spec :: any).Parent=cache end end
-  pcall(function() Content:PreloadAsync({cache}) end);cache:Destroy()
- end)
- -- Warm every form's mesh/face IDs before the first transformation when possible.
- task.spawn(function()
-  local cache=Instance.new("Folder")
-  local factory=require(Shared.CreatorVisualFactory)
-  local data=require(Shared.Config.CreatorVisualData)
-  local forms=require(Shared.Config.NarutoFormVisualData)
-  -- Typed Instances ensure mesh IDs are fetched as meshes, not as generic images.
-  local function add(specs:any) for _,s in specs do factory.Part(s).Parent=cache end end
-  add(data.appearance);for _,specs in forms do add(specs) end
-  for _,id in {"rbxassetid://9477576334","rbxassetid://9449064416"} do
-   local part=Instance.new("Part");part.Parent=cache;local decal=Instance.new("Decal");decal.Texture=id;decal.Parent=part
-  end
-  pcall(function() Content:PreloadAsync({cache}) end);cache:Destroy()
- end)
- workspace.DescendantAdded:Connect(function(item)
-  if item:IsA("Folder") and item.Name=="HeroAppearance" and item.Parent and item.Parent:IsA("Model") then bind(item.Parent) end
- end)
- for _,item in workspace:GetDescendants() do
-  if item:IsA("Folder") and item.Name=="HeroAppearance" and item.Parent and item.Parent:IsA("Model") then bind(item.Parent) end
- end
+ if started then return end
+ started=true
+ Tags:GetInstanceAddedSignal("RosterR15Costume"):Connect(bind)
+ for _,folder in Tags:GetTagged("RosterR15Costume") do bind(folder) end
 end
 return Controller

@@ -3,7 +3,7 @@ local Physics = game:GetService("PhysicsService")
 local Map = require(game.ReplicatedStorage.Shared.Config.MapConfig)
 local Landing = require(game.ReplicatedStorage.Shared.Combat.ObitoKamuiLanding)
 local Room = require(script.Parent.ObitoKamuiRoom)
-local Appearance = require(script.Parent.ObitoAppearance)
+local NpcBody = require(script.Parent.NpcBody)
 local Damage = require(script.Parent.DamageService)
 local Fighters = require(script.Parent.FighterStateService)
 local Collision = require(script.Parent.SummonCollision)
@@ -65,7 +65,7 @@ function Phase.begin(model: Model): {finish: (boolean)->(), step: ()->()}?
 	health.MaxHealth = hp.MaxHealth
 	health.Health = hp.Health
 	health.Parent = body
-	Appearance.Apply(body)
+	NpcBody.phase(model, body)
 	body.Parent = workspace
 	Damage.BindObitoBody(body,model)
 	Fighters.GetOrCreate(body)

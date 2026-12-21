@@ -23,7 +23,7 @@ local function claws(part:BasePart,enabled:boolean)
  for _,child in part:GetChildren() do if child:IsA("Trail") then child.Enabled=enabled end end
 end
 function Visual.Avatar(model:Model,root:BasePart,now:number)
- local costume=Views.get(model):FindFirstChild(if model:GetAttribute("NpcSkin") then "HeroAppearance" else "DisplayedHeroAppearance")
+ local costume=Views.get(model):FindFirstChild("HeroAppearance")
  if not costume or costume:GetAttribute("AppearanceForm")~="Kurama" then return end
  local move=math.clamp(Vector3.new(root.AssemblyLinearVelocity.X,0,root.AssemblyLinearVelocity.Z).Magnitude/22,0,1)
  local started,ends=model:GetAttribute("CombatLastAttackAt"),model:GetAttribute("CombatAttackEndsAt")

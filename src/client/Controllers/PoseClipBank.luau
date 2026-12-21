@@ -17,13 +17,15 @@ local function decode(name:string)
  local meta=data[name]
  local frames={}
  local index=meta[1]
- for _=0,meta[2] do
+ for frame=0,meta[2] do
   local p:Pose={}
   for _,joint in joints do
    local x,y=vector(index),vector(index+6)
    p[joint]=CFrame.fromMatrix(Vector3.zero,x,y)
    index+=12
   end
+  -- Some retargeted actions include an offline foot-plant correction.
+  if meta[3] then p.Root=CFrame.new(0,meta[3][frame+1]/1000,0)*p.Root end
   table.insert(frames,p)
  end
  tracks[name]=frames

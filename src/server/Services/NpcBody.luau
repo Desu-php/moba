@@ -44,6 +44,14 @@ function Body.wood(source: Model, model: Model, armor: ((Model,number)->())?)
  model:SetAttribute("MadaraEye",source:GetAttribute("MadaraEye"))
  model:SetAttribute("MadaraEyeRank",source:GetAttribute("MadaraEyeRank"))
 end
+-- Kamui retains its own stationary hitbox and damage forwarding. Share only
+-- the R15 visual template and the appearance at entry with its local view.
+function Body.phase(source: Model, model: Model)
+ model:SetAttribute("NpcSkin",skin(source,"Obito","Obito",nil))
+ for _,key in {"ObitoEye","ObitoMangekyo","ObitoEyeRank"} do
+  model:SetAttribute(key,source:GetAttribute(key))
+ end
+end
 -- Only the bare R15 rig is replicated. All four courtyard costumes are
 -- assembled on demand by the client, including for late spectators.
 function Body.publishGuard(source: Model): boolean
@@ -107,6 +115,10 @@ function Body.create(source: Model, form: string?): Model
  local outfit=form or tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
  local m=Body.combat(original.CFrame,original.Size,owner.HipHeight)
  for _,name in {"HeroId","TeamId","RoundId","ObitoRealm"} do m:SetAttribute(name,source:GetAttribute(name)) end
+ if hero=="Itachi" then
+  m:SetAttribute("ItachiEye",source:GetAttribute("ItachiEye"))
+  m:SetAttribute("ItachiMS",source:GetAttribute("ItachiMS"))
+ end
  m:SetAttribute("NpcSkin",skin(source,hero,outfit,nil))
  m:SetAttribute("HeroVisualForm",outfit)
  return m

@@ -234,11 +234,10 @@ local function omote(p:Pose,u:number)
 	end
 end
 
-function Motion.pose(model:Model,now:number,p:Pose,key:string):boolean
+function Motion.pose(model:Model,now:number,p:Pose):boolean
 	local start=(model:GetAttribute("GuyCastAt") or 0) :: number
 	local finish=(model:GetAttribute("GuyBusyUntil") or 0) :: number
 	if now<start or now>=finish or model:GetAttribute("CombatState")=="Stunned" or model:GetAttribute("SoulHeld") then
-		if key=="Idle" then guard(p,now) end
 		return false
 	end
 	local id=model:GetAttribute("GuyCast")

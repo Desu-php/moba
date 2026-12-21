@@ -26,6 +26,8 @@ type Rig = { visual: Model, model: Model, humanoid: Humanoid, root: BasePart, jo
 local ItachiMotion = require(script.Parent.ItachiMotion)
 local ZabuzaMotion = require(script.Parent.ZabuzaMotion)
 local NejiMotion = require(script.Parent.NejiMotion)
+local ObitoMotion = require(script.Parent.ObitoMotion)
+local SharedCasts = require(Shared.Combat.SasukeCastPoses)
 local GuyMotion = require(script.Parent.GuyMotion)
 local Motion = {}
 local rigs: { [Model]: Rig } = {}
@@ -80,8 +82,9 @@ end
 local function locomotionKey(rig: Rig): string
 	return if moving(rig) or rig.model:GetAttribute("SummonMoving")==true then "Run" else "Idle"
 end
+local strideJoints = {Root=true, LeftHip=true, LeftKnee=true, LeftAnkle=true, RightHip=true, RightKnee=true, RightAnkle=true} :: {[string]: boolean}
 local woodSwingDuration = .7
-local function active(rig: Rig, now: number, madara: boolean): (string, number, number)
+local function active(rig: Rig, now: number, hero: string?): (string, number, number)
 	local model = rig.model
 	if rig.guard then
 		if model:GetAttribute("CombatState") == "Stunned" then return "Stun", now, 1 end
@@ -141,7 +144,7 @@ local function active(rig: Rig, now: number, madara: boolean): (string, number, 
 		if typeof(at) == "number" and typeof(ends) == "number" and now < ends then return ability, at, ends - at end
 	end
 	local intent = if rig.owned then prediction else nil
-	if madara then
+	if hero == "Madara" then
 		local avatar = ((model:GetAttribute("MadaraForm") or 0) :: number) >= 2
 		if rig.wood then
 			local swing = model:GetAttribute("SummonSwingAt")
@@ -155,23 +158,41 @@ local function active(rig: Rig, now: number, madara: boolean): (string, number, 
 		-- Susanoo's separate arms perform the actual strike in the large forms.
 		if avatar or rig.wood then return locomotionKey(rig), 0, 1 end
 	end
+	-- Accepted gestures take over an earlier swing, including its prediction.
+	-- A later attack may then take ownership during the recovery.
+	if hero == "Kakashi" or hero == "Sasuke" or hero == "Obito" then
+		local attack = (model:GetAttribute("CombatLastAttackAt") or 0) :: number
+		if intent and now < intent.at + intent.duration then attack = math.max(attack, intent.at) end
+		if hero == "Kakashi" then
+			local at = model:GetAttribute("KakashiGestureAt")
+			local id = tostring(model:GetAttribute("KakashiGesture"))
+			local duration = KakashiCasts.duration[id]
+			if typeof(at) == "number" and duration and at >= attack and now < at + duration then return id, at, duration end
+		elseif hero == "Sasuke" then
+			local at, ends = model:GetAttribute("SasukeCastPoseAt"), model:GetAttribute("SasukeCastPoseUntil")
+			if typeof(at) == "number" and typeof(ends) == "number" and at >= attack and now < ends then
+				return "SasukeCast:" .. tostring(model:GetAttribute("SasukeCastPose")), at, ends-at
+			end
+		else
+			local at, ends = model:GetAttribute("ObitoClipAt"), model:GetAttribute("ObitoClipUntil")
+			local id = model:GetAttribute("ObitoClip")
+			if typeof(id) == "string" and typeof(at) == "number" and typeof(ends) == "number" and at >= attack and now < ends then
+				return id, at, ends-at
+			end
+		end
+	end
 	if intent and now < intent.at + intent.duration then return attackKey(intent.key), intent.at, intent.duration end
 	local swingAt = model:GetAttribute("SummonSwingAt")
-	if typeof(swingAt) == "number" and now < swingAt + 0.28 then return "Punch" .. tostring(model:GetAttribute("SummonSwingStep") or 1), swingAt, 0.28 end
+	if typeof(swingAt) == "number" then
+		local length = if hero == "Zabuza" or hero == "Itachi" then .52 else .28
+		if now < swingAt + length then return "Punch" .. tostring(model:GetAttribute("SummonSwingStep") or 1), swingAt, length end
+	end
 	local ends, at = model:GetAttribute("CombatAttackEndsAt"), model:GetAttribute("CombatLastAttackAt")
 	if typeof(ends) == "number" and typeof(at) == "number" and now < ends then
 		local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 		local move = if profile then AttackRules.strike(profile.MeleeStyle, (model:GetAttribute("CombatStrikeStep") or 1) :: number) else nil
 		return attackKey(if move then move.key else "Punch1"), at, ends - at
 	end
-	local gesture=model:GetAttribute("KakashiGestureAt")
-	if model:GetAttribute("HeroId")=="Kakashi" and typeof(gesture)=="number" then
-		local id=tostring(model:GetAttribute("KakashiGesture"))
-		local duration=KakashiCasts.duration[id]
-		if duration and now<gesture+duration then return id,gesture,duration end
-	end
- local castAt=model:GetAttribute("SasukeCastPoseAt");local castUntil=model:GetAttribute("SasukeCastPoseUntil")
- if typeof(castAt)=="number" and typeof(castUntil)=="number" and now<castUntil then return "SasukeCast:"..tostring(model:GetAttribute("SasukeCastPose")),castAt,castUntil-castAt end
 	return locomotionKey(rig), 0, 1
 end
 local function hasPublished(rig: Rig, key: string, at: number, duration: number): boolean
@@ -191,8 +212,8 @@ local function hasPublished(rig: Rig, key: string, at: number, duration: number)
 		if track and track.Length > 0 then
 			if rig.track ~= track or rig.key ~= key then
 				if rig.track then rig.track:Stop(Combat.AnimationFadeTime) end
-				track.Looped = key == "Idle" or key == "Run" or key == "Stun"
-				track.Priority = if key == "Idle" then Enum.AnimationPriority.Idle elseif key == "Run" then Enum.AnimationPriority.Movement else Enum.AnimationPriority.Action
+				track.Looped = key == "Stun"
+				track.Priority = Enum.AnimationPriority.Action
 				track:Play(Combat.AnimationFadeTime)
 				if not track.Looped then track.TimePosition = math.min(math.max(0, workspace:GetServerTimeNow() - at), duration) end
 				rig.track = track
@@ -311,8 +332,8 @@ function Motion.Start()
 				end
 				continue
 			end
-			local hero = if rig.wood then "Madara" else model:GetAttribute("HeroId")
-			local key, at, duration = active(rig, now, hero == "Madara")
+			local hero = if rig.wood then "Madara" else model:GetAttribute("HeroId") :: string?
+			local key, at, duration = active(rig, now, hero)
 			if rig.weapon then
 				local elapsed = now - at - Guard.throwAt
 				local aim = if key == "GuardThrow" and elapsed >= 0 then model:GetAttribute("GuardAim") else nil
@@ -324,7 +345,9 @@ function Motion.Start()
 			local summoning = now < ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
 			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
 			local linked = GuyMotion.victim(model,now)
-			local published = not linked and hero~="Madara" and hero~="Itachi" and hero~="Zabuza" and hero~="Neji" and hero~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
+			local published = key ~= "Run" and key ~= "Idle" and not linked and hero ~= "Obito" and hero ~= "Madara"
+				and hero ~= "Itachi" and hero ~= "Zabuza" and hero ~= "Neji" and hero ~= "Guy"
+				and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
 			local reach = swingView(rig, now)
 			if published then
@@ -354,6 +377,9 @@ function Motion.Start()
 				contact = .36
 				progress = contact + (1-contact)*progress
 				strike = Poses.melee("Madara", 1, progress, contact)
+			elseif hero == "Zabuza" and rig.visual ~= model and key:match("^Punch%d$") then
+				-- Water clone's server hit is .23 s after SummonSwingAt.
+				serial, contact = math.floor(at * 10), .23 / duration
 			elseif model:GetAttribute("EntityKind") == "Hero" and (key:match("^Punch%d$") or (hero=="Zabuza" and key=="HeavyPunch")) then
 				local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 				if profile and profile.MeleeStyle == "Shinobi" and (profile.MaxTargetDistance <= 6 or hero=="Zabuza") then
@@ -373,6 +399,7 @@ function Motion.Start()
 			if rig.guard and key == "Run" then pose.RightWrist = {-1.52,0,0} end
 			if hero=="Nagato" or (hero=="Madara" and key=="NagatoGesture") then NagatoMotion.pose(model,now,pose) end
 			if hero=="Madara" then pose=MadaraCasts.apply(key, progress, pose) end
+			if hero=="Obito" and key=="CastFire" then pose=SharedCasts.sample("SasukeFireball",progress,pose) end
 			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
 			elseif kakashiAction then
 				if KakashiCasts.duration[key] then
@@ -390,24 +417,45 @@ function Motion.Start()
             elseif model:GetAttribute("RasenganVariant")=="Rasengan" and model:GetAttribute("RasenganSagePrepared")==true and holding then
                 pose.LeftShoulder={.65,.2,.28};pose.LeftElbow={1.25,0,0}
             end
-			local movingStrike = contact ~= nil and not kicking and (strike ~= nil or hero == "Sasuke")
-			local movingCast = hero=="Madara" and key~="Stun" and key~="Idle" and key~="Run"
-			if (movingStrike or movingCast or key == "RasenganPrepare" or key == "OdamaPrepare" or key == "RasenshurikenPrepare" or key == "SasukeCast:KirinPrepare")
-				and (((rig.wood or rig.guard) and model:GetAttribute("SummonMoving")==true) or (rig.humanoid.WalkSpeed > 0 and moving(rig))) then
+			local stepping = key == "Run" or (key ~= "Idle" and key ~= "Stun" and
+				(model:GetAttribute("SummonMoving") == true or (rig.humanoid.WalkSpeed > 0 and moving(rig))))
+			local clipPose: {[string]: CFrame}? = nil
+			local weight = 1
+			if hero == "Zabuza" then
+				clipPose = ZabuzaMotion.sample(model, now, key, progress, serial, contact)
+			elseif hero == "Itachi" then
+				clipPose, weight = ItachiMotion.sample(model, now, key, progress, serial, contact, stepping, at)
+			elseif hero == "Neji" and key ~= "Stun" then
+				clipPose = NejiMotion.sample(model, now, key, progress, serial, contact, at)
+			elseif hero == "Obito" and not summoning then
+				clipPose, kicking = ObitoMotion.sample(key, progress, duration, serial, contact)
+			end
+			local walking = stepping and not kicking and not summoning and (hero ~= "Neji" or model:GetAttribute("NejiCast") ~= "NejiSpin")
+			if clipPose then
+				-- A sampled cast or punch replaces only the upper body on the move.
+				-- Fold pelvic rotation into the waist to keep the aim of the take.
+				if walking then
+					if clipPose.Root and clipPose.Waist then clipPose.Waist = clipPose.Root.Rotation * clipPose.Waist end
+					for joint in strideJoints do clipPose[joint] = nil end
+				end
+				if key ~= "Run" and key ~= "Idle" then pose = Poses.sample(if stepping then "Run" else "Idle", now, 0) end
+			elseif walking and key ~= "Run" and (contact or hero=="Madara" or hero=="Obito"
+				or hero=="Sasuke" or kakashiAction or key=="ShadowClones" or key=="RasenganPrepare"
+				or key=="OdamaPrepare" or key=="RasenshurikenPrepare") then
 				Poses.useStride(pose, now)
 			end
-			local clipPose = if hero=="Zabuza" then ZabuzaMotion.sample(model,now,key,progress,serial,contact) elseif hero=="Itachi" then ItachiMotion.sample(model,now,key,progress,serial,contact) elseif hero=="Neji" then NejiMotion.sample(model,now,key,progress,serial,contact) else nil
-			local guyCast = hero=="Guy" and GuyMotion.pose(model,now,pose,key)
+			local guyCast = hero=="Guy" and GuyMotion.pose(model,now,pose)
 			if summoning then NagatoMotion.summon(now,model:GetAttribute("SummonGestureAt") :: number,pose) end
 			-- Blend into the windup, then sample directly so short attacks reach full extension on time.
-			local alpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
-			if hero=="Zabuza" then alpha=1-math.exp(-(if contact then 60 else 29)*dt)
-   elseif hero=="Itachi" then alpha=1-math.exp(-(if contact then 42 else 26)*dt)
-			elseif clipPose and (contact or model:GetAttribute("NejiCast")) then alpha=1
+			local strideAlpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
+			local alpha = strideAlpha
+			if clipPose and hero=="Zabuza" then alpha=1-math.exp(-(if contact then 60 else 29)*dt)
+			elseif clipPose and hero=="Itachi" then alpha=1-math.exp(-(if contact then 42 else 26)*dt)
+			elseif clipPose and hero=="Neji" and (contact or model:GetAttribute("NejiCast")) then alpha=1
 			elseif guyCast then
 				-- Preserve individual strikes in the 60 ms barrage even at low frame rates.
 				alpha = math.clamp((now - (model:GetAttribute("GuyCastAt") :: number)) / .07, alpha, 1)
-			elseif contact and not summoning and (strike or hero == "Sasuke") then
+			elseif contact and not summoning and (strike or hero == "Sasuke" or hero == "Obito") then
 				alpha = math.max(alpha, math.clamp(progress / (contact * .45), 0, 1))
 			end
 			for _, entry in rig.joints do
@@ -415,10 +463,15 @@ function Motion.Start()
 				if not motor.Parent then continue end
 				local angle = pose[entry.key]
 				local target = if angle then CFrame.Angles(angle[1], angle[2], angle[3]) else CFrame.identity
-				if clipPose and clipPose[entry.key] then target=clipPose[entry.key] end
+				if clipPose and clipPose[entry.key] then
+					local frame = clipPose[entry.key]
+					target = if weight == 1 then frame else target:Lerp(frame, weight)
+				end
 				if not clipPose and entry.key=="Root" and angle and angle[4] then target=CFrame.new(angle[5] or 0,angle[4],angle[6] or 0)*target end
 				local previous = rig.poses[motor] or CFrame.identity
-				local current = if hero=="Itachi" then ItachiMotion.blend(previous,target,alpha,dt) else previous:Lerp(target,alpha)
+				local current = if walking and not guyCast and strideJoints[entry.key] then previous:Lerp(target, strideAlpha)
+					elseif clipPose and hero=="Itachi" then ItachiMotion.blend(previous,target,alpha,dt)
+					else previous:Lerp(target,alpha)
 				rig.poses[motor] = current
 				if linked and entry.key=="Root" then current=linked*current end
 				motor.Transform = current*Reaction.Offset(model,entry.key,now)

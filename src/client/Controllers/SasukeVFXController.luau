@@ -5,6 +5,7 @@ local Visibility=require(script.Parent.KamuiVisibility)
 local Data=require(Shared.Config.SasukeParticleData) :: any
 local Spells=require(script.Parent.SasukeSpellEffects)
 local Susanoo=require(script.Parent.SusanooVisualController)
+local Avatar=require(script.Parent.SasukeAvatar)
 local StormLightning=require(script.Parent.StormLightning)
 local V={}
 local effects:{any}={}
@@ -158,7 +159,7 @@ function V.Start()
    end
    local hand=if kakashi then model:FindFirstChild("RightHand") else model:FindFirstChild("LeftHand") or model:FindFirstChild("RightHand")
    local variant=model:GetAttribute("ChidoriVariant")
-   if variant=="SusanooChidori" then local costume=model:FindFirstChild("DisplayedHeroAppearance");hand=if costume then costume:FindFirstChild("SusanooLeftGrip") or hand else hand end
+   if variant=="SusanooChidori" then local costume=model:FindFirstChild("SasukeAvatar");hand=if costume then costume:FindFirstChild("SusanooLeftGrip") or hand else hand end
    local active=if kakashi then ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now else model:GetAttribute("ChidoriHeld")==true or ((model:GetAttribute("ChidoriStrikeUntil") or 0) :: number)>now
    local basicLightning=kakashi or variant==nil or variant=="Chidori"
    if basicLightning and active and not concealed and hand and hand:IsA("BasePart") then
@@ -191,8 +192,6 @@ function V.Start()
     end end
    elseif held[model] then held[model]:Destroy();held[model]=nil end
    if kakashi then continue end
-   local appearance=model:FindFirstChild("DisplayedHeroAppearance")
-   local root=model:FindFirstChild("HumanoidRootPart")
    local attackAt=(model:GetAttribute("CombatLastAttackAt") or 0) :: number
    local swordHand=model:FindFirstChild("RightHand")
    if swordHand and swordHand:IsA("BasePart") and not swordTrails[model] then
@@ -203,23 +202,14 @@ function V.Start()
     trail.LightEmission=.4;trail.FaceCamera=true;trail.Enabled=false;trail.Parent=swordHand
     swordTrails[model]={trail=trail,base=base,tip=tip}
    end
+   local casting=((model:GetAttribute("SasukeCastPoseUntil") or 0) :: number)>now and model:GetAttribute("SasukeCastPose")~="ChidoriKatana"
    local sword=swordTrails[model]
    if sword then
     local ends=(model:GetAttribute("CombatAttackEndsAt") or 0) :: number
     local phase=(now-attackAt)/math.max(.001,ends-attackAt)
-    sword.trail.Enabled=not concealed and not active and ((model:GetAttribute("SusanooForm") or 0) :: number)<3 and phase>.12 and phase<.7 and now<ends
+    sword.trail.Enabled=not casting and not concealed and not active and ((model:GetAttribute("SusanooForm") or 0) :: number)<3 and phase>.12 and phase<.7 and now<ends
    end
-   if appearance and root and root:IsA("BasePart") then for _,p in appearance:GetChildren() do
-    if p:IsA("BasePart") and p:GetAttribute("CosmeticBody")=="RightHand" then
-     local offset=p:GetAttribute("CosmeticOffset");local handPart=model:FindFirstChild("RightHand")
-     if typeof(offset)=="CFrame" and handPart and handPart:IsA("BasePart") then
-      local weld=p:FindFirstChild("FormVisualWeld");if weld then weld:Destroy() end;p.Anchored=true
-      local casting=((model:GetAttribute("SasukeCastPoseUntil") or 0) :: number)>now and model:GetAttribute("SasukeCastPose")~="ChidoriKatana"
-      local grip=if casting then root.CFrame*CFrame.new(1,-.7,.8)*CFrame.Angles(0,math.pi/2,.12) else handPart.CFrame
-      p.CFrame=grip*offset
-     end
-    end
-   end end
+   Avatar.sheathe(model,casting)
   end
   for model,f in held do if not models[model] or (model:GetAttribute("HeroId")~="Sasuke" and model:GetAttribute("HeroId")~="Kakashi") then f:Destroy();held[model]=nil end end
   for model,sprite in stormHeld do

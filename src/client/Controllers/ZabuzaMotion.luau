@@ -4,17 +4,18 @@ local clip=require(script.Parent.PoseClipBank)(require(script.Parent.ZabuzaClips
 local swings={"A","B","C","D"}
 local peaks={.40,.47,.51,.50}
 local function sword(m:Model,draw:boolean,trail:boolean)
- local folder=Views.get(m):FindFirstChild("HeroAppearance")
+ local rig=Views.get(m)
+ local folder=rig:FindFirstChild("HeroAppearance")
  local grip=folder and folder:FindFirstChild("Kubikiribocho")
  local weld=grip and grip:FindFirstChild("FormVisualWeld")
- local body=Views.get(m):FindFirstChild(if draw then "RightHand" else "UpperTorso")
+ local body=rig:FindFirstChild(if draw then "RightHand" else "UpperTorso")
  if not grip or not weld or not weld:IsA("Weld") or not body or not body:IsA("BasePart") then return end
  if weld.Part0~=body then
   weld.C0=if draw then CFrame.identity else grip:GetAttribute("Rest") :: CFrame
   weld.Part0=body
  end
  local arc=grip:FindFirstChild("Arc")
- if arc and arc:IsA("Trail") then arc.Enabled=trail and not m:GetAttribute("KakashiConcealed") end
+ if arc and arc:IsA("Trail") then arc.Enabled=trail and body.LocalTransparencyModifier<1 and not m:GetAttribute("KakashiConcealed") end
 end
 local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?)
  local cast=m:GetAttribute("ZabuzaCast")
@@ -22,6 +23,7 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
  local attack=not cast and (key:match("^Punch%d$")~=nil or key=="HeavyPunch")
  local hit=math.clamp(contact or .53,.08,.91)
  sword(m,attack and t>.06 and t<.9,attack and math.abs(t-hit)<.19)
+ if key=="Stun" then return nil end
  if cast=="ZabuzaPrison" then
   local p=clip("Slam",math.min(.54,elapsed*2.8))
   p.LeftShoulder=CFrame.Angles(1.55,0,-.12)
@@ -50,13 +52,16 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
   return p
  elseif cast=="ZabuzaClones" then return clip("Clones",elapsed/.55)
  elseif cast=="ZabuzaMist" then return clip("Mist",elapsed/.56)
- elseif cast=="ZabuzaVanish" then return clip("Run",elapsed/.25)
+ elseif cast=="ZabuzaVanish" then
+  local p=clip("Mist",math.min(1,elapsed/.25),true)
+  p.Waist*=CFrame.Angles(-.3*math.sin(math.clamp(elapsed/.25,0,1)*math.pi),0,0)
+  return p
  elseif cast=="ZabuzaDemon" then return clip("Slam",elapsed/.58)
  elseif attack then
   local i=1+((serial or 1)-1)%4
   local k=peaks[i]
   local phase=if t<hit then k*t/hit else k+(1-k)*(t-hit)/(1-hit)
-  local p=clip(swings[i],phase,m:GetAttribute("SummonMoving")==true)
+  local p=clip(swings[i],phase)
   -- Bring the edge through the server contact point on the two wide sweeps.
   if i==2 or i==3 then
    local weight=math.clamp(1.44-math.abs(phase-k)*4.5,0,1)
@@ -66,8 +71,7 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
    end
   end
   return p
- elseif key=="Run" then return clip("Run",now%.633/.633)
- elseif key=="Idle" then return clip("Idle",now%1.2/1.2) end
+ end
  return nil
 end
 return {sample=sample}

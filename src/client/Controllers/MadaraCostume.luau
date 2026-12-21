@@ -2,7 +2,7 @@
 -- One set of local MeshParts per client. No duplicate character, network
 -- geometry, frame listener or EditableMesh allocation per summoned body.
 local Tags = game:GetService("CollectionService")
-local Media = require(script.Parent.LocalRigMedia)
+local Library = require(script.Parent.CostumeLibrary)
 local Gunbai = require(script.Parent.MadaraGunbaiMotion)
 local Costume = {}
 local tag = "MadaraR15Costume"
@@ -19,25 +19,7 @@ local function stage(model: Model): number
 	return if rank >= 5 then 5 elseif rank >= 3 then rank else 1
 end
 
-local function mount(part: BasePart, body: BasePart, offset: CFrame, parent: Instance, grip: BasePart?)
-	part:SetAttribute("CosmeticBody", body.Name)
-	part:SetAttribute("CosmeticOffset", offset)
-	part:SetAttribute("HeroCosmetic", true)
-	part.CanCollide, part.CanTouch, part.CanQuery, part.Massless = false, false, false, true
-	part.CastShadow = false
-	part.CFrame = body.CFrame * offset
-	if grip then
-		local joint = Instance.new("WeldConstraint")
-		joint.Part0, joint.Part1 = grip, part
-		joint.Parent = part
-	else
-		local weld = Instance.new("Weld")
-		weld.Name = "FormVisualWeld"
-		weld.Part0, weld.Part1, weld.C0 = body, part, offset
-		weld.Parent = part
-	end
-	part.Parent = parent
-end
+local mount = Library.mount
 
 local function surface(model: Model, folder: Instance, name: string, body: string): MeshPart
 	local part = templates[name]:Clone()
@@ -118,17 +100,7 @@ end
 
 local function load()
 	local library = script.Parent:WaitForChild("MadaraCostumeMedia")
-	local texture = Media.readTexture(library:WaitForChild("Pixels"))
-	local centers = library:WaitForChild("Centers")
-	for _, source in library:WaitForChild("Surfaces"):GetChildren() do
-		local xyz = string.split((centers:WaitForChild(source.Name) :: StringValue).Value, ",")
-		offsets[source.Name] = CFrame.new(tonumber(xyz[1]) :: number, tonumber(xyz[2]) :: number, tonumber(xyz[3]) :: number)
-		local mesh = Media.readMesh(source, texture)
-		mesh.DoubleSided = true
-		mesh.Material = Enum.Material.Fabric
-		templates[source.Name] = mesh
-		task.wait()
-	end
+	Library.load(library, templates, offsets)
 	for _, body in bodies do assert(templates[body], body) end
 	for _, name in {"Gunbai","Face0","Face1","Face3","Face4","Face5"} do assert(templates[name], name) end
 end

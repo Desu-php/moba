@@ -103,7 +103,7 @@ function V.Update(model:Model,now:number,dt:number)
   end
  end
  for _,folder in model:GetChildren() do
-  if folder.Name~="DisplayedHeroAppearance" and folder.Name~="ItachiAvatar" then continue end
+  if folder.Name~="SasukeAvatar" and folder.Name~="ItachiAvatar" then continue end
   local costume=costumes[folder] or prepare(folder)
   if costume.form<2 then continue end
   local transforms=Rig.frames(pose,costume.form)

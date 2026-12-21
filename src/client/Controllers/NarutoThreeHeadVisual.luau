@@ -25,7 +25,7 @@ function V.Update(now:number)
  for model,e in active do
   local root=model:FindFirstChild("HumanoidRootPart");local hp=model:FindFirstChildOfClass("Humanoid")
   if not model.Parent or not root or not root:IsA("BasePart") or not hp or hp.Health<=0 or model:GetAttribute("KuramaThreeHeadActive")~=true or model:GetAttribute("KuramaActive")~=true then remove(model);continue end
-  local costume=model:FindFirstChild("DisplayedHeroAppearance")
+  local costume=model:FindFirstChild("HeroAppearance")
   if not costume or costume:GetAttribute("AppearanceForm")~="Kurama" then continue end
   if e.costume~=costume or #e.parts==0 then build(e,costume) end
   local reveal=math.clamp((now-e.at)/.4,0,1)

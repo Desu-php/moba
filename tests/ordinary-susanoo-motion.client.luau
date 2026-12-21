@@ -7,7 +7,7 @@ local previousAt=workspace:GetServerTimeNow()
 local connection
 connection=game:GetService("RunService").RenderStepped:Connect(function()
  if p.Character~=m then connection:Disconnect();return end
- local root=m:FindFirstChild("HumanoidRootPart");local folder=m:FindFirstChild("DisplayedHeroAppearance")
+ local root=m:FindFirstChild("HumanoidRootPart");local folder=m:FindFirstChild("SasukeAvatar")
  if root and folder and m:GetAttribute("SusanooForm")==2 then
   local grip=folder:FindFirstChild("SusanooRightGrip")
   if grip then
@@ -19,7 +19,7 @@ connection=game:GetService("RunService").RenderStepped:Connect(function()
     if math.abs(now-hit)<.07 then contacts+=1 end
    end
    if m:GetAttribute("SasukeCastPose")=="Enton" and (m:GetAttribute("SasukeCastPoseUntil") or 0)>now then bow=true end
-   for _,part in m:GetChildren() do if part:IsA("BasePart") and part.Name=="UpperTorso" and part.Transparency<1 then visible=true end end
+   for _,part in m:GetChildren() do if part:IsA("BasePart") and part.Name=="UpperTorso" and part.Transparency<1 and part.LocalTransparencyModifier<1 then visible=true end end
   end
  end
  if os.clock()-began>12 then

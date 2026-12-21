@@ -73,8 +73,8 @@ for _,id in hero.Abilities do
  local attributes={GuyCastAt=10,GuyBusyUntil=10+duration,GuyCast=id}
  local model={GetAttribute=function(_,name) return attributes[name] end}
  for i=0,60 do
-  local pose={}
-  Motion.pose(model :: any,10+duration*i/60,pose,"Idle")
+  local pose=Poses.sample("Idle",10+duration*i/60,0)
+  Motion.pose(model :: any,10+duration*i/60,pose)
   assert(next(pose))
   for _,angles in pose do
    for _,angle in angles do assert(math.abs(angle)<10) end
@@ -90,7 +90,7 @@ local function sample(id:string,t:number,step:number?,state:string?)
  local attributes={GuyCast=id,GuyCastAt=10,GuyBusyUntil=10+D.Spells[id].duration,GuyComboStep=step,CombatState=state}
  local model={GetAttribute=function(_,name) return attributes[name] end}
  local pose={}
- local cast=Motion.pose(model :: any,10+t,pose,"Idle")
+ local cast=Motion.pose(model :: any,10+t,pose)
  return pose,cast
 end
 local kick=sample("GuySenpu",.42)

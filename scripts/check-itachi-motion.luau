@@ -27,6 +27,19 @@ for name,meta in data do
   count+=1
  end
 end
+local Poses=require(game.ReplicatedStorage.Shared.Combat.HeroPoses)
+local joints=clip("A",0)
+local function target(at,mode)
+ local pose=Poses.sample(mode,at,0)
+ local p,w=Motion.sample(m,at,mode,0,nil,nil,mode=="Run",0)
+ local result={}
+ for key in joints do
+  local v=pose[key]
+  local base=if v then CFrame.Angles(v[1],v[2],v[3]) else CFrame.identity
+  result[key]=if p and p[key] then base:Lerp(p[key],w) else base
+ end
+ return result
+end
 local runs={}
 for _,fps in {30,60,120} do
  local peak,at,frames,cap=0,"",0,0
@@ -35,9 +48,9 @@ for _,fps in {30,60,120} do
   local duration=D.castDuration(id)
   m:SetAttribute("ItachiCast",id);m:SetAttribute("ItachiCastAt",10);m:SetAttribute("ItachiDuration",duration)
   for _,mode in {"Idle","Run"} do
-   local last=Motion.sample(m,10-dt,mode,0)
+   local last=target(10-dt,mode)
    for i=0,math.ceil((duration+.4)*fps) do
-    local p=Motion.sample(m,10+i*dt,mode,0)
+    local p=target(10+i*dt,mode)
     for k,v in p do
      local goal=Motion.blend(last[k],v,1-math.exp(-26*dt),dt)
      local _,a=last[k]:ToObjectSpace(goal):ToAxisAngle()

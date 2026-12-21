@@ -213,6 +213,9 @@ end
 local function portraitKey(source: Model?, costume: Instance?, hero: string?): string
  if not source then return "" end
  local version=tostring(source:GetAttribute("HeroAppearanceVersion"))
+ if costume and costume:GetAttribute("CostumeKey") then
+  return version..(if costume:GetAttribute("RosterDetailed") then ":mesh:" else ":fallback:")..tostring(costume:GetAttribute("RosterVariant"))
+ end
  if hero~="Madara" or not costume then return version end
  local rank=if source:GetAttribute("MadaraEye") then source:GetAttribute("MadaraEyeRank") or 1 else 0
  return version..(if costume:GetAttribute("MadaraDetailed") then ":mesh:" else ":fallback:")..tostring(rank)
@@ -248,6 +251,10 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  local descendants=costume:GetAttribute("AppearanceDescendants")
  if typeof(count)~="number" or #costume:GetChildren()<count or typeof(descendants)~="number" or #costume:GetDescendants()<descendants then return end
  if portrait.pendingSource==source and portrait.pending==appearance then return end
+ if costume:GetAttribute("CostumeKey") then
+  if not require(script.Parent.RosterCostume).dress(source,costume) then return end
+  appearance=portraitKey(source,costume,hero)
+ end
  if hero=="Madara" then
   require(script.Parent.MadaraCostume).dress(source,costume)
   if not costume:FindFirstChildWhichIsA("BasePart") then return end
@@ -264,8 +271,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  local frames: {[string]: CFrame}={Head=CFrame.new(0,headY,0),UpperTorso=CFrame.identity,
   LowerTorso=CFrame.new(0,-1,0),LeftUpperArm=CFrame.new(-1.5,.1,0),RightUpperArm=CFrame.new(1.5,.1,0)}
  local kurama=costume:GetAttribute("AppearanceForm")=="Kurama"
- local complete=source:GetAttribute("HeroId")=="Sasuke" and ((source:GetAttribute("SusanooForm") or 0) :: number)>=3
- if kurama or complete then frames.HumanoidRootPart=CFrame.identity end
+ if kurama then frames.HumanoidRootPart=CFrame.identity end
  local function visualClone(original: BasePart, frame: CFrame): BasePart
   local part=original:Clone()
   local target=original:GetAttribute("AppearanceTransparency")
@@ -276,27 +282,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
   part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
   part.LocalTransparencyModifier=0;part.CFrame=frame;part.Parent=copy;return part
  end
- if hero=="Obito" then
-  local rig=costume:FindFirstChild("ObitoStoreRig")
-  if rig and rig:IsA("Model") then
-   for _,item in rig:GetChildren() do
-    if item:IsA("BasePart") then
-     local frame=item:GetAttribute("PortraitFrame")
-     if typeof(frame)=="CFrame" then
-      local part=visualClone(item,frame)
-      if part.Name=="Head" then headY=frame.Y end
-      for _,child in part:GetChildren() do
-       if child:IsA("Decal") then child.LocalTransparencyModifier=0 end
-      end
-     end
-    elseif item:IsA("Clothing") or item:IsA("Humanoid") then
-     local child=item:Clone()
-     child:ClearAllChildren()
-     child.Parent=copy
-    end
-   end
-  end
- else
+ do
   for name,frame in frames do
    local original=source:FindFirstChild(name)
    if original and original:IsA("BasePart") then visualClone(original,frame) end
@@ -316,7 +302,6 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  local world=Instance.new("WorldModel");copy.Parent=world
  local camera=Instance.new("Camera");camera.FieldOfView=35
  camera.CFrame=CFrame.lookAt(Vector3.new(0,headY+.3,-4.8),Vector3.new(0,headY-.25,0))
- if complete then camera.CFrame=CFrame.lookAt(Vector3.new(0,14.3,-7),Vector3.new(0,13.8,0)) end
  if kurama then
   -- Frame the fox's face, rather than the invisible humanoid head inside its body.
   local config=require(game:GetService("ReplicatedStorage").Shared.Config.KuramaAvatarConfig)
@@ -326,7 +311,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  -- Build and preload a replacement off-screen, then swap in one non-yielding step.
  task.spawn(function()
   -- Locally generated parts already own their loaded mesh or fallback.
-  local ready=hero=="Madara" or pcall(function() game:GetService("ContentProvider"):PreloadAsync({copy}) end)
+  local ready=hero=="Madara" or costume:GetAttribute("CostumeKey")~=nil or pcall(function() game:GetService("ContentProvider"):PreloadAsync({copy}) end)
   if not ready or portrait.generation~=generation or not portrait.viewport.Parent or not source.Parent
    or costume.Parent~=source or portraitKey(source,costume,hero)~=appearance or source:GetAttribute("HeroId")~=hero then
    world:Destroy();camera:Destroy()

@@ -18,9 +18,26 @@ for pass=1,2 do
    assert(m.Humanoid.RigType==Enum.HumanoidRigType.R15 and not m.Humanoid.EvaluateStateMachine)
    assert(m:GetAttribute("EntityKind")=="Cosmetic" and not m:GetAttribute("RasenganHelper"))
    assert(#views.joints(m)==15)
-   if not kakashi then
-    assert(m:FindFirstChildOfClass("Shirt").ShirtTemplate==hero:FindFirstChildOfClass("Shirt").ShirtTemplate)
-    assert(m:FindFirstChildOfClass("Pants").PantsTemplate==hero:FindFirstChildOfClass("Pants").PantsTemplate)
+   local original=assert(hero:FindFirstChild("HeroAppearance"))
+   local costume=assert(m:FindFirstChild("HeroAppearance"))
+   assert(costume:GetAttribute("AppearanceForm")==original:GetAttribute("AppearanceForm"))
+   if not kakashi and original:GetAttribute("AppearanceForm")~="Kurama" then
+    local key=assert(original:GetAttribute("CostumeKey"))
+    assert(costume:HasTag("RosterR15Costume") and costume:GetAttribute("CostumeKey")==key)
+    assert(typeof(costume:GetAttribute("RosterDetailed"))=="boolean")
+    assert(costume:GetAttribute("RosterDetailed")==original:GetAttribute("RosterDetailed"))
+    local visible={}
+    for _,part in costume:GetChildren() do
+     if part:IsA("BasePart") and part:GetAttribute("HeroCosmetic") and part.Transparency<1 then
+      local body=part:GetAttribute("CosmeticBody")
+      local weld=assert(part:FindFirstChild("FormVisualWeld"))
+      assert(weld.Part0==m:FindFirstChild(body) and weld.Part1==part and part.Massless)
+      visible[body]=true
+     end
+    end
+    assert(visible.Head and visible.UpperTorso)
+    assert(m.Head.Transparency==0 and m.UpperTorso.Transparency==0)
+    assert(m.Head.Color==hero.Head.Color and m.UpperTorso.Color==hero.UpperTorso.Color)
    end
    for _,obj in m:GetDescendants() do
     assert(not obj:IsA("LuaSourceContainer"))

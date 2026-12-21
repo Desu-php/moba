@@ -76,7 +76,7 @@ return function(model:Model,folder:Folder)
   local on=model:GetAttribute("ItachiEye")==true and not model:GetAttribute("KakashiConcealed")
    and not model:GetAttribute("ItachiHidden") and not model:GetAttribute("KakashiDimension")
   for _,item in folder:GetChildren() do
-   if item.Name~="Sharingan" or not item:IsA("BasePart") then continue end
+   if not item:IsA("BasePart") or (item.Name~="Face" and item.Name~="Iris") then continue end
    if on then Flash(item,.55) else
     local glow=item:FindFirstChild("SharinganFlash")
     if glow then glow:Destroy() end
@@ -85,7 +85,7 @@ return function(model:Model,folder:Folder)
  end
  local connections={
   model.ChildAdded:Connect(add),model.ChildRemoved:Connect(remove),
-  model:GetAttributeChangedSignal("ItachiEye"):Connect(eyes),
+  folder:GetAttributeChangedSignal("RosterVariant"):Connect(eyes),
   model:GetAttributeChangedSignal("KakashiConcealed"):Connect(function()
    if model:GetAttribute("KakashiConcealed") then eyes() end
   end),

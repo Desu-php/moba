@@ -22,8 +22,17 @@ connection=game:GetService("RunService").Heartbeat:Connect(function()
     check("Kirin warning and creature",countParts("DamageBoundary")==32 and e:GetAttribute("DamageRadius")==34.375 and countParts("KirinHorn")==2)
    elseif e.Name=="Kirin" and e:FindFirstChild("ImpactCore") then
     check("Kirin impact radius",countParts("DamageBoundary")==32 and e:GetAttribute("DamageRadius")==34.375)
-   elseif e.Name=="SusanooAura" and e:FindFirstChild("ChakraBlade") then
-    check("Susanoo blade and footprint",countParts("AttackFootprint")==5)
+   elseif e.Name=="SusanooAura" then
+    local player=game:GetService("Players").LocalPlayer
+    local model=player.Character
+    local avatar=model and model:FindFirstChild("SasukeAvatar")
+    if avatar and avatar:GetAttribute("Stage")>=3 and countParts("AttackFootprint")==5 then
+     check("Susanoo blade and grip",avatar:FindFirstChild("SusanooSword") and avatar:FindFirstChild("SusanooLeftGrip"))
+     check("complete Susanoo hides the R15 head",model.Head.LocalTransparencyModifier==1)
+     for _,part in avatar:GetChildren() do
+      assert(not part.CanCollide and not part.CanQuery and not part.CanTouch and part.Massless)
+     end
+    end
    elseif e.Name=="ChibakuDrop" and countParts("FallingCore")==9 then
     check("nine drop warnings",countParts("DamageBoundary")==9*32)
     check("hovering spheres removed on drop",f:FindFirstChild("Chibaku")==nil)

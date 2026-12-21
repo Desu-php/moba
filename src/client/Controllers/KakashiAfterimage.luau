@@ -8,11 +8,9 @@ function Afterimage.play(model:Model,focus:Vector3,axis:Vector3,warp:boolean)
 	if camera and (camera.Focus.Position-(if warp then focus else root.Position)).Magnitude>290 then return end
 	local folder=Instance.new("Folder");folder.Name=if warp then "KamuiAfterimage" else "EarthDiveAfterimage"
 	local fragments:{ {source:BasePart,part:BasePart,cf:CFrame,size:Vector3,alpha:number} }={}
-	local display=model:FindFirstChild("DisplayedHeroAppearance")
 	local offset=if warp then focus-root.Position else Vector3.zero
 	for _,p in model:GetDescendants() do
 		if not p:IsA("BasePart") or p==root or not p.Archivable or p.LocalTransparencyModifier>=1 then continue end
-		if display and p.Parent~=model and not p:IsDescendantOf(display) then continue end
 		local alpha=p.Transparency
 		if alpha>=.97 then continue end
 		local copy=Views.fragment(p)

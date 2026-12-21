@@ -37,14 +37,13 @@ local ok,err=xpcall(function()
   for _,v in model:GetChildren() do if v:IsA("BasePart") and v.Name~="HumanoidRootPart" and v.Name~="Head" and v.Transparency<1 then return true end end
   return false
  end
+ local shell=assert(m:FindFirstChild("HeroAppearance"))
  stage("ManualExit");transform()
- check(not visibleNormal(m),"Sasuke body hidden")
- local shell=m:FindFirstChild("HeroAppearance");local visibleShell=0
- for _,v in shell:GetChildren() do if v:IsA("BasePart") then
-  check(v:GetAttribute("SusanooChakra")==true,"only Susanoo cosmetics in form")
-  if v.Transparency<1 then visibleShell+=1 end
- end end
- check(visibleShell>0,"Susanoo remains visible")
+ -- SasukeAvatar renders and masks the suit on the client. The server keeps
+ -- the same skeleton and marker across all forms.
+ check(visibleNormal(m) and shell==m.HeroAppearance,"R15 retained during complete form")
+ check(shell:GetAttribute("CostumeKey")=="Sasuke" and shell:HasTag("RosterR15Costume"),"local outfit marker")
+ check(#shell:GetChildren()==0 and not m:FindFirstChild("SasukeAvatar"),"no replicated armor")
  for _,id in {"Aoda","Sharingan","ChidoriNagashi","SasukeFireball","SasukeGenjutsu","Amaterasu","Susanoo","CompleteSusanoo","PerfectSusanoo","IndraArrow"} do
   check(not cast(id,m:GetPivot().Position),"ordinary action rejected: "..id)
  end

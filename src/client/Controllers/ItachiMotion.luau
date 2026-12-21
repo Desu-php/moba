@@ -4,6 +4,7 @@ local clip=require(script.Parent.PoseClipBank)(require(script.Parent.ItachiClips
 local strikes={"A","B","C"}
 local peaks={.35,.58,.4}
 local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
+local Casts=require(game.ReplicatedStorage.Shared.Combat.SasukeCastPoses)
 local rot=CFrame.Angles
 local function smooth(t:number):number
  t=math.clamp(t,0,1)
@@ -11,7 +12,7 @@ local function smooth(t:number):number
 end
 -- Sample the useful arc of each source take. The end of Slam is a fast reset
 -- in the reference, so recover into the live locomotion pose instead.
-local function gesture(id:string,age:number,duration:number,moving:boolean,base:CFrame)
+local function gesture(id:string,age:number,duration:number,moving:boolean)
  local u=age/duration
  local entry=smooth(age/math.min(.2,duration*.31))
  local exit=smooth((duration-age)/math.min(.28,duration*.34))
@@ -19,15 +20,10 @@ local function gesture(id:string,age:number,duration:number,moving:boolean,base:
  local breath=math.sin(age*4.6)
  local p
  if id=="ItachiFire" or id=="ItachiPhoenix" or id=="ItachiBlackFire" then
-  local sign=smooth(age/.19)
-  local puff=if id=="ItachiPhoenix" then .5+.5*math.cos((age-.2)*math.pi*10) else .15*breath
-  local black=if id=="ItachiBlackFire" then smooth((age-2.65)/.35) else 0
-  p=clip("Seal",.08+.26*sign+.012*breath,false)
-  p.Waist*=rot(-.17-.065*puff-.08*black,0,0)
-  p.Neck*=rot(.12+.045*puff,.02*breath,0)
-  p.RightShoulder*=rot(.09+.034*puff,0,-.07)
-  p.LeftElbow*=rot(.06*breath,0,0)
-  w=smooth(age/.15)*smooth((duration-age)/.17)
+  -- Same seals and mouth position as the other Katon users.
+  local angles=Casts.sample(if id=="ItachiPhoenix" then "PhoenixFlowers" else "SasukeFireball",u,{})
+  p={}
+  for joint,v in angles do p[joint]=rot(v[1],v[2],v[3]) end
  elseif id=="ItachiJump" then
   local fire=smooth((age-.04)/.19)
   p=clip("Gold",.17+.41*fire+.22*u,false)
@@ -82,44 +78,31 @@ local function gesture(id:string,age:number,duration:number,moving:boolean,base:
    p.LeftElbow=rot(if id=="ItachiBind" then 1.63 else .73,0,0)
   end
  end
- -- The locomotion takes carry a 43-degree stance or a running lean.
- -- Counter it at the waist so the hands keep aiming along the combat root.
- if moving or not p.Root then
-  p.Waist=base:Inverse()*(p.Root or CFrame.identity)*p.Waist
-  p.Root=nil
-  p.LeftHip=nil;p.RightHip=nil;p.LeftKnee=nil;p.RightKnee=nil;p.LeftAnkle=nil;p.RightAnkle=nil
- end
  return p,w
 end
-local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?)
- local moving=key=="Run"
- local root=m:FindFirstChild("HumanoidRootPart")
- if root and root:IsA("BasePart") and contact then moving=(root.AssemblyLinearVelocity*Vector3.new(1,0,1)).Magnitude>1.5 end
- local strike=m:GetAttribute("ItachiStrikeAt")
- if typeof(strike)=="number" and now-strike<.52 then
-  t=math.clamp((now-strike)/.52,0,1);serial=math.floor(strike*10);contact=.45
+type Pose = {[string]:CFrame}
+local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?,moving:boolean,attackAt:number):(Pose?,number)
+ if key=="Stun" then return nil,0 end
+ local strike=m:GetAttribute("ItachiStrikeAt") :: number?
+ if typeof(strike)=="number" and now>=strike and now-strike<.52 then
+  t=(now-strike)/.52;serial=math.floor(strike*10);contact=.23/.52;attackAt=strike
  end
- if key=="Stun" then return nil end
- local pose=if moving then clip("Walk",now%.64/.64) else clip("Ready",now%1.8/1.8)
  local start=(m:GetAttribute("ItachiCastAt") or 0) :: number
  local age=now-start
  local duration=(m:GetAttribute("ItachiDuration") or 0) :: number
- local cast=tostring(m:GetAttribute("ItachiCast"))
- local overlay=nil
- local blend=1
+ if age>=0 and age<duration and (not contact or start>=attackAt) then
+  local cast=tostring(m:GetAttribute("ItachiCast"))
+  if cast~="ItachiEye" or m:GetAttribute("ItachiEye")==true then
+   return gesture(cast,age,duration,moving)
+  end
+ end
  if contact and serial then
   local i=1+(serial-1)%3
   local hit=math.clamp(contact,.05,.95)
   local phase=if t<hit then peaks[i]*t/hit else peaks[i]+(1-peaks[i])*(t-hit)/(1-hit)
-  overlay=clip(strikes[i],phase,moving)
-  blend=smooth(math.min(t*9,(1-t)*6))
- elseif age>=0 and age<duration and (cast~="ItachiEye" or m:GetAttribute("ItachiEye")==true) then
-  overlay,blend=gesture(cast,age,duration,moving,pose.Root)
+  return clip(strikes[i],phase),smooth(math.min(t*9,(1-t)*6))
  end
- if overlay then
-  for joint,frame in overlay do pose[joint]=pose[joint]:Lerp(frame,blend) end
- end
- return pose
+ return nil,0
 end
 -- Large changes in the source or a server correction can otherwise skip
 -- the windup. Limit joint travel by elapsed time, including the recovery.

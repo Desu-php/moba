@@ -72,8 +72,5 @@
         }
       }
     }
-  },
-  "globIgnorePaths": [
-    "**/NagatoEdoFallback.rbxmx"
-  ]
+  }
 }

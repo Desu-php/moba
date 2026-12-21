@@ -6,7 +6,8 @@ local Attacks=require("./SasukeAttackPoses")
 local Combat=require("../Config/CombatConfig")
 local Casts=require("./SasukeCastPoses")
 local P={}
-local mapping:{[string]:string}={Torso="Waist",Head="Neck",["Right Arm"]="RightShoulder",["Left Arm"]="LeftShoulder",["Right Leg"]="RightHip",["Left Leg"]="LeftHip"}
+-- A carried charge only takes the upper body. Keep the shared R15 stride.
+local mapping:{[string]:string}={Torso="Waist",Head="Neck",["Right Arm"]="RightShoulder",["Left Arm"]="LeftShoulder"}
 type Pose = {[string]:{number}}
 local function sample(model:Model,key:string,now:number,progress:number,base:Pose,held:boolean,ready:number,attackSerial:number?,contact:number?):Pose
  if string.sub(key,1,11)=="SasukeCast:" then return Casts.sample(string.sub(key,12),progress,base) end
@@ -26,7 +27,7 @@ local function sample(model:Model,key:string,now:number,progress:number,base:Pos
  local alpha=if last.time>first.time then math.clamp((time-first.time)/(last.time-first.time),0,1) else 0
  for part,joint in mapping do
   local a,b=first.poses[part],last.poses[part]
-  if a and b and not (held and key=="Idle" and (joint=="LeftHip" or joint=="RightHip")) then
+  if a and b then
    local basis=if string.find(part,"Left") then CFrame.Angles(0,-math.pi/2,0) elseif string.find(part,"Right") then CFrame.Angles(0,math.pi/2,0) else CFrame.new(0,0,0,-1,0,0,0,0,1,0,1,0)
    local rotation=Factory.Frame(a):Lerp(Factory.Frame(b),alpha).Rotation
    local x,y,z=(basis*rotation*basis:Inverse()):ToEulerAnglesXYZ();base[joint]={x,y,z}

@@ -3,12 +3,12 @@ type Pose={[string]:CFrame}
 local D=require(game.ReplicatedStorage.Shared.Abilities.NejiDefinitions)
 local clip=require(script.Parent.PoseClipBank)(require(script.Parent.NejiClips))
 local attacks={"A","B","C"}
-local function strike(index:number,t:number,hit:number,moving:boolean?):Pose
+local function strike(index:number,t:number,hit:number):Pose
  local peak=if index==2 then .47 else .6
  local phase=if t<hit then peak*t/hit else peak+(1-peak)*(t-hit)/(1-hit)
- return clip(attacks[index],phase,moving)
+ return clip(attacks[index],phase)
 end
-local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?):Pose?
+local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?,attackAt:number):Pose?
  local cast=m:GetAttribute("NejiCast")
  local elapsed=math.max(0,now-((m:GetAttribute("NejiCastAt") or now) :: number))
  if cast=="NejiSpin" then
@@ -34,19 +34,10 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
  elseif cast=="NejiPalm" or cast=="NejiTwin" then
   return clip(tostring(cast),elapsed*(if cast=="NejiPalm" then .84 else 1.97))
  elseif cast=="NejiBurst" then return clip("Stance",elapsed/.7)
- elseif contact and serial then
-  local root=m:FindFirstChild("HumanoidRootPart")
-  return strike(1+(serial-1)%3,t,contact,root~=nil and root:IsA("BasePart") and root.AssemblyLinearVelocity.Magnitude>2)
  end
  local eyeAt=m:GetAttribute("NejiEyeAt")
- if typeof(eyeAt)=="number" and now-eyeAt<.48 then return clip("Seal",(now-eyeAt)/.48,key=="Run") end
- if key=="Run" then return clip("Walk",now%.64/.64) end
- if key=="Idle" then
-  local p=clip("Ready",now%1.667/1.667)
-  p.Neck*=CFrame.Angles(.12,0,0)
-  p.Waist*=CFrame.Angles(.025*math.sin(now*3),0,0)
-  return p
- end
+ if typeof(eyeAt)=="number" and eyeAt>=attackAt and now-eyeAt<.48 then return clip("Seal",(now-eyeAt)/.48,key=="Run") end
+ if contact and serial then return strike(1+(serial-1)%3,t,contact) end
  return nil
 end
 return {sample=sample}

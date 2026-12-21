@@ -7,6 +7,8 @@ local Visibility=require(script.Parent.KamuiVisibility)
 local CameraRules=require(RS.Shared.Combat.CombatCameraRules)
 local Rig=require(RS.Shared.Combat.RigJoints)
 local Costume=require(script.Parent.HeroAppearanceTransition)
+local Tags=game:GetService("CollectionService")
+local Roster=require(script.Parent.RosterCostume)
 local Guard=require(script.Parent.GuardCostume)
 local Stream=require(script.Parent.NpcMotion)
 local Views={appeared=Instance.new("BindableEvent"),mounted=Instance.new("BindableEvent")}
@@ -75,15 +77,23 @@ local function prepare(rig:Model)
 end
 local function mount(rig:Model,container:Instance)
  rig.Parent=container
+ local outfit=rig:FindFirstChild("HeroAppearance")
+ if outfit and outfit:GetAttribute("CostumeKey") then Roster.dress(rig,outfit) end
  -- Humanoid can re-enable torso collisions when entering Workspace, even with AI off.
  for _,name in {"UpperTorso","LowerTorso"} do
   local part=rig:FindFirstChild(name)
   if part and part:IsA("BasePart") then part.CanCollide=false end
  end
 end
-local eyeAttributes={"MadaraEyeRank","MadaraEye"}
+local eyeAttributes: {[string]:{string}}={
+ Madara={"MadaraEyeRank","MadaraEye"}, Itachi={"ItachiEye","ItachiMS"},
+ Obito={"ObitoEye","ObitoMangekyo","ObitoEyeRank"}, Neji={"NejiEye"},
+ Sasuke={"SasukeMode","SasukeEyeRank"}, Guy={"GuyNunchakuBonus"},
+}
 local function copyEyes(rig:Model,source:Model)
- for _,name in eyeAttributes do
+ local names=eyeAttributes[rig:GetAttribute("HeroId") :: string]
+ if not names then return end
+ for _,name in names do
   local value=source:GetAttribute(name)
   if rig:GetAttribute(name)~=value then rig:SetAttribute(name,value) end
  end
@@ -125,7 +135,6 @@ local function localSkin(source:Model,hero:string):Model?
  if not outfit or not outfit:IsA("Folder") then return nil end
  local expected=outfit:GetAttribute("AppearanceParts")
  if typeof(expected)=="number" and #outfit:GetChildren()<expected then return nil end
- if hero=="OrangeNinja" and (not source:FindFirstChildOfClass("Shirt") or not source:FindFirstChildOfClass("Pants")) then return nil end
  local descendants=outfit:GetAttribute("AppearanceDescendants")
  if typeof(descendants)=="number" and #outfit:GetDescendants()<descendants then return nil end
  local rig=Instance.new("Model")
@@ -135,13 +144,14 @@ local function localSkin(source:Model,hero:string):Model?
  for _,item in source:GetChildren() do
   if item:IsA("Shirt") or item:IsA("Pants") then item:Clone().Parent=rig end
  end
- if hero=="Madara" then
+ if hero=="Madara" or outfit:GetAttribute("CostumeKey") then
   -- Reuse the same client dressing path as the replicated NPC templates.
   -- Copying the current mesh children would freeze the eyes and fallback.
   local display=Instance.new("Folder")
   display.Name="HeroAppearance"
   display:SetAttribute("AppearanceVersion",outfit:GetAttribute("AppearanceVersion"))
-  display:SetAttribute("AppearanceForm",hero)
+  display:SetAttribute("AppearanceForm",outfit:GetAttribute("AppearanceForm"))
+  display:SetAttribute("CostumeKey",outfit:GetAttribute("CostumeKey"))
   rig:SetAttribute("HeroAppearanceVersion",outfit:GetAttribute("AppearanceVersion"))
   for _,tag in outfit:GetTags() do display:AddTag(tag) end
   display.Parent=rig
@@ -183,7 +193,7 @@ function Views.helper(source:Model,name:string,container:Instance):Model?
   rig:SetAttribute("RasenganVisible",false)
  end
  rig.Name=name
- if hero=="Madara" then copyEyes(rig,source) end
+ copyEyes(rig,source)
  leases[rig]={key=key,source=source}
  rig:PivotTo(root.CFrame)
  mount(rig,container)
@@ -268,6 +278,7 @@ local function watch(folder: Instance)
  for _,m in folder:GetChildren() do track(m) end
 end
 workspace.ChildAdded:Connect(watch)
+Tags:GetInstanceAddedSignal("ObitoPhysicalBody"):Connect(track)
 for _,name in groups do
  local group=workspace:FindFirstChild(name)
  if group then watch(group) end
@@ -292,6 +303,9 @@ Run.PreSimulation:Connect(function(dt)
    else
     Costume.conceal(rig,if alpha<1 then 0 else 1)
    end
+  end
+  for _,body in Tags:GetTagged("ObitoPhysicalBody") do
+   if body:IsA("Model") and not live[body] then track(body) end
   end
   for model in masked do
    local parentFolder=model.Parent
@@ -326,7 +340,7 @@ Run.PreSimulation:Connect(function(dt)
   if previous then release(m,previous) end
   local frame=root.CFrame
   local wood=rig:GetAttribute("HeroId")=="Madara"
-  if wood then woodEyes(rig,m) end
+  if wood then woodEyes(rig,m) else copyEyes(rig,m) end
   rig:PivotTo(frame)
   mount(rig,parent)
   if m:GetAttribute("NativeNarutoClone") and not shown[m] then

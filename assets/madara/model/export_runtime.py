@@ -107,4 +107,5 @@ def export():
     print("Triangles in use", sum(len(v) for k,v in GROUPS.items() if not k.startswith('Face') or k=='Face5'))
 
 
-export()
+if __name__ == '__main__':
+    export()

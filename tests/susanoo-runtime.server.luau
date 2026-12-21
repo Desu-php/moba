@@ -22,17 +22,16 @@ local ok,err=xpcall(function()
  check("Garuda rejected by server",not cast("Garuda"))
  check("no flight speed or elevation",h.WalkSpeed==speed and h.HipHeight==hip and m:GetAttribute("GarudaActive")==nil)
  check("Sharingan",cast("Sharingan"));check("Mangekyo",cast("Mangekyo"))
+ local appearance=m.HeroAppearance
  check("rib form",cast("SusanooRibs"));task.wait(.2)
- check("ribs retain separate silhouette",m.HeroAppearance:FindFirstChild("SusanooRib")~=nil)
+ check("rib form replicated",m:GetAttribute("SusanooForm")==1 and m.HeroAppearance==appearance)
  check("armoured form",cast("Susanoo"));task.wait(.3)
- check("armoured form has no legs or wings",not m.HeroAppearance:FindFirstChild("Rleg1") and not m.HeroAppearance:FindFirstChild("RightWing"))
- check("upper form has articulated forearm",m.HeroAppearance.Rarm2:GetAttribute("SusanooJoint")=="RightElbow")
+ check("armoured form replicated",m:GetAttribute("SusanooForm")==2 and m.HeroAppearance==appearance)
  check("complete transformation",cast("CompleteSusanoo"));task.wait(3.3)
  check("complete form active",m:GetAttribute("SusanooForm")==3)
- local appearance=m.HeroAppearance
- for _,name in {"Rarm1","Rarm2","Larm1","Larm2","Rleg1","Rleg2","Lleg1","Lleg2","Head","RightWing","LeftWing","SusanooSword","SusanooLeftGrip","SusanooTenguMask"} do
-  check("part "..name,appearance:FindFirstChild(name)~=nil and appearance[name]:GetAttribute("SusanooJoint")~=nil)
- end
+ -- Geometry and visibility are verified in susanoo-visual-runtime.client.luau.
+ check("unchanged R15 under local armor",m.HeroAppearance==appearance and appearance:HasTag("RosterR15Costume")
+  and appearance:GetAttribute("CostumeKey")=="Sasuke" and #appearance:GetChildren()==0 and not m:FindFirstChild("SasukeAvatar"))
  local before=r.CFrame
  local request=(workspace:GetAttribute("SusanooQARequest") or 1000)+1;workspace:SetAttribute("SusanooQARequest",request)
  check("basic attack accepted",Combat.TryAttack(p,request,m)=="Started")
@@ -42,7 +41,7 @@ local ok,err=xpcall(function()
  check("Susanoo lightning charge",cast("SusanooChidori"));task.wait(.9)
  check("charge state retained",m:GetAttribute("ChidoriHeld")==true)
  check("mode exit",cast("SasukeModeOff"));task.wait(.8)
- check("complete form removed",m:GetAttribute("SusanooForm")==0 and not m.HeroAppearance:FindFirstChild("SusanooSword"))
+ check("complete form removed",m:GetAttribute("SusanooForm")==0 and m.HeroAppearance==appearance)
  check("charge removed on exit",m:GetAttribute("ChidoriHeld")==false)
  -- Leave a fresh complete form available for visual inspection.
  cast("Sharingan");cast("Mangekyo");cast("CompleteSusanoo");task.wait(3.3)

@@ -13,18 +13,19 @@ local function checkCostume(character: Model)
 	waitFor(function() return character:FindFirstChild("HeroAppearance") ~= nil end, 15, "Missing Nagato costume")
 	local folder = assert(character:FindFirstChild("HeroAppearance"))
 	assert(folder:GetAttribute("AppearanceForm") == "Nagato")
-	local dressed: {[BasePart]: boolean} = {}
-	for _, piece in folder:GetChildren() do
-		assert(piece:IsA("BasePart"))
-		local body = character:FindFirstChild(piece:GetAttribute("CosmeticBody") :: string)
-		local weld = piece:FindFirstChildOfClass("Weld")
-		assert(body and body:IsA("BasePart") and body.Transparency == 1)
-		assert(weld and weld.Part0 == body and weld.Part1 == piece and piece.Transparency == 0)
-		dressed[body] = true
+	assert(folder:GetAttribute("CostumeKey") == "Nagato" and folder:HasTag("RosterR15Costume"))
+	assert(folder:GetAttribute("AppearanceVersion") == character:GetAttribute("HeroAppearanceVersion"))
+	assert(#folder:GetChildren() == 0, "Geometry must stay local")
+	local shared = game:GetService("ReplicatedStorage").Shared
+	assert(#require(shared.Combat.RigJoints).Collect(character) == 15)
+	local count = 0
+	for name, hex in require(shared.Config.RosterTints).Nagato do
+		local body = character:FindFirstChild(name)
+		assert(body and body:IsA("BasePart") and body.Transparency == 0, name)
+		assert(body.Color == Color3.fromHex(hex), name .. " tint")
+		count += 1
 	end
-	for _, body in character:GetChildren() do
-		if body:IsA("BasePart") and body.Name ~= "HumanoidRootPart" then assert(dressed[body], body.Name) end
-	end
+	assert(count == 15, "Expected all visible R15 segments")
 end
 local ok, message = pcall(function()
 	assert(player:GetAttribute("HeroId") == "Nagato")

@@ -29,7 +29,11 @@ function Progression.Publish(player: Player, skipEquipment:boolean?)
   Learning.apply(data.Learned, hero, data.Level)
   for line, rank in data.Learned do folder:SetAttribute("Rank_"..line, rank) end
   local character = player.Character
-  if character and hero == "Madara" then character:SetAttribute("MadaraEyeRank", data.Learned.MadaraEye or 0) end
+  if character then
+   if hero == "Madara" then character:SetAttribute("MadaraEyeRank", data.Learned.MadaraEye or 0)
+   elseif hero == "Sasuke" then character:SetAttribute("SasukeEyeRank", data.Learned.SasukeEyes or 0)
+   elseif hero == "Obito" then character:SetAttribute("ObitoEyeRank", data.Learned.ObitoEye or 0) end
+  end
   folder:SetAttribute("ProgressionHero", hero)
   folder:SetAttribute("ProgressionLevel", data.Level)
  end
