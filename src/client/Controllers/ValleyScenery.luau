@@ -39,7 +39,12 @@ local function layout(): {Piece}
 			if blue then return ({"Maple","Pine","Sakura","Maple","Bamboo","Pine"})[i%6+1] end
 			return ({"DeadTree","Pine","DeadTree","Bamboo","DeadTree"})[i%5+1]
 		end
-		prop(if blue then "WestGuardian" else "EastGuardian",s*33,-1,-66,-s*.44,1.17)
+		-- Hashirama stands on the Alliance bank. Madara's longer hair shifts
+		-- his mesh centre behind the feet. Align the plinths, not the bounds.
+		local facing = toward * .54
+		local offset = if blue then 1.45 else -2.6
+		prop(if blue then "WestGuardian" else "EastGuardian",
+			s*33 + math.sin(facing)*offset, -1, -66 + math.cos(facing)*offset, facing, 1.13)
 		prop("Mesa",s*31,-8,-82,.24*s,V(1.33,2.61,1.28))
 		prop("Cliff",s*18,-5,-83,.13*s,V(1.48,3,1.64))
 		prop("Cliff",s*59,-8,-76,-s*.32,V(1.4,2.1,1.27))

@@ -60,22 +60,63 @@ return function(name: string, size: Vector3): BasePart?
 			add("Branch", v(.07,.56,.08), v(.19*s,.1+.09*s,0), timber, CFrame.Angles(.2*s,0,-.75*s))
 		end
 	elseif name == "WestGuardian" or name == "EastGuardian" then
-		local west = name == "WestGuardian"
-		local armor = if west then rock else rgb("606F72")
-		body(v(.51,.47,.52), slate)
-		add("Plinth", v(.92,.11,.95), v(0,-.445,0), slate)
-		add("Skirt", v(.66,.3,.68), v(0,-.29,0), armor)
-		add("Sash", v(.61,.063,.62), v(0,-.11,0), cut)
-		add("Mask", v(.27,.17,.36), v(0,.3,.05), cut)
-		add("Helm", v(.4,.09,.48), v(0,.39,0), slate)
-		add("Seal", v(.08,.12,.13), v(0,.19,.4), cut)
+		-- Both face local +Z. Mirror the raised hand towards the waterfall.
+		local hashirama = name == "WestGuardian"
+		local inner = if hashirama then 1 else -1
+		local hair, light = rgb("415858"), rgb("9FAA95")
+		local turn = CFrame.Angles
+		body(v(.42,.22,.29), slate)
+		add("Plinth", v(.9,.058,.76), v(0,-.471,0), slate)
+		add("Belt", v(.5,.042,.36), v(0,.011,0), hair)
+		add("Collar", v(.38,.099,.35), v(0,.245,0), slate)
+		for i=0,2 do
+			add("Breastplate", v(.49+i*.039,.072,.346+i*.014), v(0,.069+i*.071,0),
+				if i==1 then rock else light, turn(-.06,0,0))
+		end
 		for _, s in {-1,1} do
-			add("Crest", v(.08,.14,.16), v(.14*s,.415,if west then .18 else -.03), armor,
-				CFrame.Angles(if west then 0 else -.52,0,if west then -.86*s else .36*s))
-			add("Eye", v(.094,.016,.024), v(.06*s,.307,.23), ink, CFrame.Angles(0,0,.19*s))
-			add("Pauldron", v(.26,.21,.48), v(.34*s,.097,.02), armor, CFrame.Angles(0,0,.29*s))
-			add("Forearm", v(.39,.11,.24), v(.206*s,.054,.29), rock, CFrame.Angles(0,.44*s,-.47*s))
-			add("Palm", v(.1,.11,.16), v(.052*s,.117,.404), cut, CFrame.Angles(0,0,.13*s))
+			local step = s*inner*.069
+			add("Sandal", v(.19,.056,.34), v(.154*s,-.416,step+.066), rock, turn(0,.12*s,0))
+			add("Shin", v(.142,.18,.16), v(.154*s,-.327,step), slate)
+			add("Trouser", v(.226,.19,.26), v(.145*s,-.225,step*.7), hair, turn(0,0,.09*s))
+			add("Skirt", v(.27,.223,.32), v(.163*s,-.114,step*.44+.034), rock, turn(-.14,0,.18*s))
+			add("Sleeve", v(.19,.2,.26), v(.353*s,.084,.058), slate, turn(-.36,0,.09*s))
+			for i=0,2 do
+				add("Pauldron", v(.193,.057,.37), v((.39-i*.035)*s,.105+i*.055,.019),
+					if i==1 then rock else light, turn(0,0,.26*s))
+			end
+		end
+		add("Apron", v(.171,.172,.053), v(0,-.098,.2), light, turn(-.13,0,0))
+		add("Guard", v(.162,.32,.18), v(-inner*.369,-.128,.091), rock, turn(-.05,0,-inner*.11))
+		add("Wrist", v(.15,.159,.16), v(-inner*.302,.024,.198), light, turn(-.94,0,inner*.46))
+		add("Hilt", v(.34,.028,.065), v(-inner*.18,.016,.277), slate, turn(0,0,inner*.48))
+		add("Grip", v(.118,.074,.126), v(-inner*.225,.004,.27), cut, turn(0,0,inner*.48))
+		add("Fold", v(.166,.202,.185), v(inner*.281,.064,.209), rock, turn(.28,0,inner*.16))
+		add("Forearm", v(.15,.217,.172), v(inner*.212,.142,.278), light, turn(.49,0,inner*.49))
+		add("Seal", v(.114,.078,.122), v(inner*.107,.249,.366), cut)
+		for _, s in {-1,1} do
+			add("Finger", v(.037,.092,.042), v(inner*.112+s*.022,.323,.372), light)
+		end
+		add("Face", v(.245,.14,.267), v(0,.34,.059), light)
+		add("Nose", v(.042,.052,.045), v(0,.335,.197), cut, turn(-.25,0,0))
+		for _, s in {-1,1} do
+			add("Eye", v(.078,.012,.018), v(.061*s,.355,.193), ink, turn(0,0,.19*s))
+		end
+		add("Crown", v(.292,.084,.33), v(0,.432,.018), slate, nil, Enum.PartType.Ball)
+		if hashirama then
+			add("LongHair", v(.324,.407,.22), v(0,.227,-.191), hair, turn(.21,0,0))
+			add("Headband", v(.287,.041,.333), v(0,.397,.046), slate)
+			add("Plate", v(.196,.032,.025), v(0,.398,.214), cut)
+			for _, s in {-1,1} do
+				add("Temple", v(.051,.11,.149), v(s*.126,.351,.075), slate, turn(.22,0,0))
+			end
+		else
+			-- The tips of the wedges fan out behind Madara's shoulders.
+			for i=0,3 do
+				add("Lock", v(.314+i*.032,.115,.447), v(0,.427-i*.062,-.205),
+					if i%2==0 then slate else hair, turn(.21-i*.212,0,0), Enum.PartType.Wedge)
+			end
+			add("Fringe", v(.104,.216,.071), v(.094,.343,.218), slate, turn(.05,0,.293))
+			add("Bangs", v(.067,.162,.073), v(-.133,.364,.166), hair, turn(-.15,0,-.165))
 		end
 	elseif name == "CedarGate" or name == "RockGate" then
 		local cedar = name == "CedarGate"
