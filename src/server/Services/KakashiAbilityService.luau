@@ -298,7 +298,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	local reason=D.gate(id,eye or opening~=nil,advanced,((source:GetAttribute("RaikiriUntil") or 0) :: number)>now,source:GetAttribute("KakashiBuried")==true,source:GetAttribute("ObitoRealm")~=nil)
 	if reason then return false,reason end
 	local fighter=Fighters.GetOrCreate(source)
-	if not fighter or fighter.logic.mode~="Idle" or fighter.logic.nextAttackAt>now or (id~="KakashiEmerge" and (fighter.castLockUntil or 0)>now) or (fighter.sleep and fighter.sleep.active) then return false,"Busy" end
+	if not fighter or not Fighters.CanStartAbility(fighter) or (id~="KakashiEmerge" and (fighter.castLockUntil or 0)>now) then return false,"Busy" end
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	if not noCD and ((source:GetAttribute("Ready_"..id) or 0) :: number)>now then return false,"Cooldown" end
 	if opening and not noCD and ((source:GetAttribute("Ready_"..opening.key) or 0) :: number)>now then return false,"Cooldown" end

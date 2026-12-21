@@ -86,7 +86,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  else return false,"Target" end
  if point.X~=point.X or point.Y~=point.Y or point.Z~=point.Z or math.abs(point.X)==math.huge or math.abs(point.Y)==math.huge or math.abs(point.Z)==math.huge then return false,"Malformed" end
  local distance=((point-fighter.root.Position)*Vector3.new(1,0,1)).Magnitude/Units.StudsPerWarcraftUnit
- local ok,reason=R.request(request,r.last,now,r.state.cooldownAt,hooks.kcmRank(p),true,hooks.busy(p) or fighter.logic.mode~="Idle" or (fighter.sleep~=nil and fighter.sleep.active),distance)
+ local ok,reason=R.request(request,r.last,now,r.state.cooldownAt,hooks.kcmRank(p),true,hooks.busy(p) or not Fighters.CanStartAbility(fighter),distance)
  if not ok then return false,reason end;r.last=request
  local targets:{Domain.Target}={}
  for candidate in Fighters.GetAll() do local t=description(r,candidate,point);if t then table.insert(targets,t) end end

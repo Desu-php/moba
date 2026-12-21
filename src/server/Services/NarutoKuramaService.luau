@@ -123,7 +123,7 @@ function S.TryCast(p: Player,request: number,now: number,target: any): (boolean,
  events(r,Form.update(r.state,now,true))
  local before=table.clone(r.state)
  local accepted,reason,cost=Form.request(r.state,now,{level=Stats.Get(p).Level,alive=true,
-  canCast=fighter.logic.mode=="Idle" and fighter.logic.nextAttackAt<=now and not fighter.root.Anchored and not h.busy(p),
+  canCast=Fighters.CanStartAbility(fighter) and not fighter.root.Anchored and not h.busy(p),
   kcm=h.kcm(p),chakra=h.chakra(p) or 0})
  if not accepted then return false,reason end
  -- Resource owner and policy application are synchronous; no client debit/attributes are accepted.

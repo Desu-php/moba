@@ -182,7 +182,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	if not model or model:GetAttribute("HeroId")~="Madara" or not profile or not pool or not spell then return false,"Unavailable" end
 	local f=Fighters.GetOrCreate(model)
 	local s=state(player,model)
-	if not f or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or (f.sleep and f.sleep.active)
+	if not f or not Fighters.CanStartAbility(f)
 		or (id~="KyuinCancel" and (f.castLockUntil or 0)>now) or s.busy>now then return false,"Busy" end
 	local eye=model:GetAttribute("MadaraEye")==true
 	local form=(model:GetAttribute("MadaraForm") or 0) :: number

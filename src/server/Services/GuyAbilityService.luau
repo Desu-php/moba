@@ -147,7 +147,7 @@ function Guy.TryCast(player,id,now,target)
  local spell=D.Spells[id]
  if not m or m:GetAttribute("HeroId")~="Guy" or not profile or not session or not spell then return false,"Unavailable" end
  local f=Fighters.GetOrCreate(m)
- if not f or f.logic.mode~="Idle" or f.logic.nextAttackAt>now or (f.castLockUntil or 0)>now or (f.sleep and f.sleep.active) then return false,"Busy" end
+ if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now then return false,"Busy" end
  local rank=profile.Learned[spell.line] or 0
  local gate=m:GetAttribute("GuyGate") or 0
  local steps=m:GetAttribute("GuySteps") or 0
