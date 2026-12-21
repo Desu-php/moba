@@ -1,16 +1,13 @@
 --!strict
 local Collection = game:GetService("CollectionService")
 local Run = game:GetService("RunService")
-local characterPose = require(game.ReplicatedStorage.Shared.Combat.MadaraPose)
 local dragonMotion = game.ReplicatedStorage.Shared.Combat.WoodDragonMotion
 local dragonTag = "MadaraWoodDragon"
-local Views=require(script.Parent.NpcViews)
 type Rig = {
 	root: BasePart, anchor: Part, joints: {Motor6D}, pose: CFrame
 }
 local rigs: {[Model]: Rig} = {}
 local pending: {[Model]: boolean} = {}
-local strideLength = 21.67*characterPose.clip("Run").length
 local function bind(model: Model): Rig?
 	local root = model.PrimaryPart
 	if not root or not model:IsDescendantOf(workspace) then return nil end
@@ -66,6 +63,4 @@ local function start()
 		end
 	end)
 end
-return {Start=start, gait=function(model:Model):(number, number)
-	return Views.gait(model,strideLength)
-end}
+return {Start=start}

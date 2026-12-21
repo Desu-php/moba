@@ -56,12 +56,6 @@ local function show(driver: BasePart)
 	local layer = Instance.new("Folder")
 	layer.Name = "LowDetail"
 	local alpha = (driver:GetAttribute("PropTransparency") or 0) :: number
-	if driver.Name == "Gunbai0" or driver.Name == "Gunbai1" then
-		local blade = driver.Name == "Gunbai0"
-		simplePart(driver, layer, blade, if blade then Color3.fromRGB(100,69,61) else Color3.fromRGB(64,52,45), Enum.Material.Wood, alpha)
-		layer.Parent = driver
-		return
-	end
 	local owner = driver:FindFirstAncestorOfClass("Model")
 	if owner and owner.Name=="Madara_WoodArmor" then
 		local color = if driver.Name=="Susanoo4" then Color3.fromRGB(98,196,247) else Color3.fromRGB(56,132,224)

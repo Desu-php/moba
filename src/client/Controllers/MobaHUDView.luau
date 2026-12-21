@@ -209,6 +209,14 @@ local function clearBust(viewport: ViewportFrame)
 		if child:IsA("WorldModel") or child:IsA("Camera") then child:Destroy() end
 	end
 end
+-- The server outfit version is stable while the client's meshes and eyes change.
+local function portraitKey(source: Model?, costume: Instance?, hero: string?): string
+ if not source then return "" end
+ local version=tostring(source:GetAttribute("HeroAppearanceVersion"))
+ if hero~="Madara" or not costume then return version end
+ local rank=if source:GetAttribute("MadaraEye") then source:GetAttribute("MadaraEyeRank") or 1 else 0
+ return version..(if costume:GetAttribute("MadaraDetailed") then ":mesh:" else ":fallback:")..tostring(rank)
+end
 function View.updatePortrait(portrait: Portrait, source: Model?)
 	local costume = if source then source:FindFirstChild("HeroAppearance") else nil
  local owner=if source then game:GetService("Players"):GetPlayerFromCharacter(source) else nil
@@ -224,7 +232,7 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
   portrait.pendingSource=nil
  end
  if source and hero and source:GetAttribute("HeroId")~=hero then return end
- local appearance = if source then tostring(source:GetAttribute("HeroAppearanceVersion")) else ""
+ local appearance=portraitKey(source,costume,hero)
 	if portrait.source == source and portrait.appearance == appearance and (not source or portrait.copy) then
   if portrait.pending then portrait.generation+=1;portrait.pending=nil;portrait.pendingSource=nil end
   return
@@ -234,12 +242,17 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
   portrait.source=nil;portrait.appearance="";portrait.copy=nil;clearBust(portrait.viewport);return
  end
  -- Keep the current portrait through partial replication and texture loading.
- if not costume or costume:GetAttribute("AppearanceVersion")~=appearance then return end
+ if not costume or costume:GetAttribute("AppearanceVersion")~=source:GetAttribute("HeroAppearanceVersion") then return end
  if (hero=="Itachi" or hero=="Zabuza" or hero=="Neji" or hero=="Guy" or hero=="Madara" or hero=="Obito" or hero=="Nagato" or hero=="Kakashi") and costume:GetAttribute("AppearanceForm")~=hero then return end
  local count=costume:GetAttribute("AppearanceParts")
  local descendants=costume:GetAttribute("AppearanceDescendants")
  if typeof(count)~="number" or #costume:GetChildren()<count or typeof(descendants)~="number" or #costume:GetDescendants()<descendants then return end
  if portrait.pendingSource==source and portrait.pending==appearance then return end
+ if hero=="Madara" then
+  require(script.Parent.MadaraCostume).dress(source,costume)
+  if not costume:FindFirstChildWhichIsA("BasePart") then return end
+  appearance=portraitKey(source,costume,hero)
+ end
 	local head = source:FindFirstChild("Head"); if not head or not head:IsA("BasePart") then portrait.source = nil; return end
  portrait.generation+=1;local generation=portrait.generation
  portrait.pending=appearance;portrait.pendingSource=source
@@ -263,8 +276,8 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
   part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
   part.LocalTransparencyModifier=0;part.CFrame=frame;part.Parent=copy;return part
  end
- if hero=="Madara" or hero=="Obito" then
-  local rig=costume:FindFirstChild(hero.."StoreRig")
+ if hero=="Obito" then
+  local rig=costume:FindFirstChild("ObitoStoreRig")
   if rig and rig:IsA("Model") then
    for _,item in rig:GetChildren() do
     if item:IsA("BasePart") then
@@ -312,9 +325,10 @@ function View.updatePortrait(portrait: Portrait, source: Model?)
  end
  -- Build and preload a replacement off-screen, then swap in one non-yielding step.
  task.spawn(function()
-  local ready=pcall(function() game:GetService("ContentProvider"):PreloadAsync({copy}) end)
+  -- Locally generated parts already own their loaded mesh or fallback.
+  local ready=hero=="Madara" or pcall(function() game:GetService("ContentProvider"):PreloadAsync({copy}) end)
   if not ready or portrait.generation~=generation or not portrait.viewport.Parent or not source.Parent
-   or source:GetAttribute("HeroAppearanceVersion")~=appearance or source:GetAttribute("HeroId")~=hero then
+   or costume.Parent~=source or portraitKey(source,costume,hero)~=appearance or source:GetAttribute("HeroId")~=hero then
    world:Destroy();camera:Destroy()
    if portrait.generation==generation then portrait.pending=nil;portrait.pendingSource=nil end
    return

@@ -25,7 +25,7 @@ local function sample(id: string, serial: number, phase: number, hit: number): H
 end
 
 local frames = 0
-for _, id in {"OrangeNinja", "Kakashi", "Nagato", "Sasuke"} do
+for _, id in {"OrangeNinja", "Kakashi", "Madara", "Nagato", "Sasuke"} do
 	for _, speed in {1, 1.65, 2.5} do
 		for _, pause in {0, 1} do
 			local state = State.new()
@@ -61,5 +61,5 @@ for _, id in {"OrangeNinja", "Kakashi", "Nagato", "Sasuke"} do
 		end
 	end
 end
-assert(Hero.melee("Madara",1,.36,.36)==nil and Hero.melee("Obito",1,.36,.36)==nil)
+assert(Hero.melee("Obito",1,.36,.36)==nil)
 print("PASS individual melee cycles, pauses, timing, recovery and "..frames.." pose samples")

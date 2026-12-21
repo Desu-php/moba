@@ -4,6 +4,8 @@ local s=game.ServerScriptService.Server.Services
 local p=game.Players:GetPlayers()[1]
 local d=require(s.DeveloperCommandService)
 local ability=require(s.AbilityService)
+local rigJoints=require(game.ReplicatedStorage.Shared.Combat.RigJoints)
+local templates={}
 assert(d.Execute(p,"level 30"))
 task.wait(.6)
 local pass=1
@@ -21,8 +23,18 @@ local function measure(id)
  end
  script:SetAttribute(id..pass,table.concat({n,total,part,joint},","))
  assert(n==5 and total==15 and part==5 and joint==0,id)
+ local key=if id=="Armor" then "Madara_WoodArmor" else "Madara_Wood"
+ local rig=assert(game.ReplicatedStorage.NpcSkins:FindFirstChild(key))
+ assert(rig.PrimaryPart==rig.HumanoidRootPart and #rigJoints.Collect(rig)==15)
+ assert(rig.Head.Transparency==0 and rig.UpperTorso.Transparency==0)
+ assert(rig.HeroAppearance:GetAttribute("AppearanceForm")=="Madara")
+ assert(#rig:GetDescendants()==rig:GetAttribute("PartsReady"))
+ assert((rig:FindFirstChild("MadaraAvatar")~=nil)==(id=="Armor"))
+ if pass==2 then assert(templates[key]==rig,"template rebuilt on second cast") end
+ templates[key]=rig
  for _,m in game.CollectionService:GetTagged("MadaraWoodClone") do
-  assert(m:GetAttribute("NpcSkin")==(if id=="Armor" then "Madara_WoodArmor" else "Madara_Wood"))
+  assert(m:GetAttribute("NpcSkin")==key)
+  assert(m:GetAttribute("MadaraEyeRank")==p.Character:GetAttribute("MadaraEyeRank"))
  end
 end
 for i=1,2 do

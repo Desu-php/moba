@@ -1,6 +1,7 @@
 --!strict
 -- A pooled view is never used as a target. The combat Model remains the key everywhere.
 local Run=game:GetService("RunService")
+local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local Visibility=require(script.Parent.KamuiVisibility)
 local CameraRules=require(RS.Shared.Combat.CombatCameraRules)
@@ -19,6 +20,7 @@ local parent=Instance.new("Folder")
 parent.Name="LocalNpcViews"
 parent.Parent=workspace
 local function recycle(rig:Model,key:string)
+ Costume.conceal(rig,0)
  rig.Parent=nil
  if count>=36 then
   -- Replace a spare from a different form so a full pool can still adapt to new casts.
@@ -38,9 +40,9 @@ local function recycle(rig:Model,key:string)
   elseif item:IsA("Weld") and item.Part1 then
    local base=item.Part1:GetAttribute("CosmeticOffset")
    if typeof(base)=="CFrame" then item.C0=base end
-   if item.Part1.Name=="Kubikiribocho" then
+   if item.Part1.Name=="Gunbai" or item.Part1.Name=="Kubikiribocho" then
     item.Part0=rig:FindFirstChild("UpperTorso") :: BasePart
-    item.C0=item.Part1:GetAttribute("Rest") :: CFrame
+    if item.Part1.Name=="Kubikiribocho" then item.C0=item.Part1:GetAttribute("Rest") :: CFrame end
    end
   elseif item:IsA("BasePart") then item.LocalTransparencyModifier=0 end
  end
@@ -59,11 +61,6 @@ local function take(key:string):Model?
 end
 local function prepare(rig:Model)
  rig:SetAttribute("EntityKind","Cosmetic")
- if rig:GetAttribute("HeroId")=="Madara" then
-  local store=rig:FindFirstChild("MadaraStoreRig",true)
-  if store then store:SetAttribute("EntityKind","Cosmetic") end
-  return
- end
  -- Classic clothes require R15 before the view enters Workspace.
  local h=Instance.new("Humanoid")
  h.RigType=Enum.HumanoidRigType.R15
@@ -78,9 +75,22 @@ local function mount(rig:Model,container:Instance)
  rig.Parent=container
  -- Humanoid can re-enable torso collisions when entering Workspace, even with AI off.
  for _,name in {"UpperTorso","LowerTorso"} do
-  local part=rig:FindFirstChild(name,rig:GetAttribute("HeroId")=="Madara")
+  local part=rig:FindFirstChild(name)
   if part and part:IsA("BasePart") then part.CanCollide=false end
  end
+end
+local eyeAttributes={"MadaraEyeRank","MadaraEye"}
+local function copyEyes(rig:Model,source:Model)
+ for _,name in eyeAttributes do
+  local value=source:GetAttribute(name)
+  if rig:GetAttribute(name)~=value then rig:SetAttribute(name,value) end
+ end
+end
+local function woodEyes(rig:Model,m:Model)
+ local id=m:GetAttribute("SummonOwner")
+ local owner=if typeof(id)=="number" then Players:GetPlayerByUserId(id) else nil
+ local source=if owner then owner.Character else nil
+ copyEyes(rig,if source and source:GetAttribute("HeroId")=="Madara" then source else m)
 end
 local function template(key:string):Model?
  local skins=RS:FindFirstChild("NpcSkins")
@@ -120,9 +130,21 @@ local function localSkin(source:Model,hero:string):Model?
  for _,item in source:GetChildren() do
   if item:IsA("Shirt") or item:IsA("Pants") then item:Clone().Parent=rig end
  end
- local display=Costume.visualCopy(outfit,rig)
- display.Parent=rig
- if #display:GetChildren()==0 then rig:Destroy();return nil end
+ if hero=="Madara" then
+  -- Reuse the same client dressing path as the replicated NPC templates.
+  -- Copying the current mesh children would freeze the eyes and fallback.
+  local display=Instance.new("Folder")
+  display.Name="HeroAppearance"
+  display:SetAttribute("AppearanceVersion",outfit:GetAttribute("AppearanceVersion"))
+  display:SetAttribute("AppearanceForm",hero)
+  rig:SetAttribute("HeroAppearanceVersion",outfit:GetAttribute("AppearanceVersion"))
+  for _,tag in outfit:GetTags() do display:AddTag(tag) end
+  display.Parent=rig
+ else
+  local display=Costume.visualCopy(outfit,rig)
+  display.Parent=rig
+  if #display:GetChildren()==0 then rig:Destroy();return nil end
+ end
  Rig.cosmetic(rig)
  return rig
 end
@@ -156,6 +178,7 @@ function Views.helper(source:Model,name:string,container:Instance):Model?
   rig:SetAttribute("RasenganVisible",false)
  end
  rig.Name=name
+ if hero=="Madara" then copyEyes(rig,source) end
  leases[rig]={key=key,source=source}
  rig:PivotTo(root.CFrame)
  mount(rig,container)
@@ -168,7 +191,6 @@ function Views.giveBack(rig:Model)
  local lease=leases[rig]
  if not lease then return end
  leases[rig]=nil
- Costume.conceal(rig,0)
  for _,name in {"RasenganHelper","RasenganPhase","RasenganVariant","RasenganStartedAt"} do rig:SetAttribute(name,nil) end
  recycle(rig,lease.key)
 end
@@ -252,12 +274,19 @@ Run.PreSimulation:Connect(function(dt)
  debug.profilebegin("NPC.Views")
  local view=CameraRules.view(workspace.CurrentCamera)
  local eye=if view then view.frame.Position else nil
- if now>=nextScan or (eye and (not lastEye or (eye-lastEye).Magnitude>12)) then
+ local scan=now>=nextScan or (eye and (not lastEye or (eye-lastEye).Magnitude>12))
+ if scan then
   lastEye=eye
   nextScan=now+.1
   -- Preparation helpers may outlive their caster's time in sight.
   for rig,lease in leases do
-   Costume.conceal(rig,if lease.source.Parent and visible(lease.source) then 0 else 1)
+   local alpha=if lease.source.Parent then Visibility.presentation(lease.source) else 1
+   if rig:GetAttribute("HeroId")=="Madara" then
+    copyEyes(rig,lease.source)
+    Costume.conceal(rig,alpha)
+   else
+    Costume.conceal(rig,if alpha<1 then 0 else 1)
+   end
   end
   for model in masked do
    local parentFolder=model.Parent
@@ -291,6 +320,8 @@ Run.PreSimulation:Connect(function(dt)
   if not cached then prepare(rig) end
   if previous then release(m,previous) end
   local frame=root.CFrame
+  local wood=rig:GetAttribute("HeroId")=="Madara"
+  if wood then woodEyes(rig,m) end
   rig:PivotTo(frame)
   mount(rig,parent)
   if m:GetAttribute("NativeNarutoClone") and not shown[m] then
@@ -300,14 +331,20 @@ Run.PreSimulation:Connect(function(dt)
     Views.appeared:Fire(frame.Position)
    end
   end
-  live[m]={rig=rig,root=root,hp=hp,key=key,last=frame,from=frame,at=now,wood=rig:GetAttribute("HeroId")=="Madara",speed=if previous then previous.speed else 0,distance=if previous then previous.distance else 0,keepUntil=now+.35}
+  live[m]={rig=rig,root=root,hp=hp,key=key,last=frame,from=frame,at=now,wood=wood,speed=if previous then previous.speed else 0,distance=if previous then previous.distance else 0,keepUntil=now+.35}
   Views.mounted:Fire(m)
   pending[m]=nil
   budget-=1
   if budget==0 then break end
  end
  for m,v in live do
-  if not m.Parent or not v.root.Parent or not v.hp.Parent or v.hp.Health<=0 or not visible(m) then release(m,v);continue end
+  if not m.Parent or not v.root.Parent or not v.hp.Parent or v.hp.Health<=0 then release(m,v);continue end
+  local alpha=Visibility.presentation(m)
+  if alpha>=1 then release(m,v);continue end
+  if v.wood then
+   Costume.conceal(v.rig,alpha)
+   if scan then woodEyes(v.rig,m) end
+  end
   if CameraRules.intersects(view,v.root.Position,if m:GetAttribute("KuramaActive") then 60 else 40) then
    v.keepUntil=now+.35
   elseif now>=v.keepUntil then release(m,v);continue end

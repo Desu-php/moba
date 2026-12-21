@@ -28,6 +28,8 @@ function Progression.Publish(player: Player, skipEquipment:boolean?)
   end
   Learning.apply(data.Learned, hero, data.Level)
   for line, rank in data.Learned do folder:SetAttribute("Rank_"..line, rank) end
+  local character = player.Character
+  if character and hero == "Madara" then character:SetAttribute("MadaraEyeRank", data.Learned.MadaraEye or 0) end
   folder:SetAttribute("ProgressionHero", hero)
   folder:SetAttribute("ProgressionLevel", data.Level)
  end

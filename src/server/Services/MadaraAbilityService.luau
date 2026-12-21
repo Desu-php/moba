@@ -63,6 +63,8 @@ local function clear(s:any)
 	s.model:SetAttribute("GunbaiGuardUntil",nil)
 	s.model:SetAttribute("MadaraRecovery",nil)
 	s.model:SetAttribute("MadaraBusyUntil",nil)
+	s.model:SetAttribute("MadaraClip",nil)
+	s.model:SetAttribute("MadaraClipAt",nil)
 end
 local function state(player:Player,model:Model):any
 	local s=active[model]
@@ -202,7 +204,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		local ok,reason=Nagato.TryCast(player,id,now,value,if openEye then openEye.mana else 0)
 		if ok then
 			commitEye()
-			model:SetAttribute("MadaraClip","Eye");model:SetAttribute("MadaraClipAt",now)
+			model:SetAttribute("MadaraClip",id);model:SetAttribute("MadaraClipAt",now)
 		end
 		return ok,reason
 	end
@@ -255,7 +257,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	commitEye()
 	local cd=if id=="GunbaiGuard" then 110-10*rank else spell.cd
 	model:SetAttribute(key,if noCD then now else now+forestCooldown(model,now,cd))
-	model:SetAttribute("MadaraClip",if spell.line=="MadaraFan" then "Guard" elseif spell.line=="MadaraFire" then "Fire" elseif spell.line=="MadaraWood" then "Wood" else "Eye")
+	model:SetAttribute("MadaraClip",id)
 	model:SetAttribute("MadaraClipAt",now)
 	if form>=2 and (id=="SwordWaves" or id=="SwordCleave") then
 		model:SetAttribute("MadaraAvatarCast",id)
@@ -285,7 +287,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 				if not alive() or not clone.Parent or not Damage.CanAct(clone) then return end
 				clone:SetAttribute("MadaraForm",2)
 				clone:SetAttribute("SummonArmor",10)
-				require(script.Parent.NpcBody).wood(clone,equipAvatar)
+				require(script.Parent.NpcBody).wood(model,clone,equipAvatar)
 			end)
 		end
 	elseif id=="PerfectSusanoo" then

@@ -7,6 +7,8 @@ local CameraRules = require(Shared.Combat.CombatCameraRules)
 local AttackRules = require(Shared.Combat.BasicAttackRules)
 local NagatoMotion=require(script.Parent.NagatoMotion)
 local KakashiCasts=require(Shared.Combat.KakashiCastPoses)
+local MadaraMotion = require(script.Parent.MadaraMotion)
+local MadaraCasts = require(Shared.Combat.MadaraCastPoses)
 local ChidoriPoses = require(Shared.Combat.SasukePoses)
 local Poses = require(Shared.Combat.HeroPoses)
 local Config = require(Shared.Config.AbilityConfig)
@@ -17,7 +19,7 @@ local Reaction = require(Shared.Combat.HitReaction)
 type Prediction = { serial: number, hitAt: number, id: number, key: string, at: number, duration: number }
 type Rig = { visual: Model, model: Model, humanoid: Humanoid, root: BasePart, joints: { RigJoints.Entry }, poses: { [Instance]: CFrame },
 	tracks: { [string]: AnimationTrack }, animations: { Animation }, animate: LocalScript?, animateEnabled: boolean,
-	key: string, track: AnimationTrack?, owned: boolean }
+	key: string, track: AnimationTrack?, owned: boolean, wood: boolean }
 local ItachiMotion = require(script.Parent.ItachiMotion)
 local ZabuzaMotion = require(script.Parent.ZabuzaMotion)
 local NejiMotion = require(script.Parent.NejiMotion)
@@ -40,7 +42,6 @@ local function remove(model: Model)
 	rigs[model] = nil
 end
 local function bind(model: Model)
-	if model:HasTag("MadaraWoodClone") then return end
 	local visual=Views.get(model)
 	local existing=rigs[model]
 	if existing and existing.visual~=visual then remove(model); existing=nil end
@@ -60,7 +61,7 @@ local function bind(model: Model)
 	local scriptAnimate = if localOwner and animate and animate:IsA("LocalScript") then animate else nil
 	local rig: Rig = { visual=visual, model = model, humanoid = humanoid, root = root, joints = joints, poses = {}, tracks = {}, animations = {},
 		animate = scriptAnimate, animateEnabled = if scriptAnimate then scriptAnimate.Enabled else false,
-		key = "", track = nil, owned = localOwner }
+		key = "", track = nil, owned = localOwner, wood = visual ~= model and visual:GetAttribute("HeroId") == "Madara" }
 	if scriptAnimate and model:GetAttribute("HeroId") then
 		scriptAnimate.Enabled = false
 		local animator = humanoid:FindFirstChildOfClass("Animator")
@@ -68,7 +69,14 @@ local function bind(model: Model)
 	end
 	rigs[model] = rig
 end
-local function active(rig: Rig, now: number): (string, number, number)
+local function moving(rig: Rig): boolean
+	return (rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude > 1.5
+end
+local function locomotionKey(rig: Rig): string
+	return if moving(rig) or rig.model:GetAttribute("SummonMoving")==true then "Run" else "Idle"
+end
+local woodSwingDuration = .7
+local function active(rig: Rig, now: number, madara: boolean): (string, number, number)
 	local model = rig.model
  local cloneStrike=model:GetAttribute("CloneRasenganStrikeAt")
  if typeof(cloneStrike)=="number" and now<cloneStrike+.5 then return "RasenganStrike",cloneStrike,.5 end
@@ -117,6 +125,20 @@ local function active(rig: Rig, now: number): (string, number, number)
 		if typeof(at) == "number" and typeof(ends) == "number" and now < ends then return ability, at, ends - at end
 	end
 	local intent = if rig.owned then prediction else nil
+	if madara then
+		local avatar = ((model:GetAttribute("MadaraForm") or 0) :: number) >= 2
+		if rig.wood then
+			local swing = model:GetAttribute("SummonSwingAt")
+			if not avatar and typeof(swing) == "number" and now < swing + woodSwingDuration then
+				return "Punch1", swing, woodSwingDuration
+			end
+		else
+			local key, at, duration = MadaraMotion.gesture(model, now, if intent and now < intent.at + intent.duration then intent.at else 0)
+			if key then return key, at, duration end
+		end
+		-- Susanoo's separate arms perform the actual strike in the large forms.
+		if avatar or rig.wood then return locomotionKey(rig), 0, 1 end
+	end
 	if intent and now < intent.at + intent.duration then return attackKey(intent.key), intent.at, intent.duration end
 	local swingAt = model:GetAttribute("SummonSwingAt")
 	if typeof(swingAt) == "number" and now < swingAt + 0.28 then return "Punch" .. tostring(model:GetAttribute("SummonSwingStep") or 1), swingAt, 0.28 end
@@ -132,10 +154,9 @@ local function active(rig: Rig, now: number): (string, number, number)
 		local duration=KakashiCasts.duration[id]
 		if duration and now<gesture+duration then return id,gesture,duration end
 	end
-	local velocity = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
  local castAt=model:GetAttribute("SasukeCastPoseAt");local castUntil=model:GetAttribute("SasukeCastPoseUntil")
  if typeof(castAt)=="number" and typeof(castUntil)=="number" and now<castUntil then return "SasukeCast:"..tostring(model:GetAttribute("SasukeCastPose")),castAt,castUntil-castAt end
-	return if velocity.Magnitude > 1.5 or model:GetAttribute("SummonMoving") == true then "Run" else "Idle", 0, 1
+	return locomotionKey(rig), 0, 1
 end
 local function hasPublished(rig: Rig, key: string, at: number, duration: number): boolean
 	local animator = rig.humanoid:FindFirstChildOfClass("Animator"); if not animator then return false end
@@ -237,17 +258,19 @@ function Motion.Start()
 			if not rig.owned and not CameraRules.intersects(view, rig.root.Position, 8) then
 				-- Large forms and linked throws can reach into the frame.
 				local large = model:GetAttribute("KuramaActive") or ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3
+					or ((model:GetAttribute("MadaraForm") or 0) :: number) >= 2
 				if not (large and CameraRules.intersects(view, rig.root.Position, 40)) and not GuyMotion.victim(model, now) then continue end
 			end
-			if model:GetAttribute("NativeNarutoClone")==true and model:GetAttribute("CombatState")~="Stunned"
+			if (rig.wood or model:GetAttribute("NativeNarutoClone")==true) and model:GetAttribute("CombatState")~="Stunned"
 				and not model:GetAttribute("RasenganVisible")
-				and now >= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+.28
+				and now >= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+(if rig.wood then woodSwingDuration else .28)
 				and now >= ((model:GetAttribute("CloneRasenganStrikeAt") or 0) :: number)+.5
 				and now >= ((model:GetAttribute("PawHitAt") or 0) :: number)+.44
 				and now >= ((model:GetAttribute("ChidoriHitAt") or 0) :: number)+.62
 				and now >= ((model:GetAttribute("MeleeHitAt") or 0) :: number)+.18
 				and not GuyMotion.victim(model,now) then
 				local key=if model:GetAttribute("SummonMoving")==true then "Run" else "Idle"
+				if rig.wood then MadaraMotion.update(model, rig.visual, now, dt, key) end
 				local targets=locomotion[key]
 				if not targets then
 					targets={}
@@ -269,13 +292,15 @@ function Motion.Start()
 				end
 				continue
 			end
-			local key, at, duration = active(rig, now)
+			local hero = if rig.wood then "Madara" else model:GetAttribute("HeroId")
+			local key, at, duration = active(rig, now, hero == "Madara")
+			if hero == "Madara" then MadaraMotion.update(model, rig.visual, now, dt, key) end
 			if rig.track and rig.key ~= key then rig.track:Stop(Combat.AnimationFadeTime); rig.track = nil end
 			local holding = model:GetAttribute("RasenganVisible")==true and (key=="Idle" or key=="Run")
 			local summoning = now < ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
 			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
 			local linked = GuyMotion.victim(model,now)
-			local published = not linked and model:GetAttribute("HeroId")~="Itachi" and model:GetAttribute("HeroId")~="Zabuza" and model:GetAttribute("HeroId")~="Neji" and model:GetAttribute("HeroId")~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
+			local published = not linked and hero~="Madara" and hero~="Itachi" and hero~="Zabuza" and hero~="Neji" and hero~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
 			local reach = swingView(rig, now)
 			if published then
@@ -285,17 +310,22 @@ function Motion.Start()
 				end
 				table.clear(rig.poses); continue
 			end
-			if not linked and not model:GetAttribute("HeroId") and not model:GetAttribute("KakashiLightningClone") and (key == "Idle" or key == "Run") then
+			if not linked and not hero and not model:GetAttribute("KakashiLightningClone") and (key == "Idle" or key == "Run") then
 				for _, entry in rig.joints do if entry.joint.Parent then entry.joint.Transform = Reaction.Offset(model,entry.key,now) end end
 				table.clear(rig.poses); continue
 			end
 			local progress=math.clamp((now-at)/math.max(.001,duration),0,1)
-			local hero = model:GetAttribute("HeroId")
 			local serial: number? = nil
 			local contact: number? = nil
 			local strike: Poses.Pose? = nil
 			local kicking = false
-			if model:GetAttribute("EntityKind") == "Hero" and (key:match("^Punch%d$") or (hero=="Zabuza" and key=="HeavyPunch")) then
+			if rig.wood and key == "Punch1" then
+				-- The unarmoured wood clone hits at SummonSwingAt. Start at
+				-- contact; only the follow-through remains to be shown.
+				contact = .36
+				progress = contact + (1-contact)*progress
+				strike = Poses.melee("Madara", 1, progress, contact)
+			elseif model:GetAttribute("EntityKind") == "Hero" and (key:match("^Punch%d$") or (hero=="Zabuza" and key=="HeavyPunch")) then
 				local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 				if profile and profile.MeleeStyle == "Shinobi" and (profile.MaxTargetDistance <= 6 or hero=="Zabuza") then
 					local intent = if rig.owned then prediction else nil
@@ -309,8 +339,9 @@ function Motion.Start()
 					end
 				end
 			end
-			local pose = strike or Poses.sample(key,now,progress)
-			if model:GetAttribute("HeroId")=="Nagato" then NagatoMotion.pose(model,now,pose) end
+			local pose: Poses.Pose = strike or Poses.sample(key,now,progress)
+			if hero=="Nagato" or (hero=="Madara" and key=="NagatoGesture") then NagatoMotion.pose(model,now,pose) end
+			if hero=="Madara" then pose=MadaraCasts.apply(key, progress, pose) end
 			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
 			elseif kakashiAction then
 				if KakashiCasts.duration[key] then
@@ -329,10 +360,10 @@ function Motion.Start()
                 pose.LeftShoulder={.65,.2,.28};pose.LeftElbow={1.25,0,0}
             end
 			local movingStrike = contact ~= nil and not kicking and (strike ~= nil or hero == "Sasuke")
-			if (movingStrike or key == "RasenganPrepare" or key == "OdamaPrepare" or key == "RasenshurikenPrepare" or key == "SasukeCast:KirinPrepare")
-				and rig.humanoid.WalkSpeed > 0 and (rig.root.AssemblyLinearVelocity*Vector3.new(1,0,1)).Magnitude > 1.5 then
-				local run = Poses.sample("Run",now,0)
-				for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee","LeftAnkle","RightAnkle","Root"} do pose[joint] = run[joint] end
+			local movingCast = hero=="Madara" and key~="Stun" and key~="Idle" and key~="Run"
+			if (movingStrike or movingCast or key == "RasenganPrepare" or key == "OdamaPrepare" or key == "RasenshurikenPrepare" or key == "SasukeCast:KirinPrepare")
+				and ((rig.wood and model:GetAttribute("SummonMoving")==true) or (rig.humanoid.WalkSpeed > 0 and moving(rig))) then
+				Poses.useStride(pose, now)
 			end
 			local clipPose = if hero=="Zabuza" then ZabuzaMotion.sample(model,now,key,progress,serial,contact) elseif hero=="Itachi" then ItachiMotion.sample(model,now,key,progress,serial,contact) elseif hero=="Neji" then NejiMotion.sample(model,now,key,progress,serial,contact) else nil
 			local guyCast = hero=="Guy" and GuyMotion.pose(model,now,pose,key)

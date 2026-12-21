@@ -15,26 +15,7 @@ local function publish(rig: Model)
  Metrics.created+=1+size
  rig.Parent=templates
 end
--- Keep the original queryable wood root. The store rig and optional armor are visual only.
-function Body.wood(model: Model, armor: ((Model,number)->())?)
- local key=if armor then "Madara_WoodArmor" else "Madara_Wood"
- if not templates:FindFirstChild(key) then
-  local rig=Instance.new("Model")
-  rig.Name=key
-  local root=Instance.new("Part")
-  root.Name="HumanoidRootPart"
-  root.Size=Vector3.new(2,2,1)
-  root.Transparency=1
-  root.Parent=rig
-  rig.PrimaryPart=root
-  rig:SetAttribute("HeroId","Madara")
-  Appearance.Dress(rig)
-  if armor then armor(rig,2) end
-  publish(rig)
- end
- model:SetAttribute("NpcSkin",key)
-end
-local function skin(source: Model, hero: string, form: string): string
+local function skin(source: Model, hero: string, form: string, armor: ((Model,number)->())?): string
  local key = hero.."_"..form
  if templates:FindFirstChild(key) then return key end
  debug.profilebegin("NPC.Template")
@@ -50,9 +31,18 @@ local function skin(source: Model, hero: string, form: string): string
  rig:SetAttribute("KcmRank",if form=="Rikudo" then 3 else 1)
  rig:SetAttribute("KuramaActive",form=="Kurama")
  if rig:FindFirstChild("UpperTorso") then Appearance.Dress(rig) end
+ if armor then armor(rig,2) end
  publish(rig)
  debug.profileend()
  return key
+end
+-- The wood clone still has one queryable root. Publish one R15 template per
+-- form, with no owner-specific eyes or ability state on the cached template.
+function Body.wood(source: Model, model: Model, armor: ((Model,number)->())?)
+ model:SetAttribute("NpcSkin",skin(source,"Madara",if armor then "WoodArmor" else "Wood",armor))
+ -- Snapshot for clients that see the clone before the owner streams in.
+ model:SetAttribute("MadaraEye",source:GetAttribute("MadaraEye"))
+ model:SetAttribute("MadaraEyeRank",source:GetAttribute("MadaraEyeRank"))
 end
 function Body.create(source: Model, form: string?): Model
  local original=source:FindFirstChild("HumanoidRootPart") :: BasePart
@@ -61,7 +51,7 @@ function Body.create(source: Model, form: string?): Model
  local outfit=form or tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
  local m=Instance.new("Model")
  for _,name in {"HeroId","TeamId","RoundId","ObitoRealm"} do m:SetAttribute(name,source:GetAttribute(name)) end
- m:SetAttribute("NpcSkin",skin(source,hero,outfit))
+ m:SetAttribute("NpcSkin",skin(source,hero,outfit,nil))
  m:SetAttribute("HeroVisualForm",outfit)
  local root=Instance.new("Part")
  root.Name="HumanoidRootPart"

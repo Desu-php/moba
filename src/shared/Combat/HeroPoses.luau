@@ -40,6 +40,9 @@ local crouch: Pose = {
 }
 local drive: Pose = {RightHip = rot(-9,-10,5), LeftHip = rot(22,8,-6), LeftKnee = rot(-26), RightAnkle = rot(16)}
 local chamber: Pose = {RightHip = rot(80,-9,11), RightKnee = rot(-104), RightAnkle = rot(8), LeftHip = rot(5,14,-3)}
+-- Tip the blade away from the face during pickup and recovery. This frame
+-- only participates in a swing. Idle and locomotion are shared.
+local fanGuard = frame(-8,0,0,{32,4,11,78,-43,10},{38,-5,-10,76})
 local styles: {[string]: {Clip}} = {
 	OrangeNinja = {
 		clip("DrivingCross",
@@ -95,6 +98,26 @@ local styles: {[string]: {Clip}} = {
 			frame(-9,-23,-5, {39,10,13,89}, {101,11,-11,14,-9,21}),
 			frame(-10,-36,-8, {37,8,13,84}, {88,20,-42,27,-4,19})),
 	},
+	Madara = {
+		-- The gunbai points down the hand's local -Z. The wrist rolls the face
+		-- through each cut, keeping the grip outside the chest on the return.
+		clip("GunbaiSweep",
+			frame(-9,-33,5, {48,-19,51,41,-11,35}, {64,-5,-12,54}, crouch),
+			frame(-16,24,-6, {86,7,13,12,-74,59}, {-7,-14,-33,51}, drive),
+			frame(-18,41,-9, {78,13,5,20,-61,72}, {-14,-18,-37,59}, drive)),
+		clip("GunbaiBackhand",
+			frame(-13,36,-6, {51,16,1,73,-44,-55}, {20,-7,-31,77}),
+			frame(-12,4,5, {94,9,4,10,-80,-60}, {12,-2,-22,66}, drive),
+			frame(-9,-33,9, {81,-19,42,26,-57,-71}, {32,-9,-18,75})),
+		clip("GunbaiRise",
+			frame(-29,-26,-9, {15,-12,23,43,-61,54}, {64,-8,-9,68}, crouch),
+			frame(-7,16,3, {63,8,12,27,-65,12}, {26,-4,-23,63}, drive),
+			frame(3,23,6, {105,14,24,35,-70,16}, {8,-7,-27,58}, drive)),
+		clip("GunbaiDrop",
+			frame(7,-21,8, {120,-2,28,28,-56,5}, {36,4,-7,83}),
+			frame(-22,18,-8, {107,6,5,6,-85,6}, {-10,-10,-21,55}, drive),
+			frame(-25,24,-9, {79,8,6,19,-88,-7}, {-19,-9,-27,65}, crouch)),
+	},
 	Nagato = {
 		clip("PalmPress",
 			frame(-3,-14,0, {30,6,8,84,22}, {11,-6,-16,28}),
@@ -134,10 +157,11 @@ function Poses.melee(hero: string, serial: number, phase: number, contact: numbe
 	local p = math.clamp(phase,0,1)
 	local hit = math.clamp(contact,.1,.8)
 	local wind, finish = hit*.45, hit+(1-hit)*(if move.kick then .44 else .31)
-	local pose = if p < wind then mixPose(guard, move.wind, p/wind)
+	local entry = if hero == "Madara" then fanGuard else guard
+	local pose = if p < wind then mixPose(entry, move.wind, p/wind)
 		elseif p < hit then mixPose(move.wind, move.hit, (p-wind)/(hit-wind))
 		elseif p < finish then mixPose(move.hit, move.follow, (p-hit)/(finish-hit))
-		else mixPose(move.follow, guard, (p-finish)/(1-finish))
+		else mixPose(move.follow, entry, (p-finish)/(1-finish))
 	return pose, move.kick, move.name
 end
 
@@ -265,6 +289,13 @@ function Poses.sample(key: string, time: number, phase: number): Pose
 	end
 	return pose
 end
+function Poses.useStride(pose: Pose, time: number)
+	local run = Poses.sample("Run",time,0)
+	for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee","LeftAnkle","RightAnkle","Root"} do
+		pose[joint] = run[joint]
+	end
+end
+
 function Poses.holdRasengan(pose: Pose, time: number, variant: string?): Pose
 	-- Upper-body overlay deliberately leaves hips/knees/ankles untouched so all
 	-- three techniques can be carried while moving under existing server rules.
