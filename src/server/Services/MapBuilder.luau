@@ -4,6 +4,7 @@ local Config = require(Shared.Config.MapConfig)
 local Mode = require(Shared.Config.GameModeConfig)
 local TowerFactory = require(script.Parent.TowerFactory)
 local MapScenery = require(script.Parent.MapScenery)
+local ValleyGround = require(script.Parent.ValleyGround)
 local GameMode = require(script.Parent.GameModeService)
 local MapBuilder = {}
 local settings = Config.Teams :: { [string]: typeof(Config.Teams.Blue) }
@@ -42,47 +43,6 @@ local function classicGround(ground: Folder)
 	end
 end
 
--- Follow the bends of Mid with paired rock walls. Leave the courtyards wide
--- enough for both fortresses and their respawn locations.
-local function canyon(ground: Folder)
-	local width = Config.GroundSize.X
-	local floor = ground:FindFirstChild("Arena") :: Part
-	floor.Size = Vector3.new(width, 2, 174)
-	floor.Material = Enum.Material.Ground
-	floor.Color = Color3.fromRGB(113, 105, 81)
-	local route = Config.Routes.Mid
-	local rock = Color3.fromRGB(96, 91, 83)
-	local shale = Color3.fromRGB(125, 112, 93)
-	for _, side in {-1, 1} do
-		part(ground, "EndRidge", Vector3.new(10, 18, 184), Vector3.new(side*(width/2+5), 3, 0), rock).Material = Enum.Material.Rock
-		-- Single lane has no jungle bedrock beneath the distant fortress skyline.
-		local shelf = part(ground, "BackdropBedrock", Vector3.new(96, 40, 184),
-			Vector3.new(side * (width / 2 + 48), -19, 0), rock)
-		shelf.Material = Enum.Material.Rock
-		shelf.CanCollide, shelf.CanTouch, shelf.CanQuery = false, false, false
-		local last = Vector3.new(-width/2, 6, side*82)
-		for i = 1, #route + 1 do
-			local p = route[i] or Vector3.new(width/2, 4, 0)
-			local edge = if math.abs(p.X) >= 305 then 82 else 48
-			local point = Vector3.new(p.X, 6, p.Z + side*edge)
-			local delta = point - last
-			local center = (last + point) / 2
-			local wall = part(ground, "CanyonWall", Vector3.new(14, 22, delta.Magnitude+6), center, rock)
-			wall.CFrame = CFrame.lookAlong(wall.Position, delta)
-			wall.Material = Enum.Material.Rock
-			for step = 1, 3 do
-				local h = 20 + (math.abs(i - 7) * 7 + step * 5) % 13
-				local ledge = part(ground, "Outcrop", Vector3.new(21, h, delta.Magnitude/3+6),
-					last:Lerp(point, (step-.5)/3) + Vector3.new(0, h/2-9, side*9), if step == 2 then rock else shale)
-				ledge.CFrame = CFrame.lookAlong(ledge.Position, delta) * CFrame.Angles(0, math.rad(7*side), math.rad(-5))
-				ledge.Material = Enum.Material.Slate
-				ledge.CastShadow = false
-			end
-			last = point
-		end
-	end
-end
-
 local function junglePaths(map: Folder)
 	local paths=folder(map,"JunglePaths")
 	for name,route in Config.Paths do
@@ -104,6 +64,7 @@ function MapBuilder.Complete(map: Folder)
 		-- A prebuilt classic scene already owns its roads and markers.
 		TowerFactory.Build(map)
 		MapScenery.Ensure(map)
+		map:SetAttribute("BattlefieldMode", layout.id)
 		map:SetAttribute("BattlefieldReady", true)
 		return
 	end
@@ -111,16 +72,20 @@ function MapBuilder.Complete(map: Folder)
 	local spawns = map:FindFirstChild("SpawnPoints") :: Folder
 	local lanes = folder(map, "Lanes")
 	local waypoints = folder(map, "Waypoints")
-	if layout.jungle then classicGround(ground) else canyon(ground) end
-	guardBaseEdges(ground)
-	local routes = Config.Routes :: { [string]: { Vector3 } }
+	if layout.id == "SingleLane" then
+		ValleyGround.Build(ground)
+	else
+		classicGround(ground)
+		guardBaseEdges(ground)
+	end
+	local routes = layout.routes
 	for _, name in layout.lanes do
 		local lane = folder(lanes, name); local points = folder(waypoints, name)
 		local route = routes[name]
 		for index, position in route do
 			local marker = part(points, tostring(index), Vector3.one, position, Color3.new(1, 1, 1))
 			marker.Transparency = 1; marker.CanCollide = false; marker.CanQuery = false; marker.CanTouch = false
-			if index < #route then
+			if layout.id == "Classic" and index < #route then
 				local nextPosition = route[index + 1]
 				local delta = nextPosition - position
 				local road = part(lane, "Road" .. index, Vector3.new(Config.LaneWidth, 0.2, delta.Magnitude + Config.LaneWidth),
@@ -143,6 +108,7 @@ function MapBuilder.Complete(map: Folder)
 	end
 	TowerFactory.Build(map)
 	if layout.jungle then MapScenery.Ensure(map) end
+	map:SetAttribute("BattlefieldMode", layout.id)
 	map:SetAttribute("BattlefieldReady", true)
 end
 

@@ -10,8 +10,6 @@ local Shared = Storage:WaitForChild("Shared")
 local Sight = require(Shared.Combat.TeamSight)
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local CameraConfig = require(Shared.Config.CameraConfig)
-local Config = require(Shared.Config.MapConfig)
-local Plan = require(Shared.Game.MapSceneryPlan)
 local Camera = require(script.Parent.CameraController)
 local Visibility = require(script.Parent.KamuiVisibility)
 local Rules = require(script.Parent.TacticalMapRules)
@@ -42,29 +40,67 @@ local function draw(button: TextButton, arena: BasePart, team: string, classic: 
 		f.ZIndex = layer
 		return f
 	end
-	local terrain = mark("Arena",Color3.fromRGB(29,48,53),1)
-	terrain.Size = UDim2.fromScale(size.X/plot.span,size.Z/plot.span)
-	terrain.Rotation = CameraConfig.Yaw
-	local function line(a: Vector3, b: Vector3, color: Color3, width: number)
+	local function line(name: string, a: Vector3, b: Vector3, color: Color3, width: number, overlap: number)
 		local delta = b-a
-		local segment = mark("Road",color,3)
-		segment.Size = UDim2.new((delta.Magnitude+width*.6)/plot.span,0,width/plot.span,0)
+		local segment = mark(name,color,3)
+		segment.Size = UDim2.new((delta.Magnitude+overlap)/plot.span,0,width/plot.span,if width==0 then 1 else 0)
 		segment.Position = point((a+b)*.5)
 		segment.Rotation = CameraConfig.Yaw+math.deg(math.atan2(delta.Z,delta.X))
 	end
+	local function road(route: {{number}}, width: number)
+		for i=2,#route do
+			local a,b = route[i-1],route[i]
+			line("Road",Vector3.new(a[1],0,a[2]),Vector3.new(b[1],0,b[2]),Color3.fromRGB(165,151,116),width,width*.6)
+		end
+	end
 	if classic then
-		line(-Vector3.zAxis*size.Z*.48,Vector3.zAxis*size.Z*.48,Color3.fromRGB(46,104,130),32)
-		for _,camp in Plan.Camps do
+		local config = require(Shared.Config.MapConfig)
+		local plan = require(Shared.Game.MapSceneryPlan)
+		local terrain = mark("Arena",Color3.fromRGB(29,48,53),1)
+		terrain.Size = UDim2.fromScale(size.X/plot.span,size.Z/plot.span)
+		terrain.Rotation = CameraConfig.Yaw
+		line("Road",-Vector3.zAxis*size.Z*.48,Vector3.zAxis*size.Z*.48,Color3.fromRGB(46,104,130),32,32*.6)
+		for _,camp in plan.Camps do
 			local f = mark("Camp",View.Gold,3)
 			f.Position = point(Vector3.new(camp[1],0,camp[2]))
 			f.Size = UDim2.new(.01,1,.01,1)
 			f.Rotation = 45
 		end
-	end
-	for _,lane in if classic then Config.LaneOrder else {"Mid"} do
-		local route = Config.Routes[lane]
-		for i=2,#route do
-			line(route[i-1],route[i],Color3.fromRGB(165,151,116),Config.LaneWidth)
+		for _,lane in config.LaneOrder do road(plan.Routes[lane],config.LaneWidth) end
+	else
+		local valley = require(Shared.Game.ValleyPlan)
+		-- The solid floor extends under cliffs. Outline only the playable
+		-- corridor above the sight discs, and tint the two approaches below.
+		local edge = Color3.fromRGB(132,142,131)
+		for i=2,#valley.Edge do
+			local a,b = valley.Edge[i-1],valley.Edge[i]
+			local slices = math.max(1,math.ceil(math.abs(b[2]-a[2])/8))
+			local step = (b[1]-a[1])/slices
+			for j=1,slices do
+				local x = a[1]+(j-.5)*step
+				local tint = if x<0 then Color3.fromRGB(46,76,63) else Color3.fromRGB(75,55,64)
+				local tile = mark("Valley",tint,1)
+				tile.Position = point(Vector3.new(x,0,0))
+				tile.Size = UDim2.new(step/plot.span,1,2*valley.halfWidth(x)/plot.span,0)
+				tile.Rotation = CameraConfig.Yaw
+			end
+			for _,sign in {-1,1} do
+				line("Ridge",Vector3.new(a[1],0,sign*a[2]),Vector3.new(b[1],0,sign*b[2]),edge,0,3)
+			end
+		end
+		road(valley.Route,valley.LaneWidth)
+		local reach = valley.halfWidth(0)
+		for i=-2,1 do
+			local z0,z1 = i*reach/2,(i+1)*reach/2
+			line("River",Vector3.new(valley.riverCenter(z0),0,z0),Vector3.new(valley.riverCenter(z1),0,z1),
+				Color3.fromRGB(49,146,161),2*valley.riverHalfWidth((z0+z1)*.5),3)
+		end
+		for _,cover in valley.Covers do
+			local f = mark("Cover",View.Ink,3)
+			f.Position = point(Vector3.new(cover[1],0,cover[2]))
+			local d = 2*cover[3]/plot.span
+			f.Size = UDim2.new(d,1,d,1)
+			f.Rotation = 45
 		end
 	end
 	local viewport = mark("Camera",white,6)
@@ -257,7 +293,7 @@ function TacticalMap.Start()
 				gui.Enabled = false
 				return
 			end
-			local classic = state:GetAttribute("MatchMode")=="Classic"
+			local classic = map:GetAttribute("BattlefieldMode")~="SingleLane"
 			local chart = scene
 			if not chart or chart.arena~=arena or chart.team~=team or chart.size~=arena.Size or chart.classic~=classic then
 				release()

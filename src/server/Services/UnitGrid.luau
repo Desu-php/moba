@@ -45,13 +45,24 @@ function Grid.touch(m: Model)
  if e then move(m,e,cell(e.root.Position)) end
 end
 local nextAt = 0
+-- An optional battlefield constraint may repair an escaped body before
+-- its new position is indexed. Do not scan the registry a second time.
+type Boundary = (Model,BasePart)->()
+local boundary: Boundary? = nil
+function Grid.setBoundary(check: Boundary?)
+ boundary = check
+end
 function Grid.refresh(now: number)
  if now < nextAt then return end
  nextAt = now + .05
  debug.profilebegin("NPC.Grid")
+ local check = boundary
  for m,e in entries do
   if not m.Parent or not e.root.Parent or not e.hp.Parent then Grid.remove(m)
-  else move(m,e,if e.hp.Health>0 then cell(e.root.Position) else nil) end
+  elseif e.hp.Health>0 then
+   if check then check(m,e.root) end
+   move(m,e,cell(e.root.Position))
+  else move(m,e,nil) end
  end
  debug.profileend()
 end

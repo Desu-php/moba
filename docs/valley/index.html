@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Долина Завершения · Naruto Legend</title>
+<style>
+*{box-sizing:border-box}
+body{background:#101e22;color:#f5eee0;margin:0 auto;font:16px/1.55 system-ui,sans-serif;max-width:1380px;padding:clamp(14px,4vw,64px)}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;border-bottom:1px solid #ffffff29;margin-bottom:2rem}
+h1,h2,p{margin:0}h1,h2{font-family:Georgia,serif;font-weight:normal;line-height:1.05}
+h1{font-size:clamp(2.4rem,6vw,5.5rem);padding:12px 0 24px;letter-spacing:-.04em}
+h2{font-size:clamp(2rem,4vw,3.8rem);margin:2.2rem 0 .8rem;letter-spacing:-.03em}
+small,b{font-size:.75rem;letter-spacing:.16em;text-transform:uppercase;color:#f5b570;font-weight:650}
+p,figcaption{color:#c3d2ce;max-width:82ch}a{color:#91dfd6;text-underline-offset:5px}
+img{display:block;width:100%;height:auto;border-radius:5px}figure{margin:0}
+nav{display:flex;gap:7px;flex-wrap:wrap;margin:20px 0 14px}
+button{border:1px solid #536264;font:inherit;font-size:.92rem;padding:7px 13px;color:inherit;background:transparent;border-radius:4px;cursor:pointer}
+button:hover{border-color:#f5b570}button[aria-pressed=true]{background:#f6bd83;color:#1e2324;border-color:transparent}
+.stage{position:relative;--split:42%;overflow:hidden;border-radius:6px}
+#old{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+.handle{position:absolute;left:var(--split);top:0;bottom:0;width:2px;transform:translateX(-1px);background:#fff3db;pointer-events:none}
+.handle:after{content:"‹  ›";display:grid;place-content:center;white-space:pre;position:absolute;top:50%;left:1px;transform:translate(-50%,-50%);color:#172429;background:#fff3db;border-radius:50%;width:44px;height:44px;font-size:26px;box-shadow:0 2px 12px #1226}
+input{position:absolute;inset:0;margin:0;width:100%;height:100%;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.stage:focus-within{outline:2px solid #f6bd83;outline-offset:4px}
+.labels{display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:.88rem;padding-top:10px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 18px;margin-top:20px}
+figcaption{margin:7px 0 0;font-size:.94rem}
+.grid img{aspect-ratio:1.875;object-fit:contain;background:#071215}
+.grid a:hover img{outline:1px solid #f6bd83}
+footer{border-top:1px solid #ffffff29;padding:23px 0;margin-top:35px}
+@media(max-width:740px){.grid{grid-template-columns:1fr}header{padding:8px 0}button{font-size:.82rem;padding:6px 9px}.handle:after{width:32px;height:32px}}
+</style>
+<header><small>Naruto Legend &nbsp; / &nbsp; SingleLane</small><small>Roblox Studio &nbsp; · &nbsp; 21.12.2026</small></header>
+<h1>Долина Завершения</h1>
+<a href="CleanVista.jpg"><img src="CleanVista.jpg" alt="Водопад между двумя каменными стражами у переправы"></a>
+<h2>От ворот до ворот</h2>
+<p>Волны сходятся на древней печати. У башен линия сужается до 76 студов, у переправы расширяется до 108. За каждой парой камней есть короткий обход.</p>
+<figure style="margin-top:18px"><a href="CleanTop.jpg"><img src="CleanTop.jpg" alt="Вся игровая область сверху"></a>
+<figcaption>Слева находится база Альянса, справа — убежище Акацуки. Через реку можно пройти в любом месте.</figcaption></figure>
+<h2>До и после</h2>
+<p>Выберите ракурс и передвиньте разделитель. Слева виден старый каньон, справа — новая долина. Под кадром можно открыть оригиналы.</p>
+<nav id="tabs" aria-label="Ракурс"></nav>
+<div class="stage" id="stage">
+<img id="current" src="ValleyFalls.jpg" alt="Водопад в Долине Завершения">
+<img id="old" src="OldFalls.jpg" alt="Прежний каньон">
+<div class="handle"></div>
+<input id="slider" type="range" min="0" max="100" value="42" aria-label="Доля кадра со старой картой">
+</div>
+<div class="labels"><a id="left" href="OldFalls.jpg">До</a><span id="which" aria-live="polite">Водопад</span><a id="right" href="ValleyFalls.jpg">После</a></div>
+<h2>В бою</h2>
+<p>Обычная камера на ПК и эмуляция телефона в Studio. Панораму с Сусаноо сняли свободной камерой. В кадрах с клонами участвует один игрок.</p>
+<div class="grid" id="grid"></div>
+
+<script>
+const el=id=>document.getElementById(id);
+const options=[
+  ['Сверху','Top','FinalTop'],['База Альянса','Blue'],['Башня Альянса','West'],
+  ['Переправа','Center'],['Водопад','Falls'],['Башня Акацуки','East'],['База Акацуки','Red'],['Камера игрока','Play','LivePlay']
+];
+for(const [label,key,after='Valley'+key] of options){
+  const button=document.createElement('button');
+  button.textContent=label;
+  button.setAttribute('aria-pressed',String(key==='Falls'));
+  el('tabs').append(button);
+  button.onclick=()=>{
+    for(const b of el('tabs').children)b.setAttribute('aria-pressed',String(b===button));
+    el('current').src=el('right').href=after+'.jpg';
+    el('old').src=el('left').href='Old'+key+'.jpg';
+    el('current').alt=label+' после обновления';
+    el('old').alt=label+' до обновления';
+    el('which').textContent=label;
+  };
+}
+el('slider').oninput=()=>el('stage').style.setProperty('--split',el('slider').value+'%');
+for(const [file,label] of [
+  ['LivePlay','Какаши на печати. Штатная камера и миникарта на ПК.'],
+  ['KakashiWall','Какаши у переправы. Волны наступают с двух берегов.'],
+  ['MobileFight','Сенсорный интерфейс во время встречи крипов.'],
+  ['MobileClones','Наруто призывает 30 клонов в центре линии.'],
+  ['Toad3','Гамакичи выходит на мелководье.'],
+  ['Torrent','Забуза и водяные клоны в ближнем бою.'],
+  ['ForestFlame','Мокутон и огонь у центральной печати.'],
+  ['Armor','Сусаноо и индикаторы боя над водой.']
+]){
+  const frame=document.createElement('figure'),link=document.createElement('a'),img=new Image(),caption=document.createElement('figcaption');
+  img.loading='lazy';img.alt=caption.textContent=label;img.src=link.href=file+'.jpg';
+  link.append(img);frame.append(link,caption);el('grid').append(frame);
+}
+</script>
+<figure style="margin-top:24px"><a href="FinalGorge.jpg"><img loading="lazy" src="FinalGorge.jpg" alt="Мадара в Сусаноо у горящих деревьев на переправе"></a>
+<figcaption>Вид на поле боя со стороны южного берега.</figcaption></figure>
+<footer><b>Замеры в центре · 300 кадров</b><h2>59,99 FPS</h2>
+<p>На ПК с Какаши и восемью крипами 95% кадров заняли не больше 17,94 мс. До переработки этот показатель составлял 17,82 мс. Эмуляция телефона проверяет компоновку интерфейса и не измеряет производительность мобильного процессора.</p>
+<p style="margin-top:14px"><a href="README.md">План карты, методика замеров и проверки</a></p></footer></html>

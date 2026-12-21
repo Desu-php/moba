@@ -167,7 +167,8 @@ function Lobby.Start()
 			choice.BackgroundColor3 = if selected == id then View.Gold else Color3.fromRGB(47, 60, 74)
 			choice.TextColor3 = if selected == id then View.Background else View.Text
 		end
-		detail.Text = if selected == "SingleLane" then "1 линия  ·  по 1 башне  ·  без леса" else "3 линии  ·  по 9 башен  ·  лес"
+		detail.Text = if selected == "SingleLane" then "Долина Завершения  ·  1 линия  ·  по 1 башне  ·  без леса"
+			else "3 линии  ·  по 9 башен  ·  лес"
 		local occupied = 0
 		for slot, row in rows do
 			local value = remote:GetAttribute("Slot" .. slot)

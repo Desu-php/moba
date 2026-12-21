@@ -3,11 +3,28 @@ local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Map = require(Shared.Config.MapConfig)
 local Towers = require(Shared.Config.TowerConfig)
+local Valley = require(Shared.Game.ValleyPlan)
 local GameModeService = {}
 -- The lobby can change freely. Commit the layout only once the round starts.
-local classic = { lanes = Map.LaneOrder, tiers = #Towers.Tiers, jungle = true }
-local single = { lanes = {"Mid"}, tiers = 1, jungle = false }
-local layout = classic
+type TowerPositions = {[string]: {[string]: {{number}}}}
+type Layout = {
+	id: string, lanes: {string}, tiers: number, jungle: boolean,
+	routes: {[string]: {Vector3}}, towers: TowerPositions,
+}
+local classic: Layout = {
+	id = "Classic", lanes = Map.LaneOrder, tiers = #Towers.Tiers, jungle = true,
+	routes = Map.Routes, towers = Towers.Positions :: TowerPositions,
+}
+-- Mid is the shared lane identifier used by waves and siege logic. Both
+-- its waypoints and its tower positions come from the single-lane plan.
+local route: {Vector3} = {}
+for _, point in Valley.Route do table.insert(route, Vector3.new(point[1],4,point[2])) end
+local single: Layout = {
+	id = "SingleLane", lanes = {"Mid"}, tiers = 1, jungle = false,
+	routes = {Mid = route},
+	towers = {Blue = {Mid = {Valley.Towers.Blue}}, Red = {Mid = {Valley.Towers.Red}}},
+}
+local layout: Layout = classic
 function GameModeService.SetLayout(mode: string)
 	assert(mode == "Classic" or mode == "SingleLane")
 	layout = if mode == "SingleLane" then single else classic

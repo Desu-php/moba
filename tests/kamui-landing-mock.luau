@@ -3,7 +3,9 @@
 -- Roblox engine, map queries and character records are doubled here.
 local Visibility = require("../src/shared/Combat/EnemyVisibility")
 local Neji = require("../src/shared/Abilities/NejiDefinitions")
+local Valley = require("../src/shared/Game/ValleyPlan")
 local function require(path)
+	if path == "../Game/ValleyPlan" then return Valley end
 	if path == "../Abilities/NejiDefinitions" then return Neji end
 	assert(path == "./EnemyVisibility")
 	return Visibility
@@ -27,7 +29,7 @@ local Enum = {RaycastFilterType={Include="Include"}}
 local function child(self,name) return self[name] end
 local arena = {Position=v(0,32,0), Size=v(820,2,620), CanCollide=true, IsA=function(_,name) return name=="BasePart" end}
 local ground = {Arena=arena,FindFirstChild=child}
-local map = {Ground=ground,FindFirstChild=child}
+local map = {Ground=ground,FindFirstChild=child,GetAttribute=child,BattlefieldMode="Classic"}
 local workspace = {Map=map,FindFirstChild=child}
 local roster = {}
 local game = {GetService=function() return {GetPlayers=function() return roster end} end}
@@ -41,11 +43,6 @@ function workspace:Raycast(p,d,params)
 		return if obstruction then {Instance={IsDescendantOf=function() return false end}} else nil
 	end
 	assert(params.RespectCanCollide and params.CollisionGroup=="SurvivalHeroes")
-	if params.FilterDescendantsInstances[1]==ground then
-		assert(d.Y==0 and p.Z==0)
-		local limit = if math.abs(p.X)>305 then 75 else 41
-		return if math.abs(d.Z)>=limit then {Position=v(p.X,p.Y,math.sign(d.Z)*limit)} else nil
-	end
 	assert(params.FilterDescendantsInstances[1]==map and d.Y<0)
 	rays+=1
 	return if height then {Position=v(p.X,height,p.Z), Normal=Vector3.yAxis} else nil
@@ -104,11 +101,34 @@ assert(not Landing.resolve(owner,target.Position,target))
 owner.ObitoKamuiFacing=v(1,0,0)
 assert(Landing.resolve(owner,target.Position,target).X==36)
 assert(Landing.findFree(owner,target.Position,target).X==40)
-ground.CanyonWall=true
-arena.Size=v(820,2,174)
-assert(resolve(0,38) and not resolve(0,60) and not resolve(0,-60) and not resolve(0,90))
-assert(resolve(370,60) and not resolve(370,81))
-assert(Landing.clamp(v(0,36,-80)).Z==-39 and Landing.clamp(v(370,36,80)).Z==73)
+map.BattlefieldMode="SingleLane"
+arena.Size=v(Valley.Width,2,Valley.Depth)
+assert(resolve(0,50) and not resolve(0,55) and not resolve(0,-55) and not resolve(0,90))
+assert(resolve(370,75) and not resolve(370,83))
+assert(resolve(180,35) and not resolve(180,39))
+assert(Landing.clamp(v(0,36,-80)).Z==-52 and Landing.clamp(v(370,36,88)).Z==80)
+for _,side in {-1,1} do
+	for x=-410,410,2 do
+		local z=Valley.halfWidth(x)*side
+		assert(not resolve(x,z+side*.1),"off-map request redirected onto map")
+		local p=Landing.clamp(v(x,36,side*900))
+		assert(Valley.contains(p.X,p.Z,2))
+		local safe=assert(resolve(x,z-side*.1))
+		assert(Valley.contains(safe.X,safe.Z,2),"fallback crossed valley edge")
+	end
+end
+for _,rock in Valley.Covers do
+	local p=assert(resolve(rock[1],rock[2]))
+	assert(not Valley.inCover(p.X,p.Z,1.7) and Valley.contains(p.X,p.Z,2))
+end
+-- A streamed or slightly offset Arena must use local, not world, X/Z.
+arena.Position=v(30,32,-12)
+assert(resolve(30,39) and not resolve(30,44))
+assert(Landing.clamp(v(30,36,500)).Z==40)
+arena.Position=v(0,32,0)
+map.BattlefieldMode="Classic"
+arena.Size=v(820,2,620)
+assert(resolve(0,200) and Landing.clamp(v(0,36,500)).Z==308)
 assert(Sight.canSpot(owner,target))
 for _,key in {"KakashiConcealed","KakashiDimension","KakashiBuried","NagatoHidden","ItachiHidden",
 	"ItachiSealed","BrushHidden","ZabuzaHidden","ObitoRealm","ObitoPhase"} do
@@ -127,7 +147,7 @@ ally.Position=v(0,36,0)
 assert(Sight.canSpot(owner,target,true))
 target.RoundId=2
 assert(not Sight.canSpot(owner,target))
-print("PASS Kamui projection, clearance, strike offset, canyon walls, allied vision and concealment")
+print("PASS Kamui projection, clearance, strike offset, valley edges, allied vision and concealment")
 
 target.RoundId=1
 local function folder(list) return {GetChildren=function() return list end,FindFirstChild=child} end

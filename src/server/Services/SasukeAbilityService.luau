@@ -7,6 +7,7 @@ local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
 local Balance=require(Shared.Config.BalanceConfig)
 local SimpleKit=require(Shared.Abilities.SimpleAbilityKit)
+local ValleyGround=require(script.Parent.ValleyGround)
 local D=require(Shared.Abilities.SasukeDefinitions)
 local FireRules=require(Shared.Abilities.SasukeFireRules)
 local Presentation=require(Shared.Abilities.SasukePresentation)
@@ -131,6 +132,7 @@ local function terrain(s:any,ignore:Model?):RaycastParams
 end
 local function destination(s:any,point:Vector3,model:Model?):CFrame?
  local m=model or s.model;local r=root(m);local h=m:FindFirstChildOfClass("Humanoid");if not r or not h then return nil end
+ if not ValleyGround.allows(m,point,2) then return nil end
  local p=terrain(s,m);local hit=workspace:Raycast(point+Vector3.new(0,8,0),Vector3.new(0,-24,0),p)
  if not hit or hit.Normal.Y<.7 then return nil end
  local cf=CFrame.new(hit.Position+Vector3.new(0,h.HipHeight+r.Size.Y/2+.1,0))*r.CFrame.Rotation
@@ -200,6 +202,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   if point.X~=point.X or point.Y~=point.Y or point.Z~=point.Z or (point-r.Position).Magnitude>range+1 then return false,"Слишком далеко" end
  end
  if steering then Fire.Steer(s,point,now);return true,"Cast" end
+ if id=="Aoda" and not ValleyGround.allows(s.model,point,2) then return false,"Нет места для призыва" end
  local teleport:CFrame?=nil;local swapOther:CFrame?=nil
  if id=="Amenotejikara" then
   if secondAmeno and victim then

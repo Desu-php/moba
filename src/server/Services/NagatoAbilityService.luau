@@ -14,6 +14,7 @@ local Teams = require(script.Parent.TeamService)
 local Structures = require(script.Parent.StructureService)
 local Run = game:GetService("RunService")
 local Scenery=require(script.Parent.MapScenery)
+local ValleyGround = require(script.Parent.ValleyGround)
 local Paths=require(script.Parent.NagatoPaths)
 local Service = {Visual=Instance.new("BindableEvent")}
 local epoch = 0
@@ -117,6 +118,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 		if id=="ShuraCannon" or id=="ReceiverThrow" then
 			point=target
 		else
+			if not ValleyGround.allows(source,target,2) then return false,"Ground" end
 			local params = RaycastParams.new()
 			params.FilterDescendantsInstances = {source}
 			params.RespectCanCollide = true

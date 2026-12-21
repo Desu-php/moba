@@ -3,9 +3,11 @@
 -- per-pixel ray/plane intersection, including on the non-EditableImage path.
 local Fog = require("../src/client/Controllers/FogOfWar")
 local Config = require("../src/shared/Config/CameraConfig")
+local Rules = require("../src/shared/Combat/CombatCameraRules")
+local Valley = require("../src/shared/Game/ValleyPlan")
 local V = vector.create
 local floorY = 33
-local function view(side, preset, center, distance, aspect)
+local function view(side, preset, center, distance, aspect, lift)
 	local pitch = math.rad(preset.Depression)
 	local yaw = math.rad(Config.Yaw)
 	local right = V(math.cos(yaw),0,-math.sin(yaw))*side
@@ -13,7 +15,7 @@ local function view(side, preset, center, distance, aspect)
 	local look = forward*math.cos(pitch)-V(0,math.sin(pitch),0)
 	local up = forward*math.sin(pitch)+V(0,math.cos(pitch),0)
 	local y = math.tan(math.rad(Config.FieldOfView)/2)
-	return {x=y*aspect,y=y,frame={Position=center-look*distance,RightVector=right,LookVector=look,UpVector=up}}
+	return {x=y*aspect,y=y,frame={Position=center-look*distance-up*(lift or 0),RightVector=right,LookVector=look,UpVector=up}}
 end
 
 local function check(camera,sources,width,height)
@@ -51,9 +53,20 @@ local sources = {
 }
 local matched = 0
 for _,side in {1,-1} do
+	-- Keep the source fixed as the view crosses the river. An inspection
+	-- of the enemy tower must not grant vision around that tower.
+	local own = if side==1 then Valley.Towers.Blue else Valley.Towers.Red
+	local tower = V(own[1],floorY+3,own[3])
+	local sight = {{position=tower,radius=85}}
+	local travel = {Depression=Config.TravelDepression}
 	for _,preset in {Config.Touch,Config} do
+		local lift = Rules.lift(preset.Distance,Config.FieldOfView,preset.HeroScreenY)
+		local aspect = if preset==Config.Touch then 812/375 else 16/9
 		for _,pair in {{19,32},{80,44}} do
 			local w,h = pair[1],pair[2]
+			matched += check(view(side,preset,tower,preset.Distance,aspect,lift),sight,w,h)
+			matched += check(view(side,travel,V(0,tower.Y,0),preset.TravelDistance,aspect),sight,w,h)
+			matched += check(view(side,preset,V(-tower.X,tower.Y,-tower.Z),preset.Distance,aspect,lift),sight,w,h)
 			matched += check(view(side,preset,origin,50,1.7),sources,w,h)
 			matched += check(view(side,preset,origin,190,2.2),sources,w,h)
 			matched += check(view(side,preset,V(-45,36,80),118,16/9),sources,w,h)

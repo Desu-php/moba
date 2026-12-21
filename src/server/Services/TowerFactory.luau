@@ -64,8 +64,8 @@ function Factory.Build(map: Folder): Folder
     local existing = map:FindFirstChild("Towers")
     assert(not existing or existing:IsA("Folder"), "Map.Towers must be a Folder")
     local container = existing or Instance.new("Folder"); container.Name = "Towers"; container.Parent = map
-    local layouts = Config.Positions :: { [string]: { [string]: { { number } } } }
     local layout = GameMode.Layout()
+    local layouts = layout.towers
     for _, team in Mode.Teams do for _, lane in layout.lanes do for tier = 1, layout.tiers do
         local profile = Config.Tiers[tier]
         local name = team.Id .. "_" .. lane .. (if tier == 1 then "" else "_T" .. tier)

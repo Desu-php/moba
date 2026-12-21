@@ -1,6 +1,7 @@
 --!strict
 local Physics = game:GetService("PhysicsService")
 local Map = require(game.ReplicatedStorage.Shared.Config.MapConfig)
+local Landing = require(game.ReplicatedStorage.Shared.Combat.ObitoKamuiLanding)
 local Room = require(script.Parent.ObitoKamuiRoom)
 local Appearance = require(script.Parent.ObitoAppearance)
 local Damage = require(script.Parent.DamageService)
@@ -106,10 +107,9 @@ function Phase.begin(model: Model): {finish: (boolean)->(), step: ()->()}?
 	end
 	local function step()
 		local p = root.Position
-		local x = math.clamp(p.X,Map.Origin.X-Map.GroundSize.X/2+2,Map.Origin.X+Map.GroundSize.X/2-2)
-		local z = math.clamp(p.Z,Map.Origin.Z-Map.GroundSize.Z/2+2,Map.Origin.Z+Map.GroundSize.Z/2-2)
-		if x~=p.X or z~=p.Z or p.Y<Map.Origin.Y-1 then
-			model:PivotTo(CFrame.new(x,math.max(p.Y,Map.Origin.Y+4),z)*root.CFrame.Rotation)
+		local safe = Landing.clamp(p)
+		if safe.X~=p.X or safe.Z~=p.Z or p.Y<Map.Origin.Y-1 then
+			model:PivotTo(CFrame.new(safe.X,math.max(p.Y,Map.Origin.Y+4),safe.Z)*root.CFrame.Rotation)
 			root.AssemblyLinearVelocity=Vector3.zero
 		end
 	end
