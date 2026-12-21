@@ -34,11 +34,16 @@ function Fire.Cancel(s:any,now:number)
  s.fire=nil;s.pendingUntil=math.min(s.pendingUntil,now)
  s.model:SetAttribute("SasukeCastPoseUntil",now)
  s.model:SetAttribute("SasukeFireUntil",0)
+ s.model:SetAttribute("SasukeFireId",nil)
+ local f=c.fighter(s.model);if f then c.lock(f,0) end
 end
 function Fire.Cast(s:any,id:string,point:Vector3,rank:number,agi:number,now:number)
  local dir=direction(s,point);local r=c.root(s.model)
  local cast={id=id,serial=nextSerial(),origin=r.Position,direction=dir,at=now,tick=0,sent=0,rank=rank,agi=agi,seen={}}
  s.fire=cast;s.pendingUntil=now+F.Duration;s.model:SetAttribute("SasukeFireUntil",s.pendingUntil)
+ s.model:SetAttribute("SasukeFireId",id)
+ -- The caster is rooted for the whole breath; only the cancel button (or a stun) ends it early.
+ local f=c.fighter(s.model);if f then c.lock(f,s.pendingUntil) end
  r.CFrame=CFrame.lookAt(r.Position,r.Position+dir)
  if id=="SasukeFireball" then c.emit(s,"FireBreath",mouth(s,dir),U.toStuds(500),F.Duration,{direction=dir,origin=r.Position,fireSerial=cast.serial}) end
 end

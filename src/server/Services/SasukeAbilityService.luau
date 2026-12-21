@@ -158,7 +158,7 @@ local function projectile(s:any,id:string,point:Vector3,speed:number,radius:numb
 end
 Fire.Configure({emit=emit,hurt=hurt,canDamage=Damage.CanDamage,canBurn=Damage.CanAmaterasuDamage,
  validBurn=function(s:any):boolean return s.model==s.player.Character and Damage.CanAmaterasuSource(s.model) end,
- burn=function(s:any,target:Model,amount:number):number local h=target:FindFirstChildOfClass("Humanoid");return if h then Damage.Apply(s.model,h,amount,"Amaterasu") else 0 end,actors=actors,terrain=terrain,root=root,valid=valid,resource=Resource.Get,fighter=Fighters.GetOrCreate})
+ burn=function(s:any,target:Model,amount:number):number local h=target:FindFirstChildOfClass("Humanoid");return if h then Damage.Apply(s.model,h,amount,"Amaterasu") else 0 end,actors=actors,terrain=terrain,root=root,valid=valid,resource=Resource.Get,fighter=Fighters.GetOrCreate,lock=Fighters.LockCast})
 Advanced.Configure({emit=emit,hurt=hurt,canDamage=Damage.CanDamage,actors=actors,terrain=terrain,root=root,valid=valid,stats=Stats.Get,fighter=Fighters.GetOrCreate,lease=Fighters.LeaseNetworkOwnership,lock=Fighters.LockCast})
 Enton.Configure({emit=emit,hurt=hurt,canDamage=Damage.CanDamage,actors=actors,terrain=terrain,root=root,valid=valid,fire=Fire,fighter=Fighters.GetOrCreate,lease=Fighters.LeaseNetworkOwnership,lock=Fighters.LockCast})
 function Service.TryCast(player:Player,id:string,_request:number,now:number,target:any):(boolean,string)
@@ -173,6 +173,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   local fighter=Fighters.Get(s.model);if fighter then Fighters.LockCast(fighter,0) end
   emit(s,"NagashiEnd",r.Position,0,.1);publish(s);return true,"Cancelled"
  end
+ if s.fire and s.fire.id==id then Fire.Cancel(s,now);publish(s);return true,"Cancelled" end
  local f=Fighters.GetOrCreate(s.model);if not f or not Fighters.CanStartAbility(f) then return false,"Контроль" end
  local rank=profile.Learned[d.line] or 0
  local opening=SimpleKit.eyeActivation("Sasuke",id,profile.Learned.SasukeEyes or 0,s.mode>0)

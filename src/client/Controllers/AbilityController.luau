@@ -77,6 +77,8 @@ function Controller.ClearCooldownCorrections()
 end
 local function sasukeContinuation(id:string):boolean
  local m=Players.LocalPlayer.Character;if not m or m:GetAttribute("HeroId")~="Sasuke" then return false end
+ local fireId=m:GetAttribute("SasukeFireId")
+ if (id=="SasukeFireball" or id=="PhoenixFlowers") and fireId==id and ((m:GetAttribute("SasukeFireUntil") or 0) :: number)>workspace:GetServerTimeNow() then return true end
  return (id=="ChidoriNagashi" and ((m:GetAttribute("NagashiUntil") or 0) :: number)>workspace:GetServerTimeNow()) or (id=="Amaterasu" and ((m:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow()) or (id=="Sharingan" and ((m:GetAttribute("SasukeMode") or 0) :: number)>0) or (id=="SusanooRibs" and m:GetAttribute("SusanooForm")==1) or (id=="Amenotejikara" and ((m:GetAttribute("AmenotejikaraSelectingUntil") or 0) :: number)>workspace:GetServerTimeNow())
 end
 function Controller.Cooldown(id: string): (number,number)
@@ -324,7 +326,7 @@ function Controller.AbilityUnavailable(id: string): string?
   return nil
  end
  if Sasuke.Spells[id] then
-  local cancelNagashi=id=="ChidoriNagashi" and sasukeContinuation(id)
+  local cancelNagashi=(id=="ChidoriNagashi" or id=="SasukeFireball" or id=="PhoenixFlowers") and sasukeContinuation(id)
   local common=Controller.Unavailable(id=="SasukeModeOff" or id=="SusanooEnd" or cancelNagashi);if common then return common end
   if cancelNagashi then return nil end
   local player=Players.LocalPlayer;local m=player.Character;local state=player:FindFirstChild("HeroState")
@@ -334,7 +336,7 @@ function Controller.AbilityUnavailable(id: string): string?
   local reason=SasukeRules.reason(id,{rank=(state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number,mode=if opening then opening.mode else n("SasukeMode"),held=m:GetAttribute("ChidoriHeld")==true,readyAt=n("ChidoriReadyAt"),now=workspace:GetServerTimeNow(),form=n("SusanooForm"),kirinAt=n("KirinReadyAt"),kirinUntil=n("KirinUntil"),spheres=n("ChibakuCount"),beasts=n("SasukeBijuu")})
   if reason then return reason end
   if id~="SusanooEnd" and n("SasukeCastUntil")>workspace:GetServerTimeNow() then return "Подготовка техники" end
-  if n("SasukeFireUntil")>workspace:GetServerTimeNow() and id~="SasukeModeOff" then return "Техника огня: движение прервёт её" end
+  if n("SasukeFireUntil")>workspace:GetServerTimeNow() and id~="SasukeModeOff" then return "Идёт техника огня: нажмите её кнопку для отмены" end
   if id=="ChakraAbsorb" then return "На поле пока нет источников чакры хвостатых" end
   if n("Mana")<Controller.Cost(id) and id~="SasukeModeOff" then return "Недостаточно чакры" end
   return nil
@@ -485,6 +487,12 @@ local function dispatch(id: string, selectedTarget: any): boolean
 	if not Controller.CheckCast(id) then return false end
 	local model = Players.LocalPlayer.Character; if not model then return false end
 	local target = if needsTarget(id) or id=="RasenshurikenThrow" then selectedTarget else nil
+	-- A running fire breath is cancelled by its own button; no new aim is needed.
+	if (id=="SasukeFireball" or id=="PhoenixFlowers") and sasukeContinuation(id) then
+		local root=model:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then return false end
+		target=root.Position
+	end
 	if needsTarget(id) and not target then return Controller.BeginTarget(id) end
 	serial += 1; if serial > Config.MaxRequestId then return false end
 	pendingId = serial; pendingAt = workspace:GetServerTimeNow(); pendingAbility=id; lastReason = ""; rejection=nil
@@ -781,7 +789,7 @@ function Controller.GetFormStatus(): string
   return ("Врата %s · %d с"):format(Guy.Gates[gate],math.max(0,math.ceil(left)))
  end
  if model:GetAttribute("HeroId")=="Madara" or model:GetAttribute("HeroId")=="Nagato" or model:GetAttribute("HeroId")=="Obito" then return "" end
- if model:GetAttribute("HeroId")=="Sasuke" then return if ((model:GetAttribute("SasukeFireUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Огненная техника • движение прерывает" elseif ((model:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Управление Аматерасу • E и новая цель" elseif model:GetAttribute("ChidoriHeld")==true then "Чидори в руке • первое попадание ЛКМ расходует заряд" else "" end
+ if model:GetAttribute("HeroId")=="Sasuke" then return if ((model:GetAttribute("SasukeFireUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Огненная техника • стоите на месте, кнопка техники — отмена" elseif ((model:GetAttribute("AmaterasuControlUntil") or 0) :: number)>workspace:GetServerTimeNow() then "Управление Аматерасу • E и новая цель" elseif model:GetAttribute("ChidoriHeld")==true then "Чидори в руке • первое попадание ЛКМ расходует заряд" else "" end
  local chakra=model:GetAttribute("KuramaChakra"); if typeof(chakra)~="number" then return "" end
  local now=workspace:GetServerTimeNow()
  local layers={}

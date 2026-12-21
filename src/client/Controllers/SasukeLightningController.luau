@@ -87,6 +87,7 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
    local reason=Controller.AbilityUnavailable(id);local remaining,duration=Controller.Cooldown(id)
    CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
    local cancelling=c~=nil and ((id=="ChidoriNagashi" and ((c:GetAttribute("NagashiUntil") or 0) :: number)>now)
+    or ((id=="SasukeFireball" or id=="PhoenixFlowers") and c:GetAttribute("SasukeFireId")==id and ((c:GetAttribute("SasukeFireUntil") or 0) :: number)>now)
     or (id=="SusanooRibs" and c:GetAttribute("SusanooForm")==1))
    local redirect=id=="Amaterasu" and c~=nil and ((c:GetAttribute("AmaterasuControlUntil") or 0) :: number)>now
    local active=c~=nil and ((id=="ChidoriKatana" and ((c:GetAttribute("SasukeKatanaUntil") or 0) :: number)>now)
