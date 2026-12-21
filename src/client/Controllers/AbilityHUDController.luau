@@ -308,6 +308,9 @@ function HUD.Start()
  local hpFill,hpText=bar("Health",77,17,Color3.fromRGB(84,212,121),Color3.fromRGB(24,124,77))
  local mpFill,mpText=bar("Mana",97,15,Color3.fromRGB(67,175,245),Color3.fromRGB(25,82,163))
  local foxFill,foxText,foxTrack=bar("KuramaChakra",115,14,Color3.fromRGB(255,161,51),Color3.fromRGB(182,63,28))
+ local sageFill,sageText,sageTrack=bar("SageChakra",115,14,Color3.fromRGB(150,224,96),Color3.fromRGB(47,132,62))
+ sageTrack.Visible=false
+ local sageShown=false
  local hover=View.label(panel,"ItemTooltip",UDim2.fromOffset(276,44),UDim2.new(1,0,0,-10),14)
  hover.BackgroundColor3=View.Ink
  hover.BackgroundTransparency=.04
@@ -405,13 +408,30 @@ function HUD.Start()
    local mp=if typeof(mana)=="number" then mana else 0; local maxMP=if typeof(maxMana)=="number" then maxMana else 1
    hpFill.Size=UDim2.fromScale(math.clamp(hp/math.max(1,maximum),0,1),1); hpText.Text=string.format("%d / %d",math.ceil(hp),maximum)
    mpFill.Size=UDim2.fromScale(math.clamp(mp/math.max(1,maxMP),0,1),1); mpText.Text=string.format("%d / %d",math.floor(mp),maxMP)
+   -- Nature chakra of Sage Mode: full when the mode starts, empty when it ends.
+   local sageOn=foxTrack.Visible and model~=nil and model:GetAttribute("SagePhase")=="Active"
+   if sageOn~=sageShown then
+    sageShown=sageOn; sageTrack.Visible=sageOn
+    local width=Layout.SkillLeft+Layout.InventoryInset+Layout.InventoryGap
+    foxTrack.Size=if sageOn then UDim2.new(.5,-width/2-2,0,14) else UDim2.new(1,-width,0,14)
+    sageTrack.Size=UDim2.new(.5,-width/2-2,0,14)
+    sageTrack.Position=UDim2.new(.5,Layout.SkillLeft-width/2+2,0,115)
+   end
+   if sageOn and model then
+    local readyAt=model:GetAttribute("SageReadyAt"); local expiresAt=model:GetAttribute("SageExpiresAt")
+    if typeof(readyAt)=="number" and typeof(expiresAt)=="number" and expiresAt>readyAt then
+     local left=math.clamp(expiresAt-workspace:GetServerTimeNow(),0,expiresAt-readyAt)
+     sageFill.Size=UDim2.fromScale(left/(expiresAt-readyAt),1)
+     sageText.Text=string.format("Природа   %.0fс",math.ceil(left))
+    end
+   end
    if foxTrack.Visible then
     local chakra=if model then model:GetAttribute("KuramaChakra") else nil
     local limit=if model then model:GetAttribute("KuramaChakraThreshold") else nil
     local value=if typeof(chakra)=="number" then chakra else 0
     local threshold=if typeof(limit)=="number" and limit>0 then limit else 900+100*math.max(1,number("Level"))
     foxFill.Size=UDim2.fromScale(math.clamp(value/threshold,0,1),1)
-    foxText.Text=string.format("Курама   %d / %d",math.floor(value),threshold)
+    foxText.Text=string.format(if sageShown then "Курама %d/%d" else "Курама   %d / %d",math.floor(value),threshold)
    end
    xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
   end

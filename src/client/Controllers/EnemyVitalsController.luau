@@ -340,6 +340,14 @@ function Controller.Start()
 			local kurama = plate.kurama
 			if kurama then
 				local value, limit = model:GetAttribute("KuramaChakra"), model:GetAttribute("KuramaChakraThreshold")
+				-- Sage Mode borrows the gauge: the nature chakra drains until the mode ends.
+				local readyAt, expiresAt = model:GetAttribute("SageReadyAt"), model:GetAttribute("SageExpiresAt")
+				if model:GetAttribute("SagePhase") == "Active" and typeof(readyAt) == "number" and typeof(expiresAt) == "number" and expiresAt > readyAt then
+					value, limit = math.clamp(expiresAt - workspace:GetServerTimeNow(), 0, expiresAt - readyAt), expiresAt - readyAt
+					kurama.fill.BackgroundColor3 = Color3.fromRGB(150, 224, 96)
+				else
+					kurama.fill.BackgroundColor3 = Color3.fromRGB(255, 159, 52)
+				end
 				local show = typeof(value) == "number" and typeof(limit) == "number" and limit > 0
 				if show ~= kurama.track.Visible then
 					kurama.track.Visible = show
