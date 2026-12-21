@@ -21,7 +21,7 @@ local horizontal = Vector3.new(1,0,1)
 
 type Order = {
 	actor: Model, life: any, started: number, held: boolean, sent: boolean,
-	mode: string, target: Model?, targetLife: any, locked: boolean, finishing: boolean?,
+	mode: string, target: Model?, targetLife: any, locked: boolean,
 	checkAt: number, pursueUntil: number, blockedAt: number?, from: Vector3, motion: Vector3?,
 	point: Vector3?, heading: Vector3?, retreat: boolean,
 }
@@ -162,17 +162,13 @@ local function swing(o: Order, heading: Vector3, mode: string, target: Model?)
 		onShort = function()
 			if o.held or generation ~= token or (active and active ~= o) then return end
 			if not closing(heading) then return end
-			o.checkAt, o.motion, o.finishing = 0, nil, nil
+			o.checkAt, o.motion = 0, nil
 			active = o
 		end
 	end
 	local sent = Combat.TryAttack({heading=heading,mode=mode,target=target},o.sent,onShort)
 	if sent then o.sent = true end
-	if not o.held then
-		-- Keep closing on the lock until this tap's impact. A held order is
-		-- the only input allowed to launch another swing after contact.
-		if sent and o.motion and mode=="Auto" then o.finishing = true else active = nil end
-	end
+	if not o.held then active = nil end
 end
 
 -- A click with no hovered unit swings along the aim. Lock what this view
@@ -274,6 +270,11 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	local alignment = if stick.Magnitude > .01 then stick.Unit:Dot(heading) else nil
 	local forced = touch() and player:GetAttribute("MeleeForceFollow")==true
 	local auto, retreat = Orders.motion(gap,stopAt,alignment,forced,now-o.started)
+	-- Use the same reach for the first hit and for a held series. Once in
+	-- range, auto-approach must not inch closer between stationary swings.
+	local inReach = if tracked then Rules.withinReach(offset.X,offset.Y,offset.Z,reach,radius,Rules.StartTolerance)
+		else offset.Magnitude <= reach + radius
+	if tracked and inReach and o.sent and not fleeing then auto = false end
 	o.retreat = retreat
 	if auto and pathClear(o,root,hp,heading) then
 		o.motion = heading
@@ -287,12 +288,6 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	else
 		o.blockedAt = nil
 	end
-	if o.finishing then return end
-	-- A locked body may be struck as soon as this view shows it within reach
-	-- plus the tolerance the server also grants, while both keep moving.
-	-- Other bodies need their physical hurtbox in the strike volume.
-	local inReach = if tracked then Rules.withinReach(offset.X,offset.Y,offset.Z,reach,radius,Rules.StartTolerance)
-		else offset.Magnitude <= reach + radius
 	if not inReach then
 		if retreat and not o.held then active=nil end
 		return
@@ -351,34 +346,45 @@ function Controller.Release()
 		Controller.Cancel()
 	else
 		-- A short click may still be moving or awaiting its server reply.
-		o.held, o.finishing = false, o.sent
+		o.held = false
+		if o.sent then active = nil end
 	end
 end
 
-function Controller.Motion(manual: Vector3): Vector3
+function Controller.Motion(manual: Vector3): (Vector3, Vector3?)
 	stick = manual
 	local o = active
-	-- The fighter keeps moving through its swing: the server follows the
-	-- locked target, so neither side has to stand still for the impact.
-	if o and o.finishing and not Combat.Committed() then active, o = nil, nil end
-	if not o then return manual end
+	local actor = player.Character
+	local swing = if actor then Combat.SwingFacing(actor) else nil
+	if swing then
+		-- A planted attack isn't a pathfinding stall. Recheck the current
+		-- target and the latest stick sample on the first free frame.
+		if o then o.blockedAt, o.checkAt, o.motion = nil, 0, nil end
+		return Vector3.zero, swing
+	end
+	if not o then return manual, nil end
 	local now = os.clock()
 	local root,hp,profile = controlled(o.actor)
 	if not root or not hp or not profile or player.Character ~= o.actor or o.actor:GetAttribute("LifeId")~=o.life
 		or Orders.expired(now,o.started,o.held,o.blockedAt) or (o.mode=="Pointer" and not Camera.CanAim()) then
 		Controller.Cancel()
-		return manual
+		return manual, nil
 	end
-	if now>=o.checkAt then evaluate(o,root,hp,profile,now) end
-	if active~=o then return manual end
+	if now>=o.checkAt then
+		evaluate(o,root,hp,profile,now)
+		-- evaluate can start the local windup synchronously on this frame.
+		swing = Combat.SwingFacing(o.actor)
+		if swing then return Vector3.zero, swing end
+	end
+	if active~=o then return manual, nil end
 	local motion = o.motion
 	local target = o.target
 	if motion and target and target.Parent and not Visibility.hidden(target) then
 		if manual.Magnitude>.01 and not (touch() and player:GetAttribute("MeleeForceFollow")==true
-			and now-o.started<Orders.ForceWindow) then return manual end
-		return motion
+			and now-o.started<Orders.ForceWindow) then return manual, nil end
+		return motion, nil
 	end
-	return manual
+	return manual, nil
 end
 
 function Controller.Guide(root: BasePart, profile: Config.AttackProfile): (Model?, Vector3?, Vector3?, Vector2?, boolean, boolean)

@@ -29,8 +29,12 @@ local function test()
 	assert(History.recent(enemy, now, .35, near(18)) ~= nil, "up to MaxAge")
 	local newest = History.recent(enemy, now, .35, function() return true end)
 	assert(newest and (newest - (origin + forward*(6.75+50*.32))).Magnitude < 1e-3, "the newest match is preferred")
+	assert(not History.jumped(enemy, 9, now, root.Position), "running through the ring is continuous")
 	-- A teleport starts a new track: no rewind reaches the old ground.
+	assert(History.jumped(enemy, 9.9, 10.02, origin + forward*60), "a blink before the next sample breaks contact")
 	record(60, 10.02)
+	assert(History.jumped(enemy, 9.9, 10.02, root.Position), "a recorded blink breaks contact")
+	assert(not History.jumped(enemy, 10.02, 10.02, root.Position), "a new swing can start after the blink")
 	assert(History.recent(enemy, 10.02, .35, near(30)) == nil, "cannot rewind across a teleport")
 	-- A new life starts a new track.
 	record(60.2, 10.04)

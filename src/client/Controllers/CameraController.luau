@@ -35,6 +35,9 @@ type Travel = {entry: Vector3, center: Vector3, zoom: number, x: number, z: numb
 local travel: Travel? = nil
 local kamuiEntry: Vector3? = nil
 local touchDirection: Vector3? = nil
+local castDirection: Vector3? = nil
+local castUntil = 0
+local castActor: Model? = nil
 local browse: Vector3? = nil
 local mapHeld = false
 type Drag = {owner: InputObject, start: Vector2, last: Vector2, moved: boolean, touch: boolean, view: Travel?}
@@ -384,6 +387,7 @@ local function restoreCamera()
 end
 
 local function restore()
+	castActor, castDirection, castUntil = nil, nil, 0
 	Controller.EndTravel()
 	releasePan()
 	kamuiEntry = nil
@@ -412,24 +416,31 @@ local function lookAhead(camera: Camera, horizontal: CFrame): Vector3
 	return horizontal:VectorToWorldSpace(Vector3.new(x, 0, z)) * (Config.ScoutRange / math.max(1, math.sqrt(x*x + z*z)))
 end
 
-local function faceCursor(model: Model, humanoid: Humanoid, root: BasePart)
-	if humanoid.WalkSpeed <= 0 or humanoid.PlatformStand or humanoid.Sit or root.Anchored
-		or model:GetAttribute("CombatDisabled") or model:GetAttribute("CombatState") == "Stunned" then return end
-	local strike = model:GetAttribute("CombatSwingDirection")
-	local direction: Vector3? = nil
-	if model:GetAttribute("CombatState")=="Attacking" then
-		-- A locked swing keeps facing its target while either fighter moves.
-		local focus = model:FindFirstChild("MeleeFocus")
-		local target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
-		local body = if target then target:FindFirstChild("HumanoidRootPart") else nil
-		local offset = if body and body:IsA("BasePart") then (body.Position-root.Position)*Vector3.new(1,0,1) else nil
-		direction = if offset and offset.Magnitude > .05 then offset.Unit elseif typeof(strike)=="Vector3" then strike else nil
-	elseif Controller.CanAim() then
-		direction = Controller.GetAimDirection()
+-- Only a confirmed, directed technique gets this brief turn. Merely
+-- pointing, browsing the book or cancelling a reticle never calls it.
+function Controller.FaceCast(model: Model, direction: Vector3)
+	if player.Character ~= model or direction.Magnitude < .001 then return end
+	castActor, castDirection, castUntil = model, direction, os.clock() + .15
+end
+
+-- Apply facing together with the final world-space movement, including an
+-- automatic approach. With no input, leave the last rotation untouched.
+function Controller.ResolveMotion(model: Model, humanoid: Humanoid, motion: Vector3, swing: Vector3?): Vector3
+	local cast = if model == castActor and os.clock() < castUntil then castDirection else nil
+	local direction = cast or swing or motion
+	if not swing and not cast and humanoid.WalkSpeed <= 0 then return Vector3.zero end
+	if direction.Magnitude > .001 then
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") or root.Anchored or humanoid.Sit or humanoid.PlatformStand
+			or model:GetAttribute("CombatDisabled") or model:GetAttribute("CombatState") == "Stunned" then return Vector3.zero end
+		local facing = direction.Unit
+		if root.CFrame.LookVector:Dot(facing) < .999999 then
+			root.CFrame = CFrame.lookAlong(root.Position, facing)
+		end
+		-- Don't keep running sideways or backwards through a cast turn.
+		if cast and motion.Magnitude > .001 and facing:Dot(motion.Unit) < .999 then return Vector3.zero end
 	end
-	if direction and direction.Magnitude > .001 and root.CFrame.LookVector:Dot(direction) < .999999 then
-		root.CFrame = CFrame.lookAlong(root.Position, direction)
-	end
+	return if swing then Vector3.zero else motion
 end
 
 local function render(dt: number)
@@ -533,7 +544,6 @@ local function render(dt: number)
 	local subject = if scout == Vector3.zero then root.Position else aim
 	camera.Focus = CFrame.new(subject)
 	updateOcclusion(camera, model, subject)
-	if active and not mapHeld then faceCursor(model, humanoid, root) end
 	if feedback then
 		local valid = player:GetAttribute("AimTargetValid")
 		local untilAt = player:GetAttribute("CombatHitUntil")

@@ -70,7 +70,7 @@ state = State.new()
 State.Request(state, melee, 0, 1)
 local swing = state.active
 assert(swing)
-check("melee windup still allows retreat", State.ContactSample(state, swing.hitAt - .001, melee.ContactWindow) == nil)
+check("melee windup cannot deal early damage", State.ContactSample(state, swing.hitAt - .001, melee.ContactWindow) == nil)
 check("crossing target can enter during follow-through", State.ContactSample(state, swing.hitAt, melee.ContactWindow) == swing
 	and State.ContactSample(state, swing.hitAt + .17, melee.ContactWindow) == swing)
 check("late entry outside follow-through misses", State.ContactSample(state, swing.hitAt + .181, melee.ContactWindow) == nil)
@@ -120,21 +120,13 @@ check("contact rejects back, height and excess range", not Rate.inStrikeCone(0,-
 check("lock reach ignores facing", Rate.withinReach(-6,0,0,6,0,0) and Rate.withinReach(0,0,-6,6,0,0)
 	and Rate.withinReach(4.24,0,4.24,6,0,0))
 do
-	-- Another client's view of a swing from 10 to 10.6, impact at 10.15.
-	local function view(now: number, gap: number) return Rate.swingView(now, 10, 10.15, 10.6, gap) end
-	local t0, s0 = view(9.99, 3)
-	local tMid, sMid = view(10.075, 3)
-	local tHit, sHit = view(10.15, 3)
-	local tEnd, sEnd = view(10.6, 3)
-	local _, sFar = view(10.15, 40)
-	local tNear, sNear = view(10.15, -2)
-	check("swing view steps across the gap by the impact", t0 == 0 and s0 == 0 and tMid == 1 and math.abs(sMid - 1.5) < 1e-6
-		and tHit == 1 and math.abs(sHit - 3) < 1e-6 and tEnd == 0 and sEnd == 0)
-	check("swing view caps the step and never pushes back", math.abs(sFar - Rate.LungeLimit) < 1e-6 and tNear == 1 and sNear == 0)
-	local _, back = view(10.375, 3)
-	local turnIn = view(10.03, 3)
-	check("swing view eases the turn and returns after impact", math.abs(turnIn - .5) < 1e-6 and math.abs(back - 1.5) < 1e-6
-		and select(2, Rate.swingView(10.15, 10, 0, 10.6, 3)) > 0)
+	local function turn(now: number) return Rate.swingTurn(now, 10, 10.6) end
+	check("remote swings correct yaw only, with no step at contact", select("#", turn(10.15)) == 1 and turn(10.15) == 1)
+	check("remote turn blends in and out during the attack", near(turn(10.03), .5) and turn(10.4) == 1 and near(turn(10.56), .5))
+	check("remote turn stays within the active swing", turn(9.99) == 0 and turn(10) == 0 and turn(10.6) == 0
+		and turn(10.7) == 0 and Rate.swingTurn(10, 10, 10) == 0)
+	check("sword users turn in place while giant forms aim separately", Config.Profiles.Zabuza.MaxTargetDistance <= Rate.MaxTurnReach
+		and Config.Profiles.MadaraSusanoo.MaxTargetDistance > Rate.MaxTurnReach)
 end
 check("lock reach rejects excess range and height", not Rate.withinReach(6.01,0,0,6,0,0)
 	and not Rate.withinReach(0,Rate.MaxRise+.01,1,6,0,0) and not Rate.withinReach(0,0/0,1,6,0,0))

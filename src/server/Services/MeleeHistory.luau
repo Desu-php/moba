@@ -7,8 +7,10 @@ local History = {}
 History.MaxAge = .35
 local interval = 1/60
 local capacity = math.ceil(History.MaxAge / interval) + 3
+local sampleGap = .10
+local jumpDistance = 4
 type Sample = {at: number, position: Vector3}
-type Track = {life: any, round: any, realm: any, samples: {Sample}, cursor: number}
+type Track = {life: any, round: any, realm: any, samples: {Sample}, cursor: number, jumpAt: number?}
 local tracks: {[Model]: Track} = setmetatable({}, {__mode = "k"}) :: any
 
 function History.record(model: Model, root: BasePart, now: number)
@@ -24,15 +26,30 @@ function History.record(model: Model, root: BasePart, now: number)
 	end
 	-- A respawn, realm change or teleport starts a new track: a rewind
 	-- must never reach a position the target did not walk from.
-	if not track or track.life ~= life or track.round ~= round or track.realm ~= realm
-		or (last and (now - last.at > .10 or (point - last.position).Magnitude > 4)) then
-		track = {life=life, round=round, realm=realm, cursor=0, samples={}}
-		tracks[model] = track
+	if not track or track.life ~= life or track.round ~= round or track.realm ~= realm then
+		local fresh: Track = {life=life, round=round, realm=realm, cursor=0, samples={}}
+		tracks[model] = fresh
+		track = fresh
+	elseif last and (now - last.at > sampleGap or (point - last.position).Magnitude > jumpDistance) then
+		if now - last.at <= sampleGap then track.jumpAt = now end
+		track.cursor = 0
+		table.clear(track.samples)
 	end
 	track.cursor = track.cursor % capacity + 1
 	local sample = track.samples[track.cursor]
 	if sample then sample.at, sample.position = now, point
 	else track.samples[track.cursor] = {at=now, position=point} end
+end
+
+-- A blink late in a long windup can be shorter than the total distance a
+-- runner could cover. Check the current position too, since this fighter
+-- may be processed before its target in the shared combat heartbeat.
+function History.jumped(model: Model, since: number, now: number, point: Vector3): boolean
+	local track = tracks[model]
+	if not track then return false end
+	if track.jumpAt and track.jumpAt > since then return true end
+	local last = track.samples[track.cursor]
+	return last.at >= since and now - last.at <= sampleGap and (point - last.position).Magnitude > jumpDistance
 end
 
 -- The newest recorded position within `age` seconds that satisfies `fits`.

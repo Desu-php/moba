@@ -84,7 +84,9 @@ local function locomotionKey(rig: Rig): string
 end
 local strideJoints = {Root=true, LeftHip=true, LeftKnee=true, LeftAnkle=true, RightHip=true, RightKnee=true, RightAnkle=true} :: {[string]: boolean}
 local woodSwingDuration = .7
-local function active(rig: Rig, now: number, hero: string?): (string, number, number)
+-- Only a hero's basic attack owns the planted stance. A cast that takes
+-- over the pose, or a summon using the same punch clip, keeps its own gait.
+local function active(rig: Rig, now: number, hero: string?): (string, number, number, ...boolean)
 	local model = rig.model
 	if rig.guard then
 		if model:GetAttribute("CombatState") == "Stunned" then return "Stun", now, 1 end
@@ -156,6 +158,7 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 			if key then return key, at, duration end
 		end
 		-- Susanoo's separate arms perform the actual strike in the large forms.
+		if avatar and not rig.wood and now < ((model:GetAttribute("CombatAttackEndsAt") or 0) :: number) then return "Idle", 0, 1 end
 		if avatar or rig.wood then return locomotionKey(rig), 0, 1 end
 	end
 	-- Accepted gestures take over an earlier swing, including its prediction.
@@ -181,7 +184,7 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 			end
 		end
 	end
-	if intent and now < intent.at + intent.duration then return attackKey(intent.key), intent.at, intent.duration end
+	if intent and now < intent.at + intent.duration then return attackKey(intent.key), intent.at, intent.duration, true end
 	local swingAt = model:GetAttribute("SummonSwingAt")
 	if typeof(swingAt) == "number" then
 		local length = if hero == "Zabuza" or hero == "Itachi" then .52 else .28
@@ -191,7 +194,7 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 	if typeof(ends) == "number" and typeof(at) == "number" and now < ends then
 		local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 		local move = if profile then AttackRules.strike(profile.MeleeStyle, (model:GetAttribute("CombatStrikeStep") or 1) :: number) else nil
-		return attackKey(if move then move.key else "Punch1"), at, ends - at
+		return attackKey(if move then move.key else "Punch1"), at, ends - at, model:GetAttribute("EntityKind") == "Hero"
 	end
 	return locomotionKey(rig), 0, 1
 end
@@ -226,29 +229,20 @@ local function hasPublished(rig: Rig, key: string, at: number, duration: number)
 	return false
 end
 local flat = Vector3.new(1, 0, 1)
--- Another fighter's locked swing, in this client's view: a root-space turn
--- and step toward the target as shown here (BasicAttackRules.swingView).
-local function swingView(rig: Rig, now: number): CFrame?
+local function swingTurn(rig: Rig, now: number, at: number, duration: number): CFrame?
 	local model = rig.model
 	if rig.owned or rig.visual ~= model or model:GetAttribute("CombatState") ~= "Attacking" then return nil end
 	local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
+	if not profile or profile.MaxTargetDistance > AttackRules.MaxTurnReach then return nil end
+	local turn = AttackRules.swingTurn(now, at, at + duration)
+	if turn <= 0 then return nil end
 	local focus = model:FindFirstChild("MeleeFocus")
 	local target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
 	local body = if target and target.Parent then target:FindFirstChild("HumanoidRootPart") else nil
-	local at, hit, ends = model:GetAttribute("CombatLastAttackAt"), model:GetAttribute("CombatAttackHitAt"), model:GetAttribute("CombatAttackEndsAt")
-	if not profile or profile.MaxTargetDistance > AttackRules.LungeReach or not body or not body:IsA("BasePart")
-		or typeof(at) ~= "number" or typeof(hit) ~= "number" or typeof(ends) ~= "number" then return nil end
-	local offset = (body.Position - rig.root.Position)*flat
-	local distance = offset.Magnitude
-	if distance < .05 then return nil end
-	local radius = (target :: Instance):GetAttribute("CombatBodyRadius")
-	local gap = distance - profile.MaxTargetDistance - (if typeof(radius) == "number" then math.max(0, radius) else 0)
-	local turn, step = AttackRules.swingView(now, at, hit, ends, gap)
-	if turn <= 0 then return nil end
-	local direction = rig.root.CFrame:VectorToObjectSpace(offset/distance)*flat
+	if not body or not body:IsA("BasePart") then return nil end
+	local direction = rig.root.CFrame:VectorToObjectSpace((body.Position - rig.root.Position)*flat)*flat
 	if direction.Magnitude < .05 then return nil end
-	direction = direction.Unit
-	return CFrame.new(direction*step)*CFrame.Angles(0, math.atan2(-direction.X, -direction.Z)*turn, 0)
+	return CFrame.Angles(0, math.atan2(-direction.X, -direction.Z)*turn, 0)
 end
 -- Apply a root-space frame outside the animated root joint.
 local function present(joint: RigJoints.Joint, frame: CFrame)
@@ -333,7 +327,7 @@ function Motion.Start()
 				continue
 			end
 			local hero = if rig.wood then "Madara" else model:GetAttribute("HeroId") :: string?
-			local key, at, duration = active(rig, now, hero)
+			local key, at, duration, planted = active(rig, now, hero)
 			if rig.weapon then
 				local elapsed = now - at - Guard.throwAt
 				local aim = if key == "GuardThrow" and elapsed >= 0 then model:GetAttribute("GuardAim") else nil
@@ -349,11 +343,11 @@ function Motion.Start()
 				and hero ~= "Itachi" and hero ~= "Zabuza" and hero ~= "Neji" and hero ~= "Guy"
 				and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
-			local reach = swingView(rig, now)
+			local turn = if planted then swingTurn(rig, now, at, duration) else nil
 			if published then
 				for _,entry in rig.joints do
 					entry.joint.Transform*=Reaction.Offset(model,entry.key,now)
-					if reach and entry.key == "Root" then present(entry.joint, reach) end
+					if turn and entry.key == "Root" then present(entry.joint, turn) end
 				end
 				table.clear(rig.poses); continue
 			end
@@ -417,7 +411,8 @@ function Motion.Start()
             elseif model:GetAttribute("RasenganVariant")=="Rasengan" and model:GetAttribute("RasenganSagePrepared")==true and holding then
                 pose.LeftShoulder={.65,.2,.28};pose.LeftElbow={1.25,0,0}
             end
-			local stepping = key == "Run" or (key ~= "Idle" and key ~= "Stun" and
+			-- Velocity may still reflect the previous run when prediction starts.
+			local stepping = key == "Run" or (not planted and key ~= "Idle" and key ~= "Stun" and
 				(model:GetAttribute("SummonMoving") == true or (rig.humanoid.WalkSpeed > 0 and moving(rig))))
 			local clipPose: {[string]: CFrame}? = nil
 			local weight = 1
@@ -432,7 +427,7 @@ function Motion.Start()
 			end
 			local walking = stepping and not kicking and not summoning and (hero ~= "Neji" or model:GetAttribute("NejiCast") ~= "NejiSpin")
 			if clipPose then
-				-- A sampled cast or punch replaces only the upper body on the move.
+				-- Moving casts and summons replace only the upper body.
 				-- Fold pelvic rotation into the waist to keep the aim of the take.
 				if walking then
 					if clipPose.Root and clipPose.Waist then clipPose.Waist = clipPose.Root.Rotation * clipPose.Waist end
@@ -475,7 +470,7 @@ function Motion.Start()
 				rig.poses[motor] = current
 				if linked and entry.key=="Root" then current=linked*current end
 				motor.Transform = current*Reaction.Offset(model,entry.key,now)
-				if reach and entry.key == "Root" then present(motor, reach) end
+				if turn and entry.key == "Root" then present(motor, turn) end
 			end
 		end
 		debug.profileend()

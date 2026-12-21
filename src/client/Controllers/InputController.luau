@@ -184,14 +184,15 @@ function InputController.Start()
 			else
 				return
 			end
-			if not humanoid then return end
+			if not character or not humanoid then return end
 			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,center) end
 			if not Camera.CanMove() or humanoid.Health <= 0 then
 				Melee.Cancel(humanoid.Health<=0)
 				player:Move(Vector3.zero,false)
 				return
 			end
-			player:Move(Melee.Motion(Camera.MoveDirection(x,z)),false)
+			local motion, swing = Melee.Motion(Camera.MoveDirection(x,z))
+			player:Move(Camera.ResolveMotion(character, humanoid, motion, swing), false)
 		end)
 	end
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)

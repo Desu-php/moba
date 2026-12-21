@@ -845,6 +845,9 @@ function Controller.Start()
 		if message.kind == "DamageFeedback" then Feedback.DamageFeedback(message); return end
 		if message.kind ~= "Result" then VFX.Event(message); return end
 		if message.character ~= Players.LocalPlayer.Character or message.requestId ~= pendingId then return end
+		if message.accepted and typeof(message.direction) == "Vector3" then
+			Camera.FaceCast(message.character, message.direction)
+		end
 		if not message.accepted then heldEntry=nil end
 		if message.accepted and pendingAbility=="ObitoTravel" and selectingCommand=="ObitoTravel" then finishSelection() end
 		pendingId = 0; pendingAbility=nil; if not message.accepted then clearUpgrades() end; correctionModel = message.character; corrections = message.ready; correctionUntil = workspace:GetServerTimeNow() + 1.5

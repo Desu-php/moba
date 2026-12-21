@@ -34,6 +34,10 @@ local playerConnections: { [Player]: { RBXScriptConnection } } = {}
 local started = false
 local walkSpeeds: {[Model]: number}=setmetatable({}, {__mode="k"})
 local function effectiveSpeed(model: Model,speed: number): number
+ -- A swing suppresses voluntary walking only. Keep the base speed and
+ -- movement modifiers live, without a stun or a network ownership change.
+ local fighter = fighters[model]
+ if fighter and fighter.player and fighter.logic.active then return 0 end
  if model:GetAttribute("CombatDisabled")==true or model:GetAttribute("KakashiDimension") then return 0 end
  if model:GetAttribute("KakashiBuried") then return 300/16 end
  if ((model:GetAttribute("BanshoRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
@@ -132,6 +136,14 @@ end
 
 function FighterStateService.Publish(fighter: Fighter)
 	fighter.revision += 1
+	-- All exits (normal end, death, control effects and form changes) pass
+	-- through Publish. Restore the current speed, never an old item loadout.
+	if fighter.player then
+		local wasAttacking = fighter.character:GetAttribute("CombatState") == "Attacking"
+		if wasAttacking ~= (fighter.logic.active ~= nil) then
+			FighterStateService.RefreshWalkSpeed(fighter.character)
+		end
+	end
 	fighter.character:SetAttribute("CombatState", fighter.logic.mode)
 	fighter.character:SetAttribute("CombatStrikeStep", fighter.logic.step)
 	fighter.character:SetAttribute("CombatNextAttackAt", fighter.logic.nextAttackAt)
@@ -168,6 +180,7 @@ end
 function FighterStateService.Remove(character: Model)
 	local fighter = fighters[character]
 	if not fighter then return end
+	local planted = fighter.player ~= nil and fighter.logic.active ~= nil
 	fighters[character] = nil
 	FighterStateService.IndexRevision += 1
 	if fighter.releaseHold then fighter.releaseHold() end
@@ -178,6 +191,7 @@ function FighterStateService.Remove(character: Model)
 	State.Kill(fighter.logic)
 	for _, connection in fighter.connections do connection:Disconnect() end
 	restoreMovement(fighter)
+	if planted and character.Parent then FighterStateService.RefreshWalkSpeed(character) end
 end
 
 function FighterStateService.GetWalkSpeed(character: Model): number
@@ -280,11 +294,9 @@ function FighterStateService.Sleep(fighter: Fighter, now: number, duration: numb
  fighter.logic.step=0
  Equipment.control(fighter.character)
  -- Overlapping dreams wake together. Keep the status identity for active drains.
- local status=fighter.sleep
- if not status or not Sleep.isActive(status,now) then
-  status=Sleep.new(now)
-  fighter.sleep=status
- end
+ local prior=fighter.sleep
+ local status=if prior and Sleep.isActive(prior,now) then prior else Sleep.new(now)
+ fighter.sleep=status
  local deadline=now+(duration or 3)
  status.untilAt=math.max(status.untilAt,deadline)
  if attackBonus then

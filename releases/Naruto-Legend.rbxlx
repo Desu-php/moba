@@ -5079,6 +5079,9 @@ function Controller.Start()
 		if message.kind == "DamageFeedback" then Feedback.DamageFeedback(message); return end
 		if message.kind ~= "Result" then VFX.Event(message); return end
 		if message.character ~= Players.LocalPlayer.Character or message.requestId ~= pendingId then return end
+		if message.accepted and typeof(message.direction) == "Vector3" then
+			Camera.FaceCast(message.character, message.direction)
+		end
 		if not message.accepted then heldEntry=nil end
 		if message.accepted and pendingAbility=="ObitoTravel" and selectingCommand=="ObitoTravel" then finishSelection() end
 		pendingId = 0; pendingAbility=nil; if not message.accepted then clearUpgrades() end; correctionModel = message.character; corrections = message.ready; correctionUntil = workspace:GetServerTimeNow() + 1.5
@@ -10487,6 +10490,9 @@ type Travel = {entry: Vector3, center: Vector3, zoom: number, x: number, z: numb
 local travel: Travel? = nil
 local kamuiEntry: Vector3? = nil
 local touchDirection: Vector3? = nil
+local castDirection: Vector3? = nil
+local castUntil = 0
+local castActor: Model? = nil
 local browse: Vector3? = nil
 local mapHeld = false
 type Drag = {owner: InputObject, start: Vector2, last: Vector2, moved: boolean, touch: boolean, view: Travel?}
@@ -10836,6 +10842,7 @@ local function restoreCamera()
 end
 
 local function restore()
+	castActor, castDirection, castUntil = nil, nil, 0
 	Controller.EndTravel()
 	releasePan()
 	kamuiEntry = nil
@@ -10864,24 +10871,31 @@ local function lookAhead(camera: Camera, horizontal: CFrame): Vector3
 	return horizontal:VectorToWorldSpace(Vector3.new(x, 0, z)) * (Config.ScoutRange / math.max(1, math.sqrt(x*x + z*z)))
 end
 
-local function faceCursor(model: Model, humanoid: Humanoid, root: BasePart)
-	if humanoid.WalkSpeed <= 0 or humanoid.PlatformStand or humanoid.Sit or root.Anchored
-		or model:GetAttribute("CombatDisabled") or model:GetAttribute("CombatState") == "Stunned" then return end
-	local strike = model:GetAttribute("CombatSwingDirection")
-	local direction: Vector3? = nil
-	if model:GetAttribute("CombatState")=="Attacking" then
-		-- A locked swing keeps facing its target while either fighter moves.
-		local focus = model:FindFirstChild("MeleeFocus")
-		local target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
-		local body = if target then target:FindFirstChild("HumanoidRootPart") else nil
-		local offset = if body and body:IsA("BasePart") then (body.Position-root.Position)*Vector3.new(1,0,1) else nil
-		direction = if offset and offset.Magnitude > .05 then offset.Unit elseif typeof(strike)=="Vector3" then strike else nil
-	elseif Controller.CanAim() then
-		direction = Controller.GetAimDirection()
+-- Only a confirmed, directed technique gets this brief turn. Merely
+-- pointing, browsing the book or cancelling a reticle never calls it.
+function Controller.FaceCast(model: Model, direction: Vector3)
+	if player.Character ~= model or direction.Magnitude < .001 then return end
+	castActor, castDirection, castUntil = model, direction, os.clock() + .15
+end
+
+-- Apply facing together with the final world-space movement, including an
+-- automatic approach. With no input, leave the last rotation untouched.
+function Controller.ResolveMotion(model: Model, humanoid: Humanoid, motion: Vector3, swing: Vector3?): Vector3
+	local cast = if model == castActor and os.clock() < castUntil then castDirection else nil
+	local direction = cast or swing or motion
+	if not swing and not cast and humanoid.WalkSpeed <= 0 then return Vector3.zero end
+	if direction.Magnitude > .001 then
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") or root.Anchored or humanoid.Sit or humanoid.PlatformStand
+			or model:GetAttribute("CombatDisabled") or model:GetAttribute("CombatState") == "Stunned" then return Vector3.zero end
+		local facing = direction.Unit
+		if root.CFrame.LookVector:Dot(facing) < .999999 then
+			root.CFrame = CFrame.lookAlong(root.Position, facing)
+		end
+		-- Don't keep running sideways or backwards through a cast turn.
+		if cast and motion.Magnitude > .001 and facing:Dot(motion.Unit) < .999 then return Vector3.zero end
 	end
-	if direction and direction.Magnitude > .001 and root.CFrame.LookVector:Dot(direction) < .999999 then
-		root.CFrame = CFrame.lookAlong(root.Position, direction)
-	end
+	return if swing then Vector3.zero else motion
 end
 
 local function render(dt: number)
@@ -10985,7 +10999,6 @@ local function render(dt: number)
 	local subject = if scout == Vector3.zero then root.Position else aim
 	camera.Focus = CFrame.new(subject)
 	updateOcclusion(camera, model, subject)
-	if active and not mapHeld then faceCursor(model, humanoid, root) end
 	if feedback then
 		local valid = player:GetAttribute("AimTargetValid")
 		local untilAt = player:GetAttribute("CombatHitUntil")
@@ -11218,7 +11231,8 @@ local Animations = require(script.Parent.AnimationController)
 local VFX = require(script.Parent.VFXController)
 local Rounds = require(script.Parent.RoundController)
 
-type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, character: Model, onShort: (() -> ())? }
+type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean,
+	endsAt: number, aim: Protocol.Aim, character: Model, onShort: (() -> ())? }
 local CombatController = {}
 local attackRemote: RemoteEvent? = nil
 local snapshot: Protocol.Snapshot? = nil
@@ -11227,11 +11241,12 @@ local requestSerial = 0
 local localNextAttackAt = 0
 local localStep = 0
 local retryAfter = 0
--- The fighter keeps moving through a swing. Until its impact, an order
--- that started it may keep closing on the locked target.
-local swingHitAt = 0
+-- Releasing an order never releases a committed swing. Pending input in
+-- the early-input buffer must not plant the hero before the windup either.
+local swingEndsAt = 0
+local swingAim: Protocol.Aim? = nil
 local function clearFootwork()
-	swingHitAt = 0
+	swingEndsAt, swingAim = 0, nil
 end
 local currentProfile = Config.Profiles[Config.DefaultProfile]
 local seenStarted: { [Model]: number } = setmetatable({}, { __mode = "k" })
@@ -11260,8 +11275,8 @@ local function reconcile(incoming: Protocol.Snapshot): boolean
 	currentProfile = profiles[incoming.profileId] or Config.Profiles[Config.DefaultProfile]
 	localNextAttackAt = incoming.nextAttackAt
 	localStep = incoming.step
+	if incoming.mode ~= "Attacking" then clearFootwork() end
 	if incoming.mode == "Stunned" or incoming.mode == "Dead" then
-		clearFootwork()
 		Animations.Stop()
 		pending = nil
 	end
@@ -11279,6 +11294,7 @@ local function playPrediction(intent: Pending)
 	if intent.played then return end
 	intent.played = true
 	local _, duration, windup = AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, intent.step), attackSpeed())
+	intent.endsAt = intent.startAt + duration
 	-- Only accepted swings advance the sequence. Reconcile with the server id.
 	local serial = if snapshot then snapshot.attackSerial else (intent.character:GetAttribute("CombatAttackSerial") or 0) :: number
 	Animations.Play(intent.id, intent.step, currentProfile, intent.startAt, duration, serial + 1, intent.startAt + windup)
@@ -11315,7 +11331,8 @@ local function onEvent(message: Protocol.Event)
 		if localCharacter then
 			local predicted = pending
 			-- Use the server clock. A delayed Started packet cannot extend the swing.
-			swingHitAt = attack.hitAt
+			swingEndsAt = attack.endsAt
+			swingAim = if predicted and predicted.id == attack.requestId then predicted.aim else nil
 			local alreadyPlayed = predicted and predicted.id == attack.requestId and predicted.played and predicted.step == attack.step
 			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt, attack.id, attack.hitAt)
 			if not alreadyPlayed and workspace:GetServerTimeNow() < attack.endsAt then VFX.Swing(character, attack.step) end
@@ -11342,9 +11359,31 @@ local function onEvent(message: Protocol.Event)
 	end
 end
 
--- A request is in flight, or the accepted swing has not reached its impact.
-function CombatController.Committed(): boolean
-	return pending ~= nil or workspace:GetServerTimeNow() < swingHitAt
+-- Only a playing swing owns facing. The local windup covers the network
+-- round trip, then the server's absolute end time owns the entire recovery.
+function CombatController.SwingFacing(actor: Model): Vector3?
+	local now = workspace:GetServerTimeNow()
+	local intent = pending
+	local predicted = intent and intent.character == actor and intent.played and now < intent.endsAt
+	if not predicted and now >= swingEndsAt then return nil end
+	local aim = if predicted and intent then intent.aim else swingAim
+	local target = if aim then aim.target else nil
+	local direction = if aim then aim.heading else Vector3.zero
+	if not predicted and snapshot and actor:GetAttribute("CombatAttackSerial") == snapshot.attackSerial then
+		local heading = actor:GetAttribute("CombatSwingDirection")
+		if typeof(heading) == "Vector3" then direction = heading end
+		local focus = actor:FindFirstChild("MeleeFocus")
+		if focus and focus:IsA("ObjectValue") then target = focus.Value :: Model? end
+	end
+	if target and target.Parent then
+		local root = actor:FindFirstChild("HumanoidRootPart")
+		local body = target:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") and body and body:IsA("BasePart") then
+			local delta = (body.Position - root.Position) * Vector3.new(1,0,1)
+			if delta.Magnitude > .05 then return delta.Unit end
+		end
+	end
+	return direction
 end
 
 -- First presses may use the server's single early-input slot. A held
@@ -11381,7 +11420,7 @@ function CombatController.TryAttack(aim: Protocol.Aim, repeated: boolean, onShor
 	local step = AttackRules.nextStep(currentProfile.MeleeStyle, localStep, localNextAttackAt, dueAt)
 	local intent: Pending = {
 		id = CombatController.NextRequestId(), step = step, sentAt = now,
-		startAt = dueAt, played = false, onShort = onShort, character = character,
+		startAt = dueAt, played = false, endsAt = 0, aim = aim, onShort = onShort, character = character,
 	}
 	pending = intent
 	-- The server replays the attacker's view for a locked target, so a swing
@@ -11422,7 +11461,7 @@ function CombatController.Start()
 		if abilityConnection then abilityConnection:Disconnect() end
 		abilityConnection = character:GetAttributeChangedSignal("AbilityId"):Connect(function()
 			if character ~= Players.LocalPlayer.Character then return end
-			if character:GetAttribute("AbilityId") ~= "" then clearFootwork(); Animations.Stop(); pending = nil end
+			if character:GetAttribute("AbilityId") ~= "" then Animations.Stop(); pending = nil end
 		end)
 	end
 	Players.LocalPlayer.CharacterAdded:Connect(bindAbilities)
@@ -16162,7 +16201,7 @@ return HUD
 					<Item class="ModuleScript" referent="RBX7ADD75EAF0CF4AFAAE395834F56ABA9A">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
-							<ProtectedString name="Source">--!strict
+							<ProtectedString name="Source"><![CDATA[--!strict
 local Views = require(script.Parent.NpcViews)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -16222,7 +16261,7 @@ local function bind(model: Model)
 		return
 	end
 	local humanoid = model:FindFirstChildOfClass("Humanoid"); local root = model:FindFirstChild("HumanoidRootPart")
-	if not humanoid or humanoid.Health &lt;= 0 or (visual==model and humanoid.RigType ~= Enum.HumanoidRigType.R15) or not root or not root:IsA("BasePart") then return end
+	if not humanoid or humanoid.Health <= 0 or (visual==model and humanoid.RigType ~= Enum.HumanoidRigType.R15) or not root or not root:IsA("BasePart") then return end
 	local joints = RigJoints.Collect(visual)
 	if #joints == 0 then return end -- Refresh as streamed limbs arrive; do not require 15 legacy motors.
 	local localOwner = model == Players.LocalPlayer.Character
@@ -16241,39 +16280,41 @@ local function bind(model: Model)
 	rigs[model] = rig
 end
 local function moving(rig: Rig): boolean
-	return (rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude &gt; 1.5
+	return (rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude > 1.5
 end
 local function locomotionKey(rig: Rig): string
 	return if moving(rig) or rig.model:GetAttribute("SummonMoving")==true then "Run" else "Idle"
 end
 local strideJoints = {Root=true, LeftHip=true, LeftKnee=true, LeftAnkle=true, RightHip=true, RightKnee=true, RightAnkle=true} :: {[string]: boolean}
 local woodSwingDuration = .7
-local function active(rig: Rig, now: number, hero: string?): (string, number, number)
+-- Only a hero's basic attack owns the planted stance. A cast that takes
+-- over the pose, or a summon using the same punch clip, keeps its own gait.
+local function active(rig: Rig, now: number, hero: string?): (string, number, number, ...boolean)
 	local model = rig.model
 	if rig.guard then
 		if model:GetAttribute("CombatState") == "Stunned" then return "Stun", now, 1 end
 		local start = model:GetAttribute("GuardAttackAt")
 		local ranged = model:GetAttribute("GuardRanged") == true
 		local duration = (if ranged then Windup.Ranged else Windup.Melee) + .4
-		if typeof(start) == "number" and now &gt;= start and now &lt; start + duration then
+		if typeof(start) == "number" and now >= start and now < start + duration then
 			local style = if ranged then "GuardThrow" elseif rig.guard == "AnbuWolf" then "GuardSlash" else "GuardCrush"
 			return style, start, duration
 		end
 		return locomotionKey(rig), 0, 1
 	end
  local cloneStrike=model:GetAttribute("CloneRasenganStrikeAt")
- if typeof(cloneStrike)=="number" and now&lt;cloneStrike+.5 then return "RasenganStrike",cloneStrike,.5 end
+ if typeof(cloneStrike)=="number" and now<cloneStrike+.5 then return "RasenganStrike",cloneStrike,.5 end
 	local kcmUntil=model:GetAttribute("KcmRasenganActionUntil");local kcmAt=model:GetAttribute("KcmRasenganActionAt")
- if model:GetAttribute("KcmActive")==true and typeof(kcmUntil)=="number" and typeof(kcmAt)=="number" and now&lt;kcmUntil then
+ if model:GetAttribute("KcmActive")==true and typeof(kcmUntil)=="number" and typeof(kcmAt)=="number" and now<kcmUntil then
   local action=model:GetAttribute("KcmRasenganAction")
   return if action=="RasenRangan" then "OdamaPrepare" elseif action=="RasenKyugan" then "KcmRasenganPull" else "KcmRasenganWave",kcmAt,kcmUntil-kcmAt
  end
  local sageUntil=model:GetAttribute("SageActionUntil");local sageAt=model:GetAttribute("SageActionAt")
- if typeof(sageUntil)=="number" and typeof(sageAt)=="number" and now&lt;sageUntil then
+ if typeof(sageUntil)=="number" and typeof(sageAt)=="number" and now<sageUntil then
   return if model:GetAttribute("SageAction")=="ChoOdama" then "OdamaStrike" else "RasenganStrike",sageAt,sageUntil-sageAt
  end
 	local throwAt=model:GetAttribute("RasenshurikenThrowAt")
- if typeof(throwAt)=="number" and now&gt;=throwAt and now&lt;throwAt+.8 then return "RasenshurikenThrow",throwAt,.8 end
+ if typeof(throwAt)=="number" and now>=throwAt and now<throwAt+.8 then return "RasenshurikenThrow",throwAt,.8 end
 	local variant = model:GetAttribute("RasenganVariant")
 	local technique = if variant=="PlanetaryRasengan" then "Odama" elseif variant=="RasenRenShuriken" then "Rasenshuriken" elseif variant == "Odama" or variant == "Rasenshuriken" then variant else "Rasengan"
 	local function attackKey(key: string): string
@@ -16281,81 +16322,82 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 	end
 	if model:GetAttribute("NativeMeditationClone")==true then return "Meditation",now,1 end
 	local sageReady=model:GetAttribute("SageReadyAt")
- if model:GetAttribute("SagePhase")=="Preparing" and typeof(sageReady)=="number" and now&lt;sageReady then return "SagePrepare",now,1 end
+ if model:GetAttribute("SagePhase")=="Preparing" and typeof(sageReady)=="number" and now<sageReady then return "SagePrepare",now,1 end
  local rangedUntil=model:GetAttribute("RangedPreparingUntil");local rangedAt=model:GetAttribute("RangedCastStartedAt")
- if typeof(rangedUntil)=="number" and typeof(rangedAt)=="number" and now&lt;rangedUntil then
-  if now&lt;rangedAt+1.3 then return "RasenganPrepare",rangedAt,1.3 else return "RasenganStrike",rangedAt+1.3,.2 end
+ if typeof(rangedUntil)=="number" and typeof(rangedAt)=="number" and now<rangedUntil then
+  if now<rangedAt+1.3 then return "RasenganPrepare",rangedAt,1.3 else return "RasenganStrike",rangedAt+1.3,.2 end
  end
  local selfPause = model:GetAttribute("RasenganSelfPauseUntil")
-	local ownPause = typeof(selfPause)=="number" and now&lt;selfPause
+	local ownPause = typeof(selfPause)=="number" and now<selfPause
 	local phase = model:GetAttribute("RasenganPhase")
 	local impact = model:GetAttribute("RasenganImpactAt")
-	if phase=="Consumed" and ownPause and typeof(impact)=="number" and impact&gt;now then
+	if phase=="Consumed" and ownPause and typeof(impact)=="number" and impact>now then
 		local impactDelay = if technique == "Rasenshuriken" then .5 else 1
 		return technique.."Strike",impact-impactDelay,impactDelay
 	end
 	local rasenganAt = model:GetAttribute("RasenganStartedAt"); local ready = model:GetAttribute("RasenganReadyAt")
 	-- Begin gathering immediately, including the one-second selection window.
 	-- Presentation alone never introduces a new movement or input lock.
-	if phase=="Preparing" and typeof(rasenganAt)=="number" and typeof(ready)=="number" and now&gt;=rasenganAt and now&lt;ready then return technique.."Prepare",rasenganAt,ready-rasenganAt end
+	if phase=="Preparing" and typeof(rasenganAt)=="number" and typeof(ready)=="number" and now>=rasenganAt and now<ready then return technique.."Prepare",rasenganAt,ready-rasenganAt end
 	if model:GetAttribute("RasenganHelper")==true then return "RasenganHelper",0,1 end
 	if model:GetAttribute("CombatState") == "Stunned" then return "Stun", now, 1 end
  local chidoriAt=model:GetAttribute(if model:GetAttribute("HeroId")=="Kakashi" then "RaikiriImpactAt" else "ChidoriImpactAt")
- if typeof(chidoriAt)=="number" and now&gt;=chidoriAt and now&lt;chidoriAt+.52 then return "ChidoriImpact",chidoriAt,.52 end
+ if typeof(chidoriAt)=="number" and now>=chidoriAt and now<chidoriAt+.52 then return "ChidoriImpact",chidoriAt,.52 end
 	local ability = model:GetAttribute("AbilityId")
 	if typeof(ability) == "string" and ability ~= "" then
 		local at = model:GetAttribute("AbilityStartedAt"); local ends = model:GetAttribute("AbilityEndsAt")
-		if typeof(at) == "number" and typeof(ends) == "number" and now &lt; ends then return ability, at, ends - at end
+		if typeof(at) == "number" and typeof(ends) == "number" and now < ends then return ability, at, ends - at end
 	end
 	local intent = if rig.owned then prediction else nil
 	if hero == "Madara" then
-		local avatar = ((model:GetAttribute("MadaraForm") or 0) :: number) &gt;= 2
+		local avatar = ((model:GetAttribute("MadaraForm") or 0) :: number) >= 2
 		if rig.wood then
 			local swing = model:GetAttribute("SummonSwingAt")
-			if not avatar and typeof(swing) == "number" and now &lt; swing + woodSwingDuration then
+			if not avatar and typeof(swing) == "number" and now < swing + woodSwingDuration then
 				return "Punch1", swing, woodSwingDuration
 			end
 		else
-			local key, at, duration = MadaraMotion.gesture(model, now, if intent and now &lt; intent.at + intent.duration then intent.at else 0)
+			local key, at, duration = MadaraMotion.gesture(model, now, if intent and now < intent.at + intent.duration then intent.at else 0)
 			if key then return key, at, duration end
 		end
 		-- Susanoo's separate arms perform the actual strike in the large forms.
+		if avatar and not rig.wood and now < ((model:GetAttribute("CombatAttackEndsAt") or 0) :: number) then return "Idle", 0, 1 end
 		if avatar or rig.wood then return locomotionKey(rig), 0, 1 end
 	end
 	-- Accepted gestures take over an earlier swing, including its prediction.
 	-- A later attack may then take ownership during the recovery.
 	if hero == "Kakashi" or hero == "Sasuke" or hero == "Obito" then
 		local attack = (model:GetAttribute("CombatLastAttackAt") or 0) :: number
-		if intent and now &lt; intent.at + intent.duration then attack = math.max(attack, intent.at) end
+		if intent and now < intent.at + intent.duration then attack = math.max(attack, intent.at) end
 		if hero == "Kakashi" then
 			local at = model:GetAttribute("KakashiGestureAt")
 			local id = tostring(model:GetAttribute("KakashiGesture"))
 			local duration = KakashiCasts.duration[id]
-			if typeof(at) == "number" and duration and at &gt;= attack and now &lt; at + duration then return id, at, duration end
+			if typeof(at) == "number" and duration and at >= attack and now < at + duration then return id, at, duration end
 		elseif hero == "Sasuke" then
 			local at, ends = model:GetAttribute("SasukeCastPoseAt"), model:GetAttribute("SasukeCastPoseUntil")
-			if typeof(at) == "number" and typeof(ends) == "number" and at &gt;= attack and now &lt; ends then
+			if typeof(at) == "number" and typeof(ends) == "number" and at >= attack and now < ends then
 				return "SasukeCast:" .. tostring(model:GetAttribute("SasukeCastPose")), at, ends-at
 			end
 		else
 			local at, ends = model:GetAttribute("ObitoClipAt"), model:GetAttribute("ObitoClipUntil")
 			local id = model:GetAttribute("ObitoClip")
-			if typeof(id) == "string" and typeof(at) == "number" and typeof(ends) == "number" and at &gt;= attack and now &lt; ends then
+			if typeof(id) == "string" and typeof(at) == "number" and typeof(ends) == "number" and at >= attack and now < ends then
 				return id, at, ends-at
 			end
 		end
 	end
-	if intent and now &lt; intent.at + intent.duration then return attackKey(intent.key), intent.at, intent.duration end
+	if intent and now < intent.at + intent.duration then return attackKey(intent.key), intent.at, intent.duration, true end
 	local swingAt = model:GetAttribute("SummonSwingAt")
 	if typeof(swingAt) == "number" then
 		local length = if hero == "Zabuza" or hero == "Itachi" then .52 else .28
-		if now &lt; swingAt + length then return "Punch" .. tostring(model:GetAttribute("SummonSwingStep") or 1), swingAt, length end
+		if now < swingAt + length then return "Punch" .. tostring(model:GetAttribute("SummonSwingStep") or 1), swingAt, length end
 	end
 	local ends, at = model:GetAttribute("CombatAttackEndsAt"), model:GetAttribute("CombatLastAttackAt")
-	if typeof(ends) == "number" and typeof(at) == "number" and now &lt; ends then
+	if typeof(ends) == "number" and typeof(at) == "number" and now < ends then
 		local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 		local move = if profile then AttackRules.strike(profile.MeleeStyle, (model:GetAttribute("CombatStrikeStep") or 1) :: number) else nil
-		return attackKey(if move then move.key else "Punch1"), at, ends - at
+		return attackKey(if move then move.key else "Punch1"), at, ends - at, model:GetAttribute("EntityKind") == "Hero"
 	end
 	return locomotionKey(rig), 0, 1
 end
@@ -16373,7 +16415,7 @@ local function hasPublished(rig: Rig, key: string, at: number, duration: number)
 			local ok, loaded = pcall(function() return animator:LoadAnimation(animation) end)
 			if ok then track = loaded; rig.tracks[key] = loaded end
 		end
-		if track and track.Length &gt; 0 then
+		if track and track.Length > 0 then
 			if rig.track ~= track or rig.key ~= key then
 				if rig.track then rig.track:Stop(Combat.AnimationFadeTime) end
 				track.Looped = key == "Stun"
@@ -16385,34 +16427,25 @@ local function hasPublished(rig: Rig, key: string, at: number, duration: number)
 		end
 	end
 	for _, track in animator:GetPlayingAnimationTracks() do
-		if track.Animation and track.Animation.AnimationId == id and track.Length &gt; 0 and track.IsPlaying then return true end
+		if track.Animation and track.Animation.AnimationId == id and track.Length > 0 and track.IsPlaying then return true end
 	end
 	return false
 end
 local flat = Vector3.new(1, 0, 1)
--- Another fighter's locked swing, in this client's view: a root-space turn
--- and step toward the target as shown here (BasicAttackRules.swingView).
-local function swingView(rig: Rig, now: number): CFrame?
+local function swingTurn(rig: Rig, now: number, at: number, duration: number): CFrame?
 	local model = rig.model
 	if rig.owned or rig.visual ~= model or model:GetAttribute("CombatState") ~= "Attacking" then return nil end
 	local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
+	if not profile or profile.MaxTargetDistance > AttackRules.MaxTurnReach then return nil end
+	local turn = AttackRules.swingTurn(now, at, at + duration)
+	if turn <= 0 then return nil end
 	local focus = model:FindFirstChild("MeleeFocus")
 	local target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
 	local body = if target and target.Parent then target:FindFirstChild("HumanoidRootPart") else nil
-	local at, hit, ends = model:GetAttribute("CombatLastAttackAt"), model:GetAttribute("CombatAttackHitAt"), model:GetAttribute("CombatAttackEndsAt")
-	if not profile or profile.MaxTargetDistance &gt; AttackRules.LungeReach or not body or not body:IsA("BasePart")
-		or typeof(at) ~= "number" or typeof(hit) ~= "number" or typeof(ends) ~= "number" then return nil end
-	local offset = (body.Position - rig.root.Position)*flat
-	local distance = offset.Magnitude
-	if distance &lt; .05 then return nil end
-	local radius = (target :: Instance):GetAttribute("CombatBodyRadius")
-	local gap = distance - profile.MaxTargetDistance - (if typeof(radius) == "number" then math.max(0, radius) else 0)
-	local turn, step = AttackRules.swingView(now, at, hit, ends, gap)
-	if turn &lt;= 0 then return nil end
-	local direction = rig.root.CFrame:VectorToObjectSpace(offset/distance)*flat
-	if direction.Magnitude &lt; .05 then return nil end
-	direction = direction.Unit
-	return CFrame.new(direction*step)*CFrame.Angles(0, math.atan2(-direction.X, -direction.Z)*turn, 0)
+	if not body or not body:IsA("BasePart") then return nil end
+	local direction = rig.root.CFrame:VectorToObjectSpace((body.Position - rig.root.Position)*flat)*flat
+	if direction.Magnitude < .05 then return nil end
+	return CFrame.Angles(0, math.atan2(-direction.X, -direction.Z)*turn, 0)
 end
 -- Apply a root-space frame outside the animated root joint.
 local function present(joint: RigJoints.Joint, frame: CFrame)
@@ -16423,7 +16456,7 @@ end
 function Motion.GetDiagnostics(model: Model): (string?, number)
 	local rig = rigs[model]; if not rig then return nil, 0 end
 	local moved = 0
-	for _, entry in rig.joints do local x, y, z = entry.joint.Transform:ToOrientation(); if math.abs(x) + math.abs(y) + math.abs(z) &gt; 0.05 then moved += 1 end end
+	for _, entry in rig.joints do local x, y, z = entry.joint.Transform:ToOrientation(); if math.abs(x) + math.abs(y) + math.abs(z) > 0.05 then moved += 1 end end
 	return rig.key, moved
 end
 function Motion.Start()
@@ -16434,7 +16467,7 @@ function Motion.Start()
 	-- Animator evaluates after PreAnimation. Apply fallback joint transforms in PreSimulation.
 	RunService.PreSimulation:Connect(function(dt)
 		local now = workspace:GetServerTimeNow()
-		if now &gt;= nextScan then
+		if now >= nextScan then
 			nextScan = now + 0.25
 			for _, player in Players:GetPlayers() do if player.Character then bind(player.Character) end end
 			local summons = workspace:FindFirstChild("HeroSummons")
@@ -16448,7 +16481,7 @@ function Motion.Start()
 		local view = CameraRules.view(workspace.CurrentCamera)
 		debug.profilebegin("Combat.HeroPose")
 		for model, rig in rigs do
-			if rig.visual~=Views.get(model) or not model:IsDescendantOf(workspace) or rig.humanoid.Health &lt;= 0 then remove(model); continue end
+			if rig.visual~=Views.get(model) or not model:IsDescendantOf(workspace) or rig.humanoid.Health <= 0 then remove(model); continue end
 			if rig.owned and model:GetAttribute("HeroId") then
 				local animate = model:FindFirstChild("Animate")
 				if animate and animate:IsA("LocalScript") then
@@ -16458,8 +16491,8 @@ function Motion.Start()
 			end
 			if not rig.owned and not CameraRules.intersects(view, rig.root.Position, 8) then
 				-- Large forms and linked throws can reach into the frame.
-				local large = model:GetAttribute("KuramaActive") or ((model:GetAttribute("SusanooForm") or 0) :: number) &gt;= 3
-					or ((model:GetAttribute("MadaraForm") or 0) :: number) &gt;= 2
+				local large = model:GetAttribute("KuramaActive") or ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3
+					or ((model:GetAttribute("MadaraForm") or 0) :: number) >= 2
 				if not (large and CameraRules.intersects(view, rig.root.Position, 40)) and not GuyMotion.victim(model, now) then
 					if rig.weapon then Guard.extend(rig.weapon,nil,0) end
 					continue
@@ -16467,11 +16500,11 @@ function Motion.Start()
 			end
 			if (rig.wood or model:GetAttribute("NativeNarutoClone")==true) and model:GetAttribute("CombatState")~="Stunned"
 				and not model:GetAttribute("RasenganVisible")
-				and now &gt;= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+(if rig.wood then woodSwingDuration else .28)
-				and now &gt;= ((model:GetAttribute("CloneRasenganStrikeAt") or 0) :: number)+.5
-				and now &gt;= ((model:GetAttribute("PawHitAt") or 0) :: number)+.44
-				and now &gt;= ((model:GetAttribute("ChidoriHitAt") or 0) :: number)+.62
-				and now &gt;= ((model:GetAttribute("MeleeHitAt") or 0) :: number)+.18
+				and now >= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+(if rig.wood then woodSwingDuration else .28)
+				and now >= ((model:GetAttribute("CloneRasenganStrikeAt") or 0) :: number)+.5
+				and now >= ((model:GetAttribute("PawHitAt") or 0) :: number)+.44
+				and now >= ((model:GetAttribute("ChidoriHitAt") or 0) :: number)+.62
+				and now >= ((model:GetAttribute("MeleeHitAt") or 0) :: number)+.18
 				and not GuyMotion.victim(model,now) then
 				local key=if model:GetAttribute("SummonMoving")==true then "Run" else "Idle"
 				if rig.wood then MadaraMotion.update(model, rig.visual, now, dt, key) end
@@ -16497,27 +16530,27 @@ function Motion.Start()
 				continue
 			end
 			local hero = if rig.wood then "Madara" else model:GetAttribute("HeroId") :: string?
-			local key, at, duration = active(rig, now, hero)
+			local key, at, duration, planted = active(rig, now, hero)
 			if rig.weapon then
 				local elapsed = now - at - Guard.throwAt
-				local aim = if key == "GuardThrow" and elapsed &gt;= 0 then model:GetAttribute("GuardAim") else nil
+				local aim = if key == "GuardThrow" and elapsed >= 0 then model:GetAttribute("GuardAim") else nil
 				Guard.extend(rig.weapon,if typeof(aim)=="Vector3" and Visibility.visibleAt(aim) then aim else nil,elapsed)
 			end
 			if hero == "Madara" then MadaraMotion.update(model, rig.visual, now, dt, key) end
 			if rig.track and rig.key ~= key then rig.track:Stop(Combat.AnimationFadeTime); rig.track = nil end
 			local holding = model:GetAttribute("RasenganVisible")==true and (key=="Idle" or key=="Run")
-			local summoning = now &lt; ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
-			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)&gt;now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)&gt;now)
+			local summoning = now < ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
+			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
 			local linked = GuyMotion.victim(model,now)
 			local published = key ~= "Run" and key ~= "Idle" and not linked and hero ~= "Obito" and hero ~= "Madara"
 				and hero ~= "Itachi" and hero ~= "Zabuza" and hero ~= "Neji" and hero ~= "Guy"
 				and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
-			local reach = swingView(rig, now)
+			local turn = if planted then swingTurn(rig, now, at, duration) else nil
 			if published then
 				for _,entry in rig.joints do
 					entry.joint.Transform*=Reaction.Offset(model,entry.key,now)
-					if reach and entry.key == "Root" then present(entry.joint, reach) end
+					if turn and entry.key == "Root" then present(entry.joint, turn) end
 				end
 				table.clear(rig.poses); continue
 			end
@@ -16546,12 +16579,12 @@ function Motion.Start()
 				serial, contact = math.floor(at * 10), .23 / duration
 			elseif model:GetAttribute("EntityKind") == "Hero" and (key:match("^Punch%d$") or (hero=="Zabuza" and key=="HeavyPunch")) then
 				local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
-				if profile and profile.MeleeStyle == "Shinobi" and (profile.MaxTargetDistance &lt;= 6 or hero=="Zabuza") then
+				if profile and profile.MeleeStyle == "Shinobi" and (profile.MaxTargetDistance <= 6 or hero=="Zabuza") then
 					local intent = if rig.owned then prediction else nil
 					local predicted = intent and intent.at == at and intent.key == key
 					local numberInSeries = if predicted and intent then intent.serial else (model:GetAttribute("CombatAttackSerial") or 1) :: number
 					local hit = if predicted and intent then intent.hitAt else model:GetAttribute("CombatAttackHitAt")
-					local point = if typeof(hit) == "number" and hit &gt; at and hit &lt; at + duration then (hit-at)/duration else .36
+					local point = if typeof(hit) == "number" and hit > at and hit < at + duration then (hit-at)/duration else .36
 					serial, contact = numberInSeries, point
 					if not kakashiAction then
 						strike, kicking = Poses.melee(tostring(hero), numberInSeries, progress, point)
@@ -16569,8 +16602,8 @@ function Motion.Start()
 				if KakashiCasts.duration[key] then
 					local focus=model:GetAttribute("KakashiFocus")
 					local dir=if typeof(focus)=="Vector3" then rig.root.CFrame:PointToObjectSpace(focus) else Vector3.zero
-					local yaw=if dir.Magnitude&gt;1 then math.clamp(math.atan2(-dir.X,-dir.Z),-1.25,1.25) else 0
-					local pitch=if dir.Magnitude&gt;1 then math.clamp(math.asin(dir.Unit.Y),-.58,.58) else 0
+					local yaw=if dir.Magnitude>1 then math.clamp(math.atan2(-dir.X,-dir.Z),-1.25,1.25) else 0
+					local pitch=if dir.Magnitude>1 then math.clamp(math.asin(dir.Unit.Y),-.58,.58) else 0
 					pose=KakashiCasts.sample(key,progress,pose,yaw,pitch)
 				else pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
 			end
@@ -16581,8 +16614,9 @@ function Motion.Start()
             elseif model:GetAttribute("RasenganVariant")=="Rasengan" and model:GetAttribute("RasenganSagePrepared")==true and holding then
                 pose.LeftShoulder={.65,.2,.28};pose.LeftElbow={1.25,0,0}
             end
-			local stepping = key == "Run" or (key ~= "Idle" and key ~= "Stun" and
-				(model:GetAttribute("SummonMoving") == true or (rig.humanoid.WalkSpeed &gt; 0 and moving(rig))))
+			-- Velocity may still reflect the previous run when prediction starts.
+			local stepping = key == "Run" or (not planted and key ~= "Idle" and key ~= "Stun" and
+				(model:GetAttribute("SummonMoving") == true or (rig.humanoid.WalkSpeed > 0 and moving(rig))))
 			local clipPose: {[string]: CFrame}? = nil
 			local weight = 1
 			if hero == "Zabuza" then
@@ -16596,7 +16630,7 @@ function Motion.Start()
 			end
 			local walking = stepping and not kicking and not summoning and (hero ~= "Neji" or model:GetAttribute("NejiCast") ~= "NejiSpin")
 			if clipPose then
-				-- A sampled cast or punch replaces only the upper body on the move.
+				-- Moving casts and summons replace only the upper body.
 				-- Fold pelvic rotation into the waist to keep the aim of the take.
 				if walking then
 					if clipPose.Root and clipPose.Waist then clipPose.Waist = clipPose.Root.Rotation * clipPose.Waist end
@@ -16639,14 +16673,14 @@ function Motion.Start()
 				rig.poses[motor] = current
 				if linked and entry.key=="Root" then current=linked*current end
 				motor.Transform = current*Reaction.Offset(model,entry.key,now)
-				if reach and entry.key == "Root" then present(motor, reach) end
+				if turn and entry.key == "Root" then present(motor, turn) end
 			end
 		end
 		debug.profileend()
 	end)
 end
 return Motion
-</ProtectedString>
+]]></ProtectedString>
 							<string name="ScriptGuid">{853E9549-3520-4ED3-9F96-89EA3CC8E7B5}</string>
 							<BinaryString name="AttributesSerialize"></BinaryString>
 							<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -17115,14 +17149,15 @@ function InputController.Start()
 			else
 				return
 			end
-			if not humanoid then return end
+			if not character or not humanoid then return end
 			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,center) end
 			if not Camera.CanMove() or humanoid.Health <= 0 then
 				Melee.Cancel(humanoid.Health<=0)
 				player:Move(Vector3.zero,false)
 				return
 			end
-			player:Move(Melee.Motion(Camera.MoveDirection(x,z)),false)
+			local motion, swing = Melee.Motion(Camera.MoveDirection(x,z))
+			player:Move(Camera.ResolveMotion(character, humanoid, motion, swing), false)
 		end)
 	end
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
@@ -32604,7 +32639,7 @@ local horizontal = Vector3.new(1,0,1)
 
 type Order = {
 	actor: Model, life: any, started: number, held: boolean, sent: boolean,
-	mode: string, target: Model?, targetLife: any, locked: boolean, finishing: boolean?,
+	mode: string, target: Model?, targetLife: any, locked: boolean,
 	checkAt: number, pursueUntil: number, blockedAt: number?, from: Vector3, motion: Vector3?,
 	point: Vector3?, heading: Vector3?, retreat: boolean,
 }
@@ -32745,17 +32780,13 @@ local function swing(o: Order, heading: Vector3, mode: string, target: Model?)
 		onShort = function()
 			if o.held or generation ~= token or (active and active ~= o) then return end
 			if not closing(heading) then return end
-			o.checkAt, o.motion, o.finishing = 0, nil, nil
+			o.checkAt, o.motion = 0, nil
 			active = o
 		end
 	end
 	local sent = Combat.TryAttack({heading=heading,mode=mode,target=target},o.sent,onShort)
 	if sent then o.sent = true end
-	if not o.held then
-		-- Keep closing on the lock until this tap's impact. A held order is
-		-- the only input allowed to launch another swing after contact.
-		if sent and o.motion and mode=="Auto" then o.finishing = true else active = nil end
-	end
+	if not o.held then active = nil end
 end
 
 -- A click with no hovered unit swings along the aim. Lock what this view
@@ -32857,6 +32888,11 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	local alignment = if stick.Magnitude > .01 then stick.Unit:Dot(heading) else nil
 	local forced = touch() and player:GetAttribute("MeleeForceFollow")==true
 	local auto, retreat = Orders.motion(gap,stopAt,alignment,forced,now-o.started)
+	-- Use the same reach for the first hit and for a held series. Once in
+	-- range, auto-approach must not inch closer between stationary swings.
+	local inReach = if tracked then Rules.withinReach(offset.X,offset.Y,offset.Z,reach,radius,Rules.StartTolerance)
+		else offset.Magnitude <= reach + radius
+	if tracked and inReach and o.sent and not fleeing then auto = false end
 	o.retreat = retreat
 	if auto and pathClear(o,root,hp,heading) then
 		o.motion = heading
@@ -32870,12 +32906,6 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	else
 		o.blockedAt = nil
 	end
-	if o.finishing then return end
-	-- A locked body may be struck as soon as this view shows it within reach
-	-- plus the tolerance the server also grants, while both keep moving.
-	-- Other bodies need their physical hurtbox in the strike volume.
-	local inReach = if tracked then Rules.withinReach(offset.X,offset.Y,offset.Z,reach,radius,Rules.StartTolerance)
-		else offset.Magnitude <= reach + radius
 	if not inReach then
 		if retreat and not o.held then active=nil end
 		return
@@ -32934,34 +32964,45 @@ function Controller.Release()
 		Controller.Cancel()
 	else
 		-- A short click may still be moving or awaiting its server reply.
-		o.held, o.finishing = false, o.sent
+		o.held = false
+		if o.sent then active = nil end
 	end
 end
 
-function Controller.Motion(manual: Vector3): Vector3
+function Controller.Motion(manual: Vector3): (Vector3, Vector3?)
 	stick = manual
 	local o = active
-	-- The fighter keeps moving through its swing: the server follows the
-	-- locked target, so neither side has to stand still for the impact.
-	if o and o.finishing and not Combat.Committed() then active, o = nil, nil end
-	if not o then return manual end
+	local actor = player.Character
+	local swing = if actor then Combat.SwingFacing(actor) else nil
+	if swing then
+		-- A planted attack isn't a pathfinding stall. Recheck the current
+		-- target and the latest stick sample on the first free frame.
+		if o then o.blockedAt, o.checkAt, o.motion = nil, 0, nil end
+		return Vector3.zero, swing
+	end
+	if not o then return manual, nil end
 	local now = os.clock()
 	local root,hp,profile = controlled(o.actor)
 	if not root or not hp or not profile or player.Character ~= o.actor or o.actor:GetAttribute("LifeId")~=o.life
 		or Orders.expired(now,o.started,o.held,o.blockedAt) or (o.mode=="Pointer" and not Camera.CanAim()) then
 		Controller.Cancel()
-		return manual
+		return manual, nil
 	end
-	if now>=o.checkAt then evaluate(o,root,hp,profile,now) end
-	if active~=o then return manual end
+	if now>=o.checkAt then
+		evaluate(o,root,hp,profile,now)
+		-- evaluate can start the local windup synchronously on this frame.
+		swing = Combat.SwingFacing(o.actor)
+		if swing then return Vector3.zero, swing end
+	end
+	if active~=o then return manual, nil end
 	local motion = o.motion
 	local target = o.target
 	if motion and target and target.Parent and not Visibility.hidden(target) then
 		if manual.Magnitude>.01 and not (touch() and player:GetAttribute("MeleeForceFollow")==true
-			and now-o.started<Orders.ForceWindow) then return manual end
-		return motion
+			and now-o.started<Orders.ForceWindow) then return manual, nil end
+		return motion, nil
 	end
-	return manual
+	return manual, nil
 end
 
 function Controller.Guide(root: BasePart, profile: Config.AttackProfile): (Model?, Vector3?, Vector3?, Vector2?, boolean, boolean)
@@ -47921,9 +47962,8 @@ local epsilon = 1e-5 -- CFrame transforms round to float32 at the sector boundar
 
 -- Target-locked attack, as in MOBA basic attacks. A swing starts when the
 -- target is within weapon reach plus a small tolerance for the attacker's
--- delayed view. Once it has started, the impact only needs the same target
--- inside the leash. Running cannot escape a committed swing; a long dash,
--- a blink, death, invisibility or a wall can.
+-- delayed view. A committed target can run beyond the contact leash during
+-- windup. A large dash, a blink, death, invisibility or a wall can break it.
 Rules.StartTolerance = 1.5
 Rules.Leash = 4
 Rules.MaxRise = 3
@@ -47945,21 +47985,21 @@ function Rules.startReach(reach: number): number
 	return reach + Rules.StartTolerance
 end
 
--- Presentation of another fighter's locked swing. That client aimed at where
--- it saw the target, which trails where this client shows it, so the swing
--- would land on air here. The body turns to the target as shown here and
--- steps across the gap beyond its reach by the impact, then returns. Root,
--- hurtbox and server checks never move. Weapons beyond LungeReach belong to
--- giant forms drawn by their own visuals.
-Rules.LungeReach = 11
-Rules.LungeLimit = Rules.StartTolerance + Rules.Leash
-function Rules.swingView(now: number, at: number, hitAt: number, ends: number, gap: number): (number, number)
-	if not (now >= at and now < ends and ends > at) then return 0, 0 end
-	local turn = math.min(1, (now - at)/.06, (ends - now)/.08)
-	local impact = if hitAt > at and hitAt < ends then hitAt else at + (ends - at)*.36
-	local x = if now <= impact then (now - at)/(impact - at) else 1 - (now - impact)/(ends - impact)
-	local step = x*x*(3 - 2*x)
-	return math.max(0, turn), math.clamp(gap, 0, Rules.LungeLimit)*step
+-- Only for the chosen body's displacement after admission. Allow one
+-- sampling margin even when the target stops before the impact frame.
+function Rules.runAllowance(walkSpeed: number, elapsed: number): number
+	if not (walkSpeed > 0 and walkSpeed < math.huge and elapsed > 0 and elapsed < math.huge) then
+		return Rules.StartTolerance
+	end
+	return walkSpeed * elapsed + Rules.StartTolerance
+end
+
+-- Only the yaw of a remote fighter needs correcting for delayed replication.
+-- Large forms already aim their own visuals. Reach never displaces the body.
+Rules.MaxTurnReach = 11
+function Rules.swingTurn(now: number, at: number, ends: number): number
+	if not (now >= at and now < ends) then return 0 end
+	return math.min(1, (now - at)/.06, (ends - now)/.08)
 end
 
 function Rules.aimScore(side: number, forward: number, hero: boolean, preferred: boolean, reach: number): number
@@ -60141,6 +60181,24 @@ local function targetRejection(model: Model, selected: Model): string?
 	return nil
 end
 
+-- Snapshot the aim before a technique can move its target. The hero service
+-- still decides whether this cast succeeds and owns any special movement.
+local function castDirection(model: Model, origin: Vector3, target: any): Vector3?
+	local point: Vector3
+	if typeof(target) == "Vector3" then
+		point = target
+	elseif typeof(target) == "Instance" then
+		local selected = target :: Instance
+		if selected == model or not selected:IsA("Model") then return nil end
+		point = selected:GetPivot().Position
+	else
+		return nil
+	end
+	local delta = (point - origin) * Vector3.new(1, 0, 1)
+	local length = delta.Magnitude
+	return if length > .01 and length < math.huge then delta.Unit else nil
+end
+
 function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if player.Parent ~= Players then return false,"Unavailable" end
 	local now = workspace:GetServerTimeNow()
@@ -60149,10 +60207,28 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local allowed = Limiter.Consume(session.bucket,now)
 	local id,character,abilityId,target = ...
 	if typeof(id) ~= "number" or id ~= id or id%1 ~= 0 or id<1 or id>Config.MaxRequestId then return false,"Malformed" end
+	local castRoot: BasePart? = nil
+	local startFrame: CFrame? = nil
+	local aim: Vector3? = nil
 	local function result(ok: boolean,reason: string): (boolean,string)
 		local match=Teams.GetState()
+		local direction: Vector3? = nil
+		if ok and reason ~= "Cancelled" and aim and castRoot and startFrame
+			and player.Character == character and castRoot:IsDescendantOf(character) and not castRoot.Anchored then
+			local current = castRoot.CFrame
+			if current.LookVector ~= startFrame.LookVector then
+				-- Keep the heading selected by an existing cast or lunge.
+				local flat = current.LookVector * Vector3.new(1, 0, 1)
+				if flat.Magnitude > .01 then direction = flat.Unit end
+			elseif current.Position == startFrame.Position then
+				direction = aim
+				if current.LookVector:Dot(aim) < .999999 then
+					castRoot.CFrame = CFrame.lookAlong(current.Position, aim)
+				end
+			end
+		end
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
-			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
+			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,direction=direction,ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
 		if ok and player.Character then player.Character:SetAttribute("ForestRevealUntil",now+2) end
 		return ok,reason
@@ -60195,6 +60271,12 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 		or fighter.humanoid:GetState()==Enum.HumanoidStateType.Dead or not Hitboxes.IsFiniteCFrame(fighter.root.CFrame) then return result(false,"Unavailable") end
 	if ((model:GetAttribute("SummonGestureUntil") or 0) :: number)>now or model:GetAttribute("NagatoSheltered") then return result(false,"Busy") end
 	Fighters.Update(fighter,now)
+	-- Travel uses its own entry orientation, even when the destination is an enemy.
+	if target ~= nil and abilityId ~= "ObitoTravel" then
+		castRoot = fighter.root
+		startFrame = fighter.root.CFrame
+		aim = castDirection(model, fighter.root.Position, target)
+	end
 	if itachi then return result(Itachi.TryCast(player,abilityId,now,target)) end
 	if neji then return result(Neji.TryCast(player,abilityId,now,target)) end
 	if zabuza then return result(Zabuza.TryCast(player,abilityId,now,target)) end
@@ -61642,8 +61724,10 @@ local History = {}
 History.MaxAge = .35
 local interval = 1/60
 local capacity = math.ceil(History.MaxAge / interval) + 3
+local sampleGap = .10
+local jumpDistance = 4
 type Sample = {at: number, position: Vector3}
-type Track = {life: any, round: any, realm: any, samples: {Sample}, cursor: number}
+type Track = {life: any, round: any, realm: any, samples: {Sample}, cursor: number, jumpAt: number?}
 local tracks: {[Model]: Track} = setmetatable({}, {__mode = "k"}) :: any
 
 function History.record(model: Model, root: BasePart, now: number)
@@ -61659,15 +61743,30 @@ function History.record(model: Model, root: BasePart, now: number)
 	end
 	-- A respawn, realm change or teleport starts a new track: a rewind
 	-- must never reach a position the target did not walk from.
-	if not track or track.life ~= life or track.round ~= round or track.realm ~= realm
-		or (last and (now - last.at > .10 or (point - last.position).Magnitude > 4)) then
-		track = {life=life, round=round, realm=realm, cursor=0, samples={}}
-		tracks[model] = track
+	if not track or track.life ~= life or track.round ~= round or track.realm ~= realm then
+		local fresh: Track = {life=life, round=round, realm=realm, cursor=0, samples={}}
+		tracks[model] = fresh
+		track = fresh
+	elseif last and (now - last.at > sampleGap or (point - last.position).Magnitude > jumpDistance) then
+		if now - last.at <= sampleGap then track.jumpAt = now end
+		track.cursor = 0
+		table.clear(track.samples)
 	end
 	track.cursor = track.cursor % capacity + 1
 	local sample = track.samples[track.cursor]
 	if sample then sample.at, sample.position = now, point
 	else track.samples[track.cursor] = {at=now, position=point} end
+end
+
+-- A blink late in a long windup can be shorter than the total distance a
+-- runner could cover. Check the current position too, since this fighter
+-- may be processed before its target in the shared combat heartbeat.
+function History.jumped(model: Model, since: number, now: number, point: Vector3): boolean
+	local track = tracks[model]
+	if not track then return false end
+	if track.jumpAt and track.jumpAt > since then return true end
+	local last = track.samples[track.cursor]
+	return last.at >= since and now - last.at <= sampleGap and (point - last.position).Magnitude > jumpDistance
 end
 
 -- The newest recorded position within `age` seconds that satisfies `fits`.
@@ -61920,6 +62019,15 @@ function CombatService.TryAttack(player: Player, ...: any): string
 		return "Rejected"
 	end
 	local result, reason = requestAttack(fighter, intent, now, requestId)
+	if result == "Rejected" and reason == "OutOfReach" and Strike.awaitApproach(fighter, intent) then
+		-- Use the existing single input slot and the same request id. Only
+		-- the normal reach check on expiry can start the attack or spend its
+		-- cooldown. Heartbeat never requeues a failed attempt.
+		local buffer = {requestId=requestId, dueAt=now + Config.ViewDelay/2, expiresAt=now + Config.ViewDelay}
+		fighter.logic.buffered = buffer
+		inputs[buffer] = intent
+		return "Buffered"
+	end
 	if result == "Buffered" then
 		local remote = eventRemote
 		if remote then Metrics.calls+=1; remote:FireClient(player, { kind = "Buffered", requestId = requestId, snapshot = Fighters.Snapshot(fighter) }) end
@@ -62031,7 +62139,7 @@ local function heartbeat()
 		Fighters.Update(fighter, now)
 		local active = fighter.logic.active
 		if not active and not fighter.logic.buffered and fighter.profileId~="Kurama" then continue end
-		-- A locked swing resolves once at impact against its leash. A free
+		-- A locked swing resolves once at impact against its target. A free
 		-- swing samples its physical volume through the contact window.
 		local locked = if active then strikes[active] else nil
 		local window = if locked and locked.tracked then 0 else fighter.profile.ContactWindow
@@ -62616,6 +62724,10 @@ local playerConnections: { [Player]: { RBXScriptConnection } } = {}
 local started = false
 local walkSpeeds: {[Model]: number}=setmetatable({}, {__mode="k"})
 local function effectiveSpeed(model: Model,speed: number): number
+ -- A swing suppresses voluntary walking only. Keep the base speed and
+ -- movement modifiers live, without a stun or a network ownership change.
+ local fighter = fighters[model]
+ if fighter and fighter.player and fighter.logic.active then return 0 end
  if model:GetAttribute("CombatDisabled")==true or model:GetAttribute("KakashiDimension") then return 0 end
  if model:GetAttribute("KakashiBuried") then return 300/16 end
  if ((model:GetAttribute("BanshoRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
@@ -62714,6 +62826,14 @@ end
 
 function FighterStateService.Publish(fighter: Fighter)
 	fighter.revision += 1
+	-- All exits (normal end, death, control effects and form changes) pass
+	-- through Publish. Restore the current speed, never an old item loadout.
+	if fighter.player then
+		local wasAttacking = fighter.character:GetAttribute("CombatState") == "Attacking"
+		if wasAttacking ~= (fighter.logic.active ~= nil) then
+			FighterStateService.RefreshWalkSpeed(fighter.character)
+		end
+	end
 	fighter.character:SetAttribute("CombatState", fighter.logic.mode)
 	fighter.character:SetAttribute("CombatStrikeStep", fighter.logic.step)
 	fighter.character:SetAttribute("CombatNextAttackAt", fighter.logic.nextAttackAt)
@@ -62750,6 +62870,7 @@ end
 function FighterStateService.Remove(character: Model)
 	local fighter = fighters[character]
 	if not fighter then return end
+	local planted = fighter.player ~= nil and fighter.logic.active ~= nil
 	fighters[character] = nil
 	FighterStateService.IndexRevision += 1
 	if fighter.releaseHold then fighter.releaseHold() end
@@ -62760,6 +62881,7 @@ function FighterStateService.Remove(character: Model)
 	State.Kill(fighter.logic)
 	for _, connection in fighter.connections do connection:Disconnect() end
 	restoreMovement(fighter)
+	if planted and character.Parent then FighterStateService.RefreshWalkSpeed(character) end
 end
 
 function FighterStateService.GetWalkSpeed(character: Model): number
@@ -62862,11 +62984,9 @@ function FighterStateService.Sleep(fighter: Fighter, now: number, duration: numb
  fighter.logic.step=0
  Equipment.control(fighter.character)
  -- Overlapping dreams wake together. Keep the status identity for active drains.
- local status=fighter.sleep
- if not status or not Sleep.isActive(status,now) then
-  status=Sleep.new(now)
-  fighter.sleep=status
- end
+ local prior=fighter.sleep
+ local status=if prior and Sleep.isActive(prior,now) then prior else Sleep.new(now)
+ fighter.sleep=status
  local deadline=now+(duration or 3)
  status.untilAt=math.max(status.untilAt,deadline)
  if attackBonus then
@@ -328431,8 +328551,8 @@ return Z
 -- A single-target swing locks its target when it starts, as a MOBA basic
 -- attack does. The start requires weapon reach plus a small tolerance,
 -- checked against the present position or one the attacker's delayed view
--- could show. The impact lands while the same life stays attackable, in
--- sight and inside the leash. Structures, serpents and other bodies with
+-- could show. A runner can leave the weapon volume after admission. We
+-- still require an uninterrupted lock and clear sight at impact. Bodies with
 -- their own hurtbox geometry keep the physical contact test.
 local Workspace = game:GetService("Workspace")
 local Shared = game:GetService("ReplicatedStorage").Shared
@@ -328447,14 +328567,14 @@ local Damage = require(script.Parent.DamageService)
 local Sleep = require(script.Parent.NarutoSleepService)
 local History = require(script.Parent.MeleeHistory)
 
-type Lock = {model: Model, hp: Humanoid, body: BasePart, life: any, round: any}
+type Lock = {model: Model, hp: Humanoid, body: BasePart, life: any, round: any, realm: any}
 export type Intent = {
 	mode: string, heading: Vector3?, hint: Model?, exact: Lock?,
 	life: any, round: any, profile: string,
 }
 export type Strike = {
 	origin: CFrame, targets: {Humanoid}, locked: Lock?, tracked: boolean,
-	heroesOnly: boolean, point: Vector3?, rewind: number,
+	heroesOnly: boolean, point: Vector3?, startedAt: number, targetStart: Vector3?, targetSpeed: number,
 }
 local Strike = {}
 local flat = Vector3.new(1, 0, 1)
@@ -328463,13 +328583,15 @@ local function snapshot(model: Model): Lock?
 	local hp = model:FindFirstChildOfClass("Humanoid")
 	local body = model:FindFirstChild("HumanoidRootPart")
 	if not hp or hp.Health <= 0 or not body or not body:IsA("BasePart") then return nil end
-	return {model=model, hp=hp, body=body, life=model:GetAttribute("LifeId"), round=model:GetAttribute("RoundId")}
+	return {model=model, hp=hp, body=body, life=model:GetAttribute("LifeId"), round=model:GetAttribute("RoundId"),
+		realm=model:GetAttribute("ObitoRealm")}
 end
 
 local function sameLife(lock: Lock): boolean
 	local model = lock.model
 	return lock.hp.Parent == model and lock.hp.Health > 0 and lock.body.Parent == model
 		and model:GetAttribute("LifeId") == lock.life and model:GetAttribute("RoundId") == lock.round
+		and model:GetAttribute("ObitoRealm") == lock.realm
 		and not model:FindFirstChildOfClass("ForceField")
 end
 
@@ -328512,7 +328634,7 @@ local function clearSight(attacker: Model, target: Model, from: Vector3, to: Vec
 end
 
 -- The present position, else the newest recent one the attacker could have
--- seen, that lies within `extra` of weapon reach and in clear sight.
+-- seen, that lies within the original start tolerance and in clear sight.
 -- The server still interpolates the attacker's own client-owned body, so it
 -- trails where the attacker stood when it saw the target. Also accept the
 -- point it was moving on to, at most its walk speed over the view delay.
@@ -328525,21 +328647,47 @@ local function lead(fighter: Fighters.Fighter): Vector3?
 	return fighter.root.Position + motion.Unit * speed * Config.ViewDelay
 end
 
-local function reachable(fighter: Fighters.Fighter, lock: Lock, extra: number, rewind: number, now: number): Vector3?
+local function startPoint(fighter: Fighters.Fighter, lock: Lock, now: number): Vector3?
 	local from = fighter.root.Position
 	local ahead = lead(fighter)
 	local reach, radius = fighter.profile.MaxTargetDistance, bodyRadius(lock.model)
 	local function within(origin: Vector3, position: Vector3): boolean
 		local offset = position - origin
-		return Rules.withinReach(offset.X, offset.Y, offset.Z, reach, radius, extra)
+		return Rules.withinReach(offset.X, offset.Y, offset.Z, reach, radius, Rules.StartTolerance)
 	end
-	local function fits(position: Vector3): boolean
-		return (within(from, position) or (ahead ~= nil and within(ahead, position)))
-			and clearSight(fighter.character, lock.model, from, position)
+	local function close(position: Vector3): boolean
+		return within(from, position) or (ahead ~= nil and within(ahead, position))
 	end
 	local present = lock.body.Position
-	if fits(present) then return present end
-	return History.recent(lock.model, now, rewind, fits)
+	if close(present) then
+		return if clearSight(fighter.character, lock.model, from, present) then present else nil
+	end
+	local rewind = Strike.rewind(fighter)
+	local point = History.recent(lock.model, now, rewind, function(position)
+		return close(position) and clearSight(fighter.character, lock.model, from, position)
+	end)
+	if not point or not clearSight(fighter.character, lock.model, from, present) then return nil end
+	local speed = math.max(lock.hp.WalkSpeed, Fighters.GetWalkSpeed(lock.model))
+	return if ((point - present) * flat).Magnitude <= Rules.runAllowance(speed, rewind) then point else nil
+end
+
+-- A reliable attack input can reach the server before the last physics
+-- sample of a closing player. Allow ONE recheck of the same target. This
+-- extra distance is never used for admission or to calculate a hit.
+function Strike.awaitApproach(fighter: Fighters.Fighter, intent: Intent): boolean
+	local lock = intent.exact
+	if not lock or not sameLife(lock) or not trackable(fighter.character, lock.model) then return false end
+	local velocity = fighter.root.AssemblyLinearVelocity
+	if typeof(velocity) ~= "Vector3" then return false end
+	local motion = velocity * flat
+	local speed = motion.Magnitude
+	if speed < .5 or speed > fighter.humanoid.WalkSpeed + .5 then return false end
+	local from, point = fighter.root.Position, lock.body.Position
+	local offset = point - from
+	local gap = (offset * flat).Magnitude
+	local edge = Rules.startReach(fighter.profile.MaxTargetDistance) + bodyRadius(lock.model)
+	return math.abs(offset.Y) <= Rules.MaxRise and gap > edge and gap <= edge + speed * Config.ViewDelay * 2
+		and motion:Dot(offset) > 0 and clearSight(fighter.character, lock.model, from, point)
 end
 
 -- Capture identities when the input arrives. A buffered attack must still
@@ -328569,14 +328717,15 @@ function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number):
 	if exact and not sameLife(exact) then return nil end
 	local heroesOnly = intent.mode == "Pin" or intent.mode == "Heroes" or intent.mode == "HoldHeroes"
 	local origin = if intent.heading then CFrame.lookAlong(root.Position, intent.heading) else root.CFrame
-	local rewind = Strike.rewind(fighter)
+	local now = Workspace:GetServerTimeNow()
 	if exact and trackable(attacker, exact.model) then
 		if not selectable(attacker, exact.model, heroesOnly) then return nil end
-		local point = reachable(fighter, exact, Rules.StartTolerance, rewind, Workspace:GetServerTimeNow())
+		local point = startPoint(fighter, exact, now)
 		if not point then return nil end
 		local delta = (point - root.Position) * flat
 		if delta.Magnitude > .001 then origin = CFrame.lookAlong(root.Position, delta.Unit) end
-		return {origin=origin, targets={exact.hp}, locked=exact, tracked=true, heroesOnly=heroesOnly, rewind=rewind}
+		return {origin=origin, targets={exact.hp}, locked=exact, tracked=true, heroesOnly=heroesOnly,
+			startedAt=now, targetStart=exact.body.Position, targetSpeed=exact.hp.WalkSpeed}
 	end
 	local function admit(model: Model): boolean
 		return (not exact or exact.model == model) and selectable(attacker, model, heroesOnly)
@@ -328598,12 +328747,13 @@ function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number):
 	local first = targets[1]
 	local model = if first then first.Parent :: Model else nil
 	local locked = exact
-	if not locked and model and profile.MaxTargets == 1 and (profile.MeleeStyle ~= "" or intent.hint == model) then
+	if not locked and model and profile.MaxTargets == 1 then
 		locked = snapshot(model)
 		if not locked or locked.hp ~= first then return nil end
 	end
 	local tracked = locked ~= nil and point == nil and trackable(attacker, locked.model)
-	return {origin=origin, targets=targets, locked=locked, tracked=tracked, heroesOnly=heroesOnly, point=point, rewind=rewind}
+	return {origin=origin, targets=targets, locked=locked, tracked=tracked, heroesOnly=heroesOnly, point=point,
+		startedAt=now, targetStart=if locked then locked.body.Position else nil, targetSpeed=if locked then locked.hp.WalkSpeed else 0}
 end
 
 -- Face the lock. A free swing keeps the chosen arc.
@@ -328617,8 +328767,28 @@ function Strike.direction(_fighter: Fighters.Fighter, strike: Strike): Vector3?
 	return if facing.Magnitude > .001 then facing.Unit else nil
 end
 
--- A tracked lock lands inside its leash. Other swings test the physical
--- volume at impact. Animated bodies use the real contact point.
+-- Test the actual two bodies at impact. The original server position
+-- includes any latency already validated at admission. Beyond the base
+-- leash only the target's ordinary movement can account for the extra gap.
+local function stillTracked(fighter: Fighters.Fighter, strike: Strike, lock: Lock, now: number): boolean
+	local from, point = fighter.root.Position, lock.body.Position
+	local delta = point - from
+	if math.abs(delta.Y) > Rules.MaxRise or History.jumped(lock.model, strike.startedAt, now, point) then return false end
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, fighter.profile.MaxTargetDistance, bodyRadius(lock.model), Rules.Leash) then
+		local start = strike.targetStart
+		if not start then return false end
+		local speed = math.max(strike.targetSpeed, lock.hp.WalkSpeed, Fighters.GetWalkSpeed(lock.model))
+		local allowance = Rules.runAllowance(speed, now - strike.startedAt)
+		local travel = ((point - start) * flat).Magnitude
+		local initialGap = ((start - strike.origin.Position) * flat).Magnitude
+		if travel > allowance or (delta * flat).Magnitude > initialGap + math.min(allowance, travel + Rules.StartTolerance) then
+			return false
+		end
+	end
+	return clearSight(fighter.character, lock.model, from, point)
+end
+
+-- Other swings test the physical volume. Animated bodies use the real contact point.
 function Strike.contact(fighter: Fighters.Fighter, strike: Strike, now: number): ({Humanoid}, CFrame, Vector3, {[Humanoid]: Vector3})
 	local attacker, root, profile = fighter.character, fighter.root, fighter.profile
 	local lock = strike.locked
@@ -328628,9 +328798,8 @@ function Strike.contact(fighter: Fighters.Fighter, strike: Strike, now: number):
 			return {}, root.CFrame, Vector3.zero, {}
 		end
 		if strike.tracked then
-			local point = reachable(fighter, lock, Rules.Leash, strike.rewind, now)
-			if not point then return {}, root.CFrame, Vector3.zero, {} end
-			local delta = (point - root.Position) * flat
+			if not stillTracked(fighter, strike, lock, now) then return {}, root.CFrame, Vector3.zero, {} end
+			local delta = (lock.body.Position - root.Position) * flat
 			if delta.Magnitude > .001 and delta.Unit ~= fighter.swingDirection then
 				fighter.swingDirection = delta.Unit
 				attacker:SetAttribute("CombatSwingDirection", delta.Unit)

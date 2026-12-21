@@ -5,8 +5,8 @@
 -- A single-target swing locks its target when it starts, as a MOBA basic
 -- attack does. The start requires weapon reach plus a small tolerance,
 -- checked against the present position or one the attacker's delayed view
--- could show. The impact lands while the same life stays attackable, in
--- sight and inside the leash. Structures, serpents and other bodies with
+-- could show. A runner can leave the weapon volume after admission. We
+-- still require an uninterrupted lock and clear sight at impact. Bodies with
 -- their own hurtbox geometry keep the physical contact test.
 local Workspace = game:GetService("Workspace")
 local Shared = game:GetService("ReplicatedStorage").Shared
@@ -21,14 +21,14 @@ local Damage = require(script.Parent.DamageService)
 local Sleep = require(script.Parent.NarutoSleepService)
 local History = require(script.Parent.MeleeHistory)
 
-type Lock = {model: Model, hp: Humanoid, body: BasePart, life: any, round: any}
+type Lock = {model: Model, hp: Humanoid, body: BasePart, life: any, round: any, realm: any}
 export type Intent = {
 	mode: string, heading: Vector3?, hint: Model?, exact: Lock?,
 	life: any, round: any, profile: string,
 }
 export type Strike = {
 	origin: CFrame, targets: {Humanoid}, locked: Lock?, tracked: boolean,
-	heroesOnly: boolean, point: Vector3?, rewind: number,
+	heroesOnly: boolean, point: Vector3?, startedAt: number, targetStart: Vector3?, targetSpeed: number,
 }
 local Strike = {}
 local flat = Vector3.new(1, 0, 1)
@@ -37,13 +37,15 @@ local function snapshot(model: Model): Lock?
 	local hp = model:FindFirstChildOfClass("Humanoid")
 	local body = model:FindFirstChild("HumanoidRootPart")
 	if not hp or hp.Health <= 0 or not body or not body:IsA("BasePart") then return nil end
-	return {model=model, hp=hp, body=body, life=model:GetAttribute("LifeId"), round=model:GetAttribute("RoundId")}
+	return {model=model, hp=hp, body=body, life=model:GetAttribute("LifeId"), round=model:GetAttribute("RoundId"),
+		realm=model:GetAttribute("ObitoRealm")}
 end
 
 local function sameLife(lock: Lock): boolean
 	local model = lock.model
 	return lock.hp.Parent == model and lock.hp.Health > 0 and lock.body.Parent == model
 		and model:GetAttribute("LifeId") == lock.life and model:GetAttribute("RoundId") == lock.round
+		and model:GetAttribute("ObitoRealm") == lock.realm
 		and not model:FindFirstChildOfClass("ForceField")
 end
 
@@ -86,7 +88,7 @@ local function clearSight(attacker: Model, target: Model, from: Vector3, to: Vec
 end
 
 -- The present position, else the newest recent one the attacker could have
--- seen, that lies within `extra` of weapon reach and in clear sight.
+-- seen, that lies within the original start tolerance and in clear sight.
 -- The server still interpolates the attacker's own client-owned body, so it
 -- trails where the attacker stood when it saw the target. Also accept the
 -- point it was moving on to, at most its walk speed over the view delay.
@@ -99,21 +101,47 @@ local function lead(fighter: Fighters.Fighter): Vector3?
 	return fighter.root.Position + motion.Unit * speed * Config.ViewDelay
 end
 
-local function reachable(fighter: Fighters.Fighter, lock: Lock, extra: number, rewind: number, now: number): Vector3?
+local function startPoint(fighter: Fighters.Fighter, lock: Lock, now: number): Vector3?
 	local from = fighter.root.Position
 	local ahead = lead(fighter)
 	local reach, radius = fighter.profile.MaxTargetDistance, bodyRadius(lock.model)
 	local function within(origin: Vector3, position: Vector3): boolean
 		local offset = position - origin
-		return Rules.withinReach(offset.X, offset.Y, offset.Z, reach, radius, extra)
+		return Rules.withinReach(offset.X, offset.Y, offset.Z, reach, radius, Rules.StartTolerance)
 	end
-	local function fits(position: Vector3): boolean
-		return (within(from, position) or (ahead ~= nil and within(ahead, position)))
-			and clearSight(fighter.character, lock.model, from, position)
+	local function close(position: Vector3): boolean
+		return within(from, position) or (ahead ~= nil and within(ahead, position))
 	end
 	local present = lock.body.Position
-	if fits(present) then return present end
-	return History.recent(lock.model, now, rewind, fits)
+	if close(present) then
+		return if clearSight(fighter.character, lock.model, from, present) then present else nil
+	end
+	local rewind = Strike.rewind(fighter)
+	local point = History.recent(lock.model, now, rewind, function(position)
+		return close(position) and clearSight(fighter.character, lock.model, from, position)
+	end)
+	if not point or not clearSight(fighter.character, lock.model, from, present) then return nil end
+	local speed = math.max(lock.hp.WalkSpeed, Fighters.GetWalkSpeed(lock.model))
+	return if ((point - present) * flat).Magnitude <= Rules.runAllowance(speed, rewind) then point else nil
+end
+
+-- A reliable attack input can reach the server before the last physics
+-- sample of a closing player. Allow ONE recheck of the same target. This
+-- extra distance is never used for admission or to calculate a hit.
+function Strike.awaitApproach(fighter: Fighters.Fighter, intent: Intent): boolean
+	local lock = intent.exact
+	if not lock or not sameLife(lock) or not trackable(fighter.character, lock.model) then return false end
+	local velocity = fighter.root.AssemblyLinearVelocity
+	if typeof(velocity) ~= "Vector3" then return false end
+	local motion = velocity * flat
+	local speed = motion.Magnitude
+	if speed < .5 or speed > fighter.humanoid.WalkSpeed + .5 then return false end
+	local from, point = fighter.root.Position, lock.body.Position
+	local offset = point - from
+	local gap = (offset * flat).Magnitude
+	local edge = Rules.startReach(fighter.profile.MaxTargetDistance) + bodyRadius(lock.model)
+	return math.abs(offset.Y) <= Rules.MaxRise and gap > edge and gap <= edge + speed * Config.ViewDelay * 2
+		and motion:Dot(offset) > 0 and clearSight(fighter.character, lock.model, from, point)
 end
 
 -- Capture identities when the input arrives. A buffered attack must still
@@ -143,14 +171,15 @@ function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number):
 	if exact and not sameLife(exact) then return nil end
 	local heroesOnly = intent.mode == "Pin" or intent.mode == "Heroes" or intent.mode == "HoldHeroes"
 	local origin = if intent.heading then CFrame.lookAlong(root.Position, intent.heading) else root.CFrame
-	local rewind = Strike.rewind(fighter)
+	local now = Workspace:GetServerTimeNow()
 	if exact and trackable(attacker, exact.model) then
 		if not selectable(attacker, exact.model, heroesOnly) then return nil end
-		local point = reachable(fighter, exact, Rules.StartTolerance, rewind, Workspace:GetServerTimeNow())
+		local point = startPoint(fighter, exact, now)
 		if not point then return nil end
 		local delta = (point - root.Position) * flat
 		if delta.Magnitude > .001 then origin = CFrame.lookAlong(root.Position, delta.Unit) end
-		return {origin=origin, targets={exact.hp}, locked=exact, tracked=true, heroesOnly=heroesOnly, rewind=rewind}
+		return {origin=origin, targets={exact.hp}, locked=exact, tracked=true, heroesOnly=heroesOnly,
+			startedAt=now, targetStart=exact.body.Position, targetSpeed=exact.hp.WalkSpeed}
 	end
 	local function admit(model: Model): boolean
 		return (not exact or exact.model == model) and selectable(attacker, model, heroesOnly)
@@ -172,12 +201,13 @@ function Strike.select(fighter: Fighters.Fighter, intent: Intent, step: number):
 	local first = targets[1]
 	local model = if first then first.Parent :: Model else nil
 	local locked = exact
-	if not locked and model and profile.MaxTargets == 1 and (profile.MeleeStyle ~= "" or intent.hint == model) then
+	if not locked and model and profile.MaxTargets == 1 then
 		locked = snapshot(model)
 		if not locked or locked.hp ~= first then return nil end
 	end
 	local tracked = locked ~= nil and point == nil and trackable(attacker, locked.model)
-	return {origin=origin, targets=targets, locked=locked, tracked=tracked, heroesOnly=heroesOnly, point=point, rewind=rewind}
+	return {origin=origin, targets=targets, locked=locked, tracked=tracked, heroesOnly=heroesOnly, point=point,
+		startedAt=now, targetStart=if locked then locked.body.Position else nil, targetSpeed=if locked then locked.hp.WalkSpeed else 0}
 end
 
 -- Face the lock. A free swing keeps the chosen arc.
@@ -191,8 +221,28 @@ function Strike.direction(_fighter: Fighters.Fighter, strike: Strike): Vector3?
 	return if facing.Magnitude > .001 then facing.Unit else nil
 end
 
--- A tracked lock lands inside its leash. Other swings test the physical
--- volume at impact. Animated bodies use the real contact point.
+-- Test the actual two bodies at impact. The original server position
+-- includes any latency already validated at admission. Beyond the base
+-- leash only the target's ordinary movement can account for the extra gap.
+local function stillTracked(fighter: Fighters.Fighter, strike: Strike, lock: Lock, now: number): boolean
+	local from, point = fighter.root.Position, lock.body.Position
+	local delta = point - from
+	if math.abs(delta.Y) > Rules.MaxRise or History.jumped(lock.model, strike.startedAt, now, point) then return false end
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, fighter.profile.MaxTargetDistance, bodyRadius(lock.model), Rules.Leash) then
+		local start = strike.targetStart
+		if not start then return false end
+		local speed = math.max(strike.targetSpeed, lock.hp.WalkSpeed, Fighters.GetWalkSpeed(lock.model))
+		local allowance = Rules.runAllowance(speed, now - strike.startedAt)
+		local travel = ((point - start) * flat).Magnitude
+		local initialGap = ((start - strike.origin.Position) * flat).Magnitude
+		if travel > allowance or (delta * flat).Magnitude > initialGap + math.min(allowance, travel + Rules.StartTolerance) then
+			return false
+		end
+	end
+	return clearSight(fighter.character, lock.model, from, point)
+end
+
+-- Other swings test the physical volume. Animated bodies use the real contact point.
 function Strike.contact(fighter: Fighters.Fighter, strike: Strike, now: number): ({Humanoid}, CFrame, Vector3, {[Humanoid]: Vector3})
 	local attacker, root, profile = fighter.character, fighter.root, fighter.profile
 	local lock = strike.locked
@@ -202,9 +252,8 @@ function Strike.contact(fighter: Fighters.Fighter, strike: Strike, now: number):
 			return {}, root.CFrame, Vector3.zero, {}
 		end
 		if strike.tracked then
-			local point = reachable(fighter, lock, Rules.Leash, strike.rewind, now)
-			if not point then return {}, root.CFrame, Vector3.zero, {} end
-			local delta = (point - root.Position) * flat
+			if not stillTracked(fighter, strike, lock, now) then return {}, root.CFrame, Vector3.zero, {} end
+			local delta = (lock.body.Position - root.Position) * flat
 			if delta.Magnitude > .001 and delta.Unit ~= fighter.swingDirection then
 				fighter.swingDirection = delta.Unit
 				attacker:SetAttribute("CombatSwingDirection", delta.Unit)

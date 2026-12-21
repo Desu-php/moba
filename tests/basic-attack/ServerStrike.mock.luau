@@ -72,6 +72,7 @@ local hero=unit("Red","Hero",10,0)
 local creep=unit("Red","Minion",12,0)
 local root=own.HumanoidRootPart
 local wall=false
+local wallAt=nil
 local workspace={
  GetServerTimeNow=function()return now end,
  Blockcast=no,
@@ -109,7 +110,7 @@ function CFrame.__mul(a,b)
  return CFrame.lookAlong(a.Position-a.LookVector*b.Position.Z+side*b.Position.X+Vector3.yAxis*b.Position.Y,a.LookVector)
 end
 function workspace:Raycast(origin,direction)
- if wall then return {Instance={IsDescendantOf=no}} end
+ if wall or (wallAt and origin.X+direction.X>=wallAt) then return {Instance={IsDescendantOf=no}} end
  if direction.Y<0 then return {} end
 end
 workspace.FindFirstChild=noop
@@ -146,7 +147,7 @@ function remote:FireClient(_,p) packet=p end
 function remote:FireAllClients(p)packet=p end
 folder.BasicAttack=remote
 folder.CombatEvent=remote
-rs.Shared={Config={CombatConfig=config,DebugConfig={}},Combat={BasicAttackRules=rules,CombatState=state,EnemyVisibility={hidden=function(_,target) return target.KakashiConcealed end}},Game={StructureRules={isStructure=no}}}
+rs.Shared={Config={CombatConfig=config,DebugConfig={}},Combat={BasicAttackRules=rules,CombatState=state,EnemyVisibility={hidden=function(_,target) return target.KakashiConcealed end}},Game={StructureRules={isStructure=function(kind)return kind=="Tower" or kind=="Base" end}}}
 local players={PlayerRemoving=signal()}
 player.Parent=players
 local ping=0
@@ -158,6 +159,7 @@ local fighter={player=player,character=own,humanoid=own.Humanoid,root=root,profi
 local refs={[own]=fighter}
 local fighters={Changed={Event=signal()},Start=noop,GetAll=function()return refs end,
  Get=function(m)return refs[m]end,
+ GetWalkSpeed=function(m)return m.NominalSpeed or m.Humanoid.WalkSpeed end,
  Snapshot=function()return {}end, Publish=noop,
  GetOrCreate=function(m)return refs[m] or {character=m} end,
  Update=function(f,at)state.Update(f.logic,at)end}
@@ -202,6 +204,10 @@ local function attack(mode,t)
  serial+=1
  return combat.TryAttack(player,serial,own,move,mode or "Auto",t)
 end
+assert(rules.runAllowance(17,.6)==17*.6+rules.StartTolerance)
+for _,bad in {0/0,-1,math.huge} do
+ assert(rules.runAllowance(bad,.6)==rules.StartTolerance and rules.runAllowance(17,bad)==rules.StartTolerance)
+end
 creep.HumanoidRootPart.Position=move*2
 assert(attack("Auto",nil)=="Rejected" and packet.reason=="Malformed")
 assert(attack("Auto",hero)=="Rejected" and packet.reason=="OutOfReach","a hero beyond start reach cannot be locked")
@@ -215,14 +221,14 @@ assert(attack("Auto",hero)=="Rejected" and packet.reason=="OutOfReach")
 wall=false
 assert(attack("Auto",hero)=="Started" and packet.kind=="Started" and packet.approachStep==nil)
 assert(fighter.swingTarget==hero,"the swing locks the named hero")
--- Both keep moving through the windup. The victim runs away, the attacker
--- follows part of the way: the lock still lands once, at impact.
+-- Start exactly on the admission boundary. The attacker stays planted
+-- and the runner is already outside the old leash by the impact.
 local due=packet.attack.hitAt
 now=due-.01
 run.Heartbeat:Fire()
 assert(#hits==0,"no damage before impact")
-root.Position=move*1.5
-hero.HumanoidRootPart.Position=move*(7.5+2.5)
+hero.HumanoidRootPart.Position=move*(7.5+17*(due-packet.attack.startedAt))
+assert(hero.HumanoidRootPart.Position.X>6+rules.Leash)
 now=due
 run.Heartbeat:Fire()
 run.Heartbeat:Fire()
@@ -247,6 +253,27 @@ local function hit()
  for i=0,5 do now=t+i*.03; run.Heartbeat:Fire() end
 end
 local side=Vector3.new(0,0,1)
+-- A free click has no named target. The first body selected in the server's
+-- sector at admission is still the only one eligible after it leaves the box.
+for _,profileId in {"OrangeNinja","SasukeSusanoo"} do
+ ready()
+ fighter.profileId=profileId
+ fighter.profile=config.Profiles[profileId]
+ local count=#hits
+ local p=fighter.profile
+ local range=if profileId=="OrangeNinja" then 5.8 else 16.5
+ creep.HumanoidRootPart.Position=root.Position+move*40
+ hero.HumanoidRootPart.Position=root.Position+move*range
+ assert(attack("Press",nil)=="Started" and fighter.swingTarget==hero,"first free swing selects its own target")
+ local swing=fighter.logic.active
+ creep.HumanoidRootPart.Position=root.Position+move*2
+ hero.HumanoidRootPart.Position+=move*(17*(swing.hitAt-swing.startedAt))
+ assert((hero.HumanoidRootPart.Position-root.Position).Magnitude>p.MaxTargetDistance)
+ hit()
+ assert(#hits==count+1 and hits[#hits]==hero,"a late bystander cannot steal a free swing")
+end
+fighter.profileId="OrangeNinja"
+fighter.profile=config.Profiles.OrangeNinja
 ready()
 hero.HumanoidRootPart.Position=root.Position+move*6+side*3
 assert(attack("Auto",hero)=="Started" and fighter.swingDirection:Dot(side) > .4,"the swing turns to a target moved aside")
@@ -277,6 +304,13 @@ assert(attack("Auto",creep)=="Started","farm")
 hit()
 assert(#hits==before+1 and hits[#hits]==creep,"the hero cannot steal a farm order")
 ready()
+creep.EntityKind="Tower"
+assert(attack("Auto",creep)=="Started")
+creep.HumanoidRootPart.Position=root.Position+move*7
+hit()
+assert(#hits==before+1,"a structure still requires physical contact")
+creep.EntityKind="Minion"
+ready()
 assert(attack("Pin",creep)=="Rejected","desktop hero pin excludes minions")
 assert(attack("Auto",hero)=="Started")
 local due=fighter.logic.nextAttackAt
@@ -295,6 +329,7 @@ local cases={
  {"invulnerable",function(b) hero.ForceField=b end},
  {"new life",function(b) hero.LifeId=if b then 99 else 1 end},
  {"new round",function(b) hero.RoundId=if b then 42 else nil end},
+ {"realm",function(b) hero.ObitoRealm=if b then 1 else nil end},
  {"leash",function(b) hero.HumanoidRootPart.Position=root.Position+move*(if b then leash+.5 else 4) end},
 }
 for _,case in cases do
@@ -334,16 +369,57 @@ for _,result in {"run","wall","blink","retreat","stealth"} do
   b.Position=origin+move*(5.8+17*(now-start))
   if result=="wall" then wall=true end
   if result=="blink" then b.Position+=move*9 end
-  if result=="retreat" then root.Position=origin-move*3 end
+  if result=="retreat" then root.Position=origin-move*3;root.AssemblyLinearVelocity=move*17 end
   if result=="stealth" then hero.KakashiConcealed=true end
   run.Heartbeat:Fire()
   assert(now>=due or #hits==before,"no damage during windup")
  end
  hit()
  assert(#hits==before+(if result=="run" then 1 else 0),"windup exit: "..result)
- wall,hero.KakashiConcealed,root.Position=false,false,origin
+ wall,hero.KakashiConcealed,root.Position,root.AssemblyLinearVelocity=false,false,origin,nil
 end
--- Both heroes run at 17 studs/s with a server gap of 10.5, beyond start
+-- The long windup lets a normal runner clear the weapon, the fixed leash
+-- and even the entire history ring. Only that runner can still be hit.
+do
+ local body=hero.HumanoidRootPart
+ local history=modules.MeleeHistory
+ fighter.profileId="MadaraPerfectSusanoo"
+ fighter.profile=config.Profiles[fighter.profileId]
+ local reach=fighter.profile.MaxTargetDistance
+ for _,scenario in {"runner","stopped","accelerated","dash","blink","late wall"} do
+  ready()
+  local count=#hits
+  local initial=root.Position+move*(reach+rules.StartTolerance)
+  body.Position=initial
+  hero.Humanoid.WalkSpeed=17
+  hero.NominalSpeed=17
+  history.record(hero,body,now)
+  assert(attack("Auto",hero)=="Started")
+  local swing=fighter.logic.active
+  local dt=swing.hitAt-swing.startedAt
+  assert(dt>history.MaxAge)
+  for i=1,30 do
+   now=swing.startedAt+i*dt/30
+   local distance=17*(now-swing.startedAt)
+   if scenario=="blink" then distance=if i>=28 then 8 else 0 end
+   if scenario=="dash" then distance*=2 end
+   if scenario=="accelerated" then distance*=1.5;hero.Humanoid.WalkSpeed=25.5 end
+   if scenario=="stopped" and i==30 then hero.Humanoid.WalkSpeed=0 end
+   if scenario=="late wall" and i==30 then wallAt=initial.X+distance-.1 end
+   body.Position=initial+move*distance
+   history.record(hero,body,now)
+   run.Heartbeat:Fire()
+   if i<30 then assert(#hits==count,"no early swept damage") end
+  end
+  hit()
+  local lands=scenario=="runner" or scenario=="stopped" or scenario=="accelerated"
+  assert(#hits==count+(if lands then 1 else 0),"planted long swing: "..scenario)
+  wallAt,hero.NominalSpeed,hero.Humanoid.WalkSpeed=nil,nil,17
+ end
+ fighter.profileId="OrangeNinja"
+ fighter.profile=config.Profiles.OrangeNinja
+end
+-- Both heroes approach the swing at 17 studs/s with a server gap of 10.5, beyond start
 -- reach. The attacker's screen shows the target where it was up to its
 -- latency plus the interpolation delay earlier; the server rewinds that far.
 do
@@ -351,9 +427,9 @@ do
  hero.LifeId=1
  refs[hero]={character=hero,root=body,humanoid=hero.Humanoid,logic=state.new(),profileId=fighter.profileId,profile=fighter.profile}
  local speed,gap=17,10.5
- local function runFrame()
+ local function runFrame(planted)
   now+=.02
-  root.Position+=move*(speed*.02)
+  if planted then gap+=speed*.02 else root.Position+=move*(speed*.02) end
   body.Position=root.Position+move*gap
   creep.HumanoidRootPart.Position=root.Position+move*2
   run.Heartbeat:Fire()
@@ -378,17 +454,20 @@ do
   assert(attack(mode,hero)=="Started",mode.." rejected a fleeing hero shown in reach")
   assert(fighter.swingTarget==hero)
   local impact=packet.attack.hitAt
+  local origin=root.Position
   for _=1,20 do
-   runFrame()
+   runFrame(true)
    if now<impact then assert(#hits==before,"chase bypassed windup") end
   end
+  assert(root.Position==origin)
   assert(#hits==before+1 and hits[#hits]==hero,mode.." must hit the fleeing hero exactly once")
   -- The admission cannot commit damage through a new wall or a blink.
+  gap=10.5
   ready()
   for _=1,20 do runFrame() end
   assert(attack(mode,hero)=="Started")
   if mode=="Auto" then wall=true else gap+=12 end
-  for _=1,20 do runFrame() end
+  for _=1,20 do runFrame(true) end
   assert(#hits==before+1,mode.." must recheck at impact")
   wall,gap=false,10.5
   ping=0
@@ -412,6 +491,23 @@ do
  hit()
  place(edge+17*config.ViewDelay+.3,move*25.5)
  assert(attack("Auto",hero)=="Rejected","the lead is capped by walk speed")
+ -- The request can precede the last approach snapshot. Keep its id,
+ -- don't play a new swing, and never spend a cooldown on the wait.
+ place(edge+17*config.ViewDelay+.3,move*17)
+ local previousSerial, previousReady=fighter.logic.attackSerial,fighter.logic.nextAttackAt
+ assert(attack("Auto",hero)=="Buffered")
+ assert(not fighter.logic.active and fighter.logic.nextAttackAt==previousReady)
+ now+=config.ViewDelay*.75;run.Heartbeat:Fire()
+ assert(packet.reason=="OutOfReach" and fighter.logic.attackSerial==previousSerial,"a stale approach still fails")
+ place(edge+17*config.ViewDelay+.3,move*17)
+ assert(attack("Auto",hero)=="Buffered")
+ local initialPosition=root.Position
+ root.Position+=move*2.5
+ root.AssemblyLinearVelocity=Vector3.zero
+ now+=config.ViewDelay*.75;run.Heartbeat:Fire()
+ assert(packet.kind=="Started" and packet.attack.requestId==serial and fighter.logic.attackSerial==previousSerial+1)
+ hit()
+ root.Position=initialPosition
  root.AssemblyLinearVelocity=nil
 end
 ready()
@@ -428,4 +524,4 @@ end
 for i=1,60 do now+=.025;run.Heartbeat:Fire() end
 local swings=fighter.logic.attackSerial-beforeSerial
 assert(swings>100 and swings<160 and #hits-countAtStart==swings,"bounded admission and one impact per attack")
-print("PASS server melee: locked swings between moving fighters, rewind under latency, leash, long weapons, ally wake, turn, farm, pin, buffer, wall, death, hiding, invulnerability, life, round, 2500 inputs",swings,"swings")
+print("PASS server melee: planted swings, free aim, running targets, long windups, blink, dash, rewind under latency, ally wake, turn, farm, pin, buffer, wall, death, hiding, invulnerability, realm, life, round, 2500 inputs",swings,"swings")

@@ -12,7 +12,8 @@ local Animations = require(script.Parent.AnimationController)
 local VFX = require(script.Parent.VFXController)
 local Rounds = require(script.Parent.RoundController)
 
-type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean, character: Model, onShort: (() -> ())? }
+type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean,
+	endsAt: number, aim: Protocol.Aim, character: Model, onShort: (() -> ())? }
 local CombatController = {}
 local attackRemote: RemoteEvent? = nil
 local snapshot: Protocol.Snapshot? = nil
@@ -21,11 +22,12 @@ local requestSerial = 0
 local localNextAttackAt = 0
 local localStep = 0
 local retryAfter = 0
--- The fighter keeps moving through a swing. Until its impact, an order
--- that started it may keep closing on the locked target.
-local swingHitAt = 0
+-- Releasing an order never releases a committed swing. Pending input in
+-- the early-input buffer must not plant the hero before the windup either.
+local swingEndsAt = 0
+local swingAim: Protocol.Aim? = nil
 local function clearFootwork()
-	swingHitAt = 0
+	swingEndsAt, swingAim = 0, nil
 end
 local currentProfile = Config.Profiles[Config.DefaultProfile]
 local seenStarted: { [Model]: number } = setmetatable({}, { __mode = "k" })
@@ -54,8 +56,8 @@ local function reconcile(incoming: Protocol.Snapshot): boolean
 	currentProfile = profiles[incoming.profileId] or Config.Profiles[Config.DefaultProfile]
 	localNextAttackAt = incoming.nextAttackAt
 	localStep = incoming.step
+	if incoming.mode ~= "Attacking" then clearFootwork() end
 	if incoming.mode == "Stunned" or incoming.mode == "Dead" then
-		clearFootwork()
 		Animations.Stop()
 		pending = nil
 	end
@@ -73,6 +75,7 @@ local function playPrediction(intent: Pending)
 	if intent.played then return end
 	intent.played = true
 	local _, duration, windup = AttackRules.timing(currentProfile, AttackRules.strike(currentProfile.MeleeStyle, intent.step), attackSpeed())
+	intent.endsAt = intent.startAt + duration
 	-- Only accepted swings advance the sequence. Reconcile with the server id.
 	local serial = if snapshot then snapshot.attackSerial else (intent.character:GetAttribute("CombatAttackSerial") or 0) :: number
 	Animations.Play(intent.id, intent.step, currentProfile, intent.startAt, duration, serial + 1, intent.startAt + windup)
@@ -109,7 +112,8 @@ local function onEvent(message: Protocol.Event)
 		if localCharacter then
 			local predicted = pending
 			-- Use the server clock. A delayed Started packet cannot extend the swing.
-			swingHitAt = attack.hitAt
+			swingEndsAt = attack.endsAt
+			swingAim = if predicted and predicted.id == attack.requestId then predicted.aim else nil
 			local alreadyPlayed = predicted and predicted.id == attack.requestId and predicted.played and predicted.step == attack.step
 			Animations.Play(attack.requestId, attack.step, currentProfile, attack.startedAt, attack.endsAt - attack.startedAt, attack.id, attack.hitAt)
 			if not alreadyPlayed and workspace:GetServerTimeNow() < attack.endsAt then VFX.Swing(character, attack.step) end
@@ -136,9 +140,31 @@ local function onEvent(message: Protocol.Event)
 	end
 end
 
--- A request is in flight, or the accepted swing has not reached its impact.
-function CombatController.Committed(): boolean
-	return pending ~= nil or workspace:GetServerTimeNow() < swingHitAt
+-- Only a playing swing owns facing. The local windup covers the network
+-- round trip, then the server's absolute end time owns the entire recovery.
+function CombatController.SwingFacing(actor: Model): Vector3?
+	local now = workspace:GetServerTimeNow()
+	local intent = pending
+	local predicted = intent and intent.character == actor and intent.played and now < intent.endsAt
+	if not predicted and now >= swingEndsAt then return nil end
+	local aim = if predicted and intent then intent.aim else swingAim
+	local target = if aim then aim.target else nil
+	local direction = if aim then aim.heading else Vector3.zero
+	if not predicted and snapshot and actor:GetAttribute("CombatAttackSerial") == snapshot.attackSerial then
+		local heading = actor:GetAttribute("CombatSwingDirection")
+		if typeof(heading) == "Vector3" then direction = heading end
+		local focus = actor:FindFirstChild("MeleeFocus")
+		if focus and focus:IsA("ObjectValue") then target = focus.Value :: Model? end
+	end
+	if target and target.Parent then
+		local root = actor:FindFirstChild("HumanoidRootPart")
+		local body = target:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") and body and body:IsA("BasePart") then
+			local delta = (body.Position - root.Position) * Vector3.new(1,0,1)
+			if delta.Magnitude > .05 then return delta.Unit end
+		end
+	end
+	return direction
 end
 
 -- First presses may use the server's single early-input slot. A held
@@ -175,7 +201,7 @@ function CombatController.TryAttack(aim: Protocol.Aim, repeated: boolean, onShor
 	local step = AttackRules.nextStep(currentProfile.MeleeStyle, localStep, localNextAttackAt, dueAt)
 	local intent: Pending = {
 		id = CombatController.NextRequestId(), step = step, sentAt = now,
-		startAt = dueAt, played = false, onShort = onShort, character = character,
+		startAt = dueAt, played = false, endsAt = 0, aim = aim, onShort = onShort, character = character,
 	}
 	pending = intent
 	-- The server replays the attacker's view for a locked target, so a swing
@@ -216,7 +242,7 @@ function CombatController.Start()
 		if abilityConnection then abilityConnection:Disconnect() end
 		abilityConnection = character:GetAttributeChangedSignal("AbilityId"):Connect(function()
 			if character ~= Players.LocalPlayer.Character then return end
-			if character:GetAttribute("AbilityId") ~= "" then clearFootwork(); Animations.Stop(); pending = nil end
+			if character:GetAttribute("AbilityId") ~= "" then Animations.Stop(); pending = nil end
 		end)
 	end
 	Players.LocalPlayer.CharacterAdded:Connect(bindAbilities)

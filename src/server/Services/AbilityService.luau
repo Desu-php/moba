@@ -63,6 +63,24 @@ local function targetRejection(model: Model, selected: Model): string?
 	return nil
 end
 
+-- Snapshot the aim before a technique can move its target. The hero service
+-- still decides whether this cast succeeds and owns any special movement.
+local function castDirection(model: Model, origin: Vector3, target: any): Vector3?
+	local point: Vector3
+	if typeof(target) == "Vector3" then
+		point = target
+	elseif typeof(target) == "Instance" then
+		local selected = target :: Instance
+		if selected == model or not selected:IsA("Model") then return nil end
+		point = selected:GetPivot().Position
+	else
+		return nil
+	end
+	local delta = (point - origin) * Vector3.new(1, 0, 1)
+	local length = delta.Magnitude
+	return if length > .01 and length < math.huge then delta.Unit else nil
+end
+
 function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if player.Parent ~= Players then return false,"Unavailable" end
 	local now = workspace:GetServerTimeNow()
@@ -71,10 +89,28 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local allowed = Limiter.Consume(session.bucket,now)
 	local id,character,abilityId,target = ...
 	if typeof(id) ~= "number" or id ~= id or id%1 ~= 0 or id<1 or id>Config.MaxRequestId then return false,"Malformed" end
+	local castRoot: BasePart? = nil
+	local startFrame: CFrame? = nil
+	local aim: Vector3? = nil
 	local function result(ok: boolean,reason: string): (boolean,string)
 		local match=Teams.GetState()
+		local direction: Vector3? = nil
+		if ok and reason ~= "Cancelled" and aim and castRoot and startFrame
+			and player.Character == character and castRoot:IsDescendantOf(character) and not castRoot.Anchored then
+			local current = castRoot.CFrame
+			if current.LookVector ~= startFrame.LookVector then
+				-- Keep the heading selected by an existing cast or lunge.
+				local flat = current.LookVector * Vector3.new(1, 0, 1)
+				if flat.Magnitude > .01 then direction = flat.Unit end
+			elseif current.Position == startFrame.Position then
+				direction = aim
+				if current.LookVector:Dot(aim) < .999999 then
+					castRoot.CFrame = CFrame.lookAlong(current.Position, aim)
+				end
+			end
+		end
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
-			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
+			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,direction=direction,ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
 		if ok and player.Character then player.Character:SetAttribute("ForestRevealUntil",now+2) end
 		return ok,reason
@@ -117,6 +153,12 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 		or fighter.humanoid:GetState()==Enum.HumanoidStateType.Dead or not Hitboxes.IsFiniteCFrame(fighter.root.CFrame) then return result(false,"Unavailable") end
 	if ((model:GetAttribute("SummonGestureUntil") or 0) :: number)>now or model:GetAttribute("NagatoSheltered") then return result(false,"Busy") end
 	Fighters.Update(fighter,now)
+	-- Travel uses its own entry orientation, even when the destination is an enemy.
+	if target ~= nil and abilityId ~= "ObitoTravel" then
+		castRoot = fighter.root
+		startFrame = fighter.root.CFrame
+		aim = castDirection(model, fighter.root.Position, target)
+	end
 	if itachi then return result(Itachi.TryCast(player,abilityId,now,target)) end
 	if neji then return result(Neji.TryCast(player,abilityId,now,target)) end
 	if zabuza then return result(Zabuza.TryCast(player,abilityId,now,target)) end

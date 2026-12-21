@@ -53,9 +53,8 @@ local epsilon = 1e-5 -- CFrame transforms round to float32 at the sector boundar
 
 -- Target-locked attack, as in MOBA basic attacks. A swing starts when the
 -- target is within weapon reach plus a small tolerance for the attacker's
--- delayed view. Once it has started, the impact only needs the same target
--- inside the leash. Running cannot escape a committed swing; a long dash,
--- a blink, death, invisibility or a wall can.
+-- delayed view. A committed target can run beyond the contact leash during
+-- windup. A large dash, a blink, death, invisibility or a wall can break it.
 Rules.StartTolerance = 1.5
 Rules.Leash = 4
 Rules.MaxRise = 3
@@ -77,21 +76,21 @@ function Rules.startReach(reach: number): number
 	return reach + Rules.StartTolerance
 end
 
--- Presentation of another fighter's locked swing. That client aimed at where
--- it saw the target, which trails where this client shows it, so the swing
--- would land on air here. The body turns to the target as shown here and
--- steps across the gap beyond its reach by the impact, then returns. Root,
--- hurtbox and server checks never move. Weapons beyond LungeReach belong to
--- giant forms drawn by their own visuals.
-Rules.LungeReach = 11
-Rules.LungeLimit = Rules.StartTolerance + Rules.Leash
-function Rules.swingView(now: number, at: number, hitAt: number, ends: number, gap: number): (number, number)
-	if not (now >= at and now < ends and ends > at) then return 0, 0 end
-	local turn = math.min(1, (now - at)/.06, (ends - now)/.08)
-	local impact = if hitAt > at and hitAt < ends then hitAt else at + (ends - at)*.36
-	local x = if now <= impact then (now - at)/(impact - at) else 1 - (now - impact)/(ends - impact)
-	local step = x*x*(3 - 2*x)
-	return math.max(0, turn), math.clamp(gap, 0, Rules.LungeLimit)*step
+-- Only for the chosen body's displacement after admission. Allow one
+-- sampling margin even when the target stops before the impact frame.
+function Rules.runAllowance(walkSpeed: number, elapsed: number): number
+	if not (walkSpeed > 0 and walkSpeed < math.huge and elapsed > 0 and elapsed < math.huge) then
+		return Rules.StartTolerance
+	end
+	return walkSpeed * elapsed + Rules.StartTolerance
+end
+
+-- Only the yaw of a remote fighter needs correcting for delayed replication.
+-- Large forms already aim their own visuals. Reach never displaces the body.
+Rules.MaxTurnReach = 11
+function Rules.swingTurn(now: number, at: number, ends: number): number
+	if not (now >= at and now < ends) then return 0 end
+	return math.min(1, (now - at)/.06, (ends - now)/.08)
 end
 
 function Rules.aimScore(side: number, forward: number, hero: boolean, preferred: boolean, reach: number): number

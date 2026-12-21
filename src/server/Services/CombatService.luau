@@ -216,6 +216,15 @@ function CombatService.TryAttack(player: Player, ...: any): string
 		return "Rejected"
 	end
 	local result, reason = requestAttack(fighter, intent, now, requestId)
+	if result == "Rejected" and reason == "OutOfReach" and Strike.awaitApproach(fighter, intent) then
+		-- Use the existing single input slot and the same request id. Only
+		-- the normal reach check on expiry can start the attack or spend its
+		-- cooldown. Heartbeat never requeues a failed attempt.
+		local buffer = {requestId=requestId, dueAt=now + Config.ViewDelay/2, expiresAt=now + Config.ViewDelay}
+		fighter.logic.buffered = buffer
+		inputs[buffer] = intent
+		return "Buffered"
+	end
 	if result == "Buffered" then
 		local remote = eventRemote
 		if remote then Metrics.calls+=1; remote:FireClient(player, { kind = "Buffered", requestId = requestId, snapshot = Fighters.Snapshot(fighter) }) end
@@ -327,7 +336,7 @@ local function heartbeat()
 		Fighters.Update(fighter, now)
 		local active = fighter.logic.active
 		if not active and not fighter.logic.buffered and fighter.profileId~="Kurama" then continue end
-		-- A locked swing resolves once at impact against its leash. A free
+		-- A locked swing resolves once at impact against its target. A free
 		-- swing samples its physical volume through the contact window.
 		local locked = if active then strikes[active] else nil
 		local window = if locked and locked.tracked then 0 else fighter.profile.ContactWindow
