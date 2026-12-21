@@ -2,6 +2,9 @@
 -- Positions relative to MapConfig.Origin; decorative plinths sit outside lane centerlines.
 return {
 	Health = 600, Range = 28, AttackInterval = 1.2, Windup = .3, Flight = .2,
+	-- The valley has 38 studs to either bank. Leave time to wind up
+	-- against runners without bringing the wave into combat any earlier.
+	SingleLaneRange = 46,
 	UpdateInterval = .1, TeamGold = 50, UnsupportedDamage = .25,
 	-- A tie within the acquisition tick goes to the front line. Once
 	-- acquired, the first valid enemy keeps the tower's attention.

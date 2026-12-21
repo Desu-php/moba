@@ -3,6 +3,7 @@ local Plan = require("../src/shared/Game/ValleyPlan")
 local Classic = require("../src/shared/Game/MapSceneryPlan")
 local Minions = require("../src/shared/Config/MinionConfig")
 local Towers = require("../src/shared/Config/TowerConfig")
+local TowerRules = require("../src/shared/Game/TowerRules")
 local Stats = require("../src/shared/Config/ProgressionConfig")
 
 assert(Plan.Width == 820 and Plan.Depth == 164)
@@ -48,6 +49,7 @@ for i,p in Plan.Route do
 	length += span
 	for j=0,math.ceil(span) do
 		local t = j/math.ceil(span)
+		assert(not Plan.inCover(a[1]+dx*t,a[2]+dz*t,Plan.LaneWidth/2),"rock protrudes into lane")
 		-- All three front-line slots, and the centre for a wide summon.
 		for _,side in {-1,0,1} do
 			local offset = side*Minions.SpawnSpacing
@@ -62,12 +64,25 @@ for i,p in Plan.Route do
 		end
 	end
 end
+local reach = TowerRules.targetRange(Towers.SingleLaneRange,"Hero")
+assert(TowerRules.targetRange(Towers.SingleLaneRange,"Minion")==Towers.Range,"wave support radius")
 for _,tower in Plan.Towers do
 	local offset = math.abs(tower[3]-Plan.centerZ(tower[1]))
 	local farSlot = offset+Minions.SpawnSpacing
 	assert(farSlot < Towers.Range and farSlot < Minions.StructureDetectionRange)
+	assert(tower[3]==0,"unequal flanks")
 	assert(Plan.contains(tower[1],tower[3],12),"no space to circle tower")
-	assert(not Plan.inCover(tower[1],tower[3],Towers.Range))
+	assert(not Plan.inCover(tower[1],tower[3],reach),"tower sight blocked by cover")
+	-- Even a runner hugging the boundary must stay exposed for a full shot.
+	-- Allow a tick for acquisition plus one tick of rounding per phase.
+	local duration = Towers.Windup+Towers.Flight+3*Towers.UpdateInterval
+	local halfRun = math.ceil(Stats.BaseStats.WalkSpeed*duration/2)
+	for _,bank in {-1,1} do
+		for dx=-halfRun,halfRun do
+			local z = bank*Plan.halfWidth(tower[1]+dx)
+			assert(dx^2+(z-tower[3])^2 < reach^2,"safe route around tower")
+		end
+	end
 end
 for _,stone in Plan.Covers do
 	local x,z,r = stone[1],stone[2],stone[3]

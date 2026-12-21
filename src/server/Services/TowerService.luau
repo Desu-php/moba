@@ -14,7 +14,7 @@ local Factory = require(script.Parent.TowerFactory)
 local Hitboxes = require(script.Parent.HitboxService)
 local Reset = require(script.Parent.StructureReset)
 type Target = {kind: string, model: Model, hp: Humanoid, root: BasePart, life: any}
-export type Tower = { structure: Structures.Structure, logic: Rules.State, crystal: BasePart,
+export type Tower = { structure: Structures.Structure, logic: Rules.State, crystal: BasePart, range: number,
 	label: TextLabel, fill: Frame, connections: { RBXScriptConnection } }
 local Service = { Event = Instance.new("BindableEvent") }
 local records: { [Model]: Tower } = {}
@@ -98,7 +98,7 @@ local function valid(tower: Tower, target: Target, launched: boolean): boolean
 	local actor, root = target.model, target.root
 	return root.Parent == actor and target.hp.Parent == actor and target.hp.Health > 0
 		and actor:GetAttribute("LifeId") == target.life and actor:GetAttribute("EntityKind") == target.kind
-		and (launched or (root.Position - tower.structure.root.Position).Magnitude <= Config.Range)
+		and (launched or (root.Position - tower.structure.root.Position).Magnitude <= Rules.targetRange(tower.range,target.kind))
 		and available(tower, actor, root, target.kind)
 end
 local function snapshot(model: Model, root: BasePart, kind: string): Target?
@@ -115,14 +115,13 @@ local function acquire(tower: Tower)
 	local best: Model?, body: BasePart? = nil,nil
 	local rank, distance, order = math.huge, math.huge, math.huge
 	local origin = record.root.Position
-	Grid.near(origin, Config.Range, function(actor, root, sequence)
+	Grid.near(origin, tower.range, function(actor, root, sequence)
 		if (logic.target and wave) or actor == record.model then return end
 		local gap = (root.Position - origin).Magnitude
-		if not (gap <= Config.Range) then return end
+		local kind = actor:GetAttribute("EntityKind") :: string?
+		if not kind or not (gap <= Rules.targetRange(tower.range,kind)) then return end
 		if not wave and Defense.supports(record.model,actor) then wave=true end
 		if logic.target then return end
-		local kind = actor:GetAttribute("EntityKind") :: string?
-		if not kind then return end
 		local score = Rules.rank(kind, actor:GetAttribute("MinionType") :: string?)
 		if not score or not Rules.better(score,gap,sequence,rank,distance,order) then return end
 		if available(tower,actor,root,kind) then
@@ -218,7 +217,8 @@ local function register(model: Model)
 	local track = Instance.new("Frame"); track.Size = UDim2.new(1, 0, 0, 5); track.Position = UDim2.new(0, 0, 1, -5)
 	track.BackgroundColor3 = Color3.fromRGB(25, 28, 35); track.BorderSizePixel = 0; track.Parent = board
 	local fill = Instance.new("Frame"); fill.BackgroundColor3 = crystal.Color; fill.BorderSizePixel = 0; fill.Parent = track
-	local tower: Tower = { structure = record, logic = Rules.new(), crystal = crystal, label = label, fill = fill, connections = {} }
+	local tower: Tower = { structure = record, logic = Rules.new(), crystal = crystal, range = model:GetAttribute("AttackRange") :: number,
+		label = label, fill = fill, connections = {} }
 	records[model] = tower
 	model:SetAttribute("WaveShield",true)
 	model:SetAttribute("HeroAttackInterval",Config.HeroRamp.Interval)
@@ -246,8 +246,8 @@ function Service.Reset(roundId: number)
 end
 local function inRange(tower: Tower, attacker: Model): Target?
 	local root = attacker:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") or (root.Position-tower.structure.root.Position).Magnitude > Config.Range then return nil end
 	local kind = tostring(attacker:GetAttribute("EntityKind"))
+	if not root or not root:IsA("BasePart") or (root.Position-tower.structure.root.Position).Magnitude > Rules.targetRange(tower.range,kind) then return nil end
 	if not available(tower,attacker,root,kind) then return nil end
 	return snapshot(attacker,root,kind)
 end

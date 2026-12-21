@@ -44,19 +44,32 @@ function Body.wood(source: Model, model: Model, armor: ((Model,number)->())?)
  model:SetAttribute("MadaraEye",source:GetAttribute("MadaraEye"))
  model:SetAttribute("MadaraEyeRank",source:GetAttribute("MadaraEyeRank"))
 end
-function Body.create(source: Model, form: string?): Model
- local original=source:FindFirstChild("HumanoidRootPart") :: BasePart
- local owner=source:FindFirstChildOfClass("Humanoid") :: Humanoid
- local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
- local outfit=form or tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
+-- Only the bare R15 rig is replicated. All four courtyard costumes are
+-- assembled on demand by the client, including for late spectators.
+function Body.publishGuard(source: Model): boolean
+ if templates:FindFirstChild("BaseGuard") then return true end
+ local h=source:FindFirstChildOfClass("Humanoid")
+ if not h or h.RigType~=Enum.HumanoidRigType.R15 or h.Health<=0 then return false end
+ local rig=Instance.new("Model")
+ rig.Name="BaseGuard"
+ Rig.copyBody(source,rig)
+ if not rig.PrimaryPart or #Rig.Collect(rig)~=15 then rig:Destroy();return false end
+ for _,part in rig:GetChildren() do
+  if part:IsA("BasePart") then
+   part.Transparency=if part==rig.PrimaryPart then 1 else 0
+   part.Material=Enum.Material.SmoothPlastic
+   part.Color=Color3.fromRGB(42,43,48)
+  end
+ end
+ publish(rig)
+ return true
+end
+function Body.combat(frame: CFrame,size: Vector3,hip: number): Model
  local m=Instance.new("Model")
- for _,name in {"HeroId","TeamId","RoundId","ObitoRealm"} do m:SetAttribute(name,source:GetAttribute(name)) end
- m:SetAttribute("NpcSkin",skin(source,hero,outfit,nil))
- m:SetAttribute("HeroVisualForm",outfit)
  local root=Instance.new("Part")
  root.Name="HumanoidRootPart"
- root.Size=original.Size
- root.CFrame=original.CFrame
+ root.Size=size
+ root.CFrame=frame
  root.Transparency=1
  root.Anchored=true
  root.CanCollide=false
@@ -67,7 +80,7 @@ function Body.create(source: Model, form: string?): Model
  -- Keep body-height queries separate from the movement footprint.
  local hit=root:Clone()
  hit.Name="BodyQuery"
- hit.Size=Vector3.new(math.max(2,original.Size.X),math.max(4.5,owner.HipHeight*2+1),math.max(1,original.Size.Z))
+ hit.Size=Vector3.new(math.max(2,size.X),math.max(4.5,hip*2+1),math.max(1,size.Z))
  hit.Anchored=false
  hit.Massless=true
  local weld=Instance.new("WeldConstraint")
@@ -81,10 +94,21 @@ function Body.create(source: Model, form: string?): Model
  hp.AutomaticScalingEnabled=false
  hp.EvaluateStateMachine=false
  hp.AutoRotate=false
- hp.HipHeight=owner.HipHeight
+ hp.HipHeight=hip
  hp.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
  hp.Parent=m
  Metrics.created+=1+#m:GetDescendants()
+ return m
+end
+function Body.create(source: Model, form: string?): Model
+ local original=source:FindFirstChild("HumanoidRootPart") :: BasePart
+ local owner=source:FindFirstChildOfClass("Humanoid") :: Humanoid
+ local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
+ local outfit=form or tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
+ local m=Body.combat(original.CFrame,original.Size,owner.HipHeight)
+ for _,name in {"HeroId","TeamId","RoundId","ObitoRealm"} do m:SetAttribute(name,source:GetAttribute(name)) end
+ m:SetAttribute("NpcSkin",skin(source,hero,outfit,nil))
+ m:SetAttribute("HeroVisualForm",outfit)
  return m
 end
 return Body

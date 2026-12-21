@@ -27,6 +27,7 @@ local TowerConfig = require(Shared.Config.TowerConfig)
 local Ability = require(script.Parent.AbilityService)
 local Fighters = require(script.Parent.FighterStateService)
 local Jungle = require(script.Parent.JungleService)
+local Guards = require(script.Parent.GuardService)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Visuals = require(Shared.Config.VFXConfig)
 local Grid=require(script.Parent.UnitGrid)
@@ -114,6 +115,7 @@ local function eliminate(id: string, roundId: number)
 	Teams.Eliminate(id); AI.RemoveTeam(id)
 	if current.phase == "Finished" then
 		Strike.reset()
+		Guards.Stop()
 		Damage.SetEnabled(false); Jungle.Stop(); AI.SetRunning(false); Towers.CancelAll(); Ability.Reset(); Fighters.Reset(); Teams.Finish()
 		print("[Match] Winner: " .. (current.winner or "Draw"))
 		print(string.format("[MatchPacing] duration=%.1fs waves=%d winner=%s", current.finishedAt - current.startedAt, current.wave, current.winner or "Draw"))
@@ -205,11 +207,15 @@ function MatchService.Start(arrivals: {Player}?)
 				Teams.BeginCombat()
 				Damage.SetEnabled(true)
 				AI.SetRunning(true)
+				if layout.id == "SingleLane" then Guards.Start(arena, current.roundId) end
 			end
 			MatchService.Publish()
 		end
 		-- Contact uses current positions even between two lane navigation phases.
-		if current.phase == "InProgress" then Strike.update(now) end
+		if current.phase == "InProgress" then
+			Strike.update(now)
+			if Mode.Layout().id == "SingleLane" then Guards.Update(now) end
+		end
 		local waveDue = now >= current.nextWaveAt and current.phase == "InProgress" and Spawner.HasRoom()
 			and Rules.waveDue(current, now, MinionConfig.WaveInterval)
 		if waveDue then Spawner.Wave(current.wave, now) end

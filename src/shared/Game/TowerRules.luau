@@ -28,6 +28,11 @@ function Rules.rank(kind: string, role: string?): number?
 	return Config.TargetPriority[kind]
 end
 
+-- Wave aggro and siege support share the original lane radius in both modes.
+function Rules.targetRange(range: number, kind: string): number
+	return if kind == "Minion" then Config.Range else range
+end
+
 function Rules.better(rank: number, distance: number, order: number,
 	bestRank: number, bestDistance: number, bestOrder: number): boolean
 	if rank ~= bestRank then return rank < bestRank end

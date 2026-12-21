@@ -77,6 +77,7 @@ local function snapshot(observer: Model, fresh: boolean?): Frame?
 		end
 	end
 	collect(workspace:FindFirstChild("NPCs"),"SurvivalMinions","Minion")
+	collect(workspace,"BaseGuards","Minion")
 	collect(workspace,"HeroSummons","Summon")
 	collect(map,"Towers","Tower")
 	collect(map,"Bases","Base")

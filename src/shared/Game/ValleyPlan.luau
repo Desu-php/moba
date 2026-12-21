@@ -11,13 +11,14 @@ local Plan = {
 }
 
 -- The first two points pass through the existing courtyard gate. Only
--- the two approaches bend. Opposing waves meet head-on on the seal.
+-- the two approaches bend. Towers hold the middle of each pass, while
+-- the road carries all three front-line slots around the solid plinths.
 Plan.Route = {
-	{-339,0}, {-305,-5}, {-268,0}, {-205,3}, {-145,6}, {-85,0},
+	{-339,0}, {-305,-5}, {-268,0}, {-205,0}, {-145,11}, {-85,0},
 	{0,0},
-	{85,0}, {145,-6}, {205,-3}, {268,0}, {305,5}, {339,0},
+	{85,0}, {145,-11}, {205,0}, {268,0}, {305,5}, {339,0},
 } :: {Point}
-Plan.Towers = {Blue = {-145,4,17}, Red = {145,4,-17}} :: {[string]: Point}
+Plan.Towers = {Blue = {-145,4,0}, Red = {145,4,0}} :: {[string]: Point}
 Plan.Edge = {
 	{-410,82}, {-318,82}, {-260,38}, {-125,38}, {-85,49}, {-50,54},
 	{0,54},

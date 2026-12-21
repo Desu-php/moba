@@ -169,9 +169,10 @@ local function draw(button: TextButton, arena: BasePart, team: string, classic: 
 		-- same side so overlapping melee units don't obscure the lane.
 		local npcs = workspace:FindFirstChild("NPCs")
 		local waves = if npcs then npcs:FindFirstChild("SurvivalMinions") else nil
-		if waves then
+		local function units(group: Instance?, guards: boolean)
+			if not group then return end
 			table.clear(occupied)
-			for _,unit in waves:GetChildren() do
+			for _,unit in group:GetChildren() do
 				if not unit:IsA("Model") or unit:GetAttribute("EntityKind")~="Minion" then continue end
 				local side = unit:GetAttribute("TeamId")
 				if side~="Red" and side~="Blue" then continue end
@@ -183,9 +184,12 @@ local function draw(button: TextButton, arena: BasePart, team: string, classic: 
 				local key = (math.round(x*60)*256+math.round(y*60))*2 + (if side==team then 0 else 1)
 				if occupied[key] then continue end
 				occupied[key] = true
-				pin("Wave",root.Position,if side==team then ally else enemy,4,UDim2.new(.009,1,.009,1))
+				local size = if guards then .015 else .009
+				pin(if guards then "Guard" else "Wave",root.Position,if side==team then ally else enemy,4,UDim2.new(size,1,size,1))
 			end
 		end
+		units(waves,false)
+		units(workspace:FindFirstChild("BaseGuards"),true)
 		for _,member in Players:GetPlayers() do
 			local m = member.Character
 			local hp = if m then m:FindFirstChildOfClass("Humanoid") else nil

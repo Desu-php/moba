@@ -50,7 +50,7 @@ for lane, route in routes do
 			local hp = assert(tower:FindFirstChildOfClass("Humanoid"))
 			assert((part(tower,"HumanoidRootPart").Position-origin-Vector3.new(p[1],p[2],p[3])).Magnitude<.01)
 			assert(hp.MaxHealth==Towers.Health*Towers.Tiers[tier].HealthMultiplier)
-			assert(tower:GetAttribute("AttackRange")==Towers.Range)
+			assert(tower:GetAttribute("AttackRange")==(if single then Towers.SingleLaneRange else Towers.Range))
 		end
 	end
 end

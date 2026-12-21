@@ -103,14 +103,15 @@ function Controller.Start()
 			for _,model in towers:GetChildren() do
 				if not model:IsA("Model") or not model:GetAttribute("ManagedTower") or model:GetAttribute("IsDestroyed") then continue end
 				local base = model.PrimaryPart
+				local range = if draw then (model:GetAttribute("AttackRange") or Config.Range) :: number else 0
 				if draw and root and root:IsA("BasePart") and base and team and team ~= model:GetAttribute("TeamId")
-					and not player:GetAttribute("Spectating") and (root.Position-base.Position).Magnitude <= Config.Range+15
-					and CameraRules.intersects(view,base.Position,Config.Range) then
+					and not player:GetAttribute("Spectating") and (root.Position-base.Position).Magnitude <= range+15
+					and CameraRules.intersects(view,base.Position,range) then
 					local focus = model:GetAttribute("TowerFocus")
 					local aimed = focus == player.UserId
 					local shade = if aimed then Ink.blocked elseif focus ~= nil then occupied else Ink.gold
 					local floor = base.Position-Vector3.yAxis*(base.Size.Y*.5-.32)
-					rings.disc(floor,Config.Range,shade,if aimed then .93 else .98,not aimed)
+					rings.disc(floor,range,shade,if aimed then .93 else .98,not aimed)
 				end
 				local crystal = model:FindFirstChild("Crystal")
 				if not crystal or not crystal:IsA("BasePart") or not CameraRules.intersects(view,crystal.Position,20) then continue end

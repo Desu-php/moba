@@ -7,6 +7,7 @@ local Visibility=require(script.Parent.KamuiVisibility)
 local CameraRules=require(RS.Shared.Combat.CombatCameraRules)
 local Rig=require(RS.Shared.Combat.RigJoints)
 local Costume=require(script.Parent.HeroAppearanceTransition)
+local Guard=require(script.Parent.GuardCostume)
 local Stream=require(script.Parent.NpcMotion)
 local Views={appeared=Instance.new("BindableEvent"),mounted=Instance.new("BindableEvent")}
 local shown: {[Model]:boolean}=setmetatable({},{__mode="k"}) :: any
@@ -35,6 +36,7 @@ local function recycle(rig:Model,key:string)
  for _,item in rig:GetDescendants() do
   if item:IsA("Motor6D") then item.Transform=CFrame.identity
   elseif item:IsA("AnimationConstraint") then item.Transform=CFrame.identity
+  elseif item:IsA("Beam") and item.Name=="ChakraChain" then item.Enabled=false
   elseif item:IsA("Trail") then item.Enabled=false; item:Clear()
   elseif item:IsA("ParticleEmitter") then item.Enabled=false; item:Clear()
   elseif item:IsA("Weld") and item.Part1 then
@@ -94,10 +96,13 @@ local function woodEyes(rig:Model,m:Model)
 end
 local function template(key:string):Model?
  local skins=RS:FindFirstChild("NpcSkins")
- local skin=skins and skins:FindFirstChild(key)
+ local guard=Guard.isGuard(key)
+ local skin=skins and skins:FindFirstChild(if guard then "BaseGuard" else key)
  if not skin or not skin:IsA("Model") or not skin.PrimaryPart then return nil end
  if #skin:GetDescendants()~=skin:GetAttribute("PartsReady") then return nil end
- return skin:Clone()
+ local rig=skin:Clone()
+ if guard then Guard.dress(rig,key) end
+ return rig
 end
 function Views.gait(m:Model,stride:number):(number,number)
  local v=live[m]
@@ -244,7 +249,7 @@ end
 -- Non-pooled summons keep their actual geometry under the combat model.
 -- The same mask also covers late-arriving meshes, trails and silhouettes.
 local masked:{[Model]:boolean}={}
-local groups={"HeroSummons","ThrownTools"}
+local groups={"HeroSummons","ThrownTools","BaseGuards"}
 local function track(item: Instance)
  if not item:IsA("Model") then return end
  local kind=item:GetAttribute("EntityKind")

@@ -270,7 +270,8 @@ function Controller.Start()
 			local other = model:GetAttribute("TeamId")
 			local friendly = other == team
 			local owned = player == viewer
-			if not other or (friendly and not player) or model:GetAttribute("RoundId") ~= round then return end
+			local guardName = model:GetAttribute("GuardName")
+			if not other or (friendly and not player and not guardName) or model:GetAttribute("RoundId") ~= round then return end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			if not root or not root:IsA("BasePart") then return end
 			local range = if kind == "Hero" then 125 elseif kind == "Summon" then 90 else 55
@@ -283,7 +284,7 @@ function Controller.Start()
 			if hidden(model) then suppress(model,hp);return end
 			seen[model] = true
 			local profile = profiles[model:GetAttribute("ForestKind") :: string]
-			local leader = profile ~= nil and model:GetAttribute("PackSlot") == 1
+			local leader = guardName ~= nil or (profile ~= nil and model:GetAttribute("PackSlot") == 1)
 			local plate = plates[model]
 			if not plate or plate.hp ~= hp or plate.gui.Parent ~= root or plate.leader ~= leader
 				or plate.owned ~= owned or plate.friendly ~= friendly or plate.compact ~= compact then
@@ -305,6 +306,15 @@ function Controller.Start()
 					local lift = if visible then Touch.heroRow(rows,point.X,point.Y,plate.gui.Size.X.Offset) else 0
 					plate.gui.SizeOffset = Vector2.new(0, .5 + (lift+2)/plate.gui.Size.Y.Offset)
 				end
+			elseif guardName then
+				plate.header.Text = tostring(guardName)
+				if friendly then
+					plate.header.Visible = not compact
+					plate.header.TextColor3 = Color3.fromRGB(169,235,246)
+					plate.health.fill.BackgroundColor3 = Color3.fromRGB(53,207,218)
+					plate.health.track.Position = UDim2.fromOffset(0,if compact then 0 else 16)
+				end
+				plate.gui.Size = if compact then UDim2.fromOffset(48,5) else UDim2.fromOffset(114,24)
 			elseif leader then
 				plate.header.Text = profile.name
 			elseif player then
@@ -356,7 +366,7 @@ function Controller.Start()
 				end
 				if show then updateBar(kurama, value :: number, limit :: number) end
 			end
-			if not profile and not friendly and not compact then
+			if not profile and not guardName and not friendly and not compact then
 				local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 58
 				plate.gui.Size = UDim2.fromOffset(width, (if plate.header.Visible then 24 else 5) + (if hasMana then 6 else 0))
 			end
@@ -371,6 +381,8 @@ function Controller.Start()
 			local summons = workspace:FindFirstChild("HeroSummons")
 			if summons then for _, model in summons:GetChildren() do visit(model, "Summon", nil) end end
 			local wild=workspace:FindFirstChild("JungleCamps")
+			local guards=workspace:FindFirstChild("BaseGuards")
+			if guards then for _,model in guards:GetChildren() do visit(model,"Minion",nil) end end
 			if wild then for _,model in wild:GetChildren() do visit(model,"Minion",nil) end end
 			local npcs = workspace:FindFirstChild("NPCs")
 			local minions = if npcs then npcs:FindFirstChild("SurvivalMinions") else nil

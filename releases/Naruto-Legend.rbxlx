@@ -11898,7 +11898,8 @@ function Controller.Start()
 			local other = model:GetAttribute("TeamId")
 			local friendly = other == team
 			local owned = player == viewer
-			if not other or (friendly and not player) or model:GetAttribute("RoundId") ~= round then return end
+			local guardName = model:GetAttribute("GuardName")
+			if not other or (friendly and not player and not guardName) or model:GetAttribute("RoundId") ~= round then return end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			if not root or not root:IsA("BasePart") then return end
 			local range = if kind == "Hero" then 125 elseif kind == "Summon" then 90 else 55
@@ -11911,7 +11912,7 @@ function Controller.Start()
 			if hidden(model) then suppress(model,hp);return end
 			seen[model] = true
 			local profile = profiles[model:GetAttribute("ForestKind") :: string]
-			local leader = profile ~= nil and model:GetAttribute("PackSlot") == 1
+			local leader = guardName ~= nil or (profile ~= nil and model:GetAttribute("PackSlot") == 1)
 			local plate = plates[model]
 			if not plate or plate.hp ~= hp or plate.gui.Parent ~= root or plate.leader ~= leader
 				or plate.owned ~= owned or plate.friendly ~= friendly or plate.compact ~= compact then
@@ -11933,6 +11934,15 @@ function Controller.Start()
 					local lift = if visible then Touch.heroRow(rows,point.X,point.Y,plate.gui.Size.X.Offset) else 0
 					plate.gui.SizeOffset = Vector2.new(0, .5 + (lift+2)/plate.gui.Size.Y.Offset)
 				end
+			elseif guardName then
+				plate.header.Text = tostring(guardName)
+				if friendly then
+					plate.header.Visible = not compact
+					plate.header.TextColor3 = Color3.fromRGB(169,235,246)
+					plate.health.fill.BackgroundColor3 = Color3.fromRGB(53,207,218)
+					plate.health.track.Position = UDim2.fromOffset(0,if compact then 0 else 16)
+				end
+				plate.gui.Size = if compact then UDim2.fromOffset(48,5) else UDim2.fromOffset(114,24)
 			elseif leader then
 				plate.header.Text = profile.name
 			elseif player then
@@ -11984,7 +11994,7 @@ function Controller.Start()
 				end
 				if show then updateBar(kurama, value :: number, limit :: number) end
 			end
-			if not profile and not friendly and not compact then
+			if not profile and not guardName and not friendly and not compact then
 				local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 58
 				plate.gui.Size = UDim2.fromOffset(width, (if plate.header.Visible then 24 else 5) + (if hasMana then 6 else 0))
 			end
@@ -11999,6 +12009,8 @@ function Controller.Start()
 			local summons = workspace:FindFirstChild("HeroSummons")
 			if summons then for _, model in summons:GetChildren() do visit(model, "Summon", nil) end end
 			local wild=workspace:FindFirstChild("JungleCamps")
+			local guards=workspace:FindFirstChild("BaseGuards")
+			if guards then for _,model in guards:GetChildren() do visit(model,"Minion",nil) end end
 			if wild then for _,model in wild:GetChildren() do visit(model,"Minion",nil) end end
 			local npcs = workspace:FindFirstChild("NPCs")
 			local minions = if npcs then npcs:FindFirstChild("SurvivalMinions") else nil
@@ -16250,7 +16262,7 @@ return HUD
 					<Item class="ModuleScript" referent="RBX7ADD75EAF0CF4AFAAE395834F56ABA9A">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
-							<ProtectedString name="Source">--!strict
+							<ProtectedString name="Source"><![CDATA[--!strict
 local Views = require(script.Parent.NpcViews)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -16263,6 +16275,9 @@ local MadaraMotion = require(script.Parent.MadaraMotion)
 local MadaraCasts = require(Shared.Combat.MadaraCastPoses)
 local ChidoriPoses = require(Shared.Combat.SasukePoses)
 local Poses = require(Shared.Combat.HeroPoses)
+local Windup = require(Shared.Config.MinionConfig).Windup
+local Guard = require(script.Parent.GuardCostume)
+local Visibility = require(script.Parent.KamuiVisibility)
 local Config = require(Shared.Config.AbilityConfig)
 local Combat = require(Shared.Config.CombatConfig)
 local Ids = require(Shared.Config.AnimationIds)
@@ -16271,7 +16286,7 @@ local Reaction = require(Shared.Combat.HitReaction)
 type Prediction = { serial: number, hitAt: number, id: number, key: string, at: number, duration: number }
 type Rig = { visual: Model, model: Model, humanoid: Humanoid, root: BasePart, joints: { RigJoints.Entry }, poses: { [Instance]: CFrame },
 	tracks: { [string]: AnimationTrack }, animations: { Animation }, animate: LocalScript?, animateEnabled: boolean,
-	key: string, track: AnimationTrack?, owned: boolean, wood: boolean }
+	key: string, track: AnimationTrack?, owned: boolean, wood: boolean, guard: string?, weapon: Guard.Weapon? }
 local ItachiMotion = require(script.Parent.ItachiMotion)
 local ZabuzaMotion = require(script.Parent.ZabuzaMotion)
 local NejiMotion = require(script.Parent.NejiMotion)
@@ -16305,7 +16320,7 @@ local function bind(model: Model)
 		return
 	end
 	local humanoid = model:FindFirstChildOfClass("Humanoid"); local root = model:FindFirstChild("HumanoidRootPart")
-	if not humanoid or humanoid.Health &lt;= 0 or (visual==model and humanoid.RigType ~= Enum.HumanoidRigType.R15) or not root or not root:IsA("BasePart") then return end
+	if not humanoid or humanoid.Health <= 0 or (visual==model and humanoid.RigType ~= Enum.HumanoidRigType.R15) or not root or not root:IsA("BasePart") then return end
 	local joints = RigJoints.Collect(visual)
 	if #joints == 0 then return end -- Refresh as streamed limbs arrive; do not require 15 legacy motors.
 	local localOwner = model == Players.LocalPlayer.Character
@@ -16313,7 +16328,9 @@ local function bind(model: Model)
 	local scriptAnimate = if localOwner and animate and animate:IsA("LocalScript") then animate else nil
 	local rig: Rig = { visual=visual, model = model, humanoid = humanoid, root = root, joints = joints, poses = {}, tracks = {}, animations = {},
 		animate = scriptAnimate, animateEnabled = if scriptAnimate then scriptAnimate.Enabled else false,
-		key = "", track = nil, owned = localOwner, wood = visual ~= model and visual:GetAttribute("HeroId") == "Madara" }
+		key = "", track = nil, owned = localOwner, wood = visual ~= model and visual:GetAttribute("HeroId") == "Madara",
+		guard = if model:GetAttribute("GuardName") then visual.Name else nil,
+		weapon = if model:GetAttribute("GuardRanged") then Guard.weapon(visual) else nil }
 	if scriptAnimate and model:GetAttribute("HeroId") then
 		scriptAnimate.Enabled = false
 		local animator = humanoid:FindFirstChildOfClass("Animator")
@@ -16322,7 +16339,7 @@ local function bind(model: Model)
 	rigs[model] = rig
 end
 local function moving(rig: Rig): boolean
-	return (rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude &gt; 1.5
+	return (rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude > 1.5
 end
 local function locomotionKey(rig: Rig): string
 	return if moving(rig) or rig.model:GetAttribute("SummonMoving")==true then "Run" else "Idle"
@@ -16330,19 +16347,30 @@ end
 local woodSwingDuration = .7
 local function active(rig: Rig, now: number, madara: boolean): (string, number, number)
 	local model = rig.model
+	if rig.guard then
+		if model:GetAttribute("CombatState") == "Stunned" then return "Stun", now, 1 end
+		local start = model:GetAttribute("GuardAttackAt")
+		local ranged = model:GetAttribute("GuardRanged") == true
+		local duration = (if ranged then Windup.Ranged else Windup.Melee) + .4
+		if typeof(start) == "number" and now >= start and now < start + duration then
+			local style = if ranged then "GuardThrow" elseif rig.guard == "AnbuWolf" then "GuardSlash" else "GuardCrush"
+			return style, start, duration
+		end
+		return locomotionKey(rig), 0, 1
+	end
  local cloneStrike=model:GetAttribute("CloneRasenganStrikeAt")
- if typeof(cloneStrike)=="number" and now&lt;cloneStrike+.5 then return "RasenganStrike",cloneStrike,.5 end
+ if typeof(cloneStrike)=="number" and now<cloneStrike+.5 then return "RasenganStrike",cloneStrike,.5 end
 	local kcmUntil=model:GetAttribute("KcmRasenganActionUntil");local kcmAt=model:GetAttribute("KcmRasenganActionAt")
- if model:GetAttribute("KcmActive")==true and typeof(kcmUntil)=="number" and typeof(kcmAt)=="number" and now&lt;kcmUntil then
+ if model:GetAttribute("KcmActive")==true and typeof(kcmUntil)=="number" and typeof(kcmAt)=="number" and now<kcmUntil then
   local action=model:GetAttribute("KcmRasenganAction")
   return if action=="RasenRangan" then "OdamaPrepare" elseif action=="RasenKyugan" then "KcmRasenganPull" else "KcmRasenganWave",kcmAt,kcmUntil-kcmAt
  end
  local sageUntil=model:GetAttribute("SageActionUntil");local sageAt=model:GetAttribute("SageActionAt")
- if typeof(sageUntil)=="number" and typeof(sageAt)=="number" and now&lt;sageUntil then
+ if typeof(sageUntil)=="number" and typeof(sageAt)=="number" and now<sageUntil then
   return if model:GetAttribute("SageAction")=="ChoOdama" then "OdamaStrike" else "RasenganStrike",sageAt,sageUntil-sageAt
  end
 	local throwAt=model:GetAttribute("RasenshurikenThrowAt")
- if typeof(throwAt)=="number" and now&gt;=throwAt and now&lt;throwAt+.8 then return "RasenshurikenThrow",throwAt,.8 end
+ if typeof(throwAt)=="number" and now>=throwAt and now<throwAt+.8 then return "RasenshurikenThrow",throwAt,.8 end
 	local variant = model:GetAttribute("RasenganVariant")
 	local technique = if variant=="PlanetaryRasengan" then "Odama" elseif variant=="RasenRenShuriken" then "Rasenshuriken" elseif variant == "Odama" or variant == "Rasenshuriken" then variant else "Rasengan"
 	local function attackKey(key: string): string
@@ -16350,52 +16378,52 @@ local function active(rig: Rig, now: number, madara: boolean): (string, number, 
 	end
 	if model:GetAttribute("NativeMeditationClone")==true then return "Meditation",now,1 end
 	local sageReady=model:GetAttribute("SageReadyAt")
- if model:GetAttribute("SagePhase")=="Preparing" and typeof(sageReady)=="number" and now&lt;sageReady then return "SagePrepare",now,1 end
+ if model:GetAttribute("SagePhase")=="Preparing" and typeof(sageReady)=="number" and now<sageReady then return "SagePrepare",now,1 end
  local rangedUntil=model:GetAttribute("RangedPreparingUntil");local rangedAt=model:GetAttribute("RangedCastStartedAt")
- if typeof(rangedUntil)=="number" and typeof(rangedAt)=="number" and now&lt;rangedUntil then
-  if now&lt;rangedAt+1.3 then return "RasenganPrepare",rangedAt,1.3 else return "RasenganStrike",rangedAt+1.3,.2 end
+ if typeof(rangedUntil)=="number" and typeof(rangedAt)=="number" and now<rangedUntil then
+  if now<rangedAt+1.3 then return "RasenganPrepare",rangedAt,1.3 else return "RasenganStrike",rangedAt+1.3,.2 end
  end
  local selfPause = model:GetAttribute("RasenganSelfPauseUntil")
-	local ownPause = typeof(selfPause)=="number" and now&lt;selfPause
+	local ownPause = typeof(selfPause)=="number" and now<selfPause
 	local phase = model:GetAttribute("RasenganPhase")
 	local impact = model:GetAttribute("RasenganImpactAt")
-	if phase=="Consumed" and ownPause and typeof(impact)=="number" and impact&gt;now then
+	if phase=="Consumed" and ownPause and typeof(impact)=="number" and impact>now then
 		local impactDelay = if technique == "Rasenshuriken" then .5 else 1
 		return technique.."Strike",impact-impactDelay,impactDelay
 	end
 	local rasenganAt = model:GetAttribute("RasenganStartedAt"); local ready = model:GetAttribute("RasenganReadyAt")
 	-- Begin gathering immediately, including the one-second selection window.
 	-- Presentation alone never introduces a new movement or input lock.
-	if phase=="Preparing" and typeof(rasenganAt)=="number" and typeof(ready)=="number" and now&gt;=rasenganAt and now&lt;ready then return technique.."Prepare",rasenganAt,ready-rasenganAt end
+	if phase=="Preparing" and typeof(rasenganAt)=="number" and typeof(ready)=="number" and now>=rasenganAt and now<ready then return technique.."Prepare",rasenganAt,ready-rasenganAt end
 	if model:GetAttribute("RasenganHelper")==true then return "RasenganHelper",0,1 end
 	if model:GetAttribute("CombatState") == "Stunned" then return "Stun", now, 1 end
  local chidoriAt=model:GetAttribute(if model:GetAttribute("HeroId")=="Kakashi" then "RaikiriImpactAt" else "ChidoriImpactAt")
- if typeof(chidoriAt)=="number" and now&gt;=chidoriAt and now&lt;chidoriAt+.52 then return "ChidoriImpact",chidoriAt,.52 end
+ if typeof(chidoriAt)=="number" and now>=chidoriAt and now<chidoriAt+.52 then return "ChidoriImpact",chidoriAt,.52 end
 	local ability = model:GetAttribute("AbilityId")
 	if typeof(ability) == "string" and ability ~= "" then
 		local at = model:GetAttribute("AbilityStartedAt"); local ends = model:GetAttribute("AbilityEndsAt")
-		if typeof(at) == "number" and typeof(ends) == "number" and now &lt; ends then return ability, at, ends - at end
+		if typeof(at) == "number" and typeof(ends) == "number" and now < ends then return ability, at, ends - at end
 	end
 	local intent = if rig.owned then prediction else nil
 	if madara then
-		local avatar = ((model:GetAttribute("MadaraForm") or 0) :: number) &gt;= 2
+		local avatar = ((model:GetAttribute("MadaraForm") or 0) :: number) >= 2
 		if rig.wood then
 			local swing = model:GetAttribute("SummonSwingAt")
-			if not avatar and typeof(swing) == "number" and now &lt; swing + woodSwingDuration then
+			if not avatar and typeof(swing) == "number" and now < swing + woodSwingDuration then
 				return "Punch1", swing, woodSwingDuration
 			end
 		else
-			local key, at, duration = MadaraMotion.gesture(model, now, if intent and now &lt; intent.at + intent.duration then intent.at else 0)
+			local key, at, duration = MadaraMotion.gesture(model, now, if intent and now < intent.at + intent.duration then intent.at else 0)
 			if key then return key, at, duration end
 		end
 		-- Susanoo's separate arms perform the actual strike in the large forms.
 		if avatar or rig.wood then return locomotionKey(rig), 0, 1 end
 	end
-	if intent and now &lt; intent.at + intent.duration then return attackKey(intent.key), intent.at, intent.duration end
+	if intent and now < intent.at + intent.duration then return attackKey(intent.key), intent.at, intent.duration end
 	local swingAt = model:GetAttribute("SummonSwingAt")
-	if typeof(swingAt) == "number" and now &lt; swingAt + 0.28 then return "Punch" .. tostring(model:GetAttribute("SummonSwingStep") or 1), swingAt, 0.28 end
+	if typeof(swingAt) == "number" and now < swingAt + 0.28 then return "Punch" .. tostring(model:GetAttribute("SummonSwingStep") or 1), swingAt, 0.28 end
 	local ends, at = model:GetAttribute("CombatAttackEndsAt"), model:GetAttribute("CombatLastAttackAt")
-	if typeof(ends) == "number" and typeof(at) == "number" and now &lt; ends then
+	if typeof(ends) == "number" and typeof(at) == "number" and now < ends then
 		local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 		local move = if profile then AttackRules.strike(profile.MeleeStyle, (model:GetAttribute("CombatStrikeStep") or 1) :: number) else nil
 		return attackKey(if move then move.key else "Punch1"), at, ends - at
@@ -16404,10 +16432,10 @@ local function active(rig: Rig, now: number, madara: boolean): (string, number, 
 	if model:GetAttribute("HeroId")=="Kakashi" and typeof(gesture)=="number" then
 		local id=tostring(model:GetAttribute("KakashiGesture"))
 		local duration=KakashiCasts.duration[id]
-		if duration and now&lt;gesture+duration then return id,gesture,duration end
+		if duration and now<gesture+duration then return id,gesture,duration end
 	end
  local castAt=model:GetAttribute("SasukeCastPoseAt");local castUntil=model:GetAttribute("SasukeCastPoseUntil")
- if typeof(castAt)=="number" and typeof(castUntil)=="number" and now&lt;castUntil then return "SasukeCast:"..tostring(model:GetAttribute("SasukeCastPose")),castAt,castUntil-castAt end
+ if typeof(castAt)=="number" and typeof(castUntil)=="number" and now<castUntil then return "SasukeCast:"..tostring(model:GetAttribute("SasukeCastPose")),castAt,castUntil-castAt end
 	return locomotionKey(rig), 0, 1
 end
 local function hasPublished(rig: Rig, key: string, at: number, duration: number): boolean
@@ -16424,7 +16452,7 @@ local function hasPublished(rig: Rig, key: string, at: number, duration: number)
 			local ok, loaded = pcall(function() return animator:LoadAnimation(animation) end)
 			if ok then track = loaded; rig.tracks[key] = loaded end
 		end
-		if track and track.Length &gt; 0 then
+		if track and track.Length > 0 then
 			if rig.track ~= track or rig.key ~= key then
 				if rig.track then rig.track:Stop(Combat.AnimationFadeTime) end
 				track.Looped = key == "Idle" or key == "Run" or key == "Stun"
@@ -16436,7 +16464,7 @@ local function hasPublished(rig: Rig, key: string, at: number, duration: number)
 		end
 	end
 	for _, track in animator:GetPlayingAnimationTracks() do
-		if track.Animation and track.Animation.AnimationId == id and track.Length &gt; 0 and track.IsPlaying then return true end
+		if track.Animation and track.Animation.AnimationId == id and track.Length > 0 and track.IsPlaying then return true end
 	end
 	return false
 end
@@ -16451,17 +16479,17 @@ local function swingView(rig: Rig, now: number): CFrame?
 	local target = if focus and focus:IsA("ObjectValue") then focus.Value else nil
 	local body = if target and target.Parent then target:FindFirstChild("HumanoidRootPart") else nil
 	local at, hit, ends = model:GetAttribute("CombatLastAttackAt"), model:GetAttribute("CombatAttackHitAt"), model:GetAttribute("CombatAttackEndsAt")
-	if not profile or profile.MaxTargetDistance &gt; AttackRules.LungeReach or not body or not body:IsA("BasePart")
+	if not profile or profile.MaxTargetDistance > AttackRules.LungeReach or not body or not body:IsA("BasePart")
 		or typeof(at) ~= "number" or typeof(hit) ~= "number" or typeof(ends) ~= "number" then return nil end
 	local offset = (body.Position - rig.root.Position)*flat
 	local distance = offset.Magnitude
-	if distance &lt; .05 then return nil end
+	if distance < .05 then return nil end
 	local radius = (target :: Instance):GetAttribute("CombatBodyRadius")
 	local gap = distance - profile.MaxTargetDistance - (if typeof(radius) == "number" then math.max(0, radius) else 0)
 	local turn, step = AttackRules.swingView(now, at, hit, ends, gap)
-	if turn &lt;= 0 then return nil end
+	if turn <= 0 then return nil end
 	local direction = rig.root.CFrame:VectorToObjectSpace(offset/distance)*flat
-	if direction.Magnitude &lt; .05 then return nil end
+	if direction.Magnitude < .05 then return nil end
 	direction = direction.Unit
 	return CFrame.new(direction*step)*CFrame.Angles(0, math.atan2(-direction.X, -direction.Z)*turn, 0)
 end
@@ -16474,7 +16502,7 @@ end
 function Motion.GetDiagnostics(model: Model): (string?, number)
 	local rig = rigs[model]; if not rig then return nil, 0 end
 	local moved = 0
-	for _, entry in rig.joints do local x, y, z = entry.joint.Transform:ToOrientation(); if math.abs(x) + math.abs(y) + math.abs(z) &gt; 0.05 then moved += 1 end end
+	for _, entry in rig.joints do local x, y, z = entry.joint.Transform:ToOrientation(); if math.abs(x) + math.abs(y) + math.abs(z) > 0.05 then moved += 1 end end
 	return rig.key, moved
 end
 function Motion.Start()
@@ -16485,7 +16513,7 @@ function Motion.Start()
 	-- Animator evaluates after PreAnimation. Apply fallback joint transforms in PreSimulation.
 	RunService.PreSimulation:Connect(function(dt)
 		local now = workspace:GetServerTimeNow()
-		if now &gt;= nextScan then
+		if now >= nextScan then
 			nextScan = now + 0.25
 			for _, player in Players:GetPlayers() do if player.Character then bind(player.Character) end end
 			local summons = workspace:FindFirstChild("HeroSummons")
@@ -16499,7 +16527,7 @@ function Motion.Start()
 		local view = CameraRules.view(workspace.CurrentCamera)
 		debug.profilebegin("Combat.HeroPose")
 		for model, rig in rigs do
-			if rig.visual~=Views.get(model) or not model:IsDescendantOf(workspace) or rig.humanoid.Health &lt;= 0 then remove(model); continue end
+			if rig.visual~=Views.get(model) or not model:IsDescendantOf(workspace) or rig.humanoid.Health <= 0 then remove(model); continue end
 			if rig.owned and model:GetAttribute("HeroId") then
 				local animate = model:FindFirstChild("Animate")
 				if animate and animate:IsA("LocalScript") then
@@ -16509,17 +16537,20 @@ function Motion.Start()
 			end
 			if not rig.owned and not CameraRules.intersects(view, rig.root.Position, 8) then
 				-- Large forms and linked throws can reach into the frame.
-				local large = model:GetAttribute("KuramaActive") or ((model:GetAttribute("SusanooForm") or 0) :: number) &gt;= 3
-					or ((model:GetAttribute("MadaraForm") or 0) :: number) &gt;= 2
-				if not (large and CameraRules.intersects(view, rig.root.Position, 40)) and not GuyMotion.victim(model, now) then continue end
+				local large = model:GetAttribute("KuramaActive") or ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3
+					or ((model:GetAttribute("MadaraForm") or 0) :: number) >= 2
+				if not (large and CameraRules.intersects(view, rig.root.Position, 40)) and not GuyMotion.victim(model, now) then
+					if rig.weapon then Guard.extend(rig.weapon,nil,0) end
+					continue
+				end
 			end
 			if (rig.wood or model:GetAttribute("NativeNarutoClone")==true) and model:GetAttribute("CombatState")~="Stunned"
 				and not model:GetAttribute("RasenganVisible")
-				and now &gt;= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+(if rig.wood then woodSwingDuration else .28)
-				and now &gt;= ((model:GetAttribute("CloneRasenganStrikeAt") or 0) :: number)+.5
-				and now &gt;= ((model:GetAttribute("PawHitAt") or 0) :: number)+.44
-				and now &gt;= ((model:GetAttribute("ChidoriHitAt") or 0) :: number)+.62
-				and now &gt;= ((model:GetAttribute("MeleeHitAt") or 0) :: number)+.18
+				and now >= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+(if rig.wood then woodSwingDuration else .28)
+				and now >= ((model:GetAttribute("CloneRasenganStrikeAt") or 0) :: number)+.5
+				and now >= ((model:GetAttribute("PawHitAt") or 0) :: number)+.44
+				and now >= ((model:GetAttribute("ChidoriHitAt") or 0) :: number)+.62
+				and now >= ((model:GetAttribute("MeleeHitAt") or 0) :: number)+.18
 				and not GuyMotion.victim(model,now) then
 				local key=if model:GetAttribute("SummonMoving")==true then "Run" else "Idle"
 				if rig.wood then MadaraMotion.update(model, rig.visual, now, dt, key) end
@@ -16546,11 +16577,16 @@ function Motion.Start()
 			end
 			local hero = if rig.wood then "Madara" else model:GetAttribute("HeroId")
 			local key, at, duration = active(rig, now, hero == "Madara")
+			if rig.weapon then
+				local elapsed = now - at - Guard.throwAt
+				local aim = if key == "GuardThrow" and elapsed >= 0 then model:GetAttribute("GuardAim") else nil
+				Guard.extend(rig.weapon,if typeof(aim)=="Vector3" and Visibility.visibleAt(aim) then aim else nil,elapsed)
+			end
 			if hero == "Madara" then MadaraMotion.update(model, rig.visual, now, dt, key) end
 			if rig.track and rig.key ~= key then rig.track:Stop(Combat.AnimationFadeTime); rig.track = nil end
 			local holding = model:GetAttribute("RasenganVisible")==true and (key=="Idle" or key=="Run")
-			local summoning = now &lt; ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
-			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)&gt;now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)&gt;now)
+			local summoning = now < ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
+			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
 			local linked = GuyMotion.victim(model,now)
 			local published = not linked and hero~="Madara" and hero~="Itachi" and hero~="Zabuza" and hero~="Neji" and hero~="Guy" and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
 			rig.key = key
@@ -16562,7 +16598,7 @@ function Motion.Start()
 				end
 				table.clear(rig.poses); continue
 			end
-			if not linked and not hero and not model:GetAttribute("KakashiLightningClone") and (key == "Idle" or key == "Run") then
+			if not linked and not hero and not rig.guard and not model:GetAttribute("KakashiLightningClone") and (key == "Idle" or key == "Run") then
 				for _, entry in rig.joints do if entry.joint.Parent then entry.joint.Transform = Reaction.Offset(model,entry.key,now) end end
 				table.clear(rig.poses); continue
 			end
@@ -16571,7 +16607,12 @@ function Motion.Start()
 			local contact: number? = nil
 			local strike: Poses.Pose? = nil
 			local kicking = false
-			if rig.wood and key == "Punch1" then
+			if rig.guard and key:sub(1,5) == "Guard" then
+				local throwing = key == "GuardThrow"
+				local release = if throwing then Guard.throwAt else Windup.Melee
+				contact = release / duration
+				strike = Poses.melee(key,1,progress,contact)
+			elseif rig.wood and key == "Punch1" then
 				-- The unarmoured wood clone hits at SummonSwingAt. Start at
 				-- contact; only the follow-through remains to be shown.
 				contact = .36
@@ -16579,12 +16620,12 @@ function Motion.Start()
 				strike = Poses.melee("Madara", 1, progress, contact)
 			elseif model:GetAttribute("EntityKind") == "Hero" and (key:match("^Punch%d$") or (hero=="Zabuza" and key=="HeavyPunch")) then
 				local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
-				if profile and profile.MeleeStyle == "Shinobi" and (profile.MaxTargetDistance &lt;= 6 or hero=="Zabuza") then
+				if profile and profile.MeleeStyle == "Shinobi" and (profile.MaxTargetDistance <= 6 or hero=="Zabuza") then
 					local intent = if rig.owned then prediction else nil
 					local predicted = intent and intent.at == at and intent.key == key
 					local numberInSeries = if predicted and intent then intent.serial else (model:GetAttribute("CombatAttackSerial") or 1) :: number
 					local hit = if predicted and intent then intent.hitAt else model:GetAttribute("CombatAttackHitAt")
-					local point = if typeof(hit) == "number" and hit &gt; at and hit &lt; at + duration then (hit-at)/duration else .36
+					local point = if typeof(hit) == "number" and hit > at and hit < at + duration then (hit-at)/duration else .36
 					serial, contact = numberInSeries, point
 					if not kakashiAction then
 						strike, kicking = Poses.melee(tostring(hero), numberInSeries, progress, point)
@@ -16592,6 +16633,8 @@ function Motion.Start()
 				end
 			end
 			local pose: Poses.Pose = strike or Poses.sample(key,now,progress)
+			-- Keep the shared running stride and trail the blade behind the hand.
+			if rig.guard and key == "Run" then pose.RightWrist = {-1.52,0,0} end
 			if hero=="Nagato" or (hero=="Madara" and key=="NagatoGesture") then NagatoMotion.pose(model,now,pose) end
 			if hero=="Madara" then pose=MadaraCasts.apply(key, progress, pose) end
 			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
@@ -16599,8 +16642,8 @@ function Motion.Start()
 				if KakashiCasts.duration[key] then
 					local focus=model:GetAttribute("KakashiFocus")
 					local dir=if typeof(focus)=="Vector3" then rig.root.CFrame:PointToObjectSpace(focus) else Vector3.zero
-					local yaw=if dir.Magnitude&gt;1 then math.clamp(math.atan2(-dir.X,-dir.Z),-1.25,1.25) else 0
-					local pitch=if dir.Magnitude&gt;1 then math.clamp(math.asin(dir.Unit.Y),-.58,.58) else 0
+					local yaw=if dir.Magnitude>1 then math.clamp(math.atan2(-dir.X,-dir.Z),-1.25,1.25) else 0
+					local pitch=if dir.Magnitude>1 then math.clamp(math.asin(dir.Unit.Y),-.58,.58) else 0
 					pose=KakashiCasts.sample(key,progress,pose,yaw,pitch)
 				else pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
 			end
@@ -16614,7 +16657,7 @@ function Motion.Start()
 			local movingStrike = contact ~= nil and not kicking and (strike ~= nil or hero == "Sasuke")
 			local movingCast = hero=="Madara" and key~="Stun" and key~="Idle" and key~="Run"
 			if (movingStrike or movingCast or key == "RasenganPrepare" or key == "OdamaPrepare" or key == "RasenshurikenPrepare" or key == "SasukeCast:KirinPrepare")
-				and ((rig.wood and model:GetAttribute("SummonMoving")==true) or (rig.humanoid.WalkSpeed &gt; 0 and moving(rig))) then
+				and (((rig.wood or rig.guard) and model:GetAttribute("SummonMoving")==true) or (rig.humanoid.WalkSpeed > 0 and moving(rig))) then
 				Poses.useStride(pose, now)
 			end
 			local clipPose = if hero=="Zabuza" then ZabuzaMotion.sample(model,now,key,progress,serial,contact) elseif hero=="Itachi" then ItachiMotion.sample(model,now,key,progress,serial,contact) elseif hero=="Neji" then NejiMotion.sample(model,now,key,progress,serial,contact) else nil
@@ -16650,7 +16693,7 @@ function Motion.Start()
 	end)
 end
 return Motion
-</ProtectedString>
+]]></ProtectedString>
 							<string name="ScriptGuid">{853E9549-3520-4ED3-9F96-89EA3CC8E7B5}</string>
 							<BinaryString name="AttributesSerialize"></BinaryString>
 							<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -18539,10 +18582,459 @@ return Motion
 							<UniqueId name="UniqueId">a0daa2fa97e2512e9784e8d93e9e59c6</UniqueId>
 						</Properties>
 					</Item>
-					<Item class="ModuleScript" referent="RBXACB54ED322154F0A8BA1B70560D260C8">
+					<Item class="ModuleScript" referent="RBXD7876C1D98AF50D080FEECA2CC1BCBCF"><Properties><string name="Name">AnbuCostume</string><ProtectedString name="Source"><![CDATA[--!strict
+-- The two sentries share the same R15 uniform. Mask, hairstyle and equipment
+-- distinguish the two roles, including from above and from behind.
+type Add = (string, string, Vector3, Color3, CFrame, Enum.PartType?, Enum.Material?) -> Part
+local v, cf, rot, rgb = Vector3.new, CFrame.new, CFrame.Angles, Color3.fromRGB
+local ball, cylinder, wedge = Enum.PartType.Ball, Enum.PartType.Cylinder, Enum.PartType.Wedge
+local upright, forward = rot(0,0,math.pi/2), rot(0,math.pi/2,0)
+local ink, cloth, glove = rgb(18,21,34), rgb(43,50,69), rgb(31,36,51)
+local porcelain, rim = rgb(251,244,222), rgb(162,168,177)
+local steel, shadow, silver = rgb(161,176,187), rgb(88,102,120), rgb(218,229,234)
+local vermilion, indigo, brass = rgb(193,43,43), rgb(34,67,103), rgb(224,174,97)
+local skin = rgb(222,167,133)
+
+local function mask(add: Add, fox: boolean)
+	local paint = if fox then vermilion else indigo
+	add("Head","MaskBand",v(.135,1.34,1.34),glove,cf(0,.07,0)*upright,cylinder)
+	add("Head","MaskRim",v(1.49,1.30,.57),rim,cf(0,.02,-.47),ball)
+	add("Head","Porcelain",v(1.45,1.26,.56),porcelain,cf(0,.03,-.52),ball)
+
+	-- Tangent frames on the moulded shell keep the painted strokes on the
+	-- cheeks instead of floating in front of them at oblique camera angles.
+	local function stroke(name: string, x: number, y: number, angle: number, w: number, h: number, color: Color3, lift: number)
+		local d = math.sqrt(1 - (x/.725)^2 - ((y-.03)/.63)^2)
+		local p = v(x,y,-.52-.28*d)
+		local normal = v(x/.725^2,(y-.03)/.63^2,-d/.28).Unit
+		local tangent = CFrame.lookAt(p+normal*lift,p+normal)*rot(0,0,angle)
+		add("Head",name,v(w,h,.047),color,tangent,ball)
+	end
+	for _,s in {-1,1} do
+		local height = if fox then .635 else .442
+		local ear = cf(.476*s,.53,-.49)*rot(0,0,s*(if fox then .11 else .29))*rot(0,s*math.pi/2,0)
+		add("Head","MaskEar",v(.244,height,.45),porcelain,ear,wedge)
+		add("Head","EarEnamel",v(.04,height*.64,.255),paint,ear*cf(.12*s,-.04,.032),wedge)
+		local slant = s*(if fox then .365 else .19)
+		stroke("PaintedLid",.335*s,.103,slant,.5,.19,paint,0)
+		stroke("EyeSlit",.30*s,.068,slant,.39,.124,ink,.018)
+		if fox then
+			stroke("Whisker",.415*s,-.125,.33*s,.36,.081,paint,0)
+			stroke("Whisker",.366*s,-.245,.33*s,.289,.065,paint,0)
+		else
+			stroke("Fang",.39*s,-.132,1.16*s,.44,.091,paint,0)
+			stroke("FangTip",.25*s,-.324,.59*s,.256,.075,paint,0)
+			stroke("WolfBrow",.176*s,.333,.82*s,.341,.089,paint,0)
+		end
+		add("Head","Mouth",v(.145,.028,.035),ink,cf(.06*s,-.334,-.807)*rot(0,0,-.37*s))
+	end
+	if fox then
+		add("Head","BrowSeal",v(.171,.171,.042),vermilion,cf(0,.334,-.761)*rot(.239,0,math.pi/4))
+	end
+	add("Head","Muzzle",v(if fox then .39 else .475,.367,.256),porcelain,cf(0,-.236,-.706),ball)
+	add("Head","Nose",v(.171,.095,.067),ink,cf(0,-.217,-.822),ball)
+end
+
+local function hair(add: Add, fox: boolean)
+	local hairColor = if fox then rgb(51,37,51) else rgb(47,64,87)
+	local light = if fox then rgb(92,56,66) else rgb(78,99,123)
+	add("Head","Crown",v(1.475,.873,1.31),hairColor,cf(0,.406,.085),ball)
+	for _,s in {-1,1} do
+		add("Head","Temple",v(.30,.812,.454),hairColor,cf(.58*s,.112,-.098)*rot(.2,0,.11*s),wedge)
+	end
+	if fox then
+		-- High tied tail, well above the scroll at the waist.
+		local tie = cf(0,.67,.583)*rot(-.51,0,0)
+		add("Head","HairTie",v(.235,.43,.43),vermilion,tie*forward,cylinder)
+		add("Head","TieBead",v(.086,.456,.456),brass,tie*cf(0,0,.024)*forward,cylinder)
+		add("Head","TopKnot",v(.61,.551,.66),light,cf(0,.797,.9),ball)
+		for _,s in {-1,1} do
+			add("Head","FoxTail",v(.38,1.065,.525),hairColor,cf(.149*s,.411,1.058)*rot(2.84,.36*s,.172*s),wedge)
+		end
+	else
+		for i = -2,2 do
+			add("Head","WolfMane",v(.39,.715,.71),if i%2==0 then hairColor else light,
+				cf(.29*i,.689-.066*math.abs(i),.244)*rot(.52,.33*i,-.32*i),wedge)
+		end
+	end
+end
+
+local function uniform(rig: Model, add: Add, fox: boolean)
+	local function size(name: string): Vector3
+		return (rig:FindFirstChild(name) :: BasePart).Size
+	end
+	for _,part in rig:GetChildren() do
+		local name: string = part.Name
+		if part:IsA("BasePart") and name~="HumanoidRootPart" then
+			part.Color = if name:find("UpperArm") then skin
+				elseif name:find("Hand") or name:find("Foot") or name=="Head" then glove else cloth
+			part.Material = Enum.Material.SmoothPlastic
+		end
+	end
+	local torso = size("UpperTorso")
+	local z, top = torso.Z/2, torso.Y/2
+	local accent = if fox then vermilion else indigo
+	add("UpperTorso","Collar",v(.24,1.59,1.27),accent,cf(0,top-.025,0)*upright,cylinder)
+	add("UpperTorso","Backplate",v(1.858,1.203,.125),shadow,cf(0,-.093,z+.043))
+	add("UpperTorso","PlateTrim",v(1.986,1.25,.11),ink,cf(0,-.105,-z-.027))
+	add("UpperTorso","Chestplate",v(1.899,.63,.132),steel,cf(0,.174,-z-.061))
+	add("UpperTorso","UpperLame",v(1.87,.242,.106),shadow,cf(0,-.292,-z-.064))
+	add("UpperTorso","LowerLame",v(1.878,.237,.094),steel,cf(0,-.568,-z-.054))
+	for _,side in {"Right","Left"} do
+		local s = if side=="Right" then 1 else -1
+		local strap = cf(.696*s,top-.164,-.033)*rot(0,0,-.126*s)
+		add("UpperTorso","ShoulderStrap",v(.265,.48,torso.Z+.252),shadow,strap)
+		add("UpperTorso","ShoulderClasp",v(.305,.174,.067),silver,strap*cf(0,-.042,-z-.108))
+		add("UpperTorso","Stud",v(.071,.071,.04),ink,strap*cf(0,-.042,-z-.143),ball)
+
+		local arm, forearm, leg, foot = side.."UpperArm",side.."LowerArm",side.."LowerLeg",side.."Foot"
+		local a, f, l, b = size(arm), size(forearm), size(leg), size(foot)
+		add(arm,"Sleeve",v(a.X+.025,.217,a.Z+.026),glove,cf(0,a.Y/2-.081,0))
+		local brand = cf(.135*s,-.021,-a.Z/2)
+		add(arm,"Flame",v(.038,.346,.346),vermilion,brand*forward,cylinder)
+		add(arm,"Ember",v(.036,.207,.207),skin,brand*cf(-.027*s,.018,-.012)*forward,cylinder)
+		add(arm,"FlameTongue",v(.28,.069,.039),vermilion,brand*cf(.112*s,.106,-.003)*rot(0,0,.99*s),ball)
+		add(forearm,"Bracer",v(f.X+.032,f.Y*.73,f.Z+.053),steel,cf(0,.025,0))
+		add(forearm,"Cuff",v(f.X+.046,.125,f.Z+.07),shadow,cf(0,-f.Y*.31,0))
+		local hand = size(side.."Hand")
+		add(side.."Hand","Glove",v(hand.X+.012,hand.Y+.014,hand.Z+.016),glove,cf())
+		add(side.."Hand","GlovePlate",v(.064,.196,.461),silver,cf(s*size(side.."Hand").X/2,0,0))
+		add(leg,"LegWrap",v(l.X+.02,l.Y*.464,l.Z+.024),rim,cf(0,-l.Y*.22,0))
+		add(leg,"WrapFold",v(l.X+.03,.109,l.Z+.035),silver,cf(0,-l.Y*.164,0))
+		add(foot,"Sandal",v(b.X+.016,.084,b.Z+.047),ink,cf(0,-b.Y/2+.042,-.018))
+		add(foot,"Toes",v(.708,.136,.145),skin,cf(0,-.004,-b.Z/2+.013))
+	end
+	local belt = size("LowerTorso")
+	add("LowerTorso","Sash",v(belt.X+.04,belt.Y*.808,belt.Z+.054),glove,cf(0,0,0))
+	add("LowerTorso","BeltPlate",v(.463,.207,.069),shadow,cf(0,0,-belt.Z/2-.044))
+	add("LowerTorso","Clasp",v(.14,.14,.049),brass,cf(0,0,-belt.Z/2-.08)*rot(0,0,math.pi/4))
+	local thigh = size("RightUpperLeg")
+	for _,y in {-.236,.046} do
+		add("RightUpperLeg","ThighStrap",v(thigh.X+.015,.116,thigh.Z+.027),rim,cf(0,y,0))
+	end
+	add("RightUpperLeg","KunaiPouch",v(.165,.543,.515),ink,cf(thigh.X/2+.068,-.106,.035))
+end
+
+-- Both grips point down local -Z. All blade segments follow the attack wrist.
+local grip = cf(.07,-.05,0)*rot(0,-.23,0)*rot(-.26,0,0)
+local function sword(add: Add)
+	local sheath = cf(0,.025,.695)*rot(0,0,-.82)
+	add("UpperTorso","Scabbard",v(.199,2.831,.197),ink,sheath)
+	for _,s in {-1,1} do
+		add("UpperTorso","ScabbardCap",v(.224,.117,.224),brass,sheath*cf(0,s*1.373,0))
+	end
+	add("RightHand","Hilt",v(1.323,.167,.167),ink,grip*forward,cylinder)
+	add("RightHand","Pommel",v(.103,.193,.193),brass,grip*cf(0,0,.653)*forward,cylinder)
+	add("RightHand","Guard",v(.092,.544,.426),ink,grip*cf(0,0,-.623)*forward,cylinder)
+	add("RightHand","Habaki",v(.113,.209,.172),brass,grip*cf(0,0,-.745))
+	add("RightHand","Blade",v(.083,.149,2.24),shadow,grip*cf(0,0,-1.94))
+	add("RightHand","Edge",v(.086,.07,2.246),silver,grip*cf(0,-.103,-1.94))
+	add("RightHand","Kissaki",v(.084,.211,.474),silver,grip*cf(0,-.028,-3.285)*rot(0,0,math.pi),wedge)
+end
+
+local function kunai(add: Add)
+	add("LowerTorso","Scroll",v(1.818,.50,.50),porcelain,cf(0,.038,.773),cylinder)
+	for _,s in {-1,1} do
+		add("LowerTorso","ScrollSeal",v(.135,.526,.526),vermilion,cf(.484*s,.038,.773),cylinder)
+		add("LowerTorso","ScrollCap",v(.157,.544,.544),ink,cf(.887*s,.038,.773),cylinder)
+	end
+	add("RightHand","KunaiGrip",v(1.128,.143,.143),rim,grip*forward,cylinder)
+	add("RightHand","KunaiPommel",v(.103,.342,.342),ink,grip*cf(0,0,.689),cylinder)
+	add("RightHand","PommelEye",v(.112,.189,.189),rim,grip*cf(0,0,.689),cylinder)
+	add("RightHand","KunaiWrap",v(.144,.191,.191),vermilion,grip*cf(0,0,-.532)*forward,cylinder)
+	for _,s in {-1,1} do
+		local frame = grip*rot(0,0,if s==1 then 0 else math.pi)
+		local tone = if s==1 then shadow else silver
+		add("RightHand","KunaiHeel",v(.098,.199,.19),tone,frame*cf(0,.097,-.676)*rot(0,math.pi,0),wedge)
+		add("RightHand","KunaiPoint",v(.098,.199,.801),tone,frame*cf(0,.097,-1.164),wedge)
+	end
+end
+
+return function(rig: Model, ranged: boolean, add: Add)
+	uniform(rig,add,ranged)
+	hair(add,ranged)
+	mask(add,ranged)
+	if ranged then kunai(add) else sword(add) end
+end
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBXD5A393EF724E526A9ACD84E747573520"><Properties><string name="Name">GedoCostume</string><ProtectedString name="Source"><![CDATA[--!strict
+-- A pair carved from the same root. The club bearer has a low, wide crown
+-- and a plated jaw. The chain keeper has a tall split crown and a long veil.
+type Add = (body: string, name: string, size: Vector3, color: Color3, offset: CFrame,
+	shape: Enum.PartType?, material: Enum.Material?) -> Part
+
+local v, cf, rot = Vector3.new, CFrame.new, CFrame.Angles
+local rgb = Color3.fromRGB
+local ink, iron, steel = rgb(23,19,29), rgb(45,41,53), rgb(80,72,78)
+local char, bark, honey = rgb(82,45,34), rgb(150,85,46), rgb(205,137,71)
+local cord, silk, brass = rgb(110,27,37), rgb(186,44,44), rgb(234,171,84)
+local ivory, flame, spark = rgb(246,218,164), rgb(255,86,28), rgb(255,206,88)
+local cylinder, ball, neon = Enum.PartType.Cylinder, Enum.PartType.Ball, Enum.Material.Neon
+local up, front = rot(0,0,math.pi/2), rot(0,math.pi/2,0)
+local grip = rot(0,-.13,0)
+
+-- A corner wedge tapers in two directions. Compensate for its offset apex so
+-- connected pieces of a branch meet even when they point in opposite directions.
+local function tine(add: Add, body: string, root: Vector3, tip: Vector3, w: number, d: number, color: Color3)
+	local delta = tip-root
+	local h = math.sqrt(delta:Dot(delta) - (w*w+d*d)/4)
+	local axis = CFrame.fromMatrix(root,delta:Cross(Vector3.zAxis).Unit,delta.Unit)
+	local diagonal = v(w/2,h,-d/2).Unit
+	local aim = CFrame.fromAxisAngle(diagonal:Cross(Vector3.yAxis).Unit, math.acos(diagonal.Y))
+	add(body,"RootTip",v(w,h,d),color,axis*aim*cf(0,h/2,0),Enum.PartType.CornerWedge)
+end
+
+local function crown(add: Add, ranged: boolean)
+	local head = "Head"
+	add(head,"Crown",v(1.36,.72,1.32),char,cf(0,.34,.045),ball)
+	add(head,"BrowBand",v(.27,1.33,1.33),if ranged then cord else iron,cf(0,.346,0)*up,cylinder)
+	add(head,"CrownSeal",v(.236,.236,.06),brass,cf(0,.342,-.664)*rot(0,0,math.pi/4))
+	add(head,"CrownEmber",v(.115,.115,.035),flame,cf(0,.342,-.703)*rot(0,0,math.pi/4),nil,neon)
+	for _,s in {-1,1} do
+		local eye = rot(0,-s*.425,0)*cf(0,.044,-.619)*rot(0,0,s*.22)
+		add(head,"EyeSocket",v(.485,.256,.113),ink,eye,ball)
+		add(head,"CoalEye",v(.305,.117,.05),spark,eye*cf(0,0,-.05),ball,neon)
+		add(head,"CarvedBrow",v(.507,.123,.16),honey,eye*cf(0,.125,-.009))
+		add(head,"Cheek",v(.175,.407,.264),char,rot(0,-s*.86,0)*cf(0,-.20,-.556)*rot(0,0,-s*.28))
+		add(head,"TemplePin",v(.225,.353,.353),ink,cf(s*.59,.09,0),cylinder)
+		add(head,"PinCap",v(.049,.192,.192),brass,cf(s*.71,.09,0),cylinder)
+		if ranged then
+			add(head,"Fork",v(.224,.68,.275),bark,cf(s*.423,.606,.041)*rot(.29,0,-s*.28))
+			tine(add,head,v(s*.493,.811,.104),v(s*.32,1.579,.417),.233,.286,honey)
+			tine(add,head,v(s*.478,.739,.083),v(s*.805,1.106,.245),.176,.196,brass)
+			tine(add,head,v(s*.44,.296,.18),v(s*.89,.498,.825),.315,.34,char)
+		else
+			local root = cf(s*.702,.381,-.044)*rot(.06,0,-s*1.15)
+			add(head,"Horn",v(.331,.685,.367),bark,root)
+			add(head,"HornBand",v(.348,.113,.386),brass,root*cf(0,.092,0))
+			tine(add,head,v(s*.913,.463,-.046),v(s*1.154,1.011,-.411),.321,.376,honey)
+			tine(add,head,v(s*.226,.415,.056),v(s*.436,.852,.403),.405,.455,bark)
+		end
+	end
+	if ranged then
+		add(head,"Veil",v(.52,1.312,1.317),ink,cf(0,-.328,0)*up,cylinder)
+		add(head,"VeilHem",v(.09,1.33,1.333),silk,cf(0,-.131,0)*up,cylinder)
+		tine(add,head,v(0,-.146,-.625),v(0,-.609,-.747),.31,.137,brass)
+	else
+		add(head,"Mouth",v(.814,.31,.196),ink,cf(0,-.279,-.565))
+		add(head,"IronJaw",v(.856,.161,.258),iron,cf(0,-.47,-.531))
+		for i = -1,1 do
+			add(head,"Incisor",v(.106,.136,.052),ivory,cf(.135*i,-.204,-.675))
+		end
+		for _,s in {-1,1} do
+			tine(add,head,v(.321*s,-.437,-.639),v(.39*s,-.074,-.769),.156,.173,ivory)
+		end
+	end
+end
+
+local function armor(add: Add, ranged: boolean)
+	local chest = "UpperTorso"
+	add(chest,"Collar",v(.298,1.627,1.41),if ranged then silk else cord,cf(0,.72,0)*up,cylinder)
+	add(chest,"BackPlate",v(1.896,1.337,.175),iron,cf(0,.006,.534))
+	add("LowerTorso","Sash",v(2.057,.342,1.099),cord,cf(0,.017,0))
+	add("LowerTorso","Buckle",v(.396,.26,.108),brass,cf(0,.018,-.557))
+	for _,side in {"Left","Right"} do
+		local s = if side=="Left" then -1 else 1
+		local shoulder, wrist = side.."UpperArm", side.."LowerArm"
+		local thigh, shin = side.."UpperLeg", side.."LowerLeg"
+		add(wrist,"Manacle",v(1.069,.332,1.064),ink,cf(0,-.176,0))
+		add(wrist,"ManacleLip",v(1.082,.07,1.079),brass,cf(0,-.061,0))
+		add(thigh,"Skirt",v(.858,.72,.165),if ranged then cord else iron,cf(.049*s,.142,-.532)*rot(.109,0,0))
+		add(thigh,"SkirtEdge",v(.858,.079,.182),if ranged then silk else bark,cf(.049*s,-.149,-.568)*rot(.109,0,0))
+		add(shin,"Greave",v(.693,.737,.155),iron,cf(0,-.081,-.499))
+		add(shin,"BootStrap",v(1.033,.117,1.114),char,cf(0,-.292,-.03))
+		if ranged then
+			add(shoulder,"ArmBand",v(1.035,.238,1.057),cord,cf(0,.123,0))
+			add(shoulder,"ShoulderClasp",v(.124,.435,.436),brass,cf(s*.514,.11,0),cylinder)
+			add(chest,"CrossWrap",v(.308,1.411,.115),char,cf(.413*s,.103,-.54)*rot(0,0,-s*.747))
+			add(chest,"VeilTail",v(.37,2.081,.139),if s<0 then silk else cord,cf(s*.421,-.129,.787)*rot(-.179,0,s*.26))
+			tine(add,chest,v(.305*s,.121,.687),v(s*1.173,1.265,1.057),.327,.321,honey)
+		else
+			add(shoulder,"Pauldron",v(1.175,.524,1.216),iron,cf(s*.081,.301,0))
+			add(shoulder,"PauldronLip",v(1.19,.116,1.236),bark,cf(s*.082,.526,0))
+			add(shoulder,"ShoulderLame",v(1.065,.301,1.108),ink,cf(s*.053,-.117,0))
+			add(shoulder,"Rivet",v(.161,.161,.078),brass,cf(s*.274,.263,-.607),ball)
+			tine(add,shoulder,v(s*.192,.505,.01),v(s*.771,1.112,.261),.486,.555,honey)
+			tine(add,shoulder,v(s*.445,.325,.155),v(s*.891,.691,.484),.41,.45,bark)
+			tine(add,chest,v(s*.505,-.39,.642),v(s*.806,1.336,1.091),.527,.479,bark)
+		end
+	end
+	if not ranged then
+		add(chest,"Cuirass",v(1.873,.465,.158),iron,cf(0,.342,-.539))
+		add(chest,"BreastLame",v(1.956,.389,.192),steel,cf(0,-.106,-.56))
+		add(chest,"BellyLame",v(1.911,.35,.208),iron,cf(0,-.519,-.577))
+	end
+	local seal = cf(0,.07,if ranged then -.619 else -.68)*rot(0,0,math.pi/4)
+	add(chest,"HeartSocket",v(.621,.621,.135),ink,seal)
+	add(chest,"HeartFrame",v(.486,.486,.086),brass,seal*cf(0,0,-.069))
+	add(chest,"Heart",v(.344,.344,.048),cord,seal*cf(0,0,-.118))
+	add(chest,"HeartEmber",v(.164,.164,.036),flame,seal*cf(0,0,-.148),nil,neon)
+end
+
+local function club(add: Add)
+	local hand = "RightHand"
+	add(hand,"BlackRod",v(2.801,.178,.178),ink,grip*cf(0,0,-.64)*front,cylinder)
+	add(hand,"Pommel",v(.167,.302,.302),brass,grip*cf(0,0,.727)*front,cylinder)
+	add(hand,"GripWrap",v(.292,.196,.196),silk,grip*cf(0,0,-.626)*front,cylinder)
+	local head = grip*cf(0,0,-1.585)
+	add(hand,"Club",v(.52,.52,1.193),ink,head)
+	add(hand,"ClubSpine",v(.528,.528,1.176),iron,head*rot(0,0,math.pi/4))
+	for _,s in {-1,1} do
+		add(hand,"Ferrule",v(.099,.715,.715),brass,head*cf(0,0,s*.487)*front,cylinder)
+		for i=0,3 do
+			local pin = head*rot(0,0,i*math.pi/2)*cf(.303,0,s*.199)
+			add(hand,"Spike",v(.191,.152,.152),steel,pin*rot(math.pi/4,0,0))
+		end
+	end
+	add(hand,"ClubSeal",v(.049,.224,.224),flame,head*cf(0,0,-.595)*front,cylinder,neon)
+end
+
+local function chain(add: Add)
+	local hand = "RightHand"
+	add(hand,"Anchor",v(.179,.457,.457),brass,grip*cf(0,0,-.513)*front,cylinder)
+	-- Interlocking open links, welded to the same moving hand. No physical chain.
+	for i=0,2 do
+		local link = grip*cf(0,0,-.714-i*.361)*rot(0,0,.49+i*math.pi/2)
+		local color = if i==1 then brass else honey
+		for _,s in {-1,1} do
+			add(hand,"LinkSide",v(.079,.077,.527),color,link*cf(.159*s,0,0))
+			add(hand,"LinkEnd",v(.286,.076,.078),color,link*cf(0,0,.224*s))
+		end
+	end
+	add(hand,"ChainWeight",v(.318,.317,.308),ink,grip*cf(0,0,-1.782)*rot(0,0,.745))
+	add(hand,"WeightCore",v(.366,.113,.109),spark,grip*cf(0,0,-1.782)*rot(0,0,.745),cylinder,neon)
+end
+
+return function(rig: Model, ranged: boolean, add: Add)
+	for _,part in rig:GetChildren() do
+		if not part:IsA("BasePart") or part.Name=="HumanoidRootPart" then continue end
+		local wood = part.Name=="Head" or part.Name:find("Arm") or part.Name:find("Hand")
+		part.Color = if wood then bark elseif part.Name=="UpperTorso" then iron else ink
+		part.Material = Enum.Material.SmoothPlastic
+	end
+	crown(add,ranged)
+	armor(add,ranged)
+	if ranged then chain(add) else club(add) end
+end
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX6E9815C9B18051829B70A3D18CB67624"><Properties><string name="Name">GuardCostume</string><ProtectedString name="Source"><![CDATA[--!strict
+-- All four guards share one clean R15 skeleton. NpcViews pools a dressed
+-- copy per post, so only the two guards in a visible courtyard need parts.
+local anbu = require(script.Parent.AnbuCostume)
+local gedo = require(script.Parent.GedoCostume)
+local Minions = require(game:GetService("ReplicatedStorage").Shared.Config.MinionConfig)
+local Guard = {}
+Guard.throwAt = Minions.Windup.Ranged - Minions.ProjectileDuration
+type MovingPart = {weld: Weld, rest: CFrame}
+export type Weapon = {hand: BasePart, pieces: {MovingPart}, tether: Beam?, extended: boolean}
+local function tether(rig: Model, costume: Folder)
+	local base = Instance.new("Attachment")
+	base.Parent = costume:FindFirstChild("Anchor")
+	local tip = Instance.new("Attachment")
+	tip.Parent = costume:FindFirstChild("ChainWeight")
+	local chain = Instance.new("Beam")
+	chain.Name = "ChakraChain"
+	chain.Enabled = false
+	chain.FaceCamera = true
+	chain.Attachment0,chain.Attachment1 = base,tip
+	chain.Width0,chain.Width1 = .145,.145
+	chain.LightEmission = .55
+	local bands = {}
+	for i=0,16 do
+		bands[i+1] = ColorSequenceKeypoint.new(i/16, if i%2==0 then Color3.fromRGB(255,183,52) else Color3.fromRGB(183,42,21))
+	end
+	chain.Color = ColorSequence.new(bands)
+	chain.Segments = 16
+	chain.Transparency = NumberSequence.new(.08)
+	chain.Parent = rig
+end
+-- Extend the existing blade or weight. Nothing is spawned per attack, and
+-- all local weapon parts stay outside collision, targeting and simulation.
+function Guard.weapon(rig: Model): Weapon?
+	if rig.Name ~= "GedoChain" and rig.Name ~= "AnbuFox" then return nil end
+	local pieces: {MovingPart} = {}
+	local costume = rig:FindFirstChild("HeroAppearance") :: Folder
+	for _,p in costume:GetChildren() do
+		if p:GetAttribute("CosmeticBody") ~= "RightHand" then continue end
+		local name = p.Name
+		if name == "ChainWeight" or name == "WeightCore" or name:match("^Kunai") or name=="PommelEye" then
+			local weld = p:FindFirstChildOfClass("Weld") :: Weld
+			table.insert(pieces,{weld=weld,rest=p:GetAttribute("CosmeticOffset") :: CFrame})
+		end
+	end
+	return {hand=rig:FindFirstChild("RightHand") :: BasePart,pieces=pieces,
+		tether=rig:FindFirstChild("ChakraChain") :: Beam?,extended=false}
+end
+
+function Guard.extend(weapon: Weapon, aim: Vector3?, elapsed: number)
+	local tether = weapon.tether
+	local travel = Minions.ProjectileDuration
+	local fraction = if elapsed < 0 then 0 elseif elapsed <= travel then elapsed/travel
+		elseif tether then math.max(0,1-(elapsed-travel)/.15) else 0
+	if not aim or fraction == 0 then
+		if not weapon.extended then return end
+		for _,p in weapon.pieces do p.weld.C0 = p.rest end
+		weapon.extended = false
+		if tether then tether.Enabled=false end
+		return
+	end
+	weapon.extended = true
+	if tether then tether.Enabled=true end
+	local target = weapon.hand.CFrame:PointToObjectSpace(aim)
+	local offset = if tether then Vector3.new(.23,0,-1.77) else Vector3.new(.07,-.05,0)
+	local shift = CFrame.new((target-offset)*fraction)
+	for _,p in weapon.pieces do p.weld.C0 = shift*p.rest end
+end
+
+local designs = {
+	AnbuWolf = {dress = anbu, ranged = false},
+	AnbuFox = {dress = anbu, ranged = true},
+	GedoMace = {dress = gedo, ranged = false},
+	GedoChain = {dress = gedo, ranged = true},
+}
+
+function Guard.isGuard(key: string): boolean
+	return designs[key] ~= nil
+end
+
+function Guard.dress(rig: Model, key: string)
+	local design = designs[key]
+	rig.Name = key
+	local costume = Instance.new("Folder")
+	costume.Name = "HeroAppearance"
+	local function add(body: string, name: string, size: Vector3, color: Color3, offset: CFrame,
+		shape: Enum.PartType?, material: Enum.Material?): Part
+		local limb = rig:FindFirstChild(body) :: BasePart
+		local part = Instance.new("Part")
+		part.Name, part.Size, part.Color = name, size, color
+		part.Shape = shape or Enum.PartType.Block
+		part.Material = material or Enum.Material.SmoothPlastic
+		part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
+		part.Massless = true
+		part.CastShadow = false
+		part:SetAttribute("HeroCosmetic",true)
+		part:SetAttribute("CosmeticBody",body)
+		part:SetAttribute("CosmeticOffset",offset)
+		part.CFrame = limb.CFrame * offset
+		local weld = Instance.new("Weld")
+		weld.Part0, weld.Part1, weld.C0 = limb, part, offset
+		weld.Parent = part
+		part.Parent = costume
+		return part
+	end
+	design.dress(rig, design.ranged, add)
+	if key == "GedoChain" then tether(rig,costume) end
+	costume:SetAttribute("AppearanceParts", #costume:GetChildren())
+	costume.Parent = rig
+end
+
+return table.freeze(Guard)
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBXACB54ED322154F0A8BA1B70560D260C8">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
-							<ProtectedString name="Source">--!strict
+							<ProtectedString name="Source"><![CDATA[--!strict
 -- A pooled view is never used as a target. The combat Model remains the key everywhere.
 local Run=game:GetService("RunService")
 local Players=game:GetService("Players")
@@ -18551,6 +19043,7 @@ local Visibility=require(script.Parent.KamuiVisibility)
 local CameraRules=require(RS.Shared.Combat.CombatCameraRules)
 local Rig=require(RS.Shared.Combat.RigJoints)
 local Costume=require(script.Parent.HeroAppearanceTransition)
+local Guard=require(script.Parent.GuardCostume)
 local Stream=require(script.Parent.NpcMotion)
 local Views={appeared=Instance.new("BindableEvent"),mounted=Instance.new("BindableEvent")}
 local shown: {[Model]:boolean}=setmetatable({},{__mode="k"}) :: any
@@ -18566,11 +19059,11 @@ parent.Parent=workspace
 local function recycle(rig:Model,key:string)
  Costume.conceal(rig,0)
  rig.Parent=nil
- if count&gt;=36 then
+ if count>=36 then
   -- Replace a spare from a different form so a full pool can still adapt to new casts.
   local largest=spare[key]
   for _,batch in spare do
-   if not largest or #batch&gt;#largest then largest=batch end
+   if not largest or #batch>#largest then largest=batch end
   end
   if not largest or largest==spare[key] then rig:Destroy();return end
   local evicted=table.remove(largest)
@@ -18579,6 +19072,7 @@ local function recycle(rig:Model,key:string)
  for _,item in rig:GetDescendants() do
   if item:IsA("Motor6D") then item.Transform=CFrame.identity
   elseif item:IsA("AnimationConstraint") then item.Transform=CFrame.identity
+  elseif item:IsA("Beam") and item.Name=="ChakraChain" then item.Enabled=false
   elseif item:IsA("Trail") then item.Enabled=false; item:Clear()
   elseif item:IsA("ParticleEmitter") then item.Enabled=false; item:Clear()
   elseif item:IsA("Weld") and item.Part1 then
@@ -18638,10 +19132,13 @@ local function woodEyes(rig:Model,m:Model)
 end
 local function template(key:string):Model?
  local skins=RS:FindFirstChild("NpcSkins")
- local skin=skins and skins:FindFirstChild(key)
+ local guard=Guard.isGuard(key)
+ local skin=skins and skins:FindFirstChild(if guard then "BaseGuard" else key)
  if not skin or not skin:IsA("Model") or not skin.PrimaryPart then return nil end
  if #skin:GetDescendants()~=skin:GetAttribute("PartsReady") then return nil end
- return skin:Clone()
+ local rig=skin:Clone()
+ if guard then Guard.dress(rig,key) end
+ return rig
 end
 function Views.gait(m:Model,stride:number):(number,number)
  local v=live[m]
@@ -18653,7 +19150,7 @@ function Views.get(m: Model): Model
  return if v then v.rig else m
 end
 local function visible(m: Model): boolean
- return Visibility.presentation(m)&lt;1
+ return Visibility.presentation(m)<1
 end
 -- Ability helpers may appear before the first combat summon publishes a skin.
 -- In that case copy only the skeleton, classic clothes and the current costume.
@@ -18663,10 +19160,10 @@ local function localSkin(source:Model,hero:string):Model?
  local outfit=source:FindFirstChild("HeroAppearance")
  if not outfit or not outfit:IsA("Folder") then return nil end
  local expected=outfit:GetAttribute("AppearanceParts")
- if typeof(expected)=="number" and #outfit:GetChildren()&lt;expected then return nil end
+ if typeof(expected)=="number" and #outfit:GetChildren()<expected then return nil end
  if hero=="OrangeNinja" and (not source:FindFirstChildOfClass("Shirt") or not source:FindFirstChildOfClass("Pants")) then return nil end
  local descendants=outfit:GetAttribute("AppearanceDescendants")
- if typeof(descendants)=="number" and #outfit:GetDescendants()&lt;descendants then return nil end
+ if typeof(descendants)=="number" and #outfit:GetDescendants()<descendants then return nil end
  local rig=Instance.new("Model")
  rig:SetAttribute("HeroId",hero)
  Rig.copyBody(source,rig)
@@ -18698,7 +19195,7 @@ function Views.helper(source:Model,name:string,container:Instance):Model?
  if not root or not root:IsA("BasePart") or not visible(source) then return nil end
  -- One-shot helpers can travel into the frame from an off-screen cast.
  local camera=workspace.CurrentCamera
- if camera and (root.Position-camera.Focus.Position).Magnitude&gt;290 and not CameraRules.intersects(CameraRules.view(camera),root.Position,32) then return nil end
+ if camera and (root.Position-camera.Focus.Position).Magnitude>290 and not CameraRules.intersects(CameraRules.view(camera),root.Position,32) then return nil end
  local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
  local form=tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
  local skin=hero.."_"..form
@@ -18742,13 +19239,13 @@ end
 -- Weak keys let an old costume go when its source is replaced.
 local fragments:{[BasePart]:{BasePart}}=setmetatable({},{__mode="k"}) :: any
 local freeFragments=0
-local afterimages:{[Folder]:()-&gt;boolean}={}
-function Views.afterimage(folder:Folder,step:()-&gt;boolean)
+local afterimages:{[Folder]:()->boolean}={}
+function Views.afterimage(folder:Folder,step:()->boolean)
  afterimages[folder]=step
 end
 Run.PreRender:Connect(function()
  if not next(afterimages) then return end
- if freeFragments&gt;=180 then
+ if freeFragments>=180 then
   -- Recount once per frame at capacity, after weak keys may have disappeared.
   freeFragments=0
   for _,batch in fragments do freeFragments+=#batch end
@@ -18777,10 +19274,10 @@ function Views.fragment(source:BasePart):BasePart
 end
 function Views.releaseFragment(source:BasePart,part:BasePart)
  if not part.Parent or not source.Parent then return end
- if freeFragments&gt;=180 then return end
+ if freeFragments>=180 then return end
  local batch=fragments[source]
  if not batch then batch={};fragments[source]=batch end
- if #batch&gt;=4 then return end
+ if #batch>=4 then return end
  part.Parent=nil
  table.insert(batch,part)
  freeFragments+=1
@@ -18788,7 +19285,7 @@ end
 -- Non-pooled summons keep their actual geometry under the combat model.
 -- The same mask also covers late-arriving meshes, trails and silhouettes.
 local masked:{[Model]:boolean}={}
-local groups={"HeroSummons","ThrownTools"}
+local groups={"HeroSummons","ThrownTools","BaseGuards"}
 local function track(item: Instance)
  if not item:IsA("Model") then return end
  local kind=item:GetAttribute("EntityKind")
@@ -18818,7 +19315,7 @@ Run.PreSimulation:Connect(function(dt)
  debug.profilebegin("NPC.Views")
  local view=CameraRules.view(workspace.CurrentCamera)
  local eye=if view then view.frame.Position else nil
- local scan=now&gt;=nextScan or (eye and (not lastEye or (eye-lastEye).Magnitude&gt;12))
+ local scan=now>=nextScan or (eye and (not lastEye or (eye-lastEye).Magnitude>12))
  if scan then
   lastEye=eye
   nextScan=now+.1
@@ -18829,7 +19326,7 @@ Run.PreSimulation:Connect(function(dt)
     copyEyes(rig,lease.source)
     Costume.conceal(rig,alpha)
    else
-    Costume.conceal(rig,if alpha&lt;1 then 0 else 1)
+    Costume.conceal(rig,if alpha<1 then 0 else 1)
    end
   end
   for model in masked do
@@ -18854,7 +19351,7 @@ Run.PreSimulation:Connect(function(dt)
   -- Prewarm outside the edge. A larger exit margin and a short grace
   -- period avoid rebuilding a group on brief Alt taps.
   local radius=if m:GetAttribute("KuramaActive") then 44 else 24
-  if hp.Health&lt;=0 or not CameraRules.intersects(view,root.Position,radius) or not visible(m) then pending[m]=nil;continue end
+  if hp.Health<=0 or not CameraRules.intersects(view,root.Position,radius) or not visible(m) then pending[m]=nil;continue end
   local key=tostring(m:GetAttribute("NpcSkin"))
   local previous=live[m]
   if previous and previous.key==key then pending[m]=nil;continue end
@@ -18871,7 +19368,7 @@ Run.PreSimulation:Connect(function(dt)
   if m:GetAttribute("NativeNarutoClone") and not shown[m] then
    shown[m]=true
    local ends=m:GetAttribute("RasenganExpiresAt")
-   if typeof(ends)=="number" and ends-workspace:GetServerTimeNow()&gt;lifespan-1 then
+   if typeof(ends)=="number" and ends-workspace:GetServerTimeNow()>lifespan-1 then
     Views.appeared:Fire(frame.Position)
    end
   end
@@ -18882,19 +19379,19 @@ Run.PreSimulation:Connect(function(dt)
   if budget==0 then break end
  end
  for m,v in live do
-  if not m.Parent or not v.root.Parent or not v.hp.Parent or v.hp.Health&lt;=0 then release(m,v);continue end
+  if not m.Parent or not v.root.Parent or not v.hp.Parent or v.hp.Health<=0 then release(m,v);continue end
   local alpha=Visibility.presentation(m)
-  if alpha&gt;=1 then release(m,v);continue end
+  if alpha>=1 then release(m,v);continue end
   if v.wood then
    Costume.conceal(v.rig,alpha)
    if scan then woodEyes(v.rig,m) end
   end
   if CameraRules.intersects(view,v.root.Position,if m:GetAttribute("KuramaActive") then 60 else 40) then
    v.keepUntil=now+.35
-  elseif now&gt;=v.keepUntil then release(m,v);continue end
+  elseif now>=v.keepUntil then release(m,v);continue end
   if v.wood and m:GetAttribute("NpcSkin")~=v.key then pending[m]=true end
   local step,flags=Stream.sample(m)
-  local moving=flags==1 or (v.root.Position-v.last.Position).Magnitude&gt;.025 or (now-v.at&lt;.09 and v.root.Anchored and (v.from.Position-v.last.Position).Magnitude&gt;.02)
+  local moving=flags==1 or (v.root.Position-v.last.Position).Magnitude>.025 or (now-v.at<.09 and v.root.Anchored and (v.from.Position-v.last.Position).Magnitude>.02)
   if (m:GetAttribute("SummonMoving")==true)~=moving then m:SetAttribute("SummonMoving",moving) end
   local frame=v.root.CFrame
   local body=v.rig.PrimaryPart
@@ -18904,13 +19401,13 @@ Run.PreSimulation:Connect(function(dt)
   elseif frame~=v.last then
    local delta=frame.Position-v.last.Position
    -- Never predict beyond the newest authoritative point or through a teleport.
-   v.from=if delta.Magnitude&gt;4 then frame elseif delta.Magnitude&gt;1.6 and step:Dot(delta)&gt;0 and step.Magnitude&lt;delta.Magnitude then frame-step else body.CFrame
+   v.from=if delta.Magnitude>4 then frame elseif delta.Magnitude>1.6 and step:Dot(delta)>0 and step.Magnitude<delta.Magnitude then frame-step else body.CFrame
    v.last,v.at=frame,now
   end
   if body.CFrame~=frame then body.CFrame=v.from:Lerp(frame,math.min(1,(now-v.at)/.05)) end
   if v.wood then
    local delta=((body.Position-before)*Vector3.new(1,0,1)).Magnitude
-   if delta&gt;4 then delta=0 end
+   if delta>4 then delta=0 end
    v.distance+=delta
    v.speed+=(delta/math.max(.001,dt)-v.speed)*(1-math.exp(-dt*14))
   end
@@ -18918,7 +19415,7 @@ Run.PreSimulation:Connect(function(dt)
  debug.profileend()
 end)
 return Views
-</ProtectedString>
+]]></ProtectedString>
 							<string name="ScriptGuid">{013ECCE7-237C-5688-BA47-ADD83663B5EE}</string>
 							<BinaryString name="AttributesSerialize"></BinaryString>
 							<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -22225,14 +22722,15 @@ function Controller.Start()
 			for _,model in towers:GetChildren() do
 				if not model:IsA("Model") or not model:GetAttribute("ManagedTower") or model:GetAttribute("IsDestroyed") then continue end
 				local base = model.PrimaryPart
+				local range = if draw then (model:GetAttribute("AttackRange") or Config.Range) :: number else 0
 				if draw and root and root:IsA("BasePart") and base and team and team ~= model:GetAttribute("TeamId")
-					and not player:GetAttribute("Spectating") and (root.Position-base.Position).Magnitude <= Config.Range+15
-					and CameraRules.intersects(view,base.Position,Config.Range) then
+					and not player:GetAttribute("Spectating") and (root.Position-base.Position).Magnitude <= range+15
+					and CameraRules.intersects(view,base.Position,range) then
 					local focus = model:GetAttribute("TowerFocus")
 					local aimed = focus == player.UserId
 					local shade = if aimed then Ink.blocked elseif focus ~= nil then occupied else Ink.gold
 					local floor = base.Position-Vector3.yAxis*(base.Size.Y*.5-.32)
-					rings.disc(floor,Config.Range,shade,if aimed then .93 else .98,not aimed)
+					rings.disc(floor,range,shade,if aimed then .93 else .98,not aimed)
 				end
 				local crystal = model:FindFirstChild("Crystal")
 				if not crystal or not crystal:IsA("BasePart") or not CameraRules.intersects(view,crystal.Position,20) then continue end
@@ -35385,9 +35883,10 @@ local function draw(button: TextButton, arena: BasePart, team: string, classic: 
 		-- same side so overlapping melee units don't obscure the lane.
 		local npcs = workspace:FindFirstChild("NPCs")
 		local waves = if npcs then npcs:FindFirstChild("SurvivalMinions") else nil
-		if waves then
+		local function units(group: Instance?, guards: boolean)
+			if not group then return end
 			table.clear(occupied)
-			for _,unit in waves:GetChildren() do
+			for _,unit in group:GetChildren() do
 				if not unit:IsA("Model") or unit:GetAttribute("EntityKind")~="Minion" then continue end
 				local side = unit:GetAttribute("TeamId")
 				if side~="Red" and side~="Blue" then continue end
@@ -35399,9 +35898,12 @@ local function draw(button: TextButton, arena: BasePart, team: string, classic: 
 				local key = (math.round(x*60)*256+math.round(y*60))*2 + (if side==team then 0 else 1)
 				if occupied[key] then continue end
 				occupied[key] = true
-				pin("Wave",root.Position,if side==team then ally else enemy,4,UDim2.new(.009,1,.009,1))
+				local size = if guards then .015 else .009
+				pin(if guards then "Guard" else "Wave",root.Position,if side==team then ally else enemy,4,UDim2.new(size,1,size,1))
 			end
 		end
+		units(waves,false)
+		units(workspace:FindFirstChild("BaseGuards"),true)
 		for _,member in Players:GetPlayers() do
 			local m = member.Character
 			local hp = if m then m:FindFirstChildOfClass("Humanoid") else nil
@@ -46313,7 +46815,7 @@ return CombatState
 				<Item class="ModuleScript" referent="RBX52D8C5C9B3904430AB31612E85F10F99">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
-						<ProtectedString name="Source">--!strict
+						<ProtectedString name="Source"><![CDATA[--!strict
 -- Original joint-angle choreography. Pure math; radians, R15 Motor6D names.
 export type Pose = { [string]: { number } }
 local Poses = {}
@@ -46358,7 +46860,26 @@ local chamber: Pose = {RightHip = rot(80,-9,11), RightKnee = rot(-104), RightAnk
 -- Tip the blade away from the face during pickup and recovery. This frame
 -- only participates in a swing. Idle and locomotion are shared.
 local fanGuard = frame(-8,0,0,{32,4,11,78,-43,10},{38,-5,-10,76})
+local sentry = frame(-4,0,0,{10,0,10,11,-13},{7,0,-10,11})
 local styles: {[string]: {Clip}} = {
+	GuardSlash = {
+		clip("DrawCut",
+			frame(-9,-32,8,{60,-28,45,53,-14,22},{35,0,-16,53},crouch),
+			frame(-17,23,-6,{77,-6,1,11,-44,-12},{-18,-6,-32,35},drive),
+			frame(-17,40,-8,{56,18,-17,6,-49,-21},{-31,-5,-32,39},drive)),
+	},
+	GuardCrush = {
+		clip("Overhead",
+			frame(7,-18,9,{123,0,19,43,4},{67,-8,-17,23},crouch),
+			frame(-25,14,-7,{83,-3,2,8,-54},{7,-10,-30,42},drive),
+			frame(-31,21,-5,{55,0,-5,7,-44},{-14,-15,-32,36},crouch)),
+	},
+	GuardThrow = {
+		clip("Cast",
+			frame(0,-37,6,{16,-48,74,93,-23},{57,10,-12,9},crouch),
+			frame(-16,21,-2,{88,-4,0,6,-56},{-10,-9,-25,61},drive),
+			frame(-21,31,-4,{75,3,-16,11,-57},{-14,-9,-22,47},drive)),
+	},
 	OrangeNinja = {
 		clip("DrivingCross",
 			frame(-15,-30,6, {-24,-8,28,87}, {54,-8,-12,58}, crouch),
@@ -46472,10 +46993,10 @@ function Poses.melee(hero: string, serial: number, phase: number, contact: numbe
 	local p = math.clamp(phase,0,1)
 	local hit = math.clamp(contact,.1,.8)
 	local wind, finish = hit*.45, hit+(1-hit)*(if move.kick then .44 else .31)
-	local entry = if hero == "Madara" then fanGuard else guard
-	local pose = if p &lt; wind then mixPose(entry, move.wind, p/wind)
-		elseif p &lt; hit then mixPose(move.wind, move.hit, (p-wind)/(hit-wind))
-		elseif p &lt; finish then mixPose(move.hit, move.follow, (p-hit)/(finish-hit))
+	local entry = if hero == "Madara" then fanGuard elseif hero:sub(1,5) == "Guard" then sentry else guard
+	local pose = if p < wind then mixPose(entry, move.wind, p/wind)
+		elseif p < hit then mixPose(move.wind, move.hit, (p-wind)/(hit-wind))
+		elseif p < finish then mixPose(move.hit, move.follow, (p-hit)/(finish-hit))
 		else mixPose(move.follow, entry, (p-finish)/(1-finish))
 	return pose, move.kick, move.name
 end
@@ -46589,8 +47110,8 @@ function Poses.sample(key: string, time: number, phase: number): Pose
 	elseif string.match(key, "^Punch%d$") or key == "HeavyPunch" then
 		local heavy = key == "HeavyPunch"
 		local contact = if heavy then 0.327 else if key == "Punch3" then 0.4 else 0.357
-		local thrust = if phase &lt; contact * 0.4 then -0.25 * phase / (contact * 0.4)
-			elseif phase &lt;= contact then -0.25 + 1.25 * math.clamp((phase - contact * 0.4) / (contact * 0.6), 0, 1)
+		local thrust = if phase < contact * 0.4 then -0.25 * phase / (contact * 0.4)
+			elseif phase <= contact then -0.25 + 1.25 * math.clamp((phase - contact * 0.4) / (contact * 0.6), 0, 1)
 			else 1 - math.clamp((phase - contact) / (1 - contact), 0, 1)
 		local left = key == "Punch2"
 		local sign = if left then -1 else 1
@@ -46630,7 +47151,7 @@ function Poses.holdRasengan(pose: Pose, time: number, variant: string?): Pose
 	return pose
 end
 return Poses
-</ProtectedString>
+]]></ProtectedString>
 						<string name="ScriptGuid">{EF9ACC90-FF27-4043-AA7C-4EA7F56598A5}</string>
 						<BinaryString name="AttributesSerialize"></BinaryString>
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -50659,6 +51180,7 @@ local function snapshot(observer: Model, fresh: boolean?): Frame?
 		end
 	end
 	collect(workspace:FindFirstChild("NPCs"),"SurvivalMinions","Minion")
+	collect(workspace,"BaseGuards","Minion")
 	collect(workspace,"HeroSummons","Summon")
 	collect(map,"Towers","Tower")
 	collect(map,"Bases","Base")
@@ -52271,6 +52793,9 @@ return table.freeze({ OrdinaryScale=.20, OrdinaryHeight=5.8, CompleteScale=.23, 
 -- Positions relative to MapConfig.Origin; decorative plinths sit outside lane centerlines.
 return {
 	Health = 600, Range = 28, AttackInterval = 1.2, Windup = .3, Flight = .2,
+	-- The valley has 38 studs to either bank. Leave time to wind up
+	-- against runners without bringing the wave into combat any earlier.
+	SingleLaneRange = 46,
 	UpdateInterval = .1, TeamGold = 50, UnsupportedDamage = .25,
 	-- A tie within the acquisition tick goes to the front line. Once
 	-- acquired, the first valid enemy keeps the tower's attention.
@@ -56240,6 +56765,11 @@ function Rules.rank(kind: string, role: string?): number?
 	return Config.TargetPriority[kind]
 end
 
+-- Wave aggro and siege support share the original lane radius in both modes.
+function Rules.targetRange(range: number, kind: string): number
+	return if kind == "Minion" then Config.Range else range
+end
+
 function Rules.better(rank: number, distance: number, order: number,
 	bestRank: number, bestDistance: number, bestOrder: number): boolean
 	if rank ~= bestRank then return rank < bestRank end
@@ -56564,13 +57094,14 @@ local Plan = {
 }
 
 -- The first two points pass through the existing courtyard gate. Only
--- the two approaches bend. Opposing waves meet head-on on the seal.
+-- the two approaches bend. Towers hold the middle of each pass, while
+-- the road carries all three front-line slots around the solid plinths.
 Plan.Route = {
-	{-339,0}, {-305,-5}, {-268,0}, {-205,3}, {-145,6}, {-85,0},
+	{-339,0}, {-305,-5}, {-268,0}, {-205,0}, {-145,11}, {-85,0},
 	{0,0},
-	{85,0}, {145,-6}, {205,-3}, {268,0}, {305,5}, {339,0},
+	{85,0}, {145,-11}, {205,0}, {268,0}, {305,5}, {339,0},
 } :: {Point}
-Plan.Towers = {Blue = {-145,4,17}, Red = {145,4,-17}} :: {[string]: Point}
+Plan.Towers = {Blue = {-145,4,0}, Red = {145,4,0}} :: {[string]: Point}
 Plan.Edge = {
 	{-410,82}, {-318,82}, {-260,38}, {-125,38}, {-85,49}, {-50,54},
 	{0,54},
@@ -67550,7 +68081,223 @@ return MapScenery
 						<UniqueId name="UniqueId">40a14d68f398799f0b19ede5000004ed</UniqueId>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="RBX58DD63B973EB421080221F0F96A7F5FA">
+				<Item class="ModuleScript" referent="RBX4C3FB4EF781A55C0BC95D45588571F70"><Properties><string name="Name">GuardService</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Stationary posts belong to the courtyard, not to the wave or the
+-- tower's protection chain. A fallen guard stays dead until the next game.
+local Players = game:GetService("Players")
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Map = require(Shared.Config.MapConfig)
+local Minions = require(Shared.Config.MinionConfig)
+local Visibility = require(Shared.Combat.EnemyVisibility)
+local Grid = require(script.Parent.UnitGrid)
+local Body = require(script.Parent.NpcBody)
+local Fighters = require(script.Parent.FighterStateService)
+local Life = require(script.Parent.CombatLifeService)
+local Damage = require(script.Parent.DamageService)
+local Targets = require(script.Parent.AbilityTargetService)
+local Navigation = require(script.Parent.CloneNavigation)
+local Collision = require(script.Parent.SummonCollision)
+local Strike = require(script.Parent.NpcStrike)
+local Slow = require(script.Parent.KunaiSlow)
+
+local Guards = {}
+local melee = {health=1200, damage=80, speed=21, range=5.8, windup=Minions.Windup.Melee, delay=1.2}
+local ranged = {health=900, damage=65, speed=17, range=23, windup=Minions.Windup.Ranged, delay=1.8}
+type Guard = {
+	model: Model, root: BasePart, hp: Humanoid, stats: typeof(melee),
+	center: Vector3, radius: number, post: Vector3, forward: Vector3,
+	marker: BasePart, escort: Navigation.Escort,
+	ready: number, target: Model?, body: BasePart?,
+}
+local active: {Guard} = {}
+local container: Folder? = nil
+local lastStep, nextScan, nextTemplate = 0, 0, 0
+local horizontal = Vector3.new(1,0,1)
+local function face(guard: Guard, direction: Vector3)
+	local flat = direction * horizontal
+	local root = guard.root
+	if flat.Magnitude > .01 and root.CFrame.LookVector:Dot(flat.Unit) < .99995 then
+		root.CFrame = CFrame.lookAlong(root.Position, flat)
+	end
+end
+
+local function template(now: number)
+	-- A lobby can finish loading before the first player's R15 joints arrive.
+	if now < nextTemplate then return end
+	nextTemplate = now + .5
+	for _, player in Players:GetPlayers() do
+		local source = player.Character
+		if source and Body.publishGuard(source) then nextTemplate = math.huge; return end
+	end
+end
+
+local function spawnGuard(folder: Folder, marker: BasePart, team: string, roundId: number,
+	skin: string, name: string, archer: boolean)
+	local layout = (Map.Teams :: {[string]: typeof(Map.Teams.Blue)})[team]
+	local frame = CFrame.new(Map.Origin) * layout.Frame
+	local stats = if archer then ranged else melee
+	-- Rotate both posts with the fortress. Keep the middle free for the wave.
+	local post = frame * Vector3.new(if archer then 10 else -10, 3, 18)
+	local forward = frame.ZVector
+	local model = Body.combat(CFrame.lookAlong(post, forward), Vector3.new(2,2,1), 2)
+	local root = model.PrimaryPart :: BasePart
+	local hp = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	hp.MaxHealth = stats.health
+	hp.Health = stats.health
+	hp.WalkSpeed = stats.speed
+	hp.DisplayName = name
+	model.Name = skin
+	model:SetAttribute("TeamId", team)
+	model:SetAttribute("RoundId", roundId)
+	model:SetAttribute("EntityKind", "Minion")
+	-- No lane or lane reward profile. It cannot enable siege bonuses.
+	model:SetAttribute("MinionType", "Guard")
+	model:SetAttribute("GuardName", name)
+	model:SetAttribute("GuardRanged", archer)
+	model:SetAttribute("NpcSkin", skin)
+	Collision.Apply(model)
+	model.Parent = folder
+	Fighters.GetOrCreate(model)
+	Navigation.Register(model, root, hp)
+	table.insert(active, {
+		model=model, root=root, hp=hp, stats=stats, center=frame.Position,
+		radius=layout.CourtyardRadius-3, post=post, forward=forward, marker=marker,
+		escort={offset=post-marker.Position, trail=post, radius=1, heading=forward},
+		ready=0, target=nil, body=nil,
+	})
+end
+
+function Guards.Start(arena: Folder, roundId: number)
+	if container then return end
+	local folder = Instance.new("Folder")
+	folder.Name = "BaseGuards"
+	folder.Parent = workspace
+	container = folder
+	nextTemplate, lastStep, nextScan = 0, 0, 0
+	template(workspace:GetServerTimeNow())
+	local points = arena:FindFirstChild("SpawnPoints")
+	assert(points)
+	for _, team in {"Blue","Red"} do
+		local spawns = points:FindFirstChild(team)
+		local mid = spawns and spawns:FindFirstChild("Mid")
+		assert(mid and mid:IsA("BasePart"))
+		if team == "Blue" then
+			spawnGuard(folder, mid, team, roundId, "AnbuWolf", "АНБУ · Волк", false)
+			spawnGuard(folder, mid, team, roundId, "AnbuFox", "АНБУ · Лис", true)
+		else
+			spawnGuard(folder, mid, team, roundId, "GedoMace", "Страж палицы", false)
+			spawnGuard(folder, mid, team, roundId, "GedoChain", "Страж цепей", true)
+		end
+	end
+end
+
+local function remove(g: Guard)
+	Strike.cancel(g.model)
+	Navigation.Remove(g.model)
+	Grid.remove(g.model)
+	Fighters.Remove(g.model)
+	Life.Remove(g.model)
+	g.model:Destroy()
+end
+
+function Guards.Stop()
+	for _, g in active do remove(g) end
+	table.clear(active)
+	if container then container:Destroy(); container = nil end
+end
+
+local function inside(g: Guard, position: Vector3): boolean
+	return ((position-g.center)*horizontal).Magnitude <= g.radius
+end
+
+local function choose(g: Guard)
+	local from, team = g.root.Position, g.model:GetAttribute("TeamId")
+	local selected: Model?, body: BasePart? = nil, nil
+	local best, order = math.huge, math.huge
+	Grid.near(g.center, g.radius, function(enemy, root, serial)
+		if enemy:GetAttribute("TeamId") == team then return end
+		local kind = enemy:GetAttribute("EntityKind")
+		if kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return end
+		local at = root.Position
+		if not inside(g, at) or math.abs(at.Y-from.Y) > 10 then return end
+		-- Prioritize intruding heroes, then the nearest body. A small bias
+		-- prevents two moving targets trading focus on every scan.
+		local score = (at-from).Magnitude - (if kind == "Hero" then 100 else 0) - (if enemy == g.target then 3 else 0)
+		if score > best or (score == best and serial >= order) then return end
+		if enemy:FindFirstChildOfClass("ForceField") or Visibility.hidden(g.model, enemy)
+			or not Damage.CanDamage(g.model, enemy) or not Targets.Visible(g.model, enemy, from, at) then return end
+		selected, body, best, order = enemy, root, score, serial
+	end)
+	g.target, g.body = selected, body
+end
+
+local function update(g: Guard, now: number, dt: number, scan: boolean)
+	local m, root = g.model, g.root
+	local fighter = Fighters.Get(m)
+	if not fighter or fighter.logic.mode == "Stunned" or (fighter.sleep and fighter.sleep.active)
+		or m:GetAttribute("ObitoRealm") or m:GetAttribute("ItachiSealed") or not Damage.CanAct(m) then
+		Strike.cancel(m)
+		Navigation.Stop(m)
+		g.target, g.body = nil, nil
+		return
+	end
+	if Strike.busy(m) then return end
+	if scan and inside(g,root.Position) then choose(g) end
+	local target, body = g.target, g.body
+	if not target or not body or body.Parent ~= target or not inside(g, body.Position) or not inside(g,root.Position)
+		or Visibility.hidden(m,target) or not Damage.CanDamage(m,target) then
+		g.target, g.body = nil, nil
+		if ((root.Position-g.post)*horizontal).Magnitude < 1 then
+			Navigation.Stop(m)
+			face(g, g.forward)
+			return
+		end
+		local before = root.Position
+		Navigation.Step(m, m, m, g.marker, 1, now, dt, g.hp.WalkSpeed, nil, g.escort)
+		face(g, root.Position-before)
+		return
+	end
+	local stats = g.stats
+	local delta = body.Position-root.Position
+	if delta.Magnitude > stats.range then
+		local before = root.Position
+		Navigation.Step(m, m, target, body, stats.range, now, dt, g.hp.WalkSpeed, nil)
+		face(g, root.Position-before)
+		return
+	end
+	Navigation.Stop(m)
+	face(g, delta)
+	if now >= g.ready and Strike.begin(m,target,now,stats.windup,stats.range,stats.damage) then
+		g.ready = now + stats.delay / Slow.multiplier(m,now) / ((m:GetAttribute("MistAttackRate") or 1) :: number)
+		m:SetAttribute("GuardAim", body.Position)
+		m:SetAttribute("GuardAttackAt", now)
+	end
+end
+
+-- MatchService owns the only clock. Sleeping sentries scan at lane cadence,
+-- while moving guards use the same short steps as the other anchored NPCs.
+function Guards.Update(now: number)
+	if #active == 0 or now-lastStep < .05 then return end
+	local dt = now-lastStep
+	lastStep = now
+	template(now)
+	local scan = now >= nextScan
+	if scan then nextScan = now + Minions.UpdateInterval; Grid.refresh(now) end
+	debug.profilebegin("NPC.BaseGuards")
+	for i = #active, 1, -1 do
+		local g = active[i]
+		if g.hp.Health <= 0 or not g.model.Parent or g.root.Parent ~= g.model then
+			remove(g)
+			table.remove(active, i)
+		elseif scan or g.target or ((g.root.Position-g.post)*horizontal).Magnitude >= 1 then
+			update(g, now, dt, scan)
+		end
+	end
+	debug.profileend()
+end
+return Guards
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX58DD63B973EB421080221F0F96A7F5FA">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
@@ -67582,6 +68329,7 @@ local TowerConfig = require(Shared.Config.TowerConfig)
 local Ability = require(script.Parent.AbilityService)
 local Fighters = require(script.Parent.FighterStateService)
 local Jungle = require(script.Parent.JungleService)
+local Guards = require(script.Parent.GuardService)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Visuals = require(Shared.Config.VFXConfig)
 local Grid=require(script.Parent.UnitGrid)
@@ -67669,6 +68417,7 @@ local function eliminate(id: string, roundId: number)
 	Teams.Eliminate(id); AI.RemoveTeam(id)
 	if current.phase == "Finished" then
 		Strike.reset()
+		Guards.Stop()
 		Damage.SetEnabled(false); Jungle.Stop(); AI.SetRunning(false); Towers.CancelAll(); Ability.Reset(); Fighters.Reset(); Teams.Finish()
 		print("[Match] Winner: " .. (current.winner or "Draw"))
 		print(string.format("[MatchPacing] duration=%.1fs waves=%d winner=%s", current.finishedAt - current.startedAt, current.wave, current.winner or "Draw"))
@@ -67760,11 +68509,15 @@ function MatchService.Start(arrivals: {Player}?)
 				Teams.BeginCombat()
 				Damage.SetEnabled(true)
 				AI.SetRunning(true)
+				if layout.id == "SingleLane" then Guards.Start(arena, current.roundId) end
 			end
 			MatchService.Publish()
 		end
 		-- Contact uses current positions even between two lane navigation phases.
-		if current.phase == "InProgress" then Strike.update(now) end
+		if current.phase == "InProgress" then
+			Strike.update(now)
+			if Mode.Layout().id == "SingleLane" then Guards.Update(now) end
+		end
 		local waveDue = now >= current.nextWaveAt and current.phase == "InProgress" and Spawner.HasRoom()
 			and Rules.waveDue(current, now, MinionConfig.WaveInterval)
 		if waveDue then Spawner.Wave(current.wave, now) end
@@ -68005,7 +68758,7 @@ return Slots
 				<Item class="ModuleScript" referent="RBX8B3AE62D781E4F0EA1804126160EFE45">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
-						<ProtectedString name="Source">--!strict
+						<ProtectedString name="Source"><![CDATA[--!strict
 local Metrics=require(script.Parent.SimulationMetrics)
 -- Only a combat body enters Workspace. Costumes are immutable per hero/form.
 local RS = game:GetService("ReplicatedStorage")
@@ -68022,7 +68775,7 @@ local function publish(rig: Model)
  Metrics.created+=1+size
  rig.Parent=templates
 end
-local function skin(source: Model, hero: string, form: string, armor: ((Model,number)-&gt;())?): string
+local function skin(source: Model, hero: string, form: string, armor: ((Model,number)->())?): string
  local key = hero.."_"..form
  if templates:FindFirstChild(key) then return key end
  debug.profilebegin("NPC.Template")
@@ -68045,25 +68798,38 @@ local function skin(source: Model, hero: string, form: string, armor: ((Model,nu
 end
 -- The wood clone still has one queryable root. Publish one R15 template per
 -- form, with no owner-specific eyes or ability state on the cached template.
-function Body.wood(source: Model, model: Model, armor: ((Model,number)-&gt;())?)
+function Body.wood(source: Model, model: Model, armor: ((Model,number)->())?)
  model:SetAttribute("NpcSkin",skin(source,"Madara",if armor then "WoodArmor" else "Wood",armor))
  -- Snapshot for clients that see the clone before the owner streams in.
  model:SetAttribute("MadaraEye",source:GetAttribute("MadaraEye"))
  model:SetAttribute("MadaraEyeRank",source:GetAttribute("MadaraEyeRank"))
 end
-function Body.create(source: Model, form: string?): Model
- local original=source:FindFirstChild("HumanoidRootPart") :: BasePart
- local owner=source:FindFirstChildOfClass("Humanoid") :: Humanoid
- local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
- local outfit=form or tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
+-- Only the bare R15 rig is replicated. All four courtyard costumes are
+-- assembled on demand by the client, including for late spectators.
+function Body.publishGuard(source: Model): boolean
+ if templates:FindFirstChild("BaseGuard") then return true end
+ local h=source:FindFirstChildOfClass("Humanoid")
+ if not h or h.RigType~=Enum.HumanoidRigType.R15 or h.Health<=0 then return false end
+ local rig=Instance.new("Model")
+ rig.Name="BaseGuard"
+ Rig.copyBody(source,rig)
+ if not rig.PrimaryPart or #Rig.Collect(rig)~=15 then rig:Destroy();return false end
+ for _,part in rig:GetChildren() do
+  if part:IsA("BasePart") then
+   part.Transparency=if part==rig.PrimaryPart then 1 else 0
+   part.Material=Enum.Material.SmoothPlastic
+   part.Color=Color3.fromRGB(42,43,48)
+  end
+ end
+ publish(rig)
+ return true
+end
+function Body.combat(frame: CFrame,size: Vector3,hip: number): Model
  local m=Instance.new("Model")
- for _,name in {"HeroId","TeamId","RoundId","ObitoRealm"} do m:SetAttribute(name,source:GetAttribute(name)) end
- m:SetAttribute("NpcSkin",skin(source,hero,outfit,nil))
- m:SetAttribute("HeroVisualForm",outfit)
  local root=Instance.new("Part")
  root.Name="HumanoidRootPart"
- root.Size=original.Size
- root.CFrame=original.CFrame
+ root.Size=size
+ root.CFrame=frame
  root.Transparency=1
  root.Anchored=true
  root.CanCollide=false
@@ -68074,7 +68840,7 @@ function Body.create(source: Model, form: string?): Model
  -- Keep body-height queries separate from the movement footprint.
  local hit=root:Clone()
  hit.Name="BodyQuery"
- hit.Size=Vector3.new(math.max(2,original.Size.X),math.max(4.5,owner.HipHeight*2+1),math.max(1,original.Size.Z))
+ hit.Size=Vector3.new(math.max(2,size.X),math.max(4.5,hip*2+1),math.max(1,size.Z))
  hit.Anchored=false
  hit.Massless=true
  local weld=Instance.new("WeldConstraint")
@@ -68088,14 +68854,25 @@ function Body.create(source: Model, form: string?): Model
  hp.AutomaticScalingEnabled=false
  hp.EvaluateStateMachine=false
  hp.AutoRotate=false
- hp.HipHeight=owner.HipHeight
+ hp.HipHeight=hip
  hp.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
  hp.Parent=m
  Metrics.created+=1+#m:GetDescendants()
  return m
 end
+function Body.create(source: Model, form: string?): Model
+ local original=source:FindFirstChild("HumanoidRootPart") :: BasePart
+ local owner=source:FindFirstChildOfClass("Humanoid") :: Humanoid
+ local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
+ local outfit=form or tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
+ local m=Body.combat(original.CFrame,original.Size,owner.HipHeight)
+ for _,name in {"HeroId","TeamId","RoundId","ObitoRealm"} do m:SetAttribute(name,source:GetAttribute(name)) end
+ m:SetAttribute("NpcSkin",skin(source,hero,outfit,nil))
+ m:SetAttribute("HeroVisualForm",outfit)
+ return m
+end
 return Body
-</ProtectedString>
+]]></ProtectedString>
 						<string name="ScriptGuid">{C096FC0B-FCB5-53D2-B21A-2E799EC98E35}</string>
 						<BinaryString name="AttributesSerialize"></BinaryString>
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -75022,7 +75799,7 @@ local function setAttackStats(model: Model, profile: typeof(Config.Tiers[1]))
     model:SetAttribute("AttackDamage", profile.HeroDamage)
     model:SetAttribute("MinionDamage", profile.MinionDamage)
     model:SetAttribute("AttackInterval", Config.AttackInterval * profile.IntervalMultiplier)
-    model:SetAttribute("AttackRange", Config.Range)
+    model:SetAttribute("AttackRange", if GameMode.Layout().id=="SingleLane" then Config.SingleLaneRange else Config.Range)
 end
 
 function Factory.Build(map: Folder): Folder
@@ -75147,7 +75924,7 @@ local Factory = require(script.Parent.TowerFactory)
 local Hitboxes = require(script.Parent.HitboxService)
 local Reset = require(script.Parent.StructureReset)
 type Target = {kind: string, model: Model, hp: Humanoid, root: BasePart, life: any}
-export type Tower = { structure: Structures.Structure, logic: Rules.State, crystal: BasePart,
+export type Tower = { structure: Structures.Structure, logic: Rules.State, crystal: BasePart, range: number,
 	label: TextLabel, fill: Frame, connections: { RBXScriptConnection } }
 local Service = { Event = Instance.new("BindableEvent") }
 local records: { [Model]: Tower } = {}
@@ -75231,7 +76008,7 @@ local function valid(tower: Tower, target: Target, launched: boolean): boolean
 	local actor, root = target.model, target.root
 	return root.Parent == actor and target.hp.Parent == actor and target.hp.Health > 0
 		and actor:GetAttribute("LifeId") == target.life and actor:GetAttribute("EntityKind") == target.kind
-		and (launched or (root.Position - tower.structure.root.Position).Magnitude <= Config.Range)
+		and (launched or (root.Position - tower.structure.root.Position).Magnitude <= Rules.targetRange(tower.range,target.kind))
 		and available(tower, actor, root, target.kind)
 end
 local function snapshot(model: Model, root: BasePart, kind: string): Target?
@@ -75248,14 +76025,13 @@ local function acquire(tower: Tower)
 	local best: Model?, body: BasePart? = nil,nil
 	local rank, distance, order = math.huge, math.huge, math.huge
 	local origin = record.root.Position
-	Grid.near(origin, Config.Range, function(actor, root, sequence)
+	Grid.near(origin, tower.range, function(actor, root, sequence)
 		if (logic.target and wave) or actor == record.model then return end
 		local gap = (root.Position - origin).Magnitude
-		if not (gap <= Config.Range) then return end
+		local kind = actor:GetAttribute("EntityKind") :: string?
+		if not kind or not (gap <= Rules.targetRange(tower.range,kind)) then return end
 		if not wave and Defense.supports(record.model,actor) then wave=true end
 		if logic.target then return end
-		local kind = actor:GetAttribute("EntityKind") :: string?
-		if not kind then return end
 		local score = Rules.rank(kind, actor:GetAttribute("MinionType") :: string?)
 		if not score or not Rules.better(score,gap,sequence,rank,distance,order) then return end
 		if available(tower,actor,root,kind) then
@@ -75351,7 +76127,8 @@ local function register(model: Model)
 	local track = Instance.new("Frame"); track.Size = UDim2.new(1, 0, 0, 5); track.Position = UDim2.new(0, 0, 1, -5)
 	track.BackgroundColor3 = Color3.fromRGB(25, 28, 35); track.BorderSizePixel = 0; track.Parent = board
 	local fill = Instance.new("Frame"); fill.BackgroundColor3 = crystal.Color; fill.BorderSizePixel = 0; fill.Parent = track
-	local tower: Tower = { structure = record, logic = Rules.new(), crystal = crystal, label = label, fill = fill, connections = {} }
+	local tower: Tower = { structure = record, logic = Rules.new(), crystal = crystal, range = model:GetAttribute("AttackRange") :: number,
+		label = label, fill = fill, connections = {} }
 	records[model] = tower
 	model:SetAttribute("WaveShield",true)
 	model:SetAttribute("HeroAttackInterval",Config.HeroRamp.Interval)
@@ -75379,8 +76156,8 @@ function Service.Reset(roundId: number)
 end
 local function inRange(tower: Tower, attacker: Model): Target?
 	local root = attacker:FindFirstChild("HumanoidRootPart")
-	if not root or not root:IsA("BasePart") or (root.Position-tower.structure.root.Position).Magnitude > Config.Range then return nil end
 	local kind = tostring(attacker:GetAttribute("EntityKind"))
+	if not root or not root:IsA("BasePart") or (root.Position-tower.structure.root.Position).Magnitude > Rules.targetRange(tower.range,kind) then return nil end
 	if not available(tower,attacker,root,kind) then return nil end
 	return snapshot(attacker,root,kind)
 end

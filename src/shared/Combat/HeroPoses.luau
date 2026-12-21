@@ -43,7 +43,26 @@ local chamber: Pose = {RightHip = rot(80,-9,11), RightKnee = rot(-104), RightAnk
 -- Tip the blade away from the face during pickup and recovery. This frame
 -- only participates in a swing. Idle and locomotion are shared.
 local fanGuard = frame(-8,0,0,{32,4,11,78,-43,10},{38,-5,-10,76})
+local sentry = frame(-4,0,0,{10,0,10,11,-13},{7,0,-10,11})
 local styles: {[string]: {Clip}} = {
+	GuardSlash = {
+		clip("DrawCut",
+			frame(-9,-32,8,{60,-28,45,53,-14,22},{35,0,-16,53},crouch),
+			frame(-17,23,-6,{77,-6,1,11,-44,-12},{-18,-6,-32,35},drive),
+			frame(-17,40,-8,{56,18,-17,6,-49,-21},{-31,-5,-32,39},drive)),
+	},
+	GuardCrush = {
+		clip("Overhead",
+			frame(7,-18,9,{123,0,19,43,4},{67,-8,-17,23},crouch),
+			frame(-25,14,-7,{83,-3,2,8,-54},{7,-10,-30,42},drive),
+			frame(-31,21,-5,{55,0,-5,7,-44},{-14,-15,-32,36},crouch)),
+	},
+	GuardThrow = {
+		clip("Cast",
+			frame(0,-37,6,{16,-48,74,93,-23},{57,10,-12,9},crouch),
+			frame(-16,21,-2,{88,-4,0,6,-56},{-10,-9,-25,61},drive),
+			frame(-21,31,-4,{75,3,-16,11,-57},{-14,-9,-22,47},drive)),
+	},
 	OrangeNinja = {
 		clip("DrivingCross",
 			frame(-15,-30,6, {-24,-8,28,87}, {54,-8,-12,58}, crouch),
@@ -157,7 +176,7 @@ function Poses.melee(hero: string, serial: number, phase: number, contact: numbe
 	local p = math.clamp(phase,0,1)
 	local hit = math.clamp(contact,.1,.8)
 	local wind, finish = hit*.45, hit+(1-hit)*(if move.kick then .44 else .31)
-	local entry = if hero == "Madara" then fanGuard else guard
+	local entry = if hero == "Madara" then fanGuard elseif hero:sub(1,5) == "Guard" then sentry else guard
 	local pose = if p < wind then mixPose(entry, move.wind, p/wind)
 		elseif p < hit then mixPose(move.wind, move.hit, (p-wind)/(hit-wind))
 		elseif p < finish then mixPose(move.hit, move.follow, (p-hit)/(finish-hit))

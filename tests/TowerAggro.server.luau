@@ -19,6 +19,7 @@ local enemyTeam = if team=="Blue" then "Red" else "Blue"
 local tower = workspace.Map.Towers[enemyTeam.."_Mid"]
 local record = assert(towers.GetAll()[tower])
 local at = tower.HumanoidRootPart.Position
+local attackRange = assert(tower:GetAttribute("AttackRange"))
 -- Test from the lane side. The opposite side is occluded by ShinobiScenery.Spur.
 local lane = if enemyTeam=="Red" then 1 else -1
 local towerHealth = tower.Humanoid.Health
@@ -61,6 +62,31 @@ local function focus()
 	local locked=record.logic.target
 	return if locked then locked.model else nil
 end
+local function runFlanks()
+	local shared = game.ReplicatedStorage.Shared
+	local valley = require(shared.Game.ValleyPlan)
+	local speed = require(shared.Config.ProgressionConfig).BaseStats.WalkSpeed
+	local edge = valley.halfWidth(valley.Towers[enemyTeam][1])-2
+	assert(attackRange==cfg.SingleLaneRange and cfg.Range<edge)
+	-- This creep is inside the expanded hero radius, outside wave range.
+	local remote = dummy("Minion",team,Vector3.new(0,0,edge))
+	task.wait(.4)
+	assert(tower:GetAttribute("WaveShield") and not focus(),"remote wave affected siege")
+	for _,side in {-1,1} do
+		local start = workspace:GetServerTimeNow()
+		local before = hp.Health
+		local sawFocus = false
+		repeat
+			local x = (workspace:GetServerTimeNow()-start)*speed-attackRange
+			root.CFrame = CFrame.new(at+Vector3.new(x*lane,0,side*edge))
+			task.wait()
+			sawFocus = sawFocus or focus()==hero
+		until x>=attackRange
+		assert(sawFocus and hp.Health<before,"safe flank "..side)
+		assert(tower:GetAttribute("WaveShield") and remote.Humanoid.Health==10000,"extended wave range")
+	end
+	script:SetAttribute("Flanks",2)
+end
 local function run()
 	state.nextWaveAt = workspace:GetServerTimeNow()+60
 	root.Anchored=true
@@ -88,7 +114,7 @@ local function run()
 	waitFor("second launch",function() return record.logic.flight and record.logic.flight.model==hero end)
 	assert(focus()==hero,"later minion stole focus")
 	previous=hp.Health
-	root.CFrame=CFrame.new(at+Vector3.new((-cfg.Range-3)*lane,0,6*lane))
+	root.CFrame=CFrame.new(at+Vector3.new((-attackRange-3)*lane,0,6*lane))
 	waitFor("post-launch range exit",function() return hp.Health<previous end)
 	local second=previous-hp.Health
 	assert(second>first*1.4 and second<first*1.6,"second shot ramp")
@@ -99,6 +125,7 @@ local function run()
 	assert(damage.Apply(hero,tower.Humanoid,20,"Pure")==20*cfg.UnsupportedDamage,"unsupported damage reduction")
 	script:SetAttribute("Hits",2)
 	script:SetAttribute("Ratio",second/first)
+	if workspace.Map:GetAttribute("BattlefieldMode")=="SingleLane" then runFlanks() end
 end
 local ok,problem=xpcall(run,debug.traceback)
 for _,m in dummies do if m.Parent then m:Destroy() end end
