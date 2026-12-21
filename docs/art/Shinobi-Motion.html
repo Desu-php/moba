@@ -1,0 +1,229 @@
+<!doctype html><html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Пластика шиноби · Проба движения R15</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172637;background:#ede4cf;font:16px/1.4 'Segoe UI',sans-serif;overflow:hidden}main{display:grid;grid-template-rows:auto 1fr auto;height:100dvh;min-height:220px}header{display:flex;align-items:center;gap:14px;padding:22px 4vw 4px}header b{background:#a73820;color:#fff3d9;font:700 30px/48px 'Yu Gothic',serif;width:48px;text-align:center}h1{font:700 clamp(18px,2vw,29px)/1.23 Georgia,serif;margin:0}small{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.16em;color:#945331}button{background:none;border:0;color:inherit;font:600 14px 'Segoe UI',sans-serif;cursor:pointer;padding:9px 13px;border-radius:4px;white-space:nowrap}button:focus-visible{outline:2px solid #edb55d}button[aria-pressed=true]{background:#192a38;color:#fff8e7}header nav{margin-left:auto;border:1px solid #bfae90;border-radius:6px;padding:2px}section{position:relative;overflow:hidden}canvas{width:100%;height:100%;position:absolute;display:block;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}#phase{position:absolute;left:4vw;bottom:4%;font:700 clamp(22px,3vw,42px)/1.2 Georgia,serif;pointer-events:none}#desc{display:block;color:#86502f;font:600 13px 'Segoe UI',sans-serif;margin-top:4px}footer{background:#142536;color:#f6eedc;padding:16px 4vw 19px}#bar{display:flex;align-items:center;gap:18px}#play{padding:0;color:#f6cb8c;width:34px;font-size:18px}#time{font:14px/1 Consolas,monospace;color:#e5e4db}input{width:100%;accent-color:#dd8845;height:12px;margin:0;cursor:pointer}#speed{border:1px solid #869098;padding:4px 12px;width:60px}#keys{display:flex;justify-content:space-between;gap:4px;margin-top:10px}#keys button{display:flex;align-items:baseline;gap:9px;font-size:14px;color:#bfcecf}#keys button span{color:#e8ac70;font-size:11px}#keys button.active{background:#314253;color:#fff1d3}#keys button:hover,footer button:hover{background:#243a4b}
+@media(max-width:730px),(max-height:540px){header{padding:9px 12px;gap:8px}header b{width:32px;font-size:22px;line-height:32px}small{font-size:9px;letter-spacing:.08em}header button, #keys button{padding:6px 7px;font-size:12px}#keys button span{display:none}footer{padding:7px 12px 9px}#keys{margin-top:4px}#phase{font-size:18px;bottom:2%}#desc{font-size:11px}#bar{gap:9px}}
+@media(max-width:520px){header b,small{display:none}h1{font-size:15px;max-width:110px}#keys button{font-size:11px;padding:5px}#keys{gap:0}#phase{bottom:4%}header nav{display:flex}}
+</style>
+<main><header><b>動</b><div><small>Эскиз анимации · R15</small><h1>Пластика шиноби</h1></div><nav><button id="side" aria-pressed="true">¾</button><button id="front">Спереди</button><button id="profile">Сбоку</button><button id="top" aria-pressed="false">Сверху</button></nav></header>
+<section><canvas id="c" aria-label="Анимированный объёмный персонаж. Потяните по горизонтали, чтобы повернуть камеру."></canvas><div id="phase"><span id="nm"></span><span id="desc"></span></div></section>
+<footer><div id="bar"><button id="play" title="Пауза или воспроизведение" aria-label="Пауза или воспроизведение">Ⅱ</button><span id="time"></span><input id="seek" type="range" min="0" max="8" value="0" step=".001" aria-label="Время"><button id="speed">1×</button></div><div id="keys"></div></footer></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),cv=$('c'),gl=cv.getContext('webgl',{antialias:true,alpha:false,preserveDrawingBuffer:true});
+if(!gl) { $('nm').textContent='Для просмотра включите WebGL';throw Error('WebGL required') }
+const program=gl.createProgram();
+for(const [type,src] of [[gl.VERTEX_SHADER,'attribute vec3 pos;attribute vec3 col;varying vec3 tone;void main(){gl_Position=vec4(pos,1.);tone=col;}'],[gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 tone;void main(){gl_FragColor=vec4(tone,1.);}']]){let s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);gl.attachShader(program,s)}
+gl.linkProgram(program);gl.useProgram(program);const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+for(let [name,off] of [['pos',0],['col',12]]){let i=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,off)}
+gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(237/255,228/255,207/255,1);
+const {cos:C,sin:S,PI,sqrt,abs,max,min,pow}=Math,ra=PI/180,TAU=2*PI;
+const smooth=(a,b,t)=>{const v=max(0,min(1,(t-a)/(b-a)));return v*v*(3-2*v)},mix=(a,b,v)=>a+(b-a)*v;
+const id=[1,0,0,0,1,0,0,0,1,0,0,0],point=(m,x,y,z)=>[m[9]+m[0]*x+m[3]*y+m[6]*z,m[10]+m[1]*x+m[4]*y+m[7]*z,m[11]+m[2]*x+m[5]*y+m[8]*z];
+function pivot(m,x,y,z,rx=0,ry=0,rz=0){
+ let n=m.slice(0,9);n.push(...point(m,x,y,z));
+ for(let [a,b,r] of [[0,1,rz],[2,0,ry],[1,2,rx]])if(r){let co=C(r*ra),si=S(r*ra);a*=3;b*=3;for(let j=0;j<3;j++){let u=n[a+j],v=n[b+j];n[a+j]=u*co+v*si;n[b+j]=v*co-u*si}}return n}
+const ink=0x152033,hair=0x263047,ghost=0x364158,navy=0x34485c,coat=0x435b70,fabric=0x506a7e,skin=0xf2b881,ski=0xfbd29f,ivory=0xfff0c9,band=0xc6c5b2,fire=0xe65224,orange=0xfd8433,ochre=0xe9a655,black=0x101827;
+let az=39,el=10,targetEl=10,zoom=0,ca,sa,ce,se,cx=0,cy=0,dx=0,dy=0,fac=0,hw=0,hh=0,sz=0;
+const data=new Float32Array(1100000);let len=0;
+function project([x,y,z]){const u=ca*x+sa*z,v=ca*z-sa*x;return [(u-dx)/hw,(ce*y-se*v-dy)/hh,-(v*ce+y*se)*.044]}
+function vertex(p,col,tone=1){data[len++]=p[0];data[len++]=p[1];data[len++]=p[2];data[len++]=(col>>16)*tone/255;data[len++]=((col>>8)&255)*tone/255;data[len++]=(col&255)*tone/255}
+function face(pp,color,f=1){for(let j=2;j<pp.length;j++) {vertex(pp[0],color,f);vertex(pp[j-1],color,f);vertex(pp[j],color,f)}}
+const quads=[[0,1,3,2],[4,6,7,5],[0,4,5,1],[2,3,7,6],[0,2,6,4],[1,5,7,3]];
+function rawBox(m,x,y,z,w,h,d,col,out=0,shadow=true){
+ const pts=[];
+ for(let k=0;k<8;k++){const p=point(m,x+((k&1)?.5:-.5)*w,y+((k&2)?.5:-.5)*h,z+((k&4)?.5:-.5)*d);pts.push(p)}
+ const ps=pts.map(project);
+ for(let k=0;k<6;k++){
+ let ix=quads[k],a=ps[ix[0]],b=ps[ix[1]],e=ps[ix[2]];
+ let front=(b[0]-a[0])*(e[1]-a[1])<(b[1]-a[1])*(e[0]-a[0]);
+ if(front===!!out)continue;
+ let q=2-Math.floor(k/2),n=(k%2?1:-1)*(-m[3*q]*.28+m[3*q+1]*.72+m[3*q+2]*.6);
+ face(ix.map(i=>ps[i]),col,out||col===ink||col===black?1:n>.7?1.06:n>0?1:n>-.42?.81:.66);
+ if(shadow&&!out)face(ix.map(i=>{let p=pts[i];return project([p[0]+.55*p[1],-.03,p[2]-.46*p[1]])}),0xc6b499)
+ }}
+function box(m,x,y,z,w,h,d,col,edge=.017){if(edge)rawBox(m,x,y,z,w+edge*2,h+edge*2,d+edge*2,black,1,false);rawBox(m,x,y,z,w,h,d,col,0,!!edge)}
+const flat=(m,color,z,pts)=>face(pts.map(([x,y])=>project(point(m,x,y,z))),color);
+function gem(m,c,pts){let p=pts.map(v=>project(point(m,...v)));face(p,c)}
+function ring(x,z,rx,rz,w,col,y=-.08,n=72){for(let i=0;i<n;i++){let a=i*TAU/n,b=(i+1)*TAU/n;face([[a,1],[a,1-w],[b,1-w],[b,1]].map(([t,s])=>project([x+rx*s*C(t),y,z+rz*s*S(t)])),col)}}
+function ground(t,run){
+ ring(0,0,4.9,4.9,.008,0xdccdaf);
+ ring(0,0,5.1,5.1,.003,0xdccdaf);
+ ring(0,0,3.56,3.56,.996,0xe7d9bf,-.09);ring(0,0,3.56,3.56,.009,0xd6c4a6);
+ for(let k=0;k<28;k++){let a=k*TAU/28,r=k%7?4.84:4.62;
+ face([[r,-.004],[4.99,-.004],[4.99,.004],[r,.004]].map(([u,v])=>project([u*S(a+v),-.065,u*C(a+v)])),k%7?0xbbae93:0xb45632)}
+ ring(0,0,1.6,1.15,.999,0xcdbd9f,-.055)
+}
+function hairlock(head,x,y,z,w,h,tip,tilt,col){
+ let p=[[x-w*.5,y,z],[x+w*.5,y,z],[x+w*.17,y+.09,z+.17],[x+tilt,y+h,z+tip],[x,y,z-.25]];
+ for(let [a,b,d,c] of [[0,1,4,black],[0,2,3,col],[1,2,3,hair],[4,1,3,ink],[4,0,3,ink]])gem(head,c,[p[a],p[b],p[d]])
+}
+function head(m,time){
+ box(m,0,.48,0,1.18,1.01,1.08,ski,.023);
+ for(let i of [-1,1]){
+ let f=pivot(m,0,0,0);
+ const patch=(z,col,points)=>flat(f,col,z,points.map(([x,y])=>[x*i,y]));
+ patch(.546,skin,[[.08,.47],[.57,.45],[.57,.62],[.02,.62]]);
+ patch(.549,black,[[.095,.367],[.443,.465],[.424,.252],[.214,.276]]);
+ patch(.553,ivory,[[.137,.356],[.398,.418],[.38,.279],[.22,.29]]);
+ let blink=1-smooth(.042,.07,abs(((time+.4)%2.65)-1.4));
+ patch(.555,black,[[.19,.374],[.32,.401],[.303,.28],[.207,.289]]);
+ patch(.557,0xd56822,[[.215,.345],[.295,.355],[.285,.295],[.231,.295]]);
+ patch(.559,ivory,[[.255,.369],[.294,.373],[.291,.342],[.254,.339]]);
+ if(blink>.02)patch(.56,ski,[[.15,.26],[.46,.24],[.46,.24+.19*blink],[.15,.26+.106*blink]]);
+ patch(.563,ink,[[.062,.435],[.478,.585],[.47,.523],[.105,.399]]);
+ patch(.564,0xaa674b,[[.318,.229],[.46,.258],[.366,.205]]);
+ box(m,i*.612,.33,0,.121,.245,.2,skin,.01)
+ }
+ flat(m,ink,.552,[[-.124,.131],[.118,.15],[.104,.119],[-.08,.108]]);
+ box(m,0,.78,-.06,1.35,.55,1.24,hair,.025);
+ box(m,0,.45,-.505,1.28,.645,.42,ink);
+ for(let k=0;k<7;k++){
+ let x=(k-3)*.202;
+ hairlock(m,x,.845,.01,.52,.34+.12*S(k*1.9),-.51,-.33+.08*S(k),ghost);
+ hairlock(m,x,.849,.474,.38,.21+.18*C(k*1.1),-.23,-.36+.07*C(k),0x414862)
+ }
+ for(let [x,y,w,tilt] of [[-.495,.39,.37,-.08],[-.295,.5,.34,.18],[-.09,.405,.34,.27],[.111,.504,.34,.24],[.346,.599,.34,.16],[.49,.368,.27,.085]]){
+ hairlock(m,x,.904,.569,w,y-.91,.046,tilt,ghost)}
+ for(let i of [-1,1]){
+ hairlock(m,i*.571,.79,.294,.216,-.611,.076,i*.118,hair);
+ hairlock(m,i*.58,.7,-.038,.169,-.54,-.776,i*.159,hair);
+ hairlock(m,i*.5,.92,-.163,.285,.15,-.958,i*.23,hair)
+ }}
+function body(m,wave,run,drive){
+ box(m,0,.27,0,1.854,.546,.962,navy,.022);
+ box(m,0,.32,.002,1.894,.284,1.006,ink);
+ box(m,-.16,.32,.53,.561,.24,.078,ochre,.013);box(m,-.168,.321,.59,.408,.119,.035,ink,.002);
+ box(m,.72,.316,.545,.371,.436,.236,0x794737);
+ box(m,.72,.388,.67,.36,.095,.028,0xc17b40,.003);
+ box(m,0,1.134,0,1.96,1.174,1,navy,.026);
+ for(let i of [-1,1]){
+ box(m,.54*i,1.16,.032,.83,1.113,1.021,coat,.007);
+ box(m,i*.54,1.29,.552,.679,.224,.072,fabric,.012);
+ box(m,i*.54,1.069,.542,.651,.233,.076,navy,.008);
+ box(m,i*.54,1.29,.599,.091,.091,.035,ochre,.002);
+ box(m,i*.092,1.06,.529,.045,.976,.048,ink,.002)
+ }
+ box(m,0,1.655,.02,1.293,.34,1.15,fire,.023);
+ box(m,0,1.757,.03,1.346,.119,1.196,orange,.011);
+ box(m,-.545,1.55,-.56,.508,.36,.38,fire);
+ let p=pivot(m,-.464,1.65,-.52,7-run*19,13,0);
+ for(let k=0;k<5;k++){
+ let wind=4*S(wave*TAU*.75-k*.93)+drive*2+run*1;
+ p=pivot(p,0,0,0,(k?-2:-20)+wind,4*S(wave*TAU*.625-k),6*S(wave*TAU*.75-k));
+ box(p,0,0,-.225,.445-k*.031,.116,.472,k===4?0xe7762c:fire,.012);p=pivot(p,0,0,-.45)
+ }
+}
+function arm(m,side,up,elbow,out,forward,twist=0){
+ let a=pivot(m,side*1.41,1.5,0,-up,side*forward,side*out);
+ box(a,side*.024,-.275,0,.806,.93,.91,navy,.02);
+ box(a,side*.028,-.083,0,.871,.498,.987,coat,.02);
+ box(a,side*.028,-.265,0,.882,.07,.994,side===1?ink:fire,.007);
+ let b=pivot(a,0,-.71,0,-elbow,0,side*twist);
+ box(b,0,-.359,0,.739,.753,.813,ink,.019);
+ for(let k=0;k<3;k++)box(b,0,-.136-k*.166,0,.758,.13,.831,k===2?band:ivory,.005);
+ let palm=pivot(b,0,-.7,0);
+ box(palm,0,-.191,0,.698,.405,.733,skin,.018);
+ box(palm,0,-.07,0,.73,.17,.75,ink,.006);
+ return point(palm,0,-.35,0)}
+function leg(m,side,thigh,knee,roll,foot){
+ let a=pivot(m,.477*side,0,0,-thigh,side*4,side*roll);
+ box(a,0,-.459,0,.867,.988,.931,navy,.02);
+ if(side<0){box(a,0,-.506,0,.889,.293,.965,band,.01);box(a,-.3,-.477,.402,.392,.427,.367,ink,.015)}
+ let b=pivot(a,0,-.941,0,knee);box(b,0,-.427,0,.804,.887,.861,ink,.02);
+ for(let k=0;k<3;k++)box(b,0,-.327-.154*k,0,.823,.134,.885,k===1?0xadae9e:band,.004);
+ let f=pivot(b,0,-.82,0,foot-thigh*-1-knee,-side*6,-side*roll);
+ box(f,0,-.148,.096,.866,.351,1.125,ink,.021);
+ box(f,0,-.276,.116,.887,.103,1.136,0x2f3541,.008);
+ box(f,0,-.096,.459,.88,.14,.177,navy,.005)
+}
+
+function fx(pos,t,charge,burst,hit,run,hand){
+ let [x,y,z]=pos;
+ if(charge>.001||burst>.001){
+ let e=max(0,t-5.35),r=.48*charge+.69*burst;
+ if(e>0){x=mix(x,0,min(1,e*10));y=mix(y,3.83,min(1,e*10));z=mix(z,2.54+e*9+7*e*e,min(1,e*14))}
+ let center=project([x,y,z]);
+ function screen(x,y,z){return [center[0]+x/hw,center[1]+y/hh,center[2]-.036+z]}
+ for(let layer=0;layer<4;layer++){
+ let pts=[],col=[0xba3823,0xfc5723,0xffb922,0xfff1a2][layer];
+ for(let k=0;k<=42;k++){
+ let a=k/42*TAU,noise=.08*S(5*a+t*14)+.06*C(9*a-t*18),tail=pow(max(0,-C(a)),2)*burst;
+ let l=r*(1+.15*(S(t*13+layer))-.185*layer+noise);
+ pts.push(screen(C(a)*l-tail*(1.1+.44*C(6*a+t*22)+.11*S(17*a))*r,S(a)*l+.09*r*S(a*4+t*16),-.002*layer))}
+ let o=screen(0,0,-.002*layer);for(let j=1;j<pts.length;j++)face([o,pts[j-1],pts[j]],col)
+ }
+ for(let j=0;j<25;j++){
+ let a=j*2.399+t*1.8,l=r*(1.14+.73*((j*37)%11)/10),b=.11*r*(1+j%3),v=.048*r;
+ let u=C(a)*l-e*(1+j%6),q=S(a)*l-.09+e*j*.12;
+ face([screen(u,q,0),screen(u-b,q+v,0),screen(u-b*.63,q-v,0)],j%3?0xed5e1a:0xffb527)
+ }}
+ if(hit>.01){
+ let p=project(hand);
+ for(let i=0;i<8;i++){let a=TAU*i/8+t*2,b=hit*(i%2?.39:.85);
+ let spike=(r,ang)=>[p[0]+r*C(ang)/hw,p[1]+r*S(ang)/hh,p[2]-.03];
+ face([spike(.13,a-.23),spike(b+.15,a),spike(.13,a+.23)],i%2?0xffcb4e:0xfff6de)}
+ }
+ if(run>.03){for(let k=0;k<9;k++){let d=((t*3+k*.121)%1),z=-d*3.82,l=(1-d)*run*.22;
+ let p=pivot(id,(k%2?1:-1)*(.44+d*.721),.15+d*.534,z,20,d*200,24);
+ box(p,0,0,0,l,l*.69,l*2,0xd3c09c,0)}}
+}
+const steps=[[0,'Стойка','Дыхание и перенос веса'],[.89,'Бег','Корпус вперёд, руки за спиной'],[2.97,'Удар','Опора, поворот таза, импульс плеча'],[3.93,'Печать','Локти расходятся, кисти сходятся'],[5.27,'Выброс','Толчок от задней ноги'],[6.39,'Возврат','Плечи опускаются, шарф затихает']];
+let buttons=steps.map(([t,name],i)=>{let b=document.createElement('button');b.innerHTML='<span>0'+(i+1)+'</span>'+name;b.onclick=()=>{time=t+.01;draw(time)};$('keys').append(b);return b});
+function draw(t){
+ let w=Math.max(1,Math.round(cv.clientWidth*min(1.8,devicePixelRatio))),h=Math.max(1,Math.round(cv.clientHeight*min(1.7,devicePixelRatio)));
+ if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h)}
+ len=0;gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const s=(a,b)=>smooth(a,b,t),hold=(a,b,c,d)=>s(a,b)-s(c,d),rhythm=t*TAU/8,breath=S(rhythm*3),
+ run=hold(.9,1.26,2.61,3.08),prep=hold(.77,1.1,1.15,1.44),plant=hold(2.63,2.97,3.07,3.28),wind=hold(2.99,3.25,3.28,3.5),punch=hold(3.28,3.47,3.58,3.97),hit=hold(3.43,3.49,3.5,3.69),
+ seal=hold(3.9,4.54,5.24,5.56),dip=hold(4.55,5.19,5.29,5.57),push=hold(5.25,5.54,5.99,6.88),charge=hold(4.5,5.34,5.34,5.52),burst=hold(5.34,5.45,5.9,6.19),relax=hold(6.05,6.58,6.63,7.57),phase=(t-1.04)*TAU*2.09;
+ const look=hold(4.9,5.6,6.3,7.55);
+ ca=C(az*ra);sa=S(az*ra);ce=C(el*ra);se=S(el*ra);
+ hh=max(3.5+el*.006,(3.6+el*.005)*h/w);hw=hh*w/h;dx=look*min(hw*.24,1.74)*sa;dy=2.57*ce-.32*se;
+ ground(t,run);
+ let low=(prep*.226+plant*.293+wind*.143+punch*.127+dip*.234+push*.157+run*(.195-.145*C(phase*2))+.019*(1-breath));
+ let root=pivot(id,.086*S(rhythm*2)+.08*wind-.08*punch,2.076-low,.23*punch+.14*push-.08*wind);
+ for(let i of [-1,1]){
+ let f=i===1?phase:phase+PI,kick=S(f),track=C(f);
+ let flex=10+30*prep+47*plant+24*wind+18*punch+37*dip+23*push,stance=6+14*wind+30*punch+29*dip+36*push;
+ let r=mix(6+5*(plant+wind+dip+push),3,run);
+ let lift=run*Math.pow(max(0,track),1.7),tilt=lift*19+run*max(0,-kick)*10;
+ let z=mix(i*stance*.014-.17*punch-.114*push, .99*kick-.16*lift,run);
+ let y=(root[10]-.344-.66*lift-.006*tilt)/C(r*ra);
+ let a=.941,b=.82;
+ let k=Math.acos(min(.999,max(-1,(z*z+y*y-a*a-b*b)/(2*a*b))));
+ let u=Math.atan2(z,y)+Math.atan2(b*S(k),a+b*C(k));
+ leg(root,i,u/ra,k/ra,r,tilt)
+ }
+ let tilt=3+run*33+prep*18+plant*22+wind*6+punch*14+dip*13+push*15+relax*6+breath*1.5,
+ yaw=8*S(rhythm)+run*5*S(phase)-33*wind+38*punch+7*dip-7*push;
+ let torso=pivot(root,0,0,0,tilt,yaw,2*S(rhythm*2)+wind*4-punch*6+run*2.5*C(phase));
+ body(torso,t,run,push);
+ let headM=pivot(torso,0,1.787,0,-tilt*.83+dip*6-2*breath,-yaw*.8,2*S(rhythm*3));head(headM,t);
+ let palms=[];
+ for(let i of [-1,1]){
+ let u=7+breath*1.4,elbow=18+6*breath,out=6,turn=0,twist=0;
+ function blend(k,l,e,o,f=0,tw=0){u=mix(u,l,k);elbow=mix(elbow,e,k);out=mix(out,o,k);turn=mix(turn,f,k);twist=mix(twist,tw,k)}
+ blend(prep,33,54,22,-16);blend(run,-63+i*10*S(phase),9,12,-5);blend(plant,50,62,39,-16);
+ blend(wind,i<0?-23:49,i<0?79:66,i<0?26:12,-16);
+ blend(punch,i<0?105:-18,i<0?4:58,i<0?5:24,i<0?-19:-19);
+ blend(seal,70,76,20,-55,9);
+ blend(push,104,8,8,-18);blend(relax,19,32,17,-3);
+ palms.push(arm(torso,i,u,elbow,out,turn,twist))
+ }
+ let p=palms[0].map((v,i)=>(v+palms[1][i])*.5);p[2]+=.47;
+ fx(p,t,charge,burst,hit,run,palms[0]);
+ gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,len),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,len/6);
+ let i=steps.filter(a=>a[0]<=t).length-1;buttons.forEach((b,j)=>b.classList.toggle('active',i===j));
+ $('nm').textContent=steps[i][1];$('desc').textContent=steps[i][2];$('time').textContent=t.toFixed(2).replace('.',',')+' / 8';$('time').style.whiteSpace='nowrap';$('seek').value=t;
+}
+let time=0,playing=true,speed=1,prev=performance.now(),drag=null;
+function update(){ $('play').textContent=playing?'Ⅱ':'▶' }
+window.seek=t=>{playing=false;time=max(0,min(8,t));draw(time);update()};
+window.camera=(a,b)=>{az=a;el=b;draw(time)};
+for(let [k,a,b] of [['side',39,10],['front',0,7],['profile',83,9],['top',45,49]])$(k).onclick=()=>{document.querySelectorAll('nav button').forEach(v=>v.setAttribute('aria-pressed',v.id===k));camera(a,b)};
+$('play').onclick=()=>{playing=!playing;update()};$('seek').oninput=()=>seek(+$('seek').value);$('speed').onclick=()=>{speed=speed===1?.4:speed===.4?.2:1;$('speed').textContent=String(speed).replace('.',',')+'×'};
+cv.onpointerdown=e=>{drag=[e.clientX,az];cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(drag){az=drag[1]+(e.clientX-drag[0])*.46;draw(time)}};cv.onpointerup=cv.onpointercancel=()=>drag=null;
+window.addEventListener('resize',()=>draw(time));window.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();$('play').click()}if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(time+(e.key==='ArrowRight'?1:-1)/30)}});
+function tick(now){if(playing){time=(time+min(.075,(now-prev)*.001)*speed)%8;draw(time)}prev=now;requestAnimationFrame(tick)}draw(0);requestAnimationFrame(tick)
+</script></html>
