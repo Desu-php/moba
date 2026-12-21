@@ -174,6 +174,8 @@ local sleep={
  end
 }
 local modules={RequestLimiter=limiter,FighterStateService=fighters,DamageService=damage,SimulationMetrics={calls=0,combat=0},
+ AbilityTargetService={Visible=function(_,_,a,b)return workspace:Raycast(a,b-a)==nil end},
+ CombatLifeService={Register=noop},
  KunaiSlow={multiplier=function()return 1 end},CharacterStatsService={GetForModel=noop},NarutoSleepService=sleep}
 local script={Parent=rs.Shared.Combat}
 local function require(v) return v or {} end
@@ -194,6 +196,10 @@ local function loadStrike()
 -- MODULE_STRIKE
 end
 modules.MeleeStrike=loadStrike()
+local function loadNpc()
+-- MODULE_NPC
+end
+local npc=loadNpc()
 local function loadService()
 -- MODULE_SERVICE
 end
@@ -524,4 +530,66 @@ end
 for i=1,60 do now+=.025;run.Heartbeat:Fire() end
 local swings=fighter.logic.attackSerial-beforeSerial
 assert(swings>100 and swings<160 and #hits-countAtStart==swings,"bounded admission and one impact per attack")
+-- Drive the autonomous scheduler against the very same target lock, including
+-- a summon with no player and no FighterStateService entry.
+do
+ local source=creep
+ source.TeamId="Blue"
+ local body=source.HumanoidRootPart
+ body.Position=Vector3.zero
+ body.CFrame=CFrame.lookAlong(body.Position,-move)
+ body.AssemblyLinearVelocity=move*12+Vector3.yAxis*3
+ source.Humanoid.Move=noop
+ local function attackUnit(target,options)
+  return npc.begin(source,target,now,.4,5,8,nil,options or {duration=.7})
+ end
+ local function position(gap)
+  hero.HumanoidRootPart.Position=move*gap
+  hero.HumanoidRootPart.CFrame=CFrame.lookAlong(move*gap,move)
+ end
+ for _,kind in {"Minion","Summon"} do
+  source.EntityKind=kind
+  now+=1
+  position(5.1)
+  assert(not attackUnit(hero),"AI starts only in actual reach")
+  position(5)
+  local n=#hits
+  assert(attackUnit(hero) and not attackUnit(hero) and npc.count()==1)
+  assert(body.CFrame.LookVector.X>.99 and body.AssemblyLinearVelocity.X==0 and body.AssemblyLinearVelocity.Y==3)
+  npc.update(now+.39)
+  assert(#hits==n)
+  position(11)
+  npc.update(now+.401)
+  npc.update(now+.5)
+  assert(#hits==n+1 and hits[#hits]==hero and npc.busy(source) and not attackUnit(hero),"runner, one contact, entire recovery")
+  npc.update(now+.701)
+  assert(npc.count()==0 and not attackUnit(hero),"recheck range on next swing")
+  now+=1
+  position(4)
+  assert(attackUnit(hero) and npc.cancel(source) and not npc.cancel(source))
+  for _,which in {"wall","blink","dead","stun","realm","life","expired","frame stall"} do
+   now+=1
+   position(4)
+   local before=#hits
+   local life,realm=hero.LifeId,hero.ObitoRealm
+   assert(attackUnit(hero,{duration=.7,valid=function()return which~="expired" end}))
+   if which=="wall" then wall=true
+   elseif which=="blink" then position(26)
+   elseif which=="dead" then hero.Humanoid.Health=0
+   elseif which=="stun" then source.CombatState="Stunned"
+   elseif which=="realm" then hero.ObitoRealm="Elsewhere"
+   elseif which=="life" then hero.LifeId="Respawn" end
+   if which~="frame stall" then npc.update(now+.41) end
+   npc.update(now+.8)
+   assert(#hits==before and npc.count()==0,kind.." failed "..which)
+   wall=false
+   hero.Humanoid.Health=500
+   source.CombatState=nil
+   hero.LifeId,hero.ObitoRealm=life,realm
+  end
+ end
+ source.EntityKind="Tower"
+ assert(not attackUnit(hero),"buildings retain a separate attack")
+ print("PASS shared hero, minion and summon contact, recovery, invalidation, stall, building exclusion")
+end
 print("PASS server melee: planted swings, free aim, running targets, long windups, blink, dash, rewind under latency, ally wake, turn, farm, pin, buffer, wall, death, hiding, invulnerability, realm, life, round, 2500 inputs",swings,"swings")

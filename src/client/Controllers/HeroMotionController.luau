@@ -83,9 +83,10 @@ local function locomotionKey(rig: Rig): string
 	return if moving(rig) or rig.model:GetAttribute("SummonMoving")==true then "Run" else "Idle"
 end
 local strideJoints = {Root=true, LeftHip=true, LeftKnee=true, LeftAnkle=true, RightHip=true, RightKnee=true, RightAnkle=true} :: {[string]: boolean}
-local woodSwingDuration = .7
--- Only a hero's basic attack owns the planted stance. A cast that takes
--- over the pose, or a summon using the same punch clip, keeps its own gait.
+local function swingDuration(model: Model): number
+	return (model:GetAttribute("SummonSwingDuration") or 0) :: number
+end
+-- Both a hero and a copy keep their feet planted through recovery.
 local function active(rig: Rig, now: number, hero: string?): (string, number, number, ...boolean)
 	local model = rig.model
 	if rig.guard then
@@ -95,12 +96,12 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 		local duration = (if ranged then Windup.Ranged else Windup.Melee) + .4
 		if typeof(start) == "number" and now >= start and now < start + duration then
 			local style = if ranged then "GuardThrow" elseif rig.guard == "AnbuWolf" then "GuardSlash" else "GuardCrush"
-			return style, start, duration
+			return style, start, duration, true
 		end
 		return locomotionKey(rig), 0, 1
 	end
  local cloneStrike=model:GetAttribute("CloneRasenganStrikeAt")
- if typeof(cloneStrike)=="number" and now<cloneStrike+.5 then return "RasenganStrike",cloneStrike,.5 end
+ if typeof(cloneStrike)=="number" and now<cloneStrike+.5 then return "RasenganStrike",cloneStrike,.5,true end
 	local kcmUntil=model:GetAttribute("KcmRasenganActionUntil");local kcmAt=model:GetAttribute("KcmRasenganActionAt")
  if model:GetAttribute("KcmActive")==true and typeof(kcmUntil)=="number" and typeof(kcmAt)=="number" and now<kcmUntil then
   local action=model:GetAttribute("KcmRasenganAction")
@@ -150,8 +151,9 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 		local avatar = ((model:GetAttribute("MadaraForm") or 0) :: number) >= 2
 		if rig.wood then
 			local swing = model:GetAttribute("SummonSwingAt")
-			if not avatar and typeof(swing) == "number" and now < swing + woodSwingDuration then
-				return "Punch1", swing, woodSwingDuration
+			local duration = swingDuration(model)
+			if not avatar and typeof(swing) == "number" and now < swing + duration then
+				return "Punch1", swing, duration, true
 			end
 		else
 			local key, at, duration = MadaraMotion.gesture(model, now, if intent and now < intent.at + intent.duration then intent.at else 0)
@@ -187,8 +189,8 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 	if intent and now < intent.at + intent.duration then return attackKey(intent.key), intent.at, intent.duration, true end
 	local swingAt = model:GetAttribute("SummonSwingAt")
 	if typeof(swingAt) == "number" then
-		local length = if hero == "Zabuza" or hero == "Itachi" then .52 else .28
-		if now < swingAt + length then return "Punch" .. tostring(model:GetAttribute("SummonSwingStep") or 1), swingAt, length end
+		local length = swingDuration(model)
+		if now < swingAt + length then return "Punch" .. tostring(model:GetAttribute("SummonSwingStep") or 1), swingAt, length, true end
 	end
 	local ends, at = model:GetAttribute("CombatAttackEndsAt"), model:GetAttribute("CombatLastAttackAt")
 	if typeof(ends) == "number" and typeof(at) == "number" and now < ends then
@@ -297,7 +299,7 @@ function Motion.Start()
 			end
 			if (rig.wood or model:GetAttribute("NativeNarutoClone")==true) and model:GetAttribute("CombatState")~="Stunned"
 				and not model:GetAttribute("RasenganVisible")
-				and now >= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+(if rig.wood then woodSwingDuration else .28)
+				and now >= ((model:GetAttribute("SummonSwingAt") or 0) :: number)+swingDuration(model)
 				and now >= ((model:GetAttribute("CloneRasenganStrikeAt") or 0) :: number)+.5
 				and now >= ((model:GetAttribute("PawHitAt") or 0) :: number)+.44
 				and now >= ((model:GetAttribute("ChidoriHitAt") or 0) :: number)+.62
@@ -366,14 +368,10 @@ function Motion.Start()
 				contact = release / duration
 				strike = Poses.melee(key,1,progress,contact)
 			elseif rig.wood and key == "Punch1" then
-				-- The unarmoured wood clone hits at SummonSwingAt. Start at
-				-- contact; only the follow-through remains to be shown.
-				contact = .36
-				progress = contact + (1-contact)*progress
+				contact = ((model:GetAttribute("SummonSwingWindup") or 0) :: number) / duration
 				strike = Poses.melee("Madara", 1, progress, contact)
 			elseif hero == "Zabuza" and rig.visual ~= model and key:match("^Punch%d$") then
-				-- Water clone's server hit is .23 s after SummonSwingAt.
-				serial, contact = math.floor(at * 10), .23 / duration
+				serial, contact = math.floor(at * 10), ((model:GetAttribute("SummonSwingWindup") or 0) :: number) / duration
 			elseif model:GetAttribute("EntityKind") == "Hero" and (key:match("^Punch%d$") or (hero=="Zabuza" and key=="HeavyPunch")) then
 				local profile = Combat.Profiles[tostring(model:GetAttribute("CombatProfileId"))]
 				if profile and profile.MeleeStyle == "Shinobi" and (profile.MaxTargetDistance <= 6 or hero=="Zabuza") then

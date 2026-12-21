@@ -16,6 +16,8 @@ try {
     & (Join-Path $LuauDirectory 'luau.exe') $generated
     if ($LASTEXITCODE -ne 0) { throw 'Navigation adapter mock failed.' }
     $squad = Get-Content -Raw -Encoding UTF8 tests/clone-squad-mock.luau
+    $squad = $squad.Replace('-- MELEE_UNDER_TEST',(Get-Content -Raw -Encoding UTF8 src/server/Services/MeleeStrike.luau))
+    $squad = $squad.Replace('-- NPC_STRIKE_UNDER_TEST',(Get-Content -Raw -Encoding UTF8 src/server/Services/NpcStrike.luau))
     $squad = $squad.Replace('-- TARGETING_UNDER_TEST',(Get-Content -Raw -Encoding UTF8 src/server/Services/SummonTargeting.luau))
     $squad = $squad.Replace('-- SUMMONS_UNDER_TEST',(Get-Content -Raw -Encoding UTF8 src/server/Services/NarutoSummonService.luau))
     $generated = Join-Path $root 'build/clone-squad.generated.luau'

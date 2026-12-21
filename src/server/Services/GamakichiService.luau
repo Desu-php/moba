@@ -9,6 +9,7 @@ local Commands=require(Shared.Abilities.CloneCommands)
 local Units=require(Shared.Abilities.WorldUnits)
 local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
+local Strike=require(script.Parent.NpcStrike)
 local Targets=require(script.Parent.AbilityTargetService)
 local Spells=require(Shared.Abilities.GamakichiSpells)
 local Oil=require(script.Parent.OilStatusService)
@@ -19,14 +20,16 @@ local Collision=require(script.Parent.SummonCollision)
 local Autonomy=require(Shared.Abilities.CloneAutonomyPolicy)
 local toadProfile: Targeting.Profile = { acquire = Autonomy.AcquireRadius, pursue = Autonomy.PursueRadius, siege = math.huge }
 local Appearance=require(Shared.GamakichiAppearance)
+local swingDuration=1 -- GamakichiClips.Attack.duration, without loading the visual frames on the server.
 type Record={autoTarget: Model?,nextScan:number,manualRequest:number,owner: Player, character: Model, model: Model, root: BasePart, humanoid: Humanoid,
- state: Domain.State, cast: Domain.Cast,  nextHit: number, hitAt: number?, target: Model?, spells: Spells.State, oilTarget: Model?, oilLife: any, center: Vector3?}
+ state: Domain.State, cast: Domain.Cast, nextHit: number, spells: Spells.State, oilTarget: Model?, oilLife: any, center: Vector3?}
 local records: {[Player]: Record}={}
 local Service={Visual=Instance.new("BindableEvent")}
 function Service.Get(player: Player): Record? return records[player] end
 function Service.Remove(player: Player)
  local r=records[player]; if not r then return end
  records[player]=nil
+ Strike.cancel(r.model)
  Oil.ClearSource(tostring(player.UserId)..":"..tostring(r.cast.id)); Spells.cancel(r.spells)
  if r.state.active==r.cast then Domain.cancel(r.state) end
  Navigation.Remove(r.model); Fighters.Remove(r.model); r.model:Destroy()
@@ -51,6 +54,7 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, ca
  local hp=Instance.new("Humanoid"); hp.RequiresNeck=false; hp.BreakJointsOnDeath=false
  hp.HipHeight=0
  hp.EvaluateStateMachine=false -- Navigation owns movement; no automatic collision changes.
+ hp.WalkSpeed=Units.toStuds(cast.profile.speed) -- Keep the movement allowance in sync when Gamakichi is the target.
  hp.MaxHealth=cast.profile.health; hp.Health=cast.profile.health; hp.DisplayName=if cast.profile.adult then "Гамакичи · взрослый" else "Гамакичи"
  hp.Parent=model; model.PrimaryPart=root
  model:SetAttribute("EntityKind","Summon"); model:SetAttribute("NativeGamakichi",true); model:SetAttribute("SummonOwner",player.UserId)
@@ -75,7 +79,7 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, ca
   Service.Remove(player)
   cast.expiresAt+=workspace:GetServerTimeNow()-started
   model.Parent=folder
- records[player]={autoTarget=nil,nextScan=0,manualRequest=0,owner=player,character=character,model=model,root=root,humanoid=hp,state=state,cast=cast,nextHit=0,hitAt=nil,target=nil,spells=Spells.new(),oilTarget=nil,oilLife=nil,center=nil}
+ records[player]={autoTarget=nil,nextScan=0,manualRequest=0,owner=player,character=character,model=model,root=root,humanoid=hp,state=state,cast=cast,nextHit=0,spells=Spells.new(),oilTarget=nil,oilLife=nil,center=nil}
  Fighters.GetOrCreate(model); character:SetAttribute("GamakichiCount",1); character:SetAttribute("GamakichiAdult",cast.profile.adult); character:SetAttribute("Ready_GamakichiOil",0); character:SetAttribute("Ready_GamakichiChop",0)
  end,discard)
  return true
@@ -154,7 +158,8 @@ function Service.TrySpell(player: Player,id: string,request: number,now: number,
  end
  local facing=(point-r.root.Position)*Vector3.new(1,0,1)
  if facing.Magnitude>.01 then r.model:PivotTo(CFrame.lookAt(r.root.Position,r.root.Position+facing)) end
- r.hitAt=nil; r.target=nil
+ Strike.cancel(r.model)
+ Navigation.Hold(r.model)
  r.model:SetAttribute("SummonSpell",id);r.model:SetAttribute("SummonSpellAt",now)
  if not selected then r.center=point; r.model:SetAttribute("ChannelWave",0); Service.Visual:Fire({source=r.model,kind="GamakichiChannel",position=point,radius=Units.toStuds(Spells.Chopping.Radius)}) end
  publish(r); return true,"Accepted"
@@ -164,9 +169,9 @@ function Service.Update(now: number,delta: number)
  for player,r in records do
   if player.Parent~=Players or player.Character~=r.character or not Damage.CanAct(r.character)
    or not r.model.Parent or r.humanoid.Health<=0 or not Domain.live(r.state,r.cast,now) then Service.Remove(player); continue end
-  if not Navigation.Settle(r.model,r.character,delta) then Navigation.Stop(r.model);r.model:SetAttribute("SummonBehavior","Landing");continue end
+  if not Navigation.Settle(r.model,r.character,delta) then Strike.cancel(r.model);Navigation.Stop(r.model);r.model:SetAttribute("SummonBehavior","Landing");continue end
   local fighter=Fighters.Get(r.model)
-  if fighter and (fighter.logic.mode=="Stunned" or (fighter.sleep and fighter.sleep.active)) then Navigation.Stop(r.model); r.hitAt=nil; r.target=nil; Spells.cancel(r.spells); r.oilTarget=nil; r.center=nil; publish(r); continue end
+  if fighter and (fighter.logic.mode=="Stunned" or (fighter.sleep and fighter.sleep.active)) then Navigation.Stop(r.model); Strike.cancel(r.model); Spells.cancel(r.spells); r.oilTarget=nil; r.center=nil; publish(r); continue end
   r.humanoid.Health=math.min(r.humanoid.MaxHealth,r.humanoid.Health+r.cast.profile.regen*delta)
   if r.spells.flight then Service.ResolveOil(r,tostring(player.UserId)..":"..tostring(r.cast.id),now) end
   local wave=Spells.claimWave(r.spells,now)
@@ -179,6 +184,7 @@ function Service.Update(now: number,delta: number)
   end
   publish(r)
   if r.spells.channel or r.spells.flight then Navigation.Stop(r.model); continue end
+  if Strike.busy(r.model) then continue end
   if now >= r.nextScan then
    r.nextScan = now + Autonomy.ScanInterval
    r.autoTarget = Targeting.choose(r.model, r.root.Position, r.autoTarget, toadProfile)
@@ -187,47 +193,37 @@ function Service.Update(now: number,delta: number)
   if target and not Damage.CanDamage(r.model,target) then target=nil; r.autoTarget=nil end
   r.model:SetAttribute("SummonBehavior",if target then (if target:GetAttribute("EntityKind")=="Tower" then "Siege" else "Attack") else "Guard")
   r.model:SetAttribute("SummonTarget",if target then target.Name else "")
-  if target and target:GetAttribute("EntityKind")~="Tower" and not r.hitAt then
-   local tr=target:FindFirstChild("HumanoidRootPart") :: BasePart
-   local distance=(tr.Position-r.root.Position).Magnitude
+  if not target then Navigation.Stop(r.model);continue end
+  local destination=target:FindFirstChild("HumanoidRootPart")
+  if not destination or not destination:IsA("BasePart") then Navigation.Stop(r.model);continue end
+  local distance=(destination.Position-r.root.Position).Magnitude
+  if target:GetAttribute("EntityKind")~="Tower" then
    local oilUntil=(target:GetAttribute("OilUntil") or 0) :: number
    if now>=r.spells.oilReady and oilUntil<=now and distance<=Units.toStuds(Spells.Oil.Range) then
     if Service.TrySpell(player,"GamakichiOil",0,now,target,true) then Navigation.Stop(r.model);continue end
    elseif r.cast.profile.adult and now>=r.spells.chopReady and distance<=Units.toStuds(Spells.Chopping.Range) then
-    if Service.TrySpell(player,"GamakichiChop",0,now,tr.Position,true) then Navigation.Stop(r.model);continue end
+    if Service.TrySpell(player,"GamakichiChop",0,now,destination.Position,true) then Navigation.Stop(r.model);continue end
    end
   end
-  if r.hitAt and now>=r.hitAt then
-   local victim=r.target; r.hitAt=nil; r.target=nil
-   local root=if victim then victim:FindFirstChild("HumanoidRootPart") else nil
-   if victim and root and root:IsA("BasePart") and Damage.CanDamage(r.model,victim)
-    and (root.Position-r.root.Position).Magnitude<=Units.toStuds(100)+(root.Size.X+r.root.Size.X)/2
-    and Targets.Visible(r.model,victim,r.root.Position,root.Position) then
-    local hp=victim:FindFirstChildOfClass("Humanoid"); if hp then Damage.ApplyAttack(r.model,hp,r.cast.profile.rawDamage) end
+  local stop=Units.toStuds(100)+(r.root.Size.X+destination.Size.X)/2
+  if distance<=stop then
+   if now>=r.nextHit then
+    local function current(): boolean
+     return records[player]==r and player.Parent==Players and player.Character==r.character and Damage.CanAct(r.character)
+      and Domain.live(r.state,r.cast,workspace:GetServerTimeNow())
+    end
+    if Strike.begin(r.model,target,now,Domain.Policy.DamagePoint,stop,r.cast.profile.rawDamage,nil,
+     {duration=swingDuration, valid=current}) then
+     Navigation.Hold(r.model)
+     r.nextHit=now+Domain.Policy.AttackInterval/KunaiSlow.multiplier(r.model,now)
+     r.model:SetAttribute("SummonSwingAt",now)
+     continue
+    end
    end
+   if Targets.Visible(r.model,target,r.root.Position,destination.Position) then Navigation.Hold(r.model);continue end
   end
-  local destination=if target then target:FindFirstChild("HumanoidRootPart") else nil
-  if not destination or not destination:IsA("BasePart") then Navigation.Stop(r.model);continue end
-  local stop=if target then Units.toStuds(100)+(r.root.Size.X+destination.Size.X)/2 else Domain.Policy.FollowDistance
-  local distance=destination.Position-r.root.Position
-  local inRange=target~=nil and distance.Magnitude<=stop and Targets.Visible(r.model,target,r.root.Position,destination.Position)
-  local function face(direction:Vector3)
-   local flat=direction*Vector3.new(1,0,1)
-   if flat.Magnitude>.01 then
-    local desired=CFrame.lookAt(r.root.Position,r.root.Position+flat)
-    r.model:PivotTo(r.root.CFrame:Lerp(desired,1-math.exp(-12*math.clamp(delta,0,.1))))
-   end
-  end
-  if inRange and now>=r.nextHit and not r.hitAt then
-   r.nextHit=now+Domain.Policy.AttackInterval/KunaiSlow.multiplier(r.model,now);r.hitAt=now+Domain.Policy.DamagePoint;r.target=target;r.model:SetAttribute("SummonSwingAt",now)
-  end
-  if r.hitAt or inRange then Navigation.Stop(r.model);face(distance)
-  else
-   local before=r.root.Position
-   local moving=Navigation.Step(r.model,r.character,target or r.character,destination,stop,now,delta,Units.toStuds(r.cast.profile.speed)*Oil.Movement(r.model,now))
-   r.model:SetAttribute("SummonMoving",moving)
-   if moving then face(r.root.Position-before) end
-  end
+  local moving=Navigation.Step(r.model,r.character,target,destination,stop,now,delta,Units.toStuds(r.cast.profile.speed)*Oil.Movement(r.model,now))
+  r.model:SetAttribute("SummonMoving",moving)
  end
 end
 return Service

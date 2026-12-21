@@ -1,63 +1,83 @@
 --!strict
--- One pending swing per attacker. MatchService advances all contacts on its
--- existing clock, independently of the staggered navigation updates.
+-- Autonomous orders use the same swing clock and target lock as a player.
+-- Only scheduling differs: MatchService drives one queue for the whole map.
+local State = require(game:GetService("ReplicatedStorage").Shared.Combat.CombatState)
+local Melee = require(script.Parent.MeleeStrike)
 local Damage = require(script.Parent.DamageService)
 local Fighters = require(script.Parent.FighterStateService)
-local Targets = require(script.Parent.AbilityTargetService)
-local Visibility = require(game.ReplicatedStorage.Shared.Combat.EnemyVisibility)
 local Strike = {}
 
 type Hit = (Model, Model, number) -> ()
+export type Options = {
+	read duration: number, read horizontal: boolean?, read maxRise: number?,
+	read valid: (() -> boolean)?, read beforeHit: ((Model, Model, number) -> boolean)?,
+}
 type Swing = {
-	target: Model, body: BasePart, hp: Humanoid, root: BasePart,
-	sourceLife: any, targetLife: any, round: any,
-	at: number, reach: number, damage: number, onHit: Hit?,
+	root: BasePart, hp: Humanoid, sourceLife: any, round: any, realm: any,
+	attack: State.Attack, strike: Melee.Strike, reach: number, damage: number,
+	options: Options, onHit: Hit?,
 }
 local pending: {[Model]: Swing} = {}
-local nextContact = math.huge
+local nextEvent = math.huge
 local count = 0
 
-local function ready(model: Model): boolean
+local function ready(model: Model, now: number): boolean
+	-- Some summons use the lightweight navigation model until first damage.
 	local fighter = Fighters.Get(model)
-	return fighter ~= nil and fighter.logic.mode ~= "Stunned" and fighter.logic.mode ~= "Dead"
-		and not (fighter.sleep and fighter.sleep.active)
-		and model:GetAttribute("CombatState") ~= "Stunned"
+	if fighter and (fighter.logic.mode == "Stunned" or fighter.logic.mode == "Dead"
+		or (fighter.sleep and fighter.sleep.active)) then return false end
+	return model:GetAttribute("CombatState") ~= "Stunned"
+		and ((model:GetAttribute("CombatStunUntil") or 0) :: number) <= now
+		and ((model:GetAttribute("SleepUntil") or 0) :: number) <= now
 		and Damage.CanUseBasicAttack(model)
 end
 
-local function reachable(source: Model, target: Model, a: BasePart, b: BasePart, reach: number): boolean
-	local from, to = a.Position, b.Position
-	return (from-to).Magnitude <= reach
-		and not target:FindFirstChildOfClass("ForceField")
-		and not Visibility.hidden(source, target)
-		and Targets.Visible(source, target, from, to)
-end
-
 function Strike.begin(source: Model, target: Model, now: number, windup: number,
-	reach: number, damage: number, onHit: Hit?): boolean
-	if pending[source] or source == target or windup <= 0 or source:GetAttribute("EntityKind") ~= "Minion"
-		or not ready(source) or not Damage.CanDamage(source, target) then return false end
+	reach: number, damage: number, onHit: Hit?, options: Options): boolean
+	local kind = source:GetAttribute("EntityKind")
+	if pending[source] or source == target or (kind ~= "Minion" and kind ~= "Summon")
+		or not (windup > 0 and options.duration > windup and options.duration < math.huge)
+		or not ready(source,now) then return false end
 	local root = source:FindFirstChild("HumanoidRootPart")
-	local body = target:FindFirstChild("HumanoidRootPart")
-	local hp = target:FindFirstChildOfClass("Humanoid")
-	if not root or not root:IsA("BasePart") or not body or not body:IsA("BasePart") or not hp
-		or not reachable(source, target, root, body, reach) then return false end
-	local at = now + windup
+	local hp = source:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not hp or hp.Health <= 0 then return false end
+	local strike = Melee.selectUnit(source,root,target,now,reach,options.horizontal == true,options.maxRise or reach)
+	if not strike then return false end
+	local attack = State.BeginSwing(now,windup,options.duration,0,0,1)
 	pending[source] = {
-		target=target, root=root, body=body, hp=hp, at=at, reach=reach, damage=damage, onHit=onHit,
-		sourceLife=source:GetAttribute("LifeId"), targetLife=target:GetAttribute("LifeId"),
-		round=source:GetAttribute("RoundId"),
+		root=root, hp=hp, sourceLife=source:GetAttribute("LifeId"), round=source:GetAttribute("RoundId"),
+		realm=source:GetAttribute("ObitoRealm"), strike=strike, attack=attack,
+		reach=reach, damage=damage, options=options, onHit=onHit,
 	}
-	nextContact = math.min(nextContact, at)
+	nextEvent = math.min(nextEvent, attack.hitAt)
 	count += 1
+
+	if not root.Anchored then
+		hp:Move(Vector3.zero)
+		root.AssemblyLinearVelocity = Vector3.new(0,root.AssemblyLinearVelocity.Y,0)
+	end
+	if root.CFrame.LookVector:Dot(strike.origin.LookVector) < .999999 then
+		if root.Anchored then
+			source:PivotTo(strike.origin * root.CFrame:ToObjectSpace(source:GetPivot()))
+		else
+			root.CFrame = strike.origin
+		end
+	end
+	if kind == "Summon" then
+		-- Only the start event changes on repeat attacks at the same speed.
+		if source:GetAttribute("SummonSwingWindup") ~= windup then source:SetAttribute("SummonSwingWindup",windup) end
+		if source:GetAttribute("SummonSwingDuration") ~= options.duration then source:SetAttribute("SummonSwingDuration",options.duration) end
+	end
 	return true
 end
 
-function Strike.cancel(source: Model)
-	if pending[source] then
-		pending[source] = nil
-		count -= 1
-	end
+-- A caller may refund an interrupted windup, never a spent contact.
+function Strike.cancel(source: Model): boolean
+	local swing = pending[source]
+	if not swing then return false end
+	pending[source] = nil
+	count -= 1
+	return not swing.attack.hitClaimed
 end
 
 function Strike.busy(source: Model): boolean
@@ -70,35 +90,41 @@ end
 
 function Strike.reset()
 	table.clear(pending)
-	nextContact = math.huge
+	nextEvent = math.huge
 	count = 0
 end
 
 local function resolve(source: Model, swing: Swing, now: number)
-	local target = swing.target
-	if swing.root.Parent ~= source or swing.body.Parent ~= target or swing.hp.Parent ~= target
-		or swing.hp.Health <= 0 or source:GetAttribute("RoundId") ~= swing.round
-		or target:GetAttribute("RoundId") ~= swing.round
-		or source:GetAttribute("LifeId") ~= swing.sourceLife or target:GetAttribute("LifeId") ~= swing.targetLife
-		or not ready(source) or not reachable(source, target, swing.root, swing.body, swing.reach) then return end
-	-- ApplyAttack also rechecks teams, immunities, match state and structure protection.
-	-- Never transfer a missed swing to another enemy who walked into range.
-	if Damage.ApplyAttack(source, swing.hp, swing.damage) > 0 and swing.onHit then
-		swing.onHit(source, target, now)
+	local options = swing.options
+	if swing.root.Parent ~= source or swing.hp.Parent ~= source or swing.hp.Health <= 0
+		or source:GetAttribute("RoundId") ~= swing.round or source:GetAttribute("LifeId") ~= swing.sourceLife
+		or source:GetAttribute("ObitoRealm") ~= swing.realm or not ready(source,now)
+		or (options.valid and not options.valid()) then return end
+	local hp = Melee.unitContact(source,swing.root,swing.strike,now,swing.reach,
+		options.horizontal == true,options.maxRise or swing.reach)
+	if not hp then return end
+	local target = hp.Parent :: Model
+	if options.beforeHit and options.beforeHit(source,target,now) then return end
+	if pending[source] == swing and Damage.ApplyAttack(source,hp,swing.damage) > 0 and swing.onHit then
+		swing.onHit(source,target,now)
 	end
 end
 
 function Strike.update(now: number)
-	if now < nextContact then return end
+	if now < nextEvent then return end
 	debug.profilebegin("NPC.Contact")
-	nextContact = math.huge
+	nextEvent = math.huge
 	for source, swing in pending do
-		if now < swing.at then
-			nextContact = math.min(nextContact, swing.at)
-		else
-			-- Damage can kill an NPC or end a match synchronously.
+		local attack = swing.attack
+		if now >= attack.endsAt then
 			Strike.cancel(source)
-			resolve(source, swing, now)
+		elseif now < attack.hitAt then
+			nextEvent = math.min(nextEvent,attack.hitAt)
+		else
+			-- Spend the contact before callbacks can kill a unit, cancel or
+			-- reset the match. Recovery still owns movement after a miss.
+			nextEvent = math.min(nextEvent,attack.endsAt)
+			if State.ClaimImpact(attack,now) then resolve(source,swing,now) end
 		end
 	end
 	debug.profileend()

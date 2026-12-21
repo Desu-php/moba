@@ -287,6 +287,7 @@ local nextScan=0
 local lastEye:Vector3?=nil
 Run.PreSimulation:Connect(function(dt)
  local now=os.clock()
+ local serverNow=workspace:GetServerTimeNow()
  debug.profilebegin("NPC.Views")
  local view=CameraRules.view(workspace.CurrentCamera)
  local eye=if view then view.frame.Position else nil
@@ -346,7 +347,7 @@ Run.PreSimulation:Connect(function(dt)
   if m:GetAttribute("NativeNarutoClone") and not shown[m] then
    shown[m]=true
    local ends=m:GetAttribute("RasenganExpiresAt")
-   if typeof(ends)=="number" and ends-workspace:GetServerTimeNow()>lifespan-1 then
+   if typeof(ends)=="number" and ends-serverNow>lifespan-1 then
     Views.appeared:Fire(frame.Position)
    end
   end
@@ -369,13 +370,15 @@ Run.PreSimulation:Connect(function(dt)
   elseif now>=v.keepUntil then release(m,v);continue end
   if v.wood and m:GetAttribute("NpcSkin")~=v.key then pending[m]=true end
   local step,flags=Stream.sample(m)
-  local moving=flags==1 or (v.root.Position-v.last.Position).Magnitude>.025 or (now-v.at<.09 and v.root.Anchored and (v.from.Position-v.last.Position).Magnitude>.02)
+  local swing=m:GetAttribute("SummonSwingAt")
+  local planted=typeof(swing)=="number" and serverNow<swing+((m:GetAttribute("SummonSwingDuration") or 0) :: number)
+  local moving=not planted and (flags==1 or (v.root.Position-v.last.Position).Magnitude>.025 or (now-v.at<.09 and v.root.Anchored and (v.from.Position-v.last.Position).Magnitude>.02))
   if (m:GetAttribute("SummonMoving")==true)~=moving then m:SetAttribute("SummonMoving",moving) end
   local frame=v.root.CFrame
   local body=v.rig.PrimaryPart
   if not body then continue end
   local before=body.Position
-  if not v.root.Anchored then v.last=frame;body.CFrame=frame
+  if planted or not v.root.Anchored then v.last=frame;body.CFrame=frame
   elseif frame~=v.last then
    local delta=frame.Position-v.last.Position
    -- Never predict beyond the newest authoritative point or through a teleport.

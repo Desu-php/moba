@@ -153,7 +153,11 @@ local function update(g: Guard, now: number, dt: number, scan: boolean)
 	local fighter = Fighters.Get(m)
 	if not fighter or fighter.logic.mode == "Stunned" or (fighter.sleep and fighter.sleep.active)
 		or m:GetAttribute("ObitoRealm") or m:GetAttribute("ItachiSealed") or not Damage.CanAct(m) then
-		Strike.cancel(m)
+		if Strike.busy(m) then
+			Strike.cancel(m)
+			m:SetAttribute("GuardAttackAt",nil)
+			m:SetAttribute("GuardAim",nil)
+		end
 		Navigation.Stop(m)
 		g.target, g.body = nil, nil
 		return
@@ -169,23 +173,24 @@ local function update(g: Guard, now: number, dt: number, scan: boolean)
 			face(g, g.forward)
 			return
 		end
-		local before = root.Position
 		Navigation.Step(m, m, m, g.marker, 1, now, dt, g.hp.WalkSpeed, nil, g.escort)
-		face(g, root.Position-before)
 		return
 	end
 	local stats = g.stats
 	local delta = body.Position-root.Position
 	if delta.Magnitude > stats.range then
-		local before = root.Position
 		Navigation.Step(m, m, target, body, stats.range, now, dt, g.hp.WalkSpeed, nil)
-		face(g, root.Position-before)
 		return
 	end
-	Navigation.Stop(m)
-	face(g, delta)
-	if now >= g.ready and Strike.begin(m,target,now,stats.windup,stats.range,stats.damage) then
-		g.ready = now + stats.delay / Slow.multiplier(m,now) / ((m:GetAttribute("MistAttackRate") or 1) :: number)
+	Navigation.Hold(m)
+	if now < g.ready then return end
+	local rate = Slow.multiplier(m,now) * ((m:GetAttribute("MistAttackRate") or 1) :: number)
+	if rate <= 0 then return end
+	local interval = stats.delay / rate
+	-- GuardThrow, GuardSlash and GuardCrush all finish .4 s after contact.
+	local duration = math.min(interval, stats.windup + .4)
+	if Strike.begin(m,target,now,stats.windup,stats.range,stats.damage,nil,{duration=duration}) then
+		g.ready = now + interval
 		m:SetAttribute("GuardAim", body.Position)
 		m:SetAttribute("GuardAttackAt", now)
 	end

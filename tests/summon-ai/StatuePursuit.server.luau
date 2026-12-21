@@ -2,6 +2,7 @@
 assert(game:GetService("RunService"):IsStudio() and not game:GetService("RunService"):IsRunning())
 local services=game.ServerScriptService.Server.Services
 local summons=require(services.NagatoSummons)
+local Strike=require(services.NpcStrike)
 local fixtures=Instance.new("Folder")
 fixtures.Name="StatuePursuitTest"
 fixtures.Parent=workspace
@@ -32,8 +33,14 @@ local function actor(name,x,y)
 end
 local function waitFor(predicate,deadline)
 	local start=os.clock()
-	repeat task.wait() until predicate() or os.clock()-start>=deadline
-	return predicate()
+	repeat
+		task.wait()
+		-- In Edit there is no live MatchService to advance the shared clock.
+		Strike.update(workspace:GetServerTimeNow())
+		local result=predicate()
+		if result then return result end
+	until os.clock()-start>=deadline
+	return nil
 end
 local function test()
 	part(fixtures,"Floor",Vector3.new(0,-1,0),Vector3.new(180,2,180))
@@ -71,10 +78,29 @@ local function test()
 	assert(pet.model:GetAttribute("NagatoVisualKind")=="WalkingStatue")
 	local origin=pet.root.Position
 	local before=hp.Health
-	assert(waitFor(function() return pet.model:GetAttribute("NagatoStrikeAt") end,4),"no strike, distance "..(pet.root.Position-enemy.Position).Magnitude)
+	local started=assert(waitFor(function() return pet.model:GetAttribute("NagatoStrikeAt") end,4),"no strike, distance "..(pet.root.Position-enemy.Position).Magnitude)
 	local distance=(pet.root.Position-origin).Magnitude
 	assert(distance>15,"did not approach")
-	assert(waitFor(function() return hp.Health<before end,1),"missed")
+	assert(Strike.busy(pet.model) and hp.Health==before,"no windup")
+	local planted=pet.root.Position
+	local start=enemy.CFrame
+	local direction=((enemy.Position-planted)*Vector3.new(1,0,1)).Unit
+	assert(pet.root.CFrame.LookVector:Dot(direction)>.98,"not facing target")
+	assert(waitFor(function()
+		local age=workspace:GetServerTimeNow()-started
+		enemy.CFrame=start+direction*(math.min(age,.40)*14)
+		assert((pet.root.Position-planted).Magnitude<.05,"moved during windup")
+		return hp.Health<before
+	end,1),"runner escaped a committed strike")
+	assert((enemy.Position-planted).Magnitude>12.5,"runner did not leave original range")
+	assert(Strike.busy(pet.model),"recovery skipped")
+	local after=hp.Health
+	assert(waitFor(function()
+		if not Strike.busy(pet.model) then return true end
+		assert((pet.root.Position-planted).Magnitude<.05,"moved during recovery")
+		return false
+	end,1.5),"did not finish strike")
+	assert(hp.Health==after,"duplicate impact")
 	assert(pet.model:GetAttribute("NagatoDragonCastAt")==nil,"Obito released a dragon")
 	local first=pet.root.Position
 	victim:Destroy()
@@ -82,7 +108,7 @@ local function test()
 	nextTarget:SetAttribute("EntityKind","Minion")
 	assert(waitFor(function() return (second.Position-pet.root.Position).Magnitude<=12.5 end,4),"no retarget")
 	pet.model:Destroy()
-	return string.format("approach %.2f studs, hit, dragon, retarget, stationary variants OK",distance)
+	return string.format("approach %.2f studs, runner hit, recovery, dragon, retarget, stationary variants OK",distance)
 end
 local ok,result=xpcall(test,debug.traceback)
 local source=fixtures:FindFirstChild("Caster")

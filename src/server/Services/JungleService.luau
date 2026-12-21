@@ -39,7 +39,10 @@ local function move(m:Member,goal:Vector3,now:number)
 end
 local function cancel(m:Member)
 	if not m.winding then return end
-	Strike.cancel(m.model)
+	if Strike.busy(m.model) then
+		Strike.cancel(m.model)
+		m.model:SetAttribute("StrikeAt",nil)
+	end
 	m.winding=false
 	m.model:SetAttribute("CampWindupUntil",nil)
 end
@@ -226,15 +229,16 @@ local function engage(c:Camp,m:Member,target:Model,dest:Vector3,now:number)
 		return
 	end
 	stop(m)
-	local facing=(dest-from)*horizontal
-	if facing.Magnitude>.1 and facing.Unit:Dot(m.root.CFrame.LookVector)<.97 then m.root.CFrame=CFrame.lookAlong(from,facing) end
 	if now<m.nextHit then return end
 	local speedFactor=KunaiSlow.multiplier(model,now)*((model:GetAttribute("MistAttackRate") or 1) :: number)
 	if speedFactor<=0 then return end
 	local windup=Config.Windup/speedFactor
-	if Strike.begin(model,target,now,windup,reach,m.damage,contact) then
+	local interval=Config.AttackCooldown/speedFactor
+	-- ForestCreatures retracts the striking limb for .32 s after contact.
+	local duration=math.min(interval,windup+.32)
+	if Strike.begin(model,target,now,windup,reach,m.damage,contact,{duration=duration}) then
 		m.winding=true
-		m.nextHit=now+Config.AttackCooldown/speedFactor
+		m.nextHit=now+interval
 		model:SetAttribute("CampWindupUntil",now+windup)
 	end
 end
@@ -274,7 +278,9 @@ local function updateCamp(c:Camp,now:number,elapsed:number,roundId:number)
 		-- the same brief chance to re-enter the leash as a fresh attacker.
 		local old=c.target
 		if not target and old and c.threats[old] then c.threats[old].retainUntil=now+Config.Patience end
-		for _,m in c.members do m.slot=nil;cancel(m) end
+		-- Reassign approach slots for the next order without interrupting
+		-- any member's own locked attack or its follow-through.
+		for _,m in c.members do m.slot=nil end
 		c.target=target
 	end
 	local delta=now-c.logic.updatedAt
@@ -318,7 +324,10 @@ local function updateCamp(c:Camp,now:number,elapsed:number,roundId:number)
 		elseif mode=="Idle" then
 			if (m.root.Position-m.home).Magnitude>1.5 then move(m,m.home,now) else stop(m) end
 		elseif target and dest then engage(c,m,target,dest,now)
-		else stop(m) end
+		else
+			if m.winding and not Strike.busy(model) then cancel(m) end
+			stop(m)
+		end
 	end
 end
 function Jungle.Update(now:number)

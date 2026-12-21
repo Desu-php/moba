@@ -1,6 +1,6 @@
 --!nocheck
 -- Appended to navigation-mock's controlled world. Exercise production
--- Spawn, Update, targeting and movement without a live player or DataModel.
+-- Spawn, Update, targeting, movement and the actual server strike queue.
 wall=false
 table.clear(tracked)
 local players, units = {}, {}
@@ -9,7 +9,15 @@ workspace.FallenPartsDestroyHeight=-500
 function workspace:FindFirstChild() return {} end
 V.zero=V.new(0,0,0)
 Enum.HumanoidDisplayDistanceType={None=0}
-function CFrame.lookAt(p,q) return {LookVector=(q-p).Unit,Position=p} end
+-- Model pivots coincide with their anchored roots in this test.
+CFrame.__index=CFrame
+function CFrame.lookAlong(p,heading) return setmetatable({LookVector=heading.Unit,Position=p},CFrame) end
+function CFrame.lookAt(p,q) return CFrame.lookAlong(p,q-p) end
+function CFrame.__add(cf,offset) return CFrame.lookAlong(cf.Position+offset,cf.LookVector) end
+function CFrame.__sub(cf,offset) return cf+offset*(-1) end
+function CFrame:ToObjectSpace(other) return {Position=other.Position-self.Position} end
+function CFrame.__mul(cf,offset) assert(offset.Position.Magnitude<.001);return cf end
+local debug={profilebegin=noop,profileend=noop}
 local Instance={new=function() return {Fire=noop} end}
 local function body(x,z,kind)
 	local m=model(x,z)
@@ -19,7 +27,10 @@ local function body(x,z,kind)
 	m.root.CFrame=CFrame.lookAt(m.root.Position,m.root.Position+V.new(0,0,-1))
 	m.root.Parent=m
 	function m.root:IsA(k) return k=="BasePart" end
-	m.hp={Health=100,MaxHealth=100,HipHeight=2,Parent=m}
+	m.hp={Health=100,MaxHealth=100,HipHeight=2,WalkSpeed=16,Parent=m}
+	function m:GetPivot() return self.root.CFrame end
+	function m:PivotTo(cf) self.root.CFrame=cf;self.root.Position=cf.Position end
+	function m:HasTag() return false end
 	function m:FindFirstChild(k) return if k=="HumanoidRootPart" then self.root else nil end
 	function m:FindFirstChildOfClass(k) return if k=="Humanoid" then self.hp else nil end
 	function m:Destroy() self.Parent=nil; tracked[self]=nil end
@@ -29,17 +40,18 @@ local function signal()
 	return {Event={Connect=function(self,f) self.fire=f end}}
 end
 local hits,scans=0,0
-local damage={Applied=signal(),AttackAttempt=signal(),CanAct=function() return true end,
+local damage={Applied=signal(),AttackAttempt=signal(),CanAct=function() return true end,CanUseBasicAttack=function() return true end,
 	CanDamage=function(_,target) return target.Parent and target.hp.Health>0 and not target.hidden end,
-	ApplyAttack=function() hits+=1 end}
+	ApplyAttack=function(_,hp,amount) hits+=1;return amount end}
 local names=setmetatable({},{__index=function(_,k) return k end})
-local shared={Abilities=names,Combat=names,Config=names}
+local shared={Abilities=names,Combat=names,Config=names,Game=names}
 local script={Parent=names}
 local game={ReplicatedStorage={Shared=shared},GetService=function(_,k)
-	return if k=="Players" then players else {WaitForChild=function() return shared end}
+	return if k=="Players" then players elseif k=="Workspace" then workspace else {Shared=shared,WaitForChild=function() return shared end}
 end}
 local modules={
 	TeamService={IsEnemy=function(_,m) return not m.ally end},
+	CombatLifeService={Register=function(m) m:SetAttribute("LifeId",1) end},
 	DamageService=damage,AbilityTargetService={Visible=function(_,target) return not target.wall end},
 	StructureService={GetAll=function() return {} end},CloneNavigation=Navigation,
 	UnitGrid={refresh=noop,near=function(_,_,visit)
@@ -53,13 +65,28 @@ local modules={
 	NarutoRules=originalRequire("../src/shared/Abilities/NarutoRules"),
 	NarutoDefinitions=originalRequire("../src/shared/Abilities/NarutoDefinitions"),
 	WorldUnits=originalRequire("../src/shared/Abilities/WorldUnits"),
-	CombatConfig={Profiles={OrangeNinja={Damage=20,DamageDice=1,DamageSides=4}}},
-	BasicAttackRules={roll=function() return 1 end},KunaiSlow={multiplier=function() return 1 end},
-	FighterStateService={Get=noop,GetOrCreate=noop,Remove=noop},SummonCollision={Apply=noop},
+	CombatConfig=originalRequire("../src/shared/Config/CombatConfig"),
+	CombatState=originalRequire("../src/shared/Combat/CombatState"),
+	BasicAttackRules=originalRequire("../src/shared/Combat/BasicAttackRules"),
+	MeleeHistory=originalRequire("../src/server/Services/MeleeHistory"),
+	MeleeQuery={IsFiniteCFrame=function(cf) return cf.Position.Magnitude<math.huge end},
+	EnemyVisibility={hidden=function(_,target) return target.hidden end},
+	NarutoSleepService={CanWakeAlly=function() return false end},
+	StructureRules={isStructure=function() return false end},
+	KunaiSlow={multiplier=function() return 1 end},
+	FighterStateService={Get=noop,GetOrCreate=noop,Remove=noop,GetWalkSpeed=function(m) return m.hp.WalkSpeed end},SummonCollision={Apply=noop},
 	NpcBody={create=function() return body(0,0,"Summon") end},OilStatusService={Movement=function() return 1 end},
 	CharacterStatsService={Get=function() return {WalkSpeed=16.875,Agility=0,AttackDamageMultiplier=1,AttackDamageBonus=0,GearAttack=0} end}
 }
 local function require(k) return modules[k] end
+local function melee()
+-- MELEE_UNDER_TEST
+end
+modules.MeleeStrike=melee()
+local function npcStrike()
+-- NPC_STRIKE_UNDER_TEST
+end
+modules.NpcStrike=npcStrike()
 local function targeting()
 -- TARGETING_UNDER_TEST
 end
@@ -72,6 +99,7 @@ local caster=body(0,0,"Hero")
 local player={Character=caster,Parent=players,UserId=1}
 local function spawn(n)
 	summons.Reset()
+	assert(modules.NpcStrike.count()==0,"removed clones must not retain attacks")
 	caster.root.Position=V.new(0,3,0)
 	caster.root.CFrame=CFrame.lookAt(caster.root.Position,V.new(0,3,-1))
 	caster.attributes.KuramaActive=n==4
@@ -85,6 +113,7 @@ end
 local function ticks(n)
 	for _=1,n do
 		now+=1/20
+		modules.NpcStrike.update(now)
 		summons.Update(now,1/20,noop)
 		flush()
 	end
@@ -231,3 +260,46 @@ units={}
 ticks(400)
 assert(summons.GetCount()==0,"expiry")
 print("PASS squad spawn, stationary turn, shared scan, focus, guard, attacks, retarget and expiry")
+
+local function firstSwing()
+	hits=0
+	spawn(1)
+	local clone=next(summons.GetAll())
+	local runner=body(0,-6,"Hero")
+	units={runner}
+	for _=1,100 do
+		ticks(1)
+		if modules.NpcStrike.busy(clone) then
+			assert(clone:GetAttribute("SummonSwingAt")==now and hits==0,"no damage on admission")
+			assert(clone:GetAttribute("SummonSwingWindup")==.1 and clone:GetAttribute("SummonSwingDuration")==.28)
+			return clone,runner
+		end
+	end
+	error("clone never started its attack")
+end
+local clone,runner=firstSwing()
+local feet=clone.root.Position
+local delta=runner.root.Position-feet
+local heading=V.new(delta.X,0,delta.Z).Unit
+assert(clone.root.CFrame.LookVector:Dot(heading)>.999,"turn toward locked enemy")
+for i=1,5 do
+	runner:PivotTo(CFrame.lookAlong(runner.root.Position+heading*.8,heading))
+	ticks(1)
+	assert((clone.root.Position-feet).Magnitude<.001 and modules.NpcStrike.busy(clone),"hold through swing")
+	if i==1 then assert(hits==0,"no damage before contact") end
+	if i>=3 then assert(hits==1,"one hit on moving target") end
+end
+ticks(2)
+assert(not modules.NpcStrike.busy(clone) and (clone.root.Position-feet).Magnitude>.05,"resume after recovery")
+print("PASS clone facing, windup, one hit on a runner, stationary recovery and renewed pursuit")
+
+for _,interrupt in {"wall","respawn","stun","remove"} do
+	local attacker,target=firstSwing()
+	if interrupt=="wall" then target.wall=true
+	elseif interrupt=="respawn" then target:SetAttribute("LifeId",2)
+	elseif interrupt=="stun" then attacker:SetAttribute("CombatStunUntil",now+1)
+	else summons.Remove(attacker) end
+	ticks(7)
+	assert(hits==0 and modules.NpcStrike.count()==0,"stale contact after "..interrupt)
+end
+print("PASS clone windup interrupted by occlusion, changed life, stun and despawn")

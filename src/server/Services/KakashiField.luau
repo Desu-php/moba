@@ -3,6 +3,7 @@ local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.Balan
 local Slow = require(script.Parent.KunaiSlow)
 local Targeting = require(script.Parent.SummonTargeting)
 local Navigation = require(script.Parent.CloneNavigation)
+local Strike = require(script.Parent.NpcStrike)
 local Collision = require(script.Parent.SummonCollision)
 local MadaraAppearance = require(script.Parent.MadaraAppearance)
 local Targets = require(script.Parent.AbilityTargetService)
@@ -236,9 +237,13 @@ local function bindDragonBody(model: Model)
 	return motion
 end
 
-local function summonStrike(summon: Model, victim: Model, amount: number)
-	local hp = victim:FindFirstChildOfClass("Humanoid")
-	if hp then Damage.ApplyAttack(summon, hp, amount) end
+-- Contact and finish match the corresponding punch and bite poses.
+local function swingTimes(kind: string, armored: boolean): (number, number)
+	if kind=="WoodClone" then return if armored then .22 else .7*.36, .7 end
+	if kind=="Crow" or kind=="ZabuzaClone" then return .23, .52 end
+	if kind=="WoodDragon" then return .325, .65 end
+	if kind=="Ninken" then return .17, .34 end
+	return .1, .28
 end
 
 function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)->())?):Model?
@@ -307,6 +312,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		local folder=workspace:FindFirstChild("HeroSummons") or Instance.new("Folder")
 		folder.Name="HeroSummons";folder.Parent=workspace;m.Parent=folder
 	else m.Parent=workspace end
+	hp.WalkSpeed=speed
 	local motion: AlignPosition? = nil
 	local turn: AlignOrientation? = nil
 	Navigation.Register(m, root, hp, height)
@@ -317,11 +323,10 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		if copyHero then Collision.Apply(m) end
 		motion,turn=drive(root,speed)
 		if copyHero then
-			hp.WalkSpeed=speed
 			motion.Responsiveness=64
 		end
 	end
-	m.Destroying:Once(function() Navigation.Remove(m) end)
+	m.Destroying:Once(function() Strike.cancel(m); Navigation.Remove(m) end)
 	summons[m]=true
 	local dragonMotion = if dragon then bindDragonBody(m) else nil
 	-- WC3 A09H and A03A move 1000 units forward. A fixed, unparented destination
@@ -341,6 +346,8 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	local nextGrip=0
 	local gripUntil=0
 	local ends=clock()+seconds
+	local function active(): boolean return clock()<ends and current() end
+	local interval=if water then 2/math.clamp(1+agility*.02,1,5) elseif dragon or wood then 2 else 1
 	local contact:RBXScriptConnection?=nil
 	local exploded=false
 	if kind=="Clone" then
@@ -355,12 +362,40 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	task.spawn(function()
 		local mover, rotation = motion, turn
 		local scout = kind=="Pakkun"
+		local period = if mover and not copyHero then .12 else 1/30
+		local function hold(now: number)
+			if mover then
+				-- Discard the servo's look-ahead once, without feeding gravity
+				-- sag back into the next ground height.
+				local at = root.Position
+				mover.Position = Vector3.new(at.X,mover.Position.Y,at.Z)
+				if rotation then rotation.CFrame = root.CFrame.Rotation end
+			end
+			if dragonMotion and m:GetAttribute("SummonMoving") then
+				m:SetAttribute("DragonStridePhase", dragonMotion.phase(m,now))
+				m:SetAttribute("DragonStrideAt", now)
+			end
+			Navigation.Hold(m)
+		end
 		local target = preferred
 		local nextScan = 0
 		local lastStep = clock()
-		while m.Parent and hp.Health>0 and clock()<ends and current() do
+		local disabled = false
+		while m.Parent and hp.Health>0 and active() do
 			local t=clock()
 			local dt=math.clamp(t-lastStep,0,.1);lastStep=t
+			local fighter=Fighters.Get(m)
+			if fighter and (fighter.logic.mode=="Stunned" or (fighter.sleep and fighter.sleep.active)) then
+				if not disabled then Strike.cancel(m); hold(t) end
+				disabled=true
+				Clock.wait(period)
+				continue
+			end
+			disabled=false
+			if Strike.busy(m) then
+				Clock.wait(period)
+				continue
+			end
 			if t >= nextScan then
 				nextScan = t + .35
 				target = Targeting.choose(source,root.Position,target,if scout then scoutProfile else packProfile)
@@ -383,7 +418,36 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			local grounded = mover ~= nil or Navigation.Settle(m,source,dt)
 			local moving = false
 			local origin = root.Position
-			if not (dest==advance and arrived) and t>=gripUntil and grounded and (delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
+			local ready = target ~= nil and t>=nextAttack
+			local grip = ready and dragon and t>=nextGrip and delta.Magnitude<=25 and Targets.Visible(m,goal,origin,dest.Position)
+			if target and ready and not scout and not grip and grounded and delta.Magnitude<=5 then
+				if kind=="WaterDecoy" then
+					if Targets.Visible(m,target,origin,dest.Position) then hp.Health=0; break end
+				else
+					local armored = wood and m:GetAttribute("MadaraForm")==2
+					local windup,duration = swingTimes(kind,armored)
+					local delay=interval/Slow.multiplier(m,t)/((m:GetAttribute("MistAttackRate") or 1) :: number)
+					duration=math.min(duration,delay)
+					if Strike.begin(m,target,t,windup,5,if armored then Balance.AvatarStrike else attack,nil,
+						{duration=duration,valid=active}) then
+						hold(t)
+						nextAttack=t+delay
+						if isClone then m:SetAttribute("SummonSwingAt",t)
+						elseif dragon then m:SetAttribute("DragonBiteAt",t)
+						else m:SetAttribute("KakashiBiteAt",t) end
+						if kind=="Crow" then m:SetAttribute("ItachiStrikeAt",t) end
+						if armored then
+							m:SetAttribute("CombatLastAttackAt",t)
+							m:SetAttribute("CombatAttackHitAt",t+windup)
+							m:SetAttribute("CombatAttackEndsAt",t+duration)
+							m:SetAttribute("CombatAttackSerial",((m:GetAttribute("CombatAttackSerial") or 0) :: number)+1)
+						end
+						Clock.wait(period)
+						continue
+					end
+				end
+			end
+			if not grip and not (dest==advance and arrived) and t>=gripUntil and grounded and (delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
 				-- A physics servo brakes as it approaches its goal. Aim ahead along the
 				-- checked segment, keeping the actual speed limited even during slows.
 				if mover and copyHero then
@@ -395,25 +459,27 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			end
 			-- Keep the last ground goal at rest. Feeding the simulated root back
 			-- into AlignPosition each tick accumulates vertical drift on R15.
-			if mover and not moving and not copyHero then mover.Position = root.Position end
-			local heading = (if moving then (if mover then mover.Position else root.Position)-origin else delta)*Vector3.new(1,0,1)
-			if heading.Magnitude > .05 then
-				local facing = CFrame.lookAt(Vector3.zero,heading)
-				if rotation then rotation.CFrame = facing else root.CFrame = CFrame.new(root.Position)*facing end
+			if mover and rotation then
+				local heading = (mover.Position-origin)*Vector3.new(1,0,1)
+				if moving and heading.Magnitude>.05 then
+					rotation.CFrame=CFrame.lookAt(Vector3.zero,heading)
+				elseif not moving and heading.Magnitude>.05 then
+					mover.Position=Vector3.new(origin.X,mover.Position.Y,origin.Z)
+				end
 			end
 			if dragonMotion and moving ~= (m:GetAttribute("SummonMoving") == true) then
 				m:SetAttribute("DragonStridePhase", assert(dragonMotion).phase(m,t))
 				m:SetAttribute("DragonStrideAt", t)
 			end
 			if not m:GetAttribute("NpcSkin") then m:SetAttribute("SummonMoving",moving) end
-			if target and t>=nextAttack then
+			if target and ready then
 				if scout then
 					nextAttack=t+1
 					local mark=Instance.new("Highlight");mark.Name="Паккун";mark.Adornee=target;mark.FillTransparency=.87;mark.OutlineColor=Color3.fromRGB(243,196,98);mark.Parent=target;game:GetService("Debris"):AddItem(mark,1)
-				elseif dragon and t>=nextGrip and delta.Magnitude<=25 and Targets.Visible(m,target,root.Position,dest.Position) then
+				elseif grip then
 					local victim=target
-					local fighter=Fighters.GetOrCreate(victim)
-					if fighter then Fighters.StunSpell(fighter,Balance.DragonGrip) end
+					local held=Fighters.GetOrCreate(victim)
+					if held then Fighters.StunSpell(held,Balance.DragonGrip) end
 					nextGrip=t+60
 					gripUntil=t+2.02
 					m:SetAttribute("DragonGripUntil",gripUntil)
@@ -422,6 +488,8 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 					local notifyGrip=onDragonGrip
 					if notifyGrip then notifyGrip(m,dest.Position) end
 					Navigation.Place(m,source,dest.CFrame,2.5)
+					local heading=(dest.Position-root.Position)*Vector3.new(1,0,1)
+					if heading.Magnitude>.05 then root.CFrame=CFrame.lookAlong(root.Position,heading) end
 					local player=Players:GetPlayerFromCharacter(victim)
 					local life=victim:GetAttribute("LifeId")
 					if player then
@@ -439,37 +507,9 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 							end)
 						end
 					end
-				elseif delta.Magnitude<=5 and Targets.Visible(m,target,root.Position,dest.Position) then
-					if isClone then m:SetAttribute("SummonSwingAt",t)
-					elseif dragon then m:SetAttribute("DragonBiteAt",t)
-					else m:SetAttribute("KakashiBiteAt",t) end
-					if kind=="WaterDecoy" then
-      hp.Health=0
-     elseif kind=="Crow" or water then
-      if not water then m:SetAttribute("ItachiStrikeAt",t) end
-      local victim=target
-      task.delay(.23,function()
-       if m.Parent and hp.Health>0 and current() and Damage.CanDamage(source,victim)
-        and (root.Position-victim:GetPivot().Position).Magnitude<=6
-        and Targets.Visible(m,victim,root.Position,victim:GetPivot().Position) then summonStrike(m,victim,attack) end
-      end)
-     elseif wood and m:GetAttribute("MadaraForm")==2 then
-						m:SetAttribute("CombatLastAttackAt",t)
-						m:SetAttribute("CombatAttackHitAt",t+.22)
-						m:SetAttribute("CombatAttackEndsAt",t+.7)
-						m:SetAttribute("CombatAttackSerial",((m:GetAttribute("CombatAttackSerial") or 0) :: number)+1)
-						local victim=target
-						task.delay(.22,function()
-							if m.Parent and hp.Health>0 and current() and Damage.CanDamage(source,victim)
-								and (root.Position-victim:GetPivot().Position).Magnitude<=6 then summonStrike(m,victim,Balance.AvatarStrike) end
-						end)
-					elseif wood or dragon then summonStrike(m,target,attack)
-					else summonStrike(m,target,attack) end
-					nextAttack=t+(if water then 2/math.clamp(1+agility*.02,1,5) elseif dragon or wood then 2 else 1)/Slow.multiplier(m,t)/((m:GetAttribute("MistAttackRate") or 1) :: number)
-
 				end
 			end
-			Clock.wait(if mover and not copyHero then .12 else 1/30)
+			Clock.wait(period)
 		end
 		if contact then contact:Disconnect() end
 		summons[m]=nil;m:Destroy()

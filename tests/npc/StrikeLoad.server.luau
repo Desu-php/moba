@@ -13,6 +13,7 @@ local Life = require(services.CombatLifeService)
 local Grid = require(services.UnitGrid)
 local Config = require(game.ReplicatedStorage.Shared.Config.MinionConfig)
 local stats, windup = Config.Types.Melee, Config.Windup.Melee
+local timing = {duration=windup+.38}
 local count = Config.MaxActiveNPCs
 assert(count >= 24 and count % 2 == 0)
 local folder = Instance.new("Folder")
@@ -65,18 +66,19 @@ local function run()
 		local previous = Strike.count()
 		local started = os.clock()
 		for _, a in actors do
-			assert(Strike.begin(a,partners[a],now-windup-.001,windup,stats.AttackRange,1,hit))
+			assert(Strike.begin(a,partners[a],now-windup-.001,windup,stats.AttackRange,1,hit,timing))
 		end
 		local accepted = os.clock()
 		assert(Strike.count() == previous + count)
 		local before = os.clock()
 		Strike.update(now)
 		local elapsed = os.clock()-before
-		assert(Strike.count() <= previous, "queue grew after resolving contacts")
+		assert(Strike.count() == previous+count, "recovery released at contact")
 		Strike.update(now)
 		for i, a in actors do
-			assert(not Strike.busy(a) and received[a] == batch, "missing or duplicate callback")
+			assert(Strike.busy(a) and received[a] == batch, "missing or duplicate callback")
 			assert(health[i].Health == stats.MaxHealth - batch, "wrong damage per contact")
+			assert(not Strike.cancel(a), "a spent attack cannot refund its cooldown")
 		end
 		local dt = Run.Heartbeat:Wait()
 		if batch > warmup then
@@ -98,8 +100,8 @@ local function run()
 	local previous = Strike.count()
 	for i = 1, 23, 2 do
 		local a,b = actors[i],actors[i+1]
-		assert(Strike.begin(a,b,now,windup,stats.AttackRange,1,hit))
-		assert(Strike.busy(a) and not Strike.begin(a,b,now,windup,stats.AttackRange,1,hit))
+		assert(Strike.begin(a,b,now,windup,stats.AttackRange,1,hit,timing))
+		assert(Strike.busy(a) and not Strike.begin(a,b,now,windup,stats.AttackRange,1,hit,timing))
 	end
 	assert(Strike.count() == previous+12)
 	local wall = Instance.new("Part")
@@ -107,7 +109,7 @@ local function run()
 	wall.Size = Vector3.new(.5,8,8)
 	wall.Position = actors[1]:GetPivot().Position+Vector3.xAxis*2
 	wall.Parent = folder
-	actors[4]:PivotTo(actors[4]:GetPivot()+Vector3.xAxis*5)
+	actors[4]:PivotTo(actors[4]:GetPivot()+Vector3.xAxis*40)
 	Life.Remove(actors[6])
 	health[6].Health = 0
 	Life.Remove(actors[7])
@@ -125,7 +127,7 @@ local function run()
 	assert(Strike.count() == previous+11, "cancel must be idempotent")
 	local base = stats.MaxHealth-warmup-samples
 	assert(health[24].Health == base and not next(received), "early damage")
-	repeat Run.Heartbeat:Wait() until workspace:GetServerTimeNow() >= now+windup+.15
+	repeat Run.Heartbeat:Wait() until workspace:GetServerTimeNow() >= now+timing.duration+.10
 	for i = 1, 23, 2 do
 		assert(not Strike.busy(actors[i]), "contact still queued")
 		local hits = if i==23 then 1 else 0

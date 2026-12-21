@@ -59,6 +59,15 @@ function CombatState.Gate(state: Fighter, profile: Profile, now: number): (strin
 	return "Ready", nil
 end
 
+-- Player commands and autonomous orders both own one contact and the entire
+-- follow-through. The cooldown for the next order is a separate deadline.
+function CombatState.BeginSwing(now: number, windup: number, duration: number, id: number, requestId: number, step: number): Attack
+	return {
+		id = id, requestId = requestId, step = step, startedAt = now,
+		hitAt = now + windup, endsAt = now + duration, hitClaimed = false,
+	}
+end
+
 function CombatState.Request(state: Fighter, profile: Profile, now: number, requestId: number, speedMultiplier: number?): (string, string?)
 	CombatState.Update(state, now)
 	local gate, reason = CombatState.Gate(state, profile, now)
@@ -76,21 +85,22 @@ function CombatState.Request(state: Fighter, profile: Profile, now: number, requ
 	state.lastAttackAt = now
 	state.nextAttackAt = now + interval
 	state.mode = "Attacking"
-	state.active = {
-		id = state.attackSerial, requestId = requestId, step = step, startedAt = now,
-		hitAt = now + windup,
-		endsAt = now + duration, hitClaimed = false,
-	}
+	state.active = CombatState.BeginSwing(now, windup, duration, state.attackSerial, requestId, step)
 	return "Started", nil
 end
 
-function CombatState.ClaimHit(state: Fighter, now: number): Attack?
-	local attack = state.active
-	if state.mode ~= "Attacking" or not attack or attack.hitClaimed or now < attack.hitAt or now >= attack.endsAt then
+function CombatState.ClaimImpact(attack: Attack, now: number): Attack?
+	if attack.hitClaimed or now < attack.hitAt or now >= attack.endsAt then
 		return nil
 	end
 	attack.hitClaimed = true
 	return attack
+end
+
+function CombatState.ClaimHit(state: Fighter, now: number): Attack?
+	local attack = state.active
+	if state.mode ~= "Attacking" or not attack then return nil end
+	return CombatState.ClaimImpact(attack, now)
 end
 
 -- Sample once per server step from impact through follow-through. A contact (including

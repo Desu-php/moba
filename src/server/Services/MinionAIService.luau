@@ -46,20 +46,6 @@ local function setMode(npc: Minion, mode: string)
 		if mode~="Attacking" then npc.aimTarget=nil; Stream.aim(npc.model,nil) end
 		npc.mode = mode; npc.model:SetAttribute("AIState", mode) end
 end
--- AutoRotate follows movement, so stopping alone leaves the rig looking down the lane.
-local function faceTarget(npc: Minion, targetRoot: BasePart): CFrame
-	local target = targetRoot.Position
-	local root = npc.root
-	local direction = flat(target - root.Position)
-	local frame = root.CFrame
-	if direction.Magnitude > .01 then
-		frame = CFrame.lookAlong(root.Position, direction)
-		if root.CFrame.LookVector:Dot(frame.LookVector) < .99995 then root.CFrame = frame end
-	end
-	npc.aimTarget=targetRoot
-	Stream.aim(npc.model,targetRoot)
-	return frame
-end
 -- Physical reservations are independent of the tower damage/cooldown budget.
 local neighbors: {Minion} = {}
 local positions: {[Model]: {[Minion]: Vector3}} = {}
@@ -82,10 +68,9 @@ end
 
 local function cancelSwing(npc: Minion)
 	if not Strike.busy(npc.model) then return end
-	Strike.cancel(npc.model)
-	-- No hit has been committed. A different next target must still
-	-- receive a full windup, without spending this cancelled cycle.
-	npc.nextAttack = 0
+	-- Only an interrupted windup refunds the cycle. Hit or miss, a resolved
+	-- attack still owns its cooldown when control interrupts the recovery.
+	if Strike.cancel(npc.model) then npc.nextAttack = 0 end
 	npc.model:SetAttribute("MinionAttackAt", nil)
 end
 local function dead(npc: Minion)
@@ -267,7 +252,8 @@ local function selectMobile(npc: Minion, now: number): Model?
 		if peer and (peer.teamId == npc.teamId or peer.lane ~= npc.lane) then return end
 		local distance = (root.Position-origin).Magnitude
 		if distance > radius then return end
-		local victim = if peer and peer.mode == "Attacking" then peer.target else nil
+		local victim: Instance? = if peer and peer.mode == "Attacking" then peer.target else nil
+		if peer and peer.aimTarget and Strike.busy(peer.model) then victim = peer.aimTarget.Parent end
 		local kind = if peer then "Minion" else model:GetAttribute("EntityKind")
 		local rank = Lane.rank(kind, if victim then victim:GetAttribute("EntityKind") else nil)
 		if not rank or not Lane.better(rank,distance,order,bestRank,bestDistance,bestSerial) then return end
@@ -468,13 +454,10 @@ local function steer(npc: Minion, goal: Vector3): Vector3
 	end
 	return if direction.Magnitude>.1 then npc.root.Position+direction.Unit*math.min(delta.Magnitude,6) else npc.root.Position
 end
--- Stop on arrival, then only issue a new stop if displaced. Repeated
--- MoveTo(root.Position) for tiny physics jitter rewrites WalkToPoint.
+-- Cancel the approach once. Keeping a MoveTo point can pull a displaced
+-- unit back toward its old position during recovery.
 local function stop(npc: Minion, mode: string, now: number)
-	local p = npc.root.Position
-	if npc.mode ~= mode or (npc.humanoid.WalkToPoint - p).Magnitude > .25 then
-		npc.humanoid:MoveTo(p)
-	end
+	if npc.mode ~= mode then npc.humanoid:Move(Vector3.zero) end
 	setMode(npc, mode)
 	npc.progressAt = now
 end
@@ -541,14 +524,14 @@ local function onHit(model: Model, target: Model, _now: number)
 		local distance = flat(delta).Magnitude
 		local pitch = Poses.AimPitch(delta.Y, distance)
 		local offset = Vector3.new(Poses.LaunchOffset(pitch))
-		local facing = faceTarget(npc,root)
+		local facing = if distance > .01 then CFrame.lookAlong(origin,flat(delta)) else npc.root.CFrame
 		-- Keep the projectile behind its victim even at point blank.
 		origin = facing * (offset * math.min(1, distance * .85 / -offset.Z))
 	end
 	AI.Shot:Fire(origin, position, npc.kind, npc.teamId, target, model:GetAttribute("RoundId"))
 end
 
-local function attack(npc: Minion, target: Model, now: number)
+local function attack(npc: Minion, target: Model, targetRoot: BasePart, now: number)
 	local model = npc.model
 	local base = Config.Types[npc.kind]
 	if now + Lane.windup(npc.kind,base.AttackCooldown) < npc.nextAttack then return end
@@ -566,7 +549,10 @@ local function attack(npc: Minion, target: Model, now: number)
 	elseif records[target] then
 		damage = Config.damageAgainstMinion(npc.kind,damage)
 	end
-	if not Strike.begin(model,target,now,windup,npc.stats.AttackRange,damage,onHit) then return end
+	local duration = math.min(delay, windup + Poses.AttackDuration)
+	if not Strike.begin(model,target,now,windup,npc.stats.AttackRange,damage,onHit,{duration=duration}) then return end
+	npc.aimTarget = targetRoot
+	Stream.aim(model,targetRoot)
 	npc.nextAttack = contact + delay
 	if npc.kind == "Melee" then
 		model:SetAttribute("MinionBackhand",model:GetAttribute("MinionBackhand")==false)
@@ -605,32 +591,30 @@ function AI.Update(now: number, lane: string?)
 				if not npc.engageFrom then npc.engageFrom=npc.root.Position end
 			elseif npc.engageFrom then beginReturn(npc) end
 		end
-		if npc.returnTo then
-			local home=npc.returnTo
-			cancelSwing(npc)
-			reserve(npc,nil,nil)
-			npc.target=nil
-			if flat(npc.root.Position-home).Magnitude>Config.Separation*1.5 then
-				move(npc,home,now);continue
-			end
+		if npc.returnTo and flat(npc.root.Position-npc.returnTo).Magnitude<=Config.Separation*1.5 then
 			npc.returnTo=nil
 		end
-		if not target then target=structureTarget(npc) end
+		if not target and not npc.returnTo then target=structureTarget(npc) end
 		if target ~= npc.target then
-			cancelSwing(npc)
 			reserve(npc,nil,nil)
 			npc.target = target
 		end
+		-- Aggro can select the next order immediately. The current attack
+		-- keeps its own aim and target even if the lane needs us back.
+		if Strike.busy(model) then
+			npc.progressAt = now
+			continue
+		end
+		if npc.aimTarget and npc.aimTarget.Parent ~= target then
+			npc.aimTarget = nil
+			Stream.aim(model,nil)
+		end
+		if npc.returnTo then move(npc,npc.returnTo,now);continue end
 		local goal: Vector3? = nil
 		if target then
 			if target:GetAttribute("EntityKind")=="Tower" and target:GetAttribute("Lane")==npc.lane then npc.laneAssault=true end
 			local targetRoot = target:FindFirstChild("HumanoidRootPart") :: BasePart
 			local position=targetRoot.Position
-			if Strike.busy(model) then
-				faceTarget(npc,targetRoot)
-				stop(npc,"Attacking",now)
-				continue
-			end
 			if target:GetAttribute("EntityKind")=="Tower" and target:GetAttribute("Lane")==npc.lane and flat(position-npc.root.Position).Magnitude>30 then
 				local routeGoal=laneGoal(npc,position)
 				if routeGoal then
@@ -643,9 +627,8 @@ function AI.Update(now: number, lane: string?)
 			if (position - npc.root.Position).Magnitude <= npc.stats.AttackRange and (seen or visible(npc, target, position)) then
 				reserve(npc, target, flat(npc.root.Position-position))
 				npc.passGoal=nil; npc.recoveryGoal=nil
-				faceTarget(npc, targetRoot)
 				stop(npc, "Attacking", now)
-				attack(npc, target, now)
+				attack(npc, target, targetRoot, now)
 				continue
 			end
 			goal = combatGoal(npc,target,position)

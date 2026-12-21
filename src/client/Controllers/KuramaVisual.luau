@@ -35,8 +35,11 @@ function Visual.Avatar(model:Model,root:BasePart,now:number)
  if model:GetAttribute("NativeNarutoClone")==true then
   move=if model:GetAttribute("SummonMoving")==true then 1 else 0
   local swing=model:GetAttribute("SummonSwingAt")
-  local interval=(model:GetAttribute("CloneAttackInterval") or 2) :: number
-  if typeof(swing)=="number" and now<swing+interval*.85 then phase=math.clamp((now-swing)/(interval*.85),0,1) end
+  local duration=(model:GetAttribute("SummonSwingDuration") or 0) :: number
+  if typeof(swing)=="number" and duration>0 and now<swing+duration then
+   move=0
+   phase=math.clamp((now-swing)/duration,0,1)
+  end
   serial=(model:GetAttribute("SummonSwingSerial") or 0) :: number
  end
  for _,part in costume:GetChildren() do

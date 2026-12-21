@@ -4,6 +4,8 @@ assert(game:GetService("RunService"):IsStudio())
 local services = game.ServerScriptService.Server.Services
 local targeting = require(services.SummonTargeting)
 local field = require(services.KakashiField)
+local strike = require(services.NpcStrike)
+local turtles = require(services.GuyNingame)
 local snakes = require(services.SasukeSummonService)
 local player = assert(game.Players:GetPlayers()[1])
 local owner = assert(player.Character)
@@ -15,11 +17,11 @@ local function check(name, pass)
 	table.insert(results, name)
 	script:SetAttribute("Checks", table.concat(results, ", "))
 end
-local function waitFor(fn)
+local function waitFor(fn, period)
 	local deadline = os.clock() + 8
 	repeat
 		if fn() then return true end
-		task.wait(.1)
+		task.wait(period or .1)
 	until os.clock() > deadline
 	return false
 end
@@ -71,10 +73,48 @@ local ok, reason = xpcall(function()
 	second:SetAttribute("AutonomousSummon", true)
 	task.wait(.3)
 	check("clone pack distributes attackers", targeting.choose(owner, origin, nil, profile, origin, {[hidden] = 4}) == second)
-	local dog = assert(field.summon(owner,"Ninken",1,hidden,35,30,0,function() return true end,origin))
-	check("ninken chooses and bites", waitFor(function() return dog:GetAttribute("KakashiBiteAt") ~= nil and hidden.Humanoid.Health < 5000 end))
+	local dog = assert(field.summon(owner,"Ninken",1,hidden,35,30,0,function() return objects.Parent~=nil end,origin))
+	check("ninken starts bite", waitFor(function() return strike.busy(dog) end,0))
+	local start = dog:GetAttribute("KakashiBiteAt")
+	local biteAt = start + dog:GetAttribute("SummonSwingWindup")
+	local finish = start + dog:GetAttribute("SummonSwingDuration")
+	local flat = Vector3.new(1,0,1)
+	local planted = dog.PrimaryPart.Position
+	local runner = hidden.PrimaryPart.Position
+	local heading = ((runner-planted)*flat).Unit
+	local drift, damage, recovery = 0, 0, 0
+	check("ninken faces victim before contact", dog.PrimaryPart.CFrame.LookVector:Dot(heading)>.95 and hidden.Humanoid.Health==5000)
+	while strike.busy(dog) do
+		local now = workspace:GetServerTimeNow()
+		assert(now<finish+1, "bite never released")
+		hidden:PivotTo(CFrame.new(runner + heading*hidden.Humanoid.WalkSpeed*(now-start)))
+		drift = math.max(drift, ((dog.PrimaryPart.Position-planted)*flat).Magnitude)
+		local loss = 5000-hidden.Humanoid.Health
+		if loss>0 then
+			assert(now>=biteAt and (damage==0 or loss==damage), "early or duplicate bite")
+			damage = loss
+			recovery += 1
+		end
+		task.wait()
+	end
+	script:SetAttribute("NinkenDrift",drift)
+	check("ninken hits runner and finishes on the spot", damage>0 and recovery>0 and drift<.15 and workspace:GetServerTimeNow()>=finish)
 	hidden.Humanoid.Health = 0
 	check("ninken switches victims", waitFor(function() return dog:GetAttribute("SummonTarget") == second.Name end))
+	dog:Destroy()
+	local turtle
+	task.spawn(turtles.spawn,owner,player,1,function() return objects.Parent~=nil end)
+	check("ningame starts bite", waitFor(function()
+		local folder=workspace:FindFirstChild("HeroSummons")
+		turtle=folder and folder:FindFirstChild("Нингаме")
+		return turtle and strike.busy(turtle)
+	end,0))
+	local before = second.Humanoid.Health
+	turtle.Humanoid.Health = turtle.Humanoid.MaxHealth*.2
+	check("ningame withdraws into shell",waitFor(function() return turtle:GetAttribute("NingameShell")==true end))
+	task.wait(.35)
+	check("shell interrupts bite",not strike.busy(turtle) and second.Humanoid.Health==before)
+	turtle:Destroy()
 	local visual = Instance.new("BindableEvent", objects)
 	check("Aoda spawns", snakes.Spawn(owner, player, 1, origin - Vector3.xAxis*4, visual, function() return true end))
 	check("Aoda acquires same surviving enemy", waitFor(function() local s = snakes.Get(owner); return s and s.model:GetAttribute("SummonTarget")==second.Name end))

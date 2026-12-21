@@ -55,12 +55,23 @@ function Navigation.Remove(model: Model)
 	claim(agent,nil); Policy.cancel(agent.clock); unqueue(agent); agents[model] = nil
 	table.clear(filters)
 end
+-- A windup pauses following without giving another clone this fighting slot.
+function Navigation.Hold(model: Model)
+	local agent = agents[model]
+	if agent then agent.progressAt = workspace:GetServerTimeNow() end
+	if model:GetAttribute("NpcSkin") then
+		Stream.move(model,Vector3.zero)
+	elseif model:GetAttribute("SummonMoving") ~= false then
+		model:SetAttribute("SummonMoving", false)
+	end
+end
+
 function Navigation.Stop(model: Model)
 	local agent = agents[model]; if not agent then return end
 	if Policy.change(agent.clock, "idle") then
 		claim(agent,nil); agent.target = nil; agent.goal = nil; table.clear(agent.waypoints); agent.pathGoal = nil; unqueue(agent)
 	end
-	if model:GetAttribute("NpcSkin") then Stream.move(model,Vector3.zero) else model:SetAttribute("SummonMoving", false) end
+	Navigation.Hold(model)
 end
 function Navigation.SetFrontline(model: Model, target: Model, frontline: boolean, flank: Vector3?)
 	local agent = agents[model]; if not agent then return end
@@ -553,7 +564,17 @@ function Navigation.Step(model: Model, owner: Model, target: Model, destination:
 			and not Policy.clearPeer(position.X,position.Z,point.X,point.Z,center.X,center.Z,radius+.5) then continue end
 		if point and math.abs(point.Y - position.Y) <= math.max(stepHeight,length + 0.25)
 			and peerClear(agent, point, destination) and stepClear(agent, position, point, ray) and bodyClear(agent, point, ray) then
-			if drive then drive.Position = point else model:PivotTo(model:GetPivot() + (point - position)) end
+			if drive then
+				drive.Position = point
+			else
+				local heading = flat(point-position)
+				if agent.root.Anchored and heading.Magnitude > .001 then
+					-- Rotate about the root, even for rigs with a pivot offset.
+					model:PivotTo(CFrame.lookAlong(point,heading) * agent.root.CFrame:ToObjectSpace(model:GetPivot()))
+				else
+					model:PivotTo(model:GetPivot() + (point - position))
+				end
+			end
 			Grid.touch(model)
 			Stream.move(model,point-position)
 			return true

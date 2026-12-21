@@ -12,8 +12,8 @@ local Combat = require(Shared.Config.CombatConfig)
 local AttackRules=require(Shared.Combat.BasicAttackRules)
 local Fighters = require(script.Parent.FighterStateService)
 local Damage = require(script.Parent.DamageService)
+local Strike = require(script.Parent.NpcStrike)
 local Stats = require(script.Parent.CharacterStatsService)
-local Targets = require(script.Parent.AbilityTargetService)
 local Push = require(script.Parent.AbilityDisplacementService)
 local Oil=require(script.Parent.OilStatusService)
 local Navigation = require(script.Parent.CloneNavigation)
@@ -75,7 +75,6 @@ local function travel(squad: Squad, root: BasePart, now: number)
 		squad.scanAt=0
 	end
 	squad.heading=delta.Unit
-	-- Strafe/backpedal moves the pack without rotating it into the aim line.
 	-- Sample facing only after translation. Turning in place keeps slots still.
 	local look=root.CFrame.LookVector*Vector3.new(1,0,1)
 	if look.Magnitude>.01 then squad.facing=look.Unit end
@@ -140,6 +139,9 @@ local function coordinate(now: number)
 		-- Keep a fighter in place through its cooldown. Charged clones
 		-- have first claim to contact so they can deliver their Rasengan.
 		table.sort(group, function(a: Record,b: Record): boolean
+			-- Keep a charging ally from displacing a committed attacker.
+			local aBusy,bBusy=Strike.busy(a.model),Strike.busy(b.model)
+			if aBusy~=bBusy then return aBusy end
 			if a.clone.hasPayload~=b.clone.hasPayload then return a.clone.hasPayload end
 			local af,bf=a.front==target,b.front==target
 			if af~=bf then return af end
@@ -171,6 +173,7 @@ function Service.Remove(model: Model)
 	local squad=squads[record.owner]
 	squad.slots[record.slot]=nil
 	if not next(squad.slots) then squads[record.owner]=nil end
+	Strike.cancel(model)
 	Navigation.Remove(model); records[model] = nil; Domain.remove(record.state, record.clone); Fighters.Remove(model); model:Destroy()
 end
 function Service.ClearOwner(player: Player)
@@ -290,6 +293,71 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 	Fighters.GetOrCreate(model)
 	return model
 end
+
+-- Rasengan is an additional spell on a clone's first valid contact.
+-- Leave its charge untouched on a miss, a cancelled windup or a siege hit.
+local function deliverPayload(record: Record, character: Model, target: Model, now: number,
+	sourceStats: (Player) -> (number, number))
+	local humanoid = target:FindFirstChildOfClass("Humanoid")
+	local destination = target:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not destination or not destination:IsA("BasePart") then return end
+	local payload = Domain.takePayload(record.state, record.clone, now, targetId(target), true, false)
+	if not payload or not Domain.claimPayload(record.state, payload) then return end
+	local model = record.model
+	model:SetAttribute("RasenganHeld", false)
+	model:SetAttribute("RasenganVisible", false)
+	local level, strength = sourceStats(record.owner)
+	local raw = Formulas.clonePayloadDamage(level, strength)
+	local dealt = if raw then Damage.Apply(character, humanoid, raw) else 0
+	local lethal = dealt > 0 and humanoid.Health <= 0
+	local variant = tostring(model:GetAttribute("RasenganVariant"))
+	local function effect(kind: string)
+		Service.Visual:Fire({kind=kind, source=model, position=destination.Position, variant=variant})
+	end
+	effect("RasenganContact")
+	local round, life = record.state.round, record.state.life
+	Push.Begin(model, target, now, 0.5, 0, 12, 12, 0.01, function()
+		return record.state.round == round and record.state.life == life
+			and (Damage.CanDamage(model, target) or (lethal and target:IsDescendantOf(workspace) and Damage.CanAct(model)))
+	end, function() effect("RasenganFinish") end, function() effect("RasenganTrail") end)
+end
+
+local function beginAttack(record: Record, character: Model, target: Model, now: number, reach: number,
+	sourceStats: (Player) -> (number, number)): boolean
+	local model, clone, owner = record.model, record.clone, record.owner
+	local kind = target:GetAttribute("EntityKind")
+	local charged = clone.hasPayload and (kind == "Hero" or kind == "Minion" or kind == "Summon")
+	-- HeroMotionController plays Punch1 for .28s and RasenganStrike for .5s.
+	-- Both poses reach full extension after .1s. The large paw uses the hero's timing.
+	local windup, duration = .1, if charged then .5 else .28
+	if record.form == "Kurama" then
+		local profile = Combat.Profiles.Kurama
+		local _, swipe, contact = AttackRules.timing(profile, nil, profile.AttackCooldown / record.interval)
+		duration, windup = swipe, contact
+	end
+	local roll = AttackRules.roll(record.attackDice, record.attackSides, math.random)
+	local started = Strike.begin(model, target, now, windup, reach, record.attackDamage + roll, nil, {
+		duration = duration,
+		valid = function()
+			return records[model] == record and record.state.clones[clone.id] == clone
+				and workspace:GetServerTimeNow() < clone.expiresAt and owner.Parent == Players
+				and owner.Character == character and Damage.CanAct(character)
+		end,
+		beforeHit = if charged then function(_source: Model, victim: Model, at: number): boolean
+			deliverPayload(record, character, victim, at, sourceStats)
+			return false -- The shared strike still applies the ordinary attack to this victim.
+		end else nil,
+	})
+	if not started then return false end
+	Navigation.Hold(model)
+	record.nextHit = now + record.interval/KunaiSlow.multiplier(model,now)/(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1)
+	model:SetAttribute("SummonSwingAt", now)
+	model:SetAttribute("SummonSwingStep", 1)
+	model:SetAttribute("SummonSwingSerial", ((model:GetAttribute("SummonSwingSerial") or 0) :: number) + 1)
+	if charged then model:SetAttribute("CloneRasenganStrikeAt", now) end
+	return true
+end
+
 -- Spread mass casts over three 60 Hz frames. Integrate actual elapsed time
 -- for each clone, including on slower servers. Expiry still runs every frame.
 local stepPeriod = 1/20
@@ -310,21 +378,26 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		record.lastStep = now
 		local phase = (clone.id % 3) * stepPeriod / 3
 		record.nextStep = (math.floor((now - phase)/stepPeriod) + 1) * stepPeriod + phase
-		local previous = record.assignedTarget
-		if previous then counts[previous] -= 1 end
-		record.assignedTarget = nil
 		if model:GetAttribute("RasenganHeld") ~= clone.hasPayload then
 			model:SetAttribute("RasenganHeld", clone.hasPayload); model:SetAttribute("RasenganVisible", clone.hasPayload)
 		end
 		local character = owner.Character
-		-- Gravity runs before orders/control locks, so Hold and owner death cannot freeze a falling clone.
-		if not Navigation.Settle(model, character or model, elapsed) then
+		-- Continue gravity and expiry while preserving the frontline slot through recovery.
+		local grounded = Navigation.Settle(model, character or model, elapsed)
+		local fighter = Fighters.Get(model)
+		local controlled = fighter and (fighter.logic.mode == "Stunned" or (fighter.sleep and fighter.sleep.active))
+		local ownerReady = character and Damage.CanAct(character)
+		if grounded and not controlled and ownerReady and Strike.busy(model) then continue end
+		local previous = record.assignedTarget
+		if previous then counts[previous] -= 1 end
+		record.assignedTarget = nil
+		if not grounded then
+			Strike.cancel(model)
 			model:SetAttribute("SummonBehavior", "Landing"); Navigation.Stop(model); continue
 		end
-		local fighter = Fighters.Get(model)
-		if fighter and (fighter.logic.mode == "Stunned" or (fighter.sleep and fighter.sleep.active)) then Navigation.Stop(model); continue end
-		if not character or not Damage.CanAct(character) then
-			record.autoTarget = nil; Navigation.Stop(model); continue
+		if controlled then Strike.cancel(model); Navigation.Stop(model); continue end
+		if not character or not ownerReady then
+			record.autoTarget = nil; Strike.cancel(model); Navigation.Stop(model); continue
 		end
 		local ownerRoot = character:FindFirstChild("HumanoidRootPart")
 		if not ownerRoot or not ownerRoot:IsA("BasePart") then Navigation.Stop(model); continue end
@@ -382,36 +455,12 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 		local destination = target:FindFirstChild("HumanoidRootPart")
 		if not destination or not destination:IsA("BasePart") then Navigation.Stop(model); continue end
 		local distance = destination.Position - record.root.Position
-		local flat = distance * Vector3.new(1, 0, 1)
         -- KCM's native range is zero (collision-edge melee). The Roblox path
         -- solver reserves a 2.5-stud contact slot, so allow that slot to strike.
 		local stop = math.max(2.75,record.reach + (record.root.Size.X + destination.Size.X) / 2)
-		if flat.Magnitude > 0.001 and record.root.CFrame.LookVector:Dot(flat.Unit) < .99999 then record.root.CFrame = CFrame.lookAt(record.root.Position, record.root.Position + flat) end
-		if record.front==target and now >= record.nextHit and distance.Magnitude <= stop + 0.01 and Navigation.CanStrike(model, target) and Targets.Visible(model, target, record.root.Position, destination.Position) then
-			record.nextHit = now + record.interval/KunaiSlow.multiplier(model,now)/(if ((model:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number)>now then .6 else 1)
-			model:SetAttribute("SummonSwingAt", now); model:SetAttribute("SummonSwingStep", 1)
-            model:SetAttribute("SummonSwingSerial",((model:GetAttribute("SummonSwingSerial") or 0) :: number)+1)
-			local humanoid = target:FindFirstChildOfClass("Humanoid")
-			if humanoid then
-				local payload = Domain.takePayload(record.state, clone, now, targetId(target), true, target:GetAttribute("EntityKind") ~= "Hero" and target:GetAttribute("EntityKind") ~= "Minion" and target:GetAttribute("EntityKind") ~= "Summon")
-				if payload and Domain.claimPayload(record.state, payload) then
-                    model:SetAttribute("RasenganHeld",false);model:SetAttribute("RasenganVisible",false);model:SetAttribute("CloneRasenganStrikeAt",now)
-					local level, strength = sourceStats(owner)
-					local raw = Formulas.clonePayloadDamage(level, strength)
-					local dealt = if raw then Damage.Apply(character, humanoid, raw) else 0
-					local lethal = dealt > 0 and humanoid.Health <= 0
-                    Service.Visual:Fire({kind="RasenganContact",source=model,position=destination.Position,variant=tostring(model:GetAttribute("RasenganVariant"))})
-					local round, life = record.state.round, record.state.life
-					Push.Begin(model, target, now, 0.5, 0, 12, 12, 0.01, function()
-						local currentTarget = target :: Model
-						return record.state.round == round and record.state.life == life
-							and (Damage.CanDamage(model, currentTarget) or (lethal and currentTarget:IsDescendantOf(workspace) and Damage.CanAct(model)))
-					end,function() Service.Visual:Fire({kind="RasenganFinish",source=model,position=destination.Position,variant=tostring(model:GetAttribute("RasenganVariant"))}) end,
-                    function() Service.Visual:Fire({kind="RasenganTrail",source=model,position=destination.Position,variant=tostring(model:GetAttribute("RasenganVariant"))}) end)
-				end
-				local roll=AttackRules.roll(record.attackDice,record.attackSides,math.random)
-				Damage.ApplyAttack(model, humanoid, record.attackDamage+roll)
-			end
+		if record.front == target and distance.Magnitude <= stop + .01 and Navigation.CanStrike(model, target) then
+			if now < record.nextHit then Navigation.Hold(model); continue end
+			if beginAttack(record, character, target, now, stop + .01, sourceStats) then continue end
 		end
 		Navigation.Step(model,character,target,destination,stop,now,elapsed,speed)
 	end
