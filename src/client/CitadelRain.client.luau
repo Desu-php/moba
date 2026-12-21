@@ -2,7 +2,6 @@
 -- Local rain follows the viewer. No global lighting changes or replicated droplets.
 local Lighting = game:GetService("Lighting")
 local Map = require(game:GetService("ReplicatedStorage").Shared.Config.MapConfig)
-local center = Map.Origin + Map.Teams.Red.Frame.Position
 local cloud = Instance.new("Part")
 cloud.Name = "CitadelRain"
 cloud.Size = Vector3.new(52, 0.1, 52)
@@ -37,7 +36,8 @@ while script.Parent do
 	local position = if camera then camera.Focus.Position else Vector3.zero
 	local map = workspace:FindFirstChild("Map")
 	local decor = map and map:FindFirstChild("Decorations")
-	if camera and decor and decor:FindFirstChild(Map.Teams.Red.Template) then
+	if camera and map and decor and decor:FindFirstChild(Map.Teams.Red.Template) then
+		local center = Map.Origin + Map.teamsFor(map:GetAttribute("BattlefieldMode")).Red.Frame.Position
 		intensity = math.clamp((79 - (position - center).Magnitude) / 24, 0, 1)
 	end
 	if intensity > 0 then

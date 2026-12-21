@@ -16,8 +16,9 @@ for _, classic in {true,false} do
 	local depth = if classic then Plan.Depth else Valley.Depth
 	for _, red in {false,true} do
 		local plot = Map.plot(width,depth,Config.Yaw,red)
-		local u,v = Map.project(plot, if red then 345 else -345, 0)
-		assert(u < .5 and v > .5)
+		local core = if classic then 345 else Valley.FortressX - 11.2
+		local u,v = Map.project(plot, if red then core else -core, 0)
+		assert(u >= 0 and u < .5 and v > .5 and v <= 1)
 		local function roundTrip(px: number,pz: number)
 			local a,b = Map.project(plot,px,pz)
 			assert(a>=-1e-6 and b>=-1e-6 and a<=1+1e-6 and b<=1+1e-6)

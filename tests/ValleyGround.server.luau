@@ -54,6 +54,7 @@ for lane, route in routes do
 			assert((position-origin-Vector3.new(p[1],p[2],p[3])).Magnitude<.01)
 			if single then
 				local base = part(child(child(map,"Bases"),team.."Base"),"HumanoidRootPart")
+				assert(math.abs(math.abs(position.X-origin.X)-142)<.01,team.." center to tower")
 				local gap = (position-base.Position)*Vector3.new(1,0,1)
 				assert(math.abs(gap.Magnitude-112.8)<.01,team.." tower-to-base distance")
 			end
@@ -82,7 +83,7 @@ if single then
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.RespectCanCollide = true
 	params.FilterDescendantsInstances = {guards}
-	for x=-409,409,2 do
+	for x=-Valley.Width/2+1,Valley.Width/2-1,2 do
 		for _,side in {-1,1} do
 			local hit = workspace:Raycast(origin+Vector3.new(x,4,0),Vector3.zAxis*(side*100),params)
 			assert(hit and math.abs(hit.Distance-Valley.halfWidth(x))<.1,"wall at "..x)
@@ -90,7 +91,7 @@ if single then
 		end
 	end
 	for _,side in {-1,1} do
-		local hit = workspace:Raycast(origin+Vector3.yAxis*4,Vector3.xAxis*(side*440),params)
+		local hit = workspace:Raycast(origin+Vector3.yAxis*4,Vector3.xAxis*(side*(Valley.Width/2+10)),params)
 		assert(hit and math.abs(hit.Distance-Valley.Width/2)<.01)
 		rays += 1
 	end

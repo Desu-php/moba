@@ -6,11 +6,11 @@ local Towers = require("../src/shared/Config/TowerConfig")
 local TowerRules = require("../src/shared/Game/TowerRules")
 local Stats = require("../src/shared/Config/ProgressionConfig")
 
-assert(Plan.Width == 820 and Plan.Depth == 164)
+assert(Plan.Width == 640 and Plan.Depth == 164)
 assert(Plan.Route ~= Classic.Routes.Mid and Plan.Towers.Blue ~= Towers.Positions.Blue.Mid[1])
 assert(#Plan.Covers == 8 and Plan.CoverHeight >= 5)
-assert(Plan.Route[1][1] == -339 and Plan.Route[1][2] == 0)
-assert(Plan.Route[2][1] == -282 and Plan.Route[2][2] == 0,"straight village street")
+assert(Plan.Route[1][1] == -249 and Plan.Route[1][2] == 0)
+assert(Plan.Route[2][1] == -192 and Plan.Route[2][2] == 0,"straight village street")
 assert(not Plan.contains(0/0,0) and not Plan.contains(0,math.huge))
 
 local function near(a: number, b: number)
@@ -22,7 +22,7 @@ for i,p in Plan.Edge do
 	near(Plan.halfWidth(p[1]),p[2])
 	near(Plan.halfWidth(-p[1]),p[2])
 end
-for x=-410,410 do
+for x=-Plan.Width/2,Plan.Width/2 do
 	near(Plan.centerZ(x),-Plan.centerZ(-x))
 	local w = Plan.halfWidth(x)
 	assert(Plan.contains(x,w) and not Plan.contains(x,w+.01))
@@ -63,10 +63,14 @@ for i,p in Plan.Route do
 		end
 	end
 end
+near(Plan.Towers.Red[1]-Plan.Towers.Blue[1],284)
+assert(Plan.Route[6][1]==0 and Plan.Route[6][2]==0,"wave midpoint at ford")
+assert(length/(2*Minions.Types.Melee.WalkSpeed) < 21,"first wave delayed")
 local reach = TowerRules.targetRange(Towers.SingleLaneRange,"Hero")
 assert(TowerRules.targetRange(Towers.SingleLaneRange,"Minion")==Towers.Range,"wave support radius")
 for _,tower in Plan.Towers do
-	assert(math.abs(tower[1])==232,"tower too far from the village")
+	assert(math.abs(tower[1])==142,"center-to-tower run")
+	assert(math.abs(tower[1])/Stats.BaseStats.WalkSpeed < 9,"long approach")
 	local width = Plan.halfWidth(tower[1])
 	assert(Plan.halfWidth(0) > width and width >= Plan.LaneWidth)
 	local offset = math.abs(tower[3]-Plan.centerZ(tower[1]))

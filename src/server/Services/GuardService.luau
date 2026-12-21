@@ -50,7 +50,7 @@ end
 
 local function spawnGuard(folder: Folder, marker: BasePart, team: string, roundId: number,
 	skin: string, name: string, archer: boolean)
-	local layout = (Map.Teams :: {[string]: typeof(Map.Teams.Blue)})[team]
+	local layout = (Map.teamsFor("SingleLane") :: {[string]: typeof(Map.Teams.Blue)})[team]
 	local frame = CFrame.new(Map.Origin) * layout.Frame
 	local stats = if archer then ranged else melee
 	-- Rotate both posts with the fortress. Keep the middle free for the wave.

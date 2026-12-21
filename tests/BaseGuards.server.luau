@@ -45,6 +45,7 @@ local function check()
 		{team="Red",enemy="Blue",sign=1,melee=folder.GedoMace,ranged=folder.GedoChain},
 	}
 	local origin = require(game.ReplicatedStorage.Shared.Config.MapConfig).Origin
+	local courtX = require(game.ReplicatedStorage.Shared.Game.ValleyPlan).FortressX
 	local hits = {}
 	local landed = 0
 	local function intruder(side)
@@ -58,7 +59,7 @@ local function check()
 		root.Name="HumanoidRootPart"
 		root.Size=Vector3.new(2,2,1)
 		root.Anchored,root.CanCollide,root.CanTouch=true,false,false
-		root.Position=origin+Vector3.new(330*side.sign,4.8,0)
+		root.Position=origin+Vector3.new((courtX-26)*side.sign,4.8,0)
 		root.Parent=unit
 		local hp=Instance.new("Humanoid")
 		hp.RequiresNeck=false
@@ -96,7 +97,7 @@ local function check()
 		assert(hits[s.melee].amount==80 and hits[s.ranged].amount==65,"wrong raw damage")
 		assert(hits[s.melee].victim==s.unit and hits[s.ranged].victim==s.unit,"wrong target")
 		assert((s.post-s.melee.PrimaryPart.Position).Magnitude>2,"no pursuit")
-		s.unit.PrimaryPart.Position=origin+Vector3.new(275*s.sign,4.8,0)
+		s.unit.PrimaryPart.Position=origin+Vector3.new((courtX-81)*s.sign,4.8,0)
 	end
 	script:SetAttribute("Attackers",4)
 	waitFor("return to posts",6,function()
@@ -116,7 +117,7 @@ local function check()
 		hits[s.ranged]=nil
 		s.unit:SetAttribute("EntityKind",if s.sign==1 then "Summon" else "Minion")
 		s.unit:SetAttribute("AutonomousSummon",s.sign==1)
-		s.unit.PrimaryPart.Position=origin+Vector3.new(330*s.sign,4.8,0)
+		s.unit.PrimaryPart.Position=origin+Vector3.new((courtX-26)*s.sign,4.8,0)
 	end
 	script:SetAttribute("ExposedBases",2)
 	waitFor("survivors hit summon and minion",5,function()

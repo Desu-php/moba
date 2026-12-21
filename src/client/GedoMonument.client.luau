@@ -4,9 +4,11 @@
 local Assets = game:GetService("AssetService")
 local Map = require(game:GetService("ReplicatedStorage").Shared.Config.MapConfig)
 local Media = require(script.Parent.Controllers.LocalRigMedia)
-local layout = Map.Teams.Red
-local origin = CFrame.new(Map.Origin) * layout.Frame
-local base = workspace:WaitForChild("Map"):WaitForChild("Bases"):WaitForChild("RedBase")
+local map = workspace:WaitForChild("Map")
+local function courtyard(): CFrame
+	return CFrame.new(Map.Origin) * Map.teamsFor(map:GetAttribute("BattlefieldMode")).Red.Frame
+end
+local base = map:WaitForChild("Bases"):WaitForChild("RedBase")
 local headquarters = base:WaitForChild("Headquarters")
 local native = headquarters:WaitForChild("GedoMazo")
 
@@ -40,9 +42,17 @@ local function bake(mesh: EditableMesh): MeshPart
 	local status, content = Assets:CreateDataModelContentAsync(Content.fromObject(mesh))
 	assert(status == Enum.CreateContentResult.Success and content, "Static mesh unavailable")
 	local part = Assets:CreateMeshPartAsync(content, {CollisionFidelity = Enum.CollisionFidelity.Box})
-	local scale = layout.Scale * 0.72 -- Blender units to courtyard units, same as the plinth
+	local scale = Map.Teams.Red.Scale * 0.72 -- Blender units to courtyard units, same as the plinth
 	part.Size = part.MeshSize * scale
-	part.CFrame = origin * CFrame.new(center * scale)
+	local offset = CFrame.new(center * scale)
+	local function align()
+		part.CFrame = courtyard() * offset
+	end
+	-- The sculpt can finish loading either before or after mode selection.
+	if not map:GetAttribute("BattlefieldMode") then
+		map:GetAttributeChangedSignal("BattlefieldMode"):Once(align)
+	end
+	align()
 	part.Anchored = true
 	part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
 	part.Color = Color3.new(1,1,1)
@@ -53,7 +63,7 @@ end
 
 while base.Parent do
 	local camera = workspace.CurrentCamera
-	if camera and (camera.Focus.Position - origin.Position).Magnitude < 240 then break end
+	if camera and (camera.Focus.Position - courtyard().Position).Magnitude < 240 then break end
 	task.wait(0.4)
 end
 if not base.Parent or base:GetAttribute("IsDestroyed") then return end

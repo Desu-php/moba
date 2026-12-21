@@ -36,7 +36,7 @@ local function simple(parent: Instance, origin: Vector3)
 	for i = 2, #Plan.Route do
 		local a,b = Plan.Route[i-1],Plan.Route[i]
 		local p,q = V(a[1],.018,a[2]),V(b[1],.018,b[2])
-		local w = if math.abs(p.X+q.X) < 170 then 40 else Plan.LaneWidth
+		local w = if p.X==0 or q.X==0 then Plan.LaneWidth+8 else Plan.LaneWidth
 		patch(CFrame.lookAt((p+q)/2,q),V(w,.05,(q-p).Magnitude+1),rgb(208,174,125),"Track")
 	end
 	for _,side in {-1,1} do
@@ -132,6 +132,12 @@ end
 local function fields(s: Sheet, rng: Random, first: number, last: number)
 	local line,patch,arc=detail(s,rng)
 	local lane,trim = rgb(206,170,124),rgb(178,147,103)
+	local side=math.sign(first+last)
+	local tower=if side<0 then Plan.Towers.Blue else Plan.Towers.Red
+	local village=Plan.VillageStartX
+	local function flare(x: number): number
+		return math.max(0,1-math.abs(x)/(.6*math.abs(tower[1])))*7
+	end
 	local points = {} :: {Vector3}
 	for x=first,last,5 do
 		local east = math.clamp((x+72)/144,0,1)
@@ -139,7 +145,7 @@ local function fields(s: Sheet, rng: Random, first: number, last: number)
 		local dark = rgb(68,109,72):Lerp(rgb(73,83,93),east)
 		local dust = lane:Lerp(rgb(181,157,134),east)
 		local z = Plan.centerZ(x)
-		local width = Plan.LaneWidth/2+math.max(0,1-math.abs(x)/113)*7+math.sin(x*.13)*.9
+		local width = Plan.LaneWidth/2+flare(x)+math.sin(x*.13)*.9
 		local edge = Plan.halfWidth(x)
 		local offsets = {-edge-24,-edge+2,z-width-7,z-width-2,z-width+1,z-width+5,z,z+width-5,z+width-1,z+width+2,z+width+7,edge-2,edge+24}
 		local palette={dark,dark,green,green,trim,dust,dust,dust,trim,green,green,dark,dark}
@@ -154,27 +160,26 @@ local function fields(s: Sheet, rng: Random, first: number, last: number)
 		end
 		points=row
 	end
-	for _=1,450 do
+	-- Preserve the density of grass and worn paint as the lane changes length.
+	for _=1,math.round((last-first)*1.08) do
 		local x=rng:NextNumber(first,last)
-		if math.abs(x)<25 or math.abs(x)>313 then continue end
-		local side=if rng:NextNumber()>.5 then 1 else -1
+		if math.abs(x)<25 or math.abs(x)>Plan.CourtyardX-5 then continue end
+		local bank=if rng:NextNumber()>.5 then 1 else -1
 		local t=rng:NextNumber()
-		local d = 10+math.max(0,1-math.abs(x)/113)*7+t*15
-		local p = V(x,rng:NextNumber(.034,.053),Plan.centerZ(x)+side*d)
+		local d = 10+flare(x)+t*15
+		local p = V(x,rng:NextNumber(.034,.053),Plan.centerZ(x)+bank*d)
 		local grass = if x<0 then rgb(133,151,75) else rgb(129,130,108)
 		local sand = if x<0 then rgb(195,159,110) else rgb(170,147,122)
 		patch(p,rng:NextNumber(.5,3.4),rng:NextNumber(.22,1.2),if t>.64 then grass else sand)
 	end
-	for _=1,78 do
+	for _=1,math.round((last-first)*.19) do
 		local x=rng:NextNumber(first,last)
-		if math.abs(x)<25 or math.abs(x)>312 then continue end
+		if math.abs(x)<25 or math.abs(x)>Plan.CourtyardX-6 then continue end
 		local p=V(x,.065,Plan.centerZ(x)+rng:NextNumber(-12,12))
 		local color=if x<0 then rgb(199,160,114) else rgb(177,149,126)
 		line(p,p+V(rng:NextNumber(1,6),0,rng:NextNumber(-.5,.5)),rng:NextNumber(.06,.26),color,.13)
 	end
 	-- Stone streets meet the lane between the ford and each village.
-	local side=math.sign(first+last)
-	local tower=if side<0 then Plan.Towers.Blue else Plan.Towers.Red
 	local pavingColor=if side<0 then rgb(205,177,129) else rgb(154,143,137)
 	local rim=if side<0 then rgb(157,131,90) else rgb(99,99,105)
 	streets(side,function(a,b,width)
@@ -196,12 +201,12 @@ local function fields(s: Sheet, rng: Random, first: number, last: number)
 	-- The main road fans out into a single paved square. Cover the ends
 	-- of the side streets so the forks join without overlapping curbs.
 	local function corner(x:number,z:number)
-		return V(side*x,.21,z)
+		return V(side*(village+x),.21,z)
 	end
 	local square=pavingColor:Lerp(if side<0 then rgb(245,210,143) else rgb(149,156,178),.48)
-	s.poly({corner(257,-4),corner(264,-10),corner(291,-16),corner(311,-13),
-		corner(311,13),corner(291,16),corner(264,10),corner(257,4)},pavingColor,square)
-	local inset=V(281*side,.26,0)
+	s.poly({corner(-3,-4),corner(4,-10),corner(31,-16),corner(51,-13),
+		corner(51,13),corner(31,16),corner(4,10),corner(-3,4)},pavingColor,square)
+	local inset=V((village+21)*side,.26,0)
 	for i=0,11 do
 		local a=i*math.pi/6
 		arc(inset,a,a+.49,8.9,.92,rim:Lerp(square,.48))
@@ -243,7 +248,7 @@ local function fields(s: Sheet, rng: Random, first: number, last: number)
 		for _,bank in {-1,1} do
 			local function stream(i:number)
 				local turn=math.max(0,i-14)
-				return V(-272+i*4,.13,bank*(32+math.sin(i*.56)*2.65+i*.16+turn*turn*.6))
+				return V(tower[1]-40+i*4,.13,bank*(32+math.sin(i*.56)*2.65+i*.16+turn*turn*.6))
 			end
 			for i=1,18 do
 				local a,b=stream(i-1),stream(i)
@@ -261,7 +266,7 @@ local function fields(s: Sheet, rng: Random, first: number, last: number)
 		arc(base,theta,theta+.736,7.75,1.16,rgb(103,104,93))
 		arc(base,theta,theta+.736,8.68,.15,rgb(220,182,110))
 	end
-	for _,x in {49,106,184,240} do
+	for _,x in {49,math.abs(tower[1])-40,math.abs(tower[1])+8} do
 		local p=V(x*side,.119,Plan.centerZ(x*side)+side*(if x%2==0 then 11 else -9))
 		for k=1,5 do
 			local angle=rng:NextNumber(0,6.28)
@@ -343,19 +348,21 @@ function Surface.build(parent: Instance, origin: Vector3)
 	folder.Name="ValleySurface"
 	local bank=Instance.new("Part")
 	bank.Name,bank.Color="GorgeFloor",rgb(62,89,88)
-	bank.Size,bank.Position=V(990,25,316),origin-V(0,13,0)
+	bank.Size,bank.Position=V(Plan.Width+170,25,316),origin-V(0,13,0)
 	decor(bank,parent)
 	local rng=Random.new(177)
+	-- Paint one full grid cell beyond the last playable point on each bank.
+	local extent=math.ceil(Plan.Width/10)*5+5
 	for _,side in {0,-1,1} do
 		local mesh: EditableMesh?=nil
 		local ok,problem=pcall(function()
 			local m=assert(Assets:CreateEditableMesh(),"editable mesh unavailable")
 			mesh=m
-			local surface=sheet(folder,origin,m,side*207.5)
+			local surface=sheet(folder,origin,m,side*extent/2)
 			if side==0 then
 				channel(surface,rng)
 			else
-				fields(surface,rng,if side<0 then -415 else 0,if side<0 then 0 else 415)
+				fields(surface,rng,if side<0 then -extent else 0,if side<0 then 0 else extent)
 			end
 			surface.finish(if side==0 then "Shallows" elseif side<0 then "WestPath" else "EastPath")
 		end)

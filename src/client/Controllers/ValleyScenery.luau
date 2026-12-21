@@ -29,9 +29,13 @@ local function layout(): {Piece}
 
 	-- Split the ridge around the lip of the cascade. The shelf on the
 	-- opposite bank stays low enough for the fixed diagonal combat view.
+	local extent=Plan.Width/2
+	local village=Plan.VillageStartX
 	for _,s in {-1,1} do
 		local blue=s<0
 		local tower=if blue then Plan.Towers.Blue[1] else Plan.Towers.Red[1]
+		local lookout=tower-30*s
+		local grove=tower-52*s
 		local flag=if blue then "SunBanner" else "MoonBanner"
 		local light=if blue then "SunLamp" else "MoonLamp"
 		local toward=-s*math.pi/2
@@ -61,31 +65,32 @@ local function layout(): {Piece}
 		for _,bank in {-1,1} do
 			local angle=if bank<0 then 0 else math.pi
 			-- Distinct sawtooth silhouettes in the far, middle and near rows.
-			for i=if blue then 0 else 1,8 do
+			for i=if blue then 0 else 1,math.round(extent/53) do
 				local x=(i*53+random(-10,10))*s
 				prop(if i%2==0 then "Mesa" else "Cliff",x,-15,bank*(129+random(-7,11)),angle+random(-.57,.57),
 					V(random(2.4,3.6),random(2.64,5.25),random(2.4,3.1)))
 			end
-			for i=0,17 do
+			for i=0,math.ceil((extent-51)/21.6) do
 				local x=(51+i*21.6+random(-2,2))*s
 				local edge=Plan.halfWidth(x)
 				local yaw=angle+random(-.25,.25)
-				if math.abs(x)>260 and math.abs(x)<318 then yaw-=bank*s*.64 end
+				if math.abs(x)>village and math.abs(x)<Plan.CourtyardX then yaw-=bank*s*.64 end
 				local h=random(.78,1.38)
-				local depth=if math.abs(x)>255 and math.abs(x)<320 then 1.55 else 1.13
+				local depth=if math.abs(x)>village-5 and math.abs(x)<Plan.CourtyardX+2 then 1.55 else 1.13
 				prop(if i%3==1 then "Mesa" else "Cliff",x,-7,bank*(edge+9),yaw,V(1.15,h,depth))
 				if i%2==0 then
 					prop("Mesa",x+s*8,-5,bank*(edge+28),yaw-.21,V(2,random(1.54,2.68),2))
 				end
 				if i%3~=1 then
-					prop("Boulder",x+4,-1,bank*(edge+1),yaw,V(1.54,random(.59,1.75),1.12))
+					prop("Boulder",x+4,-1,bank*(Plan.halfWidth(x+4)+1),yaw,V(1.54,random(.59,1.75),1.12))
 				end
-				if i>0 then
-					prop(tree(i+bank),x-4,0,bank*(edge+random(.4,3)),yaw+random(-1.5,1.5),random(.79,1.27))
+				-- Leave the two silhouettes on each short approach unobstructed.
+				if i>0 and math.abs(x-lookout)>12 and math.abs(x-grove)>10 then
+					prop(tree(i+bank),x-4,0,bank*(Plan.halfWidth(x-4)+random(.4,3)),yaw+random(-1.5,1.5),random(.79,1.27))
 					if blue or i%2==1 then prop(tree(i+2),x+3,h*13-6,bank*(edge+12),yaw,random(.57,1)) end
 				end
 			end
-			for i=1,27 do
+			for i=1,math.round(village/9.75) do
 				local x=(i*9.75+random(-3,3))*s
 				local d=Plan.halfWidth(x)
 				if i>2 then
@@ -103,31 +108,32 @@ local function layout(): {Piece}
 			prop(flag,tower-17*s,0,bank*31,face,1.18)
 			prop(light,tower-14*s,0,bank*31,face,.98)
 			prop(light,tower+14*s,0,bank*32,face,.91)
-			prop(if blue then "WatchHouse" else "Ruin",173*s,0,bank*47,face,1.07)
-			prop(if blue then "Sakura" else "DeadTree",113*s,0,bank*41,face,1.18)
+			prop(if blue then "WatchHouse" else "Ruin",lookout,0,bank*(Plan.halfWidth(lookout)+9),face,1.07)
+			prop(if blue then "Sakura" else "DeadTree",grove,0,bank*(Plan.halfWidth(grove)+3),face,1.18)
 			-- The village starts at the widening of the pass. Lamps follow
 			-- the side streets, with no gate or decorative wall across them.
-			prop(flag,s*269,0,bank*24,toward,1.18)
-			prop(if blue then "Sakura" else "Pine",s*270,0,bank*34,face,1.04)
-			prop(if blue then "Bamboo" else "DeadTree",s*292,0,bank*33,face,.88)
-			for _,p in {{279,17},{300,19},{317,44},{340,55},{367,54},{391,56},{401,14}} do
-				prop(light,s*p[1],0,bank*p[2],toward,1.13)
+			prop(flag,s*(village+9),0,bank*24,toward,1.18)
+			prop(if blue then "Sakura" else "Pine",s*(village+10),0,bank*34,face,1.04)
+			prop(if blue then "Bamboo" else "DeadTree",s*(village+32),0,bank*33,face,.88)
+			for _,p in {{19,17},{40,19},{57,44},{80,55},{107,54},{131,56},{141,14}} do
+				prop(light,s*(village+p[1]),0,bank*p[2],toward,1.13)
 			end
-			for _,p in {{279,43},{318,68},{342,63},{366,63},{390,69},{401,36}} do
-				local kind=if blue then (if p[1]%2==0 then "Sakura" else "Maple") else (if p[1]%3==0 then "DeadTree" else "Pine")
-				prop(kind,s*p[1],0,bank*p[2],face,.92)
-				prop("Brush",s*(p[1]-1),.035,bank*(p[2]-1),face,1.1)
+			for _,p in {{19,43},{58,68},{82,63},{106,63},{130,69},{141,36}} do
+				local x=village+p[1]
+				local kind=if blue then (if x%2==0 then "Sakura" else "Maple") else (if x%3==0 then "DeadTree" else "Pine")
+				prop(kind,s*x,0,bank*p[2],face,.92)
+				prop("Brush",s*(x-1),.035,bank*(p[2]-1),face,1.1)
 			end
 		end
 		for i=-3,3 do
-			prop("Mesa",s*431,-27,i*24,toward+random(-.3,.3),V(1.77,random(2.4,3.9),1.8))
+			prop("Mesa",s*(extent+21),-27,i*24,toward+random(-.3,.3),V(1.77,random(2.4,3.9),1.8))
 			if i%2~=0 then
-				prop(if blue then "Relief" else "DeadTree",s*417,10,i*19,toward,if blue then 1.62 else 2.84)
+				prop(if blue then "Relief" else "DeadTree",s*(extent+7),10,i*19,toward,if blue then 1.62 else 2.84)
 			end
 		end
-		prop(if blue then "Sakura" else "DeadTree",411*s,0,1,toward,1.6)
+		prop(if blue then "Sakura" else "DeadTree",(extent+1)*s,0,1,toward,1.6)
 		prop("Ruin",s*76,-2, -s*53,-s*.26,1.43)
-		prop("Ruin",s*97,-3,s*47,-s*1.23,.9)
+		prop("Ruin",s*67,-3,s*53,-s*1.23,.9)
 		for i=0,15 do
 			local z=-49+i*6.6
 			local x=Plan.riverCenter(z)+s*(Plan.riverHalfWidth(z)+random(-.48,1.45))

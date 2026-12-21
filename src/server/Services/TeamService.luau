@@ -134,12 +134,18 @@ function TeamService.IsSpawnReady(player: Player): boolean
 	return pending[player] == nil and loading[player] == nil and player:GetAttribute("HeroSpawnReady") == true
 		and model ~= nil and model:GetAttribute("HeroId") == player:GetAttribute("HeroId") and humanoid ~= nil and humanoid.Health > 0
 end
+local function placeAtSpawn(player: Player, character: Model)
+	local respawn = player.RespawnLocation
+	if respawn then character:PivotTo(respawn.CFrame + Vector3.new(0, 4, 0)) end
+end
 function TeamService.BeginCombat()
 	for _, player in Players:GetPlayers() do
 		local model = player.Character
 		if model and TeamService.IsParticipant(player) then
 			local root = model:FindFirstChild("HumanoidRootPart")
 			if root and root:IsA("BasePart") and root:GetAttribute("LobbyFrozen") then
+				-- SingleLane moves the fountains after heroes load in the lobby.
+				if Mode.Layout().id == "SingleLane" then placeAtSpawn(player, model) end
 				root.Anchored = false; root:SetAttribute("LobbyFrozen", nil)
 			end
 			model:SetAttribute("CombatDisabled", false)
@@ -189,8 +195,7 @@ local function characterAdded(player: Player, character: Model)
 		if not humanoid or not humanoid:IsA("Humanoid") or not root or not root:IsA("BasePart") then return end
 		HeroMovement.bind(humanoid)
 		if epoch ~= current.roundId or not canSpawn(player) then invalidateCharacter(player); return end
-		local respawn = player.RespawnLocation
-		if respawn then character:PivotTo(respawn.CFrame + Vector3.new(0, 4, 0)) end
+		placeAtSpawn(player, character)
 		local frozen = Mode.RequiresHeroSelection() and current.phase ~= "InProgress"
 		if frozen then root.Anchored = true; root:SetAttribute("LobbyFrozen", true) end
 		character:SetAttribute("CombatDisabled", frozen)

@@ -2,8 +2,17 @@
 -- Local X/Z, in studs relative to the shared fortress origin. The lane,
 -- collision boundary, minimap and terrain all sample these same polylines.
 type Point = {number}
+-- Shorten the open stretches only. Both villages, their posts and the
+-- paths around each tower keep the same offsets from the tower.
+local towerX = 142
+local villageX = towerX + 28
+local courtX = villageX + 58
+local endX = courtX + 92
 local Plan = {
-	Width = 820,
+	Width = 2 * endX,
+	FortressX = towerX + 124,
+	VillageStartX = villageX,
+	CourtyardX = courtX,
 	Depth = 164,
 	LaneWidth = 32,
 	RiverHalfWidth = 19,
@@ -12,33 +21,35 @@ local Plan = {
 
 -- Keep the village street straight through the end of the pass. Each
 -- wave skirts its tower on the same side relative to its march.
-local towerX = 232
 Plan.Route = {
-	{-339,0}, {-282,0}, {-towerX,11}, {-176,0}, {-85,0},
+	{-(towerX+107),0}, {-(towerX+50),0}, {-towerX,11}, {-(towerX-56),0}, {-44,0},
 	{0,0},
-	{85,0}, {176,0}, {towerX,-11}, {282,0}, {339,0},
+	{44,0}, {towerX-56,0}, {towerX,-11}, {towerX+50,0}, {towerX+107,0},
 } :: {Point}
 Plan.Towers = {Blue = {-towerX,4,0}, Red = {towerX,4,0}} :: {[string]: Point}
--- Absolute X/Z, reflected into both halves of each village. These points
--- also drive the server-side clearance test for all four neighbourhoods.
+-- Distances from the mouth of the pass become absolute X/Z coordinates
+-- before reflection into the four neighbourhoods.
 Plan.Streets = {
-	{width=9, route={{264,3},{292,17},{305,31},{310,43},{330,54},{380,55},{393,56}}},
-	{width=7, route={{305,7},{299,25}}},
-	{width=9, route={{343,32},{341,54}}},
-	{width=8, route={{375,34},{376,56}}},
-	{width=7, route={{395,3},{389,19},{384,34}}},
+	{width=9, route={{4,3},{32,17},{45,31},{50,43},{70,54},{120,55},{133,56}}},
+	{width=7, route={{45,7},{39,25}}},
+	{width=9, route={{83,32},{81,54}}},
+	{width=8, route={{115,34},{116,56}}},
+	{width=7, route={{135,3},{129,19},{124,34}}},
 } :: {{width:number, route:{Point}}}
+for _,street in Plan.Streets do
+	for _,p in street.route do p[1] += villageX end
+end
 Plan.Edge = {
-	{-410,82}, {-318,82}, {-260,38}, {-125,38}, {-85,49}, {-50,54},
+	{-endX,82}, {-courtX,82}, {-villageX,38}, {-101,38}, {-69,49}, {-44,54},
 	{0,54},
-	{50,54}, {85,49}, {125,38}, {260,38}, {318,82}, {410,82},
+	{44,54}, {69,49}, {101,38}, {villageX,38}, {courtX,82}, {endX,82},
 } :: {Point}
 
 -- Each shoulder has a short passage behind a rock. No secondary route
 -- and no hidden brush. Blue and Red have equal clearance to each flank.
 Plan.Covers = {} :: {Point}
-for _, x in {-161, -65, 65, 161} do
-	local z = if math.abs(x) == 65 then 29 else 23
+for _, x in {-89, -45, 45, 89} do
+	local z = if math.abs(x) == 45 then 29 else 23
 	for _, side in {-1, 1} do
 		table.insert(Plan.Covers, {x, side*z, 5})
 	end

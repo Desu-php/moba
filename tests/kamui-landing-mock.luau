@@ -104,11 +104,13 @@ assert(Landing.findFree(owner,target.Position,target).X==40)
 map.BattlefieldMode="SingleLane"
 arena.Size=v(Valley.Width,2,Valley.Depth)
 assert(resolve(0,50) and not resolve(0,55) and not resolve(0,-55) and not resolve(0,90))
-assert(resolve(370,75) and not resolve(370,83))
-assert(resolve(180,35) and not resolve(180,39))
-assert(Landing.clamp(v(0,36,-80)).Z==-52 and Landing.clamp(v(370,36,88)).Z==80)
+local court,pass=Valley.Width/2-40,Valley.Towers.Red[1]
+assert(resolve(court,75) and not resolve(court,83))
+assert(not resolve(Valley.Width/2+1,0))
+assert(resolve(pass,35) and not resolve(pass,39))
+assert(Landing.clamp(v(0,36,-80)).Z==-52 and Landing.clamp(v(court,36,88)).Z==80)
 for _,side in {-1,1} do
-	for x=-410,410,2 do
+	for x=-Valley.Width/2,Valley.Width/2,2 do
 		local z=Valley.halfWidth(x)*side
 		assert(not resolve(x,z+side*.1),"off-map request redirected onto map")
 		local p=Landing.clamp(v(x,36,side*900))

@@ -35,7 +35,8 @@ function BaseService.Start(map: Folder, roundId: number?)
 		local billboard = Instance.new("BillboardGui"); billboard.Name = "BaseHealth"
 		billboard.Size = UDim2.fromOffset(200, 68)
 		if statue then
-			billboard.Adornee = headquarters and headquarters:FindFirstChild("Dais")
+			local dais = headquarters and headquarters:FindFirstChild("Dais")
+			if dais then billboard.Adornee = dais end
 			billboard.StudsOffsetWorldSpace = Vector3.new(0, 21, 0)
 		else
 			billboard.StudsOffset = Vector3.new(0, 6, 0)
@@ -55,7 +56,8 @@ function BaseService.Start(map: Folder, roundId: number?)
 		local function update()
 			if currentRound ~= epoch or bases[definition.Id] ~= base then return end
 			model:SetAttribute("MaxHealth", humanoid.MaxHealth); model:SetAttribute("CurrentHealth", humanoid.Health)
-			label.Text = (model:GetAttribute("StructureTitle") or definition.Id .. " CORE") .. "  " .. math.ceil(humanoid.Health) .. "/" .. humanoid.MaxHealth .. "\n"
+			local title = model:GetAttribute("StructureTitle")
+			label.Text = (if typeof(title)=="string" then title else definition.Id .. " CORE") .. "  " .. math.ceil(humanoid.Health) .. "/" .. humanoid.MaxHealth .. "\n"
 				.. (if model:GetAttribute("ProtectedByTowers") == true then "Защищена башнями" else "База уязвима")
 			fill.Size = UDim2.fromScale(math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1), 1)
 			if humanoid.Health <= 0 and not base.destroyed then
@@ -86,7 +88,10 @@ function BaseService.Reset(roundId: number)
 	for _, connection in connections do connection:Disconnect() end; table.clear(connections)
 	for _, board in boards do board:Destroy() end; table.clear(boards)
 	for _, base in bases do
+		-- The lobby snapshot predates the final placement of the villages.
+		local placement = base.model:GetPivot()
 		Structures.Remove(base.model); visuals[base.model].restore()
+		base.model:PivotTo(placement)
 		Reset.humanoid(base.model, Config.BaseHealth)
 	end
 	table.clear(bases)

@@ -15,7 +15,7 @@ local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Include
 params.RespectCanCollide = true
 local samples = 0
-local teams = Config.Teams :: {[string]: typeof(Config.Teams.Blue)}
+local teams = Config.teamsFor(map:GetAttribute("BattlefieldMode")) :: {[string]: typeof(Config.Teams.Blue)}
 for id, layout in teams do
 	local fortress = map.Decorations:FindFirstChild(layout.Template)
 	local spawn = map.SpawnPoints[id].Hero
@@ -26,6 +26,12 @@ for id, layout in teams do
 	assert((spawn.Position - (Config.Origin + layout.Hero)).Magnitude < .01)
 	assert((Zone.Center(spawn) - (Config.Origin + layout.Spring)).Magnitude < .01)
 	local court = CFrame.new(Config.Origin) * layout.Frame
+	assert((fortress:GetPivot().Position-court.Position).Magnitude < .01)
+	local base = map.Bases[id.."Base"]
+	assert((base:GetPivot().Position-(Config.Origin+layout.Base)).Magnitude < .01)
+	if map:GetAttribute("BattlefieldMode")=="SingleLane" then
+		assert(not ShopZone.contains(id,Config.Origin+(Config.Teams :: {[string]: typeof(Config.Teams.Blue)})[id].Hero))
+	end
 	params.FilterDescendantsInstances = {fortress, map.Ground}
 	-- Cover the whole plaza, including spawn, fountain, former counter and both paths.
 	local function checkFloor(x: number, z: number)
@@ -47,7 +53,7 @@ for id, layout in teams do
 	for _, height in {4, 18, 40} do
 		for _, offset in {-30, 0, 30} do
 			local hit = workspace:Raycast(court.Position + Vector3.yAxis * height + court.XVector * offset, outside * 60, params)
-			assert(hit and math.abs(math.abs(hit.Position.X - Config.Origin.X) - Config.GroundSize.X / 2) < .05,
+			assert(hit and math.abs(math.abs(hit.Position.X - Config.Origin.X) - map.Ground.Arena.Size.X / 2) < .05,
 				"Missing outer guard at " .. id)
 		end
 	end

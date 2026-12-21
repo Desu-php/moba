@@ -1,23 +1,26 @@
 --!strict
 -- The lobby still uses the original forts. Only the chosen valley match
 -- opens the two courtyards and builds the streets out to the cliffs.
-local Config = require(game:GetService("ReplicatedStorage").Shared.Config.MapConfig)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Config = require(Shared.Config.MapConfig)
+local Plan = require(Shared.Game.ValleyPlan)
+local teams = Config.teamsFor("SingleLane")
 local V, rgb = Vector3.new, Color3.fromRGB
 local Village = {}
 
 -- Coordinates on the east bank. Rotate the whole neighbourhood by half
 -- a turn on the west, including the doorway setbacks and house footprints.
--- X, |Z|, frontage, depth, eaves, yaw adjustment, palette.
+-- X from the mouth of the pass, |Z|, frontage, depth, eaves, yaw, palette.
 local lots = {
-	{281,31,14,10,7, -8,1},
-	{293,45,12,10,11,-19,2},
-	{309,55,15,12,10,-26,3},
-	{330,68,17,13,14,-8,1},
-	{354,66,18,12,10, 3,3},
-	{377,69,14,13,16, 2,2},
-	{399,68,14,13,12,25,1},
-	{331,43,12,10,8,-24,2},
-	{401,25,13,10,9, 75,3},
+	{21,31,14,10,7, -8,1},
+	{33,45,12,10,11,-19,2},
+	{49,55,15,12,10,-26,3},
+	{70,68,17,13,14,-8,1},
+	{94,66,18,12,10, 3,3},
+	{117,69,14,13,16, 2,2},
+	{139,68,14,13,12,25,1},
+	{71,43,12,10,8,-24,2},
+	{141,25,13,10,9, 75,3},
 }
 local plaster = {rgb(238,202,147),rgb(219,163,109),rgb(241,218,175)}
 local tile = {rgb(48,105,114),rgb(59,79,99),rgb(197,85,43)}
@@ -96,7 +99,7 @@ local function house(parent: Instance, frame: CFrame, blue: boolean, lot: {numbe
 end
 
 local function openCourt(grounds: Instance, blue: boolean)
-	local layout = if blue then Config.Teams.Blue else Config.Teams.Red
+	local layout = if blue then teams.Blue else teams.Red
 	local frame = CFrame.new(Config.Origin)*layout.Frame
 	local walls = grounds:FindFirstChild(if blue then "Perimeter and gates" else "Floodgates")
 	if walls then walls:Destroy() end
@@ -123,14 +126,27 @@ end
 
 function Village.Build(map: Folder)
 	local decorations = map:FindFirstChild("Decorations")
-	assert(decorations)
+	local bases,spawns = map:FindFirstChild("Bases"),map:FindFirstChild("SpawnPoints")
+	assert(decorations and bases and spawns)
 	for _,blue in {true,false} do
-		local layout = if blue then Config.Teams.Blue else Config.Teams.Red
+		local id = if blue then "Blue" else "Red"
+		local layout = if blue then teams.Blue else teams.Red
 		local fort = decorations:FindFirstChild(layout.Template)
-		local grounds = fort and fort:FindFirstChild("Grounds")
+		local base = bases:FindFirstChild(id.."Base")
+		local points = spawns:FindFirstChild(id)
+		local spawn = points and points:FindFirstChild("Hero")
+		assert(fort and fort:IsA("Model") and base and base:IsA("Model") and spawn and spawn:IsA("SpawnLocation"))
+		-- The lobby already registered these instances with the combat,
+		-- fountain and respawn services. Move them together, keeping identity.
+		fort:PivotTo(CFrame.new(Config.Origin)*layout.Frame)
+		base:PivotTo(CFrame.new(Config.Origin+layout.Base))
+		spawn.CFrame = CFrame.lookAlong(Config.Origin+layout.Hero,layout.Frame.ZVector)
+		spawn:SetAttribute("FountainCenter",Config.Origin+layout.Spring)
+		local grounds = fort:FindFirstChild("Grounds")
 		if not grounds then continue end
 		openCourt(grounds,blue)
 		local origin = CFrame.new(Config.Origin+Vector3.yAxis)*CFrame.Angles(0,if blue then math.pi else 0,0)
+			* CFrame.new(Plan.VillageStartX,0,0)
 		local district = Instance.new("Model")
 		district.Name = if blue then "CedarVillage" else "RainVillage"
 		for _,bank in {-1,1} do
