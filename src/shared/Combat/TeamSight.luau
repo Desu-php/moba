@@ -122,12 +122,13 @@ end
 function Sight.canSpot(observer: Model, target: Model, fresh: boolean?): boolean
 	if target:GetAttribute("RoundId") ~= observer:GetAttribute("RoundId")
 		or target:GetAttribute("ObitoRealm") or (observer:GetAttribute("ObitoRealm") and target:GetAttribute("ObitoPhase"))
-		or target:GetAttribute("IsDestroyed") or target:GetAttribute("ZabuzaHidden")
+		or target:GetAttribute("IsDestroyed")
 		or not target:IsDescendantOf(workspace) or Visibility.hidden(observer,target) then return false end
 	local hp = target:FindFirstChildOfClass("Humanoid")
 	local root = target:FindFirstChild("HumanoidRootPart")
 	if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return false end
-	if target:GetAttribute("RiverSight") or Neji.sees(observer,target) then return true end
+	-- The server already checked the detecting defender's line of sight.
+	if Visibility.revealed(observer,target) or target:GetAttribute("RiverSight") or Neji.sees(observer,target) then return true end
 	local frame = snapshot(observer,fresh)
 	if not frame then return false end
 	local position = root.Position

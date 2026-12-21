@@ -8,6 +8,7 @@ local Structures = require(script.Parent.StructureService)
 local TowerRewards = require(script.Parent.TowerRewardService)
 local TowerDefense = require(script.Parent.TowerDefense)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Visibility=require(Shared.Combat.EnemyVisibility)
 local Forest=require(Shared.Config.JungleConfig)
 local StructureRules=require(Shared.Game.StructureRules)
 local Pacing = require(Shared.Game.MatchPacingRules)
@@ -63,7 +64,9 @@ local function isCombatTarget(target: Model): boolean
 		or target:GetAttribute("KakashiSummon") == true
 end
 local function enemyTarget(attacker: Model, target: Model): boolean
- if target:GetAttribute("ZabuzaHidden") or target:GetAttribute("ItachiSealed") or target:GetAttribute("ItachiHidden") then return false end
+	if target:GetAttribute("ItachiSealed") then return false end
+	if (target:GetAttribute("ZabuzaHidden") or target:GetAttribute("ItachiHidden"))
+		and not Visibility.revealed(attacker,target) then return false end
 	return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
 		and ((target:GetAttribute("NejiGuardUntil") or 0) :: number)<=workspace:GetServerTimeNow()
 		and not target:GetAttribute("MadaraGuardActive") and not target:GetAttribute("ObitoPhase")
@@ -73,7 +76,8 @@ local function enemyTarget(attacker: Model, target: Model): boolean
 		and Structures.CanReceive(target)
 end
 function DamageService.CanDamage(attacker: Model, target: Model): boolean
-	if target:GetAttribute("BrushHidden") and not Teams.IsNeutral(attacker) and not Neji.sees(attacker,target) then return false end
+	if target:GetAttribute("BrushHidden") and not Teams.IsNeutral(attacker) and not Neji.sees(attacker,target)
+		and not Visibility.revealed(attacker,target) then return false end
 	if Teams.IsNeutral(target) then
 		local root=attacker:FindFirstChild("HumanoidRootPart")
 		local home=target:GetAttribute("CampHome")

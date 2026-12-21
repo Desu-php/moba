@@ -116,7 +116,7 @@ function Controller.Start()
 		local body=if target then target:FindFirstChild("HumanoidRootPart") else nil
 		local health=if target then target:FindFirstChildOfClass("Humanoid") else nil
 		if target and (not body or not health or health.Health<=0 or Visibility.hidden(target)
-			or target:GetAttribute("ZabuzaHidden") or not target:IsDescendantOf(workspace)) then clear(); return end
+			or not target:IsDescendantOf(workspace)) then clear(); return end
 		if not active and not target then outline.Enabled=false; outline.Adornee=nil; canvas.hide(); return end
 		local start=floor(root,hp)
 		local reach=profile.MaxTargetDistance

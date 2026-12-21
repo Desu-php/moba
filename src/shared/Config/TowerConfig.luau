@@ -5,6 +5,7 @@ return {
 	-- The valley has 38 studs to either bank. Leave time to wind up
 	-- against runners without bringing the wave into combat any earlier.
 	SingleLaneRange = 46,
+	GuardDetectionRange = 32,
 	UpdateInterval = .1, TeamGold = 50, UnsupportedDamage = .25,
 	-- A tie within the acquisition tick goes to the front line. Once
 	-- acquired, the first valid enemy keeps the tower's attention.

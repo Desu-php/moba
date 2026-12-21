@@ -14,27 +14,38 @@ local Fighters=require(script.Parent.FighterStateService)
 local Room=require(script.Parent.ObitoKamuiRoom)
 local Field={Visual=Instance.new("BindableEvent")}
 local clock=function():number return workspace:GetServerTimeNow() end
-local hidden:{[Model]:{parts:{[BasePart]:number},reasons:{[string]:boolean}}}={}
+local hidden:{[Model]:{parts:{[BasePart]:number},reasons:{[string]:boolean},detection:RBXScriptConnection?}}={}
 local summons:{[Model]:boolean}={}
 function Field.hide(model:Model,reason:string,on:boolean)
 	local state=hidden[model]
 	if on then
 		if not state then
-			state={parts={},reasons={}}
+			state={parts={},reasons={},detection=nil :: RBXScriptConnection?}
 			hidden[model]=state
 			model:SetAttribute("KakashiConcealed",true)
-			-- Player models have an observer-specific fade. Only world NPCs
-			-- still need a replicated hide, as they have no player visual layer.
+			-- Raw NPC parts cannot be made visible by a local fade if the
+			-- server already set Transparency to 1. Keep the original values
+			-- while revealed, then restore the mask if the unit escapes.
 			if not Players:GetPlayerFromCharacter(model) then
+				local parts=state.parts
 				for _,p in model:GetDescendants() do
-					if p:IsA("BasePart") then state.parts[p]=p.Transparency;p.Transparency=1 end
+					if p:IsA("BasePart") then parts[p]=p.Transparency end
 				end
+				local function refresh()
+					local visible=model:GetAttribute("RevealedTo")~=nil
+					for p,alpha in parts do
+						if p.Parent then p.Transparency=if visible then alpha else 1 end
+					end
+				end
+				state.detection=model:GetAttributeChangedSignal("RevealedTo"):Connect(refresh)
+				refresh()
 			end
 		end
 		state.reasons[reason]=true
 	elseif state then
 		state.reasons[reason]=nil
 		if not next(state.reasons) then
+			if state.detection then state.detection:Disconnect() end
 			for p,alpha in state.parts do if p.Parent then p.Transparency=alpha end end
 			hidden[model]=nil
 			model:SetAttribute("KakashiConcealed",nil)

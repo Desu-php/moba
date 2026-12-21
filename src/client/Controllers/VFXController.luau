@@ -81,7 +81,7 @@ local function part(name: string, position: Vector3, size: Vector3, color: Color
 end
 
 local function concealed(character: Model): boolean
-	return Visibility.hidden(character) or character:GetAttribute("ZabuzaHidden") == true
+	return Visibility.hidden(character)
 end
 
 function VFXController.Swing(character: Model, step: number)

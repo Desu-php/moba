@@ -60,4 +60,26 @@ target.ObitoRealm="realm"
 assert(V.presentation(viewer,"Blue",target)==1)
 target.ObitoRealm=nil
 assert(V.presentation(viewer,"Blue",target)==0)
-print("PASS enemy visibility, overlapping concealment, true sight and decoy")
+viewer.TeamId,viewer.RoundId,target.RoundId="Red",8,8
+for _,key in {"KakashiConcealed","ItachiHidden","ZabuzaHidden","BrushHidden"} do
+ target[key]=if key=="ZabuzaHidden" then 471 else true
+ assert(V.hidden(viewer,target) and V.revealable(target),key)
+ target.RevealedTo="Red"
+ assert(V.revealed(viewer,target) and not V.hidden(viewer,target))
+ assert(V.presentation(viewer,"Red",target)==0)
+ assert(V.presentation(nil,nil,target)==1)
+ assert(V.presentation(nil,"Red",target)==0)
+ assert(V.presentation(target,"Blue",target)==(if key=="BrushHidden" then 0 else .52))
+ target.RoundId=9
+ assert(V.hidden(viewer,target) and V.presentation(viewer,"Red",target)==1)
+ target.RoundId=8
+ for _,hard in {"ItachiSealed","KakashiBuried","KakashiDimension","NagatoHidden","ObitoRealm","ObitoPhase"} do
+  target[hard]=true
+  assert(not V.revealable(target) and V.hidden(viewer,target) and V.presentation(viewer,"Red",target)==1,hard)
+  target[hard]=nil
+ end
+ target.RevealedTo=nil
+ assert(V.hidden(viewer,target))
+ target[key]=nil
+end
+print("PASS enemy visibility, overlapping concealment, defense sight and decoy")

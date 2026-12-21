@@ -8771,7 +8771,7 @@ local function exclusions(forPointer: boolean?): {Instance}
 	if player.Character then table.insert(excluded, player.Character) end
 	for _,other in Players:GetPlayers() do
 		local m=other.Character
-		if m and (m:GetAttribute("ZabuzaHidden") or Visibility.hidden(m)) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
+		if m and Visibility.hidden(m) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
 	end
 	local summons = workspace:FindFirstChild("HeroSummons")
 	if summons then for _, model in summons:GetChildren() do
@@ -8877,7 +8877,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		local kind = model:GetAttribute("EntityKind")
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and (heroOnly(id) or (kind ~= "Minion" and kind ~= "Summon")) then return nil end
-		if (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(model)) and model:GetAttribute("TeamId")~=team then return nil end
+		if Visibility.hidden(model) and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
 		if (root.Position - (origin :: BasePart).Position).Magnitude > range then return nil end
@@ -8967,7 +8967,7 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 		local ownTeam = Players.LocalPlayer:GetAttribute("TeamId")
 		local caster = Players.LocalPlayer.Character
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
-			or (targetModel:GetAttribute("TeamId")~=ownTeam and (targetModel:GetAttribute("ZabuzaHidden") or Visibility.hidden(targetModel)))
+			or (targetModel:GetAttribute("TeamId")~=ownTeam and Visibility.hidden(targetModel))
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local role = targetModel:GetAttribute("EntityKind")
@@ -9070,7 +9070,7 @@ local function nearest(origin: Vector3, range: number, ally: boolean, heading: V
 		if not hp or hp.Health <= 0 or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled")
 			or model:GetAttribute("IsDestroyed") or model:GetAttribute("ObitoPhase")
 			or (caster and model:GetAttribute("ObitoRealm") ~= caster:GetAttribute("ObitoRealm"))
-			or (not ally and (model:GetAttribute("ZabuzaHidden") or Visibility.hidden(model))) then continue end
+			or (not ally and Visibility.hidden(model)) then continue end
 		-- ScreenPointToRay takes coordinates relative to the same inset as touch.
 		local projected, onScreen = camera:WorldToScreenPoint(root.Position)
 		if not onScreen or workspace:Raycast(origin, offset, terrainParams()) then continue end
@@ -9099,7 +9099,7 @@ function Targeting.MeleeEligible(target: Model): boolean
 		or target:GetAttribute("NativeNagatoSummon") or target:GetAttribute("KakashiSummon")
 	) then return false end
 	return not target:GetAttribute("CombatDisabled") and not target:GetAttribute("IsDestroyed")
-		and not target:GetAttribute("ZabuzaHidden") and not Visibility.hidden(target)
+		and not Visibility.hidden(target)
 		and not target:GetAttribute("ObitoPhase") and caster:GetAttribute("ObitoRealm") == target:GetAttribute("ObitoRealm")
 		and not target:GetAttribute("MadaraGuardActive") and not target:FindFirstChildOfClass("ForceField")
 		and not target:GetAttribute("ProtectedByTowers") and not target:GetAttribute("ProtectedByPreviousTower")
@@ -10395,7 +10395,7 @@ function Controller.Start()
 		local body=if target then target:FindFirstChild("HumanoidRootPart") else nil
 		local health=if target then target:FindFirstChildOfClass("Humanoid") else nil
 		if target and (not body or not health or health.Health<=0 or Visibility.hidden(target)
-			or target:GetAttribute("ZabuzaHidden") or not target:IsDescendantOf(workspace)) then clear(); return end
+			or not target:IsDescendantOf(workspace)) then clear(); return end
 		if not active and not target then outline.Enabled=false; outline.Adornee=nil; canvas.hide(); return end
 		local start=floor(root,hp)
 		local reach=profile.MaxTargetDistance
@@ -22658,7 +22658,7 @@ local function animate(now: number)
 		if now >= v.endsAt then remove(i); continue end
 		local body = v.target
 		local actor = if body then body.Parent else nil
-		if body and actor and actor:IsA("Model") and not actor:GetAttribute("ZabuzaHidden")
+		if body and actor and actor:IsA("Model")
 			and not Visibility.hidden(actor) then v.destination=body.Position end
 		local t = math.clamp(1-(v.endsAt-now)/v.duration,0,1)
 		v.object.Position = v.origin:Lerp(v.destination,t)
@@ -22846,7 +22846,7 @@ local function part(name: string, position: Vector3, size: Vector3, color: Color
 end
 
 local function concealed(character: Model): boolean
-	return Visibility.hidden(character) or character:GetAttribute("ZabuzaHidden") == true
+	return Visibility.hidden(character)
 end
 
 function VFXController.Swing(character: Model, step: number)
@@ -48210,32 +48210,59 @@ return A
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
--- True sight reveals brush only. Concealment reasons can overlap.
+-- Defense sight belongs to the detecting team. It reveals stealth and
+-- brush, never a sealed, submerged or dimension-shifted body.
 local Neji = require("../Abilities/NejiDefinitions")
 local Visibility = {}
+
+local function unavailable(target: Model): boolean
+	return target:GetAttribute("ItachiSealed")==true or target:GetAttribute("NagatoHidden")==true
+		or target:GetAttribute("KakashiBuried")==true or target:GetAttribute("KakashiDimension")==true
+end
+
+local function invisible(target: Model): boolean
+	return target:GetAttribute("KakashiConcealed")==true or target:GetAttribute("ItachiHidden")==true
+		or not not target:GetAttribute("ZabuzaHidden") -- vanish stores its cast token
+end
+
+function Visibility.revealable(target: Model): boolean
+	return (invisible(target) or target:GetAttribute("BrushHidden")==true)
+		and not unavailable(target) and not target:GetAttribute("ObitoRealm")
+		and not target:GetAttribute("ObitoPhase") and not target:GetAttribute("IsDestroyed")
+end
+
+local function detected(team: string?, target: Model): boolean
+	return team~=nil and target:GetAttribute("RevealedTo")==team and target:GetAttribute("TeamId")~=team
+		and Visibility.revealable(target)
+end
+
+function Visibility.revealed(viewer: Model, target: Model): boolean
+	return detected(viewer:GetAttribute("TeamId") :: string?,target)
+		and viewer:GetAttribute("RoundId")==target:GetAttribute("RoundId")
+end
+
 function Visibility.concealed(target: Model): boolean
-	return target:GetAttribute("KakashiConcealed") == true
-		or target:GetAttribute("ItachiHidden") == true or target:GetAttribute("ItachiSealed") == true
-		or target:GetAttribute("NagatoHidden") == true or target:GetAttribute("KakashiBuried") == true
-		or target:GetAttribute("KakashiDimension") == true
+	return invisible(target) or unavailable(target)
 end
+
 function Visibility.hidden(viewer: Model?, target: Model): boolean
-	return Visibility.concealed(target)
-		or (target:GetAttribute("BrushHidden") == true and not Neji.sees(viewer, target))
+	if not Visibility.concealed(target) and not (target:GetAttribute("BrushHidden") and not Neji.sees(viewer,target)) then
+		return false
+	end
+	return not viewer or not Visibility.revealed(viewer,target)
 end
--- Rendering is observer-specific. Keep hidden() independent for combat,
--- where revealing a silhouette to allies must never change target legality.
+
+-- A friendly silhouette never grants a combat lock.
 function Visibility.presentation(viewer: Model?, team: string?, target: Model): number
 	if target:GetAttribute("ItachiSealed") or target:GetAttribute("KakashiDimension")
 		or (viewer and viewer:GetAttribute("ObitoRealm") ~= target:GetAttribute("ObitoRealm")) then
 		return 1
 	end
 	local friendly = viewer == target or (team ~= nil and target:GetAttribute("TeamId") == team)
-	if target:GetAttribute("KakashiConcealed") or target:GetAttribute("ItachiHidden")
-		or target:GetAttribute("ZabuzaHidden") or target:GetAttribute("NagatoHidden")
-		or target:GetAttribute("KakashiBuried") then
-		return if friendly then .52 else 1
+	if not friendly and detected(team,target) and (not viewer or viewer:GetAttribute("RoundId")==target:GetAttribute("RoundId")) then
+		return 0
 	end
+	if Visibility.concealed(target) then return if friendly then .52 else 1 end
 	if not friendly and target:GetAttribute("BrushHidden") and not Neji.sees(viewer,target) then return 1 end
 	return 0
 end
@@ -51285,12 +51312,13 @@ end
 function Sight.canSpot(observer: Model, target: Model, fresh: boolean?): boolean
 	if target:GetAttribute("RoundId") ~= observer:GetAttribute("RoundId")
 		or target:GetAttribute("ObitoRealm") or (observer:GetAttribute("ObitoRealm") and target:GetAttribute("ObitoPhase"))
-		or target:GetAttribute("IsDestroyed") or target:GetAttribute("ZabuzaHidden")
+		or target:GetAttribute("IsDestroyed")
 		or not target:IsDescendantOf(workspace) or Visibility.hidden(observer,target) then return false end
 	local hp = target:FindFirstChildOfClass("Humanoid")
 	local root = target:FindFirstChild("HumanoidRootPart")
 	if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return false end
-	if target:GetAttribute("RiverSight") or Neji.sees(observer,target) then return true end
+	-- The server already checked the detecting defender's line of sight.
+	if Visibility.revealed(observer,target) or target:GetAttribute("RiverSight") or Neji.sees(observer,target) then return true end
 	local frame = snapshot(observer,fresh)
 	if not frame then return false end
 	local position = root.Position
@@ -52856,6 +52884,7 @@ return {
 	-- The valley has 38 studs to either bank. Leave time to wind up
 	-- against runners without bringing the wave into combat any earlier.
 	SingleLaneRange = 46,
+	GuardDetectionRange = 32,
 	UpdateInterval = .1, TeamGold = 50, UnsupportedDamage = .25,
 	-- A tie within the acquisition tick goes to the front line. Once
 	-- acquired, the first valid enemy keeps the tower's attention.
@@ -60812,7 +60841,7 @@ local function targetRejection(model: Model, selected: Model): string?
 	local realm = model:GetAttribute("ObitoRealm")
 	if selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm") ~= realm then return "Target" end
 	if selected:GetAttribute("TeamId") == model:GetAttribute("TeamId") then return nil end
-	if Visibility.hidden(model, selected) or selected:GetAttribute("ZabuzaHidden") then return "Target" end
+	if Visibility.hidden(model, selected) then return "Target" end
 	if not realm and model:GetAttribute("TeamId") and not Sight.canSpot(model, selected, true) then return "OutOfSight" end
 	return nil
 end
@@ -60969,7 +60998,7 @@ function Ability.Start()
 		local position = target:GetPivot().Position
 		Metrics.calls+=1; event:FireClient(owner, { kind="DamageFeedback", source=source, target=target,
 			position=position, amount=amount, roundId=round, criticalAmount=criticalAmount, melee=melee })
-		if not criticalAmount or target:GetAttribute("ZabuzaHidden") then return end
+		if not criticalAmount then return end
 		-- Nearby viewers get just the number, without revealing the attacker's position.
 		for _, player in Players:GetPlayers() do
 			local viewer = player.Character
@@ -62806,6 +62835,7 @@ local Structures = require(script.Parent.StructureService)
 local TowerRewards = require(script.Parent.TowerRewardService)
 local TowerDefense = require(script.Parent.TowerDefense)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Visibility=require(Shared.Combat.EnemyVisibility)
 local Forest=require(Shared.Config.JungleConfig)
 local StructureRules=require(Shared.Game.StructureRules)
 local Pacing = require(Shared.Game.MatchPacingRules)
@@ -62861,7 +62891,9 @@ local function isCombatTarget(target: Model): boolean
 		or target:GetAttribute("KakashiSummon") == true
 end
 local function enemyTarget(attacker: Model, target: Model): boolean
- if target:GetAttribute("ZabuzaHidden") or target:GetAttribute("ItachiSealed") or target:GetAttribute("ItachiHidden") then return false end
+	if target:GetAttribute("ItachiSealed") then return false end
+	if (target:GetAttribute("ZabuzaHidden") or target:GetAttribute("ItachiHidden"))
+		and not Visibility.revealed(attacker,target) then return false end
 	return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
 		and ((target:GetAttribute("NejiGuardUntil") or 0) :: number)<=workspace:GetServerTimeNow()
 		and not target:GetAttribute("MadaraGuardActive") and not target:GetAttribute("ObitoPhase")
@@ -62871,7 +62903,8 @@ local function enemyTarget(attacker: Model, target: Model): boolean
 		and Structures.CanReceive(target)
 end
 function DamageService.CanDamage(attacker: Model, target: Model): boolean
-	if target:GetAttribute("BrushHidden") and not Teams.IsNeutral(attacker) and not Neji.sees(attacker,target) then return false end
+	if target:GetAttribute("BrushHidden") and not Teams.IsNeutral(attacker) and not Neji.sees(attacker,target)
+		and not Visibility.revealed(attacker,target) then return false end
 	if Teams.IsNeutral(target) then
 		local root=attacker:FindFirstChild("HumanoidRootPart")
 		local home=target:GetAttribute("CampHome")
@@ -68514,6 +68547,88 @@ function Guards.Update(now: number)
 end
 return Guards
 ]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX2C5E176E3199562BBF199E7F26E04C3E"><Properties><string name="Name">DefenseSight</string><ProtectedString name="Source"><![CDATA[--!strict
+-- Team detection is server-owned. Keep each spell's timer and hide reasons
+-- intact, and replicate only transitions into or out of a defended area.
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Visibility = require(Shared.Combat.EnemyVisibility)
+local Config = require(Shared.Config.TowerConfig)
+local Grid = require(script.Parent.UnitGrid)
+local Targets = require(script.Parent.AbilityTargetService)
+local Teams = require(script.Parent.TeamService)
+local Defense = {}
+type Detector = {model: Model, root: BasePart, hp: Humanoid, radius: number, team: string}
+local detectors: {Detector} = {}
+local previous: {[Model]: string} = {}
+local current: {[Model]: string} = {}
+local nextScan = 0
+
+function Defense.Stop()
+	for target in previous do
+		if target.Parent then target:SetAttribute("RevealedTo",nil) end
+	end
+	table.clear(previous)
+	table.clear(current)
+	table.clear(detectors)
+end
+
+function Defense.Start(map: Folder)
+	Defense.Stop()
+	nextScan = 0
+	-- Both groups are populated once, immediately before combat starts.
+	local function register(group: Instance?, guards: boolean)
+		if not group then return end
+		for _,m in group:GetChildren() do
+			if not m:IsA("Model") then continue end
+			local reach = if guards then Config.GuardDetectionRange else m:GetAttribute("AttackRange")
+			local root,hp = m.PrimaryPart,m:FindFirstChildOfClass("Humanoid")
+			local team = m:GetAttribute("TeamId")
+			if root and hp and typeof(team)=="string" and typeof(reach)=="number" and reach>0 then
+				table.insert(detectors,{model=m,root=root,hp=hp,radius=reach,team=team})
+			end
+		end
+	end
+	register(map:FindFirstChild("Towers"),false)
+	register(workspace:FindFirstChild("BaseGuards"),true)
+end
+
+local function scan(d: Detector)
+	local source = d.model
+	if not source.Parent or d.hp.Health<=0 or d.root.Parent~=source or source:GetAttribute("IsDestroyed")
+		or source:GetAttribute("ObitoRealm") or source:GetAttribute("KakashiDimension")
+		or source:GetAttribute("ItachiSealed") or source:GetAttribute("CombatDisabled") then return end
+	local position = d.root.Position
+	local round = source:GetAttribute("RoundId")
+	Grid.near(position,d.radius,function(target,root)
+		if current[target] or target:GetAttribute("TeamId")==d.team or target:GetAttribute("RoundId")~=round
+			or not Visibility.revealable(target) then return end
+		local kind=target:GetAttribute("EntityKind")
+		if kind~="Hero" and kind~="Summon" and kind~="Minion" then return end
+		if (root.Position-position).Magnitude<=d.radius and not Teams.IsNeutral(target)
+			and Teams.IsEnemy(source,target) and Targets.Visible(source,target,position,root.Position) then
+			current[target]=d.team
+		end
+	end)
+end
+
+function Defense.Update(now: number)
+	if now<nextScan then return end
+	nextScan=now+Config.UpdateInterval
+	Grid.refresh(now)
+	for _,source in detectors do scan(source) end
+	-- Resolve overlapping defenders before clearing anything. Passing from
+	-- one guard to another should not blink the model or cancel a lock.
+	for target,team in current do
+		if previous[target]~=team then target:SetAttribute("RevealedTo",team) end
+	end
+	for target in previous do
+		if not current[target] and target.Parent then target:SetAttribute("RevealedTo",nil) end
+	end
+	previous,current=current,previous
+	table.clear(current)
+end
+return Defense
+]]></ProtectedString></Properties></Item>
 <Item class="ModuleScript" referent="RBX58DD63B973EB421080221F0F96A7F5FA">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
@@ -68547,6 +68662,7 @@ local Ability = require(script.Parent.AbilityService)
 local Fighters = require(script.Parent.FighterStateService)
 local Jungle = require(script.Parent.JungleService)
 local Guards = require(script.Parent.GuardService)
+local DefenseSight = require(script.Parent.DefenseSight)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Visuals = require(Shared.Config.VFXConfig)
 local Grid=require(script.Parent.UnitGrid)
@@ -68634,6 +68750,7 @@ local function eliminate(id: string, roundId: number)
 	Teams.Eliminate(id); AI.RemoveTeam(id)
 	if current.phase == "Finished" then
 		Strike.reset()
+		DefenseSight.Stop()
 		Guards.Stop()
 		Damage.SetEnabled(false); Jungle.Stop(); AI.SetRunning(false); Towers.CancelAll(); Ability.Reset(); Fighters.Reset(); Teams.Finish()
 		print("[Match] Winner: " .. (current.winner or "Draw"))
@@ -68727,11 +68844,13 @@ function MatchService.Start(arrivals: {Player}?)
 				Damage.SetEnabled(true)
 				AI.SetRunning(true)
 				if layout.id == "SingleLane" then Guards.Start(arena, current.roundId) end
+				DefenseSight.Start(arena)
 			end
 			MatchService.Publish()
 		end
 		-- Contact uses current positions even between two lane navigation phases.
 		if current.phase == "InProgress" then
+			DefenseSight.Update(now)
 			Strike.update(now)
 			if Mode.Layout().id == "SingleLane" then Guards.Update(now) end
 		end
@@ -69147,7 +69266,7 @@ function Stream.move(m: Model, step: Vector3)
  if actor then actor.step=step actor.moving=step.Magnitude>.001 end
 end
 local function visible(viewer: Model?, m: Model): boolean
- return not Visibility.hidden(viewer,m) and not m:GetAttribute("ZabuzaHidden")
+ return not Visibility.hidden(viewer,m)
   and (not viewer or viewer:GetAttribute("ObitoRealm")==m:GetAttribute("ObitoRealm"))
 end
 local live: {[number]:boolean}={}
@@ -84448,7 +84567,7 @@ return Appearance
 				<Item class="ModuleScript" referent="RBX163DB38892A94BF19F2A088884C1918B">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
-						<ProtectedString name="Source">--!strict
+						<ProtectedString name="Source"><![CDATA[--!strict
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local Slow = require(script.Parent.KunaiSlow)
 local Targeting = require(script.Parent.SummonTargeting)
@@ -84464,27 +84583,38 @@ local Fighters=require(script.Parent.FighterStateService)
 local Room=require(script.Parent.ObitoKamuiRoom)
 local Field={Visual=Instance.new("BindableEvent")}
 local clock=function():number return workspace:GetServerTimeNow() end
-local hidden:{[Model]:{parts:{[BasePart]:number},reasons:{[string]:boolean}}}={}
+local hidden:{[Model]:{parts:{[BasePart]:number},reasons:{[string]:boolean},detection:RBXScriptConnection?}}={}
 local summons:{[Model]:boolean}={}
 function Field.hide(model:Model,reason:string,on:boolean)
 	local state=hidden[model]
 	if on then
 		if not state then
-			state={parts={},reasons={}}
+			state={parts={},reasons={},detection=nil :: RBXScriptConnection?}
 			hidden[model]=state
 			model:SetAttribute("KakashiConcealed",true)
-			-- Player models have an observer-specific fade. Only world NPCs
-			-- still need a replicated hide, as they have no player visual layer.
+			-- Raw NPC parts cannot be made visible by a local fade if the
+			-- server already set Transparency to 1. Keep the original values
+			-- while revealed, then restore the mask if the unit escapes.
 			if not Players:GetPlayerFromCharacter(model) then
+				local parts=state.parts
 				for _,p in model:GetDescendants() do
-					if p:IsA("BasePart") then state.parts[p]=p.Transparency;p.Transparency=1 end
+					if p:IsA("BasePart") then parts[p]=p.Transparency end
 				end
+				local function refresh()
+					local visible=model:GetAttribute("RevealedTo")~=nil
+					for p,alpha in parts do
+						if p.Parent then p.Transparency=if visible then alpha else 1 end
+					end
+				end
+				state.detection=model:GetAttributeChangedSignal("RevealedTo"):Connect(refresh)
+				refresh()
 			end
 		end
 		state.reasons[reason]=true
 	elseif state then
 		state.reasons[reason]=nil
 		if not next(state.reasons) then
+			if state.detection then state.detection:Disconnect() end
 			for p,alpha in state.parts do if p.Parent then p.Transparency=alpha end end
 			hidden[model]=nil
 			model:SetAttribute("KakashiConcealed",nil)
@@ -84500,9 +84630,9 @@ function Field.near(source:Model,point:Vector3,radius:number):{Model}
 		seen[m]=true
 		local k=m:GetAttribute("EntityKind")
 		local root=m:FindFirstChild("HumanoidRootPart")
-		if (k=="Hero" or k=="Minion" or k=="Summon") and root and root:IsA("BasePart") and (root.Position-point).Magnitude&lt;=radius and not m:FindFirstChildOfClass("ForceField") and Damage.CanDamage(source,m) then table.insert(result,m) end
+		if (k=="Hero" or k=="Minion" or k=="Summon") and root and root:IsA("BasePart") and (root.Position-point).Magnitude<=radius and not m:FindFirstChildOfClass("ForceField") and Damage.CanDamage(source,m) then table.insert(result,m) end
 	end
-	table.sort(result,function(a:Model,b:Model) return (a:GetPivot().Position-point).Magnitude&lt;(b:GetPivot().Position-point).Magnitude end)
+	table.sort(result,function(a:Model,b:Model) return (a:GetPivot().Position-point).Magnitude<(b:GetPivot().Position-point).Magnitude end)
 	return result
 end
 function Field.root(model:Model,seconds:number,selfCast:boolean?)
@@ -84519,16 +84649,16 @@ function Field.root(model:Model,seconds:number,selfCast:boolean?)
 end
 function Field.hit(source:Model,target:Model,amount:number,stun:number,pure:boolean?,direct:boolean?,area:boolean?)
 	local hp=target:FindFirstChildOfClass("Humanoid")
-	if hp and Damage.Apply(source,hp,amount,if pure then "Pure" elseif area then "Area" else "Spell",direct)&gt;0 and stun&gt;0 then
+	if hp and Damage.Apply(source,hp,amount,if pure then "Pure" elseif area then "Area" else "Spell",direct)>0 and stun>0 then
 		local f=Fighters.GetOrCreate(target)
 		if f then Fighters.StunSpell(f,stun) end
 	end
 end
 function Field.eyeStrike(model:Model,root:BasePart,enemy:Model,agility:number,rank:number)
- if math.random(100)&gt;15+3*rank then return end
+ if math.random(100)>15+3*rank then return end
 	local target=enemy:GetPivot().Position
 	local direction=(root.Position-target)*Vector3.new(1,0,1)
-	if direction.Magnitude&gt;.01 then
+	if direction.Magnitude>.01 then
 		local angle=math.random()*math.pi*2
 		local dest=target+Vector3.new(math.cos(angle),0,math.sin(angle))*4.375
 		local params=RaycastParams.new();params.FilterDescendantsInstances={model,enemy};params.RespectCanCollide=true
@@ -84540,7 +84670,7 @@ function Field.illusion(target:Model,now:number)
  local fighter=Fighters.GetOrCreate(target)
  if fighter then Fighters.Sleep(fighter,now,3,true) end
 end
-local transit:{[Model]:()-&gt;()}={}
+local transit:{[Model]:()->()}={}
 function Field.dimension(source:Model,target:Model,seconds:number?):boolean
 	local root=target:FindFirstChild("HumanoidRootPart")
 	if not root or not root:IsA("BasePart") or transit[target] then return false end
@@ -84594,7 +84724,7 @@ local function floorPosition(point: Vector3, height: number, excluded: {Instance
 	local hit = workspace:Raycast(point+Vector3.yAxis*3,-Vector3.yAxis*18,ray)
 	return Vector3.new(point.X,if hit then hit.Position.Y+height else point.Y,point.Z)
 end
-function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)-&gt;(),current:()-&gt;boolean)
+function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)->(),current:()->boolean)
 	local m=dog(false,2,true);m.Name="Райкири-волк"
 	for _,part in m:GetChildren() do
 		if not part:IsA("Part") then continue end
@@ -84624,13 +84754,13 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)-&gt;
 		local distance=0
 		local started=clock()
 		local sampled=0
-		while m.Parent and current() and Damage.CanDamage(source,victim) and distance&lt;156.25 and clock()-started&lt;4 do
+		while m.Parent and current() and Damage.CanDamage(source,victim) and distance<156.25 and clock()-started<4 do
 			local dt=Clock.wait(0)
 			if not m.Parent then break end
 			local here=wolfRoot.Position
 			local target=victim:GetPivot().Position
 			local delta=(target-here)*Vector3.new(1,0,1)
-			if delta.Magnitude&gt;.01 then
+			if delta.Magnitude>.01 then
 				local side=if math.floor((clock()-started)/.4)%2==0 then 40 else -40
 				local heading=CFrame.fromAxisAngle(Vector3.yAxis,math.rad(side)):VectorToWorldSpace(delta.Unit)
 				local ahead=here+heading*math.min(6,delta.Magnitude)
@@ -84640,7 +84770,7 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)-&gt;
 			distance+=(here-pos).Magnitude
 			pos=here
 			sampled+=dt
-			if sampled&gt;=.04 then
+			if sampled>=.04 then
 				local ticks=math.floor(sampled/.04)
 				sampled-=ticks*.04
 				spend(ticks)
@@ -84653,7 +84783,7 @@ function Field.wolf(source:Model,victim:Model,agility:number,spend:(number)-&gt;
 		summons[m]=nil;m:Destroy()
 	end)
 end
-local dragons: {[Model]: (number)-&gt;()}={}
+local dragons: {[Model]: (number)->()}={}
 Run.PreSimulation:Connect(function()
 	if not next(dragons) then return end
 	local now=clock()
@@ -84680,7 +84810,7 @@ local function summonStrike(summon: Model, victim: Model, amount: number)
 	if hp then Damage.ApplyAttack(summon, hp, amount) end
 end
 
-function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()-&gt;boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)-&gt;())?):Model?
+function Field.summon(source:Model,kind:string,index:number,preferred:Model?,seconds:number,attack:number,agility:number,current:()->boolean,spawnPoint:Vector3?,summonLevel:number?,onDragonGrip:((Model,Vector3)->())?):Model?
 	local wood=kind=="WoodClone"
 	local dragon=kind=="WoodDragon"
 	local water=kind=="ZabuzaClone"
@@ -84691,7 +84821,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		local base=if water then require(game.ReplicatedStorage.Shared.Config.ZabuzaStatsConfig).BaseStats.WalkSpeed
 			else require(game.ReplicatedStorage.Shared.Config.ItachiStatsConfig).BaseStats.WalkSpeed
 		local ownerSpeed=Fighters.GetWalkSpeed(source)
-		speed=if kind=="WaterDecoy" or ownerSpeed&lt;=0 then base else math.min(ownerSpeed,600/16)
+		speed=if kind=="WaterDecoy" or ownerSpeed<=0 then base else math.min(ownerSpeed,600/16)
 	end
 	local isClone=kind=="Clone" or wood or copyHero
 	local m:Model
@@ -84769,7 +84899,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	if kind=="WaterDecoy" or kind=="Crow" then
 		local point=Instance.new("Part")
 		local heading=source:GetPivot().LookVector*Vector3.new(1,0,1)
-		if heading.Magnitude&lt;.01 then heading=-Vector3.zAxis end
+		if heading.Magnitude<.01 then heading=-Vector3.zAxis end
 		point.Position=floorPosition(spawnAt+heading.Unit*(1000/16),height,excluded)
 		advance=point
 		m.Destroying:Once(function() point:Destroy() end)
@@ -84797,10 +84927,10 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 		local target = preferred
 		local nextScan = 0
 		local lastStep = clock()
-		while m.Parent and hp.Health&gt;0 and clock()&lt;ends and current() do
+		while m.Parent and hp.Health>0 and clock()<ends and current() do
 			local t=clock()
 			local dt=math.clamp(t-lastStep,0,.1);lastStep=t
-			if t &gt;= nextScan then
+			if t >= nextScan then
 				nextScan = t + .35
 				target = Targeting.choose(source,root.Position,target,if scout then scoutProfile else packProfile)
 				m:SetAttribute("SummonTarget",if target then target.Name else "")
@@ -84815,19 +84945,19 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			local stop = if goal == source then 4.5 else 4
 			-- Navigation reserves a ring around every destination. Once the order has
 			-- reached that ring, hold the last safe point instead of orbiting it.
-			if dest==advance and not arrived and (delta*Vector3.new(1,0,1)).Magnitude&lt;=stop then
+			if dest==advance and not arrived and (delta*Vector3.new(1,0,1)).Magnitude<=stop then
 				arrived=true
 				Navigation.Stop(m)
 			end
 			local grounded = mover ~= nil or Navigation.Settle(m,source,dt)
 			local moving = false
 			local origin = root.Position
-			if not (dest==advance and arrived) and t&gt;=gripUntil and grounded and (delta.Magnitude &gt; stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
+			if not (dest==advance and arrived) and t>=gripUntil and grounded and (delta.Magnitude > stop or (goal ~= source and not Targets.Visible(m,goal,origin,dest.Position))) then
 				-- A physics servo brakes as it approaches its goal. Aim ahead along the
 				-- checked segment, keeping the actual speed limited even during slows.
 				if mover and copyHero then
 					local cap=speed*Slow.multiplier(m,t)
-					if math.abs(mover.MaxVelocity-cap)&gt;.001 then mover.MaxVelocity=cap end
+					if math.abs(mover.MaxVelocity-cap)>.001 then mover.MaxVelocity=cap end
 				end
 				local lookAhead=if mover then .1 else dt
 				moving = Navigation.Step(m,source,goal,dest,stop,t,lookAhead,speed,mover)
@@ -84836,7 +84966,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 			-- into AlignPosition each tick accumulates vertical drift on R15.
 			if mover and not moving and not copyHero then mover.Position = root.Position end
 			local heading = (if moving then (if mover then mover.Position else root.Position)-origin else delta)*Vector3.new(1,0,1)
-			if heading.Magnitude &gt; .05 then
+			if heading.Magnitude > .05 then
 				local facing = CFrame.lookAt(Vector3.zero,heading)
 				if rotation then rotation.CFrame = facing else root.CFrame = CFrame.new(root.Position)*facing end
 			end
@@ -84845,11 +84975,11 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 				m:SetAttribute("DragonStrideAt", t)
 			end
 			if not m:GetAttribute("NpcSkin") then m:SetAttribute("SummonMoving",moving) end
-			if target and t&gt;=nextAttack then
+			if target and t>=nextAttack then
 				if scout then
 					nextAttack=t+1
 					local mark=Instance.new("Highlight");mark.Name="Паккун";mark.Adornee=target;mark.FillTransparency=.87;mark.OutlineColor=Color3.fromRGB(243,196,98);mark.Parent=target;game:GetService("Debris"):AddItem(mark,1)
-				elseif dragon and t&gt;=nextGrip and delta.Magnitude&lt;=25 and Targets.Visible(m,target,root.Position,dest.Position) then
+				elseif dragon and t>=nextGrip and delta.Magnitude<=25 and Targets.Visible(m,target,root.Position,dest.Position) then
 					local victim=target
 					local fighter=Fighters.GetOrCreate(victim)
 					if fighter then Fighters.StunSpell(fighter,Balance.DragonGrip) end
@@ -84870,7 +85000,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 							task.spawn(function()
 								for i=1,10 do
 									task.wait(math.max(0,t+.02+.2*i-clock()))
-									if not m.Parent or hp.Health&lt;=0 or not current() or player.Character~=victim
+									if not m.Parent or hp.Health<=0 or not current() or player.Character~=victim
 										or victim:GetAttribute("LifeId")~=life or not Damage.CanDamage(source,victim) then return end
 									pool.pool.mana=math.max(0,pool.pool.mana-amount)
 									pool.nextPublish=0
@@ -84878,7 +85008,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 							end)
 						end
 					end
-				elseif delta.Magnitude&lt;=5 and Targets.Visible(m,target,root.Position,dest.Position) then
+				elseif delta.Magnitude<=5 and Targets.Visible(m,target,root.Position,dest.Position) then
 					if isClone then m:SetAttribute("SummonSwingAt",t)
 					elseif dragon then m:SetAttribute("DragonBiteAt",t)
 					else m:SetAttribute("KakashiBiteAt",t) end
@@ -84888,8 +85018,8 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
       if not water then m:SetAttribute("ItachiStrikeAt",t) end
       local victim=target
       task.delay(.23,function()
-       if m.Parent and hp.Health&gt;0 and current() and Damage.CanDamage(source,victim)
-        and (root.Position-victim:GetPivot().Position).Magnitude&lt;=6
+       if m.Parent and hp.Health>0 and current() and Damage.CanDamage(source,victim)
+        and (root.Position-victim:GetPivot().Position).Magnitude<=6
         and Targets.Visible(m,victim,root.Position,victim:GetPivot().Position) then summonStrike(m,victim,attack) end
       end)
      elseif wood and m:GetAttribute("MadaraForm")==2 then
@@ -84899,8 +85029,8 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 						m:SetAttribute("CombatAttackSerial",((m:GetAttribute("CombatAttackSerial") or 0) :: number)+1)
 						local victim=target
 						task.delay(.22,function()
-							if m.Parent and hp.Health&gt;0 and current() and Damage.CanDamage(source,victim)
-								and (root.Position-victim:GetPivot().Position).Magnitude&lt;=6 then summonStrike(m,victim,Balance.AvatarStrike) end
+							if m.Parent and hp.Health>0 and current() and Damage.CanDamage(source,victim)
+								and (root.Position-victim:GetPivot().Position).Magnitude<=6 then summonStrike(m,victim,Balance.AvatarStrike) end
 						end)
 					elseif wood or dragon then summonStrike(m,target,attack)
 					else summonStrike(m,target,attack) end
@@ -84921,7 +85051,7 @@ function Field.reset()
 	for m,state in hidden do for reason in table.clone(state.reasons) do Field.hide(m,reason,false) end end
 end
 return Field
-</ProtectedString>
+]]></ProtectedString>
 						<string name="ScriptGuid">{2A640E4D-A451-4841-8C11-7D62402BC9A8}</string>
 						<BinaryString name="AttributesSerialize"></BinaryString>
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>

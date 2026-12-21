@@ -58,7 +58,7 @@ local function targetRejection(model: Model, selected: Model): string?
 	local realm = model:GetAttribute("ObitoRealm")
 	if selected:GetAttribute("ObitoPhase") or selected:GetAttribute("ObitoRealm") ~= realm then return "Target" end
 	if selected:GetAttribute("TeamId") == model:GetAttribute("TeamId") then return nil end
-	if Visibility.hidden(model, selected) or selected:GetAttribute("ZabuzaHidden") then return "Target" end
+	if Visibility.hidden(model, selected) then return "Target" end
 	if not realm and model:GetAttribute("TeamId") and not Sight.canSpot(model, selected, true) then return "OutOfSight" end
 	return nil
 end
@@ -215,7 +215,7 @@ function Ability.Start()
 		local position = target:GetPivot().Position
 		Metrics.calls+=1; event:FireClient(owner, { kind="DamageFeedback", source=source, target=target,
 			position=position, amount=amount, roundId=round, criticalAmount=criticalAmount, melee=melee })
-		if not criticalAmount or target:GetAttribute("ZabuzaHidden") then return end
+		if not criticalAmount then return end
 		-- Nearby viewers get just the number, without revealing the attacker's position.
 		for _, player in Players:GetPlayers() do
 			local viewer = player.Character

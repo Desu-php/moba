@@ -39,7 +39,7 @@ local function animate(now: number)
 		if now >= v.endsAt then remove(i); continue end
 		local body = v.target
 		local actor = if body then body.Parent else nil
-		if body and actor and actor:IsA("Model") and not actor:GetAttribute("ZabuzaHidden")
+		if body and actor and actor:IsA("Model")
 			and not Visibility.hidden(actor) then v.destination=body.Position end
 		local t = math.clamp(1-(v.endsAt-now)/v.duration,0,1)
 		v.object.Position = v.origin:Lerp(v.destination,t)

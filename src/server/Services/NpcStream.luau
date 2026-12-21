@@ -40,7 +40,7 @@ function Stream.move(m: Model, step: Vector3)
  if actor then actor.step=step actor.moving=step.Magnitude>.001 end
 end
 local function visible(viewer: Model?, m: Model): boolean
- return not Visibility.hidden(viewer,m) and not m:GetAttribute("ZabuzaHidden")
+ return not Visibility.hidden(viewer,m)
   and (not viewer or viewer:GetAttribute("ObitoRealm")==m:GetAttribute("ObitoRealm"))
 end
 local live: {[number]:boolean}={}

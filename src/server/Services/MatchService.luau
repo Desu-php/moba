@@ -28,6 +28,7 @@ local Ability = require(script.Parent.AbilityService)
 local Fighters = require(script.Parent.FighterStateService)
 local Jungle = require(script.Parent.JungleService)
 local Guards = require(script.Parent.GuardService)
+local DefenseSight = require(script.Parent.DefenseSight)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Visuals = require(Shared.Config.VFXConfig)
 local Grid=require(script.Parent.UnitGrid)
@@ -115,6 +116,7 @@ local function eliminate(id: string, roundId: number)
 	Teams.Eliminate(id); AI.RemoveTeam(id)
 	if current.phase == "Finished" then
 		Strike.reset()
+		DefenseSight.Stop()
 		Guards.Stop()
 		Damage.SetEnabled(false); Jungle.Stop(); AI.SetRunning(false); Towers.CancelAll(); Ability.Reset(); Fighters.Reset(); Teams.Finish()
 		print("[Match] Winner: " .. (current.winner or "Draw"))
@@ -208,11 +210,13 @@ function MatchService.Start(arrivals: {Player}?)
 				Damage.SetEnabled(true)
 				AI.SetRunning(true)
 				if layout.id == "SingleLane" then Guards.Start(arena, current.roundId) end
+				DefenseSight.Start(arena)
 			end
 			MatchService.Publish()
 		end
 		-- Contact uses current positions even between two lane navigation phases.
 		if current.phase == "InProgress" then
+			DefenseSight.Update(now)
 			Strike.update(now)
 			if Mode.Layout().id == "SingleLane" then Guards.Update(now) end
 		end
