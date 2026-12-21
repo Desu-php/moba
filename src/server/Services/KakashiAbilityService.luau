@@ -1,4 +1,5 @@
 --!strict
+local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
 local D = require(Shared.Abilities.KakashiDefinitions)
@@ -392,7 +393,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	elseif id=="KakashiRaiden" then
 		raiden(source,point,stats.Agility,now,current)
 	elseif id=="KakashiClone" then
-		Field.summon(source,"Clone",1,nil,20,.3*(10+stats.AttackDamageBonus-.65*stats.GearAttack),stats.Agility,current)
+		Field.summon(source,"Clone",1,nil,20,.3 * AttackRules.cloneAttack(10, stats),stats.Agility,current)
 		Field.hide(source,"clone",true)
 		task.delay(3,function() Field.hide(source,"clone",false) end)
 	elseif id=="KakashiDive" then

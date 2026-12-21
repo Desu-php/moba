@@ -76,7 +76,7 @@ local modules={
 	KunaiSlow={multiplier=function() return 1 end},
 	FighterStateService={Get=noop,GetOrCreate=noop,Remove=noop,GetWalkSpeed=function(m) return m.hp.WalkSpeed end},SummonCollision={Apply=noop},
 	NpcBody={create=function() return body(0,0,"Summon") end},OilStatusService={Movement=function() return 1 end},
-	CharacterStatsService={Get=function() return {WalkSpeed=16.875,Agility=0,AttackDamageMultiplier=1,AttackDamageBonus=0,GearAttack=0} end}
+	CharacterStatsService={Get=function() return {WalkSpeed=16.875,Agility=0,AttackDamageMultiplier=1,AttackDamageBonus=200,GearAttack=200} end}
 }
 local function require(k) return modules[k] end
 local function melee()
@@ -124,6 +124,7 @@ for _,n in {3,7,30,4} do
 		ticks(5)
 		local before={}
 		for m,r in summons.GetAll() do
+			assert(r.attackDamage == modules.CombatConfig.Profiles.OrangeNinja.Damage, "clone inherited flat item attack")
 			assert(r.root.Position.Z>0,"spawn in rear")
 			before[m]=r.root.Position
 		end

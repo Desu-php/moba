@@ -47970,6 +47970,12 @@ return table.freeze(HeroMovement)
 -- Shared cadence for the authoritative attack and its local animation.
 export type Profile = { read AttackCooldown: number, read AttackSpeedPerAgility: number, read MaxAttacksPerSecond: number }
 local Rules = {}
+
+-- WC3 Custom_V1: IllusionsGetAttackBonus=0. The primary attribute is already
+-- included in AttackDamageBonus. Only remove the flat item contribution.
+function Rules.cloneAttack(base: number, stats: {read AttackDamageBonus: number, read GearAttack: number}): number
+	return base + (stats.AttackDamageBonus - stats.GearAttack)
+end
 type Strike = { key: string, interval: number, duration: number, windup: number, power: number }
 local function strike(key: string, interval: number, duration: number, windup: number, power: number): Strike
 	return {key = key, interval = interval, duration = duration, windup = windup, power = power}
@@ -64845,6 +64851,7 @@ return I
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!nonstrict
+local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local Field=require(script.Parent.KakashiField)
 local Damage=require(script.Parent.DamageService)
 local Targets=require(script.Parent.AbilityTargetService)
@@ -64938,7 +64945,7 @@ function Summons.crow(s,point,rank,book,stats)
   if not active() then return end
   if foe and (not Damage.CanDamage(m,foe) or (foe:GetPivot().Position-s.f.root.Position).Magnitude>45) then foe=nil end
   local duration=(if foe then 6 else 10)+4*rank
-  local clone=Field.summon(m,"Crow",1,foe,duration,(10*stats.AttackDamageMultiplier+stats.AttackDamageBonus-.65*stats.GearAttack)*.5,stats.Agility,active)
+  local clone=Field.summon(m,"Crow",1,foe,duration,.5 * AttackRules.cloneAttack(10 * stats.AttackDamageMultiplier, stats),stats.Agility,active)
   if not clone then return end
   s.crow=clone;s.fx("Feathers",clone:GetPivot().Position,clone,.6)
   while active() and clone.Parent and clone.Humanoid.Health>0 do
@@ -72498,11 +72505,9 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
 	if not folder then folder = Instance.new("Folder"); folder.Name = "HeroSummons"; folder.Parent = workspace end
 	Collision.Apply(model)
 	model:PivotTo(character:GetPivot() + offset); model.Parent = folder
-	-- Native illusions copy their caster. Snapshot the actual game's hero attack
- -- ledger. Only 35% of flat gear attack passes to clones. DamageService then applies A03B's .30 factor exactly once. Do not
- -- give clones a second, incompatible strength formula or the old flat 5 base.
+	-- DamageService applies the 30% illusion multiplier once, after the damage roll.
  local attackProfile=Combat.Profiles[tostring(character:GetAttribute("CombatProfileId"))] or Combat.Profiles.OrangeNinja
- local attack=attackProfile.Damage*stats.AttackDamageMultiplier+stats.AttackDamageBonus-stats.GearAttack*.65
+ local attack=AttackRules.cloneAttack(attackProfile.Damage * stats.AttackDamageMultiplier, stats)
  local interval=Forms.interval(form.cooldown,stats.Agility)
  model:SetAttribute("CloneAttackDamage",attack);model:SetAttribute("CloneAttackMin",attack+attackProfile.DamageDice);model:SetAttribute("CloneAttackMax",attack+attackProfile.DamageDice*attackProfile.DamageSides)
  model:SetAttribute("CloneAttackInterval",interval);model:SetAttribute("CloneMoveSpeed",speed)
@@ -76488,6 +76493,7 @@ return Cast
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
 local D = require(Shared.Abilities.KakashiDefinitions)
@@ -76881,7 +76887,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	elseif id=="KakashiRaiden" then
 		raiden(source,point,stats.Agility,now,current)
 	elseif id=="KakashiClone" then
-		Field.summon(source,"Clone",1,nil,20,.3*(10+stats.AttackDamageBonus-.65*stats.GearAttack),stats.Agility,current)
+		Field.summon(source,"Clone",1,nil,20,.3 * AttackRules.cloneAttack(10, stats),stats.Agility,current)
 		Field.hide(source,"clone",true)
 		task.delay(3,function() Field.hide(source,"clone",false) end)
 	elseif id=="KakashiDive" then
@@ -328472,6 +328478,7 @@ return Effects
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!nonstrict
+local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.ZabuzaDefinitions)
 local studs=require(Shared.Abilities.WorldUnits).toStuds
@@ -328654,7 +328661,7 @@ local function cast(s,id,rank,target,point,dir,duration)
    for i=1,rank do
     task.wait(.1)
     if not alive() then return end
-    local copy=Field.summon(m,"ZabuzaClone",i,nil,10,.3*(10*stats.AttackDamageMultiplier+stats.AttackDamageBonus+4),stats.Agility,alive)
+    local copy=Field.summon(m,"ZabuzaClone",i,nil,10,.3 * AttackRules.cloneAttack(10 * stats.AttackDamageMultiplier + 4, stats),stats.Agility,alive)
     if copy then
      s.clones[copy]=true
      copy.Destroying:Once(function() s.clones[copy]=nil end)

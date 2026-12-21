@@ -2,6 +2,12 @@
 -- Shared cadence for the authoritative attack and its local animation.
 export type Profile = { read AttackCooldown: number, read AttackSpeedPerAgility: number, read MaxAttacksPerSecond: number }
 local Rules = {}
+
+-- WC3 Custom_V1: IllusionsGetAttackBonus=0. The primary attribute is already
+-- included in AttackDamageBonus. Only remove the flat item contribution.
+function Rules.cloneAttack(base: number, stats: {read AttackDamageBonus: number, read GearAttack: number}): number
+	return base + (stats.AttackDamageBonus - stats.GearAttack)
+end
 type Strike = { key: string, interval: number, duration: number, windup: number, power: number }
 local function strike(key: string, interval: number, duration: number, windup: number, power: number): Strike
 	return {key = key, interval = interval, duration = duration, windup = windup, power = power}

@@ -1,4 +1,5 @@
 --!nonstrict
+local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.ZabuzaDefinitions)
 local studs=require(Shared.Abilities.WorldUnits).toStuds
@@ -181,7 +182,7 @@ local function cast(s,id,rank,target,point,dir,duration)
    for i=1,rank do
     task.wait(.1)
     if not alive() then return end
-    local copy=Field.summon(m,"ZabuzaClone",i,nil,10,.3*(10*stats.AttackDamageMultiplier+stats.AttackDamageBonus+4),stats.Agility,alive)
+    local copy=Field.summon(m,"ZabuzaClone",i,nil,10,.3 * AttackRules.cloneAttack(10 * stats.AttackDamageMultiplier + 4, stats),stats.Agility,alive)
     if copy then
      s.clones[copy]=true
      copy.Destroying:Once(function() s.clones[copy]=nil end)
