@@ -31,7 +31,7 @@ local function layout(): {Piece}
 	-- opposite bank stays low enough for the fixed diagonal combat view.
 	for _,s in {-1,1} do
 		local blue=s<0
-		local gate=if blue then "CedarGate" else "RockGate"
+		local tower=if blue then Plan.Towers.Blue[1] else Plan.Towers.Red[1]
 		local flag=if blue then "SunBanner" else "MoonBanner"
 		local light=if blue then "SunLamp" else "MoonLamp"
 		local toward=-s*math.pi/2
@@ -100,24 +100,24 @@ local function layout(): {Piece}
 			-- The towers are the existing destructible structures. No
 			-- dressing is attached to their targetable parts or attack rings.
 			local face=angle-bank*s*.32
-			prop(flag,128*s,0,bank*31,face,1.18)
-			prop(light,131*s,0,bank*31,face,.98)
-			prop(light,165*s,0,bank*32,face,.91)
-			prop(if blue then "Rampart" else "Ruin",151*s,-1,bank*39,face,V(1.1,1,1))
-			prop(if blue then "WatchHouse" else "RockGate",173*s,0,bank*47,face,1.07)
+			prop(flag,tower-17*s,0,bank*31,face,1.18)
+			prop(light,tower-14*s,0,bank*31,face,.98)
+			prop(light,tower+14*s,0,bank*32,face,.91)
+			prop(if blue then "WatchHouse" else "Ruin",173*s,0,bank*47,face,1.07)
 			prop(if blue then "Sakura" else "DeadTree",113*s,0,bank*41,face,1.18)
-			prop(gate,265*s,0,bank*41,face,.97)
-			prop(if blue then "Rampart" else "Ruin",236*s,-.9,bank*40,face,1.31)
-			prop(if blue then "Bamboo" else "Steps",264*s,.03,bank*35,face,1.12)
-			for i=1,3 do
-				prop(light,s*(234+17*i),0,bank*(20+i),toward,1)
+			-- The village starts at the widening of the pass. Lamps follow
+			-- the side streets, with no gate or decorative wall across them.
+			prop(flag,s*269,0,bank*24,toward,1.18)
+			prop(if blue then "Sakura" else "Pine",s*270,0,bank*34,face,1.04)
+			prop(if blue then "Bamboo" else "DeadTree",s*292,0,bank*33,face,.88)
+			for _,p in {{279,17},{300,19},{317,44},{340,55},{367,54},{391,56},{401,14}} do
+				prop(light,s*p[1],0,bank*p[2],toward,1.13)
 			end
-			prop(flag,s*283,0,bank*25,toward,1.27)
-			prop(if blue then "WatchHouse" else "Ruin",s*312,1,bank*65,face,1.39)
-			prop(if blue then "Rampart" else "Ruin",s*344,-.1,bank*65,face,1.45)
-			prop(if blue then "Sakura" else "DeadTree",s*325,0,bank*51,face,1.35)
-			prop(if blue then "Maple" else "DeadTree",s*385,0,bank*55,face,1.47)
-			prop(flag,s*307,0,bank*40,toward,1.21)
+			for _,p in {{279,43},{318,68},{342,63},{366,63},{390,69},{401,36}} do
+				local kind=if blue then (if p[1]%2==0 then "Sakura" else "Maple") else (if p[1]%3==0 then "DeadTree" else "Pine")
+				prop(kind,s*p[1],0,bank*p[2],face,.92)
+				prop("Brush",s*(p[1]-1),.035,bank*(p[2]-1),face,1.1)
+			end
 		end
 		for i=-3,3 do
 			prop("Mesa",s*431,-27,i*24,toward+random(-.3,.3),V(1.77,random(2.4,3.9),1.8))
@@ -125,7 +125,7 @@ local function layout(): {Piece}
 				prop(if blue then "Relief" else "DeadTree",s*417,10,i*19,toward,if blue then 1.62 else 2.84)
 			end
 		end
-		prop(gate,414*s,0,0,toward,1.78)
+		prop(if blue then "Sakura" else "DeadTree",411*s,0,1,toward,1.6)
 		prop("Ruin",s*76,-2, -s*53,-s*.26,1.43)
 		prop("Ruin",s*97,-3,s*47,-s*1.23,.9)
 		for i=0,15 do

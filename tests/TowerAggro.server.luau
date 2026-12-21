@@ -66,7 +66,8 @@ local function runFlanks()
 	local shared = game.ReplicatedStorage.Shared
 	local valley = require(shared.Game.ValleyPlan)
 	local speed = require(shared.Config.ProgressionConfig).BaseStats.WalkSpeed
-	local edge = valley.halfWidth(valley.Towers[enemyTeam][1])-2
+	local center = valley.Towers[enemyTeam][1]
+	local edge = valley.halfWidth(center)-2
 	assert(attackRange==cfg.SingleLaneRange and cfg.Range<edge)
 	-- This creep is inside the expanded hero radius, outside wave range.
 	local remote = dummy("Minion",team,Vector3.new(0,0,edge))
@@ -78,7 +79,9 @@ local function runFlanks()
 		local sawFocus = false
 		repeat
 			local x = (workspace:GetServerTimeNow()-start)*speed-attackRange
-			root.CFrame = CFrame.new(at+Vector3.new(x*lane,0,side*edge))
+			-- Follow the actual bank as it widens into the village.
+			local _,z = valley.clamp(center+x*lane,side*valley.Depth,2)
+			root.CFrame = CFrame.new(at+Vector3.new(x*lane,0,z))
 			task.wait()
 			sawFocus = sawFocus or focus()==hero
 		until x>=attackRange

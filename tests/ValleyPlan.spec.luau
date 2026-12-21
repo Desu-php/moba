@@ -9,9 +9,8 @@ local Stats = require("../src/shared/Config/ProgressionConfig")
 assert(Plan.Width == 820 and Plan.Depth == 164)
 assert(Plan.Route ~= Classic.Routes.Mid and Plan.Towers.Blue ~= Towers.Positions.Blue.Mid[1])
 assert(#Plan.Covers == 8 and Plan.CoverHeight >= 5)
-assert(Plan.halfWidth(0) > Plan.halfWidth(145) and Plan.halfWidth(145) >= Plan.LaneWidth)
 assert(Plan.Route[1][1] == -339 and Plan.Route[1][2] == 0)
-assert(Plan.Route[2][1] == -305 and Plan.Route[2][2] == -5)
+assert(Plan.Route[2][1] == -282 and Plan.Route[2][2] == 0,"straight village street")
 assert(not Plan.contains(0/0,0) and not Plan.contains(0,math.huge))
 
 local function near(a: number, b: number)
@@ -67,6 +66,9 @@ end
 local reach = TowerRules.targetRange(Towers.SingleLaneRange,"Hero")
 assert(TowerRules.targetRange(Towers.SingleLaneRange,"Minion")==Towers.Range,"wave support radius")
 for _,tower in Plan.Towers do
+	assert(math.abs(tower[1])==232,"tower too far from the village")
+	local width = Plan.halfWidth(tower[1])
+	assert(Plan.halfWidth(0) > width and width >= Plan.LaneWidth)
 	local offset = math.abs(tower[3]-Plan.centerZ(tower[1]))
 	local farSlot = offset+Minions.SpawnSpacing
 	assert(farSlot < Towers.Range and farSlot < Minions.StructureDetectionRange)

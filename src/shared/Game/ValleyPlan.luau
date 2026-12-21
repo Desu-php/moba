@@ -10,15 +10,24 @@ local Plan = {
 	CoverHeight = 5, -- team sight is cast one stud above a standing unit's root
 }
 
--- The first two points pass through the existing courtyard gate. Only
--- the two approaches bend. Towers hold the middle of each pass, while
--- the road carries all three front-line slots around the solid plinths.
+-- Keep the village street straight through the end of the pass. Each
+-- wave skirts its tower on the same side relative to its march.
+local towerX = 232
 Plan.Route = {
-	{-339,0}, {-305,-5}, {-268,0}, {-205,0}, {-145,11}, {-85,0},
+	{-339,0}, {-282,0}, {-towerX,11}, {-176,0}, {-85,0},
 	{0,0},
-	{85,0}, {145,-11}, {205,0}, {268,0}, {305,5}, {339,0},
+	{85,0}, {176,0}, {towerX,-11}, {282,0}, {339,0},
 } :: {Point}
-Plan.Towers = {Blue = {-145,4,0}, Red = {145,4,0}} :: {[string]: Point}
+Plan.Towers = {Blue = {-towerX,4,0}, Red = {towerX,4,0}} :: {[string]: Point}
+-- Absolute X/Z, reflected into both halves of each village. These points
+-- also drive the server-side clearance test for all four neighbourhoods.
+Plan.Streets = {
+	{width=9, route={{264,3},{292,17},{305,31},{310,43},{330,54},{380,55},{393,56}}},
+	{width=7, route={{305,7},{299,25}}},
+	{width=9, route={{343,32},{341,54}}},
+	{width=8, route={{375,34},{376,56}}},
+	{width=7, route={{395,3},{389,19},{384,34}}},
+} :: {{width:number, route:{Point}}}
 Plan.Edge = {
 	{-410,82}, {-318,82}, {-260,38}, {-125,38}, {-85,49}, {-50,54},
 	{0,54},
@@ -28,7 +37,7 @@ Plan.Edge = {
 -- Each shoulder has a short passage behind a rock. No secondary route
 -- and no hidden brush. Blue and Red have equal clearance to each flank.
 Plan.Covers = {} :: {Point}
-for _, x in {-205, -65, 65, 205} do
+for _, x in {-161, -65, 65, 161} do
 	local z = if math.abs(x) == 65 then 29 else 23
 	for _, side in {-1, 1} do
 		table.insert(Plan.Covers, {x, side*z, 5})

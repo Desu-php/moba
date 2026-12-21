@@ -7,6 +7,20 @@ local V = Vector3.new
 local rgb = Color3.fromRGB
 local Surface = {}
 
+-- Branches reach the shop fronts, then join the original paved courts.
+-- Both the painted ground and the low-memory version use this street plan.
+local function streets(side: number, draw: (Vector3,Vector3,number)->())
+	for _,bank in {-1,1} do
+		for _,street in Plan.Streets do
+			local row=street.route
+			for i=2,#row do
+				local a,b=row[i-1],row[i]
+				draw(V(side*a[1],0,bank*a[2]),V(side*b[1],0,bank*b[2]),street.width)
+			end
+		end
+	end
+end
+
 local function decor(part: BasePart, parent: Instance)
 	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
 	part.CastShadow, part.Material = false, Enum.Material.SmoothPlastic
@@ -24,6 +38,12 @@ local function simple(parent: Instance, origin: Vector3)
 		local p,q = V(a[1],.018,a[2]),V(b[1],.018,b[2])
 		local w = if math.abs(p.X+q.X) < 170 then 40 else Plan.LaneWidth
 		patch(CFrame.lookAt((p+q)/2,q),V(w,.05,(q-p).Magnitude+1),rgb(208,174,125),"Track")
+	end
+	for _,side in {-1,1} do
+		streets(side,function(a,b,width)
+			local at=(a+b)*.5+V(0,.054,0)
+			patch(CFrame.lookAlong(at,b-a),V(width,.04,(a-b).Magnitude+.8),if side<0 then rgb(198,165,120) else rgb(147,136,132),"Street")
+		end)
 	end
 	for z = -60,60,8 do
 		local x = Plan.riverCenter(z)
@@ -152,14 +172,54 @@ local function fields(s: Sheet, rng: Random, first: number, last: number)
 		local color=if x<0 then rgb(199,160,114) else rgb(177,149,126)
 		line(p,p+V(rng:NextNumber(1,6),0,rng:NextNumber(-.5,.5)),rng:NextNumber(.06,.26),color,.13)
 	end
-	-- Uneven flagstone beds around each tower, at the river and at the gates.
+	-- Stone streets meet the lane between the ford and each village.
 	local side=math.sign(first+last)
-	for _,mid in {37,145,269} do
+	local tower=if side<0 then Plan.Towers.Blue else Plan.Towers.Red
+	local pavingColor=if side<0 then rgb(205,177,129) else rgb(154,143,137)
+	local rim=if side<0 then rgb(157,131,90) else rgb(99,99,105)
+	streets(side,function(a,b,width)
+		local v=(b-a).Unit
+		local flank=v:Cross(Vector3.yAxis)
+		local p,q=a-v*1.32+V(0,.125,0),b+v*1.32+V(0,.125,0)
+		line(p,q,width+1.4,rim)
+		line(p+V(0,.023,0),q+V(0,.023,0),width,pavingColor)
+		for i=2,math.floor(((a-b).Magnitude-2)/3) do
+			local x=p+v*(i*3)+V(0,.047,0)
+			local deck=if i%3==0 then .33 else .21
+			for _,sign in {-1,1} do
+				local stone=x+flank*(width*.5+.31)*sign
+				line(stone,stone+v*2.65,.82,rim:Lerp(pavingColor,.53))
+				line(x+flank*sign*.15,x+flank*(width*.5-.14)*sign,deck,pavingColor:Lerp(rim,.47))
+			end
+		end
+	end)
+	-- The main road fans out into a single paved square. Cover the ends
+	-- of the side streets so the forks join without overlapping curbs.
+	local function corner(x:number,z:number)
+		return V(side*x,.21,z)
+	end
+	local square=pavingColor:Lerp(if side<0 then rgb(245,210,143) else rgb(149,156,178),.48)
+	s.poly({corner(257,-4),corner(264,-10),corner(291,-16),corner(311,-13),
+		corner(311,13),corner(291,16),corner(264,10),corner(257,4)},pavingColor,square)
+	local inset=V(281*side,.26,0)
+	for i=0,11 do
+		local a=i*math.pi/6
+		arc(inset,a,a+.49,8.9,.92,rim:Lerp(square,.48))
+		arc(inset,a,a+.49,7.95,.24,rim)
+	end
+	local ink=if side<0 then rgb(168,118,75) else rgb(114,80,87)
+	for i=0,3 do
+		local a=i*math.pi/2
+		local f=V(math.cos(a),0,math.sin(a))
+		local r=f:Cross(Vector3.yAxis)
+		s.poly({inset+f*1.4,inset+f*3+r*1.38,inset+f*6.7,inset+f*3-r*1.38},ink,ink:Lerp(square,.38))
+	end
+	for _,mid in {37,math.abs(tower[1])} do
 		local m=mid*side
 		local z=Plan.centerZ(m)
 		for row=-4,4 do
 			for col=-4,4 do
-				if rng:NextNumber() < (if mid==145 then .15 else .29) + math.abs(col)*.065 then continue end
+				if rng:NextNumber() < (if m==tower[1] then .15 else .29) + math.abs(col)*.065 then continue end
 				local a=V(m+col*4.6+(row%2)*2.3,.076+rng:NextNumber(0,.012),z+row*3.15)
 				if math.abs(a.X)<24 then continue end
 				local color=rgb(166,153,130):Lerp(rgb(222,201,166),rng:NextNumber(.12,.86))
@@ -182,7 +242,8 @@ local function fields(s: Sheet, rng: Random, first: number, last: number)
 	if side<0 then
 		for _,bank in {-1,1} do
 			local function stream(i:number)
-				return V(-286+i*4,.13,bank*(32+math.sin(i*.56)*2.65+i*.16))
+				local turn=math.max(0,i-14)
+				return V(-272+i*4,.13,bank*(32+math.sin(i*.56)*2.65+i*.16+turn*turn*.6))
 			end
 			for i=1,18 do
 				local a,b=stream(i-1),stream(i)
@@ -194,7 +255,6 @@ local function fields(s: Sheet, rng: Random, first: number, last: number)
 			end
 		end
 	end
-	local tower=if side<0 then Plan.Towers.Blue else Plan.Towers.Red
 	local base=V(tower[1],.12,tower[3])
 	for k=0,7 do
 		local theta=k*math.pi/4

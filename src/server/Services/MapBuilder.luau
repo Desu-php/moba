@@ -5,6 +5,7 @@ local Mode = require(Shared.Config.GameModeConfig)
 local TowerFactory = require(script.Parent.TowerFactory)
 local MapScenery = require(script.Parent.MapScenery)
 local ValleyGround = require(script.Parent.ValleyGround)
+local ValleyVillage = require(script.Parent.ValleyVillage)
 local GameMode = require(script.Parent.GameModeService)
 local MapBuilder = {}
 local settings = Config.Teams :: { [string]: typeof(Config.Teams.Blue) }
@@ -74,6 +75,7 @@ function MapBuilder.Complete(map: Folder)
 	local waypoints = folder(map, "Waypoints")
 	if layout.id == "SingleLane" then
 		ValleyGround.Build(ground)
+		ValleyVillage.Build(map)
 	else
 		classicGround(ground)
 		guardBaseEdges(ground)

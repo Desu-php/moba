@@ -9,7 +9,9 @@ local Classic = require(Shared.Game.MapSceneryPlan)
 local Towers = require(Shared.Config.TowerConfig)
 local Minions = require(Shared.Config.MinionConfig)
 local function child(parent: Instance, name: string): Instance
-	return assert(parent:FindFirstChild(name),parent:GetFullName().."."..name.." missing")
+	local item=parent:FindFirstChild(name)
+	assert(item,parent:GetFullName().."."..name.." missing")
+	return item
 end
 local function part(parent: Instance, name: string): BasePart
 	local node = child(parent,name)
@@ -48,9 +50,28 @@ for lane, route in routes do
 		for tier,p in chain do
 			local tower = child(towers,team.."_"..lane..(if tier==1 then "" else "_T"..tier))
 			local hp = assert(tower:FindFirstChildOfClass("Humanoid"))
-			assert((part(tower,"HumanoidRootPart").Position-origin-Vector3.new(p[1],p[2],p[3])).Magnitude<.01)
+			local position = part(tower,"HumanoidRootPart").Position
+			assert((position-origin-Vector3.new(p[1],p[2],p[3])).Magnitude<.01)
+			if single then
+				local base = part(child(child(map,"Bases"),team.."Base"),"HumanoidRootPart")
+				local gap = (position-base.Position)*Vector3.new(1,0,1)
+				assert(math.abs(gap.Magnitude-112.8)<.01,team.." tower-to-base distance")
+			end
 			assert(hp.MaxHealth==Towers.Health*Towers.Tiers[tier].HealthMultiplier)
 			assert(tower:GetAttribute("AttackRange")==(if single then Towers.SingleLaneRange else Towers.Range))
+		end
+	end
+end
+local decorations = child(map,"Decorations")
+for _,blue in {true,false} do
+	local fort = child(decorations,if blue then "AllianceFortress" else "AkatsukiFortress")
+	local walls=child(fort,"Grounds"):FindFirstChild(if blue then "Perimeter and gates" else "Floodgates")
+	local houses=decorations:FindFirstChild(if blue then "CedarVillage" else "RainVillage")
+	assert((walls==nil)==single and (houses~=nil)==single,"incorrect village for "..mode)
+	if houses then
+		assert(#houses:GetChildren()==18,"incomplete village")
+		for _,home in houses:GetChildren() do
+			assert(part(home,"House").CanCollide,"missing house collision")
 		end
 	end
 end
@@ -73,7 +94,22 @@ if single then
 		assert(hit and math.abs(hit.Distance-Valley.Width/2)<.01)
 		rays += 1
 	end
-	params.FilterDescendantsInstances = {ground,towers}
+	params.FilterDescendantsInstances = {ground,towers,decorations,child(map,"Bases")}
+	for _,side in {-1,1} do
+		for _,bank in {-1,1} do
+			for _,street in Valley.Streets do
+				for i=2,#street.route do
+					local a,b=street.route[i-1],street.route[i]
+					local p=origin+Vector3.new(side*a[1],4.9,bank*a[2])
+					local delta=Vector3.new(side*(b[1]-a[1]),0,bank*(b[2]-a[2]))
+					local hit=workspace:Blockcast(CFrame.new(p),Vector3.new(6,4,6),delta,params)
+					assert(not hit,if hit then hit.Instance:GetFullName() else "village street")
+					sweeps+=1
+				end
+			end
+		end
+	end
+	params.FilterDescendantsInstances = {ground,towers,decorations}
 	for i,p in Valley.Covers do
 		local center = origin+Vector3.new(p[1],5.5,p[2])
 		local hit = workspace:Raycast(center-Vector3.xAxis*8,Vector3.xAxis*16,params)
