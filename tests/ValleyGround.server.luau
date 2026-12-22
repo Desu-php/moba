@@ -105,16 +105,33 @@ if single then
 	end
 	params.FilterDescendantsInstances = {ground,towers,decorations,child(map,"Bases")}
 	for _,side in {-1,1} do
+		local fort=child(decorations,if side<0 then "AllianceFortress" else "AkatsukiFortress")
+		local court=child(child(fort,"Grounds"),if side<0 then "Courtyard" else "Canal court")
+		local roadCount=0
+		for _,p in court:GetChildren() do
+			assert(p.Name~="Side street" and p.Name~="Inlaid border"
+				and p.Name~="Spring path" and p.Name~="Path trim","old side road")
+			if p:IsA("BasePart") and (p.Name=="Approach" or p.Name=="Main street") then
+				assert(math.abs((p.Position-origin).Z)<.01 and math.abs(p.CFrame.LookVector.X)>.999)
+				assert(math.abs(p.Size.X-Valley.VillageRoadWidth)<.01,"narrow court")
+				roadCount+=1
+			end
+		end
+		assert(roadCount==1,"expected one paved approach")
+		local start=origin+Vector3.new(side*Valley.VillageStartX,4.9,0)
+		local delta=Vector3.xAxis*side*(Valley.VillageRoadEndX-Valley.VillageStartX-2)
+		local hit=workspace:Blockcast(CFrame.new(start),Vector3.new(2,4,Valley.VillageRoadWidth),delta,params)
+		assert(not hit,if hit then hit.Instance:GetFullName() else "blocked main street")
+		sweeps+=1
 		for _,bank in {-1,1} do
-			for _,street in Valley.Streets do
-				for i=2,#street.route do
-					local a,b=street.route[i-1],street.route[i]
-					local p=origin+Vector3.new(side*a[1],4.9,bank*a[2])
-					local delta=Vector3.new(side*(b[1]-a[1]),0,bank*(b[2]-a[2]))
-					local hit=workspace:Blockcast(CFrame.new(p),Vector3.new(6,4,6),delta,params)
-					assert(not hit,if hit then hit.Instance:GetFullName() else "village street")
-					sweeps+=1
-				end
+			-- Sweep a body out from the road, including every joint between
+			-- houses and the original round homes. A missing house opens a gap.
+			for offset=7,Valley.VillageRoadEndX-Valley.VillageStartX do
+				local at=start+Vector3.new(side*offset,0,0)
+				local frontage=workspace:Blockcast(CFrame.new(at),Vector3.new(2,3,2),Vector3.zAxis*bank*40,params)
+				assert(frontage and frontage.Instance:IsDescendantOf(decorations)
+					and frontage.Distance>Valley.VillageRoadWidth/2,"gap or encroachment at "..tostring(at))
+				sweeps+=1
 			end
 		end
 	end

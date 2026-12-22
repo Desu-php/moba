@@ -11,6 +11,11 @@ assert(Plan.Route ~= Classic.Routes.Mid and Plan.Towers.Blue ~= Towers.Positions
 assert(#Plan.Covers == 16 and Plan.CoverHeight >= 5)
 assert(Plan.Route[1][1] == -249 and Plan.Route[1][2] == 0)
 assert(Plan.Route[2][1] == -192 and Plan.Route[2][2] == 0,"straight village street")
+assert(Plan.VillageRoadWidth > Plan.LaneWidth and Plan.VillageRoadWidth >= 44)
+assert(Plan.VillageStartX < Plan.CourtyardX and Plan.VillageRoadEndX < Plan.FortressX)
+for x=Plan.VillageStartX,Plan.VillageRoadEndX do
+	assert(Plan.halfWidth(x) >= Plan.VillageRoadWidth/2+4,"village frontage")
+end
 assert(not Plan.contains(0/0,0) and not Plan.contains(0,math.huge))
 
 local function near(a: number, b: number)

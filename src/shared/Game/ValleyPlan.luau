@@ -27,18 +27,11 @@ Plan.Route = {
 	{44,0}, {towerX-56,0}, {towerX,-11}, {towerX+50,0}, {towerX+107,0},
 } :: {Point}
 Plan.Towers = {Blue = {-towerX,4,0}, Red = {towerX,4,0}} :: {[string]: Point}
--- Distances from the mouth of the pass become absolute X/Z coordinates
--- before reflection into the four neighbourhoods.
-Plan.Streets = {
-	{width=9, route={{4,3},{32,17},{45,31},{50,43},{70,54},{120,55},{133,56}}},
-	{width=7, route={{45,7},{39,25}}},
-	{width=9, route={{83,32},{81,54}}},
-	{width=8, route={{115,34},{116,56}}},
-	{width=7, route={{135,3},{129,19},{124,34}}},
-} :: {{width:number, route:{Point}}}
-for _,street in Plan.Streets do
-	for _,p in street.route do p[1] += villageX end
-end
+-- A single axial road joins the lane and the circular court. The
+-- outer houses face the road from behind a four-stud verge.
+Plan.VillageRoadWidth = 44
+Plan.VillageRoadEndX = villageX + 82
+
 Plan.Edge = {
 	{-endX,82}, {-courtX,82}, {-villageX,38}, {-130,38}, {-110,57}, {-91,80}, {-75,92},
 	{0,92},

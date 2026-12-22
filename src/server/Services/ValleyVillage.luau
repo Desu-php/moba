@@ -1,6 +1,6 @@
 --!strict
 -- The lobby still uses the original forts. Only the chosen valley match
--- opens the two courtyards and builds the streets out to the cliffs.
+-- opens the two courtyards and replaces the forks with one wide road.
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config.MapConfig)
 local Plan = require(Shared.Game.ValleyPlan)
@@ -11,16 +11,24 @@ local Village = {}
 -- Coordinates on the east bank. Rotate the whole neighbourhood by half
 -- a turn on the west, including the doorway setbacks and house footprints.
 -- X from the mouth of the pass, |Z|, frontage, depth, eaves, yaw, palette.
+local front = Plan.VillageRoadWidth/2 + 4
 local lots = {
-	{21,31,14,10,7, -8,1},
-	{33,45,12,10,11,-19,2},
-	{49,55,15,12,10,-26,3},
-	{70,68,17,13,14,-8,1},
-	{94,66,18,12,10, 3,3},
-	{117,69,14,13,16, 2,2},
-	{139,68,14,13,12,25,1},
-	{71,43,12,10,8,-24,2},
-	{141,25,13,10,9, 75,3},
+	-- Short shops have adjoining foundations. Vary the eaves, not the
+	-- setback. The first house reaches the cliff, closing the outside bypass.
+	{14.5,front+9.25,15,18.5,7,0,1},
+	{30.4,front+7,15.2,14,11,0,2},
+	{46.4,front+8,15.2,16,8,0,3},
+	{39,53,17,13,12,-15,1},
+	{59,56,17,14,10,-7,3},
+	{86,58,21,14,14,3,1},
+	{113,61,22,15,10,6,2},
+	{141,25,13,10,9,75,3},
+}
+-- The two rows of round houses are staggered in the original forts.
+-- Fit one shop between the cylinders on each side of the plaza.
+local cornerShops = {
+	[-1]={79,40,7,15,8,0,2},
+	[1]={80.6,40,10.4,15,8,0,2},
 }
 local plaster = {rgb(238,202,147),rgb(219,163,109),rgb(241,218,175)}
 local tile = {rgb(48,105,114),rgb(59,79,99),rgb(197,85,43)}
@@ -98,6 +106,55 @@ local function house(parent: Instance, frame: CFrame, blue: boolean, lot: {numbe
 	block.Parent = parent
 end
 
+-- Original tenements consist of individual pieces in one folder. Match
+-- each piece to its nearest original centre before moving all four homes.
+-- First two columns use unscaled fortress X/Z, last two use village studs.
+local frontage = {
+	{-30,54,60,-front-5.5}, {-14,62,70.4,-front-8},
+	{31,58,60,front+5.5}, {44,49,70.4,front+8},
+}
+local function setBack(homes: Instance, frame: CFrame, scale: number)
+	local distance = Plan.FortressX - Plan.VillageStartX
+	for _,p in homes:GetChildren() do
+		if not p:IsA("BasePart") then continue end
+		local pos = frame:PointToObjectSpace(p.Position)/scale
+		if pos.Z < 35 then continue end -- leave the rear town and spring intact
+		if p.Name=="Trunk" or p.Name=="Summer canopy" then
+			-- The courtyard trees are separate from the house facades.
+			p.CFrame += frame.XVector * (math.sign(pos.X)*11)
+			continue
+		end
+		local best, nearest = frontage[1], math.huge
+		for _,lot in frontage do
+			local d = (pos.X-lot[1])^2 + (pos.Z-lot[2])^2
+			if d<nearest then best,nearest=lot,d end
+		end
+		p.CFrame += frame.XVector*(best[4]-best[1]*scale)
+			+ frame.ZVector*(distance-best[3]-best[2]*scale)
+	end
+end
+
+local function alignPaving(court: Instance, frame: CFrame)
+	-- The court is slightly raised. Start the upper paving where its
+	-- whole width fits on the circle and keep the original surface height.
+	local near = Plan.CourtyardX-7
+	local far = Plan.VillageRoadEndX
+	for _,p in court:GetChildren() do
+		if not p:IsA("BasePart") then continue end
+		if p.Name=="Side street" or p.Name=="Inlaid border" or p.Name=="Spring path" or p.Name=="Path trim" then
+			p:Destroy()
+		elseif p.Name=="Approach" or p.Name=="Main street" then
+			local localPos=frame:PointToObjectSpace(p.Position)
+			if math.abs(localPos.X)>10 then
+				p:Destroy()
+			else
+				p.Size=V(Plan.VillageRoadWidth,p.Size.Y,far-near)
+				p.CFrame=frame*CFrame.new(0,localPos.Y,Plan.FortressX-(near+far)*.5)
+			end
+		end
+	end
+end
+
 local function openCourt(grounds: Instance, blue: boolean)
 	local layout = if blue then teams.Blue else teams.Red
 	local frame = CFrame.new(Config.Origin)*layout.Frame
@@ -111,17 +168,8 @@ local function openCourt(grounds: Instance, blue: boolean)
 			if p:IsA("BasePart") and frame:PointToObjectSpace(p.Position).Z > -25 then p:Destroy() end
 		end
 	end
-	-- Set the narrow tenement beside the old gate back from the new
-	-- straight road. Both original sets store individual parts per house.
-	local homes = grounds:FindFirstChild(if blue then "Residential quarter" else "Rain district")
-	if homes then
-		local centre = frame * (V(-14,0,62)*layout.Scale)
-		for _,p in homes:GetChildren() do
-			if p:IsA("BasePart") and ((p.Position-centre)*V(1,0,1)).Magnitude < 7.5*layout.Scale then
-				p.CFrame += frame.XVector*(-22) + frame.ZVector*2
-			end
-		end
-	end
+	alignPaving(assert(grounds:FindFirstChild(if blue then "Courtyard" else "Canal court")),frame)
+	setBack(assert(grounds:FindFirstChild(if blue then "Residential quarter" else "Rain district")),frame,layout.Scale)
 end
 
 function Village.Build(map: Folder)
@@ -150,8 +198,11 @@ function Village.Build(map: Folder)
 		local district = Instance.new("Model")
 		district.Name = if blue then "CedarVillage" else "RainVillage"
 		for _,bank in {-1,1} do
+			local shop=cornerShops[bank]
+			local face=if bank>0 then math.pi else 0
+			house(district,origin*CFrame.new(shop[1],0,shop[2]*bank)*CFrame.Angles(0,face,0),blue,shop,bank)
 			for _,lot in lots do
-				local yaw = (if bank>0 then math.pi else 0) + math.rad(lot[6])*bank
+				local yaw = face + math.rad(lot[6])*bank
 				house(district,origin*CFrame.new(lot[1],0,lot[2]*bank)*CFrame.Angles(0,yaw,0),blue,lot,bank)
 			end
 		end

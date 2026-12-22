@@ -7,18 +7,8 @@ local V = Vector3.new
 local rgb = Color3.fromRGB
 local Surface = {}
 
--- Branches reach the shop fronts, then join the original paved courts.
--- Both the painted ground and the low-memory version use this street plan.
-local function streets(side: number, draw: (Vector3,Vector3,number)->())
-	for _,bank in {-1,1} do
-		for _,street in Plan.Streets do
-			local row=street.route
-			for i=2,#row do
-				local a,b=row[i-1],row[i]
-				draw(V(side*a[1],0,bank*a[2]),V(side*b[1],0,bank*b[2]),street.width)
-			end
-		end
-	end
+local function paving(side: number)
+	return if side<0 then rgb(205,177,129) else rgb(154,143,137)
 end
 
 -- Shared between painted and reduced terrain. Stop at the water line.
@@ -51,12 +41,9 @@ local function simple(parent: Instance, origin: Vector3)
 		patch(CFrame.lookAt((p+q)/2,q),V(w,.05,(q-p).Magnitude+1),rgb(208,174,125),"Track")
 	end
 	for _,side in {-1,1} do
-		streets(side,function(a,b,width)
-			local at=(a+b)*.5+V(0,.054,0)
-			patch(CFrame.lookAlong(at,b-a),V(width,.04,(a-b).Magnitude+.8),if side<0 then rgb(198,165,120) else rgb(147,136,132),"Street")
-		end)
-	end
-	for _,side in {-1,1} do
+		local length=Plan.CourtyardX-Plan.VillageStartX
+		patch(CFrame.new(side*(Plan.VillageStartX+length*.5),.054,0),
+			V(length,.04,Plan.VillageRoadWidth),paving(side),"VillageRoad")
 		trails(side,function(a,b,width)
 			patch(CFrame.lookAlong((a+b)*.5+V(0,.048,0),b-a),V(width,.04,(a-b).Magnitude+2),rgb(159,148,104),"ForestTrail")
 		end)
@@ -235,33 +222,32 @@ local function fields(s: Sheet, rng: Random, first: number, last: number)
 			line(mid+tip*7.9,mid+tip*9.95,.97,ink,.16)
 		end
 	end
-	-- Stone streets meet the lane between the ford and each village.
-	local pavingColor=if side<0 then rgb(205,177,129) else rgb(154,143,137)
+	-- One uninterrupted surface from the pass to the raised courtyard.
+	-- Only the shoulders carry stone joints, keeping the seal and fighters clear.
+	local pavingColor=paving(side)
 	local rim=if side<0 then rgb(157,131,90) else rgb(99,99,105)
-	streets(side,function(a,b,width)
-		local v=(b-a).Unit
-		local flank=v:Cross(Vector3.yAxis)
-		local p,q=a-v*1.32+V(0,.125,0),b+v*1.32+V(0,.125,0)
-		line(p,q,width+1.4,rim)
-		line(p+V(0,.023,0),q+V(0,.023,0),width,pavingColor)
-		for i=2,math.floor(((a-b).Magnitude-2)/3) do
-			local x=p+v*(i*3)+V(0,.047,0)
-			local deck=if i%3==0 then .33 else .21
-			for _,sign in {-1,1} do
-				local stone=x+flank*(width*.5+.31)*sign
-				line(stone,stone+v*2.65,.82,rim:Lerp(pavingColor,.53))
-				line(x+flank*sign*.15,x+flank*(width*.5-.14)*sign,deck,pavingColor:Lerp(rim,.47))
-			end
-		end
-	end)
-	-- The main road fans out into a single paved square. Cover the ends
-	-- of the side streets so the forks join without overlapping curbs.
 	local function corner(x:number,z:number)
 		return V(side*(village+x),.21,z)
 	end
 	local square=pavingColor:Lerp(if side<0 then rgb(245,210,143) else rgb(149,156,178),.48)
-	s.poly({corner(-3,-4),corner(4,-10),corner(31,-16),corner(51,-13),
-		corner(51,13),corner(31,16),corner(4,10),corner(-3,4)},pavingColor,square)
+	local half=Plan.VillageRoadWidth/2
+	local finish=Plan.CourtyardX-village
+	local neck=Plan.LaneWidth/2-3
+	s.poly({corner(-8,-neck),corner(4,-half),corner(finish,-half),
+		corner(finish,half),corner(4,half),corner(-8,neck)},pavingColor,square)
+	for _,bank in {-1,1} do
+		local edge=bank*(half-.55)
+		local lift=V(0,.024,0)
+		local a,b=corner(-8,bank*(neck-.55))+lift,corner(4,edge)+lift
+		line(a,b,1.1,rim)
+		line(b,corner(finish,edge)+lift,1.1,rim)
+		line(corner(4,edge-bank*1.7)+lift,corner(finish,edge-bank*1.7)+lift,.18,rim:Lerp(square,.32))
+		for x=4,finish-3,3 do
+			local p=corner(x,edge)+lift+V(0,.012,0)
+			line(p,p+V(side*2.86,0,0),.75,rim:Lerp(square,.6))
+			line(p,p-V(0,0,bank*1.7),.14,rim:Lerp(square,.44))
+		end
+	end
 	local inset=V((village+21)*side,.26,0)
 	for i=0,11 do
 		local a=i*math.pi/6

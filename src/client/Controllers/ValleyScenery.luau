@@ -138,15 +138,15 @@ local function layout(): {Piece}
 			prop(light,tower+14*s,0,bank*32,face,.91)
 			prop(if blue then "WatchHouse" else "Ruin",lookout,9,bank*(Plan.halfWidth(lookout)+11),face,1.07)
 			prop(if blue then "Sakura" else "DeadTree",grove,0,bank*(Plan.halfWidth(grove)+3),face,1.18)
-			-- The village starts at the widening of the pass. Lamps follow
-			-- the side streets, with no gate or decorative wall across them.
-			prop(flag,s*(village+9),0,bank*24,toward,1.18)
-			prop(if blue then "Sakura" else "Pine",s*(village+10),0,bank*34,face,1.04)
-			prop(if blue then "Bamboo" else "DeadTree",s*(village+32),0,bank*33,face,.88)
-			for _,p in {{19,17},{40,19},{57,44},{80,55},{107,54},{131,56},{141,14}} do
-				prop(light,s*(village+p[1]),0,bank*p[2],toward,1.13)
+			-- Keep both verges readable. Face the lamps towards the one street.
+			local shoulder=Plan.VillageRoadWidth/2+1
+			prop(flag,s*(village+3),0,bank*(shoulder+1),toward,1.18)
+			prop(if blue then "Sakura" else "Pine",s*(village+2),0,bank*33,face,1.04)
+			prop(if blue then "Bamboo" else "DeadTree",s*(village+26),0,bank*45,face,.88)
+			for _,dx in {7,22.4,38.4,54.4} do
+				prop(light,s*(village+dx),0,bank*shoulder,toward,1.02)
 			end
-			for _,p in {{19,43},{58,68},{82,63},{106,63},{130,69},{141,36}} do
+			for _,p in {{28,52},{50,66},{72,55},{99,59},{127,61},{138,66},{141,36}} do
 				local x=village+p[1]
 				local kind=if blue then (if x%2==0 then "Sakura" else "Maple") else (if x%3==0 then "DeadTree" else "Pine")
 				prop(kind,s*x,0,bank*p[2],face,.92)

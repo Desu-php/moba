@@ -96,6 +96,10 @@ local function draw(button: TextButton, arena: BasePart, team: string, classic: 
 			end
 		end
 		road(valley.Route,valley.LaneWidth)
+		for _,side in {-1,1} do
+			line("Road",Vector3.new(side*valley.VillageStartX,0,0),Vector3.new(side*valley.VillageRoadEndX,0,0),
+				Color3.fromRGB(165,151,116),valley.VillageRoadWidth,0)
+		end
 		local reach = valley.halfWidth(0)
 		for i=-2,1 do
 			local z0,z1 = i*reach/2,(i+1)*reach/2
