@@ -1,7 +1,6 @@
 --!strict
 -- Stationary posts belong to the courtyard, not to the wave or the
 -- tower's protection chain. A fallen guard stays dead until the next game.
-local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Map = require(Shared.Config.MapConfig)
 local Minions = require(Shared.Config.MinionConfig)
@@ -27,7 +26,7 @@ type Guard = {
 }
 local active: {Guard} = {}
 local container: Folder? = nil
-local lastStep, nextScan, nextTemplate = 0, 0, 0
+local lastStep, nextScan = 0, 0
 local horizontal = Vector3.new(1,0,1)
 local function face(guard: Guard, direction: Vector3)
 	local flat = direction * horizontal
@@ -37,23 +36,13 @@ local function face(guard: Guard, direction: Vector3)
 	end
 end
 
-local function template(now: number)
-	-- A lobby can finish loading before the first player's R15 joints arrive.
-	if now < nextTemplate then return end
-	nextTemplate = now + .5
-	for _, player in Players:GetPlayers() do
-		local source = player.Character
-		if source and Body.publishGuard(source) then nextTemplate = math.huge; return end
-	end
-end
-
 local function spawnGuard(folder: Folder, marker: BasePart, team: string, roundId: number,
-	skin: string, name: string, archer: boolean)
+	skin: string, name: string, ranged: boolean)
 	local layout = (Map.teamsFor("SingleLane") :: {[string]: typeof(Map.Teams.Blue)})[team]
 	local frame = CFrame.new(Map.Origin) * layout.Frame
-	local stats = if archer then Config.Ranged else Config.Melee
+	local stats = if ranged then Config.Ranged else Config.Melee
 	-- Rotate both posts with the fortress. Keep the middle free for the wave.
-	local post = frame * Vector3.new(if archer then 10 else -10, 3, 18)
+	local post = frame * Vector3.new(if ranged then 10 else -10, 3, 18)
 	local forward = frame.ZVector
 	local model = Body.combat(CFrame.lookAlong(post, forward), Vector3.new(2,2,1), 2)
 	local root = model.PrimaryPart :: BasePart
@@ -69,7 +58,7 @@ local function spawnGuard(folder: Folder, marker: BasePart, team: string, roundI
 	-- No lane or lane reward profile. It cannot enable siege bonuses.
 	model:SetAttribute("MinionType", "Guard")
 	model:SetAttribute("GuardName", name)
-	model:SetAttribute("GuardRanged", archer)
+	model:SetAttribute("GuardRanged", ranged)
 	model:SetAttribute("MagicResistance", Config.MagicResistance)
 	model:SetAttribute("NpcSkin", skin)
 	Collision.Apply(model)
@@ -90,8 +79,7 @@ function Guards.Start(arena: Folder, roundId: number)
 	folder.Name = "BaseGuards"
 	folder.Parent = workspace
 	container = folder
-	nextTemplate, lastStep, nextScan = 0, 0, 0
-	template(workspace:GetServerTimeNow())
+	lastStep, nextScan = 0, 0
 	local points = arena:FindFirstChild("SpawnPoints")
 	assert(points)
 	for _, team in {"Blue","Red"} do
@@ -242,7 +230,6 @@ function Guards.Update(now: number)
 	if #active == 0 or now-lastStep < .05 then return end
 	local dt = now-lastStep
 	lastStep = now
-	template(now)
 	local scan = now >= nextScan
 	if scan then nextScan = now + Minions.UpdateInterval; Grid.refresh(now) end
 	debug.profilebegin("NPC.BaseGuards")

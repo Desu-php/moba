@@ -107,7 +107,7 @@ end
 local function template(key:string):Model?
  local skins=RS:FindFirstChild("NpcSkins")
  local guard=Guard.isGuard(key)
- local skin=skins and skins:FindFirstChild(if guard then "BaseGuard" else key)
+ local skin=skins and skins:FindFirstChild(if guard then "BaseShinobi" else key)
  if not skin or not skin:IsA("Model") or not skin.PrimaryPart then return nil end
  if #skin:GetDescendants()~=skin:GetAttribute("PartsReady") then return nil end
  local rig=skin:Clone()
@@ -119,9 +119,35 @@ function Views.gait(m:Model,stride:number):(number,number)
  if not v then return 0,0 end
  return v.speed,(v.distance/stride)%1
 end
+-- Lane units keep their own visibility and death clock. Lease from the same
+-- bounded pool without firing mounted (HeroMotionController must not pose them).
+local bones:{[Model]:{Rig.Entry}}=setmetatable({},{__mode="k"}) :: any
+local lane: {[Model]:Model} = {}
+function Views.lane(m: Model, key: string, frame: CFrame): Model?
+ local current = lane[m]
+ if current then return current end
+ local cached = take(key)
+ local rig = cached or template("BaseShinobi")
+ if not rig then return nil end
+ if not cached then
+  bones[rig] = Rig.Collect(rig)
+  prepare(rig)
+ end
+ rig.Name = key
+ rig:PivotTo(frame)
+ mount(rig,parent)
+ lane[m] = rig
+ return rig
+end
+function Views.returnLane(m: Model)
+ local rig = lane[m]
+ if not rig then return end
+ lane[m] = nil
+ recycle(rig,rig.Name)
+end
 function Views.get(m: Model): Model
  local v=live[m]
- return if v then v.rig else m
+ return if v then v.rig else lane[m] or m
 end
 local function visible(m: Model): boolean
  return Visibility.presentation(m)<1
@@ -129,7 +155,6 @@ end
 -- Ability helpers may appear before the first combat summon publishes a skin.
 -- In that case copy only the skeleton, classic clothes and the current costume.
 local leases:{[Model]:{key:string,source:Model}}={}
-local bones:{[Model]:{Rig.Entry}}=setmetatable({},{__mode="k"}) :: any
 local function localSkin(source:Model,hero:string):Model?
  local outfit=source:FindFirstChild("HeroAppearance")
  if not outfit or not outfit:IsA("Folder") then return nil end

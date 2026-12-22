@@ -4,7 +4,6 @@ local RS=game:GetService("ReplicatedStorage")
 local RunService=game:GetService("RunService")
 local Input=game:GetService("UserInputService")
 local Shared=RS:WaitForChild("Shared")
-local Minions=require(Shared.Config.MinionConfig)
 local VFX=require(script.Parent.VFXController)
 local Rounds=require(script.Parent.RoundController)
 local View=require(script.Parent.MobaHUDView)
@@ -222,25 +221,17 @@ function HUD.Start()
 			explanation.Text=if winningTeam then tostring(winningTeam:GetAttribute("DisplayName")).."\n"..(if winner==team then "Вражеский трон разрушен" elseif typeof(team)=="string" then "Ваш трон разрушен" else "Трон разрушен") else "Трон разрушен"
 		end)
 		local shots=state:WaitForChild("MinionShot") :: UnreliableRemoteEvent
-		local function drawShot(origin: Vector3,destination: Vector3,kind: string,id: string,target: Model?,epoch: number)
-			local team=state:FindFirstChild(id); local color=if team then team:GetAttribute("Color") else Color3.new(1,1,1)
-			if kind == "Ranged" then
-				if Visibility.visibleAt(origin) and Visibility.visibleAt(destination) then
-					VFX.Projectile(origin, destination, color :: Color3, Minions.ProjectileDuration)
-				end
-				task.delay(Minions.ProjectileDuration, function()
-					if Rounds.Accepts(epoch) and target and target.Parent and Visibility.presentation(target)<1 then VFX.Hit(target, destination, false) end
-				end)
-			elseif target and target.Parent and Visibility.presentation(target)<1 then
-				VFX.Hit(target, destination, false)
-			end
-		end
 		shots.OnClientEvent:Connect(function(epoch: number, batch: {{any}})
 			if not Rounds.Accepts(epoch) then return end
 			local view = CameraRules.view(workspace.CurrentCamera)
 			for _, shot in batch do
 				if not CameraRules.crosses(view, shot[1], shot[2], 8) then continue end
-				drawShot(shot[1], shot[2], shot[3], shot[4], shot[5], epoch)
+				-- Both attack types arrive on contact. A thrown weapon has
+				-- already completed its flight by this server confirmation.
+				local target = shot[3]
+				if target and target.Parent and Visibility.presentation(target)<1 then
+					VFX.Hit(target, shot[2], false)
+				end
 			end
 		end)
 	end)

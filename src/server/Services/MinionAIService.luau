@@ -517,18 +517,9 @@ local function onHit(model: Model, target: Model, _now: number)
 	local npc = records[model]
 	local root = target:FindFirstChild("HumanoidRootPart")
 	if not npc or not root or not root:IsA("BasePart") then return end
-	local position = root.Position
-	local origin = npc.root.Position
-	if npc.kind == "Ranged" then
-		local delta = position - origin
-		local distance = flat(delta).Magnitude
-		local pitch = Poses.AimPitch(delta.Y, distance)
-		local offset = Vector3.new(Poses.LaunchOffset(pitch))
-		local facing = if distance > .01 then CFrame.lookAlong(origin,flat(delta)) else npc.root.CFrame
-		-- Keep the projectile behind its victim even at point blank.
-		origin = facing * (offset * math.min(1, distance * .85 / -offset.Z))
-	end
-	AI.Shot:Fire(origin, position, npc.kind, npc.teamId, target, model:GetAttribute("RoundId"))
+	-- The client already threw from its animated wrist during the windup.
+	-- Keep both positions for recipient and camera filtering of the confirmed hit.
+	AI.Shot:Fire(npc.root.Position, root.Position, target, model:GetAttribute("RoundId"))
 end
 
 local function attack(npc: Minion, target: Model, targetRoot: BasePart, now: number)

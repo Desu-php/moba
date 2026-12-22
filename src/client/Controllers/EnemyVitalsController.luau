@@ -271,7 +271,8 @@ function Controller.Start()
 			local friendly = other == team
 			local owned = player == viewer
 			local guardName = model:GetAttribute("GuardName")
-			if not other or (friendly and not player and not guardName) or model:GetAttribute("RoundId") ~= round then return end
+			local allyWave = friendly and kind=="Minion" and model:GetAttribute("MinionVisual")~=nil
+			if not other or (friendly and not player and not guardName and not allyWave) or model:GetAttribute("RoundId") ~= round then return end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			if not root or not root:IsA("BasePart") then return end
 			local range = if kind == "Hero" then 125 elseif kind == "Summon" then 90 else 55
@@ -281,6 +282,8 @@ function Controller.Start()
 			if not owned and not CameraRules.intersects(view, root.Position, if player then 30 else 16) then return end
 			local hp = model:FindFirstChildOfClass("Humanoid")
 			if not hp or hp.Health <= 0 or suppressed[hp] then return end
+			-- The hidden physical rig no longer draws a native label on damage.
+			if allyWave and hp.Health>=hp.MaxHealth then return end
 			if hidden(model) then suppress(model,hp);return end
 			seen[model] = true
 			local profile = profiles[model:GetAttribute("ForestKind") :: string]
@@ -290,6 +293,10 @@ function Controller.Start()
 				or plate.owned ~= owned or plate.friendly ~= friendly or plate.compact ~= compact then
 				if plate then remove(plate) end
 				plate = make(hp, root, kind, leader, friendly, owned, compact)
+				if allyWave then
+					plate.health.fill.BackgroundColor3 = Color3.fromRGB(53,207,218)
+					if not compact then plate.gui.Size = UDim2.fromOffset(58,5) end
+				end
 				plates[model] = plate
 			end
 			plate.gui.Adornee = root

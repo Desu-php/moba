@@ -1,6 +1,7 @@
 --!strict
 local Services = game:GetService("ServerScriptService"):WaitForChild("Server").Services
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Body = require(Services.NpcBody)
 local Factory = require(Services.MinionFactory)
 local Config = require(Shared.Config.MinionConfig)
 local checks = 0
@@ -22,7 +23,7 @@ local function make(teamId: string, kind: string, position: Vector3): Model
 	local torso = model:FindFirstChild("Torso") :: BasePart
 	check(torso.Size == Vector3.new(2, 2, 1) and torso.CanCollide, "physical torso preserved")
 	check(not model:FindFirstChild("MinionCosmetics"), "no replicated cosmetics")
-	check(not model:FindFirstChild("BowPull", true), "no replicated bow")
+	check(torso.Transparency==1 and not model:FindFirstChild("UpperTorso"), "no replicated costume or second rig")
 	check(model:GetAttribute("MinionVisual") == (if teamId == "Red" then "WhiteZetsu" else "Alliance"), "team appearance")
 	local motors = 0
 	for _, item in model:GetDescendants() do
@@ -32,7 +33,7 @@ local function make(teamId: string, kind: string, position: Vector3): Model
 			check(((a.CFrame * item.C0).Position - (b.CFrame * item.C1).Position).Magnitude < .001, "rest pose unchanged")
 		end
 	end
-	check(motors == 6, "exactly six animated joints")
+	check(motors == 6, "exactly six physical joints")
 	return model
 end
 -- Three full-cap batches exercise bounded instance creation and destruction, without starting combat.
@@ -67,6 +68,12 @@ for index = 1, 4 do
 end
 print(string.format("[MinionVisualTests] PASS %d invariant checks; 3 x %d cleanup; four visual samples remain", checks, Config.MaxActiveNPCs))
 -- Actual displacement drives run; timestamp is the same presentation contract used by AI.
+repeat
+	Body.ensureBase(workspace:GetServerTimeNow())
+	task.wait(.1)
+until game.ReplicatedStorage.NpcSkins:FindFirstChild("BaseShinobi")
+local player = game.Players:GetPlayers()[1]
+if player and player.Character then player.Character:PivotTo(CFrame.new(0,4,-45)) end
 while true do
 	for step = 1, 40 do
 		for _, model in samples do
@@ -81,8 +88,9 @@ while true do
 		model:SetAttribute("AIState", "Attacking")
 		local target = targets[model]
 		target.Position = root.Position + Vector3.new(6, 1, -12)
-		model:SetAttribute("MinionAttackDelay", .65)
-		model:SetAttribute("MinionAttackAt", now + .65)
+		local ranged = model:GetAttribute("MinionType")=="Ranged"
+		model:SetAttribute("MinionAttackDelay", if ranged then Config.Types.Ranged.AttackCooldown else Config.Types.Melee.AttackCooldown)
+		model:SetAttribute("MinionAttackAt", now + (if ranged then Config.Windup.Ranged else Config.Windup.Melee))
 	end
 	task.wait(1)
 	for index, model in samples do model:SetAttribute("AIState", "Moving"); model:PivotTo(CFrame.new((index - 2.5) * 7, 3, 0)) end

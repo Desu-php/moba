@@ -52,14 +52,12 @@ function Body.phase(source: Model, model: Model)
   model:SetAttribute(key,source:GetAttribute(key))
  end
 end
--- Only the bare R15 rig is replicated. All four courtyard costumes are
--- assembled on demand by the client, including for late spectators.
-function Body.publishGuard(source: Model): boolean
- if templates:FindFirstChild("BaseGuard") then return true end
+-- Both maps share one bare R15 template for lane units and guards.
+local function publishBase(source: Model): boolean
  local h=source:FindFirstChildOfClass("Humanoid")
  if not h or h.RigType~=Enum.HumanoidRigType.R15 or h.Health<=0 then return false end
  local rig=Instance.new("Model")
- rig.Name="BaseGuard"
+ rig.Name="BaseShinobi"
  Rig.copyBody(source,rig)
  if not rig.PrimaryPart or #Rig.Collect(rig)~=15 then rig:Destroy();return false end
  for _,part in rig:GetChildren() do
@@ -67,10 +65,24 @@ function Body.publishGuard(source: Model): boolean
    part.Transparency=if part==rig.PrimaryPart then 1 else 0
    part.Material=Enum.Material.SmoothPlastic
    part.Color=Color3.fromRGB(42,43,48)
+   -- Do not inherit the first player's clothing, tints or facial texture.
+   if part:IsA("MeshPart") then part.TextureID="" end
+   for _,child in part:GetChildren() do
+    if child:IsA("SurfaceAppearance") then child:Destroy() end
+   end
   end
  end
  publish(rig)
  return true
+end
+local nextTemplate = 0
+function Body.ensureBase(now: number)
+ if now < nextTemplate then return end
+ nextTemplate = now + .5
+ for _,player in game:GetService("Players"):GetPlayers() do
+  local source = player.Character
+  if source and publishBase(source) then nextTemplate = math.huge; return end
+ end
 end
 function Body.combat(frame: CFrame,size: Vector3,hip: number): Model
  local m=Instance.new("Model")

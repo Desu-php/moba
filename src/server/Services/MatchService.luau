@@ -28,6 +28,7 @@ local Ability = require(script.Parent.AbilityService)
 local Fighters = require(script.Parent.FighterStateService)
 local Jungle = require(script.Parent.JungleService)
 local JungleRules = require(Shared.Game.JungleRules)
+local Body = require(script.Parent.NpcBody)
 local Guards = require(script.Parent.GuardService)
 local DefenseSight = require(script.Parent.DefenseSight)
 local Pacing = require(Shared.Game.MatchPacingRules)
@@ -67,9 +68,9 @@ local function connectShots(remote: UnreliableRemoteEvent, match: Rules.State)
 			if #batch > 0 then Metrics.calls+=1; remote:FireClient(player, epoch, batch) end
 		end
 	end
-	AI.Shot.Event:Connect(function(origin: Vector3, target: Vector3, kind: string, id: string, model: Model, epoch: number)
+	AI.Shot.Event:Connect(function(origin: Vector3, target: Vector3, model: Model, epoch: number)
 		if epoch ~= match.roundId then return end
-		table.insert(pending, {origin, target, kind, id, model} :: {any})
+		table.insert(pending, {origin, target, model} :: {any})
 		if #pending == 1 then task.defer(flush, epoch) end
 	end)
 end
@@ -222,6 +223,7 @@ function MatchService.Start(arrivals: {Player}?)
 		end
 		-- Contact uses current positions even between two lane navigation phases.
 		if current.phase == "InProgress" then
+			Body.ensureBase(now)
 			DefenseSight.Update(now)
 			Strike.update(now)
 			if Mode.Layout().id == "SingleLane" then Guards.Update(now) end

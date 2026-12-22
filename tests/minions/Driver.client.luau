@@ -1,12 +1,11 @@
 --!strict
-local Appearance=require(script.Parent.MinionAppearance)
-local Motion = require(script.Parent:WaitForChild("MinionMotionController"))
-Motion.Start()
-local camera = workspace.CurrentCamera
-if camera then
-	camera.CameraType = Enum.CameraType.Scriptable
-	camera.CFrame = CFrame.lookAt(Vector3.new(0, 14, -28), Vector3.new(0, 3, 0))
+local Controllers = script.Parent:WaitForChild("Client"):WaitForChild("Controllers")
+local Views = require(Controllers.NpcViews)
+local Motion = require(Controllers.MinionMotionController)
+local function skin(model: Model): Folder?
+	return Views.get(model):FindFirstChild("MinionCosmetics") :: Folder?
 end
+Motion.Start()
 -- Verify controller stop restores motors and can be restarted during the full-cap batches.
 task.wait(.6)
 Motion.Stop()
@@ -17,38 +16,48 @@ for _, item in workspace:GetDescendants() do
 end
 Motion.Start()
 local folder = workspace:WaitForChild("NPCs"):WaitForChild("SurvivalMinions")
+local storage = game:GetService("ReplicatedStorage")
+assert(storage:WaitForChild("NpcSkins"):WaitForChild("BaseShinobi",20), "missing skeleton")
+local camera = assert(workspace.CurrentCamera)
+camera.CameraType = Enum.CameraType.Scriptable
+camera.CFrame = CFrame.lookAt(Vector3.new(1, 7, -27), Vector3.new(0, 3, -3))
+camera.Focus = CFrame.new(0,3,-3)
+camera.FieldOfView = 43
 local deadline = os.clock() + 15
 repeat
 	task.wait(.1)
 	local ready = #folder:GetChildren() == 4
 	for _, model in folder:GetChildren() do
-		if not Appearance.Skin(model :: Model) then ready = false end
+		if not skin(model :: Model) then ready = false end
 	end
 until ready or os.clock() > deadline
 assert(#folder:GetChildren() == 4, "missing visual fixtures")
-for _, model in folder:GetChildren() do
-	local kind = model:GetAttribute("MinionType")
-	local cosmetics = Appearance.Skin(model :: Model) :: Folder
-	assert(#cosmetics:GetChildren() <= 18, "bounded primitive budget")
-	for _, part in cosmetics:GetChildren() do
-		assert(part:IsA("BasePart") and not part.CanCollide and not part.CanTouch and not part.CanQuery and part.Massless, "cosmetic cannot alter combat/physics")
+assert(os.clock()<=deadline, "models never entered frame")
+local shown: {[Model]:Model} = {}
+for _, item in folder:GetChildren() do
+	local model = item :: Model
+	local rig = Views.get(model)
+	shown[model] = rig
+	assert(rig~=model and #Views.joints(rig)==15, "missing client R15")
+	assert(rig.Name==tostring(model:GetAttribute("MinionVisual"))..tostring(model:GetAttribute("MinionType")), "wrong costume")
+	local cosmetics = assert(skin(model))
+	assert(#cosmetics:GetChildren() <= (if cosmetics:GetAttribute("Detailed") then 9 else 18), "detail budget")
+	local grip = false
+	for _,part in cosmetics:GetChildren() do
+		assert(part:IsA("BasePart") and not part.CanCollide and not part.CanTouch and not part.CanQuery and part.Massless)
+		if part:GetAttribute("CosmeticBody")=="RightHand" then grip = true end
+		assert(not part.Name:match("^Bow") and not part:FindFirstChildOfClass("Beam"), "archery gear")
 	end
-	if kind == "Ranged" then
-		local pull = Appearance.Pull(model :: Model)
-		local strings = 0
-		for _, part in cosmetics:GetChildren() do
-			local line = part:FindFirstChild("ChakraString")
-			if line and line:IsA("Beam") then
-				assert(line.Attachment0 ~= nil and pull ~= nil and line.Attachment1 == pull, "both tips connect to the draw point")
-				strings += 1
-			end
-		end
-		assert(strings == 2, "ranged unit has a complete bow")
-	end
-	local before = #model:GetDescendants()
-	assert(require(script.Parent.MinionAppearance).Apply(model :: Model))
-	assert(#model:GetDescendants() == before, "duplicate cosmetics")
+	if model:GetAttribute("MinionType")=="Ranged" then assert(grip,"missing throwable") end
 end
+Motion.Stop()
+for model,rig in shown do
+	assert(Views.get(model)==model and rig.Parent==nil, "held a released visual")
+	for _,entry in Views.joints(rig) do assert(entry.joint.Transform==CFrame.identity, "stale pose") end
+end
+Motion.Start()
+task.wait(.35)
+for model,rig in shown do assert(Views.get(model)==rig, "failed to reuse a costume") end
 -- While the observer is in Kamui, keeping the lens on the wave must not
 -- give vision. A living allied wave in the same round reveals it again.
 local viewer=game:GetService("Players").LocalPlayer
@@ -62,8 +71,8 @@ local function verify(revealed: boolean)
 		for _,item in folder:GetChildren() do
 			if item:IsA("Model") and item:GetAttribute("TeamId")=="Red" then
 				local torso=item:FindFirstChild("Torso") :: BasePart
-				if torso.LocalTransparencyModifier==(if revealed then 0 else 1)
-					and (Appearance.Skin(item)~=nil)==revealed then count+=1 end
+				if torso.Transparency==1
+					and (skin(item)~=nil)==revealed then count+=1 end
 			end
 		end
 		if count==2 then return end
@@ -91,4 +100,4 @@ hero:SetAttribute("RoundId",nil)
 hero:SetAttribute("TeamId",nil)
 viewer:SetAttribute("TeamId",nil)
 state:SetAttribute("Phase",nil)
-print("[MinionVisualClient] PASS local visuals, bow, idempotence, restart and Kamui team sight")
+print("[MinionVisualClient] PASS R15, throwables, pooling, restart and Kamui team sight")

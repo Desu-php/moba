@@ -12145,7 +12145,8 @@ function Controller.Start()
 			local friendly = other == team
 			local owned = player == viewer
 			local guardName = model:GetAttribute("GuardName")
-			if not other or (friendly and not player and not guardName) or model:GetAttribute("RoundId") ~= round then return end
+			local allyWave = friendly and kind=="Minion" and model:GetAttribute("MinionVisual")~=nil
+			if not other or (friendly and not player and not guardName and not allyWave) or model:GetAttribute("RoundId") ~= round then return end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			if not root or not root:IsA("BasePart") then return end
 			local range = if kind == "Hero" then 125 elseif kind == "Summon" then 90 else 55
@@ -12155,6 +12156,8 @@ function Controller.Start()
 			if not owned and not CameraRules.intersects(view, root.Position, if player then 30 else 16) then return end
 			local hp = model:FindFirstChildOfClass("Humanoid")
 			if not hp or hp.Health <= 0 or suppressed[hp] then return end
+			-- The hidden physical rig no longer draws a native label on damage.
+			if allyWave and hp.Health>=hp.MaxHealth then return end
 			if hidden(model) then suppress(model,hp);return end
 			seen[model] = true
 			local profile = profiles[model:GetAttribute("ForestKind") :: string]
@@ -12164,6 +12167,10 @@ function Controller.Start()
 				or plate.owned ~= owned or plate.friendly ~= friendly or plate.compact ~= compact then
 				if plate then remove(plate) end
 				plate = make(hp, root, kind, leader, friendly, owned, compact)
+				if allyWave then
+					plate.health.fill.BackgroundColor3 = Color3.fromRGB(53,207,218)
+					if not compact then plate.gui.Size = UDim2.fromOffset(58,5) end
+				end
 				plates[model] = plate
 			end
 			plate.gui.Adornee = root
@@ -18457,188 +18464,931 @@ return start
 							<UniqueId name="UniqueId">19f5e4b75490bb340b33f740000003fb</UniqueId>
 						</Properties>
 					</Item>
-					<Item class="ModuleScript" referent="RBX6C774639A1B9423AB376415BD1E37F38">
+					<Item class="ModuleScript" referent="RBX5895662FC1A65102A5933AFEE6970A86"><Properties><string name="Name">MinionProjectile</string><ProtectedString name="Source"><![CDATA[--!strict
+-- A cosmetic throw lasts for the last part of a server windup. It never
+-- resolves a hit. MinionMotionController drives and releases all flights.
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Config = require(Shared.Config.VFXConfig)
+local Visibility = require(script.Parent.KamuiVisibility)
+local Rounds = require(script.Parent.RoundController)
+local Projectile = {}
+type Shot = { model: Model, zetsu: boolean, origin: Vector3, contact: number }
+local kunaiReach, thornReach = 1.62, 1.65
+local active: {[Model]: Shot} = {}
+local kunai: {Shot} = {}
+local thorns: {Shot} = {}
+local count = 0
+local layer = Instance.new("Folder")
+layer.Name = "LocalMinionProjectiles"
+layer.Parent = workspace
+
+-- Same grip, tip and split light/shade as the weapons in the right hand.
+-- Both are built pointing down local -Z, with the pivot at the grip.
+local function build(zetsu: boolean): Shot
+	local model = Instance.new("Model")
+	model.Name = if zetsu then "RootThorn" else "Kunai"
+	local v, cf, rot, rgb = Vector3.new, CFrame.new, CFrame.Angles, Color3.fromRGB
+	local function add(name: string, shape: Enum.PartType, frame: CFrame, size: Vector3, color: Color3)
+		local part = Instance.new("Part")
+		part.Name, part.Shape, part.Color = name, shape, color
+		part.Size, part.CFrame = size, frame
+		part.Anchored, part.CastShadow = true, false
+		part.CanCollide, part.CanTouch, part.CanQuery = false, false, false
+		part.Material = Enum.Material.SmoothPlastic
+		part.Parent = model
+	end
+	local forward = rot(0,math.pi/2,0)
+	local cylinder, wedge = Enum.PartType.Cylinder, Enum.PartType.Wedge
+	local reach = if zetsu then thornReach else kunaiReach
+	local width = if zetsu then .21 else .24
+	local shoulder = if zetsu then .54 else .75
+	if zetsu then
+		add("Stem", cylinder, cf(0,0,.035)*forward, v(1.15,.41,.41), rgb(87,117,89))
+	else
+		add("Grip", cylinder, cf(0,0,.06)*forward, v(1.14,.16,.16), rgb(51,53,66))
+		add("Pommel", cylinder, cf(0,0,.65)*rot(0,0,math.pi/2), v(.1,.34,.34), rgb(82,96,119))
+		add("Eye", cylinder, cf(0,0,.65)*rot(0,0,math.pi/2), v(.11,.18,.18), rgb(32,35,46))
+	end
+	for _,side in {-1,1} do
+		local face = if zetsu then (if side == 1 then rgb(218,233,186) else rgb(135,163,107))
+			else (if side == 1 then rgb(168,180,195) else rgb(82,96,119))
+		local plane = rot(0,0,side*math.pi/2)
+		local depth = if zetsu then .30 else .16
+		add("Point", wedge, plane*cf(0,width/2,-(reach+shoulder)/2), v(depth,width,reach-shoulder), face)
+		if zetsu then
+			add("Barb", wedge, plane*cf(0,.26,-.16)*rot(-.35,math.pi,0), v(.13,.18,.7), face)
+		else
+			add("Heel", wedge, plane*cf(0,width/2,-.61)*rot(0,math.pi,0), v(depth,width,.28), face)
+		end
+	end
+	model.WorldPivot = CFrame.identity
+	return {model=model, zetsu=zetsu, origin=Vector3.zero, contact=0}
+end
+
+function Projectile.reset(rig: Model)
+	local shot = active[rig]
+	if not shot then return end
+	active[rig] = nil
+	count -= 1
+	local pool = if shot.zetsu then thorns else kunai
+	shot.model.Parent = nil
+	if #pool < 8 then table.insert(pool,shot) else shot.model:Destroy() end
+end
+
+Rounds.Watch(function()
+	for rig in active do Projectile.reset(rig) end
+end)
+
+function Projectile.fly(rig: Model, origin: Vector3, target: Vector3, contact: number, now: number,
+	flight: number, zetsu: boolean)
+	local left = contact - now
+	if left <= 0 or left > flight then Projectile.reset(rig); return end
+	local current: Shot? = active[rig]
+	if current and (current.contact ~= contact or current.zetsu ~= zetsu) then
+		Projectile.reset(rig)
+		current = nil
+	end
+	-- Freeze the release point. The wrist is already following through.
+	local start = if current then current.origin else origin
+	local delta = target - start
+	local distance = delta.Magnitude
+	local reach = if zetsu then thornReach else kunaiReach
+	if distance <= reach or not Visibility.visibleAt(start) or not Visibility.visibleAt(target) then
+		Projectile.reset(rig)
+		return
+	end
+	local shot: Shot
+	if current then
+		shot = current
+	else
+		if count >= Config.MaxEffects then return end
+		local pool = if zetsu then thorns else kunai
+		shot = table.remove(pool) or build(zetsu)
+		shot.origin, shot.contact = start, contact
+		active[rig] = shot
+		count += 1
+	end
+	-- The tip reaches the target on contact. Limit the arc at close range.
+	local t = 1 - left/flight
+	local rise = Vector3.yAxis * math.min(.5*workspace.Gravity*flight*flight, (distance-reach)*.25)
+	local direction = (delta + rise*(1-2*t)).Unit
+	local grip = start + (delta - direction*reach)*t + rise*(t*(1-t))
+	shot.model:PivotTo(CFrame.lookAlong(grip, direction))
+	if not shot.model.Parent then shot.model.Parent = layer end
+end
+
+return table.freeze(Projectile)
+]]></ProtectedString></Properties></Item>
+<Item class="Folder" referent="RBX1103A01EDE4A597AA42D10A86DEF6DA9">
+    <Properties>
+      <string name="Name">MinionMedia</string>
+    </Properties>
+    <Item class="Folder" referent="RBXCA7DFDF91838557F93BDA0A893C66C9E">
+      <Properties>
+        <string name="Name">AllianceMelee</string>
+      </Properties>
+      <Item class="Folder" referent="RBX81002A19D25D555E8C86E3F82517FD31">
+        <Properties>
+          <string name="Name">Centers</string>
+        </Properties>
+        <Item class="StringValue" referent="RBX11B9CC98B82756A784373EB11AA8777C">
+          <Properties>
+            <string name="Name">Head</string>
+            <string name="Value">0.117000,0.145500,0.000000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX81D7BF054B175A0DA626E2CCAA164E22">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+            <string name="Value">0.000000,-0.274000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX38DDB64DF1115ECC94C28F06A6D604EB">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+            <string name="Value">0.000000,-0.198000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBXD29544139DB750E386E3C22553449D4B">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+            <string name="Value">0.000000,0.024000,-0.027750</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX97B10B92A30A55928FDCAAD7F5A83B24">
+          <Properties>
+            <string name="Name">RightHand</string>
+            <string name="Value">0.000000,-0.060000,-0.470000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX6325A13CACE55380B694DF881D70DB71">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+            <string name="Value">0.000000,-0.274000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBXC2DA433FADE357398196828CE2C9AC9F">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+            <string name="Value">0.000000,-0.198000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBXABC0C69302885F8B8D34AFAC102EA423">
+          <Properties>
+            <string name="Name">RightUpperLeg</string>
+            <string name="Value">0.087000,-0.081000,0.000000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBXAE65EFAF068457038468CE5ED144DE81">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+            <string name="Value">0.000000,0.123240,-0.039500</string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="RBXA114115160B05DE4BD0A2CCC4D5BDD55">
+        <Properties>
+          <string name="Name">Surfaces</string>
+        </Properties>
+        <Item class="Folder" referent="RBX7D38340AFAD155C69379A149A3AF91FD">
+          <Properties>
+            <string name="Name">Head</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX67CC3DB35B4B5FE9838191FDFE4B1171">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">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</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXA95E10F623CA5ACB89B93D8496CD4B40">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXB05CF286E7E95239B183AC75CFC4F9B1">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAZUHAHLLJSyASc0Bi/sVIxK4yaA5lG8fB1HgkQx8iipPZpURRN9AfsFv2Cf6FokQ7W+ZAhtaVloyrFxIOUmpcDLhVHKKUPJgpDTSoLQg5CMkwceBjq+jwNdtZGwMyAgwerT9qKpZoDHMozbZVYs877LJHmV9MMy7QLzIQJHH+rTpyjw4TgrXaROXJhRxZTAJx+k6UmnV3qoIWVyaUocwIFAjrRtYGCyQHI4MYDAnGuAITBE4wcwAhnGYSAABKgZOQZAxcTgjMcXgEBRZHAJDC0cwEcCIw5zAAo0GmMCcBRyOeOAA9zAOozLTOHKMHMERjhRHzjGa</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXE1D5FDC4952851B68202581980969873">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX65DC381C438253B1981AE24B3C45AD75">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAZ0HAGILJixwSbUGTA9vbFV9XVV6TgA8RTzs7/jdyf7/nSsAqkW1qDZIjfz97Zf0va1MASNMPU198LTB0tHSBUcTDP0MPfCzwHXnesDOADczNzdmZrxMX15MnysnKytORj7+Y/m02qT9PrxopY2/ScSjVRtpZcHwotU64kM8C0roYgqT22F2suFm4sLFJhgm9+ysH8ZN/lsIUeJmOycEMCBQI60bWBgskByODGAwJxrgCEwROMHMAIZxmEgAASoGTkGQMXE4IzHF4BAUWRwCQwtHMBHAiMOcwAKNBpjAnAUcjnjgAPcwDiOd0DhyjBzBEY4UR84xmg==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX99A58F835D905BE2812739B6B78F3313">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXADCCBE393F605C91B531C424CBF4B71E">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WCUAlUJANINLC5gyTQHSw9YEARB5AUEQdwELocgCADRBQIQe3TE12CPjvga7NGRCFD2Y2uQIXcKK4J+glL8nOjZ6SmxMyLnJifEzYeamZoOMxtiXmIyvFxoWWmpsDIh5SQlwsmDkq+kwTcS8hGy4CNBx63jwK3ARsbGgIwA3V3treUKbS2XOz0Sara1WKrYxSO9IZc7sVQw0SsiK8FEqNkpTTO5FWoGE8VGspJbvRZT2r8imik2WhkKUqjBzg6tfwYQwxLrEFAzY6JgYbEYHJCYsQXmGrQsp3rM0AASE5pVM8d3oI1T1txcNiceGERnMXwrM2N65vlzFrUMLHP6Y2Ef0tq4w9UQKcTxTNWZIQOYcGdB6wlK+oOG6rHI09TdJAOdRehj2s7j4yxq2VgaCas=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX9D44996DB7B259ACB773CDE50A52A454">
+          <Properties>
+            <string name="Name">RightHand</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX18B3C75D0633501CB2AC514B63EA249F">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WC8BaUSAMZdXz8Ab2czEq0X27b1IH0hwP9/Bb3u0n/6Ojw8gM8fAESEqqR9DyXNoF8/9WS5B1nkwS42ZH1oaBNkrqF+5c0gMgVdAFEARQAsZCRUKBo0I6XUFztK+mJKqaOkjqaU+mIdTWjmiy0009E6RkxsX6zT9ur0uT5XD6nT5+qm+Ii+jpHtlQLLWEqBba+7q7OmEjFeqPifVFZhfLOmExtLK2hGHtJfiggIevR4YCuXxZHLNZCVtePqaoEcOapyCRxQwI0BApiqMSPqVpt5shqIV1SbebIaiFd0bYbiPNmmQrV4G9qGWoziUBzRxxqxqTYV0xPTEwrZ5yIXWigzpswKY1II8yXMCV9K6LLrMsIuhC1ZtnyQpYMrU65UmRLlSZMnGzTJYEmSJRckOVJkSJEKhmz98NjaCvLjxwRdXQOD2gQatKbNn0B9/gwKFNZnT9ifPnn23MkTtqfOnTl18tyJM+dNnDpz0rz5ShPnzZqvNmvSfA0RxA897JDDmRtqmCGGAYCYqKEGTRUUFOrVGgDDIuoGEFhCQQUTTtMYw6hRTRaNdaUMUKUMaaT6GxZCPvLs5mBIT37mmB6ezuOIDs+CQXugn3yoAUM9+PCLugPTKDCw4snx9N58PzPm+fAxunf4Rzwd3oEG1ISEGZHHDFad05jqiCI+H+XnNKPShOeDMu+QDkAxi5gB3fyQT0lFgAnoOtBIFWV4clWVnLOa6UEzaRNt5k0nKbOZbOCE0BzhCOqg5Ag1UIx9fc5TvvaUTjoiZ01MdEDRoD3cqUery1M3i/T5jM5/</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXABBAA64656F7594384F5668D4F4D1AFB">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX07077C17170A5806A4B495C381DF0C77">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAY0HAHJLJSqAqVoDUsHYVN1HXk3QBHpJ9OTLy0ZiAmYrWGCf6C/45Q4Bv9hfhKhZKVMvLB0trXB0wtDP0Ag/H+zc7GxwM/MyfblgOsHKycoDJwuMPEcOeC4/Nj4G2Fhx/OPwZ5XB6v1HzQq7n8HIzQm7s6rdR82p4YnrRa52kLHXcouY1OBmrcWDvRzkdiOkRqdn8L9CLCSsNZ0hMCBQI60bWBgskByODGAwJxrgCEwROMHMAIZxmEgAASoGTkGQMXE4IzHF4BAUWRwCQwtHMBHAiMOcwAKNBpjAnAUcjnjgAPcwDqMy0zhyjBzBEY7UMRhujAE=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX1420C253E2465DCBA7EA56D1AA1691C0">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX54B321B4245A5482BCADC158ED8039DE">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAYUHAGILJSmAGWoNnJ3ZTeLQTYJQZDDcrNJ3n41TURBI/Yf9sB929YbfsF9iuFmZAi88LT2tsHTC0dDRCEMf/Oz8bLBzM52ZXjAzwcvKywMrC5w8Tw54Lkc+Rgb42Lj4i+NPSovVe9CaVHZfi0Y3aXYnVT/QmrQ6wjO6+sXGYkuuyOQWOXuFDhZrkNyVkFv1w9Xif4UIJ+w1M0MwIFAjrRtYGCyQHI4MYDAnGuAITBE4wcwAhnGYSAABKgZOQZAxcTgjMcXgEBRZHAJDC0cwEcCIw5zAAo0GmMCcBRyOeOAA9zAOI53QOHKMHMERjtQxGG6MAQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXD57DE13C4E735D92B96CFA7EF609141E">
+          <Properties>
+            <string name="Name">RightUpperLeg</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXA90C2AB514B9526E8564C46B0A2A1777">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBcBC0OAObURDtAhU5rLwWjO15W19SlWxPiNEV3am/k1zE8NTJwrdQUI8tCNINRshH1YJRTNINRFqIZ4ZQZ8vLdpNw7BT0AMwAxAL3SnKy3e6XNQWBnWm8iDSwAgZmTx8BeaXMi7b54tV/nvs70Y2CoE21nel+72a8j2sbHY+A/rxbqdrM9DwiPGzxZ8uSCJRMc+R4Z8n1gcbv4Y3s9/MPBr+hFre+sqL32IbtnWlHrOy/O3CTwkFlcvQWLnjg06NASg474s+fPEHvuzHkz54c3O6w5s+aGMzOM+TLmhS8rbLmy5YQrI0x5nPJBC9h1a9cBbg1g1qtZd7y6XHVq1Ryn3hj1adQan87YdGnTGJe+mDQ5aYvJKx4tejRFeaiBmifJsJ8BAMOa8hBINUIiwTQtBtDEKTTotLKEyCdj+PhgYEenGBNn0I4xbkhFiRDPJpIkjcyuK7OjfRIerpHvdF6fW2rsoQZLeKBRPeALfSpNv5hl4zsmBBU8R3DQ1WPLoTURwvzjYONuIA9RpXa01UybllZt2JQDqrH7DtfwpKGVISLUcjD1ZZ7PzUQIgpSJZY8HDWtPUTkPxUkPdk42P15rLk9Jo0bAlEaeKg==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXF1CADFD6917D53E49E467909C4854009">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXDE1D7B7D8F1B5F2B9FEC9D1E7D505A39">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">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</string>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="RBX8E935E0999045D1EB168AE8E85168823">
+        <Properties>
+          <string name="Name">Pixels</string>
+        </Properties>
+        <Item class="StringValue" referent="RBX72ED96BDC43D52D5B80E016539CE64C0">
+          <Properties>
+            <string name="Name">000</string>
+            <string name="Value">KLUv/WAE/xUNABQFgACAACYtOf80RYiLd4CQZjdEVyMrNzhGWKi0w1Jgd1hqUO7p2P73MzVCvMPDISg1MT1RllNFknhbaFRGWTk22NvUi5B3w8arUl9lqayTAAAAgyaosg9yM/IXdgMSwBf8//+zb9wOAYCWa9a5580lnNzmzSWc3PPmIpzc8+YSTu555RJO7vPmEk5u8+YSoeimOsc8hpCClOaYY0ikIOUcsxhCClKaY44hJEGWc8xiCClIWY45hpAEKeeYhyGkIGU55hhCEqScYw5DlIKU05hjCEmQco45CiEFKU9jjiGkQEotR44eOXrkyNE5hpACKecxRyGkIOU85hhCCqScY46pkIKUs5hjCCmYco45BiFFUs5xjiGkQMo55hiGFKSckzmGkIIs55hjEFKQco5zjEIKkpxjjiFKQco5lAYNGjS8To8enWMSUiDlHHMUQgpSzmOOIaSQlHPMMQopSDmLOYaQginnNMcgpCDlHOcYQgqknGOO0ZCClHOYYwgpyHKOOQYhBVnOcY4hpCDJOeYYohSknPX5pzRo0KBBg4Yn7MgdbSs=</string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="RBX7F26CF5DAE5E5138B456911A20144A6F">
+      <Properties>
+        <string name="Name">AllianceRanged</string>
+      </Properties>
+      <Item class="Folder" referent="RBX9A2EDFEB8E225A91A51373AA648BD040">
+        <Properties>
+          <string name="Name">Centers</string>
+        </Properties>
+        <Item class="StringValue" referent="RBX5ADF29B9A2B356B1B9A2EB91E80D18BF">
+          <Properties>
+            <string name="Name">Head</string>
+            <string name="Value">0.028528,0.140500,0.244000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBXFC6E51B32CFB5181BA28873DC1C828EB">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+            <string name="Value">0.000000,-0.274000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX6A1F769E36E7518597DFB03E55C708D9">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+            <string name="Value">0.000000,-0.198000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX989E3EEC92095D31BF1B6F9B8D85479B">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+            <string name="Value">0.000000,0.024000,-0.027750</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX6D9B501DA3BE5AADB53521FDCAACFFEC">
+          <Properties>
+            <string name="Name">RightHand</string>
+            <string name="Value">0.000000,-0.060000,-0.470000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBXB1B5FDB16D285363BD28697032B3F1AB">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+            <string name="Value">0.000000,-0.274000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX964D6F199E2A5A5DACC5532E6B0E1AB9">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+            <string name="Value">0.000000,-0.198000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBXDAEC25DB5F0A5B2EB6C1B36963E52285">
+          <Properties>
+            <string name="Name">RightUpperLeg</string>
+            <string name="Value">0.087000,-0.081000,0.000000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX7BCAA76A82B3589BAA97DC149D0E5B08">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+            <string name="Value">0.000000,0.380000,0.369000</string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="RBX8F10447B1A6B54FEA0900F1AD35038F4">
+        <Properties>
+          <string name="Name">Surfaces</string>
+        </Properties>
+        <Item class="Folder" referent="RBX61B3FE97F46F5D72B5D1E6A3C99CE83D">
+          <Properties>
+            <string name="Name">Head</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX5D68189367F052CB9DADBE920BCB5A26">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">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</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXCFF28B8147F95BE7AC74E8C051E79658">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXD88D533956215A308B625A78D3FC3336">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAZUHAEKLJSyAqVoDC8HsdVt5NUGNAfCV9L+epTsi4wz2SRfYJ/oLfrFfwF+7rUjaZqVMAScsHS2NcPTB0M/QBj8X7NzsTHDzwMx1ZoHrAS8rLwOs3DiZnsyYPkc+Rl58rFj+8vi0yqL1PopWWPhZlBydsJBWtvsoOjnM4EnOdtG51sLUjphbhLgX2HCt72Fqz61ez+K/lQAn7nVdITAgUCOpHlgYWAAcDhnCYEYUgAhMCYRg/gBmcJhIgIOgbJhXIOPmcCYxxeAIiiwOgaGFQzAjgBmHGQEEGg0AgRkLOAyxwAHuYRxGOqFx5Bg5giMcKY6cYzQB</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX85C47F2DF8D650DFAA7608A95A015742">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXEF48E938828F583CB238BF82013ABFC3">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAZ0HAFLLJSyAqVoD5A2DsS4TMQlkYR78HuGlZ/nFOgZ4NkD8gl/sE+0l5IlqtxVJK9kyBSc8LT2NsPTB0dDRBkMX/Oz8TLDzwHV6XWB6wM3MzQAzN16eLzOey5WTlRcnIx//cfxJZdF2XzUpLPwsItysWDgp633VrA7TO4SzXnyutSC1I+QWIe4FNlyr4kFqy41hijCL/1YCnLjXdIUwIFAjqR5YGFgAHA4ZwmBGFIAITAmEYP4AZnCYSICDoGyYVyDj5nAmMcXgCIosDoGhhUMwI4AZhxkBBBoNAIEZCzgMscAB7mEcRmWmceQYOYIjHCmOnGM0AQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXF05A1C3ACDD55DD991718C6B05CEBB0B">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX75421EF54DEC5A6BB50504A3B882136A">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WCUAlUJANINLC5gyTQHSw9YEARB5AUEQdwELocgCADRBQIQe3TE12CPjvga7NGRCFD2Y2uQIXcKK4J+glL8nOjZ6SmxMyLnJifEzYeamZoOMxtiXmIyvFxoWWmpsDIh5SQlwsmDkq+kwTcS8hGy4CNBx63jwK3ARsbGgIwA3V3treUKbS2XOz0Sara1WKrYxSO9IZc7sVQw0SsiK8FEqNkpTTO5FWoGE8VGspJbvRZT2r8imik2WhkKUqjBzg6tfwYQwxLrEFAzY6JgYbEYHJCYsQXmGrQsp3rM0AASE5pVM8d3oI1T1txcNiceGERnMXwrM2N65vlzFrUMLHP6Y2Ef0tq4w9UQKcTxTNWZIQOYcGdB6wlK+oOG6rHI09TdJAOdRehj2s7j4yxq2VgaCas=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXF190102C86D053A1AE4AE557076813DD">
+          <Properties>
+            <string name="Name">RightHand</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX8331809D8B3856EEBDAC456A120EA5B2">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WC8Bd0SAAZeYEAA72ozUNC/EOdF3SM0haoUF0bI/193acl5KDaLXfr03Bym8IEENLDhBhsssIAHFvggAgsikAEvfPwT23yGiEwBXQBUAEUAqJOM2xDt9MmIjD4Z7URk5LrRTp/MdfuJ+WT/xLhuHCImuk9WqXtV+lgfa66o0sdyhQ36OES612w2a8UwjlJprVj3mvbZkkq8cJHiX0JJnX22pBMaRypuQ7mitxQRHTseuOpVbfR6DVRV5ZiaWuDGjaheAgcUUGOAAJ5mxGja4Wy5Gu4jJ4Sz5Wq4j5zQOJvJy9U6lInFHVAHxGKTZ/KCPtWIDtWhkJaQllDUvhYraiQCLYT5EmaFLyl02dLlhC0lZOnKMkJXCFeqXPmgSgdTtqZE2XrSZEmTDZZkkORIkguOFBkSZEgFQa56dFxd/ejRY4KsrAgGfdLs6XMmTZ49d/L02TN2p85Ynjtz6oTNGasTJ+xNnDlhbd6saRPnTZk1X2XarDnzleZMma8hgvihhx1yGHNDDTPE8EKAl6iBSpOSgkK9WgMAwyLqBhBYQgEFFE7TGMOoUU2WjHUlDFAlDGmg+hsWQn44Gc/pkKL8mDt9Oj3PEWV49QedgT75ogzs2+DDz+oPTKNgYNmT8zSZGc6ZT0yH/+jqw3NDk+UaeECfkDED6DBHVXOOqR0BZs9e/pxmFPDo2STPN6QHBNBDZ1c535BNRQTBKbgeeKSIMDQZXvnu7Hr64Zn3ie/5z5Pr2Z888OdgjmFEe1ByhBrIxr7m5ynls6pP6UaN8D3XjgEFg/bxGP4I7HvJzMd/PqPzHw==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX156FA00B7EDD5FA28C1468620290E668">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX88D046CFD06252849E5E773123806723">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAYUHAEILJSqQp1oDAACTOtA0Z3d3/ZQSv7m5Z//fjvjZj8TiIrHYJS/P799WJG2zUqYnLB0tjXD0wdDP0AY/F+zc7ExwM/NyfXngusDKycoBJwOMTEdeTJ8fGx8rNk4sf3l8WmXReh9FKyz8LEqOTlhIK9t9FJ0cXvAkZ7vI3Ou5SWxqcbsW2HAvhrmFEFOr17P4bx/AiGtdVwgwIFAjqR5YGFgAHA4ZwmBGFIAITAmEYP4AZnCYSICDoGyYVyDj5nAmMcXgCIosDoGhhUMwI4AZhxkBBBoNAIEZCzgMscAB7mEcRjqhceQYOYIjHKljMNwYAw==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX58F157F8676259269E10CBFB412BBBD5">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX268C98258BCE5EEC8AA5717C0848F92C">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAZUHAFKLJSuAqVoDNjuDl2qUgEkgMLqK0kOC9LIxZQZ09gL8Yp/ob8oQ8Iv9RdJKtkwBKzwtPZ2wNMLR0NEHQxv87PxcsHMzfU4neD4w8zKzwMsBK8uVAZbHk5GTFSMfG78xfEllsHZfJSnsfgYPTlLsSqp6XyXpw/Pu4KoHG3sdNwOLGtystXCwV0PcbkTUGJ64GfyvEAsJaz1fCDAgUCOpHlgYWAAcDhnCYEYUgAhMCYRg/gBmcJhIgIOgbJhXIOPmcCYxxeAIiiwOgaGFQzAjgBmHGQEEGg0AgRkLOAyxwAHuYRxGZaZx5Bg5giMcqWMw3BgD</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX5DFBEB6D919E57B5A641AF279BB43945">
+          <Properties>
+            <string name="Name">RightUpperLeg</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXF29F6E181ADB58978A7B08882ED87258">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBcBCUOAOaURDowpU5rgLxLiUFOSo0M1IWBlBeR6Gh7sgD+YcSIB1jIQmcoQhGKiCZkoQgFMIQhDGFIOEJDLrWRlHunPQAzADEAPxN2WXP/TLuLyM605kZbOCAig10+C3+m3Y22G/Pdgp4bO9OfhSJvxJ3pjfVqQc+IIyefhf++m8jr1f4MIJMXTHkyZYInDyz5LjnyXeBx+zhke138xcOv6EUt8KyovRZCu2daUQs8rw52AAEQmtXVXI+WWHRo0RGHhhj0Z9APf/bcmXNnhzk3vFnzZoY1L5wZc2aFMSd82fJlhC0fXJm8skF//Nr1a49dd9yadWuOWZuvVr16Y9Uap0adOmPUGJ82ffpi0xaXLi9dcTnFpEeTngh5qIGaJ8mwnwEAw5ryEEg1QiLBNC0G0MQpNOi0soTIJ2P4+GBgR6cYE2fQjjFuSEWJEM8mkiSNzK4rs6N9Eh6uke90Xp9bauyhBkt4oFE94At9Kk2/mGXjOyYEFTxHcNDVY8uhNRHC/ONg424gD1GldrTVTJuWVm3YlAOqsfsO1/CkoZUhItRyMPVlns/NRAiClIlljwcNa09ROQ/FSQ92TjY/XmsuT0mjRsCURp4q</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXFE40DC1E20185FBCB3BA00F47F9C56C8">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX4D60C68C9EBF5BB8B79E9BAA2EDABAC8">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBULEV1AAqmGCJEEEBsZThrpWiMIEpRnDAJSUJ+5/0OhqA5lA9DEVW2jYKGxc9Ne0cY2wCGDIl97btEYNLU8t7oBsWmRXOUtJg8I4iXKQVyAvsB3gF5SINBcUwldH5BcYHLN7AsSKaSRSLCP1OwwrmiNTrDsA2RUyLeoZWn84LioD4Ok4pWIifGMnyGLCrymXw6j6lkyuxD9nReUFz0CTHK03mKMBKf5shE8yjrGNUZLSnVpkWmRaJ5pkWmRZ5B1M05IKmUiJBZonmYRNHD5ROQFZ3f8ilwucI5297AVrgsSCCroSkPbE0zTWbOthVPCcwKF3UEuXxCQtLhyNm2wtUAXSbGISoCWUnTDp/LJz9fhWKe5qDaaIewCo2mxqYRU+A6QomZtDxaQnqBpGKpJIlNkIoOIXB4wEnHyMhqdGSCyFDwDJ2fUjBw+QaWBfm3Z0gobPqRGpJwypHCcEhd//pAQg+ffgomhklM45Sz/lEt6MPlmAbxxtPPM4wiKFY9/RSMHpFKn35CX1hsmiMzxSLXoulllGQFMwTBQotwzJFZqFyLIhwLxSLXQiq2UDJTLAuti8Lt+kEzBNkIglSsSSd9FkUWRW4YHWMNkmWcVqzSSaOmViqVkX+EqCbzmJIbR0lCKIy7mI/XAbmH2UTybrl2v7VbDlbbBFWZxFMqd4/OTxm4XAtiwU4VlUEqb2Ay6PigY82CtPIYNrV7SqChP3UO4xHIeUfyCjJwHQL886KqZi8CD25QAj4GTVJZnXdWJdTjkN1BvbJ7k2CSbUpA6pO3nHbaZvFB24chQEe2pwEBVpmAAKtMQ3xFTSDAaeOpRU2ns6pMQ3zTxpW5KVbmpliMUrxzW4yy4l21i+SfXHUxSkqVIkn+Oe3muSveVbtIqVMgUi6JK6ZA5Kr23JknHClXnQKpKhNXONLpLM/dtqVcmCeqypNtjRZjMBbjMAbjPH+xF3/xCfZiE9zFXNzFJZiLSfAWa/EWj2AtFsF4zmI8h+AsnuIrd57iKcbiK75iK67iKqbiO98ZBE9xne2guM51/sB2trMHlmIpjmIohuIOXGcO/MRO/MQb2ImbmImXmInpvMRKnMRInMQaGIkz8BHP+Ygx8JzlbMRxNuIijvMFhjMRw9kCE3EFfrMQv3mIhZgCB7GbgxiI3czDP9rMwzw8gX/4h324h3tYAre5zRGYh9W8Y81qVjME3uEd1mE2szmH17xmHFbzDafZhtP8gG3YAdcwmmuYhtE8w2eW4TM3YBlmwDH8dAzD8NMvbGYXNvMCduEWLjOZy6yAyczCYxbzmBOwmBFwmL8cZjB/eYW93GUvq3CXUxiFuYzCB5jLBnjLWt7yCWvZhEs4yyVMwlkeYSxfGcsF+MpWFuEqizABrvIApvKUqSyApyzlEAbhEA7AIBxlKD8ZygD4yR/s5CY72YObzOQlJ3nJSk5yByPZaSQf2Wkjryby6iITmYObFnLTQxZykJlWmumllQby+rbLlliqem5+SjdIvFHVKyxcrZZptVomqUIpqpQkn0KpHEcrST5SVCmpHDdrLAuZYY99VA9+tkjRGu2qYo0mYvQwVOTXNGdUAtMWUppSjqMoSogcxpaaEB0tbRE1ac9osIMPZ9fgSH7kSJ7BjxyDz93I5y53Iy/yuMM97hcc7hacyN9O5BX87UMu5EEu5BQ8yIHc7T/u9gn+4z7e423vcQne9gjO4zvO4xB8x9POpva0p13H2c72HF/72nFc7Wq/8bSf3Qbaz372B27jNu7Aa7zGaRztaJ/xszdwGY9xGWfgMQ7jz5v9+Rc3+wJ38bK7eIuXXYGTfexkZ/GxJ3Cxh13sCDzsYP+617++4l5X8a6jeNdTHMUPONe3znUDvnWsa2Ud61g/ca1r3cRLvMRJPOtZH3GsU/2q6lSnegG/+tWtLuIiTsCrXvUBTnUBPvUQn7rUQzyAgzjUQTzqUAfgT3f60z/c6R7e9KU3nelLV3rSkZ70Dkf60Z1f77zR1xed6M0TncObH7rQmRd60JmevNKe9OSXV155oO/3f9WTbnSkoxvdaElHOtKQpprqRzva0X/caD9m9NSMXvTUUkcNddSKhjrRiD40ovv40HxsaEIbutCEvsGD3uNB2+A9rsF6jMd6nMd4fMd2XMd2TIPreAbT8RzTsQyeYzmOYziO4xgMxzBY0G8s6EC/8Qt24zZ2Y0C3sQtm4zVm4xa8xn9W4zRG4zM2Yz/3mc99ZsF8XsFlvOcyVsF7TsF6HmM9k/EYoxBLY9H2bNF2xp5tAytjY6yMZWBjLIx9rtk+98Wa7QLrYsvWxbbYslVgyXZsyZbFjm0CK7ZhK7YIbNiC7dd67deuWK9VsV2LYrs2xaLYA5Zrt5ZrDditPbFaW2K11sSWWBKbtVibtSMWawvYqxWxV2u1IpaArVqqrdoBlmoF2KkNsVMrtSE2gAWxUAtioxZqAdinddqn/bBO62GbdmmblmmXVmmTFmmTtsMi7dE6d13nGu26RUu0zSVaDtvcoRVa5gpt0DJ3ucrdVS7Q7n79yfWrn7zkI0995CFP/eMd33jH/3njoWeMHnro/ZzxjF/89NNLH330ioee8IiGJzzhE494xPf54Q/P54Y3fOEJf8MHv+eDt+F7XsP1HM/1PM/x/M7tvM7tnIbX+Qyn8zmncxk+53Ie53Ae5zEczmG44N9c8IF/8xfu5m3u5oBvcxfO5mvO5i18zfuuxsz73ve/q7mapzmao/mZm7mZ+73veufbu971zsL5zvcVXuZlrsL3vvcUrncyH3MxH3MULuZhDuZfDuZ5//IT7uVd7uUmvMtLOJdvOZeT8C0f4VqOdy0X4XgP4Vl+5VmO5Vdu5VV+9yqn8ruD8Cm3+5R/cLt7cCmHcimPcijv4HV/8rpz8Cff4E7O5E7e5ExO9yVP8iVX8iQBhD+oU2xwo0lJUh4pTGNjFrCT+WAZNW4TwM8ClpgYJ0IVFaRaDrOLv9R9XTzwuq4v/q176eIH01VvtE1TtIHsWl38nu7UFzO1rQVS1+Tvx42pcG92ekRGy/00ZJpdd4LmnxMweC4dn9YwTQ12JngGppE5b8esJ3dWRnrGKdTEDz4cveaf5goTYuDE0QyvLjBxGpTxmwbAudEm4D7b/zm2gztpftG7hm/PjoM+2Dn4G9Ik3+ffD/cxxn2WybHBacD+MIVHLM9ckOtE6HRsHAuQDk4iExfx5Eo6zWciJWWKlKkuhMOvneRE79k2p5uzjxPdFJhxJn+knOKYWE3Pk+ykWX8UdgpNokzap3qMpsF1RHyYC//ENumkY/IVpukfoqccopxYTkxMWudxDnPsSWyya/Qck+HgPMIHE9yBvOlqUON8UGkyBXS2Ru8AT+U3PjGIzOpDnYF0psQ2tNAM4CafzoKpmCYn7iQ3NU7CE2YeoaboOSEnMk3xz9Qx+1PGmrBz/emyyQ3s+AyGdJ8T/sRm0qRjGHSa0hMEHjKMHLKEaUSztenyszFx3ncAnUaaZ6XRsY2Az595XgNpPWjjc2vwBmXyccBu2ZTLLCbcGHzEg9FjGeaWgReliyO9Zpp091xzI0edD6A+TlE7oGBaptXxWRifRyeLBnn1IdPOD705Q3cuMPLQzHnPw8BktnvqB53fKTUumGz1ucyd/J05ctJHVNqMa6Q8z0/Jno32U2UUxPnV1FMz+iimaPPTNfu8cZtldnqm6e8c/oQaOZ8uDR/EDw7buMU1XXSWTDLtNImTt6l2Gg0xY7I1paEJOmk0yTdzh49NM3Jyz4tP9k1+4sY3mNh9FuATPaMmE0PpqNITwh8SmdFYGroT5ghzT8CzVke7GTzJnNIcMNLPiDaQTOwDKzWgjWFz+Cpz5bChHEhNYlI/wHh9DoxEku9s6zeAGKYNqT7Mb4pJ5GeFTXef3afLk2ySmXxkdEo7kZr0mtCRZsUoeHo9Sc6Sn9hAJneEne4zqD1p4ImeUZOAydoTw+nDcW78UN/EdkJ6kj+/Bs83JpUnI0fRGLMMkhEUnoAbWE8ngzsyGl9sRgN+JexIVdJUzYwCB+Ws26BxKGQK+rMNnFFO8seU4VSm+cQ+OadmXkzOEYTDVCIjzE2A57WnMXzt/LHQAQIzoUxzp0snOwgweS9jUvwT2HQnhcnSTIJZZRrJMTSVIXmfqdIJzxXP9p0/mIszrVPrj5j14OBpsK1dB5MHWN+gx8eDh9EgIwVZVZThLJoVNdgYhtONOYhCBxZx9P9Fk11/gj4mDWZHchkQaM/VGJA27egWcwL1tJAdY5Cbj5839xPw5i9zD5K51dwM+8zap32us51C0wWTUp/7uZPcmUvpHCtNNeojvs2guIFG5XrkXG6ZK/vlMd0OND6ezTLJgudU/pnracwxG42PrwQn39QsR8fnlA5PgxmFQxoSk7YWx8RnYTpqNjLTyNlhzzHRtKeZ3wrKVDpRm5Wa2APOhFHd1DsJncKfFhkoJvpAa0SfOjv+3d0EmpJJ7mRGE8ahD1kjh4AmKlPGU8NZOuG8MQkx3R7px6Q1IM6ImmuCHOA8vQyf1UYFmPwk/DN3FIN36gLokeBBeNRIVWeW9bINnMGdSfjZ7mjT4CScvBUT3iKbKUpFU9FPgMzo089maGrBNJpMkonuyZkm099zctBEmFnDdAKb8iRpQwdnxEcbRhOHJCXzpSkWMz/g3ItzisTRrwMcm84LG/BeymACg9PjltOPHpj7p/NgJBB/4OmDQWNwy3XckHg3YYJTXNVNwXB2B2rCYQrJzDZ8pxP0UD/mkMf1ge4RTOJ5jneMNXb82Vu68ztIhsGd2cSZrQ3MV2bhLkydwoP/cJ4QUxd00nyb05gwnJyqhKdqACZSO6PH0pP+KLNfwhNNdVDcneKaQ2AY5xo0Kj8As9BezlSsZnbAZ2K4pHmDg7bjNPMwwBFvHsfgj7x5GRZX1nHh5mf0JQ0t2FAUY6ExriGNe+Swz8AXIRnV6c5m3UhPIAHBfx5gCB3zUMYUe9HdE5vRXEiN3TCLlV5aaEiuCjJF9HQB</string>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="RBX8BEC67F002745381ACDC5880FCA9F964">
+        <Properties>
+          <string name="Name">Pixels</string>
+        </Properties>
+        <Item class="StringValue" referent="RBX5BCB2C40125456B3BF1D1CF96A9CB39F">
+          <Properties>
+            <string name="Name">000</string>
+            <string name="Value">KLUv/WAE//UNAHQFgACAACYtOf80RYiLd4CQZjdEV6i0w1Jgd1hqUO7p2P73MzVCQzk0a1FAuoBMvMPDISg1MT1Rknhbhkk4aFRGtaZ9RjMx2NvUi5B3w8arUl9lqayTAAAAg2Sosg9yM/IXdgMSwBf8///Db9YOAYA25xizzDmGWeYcY5Y5izHLnGPMUs4xzjLnGGaZc4xZ5hzGLHOOMUs5x5hlzjGVZc4xZplzGLPMOcZ0QmeQoEFkOcSQUj7mKIQ0hxhSymOOQkhpiCFLOc5RCCkLMaSU4xyFkHIohpRyzKMQUg5iSCnHPAohyyEMKeWYYyGkHKKQUo45NoSUQwxSyjFHUUg5vlChQoUKFSpUxCRLOeYoBCmHGJKUY45CkPIQQ0pyzFEISQ4xpCTHHIUkySGGlNKYoxBSGmJIKYt5FELKQgwp5TBHIaQcxJBSHuUohJSDGFLKMY1CSDmEUWo5cuTIkSOHcSLlmKMgpBxikFKOOUqGlEMMScoxRyFKOcSQpBznKIQphxhSkmOOQshyiCFlcsxRCGkOMaSUxhyFkPIQh5SymKMQUh5iSCmHOQoh5VEMKSVm/ikJEiRIkCDhCTmyWNsK</string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="RBXB3B985D1FA5B54D59B546FF82E8F7572">
+      <Properties>
+        <string name="Name">WhiteZetsuMelee</string>
+      </Properties>
+      <Item class="Folder" referent="RBX56654F06ECE452DDA5E38235EBD8420B">
+        <Properties>
+          <string name="Name">Centers</string>
+        </Properties>
+        <Item class="StringValue" referent="RBXFDD602D78AC854218FDFBBEA75CD1AED">
+          <Properties>
+            <string name="Name">Head</string>
+            <string name="Value">0.000000,0.263000,0.125720</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX846A6113709F516681A8E6F030C6F0DD">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+            <string name="Value">-0.130250,-0.601000,-0.220867</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX28FB56E2623B5B5F810F29CA93795E99">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+            <string name="Value">-0.013749,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX745DC77EB42D5541916CA1E4257645E5">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+            <string name="Value">0.000000,-0.011250,-0.032000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX49BEA63C01665A89BBAE6EAEC4C1160D">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+            <string name="Value">0.130250,-0.601000,-0.220867</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBXFCEBF5B3057658A5B4B279C185EE14DE">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+            <string name="Value">0.008415,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX66B80C6DF21256FE95CA82F011FBD082">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+            <string name="Value">0.000000,0.532500,0.079000</string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="RBXD8D7FB4F26A551FE83FECED3EB1F88CF">
+        <Properties>
+          <string name="Name">Surfaces</string>
+        </Properties>
+        <Item class="Folder" referent="RBXD6C07AA2A6BC55F6A10BB77169F9CC71">
+          <Properties>
+            <string name="Name">Head</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX4D8BB452804D580E9DAA13044B731FF3">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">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</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXF03F028F5F2B57D0B2453AC713240DA0">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXFB89FCAF7CA057AAA50733C9996404BB">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBgBu0YAHanj0aQ1NYcZEgFyvrn7S5ZmplxNMdMmzsyS4aWuK/ulK6v4Lxh8Acv0nVapGC2oHt+TX8ivV7gvWbfeAXhBVsAfi1Zv+uPJSQFiACMAHkAWm+bUfrBPKOU7P0ocLgke41SVhjMM7mBLvdGgf+t1nDJCruQ6ObsyJqrDb+pGNYmaJxBIYPYIzC9HB4cFMiy9YfbZkOce4/Chnwqho5HotCqmoLtaWZK1JYkmvmpnc1VrZ5rJ8n9YkCHnhYExK37GNzh8kgSYf6UoDdHG5bUoEvCTldq+zVzrl0wcEyrmrNRxavoB70mvaltGZjNiOEJotdrBrQrRrHAIxtr1jzsH5cOIFB0tKuRxSkuVh+uG4e3vTujPeTY+ue+bLtWW2m7XKntF/Qjb5qQ4YoZa6+SO3WdqnAu9U2qxrlVZMESdTuNjGIv2hDYVo20zLUGiOcU+v30CpJgrndAItBvvNHgu/Jytc6SNtdMc80HpnlmmWOWeXnMML/c8ssut8zyyiqvbGCVC5wygQcsYJQDfLLy5MiPGze5OPH14QAuWXhw4Pcpcwh5cFL5xIUYIqNPmdIioogqpe7w9UAr8kSijK5uf8SiWpGl7w2pRbVjytpqwQInHDMGqT7ZKDy5sRdfAW9Yw1trnTXWGb4aw1ZXTfWFp5Z6agtLXWEKRz1hqKE/7XTTEmY6whBeWumlH6x00kgf7eAGG1000UITPbTQQQP9M9AM/vm5zz37vOCenfPcnOedmytY55x1TnDOODO/mTmCbw6AmKhRBkiGMChJSdIY8MKyqgMQQIICCW5Twxg85QmHoWDQwyTmH3DnPCNvTiMGAKaTLIyeSOwJfJkn4Zjj0QbGGjw2pQmG81maWczSYFizSIUjm0iXc2DMwwvaeTuphJPIZBtb1lpDr6/RrwfbzmxzLNfQGFFvecIPawKjDQOTITi1gBEOcj5MRiYEWG0m7RZvkinpFz/8gOccGKFZrDG2Zzbop0GelgY5apv2JEYQYVRMI5gUhnDoMIUwqQ7B0IZeEBxDeGADRpq3DRAwDyM+tzdggblT1KjeaFEF</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXF4D7FFCF73B85F189141B733F51A981B">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX912C3C11262956ECAE4D0C53AA81C5C1">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBMURAGYbZkjAlFVr23/y7xugmtoC2xQGeDgSpbPk/hSg98WpRjDyVjSzcwB8JHKoa+Z/hyidHqwywPoF4KNjeAdKMThRRuLhraVw8/D+lgJgAFcATwAcVoT5Igq6RRAjohWTOcKE000H48JlY1XUHhnWgAqdGJvQ2Elp2apTMYi0oYXJLsZQ5lmZZBRMQdgcDWdOkEok5OTAnCNFIsdUEpU4xG3SOUSe+zeuhCwNS5X9EX/LxhBFICcM5RWH1BU/uzKOEKmHIFUL1TGizlRJ+ZPuOAVMP6TpN4CWNwq5kfWlFrZCZYfTRHmwhF+LWMLevg+FKvWWJTRrtagFRJ5jfaj/kgWqZNZ4PkvBIr0zWHZs2QuOrWDYLMNOMMsIfr2yygc2cIEJPGABBzhlAKPsujXr8ZNXq06N+qZNUX2UmPHExPPkkrEvTlpsYRCbyp4lC0wy1vhxhA6dr4oiX9hnC1e4Z54pvFvn3TvrnDPON+M84ZttrpnmmiVMc4R159Y9c26Zcd/GHfNtmF+2/TKEbT+4tsu1Hexyy7Rn027wLGWoMQaaiFVQklIaAxDDKtYBEDCCggmKSA1j4Hklam6KzcEen3DsjEqQCRIBOUhmvF7HMD/96fUoK+XQVsd3yMmhfuoFI8Boxh2IJ7izJjO7MgzUFFLFNEWRJ+8Ampn4o7qdeXrYzEVIMyhyLuYblQ6D70nNQG3IjBLMYebzsB8KvW16xfAY/4BEmD0P1kyhR3SSYTgwY5uCkHegrwI=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXF31A1657783050C48B58C9E076428B60">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXB288CA065C6253FBB9C8FAA5BB24EB2C">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAgBwUVADbebUig2tUcfPqQvogftsBotmSeUXjUA4XYQJMCTqLAGq3G+BawDceASyG34Yqmpob6rdFVYirWi8VuHwTd7j2G+igPbRJJySAiSQplAGoASgBcti8oX0ksjZdT28NDiXg6UcJGXTYsa0etdoNkyNqMUsKYeqv38BE14Z6ukECwHLbqLmW5obt4qXDsA8imBd4lxiB0bXNHIbpK3Z+KlTf1J3XRtWh1FKo/dd1Tsf82V96KVvNsI+XkTx77WZCZ1nl1DqHuWlKVTYbEneCWFhcOa6X1gbpDwNr26h4xCvUuXh1CY47dz4suJULzSpFmqwvOFIJSMY1OIhrEwmKjjkxaanZHU4yQP2R4RUBkUdiqi5BDWUedKuWTriRdvK0Uiy9D+OcHO7jBuhns84IV3DPPOydYZwTnxp3zbZxvtn1gmw1cYAIPuGaaa89cW8AzyxyzeswBVgcwzLRhfpn27HT0dJfRz81lm7csOwd/usY0njFwGccYxr+dbvrFTLu4xSxesYpTjOKllfZ94qRNXGKkSTxiER/dO8Qg/jBvD3fYaA5vWMNFZxjDF7ZwhSlM9O6hJyy0hIMGOkKAtKixBjhM67UGAEMqqwMQIEKJBCkFhzHwwRMQ7dyLUW+gztLipDEjwG5x2Cec7jQ1HlRqcsZfGUwNvk1Pg1HBeTm4gc9hciQHbwZe5svgRHzOBzXRmagiw9sDOOmA8IfkacaAx2TokDzJGOBkfDQkm25gAHCm9NBB2wFWM3bACpwngxPw3DZWcvBmYGW+DE7A5mzQE52JKjK8PYCTDtAvM2pQyqx0PFPQoBTmmumilJoDYOOcwzoDVqHNhTgtLDPcZHSCoCLImh2yMMBDrizeFN7LpJugMy04EtDMDY0IdJkMkoyEVQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX652173AE8EBF51978C35FC23A0745978">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX41FCF4ABE4B850EB9E6D40A2EDAC1A88">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBgBs0YABZnjkaQ1NYcbE718N/MqIvSd/b2gD+Rfn5mBllY11TBgKyQJ5Z2miqjOakCXCHNXURZQlNFp78CeiW1nURbZKcoEEv1TUQIZZMpiACNAHUA79ow7X10w7Tp+2Jrm5y+w7S7OB8dcO852iu2/lOlbfIuLiupeoSG1VLIYz3RFVWmkNvwVBwC4tiy26s22+KYO4TFumnDgG9cLRtM0o0YZKfWDmZOVTTnjlGoxTKhUJs70YlLMd4ePX9eNjRyRwiiLwirNLo1LdLz5WRtDB1clR4TN+9ntnINAVTTEhyyavwYni3XgxJBI+G0a7LbBY5t3Yxo0iWEAt+1Lai11xDGi2Q510EuH8Dqcqgu0QzoNcMVwl55aNGjnYEpfrkv2Bx6VFfuB4SaTPKWGalpuqmtUVYGS9wGe7ZGfYMN2lSTXYMwGrK9be1KXVWoSne698X8Scd6qx6VrtaeiOc+XjHfi3wFlck2CeN8s80021wzzTPLHLPMyWOG+eWWX3a5ZZaRH0de4OMEXnnAAg6wygBOGWXjxYkPP1l4cPd24L/Zfa+Ph7LSAqZD6sdF2LEIDwWOyERbXloezwkOWR3QEiViQpagVKjCZeHLG86ta0tVVjGKRNmvotRl6kGFAWN9tdXSq46eYaoxPPWFpbZw1FBHXWGoKTxh6BJ++rnTEW6a6aUh/GDnSjt3sNINTprBSB9tdNHNiW6+YKKHFjpooRUcNNA/+/xzgn1m3vPynnlevrPOOeuM4JwPrBxn5QYCgJmoUQZJhjAoSaXQGPDCsqoDEDiCAgluqIYxPPVJDqdokLfJ5zmgzmlG/tyjHFCnC9WNMmnEMn+a1/WZ6xED3hxsMlUThhNmObOd7QFbBs6mRmeiyJ5P/Gl6lPNSUqmwnXw+Pn3s1xJLe5vVfjsYaWZLYqSGqjegRibkMCc42nA5CuEpBYy44Pme/E0QXC1P1RJ/kqkLLh77invORn+mtcbkmI3CWwxBJPxcbdOfjJEijXTTCybHEA+5TS1M3iEasq8f4tuQDjCAq/MdA0Lnd4Rm9gasMm9qlimbIao=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXAB35B99E5B565410926A074ABBC1E593">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX5CD3F7D280875C21BDEC1FA7C6B45F44">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBK0RAGbbZUjQlFFrEuPbNRoIKPiN6bapoQO//VmyyIAMf/JmOIkO5bhXoqckOMQerKP8uzeDQxajIzQBM/xUHyHGtkmj4CUlrN17y723TAFgAFgATQAYKIfQxBBQTIUQEEOiD3IG7ulnbSMKxiWqPzxWReYgMfJwqTiVsN5T2AHpgk3imfFm23pLsTQkJQvCk6lIZc3cXIfzCgdRTC9ETeHJLFNJY077aHwR+RF0qu7RiOLWFgJgjLoi9AFliL4ey7SqBD8AhUH0xkh91OTsuSd3RBLw5wpd4mPtxZn3uDnwrmZxavDpqA1y970icmd0P0d/SkaX3J1NvSISiXnSzdH/88RP6WwS2rFGangIu27NunXKrBW8GuXVCUYZwQc+WbWBTS4wgQcs4AADuOTUqMvJx+vi4eD0gdwSdYMIFztGFheqxb1VGqyLG3WcOkeuroiLzWkpzFBfiDdXeGcKT1hnCd+2nbPtCOeM88023wxhmx9cc+2aaa7t4Jlpzywz7dmyYZYdM8wNjg07NoNhL/jlll92uWWWV369ssqvZagxBpqIVVCSUhoDEMMq1gEQMIKCCYpIDWPgeSVqbopN7ILjZ1SCTJAIyEEy4/U6hvnpT69HWSmHtjq+Q04O9VMvGAFGM+5APMGdNZnZlWGgppAqpimKPHkH0MzEH9XtzNPDZi5CmkGRczHfqHQYfE9qBmpDZpRgDjOfh/1Q6G3TK4bH+Ackwux5sGYKPaKTDMOBGdsUhLwDfRU=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX33EDEC42E9F25A2EAB11E498096CD229">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX4CC5EE0CC5B752A887AE663E2FE25F20">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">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</string>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="RBX10E7F27352D15C4398912FB255BC7AF2">
+        <Properties>
+          <string name="Name">Pixels</string>
+        </Properties>
+        <Item class="StringValue" referent="RBXA7891DB9B1295AB6885135A8273803F4">
+          <Properties>
+            <string name="Name">000</string>
+            <string name="Value">KLUv/WAE/40LAAQFgACAAGp7Yf+Tp4XM17eBmWV1i2m8zbCAlnkmLTnTu3I4U0T+99hmhFeFom9RclSAmW14jWWjsoCCmXCuw4WYq4Kerol3j2t6lGyRpHQAAACC6ajCT24G8hd2AxLAF/z//+Pvb/qfYsgpxTTknGOMOcox55zzLOecc845yznnnHOWc855zjnLOeecc5ZzzjnnnOWc55xzlnPOOeec5ZxzzjnLc84555zlnHPOOcs555xznuWMevTIkaNHjxwRUkwh5znGmEOO+ZxzzjlnOeecc85ZzjnnnGc555xzzlnOOeecs5xzznPOWc4555yznHPOOecs5zznnLOcc8455yznnHPOWZ5zzjnnLGfUo0eOHD165IiQYgo5zzGNOeSY55xzzjnLOeecc87mnHPOOcs555xzznLOOec8yznnnHPOcs4555zlnHOec85yzjnnnOWcc845ZznnOeec5ZxzzjlnmZj/UY8eOXL06JHQIfO0rQ==</string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Folder" referent="RBX0C4D210D4F9150D7B52D5FD055E9CD22">
+      <Properties>
+        <string name="Name">WhiteZetsuRanged</string>
+      </Properties>
+      <Item class="Folder" referent="RBXEA58882458945F54A5F0763B80146C45">
+        <Properties>
+          <string name="Name">Centers</string>
+        </Properties>
+        <Item class="StringValue" referent="RBXE7C11BAC1390544090684FF7F235AB2B">
+          <Properties>
+            <string name="Name">Head</string>
+            <string name="Value">0.000000,0.263000,0.125720</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX6829C784A9EE568A91D3E93EC107AF48">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+            <string name="Value">-0.013749,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBXB8948B636204561BA23E91FF89D45B1E">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+            <string name="Value">-0.013749,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX327B6CE28B5650DB9CFF2E04EAC08FA5">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+            <string name="Value">0.000000,-0.011250,-0.032000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX0F28F526F5D954CDA51675BAE759EC7E">
+          <Properties>
+            <string name="Name">RightHand</string>
+            <string name="Value">0.000000,-0.060000,-0.520000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX453F6D42166F5EC485D5175913F3C455">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+            <string name="Value">0.008415,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBX58D85CDE98A95E53ADF90384260C586C">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+            <string name="Value">0.008415,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue" referent="RBXEF58A33902FF57219914CA97433062A3">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+            <string name="Value">-0.044697,0.577500,0.697334</string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="RBX007FDCCCCFE5590A8AED4A825A898F16">
+        <Properties>
+          <string name="Name">Surfaces</string>
+        </Properties>
+        <Item class="Folder" referent="RBXA3E3363AC3245B9189AE2E79676FA6E0">
+          <Properties>
+            <string name="Name">Head</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXAF012448FCE75BCAB19CB6CCB38FA2E5">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBIGG1TABqFfB1DEChuZzhk73aUXt0RgJUlKW8iBJkp3CJAvhAY8e1UoiTcX8nqItewzJMk33DiHUikT8FA1QoB58Bny0lzSakJ2d1kCvUB9wGgAcwp89o7qGEOSZVE6VXEcocs50YNwyNzlEpDRm69Z4dN7gnsR0gKTQySZtonDfMmtYktmxnR2TZnnXvwBkAHvFBhr16xNuDIiseeRQp1RZMLBMJxZAUGwo0NXCtOwaGwQaYHBsAsvNHO6zTbafPof+KZSSLGcRAKDsTswJ0sw2vC1NHnRoekHJJXY9XHC2idkPTZ7FLkQg+1Qz9ur++KrQ3mA0uq8+9KFRVAxSqzGLPKq4lBpBLntDtQ6DypGTH6qENEdQr+kDjoMIi7Xr+5gnsYfeHcl6bM299tb6C4K+5FM+fMOh+/9ryFy8C4N877aAW4JDyEUyBimyqRtHNYJ6Ak0pkwStbCbBwMQosln10AN1nJZONgDdH3zXtS18I4OKp1spJym+Cdnci4Ls2t1pmZ6R3iZIv+bRGtKfP64DCkeZLgBAkKnQJMFESJPxg0t6JYztyigbgZCKeagP3ZuIkhlqOERhENn9jbczwxIwm1pIRGBQcYd0wUQdjsMhGwxlKZEPMdmMeWA7fqepyKW6Hoyy7BETEapqZoa7x52CY05r+kL6EcUe3wmE+DNoRF2mqUK95MSeR2ZvOflmvWjE270tm61TVtj0PKVmaX6w1o3R7Z/19lk+fMbHJmxcCZuSbvzTiij/7ORVBYI1a1NJl7uJJ+EVcvH+ueKxlzq1p3JfvLXnYgVUB/ToZWq8mrf9oVXLl4rC520H2CZyi0RdpW1atU0nlfV8jtn6nGU6TySiveGWkmocjqV2WNLZ7KwVjw6jgHVbcqYcxXQc6GLNTBYJWAfYrXuHZ+/Hh7vHzUl7l53CXv4ttIPdUda77NKUyqZZhL1YRzLnkD24tD3dJPXvULXCWOqoaJM8RT6zMOg3dQXzbDh/AeFm1jbKM6JFaLDbtiO7gC9VTrlrYRpqK0isFk0ayQMFU2RqK9xovVKtiO7IX66K12MaF2UYw8AWuDEks7JVuk6qcNlKWTcGDsloLoO5j5vvxr8Kxq8hbcxmQEscjPz03KGmgGNUxGZsgQ00LrnIKVWjaPaVCGMeQsMJ47uRTSHppsspXJCTJXDnQzlhaCHUGkdfPGx1UXZ/IH9A6R9saFMDnXipC06mXJUVZaYt2WC7ax+7htWy5MGDKFRPdJBmFI8JsTVppY6qnJQsTJB5xS4GOSpZ6ckVQO2I9TkPKKT8LTCcY381KWa8vmPdxavZSyB1kLrMxZA4G9ms2ySysbFPFOdqND4pEDIiubWN+IwCgkhce0eAKS83qOFoHYzmVsKMuspdTpTMiXKYqr0kFoH2lcbelbMW3BZOGsDxOn3g8mjE7Bt8SdjqDCV8arZbsYx+jAf+CAV/Ik/zuS+93I/X7kRt53B17kRM73Id+7kDfwIAdyvecd73fHOwO/u93r/uN0n7vcfXyB9ziP73jc4a7jb9dxBf72BI7AD7gBz3G343gBv3Ebr/G20/iMr33G2b52GY9xGH9xF1d72tHe4iy+4mdXcbOX3ewpXnYCTvaxkx3Fxy72sIM97CcOdhP/ute/XuJeJ/Guc73rA5zrWx9xrWddxEMcxD/cwzucwzdcgGOdeqxfnXoNt3qGV53qU8fwC7dwqUcd6hX+dKc/fXqnN53pFL70CVd6AE+69EgH4EeXcKNHb/QIj77oED50CCf60IUO/fPQB/1555t/3zzz790v/y/fziA8kp50c4LONk8655EcUXOLBZzzSA2vSec8crXS0pZlmqK4WtPpMtLVcjKUZaZX0J6ji6hIHkmyvPyC2uHJ888JTl4FJcrylQxql2cM0J8cUfYD0+vZRaVIVCQLOOzh8itIGqXuV8PLIk1ePeuwh1eyIOmgFEB/aWmUY5heL6I1jun17/WJimyKYt2z/GJuLb9+vRj/dEppNxntotUardU6rdG6RbPos2bRK/qsVbRZl7VZp+iyJqDJeqzJGkWPtViHNViH9YkGaxP91V791SXaq0l0V3N1Vw/QXL3VIzqrR7RWZ7WIDtEfOkSD6A/toTv0hu7QHHpDC9BYTW2svmpqa2irrmqrztBVTdVTfaGnGkNfaAst1VAt1VEN1RX6qZ36qaft1E3N1EvN1BR6qSe0Uie1UgfQSS1tpD5qpAagj1pCG3W0jTpCR7uoIfRQQ2iiHmqhhvazoR3Uz3Z2s5n9ttvL7v63/c/fPnv58OXHhw9f++ytx/567Ct//fWUt776yX9wD97BA32D/zkH3+CA/ueS73M+l7yf9zmf77nkHQ95PXd85CGv5493fJ7jeePv3M7rnM4Zr8Ez+OLnXM4VD+eKj3M4T/ybu3mbs/maq3mao/mZI97MMXiZk3mZX3Ayt+CHr+AUfMzFPMzB/Mu9vMsNz+VbnuVbruVZXngsv3LCW3mVU/mUS/ngoxzKn1zwTi74Ce7kTc7kEjzwEXzJIQiCPqhyFE5BZIoksZEOYgukILr2EqAjmIRDxHM1BjSRYTvTbz6z285kNq2d/Dyho9uBkRp+8jke8v78q2E/euYAtfDs5sTelG3PKW3YzMPshDf9Tr4e2ghlxKiem9AYoxo+h2aoG0EzXJs1gzD5NqHgMc2Dz8j/JKApOHXPgqM13WyNTYZszZtxYKoZwTxmO8MkZvLHec+Ic+ZP68YgY2BOnHgx9iyVTpBNMzbeTP2nt6lsGTei4JwqfpaZR0w8nOzVXP50bCoe+gEdb97CjOjJcetjHbLAYZ2epz5bbKa3x1GrMUUSN05E2zQkR27NofLjnyfQ0IYxttYcyjz+ETQ0xTxm1NvYOEoNTRoYKZmmkNmMeBrbRu2hVoMjO83Hg/HJ2aItKIB2vJo8gWspzd8NoRqqRG3uNMPXjAfvzTTwAHgK5zemzzRk8D/npkGcgCB1n0Of2E1tkiHfQDFwbJKTw2/MDE07+1CcJmmTp8XTEZiENoHL2Y0daAaCg5PnmHr4zmx4PvMPgFMBH3tCNtrgbTBxPJhu1qH/VBn4m8PggXua8+F5pxuejTb73MEnaDADxCzzx2TcM6DLNGMP70d0YMz0GYfmKc8K5z9nQJlMWZjxJ+QczZ1XzMfVB2RNM9bwdkQHxk43w7DgedH5pxheZpFg5ER+IJ9b2P6c+Rm4M6WBw98O/Jrb8ECM88mTnBju7qcTJs7c51uQu8+gz5xNbZDhdywPIp9rqqGdM/F5zzXATIBu7An/UA9R7+SxySRT/Zqdock5IC/GX3WzOXkGcwwzvYo5n6gwC02D62TW6OQqHtx5DdOJqs/g8cY5UxE6UZCZq+30QA0TDz64aPIJw3aaQg2unMjoQQDmY5Z3EtPDxpmMCUCYAwZMEDxPznltAvAfiiebQxszA5oOipnp/M+MVafloLQcfbve82PnTj08zyHhRnyibqg9h3quGElsqoGH8VkGHZhrEMWBznHPY/4gws6GmdQ217dJzMWZ6ZtHewE3Pc/xJJsTKkLp5xtxiuYjfoibJKoV</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX01270E30370D50FEBCDE783281115668">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX7374B6B3CD1D598EB66F4D35F94E1F8B">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBNURAMabZ0nAlFVr23/y7xtAy+4QXcWOMBAKlXhsOofsY4aON7BjW/3HyQHwEQNKbjpyMZTaRSDg0T4bAU+G4CTOQXrV1kbwUgYcbW98+zsFYgBYAE8APA0XBNoiClqFDyMiFRMagoRTDfeyYjXjnrA6LoxBFdqNSWLooJQ06zT8IWVgQZJzEYw5diYZ/VYPNUdBmRKkswhrG9eHQ2QYZBgrwgqDtpuUDgHN2hxVP5aCZ8o1heawLQS2xLBH6lJ1QyAWhc9VucaHlUNQqlRvjGK6Hjl9VhyjfGuHdZ3Gz9Vtspt1D3VdV+jckKJqDhL4togE8u73RFWJd0kgOrNF5Q/QQ25P/D9TqEroTNez9BMSsF/DTvBrBLte2fWBVzZwa5VTLjCBB8xawAEGMMonm7y6nHy8ZNWpUYvfdE3YHSNgPDHtPK1eXBap7HVbCJtOnmsKzd23fUZGGTyO1KG0FVe4ZwpPmOedJZw759w654zzzTbfHGGba6Z5ZpohPPODcd/GLfPtmG3Xtg1z7Zddpu2yg2k3eHbLsxncMsuyY8tecGwFB2SoQQaYiFlGSmkMAMMy1gEQMHKCCYxIDWPAeRVqbo6RgRpb67b9vt/XD/ZVHq9zmE5/ej2UVTbgAeM9BLtQMYvQEY42AwaGCcyopNlRpPOZtnux6jA0szAZZ0TU8UfPkMBUsmteP2qb/UmNCHHQakY2WRiS4eqMYrI2pMOdEKNMDtakB5x4UtsANWAc4bmEwcUmMfvj7ohcBQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX1DD6C9383C785C3193DC22A5E493A83F">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX64B37D5922A2599B9CCAD3754589923E">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBNURAMabZ0nAlFVr23/y7xtAy+4QXcWOMBAKlXhsOofsY4aON7BjW/3HyQHwEQNKbjpyMZTaRSDg0T4bAU+G4CTOQXrV1kbwUgYcbW98+zsFYgBYAE8APA0XBNoiClqFDyMiFRMagoRTDfeyYjXjnrA6LoxBFdqNSWLooJQ06zT8IWVgQZJzEYw5diYZ/VYPNUdBmRKkswhrG9eHQ2QYZBgrwgqDtpuUDgHN2hxVP5aCZ8o1heawLQS2xLBH6lJ1QyAWhc9VucaHlUNQqlRvjGK6Hjl9VhyjfGuHdZ3Gz9Vtspt1D3VdV+jckKJqDhL4togE8u73RFWJd0kgOrNF5Q/QQ25P/D9TqEroTNez9BMSsF/DTvBrBLte2fWBVzZwa5VTLjCBB8xawAEGMMonm7y6nHy8ZNWpUYvfdE3YHSNgPDHtPK1eXBap7HVbCJtOnmsKzd23fUZGGTyO1KG0FVe4ZwpPmOedJZw759w654zzzTbfHGGba6Z5ZpohPPODcd/GLfPtmG3Xtg1z7Zddpu2yg2k3eHbLsxncMsuyY8tecGwFB2SoQQaYiFlGSmkMAMMy1gEQMHKCCYxIDWPAeRVqbo6RgRpb67b9vt/XD/ZVHq9zmE5/ej2UVTbgAeM9BLtQMYvQEY42AwaGCcyopNlRpPOZtnux6jA0szAZZ0TU8UfPkMBUsmteP2qb/UmNCHHQakY2WRiS4eqMYrI2pMOdEKNMDtakB5x4UtsANWAc4bmEwcUmMfvj7ohcBQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX71DB4C7C9C2157E8AEA1AABFDAB5D957">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX74B18197BEC958FF898A75A4F3F9BB0E">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAgBwUVADbebUig2tUcfPqQvogftsBotmSeIV6pJ0QYcgphlECY1WnQ7sO4huvEr+uC0ZKsCimb7tkMtF/uZxHdPxK63XsM9VEe2iQScTSRJAVlAGoASgBct68oX0psjddT69NjiWg+WcJGXTYsi4fNhpNkyN6MVMKa1IvXR6/IKQfMQv7AdNiqy7QFh7qUS5XjH0E37e8yMQqda6s7Cs9V6v5UrMSlPql7rkWrozD1patPxf5bXYkrWt3zjeXkTx57mhCalnllDqHuWlKVToZEnuCWFlcOi6X9gbpEwNr26iIxDgFX3yE06tgBwahokZoXmkRbX3KzIaeV2ZFJPINYWGzUsYmLzQ6pyhESyAzPKIhsClu1EZIo67hzpYTSpaSLt4Vq6QVDGOgHO7jB6gz+ecEK9rlnnhO8M4J159YZd8443z7wzQYuMIEHbHPNtmm2LWCaZ5Y5XeYApwM45toxw1ybNvo5+svn5rNlz3ZZdgcHbuMa0/j3jGUcY99POw3jpl/s4hazeMUqTjHTS/dGsdInNnHSJSbxiJEWcYhB/GHeHu7w0RzesIaNzjCGL2zhClO46N1ET3hoCQsddISAtKixBjhM67UGAEMqqwMQIEKJBCkFhzHwwRMQ7dyLUW+gztLipDEjwG5x2Cec7jQ1HlRqcsZfGUwNvk1Pg1HBeTm4gc9hciQHbwZe5svgRHzOBzXRmagiw9sDOOmA8IfkacaAx2TokDzJGOBkfDQkm25gAHCm9NBB2wFWM3bACpwngxPw3DZWcvBmYGW+DE7A5mzQE52JKjK8PYCTDtAvM2pQyqx0PFPQoBTmmumilJoDYOOcwzoDVqHNhTgtLDPcZHSCoCLImh2yMMBDrizeFN7LpJugMy04EtDMDY0IdJkMkoyEVQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBX73909AFF83585073997123351772EEAA">
+          <Properties>
+            <string name="Name">RightHand</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX244C0B4475C65B849B1779D4D5E70977">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WDQAwUNAOZSPjdArbMGQOHWhzjDjiQPil5VRdGrnsm4df5RFJ2mTDs7OzsX03L+9/zf8b/nf5/7drm/yx2T371TMwAxACsAF1WxLppWFYu0ab0oaUuji35pRNpQJMkumlmtlVlY+bEaqw8rMxur5if3dP9DUWv94yIBlSsL7O0dcPdz2gBzc9cpU97W1s5QJNNqZHMX+KaVSYkLRJFe55baUubgp/s6X2daA49vHm94M8OaM2teOLPCmC9jTvgywpbFLR8sbnA4eHjB4N2fd3c3wd/fAweHDPLHHnfM8cYaZ4zxxRaXiyYXXTE5xaFBh54YtMSfPX+O2DPEnTl3fpizQ3Wo4QYrVFSotRzwwqriBhBYUoEJhQtjw7TkibIxtyM9K/MUPiB5OhfnMAPepM6DDOAU4uBOn+A0kmY/6kg0Jznh/WRzRoy7YTMq5/DnNlfT/AFtQjYjKJwRjyONCRiJPhO2OJCZQawwMXByQ3pACGUzJ3O+AU+FOcuMOY4yCi6M5lAc+c95nEKdqTuRMu+ZDJlrlMn8OB9nvOxwmaE+0yh6xh41</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXFBCFB10DD6CC5610B38CA028A4A1C10C">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+          </Properties>
+          <Item class="StringValue" referent="RBX31AC8AA707325138AAFDE17B8E74E102">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBK0RAIYbZkjg0qg12Ln/Y4iHD4Za//3VoYAfURFZ8zz6fI+EloSeFg0HTsroMlYg0nOzkuY2RH8ZIwMww8+7lyJIN3F78MB4ELv3lntvmQJgAFgATAAWqAZxxBCQ7MQPD0PjjhJG7ilobySqxSWqPzt2VdrQkTleKU5m7PckbkCqYJN2aD7atuJMLAFJzXz4YiqSaVOddHk3s2oQwfw+VBTfzDKZMz6rPiJhQXgEnat7RJbYNYWhi4pC7AlfjEAey/TKDDsAiUGUBkmBtOTkuSY3RJHw5wo90mPtzelWvQsv6xQnBiCPzih7/ysqe0b3dzSoZHTL3tn0KyqJ+Kzj7uj/SSKodDYJ6dghMjgEu27tGuXWCGZ9MusDn2zgApu8msAlD1i1gAMMYJJHTo3avJy8Pi4eTr/HFVEzgFiBg1x5oVRcXI3RujnyxpmjuzZPSMvNaUm8UFmMN09YZwlHOGcI476N8+0H43yzzTXb7OCaG0yzbZpnts1gmWvLHHNt2rNfng3zywuWHVu2gmMn2GWWXW6Z5ZVVhq1yyrBfAWWoMQaaiFWUlNIYEMMq1gEQOHKCCYpIDWPgeUlsdqrN2KXjc1bDbJgMzEHjwet1DPPKn16PslIOa3Pch4AcqqdeGHFmM+5APMHJGppbyjFgU2gVUxdAnvQBNTvxj+I4m+Ggm4mQZlDknM03Sh2GHyYzA9iQNFo2R5nPw3oo9LbJBcNj/AMUYf5gcGbqHrFTbMOJGcdkhLwDfRU=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXB009A53FBFDF535AB2BCB5EA078C5066">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXE7F1F917F2C653ABA66260B1D2CE2136">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBK0RAIYbZkjg0qg12Ln/Y4iHD4Za//3VoYAfURFZ8zz6fI+EloSeFg0HTsroMlYg0nOzkuY2RH8ZIwMww8+7lyJIN3F78MB4ELv3lntvmQJgAFgATAAWqAZxxBCQ7MQPD0PjjhJG7ilobySqxSWqPzt2VdrQkTleKU5m7PckbkCqYJN2aD7atuJMLAFJzXz4YiqSaVOddHk3s2oQwfw+VBTfzDKZMz6rPiJhQXgEnat7RJbYNYWhi4pC7AlfjEAey/TKDDsAiUGUBkmBtOTkuSY3RJHw5wo90mPtzelWvQsv6xQnBiCPzih7/ysqe0b3dzSoZHTL3tn0KyqJ+Kzj7uj/SSKodDYJ6dghMjgEu27tGuXWCGZ9MusDn2zgApu8msAlD1i1gAMMYJJHTo3avJy8Pi4eTr/HFVEzgFiBg1x5oVRcXI3RujnyxpmjuzZPSMvNaUm8UFmMN09YZwlHOGcI476N8+0H43yzzTXb7OCaG0yzbZpnts1gmWvLHHNt2rNfng3zywuWHVu2gmMn2GWWXW6Z5ZVVhq1yyrBfAWWoMQaaiFWUlNIYEMMq1gEQOHKCCYpIDWPgeUlsdqrN2KXjc1bDbJgMzEHjwet1DPPKn16PslIOa3Pch4AcqqdeGHFmM+5APMHJGppbyjFgU2gVUxdAnvQBNTvxj+I4m+Ggm4mQZlDknM03Sh2GHyYzA9iQNFo2R5nPw3oo9LbJBcNj/AMUYf5gcGbqHrFTbMOJGcdkhLwDfRU=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="RBXE9E0644955BA55F58C66F13BBDB0B272">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+          </Properties>
+          <Item class="StringValue" referent="RBXEBD6AE4027655AE6B8FC16C0F1C99053">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBmGAVTAGp+QBw1EIhLwwFkq5H620YVCOlDNhcuisoDCoDx3+gzooggyMbhPnUVdFN49zLyHUzcB1yy1hbxMgXpAeUBkAFY4DKR7vWiosowfGXQffIXk6yQJlWj1qkIKnDLAEeMqbEvtecLGcvbdxQ9+5g5yMhCZV/EYb6JwIWibB3QsKAH+8cFo8nGJ3VCYQmWz7kFM24+4fivKqnEJ68KpEmxExaQ2wcenP83ZjKlu8UYlQ2xbexqmagsDNEoJqzIScJyTqQ27DGyC5+qmV7z746DLroHpu2GcYF4o2BDzstxEC6OwGgkTl3bS7hf6AjMeeSDlbklRtRe0LGHzXAFYxWVJjvCT0oJuMd6ac0OirEw5U4Wdps//8lTUwNFRu6GcJgtF9Qb8eTSnwOGZLCgiDCFFx4LX4CysKnAGeUMSBXESS1VsPU0dVQPdPO6X5RgdtIA5TwLhK/dL7xpFBaCqOYjI4YvLF19BZfGLY8TOKO0nSFoMFcZ8Flg6c+UTx5glSbmRUoll5Yq3RRQdZGKVQJ7YgMJFseO9DB6RBoHVfNGEXL4LHMqItWK66Q6pJCq9Cgg8l4xlXEi5HQyThRAxvfLCQeKCtxWI1xYDMVgtWlHBRXvj23K11TJjarSRfGymFTsM6xpN0eHJhCUwbPs2YVSKj08h6xit/DJZZw0cV17ZSXceIpNyl/eqyU1SIecTqSBvBi+X9C9zCRPX7uHsnET61tY7DTdvniRpgvz5/nz/Hn+PH+ePytxbV52U8yf588lckS9iRPDY9N3JLdIaSEsUIJGQpAgDy0WT1RUxreBlPHBGid2CaNO0CxBkpQ5DGiamFkJW6miCss1OKBZSawg69uRZorncXLthONnJCQFQx7X/jcO3Lya6QiS8wBkPXJb+90Vp1Z8wazkxCq2eij7JUInyNe/yYlVbPVQ9kuETpCvf5MTq9jq4fhP9kuETpCvYER/w4yh2ZfpZlKVSy2YQybdsVy02cNr7S5yxWgObjrh/vmKZUp6oYgw3xfR+MukNWZiyElGekz5G1kRYMMvGsQGEM7y1QICrOgrtvb5e1UxCidWtof3L2w0ZAvZkzDclUq2gDqCU2WMXbJkpkAlS0wvUmS6+JHnoI2HOAzmdd+SoFKb1ON1kHqG2QPsUbs7ciaoZrXBcpXh+eTS0RkA7J+3ArSu0CEHU6pOVKedRmccFjCzC7VL6wkgHFK0MVVdIEZ4hRVBzTiVQLsaAzSFRVpAYWxJD9jQG0AlWmGF5ges3TAukOiLKoyc0TS7zK0njqjSkr3Kxa4xUwU2K51fVNQyTLnuFQqQ3eXimIGxU21NjZa6Sj1PQi40y3hnaA9iokbqmLwky1VjxzNEhj5o4vYxU1LJ8vvj++RmDRTIFmfyJVfyJEfyvvP9yI28yIl8yPcu5EGu97wDOd5/3Md7nMd3XMdzHMdv/O42XuN2p/EZl/EYh/EXrzvd5y53F29xFo/7iqs43FP87Sh+4m438bazvcRJfMTXrva0i3iIgzjaP9zDO/zsHG72DS+7hmc42ceO4Rcu9rBbONgrnMK/7vUJl/AIn991CH9wrm/dwRucwRdcwRNc61lH8APH+tUNvMAJfMAF3OpVp3qATx3ApR51qD/d6dU3nenUT7906aOHXv7zziu9f7BgJOq1YEEh43+vZetUUcgYLLglvHaqOP9/JKps3RIyIeHiRvZC2bYemqIyDAlcaZ9MT0dpndc2T2ooRVOACSlnaRFucpAQArPrNdpUk0pmJ+BO9YrNVjIMxfRFuUXMpDQBF6hJGwsoG5eGpmOgHMD7lDsS2WZMTyb5hRfsta3sisn+2Dp2tfzexVt0cL0WtOnYVq3HFXP3+V6yLGghbreSYiWuGNdGeMu2646yKS5xxvz5KWW5fZv58/x5/jx/nj/Pn6VS8+c913LdouXaRbdoFh3XKjquV7SKhusUjaJT9Fuj6BPt1m3t1ia6rdm6RI/oEk2iR/Raq7WIVuu0FtEhGkSj9Yf20B36rDm0WW/ostbQGZqsxxpDX2ixDmsLDdYVmkJ/tVdPaAkdoefuagj9oLl6qx10g2bQC1pBJ2itzmoEfaCx+qoNdIEm0ANaQFt1VVN1gJ5qAC3VUQ3VT+3U1W5qpqb2tJda2tGGttzPdrZSd//jix8++N973/3mud9e85nH/KRL+uUtr32kZw/p2D965R2d8o3O6Iuu6ImO6Idu6JMvdMkT+qALeqADeuQh/+d9/ud+3ud8fr3jr3+84xu/54zfcz1nfJ7j+Z3j+eLv3M7rfM7rnM7nXM4VH+eKT3ycIx7O3xzOD//mbt7mbN7mhmfzNVfzwqt5mhcezQl/5oQf/JmbeZmPeZmT+ZiLeZgLPszBXPBf7uVdzuVbruVZjuVXbuVVTuVTLuXWRzmUB/7JAe/kf/d7k4I+qIIUEDlkStDEVOhyC5Qmtc50AxLgUpSOwYhp2DAGaNg/xCEPHQydHSrr/E5/5HM/AwQTfqNB4hzDQQpDHsquIk/RCnLuMfGaHf3jtjYr/s3EBzlal/CN0fWQMJlZGA98TtgaGerfMH8KwywszR+TQ/oQzYj5CedO09nOy5t4rOftOYDzJc4BYugwJ3NozPvZzWjeqWTGkY+AxuD/LA6PFuCU3ROgGkWjP5Rqxs1XwCVjUNKeK+vpX08+XQcMOwHNdwS0igbAjWZYok2TWyLagfTRqtFP5367CA575iwntHr0zjDHu3kE2ooG4OZmIme0auBTfqsCbTSHckKthwc9+1E9MNyJYb4j0NYBuGfmMM6+M9lOFXMyI5wq/gk0hBrdRKYa9hwdIA5uAjMNOJqenpaJuo76g2Q83fBT5+bZeGnSUcx0u7k+2k18hJkSeC6PuwmNbKLEmssYexOOaKK0z0WD3DLHSU3lT2p4OIFxT/T3xB+bsxh0mWk0JE5gnMJU9yDhsOREaYNk6md9qUk6u5qbJ6Cm9i/N7KExyWeLudEEZio/OtugTvLZdm48gZ3KDxuzCcQknm3MDRMoU/3pbIY7iWe7c5UGNuV+YLPExOQ6OuasxufUj0Wg6dz5U86eOXiA86fOntHBAzxiKrjclHBmPn+jsx0JrmFzn+BomeHXODJlph7DhdFtlmOjebg0dsWZQpO5w5mMFGGW2Yz+NZwPEOfxyBh+jASmODeHh0cj7ZwpNPk7nMlIFQ5pqMF/DaeTpAN61BjuTQ4Nc6QTHv5mYnFoagB3uGhm4hyAMcrOVxNszDI8HDUmO8i8h8tjV54JznjhgI44Ipyn1KEc6odN5ykMWKOFy07ajPRmrHFMEo28ZbrTjFBi7JnSA6YRHBDN7GwePsN1RGk/74gj5RiHp+bU8QfxAHDWZqsh4fjM5kTG1TOUIYPMMDUY5sfHGM1J4+FmxhIi5oROZNSBskejUznl/zAcpZ5uZrQBOZH0xIgBTRh+mvpDb9xHzwMvOCcYpBMCAcUGOqtghxtKTfJRyEHxYTSCkaAQOOOsvI8vbQjNjVF30R4xsM9xzZPB4PH862COmR77MCx4RUZ/x+uGTNusBEcsaAU=</string>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="RBXD4DACAB1D74D55518F1896FD45D48A0E">
+        <Properties>
+          <string name="Name">Pixels</string>
+        </Properties>
+        <Item class="StringValue" referent="RBXDA142CFF5B13511CA4D8E47752FAB152">
+          <Properties>
+            <string name="Name">000</string>
+            <string name="Value">KLUv/WAE//UNAJQFgACAAGp7Yf+Tp4VmhFeBmWV1i2muw4V0jWImLTnTu3I4U0T+99iFom9RclSAmW14jWWjsoCCmXCYq4Keronbu3PMpWerh1F3j2tXdVl6lGyRpHTa6boAAACDZKjCT24G8hd2AxLAF/z//8Nv1g4BgDbnGLPMOcYs5RxjljnHmGVOY8wy5xhnmbMYs8w5xixzDmOWOceYZc5RzDLnmGaZcwyzzDnGLHOOUTqg88jRI1IOMaQ0jzkKIeUohpRyzJEQUg4xZEmOOQohZSGGlHLMkRBSjmJIUo45CiGlIYaUcsyiELIcYkhSjjkKIckhhpRyTGMhpBxikFKOOQohyRHlyJEjR44cOSImKeWYRyGkHGLIUo45CiHJQwwp5ZhGIaQcYpBSjjkKSZJDDCnlKEchpBxikFKOeRSClEMMKeUwRyGkHKKQUh5zFIKUQwwpZTFHIaQcwiijHDly5MiRI0ekHHMUwpRDDCnlOEdJSDlEIaUccxSClEMMKWVxjkJIOYQhpRxzFISUQwwpS2OOQkg5iCGlHHMUhJRDHFKSY45CSDmIIaUccySElIcYUpKY+RflyJEjR44cCR2yWNsK</string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+
+<Item class="ModuleScript" referent="RBX6C774639A1B9423AB376415BD1E37F38">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
--- Original primitive silhouettes; cosmetic parts never participate in combat queries/physics.
-local grip = CFrame.new(0, -.82, 0) * CFrame.Angles(-math.pi/2, 0, 0)
-local Appearance = {gemOffset = grip * CFrame.new(0,0,-.54)}
-type Outfit={parts: Folder, key: string, links: {{weld: Weld, body: string}}, pull: Attachment?, base: Vector3}
-local pool: {[string]: {Outfit}}={}
-local active: {[Model]: Outfit}={}
-local container=Instance.new("Folder")
-container.Name="LocalMinionSkins"
-container.Parent=workspace
-function Appearance.Release(m: Model)
-	local outfit=active[m]
-	if not outfit then return end
-	active[m]=nil
-	outfit.parts.Parent=nil
-	for _,link in outfit.links do link.weld.Part0=nil end
-	if outfit.pull then
-		outfit.pull.Position=outfit.base
-		local beam=outfit.pull:FindFirstChildOfClass("Beam")
-		if beam then beam.Enabled=false end
-	end
-	local list=pool[outfit.key]
-	if #list<8 then table.insert(list,outfit) else outfit.parts:Destroy() end
-end
-function Appearance.Skin(m: Model): Folder?
-	local outfit=active[m]
-	return if outfit then outfit.parts else nil
-end
-function Appearance.Pull(m: Model): Attachment?
-	local outfit=active[m]
-	return if outfit then outfit.pull else nil
-end
-local function socket(part: BasePart, name: string, position: Vector3): Attachment
-	local point = Instance.new("Attachment")
-	point.Name = name
-	point.Position = position
-	point.Parent = part
-	return point
-end
-function Appearance.Apply(model: Model): boolean
-	if active[model] then return true end
-	local kind = model:GetAttribute("MinionType")
-	local visual = model:GetAttribute("MinionVisual")
-	if not kind or not visual then return false end
-	-- The model and limbs can arrive in different replication packets.
-	for _, name in {"Torso", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg"} do
-		local limb = model:FindFirstChild(name)
-		if not limb or not limb:IsA("BasePart") then return false end
-	end
-	local zetsu = visual == "WhiteZetsu"
-	local torso = model:FindFirstChild("Torso") :: BasePart
-	local head = model:FindFirstChild("Head") :: BasePart
-	local leftArm = model:FindFirstChild("Left Arm") :: BasePart
-	local rightArm = model:FindFirstChild("Right Arm") :: BasePart
-	local cloth = Color3.fromRGB(39, 49, 65)
-	local green = Color3.fromRGB(88, 111, 77)
-	local dark = Color3.fromRGB(39, 65, 48)
-	local steel = Color3.fromRGB(152, 165, 174)
-	local key=tostring(visual)..tostring(kind)
-	if not pool[key] then pool[key]={} end
-	local cached=table.remove(pool[key])
-	if cached then
-		for _,link in cached.links do
-			local body=model:FindFirstChild(link.body) :: BasePart
-			local weld=link.weld
-			local part=weld.Part1 :: BasePart
-			part.CFrame=body.CFrame*weld.C0
-			weld.Part0=body
-		end
-		active[model]=cached
-		cached.parts.Parent=container
-		return true
-	end
-	local folder = Instance.new("Folder"); folder.Name = "MinionCosmetics"; folder.Parent = container
-	local outfit: Outfit={key=key,parts=folder,links={},base=Vector3.zero,pull=nil}
-	active[model]=outfit
-	local function detail(name: string, parent: BasePart, size: Vector3, offset: CFrame, color: Color3, shape: Enum.PartType?): Part
-		local part = Instance.new("Part"); part.Name = name; part.Size = size; part.Color = color
-		part.Material = Enum.Material.SmoothPlastic; part.Shape = shape or Enum.PartType.Block
-		part.TopSurface = Enum.SurfaceType.Smooth; part.BottomSurface = Enum.SurfaceType.Smooth
-		part.CanCollide = false; part.CanTouch = false; part.CanQuery = false; part.Massless = true
-		part.CastShadow = false; part.CFrame = parent.CFrame * offset; part.Parent = folder
-		local weld = Instance.new("Weld"); weld.C0=offset; weld.Part0 = parent; weld.Part1 = part; weld.Parent = part
-		table.insert(outfit.links,{weld=weld,body=parent.Name})
-		return part
-	end
-	if zetsu then
-		-- Split organic face, leaf collar and a spine distinguish these from uniformed shinobi.
-		detail("FaceGrowth", head, Vector3.new(.55, .95, .14), CFrame.new(-.5, 0, -.52), Color3.fromRGB(163, 187, 139))
-		for _, side in { -1, 1 } do
-			detail("LeafCollar", torso, Vector3.new(.55, 1.8, 1.4), CFrame.new(side * 1.05, .75, .25) * CFrame.Angles(0, 0, -side * .4), dark, Enum.PartType.Ball)
-			detail("RootVein", torso, Vector3.new(.12, 1.6, .12), CFrame.new(side * .5, -.05, -.55) * CFrame.Angles(0, 0, side * .25), green)
-			detail("Eye", head, Vector3.new(.19, .12, .09), CFrame.new(side * .37, .12, -.56), Color3.fromRGB(78, 93, 42))
-		end
-		detail("Spine", torso, Vector3.new(.35, 1.85, .35), CFrame.new(0, 0, .63), green)
-		if kind == "Ranged" then
-			detail("SeedPod", torso, Vector3.new(1.3, 1.3, .8), CFrame.new(0, .2, .95), dark, Enum.PartType.Ball)
+-- One palette and one template set per faction/role, shared by every wave.
+local Library = require(script.Parent.CostumeLibrary)
+local Views = require(script.Parent.NpcViews)
+local Media = script.Parent:WaitForChild("MinionMedia")
+local Appearance = {}
+type Bank = {pieces: Library.Templates, offsets: {[string]:CFrame}, ready: boolean}
+local banks: {[string]:Bank} = {}
+
+local function request(key: string): Bank
+	if banks[key] then return banks[key] end
+	local bank: Bank = {pieces={}, offsets={}, ready=false}
+	banks[key] = bank
+	task.defer(function()
+		local source = Media:FindFirstChild(key)
+		if not source then return end
+		local ok, reason = pcall(Library.load, source, bank.pieces, bank.offsets)
+		if ok then
+			bank.ready = true
 		else
-			for _, arm in { leftArm, rightArm } do
-				detail("RootBlade", arm, Vector3.new(.2, 1.5, .35), CFrame.new(0, -.65, -.65) * CFrame.Angles(-.3, 0, 0), dark)
+			for _,part in bank.pieces do part:Destroy() end
+			table.clear(bank.pieces)
+			warn("[Minions] Using simple costume for", key, reason)
+		end
+	end)
+	return bank
+end
+
+local hex = Color3.fromHex
+local cloth, dark, skin, vest = hex("313D51"), hex("242C3C"), hex("D9A982"), hex("586A50")
+local pale, shade, leaf, bud = hex("DAE2CC"), hex("C0CDB6"), hex("3E5E4B"), hex("BD9049")
+local steel, wraps = hex("9BA9BB"), hex("BBC2B3")
+local function tint(rig: Model, organic: boolean)
+	for _,part in rig:GetChildren() do
+		if not part:IsA("BasePart") or part == rig.PrimaryPart then continue end
+		local name = part.Name
+		if organic then
+			part.Color = if name=="Head" or name:find("Upper") then pale else shade
+		else
+			part.Color = if name=="Head" then skin elseif name=="UpperTorso" then vest
+				elseif name:find("Hand") or name:find("Foot") then dark else cloth
+		end
+	end
+end
+
+local function simple(rig: Model, folder: Folder, organic: boolean, ranged: boolean)
+	local size, cf, rot = Vector3.new, CFrame.new, CFrame.Angles
+	local function add(body: string, name: string, dims: Vector3, color: Color3, offset: CFrame, shape: Enum.PartType?)
+		local part = Instance.new("Part")
+		part.Name, part.Shape = name, shape or Enum.PartType.Block
+		part.Color, part.Size = color, dims
+		part.Material = Enum.Material.SmoothPlastic
+		Library.mount(part,rig:FindFirstChild(body) :: BasePart,offset,folder,nil)
+	end
+	for _,side in {-1,1} do
+		local arm = if side==1 then "RightLowerArm" else "LeftLowerArm"
+		add("Head","Eye",size(.24,.08,.075),dark,cf(.24*side,0,-.59)*rot(0,-side*.26,side*.18))
+		if organic then
+			add("UpperTorso","Leaf",size(.44,1.54,.77),leaf,cf(.96*side,.6,.38)*rot(.32,0,-side*.31),Enum.PartType.Wedge)
+			add("Head","Sprout",size(.58,.54,1.03),shade,cf(.31*side,.52,0)*rot(.25,0,-side*.18),Enum.PartType.Wedge)
+			if ranged then
+				add("UpperTorso","Bud",size(.79,1.47,.89),bud,cf(.5*side,.47,.73)*rot(.2,0,-side*.34),Enum.PartType.Wedge)
+			else
+				add(arm,"Spur",size(.3,.41,1.74),leaf,cf(.36*side,-.32,-.52)*rot(-.84,0,0),Enum.PartType.Wedge)
 			end
+		else
+			add("UpperTorso","Pocket",size(.64,.67,.23),hex("75815D"),cf(side*.52,-.1,-.55))
+			add(arm,"Wrap",size(1.025,.37,1.025),wraps,cf(0,-.15,0))
 		end
+	end
+	if not organic then
+		add("Head","Hair",size(1.39,.46,1.32),if ranged then hex("604739") else dark,cf(0,.56,0)*rot(.1,0,.11))
+		add("Head","Headband",size(1.32,.27,1.31),cloth,cf(0,.26,0))
+		add("Head","Plate",size(.82,.25,.055),steel,cf(0,.26,-.68))
+		add("Head","Mask",size(.56,1.29,1.29),dark,cf(0,-.35,0)*rot(0,0,math.pi/2),Enum.PartType.Cylinder)
+		add("UpperTorso","Collar",size(1.74,.35,1.18),vest,cf(0,.71,0))
+		if ranged then
+			local scroll = cf(0,.32,.91)*rot(0,0,.35)
+			add("UpperTorso","Scroll",size(2.52,.79,.79),hex("8C4D36"),scroll,Enum.PartType.Cylinder)
+			add("UpperTorso","Paper",size(2.03,.83,.83),hex("CCB888"),scroll,Enum.PartType.Cylinder)
+		end
+	end
+	if ranged or not organic then
+		add("RightHand","Grip",size(.95,.18,.18),if organic then leaf else dark,rot(0,math.pi/2,0),Enum.PartType.Cylinder)
+		for _,side in {-1,1} do
+			add("RightHand","Point",size(.15,.24,1.14),if organic then leaf else steel,
+				cf(.12*side,0,-.98)*rot(0,0,-side*math.pi/2),Enum.PartType.Wedge)
+		end
+	end
+end
+
+local function dress(rig: Model, bank: Bank, organic: boolean, ranged: boolean)
+	local old = rig:FindFirstChild("MinionCosmetics")
+	local folder = Instance.new("Folder")
+	folder.Name = "MinionCosmetics"
+	if bank.ready then
+		for body,piece in bank.pieces do
+			Library.mount(piece:Clone(),rig:FindFirstChild(body) :: BasePart,bank.offsets[body],folder,nil)
+		end
+		folder:SetAttribute("Detailed",true)
 	else
-		detail("FlakVest", torso, Vector3.new(2.12, 1.65, 1.15), CFrame.new(0, .12, 0), green)
-		if kind ~= "Ranged" then detail("VestSeam", torso, Vector3.new(.1, 1.5, .09), CFrame.new(0, .1, -.62), dark) end
-		for _, side in { -1, 1 } do
-			detail("VestPouch", torso, Vector3.new(.65, .55, .22), CFrame.new(side * .53, -.22, -.66), Color3.fromRGB(116, 133, 92))
-			detail("Eye", head, Vector3.new(.17, .09, .08), CFrame.new(side * .36, .03, -.54), cloth)
-			local leg = model:FindFirstChild((if side == -1 then "Left" else "Right") .. " Leg") :: BasePart
-			if kind ~= "Ranged" then detail("ShinWrap", leg, Vector3.new(1.04, .6, 1.04), CFrame.new(0, -.35, 0), Color3.fromRGB(179, 184, 165)) end
-		end
-		detail("ForeheadCloth", head, Vector3.new(2.03, .32, 1.03), CFrame.new(0, .27, 0), cloth)
-		detail("AlliancePlate", head, Vector3.new(1.05, .27, .1), CFrame.new(0, .27, -.57), steel)
-		-- A simple original linked-bars insignia, rather than an external decal asset.
-		if kind ~= "Ranged" then detail("AllianceMark", head, Vector3.new(.38, .07, .03), CFrame.new(0, .27, -.635) * CFrame.Angles(0, 0, .35), dark) end
-		detail("Belt", torso, Vector3.new(2.08, .23, 1.1), CFrame.new(0, -.82, 0), dark)
-		if kind ~= "Ranged" then
-			detail("KunaiHandle", rightArm, Vector3.new(.19, .65, .19), CFrame.new(0, -.82, -.48), dark)
-			detail("KunaiBlade", rightArm, Vector3.new(.3, 1.02, .13), CFrame.new(0, -1.61, -.49), steel)
-		end
+		simple(rig,folder,organic,ranged)
 	end
-	if kind ~= "Ranged" then return true end
+	if old then old:Destroy() end
+	folder.Parent = rig
+end
 
-	-- Different team silhouettes, one shared hand socket and draw animation.
-	local light = if zetsu then Color3.fromRGB(255, 105, 74) else Color3.fromRGB(94, 222, 255)
-	local limb = if zetsu then dark else Color3.fromRGB(63, 40, 31)
-	local trim = if zetsu then Color3.fromRGB(212, 226, 159) else Color3.fromRGB(224, 161, 65)
-	local pack = CFrame.new(.34, .36, .91) * CFrame.Angles(0, 0, -.46)
-	if not zetsu then
-		detail("Quiver", torso, Vector3.new(.77, 2.5, .66), pack, limb)
+function Appearance.apply(model: Model, key: string, frame: CFrame, organic: boolean, ranged: boolean): Model?
+	local rig = Views.lane(model,key,frame)
+	if not rig then return nil end
+	local bank = request(key)
+	local clothes = rig:FindFirstChild("MinionCosmetics")
+	if not clothes then tint(rig,organic) end
+	if not clothes or (bank.ready and not clothes:GetAttribute("Detailed")) then
+		dress(rig,bank,organic,ranged)
 	end
-	for _, side in { -1, 1 } do
-		detail("Fletching", torso, Vector3.new(.22, 1.2, .33),
-			pack * CFrame.new(side * .21, 1.58, 0) * CFrame.Angles(0, 0, -side * .12), trim)
-	end
+	return rig
+end
 
-	local gem = detail("ChakraGrip", leftArm, Vector3.new(.49,.53,.4), Appearance.gemOffset, light, Enum.PartType.Ball)
-	gem.Material = Enum.Material.Neon
-	local pull = socket(gem, "BowPull", Vector3.new(0,0,1.4))
-	outfit.pull=pull
-	outfit.base=pull.Position
-	local charge = Instance.new("Beam")
-	charge.Name = "DrawnChakra"
-	charge.Attachment0 = socket(gem, "Center", Vector3.zero)
-	charge.Attachment1 = pull
-	charge.Width0 = .14
-	charge.Width1 = .055
-	charge.Segments = 1
-	charge.FaceCamera = true
-	charge.Color = ColorSequence.new(light)
-	charge.LightEmission = .8
-	charge.Enabled = false
-	charge.Parent = pull
-	for _, side in { -1, 1 } do
-		local mid = Vector3.new(0, side * 1.45, -.19)
-		local tip = Vector3.new(0, side * 2.42, .86)
-		local function segment(a: Vector3, b: Vector3, width: number, color: Color3)
-			local frame = grip * CFrame.lookAt((a + b) / 2, b, Vector3.xAxis)
-			detail("BowLimb", leftArm, Vector3.new(width, width * .84, (a-b).Magnitude + .09), frame, color)
-		end
-		segment(Vector3.new(0, 0, -.35), mid, .3, limb)
-		segment(mid, tip, .22, trim)
-		local cap = detail("BowTip", leftArm, Vector3.one * .29, grip * CFrame.new(tip), light, Enum.PartType.Ball)
-		cap.Material = Enum.Material.Neon
-		local beam = Instance.new("Beam")
-		beam.Name = "ChakraString"
-		beam.Attachment0 = socket(cap, "Tip", Vector3.zero)
-		beam.Attachment1 = pull
-		beam.Width0 = .046
-		beam.Width1 = .052
-		beam.Segments = 1
-		beam.FaceCamera = true
-		beam.LightEmission = .55
-		beam.Color = ColorSequence.new(light)
-		beam.Parent = cap
-	end
+function Appearance.upgrade(rig: Model, organic: boolean, ranged: boolean): boolean
+	local bank = banks[rig.Name]
+	if not bank.ready then return false end
+	dress(rig,bank,organic,ranged)
 	return true
 end
-return Appearance
+
+function Appearance.weapon(rig: Model, hidden: boolean)
+	local folder = rig:FindFirstChild("MinionCosmetics") :: Folder
+	for _,piece in folder:GetChildren() do
+		if piece:IsA("BasePart") and piece:GetAttribute("CosmeticBody")=="RightHand" then
+			piece.LocalTransparencyModifier = if hidden then 1 else 0
+		end
+	end
+end
+
+return table.freeze(Appearance)
 ]]></ProtectedString>
 							<string name="ScriptGuid">{00DE2D3D-D5CC-4C2F-8175-57F74A4F5F0C}</string>
 							<BinaryString name="AttributesSerialize"></BinaryString>
@@ -19328,7 +20078,7 @@ end
 local function template(key:string):Model?
  local skins=RS:FindFirstChild("NpcSkins")
  local guard=Guard.isGuard(key)
- local skin=skins and skins:FindFirstChild(if guard then "BaseGuard" else key)
+ local skin=skins and skins:FindFirstChild(if guard then "BaseShinobi" else key)
  if not skin or not skin:IsA("Model") or not skin.PrimaryPart then return nil end
  if #skin:GetDescendants()~=skin:GetAttribute("PartsReady") then return nil end
  local rig=skin:Clone()
@@ -19340,9 +20090,35 @@ function Views.gait(m:Model,stride:number):(number,number)
  if not v then return 0,0 end
  return v.speed,(v.distance/stride)%1
 end
+-- Lane units keep their own visibility and death clock. Lease from the same
+-- bounded pool without firing mounted (HeroMotionController must not pose them).
+local bones:{[Model]:{Rig.Entry}}=setmetatable({},{__mode="k"}) :: any
+local lane: {[Model]:Model} = {}
+function Views.lane(m: Model, key: string, frame: CFrame): Model?
+ local current = lane[m]
+ if current then return current end
+ local cached = take(key)
+ local rig = cached or template("BaseShinobi")
+ if not rig then return nil end
+ if not cached then
+  bones[rig] = Rig.Collect(rig)
+  prepare(rig)
+ end
+ rig.Name = key
+ rig:PivotTo(frame)
+ mount(rig,parent)
+ lane[m] = rig
+ return rig
+end
+function Views.returnLane(m: Model)
+ local rig = lane[m]
+ if not rig then return end
+ lane[m] = nil
+ recycle(rig,rig.Name)
+end
 function Views.get(m: Model): Model
  local v=live[m]
- return if v then v.rig else m
+ return if v then v.rig else lane[m] or m
 end
 local function visible(m: Model): boolean
  return Visibility.presentation(m)<1
@@ -19350,7 +20126,6 @@ end
 -- Ability helpers may appear before the first combat summon publishes a skin.
 -- In that case copy only the skeleton, classic clothes and the current costume.
 local leases:{[Model]:{key:string,source:Model}}={}
-local bones:{[Model]:{Rig.Entry}}=setmetatable({},{__mode="k"}) :: any
 local function localSkin(source:Model,hero:string):Model?
  local outfit=source:FindFirstChild("HeroAppearance")
  if not outfit or not outfit:IsA("Folder") then return nil end
@@ -19637,204 +20412,199 @@ return Views
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Poses = require(Shared.Combat.MinionPoses)
+local Hero = require(Shared.Combat.HeroPoses)
 local Lane = require(Shared.Game.LaneRules)
 local Config = require(Shared.Config.MinionConfig)
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local Reaction = require(Shared.Combat.HitReaction)
 local Appearance = require(script.Parent.MinionAppearance)
-local Costume = require(script.Parent.HeroAppearanceTransition)
+local Projectile = require(script.Parent.MinionProjectile)
+local Views = require(script.Parent.NpcViews)
 local Visibility = require(script.Parent.KamuiVisibility)
-type Rig = {
-	dressed: boolean, keepUntil: number,
-	step: number, lastAt: number, pull: Attachment?, charge: Beam?, rest: Vector3, lastDraw: number,
-	root: BasePart, humanoid: Humanoid, joints: { Motor6D }, nextAt: number, deathAt: number?, neutral: boolean }
 local GuyMotion = require(script.Parent.GuyMotion)
 local Stream = require(script.Parent.NpcMotion)
+
+type Rig = {
+	root: BasePart, hp: Humanoid, key: string, ranged: boolean, organic: boolean,
+	visual: Model?, hand: BasePart?, simple: boolean, thrown: boolean,
+	step: number, speed: number, yaw: number, lastAt: number, nextAt: number, deathAt: number?,
+	frames: {[string]: CFrame},
+}
 local Motion = {}
-local rigs: { [Model]: Rig } = {}
+local rigs: {[Model]: Rig} = {}
 local connection: RBXScriptConnection? = nil
 local observed: Instance? = nil
 local added: RBXScriptConnection? = nil
 local nextScan = 0
-local names = { RootJoint = true, Neck = true, ["Left Shoulder"] = true, ["Right Shoulder"] = true, ["Left Hip"] = true, ["Right Hip"] = true }
-local function reset(rig: Rig)
-	for _, joint in rig.joints do if joint.Parent then joint.Transform = CFrame.identity end end
-	if rig.pull then rig.pull.Position = rig.rest end
-	if rig.charge then rig.charge.Enabled = false end
-	rig.lastDraw = 0
-	rig.neutral = true
+local flat = Vector3.new(1,0,1)
+
+local function release(model: Model, rig: Rig)
+	if not rig.visual then return end
+	Projectile.reset(rig.visual)
+	Views.returnLane(model)
+	rig.visual, rig.hand, rig.thrown = nil, nil, false
+	rig.lastAt, rig.speed, rig.yaw = 0, 0, 0
+	table.clear(rig.frames)
 end
+
 local function scan()
 	local npcs = workspace:FindFirstChild("NPCs")
 	local folder = if npcs then npcs:FindFirstChild("SurvivalMinions") else nil
 	if observed ~= folder then
 		if added then added:Disconnect(); added = nil end
 		observed = folder
-		-- Apply sight on the first frame of a wave, before the periodic rescan.
 		if folder then added = folder.ChildAdded:Connect(function() nextScan = 0 end) end
 	end
 	if not folder then return end
-	for _, model in folder:GetChildren() do
-		if not model:IsA("Model") or model:GetAttribute("EntityKind") ~= "Minion" then continue end
-		local rig = rigs[model]
-		local complete = rig ~= nil and #rig.joints == 6
-		if rig then
-			for _, joint in rig.joints do if not joint:IsDescendantOf(model) then complete = false; break end end
-		end
-		if complete then continue end
-		local root = model:FindFirstChild("HumanoidRootPart")
-		local humanoid = model:FindFirstChildOfClass("Humanoid")
-		if not root or not root:IsA("BasePart") or not humanoid then continue end
-		local joints: { Motor6D } = {}
-		for _, item in model:GetDescendants() do
-			if item:IsA("Motor6D") and names[item.Name] then table.insert(joints, item) end
-		end
-		if rig then reset(rig); Appearance.Release(model) end
-		rigs[model] = { dressed = false, keepUntil = 0, step = math.random() * math.pi * 2, lastAt = 0, lastDraw = 0,
-			rest = Vector3.zero, root = root, humanoid = humanoid, joints = joints, nextAt = 0, deathAt = if rig then rig.deathAt else nil, neutral = true }
+	for _,m in folder:GetChildren() do
+		if not m:IsA("Model") or rigs[m] then continue end
+		local kind, visual = m:GetAttribute("MinionType"), m:GetAttribute("MinionVisual")
+		if (kind~="Ranged" and kind~="Melee") or typeof(visual)~="string" then continue end
+		local root = m:FindFirstChild("HumanoidRootPart")
+		local hp = m:FindFirstChildOfClass("Humanoid")
+		if not root or not root:IsA("BasePart") or not hp then continue end
+		rigs[m] = {root=root, hp=hp, key=visual..kind, ranged=kind=="Ranged", organic=visual=="WhiteZetsu",
+			visual=nil, hand=nil, simple=true, thrown=false, step=math.random()*math.pi*2/13,
+			speed=0, yaw=0, lastAt=0, nextAt=0, deathAt=nil, frames={}}
 	end
 end
--- Solve the two wrist positions from this frame, before Motor6D transforms are applied.
-local function drawString(rig: Rig, left: CFrame, right: CFrame, amount: number)
-	local pull = rig.pull
-	if not pull or (amount == 0 and rig.lastDraw == 0) then return end
-	if rig.charge then rig.charge.Enabled = amount > .45 end
-	rig.lastDraw = amount
-	local hand = Vector3.new(3,0,0) + right * Vector3.new(0,-Poses.HandReach,0)
-	local inArm = left:PointToObjectSpace(hand) + Vector3.new(0,.75,0)
-	pull.Position = rig.rest:Lerp(Appearance.gemOffset:PointToObjectSpace(inArm), amount)
+
+local function animate(model: Model, rig: Rig, visual: Model, now: number, distance: number)
+	local root = rig.root
+	local dt = math.clamp(now-rig.lastAt,0,.1)
+	local first = rig.lastAt==0
+	rig.lastAt = now
+	local speed = (root.AssemblyLinearVelocity*flat).Magnitude
+	rig.speed += (speed-rig.speed)*(if first then 1 else 1-math.exp(-24*dt))
+	local kind = if rig.ranged then "Ranged" else "Melee"
+	local at = model:GetAttribute("MinionAttackAt")
+	local contact = if typeof(at)=="number" then at else nil
+	local delay = (model:GetAttribute("MinionAttackDelay") or Config.Types[kind].AttackCooldown) :: number
+	local dead = rig.hp.Health<=0 or model:GetAttribute("AIState")=="Dead"
+	local state, phase, strike, flight = Poses.state(dead,model:GetAttribute("CombatState")=="Stunned",
+		model:GetAttribute("CombatDisabled")==true,rig.speed,now,contact,Lane.windup(kind,delay),delay,
+		if rig.ranged then Config.ProjectileDuration else 0)
+	rig.nextAt = now + Poses.interval(distance,true,state=="Attack")
+	local aim: Vector3? = nil
+	local yaw, pitch = 0, 0
+	local pose: Hero.Pose
+	if state=="Attack" or (state=="Idle" and model:GetAttribute("AIState")=="Attacking" and not model:GetAttribute("CombatDisabled")) then
+		-- Aim packets may be lost. A confirmed swing still animates on time.
+		local offset,flags = Stream.sample(model)
+		if flags==2 and offset.Magnitude>.01 then
+			aim = root.Position + offset
+			local delta = root.CFrame:VectorToObjectSpace(offset)
+			local range = (delta*flat).Magnitude
+			if range>.01 then yaw = math.atan2(-delta.X,-delta.Z) end
+			pitch = math.clamp(math.atan2(delta.Y-.6, math.max(.1,range)), -.6,.6)
+		end
+	end
+	if state=="Attack" then
+		local backhand = model:GetAttribute("MinionBackhand")==true
+		local style = if rig.ranged then "GuardThrow" elseif backhand then "GuardBackhand" else "GuardSlash"
+		pose = assert((Hero.melee(style,1,phase,strike)))
+		local weight = math.min(1, phase/strike, (1-phase)/(1-strike)*2)
+		pose.Neck[1] += pitch*weight*.55
+		pose.RightShoulder[1] += pitch*weight
+	elseif state=="Dead" then
+		local died = model:GetAttribute("MinionDiedAt")
+		rig.deathAt = if typeof(died)=="number" then died else rig.deathAt or now
+		pose = Poses.fall((now-(rig.deathAt :: number))/Poses.DeathDuration)
+	else
+		if state=="Run" then rig.step += dt*math.min(rig.speed,24)/12 end
+		pose = Hero.sample(state, if state=="Run" then rig.step else now, 0)
+		if aim then pose.Neck[1] += pitch*.55 end
+	end
+	local alpha = if first then 1 else Poses.blend(dt,phase,strike)
+	local turn = yaw-rig.yaw
+	rig.yaw += math.atan2(math.sin(turn),math.cos(turn))*(if first then 1 else 1-math.exp(-24*dt))
+	-- The root follows the physical body exactly. Only orientation and local
+	-- joint transforms ease across state changes, never the combat position.
+	local anchor = visual.PrimaryPart :: BasePart
+	anchor.CFrame = root.CFrame*CFrame.Angles(0,rig.yaw,0)
+	local linked = GuyMotion.victim(model,now)
+	for _,entry in Views.joints(visual) do
+		local key = entry.key
+		local a = pose[key]
+		local target = if a then CFrame.Angles(a[1],a[2],a[3]) else CFrame.identity
+		if key=="Root" and a and a[4] then target = CFrame.new(0,a[4],0)*target end
+		local frame = if alpha>=1 then target else (rig.frames[key] or CFrame.identity):Lerp(target,alpha)
+		rig.frames[key] = frame
+		if key=="Root" and linked then frame = linked*frame end
+		if key=="Root" or key=="Neck" or key=="LeftShoulder" or key=="RightShoulder" then
+			frame *= Reaction.Offset(model,key,now)
+		end
+		entry.joint.Transform = frame
+	end
+	if rig.ranged then
+		local thrown = state=="Attack" and phase>=strike and phase<.88
+		if thrown ~= rig.thrown then
+			Appearance.weapon(visual,thrown)
+			rig.thrown = thrown
+		end
+		if thrown and aim and contact and now<contact and rig.hand then
+			Projectile.fly(visual,rig.hand.Position,aim,contact,now,flight,rig.organic)
+		else
+			Projectile.reset(visual)
+		end
+	end
 end
+
 function Motion.Stop()
 	if connection then connection:Disconnect(); connection = nil end
 	if added then added:Disconnect(); added = nil end
 	observed = nil
-	for model, rig in rigs do reset(rig); Appearance.Release(model); Costume.conceal(model,0) end
-	table.clear(rigs); nextScan = 0
+	for model,rig in rigs do release(model,rig) end
+	table.clear(rigs)
+	nextScan = 0
 end
+
 function Motion.Start()
 	if connection then return end
 	local previous: CameraRules.View? = nil
-	-- One shared loop, no Animation instances, per-NPC event connections, or server pose replication.
 	connection = RunService.PreSimulation:Connect(function()
 		debug.profilebegin("NPC.MinionPose")
 		local now = workspace:GetServerTimeNow()
-		if now >= nextScan then nextScan = now + .5; scan() end
+		if now>=nextScan then nextScan = now+.5; scan() end
 		local camera = workspace.CurrentCamera
 		local view = CameraRules.view(camera)
-		-- Wake sleeping rigs promptly on Alt, zoom, viewport changes and teleports.
 		local last = previous
-		local moved = view and (not last or (view.frame.Position-last.frame.Position).Magnitude > 10
-			or view.x ~= last.x or view.y ~= last.y or view.frame.LookVector:Dot(last.frame.LookVector) < .995)
+		local moved = view and (not last or (view.frame.Position-last.frame.Position).Magnitude>10
+			or view.x~=last.x or view.y~=last.y or view.frame.LookVector:Dot(last.frame.LookVector)<.995)
 		if moved then previous = view end
 		local origin = if camera then camera.Focus.Position else nil
-		local budget = 2
-		for model, rig in rigs do
-			if now < rig.nextAt and not (moved and rig.neutral) then continue end
-			if not model:IsDescendantOf(workspace) or not rig.root:IsDescendantOf(model) or not rig.humanoid:IsDescendantOf(model) then
-				reset(rig); Appearance.Release(model); Costume.conceal(model,0); rigs[model] = nil; continue
+		local budget = 3
+		for model,rig in rigs do
+			if model.Parent~=observed or not observed or rig.root.Parent~=model or rig.hp.Parent~=model then
+				release(model,rig); rigs[model]=nil; continue
 			end
+			if now<rig.nextAt and not moved then continue end
 			local position = rig.root.Position
-			-- The replicated six-part body and the pooled bow/outfit live in
-			-- different containers. Mask the body and return the outfit together.
-			local hidden = Visibility.presentation(model) == 1
-			Costume.conceal(model, if hidden then 1 else 0)
-			if hidden then
-				if not rig.neutral then reset(rig) end
-				if rig.dressed then
-					Appearance.Release(model)
-					rig.dressed, rig.pull, rig.charge = false, nil, nil
-				end
-				rig.nextAt = now + .1
+			if not view or not CameraRules.intersects(view,position,if rig.visual then 18 else 10) then
+				release(model,rig)
+				rig.nextAt = now + Poses.interval(0,false,false)
 				continue
 			end
-			local visible = view ~= nil and CameraRules.intersects(view, position, 8)
-			if not visible then
-				if not rig.neutral then reset(rig) end
-				rig.nextAt = now + Poses.Interval(0, false)
-				if rig.dressed and now > rig.keepUntil and not CameraRules.intersects(view, position, 36) then
-					Appearance.Release(model)
-					rig.dressed, rig.pull, rig.charge = false, nil, nil
-				end
-				-- Spare frames can prepare the next wave just before it enters.
-				if not view or rig.dressed or not CameraRules.intersects(view, position, 18) then continue end
-				rig.nextAt = now + .05
-				if budget < 2 then continue end
-			else
-				rig.nextAt = now
-				rig.keepUntil = now + .75
+			if Visibility.presentation(model)>=1 then
+				release(model,rig)
+				rig.nextAt = now+.1
+				continue
 			end
-			if not rig.dressed then
-				if budget == 0 then continue end
+			local visual = rig.visual
+			if not visual then
+				if budget==0 then continue end
 				budget -= 1
-				rig.dressed = Appearance.Apply(model)
-				if not rig.dressed then rig.nextAt = now + .1; continue end
-				local pull = Appearance.Pull(model)
-				if pull then
-					rig.pull, rig.rest = pull, pull.Position
-					rig.charge = pull:FindFirstChild("DrawnChakra") :: Beam?
-				end
+				visual = Appearance.apply(model,rig.key,rig.root.CFrame,rig.organic,rig.ranged)
+				if not visual then rig.nextAt=now+.1; continue end
+				rig.visual = visual
+				rig.hand = visual:FindFirstChild("RightHand") :: BasePart
+				rig.simple = not (visual:FindFirstChild("MinionCosmetics") :: Folder):GetAttribute("Detailed")
+			elseif rig.simple and budget>0 and Appearance.upgrade(visual,rig.organic,rig.ranged) then
+				budget -= 1
+				rig.simple = false
+				if rig.thrown then Appearance.weapon(visual,true) end
 			end
-			if not visible then continue end
-			local distance = if origin then (origin-position).Magnitude else math.huge
-			rig.nextAt = now + Poses.Interval(distance, true)
-			local velocity = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
-			local at = model:GetAttribute("MinionAttackAt")
-			local dead = rig.humanoid.Health <= 0 or model:GetAttribute("AIState") == "Dead"
-			local state, phase = Poses.State(dead, model:GetAttribute("CombatState") == "Stunned", model:GetAttribute("CombatDisabled") == true,
-				velocity.Magnitude, now, if typeof(at) == "number" then at else nil)
-			if dead then
-				local diedAt = model:GetAttribute("MinionDiedAt")
-				rig.deathAt = if typeof(diedAt) == "number" then diedAt else rig.deathAt or now
-				phase = math.clamp((now - (rig.deathAt :: number)) / Poses.DeathDuration, 0, 1)
-			end
-			local ranged = model:GetAttribute("MinionType") == "Ranged"
-			local dt = math.clamp(now - rig.lastAt, 0, .1)
-			rig.lastAt = now
-			if state == "Run" then rig.step += math.min(velocity.Magnitude, 18) * dt end
-			local windup, pitch, yaw, swing = 0, 0, 0, 0
-			local offset,flags = Stream.sample(model)
-			if model:GetAttribute("AIState") == "Attacking" and flags==2
-				and (state == "Attack" or state == "Idle") and not model:GetAttribute("CombatDisabled") then
-				local aim = rig.root.Position+offset
-				local delta = rig.root.CFrame:PointToObjectSpace(aim)
-				local range = math.sqrt(delta.X*delta.X + delta.Z*delta.Z)
-				if range > .01 then yaw = math.atan2(-delta.X, -delta.Z) end
-				pitch = Poses.AimPitch(delta.Y, range)
-				local delay = model:GetAttribute("MinionAttackDelay")
-				if state == "Idle" and typeof(at) == "number" and at>now and typeof(delay) == "number" then
-					-- Animate a real pending hit. Do not invent a second attack
-					-- while the minion is disarmed or a siege slot is occupied.
-					local kind = if ranged then "Ranged" else "Melee"
-					local full = if ranged then Config.Windup.Ranged else Config.Windup.Melee
-					local remaining = (at-now) * full / Lane.windup(kind,delay)
-					windup = Poses.Windup(ranged,remaining)
-					if not ranged then swing = math.clamp(1 - remaining / .12, 0, 1) end
-				end
-			end
-			local alternate = model:GetAttribute("MinionBackhand") == true
-			local angles, lift, advance = Poses.Sample(state, now, phase, ranged,
-				model:GetAttribute("MinionVisual") == "WhiteZetsu", windup, pitch, rig.step, alternate, swing)
-			local left, right = CFrame.identity, CFrame.identity
-			for _, joint in rig.joints do
-				local rotation = angles[joint.Name]
-				if not joint.Parent or not rotation then continue end
-				local frame = CFrame.fromEulerAnglesYXZ(rotation[1], rotation[2], rotation[3])
-				if joint.Name == "RootJoint" then
-					frame = CFrame.Angles(0, yaw, 0) * CFrame.new(0,lift,advance) * frame
-					local linked = GuyMotion.victim(model, now)
-					if linked then frame = linked * frame end
-				elseif ranged and joint.Name == "Right Shoulder" then
-					-- Slide the draw hand past the cheek, clear of the vest on the rigid R6 arm.
-					local draw = math.clamp((-angles.RootJoint[2] - .38) / (Poses.BowTurn - .38), 0, 1)
-					frame = CFrame.new(-.54 * draw, 0, -.21 * draw) * frame
-				end
-				frame *= Reaction.Offset(model,joint.Name,now)
-				joint.Transform = frame
-				if joint.Name == "Left Shoulder" then left = frame end
-				if joint.Name == "Right Shoulder" then right = frame end
-			end
-			if ranged then drawString(rig, left, right, windup * windup) end
-			rig.neutral = false
+			animate(model,rig,visual :: Model,now,if origin then (origin-position).Magnitude else math.huge)
 		end
 		debug.profileend()
 	end)
@@ -22405,7 +23175,6 @@ local RS=game:GetService("ReplicatedStorage")
 local RunService=game:GetService("RunService")
 local Input=game:GetService("UserInputService")
 local Shared=RS:WaitForChild("Shared")
-local Minions=require(Shared.Config.MinionConfig)
 local VFX=require(script.Parent.VFXController)
 local Rounds=require(script.Parent.RoundController)
 local View=require(script.Parent.MobaHUDView)
@@ -22623,25 +23392,17 @@ function HUD.Start()
 			explanation.Text=if winningTeam then tostring(winningTeam:GetAttribute("DisplayName")).."\n"..(if winner==team then "Вражеский трон разрушен" elseif typeof(team)=="string" then "Ваш трон разрушен" else "Трон разрушен") else "Трон разрушен"
 		end)
 		local shots=state:WaitForChild("MinionShot") :: UnreliableRemoteEvent
-		local function drawShot(origin: Vector3,destination: Vector3,kind: string,id: string,target: Model?,epoch: number)
-			local team=state:FindFirstChild(id); local color=if team then team:GetAttribute("Color") else Color3.new(1,1,1)
-			if kind == "Ranged" then
-				if Visibility.visibleAt(origin) and Visibility.visibleAt(destination) then
-					VFX.Projectile(origin, destination, color :: Color3, Minions.ProjectileDuration)
-				end
-				task.delay(Minions.ProjectileDuration, function()
-					if Rounds.Accepts(epoch) and target and target.Parent and Visibility.presentation(target)<1 then VFX.Hit(target, destination, false) end
-				end)
-			elseif target and target.Parent and Visibility.presentation(target)<1 then
-				VFX.Hit(target, destination, false)
-			end
-		end
 		shots.OnClientEvent:Connect(function(epoch: number, batch: {{any}})
 			if not Rounds.Accepts(epoch) then return end
 			local view = CameraRules.view(workspace.CurrentCamera)
 			for _, shot in batch do
 				if not CameraRules.crosses(view, shot[1], shot[2], 8) then continue end
-				drawShot(shot[1], shot[2], shot[3], shot[4], shot[5], epoch)
+				-- Both attack types arrive on contact. A thrown weapon has
+				-- already completed its flight by this server confirmation.
+				local target = shot[3]
+				if target and target.Parent and Visibility.presentation(target)<1 then
+					VFX.Hit(target, shot[2], false)
+				end
 			end
 		end)
 	end)
@@ -22974,10 +23735,10 @@ local shakeHumanoid: Humanoid? = nil
 local cameraOffset = Vector3.zero
 local lastHitSound = 0
 
-local pools: {[string]: {Part}} = {MinionProjectile={},CriticalDamage={},NormalDamage={},Flash={},Spark={}}
+local pools: {[string]: {Part}} = {CriticalDamage={},NormalDamage={},Flash={},Spark={}}
 local function recycle(p: Part)
 	local list=pools[p.Name]
-	if not list or #list>=32 then p:Destroy() return end
+	if not list or #list>=32 then p:Destroy(); return end
 	p.Parent=nil
 	p.Transparency=0
 	p.CFrame=CFrame.identity
@@ -22986,7 +23747,7 @@ end
 local function dispose(effect: Effect)
 	for _, tween in effect.tweens do tween:Cancel(); tween:Destroy() end
 	local obj=effect.object
-	if obj:IsA("Part") then recycle(obj) return end
+	if obj:IsA("Part") then recycle(obj); return end
 	if obj.Name=="ConfirmedHit" then
 		for _,child in obj:GetChildren() do if child:IsA("Part") then recycle(child) end end
 	end
@@ -23061,17 +23822,6 @@ function VFXController.Swing(character: Model, step: number)
 	glow.OutlineTransparency = 1
 	glow.Parent = folder
 	remember(glow, Config.SwingLifetime, {})
-end
-
-function VFXController.Projectile(origin: Vector3, destination: Vector3, color: Color3, duration: number)
-	local delta = destination - origin
-	if delta.Magnitude < .01 then return end
-	local shot = part("MinionProjectile", origin, Vector3.new(.22, .22, math.min(1.6, delta.Magnitude)), color:Lerp(Color3.new(1,1,1), .32))
-	shot.Shape = Enum.PartType.Ball
-	shot.CFrame = CFrame.lookAlong(origin, delta)
-	shot.Parent = folder
-	local tween = TweenService:Create(shot, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Position = destination })
-	tween:Play(); remember(shot, duration, { tween })
 end
 
 function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
@@ -50640,6 +51390,12 @@ local styles: {[string]: {Clip}} = {
 			frame(-17,23,-6,{77,-6,1,11,-44,-12},{-18,-6,-32,35},drive),
 			frame(-17,40,-8,{56,18,-17,6,-49,-21},{-31,-5,-32,39},drive)),
 	},
+	GuardBackhand = {
+		clip("ReturnCut",
+			frame(-13,28,-8,{53,38,-28,64,-15,-19},{21,10,-32,35},crouch),
+			frame(-19,14,3,{89,5,10,10,-43,18},{3,-2,-31,28},drive),
+			frame(-9,-29,6,{57,-36,48,19,-35,29},{14,2,-16,31},drive)),
+	},
 	GuardCrush = {
 		clip("Overhead",
 			frame(7,-18,9,{123,0,19,43,4},{67,-8,-17,23},crouch),
@@ -51274,116 +52030,49 @@ return table.freeze(Packet)
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
--- Pure choreography, radians. Server hit timestamps are the only attack trigger.
-export type Pose = { [string]: { number } }
-local Poses = { BowTurn = 1.36, HandReach = 1.57, AttackDuration = .38, DeathDuration = .65, NearDistance = 85 }
-function Poses.State(dead: boolean, stunned: boolean, disabled: boolean, speed: number, now: number, attackAt: number?): (string, number)
-	if dead then return "Dead", 0 end
-	if stunned then return "Stun", 0 end
-	if disabled then return "Idle", 0 end
-	if attackAt and now >= attackAt and now - attackAt < Poses.AttackDuration then return "Attack", (now - attackAt) / Poses.AttackDuration end
-	return if speed > 1.2 then "Run" else "Idle", 0
-end
-function Poses.Interval(distance: number, visible: boolean): number
+-- All clocks are derived from the same contact timestamp as NpcStrike.
+local Poses = { AttackDuration = .38, DeathDuration = .65 }
+
+function Poses.interval(distance: number, visible: boolean, fighting: boolean): number
 	if not visible then return .25 end
-	return if distance > Poses.NearDistance then .1 else 1 / 30
-end
--- The custom six-joint rig uses Y for yaw and local -Y along each arm.
--- Keep the forward hand and server launch point on the same shoulder arc.
-function Poses.AimPitch(height: number, distance: number): number
-	return math.clamp(math.atan2(height - .75, math.max(.1, distance - 1.5 * math.sin(Poses.BowTurn))), -.72, .72)
-end
-function Poses.LaunchOffset(pitch: number): (number, number, number)
-	return -1.5 * math.cos(Poses.BowTurn), .75 + Poses.HandReach * math.sin(pitch),
-		-1.5 * math.sin(Poses.BowTurn) - Poses.HandReach * math.cos(pitch)
+	-- Near the camera sample every frame. Do not quantize to a second 30 Hz clock.
+	return if fighting or distance <= 85 then 0 else 1/30
 end
 
-local function smooth(x: number): number
-	x = math.clamp(x, 0, 1)
-	return x*x*(3-2*x)
-end
-function Poses.Windup(ranged: boolean, remaining: number): number
-	if ranged then return smooth(1 - remaining / .58) end
-	return smooth(1 - (remaining - .12) / .26)
-end
-
-function Poses.Sample(state: string, time: number, phase: number, ranged: boolean, zetsu: boolean,
-	windup: number?, pitch: number?, step: number?, alternate: boolean?, swing: number?): (Pose, number, number)
-	local breath = math.sin(time * 2.6) * .025
-	local aim = pitch or 0
-	local lift, advance = 0, 0
-	local pose: Pose = {
-		RootJoint = { -.08 + breath, if ranged then -.38 else -.21, 0 },
-		Neck = { .08 - breath + aim, if ranged then .38 else .21, 0 },
-		["Left Shoulder"] = { if ranged then 1.02 else .74, if ranged then .27 else -.24, -.13 },
-		["Right Shoulder"] = { if ranged then .52 else .38, .35, .12 },
-		["Left Hip"] = { .24, .13, -.13 }, ["Right Hip"] = { -.06, -.13, .13 },
-	}
-	if state == "Dead" then
-		local fall = smooth(phase)
-		pose.RootJoint = { .15 * fall, 0, 1.45 * fall }
-		pose.Neck = { .3 * fall, 0, 0 }
-		pose["Left Shoulder"] = { .2, 0, -.45 * fall }
-		pose["Right Shoulder"] = { .2, 0, .45 * fall }
-		lift = -1.7 * fall
-	elseif state == "Stun" then
-		pose.RootJoint = { -.28, 0, .06 }
-		pose.Neck = { -.23, 0, -.1 }
-		pose["Left Shoulder"] = { .24, 0, -.18 }
-		pose["Right Shoulder"] = { .24, 0, .18 }
-	elseif state == "Run" then
-		local cycle = step or time * 12
-		local stride, passing = math.sin(cycle), math.cos(cycle)
-		local lean = if zetsu then .33 else .24
-		lift = .13 * passing * passing - .045
-		pose.RootJoint = { -lean, -.16 * stride, .045 * passing }
-		pose.Neck = { lean - .04, .16 * stride, -.03 * passing }
-		pose["Left Hip"] = { lean + stride * .71, .04, -.05 }
-		pose["Right Hip"] = { lean - stride * .71, -.04, .05 }
-		pose["Left Shoulder"] = if ranged then { 1.23 - stride * .13, .1, -.42 }
-			else { -.27 - stride * .62, -.18, -.21 }
-		pose["Right Shoulder"] = { -.23 + stride * .62, .18, .21 }
-	elseif state == "Attack" or (windup or 0) > 0 then
-		-- The hit is immediate. Hold contact for network latency, then follow through.
-		-- Prepare the next stroke only while the server is still engaging a target.
-		local hit = state == "Attack"
-		local intoStrike = if ranged then 0 else smooth(swing or 0)
-		local load = if hit then 0 else (windup or 0) * (1 - intoStrike)
-		local contact = if hit then 1 - smooth((phase - .22) / .78) else intoStrike
-		local follow = if hit then smooth((phase - .09) / .36) * (1 - smooth((phase - .45) / .55)) else 0
-		local weight = contact + load
-		if ranged then
-			local turn = .38 + (Poses.BowTurn - .38) * weight
-			local lean = -.08 * (1-weight) + .08 * follow
-			pose.RootJoint = { lean, -turn, 0 }
-			pose.Neck = { aim - lean, turn, 0 }
-			pose["Left Shoulder"] = { 1.02 + (math.pi/2 + aim - 1.02) * weight + .09 * follow,
-				.27 + (Poses.BowTurn - .27) * weight, -.13 * (1-weight) }
-			pose["Right Shoulder"] = { .52 + (1.19 - aim*.38)*weight, .35 + .64*weight - .45*follow, .12 * (1-weight) + .32*follow }
-			pose["Left Hip"] = { .24 - .18*weight, .13 + .44*weight, -.13 - .15*weight }
-			pose["Right Hip"] = { -.06, -.13, .13 + .15*weight }
-		else
-			local side = if zetsu and alternate then -1 else 1
-			local sweep = if alternate and not zetsu then -1 else 1
-			local yaw = -.21 + side * (-.52*load + (if side == 1 then .89 else .47)*contact + .16*follow)
-			local lean = -.08 + .16*load - .25*contact - .08*follow
-			pose.RootJoint = { lean, yaw, side * (.11*load - .12*follow) }
-			pose.Neck = { aim - lean, -yaw, 0 }
-			lift = -.11 * load - .16 * contact
-			advance = .17 * load - .52 * contact
-			local strike = if side == 1 then "Right Shoulder" else "Left Shoulder"
-			local guard = if side == 1 then "Left Shoulder" else "Right Shoulder"
-			local base = pose[strike]
-			pose[strike] = { base[1] * (1-weight) + (1.92 + aim)*contact + (2.38 + .46*sweep)*load - .86*follow,
-				base[2]*(1-weight) + side * (.23*contact - .48*sweep*load + .51*sweep*follow),
-				base[3]*(1-weight) + side * (.76*load + .18*contact) }
-			pose[guard][1] += .47*load - .82*contact
-			pose["Left Hip"] = { .24 + .47*contact - .12*load, .13 - .25*contact, -.13 }
-			pose["Right Hip"] = { -.06 - .24*contact + .26*load, -.13, .13 }
+function Poses.state(dead: boolean, stunned: boolean, disabled: boolean, speed: number,
+	now: number, contact: number?, windup: number, delay: number, flightTime: number): (string, number, number, number)
+	if dead then return "Dead", 0, 0, 0 end
+	if stunned then return "Stun", 0, 0, 0 end
+	if disabled then return "Idle", 0, 0, 0 end
+	if contact then
+		local elapsed = now - contact + windup
+		local duration = math.min(delay, windup + Poses.AttackDuration)
+		if elapsed >= 0 and elapsed < duration then
+			local flight = math.min(windup * .5, flightTime)
+			return "Attack", elapsed/duration, (windup-flight)/duration, flight
 		end
 	end
-	return pose, lift, advance
+	return if speed > 1.2 then "Run" else "Idle", 0, 0, 0
 end
+
+function Poses.blend(dt: number, phase: number, strike: number): number
+	local eased = 1 - math.exp(-18 * dt)
+	if strike <= 0 then return eased end
+	-- Blend out of the previous stride, then track the authored arc exactly.
+	return math.max(eased, math.clamp(phase/(strike*.45), 0, 1))
+end
+
+function Poses.fall(phase: number): {[string]: {number}}
+	local t = math.clamp(phase,0,1)
+	local weight = t*t*(3-2*t)
+	return {
+		Root = {.15*weight,0,1.48*weight,-1.95*weight},
+		Waist = {-.17,0,0}, Neck = {.18,0,0},
+		LeftShoulder = {.34,0,-.38*weight}, RightShoulder = {.13,0,.5*weight},
+		LeftKnee = {-.41,0,0}, RightKnee = {-.12,0,0},
+	}
+end
+
 return table.freeze(Poses)
 ]]></ProtectedString>
 						<string name="ScriptGuid">{B5392B43-3A6F-46C2-B799-C6261881F5F5}</string>
@@ -69940,7 +70629,6 @@ return MapScenery
 				<Item class="ModuleScript" referent="RBX4C3FB4EF781A55C0BC95D45588571F70"><Properties><string name="Name">GuardService</string><ProtectedString name="Source"><![CDATA[--!strict
 -- Stationary posts belong to the courtyard, not to the wave or the
 -- tower's protection chain. A fallen guard stays dead until the next game.
-local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Map = require(Shared.Config.MapConfig)
 local Minions = require(Shared.Config.MinionConfig)
@@ -69966,7 +70654,7 @@ type Guard = {
 }
 local active: {Guard} = {}
 local container: Folder? = nil
-local lastStep, nextScan, nextTemplate = 0, 0, 0
+local lastStep, nextScan = 0, 0
 local horizontal = Vector3.new(1,0,1)
 local function face(guard: Guard, direction: Vector3)
 	local flat = direction * horizontal
@@ -69976,23 +70664,13 @@ local function face(guard: Guard, direction: Vector3)
 	end
 end
 
-local function template(now: number)
-	-- A lobby can finish loading before the first player's R15 joints arrive.
-	if now < nextTemplate then return end
-	nextTemplate = now + .5
-	for _, player in Players:GetPlayers() do
-		local source = player.Character
-		if source and Body.publishGuard(source) then nextTemplate = math.huge; return end
-	end
-end
-
 local function spawnGuard(folder: Folder, marker: BasePart, team: string, roundId: number,
-	skin: string, name: string, archer: boolean)
+	skin: string, name: string, ranged: boolean)
 	local layout = (Map.teamsFor("SingleLane") :: {[string]: typeof(Map.Teams.Blue)})[team]
 	local frame = CFrame.new(Map.Origin) * layout.Frame
-	local stats = if archer then Config.Ranged else Config.Melee
+	local stats = if ranged then Config.Ranged else Config.Melee
 	-- Rotate both posts with the fortress. Keep the middle free for the wave.
-	local post = frame * Vector3.new(if archer then 10 else -10, 3, 18)
+	local post = frame * Vector3.new(if ranged then 10 else -10, 3, 18)
 	local forward = frame.ZVector
 	local model = Body.combat(CFrame.lookAlong(post, forward), Vector3.new(2,2,1), 2)
 	local root = model.PrimaryPart :: BasePart
@@ -70008,7 +70686,7 @@ local function spawnGuard(folder: Folder, marker: BasePart, team: string, roundI
 	-- No lane or lane reward profile. It cannot enable siege bonuses.
 	model:SetAttribute("MinionType", "Guard")
 	model:SetAttribute("GuardName", name)
-	model:SetAttribute("GuardRanged", archer)
+	model:SetAttribute("GuardRanged", ranged)
 	model:SetAttribute("MagicResistance", Config.MagicResistance)
 	model:SetAttribute("NpcSkin", skin)
 	Collision.Apply(model)
@@ -70029,8 +70707,7 @@ function Guards.Start(arena: Folder, roundId: number)
 	folder.Name = "BaseGuards"
 	folder.Parent = workspace
 	container = folder
-	nextTemplate, lastStep, nextScan = 0, 0, 0
-	template(workspace:GetServerTimeNow())
+	lastStep, nextScan = 0, 0
 	local points = arena:FindFirstChild("SpawnPoints")
 	assert(points)
 	for _, team in {"Blue","Red"} do
@@ -70181,7 +70858,6 @@ function Guards.Update(now: number)
 	if #active == 0 or now-lastStep < .05 then return end
 	local dt = now-lastStep
 	lastStep = now
-	template(now)
 	local scan = now >= nextScan
 	if scan then nextScan = now + Minions.UpdateInterval; Grid.refresh(now) end
 	debug.profilebegin("NPC.BaseGuards")
@@ -70313,6 +70989,7 @@ local Ability = require(script.Parent.AbilityService)
 local Fighters = require(script.Parent.FighterStateService)
 local Jungle = require(script.Parent.JungleService)
 local JungleRules = require(Shared.Game.JungleRules)
+local Body = require(script.Parent.NpcBody)
 local Guards = require(script.Parent.GuardService)
 local DefenseSight = require(script.Parent.DefenseSight)
 local Pacing = require(Shared.Game.MatchPacingRules)
@@ -70352,9 +71029,9 @@ local function connectShots(remote: UnreliableRemoteEvent, match: Rules.State)
 			if #batch > 0 then Metrics.calls+=1; remote:FireClient(player, epoch, batch) end
 		end
 	end
-	AI.Shot.Event:Connect(function(origin: Vector3, target: Vector3, kind: string, id: string, model: Model, epoch: number)
+	AI.Shot.Event:Connect(function(origin: Vector3, target: Vector3, model: Model, epoch: number)
 		if epoch ~= match.roundId then return end
-		table.insert(pending, {origin, target, kind, id, model} :: {any})
+		table.insert(pending, {origin, target, model} :: {any})
 		if #pending == 1 then task.defer(flush, epoch) end
 	end)
 end
@@ -70507,6 +71184,7 @@ function MatchService.Start(arrivals: {Player}?)
 		end
 		-- Contact uses current positions even between two lane navigation phases.
 		if current.phase == "InProgress" then
+			Body.ensureBase(now)
 			DefenseSight.Update(now)
 			Strike.update(now)
 			if Mode.Layout().id == "SingleLane" then Guards.Update(now) end
@@ -70751,7 +71429,7 @@ return Slots
 				<Item class="ModuleScript" referent="RBX8B3AE62D781E4F0EA1804126160EFE45">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
-						<ProtectedString name="Source">--!strict
+						<ProtectedString name="Source"><![CDATA[--!strict
 local Metrics=require(script.Parent.SimulationMetrics)
 -- Only a combat body enters Workspace. Costumes are immutable per hero/form.
 local RS = game:GetService("ReplicatedStorage")
@@ -70768,7 +71446,7 @@ local function publish(rig: Model)
  Metrics.created+=1+size
  rig.Parent=templates
 end
-local function skin(source: Model, hero: string, form: string, armor: ((Model,number)-&gt;())?): string
+local function skin(source: Model, hero: string, form: string, armor: ((Model,number)->())?): string
  local key = hero.."_"..form
  if templates:FindFirstChild(key) then return key end
  debug.profilebegin("NPC.Template")
@@ -70791,7 +71469,7 @@ local function skin(source: Model, hero: string, form: string, armor: ((Model,nu
 end
 -- The wood clone still has one queryable root. Publish one R15 template per
 -- form, with no owner-specific eyes or ability state on the cached template.
-function Body.wood(source: Model, model: Model, armor: ((Model,number)-&gt;())?)
+function Body.wood(source: Model, model: Model, armor: ((Model,number)->())?)
  model:SetAttribute("NpcSkin",skin(source,"Madara",if armor then "WoodArmor" else "Wood",armor))
  -- Snapshot for clients that see the clone before the owner streams in.
  model:SetAttribute("MadaraEye",source:GetAttribute("MadaraEye"))
@@ -70805,14 +71483,12 @@ function Body.phase(source: Model, model: Model)
   model:SetAttribute(key,source:GetAttribute(key))
  end
 end
--- Only the bare R15 rig is replicated. All four courtyard costumes are
--- assembled on demand by the client, including for late spectators.
-function Body.publishGuard(source: Model): boolean
- if templates:FindFirstChild("BaseGuard") then return true end
+-- Both maps share one bare R15 template for lane units and guards.
+local function publishBase(source: Model): boolean
  local h=source:FindFirstChildOfClass("Humanoid")
- if not h or h.RigType~=Enum.HumanoidRigType.R15 or h.Health&lt;=0 then return false end
+ if not h or h.RigType~=Enum.HumanoidRigType.R15 or h.Health<=0 then return false end
  local rig=Instance.new("Model")
- rig.Name="BaseGuard"
+ rig.Name="BaseShinobi"
  Rig.copyBody(source,rig)
  if not rig.PrimaryPart or #Rig.Collect(rig)~=15 then rig:Destroy();return false end
  for _,part in rig:GetChildren() do
@@ -70820,10 +71496,24 @@ function Body.publishGuard(source: Model): boolean
    part.Transparency=if part==rig.PrimaryPart then 1 else 0
    part.Material=Enum.Material.SmoothPlastic
    part.Color=Color3.fromRGB(42,43,48)
+   -- Do not inherit the first player's clothing, tints or facial texture.
+   if part:IsA("MeshPart") then part.TextureID="" end
+   for _,child in part:GetChildren() do
+    if child:IsA("SurfaceAppearance") then child:Destroy() end
+   end
   end
  end
  publish(rig)
  return true
+end
+local nextTemplate = 0
+function Body.ensureBase(now: number)
+ if now < nextTemplate then return end
+ nextTemplate = now + .5
+ for _,player in game:GetService("Players"):GetPlayers() do
+  local source = player.Character
+  if source and publishBase(source) then nextTemplate = math.huge; return end
+ end
 end
 function Body.combat(frame: CFrame,size: Vector3,hip: number): Model
  local m=Instance.new("Model")
@@ -70877,7 +71567,7 @@ function Body.create(source: Model, form: string?): Model
  return m
 end
 return Body
-</ProtectedString>
+]]></ProtectedString>
 						<string name="ScriptGuid">{C096FC0B-FCB5-53D2-B21A-2E799EC98E35}</string>
 						<BinaryString name="AttributesSerialize"></BinaryString>
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -71781,18 +72471,9 @@ local function onHit(model: Model, target: Model, _now: number)
 	local npc = records[model]
 	local root = target:FindFirstChild("HumanoidRootPart")
 	if not npc or not root or not root:IsA("BasePart") then return end
-	local position = root.Position
-	local origin = npc.root.Position
-	if npc.kind == "Ranged" then
-		local delta = position - origin
-		local distance = flat(delta).Magnitude
-		local pitch = Poses.AimPitch(delta.Y, distance)
-		local offset = Vector3.new(Poses.LaunchOffset(pitch))
-		local facing = if distance > .01 then CFrame.lookAlong(origin,flat(delta)) else npc.root.CFrame
-		-- Keep the projectile behind its victim even at point blank.
-		origin = facing * (offset * math.min(1, distance * .85 / -offset.Z))
-	end
-	AI.Shot:Fire(origin, position, npc.kind, npc.teamId, target, model:GetAttribute("RoundId"))
+	-- The client already threw from its animated wrist during the windup.
+	-- Keep both positions for recipient and camera filtering of the confirmed hit.
+	AI.Shot:Fire(npc.root.Position, root.Position, target, model:GetAttribute("RoundId"))
 end
 
 local function attack(npc: Minion, target: Model, targetRoot: BasePart, now: number)
@@ -71941,18 +72622,17 @@ function Factory.Create(kind: string, teamId: string, color: Color3, position: V
 	end
 	local model = Instance.new("Model"); model.Name = teamId .. kind
 	model:SetAttribute("TeamId", teamId); model:SetAttribute("EntityKind", "Minion"); model:SetAttribute("MinionType", kind)
-	local function part(name: string, size: Vector3, offset: Vector3, visible: boolean): Part
+	local function part(name: string, size: Vector3, offset: Vector3): Part
 		local item = Instance.new("Part"); item.Name = name; item.Size = size; item.Position = position + offset
 		item.Color = color; item.Material = Enum.Material.SmoothPlastic
 		item.TopSurface = Enum.SurfaceType.Smooth; item.BottomSurface = Enum.SurfaceType.Smooth
 		item.CollisionGroup = "SurvivalMinions"; item.CanCollide = name == "Torso"; item.CanTouch = false
-		item.Transparency = if visible then 0 else 1; item.Parent = model
+		item.Transparency = 1; item.CastShadow = false; item.Parent = model
 		return item
 	end
-	local root = part("HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.zero, false)
-	local torso = part("Torso", Vector3.new(2, 2, 1), Vector3.zero, true)
-	local head = part("Head", Vector3.new(2, 1, 1), Vector3.new(0, 1.5, 0), true)
-	head.Color = if kind == "Ranged" then Color3.fromRGB(255, 217, 105) else color:Lerp(Color3.new(1, 1, 1), 0.3)
+	local root = part("HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.zero)
+	local torso = part("Torso", Vector3.new(2, 2, 1), Vector3.zero)
+	local head = part("Head", Vector3.new(2, 1, 1), Vector3.new(0, 1.5, 0))
 	local function joint(name: string, parent: BasePart, child: BasePart, offset: Vector3): Motor6D
 		local motor = Instance.new("Motor6D"); motor.Name = name; motor.Part0 = parent; motor.Part1 = child
 		motor.C0 = CFrame.new(offset); motor.Parent = parent
@@ -71960,15 +72640,15 @@ function Factory.Create(kind: string, teamId: string, color: Color3, position: V
 	end
 	joint("RootJoint", root, torso, Vector3.zero); joint("Neck", torso, head, Vector3.new(0, 1.5, 0))
 	-- Rotation-independent body clearance; limbs/cosmetics do not snag each other.
-	local body=part("CrowdBody",Vector3.new(4.5,Config.BodyDiameter,Config.BodyDiameter),Vector3.zero,false)
+	local body=part("CrowdBody",Vector3.new(4.5,Config.BodyDiameter,Config.BodyDiameter),Vector3.zero)
 	body.Shape=Enum.PartType.Cylinder;body.CFrame=root.CFrame*CFrame.Angles(0,0,math.pi/2)
 	body.CanCollide=true;body.CanQuery=false;body.Massless=true
 	body.CustomPhysicalProperties=PhysicalProperties.new(.7,0,0,100,100)
 	local bodyWeld=Instance.new("WeldConstraint");bodyWeld.Part0=root;bodyWeld.Part1=body;bodyWeld.Parent=body
 	for _, side in { -1, 1 } do
 		local label = if side == -1 then "Left" else "Right"
-		local arm = part(label .. " Arm", Vector3.new(1, 2, 1), Vector3.new(side * 1.5, 0, 0), true)
-		local leg = part(label .. " Leg", Vector3.new(1, 2, 1), Vector3.new(side * 0.5, -2, 0), true)
+		local arm = part(label .. " Arm", Vector3.new(1, 2, 1), Vector3.new(side * 1.5, 0, 0))
+		local leg = part(label .. " Leg", Vector3.new(1, 2, 1), Vector3.new(side * 0.5, -2, 0))
 		-- Rotate around shoulders/hips while preserving all original part positions and sizes.
 		local shoulder = joint(label .. " Shoulder", torso, arm, Vector3.new(side * 1.5, .75, 0))
 		shoulder.C1 = CFrame.new(0, .75, 0)
@@ -71981,20 +72661,12 @@ function Factory.Create(kind: string, teamId: string, color: Color3, position: V
 	humanoid.AutoJumpEnabled = false
 	humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping,false);humanoid.JumpPower=0;humanoid.JumpHeight=0
 	humanoid.WalkSpeed = stats.WalkSpeed; humanoid.BreakJointsOnDeath = false; humanoid.DisplayName = teamId .. " " .. kind
-	humanoid.HealthDisplayDistance = 45; humanoid.NameDisplayDistance = 30; humanoid.Parent = model
+	humanoid.Parent = model
 	model.PrimaryPart = root
-	if kind=="Jungle" then
-		for _,item in model:GetChildren() do if item:IsA("BasePart") then item.Transparency=1 end end
-		humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-	else
-		-- Keep the base silhouette and collision rig identical at every distance.
-		local zetsu = teamId == "Red"
-		model:SetAttribute("MinionVisual", if zetsu then "WhiteZetsu" else "Alliance")
-		local uniform = if zetsu then Color3.fromRGB(224, 233, 208) else Color3.fromRGB(39, 49, 65)
-		for _, item in model:GetChildren() do
-			if item:IsA("BasePart") and item ~= root then item.Color = uniform end
-		end
-		if not zetsu then head.Color = Color3.fromRGB(218, 177, 141) end
+	-- Invisible physics and selection only. EnemyVitals owns the health bar.
+	humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
+	if kind~="Jungle" then
+		model:SetAttribute("MinionVisual", if teamId=="Red" then "WhiteZetsu" else "Alliance")
 	end
 	Metrics.created+=1+#model:GetDescendants()
 	return model

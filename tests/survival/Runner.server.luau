@@ -88,7 +88,7 @@ local ok, failure = xpcall(function()
 	for _, group in groups do if group.Melee ~= 3 or group.Ranged ~= 1 then compositions = false end end
 	check("three melee and one ranged per lane and side", compositions)
 	local combatLanes: { [string]: boolean } = {}
-	local shotConnection = AI.Shot.Event:Connect(function(_: Vector3, _target: Vector3, _kind: string, _team: string, target: Model)
+	local shotConnection = AI.Shot.Event:Connect(function(_: Vector3, _target: Vector3, target: Model)
 		local lane = target:GetAttribute("Lane"); if typeof(lane) == "string" then combatLanes[lane] = true end
 	end)
 	task.wait(3)

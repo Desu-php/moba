@@ -1,26 +1,36 @@
-# Minion visual pass
+# Линейные крипы на R15
 
-Current implementation — [simulation and profiling](PERFORMANCE.md). Client outfits live under LocalMinionSkins. Use MinionAppearance.Skin and Pull for inspection. The ranged aim offset comes from NpcMotion. Check both fresh and reused outfits. The following baseline describes the earlier visual pass.
+[Костюмы спереди и сверху](art/Minions.jpg) · [Бой на ПК](art/WaveBattle.jpg) · [Вид в эмуляторе телефона](art/WavePhone.jpg)
 
-Base: `78bb59a071963599df04e807829122157190517c`. Blue uses original Alliance shinobi silhouettes (flak vests, forehead plates, shin wraps; melee kunai, ranged scroll/cuff). Red uses original pale Zetsu silhouettes (leaf collars, face growth, spine; melee root blades, ranged seed pod/arm). Factions are world identities, so a Red player still sees Zetsu on their own side. No external assets or animation upload is required.
+| Команда | Роль | Признаки с игровой камеры | Поверхностей костюма | Треугольников |
+|---|---|---|---:|---:|
+| Альянс | Ближний бой | Тёмные волосы, жилет со знаком на спине, кунай | 9 | 716 |
+| Альянс | Дальний бой | Собранные волосы, свиток через плечо, метательный кунай | 9 | 874 |
+| Белые Дзэцу | Ближний бой | Листовой ворот, парные наросты на предплечьях | 7 | 432 |
+| Белые Дзэцу | Дальний бой | Три охристых бутона, метательный древесный шип | 8 | 477 |
 
-The six original physical parts/root keep their sizes and positions. Shoulder/hip pivots move to anatomical attachment points with compensating C1 offsets. Cosmetics are massless, noncollidable, untouchable, unqueryable welded primitives (at most 18 per NPC). No damage, cooldown, range, route, population, reward or corpse-lifetime config changed.
+Сторона определяется командой бойца. Генератор использует общую основу из каталога `assets/roster`. Из корня репозитория с Blender 5.2 и Node.js 24 в PATH выполните команду ниже. Она обновит `MinionMedia.rbxmx`, сцены в `build/minions` и лист сравнения.
 
-`MinionAttackAt` is written when the server commits an existing attack. The procedural contact pose starts at that timestamp and recovers over .38 seconds; there is no new windup or delayed damage. Idle/run use actual horizontal assembly velocity. Stun and death override attacks, and CombatDisabled stops movement poses. `MinionDiedAt` gives the .65-second fall a shared clock within the existing one-second corpse lifetime. Animation is client-only in one PreSimulation connection. Near/on-screen: 30 Hz; 85–220 studs: 10 Hz; off-screen/far: reset once, then only eligibility checks at 4 Hz. Discovery runs every .5 seconds, repairs streamed joints, and drops removed rigs. `Stop()` disconnects, resets motors and clears references. No per-NPC client connections or animation tracks.
-
-## Focused automated checks
-
-Use installed Luau 0.744, luau-lsp 1.70.1/globalTypes and Rojo 7.7.1 per TESTING.md. Run `luau tests/MinionPoses.spec.luau` and analyze that test plus `src/shared/Combat/MinionPoses.luau`. Generate the production sourcemap and analyze only the six changed/new production modules. Build production once and the dedicated fixture:
-
-```powershell
-rojo build tests/minions.project.json -o build/minion-visual-tests.rbxlx
+```sh
+blender -b --python-exit-code 1 -P assets/minions/build.py -- --export --render
 ```
 
-## Integrator-owned MCP/Studio QA
+## Отрисовка
 
-1. Open `build/minion-visual-tests.rbxlx`, run Server & Clients with one client. Expect `[MinionVisualTests] PASS ... invariant checks; 3 x 108 cleanup` and `[MinionVisualClient] PASS stop/reset/restart`. These check physical dimensions, unchanged stats, cosmetic collision/query flags, bounded detail count, rest joint alignment, batch instance destruction and controller reset. They do not measure FPS or memory recovery.
-2. Inspect four remaining samples from front and side: distinct factions/roles, readable headbands, no detached details or overlapping limbs during idle, moving run and hit recovery. Fixture camera faces the samples; adjust through MCP as needed. Motion should stop with actual movement, rather than continuing from an AI state label. Capture screenshots.
-3. In the integrated production match, observe at least three normal waves: attacks against units and towers must occur on server timestamps and retain existing damage/cooldowns. Stun a moving/attacking minion; kill both faction/role variants and observe the fall plus original one-second removal. Observe after match stop/reset: no retained animated NPCs. Do not publish.
-4. At the 108 cap, profile client script time/instance count over repeated spawns/deaths and camera moves across 85/220 studs. Verify distant/off-screen rigs stop being posed; moving camera back restores the current pose without replaying stale attacks. Confirm removed rig references are released after their next eligibility check (at most .25 seconds). Test streaming out/in if enabled. Capture MicroProfiler/Developer Console evidence; no runtime performance claim is made before this check.
+- Оба режима используют общий шаблон `NpcSkins.BaseShinobi` для стражей и волн. Сервер сохраняет размеры, суставы и столкновения невидимой физической модели крипа. В прицеливании, уроне и наградах ключом остаётся эта модель. Подсветка получает видимую копию через `NpcViews.get`.
+- Клиент запрашивает костюм при первом показе и на время загрузки использует 8–16 простых деталей. При отказе API они остаются на бойце. Риги возвращаются в общий пул `NpcViews`. При повторной выдаче сбрасываются поза и скрытие оружия. За кадром и в тумане войны риг и летящий снаряд освобождаются. Полоска здоровья раненого союзника голубая.
+- Один цикл `PreSimulation` использует общие позы `HeroPoses`. Бег зависит от горизонтальной скорости. Ближние атаки чередуют два взмаха. Ближние к камере бойцы и все видимые атаки обновляются каждый кадр. За пределами 85 studs в кадре обычные позы обновляются до 30 раз в секунду.
+- `MinionAttackAt` задаёт время контакта. Длительность замаха определяет `LaneRules.windup`. Метатель выпускает оружие правой рукой за 0,18 с до контакта или за половину замаха, если она короче. Направление приходит через `NpcMotion`. Без пакета направления воспроизводится жест. Подтверждение `MinionShot` содержит позицию бойца, точку контакта и цель. Сервер проверяет попадание через `NpcStrike`. Дополнительного таймера урона нет.
 
-Studio and runtime visual/performance checks are intentionally reserved for the single integrator; they have not been run by this task.
+## Повторение проверок
+
+1. Запустите `luau tests/MinionPoses.spec.luau`, затем повторите с `--codegen`. Проверяются две скорости изменения задержки атаки и базовое значение, переходы между состояниями, контакт, завершение, оглушение и смерть.
+2. Соберите `rojo build tests/minions.project.json -o build/ShinobiWaveQA.rbxlx`. Откройте файл в Studio, запустите Play и дождитесь PASS у MinionVisualTests, MinionVisualClient и MinionProjectile. Проверьте камеру спереди, сбоку и сверху. Для имитации отказа в отдельной тестовой копии замените результат вызова `pcall(Library.load, ...)` в MinionAppearance на `false, "simulated"` и повторите Play.
+3. В клиентской командной строке этой сцены выполните [Crowd.client.luau](../tests/minions/Crowd.client.luau). В каждом из двух циклов к четырём серверным образцам добавляются 104 локальные копии. Проверяются появление 108 бойцов, позы атаки, число суставов и возврат к четырём экземплярам.
+4. В полной карте начните матч SingleLane, выйдите к реке. Проверьте свиток и бутоны сверху, выпуск оружия, полосы HP и смену цели. В Classic проверьте по восемь бойцов на трёх линиях, отсутствие стражей и видимость костюмов. Для сетевой проверки используйте второй клиент за противника и отдельный матч 5×5.
+
+## Локальный прогон 22 декабря 2026
+
+В Studio прошли три серии создания и удаления по 108 серверных моделей, повторная выдача четырёх обликов, скрытие и возврат при смене обзора Камуи, предел одновременных снарядов и обе версии графики. При 108 бойцах в эмуляторе iPhone 17 Pro было 2 619 клиентских деталей, включая корневые, и 1 620 подвижных суставов. В двух окнах по 73 кадра p95 интервала PreRender составил 17,92 и 17,87 мс. Это синтетическая сцена на ПК без одновременной серверной симуляции 108 бойцов.
+
+В полной карте проверены SingleLane и Classic в одиночном Play. У первой волны Classic по восемь крипов на каждой линии. В SingleLane на реке наблюдались оба метательных оружия, попадания и следующие волны. Проверка на физическом телефоне и сетевой прогон 5×5 остаются отдельными сценариями.

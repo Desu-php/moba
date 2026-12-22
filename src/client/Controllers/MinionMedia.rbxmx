@@ -1,0 +1,672 @@
+<roblox version="4">
+  <Item class="Folder">
+    <Properties>
+      <string name="Name">MinionMedia</string>
+    </Properties>
+    <Item class="Folder">
+      <Properties>
+        <string name="Name">AllianceMelee</string>
+      </Properties>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Centers</string>
+        </Properties>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">Head</string>
+            <string name="Value">0.117000,0.145500,0.000000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+            <string name="Value">0.000000,-0.274000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+            <string name="Value">0.000000,-0.198000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+            <string name="Value">0.000000,0.024000,-0.027750</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightHand</string>
+            <string name="Value">0.000000,-0.060000,-0.470000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+            <string name="Value">0.000000,-0.274000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+            <string name="Value">0.000000,-0.198000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightUpperLeg</string>
+            <string name="Value">0.087000,-0.081000,0.000000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+            <string name="Value">0.000000,0.123240,-0.039500</string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Surfaces</string>
+        </Properties>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">Head</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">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</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAZUHAHLLJSyASc0Bi/sVIxK4yaA5lG8fB1HgkQx8iipPZpURRN9AfsFv2Cf6FokQ7W+ZAhtaVloyrFxIOUmpcDLhVHKKUPJgpDTSoLQg5CMkwceBjq+jwNdtZGwMyAgwerT9qKpZoDHMozbZVYs877LJHmV9MMy7QLzIQJHH+rTpyjw4TgrXaROXJhRxZTAJx+k6UmnV3qoIWVyaUocwIFAjrRtYGCyQHI4MYDAnGuAITBE4wcwAhnGYSAABKgZOQZAxcTgjMcXgEBRZHAJDC0cwEcCIw5zAAo0GmMCcBRyOeOAA9zAOozLTOHKMHMERjhRHzjGa</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAZ0HAGILJixwSbUGTA9vbFV9XVV6TgA8RTzs7/jdyf7/nSsAqkW1qDZIjfz97Zf0va1MASNMPU198LTB0tHSBUcTDP0MPfCzwHXnesDOADczNzdmZrxMX15MnysnKytORj7+Y/m02qT9PrxopY2/ScSjVRtpZcHwotU64kM8C0roYgqT22F2suFm4sLFJhgm9+ysH8ZN/lsIUeJmOycEMCBQI60bWBgskByODGAwJxrgCEwROMHMAIZxmEgAASoGTkGQMXE4IzHF4BAUWRwCQwtHMBHAiMOcwAKNBpjAnAUcjnjgAPcwDiOd0DhyjBzBEY4UR84xmg==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WCUAlUJANINLC5gyTQHSw9YEARB5AUEQdwELocgCADRBQIQe3TE12CPjvga7NGRCFD2Y2uQIXcKK4J+glL8nOjZ6SmxMyLnJifEzYeamZoOMxtiXmIyvFxoWWmpsDIh5SQlwsmDkq+kwTcS8hGy4CNBx63jwK3ARsbGgIwA3V3treUKbS2XOz0Sara1WKrYxSO9IZc7sVQw0SsiK8FEqNkpTTO5FWoGE8VGspJbvRZT2r8imik2WhkKUqjBzg6tfwYQwxLrEFAzY6JgYbEYHJCYsQXmGrQsp3rM0AASE5pVM8d3oI1T1txcNiceGERnMXwrM2N65vlzFrUMLHP6Y2Ef0tq4w9UQKcTxTNWZIQOYcGdB6wlK+oOG6rHI09TdJAOdRehj2s7j4yxq2VgaCas=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightHand</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WC8BaUSAMZdXz8Ab2czEq0X27b1IH0hwP9/Bb3u0n/6Ojw8gM8fAESEqqR9DyXNoF8/9WS5B1nkwS42ZH1oaBNkrqF+5c0gMgVdAFEARQAsZCRUKBo0I6XUFztK+mJKqaOkjqaU+mIdTWjmiy0009E6RkxsX6zT9ur0uT5XD6nT5+qm+Ii+jpHtlQLLWEqBba+7q7OmEjFeqPifVFZhfLOmExtLK2hGHtJfiggIevR4YCuXxZHLNZCVtePqaoEcOapyCRxQwI0BApiqMSPqVpt5shqIV1SbebIaiFd0bYbiPNmmQrV4G9qGWoziUBzRxxqxqTYV0xPTEwrZ5yIXWigzpswKY1II8yXMCV9K6LLrMsIuhC1ZtnyQpYMrU65UmRLlSZMnGzTJYEmSJRckOVJkSJEKhmz98NjaCvLjxwRdXQOD2gQatKbNn0B9/gwKFNZnT9ifPnn23MkTtqfOnTl18tyJM+dNnDpz0rz5ShPnzZqvNmvSfA0RxA897JDDmRtqmCGGAYCYqKEGTRUUFOrVGgDDIuoGEFhCQQUTTtMYw6hRTRaNdaUMUKUMaaT6GxZCPvLs5mBIT37mmB6ezuOIDs+CQXugn3yoAUM9+PCLugPTKDCw4snx9N58PzPm+fAxunf4Rzwd3oEG1ISEGZHHDFad05jqiCI+H+XnNKPShOeDMu+QDkAxi5gB3fyQT0lFgAnoOtBIFWV4clWVnLOa6UEzaRNt5k0nKbOZbOCE0BzhCOqg5Ag1UIx9fc5TvvaUTjoiZ01MdEDRoD3cqUery1M3i/T5jM5/</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAY0HAHJLJSqAqVoDUsHYVN1HXk3QBHpJ9OTLy0ZiAmYrWGCf6C/45Q4Bv9hfhKhZKVMvLB0trXB0wtDP0Ag/H+zc7GxwM/MyfblgOsHKycoDJwuMPEcOeC4/Nj4G2Fhx/OPwZ5XB6v1HzQq7n8HIzQm7s6rdR82p4YnrRa52kLHXcouY1OBmrcWDvRzkdiOkRqdn8L9CLCSsNZ0hMCBQI60bWBgskByODGAwJxrgCEwROMHMAIZxmEgAASoGTkGQMXE4IzHF4BAUWRwCQwtHMBHAiMOcwAKNBpjAnAUcjnjgAPcwDqMy0zhyjBzBEY7UMRhujAE=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAYUHAGILJSmAGWoNnJ3ZTeLQTYJQZDDcrNJ3n41TURBI/Yf9sB929YbfsF9iuFmZAi88LT2tsHTC0dDRCEMf/Oz8bLBzM52ZXjAzwcvKywMrC5w8Tw54Lkc+Rgb42Lj4i+NPSovVe9CaVHZfi0Y3aXYnVT/QmrQ6wjO6+sXGYkuuyOQWOXuFDhZrkNyVkFv1w9Xif4UIJ+w1M0MwIFAjrRtYGCyQHI4MYDAnGuAITBE4wcwAhnGYSAABKgZOQZAxcTgjMcXgEBRZHAJDC0cwEcCIw5zAAo0GmMCcBRyOeOAA9zAOI53QOHKMHMERjtQxGG6MAQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightUpperLeg</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBcBC0OAObURDtAhU5rLwWjO15W19SlWxPiNEV3am/k1zE8NTJwrdQUI8tCNINRshH1YJRTNINRFqIZ4ZQZ8vLdpNw7BT0AMwAxAL3SnKy3e6XNQWBnWm8iDSwAgZmTx8BeaXMi7b54tV/nvs70Y2CoE21nel+72a8j2sbHY+A/rxbqdrM9DwiPGzxZ8uSCJRMc+R4Z8n1gcbv4Y3s9/MPBr+hFre+sqL32IbtnWlHrOy/O3CTwkFlcvQWLnjg06NASg474s+fPEHvuzHkz54c3O6w5s+aGMzOM+TLmhS8rbLmy5YQrI0x5nPJBC9h1a9cBbg1g1qtZd7y6XHVq1Ryn3hj1adQan87YdGnTGJe+mDQ5aYvJKx4tejRFeaiBmifJsJ8BAMOa8hBINUIiwTQtBtDEKTTotLKEyCdj+PhgYEenGBNn0I4xbkhFiRDPJpIkjcyuK7OjfRIerpHvdF6fW2rsoQZLeKBRPeALfSpNv5hl4zsmBBU8R3DQ1WPLoTURwvzjYONuIA9RpXa01UybllZt2JQDqrH7DtfwpKGVISLUcjD1ZZ7PzUQIgpSJZY8HDWtPUTkPxUkPdk42P15rLk9Jo0bAlEaeKg==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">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</string>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Pixels</string>
+        </Properties>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">000</string>
+            <string name="Value">KLUv/WAE/xUNABQFgACAACYtOf80RYiLd4CQZjdEVyMrNzhGWKi0w1Jgd1hqUO7p2P73MzVCvMPDISg1MT1RllNFknhbaFRGWTk22NvUi5B3w8arUl9lqayTAAAAgyaosg9yM/IXdgMSwBf8//+zb9wOAYCWa9a5580lnNzmzSWc3PPmIpzc8+YSTu555RJO7vPmEk5u8+YSoeimOsc8hpCClOaYY0ikIOUcsxhCClKaY44hJEGWc8xiCClIWY45hpAEKeeYhyGkIGU55hhCEqScYw5DlIKU05hjCEmQco45CiEFKU9jjiGkQEotR44eOXrkyNE5hpACKecxRyGkIOU85hhCCqScY46pkIKUs5hjCCmYco45BiFFUs5xjiGkQMo55hiGFKSckzmGkIIs55hjEFKQco5zjEIKkpxjjiFKQco5lAYNGjS8To8enWMSUiDlHHMUQgpSzmOOIaSQlHPMMQopSDmLOYaQginnNMcgpCDlHOcYQgqknGOO0ZCClHOYYwgpyHKOOQYhBVnOcY4hpCDJOeYYohSknPX5pzRo0KBBg4Yn7MgdbSs=</string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Folder">
+      <Properties>
+        <string name="Name">AllianceRanged</string>
+      </Properties>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Centers</string>
+        </Properties>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">Head</string>
+            <string name="Value">0.028528,0.140500,0.244000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+            <string name="Value">0.000000,-0.274000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+            <string name="Value">0.000000,-0.198000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+            <string name="Value">0.000000,0.024000,-0.027750</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightHand</string>
+            <string name="Value">0.000000,-0.060000,-0.470000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+            <string name="Value">0.000000,-0.274000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+            <string name="Value">0.000000,-0.198000,-0.004000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightUpperLeg</string>
+            <string name="Value">0.087000,-0.081000,0.000000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+            <string name="Value">0.000000,0.380000,0.369000</string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Surfaces</string>
+        </Properties>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">Head</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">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</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAZUHAEKLJSyAqVoDC8HsdVt5NUGNAfCV9L+epTsi4wz2SRfYJ/oLfrFfwF+7rUjaZqVMAScsHS2NcPTB0M/QBj8X7NzsTHDzwMx1ZoHrAS8rLwOs3DiZnsyYPkc+Rl58rFj+8vi0yqL1PopWWPhZlBydsJBWtvsoOjnM4EnOdtG51sLUjphbhLgX2HCt72Fqz61ez+K/lQAn7nVdITAgUCOpHlgYWAAcDhnCYEYUgAhMCYRg/gBmcJhIgIOgbJhXIOPmcCYxxeAIiiwOgaGFQzAjgBmHGQEEGg0AgRkLOAyxwAHuYRxGOqFx5Bg5giMcKY6cYzQB</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAZ0HAFLLJSyAqVoD5A2DsS4TMQlkYR78HuGlZ/nFOgZ4NkD8gl/sE+0l5IlqtxVJK9kyBSc8LT2NsPTB0dDRBkMX/Oz8TLDzwHV6XWB6wM3MzQAzN16eLzOey5WTlRcnIx//cfxJZdF2XzUpLPwsItysWDgp633VrA7TO4SzXnyutSC1I+QWIe4FNlyr4kFqy41hijCL/1YCnLjXdIUwIFAjqR5YGFgAHA4ZwmBGFIAITAmEYP4AZnCYSICDoGyYVyDj5nAmMcXgCIosDoGhhUMwI4AZhxkBBBoNAIEZCzgMscAB7mEcRmWmceQYOYIjHCmOnGM0AQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WCUAlUJANINLC5gyTQHSw9YEARB5AUEQdwELocgCADRBQIQe3TE12CPjvga7NGRCFD2Y2uQIXcKK4J+glL8nOjZ6SmxMyLnJifEzYeamZoOMxtiXmIyvFxoWWmpsDIh5SQlwsmDkq+kwTcS8hGy4CNBx63jwK3ARsbGgIwA3V3treUKbS2XOz0Sara1WKrYxSO9IZc7sVQw0SsiK8FEqNkpTTO5FWoGE8VGspJbvRZT2r8imik2WhkKUqjBzg6tfwYQwxLrEFAzY6JgYbEYHJCYsQXmGrQsp3rM0AASE5pVM8d3oI1T1txcNiceGERnMXwrM2N65vlzFrUMLHP6Y2Ef0tq4w9UQKcTxTNWZIQOYcGdB6wlK+oOG6rHI09TdJAOdRehj2s7j4yxq2VgaCas=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightHand</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WC8Bd0SAAZeYEAA72ozUNC/EOdF3SM0haoUF0bI/193acl5KDaLXfr03Bym8IEENLDhBhsssIAHFvggAgsikAEvfPwT23yGiEwBXQBUAEUAqJOM2xDt9MmIjD4Z7URk5LrRTp/MdfuJ+WT/xLhuHCImuk9WqXtV+lgfa66o0sdyhQ36OES612w2a8UwjlJprVj3mvbZkkq8cJHiX0JJnX22pBMaRypuQ7mitxQRHTseuOpVbfR6DVRV5ZiaWuDGjaheAgcUUGOAAJ5mxGja4Wy5Gu4jJ4Sz5Wq4j5zQOJvJy9U6lInFHVAHxGKTZ/KCPtWIDtWhkJaQllDUvhYraiQCLYT5EmaFLyl02dLlhC0lZOnKMkJXCFeqXPmgSgdTtqZE2XrSZEmTDZZkkORIkguOFBkSZEgFQa56dFxd/ejRY4KsrAgGfdLs6XMmTZ49d/L02TN2p85Ynjtz6oTNGasTJ+xNnDlhbd6saRPnTZk1X2XarDnzleZMma8hgvihhx1yGHNDDTPE8EKAl6iBSpOSgkK9WgMAwyLqBhBYQgEFFE7TGMOoUU2WjHUlDFAlDGmg+hsWQn44Gc/pkKL8mDt9Oj3PEWV49QedgT75ogzs2+DDz+oPTKNgYNmT8zSZGc6ZT0yH/+jqw3NDk+UaeECfkDED6DBHVXOOqR0BZs9e/pxmFPDo2STPN6QHBNBDZ1c535BNRQTBKbgeeKSIMDQZXvnu7Hr64Zn3ie/5z5Pr2Z888OdgjmFEe1ByhBrIxr7m5ynls6pP6UaN8D3XjgEFg/bxGP4I7HvJzMd/PqPzHw==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAYUHAEILJSqQp1oDAACTOtA0Z3d3/ZQSv7m5Z//fjvjZj8TiIrHYJS/P799WJG2zUqYnLB0tjXD0wdDP0AY/F+zc7ExwM/NyfXngusDKycoBJwOMTEdeTJ8fGx8rNk4sf3l8WmXReh9FKyz8LEqOTlhIK9t9FJ0cXvAkZ7vI3Ou5SWxqcbsW2HAvhrmFEFOr17P4bx/AiGtdVwgwIFAjqR5YGFgAHA4ZwmBGFIAITAmEYP4AZnCYSICDoGyYVyDj5nAmMcXgCIosDoGhhUMwI4AZhxkBBBoNAIEZCzgMscAB7mEcRjqhceQYOYIjHKljMNwYAw==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBkAZUHAFKLJSuAqVoDNjuDl2qUgEkgMLqK0kOC9LIxZQZ09gL8Yp/ob8oQ8Iv9RdJKtkwBKzwtPZ2wNMLR0NEHQxv87PxcsHMzfU4neD4w8zKzwMsBK8uVAZbHk5GTFSMfG78xfEllsHZfJSnsfgYPTlLsSqp6XyXpw/Pu4KoHG3sdNwOLGtystXCwV0PcbkTUGJ64GfyvEAsJaz1fCDAgUCOpHlgYWAAcDhnCYEYUgAhMCYRg/gBmcJhIgIOgbJhXIOPmcCYxxeAIiiwOgaGFQzAjgBmHGQEEGg0AgRkLOAyxwAHuYRxGZaZx5Bg5giMcqWMw3BgD</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightUpperLeg</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBcBCUOAOaURDowpU5rgLxLiUFOSo0M1IWBlBeR6Gh7sgD+YcSIB1jIQmcoQhGKiCZkoQgFMIQhDGFIOEJDLrWRlHunPQAzADEAPxN2WXP/TLuLyM605kZbOCAig10+C3+m3Y22G/Pdgp4bO9OfhSJvxJ3pjfVqQc+IIyefhf++m8jr1f4MIJMXTHkyZYInDyz5LjnyXeBx+zhke138xcOv6EUt8KyovRZCu2daUQs8rw52AAEQmtXVXI+WWHRo0RGHhhj0Z9APf/bcmXNnhzk3vFnzZoY1L5wZc2aFMSd82fJlhC0fXJm8skF//Nr1a49dd9yadWuOWZuvVr16Y9Uap0adOmPUGJ82ffpi0xaXLi9dcTnFpEeTngh5qIGaJ8mwnwEAw5ryEEg1QiLBNC0G0MQpNOi0soTIJ2P4+GBgR6cYE2fQjjFuSEWJEM8mkiSNzK4rs6N9Eh6uke90Xp9bauyhBkt4oFE94At9Kk2/mGXjOyYEFTxHcNDVY8uhNRHC/ONg424gD1GldrTVTJuWVm3YlAOqsfsO1/CkoZUhItRyMPVlns/NRAiClIlljwcNa09ROQ/FSQ92TjY/XmsuT0mjRsCURp4q</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBULEV1AAqmGCJEEEBsZThrpWiMIEpRnDAJSUJ+5/0OhqA5lA9DEVW2jYKGxc9Ne0cY2wCGDIl97btEYNLU8t7oBsWmRXOUtJg8I4iXKQVyAvsB3gF5SINBcUwldH5BcYHLN7AsSKaSRSLCP1OwwrmiNTrDsA2RUyLeoZWn84LioD4Ok4pWIifGMnyGLCrymXw6j6lkyuxD9nReUFz0CTHK03mKMBKf5shE8yjrGNUZLSnVpkWmRaJ5pkWmRZ5B1M05IKmUiJBZonmYRNHD5ROQFZ3f8ilwucI5297AVrgsSCCroSkPbE0zTWbOthVPCcwKF3UEuXxCQtLhyNm2wtUAXSbGISoCWUnTDp/LJz9fhWKe5qDaaIewCo2mxqYRU+A6QomZtDxaQnqBpGKpJIlNkIoOIXB4wEnHyMhqdGSCyFDwDJ2fUjBw+QaWBfm3Z0gobPqRGpJwypHCcEhd//pAQg+ffgomhklM45Sz/lEt6MPlmAbxxtPPM4wiKFY9/RSMHpFKn35CX1hsmiMzxSLXoulllGQFMwTBQotwzJFZqFyLIhwLxSLXQiq2UDJTLAuti8Lt+kEzBNkIglSsSSd9FkUWRW4YHWMNkmWcVqzSSaOmViqVkX+EqCbzmJIbR0lCKIy7mI/XAbmH2UTybrl2v7VbDlbbBFWZxFMqd4/OTxm4XAtiwU4VlUEqb2Ay6PigY82CtPIYNrV7SqChP3UO4xHIeUfyCjJwHQL886KqZi8CD25QAj4GTVJZnXdWJdTjkN1BvbJ7k2CSbUpA6pO3nHbaZvFB24chQEe2pwEBVpmAAKtMQ3xFTSDAaeOpRU2ns6pMQ3zTxpW5KVbmpliMUrxzW4yy4l21i+SfXHUxSkqVIkn+Oe3muSveVbtIqVMgUi6JK6ZA5Kr23JknHClXnQKpKhNXONLpLM/dtqVcmCeqypNtjRZjMBbjMAbjPH+xF3/xCfZiE9zFXNzFJZiLSfAWa/EWj2AtFsF4zmI8h+AsnuIrd57iKcbiK75iK67iKqbiO98ZBE9xne2guM51/sB2trMHlmIpjmIohuIOXGcO/MRO/MQb2ImbmImXmInpvMRKnMRInMQaGIkz8BHP+Ygx8JzlbMRxNuIijvMFhjMRw9kCE3EFfrMQv3mIhZgCB7GbgxiI3czDP9rMwzw8gX/4h324h3tYAre5zRGYh9W8Y81qVjME3uEd1mE2szmH17xmHFbzDafZhtP8gG3YAdcwmmuYhtE8w2eW4TM3YBlmwDH8dAzD8NMvbGYXNvMCduEWLjOZy6yAyczCYxbzmBOwmBFwmL8cZjB/eYW93GUvq3CXUxiFuYzCB5jLBnjLWt7yCWvZhEs4yyVMwlkeYSxfGcsF+MpWFuEqizABrvIApvKUqSyApyzlEAbhEA7AIBxlKD8ZygD4yR/s5CY72YObzOQlJ3nJSk5yByPZaSQf2Wkjryby6iITmYObFnLTQxZykJlWmumllQby+rbLlliqem5+SjdIvFHVKyxcrZZptVomqUIpqpQkn0KpHEcrST5SVCmpHDdrLAuZYY99VA9+tkjRGu2qYo0mYvQwVOTXNGdUAtMWUppSjqMoSogcxpaaEB0tbRE1ac9osIMPZ9fgSH7kSJ7BjxyDz93I5y53Iy/yuMM97hcc7hacyN9O5BX87UMu5EEu5BQ8yIHc7T/u9gn+4z7e423vcQne9gjO4zvO4xB8x9POpva0p13H2c72HF/72nFc7Wq/8bSf3Qbaz372B27jNu7Aa7zGaRztaJ/xszdwGY9xGWfgMQ7jz5v9+Rc3+wJ38bK7eIuXXYGTfexkZ/GxJ3Cxh13sCDzsYP+617++4l5X8a6jeNdTHMUPONe3znUDvnWsa2Ud61g/ca1r3cRLvMRJPOtZH3GsU/2q6lSnegG/+tWtLuIiTsCrXvUBTnUBPvUQn7rUQzyAgzjUQTzqUAfgT3f60z/c6R7e9KU3nelLV3rSkZ70Dkf60Z1f77zR1xed6M0TncObH7rQmRd60JmevNKe9OSXV155oO/3f9WTbnSkoxvdaElHOtKQpprqRzva0X/caD9m9NSMXvTUUkcNddSKhjrRiD40ovv40HxsaEIbutCEvsGD3uNB2+A9rsF6jMd6nMd4fMd2XMd2TIPreAbT8RzTsQyeYzmOYziO4xgMxzBY0G8s6EC/8Qt24zZ2Y0C3sQtm4zVm4xa8xn9W4zRG4zM2Yz/3mc99ZsF8XsFlvOcyVsF7TsF6HmM9k/EYoxBLY9H2bNF2xp5tAytjY6yMZWBjLIx9rtk+98Wa7QLrYsvWxbbYslVgyXZsyZbFjm0CK7ZhK7YIbNiC7dd67deuWK9VsV2LYrs2xaLYA5Zrt5ZrDditPbFaW2K11sSWWBKbtVibtSMWawvYqxWxV2u1IpaArVqqrdoBlmoF2KkNsVMrtSE2gAWxUAtioxZqAdinddqn/bBO62GbdmmblmmXVmmTFmmTtsMi7dE6d13nGu26RUu0zSVaDtvcoRVa5gpt0DJ3ucrdVS7Q7n79yfWrn7zkI0995CFP/eMd33jH/3njoWeMHnro/ZzxjF/89NNLH330ioee8IiGJzzhE494xPf54Q/P54Y3fOEJf8MHv+eDt+F7XsP1HM/1PM/x/M7tvM7tnIbX+Qyn8zmncxk+53Ie53Ae5zEczmG44N9c8IF/8xfu5m3u5oBvcxfO5mvO5i18zfuuxsz73ve/q7mapzmao/mZm7mZ+73veufbu971zsL5zvcVXuZlrsL3vvcUrncyH3MxH3MULuZhDuZfDuZ5//IT7uVd7uUmvMtLOJdvOZeT8C0f4VqOdy0X4XgP4Vl+5VmO5Vdu5VV+9yqn8ruD8Cm3+5R/cLt7cCmHcimPcijv4HV/8rpz8Cff4E7O5E7e5ExO9yVP8iVX8iQBhD+oU2xwo0lJUh4pTGNjFrCT+WAZNW4TwM8ClpgYJ0IVFaRaDrOLv9R9XTzwuq4v/q176eIH01VvtE1TtIHsWl38nu7UFzO1rQVS1+Tvx42pcG92ekRGy/00ZJpdd4LmnxMweC4dn9YwTQ12JngGppE5b8esJ3dWRnrGKdTEDz4cveaf5goTYuDE0QyvLjBxGpTxmwbAudEm4D7b/zm2gztpftG7hm/PjoM+2Dn4G9Ik3+ffD/cxxn2WybHBacD+MIVHLM9ckOtE6HRsHAuQDk4iExfx5Eo6zWciJWWKlKkuhMOvneRE79k2p5uzjxPdFJhxJn+knOKYWE3Pk+ykWX8UdgpNokzap3qMpsF1RHyYC//ENumkY/IVpukfoqccopxYTkxMWudxDnPsSWyya/Qck+HgPMIHE9yBvOlqUON8UGkyBXS2Ru8AT+U3PjGIzOpDnYF0psQ2tNAM4CafzoKpmCYn7iQ3NU7CE2YeoaboOSEnMk3xz9Qx+1PGmrBz/emyyQ3s+AyGdJ8T/sRm0qRjGHSa0hMEHjKMHLKEaUSztenyszFx3ncAnUaaZ6XRsY2Az595XgNpPWjjc2vwBmXyccBu2ZTLLCbcGHzEg9FjGeaWgReliyO9Zpp091xzI0edD6A+TlE7oGBaptXxWRifRyeLBnn1IdPOD705Q3cuMPLQzHnPw8BktnvqB53fKTUumGz1ucyd/J05ctJHVNqMa6Q8z0/Jno32U2UUxPnV1FMz+iimaPPTNfu8cZtldnqm6e8c/oQaOZ8uDR/EDw7buMU1XXSWTDLtNImTt6l2Gg0xY7I1paEJOmk0yTdzh49NM3Jyz4tP9k1+4sY3mNh9FuATPaMmE0PpqNITwh8SmdFYGroT5ghzT8CzVke7GTzJnNIcMNLPiDaQTOwDKzWgjWFz+Cpz5bChHEhNYlI/wHh9DoxEku9s6zeAGKYNqT7Mb4pJ5GeFTXef3afLk2ySmXxkdEo7kZr0mtCRZsUoeHo9Sc6Sn9hAJneEne4zqD1p4ImeUZOAydoTw+nDcW78UN/EdkJ6kj+/Bs83JpUnI0fRGLMMkhEUnoAbWE8ngzsyGl9sRgN+JexIVdJUzYwCB+Ws26BxKGQK+rMNnFFO8seU4VSm+cQ+OadmXkzOEYTDVCIjzE2A57WnMXzt/LHQAQIzoUxzp0snOwgweS9jUvwT2HQnhcnSTIJZZRrJMTSVIXmfqdIJzxXP9p0/mIszrVPrj5j14OBpsK1dB5MHWN+gx8eDh9EgIwVZVZThLJoVNdgYhtONOYhCBxZx9P9Fk11/gj4mDWZHchkQaM/VGJA27egWcwL1tJAdY5Cbj5839xPw5i9zD5K51dwM+8zap32us51C0wWTUp/7uZPcmUvpHCtNNeojvs2guIFG5XrkXG6ZK/vlMd0OND6ezTLJgudU/pnracwxG42PrwQn39QsR8fnlA5PgxmFQxoSk7YWx8RnYTpqNjLTyNlhzzHRtKeZ3wrKVDpRm5Wa2APOhFHd1DsJncKfFhkoJvpAa0SfOjv+3d0EmpJJ7mRGE8ahD1kjh4AmKlPGU8NZOuG8MQkx3R7px6Q1IM6ImmuCHOA8vQyf1UYFmPwk/DN3FIN36gLokeBBeNRIVWeW9bINnMGdSfjZ7mjT4CScvBUT3iKbKUpFU9FPgMzo089maGrBNJpMkonuyZkm099zctBEmFnDdAKb8iRpQwdnxEcbRhOHJCXzpSkWMz/g3ItzisTRrwMcm84LG/BeymACg9PjltOPHpj7p/NgJBB/4OmDQWNwy3XckHg3YYJTXNVNwXB2B2rCYQrJzDZ8pxP0UD/mkMf1ge4RTOJ5jneMNXb82Vu68ztIhsGd2cSZrQ3MV2bhLkydwoP/cJ4QUxd00nyb05gwnJyqhKdqACZSO6PH0pP+KLNfwhNNdVDcneKaQ2AY5xo0Kj8As9BezlSsZnbAZ2K4pHmDg7bjNPMwwBFvHsfgj7x5GRZX1nHh5mf0JQ0t2FAUY6ExriGNe+Swz8AXIRnV6c5m3UhPIAHBfx5gCB3zUMYUe9HdE5vRXEiN3TCLlV5aaEiuCjJF9HQB</string>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Pixels</string>
+        </Properties>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">000</string>
+            <string name="Value">KLUv/WAE//UNAHQFgACAACYtOf80RYiLd4CQZjdEV6i0w1Jgd1hqUO7p2P73MzVCQzk0a1FAuoBMvMPDISg1MT1Rknhbhkk4aFRGtaZ9RjMx2NvUi5B3w8arUl9lqayTAAAAg2Sosg9yM/IXdgMSwBf8///Db9YOAYA25xizzDmGWeYcY5Y5izHLnGPMUs4xzjLnGGaZc4xZ5hzGLHOOMUs5x5hlzjGVZc4xZplzGLPMOcZ0QmeQoEFkOcSQUj7mKIQ0hxhSymOOQkhpiCFLOc5RCCkLMaSU4xyFkHIohpRyzKMQUg5iSCnHPAohyyEMKeWYYyGkHKKQUo45NoSUQwxSyjFHUUg5vlChQoUKFSpUxCRLOeYoBCmHGJKUY45CkPIQQ0pyzFEISQ4xpCTHHIUkySGGlNKYoxBSGmJIKYt5FELKQgwp5TBHIaQcxJBSHuUohJSDGFLKMY1CSDmEUWo5cuTIkSOHcSLlmKMgpBxikFKOOUqGlEMMScoxRyFKOcSQpBznKIQphxhSkmOOQshyiCFlcsxRCGkOMaSUxhyFkPIQh5SymKMQUh5iSCmHOQoh5VEMKSVm/ikJEiRIkCDhCTmyWNsK</string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Folder">
+      <Properties>
+        <string name="Name">WhiteZetsuMelee</string>
+      </Properties>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Centers</string>
+        </Properties>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">Head</string>
+            <string name="Value">0.000000,0.263000,0.125720</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+            <string name="Value">-0.130250,-0.601000,-0.220867</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+            <string name="Value">-0.013749,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+            <string name="Value">0.000000,-0.011250,-0.032000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+            <string name="Value">0.130250,-0.601000,-0.220867</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+            <string name="Value">0.008415,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+            <string name="Value">0.000000,0.532500,0.079000</string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Surfaces</string>
+        </Properties>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">Head</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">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</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBgBu0YAHanj0aQ1NYcZEgFyvrn7S5ZmplxNMdMmzsyS4aWuK/ulK6v4Lxh8Acv0nVapGC2oHt+TX8ivV7gvWbfeAXhBVsAfi1Zv+uPJSQFiACMAHkAWm+bUfrBPKOU7P0ocLgke41SVhjMM7mBLvdGgf+t1nDJCruQ6ObsyJqrDb+pGNYmaJxBIYPYIzC9HB4cFMiy9YfbZkOce4/Chnwqho5HotCqmoLtaWZK1JYkmvmpnc1VrZ5rJ8n9YkCHnhYExK37GNzh8kgSYf6UoDdHG5bUoEvCTldq+zVzrl0wcEyrmrNRxavoB70mvaltGZjNiOEJotdrBrQrRrHAIxtr1jzsH5cOIFB0tKuRxSkuVh+uG4e3vTujPeTY+ue+bLtWW2m7XKntF/Qjb5qQ4YoZa6+SO3WdqnAu9U2qxrlVZMESdTuNjGIv2hDYVo20zLUGiOcU+v30CpJgrndAItBvvNHgu/Jytc6SNtdMc80HpnlmmWOWeXnMML/c8ssut8zyyiqvbGCVC5wygQcsYJQDfLLy5MiPGze5OPH14QAuWXhw4Pcpcwh5cFL5xIUYIqNPmdIioogqpe7w9UAr8kSijK5uf8SiWpGl7w2pRbVjytpqwQInHDMGqT7ZKDy5sRdfAW9Yw1trnTXWGb4aw1ZXTfWFp5Z6agtLXWEKRz1hqKE/7XTTEmY6whBeWumlH6x00kgf7eAGG1000UITPbTQQQP9M9AM/vm5zz37vOCenfPcnOedmytY55x1TnDOODO/mTmCbw6AmKhRBkiGMChJSdIY8MKyqgMQQIICCW5Twxg85QmHoWDQwyTmH3DnPCNvTiMGAKaTLIyeSOwJfJkn4Zjj0QbGGjw2pQmG81maWczSYFizSIUjm0iXc2DMwwvaeTuphJPIZBtb1lpDr6/RrwfbzmxzLNfQGFFvecIPawKjDQOTITi1gBEOcj5MRiYEWG0m7RZvkinpFz/8gOccGKFZrDG2Zzbop0GelgY5apv2JEYQYVRMI5gUhnDoMIUwqQ7B0IZeEBxDeGADRpq3DRAwDyM+tzdggblT1KjeaFEF</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBMURAGYbZkjAlFVr23/y7xugmtoC2xQGeDgSpbPk/hSg98WpRjDyVjSzcwB8JHKoa+Z/hyidHqwywPoF4KNjeAdKMThRRuLhraVw8/D+lgJgAFcATwAcVoT5Igq6RRAjohWTOcKE000H48JlY1XUHhnWgAqdGJvQ2Elp2apTMYi0oYXJLsZQ5lmZZBRMQdgcDWdOkEok5OTAnCNFIsdUEpU4xG3SOUSe+zeuhCwNS5X9EX/LxhBFICcM5RWH1BU/uzKOEKmHIFUL1TGizlRJ+ZPuOAVMP6TpN4CWNwq5kfWlFrZCZYfTRHmwhF+LWMLevg+FKvWWJTRrtagFRJ5jfaj/kgWqZNZ4PkvBIr0zWHZs2QuOrWDYLMNOMMsIfr2yygc2cIEJPGABBzhlAKPsujXr8ZNXq06N+qZNUX2UmPHExPPkkrEvTlpsYRCbyp4lC0wy1vhxhA6dr4oiX9hnC1e4Z54pvFvn3TvrnDPON+M84ZttrpnmmiVMc4R159Y9c26Zcd/GHfNtmF+2/TKEbT+4tsu1Hexyy7Rn027wLGWoMQaaiFVQklIaAxDDKtYBEDCCggmKSA1j4Hklam6KzcEen3DsjEqQCRIBOUhmvF7HMD/96fUoK+XQVsd3yMmhfuoFI8Boxh2IJ7izJjO7MgzUFFLFNEWRJ+8Ampn4o7qdeXrYzEVIMyhyLuYblQ6D70nNQG3IjBLMYebzsB8KvW16xfAY/4BEmD0P1kyhR3SSYTgwY5uCkHegrwI=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAgBwUVADbebUig2tUcfPqQvogftsBotmSeUXjUA4XYQJMCTqLAGq3G+BawDceASyG34Yqmpob6rdFVYirWi8VuHwTd7j2G+igPbRJJySAiSQplAGoASgBcti8oX0ksjZdT28NDiXg6UcJGXTYsa0etdoNkyNqMUsKYeqv38BE14Z6ukECwHLbqLmW5obt4qXDsA8imBd4lxiB0bXNHIbpK3Z+KlTf1J3XRtWh1FKo/dd1Tsf82V96KVvNsI+XkTx77WZCZ1nl1DqHuWlKVTYbEneCWFhcOa6X1gbpDwNr26h4xCvUuXh1CY47dz4suJULzSpFmqwvOFIJSMY1OIhrEwmKjjkxaanZHU4yQP2R4RUBkUdiqi5BDWUedKuWTriRdvK0Uiy9D+OcHO7jBuhns84IV3DPPOydYZwTnxp3zbZxvtn1gmw1cYAIPuGaaa89cW8AzyxyzeswBVgcwzLRhfpn27HT0dJfRz81lm7csOwd/usY0njFwGccYxr+dbvrFTLu4xSxesYpTjOKllfZ94qRNXGKkSTxiER/dO8Qg/jBvD3fYaA5vWMNFZxjDF7ZwhSlM9O6hJyy0hIMGOkKAtKixBjhM67UGAEMqqwMQIEKJBCkFhzHwwRMQ7dyLUW+gztLipDEjwG5x2Cec7jQ1HlRqcsZfGUwNvk1Pg1HBeTm4gc9hciQHbwZe5svgRHzOBzXRmagiw9sDOOmA8IfkacaAx2TokDzJGOBkfDQkm25gAHCm9NBB2wFWM3bACpwngxPw3DZWcvBmYGW+DE7A5mzQE52JKjK8PYCTDtAvM2pQyqx0PFPQoBTmmumilJoDYOOcwzoDVqHNhTgtLDPcZHSCoCLImh2yMMBDrizeFN7LpJugMy04EtDMDY0IdJkMkoyEVQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WBgBs0YABZnjkaQ1NYcbE718N/MqIvSd/b2gD+Rfn5mBllY11TBgKyQJ5Z2miqjOakCXCHNXURZQlNFp78CeiW1nURbZKcoEEv1TUQIZZMpiACNAHUA79ow7X10w7Tp+2Jrm5y+w7S7OB8dcO852iu2/lOlbfIuLiupeoSG1VLIYz3RFVWmkNvwVBwC4tiy26s22+KYO4TFumnDgG9cLRtM0o0YZKfWDmZOVTTnjlGoxTKhUJs70YlLMd4ePX9eNjRyRwiiLwirNLo1LdLz5WRtDB1clR4TN+9ntnINAVTTEhyyavwYni3XgxJBI+G0a7LbBY5t3Yxo0iWEAt+1Lai11xDGi2Q510EuH8Dqcqgu0QzoNcMVwl55aNGjnYEpfrkv2Bx6VFfuB4SaTPKWGalpuqmtUVYGS9wGe7ZGfYMN2lSTXYMwGrK9be1KXVWoSne698X8Scd6qx6VrtaeiOc+XjHfi3wFlck2CeN8s80021wzzTPLHLPMyWOG+eWWX3a5ZZaRH0de4OMEXnnAAg6wygBOGWXjxYkPP1l4cPd24L/Zfa+Ph7LSAqZD6sdF2LEIDwWOyERbXloezwkOWR3QEiViQpagVKjCZeHLG86ta0tVVjGKRNmvotRl6kGFAWN9tdXSq46eYaoxPPWFpbZw1FBHXWGoKTxh6BJ++rnTEW6a6aUh/GDnSjt3sNINTprBSB9tdNHNiW6+YKKHFjpooRUcNNA/+/xzgn1m3vPynnlevrPOOeuM4JwPrBxn5QYCgJmoUQZJhjAoSaXQGPDCsqoDEDiCAgluqIYxPPVJDqdokLfJ5zmgzmlG/tyjHFCnC9WNMmnEMn+a1/WZ6xED3hxsMlUThhNmObOd7QFbBs6mRmeiyJ5P/Gl6lPNSUqmwnXw+Pn3s1xJLe5vVfjsYaWZLYqSGqjegRibkMCc42nA5CuEpBYy44Pme/E0QXC1P1RJ/kqkLLh77invORn+mtcbkmI3CWwxBJPxcbdOfjJEijXTTCybHEA+5TS1M3iEasq8f4tuQDjCAq/MdA0Lnd4Rm9gasMm9qlimbIao=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBK0RAGbbZUjQlFFrEuPbNRoIKPiN6bapoQO//VmyyIAMf/JmOIkO5bhXoqckOMQerKP8uzeDQxajIzQBM/xUHyHGtkmj4CUlrN17y723TAFgAFgATQAYKIfQxBBQTIUQEEOiD3IG7ulnbSMKxiWqPzxWReYgMfJwqTiVsN5T2AHpgk3imfFm23pLsTQkJQvCk6lIZc3cXIfzCgdRTC9ETeHJLFNJY077aHwR+RF0qu7RiOLWFgJgjLoi9AFliL4ey7SqBD8AhUH0xkh91OTsuSd3RBLw5wpd4mPtxZn3uDnwrmZxavDpqA1y970icmd0P0d/SkaX3J1NvSISiXnSzdH/88RP6WwS2rFGangIu27NunXKrBW8GuXVCUYZwQc+WbWBTS4wgQcs4AADuOTUqMvJx+vi4eD0gdwSdYMIFztGFheqxb1VGqyLG3WcOkeuroiLzWkpzFBfiDdXeGcKT1hnCd+2nbPtCOeM88023wxhmx9cc+2aaa7t4Jlpzywz7dmyYZYdM8wNjg07NoNhL/jlll92uWWWV369ssqvZagxBpqIVVCSUhoDEMMq1gEQMIKCCYpIDWPgeSVqbopN7ILjZ1SCTJAIyEEy4/U6hvnpT69HWSmHtjq+Q04O9VMvGAFGM+5APMGdNZnZlWGgppAqpimKPHkH0MzEH9XtzNPDZi5CmkGRczHfqHQYfE9qBmpDZpRgDjOfh/1Q6G3TK4bH+Ackwux5sGYKPaKTDMOBGdsUhLwDfRU=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAEEb07AApdiBQuEKA7c/QsO9OGdYq9CCE/0jrppkgwTAYjUkQSKDHMDBJeldHdrxfZKb/Xu8hOAWoBagEjAVqs6JibQssdZSOZmwE/jlgppS4YeLVk17BYsrzkLhvRFGyhfXBzhmydgFRh2zxqIB5kpaTZGyntglKQhpV5AZ8KrmjTwimwTjBxWKwztR5S6KggD+chzqjsFqowKwtqnDxIIZy03sjtnikKggsEvYBX6zVtWpiVdlKJY8xioFZFCqUmeTiqOIfbPKowTAJUPVkWTXLKvpFWt8s1SFwyEGCUL2Am5FXEtJBq2ZkkDk/Al9qfFGpp92OqY0Q2FNqks75tAuJNv2DQshk31ZZJWHairRcrSlBFdVJC8WXbNpdYQXRyli1nu6XvGsFRQNWM84pVbgYlHRWHCKWNU1WiXkeWHB4dVfFhDdK0K9vLFokP6Z0GSykv69m1hftnilA7KE0nDUQWCbyMoCOqlT4S+HlU9KXF2tJVXqG7+5SWaHCtVhwov7Ln7jKdBGOIDwul8kc2SHZtzlGBZZe9hxVArI/jE4I2B1XJOh4VZrg4A62Y1bcuX580jsFBv1gLvFrohSqmYNgGBnuq99EqVq08Y2hrUJu0WNR2bzJAjsUhUanVmZXUFKTdaF10aysYlVqdWUlNQdqN1kW3toJRqdWZldTWyxSk3WhddGtUpq3gJlg1jTqn+QKzbZODpt2lmWtZJxs2ilVH9cd1zboFa4X6Zos106J1iu2GmRXbcsFE9NxOfqRqli2Cvd7opBuHdgaWsizrh7XS4rnvrLQ1pL6qN7CJW+wXkDuRVGHRKxdPrA6mNugjHAWU3D/Twiyn6SBFD5xXwOoOqcKylG6YvLG0TAau3KYeubokXcZpYRVxmqjoRW1c8Hc4gyqsyuhmGUuU6dKVG6K8BJzcxWmhKL2pmzg8xStN7WWnEgM26bCiooaVMI31BWirkgp0CEq4uYR6423CYO8REmkYN1tkKVxYkDZKe0AZuWSHCgCoUvkAAxqVlvvnyKyxN645g/G5c/wkpaRscgH7uMc8hnvHOs7x2zh2+8Y2rnHbNJ6xjGMM4xe7uMUsZnvFKk4xik+8tolLTGK1RyziEKcNYrQ/7OEOc3jDGs4whi9s4bMrbHbZZFN4whKO8NhiQ/jBDm4wg8NeMNhfe63grhOM4ANzvbWBC0zgAWst4KyxvtrqAAO46neqp0t3jz611NCf7+pVL5+Drp6U7d89XbZ3KmXr6lGtz8F3evf8r166bFSrq4hYxwnltTuN1HW8arqJmxBzUOG8dtcnUqiLB5GFJuRblwnD1XJxWpBuq28ONBsxUl25WTKctEDthYNKvWhvntwBQVZeh/fJFqqK4vjcupYQApbVVaLztXtmuf45XjWva5sEGDCx9dphfVz/HDMRXVEEYaPVZYLsrdMUcQ13jt069uvWOa++eXXqm2ue+eWZY365qC0PteWVhxrUn6b8056mvNOTSz45pyXftKYjzzSmL23pSlN60pKONKQf7ehGMxryRSs60Y8j+tCGLrTjhB5044IONKD/7GfG+7z4nhfn8571rHjiiuc5ccTxfGc8H35nO9d5znWm85zlbHjhhse5cDi/mfA3u5nwNg++5sHZvGbB1Ry4mtMcOJrP/PeZAf/bzH737XeZ+yYz32Lme8xiDvPeX94bzF/2cpe5vGUtZ1nvvLGM95WtXGUqT/luKUfZ7rqh/GQnN5nJS1Yy3UlG8pHnNnKR5SbykOMWcpCB/COBkqgBBphQYZSUCh2xBZWqsnkR4AxJCGG30DAGgOFNY/aHIBgIJOQHyGJquZtpjU8mLKwFo3mZimP+h9leXDordDPW0GR2JI+zxgzcKXJg4GomTImZa1vevRn5IW2H7EFniyPSkM5qYOJGROMGcHJuMaILXY9g+o64Ufc0Hgad5rHqDOnWynTyCEiQoak9psLZbEj9Fp2ZyXBavaJmwdimf9a4TWqjONefNKc46ixvTvJDdQ4/VU791FmOnOSH6hx+qpz6qbMcOckP1Tn8VDn1U2c5cpIfqnNc406hxlnenOSH6hzXuFNYHHwn/EH2gfgbwQf5D4R9OwD6k0kizf8OeX7f/FM7s518MQg3kk6bSdEg5Lh4+kkYhAQZBiPzzd8bjQ9CP36B9mlOQmEQTkaE0zaZZYiPy6efBAahYodPo1nNn43OB6Edf/T0k1gGocbF0+Ska+A2lk936qsHyYZFN99vyGPGjzvQ4x4EMUg2ER5khkSDnPONhz/hEYOkU8IGeBuKD/J5vqgMoR/diaopM74Mkg9ncx3660G0YdHN9xvymOOXNbBxjiLMJW8oHX+PeqWnPflj0DVkMZJqhNCcnxuvaSZDH72hUXymDAkZ7uP9iTmE53AcQydP7lMZ/+gdDenTZVLIEB+XT89JPIfgCB141s9k6KMvNIrPlCEhg/iwfG7GA0OmMWTNOMdjeXiTHFC3CfqBZPzJSM+AB5kZlFtKNEw9zkF1G6BPk8knQ3gkPdHMWAP2ka87ox+4oyH9xDKuRnY8fNDMELOOpwOBVQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Pixels</string>
+        </Properties>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">000</string>
+            <string name="Value">KLUv/WAE/40LAAQFgACAAGp7Yf+Tp4XM17eBmWV1i2m8zbCAlnkmLTnTu3I4U0T+99hmhFeFom9RclSAmW14jWWjsoCCmXCuw4WYq4Kerol3j2t6lGyRpHQAAACC6ajCT24G8hd2AxLAF/z//+Pvb/qfYsgpxTTknGOMOcox55zzLOecc845yznnnHOWc855zjnLOeecc5ZzzjnnnOWc55xzlnPOOeec5ZxzzjnLc84555zlnHPOOcs555xznuWMevTIkaNHjxwRUkwh5znGmEOO+ZxzzjlnOeecc85ZzjnnnGc555xzzlnOOeecs5xzznPOWc4555yznHPOOecs5zznnLOcc8455yznnHPOWZ5zzjnnLGfUo0eOHD165IiQYgo5zzGNOeSY55xzzjnLOeecc87mnHPOOcs555xzznLOOec8yznnnHPOcs4555zlnHOec85yzjnnnOWcc845ZznnOeec5ZxzzjlnmZj/UY8eOXL06JHQIfO0rQ==</string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Folder">
+      <Properties>
+        <string name="Name">WhiteZetsuRanged</string>
+      </Properties>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Centers</string>
+        </Properties>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">Head</string>
+            <string name="Value">0.000000,0.263000,0.125720</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+            <string name="Value">-0.013749,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+            <string name="Value">-0.013749,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+            <string name="Value">0.000000,-0.011250,-0.032000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightHand</string>
+            <string name="Value">0.000000,-0.060000,-0.520000</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+            <string name="Value">0.008415,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+            <string name="Value">0.008415,-0.075000,0.021133</string>
+          </Properties>
+        </Item>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+            <string name="Value">-0.044697,0.577500,0.697334</string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Surfaces</string>
+        </Properties>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">Head</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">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</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LeftLowerArm</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBNURAMabZ0nAlFVr23/y7xtAy+4QXcWOMBAKlXhsOofsY4aON7BjW/3HyQHwEQNKbjpyMZTaRSDg0T4bAU+G4CTOQXrV1kbwUgYcbW98+zsFYgBYAE8APA0XBNoiClqFDyMiFRMagoRTDfeyYjXjnrA6LoxBFdqNSWLooJQ06zT8IWVgQZJzEYw5diYZ/VYPNUdBmRKkswhrG9eHQ2QYZBgrwgqDtpuUDgHN2hxVP5aCZ8o1heawLQS2xLBH6lJ1QyAWhc9VucaHlUNQqlRvjGK6Hjl9VhyjfGuHdZ3Gz9Vtspt1D3VdV+jckKJqDhL4togE8u73RFWJd0kgOrNF5Q/QQ25P/D9TqEroTNez9BMSsF/DTvBrBLte2fWBVzZwa5VTLjCBB8xawAEGMMonm7y6nHy8ZNWpUYvfdE3YHSNgPDHtPK1eXBap7HVbCJtOnmsKzd23fUZGGTyO1KG0FVe4ZwpPmOedJZw759w654zzzTbfHGGba6Z5ZpohPPODcd/GLfPtmG3Xtg1z7Zddpu2yg2k3eHbLsxncMsuyY8tecGwFB2SoQQaYiFlGSmkMAMMy1gEQMHKCCYxIDWPAeRVqbo6RgRpb67b9vt/XD/ZVHq9zmE5/ej2UVTbgAeM9BLtQMYvQEY42AwaGCcyopNlRpPOZtnux6jA0szAZZ0TU8UfPkMBUsmteP2qb/UmNCHHQakY2WRiS4eqMYrI2pMOdEKNMDtakB5x4UtsANWAc4bmEwcUmMfvj7ohcBQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LeftLowerLeg</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBNURAMabZ0nAlFVr23/y7xtAy+4QXcWOMBAKlXhsOofsY4aON7BjW/3HyQHwEQNKbjpyMZTaRSDg0T4bAU+G4CTOQXrV1kbwUgYcbW98+zsFYgBYAE8APA0XBNoiClqFDyMiFRMagoRTDfeyYjXjnrA6LoxBFdqNSWLooJQ06zT8IWVgQZJzEYw5diYZ/VYPNUdBmRKkswhrG9eHQ2QYZBgrwgqDtpuUDgHN2hxVP5aCZ8o1heawLQS2xLBH6lJ1QyAWhc9VucaHlUNQqlRvjGK6Hjl9VhyjfGuHdZ3Gz9Vtspt1D3VdV+jckKJqDhL4togE8u73RFWJd0kgOrNF5Q/QQ25P/D9TqEroTNez9BMSsF/DTvBrBLte2fWBVzZwa5VTLjCBB8xawAEGMMonm7y6nHy8ZNWpUYvfdE3YHSNgPDHtPK1eXBap7HVbCJtOnmsKzd23fUZGGTyO1KG0FVe4ZwpPmOedJZw759w654zzzTbfHGGba6Z5ZpohPPODcd/GLfPtmG3Xtg1z7Zddpu2yg2k3eHbLsxncMsuyY8tecGwFB2SoQQaYiFlGSmkMAMMy1gEQMHKCCYxIDWPAeRVqbo6RgRpb67b9vt/XD/ZVHq9zmE5/ej2UVTbgAeM9BLtQMYvQEY42AwaGCcyopNlRpPOZtnux6jA0szAZZ0TU8UfPkMBUsmteP2qb/UmNCHHQakY2WRiS4eqMYrI2pMOdEKNMDtakB5x4UtsANWAc4bmEwcUmMfvj7ohcBQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">LowerTorso</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAgBwUVADbebUig2tUcfPqQvogftsBotmSeIV6pJ0QYcgphlECY1WnQ7sO4huvEr+uC0ZKsCimb7tkMtF/uZxHdPxK63XsM9VEe2iQScTSRJAVlAGoASgBct68oX0psjddT69NjiWg+WcJGXTYsi4fNhpNkyN6MVMKa1IvXR6/IKQfMQv7AdNiqy7QFh7qUS5XjH0E37e8yMQqda6s7Cs9V6v5UrMSlPql7rkWrozD1patPxf5bXYkrWt3zjeXkTx57mhCalnllDqHuWlKVToZEnuCWFlcOi6X9gbpEwNr26iIxDgFX3yE06tgBwahokZoXmkRbX3KzIaeV2ZFJPINYWGzUsYmLzQ6pyhESyAzPKIhsClu1EZIo67hzpYTSpaSLt4Vq6QVDGOgHO7jB6gz+ecEK9rlnnhO8M4J159YZd8443z7wzQYuMIEHbHPNtmm2LWCaZ5Y5XeYApwM45toxw1ybNvo5+svn5rNlz3ZZdgcHbuMa0/j3jGUcY99POw3jpl/s4hazeMUqTjHTS/dGsdInNnHSJSbxiJEWcYhB/GHeHu7w0RzesIaNzjCGL2zhClO46N1ET3hoCQsddISAtKixBjhM67UGAEMqqwMQIEKJBCkFhzHwwRMQ7dyLUW+gztLipDEjwG5x2Cec7jQ1HlRqcsZfGUwNvk1Pg1HBeTm4gc9hciQHbwZe5svgRHzOBzXRmagiw9sDOOmA8IfkacaAx2TokDzJGOBkfDQkm25gAHCm9NBB2wFWM3bACpwngxPw3DZWcvBmYGW+DE7A5mzQE52JKjK8PYCTDtAvM2pQyqx0PFPQoBTmmumilJoDYOOcwzoDVqHNhTgtLDPcZHSCoCLImh2yMMBDrizeFN7LpJugMy04EtDMDY0IdJkMkoyEVQ==</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightHand</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WDQAwUNAOZSPjdArbMGQOHWhzjDjiQPil5VRdGrnsm4df5RFJ2mTDs7OzsX03L+9/zf8b/nf5/7drm/yx2T371TMwAxACsAF1WxLppWFYu0ab0oaUuji35pRNpQJMkumlmtlVlY+bEaqw8rMxur5if3dP9DUWv94yIBlSsL7O0dcPdz2gBzc9cpU97W1s5QJNNqZHMX+KaVSYkLRJFe55baUubgp/s6X2daA49vHm94M8OaM2teOLPCmC9jTvgywpbFLR8sbnA4eHjB4N2fd3c3wd/fAweHDPLHHnfM8cYaZ4zxxRaXiyYXXTE5xaFBh54YtMSfPX+O2DPEnTl3fpizQ3Wo4QYrVFSotRzwwqriBhBYUoEJhQtjw7TkibIxtyM9K/MUPiB5OhfnMAPepM6DDOAU4uBOn+A0kmY/6kg0Jznh/WRzRoy7YTMq5/DnNlfT/AFtQjYjKJwRjyONCRiJPhO2OJCZQawwMXByQ3pACGUzJ3O+AU+FOcuMOY4yCi6M5lAc+c95nEKdqTuRMu+ZDJlrlMn8OB9nvOxwmaE+0yh6xh41</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightLowerArm</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBK0RAIYbZkjg0qg12Ln/Y4iHD4Za//3VoYAfURFZ8zz6fI+EloSeFg0HTsroMlYg0nOzkuY2RH8ZIwMww8+7lyJIN3F78MB4ELv3lntvmQJgAFgATAAWqAZxxBCQ7MQPD0PjjhJG7ilobySqxSWqPzt2VdrQkTleKU5m7PckbkCqYJN2aD7atuJMLAFJzXz4YiqSaVOddHk3s2oQwfw+VBTfzDKZMz6rPiJhQXgEnat7RJbYNYWhi4pC7AlfjEAey/TKDDsAiUGUBkmBtOTkuSY3RJHw5wo90mPtzelWvQsv6xQnBiCPzih7/ysqe0b3dzSoZHTL3tn0KyqJ+Kzj7uj/SSKodDYJ6dghMjgEu27tGuXWCGZ9MusDn2zgApu8msAlD1i1gAMMYJJHTo3avJy8Pi4eTr/HFVEzgFiBg1x5oVRcXI3RujnyxpmjuzZPSMvNaUm8UFmMN09YZwlHOGcI476N8+0H43yzzTXb7OCaG0yzbZpnts1gmWvLHHNt2rNfng3zywuWHVu2gmMn2GWWXW6Z5ZVVhq1yyrBfAWWoMQaaiFWUlNIYEMMq1gEQOHKCCYpIDWPgeUlsdqrN2KXjc1bDbJgMzEHjwet1DPPKn16PslIOa3Pch4AcqqdeGHFmM+5APMHJGppbyjFgU2gVUxdAnvQBNTvxj+I4m+Ggm4mQZlDknM03Sh2GHyYzA9iQNFo2R5nPw3oo9LbJBcNj/AMUYf5gcGbqHrFTbMOJGcdkhLwDfRU=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">RightLowerLeg</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">KLUv/WAYBK0RAIYbZkjg0qg12Ln/Y4iHD4Za//3VoYAfURFZ8zz6fI+EloSeFg0HTsroMlYg0nOzkuY2RH8ZIwMww8+7lyJIN3F78MB4ELv3lntvmQJgAFgATAAWqAZxxBCQ7MQPD0PjjhJG7ilobySqxSWqPzt2VdrQkTleKU5m7PckbkCqYJN2aD7atuJMLAFJzXz4YiqSaVOddHk3s2oQwfw+VBTfzDKZMz6rPiJhQXgEnat7RJbYNYWhi4pC7AlfjEAey/TKDDsAiUGUBkmBtOTkuSY3RJHw5wo90mPtzelWvQsv6xQnBiCPzih7/ysqe0b3dzSoZHTL3tn0KyqJ+Kzj7uj/SSKodDYJ6dghMjgEu27tGuXWCGZ9MusDn2zgApu8msAlD1i1gAMMYJJHTo3avJy8Pi4eTr/HFVEzgFiBg1x5oVRcXI3RujnyxpmjuzZPSMvNaUm8UFmMN09YZwlHOGcI476N8+0H43yzzTXb7OCaG0yzbZpnts1gmWvLHHNt2rNfng3zywuWHVu2gmMn2GWWXW6Z5ZVVhq1yyrBfAWWoMQaaiFWUlNIYEMMq1gEQOHKCCYpIDWPgeUlsdqrN2KXjc1bDbJgMzEHjwet1DPPKn16PslIOa3Pch4AcqqdeGHFmM+5APMHJGppbyjFgU2gVUxdAnvQBNTvxj+I4m+Ggm4mQZlDknM03Sh2GHyYzA9iQNFo2R5nPw3oo9LbJBcNj/AMUYf5gcGbqHrFTbMOJGcdkhLwDfRU=</string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder">
+          <Properties>
+            <string name="Name">UpperTorso</string>
+          </Properties>
+          <Item class="StringValue">
+            <Properties>
+              <string name="Name">000</string>
+              <string name="Value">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</string>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+      <Item class="Folder">
+        <Properties>
+          <string name="Name">Pixels</string>
+        </Properties>
+        <Item class="StringValue">
+          <Properties>
+            <string name="Name">000</string>
+            <string name="Value">KLUv/WAE//UNAJQFgACAAGp7Yf+Tp4VmhFeBmWV1i2muw4V0jWImLTnTu3I4U0T+99iFom9RclSAmW14jWWjsoCCmXCYq4Keronbu3PMpWerh1F3j2tXdVl6lGyRpHTa6boAAACDZKjCT24G8hd2AxLAF/z//8Nv1g4BgDbnGLPMOcYs5RxjljnHmGVOY8wy5xhnmbMYs8w5xixzDmOWOceYZc5RzDLnmGaZcwyzzDnGLHOOUTqg88jRI1IOMaQ0jzkKIeUohpRyzJEQUg4xZEmOOQohZSGGlHLMkRBSjmJIUo45CiGlIYaUcsyiELIcYkhSjjkKIckhhpRyTGMhpBxikFKOOQohyRHlyJEjR44cOSImKeWYRyGkHGLIUo45CiHJQwwp5ZhGIaQcYpBSjjkKSZJDDCnlKEchpBxikFKOeRSClEMMKeUwRyGkHKKQUh5zFIKUQwwpZTFHIaQcwiijHDly5MiRI0ekHHMUwpRDDCnlOEdJSDlEIaUccxSClEMMKWVxjkJIOYQhpRxzFISUQwwpS2OOQkg5iCGlHHMUhJRDHFKSY45CSDmIIaUccySElIcYUpKY+RflyJEjR44cCR2yWNsK</string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+</roblox>

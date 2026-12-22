@@ -25,10 +25,10 @@ local shakeHumanoid: Humanoid? = nil
 local cameraOffset = Vector3.zero
 local lastHitSound = 0
 
-local pools: {[string]: {Part}} = {MinionProjectile={},CriticalDamage={},NormalDamage={},Flash={},Spark={}}
+local pools: {[string]: {Part}} = {CriticalDamage={},NormalDamage={},Flash={},Spark={}}
 local function recycle(p: Part)
 	local list=pools[p.Name]
-	if not list or #list>=32 then p:Destroy() return end
+	if not list or #list>=32 then p:Destroy(); return end
 	p.Parent=nil
 	p.Transparency=0
 	p.CFrame=CFrame.identity
@@ -37,7 +37,7 @@ end
 local function dispose(effect: Effect)
 	for _, tween in effect.tweens do tween:Cancel(); tween:Destroy() end
 	local obj=effect.object
-	if obj:IsA("Part") then recycle(obj) return end
+	if obj:IsA("Part") then recycle(obj); return end
 	if obj.Name=="ConfirmedHit" then
 		for _,child in obj:GetChildren() do if child:IsA("Part") then recycle(child) end end
 	end
@@ -112,17 +112,6 @@ function VFXController.Swing(character: Model, step: number)
 	glow.OutlineTransparency = 1
 	glow.Parent = folder
 	remember(glow, Config.SwingLifetime, {})
-end
-
-function VFXController.Projectile(origin: Vector3, destination: Vector3, color: Color3, duration: number)
-	local delta = destination - origin
-	if delta.Magnitude < .01 then return end
-	local shot = part("MinionProjectile", origin, Vector3.new(.22, .22, math.min(1.6, delta.Magnitude)), color:Lerp(Color3.new(1,1,1), .32))
-	shot.Shape = Enum.PartType.Ball
-	shot.CFrame = CFrame.lookAlong(origin, delta)
-	shot.Parent = folder
-	local tween = TweenService:Create(shot, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Position = destination })
-	tween:Play(); remember(shot, duration, { tween })
 end
 
 function VFXController.Hit(character: Model, position: Vector3, heavy: boolean)
