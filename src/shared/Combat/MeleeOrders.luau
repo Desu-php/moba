@@ -4,6 +4,7 @@
 local Orders = {
 	LockRadius = 36,
 	HoldDelay = .14,
+	MainHoldDelay = .18,
 	Poll = .05,
 	TapWindow = 1.35,
 	ForceWindow = .45,
@@ -14,16 +15,51 @@ function Orders.searchRadius(reach: number): number
 	return math.min(Orders.LockRadius, math.max(22, reach + 14))
 end
 
-function Orders.gesture(distance: number, buttonWidth: number, elapsed: number, dragging: boolean, repeating: boolean, release: boolean): string
-	if dragging or distance >= math.clamp(buttonWidth * .18, 11, 19) then
-		return if release then "Lock" else "Aim"
+function Orders.dragThreshold(buttonWidth: number, scale: number?): number
+	return math.clamp(buttonWidth * .18, 11, 19) * math.clamp(scale or 1, .75, 1.25)
+end
+
+-- Freeze the threshold for this finger. Farm and Siege have no swipe gesture.
+export type Gesture = {
+	threshold: number?, repeating: boolean, dragging: boolean,
+	movedAt: number?, x: number, y: number,
+}
+
+function Orders.newGesture(buttonWidth: number?, scale: number?): Gesture
+	return {
+		threshold = if buttonWidth then Orders.dragThreshold(buttonWidth,scale) else nil,
+		repeating = false, dragging = false, movedAt = nil, x = 0, y = 0,
+	}
+end
+
+function Orders.gesture(g: Gesture, x: number, y: number, elapsed: number, release: boolean): string
+	local threshold = g.threshold
+	local distance2 = x*x + y*y
+	if threshold and (g.dragging or distance2 >= threshold*threshold) then
+		g.dragging = true
+		if not release then return "Aim" end
+		if distance2 < threshold*threshold then return "Clear" end
+		-- A hold already issued an attack order. Its swipe only changes focus.
+		return if g.repeating then "Retarget" else "Lock"
 	end
-	if repeating then return if release then "Stop" else "Repeat" end
+	if g.repeating then return if release then "Stop" else "Repeat" end
 	if release then return "Tap" end
-	-- Slow drags begin with a few pixels of motion before entering aim.
-	-- Do not start a chase underneath the finger during that transition.
-	if distance>4 and elapsed<.32 then return "Wait" end
-	return if elapsed >= Orders.HoldDelay then "Hold" else "Wait"
+	-- A moving finger may still be aiming even after the usual hold delay.
+	-- A small shift followed by a stationary thumb must still start a hold.
+	if threshold then
+		local dx,dy = x-g.x,y-g.y
+		if dx*dx + dy*dy >= 1 - 1e-5 then -- one pixel, including diagonal rounding
+			-- Two successive steps outwards can reveal a slow swipe even
+			-- within the four-pixel allowance for initial thumb placement.
+			local outward = g.x*dx + g.y*dy > 0
+			if g.movedAt or distance2 > 16 or outward then g.movedAt = elapsed end
+			g.x,g.y = x,y
+		end
+		if g.movedAt and (elapsed < .32 or elapsed-g.movedAt < .12) then return "Wait" end
+	end
+	if elapsed < (if threshold then Orders.MainHoldDelay else Orders.HoldDelay) then return "Wait" end
+	g.repeating = true
+	return "Hold"
 end
 
 -- Manual motion is in world space. A short forced follow is optional and

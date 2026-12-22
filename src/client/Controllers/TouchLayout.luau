@@ -32,6 +32,23 @@ function Layout.metrics(w: number,h: number): (number,number)
 	return scale, (left+right)/2
 end
 
+-- Keep all nine skill slots fixed. A bigger kunai needs extra clearance
+-- from the two diagonals, and the two side buttons move closer together.
+function Layout.attackButtons(scale:number,size:string?,height:string?)
+	local small,large=size=="Small",size=="Large"
+	local shift=if height=="High" then 1 elseif height=="Low" then -1 else 0
+	local travel=if small then 24 elseif large then 12 else 17
+	local side=if large then 62 elseif small then math.clamp(math.ceil(42/scale),48,Layout.Size) else Layout.Size
+	return {
+		x=Layout.AttackX-(if large then 8 else 0),
+		y=Layout.AttackY+shift*travel,
+		size=if small then 68 elseif large then 96 else Layout.AttackSize,
+		side=side,
+		farmY=Layout.FarmY+(if large then 3 else 0),
+		siegeY=Layout.SiegeY-(if large then 3 else 0),
+	}
+end
+
 -- Pack usable items between the movement stick and the attack ring.
 -- Use a second row on small phones instead of shrinking the hit area.
 function Layout.itemSlot(w:number,h:number,index:number,count:number):(number,number,number)

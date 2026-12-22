@@ -213,15 +213,16 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 	local items:{GuiObject}={}
 	for i=1,Items.Slots do items[i]=panel:FindFirstChild("Item"..i) :: GuiObject end
 	local masks:{[GuiObject]:UIScale}={}
+	local buttonScales:{[GuiObject]:number}={}
 	local function mask(button:GuiObject,hidden:boolean)
 		local scale=masks[button]
 		if not scale then
-			if not hidden then return end
+			if not hidden and not buttonScales[button] then return end
 			scale=Instance.new("UIScale")
 			scale.Parent=button
 			masks[button]=scale
 		end
-		scale.Scale=if hidden then 0 else 1
+		scale.Scale=if hidden then 0 else buttonScales[button] or 1
 	end
 	player:GetAttributeChangedSignal("TouchSkillHeld"):Connect(function()
 		local owner=Skills.heldButton()
@@ -301,9 +302,16 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		panel.Position=UDim2.new(0,center,1,-6)
 		local right=(width-center)/s+Layout.Width/2
 		local bottom=Layout.Height+6/s
-		attack.Position=UDim2.fromOffset(right-Layout.AttackX,bottom-Layout.AttackY)
-		farm.Position=UDim2.fromOffset(right-Layout.FarmX,bottom-Layout.FarmY)
-		siege.Position=UDim2.fromOffset(right-Layout.SiegeX,bottom-Layout.SiegeY)
+		local placement=Layout.attackButtons(s,player:GetAttribute("MeleeButtonSize") :: string?,player:GetAttribute("MeleeButtonHeight") :: string?)
+		attack.Position=UDim2.fromOffset(right-placement.x,bottom-placement.y)
+		farm.Position=UDim2.fromOffset(right-Layout.FarmX,bottom-placement.farmY)
+		siege.Position=UDim2.fromOffset(right-Layout.SiegeX,bottom-placement.siegeY)
+		-- Reuse the mask so a spellbook release restores the user's actual
+		-- hit areas and all of the artwork scales with its owning button.
+		buttonScales[attack]=placement.size/Layout.AttackSize
+		buttonScales[farm]=placement.side/Layout.Size
+		buttonScales[siege]=placement.side/Layout.Size
+		for button in buttonScales do mask(button,Skills.heldButton()~=nil) end
 		-- A newly learned technique must not move a button under the thumb.
 		for _,b in buttons do
 			if not b.Visible then continue end
@@ -332,6 +340,11 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		statsScale.Scale=fit/s
 		stats.Position=UDim2.fromOffset(Layout.Width/2+(width/2-center-176*fit)/s,bottom-(height/2-191*fit)/s)
 		return true
+	end
+	for _,key in {"MeleeButtonSize","MeleeButtonHeight"} do
+		player:GetAttributeChangedSignal(key):Connect(function()
+			if active then layout() end
+		end)
 	end
 	local function setReserved(reserved:boolean)
 		if farmDim.Visible==reserved then return end

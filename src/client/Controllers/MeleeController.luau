@@ -23,7 +23,7 @@ type Order = {
 	actor: Model, life: any, started: number, held: boolean, sent: boolean,
 	mode: string, target: Model?, targetLife: any, locked: boolean,
 	checkAt: number, pursueUntil: number, blockedAt: number?, from: Vector3, motion: Vector3?,
-	point: Vector3?, heading: Vector3?, retreat: boolean,
+	point: Vector3?, heading: Vector3?, retreat: boolean, approached: boolean?,
 }
 local active: Order? = nil
 local generation = 0
@@ -95,7 +95,8 @@ local function crosshair(root: BasePart, delta: Vector2): Vector2?
 	return Vector2.new(origin.X,origin.Y) + delta * math.clamp(camera.ViewportSize.Y / 145, 2.3, 4)
 end
 
-function Controller.Drag(delta: Vector2, release: boolean)
+function Controller.Drag(delta: Vector2, release: boolean, lockOnly: boolean?)
+	if release and delta.Magnitude == 0 then Controller.Cancel(true); return end
 	if not drag then generation += 1 end
 	active = nil
 	drag = delta
@@ -108,11 +109,11 @@ function Controller.Drag(delta: Vector2, release: boolean)
 		preview, previewPoint = Targeting.PickMelee(root.Position,Orders.LockRadius,"Manual",nil,point)
 	end
 	if release then
-		local picked = if delta.Magnitude>=10 then preview else nil
+		local picked = preview
 		Controller.Cancel(true)
 		if picked then
 			Targeting.SetMeleeLock(picked)
-			Controller.Begin("Main",false)
+			if not lockOnly and Targeting.MeleeLock() == picked then Controller.Begin("Main",false) end
 		end
 	end
 end
@@ -153,16 +154,52 @@ local function trackable(model: Model): boolean
 		and not model:HasTag("MadaraWoodDragon") and not (team ~= nil and team == model:GetAttribute("TeamId"))
 end
 
+local function approachEnabled(): boolean
+	return not touch() or player:GetAttribute("MeleeAutoApproach") ~= false
+end
+
+-- The HUD and admission must agree even on a slope, at the edge of
+-- the start tolerance and for physical targets such as buildings.
+function Controller.InReach(origin: Vector3, point: Vector3, target: Model, reach: number): boolean
+	local delta = point - origin
+	local radius = (target:GetAttribute("CombatBodyRadius") or 0) :: number
+	if not trackable(target) then return delta.Magnitude <= reach + radius end
+	return Rules.withinReach(delta.X,delta.Y,delta.Z,reach,radius,Rules.StartTolerance)
+end
+
+function Controller.GuideReach(reach: number, target: Model?): number
+	return if target and not trackable(target) then reach else Rules.startReach(reach)
+end
+
+-- Both preview and execution use the same button, eligibility, priority
+-- and search radius. With pursuit disabled, rank only reachable enemies.
+local function pickOrder(origin: Vector3, reach: number, mode: string, focus: Model?): (Model?, Vector3?)
+	local function reachable(target: Model, point: Vector3): boolean
+		return Controller.InReach(origin,point,target,reach)
+	end
+	return Targeting.PickMelee(origin,Orders.searchRadius(reach),mode,focus,nil,
+		if approachEnabled() then nil else reachable)
+end
+
 local function swing(o: Order, heading: Vector3, mode: string, target: Model?)
 	-- A tap may reach the server before the final movement update. Only
 	-- an explicit rejection can resume it, once, for this exact order.
 	local onShort: (() -> ())? = nil
 	if not o.sent and target and mode=="Auto" and (not o.held or not touch()) then
 		local token = generation
+		-- A very short approach can stop before the server sees any velocity.
+		-- Give its interpolated position time to settle on the one allowed
+		-- retry. Count the round trip towards the wait. Never delay a first tap.
+		local retryAt = 0
+		if touch() and o.approached then
+			local sentAt = os.clock()
+			local shortStep = sentAt - o.started < 2*Config.ViewDelay
+			retryAt = sentAt + (if shortStep then 4 else 2)*Config.ViewDelay
+		end
 		onShort = function()
 			if o.held or generation ~= token or (active and active ~= o) then return end
 			if not closing(heading) then return end
-			o.checkAt, o.motion = 0, nil
+			o.checkAt, o.motion = retryAt, nil
 			active = o
 		end
 	end
@@ -214,7 +251,7 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	local point: Vector3? = nil
 	if target and target:GetAttribute("LifeId") == o.targetLife then
 		if o.mode=="Main" and o.held and not o.locked and target:GetAttribute("EntityKind")~="Hero" then
-			target,point=Targeting.PickMelee(root.Position,Orders.searchRadius(reach),"Main",target,nil)
+			target,point=pickOrder(root.Position,reach,"Main",target)
 		else
 			target,point=Targeting.PickMelee(root.Position,range,"Exact",target,nil)
 		end
@@ -226,7 +263,7 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 		return
 	end
 	if not target then
-		target, point = Targeting.PickMelee(root.Position,Orders.searchRadius(reach),o.mode,nil,nil)
+		target, point = pickOrder(root.Position,reach,o.mode,nil)
 		if not target and o.mode=="Main" and Combat.Ready(o.sent) then
 			-- A sleeping ally or an exposed segment of a long summon may
 			-- be in contact even when no enemy navigation root is nearby.
@@ -242,7 +279,13 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	local lastPoint = o.point
 	attach(o,target,point)
 	if not target or not point then
-		if not o.held then active=nil end
+		if not o.held then
+			if touch() then
+				local distant = Targeting.PickMelee(root.Position,Orders.LockRadius,o.mode,nil,nil)
+				Combat.NotifyMelee(if distant then "Вне дальности" else "Нет цели")
+			end
+			active=nil
+		end
 		return
 	end
 	local offset = point-root.Position
@@ -268,16 +311,17 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 		stopAt = Orders.pursuitDistance(stopAt,now<o.pursueUntil,hp.WalkSpeed)
 	end
 	local alignment = if stick.Magnitude > .01 then stick.Unit:Dot(heading) else nil
-	local forced = touch() and player:GetAttribute("MeleeForceFollow")==true
+	local follow = approachEnabled()
+	local forced = follow and touch() and player:GetAttribute("MeleeForceFollow")==true
 	local auto, retreat = Orders.motion(gap,stopAt,alignment,forced,now-o.started)
 	-- Use the same reach for the first hit and for a held series. Once in
 	-- range, auto-approach must not inch closer between stationary swings.
-	local inReach = if tracked then Rules.withinReach(offset.X,offset.Y,offset.Z,reach,radius,Rules.StartTolerance)
-		else offset.Magnitude <= reach + radius
-	if tracked and inReach and o.sent and not fleeing then auto = false end
+	local inReach = Controller.InReach(root.Position,point,target,reach)
+	if not follow or (tracked and inReach and o.sent and not fleeing) then auto = false end
 	o.retreat = retreat
 	if auto and pathClear(o,root,hp,heading) then
 		o.motion = heading
+		if not inReach then o.approached = true end
 		if (root.Position-o.from).Magnitude > .35 then
 			o.from, o.blockedAt = root.Position, nil
 		else
@@ -289,7 +333,10 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 		o.blockedAt = nil
 	end
 	if not inReach then
-		if retreat and not o.held then active=nil end
+		if not o.held and (retreat or not follow) then
+			if not follow then Combat.NotifyMelee("Вне дальности") end
+			active=nil
+		end
 		return
 	end
 	if not Combat.Ready(o.sent) then
@@ -363,10 +410,23 @@ function Controller.Motion(manual: Vector3): (Vector3, Vector3?)
 		return Vector3.zero, swing
 	end
 	if not o then return manual, nil end
+	-- A one-shot order stays active after sending only for an explicit
+	-- out-of-range retry. A new stick direction cancels it even while waiting.
+	if o.sent and not o.held and o.heading and not closing(o.heading) then
+		Controller.Cancel()
+		return manual, nil
+	end
 	local now = os.clock()
 	local root,hp,profile = controlled(o.actor)
 	if not root or not hp or not profile or player.Character ~= o.actor or o.actor:GetAttribute("LifeId")~=o.life
-		or Orders.expired(now,o.started,o.held,o.blockedAt) or (o.mode=="Pointer" and not Camera.CanAim()) then
+		or (o.mode=="Pointer" and not Camera.CanAim()) then
+		Controller.Cancel()
+		return manual, nil
+	end
+	if Orders.expired(now,o.started,o.held,o.blockedAt) then
+		if touch() and o.target then
+			Combat.NotifyMelee(if o.blockedAt then "Путь перекрыт" else "Вне дальности")
+		end
 		Controller.Cancel()
 		return manual, nil
 	end
@@ -379,7 +439,7 @@ function Controller.Motion(manual: Vector3): (Vector3, Vector3?)
 	if active~=o then return manual, nil end
 	local motion = o.motion
 	local target = o.target
-	if motion and target and target.Parent and not Visibility.hidden(target) then
+	if motion and approachEnabled() and target and target.Parent and not Visibility.hidden(target) then
 		if manual.Magnitude>.01 and not (touch() and player:GetAttribute("MeleeForceFollow")==true
 			and now-o.started<Orders.ForceWindow) then return manual, nil end
 		return motion, nil
@@ -391,19 +451,32 @@ function Controller.Guide(root: BasePart, profile: Config.AttackProfile): (Model
 	if drag then return preview,previewPoint,nil,crosshair(root,drag),true,true end
 	local o = active
 	local target = Targeting.MeleeLock()
+	local mobile = touch()
+	local swing = if mobile then Combat.SwingTarget() else nil
+	if swing then
+		-- Losing a victim during windup must never light up a bystander.
+		if not swing.Parent or Visibility.hidden(swing) then return nil,nil,nil,nil,false,true end
+		local point = if o and o.target == swing then o.point else nil
+		return swing,point,nil,nil,target==swing,true
+	end
 	if target and os.clock() >= nextValidation then
 		nextValidation = os.clock()+.1
 		local found = Targeting.PickMelee(root.Position,Orders.LockRadius,"Exact",target,nil)
 		if not found then Controller.Cancel(true); return nil,nil,nil,nil,false,false end
 	end
 	if o and o.target then return o.target,o.point,o.heading,nil,o.locked,true end
+	local button = if mobile then player:GetAttribute("MeleeButton") else nil
+	if mobile and (button=="Farm" or button=="Siege") then
+		local model,point = pickOrder(root.Position,profile.MaxTargetDistance,button,nil)
+		return model,point,nil,nil,false,true
+	end
 	if target then
 		local found,point = Targeting.PickMelee(root.Position,Orders.LockRadius,"Exact",target,nil)
 		return found,point,nil,nil,true,false
 	end
-	if touch() then
-		local model,point = Targeting.PickMelee(root.Position,Rules.startReach(profile.MaxTargetDistance),"Main",nil,nil)
-		return model,point,nil,nil,false,o~=nil
+	if mobile then
+		local model,point = pickOrder(root.Position,profile.MaxTargetDistance,if o then o.mode else "Main",nil)
+		return model,point,nil,nil,false,o~=nil or button~=nil
 	end
 	local direction=Camera.GetAimDirection()
 	if not direction then return nil,nil,nil,nil,false,false end

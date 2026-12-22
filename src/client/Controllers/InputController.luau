@@ -21,7 +21,7 @@ local InputController = {}
 local started = false
 type Attack = {
 	input: InputObject, button: GuiButton, start: Vector2, time: number, tool: string?, shuriken: boolean,
-	mode: string, repeating: boolean, dragging: boolean, actor: Model,
+	mode: string, gesture: Orders.Gesture, actor: Model,
 }
 local attack: Attack? = nil
 
@@ -51,9 +51,12 @@ function InputController.BeginTouchAttack(input: InputObject, button: GuiButton,
 	if mode ~= "Main" and (tool or shuriken) then return end
 	Melee.Cancel()
 	player:SetAttribute("MeleeButton",mode)
+	local width = if mode=="Main" then button.AbsoluteSize.X else nil
+	local scale = player:GetAttribute("MeleeSwipeScale")
 	attack = {
 		input=input, button=button, actor=model, start=Vector2.new(input.Position.X, input.Position.Y),
-		time=os.clock(), tool=tool, shuriken=shuriken, mode=mode, repeating=false, dragging=false,
+		time=os.clock(), tool=tool, shuriken=shuriken, mode=mode,
+		gesture=Orders.newGesture(width,if typeof(scale)=="number" then scale else nil),
 	}
 end
 
@@ -79,16 +82,14 @@ local function updateAttack(release: boolean)
 			else Abilities.TryThrowRasenshuriken(Targeting.TouchPoint("RasenshurikenThrow", aim)) end
 		end
 	else
-		local motion = if a.mode=="Main" then delta.Magnitude else 0
-		local action = Orders.gesture(motion,a.button.AbsoluteSize.X,os.clock()-a.time,a.dragging,a.repeating,release)
+		local wasDragging = a.gesture.dragging
+		local action = Orders.gesture(a.gesture,delta.X,delta.Y,os.clock()-a.time,release)
 		if action=="Tap" or action=="Hold" then
 			if Abilities.TryThrowRasenshuriken() then InputController.StopTouchAttack(); return end
-			a.repeating = action=="Hold"
-			Melee.Begin(a.mode,a.repeating)
-		elseif action=="Aim" or action=="Lock" then
-			if not a.dragging then player:SetAttribute("MeleeAiming",true) end
-			a.dragging = true
-			Melee.Drag(delta,release)
+			Melee.Begin(a.mode,action=="Hold")
+		elseif a.gesture.dragging then
+			if not wasDragging then player:SetAttribute("MeleeAiming",true) end
+			Melee.Drag(if action=="Clear" then Vector2.zero else delta,release,action=="Retarget")
 		elseif action=="Stop" then
 			Melee.Cancel()
 		end

@@ -23,7 +23,7 @@ export type Snapshot = {
 export type Attack = { id: number, requestId: number, step: number, startedAt: number, hitAt: number, endsAt: number }
 export type Event = {
 	kind: string, snapshot: Snapshot?, character: Model?, requestId: number?, reason: string?,
-	attack: Attack?, attackId: number?, step: number?,
+	attack: Attack?, attackId: number?, step: number?, missed: boolean?,
 	hits: { { character: Model, position: Vector3 } }?, hitboxCFrame: CFrame?, hitboxSize: Vector3?,
 }
 return table.freeze({

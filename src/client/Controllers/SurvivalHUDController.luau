@@ -103,12 +103,15 @@ function HUD.Start()
 			end
 			endingScale.Scale = math.min(1,math.max(.1,(width-24)/420))
 			local below = strip.y+strip.height+3
+			local lockBottom = player:GetAttribute("MeleeLockBottom")
+			if touch and typeof(lockBottom) == "number" then below = math.max(below,lockBottom+3) end
 			-- Leave the map free to drag, including during a triple kill.
 			-- On phones the forest statuses also occupy the strip to its right.
 			local sideMap = MapRules.size(width,height,touch)
 			local feedWidth = if touch then math.min(228,width*.28) else math.min(320,width*.45)
 			local feedX = if touch then math.max(sideMap+14+math.min(150,height*.38),(width-feedWidth)/2) else sideMap+14
-			feed.Position = UDim2.fromOffset(feedX,if touch then math.max(58,below+25) else math.max(100,below+25))
+			local gap = if touch and lockBottom and status.Text == "" then 0 else 25
+			feed.Position = UDim2.fromOffset(feedX,if touch then math.max(58,below+gap) else math.max(100,below+25))
 			feed.Size = UDim2.fromOffset(feedWidth,84)
 			local margin = if touch then math.max(120,feed.Size.X.Offset+10) elseif width < 850 then 120 else 204
 			status.Position = UDim2.new(.5,0,0,below)
@@ -119,6 +122,10 @@ function HUD.Start()
 			end
 		end
 		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(reflow)
+		player:GetAttributeChangedSignal("MeleeLockBottom"):Connect(reflow)
+		status:GetPropertyChangedSignal("Text"):Connect(function()
+			if player:GetAttribute("MeleeLockBottom") then reflow() end
+		end)
 		Input:GetPropertyChangedSignal("PreferredInput"):Connect(reflow)
 		reflow()
 		Rounds.Watch(function()

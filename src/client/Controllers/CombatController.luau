@@ -26,6 +26,26 @@ local retryAfter = 0
 -- the early-input buffer must not plant the hero before the windup either.
 local swingEndsAt = 0
 local swingAim: Protocol.Aim? = nil
+local notice, noticeUntil = "", 0
+
+-- Transient feedback belongs to this local life. It never decides a hit.
+function CombatController.NotifyMelee(text: string)
+	notice, noticeUntil = text, os.clock() + .65
+end
+
+function CombatController.MeleeNotice(): string?
+	return if os.clock() < noticeUntil then notice else nil
+end
+
+-- A tap releases its movement order immediately. Keep the exact same
+-- target through prediction, buffering and the accepted follow-through.
+function CombatController.SwingTarget(): Model?
+	local now = workspace:GetServerTimeNow()
+	local intent = pending
+	local aim = if swingAim and now < swingEndsAt then swingAim elseif intent then intent.aim else nil
+	return if aim and aim.mode == "Auto" then aim.target else nil
+end
+
 local function clearFootwork()
 	swingEndsAt, swingAim = 0, nil
 end
@@ -42,6 +62,7 @@ end
 
 local function reset()
 	clearFootwork()
+	noticeUntil = 0
 	Animations.Stop()
 	snapshot, pending = nil, nil
 	localNextAttackAt, localStep, retryAfter = 0, 0, 0
@@ -94,7 +115,9 @@ local function onEvent(message: Protocol.Event)
 			retryAfter = workspace:GetServerTimeNow()+.085
 			pending = nil
 			localNextAttackAt = if snapshot then snapshot.nextAttackAt else workspace:GetServerTimeNow()
-			if onShort and message.reason == "OutOfReach" then onShort() end
+			if message.reason == "OutOfReach" then
+				if onShort then onShort() else CombatController.NotifyMelee("Вне дальности") end
+			end
 		end
 		return
 	end
@@ -111,6 +134,7 @@ local function onEvent(message: Protocol.Event)
 		seenStarted[character] = attack.id
 		if localCharacter then
 			local predicted = pending
+			noticeUntil = 0
 			-- Use the server clock. A delayed Started packet cannot extend the swing.
 			swingEndsAt = attack.endsAt
 			swingAim = if predicted and predicted.id == attack.requestId then predicted.aim else nil
@@ -128,6 +152,9 @@ local function onEvent(message: Protocol.Event)
 		local seen=seenHits[character]
 		if seen and seen.id>attackId then return end
 		if not seen or seen.id~=attackId then seen={id=attackId,targets={}};seenHits[character]=seen end
+		if localCharacter and message.missed and attackId == seenStarted[character] then
+			CombatController.NotifyMelee("Промах")
+		end
 		local profileId = character:GetAttribute("CombatProfileId")
 		local heavy = profileId == "Kurama" or (step == 3 and (profileId == "RockLee" or profileId == "MightGuy"))
 		for _, hit in hits do
@@ -204,6 +231,7 @@ function CombatController.TryAttack(aim: Protocol.Aim, repeated: boolean, onShor
 		startAt = dueAt, played = false, endsAt = 0, aim = aim, onShort = onShort, character = character,
 	}
 	pending = intent
+	noticeUntil = 0
 	-- The server replays the attacker's view for a locked target, so a swing
 	-- sent in reach here is normally accepted. Animate it at once.
 	if dueAt <= now then

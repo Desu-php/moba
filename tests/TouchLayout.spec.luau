@@ -20,9 +20,10 @@ for i,a in rows do
 end
 local sizes = {
 	{512,302},{520,320},{544,312},{568,320},{640,360},{667,375},{705,338},{730,354},{750,381},
-	{812,375},{844,390},{852,393},{896,414},{932,430},{960,540},{820,720},{900,720},
+	{812,375},{844,390},{852,393},{874,402},{896,414},{932,430},{960,540},{820,720},{900,720},
 	{1024,768},{1180,820},{1280,720},{1366,1024},
 }
+local presets=0
 for _,screen in sizes do
 	local w,h=screen[1],screen[2]
 	local s,center=Layout.metrics(w,h)
@@ -31,6 +32,10 @@ for _,screen in sizes do
 	assert(Layout.DiscSize < Layout.Size)
 	local portraitSize,_,portraitBottom=Portraits.metrics(w,h,s)
 	assert(Layout.offerTop(w,h)+42<h-portraitBottom-portraitSize,"quick buy covers target portrait")
+	local normal=Layout.attackButtons(s,nil,nil)
+	assert(normal.x==Layout.AttackX and normal.y==Layout.AttackY and normal.size==Layout.AttackSize)
+	assert(normal.farmY==Layout.FarmY and normal.siegeY==Layout.SiegeY and normal.side==Layout.Size)
+	local itemEdge=math.huge
 	for count=1,Items.Slots do
 		for i=1,count do
 			local x,y,size=Layout.itemSlot(w,h,i,count)
@@ -45,18 +50,24 @@ for _,screen in sizes do
 				local u,v=Layout.mobileSlot(j)
 				assert(x0+size*s<w-(u+Layout.Size/2)*s or y0>h-(v-Layout.Size/2)*s,"item covers technique")
 			end
-			assert(x0+size*s<w-(Layout.AttackX+Layout.AttackSize/2)*s,"item covers attack")
+			itemEdge=math.min(itemEdge,(w-x0)/s-size)
 		end
 	end
-	for count=5,7 do
+	local function checkShortcuts(size:string,height:string,count:number)
+		presets+=1
+		local buttons=Layout.attackButtons(s,size,height)
+		assert(if size=="Large" then buttons.size>normal.size and buttons.side>normal.side
+			elseif size=="Small" then buttons.size<normal.size and buttons.side<=normal.side
+			else buttons.size==normal.size and buttons.side==normal.side)
+		assert(if height=="High" then buttons.y>normal.y elseif height=="Low" then buttons.y<normal.y else buttons.y==normal.y)
 		-- Every mode has a dedicated touch target, including with two
 		-- favourite slots equipped and all book markers visible.
 		local targets={
-			{Layout.AttackX,Layout.AttackY,Layout.AttackSize/2},
-			{Layout.FarmX,Layout.FarmY,Layout.Size/2},
-			{Layout.SiegeX,Layout.SiegeY,Layout.Size/2},
+			{buttons.x,buttons.y,buttons.size/2},
+			{Layout.FarmX,buttons.farmY,buttons.side/2},
+			{Layout.SiegeX,buttons.siegeY,buttons.side/2},
 		}
-		assert(Layout.FarmY<Layout.AttackY and Layout.SiegeY>Layout.AttackY)
+		assert(buttons.farmY<buttons.y and buttons.siegeY>buttons.y)
 		local cx,cy=Layout.pendingCancel(w,h)
 		table.insert(targets,{(w-cx)/s,(h-cy)/s,Layout.CancelSize/(2*s)})
 		for i=1,count+2 do
@@ -67,7 +78,11 @@ for _,screen in sizes do
 			local x,y,r=a[1],a[2],a[3]
 			assert(x>r and y>r and h-(y+r)*s>54,"slot clipped "..i)
 			assert(2*r*s>=42)
-			if i~=1 and i~=4 and i<=11 then
+			if i<=3 then
+				assert(x+r<itemEdge,"item covers attack")
+				assert((y+r)*s<portraitBottom,"attack covers enemy portraits")
+			end
+			if size=="Standard" and height=="Middle" and i~=1 and i~=4 and i<=11 then
 				local distance=math.sqrt((x-Layout.AttackX)^2+(y-Layout.AttackY)^2)
 				assert(distance>=84 and distance<=113,"uneven ring")
 			end
@@ -81,8 +96,8 @@ for _,screen in sizes do
 		for i=1,count do
 			local x,y=Layout.mobileSlot(i)
 			for n=1,10 do for j=1,n do
-				local dx,dy,size=HUD.bookMarker(j,n,Layout.DiscSize)
-				local u,v,r=x-dx,y-dy,size/2+1
+				local dx,dy,diameter=HUD.bookMarker(j,n,Layout.DiscSize)
+				local u,v,r=x-dx,y-dy,diameter/2+1
 				assert(u>r and v>r and h-(v+r)*s>54,"marker clipped")
 				assert(w-(u+r)*s>right or v-r>Layout.Height+6/s,"marker over inventory")
 				for k,b in targets do
@@ -91,6 +106,11 @@ for _,screen in sizes do
 					assert((u-b[1])^2+(v-b[2])^2>=(d+r)^2,"marker over shortcut or another marker")
 				end
 			end end
+		end
+	end
+	for _,size in {"Small","Standard","Large"} do
+		for _,height in {"Low","Middle","High"} do
+			for count=5,7 do checkShortcuts(size,height,count) end
 		end
 	end
 end
@@ -155,4 +175,4 @@ for _,screen in sizes do
 		end
 	end
 end
-print("PASS TouchLayout",#sizes,"device sizes",branches,"branches",cancels,"cancel placements")
+print("PASS TouchLayout",#sizes,"device sizes",presets,"attack layouts",branches,"branches",cancels,"cancel placements")

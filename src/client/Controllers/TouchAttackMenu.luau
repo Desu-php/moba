@@ -27,7 +27,7 @@ local function button(parent:Frame,name:string,caption:string,x:number,y:number,
 	return b
 end
 
-type Choice={value:string|boolean,caption:string}
+type Choice={value:string|boolean|number,caption:string}
 local function build(stats:Frame)
 	local page=View.frame(stats,"AttackSettings",UDim2.fromScale(1,1),UDim2.new())
 	page.ZIndex=5
@@ -35,56 +35,104 @@ local function build(stats:Frame)
 	page.BackgroundColor3=Color3.new(1,1,1)
 	View.round(page,10)
 	View.tint(page,Color3.fromRGB(33,47,66),View.Ink)
-	local function label(name:string,caption:string,y:number,h:number,size:number)
-		local t=View.label(page,name,pos(320,h),pos(16,y),size)
+	local function tab(name:string,caption:string,x:number)
+		local switch=button(page,name,caption,x,8,116,38)
+		local rim=View.rim(switch,cyan,1.5)
+		local content=View.frame(page,name.."Options",UDim2.fromScale(1,1),UDim2.new())
+		content.BackgroundTransparency=1
+		return {switch=switch,rim=rim,content=content}
+	end
+	local combat=tab("Combat","Автоатака",100)
+	local controls=tab("Controls","Кнопки",224)
+	local function selectTab(current:Frame)
+		for _,item in {combat,controls} do
+			local on=current==item.content
+			item.content.Visible=on
+			item.rim.Enabled=on
+			item.switch.TextColor3=if on then cyan else paper
+		end
+	end
+	combat.switch.Activated:Connect(function() selectTab(combat.content) end)
+	controls.switch.Activated:Connect(function() selectTab(controls.content) end)
+	selectTab(combat.content)
+	button(page,"Back","Назад",12,8,78,38).Activated:Connect(function() page.Visible=false end)
+	View.frame(page,"Rule",pos(320,1),pos(16,52)).BackgroundColor3=View.Brass
+
+	local function label(parent:Frame,name:string,caption:string,y:number,h:number,size:number)
+		local t=View.label(parent,name,pos(320,h),pos(16,y),size)
 		t.Text=caption
 		t.TextColor3=quiet
 		t.TextWrapped=true
 		View.fit(t,size)
 		return t
 	end
-	local title=label("Title","Автоатака",9,35,18)
-	title.Size=pos(140,35)
-	title.Position=pos(106,9)
-	title.TextColor3=paper
-	title.Font=Enum.Font.GothamBold
-	button(page,"Back","Назад",12,8,78,38).Activated:Connect(function() page.Visible=false end)
-	View.frame(page,"Rule",pos(320,1),pos(16,52)).BackgroundColor3=View.Brass
-
-	local function row(key:string,heading:string,y:number,choices:{Choice})
-		label(key.."Title",heading,y,24,14).Font=Enum.Font.GothamBold
+	local function row(parent:Frame,key:string,heading:string,y:number,choices:{Choice},default:number?)
+		label(parent,key.."Title",heading,y,24,14).Font=Enum.Font.GothamBold
 		local w=(320-8*(#choices-1))/#choices
 		for i,choice in choices do
-			local b=button(page,key..i,choice.caption,16+(i-1)*(w+8),y+28,w,46)
+			local b=button(parent,key..i,choice.caption,16+(i-1)*(w+8),y+25,w,46)
 			local rim=View.rim(b,cyan,1.5)
 			local function refresh()
 				local current=player:GetAttribute(key)
-				local on=if current==nil then i==1 else current==choice.value
+				local on=if current==nil then i==(default or 1) else current==choice.value
 				rim.Enabled=on
 				b.TextColor3=if on then cyan else View.Text
 				b.BackgroundColor3=if on then Color3.fromRGB(23,75,83) else tile
 			end
-			b.Activated:Connect(function() player:SetAttribute(key,choice.value) end)
+			b.Activated:Connect(function()
+				if key=="MeleeAutoApproach" and choice.value==false then
+					player:SetAttribute("MeleeForceFollow",false)
+				end
+				player:SetAttribute(key,choice.value)
+			end)
 			player:GetAttributeChangedSignal(key):Connect(refresh)
 			refresh()
 		end
 	end
-	-- The first choice is the default (MeleeSelection.DefaultPriority).
-	row("MeleePriority","Какого героя атаковать первым",60,{
+	row(combat.content,"MeleePriority","Какого героя атаковать первым",58,{
 		{value="Closest",caption="Ближайший"},
 		{value="Percent",caption="Мин. % HP"},
 		{value="Health",caption="Мин. HP"},
 	})
-	local seconds=string.format("%.2f",Orders.ForceWindow):gsub("%.",",")
-	row("MeleeForceFollow","Куда двигаться первые "..seconds.." с атаки",148,{
-		{value=false,caption="По стику"},
-		{value=true,caption="К цели"},
-	})
-	row("MeleeHeroLockOnly","Кого можно выбрать свайпом",236,{
+	row(combat.content,"MeleeHeroLockOnly","Кого можно выбрать свайпом",137,{
 		{value=false,caption="Любого врага"},
 		{value=true,caption="Только героя"},
 	})
-	label("Hint","Потяните кнопку атаки к врагу и отпустите, чтобы закрепить цель. Свайп в пустое место снимет выбор.",316,54,13)
+	row(combat.content,"MeleeAutoApproach","Сближаться с целью автоматически",216,{
+		{value=true,caption="Да"},
+		{value=false,caption="Нет"},
+	})
+	local follow=View.frame(combat.content,"Follow",pos(352,76),pos(0,295))
+	follow.BackgroundTransparency=1
+	local seconds=string.format("%.2f",Orders.ForceWindow):gsub("%.",",")
+	row(follow,"MeleeForceFollow","Куда двигаться первые "..seconds.." с атаки",0,{
+		{value=false,caption="По стику"},
+		{value=true,caption="К цели"},
+	})
+	local manual=label(combat.content,"Manual","Подведите героя стиком на расстояние удара. Кнопка атаки больше не ведёт к цели.",300,62,14)
+	local function refreshApproach()
+		follow.Visible=player:GetAttribute("MeleeAutoApproach")~=false
+		manual.Visible=not follow.Visible
+	end
+	player:GetAttributeChangedSignal("MeleeAutoApproach"):Connect(refreshApproach)
+	refreshApproach()
+
+	row(controls.content,"MeleeButtonSize","Размер кнопок атаки",60,{
+		{value="Small",caption="Меньше"},
+		{value="Standard",caption="Обычный"},
+		{value="Large",caption="Больше"},
+	},2)
+	row(controls.content,"MeleeButtonHeight","Положение кнопки с кунаем",148,{
+		{value="Low",caption="Ниже"},
+		{value="Middle",caption="По центру"},
+		{value="High",caption="Выше"},
+	},2)
+	row(controls.content,"MeleeSwipeScale","Чувствительность свайпа",236,{
+		{value=1.25,caption="Низкая"},
+		{value=1,caption="Обычная"},
+		{value=.75,caption="Высокая"},
+	},2)
+	label(controls.content,"Hint","Потяните кунай к врагу и отпустите, чтобы закрепить цель. Свайп в пустое место снимет выбор.",315,56,13)
 	return page
 end
 

@@ -2,6 +2,7 @@
 local Portraits = require("../src/client/Controllers/MeleePortraits")
 local Layout = require("../src/client/Controllers/TouchLayout")
 local HUD = require("../src/client/Controllers/HUDLayout")
+local Map = require("../src/client/Controllers/TacticalMapRules")
 local slots: {[number]: string} = {}
 Portraits.assign(slots, {"A", "B", "C"})
 Portraits.assign(slots, {"C", "A", "B"})
@@ -37,4 +38,31 @@ for _, screen in screens do
 	assert((math.max(Layout.SiegeY,Layout.FarmY)+Layout.Size/2)*s <= bottom)
 end
 assert(Portraits.metrics(0,0,0) == 0)
-print("PASS Melee portraits", #screens, "screen sizes and stable slots")
+local hp, maxHP, ratio = Portraits.health(979.12,1000)
+assert(hp == 979 and maxHP == 1000 and math.abs(ratio-.97912) < 1e-6)
+assert(Portraits.health(.08,500) == 1, "a living unit never reads as zero HP")
+assert(Portraits.health(0,0) == 0)
+assert(Portraits.health(201,200) == 200, "replication can update max HP after current HP")
+assert(Portraits.CardHeight >= 42, "unlock needs a thumb-sized target")
+table.insert(screens, {512,302})
+table.insert(screens, {544,312})
+for _,screen in screens do
+	local w,h = screen[1],screen[2]
+	local scale = Layout.metrics(w,h)
+	local size,pitch,bottom = Portraits.metrics(w,h,scale)
+	local map = Map.size(w,h,true)
+	for side = 1,5 do
+		local strip = HUD.matchStrip(w,h,true,side)
+		local x,y,width = Portraits.cardMetrics(w,h,strip.y+strip.height,map,size,pitch,bottom)
+		assert(width >= 134 and y > strip.y+strip.height, "card covers the score or lacks room")
+		assert(x > map+6 and x+width < w-120, "card covers minimap or quick buy")
+		local edge = y + Portraits.CardHeight
+		assert(edge < h)
+		assert(size == 0 or edge < h-bottom-size or x+width < w-8-size-4*pitch, "unlock covers a portrait")
+		for i = 1,9 do
+			local dx,dy = Layout.mobileSlot(i)
+			assert(edge < h-(dy+Layout.Size/2)*scale or x+width < w-(dx+Layout.Size/2)*scale, "unlock overlaps a skill")
+		end
+	end
+end
+print("PASS Melee portraits", #screens, "screen sizes, locked target, HP and stable slots")

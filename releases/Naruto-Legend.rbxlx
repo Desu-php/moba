@@ -5664,15 +5664,16 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 	local items:{GuiObject}={}
 	for i=1,Items.Slots do items[i]=panel:FindFirstChild("Item"..i) :: GuiObject end
 	local masks:{[GuiObject]:UIScale}={}
+	local buttonScales:{[GuiObject]:number}={}
 	local function mask(button:GuiObject,hidden:boolean)
 		local scale=masks[button]
 		if not scale then
-			if not hidden then return end
+			if not hidden and not buttonScales[button] then return end
 			scale=Instance.new("UIScale")
 			scale.Parent=button
 			masks[button]=scale
 		end
-		scale.Scale=if hidden then 0 else 1
+		scale.Scale=if hidden then 0 else buttonScales[button] or 1
 	end
 	player:GetAttributeChangedSignal("TouchSkillHeld"):Connect(function()
 		local owner=Skills.heldButton()
@@ -5752,9 +5753,16 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		panel.Position=UDim2.new(0,center,1,-6)
 		local right=(width-center)/s+Layout.Width/2
 		local bottom=Layout.Height+6/s
-		attack.Position=UDim2.fromOffset(right-Layout.AttackX,bottom-Layout.AttackY)
-		farm.Position=UDim2.fromOffset(right-Layout.FarmX,bottom-Layout.FarmY)
-		siege.Position=UDim2.fromOffset(right-Layout.SiegeX,bottom-Layout.SiegeY)
+		local placement=Layout.attackButtons(s,player:GetAttribute("MeleeButtonSize") :: string?,player:GetAttribute("MeleeButtonHeight") :: string?)
+		attack.Position=UDim2.fromOffset(right-placement.x,bottom-placement.y)
+		farm.Position=UDim2.fromOffset(right-Layout.FarmX,bottom-placement.farmY)
+		siege.Position=UDim2.fromOffset(right-Layout.SiegeX,bottom-placement.siegeY)
+		-- Reuse the mask so a spellbook release restores the user's actual
+		-- hit areas and all of the artwork scales with its owning button.
+		buttonScales[attack]=placement.size/Layout.AttackSize
+		buttonScales[farm]=placement.side/Layout.Size
+		buttonScales[siege]=placement.side/Layout.Size
+		for button in buttonScales do mask(button,Skills.heldButton()~=nil) end
 		-- A newly learned technique must not move a button under the thumb.
 		for _,b in buttons do
 			if not b.Visible then continue end
@@ -5783,6 +5791,11 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 		statsScale.Scale=fit/s
 		stats.Position=UDim2.fromOffset(Layout.Width/2+(width/2-center-176*fit)/s,bottom-(height/2-191*fit)/s)
 		return true
+	end
+	for _,key in {"MeleeButtonSize","MeleeButtonHeight"} do
+		player:GetAttributeChangedSignal(key):Connect(function()
+			if active then layout() end
+		end)
 	end
 	local function setReserved(reserved:boolean)
 		if farmDim.Visible==reserved then return end
@@ -5840,6 +5853,23 @@ function Layout.metrics(w: number,h: number): (number,number)
 	local left = w*.23
 	local right = w-242*scale
 	return scale, (left+right)/2
+end
+
+-- Keep all nine skill slots fixed. A bigger kunai needs extra clearance
+-- from the two diagonals, and the two side buttons move closer together.
+function Layout.attackButtons(scale:number,size:string?,height:string?)
+	local small,large=size=="Small",size=="Large"
+	local shift=if height=="High" then 1 elseif height=="Low" then -1 else 0
+	local travel=if small then 24 elseif large then 12 else 17
+	local side=if large then 62 elseif small then math.clamp(math.ceil(42/scale),48,Layout.Size) else Layout.Size
+	return {
+		x=Layout.AttackX-(if large then 8 else 0),
+		y=Layout.AttackY+shift*travel,
+		size=if small then 68 elseif large then 96 else Layout.AttackSize,
+		side=side,
+		farmY=Layout.FarmY+(if large then 3 else 0),
+		siegeY=Layout.SiegeY-(if large then 3 else 0),
+	}
 end
 
 -- Pack usable items between the movement stick and the attack ring.
@@ -10291,6 +10321,8 @@ local Config = require(Shared.Config.CombatConfig)
 local Rules = require(Shared.Combat.BasicAttackRules)
 local Visibility = require(script.Parent.KamuiVisibility)
 local Melee = require(script.Parent.MeleeController)
+local Combat = require(script.Parent.CombatController)
+local View = require(script.Parent.MobaHUDView)
 local Ink = require(script.Parent.AimGuide)
 local Targeting = require(script.Parent.AbilityTargeting)
 local Abilities = require(script.Parent.AbilityController)
@@ -10298,11 +10330,60 @@ local Camera = require(script.Parent.CameraController)
 local NpcViews = require(script.Parent.NpcViews)
 local Controller = {}
 
+-- The mobile camera is steep. Project one seal at the victim's feet so a
+-- second body or uneven ground cannot bury it. Geometry changes only when
+-- the radius changes, while moving the seal takes a single position update.
+local function targetSeal(gui: ScreenGui)
+	local layer = View.frame(gui,"TargetSeal",UDim2.fromOffset(50,34),UDim2.new())
+	layer.AnchorPoint = Vector2.one*.5
+	layer.BackgroundTransparency = 1
+	layer.Visible = false
+	local strokes, marks = {} :: {Frame}, {} :: {Frame}
+	local previousColor: Color3? = nil
+	local previousDash,previousLock = false,false
+	for i=0,23 do
+		local angle = math.pi*i/12
+		local x,y = math.cos(angle),math.sin(angle)
+		local pos = UDim2.fromScale(.5+.5*x,.5+.5*y)
+		local stroke = View.frame(layer,"Edge",UDim2.fromScale(math.sqrt(625*y*y+289*x*x)*.0056,.068),pos)
+		stroke.Rotation = math.deg(math.atan2(17*x,-25*y))
+		stroke.AnchorPoint = Vector2.one*.5
+		table.insert(strokes,stroke)
+		if i%6==0 then
+			local mark = View.frame(layer,"Lock",UDim2.fromOffset(6,6),pos)
+			mark.AnchorPoint = Vector2.one*.5
+			mark.BackgroundColor3 = Color3.fromRGB(255,244,204)
+			mark.Rotation = 45
+			mark.ZIndex = 2
+			table.insert(marks,mark)
+		end
+	end
+	return function(ground: Vector3?, radius: number, color: Color3, locked: boolean, dashed: boolean)
+		local camera = workspace.CurrentCamera
+		if not ground or not camera then layer.Visible=false; return end
+		local point,visible = camera:WorldToScreenPoint(ground)
+		layer.Visible = visible
+		if not visible then return end
+		local edge = camera:WorldToScreenPoint(ground+camera.CFrame.RightVector*math.max(2.45,radius))
+		local width = math.clamp(math.round(2*(edge.X-point.X)),44,144)
+		layer.Size = UDim2.fromOffset(width,math.round(width*.68))
+		layer.Position = UDim2.fromOffset(point.X-gui.AbsolutePosition.X,point.Y-gui.AbsolutePosition.Y)
+		if color~=previousColor or dashed~=previousDash or locked~=previousLock then
+			for i,stroke in strokes do
+				stroke.BackgroundColor3 = color
+				stroke.Visible = not dashed or i%2==1
+			end
+			for _,mark in marks do mark.Visible=locked end
+			previousColor,previousDash,previousLock=color,dashed,locked
+		end
+	end
+end
+
 local function reticle()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "AttackReticle"
 	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 12
+	gui.DisplayOrder = 6
 	gui.ScreenInsets = Enum.ScreenInsets.None
 	gui.Enabled = false
 	local ring = Instance.new("Frame")
@@ -10323,15 +10404,34 @@ local function reticle()
 		tick.Parent = ring
 	end
 	ring.Parent = gui
+	local status = View.label(gui,"MeleeStatus",UDim2.fromOffset(138,24),UDim2.fromScale(.5,.695),14)
+	status.AnchorPoint = Vector2.one*.5
+	status.Font = Enum.Font.GothamBold
+	status.BackgroundColor3 = View.Ink
+	status.BackgroundTransparency = .12
+	status.Visible = false
+	View.round(status,8)
+	local border = View.rim(status,View.Brass,1)
 	gui.Parent = player:WaitForChild("PlayerGui")
-	return function(at: Vector2?, hit: boolean)
-		gui.Enabled = at~=nil
+	local seal = targetSeal(gui)
+	local function update(at: Vector2?, hit: boolean, message: string?, marked: boolean?)
+		gui.Enabled = at~=nil or message~=nil or marked==true
+		if not marked then seal(nil,0,Ink.paper,false,false) end
+		ring.Visible = at~=nil
+		status.Visible = message~=nil
+		if message and message~=status.Text then
+			status.Text = message
+			local color = if message=="Сближение" then Ink.paper else Ink.blocked
+			status.TextColor3 = color
+			border.Color = color
+		end
 		if at then
 			local relative = at-gui.AbsolutePosition
 			ring.Position = UDim2.fromOffset(relative.X,relative.Y)
 			rim.Color = if hit then Ink.gold else Ink.paper
 		end
 	end
+	return update,seal
 end
 
 local function floor(root: BasePart,hp: Humanoid): Vector3
@@ -10341,7 +10441,7 @@ end
 
 function Controller.Start()
 	local canvas = Ink.new("LocalMeleeAim",true)
-	local cursor = reticle()
+	local cursor,seal = reticle()
 	local outline = Instance.new("Highlight")
 	outline.Name = "MeleeTarget"
 	outline.FillTransparency = 1
@@ -10350,6 +10450,11 @@ function Controller.Start()
 	outline.Enabled = false
 	outline.Parent = canvas.layer
 	local nextScan = 0
+	local cross: Vector2? = nil
+	local committed: Model? = nil
+	for _, key in {"MeleeButton","MeleeAiming","MeleePriority","MeleeAutoApproach"} do
+		player:GetAttributeChangedSignal(key):Connect(function() nextScan=0 end)
+	end
 	local selected: Model? = nil
 	local offset: Vector3? = nil
 	local direction: Vector3? = nil
@@ -10359,7 +10464,8 @@ function Controller.Start()
 		outline.Adornee=nil
 		outline.Enabled=false
 		canvas.hide()
-		cursor(nil,false)
+		cross,committed = nil,nil
+		cursor(nil,false,nil)
 		nextScan,selected,offset,direction=0,nil,nil,nil
 	end
 	Run:BindToRenderStep("BasicAttackGuide",Enum.RenderPriority.Character.Value+2,function()
@@ -10385,13 +10491,13 @@ function Controller.Start()
 			return
 		end
 		if throw then clear() end
-		if now>=nextScan then
+		local swing = if mobile then Combat.SwingTarget() else nil
+		if now>=nextScan or committed~=swing then
+			committed = swing
 			local point: Vector3? = nil
-			local cross: Vector2? = nil
 			selected,point,direction,cross,locked,active=Melee.Guide(root,profile)
 			aiming = cross~=nil
 			nextScan=now+(if aiming then 1/45 elseif active or locked then .05 else .1)
-			cursor(cross,selected~=nil)
 			offset = if selected and point then selected:GetPivot():PointToObjectSpace(point) else nil
 		end
 		local target=selected
@@ -10399,11 +10505,16 @@ function Controller.Start()
 		local health=if target then target:FindFirstChildOfClass("Humanoid") else nil
 		if target and (not body or not health or health.Health<=0 or Visibility.hidden(target)
 			or not target:IsDescendantOf(workspace)) then clear(); return end
-		if not active and not target then outline.Enabled=false; outline.Adornee=nil; canvas.hide(); return end
+		local message = if mobile then Combat.MeleeNotice() else nil
+		if not active and not target then
+			cursor(nil,false,message)
+			outline.Enabled=false; outline.Adornee=nil; canvas.hide(); return
+		end
 		local start=floor(root,hp)
 		local reach=profile.MaxTargetDistance
 		local shade = if locked then Ink.gold else Ink.chakra
 		local aim = direction
+		local marked = false
 		canvas.begin()
 		outline.Enabled=false
 		outline.Adornee=nil
@@ -10413,8 +10524,12 @@ function Controller.Start()
 			if vector.Magnitude>.01 then aim=vector.Unit end
 			local dist=vector.Magnitude
 			local radius=(target:GetAttribute("CombatBodyRadius") or 0) :: number
-			local approach=dist>reach+radius
+			local approach = if mobile then not swing and not Melee.InReach(root.Position,focus,target,reach) else dist>reach+radius
 			if not locked and approach then shade=Ink.paper end
+			if mobile and approach and (active or locked) and not aiming and not message then
+				message = if active and player:GetAttribute("MeleeAutoApproach")~=false then "Сближение" else "Вне дальности"
+			end
+			if mobile and message=="Промах" and swing==target then shade=Ink.blocked end
 			local part=target:GetAttribute("NativeAoda") or target:HasTag("MadaraWoodDragon")
 			local ground=if part then Vector3.new(focus.X,start.Y,focus.Z) else floor(body,health)
 			if not part and radius<=0 and target:GetAttribute("EntityKind")~="Tower" and target:GetAttribute("EntityKind")~="Base" then
@@ -10422,13 +10537,21 @@ function Controller.Start()
 				outline.OutlineColor=shade
 				outline.Enabled=true
 			end
-			canvas.disc(ground,math.max(1.85,radius),shade,if locked then .84 else .94,not locked)
+			if mobile then
+				seal(ground,radius,shade,locked,approach)
+				marked = true
+			else
+				canvas.disc(ground,math.max(1.85,radius),shade,if locked then .84 else .94,not locked)
+			end
 			if aim and approach and (active or locked) and dist>4 then
 				canvas.line(start+aim*1.8,ground-aim*1.85,.075,shade,.48)
 				canvas.tip(ground-aim*2,aim,1,shade)
 			end
 		end
-		if active or locked then canvas.disc(start,reach,shade,1,true) end
+		cursor(cross,selected~=nil,message,marked)
+		if active or locked then
+			canvas.disc(start,if mobile then Melee.GuideReach(reach,target) else reach,shade,1,true)
+		end
 		if not mobile and aim then
 			canvas.arc(start,aim,reach,math.rad(Rules.AssistAngle),.095,shade,.23)
 			canvas.tip(start+aim*reach,aim,1,shade)
@@ -11245,6 +11368,26 @@ local retryAfter = 0
 -- the early-input buffer must not plant the hero before the windup either.
 local swingEndsAt = 0
 local swingAim: Protocol.Aim? = nil
+local notice, noticeUntil = "", 0
+
+-- Transient feedback belongs to this local life. It never decides a hit.
+function CombatController.NotifyMelee(text: string)
+	notice, noticeUntil = text, os.clock() + .65
+end
+
+function CombatController.MeleeNotice(): string?
+	return if os.clock() < noticeUntil then notice else nil
+end
+
+-- A tap releases its movement order immediately. Keep the exact same
+-- target through prediction, buffering and the accepted follow-through.
+function CombatController.SwingTarget(): Model?
+	local now = workspace:GetServerTimeNow()
+	local intent = pending
+	local aim = if swingAim and now < swingEndsAt then swingAim elseif intent then intent.aim else nil
+	return if aim and aim.mode == "Auto" then aim.target else nil
+end
+
 local function clearFootwork()
 	swingEndsAt, swingAim = 0, nil
 end
@@ -11261,6 +11404,7 @@ end
 
 local function reset()
 	clearFootwork()
+	noticeUntil = 0
 	Animations.Stop()
 	snapshot, pending = nil, nil
 	localNextAttackAt, localStep, retryAfter = 0, 0, 0
@@ -11313,7 +11457,9 @@ local function onEvent(message: Protocol.Event)
 			retryAfter = workspace:GetServerTimeNow()+.085
 			pending = nil
 			localNextAttackAt = if snapshot then snapshot.nextAttackAt else workspace:GetServerTimeNow()
-			if onShort and message.reason == "OutOfReach" then onShort() end
+			if message.reason == "OutOfReach" then
+				if onShort then onShort() else CombatController.NotifyMelee("Вне дальности") end
+			end
 		end
 		return
 	end
@@ -11330,6 +11476,7 @@ local function onEvent(message: Protocol.Event)
 		seenStarted[character] = attack.id
 		if localCharacter then
 			local predicted = pending
+			noticeUntil = 0
 			-- Use the server clock. A delayed Started packet cannot extend the swing.
 			swingEndsAt = attack.endsAt
 			swingAim = if predicted and predicted.id == attack.requestId then predicted.aim else nil
@@ -11347,6 +11494,9 @@ local function onEvent(message: Protocol.Event)
 		local seen=seenHits[character]
 		if seen and seen.id>attackId then return end
 		if not seen or seen.id~=attackId then seen={id=attackId,targets={}};seenHits[character]=seen end
+		if localCharacter and message.missed and attackId == seenStarted[character] then
+			CombatController.NotifyMelee("Промах")
+		end
 		local profileId = character:GetAttribute("CombatProfileId")
 		local heavy = profileId == "Kurama" or (step == 3 and (profileId == "RockLee" or profileId == "MightGuy"))
 		for _, hit in hits do
@@ -11423,6 +11573,7 @@ function CombatController.TryAttack(aim: Protocol.Aim, repeated: boolean, onShor
 		startAt = dueAt, played = false, endsAt = 0, aim = aim, onShort = onShort, character = character,
 	}
 	pending = intent
+	noticeUntil = 0
 	-- The server replays the attacker's view for a locked target, so a swing
 	-- sent in reach here is normally accepted. Animate it at once.
 	if dueAt <= now then
@@ -16986,7 +17137,7 @@ local InputController = {}
 local started = false
 type Attack = {
 	input: InputObject, button: GuiButton, start: Vector2, time: number, tool: string?, shuriken: boolean,
-	mode: string, repeating: boolean, dragging: boolean, actor: Model,
+	mode: string, gesture: Orders.Gesture, actor: Model,
 }
 local attack: Attack? = nil
 
@@ -17016,9 +17167,12 @@ function InputController.BeginTouchAttack(input: InputObject, button: GuiButton,
 	if mode ~= "Main" and (tool or shuriken) then return end
 	Melee.Cancel()
 	player:SetAttribute("MeleeButton",mode)
+	local width = if mode=="Main" then button.AbsoluteSize.X else nil
+	local scale = player:GetAttribute("MeleeSwipeScale")
 	attack = {
 		input=input, button=button, actor=model, start=Vector2.new(input.Position.X, input.Position.Y),
-		time=os.clock(), tool=tool, shuriken=shuriken, mode=mode, repeating=false, dragging=false,
+		time=os.clock(), tool=tool, shuriken=shuriken, mode=mode,
+		gesture=Orders.newGesture(width,if typeof(scale)=="number" then scale else nil),
 	}
 end
 
@@ -17044,16 +17198,14 @@ local function updateAttack(release: boolean)
 			else Abilities.TryThrowRasenshuriken(Targeting.TouchPoint("RasenshurikenThrow", aim)) end
 		end
 	else
-		local motion = if a.mode=="Main" then delta.Magnitude else 0
-		local action = Orders.gesture(motion,a.button.AbsoluteSize.X,os.clock()-a.time,a.dragging,a.repeating,release)
+		local wasDragging = a.gesture.dragging
+		local action = Orders.gesture(a.gesture,delta.X,delta.Y,os.clock()-a.time,release)
 		if action=="Tap" or action=="Hold" then
 			if Abilities.TryThrowRasenshuriken() then InputController.StopTouchAttack(); return end
-			a.repeating = action=="Hold"
-			Melee.Begin(a.mode,a.repeating)
-		elseif action=="Aim" or action=="Lock" then
-			if not a.dragging then player:SetAttribute("MeleeAiming",true) end
-			a.dragging = true
-			Melee.Drag(delta,release)
+			Melee.Begin(a.mode,action=="Hold")
+		elseif a.gesture.dragging then
+			if not wasDragging then player:SetAttribute("MeleeAiming",true) end
+			Melee.Drag(if action=="Clear" then Vector2.zero else delta,release,action=="Retarget")
 		elseif action=="Stop" then
 			Melee.Cancel()
 		end
@@ -22363,12 +22515,15 @@ function HUD.Start()
 			end
 			endingScale.Scale = math.min(1,math.max(.1,(width-24)/420))
 			local below = strip.y+strip.height+3
+			local lockBottom = player:GetAttribute("MeleeLockBottom")
+			if touch and typeof(lockBottom) == "number" then below = math.max(below,lockBottom+3) end
 			-- Leave the map free to drag, including during a triple kill.
 			-- On phones the forest statuses also occupy the strip to its right.
 			local sideMap = MapRules.size(width,height,touch)
 			local feedWidth = if touch then math.min(228,width*.28) else math.min(320,width*.45)
 			local feedX = if touch then math.max(sideMap+14+math.min(150,height*.38),(width-feedWidth)/2) else sideMap+14
-			feed.Position = UDim2.fromOffset(feedX,if touch then math.max(58,below+25) else math.max(100,below+25))
+			local gap = if touch and lockBottom and status.Text == "" then 0 else 25
+			feed.Position = UDim2.fromOffset(feedX,if touch then math.max(58,below+gap) else math.max(100,below+25))
 			feed.Size = UDim2.fromOffset(feedWidth,84)
 			local margin = if touch then math.max(120,feed.Size.X.Offset+10) elseif width < 850 then 120 else 204
 			status.Position = UDim2.new(.5,0,0,below)
@@ -22379,6 +22534,10 @@ function HUD.Start()
 			end
 		end
 		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(reflow)
+		player:GetAttributeChangedSignal("MeleeLockBottom"):Connect(reflow)
+		status:GetPropertyChangedSignal("Text"):Connect(function()
+			if player:GetAttribute("MeleeLockBottom") then reflow() end
+		end)
 		Input:GetPropertyChangedSignal("PreferredInput"):Connect(reflow)
 		reflow()
 		Rounds.Watch(function()
@@ -32700,7 +32859,7 @@ type Order = {
 	actor: Model, life: any, started: number, held: boolean, sent: boolean,
 	mode: string, target: Model?, targetLife: any, locked: boolean,
 	checkAt: number, pursueUntil: number, blockedAt: number?, from: Vector3, motion: Vector3?,
-	point: Vector3?, heading: Vector3?, retreat: boolean,
+	point: Vector3?, heading: Vector3?, retreat: boolean, approached: boolean?,
 }
 local active: Order? = nil
 local generation = 0
@@ -32772,7 +32931,8 @@ local function crosshair(root: BasePart, delta: Vector2): Vector2?
 	return Vector2.new(origin.X,origin.Y) + delta * math.clamp(camera.ViewportSize.Y / 145, 2.3, 4)
 end
 
-function Controller.Drag(delta: Vector2, release: boolean)
+function Controller.Drag(delta: Vector2, release: boolean, lockOnly: boolean?)
+	if release and delta.Magnitude == 0 then Controller.Cancel(true); return end
 	if not drag then generation += 1 end
 	active = nil
 	drag = delta
@@ -32785,11 +32945,11 @@ function Controller.Drag(delta: Vector2, release: boolean)
 		preview, previewPoint = Targeting.PickMelee(root.Position,Orders.LockRadius,"Manual",nil,point)
 	end
 	if release then
-		local picked = if delta.Magnitude>=10 then preview else nil
+		local picked = preview
 		Controller.Cancel(true)
 		if picked then
 			Targeting.SetMeleeLock(picked)
-			Controller.Begin("Main",false)
+			if not lockOnly and Targeting.MeleeLock() == picked then Controller.Begin("Main",false) end
 		end
 	end
 end
@@ -32830,16 +32990,52 @@ local function trackable(model: Model): boolean
 		and not model:HasTag("MadaraWoodDragon") and not (team ~= nil and team == model:GetAttribute("TeamId"))
 end
 
+local function approachEnabled(): boolean
+	return not touch() or player:GetAttribute("MeleeAutoApproach") ~= false
+end
+
+-- The HUD and admission must agree even on a slope, at the edge of
+-- the start tolerance and for physical targets such as buildings.
+function Controller.InReach(origin: Vector3, point: Vector3, target: Model, reach: number): boolean
+	local delta = point - origin
+	local radius = (target:GetAttribute("CombatBodyRadius") or 0) :: number
+	if not trackable(target) then return delta.Magnitude <= reach + radius end
+	return Rules.withinReach(delta.X,delta.Y,delta.Z,reach,radius,Rules.StartTolerance)
+end
+
+function Controller.GuideReach(reach: number, target: Model?): number
+	return if target and not trackable(target) then reach else Rules.startReach(reach)
+end
+
+-- Both preview and execution use the same button, eligibility, priority
+-- and search radius. With pursuit disabled, rank only reachable enemies.
+local function pickOrder(origin: Vector3, reach: number, mode: string, focus: Model?): (Model?, Vector3?)
+	local function reachable(target: Model, point: Vector3): boolean
+		return Controller.InReach(origin,point,target,reach)
+	end
+	return Targeting.PickMelee(origin,Orders.searchRadius(reach),mode,focus,nil,
+		if approachEnabled() then nil else reachable)
+end
+
 local function swing(o: Order, heading: Vector3, mode: string, target: Model?)
 	-- A tap may reach the server before the final movement update. Only
 	-- an explicit rejection can resume it, once, for this exact order.
 	local onShort: (() -> ())? = nil
 	if not o.sent and target and mode=="Auto" and (not o.held or not touch()) then
 		local token = generation
+		-- A very short approach can stop before the server sees any velocity.
+		-- Give its interpolated position time to settle on the one allowed
+		-- retry. Count the round trip towards the wait. Never delay a first tap.
+		local retryAt = 0
+		if touch() and o.approached then
+			local sentAt = os.clock()
+			local shortStep = sentAt - o.started < 2*Config.ViewDelay
+			retryAt = sentAt + (if shortStep then 4 else 2)*Config.ViewDelay
+		end
 		onShort = function()
 			if o.held or generation ~= token or (active and active ~= o) then return end
 			if not closing(heading) then return end
-			o.checkAt, o.motion = 0, nil
+			o.checkAt, o.motion = retryAt, nil
 			active = o
 		end
 	end
@@ -32891,7 +33087,7 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	local point: Vector3? = nil
 	if target and target:GetAttribute("LifeId") == o.targetLife then
 		if o.mode=="Main" and o.held and not o.locked and target:GetAttribute("EntityKind")~="Hero" then
-			target,point=Targeting.PickMelee(root.Position,Orders.searchRadius(reach),"Main",target,nil)
+			target,point=pickOrder(root.Position,reach,"Main",target)
 		else
 			target,point=Targeting.PickMelee(root.Position,range,"Exact",target,nil)
 		end
@@ -32903,7 +33099,7 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 		return
 	end
 	if not target then
-		target, point = Targeting.PickMelee(root.Position,Orders.searchRadius(reach),o.mode,nil,nil)
+		target, point = pickOrder(root.Position,reach,o.mode,nil)
 		if not target and o.mode=="Main" and Combat.Ready(o.sent) then
 			-- A sleeping ally or an exposed segment of a long summon may
 			-- be in contact even when no enemy navigation root is nearby.
@@ -32919,7 +33115,13 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	local lastPoint = o.point
 	attach(o,target,point)
 	if not target or not point then
-		if not o.held then active=nil end
+		if not o.held then
+			if touch() then
+				local distant = Targeting.PickMelee(root.Position,Orders.LockRadius,o.mode,nil,nil)
+				Combat.NotifyMelee(if distant then "Вне дальности" else "Нет цели")
+			end
+			active=nil
+		end
 		return
 	end
 	local offset = point-root.Position
@@ -32945,16 +33147,17 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 		stopAt = Orders.pursuitDistance(stopAt,now<o.pursueUntil,hp.WalkSpeed)
 	end
 	local alignment = if stick.Magnitude > .01 then stick.Unit:Dot(heading) else nil
-	local forced = touch() and player:GetAttribute("MeleeForceFollow")==true
+	local follow = approachEnabled()
+	local forced = follow and touch() and player:GetAttribute("MeleeForceFollow")==true
 	local auto, retreat = Orders.motion(gap,stopAt,alignment,forced,now-o.started)
 	-- Use the same reach for the first hit and for a held series. Once in
 	-- range, auto-approach must not inch closer between stationary swings.
-	local inReach = if tracked then Rules.withinReach(offset.X,offset.Y,offset.Z,reach,radius,Rules.StartTolerance)
-		else offset.Magnitude <= reach + radius
-	if tracked and inReach and o.sent and not fleeing then auto = false end
+	local inReach = Controller.InReach(root.Position,point,target,reach)
+	if not follow or (tracked and inReach and o.sent and not fleeing) then auto = false end
 	o.retreat = retreat
 	if auto and pathClear(o,root,hp,heading) then
 		o.motion = heading
+		if not inReach then o.approached = true end
 		if (root.Position-o.from).Magnitude > .35 then
 			o.from, o.blockedAt = root.Position, nil
 		else
@@ -32966,7 +33169,10 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 		o.blockedAt = nil
 	end
 	if not inReach then
-		if retreat and not o.held then active=nil end
+		if not o.held and (retreat or not follow) then
+			if not follow then Combat.NotifyMelee("Вне дальности") end
+			active=nil
+		end
 		return
 	end
 	if not Combat.Ready(o.sent) then
@@ -33040,10 +33246,23 @@ function Controller.Motion(manual: Vector3): (Vector3, Vector3?)
 		return Vector3.zero, swing
 	end
 	if not o then return manual, nil end
+	-- A one-shot order stays active after sending only for an explicit
+	-- out-of-range retry. A new stick direction cancels it even while waiting.
+	if o.sent and not o.held and o.heading and not closing(o.heading) then
+		Controller.Cancel()
+		return manual, nil
+	end
 	local now = os.clock()
 	local root,hp,profile = controlled(o.actor)
 	if not root or not hp or not profile or player.Character ~= o.actor or o.actor:GetAttribute("LifeId")~=o.life
-		or Orders.expired(now,o.started,o.held,o.blockedAt) or (o.mode=="Pointer" and not Camera.CanAim()) then
+		or (o.mode=="Pointer" and not Camera.CanAim()) then
+		Controller.Cancel()
+		return manual, nil
+	end
+	if Orders.expired(now,o.started,o.held,o.blockedAt) then
+		if touch() and o.target then
+			Combat.NotifyMelee(if o.blockedAt then "Путь перекрыт" else "Вне дальности")
+		end
 		Controller.Cancel()
 		return manual, nil
 	end
@@ -33056,7 +33275,7 @@ function Controller.Motion(manual: Vector3): (Vector3, Vector3?)
 	if active~=o then return manual, nil end
 	local motion = o.motion
 	local target = o.target
-	if motion and target and target.Parent and not Visibility.hidden(target) then
+	if motion and approachEnabled() and target and target.Parent and not Visibility.hidden(target) then
 		if manual.Magnitude>.01 and not (touch() and player:GetAttribute("MeleeForceFollow")==true
 			and now-o.started<Orders.ForceWindow) then return manual, nil end
 		return motion, nil
@@ -33068,19 +33287,32 @@ function Controller.Guide(root: BasePart, profile: Config.AttackProfile): (Model
 	if drag then return preview,previewPoint,nil,crosshair(root,drag),true,true end
 	local o = active
 	local target = Targeting.MeleeLock()
+	local mobile = touch()
+	local swing = if mobile then Combat.SwingTarget() else nil
+	if swing then
+		-- Losing a victim during windup must never light up a bystander.
+		if not swing.Parent or Visibility.hidden(swing) then return nil,nil,nil,nil,false,true end
+		local point = if o and o.target == swing then o.point else nil
+		return swing,point,nil,nil,target==swing,true
+	end
 	if target and os.clock() >= nextValidation then
 		nextValidation = os.clock()+.1
 		local found = Targeting.PickMelee(root.Position,Orders.LockRadius,"Exact",target,nil)
 		if not found then Controller.Cancel(true); return nil,nil,nil,nil,false,false end
 	end
 	if o and o.target then return o.target,o.point,o.heading,nil,o.locked,true end
+	local button = if mobile then player:GetAttribute("MeleeButton") else nil
+	if mobile and (button=="Farm" or button=="Siege") then
+		local model,point = pickOrder(root.Position,profile.MaxTargetDistance,button,nil)
+		return model,point,nil,nil,false,true
+	end
 	if target then
 		local found,point = Targeting.PickMelee(root.Position,Orders.LockRadius,"Exact",target,nil)
 		return found,point,nil,nil,true,false
 	end
-	if touch() then
-		local model,point = Targeting.PickMelee(root.Position,Rules.startReach(profile.MaxTargetDistance),"Main",nil,nil)
-		return model,point,nil,nil,false,o~=nil
+	if mobile then
+		local model,point = pickOrder(root.Position,profile.MaxTargetDistance,if o then o.mode else "Main",nil)
+		return model,point,nil,nil,false,o~=nil or button~=nil
 	end
 	local direction=Camera.GetAimDirection()
 	if not direction then return nil,nil,nil,nil,false,false end
@@ -33116,8 +33348,14 @@ return Controller
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 -- Preserve slot identity when HP, distance or the order of candidates changes.
-local Portraits = {}
+local Portraits = {CardHeight = 42}
 local capacity = 5
+local cardHeight = Portraits.CardHeight
+local names: {[string]: string} = {
+	Hero = "Шиноби", Minion = "Миньон", Monster = "Монстр", Jungle = "Монстр",
+	Boss = "Босс", JungleBoss = "Босс", Tower = "Башня", Base = "База",
+	Summon = "Призыв", WatchBell = "Колокол",
+}
 
 function Portraits.assign<T>(slots: {[number]: T}, visible: {T})
 	for i = 1, capacity do
@@ -33143,9 +33381,34 @@ function Portraits.metrics(width: number, height: number, scale: number): (numbe
 	return size, size + 2, bottom
 end
 
+-- Use the live score strip, which can drop to a second row in a full match.
+-- Reserve all portrait slots even if only one enemy is currently in view.
+function Portraits.cardMetrics(width: number, height: number, scoreBottom: number, mapSize: number,
+	size: number, pitch: number, bottom: number): (number, number, number)
+	local top = scoreBottom + 4
+	local left, right = mapSize + 14, width - 122
+	if top + cardHeight + 2 > height - bottom - size and size > 0 then
+		right = math.min(right, width - 12 - size - (capacity-1)*pitch)
+	end
+	-- Short displays can put the upper favourite slot next to the card.
+	if top + cardHeight + 2 > height - bottom then
+		right = math.min(right, width - math.ceil(bottom * 284/265) - 4)
+	end
+	local w = math.min(202, right-left)
+	if w < 134 or top + cardHeight > height then return 0, 0, 0 end
+	return math.clamp(math.floor((width-w)/2), left, right-w), top, w
+end
+
+function Portraits.health(hp: number, maxHP: number): (number, number, number)
+	local maximum = math.max(1,math.round(maxHP))
+	local value = math.clamp(if hp > 0 then math.max(1, math.round(hp)) else 0, 0, maximum)
+	return value, maximum, math.clamp(hp / math.max(1, maxHP), 0, 1)
+end
+
 function Portraits.mount(toggle: (Model) -> ())
 	local input = game:GetService("UserInputService")
-	local player = game:GetService("Players").LocalPlayer
+	local players = game:GetService("Players")
+	local player = players.LocalPlayer
 	local storage = game:GetService("ReplicatedStorage")
 	local range = require(storage.Shared.Combat.MeleeOrders).LockRadius
 	local Camera = require(script.Parent.CameraController)
@@ -33154,6 +33417,9 @@ function Portraits.mount(toggle: (Model) -> ())
 	local Targeting = require(script.Parent.AbilityTargeting)
 	local Rounds = require(script.Parent.RoundController)
 	local Layout = require(script.Parent.TouchLayout)
+	local MapRules = require(script.Parent.TacticalMapRules)
+	local Heroes = require(storage.Shared.Config.HeroConfig).Heroes
+	local Forest = require(storage.Shared.Config.JungleConfig).Profiles
 	local View = require(script.Parent.MobaHUDView)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MeleePortraits"
@@ -33168,27 +33434,48 @@ function Portraits.mount(toggle: (Model) -> ())
 	local size, pitch, bottom = 0, 0, 0
 	local nextScan = 0
 	local function origin(): Vector3?
-		if size == 0 or input.PreferredInput ~= Enum.PreferredInput.Touch or not Camera.CanMove()
+		if input.PreferredInput ~= Enum.PreferredInput.Touch or not Camera.CanMove()
 			or player:GetAttribute("Eliminated") or player:GetAttribute("Spectating")
 			or player:GetAttribute("TouchSkillHeld") or player:GetAttribute("MeleeAiming")
 			or player:GetAttribute("SelectingCloneTarget") or Abilities.SelectedAbility() or Throw.selected()
 			or not Rounds.Accepts(Rounds.Current()) then return nil end
 		local match = storage:FindFirstChild("SurvivalState")
 		if match and match:GetAttribute("Phase") ~= "InProgress" then return nil end
-		-- A short phone temporarily uses this same strip for shop receipts.
+		local own = player.Character
+		if not own or own:GetAttribute("CombatDisabled") or Abilities.ThrowEquipped(own) then return nil end
+		local hp = own:FindFirstChildOfClass("Humanoid")
+		local root = own:FindFirstChild("HumanoidRootPart")
+		return if hp and hp.Health > 0 and root and root:IsA("BasePart") then root.Position else nil
+	end
+
+	-- A purchase receipt can cover the portrait strip, but never the unlock control.
+	local function hasRoom(): boolean
+		if size == 0 then return false end
 		local top = gui.AbsoluteSize.Y - bottom - size
 		if top < 134 then
 			local hud = playerGui:FindFirstChild("HeroHUD")
 			local shop = if hud then hud:FindFirstChild("QuickShop") else nil
 			local receipt = if shop and shop:IsA("Frame") and shop.Visible then shop:FindFirstChild("Feedback") else nil
 			if receipt and receipt:IsA("TextLabel") and receipt.Visible
-				and receipt.AbsolutePosition.Y+receipt.AbsoluteSize.Y > gui.AbsolutePosition.Y+top then return nil end
+				and receipt.AbsolutePosition.Y+receipt.AbsoluteSize.Y > gui.AbsolutePosition.Y+top then return false end
 		end
-		local own = player.Character
-		if not own or own:GetAttribute("CombatDisabled") or Abilities.ThrowEquipped(own) then return nil end
-		local hp = own:FindFirstChildOfClass("Humanoid")
-		local root = own:FindFirstChild("HumanoidRootPart")
-		return if hp and hp.Health > 0 and root and root:IsA("BasePart") then root.Position else nil
+		return true
+	end
+
+	local function paint(art: Frame, id: string)
+		art:ClearAllChildren()
+		require(script.Parent.DraftPortraits).draw(art, id)
+		for _, child in art:GetChildren() do
+			if child:IsA("ImageLabel") and not child:FindFirstChildOfClass("UICorner") then
+				View.round(child)
+			elseif child:IsA("Frame") and child.Size.X.Scale == .5 then
+				-- Draft's low-memory fallback consists of two gradient strips per row.
+				local y = child.Position.Y.Scale + child.Size.Y.Scale/2
+				local half = math.sqrt(math.max(0, y*(1-y)))
+				child.Position = UDim2.fromScale(if child.Position.X.Scale == 0 then .5-half else .5, child.Position.Y.Scale)
+				child.Size = UDim2.new(half,0,child.Size.Y.Scale,1)
+			end
+		end
 	end
 
 	local function create(index: number)
@@ -33206,7 +33493,7 @@ function Portraits.mount(toggle: (Model) -> ())
 		local art = View.frame(disc, "Portrait", UDim2.new(1,-4,1,-4), UDim2.fromOffset(2,2))
 		art.BackgroundTransparency = 1
 		art:SetAttribute("RoundArt", true)
-		local track = View.frame(button, "Health", UDim2.new(.78,0,0,5), UDim2.new(.11,0,1,-6))
+		local track = View.frame(button, "Health", UDim2.new(.88,0,0,7), UDim2.new(.06,0,1,-7))
 		track.ZIndex = 2
 		track.BackgroundColor3 = View.Ink
 		View.round(track, 2)
@@ -33224,7 +33511,7 @@ function Portraits.mount(toggle: (Model) -> ())
 		end
 		player:GetAttributeChangedSignal("MeleeButton"):Connect(allowTap)
 		allowTap()
-		button.InputBegan:Connect(function(touch)
+		button.InputBegan:Connect(function(touch: InputObject)
 			if button.Active and touch.UserInputType == Enum.UserInputType.Touch then pressed = touch end
 		end)
 		button.Activated:Connect(function(touch: InputObject)
@@ -33246,24 +33533,11 @@ function Portraits.mount(toggle: (Model) -> ())
 				return
 			end
 			if painted ~= id then
-				art:ClearAllChildren()
-				-- Use the same shared atlas as hero selection, even after leaving vision.
-				require(script.Parent.DraftPortraits).draw(art, id)
-				for _, child in art:GetChildren() do
-					if child:IsA("ImageLabel") and not child:FindFirstChildOfClass("UICorner") then
-						View.round(child)
-					elseif child:IsA("Frame") and child.Size.X.Scale == .5 then
-						-- Draft's low-memory fallback consists of two gradient strips per row.
-						local y = child.Position.Y.Scale + child.Size.Y.Scale/2
-						local half = math.sqrt(math.max(0, y*(1-y)))
-						child.Position = UDim2.fromScale(if child.Position.X.Scale == 0 then .5-half else .5, child.Position.Y.Scale)
-						child.Size = UDim2.new(half,0,child.Size.Y.Scale,1)
-					end
-				end
+				paint(art,id)
 				painted = id
 			end
 			local ratio = math.clamp(hp.Health / math.max(1, hp.MaxHealth), 0, 1)
-			bar.Size = UDim2.new(ratio, -2 * ratio, 0, 3)
+			bar.Size = UDim2.new(ratio, -2 * ratio, 0, 5)
 			ring.Color = if model == lock then View.Gold else View.Ember
 			ring.Thickness = if model == lock then 3 else 1
 			button.Visible = true
@@ -33271,10 +33545,137 @@ function Portraits.mount(toggle: (Model) -> ())
 		return {button = button, show = show}
 	end
 
+	-- One card per local HUD. The same slot also works for a tower or minion
+	-- even if no enemy heroes are on screen.
+	local function createCard()
+		local offset = UDim2.fromOffset
+		local card = View.frame(gui,"LockedTarget",UDim2.new(),UDim2.new())
+		card.Visible = false
+		card.BackgroundColor3 = Color3.new(1,1,1)
+		View.round(card,10)
+		View.tint(card,Color3.fromRGB(37,52,67),View.Ink)
+		View.rim(card,View.Brass,1.5)
+		local seal = View.frame(card,"Seal",offset(32,32),offset(5,5))
+		View.round(seal)
+		View.rim(seal,View.Gold,1.5)
+		local art = View.frame(seal,"Portrait",offset(30,30),offset(1,1))
+		art.BackgroundTransparency = 1
+		art:SetAttribute("RoundArt",true)
+		local mark = View.frame(seal,"Reticle",offset(16,16),offset(8,8))
+		mark.BackgroundTransparency = 1
+		View.round(mark)
+		View.rim(mark,View.Gold,2)
+		local dot = View.frame(mark,"Center",offset(6,6),offset(5,5))
+		dot.BackgroundColor3 = View.Gold
+		View.round(dot)
+		local badge = View.label(seal,"Level",offset(17,14),offset(18,20),11)
+		badge.ZIndex = 2
+		badge.BackgroundTransparency = 0
+		badge.BackgroundColor3 = View.Ink
+		badge.Font = Enum.Font.GothamBold
+		View.round(badge,4)
+		View.rim(badge,View.Brass,1)
+		local title = View.label(card,"TargetName",UDim2.new(1,-86,0,16),offset(43,2),13)
+		title.Font = Enum.Font.GothamBold
+		title.TextColor3 = Color3.fromRGB(255,221,159)
+		local track = View.frame(card,"Health",UDim2.new(1,-86,0,7),offset(43,18))
+		track.BackgroundColor3 = View.Ink
+		View.round(track,3)
+		local bar = View.frame(track,"Fill",UDim2.new(),offset(1,1))
+		bar.BackgroundColor3 = Color3.fromRGB(255,108,92)
+		View.round(bar,2)
+		local hpText = View.label(card,"HealthText",UDim2.new(1,-86,0,15),offset(43,25),12)
+		hpText.Font = Enum.Font.GothamBold
+		View.fit(hpText,12)
+		local unlock = Instance.new("TextButton")
+		unlock.Name = "Unlock"
+		unlock.Size = offset(cardHeight,cardHeight)
+		unlock.Position = UDim2.new(1,-cardHeight,0,0)
+		unlock.BackgroundTransparency = 1
+		unlock.Text = ""
+		unlock.Parent = card
+		local cross = View.label(unlock,"Cross",offset(26,26),offset(8,8),23)
+		cross.BackgroundTransparency = 0
+		cross.BackgroundColor3 = View.Ink
+		cross.Font = Enum.Font.GothamBold
+		cross.Text = "×"
+		cross.TextColor3 = View.Gold
+		View.round(cross)
+		View.rim(cross,View.Brass,1)
+		local current: Model? = nil
+		local pressed: InputObject? = nil
+		local painted: string? = nil
+		local function clear()
+			if not current then return end
+			pressed, current = nil, nil
+			card.Visible = false
+			player:SetAttribute("MeleeLockBottom",nil)
+		end
+		unlock.InputBegan:Connect(function(touch: InputObject)
+			if touch.UserInputType == Enum.UserInputType.Touch then pressed = touch end
+		end)
+		unlock.Activated:Connect(function(touch: InputObject)
+			local target = current
+			if target and pressed == touch and Targeting.MeleeLock() == target then
+				toggle(target)
+				clear()
+				nextScan = 0
+			end
+		end)
+		local function show(model: Model)
+			local hp = model:FindFirstChildOfClass("Humanoid")
+			if not hp or hp.Health <= 0 then clear(); return end
+			local hud = playerGui:FindFirstChild("SurvivalHUD")
+			local strip = hud and hud:FindFirstChild("MatchPanel")
+			local scoreBottom = if strip and strip:IsA("Frame") then strip.Position.Y.Offset + strip.Size.Y.Offset else 32
+			local w,h = gui.AbsoluteSize.X,gui.AbsoluteSize.Y
+			local x,y,width = Portraits.cardMetrics(w,h,scoreBottom,MapRules.size(w,h,true),size,pitch,bottom)
+			if width == 0 then clear(); return end
+			if current ~= model then current, pressed = model, nil end
+			local kind = model:GetAttribute("EntityKind") :: string
+			local id = model:GetAttribute("HeroId") :: string?
+			local owner = model:GetAttribute("SummonOwner")
+			local user = if kind == "Hero" then players:GetPlayerFromCharacter(model) else nil
+			if kind == "Summon" and typeof(owner) == "number" and model:GetAttribute("NpcSkin") then
+				-- A copy wearing its owner's costume should retain that hero's identity.
+				user = players:GetPlayerByUserId(owner)
+				if not id and user then id = user:GetAttribute("HeroId") :: string? end
+			end
+			local hero = if id and (kind == "Hero" or kind == "Summon") then Heroes[id] else nil
+			local guard = model:GetAttribute("GuardName")
+			local wild = Forest[model:GetAttribute("ForestKind") :: string]
+			if hero and id then
+				if painted ~= id then paint(art,id); painted = id end
+				title.Text = hero.Name:split(" · ")[1]
+			elseif typeof(guard) == "string" then
+				title.Text = guard
+			elseif wild then
+				title.Text = if model:GetAttribute("PackSlot") == 1 then wild.name else wild.young or wild.name
+			else
+				title.Text = names[kind] or "Цель"
+			end
+			art.Visible, mark.Visible = hero ~= nil, hero == nil
+			local stats = user and user:FindFirstChild("HeroState")
+			local level = stats and stats:GetAttribute("Level")
+			badge.Visible = typeof(level) == "number"
+			if badge.Visible then badge.Text = tostring(level) end
+			local value, maximum, ratio = Portraits.health(hp.Health,hp.MaxHealth)
+			bar.Size = UDim2.new(ratio,-2*ratio,0,5)
+			hpText.Text = string.format("%d / %d",value,maximum)
+			card.Position, card.Size = offset(x,y),offset(width,cardHeight)
+			card.Visible = true
+			if player:GetAttribute("MeleeLockBottom") ~= y+cardHeight then
+				player:SetAttribute("MeleeLockBottom",y+cardHeight)
+			end
+		end
+		return {clear=clear, show=show}
+	end
+	local card: typeof(createCard())? = nil
 	local items: {typeof(create(1))} = {}
 	local function hide()
 		gui.Enabled = false
 		nextScan = 0
+		if card then card.clear() end
 		for _, item in items do item.show(nil, nil) end
 	end
 	local function reset()
@@ -33294,6 +33695,9 @@ function Portraits.mount(toggle: (Model) -> ())
 	input:GetPropertyChangedSignal("PreferredInput"):Connect(reset)
 	player.CharacterRemoving:Connect(reset)
 	Rounds.Watch(reset)
+	player:GetAttributeChangedSignal("MeleeButton"):Connect(function()
+		if not player:GetAttribute("MeleeButton") then nextScan = 0 end
+	end)
 	for _, key in {"ShopOpen","HeroSelectionOpen","StatsOpen","DeveloperConsoleOpen","TouchSkillHeld","MeleeAiming","Spectating"} do
 		player:GetAttributeChangedSignal(key):Connect(hide)
 	end
@@ -33307,18 +33711,25 @@ function Portraits.mount(toggle: (Model) -> ())
 			if gui.Enabled then hide() end
 			return
 		end
-		local visible = Targeting.MeleeHeroes(from, range)
+		local visible = if hasRoom() then Targeting.MeleeHeroes(from, range) else {}
 		Portraits.assign(slots, visible)
-		if #visible == 0 then
+		local lock = Targeting.MeleeLock()
+		if not lock and #visible == 0 then
 			if gui.Enabled then hide() end
 			return
 		end
-		if #items == 0 then
+		if #visible > 0 and #items == 0 then
 			for i = 1, capacity do items[i] = create(i) end
 			resize()
 		end
-		local lock = Targeting.MeleeLock()
 		for i, item in items do item.show(slots[i], lock) end
+		if lock then
+			local active = card or createCard()
+			card = active
+			active.show(lock)
+		elseif card then
+			card.clear()
+		end
 		gui.Enabled = true
 	end)
 end
@@ -33368,7 +33779,7 @@ local function button(parent:Frame,name:string,caption:string,x:number,y:number,
 	return b
 end
 
-type Choice={value:string|boolean,caption:string}
+type Choice={value:string|boolean|number,caption:string}
 local function build(stats:Frame)
 	local page=View.frame(stats,"AttackSettings",UDim2.fromScale(1,1),UDim2.new())
 	page.ZIndex=5
@@ -33376,56 +33787,104 @@ local function build(stats:Frame)
 	page.BackgroundColor3=Color3.new(1,1,1)
 	View.round(page,10)
 	View.tint(page,Color3.fromRGB(33,47,66),View.Ink)
-	local function label(name:string,caption:string,y:number,h:number,size:number)
-		local t=View.label(page,name,pos(320,h),pos(16,y),size)
+	local function tab(name:string,caption:string,x:number)
+		local switch=button(page,name,caption,x,8,116,38)
+		local rim=View.rim(switch,cyan,1.5)
+		local content=View.frame(page,name.."Options",UDim2.fromScale(1,1),UDim2.new())
+		content.BackgroundTransparency=1
+		return {switch=switch,rim=rim,content=content}
+	end
+	local combat=tab("Combat","Автоатака",100)
+	local controls=tab("Controls","Кнопки",224)
+	local function selectTab(current:Frame)
+		for _,item in {combat,controls} do
+			local on=current==item.content
+			item.content.Visible=on
+			item.rim.Enabled=on
+			item.switch.TextColor3=if on then cyan else paper
+		end
+	end
+	combat.switch.Activated:Connect(function() selectTab(combat.content) end)
+	controls.switch.Activated:Connect(function() selectTab(controls.content) end)
+	selectTab(combat.content)
+	button(page,"Back","Назад",12,8,78,38).Activated:Connect(function() page.Visible=false end)
+	View.frame(page,"Rule",pos(320,1),pos(16,52)).BackgroundColor3=View.Brass
+
+	local function label(parent:Frame,name:string,caption:string,y:number,h:number,size:number)
+		local t=View.label(parent,name,pos(320,h),pos(16,y),size)
 		t.Text=caption
 		t.TextColor3=quiet
 		t.TextWrapped=true
 		View.fit(t,size)
 		return t
 	end
-	local title=label("Title","Автоатака",9,35,18)
-	title.Size=pos(140,35)
-	title.Position=pos(106,9)
-	title.TextColor3=paper
-	title.Font=Enum.Font.GothamBold
-	button(page,"Back","Назад",12,8,78,38).Activated:Connect(function() page.Visible=false end)
-	View.frame(page,"Rule",pos(320,1),pos(16,52)).BackgroundColor3=View.Brass
-
-	local function row(key:string,heading:string,y:number,choices:{Choice})
-		label(key.."Title",heading,y,24,14).Font=Enum.Font.GothamBold
+	local function row(parent:Frame,key:string,heading:string,y:number,choices:{Choice},default:number?)
+		label(parent,key.."Title",heading,y,24,14).Font=Enum.Font.GothamBold
 		local w=(320-8*(#choices-1))/#choices
 		for i,choice in choices do
-			local b=button(page,key..i,choice.caption,16+(i-1)*(w+8),y+28,w,46)
+			local b=button(parent,key..i,choice.caption,16+(i-1)*(w+8),y+25,w,46)
 			local rim=View.rim(b,cyan,1.5)
 			local function refresh()
 				local current=player:GetAttribute(key)
-				local on=if current==nil then i==1 else current==choice.value
+				local on=if current==nil then i==(default or 1) else current==choice.value
 				rim.Enabled=on
 				b.TextColor3=if on then cyan else View.Text
 				b.BackgroundColor3=if on then Color3.fromRGB(23,75,83) else tile
 			end
-			b.Activated:Connect(function() player:SetAttribute(key,choice.value) end)
+			b.Activated:Connect(function()
+				if key=="MeleeAutoApproach" and choice.value==false then
+					player:SetAttribute("MeleeForceFollow",false)
+				end
+				player:SetAttribute(key,choice.value)
+			end)
 			player:GetAttributeChangedSignal(key):Connect(refresh)
 			refresh()
 		end
 	end
-	-- The first choice is the default (MeleeSelection.DefaultPriority).
-	row("MeleePriority","Какого героя атаковать первым",60,{
+	row(combat.content,"MeleePriority","Какого героя атаковать первым",58,{
 		{value="Closest",caption="Ближайший"},
 		{value="Percent",caption="Мин. % HP"},
 		{value="Health",caption="Мин. HP"},
 	})
-	local seconds=string.format("%.2f",Orders.ForceWindow):gsub("%.",",")
-	row("MeleeForceFollow","Куда двигаться первые "..seconds.." с атаки",148,{
-		{value=false,caption="По стику"},
-		{value=true,caption="К цели"},
-	})
-	row("MeleeHeroLockOnly","Кого можно выбрать свайпом",236,{
+	row(combat.content,"MeleeHeroLockOnly","Кого можно выбрать свайпом",137,{
 		{value=false,caption="Любого врага"},
 		{value=true,caption="Только героя"},
 	})
-	label("Hint","Потяните кнопку атаки к врагу и отпустите, чтобы закрепить цель. Свайп в пустое место снимет выбор.",316,54,13)
+	row(combat.content,"MeleeAutoApproach","Сближаться с целью автоматически",216,{
+		{value=true,caption="Да"},
+		{value=false,caption="Нет"},
+	})
+	local follow=View.frame(combat.content,"Follow",pos(352,76),pos(0,295))
+	follow.BackgroundTransparency=1
+	local seconds=string.format("%.2f",Orders.ForceWindow):gsub("%.",",")
+	row(follow,"MeleeForceFollow","Куда двигаться первые "..seconds.." с атаки",0,{
+		{value=false,caption="По стику"},
+		{value=true,caption="К цели"},
+	})
+	local manual=label(combat.content,"Manual","Подведите героя стиком на расстояние удара. Кнопка атаки больше не ведёт к цели.",300,62,14)
+	local function refreshApproach()
+		follow.Visible=player:GetAttribute("MeleeAutoApproach")~=false
+		manual.Visible=not follow.Visible
+	end
+	player:GetAttributeChangedSignal("MeleeAutoApproach"):Connect(refreshApproach)
+	refreshApproach()
+
+	row(controls.content,"MeleeButtonSize","Размер кнопок атаки",60,{
+		{value="Small",caption="Меньше"},
+		{value="Standard",caption="Обычный"},
+		{value="Large",caption="Больше"},
+	},2)
+	row(controls.content,"MeleeButtonHeight","Положение кнопки с кунаем",148,{
+		{value="Low",caption="Ниже"},
+		{value="Middle",caption="По центру"},
+		{value="High",caption="Выше"},
+	},2)
+	row(controls.content,"MeleeSwipeScale","Чувствительность свайпа",236,{
+		{value=1.25,caption="Низкая"},
+		{value=1,caption="Обычная"},
+		{value=.75,caption="Высокая"},
+	},2)
+	label(controls.content,"Hint","Потяните кунай к врагу и отпустите, чтобы закрепить цель. Свайп в пустое место снимет выбор.",315,56,13)
 	return page
 end
 
@@ -48256,7 +48715,7 @@ export type Snapshot = {
 export type Attack = { id: number, requestId: number, step: number, startedAt: number, hitAt: number, endsAt: number }
 export type Event = {
 	kind: string, snapshot: Snapshot?, character: Model?, requestId: number?, reason: string?,
-	attack: Attack?, attackId: number?, step: number?,
+	attack: Attack?, attackId: number?, step: number?, missed: boolean?,
 	hits: { { character: Model, position: Vector3 } }?, hitboxCFrame: CFrame?, hitboxSize: Vector3?,
 }
 return table.freeze({
@@ -50256,6 +50715,7 @@ return Motion
 local Orders = {
 	LockRadius = 36,
 	HoldDelay = .14,
+	MainHoldDelay = .18,
 	Poll = .05,
 	TapWindow = 1.35,
 	ForceWindow = .45,
@@ -50266,16 +50726,51 @@ function Orders.searchRadius(reach: number): number
 	return math.min(Orders.LockRadius, math.max(22, reach + 14))
 end
 
-function Orders.gesture(distance: number, buttonWidth: number, elapsed: number, dragging: boolean, repeating: boolean, release: boolean): string
-	if dragging or distance >= math.clamp(buttonWidth * .18, 11, 19) then
-		return if release then "Lock" else "Aim"
+function Orders.dragThreshold(buttonWidth: number, scale: number?): number
+	return math.clamp(buttonWidth * .18, 11, 19) * math.clamp(scale or 1, .75, 1.25)
+end
+
+-- Freeze the threshold for this finger. Farm and Siege have no swipe gesture.
+export type Gesture = {
+	threshold: number?, repeating: boolean, dragging: boolean,
+	movedAt: number?, x: number, y: number,
+}
+
+function Orders.newGesture(buttonWidth: number?, scale: number?): Gesture
+	return {
+		threshold = if buttonWidth then Orders.dragThreshold(buttonWidth,scale) else nil,
+		repeating = false, dragging = false, movedAt = nil, x = 0, y = 0,
+	}
+end
+
+function Orders.gesture(g: Gesture, x: number, y: number, elapsed: number, release: boolean): string
+	local threshold = g.threshold
+	local distance2 = x*x + y*y
+	if threshold and (g.dragging or distance2 >= threshold*threshold) then
+		g.dragging = true
+		if not release then return "Aim" end
+		if distance2 < threshold*threshold then return "Clear" end
+		-- A hold already issued an attack order. Its swipe only changes focus.
+		return if g.repeating then "Retarget" else "Lock"
 	end
-	if repeating then return if release then "Stop" else "Repeat" end
+	if g.repeating then return if release then "Stop" else "Repeat" end
 	if release then return "Tap" end
-	-- Slow drags begin with a few pixels of motion before entering aim.
-	-- Do not start a chase underneath the finger during that transition.
-	if distance>4 and elapsed<.32 then return "Wait" end
-	return if elapsed >= Orders.HoldDelay then "Hold" else "Wait"
+	-- A moving finger may still be aiming even after the usual hold delay.
+	-- A small shift followed by a stationary thumb must still start a hold.
+	if threshold then
+		local dx,dy = x-g.x,y-g.y
+		if dx*dx + dy*dy >= 1 - 1e-5 then -- one pixel, including diagonal rounding
+			-- Two successive steps outwards can reveal a slow swipe even
+			-- within the four-pixel allowance for initial thumb placement.
+			local outward = g.x*dx + g.y*dy > 0
+			if g.movedAt or distance2 > 16 or outward then g.movedAt = elapsed end
+			g.x,g.y = x,y
+		end
+		if g.movedAt and (elapsed < .32 or elapsed-g.movedAt < .12) then return "Wait" end
+	end
+	if elapsed < (if threshold then Orders.MainHoldDelay else Orders.HoldDelay) then return "Wait" end
+	g.repeating = true
+	return "Hold"
 end
 
 -- Manual motion is in world space. A short forced follow is optional and
@@ -62229,6 +62724,9 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		Metrics.calls+=1; remote:FireAllClients({
 			kind = "Hit", snapshot = Fighters.Snapshot(fighter), attackId = attack.id,
 			step = attack.step, hits = hits,
+			-- Only a failed contact on a committed single target is a miss.
+			-- A prepared technique or an absorbed hit can leave hits empty too.
+			missed = if strike.tracked and not swept and #targets == 0 then true else nil,
 			hitboxCFrame = if Debug.DebugHitboxes then box else nil,
 			hitboxSize = if Debug.DebugHitboxes then size else nil,
 		})

@@ -317,6 +317,9 @@ local function resolveHit(fighter: Fighters.Fighter, attack: State.Attack, swept
 		Metrics.calls+=1; remote:FireAllClients({
 			kind = "Hit", snapshot = Fighters.Snapshot(fighter), attackId = attack.id,
 			step = attack.step, hits = hits,
+			-- Only a failed contact on a committed single target is a miss.
+			-- A prepared technique or an absorbed hit can leave hits empty too.
+			missed = if strike.tracked and not swept and #targets == 0 then true else nil,
 			hitboxCFrame = if Debug.DebugHitboxes then box else nil,
 			hitboxSize = if Debug.DebugHitboxes then size else nil,
 		})

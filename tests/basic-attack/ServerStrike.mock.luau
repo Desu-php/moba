@@ -345,6 +345,7 @@ for _,case in cases do
  case[2](true)
  hit()
  assert(#hits==count,case[1].." must not redirect to a nearby creep")
+ assert(packet.kind=="Hit" and packet.missed==true and #packet.hits==0,case[1].." reports failed contact")
  case[2](false)
 end
 for _,profileId in {"Zabuza","MadaraSusanoo","MadaraPerfectSusanoo","ItachiSusanoo","SasukeSusanoo"} do
@@ -382,6 +383,7 @@ for _,result in {"run","wall","blink","retreat","stealth"} do
  end
  hit()
  assert(#hits==before+(if result=="run" then 1 else 0),"windup exit: "..result)
+ assert(packet.kind=="Hit" and (packet.missed==true)==(result~="run"),"explicit outcome: "..result)
  wall,hero.KakashiConcealed,root.Position,root.AssemblyLinearVelocity=false,false,origin,nil
 end
 -- The long windup lets a normal runner clear the weapon, the fixed leash
