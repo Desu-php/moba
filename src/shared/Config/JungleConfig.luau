@@ -1,5 +1,6 @@
 --!strict
 local Plan = require(script.Parent.Parent.Game.MapSceneryPlan)
+local Valley = require(script.Parent.Parent.Game.ValleyPlan)
 local kinds = {"Leech","Centipede","Toad","Tiger","Spider","Viper","CaveSerpent","Gorilla"}
 type Profile = {
 	name:string, young:string?, count:number, hp:number, damage:number, tier:number,
@@ -25,12 +26,24 @@ local profiles: {[string]:Profile} = {
 	Gorilla = {name="Горилла с Гэнбу", count=1, hp=6400, damage=105, tier=5,
 		teamBuff="Siege", stun=true, scale=2.05, barHeight=9.5},
 }
-local camps = {}
+type Definition = {Id:string, Kind:string, First:number, Respawn:number, Offset:Vector3}
+local camps: {Definition} = {}
 for i,point in Plan.Camps do
 	local index=if i>12 then i-6 else (i-1)%6+1
 	local kind=kinds[index]
 	table.insert(camps,{Id=kind..i, Kind=kind, First=if i==13 then 300 elseif i==14 then 720 else 0,
+		Respawn=if i>12 then 300 else 74,
 		Offset=Vector3.new(point[1],4,point[2])})
+end
+-- Opposite banks of the crossing have identical camps. The fifth slot is
+-- reserved for the river objective and is absent altogether in duels.
+local valleyCamps: {Definition} = {}
+local valleyKinds = {"Toad", "Toad", "Viper", "Viper", "CaveSerpent"}
+local valleyTimers: {[string]:number} = {Toad=90, Viper=60, CaveSerpent=240}
+for i,point in Valley.Camps do
+	local kind = valleyKinds[i]
+	table.insert(valleyCamps, {Id=kind..i, Kind=kind, First=if kind=="CaveSerpent" then 360 else 0,
+		Respawn=valleyTimers[kind], Offset=Vector3.new(point[1],4,point[2])})
 end
 -- Shorten only real cast cooldowns. Recast windows and autonomous summons keep their own timing.
 local Equipment=require("../Game/EquipmentRules")
@@ -43,6 +56,7 @@ return table.freeze({
 	AttackCooldown=1.45, Windup=.24, FirstStrikeDelay=.6,
 	-- Distances are in studs. This is a shared camp budget in seconds.
 	Patience=2.4, ThreatMemory=5, ChaseMargin=6, ReturnRecovery=.35, ReturnTimeout=5,
-	RespawnDelay=74, BossRespawn=300, UpdateInterval=.15, Camps=camps, Profiles=profiles,
+	UpdateInterval=.15, Camps=camps, ValleyCamps=valleyCamps, Profiles=profiles,
 	SealDuration=90, CaptureTime=3, ScrollDuration=65, TeamDuration=105,
+	ValleySealDuration=45, ValleyTeamDuration=45,
 })

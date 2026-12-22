@@ -66,4 +66,23 @@ for _,size in {1,3,4} do
 end
 local bossHP,bossMP=R.recovery(4,1,false)
 check("boss recovery",bossHP==.055 and bossMP==.065)
+for blue=0,5 do
+	for red=0,5 do
+		check("valley objective "..blue.."v"..red,R.valleyBoss(blue,red)==(math.min(blue,red)>=2))
+	end
+end
+for _,wave in {{85,325},{105,400},{130,500},{150,575},{170,650}} do
+	local gold,xp=wave[1],wave[2]
+	for _,pack in {{1,3,.3},{3,1,.4},{4,1,1}} do
+		local paidGold,paidXP=0,0
+		for slot=1,pack[2] do
+			local grant=R.reward(pack[1],gold,xp,slot,pack[2],true)
+			check("positive per animal",grant.Gold>0 and grant.XP>0)
+			paidGold+=grant.Gold
+			paidXP+=grant.XP
+		end
+		check("one valley budget per camp",paidGold==math.round(gold*pack[3]) and paidXP==math.round(xp*pack[3]))
+	end
+	check("classic boss unchanged",R.reward(4,gold,xp,1,1,false).Gold==2*gold)
+end
 print("PASS Jungle: " .. count .. " assertions")

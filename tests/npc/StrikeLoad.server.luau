@@ -5,7 +5,7 @@ local Run = game:GetService("RunService")
 assert(Run:IsServer() and Run:IsStudio() and #game:GetService("Players"):GetPlayers() == 1)
 local services = game.ServerScriptService.Server.Services
 local match = assert(require(services.MatchService).GetState())
-assert(match.phase == "InProgress" and require(services.GameModeService).Layout().jungle)
+assert(match.phase == "InProgress" and require(services.GameModeService).Layout().id=="Classic")
 local Strike = require(services.NpcStrike)
 local Factory = require(services.MinionFactory)
 local Fighters = require(services.FighterStateService)

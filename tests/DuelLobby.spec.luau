@@ -1,6 +1,7 @@
 --!strict
 local Match = require("../src/shared/Game/MatchState")
 local Roster = require("../src/shared/Game/MatchRoster")
+local Battlefields = require("../src/shared/Config/Battlefields")
 local Selection = require("../src/shared/Game/HeroSelectionRules")
 local total = 0
 local function check(name: string, ok: boolean) assert(ok, name); total += 1 end
@@ -9,10 +10,13 @@ local roster = Roster.new(state.order, 1)
 check("first player joins Blue", Roster.join(roster,1) == "Blue")
 check("single player waits even after confirming", not Match.advance(state,100,1,2,5,5,true) and state.phase == "WaitingForPlayers")
 check("second player joins Red", Roster.join(roster,2) == "Red")
-check("classic by default", roster.mode == "Classic")
-check("guest cannot change mode", not Roster.setMode(roster,2,"SingleLane"))
+local cards = Battlefields.Cards
+check("valley first and selected by default", cards[1].Id == "SingleLane" and roster.mode == cards[1].Id)
+check("one-lane card", cards[1].Name == "Долина Завершения" and cards[1].Lanes == 1)
+check("three-lane card", cards[2].Id == "Classic" and cards[2].Name == "Великая война шиноби" and cards[2].Lanes == 3)
+check("guest cannot change mode", not Roster.setMode(roster,2,"Classic") and roster.mode == "SingleLane")
 check("reject invalid modes", not Roster.setMode(roster,1,{}) and not Roster.setMode(roster,1,"Unknown"))
-check("host switches modes", Roster.setMode(roster,1,"SingleLane") and Roster.setMode(roster,1,"Classic"))
+check("host picks three lanes", Roster.setMode(roster,1,"Classic") and roster.mode == "Classic")
 check("host picks one lane", Roster.setMode(roster,1,"SingleLane") and roster.mode == "SingleLane")
 check("third player spectates", Roster.join(roster,3) == nil)
 check("two players enter hero selection", Match.advance(state,101,2,2,5,5,false) and state.phase == "SelectingHeroes")
@@ -45,6 +49,7 @@ check("first core destruction ends duel", Match.eliminate(state,"Red",11000) and
 check("finished match never reopens draft", not Match.advance(state,11001,2,2,5,5,false) and state.phase == "Finished")
 for size = 1, 10 do
 	local lobby = Roster.new({"Blue","Red"},5)
+	check("fresh lobby defaults to valley at size "..size, lobby.mode == "SingleLane")
 	local match = Match.new(lobby.order)
 	for id = 1, size do assert(Roster.join(lobby, id)) end
 	check("host is first at size "..size, Roster.host(lobby) == 1)
@@ -62,8 +67,10 @@ for slot = 6, 10 do assert(Roster.setClosed(room,slot,true)) end
 for id = 2, 5 do check("closed team skipped", Roster.join(room,id) == "Blue") end
 check("no admission when remaining slots closed", Roster.join(room,6) == nil)
 check("reopen specific slot", Roster.setClosed(room,9,false) and Roster.join(room,6) == "Red" and room.slots[9] == 6)
+assert(Roster.setMode(room,100,"Classic"))
 Roster.leave(room,100)
 check("host transfers in connection order", Roster.host(room) == 2)
+check("host transfer preserves chosen battlefield", room.mode == "Classic")
 Roster.join(room,-20)
 check("refilling first seat does not take host", Roster.host(room) == 2)
 Roster.lock(room)

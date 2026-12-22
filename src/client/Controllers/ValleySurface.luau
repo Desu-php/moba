@@ -21,6 +21,17 @@ local function streets(side: number, draw: (Vector3,Vector3,number)->())
 	end
 end
 
+-- Shared between painted and reduced terrain. Stop at the water line.
+local function trails(side: number, draw: (Vector3,Vector3,number)->())
+	for _,trail in Plan.Trails do
+		if math.sign(trail[1][1])~=side then continue end
+		for i=2,#trail do
+			local a,b=trail[i-1],trail[i]
+			draw(V(a[1],0,a[2]),V(if b[1]==0 then side*18 else b[1],0,b[2]),Plan.TrailWidth)
+		end
+	end
+end
+
 local function decor(part: BasePart, parent: Instance)
 	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
 	part.CastShadow, part.Material = false, Enum.Material.SmoothPlastic
@@ -45,7 +56,20 @@ local function simple(parent: Instance, origin: Vector3)
 			patch(CFrame.lookAlong(at,b-a),V(width,.04,(a-b).Magnitude+.8),if side<0 then rgb(198,165,120) else rgb(147,136,132),"Street")
 		end)
 	end
-	for z = -60,60,8 do
+	for _,side in {-1,1} do
+		trails(side,function(a,b,width)
+			patch(CFrame.lookAlong((a+b)*.5+V(0,.048,0),b-a),V(width,.04,(a-b).Magnitude+2),rgb(159,148,104),"ForestTrail")
+		end)
+	end
+	-- Show hand-painted camp positions even without editable meshes.
+	for i,p in Plan.Camps do
+		if i==#Plan.Camps then break end
+		for j=0,11 do
+			local turn=CFrame.new(p[1],.11,p[2])*CFrame.Angles(0,j*math.pi/6,0)
+			patch(turn*CFrame.new(0,0,9),V(3.9,.05,1.1),if p[2]<0 then rgb(221,184,105) else rgb(137,191,155),"CampRim")
+		end
+	end
+	for z = -Plan.RiverReach,Plan.RiverReach,8 do
 		local x = Plan.riverCenter(z)
 		patch(CFrame.new(x,.05,z),V(Plan.riverHalfWidth(z)*2,.06,8.1),rgb(65,165,170),"Ford")
 	end
@@ -179,6 +203,38 @@ local function fields(s: Sheet, rng: Random, first: number, last: number)
 		local color=if x<0 then rgb(199,160,114) else rgb(177,149,126)
 		line(p,p+V(rng:NextNumber(1,6),0,rng:NextNumber(-.5,.5)),rng:NextNumber(.06,.26),color,.13)
 	end
+	-- Moss shoulders and sand rims guide both flanks. Keep the bright
+	-- central road wider than every neutral approach.
+	local sand=if side<0 then rgb(177,161,103) else rgb(155,145,119)
+	local moss=if side<0 then rgb(94,121,66) else rgb(91,105,92)
+	trails(side,function(a,b,width)
+		local delta=(b-a).Unit
+		local flank=delta:Cross(Vector3.yAxis)
+		local p,q=a-delta*1.45+V(0,.07,0),b+delta*1.45+V(0,.07,0)
+		line(p,q,width+3,moss)
+		line(p+V(0,.018,0),q+V(0,.018,0),width,sand:Lerp(moss,.41),.97)
+		line(p+V(0,.035,0),q+V(0,.035,0),width*.72,sand,.96)
+		for j=1,5 do
+			local at=p:Lerp(q,j/6)+flank*rng:NextNumber(-4.5,4.5)+V(0,.049,0)
+			patch(at,rng:NextNumber(.6,1.9),rng:NextNumber(.36,.76),sand:Lerp(moss,rng:NextNumber(.1,.45)))
+		end
+	end)
+	for _,camp in Plan.Camps do
+		if math.sign(camp[1])~=side then continue end
+		local c=V(camp[1],.118,camp[2])
+		local ink=rgb(77,91,71)
+		local trimColor=if camp[2]<0 then rgb(221,184,105) else rgb(137,191,155)
+		patch(c,15,15,moss)
+		patch(c+V(0,.016,0),13,13,sand:Lerp(moss,.22))
+		for j=0,7 do
+			local a=j*math.pi/4
+			arc(c+V(0,.034,0),a+.04,a+.69,8.5,1.06,ink)
+			arc(c+V(0,.05,0),a+.06,a+.65,8.74,.58,trimColor)
+			local tip=V(math.cos(a),0,math.sin(a))
+			local mid=c+V(0,.06,0)
+			line(mid+tip*7.9,mid+tip*9.95,.97,ink,.16)
+		end
+	end
 	-- Stone streets meet the lane between the ford and each village.
 	local pavingColor=if side<0 then rgb(205,177,129) else rgb(154,143,137)
 	local rim=if side<0 then rgb(157,131,90) else rgb(99,99,105)
@@ -286,19 +342,20 @@ local function channel(s: Sheet, rng: Random)
 	local previous={} :: {Vector3}
 	local tones = {rgb(164,143,101),rgb(212,194,140),rgb(152,209,185),rgb(94,187,180),
 		rgb(56,148,159),rgb(49,128,146),rgb(56,148,159),rgb(94,187,180),rgb(152,209,185),rgb(212,194,140),rgb(164,143,101)}
-	for z=-84,84,3 do
+	local extent=Plan.RiverReach+10
+	for z=-extent,extent,3 do
 		local x,w=Plan.riverCenter(z),Plan.riverHalfWidth(z)
 		local row={} :: {Vector3}
 		for i,d in {-w-4,-w-1,-w,-w+2,-w+6,0,w-6,w-2,w,w+1,w+4} do
 			row[i]=V(x+d+rng:NextNumber(-.52,.52),.08,z)
-			if i>1 and z>-84 then
+			if i>1 and z>-extent then
 				s.poly({previous[i-1],row[i-1],row[i],previous[i]},tones[i-1],tones[i])
 			end
 		end
 		previous=row
 	end
 	for i=1,255 do
-		local z=rng:NextNumber(-58,58)
+		local z=rng:NextNumber(-Plan.RiverReach,Plan.RiverReach)
 		local d=rng:NextNumber(-1,1)
 		local p=V(Plan.riverCenter(z)+d*(Plan.riverHalfWidth(z)-1),.109,z)
 		local tint=if math.abs(d)>.76 then rgb(173,226,201) else rgb(97,187,187)
@@ -309,6 +366,24 @@ local function channel(s: Sheet, rng: Random)
 		patch(p,6,8,rgb(173,223,202))
 		patch(p+V(0,.016,0),5,7.3,rgb(190,174,126))
 		patch(p+V(0,.032,0),4,6,rgb(132,156,87))
+	end
+	-- Flat stepping stones show the route across the shallows. No props
+	-- protrude through the collision plane or obscure ability previews.
+	for _,bank in {-1,1} do
+		for i=-4,4 do
+			local at=V(i*4.6,.144,bank*(55+math.sin(i*1.4)*1.05))
+			patch(at,2.72,3.12,rgb(60,124,132))
+			patch(at+V(0,.02,0),2.21,2.54,rgb(171,181,153))
+			line(at+V(-1.3,.036,-1.2),at+V(1.1,.036,-1.3),.32,rgb(215,211,174),.28)
+		end
+	end
+	-- Three nested current marks at the serpent's pool.
+	local pool=V(0,.144,Plan.Camps[5][2])
+	for j=0,2 do
+		local a=j*math.pi*2/3
+		arc(pool,a,a+1.83,10,.83,rgb(42,114,128))
+		arc(pool+V(0,.014,0),a+.19,a+1.75,10.14,.41,rgb(163,220,194))
+		arc(pool,a+.54,a+1.85,7,.46,rgb(126,204,186))
 	end
 	-- Cracked sun-wheel, two missing voussoirs and an interrupted spiral.
 	local ink,stone,gold=rgb(67,102,103),rgb(157,172,153),rgb(231,203,136)

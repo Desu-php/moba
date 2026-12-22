@@ -13,7 +13,7 @@ local Plan = {
 	FortressX = towerX + 124,
 	VillageStartX = villageX,
 	CourtyardX = courtX,
-	Depth = 164,
+	Depth = 184,
 	LaneWidth = 32,
 	RiverHalfWidth = 19,
 	CoverHeight = 5, -- team sight is cast one stud above a standing unit's root
@@ -40,18 +40,40 @@ for _,street in Plan.Streets do
 	for _,p in street.route do p[1] += villageX end
 end
 Plan.Edge = {
-	{-endX,82}, {-courtX,82}, {-villageX,38}, {-101,38}, {-69,49}, {-44,54},
-	{0,54},
-	{44,54}, {69,49}, {101,38}, {villageX,38}, {courtX,82}, {endX,82},
+	{-endX,82}, {-courtX,82}, {-villageX,38}, {-130,38}, {-110,57}, {-91,80}, {-75,92},
+	{0,92},
+	{75,92}, {91,80}, {110,57}, {130,38}, {villageX,38}, {courtX,82}, {endX,82},
 } :: {Point}
 
--- Each shoulder has a short passage behind a rock. No secondary route
--- and no hidden brush. Blue and Red have equal clearance to each flank.
+-- Crossings are for heroes and summons. The lane wave keeps the same route.
+-- Camp slots 1–4 belong to the two banks, slot 5 to the team encounter.
+Plan.Camps = {{-66,-68},{66,-68},{-66,68},{66,68},{0,70}} :: {Point}
+Plan.Brush = {} :: {Point}
+Plan.Trees = {} :: {Point}
+Plan.Trails = {} :: {{Point}}
+Plan.TrailWidth = 12
+Plan.RiverReach = Plan.Depth/2
+for _,bank in {-1,1} do
+	for _,side in {-1,1} do
+		local trail = {} :: {Point}
+		for _,p in {{98,14},{104,30},{95,44},{74,53},{46,51},{29,55},{0,55}} do
+			table.insert(trail,{side*p[1],bank*p[2]})
+		end
+		table.insert(Plan.Trails,trail)
+		table.insert(Plan.Brush,{side*87,bank*41})
+		table.insert(Plan.Brush,{side*31,bank*39})
+		table.insert(Plan.Trees,{side*67,bank*25})
+		table.insert(Plan.Trees,{side*80,bank*74})
+		table.insert(Plan.Trees,{side*29,bank*71})
+	end
+end
+-- The paired formations break sight between the lane and each clearing.
 Plan.Covers = {} :: {Point}
-for _, x in {-89, -45, 45, 89} do
-	local z = if math.abs(x) == 45 then 29 else 23
-	for _, side in {-1, 1} do
-		table.insert(Plan.Covers, {x, side*z, 5})
+for _, p in {{89,23},{45,29},{67,39},{45,69}} do
+	for _, side in {-1,1} do
+		for _,bank in {-1,1} do
+			table.insert(Plan.Covers,{side*p[1],bank*p[2],5})
+		end
 	end
 end
 

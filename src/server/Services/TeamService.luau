@@ -4,6 +4,7 @@ local Teams = game:GetService("Teams")
 local Physics = game:GetService("PhysicsService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.GameModeConfig)
+local Battlefields = require(Shared.Config.Battlefields)
 local HeroMovement = require(Shared.Combat.HeroMovement)
 local Rules = require(Shared.Game.MatchState)
 local Roster = require(Shared.Game.MatchRoster)
@@ -34,11 +35,20 @@ local function publishLobby()
 end
 
 function TeamService.MatchMode(): string
-	return if roster then roster.mode else "Classic"
+	-- Studio fixtures that bypass the lobby exercise the three-lane arena.
+	if not Mode.RequiresHeroSelection() then return "Classic" end
+	return if roster then roster.mode else Battlefields.DefaultMode
 end
 
 function TeamService.LobbyStarted(): boolean
 	return roster ~= nil and roster.locked
+end
+
+function TeamService.SetLobbyMode(player: Player, mode: unknown): boolean
+	local members = roster
+	if not members or not TeamService.IsParticipant(player) or not Roster.setMode(members, player.UserId, mode) then return false end
+	publishLobby()
+	return true
 end
 
 function TeamService.StartLobby(player: Player): boolean
@@ -56,14 +66,16 @@ function TeamService.AttachLobby(parent: Folder)
 	lobby = remote
 	publishLobby()
 	remote.OnServerEvent:Connect(function(player: Player, action: any, slot: any, expectedUser: any)
-		local members = roster
-		if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return end
 		if action == "Start" then
 			TeamService.StartLobby(player)
 			return
 		elseif action == "Mode" then
-			if not Roster.setMode(members, player.UserId, slot) then return end
-		elseif action == "Close" or action == "Open" then
+			TeamService.SetLobbyMode(player, slot)
+			return
+		end
+		local members = roster
+		if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return end
+		if action == "Close" or action == "Open" then
 			if typeof(slot) ~= "number" or not Roster.setClosed(members, slot, action == "Close") then return end
 		elseif action == "Kick" then
 			if typeof(slot) ~= "number" or typeof(expectedUser) ~= "number" or expectedUser == player.UserId

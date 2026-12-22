@@ -5,6 +5,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Plan = require(Shared.Game.ValleyPlan)
 local Landing = require(Shared.Combat.ObitoKamuiLanding)
 local Grid = require(script.Parent.UnitGrid)
+local Scenery = require(script.Parent.MapScenery)
 local Ground = {}
 local active: BasePart? = nil
 
@@ -87,6 +88,7 @@ function Ground.Build(ground: Folder)
 		stone.Anchored,stone.CanTouch = true,false
 		stone.Parent = ground
 	end
+	Scenery.Valley(assert(ground.Parent))
 	active = floor
 	Grid.setBoundary(recover)
 	floor.Destroying:Once(function()

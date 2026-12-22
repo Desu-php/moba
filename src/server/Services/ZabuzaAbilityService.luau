@@ -29,7 +29,7 @@ local function onWater(pos)
  local p=pos-origin
  if math.abs(p.Y-4)<5 then
   for _,sign in {-1,1} do
-   if ((p.X*sign+109)/16.5)^2+((p.Z*sign+287)/8)^2<=1 and Mode.Layout().jungle then return true end
+   if ((p.X*sign+109)/16.5)^2+((p.Z*sign+287)/8)^2<=1 and Mode.Layout().id=="Classic" then return true end
   end
  end
  local params=RaycastParams.new()

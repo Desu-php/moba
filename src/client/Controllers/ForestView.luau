@@ -17,8 +17,9 @@ local function deadline(source: Instance, key: string): number
 	return if typeof(value) == "number" then value else 0
 end
 -- Keep all seven possible effects beside the inventory, below the spellbooks.
-local function forestStatus(panel:Frame)
-	local stack=View.frame(panel,"ForestStatus",UDim2.fromOffset(158,Layout.ForestHeight),UDim2.new(1,8,1,0))
+local function forestStatus(panel:Frame, valley:boolean)
+	local stackHeight=if valley then 69 else Layout.ForestHeight
+	local stack=View.frame(panel,"ForestStatus",UDim2.fromOffset(158,stackHeight),UDim2.new(1,8,1,0))
 	stack.BackgroundTransparency=1
 	stack.AnchorPoint=Vector2.new(0,1)
 	local scale=Instance.new("UIScale")
@@ -34,7 +35,8 @@ local function forestStatus(panel:Frame)
 			local offset=screen.AbsolutePosition-panel.AbsolutePosition
 			local mapSize=MapRules.size(screen.AbsoluteSize.X,screen.AbsoluteSize.Y,true)
 			stack.Position=UDim2.fromOffset((offset.X+14+mapSize)/unit,(offset.Y+62)/unit)
-			scale.Scale=math.clamp((screen.AbsoluteSize.Y*.45-66)/Layout.ForestHeight/unit,.55,.94)
+			scale.Scale=if valley then math.clamp((screen.AbsoluteSize.Y*.45-66)/stackHeight,.64,.84)/unit
+				else math.clamp((screen.AbsoluteSize.Y*.45-66)/stackHeight/unit,.55,.94)
 			return
 		end
 		stack.AnchorPoint=Vector2.new(0,1)
@@ -73,10 +75,12 @@ local function forestStatus(panel:Frame)
 	local green=Color3.fromRGB(119,220,155)
 	local blue=Color3.fromRGB(113,198,255)
 	local cover=effect(1,"Brush","В укрытии",green,0)
-	local spirit=effect(2,"Spirit","Дух",blue,config.SealDuration)
-	local vitality=effect(3,"Vitality","Жизнь",green,config.SealDuration)
-	local renewal=effect(4,"Renewal","Исцеление",green,config.TeamDuration)
-	local siege=effect(5,"Siege","Осада",Color3.fromRGB(255,153,111),config.TeamDuration)
+	local sealDuration = if valley then config.ValleySealDuration else config.SealDuration
+	local teamDuration = if valley then config.ValleyTeamDuration else config.TeamDuration
+	local spirit=effect(2,"Spirit","Дух",blue,sealDuration)
+	local vitality=effect(3,"Vitality","Жизнь",green,sealDuration)
+	local renewal=effect(4,"Renewal","Исцеление",green,teamDuration)
+	local siege=effect(5,"Siege","Осада",Color3.fromRGB(255,153,111),teamDuration)
 	local sky=effect(6,"Scroll1","Небо",View.Gold,config.ScrollDuration)
 	local earth=effect(7,"Scroll2","Земля",View.Gold,config.ScrollDuration)
 	stack.Visible=false
@@ -139,20 +143,32 @@ end
 local function start()
 	local state = game:GetService("ReplicatedStorage"):WaitForChild("SurvivalState")
 	while state:GetAttribute("MatchMode") == nil do state:GetAttributeChangedSignal("MatchMode"):Wait() end
-	if state:GetAttribute("MatchMode") ~= "Classic" then return end
+	local valley = state:GetAttribute("MatchMode") == "SingleLane"
 	local animals=workspace:WaitForChild("JungleCamps")
 	local map=workspace:WaitForChild("Map")
 	local scenery=map:WaitForChild("ShinobiScenery")
+	if valley then
+		local shared = game.ReplicatedStorage.Shared
+		Trees.brush(scenery,require(shared.Config.MapConfig).Origin+Vector3.yAxis,require(shared.Game.ValleyPlan).Brush)
+	end
 	local rigs:{[Model]:{tick:(number,number)->(),root:BasePart,last:number,drawn:Vector3,hidden:boolean}}={}
 	local faded:{[BasePart]:boolean}={}
 	local labels:{[BasePart]:TextLabel}={}
 	local trees:{[Model]:BasePart}={}
+	local bushes: {[number]: {BasePart}}={}
 	local function register(obj:Instance)
 		if obj:IsA("Model") then
 			local trunk = obj.PrimaryPart
 			if trunk and trunk.Name == "Trunk" then trees[obj] = trunk end
 		end
-		if obj:IsA("BasePart") and obj.Name:match("^Scroll%d") then labels[obj]=label(obj,3.6) end
+		if obj:IsA("BasePart") then
+			if obj.Name:match("^Scroll%d") then labels[obj]=label(obj,3.6) end
+			local index=obj:GetAttribute("Bush")
+			if typeof(index)=="number" then
+				if not bushes[index] then bushes[index]={} end
+				table.insert(bushes[index],obj)
+			end
+		end
 	end
 	for _,obj in scenery:GetChildren() do register(obj) end
 	scenery.ChildAdded:Connect(register)
@@ -166,7 +182,7 @@ local function start()
 	for _,obj in markers:GetChildren() do den(obj) end
 	markers.ChildAdded:Connect(den)
 	local hud=viewer:WaitForChild("PlayerGui"):WaitForChild("AbilityHUD")
-	local updateStatus=forestStatus(hud:WaitForChild("Abilities") :: Frame)
+	local updateStatus=forestStatus(hud:WaitForChild("Abilities") :: Frame,valley)
 	local leash = Ink.new("CampLeash")
 	local function drawLeash(view: CameraRules.View)
 		local character = viewer.Character
@@ -282,9 +298,9 @@ local function start()
 			end
 		end
 		local index=me:GetAttribute("BrushIndex")
-		if index then
-			for _,obj in scenery:GetChildren() do
-				if obj:IsA("BasePart") and obj:GetAttribute("Bush")==index then obj.LocalTransparencyModifier=.78;faded[obj]=true end
+		if typeof(index)=="number" and bushes[index] then
+			for _,obj in bushes[index] do
+				if obj.Parent then obj.LocalTransparencyModifier=.78;faded[obj]=true end
 			end
 		end
 	end

@@ -2,6 +2,9 @@
 -- Engine-independent camp lifecycle; all time and distances supplied by application.
 export type Camp = { mode: string, respawnAt: number, patience: number, updatedAt: number }
 local Rules = {}
+function Rules.valleyBoss(blue:number, red:number):boolean
+	return blue >= 2 and red >= 2
+end
 function Rules.new(): Camp return { mode = "Idle", respawnAt = 0, patience = 1, updatedAt = 0 } end
 function Rules.hostile(aNeutral: boolean, bNeutral: boolean, aActive: boolean, bActive: boolean): boolean
 	return (aNeutral and not bNeutral and bActive) or (bNeutral and not aNeutral and aActive)
@@ -80,10 +83,16 @@ function Rules.recovery(tier: number, count: number, spirit: boolean): (number, 
 end
 
 -- Four lane waves per 80-second rotation. Rounding stays in the seal camps.
-function Rules.reward(tier:number, waveGold:number, waveXP:number, slot:number, count:number): {Gold:number, XP:number}
+function Rules.reward(tier:number, waveGold:number, waveXP:number, slot:number, count:number, valley:boolean?): {Gold:number, XP:number}
 	local function share(total:number):number
 		local small=math.round(total*.24/count)
 		return if slot==1 then total-small*(count-1) else small
+	end
+	-- These camps are short detours, accessible without a dedicated jungler.
+	-- Round once per whole camp so juvenile kills never duplicate the budget.
+	if valley then
+		local fraction = if tier >= 4 then 1 elseif tier == 3 then .4 else .3
+		return {Gold=share(math.round(waveGold*fraction)), XP=share(math.round(waveXP*fraction))}
 	end
 	local function amount(wave:number, light:number, medium:number, base:number):number
 		local a,b=math.round(wave*light/base),math.round(wave*medium/base)

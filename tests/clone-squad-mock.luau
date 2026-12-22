@@ -97,6 +97,25 @@ end
 local summons=service()
 local caster=body(0,0,"Hero")
 local player={Character=caster,Parent=players,UserId=1}
+do
+	local wild=body(6,0,"Minion")
+	wild.attributes.RequiresProvocation=true
+	local summon=body(0,0,"Summon")
+	local function pick()
+		return modules.SummonTargeting.choose(summon,summon.root.Position,wild,{acquire=20,pursue=20})
+	end
+	wild.attributes.AIState="Idle"
+	assert(pick()==nil,"a passing clone woke an idle valley camp")
+	wild.attributes.AIState="Chasing"
+	assert(pick()==wild,"clone cannot help clear an engaged camp")
+	wild.attributes.AIState="Returning"
+	assert(pick()==nil,"clone followed a returning camp")
+	wild.attributes.RequiresProvocation=nil
+	wild.attributes.AIState="Idle"
+	assert(pick()==wild,"classic jungle selection changed")
+	wild:Destroy()
+	summon:Destroy()
+end
 local function spawn(n)
 	summons.Reset()
 	assert(modules.NpcStrike.count()==0,"removed clones must not retain attacks")

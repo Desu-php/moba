@@ -6,9 +6,9 @@ local Towers = require("../src/shared/Config/TowerConfig")
 local TowerRules = require("../src/shared/Game/TowerRules")
 local Stats = require("../src/shared/Config/ProgressionConfig")
 
-assert(Plan.Width == 640 and Plan.Depth == 164)
+assert(Plan.Width == 640 and Plan.Depth == 184)
 assert(Plan.Route ~= Classic.Routes.Mid and Plan.Towers.Blue ~= Towers.Positions.Blue.Mid[1])
-assert(#Plan.Covers == 8 and Plan.CoverHeight >= 5)
+assert(#Plan.Covers == 16 and Plan.CoverHeight >= 5)
 assert(Plan.Route[1][1] == -249 and Plan.Route[1][2] == 0)
 assert(Plan.Route[2][1] == -192 and Plan.Route[2][2] == 0,"straight village street")
 assert(not Plan.contains(0/0,0) and not Plan.contains(0,math.huge))
@@ -106,7 +106,29 @@ for _,stone in Plan.Covers do
 		end
 	end
 end
-for z=-50,50 do
+assert(#Plan.Trails==4 and #Plan.Camps==5 and #Plan.Brush==8)
+for _,trail in Plan.Trails do
+	for i=2,#trail do
+		local a,b = trail[i-1],trail[i]
+		for k=0,32 do
+			local x,z = a[1]+(b[1]-a[1])*k/32,a[2]+(b[2]-a[2])*k/32
+			local radius = Plan.TrailWidth/2
+			assert(Plan.contains(x,z,radius) and not Plan.inCover(x,z,radius),"blocked side trail")
+			for _,tree in Plan.Trees do
+				assert((x-tree[1])^2+(z-tree[2])^2 > (radius+3)^2)
+			end
+		end
+	end
+end
+for _,group in {Plan.Camps,Plan.Brush} do
+	for _,p in group do
+		assert(Plan.contains(p[1],p[2],10) and not Plan.inCover(p[1],p[2],10))
+		for _,tower in Plan.Towers do
+			assert((p[1]-tower[1])^2+p[2]^2 > (reach+10)^2)
+		end
+	end
+end
+for z=-Plan.RiverReach+4,Plan.RiverReach-4 do
 	local center, half = Plan.riverCenter(z), Plan.riverHalfWidth(z)
 	near(center,-Plan.riverCenter(-z))
 	near(half,Plan.riverHalfWidth(-z))

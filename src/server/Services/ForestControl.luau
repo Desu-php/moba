@@ -2,6 +2,7 @@
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage").Shared
 local Plan=require(Shared.Game.MapSceneryPlan)
+local Valley=require(Shared.Game.ValleyPlan)
 local Config=require(Shared.Config.JungleConfig)
 local Rules=require(Shared.Game.JungleRules)
 local Origin=require(Shared.Config.MapConfig).Origin
@@ -12,9 +13,15 @@ local Fighters=require(script.Parent.FighterStateService)
 local Field={}
 type Seal={part:BasePart,center:Vector3,team:string?,untilAt:number,claim:string?,since:number}
 local seals:{Seal}={}
+local brushCenters:{Vector3}={}
+local sealDuration,teamDuration=Config.SealDuration,Config.TeamDuration
 local slowed:{[Model]:number}={}
 local nextPulse=0
 local active=false
+local function numeric(source: Instance,key: string,default: number?): number
+	local value=source:GetAttribute(key)
+	return if typeof(value)=="number" then value else default or 0
+end
 local function restore(player:Player,h:number,m:number)
 	local model=player.Character
 	local hp=if model then model:FindFirstChildOfClass("Humanoid") else nil
@@ -39,21 +46,23 @@ local function award(e:Life.Death)
 	if not actor or not player or not model or not Teams.IsParticipant(player) or actor.teamId~=Teams.GetId(model) then return end
 	if e.kind=="Hero" and e.teamId~=actor.teamId then
 		for _,key in {"SpiritUntil","VitalityUntil"} do
-			local expiry=e.model:GetAttribute(key) or 0
+			local expiry=numeric(e.model,key)
 			if expiry>now then
-				model:SetAttribute(key,math.max(expiry,model:GetAttribute(key) or 0));e.model:SetAttribute(key,nil)
+				model:SetAttribute(key,math.max(expiry,numeric(model,key)));e.model:SetAttribute(key,nil)
 			end
 		end
 	elseif Teams.IsNeutral(e.model) then
-		local profile=Config.Profiles[e.model:GetAttribute("ForestKind")]
+		local kind=e.model:GetAttribute("ForestKind")
+		if typeof(kind)~="string" then return end
+		local profile=Config.Profiles[kind]
 		if not profile then return end
 		if profile.teamBuff then
-			workspace:SetAttribute(profile.teamBuff..actor.teamId,now+Config.TeamDuration)
+			workspace:SetAttribute(profile.teamBuff..actor.teamId,now+teamDuration)
 		end
 		if not valid(model) or (model:GetPivot().Position-e.position).Magnitude>70 then return end
-		if profile.seal then model:SetAttribute(profile.seal,now+Config.SealDuration) end
-		local spirit = (model:GetAttribute("SpiritUntil") or 0) > now
-		local health, chakra = Rules.recovery(profile.tier, e.model:GetAttribute("PackSize") or 1, spirit)
+		if profile.seal then model:SetAttribute(profile.seal,now+sealDuration) end
+		local spirit = numeric(model,"SpiritUntil") > now
+		local health, chakra = Rules.recovery(profile.tier, numeric(e.model,"PackSize",1), spirit)
 		restore(player, health, chakra)
 	end
 end
@@ -66,7 +75,7 @@ function Field.strike(kind:string,source:Model,target:Model,now:number)
 	local profile=Config.Profiles[kind]
 	if profile.web then slow(target,"WebUntil",now,1.2)
 	elseif profile.stun then
-		if (source:GetAttribute("SlamAt") or 0)<=now then
+		if numeric(source,"SlamAt")<=now then
 			source:SetAttribute("SlamAt",now+6)
 			local f=Fighters.Get(target)
 			if f then Fighters.StunSpell(f,.45) end
@@ -85,13 +94,19 @@ local function reveal(source:Model)
 		source:SetAttribute("BrushHidden",nil)
 	end
 end
-function Field.start(arena:Folder)
+function Field.start(arena:Folder,valley:boolean)
 	active=true
-	local scenery=arena:FindFirstChild("ShinobiScenery")
-	for i,q in Plan.Seals do
-		local part=if scenery then scenery:FindFirstChild("Scroll"..i) else nil
-		if part and part:IsA("BasePart") then
-			table.insert(seals,{part=part,center=Origin+Vector3.new(q[1],4,q[2]),untilAt=0,since=0})
+	local points=if valley then Valley.Brush else Plan.Brush
+	for i,q in points do brushCenters[i]=Origin+Vector3.new(q[1],4,q[2]) end
+	if valley then
+		sealDuration,teamDuration=Config.ValleySealDuration,Config.ValleyTeamDuration
+	else
+		local scenery=arena:FindFirstChild("ShinobiScenery")
+		for i,q in Plan.Seals do
+			local part=if scenery then scenery:FindFirstChild("Scroll"..i) else nil
+			if part and part:IsA("BasePart") then
+				table.insert(seals,{part=part,center=Origin+Vector3.new(q[1],4,q[2]),untilAt=0,since=0})
+			end
 		end
 	end
 	Life.Died.Event:Connect(award)
@@ -103,7 +118,7 @@ function Field.start(arena:Folder)
 		reveal(source)
 		if target:GetAttribute("EntityKind")=="Hero" then
 			target:SetAttribute("ForestCombatUntil",now+4)
-			if (source:GetAttribute("VitalityUntil") or 0)>now then slow(target,"EmberUntil",now,1.4) end
+			if numeric(source,"VitalityUntil")>now then slow(target,"EmberUntil",now,1.4) end
 		end
 	end)
 end
@@ -113,6 +128,8 @@ function Field.stop()
 		if p.Character then p.Character:SetAttribute("BrushHidden",nil);p.Character:SetAttribute("BrushIndex",nil) end
 	end
 	table.clear(slowed)
+	table.clear(brushCenters)
+	table.clear(seals)
 end
 local function claim(s:Seal,team:string?,now:number)
 	if s.team and now>=s.untilAt then
@@ -144,8 +161,8 @@ function Field.update(now:number)
 		end
 		local pos=m:GetPivot().Position
 		heroes[m]=pos
-		for i,q in Plan.Brush do
-			if (pos-Origin-Vector3.new(q[1],4,q[2])).Magnitude<=10 then bushes[m]=i;break end
+		for i,center in brushCenters do
+			if (pos-center).Magnitude<=10 then bushes[m]=i;break end
 		end
 		m:SetAttribute("BrushIndex",bushes[m])
 	end
@@ -162,7 +179,7 @@ function Field.update(now:number)
 	for m,pos in heroes do
 		local team=Teams.GetId(m)
 		if not team then continue end
-		local hidden=bushes[m]~=nil and (m:GetAttribute("ForestRevealUntil") or 0)<now
+		local hidden=bushes[m]~=nil and numeric(m,"ForestRevealUntil")<now
 		if hidden then
 			for other,b in bushes do if b==bushes[m] and Teams.GetId(other)~=team then hidden=false;break end end
 		end
@@ -176,8 +193,8 @@ function Field.update(now:number)
 		local player=Players:GetPlayerFromCharacter(m)
 		if not player then continue end
 		local h,mana=0,0
-		if (m:GetAttribute("VitalityUntil") or 0)>now and (m:GetAttribute("ForestCombatUntil") or 0)<now then h+=.008 end
-		if (workspace:GetAttribute("Renewal"..team) or 0)>now then h+=.009;mana+=.01 end
+		if numeric(m,"VitalityUntil")>now and numeric(m,"ForestCombatUntil")<now then h+=.008 end
+		if numeric(workspace,"Renewal"..team)>now then h+=.009;mana+=.01 end
 		if seals[2] and seals[2].team==team then
 			h+=.0025;mana+=.004
 			if seals[1].team==team then h+=.003;mana+=.004 end

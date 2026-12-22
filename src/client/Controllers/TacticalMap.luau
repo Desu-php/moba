@@ -23,10 +23,10 @@ local TacticalMap = {}
 local started = false
 
 type Chart = {
-	arena: BasePart, size: Vector3, team: string, classic: boolean, plot: Rules.Plot,
+	arena: BasePart, size: Vector3, team: string, classic: boolean, boss: boolean, plot: Rules.Plot,
 	refresh: (Instance,Model)->(), footprint: (Camera)->(),
 }
-local function draw(button: TextButton, arena: BasePart, team: string, classic: boolean): Chart
+local function draw(button: TextButton, arena: BasePart, team: string, classic: boolean, boss: boolean): Chart
 	local size = arena.Size
 	local origin = arena.Position
 	local plot = Rules.plot(size.X,size.Z,CameraConfig.Yaw,team=="Red")
@@ -88,12 +88,28 @@ local function draw(button: TextButton, arena: BasePart, team: string, classic: 
 				line("Ridge",Vector3.new(a[1],0,sign*a[2]),Vector3.new(b[1],0,sign*b[2]),edge,0,3)
 			end
 		end
+		for _,trail in valley.Trails do
+			for i=2,#trail do
+				local a,b=trail[i-1],trail[i]
+				line("Trail",Vector3.new(a[1],0,a[2]),Vector3.new(b[1],0,b[2]),
+					Color3.fromRGB(126,146,106),valley.TrailWidth,6)
+			end
+		end
 		road(valley.Route,valley.LaneWidth)
 		local reach = valley.halfWidth(0)
 		for i=-2,1 do
 			local z0,z1 = i*reach/2,(i+1)*reach/2
 			line("River",Vector3.new(valley.riverCenter(z0),0,z0),Vector3.new(valley.riverCenter(z1),0,z1),
 				Color3.fromRGB(49,146,161),2*valley.riverHalfWidth((z0+z1)*.5),3)
+		end
+		for i,camp in valley.Camps do
+			local encounter = i==#valley.Camps
+			if encounter and not boss then continue end
+			local f = mark("Camp",if encounter then Color3.fromRGB(255,148,85) else View.Gold,4)
+			f.Position = point(Vector3.new(camp[1],0,camp[2]))
+			local d = if encounter then .022 else .016
+			f.Size = UDim2.new(d,1,d,1)
+			f.Rotation = 45
 		end
 		for _,cover in valley.Covers do
 			local f = mark("Cover",View.Ink,3)
@@ -209,7 +225,7 @@ local function draw(button: TextButton, arena: BasePart, team: string, classic: 
 		end
 		for i=count+1,previous do pool[i].Visible = false end
 	end
-	return {arena=arena, size=size, team=team, classic=classic, plot=plot, refresh=refresh, footprint=footprint}
+	return {arena=arena, size=size, team=team, classic=classic, boss=boss, plot=plot, refresh=refresh, footprint=footprint}
 end
 
 function TacticalMap.Start()
@@ -298,11 +314,12 @@ function TacticalMap.Start()
 				return
 			end
 			local classic = map:GetAttribute("BattlefieldMode")~="SingleLane"
+			local boss = map:GetAttribute("ValleyBossEnabled")==true
 			local chart = scene
-			if not chart or chart.arena~=arena or chart.team~=team or chart.size~=arena.Size or chart.classic~=classic then
+			if not chart or chart.arena~=arena or chart.team~=team or chart.size~=arena.Size or chart.classic~=classic or chart.boss~=boss then
 				release()
 				for _,child in button:GetChildren() do if child~=rim then child:Destroy() end end
-				chart = draw(button,arena,team,classic)
+				chart = draw(button,arena,team,classic,boss)
 				scene = chart
 			end
 			gui.Enabled = true

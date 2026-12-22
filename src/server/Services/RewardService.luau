@@ -48,13 +48,15 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
    local bounty=rewards[kind]
    gold+=bounty.Gold;xp+=bounty.XP
   end
-  minion=JungleRules.reward((event.model:GetAttribute("CampTier") or 1) :: number,gold,xp,(event.model:GetAttribute("PackSlot") or 1) :: number,(event.model:GetAttribute("PackSize") or 1) :: number)
+  minion=JungleRules.reward((event.model:GetAttribute("CampTier") or 1) :: number,gold,xp,
+   (event.model:GetAttribute("PackSlot") or 1) :: number,(event.model:GetAttribute("PackSize") or 1) :: number,
+   Mode.Layout().id=="SingleLane")
   -- Lane proximity never pays a second copy of camp XP.
   for _,sample in samples do sample.inRange=sample.inRange and event.killer~=nil and event.killer.userId==sample.userId end
  end
  local plan = Rules.plan(event, samples, minion, Config.HeroReward, Config.AssistReward, true)
  if event.kind=="Minion" and minion and not Teams.IsNeutral(event.model) then
-  Rules.shareLane(plan,minion.Gold,if Mode.Layout().jungle then Config.ClassicShare else Config.SingleLaneShare)
+  Rules.shareLane(plan,minion.Gold,if Mode.Layout().id=="Classic" then Config.ClassicShare else Config.SingleLaneShare)
  end
  local killer = event.killer
  if event.kind == "Hero" and killer and killer.teamId ~= event.teamId then
@@ -88,7 +90,8 @@ function Reward.Update(now: number)
  if nextPassive == 0 then nextPassive = state.startedAt + Config.PassiveInterval end
  if now < nextPassive then return end
  nextPassive = now + Config.PassiveInterval
- for _, player in Players:GetPlayers() do Economy.AddGold(player, if Mode.Layout().jungle then Config.PassiveGold else Config.SingleLanePassive, "Passive") end
+ local amount = if Mode.Layout().id=="Classic" then Config.PassiveGold else Config.SingleLanePassive
+ for _, player in Players:GetPlayers() do Economy.AddGold(player, amount, "Passive") end
 end
 function Reward.Reset() nextPassive = 0; table.clear(awarded); table.clear(teamKills); Life.ResetHistory() end
 function Reward.Start(heroKill: RemoteEvent, lastHitGold: RemoteEvent)

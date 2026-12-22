@@ -35,7 +35,15 @@ assert(arena.CanCollide and arena.CanQuery and arena.Anchored)
 assert(#child(map,"Bases"):GetChildren()==2 and #towers:GetChildren()==(if single then 2 else 18))
 assert(#waypoints:GetChildren()==(if single then 1 else 3))
 assert((map:FindFirstChild("JunglePaths")==nil)==single)
-assert((map:FindFirstChild("ShinobiScenery")==nil)==single)
+local scenery=child(map,"ShinobiScenery")
+if single then
+	for i,p in Valley.Trees do
+		local trunk=part(child(scenery,"BankTree"..i),"Trunk")
+		local offset=trunk.Position-origin
+		assert(trunk.CanCollide and math.abs(offset.X-p[1])<.01 and math.abs(offset.Z-p[2])<.01)
+	end
+	assert(not scenery:FindFirstChild("Scroll1"))
+end
 local positions = Towers.Positions :: {[string]: {[string]: {{number}}}}
 for lane, route in routes do
 	local markers = child(waypoints,lane)
@@ -110,7 +118,17 @@ if single then
 			end
 		end
 	end
-	params.FilterDescendantsInstances = {ground,towers,decorations}
+	params.FilterDescendantsInstances = {ground,towers,decorations,scenery}
+	for _,trail in Valley.Trails do
+		for i=2,#trail do
+			local a,b=trail[i-1],trail[i]
+			local p=origin+Vector3.new(a[1],4,a[2])
+			local delta=Vector3.new(b[1]-a[1],0,b[2]-a[2])
+			local hit=workspace:Blockcast(CFrame.new(p),Vector3.new(8,4,8),delta,params)
+			assert(not hit,if hit then hit.Instance:GetFullName() else "blocked flank")
+			sweeps+=1
+		end
+	end
 	for i,p in Valley.Covers do
 		local center = origin+Vector3.new(p[1],5.5,p[2])
 		local hit = workspace:Raycast(center-Vector3.xAxis*8,Vector3.xAxis*16,params)

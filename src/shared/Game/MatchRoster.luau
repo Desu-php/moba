@@ -1,6 +1,7 @@
 --!strict
 -- Round-scoped roster aggregate. Roblox Players, attributes and phase timing
 -- belong to adapters; this module owns membership, capacity and readiness.
+local Battlefields = require("../Config/Battlefields")
 export type Member = { teamId: string, connected: boolean, slot: number, arrival: number }
 export type State = {
 	order: { string }, capacity: number, locked: boolean, mode: string,
@@ -17,7 +18,7 @@ function Roster.new(ids: { string }, capacity: number?): State
 		assert(id ~= "" and not seen[id], "Team IDs must be nonempty and unique")
 		seen[id] = true
 	end
-	return { order = table.clone(ids), capacity = limit, mode = "Classic", locked = false, members = {}, slots = {}, closed = {}, arrivals = 0 }
+	return { order = table.clone(ids), capacity = limit, mode = Battlefields.DefaultMode, locked = false, members = {}, slots = {}, closed = {}, arrivals = 0 }
 end
 
 function Roster.counts(state: State): { [string]: number }
@@ -85,9 +86,14 @@ function Roster.host(state: State): number?
 end
 
 function Roster.setMode(state: State, userId: number, mode: unknown): boolean
-	if state.locked or Roster.host(state) ~= userId or (mode ~= "Classic" and mode ~= "SingleLane") then return false end
-	state.mode = mode
-	return true
+	if state.locked or Roster.host(state) ~= userId then return false end
+	for _, card in Battlefields.Cards do
+		if mode == card.Id then
+			state.mode = card.Id
+			return true
+		end
+	end
+	return false
 end
 
 function Roster.setClosed(state: State, slot: number, closed: boolean): boolean

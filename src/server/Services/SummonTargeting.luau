@@ -58,6 +58,9 @@ function Targeting.choose(actor: Model, point: Vector3, current: Model?, profile
 		if distance > limit or (ownerPoint and profile.leash and (root.Position - ownerPoint).Magnitude > profile.leash) then return end
 		local kind = model:GetAttribute("EntityKind")
 		if kind ~= "Hero" and kind ~= "Minion" and kind ~= "Summon" then return end
+		-- A convoy passing through the valley must not wake a camp. Once a
+		-- player engages it, clones can join the fight through normal targeting.
+		if kind=="Minion" and model:GetAttribute("RequiresProvocation") and model:GetAttribute("AIState")~="Chasing" then return end
 		local score = distance + (if counts then (counts[model] or 0) * Policy.CrowdCost else 0)
 			- (if kind == "Hero" then 5 else 0) - (if model == current then Policy.SwitchMargin else 0)
 		if tactics and ownerPoint then

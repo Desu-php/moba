@@ -67,7 +67,7 @@ local function toggle(p: ParticleEmitter, enabled: boolean)
 end
 
 local function cascade(parent: Instance, floor: Vector3)
-	local lip = anchor(parent,"Falls",floor+V(0,0,-56),V(31,1,2))
+	local lip = anchor(parent,"Falls",floor+V(0,0,-Plan.RiverReach-2),V(31,1,2))
 	local function sheet(x: number, offset: number, width: number, color: Color3): Beam
 		-- The X axes are tangents to the falling sheet. The Y axes keep its
 		-- width across the gorge, including when viewed from the other team.
@@ -174,7 +174,7 @@ local function wake(root: Part)
 			local body = hero and hero:FindFirstChild("HumanoidRootPart")
 			if body and body:IsA("BasePart") and body.AssemblyLinearVelocity.Magnitude > 3 then
 				local p = body.Position - root.Position
-				if p.Y > 1 and p.Y < 4.8 and math.abs(p.Z) < 52 and p.X*p.X + p.Z*p.Z > 13^2
+				if p.Y > 1 and p.Y < 4.8 and math.abs(p.Z) < Plan.RiverReach-2 and p.X*p.X + p.Z*p.Z > 13^2
 					and math.abs(p.X - Plan.riverCenter(p.Z)) < Plan.riverHalfWidth(p.Z)-2
 					and CameraRules.intersects(view,body.Position,2) then
 					point = V(p.X,surface+.04,p.Z)
@@ -202,19 +202,19 @@ local function currents(parent: Instance, floor: Vector3)
 		beam.Enabled = false
 		local side = if i%2 == 0 then -1 else 1
 		table.insert(waves,{
-			a=a, b=b, beam=beam, long=long, start=i*104/21,
+			a=a, b=b, beam=beam, long=long, start=i*Plan.Depth/21,
 			speed=rng:NextNumber(3,6), half=rng:NextNumber(.65,1.93),
 			bank=side*rng:NextNumber(.09,.82),
 		})
 	end
 	local active = false
 	return function(now: number, eye: Vector3, view: CameraRules.View?)
-		local visible = (eye-floor).Magnitude < 184 and CameraRules.intersects(view,floor,61)
+		local visible = (eye-floor).Magnitude < 184 and CameraRules.intersects(view,floor,Plan.RiverReach+8)
 		if not active and not visible then return end
 		active = visible
 		steps(now,visible,view)
 		for _, wave in waves do
-			local z = (wave.start+wave.speed*now)%104 - 52
+			local z = (wave.start+wave.speed*now)%Plan.Depth - Plan.RiverReach
 			local x = Plan.riverCenter(z) + Plan.riverHalfWidth(z)*wave.bank
 			local p = V(x,surface,z)
 			local show = visible and x*x+z*z > 14^2 and CameraRules.intersects(view,floor+p,3)

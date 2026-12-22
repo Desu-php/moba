@@ -59,6 +59,24 @@ function MapScenery.RestoreTrees()
 	end
 	table.clear(felled)
 end
+-- Only the planted trees participate in combat. Valley ground art and
+-- non-solid concealment foliage are drawn locally from the same plan.
+function MapScenery.Valley(map: Instance)
+	local valley = require(Shared.Game.ValleyPlan)
+	local root = Instance.new("Folder")
+	root.Name = "ShinobiScenery"
+	root:SetAttribute("GeneratedScenery",true)
+	for i,p in valley.Trees do
+		local height = if p[2]<0 then 14 else 11
+		plant(root,{
+			name="BankTree"..i, x=p[1], y=1+height/2, z=p[2], sx=3.8, sy=height, sz=3.8,
+			yaw=(p[1]*17+p[2]*11)%360, palette=if p[1]<0 then "Bark" else "Ash",
+			shape="Cylinder", material="Wood", solid=true,
+		},if p[2]<0 then "Cedar" else "Forked")
+	end
+	root.Parent = map
+end
+
 function MapScenery.Ensure(map: Folder)
 	-- Authored maps own their appearance. Only decorate this generator's layout.
 	if map:GetAttribute("AuthoredSurvivalMap") == true then return end

@@ -3,11 +3,27 @@
 -- Templates contain only the original mesh geometry, with the trunk foot at the local origin.
 local treeModels = script.Parent:WaitForChild("ForestModels")
 local ForestTrees = {}
-function ForestTrees.crown(parent: Instance, name: string, frame: CFrame, size: Vector3, color: Color3)
+function ForestTrees.crown(parent: Instance, name: string, frame: CFrame, size: Vector3, color: Color3): MeshPart
 	local mesh = (treeModels:WaitForChild("Cedar"):WaitForChild("Leaves") :: MeshPart):Clone()
 	mesh.Name=name
 	mesh.CFrame,mesh.Size,mesh.Color,mesh.Material=frame,size,color,Enum.Material.SmoothPlastic
 	mesh.Parent=parent
+	return mesh
+end
+
+-- The same ten-stud foliage footprint is used for both battlefields.
+function ForestTrees.brush(root: Instance, origin: Vector3, patches: {{number}})
+	for i,q in patches do
+		local c=CFrame.new(origin+Vector3.new(q[1],0,q[2]))
+		local base=if q[1]<0 then Color3.fromRGB(61,106,55) else Color3.fromRGB(67,88,72)
+		for j=0,10 do
+			local a,r=j*2.4,math.sqrt(j)*2.45
+			local cf=c*CFrame.new(math.sin(a)*r,1.9,math.cos(a)*r)*CFrame.Angles(0,a,.28)
+			local leaf=ForestTrees.crown(root,"Brush"..i.."_"..j,cf,Vector3.new(8,7+j%3,7),
+				if j%3==0 then Color3.fromRGB(136,169,76) else base)
+			leaf:SetAttribute("Bush",i)
+		end
+	end
 end
 function ForestTrees.draw(parent: Instance, style: string, foot: CFrame, height: number, maxRadius: number?, ash: boolean, shade: number, accent: Color3?): Vector3
 	local template = treeModels:FindFirstChild(style) :: Folder

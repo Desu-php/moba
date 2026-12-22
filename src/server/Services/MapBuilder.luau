@@ -97,7 +97,7 @@ function MapBuilder.Complete(map: Folder)
 			end
 		end
 	end
-	if layout.jungle then junglePaths(map) end
+	if layout.id == "Classic" then junglePaths(map) end
 	for _, team in Mode.Teams do
 		local teamPoints = spawns:FindFirstChild(team.Id)
 		assert(teamPoints)
@@ -109,7 +109,7 @@ function MapBuilder.Complete(map: Folder)
 		end
 	end
 	TowerFactory.Build(map)
-	if layout.jungle then MapScenery.Ensure(map) end
+	if layout.id == "Classic" then MapScenery.Ensure(map) end
 	map:SetAttribute("BattlefieldMode", layout.id)
 	map:SetAttribute("BattlefieldReady", true)
 end

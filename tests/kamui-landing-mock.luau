@@ -103,12 +103,12 @@ assert(Landing.resolve(owner,target.Position,target).X==36)
 assert(Landing.findFree(owner,target.Position,target).X==40)
 map.BattlefieldMode="SingleLane"
 arena.Size=v(Valley.Width,2,Valley.Depth)
-assert(resolve(0,50) and not resolve(0,55) and not resolve(0,-55) and not resolve(0,90))
+assert(resolve(0,55) and resolve(0,-55) and resolve(0,90) and not resolve(0,93))
 local court,pass=Valley.Width/2-40,Valley.Towers.Red[1]
 assert(resolve(court,75) and not resolve(court,83))
 assert(not resolve(Valley.Width/2+1,0))
 assert(resolve(pass,35) and not resolve(pass,39))
-assert(Landing.clamp(v(0,36,-80)).Z==-52 and Landing.clamp(v(court,36,88)).Z==80)
+assert(Landing.clamp(v(0,36,-100)).Z==-90 and Landing.clamp(v(court,36,88)).Z==80)
 for _,side in {-1,1} do
 	for x=-Valley.Width/2,Valley.Width/2,2 do
 		local z=Valley.halfWidth(x)*side
@@ -125,8 +125,8 @@ for _,rock in Valley.Covers do
 end
 -- A streamed or slightly offset Arena must use local, not world, X/Z.
 arena.Position=v(30,32,-12)
-assert(resolve(30,39) and not resolve(30,44))
-assert(Landing.clamp(v(30,36,500)).Z==40)
+assert(resolve(30,76) and not resolve(30,81))
+assert(Landing.clamp(v(30,36,500)).Z==78)
 arena.Position=v(0,32,0)
 map.BattlefieldMode="Classic"
 arena.Size=v(820,2,620)

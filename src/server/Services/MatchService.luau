@@ -27,6 +27,7 @@ local TowerConfig = require(Shared.Config.TowerConfig)
 local Ability = require(script.Parent.AbilityService)
 local Fighters = require(script.Parent.FighterStateService)
 local Jungle = require(script.Parent.JungleService)
+local JungleRules = require(Shared.Game.JungleRules)
 local Guards = require(script.Parent.GuardService)
 local DefenseSight = require(script.Parent.DefenseSight)
 local Pacing = require(Shared.Game.MatchPacingRules)
@@ -176,9 +177,14 @@ function MatchService.Start(arrivals: {Player}?)
 	-- attacks; process each due phase at most once with current server time.
 	local function buildBattlefield()
 		Mode.SetLayout(Teams.MatchMode())
+		local valley = Mode.Layout().id == "SingleLane"
+		if valley then
+			-- Freeze eligibility with the starting roster, before clients draw the map.
+			arena:SetAttribute("ValleyBossEnabled", JungleRules.valleyBoss(initial.teams.Blue.count, initial.teams.Red.count))
+		end
 		Builder.Complete(arena)
 		Towers.Start(arena)
-		if Mode.Layout().jungle then Jungle.Start(arena) end
+		Jungle.Start(arena, valley)
 		replicated:SetAttribute("MatchMode", Teams.MatchMode())
 	end
 	if not Mode.RequiresHeroSelection() then buildBattlefield() end
@@ -203,7 +209,7 @@ function MatchService.Start(arrivals: {Player}?)
 				Teams.LockRoster()
 				if Mode.RequiresHeroSelection() then buildBattlefield() end
 				local layout = Mode.Layout()
-				phases = #layout.lanes + (if layout.jungle then 1 else 0)
+				phases = #layout.lanes + 1
 				spacing = MinionConfig.UpdateInterval / phases
 				phase, cycleStart = phases + 1, 0
 				Teams.BeginCombat()

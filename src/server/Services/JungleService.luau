@@ -23,7 +23,7 @@ type Member={
 type Threat={life:any, untilAt:number, retainUntil:number}
 type Camp={
 	id:string, kind:string, home:Vector3, logic:Rules.Camp, model:Model?, target:Model?,
-	members:{Member}, threats:{[Model]:Threat}, first:number, returnAt:number, marker:Part,
+	members:{Member}, threats:{[Model]:Threat}, first:number, respawn:number, returnAt:number, marker:Part,
 }
 local Jungle={}
 local camps:{Camp}={}
@@ -57,6 +57,7 @@ end
 
 local folder:Folder?=nil
 local running=false
+local inValley=false
 local profiles=Config.Profiles
 function Jungle.GetAll():{Camp} return camps end
 local function remove(m:Member)
@@ -80,6 +81,7 @@ local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
 		model:SetAttribute("CampHome",c.home);model:SetAttribute("NeutralCampId",c.id);model:SetAttribute("RoundId",roundId)
 		model:SetAttribute("ForestKind",c.kind);model:SetAttribute("PackSlot",slot)
 		model:SetAttribute("PackSize",p.count);model:SetAttribute("CampTier",p.tier)
+		if inValley then model:SetAttribute("RequiresProvocation",true) end
 		model:SetAttribute("AIState","Idle")
 		local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
 		hp.DisplayName=if small then p.young or p.name else p.name
@@ -101,28 +103,35 @@ function Jungle.Stop()
 	end
 	Field.stop()
 end
-function Jungle.Start(arena:Folder)
+function Jungle.Start(arena:Folder, valley:boolean)
 	if folder then return end
+	inValley=valley
 	local f=Instance.new("Folder");f.Name="JungleCamps";f.Parent=workspace;folder=f
 	local markers=Instance.new("Folder");markers.Name="Jungle";markers.Parent=arena
-	for _,def in Config.Camps do
+	local definitions=if valley then Config.ValleyCamps else Config.Camps
+	for _,def in definitions do
+		local boss=profiles[def.Kind].tier>=4
+		if valley and boss and not arena:GetAttribute("ValleyBossEnabled") then continue end
 		local home=Origin+def.Offset
 		local marker=Instance.new("Part");marker.Name=def.Id;marker.Anchored=true
 		marker.CanCollide=false;marker.CanQuery=false;marker.CanTouch=false
-		local diameter=if def.First>0 then 32 else 22
+		local diameter=if boss then 32 else 22
 		marker.Shape=Enum.PartType.Cylinder;marker.Size=Vector3.new(.12,diameter,diameter)
 		marker.CFrame=CFrame.new(home-Vector3.yAxis*2.79)*CFrame.Angles(0,0,math.pi/2)
-		marker.Color=if def.First>0 then Color3.fromRGB(79,65,73) else Color3.fromRGB(115,91,59)
+		marker.Color=if boss then Color3.fromRGB(79,65,73) else Color3.fromRGB(115,91,59)
+		-- The valley surface already paints each clearing and the pool.
+		-- Keep the timer anchor separate from the visible ground.
+		if valley then marker.Transparency=1;marker.CastShadow=false end
 		marker.Material=Enum.Material.Ground;marker:SetAttribute("Kind",def.Kind);marker.Parent=markers
 		local logic=Rules.new()
 		Rules.die(logic,0,0)
-		local camp:Camp={id=def.Id,kind=def.Kind,first=def.First,home=home,marker=marker,
+		local camp:Camp={id=def.Id,kind=def.Kind,first=def.First,respawn=def.Respawn,home=home,marker=marker,
 			logic=logic,members={},threats={},returnAt=0}
 		table.insert(camps,camp)
 		byId[camp.id]=camp
 	end
 	running=true
-	Field.start(arena)
+	Field.start(arena,valley)
 	Damage.Applied.Event:Connect(function(attacker:Model,target:Model,amount:number,roundId:number?)
 		if not running or amount<=0 or not Teams.IsNeutral(target) or target:GetAttribute("RoundId")~=roundId then return end
 		local c=byId[target:GetAttribute("NeutralCampId") :: string]
@@ -265,7 +274,7 @@ local function updateCamp(c:Camp,now:number,elapsed:number,roundId:number)
 	if not c.model then
 		forget(c)
 		if #c.members==0 then
-			Rules.die(c.logic,now,(if c.first>0 then Config.BossRespawn else Config.RespawnDelay)-Config.CorpseLifetime)
+			Rules.die(c.logic,now,c.respawn-Config.CorpseLifetime)
 			c.marker:SetAttribute("SpawnAt",c.logic.respawnAt)
 		end
 		return

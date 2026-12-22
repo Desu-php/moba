@@ -101,17 +101,7 @@ local function build(root:Folder)
 			end
 		end
 	end
-	for i,q in plan.Brush do
-		local c=CFrame.new(q[1],0,q[2])
-		for j=0,10 do
-			local a=j*2.4;local r=math.sqrt(j)*2.45
-			local cf=c*CFrame.new(math.sin(a)*r,1.9,math.cos(a)*r)*CFrame.Angles(0,a,.28)
-			Trees.crown(root,"Brush",cf+origin,V(8,7+j%3,7),if j%3==0 then Color3.fromRGB(136,169,76) elseif q[1]<0 then Color3.fromRGB(61,106,55) else Color3.fromRGB(67,88,72))
-			local leaf=root:FindFirstChild("Brush") :: MeshPart
-			leaf.Name="Brush"..i.."_"..j
-			leaf:SetAttribute("Bush",i)
-		end
-	end
+	Trees.brush(root,origin,plan.Brush)
 	for i,q in plan.Seals do
 		local c=CFrame.new(q[1],.26,q[2])*CFrame.Angles(0,0,math.pi/2)
 		part("SealBase",c,V(.38,17,17),slate,Enum.Material.Slate,false,Enum.PartType.Cylinder)

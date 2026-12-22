@@ -2,6 +2,11 @@
 assert(game:GetService("RunService"):IsStudio())
 local deadline=os.clock()+40
 local p=game.Players:GetPlayers()[1] or game.Players.PlayerAdded:Wait() local S=game.ServerScriptService.Server.Services local match=require(S.MatchService) local heroes=require(S.HeroService) local dev=require(S.DeveloperCommandService)
+local teams=require(S.TeamService)
+while not teams.IsParticipant(p) do assert(os.clock()<deadline,"Lobby timed out"); task.wait(.1) end
+if teams.MatchMode()~="Classic" then
+ assert(teams.SetLobbyMode(p,"Classic"),"Run ForestSolo before launching the match")
+end
 repeat assert(os.clock()<deadline,"Start timed out");dev.Execute(p,"solo") heroes.TrySelect(p,"OrangeNinja") task.wait(.25) until match.GetState().phase=="InProgress"
 task.wait(.7)
 local m=p.Character local root=m.HumanoidRootPart root:SetNetworkOwner(nil)

@@ -13,6 +13,41 @@ assert(count==32 and #config.Camps==14)
 local stage = Instance.new("Folder")
 stage.Name = "FaunaPreview"
 stage.Parent = workspace
+local rigs = {}
+local function verify(rig)
+	local art = rig.model.Wildlife
+	rig.animate(9,.06)
+	local detailed = art:GetAttribute("Detailed")
+	local parts = art:GetChildren()
+	local kind = rig.model.Name
+	local source = game.Players.LocalPlayer.PlayerScripts.Client.Controllers.WildlifeMedia[kind]
+	local lash = kind=="Toad" or kind=="Spider"
+	if detailed then
+		assert(#parts==#source.Surfaces:GetChildren()+(if lash then 1 else 0),kind)
+	else
+		assert(#parts>=10 and #parts<=55,kind)
+	end
+	assert(art:FindFirstChild("head0") and (art:FindFirstChild("lash0")~=nil)==lash,kind)
+	local poses = {}
+	for _,time in {9,9.88,10.14,11} do
+		rig.model:SetAttribute("CampWindupUntil",if time==9.88 then 10 else nil)
+		rig.animate(time,.06)
+		local changed = false
+		for _,part in parts do
+			assert(part.Anchored and part.Massless and not part.CanCollide and not part.CanQuery and not part.CanTouch)
+			assert((part.Position-rig.root.Position).Magnitude<15,kind)
+			if part.Name=="lash0" then
+				assert((part.Transparency==0)==(time==10.14),kind)
+			else
+				assert(part:IsA("MeshPart")==detailed,kind)
+			end
+			if poses[part] and part.CFrame~=poses[part] then changed=true end
+			poses[part] = part.CFrame
+		end
+		assert(time==9 or changed,kind)
+	end
+	return detailed
+end
 local ok,err = xpcall(function()
 	for i,kind in kinds do
 		local p = config.Profiles[kind]
@@ -30,24 +65,31 @@ local ok,err = xpcall(function()
 			root.CFrame = CFrame.new(((i-1)%4-1.5)*12,303,if i>4 then -9 else 8)*CFrame.Angles(0,math.rad(148),0)
 			root.Parent = model
 			local animate = skin(model,root,kind)
-			local parts = model.Wildlife:GetChildren()
-			assert(#parts>=10 and #parts<=55,kind)
-			local poses = {}
-			for _,time in {9,10.14,11} do
-				animate(time,.06)
-				local changed = false
-				for _,part in parts do
-					assert(part.Anchored and not part.CanCollide and not part.CanQuery and not part.CanTouch)
-					assert((part.Position-root.Position).Magnitude<15,kind)
-					if poses[part] and part.CFrame~=poses[part] then changed=true end
-					poses[part] = part.CFrame
-				end
-				assert(time==9 or changed,kind)
-			end
-			if slot==2 then model:Destroy() end
+			local rig = {model=model, root=root, animate=animate}
+			table.insert(rigs,rig)
+			verify(rig)
 		end
+	end
+	assert(#rigs==12)
+	-- Test the first visible tick after the bake and the subsequent warm
+	-- cache. For a deliberate API-denied run set the attribute before Play.
+	local expectDetails = workspace:GetAttribute("TestPrimitiveWildlife")~=true
+	local deadline = os.clock()+30
+	repeat
+		task.wait(.1)
+		local ready = 0
+		for _,rig in rigs do
+			rig.animate(11,.06)
+			if rig.model.Wildlife:GetAttribute("Detailed") then ready+=1 end
+		end
+	until not expectDetails or ready==#rigs or os.clock()>=deadline
+	for _,rig in rigs do
+		assert(verify(rig)==expectDetails,rig.model.Name.." unexpected detail level")
+		rig.model.Wildlife:Destroy()
+		rig.animate = skin(rig.model,rig.root,rig.model.Name)
+		assert(verify(rig)==expectDetails,rig.model.Name.." cache mismatch")
 	end
 end,debug.traceback)
 stage:Destroy()
 assert(ok,err)
-print("PASS Forest wildlife: 8 leaders, 4 juvenile forms, strikes, recovery and collision isolation")
+print("PASS Forest wildlife: 8 leaders, 4 juvenile forms, strikes, recovery, collision isolation and template reuse")
