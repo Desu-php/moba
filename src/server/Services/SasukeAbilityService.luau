@@ -99,7 +99,11 @@ local function off(s:any)
  Fire.Cancel(s,clock());s.model:SetAttribute("AmaterasuCoatingUntil",0)
  if s.blackArea then s.blackArea.controlUntil=0 end;s.model:SetAttribute("AmaterasuControlUntil",0)
  s.mode=0;s.held=false;s.spheres={};s.sphereGoal=nil
- if s.technique and s.technique.id=="KirinPrepare" then s.kirinAt=0;s.kirinUntil=0;emit(s,"KirinPrepareEnd",s.model:GetPivot().Position,0,.1) end
+ if s.technique and s.technique.id=="KirinPrepare" then
+  s.kirinAt=0;s.kirinUntil=0
+  s.model:SetAttribute("SasukeCastPoseUntil",0)
+  emit(s,"KirinPrepareEnd",s.model:GetPivot().Position,0,.1)
+ end
  s.technique=nil;s.pendingUntil=s.nagashiUntil or 0
  local f=Fighters.Get(s.model);if f then Fighters.LockCast(f,s.pendingUntil) end
  emit(s,"ChibakuEnd",s.model:GetPivot().Position,0,.1)

@@ -29,9 +29,17 @@ for name,meta in data do
 end
 local Poses=require(game.ReplicatedStorage.Shared.Combat.HeroPoses)
 local joints=clip("A",0)
+local ground={FloorMaterial=Enum.Material.Grass}
+local air={FloorMaterial=Enum.Material.Air}
+-- Only the airborne fan replaces the legs. An obstructed jump keeps its stride.
+m:SetAttribute("ItachiCast","ItachiJump");m:SetAttribute("ItachiCastAt",10);m:SetAttribute("ItachiDuration",D.castDuration("ItachiJump"))
+for _,floor in {ground,air} do
+ local fan,_,tucked=Motion.sample(m,10.23,"Run",0,nil,nil,floor,0)
+ assert(tucked==(floor==air) and (fan.RightHip~=nil)==tucked,"fan knee tuck")
+end
 local function target(at,mode)
  local pose=Poses.sample(mode,at,0)
- local p,w=Motion.sample(m,at,mode,0,nil,nil,mode=="Run",0)
+ local p,w=Motion.sample(m,at,mode,0,nil,nil,ground,0)
  local result={}
  for key in joints do
   local v=pose[key]

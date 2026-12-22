@@ -17,8 +17,9 @@ function Casts.resolve(id: string?, now: number, at: number, busy: number, guard
 			key = "GunbaiGuard"
 			finish = guard
 		elseif spell.line == "MadaraFire" then
-			key = "MadaraFire"
-			finish = if busy > at then busy else at + 46/30
+			key = spell.id
+			-- The ash persists on the ground after its brief sweeping gesture.
+			finish = if id == "AshConceal" then at + 1.05 else busy
 		elseif spell.line == "MadaraWood" then
 			key = "ShadowClones"
 			finish = math.max(busy, at + 1.5)
@@ -43,9 +44,8 @@ function Casts.resolve(id: string?, now: number, at: number, busy: number, guard
 end
 
 function Casts.apply(key: string, phase: number, pose: Pose): Pose
-	if key == "MadaraFire" then
-		return SharedCasts.sample("SasukeFireball", phase, pose)
-	elseif key == "MadaraEye" or key == "MadaraSusanoo" or key == "Chibaku" then
+	if (Spells[key] and Spells[key].line == "MadaraFire")
+		or key == "MadaraEye" or key == "MadaraSusanoo" or key == "Chibaku" then
 		return SharedCasts.sample(key, phase, pose)
 	elseif key == "GunbaiGuard" then
 		-- Right hand ahead of the breastplate, blade upright, off hand braced.

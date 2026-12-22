@@ -5,10 +5,33 @@ local Encoding = game:GetService("EncodingService")
 local TILE, COLUMNS = 128, 8
 local WIDTH, HEIGHT = TILE * COLUMNS, TILE * 4
 type Strip = { color: ColorSequence, alpha: NumberSequence }
-export type Sprite = { label: ImageLabel?, gradients: {UIGradient}, tile: number }
+export type Sprite = { label: ImageLabel?, gradients: {UIGradient}, tile: number, transparency: number? }
 
 local Atlas = {}
-function Atlas.new(owner: ModuleScript, rows: number)
+
+-- Apply the same fade to the entire sprite without changing its cached
+-- per-pixel transparency. For a UIGradient, the parent supplies that factor.
+function Atlas.opacity(sprite: Sprite, transparency: number)
+	if sprite.transparency == transparency then return end
+	sprite.transparency = transparency
+	if sprite.label then
+		sprite.label.ImageTransparency = transparency
+	else
+		for _, gradient in sprite.gradients do
+			local row = gradient.Parent :: Frame
+			row.BackgroundTransparency = transparency
+		end
+	end
+end
+
+local empty: Strip = {color = ColorSequence.new(Color3.new(1, 1, 1)), alpha = NumberSequence.new(1)}
+local clear, opaque = {}, {}
+for i = 0, 15 do
+	clear[i] = NumberSequenceKeypoint.new(i/15, 1)
+	opaque[i] = NumberSequenceKeypoint.new(i/15, 0)
+end
+
+function Atlas.new(owner: ModuleScript, rows: number, readPacked: (() -> buffer)?, simple: boolean?)
 	local segments = rows / 16
 	local block = TILE / rows
 	local pixels: buffer?
@@ -16,13 +39,20 @@ function Atlas.new(owner: ModuleScript, rows: number)
 	local initialized = false
 
 	local stripCache: {[number]: {Strip}} = {}
+	local decoded = 0
 	local function loadAtlas()
 		if initialized then return end
-		local encoded = (owner:WaitForChild("Atlas") :: StringValue).Value
-		local rgba = Encoding:DecompressBuffer(Encoding:Base64Decode(buffer.fromstring(encoded)), Enum.CompressionAlgorithm.Zstd)
+		local rgba: buffer
+		if readPacked then
+			rgba = readPacked()
+		else
+			local encoded = (owner:WaitForChild("Atlas") :: StringValue).Value
+			rgba = Encoding:DecompressBuffer(Encoding:Base64Decode(buffer.fromstring(encoded)), Enum.CompressionAlgorithm.Zstd)
+		end
 		assert(buffer.len(rgba) == WIDTH * HEIGHT * 4, "Invalid effect atlas dimensions")
 		-- The same baked frames also render in places where editable images are disabled.
 		local ok, result = pcall(function(): EditableImage?
+			if simple then return nil end
 			local texture = AssetService:CreateEditableImage({Size = Vector2.new(WIDTH, HEIGHT)})
 			if texture then texture:WritePixelsBuffer(Vector2.zero, texture.Size, rgba) end
 			return texture
@@ -36,36 +66,55 @@ function Atlas.new(owner: ModuleScript, rows: number)
 		if stripCache[tile] then return stripCache[tile] end
 		local rgba = pixels :: buffer
 		local x0, y0 = tile % COLUMNS * TILE, math.floor(tile / COLUMNS) * TILE
-		local result: {Strip} = {}
-		-- Average premultiplied colors so transparent pixels do not darken the edges.
+		local result = table.create(rows * segments) :: {Strip}
+		local maxAlpha = block * block * 255
+		local stride = WIDTH * 4
+		local first = (y0 * WIDTH + x0) * 4
+		-- Preserve every sample, but avoid RGB reads where the cel is clear.
+		-- Omit transparent color stops so the lit edge fades to air, not black.
 		for y = 0, rows - 1 do
 			for half = 0, segments - 1 do
-				local colors, opacity = {}, {}
+				local colors: {ColorSequenceKeypoint} = {}
+				local opacity = table.create(16) :: {NumberSequenceKeypoint}
+				local start = first + (y * stride + half * 16 * 4) * block
 				for i = 0, 15 do
 					local red, green, blue, alpha = 0, 0, 0, 0
-					for dy = 0, block - 1 do
-						local offset = ((y0 + y * block + dy) * WIDTH + x0 + (half * 16 + i) * block) * 4
-						for dx = 0, block - 1 do
-							local p = offset + dx * 4
+					local x = start + i * block * 4
+					for offset = x, x + (block - 1) * stride, stride do
+						for p = offset, offset + (block - 1) * 4, 4 do
 							local a = buffer.readu8(rgba, p + 3)
+							if a == 0 then continue end
 							alpha += a
 							red += a * buffer.readu8(rgba, p)
 							green += a * buffer.readu8(rgba, p + 1)
 							blue += a * buffer.readu8(rgba, p + 2)
 						end
 					end
-					local weight = math.max(1, alpha)
-					table.insert(colors, ColorSequenceKeypoint.new(i/15, Color3.fromRGB(red/weight, green/weight, blue/weight)))
-					table.insert(opacity, NumberSequenceKeypoint.new(i/15, 1 - alpha/(block*block*255)))
+					if alpha == 0 then
+						opacity[i + 1] = clear[i]
+					else
+						local color = Color3.fromRGB(red/alpha, green/alpha, blue/alpha)
+						if #colors == 0 and i > 0 then table.insert(colors, ColorSequenceKeypoint.new(0, color)) end
+						table.insert(colors, ColorSequenceKeypoint.new(i/15, color))
+						opacity[i + 1] = if alpha == maxAlpha then opaque[i] else NumberSequenceKeypoint.new(i/15, 1 - alpha/maxAlpha)
+					end
 				end
-				table.insert(result, {color = ColorSequence.new(colors), alpha = NumberSequence.new(opacity)})
+				local last = colors[#colors]
+				if not last then
+					table.insert(result, empty)
+				else
+					if last.Time < 1 then table.insert(colors, ColorSequenceKeypoint.new(1, last.Value)) end
+					table.insert(result, {color = ColorSequence.new(colors), alpha = NumberSequence.new(opacity)})
+				end
 			end
 		end
 		stripCache[tile] = result
+		decoded += 1
+		if decoded == COLUMNS * HEIGHT / TILE then pixels = nil end
 		return result
 	end
 
-	local function makeSprite(gui: BillboardGui | SurfaceGui): Sprite
+	local function makeSprite(gui: BillboardGui | SurfaceGui | Frame): Sprite
 		loadAtlas()
 		local sprite: Sprite = {label = nil, gradients = {}, tile = -1}
 		if image then
@@ -94,11 +143,13 @@ function Atlas.new(owner: ModuleScript, rows: number)
 
 	local function show(sprite: Sprite, tile: number)
 		if sprite.tile == tile then return end
+		local previous = stripCache[sprite.tile]
 		sprite.tile = tile
 		if sprite.label then
 			sprite.label.ImageRectOffset = Vector2.new(tile % COLUMNS * TILE, math.floor(tile / COLUMNS) * TILE)
 		else
 			for i, strip in strips(tile) do
+				if previous and previous[i] == strip then continue end
 				sprite.gradients[i].Color = strip.color
 				sprite.gradients[i].Transparency = strip.alpha
 			end

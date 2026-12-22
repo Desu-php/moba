@@ -12,25 +12,24 @@ local function smooth(t:number):number
 end
 -- Sample the useful arc of each source take. The end of Slam is a fast reset
 -- in the reference, so recover into the live locomotion pose instead.
-local function gesture(id:string,age:number,duration:number,moving:boolean)
+local function gesture(id:string,age:number,duration:number,airborneFan:boolean)
  local u=age/duration
  local entry=smooth(age/math.min(.2,duration*.31))
  local exit=smooth((duration-age)/math.min(.28,duration*.34))
  local w=entry*exit
  local breath=math.sin(age*4.6)
  local p
- if id=="ItachiFire" or id=="ItachiPhoenix" or id=="ItachiBlackFire" then
-  -- Same seals and mouth position as the other Katon users.
-  local angles=Casts.sample(if id=="ItachiPhoenix" then "PhoenixFlowers" else "SasukeFireball",u,{})
+ if D.Spells[id] and D.Spells[id].line=="ItachiFire" then
+  local angles=Casts.sample(id,u,{})
   p={}
   for joint,v in angles do p[joint]=rot(v[1],v[2],v[3]) end
- elseif id=="ItachiJump" then
-  local fire=smooth((age-.04)/.19)
-  p=clip("Gold",.17+.41*fire+.22*u,false)
-  p.Waist*=rot(.25-.46*fire,.28-.53*fire,.06)
-  if not moving then
-   p.RightHip=rot(.83,0,.08);p.RightKnee=rot(-1.17,0,0)
-   p.LeftHip=rot(-.34,0,0);p.LeftKnee=rot(-.5,0,0)
+  -- Each take already includes its entry. Keep the last volley on the
+  -- release pose through shot 20 instead of fading during the final shots.
+  w=1
+  if airborneFan then
+   local tuck=smooth(age/.13)*smooth((duration-age)/.2)
+   p.RightHip=rot(.83*tuck,0,.08*tuck);p.RightKnee=rot(-1.17*tuck,0,0)
+   p.LeftHip=rot(-.34*tuck,0,0);p.LeftKnee=rot(-.5*tuck,0,0)
   end
  elseif id=="ItachiUtakata" or id=="ItachiCrow" or id=="ItachiYasaka" then
   local reach=smooth((u-.12)/.33)
@@ -81,8 +80,8 @@ local function gesture(id:string,age:number,duration:number,moving:boolean)
  return p,w
 end
 type Pose = {[string]:CFrame}
-local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?,moving:boolean,attackAt:number):(Pose?,number)
- if key=="Stun" then return nil,0 end
+local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?,humanoid:Humanoid,attackAt:number):(Pose?,number,boolean)
+ if key=="Stun" then return nil,0,false end
  local strike=m:GetAttribute("ItachiStrikeAt") :: number?
  if typeof(strike)=="number" and now>=strike and now-strike<.52 then
   t=(now-strike)/.52;serial=math.floor(strike*10);contact=.23/.52;attackAt=strike
@@ -93,16 +92,20 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
  if age>=0 and age<duration and (not contact or start>=attackAt) then
   local cast=tostring(m:GetAttribute("ItachiCast"))
   if cast~="ItachiEye" or m:GetAttribute("ItachiEye")==true then
-   return gesture(cast,age,duration,moving)
+   -- A backwards leap has horizontal speed too. Tuck only while actually
+   -- airborne so an obstructed leap can still cast with planted feet.
+   local airborneFan=cast=="ItachiJump" and humanoid.FloorMaterial==Enum.Material.Air
+   local pose,weight=gesture(cast,age,duration,airborneFan)
+   return pose,weight,airborneFan
   end
  end
  if contact and serial then
   local i=1+(serial-1)%3
   local hit=math.clamp(contact,.05,.95)
   local phase=if t<hit then peaks[i]*t/hit else peaks[i]+(1-peaks[i])*(t-hit)/(1-hit)
-  return clip(strikes[i],phase),smooth(math.min(t*9,(1-t)*6))
+  return clip(strikes[i],phase),smooth(math.min(t*9,(1-t)*6)),false
  end
- return nil,0
+ return nil,0,false
 end
 -- Large changes in the source or a server correction can otherwise skip
 -- the windup. Limit joint travel by elapsed time, including the recovery.

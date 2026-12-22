@@ -56,11 +56,11 @@ function Guide.new(name: string, glow: boolean?)
 	local function begin()
 		count, used = 0,0
 	end
-	local function finish()
+	local function finish(parent: Instance?)
 		for i=count+1,oldCount do lines[i].Transparency = 1 end
 		for i=used+1,oldUsed do discs[i].surface.Enabled = false end
 		oldCount,oldUsed = count,used
-		layer.Parent = workspace
+		layer.Parent = parent or workspace
 	end
 	local function hide()
 		layer.Parent = nil
@@ -97,9 +97,12 @@ function Guide.new(name: string, glow: boolean?)
 			mark.BackgroundColor3 = if color==Guide.blocked then color else Guide.paper
 		end
 	end
-	local function arc(center: Vector3, dir: Vector3, radius: number, half: number, width: number, color: Color3, alpha: number)
+	local function arc(center: Vector3, dir: Vector3, radius: number, half: number, width: number, color: Color3, alpha: number, tolerance: number?)
 		local side = dir:Cross(Vector3.yAxis)
-		local n = math.clamp(math.ceil(radius*half*.9), 8, 22)
+		-- For a clipped arc, bound the chord error without reserving eight
+		-- strokes for every tiny exposed sliver between overlapping circles.
+		local n = if tolerance then math.clamp(math.ceil(half/math.acos(1-math.min(1,tolerance/radius))),1,40)
+			else math.clamp(math.ceil(radius*half*.9), 8, 22)
 		local last = center+(dir*math.cos(half)-side*math.sin(half))*radius
 		for i=1,n do
 			local angle = (2*i/n-1)*half

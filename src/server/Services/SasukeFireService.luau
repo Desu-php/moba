@@ -37,26 +37,26 @@ function Fire.Cancel(s:any,now:number)
  s.model:SetAttribute("SasukeFireId",nil)
  local f=c.fighter(s.model);if f then c.lock(f,0) end
 end
-function Fire.Cast(s:any,id:string,point:Vector3,rank:number,agi:number,now:number)
+function Fire.Cast(s:any,id:string,point:Vector3,rank:number,agi:number,now:number,black:boolean?)
  local dir=direction(s,point);local r=c.root(s.model)
- local cast={id=id,serial=nextSerial(),origin=r.Position,direction=dir,at=now,tick=0,sent=0,rank=rank,agi=agi,seen={}}
+ local cast={id=id,serial=nextSerial(),origin=r.Position,direction=dir,at=now,tick=0,sent=0,rank=rank,agi=agi,seen={},black=black}
  s.fire=cast;s.pendingUntil=now+F.Duration;s.model:SetAttribute("SasukeFireUntil",s.pendingUntil)
  s.model:SetAttribute("SasukeFireId",id)
  -- The caster is rooted for the whole breath; only the cancel button (or a stun) ends it early.
  local f=c.fighter(s.model);if f then c.lock(f,s.pendingUntil) end
  r.CFrame=CFrame.lookAt(r.Position,r.Position+dir)
- if id=="SasukeFireball" then c.emit(s,"FireBreath",mouth(s,dir),U.toStuds(500),F.Duration,{direction=dir,origin=r.Position,fireSerial=cast.serial}) end
+ if id=="SasukeFireball" then c.emit(s,"FireBreath",mouth(s,dir),U.toStuds(500),F.Duration,{direction=dir,origin=r.Position,fireSerial=cast.serial,black=black}) end
 end
-local function launch(s:any,id:string,from:Vector3,dir:Vector3,rank:number,agi:number,now:number)
- local shot={s=s,id=id,serial=nextSerial(),point=from,origin=c.root(s.model).Position,direction=dir,remaining=U.toStuds(if id=="EntonMagatama" then 1500 else 1000),speed=U.toStuds(750),rank=rank,agi=agi,last=now}
+local function launch(s:any,id:string,from:Vector3,dir:Vector3,rank:number,agi:number,now:number,fan:boolean?)
+ local shot={s=s,id=id,serial=nextSerial(),point=from,origin=c.root(s.model).Position,direction=dir,remaining=U.toStuds(if id=="EntonMagatama" then 1500 else 1000),speed=U.toStuds(750),rank=rank,agi=agi,last=now,fan=fan}
  table.insert(missiles,shot)
- c.emit(s,"Projectile",from,.7,shot.remaining/shot.speed,{finish=from+dir*shot.remaining,spell=id,serial=shot.serial})
+ c.emit(s,"Projectile",from,.7,shot.remaining/shot.speed,{finish=from+dir*shot.remaining,spell=id,serial=shot.serial,fan=fan})
 end
 function Fire.Fan(s:any,point:Vector3,rank:number,agi:number,now:number)
  local aim=CFrame.lookAt(Vector3.zero,direction(s,point))
  for i=0,13 do
   local dir=(aim*CFrame.Angles(0,math.rad(-35+i*70/13),0)).LookVector
-  launch(s,"PhoenixFlowers",mouth(s,dir),dir,rank,agi,now)
+  launch(s,"PhoenixFlowers",mouth(s,dir),dir,rank,agi,now,true)
  end
 end
 function Fire.Magatama(s:any,point:Vector3,agi:number,now:number)
@@ -119,12 +119,12 @@ function Fire.Ignite(s:any,target:Model,total:number,now:number)
  table.insert(burns,b)
  c.emit(s,"BlackBurn",target:GetPivot().Position,1,F.BurnDuration,{target=target,fireSerial=b.serial})
 end
-function Fire.Area(s:any,point:Vector3,radius:number,total:number,now:number,follow:boolean?,controlled:boolean?,duration:number?,speed:number?)
+function Fire.Area(s:any,point:Vector3,radius:number,total:number,now:number,follow:boolean?,controlled:boolean?,duration:number?,speed:number?,blackKaton:boolean?)
  local a={speed=speed or 400,s=s,point=point,radius=radius,total=total,serial=nextSerial(),untilAt=now+(duration or 10),last=now,follow=follow,seen={},controlUntil=if controlled then now+4+(if speed then 1 else 0) else 0}
  if controlled then a.activateAt=now+1;a.untilAt+=1 end
  table.insert(patches,a)
  if controlled then s.blackArea=a;s.model:SetAttribute("AmaterasuControlUntil",a.controlUntil) end
- c.emit(s,if controlled then "AmaterasuWarning" else "Amaterasu",point,radius,if controlled then 1 else duration or 10,{follow=follow,areaSerial=a.serial})
+ c.emit(s,if controlled then "AmaterasuWarning" else "Amaterasu",point,radius,if controlled then 1 else duration or 10,{follow=follow,areaSerial=a.serial,blackKaton=blackKaton})
  return a
 end
 function Fire.ConsumeArea(s:any)
@@ -185,7 +185,7 @@ function Fire.Update(now:number)
   end
  end
  for i=#missiles,1,-1 do local shot=missiles[i]
-  if not c.valid(shot.s) then c.emit(shot.s,"Impact",shot.point,.7,.1,{spell=shot.id,serial=shot.serial});table.remove(missiles,i);continue end
+  if not c.valid(shot.s) then c.emit(shot.s,"Impact",shot.point,.7,.1,{spell=shot.id,serial=shot.serial,fan=shot.fan});table.remove(missiles,i);continue end
   local step=math.min(shot.remaining,shot.speed*math.max(0,now-shot.last));shot.last=now
   local wall=workspace:Raycast(shot.point,shot.direction*step,c.terrain(shot.s))
   local finish=if wall then wall.Position else shot.point+shot.direction*step
@@ -204,7 +204,7 @@ function Fire.Update(now:number)
     else c.hurt(shot.s,contact,F.phoenixDamage(shot.rank,shot.agi,flat(finish-shot.origin).Magnitude*16),nil,true) end
    end
    if shot.id=="EntonMagatama" then Fire.Area(shot.s,finish,U.toStuds(100),F.blackDamage(shot.agi),now,false,false,math.max(.01,shot.patchUntil-now)) end
-   c.emit(shot.s,"Impact",finish,.7,.5,{spell=shot.id,serial=shot.serial});table.remove(missiles,i)
+   c.emit(shot.s,"Impact",finish,.7,.5,{spell=shot.id,serial=shot.serial,fan=shot.fan});table.remove(missiles,i)
   end
  end
 end

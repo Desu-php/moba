@@ -138,7 +138,18 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 	-- Presentation alone never introduces a new movement or input lock.
 	if phase=="Preparing" and typeof(rasenganAt)=="number" and typeof(ready)=="number" and now>=rasenganAt and now<ready then return technique.."Prepare",rasenganAt,ready-rasenganAt end
 	if model:GetAttribute("RasenganHelper")==true then return "RasenganHelper",0,1 end
-	if model:GetAttribute("CombatState") == "Stunned" then return "Stun", now, 1 end
+	if model:GetAttribute("CombatState") == "Stunned" then
+		-- A self-ward roots its owner via StunSpell on the very same tick.
+		-- Only its brief palm motion may play over that lock.
+		if hero == "Obito" and model:GetAttribute("ObitoClip") == "CastFireWard"
+			and ((model:GetAttribute("ObitoBarrierUntil") or 0) :: number) > now then
+			local at, ends = model:GetAttribute("ObitoClipAt"), model:GetAttribute("ObitoClipUntil")
+			if typeof(at) == "number" and typeof(ends) == "number" and now < ends then
+				return "CastFireWard", at, ends-at
+			end
+		end
+		return "Stun", now, 1
+	end
  local chidoriAt=model:GetAttribute(if model:GetAttribute("HeroId")=="Kakashi" then "RaikiriImpactAt" else "ChidoriImpactAt")
  if typeof(chidoriAt)=="number" and now>=chidoriAt and now<chidoriAt+.52 then return "ChidoriImpact",chidoriAt,.52 end
 	local ability = model:GetAttribute("AbilityId")
@@ -177,6 +188,11 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 			local at, ends = model:GetAttribute("SasukeCastPoseAt"), model:GetAttribute("SasukeCastPoseUntil")
 			if typeof(at) == "number" and typeof(ends) == "number" and at >= attack and now < ends then
 				return "SasukeCast:" .. tostring(model:GetAttribute("SasukeCastPose")), at, ends-at
+			end
+			if model:GetAttribute("SasukeCastPose") == "KirinBoost" then
+				local readyAt = (model:GetAttribute("KirinReadyAt") or 0) :: number
+				local start = SharedCasts.resumeKirin(now, readyAt, attack)
+				if start then return "SasukeCast:KirinPrepare", start, readyAt-start end
 			end
 		else
 			local at, ends = model:GetAttribute("ObitoClipAt"), model:GetAttribute("ObitoClipUntil")
@@ -392,7 +408,8 @@ function Motion.Start()
 			if rig.guard and key == "Run" then pose.RightWrist = {-1.52,0,0} end
 			if hero=="Nagato" or (hero=="Madara" and key=="NagatoGesture") then NagatoMotion.pose(model,now,pose) end
 			if hero=="Madara" then pose=MadaraCasts.apply(key, progress, pose) end
-			if hero=="Obito" and key=="CastFire" then pose=SharedCasts.sample("SasukeFireball",progress,pose) end
+			local obitoFire = hero=="Obito" and (key=="CastFire" or key=="CastRanbu" or key=="CastFireWard")
+			if obitoFire then pose=SharedCasts.sample(key,progress,pose) end
 			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
 			elseif kakashiAction then
 				if KakashiCasts.duration[key] then
@@ -418,10 +435,10 @@ function Motion.Start()
 			if hero == "Zabuza" then
 				clipPose = ZabuzaMotion.sample(model, now, key, progress, serial, contact)
 			elseif hero == "Itachi" then
-				clipPose, weight = ItachiMotion.sample(model, now, key, progress, serial, contact, stepping, at)
+				clipPose, weight, kicking = ItachiMotion.sample(model, now, key, progress, serial, contact, rig.humanoid, at)
 			elseif hero == "Neji" and key ~= "Stun" then
 				clipPose = NejiMotion.sample(model, now, key, progress, serial, contact, at)
-			elseif hero == "Obito" and not summoning then
+			elseif hero == "Obito" and not obitoFire and not summoning then
 				clipPose, kicking = ObitoMotion.sample(key, progress, duration, serial, contact)
 			end
 			local walking = stepping and not kicking and not summoning and (hero ~= "Neji" or model:GetAttribute("NejiCast") ~= "NejiSpin")

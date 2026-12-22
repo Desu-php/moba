@@ -7,6 +7,7 @@ local Spells=require(script.Parent.SasukeSpellEffects)
 local Susanoo=require(script.Parent.SusanooVisualController)
 local Avatar=require(script.Parent.SasukeAvatar)
 local StormLightning=require(script.Parent.StormLightning)
+local Round=require(script.Parent.RoundController)
 local V={}
 local effects:{any}={}
 local held:{[Model]:Folder}={}
@@ -54,8 +55,10 @@ local function lightning(parent:Instance,a:Vector3,b:Vector3,color:Color3,seed:n
  end
 end
 function V.Message(message:any)
+ if message.roundId~=nil and not Round.Accepts(message.roundId) then return end
  if message.kind~="Sasuke" or typeof(message.position)~="Vector3" then return end
- if message.id=="AreaEnd" or message.id=="FireEnd" then Spells.Message(message);return end
+ if message.id=="AreaEnd" or message.id=="FireEnd" or message.id=="FireBreath"
+  or message.id=="KirinPrepareEnd" then Spells.Message(message);return end
  local camera=workspace.CurrentCamera;if camera and (camera.Focus.Position-message.position).Magnitude>300 then return end
  if message.id=="ChibakuDrop" then
   for i=#effects,1,-1 do local e=effects[i];if e.id=="Chibaku" and e.caster==message.character then e.folder:Destroy();table.remove(effects,i) end end
@@ -240,6 +243,6 @@ function V.Start()
    end
   end
  end)
- require(script.Parent.RoundController).Watch(function() Spells.Clear();for _,e in effects do e.folder:Destroy() end;table.clear(effects) end)
+ Round.Watch(function() Spells.Clear();for _,e in effects do e.folder:Destroy() end;table.clear(effects) end)
 end
 return V

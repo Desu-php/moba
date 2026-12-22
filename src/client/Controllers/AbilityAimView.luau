@@ -2,8 +2,7 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Ink = require(script.Parent.AimGuide)
 local Shapes = require(Shared.Abilities.AimShapes)
-local Fire = require(Shared.Abilities.SasukeFireRules)
-local Katon = require(Shared.Abilities.MadaraKaton)
+local Katon = require(script.Parent.KatonBoundary)
 local Raiden = require(Shared.Abilities.KakashiRaiden)
 local Guy = require(Shared.Abilities.GuyDefinitions)
 local Units = require(Shared.Abilities.WorldUnits)
@@ -24,38 +23,6 @@ function View.clear()
 	outline.Enabled = false
 	outline.Adornee = nil
 end
-
--- Precompute the silhouette of the actual overlapping fire pulses once.
-local function contour(id: string): {Vector2}
-	local zones: {Vector3} = {}
-	local first,last = 0,0
-	if id=="GreatFireFront" or id=="GreatFireLine" then
-		local front = id=="GreatFireFront"
-		for i=1,if front then 4 else 3 do
-			local x,y,r = Katon.zone(front,Katon.ChannelTicks,i)
-			table.insert(zones,Vector3.new(x,y,r))
-		end
-	else
-		for _,circle in Fire.BreathCircles do table.insert(zones,Vector3.new(circle[1],0,circle[2])) end
-	end
-	for _,z in zones do
-		first = math.min(first,z.X-z.Z)
-		last = math.max(last,z.X+z.Z)
-	end
-	local result: {Vector2} = {}
-	for i=0,24 do
-		local x = first+(last-first)*(.5-.5*math.cos(math.pi*i/24))
-		local width = 0
-		for _,z in zones do
-			local square = z.Z*z.Z-(x-z.X)^2
-			if square >= 0 then width = math.max(width, math.abs(z.Y)+math.sqrt(square)) end
-		end
-		table.insert(result,Vector2.new(Units.toStuds(x),Units.toStuds(width)))
-	end
-	return result
-end
-local fire = contour("SasukeFireball")
-local fronts: {[string]: {Vector2}} = {GreatFireFront=contour("GreatFireFront"),GreatFireLine=contour("GreatFireLine")}
 
 -- Point-cast chains bend toward the centre by 4 degrees per tick. Draw the
 -- extreme paths only. The random shots inside are resolved on the server.
@@ -130,18 +97,7 @@ function View.render(id: string, origin: Vector3, point: Vector3?, range: number
 		end
 		finish = origin + dir*chainEdges[1][31].X
 	elseif breath then
-		local points = fronts[id] or fire
-		for sign=-1,1,2 do
-			local prev: Vector3? = nil
-			for _,v in points do
-				local p = origin+dir*v.X+side*v.Y*sign
-				if prev then draw.line(prev,p,width,color,.12) end
-				prev=p
-			end
-		end
-		local endPoint = points[#points]
-		finish = origin+dir*endPoint.X
-		if endPoint.Y>0 then draw.line(finish-side*endPoint.Y,finish+side*endPoint.Y,width,color,.12) end
+		finish = origin+dir*Katon.preview(draw,id,origin,dir,width,color)
 	elseif fan then
 		finish = origin+dir*fan.length
 		draw.arc(origin,dir,fan.length,fan.halfAngle,width,color,.16)

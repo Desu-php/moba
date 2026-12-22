@@ -152,8 +152,8 @@ local function perform(s,id,rank,t,point,now)
    if s.current() and f.logic.mode~="Stunned" then Fire.Fan(s,point,rank,agi,clock()) end
   end)
  elseif spell.line=="ItachiFire" then
-  Fire.Cast(s,if id=="ItachiPhoenix" then "PhoenixFlowers" else "SasukeFireball",point,rank,agi,now)
-  if id=="ItachiBlackFire" then s.cooldown("ItachiFire");s.fire.black=true end
+  Fire.Cast(s,if id=="ItachiPhoenix" then "PhoenixFlowers" else "SasukeFireball",point,rank,agi,now,id=="ItachiBlackFire")
+  if id=="ItachiBlackFire" then s.cooldown("ItachiFire") end
   return
  elseif id=="ItachiFlame" then Fire.Area(s,point,150/16,FireRules.blackDamage(agi),now,false,true,10,460)
  elseif id=="ItachiExtinguish" then Fire.Extinguish(point,25)
@@ -222,7 +222,7 @@ local function update()
    elseif s.fire.black and now-s.fire.at>=3 then
     s.fire.black=false
     for n=1,3 do
-     Fire.Area(s,s.fire.origin+s.fire.direction*14*n,12,FireRules.blackDamage(s.fire.agi),now)
+     Fire.Area(s,s.fire.origin+s.fire.direction*14*n,12,FireRules.blackDamage(s.fire.agi),now,nil,nil,nil,nil,true)
     end
    end
   end

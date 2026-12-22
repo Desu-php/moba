@@ -473,7 +473,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	elseif id=="ObitoFire" then
 		if source:GetAttribute("ObitoMangekyo") and ((source:GetAttribute("Ready_ObitoTravel") or 0) :: number)<=now then
 			clip="ObitoRanbu"
-			pose(source,"CastFire",now,3)
+			pose(source,"CastRanbu",now,3)
 			source:SetAttribute("ObitoChannelUntil",now+3)
 			visible("ObitoRanbu",source,origin,origin+dir*Units.toStuds(1725),3,nil)
 			task.spawn(function()
@@ -516,7 +516,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		local deadline=now+duration
 		local protected=Fighters.GetOrCreate(ward)
 		if protected then Fighters.StunSpell(protected,duration) end
-		ward:SetAttribute("ObitoBarrierUntil",deadline);pose(source,"CastSeal",now,.24)
+		ward:SetAttribute("ObitoBarrierUntil",deadline);pose(source,"CastFireWard",now,.24)
 		visible("ObitoBarrier",source,origin,ward:GetPivot().Position,duration,ward)
 		task.spawn(function()
 			local previous=now

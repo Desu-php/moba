@@ -1,14 +1,13 @@
 --!strict
 local Debris=game:GetService("Debris")
 local Run=game:GetService("RunService")
-local Flame=require(script.Parent.StormFire)
-local K=require(game.ReplicatedStorage.Shared.Abilities.MadaraKaton)
-local activeFire:{[Model]:{[string]:Folder}}={}
+local Katon=require(script.Parent.KatonEffects)
 local Wood=require(script.Parent.ObitoWoodVisual)
 local Bloom=require(script.Parent.MadaraBloom)
 local Views=require(script.Parent.NpcViews)
 local Visibility=require(script.Parent.KamuiVisibility)
 local FX={}
+local beadsInFlight: {[Model]: {[string]: Folder}} = {}
 local function piece(parent:Folder,size:Vector3,position:Vector3,color:Color3,material:Enum.Material):Part
 	local p=Instance.new("Part")
 	p.Anchored=true;p.CanQuery=false;p.CanTouch=false;p.CanCollide=false;p.CastShadow=false
@@ -16,12 +15,12 @@ local function piece(parent:Folder,size:Vector3,position:Vector3,color:Color3,ma
 	return p
 end
 function FX.play(m:any)
-	if m.id=="FireEnd" then
-		local shots=activeFire[m.character]
-		local effect=if shots then shots[m.token] else nil
-		if effect then effect:Destroy() end
-		return
+	-- Yasaka shares the server's end event with fire projectiles.
+	if m.id=="FireEnd" and m.token then
+		local shots=beadsInFlight[m.character]
+		if shots and shots[m.token] then shots[m.token]:Destroy();return end
 	end
+	if Katon.message(m,workspace) then return end
 	if not m.character or not m.character.Parent then return end
 	local id=m.id
 	-- Retain the server deadlines even if the camera is scouting elsewhere.
@@ -36,47 +35,14 @@ function FX.play(m:any)
 	end
 	local folder=Instance.new("Folder");folder.Name="Madara"..id;folder.Parent=workspace
 	Debris:AddItem(folder,math.max(.1,m.at+m.duration-workspace:GetServerTimeNow()+.1))
-	if m.token then
-		local shots=activeFire[m.character] or {}
-		activeFire[m.character]=shots
-		shots[m.token]=folder
-		folder.Destroying:Once(function()
-			shots[m.token]=nil
-			if next(shots)==nil then activeFire[m.character]=nil end
-		end)
-	end
 	local blue=Color3.fromRGB(88,154,255)
 	local update:(number,number)->()
-	if id=="Ash" then
-		local p=piece(folder,Vector3.one,a,Color3.new(),Enum.Material.SmoothPlastic);p.Transparency=1
-		local smoke=Instance.new("Smoke");smoke.Opacity=.8;smoke.RiseVelocity=1;smoke.Color=Color3.fromRGB(67,61,59);smoke.Parent=p
-		update=function(age:number)
-			smoke.Size=2*K.ashRadius(math.floor(age/K.Tick))/16
-		end
-	elseif id=="FireLine" or id=="FireFront" then
-		local front=id=="FireFront"
-		local dir=(b-a).Unit
-		local side=dir:Cross(Vector3.yAxis)
-		local flames={}
-		for index=1,if front then 4 else 3 do flames[index]=Flame.attachZone(folder,a) end
-		update=function(age:number)
-			local tick=math.max(1,math.floor(age/K.Tick))
-			for index,flame in flames do
-				local forward,lateral,radius=K.zone(front,tick,index)
-				Flame.updateZone(flame,a+(dir*forward+side*lateral)/16,radius/16,age,index)
-			end
-		end
-	elseif id=="Meteor" then
+	if id=="Meteor" then
 		local rock=piece(folder,Vector3.one*24,a,Color3.fromRGB(72,55,49),Enum.Material.Slate);rock.Shape=Enum.PartType.Ball
 		local fire=Instance.new("Fire");fire.Size=22;fire.Heat=13;fire.Parent=rock
 		local warning=piece(folder,Vector3.new(.14,150,150),b+Vector3.yAxis*.18,Color3.fromRGB(211,106,65),Enum.Material.Neon)
 		warning.Shape=Enum.PartType.Cylinder;warning.Transparency=.88;warning.CFrame*=CFrame.Angles(0,0,math.pi/2)
 		update=function(age:number,t:number) rock.CFrame=CFrame.new(a:Lerp(b,t*t))*CFrame.Angles(age*.8,age*.6,0) end
-	elseif id=="FlameShot" then
-		local p=piece(folder,Vector3.new(2.2,2.2,3.5),a,Color3.fromRGB(255,125,45),Enum.Material.Neon)
-		p.Shape=Enum.PartType.Ball
-		local fire=Instance.new("Fire");fire.Size=4;fire.Heat=2;fire.Parent=p
-		update=function(_:number,t:number) local pos=a:Lerp(b,t);p.CFrame=CFrame.lookAt(pos,pos+(b-a).Unit) end
 	elseif id=="Wave" or id=="FanReturn" then
 		local wind=id=="FanReturn"
 		local strips={}
@@ -94,6 +60,15 @@ function FX.play(m:any)
 			end
 		end
 	elseif id=="Magatama" then
+		if m.token then
+			local shots=beadsInFlight[m.character] or {}
+			beadsInFlight[m.character]=shots
+			shots[m.token]=folder
+			folder.Destroying:Once(function()
+				if shots[m.token]==folder then shots[m.token]=nil end
+				if not next(shots) then beadsInFlight[m.character]=nil end
+			end)
+		end
 		local beads={}
 		for i=1,3 do
 			local head=piece(folder,Vector3.new(.9,.9,.45),a,blue,Enum.Material.Neon)

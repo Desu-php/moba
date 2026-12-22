@@ -1,92 +1,102 @@
 --!strict
--- Keep a warm, visible fire core even when editable images or particles are unavailable.
+-- Pose the baked shapes in the existing spell update. The leading edge of a
+-- phoenix follows the server segment; only its wake stretches and rolls.
 local Phoenix = {}
-local hot=Color3.fromRGB(255,228,97)
-local orange=Color3.fromRGB(255,110,12)
-local red=Color3.fromRGB(211,37,4)
-local function embers(part:BasePart,impact:boolean)
- local e=Instance.new("ParticleEmitter")
- e.Name="Cinders"
- e.Texture="rbxasset://textures/particles/sparkles_main.dds"
- e.Color=ColorSequence.new(hot,orange)
- e.LightEmission=.95
- e.LightInfluence=0
- e.Rate=if impact then 0 else 23
- e.Speed=if impact then NumberRange.new(7,19) else NumberRange.new(3,8)
- e.Lifetime=NumberRange.new(.14,.34)
- e.Acceleration=Vector3.new(0,6,0)
- e.Size=NumberSequence.new(.24,0)
- e.EmissionDirection=Enum.NormalId.Back
- e.SpreadAngle=if impact then Vector2.new(180,180) else Vector2.new(43,43)
- e.Parent=part
- if impact then e:Emit(13) end
-end
-local function tail(body:Part,side:number)
- local a,b=Instance.new("Attachment"),Instance.new("Attachment")
- a.Position=Vector3.new(0,side*.15,.08)
- b.Position=Vector3.new(.22*side,side*.63,.25)
- a.Parent=body;b.Parent=body
- local trail=Instance.new("Trail")
- trail.Name="FlameTail"
- trail.Attachment0=a;trail.Attachment1=b
- trail.FaceCamera=true
- trail.Color=ColorSequence.new({ColorSequenceKeypoint.new(0,hot),ColorSequenceKeypoint.new(.35,orange),ColorSequenceKeypoint.new(1,red)})
- trail.Transparency=NumberSequence.new(.08,1)
- trail.WidthScale=NumberSequence.new(1,0)
- trail.MinLength=.04;trail.LightEmission=.72;trail.LightInfluence=0
- trail.Lifetime=if side>0 then .12 else .085
- trail.Parent=body
-end
-function Phoenix.launch(folder: Folder, origin: Vector3, finish: Vector3)
- local delta = finish - origin
- local direction = if delta.Magnitude > .001 then delta.Unit else Vector3.zAxis
- local body=Instance.new("Part")
- body.Name="PhoenixCore"
- body.Material=Enum.Material.Neon;body.Color=hot
- body.Anchored=true;body.CanCollide=false;body.CanTouch=false;body.CanQuery=false;body.CastShadow=false
- body.Size=Vector3.new(.82,.82,1.36)
- Instance.new("SpecialMesh",body).MeshType=Enum.MeshType.Sphere
- body.CFrame=CFrame.lookAt(origin,origin+direction)
- local shell=body:Clone()
- shell.Name="PhoenixMantle";shell.Color=orange;shell.Transparency=.31
- shell.Size=Vector3.new(1.29,1.29,2.42);shell.Parent=folder
- tail(body,1);tail(body,-1);embers(body,false)
- local flame=Instance.new("ParticleEmitter")
- flame.Texture="rbxasset://textures/particles/fire_main.dds"
- flame.Name="PhoenixWake";flame.Color=ColorSequence.new(orange,red)
- flame.LightInfluence=0;flame.LightEmission=.65
- flame.EmissionDirection=Enum.NormalId.Back;flame.SpreadAngle=Vector2.new(15,15)
- flame.Speed=NumberRange.new(2,6);flame.Rate=48
- flame.Size=NumberSequence.new(2.1,0);flame.Lifetime=NumberRange.new(.07,.145)
- flame.Rotation=NumberRange.new(-180,180);flame.RotSpeed=NumberRange.new(-90,90)
- flame.Parent=body
- body.Parent=folder
- return {body=body,shell=shell,start=body.CFrame,delta=delta}
+type Shot = {start: CFrame, delta: Vector3, distance: number, fan: boolean, phase: number}
+local skyDistance = 32
+
+local function smooth(t: number): number
+ t = math.clamp(t, 0, 1)
+ return t * t * (3 - 2 * t)
 end
 
-type Shot = typeof(Phoenix.launch(nil :: any, Vector3.zero, Vector3.zero))
-function Phoenix.fly(shot: Shot, progress: number, age: number)
- shot.body.CFrame=(shot.start+shot.delta*progress)*CFrame.Angles(0,0,age*12)
- local width=1.27+.13*math.sin(age*32)
- shot.shell.Size=Vector3.new(width,width,2.46)
- shot.shell.CFrame=shot.body.CFrame*CFrame.new(0,0,.37)
+function Phoenix.launch(origin: Vector3, finish: Vector3, fan: boolean, serial: number?): Shot
+ local delta = finish - origin
+ local dir = if delta.Magnitude > .001 then delta.Unit else -Vector3.zAxis
+ -- Concurrent blades share a launch time but not a rotating flame cel.
+ return {start=CFrame.lookAlong(origin,dir), delta=delta, distance=delta.Magnitude, fan=fan, phase=((serial or 0)*.137)%1}
 end
-function Phoenix.impact(anchor: BasePart)
- embers(anchor,true)
- local bloom=Instance.new("ParticleEmitter")
- bloom.Name="FlamePetals";bloom.Texture="rbxasset://textures/particles/fire_main.dds"
- bloom.Rate=0;bloom.LightEmission=.47;bloom.LightInfluence=0
- bloom.Lifetime=NumberRange.new(.21,.46);bloom.Speed=NumberRange.new(3,9)
- bloom.Rotation=NumberRange.new(-180,180);bloom.SpreadAngle=Vector2.new(180,180)
- bloom.Color=ColorSequence.new(orange,red);bloom.Size=NumberSequence.new(2.65,0)
- bloom.Parent=anchor;bloom:Emit(12)
- anchor.Material=Enum.Material.Neon;anchor.Color=hot
- Instance.new("SpecialMesh",anchor).MeshType=Enum.MeshType.Sphere
- return anchor
+
+function Phoenix.fly(shot: Shot, progress: number, age: number): (CFrame, Vector3, number, number)
+ local frame = shot.start + shot.delta * progress
+ local clock = age + shot.phase
+ local spread = .24 + .76 * smooth(age / .11)
+ if shot.fan then
+  -- A blade tumbles in the plane of the fan, with a slight bank to show its edge.
+  local size = 2.68 * spread
+  return frame * CFrame.Angles(.15, 0, .19 * math.cos(clock * 9)) * CFrame.Angles(0, clock * 17, 0),
+   Vector3.new(size, size * .31, size), 0, clock
+ end
+ local width = spread * (2.77 + .18 * math.sin(clock * 15))
+ local length = spread * (6.35 + .45 * math.cos(clock * 13))
+ return frame * CFrame.new(0, 0, length * .22), Vector3.new(width, width, length), 0, clock
 end
-function Phoenix.burst(anchor:BasePart,progress:number)
- anchor.Size=Vector3.one*(.15+3.1*(1-(1-progress)^4))
- anchor.Color=hot:Lerp(red,math.min(progress*1.7,1))
- anchor.Transparency=math.min(.2+progress*1.75,1)
+
+-- The Jet anchor sits at its trailing end. Clip its length against the
+-- distance travelled so a fresh shot never draws behind the caster.
+local function wake(start: CFrame, distance: number, length: number, thickness: number, clock: number, fade: number): (CFrame, Vector3, number, number)
+ local extent = math.min(distance, length * (1 + .075 * math.sin(clock * 14)))
+ local width = thickness * (1 + .13 * math.cos(clock * 16))
+ return start * CFrame.new(0, 0, extent * .5 - distance), Vector3.new(width, width, extent),
+  if extent < .03 then 1 else fade, clock
 end
+
+function Phoenix.trail(shot: Shot, progress: number, age: number): (CFrame, Vector3, number, number)
+ -- A spinning blade must not rotate its own trail. Use the fixed launch axis.
+ local growth = smooth(age / (if shot.fan then .39 else .24))
+ local length = if shot.fan then 7.35 else 9.1
+ local distance = math.max(0, shot.distance * progress - (if shot.fan then 0 else 1.2))
+ return wake(shot.start, distance, length * growth, (if shot.fan then 1.75 else 2.52) * growth,
+  age + shot.phase + .25, .055 + .945 * smooth((progress - .9) * 10))
+end
+
+function Phoenix.burst(point: Vector3, t: number, fan: boolean, age: number): (CFrame, Vector3, number, number)
+ local size = if fan then 3.5 else 4.5
+ local width = size * (.15 + .85 * (1 - (1 - t)^5))
+ local rise = size * (.16 + .84 * math.sin(math.pi * t^.64))
+ local center = point + Vector3.yAxis * (size * .38 * t)
+ return CFrame.new(center) * CFrame.Angles(0, t * 1.3, 0), Vector3.new(width, rise, width), t^1.45, age
+end
+
+-- Each dragon starts at the moving caster's mouth. Freeze its frame at launch
+-- so a turn during the next breath cannot move a shot already in the sky.
+function Phoenix.skyFrame(head: Vector3, forward: Vector3, index: number, camera: CFrame?): CFrame
+ local flat = forward * Vector3.new(1, 0, 1)
+ local aim = if flat.Magnitude > .01 then flat.Unit else -Vector3.zAxis
+ local side = aim:Cross(Vector3.yAxis)
+ local dir = (Vector3.yAxis * .92 + aim * (if index%2==0 then .48 else .36) + side * ((index - 2.5) * .09)).Unit
+ -- Looking nearly down the path makes an ascending dragon read as a dot.
+ -- Bank this non-damaging flight once at takeoff, never when the camera pans.
+ -- Derive the bank from the centreline, so consecutive shots always lean
+ -- into the same cloud even when their small lateral offsets change sign.
+ local center = (Vector3.yAxis * .92 + aim * .42).Unit
+ if camera and math.abs(center:Dot(camera.LookVector)) > .87 then
+  local right = camera.RightVector
+  dir = (dir + right * (if center:Dot(right) >= 0 then .57 else -.57)).Unit
+ end
+ return CFrame.lookAlong(head + dir * .65, dir)
+end
+
+function Phoenix.skyFlight(start: CFrame, t: number, age: number): (CFrame, Vector3, number, number)
+ local bloom = .1 + .9 * smooth(t * 5)
+ local length = 9 * bloom
+ local twist = math.sin(t * 7) * .18
+ local frame = start * CFrame.new(0, 0, length * .36 - t * skyDistance) * CFrame.Angles(0, 0, twist)
+ return frame, Vector3.new(4.3 * bloom, 3.9 * bloom, length), smooth((t - .8) * 5), age
+end
+
+function Phoenix.skyTrail(start: CFrame, t: number, age: number): (CFrame, Vector3, number, number)
+ local bloom = smooth(t * 4)
+ return wake(start, math.max(0, t * skyDistance - 5 * bloom), 14 * bloom, 3.8 * bloom, age, smooth((t - .77) / .23))
+end
+
+function Phoenix.cloud(start: CFrame, index: number, age: number, remaining: number): (CFrame, Vector3, number, number)
+ local growth = smooth((age - .62) / .81) * smooth(remaining / .35)
+ local angle = index * 5 + age * .17
+ local center = start.Position + start.LookVector * skyDistance
+ local drift = Vector3.new(math.cos(angle) * 7 + age * .5, math.sin(angle) * 1.15, math.sin(angle) * 3)
+ local width = (11 + math.cos(age * 3 + index)) * growth
+ return CFrame.new(center + drift), Vector3.new(width, width * .48, width), 1 - growth * .78, age + index * .15
+end
+
 return Phoenix

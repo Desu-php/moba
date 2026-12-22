@@ -8,7 +8,9 @@ local Spells = require("../src/shared/Abilities/MadaraDefinitions")
 local at = 100
 local seen = 0
 for _, id in Spells.Ids do
-	local key, started, duration = Casts.resolve(id, at+.1, at, 0, 0, at+1, at-.05, true)
+	local spell = Spells.Spells[id]
+	local busy = if spell.line == "MadaraFire" and id ~= "AshConceal" then at+spell.duration else 0
+	local key, started, duration = Casts.resolve(id, at+.1, at, busy, 0, at+1, at-.05, true)
 	if id == "KyuinCancel" or Spells.Spells[id].line == "MadaraFan" then
 		assert(key == nil, id.." should not leave a held pose without its guard")
 	else
@@ -18,8 +20,8 @@ for _, id in Spells.Ids do
 			for _, v in angle do assert(math.abs(v)<math.pi, id.." invalid "..joint) end
 		end
 	end
-	assert(Casts.resolve(id, at+.2, at, 0, 0, at+1, at+.15, true) == nil, id.." masked a newer attack")
-	assert(Casts.resolve(id, at+10, at, 0, 0, at+1, at-.05, false) == nil, id.." did not expire")
+	assert(Casts.resolve(id, at+.2, at, busy, 0, at+1, at+.15, true) == nil, id.." masked a newer attack")
+	assert(Casts.resolve(id, at+10, at, busy, 0, at+1, at-.05, false) == nil, id.." did not expire")
 	seen += 1
 end
 
@@ -43,9 +45,12 @@ local function check(id: string, expected: string, common: string?, channel: num
 end
 check("WoodClones","ShadowClones",nil,2)
 check("FlowerForest","ShadowClones",nil,7)
-check("GreatFireLine","MadaraFire","SasukeFireball",4)
-check("GreatFireFront","MadaraFire","SasukeFireball",4)
-check("DragonFlames","MadaraFire","SasukeFireball",2)
+for _, id in {"GreatFireLine","GreatFireFront","DragonFlames"} do
+	check(id,id,id,Spells.Spells[id].duration)
+	assert(Casts.resolve(id,at+.2,at,0,0,0,0,false)==nil,"cancelled channel left a fire pose")
+end
+assert(Casts.resolve("AshConceal",at+.8,at,0,0,0,0,false)=="AshConceal")
+assert(Casts.resolve("AshConceal",at+1.1,at,0,0,0,0,false)==nil,"ash cloud held caster")
 check("PerfectSusanoo","MadaraSusanoo","SasukeSusanoo",3)
 check("TengaiShinsei","Chibaku","Chibaku",3.4)
 assert(Casts.resolve(nil,at+.2,at,at+4,0,0,0,false)==nil, "Cancelled Katon continued")

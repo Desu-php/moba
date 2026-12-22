@@ -85,7 +85,8 @@ local function exercise()
 				sample("Punch1",pose,true)
 			end
 		end
-		for _,key in {"GunbaiGuard","MadaraFire","ShadowClones","MadaraSusanoo","MadaraEye","Chibaku"} do
+		for _,key in {"GunbaiGuard","GreatFireLine","GreatFireFront","DragonFlames","AshConceal",
+			"ShadowClones","MadaraSusanoo","MadaraEye","Chibaku"} do
 			for i=0,20 do
 				local t = i/20
 				local pose = Casts.apply(key,t,Poses.sample(key,t,t))

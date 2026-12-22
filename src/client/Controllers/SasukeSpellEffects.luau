@@ -5,6 +5,8 @@ local FireRules=require(Shared.Abilities.SasukeFireRules)
 local Rules=require(Shared.Abilities.SasukePresentation)
 local Flame=require(script.Parent.SasukeFlameFX)
 local Phoenix=require(script.Parent.PhoenixFlower)
+local Katon=require(script.Parent.KatonVisual)
+local CameraRules=require(Shared.Combat.CombatCameraRules)
 local FireCast=require(script.Parent.SasukeFireCastFX)
 local Combat=require(Shared.Config.CombatConfig)
 local FX={}
@@ -89,10 +91,23 @@ local function dragon(e:any)
  local facing=if root and root:IsA("BasePart") then (root.Position-e.point)*Vector3.new(1,0,1) else Vector3.zAxis
  e.dragonFacing=if facing.Magnitude>.01 then CFrame.lookAt(Vector3.zero,facing) else CFrame.identity
 end
+local function shape(e:any,name:string)
+ local handle=Katon.new(e.folder,name)
+ if not e.handles then e.handles={} end
+ table.insert(e.handles,handle)
+ return handle
+end
+-- Impact, interruption, expiry, eviction and round reset share one release path.
+local function removeEffect(i:number)
+ local e=active[i]
+ if e.handles then for _,handle in e.handles do Katon.release(handle) end end
+ e.folder:Destroy()
+ table.remove(active,i)
+end
 function FX.Start(folder:Folder,models:{[Model]:boolean}) parent=folder;actors=models end
 function FX.Clear()
  FireCast.Clear()
- for _,e in active do e.folder:Destroy() end;table.clear(active)
+ for i=#active,1,-1 do removeEffect(i) end
  for _,e in avatars do e.folder:Destroy() end;table.clear(avatars)
 end
 function FX.Avatar(model:Model,now:number,concealed:boolean)
@@ -131,16 +146,16 @@ end
 function FX.Message(m:any):boolean
  if FireCast.Message(m,parent) then return true end
  if m.id=="NagashiEnd" then
-  for i=#active,1,-1 do local e=active[i];if e.id=="Nagashi" and e.caster==m.character then e.folder:Destroy();table.remove(active,i) end end
+  for i=#active,1,-1 do local e=active[i];if e.id=="Nagashi" and e.caster==m.character then removeEffect(i) end end
   return true
  end
  if m.id=="KirinPrepareEnd" then
-  for i=#active,1,-1 do local e=active[i];if e.id=="KirinPrepare" and e.caster==m.character then e.folder:Destroy();table.remove(active,i) end end
+  for i=#active,1,-1 do local e=active[i];if e.id=="KirinPrepare" and e.caster==m.character then removeEffect(i) end end
   return true
  end
  if m.id=="KirinCancel" or m.id=="EntonCancel" then
   for i=#active,1,-1 do local e=active[i]
-   if e.caster==m.character and (e.id=="KirinWarning" or e.id=="Kirin" or e.id=="EntonGather" or e.id=="EntonComboWarning" or e.id=="EntonCombo") then e.folder:Destroy();table.remove(active,i) end
+   if e.caster==m.character and (e.id=="KirinWarning" or e.id=="Kirin" or e.id=="EntonGather" or e.id=="EntonComboWarning" or e.id=="EntonCombo") then removeEffect(i) end
   end
   return true
  end
@@ -152,29 +167,53 @@ function FX.Message(m:any):boolean
  end
  if not handled[m.id] then return false end
  if m.id=="AreaEnd" then
-  for i=#active,1,-1 do local e=active[i];if m.extra and e.extra and e.extra.areaSerial==m.extra.areaSerial then e.folder:Destroy();table.remove(active,i) end end
+  for i=#active,1,-1 do local e=active[i];if m.extra and e.extra and e.extra.areaSerial==m.extra.areaSerial then removeEffect(i) end end
   return true
  end
  if m.id=="Impact" or m.id=="ProjectileEnd" then
-  for i=#active,1,-1 do local e=active[i];if e.id=="Projectile" and e.caster==m.character and e.extra.serial==m.extra.serial then e.folder:Destroy();table.remove(active,i) end end
+  for i=#active,1,-1 do local e=active[i];if e.id=="Projectile" and e.caster==m.character and e.extra.serial==m.extra.serial then removeEffect(i) end end
  end
  if m.id=="ProjectileEnd" then return true end
  if m.id=="Extinguish" then return true end -- AreaEnd identifies exactly which server areas were removed.
+ local phoenix=m.extra and m.extra.spell=="PhoenixFlowers" and (m.id=="Projectile" or m.id=="Impact")
+ if phoenix then
+  local view=CameraRules.view(workspace.CurrentCamera)
+  if m.id=="Projectile" then
+   if not CameraRules.crosses(view,m.position,m.extra.finish,8) then return true end
+  elseif not CameraRules.intersects(view,m.position,6) then return true end
+ end
  local f=Instance.new("Folder");f.Name=m.id;f.Parent=parent
  local e:any={id=m.id,folder=f,caster=m.character,point=m.position,at=m.at or workspace:GetServerTimeNow(),duration=math.max(.1,m.duration or .5),radius=m.radius or 1,extra=m.extra or {},parts={},flames={},clouds={}}
  f:SetAttribute("DamageRadius",e.radius);f:SetAttribute("ServerCentre",e.point)
  f:SetAttribute("ServerStartedAt",e.at);f:SetAttribute("ServerExpiresAt",e.at+e.duration)
- if #active>=64 then active[1].folder:Destroy();table.remove(active,1) end
+ if #active>=64 then removeEffect(1) end
  table.insert(active,e)
- local r=e.radius;local ground=floor(e.point,e.caster)
+ if phoenix then
+  local fan=e.extra.fan==true
+  if e.id=="Projectile" then
+   e.phoenix=Phoenix.launch(e.point,e.extra.finish,fan,e.extra.serial)
+   e.katon=shape(e,if fan then "Shuriken" else "Phoenix")
+   e.jet=shape(e,"Jet")
+  else
+   e.phoenixBurst=true
+   e.katon=shape(e,"Burst")
+  end
+  return true
+ end
+ local r=e.radius
  if e.id=="Amaterasu" or e.id=="Fire" or e.id=="EntonCombo" then
+  local ground=floor(e.point,e.caster)
   local black=e.id~="Fire";local tint=if e.id=="Amaterasu" then Color3.fromRGB(188,32,29) elseif black then violet else fire
   ring(e,e.point,r,tint)
   local patch=make(f,"ScorchedArea",Vector3.new(.03,r*1.9,r*1.9),CFrame.new(ground)*CFrame.Angles(0,0,math.pi/2),Color3.fromRGB(14,9,20),.65);patch.Shape=Enum.PartType.Cylinder
-  local count=math.clamp(math.floor(r*r*.22),8,24)
+  local count=if e.extra.blackKaton then 7 else math.clamp(math.floor(r*r*.22),8,24)
   for i=1,count do local angle=i*2.399;local distance=Rules.flameRadius(math.max(.1,r-1.6),i,count)
    local base=floor(e.point+Vector3.new(math.cos(angle),0,math.sin(angle))*distance,e.caster)
    local scale=math.min(2.2,math.max(.65,r*.22))*(.8+(i%4)*.12)
+   if e.extra.blackKaton then
+    table.insert(e.flames,{base=base,handle=shape(e,"Black"),angle=angle,scale=scale})
+    continue
+   end
    local core=make(f,"FlameSource",Vector3.one*.15,CFrame.new(base),tint,1)
    Flame.Attach(core,scale,black,false)
    if i%8==0 then Flame.Light(core,scale,black) end
@@ -200,9 +239,6 @@ function FX.Message(m:any):boolean
   for i=1,7 do local a=i*2.399
    table.insert(e.clouds,ball(f,"StormCloud",Vector3.new(13,3,10),e.point+Vector3.new(math.cos(a)*r*.45,35+i%3,math.sin(a)*r*.45),Color3.fromRGB(38,51,72),.58))
   end
- elseif e.id=="Impact" and e.extra.spell=="PhoenixFlowers" then
-  local anchor=make(f,"PhoenixHit",Vector3.one*.1,CFrame.new(e.point),fire,1)
-  e.phoenixBurst=Phoenix.impact(anchor)
  elseif e.id=="Kirin" or e.id=="ChibakuImpact" or e.id=="Impact" then
   local tint=if e.id=="Kirin" then blue elseif e.id=="ChibakuImpact" or (e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow") then violet elseif e.extra.spell=="SasukeFireball" then fire else blue
   ring(e,e.point,r,tint)
@@ -217,19 +253,6 @@ function FX.Message(m:any):boolean
   else
    local light=Instance.new("PointLight");light.Range=math.min(24,r*2);light.Brightness=3;light.Color=tint;light.Parent=e.flash
   end
- elseif e.id=="KirinPrepare" then
-  e.skyShots={}
-  local root=if e.caster then e.caster:FindFirstChild("HumanoidRootPart") else nil
-  local forward=if root and root:IsA("BasePart") then root.CFrame.LookVector else -Vector3.zAxis
-  for i,at in FireRules.KirinShots do
-   local part=ball(f,"SkyFire"..i,Vector3.one*1.8,e.point,fire,1)
-   local layers=Flame.Attach(part,2.3,false,true);for _,v in layers do v.Enabled=false end
-   local light=Flame.Light(part,2.3,false);light.Enabled=false
-   table.insert(e.skyShots,{part=part,at=at,dir=(Vector3.yAxis*.92+forward*.38+Vector3.new((i-2.5)*.06,0,0)).Unit,layers=layers,light=light})
-  end
-  for i=1,4 do table.insert(e.clouds,ball(f,"GatheringCloud",Vector3.new(8,2,6),e.point+Vector3.new(math.sin(i*2)*7,24,math.cos(i*2)*7),Color3.fromRGB(45,54,73),.7)) end
- elseif e.id=="Projectile" and e.extra.spell=="PhoenixFlowers" then
-  e.phoenix=Phoenix.launch(f,e.point,e.extra.finish)
  elseif e.id=="Projectile" then
   local black=(e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow")
   local fiery=black or e.extra.spell=="SasukeFireball"
@@ -270,6 +293,7 @@ function FX.Message(m:any):boolean
    p.Material=Enum.Material.SmoothPlastic;table.insert(e.parts,p)
   end
  elseif e.id=="Nagashi" or e.id=="EntonPull" then
+  local ground=floor(e.point,e.caster)
   ring(e,e.point,r,if e.id=="Nagashi" then blue else violet)
   for i=1,12 do local a=i*math.pi/6
    if e.id=="Nagashi" then bolt(f,e.point,e.point+Vector3.new(math.cos(a)*math.max(.1,r-.6),.5,math.sin(a)*math.max(.1,r-.6)),blue,.1,i)
@@ -298,16 +322,30 @@ end
 function FX.Update(now:number)
  FireCast.Update(now)
  for model,e in avatars do if not model.Parent then e.folder:Destroy();avatars[model]=nil end end
+ if #active==0 then return end
+ local camera=workspace.CurrentCamera
+ local view=CameraRules.view(camera)
  for i=#active,1,-1 do local e=active[i];local t=math.clamp((now-e.at)/e.duration,0,1)
   local h=if e.caster and e.caster.Parent then e.caster:FindFirstChildOfClass("Humanoid") else nil
-  if t>=1 or not e.folder.Parent or (e.caster and (not e.caster.Parent or (h and h.Health<=0))) then e.folder:Destroy();table.remove(active,i);continue end
+  if t>=1 or not e.folder.Parent or (e.caster and (not e.caster.Parent or (h and h.Health<=0))) then removeEffect(i);continue end
   local tracked=if e.id=="KirinWarning" and e.extra.target and e.extra.target.Parent then e.extra.target:FindFirstChild("HumanoidRootPart") else nil
   if (e.extra.follow and e.caster) or e.moveGoal or tracked then
    local point=if tracked then tracked.Position elseif e.moveGoal then e.moveFrom:Lerp(e.moveGoal,math.clamp((now-e.moveAt)/e.moveDuration,0,1)) else e.caster:GetPivot().Position;local delta=point-e.point
    for _,p in e.folder:GetChildren() do if p:IsA("BasePart") then p.CFrame+=delta end end
    for _,v in e.flames do v.base+=delta end;e.point=point;e.folder:SetAttribute("ServerCentre",point)
   end
-  if e.id=="Amaterasu" or e.id=="Fire" or e.id=="EntonCombo" then
+  if e.extra.blackKaton then
+   local age=math.max(0,now-e.at)
+   local fade=math.clamp((t-.96)*25,0,1)
+   for j,v in e.flames do
+    local pulse=math.sin(age*9+v.angle)
+    local rise=math.clamp((age-j*.018)*5,.02,1)
+    local height=v.scale*(3.5+.52*pulse)*rise
+    local width=v.scale*(3.1-.22*pulse)
+    local cf=CFrame.new(v.base+Vector3.yAxis*(height*.49))*CFrame.Angles(0,v.angle+.22*math.sin(age*4+j),.11*pulse)
+    Katon.draw(v.handle,cf,Vector3.new(width,height,width*.78),.09+.91*fade,age+j*.137)
+   end
+  elseif e.id=="Amaterasu" or e.id=="Fire" or e.id=="EntonCombo" then
    for j,v in e.flames do
     v.core.Position=v.base+Vector3.new(math.sin(now*3+j)*.12,0,math.cos(now*4+j)*.12)
     local light=v.core:FindFirstChildOfClass("PointLight")
@@ -322,21 +360,62 @@ function FX.Update(now:number)
     local pos=e.point+Vector3.new(math.cos(a)*radial,1,math.sin(a)*radial);p.CFrame=CFrame.lookAt(pos,e.point);p.Transparency=.3+.5*t
    end
   elseif e.id=="KirinPrepare" then
-   local head=if e.caster then e.caster:FindFirstChild("Head") else nil
-   for _,shot in e.skyShots do
-    local age=now-e.at-shot.at;local flying=age>=0 and age<FireRules.KirinFlight
-    if age>=0 and not shot.origin then shot.origin=if head and head:IsA("BasePart") then head.Position+shot.dir*.65 else e.point+Vector3.yAxis*2 end
-    local origin=shot.origin or e.point
-    local pos=origin+shot.dir*(math.clamp(age/FireRules.KirinFlight,0,1)*32)
-    shot.part.CFrame=CFrame.lookAt(pos,pos+shot.dir)
-    shot.part.Transparency=if flying then .25 else 1
-    for _,v in shot.layers do v.Enabled=flying end
-    shot.light.Enabled=flying
+   local age=math.max(0,now-e.at)
+   -- Four consecutive breaths share a head and a jet. The one-second boost
+   -- uses just the first, shorter flight and never forms another cloud.
+   local flying=false
+   for index,at in FireRules.KirinShots do
+    local flight=math.min(FireRules.KirinFlight,e.duration-at)
+    if age<at or flight<=0 then break end
+    if age-at>=flight then continue end
+    if e.shotIndex~=index then
+     local head=e.caster and e.caster:FindFirstChild("Head")
+     local root=e.caster and e.caster:FindFirstChild("HumanoidRootPart")
+     local from=if head and head:IsA("BasePart") then head.Position else e.point+Vector3.yAxis*2
+     local forward=if root and root:IsA("BasePart") then root.CFrame.LookVector else -Vector3.zAxis
+     e.shotFrame=Phoenix.skyFrame(from,forward,index,if camera then camera.CFrame else nil)
+     e.sky=e.sky or e.shotFrame
+     e.shotIndex=index
+    end
+    if CameraRules.intersects(view,e.shotFrame.Position,43) then
+     flying=true
+     local progress=(age-at)/flight
+     e.katon=e.katon or shape(e,"Dragon")
+     e.jet=e.jet or shape(e,"Jet")
+     Katon.draw(e.jet,Phoenix.skyTrail(e.shotFrame,progress,age))
+     Katon.draw(e.katon,Phoenix.skyFlight(e.shotFrame,progress,age))
+    end
+    break
+   end
+   if e.katon and not flying then
+    Katon.draw(e.katon,e.shotFrame,Vector3.one,1)
+    Katon.draw(e.jet,e.shotFrame,Vector3.one,1)
+   end
+   if e.sky and age>.62 and e.duration>=FireRules.KirinPreparation then
+    for j=1,5 do
+     local cf,size,alpha,clock=Phoenix.cloud(e.sky,j,age,e.duration-age)
+     if CameraRules.intersects(view,cf.Position,7) then
+      e.clouds[j]=e.clouds[j] or shape(e,"Ash")
+      Katon.draw(e.clouds[j],cf,size,alpha,clock)
+     elseif e.clouds[j] then
+      Katon.draw(e.clouds[j],cf,size,1)
+     end
+    end
    end
   elseif e.phoenix then
-   Phoenix.fly(e.phoenix,t,math.max(0,now-e.at))
+   local shot=e.phoenix
+   local visible=CameraRules.intersects(view,shot.start.Position+shot.delta*t,12)
+   if visible then
+    local age=math.max(0,now-e.at)
+    Katon.draw(e.jet,Phoenix.trail(shot,t,age))
+    Katon.draw(e.katon,Phoenix.fly(shot,t,age))
+   elseif e.visible then
+    Katon.draw(e.jet,shot.start,Vector3.one,1)
+    Katon.draw(e.katon,shot.start,Vector3.one,1)
+   end
+   e.visible=visible
   elseif e.phoenixBurst then
-   Phoenix.burst(e.phoenixBurst,t)
+   Katon.draw(e.katon,Phoenix.burst(e.point,t,e.extra.fan==true,math.max(0,now-e.at)))
   elseif e.id=="Projectile" then
    local delay=e.extra.delay or 0;t=math.clamp((now-e.at-delay)/math.max(.01,e.duration-delay),0,1)
    local delta=e.extra.finish-e.point;local pos=e.point+delta*t;local dir=if delta.Magnitude>.01 then delta.Unit else Vector3.zAxis

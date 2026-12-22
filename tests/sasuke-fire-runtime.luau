@@ -16,7 +16,7 @@ end
 local caster=actor("Caster",origin,1);local enemy=actor("Enemy",origin+Vector3.new(0,0,-42),2)
 local ally=actor("Ally",enemy.PrimaryPart.Position,1);local tower=actor("Tower",enemy.PrimaryPart.Position,2);tower:SetAttribute("EntityKind","Tower")
 local s={model=caster,player={},pendingUntil=0}
-Fire.Configure({actors=actors,root=function(m) return m:FindFirstChild("HumanoidRootPart") end,
+Fire.Configure({actors=actors,lock=function() end,root=function(m) return m:FindFirstChild("HumanoidRootPart") end,
  canDamage=function(a,b) return a:GetAttribute("Team")~=b:GetAttribute("Team") end,
  valid=function(state) return state.model.Parent~=nil end,
  validBurn=function(state) return state.model.Parent~=nil end,
@@ -89,6 +89,16 @@ local ok,result=xpcall(function()
  check(math.abs(damage[enemy]-1060)<.001,"exact JASS 40 ticks of 20 + 0.13 AGI")
  local total=damage[enemy];now=121;Fire.Update(now)
  check(damage[enemy]==total,"ten-second burn expires")
+ reset();now=130
+ Fire.Cast(s,"SasukeFireball",origin-Vector3.zAxis*60,5,10,now,true)
+ check(events[1].id=="FireBreath" and events[1].extra.black==true,"black breath variation")
+ reset();now=140
+ Fire.Fan(s,origin-Vector3.zAxis*60,5,10,now)
+ check(#events==14,"fourteen fan blades")
+ for _,e in events do check(e.id=="Projectile" and e.extra.fan and e.extra.spell=="PhoenixFlowers","fan metadata") end
+ reset();now=150
+ Fire.Area(s,origin,12,900,now,nil,nil,nil,nil,true)
+ check(events[1].id=="Amaterasu" and events[1].extra.blackKaton,"black breath patch")
  return "PASS "..checks.." Sasuke fire engine checks"
 end,debug.traceback)
 Fire.Reset();fixture:Destroy();module:Destroy()
