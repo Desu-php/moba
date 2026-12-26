@@ -11,6 +11,8 @@ local Definition=require(Shared.Abilities.NarutoDefinitions).Rasengan
 local Rounds=require(script.Parent.RoundController)
 local Ranged=require(script.Parent.NarutoRangedVFXController)
 local RasenganArt=require(script.Parent.RasenganVisual)
+local Wind=require(script.Parent.Fx.Wind)
+local Dust=require(script.Parent.Fx.Dust)
 local ChakraAura=require(script.Parent.ChakraAuraVisual)
 local HeroVoice = require(script.Parent.HeroVoice)
 local NagatoAudio=require(script.Parent.NagatoAudio)
@@ -36,10 +38,9 @@ local sageHighlights:{[Model]:Highlight}={}
 local folder:Folder?=nil
 local VFX={}
 local started=false
-local particles: {Part}={}
 local pieces: {Part}={}
 local function part(name:string,color:Color3,size:Vector3): Part
-	local p=table.remove(if name=="CloneSmoke" then particles else pieces) or Instance.new("Part")
+	local p=table.remove(pieces) or Instance.new("Part")
 	p.Transparency=0; p.CFrame=CFrame.identity; p.Shape=Enum.PartType.Block
 	p.Name=name; p.Anchored=true; p.CanCollide=false; p.CanTouch=false; p.CanQuery=false
 	p.Color=color; p.Size=size; p.Material=Enum.Material.Neon; p.CastShadow=false; p.Parent=folder; return p
@@ -49,10 +50,7 @@ local function remove(index:number)
 	if effect.orb then RasenganArt.Destroy(effect.orb) end
 	if effect.burst then effect.burst.group:Destroy() end
 	for _,p in effect.parts do
-		local cache=if effect.kind=="Smoke" then particles else pieces
-		local emit=p:FindFirstChildOfClass("ParticleEmitter")
-		if emit then emit:Clear() end
-		if p:IsA("Part") and #cache<(if emit then 32 else 128) then p.Parent=nil; table.insert(cache,p) else p:Destroy() end
+		if p:IsA("Part") and #pieces<128 then p.Parent=nil; table.insert(pieces,p) else p:Destroy() end
 	end
 	table.remove(effects,index)
 end
@@ -76,15 +74,10 @@ local function create(position:Vector3,kind:string,model:Model?,variant:string?)
   effect.untilAt=now+burst.duration; table.insert(effects,effect); return effect
  end
  if kind=="Smoke" then
-  local pin=part("CloneSmoke",Color3.new(1,1,1),Vector3.one)
-  pin.Transparency=1;pin.Position=position
-  local smoke=pin:FindFirstChildOfClass("ParticleEmitter") or Instance.new("ParticleEmitter")
-  smoke.Texture="rbxasset://textures/particles/smoke_main.dds"
-  smoke.Rate=0;smoke.Lifetime=NumberRange.new(.3,.5);smoke.Speed=NumberRange.new(4,8)
-  smoke.SpreadAngle=Vector2.new(180,180);smoke.Acceleration=Vector3.new(0,5,0)
-  smoke.Size=NumberSequence.new(1.2,3);smoke.Transparency=NumberSequence.new(.2,1)
-  smoke.Parent=pin;smoke:Emit(12)
-  table.insert(effect.parts,pin);table.insert(effects,effect);return effect
+  local puff=Instance.new("Folder");puff.Name="CloneSmoke";puff.Parent=folder
+  game:GetService("Debris"):AddItem(puff,1.2)
+  Dust.puff(puff,position-Vector3.yAxis*2.5,3,now,false)
+  return nil
  end
  local count=if kind=="Oil" then 1 elseif kind=="Area" then 97 elseif kind=="Chop" then 24 elseif kind=="Channel" or kind=="OilImpact" then 4 else 8
 	for i=1,count do
@@ -307,8 +300,6 @@ function VFX.Start()
 				local hand=Views.get(model):FindFirstChild("RightHand"); if not hand or not hand:IsA("BasePart") then remove(index); continue end
 				if not CameraRules.intersects(view,hand.Position,32) then remove(index); continue end
                 if effect.orb then RasenganArt.Update(effect.orb,model,hand,now,dt) end
-            elseif effect.kind=="Smoke" then
-                continue -- The particle emitter animates the whole burst.
             elseif effect.burst then
                 RasenganArt.UpdateBurst(effect.burst,effect.origin,now)
 			else
@@ -331,7 +322,7 @@ function VFX.Start()
                             local bandRadius=math.max(0,radius-.15)
                             local a=rotation:PointToWorldSpace(Vector3.new(math.cos(spin)*bandRadius,math.sin(spin)*bandRadius,0))
                             local b=rotation:PointToWorldSpace(Vector3.new(math.cos(spin+.28)*bandRadius,math.sin(spin+.28)*bandRadius,0))
-                            p.Size=Vector3.new(.06,.12,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b);p.Transparency=1-envelope*(.55+.3*math.sin(segment*.4)^2)
+                            Wind.rod(p,a,b,.16);p.Transparency=1-envelope*(.55+.3*math.sin(segment*.4)^2)
                         else
                             local spin=i*2.399+elapsed*17;local r=radius*(.2+((i*17)%19)/25)
                             local a=effect.origin+Vector3.new(math.cos(spin)*r,math.sin(i+elapsed*9)*radius*.7,math.sin(spin)*r)
@@ -340,7 +331,7 @@ function VFX.Start()
                             local da,db=a-effect.origin,b-effect.origin
                             if da.Magnitude>limit then a=effect.origin+da.Unit*limit end
                             if db.Magnitude>limit then b=effect.origin+db.Unit*limit end
-                            p.Size=Vector3.new(.025,.04,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b);p.Transparency=1-envelope*.8
+                            Wind.rod(p,a,b,.09);p.Transparency=1-envelope*.8
                         end
                     elseif effect.kind=="Chop" then
                         local radius=(effect.radius or 4)*(.45+progress*.55)
@@ -348,7 +339,7 @@ function VFX.Start()
                         local angle=(i-1)/23*math.pi*1.4
                         local a=rotation:PointToWorldSpace(Vector3.new(math.cos(angle)*radius,math.sin(angle)*radius,0))
                         local b=rotation:PointToWorldSpace(Vector3.new(math.cos(angle+.2)*radius,math.sin(angle+.2)*radius,0))
-                        p.Size=Vector3.new(.07,.25,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b);p.Transparency=progress
+                        Wind.rod(p,a,b,.1+.45*math.sin((i-1)/23*math.pi));p.Transparency=progress
                     elseif effect.kind=="Channel" or effect.kind=="OilImpact" then
 						local radius=(effect.radius or 1)*(if effect.kind=="Channel" then 1 else progress)
 						if effect.kind=="OilImpact" then p.Position=effect.origin+Vector3.new(math.cos(angle)*radius,0,math.sin(angle)*radius); p.Transparency=progress

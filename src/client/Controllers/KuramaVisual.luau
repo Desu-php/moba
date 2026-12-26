@@ -5,6 +5,7 @@ local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Players=game:GetService("Players")
 local Avatar=require(Shared.KuramaAvatar)
 local Config=require(Shared.Config.KuramaAvatarConfig)
+local Wind=require(script.Parent.Fx.Wind)
 local Visual={}
 type Wave={folder:Folder,parts:{Part},center:Vector3,radius:number,at:number}
 local waves:{Wave}={}
@@ -97,7 +98,7 @@ function Visual.Update(now:number)
    local a=(j-1)*math.pi*2/48;local b=j*math.pi*2/48
    local from=wave.center+Vector3.new(math.cos(a)*radius,0,math.sin(a)*radius)
    local to=wave.center+Vector3.new(math.cos(b)*radius,0,math.sin(b)*radius)
-   p.Size=Vector3.new(.12,.10,math.max(.01,(to-from).Magnitude));p.CFrame=CFrame.lookAt((from+to)/2,to)
+   Wind.rod(p,from,to,.14)
    p.Transparency=math.clamp(age/.65,0,1)
   end
  end

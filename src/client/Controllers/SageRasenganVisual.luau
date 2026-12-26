@@ -1,7 +1,7 @@
 --!strict
 local Views=require(script.Parent.NpcViews)
 local Art=require(script.Parent.RasenganVisual)
-local Poses=require(game.ReplicatedStorage.Shared.Combat.HeroPoses)
+local CastMotion=require(script.Parent.CastMotion)
 type Held={orb:Art.Orb?,helpers:{Model},started:number}
 type Action={group:Model,source:Model,at:number,direction:Vector3,orb:Art.Orb?,hand:Part,helpers:{Model}}
 local held:{[Model]:Held}={};local actions:{[number]:Action}={};local bursts:{Art.Burst}={}
@@ -14,10 +14,11 @@ local function fill(helpers:{Model},count:number,source:Model,parent:Instance)
  end
 end
 local function pose(m:Model,key:string,t:number)
- local values=Poses.sample(key,t,math.min(1,t))
+ local values=CastMotion.sample("OrangeNinja",key,if CastMotion.Loops[key] then t%1 else math.min(1,t))
+ if not values then return end
  for _,entry in Views.joints(m) do
   local a=values[entry.key]
-  if a then entry.joint.Transform=CFrame.Angles(a[1],a[2],a[3]) end
+  if a then entry.joint.Transform=a end
  end
 end
 local function removeAction(id:number)
@@ -81,7 +82,7 @@ function V.Update(now:number,dt:number)
   end
  end
  for i=#bursts,1,-1 do local b=bursts[i];if now>b.at+b.duration then b.group:Destroy();table.remove(bursts,i) else
-  local p=b.parts[1];Art.UpdateBurst(b,p.Position,now)
+  Art.UpdateBurst(b,b.position,now)
  end end
  for model,h in held do if not model.Parent then if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do Views.giveBack(m) end;held[model]=nil end end
 end

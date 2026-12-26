@@ -9570,6 +9570,8 @@ local Definition=require(Shared.Abilities.NarutoDefinitions).Rasengan
 local Rounds=require(script.Parent.RoundController)
 local Ranged=require(script.Parent.NarutoRangedVFXController)
 local RasenganArt=require(script.Parent.RasenganVisual)
+local Wind=require(script.Parent.Fx.Wind)
+local Dust=require(script.Parent.Fx.Dust)
 local ChakraAura=require(script.Parent.ChakraAuraVisual)
 local HeroVoice = require(script.Parent.HeroVoice)
 local NagatoAudio=require(script.Parent.NagatoAudio)
@@ -9595,10 +9597,9 @@ local sageHighlights:{[Model]:Highlight}={}
 local folder:Folder?=nil
 local VFX={}
 local started=false
-local particles: {Part}={}
 local pieces: {Part}={}
 local function part(name:string,color:Color3,size:Vector3): Part
-	local p=table.remove(if name=="CloneSmoke" then particles else pieces) or Instance.new("Part")
+	local p=table.remove(pieces) or Instance.new("Part")
 	p.Transparency=0; p.CFrame=CFrame.identity; p.Shape=Enum.PartType.Block
 	p.Name=name; p.Anchored=true; p.CanCollide=false; p.CanTouch=false; p.CanQuery=false
 	p.Color=color; p.Size=size; p.Material=Enum.Material.Neon; p.CastShadow=false; p.Parent=folder; return p
@@ -9608,10 +9609,7 @@ local function remove(index:number)
 	if effect.orb then RasenganArt.Destroy(effect.orb) end
 	if effect.burst then effect.burst.group:Destroy() end
 	for _,p in effect.parts do
-		local cache=if effect.kind=="Smoke" then particles else pieces
-		local emit=p:FindFirstChildOfClass("ParticleEmitter")
-		if emit then emit:Clear() end
-		if p:IsA("Part") and #cache<(if emit then 32 else 128) then p.Parent=nil; table.insert(cache,p) else p:Destroy() end
+		if p:IsA("Part") and #pieces<128 then p.Parent=nil; table.insert(pieces,p) else p:Destroy() end
 	end
 	table.remove(effects,index)
 end
@@ -9635,15 +9633,10 @@ local function create(position:Vector3,kind:string,model:Model?,variant:string?)
   effect.untilAt=now+burst.duration; table.insert(effects,effect); return effect
  end
  if kind=="Smoke" then
-  local pin=part("CloneSmoke",Color3.new(1,1,1),Vector3.one)
-  pin.Transparency=1;pin.Position=position
-  local smoke=pin:FindFirstChildOfClass("ParticleEmitter") or Instance.new("ParticleEmitter")
-  smoke.Texture="rbxasset://textures/particles/smoke_main.dds"
-  smoke.Rate=0;smoke.Lifetime=NumberRange.new(.3,.5);smoke.Speed=NumberRange.new(4,8)
-  smoke.SpreadAngle=Vector2.new(180,180);smoke.Acceleration=Vector3.new(0,5,0)
-  smoke.Size=NumberSequence.new(1.2,3);smoke.Transparency=NumberSequence.new(.2,1)
-  smoke.Parent=pin;smoke:Emit(12)
-  table.insert(effect.parts,pin);table.insert(effects,effect);return effect
+  local puff=Instance.new("Folder");puff.Name="CloneSmoke";puff.Parent=folder
+  game:GetService("Debris"):AddItem(puff,1.2)
+  Dust.puff(puff,position-Vector3.yAxis*2.5,3,now,false)
+  return nil
  end
  local count=if kind=="Oil" then 1 elseif kind=="Area" then 97 elseif kind=="Chop" then 24 elseif kind=="Channel" or kind=="OilImpact" then 4 else 8
 	for i=1,count do
@@ -9866,8 +9859,6 @@ function VFX.Start()
 				local hand=Views.get(model):FindFirstChild("RightHand"); if not hand or not hand:IsA("BasePart") then remove(index); continue end
 				if not CameraRules.intersects(view,hand.Position,32) then remove(index); continue end
                 if effect.orb then RasenganArt.Update(effect.orb,model,hand,now,dt) end
-            elseif effect.kind=="Smoke" then
-                continue -- The particle emitter animates the whole burst.
             elseif effect.burst then
                 RasenganArt.UpdateBurst(effect.burst,effect.origin,now)
 			else
@@ -9890,7 +9881,7 @@ function VFX.Start()
                             local bandRadius=math.max(0,radius-.15)
                             local a=rotation:PointToWorldSpace(Vector3.new(math.cos(spin)*bandRadius,math.sin(spin)*bandRadius,0))
                             local b=rotation:PointToWorldSpace(Vector3.new(math.cos(spin+.28)*bandRadius,math.sin(spin+.28)*bandRadius,0))
-                            p.Size=Vector3.new(.06,.12,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b);p.Transparency=1-envelope*(.55+.3*math.sin(segment*.4)^2)
+                            Wind.rod(p,a,b,.16);p.Transparency=1-envelope*(.55+.3*math.sin(segment*.4)^2)
                         else
                             local spin=i*2.399+elapsed*17;local r=radius*(.2+((i*17)%19)/25)
                             local a=effect.origin+Vector3.new(math.cos(spin)*r,math.sin(i+elapsed*9)*radius*.7,math.sin(spin)*r)
@@ -9899,7 +9890,7 @@ function VFX.Start()
                             local da,db=a-effect.origin,b-effect.origin
                             if da.Magnitude>limit then a=effect.origin+da.Unit*limit end
                             if db.Magnitude>limit then b=effect.origin+db.Unit*limit end
-                            p.Size=Vector3.new(.025,.04,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b);p.Transparency=1-envelope*.8
+                            Wind.rod(p,a,b,.09);p.Transparency=1-envelope*.8
                         end
                     elseif effect.kind=="Chop" then
                         local radius=(effect.radius or 4)*(.45+progress*.55)
@@ -9907,7 +9898,7 @@ function VFX.Start()
                         local angle=(i-1)/23*math.pi*1.4
                         local a=rotation:PointToWorldSpace(Vector3.new(math.cos(angle)*radius,math.sin(angle)*radius,0))
                         local b=rotation:PointToWorldSpace(Vector3.new(math.cos(angle+.2)*radius,math.sin(angle+.2)*radius,0))
-                        p.Size=Vector3.new(.07,.25,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b);p.Transparency=progress
+                        Wind.rod(p,a,b,.1+.45*math.sin((i-1)/23*math.pi));p.Transparency=progress
                     elseif effect.kind=="Channel" or effect.kind=="OilImpact" then
 						local radius=(effect.radius or 1)*(if effect.kind=="Channel" then 1 else progress)
 						if effect.kind=="OilImpact" then p.Position=effect.origin+Vector3.new(math.cos(angle)*radius,0,math.sin(angle)*radius); p.Transparency=progress
@@ -11304,54 +11295,7 @@ return Aura
 							<UniqueId name="UniqueId">40a14d68f398799f0b19ede500000524</UniqueId>
 						</Properties>
 					</Item>
-					<Item class="ModuleScript" referent="RBX5DF1E5AECCF24820A2BB10069A239528">
-						<Properties>
-							<Content name="LinkedSource"><null></null></Content>
-							<ProtectedString name="Source"><![CDATA[--!strict
-local Data=require(game:GetService("ReplicatedStorage").Shared.Config.ChakraParticleData)
-local Visual={}
-export type Layer={emitter: ParticleEmitter, sizes: {{number}}}
-export type State={layers: {Layer}, radius: number}
-local function sequence(keys: {{number}}, radius: number?): NumberSequence
- local points: {NumberSequenceKeypoint}={}
- for _,k in keys do table.insert(points,NumberSequenceKeypoint.new(k[1],if radius then math.min(2.4,k[2]*2.5)*radius else k[2],0)) end
- return NumberSequence.new(points)
-end
-function Visual.Create(parent: BasePart): State
- local attachment=Instance.new("Attachment");attachment.Name="CreatorChakra";attachment.Parent=parent
- local state: State={layers={},radius=0}
- for _,spec in Data do
-  local e=Instance.new("ParticleEmitter");e.Name=spec.name;e.Texture=spec.texture
-  e.Rate=math.min(30,spec.rate*.6);e.Lifetime=NumberRange.new(spec.lifetime[1],spec.lifetime[2])
-  e.Rotation=NumberRange.new(spec.rotation[1],spec.rotation[2]);e.RotSpeed=NumberRange.new(spec.rotSpeed[1],spec.rotSpeed[2])
-  e.Speed=NumberRange.new(0);e.LockedToPart=true;e.Orientation=Enum.ParticleOrientation.FacingCamera
-  e.LightEmission=1;e.LightInfluence=0;e.Transparency=sequence(spec.transparency)
-  local colors: {ColorSequenceKeypoint}={}
-  for _,k in spec.color do table.insert(colors,ColorSequenceKeypoint.new(k[1],if string.find(spec.name,"golden") then Color3.fromRGB(125,225,255) else Color3.new(k[2],k[3],k[4]))) end
-  e.Color=ColorSequence.new(colors);e.Size=sequence(spec.size,.04);e.Parent=attachment
-  table.insert(state.layers,{emitter=e,sizes=spec.size})
- end
- return state
-end
-function Visual.Update(state: State,radius: number)
- if math.abs(radius-state.radius)<.015 then return end
- state.radius=radius
- for _,layer in state.layers do layer.emitter.Size=sequence(layer.sizes,radius) end
-end
-return Visual
-]]></ProtectedString>
-							<string name="ScriptGuid">{97DE134F-A0F1-4735-B6B1-E3757359636F}</string>
-							<BinaryString name="AttributesSerialize"></BinaryString>
-							<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
-							<bool name="DefinesCapabilities">false</bool>
-							<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
-							<string name="Name">ChakraParticleVisual</string>
-							<BinaryString name="SerializedOverrides"></BinaryString>
-							<int64 name="SourceAssetId">-1</int64>
-							<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
-							<UniqueId name="UniqueId">40a14d68f398799f0b19ede500000525</UniqueId>
-						</Properties>
-					</Item>
+					
 					<Item class="ModuleScript" referent="RBXC10B1A6B1E2E4C53B5E7158E23FF2562">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
@@ -16385,6 +16329,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local AttackRules = require(Shared.Combat.BasicAttackRules)
 local NagatoMotion=require(script.Parent.NagatoMotion)
+local CastMotion=require(script.Parent.CastMotion)
 local KakashiCasts=require(Shared.Combat.KakashiCastPoses)
 local MadaraMotion = require(script.Parent.MadaraMotion)
 local MadaraCasts = require(Shared.Combat.MadaraCastPoses)
@@ -16739,7 +16684,7 @@ function Motion.Start()
 			local linked = GuyMotion.victim(model,now)
 			local published = key ~= "Run" and key ~= "Idle" and not linked and hero ~= "Obito" and hero ~= "Madara"
 				and hero ~= "Itachi" and hero ~= "Zabuza" and hero ~= "Neji" and hero ~= "Guy"
-				and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
+				and not kakashiAction and not summoning and not holding and not (hero and CastMotion.has(hero, key)) and hasPublished(rig, key, at, duration)
 			rig.key = key
 			local turn = if planted then swingTurn(rig, now, at, duration) else nil
 			if published then
@@ -16791,27 +16736,34 @@ function Motion.Start()
 			if obitoFire then pose=SharedCasts.sample(key,progress,pose) end
 			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
 			elseif kakashiAction then
-				if KakashiCasts.duration[key] then
-					local focus=model:GetAttribute("KakashiFocus")
-					local dir=if typeof(focus)=="Vector3" then rig.root.CFrame:PointToObjectSpace(focus) else Vector3.zero
-					local yaw=if dir.Magnitude>1 then math.clamp(math.atan2(-dir.X,-dir.Z),-1.25,1.25) else 0
-					local pitch=if dir.Magnitude>1 then math.clamp(math.asin(dir.Unit.Y),-.58,.58) else 0
-					pose=KakashiCasts.sample(key,progress,pose,yaw,pitch)
-				else pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
+				if not KakashiCasts.duration[key] then pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
 			end
-			if holding then pose = Poses.holdRasengan(pose,now,if model:GetAttribute("RasenganVariant")=="RasenRenShuriken" then "Rasenshuriken" else tostring(model:GetAttribute("RasenganVariant"))) end
-            if model:GetAttribute("RasenganVariant")=="RasenRenShuriken" and (holding or key=="RasenshurikenPrepare") then
-                pose.RightShoulder={2.25,-.12,.9};pose.LeftShoulder={2.25,.12,-.9}
-                pose.LeftElbow={.2,0,0};pose.LeftWrist={-.1,0,.1}
-            elseif model:GetAttribute("RasenganVariant")=="Rasengan" and model:GetAttribute("RasenganSagePrepared")==true and holding then
-                pose.LeftShoulder={.65,.2,.28};pose.LeftElbow={1.25,0,0}
-            end
 			-- Velocity may still reflect the previous run when prediction starts.
 			local stepping = key == "Run" or (not planted and key ~= "Idle" and key ~= "Stun" and
 				(model:GetAttribute("SummonMoving") == true or (rig.humanoid.WalkSpeed > 0 and moving(rig))))
 			local clipPose: {[string]: CFrame}? = nil
 			local weight = 1
-			if hero == "Zabuza" then
+			-- A preparation helper is a bare copy: it has no hero of its own.
+			local castHero = if model:GetAttribute("RasenganHelper") == true then "OrangeNinja" else hero
+			local variant = model:GetAttribute("RasenganVariant")
+			local castKey = if key == "RasenshurikenPrepare" and variant == "RasenRenShuriken" then "RasenRenPrepare" else key
+			local castPose = if castHero then CastMotion.sample(castHero, castKey, if CastMotion.Loops[castKey] then now % 1 else progress) else nil
+			-- A charged Raikiri is carried on the Idle and Run keys, so it has its own looping take.
+			if not castPose and hero == "Kakashi" and (key == "Idle" or key == "Run") and kakashiAction then
+				castPose = CastMotion.sample(hero, "RaikiriHold", now % 1)
+			end
+			if castPose then
+				clipPose = castPose
+				-- Kakashi keeps turning toward the point the cast was aimed at.
+				local focus = if hero == "Kakashi" then model:GetAttribute("KakashiFocus") else nil
+				local dir = if typeof(focus) == "Vector3" then rig.root.CFrame:PointToObjectSpace(focus) else Vector3.zero
+				if dir.Magnitude > 1 and castPose.Waist and castPose.Neck then
+					local yaw = math.clamp(math.atan2(-dir.X, -dir.Z), -1.25, 1.25)
+					local pitch = math.clamp(math.asin(dir.Unit.Y), -.58, .58)
+					castPose.Waist = CFrame.Angles(0, yaw * .4, 0) * castPose.Waist
+					castPose.Neck = CFrame.Angles(pitch, yaw * .6, 0) * castPose.Neck
+				end
+			elseif hero == "Zabuza" then
 				clipPose = ZabuzaMotion.sample(model, now, key, progress, serial, contact)
 			elseif hero == "Itachi" then
 				clipPose, weight, kicking = ItachiMotion.sample(model, now, key, progress, serial, contact, rig.humanoid, at)
@@ -16819,6 +16771,17 @@ function Motion.Start()
 				clipPose = NejiMotion.sample(model, now, key, progress, serial, contact, at)
 			elseif hero == "Obito" and not obitoFire and not summoning then
 				clipPose, kicking = ObitoMotion.sample(key, progress, duration, serial, contact)
+			end
+			if holding and castHero then
+				local carry = if variant == "RasenRenShuriken" then "RasenRenCarry" elseif variant == "Rasenshuriken" then "ShurikenCarry"
+					elseif variant == "Odama" then "OdamaCarry" elseif model:GetAttribute("RasenganSagePrepared") == true and variant == "Rasengan" then "SageCarry"
+					else "RasenganCarry"
+				local upper = CastMotion.carry(castHero, carry, now)
+				if upper then
+					local joined = clipPose or {}
+					for joint, frame in upper do joined[joint] = frame end
+					clipPose = joined
+				end
 			end
 			local walking = stepping and not kicking and not summoning and (hero ~= "Neji" or model:GetAttribute("NejiCast") ~= "NejiSpin")
 			if clipPose then
@@ -16830,8 +16793,7 @@ function Motion.Start()
 				end
 				if key ~= "Run" and key ~= "Idle" then pose = Poses.sample(if stepping then "Run" else "Idle", now, 0) end
 			elseif walking and key ~= "Run" and (contact or hero=="Madara" or hero=="Obito"
-				or hero=="Sasuke" or kakashiAction or key=="ShadowClones" or key=="RasenganPrepare"
-				or key=="OdamaPrepare" or key=="RasenshurikenPrepare") then
+				or hero=="Sasuke" or kakashiAction or key=="ShadowClones") then
 				Poses.useStride(pose, now)
 			end
 			local guyCast = hero=="Guy" and GuyMotion.pose(model,now,pose)
@@ -17415,7 +17377,8 @@ return InputController
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Views=require(script.Parent.NpcViews)
 local Art=require(script.Parent.RasenganVisual)
-local Poses=require(game.ReplicatedStorage.Shared.Combat.HeroPoses)
+local CastMotion=require(script.Parent.CastMotion)
+local Wind=require(script.Parent.Fx.Wind)
 type Effect={group:Model,source:Model,kind:string,at:number,position:Vector3,direction:Vector3,clone:Model?,orb:Art.Orb?,parts:{Part}}
 local active:{[number]:Effect}={}
 local V={}
@@ -17455,11 +17418,12 @@ function V.Update(now:number,dt:number)
   end
   if copy then
    copy:PivotTo(CFrame.lookAt(e.position,e.position+e.direction))
-   local pose=Poses.sample(if t<1 then "OdamaPrepare" else "RasenganStrike",t,if t<1 then t else 1)
-   for _,entry in Views.joints(copy) do
+   -- The clone stays in the extended strike until the technique ends.
+   local pose=CastMotion.sample("OrangeNinja",if t<1 then "OdamaPrepare" else "RasenganStrike",if t<1 then t else math.min(.6,(t-1)*2))
+   if pose then for _,entry in Views.joints(copy) do
     local a=pose[entry.key]
-    if a then entry.joint.Transform=CFrame.Angles(a[1],a[2],a[3]) end
-   end
+    if a then entry.joint.Transform=a end
+   end end
    local hand=copy:FindFirstChild("RightHand");if e.orb and hand and hand:IsA("BasePart") then Art.Update(e.orb,copy,hand,now,dt) end
   else
    local root=e.source:FindFirstChild("HumanoidRootPart");if not root or not root:IsA("BasePart") then remove(id);continue end
@@ -17472,11 +17436,19 @@ function V.Update(now:number,dt:number)
     local tip=start+direction*length
     for j=1,2 do
      local a=if j==1 then start else elbow;local b=if j==1 then elbow else tip;local p=e.parts[(arm-1)*6+j]
-     p.Size=Vector3.new(.38,.45,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b)
+     Wind.rod(p,a,b,if j==1 then .62 else .46)
     end
     local hand=CFrame.lookAt(tip,tip+direction)
-    for j=3,6 do local p=e.parts[(arm-1)*6+j];p.Size=if j==3 then Vector3.new(1,.45,1) else Vector3.new(.22,.3,if pulling then .65 else 1.05)
-     p.CFrame=hand*CFrame.new(if j==3 then 0 else (j-5)*.31,0,if j==3 then 0 else -.7)*CFrame.Angles(if pulling then -.7 else 0,0,0)
+    -- Round palm and three tapered fingers that curl when the arms pull back.
+    for j=3,6 do
+     local p=e.parts[(arm-1)*6+j]
+     if j==3 then
+      p.Shape=Enum.PartType.Ball;p.Size=Vector3.one*1.15;p.CFrame=hand
+     else
+      local from=hand:PointToWorldSpace(Vector3.new((j-5)*.34,0,-.3))
+      local to=hand:PointToWorldSpace(Vector3.new((j-5)*.42,if pulling then -.5 else 0,if pulling then -.8 else -1.25))
+      Wind.rod(p,from,to,.3)
+     end
     end
    end
   end
@@ -17509,6 +17481,7 @@ local Forms=require(Shared.Config.NarutoFormVisualData)
 local Avatar=require(Shared.KuramaAvatar)
 type Effect={fromHead:boolean,head:Model?,orb:Part,halo:Part,at:number,release:number,position:Vector3,direction:Vector3,caster:Model?,burst:boolean}
 local active:{[string]:Effect}={}
+local Wind=require(script.Parent.Fx.Wind)
 local V={}
 local function remove(key:string)
  local e=active[key];if e then if e.head then e.head:Destroy() end;e.orb:Destroy();e.halo:Destroy();active[key]=nil end
@@ -17555,6 +17528,10 @@ function V.Event(m:any,folder:Folder)
   if e.head then e.head:Destroy();e.head=nil end
   e.burst=true;e.at=workspace:GetServerTimeNow();e.position=m.position;e.caster=nil
   e.orb.Color=Color3.fromRGB(255,198,106);e.orb.Material=Enum.Material.Neon
+  local blast=Instance.new("Folder");blast.Name="BijudamaBlast";blast.Parent=folder
+  game:GetService("Debris"):AddItem(blast,1.2)
+  local centre=m.position :: Vector3
+  Wind.burst(blast,function() return centre end,function() return 32 end,e.at,.65,true)
  elseif m.kind=="KuramaBombEnd" then
   local e=active[m.key];if e and not e.burst then remove(m.key) end
  end
@@ -17606,6 +17583,7 @@ local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Players=game:GetService("Players")
 local Avatar=require(Shared.KuramaAvatar)
 local Config=require(Shared.Config.KuramaAvatarConfig)
+local Wind=require(script.Parent.Fx.Wind)
 local Visual={}
 type Wave={folder:Folder,parts:{Part},center:Vector3,radius:number,at:number}
 local waves:{Wave}={}
@@ -17698,7 +17676,7 @@ function Visual.Update(now:number)
    local a=(j-1)*math.pi*2/48;local b=j*math.pi*2/48
    local from=wave.center+Vector3.new(math.cos(a)*radius,0,math.sin(a)*radius)
    local to=wave.center+Vector3.new(math.cos(b)*radius,0,math.sin(b)*radius)
-   p.Size=Vector3.new(.12,.10,math.max(.01,(to-from).Magnitude));p.CFrame=CFrame.lookAt((from+to)/2,to)
+   Wind.rod(p,from,to,.14)
    p.Transparency=math.clamp(age/.65,0,1)
   end
  end
@@ -21048,6 +21026,7 @@ return V
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 -- Cloak appearance is cosmetic; authoritative grants and damage remain on the server.
+local Wind=require(script.Parent.Fx.Wind)
 local V={}
 local active:{[Model]:any}={};local rings:{any}={}
 local function remove(model:Model)
@@ -21096,7 +21075,7 @@ function V.Update(now:number)
    local a=(j-1)*math.pi*2/32;local b=j*math.pi*2/32
    local from=e.position+Vector3.new(math.cos(a)*radius,.12,math.sin(a)*radius)
    local to=e.position+Vector3.new(math.cos(b)*radius,.12,math.sin(b)*radius)
-   p.Size=Vector3.new(.1,.1,math.max(.01,(to-from).Magnitude));p.CFrame=CFrame.lookAt((from+to)/2,to);p.Transparency=math.clamp(age/.65,0,1)
+   Wind.rod(p,from,to,.2);p.Transparency=math.clamp(age/.65,0,1)
   end
  end
 end
@@ -21120,8 +21099,9 @@ return V
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Views=require(script.Parent.NpcViews)
+local Wind=require(script.Parent.Fx.Wind)
 -- Cosmetic copies have no scripts, tags, collision or targetability.
-type Effect={model:Model,orb:Part,halo:Part,second:Part?,blades:{Part},helper:Model?,caster:Model?,position:Vector3,direction:Vector3,phase:string,ability:string,at:number,last:number,radius:number,fade:number?}
+type Effect={model:Model,orb:Part,halo:Part,second:Part?,blades:{{BasePart}},helper:Model?,caster:Model?,position:Vector3,direction:Vector3,phase:string,ability:string,at:number,last:number,radius:number,fade:number?}
 local active:{[string]:Effect}={}
 local rootFolder:Folder?=nil
 local V={}
@@ -21150,8 +21130,12 @@ function V.Handle(m:any)
   local blue=Color3.fromRGB(107,217,255)
   local orb=part(model,"Core",Vector3.one,blue,Enum.PartType.Ball)
   local halo=part(model,"Chakra",Vector3.one*1.3,blue,Enum.PartType.Ball);halo.Material=Enum.Material.ForceField;halo.Transparency=.3
-  local blades:{Part}={}
-  for _=1,4 do local blade=part(model,"WindBlade",Vector3.new(.12,.3,8),Color3.fromRGB(196,247,255));blade.Transparency=.3;table.insert(blades,blade) end
+  local blades:{{BasePart}}={}
+  for _=1,4 do
+   local arc:{BasePart}={}
+   for _=1,5 do table.insert(arc,part(model,"WindBlade",Vector3.one,Color3.fromRGB(196,247,255),Enum.PartType.Cylinder)) end
+   table.insert(blades,arc)
+  end
   local second:Part?=nil
   if m.ability=="KuramaCloneCombo" then second=part(model,"Bijudama",Vector3.one*(if m.empowered then 5 else 3),Color3.fromRGB(31,5,40),Enum.PartType.Ball);second.Material=Enum.Material.SmoothPlastic end
   local helper:Model?=nil
@@ -21183,9 +21167,9 @@ function V.Update(now:number)
   local side=e.direction:Cross(Vector3.yAxis)
   e.orb.CFrame=CFrame.new(pos+(if e.second and e.phase~="Blast" then side*6 else Vector3.zero));e.orb.Size=Vector3.one*math.max(.1,size)
   e.halo.CFrame=e.orb.CFrame;e.halo.Size=e.orb.Size*1.1
-  for i,blade in e.blades do
-   blade.CFrame=e.orb.CFrame*CFrame.Angles(0,now*22+i*math.pi/2,0)*CFrame.new(0,0,-size*1.3)
-   blade.Size=Vector3.new(.15,.3,math.max(.3,size*2));blade.Transparency=if e.phase=="Blast" then .8+.2*fade else .25+.75*fade
+  for i,arc in e.blades do
+   Wind.crescent(arc,e.orb.CFrame*CFrame.Angles(.1,0,0),math.max(.6,size*(1.05+.35*(i%2))),now*22+i*math.pi/2,1.35,math.max(.12,size*.16))
+   for _,segment in arc do segment.Transparency=if e.phase=="Blast" then .8+.2*fade else .25+.75*fade end
   end
   if e.second then e.second.CFrame=CFrame.new(pos-side*6);e.second.Transparency=if e.phase=="Blast" then 1 else fade end
  end
@@ -21216,7 +21200,8 @@ return V
 -- Cosmetic wind blades and chakra extension; all damage remains server-owned.
 local Units=require(game.ReplicatedStorage.Shared.Abilities.WorldUnits)
 local Rules=require(game.ReplicatedStorage.Shared.Abilities.RasenshurikenThrowRules)
-type Effect={group:Model,core:Part,blades:{Part},rings:{Part},source:Model?,target:Model?,kind:string,at:number,expires:number,position:Vector3,direction:Vector3,radius:number,returns:boolean}
+local Wind=require(script.Parent.Fx.Wind)
+type Effect={group:Model,core:Part,blades:{Part},arcs:{{BasePart}},rings:{Part},source:Model?,target:Model?,kind:string,at:number,expires:number,position:Vector3,direction:Vector3,radius:number,returns:boolean}
 local active:{[string]:Effect}={};local folder:Folder?=nil
 local V={}
 local function remove(id:string) local e=active[id];if e then e.group:Destroy();active[id]=nil end end
@@ -21229,8 +21214,13 @@ local function make(id:string,kind:string,m:any,radius:number):Effect
  local group=Instance.new("Model");group.Name=kind;group.Parent=folder
  local core=part(group,"ChakraCore");core.Shape=Enum.PartType.Ball;core.Color=Color3.fromRGB(15,103,158);core.Transparency=.2
  local blades:{Part}={};for _=1,4 do local p=part(group,"WindBlade");p.Transparency=.35;table.insert(blades,p) end
+ -- The four thrown blades are curved crescents; the plain parts serve Planetary satellites.
+ local arcs:{{BasePart}}={};for _=1,4 do
+  local arc:{BasePart}={};for _=1,4 do local p=part(group,"WindCrescent");p.Color=Color3.fromRGB(190,238,255);table.insert(arc,p) end
+  table.insert(arcs,arc)
+ end
  local rings:{Part}={};for _=1,16 do local p=part(group,"ChakraCurrent");p.Transparency=.5;table.insert(rings,p) end
- local e:Effect={group=group,core=core,blades=blades,rings=rings,source=m.source,target=m.target,kind=kind,at=m.at or m.releaseAt,expires=(m.at or m.releaseAt)+16,
+ local e:Effect={group=group,core=core,blades=blades,arcs=arcs,rings=rings,source=m.source,target=m.target,kind=kind,at=m.at or m.releaseAt,expires=(m.at or m.releaseAt)+16,
   position=m.position or Vector3.zero,direction=m.direction or Vector3.new(0,0,-1),radius=radius,returns=m.returns==true}
  active[id]=e;return e
 end
@@ -21271,13 +21261,16 @@ function V.Update(now:number)
   e.core.Size=Vector3.one*r*1.5;e.core.Position=pos
   for i,p in e.blades do
    local angle=t*17+i*math.pi/2;local direction=Vector3.new(math.cos(angle),0,math.sin(angle))
-   p.Size=Vector3.new(r*.25,math.max(.04,r*.06),r*2.4);p.CFrame=CFrame.lookAt(pos+direction*r*1.5,pos+direction*r*3);p.Transparency=math.clamp(opacity,0,1)
-   if e.kind=="PlanetaryAim" then p.Shape=Enum.PartType.Ball;p.Size=Vector3.one*.7;p.Position=pos+Vector3.new(math.cos(angle),math.sin(angle)*.4,math.sin(angle))*2;p.Transparency=if i==4 then 1 else .15 end
+   local planetary=e.kind=="PlanetaryAim"
+   for _,segment in e.arcs[i] do segment.Transparency=if planetary then 1 else math.clamp(opacity,0,1) end
+   if not planetary then Wind.crescent(e.arcs[i],CFrame.new(pos)*CFrame.Angles(.12,0,0),r*(1.7+.5*(i%2)),angle,1.35,math.max(.08,r*.3)) end
+   p.Transparency=1
+   if planetary then p.Shape=Enum.PartType.Ball;p.Size=Vector3.one*.7;p.Position=pos+Vector3.new(math.cos(angle),math.sin(angle)*.4,math.sin(angle))*2;p.Transparency=if i==4 then 1 else .15 end
   end
   for i,p in e.rings do
    local a=t*4+i*math.pi/8;local b=a+math.pi/8
    local pa=pos+Vector3.new(math.cos(a),math.sin(a)*.35,math.sin(a))*r;local pb=pos+Vector3.new(math.cos(b),math.sin(b)*.35,math.sin(b))*r
-   p.Size=Vector3.new(.06,.06,(pb-pa).Magnitude);p.CFrame=CFrame.lookAt((pa+pb)/2,pb);p.Transparency=math.clamp(opacity,0,1)
+   Wind.rod(p,pa,pb,.09);p.Transparency=math.clamp(opacity,0,1)
   end
  end
 end
@@ -21476,7 +21469,8 @@ return M
 local Run=game:GetService("RunService")
 local Units=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Abilities.WorldUnits)
 local Rounds=require(script.Parent.RoundController)
-type Projectile={core:Part,a:Part,b:Part}
+local Wind=require(script.Parent.Fx.Wind)
+type Projectile={core:Part,shine:Part,arcs:{{BasePart}}}
 type Effect={folder:Folder,caster:Model,life:number,code:string,origin:Vector3,target:Vector3,
  startedAt:number,releaseAt:number,arrivalAt:number?,center:Vector3,projectiles:{Projectile},ring:{Part},radius:number}
 local active:{[string]:Effect}={}
@@ -21492,7 +21486,7 @@ local function part(parent:Folder,name:string,color:Color3):Part
  p.CastShadow=false;p.Material=Enum.Material.Neon;p.Color=color;p.Size=Vector3.one;p.Parent=parent;return p
 end
 function V.Diagnostics():(number,number,{number})
- local n,parts=0,0;for _,e in active do n+=1;parts+=#e.projectiles*3+#e.ring end
+ local n,parts=0,0;for _,e in active do n+=1;parts+=#e.projectiles*14+#e.ring end
  return n,parts,{starts,arrivals,pulses,ends}
 end
 function V.Event(message:any)
@@ -21515,7 +21509,14 @@ function V.Event(message:any)
   local color=if e.code=="A0HY" then Color3.fromRGB(107,216,255) else Color3.fromRGB(187,138,255)
   for _=1,(if e.code=="A0HY" then 7 else 9) do
    local core=part(folder,"ChakraCore",Color3.fromRGB(38,31,65));core.Shape=Enum.PartType.Ball
-   table.insert(e.projectiles,{core=core,a=part(folder,"WindBlade",color),b=part(folder,"WindBlade",color)})
+   local shine=part(folder,"ChakraShine",Color3.fromRGB(245,252,255));shine.Shape=Enum.PartType.Ball
+   local arcs:{{BasePart}}={}
+   for i=1,4 do
+    local arc:{BasePart}={}
+    for _=1,3 do table.insert(arc,part(folder,"WindBlade",if i%2==0 then color:Lerp(Color3.new(1,1,1),.55) else color)) end
+    table.insert(arcs,arc)
+   end
+   table.insert(e.projectiles,{core=core,shine=shine,arcs=arcs})
   end
   for _=1,16 do local p=part(folder,"DamageZoneEdge",color);p.Transparency=1;table.insert(e.ring,p) end
   active[key]=e;starts+=1;return
@@ -21550,16 +21551,17 @@ function V.Start()
     local point=center+offset
     if e.arrivalAt then point=e.center+offset*.3+Vector3.new(0,math.sin(now*6+i)*.4,0) end
     p.core.Size=Vector3.one*size*(if preparing then .7 else 1);p.core.CFrame=CFrame.new(point)
-    local cf=CFrame.new(point)*CFrame.Angles(0,now*15+i,0)
-    p.a.Size=Vector3.new(size*3.8,.1,size*.28);p.b.Size=Vector3.new(size*.28,.1,size*3.8)
-    p.a.CFrame=cf;p.b.CFrame=cf
+    local scale=if preparing then .7 else 1
+    p.shine.Size=Vector3.one*size*.4*scale;p.shine.Position=point+Vector3.new(0,size*.42*scale,0)
+    local cf=CFrame.new(point)*CFrame.Angles(.18,now*15+i,0)
+    for blade,arc in p.arcs do Wind.crescent(arc,cf,size*(1.1+.45*(blade%2))*scale,blade*math.pi/2,1.5,size*.3*scale) end
    end
    for i,p in e.ring do
     if radius<=0 then p.Transparency=1;continue end
     local a=(i-1)*math.pi/8;local b=i*math.pi/8
     local first=e.center+Vector3.new(math.cos(a)*radius,-.85,math.sin(a)*radius)
     local second=e.center+Vector3.new(math.cos(b)*radius,-.85,math.sin(b)*radius)
-    p.Size=Vector3.new(.12,.12,(second-first).Magnitude);p.CFrame=CFrame.lookAt((first+second)/2,second);p.Transparency=.22
+    Wind.rod(p,first,second,.16);p.Transparency=.22
    end
   end
  end)
@@ -21797,15 +21799,15 @@ return HUD
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local StoreData=require(Shared.Config.CreatorVisualData)
 local Factory=require(Shared.CreatorVisualFactory)
-local Particles=require(script.Parent.ChakraParticleVisual)
+local Wind=require(script.Parent.Fx.Wind)
 local Visual = {}
 local cyan = Color3.fromRGB(80,198,255)
 local ice = Color3.fromRGB(213,250,255)
 local white = Color3.fromRGB(248,255,255)
 type Current = { part: Part, ring: number, segment: number }
-export type Orb = { group: Model, core: Part, plasma: Part, glow: Part, currents: {Current}, storeBlade: Part, storeMesh: SpecialMesh,
- satellites:{Part}, particles: Particles.State?, light: PointLight, variant: string, changedAt: number, radius: number, detailed: boolean, size: number }
-export type Burst = { group: Model, parts: {Part}, at: number, duration: number, radius: number, variant: string }
+export type Orb = { group: Model, core: Part, heart: Part, plasma: Part, glow: Part, currents: {Current}, streams: {{Part}}, needles: {Part},
+ storeBlade: Part, storeMesh: SpecialMesh, satellites:{Part}, light: PointLight, variant: string, changedAt: number, radius: number, detailed: boolean, size: number }
+export type Burst = { group: Model, position: Vector3, started: boolean, at: number, duration: number, radius: number, variant: string }
 local function part(parent: Instance, name: string, color: Color3): Part
  local p=Instance.new("Part"); p.Name=name; p.Anchored=true; p.CanCollide=false; p.CanTouch=false; p.CanQuery=false
  p.Material=Enum.Material.Neon; p.Color=color; p.CastShadow=false; p.Size=Vector3.one*.1; p.Parent=parent; return p
@@ -21815,23 +21817,38 @@ local function sphere(parent: Instance, name: string, color: Color3, transparenc
 end
 function Visual.Create(parent: Instance, source: Model, detailed: boolean): Orb
  local group=Instance.new("Model"); group.Name="RasenganChakra"; group:SetAttribute("Source",source.Name); group.Parent=parent
- -- Saturated, deliberately low-value Neon avoids both white clipping and the
- -- directional shadow of an opaque plastic ball. Geometric currents need no Beam texture.
- local core=sphere(group,"ChakraCore",Color3.fromRGB(10,85,135),.08)
- local plasma=sphere(group,"BluePlasma",Color3.fromRGB(18,96,163),.78)
- local glow=sphere(group,"ChakraHalo",Color3.fromRGB(10,65,145),.95)
+ -- A bright ball wrapped in chakra fibres, with big streams spiralling around it.
+ -- Saturated mid-value Neon stays cyan instead of clipping to white.
+ local core=sphere(group,"ChakraCore",Color3.fromRGB(24,160,232),.3)
+ local heart=sphere(group,"ChakraHeart",Color3.fromRGB(150,232,255),0)
+ local plasma=sphere(group,"BluePlasma",Color3.fromRGB(80,200,255),.86)
+ local glow=sphere(group,"ChakraHalo",Color3.fromRGB(30,132,235),.9)
+ local function stick(name: string, color: Color3): Part
+  local p=part(group,name,color); p.Shape=Enum.PartType.Cylinder; return p
+ end
  local currents: {Current}={}
- for ring=1,2 do for segment=1,if detailed then 16 else 8 do
-  local current=part(group,"RotatingChakraCurrent",Color3.fromRGB(92,198,245))
-  table.insert(currents,{part=current,ring=ring,segment=segment})
+ for ring=1,if detailed then 7 else 3 do for segment=1,8 do
+  table.insert(currents,{part=stick("RotatingChakraCurrent",if ring%2==0 then Color3.fromRGB(214,250,255) else Color3.fromRGB(16,112,214)),ring=ring,segment=segment})
  end end
+ -- Each stream is a wide ribbon of three flat tones: deep outer edge, cyan body, pale inner edge.
+ local streams: {{Part}}={}
+ local tones={Color3.fromRGB(20,104,222),Color3.fromRGB(34,188,246),Color3.fromRGB(190,244,255)}
+ for _=1,if detailed then 4 else 3 do
+  for _,tone in if detailed then tones else {tones[2]} do
+   local stream: {Part}={}
+   for _=1,if detailed then 14 else 8 do table.insert(stream,stick("ChakraStream",tone)) end
+   table.insert(streams,stream)
+  end
+ end
+ local needles: {Part}={}
+ for _=1,if detailed then 12 else 0 do table.insert(needles,stick("ChakraNeedle",white)) end
  local storeBlade,storeMesh=Factory.Part(StoreData.blade)
  storeBlade.Name="CreatorStoreWindBlades";storeBlade.Anchored=true;storeBlade.Transparency=1
  storeBlade.Material=Enum.Material.Neon;storeBlade.Color=Color3.fromRGB(145,230,255);storeBlade.Parent=group
  local light=Instance.new("PointLight"); light.Color=cyan; light.Range=5; light.Brightness=.22; light.Shadows=false; light.Parent=core
  local satellites:{Part}={};for i=1,3 do local p=sphere(group,"OrbitingRasengan"..i,Color3.fromRGB(33,169,238),1);table.insert(satellites,p) end
- return {group=group,core=core,plasma=plasma,glow=glow,currents=currents,storeBlade=storeBlade,storeMesh=storeMesh,light=light,satellites=satellites,
-  particles=if detailed then Particles.Create(core) else nil,variant="",changedAt=0,radius=.1,detailed=detailed,size=0}
+ return {group=group,core=core,heart=heart,plasma=plasma,glow=glow,currents=currents,streams=streams,needles=needles,
+  storeBlade=storeBlade,storeMesh=storeMesh,light=light,satellites=satellites,variant="",changedAt=0,radius=.1,detailed=detailed,size=0}
 end
 function Visual.Update(state: Orb, source: Model, hand: BasePart, now: number, dt: number)
  local attr=source:GetAttribute("RasenganVariant")
@@ -21839,10 +21856,6 @@ function Visual.Update(state: Orb, source: Model, hand: BasePart, now: number, d
  if variant=="RasenRenShuriken" then variant="Rasenshuriken" end
  if variant~=state.variant then
   state.variant=variant; state.changedAt=now; state.group:SetAttribute("Variant",variant)
-  if state.particles then for _,layer in state.particles.layers do
-   layer.emitter.Enabled=variant~="PlanetaryRasengan" and variant~="Rasenshuriken" and variant~="ChoOdama" and source:GetAttribute("RasenganSagePrepared")~=true
-   if not layer.emitter.Enabled then layer.emitter:Clear() end
-  end end
   state.group.Name=if variant=="Odama" then "OdamaRasenganChakra" elseif variant=="Rasenshuriken" then "RasenshurikenChakra" else "RasenganChakra"
  end
  local ready=source:GetAttribute("RasenganReadyAt"); local started=source:GetAttribute("RasenganStartedAt")
@@ -21851,7 +21864,7 @@ function Visual.Update(state: Orb, source: Model, hand: BasePart, now: number, d
  local animationTime=if typeof(started)=="number" then math.max(0,now-started) else now%100
  local preparation=if typeof(ready)=="number" and typeof(started)=="number" then math.clamp((now-started)/math.max(.1,ready-started),0,1) else 1
  local charge=if source:GetAttribute("RasenganPhase")=="Preparing" then .16+.84*preparation^1.2 else 1
- local targetRadius=(if variant=="ChoOdama" then math.min(9,3+animationTime*9) elseif variant=="Odama" then 2.15 elseif variant=="PlanetaryRasengan" then 1.3 elseif variant=="Rasenshuriken" then .95 else .66)*charge
+ local targetRadius=(if variant=="ChoOdama" then math.min(9,3+animationTime*9) elseif variant=="Odama" then 2.15 elseif variant=="PlanetaryRasengan" then 1.3 elseif variant=="Rasenshuriken" then .95 else .72)*charge
  state.radius+=(targetRadius-state.radius)*(1-math.exp(-16*math.min(dt,.1)))
  local radius=math.max(.04,state.radius)
  local upgrade=math.max(0,1-(now-state.changedAt)/.35)
@@ -21863,47 +21876,76 @@ function Visual.Update(state: Orb, source: Model, hand: BasePart, now: number, d
   p.Size=Vector3.one*radius*.65
   p.Position=position+Vector3.new(math.cos(angle),math.sin(angle)*.55,math.sin(angle))*radius*1.7
  end
+ local shuriken=variant=="Rasenshuriken"
  local center=CFrame.new(position)
- state.core.CFrame=center; state.plasma.CFrame=center; state.glow.CFrame=center
- local pulse=1+math.sin(animationTime*17)*.018
- state.core.Size=Vector3.one*radius*1.64*pulse
- state.plasma.Size=Vector3.one*radius*1.93
- state.glow.Size=Vector3.one*radius*(2.15+upgrade*.35)
- state.core.Color=if variant=="Rasenshuriken" then Color3.fromRGB(12,104,151) else Color3.fromRGB(10,85,135)
- state.plasma.Color=if variant=="Rasenshuriken" then Color3.fromRGB(24,113,177) else Color3.fromRGB(18,96,163)
- state.glow.Transparency=.96-upgrade*.035
- state.light.Range=math.min(8,radius*3+2); state.light.Brightness=.18+upgrade*.12
- local useParticles=state.particles~=nil and variant~="PlanetaryRasengan" and variant~="Rasenshuriken" and variant~="ChoOdama" and source:GetAttribute("RasenganSagePrepared")~=true
- if state.particles and useParticles then Particles.Update(state.particles,radius);state.core.Transparency=.65;state.plasma.Transparency=.93
- else state.core.Transparency=.08;state.plasma.Transparency=.85 end
+ state.core.CFrame=center; state.heart.CFrame=center; state.plasma.CFrame=center; state.glow.CFrame=center
+ local pulse=1+math.sin(animationTime*17)*.03
+ state.core.Size=Vector3.one*radius*1.88*pulse
+ state.heart.Size=Vector3.one*radius*.8*(2-pulse)
+ state.plasma.Size=Vector3.one*radius*2.05*pulse
+ state.glow.Size=Vector3.one*radius*(2.45+upgrade*.35)
+ state.glow.Transparency=.9-upgrade*.05
+ state.light.Range=math.min(12,radius*4+3); state.light.Brightness=.5+upgrade*.2
  state.size=radius*2
- -- Three independently rotating, tapered arcs form a readable spherical vortex.
- -- All are outside the plasma shell, so even opaque-volume ordering cannot hide them.
- local segmentCount=if state.detailed then 16 else 8
+ -- Fibres: short arcs racing over the surface on differently tilted planes.
  for _,current in state.currents do
   local ring,index=current.ring,current.segment
-  local rotation=center*CFrame.Angles(ring*.92+animationTime*.21,ring*1.16+animationTime*.14,ring*.73)
-  local spin=(if ring%2==0 then -1 else 1)*animationTime*(if variant=="Odama" then 4.7 else 6.8)
-  local span=math.pi*1.58
-  local angle=spin+(index-1)*span/segmentCount
-  local nextAngle=angle+span/segmentCount*1.05
-  local r=radius*(1.025+(ring-1)*.018)
-  local a=rotation:PointToWorldSpace(Vector3.new(math.cos(angle)*r,math.sin(angle)*r,0))
-  local b=rotation:PointToWorldSpace(Vector3.new(math.cos(nextAngle)*r,math.sin(nextAngle)*r,0))
-  local tail=(index-1)/segmentCount
-  local thickness=radius*(.065-.03*tail)
+  local rotation=center*CFrame.Angles(ring*1.27+animationTime*.9,ring*2.1+animationTime*.6,ring*.8)
+  local spin=(if ring%2==0 then -1 else 1)*animationTime*(if variant=="Odama" then 7 else 10)
+  local span=math.pi*1.2
+  local angle=spin+(index-1)*span/8
+  local nextAngle=angle+span/8*1.05
+  local r=radius*(.99+(ring%3)*.04)
+  local taper=math.sin(math.pi*(index-.5)/8)
   local p=current.part
-  p.Size=Vector3.new(thickness,thickness,(b-a).Magnitude*1.08)
-  p.CFrame=CFrame.lookAt((a+b)/2,b)
-  p.Transparency=if useParticles then 1 else .12+tail*.68
+  Wind.rod(p,rotation:PointToWorldSpace(Vector3.new(math.cos(angle)*r,math.sin(angle)*r,0)),
+   rotation:PointToWorldSpace(Vector3.new(math.cos(nextAngle)*r,math.sin(nextAngle)*r,0)),radius*(.03+.085*taper))
+  p.Transparency=.3*(1-taper)
  end
- local shuriken=variant=="Rasenshuriken"
+ -- Streams curl outward from the ball. Their plane faces the camera, so the
+ -- spiral reads the same way from any side.
+ local camera=workspace.CurrentCamera
+ local facing=center*(if camera then camera.CFrame.Rotation else CFrame.identity)
+ local arms=if state.detailed then 4 else 3
+ local lanes=#state.streams/arms
+ for index,stream in state.streams do
+  local arm=(index-1)//lanes+1
+  -- -1 outer, 0 body, 1 inner strand of the same ribbon.
+  local lane=if lanes==1 then 0 else (index-1)%lanes-1
+  local count=#stream
+  local base=arm*math.pi*2/arms+animationTime*(if variant=="Odama" then 4 else 5.5)
+  local plane=facing*CFrame.Angles((arm%2-.5)*.5,((arm%3)-1)*.4,0)
+  local function width(t: number): number
+   return math.sin(math.pi*math.min(1,t*.82+.14))*(1-t*.35)
+  end
+  local function at(t: number): Vector3
+   local angle=base+t*3
+   local r=radius*(1.05+1.55*t^1.2)-lane*radius*.23*width(t)
+   return plane:PointToWorldSpace(Vector3.new(math.cos(angle)*r,math.sin(angle)*r,
+    math.sin(t*math.pi)*radius*(if arm%2==0 then .45 else -.3)+lane*radius*.05))
+  end
+  for i,p in stream do
+   local t=(i-.5)/count
+   Wind.rod(p,at((i-1)/count),at(i/count),radius*(if lane==0 then .4 elseif lane<0 then .24 else .17)*width(t))
+   p.Transparency=if shuriken then 1 else math.clamp((if lane==0 then .12 else .05)+t*t*.75+(1-charge)*.5,0,1)
+  end
+ end
+ -- Speed lines flicking away from the ball.
+ local tick=math.floor(animationTime*16)
+ for i,p in state.needles do
+  local seed=math.abs(math.sin(i*12.9898+tick*78.233)*43758.5453)%1
+  local angle=i*2.39996+seed
+  local direction=facing:VectorToWorldSpace(Vector3.new(math.cos(angle),math.sin(angle),0))
+  local from=radius*(1.7+seed*.8)
+  Wind.rod(p,position+direction*from,position+direction*(from+radius*(.6+1.1*seed)),radius*.045)
+  p.Transparency=if shuriken then 1 else .3+.5*seed
+ end
  if shuriken then
   local root=source:FindFirstChild("HumanoidRootPart")
-  local facing=if root and root:IsA("BasePart") then root.CFrame.Rotation else CFrame.identity
+  local turned=if root and root:IsA("BasePart") then root.CFrame.Rotation else CFrame.identity
   -- Tilted wind-disc remains recognisable from the shoulder camera, with its
   -- normal independent of wrist rotation so all four points remain readable.
-  local bladeFrame=center*facing*CFrame.Angles(math.rad(-35),0,0)*CFrame.Angles(0,animationTime*10,0)
+  local bladeFrame=center*turned*CFrame.Angles(math.rad(-35),0,0)*CFrame.Angles(0,animationTime*10,0)
   local size=math.clamp(radius/.95,0,1)
   -- The store mesh is 20.72 studs wide at its authored scale. Fit the same 7.3-stud disc.
   local factor=7.3/StoreData.blade.size[1]*size
@@ -21917,32 +21959,18 @@ end
 function Visual.Destroy(state: Orb) state.group:Destroy() end
 function Visual.Burst(parent: Instance, position: Vector3, variant: string, kind: string, now: number): Burst
  local group=Instance.new("Model"); group.Name=variant..kind; group.Parent=parent
- local parts: {Part}={}
  local radius=if variant=="Odama" then 6 elseif variant=="Rasenshuriken" then 5 else 3.2
  local duration=if kind=="Contact" then .24 elseif kind=="Impact" then .48 else .62
  if kind=="Contact" then radius*=.42 end
- for index=1,if kind=="Contact" then 9 else 19 do
-  local p=if index<=3 then sphere(group,"PressureShell",if index==1 then white else cyan,.3) else part(group,"ChakraSpiral",ice)
-  p.Position=position; table.insert(parts,p)
- end
- return {group=group,parts=parts,at=now,duration=duration,radius=radius,variant=variant}
+ return {group=group,position=position,started=false,at=now,duration=duration,radius=radius,variant=variant}
 end
-function Visual.UpdateBurst(state: Burst, position: Vector3, now: number)
- local t=math.clamp((now-state.at)/state.duration,0,1)
- for index,p in state.parts do
-  if index<=3 then
-   p.Size=Vector3.one*math.max(.03,state.radius*(.15+t*(if index==1 then .7 else 1.3)))
-   p.Position=position; p.Transparency=math.clamp((if index==1 then .25 else .72)+t*.75,0,1)
-  else
-   local angle=(index-4)*math.pi*2/(#state.parts-3)+t*3.3
-   local nextAngle=angle+.22
-   local r=state.radius*(.15+t)
-   local height=math.sin(angle*2)*(1-t)*state.radius*.35
-   local a=position+Vector3.new(math.cos(angle)*r,height,math.sin(angle)*r)
-   local b=position+Vector3.new(math.cos(nextAngle)*r,height+.12,math.sin(nextAngle)*r)
-   p.Size=Vector3.new(.045,.045,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b);p.Transparency=t
-  end
- end
+function Visual.UpdateBurst(state: Burst, position: Vector3, _now: number)
+ state.position=position
+ if state.started then return end
+ -- Started on the first update so the caller can still adjust radius and duration.
+ state.started=true
+ Wind.burst(state.group,function() return state.position end,function() return state.radius end,
+  state.at,state.duration,state.variant=="Rasenshuriken")
 end
 return Visual
 ]]></ProtectedString>
@@ -22074,7 +22102,7 @@ return Controller
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Views=require(script.Parent.NpcViews)
 local Art=require(script.Parent.RasenganVisual)
-local Poses=require(game.ReplicatedStorage.Shared.Combat.HeroPoses)
+local CastMotion=require(script.Parent.CastMotion)
 type Held={orb:Art.Orb?,helpers:{Model},started:number}
 type Action={group:Model,source:Model,at:number,direction:Vector3,orb:Art.Orb?,hand:Part,helpers:{Model}}
 local held:{[Model]:Held}={};local actions:{[number]:Action}={};local bursts:{Art.Burst}={}
@@ -22087,10 +22115,11 @@ local function fill(helpers:{Model},count:number,source:Model,parent:Instance)
  end
 end
 local function pose(m:Model,key:string,t:number)
- local values=Poses.sample(key,t,math.min(1,t))
+ local values=CastMotion.sample("OrangeNinja",key,if CastMotion.Loops[key] then t%1 else math.min(1,t))
+ if not values then return end
  for _,entry in Views.joints(m) do
   local a=values[entry.key]
-  if a then entry.joint.Transform=CFrame.Angles(a[1],a[2],a[3]) end
+  if a then entry.joint.Transform=a end
  end
 end
 local function removeAction(id:number)
@@ -22154,7 +22183,7 @@ function V.Update(now:number,dt:number)
   end
  end
  for i=#bursts,1,-1 do local b=bursts[i];if now>b.at+b.duration then b.group:Destroy();table.remove(bursts,i) else
-  local p=b.parts[1];Art.UpdateBurst(b,p.Position,now)
+  Art.UpdateBurst(b,b.position,now)
  end end
  for model,h in held do if not model.Parent then if h.orb then Art.Destroy(h.orb) end;for _,m in h.helpers do Views.giveBack(m) end;held[model]=nil end end
 end
@@ -27309,7 +27338,9 @@ local Debris=game:GetService("Debris")
 local Tween=game:GetService("TweenService")
 local Rig=require(game.ReplicatedStorage.Shared.Combat.RigJoints)
 local Raiden=require(game.ReplicatedStorage.Shared.Abilities.KakashiRaiden)
-local StormLightning=require(script.Parent.StormLightning)
+local Earth=require(script.Parent.Fx.Earth)
+local Water=require(script.Parent.Fx.Water)
+local Lightning=require(script.Parent.Fx.Lightning)
 local activeRaiden: {[Model]: {at:number,folder:Folder,decoy:Model,update:(number)->()}} = {}
 local function stop(source:Model)
 	local active=activeRaiden[source]
@@ -27327,11 +27358,6 @@ Run.RenderStepped:Connect(function()
 	end
 end)
 local Effects={}
-local function piece(parent:Instance,name:string,size:Vector3,cf:CFrame,color:Color3,material:Enum.Material):Part
-	local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf;p.Anchored=true
-	p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false;p.Material=material;p.Color=color;p.Parent=parent
-	return p
-end
 function Effects.cast(msg:any)
 	local id=msg.id
 	if id=="RaidenEnded" then
@@ -27344,10 +27370,39 @@ function Effects.cast(msg:any)
 	end
 	if require(script.Parent.KakashiJutsuEffects).play(msg) then return end
 	if id=="KakashiStrike" then
-		StormLightning.impact(msg.position,msg.at or workspace:GetServerTimeNow(),msg.duration)
+		local hit=Instance.new("Folder");hit.Name="RaikiriImpact";hit.Parent=workspace;Debris:AddItem(hit,1.5)
+		Lightning.burst(hit,msg.position,1.6,msg.at or workspace:GetServerTimeNow())
 		return
 	end
-	if id=="KakashiRaikiri" or id=="KakashiWolf" then return end
+	if id=="KakashiRaikiri" then
+		local caster=msg.character :: Model
+		local charge=Instance.new("Folder");charge.Name="RaikiriCharge";charge.Parent=workspace;Debris:AddItem(charge,20)
+		local from=msg.at or workspace:GetServerTimeNow()
+		Lightning.hand(charge,function():Vector3?
+			local now=workspace:GetServerTimeNow()
+			local held=((caster:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((caster:GetAttribute("RaikiriUntil") or 0) :: number)>now
+			local hand=caster:FindFirstChild("RightHand")
+			if not held then
+				-- The charge attributes may replicate just after the message.
+				if now>from+.5 then charge.Parent=nil end
+				return nil
+			end
+			return if hand and hand:IsA("BasePart") then hand.Position else nil
+		end,from,20)
+		return
+	end
+	if id=="KakashiWolf" then
+		local caster=msg.character :: Model
+		local release=(msg.at or workspace:GetServerTimeNow())+.28
+		local wolf=Instance.new("Folder");wolf.Name="WolfRelease";wolf.Parent=workspace;Debris:AddItem(wolf,2)
+		task.delay(math.max(0,release-workspace:GetServerTimeNow()),function()
+			local hand=caster:FindFirstChild("RightHand")
+			if not hand or not hand:IsA("BasePart") or not wolf.Parent then return end
+			Lightning.burst(wolf,hand.Position,.8,release)
+			Lightning.streak(wolf,hand.Position,msg.position,release,.22)
+		end)
+		return
+	end
 	local folder=Instance.new("Folder");folder.Name=msg.id.."Effect";folder.Parent=workspace
 	local duration=msg.duration
 	Debris:AddItem(folder,math.max(duration+.1,2))
@@ -27370,18 +27425,12 @@ function Effects.cast(msg:any)
 			local other=if k:sub(1,4)=="Left" then "Right"..k:sub(5) elseif k:sub(1,5)=="Right" then "Left"..k:sub(6) else k
 			if original[other] then table.insert(pairsToMirror,{from=original[other],to=entry.joint}) end
 		end
-		local cable=piece(folder,"LightningCable",Vector3.new(.18,.18,7),CFrame.new(origin),Color3.fromRGB(132,214,255),Enum.Material.Neon)
 		local right=msg.character:FindFirstChild("RightHand")
 		local left=decoy:FindFirstChild("LeftHand")
-		local sparks: {Part}={}
-		for i=1,10 do
-			table.insert(sparks,piece(folder,"Arc",Vector3.one*.09,CFrame.new(origin),if i%2==0 then Color3.fromRGB(230,249,255) else Color3.fromRGB(92,171,255),Enum.Material.Neon))
-		end
-		local cores: {Part}={}
-		for _=1,2 do
-			local p=piece(folder,"Raikiri",Vector3.one*.7,CFrame.new(origin),Color3.fromRGB(195,238,255),Enum.Material.Neon)
-			p.Shape=Enum.PartType.Ball;table.insert(cores,p)
-		end
+		Lightning.link(folder,function():(Vector3?,Vector3?)
+			if left and left:IsA("BasePart") and right and right:IsA("BasePart") then return right.Position,left.Position end
+			return nil,nil
+		end,msg.at or workspace:GetServerTimeNow(),duration)
 		activeRaiden[source]={at=msg.at,folder=folder,decoy=decoy,update=function(t:number)
 			for _,pair in pairsToMirror do
 				local cf=pair.from.Transform
@@ -27392,39 +27441,34 @@ function Effects.cast(msg:any)
 			local steps=Raiden.travel(t)
 			local centre=frame:PointToWorldSpace(Vector3.new((Raiden.separation(0)+Raiden.separation(steps))*.5,0,-Raiden.forward(steps)))
 			decoy:PivotTo(CFrame.new(centre.X,hero.Y,centre.Z)*frame.Rotation)
-			if left and left:IsA("BasePart") and right and right:IsA("BasePart") then
-				local a,b=right.Position,left.Position
-				cores[1].Position=a;cores[2].Position=b
-				local last=a
-				for i,p in sparks do
-					local pos=a:Lerp(b,i/#sparks)
-					if i<#sparks then pos+=Vector3.yAxis*.43*math.noise(i*3,t*24)+frame.LookVector*.69*math.noise(i*7,t*30) end
-					if (pos-last).Magnitude>.01 then p.Size=Vector3.new(.084,.084,(pos-last).Magnitude);p.CFrame=CFrame.lookAt((last+pos)*.5,pos) end
-					last=pos
-				end
-				if (a-b).Magnitude>.02 then cable.Size=Vector3.new(.1+.045*math.sin(t*67),.13,(a-b).Magnitude);cable.CFrame=CFrame.lookAt((a+b)/2,b) end
-			end
 		end}
 	elseif msg.id=="KakashiEarthWall" or msg.id=="KakashiWaterWall" then
 		-- The physical wall is replicated by the server. Animate the rising crest locally.
 		local heading=(point-origin)*Vector3.new(1,0,1)
 		local base=CFrame.lookAt(point,point+(if heading.Magnitude>.01 then heading else Vector3.zAxis))
-		local water=msg.id=="KakashiWaterWall"
-		for i=1,12 do
-			local height=1+math.abs(math.sin(i*3.8))*2
-			local cf=base*CFrame.new((i-6.5)*1.95,0,0)
-			local p=piece(folder,"Crest",Vector3.new(1.95,height,1.7),cf,if water then Color3.fromRGB(154,222,235) else Color3.fromRGB(103,80,61),if water then Enum.Material.Glass else Enum.Material.Slate)
-			if water then
-				p.Transparency=.52;p.Shape=Enum.PartType.Ball
-				p.CFrame=cf*CFrame.Angles(0,0,math.sin(i*2.1)*.24)
-			end
-			Tween:Create(p,TweenInfo.new(.34),{CFrame=p.CFrame+Vector3.yAxis*(if water then 6.6 else 6.3)}):Play()
-			if water then
-				task.delay(.35,function()
-					if p.Parent then Tween:Create(p,TweenInfo.new(.46+i%3*.09,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{Size=p.Size*Vector3.new(1.08,1.38,1.1),Transparency=.66}):Play() end
-				end)
-			end
+		local wall=if msg.id=="KakashiWaterWall" then Water.wall else Earth.wall
+		if msg.id=="KakashiWaterWall" then
+			-- The server's flat glass block would show through the wave. Hide it for this viewer only.
+			task.spawn(function()
+				for _=1,20 do
+					for _,child in workspace:GetChildren() do
+						if child.Name=="KakashiWaterWall" and child:IsA("BasePart") and ((child.Position-base.Position)*Vector3.new(1,0,1)).Magnitude<1 then
+							local rising=child:WaitForChild("RisingWall",1)
+							if rising and rising:IsA("BasePart") then rising.LocalTransparencyModifier=1;return end
+						end
+					end
+					task.wait(.05)
+				end
+			end)
 		end
+		-- The water wall leaves the caster's mouth; the earth wall ignores the extra argument.
+		local caster=msg.character :: Model
+		wall(folder,base,24,7,msg.at or workspace:GetServerTimeNow(),duration,function():Vector3?
+			local head=caster and caster:FindFirstChild("Head")
+			local root=caster and caster:FindFirstChild("HumanoidRootPart")
+			if not head or not head:IsA("BasePart") or not root or not root:IsA("BasePart") then return nil end
+			return head.Position+root.CFrame.LookVector*.75-Vector3.new(0,.25,0)
+		end)
 	end
 end
 return Effects
@@ -27858,71 +27902,75 @@ local Tween=game:GetService("TweenService")
 local Debris=game:GetService("Debris")
 local Effects={}
 local Flash=require(script.Parent.SharinganFlash)
-local smoke=Color3.fromRGB(203,197,188)
-local dirt=Color3.fromRGB(128,103,78)
-local spark=Color3.fromRGB(150,220,255)
+local Lightning=require(script.Parent.Fx.Lightning)
+local Dust=require(script.Parent.Fx.Dust)
+local Chakra=require(script.Parent.Fx.Chakra)
 local function particle(name:string,p:Vector3,size:Vector3,color:Color3,material:Enum.Material):Part
 	local v=Instance.new("Part");v.Name=name;v.Anchored=true;v.CanQuery=false;v.CanCollide=false;v.CanTouch=false;v.CastShadow=false
 	v.Color=color;v.Material=material;v.Size=size;v.Position=p;v.Parent=workspace
 	return v
 end
-local function puff(p:Vector3,earth:boolean)
-	for i=1,8 do
-		local a=i*2.4
-		local radial=Vector3.new(math.cos(a),0,math.sin(a))
-		local v=particle(if earth then "EarthClod" else "SummoningSmoke",p+radial*.5,Vector3.one*(if earth then .24+i%3*.13 else .85),if earth then dirt else smoke,if earth then Enum.Material.Slate else Enum.Material.SmoothPlastic)
-		if not earth then v.Shape=Enum.PartType.Ball;v.Transparency=.32 end
-		local t=.29+(i%3)*.08
-		Tween:Create(v,TweenInfo.new(t,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Position=p+radial*(1.2+i%3*.5)+Vector3.yAxis*(if earth then .55+i%2*.4 else 1.25),Size=v.Size*(if earth then .5 else 2.6),Transparency=1}):Play()
-		Debris:AddItem(v,t)
-	end
+-- Every effect gets its own owner, removed once it can no longer be playing.
+local function owner(name:string,seconds:number):Folder
+	local folder=Instance.new("Folder");folder.Name=name;folder.Parent=workspace
+	Debris:AddItem(folder,seconds)
+	return folder
 end
-local function flash(p:Vector3)
-	for i=1,8 do
-		local angle=i*2.4
-		local d=Vector3.new(math.cos(angle),math.sin(angle*1.3),math.sin(angle))*1.4
-		local arc=particle("Discharge",p+d*.5,Vector3.new(.08,.08,d.Magnitude),spark,Enum.Material.Neon)
-		arc.CFrame=CFrame.lookAt(p+d*.5,p+d)
-		Tween:Create(arc,TweenInfo.new(.18),{Transparency=1}):Play();Debris:AddItem(arc,.2)
-	end
+local function dust(p:Vector3,radius:number,earth:boolean,at:number)
+	Dust.puff(owner("DustEffect",1.2),p,radius,at,earth)
 end
 function Effects.play(msg:any):boolean
 	local id=msg.id
 	local caster=msg.character :: Model
 	local ground=msg.origin-Vector3.yAxis*2.5
+	local now=msg.at or workspace:GetServerTimeNow()
 	if id=="KakashiDive" or id=="KakashiEmerge" then
-		puff(ground,true)
+		dust(ground,if id=="KakashiEmerge" then 4.5 else 3.5,true,now+(if id=="KakashiDive" then .2 else 0))
 		if id=="KakashiDive" then require(script.Parent.KakashiAfterimage).play(caster,ground,Vector3.yAxis,false) end
 	elseif id=="KakashiClone" or id=="CloneDischarge" then
 		local p=if id=="KakashiClone" then msg.origin else msg.position
-		flash(p);puff(p-Vector3.yAxis*.4,false)
+		-- The discharge of a struck clone reaches further than the split itself.
+		Lightning.burst(owner(id.."Effect",1.5),p,if id=="KakashiClone" then 1 else 1.5,now)
+		dust(p-Vector3.yAxis*2.5,3,false,now)
 	elseif id=="KakashiNinken" then
-		puff(ground,true)
+		dust(ground,4,true,now+.34)
 	elseif id=="NinkenTrail" or id=="NinkenSurface" then
 		local p=msg.position-Vector3.yAxis*2.5
-		puff(p,true)
-		if id=="NinkenSurface" then puff(p,false) end
+		dust(p,if id=="NinkenSurface" then 4.5 else 2,true,now)
 	elseif id=="KakashiPakkun" then
-		puff(caster:GetPivot():PointToWorldSpace(Vector3.new(1,-1.9,2)),false)
+		dust(caster:GetPivot():PointToWorldSpace(Vector3.new(1,-2.6,2)),2.4,false,now+.28)
 	elseif id=="KakashiKunai" then
 		local hand=caster:FindFirstChild("RightHand")
 		local a=if hand and hand:IsA("BasePart") then hand.Position else msg.origin
 		local b:Vector3=msg.position
 		local d=b-a
-		if d.Magnitude<.02 then flash(b);return true end
+		if d.Magnitude<.02 then Lightning.burst(owner("KunaiEffect",1.2),b,.7,now);return true end
 		local blade=particle("LightningKunai",a,Vector3.new(.18,.11,1.23),Color3.fromRGB(103,129,151),Enum.Material.Metal)
 		blade.CFrame=CFrame.lookAt(a,b)
-		local base=Instance.new("Attachment");base.Position=Vector3.new(-.09,0,.49);base.Parent=blade
-		local tip=Instance.new("Attachment");tip.Position=Vector3.new(.09,0,.49);tip.Parent=blade
-		local trail=Instance.new("Trail");trail.Attachment0=base;trail.Attachment1=tip;trail.Lifetime=.09;trail.Color=ColorSequence.new(spark);trail.LightEmission=.85;trail.Parent=blade
 		local time=math.clamp(d.Magnitude/200,.045,.17)
 		Tween:Create(blade,TweenInfo.new(time,Enum.EasingStyle.Linear),{Position=b}):Play()
-		task.delay(time,function() flash(b);blade:Destroy() end)
+		local folder=owner("KunaiEffect",1.5)
+		Lightning.streak(folder,a,b,now,time)
+		task.delay(time,function() Lightning.burst(folder,b,.7,now+time);blade:Destroy() end)
 	elseif id=="KakashiSharingan" or id=="KakashiMangekyo" or id=="KakashiGenjutsu" then
 		local costume=caster:FindFirstChild("HeroAppearance")
 		local eye=if costume then costume:FindFirstChild("LeftSharingan") else nil
 		if eye and eye:IsA("BasePart") and (id=="KakashiGenjutsu" or caster:GetAttribute("KakashiEyeActive")) then
 			Flash(eye,1.1)
+		end
+		local red=Color3.fromRGB(236,54,62)
+		local folder=owner(id.."Effect",3)
+		Chakra.pulse(folder,function():CFrame?
+			local head=caster:FindFirstChild("Head")
+			if not head or not head:IsA("BasePart") then return nil end
+			return head.CFrame*CFrame.new(-.25,.09,-.7)
+		end,red,now+.18)
+		local victim=msg.victim :: Model?
+		if id=="KakashiGenjutsu" and victim then
+			Chakra.swirl(folder,function():Vector3?
+				local head=victim:FindFirstChild("Head")
+				return if head and head:IsA("BasePart") then head.Position+Vector3.yAxis*1.3 else nil
+			end,red,2.2,now+.25,1.6,false)
 		end
 	else return false end
 	return true
@@ -27946,6 +27994,7 @@ return Effects
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Run = game:GetService("RunService")
+local Chakra = require(script.Parent.Fx.Chakra)
 local Warp = {}
 local channels: {[Model]: Folder} = {}
 
@@ -27995,6 +28044,11 @@ function Warp.play(msg:any)
 	end
 	local head=caster:FindFirstChild("Head")
 	local at=msg.at or workspace:GetServerTimeNow()
+	-- Beads dragged into the focus; the borrowed Obito vortex keeps its own look.
+	if id~="ObitoVortex" then
+		Chakra.swirl(folder,function():Vector3? return anchor.Position end,Color3.fromRGB(150,112,190),
+			if attack then 6 else 3.4,at,duration,id~="KamuiArrive")
+	end
 	local conn:RBXScriptConnection
 	conn=Run.PreRender:Connect(function()
 		local age=workspace:GetServerTimeNow()-at
@@ -46049,6 +46103,991 @@ return Visual
 							<string name="Name">KatonVisual</string>
 						</Properties>
 					</Item>
+<Item class="Folder" referent="RBX805B8BA4AD9CD0E88EB4C807BB44CAA5">
+<Properties>
+<string name="Name">CastClips</string>
+</Properties>
+<Item class="ModuleScript" referent="RBXB92104049DABDF0F84E171F197DDB74A">
+<Properties>
+<string name="Name">Kakashi</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Generated by assets/anim/pack.mjs. R15 rotations at 30 Hz; root height in millistuds.
+return {RaikiriHold={0,30,{-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460,-460}},RaikiriStrike={5580,16,{-400,-439,-511,-550,-550,-550,-550,-550,-550,-550,-550,-509,-407,-275,-143,-41,0}},KakashiWolf={8640,23,{0,0,0,0,-52,-148,-200,-257,-363,-420,-420,-420,-420,-420,-420,-420,-420,-397,-337,-255,-165,-83,-23,0}},KakashiRaiden={12960,90,{0,0,0,0,0,0,-48,-162,-298,-412,-460,-460,-460,-460,-460,-435,-375,-304,-245,-220,-214,-199,-181,-166,-160,-166,-181,-199,-214,-220,-216,-204,-190,-176,-164,-160,-166,-181,-199,-214,-220,-216,-204,-190,-176,-164,-160,-166,-181,-199,-214,-220,-214,-199,-181,-166,-160,-164,-176,-190,-204,-216,-220,-214,-199,-181,-166,-160,-164,-176,-190,-204,-216,-220,-214,-199,-181,-166,-160,-157,-148,-135,-118,-100,-80,-60,-41,-25,-12,-3,0}},KakashiKunai={29340,14,{0,-21,-59,-80,-121,-198,-240,-240,-240,-240,-215,-155,-84,-25,0}},KakashiDive={32040,12,{0,0,0,0,-78,-272,-525,-778,-972,-1050,-1050,-1050,-1050}},KakashiEmerge={34380,17,{-1050,-861,-445,-29,160,160,160,160,160,160,153,135,109,80,51,25,7,0}},KakashiNinken={37620,25,{0,0,0,0,0,0,0,0,-141,-450,-759,-900,-900,-900,-900,-900,-900,-900,-900,-900,-900,-806,-583,-317,-94,0}},KakashiPakkun={42300,21,{0,0,0,0,0,0,-103,-330,-557,-660,-660,-660,-660,-660,-660,-660,-660,-591,-428,-232,-69,0}},KakashiSharingan={46260,17,{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},KakashiMangekyo={49500,22,{0,-47,-150,-253,-300,-300,-300,-300,-300,-300,-258,-181,-140,-140,-140,-140,-140,-140,-125,-91,-49,-15,0}},KakashiGenjutsu={53640,24,{0,0,0,0,-16,-50,-84,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-100,-93,-74,-50,-26,-7,0}},KakashiKamui={58140,45,{0,0,0,0,-56,-180,-304,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-360,-348,-315,-267,-210,-150,-93,-45,-12,0}},KakashiClone={66420,16,{0,0,0,-60,-120,-230,-340,-340,-340,-340,-340,-315,-252,-170,-88,-25,0}},KakashiEarthWall={69480,22,{0,0,0,0,100,-980,-986,-1001,-1019,-1034,-1040,-1034,-1019,-1001,-986,-980,-926,-786,-594,-386,-194,-54,0}},KakashiWaterWall={73620,32,{0,0,0,10,30,40,-130,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-290,-262,-222,-175,-125,-78,-38,-10,0}},data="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"}
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX8F49FE07CC9D35509358FFEEBE138897">
+<Properties>
+<string name="Name">OrangeNinja</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Generated by assets/anim/pack.mjs. R15 rotations at 30 Hz; root height in millistuds.
+return {RasenganPrepare={0,30,{0,-47,-150,-253,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300,-300}},RasenganHelper={5580,15,{-340,-340,-340,-340,-340,-340,-340,-340,-340,-340,-340,-340,-340,-340,-340,-340}},RasenganStrike={8460,15,{-300,-341,-418,-460,-460,-460,-460,-460,-460,-460,-460,-460,-388,-230,-72,0}},OdamaPrepare={11340,30,{0,-47,-150,-253,-300,-302,-306,-312,-318,-323,-325,-327,-332,-339,-347,-356,-363,-368,-370,-372,-377,-384,-391,-398,-403,-405,-404,-403,-402,-400,-400}},OdamaStrike={16920,30,{-300,-319,-367,-430,-493,-541,-560,-560,-560,-560,-560,-560,-560,-560,-560,-560,-560,-560,-560,-560,-560,-544,-502,-439,-363,-280,-197,-121,-58,-16,0}},RasenshurikenPrepare={22500,30,{0,-34,-110,-186,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220,-220}},RasenshurikenStrike={28080,15,{-200,-278,-422,-500,-500,-500,-500,-500,-500,-500,-500,-500,-422,-250,-78,0}},RasenshurikenThrow={30960,24,{-220,-218,-215,-210,-205,-201,-200,-237,-320,-402,-440,-440,-440,-440,-440,-440,-440,-440,-416,-353,-267,-173,-87,-24,0}},RasenRenPrepare={35460,30,{0,-37,-120,-202,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240,-240}},KcmRasenganPull={41040,30,{-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280}},KcmRasenganWave={46620,30,{-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-280,-274,-259,-236,-207,-175,-140,-105,-73,-44,-21,-5,0}},SagePrepare={52200,30,{-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160,-160}},Meditation={57780,30,{-1100,-1099,-1098,-1095,-1092,-1090,-1087,-1086,-1085,-1086,-1088,-1091,-1094,-1097,-1099,-1100,-1099,-1097,-1094,-1091,-1088,-1086,-1085,-1086,-1087,-1090,-1092,-1095,-1098,-1099,-1100}},ShadowClones={63360,8,{0,0,0,-220,-220,-220,-163,-57,0}},RasenganCarry={64980,30,{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},SageCarry={70560,30,{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},OdamaCarry={76140,30,{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},ShurikenCarry={81720,30,{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},RasenRenCarry={87300,30,{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}},data="KLUv/aDQagEATe0BujuzyDoQEO3VAbg+wAMTacKGkOACOiQe52UXWwhZbLGRhwWgJylCb5VlmDBvujtlFdLtFvm8w0RWXmiJQ+wUjwxMDI0MPTYrYgg/EfRNjuU9VgA5LgTTXTcCyxIFjDuPhtJukvSmtCpgzChMRqtvNg5i6n75nVd5j+UiB4cgJ9c4MMtgl6ggnIVDqjdUukd7khcDvRS6WlrjJEbrL9HMobzHgsxZFKyyNSRIeIU6smmE6MlNgZzyLAC9sBi+FIT1Rw3PFf6lNMmTvM/yOVsEj5gKtiY9aW5miy7cJMgPCfesuEuEbDKa8RXLn+SRD3mfVZWTFoSRFTioRTjgKYTmY5H5piyfYTazp4+TlubYHWjArku+Fhg51/usBDlsQRNbY4J2bygsm1KIgNx45ZZnQfTcS0dYU9Q4xWB/lEwouZL3WOycLIKIXp2AUIN5U1zPvCBVm7iup7YFj4I4BZMGVaQbPcbxz9DKvd5jeeUEDvaE9fhdEayz6iAa87NmU7gLLWhAFz9taoH6mBNEpspXgKaS13l/hZVFHSxRpmIvCiDrFhrpmmeupsVufpAz4TPcFGCxtIlnaEZmR2sC5iC8t+LJ5hH+qL3hMcEA9lJxyiKnC02HXxUn4yBtqMCpcRSLTxdN1V4BJz/0vgqLE4ZwhII7Oxh/Q14fawQ4cDMt/uBc4ZsSjycMoXdA4ZofvTWcQ3pPdQAnBSH6DTBuChCEU7Mp067VOMU3QtNbWHdpXi1c8o5xjnCIMUnXsB16Auw1bKDhdgTiqR6tpol4vuVYbum6BhdIgG1JTbuhMHP1R9A9WUCD7ikRVJDroOaCLrkjx+L9ADXOX2EMA1AKC4COTldNvXYDjET4DGxmKczEDGKVUWodBzjKIrYk/YD9W9Hdx40YuClkV+ADRy7SrJ4scjQGgXQ6fvEDV1UGNntYyH/D7sYtqJDoqf3ZIWirZoqOY1My9+L9AB44bIVLCwzlEn84oMYwHdwdLOZZ4APVCfd84WHvKX3He0hw4ivpJayFrYJ9yQ0IDQSMAQB+d2WUJn6W5R0cQIgr0dcndsPWzqhlWvwreGRqrIQOoH50bofCNo66EoJ87f2UlxvVwkIFFehy+AhRf1PJXWyesWcgjSTWwQC61ZK6xlKScsRM0m7sGk/hfnlDSwMjCTbozRh1mS4BHcstJ8x4EGGvtSyrNTRmxfXIT90bUUY6OCCKBZqGUQ4cAXkDTk09yHupxZtxYZi1VLsoPUjW+unYXiORRZ5l6oBxEvTNe+3IMsdK+iL+UZqKfdr5+xvHnYOv2IO9AUQzTj1DL+hZdWMLsGAwaZBXB3DROIH/voA9gBi4KEAFZpEkrazlWEFnDP2A9wL6bE4N/b6DFS63SVIDT53sT8orwBZaFeQeNG/El7oT8hVKRMQmTEtl4DoefhEOtQNOBE8W1oauahpRG/oHcP5lcAfYljQDxW3Y6ve/AMIJcAE+SWWwjGQqa2OIo970Ct5HdW0sGIZB+wLP4AGjmgDVa0cfucRjimmRZ3LSeBVFrPnnUgVx4ekUmUotka+VA/CBXhiXD0EQDHV71IhexUIQsi46rgWINzZYg7CffByE2qvCvyFTB7b0OR3ZwQrveKrqHbx/Sq1hhxvYyMvCQ6Y6iXpiTzXSo0JXTTYP0ylz5UCEqh8teYoroN7JMGq5nyxH5APIBXyj3BhrHWEG9VY/vTBHClTgujkQVCVXHT9eYXvKBYupRsotFCQPBEMCefoM75+YaoCEbVwAH6iJ69LAa+lUmVRVv5qhDwGLF6KmQrMMiDLBE1nIqULf4b0TZc2IMOPfG1jchNIGWnQopAKgevWtwmZQpH5MBvxMMhDAtiVQiOJTiX7ovZOHmr+wFsAPXk4RWDyw5KFUt6679k2xYtNdH5EBYcmtqaceNkIlAfQm3geArBEg5g5CZZEd8ElY8EOD+nQKYufL3474+BAMUFcJU2nwWTIIA/RQ7+J9ExWaSTG4UMMALW9McTaCtEz39BI9U+8hVLf3hKpuChSrSSAuQbCWrvaeSZJmLFZUiprgBkLObEhH6VsYDjo47HNEBdWQKIlYJ7gTAv9k7DTeM2lpvsSoCsRyoEQz0p2jM/SsraTeEFUkJGeWGHcyMItugG3LsZaY0CSNca55Z24GdQbStP1auGOAuG4rlpakevpEqYSLO9lv5H2nW+ZHR+uWwNblhCEKaWjp3H3qvq/m/Y8zYM/BIM1zsbm1Q0TIKVc0/bsG/eyWyZW8O5J+KaxVXIR7yyc1qsuvcL3oM1RLrzZswvzDmMi/6r37yBf9z5kV/ulnEogRij++R7+bbf6V66eP17ohfigj/moZ/ZvCGfic6+FvDeXqaZ/CXRwTGU/xNvBX30iPY3aMUHz8Zn+3tvR711Q/6Wbruaiy/yF28396T8OON34rbJpvxftVHXERP4mU2bBLg+SNyEb8k6Ptna+LOWy6rmxVghPka8gG+HhtHd5wxsHXXEyzAKEA6p8Sm7T7CuvRJ4I1/KMSUB9E0iBxU7kh/EkpSEMzLyAKx4wibSxwFuaKOy9+1nsuz/u7azsj3XR6VpmWvZjsl72oKuP/L4ZjD0+8LvSQElBt5RHvMnoa96+q6vXN5vQfsjA7e4pz0OBsJ7tep075RjUg/mMOoohB9rtmfav438xorw8yJg+qapK73qIlXCTS0tG8b6LAWkGcd6kU595riaFuMuS6ZaHboKVbxUt1/GqVgGHGJBvyMoQ+qlH09Ino0eLRAypDbyVPC6ji2KQ/kU/AXUJLh3rDG341JkHk5ggYIc1hyQOzAsSpeoZmlF6GZt5f+UljCabbAtgh0dKtDknl8NW2hBnGnxzwAwx9TE3zCaewMmYX1wRObSuJmmUtY4WAkPxnB4YgDoD/82A/nq7Lr4bEMio8H/ULRSvyt/c8F1rn9s3KGOEo3pPWsDH3C2kzYBNaOlYCqUdfbXKrsMMWFYXa0EfWIz/wH5gUDhMksdC0lVQdm57qpc0scWxyz87MGCGirL7WpkfhDnMLUJwowDgC0IGdgPdfnmaQjNsyM/Mn76Ee4HTD2iq9D1o6Vg5r0K8mqSU8RAMgbgt9bNcAOrFruU66jNS06yXOiD/C3LfXzSIRGLmVZG1Surg7jnGYzqbk6NOrBEz/YCKHGReU1WkrjA3gOl6/Cols/Cy3kruj9+dvE4cB22mnZ3lfJqOjude9S6GkxSxFY1QolVyXAR7MfWE9jhLp6ARAmaVY4rZ5Ai4AA3NfAj80AO/aDTNLwZgVhizOyBUWc98BLCUYFaSSZsxSMD4RBcthqwyY+8KCkL7YbZ1qzFIoofKMQDckitDch0CzaC6GlKdZiiVbNO/s3kwfzH0JMAStCqa1eOTmqAIwS8EkSKaNvS7fiASUd2GSppj7xnq4R3vdo9Ucy3ugE+0au1ZSS3jo/WbaGi/H2q9swXEuljiJrKbBi1LtNvUTQpR1EpCOygXOwLhewFG5olHknRQjz0QWZSh+vHmWexRQjAVJkkcmoP0hnApOMmdWwHl40vzhgU2uaQQFCiZSDZtM7bhRQUGp1btB11eyCvpdMfWDY4UCJFU8Dv54bCmchzQ0XtRJcMpjwwLW7pi2GtuiipmhdkvjolxQtq95oDFNZbnhFcSvdsBB/jQ2wJsGKLCPR7YjAWzECdHjXBFzo0lwRzzRmoTw8KTEEALI0NMMKmycEaOgg8gnaGgmBdknwCfM8XqgJtv1swxHgEK0YALobokPY8zJ7AsydqGEBv4jIpDEbSyALYW9RP1QaKzuisSH5POsMMiLN7qL8siI62EaI8LhK2YUgJ0HMxk9M57sqg0qkv1tJOsO06Yx7+y0u3ohGqFnMXHFcag1ZIrkXH61HKQPRA/U9Angfq03wzju2jDjEwk3mjkT3K9TxTR71341LV2E0CbGw0U1tKPJOi33a9d6j4mAJmmME/q4a72X6tbAMDQDG7rQQzuC/ddH36xRhy9cY0GXEprhyoBLuF+7T8bsNWJMDpzW/4k82jVyLQEK9kRZZS2l2WVcODQgosyBXllPlNQTpnW7DMN0VCkEHF50Zs4CnE4O9vp6ouwyvNfEgK3LCUkJ7DK8b2oyIyjOA0AQR9ncvHmwKvhLtryFabAYPgHUGt5QK/fVtlN2Few1X0qD409WeQ9OKvmxgCzUu5vq9TV8vWCylIzCySxUa1VqAF8D3A45pARidoqUXkLjpq+hWRbqa/A+jeBK3h3XlV+D99ymq+muzVp+vpgN8fP7fzaqk992rfDDuCV9Dtbqk86s+F7eoD4oRui7S1t3OM7g5yCjxxVbO3y1EFsHoU1/Kxk9XqP1w1d3t3mPIEJdB3Ubg0J75Htl9LYF//QzWzd8tfc0bX/1rfy4//GGUm4l5rQo2GFQCWUYJLAI1xmubGx1SUyWgqjfJ6R0at/0HksRtpdCATih/4P3XofuLSBUZK7YoMSULW87MizjwjTe//gfAAYOhBhl49RWYJQTvhFbuLDHYRqtGniVYLpoSb6uimAijAuEncsuKMIUxDSaEuEWw4gsTuhqEaW2cAdKRc/0/lKHPScOAsd+t/dUQ16xMI+oVFey6jSBo3KJp8bLD9/IR3Q5wE0euDG3vQwIyO6NPSfoYO8zhdjisRS2zr/ifdRcTFiY6EgvP5PR41OtMr46FcZ+RVt6bULtfi/N2a/03iYu3uInUS39h96nnoiL/RMpJCTJQrGGrba/Bu9/nOlsjJMJRpBKCjILp0XR0IwIzb1FzwKThHXEGEfYyxKFniikpO3PXcaXEWDO5J/bMjM6AjNR3OtT+jD24L2AJusKhlxJKsJF76uAjZIIRNTbWDzuV+iUuNeuTUDJN8JK+010QVkUk9mxTvtEIszo/dWGUlHBNCRnYNb7x/Emqp+lzpHvJPbgxQ276j5w5fuebt6uKMzmYFiVjhogkm7CKkRJ+pr3Q0Ttsw7uUiU+8x79VU+M1UNuuiEbFI03zk+etGilLlQBzNoO9tWH1pmYY8kt1cf8/3HvPSf4IR0Mp/qt3iOResGxejXHimIi0ab00mFvwTQ0exM1C3O8XtFEMflZotb4at5T8WqXEEwfmFsV8rMkmqFnXW0wEVkJyMP18iXMaKdnmSD61Jmwaky4K1HwZF1qw1A6+/Qt79GJbBRFN/J2ltsJwko0T/gygDCYzg76lwujFPlZy42iyNKMBwvmUTjeyUNH4D0aCdtGl0M+gksHiiiWh9sAmIvipE5I/czHkYFcris0hZtl6/buC5aYQGemvuY9ugh7yNGHfI3AXgoQXYy2+Zc6sVinqN7mPZoIu0jXSa538aBItYTcFsDUFENN0JHFxNxnQF/63Ot2XtHTvEcbYQMpypKXZv040aIylWfEZY6wJ4RKAoXmPi8MJ+5et5Ose71Hl9kwhtb0cBVVCTeXzp0TXnDC5M4uPcp7tJnNgXvWUwX0IFFiyxYd3dIwjOVWOObNfVzqAZh7Xc5MPch7tBL238+V/fvURHaxZUbbovLMcHSNy9mRuU8LAKsde11OGrqN92hH9twPzc4XgJFsQMsRbRcXSUMranBoiea+LP3KvNflDECX8R7thB0hKFGPMgWhxJZLAZ3PLtrw2xrXWaS5T+vnamiv23nVj7xHM7INld7GK8DMVkjxwtbTILNLbKMtXKbA3LcVo6pvr+uZptt5jw7CjkKlopAAA64cUNBMP4eh3JzAghBiRcx9XUKmWve6oEc6E+/RKtpeYD5/eZ5Qkg6foD5q1F1HFO3albxH623GNBrgOGErZVCaCY9Vu2anfJD24jT3FWh9ytnrhlmwh71Hg91gcLuc2K5F6mXdJLsEx/sZJPhteTH3gQlpetvrpqN2Jt6jG7iJTEjx4M6Kt8KeoXH77LcShGVq7jMwZWnCXreUcA/jPfrb6uWQ4HZ8HDY2bR0zEHyDr1maur+9R5u1HtExLuixu3cOWyfIzPCAHzVuCkuKuc9A5RKCva5p/rXeoxO0HgBXpmkZJ1jK/Y94XHzyxyVQbg0w94GZMn3Z655S+Vveo79aTfhZhnlAIy8dNAjaFt5UvxLCm0ABc58XSYD0Xlet4dt5j65qbQsuagVwF2bby2pRFcKa5AcW8DL3Fbh7Qt3rpnp9Ed6jA7wrGAJKtTlgm6DFY7QmXbPt7gY62Njc99UgynCvqyri7/AejfRO1LOIZlgakDP3eYEK6Nnroo3eXHKs1Z5PxPunwRgnYUa0MPhAz02qiFO23QyFEzDHs0M4iyYSW7N7ICck8vmb6ZaMd2fwzwjJpHvzNvWBEmmp+UKxOhoNvSI72VUd6v0bef/jTrQwTLHNcFJCCowU9q+zEj6oo7EW/kfvlcJX9tjDAMRCH5zE1ihV/0dcmsc4piR0K2mrN+V2yO64U2JHomrj2nTD9ntEmgqmAwQI7zsv3H+nQD8rJaSw1Sbdiroq4xMh24VR9PF0UcHzVnogBpvqxQd/1v3hj3r/I+OR7Hw6Nn5XJkKcRquQv15Xfg3uox+lbSEuZUbFz8RqfjDvre/GpL9q6Xf/zFb+CNjN+Ag30//UiomMH3l7/dWiGd0Iyb5dO12VZJN8QHc3jvo/4TH+23uaM9/zK2MyfLafi8PjNn4cnvnh78zfjs/F395GHIn3fu3H3WB+WgaAj+ozxFvjGeZmrr/z6uOqcf/hNmYQfE14ps+5Jn34Ney/vfcZ4vEfhyd9t/fxsPj7w2/Qfo9rhbgnXMZ/uyd/mrXoM74P415iFvx2DIPPCt/0M9fuh5uW/0/O+y+4XsYl4U+/tWfD7kJGMU7YyuCfxjD4bR+/HdA96XNgl34au+OHen/1Ei/9reybb8X7d1fc8q/6eO0bYjrjJ95Mf3V1wS+X9ti9uAfE67BSPig2y9d8E/HcGAW/nTnOdYiu6EMyl/Gr1q9vGtP5VwOow/EaxTciK47/BJvlgz6dwxFWF8SUbQ788o2Oj8N7Gct44jc9JfGpvG+HxSF8TKSjfIs1w7u4+37oaebv6tSQt1mb4HI1RX6TGi8fSeuXLyBz/qdVNgzSkEIyjECT9ka3gT4XrPmHert/azkm2j1r0k9Xc/mbGHj043GaScOag/a7dop8G+9pDMQLfC6gInRK71UZ4WWfBw2SP+kWphvaSq7JqBJ2xyzU1/DWIk492tbi6aB3PptIeOAn8gXMGIf36p/WEF+taxLQi82Q1i1WrF/2RNIjSH4HOU9JtFdo7z6VTt8OZ+t4KTSf/8oPbtzqFxDPMXuCDaU65IdthvyynV+LDLoh3Tw966A6gJ+qwuqZqCcSkHZHq0cwQswbvc+SvfN+WAueIRLvS4O0vfukmB1fGue3Q6ze/BOZkfkSZBcDg3QIVqmdGHuVLd/uYfXFNYANg2+OsbchePAlIYi2VZUtlfQXwPn/xIWs11hRlc+vWiw/3RLuVTCUYT1mRhqJc8750pKLsdd7bWGr1y9AJcxgnPdhsKz22MvSZoDZsnDWtqrZv3AJKE5l4snnDrNN7dxW7Rd80PuPKvj6b8Y/BwolBEDoQLjB7bDVjamPezwL/xcGF53cSEbQoqo4uYxP6X6BUBTJ7BJwye4mK059qgtL8X4Hy83d449KgFLei5ZTtXTHNlK7JG3M6pbUzA9nyUHsw5ilx0T0bt3V092jgELoS1JbXJ3gJPgoRlzpsgKGQjtv3U5FU0n3yZgPZ6iBqGnJ7Qsha5JxG5CMPcowypbRkoOTz0wLsY8AGIZIvOeBa3v3ySY4Ljx6HwpW3+kRtHRfLSwFRIHpDBMBO3OMw/3atducJJWATw2wS2FGHiVs0N3R8epn6T3oGvWInnVDh0DLVoWnLvgFtoQZxhvh9ppAqag9+JzQM7lTdAzrIzEzWaT/RyjgOuOBojXpoWKaJFW7y9i298UxZE7cURT6/b7md0VDulDYxoaNyxWUYkxk2A2qR5iC9zmVbiTf7FyKgYT3pF9Vsv3AAvJci53AVNU1gr8jOUnY+qREX6bnBLUObqEOFqrTvborJjCH/CWUMAIGpjNSgAPoQGkP1L6dQFdCvmKPsMbcQqVDrxp2Lk9AYU3Dq/cEyq1UmPiNIYGkxfES72PM8bO/ioVJIQTv2RTefp8KlhziVm4dA5Vzl5QCKnitUoahdHNrnUbElisSXcjlTtNkdnTuvpOKHmSJDyofVArxpRnTjPqOMM2WNy4hwesgh9JcUls1Zr8RHqZir6Zfw+ZWrug9DpgYDV8DA0kKVHzS1F6n5B3EE6q/GlzGBreZPqkajqDGaiPD8WEpBRlGHq49FMbXmo22yrmoohVpOtEo+dvLBWDbHt9ia7pSp4IqkJ3L2AG+MwxOmgWoBGFloUYKxrMnftj7T6MYMf1DqtgX4X1XKCYwr/FGRuHnxwmqk2mIfW2JU58TMFxCLZiHqluUfsZtR9gxESknNm3rYkekIcpA7yyvwHTk0x0+aeR+CYrw4YBACkQHzQXIymhUfsemV0HqSOULKUBZN0jRAmlcpvCjYrhM2197L0AIvNMwiFmKve6CNx0nLs1BMTqjjHGAUIJCcmrRiLoDs5WA3ocZq7S0+iA8JGAUmB3kIWCy024o5oZIz1LChLUacTRh5fN3CBsCTCYC1ZmcGGb5esuZ7tIdyY/Fm3FRPn+TsFswuahIF9IyZ2jk6y1bto51OL/SH7ayfP4+yXAAk4vg9KypIYivt5zl3aPl/GBhrE35/B0QkwaTi1Tkb8pCw7ivt1zlfZjz5UPIIJNVPn+zYhiAyUWUeanb0OrrLUuBj2W/fMAOMXbl87fr2ggmG/nkaA2G2K+3/AiXPP0eQlxxlM/fr6sVmGy0llNm8Sns8vWWocTTcJa+ixG+XT5/C/hEMNkoQx7lSGEikP93EDYAk4165EwqFL6Ih978fCFIQWCykZM8SVZhh6+3fPYeTAaTvS+fv17vwWSjyFxxUqnwf71lzFaqo5q8D2xhJkH5/GWSmQSTidw6kpYahpBfL2KmGulLCs7i0WwXy+e0pBw0mMzFobu//IwtfL1mDaAoAIEQQNeBkw6Uz2Z7kB+YvM3br4DW6VS+XkbMTKLPpGY1LooUaPk8xoTkCSZrYz7caYC/9PUqQXE5BExGrWE1o3wW82NaACZnob6GdeXX8PUqNo76OH3FS4VGVcrns7EfUjB558mnGeWxU/h6FcGIyuhSDezamXUxlM9nSkB3YDLP1M4qqmX3fr1mHdHrmg2el13NkVn5bIYKFAeTeRD3z9DHXfv1mg2E4skVgOsABamofDZzwoUBJm/BdkpQRf3y6zXbgZruWZaFTyAxKZ/NZgTxgMlbHvvjp4749ZoDQR3B5DzJl89m5KAwMHkruTuq0Hd8veYPoP/vg+1QSIpQPpsZBgEAJm9Xd8ZPM53F12t+8nlFkIMWu06rpFY+m4EJXYHJPXK7EM+w3vf1JinyxBJ2g7pCp2LpR/lc1jlUBSb3qO4sOtv0qq83yYdOHvqEoS7wJrLyucyQKAKY7ONjF2+mc/TXu+g5/W7clOcgBFCXz2W+CAWY/HO3x2nm+Yivd7Fw0+xjtrkQn0CUz2QgjJKAyUDc/QC6m3d9vYtgNNt2GaRZck5QmOUzmVLXCJgMJGR3Uh2H+XoZo9A8VjndHKMgy+cxLkcRwGSuz/4DRmqs+PUykqHxsNA3LwQclc9jjEcwwGTu1679AmaM4+tl7EJ3yKdsehASpS6fx6QcicFkbtO+xRkP+XoZedBfdixRFxQ0o8Tl85jp0RKYDAS6G4HJMK7y9S5q0QSrSN2RBaWkfCaT6r4Ak4FC7FOZBMbvr3dRxKbQL5WBy8F4mlI+kw0agYLJQNs9DO2Ue329i1uboPvajxMepyDlM1mkkRCY/LNhd6BpINe/3iRdOCXDaicwcyQCWCify5yKrMBkH88dw2Zg/vj1Jsk7IQFFeCXtNAmVz2UBEHmByT5hewjORn3n602S5PkkjyvNjY68pKR8LsscAgOTe1rsOjyzeoOv1yzls1FCCgh9WCW88tmsS2gMTN6a7o2fcPqLr9csBv2xZqPCI4akpPLZrEOQAzB5u2CfBCXrWr5eM1foP8DiArdO8ohdPptN4QIAJvOc987QH7vN16v4Fu3CchwEoNttLZ/PZICkgMk8aXuqKIwd6+tVzCL6CPUgHH7QJVA+nw0A+gKTd8J832B3+3oVzaNLSoBjsm5kLp/Pzn6+gMk7RL7Nlb3C16s4ZDQBmGwXwkhE+Xy24EcJmLzz4mdH2zufi8ADTYaAv16qBWdFMNnxgNuLrzf0cddS6YCC5CIuLMKQJ99uVs5UVXT+AA5i8lZw5YsZ+mXfKtmfVN09Crl4QgCFCI40SiQnY7gV/MxUoc3EAtvomgRRoL3IxC5FDHKsBWgCwCKJaTnfeDJL7ImSOxpLrqjpaOuKPtifJOySVqtRxFqUx7QY0ZGGleQeH049MbQbXBKXlkQBClETuxXVzuVKLMphixlke0dw0nyUusYzttpP5upWl1yhiboNEO2xaxXtllYiIDdblMe8RpDSsJIUx0y0HjzZ7UKX5PiWUBAjOrhPJdgpqcpQ1C1IEYANCU3TgFSYb79P2HhdTEjbdKzhhLLu3MeprCccXHSBgQnZSgvtbskNpZLOcL0fJ/5tCxo3FE5nS+1IolA00XIBgJfSDyTfNiOtvIvT0CMGC1POAEDQJKMBRaJ76Rmy23giZPJdLG519gD90jjVlZYkQFb2QXlUjMuBQAsol37u2U84wViyxQUWLRY9vL5KiP50bxJnlLAfCMggckRhIUCxOqPP1y4iCpQJkRcqukKBWKmdi1Bz0CYPkKd9R+cLEvjEQkFh6Fx6nOwzsOac/IjB4sDiEXDbHNLkuE0VBklE70sJATe3s0zRot1oO2KfAuYiigoaGM46LGGy4DIAj3hDgdUpOXZ0iUhiYQVAwgzYBXc0f8zZKBbwjSJthlW6GoAQgMQQSJoQybMJE44MuGp8QCPtt0vR6fkEFmy9hNARySBCF1YIVaoiCZU4EGBZBifBSHzJh1ydqYavkwP+FRxE4fTpsfRWpJNnwlFW4SCWnBnaSNsokkqhLzs3qs0vkK36GiAw+aThQ+ftC+hpnNfKFDRRl9TpYG1Juf1TV4EIao2vlvhHTJAalfmB5C1AGC4UPHB5A03vkkKz1PQQM/Cs4hVRY30JOGGfBR2UNeMQAW5qqjfqLHhJAeTKM6FWn2lR5GHjQA/BGvH/G5x/CBZjhcqPX6kYNpiEgcQLK/hYYNUS3Gjse7/xCVGt/EFqGHwpexOC6hqXICiig4Hvk6+tr4eQEVjhE1bUKn9k7LU/OTPha+alSo2AEsS1x1WBAQfah7zzXnmqrKtbRUgUHdjB7eSTytx99d0QGA4VHVKWREoGDbDZVCC8qwJmeHVBCxXPBITbN+h3Xw9/K4UcZ+vJo6YGRjKFuxuSXQzaz4AHl0GcboVH4n2EP07ppQTCqMnQbALTmgIpyC+Fm5eGZl0qhdZFH8T5AgQRmgSA+szhNBTnoY83FX4C7NqtMkAD3C/VGKNedi2bxqtpRL8Vub0GTTuuZXO/Faz6e/olcXZc7MPfj7/tjvxh4E/iqlew/76C/Xc8z1+9ix9f5fIbaUi/Ff+Oo8ZlPty/Pxyr9TNlEuPo1rR/KpP4T906PwtW0E+5yX80Jsln9V4mMR7mn7ojP6n37Stxys+59bEzifERx/Gm8FlZbz4T09Z/40YRH2Px/ii273++M71PTNJvb9LkQoRy6GQZEXG31g4fVUbER9U53fu0CeAYUCl/mzbBb0uL9Sk7nzFYpmH/etP4bXiv9YLDf5tp+3e9J3XxzrLzWEIyDpopg6Noh/mbpl1/RhMw/1rteq/ajPhHbKJ8G+4oPg3L9UkhTQO3VaqEhDU27zh2/q3U2HwrRvHwJtEV29STg55GdKWnfXkrBESCs8mArsyJfMj2EN4Pdbbu6GmaczkH7y9RrKIQI2qJBQltkFqBsLr4Sj6f6EOyUBUqoYrdYDk+/pkWgH/EzuCL0BR+LYdF6rBmBvSk4GRhr1dpfgicLD+EgEkMV55UT9NdXoRfPKmGX1yx4nureuFDgjIGIZYuiFyE906aqpDhF5PpQireU8nD0AgskcDMB4TT2F5T/fwjMonGqVDUf0HSTqtZdsDsTLaSO+Gq3jXLRsNHfMG5RgUhSgQiHbVU0FQwH0tH7WNtgQB/akmBFmGxIaipJSWoeR5TgINJSbISueNvyElK2O39laLplaAmlDkMUbx3FAXz99hw7oDk6GBFoCrz5bqgEIMbM/dMReFrLdvIPcHPqf4lVfP648b9XZC4UUCvQpaaCB4tqClSLXdNHi27ZoFOOQteJ2CQUBHx58Pr5M/HkjeDSzMWUpeQfXtFA/YKg3hPwIoo4J8PxjWfnveLUyhL1HGQ3B3BWiV4hvlLrimnfpbez1LJXxuDr9dqwiMFMLlKTXjofQEHoDV+lua4ZJEc0ticqs4NVRDryg+VhdJwickGC5ifiuoQP5W6kKCvh61xYrayTv4f+ezVeIenhumzacqlDt0x+GzuGOQAKKuyamCp3Zwj5HBWqXegygjwYtdYaMxKUSAEpybht/dTWk6dFOJAocHwwnsoo+hKPy/Ep+/YS5gSZqHWpNcJGiJoaPoNaJDELbDf/iQNjvj2T6KutsK/2lsPBbyfItQbpq17nmPchR0vMQiPvihR3UKaMn7RhRtPSI/A4vC49yoyIhVkfqnYeaN0ei/UJidilM6JtHXWSMLp3oqNbulGegfOKssY6VJQoofalkQNA2iV+6jeYx7Ga8ZsMlw/1fsoJThrWOtoR14W9aQElxLEzg8Xr+HdXxsYGK6m7AUTv6shUWF+AZzi+FbeV3lsvw262Kn8Mt6DRbJ+L1B2ueQBWhihaZiNWzYNRF50p6+mSAMVghCZEpSyaVgn+Rm0/xAGgzQZi6RrjkViXcZLJ5KqwiHiHZnPmuMa/A3lfo8XINK8SeTUEI3e8smuFJFJeIWI57Ibaohq1u93Y+XXcFEELYoika+JrlguY0s10gisIJHAmdvXhPr/urO/osUo2lsiU1qGojxPS49UygNKFIKGmZZBzfMd4Cj+ES3iztqIMmjmxRzBXqRUXg5FmrQ3mhl1yW+z+RxaPJ1pKatA28vykVZ5lopSXz60PdQaX62F2xlqWRStxxFkbiBrQeRUHhFFnS8XrQeq4mfL7vwAWjhB+0K8kkZ2lJZP0JqKbMozkPiYdpVGhsr64XCu/BAu6tBkKPZ8m7otcg9bdJFdMI3Eu7P0t0nN4FPAEfwoXhilyZg9qDFxnSO7eJyIb7OwGpOa8efhZD+MF5Zpdkla15CK4LknAajIAHhPiDPKsGtI66YPeIPj44Dx04owJlhjF311rddcJFYFABAVjClZY6//F9+Y/R8wVNM0G6XYUhBV0aO+vJFhFXAQjxJoYUuxdvwZbmj+YQymtNTGDWxVvkxEkt1hImYT6GxVwqhRtHUkrVMUdZWAW63LuqalMEDEgDRObX2I8qFGEZqPZlWeuKwE5Km87MJb8nExb+PUlpIouxu/x42uVW4Dq8EJAZWAPBK8vMdKkpQ0AETAo3GKCxs1o4r1a3jPjbqWj1LkXysiJvwqAXcmvTjmQ0gS0giujVNcC6BomP8KKUiVY3ZVVInHSsAdBl5A6B1x5cL0Gqe4XkAdQPsjLqGMGalwSrRVAuqkeqnD0YUycoDdOMVF5YnN+jmIKimNcQyAUWKpElAHi5e3MCOWA1Uap7gyn74kWY4TB5yWIKsE1CH1Itej62M+UNo4xSX5pF6f/gC85wa4hkk6Gn9SUZbIUQm40+Vlz8VdSQeGYWeNU1w+oKSufgjvuU7XTCSfXMoKyIRUJeCODS9Acq8jLw6KwqA0TnH5QYVTR3wU3nOfrli66JxwNCmnQREEDBqnuKSgJlNTPwzvuVDXJUZE8iVYpSf+KgF5yJc+MZTAGpAhQDdObYFGCaDwcXjPFXAVsmtz5G0UMpWAPOrLBAyWyjzFJjRObR1GFSb5P7znSl1ldOpNNyj8KgG3BS7xjpiuOcSQNE5tbYgaotr+hyd27VYcihaVgFsHl4FhxjQanGl35E5dybsWzQoBDIDoEnSSW1oBUHo91fl0zX6NFa81QME0uqvCrDal19O4Z7RUdX+jvwwxYL6ZzTXgm8zyUno9xejhUephL/X+CFGmtUAjBi24B3J3WFh9lF5PS3oklO7sYLw/MoId8m7+sWjgRmFDiKshlF5PX3qAbOyS3h8NwWqBMf4pzcRhSrlaovR6St1qtu1QzgzoXFB/42SgrcJQej3Bt1asdkfvj4Bg28Cq/HEdAMVZsXLFpfR6Wt1+OdvP3h8FwaKBMf0JNuhAYYGMKw6UXk+dPTQfdireHx1iv7xXf6pwjHJZOKwlSq+nyJ4D6c3d0vujItimAkQYQLxJymH2xWBpofR6OuzJcIQEm/2KARzanDsckuWB0uuJRE+TUiT72vsjRZlTLy2gCgY+dHN3WkyUXk+BPW2d770/SiJzSYACoOin+1KlZYLS62nOZ4nt23h/xChDJcfiK9JapPR6guBzFXp5Nd21puCf9f6oUeYxxwpbPmWp9aAzo298jITiciwxk1PaGhNdA/SNj1eILMcScwhws1Zlzgr6xgdPiCnHEpMyBWELYO4LfeOjIgieY43RlvTapuSKoG98lARd5ljjEEp62w65L/rG5zLISY41xqGk1KZFjgl94/MZZM6xxiWU8tqKyImhb3y+BDnmWOMJS0xtbXIo0Dc+j0GUOda4h2mK7XEOi77x0RFkmmOJF5sizAWAvvHRhXhyLLFcgA9rIeiw6BsfOCGrHEusdSKhBqcLRN/4YAmp5ViTT2Yy6BzRNz5EQnJqhHRf0Dc+PELgHAsoK8l1Dwr3a11FOlWIVZkAxN4F7tc6iNQ72L7SMSamx8r9Uq+SuhF2sGKQ1SPkfqmzkObJVBmRPcl7c7/USEj1CVRdaHk5uF/qGKRkPS8D90uNgjTFHRVTGVxeDO6X+gUpicIjKsvRPE3ul1oIqQZzVSXZm14Z90sNSfpHiMDKPdZDT5H7pe4knQCJdcTee+J+rbGkZxGyiBLQ7X3gfq2RSLt27WBOFhWx1D0q3K81FqnUrqWy58n9WnuRPu1anxi7BaxUfIIb/dOiRLtRjIIvha3jk2hQ/5UbBH9GqwcfJlP41Z1k3btl24vMTIl3tRN8zAFvhUgCZA3hgnDYXqFuHVQLi2CLJHN4iijRDBEgp91IJvzVba6PyVUg8C3r2TZN9X4MT2j8XdKA2NPCeF1pfBz3QSKunFMVKAbnBvHLMKftzVhdBzPwZGA7MU2yp/1kEPQxoESDOnAmyWDL3QWxQvgUCTXRBS2e0Ih6mrL6u7wZ/TJKM+zpXcv9gpDiCb2grMzlC4g6bc9WoJEsMcooJ3eYWrqvxv1qBQ19e7FGbum0wnDeisizhD7KCHFldu0nYpOWIDTW+GijJYBIEsPZJv2JoNb4almouNcaTBczHeEzQ15n0/mz1pUeMqv0NTj4xskQ4YfWZNryEMqQ12EN/yh77U+iKvgJYr6VUw5/QI2V78T07+fYdP4ipWJ7J87Pf5EesDsK+Brs9hxZ1f8HtLcg+3luu42cmu9HirorZvG+ntayc8HR8E2UWu7sm/zvMMX8QzaEX/G0yc+qQfEf6z6Z6b8yRYO0CxcD5r4EYkLjva4Vlb4XWep6nKCcFLICoA59tFNs+pqlaFzyyWGvy/1SVR09smu9/3FMtipZZIFPoY83OD9suxa1xlcDdXutQfzxDdgHktnuW/LzPows7AaoPr5aFulvaMLqdCr+UjlsH0xklcf07uNo7/7XhuoYjP206m/BSE397p/6n6qhilX6YS/VCftZQVQpTaO+jLbGJ1tcNZ/mfKScxj9hCusS1O33ZhM/YSX7zP0PcIx8smb7h7r9/ar8GqHub4yv30j9IDk5cAbrntG2jNjHvPNtG3cr9fp6mE1/v0rAMCPQOs/wQ9PaIczZzmeWAvJFltK97h91f6CB4M3cRwA8td3rriu/Bsvv9nxxeFzFj8Nd/He87sPjavG4L/+4p/Hh8Rvee7kff3N+9/X/Vk8jDo/X/fh1RXwNt/Df3keQifLTcAs+57riv72HH48L+HDUT+XaIi4K3/utbcS/+Sby1e8I8XUMj88a4/ZZ4TI8zfXuv1l5vuOMjd8lxi3u+S7y2zPruIM20L+8MvhvHau/bef4HzOj//La+t2tXn5qzog3V03l08VE/tUujHGnWjBGNEfr02GtPilb7meB0lPMlICr2yJ+JumH3cfq6M9TXRLfuwH7P2yGPg83k2/DevmfnBbyt0+KvYANEdzJKvwr+XHCmhQmcl/D4viiVaOCl6MGajJ9tvY1GtR/JTXmd4AUj9rwvK2wGvhLOtv0qrXb3gRVBRyKNu6nZRl/AlZUz6OG5lepfAsbMerKv1kmb7y1iD/YZS1d9RyS/9GY/6QYC70kTRuem6EF+R+Oz39h6vP9E4lOmk2fMCODGQg1lYBEbSPSMKOW7quJZu4GtgAJaCW0i9YzX41yzZAtzGX+IlSyFQdQet/xkaC3rtuuj1kSn9DRyC90wOPgqc8FVlZSzX2DVWcljc0ZwrQs098gR1ZmdKXoqc7ITZjGc7iDdibqYzb4luxUrkqiXvgyVEQMZoUGjr06E91kQ5f6GBdUF4CqFPO1O74BRBR5S1sqMJgG4ahijTrpoF6AVDJ4kgHrtF1fAZ4ILCGPJLIyDAUC1vlA7oOZmflTWBInCMLE8OvbyX6jCEpBTMzAmPhU8OvjZtivlz3GM3d1fj6Q6hWmMfZBR/MFMU4DhizAlLH+QOocLzEKHLNID5HZ5EHvkzzmJNAhaNqbM0o8vX4GkDeWNViUVDvYM82wp/WufMKSACGzyvmxZyoURH9hqUAcsySX85NG9TI9sJcpketD03xSmIhZYXWKEo1xgSOd8Q5pECyE7ZX9EAebA60xBuDNIwqlCjxv5A7Q1IkWWIHkhQv3Kqk4cYlatBU1DfLCREN6G5ej8PfrLavbjmo1XuXzVzsTBiYTzdCz3sI0X2/5tM0FyA6lrYaofP7uzESByUQ89CuxsP96y6Ru7jZsp3yjOZfPXx+sKJhM5KhLbdkxTH+95U83IQ+NXTSHK6gjVBBMeAGKYBgJIgqB3siIHvMbIAyCIwwhh6HVAxPAAIGB4KgyEIAMjGMRiIBBCBoEQWCCGQIEIUgQAoK4DJcOnUfVis1Oa7ElITo2DtOI7b16bMJBx1Y5X2xoxsS2I2tsDlXFFo5mbLS+x3bQRGya8x+tWXCuzh518sH2xAYrlXulQxlIX+4mneugTu6jD0CikXMjPjmg+JW7hOPClOhkytvsfjD6wg6nDPviqJNSbZgTtTF3Xk2ZmvagRNyfVykDpj0oEfflFU/ZgZv2qOgpF8f1qKFdWofmxeEwxXCY7aF5cThMGe5ke2heHA9ThjvZHkldLTwlD+iY0S33epRfY7NjdWxJ2hMbB/KxvZsSm7AUsVWWtRraFkAa204wsTmMFlv41rHR6BPbIfaxac6eWVMiDuOb2KOKBvzz7PlyoBpP4jHov7dnkFzyv2depJB5ZflS/XWeHCm94z+fpybXMxxsGpOge9KS/ilMNpgFaH7H3Dxx7tzQ9wPckU8pPmeB7J/ROxli9qyDeMsPVd7+8byfNOtaQn5NxJo3N/GENlPXzr/pHgi1mEgCkDqLU9SavUE+7lcpP1Ikr1jw6Ni9EHXEWoxer+yRqfh6VKXY7DQZWxLyx8Zhmtjeq8cmHHRslWOthqZljse2Y+zYHGSJLdzr2Gj6ie1wM7Fpa1utVQBhY4+qRkXcY4sFK79jnyQ7AvDOTRYsBk/9zk+Nf4tHRB4Jd5PGYGMuynZ0D6ZN80SPnzt9G6ljbTqAH64VBraPSox7zcjQgc7x1fmPjk3xht5gxyxJ+exwyERoVXvHE+t1VW/SWfG3aA5vnWZET8/LC//dMqpzc5XbmTm1gNYPR9q0wRHIf3KA0unyKH/EZseK2JI0KzYOVLG9GxWbsPxjqywTG1rose2Mjs3BtGIL6xIb7ZaxHagvNg1hY2vSZ48yxeKMzJqGi39ZcpouLmP8dFy8wNdTuDj2Eme6+Krxz7i437d/uHjUJcd0cZLxz3Hx+5e/sHGliVne+olKi3c6nNgWh029ghYfLOkPzsdt+i3jjPSLR8knNjvKxZYEqrFxMB3bezBiE54eW6URsaHJJ7adcrE5hBVbmKrYaNGO7dAvsWmrjq39P/YoB0eVOAe82ZzszWhIDpLLMSV+XLhHxN0x53bcoJTnADubUx5nzxnh3ODSnyV3SmHh03Y8X0DfoUs2Z7PvjMl+EgmqoiQ3VdLGkXOPqO+ArBtaRo+KZ3ve9SFfjRhLnfQjYcpAV0vDUK1Wci1QwnnS3xJ1cVH0BpDJeTevxRsLpXczr/jGHuXjsdmxJbYkrcfGgXRs78aKTViW2CpLxoYWvth2xsbmYPbYwlrERrvt2A5UiU1DiNiafLFHMaFqIARb6FbIqZBdr+gIRWts0ahDl0LohRof+leoO0R8fsMRvO+ekSDMb0/ANPicHWG4QXXsUZXFZqeJ2JIQNzYO08X2XjI24fDHVjkmNjTTY9uRIjaHasQWji02Wi+xHbQvNs3pY2tSYo+ipx4c+oaeFj4eEDvr9/hkMzHzs1wDepuawY/vEPQMe1znrWTIIzrrbUyYRzvFZcrYh3YeWg4/RsfQUvgxO4aWw4/ZMWgZfoxOjzzPXu8Yt00eTlIV/b69m3wJOah79E2TW5+813fL3ELsnfxhHfhSUr1wjsLqk3NV2I7tD4LIJfVsoHTuLzz0HO95jsMSJmG3KfgOsAdmlM7f5X5eK3dGnyMq2Tv0y39QTuy84Qjlq6EKN7dJ+rx7IfLATpqI39bKzE/pkR/S2b0403MI8xwHa2kpusFps8YcdsB0augOF0TSjuHZiqfXwi8iB3YWHb7nrA9PZCRPg91MlFDl8XOLn5CB9siodCrjtAOHoPxmfHbgEOTJIOpwdbN0GUUerg5GyRg9+InM2hkCB4ezoZUh8uDSxSsZMw8eB0Mri5zfjFi7YsAIJRqKA05QqRg0AihvFr0j4bMJClHTxpw8FFp52Y68gZvEr06MrQqZogc/yFc71ySPc8g9T7NL/b5cDUWxjTKkTTz4DDvIXHXQ2G7IPHrgQV3OlHPwqHeUufagUH4Ra28MKfNI/MGhquCUtvKkcRBPnughLuI+8Z8TQ2UpU9rBZ9hB5qqDDgx6mTIPkQ5TZB498KCePrPhcT9mPplEHS6Q+5NJ5uHqsOwyizxch9tkih7id+4gc9VBY7sh8+iBB9R/JoGHs/hdpthDoPKqzNMOnNCFTFEHj9sMMlcPeqL+Zwo8hAruMr89EJD1ZZJ2uBvW28zCDnfDeptZmMM9+gt5m6IezLkcdZF//ZmIbXtLhk8lxdkagUSqiDnFAqPaUpUed8g1Um6LANWaqprwE/IG2KOYRn0d8Mn7Neq8Q/J1BWUVi1v58inZYJtpskjZjoCyMfyJV/K7xrKrM38oK0a5ReJlY1lanmnjbH/3a7X8JcNyRuYe6LOPZWl5po2z/d2v1RJ+J93gAcK2DD/g5mM7XVVlbhFKDEV5m30obX7lO3PyOUWRgfIfhv+z6Mh+i5aOUVlBzyE+GStrvxGJxKiss58Dvzxyq56lYcoxKqvQc7ivwKjVJ6th4g58GHZmjGAVVrQWwFeRehAjKqlzdpV1ILBx5hAEEqa7smIMiFKxV5NTSWmczm0qsZpzAdttUdomCPKBpHnQ+0QOeHoIE3ccX7ocgN/fwccjE6WfLYL/73Bi/32IKvZieCo/x/Zu6GjYDDUdlSil/gLE87FQ/LaF8kDhFuQ+Pp8Y8XoMSl3LJsIc3c+HL/ZUFZBefg9xZuzhlHFA5ovoB3YP84AHsXsZlZ8hbTB6qXZ2m/TDKWPsWJoqZtTdl3uKHudqGU6bXsJ3+Eb9C+IBN3nR3+aw47sSHJc3gxXmuzsOAAvC+/eOA8QOaYszPHvCgIvxO6/SDCQfUlegeOjQAi4C7/d2gBZ9uymuEI+ydaF4R98JuMj7SnGBeJTWFd8oFReER2ld6I2iuEI8SuuK/R1dGOCi9xXFBeNRWhcSVquQ9TrOXj0LElnGLKJ1oTeK4grxKFsXPgzNhoFAZlE82d2+wRafCH16LMxfcCMJ2ra9Gpsmas8v1Pjc7dyJN+Mr/gfBO632P2zdPaBmyQ0+iWy6m4V4NTZN1DPOLxYR/cqZrN65W9SGv2SvngDg+G9Ur91ViVEWMAzLQeB691wFQRXTAvDRVAxCZIVdGU6ll+MvKQN8vwPtHZqbV8M8QSNjdChSDlq00rZGrzIPBNabnO5p7+qAEisjoxShcbNNVuOvScPGyUMQZJh+TZVBDkQ3UOxYrajaPNjmVco6C76xcWPSEAQpxptgxGJcRitZHdjiJsAazLud/FiY7J+dr2yRiTWHkPOy63HI6JGuyTx15tJl48OxVzv1GNIc3DMmlsUQ3msv1UV6xKCbEchmAouA1XJ31onaTI5w9VeuerE+u7E1DwDh12wr0ROch8SikZTXLSpv27RFujGa6OlEhvcRwE8QaoMkN12cGgQsMjFmUsOqFyUH4CwCg07T0/FqNXJbmpGuevQyaZcuGzd87UwGXGy/i/bD+X+znUa/Oir9IGPCcNyFqt/GkRs2PLHc3ZOrPhz3OoNgSvv3surZ5qj5ia2l6U+dLkb4PEOKZk+JdugBbPdpkmCEykd+TzAFDuSxo8KHHLXCiQZOapJXFFH+P7MGX63i6zilow3AHhHsKgHz/dZDZC9yUVHKURvg7DsXA0Vk9mDFlm1stBhjO/S92LTVYmvVBs948GAFHjxQgQ8jqCBj9puxdS7BAWrinTFzBroZ4xQa0q1xSXfsylcmDxu738zQK8YWjmhstL7FdtBKbJpTxtasjOzTnCxzj8ytMzNnwpspuYx8ZgqXeTlQNqzMGoJAxHgTjBpMtIqdjgaovMGR0E0Yy4i3YghSmPowVlC33RtFqQY="}
+]]></ProtectedString>
+</Properties>
+</Item>
+</Item>
+<Item class="ModuleScript" referent="RBX4539D64B47EAD9AA5F937DA36B8C332E">
+<Properties>
+<string name="Name">CastMotion</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Ability id -> Blender clip from CastClips. Anything not listed (fire, Zabuza,
+-- abilities not redone yet) keeps its previous pose.
+local Bank = require(script.Parent.PoseClipBank)
+local Motion = {}
+Motion.Takes = {
+	Kakashi={KakashiEarthWall="KakashiEarthWall",KakashiWaterWall="KakashiWaterWall",KakashiClone="KakashiClone",KakashiWolf="KakashiWolf",KakashiRaiden="KakashiRaiden",KakashiKunai="KakashiKunai",KakashiDive="KakashiDive",KakashiEmerge="KakashiEmerge",KakashiNinken="KakashiNinken",KakashiPakkun="KakashiPakkun",KakashiSharingan="KakashiSharingan",KakashiMangekyo="KakashiMangekyo",KakashiGenjutsu="KakashiGenjutsu",KakashiKamui="KakashiKamui",KakashiShelter="KakashiKamui",KakashiRescue="KakashiKamui",RaikiriHold="RaikiriHold",ChidoriImpact="RaikiriStrike"},
+	OrangeNinja={RasenganPrepare="RasenganPrepare",RasenganHelper="RasenganHelper",RasenganStrike="RasenganStrike",OdamaPrepare="OdamaPrepare",OdamaStrike="OdamaStrike",RasenshurikenPrepare="RasenshurikenPrepare",RasenshurikenStrike="RasenshurikenStrike",RasenshurikenThrow="RasenshurikenThrow",RasenRenPrepare="RasenRenPrepare",KcmRasenganPull="KcmRasenganPull",KcmRasenganWave="KcmRasenganWave",SagePrepare="SagePrepare",Meditation="Meditation",ShadowClones="ShadowClones",RasenganCarry="RasenganCarry",SageCarry="SageCarry",OdamaCarry="OdamaCarry",ShurikenCarry="ShurikenCarry",RasenRenCarry="RasenRenCarry"},
+} :: {[string]: {[string]: string}}
+
+-- Carried spheres override only these joints, so the legs keep the shared run.
+local ARM = {"RightShoulder","RightElbow","RightWrist"}
+local BOTH = {"RightShoulder","RightElbow","RightWrist","LeftShoulder","LeftElbow","LeftWrist"}
+local UPPER = {"Waist","Neck","RightShoulder","RightElbow","RightWrist","LeftShoulder","LeftElbow","LeftWrist"}
+local CARRY = {RasenganCarry=ARM, SageCarry=BOTH, OdamaCarry=UPPER, ShurikenCarry=UPPER, RasenRenCarry=UPPER}
+-- Poses without an end: replayed once a second instead of following a cast.
+Motion.Loops = {Meditation=true, SagePrepare=true, RasenganHelper=true}
+
+function Motion.has(hero: string, castId: string): boolean
+	local takes = Motion.Takes[hero]
+	return takes ~= nil and takes[castId] ~= nil
+end
+
+-- Upper-body joints of a carried technique, or nil when the hero has none.
+function Motion.carry(hero: string, carryId: string, time: number): {[string]: CFrame}?
+	local full = Motion.sample(hero, carryId, time % 1)
+	local joints = CARRY[carryId]
+	if not full or not joints then return nil end
+	local upper: {[string]: CFrame} = {}
+	for _, joint in joints do upper[joint] = full[joint] end
+	return upper
+end
+
+-- One decoded bank per hero, shared with that hero's clones.
+local banks: {[string]: any} = {}
+
+function Motion.sample(hero: string, castId: string, progress: number): {[string]: CFrame}?
+	local takes = Motion.Takes[hero]
+	local take = takes and takes[castId]
+	if not take then return nil end
+	local clip = banks[hero]
+	if not clip then
+		clip = Bank(require(script.Parent.CastClips:FindFirstChild(hero) :: ModuleScript) :: any)
+		banks[hero] = clip
+	end
+	return clip(take, progress)
+end
+
+return Motion
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="Folder" referent="RBX07F98BCCEE710D8E37B3030DE1F3A7FD">
+<Properties>
+<string name="Name">Fx</string>
+</Properties>
+<Item class="ModuleScript" referent="RBX8B0E577F38A49E30CFC3AC1E3ECFFED9">
+<Properties>
+<string name="Name">Core</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Shared client effect runtime: one render step, pooled parts and a part budget.
+local RunService = game:GetService("RunService")
+local Rules = require(game.ReplicatedStorage.Shared.Combat.CombatCameraRules)
+
+local Core = {}
+Core.MaxParts = 600
+
+export type Scope = { part: (self: Scope, name: string, decorative: boolean?, template: BasePart?) -> BasePart? }
+type Effect = { owner: Instance, at: number, duration: number, update: (number, Scope) -> (), parts: { [string]: BasePart }, scope: Scope? }
+
+local live: { [Effect]: true } = {}
+local pool: { Part } = {}
+-- Clones of a template (a mesh) are pooled apart from plain parts.
+local copies: { [BasePart]: { BasePart } } = {}
+local source: { [BasePart]: BasePart } = {}
+local used = 0
+local folder: Folder? = nil
+
+local function container(): Folder
+	if folder and folder.Parent then return folder end
+	local created = Instance.new("Folder")
+	created.Name = "AbilityFx"
+	created.Parent = workspace
+	folder = created
+	return created
+end
+
+local function take(name: string): Part
+	local part = table.remove(pool)
+	if not part then
+		part = Instance.new("Part")
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+	end
+	local ready = part :: Part
+	ready.Name = name
+	ready.Shape = Enum.PartType.Block
+	ready.Transparency = 0
+	ready.Parent = container()
+	used += 1
+	return ready
+end
+
+local function copy(name: string, template: BasePart): BasePart
+	local free = copies[template]
+	local part = if free then table.remove(free) else nil
+	if not part then
+		part = template:Clone()
+		source[part :: BasePart] = template
+	end
+	local ready = part :: BasePart
+	ready.Name = name
+	ready.Transparency = 0
+	ready.Parent = container()
+	used += 1
+	return ready
+end
+
+local function release(effect: Effect)
+	if not live[effect] then return end
+	live[effect] = nil
+	for _, part in effect.parts do
+		part.Parent = nil
+		local template = source[part]
+		if template then
+			copies[template] = copies[template] or {}
+			table.insert(copies[template], part)
+		else
+			table.insert(pool, part :: Part)
+		end
+		used -= 1
+	end
+	table.clear(effect.parts)
+end
+
+local function step(effect: Effect, now: number)
+	local age = now - effect.at
+	if effect.owner.Parent == nil or age >= effect.duration then
+		release(effect)
+	else
+		effect.update(math.max(0, age), effect.scope :: Scope)
+	end
+end
+
+function Core.count(): number
+	return used
+end
+
+function Core.visible(position: Vector3, radius: number): boolean
+	return Rules.intersects(Rules.view(workspace.CurrentCamera), position, radius)
+end
+
+-- `at` is the replicated cast time, so a late observer joins at the current phase.
+-- A scope returns the same part for the same name; decorative parts may be refused.
+function Core.play(owner: Instance, at: number, duration: number, update: (number, Scope) -> ())
+	local effect: Effect = { owner = owner, at = at, duration = duration, update = update, parts = {} }
+	local scope = {}
+	function scope.part(_: any, name: string, decorative: boolean?, template: BasePart?): BasePart?
+		local part = effect.parts[name]
+		if part then return part end
+		if decorative and used >= Core.MaxParts then return nil end
+		local created: BasePart = if template then copy(name, template) else take(name)
+		effect.parts[name] = created
+		return created
+	end
+	effect.scope = scope :: any
+	live[effect] = true
+end
+
+function Core.cancel(owner: Instance)
+	for effect in live do
+		if effect.owner == owner then release(effect) end
+	end
+end
+
+RunService.RenderStepped:Connect(function()
+	if next(live) == nil then return end
+	local now = workspace:GetServerTimeNow()
+	for effect in live do step(effect, now) end
+end)
+
+return Core
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX27D893C7C0502ED2AC1E401815BF8508">
+<Properties>
+<string name="Name">Earth</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Earth element: rising walls and ground bursts.
+local Core = require(script.Parent.Core)
+
+local Earth = {}
+local SLABS = 12
+Earth.Required = SLABS + 1 -- the slabs and the footprint crack keep the area readable
+
+local STONE = Color3.fromRGB(119, 90, 66)
+local SOIL = Color3.fromRGB(84, 64, 49)
+local DUST = Color3.fromRGB(186, 165, 138)
+local CRACK = Color3.fromRGB(41, 30, 24)
+local RISE_AT, RISE = .1, .28 -- the slabs follow the hands into the ground
+local SINK = .35
+
+local function smooth(t: number): number
+	t = math.clamp(t, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+-- Deterministic scatter, so every client draws the same wall.
+local function noise(i: number, salt: number): number
+	return math.abs(math.sin(i * 12.9898 + salt * 78.233) * 43758.5453) % 1
+end
+
+local function paint(part: BasePart, color: Color3, material: Enum.Material, size: Vector3, frame: CFrame, transparency: number?)
+	part.Color = color
+	part.Material = material
+	part.Size = size
+	part.CFrame = frame
+	part.Transparency = transparency or 0
+end
+
+local function dust(scope: Core.Scope, name: string, at: CFrame, age: number, size: number)
+	if age < 0 or age > .8 then
+		local old = scope:part(name, true)
+		if old then old.Transparency = 1 end
+		return
+	end
+	local puff = scope:part(name, true)
+	if not puff then return end
+	local u = age / .8
+	;(puff :: Part).Shape = Enum.PartType.Ball
+	paint(puff, DUST, Enum.Material.SmoothPlastic, Vector3.one * size * (.6 + 1.6 * u),
+		at + Vector3.yAxis * (.3 + 2.2 * u), .45 + .55 * u)
+end
+
+-- `frame` sits on the ground at the middle of the wall, facing across it.
+function Earth.wall(owner: Instance, frame: CFrame, width: number, height: number, at: number, duration: number)
+	local step = width / SLABS
+	Core.play(owner, at, duration, function(age: number, scope: Core.Scope)
+		if not Core.visible(frame.Position, width) then return end
+		local up = smooth((age - RISE_AT) / RISE)
+		local down = smooth((age - (duration - SINK)) / SINK)
+		local lift = up * (1 - down)
+		local crack = scope:part("Crack")
+		if crack then
+			paint(crack, CRACK, Enum.Material.Slate, Vector3.new(width * smooth(age / .18), .12, 2.6),
+				frame * CFrame.new(0, .07, 0))
+		end
+		for i = 1, SLABS do
+			local x = (i - (SLABS + 1) / 2) * step
+			local tall = height * (.86 + .3 * noise(i, 1))
+			local tilt = CFrame.Angles((noise(i, 2) - .5) * .12, (noise(i, 3) - .5) * .22, (noise(i, 4) - .5) * .14)
+			local slab = scope:part("Slab" .. i)
+			if slab then
+				-- A small overshoot settles the stone instead of stopping it dead.
+				local bounce = math.sin(math.clamp((age - RISE_AT - RISE) / .16, 0, 1) * math.pi) * .25
+				paint(slab, STONE:Lerp(SOIL, noise(i, 5) * .7), Enum.Material.Slate, Vector3.new(step * 1.12, tall, 1.9),
+					frame * CFrame.new(x, -tall / 2 + tall * lift + bounce, 0) * tilt)
+			end
+			local rock = scope:part("Rock" .. i, true)
+			if rock then
+				local side = if i % 2 == 0 then 1 else -1
+				local size = .55 + .8 * noise(i, 6)
+				paint(rock, SOIL, Enum.Material.Slate, Vector3.one * size,
+					frame * CFrame.new(x, size * .3 * lift - size * (1 - lift), side * (1.3 + .7 * noise(i, 7)))
+						* CFrame.Angles(noise(i, 8) * 3, noise(i, 9) * 3, 0))
+			end
+			local chip = scope:part("Chip" .. i, true)
+			if chip then
+				local side = if i % 2 == 0 then -1 else 1
+				paint(chip, CRACK, Enum.Material.Slate, Vector3.new(.18, .08, 1.2 + 2 * noise(i, 10)) * smooth(age / .2),
+					frame * CFrame.new(x, .08, side * 2) * CFrame.Angles(0, (noise(i, 11) - .5) * 1.4, 0))
+			end
+			if i % 2 == 1 then
+				local ground = frame * CFrame.new(x, 0, 0)
+				dust(scope, "Dust" .. i, ground, age - RISE_AT - noise(i, 12) * .12, 1.7)
+				dust(scope, "Fall" .. i, ground, age - (duration - SINK) - noise(i, 13) * .1, 1.5)
+			end
+		end
+	end)
+end
+
+-- A ring of clods and dust: diving, emerging and ground impacts.
+function Earth.burst(owner: Instance, position: Vector3, radius: number, at: number)
+	Core.play(owner, at, .8, function(age: number, scope: Core.Scope)
+		if not Core.visible(position, radius + 3) then return end
+		for i = 1, 10 do
+			local angle = i * math.pi / 5
+			local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local clod = scope:part("Clod" .. i, i > 4)
+			if clod then
+				local u = math.clamp(age / .5, 0, 1)
+				local size = (.35 + .4 * noise(i, 14)) * (1 - u * .5)
+				paint(clod, SOIL, Enum.Material.Slate, Vector3.one * size,
+					CFrame.new(position + out * radius * smooth(u) + Vector3.yAxis * math.sin(u * math.pi) * (.8 + noise(i, 15)))
+						* CFrame.Angles(u * 4, angle, u * 3), smooth((age - .5) / .3))
+			end
+			if i % 2 == 0 then dust(scope, "Puff" .. i, CFrame.new(position + out * radius * .6), age, 1.2) end
+		end
+	end)
+end
+
+return Earth
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX29385CAF693F222EEB50A0438422022A">
+<Properties>
+<string name="Name">Water</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Water element: a jet from the mouth lands ahead and climbs into a wall.
+local Core = require(script.Parent.Core)
+local WallMesh = require(script.Parent.WallMesh)
+
+local Water = {}
+Water.Required = 3 -- the sheet, its rear layer and the foot line keep the blocked area readable
+
+local DEEP = Color3.fromRGB(12, 92, 178)
+local MID = Color3.fromRGB(28, 148, 222)
+local LIGHT = Color3.fromRGB(92, 208, 240)
+local FOAM = Color3.fromRGB(236, 251, 255)
+local SPIT, SPIT_END = .2, .78 -- the jet follows the exhale of the pose
+local FLIGHT = .16
+local RISE_AT, RISE = .36, .3
+local SINK = .45
+local JET = 12
+
+local function smooth(t: number): number
+	t = math.clamp(t, 0, 1)
+	return t * t * (3 - 2 * t)
+end
+-- Overshoots once before settling, the cartoon "pop".
+local function pop(t: number): number
+	t = math.clamp(t, 0, 1) - 1
+	return 1 + 2.6 * t * t * t + 1.6 * t * t
+end
+local function noise(i: number, salt: number): number
+	return math.abs(math.sin(i * 12.9898 + salt * 78.233) * 43758.5453) % 1
+end
+
+local function paint(part: BasePart, color: Color3, frame: CFrame, size: Vector3, transparency: number)
+	part.Color = color
+	part.Material = Enum.Material.SmoothPlastic
+	part.Size = size
+	part.CFrame = frame
+	part.Transparency = transparency
+end
+local function ball(part: BasePart?, color: Color3, size: number, frame: CFrame, transparency: number)
+	if not part then return end
+	(part :: Part).Shape = Enum.PartType.Ball
+	paint(part, color, frame, Vector3.one * math.max(.05, size), transparency)
+end
+-- A cylinder lying along the wall, or standing when turned upright.
+local function roll(part: BasePart?, color: Color3, frame: CFrame, length: number, width: number, transparency: number)
+	if not part then return end
+	(part :: Part).Shape = Enum.PartType.Cylinder
+	paint(part, color, frame, Vector3.new(length, width, width), transparency)
+end
+
+-- `frame` sits on the ground at the middle of the wall, facing across it.
+-- `mouth` returns where the jet leaves the caster; without it only the wall is drawn.
+function Water.wall(owner: Instance, frame: CFrame, width: number, height: number, at: number, duration: number, mouth: (() -> Vector3?)?)
+	Core.play(owner, at, duration, function(age: number, scope: Core.Scope)
+		if not Core.visible(frame.Position, width) then return end
+		local out = smooth((age - (duration - SINK)) / SINK)
+
+		local from = if mouth then mouth() else nil
+		if from and age > SPIT and age < SPIT_END + FLIGHT then
+			local head = math.min(1, (age - SPIT) / FLIGHT)
+			local tail = math.max(0, (age - SPIT_END) / FLIGHT)
+			local land = frame.Position
+			local bend = from:Lerp(land, .55) + Vector3.new(0, 2.2, 0)
+			local function point(t: number): Vector3
+				return from:Lerp(bend, t):Lerp(bend:Lerp(land, t), t)
+			end
+			local previous = point(tail)
+			for i = 1, JET do
+				local t = tail + (head - tail) * i / JET
+				local position = point(t)
+				local thick = (.5 + 1.9 * t * t) * (1 + .14 * math.sin(age * 40 - i * 1.3))
+				local along = position - previous
+				if along.Magnitude > .02 then
+					roll(scope:part("Jet" .. i, true), MID,
+						CFrame.lookAt((previous + position) / 2, position) * CFrame.Angles(0, math.pi / 2, 0),
+						along.Magnitude, thick, .05)
+					ball(scope:part("Joint" .. i, true), MID, thick, CFrame.new(position), .05)
+					ball(scope:part("Spray" .. i, true), FOAM, thick * .38,
+						CFrame.new(position + Vector3.new(math.sin(age * 31 + i), math.cos(age * 27 + i * 2), 0) * thick * .55), .1)
+				end
+				previous = position
+			end
+		end
+
+		local lift = pop((age - RISE_AT) / RISE) * (1 - out)
+		-- The water spreads sideways from where the jet lands, then climbs.
+		local spread = smooth((age - (SPIT + FLIGHT)) / .3)
+		if age < SPIT + FLIGHT then return end
+		local span = width * math.max(.08, spread)
+		local swell = math.sin(age * 6)
+		local tall = height * math.max(.06, lift) * (1 + .05 * swell)
+		local fade = .06 + .94 * out * out
+		roll(scope:part("Foot"), DEEP, frame * CFrame.new(0, .05, 0), span, .5, .15 + .85 * out)
+		local template = WallMesh.template()
+		if template then
+			local sheet = scope:part("Sheet", false, template)
+			if sheet then
+				WallMesh.pose(sheet, frame * CFrame.new(.45 * math.sin(age * 3.4), 0, -.15 * swell), span, tall, 3.2 + out * 2)
+				sheet.Transparency = fade
+			end
+			-- A taller, mirrored layer behind moves the other way so the water never stands still.
+			local rear = scope:part("Rear", false, template)
+			if rear then
+				WallMesh.pose(rear, frame * CFrame.new(-.7 * math.sin(age * 2.7), 0, .9) * CFrame.Angles(0, math.pi, 0),
+					span * .96, tall * (1.12 - .05 * swell), 2.2)
+				rear.Transparency = .22 + .78 * out
+			end
+		else
+			for k, level in { .18, .5, .8 } do
+				roll(scope:part(if k == 1 then "Sheet" elseif k == 2 then "Rear" else "Top"), if k == 3 then LIGHT else MID,
+					frame * CFrame.new(0, tall * level, 0), span * (1 - .04 * k), math.max(.1, tall * .4), .1 + .9 * out)
+			end
+		end
+
+		for i = 1, 20 do
+			local u = (i - .5) / 20
+			local x = (u - .5) * span
+			local top = tall * WallMesh.crest(u)
+			local rise = math.min(1, math.max(0, lift))
+			-- Foam heads riding the splashing top.
+			ball(scope:part("Cap" .. i, true), FOAM, (.55 + .7 * noise(i, 1) + .2 * math.sin(age * 8 + i * 2)) * rise,
+				frame * CFrame.new(x, top * .96, -.1 + .2 * math.sin(age * 5 + i)), out)
+			-- Spray thrown up and over in short arcs.
+			local t = (age * (1.3 + .5 * noise(i, 2)) + noise(i, 3)) % 1
+			local side = if i % 2 == 0 then 1 else -1
+			ball(scope:part("Drop" .. i, true), if i % 3 == 0 then LIGHT else FOAM, (.55 - .4 * t) * rise,
+				frame * CFrame.new(x + (noise(i, 4) - .5) * 1.5, top + 3.2 * t - 5 * t * t, side * 1.8 * t),
+				math.max(out, t * t * t))
+			-- Froth rushing along the foot.
+			local run = (u + age * .35 * side) % 1
+			local pulse = (age * 1.8 + noise(i, 5)) % 1
+			ball(scope:part("Froth" .. i, true), FOAM, (.6 + .9 * pulse) * smooth(spread * 2),
+				frame * CFrame.new((run - .5) * span, .2, side * (1.4 + .8 * pulse)), math.max(out, pulse * pulse))
+		end
+	end)
+end
+
+return Water
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX19233750EDF2C03470A87EA2B7DE465B">
+<Properties>
+<string name="Name">WallMesh</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- One smooth sheet of rushing water with a splashing top, built once and cloned.
+local AssetService = game:GetService("AssetService")
+
+local WallMesh = {}
+
+local DEEP = Color3.fromRGB(24, 104, 180)
+local MID = Color3.fromRGB(64, 158, 214)
+local LIGHT = Color3.fromRGB(140, 208, 236)
+local FOAM = Color3.fromRGB(232, 248, 253)
+local STATIONS, ROWS = 49, 10
+
+-- Height of the splashing top along the wall (u from 0 to 1), for a wall of height 1.
+function WallMesh.crest(u: number): number
+	local ends = math.clamp(math.sin(math.pi * u), 0, 1) ^ .22
+	return math.max(.04, ends * (.88 + .1 * math.sin(u * 31) + .08 * math.abs(math.sin(u * 17 + 1))))
+end
+
+-- Half thickness: a wide foot that thins towards the top.
+local function half(v: number): number
+	return .5 * (1 - .62 * v ^ .6) + .12 * math.max(0, 1 - v * 6)
+end
+
+local template: MeshPart? = nil
+local center, size = Vector3.zero, Vector3.one
+
+local function build(mesh: EditableMesh)
+	local loop = ROWS * 2 + 2 -- up the front face, down the back face
+	local points: { Vector3 } = {}
+	for i = 1, STATIONS do
+		local u = (i - 1) / (STATIONS - 1)
+		local top = WallMesh.crest(u)
+		for k = 0, loop - 1 do
+			local front = k <= ROWS
+			local row = if front then k else loop - 1 - k
+			local v = row / ROWS
+			local ripple = .09 * math.sin(u * 23 + v * 9) * math.sin(v * math.pi)
+			local z = (if front then -half(v) else half(v)) + ripple
+			-- Inner rows swell up and down, so the colour bands flow as smooth waves.
+			local flow = .07 * math.sin(u * 14 + v * 2.5) * math.sin(v * math.pi)
+			table.insert(points, Vector3.new(u - .5, (v + flow) * top, z))
+		end
+	end
+	local low, high = points[1], points[1]
+	for _, p in points do low, high = low:Min(p), high:Max(p) end
+	center, size = (low + high) / 2, high - low
+	local ids: { number } = {}
+	for i, p in points do ids[i] = mesh:AddVertex(p - center) end
+	local colors: { [Color3]: number } = {}
+	for i = 0, STATIONS - 2 do
+		for k = 0, loop - 1 do
+			local row = math.min(k, loop - 1 - k)
+			local tint = if row >= ROWS - 1 then FOAM
+				elseif row == 0 then DEEP
+				elseif row == 3 or row == 6 then LIGHT
+				else MID
+			local color = colors[tint] or mesh:AddColor(tint, 1)
+			colors[tint] = color
+			local a, b = i * loop + k + 1, i * loop + (k + 1) % loop + 1
+			local c, d = a + loop, b + loop
+			for _, face in { mesh:AddTriangle(ids[a], ids[b], ids[c]), mesh:AddTriangle(ids[c], ids[b], ids[d]) } do
+				mesh:SetFaceColors(face, { color, color, color })
+			end
+		end
+	end
+end
+
+task.spawn(function()
+	local ok, message = pcall(function()
+		local mesh = assert(AssetService:CreateEditableMesh(), "no editable mesh budget")
+		build(mesh)
+		local status, content = AssetService:CreateDataModelContentAsync(Content.fromObject(mesh))
+		mesh:Destroy()
+		assert(status == Enum.CreateContentResult.Success and content, "content was refused")
+		local part = AssetService:CreateMeshPartAsync(content, { CollisionFidelity = Enum.CollisionFidelity.Box })
+		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+		part.Material, part.Color, part.DoubleSided = Enum.Material.SmoothPlastic, Color3.new(1, 1, 1), true
+		template = part
+	end)
+	if not ok then warn("Water wall mesh unavailable, using round shapes: " .. tostring(message)) end
+end)
+
+function WallMesh.template(): MeshPart?
+	return template
+end
+
+-- Places a clone `width` x `height` x `depth` studs with its foot on `frame`.
+function WallMesh.pose(part: BasePart, frame: CFrame, width: number, height: number, depth: number)
+	local scale = Vector3.new(width, height, depth)
+	part.Size = size * scale
+	part.CFrame = frame * CFrame.new(center * scale)
+end
+
+return WallMesh
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX13D9975D40427FF6148B053D04373AAC">
+<Properties>
+<string name="Name">Lightning</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Lightning element: a jagged burst with ground arcs, sparks and round smoke.
+local Core = require(script.Parent.Core)
+
+local Lightning = {}
+Lightning.Required = 13 -- the flash and the first three bolts keep the burst readable
+
+local WHITE = Color3.fromRGB(244, 252, 255)
+local PALE = Color3.fromRGB(150, 222, 255)
+local DEEP = Color3.fromRGB(70, 140, 255)
+local SMOKE = Color3.fromRGB(196, 208, 224)
+local BOLTS, SEGMENTS, ARCS, PUFFS = 9, 4, 7, 9
+
+local function noise(i: number, salt: number): number
+	return math.abs(math.sin(i * 12.9898 + salt * 78.233) * 43758.5453) % 1
+end
+
+local function paint(part: BasePart, shape: Enum.PartType, color: Color3, material: Enum.Material, frame: CFrame, size: Vector3, transparency: number)
+	(part :: Part).Shape = shape
+	part.Color, part.Material, part.Size, part.CFrame, part.Transparency = color, material, size, frame, transparency
+end
+local function stroke(part: BasePart?, a: Vector3, b: Vector3, thick: number, color: Color3, transparency: number)
+	if not part or (b - a).Magnitude < .02 then return end
+	paint(part, Enum.PartType.Cylinder, color, Enum.Material.Neon,
+		CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.pi / 2, 0),
+		Vector3.new((b - a).Magnitude, thick, thick), transparency)
+end
+
+-- `centre` is the caster's torso; `power` scales the reach (a discharge is stronger than a cast).
+function Lightning.burst(owner: Instance, centre: Vector3, power: number, at: number)
+	local duration = .5 + .1 * power
+	Core.play(owner, at, duration, function(age: number, scope: Core.Scope)
+		if not Core.visible(centre, 8 * power) then return end
+		local k = age / duration
+		local out = math.clamp((k - .55) / .45, 0, 1)
+		local reach = power * 4.2 * (1 - (1 - math.min(1, age / .12)) ^ 3)
+		local tick = math.floor(age * 22) -- the bolts jump to a new zigzag
+		local flash = scope:part("Flash")
+		if flash then
+			local grow = math.min(1, age / .07)
+			paint(flash, Enum.PartType.Ball, WHITE, Enum.Material.Neon, CFrame.new(centre),
+				Vector3.one * (1 + 3 * power * grow * (1 - math.min(1, age / .22))), math.min(1, .15 + age / .2))
+		end
+		for i = 1, BOLTS do
+			local angle = i * 2.39996 + tick * .7
+			local tilt = -.35 + 1.1 * noise(i, 1)
+			local heading = Vector3.new(math.cos(angle) * math.cos(tilt), math.sin(tilt), math.sin(angle) * math.cos(tilt))
+			local previous = centre
+			for s = 1, SEGMENTS do
+				local jag = Vector3.new(noise(i + s, tick + 2) - .5, noise(i + s, tick + 3) - .5, noise(i + s, tick + 4) - .5)
+				local point = centre + heading * (reach * s / SEGMENTS) + jag * (1.5 * power)
+				stroke(scope:part("Bolt" .. i .. "_" .. s, i > 3), previous, point, (.34 - .06 * s) * (1 - out),
+					if s == 1 then WHITE elseif s < SEGMENTS then PALE else DEEP, out)
+				previous = point
+			end
+		end
+		local floor = centre - Vector3.new(0, 2.75, 0)
+		for i = 1, ARCS do
+			local angle = i / ARCS * math.pi * 2 + noise(i, 5)
+			local previous = floor
+			for s = 1, 3 do
+				local turn = angle + (noise(i + s, tick + 6) - .5) * 1.1
+				local point = floor + Vector3.new(math.cos(turn), 0, math.sin(turn)) * (reach * 1.15 * s / 3)
+				stroke(scope:part("Arc" .. i .. "_" .. s, true), previous, point, .18 * (1 - out), if s == 3 then DEEP else PALE, out)
+				previous = point
+			end
+		end
+		for i = 1, 14 do
+			local part = scope:part("Spark" .. i, true)
+			if part then
+				local angle = i * 2.39996
+				local far = power * (1.5 + 5 * k * (.6 + .4 * noise(i, 7)))
+				local rise = 3.5 * k * noise(i, 8) - 4 * k * k
+				paint(part, Enum.PartType.Ball, if i % 3 == 0 then WHITE else PALE, Enum.Material.Neon,
+					CFrame.new(centre + Vector3.new(math.cos(angle) * far, rise, math.sin(angle) * far)),
+					Vector3.one * (.34 * (1 - k)), out)
+			end
+		end
+		for i = 1, PUFFS do
+			local part = scope:part("Puff" .. i, true)
+			if part then
+				local angle = i / PUFFS * math.pi * 2
+				local far = power * (.8 + 2.4 * math.sqrt(k))
+				paint(part, Enum.PartType.Ball, SMOKE, Enum.Material.SmoothPlastic,
+					CFrame.new(floor + Vector3.new(math.cos(angle) * far, .6 + 1.6 * k * noise(i, 9), math.sin(angle) * far)),
+					Vector3.one * ((1 + 1.8 * k) * (.7 + .5 * noise(i, 10))), .25 + .75 * k)
+			end
+		end
+	end)
+end
+
+-- A jagged line between two moving points, redrawn many times a second.
+local function thread(scope: Core.Scope, name: string, a: Vector3, b: Vector3, seed: number, sway: number, thick: number,
+	color: Color3, steps: number, decorative: boolean)
+	local previous = a
+	for s = 1, steps do
+		local point = a:Lerp(b, s / steps)
+		if s < steps then
+			point += Vector3.new(noise(s, seed) - .5, noise(s, seed + 11) - .5, noise(s, seed + 23) - .5) * sway
+		end
+		stroke(scope:part(name .. "_" .. s, decorative), previous, point, thick, color, 0)
+		previous = point
+	end
+end
+
+-- A short bolt that flies from `from` to `to`: a thrown blade or a released beast.
+function Lightning.streak(owner: Instance, from: Vector3, to: Vector3, at: number, travel: number)
+	Core.play(owner, at, travel + .18, function(age: number, scope: Core.Scope)
+		if not Core.visible(to, (to - from).Magnitude + 3) then return end
+		local head = from:Lerp(to, math.min(1, age / travel))
+		local tail = from:Lerp(to, math.clamp((age - .1) / travel, 0, 1))
+		local tick = math.floor(age * 30)
+		thread(scope, "Core", tail, head, tick, .7, .24, WHITE, 6, false)
+		thread(scope, "Side", tail, head, tick + 5, 1.7, .12, PALE, 6, true)
+		local tip = scope:part("Tip", true)
+		if tip then
+			paint(tip, Enum.PartType.Ball, WHITE, Enum.Material.Neon, CFrame.new(head), Vector3.one * .75, math.clamp((age - travel) / .18, 0, 1))
+		end
+	end)
+end
+
+-- Lightning held between two hands. `ends` returns both, or nil to hide it.
+function Lightning.link(owner: Instance, ends: () -> (Vector3?, Vector3?), at: number, duration: number)
+	Core.play(owner, at, duration, function(age: number, scope: Core.Scope)
+		local a, b = ends()
+		if not a or not b then return end
+		if not Core.visible((a + b) / 2, (a - b).Magnitude / 2 + 4) then return end
+		local tick = math.floor(age * 24)
+		thread(scope, "Main", a, b, tick, 1.3, .3, WHITE, 12, false)
+		thread(scope, "Wild", a, b, tick + 7, 3.2, .13, PALE, 12, true)
+		thread(scope, "Deep", a, b, tick + 13, 2.2, .18, DEEP, 10, true)
+		for i = 1, 8 do -- forks licking the ground under the cable
+			local foot = a:Lerp(b, (i - .5) / 8)
+			local hit = Vector3.new(foot.X + (noise(i, tick) - .5) * 3, math.min(a.Y, b.Y) - 3, foot.Z + (noise(i, tick + 2) - .5) * 3)
+			if noise(i, tick + 4) > .45 then thread(scope, "Fork" .. i, foot, hit, tick + i, 1.2, .1, PALE, 3, true) end
+		end
+		for i, hand in { a, b } do
+			local ball = scope:part("Grip" .. i, true)
+			if ball then
+				paint(ball, Enum.PartType.Ball, PALE, Enum.Material.Neon, CFrame.new(hand),
+					Vector3.one * (.9 + .25 * math.sin(age * 38 + i)), .2)
+			end
+		end
+	end)
+end
+
+-- Arcs crawling around a charged hand. `where` returns nil once the charge is gone.
+function Lightning.hand(owner: Instance, where: () -> Vector3?, at: number, duration: number)
+	Core.play(owner, at, duration, function(age: number, scope: Core.Scope)
+		local centre = where()
+		if not centre then return end
+		if not Core.visible(centre, 5) then return end
+		local tick = math.floor(age * 20)
+		for i = 1, 6 do
+			local angle = i * 2.39996 + tick * 1.3
+			local far = 1.1 + 1.5 * noise(i, tick)
+			local tip = centre + Vector3.new(math.cos(angle) * far, (noise(i, tick + 3) - .45) * 2.4, math.sin(angle) * far)
+			thread(scope, "Arc" .. i, centre, tip, tick + i, .9, .14, if i % 3 == 0 then WHITE else PALE, 4, i > 3)
+		end
+		for i = 1, 4 do -- sparks drip to the ground
+			local t = (age * 2.4 + i / 4) % 1
+			local part = scope:part("Drip" .. i, true)
+			if part then
+				paint(part, Enum.PartType.Ball, PALE, Enum.Material.Neon,
+					CFrame.new(centre + Vector3.new(math.cos(i * 1.9) * t * 1.4, -2.2 * t * t, math.sin(i * 1.9) * t * 1.4)),
+					Vector3.one * (.28 * (1 - t)), t)
+			end
+		end
+	end)
+end
+
+return Lightning
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX7AB035127C8A94593E72465C4402A139">
+<Properties>
+<string name="Name">Chakra</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Chakra: a ring around a glowing eye, a swirl over a victim and a pulling vortex.
+local Core = require(script.Parent.Core)
+
+local Chakra = {}
+Chakra.Required = 8 -- the ring or the first swirl beads keep the technique readable
+
+local function ball(part: BasePart?, color: Color3, position: Vector3, size: number, transparency: number)
+	if not part then return end
+	(part :: Part).Shape = Enum.PartType.Ball
+	part.Color, part.Material = color, Enum.Material.Neon
+	part.Size, part.Position, part.Transparency = Vector3.one * math.max(.05, size), position, transparency
+end
+
+-- Two rings spreading from `where`, facing the direction it returns.
+function Chakra.pulse(owner: Instance, where: () -> CFrame?, color: Color3, at: number)
+	Core.play(owner, at, .55, function(age: number, scope: Core.Scope)
+		local frame = where()
+		if not frame or not Core.visible(frame.Position, 4) then return end
+		for ring = 1, 2 do
+			local t = math.clamp((age - (ring - 1) * .12) / .4, 0, 1)
+			for i = 1, 12 do
+				local angle = i / 12 * math.pi * 2 + age * 5 * (if ring == 1 then 1 else -1)
+				local r = .25 + 2.2 * (1 - (1 - t) ^ 2)
+				ball(scope:part("Ring" .. ring .. "_" .. i, ring > 1), color,
+					frame:PointToWorldSpace(Vector3.new(math.cos(angle) * r, math.sin(angle) * r, -.1)), .26 * (1 - t), t)
+			end
+		end
+	end)
+end
+
+-- Spiral arms of beads turning around `where`; with `inward` they are dragged into the middle.
+function Chakra.swirl(owner: Instance, where: () -> Vector3?, color: Color3, radius: number, at: number, duration: number, inward: boolean)
+	Core.play(owner, at, duration, function(age: number, scope: Core.Scope)
+		local centre = where()
+		if not centre or not Core.visible(centre, radius + 3) then return end
+		local open = math.min(1, age / .2) * math.min(1, (duration - age) / .25)
+		for arm = 1, 3 do
+			for i = 1, 9 do
+				local t = if inward then 1 - (age * .9 + i / 9) % 1 else i / 9
+				local angle = arm * math.pi * 2 / 3 + t * 4 + age * (if inward then 6 else 4)
+				local r = radius * (.15 + .85 * t) * open
+				ball(scope:part("Arm" .. arm .. "_" .. i, i > 3), color:Lerp(Color3.new(1, 1, 1), 1 - t),
+					centre + Vector3.new(math.cos(angle) * r, math.sin(angle * 2) * .3 * t, math.sin(angle) * r),
+					(.2 + .4 * t) * open, .1 + .6 * (if inward then 1 - t else 0))
+			end
+		end
+	end)
+end
+
+return Chakra
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX0A7BF06641D7993A6F9E52D825E66442">
+<Properties>
+<string name="Name">Dust</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Ground and smoke: round puffs, pebbles and a ring of cracks. No blocks.
+local Core = require(script.Parent.Core)
+
+local Dust = {}
+Dust.Required = 3 -- the first puffs keep the burst readable
+
+local SMOKE = Color3.fromRGB(226, 222, 212)
+local SHADE = Color3.fromRGB(190, 182, 168)
+local SOIL = Color3.fromRGB(128, 98, 70)
+local DARK = Color3.fromRGB(78, 58, 44)
+
+local function noise(i: number, salt: number): number
+	return math.abs(math.sin(i * 12.9898 + salt * 78.233) * 43758.5453) % 1
+end
+local function paint(part: BasePart, shape: Enum.PartType, color: Color3, frame: CFrame, size: Vector3, transparency: number)
+	(part :: Part).Shape = shape
+	part.Color, part.Material, part.Size, part.CFrame, part.Transparency = color, Enum.Material.SmoothPlastic, size, frame, transparency
+end
+
+-- `ground` is the point on the floor; `earth` adds flying pebbles and cracks.
+function Dust.puff(owner: Instance, ground: Vector3, radius: number, at: number, earth: boolean)
+	Core.play(owner, at, .75, function(age: number, scope: Core.Scope)
+		if not Core.visible(ground, radius + 3) then return end
+		local k = age / .75
+		local spread = 1 - (1 - k) ^ 3
+		for i = 1, 11 do
+			local part = scope:part("Puff" .. i, i > 3)
+			if part then
+				local angle = i * 2.39996
+				local far = radius * (.25 + .85 * spread) * (.6 + .4 * noise(i, 1))
+				local size = (.9 + 1.5 * spread) * (.65 + .6 * noise(i, 2)) * (1 - .35 * k * k)
+				paint(part, Enum.PartType.Ball, if i % 3 == 0 then SHADE else SMOKE,
+					CFrame.new(ground + Vector3.new(math.cos(angle) * far, .4 + 1.8 * spread * noise(i, 3), math.sin(angle) * far)),
+					Vector3.one * size, math.clamp(.05 + (k - .35) / .65, .05, 1))
+			end
+		end
+		if not earth then return end
+		for i = 1, 10 do
+			local angle = i * math.pi / 5 + noise(i, 4)
+			local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local pebble = scope:part("Pebble" .. i, true)
+			if pebble then
+				local u = math.min(1, age / .5)
+				paint(pebble, Enum.PartType.Ball, if i % 2 == 0 then SOIL else DARK,
+					CFrame.new(ground + out * radius * 1.2 * u + Vector3.new(0, math.sin(u * math.pi) * (1 + 2 * noise(i, 5)), 0)),
+					Vector3.new(.35 + .45 * noise(i, 6), .3 + .35 * noise(i, 7), .35 + .4 * noise(i, 8)),
+					math.clamp((age - .5) / .25, 0, 1))
+			end
+			local crack = scope:part("Crack" .. i, true)
+			if crack then
+				local long = radius * (.5 + .7 * noise(i, 9)) * math.min(1, age / .1)
+				paint(crack, Enum.PartType.Cylinder, DARK,
+					CFrame.lookAt(ground + out * long / 2 + Vector3.new(0, .05, 0), ground + out * long + Vector3.new(0, .05, 0))
+						* CFrame.Angles(0, math.pi / 2, 0),
+					Vector3.new(math.max(.05, long), .14, .14), math.clamp((age - .4) / .35, 0, 1))
+			end
+		end
+	end)
+end
+
+return Dust
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX5C2B9B21FBC3A336529636E751309B44">
+<Properties>
+<string name="Name">Wind</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Wind and chakra: rounded rods, crescent blades and a swirling burst. No slabs.
+local Core = require(script.Parent.Core)
+
+local Wind = {}
+Wind.Required = 13 -- the flash, both shells and the first ring keep a burst readable
+
+local CORE = Color3.fromRGB(240, 253, 255)
+local LIGHT = Color3.fromRGB(176, 232, 255)
+local MID = Color3.fromRGB(80, 190, 250)
+local DEEP = Color3.fromRGB(32, 112, 205)
+
+-- A round stick from `a` to `b`.
+function Wind.rod(part: BasePart, a: Vector3, b: Vector3, thick: number)
+	local delta = b - a
+	local long = math.max(.05, delta.Magnitude)
+	local direction = if delta.Magnitude > .001 then delta.Unit else Vector3.xAxis
+	local up = if math.abs(direction.Y) > .98 then Vector3.zAxis else Vector3.yAxis
+	;(part :: Part).Shape = Enum.PartType.Cylinder
+	part.Size = Vector3.new(long * 1.08, thick, thick)
+	part.CFrame = CFrame.lookAt((a + b) / 2, (a + b) / 2 + direction, up) * CFrame.Angles(0, math.pi / 2, 0)
+end
+
+-- A curved blade in the XZ plane of `frame`: thick in the middle, thin at both tips.
+function Wind.crescent(parts: {BasePart}, frame: CFrame, radius: number, from: number, span: number, thick: number)
+	local count = #parts
+	for i, part in parts do
+		local a = from + span * (i - 1) / count
+		local b = from + span * i / count
+		Wind.rod(part, frame:PointToWorldSpace(Vector3.new(math.cos(a) * radius, 0, math.sin(a) * radius)),
+			frame:PointToWorldSpace(Vector3.new(math.cos(b) * radius, 0, math.sin(b) * radius)),
+			thick * (.25 + .75 * math.sin(math.pi * (i - .5) / count)))
+	end
+end
+
+local function paint(part: BasePart, color: Color3, material: Enum.Material, transparency: number)
+	part.Color, part.Material, part.Transparency = color, material, math.clamp(transparency, 0, 1)
+end
+
+local function ball(part: BasePart?, color: Color3, material: Enum.Material, position: Vector3, size: number, transparency: number)
+	if not part then return end
+	(part :: Part).Shape = Enum.PartType.Ball
+	paint(part, color, material, transparency)
+	part.Size, part.Position = Vector3.one * math.max(.05, size), position
+end
+
+-- Flash, two chakra shells, wind rings on tilted planes, streaks and puffs.
+-- `where` and `reach` are read every frame, so the caller may move or resize the burst.
+-- `blades` adds the needle dome of a Rasenshuriken.
+function Wind.burst(owner: Instance, where: () -> Vector3, reach: () -> number, at: number, duration: number, blades: boolean)
+	Core.play(owner, at, duration, function(age: number, scope: Core.Scope)
+		local centre, radius = where(), reach()
+		if not Core.visible(centre, radius + 2) then return end
+		local t = math.clamp(age / duration, 0, 1)
+		local out = 1 - (1 - t) ^ 3
+		ball(scope:part("Flash"), CORE, Enum.Material.Neon, centre, radius * (.5 + .9 * out), .1 + t * 2)
+		ball(scope:part("Shell"), MID, Enum.Material.Neon, centre, radius * (.6 + 1.3 * out), .62 + t * .4)
+		ball(scope:part("Rim"), DEEP, Enum.Material.Neon, centre, radius * (.8 + 1.55 * out), .8 + t * .2)
+		for ring = 1, if blades then 5 else 4 do
+			local frame = CFrame.new(centre) * CFrame.Angles(ring * 1.15 - 1.2, ring * 2.4 + t * 3 * (if ring % 2 == 0 then -1 else 1), ring * .55)
+			local r = radius * (.35 + .75 * out) * (.85 + .08 * ring)
+			for side = 1, 2 do
+				local parts: {BasePart} = {}
+				for i = 1, 5 do
+					local part = scope:part("Arc" .. ring .. "_" .. side .. "_" .. i, ring > 1)
+					if part then
+						paint(part, if side == 1 then CORE else LIGHT, Enum.Material.Neon, t * t)
+						table.insert(parts, part)
+					end
+				end
+				if #parts > 0 then
+					Wind.crescent(parts, frame, r, side * math.pi + t * 5, math.pi * .72, radius * .11 * (1 - t * .7))
+				end
+			end
+		end
+		for i = 1, if blades then 30 else 12 do
+			local part = scope:part("Streak" .. i, true)
+			if part then
+				local y = 1 - 2 * ((i - .5) / (if blades then 30 else 12))
+				local flat = math.sqrt(math.max(0, 1 - y * y))
+				local angle = i * 2.39996 + (if blades then t * 4 else 0)
+				local direction = Vector3.new(math.cos(angle) * flat, y, math.sin(angle) * flat)
+				paint(part, if i % 3 == 0 then CORE else LIGHT, Enum.Material.Neon, t)
+				Wind.rod(part, centre + direction * radius * (.3 + .7 * out),
+					centre + direction * radius * (.55 + .95 * out), radius * (if blades then .045 else .07) * (1 - t))
+			end
+		end
+		for i = 1, 8 do
+			local angle = i * math.pi / 4 + .3
+			ball(scope:part("Puff" .. i, true), Color3.fromRGB(230, 244, 250), Enum.Material.SmoothPlastic,
+				centre + Vector3.new(math.cos(angle) * radius * out, -radius * .25 + out * radius * .3 * (i % 3), math.sin(angle) * radius * out),
+				radius * (.18 + .22 * out) * (1 - t * .5), .25 + t)
+		end
+	end)
+end
+
+return Wind
+]]></ProtectedString>
+</Properties>
+</Item>
+</Item>
 </Item>
 				<Item class="LocalScript" referent="RBXE1154A9F9CCA47CAA6A73B7B9F27D0B8">
 					<Properties>
@@ -52004,7 +53043,7 @@ local function add(group:number,rank:number,id:string,name:string,target:string,
 end
 add(1,1,"KakashiRaikiri","Райкири","Self",0,0,100,50,14.2,"Зарядите правую руку. Скорость +10%. Следующий удар ЛКМ расходует заряд и парализует цель на 3 с.")
 add(2,1,"KakashiEarthWall","Дорью Хэки","Point",700,0,20,60,5,"Выберите место для земляной стены. Закрывает проход и снижает урон техник по Какаши на 30%.")
-add(1,2,"KakashiWaterWall","Водяная стена","Point",700,300,120,60,5,"Защищает союзников у стены от 40% урона техник на 5 с.")
+add(1,2,"KakashiWaterWall","Стена воды","Point",700,300,120,60,5,"Поток воды изо рта поднимается стеной и защищает союзников рядом от 40% урона техник на 5 с.")
 add(1,2,"KakashiClone","Молниевый клон","Self",0,200,120,65,20,"Оставляет сражающуюся копию и скрывает Какаши на 3 с. Удар по клону вызывает разряд.")
 add(1,3,"KakashiWolf","Райкири-волк","Enemy",1800,150,200,60,1,"Сначала зарядите Райкири. Выберите врага. Волк преследует его зигзагом до 4 с и задевает противников на пути.")
 add(1,4,"KakashiRaiden","Райден","Point",1000,100,170,60,3,"Зарядите Райкири и укажите направление. Какаши с клоном пробегают вперёд, натянув между руками молнию.")
@@ -54993,89 +56032,17 @@ function Poses.sample(key: string, time: number, phase: number): Pose
 		pose.LeftElbow = angles(0.12); pose.RightElbow = angles(0.12)
 		pose.LeftHip = angles(stride * 0.9); pose.RightHip = angles(-stride * 0.9)
 		pose.LeftKnee = angles(-math.max(0, -stride) * 1.05); pose.RightKnee = angles(-math.max(0, stride) * 1.05)
-	elseif key=="KcmRasenganPull" or key=="KcmRasenganWave" then
-  local gather=math.sin(math.clamp(phase,0,1)*math.pi)
-  pose.Waist=angles(-.16);pose.Neck=angles(.12)
-  pose.RightShoulder=angles(1.4,0,-.7);pose.LeftShoulder=angles(1.4,0,.7)
-  local elbow=if key=="KcmRasenganPull" then .2+gather*1.6 else 1.6*(1-phase)
-  pose.RightElbow=angles(elbow);pose.LeftElbow=angles(elbow)
 	elseif key == "Stun" then
 		pose.Waist = angles(0.23, 0, math.sin(time * 32) * 0.035); pose.Neck = angles(-0.25)
 		pose.LeftShoulder = angles(-0.3, 0, -0.35); pose.RightShoulder = angles(-0.3, 0, 0.35)
 		pose.LeftKnee = angles(-0.22); pose.RightKnee = angles(-0.22)
-	elseif key=="Meditation" then
-        local breath=math.sin(time*2)*.025
-        pose.Waist=angles(.05+breath); pose.Neck=angles(-.1-breath)
-        pose.LeftHip=angles(1.2,0,-.6); pose.RightHip=angles(1.2,0,.6)
-        pose.LeftKnee=angles(-1.7); pose.RightKnee=angles(-1.7)
-        pose.LeftShoulder=angles(.4,0,.3); pose.RightShoulder=angles(.4,0,-.3)
-        pose.LeftElbow=angles(.9); pose.RightElbow=angles(.9)
-    elseif key=="SagePrepare" then
-        pose.Waist=angles(.08); pose.Neck=angles(-.08)
-        pose.LeftShoulder=angles(.9,-.15,.6); pose.RightShoulder=angles(.9,.15,-.6)
-        pose.LeftElbow=angles(1.6); pose.RightElbow=angles(1.6)
-        pose.LeftWrist=angles(0,0,.3); pose.RightWrist=angles(0,0,-.3)
-    elseif key == "ShadowClones" then
+	elseif key == "ShadowClones" then
 		local seal = math.clamp(phase / 0.16, 0, 1) * (1 - math.clamp((phase - 0.62) / 0.38, 0, 1))
 		local sign = math.sin(phase * math.pi * 6) * 0.2 * seal
 		pose.LeftShoulder = angles(1.05 * seal, -0.15, 0.7 * seal); pose.RightShoulder = angles(1.05 * seal, 0.15, -0.7 * seal)
 		pose.LeftElbow = angles((1.45 + sign) * seal); pose.RightElbow = angles((1.45 - sign) * seal)
 		pose.LeftWrist = angles(0, sign, 0.55 * seal); pose.RightWrist = angles(0, -sign, -0.55 * seal)
 		pose.Waist = angles(-0.18 * seal); pose.Neck = angles(0.12 * seal)
-	elseif key == "RasenganPrepare" or key == "RasenganHelper" or key == "OdamaPrepare" or key == "RasenshurikenPrepare" then
-		local circle = time * 13
-		local gather = math.clamp(phase / .6, 0, 1)
-		gather = gather * gather * (3 - 2 * gather)
-		pose.Waist = angles(-.08, -.18); pose.Neck = angles(.1)
-		pose.RightShoulder = angles(.65,-.2,-.18); pose.RightElbow = angles(1.25)
-		pose.LeftShoulder = angles(1.05,-.2,.65); pose.LeftElbow = angles(1.5)
-		pose.RightWrist = angles(-.12,0,-.1)
-		pose.LeftWrist = angles(math.sin(circle)*.2,math.cos(circle)*.25,.2)
-		if key == "OdamaPrepare" then
-			-- The support hand moves outward as the sphere grows, rather than
-			-- repeating the small-ball stirring gesture throughout the upgrade.
-			pose.Waist = angles(-.12,-.24); pose.Neck = angles(.05)
-			pose.RightShoulder = angles(.65+.45*gather,-.1,-.4)
-			pose.RightElbow = angles(1.25-.8*gather)
-			pose.LeftShoulder = angles(1.1,.45,.35)
-			pose.LeftElbow = angles(1.5-.8*gather)
-			pose.LeftWrist = angles(-.15,0,.45)
-		elseif key == "RasenshurikenPrepare" then
-			-- Lift the wind blade above the right shoulder: readable in the
-			-- third-person silhouette without turning it into a thrown attack.
-			pose.Waist = angles(-.05,-.18); pose.Neck = angles(-.12*gather)
-			pose.RightShoulder = angles(.65+2.05*gather,-.12,-.32)
-			pose.RightElbow = angles(1.25-1.05*gather)
-			pose.RightWrist = angles(-.1,0,-.1)
-			pose.LeftShoulder = angles(.9,-.15,.55)
-			pose.LeftElbow = angles(1.3)
-		end
-	elseif key == "RasenshurikenThrow" then
-          local wind=math.clamp(phase/.25,0,1)
-          local release=math.clamp((phase-.25)/.23,0,1)
-        pose.Waist=angles(-.1-.25*release,-.5*wind+.95*release)
-        pose.Neck=angles(.1)
-        pose.RightShoulder=angles(2.7+.35*wind-1.7*release,-.15,-.35)
-        pose.RightElbow=angles(.25+.65*wind-.85*release)
-        pose.LeftShoulder=angles(.7-.4*release,0,.7);pose.LeftElbow=angles(1.1)
-        pose.RightHip=angles(.3*release);pose.LeftHip=angles(-.25*release)
-    elseif key == "RasenganStrike" or key == "OdamaStrike" or key == "RasenshurikenStrike" then
-		local extend = math.clamp(phase/.2,0,1)
-		pose.Waist = angles(-.2,.35*extend); pose.Neck = angles(.08)
-		pose.RightShoulder = angles(.6+1.1*extend,-.1,-.15); pose.RightElbow = angles(.9*(1-extend))
-		pose.RightWrist = angles(-.1,0,-.1)
-		pose.LeftShoulder = angles(.45,0,.35); pose.LeftElbow = angles(1.2)
-		if key == "OdamaStrike" then
-			pose.Waist = angles(-.32,.18*extend)
-			pose.RightShoulder = angles(1.1+.5*extend,-.1,-.32); pose.RightElbow = angles(.45*(1-extend))
-			pose.LeftShoulder = angles(1.15+.3*extend,.45,.3); pose.LeftElbow = angles(.65*(1-extend))
-			pose.LeftWrist = angles(-.15,0,.45)
-		elseif key == "RasenshurikenStrike" then
-			pose.Waist = angles(-.24,.4*extend)
-			pose.RightShoulder = angles(2.7-1.05*extend,-.12,-.32); pose.RightElbow = angles(.2*(1-extend))
-			pose.LeftShoulder = angles(.6,0,.65); pose.LeftElbow = angles(1.25)
-		end
-		pose.RightHip = angles(.25); pose.LeftHip = angles(-.2)
 	elseif key == "SideKick" or key == "PowerKick" then
 		local impact = if key == "PowerKick" then .44 else .42
 		local chamber = math.clamp(phase / (impact * .6), 0, 1)
@@ -55110,25 +56077,6 @@ function Poses.useStride(pose: Pose, time: number)
 	for _, joint in {"LeftHip","RightHip","LeftKnee","RightKnee","LeftAnkle","RightAnkle","Root"} do
 		pose[joint] = run[joint]
 	end
-end
-
-function Poses.holdRasengan(pose: Pose, time: number, variant: string?): Pose
-	-- Upper-body overlay deliberately leaves hips/knees/ankles untouched so all
-	-- three techniques can be carried while moving under existing server rules.
-	pose.RightShoulder = angles(.55,-.25,-.22)
-	pose.RightElbow = angles(1.15 + math.sin(time*3)*.025)
-	pose.RightWrist = angles(-.15,0,-.1)
-	if variant == "Odama" then
-		pose.Waist = angles(-.12,-.24)
-		pose.RightShoulder = angles(1.1,-.1,-.4); pose.RightElbow = angles(.45)
-		pose.LeftShoulder = angles(1.1,.45,.35); pose.LeftElbow = angles(.7)
-		pose.LeftWrist = angles(-.15,0,.45)
-	elseif variant == "Rasenshuriken" then
-		pose.Waist = angles(-.07,-.18); pose.Neck = angles(-.1)
-		pose.RightShoulder = angles(2.7,-.12,-.32); pose.RightElbow = angles(.2)
-		pose.LeftShoulder = angles(.9,-.15,.55); pose.LeftElbow = angles(1.3)
-	end
-	return pose
 end
 return Poses
 ]]></ProtectedString>
@@ -56229,75 +57177,15 @@ return table.freeze(A)
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
--- Angles are in the same R15 joint space as HeroPoses. Phases are relative to the server cast.
-type Pose = {[string]: {number}}
+-- Seconds each Kakashi gesture lasts after the server cast. The poses themselves
+-- are Blender takes played by CastMotion.
 local P = {}
 P.duration = {
-	KakashiEarthWall=.75, KakashiWaterWall=.95, KakashiClone=.55, KakashiWolf=.76,
+	KakashiEarthWall=.75, KakashiWaterWall=1.05, KakashiClone=.55, KakashiWolf=.76,
 	KakashiRaiden=3, KakashiKunai=.46, KakashiDive=.40, KakashiEmerge=.56,
 	KakashiNinken=.83, KakashiPakkun=.70, KakashiSharingan=.56, KakashiMangekyo=.72,
 	KakashiGenjutsu=.8, KakashiKamui=1.5, KakashiShelter=2, KakashiRescue=2,
 } :: {[string]: number}
-local function blend(base:Pose,joint:string,x:number,y:number,z:number,weight:number)
-	local v=base[joint] or {0,0,0}
-	base[joint]={v[1]+(x-v[1])*weight,v[2]+(y-v[2])*weight,v[3]+(z-v[3])*weight}
-end
-function P.sample(id:string,t:number,base:Pose,yaw:number,pitch:number):Pose
-	local w=math.clamp(math.min(t/.12,(1-t)/.13),0,1)
-	local function joint(key:string,x:number,y:number,z:number) blend(base,key,x,y,z,w) end
-	local function arms(rx:number,rz:number,re:number,lx:number,lz:number,le:number)
-		joint("RightShoulder",rx,.07,rz);joint("RightElbow",re,0,0)
-		joint("LeftShoulder",lx,-.07,lz);joint("LeftElbow",le,0,0)
-	end
-	local function crouch(depth:number)
-		joint("LeftHip",depth,0,-.09);joint("RightHip",depth*.82,0,.12)
-		joint("LeftKnee",-depth*1.45,0,0);joint("RightKnee",-depth*1.25,0,0)
-		base.Root={0,0,0,-depth*.65*w}
-	end
-	if id=="KakashiKamui" or id=="KakashiRescue" or id=="KakashiShelter" or id=="KakashiGenjutsu" then
-		local selfCast=id=="KakashiShelter"
-		joint("Waist",-.16,yaw*.4,0);joint("Neck",pitch+.1,yaw*.6,-.13)
-		if selfCast then arms(.58,-.22,.9,1.08,.23,1.8)
-		elseif id=="KakashiGenjutsu" then arms(.42,-.08,1.16,.14,.1,.53)
-		else arms(.12,.23,.55,.62,.19,1.42) end
-	elseif id=="KakashiSharingan" or id=="KakashiMangekyo" then
-		local lift=math.sin(t*math.pi)
-		joint("Waist",-.05,-.11*lift,0)
-		arms(.13,.10,.32,1.06+.46*lift,.40-.25*lift,1.74)
-		joint("LeftWrist",-.28,.08,-.24);joint("Neck",-.08+.18*t,-.24,-.12)
-	elseif id=="KakashiKunai" then
-		local release=math.clamp((t-.32)/.27,0,1)
-		arms(1.9-.46*release,.53-.69*release,1.8-1.72*release,.4,-.18,.58)
-		joint("Waist",-.16,.48-.91*release,0);joint("RightWrist",-.55+.91*release,0,0)
-	elseif id=="KakashiWolf" or id=="KakashiRaiden" then
-		local wolf=id=="KakashiWolf"
-		arms(if wolf then 1.4 else .43,if wolf then -.15 else .93,.12,-.43,-.25,.35)
-		joint("Waist",if wolf then -.19 else -.54,-.25,0);joint("Neck",.20,.17,0)
-		if not wolf then
-			if t<1/6 then crouch(.53);return base end
-			local step=math.sin((t-1/6)*3*17)
-			joint("LeftHip",step*.74,0,0);joint("RightHip",-step*.74,0,0)
-			joint("LeftKnee",-math.max(step,0)*.8,0,0);joint("RightKnee",math.min(step,0)*.8,0,0)
-		end
-	elseif id=="KakashiDive" or id=="KakashiEmerge" then
-		local depth=if id=="KakashiEmerge" then (1-t) else t
-		crouch(.3+.94*depth);arms(.58,-.30,.86,.83,.38,.65)
-		joint("Waist",-.2-.40*depth,0,0);joint("Neck",.28,0,0)
-	else
-		local beat=math.sin(t*math.pi*(if id=="KakashiWaterWall" then 8 else 4))
-		local release=math.clamp((t-.43)/.3,0,1)
-		local ground=id=="KakashiNinken" or id=="KakashiPakkun" or id=="KakashiEarthWall"
-		local press=if ground then release else 0
-		arms(.96-.12*press,-.47+.29*press,1.5-1.43*press,
-			.99-.56*press,.48+.14*press,1.51-.71*press)
-		joint("RightWrist",.22*beat,0,-.28*(1-press));joint("LeftWrist",-.22*beat,0,.28*(1-press))
-		joint("Waist",-.10-.84*press,0,0);joint("Neck",.09+.25*press,0,0)
-		if ground then crouch(press*(if id=="KakashiPakkun" then .75 else 1.12)) end
-		if id=="KakashiWaterWall" then joint("Waist",-.14,-.36+.65*t,0);joint("Neck",.13,.18,0) end
-		if id=="KakashiClone" then joint("RightWrist",-.1,-.45,.6);joint("LeftWrist",.2,.4,-.6) end
-	end
-	return base
-end
 return P
 ]]></ProtectedString>
 						<string name="ScriptGuid">{315E62AC-EAD4-4DB4-B2F8-02027DC6E022}</string>
@@ -57233,25 +58121,7 @@ return table.freeze({
 						<UniqueId name="UniqueId">40a14d68f398799f0b19ede500000456</UniqueId>
 					</Properties>
 				</Item>
-				<Item class="ModuleScript" referent="RBX5948A75867EC49EA9918413C58EF5F45">
-					<Properties>
-						<Content name="LinkedSource"><null></null></Content>
-						<ProtectedString name="Source"><![CDATA[--!strict
--- Visual snapshot: existing Workspace.Naruto Pack / Rasengan V2. No scripts imported.
-return {{rotSpeed={-1000,-1000},color={{0,0.6431372761726379,1,0.9607843160629272},{1,0.6431372761726379,1,0.9607843160629272}},rate=100,size={{0,0.699999988079071,0},{1,0.699999988079071,0}},rotation={-180,180},transparency={{0,1,0},{0.19633153080940247,0.887499988079071,0},{0.2914402186870575,0,0},{0.7710598111152649,0,0},{1,1,0}},name="circle waves blue (5)",lifetime={0.5,0.5},lightEmission=0.6000000238418579,orientation="VelocityPerpendicular",lightInfluence=1,texture="rbxassetid://6659325109"},{rotSpeed={-1000,-1000},color={{0,0.6078431606292725,0.9803921580314636,1},{1,0.6078431606292725,0.9803921580314636,1}},rate=20,size={{0,0,0},{0.46739131212234497,0.37499964237213135,0},{1,0.9375,0}},rotation={-180,180},transparency={{0,1,0},{0.19633153080940247,0.887499988079071,0},{0.4130434989929199,0,0},{0.765625,0.956250011920929,0},{1,1,0}},name="middle (6)",lifetime={0.5,0.5},lightEmission=1,orientation="FacingCamera",lightInfluence=1,texture="rbxassetid://6603835352"},{rotSpeed={-1000,1000},color={{0,0.9137254953384399,1,0.10980392247438431},{1,0.9137254953384399,1,0.10980392247438431}},rate=30,size={{0,0,0},{0.4599184989929199,0.7006371021270752,0},{1,0.8999999761581421,0}},rotation={-180,180},transparency={{0,1,0},{0.15489131212234497,0.5499999523162842,0},{0.4130434989929199,0,0},{0.7771739363670349,0.512499988079071,0},{1,1,0}},name="inner golden barrier (2)",lifetime={0.5,0.5},lightEmission=1,orientation="FacingCamera",lightInfluence=1,texture="rbxassetid://6783047753"},{rotSpeed={-1000,-1000},color={{0,0,0.0470588244497776,1},{1,0,0.0470588244497776,1}},rate=100,size={{0,0.6000000238418579,0},{1,0.6000000238418579,0}},rotation={-180,180},transparency={{0,1,0},{0.19633153080940247,0.887499988079071,0},{0.3552989065647125,0,0},{0.766983687877655,0.6437499523162842,0},{1,1,0}},name="blue ring (1)",lifetime={0.5,0.5},lightEmission=0.8999999761581421,orientation="FacingCamera",lightInfluence=1,texture="rbxassetid://6732830893"},{rotSpeed={-1000,-1000},color={{0,0,0.0470588244497776,1},{1,0,0.0470588244497776,1}},rate=100,size={{0,0.800000011920929,0},{1,0.800000011920929,0}},rotation={-180,180},transparency={{0,0,0},{1,0,0}},name="solid blue ring (1)",lifetime={0.5,0.5},lightEmission=0.8999999761581421,orientation="FacingCamera",lightInfluence=1,texture="rbxassetid://6732830893"},{rotSpeed={-1000,1000},color={{0,0,0.23137255012989044,1},{1,0,0.23137255012989044,1}},rate=20,size={{0,0,0},{0.4650000035762787,0.699999988079071,0},{1,0.9999996423721313,0}},rotation={-180,180},transparency={{0,0,0},{0.10054347664117813,0,0},{0.4028532803058624,0,0},{0.629755437374115,0,0},{0.860733687877655,0,0},{1,1,0}},name="background blue (4)",lifetime={0.4000000059604645,0.4000000059604645},lightEmission=1,orientation="FacingCamera",lightInfluence=0,texture="rbxassetid://6783865443"},{rotSpeed={1000,1000},color={{0,1,1,1},{1,0.3490196168422699,0.9137254953384399,1}},rate=10,size={{0,1.812499761581421,0},{0.7472298741340637,1.0624998807907104,0},{1,0,0}},rotation={-180,180},transparency={{0,1,0},{0.02631578966975212,0.59375,0},{0.06024930626153946,0,0},{0.765625,0.956250011920929,0},{1,1,0}},name="outer wind (3)",lifetime={1,1},lightEmission=1,orientation="VelocityPerpendicular",lightInfluence=1,texture="rbxassetid://6732711844"}}
-]]></ProtectedString>
-						<string name="ScriptGuid">{C68DF947-9F6E-4351-B9BF-F1D8F0326587}</string>
-						<BinaryString name="AttributesSerialize"></BinaryString>
-						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
-						<bool name="DefinesCapabilities">false</bool>
-						<UniqueId name="HistoryId">00000000000000000000000000000000</UniqueId>
-						<string name="Name">ChakraParticleData</string>
-						<BinaryString name="SerializedOverrides"></BinaryString>
-						<int64 name="SourceAssetId">-1</int64>
-						<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
-						<UniqueId name="UniqueId">40a14d68f398799f0b19ede500000457</UniqueId>
-					</Properties>
-				</Item>
+				
 				<Item class="ModuleScript" referent="RBX5807C697FB244CB38E548633AFE5A931">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
@@ -63207,28 +64077,46 @@ function Avatar.Motion(name:string,base:CFrame,now:number,moving:number,phase:nu
   else follow=1-smooth((phase-Config.SwipeEnd)/(1-Config.SwipeEnd));hit=follow end
  end
  local side=if serial%2==0 then -1 else 1
+ -- A bounding gallop while moving. The server samples swipes with moving=0, so hits are unchanged.
+ local gait=now*7
  local body=CFrame.new(side*hit*.35,math.sin(now*1.8)*.08-moving*.08-wind*.35,-hit*1.5)
   *CFrame.Angles(wind*.055,-side*wind*.16+side*hit*.12,side*wind*.04)
+ if moving>0 then body=CFrame.new(0,math.abs(math.sin(gait))*.85*moving,0)*body*CFrame.Angles(math.sin(gait*2)*.035*moving,0,math.sin(gait)*.03*moving) end
  local tail=tonumber(string.match(name,"Tail(%d+)$"))
  if tail then
   local sway=math.sin(now*1.1+tail*.62)*.10+math.sin(now*2.2+tail)*.025
-  return body*pivot(point(0,.7,2.5),CFrame.Angles(math.sin(now*.9+tail)*.045, sway+side*wind*.07,math.sin(now*.7+tail)*.035))*base
+  -- The wave runs from the root to the tip, and the fan streams back while running.
+  local reach=if string.find(name,"Upper",1,true) then 2 elseif string.find(name,"Middle",1,true) then 1 else 0
+  local wave=math.sin(now*(2.3+moving*3)+tail*.7-reach*1.15)
+  local curl=pivot(base.Position,CFrame.Angles(wave*reach*.055,wave*reach*.04,0))
+  return body*pivot(point(0,.7,2.5),CFrame.Angles(math.sin(now*.9+tail)*.045+moving*(.13+wave*.05), sway*(1+moving*.6)+side*wind*.07,math.sin(now*.7+tail)*.035))*curl*base
  end
  if string.find(name,"hea",1,true) or string.find(name,"eyes",1,true) or string.find(name,"FaceMark",1,true) then
-  return body*pivot(point(0,.5,-1.45),CFrame.Angles(-wind*.12+hit*.08,side*wind*.08,0))*base
+  local calm=1-moving
+  local nod=math.sin(now*1.8+.7)*.03*calm+math.sin(gait*2+1.2)*.06*moving
+  local look=math.sin(now*.55)*math.sin(now*.23)*.22*calm
+  return body*pivot(point(0,.5,-1.45),CFrame.Angles(-wind*.12+hit*.08+nod,side*wind*.08+look,0))*base
  end
  local limbSide=if string.find(name,"Left",1,true) then -1 elseif string.find(name,"Right",1,true) then 1 else 0
  if limbSide~=0 then
   local hind=string.find(name,"Leg",1,true)~=nil
-  local stride=math.sin(now*5.5+(if limbSide<0 then math.pi else 0)+(if hind then math.pi else 0))*moving
+  -- Front paws reach together, hind legs push half a beat later, each side slightly offset.
+  local beat=gait+(if hind then math.pi else 0)+(if limbSide<0 then .55 else 0)
+  local stride=math.sin(beat)*moving
   local joint=if hind then point(limbSide*.8,0,1.7) else point(limbSide*1.1,-.15,-1.35)
-  local pose=CFrame.Angles(stride*.18,0,0)
+  local pose=CFrame.Angles(stride*.42,0,0)
+  -- Forearms and shins fold as the paw swings forward.
+  local fold=CFrame.identity
+  if not phase and (string.find(name,"Lower",1,true) or string.find(name,"Hand",1,true)) then
+   local knee=if hind then point(limbSide*1.4,-.7,2.75) else point(limbSide*1.6,-.9,-1.57)
+   fold=pivot(knee,CFrame.Angles(math.max(0,math.cos(beat))*(if hind then .55 else -.65)*moving,0,0))
+  end
   if not hind and limbSide==side and phase then
    -- Lift the paw outside the shoulder, sweep low across the front, then recover.
    -- This exact motion also supplies the server contact volume.
    pose=CFrame.Angles(wind*.72+hit*.08,-side*wind*.70+side*hit*1.10,side*wind*.24-side*hit*.08)
   elseif not hind and phase then pose=CFrame.Angles(-wind*.08,0,0) end
-  return body*pivot(joint,pose)*base
+  return body*pivot(joint,pose)*fold*base
  end
  return body*base
 end

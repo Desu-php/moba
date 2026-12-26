@@ -3,71 +3,75 @@ local Tween=game:GetService("TweenService")
 local Debris=game:GetService("Debris")
 local Effects={}
 local Flash=require(script.Parent.SharinganFlash)
-local smoke=Color3.fromRGB(203,197,188)
-local dirt=Color3.fromRGB(128,103,78)
-local spark=Color3.fromRGB(150,220,255)
+local Lightning=require(script.Parent.Fx.Lightning)
+local Dust=require(script.Parent.Fx.Dust)
+local Chakra=require(script.Parent.Fx.Chakra)
 local function particle(name:string,p:Vector3,size:Vector3,color:Color3,material:Enum.Material):Part
 	local v=Instance.new("Part");v.Name=name;v.Anchored=true;v.CanQuery=false;v.CanCollide=false;v.CanTouch=false;v.CastShadow=false
 	v.Color=color;v.Material=material;v.Size=size;v.Position=p;v.Parent=workspace
 	return v
 end
-local function puff(p:Vector3,earth:boolean)
-	for i=1,8 do
-		local a=i*2.4
-		local radial=Vector3.new(math.cos(a),0,math.sin(a))
-		local v=particle(if earth then "EarthClod" else "SummoningSmoke",p+radial*.5,Vector3.one*(if earth then .24+i%3*.13 else .85),if earth then dirt else smoke,if earth then Enum.Material.Slate else Enum.Material.SmoothPlastic)
-		if not earth then v.Shape=Enum.PartType.Ball;v.Transparency=.32 end
-		local t=.29+(i%3)*.08
-		Tween:Create(v,TweenInfo.new(t,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{Position=p+radial*(1.2+i%3*.5)+Vector3.yAxis*(if earth then .55+i%2*.4 else 1.25),Size=v.Size*(if earth then .5 else 2.6),Transparency=1}):Play()
-		Debris:AddItem(v,t)
-	end
+-- Every effect gets its own owner, removed once it can no longer be playing.
+local function owner(name:string,seconds:number):Folder
+	local folder=Instance.new("Folder");folder.Name=name;folder.Parent=workspace
+	Debris:AddItem(folder,seconds)
+	return folder
 end
-local function flash(p:Vector3)
-	for i=1,8 do
-		local angle=i*2.4
-		local d=Vector3.new(math.cos(angle),math.sin(angle*1.3),math.sin(angle))*1.4
-		local arc=particle("Discharge",p+d*.5,Vector3.new(.08,.08,d.Magnitude),spark,Enum.Material.Neon)
-		arc.CFrame=CFrame.lookAt(p+d*.5,p+d)
-		Tween:Create(arc,TweenInfo.new(.18),{Transparency=1}):Play();Debris:AddItem(arc,.2)
-	end
+local function dust(p:Vector3,radius:number,earth:boolean,at:number)
+	Dust.puff(owner("DustEffect",1.2),p,radius,at,earth)
 end
 function Effects.play(msg:any):boolean
 	local id=msg.id
 	local caster=msg.character :: Model
 	local ground=msg.origin-Vector3.yAxis*2.5
+	local now=msg.at or workspace:GetServerTimeNow()
 	if id=="KakashiDive" or id=="KakashiEmerge" then
-		puff(ground,true)
+		dust(ground,if id=="KakashiEmerge" then 4.5 else 3.5,true,now+(if id=="KakashiDive" then .2 else 0))
 		if id=="KakashiDive" then require(script.Parent.KakashiAfterimage).play(caster,ground,Vector3.yAxis,false) end
 	elseif id=="KakashiClone" or id=="CloneDischarge" then
 		local p=if id=="KakashiClone" then msg.origin else msg.position
-		flash(p);puff(p-Vector3.yAxis*.4,false)
+		-- The discharge of a struck clone reaches further than the split itself.
+		Lightning.burst(owner(id.."Effect",1.5),p,if id=="KakashiClone" then 1 else 1.5,now)
+		dust(p-Vector3.yAxis*2.5,3,false,now)
 	elseif id=="KakashiNinken" then
-		puff(ground,true)
+		dust(ground,4,true,now+.34)
 	elseif id=="NinkenTrail" or id=="NinkenSurface" then
 		local p=msg.position-Vector3.yAxis*2.5
-		puff(p,true)
-		if id=="NinkenSurface" then puff(p,false) end
+		dust(p,if id=="NinkenSurface" then 4.5 else 2,true,now)
 	elseif id=="KakashiPakkun" then
-		puff(caster:GetPivot():PointToWorldSpace(Vector3.new(1,-1.9,2)),false)
+		dust(caster:GetPivot():PointToWorldSpace(Vector3.new(1,-2.6,2)),2.4,false,now+.28)
 	elseif id=="KakashiKunai" then
 		local hand=caster:FindFirstChild("RightHand")
 		local a=if hand and hand:IsA("BasePart") then hand.Position else msg.origin
 		local b:Vector3=msg.position
 		local d=b-a
-		if d.Magnitude<.02 then flash(b);return true end
+		if d.Magnitude<.02 then Lightning.burst(owner("KunaiEffect",1.2),b,.7,now);return true end
 		local blade=particle("LightningKunai",a,Vector3.new(.18,.11,1.23),Color3.fromRGB(103,129,151),Enum.Material.Metal)
 		blade.CFrame=CFrame.lookAt(a,b)
-		local base=Instance.new("Attachment");base.Position=Vector3.new(-.09,0,.49);base.Parent=blade
-		local tip=Instance.new("Attachment");tip.Position=Vector3.new(.09,0,.49);tip.Parent=blade
-		local trail=Instance.new("Trail");trail.Attachment0=base;trail.Attachment1=tip;trail.Lifetime=.09;trail.Color=ColorSequence.new(spark);trail.LightEmission=.85;trail.Parent=blade
 		local time=math.clamp(d.Magnitude/200,.045,.17)
 		Tween:Create(blade,TweenInfo.new(time,Enum.EasingStyle.Linear),{Position=b}):Play()
-		task.delay(time,function() flash(b);blade:Destroy() end)
+		local folder=owner("KunaiEffect",1.5)
+		Lightning.streak(folder,a,b,now,time)
+		task.delay(time,function() Lightning.burst(folder,b,.7,now+time);blade:Destroy() end)
 	elseif id=="KakashiSharingan" or id=="KakashiMangekyo" or id=="KakashiGenjutsu" then
 		local costume=caster:FindFirstChild("HeroAppearance")
 		local eye=if costume then costume:FindFirstChild("LeftSharingan") else nil
 		if eye and eye:IsA("BasePart") and (id=="KakashiGenjutsu" or caster:GetAttribute("KakashiEyeActive")) then
 			Flash(eye,1.1)
+		end
+		local red=Color3.fromRGB(236,54,62)
+		local folder=owner(id.."Effect",3)
+		Chakra.pulse(folder,function():CFrame?
+			local head=caster:FindFirstChild("Head")
+			if not head or not head:IsA("BasePart") then return nil end
+			return head.CFrame*CFrame.new(-.25,.09,-.7)
+		end,red,now+.18)
+		local victim=msg.victim :: Model?
+		if id=="KakashiGenjutsu" and victim then
+			Chakra.swirl(folder,function():Vector3?
+				local head=victim:FindFirstChild("Head")
+				return if head and head:IsA("BasePart") then head.Position+Vector3.yAxis*1.3 else nil
+			end,red,2.2,now+.25,1.6,false)
 		end
 	else return false end
 	return true

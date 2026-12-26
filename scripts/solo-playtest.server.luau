@@ -11,7 +11,8 @@ local heroId = if choice and choice:IsA("StringValue") then choice.Value else ni
 
 while player.Parent and state:GetAttribute("Phase") ~= "InProgress" do
     dev.Execute(player, "solo")
-    if heroId and player:GetAttribute("HeroId") ~= heroId then
+    -- The default hero still has to be confirmed; a repeated pick is simply rejected.
+    if heroId then
         heroes.TrySelect(player, heroId)
     end
     task.wait(.25)

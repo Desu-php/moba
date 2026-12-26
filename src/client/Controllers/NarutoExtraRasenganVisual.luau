@@ -2,7 +2,8 @@
 -- Cosmetic wind blades and chakra extension; all damage remains server-owned.
 local Units=require(game.ReplicatedStorage.Shared.Abilities.WorldUnits)
 local Rules=require(game.ReplicatedStorage.Shared.Abilities.RasenshurikenThrowRules)
-type Effect={group:Model,core:Part,blades:{Part},rings:{Part},source:Model?,target:Model?,kind:string,at:number,expires:number,position:Vector3,direction:Vector3,radius:number,returns:boolean}
+local Wind=require(script.Parent.Fx.Wind)
+type Effect={group:Model,core:Part,blades:{Part},arcs:{{BasePart}},rings:{Part},source:Model?,target:Model?,kind:string,at:number,expires:number,position:Vector3,direction:Vector3,radius:number,returns:boolean}
 local active:{[string]:Effect}={};local folder:Folder?=nil
 local V={}
 local function remove(id:string) local e=active[id];if e then e.group:Destroy();active[id]=nil end end
@@ -15,8 +16,13 @@ local function make(id:string,kind:string,m:any,radius:number):Effect
  local group=Instance.new("Model");group.Name=kind;group.Parent=folder
  local core=part(group,"ChakraCore");core.Shape=Enum.PartType.Ball;core.Color=Color3.fromRGB(15,103,158);core.Transparency=.2
  local blades:{Part}={};for _=1,4 do local p=part(group,"WindBlade");p.Transparency=.35;table.insert(blades,p) end
+ -- The four thrown blades are curved crescents; the plain parts serve Planetary satellites.
+ local arcs:{{BasePart}}={};for _=1,4 do
+  local arc:{BasePart}={};for _=1,4 do local p=part(group,"WindCrescent");p.Color=Color3.fromRGB(190,238,255);table.insert(arc,p) end
+  table.insert(arcs,arc)
+ end
  local rings:{Part}={};for _=1,16 do local p=part(group,"ChakraCurrent");p.Transparency=.5;table.insert(rings,p) end
- local e:Effect={group=group,core=core,blades=blades,rings=rings,source=m.source,target=m.target,kind=kind,at=m.at or m.releaseAt,expires=(m.at or m.releaseAt)+16,
+ local e:Effect={group=group,core=core,blades=blades,arcs=arcs,rings=rings,source=m.source,target=m.target,kind=kind,at=m.at or m.releaseAt,expires=(m.at or m.releaseAt)+16,
   position=m.position or Vector3.zero,direction=m.direction or Vector3.new(0,0,-1),radius=radius,returns=m.returns==true}
  active[id]=e;return e
 end
@@ -57,13 +63,16 @@ function V.Update(now:number)
   e.core.Size=Vector3.one*r*1.5;e.core.Position=pos
   for i,p in e.blades do
    local angle=t*17+i*math.pi/2;local direction=Vector3.new(math.cos(angle),0,math.sin(angle))
-   p.Size=Vector3.new(r*.25,math.max(.04,r*.06),r*2.4);p.CFrame=CFrame.lookAt(pos+direction*r*1.5,pos+direction*r*3);p.Transparency=math.clamp(opacity,0,1)
-   if e.kind=="PlanetaryAim" then p.Shape=Enum.PartType.Ball;p.Size=Vector3.one*.7;p.Position=pos+Vector3.new(math.cos(angle),math.sin(angle)*.4,math.sin(angle))*2;p.Transparency=if i==4 then 1 else .15 end
+   local planetary=e.kind=="PlanetaryAim"
+   for _,segment in e.arcs[i] do segment.Transparency=if planetary then 1 else math.clamp(opacity,0,1) end
+   if not planetary then Wind.crescent(e.arcs[i],CFrame.new(pos)*CFrame.Angles(.12,0,0),r*(1.7+.5*(i%2)),angle,1.35,math.max(.08,r*.3)) end
+   p.Transparency=1
+   if planetary then p.Shape=Enum.PartType.Ball;p.Size=Vector3.one*.7;p.Position=pos+Vector3.new(math.cos(angle),math.sin(angle)*.4,math.sin(angle))*2;p.Transparency=if i==4 then 1 else .15 end
   end
   for i,p in e.rings do
    local a=t*4+i*math.pi/8;local b=a+math.pi/8
    local pa=pos+Vector3.new(math.cos(a),math.sin(a)*.35,math.sin(a))*r;local pb=pos+Vector3.new(math.cos(b),math.sin(b)*.35,math.sin(b))*r
-   p.Size=Vector3.new(.06,.06,(pb-pa).Magnitude);p.CFrame=CFrame.lookAt((pa+pb)/2,pb);p.Transparency=math.clamp(opacity,0,1)
+   Wind.rod(p,pa,pb,.09);p.Transparency=math.clamp(opacity,0,1)
   end
  end
 end

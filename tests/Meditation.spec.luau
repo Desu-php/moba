@@ -1,7 +1,6 @@
 --!strict
 local M=require("../src/shared/Abilities/MeditationState")
 local S=require("../src/shared/Abilities/SageState")
-local P=require("../src/shared/Combat/HeroPoses")
 local count=0
 local function check(name: string, ok: boolean) assert(ok,name); count+=1 end
 for _,case in {{1,30,"Ordinary",1},{2,30,"Ordinary",1},{3,17,"Ordinary",1},{3,18,"Ordinary",2},{3,18,"KCM",1},{3,19,"KCM",2},{1,21,"Kurama",2},{3,30,"Kurama",2}} do
@@ -41,8 +40,6 @@ local state=S.new("A",1,1)
 local cast=S.request(state,0,1,3,18,25,true); assert(cast)
 check("mode captured at cast with .1 clone delay",cast.meditation and cast.cloneSpawnAt==.1 and cast.readyAt==4 and not cast.clonesSpawned)
 check("meditation activates Sage",S.activate(state,4)==cast)
-local pose=P.sample("Meditation",1,0)
-check("visible meditation pose",pose.LeftHip~=nil and pose.RightKnee~=nil and pose.LeftElbow~=nil)
 local pulseState=M.new("pulse",1,1)
 local pulse=M.spawn(pulseState,0,1,6,"Ordinary")[1]
 check("passive mana advances regen before addition",M.restore(pulseState,pulse,2,20) and pulse.mana==60)

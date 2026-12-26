@@ -1,0 +1,57 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync, readdirSync} from 'node:fs'
+import {pack, unpack, JOINTS} from '../../assets/anim/pack.mjs'
+
+const rotX = a => [[1, 0, 0], [0, Math.cos(a), Math.sin(a)]]
+
+test('pack then unpack keeps frames', () => {
+  const frames = [0, 0.3, -0.7].map(a => JOINTS.map((_, i) => rotX(a + i / 100)))
+  const takes = [{name: 'A', frames, rootY: [0, -0.73, 0.1]}, {name: 'B', frames: frames.slice(0, 2), rootY: [0, 0]}]
+  const luau = pack({takes})
+  assert.match(luau, /A=\{0,2,\{0,-730,100\}\}/)
+  assert.match(luau, /B=\{540,1,\{0,0\}\}/) // 3 frames of 180 bytes come first
+  const back = unpack(luau).takes
+  assert.deepEqual(back.map(t => t.name), ['A', 'B'])
+  takes.forEach((take, k) => {
+    assert.equal(back[k].frames.length, take.frames.length)
+    take.frames.flat(3).forEach((v, i) => assert.ok(Math.abs(v - back[k].frames.flat(3)[i]) < 0.001))
+    take.rootY.forEach((v, i) => assert.ok(Math.abs(v - back[k].rootY[i]) < 0.001))
+  })
+})
+
+// Takes that hand over to another pose instead of the stance: [starts posed, ends posed].
+const CONTINUES = {RaikiriHold: [true, true], RaikiriStrike: [true, false], KakashiDive: [false, true], KakashiEmerge: [true, false],
+  // Naruto: charges end posed, strikes start posed, loops and carries are posed throughout.
+  RasenganPrepare: [false, true], OdamaPrepare: [false, true], RasenshurikenPrepare: [false, true], RasenRenPrepare: [false, true],
+  RasenganStrike: [true, false], OdamaStrike: [true, false], RasenshurikenStrike: [true, false], RasenshurikenThrow: [true, false],
+  KcmRasenganPull: [true, true], KcmRasenganWave: [true, false], RasenganHelper: [true, true], SagePrepare: [true, true],
+  Meditation: [true, true], RasenganCarry: [true, true], SageCarry: [true, true], OdamaCarry: [true, true],
+  ShurikenCarry: [true, true], RasenRenCarry: [true, true]}
+
+test('shipped banks are neutral at ends', () => {
+  const dir = 'src/client/Controllers/CastClips'
+  const banks = readdirSync(dir).filter(f => f.endsWith('.luau'))
+  assert.ok(banks.length > 0, 'no banks')
+  for (const file of banks)
+    for (const take of unpack(readFileSync(`${dir}/${file}`, 'utf8')).takes)
+      for (const frame of [take.frames[0], take.frames.at(-1)].filter((_, i) => !CONTINUES[take.name]?.[i]))
+        frame.forEach(([x, y], i) => {
+          const trace = x[0] + y[1] + (x[0] * y[1] - x[1] * y[0])
+          const angle = Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2))) * 180 / Math.PI
+          assert.ok(angle < 10, `${file} ${take.name} ${JOINTS[i]} ${angle.toFixed(1)}`)
+        })
+})
+
+test('the Raikiri charge loops without a jump', () => {
+  const take = unpack(readFileSync('src/client/Controllers/CastClips/Kakashi.luau', 'utf8')).takes.find(t => t.name === 'RaikiriHold')
+  assert.deepEqual(take.frames[0], take.frames.at(-1))
+})
+
+test('looped takes return to their first frame', () => {
+  const takes = unpack(readFileSync('src/client/Controllers/CastClips/OrangeNinja.luau', 'utf8')).takes
+  for (const name of ['RasenganHelper', 'SagePrepare', 'Meditation', 'RasenganCarry', 'OdamaCarry']) {
+    const take = takes.find(t => t.name === name)
+    assert.deepEqual(take.frames[0], take.frames.at(-1), name)
+  }
+})

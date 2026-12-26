@@ -1,7 +1,8 @@
 --!strict
 local Views=require(script.Parent.NpcViews)
 local Art=require(script.Parent.RasenganVisual)
-local Poses=require(game.ReplicatedStorage.Shared.Combat.HeroPoses)
+local CastMotion=require(script.Parent.CastMotion)
+local Wind=require(script.Parent.Fx.Wind)
 type Effect={group:Model,source:Model,kind:string,at:number,position:Vector3,direction:Vector3,clone:Model?,orb:Art.Orb?,parts:{Part}}
 local active:{[number]:Effect}={}
 local V={}
@@ -41,11 +42,12 @@ function V.Update(now:number,dt:number)
   end
   if copy then
    copy:PivotTo(CFrame.lookAt(e.position,e.position+e.direction))
-   local pose=Poses.sample(if t<1 then "OdamaPrepare" else "RasenganStrike",t,if t<1 then t else 1)
-   for _,entry in Views.joints(copy) do
+   -- The clone stays in the extended strike until the technique ends.
+   local pose=CastMotion.sample("OrangeNinja",if t<1 then "OdamaPrepare" else "RasenganStrike",if t<1 then t else math.min(.6,(t-1)*2))
+   if pose then for _,entry in Views.joints(copy) do
     local a=pose[entry.key]
-    if a then entry.joint.Transform=CFrame.Angles(a[1],a[2],a[3]) end
-   end
+    if a then entry.joint.Transform=a end
+   end end
    local hand=copy:FindFirstChild("RightHand");if e.orb and hand and hand:IsA("BasePart") then Art.Update(e.orb,copy,hand,now,dt) end
   else
    local root=e.source:FindFirstChild("HumanoidRootPart");if not root or not root:IsA("BasePart") then remove(id);continue end
@@ -58,11 +60,19 @@ function V.Update(now:number,dt:number)
     local tip=start+direction*length
     for j=1,2 do
      local a=if j==1 then start else elbow;local b=if j==1 then elbow else tip;local p=e.parts[(arm-1)*6+j]
-     p.Size=Vector3.new(.38,.45,(b-a).Magnitude);p.CFrame=CFrame.lookAt((a+b)/2,b)
+     Wind.rod(p,a,b,if j==1 then .62 else .46)
     end
     local hand=CFrame.lookAt(tip,tip+direction)
-    for j=3,6 do local p=e.parts[(arm-1)*6+j];p.Size=if j==3 then Vector3.new(1,.45,1) else Vector3.new(.22,.3,if pulling then .65 else 1.05)
-     p.CFrame=hand*CFrame.new(if j==3 then 0 else (j-5)*.31,0,if j==3 then 0 else -.7)*CFrame.Angles(if pulling then -.7 else 0,0,0)
+    -- Round palm and three tapered fingers that curl when the arms pull back.
+    for j=3,6 do
+     local p=e.parts[(arm-1)*6+j]
+     if j==3 then
+      p.Shape=Enum.PartType.Ball;p.Size=Vector3.one*1.15;p.CFrame=hand
+     else
+      local from=hand:PointToWorldSpace(Vector3.new((j-5)*.34,0,-.3))
+      local to=hand:PointToWorldSpace(Vector3.new((j-5)*.42,if pulling then -.5 else 0,if pulling then -.8 else -1.25))
+      Wind.rod(p,from,to,.3)
+     end
     end
    end
   end

@@ -3,7 +3,8 @@
 local Run=game:GetService("RunService")
 local Units=require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Abilities.WorldUnits)
 local Rounds=require(script.Parent.RoundController)
-type Projectile={core:Part,a:Part,b:Part}
+local Wind=require(script.Parent.Fx.Wind)
+type Projectile={core:Part,shine:Part,arcs:{{BasePart}}}
 type Effect={folder:Folder,caster:Model,life:number,code:string,origin:Vector3,target:Vector3,
  startedAt:number,releaseAt:number,arrivalAt:number?,center:Vector3,projectiles:{Projectile},ring:{Part},radius:number}
 local active:{[string]:Effect}={}
@@ -19,7 +20,7 @@ local function part(parent:Folder,name:string,color:Color3):Part
  p.CastShadow=false;p.Material=Enum.Material.Neon;p.Color=color;p.Size=Vector3.one;p.Parent=parent;return p
 end
 function V.Diagnostics():(number,number,{number})
- local n,parts=0,0;for _,e in active do n+=1;parts+=#e.projectiles*3+#e.ring end
+ local n,parts=0,0;for _,e in active do n+=1;parts+=#e.projectiles*14+#e.ring end
  return n,parts,{starts,arrivals,pulses,ends}
 end
 function V.Event(message:any)
@@ -42,7 +43,14 @@ function V.Event(message:any)
   local color=if e.code=="A0HY" then Color3.fromRGB(107,216,255) else Color3.fromRGB(187,138,255)
   for _=1,(if e.code=="A0HY" then 7 else 9) do
    local core=part(folder,"ChakraCore",Color3.fromRGB(38,31,65));core.Shape=Enum.PartType.Ball
-   table.insert(e.projectiles,{core=core,a=part(folder,"WindBlade",color),b=part(folder,"WindBlade",color)})
+   local shine=part(folder,"ChakraShine",Color3.fromRGB(245,252,255));shine.Shape=Enum.PartType.Ball
+   local arcs:{{BasePart}}={}
+   for i=1,4 do
+    local arc:{BasePart}={}
+    for _=1,3 do table.insert(arc,part(folder,"WindBlade",if i%2==0 then color:Lerp(Color3.new(1,1,1),.55) else color)) end
+    table.insert(arcs,arc)
+   end
+   table.insert(e.projectiles,{core=core,shine=shine,arcs=arcs})
   end
   for _=1,16 do local p=part(folder,"DamageZoneEdge",color);p.Transparency=1;table.insert(e.ring,p) end
   active[key]=e;starts+=1;return
@@ -77,16 +85,17 @@ function V.Start()
     local point=center+offset
     if e.arrivalAt then point=e.center+offset*.3+Vector3.new(0,math.sin(now*6+i)*.4,0) end
     p.core.Size=Vector3.one*size*(if preparing then .7 else 1);p.core.CFrame=CFrame.new(point)
-    local cf=CFrame.new(point)*CFrame.Angles(0,now*15+i,0)
-    p.a.Size=Vector3.new(size*3.8,.1,size*.28);p.b.Size=Vector3.new(size*.28,.1,size*3.8)
-    p.a.CFrame=cf;p.b.CFrame=cf
+    local scale=if preparing then .7 else 1
+    p.shine.Size=Vector3.one*size*.4*scale;p.shine.Position=point+Vector3.new(0,size*.42*scale,0)
+    local cf=CFrame.new(point)*CFrame.Angles(.18,now*15+i,0)
+    for blade,arc in p.arcs do Wind.crescent(arc,cf,size*(1.1+.45*(blade%2))*scale,blade*math.pi/2,1.5,size*.3*scale) end
    end
    for i,p in e.ring do
     if radius<=0 then p.Transparency=1;continue end
     local a=(i-1)*math.pi/8;local b=i*math.pi/8
     local first=e.center+Vector3.new(math.cos(a)*radius,-.85,math.sin(a)*radius)
     local second=e.center+Vector3.new(math.cos(b)*radius,-.85,math.sin(b)*radius)
-    p.Size=Vector3.new(.12,.12,(second-first).Magnitude);p.CFrame=CFrame.lookAt((first+second)/2,second);p.Transparency=.22
+    Wind.rod(p,first,second,.16);p.Transparency=.22
    end
   end
  end)

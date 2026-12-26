@@ -12,11 +12,6 @@ assert(D.gate("KakashiRaikiri",true,true,false,false,true)==nil)
 for _,spell in D.Slots do
 	if spell.id=="KakashiRaikiri" then continue end -- Shared Sasuke Chidori choreography.
 	assert(Casts.duration[spell.id] and Casts.duration[spell.id]>0,spell.id)
-	for _,phase in {0,.15,.45,.8,1} do
-		local pose=Casts.sample(spell.id,phase,{},.2,.3)
-		assert(pose.RightShoulder and pose.LeftShoulder and pose.Waist,spell.id)
-		for _,angles in pose do for _,v in angles do assert(v==v and math.abs(v)<5) end end
-	end
 end
 assert(Casts.duration.KakashiKamui==1.5 and Casts.duration.KakashiRescue==2 and Casts.duration.KakashiShelter==2)
 local Raiden=require("../src/shared/Abilities/KakashiRaiden")

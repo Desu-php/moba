@@ -67,7 +67,7 @@ check("late frame cannot deliver expired impact", not Rules.claim(state, late, 1
 Rules.finish(state, late, 102)
 local fresh = Rules.new(3)
 check("new match resets cooldowns", Rules.remaining(fresh, "FixtureAction", 0) == 0)
-for _, key in { "Idle", "Run", "Punch1", "Punch2", "Punch3", "HeavyPunch", "ShadowClones", "RasenganPrepare", "RasenganStrike", "RasenganHelper", "OdamaPrepare", "OdamaStrike", "RasenshurikenPrepare", "RasenshurikenStrike", "RasenshurikenThrow", "Stun" } do
+for _, key in { "Idle", "Run", "Punch1", "Punch2", "Punch3", "HeavyPunch", "ShadowClones", "Stun" } do
 	local pose = Poses.sample(key, 1.5, 0.5)
 	local finite = true; local moved = false
 	for _, angles in pose do for _, value in angles do finite = finite and value == value and math.abs(value) < math.huge; moved = moved or math.abs(value) > 0.05 end end
@@ -78,7 +78,6 @@ check("running legs move over time", math.abs(runA.LeftHip[1] - runB.LeftHip[1])
 check("running arms point backwards", runB.LeftShoulder[1] < -0.8 and runB.RightShoulder[1] < -0.8)
 local first, second = Poses.sample("Punch1", 0, 0.357), Poses.sample("Punch2", 0, 0.357)
 check("M1 alternates arms", first.RightShoulder[1] > first.LeftShoulder[1] and second.LeftShoulder[1] > second.RightShoulder[1])
-check("charge and strike are distinct", Poses.sample("RasenganPrepare",0,.5).RightElbow[1] > Poses.sample("RasenganStrike",0,.5).RightElbow[1])
 local contactState = Rules.new(1)
 local contact = Rules.request(contactState, "FixtureAction", sphere, 0, 1, "Idle", true); assert(contact)
 check("contact closed before windup", not Rules.contactOpen(contactState, contact, 0.34, .2))
@@ -91,21 +90,6 @@ check("removed dash absent from config and order", Config.Abilities.NinjaDash ==
 local seal = Poses.sample("ShadowClones", 0, 0.4)
 check("clone seal brings both hands inward", seal.LeftShoulder[3] > 0 and seal.RightShoulder[3] < 0)
 
-local held=Poses.holdRasengan(Poses.sample("Run",.12,0),.12)
-check("holding preserves running legs", held.LeftHip[1]==runB.LeftHip[1] and held.RightElbow[1]>1)
-for _,variant in {"Rasengan","Odama","Rasenshuriken"} do
- local carried=Poses.holdRasengan(Poses.sample("Run",.12,0),.12,variant)
- for _,joint in {"LeftHip","RightHip","LeftKnee","RightKnee"} do
-  check(variant.." carry leaves locomotion joint "..joint,carried[joint][1]==runB[joint][1])
- end
- local preparing=Poses.sample(variant.."Prepare",.2,.95)
- local striking=Poses.sample(variant.."Strike",.2,.95)
- check(variant.." impact extends arm from preparation",striking.RightElbow[1]<preparing.RightElbow[1])
-end
-local odamaHeld=Poses.holdRasengan(Poses.sample("Idle",0,0),0,"Odama")
-local shurikenHeld=Poses.holdRasengan(Poses.sample("Idle",0,0),0,"Rasenshuriken")
-check("Odama supports sphere with offhand instead of run arm",odamaHeld.LeftShoulder[1]>1 and odamaHeld.LeftElbow[1]<1)
-check("Rasenshuriken has raised silhouette distinct from both spheres",shurikenHeld.RightShoulder[1]>2.2 and shurikenHeld.RightShoulder[1]>odamaHeld.RightShoulder[1]+1)
 check("removed palm has no configured input", (Config.Abilities :: {[string]:any})["WindPalm"]==nil and table.find(Config.Order,"WindPalm")==nil)
 local movement = { W=true,A=true,S=true,D=true }
 for _,id in Config.Order do check(id.." does not consume movement keys",not (movement :: {[string]:boolean})[Config.Abilities[id].Key]) end

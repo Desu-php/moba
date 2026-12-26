@@ -7,6 +7,7 @@ local Forms=require(Shared.Config.NarutoFormVisualData)
 local Avatar=require(Shared.KuramaAvatar)
 type Effect={fromHead:boolean,head:Model?,orb:Part,halo:Part,at:number,release:number,position:Vector3,direction:Vector3,caster:Model?,burst:boolean}
 local active:{[string]:Effect}={}
+local Wind=require(script.Parent.Fx.Wind)
 local V={}
 local function remove(key:string)
  local e=active[key];if e then if e.head then e.head:Destroy() end;e.orb:Destroy();e.halo:Destroy();active[key]=nil end
@@ -53,6 +54,10 @@ function V.Event(m:any,folder:Folder)
   if e.head then e.head:Destroy();e.head=nil end
   e.burst=true;e.at=workspace:GetServerTimeNow();e.position=m.position;e.caster=nil
   e.orb.Color=Color3.fromRGB(255,198,106);e.orb.Material=Enum.Material.Neon
+  local blast=Instance.new("Folder");blast.Name="BijudamaBlast";blast.Parent=folder
+  game:GetService("Debris"):AddItem(blast,1.2)
+  local centre=m.position :: Vector3
+  Wind.burst(blast,function() return centre end,function() return 32 end,e.at,.65,true)
  elseif m.kind=="KuramaBombEnd" then
   local e=active[m.key];if e and not e.burst then remove(m.key) end
  end

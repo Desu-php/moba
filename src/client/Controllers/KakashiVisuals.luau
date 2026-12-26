@@ -5,7 +5,9 @@ local Debris=game:GetService("Debris")
 local Tween=game:GetService("TweenService")
 local Rig=require(game.ReplicatedStorage.Shared.Combat.RigJoints)
 local Raiden=require(game.ReplicatedStorage.Shared.Abilities.KakashiRaiden)
-local StormLightning=require(script.Parent.StormLightning)
+local Earth=require(script.Parent.Fx.Earth)
+local Water=require(script.Parent.Fx.Water)
+local Lightning=require(script.Parent.Fx.Lightning)
 local activeRaiden: {[Model]: {at:number,folder:Folder,decoy:Model,update:(number)->()}} = {}
 local function stop(source:Model)
 	local active=activeRaiden[source]
@@ -23,11 +25,6 @@ Run.RenderStepped:Connect(function()
 	end
 end)
 local Effects={}
-local function piece(parent:Instance,name:string,size:Vector3,cf:CFrame,color:Color3,material:Enum.Material):Part
-	local p=Instance.new("Part");p.Name=name;p.Size=size;p.CFrame=cf;p.Anchored=true
-	p.CanCollide=false;p.CanQuery=false;p.CanTouch=false;p.CastShadow=false;p.Material=material;p.Color=color;p.Parent=parent
-	return p
-end
 function Effects.cast(msg:any)
 	local id=msg.id
 	if id=="RaidenEnded" then
@@ -40,10 +37,39 @@ function Effects.cast(msg:any)
 	end
 	if require(script.Parent.KakashiJutsuEffects).play(msg) then return end
 	if id=="KakashiStrike" then
-		StormLightning.impact(msg.position,msg.at or workspace:GetServerTimeNow(),msg.duration)
+		local hit=Instance.new("Folder");hit.Name="RaikiriImpact";hit.Parent=workspace;Debris:AddItem(hit,1.5)
+		Lightning.burst(hit,msg.position,1.6,msg.at or workspace:GetServerTimeNow())
 		return
 	end
-	if id=="KakashiRaikiri" or id=="KakashiWolf" then return end
+	if id=="KakashiRaikiri" then
+		local caster=msg.character :: Model
+		local charge=Instance.new("Folder");charge.Name="RaikiriCharge";charge.Parent=workspace;Debris:AddItem(charge,20)
+		local from=msg.at or workspace:GetServerTimeNow()
+		Lightning.hand(charge,function():Vector3?
+			local now=workspace:GetServerTimeNow()
+			local held=((caster:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((caster:GetAttribute("RaikiriUntil") or 0) :: number)>now
+			local hand=caster:FindFirstChild("RightHand")
+			if not held then
+				-- The charge attributes may replicate just after the message.
+				if now>from+.5 then charge.Parent=nil end
+				return nil
+			end
+			return if hand and hand:IsA("BasePart") then hand.Position else nil
+		end,from,20)
+		return
+	end
+	if id=="KakashiWolf" then
+		local caster=msg.character :: Model
+		local release=(msg.at or workspace:GetServerTimeNow())+.28
+		local wolf=Instance.new("Folder");wolf.Name="WolfRelease";wolf.Parent=workspace;Debris:AddItem(wolf,2)
+		task.delay(math.max(0,release-workspace:GetServerTimeNow()),function()
+			local hand=caster:FindFirstChild("RightHand")
+			if not hand or not hand:IsA("BasePart") or not wolf.Parent then return end
+			Lightning.burst(wolf,hand.Position,.8,release)
+			Lightning.streak(wolf,hand.Position,msg.position,release,.22)
+		end)
+		return
+	end
 	local folder=Instance.new("Folder");folder.Name=msg.id.."Effect";folder.Parent=workspace
 	local duration=msg.duration
 	Debris:AddItem(folder,math.max(duration+.1,2))
@@ -66,18 +92,12 @@ function Effects.cast(msg:any)
 			local other=if k:sub(1,4)=="Left" then "Right"..k:sub(5) elseif k:sub(1,5)=="Right" then "Left"..k:sub(6) else k
 			if original[other] then table.insert(pairsToMirror,{from=original[other],to=entry.joint}) end
 		end
-		local cable=piece(folder,"LightningCable",Vector3.new(.18,.18,7),CFrame.new(origin),Color3.fromRGB(132,214,255),Enum.Material.Neon)
 		local right=msg.character:FindFirstChild("RightHand")
 		local left=decoy:FindFirstChild("LeftHand")
-		local sparks: {Part}={}
-		for i=1,10 do
-			table.insert(sparks,piece(folder,"Arc",Vector3.one*.09,CFrame.new(origin),if i%2==0 then Color3.fromRGB(230,249,255) else Color3.fromRGB(92,171,255),Enum.Material.Neon))
-		end
-		local cores: {Part}={}
-		for _=1,2 do
-			local p=piece(folder,"Raikiri",Vector3.one*.7,CFrame.new(origin),Color3.fromRGB(195,238,255),Enum.Material.Neon)
-			p.Shape=Enum.PartType.Ball;table.insert(cores,p)
-		end
+		Lightning.link(folder,function():(Vector3?,Vector3?)
+			if left and left:IsA("BasePart") and right and right:IsA("BasePart") then return right.Position,left.Position end
+			return nil,nil
+		end,msg.at or workspace:GetServerTimeNow(),duration)
 		activeRaiden[source]={at=msg.at,folder=folder,decoy=decoy,update=function(t:number)
 			for _,pair in pairsToMirror do
 				local cf=pair.from.Transform
@@ -88,39 +108,34 @@ function Effects.cast(msg:any)
 			local steps=Raiden.travel(t)
 			local centre=frame:PointToWorldSpace(Vector3.new((Raiden.separation(0)+Raiden.separation(steps))*.5,0,-Raiden.forward(steps)))
 			decoy:PivotTo(CFrame.new(centre.X,hero.Y,centre.Z)*frame.Rotation)
-			if left and left:IsA("BasePart") and right and right:IsA("BasePart") then
-				local a,b=right.Position,left.Position
-				cores[1].Position=a;cores[2].Position=b
-				local last=a
-				for i,p in sparks do
-					local pos=a:Lerp(b,i/#sparks)
-					if i<#sparks then pos+=Vector3.yAxis*.43*math.noise(i*3,t*24)+frame.LookVector*.69*math.noise(i*7,t*30) end
-					if (pos-last).Magnitude>.01 then p.Size=Vector3.new(.084,.084,(pos-last).Magnitude);p.CFrame=CFrame.lookAt((last+pos)*.5,pos) end
-					last=pos
-				end
-				if (a-b).Magnitude>.02 then cable.Size=Vector3.new(.1+.045*math.sin(t*67),.13,(a-b).Magnitude);cable.CFrame=CFrame.lookAt((a+b)/2,b) end
-			end
 		end}
 	elseif msg.id=="KakashiEarthWall" or msg.id=="KakashiWaterWall" then
 		-- The physical wall is replicated by the server. Animate the rising crest locally.
 		local heading=(point-origin)*Vector3.new(1,0,1)
 		local base=CFrame.lookAt(point,point+(if heading.Magnitude>.01 then heading else Vector3.zAxis))
-		local water=msg.id=="KakashiWaterWall"
-		for i=1,12 do
-			local height=1+math.abs(math.sin(i*3.8))*2
-			local cf=base*CFrame.new((i-6.5)*1.95,0,0)
-			local p=piece(folder,"Crest",Vector3.new(1.95,height,1.7),cf,if water then Color3.fromRGB(154,222,235) else Color3.fromRGB(103,80,61),if water then Enum.Material.Glass else Enum.Material.Slate)
-			if water then
-				p.Transparency=.52;p.Shape=Enum.PartType.Ball
-				p.CFrame=cf*CFrame.Angles(0,0,math.sin(i*2.1)*.24)
-			end
-			Tween:Create(p,TweenInfo.new(.34),{CFrame=p.CFrame+Vector3.yAxis*(if water then 6.6 else 6.3)}):Play()
-			if water then
-				task.delay(.35,function()
-					if p.Parent then Tween:Create(p,TweenInfo.new(.46+i%3*.09,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{Size=p.Size*Vector3.new(1.08,1.38,1.1),Transparency=.66}):Play() end
-				end)
-			end
+		local wall=if msg.id=="KakashiWaterWall" then Water.wall else Earth.wall
+		if msg.id=="KakashiWaterWall" then
+			-- The server's flat glass block would show through the wave. Hide it for this viewer only.
+			task.spawn(function()
+				for _=1,20 do
+					for _,child in workspace:GetChildren() do
+						if child.Name=="KakashiWaterWall" and child:IsA("BasePart") and ((child.Position-base.Position)*Vector3.new(1,0,1)).Magnitude<1 then
+							local rising=child:WaitForChild("RisingWall",1)
+							if rising and rising:IsA("BasePart") then rising.LocalTransparencyModifier=1;return end
+						end
+					end
+					task.wait(.05)
+				end
+			end)
 		end
+		-- The water wall leaves the caster's mouth; the earth wall ignores the extra argument.
+		local caster=msg.character :: Model
+		wall(folder,base,24,7,msg.at or workspace:GetServerTimeNow(),duration,function():Vector3?
+			local head=caster and caster:FindFirstChild("Head")
+			local root=caster and caster:FindFirstChild("HumanoidRootPart")
+			if not head or not head:IsA("BasePart") or not root or not root:IsA("BasePart") then return nil end
+			return head.Position+root.CFrame.LookVector*.75-Vector3.new(0,.25,0)
+		end)
 	end
 end
 return Effects

@@ -1,5 +1,6 @@
 --!strict
 local Run = game:GetService("RunService")
+local Chakra = require(script.Parent.Fx.Chakra)
 local Warp = {}
 local channels: {[Model]: Folder} = {}
 
@@ -49,6 +50,11 @@ function Warp.play(msg:any)
 	end
 	local head=caster:FindFirstChild("Head")
 	local at=msg.at or workspace:GetServerTimeNow()
+	-- Beads dragged into the focus; the borrowed Obito vortex keeps its own look.
+	if id~="ObitoVortex" then
+		Chakra.swirl(folder,function():Vector3? return anchor.Position end,Color3.fromRGB(150,112,190),
+			if attack then 6 else 3.4,at,duration,id~="KamuiArrive")
+	end
 	local conn:RBXScriptConnection
 	conn=Run.PreRender:Connect(function()
 		local age=workspace:GetServerTimeNow()-at

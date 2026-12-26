@@ -1,5 +1,6 @@
 --!strict
 -- Cloak appearance is cosmetic; authoritative grants and damage remain on the server.
+local Wind=require(script.Parent.Fx.Wind)
 local V={}
 local active:{[Model]:any}={};local rings:{any}={}
 local function remove(model:Model)
@@ -48,7 +49,7 @@ function V.Update(now:number)
    local a=(j-1)*math.pi*2/32;local b=j*math.pi*2/32
    local from=e.position+Vector3.new(math.cos(a)*radius,.12,math.sin(a)*radius)
    local to=e.position+Vector3.new(math.cos(b)*radius,.12,math.sin(b)*radius)
-   p.Size=Vector3.new(.1,.1,math.max(.01,(to-from).Magnitude));p.CFrame=CFrame.lookAt((from+to)/2,to);p.Transparency=math.clamp(age/.65,0,1)
+   Wind.rod(p,from,to,.2);p.Transparency=math.clamp(age/.65,0,1)
   end
  end
 end

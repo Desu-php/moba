@@ -6,6 +6,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local AttackRules = require(Shared.Combat.BasicAttackRules)
 local NagatoMotion=require(script.Parent.NagatoMotion)
+local CastMotion=require(script.Parent.CastMotion)
 local KakashiCasts=require(Shared.Combat.KakashiCastPoses)
 local MadaraMotion = require(script.Parent.MadaraMotion)
 local MadaraCasts = require(Shared.Combat.MadaraCastPoses)
@@ -360,7 +361,7 @@ function Motion.Start()
 			local linked = GuyMotion.victim(model,now)
 			local published = key ~= "Run" and key ~= "Idle" and not linked and hero ~= "Obito" and hero ~= "Madara"
 				and hero ~= "Itachi" and hero ~= "Zabuza" and hero ~= "Neji" and hero ~= "Guy"
-				and not kakashiAction and not summoning and not holding and hasPublished(rig, key, at, duration)
+				and not kakashiAction and not summoning and not holding and not (hero and CastMotion.has(hero, key)) and hasPublished(rig, key, at, duration)
 			rig.key = key
 			local turn = if planted then swingTurn(rig, now, at, duration) else nil
 			if published then
@@ -412,27 +413,34 @@ function Motion.Start()
 			if obitoFire then pose=SharedCasts.sample(key,progress,pose) end
 			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
 			elseif kakashiAction then
-				if KakashiCasts.duration[key] then
-					local focus=model:GetAttribute("KakashiFocus")
-					local dir=if typeof(focus)=="Vector3" then rig.root.CFrame:PointToObjectSpace(focus) else Vector3.zero
-					local yaw=if dir.Magnitude>1 then math.clamp(math.atan2(-dir.X,-dir.Z),-1.25,1.25) else 0
-					local pitch=if dir.Magnitude>1 then math.clamp(math.asin(dir.Unit.Y),-.58,.58) else 0
-					pose=KakashiCasts.sample(key,progress,pose,yaw,pitch)
-				else pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
+				if not KakashiCasts.duration[key] then pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
 			end
-			if holding then pose = Poses.holdRasengan(pose,now,if model:GetAttribute("RasenganVariant")=="RasenRenShuriken" then "Rasenshuriken" else tostring(model:GetAttribute("RasenganVariant"))) end
-            if model:GetAttribute("RasenganVariant")=="RasenRenShuriken" and (holding or key=="RasenshurikenPrepare") then
-                pose.RightShoulder={2.25,-.12,.9};pose.LeftShoulder={2.25,.12,-.9}
-                pose.LeftElbow={.2,0,0};pose.LeftWrist={-.1,0,.1}
-            elseif model:GetAttribute("RasenganVariant")=="Rasengan" and model:GetAttribute("RasenganSagePrepared")==true and holding then
-                pose.LeftShoulder={.65,.2,.28};pose.LeftElbow={1.25,0,0}
-            end
 			-- Velocity may still reflect the previous run when prediction starts.
 			local stepping = key == "Run" or (not planted and key ~= "Idle" and key ~= "Stun" and
 				(model:GetAttribute("SummonMoving") == true or (rig.humanoid.WalkSpeed > 0 and moving(rig))))
 			local clipPose: {[string]: CFrame}? = nil
 			local weight = 1
-			if hero == "Zabuza" then
+			-- A preparation helper is a bare copy: it has no hero of its own.
+			local castHero = if model:GetAttribute("RasenganHelper") == true then "OrangeNinja" else hero
+			local variant = model:GetAttribute("RasenganVariant")
+			local castKey = if key == "RasenshurikenPrepare" and variant == "RasenRenShuriken" then "RasenRenPrepare" else key
+			local castPose = if castHero then CastMotion.sample(castHero, castKey, if CastMotion.Loops[castKey] then now % 1 else progress) else nil
+			-- A charged Raikiri is carried on the Idle and Run keys, so it has its own looping take.
+			if not castPose and hero == "Kakashi" and (key == "Idle" or key == "Run") and kakashiAction then
+				castPose = CastMotion.sample(hero, "RaikiriHold", now % 1)
+			end
+			if castPose then
+				clipPose = castPose
+				-- Kakashi keeps turning toward the point the cast was aimed at.
+				local focus = if hero == "Kakashi" then model:GetAttribute("KakashiFocus") else nil
+				local dir = if typeof(focus) == "Vector3" then rig.root.CFrame:PointToObjectSpace(focus) else Vector3.zero
+				if dir.Magnitude > 1 and castPose.Waist and castPose.Neck then
+					local yaw = math.clamp(math.atan2(-dir.X, -dir.Z), -1.25, 1.25)
+					local pitch = math.clamp(math.asin(dir.Unit.Y), -.58, .58)
+					castPose.Waist = CFrame.Angles(0, yaw * .4, 0) * castPose.Waist
+					castPose.Neck = CFrame.Angles(pitch, yaw * .6, 0) * castPose.Neck
+				end
+			elseif hero == "Zabuza" then
 				clipPose = ZabuzaMotion.sample(model, now, key, progress, serial, contact)
 			elseif hero == "Itachi" then
 				clipPose, weight, kicking = ItachiMotion.sample(model, now, key, progress, serial, contact, rig.humanoid, at)
@@ -440,6 +448,17 @@ function Motion.Start()
 				clipPose = NejiMotion.sample(model, now, key, progress, serial, contact, at)
 			elseif hero == "Obito" and not obitoFire and not summoning then
 				clipPose, kicking = ObitoMotion.sample(key, progress, duration, serial, contact)
+			end
+			if holding and castHero then
+				local carry = if variant == "RasenRenShuriken" then "RasenRenCarry" elseif variant == "Rasenshuriken" then "ShurikenCarry"
+					elseif variant == "Odama" then "OdamaCarry" elseif model:GetAttribute("RasenganSagePrepared") == true and variant == "Rasengan" then "SageCarry"
+					else "RasenganCarry"
+				local upper = CastMotion.carry(castHero, carry, now)
+				if upper then
+					local joined = clipPose or {}
+					for joint, frame in upper do joined[joint] = frame end
+					clipPose = joined
+				end
 			end
 			local walking = stepping and not kicking and not summoning and (hero ~= "Neji" or model:GetAttribute("NejiCast") ~= "NejiSpin")
 			if clipPose then
@@ -451,8 +470,7 @@ function Motion.Start()
 				end
 				if key ~= "Run" and key ~= "Idle" then pose = Poses.sample(if stepping then "Run" else "Idle", now, 0) end
 			elseif walking and key ~= "Run" and (contact or hero=="Madara" or hero=="Obito"
-				or hero=="Sasuke" or kakashiAction or key=="ShadowClones" or key=="RasenganPrepare"
-				or key=="OdamaPrepare" or key=="RasenshurikenPrepare") then
+				or hero=="Sasuke" or kakashiAction or key=="ShadowClones") then
 				Poses.useStride(pose, now)
 			end
 			local guyCast = hero=="Guy" and GuyMotion.pose(model,now,pose)
