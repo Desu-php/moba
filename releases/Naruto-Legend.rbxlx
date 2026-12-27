@@ -16549,7 +16549,9 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 		elseif hero == "Sasuke" then
 			local at, ends = model:GetAttribute("SasukeCastPoseAt"), model:GetAttribute("SasukeCastPoseUntil")
 			if typeof(at) == "number" and typeof(ends) == "number" and at >= attack and now < ends then
-				return "SasukeCast:" .. tostring(model:GetAttribute("SasukeCastPose")), at, ends-at
+				local id = tostring(model:GetAttribute("SasukeCastPose"))
+				if CastMotion.has(hero, id) then return id, at, ends-at end
+				return "SasukeCast:" .. id, at, ends-at
 			end
 			if model:GetAttribute("SasukeCastPose") == "KirinBoost" then
 				local readyAt = (model:GetAttribute("KirinReadyAt") or 0) :: number
@@ -16772,7 +16774,7 @@ function Motion.Start()
 			if hero=="Madara" then pose=MadaraCasts.apply(key, progress, pose) end
 			local obitoFire = hero=="Obito" and (key=="CastFire" or key=="CastRanbu" or key=="CastFireWard")
 			if obitoFire then pose=SharedCasts.sample(key,progress,pose) end
-			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
+			if hero=="Sasuke" and not CastMotion.has(hero, key) then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
 			elseif kakashiAction then
 				if not KakashiCasts.duration[key] then pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
 			end
@@ -16839,7 +16841,8 @@ function Motion.Start()
 			-- Blend into the windup, then sample directly so short attacks reach full extension on time.
 			local strideAlpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
 			local alpha = strideAlpha
-			if clipPose and hero=="Zabuza" then alpha=1-math.exp(-(if contact then 60 else 29)*dt)
+			if clipPose and hero=="Sasuke" then alpha=math.clamp((now-at)/.07,alpha,1)
+			elseif clipPose and hero=="Zabuza" then alpha=1-math.exp(-(if contact then 60 else 29)*dt)
 			elseif clipPose and hero=="Itachi" then alpha=1-math.exp(-(if contact then 42 else 26)*dt)
 			elseif clipPose and hero=="Neji" and (contact or model:GetAttribute("NejiCast")) then alpha=1
 			elseif guyCast then
@@ -22552,6 +22555,8 @@ local Katon=require(script.Parent.KatonVisual)
 local CameraRules=require(Shared.Combat.CombatCameraRules)
 local FireCast=require(script.Parent.SasukeFireCastFX)
 local Combat=require(Shared.Config.CombatConfig)
+local Lightning=require(script.Parent.Fx.Lightning)
+local Core=require(script.Parent.Fx.Core)
 local FX={}
 local active:{any}={}
 local avatars:{[Model]:any}={}
@@ -22560,7 +22565,7 @@ local parent:Folder
 local violet=Color3.fromRGB(155,78,240)
 local blue=Color3.fromRGB(125,214,255)
 local fire=Color3.fromRGB(255,117,27)
-local handled={Amaterasu=true,Fire=true,KirinPrepare=true,KirinWarning=true,Kirin=true,Transform=true,
+local handled={Amaterasu=true,Fire=true,KirinPrepare=true,SusanooWarning=true,KirinWarning=true,Kirin=true,Transform=true,
  Katana=true,Nagashi=true,Genjutsu=true,Teleport=true,EntonPull=true,Eiso=true,Projectile=true,ProjectileEnd=true,Impact=true,
  ChibakuDrop=true,ChibakuImpact=true,Extinguish=true,AreaEnd=true,EntonPierce=true,Summon=true,EntonGather=true,SusanooWave=true,EntonCombo=true,EntonComboWarning=true,AmaterasuWarning=true}
 local function make(f:Instance,name:string,size:Vector3,cf:CFrame,color:Color3,alpha:number?):Part
@@ -22601,39 +22606,6 @@ local function bolt(f:Instance,a:Vector3,b:Vector3,color:Color3,width:number,see
   line(f,"LightningArc",last,nextPoint,color,width,.15);last=nextPoint
  end
 end
-local function dragon(e:any)
- e.dragon={}
- local body=Color3.fromRGB(37,116,187)
- local function piece(name:string,offset:Vector3,size:Vector3,color:Color3,rotation:CFrame?,angular:boolean?)
-  local p=if angular then make(e.folder,name,size,CFrame.new(e.point+offset),color,.12) else ball(e.folder,name,size,e.point+offset,color,.12)
-  p.Material=Enum.Material.SmoothPlastic
-  table.insert(e.dragon,{part=p,offset=offset,rotation=rotation});return p
- end
- -- Overlapping tapered neck, broad canine muzzle and branching antlers. Darker
- -- body preserves the silhouette under bloom; only eyes and mane emit light.
- for i=1,8 do
-  local width=5-i*.42
-  piece("LightningNeck",Vector3.new(math.sin(i*.52)*3,i*2.1,2+i*.35),Vector3.new(width,5,width),body,CFrame.Angles(0,0,-math.cos(i*.52)*.3))
- end
- piece("KirinHead",Vector3.zero,Vector3.new(7,4.8,6),body)
- piece("KirinMuzzle",Vector3.new(0,-1,-3),Vector3.new(4.7,2.2,4),Color3.fromRGB(65,156,219),nil,true)
- piece("KirinNose",Vector3.new(0,-.5,-5),Vector3.new(3.5,.8,.6),Color3.fromRGB(15,50,95),nil,true)
- piece("KirinJaw",Vector3.new(0,-2.6,-2.7),Vector3.new(3.6,.7,3.9),body,CFrame.Angles(.14,0,0),true)
- for sign=-1,1,2 do
-  piece("KirinEye",Vector3.new(sign*2.5,.3,-2.5),Vector3.new(.8,.45,.65),Color3.fromRGB(255,245,180)).Material=Enum.Material.Neon
-  piece("KirinBrow",Vector3.new(sign*2.4,.9,-2.8),Vector3.new(2,.55,1),body,CFrame.Angles(0,0,-sign*.3),true)
-  piece("KirinHorn",Vector3.new(sign*2.7,3.8,1),Vector3.new(.65,6,.65),blue,CFrame.Angles(.25,0,-sign*.35),true)
-  piece("AntlerBranch",Vector3.new(sign*4,4,1.5),Vector3.new(.4,3,.4),blue,CFrame.Angles(.4,0,-sign*.9),true)
-  for i=1,4 do
-   local mane=piece("LightningMane",Vector3.new(sign*(3.3+i*.3),.5+i*.65,1+i*.5),Vector3.new(.4,3+i*.5,.5),blue,CFrame.Angles(.55,0,-sign*(.6+i*.12)),true)
-   mane.Material=Enum.Material.Neon;mane.Transparency=.35
-  end
-  for i=1,2 do piece("KirinFang",Vector3.new(sign*1.5,-1.8,-2-i),Vector3.new(.35,.9,.4),blue,nil,true) end
- end
- local root=if e.caster then e.caster:FindFirstChild("HumanoidRootPart") else nil
- local facing=if root and root:IsA("BasePart") then (root.Position-e.point)*Vector3.new(1,0,1) else Vector3.zAxis
- e.dragonFacing=if facing.Magnitude>.01 then CFrame.lookAt(Vector3.zero,facing) else CFrame.identity
-end
 local function shape(e:any,name:string)
  local handle=Katon.new(e.folder,name)
  if not e.handles then e.handles={} end
@@ -22644,6 +22616,7 @@ end
 local function removeEffect(i:number)
  local e=active[i]
  if e.handles then for _,handle in e.handles do Katon.release(handle) end end
+ if e.pooled then Core.cancel(e.folder) end
  e.folder:Destroy()
  table.remove(active,i)
 end
@@ -22744,7 +22717,9 @@ function FX.Message(m:any):boolean
   return true
  end
  local r=e.radius
- if e.id=="Amaterasu" or e.id=="Fire" or e.id=="EntonCombo" then
+ if e.id=="KirinPrepare" then
+  Lightning.prepareStorm()
+ elseif e.id=="Amaterasu" or e.id=="Fire" or e.id=="EntonCombo" then
   local ground=floor(e.point,e.caster)
   local black=e.id~="Fire";local tint=if e.id=="Amaterasu" then Color3.fromRGB(188,32,29) elseif black then violet else fire
   ring(e,e.point,r,tint)
@@ -22777,15 +22752,22 @@ function FX.Message(m:any):boolean
   for i=1,12 do local a=i*math.pi/6
    table.insert(e.parts,ball(f,"GravityStream",Vector3.new(.25,.25,2),e.point+Vector3.new(math.cos(a)*r,1,math.sin(a)*r),violet,.35))
   end
- elseif e.id=="KirinWarning" then
-  ring(e,e.point,r,blue);dragon(e)
-  for i=1,7 do local a=i*2.399
-   table.insert(e.clouds,ball(f,"StormCloud",Vector3.new(13,3,10),e.point+Vector3.new(math.cos(a)*r*.45,35+i%3,math.sin(a)*r*.45),Color3.fromRGB(38,51,72),.58))
+ elseif e.id=="SusanooWarning" then
+  ring(e,e.point,r,blue)
+ elseif e.id=="Nagashi" or e.id=="KirinWarning" or e.id=="Kirin" then
+  e.pooled=true
+  ring(e,e.point,r,blue)
+  local ground=floor(e.point,e.caster)
+  if e.id=="Nagashi" then
+   Lightning.nagashi(f,e.caster,e.point,ground,r,e.at,e.duration)
+  elseif e.id=="KirinWarning" then
+   Lightning.kirinWarning(f,e.caster,ground,r,e.at,e.duration)
+  else
+   Lightning.kirinStrike(f,ground,r,e.at,e.duration)
   end
- elseif e.id=="Kirin" or e.id=="ChibakuImpact" or e.id=="Impact" then
-  local tint=if e.id=="Kirin" then blue elseif e.id=="ChibakuImpact" or (e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow") then violet elseif e.extra.spell=="SasukeFireball" then fire else blue
+ elseif e.id=="ChibakuImpact" or e.id=="Impact" then
+  local tint=if e.id=="ChibakuImpact" or (e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow") then violet elseif e.extra.spell=="SasukeFireball" then fire else blue
   ring(e,e.point,r,tint)
-  if e.id=="Kirin" then bolt(f,e.point+Vector3.new(0,45,0),e.point,Color3.fromRGB(221,249,255),.8,3) end
   local fireImpact=e.id=="Impact" and ((e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow") or e.extra.spell=="SasukeFireball")
   for i=1,if fireImpact then 0 else 8 do local a=i*math.pi/4
    bolt(f,e.point,e.point+Vector3.new(math.cos(a),.03,math.sin(a))*math.max(.1,r-.8),tint,.13,i)
@@ -22835,16 +22817,13 @@ function FX.Message(m:any):boolean
    local p=ball(f,"SummonSmoke",Vector3.one*2,e.point+Vector3.new(math.cos(a)*2,i%3*.5,math.sin(a)*2),Color3.fromRGB(202,205,215),.35)
    p.Material=Enum.Material.SmoothPlastic;table.insert(e.parts,p)
   end
- elseif e.id=="Nagashi" or e.id=="EntonPull" then
+ elseif e.id=="EntonPull" then
   local ground=floor(e.point,e.caster)
-  ring(e,e.point,r,if e.id=="Nagashi" then blue else violet)
+  ring(e,e.point,r,violet)
   for i=1,12 do local a=i*math.pi/6
-   if e.id=="Nagashi" then bolt(f,e.point,e.point+Vector3.new(math.cos(a)*math.max(.1,r-.6),.5,math.sin(a)*math.max(.1,r-.6)),blue,.1,i)
-   else
     local p=make(f,"BlackFlameSpike",Vector3.new(.7,4,.7),CFrame.new(ground+Vector3.new(math.cos(a)*4,1.8,math.sin(a)*4))*CFrame.Angles(math.cos(a)*.4,0,math.sin(a)*.4),Color3.fromRGB(19,8,29),.05)
     local mesh=Instance.new("SpecialMesh");mesh.MeshType=Enum.MeshType.Wedge;mesh.Parent=p
     Flame.Attach(p,.8,true,false)
-   end
   end
  elseif e.id=="Transform" then
   -- Vertical chakra, deliberately no ground danger circle for a self buff.
@@ -22871,9 +22850,8 @@ function FX.Update(now:number)
  for i=#active,1,-1 do local e=active[i];local t=math.clamp((now-e.at)/e.duration,0,1)
   local h=if e.caster and e.caster.Parent then e.caster:FindFirstChildOfClass("Humanoid") else nil
   if t>=1 or not e.folder.Parent or (e.caster and (not e.caster.Parent or (h and h.Health<=0))) then removeEffect(i);continue end
-  local tracked=if e.id=="KirinWarning" and e.extra.target and e.extra.target.Parent then e.extra.target:FindFirstChild("HumanoidRootPart") else nil
-  if (e.extra.follow and e.caster) or e.moveGoal or tracked then
-   local point=if tracked then tracked.Position elseif e.moveGoal then e.moveFrom:Lerp(e.moveGoal,math.clamp((now-e.moveAt)/e.moveDuration,0,1)) else e.caster:GetPivot().Position;local delta=point-e.point
+  if (e.extra.follow and e.caster) or e.moveGoal then
+   local point=if e.moveGoal then e.moveFrom:Lerp(e.moveGoal,math.clamp((now-e.moveAt)/e.moveDuration,0,1)) else e.caster:GetPivot().Position;local delta=point-e.point
    for _,p in e.folder:GetChildren() do if p:IsA("BasePart") then p.CFrame+=delta end end
    for _,v in e.flames do v.base+=delta end;e.point=point;e.folder:SetAttribute("ServerCentre",point)
   end
@@ -22894,10 +22872,6 @@ function FX.Update(now:number)
     local light=v.core:FindFirstChildOfClass("PointLight")
     if light then light.Brightness=(if e.id=="Amaterasu" then .4 else 1.5)*(.85+.15*math.sin(now*17+j)) end
    end
-  elseif e.id=="KirinWarning" then
-   local height=26*(1-t^3)+3
-   for _,v in e.dragon do v.part.CFrame=CFrame.new(e.point+Vector3.new(0,height,0))*e.dragonFacing*CFrame.new(v.offset)*(v.rotation or CFrame.identity) end
-   for j,p in e.clouds do p.Transparency=.58+math.sin(now*10+j)*.08 end
   elseif e.id=="EntonGather" then
    for j,p in e.parts do local a=j*math.pi/6;local radial=e.radius*(1-t)
     local pos=e.point+Vector3.new(math.cos(a)*radial,1,math.sin(a)*radial);p.CFrame=CFrame.lookAt(pos,e.point);p.Transparency=.3+.5*t
@@ -23059,7 +23033,7 @@ function V.Message(message:any)
  if message.roundId~=nil and not Round.Accepts(message.roundId) then return end
  if message.kind~="Sasuke" or typeof(message.position)~="Vector3" then return end
  if message.id=="AreaEnd" or message.id=="FireEnd" or message.id=="FireBreath"
-  or message.id=="KirinPrepareEnd" then Spells.Message(message);return end
+  or message.id=="NagashiEnd" or message.id=="KirinCancel" or message.id=="KirinPrepareEnd" then Spells.Message(message);return end
  local camera=workspace.CurrentCamera;if camera and (camera.Focus.Position-message.position).Magnitude>300 then return end
  if message.id=="ChibakuDrop" then
   for i=#effects,1,-1 do local e=effects[i];if e.id=="Chibaku" and e.caster==message.character then e.folder:Destroy();table.remove(effects,i) end end
@@ -23107,9 +23081,6 @@ function V.Message(message:any)
   if hand and hand:IsA("BasePart") then lightning(f,hand.Position,origin,tint,1) end
   particles(flash,"Chidori")
   for _,emitter in flash:GetChildren() do if emitter:IsA("ParticleEmitter") then emitter.Enabled=false;emitter:Emit(12) end end
- elseif id=="Kirin" then
-  lightning(f,origin+Vector3.new(0,65,0),origin,Color3.fromRGB(160,218,255),os.clock())
-  local p=part(f,"LightningDome",Color3.fromRGB(150,210,255),Vector3.one*radius*2,CFrame.new(origin));p.Shape=Enum.PartType.Ball;p.Transparency=.7;table.insert(parts,p)
  elseif id=="Chibaku" then
   for _,point in message.extra.points do local p=part(f,"GravityCore",Color3.fromRGB(25,20,37),Vector3.one*3,CFrame.new(point));p.Shape=Enum.PartType.Ball;table.insert(parts,p) end
  elseif id=="ChibakuDrop" then
@@ -23123,7 +23094,7 @@ function V.Message(message:any)
     local p=part(f,"Flame",color,Vector3.new(.5,2.5,.5),CFrame.new(origin+Vector3.new(math.cos(angle)*r,1,math.sin(angle)*r)));p.Transparency=.15;table.insert(parts,p)
     if id=="Amaterasu" and i<=4 then particles(p,"Amaterasu") end
    end
-  elseif id=="Nagashi" or id=="Counter" then
+  elseif id=="Counter" then
    for i=1,8 do local angle=i*math.pi/4;lightning(f,origin,origin+Vector3.new(math.cos(angle),0,math.sin(angle))*radius,Color3.fromRGB(170,235,255),i) end
   end
  end
@@ -46163,6 +46134,15 @@ return {RasenganPrepare={0,30,{0,-47,-150,-253,-300,-300,-300,-300,-300,-300,-30
 ]]></ProtectedString>
 </Properties>
 </Item>
+<Item class="ModuleScript" referent="RBX18D6F4061626B607CD4605ECE2071588">
+<Properties>
+<string name="Name">Sasuke</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Generated by assets/anim/pack.mjs. R15 rotations at 30 Hz; root height in millistuds.
+return {ChidoriNagashi={0,120,{0,-39,-156,-147,-127,-107,-98,-100,-104,-110,-117,-124,-131,-137,-141,-143,-143,-141,-140,-137,-135,-131,-128,-124,-121,-117,-113,-110,-107,-104,-101,-100,-98,-98,-98,-99,-101,-103,-106,-109,-113,-117,-121,-125,-129,-133,-137,-141,-144,-147,-150,-152,-154,-155,-156,-155,-153,-151,-147,-143,-138,-133,-127,-122,-116,-111,-106,-101,-97,-93,-90,-89,-88,-88,-89,-90,-92,-94,-97,-99,-102,-105,-108,-111,-114,-117,-120,-123,-125,-127,-129,-130,-131,-131,-130,-129,-127,-123,-120,-116,-112,-107,-103,-99,-96,-93,-90,-89,-88,-89,-92,-96,-100,-104,-107,-109,-86,-45,-22,-11,0}},Kirin={21780,75,{0,-3,-12,-24,-37,-49,-58,-61,-60,-57,-52,-47,-41,-36,-32,-28,-27,-27,-25,-22,-19,-16,-12,-9,-7,-5,-4,-5,-5,-6,-7,-8,-8,-9,-10,-10,-13,-19,-25,-27,-38,-64,-98,-132,-158,-169,-179,-200,-211,-208,-202,-193,-182,-171,-161,-152,-145,-143,-141,-135,-126,-116,-105,-95,-87,-81,-79,-76,-69,-58,-46,-33,-20,-10,-3,0}},data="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"}
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 <Item class="ModuleScript" referent="RBX4539D64B47EAD9AA5F937DA36B8C332E">
 <Properties>
@@ -46173,6 +46153,7 @@ return {RasenganPrepare={0,30,{0,-47,-150,-253,-300,-300,-300,-300,-300,-300,-30
 local Bank = require(script.Parent.PoseClipBank)
 local Motion = {}
 Motion.Takes = {
+	Sasuke={ChidoriNagashi="ChidoriNagashi",Kirin="Kirin"},
 	Kakashi={KakashiEarthWall="KakashiEarthWall",KakashiWaterWall="KakashiWaterWall",KakashiClone="KakashiClone",KakashiWolf="KakashiWolf",KakashiRaiden="KakashiRaiden",KakashiKunai="KakashiKunai",KakashiDive="KakashiDive",KakashiEmerge="KakashiEmerge",KakashiNinken="KakashiNinken",KakashiPakkun="KakashiPakkun",KakashiSharingan="KakashiSharingan",KakashiMangekyo="KakashiMangekyo",KakashiGenjutsu="KakashiGenjutsu",KakashiKamui="KakashiKamui",KakashiShelter="KakashiKamui",KakashiRescue="KakashiKamui",RaikiriHold="RaikiriHold",ChidoriImpact="RaikiriStrike"},
 	OrangeNinja={RasenganPrepare="RasenganPrepare",RasenganHelper="RasenganHelper",RasenganStrike="RasenganStrike",OdamaPrepare="OdamaPrepare",OdamaStrike="OdamaStrike",RasenshurikenPrepare="RasenshurikenPrepare",RasenshurikenStrike="RasenshurikenStrike",RasenshurikenThrow="RasenshurikenThrow",RasenRenPrepare="RasenRenPrepare",KcmRasenganPull="KcmRasenganPull",KcmRasenganWave="KcmRasenganWave",SagePrepare="SagePrepare",Meditation="Meditation",ShadowClones="ShadowClones",RasenganCarry="RasenganCarry",SageCarry="SageCarry",OdamaCarry="OdamaCarry",ShurikenCarry="ShurikenCarry",RasenRenCarry="RasenRenCarry"},
 } :: {[string]: {[string]: string}}
@@ -46726,6 +46707,7 @@ return WallMesh
 -- Lightning element: a jagged burst with ground arcs, sparks and round smoke.
 local Core = require(script.Parent.Core)
 
+local KirinMesh = require(script.Parent.KirinMesh)
 local Lightning = {}
 Lightning.Required = 13 -- the flash and the first three bolts keep the burst readable
 
@@ -46744,7 +46726,8 @@ local function paint(part: BasePart, shape: Enum.PartType, color: Color3, materi
 	part.Color, part.Material, part.Size, part.CFrame, part.Transparency = color, material, size, frame, transparency
 end
 local function stroke(part: BasePart?, a: Vector3, b: Vector3, thick: number, color: Color3, transparency: number)
-	if not part or (b - a).Magnitude < .02 then return end
+	if not part then return end
+	if (b-a).Magnitude < .02 then part.Transparency=1; return end
 	paint(part, Enum.PartType.Cylinder, color, Enum.Material.Neon,
 		CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.pi / 2, 0),
 		Vector3.new((b - a).Magnitude, thick, thick), transparency)
@@ -46815,14 +46798,14 @@ end
 
 -- A jagged line between two moving points, redrawn many times a second.
 local function thread(scope: Core.Scope, name: string, a: Vector3, b: Vector3, seed: number, sway: number, thick: number,
-	color: Color3, steps: number, decorative: boolean)
+	color: Color3, steps: number, decorative: boolean, fade: number?)
 	local previous = a
 	for s = 1, steps do
 		local point = a:Lerp(b, s / steps)
 		if s < steps then
 			point += Vector3.new(noise(s, seed) - .5, noise(s, seed + 11) - .5, noise(s, seed + 23) - .5) * sway
 		end
-		stroke(scope:part(name .. "_" .. s, decorative), previous, point, thick, color, 0)
+		stroke(scope:part(name .. "_" .. s, decorative), previous, point, thick, color, fade or 0)
 		previous = point
 	end
 end
@@ -46890,6 +46873,175 @@ function Lightning.hand(owner: Instance, where: () -> Vector3?, at: number, dura
 					Vector3.one * (.28 * (1 - t)), t)
 			end
 		end
+	end)
+end
+
+-- Long discharges have fixed hit boundaries. Only the interior branches move.
+local function orb(scope: Core.Scope, name: string, p: Vector3, diameter: number, color: Color3, alpha: number, glow: boolean?)
+	local part = scope:part(name)
+	if part then
+		paint(part, Enum.PartType.Ball, color, if glow then Enum.Material.Neon else Enum.Material.SmoothPlastic,
+			CFrame.new(p), Vector3.one * diameter, alpha)
+	end
+end
+
+local ARC_BLUE = Color3.fromRGB(22, 108, 255)
+local ARC_ICE = Color3.fromRGB(46, 189, 255)
+
+local function groundBolts(scope: Core.Scope, floor: Vector3, radius: number, age: number, pulse: number,
+	left: Vector3, right: Vector3, fade: number)
+	local tick = math.floor(age*15)
+	for i=1,8 do
+		local a = i*math.pi/4 + .22*math.sin(age*4+i*5)
+		local dir = Vector3.new(math.cos(a),0,math.sin(a))
+		local side = Vector3.new(-dir.Z,0,dir.X)
+		local start = if (left-right):Dot(dir)>0 then left else right
+		local length = radius*(.7+.28*noise(i,tick)) * (.66+.34*pulse)
+		local previous = start
+		for j=1,5 do
+			local s = j/5
+			local bend = (noise(i*7+j,tick)-.5)*math.min(length*.26,4)
+			local point = floor + dir*(length*s) + side*bend
+				+ Vector3.yAxis*((1-s)*(1+noise(i+j,tick)*3) + .12)
+			local thickness = (.34-.047*j)*(.68+.52*pulse)
+			stroke(scope:part("Discharge"..i.."_"..j,i%2==0),previous,point,thickness,
+				if j==1 then WHITE elseif j<4 then ARC_ICE else ARC_BLUE,fade)
+			if j==3 then
+				local tip = point + (dir + side*(if i%2==0 then .8 else -.8))*(length*.22)
+				tip = Vector3.new(tip.X, floor.Y+.2, tip.Z)
+				stroke(scope:part("Fork"..i,true),point,tip,.14,ARC_BLUE,fade)
+			end
+			previous = point
+		end
+	end
+end
+
+local function hand(caster: Model?, name: string, fallback: Vector3): Vector3
+	local part = if caster then caster:FindFirstChild(name) else nil
+	return if part and part:IsA("BasePart") then part.Position else fallback
+end
+
+function Lightning.nagashi(owner: Instance, caster: Model?, origin: Vector3, floor: Vector3, radius: number, at: number, duration: number)
+	Core.play(owner,at,duration,function(age: number, scope: Core.Scope)
+		local root = if caster then caster:FindFirstChild("HumanoidRootPart") else nil
+		local centre = if root and root:IsA("BasePart") then root.Position else origin
+		if not Core.visible(centre,radius) then return end
+		local fade = math.clamp(1-(duration-age)/.19,0,1)
+		local pulse = .5+.5*math.cos(age*math.pi*4)
+		local left = hand(caster,"LeftHand",centre-Vector3.xAxis)
+		local right = hand(caster,"RightHand",centre+Vector3.xAxis)
+		groundBolts(scope,floor+(centre-origin),radius,age,pulse,left,right,fade)
+		for i, grip in {left,right} do
+			orb(scope,"Palm"..i,grip,.55+.34*pulse,WHITE,fade,true)
+			local sign = if i==1 then -1 else 1
+			local shoulder = hand(caster,if i==1 then "LeftUpperArm" else "RightUpperArm",centre + Vector3.new(sign*1.35,1.2,0))
+			local tick = math.floor(age*21)+i*11
+			thread(scope,"Sleeve"..i,shoulder,grip,tick,1.55,.16,ARC_BLUE,4,false,fade)
+			local tip = grip + Vector3.new(sign*(1.4+noise(i,tick)),1.8+noise(i,tick+1)*2,.5)
+			thread(scope,"Corona"..i,grip,tip,tick+4,2,.12,ARC_ICE,4,true,fade)
+		end
+	end)
+end
+
+local HEAD = Color3.fromRGB(38,137,215)
+local JAW = Color3.fromRGB(33,88,167)
+local function dragon(scope: Core.Scope, template: MeshPart?, frame: CFrame, scale: number, age: number, dive: number)
+	local function pos(x: number, y: number, z: number): Vector3
+		return frame:PointToWorldSpace(Vector3.new(x,y,z)*scale)
+	end
+	local function edge(name: string, a: Vector3, b: Vector3, width: number, color: Color3)
+		stroke(scope:part(name),a,b,width*scale,color,.04)
+	end
+	if template then
+		local part = scope:part("KirinHead",false,template)
+		if part then KirinMesh.pose(part,frame,scale) end
+	else
+		orb(scope,"KirinHead",frame.Position,5.2*scale,HEAD,.06)
+		orb(scope,"KirinMuzzle",pos(0,-.38,-2.4),3.45*scale,HEAD,.05)
+		orb(scope,"KirinNose",pos(0,-.51,-4),2.15*scale,JAW,.04)
+	end
+	local gape = .8+.34*math.sin(age*8)+dive*.85
+	edge("KirinJaw",pos(0,-1,-1),pos(0,-1.5-gape,-4),1.2,JAW)
+	for s=-1,1,2 do
+		local eye = pos(s*1.71,.38,-2.38)
+		edge("KirinEye"..s,eye,pos(s*2.58,.94,-1.88),.46,WHITE)
+		edge("KirinBrow"..s,pos(s*.92,.72,-2.68),pos(s*3.5,1.74,-.65),.29,PALE)
+		edge("KirinHorn"..s,pos(s*1.8,1.4,.1),pos(s*3.2,3.2,1),.48,PALE)
+		edge("Antler"..s,pos(s*3.2,3.2,1),pos(s*4.5,6.1,2.9),.28,WHITE)
+		edge("Prong"..s,pos(s*3.2,3.2,1),pos(s*5.3,4.8,2.4),.22,PALE)
+		edge("Chin"..s,pos(s*.52,-1.6-gape,-4),pos(s*1.45,-1.4,-1),.31,PALE)
+		thread(scope,"Whisker"..s,pos(s*1.1,-.6,-4.2),pos(s*6,math.sin(age*8+s),.5),math.floor(age*14)+s,1.2*scale,.16*scale,WHITE,5,true)
+	end
+end
+
+function Lightning.prepareStorm()
+	KirinMesh.get()
+end
+
+function Lightning.kirinWarning(owner: Instance, caster: Model?, floor: Vector3, radius: number, at: number, duration: number)
+	local template = KirinMesh.get()
+	local root = if caster then caster:FindFirstChild("HumanoidRootPart") else nil
+	local offset = if root and root:IsA("BasePart") then (floor-root.Position)*Vector3.new(1,0,1) else Vector3.zero
+	local forward = if offset.Magnitude>.1 then offset.Unit else Vector3.zAxis
+	local right = forward:Cross(Vector3.yAxis)
+	Core.play(owner,at,duration,function(age: number, scope: Core.Scope)
+		local t = age/duration
+		local dive = math.clamp((t-.76)/.24,0,1)^2
+		local tick = math.floor(age*18)
+		if root and root:IsA("BasePart") and Core.visible(root.Position,7) then
+			local grip = hand(caster,"LeftHand",root.Position)
+			local fade = math.clamp((t-.86)/.14,0,1)
+			orb(scope,"Command",grip,.48+math.min(1,t*2),WHITE,fade,true)
+			for i=1,3 do
+				local tip = grip+Vector3.new((i-2)*1.7,2+noise(i,tick)*2,noise(i,tick)*2-1)
+				thread(scope,"Charge"..i,grip,tip,tick+i,1.5,.18,PALE,4,true,fade)
+			end
+		end
+		if not Core.visible(floor,radius) then return end
+		local scale = (.34+.86*math.min(t*3,1))*(1-.39*dive)
+		local function spine(u: number): Vector3
+			local wave = 4*u-age*4
+			return floor + Vector3.yAxis*(3.6+(1-dive)*(13+math.sin(age*4))+u*21)
+				- forward*((1-dive)*7+u*6) + right*(math.sin(wave)*((1-dive)*2+u*5))
+		end
+		local head = spine(0)
+		local frame = CFrame.lookAt(head,head+forward)*CFrame.Angles(-.34-.95*dive,.23*math.sin(age*5),.15*math.sin(age*6))
+		dragon(scope,template,frame,scale,age,dive)
+		local prev = head
+		for i=1,8 do
+			local p = spine(i/8)
+			local width = (5-.45*i)*scale
+			orb(scope,"Neck"..i,p,width,HEAD,.12+i*.065)
+			stroke(scope:part("Spine"..i),prev,p,width*.89,ARC_BLUE,.28)
+			for s=-1,1,2 do
+				local side = right*(s*width*.55)
+				stroke(scope:part("Mane"..s.."_"..i,true),prev+side,p+side*1.28,.23,PALE,.09)
+			end
+			prev = p
+		end
+		for i=1,5 do
+			local angle = i*2*math.pi/5+t*.55
+			local tip = prev+Vector3.new(math.cos(angle)*14,-4+noise(i,tick)*4,math.sin(angle)*14)
+			thread(scope,"Storm"..i,prev,tip,tick+i,5,.24,PALE,5,true)
+		end
+	end)
+end
+
+function Lightning.kirinStrike(owner: Instance, floor: Vector3, radius: number, at: number, duration: number)
+	Core.play(owner,at,duration,function(age: number, scope: Core.Scope)
+		if not Core.visible(floor,radius) then return end
+		local tick = math.floor(age*20)
+		local fade = math.clamp(1-(duration-age)/.18,0,1)
+		local pulse = (.5+.5*math.cos(age*math.pi*20)) * (1-age/duration*.6)
+		local tip = floor+Vector3.yAxis*1.2
+		orb(scope,"ImpactCore",tip,2.6+3.8*pulse,WHITE,.23+.77*fade,true)
+		local sky = floor + Vector3.yAxis*36
+		thread(scope,"Strike",sky,tip,tick,3,.63+1.2*pulse,ARC_ICE,9,false,fade)
+		for s=-1,1,2 do
+			local side = Vector3.xAxis*s*radius*.21
+			thread(scope,"Split"..s,sky+side,tip+side*.4,tick+s,6,.51,ARC_BLUE,9,true,fade)
+		end
+		groundBolts(scope,floor,radius,age,pulse,tip,tip,fade)
 	end)
 end
 
@@ -47122,6 +47274,102 @@ function Wind.burst(owner: Instance, where: () -> Vector3, reach: () -> number, 
 end
 
 return Wind
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBXE9D7310427F516765F415DE87A570CD0">
+<Properties>
+<string name="Name">KirinMesh</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Local -Z is the snout. Sweep coloured sections through the brow, muzzle,
+-- cheek fins and branching antlers. The jaw and neck move independently.
+local Assets = game:GetService("AssetService")
+local KirinMesh = {}
+local template: MeshPart? = nil
+local started = false
+local centre = Vector3.zero
+local size = Vector3.one
+
+local function sculpt(mesh: EditableMesh)
+	local dark = mesh:AddColor(Color3.fromRGB(24, 59, 136), 1)
+	local mid = mesh:AddColor(Color3.fromRGB(32, 152, 226), 1)
+	local light = mesh:AddColor(Color3.fromRGB(89, 218, 255), 1)
+	local rim = mesh:AddColor(Color3.fromRGB(210, 249, 255), 1)
+	local low, high = Vector3.zero, Vector3.zero
+	local function face(a: number, b: number, c: number, color: number)
+		mesh:SetFaceColors(mesh:AddTriangle(a,b,c), {color,color,color})
+	end
+	local function sweep(rows: {{number}}, bright: boolean)
+		local previous: {number} = {}
+		local axis = Vector3.new(rows[#rows][1]-rows[1][1], rows[#rows][2]-rows[1][2], rows[#rows][3]-rows[1][3]).Unit
+		local right = axis:Cross(Vector3.yAxis).Unit
+		local up = right:Cross(axis)
+		for n, row in rows do
+			local ring: {number} = {}
+			for j = 1, 10 do
+				local a = (j-1) * math.pi / 5
+				local p = Vector3.new(row[1],row[2],row[3]) + right * (row[4]*math.cos(a)) + up * (row[5]*math.sin(a))
+				low, high = low:Min(p), high:Max(p)
+				ring[j] = mesh:AddVertex(p)
+			end
+			if n > 1 then
+				for j = 1, 10 do
+					local k = j%10+1
+					local color = if j==1 or j==5 then rim elseif j<=4 then light elseif j==8 and not bright then dark else mid
+					face(previous[j],ring[j],ring[k],color)
+					face(previous[j],ring[k],previous[k],color)
+				end
+			end
+			if n==1 or n==#rows then
+				for j=2,9 do face(ring[1],ring[j],ring[j+1],if bright then rim else dark) end
+			end
+			previous = ring
+		end
+	end
+	sweep({{0,.1,2.4,1.1,1.1},{0,.2,.6,3,2.3},{0,.1,-1.5,2.6,1.9},
+		{0,-.36,-2.9,1.54,1},{0,-.54,-4.65,1.36,.75},{0,-.5,-5,.94,.48}},false)
+	sweep({{0,1.2,-1.8,.7,.44},{0,2.9,.5,.42,.5},{0,4.6,1.5,.02,.02}},true)
+	for s=-1,1,2 do
+		sweep({{s*1.74,1,.3,.69,.75},{s*3,3,1,.53,.46},{s*2.74,4,2,.36,.3},{s*4.4,6,3,.02,.02}},true)
+		sweep({{s*2.9,3,1,.32,.32},{s*4.6,3.5,2,.21,.22},{s*5.5,5,2.55,.02,.02}},true)
+		for i=0,2 do
+			sweep({{s*2,1-i,-1.3,.6,.74},{s*3.45,1.7-i*1.25,.5,.6,.6},
+				{s*(5.5-i*.5),3-i*1.8,2.8,.02,.02}},i==0)
+		end
+		sweep({{s*.88,-1,-4,.24,.24},{s*.95,-2.05,-3.9,.02,.02}},true)
+	end
+	centre, size = (low+high)/2, high-low
+	for _, id in mesh:GetVertices() do mesh:SetPosition(id,mesh:GetPosition(id)-centre) end
+end
+
+function KirinMesh.get(): MeshPart?
+	if not started then
+		started = true
+		task.spawn(function()
+			local mesh: EditableMesh? = nil
+			local ok, message = pcall(function()
+				local editable = assert(Assets:CreateEditableMesh(), "mesh budget")
+				mesh = editable
+				sculpt(editable)
+				local status, content = Assets:CreateDataModelContentAsync(Content.fromObject(editable))
+				assert(status == Enum.CreateContentResult.Success and content, "mesh content")
+				local part = Assets:CreateMeshPartAsync(content, {CollisionFidelity=Enum.CollisionFidelity.Box})
+				part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true,false,false,false,false
+				part.Material, part.Color, part.DoubleSided = Enum.Material.SmoothPlastic,Color3.new(1,1,1),true
+				template = part
+			end)
+			if mesh then (mesh :: EditableMesh):Destroy() end
+			if not ok then warn("Kirin: using round silhouette", message) end
+		end)
+	end
+	return template
+end
+
+function KirinMesh.pose(part: BasePart, frame: CFrame, scale: number)
+	part.CFrame, part.Size = frame * CFrame.new(centre*scale), size*scale
+end
+
+return KirinMesh
 ]]></ProtectedString>
 </Properties>
 </Item>
@@ -52403,7 +52651,7 @@ local P={}
 P.Casts={Amaterasu=.55,AmaterasuWall=.55,Enton=.6,EntonMagatama=1,EntonPull=2.8,Extinguish=.4,
  SasukeFireball=4,PhoenixFlowers=4,KirinPrepare=4.5,KirinBoost=.7,Kirin=2.5,
  Sharingan=.35,Mangekyo=.45,SusanooRibs=.6,Susanoo=.9,CompleteSusanoo=3,
- ChidoriSenbon=.45,ChidoriEiso=1.25,ChidoriNagashi=.6,ChidoriKatana=.5,
+ ChidoriSenbon=.45,ChidoriEiso=1.25,ChidoriNagashi=4,ChidoriKatana=.5,
  SasukeGenjutsu=.55,Amenotejikara=.35,ChibakuTensei=3,ChibakuMove=.5,ChibakuDrop=.9,Aoda=.7} :: {[string]:number}
 function P.radius(id:string,sourceRadius:number):number
  -- The expanding fire front reaches its full reference radius.
@@ -56767,10 +57015,7 @@ function P.sample(id:string,phase:number,base:Pose):Pose
  if keys then return sampleFire(keys,p,base) end
  local weight=math.min(1,p/.12,(1-p)/.18)
  local pose:Pose={Waist={-.12,0,0},Neck={.1,0,0},RightShoulder={.3,0,.1},RightElbow={.5,0,0},LeftShoulder={.3,0,-.1},LeftElbow={.5,0,0}}
- if id=="Kirin" then
-  local release=math.clamp((p-.7)/.3,0,1)
-  pose.RightShoulder={2.85-1.25*release,0,.15};pose.RightElbow={.12,0,0};pose.RightWrist={-.1,0,0};pose.Neck={-.2+.35*release,0,0}
- elseif string.find(id,"Susanoo") or id=="ChidoriNagashi" then
+ if string.find(id,"Susanoo") then
   pose.Waist={-.08,0,0};pose.Neck={-.12,0,0}
   pose.LeftShoulder={.45,0,-.65};pose.RightShoulder={.45,0,.65};pose.LeftElbow={.25,0,0};pose.RightElbow={.25,0,0}
  elseif string.find(id,"Chibaku") then
@@ -81170,7 +81415,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   s.pendingUntil=s.model:GetAttribute("SummonGestureUntil")
  elseif id=="SusanooTriple" or id=="IndraArrow" then
   s.used[id]=true;local amount=if id=="SusanooTriple" then 600+3*agi elseif s.beasts>=7 then FireRules.blackDamage(agi) else 700+4*agi
-  s.pendingUntil=now+1.5;emit(s,"KirinWarning",point,radius,1.5)
+  s.pendingUntil=now+1.5;emit(s,"SusanooWarning",point,radius,1.5)
   later(s,1.5,function() projectile(s,id,point,Units.toStuds(750),radius,amount) end)
  end
  local duration=Presentation.Casts[id]

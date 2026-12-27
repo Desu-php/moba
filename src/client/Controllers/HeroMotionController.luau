@@ -188,7 +188,9 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 		elseif hero == "Sasuke" then
 			local at, ends = model:GetAttribute("SasukeCastPoseAt"), model:GetAttribute("SasukeCastPoseUntil")
 			if typeof(at) == "number" and typeof(ends) == "number" and at >= attack and now < ends then
-				return "SasukeCast:" .. tostring(model:GetAttribute("SasukeCastPose")), at, ends-at
+				local id = tostring(model:GetAttribute("SasukeCastPose"))
+				if CastMotion.has(hero, id) then return id, at, ends-at end
+				return "SasukeCast:" .. id, at, ends-at
 			end
 			if model:GetAttribute("SasukeCastPose") == "KirinBoost" then
 				local readyAt = (model:GetAttribute("KirinReadyAt") or 0) :: number
@@ -411,7 +413,7 @@ function Motion.Start()
 			if hero=="Madara" then pose=MadaraCasts.apply(key, progress, pose) end
 			local obitoFire = hero=="Obito" and (key=="CastFire" or key=="CastRanbu" or key=="CastFireWard")
 			if obitoFire then pose=SharedCasts.sample(key,progress,pose) end
-			if model:GetAttribute("HeroId")=="Sasuke" then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
+			if hero=="Sasuke" and not CastMotion.has(hero, key) then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
 			elseif kakashiAction then
 				if not KakashiCasts.duration[key] then pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
 			end
@@ -478,7 +480,8 @@ function Motion.Start()
 			-- Blend into the windup, then sample directly so short attacks reach full extension on time.
 			local strideAlpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
 			local alpha = strideAlpha
-			if clipPose and hero=="Zabuza" then alpha=1-math.exp(-(if contact then 60 else 29)*dt)
+			if clipPose and hero=="Sasuke" then alpha=math.clamp((now-at)/.07,alpha,1)
+			elseif clipPose and hero=="Zabuza" then alpha=1-math.exp(-(if contact then 60 else 29)*dt)
 			elseif clipPose and hero=="Itachi" then alpha=1-math.exp(-(if contact then 42 else 26)*dt)
 			elseif clipPose and hero=="Neji" and (contact or model:GetAttribute("NejiCast")) then alpha=1
 			elseif guyCast then

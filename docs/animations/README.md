@@ -164,7 +164,7 @@
 | Sasuke | [Чидори](Sasuke/Chidori.md) | не начата | не начата |
 | Sasuke | [Чидори Сенбон](Sasuke/ChidoriSenbon.md) | не начата | не начата |
 | Sasuke | [Чидори Эйсо](Sasuke/ChidoriEiso.md) | не начата | не начата |
-| Sasuke | [Чидори Нагаши](Sasuke/ChidoriNagashi.md) | не начата | не начата |
+| Sasuke | [Чидори Нагаши](Sasuke/ChidoriNagashi.md) | готова | готова |
 | Sasuke | [Чидори Катана](Sasuke/ChidoriKatana.md) | не начата | не начата |
 | Sasuke | [Шаринган](Sasuke/Sharingan.md) | не начата | не начата |
 | Sasuke | [Мангекё](Sasuke/Mangekyo.md) | не начата | не начата |
@@ -192,7 +192,7 @@
 | Sasuke | [Хосенка но Дзюцу](Sasuke/PhoenixFlowers.md) | не трогаем | не трогаем |
 | Sasuke | [Подготовить Кирин](Sasuke/KirinPrepare.md) | не трогаем | не трогаем |
 | Sasuke | [Усилить грозу](Sasuke/KirinBoost.md) | не трогаем | не трогаем |
-| Sasuke | [Кирин](Sasuke/Kirin.md) | не трогаем | не трогаем |
+| Sasuke | [Кирин](Sasuke/Kirin.md) | готова | готова |
 | Sasuke | [Аматерасу](Sasuke/Amaterasu.md) | не трогаем | не трогаем |
 | Sasuke | [Стена Аматерасу](Sasuke/AmaterasuWall.md) | не трогаем | не трогаем |
 | Sasuke | [Энтон: Кагутсучи](Sasuke/Enton.md) | не трогаем | не трогаем |

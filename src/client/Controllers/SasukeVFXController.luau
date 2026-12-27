@@ -58,7 +58,7 @@ function V.Message(message:any)
  if message.roundId~=nil and not Round.Accepts(message.roundId) then return end
  if message.kind~="Sasuke" or typeof(message.position)~="Vector3" then return end
  if message.id=="AreaEnd" or message.id=="FireEnd" or message.id=="FireBreath"
-  or message.id=="KirinPrepareEnd" then Spells.Message(message);return end
+  or message.id=="NagashiEnd" or message.id=="KirinCancel" or message.id=="KirinPrepareEnd" then Spells.Message(message);return end
  local camera=workspace.CurrentCamera;if camera and (camera.Focus.Position-message.position).Magnitude>300 then return end
  if message.id=="ChibakuDrop" then
   for i=#effects,1,-1 do local e=effects[i];if e.id=="Chibaku" and e.caster==message.character then e.folder:Destroy();table.remove(effects,i) end end
@@ -106,9 +106,6 @@ function V.Message(message:any)
   if hand and hand:IsA("BasePart") then lightning(f,hand.Position,origin,tint,1) end
   particles(flash,"Chidori")
   for _,emitter in flash:GetChildren() do if emitter:IsA("ParticleEmitter") then emitter.Enabled=false;emitter:Emit(12) end end
- elseif id=="Kirin" then
-  lightning(f,origin+Vector3.new(0,65,0),origin,Color3.fromRGB(160,218,255),os.clock())
-  local p=part(f,"LightningDome",Color3.fromRGB(150,210,255),Vector3.one*radius*2,CFrame.new(origin));p.Shape=Enum.PartType.Ball;p.Transparency=.7;table.insert(parts,p)
  elseif id=="Chibaku" then
   for _,point in message.extra.points do local p=part(f,"GravityCore",Color3.fromRGB(25,20,37),Vector3.one*3,CFrame.new(point));p.Shape=Enum.PartType.Ball;table.insert(parts,p) end
  elseif id=="ChibakuDrop" then
@@ -122,7 +119,7 @@ function V.Message(message:any)
     local p=part(f,"Flame",color,Vector3.new(.5,2.5,.5),CFrame.new(origin+Vector3.new(math.cos(angle)*r,1,math.sin(angle)*r)));p.Transparency=.15;table.insert(parts,p)
     if id=="Amaterasu" and i<=4 then particles(p,"Amaterasu") end
    end
-  elseif id=="Nagashi" or id=="Counter" then
+  elseif id=="Counter" then
    for i=1,8 do local angle=i*math.pi/4;lightning(f,origin,origin+Vector3.new(math.cos(angle),0,math.sin(angle))*radius,Color3.fromRGB(170,235,255),i) end
   end
  end

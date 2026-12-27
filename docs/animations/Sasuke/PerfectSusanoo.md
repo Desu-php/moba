@@ -10,7 +10,7 @@
 | Момент выпуска, с | — |
 | Стихия эффекта | чакра |
 | Слои эффекта | — |
-| Клип также у | Madara/SusanooBones, Madara/MadaraSusanoo, Madara/PerfectSusanoo, Sasuke/ChidoriNagashi, Sasuke/SusanooRibs, Sasuke/Susanoo, Sasuke/CompleteSusanoo |
+| Клип также у | Madara/SusanooBones, Madara/MadaraSusanoo, Madara/PerfectSusanoo, Sasuke/SusanooRibs, Sasuke/Susanoo, Sasuke/CompleteSusanoo |
 | Анимация | не начата |
 | Эффект | не начата |
 

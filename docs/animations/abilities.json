@@ -2331,13 +2331,26 @@
   "hero": "Sasuke",
   "id": "ChidoriNagashi",
   "name": "Чидори Нагаши",
-  "slot": null,
-  "poseSource": "SasukeCastPoses",
-  "fxSource": "SasukeSpellEffects",
-  "take": "OpenArms",
+  "slot": "Молния → E",
+  "poseSource": "CastMotion / Sasuke.blend",
+  "fxSource": "SasukeSpellEffects / Fx/Lightning",
+  "take": "ChidoriNagashi",
   "element": "молния",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "готова",
+  "duration": 4,
+  "release": 0.05,
+  "layers": "разряды на предплечьях, дуги от ладоней к земле, граница 25 студов",
+  "motion": {
+   "prepare": "Саске сгибает колени и подбирает локти.",
+   "release": "Разводит руки. Первый разряд возникает при раскрытии стойки.",
+   "hold": "Плечи попеременно выходят вперёд, разряды расходятся от обеих ладоней.",
+   "recover": "К концу четвёртой секунды выпрямляется. Повторное нажатие прерывает стойку и разряд."
+  },
+  "images": [
+   "NagashiStudio.jpg",
+   "ChidoriNagashi.png"
+  ]
  },
  {
   "hero": "Sasuke",
@@ -2667,13 +2680,26 @@
   "hero": "Sasuke",
   "id": "Kirin",
   "name": "Кирин",
-  "slot": null,
-  "poseSource": "—",
-  "fxSource": "—",
-  "take": null,
-  "element": null,
-  "anim": "не трогаем",
-  "fx": "не трогаем"
+  "slot": "Огонь → R после подготовки",
+  "poseSource": "CastMotion / Sasuke.blend",
+  "fxSource": "SasukeSpellEffects / Fx/Lightning",
+  "take": "Kirin",
+  "element": "молния",
+  "anim": "готова",
+  "fx": "готова",
+  "duration": 2.5,
+  "release": 1.5,
+  "layers": "заряд в левой ладони, рогатая голова, ветвящиеся разряды, граница 34,375 студов",
+  "motion": {
+   "prepare": "После четырёх огненных выдохов и выбора точки Саске поднимает левую ладонь и переводит взгляд на цель.",
+   "release": "Взмах вниз к 1,5 с. Дракон пикирует в центр отмеченной области.",
+   "hold": "Первый импульс в 1,6 с совпадает с нижней точкой движения. Разряд ветвится по земле.",
+   "recover": "Саске опускает руку и выпрямляется к 2,5 с."
+  },
+  "images": [
+   "KirinStudio.jpg",
+   "Kirin.png"
+  ]
  },
  {
   "hero": "Sasuke",

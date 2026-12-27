@@ -323,7 +323,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   s.pendingUntil=s.model:GetAttribute("SummonGestureUntil")
  elseif id=="SusanooTriple" or id=="IndraArrow" then
   s.used[id]=true;local amount=if id=="SusanooTriple" then 600+3*agi elseif s.beasts>=7 then FireRules.blackDamage(agi) else 700+4*agi
-  s.pendingUntil=now+1.5;emit(s,"KirinWarning",point,radius,1.5)
+  s.pendingUntil=now+1.5;emit(s,"SusanooWarning",point,radius,1.5)
   later(s,1.5,function() projectile(s,id,point,Units.toStuds(750),radius,amount) end)
  end
  local duration=Presentation.Casts[id]

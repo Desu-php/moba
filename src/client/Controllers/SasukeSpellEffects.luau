@@ -9,6 +9,8 @@ local Katon=require(script.Parent.KatonVisual)
 local CameraRules=require(Shared.Combat.CombatCameraRules)
 local FireCast=require(script.Parent.SasukeFireCastFX)
 local Combat=require(Shared.Config.CombatConfig)
+local Lightning=require(script.Parent.Fx.Lightning)
+local Core=require(script.Parent.Fx.Core)
 local FX={}
 local active:{any}={}
 local avatars:{[Model]:any}={}
@@ -17,7 +19,7 @@ local parent:Folder
 local violet=Color3.fromRGB(155,78,240)
 local blue=Color3.fromRGB(125,214,255)
 local fire=Color3.fromRGB(255,117,27)
-local handled={Amaterasu=true,Fire=true,KirinPrepare=true,KirinWarning=true,Kirin=true,Transform=true,
+local handled={Amaterasu=true,Fire=true,KirinPrepare=true,SusanooWarning=true,KirinWarning=true,Kirin=true,Transform=true,
  Katana=true,Nagashi=true,Genjutsu=true,Teleport=true,EntonPull=true,Eiso=true,Projectile=true,ProjectileEnd=true,Impact=true,
  ChibakuDrop=true,ChibakuImpact=true,Extinguish=true,AreaEnd=true,EntonPierce=true,Summon=true,EntonGather=true,SusanooWave=true,EntonCombo=true,EntonComboWarning=true,AmaterasuWarning=true}
 local function make(f:Instance,name:string,size:Vector3,cf:CFrame,color:Color3,alpha:number?):Part
@@ -58,39 +60,6 @@ local function bolt(f:Instance,a:Vector3,b:Vector3,color:Color3,width:number,see
   line(f,"LightningArc",last,nextPoint,color,width,.15);last=nextPoint
  end
 end
-local function dragon(e:any)
- e.dragon={}
- local body=Color3.fromRGB(37,116,187)
- local function piece(name:string,offset:Vector3,size:Vector3,color:Color3,rotation:CFrame?,angular:boolean?)
-  local p=if angular then make(e.folder,name,size,CFrame.new(e.point+offset),color,.12) else ball(e.folder,name,size,e.point+offset,color,.12)
-  p.Material=Enum.Material.SmoothPlastic
-  table.insert(e.dragon,{part=p,offset=offset,rotation=rotation});return p
- end
- -- Overlapping tapered neck, broad canine muzzle and branching antlers. Darker
- -- body preserves the silhouette under bloom; only eyes and mane emit light.
- for i=1,8 do
-  local width=5-i*.42
-  piece("LightningNeck",Vector3.new(math.sin(i*.52)*3,i*2.1,2+i*.35),Vector3.new(width,5,width),body,CFrame.Angles(0,0,-math.cos(i*.52)*.3))
- end
- piece("KirinHead",Vector3.zero,Vector3.new(7,4.8,6),body)
- piece("KirinMuzzle",Vector3.new(0,-1,-3),Vector3.new(4.7,2.2,4),Color3.fromRGB(65,156,219),nil,true)
- piece("KirinNose",Vector3.new(0,-.5,-5),Vector3.new(3.5,.8,.6),Color3.fromRGB(15,50,95),nil,true)
- piece("KirinJaw",Vector3.new(0,-2.6,-2.7),Vector3.new(3.6,.7,3.9),body,CFrame.Angles(.14,0,0),true)
- for sign=-1,1,2 do
-  piece("KirinEye",Vector3.new(sign*2.5,.3,-2.5),Vector3.new(.8,.45,.65),Color3.fromRGB(255,245,180)).Material=Enum.Material.Neon
-  piece("KirinBrow",Vector3.new(sign*2.4,.9,-2.8),Vector3.new(2,.55,1),body,CFrame.Angles(0,0,-sign*.3),true)
-  piece("KirinHorn",Vector3.new(sign*2.7,3.8,1),Vector3.new(.65,6,.65),blue,CFrame.Angles(.25,0,-sign*.35),true)
-  piece("AntlerBranch",Vector3.new(sign*4,4,1.5),Vector3.new(.4,3,.4),blue,CFrame.Angles(.4,0,-sign*.9),true)
-  for i=1,4 do
-   local mane=piece("LightningMane",Vector3.new(sign*(3.3+i*.3),.5+i*.65,1+i*.5),Vector3.new(.4,3+i*.5,.5),blue,CFrame.Angles(.55,0,-sign*(.6+i*.12)),true)
-   mane.Material=Enum.Material.Neon;mane.Transparency=.35
-  end
-  for i=1,2 do piece("KirinFang",Vector3.new(sign*1.5,-1.8,-2-i),Vector3.new(.35,.9,.4),blue,nil,true) end
- end
- local root=if e.caster then e.caster:FindFirstChild("HumanoidRootPart") else nil
- local facing=if root and root:IsA("BasePart") then (root.Position-e.point)*Vector3.new(1,0,1) else Vector3.zAxis
- e.dragonFacing=if facing.Magnitude>.01 then CFrame.lookAt(Vector3.zero,facing) else CFrame.identity
-end
 local function shape(e:any,name:string)
  local handle=Katon.new(e.folder,name)
  if not e.handles then e.handles={} end
@@ -101,6 +70,7 @@ end
 local function removeEffect(i:number)
  local e=active[i]
  if e.handles then for _,handle in e.handles do Katon.release(handle) end end
+ if e.pooled then Core.cancel(e.folder) end
  e.folder:Destroy()
  table.remove(active,i)
 end
@@ -201,7 +171,9 @@ function FX.Message(m:any):boolean
   return true
  end
  local r=e.radius
- if e.id=="Amaterasu" or e.id=="Fire" or e.id=="EntonCombo" then
+ if e.id=="KirinPrepare" then
+  Lightning.prepareStorm()
+ elseif e.id=="Amaterasu" or e.id=="Fire" or e.id=="EntonCombo" then
   local ground=floor(e.point,e.caster)
   local black=e.id~="Fire";local tint=if e.id=="Amaterasu" then Color3.fromRGB(188,32,29) elseif black then violet else fire
   ring(e,e.point,r,tint)
@@ -234,15 +206,22 @@ function FX.Message(m:any):boolean
   for i=1,12 do local a=i*math.pi/6
    table.insert(e.parts,ball(f,"GravityStream",Vector3.new(.25,.25,2),e.point+Vector3.new(math.cos(a)*r,1,math.sin(a)*r),violet,.35))
   end
- elseif e.id=="KirinWarning" then
-  ring(e,e.point,r,blue);dragon(e)
-  for i=1,7 do local a=i*2.399
-   table.insert(e.clouds,ball(f,"StormCloud",Vector3.new(13,3,10),e.point+Vector3.new(math.cos(a)*r*.45,35+i%3,math.sin(a)*r*.45),Color3.fromRGB(38,51,72),.58))
+ elseif e.id=="SusanooWarning" then
+  ring(e,e.point,r,blue)
+ elseif e.id=="Nagashi" or e.id=="KirinWarning" or e.id=="Kirin" then
+  e.pooled=true
+  ring(e,e.point,r,blue)
+  local ground=floor(e.point,e.caster)
+  if e.id=="Nagashi" then
+   Lightning.nagashi(f,e.caster,e.point,ground,r,e.at,e.duration)
+  elseif e.id=="KirinWarning" then
+   Lightning.kirinWarning(f,e.caster,ground,r,e.at,e.duration)
+  else
+   Lightning.kirinStrike(f,ground,r,e.at,e.duration)
   end
- elseif e.id=="Kirin" or e.id=="ChibakuImpact" or e.id=="Impact" then
-  local tint=if e.id=="Kirin" then blue elseif e.id=="ChibakuImpact" or (e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow") then violet elseif e.extra.spell=="SasukeFireball" then fire else blue
+ elseif e.id=="ChibakuImpact" or e.id=="Impact" then
+  local tint=if e.id=="ChibakuImpact" or (e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow") then violet elseif e.extra.spell=="SasukeFireball" then fire else blue
   ring(e,e.point,r,tint)
-  if e.id=="Kirin" then bolt(f,e.point+Vector3.new(0,45,0),e.point,Color3.fromRGB(221,249,255),.8,3) end
   local fireImpact=e.id=="Impact" and ((e.extra.spell=="EntonMagatama" or e.extra.spell=="EntonWeapon" or e.extra.spell=="EntonArrow") or e.extra.spell=="SasukeFireball")
   for i=1,if fireImpact then 0 else 8 do local a=i*math.pi/4
    bolt(f,e.point,e.point+Vector3.new(math.cos(a),.03,math.sin(a))*math.max(.1,r-.8),tint,.13,i)
@@ -292,16 +271,13 @@ function FX.Message(m:any):boolean
    local p=ball(f,"SummonSmoke",Vector3.one*2,e.point+Vector3.new(math.cos(a)*2,i%3*.5,math.sin(a)*2),Color3.fromRGB(202,205,215),.35)
    p.Material=Enum.Material.SmoothPlastic;table.insert(e.parts,p)
   end
- elseif e.id=="Nagashi" or e.id=="EntonPull" then
+ elseif e.id=="EntonPull" then
   local ground=floor(e.point,e.caster)
-  ring(e,e.point,r,if e.id=="Nagashi" then blue else violet)
+  ring(e,e.point,r,violet)
   for i=1,12 do local a=i*math.pi/6
-   if e.id=="Nagashi" then bolt(f,e.point,e.point+Vector3.new(math.cos(a)*math.max(.1,r-.6),.5,math.sin(a)*math.max(.1,r-.6)),blue,.1,i)
-   else
     local p=make(f,"BlackFlameSpike",Vector3.new(.7,4,.7),CFrame.new(ground+Vector3.new(math.cos(a)*4,1.8,math.sin(a)*4))*CFrame.Angles(math.cos(a)*.4,0,math.sin(a)*.4),Color3.fromRGB(19,8,29),.05)
     local mesh=Instance.new("SpecialMesh");mesh.MeshType=Enum.MeshType.Wedge;mesh.Parent=p
     Flame.Attach(p,.8,true,false)
-   end
   end
  elseif e.id=="Transform" then
   -- Vertical chakra, deliberately no ground danger circle for a self buff.
@@ -328,9 +304,8 @@ function FX.Update(now:number)
  for i=#active,1,-1 do local e=active[i];local t=math.clamp((now-e.at)/e.duration,0,1)
   local h=if e.caster and e.caster.Parent then e.caster:FindFirstChildOfClass("Humanoid") else nil
   if t>=1 or not e.folder.Parent or (e.caster and (not e.caster.Parent or (h and h.Health<=0))) then removeEffect(i);continue end
-  local tracked=if e.id=="KirinWarning" and e.extra.target and e.extra.target.Parent then e.extra.target:FindFirstChild("HumanoidRootPart") else nil
-  if (e.extra.follow and e.caster) or e.moveGoal or tracked then
-   local point=if tracked then tracked.Position elseif e.moveGoal then e.moveFrom:Lerp(e.moveGoal,math.clamp((now-e.moveAt)/e.moveDuration,0,1)) else e.caster:GetPivot().Position;local delta=point-e.point
+  if (e.extra.follow and e.caster) or e.moveGoal then
+   local point=if e.moveGoal then e.moveFrom:Lerp(e.moveGoal,math.clamp((now-e.moveAt)/e.moveDuration,0,1)) else e.caster:GetPivot().Position;local delta=point-e.point
    for _,p in e.folder:GetChildren() do if p:IsA("BasePart") then p.CFrame+=delta end end
    for _,v in e.flames do v.base+=delta end;e.point=point;e.folder:SetAttribute("ServerCentre",point)
   end
@@ -351,10 +326,6 @@ function FX.Update(now:number)
     local light=v.core:FindFirstChildOfClass("PointLight")
     if light then light.Brightness=(if e.id=="Amaterasu" then .4 else 1.5)*(.85+.15*math.sin(now*17+j)) end
    end
-  elseif e.id=="KirinWarning" then
-   local height=26*(1-t^3)+3
-   for _,v in e.dragon do v.part.CFrame=CFrame.new(e.point+Vector3.new(0,height,0))*e.dragonFacing*CFrame.new(v.offset)*(v.rotation or CFrame.identity) end
-   for j,p in e.clouds do p.Transparency=.58+math.sin(now*10+j)*.08 end
   elseif e.id=="EntonGather" then
    for j,p in e.parts do local a=j*math.pi/6;local radial=e.radius*(1-t)
     local pos=e.point+Vector3.new(math.cos(a)*radial,1,math.sin(a)*radial);p.CFrame=CFrame.lookAt(pos,e.point);p.Transparency=.3+.5*t

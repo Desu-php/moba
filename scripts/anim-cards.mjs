@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 
 export const LIST = 'docs/animations/abilities.json'
 // Fire and black flame. Every Zabuza ability is excluded by hero.
-export const EXCLUDED = new Set(('SasukeFireball PhoenixFlowers KirinPrepare KirinBoost Kirin Amaterasu AmaterasuWall ' +
+export const EXCLUDED = new Set(('SasukeFireball PhoenixFlowers KirinPrepare KirinBoost Amaterasu AmaterasuWall ' +
   'AmaterasuChidori Enton EntonMagatama EntonPull Extinguish ItachiFire ItachiPhoenix ItachiJump ItachiBlackFire ' +
   'ItachiFlame ItachiExtinguish ObitoFire ObitoBarrier ObitoGuardSelf DragonFlames GreatFireLine GreatFireFront AshConceal').split(' '))
 

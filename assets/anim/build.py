@@ -164,7 +164,7 @@ def render(hero):
     scene.collection.objects.link(cam)
     scene.camera = cam
     cam.data.type = 'ORTHO'
-    cam.data.ortho_scale = 6.2
+    cam.data.ortho_scale = float(args[args.index('--scale') + 1]) if '--scale' in args else 6.2
     views = [(0, -12, .2), (-12, 0, .2), (-5, -7, 9)]  # front, side, game-camera-like top
     target = Vector((0, 0, .2))
     keyed = sorted({round(k.co.x) for c in curves() for k in c.keyframe_points})

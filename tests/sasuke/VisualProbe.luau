@@ -11,6 +11,7 @@ end
 connection=game:GetService("RunService").Heartbeat:Connect(function()
  local ok,err=pcall(function()
   local f=workspace:FindFirstChild("LocalSasukeVFX");if not f then return end
+  local fx=workspace:FindFirstChild("AbilityFx")
   for _,e in f:GetChildren() do
    local function countParts(name) local n=0;for _,p in e:GetChildren() do if p.Name==name then n+=1 end end;return n end
    if e.Name=="Amaterasu" and countParts("BlackFlame")==32 then
@@ -18,9 +19,9 @@ connection=game:GetService("RunService").Heartbeat:Connect(function()
     local center=e:GetAttribute("ServerCentre")
     for _,p in e:GetChildren() do if p.Name=="BlackFlame" then assert(((p.Position-center)*Vector3.new(1,0,1)).Magnitude+p.Size.X/2<=12.5+.01,"flame outside boundary") end end
     check("flame cores inside radius",true)
-   elseif e.Name=="KirinWarning" and e:FindFirstChild("KirinHead") then
-    check("Kirin warning and creature",countParts("DamageBoundary")==32 and e:GetAttribute("DamageRadius")==34.375 and countParts("KirinHorn")==2)
-   elseif e.Name=="Kirin" and e:FindFirstChild("ImpactCore") then
+   elseif e.Name=="KirinWarning" and fx and fx:FindFirstChild("KirinHead") then
+    check("Kirin warning and creature",countParts("DamageBoundary")==32 and e:GetAttribute("DamageRadius")==34.375 and fx:FindFirstChild("KirinHorn1") and fx:FindFirstChild("KirinHorn-1"))
+   elseif e.Name=="Kirin" and fx and fx:FindFirstChild("ImpactCore") then
     check("Kirin impact radius",countParts("DamageBoundary")==32 and e:GetAttribute("DamageRadius")==34.375)
    elseif e.Name=="SusanooAura" then
     local player=game:GetService("Players").LocalPlayer

@@ -42,10 +42,7 @@ function P.sample(id:string,phase:number,base:Pose):Pose
  if keys then return sampleFire(keys,p,base) end
  local weight=math.min(1,p/.12,(1-p)/.18)
  local pose:Pose={Waist={-.12,0,0},Neck={.1,0,0},RightShoulder={.3,0,.1},RightElbow={.5,0,0},LeftShoulder={.3,0,-.1},LeftElbow={.5,0,0}}
- if id=="Kirin" then
-  local release=math.clamp((p-.7)/.3,0,1)
-  pose.RightShoulder={2.85-1.25*release,0,.15};pose.RightElbow={.12,0,0};pose.RightWrist={-.1,0,0};pose.Neck={-.2+.35*release,0,0}
- elseif string.find(id,"Susanoo") or id=="ChidoriNagashi" then
+ if string.find(id,"Susanoo") then
   pose.Waist={-.08,0,0};pose.Neck={-.12,0,0}
   pose.LeftShoulder={.45,0,-.65};pose.RightShoulder={.45,0,.65};pose.LeftElbow={.25,0,0};pose.RightElbow={.25,0,0}
  elseif string.find(id,"Chibaku") then

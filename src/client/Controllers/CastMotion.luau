@@ -4,6 +4,7 @@
 local Bank = require(script.Parent.PoseClipBank)
 local Motion = {}
 Motion.Takes = {
+	Sasuke={ChidoriNagashi="ChidoriNagashi",Kirin="Kirin"},
 	Kakashi={KakashiEarthWall="KakashiEarthWall",KakashiWaterWall="KakashiWaterWall",KakashiClone="KakashiClone",KakashiWolf="KakashiWolf",KakashiRaiden="KakashiRaiden",KakashiKunai="KakashiKunai",KakashiDive="KakashiDive",KakashiEmerge="KakashiEmerge",KakashiNinken="KakashiNinken",KakashiPakkun="KakashiPakkun",KakashiSharingan="KakashiSharingan",KakashiMangekyo="KakashiMangekyo",KakashiGenjutsu="KakashiGenjutsu",KakashiKamui="KakashiKamui",KakashiShelter="KakashiKamui",KakashiRescue="KakashiKamui",RaikiriHold="RaikiriHold",ChidoriImpact="RaikiriStrike"},
 	OrangeNinja={RasenganPrepare="RasenganPrepare",RasenganHelper="RasenganHelper",RasenganStrike="RasenganStrike",OdamaPrepare="OdamaPrepare",OdamaStrike="OdamaStrike",RasenshurikenPrepare="RasenshurikenPrepare",RasenshurikenStrike="RasenshurikenStrike",RasenshurikenThrow="RasenshurikenThrow",RasenRenPrepare="RasenRenPrepare",KcmRasenganPull="KcmRasenganPull",KcmRasenganWave="KcmRasenganWave",SagePrepare="SagePrepare",Meditation="Meditation",ShadowClones="ShadowClones",RasenganCarry="RasenganCarry",SageCarry="SageCarry",OdamaCarry="OdamaCarry",ShurikenCarry="ShurikenCarry",RasenRenCarry="RasenRenCarry"},
 } :: {[string]: {[string]: string}}
