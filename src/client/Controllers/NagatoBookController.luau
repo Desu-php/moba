@@ -158,7 +158,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 		if direct then
 			Controller.CancelCloneCommand()
 			local target = nil
-			if keyboard and direct=="KakashiNinken" then
+			if keyboard and (direct=="KakashiNinken" or direct=="Neji64") then
 				local aimed,reason=Targeting.Evaluate(direct)
 				if not reason then target=aimed end
 			end

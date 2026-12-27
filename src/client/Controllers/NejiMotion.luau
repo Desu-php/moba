@@ -24,12 +24,11 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
   end
   return p
  elseif cast=="Neji64" then
-  if elapsed<.1 then return clip("Stance",elapsed*5) end
-  local cycle=math.min(15.999,(elapsed-.1)/.125)
+  local cycle=math.min(D.Palms.pulses-.001,elapsed/D.Palms.interval+.76)
   return strike(1+math.floor(cycle)%2,cycle%1,.76)
  elseif cast=="Neji128" then
   if elapsed<.2 then return clip("Stance",elapsed*3) end
-  local cycle=(elapsed-.2)/.3
+  local cycle=(elapsed-.2)/D.Field.interval
   return strike(1+math.floor(cycle)%3,cycle%1,.48)
  elseif cast=="NejiPalm" or cast=="NejiTwin" then
   return clip(tostring(cast),elapsed*(if cast=="NejiPalm" then .84 else 1.97))

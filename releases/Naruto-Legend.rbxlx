@@ -5004,6 +5004,12 @@ function Controller.ReleaseTouch(id:string, quick:string?, command:string?, delt
   return
  end
  Controller.CancelCloneCommand()
+ if id=="Neji64" and not quick and not command then
+  if not Controller.CheckCast(id) then return end
+  local target=Targeting.TouchGrab(delta)
+  if target then Controller.TryCast(id,target) else reject("Нет доступного противника в радиусе захвата") end
+  return
+ end
  if quick then
   if not Controller.QuickCast(quick) then return end
   if quickPlan and quickPlan.wanted==quick then
@@ -6389,8 +6395,13 @@ local function preview(g:Gesture,now:number)
 	if g.cancel or g.status[g.index].reason or not id then
 		Targeting.Clear()
 	else
-		local point=Targeting.TouchPoint(id,g.delta)
-		if point then Targeting.Preview(id,point) else Targeting.Clear() end
+		if id=="Neji64" then
+			local target,_,point=Targeting.TouchGrab(g.delta)
+			if point then Targeting.Preview(id,point,target) else Targeting.Clear() end
+		else
+			local point=Targeting.TouchPoint(id,g.delta)
+			if point then Targeting.Preview(id,point) else Targeting.Clear() end
+		end
 	end
 	g.nextPreview=now+(if g.delta then 1/30 else .06)
 end
@@ -8732,6 +8743,7 @@ local Input = game:GetService("UserInputService")
 local Camera = require(script.Parent.CameraController)
 local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Rules = require(Shared.Combat.BasicAttackRules)
 local Selection = require(Shared.Combat.MeleeSelection)
 local Fountain = require(Shared.Game.FountainZone)
 local Avatar = require(Shared.Config.KuramaAvatarConfig)
@@ -8902,6 +8914,12 @@ function Targeting.Geometry(id: string): (BasePart?, number, number)
 	if id=="SasukeGenjutsu" and model and model:GetAttribute("SasukeMode")==3 then range=500 end
 	return if root and root:IsA("BasePart") then root else nil, Units.toStuds(range), Units.toStuds(radius)
 end
+local function aimDistance(id: string, delta: Vector3, range: number): number
+	if id ~= "Neji64" then return delta.Magnitude end
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, range, 0, 0) then return math.huge end
+	return math.min(range, (delta * Vector3.new(1,0,1)).Magnitude)
+end
+
 -- Probe actual visible surfaces just outside the pointer. A wall blocks each ray
 -- independently and a ground-targeted cast never enters this path.
 local function assistedHit(id: string, point: Vector2?): RaycastResult?
@@ -8925,7 +8943,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		if Visibility.hidden(model) and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
-		if (root.Position - (origin :: BasePart).Position).Magnitude > range then return nil end
+		if aimDistance(id, root.Position - (origin :: BasePart).Position, range) > range then return nil end
 		return root
 	end
 	if validRoot(direct) then return direct end
@@ -9021,15 +9039,15 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 		position = root.Position
 	end
 	if Obito.Spells[id] then range=Units.toStuds(Obito.castRange(id,typeof(target)=="Instance")) end
-	if (position-origin.Position).Magnitude > range then return nil, "Слишком далеко", position end
+	if aimDistance(id, position-origin.Position, range) > range then return nil, "Слишком далеко", position end
  local character=Players.LocalPlayer.Character
  if id=="Amenotejikara" and typeof(target)=="Vector3" and character and ((character:GetAttribute("AmenotejikaraSelectingUntil") or 0) :: number)<=workspace:GetServerTimeNow() then
   local delta=position-origin.Position;if delta.Magnitude>Units.toStuds(900) then position=origin.Position+delta.Unit*Units.toStuds(900);target=position end
  end
 	-- Only these techniques use server terrain visibility checks. Clone orders,
 	-- Sleep and ranged ultimates must not acquire a new client-only LOS restriction.
-	if heroOnly(id) or id == "KcmDash" or id == "GamakichiOil" or id == "GamakichiChop" then
-		local destination = if id == "KcmDash" or heroOnly(id) then position else position+Vector3.new(0,.1,0)
+	if id == "Neji64" or heroOnly(id) or id == "KcmDash" or id == "GamakichiOil" or id == "GamakichiChop" then
+		local destination = if id == "Neji64" or id == "KcmDash" or heroOnly(id) then position else position+Vector3.new(0,.1,0)
 		if workspace:Raycast(origin.Position, destination-origin.Position, terrainParams()) then return nil, "Путь перекрыт", position end
 	end
 	if id == "KcmDash" then
@@ -9078,7 +9096,7 @@ end
 
 -- Rank only the actors already tracked for combat. Filter by distance before
 -- projecting, and test sight only if a candidate can improve the current pick.
-local function nearest(origin: Vector3, range: number, ally: boolean, heading: Vector3?,
+local function nearest(id: string, origin: Vector3, range: number, ally: boolean, heading: Vector3?,
 	accept: (Model, Vector3, Vector2) -> boolean, focus: Model?): (Model?, Vector3?, Vector2?)
 	local camera = workspace.CurrentCamera
 	if not camera then return nil, nil, nil end
@@ -9093,7 +9111,7 @@ local function nearest(origin: Vector3, range: number, ally: boolean, heading: V
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if not root or not root:IsA("BasePart") then continue end
 		local offset = root.Position - origin
-		local distance = offset.Magnitude
+		local distance = aimDistance(id, offset, range)
 		if distance > range then continue end
 		-- A hero outranks even a point-blank creep on auto aim. A manual unit
 		-- pick still follows the stick, and ally spells keep their own ordering.
@@ -9281,6 +9299,19 @@ end
 
 -- A touch on a button is never itself a world coordinate. Both preview and
 -- release receive a screen point relative to the same camera and GUI inset.
+function Targeting.TouchGrab(delta: Vector2?): (Model?, Vector3?, Vector2?)
+	local root, range = Targeting.Geometry("Neji64")
+	if not root then return nil, nil, nil end
+	local heading = if delta and delta.Magnitude >= 8 then Camera.MoveDirection(delta.X, delta.Y) else nil
+	local focus = if heading then nil else Targeting.MeleeLock()
+	-- A foreground minion must not replace a selected hero on the second camera ray.
+	return nearest("Neji64", root.Position, range, false, heading, function(model)
+		local kind = model:GetAttribute("EntityKind")
+		return (kind=="Hero" or kind=="Minion" or kind=="Summon")
+			and not model:GetAttribute("SoulHeld") and Targeting.MeleeEligible(model)
+	end, focus)
+end
+
 function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 	local kind = targetKind(id)
 	if kind == "Self" or id == "ObitoTravel" then return nil end
@@ -9302,7 +9333,7 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 		local support = friendlyArea[id] == true
 		local friendly = kind == "Ally" or support
 		local locked = if not friendly and not heading then Targeting.MeleeLock() else nil
-		local _, position, point = nearest(origin, range, friendly, heading, function(model, location, screen)
+		local _, position, point = nearest(id, origin, range, friendly, heading, function(model, location, screen)
 			local role = model:GetAttribute("EntityKind")
 			if role ~= "Hero" and (support or heroOnly(id) or (role ~= "Minion" and role ~= "Summon")) then return false end
 			if support then
@@ -9359,7 +9390,7 @@ local function floorPoint(position: Vector3): Vector3
 end
 
 -- Clicks always evaluate the live pointer. Only the cosmetic preview is capped.
-function Targeting.Preview(id: string, point: Vector2?): string?
+function Targeting.Preview(id: string, point: Vector2?, selected: Model?): string?
 	local now=os.clock()
 	if id==lastId and now<nextPreview then return lastReason end
 	if id=="ObitoTravel" and lastId~=id then View.clear() end
@@ -9371,6 +9402,8 @@ function Targeting.Preview(id: string, point: Vector2?): string?
 	local root,range,radius=Targeting.Geometry(id)
 	local target:any,reason:string?,position:Vector3?
 	if not root then reason="Источник способности недоступен"
+	elseif id=="Neji64" and selected then
+		target, position = selected, selected:GetPivot().Position
 	elseif not point and Input.PreferredInput == Enum.PreferredInput.Touch then reason="Коснитесь цели на поле"
 	elseif Camera.CanAim() then target,reason,position=Targeting.Evaluate(id,point)
 	else reason="Наведите курсор на поле" end
@@ -13382,26 +13415,30 @@ local function flash(frame,start,goal,size,color,duration,alpha)
  Tween:Create(p,TweenInfo.new(duration),{CFrame=goal,Size=size,Transparency=1}):Play()
  Debris:AddItem(p,duration)
 end
-local function ring(parent,frame,radius,width,color)
+local function ring(parent,frame,radius,width,color,field)
  local anchor=part(parent,frame,v(.1,.1,.1),color,1)
  local points={}
  for i=1,4 do
   local a=Instance.new("Attachment")
-  a.CFrame=rot(0,i*math.pi/2,0)*cf(0,0,radius)
+  if field then
+   a.Position=v(if i<=2 then field.halfX else -field.halfX,0,if i==1 or i==4 then field.halfZ else -field.halfZ)
+  else
+   a.CFrame=rot(0,i*math.pi/2,0)*cf(0,0,radius)
+  end
   a.Parent=anchor;points[i]=a
  end
  for i=1,4 do
   local b=Instance.new("Beam")
   b.Attachment0=points[i];b.Attachment1=points[i%4+1]
-  b.CurveSize0=.552285*radius;b.CurveSize1=b.CurveSize0
+  b.CurveSize0=if field then 0 else .552285*radius;b.CurveSize1=b.CurveSize0
   b.Width0=width;b.Width1=width;b.FaceCamera=true;b.LightEmission=.95
   b.Color=ColorSequence.new(color);b.Transparency=NumberSequence.new(.25)
-  b.Segments=14;b.Parent=anchor
+  b.Segments=if field then 1 else 14;b.Parent=anchor
  end
  return anchor
 end
-local function seal(folder,frame,r)
- ring(folder,frame,r,.14,jade)
+local function seal(folder,frame,r,field)
+ ring(folder,frame,r,.14,jade,field)
  ring(folder,frame,r*.93,.055,white)
  ring(folder,frame,r*.48,.09,jade)
  ring(folder,frame,r*.24,.13,jade)
@@ -13516,7 +13553,7 @@ local function play(msg)
   return
  end
  local folder=Instance.new("Folder");folder.Name="EightTrigrams";folder.Parent=workspace
- local duration=if id=="NejiSpin" then D.Spells.NejiSpin.duration elseif id=="Neji64" then 2.2 else 8
+ local duration=D.Spells[id].duration
  Debris:AddItem(folder,duration+.2)
  local updateSpin
  local counter
@@ -13525,7 +13562,9 @@ local function play(msg)
   updateSpin=spin(folder,m,root)
  else
   local hp=m:FindFirstChildOfClass("Humanoid")
-  seal(folder,cf(msg.point-v(0,root.Size.Y*.5+(if hp then hp.HipHeight else 2)-.13,0)),if id=="Neji64" then 10 else 21.5)
+  local field=if id=="Neji128" then D.Field else nil
+  local base=cf(msg.point-v(0,root.Size.Y*.5+(if hp then hp.HipHeight else 2)-.13,0))
+  seal(folder,base,if field then math.min(field.halfX,field.halfZ) else 10,field)
   if id=="Neji64" and msg.target and msg.target:FindFirstChild("HumanoidRootPart") then
    local board=Instance.new("BillboardGui")
    board.Adornee=msg.target.HumanoidRootPart;board.Size=UDim2.fromOffset(72,38)
@@ -13550,7 +13589,7 @@ local function play(msg)
    end
    local camera=workspace.CurrentCamera
    counter.Visible=camera~=nil and (camera.Focus.Position-msg.target:GetPivot().Position).Magnitude<=80
-   local n=math.clamp(math.floor((t-.1)/.125),0,16)
+   local n=math.clamp(1+math.floor(t/D.Palms.interval),0,D.Palms.pulses)
    if n>last and msg.target.Parent then
     counter.Text=tostring(n*4)
     last=n
@@ -14589,14 +14628,14 @@ return table.freeze({uri="rbxassetid://84591934473492",regions=table.freeze(regi
 					<Item class="ModuleScript" referent="RBXB36E913B07A74C6CB7542B0A6DB97203">
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
-							<ProtectedString name="Source">--!strict
+							<ProtectedString name="Source"><![CDATA[--!strict
 type Pose={[string]:CFrame}
 local D=require(game.ReplicatedStorage.Shared.Abilities.NejiDefinitions)
 local clip=require(script.Parent.PoseClipBank)(require(script.Parent.NejiClips))
 local attacks={"A","B","C"}
 local function strike(index:number,t:number,hit:number):Pose
  local peak=if index==2 then .47 else .6
- local phase=if t&lt;hit then peak*t/hit else peak+(1-peak)*(t-hit)/(1-hit)
+ local phase=if t<hit then peak*t/hit else peak+(1-peak)*(t-hit)/(1-hit)
  return clip(attacks[index],phase)
 end
 local function sample(m:Model,now:number,key:string,t:number,serial:number?,contact:number?,attackAt:number):Pose?
@@ -14608,31 +14647,30 @@ local function sample(m:Model,now:number,key:string,t:number,serial:number?,cont
   local phase=D.spinTurns(elapsed)*math.pi*2
   local p=clip("Spin",.5-.5*math.cos(phase))
   p.Root=CFrame.new(0,-.12-.045*math.cos(phase*2),0)*CFrame.Angles(0,phase,0)
-  if elapsed&lt;.14 then
+  if elapsed<.14 then
    local start=clip("Ready",0)
    local u=elapsed/.14
    for joint,frame in p do p[joint]=start[joint]:Lerp(frame,u*u*(3-2*u)) end
   end
   return p
  elseif cast=="Neji64" then
-  if elapsed&lt;.1 then return clip("Stance",elapsed*5) end
-  local cycle=math.min(15.999,(elapsed-.1)/.125)
+  local cycle=math.min(D.Palms.pulses-.001,elapsed/D.Palms.interval+.76)
   return strike(1+math.floor(cycle)%2,cycle%1,.76)
  elseif cast=="Neji128" then
-  if elapsed&lt;.2 then return clip("Stance",elapsed*3) end
-  local cycle=(elapsed-.2)/.3
+  if elapsed<.2 then return clip("Stance",elapsed*3) end
+  local cycle=(elapsed-.2)/D.Field.interval
   return strike(1+math.floor(cycle)%3,cycle%1,.48)
  elseif cast=="NejiPalm" or cast=="NejiTwin" then
   return clip(tostring(cast),elapsed*(if cast=="NejiPalm" then .84 else 1.97))
  elseif cast=="NejiBurst" then return clip("Stance",elapsed/.7)
  end
  local eyeAt=m:GetAttribute("NejiEyeAt")
- if typeof(eyeAt)=="number" and eyeAt&gt;=attackAt and now-eyeAt&lt;.48 then return clip("Seal",(now-eyeAt)/.48,key=="Run") end
+ if typeof(eyeAt)=="number" and eyeAt>=attackAt and now-eyeAt<.48 then return clip("Seal",(now-eyeAt)/.48,key=="Run") end
  if contact and serial then return strike(1+(serial-1)%3,t,contact) end
  return nil
 end
 return {sample=sample}
-</ProtectedString>
+]]></ProtectedString>
 							<string name="ScriptGuid">{88FF7E91-D1EE-4411-9B07-A22BFF59B2E4}</string>
 							<BinaryString name="AttributesSerialize"></BinaryString>
 							<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -25111,7 +25149,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 		if direct then
 			Controller.CancelCloneCommand()
 			local target = nil
-			if keyboard and direct=="KakashiNinken" then
+			if keyboard and (direct=="KakashiNinken" or direct=="Neji64") then
 				local aimed,reason=Targeting.Evaluate(direct)
 				if not reason then target=aimed end
 			end
@@ -52931,7 +52969,21 @@ return table.freeze(D)
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 -- Oshd / Naruto Legend 1.7a. Distances are Warcraft units.
+local studs=require("./WorldUnits").toStuds
 local D = {}
+D.Palms=table.freeze({pulses=16,interval=.14})
+-- gg_rct_128 is axis aligned. Use its half-extents for both the field and the outline.
+D.Field=table.freeze({halfX=studs(352),halfZ=studs(336),step=studs(100),push=studs(30),interval=.3})
+function D.inField(x:number,z:number):boolean
+ return math.abs(x)<=D.Field.halfX and math.abs(z)<=D.Field.halfZ
+end
+function D.fieldDamage(agi:number):number
+ return 10+.5*agi
+end
+function D.fieldBurn(int:number):number
+ -- B029 subtracts INT * .23, then adds 20 to the victim in the original trigger.
+ return .23*int-20
+end
 D.GroupKeys={"One","Two","Three","Four","Five","Six","Seven"}
 D.ActionKeys={}
 D.Groups={} :: {{name:string,ids:{string}}}
@@ -52958,9 +53010,9 @@ function D.spinTurns(elapsed:number):number
 end
 add("NejiPalm","Хакке Кушо","Point",300,200,75,25,.45,"Удар ладонью в выбранном направлении. Волна отбрасывает и оглушает на 1,5 с. Бьякуган сжигает чакру. На V ранге доступен Хасангеки.")
 add("NejiEye","Бьякуган","Self",0,0,10,.5,.24,"Видит врагов в кустах и за стенами. Джукен даёт 18–27% шанса нанести 1,5 × ловкость и сжечь чакру. 10 чакры/с. Колесо вверх — вдаль на 5–8 с, вниз — вокруг.")
-add("Neji64","64 ладони","Enemy",96,0,120,80,2.2,"16 серий по 4 касания. Бьякуган сжигает чакру. После серии цель оглушена на 3 с и ещё 3 с не может применять техники.")
+add("Neji64","64 ладони","Enemy",96,0,120,80,2.2,"Сразу захватывает противника и наносит 16 серий по 4 касания. Бьякуган сжигает чакру. После серии цель оглушена на 3 с и ещё 3 с не может применять техники.")
 add("NejiBurst","Джукенпо","Self",0,240,150,50,.7,"Блокирует урон на 0,7 с. Расширяющаяся волна чакры отбрасывает врагов вокруг Неджи.")
-add("Neji128","128 ладоней","Self",0,344,120,60,8,"В течение 8 с Неджи сам атакует врагов в круге. Уклоняется от физических атак и получает на 80% меньше урона от техник.")
+add("Neji128","128 ладоней","Self",0,0,120,60,8,"На 8 с создаёт неподвижное поле. Каждые 0,3 с бьёт одного случайного врага и отталкивает от центра. Без целей возвращается в центр. Уклоняется от физических атак и получает на 80% меньше урона от техник.")
 add("NejiTwin","Хасангеки","Self",0,300,175,25,.45,"Усиленный двойной удар прямо перед собой. Отбрасывает по широкой дуге и оглушает на 0,9 с. Общий откат с Кушо.","NejiPalm")
 add("NejiSight","Режим обзора","Self",0,0,0,.3,0,"Круговой обзор или дальний взгляд на 5–8 с.","NejiEye")
 function D.switchSight(wheel:number,forward:boolean):boolean
@@ -72377,6 +72429,8 @@ local Resource=require(script.Parent.NarutoAbilityService)
 local Combat=require(script.Parent.CombatService)
 local Field=require(script.Parent.KakashiField)
 local Targets=require(script.Parent.AbilityTargetService)
+local Strike=require(script.Parent.MeleeStrike)
+local Grid=require(script.Parent.UnitGrid)
 local Knockback=require(script.Parent.KnockbackService)
 local Neji={Visual=Instance.new("BindableEvent")}
 local active={}
@@ -72391,7 +72445,7 @@ local function burn(target,amount)
  local player=Players:GetPlayerFromCharacter(target)
  local session=player and Resource.Get(player)
  if session and player.Character==target then
-  session.pool.mana=math.max(0,session.pool.mana-amount)
+  session.pool.mana=math.clamp(session.pool.mana-amount,0,session.pool.maximum)
   session.nextPublish=0
  end
 end
@@ -72400,11 +72454,15 @@ local function blind(m)
  m:SetAttribute("NejiEyeRank",nil)
  m:SetAttribute("NejiEyeUntil",nil)
 end
+local function dropHold(s)
+ if s.drop then s.drop();s.drop=nil end
+end
 local function release(m)
  local state=active[m]
  if not state then return end
  active[m]=nil
  state.died:Disconnect()
+ dropHold(state)
  blind(m)
  m:SetAttribute("NejiForward",nil)
  m:SetAttribute("NejiCast",nil)
@@ -72436,6 +72494,7 @@ local function finish(m,s)
  if active[m]~=s or not s.cast then return end
  if s.cast=="NejiSpin" then resetClock(m,"NejiSpin",s.rank,s.free) end
  if s.lock and s.f.castLockUntil==s.lock then Fighters.LockCast(s.f,0) end
+ dropHold(s)
  s.cast=nil;s.lock=nil
  m:SetAttribute("NejiGuardUntil",nil)
  m:SetAttribute("NejiCast",nil)
@@ -72485,19 +72544,62 @@ end
 local function step(f,point,enemy)
  local root=f.root
  local params=RaycastParams.new()
- params.FilterDescendantsInstances={f.character,enemy}
+ params.ExcludeInstances=if enemy then {f.character,enemy} else {f.character}
  params.CollisionGroup=root.CollisionGroup
  params.RespectCanCollide=true
  local floor=workspace:Raycast(point+Vector3.yAxis*3,-Vector3.yAxis*10,params)
  if not floor or floor.Normal.Y<.55 then return false end
  local goal=floor.Position+Vector3.yAxis*(f.humanoid.HipHeight+root.Size.Y*.5)
  local delta=goal-root.Position
- if delta.Magnitude>46 or math.abs(delta.Y)>4 then return false end
+ if math.abs(delta.Y)>4 then return false end
  if delta.Magnitude>.05 and workspace:Blockcast(root.CFrame,Vector3.new(1.8,3,1.8),delta,params) then return false end
  local look=if enemy then (enemy.HumanoidRootPart.Position-goal)*Vector3.new(1,0,1) else root.CFrame.LookVector
  root.AssemblyLinearVelocity=Vector3.zero
  root.CFrame=CFrame.lookAt(goal,goal+(if look.Magnitude>.01 then look else root.CFrame.LookVector))
  return true
+end
+local function fieldPulse(f,origin,agi,int)
+ local m,cfg=f.character,D.Field
+ local choices={}
+ Grid.refresh(clock())
+ Grid.near(origin,math.max(cfg.halfX,cfg.halfZ),function(model,root)
+  local delta=root.Position-origin
+  if model~=m and D.inField(delta.X,delta.Z) and valid(m,model) then
+   table.insert(choices,model)
+  end
+ end)
+ -- Random order without replacement. An inaccessible enemy cannot eat a tick.
+ while #choices>0 do
+  local i=math.random(#choices)
+  local enemy=choices[i]
+  choices[i]=choices[#choices]
+  choices[#choices]=nil
+  if not visible(m,enemy,origin) then continue end
+  local root=enemy.HumanoidRootPart
+  local pos=root.Position
+  local radial=(pos-origin)*Vector3.new(1,0,1)
+  local out=if radial.Magnitude>.01 then radial.Unit else Vector3.xAxis
+  if not step(f,pos-out*cfg.step,enemy) then continue end
+  Grid.touch(m)
+  local hp=enemy:FindFirstChildOfClass("Humanoid")
+  if not hp or Damage.Apply(m,hp,D.fieldDamage(agi),"Pure")<=0 then return end
+  fx(m,"Strike",pos,enemy)
+  if hp.Health<=0 or not root.Parent then return end
+  if m:GetAttribute("NejiEye") then burn(enemy,D.fieldBurn(int)) end
+  if not root.Anchored then
+   local victim=Fighters.Get(enemy)
+   if victim and victim.player then Fighters.LeaseNetworkOwnership(victim,clock()+.12) end
+   local params=RaycastParams.new()
+   params.ExcludeInstances={m,enemy}
+   params.RespectCanCollide=true
+   params.CollisionGroup=root.CollisionGroup
+   Knockback.Slide(enemy,root,out,cfg.push,params)
+   root.CFrame=CFrame.lookAt(root.Position,root.Position-out)
+   Grid.touch(enemy)
+  end
+  return
+ end
+ if (f.root.Position-origin).Magnitude>.5 and step(f,origin,nil) then Grid.touch(m) end
 end
 local function spin(m,s,now,origin,rank,agi,waitFor)
  local cfg=D.Spin
@@ -72548,7 +72650,7 @@ local function spin(m,s,now,origin,rank,agi,waitFor)
   end
  end
 end
-local function perform(m,s,now,spell,rank,enemy)
+local function perform(m,s,now,spell,rank,enemy,victim)
  local f=s.f
  local id=spell.id
  local origin=f.root.Position
@@ -72587,19 +72689,22 @@ local function perform(m,s,now,spell,rank,enemy)
   end
   waitFor(.7)
  elseif id=="Neji64" then
-  local victim=Fighters.GetOrCreate(enemy)
-  if not victim then return end
-  Fighters.StunSpell(victim,.32)
   local life=enemy:GetAttribute("LifeId")
   local power,drain=D.pulse64(rank,agi,int)
-  for i=1,16 do
-   if not waitFor(.1+i*.125) or life~=enemy:GetAttribute("LifeId") or not valid(m,enemy)
-    or (victim.root.Position-f.root.Position).Magnitude>8 or not visible(m,enemy,f.root.Position) then return end
+  local cfg=D.Palms
+  local leash=math.max(8,(victim.root.Position-origin).Magnitude+1)
+  s.drop=Fighters.HoldForChannel(victim,s.lock)
+  for i=1,cfg.pulses do
+   if not waitFor((i-1)*cfg.interval) or victim.releaseHold~=s.drop
+    or life~=enemy:GetAttribute("LifeId") or not valid(m,enemy)
+    or (victim.root.Position-f.root.Position).Magnitude>leash
+    or not visible(m,enemy,f.root.Position) then return end
    if Damage.Apply(m,victim.humanoid,power,"Pure",i==1)<=0 then return end
    if m:GetAttribute("NejiEye") then burn(enemy,drain) end
    if victim.humanoid.Health<=0 then return end
-   Fighters.StunSpell(victim,if i==16 then 3 else .28)
-   if i==16 then
+   if i==cfg.pulses then
+    Fighters.StunSpell(victim,3)
+    dropHold(s)
     local untilAt=clock()+6
     enemy:SetAttribute("NejiSilenceUntil",untilAt)
     task.delay(6,function()
@@ -72609,24 +72714,13 @@ local function perform(m,s,now,spell,rank,enemy)
   end
   waitFor(spell.duration)
  elseif id=="Neji128" then
-  for i=1,26 do
-   if i==7 and waitFor(2) then voice(m,"Neji128End") end
-   if not waitFor(.3*i) then return end
-   local choices=Field.near(m,origin,studs(spell.radius))
-   local target=if #choices>0 then choices[math.random(#choices)] else nil
-   if not target then
-    if (f.root.Position-origin).Magnitude>.5 then step(f,origin,nil) end
-   elseif visible(m,target,origin) then
-    local pos=target.HumanoidRootPart.Position
-    local delta=(origin-pos)*Vector3.new(1,0,1)
-    local offset=if delta.Magnitude>.2 then delta.Unit else -f.root.CFrame.LookVector
-    if step(f,pos+offset*3.65,target) then
-     Field.hit(m,target,10+.5*agi,0,true)
-     fx(m,"Strike",pos,target)
-    end
-   end
+  local interval=D.Field.interval
+  for i=1,math.floor(spell.duration/interval) do
+   if i==math.ceil(2/interval) and waitFor(2) then voice(m,"Neji128End") end
+   if not waitFor(interval*i) then return end
+   fieldPulse(f,origin,agi,int)
   end
-  waitFor(8)
+  waitFor(spell.duration)
  end
 end
 function Neji.TryCast(player,id,now,target)
@@ -72648,15 +72742,19 @@ function Neji.TryCast(player,id,now,target)
  if session.pool.mana<cost then return false,"Mana" end
  local origin=f.root.Position
  local point=origin
+ local victim
  if spell.target=="Enemy" then
   if typeof(target)~="Instance" or not target:IsA("Model") or not valid(m,target) then return false,"Target" end
   point=target.HumanoidRootPart.Position
-  if not visible(m,target,origin) then return false,"Target" end
+  if not visible(m,target,origin) then return false,"Blocked" end
+  if not Strike.inCastRange(f,target,now,studs(spell.range)) then return false,"Range" end
+  victim=Fighters.GetOrCreate(target)
+  if not victim or victim.logic.holdUntil then return false,"Target" end
  elseif spell.target=="Point" then
   if typeof(target)~="Vector3" then return false,"Target" end
   point=target
+  if not ((point-origin).Magnitude<=studs(spell.range)) then return false,"Range" end
  end
- if not ((point-origin).Magnitude<=studs(spell.range)) then return false,"Range" end
  if not s then
   s={player=player,f=f,session=session,died=f.humanoid.Died:Once(function() release(m) end)}
   active[m]=s
@@ -72678,7 +72776,7 @@ function Neji.TryCast(player,id,now,target)
  voice(m,id)
  fx(m,id,origin,if id=="Neji64" then target else nil)
  task.spawn(function()
-  local ok,err=pcall(perform,m,s,now,spell,rank,target)
+  local ok,err=pcall(perform,m,s,now,spell,rank,target,victim)
   if s.at==now then finish(m,s) end
   if not ok then warn("Neji",id,err) end
  end)
@@ -336392,13 +336490,15 @@ local function lead(fighter: Fighters.Fighter): Vector3?
 	return fighter.root.Position + motion.Unit * speed * Config.ViewDelay
 end
 
-local function startPoint(fighter: Fighters.Fighter, lock: Lock, now: number): Vector3?
+local function startPoint(fighter: Fighters.Fighter, lock: Lock, now: number, castRange: number?): Vector3?
 	local from = fighter.root.Position
 	local ahead = lead(fighter)
-	local reach, radius = fighter.profile.MaxTargetDistance, bodyRadius(lock.model)
+	local reach = castRange or fighter.profile.MaxTargetDistance
+	local radius = if castRange then 0 else bodyRadius(lock.model)
+	local tolerance = if castRange then 0 else Rules.StartTolerance
 	local function within(origin: Vector3, position: Vector3): boolean
 		local offset = position - origin
-		return Rules.withinReach(offset.X, offset.Y, offset.Z, reach, radius, Rules.StartTolerance)
+		return Rules.withinReach(offset.X, offset.Y, offset.Z, reach, radius, tolerance)
 	end
 	local function close(position: Vector3): boolean
 		return within(from, position) or (ahead ~= nil and within(ahead, position))
@@ -336414,6 +336514,18 @@ local function startPoint(fighter: Fighters.Fighter, lock: Lock, now: number): V
 	if not point or not clearSight(fighter.character, lock.model, from, present) then return nil end
 	local speed = math.max(lock.hp.WalkSpeed, Fighters.GetWalkSpeed(lock.model))
 	return if ((point - present) * flat).Magnitude <= Rules.runAllowance(speed, rewind) then point else nil
+end
+
+-- Targeted melee techniques share the server's view-delay correction, but
+-- have an explicit cast radius and must not inherit the basic attack bonus.
+function Strike.inCastRange(fighter: Fighters.Fighter, target: Model, now: number, reach: number): boolean
+	local lock = snapshot(target)
+	if not lock or not attackable(fighter.character, target) then return false end
+	local delta = lock.body.Position - fighter.root.Position
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, 0, Rules.Leash) then return false end
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, 0, 0)
+		and History.jumped(target, now - Strike.rewind(fighter), now, lock.body.Position) then return false end
+	return startPoint(fighter, lock, now, reach) ~= nil
 end
 
 -- A reliable attack input can reach the server before the last physics

@@ -13,6 +13,8 @@ local Resource=require(script.Parent.NarutoAbilityService)
 local Combat=require(script.Parent.CombatService)
 local Field=require(script.Parent.KakashiField)
 local Targets=require(script.Parent.AbilityTargetService)
+local Strike=require(script.Parent.MeleeStrike)
+local Grid=require(script.Parent.UnitGrid)
 local Knockback=require(script.Parent.KnockbackService)
 local Neji={Visual=Instance.new("BindableEvent")}
 local active={}
@@ -27,7 +29,7 @@ local function burn(target,amount)
  local player=Players:GetPlayerFromCharacter(target)
  local session=player and Resource.Get(player)
  if session and player.Character==target then
-  session.pool.mana=math.max(0,session.pool.mana-amount)
+  session.pool.mana=math.clamp(session.pool.mana-amount,0,session.pool.maximum)
   session.nextPublish=0
  end
 end
@@ -36,11 +38,15 @@ local function blind(m)
  m:SetAttribute("NejiEyeRank",nil)
  m:SetAttribute("NejiEyeUntil",nil)
 end
+local function dropHold(s)
+ if s.drop then s.drop();s.drop=nil end
+end
 local function release(m)
  local state=active[m]
  if not state then return end
  active[m]=nil
  state.died:Disconnect()
+ dropHold(state)
  blind(m)
  m:SetAttribute("NejiForward",nil)
  m:SetAttribute("NejiCast",nil)
@@ -72,6 +78,7 @@ local function finish(m,s)
  if active[m]~=s or not s.cast then return end
  if s.cast=="NejiSpin" then resetClock(m,"NejiSpin",s.rank,s.free) end
  if s.lock and s.f.castLockUntil==s.lock then Fighters.LockCast(s.f,0) end
+ dropHold(s)
  s.cast=nil;s.lock=nil
  m:SetAttribute("NejiGuardUntil",nil)
  m:SetAttribute("NejiCast",nil)
@@ -121,19 +128,62 @@ end
 local function step(f,point,enemy)
  local root=f.root
  local params=RaycastParams.new()
- params.FilterDescendantsInstances={f.character,enemy}
+ params.ExcludeInstances=if enemy then {f.character,enemy} else {f.character}
  params.CollisionGroup=root.CollisionGroup
  params.RespectCanCollide=true
  local floor=workspace:Raycast(point+Vector3.yAxis*3,-Vector3.yAxis*10,params)
  if not floor or floor.Normal.Y<.55 then return false end
  local goal=floor.Position+Vector3.yAxis*(f.humanoid.HipHeight+root.Size.Y*.5)
  local delta=goal-root.Position
- if delta.Magnitude>46 or math.abs(delta.Y)>4 then return false end
+ if math.abs(delta.Y)>4 then return false end
  if delta.Magnitude>.05 and workspace:Blockcast(root.CFrame,Vector3.new(1.8,3,1.8),delta,params) then return false end
  local look=if enemy then (enemy.HumanoidRootPart.Position-goal)*Vector3.new(1,0,1) else root.CFrame.LookVector
  root.AssemblyLinearVelocity=Vector3.zero
  root.CFrame=CFrame.lookAt(goal,goal+(if look.Magnitude>.01 then look else root.CFrame.LookVector))
  return true
+end
+local function fieldPulse(f,origin,agi,int)
+ local m,cfg=f.character,D.Field
+ local choices={}
+ Grid.refresh(clock())
+ Grid.near(origin,math.max(cfg.halfX,cfg.halfZ),function(model,root)
+  local delta=root.Position-origin
+  if model~=m and D.inField(delta.X,delta.Z) and valid(m,model) then
+   table.insert(choices,model)
+  end
+ end)
+ -- Random order without replacement. An inaccessible enemy cannot eat a tick.
+ while #choices>0 do
+  local i=math.random(#choices)
+  local enemy=choices[i]
+  choices[i]=choices[#choices]
+  choices[#choices]=nil
+  if not visible(m,enemy,origin) then continue end
+  local root=enemy.HumanoidRootPart
+  local pos=root.Position
+  local radial=(pos-origin)*Vector3.new(1,0,1)
+  local out=if radial.Magnitude>.01 then radial.Unit else Vector3.xAxis
+  if not step(f,pos-out*cfg.step,enemy) then continue end
+  Grid.touch(m)
+  local hp=enemy:FindFirstChildOfClass("Humanoid")
+  if not hp or Damage.Apply(m,hp,D.fieldDamage(agi),"Pure")<=0 then return end
+  fx(m,"Strike",pos,enemy)
+  if hp.Health<=0 or not root.Parent then return end
+  if m:GetAttribute("NejiEye") then burn(enemy,D.fieldBurn(int)) end
+  if not root.Anchored then
+   local victim=Fighters.Get(enemy)
+   if victim and victim.player then Fighters.LeaseNetworkOwnership(victim,clock()+.12) end
+   local params=RaycastParams.new()
+   params.ExcludeInstances={m,enemy}
+   params.RespectCanCollide=true
+   params.CollisionGroup=root.CollisionGroup
+   Knockback.Slide(enemy,root,out,cfg.push,params)
+   root.CFrame=CFrame.lookAt(root.Position,root.Position-out)
+   Grid.touch(enemy)
+  end
+  return
+ end
+ if (f.root.Position-origin).Magnitude>.5 and step(f,origin,nil) then Grid.touch(m) end
 end
 local function spin(m,s,now,origin,rank,agi,waitFor)
  local cfg=D.Spin
@@ -184,7 +234,7 @@ local function spin(m,s,now,origin,rank,agi,waitFor)
   end
  end
 end
-local function perform(m,s,now,spell,rank,enemy)
+local function perform(m,s,now,spell,rank,enemy,victim)
  local f=s.f
  local id=spell.id
  local origin=f.root.Position
@@ -223,19 +273,22 @@ local function perform(m,s,now,spell,rank,enemy)
   end
   waitFor(.7)
  elseif id=="Neji64" then
-  local victim=Fighters.GetOrCreate(enemy)
-  if not victim then return end
-  Fighters.StunSpell(victim,.32)
   local life=enemy:GetAttribute("LifeId")
   local power,drain=D.pulse64(rank,agi,int)
-  for i=1,16 do
-   if not waitFor(.1+i*.125) or life~=enemy:GetAttribute("LifeId") or not valid(m,enemy)
-    or (victim.root.Position-f.root.Position).Magnitude>8 or not visible(m,enemy,f.root.Position) then return end
+  local cfg=D.Palms
+  local leash=math.max(8,(victim.root.Position-origin).Magnitude+1)
+  s.drop=Fighters.HoldForChannel(victim,s.lock)
+  for i=1,cfg.pulses do
+   if not waitFor((i-1)*cfg.interval) or victim.releaseHold~=s.drop
+    or life~=enemy:GetAttribute("LifeId") or not valid(m,enemy)
+    or (victim.root.Position-f.root.Position).Magnitude>leash
+    or not visible(m,enemy,f.root.Position) then return end
    if Damage.Apply(m,victim.humanoid,power,"Pure",i==1)<=0 then return end
    if m:GetAttribute("NejiEye") then burn(enemy,drain) end
    if victim.humanoid.Health<=0 then return end
-   Fighters.StunSpell(victim,if i==16 then 3 else .28)
-   if i==16 then
+   if i==cfg.pulses then
+    Fighters.StunSpell(victim,3)
+    dropHold(s)
     local untilAt=clock()+6
     enemy:SetAttribute("NejiSilenceUntil",untilAt)
     task.delay(6,function()
@@ -245,24 +298,13 @@ local function perform(m,s,now,spell,rank,enemy)
   end
   waitFor(spell.duration)
  elseif id=="Neji128" then
-  for i=1,26 do
-   if i==7 and waitFor(2) then voice(m,"Neji128End") end
-   if not waitFor(.3*i) then return end
-   local choices=Field.near(m,origin,studs(spell.radius))
-   local target=if #choices>0 then choices[math.random(#choices)] else nil
-   if not target then
-    if (f.root.Position-origin).Magnitude>.5 then step(f,origin,nil) end
-   elseif visible(m,target,origin) then
-    local pos=target.HumanoidRootPart.Position
-    local delta=(origin-pos)*Vector3.new(1,0,1)
-    local offset=if delta.Magnitude>.2 then delta.Unit else -f.root.CFrame.LookVector
-    if step(f,pos+offset*3.65,target) then
-     Field.hit(m,target,10+.5*agi,0,true)
-     fx(m,"Strike",pos,target)
-    end
-   end
+  local interval=D.Field.interval
+  for i=1,math.floor(spell.duration/interval) do
+   if i==math.ceil(2/interval) and waitFor(2) then voice(m,"Neji128End") end
+   if not waitFor(interval*i) then return end
+   fieldPulse(f,origin,agi,int)
   end
-  waitFor(8)
+  waitFor(spell.duration)
  end
 end
 function Neji.TryCast(player,id,now,target)
@@ -284,15 +326,19 @@ function Neji.TryCast(player,id,now,target)
  if session.pool.mana<cost then return false,"Mana" end
  local origin=f.root.Position
  local point=origin
+ local victim
  if spell.target=="Enemy" then
   if typeof(target)~="Instance" or not target:IsA("Model") or not valid(m,target) then return false,"Target" end
   point=target.HumanoidRootPart.Position
-  if not visible(m,target,origin) then return false,"Target" end
+  if not visible(m,target,origin) then return false,"Blocked" end
+  if not Strike.inCastRange(f,target,now,studs(spell.range)) then return false,"Range" end
+  victim=Fighters.GetOrCreate(target)
+  if not victim or victim.logic.holdUntil then return false,"Target" end
  elseif spell.target=="Point" then
   if typeof(target)~="Vector3" then return false,"Target" end
   point=target
+  if not ((point-origin).Magnitude<=studs(spell.range)) then return false,"Range" end
  end
- if not ((point-origin).Magnitude<=studs(spell.range)) then return false,"Range" end
  if not s then
   s={player=player,f=f,session=session,died=f.humanoid.Died:Once(function() release(m) end)}
   active[m]=s
@@ -314,7 +360,7 @@ function Neji.TryCast(player,id,now,target)
  voice(m,id)
  fx(m,id,origin,if id=="Neji64" then target else nil)
  task.spawn(function()
-  local ok,err=pcall(perform,m,s,now,spell,rank,target)
+  local ok,err=pcall(perform,m,s,now,spell,rank,target,victim)
   if s.at==now then finish(m,s) end
   if not ok then warn("Neji",id,err) end
  end)

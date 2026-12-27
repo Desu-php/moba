@@ -48,4 +48,18 @@ for i=1,3 do
  local damage,burn=D.pulse64(i,50,40)
  assert(math.abs(16*damage-192*i)<.001 and 16*burn==80+120*i)
 end
-print("Neji: 30 levels, ranks, actions, shared cooldown, costs, 64 palms and shop OK")
+local melee=require("../src/shared/Combat/BasicAttackRules")
+local reach=studs(D.Spells.Neji64.range)
+assert(reach==6 and melee.withinReach(6,2,0,reach,0,0))
+assert(not melee.withinReach(6.01,0,0,reach,0,0) and not melee.withinReach(0,4,0,reach,0,0))
+assert(D.Palms.pulses*4==64 and (D.Palms.pulses-1)*D.Palms.interval<D.Spells.Neji64.duration)
+assert(D.Field.halfX==22 and D.Field.halfZ==21)
+for _,sign in {-1,1} do
+ assert(D.inField(sign*22,21) and D.inField(22,sign*21))
+ assert(not D.inField(sign*22.01,0) and not D.inField(0,sign*21.01))
+end
+assert(D.Field.step==6.25 and D.Field.push==1.875)
+assert(math.floor(D.Spells.Neji128.duration/D.Field.interval)==26)
+assert(D.fieldDamage(50)==35 and D.fieldBurn(100)==3)
+assert(math.abs(D.fieldBurn(40)+10.8)<1e-6)
+print("Neji: levels, cooldowns, costs, 64 palms, 128 field and shop OK")

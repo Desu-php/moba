@@ -130,8 +130,13 @@ local function preview(g:Gesture,now:number)
 	if g.cancel or g.status[g.index].reason or not id then
 		Targeting.Clear()
 	else
-		local point=Targeting.TouchPoint(id,g.delta)
-		if point then Targeting.Preview(id,point) else Targeting.Clear() end
+		if id=="Neji64" then
+			local target,_,point=Targeting.TouchGrab(g.delta)
+			if point then Targeting.Preview(id,point,target) else Targeting.Clear() end
+		else
+			local point=Targeting.TouchPoint(id,g.delta)
+			if point then Targeting.Preview(id,point) else Targeting.Clear() end
+		end
 	end
 	g.nextPreview=now+(if g.delta then 1/30 else .06)
 end

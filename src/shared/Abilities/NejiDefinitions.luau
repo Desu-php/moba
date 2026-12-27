@@ -1,6 +1,20 @@
 --!strict
 -- Oshd / Naruto Legend 1.7a. Distances are Warcraft units.
+local studs=require("./WorldUnits").toStuds
 local D = {}
+D.Palms=table.freeze({pulses=16,interval=.14})
+-- gg_rct_128 is axis aligned. Use its half-extents for both the field and the outline.
+D.Field=table.freeze({halfX=studs(352),halfZ=studs(336),step=studs(100),push=studs(30),interval=.3})
+function D.inField(x:number,z:number):boolean
+ return math.abs(x)<=D.Field.halfX and math.abs(z)<=D.Field.halfZ
+end
+function D.fieldDamage(agi:number):number
+ return 10+.5*agi
+end
+function D.fieldBurn(int:number):number
+ -- B029 subtracts INT * .23, then adds 20 to the victim in the original trigger.
+ return .23*int-20
+end
 D.GroupKeys={"One","Two","Three","Four","Five","Six","Seven"}
 D.ActionKeys={}
 D.Groups={} :: {{name:string,ids:{string}}}
@@ -27,9 +41,9 @@ function D.spinTurns(elapsed:number):number
 end
 add("NejiPalm","Хакке Кушо","Point",300,200,75,25,.45,"Удар ладонью в выбранном направлении. Волна отбрасывает и оглушает на 1,5 с. Бьякуган сжигает чакру. На V ранге доступен Хасангеки.")
 add("NejiEye","Бьякуган","Self",0,0,10,.5,.24,"Видит врагов в кустах и за стенами. Джукен даёт 18–27% шанса нанести 1,5 × ловкость и сжечь чакру. 10 чакры/с. Колесо вверх — вдаль на 5–8 с, вниз — вокруг.")
-add("Neji64","64 ладони","Enemy",96,0,120,80,2.2,"16 серий по 4 касания. Бьякуган сжигает чакру. После серии цель оглушена на 3 с и ещё 3 с не может применять техники.")
+add("Neji64","64 ладони","Enemy",96,0,120,80,2.2,"Сразу захватывает противника и наносит 16 серий по 4 касания. Бьякуган сжигает чакру. После серии цель оглушена на 3 с и ещё 3 с не может применять техники.")
 add("NejiBurst","Джукенпо","Self",0,240,150,50,.7,"Блокирует урон на 0,7 с. Расширяющаяся волна чакры отбрасывает врагов вокруг Неджи.")
-add("Neji128","128 ладоней","Self",0,344,120,60,8,"В течение 8 с Неджи сам атакует врагов в круге. Уклоняется от физических атак и получает на 80% меньше урона от техник.")
+add("Neji128","128 ладоней","Self",0,0,120,60,8,"На 8 с создаёт неподвижное поле. Каждые 0,3 с бьёт одного случайного врага и отталкивает от центра. Без целей возвращается в центр. Уклоняется от физических атак и получает на 80% меньше урона от техник.")
 add("NejiTwin","Хасангеки","Self",0,300,175,25,.45,"Усиленный двойной удар прямо перед собой. Отбрасывает по широкой дуге и оглушает на 0,9 с. Общий откат с Кушо.","NejiPalm")
 add("NejiSight","Режим обзора","Self",0,0,0,.3,0,"Круговой обзор или дальний взгляд на 5–8 с.","NejiEye")
 function D.switchSight(wheel:number,forward:boolean):boolean

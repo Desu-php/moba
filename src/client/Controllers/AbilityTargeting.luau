@@ -9,6 +9,7 @@ local Input = game:GetService("UserInputService")
 local Camera = require(script.Parent.CameraController)
 local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Rules = require(Shared.Combat.BasicAttackRules)
 local Selection = require(Shared.Combat.MeleeSelection)
 local Fountain = require(Shared.Game.FountainZone)
 local Avatar = require(Shared.Config.KuramaAvatarConfig)
@@ -179,6 +180,12 @@ function Targeting.Geometry(id: string): (BasePart?, number, number)
 	if id=="SasukeGenjutsu" and model and model:GetAttribute("SasukeMode")==3 then range=500 end
 	return if root and root:IsA("BasePart") then root else nil, Units.toStuds(range), Units.toStuds(radius)
 end
+local function aimDistance(id: string, delta: Vector3, range: number): number
+	if id ~= "Neji64" then return delta.Magnitude end
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, range, 0, 0) then return math.huge end
+	return math.min(range, (delta * Vector3.new(1,0,1)).Magnitude)
+end
+
 -- Probe actual visible surfaces just outside the pointer. A wall blocks each ray
 -- independently and a ground-targeted cast never enters this path.
 local function assistedHit(id: string, point: Vector2?): RaycastResult?
@@ -202,7 +209,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		if Visibility.hidden(model) and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
-		if (root.Position - (origin :: BasePart).Position).Magnitude > range then return nil end
+		if aimDistance(id, root.Position - (origin :: BasePart).Position, range) > range then return nil end
 		return root
 	end
 	if validRoot(direct) then return direct end
@@ -298,15 +305,15 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 		position = root.Position
 	end
 	if Obito.Spells[id] then range=Units.toStuds(Obito.castRange(id,typeof(target)=="Instance")) end
-	if (position-origin.Position).Magnitude > range then return nil, "Слишком далеко", position end
+	if aimDistance(id, position-origin.Position, range) > range then return nil, "Слишком далеко", position end
  local character=Players.LocalPlayer.Character
  if id=="Amenotejikara" and typeof(target)=="Vector3" and character and ((character:GetAttribute("AmenotejikaraSelectingUntil") or 0) :: number)<=workspace:GetServerTimeNow() then
   local delta=position-origin.Position;if delta.Magnitude>Units.toStuds(900) then position=origin.Position+delta.Unit*Units.toStuds(900);target=position end
  end
 	-- Only these techniques use server terrain visibility checks. Clone orders,
 	-- Sleep and ranged ultimates must not acquire a new client-only LOS restriction.
-	if heroOnly(id) or id == "KcmDash" or id == "GamakichiOil" or id == "GamakichiChop" then
-		local destination = if id == "KcmDash" or heroOnly(id) then position else position+Vector3.new(0,.1,0)
+	if id == "Neji64" or heroOnly(id) or id == "KcmDash" or id == "GamakichiOil" or id == "GamakichiChop" then
+		local destination = if id == "Neji64" or id == "KcmDash" or heroOnly(id) then position else position+Vector3.new(0,.1,0)
 		if workspace:Raycast(origin.Position, destination-origin.Position, terrainParams()) then return nil, "Путь перекрыт", position end
 	end
 	if id == "KcmDash" then
@@ -355,7 +362,7 @@ end
 
 -- Rank only the actors already tracked for combat. Filter by distance before
 -- projecting, and test sight only if a candidate can improve the current pick.
-local function nearest(origin: Vector3, range: number, ally: boolean, heading: Vector3?,
+local function nearest(id: string, origin: Vector3, range: number, ally: boolean, heading: Vector3?,
 	accept: (Model, Vector3, Vector2) -> boolean, focus: Model?): (Model?, Vector3?, Vector2?)
 	local camera = workspace.CurrentCamera
 	if not camera then return nil, nil, nil end
@@ -370,7 +377,7 @@ local function nearest(origin: Vector3, range: number, ally: boolean, heading: V
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if not root or not root:IsA("BasePart") then continue end
 		local offset = root.Position - origin
-		local distance = offset.Magnitude
+		local distance = aimDistance(id, offset, range)
 		if distance > range then continue end
 		-- A hero outranks even a point-blank creep on auto aim. A manual unit
 		-- pick still follows the stick, and ally spells keep their own ordering.
@@ -558,6 +565,19 @@ end
 
 -- A touch on a button is never itself a world coordinate. Both preview and
 -- release receive a screen point relative to the same camera and GUI inset.
+function Targeting.TouchGrab(delta: Vector2?): (Model?, Vector3?, Vector2?)
+	local root, range = Targeting.Geometry("Neji64")
+	if not root then return nil, nil, nil end
+	local heading = if delta and delta.Magnitude >= 8 then Camera.MoveDirection(delta.X, delta.Y) else nil
+	local focus = if heading then nil else Targeting.MeleeLock()
+	-- A foreground minion must not replace a selected hero on the second camera ray.
+	return nearest("Neji64", root.Position, range, false, heading, function(model)
+		local kind = model:GetAttribute("EntityKind")
+		return (kind=="Hero" or kind=="Minion" or kind=="Summon")
+			and not model:GetAttribute("SoulHeld") and Targeting.MeleeEligible(model)
+	end, focus)
+end
+
 function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 	local kind = targetKind(id)
 	if kind == "Self" or id == "ObitoTravel" then return nil end
@@ -579,7 +599,7 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 		local support = friendlyArea[id] == true
 		local friendly = kind == "Ally" or support
 		local locked = if not friendly and not heading then Targeting.MeleeLock() else nil
-		local _, position, point = nearest(origin, range, friendly, heading, function(model, location, screen)
+		local _, position, point = nearest(id, origin, range, friendly, heading, function(model, location, screen)
 			local role = model:GetAttribute("EntityKind")
 			if role ~= "Hero" and (support or heroOnly(id) or (role ~= "Minion" and role ~= "Summon")) then return false end
 			if support then
@@ -636,7 +656,7 @@ local function floorPoint(position: Vector3): Vector3
 end
 
 -- Clicks always evaluate the live pointer. Only the cosmetic preview is capped.
-function Targeting.Preview(id: string, point: Vector2?): string?
+function Targeting.Preview(id: string, point: Vector2?, selected: Model?): string?
 	local now=os.clock()
 	if id==lastId and now<nextPreview then return lastReason end
 	if id=="ObitoTravel" and lastId~=id then View.clear() end
@@ -648,6 +668,8 @@ function Targeting.Preview(id: string, point: Vector2?): string?
 	local root,range,radius=Targeting.Geometry(id)
 	local target:any,reason:string?,position:Vector3?
 	if not root then reason="Источник способности недоступен"
+	elseif id=="Neji64" and selected then
+		target, position = selected, selected:GetPivot().Position
 	elseif not point and Input.PreferredInput == Enum.PreferredInput.Touch then reason="Коснитесь цели на поле"
 	elseif Camera.CanAim() then target,reason,position=Targeting.Evaluate(id,point)
 	else reason="Наведите курсор на поле" end

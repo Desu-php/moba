@@ -99,13 +99,15 @@ local function lead(fighter: Fighters.Fighter): Vector3?
 	return fighter.root.Position + motion.Unit * speed * Config.ViewDelay
 end
 
-local function startPoint(fighter: Fighters.Fighter, lock: Lock, now: number): Vector3?
+local function startPoint(fighter: Fighters.Fighter, lock: Lock, now: number, castRange: number?): Vector3?
 	local from = fighter.root.Position
 	local ahead = lead(fighter)
-	local reach, radius = fighter.profile.MaxTargetDistance, bodyRadius(lock.model)
+	local reach = castRange or fighter.profile.MaxTargetDistance
+	local radius = if castRange then 0 else bodyRadius(lock.model)
+	local tolerance = if castRange then 0 else Rules.StartTolerance
 	local function within(origin: Vector3, position: Vector3): boolean
 		local offset = position - origin
-		return Rules.withinReach(offset.X, offset.Y, offset.Z, reach, radius, Rules.StartTolerance)
+		return Rules.withinReach(offset.X, offset.Y, offset.Z, reach, radius, tolerance)
 	end
 	local function close(position: Vector3): boolean
 		return within(from, position) or (ahead ~= nil and within(ahead, position))
@@ -121,6 +123,18 @@ local function startPoint(fighter: Fighters.Fighter, lock: Lock, now: number): V
 	if not point or not clearSight(fighter.character, lock.model, from, present) then return nil end
 	local speed = math.max(lock.hp.WalkSpeed, Fighters.GetWalkSpeed(lock.model))
 	return if ((point - present) * flat).Magnitude <= Rules.runAllowance(speed, rewind) then point else nil
+end
+
+-- Targeted melee techniques share the server's view-delay correction, but
+-- have an explicit cast radius and must not inherit the basic attack bonus.
+function Strike.inCastRange(fighter: Fighters.Fighter, target: Model, now: number, reach: number): boolean
+	local lock = snapshot(target)
+	if not lock or not attackable(fighter.character, target) then return false end
+	local delta = lock.body.Position - fighter.root.Position
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, 0, Rules.Leash) then return false end
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, 0, 0)
+		and History.jumped(target, now - Strike.rewind(fighter), now, lock.body.Position) then return false end
+	return startPoint(fighter, lock, now, reach) ~= nil
 end
 
 -- A reliable attack input can reach the server before the last physics

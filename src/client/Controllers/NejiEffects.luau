@@ -19,26 +19,30 @@ local function flash(frame,start,goal,size,color,duration,alpha)
  Tween:Create(p,TweenInfo.new(duration),{CFrame=goal,Size=size,Transparency=1}):Play()
  Debris:AddItem(p,duration)
 end
-local function ring(parent,frame,radius,width,color)
+local function ring(parent,frame,radius,width,color,field)
  local anchor=part(parent,frame,v(.1,.1,.1),color,1)
  local points={}
  for i=1,4 do
   local a=Instance.new("Attachment")
-  a.CFrame=rot(0,i*math.pi/2,0)*cf(0,0,radius)
+  if field then
+   a.Position=v(if i<=2 then field.halfX else -field.halfX,0,if i==1 or i==4 then field.halfZ else -field.halfZ)
+  else
+   a.CFrame=rot(0,i*math.pi/2,0)*cf(0,0,radius)
+  end
   a.Parent=anchor;points[i]=a
  end
  for i=1,4 do
   local b=Instance.new("Beam")
   b.Attachment0=points[i];b.Attachment1=points[i%4+1]
-  b.CurveSize0=.552285*radius;b.CurveSize1=b.CurveSize0
+  b.CurveSize0=if field then 0 else .552285*radius;b.CurveSize1=b.CurveSize0
   b.Width0=width;b.Width1=width;b.FaceCamera=true;b.LightEmission=.95
   b.Color=ColorSequence.new(color);b.Transparency=NumberSequence.new(.25)
-  b.Segments=14;b.Parent=anchor
+  b.Segments=if field then 1 else 14;b.Parent=anchor
  end
  return anchor
 end
-local function seal(folder,frame,r)
- ring(folder,frame,r,.14,jade)
+local function seal(folder,frame,r,field)
+ ring(folder,frame,r,.14,jade,field)
  ring(folder,frame,r*.93,.055,white)
  ring(folder,frame,r*.48,.09,jade)
  ring(folder,frame,r*.24,.13,jade)
@@ -153,7 +157,7 @@ local function play(msg)
   return
  end
  local folder=Instance.new("Folder");folder.Name="EightTrigrams";folder.Parent=workspace
- local duration=if id=="NejiSpin" then D.Spells.NejiSpin.duration elseif id=="Neji64" then 2.2 else 8
+ local duration=D.Spells[id].duration
  Debris:AddItem(folder,duration+.2)
  local updateSpin
  local counter
@@ -162,7 +166,9 @@ local function play(msg)
   updateSpin=spin(folder,m,root)
  else
   local hp=m:FindFirstChildOfClass("Humanoid")
-  seal(folder,cf(msg.point-v(0,root.Size.Y*.5+(if hp then hp.HipHeight else 2)-.13,0)),if id=="Neji64" then 10 else 21.5)
+  local field=if id=="Neji128" then D.Field else nil
+  local base=cf(msg.point-v(0,root.Size.Y*.5+(if hp then hp.HipHeight else 2)-.13,0))
+  seal(folder,base,if field then math.min(field.halfX,field.halfZ) else 10,field)
   if id=="Neji64" and msg.target and msg.target:FindFirstChild("HumanoidRootPart") then
    local board=Instance.new("BillboardGui")
    board.Adornee=msg.target.HumanoidRootPart;board.Size=UDim2.fromOffset(72,38)
@@ -187,7 +193,7 @@ local function play(msg)
    end
    local camera=workspace.CurrentCamera
    counter.Visible=camera~=nil and (camera.Focus.Position-msg.target:GetPivot().Position).Magnitude<=80
-   local n=math.clamp(math.floor((t-.1)/.125),0,16)
+   local n=math.clamp(1+math.floor(t/D.Palms.interval),0,D.Palms.pulses)
    if n>last and msg.target.Parent then
     counter.Text=tostring(n*4)
     last=n

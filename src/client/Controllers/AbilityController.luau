@@ -714,6 +714,12 @@ function Controller.ReleaseTouch(id:string, quick:string?, command:string?, delt
   return
  end
  Controller.CancelCloneCommand()
+ if id=="Neji64" and not quick and not command then
+  if not Controller.CheckCast(id) then return end
+  local target=Targeting.TouchGrab(delta)
+  if target then Controller.TryCast(id,target) else reject("Нет доступного противника в радиусе захвата") end
+  return
+ end
  if quick then
   if not Controller.QuickCast(quick) then return end
   if quickPlan and quickPlan.wanted==quick then
