@@ -101,14 +101,14 @@
 | Nagato | [Режим Нингендо](Nagato/SoulMode.md) | не начата | не начата |
 | Nagato | [Прервать Кьюин](Nagato/KyuinCancel.md) | не начата | не начата |
 | Nagato | [Куройбо · ограничители](Nagato/ReceiverStance.md) | не начата | не начата |
-| Neji | [Кайтен](Neji/NejiSpin.md) | не начата | не начата |
-| Neji | [64 ладони](Neji/Neji64.md) | не начата | не начата |
-| Neji | [128 ладоней](Neji/Neji128.md) | не начата | не начата |
-| Neji | [Хакке Кушо](Neji/NejiPalm.md) | не начата | не начата |
-| Neji | [Хасангеки](Neji/NejiTwin.md) | не начата | не начата |
-| Neji | [Джукенпо](Neji/NejiBurst.md) | не начата | не начата |
-| Neji | [Бьякуган](Neji/NejiEye.md) | не начата | не начата |
-| Neji | [Режим обзора](Neji/NejiSight.md) | нет анимации | не начата |
+| Neji | [Кайтен](Neji/NejiSpin.md) | готова | готова |
+| Neji | [64 ладони](Neji/Neji64.md) | готова | готова |
+| Neji | [128 ладоней](Neji/Neji128.md) | готова | готова |
+| Neji | [Хакке Кушо](Neji/NejiPalm.md) | готова | готова |
+| Neji | [Хасангеки](Neji/NejiTwin.md) | готова | готова |
+| Neji | [Джукенпо](Neji/NejiBurst.md) | готова | готова |
+| Neji | [Бьякуган](Neji/NejiEye.md) | готова | готова |
+| Neji | [Режим обзора](Neji/NejiSight.md) | нет анимации | нет анимации |
 | Obito | [Шаринган](Obito/ObitoEye.md) | не начата | не начата |
 | Obito | [Мангэкё Шаринган](Obito/ObitoMangekyo.md) | не начата | не начата |
 | Obito | [Гендзюцу](Obito/ObitoIllusion.md) | не начата | не начата |

@@ -21,7 +21,12 @@ test('pack then unpack keeps frames', () => {
 })
 
 // Takes that hand over to another pose instead of the stance: [starts posed, ends posed].
-const CONTINUES = {RaikiriHold: [true, true], RaikiriStrike: [true, false], KakashiDive: [false, true], KakashiEmerge: [true, false],
+// Neji's palm contact is only 50 ms before control returns. The controller
+// blends out the follow-through. Guard and Spin loop after their lead-in.
+const CONTINUES = {
+  NejiPalm: [false, true], NejiTwin: [false, true], NejiSpin: [false, true],
+  NejiGuard: [false, true], Neji64: [true, true], Neji128: [true, true],
+  RaikiriHold: [true, true], RaikiriStrike: [true, false], KakashiDive: [false, true], KakashiEmerge: [true, false],
   // Naruto: charges end posed, strikes start posed, loops and carries are posed throughout.
   RasenganPrepare: [false, true], OdamaPrepare: [false, true], RasenshurikenPrepare: [false, true], RasenRenPrepare: [false, true],
   RasenganStrike: [true, false], OdamaStrike: [true, false], RasenshurikenStrike: [true, false], RasenshurikenThrow: [true, false],

@@ -1372,97 +1372,195 @@
   "hero": "Neji",
   "id": "NejiSpin",
   "name": "Кайтен",
-  "slot": null,
-  "poseSource": "NejiClips",
+  "slot": 1,
+  "poseSource": "NejiMotion → CastMotion",
   "fxSource": "NejiEffects",
   "take": "NejiSpin",
-  "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "element": "чакра",
+  "anim": "готова",
+  "fx": "готова",
+  "duration": 50,
+  "release": "0,16",
+  "layers": "Купол чакры, четыре яруса вращения и пыль по краю",
+  "images": [
+   "NejiSpin.png",
+   "NejiSpinStudio.jpg"
+  ],
+  "motion": {
+   "prepare": "Низкая опора и сбор рук у груди",
+   "release": "Разведение рук с разгоном корпуса",
+   "hold": "Плечи меняются высотой, корень непрерывно вращается по D.spinTurns",
+   "recover": "При остановке общий контроллер возвращает опору"
+  }
  },
  {
   "hero": "Neji",
   "id": "Neji64",
   "name": "64 ладони",
-  "slot": null,
-  "poseSource": "NejiClips",
+  "slot": 4,
+  "poseSource": "NejiMotion → CastMotion",
   "fxSource": "NejiEffects",
   "take": "Neji64",
-  "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "element": "чакра",
+  "anim": "готова",
+  "fx": "готова",
+  "duration": "2,2",
+  "release": "0, далее каждые 0,14",
+  "layers": "Печать восьми триграмм, след ведущей кисти, точки контакта и счётчик",
+  "images": [
+   "Neji64.png",
+   "Neji64Studio.jpg"
+  ],
+  "motion": {
+   "prepare": "Захват сразу переходит в первый контакт",
+   "release": "Чередование правой и левой ладони на двух уровнях",
+   "hold": "Четыре прохода по четыре группы, по четыре касания в группе",
+   "recover": "Удержать последнюю левую ладонь до снятия захвата"
+  }
  },
  {
   "hero": "Neji",
   "id": "Neji128",
   "name": "128 ладоней",
-  "slot": null,
-  "poseSource": "NejiClips",
+  "slot": 6,
+  "poseSource": "NejiMotion → CastMotion",
   "fxSource": "NejiEffects",
   "take": "Neji128",
-  "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "element": "чакра",
+  "anim": "готова",
+  "fx": "готова",
+  "duration": 8,
+  "release": "По подтверждению удара, шаг 0,3",
+  "layers": "Неподвижная прямоугольная граница поля, печать и следы касаний",
+  "images": [
+   "NejiGuard.png",
+   "Neji128.png",
+   "Neji128Studio.jpg"
+  ],
+  "motion": {
+   "prepare": "Вход в низкую диагональную стойку NejiGuard",
+   "release": "Короткий удар по сигналу Strike с сервера",
+   "hold": "Между ударами и при пустом поле сохранять стойку с дыханием",
+   "recover": "После контакта вернуться в стойку за 0,2 с"
+  }
  },
  {
   "hero": "Neji",
   "id": "NejiPalm",
   "name": "Хакке Кушо",
-  "slot": null,
-  "poseSource": "NejiClips",
+  "slot": 2,
+  "poseSource": "NejiMotion → CastMotion",
   "fxSource": "NejiEffects",
   "take": "NejiPalm",
-  "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "element": "ветер и чакра",
+  "anim": "готова",
+  "fx": "готова",
+  "duration": "0,45",
+  "release": "0,4",
+  "layers": "Свет левой ладони, одиночный фронт и граница действия",
+  "images": [
+   "NejiPalm.png",
+   "NejiPalmStudio.jpg"
+  ],
+  "motion": {
+   "prepare": "Правая рука прикрывает корпус, левая отходит назад",
+   "release": "Левое плечо выходит вперёд за счёт разворота корпуса",
+   "hold": "Ладонь остаётся на линии цели",
+   "recover": "Сгиб локтя и плавный выход из выпада"
+  }
  },
  {
   "hero": "Neji",
   "id": "NejiTwin",
   "name": "Хасангеки",
-  "slot": null,
-  "poseSource": "NejiClips",
+  "slot": 7,
+  "poseSource": "NejiMotion → CastMotion",
   "fxSource": "NejiEffects",
   "take": "NejiTwin",
-  "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "element": "ветер и чакра",
+  "anim": "готова",
+  "fx": "готова",
+  "duration": "0,45",
+  "release": "0,4",
+  "layers": "Два источника на ладонях, парные дуги и широкий контур",
+  "images": [
+   "NejiTwin.png",
+   "NejiTwinStudio.jpg"
+  ],
+  "motion": {
+   "prepare": "Кисти сходятся перед грудью, затем локти отводятся назад",
+   "release": "Синхронный толчок вперёд двумя ладонями",
+   "hold": "Перенос веса на согнутые ноги",
+   "recover": "Смягчить оба локтя перед выходом из позы"
+  }
  },
  {
   "hero": "Neji",
   "id": "NejiBurst",
   "name": "Джукенпо",
-  "slot": null,
-  "poseSource": "NejiClips",
+  "slot": 5,
+  "poseSource": "NejiMotion → CastMotion",
   "fxSource": "NejiEffects",
   "take": "NejiBurst",
-  "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "element": "чакра",
+  "anim": "готова",
+  "fx": "готова",
+  "duration": "0,7",
+  "release": "0, далее каждые 0,1 до 0,6",
+  "layers": "Расширяющаяся оболочка, дуги и контур каждого шага волны",
+  "images": [
+   "NejiBurst.png",
+   "NejiBurstStudio.jpg"
+  ],
+  "motion": {
+   "prepare": "Собрать руки у груди в глубоком приседе",
+   "release": "Резко раскрыть обе руки в стороны",
+   "hold": "Мягко опустить плечи вслед за волной",
+   "recover": "Вернуться к нейтральному положению"
+  }
  },
  {
   "hero": "Neji",
   "id": "NejiEye",
   "name": "Бьякуган",
-  "slot": null,
-  "poseSource": "NejiClips",
+  "slot": 3,
+  "poseSource": "NejiMotion → CastMotion",
   "fxSource": "NejiEffects",
   "take": "NejiEye",
-  "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "element": "додзюцу",
+  "anim": "готова",
+  "fx": "готова",
+  "duration": "0,48",
+  "release": "0,2",
+  "layers": "Парные блики и короткие следы у висков",
+  "images": [
+   "NejiEye.png",
+   "NejiEyeStudio.jpg"
+  ],
+  "motion": {
+   "prepare": "Свести кисти под подбородком",
+   "release": "Поднять голову, раскрыть взгляд",
+   "hold": "Короткая пауза на печати",
+   "recover": "Опустить руки, сохранить шаг при беге"
+  }
  },
  {
   "hero": "Neji",
   "id": "NejiSight",
   "name": "Режим обзора",
-  "slot": null,
-  "poseSource": "нет",
-  "fxSource": "NejiEffects",
+  "slot": "Переключение обзора",
+  "poseSource": null,
+  "fxSource": null,
   "take": null,
-  "element": "глаза",
+  "element": null,
   "anim": "нет анимации",
-  "fx": "не начата"
+  "fx": "нет анимации",
+  "motion": {
+   "prepare": "Переключатель режима Бьякугана",
+   "release": "Меняет направление обзора",
+   "hold": "Без отдельной позы",
+   "recover": "Не прерывает текущее движение"
+  }
  },
  {
   "hero": "Obito",
