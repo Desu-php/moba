@@ -79,6 +79,7 @@ function S.TryCast(p:Player,id:string,_request:number,now:number,target:any):(bo
  local victim=enemy(source,target,config.Range);if not victim then return false,"Target" end
  if #casts>=32 then return false,"Busy" end
  if not h.spend(p,config.Cost) then return false,"Mana" end
+ if require(script.Parent.EquipmentEffects).block(source,victim.character,id,now) then r.ready[id]=now+config.Cooldown;source:SetAttribute("Ready_"..id,r.ready[id]);return true,"Accepted" end
  serial+=1
  local c:Cast={id=serial,kind=id,player=p,source=source,target=victim.character,session=s,life=s.life,round=s.q.round,kcmId=source:GetAttribute("KcmCastId"),
   at=now,tick=0,position=f.root.Position,direction=f.root.CFrame.LookVector,released=false,burstAt=nil,pulse=0,strength=h.strength(p)}

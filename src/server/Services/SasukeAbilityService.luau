@@ -1,4 +1,6 @@
 --!strict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Barrier=require(script.Parent.KyuinBarrier)
 -- Server-owned casts. Imported assets contain visual data only, never executable code.
@@ -228,6 +230,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  local cost=if secondAmeno or toggle or id=="SasukeModeOff" then 0 else D.cost(id,rank)
  if opening then cost+=opening.mana end
  if id=="CompleteSusanoo" then cost+=pool.pool.maximum*.25 end
+ cost=GearPrice.price(s.model,id,cost)
  if pool.pool.mana<cost then return false,"Недостаточно чакры" end
  pool.pool.mana-=cost;pool.nextPublish=0
  if opening then
@@ -235,6 +238,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   s.ready[opening.key]=if noCD then now else now+forestCooldown(s.model,now,opening.cd)
  end
  if not secondAmeno then s.ready[key]=now+(if noCD then 0 else forestCooldown(s.model,now,D.cooldown(id,rank))) end
+ if id~="Aoda" and Artifact.cast(s.model,id,cost,now,victim) then return true,"Accepted" end
  local stats=Stats.Get(player);local agi,level,strength=stats.Agility,stats.Level,stats.Strength
  local radius=Units.toStuds(d.radius)
  if id=="SusanooEnd" then form(s,0,0)
@@ -320,6 +324,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
    return sessions[player]==s and valid(s)
   end)
   if not ok then pool.pool.mana+=cost;s.ready[key]=now;return false,"Нет места для призыва" end
+  Artifact.cast(s.model,id,cost,now,nil)
   s.pendingUntil=s.model:GetAttribute("SummonGestureUntil")
  elseif id=="SusanooTriple" or id=="IndraArrow" then
   s.used[id]=true;local amount=if id=="SusanooTriple" then 600+3*agi elseif s.beasts>=7 then FireRules.blackDamage(agi) else 700+4*agi

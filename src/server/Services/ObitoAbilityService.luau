@@ -1,4 +1,6 @@
 --!strict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared=game.ReplicatedStorage.Shared
 local Structures=require(Shared.Game.StructureRules)
@@ -355,7 +357,8 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	if id=="ObitoDimension" and away then return false,"Target" end
 	local cancel=(eyeToggle and eye) or (id=="ObitoPhase" and phased)
 	local cost=if cancel then 0 else D.cost(id,rank,pool.pool.maximum)+eyeFee
-	if id=="ObitoDimension" and pool.pool.mana-cost<=D.ChakraReserve then return false,"Mana" end
+	cost=GearPrice.price(source,id,cost)
+ if id=="ObitoDimension" and pool.pool.mana-cost<=D.ChakraReserve then return false,"Mana" end
 	if pool.pool.mana<cost then return false,"Mana" end
 	local origin=fighter.root.Position
 	local point=origin
@@ -405,7 +408,8 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	commitEye()
 	local cd=if id=="ObitoPhase" and not phased then .4 else spell.cd
 	source:SetAttribute(key,if noCD then now else now+forestCooldown(source,now,cd))
-	local stats=Stats.Get(player)
+	if Artifact.cast(source,id,cost,now,target) then return true,"Accepted" end
+ local stats=Stats.Get(player)
 	local agility,strength=stats.Agility,stats.Strength
 	local delta=(point-origin)*Vector3.new(1,0,1)
 	local dir=if delta.Magnitude>.01 then delta.Unit else fighter.root.CFrame.LookVector

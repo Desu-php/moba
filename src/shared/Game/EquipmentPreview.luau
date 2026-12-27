@@ -33,6 +33,8 @@ local function preview(hero:string,level:number,owned:{[string]:boolean},id:stri
  local function delta(label:string,x:number,y:number,suffix:string)
   if math.abs(y-x)>.001 and #parts<3 then table.insert(parts,string.format("%s %g→%g%s",label,math.round(x*10)/10,math.round(y*10)/10,suffix)) end
  end
+ delta("Чакра/с",a.ManaRegen,b.ManaRegen,"")
+ delta("Экономия",a.Saving,b.Saving,"%")
  delta("Техники",a.Power,b.Power,"%")
  delta("Урон/с",dps(a),dps(b),"")
  delta("HP",a.MaxHealth,b.MaxHealth,"")

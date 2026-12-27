@@ -90,6 +90,7 @@ function Stats.RecalculateStats(player: Player, fullHealth: boolean?)
  local values = Stats.Get(player)
  local before, previous = humanoid.Health, humanoid.MaxHealth
  equipped[model]=values
+ model:SetAttribute("ItemSaving",values.Saving)
  model:SetAttribute("ItemHaste",values.Haste)
  model:SetAttribute("ItemTenacity",values.Tenacity)
  if previous~=values.MaxHealth then humanoid.MaxHealth=values.MaxHealth end
@@ -168,7 +169,8 @@ function Stats.Start()
    if humanoid and humanoid.Health>0 and humanoid.Health<humanoid.MaxHealth then
     local regenConfig=if player:GetAttribute("HeroId")~="OrangeNinja" then SasukeConfig else NarutoConfig
     local values=equipped[model] or Stats.Get(player)
-    local regen=(regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)*Gear.healing(model,workspace:GetServerTimeNow())
+    local rest=if values.RestHealth>0 and Gear.resting(model,workspace:GetServerTimeNow()) then values.RestHealth else 0
+    local regen=(rest+regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)*Gear.healing(model,workspace:GetServerTimeNow())
     humanoid.Health=math.min(humanoid.MaxHealth,humanoid.Health+regen*delta)
    end
   end

@@ -58,6 +58,18 @@ type Session = { variants: Variants.State, shurikenSnapshot: number, meditation:
 	preparationStunned: boolean, nextPublish: number, connections: { RBXScriptConnection } }
 local Service = { Visual = Instance.new("BindableEvent") }
 local sessions: { [Player]: Session } = {}
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
+local Artifact=require(script.Parent.EquipmentEffects)
+local function spend(player:Player,amount:number,id:string?):boolean
+ local s=sessions[player]
+ local m=player.Character
+ if not s or not m or s.character~=m then return false end
+ local cost=GearPrice.price(m,id or "",amount)
+ if not Resource.spend(s.pool,cost) then return false end
+ Artifact.cast(m,id or "NarutoTechnique",cost,workspace:GetServerTimeNow(),nil)
+ s.nextPublish=0
+ return true
+end
 local started = false
 -- KCM worker injects its authoritative current form, without dependency cycles.
 -- Called at clone creation; existing clones retain their original profile on morph.
@@ -71,7 +83,10 @@ local function values(player: Player): Resource.Values
 	local stats=Stats.Get(player)
 	local result=rules.values(stats.Level, if typeof(bonus) == "number" and bonus == bonus and math.abs(bonus) < math.huge then bonus else 0)
 	result.intelligence=stats.Intelligence
-	result.regen=stats.ManaRegen*(if character and (character:GetAttribute("SpiritUntil") or 0)>workspace:GetServerTimeNow() then 1.25 else 1)
+	local now=workspace:GetServerTimeNow()
+ local rest=if character and stats.RestMana>0 and GearPrice.resting(character,now) then stats.RestMana else 0
+ local penalty=if character and ((character:GetAttribute("ReceiverUntil") or 0)::number)>now then .5 else 1
+ result.regen=(stats.ManaRegen+rest)*penalty*(if character and (character:GetAttribute("SpiritUntil") or 0)>workspace:GetServerTimeNow() then 1.25 else 1)
 	result.maxMana=stats.MaxMana
  result.strength=stats.Strength;result.rawStrength=stats.RawStrength;result.agility=stats.Agility;result.rawAgility=stats.RawAgility
 	return result
@@ -257,7 +272,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         if id=="SageRasenganStrike" and not cast.sagePrepared then return false,"Form" end
         if now<(session.variants.cooldowns[id] or 0) then return false,"Cooldown" end
         local cost=SageRasenganRules.Costs[id] or 0
-        if session.pool.mana<cost then return false,"Mana" end
+        if session.pool.mana<GearPrice.price(model,id,cost) then return false,"Mana" end
         if id=="SageRasenshuriken" or id=="RasenRenShuriken" then
             if targetValue~=nil then return false,"Malformed" end
             cast.sagePrepared=true
@@ -275,7 +290,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
             model:SetAttribute("SageAction",id);model:SetAttribute("SageActionAt",now);model:SetAttribute("SageActionUntil",now+duration)
             selfStun(session,fighter,now,duration)
         end
-        assert(Resource.spend(session.pool,cost));session.variants.cooldowns[id]=now+forestCooldown(model,now,SageRasenganRules.Cooldowns[id] or 0)
+        assert(spend(player,cost,id));session.variants.cooldowns[id]=now+forestCooldown(model,now,SageRasenganRules.Cooldowns[id] or 0)
         publish(player,session,now);return true,"Accepted"
     elseif KcmRasenganRules.isBranch(id) then
         local cast=session.q.active;local grant=Kcm.RasenganGrant(player)
@@ -314,9 +329,9 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         if grant~=cast.kcmCastId then return false,"Form" end
         local profile=Progression.Get(player)
         local rank=if profile then profile.Learned.Rasengan or 0 else 0
-        local choice,reason,debit=Variants.select(session.variants,id,rank,cast.startedAt,now,session.pool.mana,cast.variant=="Rasengan")
+        local choice,reason,debit=Variants.select(session.variants,id,rank,cast.startedAt,now,GearPrice.budget(model,session.pool.mana),cast.variant=="Rasengan")
         if not choice then return false,reason end
-        assert(Resource.spend(session.pool,debit))
+        assert(spend(player,debit,id))
         cast.variant=id; cast.phase="Preparing"; cast.startedAt=now; cast.readyAt=choice.readyAt; cast.expiresAt=choice.expiresAt
         cast.stun=Variants.stun(id); cast.impactDelay=if id=="Rasenshuriken" then .5 else 1
         if grant and id=="Odama" then cast.variant="KcmRasenganBook";cast.readyAt=now+1 end
@@ -331,41 +346,42 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         if targetValue~=nil then return false,"Malformed" end
         if session.q.active then return false,"Busy" end
         local profile=Progression.Get(player)
-        local sage,reason,debit=Sage.request(session.sage,now,requestId,if profile then profile.Learned.SageMode or 0 else 0,Stats.Get(player).Level,session.pool.mana,meditationCast or session.meditationMode)
+        local sage,reason,debit=Sage.request(session.sage,now,requestId,if profile then profile.Learned.SageMode or 0 else 0,Stats.Get(player).Level,GearPrice.budget(model,session.pool.mana),meditationCast or session.meditationMode)
         if not sage then return false,reason end
         session.sage.cooldownAt=now+forestCooldown(model,now,session.sage.cooldownAt-now)
-        assert(Resource.spend(session.pool,debit))
+        assert(spend(player,debit,id))
         selfStun(session,fighter,now,sage.readyAt-now)
         publish(player,session,now); return true,"Accepted"
     elseif id == "Gamakichi" then
         if targetValue~=nil then return false,"Malformed" end
         local profile=Progression.Get(player)
         local previousCast,previousReady=session.gama.active,session.gama.cooldownAt
-        local cast,reason,debit=GamaDomain.request(session.gama,now,requestId,if profile then profile.Learned.Gamakichi or 0 else 0,session.pool.mana)
+        local cast,reason,debit=GamaDomain.request(session.gama,now,requestId,if profile then profile.Learned.Gamakichi or 0 else 0,GearPrice.budget(model,session.pool.mana))
         if not cast then return false,reason end
         session.gama.cooldownAt=now+forestCooldown(model,now,session.gama.cooldownAt-now)
         if not Gama.Spawn(player,model,session.gama,cast,session.commands) then
             session.gama.active=previousCast;session.gama.cooldownAt=previousReady
             return false,"NoSpace"
         end
-        assert(Resource.spend(session.pool,debit))
+        assert(spend(player,debit,id))
         publish(player,session,now); return true,"Accepted"
     elseif id == "Rasengan" then
         if Stats.Get(player).Level < Definitions.Rasengan.RequiredLevel then return false, "Level" end
 		if targetValue ~= nil then return false, "Malformed" end
-		local cast, reason, debit = Q.request(session.q, now, requestId, session.pool.mana, true)
+		local cast, reason, debit = Q.request(session.q, now, requestId, GearPrice.budget(model,session.pool.mana), true)
 		if not cast then return false, reason end
 		session.q.cooldownAt=now+forestCooldown(model,now,session.q.cooldownAt-now)
 		cast.kcmCastId=Kcm.RasenganGrant(player)
 		cast.sagePrepared=session.sageTechniquesReady and meditationForm(player)=="Ordinary"
 		Variants.cancel(session.variants)
-		assert(Resource.spend(session.pool, debit), "Q debit must commit without yielding")
+		assert(spend(player,debit,id), "Q debit must commit without yielding")
 		session.preparationStunned = false
 		publish(player, session, now); return true, "Accepted"
 	elseif id == "ShadowClones" then
         local profile=Progression.Get(player)
         local rank=if profile then profile.Learned.ShadowClones or 0 else 0
-        if session.pool.mana<200 then return false,"Mana" end
+        local fixed=GearPrice.price(model,id,200)
+        if session.pool.mana<fixed then return false,"Mana" end
         local variant="OrdinarySelf"
         -- Canon-first Naruto kit: the Warcraft enemy-target sleep branch is retired.
         if typeof(targetValue)=="Instance" then return false,"Target"
@@ -376,14 +392,15 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         end
         local plan,planReason=RankPolicy.ordinaryClonePlan(rank,variant)
         if not plan then return false,planReason end
-        local resourcePlan=ClonePlan.create(rank,if variant=="OrdinarySelf" then "Self" else "Point",session.pool.mana,session.pool.maximum,meditationForm(player)=="Kurama")
+        local resourcePlan=ClonePlan.create(rank,if variant=="OrdinarySelf" then "Self" else "Point",session.pool.mana-fixed+200,session.pool.maximum,meditationForm(player)=="Kurama")
         if not resourcePlan then return false,"Mana" end
         plan.count=resourcePlan.count
         local extra=resourcePlan.extraManaDrain
-        if session.pool.mana<plan.manaCost then return false,"Mana" end
+        if session.pool.mana<fixed+extra then return false,"Mana" end
 		local burst, reason = W.begin(session.clones, now, requestId, plan.count, forestCooldown(model,now,plan.cooldown))
 		if not burst then return false, reason end
-		assert(Resource.spend(session.pool, plan.manaCost+extra), "W debit must commit without yielding")
+		assert(Resource.spend(session.pool,fixed+extra), "W debit must commit without yielding")
+        Artifact.cast(model,id,fixed,now,nil)
 		Service.Visual:Fire({kind="HeroCastAudio", character=model, clip=if extra>0 then "MassShadowClones" else "ShadowClones"})
 		model:SetAttribute("NativePose", true); model:SetAttribute("AbilityId", "ShadowClones")
 		model:SetAttribute("AbilityStartedAt", now); model:SetAttribute("AbilityEndsAt", now + 0.25)
@@ -506,13 +523,23 @@ function Service.Update(now: number)
 end
 function Service.Start()
 	if started then return end; started = true
+ Artifact.bindRestore(function(player,model,amount)
+  local session=sessions[player]
+  local hp=model:FindFirstChildOfClass("Humanoid")
+  if not session or session.character~=model or not hp or hp.Health<=0 then return false end
+  local pool=session.pool
+  if pool.mana>=pool.maximum then return false end
+  pool.mana=math.min(pool.maximum,pool.mana+amount)
+  session.nextPublish=0
+  return true
+ end)
  Stats.BindManaPool(function(player:Player,model:Model):Resource.Pool?
   local session=sessions[player]
   return if session and session.character==model then session.pool else nil
  end)
  local extraHooks={
   session=function(p:Player) return sessions[p] end,
-  spend=function(p:Player,amount:number) local s=sessions[p];return s~=nil and Resource.spend(s.pool,amount) end,
+  spend=function(p:Player,amount:number) return spend(p,amount) end,
   busy=function(p:Player)
    local s=sessions[p];return not s or Bomb.Busy(p) or Ranged.Busy(p) or s.clones.burst~=nil or s.selfControlUntil>workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing")
   end,
@@ -527,9 +554,9 @@ function Service.Start()
  Damage.RegisterGlobalIncoming("NarutoCloak",Cloak.ModifyIncoming)
 	Kcm.Start({
   revokeSharing=Cloak.Revoke,
-		mana=function(player) local s=sessions[player]; return if s then s.pool.mana else 0 end,
+		mana=function(player) local s=sessions[player]; return if s then GearPrice.budget(player.Character,s.pool.mana) else 0 end,
 		restoreMana=function(player,amount) local s=sessions[player]; if s then s.pool.mana=math.min(s.pool.maximum,s.pool.mana+amount) end end,
-		spendMana=function(player,amount) local s=sessions[player]; return s~=nil and Resource.spend(s.pool,amount) end,
+		spendMana=function(player,amount) return spend(player,amount,"KcmDash") end,
 		busy=function(player)
 			local s=sessions[player]; if not s then return true end
 			local sage=s.sage.active
@@ -545,10 +572,10 @@ function Service.Start()
             if s.character then s.character:SetAttribute("SageTechniquesReady",ready) end
         end,
 	})
- Bomb.Start({spend=function(p,n) return Resource.spend(bind(p).pool,n) end,
+ Bomb.Start({spend=function(p,n) return spend(p,n) end,
   busy=function(p) local s=bind(p);return s.q.active~=nil or s.clones.burst~=nil or s.selfControlUntil>workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing") end})
  Bomb.Visual.Event:Connect(function(message) Service.Visual:Fire(message) end)
- Ranged.Start({mana=function(p) return bind(p).pool.mana end,spend=function(p,n) return Resource.spend(bind(p).pool,n) end,
+ Ranged.Start({mana=function(p) return GearPrice.budget(p.Character,bind(p).pool.mana) end,spend=function(p,n) return spend(p,n) end,
   strength=function(p) return values(p).strength end,
   busy=function(p) local s=bind(p);return s.q.active~=nil or s.clones.burst~=nil or s.selfControlUntil>workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing") end,
   pause=function(p,d) local s=bind(p);local f=if p.Character then Fighters.Get(p.Character) else nil;if f then selfStun(s,f,workspace:GetServerTimeNow(),d) end end})

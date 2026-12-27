@@ -1,4 +1,6 @@
 --!strict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
@@ -100,7 +102,8 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 	if not noCooldown and ready>now then return false,"Cooldown" end
 	-- The owning hero service supplies the eye fee, never the remote payload.
 	local cost = Definitions.cost(spell,rank) + (eyeFee or 0)
-	if pool.pool.mana<cost then return false,"Mana" end
+	cost=GearPrice.price(source,id,cost)
+ if pool.pool.mana<cost then return false,"Mana" end
 	local point = fighter.root.Position
 	local range = Units.toStuds(spell.range)
 	local radius = Units.toStuds(spell.radius)
@@ -155,7 +158,8 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 	if reason then return false,reason end
 	pool.pool.mana-=cost;pool.nextPublish=0
 	source:SetAttribute("Ready_"..cooldownKey,if noCooldown then now else now+forestCooldown(source,now,spell.cd))
-	if not noCooldown and not sharedObito and not sharedMadara and Definitions.isCreatureSummon(id) then
+	if Artifact.cast(source,id,cost,now,victim) then return true,"Accepted" end
+ if not noCooldown and not sharedObito and not sharedMadara and Definitions.isCreatureSummon(id) then
 		for other in Definitions.Spells do
 			if Definitions.isCreatureSummon(other) and ((id=="RinneStatue") ~= (other=="RinneStatue")) then
 				local attr = "Ready_"..Definitions.cooldownKey(other)

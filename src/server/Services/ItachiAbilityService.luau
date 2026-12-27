@@ -1,4 +1,6 @@
 --!nonstrict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
@@ -205,10 +207,12 @@ function I.TryCast(player,id,now,target)
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and ((m:GetAttribute("Ready_"..D.key(id)) or 0)>now or (opening and (m:GetAttribute("Ready_"..opening.key) or 0)>now)) then return false,"Cooldown" end
  local price=D.cost(id,rank,m)+(if opening then opening.mana else 0)
+ price=GearPrice.price(m,id,price)
  if resource.pool.mana<price then return false,"Mana" end
  resource.pool.mana-=price;resource.nextPublish=0
  if opening then eye(s,true);s.cooldown(opening.key) end
  s.cooldown(id)
+ if Artifact.cast(m,id,price,now,target) then return true,"Accepted" end
  perform(s,id,rank,target,point,now)
  return true,"Accepted"
 end

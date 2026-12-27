@@ -204,7 +204,7 @@ function HUD.Start()
   end
   type Component = {card: Frame, inspect: TextButton, art: Frame, caption: TextLabel, buy: TextButton}
   local parts: {Component} = {}
-  for index = 1,2 do
+  for index = 1,3 do
    local card = View.frame(detail,"Part"..index,UDim2.new(),UDim2.new())
    local inspect = button(card,"Inspect","")
    inspect.Size = UDim2.new(1,0,0,42)
@@ -462,7 +462,7 @@ function HUD.Start()
      quick.dock.Visible = false
      return
     end
-    quick.show(balance,Suggestions.offers(owned,balance,if build then build.Items else {},priority),pending ~= nil,status.Text,status.TextColor3)
+    quick.show(balance,Suggestions.offers(owned,balance,if build then Suggestions.path(owned,build) else {},priority),pending ~= nil,status.Text,status.TextColor3)
     return
    end
    local health = amount("CurrentHealth")
@@ -521,7 +521,8 @@ function HUD.Start()
     if x == columns then x = 0; y += step end
     local done = guide and (owned[id] or upgraded[id] ~= nil)
     local nextItem = guide and id == nextBuy
-    tile.rim.Enabled = nextItem
+    tile.rim.Enabled = nextItem or item.Legendary==true
+    tile.rim.Color = if nextItem then gold else Color3.fromRGB(225,145,58)
     tile.caption.Visible = not compactTiles
     local side = if compactTiles then math.min(width-4,tileHeight-22,48) else 38
     tile.art.Size = UDim2.fromOffset(side,side)
@@ -571,19 +572,26 @@ function HUD.Start()
     for index,id in build.Items do
      show(id,tostring(index),Items.advice(id))
     end
+    heading(upgrades)
+    hasUpgrades=true
+    upgrades.Text="ПОЗДНЯЯ ИГРА"
+    if progress.completed==#build.Items then nextBuy=Suggestions.progress(owned,build.Late,upgraded).nextBuy end
+    for _,id in build.Late do
+     if not reasons[id] then show(id,"",Items.advice(id)) end
+    end
     if #build.Situational > 0 then
      situational.Visible = true
      heading(situational)
-     for _,id in build.Situational do show(id,"",Items.advice(id)) end
+     for _,id in build.Situational do if not reasons[id] then show(id,"",Items.advice(id)) end end
     end
    end
    for _,id in Items.Order do
     local tile = tiles[id]
     if guide then
      local recipe = Items.Items[id].Recipe
-     if not reasons[id] and recipe and #recipe == 1 and owned[recipe[1]] and not owned[id] then
+     if not reasons[id] and recipe and (#recipe==1 or Items.Items[id].Legendary) and Rules.purchaseCost(owned,id)<Items.Items[id].Cost and not owned[id] then
       if not hasUpgrades then heading(upgrades); hasUpgrades = true end
-      show(id,"","Улучшает «"..Items.Items[recipe[1]].Name.."» в занятом слоте.")
+      show(id,"","Заменяет купленные компоненты в инвентаре.")
      end
      tile.button.Visible = reasons[id] ~= nil
     else
@@ -637,6 +645,12 @@ function HUD.Start()
     local partId = if item.Recipe then item.Recipe[index] else nil
     part.card.Visible = not bag and partId ~= nil
     if partId and not bag then
+     local count=if item.Recipe then #item.Recipe else 1
+     local stride=(detail.Size.X.Offset-16)/count
+     part.card.Position=UDim2.fromOffset(12+(index-1)*stride,part.card.Position.Y.Offset)
+     part.card.Size=UDim2.fromOffset(stride-8,part.card.Size.Y.Offset)
+     part.caption.Visible=stride>=116
+     part.art.Position=if part.caption.Visible then UDim2.fromOffset(3,3) else UDim2.new(.5,-18,0,3)
      local component = Items.Items[partId]
      local paid = owned[partId]
      local amountDue = Rules.purchaseCost(owned,partId)
@@ -650,6 +664,7 @@ function HUD.Start()
      buy.AutoButtonColor = buy.Active
      buy.BackgroundColor3 = if buy.Active then gold elseif paid then Color3.fromRGB(25,59,49) else Color3.fromRGB(41,48,56)
      buy.TextColor3 = if buy.Active then ink elseif paid then green else muted
+     buy.TextScaled=stride<116
      buy.Text = if paid then "✓ Куплено" elseif finished then "В составе"
       elseif not roomForPart then "Нет места" else (if buy.Active then "Купить · " else "")..amountDue.." зол."
     end

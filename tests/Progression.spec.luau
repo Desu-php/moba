@@ -61,7 +61,7 @@ for _, id in Items.Order do
  local item = Items.Items[id]
  if not item.Recipe then continue end
  local recipe = item.Recipe
- assert((#recipe == 2 and recipe[1] ~= recipe[2]) or (#recipe == 1 and Items.Items[recipe[1]].Recipe))
+ assert((#recipe == 3 and item.Legendary and recipe[3]~=recipe[1] and recipe[3]~=recipe[2]) or (#recipe == 2 and recipe[1] ~= recipe[2]) or (#recipe == 1 and Items.Items[recipe[1]].Recipe))
  for index, component in recipe do
   assert(Items.Items[component].Permanent and component ~= id)
   local partial = Rules.new()
@@ -123,7 +123,7 @@ local caster = Rules.new()
 local base = Rules.stats(caster)
 Rules.equip(caster.Owned, "AkatsukiCloak")
 local cloak = Rules.stats(caster)
-check("chakra pool, regeneration and armor apply", cloak.MaxMana == base.MaxMana + 220 and cloak.ManaRegen == base.ManaRegen + 3 and cloak.Defense == base.Defense + 5 and cloak.Power==10)
+check("chakra pool, regeneration and armor apply", cloak.MaxMana == base.MaxMana + 220 and cloak.ManaRegen == base.ManaRegen + 5 and cloak.Defense == base.Defense + 5 and cloak.Power==10)
 local heroes = require("../src/shared/Config/HeroConfig").Heroes
 local listed: {[string]: boolean} = {}
 for _,id in Items.Order do

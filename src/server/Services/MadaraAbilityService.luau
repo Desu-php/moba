@@ -1,4 +1,6 @@
 --!strict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Run=game:GetService("RunService")
@@ -210,7 +212,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	end
 	local key="Ready_"..D.cooldownKey(id)
 	if not noCD and ((model:GetAttribute(key) or 0) :: number)>now then return false,"Cooldown" end
-	id=D.fireVariant(id,rank,pool.pool.mana)
+	id=D.fireVariant(id,rank,GearPrice.budget(model,pool.pool.mana))
 	spell=D.Spells[id]
 	local avatars: {Model} = {}
 	if id=="MadaraSusanoo" and profile.Level>=20 then
@@ -222,6 +224,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		end
 		end
 	local cost=D.cost(id,rank,pool.pool.maximum,eye,#avatars)
+	cost=GearPrice.price(model,id,cost)
 	if not D.canPay(id,pool.pool.mana,cost,pool.pool.maximum) then return false,"Mana" end
 	local origin=f.root.Position
 	local point=origin
@@ -257,6 +260,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	commitEye()
 	local cd=if id=="GunbaiGuard" then 110-10*rank else spell.cd
 	model:SetAttribute(key,if noCD then now else now+forestCooldown(model,now,cd))
+	if Artifact.cast(model,id,cost,now,victim) then return true,"Accepted" end
 	model:SetAttribute("MadaraClip",id)
 	model:SetAttribute("MadaraClipAt",now)
 	if form>=2 and (id=="SwordWaves" or id=="SwordCleave") then

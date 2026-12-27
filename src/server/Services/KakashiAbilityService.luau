@@ -1,4 +1,6 @@
 --!strict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
@@ -304,7 +306,8 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	if not noCD and ((source:GetAttribute("Ready_"..id) or 0) :: number)>now then return false,"Cooldown" end
 	if opening and not noCD and ((source:GetAttribute("Ready_"..opening.key) or 0) :: number)>now then return false,"Cooldown" end
 	local mana=D.cost(spell,rank,eye)+(if opening then opening.mana else 0)
-	if session.pool.mana<mana then return false,"Mana" end
+	mana=GearPrice.price(source,id,mana)
+ if session.pool.mana<mana then return false,"Mana" end
 	local origin=fighter.root.Position
 	local range=Units.toStuds(if id=="KakashiNinken" then D.packRange(rank) else spell.range)
 	local radius=Units.toStuds(spell.radius)
@@ -364,7 +367,8 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 			source:SetAttribute("KakashiEyeActive",true)
 		end
 	end
-	if spell.line=="KakashiPack" then
+	if Artifact.cast(source,id,mana,now,victim) then return true,"Accepted" end
+ if spell.line=="KakashiPack" then
 		source:SetAttribute("Ready_KakashiNinken",ready)
 		source:SetAttribute("Ready_KakashiPakkun",if noCD then now else now+60)
 	end

@@ -132,6 +132,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if not instance:IsA("Model") or instance~=player.Character then return result(false,"Malformed") end
 	local model=instance :: Model
 	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
+	if ((model:GetAttribute("ItemSilenceUntil") or 0) :: number)>now then return result(false,"Безмолвие") end
 	if ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>now then return result(false,"Stunned") end
 	if ((model:GetAttribute("ItachiDisarmUntil") or 0) :: number)>now or model:GetAttribute("SoulHeld") then return result(false,"Stunned") end
 	if model:GetAttribute("HeroId")~=player:GetAttribute("HeroId") then return result(false,"Unavailable") end

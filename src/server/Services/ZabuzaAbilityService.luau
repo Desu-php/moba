@@ -1,4 +1,6 @@
 --!nonstrict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.ZabuzaDefinitions)
@@ -243,6 +245,7 @@ function Z.TryCast(player,id,now,target)
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and (m:GetAttribute("Ready_"..id) or 0)>now then return false,"Cooldown" end
  local cost=D.cost(id,rank)
+ cost=GearPrice.price(m,id,cost)
  if session.pool.mana<cost then return false,"Mana" end
  local pos=f.root.Position
  local point=pos
@@ -269,6 +272,7 @@ function Z.TryCast(player,id,now,target)
  Fighters.LockCast(f,s.lock)
  m:SetAttribute("CooldownStart_"..id,now)
  m:SetAttribute("Ready_"..id,if free then now else now+cooldown(m,now,D.cooldown(id,rank)))
+ if Artifact.cast(m,id,cost,now,if spell.target=="Enemy" then target else nil) then return true,"Accepted" end
  m:SetAttribute("ZabuzaCastAt",now);m:SetAttribute("ZabuzaCast",id)
  fx(m,id,point,duration,if spell.target=="Enemy" then target else nil)
  task.spawn(function()

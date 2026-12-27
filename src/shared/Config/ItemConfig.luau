@@ -1,5 +1,6 @@
 --!strict
 export type Item = {
+ Legendary:boolean?, Aimed:boolean?, RestMana:number?, RestHealth:number?, Saving:number?,
  Stack:boolean?, Supply:boolean?,
  Power:number?, Tempo:number?, Critical:number?, Drain:number?, Pierce:number?, Breach:number?,
  Haste:number?, Tenacity:number?, Recovery:number?, Wound:number?, Farm:number?,
@@ -42,7 +43,7 @@ end
 put("IronBlade","Кунай шиноби",75,{AttackBonus=4})
 put("GuardianArmor","Протектор Конохи",100,{HealthBonus=55})
 put("SwiftBoots","Сандалии шиноби",165,{SpeedBonus=2})
-put("ChakraPaper","Бумага чакры",80,{ManaBonus=60,RegenBonus=.5})
+put("ChakraPaper","Бумага чакры",80,{ManaBonus=60,RegenBonus=1})
 put("AnbuGuard","Наручи АНБУ",100,{DefenseBonus=3})
 put("SignalWire","Катушка троса",180,{Tempo=12})
 put("FieldFlask","Фляга разведчика",225,{HealthBonus=75,Recovery=1.5})
@@ -57,21 +58,21 @@ put("Leech","Кровавая нить",285,{Drain=7})
 put("Shard","Осколок печати",240,{Breach=12})
 
 -- General gear. The next tier retains the complete stat line of its base.
-put("SageScroll","Свиток Мёбоку",1025,{HealthBonus=175,ManaBonus=180,RegenBonus=2,Haste=7},{"ChakraPaper","GuardianArmor"})
+put("SageScroll","Свиток Мёбоку",1025,{HealthBonus=175,ManaBonus=180,RegenBonus=3,Haste=7},{"ChakraPaper","GuardianArmor"})
 put("JoninVest","Жилет дзёнина",1025,{HealthBonus=275,DefenseBonus=6},{"GuardianArmor","AnbuGuard"})
-put("Kusanagi","Кусанаги",1125,{AttackBonus=19,Power=9,ManaBonus=90,RegenBonus=1},{"IronBlade","ChakraPaper"})
+put("Kusanagi","Кусанаги",1125,{AttackBonus=19,Power=9,ManaBonus=90,RegenBonus=2},{"IronBlade","ChakraPaper"})
 put("FumaShuriken","Сюрикен Фума",1110,{AttackBonus=14,Tempo=22,SpeedBonus=3},{"IronBlade","SwiftBoots"})
-put("AkatsukiCloak","Плащ Акацуки",950,{DefenseBonus=5,ManaBonus=220,RegenBonus=3,Power=10},{"AnbuGuard","ChakraPaper"})
+put("AkatsukiCloak","Плащ Акацуки",950,{DefenseBonus=5,ManaBonus=220,RegenBonus=5,Power=10},{"AnbuGuard","ChakraPaper"})
 put("WireGauntlet","Перчатка тросовика",990,{AttackBonus=15,Tempo=24,DefenseBonus=5},{"SignalWire","AnbuGuard"})
 put("CourierSash","Пояс гонца",985,{HealthBonus=185,SpeedBonus=4,Recovery=3},{"FieldFlask","SwiftBoots"})
 put("StoneWraps","Бинты каменной ладони",1125,{StrengthBonus=11,DefenseBonus=4,Power=12},{"RedCord","AnbuGuard"})
 put("ThreadRing","Кольцо возвратной нити",1175,{AgilityBonus=10,AttackBonus=8,SpeedBonus=2,Power=10},{"SilkCord","SwiftBoots"})
-put("RainBeads","Чётки тихого дождя",1150,{IntelligenceBonus=11,Power=16,RegenBonus=2,Haste=6},{"Jade","FocusInk"})
-put("EmberSeal","Печать тлеющих углей",1075,{ManaBonus=240,RegenBonus=1.5,Power=20},{"ChakraPaper","FocusInk"})
-put("ReedLining","Тростниковый подбой",1080,{HealthBonus=180,DefenseBonus=4,BasicAttackReduction=.15,Recovery=2},{"FieldFlask","AnbuGuard"})
+put("RainBeads","Чётки тихого дождя",1150,{IntelligenceBonus=11,Power=16,RegenBonus=4,Haste=6},{"Jade","FocusInk"})
+put("EmberSeal","Печать тлеющих углей",1075,{ManaBonus=240,RegenBonus=3,Power=20},{"ChakraPaper","FocusInk"})
+put("ReedLining","Тростниковый подбой",1080,{HealthBonus=210,DefenseBonus=5,BasicAttackReduction=.15,Recovery=2},{"FieldFlask","AnbuGuard"})
 put("MistMantle","Плащ хранителя тумана",1350,{HealthBonus=240,MagicResistance=25,Recovery=3},{"FieldFlask","SealLining"})
-put("StormTabi","Таби грозового дозора",755,{SpeedBonus=3,ManaBonus=115,RegenBonus=1,Haste=7},{"SwiftBoots","ChakraPaper"})
-put("MistTabi","Таби туманной переправы",1220,{SpeedBonus=3,ManaBonus=115,RegenBonus=1,Haste=7,MagicResistance=18,Tenacity=15},{"StormTabi","SealLining"})
+put("StormTabi","Таби грозового дозора",755,{SpeedBonus=3,ManaBonus=115,RegenBonus=2,Haste=7},{"SwiftBoots","ChakraPaper"})
+put("MistTabi","Таби туманной переправы",1220,{SpeedBonus=3,ManaBonus=115,RegenBonus=2,Haste=7,MagicResistance=18,Tenacity=15},{"StormTabi","SealLining"})
 put("AnbuMask","Маска АНБУ",920,{DefenseBonus=5,SpeedBonus=3,HealthBonus=135,Tenacity=10},{"AnbuGuard","SwiftBoots"})
 
 local function upgrade(itemId:string,base: string, name: string, premium: number, effect: string, lore: string, cooldown: number?): Item
@@ -125,15 +126,15 @@ put("Crescent","Серп полумесяца",1580,{Critical=20,AttackBonus=16,
 put("SunScript","Свиток полуденного солнца",1580,{Power=31,IntelligenceBonus=8},{"FocusInk","Jade"})
 put("VoidInk","Чернила пустоты",1330,{Power=16,Breach=38},{"Shard","FocusInk"})
 put("Hourglass","Часы Песка",1375,{Power=14,Haste=16,ManaBonus=125},{"Clock","FocusInk"})
-put("Cinder","Пепельная метка",1140,{Power=15,Wound=40,RegenBonus=1},{"FocusInk","ChakraPaper"})
+put("Cinder","Пепельная метка",1140,{Power=17,Wound=40,RegenBonus=3},{"FocusInk","ChakraPaper"})
 put("Thunder","Свиток грома",1490,{Power=20,AgilityBonus=11,Haste=6},{"SilkCord","FocusInk"})
 put("Mountain","Печать горы",1475,{Power=18,StrengthBonus=12,HealthBonus=75},{"RedCord","FocusInk"})
-put("DeepWell","Чаша глубин",1180,{IntelligenceBonus=8,ManaBonus=360,RegenBonus=5,Haste=6},{"Jade","ChakraPaper"})
-put("WildFire","Огненный оберег",955,{Power=12,Farm=35,ManaBonus=125},{"ChakraPaper","FocusInk"})
+put("DeepWell","Чаша глубин",1180,{IntelligenceBonus=8,ManaBonus=360,RegenBonus=7,Haste=6},{"Jade","ChakraPaper"})
+put("WildFire","Огненный оберег",955,{Power=14,Farm=35,ManaBonus=150,RegenBonus=2},{"ChakraPaper","FocusInk"})
 put("Eclipse","Затмение",1690,{Power=13,Breach=25,ActiveCooldown=45},{"Shard","FocusInk"},"На 5 с +20% силы техник (предел 100%). КД 45 с.")
 
 -- Defence and initiation.
-put("Bastion","Панцирь горного духа",1450,{HealthBonus=420,Recovery=7},{"GuardianArmor","FieldFlask"})
+put("Bastion","Панцирь горного духа",1450,{HealthBonus=480,Recovery=8},{"GuardianArmor","FieldFlask"})
 put("Fort","Сталь Железной страны",1500,{DefenseBonus=14,HealthBonus=180},{"AnbuGuard","GuardianArmor"})
 put("Will","Узел несгибаемой воли",1240,{Tenacity=30,HealthBonus=205,MagicResistance=12},{"SealLining","GuardianArmor"})
 put("Dawn","Мантия рассвета",1350,{MagicResistance=20,Power=14,IntelligenceBonus=6},{"Jade","SealLining"})
@@ -167,19 +168,35 @@ for _,id in throwOrder do
  table.insert(order,id)
 end
 
+-- Shared artifacts. Final cost includes every component and the recipe.
+put("SageBeads","Бусы мудреца",1350,{IntelligenceBonus=12,RegenBonus=8,Power=12,RestMana=15},{"Jade","ChakraPaper"},"После 6 с вне боя ещё +15 чакры/с.")
+put("EconomySeal","Печать экономии чакры",1450,{ManaBonus=250,RegenBonus=5,Power=15,Saving=20},{"ChakraPaper","FocusInk"},"−20% фиксированной цены техник. Действует сильнейшая печать.")
+put("ChakraTabi","Сандалии чакры",1100,{SpeedBonus=3,ManaBonus=200,RegenBonus=4,ActiveCooldown=45},{"SwiftBoots","ChakraPaper"},"+200 чакры себе и союзным героям в радиусе 26. КД 45 с.")
+put("EnergyCloak","Плащ энергии",2600,{StrengthBonus=10,AgilityBonus=10,IntelligenceBonus=10,Recovery=5,RegenBonus=6},{"AkatsukiCloak","RainBeads"},"Каждая третья платная техника возвращает до 180 чакры. Без переключения форм.")
+put("HarvestCrystal","Кристалл поглощения",1250,{ManaBonus=200,Power=10,RegenBonus=4},{"ChakraPaper","Jade"},"Чакра за добивание: крип 20, лес 40, герой 200. Помощь 80. Призывы не учитываются.")
+put("LeechBlade","Клинок поглощения",1500,{AttackBonus=24,Tempo=20,ManaBonus=150,PassiveCooldown=4},{"IronBlade","ChakraPaper"},"Удар по герою даёт 40 чакры. КД 4 с.")
+put("GateGloves","Перчатки восьми врат",1650,{StrengthBonus=12,Tempo=25,AttackBonus=15},{"RedCord","SignalWire"},"За удар по тому же герою +8% скорости атак на 3 с. До 5 зарядов.")
+put("FoxFang","Клык Девятихвостого",1750,{AttackBonus=25,Drain=15,HealthBonus=200},{"RedFang","GuardianArmor"},"Ниже 35% здоровья ещё +20% скорости атак и +10% вампиризма.")
+put("BlinkBlade","Клинок Шуншина",1800,{AgilityBonus=15,AttackBonus=20,SpeedBonus=2,ActiveCooldown=30,Aimed=true},{"SilkCord","SwiftBoots"},"Рывок до 14. Следующий удар за 5 с замедляет на 35% на 2 с. КД 30 с.")
+put("MuteClaws","Когти безмолвия",1900,{AttackBonus=20,Tempo=25,AgilityBonus=10,PassiveCooldown=25},{"IronBlade","SignalWire"},"Три удара подряд по одному герою лишают техник на 1,5 с. КД 25 с.")
+put("Indra","Свиток Индры",1850,{Power=20,IntelligenceBonus=15,RegenBonus=5},{"RainBeads","FocusInk"},"Каждая третья атакующая техника наносит на 25% больше урона.")
+put("FiveSeal","Печать пяти стихий",1950,{HealthBonus=200,Power=15,ManaBonus=250,ActiveCooldown=45,Aimed=true},{"GuardianArmor","ChakraPaper"},"Выбери вражеского героя в радиусе 28. Безмолвие 2 с. КД 45 с.")
+put("Yata","Зеркало Ята",2100,{MagicResistance=25,HealthBonus=250,RegenBonus=5,PassiveCooldown=45},{"MistMantle","ChakraPaper"},"Блокирует направленную технику и отражает совместимый эффект. КД 45 с.")
+put("KageStaff","Посох Каге",1900,{IntelligenceBonus=15,HealthBonus=200,RegenBonus=6,ActiveCooldown=50,Aimed=true},{"Jade","GuardianArmor"},"Каварими: оставь бревно, сместись до 12 и исчезни на 2 с. КД 50 с.")
+put("BlackReceiver","Чёрный приёмник чакры",1800,{Power=15,Breach=20,ManaBonus=200},{"Shard","ChakraPaper"},"Попадание техникой: −50% регена чакры и +15% к цене техник на 4 с. КД 15 с на цель.")
+put("FirstPendant","Кулон Первого Хокаге",1500,{HealthBonus=350,Recovery=8,RegenBonus=4,RestHealth=25},{"FieldFlask","GuardianArmor"},"После 6 с вне боя ещё +25 здоровья/с.")
+put("GeneralArmor","Доспех Самурайского Генерала",1950,{HealthBonus=450,DefenseBonus=15,Tenacity=15,PassiveCooldown=20},{"JoninVest","AnbuGuard"},"После 5 атак за 3 с получай на 30% меньше урона от атак 4 с. КД 20 с.")
+put("Byakugo","Печать Бьякуго",2200,{HealthBonus=400,Recovery=10,ManaBonus=200,ActiveCooldown=75},{"FieldFlask","ChakraPaper"},"Восстанавливает 600 здоровья за 5 с даже под ударами. КД 75 с.")
+put("HermitCloak","Плащ отшельника",1850,{HealthBonus=300,MagicResistance=20,RegenBonus=5},{"MistMantle","Jade"},"Щит от 250 магического урона. Обновляется раз в 20 с.")
+put("SixPaths","Ожерелье Шести Путей",5000,{Legendary=true,IntelligenceBonus=25,ManaBonus=600,RegenBonus=18,Power=30,Haste=10,RestMana=25,Saving=25},{"SageBeads","EconomySeal","DeepWell"},"−25% фиксированной цены техник. Через 6 с вне боя ещё +25 чакры/с. Бонусы не складываются с компонентами.")
+put("RikudoArmor","Доспех Рикудо",5200,{Legendary=true,HealthBonus=900,DefenseBonus=20,MagicResistance=30,Recovery=15,RegenBonus=8,PassiveCooldown=90},{"FirstPendant","Fort","MistMantle"},"Ниже 30% здоровья получи щит на 600 и 250 чакры. КД 90 с.")
+put("AsuraBlade","Клинок Асуры",5500,{Legendary=true,AttackBonus=65,StrengthBonus=20,Critical=30,Tempo=40,Drain=20,ActiveCooldown=75},{"FoxFang","TigerClaw","GateGloves"},"На 6 с вампиризм 50% и ещё +30% скорости атак. КД 75 с.")
+
 export type Build = {
  Id: string, Name: string, Description: string,
- Items: {string}, Situational: {string},
+ Items: {string}, Situational: {string}, Late: {string},
 }
 
-local narutoCounters = table.freeze({"ReturnKnot","SuppressionSeal","Barrier"})
-local sasukeCounters = table.freeze({"ReleaseBand","ReedLining","Cinder"})
-local guyCounters = table.freeze({"RiverShell","ReleaseBand","Thorn"})
-local meleeCounters = table.freeze({"RiverShell","ReleaseBand","Mirror"})
-local nagatoCounters = table.freeze({"RiverShell","Barrier","Cinder"})
-local madaraCounters = table.freeze({"ReturnKnot","SuppressionSeal","Will"})
-local kakashiCounters = table.freeze({"ReleaseBand","WatchBell","MistMantle"})
-local itachiCounters = table.freeze({"DispelScroll","ReleaseBand","Mirror"})
 
 -- First entry is the default. IDs are stable within a hero and independent of display order.
 local builds: {[string]: {Build}} = {
@@ -187,146 +204,167 @@ local builds: {[string]: {Build}} = {
   {
    Id="melee", Name="Ближний бой",
    Description="Сближайся, чередуй техники с ударами и восстанавливай здоровье в бою.",
-   Items={"StoneWraps","FumaShuriken","SparkTanto","Duel","TigerClaw","MistMantle"},
-   Situational=narutoCounters,
+   Items={"StoneWraps","FumaShuriken","LeechBlade","GateGloves","TigerClaw","FoxFang"},
+   Late={"AsuraBlade","Breaker","BlinkBlade"},
+   Situational={"ReturnKnot","SuppressionSeal","Barrier","Byakugo","MuteClaws"},
   },
   {
    Id="rasengan", Name="Расенган",
    Description="Усиль Расенган и пробивай магическую защиту цели.",
-   Items={"Mountain","EmberSeal","Hourglass","VoidInk","SunScript","MistTabi"},
-   Situational=narutoCounters,
+   Items={"SageBeads","EconomySeal","Mountain","VoidInk","DeepWell","MistTabi"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"ReturnKnot","SuppressionSeal","Barrier","BlackReceiver","Indra"},
   },
  },
  Sasuke={
   {
    Id="sword", Name="Меч",
-   Description="Быстрые удары мечом, критический урон и пробивание брони.",
-   Items={"ThreadRing","SparkTanto","TigerClaw","RedFang","Breaker","Falcon"},
-   Situational=sasukeCounters,
+   Description="Возвращай чакру ударами меча и прерывай ответные серии безмолвием.",
+   Items={"LeechBlade","ChakraTabi","MuteClaws","TigerClaw","FoxFang","GateGloves"},
+   Late={"AsuraBlade","Breaker","BlinkBlade"},
+   Situational={"ReleaseBand","ReedLining","Cinder","Byakugo"},
   },
   {
    Id="chidori", Name="Чидори",
    Description="Усиль Чидори и чаще повторяй комбинации техник.",
-   Items={"Thunder","RainBeads","VoidInk","Hourglass","Eclipse","MistTabi"},
-   Situational=sasukeCounters,
+   Items={"SageBeads","Thunder","EconomySeal","VoidInk","DeepWell","SunScript"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"ReleaseBand","ReedLining","Cinder","BlackReceiver","Indra"},
   },
  },
  Guy={
   {
    Id="combo", Name="Серия ударов",
    Description="Частые критические удары и восстановление здоровья от атак.",
-   Items={"StoneWraps","FumaShuriken","RedFang","TigerClaw","Falcon","Breaker"},
-   Situational=guyCounters,
+   Items={"StoneWraps","FumaShuriken","GateGloves","TigerClaw","FoxFang","Breaker"},
+   Late={"AsuraBlade","BlinkBlade","RiverShell"},
+   Situational={"ReleaseBand","Thorn","Byakugo","MuteClaws"},
   },
   {
    Id="gates", Name="Врата",
    Description="Запас здоровья и стойкость к оглушению для боя во Вратах.",
-   Items={"Mountain","Duel","Will","Bastion","WireGauntlet","Barrier"},
-   Situational=guyCounters,
+   Items={"FirstPendant","Duel","Fort","MistMantle","Barrier","GateGloves"},
+   Late={"RikudoArmor","Yata","Byakugo"},
+   Situational={"RiverShell","ReleaseBand","Thorn","HermitCloak","GeneralArmor"},
   },
  },
  Zabuza={
   {
    Id="ambush", Name="Засада",
    Description="Сильные удары из засады и пробивание брони.",
-   Items={"Mountain","Duel","RedFang","MistTabi","TigerClaw","Breaker"},
-   Situational=meleeCounters,
+   Items={"Mountain","Duel","FoxFang","BlinkBlade","TigerClaw","GateGloves"},
+   Late={"AsuraBlade","Breaker","RiverShell"},
+   Situational={"ReleaseBand","Mirror","Byakugo","MuteClaws"},
   },
   {
    Id="water_prison", Name="Водяная тюрьма",
    Description="Больше здоровья и чакры для повторного захвата цели.",
-   Items={"Thunder","Hourglass","MistMantle","Bastion","DeepWell","Will"},
-   Situational=meleeCounters,
+   Items={"HarvestCrystal","FirstPendant","Thunder","Hourglass","MistMantle","Fort"},
+   Late={"RikudoArmor","Yata","Byakugo"},
+   Situational={"RiverShell","ReleaseBand","Mirror","HermitCloak","GeneralArmor"},
   },
  },
  Neji={
   {
    Id="palms", Name="Ладони",
-   Description="Ускорь серию ударов ладонями и удерживай цель в ближнем бою.",
-   Items={"ThreadRing","Duel","TigerClaw","Falcon","MistTabi","RedFang"},
-   Situational=meleeCounters,
+   Description="Чередуй ладони с автоатаками, чтобы накопить скорость и наложить безмолвие.",
+   Items={"ThreadRing","GateGloves","MuteClaws","TigerClaw","MistTabi","FoxFang"},
+   Late={"AsuraBlade","Breaker","BlinkBlade"},
+   Situational={"RiverShell","ReleaseBand","Mirror","Byakugo"},
   },
   {
    Id="kaiten", Name="Кайтен",
-   Description="Сократи перезарядку Кайтена и переживи ответные атаки.",
-   Items={"Thunder","Mountain","Hourglass","MistMantle","Oath","DeepWell"},
-   Situational=meleeCounters,
+   Description="Восстанавливай чакру сандалиями и переживай ответные атаки под защитой брони.",
+   Items={"ChakraTabi","FirstPendant","Mountain","Fort","MistMantle","Byakugo"},
+   Late={"RikudoArmor","Yata","RiverShell"},
+   Situational={"ReleaseBand","Mirror","HermitCloak","GeneralArmor"},
   },
  },
  Nagato={
   {
    Id="gravity", Name="Гравитация",
    Description="Запас чакры и сила техник для серий притяжений и отталкиваний.",
-   Items={"RainBeads","EmberSeal","Hourglass","SunScript","DeepWell","Will"},
-   Situational=nagatoCounters,
+   Items={"SageBeads","EconomySeal","Hourglass","SunScript","DeepWell","Indra"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"RiverShell","Barrier","Cinder","BlackReceiver","Will"},
   },
   {
    Id="support", Name="Поддержка",
    Description="Прикрывай союзников, восстанавливай их здоровье и замедляй врагов.",
-   Items={"SageBand","StormTabi","Banner","Sanctuary","MistMantle","WatchBell"},
-   Situational=nagatoCounters,
+   Items={"ChakraTabi","FirstPendant","Banner","Sanctuary","MistMantle","Fort"},
+   Late={"RikudoArmor","Yata","Byakugo"},
+   Situational={"RiverShell","Barrier","Cinder","HermitCloak","GeneralArmor"},
   },
  },
  Madara={
   {
    Id="katon", Name="Катон",
    Description="Усиль огненные техники и пробивай магическую защиту врагов.",
-   Items={"EmberSeal","Thunder","VoidInk","Hourglass","Dawn","MistTabi"},
-   Situational=madaraCounters,
+   Items={"SageBeads","EconomySeal","EmberSeal","VoidInk","DeepWell","MistTabi"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"ReturnKnot","SuppressionSeal","Will","BlackReceiver","Indra"},
   },
   {
    Id="susanoo", Name="Сусаноо",
    Description="Чередуй техники с ударами Сусаноо. Броня поможет выдержать ответные атаки.",
-   Items={"ThreadRing","AkatsukiCloak","SparkTanto","RedFang","Fort","Falcon"},
-   Situational=madaraCounters,
+   Items={"AkatsukiCloak","LeechBlade","FirstPendant","Fort","MistMantle","GateGloves"},
+   Late={"RikudoArmor","Yata","Byakugo"},
+   Situational={"ReturnKnot","SuppressionSeal","Will","HermitCloak","GeneralArmor"},
   },
   {
    Id="sustain", Name="Затяжной бой",
    Description="Высокий запас чакры, восстановление ресурсов и контроль противников. Эффективна против клонов, призывов и в продолжительных сражениях.",
-   Items={"AkatsukiCloak","DeepWell","MistTabi","DispelScroll","Thunder","VoidInk"},
-   Situational={"RiverShell","SuppressionSeal","MistMantle","Fort","Cinder"},
+   Items={"AkatsukiCloak","DeepWell","SageBeads","EconomySeal","MistTabi","DispelScroll"},
+   Late={"SixPaths","Yata","KageStaff"},
+   Situational={"RiverShell","SuppressionSeal","MistMantle","Fort","Cinder","BlackReceiver","Indra"},
   },
  },
  Obito={
   {
    Id="initiation", Name="Инициация",
    Description="Врывайся первым, замедляй врагов и прикрывай союзников.",
-   Items={"ReedLining","Mountain","MistTabi","Pulse","Banner","Bastion"},
-   Situational=meleeCounters,
+   Items={"ChakraTabi","FirstPendant","Fort","MistMantle","Pulse","EnergyCloak"},
+   Late={"RikudoArmor","Yata","Byakugo"},
+   Situational={"RiverShell","ReleaseBand","Mirror","HermitCloak","GeneralArmor"},
   },
   {
    Id="ambush", Name="Засада",
    Description="Сблизься с целью и закрепи попадание техникой усиленным ударом.",
-   Items={"Thunder","SparkTanto","Mountain","Hourglass","ColdStar","Tempest"},
-   Situational=meleeCounters,
+   Items={"SageBeads","BlinkBlade","EconomySeal","Thunder","DeepWell","FiveSeal"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"RiverShell","ReleaseBand","Mirror","BlackReceiver","Indra"},
   },
  },
  Kakashi={
   {
    Id="raikiri", Name="Райкири",
    Description="Усиль Райкири и подкрепи его ударом после попадания.",
-   Items={"Thunder","SparkTanto","Hourglass","VoidInk","SunScript","MistTabi"},
-   Situational=kakashiCounters,
+   Items={"SageBeads","SparkTanto","EconomySeal","Thunder","DeepWell","VoidInk"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"ReleaseBand","WatchBell","MistMantle","BlackReceiver","Indra"},
   },
   {
    Id="pursuit", Name="Преследование",
-   Description="Догоняй цель, чаще атакуй и ускоряй союзников.",
-   Items={"Chase","WireGauntlet","RedFang","TigerClaw","ColdStar","March"},
-   Situational=kakashiCounters,
+   Description="Догоняй цель, восполняй чакру ударами и мешай противнику применять техники.",
+   Items={"Chase","LeechBlade","FoxFang","TigerClaw","GateGloves","BlackReceiver"},
+   Late={"AsuraBlade","Breaker","BlinkBlade"},
+   Situational={"ReleaseBand","WatchBell","MistMantle","Byakugo","MuteClaws"},
   },
  },
  Itachi={
   {
    Id="illusions", Name="Иллюзии",
    Description="Усиль техники и успей провести серию атак, пока враг под контролем.",
-   Items={"RainBeads","Hourglass","SunScript","Dawn","Eclipse","MistTabi"},
-   Situational=itachiCounters,
+   Items={"SageBeads","EconomySeal","Indra","DeepWell","Yata","MistTabi"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"DispelScroll","ReleaseBand","Mirror","BlackReceiver"},
   },
   {
    Id="sustain", Name="Затяжной бой",
    Description="Восполняй чакру, лечи союзников и выдерживай долгие сражения.",
-   Items={"AkatsukiCloak","DeepWell","Thunder","Sanctuary","Will","Oath"},
-   Situational=itachiCounters,
+   Items={"AkatsukiCloak","DeepWell","EconomySeal","SageBeads","Sanctuary","Will"},
+   Late={"SixPaths","Yata","KageStaff"},
+   Situational={"DispelScroll","ReleaseBand","Mirror","BlackReceiver","Indra"},
   },
  },
 }
@@ -362,7 +400,7 @@ local function advice(id: string): string
   elseif item.Haste then "Чаще применяй техники в затяжном бою."
   else "Выдержи ответную комбинацию противника.")
 end
-local groups={"Физ. урон","Маг. урон","Чакра","Здоровье","Броня","Маг. защита","Скорость","Расходники","Активные","Поддержка","Фарм","Контроль"}
+local groups={"Физ. урон","Маг. урон","Чакра","Здоровье","Броня","Маг. защита","Скорость","Расходники","Активные","Поддержка","Фарм","Контроль","Легендарные"}
 local members: {[string]: {[string]: boolean}} = {}
 local hints:{[string]:string}={}
 for _,key in groups do members[key]={} end
@@ -379,9 +417,10 @@ for id,v in items do
  if v.SpeedBonus or id=="Smoke" then members["Скорость"][id]=true end
  if not v.Permanent then members["Расходники"][id]=true end
  if v.ActiveCooldown or v.Throw then members["Активные"][id]=true end
- if v.Farm then members["Фарм"][id]=true end
- if v.Tenacity or v.Wound or table.find({"WatchBell","Pulse","DispelScroll","ReleaseBand","ReturnKnot","ThrowTag","ThrowSenbon"},id) then members["Контроль"][id]=true end
- if table.find({"Sanctuary","Banner","March","Pulse","DispelScroll","WatchBell","Thorn","Cinder"},id) then members["Поддержка"][id]=true end
+ if v.Legendary then members["Легендарные"][id]=true end
+ if v.Farm or id=="HarvestCrystal" then members["Фарм"][id]=true end
+ if v.Tenacity or v.Wound or table.find({"WatchBell","Pulse","DispelScroll","ReleaseBand","ReturnKnot","MuteClaws","FiveSeal","BlackReceiver","BlinkBlade","ThrowTag","ThrowSenbon"},id) then members["Контроль"][id]=true end
+ if table.find({"ChakraTabi","Sanctuary","Banner","March","Pulse","DispelScroll","WatchBell","Thorn","Cinder"},id) then members["Поддержка"][id]=true end
 end
 return {
  KunaiBlast={Radius=require("../Abilities/WorldUnits").toStuds(300), AuraLife=.6, Duration=4, SpeedMultiplier=.7},

@@ -12,6 +12,7 @@ local Economy = require(script.Parent.EconomyService)
 local JungleRules=require(Shared.Game.JungleRules)
 local Minions=require(Shared.Config.MinionConfig)
 local Mode=require(script.Parent.GameModeService)
+local Equipment=require(script.Parent.EquipmentEffects)
 local Reward = {}
 local started = false
 local nextPassive = 0
@@ -67,6 +68,13 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
  end
  for id, grant in plan do
   local player = recipients[id]
+  local model=player.Character
+  local profile=Progression.Get(player)
+  if model and profile and profile.Owned.HarvestCrystal then
+   local gain=if event.kind=="Hero" then (if grant.Kills>0 then 200 elseif grant.Assists>0 then 80 else 0)
+    elseif event.kind=="Minion" and grant.MinionKills>0 and event.minionType~="Guard" then (if Teams.IsNeutral(event.model) then 40 else 20) else 0
+   if gain>0 then Equipment.restore(model,gain) end
+  end
   if grant.XP > 0 then Progression.AddXP(player, grant.XP) end
   if grant.Gold > 0 then
    local credited = Economy.AddGold(player, grant.Gold, if grant.Assists > 0 then "Assist" elseif event.kind=="Minion" and grant.MinionKills==0 then "LaneShare" else "Kill")

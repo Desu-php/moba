@@ -136,11 +136,12 @@ function CombatService.CanThrow(character: Model): boolean
  return fighter ~= nil and canAttack(fighter)
 end
 
+local Equipment=require(script.Parent.EquipmentEffects)
 local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number
 	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
-	return ((fighter.character:GetAttribute("MistAttackRate") or 1) :: number)*(if fighter.character:GetAttribute("ZabuzaDemon") then 1.4 else 1)*(if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then stats.Tempo else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
+	return ((fighter.character:GetAttribute("MistAttackRate") or 1) :: number)*(if fighter.character:GetAttribute("ZabuzaDemon") then 1.4 else 1)*(if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then Equipment.tempo(fighter.character,fighter.humanoid,stats.Tempo,Workspace:GetServerTimeNow()) else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
 
 -- Validate the clock first, then resolve the selected actor and reserve the

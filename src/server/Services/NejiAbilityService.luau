@@ -1,4 +1,6 @@
 --!nonstrict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.NejiDefinitions)
 local studs=require(Shared.Abilities.WorldUnits).toStuds
@@ -323,6 +325,7 @@ function Neji.TryCast(player,id,now,target)
  local key=D.key(id)
  if not free and (m:GetAttribute("Ready_"..key) or 0)>now then return false,"Cooldown" end
  local cost=D.cost(id,rank,id=="NejiEye" and m:GetAttribute("NejiEye")==true)
+ cost=GearPrice.price(m,id,cost)
  if session.pool.mana<cost then return false,"Mana" end
  local origin=f.root.Position
  local point=origin
@@ -345,6 +348,7 @@ function Neji.TryCast(player,id,now,target)
  end
  session.pool.mana-=cost;session.nextPublish=0
  if id~="NejiSpin" then resetClock(m,key,rank,free) end
+ if Artifact.cast(m,id,cost,now,if victim then target else nil) then return true,"Accepted" end
  if id=="NejiSight" then
   m:SetAttribute("NejiForward",not m:GetAttribute("NejiForward"))
   updateEye(m)

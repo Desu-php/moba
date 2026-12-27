@@ -162,7 +162,8 @@ local function eyeFee(id:string):number
  local opening=eyeActivation(id)
  return if opening then opening.mana else 0
 end
-function Controller.Cost(id: string): number
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
+local function basePrice(id: string): number
  local player=Players.LocalPlayer
  if Itachi.Spells[id] then
   local state=player:FindFirstChild("HeroState")
@@ -191,7 +192,7 @@ function Controller.Cost(id: string): number
   local model=player.Character
   local state=player:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_"..madara.line) or 1) :: number else 1
-  id=Madara.fireVariant(id,rank,if model then (model:GetAttribute("Mana") or 0) :: number else 0)
+  id=Madara.fireVariant(id,rank,if model then GearPrice.budget(model,(model:GetAttribute("Mana") or 0) :: number) else 0)
   local avatars=0
   if id=="MadaraSusanoo" and state and ((state:GetAttribute("Level") or 1) :: number)>=20 then
    for _,clone in game:GetService("CollectionService"):GetTagged("MadaraWoodClone") do
@@ -227,11 +228,14 @@ function Controller.Cost(id: string): number
   local state=player:FindFirstChild("HeroState")
   local cost=Sasuke.cost(id,if state then (state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number else 0)
   if id=="CompleteSusanoo" and player.Character then cost+=((player.Character:GetAttribute("MaxMana") or 0) :: number)*.25 end
-  return math.ceil(cost+eyeFee(id))
+  return cost+eyeFee(id)
  end
  if id=="MeditationCast" then id="SageMode" end
  local state=Players.LocalPlayer:FindFirstChild("HeroState")
  return if SageRules.Costs[id] then SageRules.Costs[id] elseif id=="RikudoHY" or id=="RikudoHZ" then 1800 elseif id=="KcmDash" then 100 elseif id=="Odama" or id=="Rasenshuriken" then 200 elseif id=="SageMode" then 25 elseif id == "Rasengan" then 100 elseif id == "ShadowClones" then 200 elseif id=="Gamakichi" then Gama.rank(if state then (state:GetAttribute("Rank_Gamakichi") or 0) :: number else 0) or 0 else 0
+end
+function Controller.Cost(id:string):number
+ return GearPrice.price(Players.LocalPlayer.Character,id,basePrice(id))
 end
 local Progression = require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityProgression)
 function Controller.IsUnlocked(id: string): boolean
@@ -241,6 +245,7 @@ function Controller.IsUnlocked(id: string): boolean
 end
 local function silenceReason(model:Model?):string?
  if model and ((model:GetAttribute("ItachiDisarmUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Изанами · техники заблокированы" end
+ if model and ((model:GetAttribute("ItemSilenceUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Безмолвие" end
  if model and ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Точки чакры закрыты" end
  return nil
 end
@@ -523,7 +528,7 @@ local function queueUpgrade(id: string): boolean
  -- Repeated presses on a submitted/queued step never send a second request.
  if queue and not queue.closed and (queue.awaiting==id or queue.stage==id or table.find(queue.items,id)) then return true end
  local cooldown=cooldownReason(id);if cooldown then return reject(cooldown) end
- if ((model:GetAttribute("Mana") or 0) :: number)<200 then return reject("Для усиления нужно ещё 200 чакры") end
+ if ((model:GetAttribute("Mana") or 0) :: number)<Controller.Cost("Odama") then return reject("Недостаточно чакры для усиления") end
  if not queue or queue.closed or upgradeCharacter~=model then
   local variant=model:GetAttribute("RasenganVariant");if variant=="KcmRasenganBook" then variant="Odama" end
   if variant~="Rasengan" and variant~="Odama" then return reject(if id=="Odama" then "Сначала Q — Расенган" else "Сначала Q — Расенган") end

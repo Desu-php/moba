@@ -28,7 +28,7 @@ local configs:{[string]:Progression.Configuration}={
 local function near(a:number,b:number)
  assert(math.abs(a-b)<.00001,tostring(a).." vs "..tostring(b))
 end
-assert(#Catalog.Order==81)
+assert(#Catalog.Order==103)
 local count=0
 local rules=Progression.configure(Economy,Catalog.Items)
 for _,id in Catalog.Order do

@@ -1,5 +1,5 @@
 --!strict
--- Both the shop and the HUD use the same two sheets. Decode each only on first use.
+-- Both the shop and the HUD use the same sheets. Decode each only on first use.
 local Assets = game:GetService("AssetService")
 local Encoding = game:GetService("EncodingService")
 local Icons = {}
@@ -7,6 +7,7 @@ type Sheet = {index: {[string]: number}, rows: number, data: string}
 type Atlas = {image: EditableImage?, pixels: buffer?}
 local materials: Sheet = require(script.Parent.ItemIconPixels)
 local gear: Sheet = require(script.Parent.FieldcraftIconPixels)
+local artifacts: Sheet = require(script.Parent.ArtifactIconPixels)
 local loaded: {[Sheet]: Atlas} = {}
 local fallbackRows: {[string]: {ColorSequence}} = {}
 local SIDE, WIDTH = 48, 432
@@ -61,7 +62,7 @@ local function rows(id: string,pixels: buffer,x0: number,y0: number,round:boolea
 end
 
 function Icons.draw(parent: GuiObject,id: string): Frame
- local sheet = if materials.index[id] then materials else gear
+ local sheet = if materials.index[id] then materials elseif gear.index[id] then gear else artifacts
  local tile = assert(sheet.index[id],"Missing item illustration: "..id)
  local x0,y0 = tile%9*SIDE,math.floor(tile/9)*SIDE
  local atlas = load(sheet)

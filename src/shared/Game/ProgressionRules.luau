@@ -10,7 +10,7 @@ export type Configuration = {
 }
 export type Item = Catalog.Item
 export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Charges: {[string]: {number}}, ReadyAt: {[string]: number}, NextThrow: number, Owned: { [string]: boolean }, RefundUntil: {[string]: number} }
-export type Stats = { Power:number, Tempo:number, Critical:number, Drain:number, Pierce:number, Breach:number, Haste:number,
+export type Stats = { Saving:number, RestMana:number, RestHealth:number, Power:number, Tempo:number, Critical:number, Drain:number, Pierce:number, Breach:number, Haste:number,
  Tenacity:number, Recovery:number, Wound:number, Farm:number, GearArmor:number, GearAttack:number,  MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number, MagicResistance: number }
 local Module = {}
 function Module.configure(Config: Configuration, items: { [string]: Item })
@@ -40,12 +40,15 @@ function Rules.stats(profile: Profile, strengthBonus: number?): Stats
  local levels = math.clamp(profile.Level, 1, Config.MaxLevel) - 1
  local base = Config.BaseStats
  local attributes = Attributes.values(levels + 1, strengthBonus or 0)
- local result = { Power=0,Tempo=0,Critical=0,Drain=0,Pierce=0,Breach=0,Haste=0,Tenacity=0,
+ local result = { Saving=0,RestMana=0,RestHealth=0,Power=0,Tempo=0,Critical=0,Drain=0,Pierce=0,Breach=0,Haste=0,Tenacity=0,
   Recovery=0,Wound=0,Farm=0,GearArmor=0,GearAttack=0,MaxHealth = Config.Attributes.BaseHealth + (Config.HealthPerStrength or Config.Attributes.HealthPerStrength) * attributes.strength, WalkSpeed = base.WalkSpeed,
   AttackDamageMultiplier = base.AttackDamageMultiplier, AttackDamageBonus = 0, Defense = base.Defense + attributes.agility * Config.ArmorPerAgility, Level = profile.Level, Strength = attributes.strength, RawStrength = attributes.rawStrength, Agility = attributes.agility, RawAgility = attributes.rawAgility, Intelligence = attributes.intelligence, MaxMana = attributes.maxMana, ManaRegen = attributes.regen, BasicAttackReduction = 0, MagicResistance = 25 }
  for id, owned in profile.Owned do
   local item = items[id]
   if owned and item and item.Permanent then
+   result.Saving=math.max(result.Saving,item.Saving or 0)
+   result.RestMana=math.max(result.RestMana,item.RestMana or 0)
+   result.RestHealth=math.max(result.RestHealth,item.RestHealth or 0)
    result.Power+=item.Power or 0
    result.Tempo+=item.Tempo or 0
    result.Critical+=item.Critical or 0
@@ -101,12 +104,20 @@ function Rules.balanceAfter(balance: number, amount: number, spend: boolean): nu
  return math.min(Config.MaxGold, balance + amount)
 end
 -- Credit components already in the bag. A completed recipe only needs one final slot.
+-- A single leaf can occur in multiple branches of one legendary recipe.
 function Rules.purchaseCost(owned: {[string]: boolean}, id: string): number
- local item = items[id]
- local cost = item.Cost
- for _, component in item.Recipe or {} do
-  cost -= if owned[component] then items[component].Cost else items[component].Cost - Rules.purchaseCost(owned, component)
+ local used: {[string]:boolean} = {}
+ local function credit(key:string):number
+  if owned[key] and not used[key] then
+   used[key]=true
+   return items[key].Cost
+  end
+  local sum=0
+  for _,part in items[key].Recipe or {} do sum+=credit(part) end
+  return sum
  end
+ local cost=items[id].Cost
+ for _,part in items[id].Recipe or {} do cost-=credit(part) end
  return cost
 end
 function Rules.hasRoom(owned: {[string]: boolean}, id: string): boolean

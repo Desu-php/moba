@@ -4452,7 +4452,8 @@ local function eyeFee(id:string):number
  local opening=eyeActivation(id)
  return if opening then opening.mana else 0
 end
-function Controller.Cost(id: string): number
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
+local function basePrice(id: string): number
  local player=Players.LocalPlayer
  if Itachi.Spells[id] then
   local state=player:FindFirstChild("HeroState")
@@ -4481,7 +4482,7 @@ function Controller.Cost(id: string): number
   local model=player.Character
   local state=player:FindFirstChild("HeroState")
   local rank=if state then (state:GetAttribute("Rank_"..madara.line) or 1) :: number else 1
-  id=Madara.fireVariant(id,rank,if model then (model:GetAttribute("Mana") or 0) :: number else 0)
+  id=Madara.fireVariant(id,rank,if model then GearPrice.budget(model,(model:GetAttribute("Mana") or 0) :: number) else 0)
   local avatars=0
   if id=="MadaraSusanoo" and state and ((state:GetAttribute("Level") or 1) :: number)>=20 then
    for _,clone in game:GetService("CollectionService"):GetTagged("MadaraWoodClone") do
@@ -4517,11 +4518,14 @@ function Controller.Cost(id: string): number
   local state=player:FindFirstChild("HeroState")
   local cost=Sasuke.cost(id,if state then (state:GetAttribute("Rank_"..Sasuke.Spells[id].line) or 0) :: number else 0)
   if id=="CompleteSusanoo" and player.Character then cost+=((player.Character:GetAttribute("MaxMana") or 0) :: number)*.25 end
-  return math.ceil(cost+eyeFee(id))
+  return cost+eyeFee(id)
  end
  if id=="MeditationCast" then id="SageMode" end
  local state=Players.LocalPlayer:FindFirstChild("HeroState")
  return if SageRules.Costs[id] then SageRules.Costs[id] elseif id=="RikudoHY" or id=="RikudoHZ" then 1800 elseif id=="KcmDash" then 100 elseif id=="Odama" or id=="Rasenshuriken" then 200 elseif id=="SageMode" then 25 elseif id == "Rasengan" then 100 elseif id == "ShadowClones" then 200 elseif id=="Gamakichi" then Gama.rank(if state then (state:GetAttribute("Rank_Gamakichi") or 0) :: number else 0) or 0 else 0
+end
+function Controller.Cost(id:string):number
+ return GearPrice.price(Players.LocalPlayer.Character,id,basePrice(id))
 end
 local Progression = require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityProgression)
 function Controller.IsUnlocked(id: string): boolean
@@ -4531,6 +4535,7 @@ function Controller.IsUnlocked(id: string): boolean
 end
 local function silenceReason(model:Model?):string?
  if model and ((model:GetAttribute("ItachiDisarmUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Изанами · техники заблокированы" end
+ if model and ((model:GetAttribute("ItemSilenceUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Безмолвие" end
  if model and ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Точки чакры закрыты" end
  return nil
 end
@@ -4813,7 +4818,7 @@ local function queueUpgrade(id: string): boolean
  -- Repeated presses on a submitted/queued step never send a second request.
  if queue and not queue.closed and (queue.awaiting==id or queue.stage==id or table.find(queue.items,id)) then return true end
  local cooldown=cooldownReason(id);if cooldown then return reject(cooldown) end
- if ((model:GetAttribute("Mana") or 0) :: number)<200 then return reject("Для усиления нужно ещё 200 чакры") end
+ if ((model:GetAttribute("Mana") or 0) :: number)<Controller.Cost("Odama") then return reject("Недостаточно чакры для усиления") end
  if not queue or queue.closed or upgradeCharacter~=model then
   local variant=model:GetAttribute("RasenganVariant");if variant=="KcmRasenganBook" then variant="Odama" end
   if variant~="Rasengan" and variant~="Odama" then return reject(if id=="Odama" then "Сначала Q — Расенган" else "Сначала Q — Расенган") end
@@ -8062,7 +8067,7 @@ function HUD.Start()
   if Touch.busy() or player:GetAttribute("KamuiAiming") then return end
   local id=inventory[index].id
   if id and Items.Members["Активные"][id] then
-   if Items.Items[id].Throw and ThrowInput.selected()~=id then Controller.CancelCloneCommand() end
+   if (Items.Items[id].Throw or Items.Items[id].Aimed) and ThrowInput.selected()~=id then Controller.CancelCloneCommand() end
    ThrowInput.cast(id,fromButton)
   elseif fromButton and not Touch.enabled() then
    Shop.OpenFromHUD:Fire(id)
@@ -15718,7 +15723,7 @@ function HUD.Start()
   end
   type Component = {card: Frame, inspect: TextButton, art: Frame, caption: TextLabel, buy: TextButton}
   local parts: {Component} = {}
-  for index = 1,2 do
+  for index = 1,3 do
    local card = View.frame(detail,"Part"..index,UDim2.new(),UDim2.new())
    local inspect = button(card,"Inspect","")
    inspect.Size = UDim2.new(1,0,0,42)
@@ -15976,7 +15981,7 @@ function HUD.Start()
      quick.dock.Visible = false
      return
     end
-    quick.show(balance,Suggestions.offers(owned,balance,if build then build.Items else {},priority),pending ~= nil,status.Text,status.TextColor3)
+    quick.show(balance,Suggestions.offers(owned,balance,if build then Suggestions.path(owned,build) else {},priority),pending ~= nil,status.Text,status.TextColor3)
     return
    end
    local health = amount("CurrentHealth")
@@ -16035,7 +16040,8 @@ function HUD.Start()
     if x == columns then x = 0; y += step end
     local done = guide and (owned[id] or upgraded[id] ~= nil)
     local nextItem = guide and id == nextBuy
-    tile.rim.Enabled = nextItem
+    tile.rim.Enabled = nextItem or item.Legendary==true
+    tile.rim.Color = if nextItem then gold else Color3.fromRGB(225,145,58)
     tile.caption.Visible = not compactTiles
     local side = if compactTiles then math.min(width-4,tileHeight-22,48) else 38
     tile.art.Size = UDim2.fromOffset(side,side)
@@ -16085,19 +16091,26 @@ function HUD.Start()
     for index,id in build.Items do
      show(id,tostring(index),Items.advice(id))
     end
+    heading(upgrades)
+    hasUpgrades=true
+    upgrades.Text="ПОЗДНЯЯ ИГРА"
+    if progress.completed==#build.Items then nextBuy=Suggestions.progress(owned,build.Late,upgraded).nextBuy end
+    for _,id in build.Late do
+     if not reasons[id] then show(id,"",Items.advice(id)) end
+    end
     if #build.Situational > 0 then
      situational.Visible = true
      heading(situational)
-     for _,id in build.Situational do show(id,"",Items.advice(id)) end
+     for _,id in build.Situational do if not reasons[id] then show(id,"",Items.advice(id)) end end
     end
    end
    for _,id in Items.Order do
     local tile = tiles[id]
     if guide then
      local recipe = Items.Items[id].Recipe
-     if not reasons[id] and recipe and #recipe == 1 and owned[recipe[1]] and not owned[id] then
+     if not reasons[id] and recipe and (#recipe==1 or Items.Items[id].Legendary) and Rules.purchaseCost(owned,id)<Items.Items[id].Cost and not owned[id] then
       if not hasUpgrades then heading(upgrades); hasUpgrades = true end
-      show(id,"","Улучшает «"..Items.Items[recipe[1]].Name.."» в занятом слоте.")
+      show(id,"","Заменяет купленные компоненты в инвентаре.")
      end
      tile.button.Visible = reasons[id] ~= nil
     else
@@ -16151,6 +16164,12 @@ function HUD.Start()
     local partId = if item.Recipe then item.Recipe[index] else nil
     part.card.Visible = not bag and partId ~= nil
     if partId and not bag then
+     local count=if item.Recipe then #item.Recipe else 1
+     local stride=(detail.Size.X.Offset-16)/count
+     part.card.Position=UDim2.fromOffset(12+(index-1)*stride,part.card.Position.Y.Offset)
+     part.card.Size=UDim2.fromOffset(stride-8,part.card.Size.Y.Offset)
+     part.caption.Visible=stride>=116
+     part.art.Position=if part.caption.Visible then UDim2.fromOffset(3,3) else UDim2.new(.5,-18,0,3)
      local component = Items.Items[partId]
      local paid = owned[partId]
      local amountDue = Rules.purchaseCost(owned,partId)
@@ -16164,6 +16183,7 @@ function HUD.Start()
      buy.AutoButtonColor = buy.Active
      buy.BackgroundColor3 = if buy.Active then gold elseif paid then Color3.fromRGB(25,59,49) else Color3.fromRGB(41,48,56)
      buy.TextColor3 = if buy.Active then ink elseif paid then green else muted
+     buy.TextScaled=stride<116
      buy.Text = if paid then "✓ Куплено" elseif finished then "В составе"
       elseif not roomForPart then "Нет места" else (if buy.Active then "Купить · " else "")..amountDue.." зол."
     end
@@ -28344,7 +28364,7 @@ return {index=index, rows=5, data="KLUv/aAAKgMArOsFHs3GABpOIMRYrQ7Cucdp49Y65gY8G
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
--- Both the shop and the HUD use the same two sheets. Decode each only on first use.
+-- Both the shop and the HUD use the same sheets. Decode each only on first use.
 local Assets = game:GetService("AssetService")
 local Encoding = game:GetService("EncodingService")
 local Icons = {}
@@ -28352,6 +28372,7 @@ type Sheet = {index: {[string]: number}, rows: number, data: string}
 type Atlas = {image: EditableImage?, pixels: buffer?}
 local materials: Sheet = require(script.Parent.ItemIconPixels)
 local gear: Sheet = require(script.Parent.FieldcraftIconPixels)
+local artifacts: Sheet = require(script.Parent.ArtifactIconPixels)
 local loaded: {[Sheet]: Atlas} = {}
 local fallbackRows: {[string]: {ColorSequence}} = {}
 local SIDE, WIDTH = 48, 432
@@ -28406,7 +28427,7 @@ local function rows(id: string,pixels: buffer,x0: number,y0: number,round:boolea
 end
 
 function Icons.draw(parent: GuiObject,id: string): Frame
- local sheet = if materials.index[id] then materials else gear
+ local sheet = if materials.index[id] then materials elseif gear.index[id] then gear else artifacts
  local tile = assert(sheet.index[id],"Missing item illustration: "..id)
  local x0,y0 = tile%9*SIDE,math.floor(tile/9)*SIDE
  local atlas = load(sheet)
@@ -32515,7 +32536,7 @@ function Throw.cast(id: string,clicked: boolean,point: Vector2?)
  local remote=Storage:FindFirstChild("ThrowTool")
  if not char or not state or not remote or not remote:IsA("RemoteEvent") or not state:GetAttribute("Own_"..id) then return end
  local item=Items.Items[id]
- if item and item.ActiveCooldown then
+ if item and item.ActiveCooldown and not item.Aimed then
   if ((state:GetAttribute("Ready_"..id) or 0) :: number)<=workspace:GetServerTimeNow() then
    remote:FireServer(id,Vector3.zero,Rounds.Current())
   end
@@ -32538,12 +32559,16 @@ function Throw.cast(id: string,clicked: boolean,point: Vector2?)
  local direction=Aim.GetAimDirection()
  if not direction then return end
  local aim=root.Position+Vector3.yAxis*.8+direction*100
+ if item and item.Aimed and not point then
+  local ray=Aim.GetAimRay()
+  if ray and math.abs(ray.Direction.Y)>.001 then aim=ray.Origin+ray.Direction*((root.Position.Y-ray.Origin.Y)/ray.Direction.Y) end
+ end
  local hit=if point or Input.PreferredInput~=Enum.PreferredInput.Touch then Targeting.Pick(point) else nil
  if point then
   local ray=Aim.GetAimRay(point)
   if ray and math.abs(ray.Direction.Y)>.001 then
    local flat=(ray.Origin+ray.Direction*((root.Position.Y-ray.Origin.Y)/ray.Direction.Y)-root.Position)*Vector3.new(1,0,1)
-   if flat.Magnitude>.01 then aim=root.Position+Vector3.yAxis*.8+flat.Unit*100 end
+   if flat.Magnitude>.01 then aim=if item and item.Aimed then root.Position+flat else root.Position+Vector3.yAxis*.8+flat.Unit*100 end
   end
  end
  if hit then
@@ -47665,6 +47690,39 @@ return {
 </Properties>
 </Item>
 </Item>
+<Item class="ModuleScript" referent="RBXFF439E52529E8D6307B12DACFA728BBA">
+<Properties>
+<string name="Name">ArtifactIconPixels</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Generated by scripts/build_item_icons.cjs
+local index: {[string]: number} = {
+ SageBeads = 0,
+ EconomySeal = 1,
+ ChakraTabi = 2,
+ EnergyCloak = 3,
+ HarvestCrystal = 4,
+ LeechBlade = 5,
+ GateGloves = 6,
+ FoxFang = 7,
+ BlinkBlade = 8,
+ MuteClaws = 9,
+ Indra = 10,
+ FiveSeal = 11,
+ Yata = 12,
+ KageStaff = 13,
+ BlackReceiver = 14,
+ FirstPendant = 15,
+ GeneralArmor = 16,
+ Byakugo = 17,
+ HermitCloak = 18,
+ SixPaths = 19,
+ RikudoArmor = 20,
+ AsuraBlade = 21,
+}
+return {index=index, rows=3, data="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"}
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 				<Item class="LocalScript" referent="RBXE1154A9F9CCA47CAA6A73B7B9F27D0B8">
 					<Properties>
@@ -59014,6 +59072,7 @@ return table.freeze({ DefaultHero = "OrangeNinja", Heroes = heroes, AppearanceVe
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 export type Item = {
+ Legendary:boolean?, Aimed:boolean?, RestMana:number?, RestHealth:number?, Saving:number?,
  Stack:boolean?, Supply:boolean?,
  Power:number?, Tempo:number?, Critical:number?, Drain:number?, Pierce:number?, Breach:number?,
  Haste:number?, Tenacity:number?, Recovery:number?, Wound:number?, Farm:number?,
@@ -59056,7 +59115,7 @@ end
 put("IronBlade","Кунай шиноби",75,{AttackBonus=4})
 put("GuardianArmor","Протектор Конохи",100,{HealthBonus=55})
 put("SwiftBoots","Сандалии шиноби",165,{SpeedBonus=2})
-put("ChakraPaper","Бумага чакры",80,{ManaBonus=60,RegenBonus=.5})
+put("ChakraPaper","Бумага чакры",80,{ManaBonus=60,RegenBonus=1})
 put("AnbuGuard","Наручи АНБУ",100,{DefenseBonus=3})
 put("SignalWire","Катушка троса",180,{Tempo=12})
 put("FieldFlask","Фляга разведчика",225,{HealthBonus=75,Recovery=1.5})
@@ -59071,21 +59130,21 @@ put("Leech","Кровавая нить",285,{Drain=7})
 put("Shard","Осколок печати",240,{Breach=12})
 
 -- General gear. The next tier retains the complete stat line of its base.
-put("SageScroll","Свиток Мёбоку",1025,{HealthBonus=175,ManaBonus=180,RegenBonus=2,Haste=7},{"ChakraPaper","GuardianArmor"})
+put("SageScroll","Свиток Мёбоку",1025,{HealthBonus=175,ManaBonus=180,RegenBonus=3,Haste=7},{"ChakraPaper","GuardianArmor"})
 put("JoninVest","Жилет дзёнина",1025,{HealthBonus=275,DefenseBonus=6},{"GuardianArmor","AnbuGuard"})
-put("Kusanagi","Кусанаги",1125,{AttackBonus=19,Power=9,ManaBonus=90,RegenBonus=1},{"IronBlade","ChakraPaper"})
+put("Kusanagi","Кусанаги",1125,{AttackBonus=19,Power=9,ManaBonus=90,RegenBonus=2},{"IronBlade","ChakraPaper"})
 put("FumaShuriken","Сюрикен Фума",1110,{AttackBonus=14,Tempo=22,SpeedBonus=3},{"IronBlade","SwiftBoots"})
-put("AkatsukiCloak","Плащ Акацуки",950,{DefenseBonus=5,ManaBonus=220,RegenBonus=3,Power=10},{"AnbuGuard","ChakraPaper"})
+put("AkatsukiCloak","Плащ Акацуки",950,{DefenseBonus=5,ManaBonus=220,RegenBonus=5,Power=10},{"AnbuGuard","ChakraPaper"})
 put("WireGauntlet","Перчатка тросовика",990,{AttackBonus=15,Tempo=24,DefenseBonus=5},{"SignalWire","AnbuGuard"})
 put("CourierSash","Пояс гонца",985,{HealthBonus=185,SpeedBonus=4,Recovery=3},{"FieldFlask","SwiftBoots"})
 put("StoneWraps","Бинты каменной ладони",1125,{StrengthBonus=11,DefenseBonus=4,Power=12},{"RedCord","AnbuGuard"})
 put("ThreadRing","Кольцо возвратной нити",1175,{AgilityBonus=10,AttackBonus=8,SpeedBonus=2,Power=10},{"SilkCord","SwiftBoots"})
-put("RainBeads","Чётки тихого дождя",1150,{IntelligenceBonus=11,Power=16,RegenBonus=2,Haste=6},{"Jade","FocusInk"})
-put("EmberSeal","Печать тлеющих углей",1075,{ManaBonus=240,RegenBonus=1.5,Power=20},{"ChakraPaper","FocusInk"})
-put("ReedLining","Тростниковый подбой",1080,{HealthBonus=180,DefenseBonus=4,BasicAttackReduction=.15,Recovery=2},{"FieldFlask","AnbuGuard"})
+put("RainBeads","Чётки тихого дождя",1150,{IntelligenceBonus=11,Power=16,RegenBonus=4,Haste=6},{"Jade","FocusInk"})
+put("EmberSeal","Печать тлеющих углей",1075,{ManaBonus=240,RegenBonus=3,Power=20},{"ChakraPaper","FocusInk"})
+put("ReedLining","Тростниковый подбой",1080,{HealthBonus=210,DefenseBonus=5,BasicAttackReduction=.15,Recovery=2},{"FieldFlask","AnbuGuard"})
 put("MistMantle","Плащ хранителя тумана",1350,{HealthBonus=240,MagicResistance=25,Recovery=3},{"FieldFlask","SealLining"})
-put("StormTabi","Таби грозового дозора",755,{SpeedBonus=3,ManaBonus=115,RegenBonus=1,Haste=7},{"SwiftBoots","ChakraPaper"})
-put("MistTabi","Таби туманной переправы",1220,{SpeedBonus=3,ManaBonus=115,RegenBonus=1,Haste=7,MagicResistance=18,Tenacity=15},{"StormTabi","SealLining"})
+put("StormTabi","Таби грозового дозора",755,{SpeedBonus=3,ManaBonus=115,RegenBonus=2,Haste=7},{"SwiftBoots","ChakraPaper"})
+put("MistTabi","Таби туманной переправы",1220,{SpeedBonus=3,ManaBonus=115,RegenBonus=2,Haste=7,MagicResistance=18,Tenacity=15},{"StormTabi","SealLining"})
 put("AnbuMask","Маска АНБУ",920,{DefenseBonus=5,SpeedBonus=3,HealthBonus=135,Tenacity=10},{"AnbuGuard","SwiftBoots"})
 
 local function upgrade(itemId:string,base: string, name: string, premium: number, effect: string, lore: string, cooldown: number?): Item
@@ -59139,15 +59198,15 @@ put("Crescent","Серп полумесяца",1580,{Critical=20,AttackBonus=16,
 put("SunScript","Свиток полуденного солнца",1580,{Power=31,IntelligenceBonus=8},{"FocusInk","Jade"})
 put("VoidInk","Чернила пустоты",1330,{Power=16,Breach=38},{"Shard","FocusInk"})
 put("Hourglass","Часы Песка",1375,{Power=14,Haste=16,ManaBonus=125},{"Clock","FocusInk"})
-put("Cinder","Пепельная метка",1140,{Power=15,Wound=40,RegenBonus=1},{"FocusInk","ChakraPaper"})
+put("Cinder","Пепельная метка",1140,{Power=17,Wound=40,RegenBonus=3},{"FocusInk","ChakraPaper"})
 put("Thunder","Свиток грома",1490,{Power=20,AgilityBonus=11,Haste=6},{"SilkCord","FocusInk"})
 put("Mountain","Печать горы",1475,{Power=18,StrengthBonus=12,HealthBonus=75},{"RedCord","FocusInk"})
-put("DeepWell","Чаша глубин",1180,{IntelligenceBonus=8,ManaBonus=360,RegenBonus=5,Haste=6},{"Jade","ChakraPaper"})
-put("WildFire","Огненный оберег",955,{Power=12,Farm=35,ManaBonus=125},{"ChakraPaper","FocusInk"})
+put("DeepWell","Чаша глубин",1180,{IntelligenceBonus=8,ManaBonus=360,RegenBonus=7,Haste=6},{"Jade","ChakraPaper"})
+put("WildFire","Огненный оберег",955,{Power=14,Farm=35,ManaBonus=150,RegenBonus=2},{"ChakraPaper","FocusInk"})
 put("Eclipse","Затмение",1690,{Power=13,Breach=25,ActiveCooldown=45},{"Shard","FocusInk"},"На 5 с +20% силы техник (предел 100%). КД 45 с.")
 
 -- Defence and initiation.
-put("Bastion","Панцирь горного духа",1450,{HealthBonus=420,Recovery=7},{"GuardianArmor","FieldFlask"})
+put("Bastion","Панцирь горного духа",1450,{HealthBonus=480,Recovery=8},{"GuardianArmor","FieldFlask"})
 put("Fort","Сталь Железной страны",1500,{DefenseBonus=14,HealthBonus=180},{"AnbuGuard","GuardianArmor"})
 put("Will","Узел несгибаемой воли",1240,{Tenacity=30,HealthBonus=205,MagicResistance=12},{"SealLining","GuardianArmor"})
 put("Dawn","Мантия рассвета",1350,{MagicResistance=20,Power=14,IntelligenceBonus=6},{"Jade","SealLining"})
@@ -59181,19 +59240,35 @@ for _,id in throwOrder do
  table.insert(order,id)
 end
 
+-- Shared artifacts. Final cost includes every component and the recipe.
+put("SageBeads","Бусы мудреца",1350,{IntelligenceBonus=12,RegenBonus=8,Power=12,RestMana=15},{"Jade","ChakraPaper"},"После 6 с вне боя ещё +15 чакры/с.")
+put("EconomySeal","Печать экономии чакры",1450,{ManaBonus=250,RegenBonus=5,Power=15,Saving=20},{"ChakraPaper","FocusInk"},"−20% фиксированной цены техник. Действует сильнейшая печать.")
+put("ChakraTabi","Сандалии чакры",1100,{SpeedBonus=3,ManaBonus=200,RegenBonus=4,ActiveCooldown=45},{"SwiftBoots","ChakraPaper"},"+200 чакры себе и союзным героям в радиусе 26. КД 45 с.")
+put("EnergyCloak","Плащ энергии",2600,{StrengthBonus=10,AgilityBonus=10,IntelligenceBonus=10,Recovery=5,RegenBonus=6},{"AkatsukiCloak","RainBeads"},"Каждая третья платная техника возвращает до 180 чакры. Без переключения форм.")
+put("HarvestCrystal","Кристалл поглощения",1250,{ManaBonus=200,Power=10,RegenBonus=4},{"ChakraPaper","Jade"},"Чакра за добивание: крип 20, лес 40, герой 200. Помощь 80. Призывы не учитываются.")
+put("LeechBlade","Клинок поглощения",1500,{AttackBonus=24,Tempo=20,ManaBonus=150,PassiveCooldown=4},{"IronBlade","ChakraPaper"},"Удар по герою даёт 40 чакры. КД 4 с.")
+put("GateGloves","Перчатки восьми врат",1650,{StrengthBonus=12,Tempo=25,AttackBonus=15},{"RedCord","SignalWire"},"За удар по тому же герою +8% скорости атак на 3 с. До 5 зарядов.")
+put("FoxFang","Клык Девятихвостого",1750,{AttackBonus=25,Drain=15,HealthBonus=200},{"RedFang","GuardianArmor"},"Ниже 35% здоровья ещё +20% скорости атак и +10% вампиризма.")
+put("BlinkBlade","Клинок Шуншина",1800,{AgilityBonus=15,AttackBonus=20,SpeedBonus=2,ActiveCooldown=30,Aimed=true},{"SilkCord","SwiftBoots"},"Рывок до 14. Следующий удар за 5 с замедляет на 35% на 2 с. КД 30 с.")
+put("MuteClaws","Когти безмолвия",1900,{AttackBonus=20,Tempo=25,AgilityBonus=10,PassiveCooldown=25},{"IronBlade","SignalWire"},"Три удара подряд по одному герою лишают техник на 1,5 с. КД 25 с.")
+put("Indra","Свиток Индры",1850,{Power=20,IntelligenceBonus=15,RegenBonus=5},{"RainBeads","FocusInk"},"Каждая третья атакующая техника наносит на 25% больше урона.")
+put("FiveSeal","Печать пяти стихий",1950,{HealthBonus=200,Power=15,ManaBonus=250,ActiveCooldown=45,Aimed=true},{"GuardianArmor","ChakraPaper"},"Выбери вражеского героя в радиусе 28. Безмолвие 2 с. КД 45 с.")
+put("Yata","Зеркало Ята",2100,{MagicResistance=25,HealthBonus=250,RegenBonus=5,PassiveCooldown=45},{"MistMantle","ChakraPaper"},"Блокирует направленную технику и отражает совместимый эффект. КД 45 с.")
+put("KageStaff","Посох Каге",1900,{IntelligenceBonus=15,HealthBonus=200,RegenBonus=6,ActiveCooldown=50,Aimed=true},{"Jade","GuardianArmor"},"Каварими: оставь бревно, сместись до 12 и исчезни на 2 с. КД 50 с.")
+put("BlackReceiver","Чёрный приёмник чакры",1800,{Power=15,Breach=20,ManaBonus=200},{"Shard","ChakraPaper"},"Попадание техникой: −50% регена чакры и +15% к цене техник на 4 с. КД 15 с на цель.")
+put("FirstPendant","Кулон Первого Хокаге",1500,{HealthBonus=350,Recovery=8,RegenBonus=4,RestHealth=25},{"FieldFlask","GuardianArmor"},"После 6 с вне боя ещё +25 здоровья/с.")
+put("GeneralArmor","Доспех Самурайского Генерала",1950,{HealthBonus=450,DefenseBonus=15,Tenacity=15,PassiveCooldown=20},{"JoninVest","AnbuGuard"},"После 5 атак за 3 с получай на 30% меньше урона от атак 4 с. КД 20 с.")
+put("Byakugo","Печать Бьякуго",2200,{HealthBonus=400,Recovery=10,ManaBonus=200,ActiveCooldown=75},{"FieldFlask","ChakraPaper"},"Восстанавливает 600 здоровья за 5 с даже под ударами. КД 75 с.")
+put("HermitCloak","Плащ отшельника",1850,{HealthBonus=300,MagicResistance=20,RegenBonus=5},{"MistMantle","Jade"},"Щит от 250 магического урона. Обновляется раз в 20 с.")
+put("SixPaths","Ожерелье Шести Путей",5000,{Legendary=true,IntelligenceBonus=25,ManaBonus=600,RegenBonus=18,Power=30,Haste=10,RestMana=25,Saving=25},{"SageBeads","EconomySeal","DeepWell"},"−25% фиксированной цены техник. Через 6 с вне боя ещё +25 чакры/с. Бонусы не складываются с компонентами.")
+put("RikudoArmor","Доспех Рикудо",5200,{Legendary=true,HealthBonus=900,DefenseBonus=20,MagicResistance=30,Recovery=15,RegenBonus=8,PassiveCooldown=90},{"FirstPendant","Fort","MistMantle"},"Ниже 30% здоровья получи щит на 600 и 250 чакры. КД 90 с.")
+put("AsuraBlade","Клинок Асуры",5500,{Legendary=true,AttackBonus=65,StrengthBonus=20,Critical=30,Tempo=40,Drain=20,ActiveCooldown=75},{"FoxFang","TigerClaw","GateGloves"},"На 6 с вампиризм 50% и ещё +30% скорости атак. КД 75 с.")
+
 export type Build = {
  Id: string, Name: string, Description: string,
- Items: {string}, Situational: {string},
+ Items: {string}, Situational: {string}, Late: {string},
 }
 
-local narutoCounters = table.freeze({"ReturnKnot","SuppressionSeal","Barrier"})
-local sasukeCounters = table.freeze({"ReleaseBand","ReedLining","Cinder"})
-local guyCounters = table.freeze({"RiverShell","ReleaseBand","Thorn"})
-local meleeCounters = table.freeze({"RiverShell","ReleaseBand","Mirror"})
-local nagatoCounters = table.freeze({"RiverShell","Barrier","Cinder"})
-local madaraCounters = table.freeze({"ReturnKnot","SuppressionSeal","Will"})
-local kakashiCounters = table.freeze({"ReleaseBand","WatchBell","MistMantle"})
-local itachiCounters = table.freeze({"DispelScroll","ReleaseBand","Mirror"})
 
 -- First entry is the default. IDs are stable within a hero and independent of display order.
 local builds: {[string]: {Build}} = {
@@ -59201,146 +59276,167 @@ local builds: {[string]: {Build}} = {
   {
    Id="melee", Name="Ближний бой",
    Description="Сближайся, чередуй техники с ударами и восстанавливай здоровье в бою.",
-   Items={"StoneWraps","FumaShuriken","SparkTanto","Duel","TigerClaw","MistMantle"},
-   Situational=narutoCounters,
+   Items={"StoneWraps","FumaShuriken","LeechBlade","GateGloves","TigerClaw","FoxFang"},
+   Late={"AsuraBlade","Breaker","BlinkBlade"},
+   Situational={"ReturnKnot","SuppressionSeal","Barrier","Byakugo","MuteClaws"},
   },
   {
    Id="rasengan", Name="Расенган",
    Description="Усиль Расенган и пробивай магическую защиту цели.",
-   Items={"Mountain","EmberSeal","Hourglass","VoidInk","SunScript","MistTabi"},
-   Situational=narutoCounters,
+   Items={"SageBeads","EconomySeal","Mountain","VoidInk","DeepWell","MistTabi"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"ReturnKnot","SuppressionSeal","Barrier","BlackReceiver","Indra"},
   },
  },
  Sasuke={
   {
    Id="sword", Name="Меч",
-   Description="Быстрые удары мечом, критический урон и пробивание брони.",
-   Items={"ThreadRing","SparkTanto","TigerClaw","RedFang","Breaker","Falcon"},
-   Situational=sasukeCounters,
+   Description="Возвращай чакру ударами меча и прерывай ответные серии безмолвием.",
+   Items={"LeechBlade","ChakraTabi","MuteClaws","TigerClaw","FoxFang","GateGloves"},
+   Late={"AsuraBlade","Breaker","BlinkBlade"},
+   Situational={"ReleaseBand","ReedLining","Cinder","Byakugo"},
   },
   {
    Id="chidori", Name="Чидори",
    Description="Усиль Чидори и чаще повторяй комбинации техник.",
-   Items={"Thunder","RainBeads","VoidInk","Hourglass","Eclipse","MistTabi"},
-   Situational=sasukeCounters,
+   Items={"SageBeads","Thunder","EconomySeal","VoidInk","DeepWell","SunScript"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"ReleaseBand","ReedLining","Cinder","BlackReceiver","Indra"},
   },
  },
  Guy={
   {
    Id="combo", Name="Серия ударов",
    Description="Частые критические удары и восстановление здоровья от атак.",
-   Items={"StoneWraps","FumaShuriken","RedFang","TigerClaw","Falcon","Breaker"},
-   Situational=guyCounters,
+   Items={"StoneWraps","FumaShuriken","GateGloves","TigerClaw","FoxFang","Breaker"},
+   Late={"AsuraBlade","BlinkBlade","RiverShell"},
+   Situational={"ReleaseBand","Thorn","Byakugo","MuteClaws"},
   },
   {
    Id="gates", Name="Врата",
    Description="Запас здоровья и стойкость к оглушению для боя во Вратах.",
-   Items={"Mountain","Duel","Will","Bastion","WireGauntlet","Barrier"},
-   Situational=guyCounters,
+   Items={"FirstPendant","Duel","Fort","MistMantle","Barrier","GateGloves"},
+   Late={"RikudoArmor","Yata","Byakugo"},
+   Situational={"RiverShell","ReleaseBand","Thorn","HermitCloak","GeneralArmor"},
   },
  },
  Zabuza={
   {
    Id="ambush", Name="Засада",
    Description="Сильные удары из засады и пробивание брони.",
-   Items={"Mountain","Duel","RedFang","MistTabi","TigerClaw","Breaker"},
-   Situational=meleeCounters,
+   Items={"Mountain","Duel","FoxFang","BlinkBlade","TigerClaw","GateGloves"},
+   Late={"AsuraBlade","Breaker","RiverShell"},
+   Situational={"ReleaseBand","Mirror","Byakugo","MuteClaws"},
   },
   {
    Id="water_prison", Name="Водяная тюрьма",
    Description="Больше здоровья и чакры для повторного захвата цели.",
-   Items={"Thunder","Hourglass","MistMantle","Bastion","DeepWell","Will"},
-   Situational=meleeCounters,
+   Items={"HarvestCrystal","FirstPendant","Thunder","Hourglass","MistMantle","Fort"},
+   Late={"RikudoArmor","Yata","Byakugo"},
+   Situational={"RiverShell","ReleaseBand","Mirror","HermitCloak","GeneralArmor"},
   },
  },
  Neji={
   {
    Id="palms", Name="Ладони",
-   Description="Ускорь серию ударов ладонями и удерживай цель в ближнем бою.",
-   Items={"ThreadRing","Duel","TigerClaw","Falcon","MistTabi","RedFang"},
-   Situational=meleeCounters,
+   Description="Чередуй ладони с автоатаками, чтобы накопить скорость и наложить безмолвие.",
+   Items={"ThreadRing","GateGloves","MuteClaws","TigerClaw","MistTabi","FoxFang"},
+   Late={"AsuraBlade","Breaker","BlinkBlade"},
+   Situational={"RiverShell","ReleaseBand","Mirror","Byakugo"},
   },
   {
    Id="kaiten", Name="Кайтен",
-   Description="Сократи перезарядку Кайтена и переживи ответные атаки.",
-   Items={"Thunder","Mountain","Hourglass","MistMantle","Oath","DeepWell"},
-   Situational=meleeCounters,
+   Description="Восстанавливай чакру сандалиями и переживай ответные атаки под защитой брони.",
+   Items={"ChakraTabi","FirstPendant","Mountain","Fort","MistMantle","Byakugo"},
+   Late={"RikudoArmor","Yata","RiverShell"},
+   Situational={"ReleaseBand","Mirror","HermitCloak","GeneralArmor"},
   },
  },
  Nagato={
   {
    Id="gravity", Name="Гравитация",
    Description="Запас чакры и сила техник для серий притяжений и отталкиваний.",
-   Items={"RainBeads","EmberSeal","Hourglass","SunScript","DeepWell","Will"},
-   Situational=nagatoCounters,
+   Items={"SageBeads","EconomySeal","Hourglass","SunScript","DeepWell","Indra"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"RiverShell","Barrier","Cinder","BlackReceiver","Will"},
   },
   {
    Id="support", Name="Поддержка",
    Description="Прикрывай союзников, восстанавливай их здоровье и замедляй врагов.",
-   Items={"SageBand","StormTabi","Banner","Sanctuary","MistMantle","WatchBell"},
-   Situational=nagatoCounters,
+   Items={"ChakraTabi","FirstPendant","Banner","Sanctuary","MistMantle","Fort"},
+   Late={"RikudoArmor","Yata","Byakugo"},
+   Situational={"RiverShell","Barrier","Cinder","HermitCloak","GeneralArmor"},
   },
  },
  Madara={
   {
    Id="katon", Name="Катон",
    Description="Усиль огненные техники и пробивай магическую защиту врагов.",
-   Items={"EmberSeal","Thunder","VoidInk","Hourglass","Dawn","MistTabi"},
-   Situational=madaraCounters,
+   Items={"SageBeads","EconomySeal","EmberSeal","VoidInk","DeepWell","MistTabi"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"ReturnKnot","SuppressionSeal","Will","BlackReceiver","Indra"},
   },
   {
    Id="susanoo", Name="Сусаноо",
    Description="Чередуй техники с ударами Сусаноо. Броня поможет выдержать ответные атаки.",
-   Items={"ThreadRing","AkatsukiCloak","SparkTanto","RedFang","Fort","Falcon"},
-   Situational=madaraCounters,
+   Items={"AkatsukiCloak","LeechBlade","FirstPendant","Fort","MistMantle","GateGloves"},
+   Late={"RikudoArmor","Yata","Byakugo"},
+   Situational={"ReturnKnot","SuppressionSeal","Will","HermitCloak","GeneralArmor"},
   },
   {
    Id="sustain", Name="Затяжной бой",
    Description="Высокий запас чакры, восстановление ресурсов и контроль противников. Эффективна против клонов, призывов и в продолжительных сражениях.",
-   Items={"AkatsukiCloak","DeepWell","MistTabi","DispelScroll","Thunder","VoidInk"},
-   Situational={"RiverShell","SuppressionSeal","MistMantle","Fort","Cinder"},
+   Items={"AkatsukiCloak","DeepWell","SageBeads","EconomySeal","MistTabi","DispelScroll"},
+   Late={"SixPaths","Yata","KageStaff"},
+   Situational={"RiverShell","SuppressionSeal","MistMantle","Fort","Cinder","BlackReceiver","Indra"},
   },
  },
  Obito={
   {
    Id="initiation", Name="Инициация",
    Description="Врывайся первым, замедляй врагов и прикрывай союзников.",
-   Items={"ReedLining","Mountain","MistTabi","Pulse","Banner","Bastion"},
-   Situational=meleeCounters,
+   Items={"ChakraTabi","FirstPendant","Fort","MistMantle","Pulse","EnergyCloak"},
+   Late={"RikudoArmor","Yata","Byakugo"},
+   Situational={"RiverShell","ReleaseBand","Mirror","HermitCloak","GeneralArmor"},
   },
   {
    Id="ambush", Name="Засада",
    Description="Сблизься с целью и закрепи попадание техникой усиленным ударом.",
-   Items={"Thunder","SparkTanto","Mountain","Hourglass","ColdStar","Tempest"},
-   Situational=meleeCounters,
+   Items={"SageBeads","BlinkBlade","EconomySeal","Thunder","DeepWell","FiveSeal"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"RiverShell","ReleaseBand","Mirror","BlackReceiver","Indra"},
   },
  },
  Kakashi={
   {
    Id="raikiri", Name="Райкири",
    Description="Усиль Райкири и подкрепи его ударом после попадания.",
-   Items={"Thunder","SparkTanto","Hourglass","VoidInk","SunScript","MistTabi"},
-   Situational=kakashiCounters,
+   Items={"SageBeads","SparkTanto","EconomySeal","Thunder","DeepWell","VoidInk"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"ReleaseBand","WatchBell","MistMantle","BlackReceiver","Indra"},
   },
   {
    Id="pursuit", Name="Преследование",
-   Description="Догоняй цель, чаще атакуй и ускоряй союзников.",
-   Items={"Chase","WireGauntlet","RedFang","TigerClaw","ColdStar","March"},
-   Situational=kakashiCounters,
+   Description="Догоняй цель, восполняй чакру ударами и мешай противнику применять техники.",
+   Items={"Chase","LeechBlade","FoxFang","TigerClaw","GateGloves","BlackReceiver"},
+   Late={"AsuraBlade","Breaker","BlinkBlade"},
+   Situational={"ReleaseBand","WatchBell","MistMantle","Byakugo","MuteClaws"},
   },
  },
  Itachi={
   {
    Id="illusions", Name="Иллюзии",
    Description="Усиль техники и успей провести серию атак, пока враг под контролем.",
-   Items={"RainBeads","Hourglass","SunScript","Dawn","Eclipse","MistTabi"},
-   Situational=itachiCounters,
+   Items={"SageBeads","EconomySeal","Indra","DeepWell","Yata","MistTabi"},
+   Late={"SixPaths","EnergyCloak","KageStaff"},
+   Situational={"DispelScroll","ReleaseBand","Mirror","BlackReceiver"},
   },
   {
    Id="sustain", Name="Затяжной бой",
    Description="Восполняй чакру, лечи союзников и выдерживай долгие сражения.",
-   Items={"AkatsukiCloak","DeepWell","Thunder","Sanctuary","Will","Oath"},
-   Situational=itachiCounters,
+   Items={"AkatsukiCloak","DeepWell","EconomySeal","SageBeads","Sanctuary","Will"},
+   Late={"SixPaths","Yata","KageStaff"},
+   Situational={"DispelScroll","ReleaseBand","Mirror","BlackReceiver","Indra"},
   },
  },
 }
@@ -59376,7 +59472,7 @@ local function advice(id: string): string
   elseif item.Haste then "Чаще применяй техники в затяжном бою."
   else "Выдержи ответную комбинацию противника.")
 end
-local groups={"Физ. урон","Маг. урон","Чакра","Здоровье","Броня","Маг. защита","Скорость","Расходники","Активные","Поддержка","Фарм","Контроль"}
+local groups={"Физ. урон","Маг. урон","Чакра","Здоровье","Броня","Маг. защита","Скорость","Расходники","Активные","Поддержка","Фарм","Контроль","Легендарные"}
 local members: {[string]: {[string]: boolean}} = {}
 local hints:{[string]:string}={}
 for _,key in groups do members[key]={} end
@@ -59393,9 +59489,10 @@ for id,v in items do
  if v.SpeedBonus or id=="Smoke" then members["Скорость"][id]=true end
  if not v.Permanent then members["Расходники"][id]=true end
  if v.ActiveCooldown or v.Throw then members["Активные"][id]=true end
- if v.Farm then members["Фарм"][id]=true end
- if v.Tenacity or v.Wound or table.find({"WatchBell","Pulse","DispelScroll","ReleaseBand","ReturnKnot","ThrowTag","ThrowSenbon"},id) then members["Контроль"][id]=true end
- if table.find({"Sanctuary","Banner","March","Pulse","DispelScroll","WatchBell","Thorn","Cinder"},id) then members["Поддержка"][id]=true end
+ if v.Legendary then members["Легендарные"][id]=true end
+ if v.Farm or id=="HarvestCrystal" then members["Фарм"][id]=true end
+ if v.Tenacity or v.Wound or table.find({"WatchBell","Pulse","DispelScroll","ReleaseBand","ReturnKnot","MuteClaws","FiveSeal","BlackReceiver","BlinkBlade","ThrowTag","ThrowSenbon"},id) then members["Контроль"][id]=true end
+ if table.find({"ChakraTabi","Sanctuary","Banner","March","Pulse","DispelScroll","WatchBell","Thorn","Cinder"},id) then members["Поддержка"][id]=true end
 end
 return {
  KunaiBlast={Radius=require("../Abilities/WorldUnits").toStuds(300), AuraLife=.6, Duration=4, SpeedMultiplier=.7},
@@ -63597,6 +63694,38 @@ function Rules.recovery(seconds:number,haste:number,spirit:boolean):number
  if seconds<1 then return seconds end
  return seconds*(1-math.min(.35,haste*.01+(if spirit then .1 else 0)))
 end
+-- Only the fixed part of an activation is discounted. Upkeep, absorbed damage
+-- and proportional costs never flow through this function.
+function Rules.rate(model:any):number
+ if not model then return 1 end
+ local saving=model:GetAttribute("ItemSaving") or 0
+ local penalty=model:GetAttribute("ReceiverUntil") or 0
+ return (1-saving*.01)*(if penalty>0 and penalty>workspace:GetServerTimeNow() then 1.15 else 1)
+end
+function Rules.price(model:any,id:string,raw:number,maximum:number?):number
+ if raw<=0 then return 0 end
+ local rate=Rules.rate(model)
+ if rate==1 then return raw end
+ local max=maximum or (model and model:GetAttribute("MaxMana")) or 0
+ local variable=if id=="PerfectSusanoo" then math.ceil(max*.25)
+  elseif id=="CompleteSusanoo" then max*.25 elseif id=="ObitoPhase" then max*.005 else 0
+ local fixed=math.max(0,raw-variable)
+ return variable+math.ceil(fixed*rate-1e-7)
+end
+function Rules.budget(model:any,mana:number):number
+ local rate=Rules.rate(model)
+ return if rate==1 then mana else math.floor(mana)/rate+1e-7
+end
+function Rules.resting(model:any,now:number):boolean
+ return now>=(model:GetAttribute("ItemCombatUntil") or 0)
+end
+function Rules.third(count:number): (number,boolean)
+ return (count+1)%3,count==2
+end
+function Rules.shield(amount:number,remaining:number):(number,number)
+ local blocked=math.min(math.max(amount,0),remaining)
+ return amount-blocked,remaining-blocked
+end
 return table.freeze(Rules)
 ]]></ProtectedString>
 						<string name="ScriptGuid">{8FF83C21-12D3-457E-B8E5-15AAC96BD5D1}</string>
@@ -63638,13 +63767,12 @@ end
 -- components that may also be needed by another piece of equipment.
 function Suggestions.upgrades(owned: Inventory): {[string]: string}
  local result: {[string]: string} = {}
- for id,present in owned do
-  if not present then continue end
-  local parts: {string} = Catalog.Items[id].Recipe or {}
-  for _,part in parts do
-   if Catalog.Items[part].Recipe then result[part] = id end
+ local function visit(id:string,final:string)
+  for _,part in Catalog.Items[id].Recipe or {} do
+   if Catalog.Items[part].Recipe then result[part]=final; visit(part,final) end
   end
  end
+ for id,present in owned do if present then visit(id,id) end end
  return result
 end
 
@@ -63666,6 +63794,14 @@ function Suggestions.progress(owned: Inventory, items: {string}, upgraded: {[str
   end
  end
  return {total=total,remaining=remaining,completed=completed,nextBuy=nextBuy or first}
+end
+
+function Suggestions.path(owned: Inventory, build: Catalog.Build): {string}
+ local upgraded=Suggestions.upgrades(owned)
+ for _,id in build.Items do
+  if not owned[id] and not upgraded[id] then return build.Items end
+ end
+ return build.Late
 end
 
 function Suggestions.offers(owned: Inventory, gold: number, items: {string}, priority: string?): {Offer}
@@ -63756,7 +63892,7 @@ export type Configuration = {
 }
 export type Item = Catalog.Item
 export type Profile = { Level: number, CurrentXP: number, SkillPoints: number, Learned: { [string]: number }, TotalKills: number, TotalDeaths: number, TotalMinionKills: number, Assists: number, Charges: {[string]: {number}}, ReadyAt: {[string]: number}, NextThrow: number, Owned: { [string]: boolean }, RefundUntil: {[string]: number} }
-export type Stats = { Power:number, Tempo:number, Critical:number, Drain:number, Pierce:number, Breach:number, Haste:number,
+export type Stats = { Saving:number, RestMana:number, RestHealth:number, Power:number, Tempo:number, Critical:number, Drain:number, Pierce:number, Breach:number, Haste:number,
  Tenacity:number, Recovery:number, Wound:number, Farm:number, GearArmor:number, GearAttack:number,  MaxHealth: number, WalkSpeed: number, AttackDamageMultiplier: number, AttackDamageBonus: number, Defense: number, Level: number, Strength: number, RawStrength: number, Agility: number, RawAgility: number, Intelligence: number, MaxMana: number, ManaRegen: number, BasicAttackReduction: number, MagicResistance: number }
 local Module = {}
 function Module.configure(Config: Configuration, items: { [string]: Item })
@@ -63786,12 +63922,15 @@ function Rules.stats(profile: Profile, strengthBonus: number?): Stats
  local levels = math.clamp(profile.Level, 1, Config.MaxLevel) - 1
  local base = Config.BaseStats
  local attributes = Attributes.values(levels + 1, strengthBonus or 0)
- local result = { Power=0,Tempo=0,Critical=0,Drain=0,Pierce=0,Breach=0,Haste=0,Tenacity=0,
+ local result = { Saving=0,RestMana=0,RestHealth=0,Power=0,Tempo=0,Critical=0,Drain=0,Pierce=0,Breach=0,Haste=0,Tenacity=0,
   Recovery=0,Wound=0,Farm=0,GearArmor=0,GearAttack=0,MaxHealth = Config.Attributes.BaseHealth + (Config.HealthPerStrength or Config.Attributes.HealthPerStrength) * attributes.strength, WalkSpeed = base.WalkSpeed,
   AttackDamageMultiplier = base.AttackDamageMultiplier, AttackDamageBonus = 0, Defense = base.Defense + attributes.agility * Config.ArmorPerAgility, Level = profile.Level, Strength = attributes.strength, RawStrength = attributes.rawStrength, Agility = attributes.agility, RawAgility = attributes.rawAgility, Intelligence = attributes.intelligence, MaxMana = attributes.maxMana, ManaRegen = attributes.regen, BasicAttackReduction = 0, MagicResistance = 25 }
  for id, owned in profile.Owned do
   local item = items[id]
   if owned and item and item.Permanent then
+   result.Saving=math.max(result.Saving,item.Saving or 0)
+   result.RestMana=math.max(result.RestMana,item.RestMana or 0)
+   result.RestHealth=math.max(result.RestHealth,item.RestHealth or 0)
    result.Power+=item.Power or 0
    result.Tempo+=item.Tempo or 0
    result.Critical+=item.Critical or 0
@@ -63847,12 +63986,20 @@ function Rules.balanceAfter(balance: number, amount: number, spend: boolean): nu
  return math.min(Config.MaxGold, balance + amount)
 end
 -- Credit components already in the bag. A completed recipe only needs one final slot.
+-- A single leaf can occur in multiple branches of one legendary recipe.
 function Rules.purchaseCost(owned: {[string]: boolean}, id: string): number
- local item = items[id]
- local cost = item.Cost
- for _, component in item.Recipe or {} do
-  cost -= if owned[component] then items[component].Cost else items[component].Cost - Rules.purchaseCost(owned, component)
+ local used: {[string]:boolean} = {}
+ local function credit(key:string):number
+  if owned[key] and not used[key] then
+   used[key]=true
+   return items[key].Cost
+  end
+  local sum=0
+  for _,part in items[key].Recipe or {} do sum+=credit(part) end
+  return sum
  end
+ local cost=items[id].Cost
+ for _,part in items[id].Recipe or {} do cost-=credit(part) end
  return cost
 end
 function Rules.hasRoom(owned: {[string]: boolean}, id: string): boolean
@@ -64354,6 +64501,8 @@ local function preview(hero:string,level:number,owned:{[string]:boolean},id:stri
  local function delta(label:string,x:number,y:number,suffix:string)
   if math.abs(y-x)>.001 and #parts<3 then table.insert(parts,string.format("%s %g→%g%s",label,math.round(x*10)/10,math.round(y*10)/10,suffix)) end
  end
+ delta("Чакра/с",a.ManaRegen,b.ManaRegen,"")
+ delta("Экономия",a.Saving,b.Saving,"%")
  delta("Техники",a.Power,b.Power,"%")
  delta("Урон/с",dps(a),dps(b),"")
  delta("HP",a.MaxHealth,b.MaxHealth,"")
@@ -68241,6 +68390,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	if not instance:IsA("Model") or instance~=player.Character then return result(false,"Malformed") end
 	local model=instance :: Model
 	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
+	if ((model:GetAttribute("ItemSilenceUntil") or 0) :: number)>now then return result(false,"Безмолвие") end
 	if ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>now then return result(false,"Stunned") end
 	if ((model:GetAttribute("ItachiDisarmUntil") or 0) :: number)>now or model:GetAttribute("SoulHeld") then return result(false,"Stunned") end
 	if model:GetAttribute("HeroId")~=player:GetAttribute("HeroId") then return result(false,"Unavailable") end
@@ -68713,6 +68863,7 @@ function Stats.RecalculateStats(player: Player, fullHealth: boolean?)
  local values = Stats.Get(player)
  local before, previous = humanoid.Health, humanoid.MaxHealth
  equipped[model]=values
+ model:SetAttribute("ItemSaving",values.Saving)
  model:SetAttribute("ItemHaste",values.Haste)
  model:SetAttribute("ItemTenacity",values.Tenacity)
  if previous~=values.MaxHealth then humanoid.MaxHealth=values.MaxHealth end
@@ -68791,7 +68942,8 @@ function Stats.Start()
    if humanoid and humanoid.Health>0 and humanoid.Health<humanoid.MaxHealth then
     local regenConfig=if player:GetAttribute("HeroId")~="OrangeNinja" then SasukeConfig else NarutoConfig
     local values=equipped[model] or Stats.Get(player)
-    local regen=(regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)*Gear.healing(model,workspace:GetServerTimeNow())
+    local rest=if values.RestHealth>0 and Gear.resting(model,workspace:GetServerTimeNow()) then values.RestHealth else 0
+    local regen=(rest+regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)*Gear.healing(model,workspace:GetServerTimeNow())
     humanoid.Health=math.min(humanoid.MaxHealth,humanoid.Health+regen*delta)
    end
   end
@@ -69954,11 +70106,12 @@ function CombatService.CanThrow(character: Model): boolean
  return fighter ~= nil and canAttack(fighter)
 end
 
+local Equipment=require(script.Parent.EquipmentEffects)
 local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number
 	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
-	return ((fighter.character:GetAttribute("MistAttackRate") or 1) :: number)*(if fighter.character:GetAttribute("ZabuzaDemon") then 1.4 else 1)*(if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then stats.Tempo else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
+	return ((fighter.character:GetAttribute("MistAttackRate") or 1) :: number)*(if fighter.character:GetAttribute("ZabuzaDemon") then 1.4 else 1)*(if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then Equipment.tempo(fighter.character,fighter.humanoid,stats.Tempo,Workspace:GetServerTimeNow()) else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
 
 -- Validate the clock first, then resolve the selected actor and reserve the
@@ -70395,7 +70548,9 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
  local source=if attacker:GetAttribute("EntityKind")=="Hero" and kind~="Reflected" and kind~="Fixed"
   and (hero or farm or victimKind=="Summon" or victimKind=="Clone" or victimKind=="Minion")
   and Teams.IsEnemy(attacker,target) then Stats.Equipment(attacker) else nil
+ local spellHit=kind~="Attack" and kind~="Tool" and kind~="Fixed" and kind~="Reflected"
  if source then
+  if spellHit then amount*=Equipment.spellFactor(attacker,now) end
   local boost=if ((attacker:GetAttribute("EclipseUntil") or 0) :: number)>now then 20
    elseif ((attacker:GetAttribute("OilUntil") or 0) :: number)>now then 15 else 0
   amount*=Gear.technique(source.Power+boost,kind)
@@ -70457,16 +70612,20 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
 		local match = Teams.GetState()
 		if match then amount *= Pacing.structureDamage(Pacing.elapsed(match.phase, match.startedAt, workspace:GetServerTimeNow())) end
 	end
-	humanoid:TakeDamage(math.min(amount, before, damageCap or math.huge))
+	amount=math.min(amount,damageCap or math.huge)
+ if hero then amount=Equipment.absorb(target,amount,DamageService.IsMagical(kind),kind=="Attack",now) end
+ humanoid:TakeDamage(math.min(amount,before))
 	local dealt = math.max(0, before - humanoid.Health)
 	if dealt > 0 then
+  if hero then Equipment.threshold(target,humanoid,before,now) end
+  Equipment.contact(attacker,target,kind=="Attack",spellHit,now)
   if source and source.Wound>0 and hero and ((target:GetAttribute("WoundedUntil") or 0) :: number)<now+2.8 then
    target:SetAttribute("WoundedUntil",now+3)
   end
   if source and kind=="Attack" and (hero or farm) and source.Drain>0 then
    local hp=attacker:FindFirstChildOfClass("Humanoid")
    if hp and hp.Health>0 then
-    hp.Health=math.min(hp.MaxHealth,hp.Health+Gear.leech(dealt,source.Drain,hero)*Gear.healing(attacker,now))
+    hp.Health=math.min(hp.MaxHealth,hp.Health+Gear.leech(dealt,Equipment.drain(attacker,hp,source.Drain,now),hero)*Gear.healing(attacker,now))
    end
   end
 		if spark then Equipment.consumeStrike(attacker, now) end
@@ -70767,7 +70926,7 @@ local function effectiveSpeed(model: Model,speed: number): number
   elseif ((model:GetAttribute("SmokeUntil") or 0) :: number)>gearNow then 1.3
   elseif ((model:GetAttribute("MarchUntil") or 0) :: number)>gearNow then 1.25 else 1
  speed*=sprint
- if ((model:GetAttribute("PulseUntil") or 0) :: number)>gearNow then speed*=.65 end
+ if math.max((model:GetAttribute("PulseUntil") or 0) :: number,(model:GetAttribute("BlinkSlowUntil") or 0) :: number)>gearNow then speed*=.65 end
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
  if ((model:GetAttribute("ObitoWoodSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then speed*=.7 end
  local chibaku=model:GetAttribute("ChibakuSlowUntil");if typeof(chibaku)=="number" and chibaku>Workspace:GetServerTimeNow() then speed*=.6 end
@@ -71661,6 +71820,8 @@ return GameModeService
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!nonstrict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.GuyDefinitions)
 local Units=require(Shared.Abilities.WorldUnits)
@@ -71821,6 +71982,7 @@ function Guy.TryCast(player,id,now,target)
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and not advance and (m:GetAttribute("Ready_"..id) or 0)>now then return false,"Cooldown" end
  local mana=D.cost(id,rank)
+ mana=GearPrice.price(m,id,mana)
  if session.pool.mana<mana then return false,"Mana" end
  local origin=f.root.Position
  local range=Units.toStuds(D.range(id,rank))
@@ -71853,6 +72015,7 @@ function Guy.TryCast(player,id,now,target)
   local cd=if id=="GuyNingame" and rank>=6 then 150 else spell.cd
   m:SetAttribute("Ready_"..id,if free then now else now+cooldown(m,now,cd))
  end
+ if Artifact.cast(m,id,mana,now,enemy) then return true,"Accepted" end
  local facing=(point-origin)*Vector3.new(1,0,1)
  if facing.Magnitude>.05 then f.root.CFrame=CFrame.lookAt(origin,origin+facing) end
  Fighters.LockCast(f,now+spell.duration)
@@ -72231,6 +72394,8 @@ return Turtle
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!nonstrict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
@@ -72437,10 +72602,12 @@ function I.TryCast(player,id,now,target)
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and ((m:GetAttribute("Ready_"..D.key(id)) or 0)>now or (opening and (m:GetAttribute("Ready_"..opening.key) or 0)>now)) then return false,"Cooldown" end
  local price=D.cost(id,rank,m)+(if opening then opening.mana else 0)
+ price=GearPrice.price(m,id,price)
  if resource.pool.mana<price then return false,"Mana" end
  resource.pool.mana-=price;resource.nextPublish=0
  if opening then eye(s,true);s.cooldown(opening.key) end
  s.cooldown(id)
+ if Artifact.cast(m,id,price,now,target) then return true,"Accepted" end
  perform(s,id,rank,target,point,now)
  return true,"Accepted"
 end
@@ -72894,6 +73061,8 @@ return Summons
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!nonstrict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.NejiDefinitions)
 local studs=require(Shared.Abilities.WorldUnits).toStuds
@@ -73218,6 +73387,7 @@ function Neji.TryCast(player,id,now,target)
  local key=D.key(id)
  if not free and (m:GetAttribute("Ready_"..key) or 0)>now then return false,"Cooldown" end
  local cost=D.cost(id,rank,id=="NejiEye" and m:GetAttribute("NejiEye")==true)
+ cost=GearPrice.price(m,id,cost)
  if session.pool.mana<cost then return false,"Mana" end
  local origin=f.root.Position
  local point=origin
@@ -73240,6 +73410,7 @@ function Neji.TryCast(player,id,now,target)
  end
  session.pool.mana-=cost;session.nextPublish=0
  if id~="NejiSpin" then resetClock(m,key,rank,free) end
+ if Artifact.cast(m,id,cost,now,if victim then target else nil) then return true,"Accepted" end
  if id=="NejiSight" then
   m:SetAttribute("NejiForward",not m:GetAttribute("NejiForward"))
   updateEye(m)
@@ -77842,6 +78013,8 @@ return Spawner
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
@@ -77943,7 +78116,8 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 	if not noCooldown and ready>now then return false,"Cooldown" end
 	-- The owning hero service supplies the eye fee, never the remote payload.
 	local cost = Definitions.cost(spell,rank) + (eyeFee or 0)
-	if pool.pool.mana<cost then return false,"Mana" end
+	cost=GearPrice.price(source,id,cost)
+ if pool.pool.mana<cost then return false,"Mana" end
 	local point = fighter.root.Position
 	local range = Units.toStuds(spell.range)
 	local radius = Units.toStuds(spell.radius)
@@ -77998,7 +78172,8 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 	if reason then return false,reason end
 	pool.pool.mana-=cost;pool.nextPublish=0
 	source:SetAttribute("Ready_"..cooldownKey,if noCooldown then now else now+forestCooldown(source,now,spell.cd))
-	if not noCooldown and not sharedObito and not sharedMadara and Definitions.isCreatureSummon(id) then
+	if Artifact.cast(source,id,cost,now,victim) then return true,"Accepted" end
+ if not noCooldown and not sharedObito and not sharedMadara and Definitions.isCreatureSummon(id) then
 		for other in Definitions.Spells do
 			if Definitions.isCreatureSummon(other) and ((id=="RinneStatue") ~= (other=="RinneStatue")) then
 				local attr = "Ready_"..Definitions.cooldownKey(other)
@@ -78374,6 +78549,18 @@ type Session = { variants: Variants.State, shurikenSnapshot: number, meditation:
 	preparationStunned: boolean, nextPublish: number, connections: { RBXScriptConnection } }
 local Service = { Visual = Instance.new("BindableEvent") }
 local sessions: { [Player]: Session } = {}
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
+local Artifact=require(script.Parent.EquipmentEffects)
+local function spend(player:Player,amount:number,id:string?):boolean
+ local s=sessions[player]
+ local m=player.Character
+ if not s or not m or s.character~=m then return false end
+ local cost=GearPrice.price(m,id or "",amount)
+ if not Resource.spend(s.pool,cost) then return false end
+ Artifact.cast(m,id or "NarutoTechnique",cost,workspace:GetServerTimeNow(),nil)
+ s.nextPublish=0
+ return true
+end
 local started = false
 -- KCM worker injects its authoritative current form, without dependency cycles.
 -- Called at clone creation; existing clones retain their original profile on morph.
@@ -78387,7 +78574,10 @@ local function values(player: Player): Resource.Values
 	local stats=Stats.Get(player)
 	local result=rules.values(stats.Level, if typeof(bonus) == "number" and bonus == bonus and math.abs(bonus) < math.huge then bonus else 0)
 	result.intelligence=stats.Intelligence
-	result.regen=stats.ManaRegen*(if character and (character:GetAttribute("SpiritUntil") or 0)>workspace:GetServerTimeNow() then 1.25 else 1)
+	local now=workspace:GetServerTimeNow()
+ local rest=if character and stats.RestMana>0 and GearPrice.resting(character,now) then stats.RestMana else 0
+ local penalty=if character and ((character:GetAttribute("ReceiverUntil") or 0)::number)>now then .5 else 1
+ result.regen=(stats.ManaRegen+rest)*penalty*(if character and (character:GetAttribute("SpiritUntil") or 0)>workspace:GetServerTimeNow() then 1.25 else 1)
 	result.maxMana=stats.MaxMana
  result.strength=stats.Strength;result.rawStrength=stats.RawStrength;result.agility=stats.Agility;result.rawAgility=stats.RawAgility
 	return result
@@ -78573,7 +78763,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         if id=="SageRasenganStrike" and not cast.sagePrepared then return false,"Form" end
         if now<(session.variants.cooldowns[id] or 0) then return false,"Cooldown" end
         local cost=SageRasenganRules.Costs[id] or 0
-        if session.pool.mana<cost then return false,"Mana" end
+        if session.pool.mana<GearPrice.price(model,id,cost) then return false,"Mana" end
         if id=="SageRasenshuriken" or id=="RasenRenShuriken" then
             if targetValue~=nil then return false,"Malformed" end
             cast.sagePrepared=true
@@ -78591,7 +78781,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
             model:SetAttribute("SageAction",id);model:SetAttribute("SageActionAt",now);model:SetAttribute("SageActionUntil",now+duration)
             selfStun(session,fighter,now,duration)
         end
-        assert(Resource.spend(session.pool,cost));session.variants.cooldowns[id]=now+forestCooldown(model,now,SageRasenganRules.Cooldowns[id] or 0)
+        assert(spend(player,cost,id));session.variants.cooldowns[id]=now+forestCooldown(model,now,SageRasenganRules.Cooldowns[id] or 0)
         publish(player,session,now);return true,"Accepted"
     elseif KcmRasenganRules.isBranch(id) then
         local cast=session.q.active;local grant=Kcm.RasenganGrant(player)
@@ -78630,9 +78820,9 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         if grant~=cast.kcmCastId then return false,"Form" end
         local profile=Progression.Get(player)
         local rank=if profile then profile.Learned.Rasengan or 0 else 0
-        local choice,reason,debit=Variants.select(session.variants,id,rank,cast.startedAt,now,session.pool.mana,cast.variant=="Rasengan")
+        local choice,reason,debit=Variants.select(session.variants,id,rank,cast.startedAt,now,GearPrice.budget(model,session.pool.mana),cast.variant=="Rasengan")
         if not choice then return false,reason end
-        assert(Resource.spend(session.pool,debit))
+        assert(spend(player,debit,id))
         cast.variant=id; cast.phase="Preparing"; cast.startedAt=now; cast.readyAt=choice.readyAt; cast.expiresAt=choice.expiresAt
         cast.stun=Variants.stun(id); cast.impactDelay=if id=="Rasenshuriken" then .5 else 1
         if grant and id=="Odama" then cast.variant="KcmRasenganBook";cast.readyAt=now+1 end
@@ -78647,41 +78837,42 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         if targetValue~=nil then return false,"Malformed" end
         if session.q.active then return false,"Busy" end
         local profile=Progression.Get(player)
-        local sage,reason,debit=Sage.request(session.sage,now,requestId,if profile then profile.Learned.SageMode or 0 else 0,Stats.Get(player).Level,session.pool.mana,meditationCast or session.meditationMode)
+        local sage,reason,debit=Sage.request(session.sage,now,requestId,if profile then profile.Learned.SageMode or 0 else 0,Stats.Get(player).Level,GearPrice.budget(model,session.pool.mana),meditationCast or session.meditationMode)
         if not sage then return false,reason end
         session.sage.cooldownAt=now+forestCooldown(model,now,session.sage.cooldownAt-now)
-        assert(Resource.spend(session.pool,debit))
+        assert(spend(player,debit,id))
         selfStun(session,fighter,now,sage.readyAt-now)
         publish(player,session,now); return true,"Accepted"
     elseif id == "Gamakichi" then
         if targetValue~=nil then return false,"Malformed" end
         local profile=Progression.Get(player)
         local previousCast,previousReady=session.gama.active,session.gama.cooldownAt
-        local cast,reason,debit=GamaDomain.request(session.gama,now,requestId,if profile then profile.Learned.Gamakichi or 0 else 0,session.pool.mana)
+        local cast,reason,debit=GamaDomain.request(session.gama,now,requestId,if profile then profile.Learned.Gamakichi or 0 else 0,GearPrice.budget(model,session.pool.mana))
         if not cast then return false,reason end
         session.gama.cooldownAt=now+forestCooldown(model,now,session.gama.cooldownAt-now)
         if not Gama.Spawn(player,model,session.gama,cast,session.commands) then
             session.gama.active=previousCast;session.gama.cooldownAt=previousReady
             return false,"NoSpace"
         end
-        assert(Resource.spend(session.pool,debit))
+        assert(spend(player,debit,id))
         publish(player,session,now); return true,"Accepted"
     elseif id == "Rasengan" then
         if Stats.Get(player).Level < Definitions.Rasengan.RequiredLevel then return false, "Level" end
 		if targetValue ~= nil then return false, "Malformed" end
-		local cast, reason, debit = Q.request(session.q, now, requestId, session.pool.mana, true)
+		local cast, reason, debit = Q.request(session.q, now, requestId, GearPrice.budget(model,session.pool.mana), true)
 		if not cast then return false, reason end
 		session.q.cooldownAt=now+forestCooldown(model,now,session.q.cooldownAt-now)
 		cast.kcmCastId=Kcm.RasenganGrant(player)
 		cast.sagePrepared=session.sageTechniquesReady and meditationForm(player)=="Ordinary"
 		Variants.cancel(session.variants)
-		assert(Resource.spend(session.pool, debit), "Q debit must commit without yielding")
+		assert(spend(player,debit,id), "Q debit must commit without yielding")
 		session.preparationStunned = false
 		publish(player, session, now); return true, "Accepted"
 	elseif id == "ShadowClones" then
         local profile=Progression.Get(player)
         local rank=if profile then profile.Learned.ShadowClones or 0 else 0
-        if session.pool.mana<200 then return false,"Mana" end
+        local fixed=GearPrice.price(model,id,200)
+        if session.pool.mana<fixed then return false,"Mana" end
         local variant="OrdinarySelf"
         -- Canon-first Naruto kit: the Warcraft enemy-target sleep branch is retired.
         if typeof(targetValue)=="Instance" then return false,"Target"
@@ -78692,14 +78883,15 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         end
         local plan,planReason=RankPolicy.ordinaryClonePlan(rank,variant)
         if not plan then return false,planReason end
-        local resourcePlan=ClonePlan.create(rank,if variant=="OrdinarySelf" then "Self" else "Point",session.pool.mana,session.pool.maximum,meditationForm(player)=="Kurama")
+        local resourcePlan=ClonePlan.create(rank,if variant=="OrdinarySelf" then "Self" else "Point",session.pool.mana-fixed+200,session.pool.maximum,meditationForm(player)=="Kurama")
         if not resourcePlan then return false,"Mana" end
         plan.count=resourcePlan.count
         local extra=resourcePlan.extraManaDrain
-        if session.pool.mana<plan.manaCost then return false,"Mana" end
+        if session.pool.mana<fixed+extra then return false,"Mana" end
 		local burst, reason = W.begin(session.clones, now, requestId, plan.count, forestCooldown(model,now,plan.cooldown))
 		if not burst then return false, reason end
-		assert(Resource.spend(session.pool, plan.manaCost+extra), "W debit must commit without yielding")
+		assert(Resource.spend(session.pool,fixed+extra), "W debit must commit without yielding")
+        Artifact.cast(model,id,fixed,now,nil)
 		Service.Visual:Fire({kind="HeroCastAudio", character=model, clip=if extra>0 then "MassShadowClones" else "ShadowClones"})
 		model:SetAttribute("NativePose", true); model:SetAttribute("AbilityId", "ShadowClones")
 		model:SetAttribute("AbilityStartedAt", now); model:SetAttribute("AbilityEndsAt", now + 0.25)
@@ -78822,13 +79014,23 @@ function Service.Update(now: number)
 end
 function Service.Start()
 	if started then return end; started = true
+ Artifact.bindRestore(function(player,model,amount)
+  local session=sessions[player]
+  local hp=model:FindFirstChildOfClass("Humanoid")
+  if not session or session.character~=model or not hp or hp.Health<=0 then return false end
+  local pool=session.pool
+  if pool.mana>=pool.maximum then return false end
+  pool.mana=math.min(pool.maximum,pool.mana+amount)
+  session.nextPublish=0
+  return true
+ end)
  Stats.BindManaPool(function(player:Player,model:Model):Resource.Pool?
   local session=sessions[player]
   return if session and session.character==model then session.pool else nil
  end)
  local extraHooks={
   session=function(p:Player) return sessions[p] end,
-  spend=function(p:Player,amount:number) local s=sessions[p];return s~=nil and Resource.spend(s.pool,amount) end,
+  spend=function(p:Player,amount:number) return spend(p,amount) end,
   busy=function(p:Player)
    local s=sessions[p];return not s or Bomb.Busy(p) or Ranged.Busy(p) or s.clones.burst~=nil or s.selfControlUntil>workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing")
   end,
@@ -78843,9 +79045,9 @@ function Service.Start()
  Damage.RegisterGlobalIncoming("NarutoCloak",Cloak.ModifyIncoming)
 	Kcm.Start({
   revokeSharing=Cloak.Revoke,
-		mana=function(player) local s=sessions[player]; return if s then s.pool.mana else 0 end,
+		mana=function(player) local s=sessions[player]; return if s then GearPrice.budget(player.Character,s.pool.mana) else 0 end,
 		restoreMana=function(player,amount) local s=sessions[player]; if s then s.pool.mana=math.min(s.pool.maximum,s.pool.mana+amount) end end,
-		spendMana=function(player,amount) local s=sessions[player]; return s~=nil and Resource.spend(s.pool,amount) end,
+		spendMana=function(player,amount) return spend(player,amount,"KcmDash") end,
 		busy=function(player)
 			local s=sessions[player]; if not s then return true end
 			local sage=s.sage.active
@@ -78861,10 +79063,10 @@ function Service.Start()
             if s.character then s.character:SetAttribute("SageTechniquesReady",ready) end
         end,
 	})
- Bomb.Start({spend=function(p,n) return Resource.spend(bind(p).pool,n) end,
+ Bomb.Start({spend=function(p,n) return spend(p,n) end,
   busy=function(p) local s=bind(p);return s.q.active~=nil or s.clones.burst~=nil or s.selfControlUntil>workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing") end})
  Bomb.Visual.Event:Connect(function(message) Service.Visual:Fire(message) end)
- Ranged.Start({mana=function(p) return bind(p).pool.mana end,spend=function(p,n) return Resource.spend(bind(p).pool,n) end,
+ Ranged.Start({mana=function(p) return GearPrice.budget(p.Character,bind(p).pool.mana) end,spend=function(p,n) return spend(p,n) end,
   strength=function(p) return values(p).strength end,
   busy=function(p) local s=bind(p);return s.q.active~=nil or s.clones.burst~=nil or s.selfControlUntil>workspace:GetServerTimeNow() or (s.sage.active~=nil and s.sage.active.phase=="Preparing") end,
   pause=function(p,d) local s=bind(p);local f=if p.Character then Fighters.Get(p.Character) else nil;if f then selfStun(s,f,workspace:GetServerTimeNow(),d) end end})
@@ -79185,7 +79387,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  elseif not full then return false,"Form" end
  local point,direction=ground(model,target,R.CloneRange);if not point or not direction then return false,"Target" end
  local cost=R.CloneMana+(if id=="CloneShuriken" then R.HelperExtraMana else 0)
- if session.pool.mana<cost then return false,"Mana" end
+ if session.pool.mana<require(game.ReplicatedStorage.Shared.Game.EquipmentRules).price(model,id,cost) then return false,"Mana" end
  local selected:{Model}={}
  if full then
   for clone,r in Clones.GetAll() do
@@ -79350,6 +79552,7 @@ function S.TryCast(p:Player,id:string,_request:number,now:number,target:any):(bo
  local victim=enemy(source,target,config.Range);if not victim then return false,"Target" end
  if #casts>=32 then return false,"Busy" end
  if not h.spend(p,config.Cost) then return false,"Mana" end
+ if require(script.Parent.EquipmentEffects).block(source,victim.character,id,now) then r.ready[id]=now+config.Cooldown;source:SetAttribute("Ready_"..id,r.ready[id]);return true,"Accepted" end
  serial+=1
  local c:Cast={id=serial,kind=id,player=p,source=source,target=victim.character,session=s,life=s.life,round=s.q.round,kcmId=source:GetAttribute("KcmCastId"),
   at=now,tick=0,position=f.root.Position,direction=f.root.CFrame.LookVector,released=false,burstAt=nil,pulse=0,strength=h.strength(p)}
@@ -81118,6 +81321,7 @@ local Economy = require(script.Parent.EconomyService)
 local JungleRules=require(Shared.Game.JungleRules)
 local Minions=require(Shared.Config.MinionConfig)
 local Mode=require(script.Parent.GameModeService)
+local Equipment=require(script.Parent.EquipmentEffects)
 local Reward = {}
 local started = false
 local nextPassive = 0
@@ -81173,6 +81377,13 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
  end
  for id, grant in plan do
   local player = recipients[id]
+  local model=player.Character
+  local profile=Progression.Get(player)
+  if model and profile and profile.Owned.HarvestCrystal then
+   local gain=if event.kind=="Hero" then (if grant.Kills>0 then 200 elseif grant.Assists>0 then 80 else 0)
+    elseif event.kind=="Minion" and grant.MinionKills>0 and event.minionType~="Guard" then (if Teams.IsNeutral(event.model) then 40 else 20) else 0
+   if gain>0 then Equipment.restore(model,gain) end
+  end
   if grant.XP > 0 then Progression.AddXP(player, grant.XP) end
   if grant.Gold > 0 then
    local credited = Economy.AddGold(player, grant.Gold, if grant.Assists > 0 then "Assist" elseif event.kind=="Minion" and grant.MinionKills==0 then "LaneShare" else "Kill")
@@ -81329,6 +81540,8 @@ return S
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Barrier=require(script.Parent.KyuinBarrier)
 -- Server-owned casts. Imported assets contain visual data only, never executable code.
@@ -81558,6 +81771,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  local cost=if secondAmeno or toggle or id=="SasukeModeOff" then 0 else D.cost(id,rank)
  if opening then cost+=opening.mana end
  if id=="CompleteSusanoo" then cost+=pool.pool.maximum*.25 end
+ cost=GearPrice.price(s.model,id,cost)
  if pool.pool.mana<cost then return false,"Недостаточно чакры" end
  pool.pool.mana-=cost;pool.nextPublish=0
  if opening then
@@ -81565,6 +81779,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
   s.ready[opening.key]=if noCD then now else now+forestCooldown(s.model,now,opening.cd)
  end
  if not secondAmeno then s.ready[key]=now+(if noCD then 0 else forestCooldown(s.model,now,D.cooldown(id,rank))) end
+ if id~="Aoda" and Artifact.cast(s.model,id,cost,now,victim) then return true,"Accepted" end
  local stats=Stats.Get(player);local agi,level,strength=stats.Agility,stats.Level,stats.Strength
  local radius=Units.toStuds(d.radius)
  if id=="SusanooEnd" then form(s,0,0)
@@ -81650,6 +81865,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
    return sessions[player]==s and valid(s)
   end)
   if not ok then pool.pool.mana+=cost;s.ready[key]=now;return false,"Нет места для призыва" end
+  Artifact.cast(s.model,id,cost,now,nil)
   s.pendingUntil=s.model:GetAttribute("SummonGestureUntil")
  elseif id=="SusanooTriple" or id=="IndraArrow" then
   s.used[id]=true;local amount=if id=="SusanooTriple" then 600+3*agi elseif s.beasts>=7 then FireRules.blackDamage(agi) else 700+4*agi
@@ -84606,6 +84822,8 @@ return Cast
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
@@ -84911,7 +85129,8 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	if not noCD and ((source:GetAttribute("Ready_"..id) or 0) :: number)>now then return false,"Cooldown" end
 	if opening and not noCD and ((source:GetAttribute("Ready_"..opening.key) or 0) :: number)>now then return false,"Cooldown" end
 	local mana=D.cost(spell,rank,eye)+(if opening then opening.mana else 0)
-	if session.pool.mana<mana then return false,"Mana" end
+	mana=GearPrice.price(source,id,mana)
+ if session.pool.mana<mana then return false,"Mana" end
 	local origin=fighter.root.Position
 	local range=Units.toStuds(if id=="KakashiNinken" then D.packRange(rank) else spell.range)
 	local radius=Units.toStuds(spell.radius)
@@ -84971,7 +85190,8 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 			source:SetAttribute("KakashiEyeActive",true)
 		end
 	end
-	if spell.line=="KakashiPack" then
+	if Artifact.cast(source,id,mana,now,victim) then return true,"Accepted" end
+ if spell.line=="KakashiPack" then
 		source:SetAttribute("Ready_KakashiNinken",ready)
 		source:SetAttribute("Ready_KakashiPakkun",if noCD then now else now+60)
 	end
@@ -86265,6 +86485,8 @@ return table.freeze({describe=describe})
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared=game.ReplicatedStorage.Shared
 local Structures=require(Shared.Game.StructureRules)
@@ -86621,7 +86843,8 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	if id=="ObitoDimension" and away then return false,"Target" end
 	local cancel=(eyeToggle and eye) or (id=="ObitoPhase" and phased)
 	local cost=if cancel then 0 else D.cost(id,rank,pool.pool.maximum)+eyeFee
-	if id=="ObitoDimension" and pool.pool.mana-cost<=D.ChakraReserve then return false,"Mana" end
+	cost=GearPrice.price(source,id,cost)
+ if id=="ObitoDimension" and pool.pool.mana-cost<=D.ChakraReserve then return false,"Mana" end
 	if pool.pool.mana<cost then return false,"Mana" end
 	local origin=fighter.root.Position
 	local point=origin
@@ -86671,7 +86894,8 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	commitEye()
 	local cd=if id=="ObitoPhase" and not phased then .4 else spell.cd
 	source:SetAttribute(key,if noCD then now else now+forestCooldown(source,now,cd))
-	local stats=Stats.Get(player)
+	if Artifact.cast(source,id,cost,now,target) then return true,"Accepted" end
+ local stats=Stats.Get(player)
 	local agility,strength=stats.Agility,stats.Strength
 	local delta=(point-origin)*Vector3.new(1,0,1)
 	local dir=if delta.Magnitude>.01 then delta.Unit else fighter.root.CFrame.LookVector
@@ -87199,7 +87423,9 @@ return table.freeze(Defense)
 				<Item class="ModuleScript" referent="RBX6AA538458DCB4F31960978D3709BCBB4">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
-						<ProtectedString name="Source">--!strict
+						<ProtectedString name="Source"><![CDATA[--!strict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Run=game:GetService("RunService")
@@ -87237,7 +87463,7 @@ local function equipAvatar(model:Model,form:number)
 	folder:SetAttribute("AvatarForm",form)
 	Appearance.attach(script.Parent:WaitForChild(asset),folder,body,
 		CFrame.new(0,if form==3 then 7.95 elseif form==2 then 3.7 else .55,0),1,if form==1 then .23 else .29,
-		if form&gt;=2 then "AvatarJoint" else nil)
+		if form>=2 then "AvatarJoint" else nil)
 	folder.Parent=model
 end
 local function setForm(s:any,form:number,agi:number)
@@ -87246,7 +87472,7 @@ local function setForm(s:any,form:number,agi:number)
 	model:SetAttribute("MadaraForm",form)
 	local fighter=Fighters.Get(model)
 	if fighter then Fighters.SetAttackProfile(fighter,if form==3 then "MadaraPerfectSusanoo" elseif form==2 then "MadaraSusanoo" else "Madara") end
-	s.formUntil=if form&gt;=2 then clock()+30 else 0
+	s.formUntil=if form>=2 then clock()+30 else 0
 	if form==0 then Stats.SetLayer(model,"MadaraForm",nil);return end
 	equipAvatar(model,form)
 	Stats.SetLayer(model,"MadaraForm",{health=if form==3 then 700 else 0,armor=if form==3 then 90 else 0,
@@ -87258,7 +87484,7 @@ local function closeEye(s:any)
 end
 local function clear(s:any)
 	active[s.model]=nil
-	local close: (()-&gt;())?=s.closeBarrier
+	local close: (()->())?=s.closeBarrier
 	if close then close() end
 	closeEye(s)
 	s.model:SetAttribute("GunbaiGuardUntil",nil)
@@ -87307,20 +87533,20 @@ function Service.Start()
 		return false
 	end,function(fighter)
 		local s=active[fighter.character]
-		return not s or (s.busy&lt;=clock() and not fighter.character:GetAttribute("MadaraGuardActive") and s.counterUntil&lt;=clock())
+		return not s or (s.busy<=clock() and not fighter.character:GetAttribute("MadaraGuardActive") and s.counterUntil<=clock())
 	end)
 	Damage.RegisterIncoming("Madara",function(model,amount,kind,attacker)
 		local s=active[model]
 		if not s then return amount end
 		if model:GetAttribute("MadaraGuardActive") then return 0 end
 		if kind=="Pure" then return amount end
-		if s.counterUntil&gt;clock() and kind~="Reflected" and model~=attacker then
+		if s.counterUntil>clock() and kind~="Reflected" and model~=attacker then
 			local a=model:GetPivot().Position
 			local delta=(attacker:GetPivot().Position-a)*Vector3.new(1,0,1)
-			local center=a+(if delta.Magnitude&gt;.01 then delta.Unit else model:GetPivot().LookVector)*15.625
+			local center=a+(if delta.Magnitude>.01 then delta.Unit else model:GetPivot().LookVector)*15.625
 			Service.Visual:Fire({kind="Madara",id="FanReturn",character=model,origin=a,position=center,duration=.42,at=clock(),life=s.life})
 			local reflected=math.floor(amount)
-			if delta.Magnitude&gt;.01 then
+			if delta.Magnitude>.01 then
 				local root=model:FindFirstChild("HumanoidRootPart")
 				if root and root:IsA("BasePart") then root.CFrame=CFrame.lookAlong(root.Position,delta.Unit) end
 			end
@@ -87334,9 +87560,9 @@ function Service.Start()
 			return amount-.99*reflected
 		end
 		local form=(model:GetAttribute("MadaraForm") or 0) :: number
-		if amount&lt;=0 or form==0 then return amount end
+		if amount<=0 or form==0 then return amount end
 		local pool=Resources.Get(s.player)
-		if not pool or pool.pool.mana&lt;=20 then return amount end
+		if not pool or pool.pool.mana<=20 then return amount end
 		local incoming=math.floor(amount)
 		pool.pool.mana=math.max(0,pool.pool.mana-incoming*.2);pool.nextPublish=0
 		local profile=Progress.Get(s.player)
@@ -87347,31 +87573,31 @@ function Service.Start()
 		for model,s in active do
 			if not valid(s) then clear(s);continue end
 			local now=clock()
-			if s.formUntil&gt;0 and now&gt;=s.formUntil then setForm(s,0,0) end
-			if s.guardUntil&gt;0 and now&gt;=s.guardUntil then s.guardUntil=0;model:SetAttribute("GunbaiGuardUntil",nil) end
-			if model:GetAttribute("MadaraRecovery") and now&gt;=s.healAt then
+			if s.formUntil>0 and now>=s.formUntil then setForm(s,0,0) end
+			if s.guardUntil>0 and now>=s.guardUntil then s.guardUntil=0;model:SetAttribute("GunbaiGuardUntil",nil) end
+			if model:GetAttribute("MadaraRecovery") and now>=s.healAt then
 				local profile=Progress.Get(s.player)
 				local pool=Resources.Get(s.player)
 				local hp=model:FindFirstChildOfClass("Humanoid")
-				while now&gt;=s.healAt and profile and pool and hp do
+				while now>=s.healAt and profile and pool and hp do
 					s.healAt+=.25
 					local rank=math.clamp(math.floor((profile.Level-10)/2)+1,1,5)
 					local cost=({40,70,100,130,100})[rank]*.25
-					if hp.Health&gt;=hp.MaxHealth or pool.pool.mana&lt;=cost then model:SetAttribute("MadaraRecovery",nil);break end
+					if hp.Health>=hp.MaxHealth or pool.pool.mana<=cost then model:SetAttribute("MadaraRecovery",nil);break end
 					hp.Health=math.min(hp.MaxHealth,hp.Health+5*rank*require(game.ReplicatedStorage.Shared.Game.EquipmentRules).healing(model,now))
 					pool.pool.mana-=cost;pool.nextPublish=0
 				end
 			end
 			s.upkeep+=dt
-			if s.upkeep&lt;1 then continue end
+			if s.upkeep<1 then continue end
 			local ticks=math.floor(s.upkeep);s.upkeep-=ticks
 			local pool=Resources.Get(s.player)
 			local profile=Progress.Get(s.player)
 			if not pool or not profile then continue end
 			if model:GetAttribute("MadaraEye") then
-				local cost=ticks*((if (profile.Learned.MadaraEye or 0)&gt;=3 then 12 else 10)+(if model:GetAttribute("MadaraForm")==1 then 4 else 0))
+				local cost=ticks*((if (profile.Learned.MadaraEye or 0)>=3 then 12 else 10)+(if model:GetAttribute("MadaraForm")==1 then 4 else 0))
 				pool.pool.mana=math.max(0,pool.pool.mana-cost);pool.nextPublish=0
-				if pool.pool.mana&lt;=0 then closeEye(s) end
+				if pool.pool.mana<=0 then closeEye(s) end
 			end
 
 		end
@@ -87386,16 +87612,16 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	local f=Fighters.GetOrCreate(model)
 	local s=state(player,model)
 	if not f or not Fighters.CanStartAbility(f)
-		or (id~="KyuinCancel" and (f.castLockUntil or 0)&gt;now) or s.busy&gt;now then return false,"Busy" end
+		or (id~="KyuinCancel" and (f.castLockUntil or 0)>now) or s.busy>now then return false,"Busy" end
 	local eye=model:GetAttribute("MadaraEye")==true
 	local form=(model:GetAttribute("MadaraForm") or 0) :: number
 	local gate=D.gate(id,form)
 	if gate then return false,gate end
 	local rank=profile.Learned[spell.line] or 0
-	if rank&lt;1 then return false,"Unlearned" end
+	if rank<1 then return false,"Unlearned" end
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	local openEye=Kit.eyeActivation("Madara",id,rank,eye)
-	if openEye and not noCD and ((model:GetAttribute("Ready_MadaraEye") or 0) :: number)&gt;now then return false,"Cooldown" end
+	if openEye and not noCD and ((model:GetAttribute("Ready_MadaraEye") or 0) :: number)>now then return false,"Cooldown" end
 	local function commitEye()
 		if not openEye then return end
 		model:SetAttribute("MadaraEye",true)
@@ -87410,11 +87636,11 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		return ok,reason
 	end
 	local key="Ready_"..D.cooldownKey(id)
-	if not noCD and ((model:GetAttribute(key) or 0) :: number)&gt;now then return false,"Cooldown" end
-	id=D.fireVariant(id,rank,pool.pool.mana)
+	if not noCD and ((model:GetAttribute(key) or 0) :: number)>now then return false,"Cooldown" end
+	id=D.fireVariant(id,rank,GearPrice.budget(model,pool.pool.mana))
 	spell=D.Spells[id]
 	local avatars: {Model} = {}
-	if id=="MadaraSusanoo" and profile.Level&gt;=20 then
+	if id=="MadaraSusanoo" and profile.Level>=20 then
 		for _,clone in game:GetService("CollectionService"):GetTagged("MadaraWoodClone") do
 			if clone:IsA("Model") and clone:GetAttribute("SummonOwner")==player.UserId
 				and clone:GetAttribute("MadaraForm")~=2 and Damage.CanAct(clone) then
@@ -87423,6 +87649,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		end
 		end
 	local cost=D.cost(id,rank,pool.pool.maximum,eye,#avatars)
+	cost=GearPrice.price(model,id,cost)
 	if not D.canPay(id,pool.pool.mana,cost,pool.pool.maximum) then return false,"Mana" end
 	local origin=f.root.Position
 	local point=origin
@@ -87437,18 +87664,18 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		if typeof(value)~="Vector3" then return false,"Target" end
 		point=value
 	elseif value~=nil then return false,"Target" end
-	if not ((point-origin).Magnitude&lt;=spell.range/16) then return false,"Range" end
+	if not ((point-origin).Magnitude<=spell.range/16) then return false,"Range" end
 	local delta=(point-origin)*Vector3.new(1,0,1)
-	local dir=if delta.Magnitude&gt;.01 then delta.Unit else f.root.CFrame.LookVector
+	local dir=if delta.Magnitude>.01 then delta.Unit else f.root.CFrame.LookVector
 	local stats=Stats.Get(player)
 	local function alive():boolean return valid(s) end
 	local interrupted=false
 	local function still():boolean
-		interrupted=interrupted or not alive() or f.logic.mode=="Stunned" or (f.sleep~=nil and f.sleep.active) or (f.root.Position-origin).Magnitude&gt;=1.25
+		interrupted=interrupted or not alive() or f.logic.mode=="Stunned" or (f.sleep~=nil and f.sleep.active) or (f.root.Position-origin).Magnitude>=1.25
 		return not interrupted
 	end
 	local function spend(amount:number):boolean
-		if pool.pool.mana&lt;amount then return false end
+		if pool.pool.mana<amount then return false end
 		pool.pool.mana-=amount;pool.nextPublish=0;return true
 	end
 	local function emit(effect:string,from:Vector3,to:Vector3,duration:number,token:string?)
@@ -87458,13 +87685,14 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	commitEye()
 	local cd=if id=="GunbaiGuard" then 110-10*rank else spell.cd
 	model:SetAttribute(key,if noCD then now else now+forestCooldown(model,now,cd))
+	if Artifact.cast(model,id,cost,now,victim) then return true,"Accepted" end
 	model:SetAttribute("MadaraClip",id)
 	model:SetAttribute("MadaraClipAt",now)
-	if form&gt;=2 and (id=="SwordWaves" or id=="SwordCleave") then
+	if form>=2 and (id=="SwordWaves" or id=="SwordCleave") then
 		model:SetAttribute("MadaraAvatarCast",id)
 		model:SetAttribute("MadaraAvatarCastAt",now)
 	end
-	if delta.Magnitude&gt;.01 then f.root.CFrame=CFrame.lookAt(origin,origin+dir) end
+	if delta.Magnitude>.01 then f.root.CFrame=CFrame.lookAt(origin,origin+dir) end
 	if id=="MadaraEye" then
 		if eye then closeEye(s) else model:SetAttribute("MadaraEye",true) end
 	elseif id=="MadaraIllusion" then Field.illusion(victim :: Model,now)
@@ -87474,7 +87702,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			Fighters.LockCast(f,s.counterUntil)
 		else
 			s.guardUntil=now+1.5+.5*rank
-			local close: (()-&gt;())?=s.closeBarrier
+			local close: (()->())?=s.closeBarrier
 			if close then close() end
 			s.closeBarrier=Barrier.open(f,s.guardUntil)
 		end
@@ -87507,16 +87735,16 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		end
 		Katon.cast({id=id,now=now,model=model,player=player,round=s.round,realm=model:GetAttribute("ObitoRealm"),
 			fighter=f,state=s,origin=origin,dir=dir,agi=stats.Agility,rank=rank,alive=alive,still=still,
-			drain=function(amount:number) return pool.pool.mana&gt;=10 and spend(amount) end,
+			drain=function(amount:number) return pool.pool.mana>=10 and spend(amount) end,
 			emit=emit,finishChannel=finishChannel})
 	else
 		local channel=if id=="WoodClones" then 2 elseif id=="TengaiShinsei" then 3.4 elseif id=="FlowerForest" then 7 else 0
-		if channel&gt;0 then
+		if channel>0 then
 			s.busy=now+channel
 			if id=="TengaiShinsei" or id=="WoodClones" then Fighters.LockCast(f,s.busy) end
 			local untilAt=s.busy
 			task.spawn(function()
-				while s.busy==untilAt and clock()&lt;untilAt and still() do task.wait(.1) end
+				while s.busy==untilAt and clock()<untilAt and still() do task.wait(.1) end
 				if s.busy==untilAt then s.busy=0;model:SetAttribute("MadaraBusyUntil",nil) end
 			end)
 		end
@@ -87534,7 +87762,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	return true,"Cast"
 end
 return Service
-</ProtectedString>
+]]></ProtectedString>
 						<string name="ScriptGuid">{0B30666A-88E5-42C0-8B84-D8C8B173CFED}</string>
 						<BinaryString name="AttributesSerialize"></BinaryString>
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -95264,6 +95492,51 @@ local function buff(model:Model,id:string,seconds:number,now:number,movement:boo
  end)
 end
 
+local ValleyGround=require(script.Parent.ValleyGround)
+local Sight=require(Shared.Combat.TeamSight)
+local Visibility=require(Shared.Combat.EnemyVisibility)
+local function blinkDestination(m:Model,root:BasePart,aim:Vector3,range:number):CFrame?
+ local f=Fighters.Get(m)
+ if not f or not Fighters.CanStartAbility(f) or root.Anchored or (f.castLockUntil or 0)>workspace:GetServerTimeNow() or m:GetAttribute("SoulHeld") then return nil end
+ local offset=(aim-root.Position)*Vector3.new(1,0,1)
+ if not (offset.Magnitude>.25 and offset.Magnitude<1e6) then return nil end
+ local ray=RaycastParams.new()
+ ray.FilterDescendantsInstances={m}
+ ray.RespectCanCollide=true
+ local delta=offset.Unit*math.min(range,offset.Magnitude)
+ local obstacle=workspace:Blockcast(root.CFrame,Vector3.new(2.6,3,2.6),delta,ray)
+ if obstacle then
+  if obstacle.Distance<1 then return nil end
+  delta=offset.Unit*(obstacle.Distance-.4)
+ end
+ local point=root.Position+delta
+ if not ValleyGround.allows(m,point,2) then return nil end
+ local hit=workspace:Raycast(point+Vector3.yAxis*4,-Vector3.yAxis*12,ray)
+ if not hit or hit.Normal.Y<.7 then return nil end
+ local pos=hit.Position+Vector3.yAxis*(f.humanoid.HipHeight+root.Size.Y/2+.1)
+ if math.abs(pos.Y-root.Position.Y)>3 then return nil end
+ local cf=CFrame.lookAlong(pos,offset.Unit)
+ local overlap=OverlapParams.new()
+ overlap.FilterDescendantsInstances={m};overlap.RespectCanCollide=true
+ if #workspace:GetPartBoundsInBox(cf,Vector3.new(2.8,3.8,2.8),overlap)>0 then return nil end
+ return cf
+end
+local function silenceTarget(m:Model,pos:Vector3,aim:Vector3):Model?
+ local selected=nil
+ local distance=5
+ for _,p in Players:GetPlayers() do
+  local t=p.Character
+  if not t or t==m or not Damage.CanDamage(m,t) or t:GetAttribute("ObitoPhase") or t:GetAttribute("ObitoRealm")~=m:GetAttribute("ObitoRealm") then continue end
+  local point=t:GetPivot().Position
+  local gap=((aim-point)*Vector3.new(1,0,1)).Magnitude
+  if gap<distance and (point-pos).Magnitude<=28 and not Visibility.hidden(m,t)
+   and (m:GetAttribute("ObitoRealm") or Sight.canSpot(m,t,true)) and Targets.Visible(m,t,pos,point) then
+   selected=t;distance=gap
+  end
+ end
+ return selected
+end
+
 local function at(shot: Flight,t: number): Vector3
  return shot.start+shot.velocity*(t-shot.born)
 end
@@ -95471,6 +95744,52 @@ function Service.Start()
     return
    end
    if not Combat.CanThrow(owner) then return end
+   if (profile.ReadyAt[id] or 0)>now then return end
+   if id=="AsuraBlade" then
+    if Equipment.startCooldown(owner,id,now) then buff(owner,"Asura",6,now,false);mark(root.Position,false) end
+    return
+   elseif id=="Byakugo" then
+    local hp=owner:FindFirstChildOfClass("Humanoid")
+    if not hp or hp.Health>=hp.MaxHealth or not Equipment.startCooldown(owner,id,now) then return end
+    local life=owner:GetAttribute("LifeId")
+    buff(owner,id,5,now,false)
+    task.spawn(function()
+     for _=1,10 do
+      task.wait(.5)
+      if player.Character~=owner or not hp.Parent or hp.Health<=0 or owner:GetAttribute("LifeId")~=life
+       or owner:GetAttribute("RoundId")~=round or Progress.Get(player)~=profile then return end
+      hp.Health=math.min(hp.MaxHealth,hp.Health+60*Gear.healing(owner,workspace:GetServerTimeNow()))
+     end
+    end)
+    mark(root.Position,false)
+    return
+   elseif id=="FiveSeal" then
+    local t=silenceTarget(owner,root.Position,aim)
+    if t and Equipment.startCooldown(owner,id,now) then
+     if not Equipment.block(owner,t,id,now) then Equipment.silence(t,now,2)
+     else Equipment.silence(owner,now,2) end
+     mark(t:GetPivot().Position,false)
+    end
+    return
+   elseif id=="BlinkBlade" or id=="KageStaff" then
+    local destination=blinkDestination(owner,root,aim,if id=="BlinkBlade" then 14 else 12)
+    if not destination or not Equipment.startCooldown(owner,id,now) then return end
+    if id=="KageStaff" then
+     local field=require(script.Parent.KakashiField)
+     local log=Instance.new("Part")
+     log.Name="Kawarimi";log.Shape=Enum.PartType.Cylinder
+     log.Anchored=true;log.CanCollide=false;log.CanTouch=false;log.CanQuery=false
+     log.Material=Enum.Material.Wood;log.Color=Color3.fromRGB(125,75,39)
+     log.Size=Vector3.new(3.8,1.65,1.65);log.CFrame=root.CFrame*CFrame.Angles(0,0,1.35)
+     log.Parent=folder;Debris:AddItem(log,2)
+     local reason="KageStaff/"..tostring(now)
+     field.hide(owner,reason,true)
+     task.delay(2,function() field.hide(owner,reason,false) end)
+    else buff(owner,"BlinkStrike",5,now,false) end
+    root.CFrame=destination
+    mark(destination.Position,false)
+    return
+   end
    if item.Supply then
     local hp=owner:FindFirstChildOfClass("Humanoid")
     if not hp or (id=="Herbs" and hp.Health>=hp.MaxHealth) or not Rules.consumeSupply(profile,id,now) then return end
@@ -95480,7 +95799,7 @@ function Service.Start()
     Progress.Publish(player)
     return
    end
-   if id=="Pulse" or id=="March" or id=="Banner" or id=="Sanctuary" then
+   if id=="ChakraTabi" or id=="Pulse" or id=="March" or id=="Banner" or id=="Sanctuary" then
     local enemies=id=="Pulse"
     local recipients:{Model}={}
     for _,other in Players:GetPlayers() do
@@ -95499,7 +95818,9 @@ function Service.Start()
     end
     if #recipients==0 or not Equipment.startCooldown(owner,id,now) then return end
     for _,model in recipients do
-     if id=="Sanctuary" then
+     if id=="ChakraTabi" then
+      Equipment.restore(model,200)
+     elseif id=="Sanctuary" then
       local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
       hp.Health=math.min(hp.MaxHealth,hp.Health+hp.MaxHealth*.12*Gear.healing(model,now))
       buff(model,"MedicLock",8,now,false)
@@ -95612,6 +95933,36 @@ local Progress = require(script.Parent.HeroProgressionService)
 local Items = require(game.ReplicatedStorage.Shared.Config.ItemConfig).Items
 local Rules = require(game.ReplicatedStorage.Shared.Game.ProgressionRules)
 local Effects = {}
+local Gear=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
+type State = {
+ life:any, round:any, paid:number, strikes:number, last:Model?, lastLife:any, at:number,
+ hits:{number}, receivers:{[Model]:number}, casts:number, pending:boolean, amplified:boolean, untilAt:number,
+ shield:number, ward:number, refresh:number, gloves:number
+}
+local states:{[Model]:State}=setmetatable({}, {__mode="k"}) :: any
+local function state(m:Model):State
+ local s=states[m]
+ local life,round=m:GetAttribute("LifeId"),m:GetAttribute("RoundId")
+ if not s or s.life~=life or s.round~=round then
+  s={life=life,round=round,paid=0,strikes=0,at=0,hits={},receivers=setmetatable({},{__mode="k"}) :: any,
+   casts=0,pending=false,amplified=false,untilAt=0,shield=0,ward=0,refresh=0,gloves=0}
+  states[m]=s
+ end
+ return s
+end
+local restore: (Player,Model,number)->boolean=function() return false end
+function Effects.bindRestore(callback:(Player,Model,number)->boolean)
+ restore=callback
+end
+function Effects.restore(model:Model,amount:number):boolean
+ local player=Players:GetPlayerFromCharacter(model)
+ return player~=nil and restore(player,model,amount)
+end
+local function combat(m:Model,now:number)
+ if m:GetAttribute("EntityKind")=="Hero" and ((m:GetAttribute("ItemCombatUntil") or 0)::number)<now+5.8 then
+  m:SetAttribute("ItemCombatUntil",now+6)
+ end
+end
 
 local function owner(model: Model, id: string): (Rules.Profile?, Player?)
  local player = Players:GetPlayerFromCharacter(model)
@@ -95635,6 +95986,134 @@ function Effects.startCooldown(model: Model, id: string, now: number): boolean
  return true
 end
 
+function Effects.silence(m:Model,now:number,duration:number)
+ m:SetAttribute("ItemSilenceUntil",math.max((m:GetAttribute("ItemSilenceUntil") or 0)::number,now+duration))
+end
+local toggles:{[string]:boolean}={
+ MadaraEye=true,ItachiEye=true,NejiEye=true,Sharingan=true,Mangekyo=true,SasukeModeOff=true,SusanooEnd=true,ObitoEye=true,ObitoMangekyo=true,ObitoPhase=true,
+ ObitoDimension=true,KakashiSharingan=true,KakashiMangekyo=true,SusanooBones=true,SusanooRibs=true,
+ MadaraSusanoo=true,PerfectSusanoo=true,CompleteSusanoo=true,Susanoo=true,ItachiRibs=true,ItachiSusanoo=true,
+ GuyGate=true,SageMode=true,MeditationCast=true,ZabuzaDemon=true,KCM=true,Kurama=true,CellRecovery=true
+}
+local reflectSleep:{[string]:boolean}={MadaraIllusion=true,ObitoIllusion=true,KakashiGenjutsu=true,SasukeGenjutsu=true,ItachiBind=true}
+function Effects.block(m:Model,victim:any,id:string,now:number):boolean
+ if typeof(victim)=="Instance" and victim:IsA("Model") and victim~=m and victim:GetAttribute("EntityKind")=="Hero"
+  and victim:GetAttribute("TeamId")~=m:GetAttribute("TeamId") and Effects.startCooldown(victim,"Yata",now) then
+  combat(m,now);combat(victim,now)
+  if reflectSleep[id] then require(script.Parent.KakashiField).illusion(m,now) end
+  return true
+ end
+ return false
+end
+-- Called only after the server validates the target and commits the cost and cooldown.
+function Effects.cast(m:Model,id:string,paid:number,now:number,victim:any):boolean
+ local s=state(m)
+ if paid>0 and not toggles[id] and owner(m,"EnergyCloak") then
+  local refund
+  s.paid,refund=Gear.third(s.paid)
+  if refund then Effects.restore(m,math.min(180,paid)) end
+  m:SetAttribute("Circulation",s.paid)
+ end
+ if Effects.block(m,victim,id,now) then return true end
+ if not toggles[id] and paid>0 then combat(m,now) end
+ if not toggles[id] and owner(m,"Indra") then
+  -- Count damaging casts on first contact, never once per victim or DoT tick.
+  s.pending=true;s.amplified=false;s.untilAt=now+6
+ end
+ return false
+end
+function Effects.spellFactor(m:Model,now:number):number
+ local s=states[m]
+ if not s or s.untilAt<now or not owner(m,"Indra") then return 1 end
+ if s.pending then
+  s.pending=false
+  s.casts,s.amplified=Gear.third(s.casts)
+  m:SetAttribute("IndraCount",s.casts)
+ end
+ return if s.amplified then 1.25 else 1
+end
+function Effects.tempo(m:Model,hp:Humanoid,base:number,now:number):number
+ local s=states[m]
+ local stacks=if s and s.at+3>now and s.gloves>0 and owner(m,"GateGloves") then s.gloves else 0
+ local rage=if hp.Health<hp.MaxHealth*.35 and owner(m,"FoxFang") then 20 else 0
+ local boost=if ((m:GetAttribute("AsuraUntil") or 0)::number)>now then 30 else 0
+ return math.min(95,base+8*stacks+rage+boost)
+end
+function Effects.drain(m:Model,hp:Humanoid,base:number,now:number):number
+ if ((m:GetAttribute("AsuraUntil") or 0)::number)>now then return 50 end
+ return math.min(30,base+(if hp.Health<hp.MaxHealth*.35 and owner(m,"FoxFang") then 10 else 0))
+end
+function Effects.contact(m:Model,t:Model,attack:boolean,spell:boolean,now:number)
+ combat(m,now);combat(t,now)
+ if m:GetAttribute("EntityKind")~="Hero" then return end
+ local hero=t:GetAttribute("EntityKind")=="Hero"
+ if attack then
+  local s=state(m)
+  if (m:GetAttribute("BlinkStrikeUntil") or 0)::number>now then
+   m:SetAttribute("BlinkStrikeUntil",nil)
+   local deadline=now+2
+   t:SetAttribute("BlinkSlowUntil",deadline)
+   local fighters=require(script.Parent.FighterStateService)
+   fighters.RefreshWalkSpeed(t)
+   task.delay(2,function()
+    if t.Parent and t:GetAttribute("BlinkSlowUntil")==deadline then fighters.RefreshWalkSpeed(t) end
+   end)
+  end
+  if not hero then s.last=nil;s.strikes=0;s.gloves=0;return end
+  if s.last~=t or s.lastLife~=t:GetAttribute("LifeId") then s.gloves=0;s.strikes=0 end
+  if now>s.at+3 then s.gloves=0 end
+  s.last=t;s.lastLife=t:GetAttribute("LifeId");s.at=now
+  if owner(m,"GateGloves") then s.gloves=math.min(5,s.gloves+1) end
+  local mute=owner(m,"MuteClaws")
+  if not mute then s.strikes=0
+  elseif (mute.ReadyAt.MuteClaws or 0)<=now then
+   s.strikes+=1
+   if s.strikes>=3 and Effects.startCooldown(m,"MuteClaws",now) then
+    s.strikes=0;Effects.silence(t,now,1.5)
+   end
+  end
+  if Effects.startCooldown(m,"LeechBlade",now) then Effects.restore(m,40) end
+ elseif spell and hero and owner(m,"BlackReceiver") then
+  local s=state(m)
+  if (s.receivers[t] or 0)<=now then
+   s.receivers[t]=now+15
+   t:SetAttribute("ReceiverUntil",now+4)
+  end
+ end
+end
+function Effects.absorb(m:Model,damage:number,magic:boolean,attack:boolean,now:number):number
+ if damage<=0 then return damage end
+ local s=state(m)
+ if attack and owner(m,"GeneralArmor") then
+  if ((m:GetAttribute("GeneralUntil") or 0)::number)>now then damage*=.7
+  else
+   local hits=s.hits
+   while #hits>0 and (hits[1]<now-3 or #hits>=5) do table.remove(hits,1) end
+   table.insert(hits,now)
+   if #hits==5 and Effects.startCooldown(m,"GeneralArmor",now) then
+    table.clear(hits);m:SetAttribute("GeneralUntil",now+4)
+   end
+  end
+ end
+ if magic and owner(m,"HermitCloak") then
+  if now>=s.refresh then s.ward=250;s.refresh=now+20 end
+  damage,s.ward=Gear.shield(damage,s.ward)
+  m:SetAttribute("HermitShield",s.ward)
+ end
+ if s.shield>0 and owner(m,"RikudoArmor") then
+  damage,s.shield=Gear.shield(damage,s.shield)
+  m:SetAttribute("RikudoShield",s.shield)
+ end
+ if damage==0 then combat(m,now) end
+ return damage
+end
+function Effects.threshold(m:Model,hp:Humanoid,before:number,now:number)
+ if hp.Health<=0 or hp.Health>=hp.MaxHealth*.3 or before<hp.MaxHealth*.3 then return end
+ if Effects.startCooldown(m,"RikudoArmor",now) then
+  state(m).shield=600;m:SetAttribute("RikudoShield",600)
+  Effects.restore(m,250)
+ end
+end
 function Effects.control(model: Model)
  local now = workspace:GetServerTimeNow()
  if Effects.startCooldown(model, "ReturnKnot", now) then
@@ -336592,6 +337071,8 @@ return Effects
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!nonstrict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.ZabuzaDefinitions)
@@ -336836,6 +337317,7 @@ function Z.TryCast(player,id,now,target)
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and (m:GetAttribute("Ready_"..id) or 0)>now then return false,"Cooldown" end
  local cost=D.cost(id,rank)
+ cost=GearPrice.price(m,id,cost)
  if session.pool.mana<cost then return false,"Mana" end
  local pos=f.root.Position
  local point=pos
@@ -336862,6 +337344,7 @@ function Z.TryCast(player,id,now,target)
  Fighters.LockCast(f,s.lock)
  m:SetAttribute("CooldownStart_"..id,now)
  m:SetAttribute("Ready_"..id,if free then now else now+cooldown(m,now,D.cooldown(id,rank)))
+ if Artifact.cast(m,id,cost,now,if spell.target=="Enemy" then target else nil) then return true,"Accepted" end
  m:SetAttribute("ZabuzaCastAt",now);m:SetAttribute("ZabuzaCast",id)
  fx(m,id,point,duration,if spell.target=="Enemy" then target else nil)
  task.spawn(function()

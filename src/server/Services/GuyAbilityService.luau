@@ -1,4 +1,6 @@
 --!nonstrict
+local Artifact=require(script.Parent.EquipmentEffects)
+local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
 local D=require(Shared.Abilities.GuyDefinitions)
 local Units=require(Shared.Abilities.WorldUnits)
@@ -159,6 +161,7 @@ function Guy.TryCast(player,id,now,target)
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and not advance and (m:GetAttribute("Ready_"..id) or 0)>now then return false,"Cooldown" end
  local mana=D.cost(id,rank)
+ mana=GearPrice.price(m,id,mana)
  if session.pool.mana<mana then return false,"Mana" end
  local origin=f.root.Position
  local range=Units.toStuds(D.range(id,rank))
@@ -191,6 +194,7 @@ function Guy.TryCast(player,id,now,target)
   local cd=if id=="GuyNingame" and rank>=6 then 150 else spell.cd
   m:SetAttribute("Ready_"..id,if free then now else now+cooldown(m,now,cd))
  end
+ if Artifact.cast(m,id,mana,now,enemy) then return true,"Accepted" end
  local facing=(point-origin)*Vector3.new(1,0,1)
  if facing.Magnitude>.05 then f.root.CFrame=CFrame.lookAt(origin,origin+facing) end
  Fighters.LockCast(f,now+spell.duration)

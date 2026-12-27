@@ -5,6 +5,36 @@ local Progress = require(script.Parent.HeroProgressionService)
 local Items = require(game.ReplicatedStorage.Shared.Config.ItemConfig).Items
 local Rules = require(game.ReplicatedStorage.Shared.Game.ProgressionRules)
 local Effects = {}
+local Gear=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
+type State = {
+ life:any, round:any, paid:number, strikes:number, last:Model?, lastLife:any, at:number,
+ hits:{number}, receivers:{[Model]:number}, casts:number, pending:boolean, amplified:boolean, untilAt:number,
+ shield:number, ward:number, refresh:number, gloves:number
+}
+local states:{[Model]:State}=setmetatable({}, {__mode="k"}) :: any
+local function state(m:Model):State
+ local s=states[m]
+ local life,round=m:GetAttribute("LifeId"),m:GetAttribute("RoundId")
+ if not s or s.life~=life or s.round~=round then
+  s={life=life,round=round,paid=0,strikes=0,at=0,hits={},receivers=setmetatable({},{__mode="k"}) :: any,
+   casts=0,pending=false,amplified=false,untilAt=0,shield=0,ward=0,refresh=0,gloves=0}
+  states[m]=s
+ end
+ return s
+end
+local restore: (Player,Model,number)->boolean=function() return false end
+function Effects.bindRestore(callback:(Player,Model,number)->boolean)
+ restore=callback
+end
+function Effects.restore(model:Model,amount:number):boolean
+ local player=Players:GetPlayerFromCharacter(model)
+ return player~=nil and restore(player,model,amount)
+end
+local function combat(m:Model,now:number)
+ if m:GetAttribute("EntityKind")=="Hero" and ((m:GetAttribute("ItemCombatUntil") or 0)::number)<now+5.8 then
+  m:SetAttribute("ItemCombatUntil",now+6)
+ end
+end
 
 local function owner(model: Model, id: string): (Rules.Profile?, Player?)
  local player = Players:GetPlayerFromCharacter(model)
@@ -28,6 +58,134 @@ function Effects.startCooldown(model: Model, id: string, now: number): boolean
  return true
 end
 
+function Effects.silence(m:Model,now:number,duration:number)
+ m:SetAttribute("ItemSilenceUntil",math.max((m:GetAttribute("ItemSilenceUntil") or 0)::number,now+duration))
+end
+local toggles:{[string]:boolean}={
+ MadaraEye=true,ItachiEye=true,NejiEye=true,Sharingan=true,Mangekyo=true,SasukeModeOff=true,SusanooEnd=true,ObitoEye=true,ObitoMangekyo=true,ObitoPhase=true,
+ ObitoDimension=true,KakashiSharingan=true,KakashiMangekyo=true,SusanooBones=true,SusanooRibs=true,
+ MadaraSusanoo=true,PerfectSusanoo=true,CompleteSusanoo=true,Susanoo=true,ItachiRibs=true,ItachiSusanoo=true,
+ GuyGate=true,SageMode=true,MeditationCast=true,ZabuzaDemon=true,KCM=true,Kurama=true,CellRecovery=true
+}
+local reflectSleep:{[string]:boolean}={MadaraIllusion=true,ObitoIllusion=true,KakashiGenjutsu=true,SasukeGenjutsu=true,ItachiBind=true}
+function Effects.block(m:Model,victim:any,id:string,now:number):boolean
+ if typeof(victim)=="Instance" and victim:IsA("Model") and victim~=m and victim:GetAttribute("EntityKind")=="Hero"
+  and victim:GetAttribute("TeamId")~=m:GetAttribute("TeamId") and Effects.startCooldown(victim,"Yata",now) then
+  combat(m,now);combat(victim,now)
+  if reflectSleep[id] then require(script.Parent.KakashiField).illusion(m,now) end
+  return true
+ end
+ return false
+end
+-- Called only after the server validates the target and commits the cost and cooldown.
+function Effects.cast(m:Model,id:string,paid:number,now:number,victim:any):boolean
+ local s=state(m)
+ if paid>0 and not toggles[id] and owner(m,"EnergyCloak") then
+  local refund
+  s.paid,refund=Gear.third(s.paid)
+  if refund then Effects.restore(m,math.min(180,paid)) end
+  m:SetAttribute("Circulation",s.paid)
+ end
+ if Effects.block(m,victim,id,now) then return true end
+ if not toggles[id] and paid>0 then combat(m,now) end
+ if not toggles[id] and owner(m,"Indra") then
+  -- Count damaging casts on first contact, never once per victim or DoT tick.
+  s.pending=true;s.amplified=false;s.untilAt=now+6
+ end
+ return false
+end
+function Effects.spellFactor(m:Model,now:number):number
+ local s=states[m]
+ if not s or s.untilAt<now or not owner(m,"Indra") then return 1 end
+ if s.pending then
+  s.pending=false
+  s.casts,s.amplified=Gear.third(s.casts)
+  m:SetAttribute("IndraCount",s.casts)
+ end
+ return if s.amplified then 1.25 else 1
+end
+function Effects.tempo(m:Model,hp:Humanoid,base:number,now:number):number
+ local s=states[m]
+ local stacks=if s and s.at+3>now and s.gloves>0 and owner(m,"GateGloves") then s.gloves else 0
+ local rage=if hp.Health<hp.MaxHealth*.35 and owner(m,"FoxFang") then 20 else 0
+ local boost=if ((m:GetAttribute("AsuraUntil") or 0)::number)>now then 30 else 0
+ return math.min(95,base+8*stacks+rage+boost)
+end
+function Effects.drain(m:Model,hp:Humanoid,base:number,now:number):number
+ if ((m:GetAttribute("AsuraUntil") or 0)::number)>now then return 50 end
+ return math.min(30,base+(if hp.Health<hp.MaxHealth*.35 and owner(m,"FoxFang") then 10 else 0))
+end
+function Effects.contact(m:Model,t:Model,attack:boolean,spell:boolean,now:number)
+ combat(m,now);combat(t,now)
+ if m:GetAttribute("EntityKind")~="Hero" then return end
+ local hero=t:GetAttribute("EntityKind")=="Hero"
+ if attack then
+  local s=state(m)
+  if (m:GetAttribute("BlinkStrikeUntil") or 0)::number>now then
+   m:SetAttribute("BlinkStrikeUntil",nil)
+   local deadline=now+2
+   t:SetAttribute("BlinkSlowUntil",deadline)
+   local fighters=require(script.Parent.FighterStateService)
+   fighters.RefreshWalkSpeed(t)
+   task.delay(2,function()
+    if t.Parent and t:GetAttribute("BlinkSlowUntil")==deadline then fighters.RefreshWalkSpeed(t) end
+   end)
+  end
+  if not hero then s.last=nil;s.strikes=0;s.gloves=0;return end
+  if s.last~=t or s.lastLife~=t:GetAttribute("LifeId") then s.gloves=0;s.strikes=0 end
+  if now>s.at+3 then s.gloves=0 end
+  s.last=t;s.lastLife=t:GetAttribute("LifeId");s.at=now
+  if owner(m,"GateGloves") then s.gloves=math.min(5,s.gloves+1) end
+  local mute=owner(m,"MuteClaws")
+  if not mute then s.strikes=0
+  elseif (mute.ReadyAt.MuteClaws or 0)<=now then
+   s.strikes+=1
+   if s.strikes>=3 and Effects.startCooldown(m,"MuteClaws",now) then
+    s.strikes=0;Effects.silence(t,now,1.5)
+   end
+  end
+  if Effects.startCooldown(m,"LeechBlade",now) then Effects.restore(m,40) end
+ elseif spell and hero and owner(m,"BlackReceiver") then
+  local s=state(m)
+  if (s.receivers[t] or 0)<=now then
+   s.receivers[t]=now+15
+   t:SetAttribute("ReceiverUntil",now+4)
+  end
+ end
+end
+function Effects.absorb(m:Model,damage:number,magic:boolean,attack:boolean,now:number):number
+ if damage<=0 then return damage end
+ local s=state(m)
+ if attack and owner(m,"GeneralArmor") then
+  if ((m:GetAttribute("GeneralUntil") or 0)::number)>now then damage*=.7
+  else
+   local hits=s.hits
+   while #hits>0 and (hits[1]<now-3 or #hits>=5) do table.remove(hits,1) end
+   table.insert(hits,now)
+   if #hits==5 and Effects.startCooldown(m,"GeneralArmor",now) then
+    table.clear(hits);m:SetAttribute("GeneralUntil",now+4)
+   end
+  end
+ end
+ if magic and owner(m,"HermitCloak") then
+  if now>=s.refresh then s.ward=250;s.refresh=now+20 end
+  damage,s.ward=Gear.shield(damage,s.ward)
+  m:SetAttribute("HermitShield",s.ward)
+ end
+ if s.shield>0 and owner(m,"RikudoArmor") then
+  damage,s.shield=Gear.shield(damage,s.shield)
+  m:SetAttribute("RikudoShield",s.shield)
+ end
+ if damage==0 then combat(m,now) end
+ return damage
+end
+function Effects.threshold(m:Model,hp:Humanoid,before:number,now:number)
+ if hp.Health<=0 or hp.Health>=hp.MaxHealth*.3 or before<hp.MaxHealth*.3 then return end
+ if Effects.startCooldown(m,"RikudoArmor",now) then
+  state(m).shield=600;m:SetAttribute("RikudoShield",600)
+  Effects.restore(m,250)
+ end
+end
 function Effects.control(model: Model)
  local now = workspace:GetServerTimeNow()
  if Effects.startCooldown(model, "ReturnKnot", now) then

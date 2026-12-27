@@ -79,7 +79,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  elseif not full then return false,"Form" end
  local point,direction=ground(model,target,R.CloneRange);if not point or not direction then return false,"Target" end
  local cost=R.CloneMana+(if id=="CloneShuriken" then R.HelperExtraMana else 0)
- if session.pool.mana<cost then return false,"Mana" end
+ if session.pool.mana<require(game.ReplicatedStorage.Shared.Game.EquipmentRules).price(model,id,cost) then return false,"Mana" end
  local selected:{Model}={}
  if full then
   for clone,r in Clones.GetAll() do

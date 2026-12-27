@@ -29,4 +29,36 @@ function Rules.recovery(seconds:number,haste:number,spirit:boolean):number
  if seconds<1 then return seconds end
  return seconds*(1-math.min(.35,haste*.01+(if spirit then .1 else 0)))
 end
+-- Only the fixed part of an activation is discounted. Upkeep, absorbed damage
+-- and proportional costs never flow through this function.
+function Rules.rate(model:any):number
+ if not model then return 1 end
+ local saving=model:GetAttribute("ItemSaving") or 0
+ local penalty=model:GetAttribute("ReceiverUntil") or 0
+ return (1-saving*.01)*(if penalty>0 and penalty>workspace:GetServerTimeNow() then 1.15 else 1)
+end
+function Rules.price(model:any,id:string,raw:number,maximum:number?):number
+ if raw<=0 then return 0 end
+ local rate=Rules.rate(model)
+ if rate==1 then return raw end
+ local max=maximum or (model and model:GetAttribute("MaxMana")) or 0
+ local variable=if id=="PerfectSusanoo" then math.ceil(max*.25)
+  elseif id=="CompleteSusanoo" then max*.25 elseif id=="ObitoPhase" then max*.005 else 0
+ local fixed=math.max(0,raw-variable)
+ return variable+math.ceil(fixed*rate-1e-7)
+end
+function Rules.budget(model:any,mana:number):number
+ local rate=Rules.rate(model)
+ return if rate==1 then mana else math.floor(mana)/rate+1e-7
+end
+function Rules.resting(model:any,now:number):boolean
+ return now>=(model:GetAttribute("ItemCombatUntil") or 0)
+end
+function Rules.third(count:number): (number,boolean)
+ return (count+1)%3,count==2
+end
+function Rules.shield(amount:number,remaining:number):(number,number)
+ local blocked=math.min(math.max(amount,0),remaining)
+ return amount-blocked,remaining-blocked
+end
 return table.freeze(Rules)

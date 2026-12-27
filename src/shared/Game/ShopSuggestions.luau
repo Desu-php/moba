@@ -22,13 +22,12 @@ end
 -- components that may also be needed by another piece of equipment.
 function Suggestions.upgrades(owned: Inventory): {[string]: string}
  local result: {[string]: string} = {}
- for id,present in owned do
-  if not present then continue end
-  local parts: {string} = Catalog.Items[id].Recipe or {}
-  for _,part in parts do
-   if Catalog.Items[part].Recipe then result[part] = id end
+ local function visit(id:string,final:string)
+  for _,part in Catalog.Items[id].Recipe or {} do
+   if Catalog.Items[part].Recipe then result[part]=final; visit(part,final) end
   end
  end
+ for id,present in owned do if present then visit(id,id) end end
  return result
 end
 
@@ -50,6 +49,14 @@ function Suggestions.progress(owned: Inventory, items: {string}, upgraded: {[str
   end
  end
  return {total=total,remaining=remaining,completed=completed,nextBuy=nextBuy or first}
+end
+
+function Suggestions.path(owned: Inventory, build: Catalog.Build): {string}
+ local upgraded=Suggestions.upgrades(owned)
+ for _,id in build.Items do
+  if not owned[id] and not upgraded[id] then return build.Items end
+ end
+ return build.Late
 end
 
 function Suggestions.offers(owned: Inventory, gold: number, items: {string}, priority: string?): {Offer}

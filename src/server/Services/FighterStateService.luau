@@ -58,7 +58,7 @@ local function effectiveSpeed(model: Model,speed: number): number
   elseif ((model:GetAttribute("SmokeUntil") or 0) :: number)>gearNow then 1.3
   elseif ((model:GetAttribute("MarchUntil") or 0) :: number)>gearNow then 1.25 else 1
  speed*=sprint
- if ((model:GetAttribute("PulseUntil") or 0) :: number)>gearNow then speed*=.65 end
+ if math.max((model:GetAttribute("PulseUntil") or 0) :: number,(model:GetAttribute("BlinkSlowUntil") or 0) :: number)>gearNow then speed*=.65 end
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
  if ((model:GetAttribute("ObitoWoodSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then speed*=.7 end
  local chibaku=model:GetAttribute("ChibakuSlowUntil");if typeof(chibaku)=="number" and chibaku>Workspace:GetServerTimeNow() then speed*=.6 end

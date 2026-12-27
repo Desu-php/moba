@@ -43,7 +43,7 @@ end
 local path = assert(Suggestions.build("Madara","sustain")).Items
 local partial = {ChakraPaper=true,Jade=true,SwiftBoots=true}
 local p = Suggestions.progress(partial,path,Suggestions.upgrades(partial))
-assert(p.remaining == 7620-80-275-165 and p.nextBuy == "AkatsukiCloak")
+assert(p.remaining == 7600-80-275-165 and p.nextBuy == "AkatsukiCloak")
 assert(partial.ChakraPaper and partial.Jade and partial.SwiftBoots)
 assert(Rules.purchaseCost(partial,"MistTabi") == 1220-165-80)
 local upgraded = {DispelScroll=true}

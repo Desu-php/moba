@@ -42,6 +42,51 @@ local function buff(model:Model,id:string,seconds:number,now:number,movement:boo
  end)
 end
 
+local ValleyGround=require(script.Parent.ValleyGround)
+local Sight=require(Shared.Combat.TeamSight)
+local Visibility=require(Shared.Combat.EnemyVisibility)
+local function blinkDestination(m:Model,root:BasePart,aim:Vector3,range:number):CFrame?
+ local f=Fighters.Get(m)
+ if not f or not Fighters.CanStartAbility(f) or root.Anchored or (f.castLockUntil or 0)>workspace:GetServerTimeNow() or m:GetAttribute("SoulHeld") then return nil end
+ local offset=(aim-root.Position)*Vector3.new(1,0,1)
+ if not (offset.Magnitude>.25 and offset.Magnitude<1e6) then return nil end
+ local ray=RaycastParams.new()
+ ray.FilterDescendantsInstances={m}
+ ray.RespectCanCollide=true
+ local delta=offset.Unit*math.min(range,offset.Magnitude)
+ local obstacle=workspace:Blockcast(root.CFrame,Vector3.new(2.6,3,2.6),delta,ray)
+ if obstacle then
+  if obstacle.Distance<1 then return nil end
+  delta=offset.Unit*(obstacle.Distance-.4)
+ end
+ local point=root.Position+delta
+ if not ValleyGround.allows(m,point,2) then return nil end
+ local hit=workspace:Raycast(point+Vector3.yAxis*4,-Vector3.yAxis*12,ray)
+ if not hit or hit.Normal.Y<.7 then return nil end
+ local pos=hit.Position+Vector3.yAxis*(f.humanoid.HipHeight+root.Size.Y/2+.1)
+ if math.abs(pos.Y-root.Position.Y)>3 then return nil end
+ local cf=CFrame.lookAlong(pos,offset.Unit)
+ local overlap=OverlapParams.new()
+ overlap.FilterDescendantsInstances={m};overlap.RespectCanCollide=true
+ if #workspace:GetPartBoundsInBox(cf,Vector3.new(2.8,3.8,2.8),overlap)>0 then return nil end
+ return cf
+end
+local function silenceTarget(m:Model,pos:Vector3,aim:Vector3):Model?
+ local selected=nil
+ local distance=5
+ for _,p in Players:GetPlayers() do
+  local t=p.Character
+  if not t or t==m or not Damage.CanDamage(m,t) or t:GetAttribute("ObitoPhase") or t:GetAttribute("ObitoRealm")~=m:GetAttribute("ObitoRealm") then continue end
+  local point=t:GetPivot().Position
+  local gap=((aim-point)*Vector3.new(1,0,1)).Magnitude
+  if gap<distance and (point-pos).Magnitude<=28 and not Visibility.hidden(m,t)
+   and (m:GetAttribute("ObitoRealm") or Sight.canSpot(m,t,true)) and Targets.Visible(m,t,pos,point) then
+   selected=t;distance=gap
+  end
+ end
+ return selected
+end
+
 local function at(shot: Flight,t: number): Vector3
  return shot.start+shot.velocity*(t-shot.born)
 end
@@ -249,6 +294,52 @@ function Service.Start()
     return
    end
    if not Combat.CanThrow(owner) then return end
+   if (profile.ReadyAt[id] or 0)>now then return end
+   if id=="AsuraBlade" then
+    if Equipment.startCooldown(owner,id,now) then buff(owner,"Asura",6,now,false);mark(root.Position,false) end
+    return
+   elseif id=="Byakugo" then
+    local hp=owner:FindFirstChildOfClass("Humanoid")
+    if not hp or hp.Health>=hp.MaxHealth or not Equipment.startCooldown(owner,id,now) then return end
+    local life=owner:GetAttribute("LifeId")
+    buff(owner,id,5,now,false)
+    task.spawn(function()
+     for _=1,10 do
+      task.wait(.5)
+      if player.Character~=owner or not hp.Parent or hp.Health<=0 or owner:GetAttribute("LifeId")~=life
+       or owner:GetAttribute("RoundId")~=round or Progress.Get(player)~=profile then return end
+      hp.Health=math.min(hp.MaxHealth,hp.Health+60*Gear.healing(owner,workspace:GetServerTimeNow()))
+     end
+    end)
+    mark(root.Position,false)
+    return
+   elseif id=="FiveSeal" then
+    local t=silenceTarget(owner,root.Position,aim)
+    if t and Equipment.startCooldown(owner,id,now) then
+     if not Equipment.block(owner,t,id,now) then Equipment.silence(t,now,2)
+     else Equipment.silence(owner,now,2) end
+     mark(t:GetPivot().Position,false)
+    end
+    return
+   elseif id=="BlinkBlade" or id=="KageStaff" then
+    local destination=blinkDestination(owner,root,aim,if id=="BlinkBlade" then 14 else 12)
+    if not destination or not Equipment.startCooldown(owner,id,now) then return end
+    if id=="KageStaff" then
+     local field=require(script.Parent.KakashiField)
+     local log=Instance.new("Part")
+     log.Name="Kawarimi";log.Shape=Enum.PartType.Cylinder
+     log.Anchored=true;log.CanCollide=false;log.CanTouch=false;log.CanQuery=false
+     log.Material=Enum.Material.Wood;log.Color=Color3.fromRGB(125,75,39)
+     log.Size=Vector3.new(3.8,1.65,1.65);log.CFrame=root.CFrame*CFrame.Angles(0,0,1.35)
+     log.Parent=folder;Debris:AddItem(log,2)
+     local reason="KageStaff/"..tostring(now)
+     field.hide(owner,reason,true)
+     task.delay(2,function() field.hide(owner,reason,false) end)
+    else buff(owner,"BlinkStrike",5,now,false) end
+    root.CFrame=destination
+    mark(destination.Position,false)
+    return
+   end
    if item.Supply then
     local hp=owner:FindFirstChildOfClass("Humanoid")
     if not hp or (id=="Herbs" and hp.Health>=hp.MaxHealth) or not Rules.consumeSupply(profile,id,now) then return end
@@ -258,7 +349,7 @@ function Service.Start()
     Progress.Publish(player)
     return
    end
-   if id=="Pulse" or id=="March" or id=="Banner" or id=="Sanctuary" then
+   if id=="ChakraTabi" or id=="Pulse" or id=="March" or id=="Banner" or id=="Sanctuary" then
     local enemies=id=="Pulse"
     local recipients:{Model}={}
     for _,other in Players:GetPlayers() do
@@ -277,7 +368,9 @@ function Service.Start()
     end
     if #recipients==0 or not Equipment.startCooldown(owner,id,now) then return end
     for _,model in recipients do
-     if id=="Sanctuary" then
+     if id=="ChakraTabi" then
+      Equipment.restore(model,200)
+     elseif id=="Sanctuary" then
       local hp=model:FindFirstChildOfClass("Humanoid") :: Humanoid
       hp.Health=math.min(hp.MaxHealth,hp.Health+hp.MaxHealth*.12*Gear.healing(model,now))
       buff(model,"MedicLock",8,now,false)

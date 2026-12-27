@@ -328,7 +328,7 @@ function HUD.Start()
   if Touch.busy() or player:GetAttribute("KamuiAiming") then return end
   local id=inventory[index].id
   if id and Items.Members["Активные"][id] then
-   if Items.Items[id].Throw and ThrowInput.selected()~=id then Controller.CancelCloneCommand() end
+   if (Items.Items[id].Throw or Items.Items[id].Aimed) and ThrowInput.selected()~=id then Controller.CancelCloneCommand() end
    ThrowInput.cast(id,fromButton)
   elseif fromButton and not Touch.enabled() then
    Shop.OpenFromHUD:Fire(id)

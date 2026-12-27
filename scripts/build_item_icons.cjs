@@ -369,9 +369,39 @@ item('ThrowTag',fire,29)
 blade(dark,gold,red);angle=-20;path('M13 29H53V87H13Z',bone,red);dot(33,58,14,red,ink)
 glint(33,58,13);glint(64,25,11,'ffee55')
 
+// Chakra equipment and late-game combinations. Keep the first two sheets stable.
+item('SageBeads',green)
+cord('M16 12Q3 69 50 76Q97 69 84 12',gold,4)
+for(let i=0;i<=10;i++)gem(50-35*Math.cos(i*Math.PI/10),16+56*Math.sin(i*Math.PI/10),8,i===5?gold:green)
+diamond(50,78,15,cyan);glint(45,69)
+item('EconomySeal',cyan,-12);tag(bone);ring(17,blue,4);line('M43 39V58L60 49Z',ink,4);line('M39 73H61M44 80H56',red)
+item('ChakraTabi',blue,18);boot(cyan,steel);gem(35,31,10,blue);glint(34,25)
+item('EnergyCloak',violet);mantle(violet,gold);diamond(50,52,16,cyan);line('M25 44L31 61M75 44L69 61',cyan,4)
+item('HarvestCrystal',cyan,-15);diamond(50,48,40,blue);diamond(50,48,29,cyan);path('M50 17V77L31 48Z',white,'');glint(48,20)
+item('LeechBlade',red,42);blade(rose,steel,dark);gem(50,62,7,red);line('M30 30Q18 49 34 60M68 27Q79 46 66 54',red,5)
+item('GateGloves',green,25)
+path('M26 89L29 65L10 43Q10 32 22 36L30 45L25 18Q28 9 36 16L41 35V9Q46 2 52 10L54 33L59 12Q65 7 69 15L66 36L76 22Q85 19 83 30L74 63L68 89Z',dark)
+line('M28 71H72M28 81H69',gold,6);diamond(51,49,14,green)
+item('FoxFang',fire,-22);path('M16 10Q58 18 80 6Q97 68 25 92Q49 55 16 10Z',bone);line('M26 27Q53 34 80 23',gold,9);gem(56,30,10,red);glint(73,16)
+item('BlinkBlade',cyan,50);blade(steel,cyan,blue);line('M24 35L24 75M12 46V66M75 18V60',cyan,5);glint(47,20)
+item('MuteClaws',violet,-28)
+for(let x of [24,48,72])path('M'+(x-9)+' 72q-6 -40 18 -63q-9 29 0 63Z',steel)
+path('M10 64H90L79 87H21Z',violet);gem(50,76,10,rose)
+item('Indra',blue,24);scroll(violet,gold);bolt(cyan)
+item('FiveSeal',red);ring(31,gold,3);spin(5,()=>{gem(50,18,9,fire);line('M50 29V37',white,3)});gem(50,50,12,red)
+item('Yata',fire,24);oval(50,50,34,44,gold);oval(50,50,27,36,red);oval(50,50,21,29,steel);line('M36 54L58 29M39 67L64 39',white,5);glint(68,24)
+item('KageStaff',green,39);cord('M50 20V98',gold,8);dot(50,28,21,dark);gem(50,28,14,cyan);path('M49 51Q23 55 29 85Q46 78 49 51Z',green);glint(38,15)
+item('BlackReceiver',violet,37);path('M39 13H61L56 70L50 95L44 70Z',dark);line('M40 19H60M42 30H58M43 41H57',violet,4);line('M48 50L50 83',steel,2);glint(39,12)
+item('FirstPendant',green);cord('M8 7L50 46L92 7',bone,5);gem(50,40,10,gold);path('M50 40L65 55L56 86L50 93L44 86L35 55Z',green);line('M43 53L48 79',white,3)
+item('GeneralArmor',red);mantle(red,steel);for(let y of [37,51,65])path('M22 '+y+'l28 6 28 -6v12l-28 6 -28 -6Z',red);diamond(50,53,12,gold)
+item('Byakugo',rose);spin(4,()=>path('M50 50Q23 24 50 6Q77 24 50 50Z',rose));diamond(50,50,26,steel);diamond(50,50,18,violet);glint(42,43)
+item('HermitCloak',blue);mantle(dark,cyan);line('M28 21L50 59L72 21',steel,4);gem(50,54,9,blue);glint(48,50)
+item('SixPaths',gold);ring(41,gold,3);spin(6,()=>{gem(50,20,10,dark);gem(50,20,5,cyan)});diamond(50,50,19,gold);gem(50,50,8,cyan);glint(35,26)
+item('RikudoArmor',gold);mantle(bone,gold);path('M16 32L50 43L84 32L70 72L50 87L30 72Z',gold);diamond(50,58,19,dark);gem(50,58,10,fire);glint(74,32)
+item('AsuraBlade',fire);flame(red);angle=-39;blade(gold,bone,dark);angle=39;blade(gold,bone,dark);angle=0;gem(50,52,13,fire);glint(44,47)
 const catalog=fs.readFileSync('src/shared/Config/ItemConfig.luau','utf8')
 const ids=[...catalog.matchAll(/^(?:put\("|items\.(?=\w+ = (?:upgrade\(|\{Name=)))(\w+)/gm)].map(m=>m[1])
-assert.equal(tiles.length,81)
+assert.equal(tiles.length,103)
 assert.deepEqual(tiles.map(t=>t.id),ids)
 fs.mkdirSync('build',{recursive:true})
 fs.writeFileSync('build/shop-art.json',JSON.stringify(tiles))
@@ -380,7 +410,7 @@ execFileSync('pwsh',['-NoProfile','-File','scripts/render_item_icons.ps1'],{stdi
 
 // Pack 2x2 supersamples into RGB565. Split at a row boundary for Studio's source limit.
 const raw=fs.readFileSync('build/shop.bgra')
-assert.equal(raw.length,864*864*4)
+assert.equal(raw.length,864*1152*4)
 const rendered=new Set()
 function sheet(moduleName,first,rows){
  const pixels=Buffer.alloc(432*48*rows*2)
@@ -392,7 +422,7 @@ function sheet(moduleName,first,rows){
   }
   pixels.writeUInt16LE(channel(2,31)*2048+channel(1,63)*32+channel(0,31),i*2)
  }
- for(let i=0;i<rows*9;i++){
+ for(let i=0;i<rows*9 && first*9+i<ids.length;i++){
   const lines=[]
   for(let y=0;y<48;y++){
    const start=((Math.floor(i/9)*48+y)*432+i%9*48)*2
@@ -413,3 +443,4 @@ function sheet(moduleName,first,rows){
 }
 sheet('ItemIconPixels',0,5)
 sheet('FieldcraftIconPixels',5,4)
+sheet('ArtifactIconPixels',9,3)

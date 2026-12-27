@@ -32,7 +32,7 @@ function Throw.cast(id: string,clicked: boolean,point: Vector2?)
  local remote=Storage:FindFirstChild("ThrowTool")
  if not char or not state or not remote or not remote:IsA("RemoteEvent") or not state:GetAttribute("Own_"..id) then return end
  local item=Items.Items[id]
- if item and item.ActiveCooldown then
+ if item and item.ActiveCooldown and not item.Aimed then
   if ((state:GetAttribute("Ready_"..id) or 0) :: number)<=workspace:GetServerTimeNow() then
    remote:FireServer(id,Vector3.zero,Rounds.Current())
   end
@@ -55,12 +55,16 @@ function Throw.cast(id: string,clicked: boolean,point: Vector2?)
  local direction=Aim.GetAimDirection()
  if not direction then return end
  local aim=root.Position+Vector3.yAxis*.8+direction*100
+ if item and item.Aimed and not point then
+  local ray=Aim.GetAimRay()
+  if ray and math.abs(ray.Direction.Y)>.001 then aim=ray.Origin+ray.Direction*((root.Position.Y-ray.Origin.Y)/ray.Direction.Y) end
+ end
  local hit=if point or Input.PreferredInput~=Enum.PreferredInput.Touch then Targeting.Pick(point) else nil
  if point then
   local ray=Aim.GetAimRay(point)
   if ray and math.abs(ray.Direction.Y)>.001 then
    local flat=(ray.Origin+ray.Direction*((root.Position.Y-ray.Origin.Y)/ray.Direction.Y)-root.Position)*Vector3.new(1,0,1)
-   if flat.Magnitude>.01 then aim=root.Position+Vector3.yAxis*.8+flat.Unit*100 end
+   if flat.Magnitude>.01 then aim=if item and item.Aimed then root.Position+flat else root.Position+Vector3.yAxis*.8+flat.Unit*100 end
   end
  end
  if hit then

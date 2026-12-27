@@ -142,7 +142,9 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
  local source=if attacker:GetAttribute("EntityKind")=="Hero" and kind~="Reflected" and kind~="Fixed"
   and (hero or farm or victimKind=="Summon" or victimKind=="Clone" or victimKind=="Minion")
   and Teams.IsEnemy(attacker,target) then Stats.Equipment(attacker) else nil
+ local spellHit=kind~="Attack" and kind~="Tool" and kind~="Fixed" and kind~="Reflected"
  if source then
+  if spellHit then amount*=Equipment.spellFactor(attacker,now) end
   local boost=if ((attacker:GetAttribute("EclipseUntil") or 0) :: number)>now then 20
    elseif ((attacker:GetAttribute("OilUntil") or 0) :: number)>now then 15 else 0
   amount*=Gear.technique(source.Power+boost,kind)
@@ -204,16 +206,20 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
 		local match = Teams.GetState()
 		if match then amount *= Pacing.structureDamage(Pacing.elapsed(match.phase, match.startedAt, workspace:GetServerTimeNow())) end
 	end
-	humanoid:TakeDamage(math.min(amount, before, damageCap or math.huge))
+	amount=math.min(amount,damageCap or math.huge)
+ if hero then amount=Equipment.absorb(target,amount,DamageService.IsMagical(kind),kind=="Attack",now) end
+ humanoid:TakeDamage(math.min(amount,before))
 	local dealt = math.max(0, before - humanoid.Health)
 	if dealt > 0 then
+  if hero then Equipment.threshold(target,humanoid,before,now) end
+  Equipment.contact(attacker,target,kind=="Attack",spellHit,now)
   if source and source.Wound>0 and hero and ((target:GetAttribute("WoundedUntil") or 0) :: number)<now+2.8 then
    target:SetAttribute("WoundedUntil",now+3)
   end
   if source and kind=="Attack" and (hero or farm) and source.Drain>0 then
    local hp=attacker:FindFirstChildOfClass("Humanoid")
    if hp and hp.Health>0 then
-    hp.Health=math.min(hp.MaxHealth,hp.Health+Gear.leech(dealt,source.Drain,hero)*Gear.healing(attacker,now))
+    hp.Health=math.min(hp.MaxHealth,hp.Health+Gear.leech(dealt,Equipment.drain(attacker,hp,source.Drain,now),hero)*Gear.healing(attacker,now))
    end
   end
 		if spark then Equipment.consumeStrike(attacker, now) end

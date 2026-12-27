@@ -53,12 +53,12 @@ foreach ($tile in $scene) {
     $i++
 }
 $dc.Close()
-$image = [Windows.Media.Imaging.RenderTargetBitmap]::new(864,864,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+$image = [Windows.Media.Imaging.RenderTargetBitmap]::new(864,1152,96,96,[Windows.Media.PixelFormats]::Pbgra32)
 $image.Render($visual)
 $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
 $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($image))
 $file = [IO.File]::Create((Join-Path $PWD 'assets/items/shop.png'))
 try { $encoder.Save($file) } finally { $file.Dispose() }
-$bytes = [byte[]]::new(864*864*4)
+$bytes = [byte[]]::new(864*1152*4)
 $image.CopyPixels($bytes,864*4,0)
 [IO.File]::WriteAllBytes((Join-Path $PWD 'build/shop.bgra'),$bytes)

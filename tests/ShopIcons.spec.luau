@@ -4,7 +4,7 @@ local rules = require("../src/shared/Game/ProgressionRules").configure(require("
 local materials = require("../src/client/Controllers/ItemIconPixels")
 local equipment = require("../src/client/Controllers/FieldcraftIconPixels")
 local art: {[string]: boolean} = {}
-for _,sheet in {materials,equipment} do
+for _,sheet in {materials,equipment,require("../src/client/Controllers/ArtifactIconPixels")} do
  local slots: {[number]: boolean} = {}
  for id,slot in sheet.index do
   assert(shop.Items[id] and not art[id],id)
@@ -18,7 +18,7 @@ for _,id in shop.Order do
  local item = shop.Items[id]
  if not item.Recipe then continue end
  recipes += 1
- assert(#item.Recipe <= 2,id)
+ assert(#item.Recipe <= 3,id)
  for _,first in item.Recipe do
   local profile = rules.new()
   local spent = 0
