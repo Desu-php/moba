@@ -191,7 +191,7 @@ function MatchService.Start(arrivals: {Player}?)
 					Progression.ArenaLevel(p)
 				end
 			end
-			Arena.start(arena,replicated,initial,players)
+			Arena.start(arena,replicated,initial,players,Progression,Stats,require(script.Parent.EquipmentEffects))
 			replicated:SetAttribute("MatchMode","Arena")
 			return
 		end

@@ -91,7 +91,7 @@ local function values(player: Player): Resource.Values
 	if character and character:GetAttribute("Arena") then
   local A=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
   local rate=A.regen((character:GetAttribute("ArenaCombat") or 0)>now,A.protected(character))
-  if rate>0 then result.regen=stats.MaxMana*rate*penalty end
+  if rate>0 then result.regen=(stats.MaxMana*rate+rest+(character:GetAttribute("ArenaGearRegen") or 0))*penalty end
  end
  result.maxMana=stats.MaxMana
  result.strength=stats.Strength;result.rawStrength=stats.RawStrength;result.agility=stats.Agility;result.rawAgility=stats.RawAgility

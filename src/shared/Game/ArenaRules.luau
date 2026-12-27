@@ -8,10 +8,12 @@ local A = {
 }
 -- Recast windows, channel times and autonomous attacks use their own clocks.
 function A.cooldown(model:any,seconds:number):number
- return if model:GetAttribute("Arena")==true then seconds*A.CooldownScale else seconds
+ if model:GetAttribute("Arena")~=true then return seconds end
+ local haste=if seconds>=1 then model:GetAttribute("ItemHaste") or 0 else 0
+ return seconds*A.CooldownScale*(1-math.clamp(haste,0,35)*.01)
 end
 function A.deadline(model:any,now:number,finish:number):number
- return if model:GetAttribute("Arena")==true then now+(finish-now)*A.CooldownScale else finish
+ return if model:GetAttribute("Arena")==true then now+A.cooldown(model,finish-now) else finish
 end
 function A.radius(count:number):number
  return if count<=3 then 70 elseif count<=6 then 100 else 130

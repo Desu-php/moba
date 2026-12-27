@@ -262,4 +262,25 @@ function Effects.consumeStrike(source: Model, now: number)
  marks[source] = nil
  Effects.startCooldown(source, "SparkTanto", now)
 end
+-- A loose artifact keeps its own cooldowns. Strike chains and personal buffs
+-- belong to the wearer and cannot be banked across swaps.
+function Effects.detachArena(m:Model,id:string):any
+ local s=states[m]
+ states[m]=nil
+ marks[m]=nil
+ for _,key in {"Circulation","IndraCount","GeneralUntil","RikudoShield","HermitShield",
+  "AsuraUntil","BlinkStrikeUntil","ReturnKnotUntil","RiverShellUntil","ByakugoUntil",
+  "MirrorUntil","BarrierUntil","TempestUntil","EclipseUntil"} do m:SetAttribute(key,nil) end
+ local shell=m:FindFirstChild("RiverShell")
+ if shell and shell:IsA("Highlight") then shell:Destroy() end
+ if s and id=="HermitCloak" then return {ward=s.ward,refresh=s.refresh} end
+ if s and id=="BlackReceiver" then return {receivers=s.receivers} end
+ return nil
+end
+function Effects.attachArena(m:Model,memory:any)
+ if not memory then return end
+ local s=state(m)
+ if memory.receivers then s.receivers=memory.receivers end
+ if memory.refresh then s.refresh=memory.refresh;s.ward=memory.ward end
+end
 return Effects

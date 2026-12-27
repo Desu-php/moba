@@ -5,6 +5,8 @@ local Http=game:GetService("HttpService")
 local Shared=game.ReplicatedStorage.Shared
 local A=require(Shared.Game.ArenaRules)
 local origin=require(Shared.Config.MapConfig).Origin+Vector3.yAxis
+local Gear=require(Shared.Game.EquipmentRules)
+local loot:any=nil
 local Arena={}
 local board:{[number]:any}={}
 local hits:{[Model]:{[number]:{amount:number,time:number}}}=setmetatable({},{__mode="k"}) :: any
@@ -42,6 +44,7 @@ local function publish():number?
  return winner
 end
 function Arena.clear()
+ if loot then loot.close();loot=nil end
  running=false
  table.clear(board)
  table.clear(hits)
@@ -68,7 +71,7 @@ local function wall(folder:Folder,frame:CFrame,size:Vector3)
  p.Size=size
  p.Parent=folder
 end
-function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player})
+function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player},progress:any,stats:any,effects:any)
  world,state=map,replica
  radius=A.radius(#participants)
  deadline=match.startedAt+A.Duration
@@ -108,8 +111,9 @@ function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player})
  table.sort(participants,function(a,b) return a.UserId<b.UserId end)
  for i,p in participants do
   board[p.UserId]={id=p.UserId,name=p.DisplayName,hero=p:GetAttribute("HeroId"),k=0,d=0,a=0,damage=0,
-   absorbed=0,hunts=0,streak=0,best=0,combo=0,last=-100,spawn=i}
+   absorbed=0,hunts=0,collected=0,guardTime=0,treasure=0,streak=0,best=0,combo=0,last=-100,spawn=i}
  end
+ loot=require(script.Parent.ArenaLootService).start(state,match,board,#participants,radius,progress,stats,effects,function() dirty=true end)
  publish()
 end
 function Arena.restore(p:Player,profile:any)
@@ -167,7 +171,7 @@ local function heal(p:Player?,hp:number,mana:number)
  if not p then return end
  local m,h=alive(p)
  if not m or not h then return end
- h.Health=math.min(h.MaxHealth,h.Health+h.MaxHealth*hp)
+ h.Health=math.min(h.MaxHealth,h.Health+h.MaxHealth*hp*Gear.healing(m,workspace:GetServerTimeNow()))
  if mana>0 then
   require(script.Parent.EquipmentEffects).restore(m,((m:GetAttribute("MaxMana") or 0)::number)*mana)
  end
@@ -179,6 +183,7 @@ function Arena.death(event:any,plan:any,recipients:{[number]:Player})
  local recent=hits[event.model] or {}
  hits[event.model]=nil
  local hp=event.model:FindFirstChildOfClass("Humanoid")
+ local legendary=loot.drop(victim.id,now,event.position)
  victim.d+=1
  victim.streak,victim.combo,victim.last=0,0,-100
  for id,grant in plan do
@@ -187,6 +192,7 @@ function Arena.death(event:any,plan:any,recipients:{[number]:Player})
   if grant.Kills>0 then
    local bounty=target==victim.id
    A.kill(row,now)
+   if legendary then row.treasure+=1 end
    if bounty then row.hunts+=1 end
    heal(recipients[id],if bounty then .5 else .25,.4)
    local combo=A.Combos[math.min(row.combo,6)]
@@ -206,7 +212,14 @@ function Arena.death(event:any,plan:any,recipients:{[number]:Player})
  publish()
 end
 local function roll(now:number)
- local pos=point(math.random(1,8),8,if math.random()<.3 then 0 else radius*.36)
+ local center=math.random()<.3
+ local gear=state:FindFirstChild("ArenaLoot")
+ if center and gear then
+  for _,v in gear:GetChildren() do
+   if v:IsA("Vector3Value") and (v.Value-origin).Magnitude<10 then center=false;break end
+  end
+ end
+ local pos=point(math.random(1,8),8,if center then 0 else radius*.36)
  pickup=pos
  buff=math.random(1,#A.Scrolls)
  state:SetAttribute("ScrollPosition",pos)
@@ -226,6 +239,7 @@ function Arena.step(now:number):boolean
  local dt=math.min(now-lastStep,.5)
  lastStep=now
  local zone=A.zone(radius,deadline-now)
+ loot.step(now,zone)
  if not pickup and now>=scrollAt-A.Warning then roll(now) end
  if now>=scrollAt+A.PickupTime then schedule(scrollAt) end
  for _,p in Players:GetPlayers() do
@@ -247,6 +261,7 @@ function Arena.step(now:number):boolean
   elseif (m:GetAttribute("ArenaCombat") or 0)<=now and h.Health<h.MaxHealth then
    heal(p,.03*dt,0)
   end
+  if h.Health>0 then loot.auto(p,m,root.Position,now) end
   if h.Health>0 and pickup and now>=scrollAt and (root.Position-pickup).Magnitude<=6 and not m:GetAttribute("ObitoPhase") then
    -- Claim first so a single scroll cannot refresh two overlapping heroes.
    schedule(scrollAt)
@@ -267,10 +282,17 @@ function Arena.step(now:number):boolean
 end
 function Arena.finish(match:any)
  running=false
+ loot.close()
  local id=publish()
  match.phase="Finished"
  match.finishedAt=deadline
  match.winner=if id then A.team(id) else nil
 end
-function Arena.leave() dirty=true end
+function Arena.leave(p:Player)
+ if running and loot then
+  local m=p.Character
+  loot.drop(p.UserId,workspace:GetServerTimeNow(),if m then m:GetPivot().Position else origin)
+ end
+ dirty=true
+end
 return Arena

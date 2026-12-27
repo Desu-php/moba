@@ -4,6 +4,7 @@ local RunService=game:GetService("RunService")
 local UserInput=game:GetService("UserInputService")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Heroes=require(Shared.Config.HeroConfig).Heroes
+local Loot=require(Shared.Game.ArenaLoot)
 local Items=require(Shared.Config.ItemConfig)
 local Combat=require(Shared.Config.CombatConfig)
 local BasicRules=require(Shared.Combat.BasicAttackRules)
@@ -196,6 +197,7 @@ function HUD.Start()
   hit.ZIndex = 4
   hit.Parent = parent
   hit.Activated:Connect(function() onClick() end)
+  return hit
  end
  shopButton(gold,function() Shop.OpenFromHUD:Fire() end)
  local statsToggle=Instance.new("TextButton")
@@ -323,6 +325,12 @@ function HUD.Start()
  View.round(hover,7)
  View.rim(hover,trim,1)
  local hovered: number?=nil
+ local pressed:InputObject?=nil
+ local held=false
+ local lastArena=false
+ local rarity=numberLabel(panel,"GearGrade",0,0,136,18,14)
+ rarity.Position=UDim2.new(1,-140,0,78)
+ rarity.Visible=false
  local inventory: {{frame: Frame, name: TextLabel, key: TextLabel, count: TextLabel, rim:UIStroke, id: string?}}={}
  local function useSlot(index: number, fromButton: boolean)
   if Touch.busy() or player:GetAttribute("KamuiAiming") then return end
@@ -330,7 +338,7 @@ function HUD.Start()
   if id and Items.Members["Активные"][id] then
    if (Items.Items[id].Throw or Items.Items[id].Aimed) and ThrowInput.selected()~=id then Controller.CancelCloneCommand() end
    ThrowInput.cast(id,fromButton)
-  elseif fromButton and not Touch.enabled() then
+  elseif fromButton and not Touch.enabled() and not lastArena then
    Shop.OpenFromHUD:Fire(id)
   end
  end
@@ -365,9 +373,20 @@ function HUD.Start()
   slot.MouseEnter:Connect(function() hovered=index end)
   slot.MouseLeave:Connect(function() if hovered==index then hovered=nil end end)
   table.insert(inventory,{frame=slot,name=name,key=key,count=count,rim=rim,id=nil})
-  shopButton(slot,function()
+  local hit=shopButton(slot,function()
+   if lastArena and Touch.enabled() and held then return end
    if require(script.Parent.AbilityPointerInput).hudClick() then useSlot(index,true) end
   end)
+  if index==1 then
+   hit.InputBegan:Connect(function(input)
+    if input.UserInputType~=Enum.UserInputType.Touch then return end
+    held=false;pressed=input
+    task.delay(.35,function()
+     if pressed==input and lastArena then held=true end
+    end)
+   end)
+   hit.InputEnded:Connect(function(input) if input==pressed then pressed=nil end end)
+  end
  end
  require(script.Parent.AbilityFamilyController).Start(panel)
  local updateShortcuts=require(script.Parent.TouchQuickBar).mount(panel,statsPanel)
@@ -483,7 +502,13 @@ function HUD.Start()
   for index,slot in inventory do
    local id=owned[index]
    local usable=id~=nil and Items.Members["Активные"][id]==true
-   local visible=not touch or usable
+   local visible=if arenaMode then index==1 else not touch or usable
+   if index==1 and not touch and (lastArena~=arenaMode or lastTouch~=touch) then
+    local x,y=Layout.itemOffset(1)
+    slot.frame.Size=if arenaMode then UDim2.fromOffset(58,58) else UDim2.fromOffset(Layout.ItemSize,Layout.ItemSize)
+    slot.frame.Position=if arenaMode then UDim2.new(1,-101,0,12) else UDim2.new(1,x,0,y)
+    slot.key.Position=if arenaMode then UDim2.fromOffset(11,46) else UDim2.fromOffset(0,24)
+   end
    if lastTouch~=touch then
     slot.frame:SetAttribute("RoundArt",touch)
     local corner=slot.frame:FindFirstChildOfClass("UICorner") :: UICorner
@@ -492,7 +517,7 @@ function HUD.Start()
     slot.count.Size=if touch then UDim2.fromOffset(20,16) else UDim2.fromOffset(20,12)
     slot.count.BackgroundTransparency=if touch then .08 else 1
    end
-   if slot.id~=id or lastTouch~=touch then
+   if slot.id~=id or lastTouch~=touch or lastArena~=arenaMode then
     local old=slot.frame:FindFirstChild("Icon"); if old then old:Destroy() end
     if id and visible then Icons.draw(slot.frame,id) end
     slot.id=id
@@ -503,8 +528,14 @@ function HUD.Start()
    end
    if not visible then continue end
    local aiming=touch and id~=nil and selected==id
-   slot.rim.Color=if aiming then Color3.fromRGB(113,242,233) elseif touch then View.Brass else Color3.fromRGB(75,91,112)
-   slot.rim.Thickness=if aiming then 3 elseif touch then 1.5 else 1
+   local tier=if id then Loot.Tier[id] else nil
+   slot.rim.Color=if arenaMode and tier and not aiming then Color3.fromHex(Loot.Colors[tier]) elseif aiming then Color3.fromRGB(113,242,233) elseif touch then View.Brass else Color3.fromRGB(75,91,112)
+   if index==1 then
+    rarity.Visible=arenaMode and not touch
+    rarity.TextColor3=slot.rim.Color
+    rarity.Text=if tier then string.rep("◆",tier).."  "..Loot.Names[tier] else "Артефакт"
+   end
+   slot.rim.Thickness=if aiming or arenaMode then 3 elseif touch then 1.5 else 1
    slot.count.Text=if id and Items.Items[id].Stack then "×"..number("Count_"..id) else ""
    local spec=if id then Items.Items[id].Throw else nil
    local active=if id then Items.Items[id].ActiveCooldown else nil
@@ -517,11 +548,13 @@ function HUD.Start()
    local shared=if spec then number("NextThrow") else 0
    Overlay.update(slot.frame,math.max(personal,shared)-now,active or passive or (if spec and personal>=shared then spec.Cooldown else Items.ThrowInterval))
   end
-  lastTouch=touch
-  local focus=if not touch and hovered and available() and not statsPanel.Visible then inventory[hovered] else nil
+  lastTouch=touch;lastArena=arenaMode
+  local focus=if touch and arenaMode and held and pressed then inventory[1] elseif not touch and hovered and available() and not statsPanel.Visible then inventory[hovered] else nil
   hover.Visible=focus~=nil
   if focus then
-   hover.Text=if not focus.id then "Лавка  [B]" else focus.name.Text.."\n"..(if focus.key.Visible then "Применить   ·   "..focus.key.Text else "В лавке   ·   ЛКМ")
+   hover.Size=UDim2.fromOffset(276,if arenaMode then 108 else 44)
+   hover.Position=if touch then UDim2.new(.5,138,0,-10) else UDim2.new(1,0,0,-10)
+   hover.Text=if arenaMode then (if focus.id then Items.Items[focus.id].Name.."  ·  "..Loot.Names[Loot.Tier[focus.id]].."\n"..Items.Items[focus.id].Description else "Подойди к артефакту, чтобы подобрать") elseif not focus.id then "Лавка  [B]" else focus.name.Text.."\n"..(if focus.key.Visible then "Применить   ·   "..focus.key.Text else "В лавке   ·   ЛКМ")
   end
   points.Text=""
   local kakashi=if player:GetAttribute("HeroId")=="Kakashi" then player.Character else nil

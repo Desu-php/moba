@@ -3,6 +3,7 @@ local Players=game:GetService("Players")
 local me=Players.LocalPlayer
 local A=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
 local View=require(script.Parent.MobaHUDView)
+local Loot=require(script.Parent.ArenaLootView)
 local Scene=require(script.Parent.ArenaScene)
 local Portraits=require(script.Parent.DraftPortraits)
 local Http=game:GetService("HttpService")
@@ -134,6 +135,9 @@ function UI.mount(state:Instance)
  local replay=button(panel,"Replay",16,378,166,44,"Ещё раз")
  replay.BackgroundColor3=gold;replay.TextColor3=View.Ink
  local exit=button(panel,"Lobby",398,378,166,44,"В лобби")
+ local updateLoot=Loot.mount(gui,state,panel)
+ local gearIcons:{[number]:Frame}={}
+ local mine:string?=nil
  local rows={}
  for i=0,10 do
   local row=View.frame(tableView,"Row"..i,UDim2.fromOffset(540,27),UDim2.fromOffset(0,28*i))
@@ -141,10 +145,13 @@ function UI.mount(state:Instance)
   row.BackgroundTransparency=if i%2==0 then .25 else .7
   local cells={}
   for n,v in {"#","Игрок","Герой","У","С","П","Урон"} do
-   local label=text(row,"Cell"..n,({3,35,186,310,357,405,452})[n],0,({26,146,119,42,42,42,82})[n],27,15,if i==0 then gold else View.Text)
+   local label=text(row,"Cell"..n,({3,35,172,310,357,405,452})[n],0,({26,134,100,42,42,42,82})[n],27,15,if i==0 then gold else View.Text)
    label.Text=v
    cells[n]=label
   end
+  local icon=View.frame(row,"Gear",UDim2.fromOffset(21,21),UDim2.fromOffset(279,3))
+  icon.Visible=false;gearIcons[i]=icon
+  if i==0 then text(row,"Item",274,0,32,27,12,gold).Text="Вещь" end
   rows[i]=cells
  end
  local function view(show:boolean)
@@ -167,16 +174,18 @@ function UI.mount(state:Instance)
  local function podiumView()
   winners:ClearAllChildren()
   for i=1,math.min(3,#list) do podium(winners,list[i],i) end
-  for i,pair in {{"Бог шиноби","k"},{"Разрушитель","damage"},{"Неудержимый","best"},{"Охотник","hunts"},{"Несокрушимый","absorbed"}} do
+  for i,pair in {{"Бог шиноби","k"},{"Разрушитель","damage"},{"Неудержимый","best"},{"Охотник","hunts"},{"Несокрушимый","absorbed"},{"Коллекционер","collected"},{"Хранитель легенды","guardTime"},{"Охотник за сокровищами","treasure"}} do
    local best=nil
    for _,row in list do if row[pair[2]] > 0 and (not best or row[pair[2]] > best[pair[2]]) then best=row end end
-   text(winners,"Award",20,186+24*(i-1),500,23,15,if best then View.Text else muted).Text=pair[1].."     ·     "..(if best then best.name.."   "..math.floor(best[pair[2]]) else "—")
+   local label=text(winners,"Award",5+270*((i-1)%2),186+31*math.floor((i-1)/2),260,30,14,if best then View.Text else muted)
+   label.Text=pair[1].."  ·  "..(if best then best.name.."  "..(if pair[2]=="guardTime" then string.format("%.1f с",best.guardTime) else tostring(math.floor(best[pair[2]]))) else "—")
   end
  end
  local lastVoice=0
  return function(active:boolean,finished:boolean,now:number)
   gui.Enabled=active
   if not active then
+   updateLoot(false,now,0,nil);mine=nil
    if last~="" then table.clear(streaks) end
    if scene then scene.clear();scene=nil end
    if ended then winners:ClearAllChildren() end
@@ -197,11 +206,13 @@ function UI.mount(state:Instance)
   if changed then
    last=raw;list=Http:JSONDecode(raw)
    table.clear(streaks)
-   for _,row in list do streaks[row.id]=row.streak end
+   mine=nil
+   for _,row in list do streaks[row.id]=row.streak;if row.id==me.UserId then mine=row.item end end
    for i=1,10 do
     local row=list[i]
     rows[i][1].Parent.Visible=row~=nil
     if not row then continue end
+    Loot.icon(gearIcons[i],row.item)
     for n,v in {i,row.name,if row.hero=="OrangeNinja" then "Naruto" else row.hero,row.k,row.d,row.a,math.floor(row.damage)} do
      rows[i][n].Text=tostring(v)
      rows[i][n].TextColor3=if me.UserId==row.id then gold else View.Text
@@ -210,6 +221,7 @@ function UI.mount(state:Instance)
    end
    if list[1] then leader.Text=list[1].k.."  ·  "..list[1].name end
   end
+  local warning=updateLoot(not finished,now,left,mine)
   strip.Visible=not finished
   replay.Visible=finished;exit.Visible=finished
   if finished then
@@ -241,7 +253,7 @@ function UI.mount(state:Instance)
    elseif left>A.Duration-7 then "Ур. 30   ·   Побеждает лучший по убийствам"
    elseif left>A.Duration-13 then "КД −50%  ·  Чакра −70%  ·  Глаза бесплатно"
    elseif left<=60 then "Держись внутри круга" else "Свиток через "..math.max(0,math.ceil(due-now)).." с"
-  banner.Text=if secs<=10 then tostring(secs) elseif secs<=60 and secs>=57 then "ФИНАЛЬНАЯ БИТВА"
+  banner.Text=if warning then "Легендарный артефакт в центре через "..warning.." с" elseif secs<=10 then tostring(secs) elseif secs<=60 and secs>=57 then "ФИНАЛЬНАЯ БИТВА"
    elseif now-t<3 then state:GetAttribute("ArenaNotice") or "" else ""
   if t>notice then
    notice=t

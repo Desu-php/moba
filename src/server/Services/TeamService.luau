@@ -360,7 +360,7 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 	Players.PlayerAdded:Connect(add)
 	Players.PlayerRemoving:Connect(function(player)
 		if Mode.Layout().id=="Arena" then
-			Arena.leave()
+			Arena.leave(player)
 			local side=match.teams[A.team(player.UserId)]
 			if side then side.active=false end
 		end

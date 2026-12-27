@@ -302,11 +302,13 @@ function Service.Start()
     local hp=owner:FindFirstChildOfClass("Humanoid")
     if not hp or hp.Health>=hp.MaxHealth or not Equipment.startCooldown(owner,id,now) then return end
     local life=owner:GetAttribute("LifeId")
+    local token=owner:GetAttribute("ArenaGearToken")
     buff(owner,id,5,now,false)
     task.spawn(function()
      for _=1,10 do
       task.wait(.5)
-      if player.Character~=owner or not hp.Parent or hp.Health<=0 or owner:GetAttribute("LifeId")~=life
+      if owner:GetAttribute("ArenaGearToken")~=token
+       or player.Character~=owner or not hp.Parent or hp.Health<=0 or owner:GetAttribute("LifeId")~=life
        or owner:GetAttribute("RoundId")~=round or Progress.Get(player)~=profile then return end
       hp.Health=math.min(hp.MaxHealth,hp.Health+60*Gear.healing(owner,workspace:GetServerTimeNow()))
      end

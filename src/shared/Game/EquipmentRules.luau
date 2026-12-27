@@ -33,9 +33,10 @@ end
 -- and proportional costs never flow through this function.
 function Rules.rate(model:any):number
  if not model then return 1 end
- local saving=if model:GetAttribute("Arena")==true then 70 else model:GetAttribute("ItemSaving") or 0
+ local saving=model:GetAttribute("ItemSaving") or 0
+ local scale=if model:GetAttribute("Arena")==true then .3 else 1
  local penalty=model:GetAttribute("ReceiverUntil") or 0
- return (1-saving*.01)*(if penalty>0 and penalty>workspace:GetServerTimeNow() then 1.15 else 1)
+ return scale*(1-saving*.01)*(if penalty>0 and penalty>workspace:GetServerTimeNow() then 1.15 else 1)
 end
 local freeEye={MadaraEye=true,ItachiEye=true,NejiEye=true,Sharingan=true,Mangekyo=true,
  KakashiSharingan=true,KakashiMangekyo=true,ObitoEye=true,ObitoMangekyo=true}
