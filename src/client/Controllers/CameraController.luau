@@ -360,7 +360,7 @@ local function updateOcclusion(camera: Camera, model: Model, position: Vector3)
 	end
 	local map = workspace:FindFirstChild("Map")
 	if not map then restoreParts(nil); table.clear(structures); table.clear(rockTops); indexedMap = nil; return end
-	if indexedMap ~= map and map:GetAttribute("BattlefieldReady") then indexStructures(map) end
+	if indexedMap ~= map and map:GetAttribute("BattlefieldReady") and map:GetAttribute("BattlefieldMode")~="Arena" then indexStructures(map) end
 	local side = camera.CFrame.RightVector * 2
 	local points = {position, position + Vector3.yAxis*2, position - side, position + side, position - Vector3.yAxis*2}
 	for _, part in camera:GetPartsObscuringTarget(points, {model}) do

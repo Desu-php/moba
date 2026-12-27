@@ -207,8 +207,12 @@ function C.Start()
     end
    end
   end
+  local lobby=state:FindFirstChild("HostLobby")
+  local arena=lobby and lobby:GetAttribute("Mode")=="Arena"
   local count=0
   for _,slot in teams do
+   local title=slot.name.Parent:FindFirstChild("Team") :: TextLabel
+   title.Text=if arena then (if slot.id=="Blue" then "КАЖДЫЙ ЗА СЕБЯ" else "10 МИН  ·  УР. 30") elseif slot.id=="Blue" then "АЛЬЯНС ШИНОБИ" else "АКАЦУКИ"
    local members,readyNames={},{}
    for _,candidate in Players:GetPlayers() do
     if candidate:GetAttribute("TeamId")==slot.id and candidate:GetAttribute("Spectating")~=true then
@@ -234,7 +238,7 @@ function C.Start()
   if phase=="Preparing" then
    local ends=state:GetAttribute("PreparationEnds")
    local seconds=math.max(0,math.ceil((if typeof(ends)=="number" then ends else 0)-workspace:GetServerTimeNow()))
-   heading.Text="ГЕРОИ ГОТОВЫ К БОЮ";confirm.Text="НАЧАЛО ЧЕРЕЗ "..seconds;notice.Text="Уничтожь вражеский трон, чтобы победить."
+   heading.Text="ГЕРОИ ГОТОВЫ К БОЮ";confirm.Text="НАЧАЛО ЧЕРЕЗ "..seconds;notice.Text=if arena then "Больше убийств за 10 минут. Техники дешевле на 70%." else "Уничтожь вражеский трон, чтобы победить."
   elseif spectator then
    confirm.Text="НАБЛЮДЕНИЕ";notice.Text="Ты наблюдаешь за матчем."
   elseif chosen then

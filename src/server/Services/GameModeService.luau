@@ -25,8 +25,10 @@ local single: Layout = {
 	routes = {Mid = route},
 	towers = {Blue = {Mid = {Valley.Towers.Blue}}, Red = {Mid = {Valley.Towers.Red}}},
 }
+local stadium: Layout = {id="Arena",lanes={},tiers=0,routes={},towers={}}
 local layout: Layout = if Battlefields.DefaultMode == "SingleLane" then single else classic
 function GameModeService.SetLayout(mode: string)
+	if mode=="Arena" then layout=stadium;return end
 	assert(mode == "Classic" or mode == "SingleLane")
 	layout = if mode == "SingleLane" then single else classic
 end

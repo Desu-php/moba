@@ -44,6 +44,14 @@ local function laneSeal(parent: TextButton, lanes: number)
 		line.BackgroundColor3 = View.Gold
 		line.Rotation = angle
 	end
+	if lanes==0 then
+		for i=0,7 do
+			local a=math.pi*i/4
+			mark(18+math.cos(a)*10,18+math.sin(a)*10,4,4,45)
+		end
+		mark(18,18,7,7,45)
+		return disc
+	end
 	if lanes == 3 then
 		for _, edge in {10, 26} do
 			mark(18, edge, 16, 2, 0)
@@ -61,7 +69,6 @@ function Lobby.Start()
 	local state = RS:WaitForChild("SurvivalState")
 	if not state:GetAttribute("HeroSelectionRequired") then return end
 	local remote = state:WaitForChild("HostLobby") :: RemoteEvent
-	if remote:GetAttribute("Started") then return end
 	local capacity = state:GetAttribute("TeamCapacity") :: number
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MatchLobby"
@@ -162,16 +169,16 @@ function Lobby.Start()
 	end
 
 	local function layout()
-		-- Keep both mode buttons and Start fixed. Only the team list scrolls,
+		-- Keep the mode buttons and Start fixed. Only the team list scrolls,
 		-- even on a short landscape phone with the Roblox bar above the panel.
 		local touch = Input.PreferredInput == Enum.PreferredInput.Touch
 		local compact = panel.AbsoluteSize.Y < 488
 		local stacked = panel.AbsoluteSize.X < 560 and panel.AbsoluteSize.Y >= 360
-		local showSeal = if stacked then panel.AbsoluteSize.X >= 300 else panel.AbsoluteSize.X >= 560
+		local showSeal = if stacked then panel.AbsoluteSize.X >= 300 else panel.AbsoluteSize.X >= 790
 		local textLeft = if showSeal then 59 else 10
 		local header = if compact then 36 else 52
 		local cardHeight = if compact then 50 else 64
-		local cardsHeight = if stacked then 2 * cardHeight + 8 else cardHeight
+		local cardsHeight = if stacked then #choices * cardHeight + (#choices-1)*8 else cardHeight
 		local top = header + cardsHeight + (if compact then 8 else 14)
 		local bottom = if compact then 56 else 66
 		title.TextSize = if compact then 19 else 24
@@ -181,9 +188,9 @@ function Lobby.Start()
 		modes.Position = UDim2.fromOffset(16, header)
 		modes.Size = UDim2.new(1, -32, 0, cardsHeight)
 		for index, card in choices do
-			card.button.Size = if stacked then UDim2.new(1, 0, 0, cardHeight) else UDim2.new(.5, -6, 1, 0)
+			card.button.Size = if stacked then UDim2.new(1, 0, 0, cardHeight) else UDim2.new(1/#choices, -8, 1, 0)
 			card.button.Position = if stacked then UDim2.fromOffset(0, (index-1) * (cardHeight+8))
-				else UDim2.new((index-1) * .5, (index-1) * 6, 0, 0)
+				else UDim2.new((index-1)/#choices, (index-1)*4, 0, 0)
 			card.seal.Visible = showSeal
 			card.name.Position = UDim2.new(0, textLeft, .5, -21)
 			card.name.Size = UDim2.new(1, -textLeft - 29, 0, 23)
@@ -224,6 +231,15 @@ function Lobby.Start()
 			card.check.Visible = current
 			card.name.TextColor3 = if current then View.Gold else View.Text
 		end
+		local arena=selected=="Arena"
+		for side,column in columns do
+			local heading=column:FindFirstChild("TeamName") :: TextLabel
+			heading.Text=if arena then (if side==1 then "Каждый за себя  ·  30 уровень" else "Побеждает лучший по убийствам") else Config.Teams[side].DisplayName
+			heading.TextColor3=if arena then View.Gold else Config.Teams[side].Color
+			if not heading:FindFirstChildOfClass("UITextSizeConstraint") then View.fit(heading,16) end
+			local accent=column:FindFirstChild("Accent") :: Frame
+			accent.BackgroundColor3=heading.TextColor3
+		end
 		local occupied = 0
 		for slot, row in rows do
 			local value = remote:GetAttribute("Slot" .. slot)
@@ -245,17 +261,17 @@ function Lobby.Start()
 			end
 		end
 		count.Text = string.format("%d / %d", occupied, #rows)
+		start.Interactable=not arena or occupied>=2
+		start.Text=if arena and occupied<2 then "Нужно 2 игрока" else "Начать матч"
+		start.BackgroundColor3=if start.Interactable then View.Gold else muted
 		start.Visible = owns
 		waiting.Visible = not owns
 		waiting.Text = "Ждём старта матча"
 	end
 	local connections: {RBXScriptConnection} = {}
 	local function update()
-		if remote:GetAttribute("Started") then
-			for _, connection in connections do connection:Disconnect() end
-			gui:Destroy()
-			return
-		end
+		gui.Enabled=remote:GetAttribute("Started")~=true
+		if not gui.Enabled then return end
 		render()
 	end
 	table.insert(connections, remote.AttributeChanged:Connect(update))

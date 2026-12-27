@@ -87,7 +87,12 @@ local function values(player: Player): Resource.Values
  local rest=if character and stats.RestMana>0 and GearPrice.resting(character,now) then stats.RestMana else 0
  local penalty=if character and ((character:GetAttribute("ReceiverUntil") or 0)::number)>now then .5 else 1
  result.regen=(stats.ManaRegen+rest)*penalty*(if character and (character:GetAttribute("SpiritUntil") or 0)>workspace:GetServerTimeNow() then 1.25 else 1)
-	result.maxMana=stats.MaxMana
+	if character and character:GetAttribute("Arena") then
+  local A=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
+  local rate=A.regen((character:GetAttribute("ArenaCombat") or 0)>now,A.protected(character))
+  if rate>0 then result.regen=stats.MaxMana*rate*penalty end
+ end
+ result.maxMana=stats.MaxMana
  result.strength=stats.Strength;result.rawStrength=stats.RawStrength;result.agility=stats.Agility;result.rawAgility=stats.RawAgility
 	return result
 end

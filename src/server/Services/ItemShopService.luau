@@ -19,7 +19,7 @@ local Shop = {}
 local sessions: { [Player]: Session } = {}
 local started = false
 function Shop.Availability(player: Player, requiresBase: boolean?): (Humanoid?, string?)
- if not Economy.IsEligible(player) then return nil, "Unavailable" end
+ if Teams.MatchMode()=="Arena" or not Economy.IsEligible(player) then return nil, "Unavailable" end
  local model = player.Character
  local match = Teams.GetState()
  if not model or not model:IsDescendantOf(workspace) or not match or model:GetAttribute("RoundId") ~= match.roundId

@@ -4,7 +4,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Ledger = require(Shared.Game.RewardLedger)
 local Config = require(Shared.Config.ProgressionConfig)
 local Structures = require(Shared.Game.StructureRules)
-export type Death = { lifeId: number, roundId: number?, model: Model, victimUserId: number?, teamId: string, kind: string, minionType: string,
+export type Death = { at:number, lifeId: number, roundId: number?, model: Model, victimUserId: number?, teamId: string, kind: string, minionType: string,
  position: Vector3, killer: Ledger.Actor?, assists: { Ledger.Actor } }
 type Life = { id: number, model: Model, humanoid: Humanoid, ledger: Ledger.Ledger, scheduled: boolean, onDeath: (() -> ())?, connections: { RBXScriptConnection } }
 local LifeService = { Died = Instance.new("BindableEvent"), SummonKilled = Instance.new("BindableEvent") }
@@ -32,7 +32,7 @@ function LifeService.Register(model: Model)
    local claimed, killer, assists = Ledger.claim(life.ledger, math.max(time, workspace:GetServerTimeNow()), Config.AttributionWindow)
    if not claimed then return end
    local player = Players:GetPlayerFromCharacter(model)
-   local death: Death = { lifeId = life.id, roundId = model:GetAttribute("RoundId") :: number?, model = model, victimUserId = if player then player.UserId else nil,
+   local death: Death = { at=time, lifeId = life.id, roundId = model:GetAttribute("RoundId") :: number?, model = model, victimUserId = if player then player.UserId else nil,
     teamId = tostring(model:GetAttribute("TeamId") or ""), kind = tostring(model:GetAttribute("EntityKind") or ""),
     minionType = tostring(model:GetAttribute("MinionType") or ""), position = position, killer = killer, assists = assists }
    LifeService.Died:Fire(death)

@@ -289,6 +289,7 @@ function HUD.Start()
    refresh()
   end)
   local function setOpen(open: boolean)
+   if open and match:GetAttribute("MatchMode")=="Arena" then return end
    shade.Visible = open
    quick.dock.Visible = false
    player:SetAttribute("ShopOpen",open)
@@ -431,7 +432,7 @@ function HUD.Start()
    return root ~= nil and root:IsA("BasePart") and ShopZone.contains(player:GetAttribute("TeamId"),root.Position)
   end
   local function playing(): boolean
-   return match:GetAttribute("Phase") == "InProgress" and amount("CurrentHealth") > 0
+   return match:GetAttribute("MatchMode")~="Arena" and match:GetAttribute("Phase") == "InProgress" and amount("CurrentHealth") > 0
     and not player:GetAttribute("Eliminated") and not player:GetAttribute("Spectating")
     and not player:GetAttribute("HeroSelectionOpen") and player:GetAttribute("HeroId") ~= nil
   end

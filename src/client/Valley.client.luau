@@ -5,7 +5,7 @@ local Run = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local map = workspace:WaitForChild("Map")
-while not map:GetAttribute("BattlefieldMode") do
+while not map:GetAttribute("BattlefieldMode") or map:GetAttribute("BattlefieldMode")=="Arena" do
 	map:GetAttributeChangedSignal("BattlefieldMode"):Wait()
 end
 if map:GetAttribute("BattlefieldMode")~="SingleLane" or map:GetAttribute("AuthoredSurvivalMap") then return end

@@ -10,6 +10,8 @@ local Rules = require(Shared.Game.MatchState)
 local Roster = require(Shared.Game.MatchRoster)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Mode = require(script.Parent.GameModeService)
+local Arena=require(script.Parent.ArenaService)
+local A=require(Shared.Game.ArenaRules)
 local TeamService = {}
 local neutral: { [Model]: boolean } = setmetatable({}, { __mode = "k" })
 function TeamService.RegisterNeutral(model: Model) neutral[model] = true end
@@ -54,6 +56,7 @@ end
 function TeamService.StartLobby(player: Player): boolean
 	local members = roster
 	if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return false end
+	if members.mode=="Arena" and Roster.connectedCount(members)<2 then return false end
 	Roster.lock(members)
 	publishLobby()
 	return true
@@ -147,17 +150,31 @@ function TeamService.IsSpawnReady(player: Player): boolean
 		and model ~= nil and model:GetAttribute("HeroId") == player:GetAttribute("HeroId") and humanoid ~= nil and humanoid.Health > 0
 end
 local function placeAtSpawn(player: Player, character: Model)
+	if Mode.Layout().id=="Arena" then
+		local root=character:FindFirstChild("HumanoidRootPart")
+		Arena.place(player,character,root~=nil and root:GetAttribute("LobbyFrozen")==true)
+		return
+	end
 	local respawn = player.RespawnLocation
 	if respawn then character:PivotTo(respawn.CFrame + Vector3.new(0, 4, 0)) end
+end
+local function individual(p:Player,match:Rules.State)
+	local id=A.team(p.UserId)
+	match.teams[id]={active=true,count=1}
+	p.Neutral=true
+	p:SetAttribute("TeamId",id)
+	local m=p.Character
+	if m then m:SetAttribute("TeamId",id);m:SetAttribute("Arena",true) end
 end
 function TeamService.BeginCombat()
 	for _, player in Players:GetPlayers() do
 		local model = player.Character
 		if model and TeamService.IsParticipant(player) then
+			if Mode.Layout().id=="Arena" then individual(player,assert(state)) end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			if root and root:IsA("BasePart") and root:GetAttribute("LobbyFrozen") then
 				-- SingleLane moves the fountains after heroes load in the lobby.
-				if Mode.Layout().id == "SingleLane" then placeAtSpawn(player, model) end
+				if Mode.Layout().id ~= "Classic" then placeAtSpawn(player, model) end
 				root.Anchored = false; root:SetAttribute("LobbyFrozen", nil)
 			end
 			model:SetAttribute("CombatDisabled", false)
@@ -199,6 +216,7 @@ local function characterAdded(player: Player, character: Model)
 	for _, item in character:GetDescendants() do collision(item) end
 	descendants[player] = character.DescendantAdded:Connect(collision)
 	local id = player:GetAttribute("TeamId")
+	if Mode.Layout().id=="Arena" then character:SetAttribute("Arena",true) end
 	character:SetAttribute("TeamId", id); character:SetAttribute("EntityKind", "Hero")
 	task.spawn(function()
 		local humanoid = character:WaitForChild("Humanoid", 10)
@@ -218,7 +236,7 @@ local function characterAdded(player: Player, character: Model)
 			if epoch == current.roundId and player.Character == character and canSpawn(player) then
 				local now = workspace:GetServerTimeNow()
 				local elapsed = Pacing.elapsed(current.phase, current.startedAt, now)
-				pending[player] = now + Pacing.respawn(elapsed)
+				pending[player] = now + (if Mode.Layout().id=="Arena" then A.respawn(A.Duration-elapsed) else Pacing.respawn(elapsed))
 				player:SetAttribute("RespawnAt", pending[player])
 			end
 		end)
@@ -252,6 +270,7 @@ local function add(player: Player)
 		local spawn = teamPoints:FindFirstChild("Hero")
 		assert(spawn and spawn:IsA("SpawnLocation"), "Hero spawn missing for " .. id)
 		player.RespawnLocation = spawn
+		if Mode.Layout().id=="Arena" then individual(player,current) end
 		pending[player] = workspace:GetServerTimeNow()
 	else
 		-- Roblox permits clearing these object references; the API definitions omit nil.
@@ -340,6 +359,11 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 	end
 	Players.PlayerAdded:Connect(add)
 	Players.PlayerRemoving:Connect(function(player)
+		if Mode.Layout().id=="Arena" then
+			Arena.leave()
+			local side=match.teams[A.team(player.UserId)]
+			if side then side.active=false end
+		end
 		local wasAssigned = roster ~= nil and Roster.teamOf(roster, player.UserId) ~= nil
 		if roster then
 			local reserve = match.phase == "InProgress" or player:GetAttribute("HeroChosenRound") == match.roundId
@@ -368,10 +392,17 @@ end
 function TeamService.Reset(roundId: number)
 	local current = state; assert(current and current.roundId == roundId)
 	if roundId <= resetRound then return end; resetRound = roundId
+	local previous=roster
 	table.clear(pending); roster = Roster.new(current.order, Mode.TeamCapacity())
 	for _, team in current.teams do team.count = 0 end
 	local players = Players:GetPlayers()
-	table.sort(players, function(a: Player, b: Player) return a.UserId < b.UserId end)
+	table.sort(players, function(a: Player, b: Player)
+		local first=previous and previous.members[a.UserId]
+		local second=previous and previous.members[b.UserId]
+		if first and second then return first.arrival<second.arrival end
+		if first or second then return first~=nil end
+		return a.UserId<b.UserId
+	end)
 	for _, player in players do
 		player:SetAttribute("RespawnAt", nil)
 		if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
@@ -379,7 +410,21 @@ function TeamService.Reset(roundId: number)
 		local character = player.Character
 		if character then character:SetAttribute("CombatDisabled", true); character:Destroy(); player.Character = nil end
 		player:SetAttribute("RoundId", roundId)
+		player:SetAttribute("HeroChosenRound",nil)
 		add(player)
 	end
+end
+function TeamService.Reopen()
+	local members=roster
+	if not members then return end
+	members.locked=false
+	for id,m in members.members do
+		if not m.connected then Roster.leave(members,id,true) end
+	end
+	publishLobby()
+end
+function TeamService.Host():Player?
+	local id=if roster then Roster.host(roster) else nil
+	return if id then Players:GetPlayerByUserId(id) else nil
 end
 return TeamService

@@ -142,7 +142,7 @@ local function groundCover(tree: Model, trunk: BasePart)
 end
 local function start()
 	local state = game:GetService("ReplicatedStorage"):WaitForChild("SurvivalState")
-	while state:GetAttribute("MatchMode") == nil do state:GetAttributeChangedSignal("MatchMode"):Wait() end
+	while state:GetAttribute("MatchMode") == nil or state:GetAttribute("MatchMode")=="Arena" do state:GetAttributeChangedSignal("MatchMode"):Wait() end
 	local valley = state:GetAttribute("MatchMode") == "SingleLane"
 	local animals=workspace:WaitForChild("JungleCamps")
 	local map=workspace:WaitForChild("Map")

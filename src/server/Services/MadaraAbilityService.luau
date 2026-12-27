@@ -170,9 +170,9 @@ function Service.Start()
 			local profile=Progress.Get(s.player)
 			if not pool or not profile then continue end
 			if model:GetAttribute("MadaraEye") then
-				local cost=ticks*((if (profile.Learned.MadaraEye or 0)>=3 then 12 else 10)+(if model:GetAttribute("MadaraForm")==1 then 4 else 0))
+				local cost=ticks*((if model:GetAttribute("Arena") then 0 elseif (profile.Learned.MadaraEye or 0)>=3 then 12 else 10)+(if model:GetAttribute("MadaraForm")==1 then 4 else 0))
 				pool.pool.mana=math.max(0,pool.pool.mana-cost);pool.nextPublish=0
-				if pool.pool.mana<=0 then closeEye(s) end
+				if pool.pool.mana<=0 and cost>0 then closeEye(s) end
 			end
 
 		end
@@ -223,7 +223,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			end
 		end
 		end
-	local cost=D.cost(id,rank,pool.pool.maximum,eye,#avatars)
+	local cost=D.cost(id,rank,pool.pool.maximum,eye or model:GetAttribute("Arena")==true,#avatars)
 	cost=GearPrice.price(model,id,cost)
 	if not D.canPay(id,pool.pool.mana,cost,pool.pool.maximum) then return false,"Mana" end
 	local origin=f.root.Position

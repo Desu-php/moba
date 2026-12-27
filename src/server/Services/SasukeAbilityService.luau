@@ -228,7 +228,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  if id=="PerfectSusanoo" then return false,"Сначала нужен источник чакры хвостатого" end
  if id=="KirinBoost" and s.boosts>=2 then return false,"Гроза уже усилена дважды" end
  local cost=if secondAmeno or toggle or id=="SasukeModeOff" then 0 else D.cost(id,rank)
- if opening then cost+=opening.mana end
+ if opening and not s.model:GetAttribute("Arena") then cost+=opening.mana end
  if id=="CompleteSusanoo" then cost+=pool.pool.maximum*.25 end
  cost=GearPrice.price(s.model,id,cost)
  if pool.pool.mana<cost then return false,"Недостаточно чакры" end
@@ -368,7 +368,7 @@ function Service.Update(now:number)
    if s.mode==0 then off(s) end
   end
   if pool then
-   local drain=(if s.mode>0 then 10 else 0)+(if s.mode>=2 then 2 else 0)+(if s.form==1 then 4 else 0)
+   local drain=(if s.model:GetAttribute("Arena") then 0 else (if s.mode>0 then 10 else 0)+(if s.mode>=2 then 2 else 0))+(if s.form==1 then 4 else 0)
    pool.pool.mana=math.max(0,pool.pool.mana-drain*dt)
    if pool.pool.mana<=0 and drain>0 then off(s) end
   end

@@ -53,6 +53,16 @@ function Progression.Publish(player: Player, skipEquipment:boolean?)
  end
  folder:SetAttribute("Revision", ((folder:GetAttribute("Revision") or 0) :: number) + 1)
 end
+function Progression.ArenaLevel(player:Player)
+ local data=records[player]
+ if not data then return end
+ data.Level=Config.MaxLevel
+ data.CurrentXP=0
+ require(script.Parent.ArenaService).restore(player,data)
+ Progression.Publish(player,true)
+ local match=Teams.GetState()
+ Progression.Changed:Fire(player,"Arena",0,if match then match.roundId else nil)
+end
 function Progression.ResetPlayer(player: Player)
  if folders[player] then
   for key in folders[player]:GetAttributes() do
@@ -117,6 +127,7 @@ function Progression.Start()
  local function add(player: Player)
   local folder = Instance.new("Folder"); folder.Name = "HeroState"; folder.Parent = player; folders[player] = folder
   Progression.ResetPlayer(player)
+  if require(script.Parent.GameModeService).Layout().id=="Arena" then Progression.ArenaLevel(player) end
   player:GetAttributeChangedSignal("HeroId"):Connect(function() Progression.Publish(player) end)
  end
  Players.PlayerAdded:Connect(add)

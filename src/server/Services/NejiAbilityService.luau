@@ -105,10 +105,10 @@ local function eye(m,s,rank)
   s.eyeToken=token
   while active[m]==s and s.eyeToken==token and m:GetAttribute("NejiEye") do
    local now=clock()
-   if now>=(m:GetAttribute("NejiEyeUntil") or math.huge) or s.session.pool.mana<=20 then blind(m);break end
+   if now>=(m:GetAttribute("NejiEyeUntil") or math.huge) or (not m:GetAttribute("Arena") and s.session.pool.mana<=20) then blind(m);break end
    if now>=s.nextDrain then
     s.nextDrain+=1
-    s.session.pool.mana-=10;s.session.nextPublish=0
+    if not m:GetAttribute("Arena") then s.session.pool.mana-=10;s.session.nextPublish=0 end
    end
    task.wait(.12)
   end

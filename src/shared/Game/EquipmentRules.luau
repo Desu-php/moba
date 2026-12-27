@@ -33,12 +33,23 @@ end
 -- and proportional costs never flow through this function.
 function Rules.rate(model:any):number
  if not model then return 1 end
- local saving=model:GetAttribute("ItemSaving") or 0
+ local saving=if model:GetAttribute("Arena")==true then 70 else model:GetAttribute("ItemSaving") or 0
  local penalty=model:GetAttribute("ReceiverUntil") or 0
  return (1-saving*.01)*(if penalty>0 and penalty>workspace:GetServerTimeNow() then 1.15 else 1)
 end
+local freeEye={MadaraEye=true,ItachiEye=true,NejiEye=true,Sharingan=true,Mangekyo=true,
+ KakashiSharingan=true,KakashiMangekyo=true,ObitoEye=true,ObitoMangekyo=true}
+local fullPrice={KakashiKamui=true,KakashiShelter=true,KakashiRescue=true,ObitoVortex=true,
+ ObitoDimension=true,ObitoTravel=true,ObitoShuriken=true,KyuinDrain=true,ChakraAbsorb=true,
+ SusanooBones=true,SusanooRibs=true,MadaraSusanoo=true,PerfectSusanoo=true,
+ CompleteSusanoo=true,Susanoo=true,ItachiRibs=true,ItachiSusanoo=true,ObitoPhase=true,KyuinShield=true,
+ ObitoGuardSelf=true,ObitoBarrier=true,NejiSpin=true}
 function Rules.price(model:any,id:string,raw:number,maximum:number?):number
  if raw<=0 then return 0 end
+ if model and model:GetAttribute("Arena")==true then
+  if freeEye[id] then return 0 end
+  if fullPrice[id] then return raw end
+ end
  local rate=Rules.rate(model)
  if rate==1 then return raw end
  local max=maximum or (model and model:GetAttribute("MaxMana")) or 0

@@ -30,7 +30,13 @@ local function arenaParts(): (Instance?, BasePart?, boolean)
 end
 
 function Landing.clamp(point: Vector3): Vector3
-	local _, arena, valley = arenaParts()
+	local map, arena, valley = arenaParts()
+	local radius=map and map:GetAttribute("ArenaRadius")
+	if typeof(radius)=="number" and arena then
+		local v=(point-arena.Position)*Vector3.new(1,0,1)
+		if v.Magnitude>radius-4 then v=v.Unit*(radius-4) end
+		return Vector3.new(arena.Position.X+v.X,point.Y,arena.Position.Z+v.Z)
+	end
 	if not arena then return point end
 	local center, half = arena.Position, arena.Size/2
 	if valley then
@@ -65,6 +71,8 @@ function Landing.findFree(character: Model, point: Vector3, victim: Model?, igno
 	local floorY = center.Y + half.Y
 	for _, offset in offsets do
 		local x, z = point.X + offset.X, point.Z + offset.Z
+		local radius=map:GetAttribute("ArenaRadius")
+		if typeof(radius)=="number" and (x-center.X)^2+(z-center.Z)^2>(radius-4)^2 then continue end
 		if math.abs(x-center.X) > half.X-2 or math.abs(z-center.Z) > half.Z-2 then continue end
 		if valley and (not Valley.contains(x-center.X,z-center.Z,2)
 			or Valley.inCover(x-center.X,z-center.Z,1.7)) then continue end

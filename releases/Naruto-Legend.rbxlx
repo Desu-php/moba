@@ -4050,6 +4050,14 @@ local function laneSeal(parent: TextButton, lanes: number)
 		line.BackgroundColor3 = View.Gold
 		line.Rotation = angle
 	end
+	if lanes==0 then
+		for i=0,7 do
+			local a=math.pi*i/4
+			mark(18+math.cos(a)*10,18+math.sin(a)*10,4,4,45)
+		end
+		mark(18,18,7,7,45)
+		return disc
+	end
 	if lanes == 3 then
 		for _, edge in {10, 26} do
 			mark(18, edge, 16, 2, 0)
@@ -4067,7 +4075,6 @@ function Lobby.Start()
 	local state = RS:WaitForChild("SurvivalState")
 	if not state:GetAttribute("HeroSelectionRequired") then return end
 	local remote = state:WaitForChild("HostLobby") :: RemoteEvent
-	if remote:GetAttribute("Started") then return end
 	local capacity = state:GetAttribute("TeamCapacity") :: number
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MatchLobby"
@@ -4168,16 +4175,16 @@ function Lobby.Start()
 	end
 
 	local function layout()
-		-- Keep both mode buttons and Start fixed. Only the team list scrolls,
+		-- Keep the mode buttons and Start fixed. Only the team list scrolls,
 		-- even on a short landscape phone with the Roblox bar above the panel.
 		local touch = Input.PreferredInput == Enum.PreferredInput.Touch
 		local compact = panel.AbsoluteSize.Y < 488
 		local stacked = panel.AbsoluteSize.X < 560 and panel.AbsoluteSize.Y >= 360
-		local showSeal = if stacked then panel.AbsoluteSize.X >= 300 else panel.AbsoluteSize.X >= 560
+		local showSeal = if stacked then panel.AbsoluteSize.X >= 300 else panel.AbsoluteSize.X >= 790
 		local textLeft = if showSeal then 59 else 10
 		local header = if compact then 36 else 52
 		local cardHeight = if compact then 50 else 64
-		local cardsHeight = if stacked then 2 * cardHeight + 8 else cardHeight
+		local cardsHeight = if stacked then #choices * cardHeight + (#choices-1)*8 else cardHeight
 		local top = header + cardsHeight + (if compact then 8 else 14)
 		local bottom = if compact then 56 else 66
 		title.TextSize = if compact then 19 else 24
@@ -4187,9 +4194,9 @@ function Lobby.Start()
 		modes.Position = UDim2.fromOffset(16, header)
 		modes.Size = UDim2.new(1, -32, 0, cardsHeight)
 		for index, card in choices do
-			card.button.Size = if stacked then UDim2.new(1, 0, 0, cardHeight) else UDim2.new(.5, -6, 1, 0)
+			card.button.Size = if stacked then UDim2.new(1, 0, 0, cardHeight) else UDim2.new(1/#choices, -8, 1, 0)
 			card.button.Position = if stacked then UDim2.fromOffset(0, (index-1) * (cardHeight+8))
-				else UDim2.new((index-1) * .5, (index-1) * 6, 0, 0)
+				else UDim2.new((index-1)/#choices, (index-1)*4, 0, 0)
 			card.seal.Visible = showSeal
 			card.name.Position = UDim2.new(0, textLeft, .5, -21)
 			card.name.Size = UDim2.new(1, -textLeft - 29, 0, 23)
@@ -4230,6 +4237,15 @@ function Lobby.Start()
 			card.check.Visible = current
 			card.name.TextColor3 = if current then View.Gold else View.Text
 		end
+		local arena=selected=="Arena"
+		for side,column in columns do
+			local heading=column:FindFirstChild("TeamName") :: TextLabel
+			heading.Text=if arena then (if side==1 then "Каждый за себя  ·  30 уровень" else "Побеждает лучший по убийствам") else Config.Teams[side].DisplayName
+			heading.TextColor3=if arena then View.Gold else Config.Teams[side].Color
+			if not heading:FindFirstChildOfClass("UITextSizeConstraint") then View.fit(heading,16) end
+			local accent=column:FindFirstChild("Accent") :: Frame
+			accent.BackgroundColor3=heading.TextColor3
+		end
 		local occupied = 0
 		for slot, row in rows do
 			local value = remote:GetAttribute("Slot" .. slot)
@@ -4251,17 +4267,17 @@ function Lobby.Start()
 			end
 		end
 		count.Text = string.format("%d / %d", occupied, #rows)
+		start.Interactable=not arena or occupied>=2
+		start.Text=if arena and occupied<2 then "Нужно 2 игрока" else "Начать матч"
+		start.BackgroundColor3=if start.Interactable then View.Gold else muted
 		start.Visible = owns
 		waiting.Visible = not owns
 		waiting.Text = "Ждём старта матча"
 	end
 	local connections: {RBXScriptConnection} = {}
 	local function update()
-		if remote:GetAttribute("Started") then
-			for _, connection in connections do connection:Disconnect() end
-			gui:Destroy()
-			return
-		end
+		gui.Enabled=remote:GetAttribute("Started")~=true
+		if not gui.Enabled then return end
 		render()
 	end
 	table.insert(connections, remote.AttributeChanged:Connect(update))
@@ -4449,6 +4465,8 @@ local function eyeActivation(id:string):Kit.EyeActivation?
  return nil
 end
 local function eyeFee(id:string):number
+ local m=Players.LocalPlayer.Character
+ if m and m:GetAttribute("Arena") then return 0 end
  local opening=eyeActivation(id)
  return if opening then opening.mana else 0
 end
@@ -4490,7 +4508,7 @@ local function basePrice(id: string): number
     if hp and hp.Health>0 and clone:GetAttribute("SummonOwner")==player.UserId and clone:GetAttribute("MadaraForm")~=2 then avatars+=1 end
    end
   end
-  return Madara.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0,model~=nil and model:GetAttribute("MadaraEye")==true,avatars)
+  return Madara.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0,model~=nil and (model:GetAttribute("MadaraEye")==true or model:GetAttribute("Arena")==true),avatars)
  end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
   local model=Players.LocalPlayer.Character
@@ -5785,12 +5803,13 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 	local active=false
 	local function layout():boolean
 		local enabled=Skills.enabled()
+		local arena=player.Character and player.Character:GetAttribute("Arena")
+		farm.Visible=enabled and not arena
+		siege.Visible=enabled and not arena
 		if enabled~=active then
 			active=enabled
 			screen.ScreenInsets=if enabled then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.None
 			attack.Visible=enabled
-			farm.Visible=enabled
-			siege.Visible=enabled
 			enableAttackMenu(enabled)
 			for _,name in {"CombatStats","Inventory","Cord","HeroName","Level","Portrait","XP","Health","Mana"} do
 				find(name).Visible=not enabled
@@ -8174,6 +8193,10 @@ function HUD.Start()
    end
    xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
   end
+  local arenaMode=match:GetAttribute("MatchMode")=="Arena"
+  gold.Visible=not arenaMode
+  bag.Visible=not touch and not arenaMode
+  xpTrack.Visible=not touch and not arenaMode
   gold.Text=shown("Gold","%d")
   if statsPanel.Visible and not available() then setOpen(false) end
   if not touch or statsPanel.Visible then
@@ -10982,7 +11005,7 @@ local function updateOcclusion(camera: Camera, model: Model, position: Vector3)
 	end
 	local map = workspace:FindFirstChild("Map")
 	if not map then restoreParts(nil); table.clear(structures); table.clear(rockTops); indexedMap = nil; return end
-	if indexedMap ~= map and map:GetAttribute("BattlefieldReady") then indexStructures(map) end
+	if indexedMap ~= map and map:GetAttribute("BattlefieldReady") and map:GetAttribute("BattlefieldMode")~="Arena" then indexStructures(map) end
 	local side = camera.CFrame.RightVector * 2
 	local points = {position, position + Vector3.yAxis*2, position - side, position + side, position - Vector3.yAxis*2}
 	for _, part in camera:GetPartsObscuringTarget(points, {model}) do
@@ -15808,6 +15831,7 @@ function HUD.Start()
    refresh()
   end)
   local function setOpen(open: boolean)
+   if open and match:GetAttribute("MatchMode")=="Arena" then return end
    shade.Visible = open
    quick.dock.Visible = false
    player:SetAttribute("ShopOpen",open)
@@ -15950,7 +15974,7 @@ function HUD.Start()
    return root ~= nil and root:IsA("BasePart") and ShopZone.contains(player:GetAttribute("TeamId"),root.Position)
   end
   local function playing(): boolean
-   return match:GetAttribute("Phase") == "InProgress" and amount("CurrentHealth") > 0
+   return match:GetAttribute("MatchMode")~="Arena" and match:GetAttribute("Phase") == "InProgress" and amount("CurrentHealth") > 0
     and not player:GetAttribute("Eliminated") and not player:GetAttribute("Spectating")
     and not player:GetAttribute("HeroSelectionOpen") and player:GetAttribute("HeroId") ~= nil
   end
@@ -17207,8 +17231,12 @@ function C.Start()
     end
    end
   end
+  local lobby=state:FindFirstChild("HostLobby")
+  local arena=lobby and lobby:GetAttribute("Mode")=="Arena"
   local count=0
   for _,slot in teams do
+   local title=slot.name.Parent:FindFirstChild("Team") :: TextLabel
+   title.Text=if arena then (if slot.id=="Blue" then "КАЖДЫЙ ЗА СЕБЯ" else "10 МИН  ·  УР. 30") elseif slot.id=="Blue" then "АЛЬЯНС ШИНОБИ" else "АКАЦУКИ"
    local members,readyNames={},{}
    for _,candidate in Players:GetPlayers() do
     if candidate:GetAttribute("TeamId")==slot.id and candidate:GetAttribute("Spectating")~=true then
@@ -17234,7 +17262,7 @@ function C.Start()
   if phase=="Preparing" then
    local ends=state:GetAttribute("PreparationEnds")
    local seconds=math.max(0,math.ceil((if typeof(ends)=="number" then ends else 0)-workspace:GetServerTimeNow()))
-   heading.Text="ГЕРОИ ГОТОВЫ К БОЮ";confirm.Text="НАЧАЛО ЧЕРЕЗ "..seconds;notice.Text="Уничтожь вражеский трон, чтобы победить."
+   heading.Text="ГЕРОИ ГОТОВЫ К БОЮ";confirm.Text="НАЧАЛО ЧЕРЕЗ "..seconds;notice.Text=if arena then "Больше убийств за 10 минут. Техники дешевле на 70%." else "Уничтожь вражеский трон, чтобы победить."
   elseif spectator then
    confirm.Text="НАБЛЮДЕНИЕ";notice.Text="Ты наблюдаешь за матчем."
   elseif chosen then
@@ -18379,7 +18407,7 @@ local function groundCover(tree: Model, trunk: BasePart)
 end
 local function start()
 	local state = game:GetService("ReplicatedStorage"):WaitForChild("SurvivalState")
-	while state:GetAttribute("MatchMode") == nil do state:GetAttributeChangedSignal("MatchMode"):Wait() end
+	while state:GetAttribute("MatchMode") == nil or state:GetAttribute("MatchMode")=="Arena" do state:GetAttributeChangedSignal("MatchMode"):Wait() end
 	local valley = state:GetAttribute("MatchMode") == "SingleLane"
 	local animals=workspace:WaitForChild("JungleCamps")
 	local map=workspace:WaitForChild("Map")
@@ -23501,10 +23529,16 @@ function HUD.Start()
 				if index then table.remove(rows, index); row:Destroy() end
 			end)
 		end)
+		local arenaHUD=require(script.Parent.ArenaHUD).mount(state)
 		local nextUpdate=0
 		RunService.Heartbeat:Connect(function()
 			local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.2
 			local phase=state:GetAttribute("Phase"); local finished=phase=="Finished"
+			local arena=state:GetAttribute("MatchMode")=="Arena"
+			panel.Visible=not arena
+			status.Visible=not arena
+			arenaHUD(arena,finished,now)
+			if arena then ending.Visible=false;return end
 			local start=state:GetAttribute("StartedAt"); local finish=state:GetAttribute("FinishedAt")
 			local elapsed=if typeof(start)=="number" and start>0 then math.max(0,(if finished and typeof(finish)=="number" then finish else now)-start) else 0
 			clock.Text=string.format("%02d:%02d",math.floor(elapsed/60),math.floor(elapsed%60))
@@ -47723,6 +47757,439 @@ return {index=index, rows=3, data="KLUv/aAA5gEAtQwFvowHIxxSIERZSx3Ddvo96vqUfwvi4
 ]]></ProtectedString>
 </Properties>
 </Item>
+<Item class="ModuleScript" referent="RBXAA783A0DE584937931B4B1B4FC0FAD25">
+<Properties>
+<string name="Name">ArenaHUD</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local Players=game:GetService("Players")
+local me=Players.LocalPlayer
+local A=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
+local View=require(script.Parent.MobaHUDView)
+local Scene=require(script.Parent.ArenaScene)
+local Visibility=require(script.Parent.KamuiVisibility)
+local Portraits=require(script.Parent.DraftPortraits)
+local Http=game:GetService("HttpService")
+local Tween=game:GetService("TweenService")
+local UI={}
+local gold=View.Gold
+local muted=Color3.fromRGB(163,186,205)
+local red=Color3.fromRGB(255,125,95)
+local function text(parent:Instance,id:string,x:number,y:number,w:number,h:number,size:number,color:Color3)
+ local t=View.label(parent,id,UDim2.fromOffset(w,h),UDim2.fromOffset(x,y),size)
+ t.TextColor3=color
+ t.Font=Enum.Font.GothamBold
+ View.fit(t,size)
+ return t
+end
+local function button(parent:Instance,id:string,x:number,y:number,w:number,h:number,value:string)
+ local b=Instance.new("TextButton")
+ b.Name=id;b.Position=UDim2.fromOffset(x,y);b.Size=UDim2.fromOffset(w,h)
+ b.BackgroundColor3=View.Card;b.TextColor3=View.Text;b.Font=Enum.Font.GothamBold;b.TextSize=16
+ b.Text=value;b.BorderSizePixel=0;b.Parent=parent
+ View.round(b,7)
+ return b
+end
+local function announce(parent:Instance)
+ local voice:any
+ return function(line:string)
+  -- Fixed game calls only. Never send player names to speech synthesis.
+  pcall(function()
+   if not voice then
+    voice=Instance.new("AudioTextToSpeech")
+    voice.VoiceId="1";voice.Volume=.6;voice.Parent=parent
+    local out=Instance.new("AudioDeviceOutput",parent)
+    local wire=Instance.new("Wire",voice)
+    wire.SourceInstance=voice;wire.TargetInstance=out
+   end
+   voice:Stop();voice.Text=line;voice:Play()
+  end)
+ end
+end
+local function podium(parent:Frame,row:any,rank:number)
+ local w=154
+ local x=({192,26,358})[rank]
+ local y=({0,22,34})[rank]
+ local color=({gold,muted,Color3.fromRGB(202,141,99)})[rank]
+ local col=View.frame(parent,"Rank"..rank,UDim2.fromOffset(w,181-y),UDim2.fromOffset(x,y))
+ col.BackgroundColor3=View.Card
+ View.round(col,9);View.rim(col,color,1)
+ local portrait=View.frame(col,"Portrait",UDim2.fromOffset(94,94),UDim2.fromOffset(30,4))
+ portrait.BackgroundTransparency=1;portrait.ClipsDescendants=true
+ local p=Players:GetPlayerByUserId(row.id)
+ local m=p and p.Character
+ if m and m:FindFirstChild("UpperTorso") and m:FindFirstChild("Head") and m:FindFirstChild("HumanoidRootPart") then
+  local viewport=Instance.new("ViewportFrame",portrait)
+  viewport.Size=UDim2.fromScale(1,1);viewport.BackgroundTransparency=1
+  viewport.Ambient=Color3.fromRGB(215,214,213)
+  local camera=Instance.new("Camera",viewport)
+  camera.CFrame=CFrame.lookAt(Vector3.new(0,1,-7),Vector3.new(0,.75,0))
+  camera.FieldOfView=40
+  viewport.CurrentCamera=camera
+  local pivot=(m:FindFirstChild("HumanoidRootPart") :: BasePart).CFrame
+  local pose=CFrame.Angles(0,({.1,-.4,.4})[rank],0)
+  local arm=if rank==3 then "Left" else "Right"
+  local shoulder=m:FindFirstChild(arm.."UpperArm") :: BasePart?
+  local joint=if shoulder then pivot:PointToObjectSpace(shoulder.Position)+Vector3.yAxis*.42 else Vector3.zero
+  for _,src in m:GetDescendants() do
+   if src:IsA("BasePart") and src.Archivable and src.Transparency<1 and (src.Position-pivot.Position).Magnitude<6 then
+    local copy=src:Clone()
+    for _,child in copy:GetChildren() do
+     if not child:IsA("DataModelMesh") and not child:IsA("Decal") and not child:IsA("SurfaceAppearance") then child:Destroy() end
+    end
+    copy.Anchored=true;copy.LocalTransparencyModifier=0
+    local localCF=pivot:ToObjectSpace(src.CFrame)
+    if src.Name:sub(1,#arm)==arm and (src.Name:find("Arm") or src.Name:find("Hand")) then
+     localCF=CFrame.new(joint)*CFrame.Angles(({2.65,1.25,.7})[rank],0,if rank==3 then -.65 else .45)*CFrame.new(-joint)*localCF
+    end
+    copy.CFrame=pose*localCF;copy.Parent=viewport
+   end
+  end
+ else
+  Portraits.draw(portrait,row.hero)
+ end
+ text(col,"Name",5,101,w-10,22,16,color).Text=rank.."  "..row.name
+ text(col,"Score",5,123,w-10,20,14,View.Text).Text=row.k.."  /  "..row.d.."  /  "..row.a
+ col.Position=UDim2.fromOffset(x,y+38)
+ Tween:Create(col,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out,0,false,.1*(3-rank)),{Position=UDim2.fromOffset(x,y)}):Play()
+end
+function UI.mount(state:Instance)
+ local gui=Instance.new("ScreenGui")
+ gui.Name="ArenaHUD";gui.DisplayOrder=18;gui.ResetOnSpawn=false;gui.Enabled=false
+ gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+ gui.ScreenInsets=Enum.ScreenInsets.DeviceSafeInsets
+ gui.Parent=me:WaitForChild("PlayerGui")
+ local speak=announce(gui)
+ local strip=View.frame(gui,"Scores",UDim2.fromOffset(326,38),UDim2.new(.5,0,0,5))
+ strip.AnchorPoint=Vector2.new(.5,0)
+ strip.BackgroundColor3=View.Ink
+ View.round(strip,9);View.rim(strip,View.Brass,1)
+ local stripScale=Instance.new("UIScale",strip)
+ local leader=text(strip,"Leader",9,2,112,34,15,gold)
+ leader.TextWrapped=false;leader.TextScaled=false;leader.TextSize=13;leader.TextTruncate=Enum.TextTruncate.AtEnd
+ local clock=text(strip,"Timer",126,2,74,34,21,View.Text)
+ local place=text(strip,"Me",205,2,114,34,15,muted)
+ local open=button(strip,"Standings",0,0,326,38,"")
+ open.BackgroundTransparency=1
+ local hint=text(strip,"Event",-13,42,352,22,15,View.Text)
+ hint.TextStrokeTransparency=.3
+ local banner=text(strip,"Banner",-17,67,360,29,21,gold)
+ banner.TextStrokeTransparency=.18
+ local panel=View.frame(gui,"Results",UDim2.fromOffset(580,438),UDim2.fromScale(.5,.5))
+ panel.AnchorPoint=Vector2.new(.5,.5);panel.BackgroundColor3=View.Ink
+ panel.Active=true;panel.Visible=false
+ View.round(panel,14);View.rim(panel,gold,1.5)
+ local scale=Instance.new("UIScale",panel)
+ local hpBar=View.frame(strip,"Health",UDim2.fromOffset(152,3),UDim2.fromOffset(9,33))
+ hpBar.BackgroundColor3=Color3.fromRGB(102,226,134)
+ local manaBar=View.frame(strip,"Chakra",UDim2.fromOffset(152,3),UDim2.fromOffset(165,33))
+ manaBar.BackgroundColor3=Color3.fromRGB(90,180,255)
+ local title=text(panel,"Title",24,10,532,36,26,gold)
+ local tableView=View.frame(panel,"Table",UDim2.fromOffset(540,312),UDim2.fromOffset(20,52))
+ tableView.BackgroundTransparency=1
+ local winners=View.frame(panel,"Podium",tableView.Size,tableView.Position)
+ winners.BackgroundTransparency=1
+ local toggle=button(panel,"Toggle",192,378,196,44,"Закрыть")
+ local replay=button(panel,"Replay",16,378,166,44,"Ещё раз")
+ replay.BackgroundColor3=gold;replay.TextColor3=View.Ink
+ local exit=button(panel,"Lobby",398,378,166,44,"В лобби")
+ local rows={}
+ for i=0,10 do
+  local row=View.frame(tableView,"Row"..i,UDim2.fromOffset(540,27),UDim2.fromOffset(0,28*i))
+  row.BackgroundColor3=View.Card
+  row.BackgroundTransparency=if i%2==0 then .25 else .7
+  local cells={}
+  for n,v in {"#","Игрок","Герой","У","С","П","Урон"} do
+   local label=text(row,"Cell"..n,({3,35,186,310,357,405,452})[n],0,({26,146,119,42,42,42,82})[n],27,15,if i==0 then gold else View.Text)
+   label.Text=v
+   cells[n]=label
+  end
+  rows[i]=cells
+ end
+ local function view(show:boolean)
+  winners.Visible=show;tableView.Visible=not show
+  toggle.Text=if not replay.Visible then "Закрыть" elseif show then "Вся таблица" else "Пьедестал"
+ end
+ local choice:boolean?=nil
+ local function vote(value:boolean)
+  choice=value
+  local remote=state:FindFirstChild("ArenaReturn")
+  if remote and remote:IsA("RemoteEvent") then remote:FireServer(value,state:GetAttribute("RoundId")) end
+ end
+ replay.Activated:Connect(function() vote(true) end)
+ exit.Activated:Connect(function() vote(false) end)
+ toggle.Activated:Connect(function() if replay.Visible then view(not winners.Visible) else panel.Visible=false end end)
+ open.Activated:Connect(function() panel.Visible=not panel.Visible;view(false) end)
+ local last,notice,ended="",0,false
+ local list:any={}
+ local scene:any=nil
+ local markers:{[Model]:BillboardGui}={}
+ local function mark(row:any,now:number)
+  local p=Players:GetPlayerByUserId(row.id)
+  local m=p and p.Character
+  local h=m and m:FindFirstChildOfClass("Humanoid")
+  if not m or not h then return end
+  local hunted=state:GetAttribute("Hunted")==row.id
+  local protected=(m:GetAttribute("ArenaShield") or 0)>now
+  local textValue=if protected then "◇  ЩИТ" elseif hunted then "◆  ЛИДЕР" elseif row.streak>=2 then "×"..row.streak else ""
+  local show=textValue~="" and h.Health>0 and Visibility.presentation(m)<1
+  local tag=markers[m]
+  if not show then if tag then tag.Enabled=false end;return end
+  if not tag then
+   tag=Instance.new("BillboardGui")
+   tag.Name="ArenaBadge";tag.Size=UDim2.fromOffset(114,22);tag.StudsOffsetWorldSpace=Vector3.new(0,6.7,0)
+   tag.Adornee=m:FindFirstChild("Head");tag.AlwaysOnTop=true;tag.MaxDistance=160
+   tag.Parent=gui
+   local label=text(tag,"Badge",0,0,114,22,14,gold)
+   label.TextStrokeTransparency=.18
+   markers[m]=tag
+  end
+  tag.Enabled=true
+  local label=tag:FindFirstChild("Badge") :: TextLabel
+  label.Text=textValue;label.TextColor3=if protected then Color3.fromRGB(113,231,255) elseif hunted then red else gold
+ end
+ local function podiumView()
+  winners:ClearAllChildren()
+  for i=1,math.min(3,#list) do podium(winners,list[i],i) end
+  for i,pair in {{"Бог шиноби","k"},{"Разрушитель","damage"},{"Неудержимый","best"},{"Охотник","hunts"},{"Несокрушимый","absorbed"}} do
+   local best=nil
+   for _,row in list do if row[pair[2]] > 0 and (not best or row[pair[2]] > best[pair[2]]) then best=row end end
+   text(winners,"Award",20,186+24*(i-1),500,23,15,if best then View.Text else muted).Text=pair[1].."     ·     "..(if best then best.name.."   "..math.floor(best[pair[2]]) else "—")
+  end
+ end
+ local lastVoice=0
+ return function(active:boolean,finished:boolean,now:number)
+  for m,tag in markers do
+   if not active or finished or not m.Parent then tag:Destroy();markers[m]=nil end
+  end
+  gui.Enabled=active
+  if not active then
+   if scene then scene.clear();scene=nil end
+   if ended then winners:ClearAllChildren() end
+   ended=false;panel.Visible=false;last="";notice=0;choice=nil
+   return
+  end
+  local size=gui.AbsoluteSize
+  scale.Scale=math.max(.2,math.min(1,(size.X-18)/580,(size.Y-14)/438))
+  stripScale.Scale=math.clamp((size.X-242)/326,.61,1)
+  local left=math.max(0,(state:GetAttribute("ArenaEnds") or now)-now)
+  local map=workspace:FindFirstChild("Map")
+  local radius=map and map:GetAttribute("ArenaRadius")
+  if not scene and typeof(radius)=="number" then scene=Scene.build(radius) end
+  if scene and not finished then scene.update(state,now,left) end
+  local raw=state:GetAttribute("Standings")
+  if typeof(raw)~="string" then return end
+  local changed=last~=raw
+  if changed then
+   last=raw;list=Http:JSONDecode(raw)
+   for i=1,10 do
+    local row=list[i]
+    rows[i][1].Parent.Visible=row~=nil
+    if not row then continue end
+    for n,v in {i,row.name,if row.hero=="OrangeNinja" then "Naruto" else row.hero,row.k,row.d,row.a,math.floor(row.damage)} do
+     rows[i][n].Text=tostring(v)
+     rows[i][n].TextColor3=if me.UserId==row.id then gold else View.Text
+    end
+    if row.id==me.UserId then place.Text="#"..i.." / "..#list.."   ·   "..row.k.." ⚔" end
+   end
+   if list[1] then leader.Text=list[1].k.."  ·  "..list[1].name end
+  end
+  strip.Visible=not finished
+  replay.Visible=finished;exit.Visible=finished
+  if finished then
+   local winner=state:GetAttribute("Winner")
+   title.Text=if winner=="" then "НИЧЬЯ" elseif winner==me:GetAttribute("TeamId") then "ПОБЕДА" else "АРЕНА ЗАВЕРШЕНА"
+   replay.Text=(if choice==true then "Готов   " else "Ещё раз   ")..(state:GetAttribute("ReplayVotes") or 0).."/"..#list
+   exit.Text=(if choice==false then "Жду лобби  ·  " else "В лобби  ·  ")..math.max(0,math.ceil(25+(state:GetAttribute("FinishedAt") or now)-now))
+   if not ended then ended=true;panel.Visible=true;view(true);podiumView() elseif changed then podiumView() end
+   return
+  end
+  title.Text="АРЕНА ШИНОБИ"
+  if not panel.Visible then view(false) end
+  for _,row in list do mark(row,now) end
+  local secs=math.ceil(left)
+  clock.Text=string.format("%02d:%02d",math.floor(secs/60),secs%60)
+  clock.TextColor3=if secs<=60 then red else View.Text
+  local due=state:GetAttribute("ScrollAt") or now
+  local kind=state:GetAttribute("ScrollType")
+  local respawn=me:GetAttribute("RespawnAt")
+  local m=me.Character
+  local hp=m and m:FindFirstChildOfClass("Humanoid")
+  hpBar.Size=UDim2.fromOffset(if hp and hp.MaxHealth>0 then 152*hp.Health/hp.MaxHealth else 0,3)
+  manaBar.Size=UDim2.fromOffset(if m then 152*(m:GetAttribute("Mana") or 0)/math.max(1,m:GetAttribute("MaxMana") or 1) else 0,3)
+  local buff=m and m:GetAttribute("ArenaBuff")
+  local t=state:GetAttribute("NoticeAt") or 0
+  hint.Text=if respawn then "Возрождение через "..math.max(0,math.ceil(respawn-now))
+   elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil((m:GetAttribute("ArenaBuffUntil") or 0)-now)).." с"
+   elseif kind and state:GetAttribute("ScrollPosition") then "Свиток  ·  "..A.Scrolls[kind]..(if due>now then " через "..math.ceil(due-now).." с" else " доступен")
+   elseif left>A.Duration-7 then "Ур. 30   ·   Побеждает лучший по убийствам"
+   elseif left>A.Duration-13 then "Техники −70% чакры  ·  Глаза бесплатно"
+   elseif left<=60 then "Держись внутри круга" else "Свиток через "..math.max(0,math.ceil(due-now)).." с"
+  banner.Text=if secs<=10 then tostring(secs) elseif secs<=60 and secs>=57 then "ФИНАЛЬНАЯ БИТВА"
+   elseif now-t<3 then state:GetAttribute("ArenaNotice") or "" else ""
+  if t>notice then
+   notice=t
+   local id=state:GetAttribute("LastScorer")
+   local actor=if typeof(id)=="number" then Players:GetPlayerByUserId(id) else nil
+   local hero=actor and actor.Character
+   if hero and Visibility.presentation(hero)==0 then
+    local flash=Instance.new("Highlight")
+    flash.DepthMode=Enum.HighlightDepthMode.Occluded;flash.FillColor=gold
+    flash.OutlineColor=gold;flash.FillTransparency=.52;flash.Parent=hero
+    Tween:Create(flash,TweenInfo.new(.75),{OutlineTransparency=1,FillTransparency=1}):Play()
+    game:GetService("Debris"):AddItem(flash,.8)
+   end
+   if now-lastVoice>3 then
+    lastVoice=now
+    local call=state:GetAttribute("ArenaCall")
+    if typeof(call)=="string" then speak(call) end
+   end
+  end
+ end
+end
+return UI
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX5AB96B46520B618E7B77B86F54FEE6B3">
+<Properties>
+<string name="Name">ArenaScene</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Render the Blender kit locally, only the floor, walls and cover replicate.
+local Shared=game.ReplicatedStorage.Shared
+local A=require(Shared.Game.ArenaRules)
+local origin=require(Shared.Config.MapConfig).Origin+Vector3.yAxis
+local Scene={}
+local colors={"ff6842","75e9f4","88ef88","ffda56","c897ff"}
+local function part(parent:Instance,name:string,size:Vector3,cf:CFrame,color:string,shape:string):Part
+ local p=Instance.new("Part")
+ p.Name=name
+ p.Anchored=true
+ p.CanCollide=false
+ p.CanQuery=false
+ p.CanTouch=false
+ p.CastShadow=false
+ p.Material=Enum.Material.SmoothPlastic
+ p.Color=Color3.fromHex(color)
+ if shape=="Orb" then
+  local mesh=Instance.new("SpecialMesh")
+  mesh.MeshType=Enum.MeshType.Sphere
+  mesh.Parent=p
+ elseif shape=="Disk" then
+  p.Shape=Enum.PartType.Cylinder
+  size=Vector3.new(size.Y,size.X,size.Z)
+  cf*=CFrame.Angles(0,0,math.pi/2)
+ end
+ p.Size=size
+ p.CFrame=cf
+ p.Parent=parent
+ return p
+end
+function Scene.build(radius:number)
+ local geometry:any=require(Shared.Game.ArenaGeometry)
+ local folder=Instance.new("Folder")
+ folder.Name="ArenaArt"
+ folder.Parent=workspace
+ local crowd:{{part:Part,base:CFrame}}={}
+ local ring:{Part}={}
+ local stands:{Part}={}
+ local scale=radius/100
+ local count=0
+ local lastView:Vector3?=nil
+ task.spawn(function()
+  for _,key in {"Floor","Cover","Compass","Stand","Gate","Pennant","Grove","Scuffs"} do
+   local kit=geometry[key]
+   for i=1,kit.count do
+    local frame=CFrame.new(origin)*CFrame.Angles(0,kit.offset+2*math.pi*i/kit.count,0)*CFrame.new(0,0,-kit.radius*radius)
+    for _,v in kit.parts do
+     if not folder.Parent then return end
+     local x=if key=="Cover" then 1 else scale
+     local y=if key=="Compass" or key=="Scuffs" or key=="Floor" then scale else 1
+     local cf=frame*CFrame.new(v[4]*x,.035+v[6],-v[5]*y)*CFrame.Angles(0,v[10],0)
+     local p=part(folder,v[1],Vector3.new(v[7]*x,v[9],v[8]*y),cf,v[3],v[2])
+     if key=="Stand" or key=="Gate" or key=="Grove" or key=="Pennant" then table.insert(stands,p) end
+     if v[1]=="Fan" or v[1]=="Hair" or v[1]=="Face" then table.insert(crowd,{part=p,base=p.CFrame}) end
+     if v[1]=="Lantern" then p.Material=Enum.Material.Neon end
+     count+=1;lastView=nil
+     if count%160==0 then task.wait() end
+    end
+   end
+  end
+ end)
+ local tint=Instance.new("ColorCorrectionEffect")
+ tint.Name="ArenaSunset"
+ tint.Parent=game.Lighting
+ local scroll=Instance.new("Model")
+ scroll.Name="ArenaScroll"
+ scroll.Parent=folder
+ local core=part(scroll,"Silk",Vector3.new(1.65,3.2,1.65),CFrame.identity,"ffffff","Disk")
+ scroll.PrimaryPart=core
+ for _,s in {-1,1} do
+  part(scroll,"Handle",Vector3.new(2,.55,2),CFrame.new(0,1.77*s,0),"3d2b2b","Disk")
+  part(scroll,"Brass",Vector3.new(1.8,.18,1.8),CFrame.new(0,1.32*s,0),"ffdb78","Disk")
+ end
+ local seal=part(scroll,"Seal",Vector3.new(1.8,.66,1.8),CFrame.identity,"ffdb78","Disk")
+ seal.Material=Enum.Material.Neon
+ local aura=part(folder,"Beacon",Vector3.new(9,.075,9),CFrame.identity,"ffdb78","Disk")
+ aura.Material=Enum.Material.Neon
+ local lastScroll:Vector3?=nil
+ local lastRadius=0
+ local lastCrowd=0
+ local function update(state:Instance,now:number,left:number)
+  local pos=state:GetAttribute("ScrollPosition")
+  local kind=state:GetAttribute("ScrollType")
+  if typeof(pos)=="Vector3" and typeof(kind)=="number" then
+   local visible=now>=(state:GetAttribute("ScrollAt") or 0)
+   local c=Color3.fromHex(colors[kind])
+   core.Color=c;aura.Color=c
+   aura.CFrame=CFrame.new(pos+Vector3.yAxis*.32)*CFrame.Angles(0,0,math.pi/2)
+   aura.Transparency=if visible then .55 else .65+.18*math.sin(now*6)
+   scroll:PivotTo(CFrame.new(pos+Vector3.yAxis*(if visible then 3.4+.35*math.sin(now*3) else -30))*CFrame.Angles(.22,now*2,.5))
+   lastScroll=pos
+  elseif lastScroll then
+   scroll:PivotTo(CFrame.new());aura.CFrame=CFrame.new();lastScroll=nil
+  end
+  if now>=lastCrowd then
+   lastCrowd=now+.33
+   for i,v in crowd do
+    local height=if math.floor((i-1)/3)%4==math.floor(now*3)%4 then .42 else 0
+    v.part.CFrame=v.base+Vector3.yAxis*height
+   end
+  end
+  -- Let the overhead camera see players along the near rim.
+  local camera=workspace.CurrentCamera
+  if camera and (not lastView or (camera.CFrame.Position-lastView).Magnitude>1) then
+   local eye=camera.CFrame.Position
+   local focus=camera.Focus.Position
+   lastView=eye
+   local towards=(eye-focus).Unit
+   for _,p in stands do
+    local v=p.Position-focus
+    local depth=v:Dot(towards)
+    local offset=(v-towards*depth).Magnitude
+    local fade=if depth>0 and offset<14+p.Size.Magnitude*.45 then .94 else 0
+    if p.LocalTransparencyModifier~=fade then p.LocalTransparencyModifier=fade end
+   end
+  end
+  if left>A.Final then return end
+  tint.TintColor=Color3.new(1,.86,.8)
+  local r=A.zone(radius,left)
+  if math.abs(lastRadius-r)<.09 then return end
+  lastRadius=r
+  for i=1,64 do
+   local cf=CFrame.new(origin)*CFrame.Angles(0,math.pi*i/32,0)*CFrame.new(0,.42,-r)
+   local size=Vector3.new(r*.101,.23,.67)
+   if not ring[i] then
+    ring[i]=part(folder,"FinalCircle",size,cf,"ff532e","Box")
+    ring[i].Material=Enum.Material.Neon
+   else ring[i].Size=size;ring[i].CFrame=cf end
+  end
+ end
+ return {update=update,clear=function() tint:Destroy();folder:Destroy() end}
+end
+return Scene
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 				<Item class="LocalScript" referent="RBXE1154A9F9CCA47CAA6A73B7B9F27D0B8">
 					<Properties>
@@ -48864,7 +49331,7 @@ local Run = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local map = workspace:WaitForChild("Map")
-while not map:GetAttribute("BattlefieldMode") do
+while not map:GetAttribute("BattlefieldMode") or map:GetAttribute("BattlefieldMode")=="Arena" do
 	map:GetAttributeChangedSignal("BattlefieldMode"):Wait()
 end
 if map:GetAttribute("BattlefieldMode")~="SingleLane" or map:GetAttribute("AuthoredSurvivalMap") then return end
@@ -50567,7 +51034,7 @@ add("KyuinShield","Кьюин · барьер","Innate",0,"Self",0,250,0,50,4,"�
 add("KyuinDrain","Кьюин · поглощение","Innate",0,"Enemy",200,0,0,50,4,"Четыре секунды перекачивает чакру выбранного врага. Общая перезарядка с барьером.")
 add("KyuinCancel","Прервать Кьюин","Innate",0,"Self",0,0,0,0,0,"Завершает поглощение или барьер.")
 add("SoulMode","Режим Нингендо","HumanPath",1,"Self",0,0,0,0,0,"Переключает комбинацию вытягивания души: обычная, с пушкой, с пушкой и Кьюином.")
-add("RinneRebirth","Ринне Тенсей","NarakaPath",5,"Self",0,0,1400,297.33,2.33,"Воскрешает павших союзных героев ценой жизни Нагато. Жертва срабатывает даже без павших союзников.")
+add("RinneRebirth","Ринне Тенсей","NarakaPath",5,"Self",0,0,1400,297.33,2.33,"Воскрешает павших союзных героев ценой жизни Нагато. На арене вместо жертвы восстанавливает себе 45% здоровья.")
 add("ReceiverThrow","Куройбо · бросок","NagatoRinnegan",2,"Point",800,0,0,10,.25,"Один бросок за первые 11 с стойки. Чёрный стержень поражает первого врага на линии, наносит 70 урона и оглушает на 2 с.")
 add("ReceiverStance","Куройбо · ограничители","NagatoRinnegan",2,"Self",0,0,150,100,15,"На 15 с удары получают шанс около 11% пронзить цель. После успешного притяжения есть 1 с на гарантированное срабатывание при атаке.")
 add("RinneBird","Крылатый призыв","NagatoRinnegan",1,"Self",0,0,100,90,25,"Птица сама находит врагов и сбрасывает бомбы. На IV ранге растут здоровье и урон.")
@@ -57874,7 +58341,13 @@ local function arenaParts(): (Instance?, BasePart?, boolean)
 end
 
 function Landing.clamp(point: Vector3): Vector3
-	local _, arena, valley = arenaParts()
+	local map, arena, valley = arenaParts()
+	local radius=map and map:GetAttribute("ArenaRadius")
+	if typeof(radius)=="number" and arena then
+		local v=(point-arena.Position)*Vector3.new(1,0,1)
+		if v.Magnitude>radius-4 then v=v.Unit*(radius-4) end
+		return Vector3.new(arena.Position.X+v.X,point.Y,arena.Position.Z+v.Z)
+	end
 	if not arena then return point end
 	local center, half = arena.Position, arena.Size/2
 	if valley then
@@ -57909,6 +58382,8 @@ function Landing.findFree(character: Model, point: Vector3, victim: Model?, igno
 	local floorY = center.Y + half.Y
 	for _, offset in offsets do
 		local x, z = point.X + offset.X, point.Z + offset.Z
+		local radius=map:GetAttribute("ArenaRadius")
+		if typeof(radius)=="number" and (x-center.X)^2+(z-center.Z)^2>(radius-4)^2 then continue end
 		if math.abs(x-center.X) > half.X-2 or math.abs(z-center.Z) > half.Z-2 then continue end
 		if valley and (not Valley.contains(x-center.X,z-center.Z,2)
 			or Valley.inCover(x-center.X,z-center.Z,1.7)) then continue end
@@ -60540,6 +61015,7 @@ return table.freeze(palettes)
 local cards = table.freeze({
 	table.freeze({ Id = "SingleLane", Name = "Долина Завершения", Details = "1 линия  ·  4 лагеря", Lanes = 1 }),
 	table.freeze({ Id = "Classic", Name = "Великая война шиноби", Details = "3 линии  ·  лес  ·  боссы", Lanes = 3 }),
+	table.freeze({ Id = "Arena", Name = "Арена шиноби", Details = "Каждый за себя  ·  10 мин", Lanes = 0 }),
 })
 
 return table.freeze({ Cards = cards, DefaultMode = cards[1].Id })
@@ -63698,12 +64174,23 @@ end
 -- and proportional costs never flow through this function.
 function Rules.rate(model:any):number
  if not model then return 1 end
- local saving=model:GetAttribute("ItemSaving") or 0
+ local saving=if model:GetAttribute("Arena")==true then 70 else model:GetAttribute("ItemSaving") or 0
  local penalty=model:GetAttribute("ReceiverUntil") or 0
  return (1-saving*.01)*(if penalty>0 and penalty>workspace:GetServerTimeNow() then 1.15 else 1)
 end
+local freeEye={MadaraEye=true,ItachiEye=true,NejiEye=true,Sharingan=true,Mangekyo=true,
+ KakashiSharingan=true,KakashiMangekyo=true,ObitoEye=true,ObitoMangekyo=true}
+local fullPrice={KakashiKamui=true,KakashiShelter=true,KakashiRescue=true,ObitoVortex=true,
+ ObitoDimension=true,ObitoTravel=true,ObitoShuriken=true,KyuinDrain=true,ChakraAbsorb=true,
+ SusanooBones=true,SusanooRibs=true,MadaraSusanoo=true,PerfectSusanoo=true,
+ CompleteSusanoo=true,Susanoo=true,ItachiRibs=true,ItachiSusanoo=true,ObitoPhase=true,KyuinShield=true,
+ ObitoGuardSelf=true,ObitoBarrier=true,NejiSpin=true}
 function Rules.price(model:any,id:string,raw:number,maximum:number?):number
  if raw<=0 then return 0 end
+ if model and model:GetAttribute("Arena")==true then
+  if freeEye[id] then return 0 end
+  if fullPrice[id] then return raw end
+ end
  local rate=Rules.rate(model)
  if rate==1 then return raw end
  local max=maximum or (model and model:GetAttribute("MaxMana")) or 0
@@ -64729,7 +65216,196 @@ return table.freeze(Plan)
 						<string name="Name">ValleyPlan</string>
 					</Properties>
 				</Item>
-			</Item>
+			<Item class="ModuleScript" referent="RBXD364C0DC056E8DC5E04D3CD67F640C53">
+<Properties>
+<string name="Name">ArenaGeometry</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Blender sector instances. Generated by scripts/build_arena.py.
+return {
+ Floor={count=1,radius=0,offset=0.000000,parts={
+  {"Inlay", "Disk", "a37c5a", 0.0, 0.0, 0.0, 200.0, 200.0, 0.04, 0.0},
+  {"Inlay", "Disk", "e3bb80", 0.0, 0.0, 0.012, 194.0, 194.0, 0.04, 0.0},
+  {"Inlay", "Disk", "bb9165", 0.0, 0.0, 0.024, 190.0, 190.0, 0.04, 0.0},
+  {"Inlay", "Disk", "d9b27e", 0.0, 0.0, 0.036, 188.0, 188.0, 0.04, 0.0},
+  {"Inlay", "Disk", "bc9267", 0.0, 0.0, 0.048, 109.0, 109.0, 0.04, 0.0},
+  {"Inlay", "Disk", "d9b27e", 0.0, 0.0, 0.06, 107.0, 107.0, 0.04, 0.0},
+  {"Inlay", "Disk", "b27c50", 0.0, 0.0, 0.072, 48.0, 48.0, 0.04, 0.0},
+  {"Inlay", "Disk", "edc68d", 0.0, 0.0, 0.084, 46.0, 46.0, 0.04, 0.0},
+  {"Inlay", "Disk", "ab7046", 0.0, 0.0, 0.096, 44.0, 44.0, 0.04, 0.0},
+  {"Inlay", "Disk", "d9b27e", 0.0, 0.0, 0.108, 42.0, 42.0, 0.04, 0.0},
+  {"Inlay", "Disk", "c28c59", 0.0, 0.0, 0.12, 33.0, 33.0, 0.04, 0.0},
+  {"Inlay", "Disk", "edc68d", 0.0, 0.0, 0.132, 31.0, 31.0, 0.04, 0.0},
+  {"Inlay", "Disk", "bf8858", 0.0, 0.0, 0.144, 29.0, 29.0, 0.04, 0.0},
+  {"Inlay", "Disk", "d9b27e", 0.0, 0.0, 0.156, 11.0, 11.0, 0.04, 0.0},
+  {"Inlay", "Disk", "a76338", 0.0, 0.0, 0.168, 7.0, 7.0, 0.04, 0.0},
+ }},
+ Compass={count=8,radius=0,offset=0.000000,parts={
+  {"Seal", "Box", "b98252", 0.0, 18.7, 0.205, 2.5, 2.5, 0.05, 0.7854},
+  {"Seal", "Box", "b98252", 0.0, 23.0, 0.205, 1.0, 5.0, 0.05, 0.0},
+  {"Seal", "Box", "b98252", 0.0, 36.0, 0.205, 1.0, 15.0, 0.05, 0.0},
+  {"Seal", "Box", "b98252", 0.0, 46.0, 0.205, 3.0, 3.0, 0.05, 0.7854},
+  {"Seal", "Box", "b98252", 0.0, 54.0, 0.205, 4.0, 1.8, 0.05, 0.0},
+  {"Seal", "Box", "b98252", 0.0, 81.0, 0.205, 2.0, 2.0, 0.05, 0.7854},
+  {"Petal", "Orb", "edc68d", 0.0, 10.0, 0.22, 3.0, 6.0, 0.045, 0.45},
+ }},
+ Stand={count=32,radius=1,offset=0.000000,parts={
+  {"Terrace", "Box", "83766b", 0.0, 2.0, 2.0, 20.42, 5.0, 5.0, 0.0},
+  {"Terrace", "Box", "544b49", 0.0, 2.0, 4.6, 20.42, 6.0, 0.7, 0.0},
+  {"Terrace", "Box", "c58457", 0.0, 3.0, 5.4, 20.63, 3.0, 1.0, 0.0},
+  {"Terrace", "Box", "583e35", 0.0, 7.0, 6.0, 21.47, 6.0, 3.0, 0.0},
+  {"Terrace", "Box", "704634", 0.0, 12.0, 7.0, 22.52, 6.0, 6.0, 0.0},
+  {"Terrace", "Box", "644437", 0.0, 17.0, 9.0, 23.57, 6.0, 7.0, 0.0},
+  {"Terrace", "Box", "b48056", 0.0, 20.0, 10.0, 24.2, 3.0, 20.0, 0.0},
+  {"Terrace", "Box", "a43727", 0.0, 18.0, 17.0, 23.78, 7.0, 1.0, 0.0},
+  {"Terrace", "Box", "263342", 0.0, 18.0, 20.0, 23.78, 12.0, 2.0, 0.0},
+  {"Terrace", "Box", "48616a", 0.0, 13.0, 19.0, 22.73, 3.0, 0.6, 0.0},
+  {"Terrace", "Box", "435664", 0.0, 16.0, 21.0, 23.36, 7.0, 0.6, 0.0},
+  {"Post", "Box", "a43727", -8.0, 14.0, 14.0, 1.0, 1.0, 10.0, 0.0},
+  {"Capital", "Box", "edb55e", -8.0, 14.0, 18.2, 2.3, 2.0, 1.0, 0.0},
+  {"Post", "Box", "a43727", 8.0, 14.0, 14.0, 1.0, 1.0, 10.0, 0.0},
+  {"Capital", "Box", "edb55e", 8.0, 14.0, 18.2, 2.3, 2.0, 1.0, 0.0},
+  {"Fan", "Box", "506a78", -5.9202, 6.0, 8.35, 1.9, 1.1, 1.9, 0.0},
+  {"Face", "Box", "d39969", -5.9202, 6.0, 9.71, 1.2, 1.0, 1.1, 0.0},
+  {"Hair", "Box", "263342", -5.9202, 6.0, 10.29, 1.4, 1.2, 0.55, 0.0},
+  {"Fan", "Box", "bf6238", -0.7349, 11.0, 9.85, 1.9, 1.1, 1.9, 0.0},
+  {"Face", "Box", "d39969", -0.7349, 11.0, 11.21, 1.2, 1.0, 1.1, 0.0},
+  {"Hair", "Box", "263342", -0.7349, 11.0, 11.79, 1.4, 1.2, 0.55, 0.0},
+  {"Fan", "Box", "5c7151", 5.0423, 6.0, 8.35, 1.9, 1.1, 1.9, 0.0},
+  {"Face", "Box", "d39969", 5.0423, 6.0, 9.71, 1.2, 1.0, 1.1, 0.0},
+  {"Hair", "Box", "263342", 5.0423, 6.0, 10.29, 1.4, 1.2, 0.55, 0.0},
+ }},
+ Gate={count=4,radius=1,offset=0.000000,parts={
+  {"Pillar", "Box", "a43727", -8.0, -2.0, 8.0, 1.8, 2.0, 16.0, 0.0},
+  {"Foot", "Box", "263342", -8.0, -2.0, 1.0, 2.5, 3.0, 2.0, 0.0},
+  {"Lantern", "Orb", "f6873b", -8.0, -3.6, 11.0, 2.6, 2.6, 3.8, 0.0},
+  {"Cap", "Box", "263342", -8.0, -3.6, 9.2, 1.6, 1.6, 0.6, 0.0},
+  {"Cap", "Box", "263342", -8.0, -3.6, 12.8, 1.6, 1.6, 0.6, 0.0},
+  {"Pillar", "Box", "a43727", 8.0, -2.0, 8.0, 1.8, 2.0, 16.0, 0.0},
+  {"Foot", "Box", "263342", 8.0, -2.0, 1.0, 2.5, 3.0, 2.0, 0.0},
+  {"Lantern", "Orb", "f6873b", 8.0, -3.6, 11.0, 2.6, 2.6, 3.8, 0.0},
+  {"Cap", "Box", "263342", 8.0, -3.6, 9.2, 1.6, 1.6, 0.6, 0.0},
+  {"Cap", "Box", "263342", 8.0, -3.6, 12.8, 1.6, 1.6, 0.6, 0.0},
+  {"Entrance", "Box", "3b302e", 0.0, -0.8, 5.0, 15.0, 0.7, 10.0, 0.0},
+  {"Lintel", "Box", "a43727", 0.0, -2.0, 11.0, 22.0, 3.0, 1.1, 0.0},
+  {"Lintel", "Box", "a43727", 0.0, -2.0, 15.0, 25.0, 3.0, 1.5, 0.0},
+  {"Lintel", "Box", "263342", 0.0, -2.0, 16.5, 28.0, 3.0, 1.5, 0.0},
+  {"Lintel", "Box", "edb55e", 0.0, -2.0, 17.4, 27.0, 3.0, 0.4, 0.0},
+  {"Crest", "Orb", "edb55e", 0.0, -4.0, 13.0, 4.2, 0.6, 4.2, 0.0},
+  {"Crest", "Orb", "a43727", 0.0, -4.3, 13.0, 3.2, 0.6, 3.2, 0.0},
+ }},
+ Pennant={count=12,radius=1,offset=0.261799,parts={
+  {"Banner", "Box", "a43727", 0.0, -1.0, 10.0, 4.0, 0.35, 12.0, 0.0},
+  {"Hem", "Box", "edb55e", 0.0, -1.3, 4.4, 4.0, 0.25, 0.6, 0.0},
+  {"Sigil", "Orb", "f8dfaf", 0.0, -1.3, 11.0, 3.0, 0.3, 3.0, 0.0},
+  {"Sigil", "Orb", "a43727", 0.0, -1.5, 11.0, 1.8, 0.3, 1.8, 0.0},
+ }},
+ Grove={count=12,radius=1,offset=0.261799,parts={
+  {"Trunk", "Box", "674134", -6.2477, 22.7038, 13.4074, 2.5, 2.5, 26.8147, 0.0},
+  {"Cedar", "Orb", "254940", -6.2477, 22.7038, 26.8147, 19.0, 17.0, 11.0, 0.0},
+  {"Cedar", "Orb", "39634c", -5.2477, 22.7038, 29.8147, 16.0, 15.0, 10.0, 0.0},
+  {"Cedar", "Orb", "729452", -4.2477, 22.7038, 32.8147, 13.0, 13.0, 9.0, 0.0},
+  {"Trunk", "Box", "674134", -0.8804, 27.6167, 15.2763, 2.5, 2.5, 30.5527, 0.0},
+  {"Cedar", "Orb", "254940", -0.8804, 27.6167, 30.5527, 19.0, 17.0, 11.0, 0.0},
+  {"Cedar", "Orb", "39634c", 0.1196, 27.6167, 33.5527, 16.0, 15.0, 10.0, 0.0},
+  {"Cedar", "Orb", "729452", 1.1196, 27.6167, 36.5527, 13.0, 13.0, 9.0, 0.0},
+  {"Trunk", "Box", "674134", 7.0172, 26.8341, 13.8698, 2.5, 2.5, 27.7395, 0.0},
+  {"Cedar", "Orb", "254940", 7.0172, 26.8341, 27.7395, 19.0, 17.0, 11.0, 0.0},
+  {"Cedar", "Orb", "39634c", 8.0172, 26.8341, 30.7395, 16.0, 15.0, 10.0, 0.0},
+  {"Cedar", "Orb", "729452", 9.0172, 26.8341, 33.7395, 13.0, 13.0, 9.0, 0.0},
+ }},
+ Cover={count=6,radius=0.59,offset=0.523599,parts={
+  {"Stone", "Orb", "786b5d", 0.0, 0.0, 2.5, 10.0, 7.0, 6.0, 0.27},
+  {"Stone", "Orb", "96846b", -4.0, 1.0, 1.3, 6.0, 6.0, 3.4, 0.27},
+  {"Stone", "Orb", "bbaa83", 1.0, 0.0, 5.0, 8.0, 6.0, 0.65, 0.27},
+  {"Stone", "Orb", "645b57", 4.0, -2.0, 1.0, 5.0, 4.0, 2.6, 0.27},
+  {"Shrub", "Orb", "8d9248", -3.9706, 3.1703, 0.8, 3.0, 3.0, 2.0, 0.0},
+  {"Shrub", "Orb", "8d9248", -1.0364, 3.0847, 0.8, 3.0, 3.0, 2.0, 0.0},
+  {"Shrub", "Orb", "a39e54", 1.1368, 2.962, 0.8, 3.0, 3.0, 2.0, 0.0},
+  {"Shrub", "Orb", "8d9248", -5.0725, 2.8322, 0.8, 3.0, 3.0, 2.0, 0.0},
+  {"Shrub", "Orb", "73783d", 4.0594, 3.2804, 0.8, 3.0, 3.0, 2.0, 0.0},
+  {"Shrub", "Orb", "a39e54", -2.5311, 3.087, 0.8, 3.0, 3.0, 2.0, 0.0},
+ }},
+ Scuffs={count=12,radius=0,offset=0.000000,parts={
+  {"Dust", "Orb", "d1a772", -7.2372, 82.6842, 0.052, 4.9627, 1.4647, 0.025, -0.2512},
+  {"Dust", "Orb", "e1bb86", 3.0779, 42.9832, 0.052, 2.875, 0.6061, 0.025, 0.8416},
+  {"Dust", "Orb", "e1bb86", -6.6341, 71.9248, 0.052, 1.4356, 0.4211, 0.025, 0.5014},
+  {"Dust", "Orb", "d1a772", -9.0406, 74.4024, 0.052, 5.2677, 1.3243, 0.025, -0.3054},
+  {"Dust", "Orb", "e1bb86", 0.915, 34.1865, 0.052, 4.7354, 1.1109, 0.025, -0.7948},
+  {"Dust", "Orb", "e1bb86", 13.4986, 84.4641, 0.052, 2.5645, 0.3918, 0.025, -0.1939},
+  {"Dust", "Orb", "d1a772", 5.9278, 82.6908, 0.052, 3.4402, 0.2619, 0.025, 0.5919},
+  {"Dust", "Orb", "e1bb86", -9.8404, 89.6516, 0.052, 5.3618, 1.4111, 0.025, -0.4388},
+  {"Dust", "Orb", "d1a772", 2.1828, 59.4766, 0.052, 2.0536, 0.5401, 0.025, -0.3015},
+ }},
+}
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX64054218EC143BB2D380ADF9765A65A8">
+<Properties>
+<string name="Name">ArenaRules</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local A = {
+ Duration=600, Final=60, Rest=7, SpawnShield=2, PickupTime=12, Warning=5,
+ Scrolls={"Огонь","Ветер","Исцеление","Молния","Защита"},
+ Titles={[2]="Чунин",[3]="Джонин",[5]="Анбу",[7]="Каге",[10]="Легендарный шиноби",[15]="Бог шиноби"},
+ Combos={"","Double Kill","Triple Kill","Quadra Kill","Penta Kill","Massacre"},
+}
+function A.radius(count:number):number
+ return if count<=3 then 70 elseif count<=6 then 100 else 130
+end
+function A.zone(radius:number,left:number):number
+ return radius*(.7+.3*math.clamp(left/A.Final,0,1))
+end
+function A.respawn(left:number):number
+ return if left<=A.Final then 2 else 4
+end
+function A.interval(left:number):number
+ return if left<=180 then 25 else 40
+end
+function A.regen(inCombat:boolean,protected:boolean):number
+ return if protected then 0 elseif inCombat then .04 else .15
+end
+function A.stun(n:number):number
+ return ({1,.6,.3})[n] or 0
+end
+function A.better(a:any,b:any):boolean
+ if a.k~=b.k then return a.k>b.k end
+ if a.d~=b.d then return a.d<b.d end
+ return a.damage>b.damage
+end
+function A.rank(rows:{any}):number?
+ table.sort(rows,function(a,b)
+  if A.better(a,b) then return true end
+  if A.better(b,a) then return false end
+  return a.id<b.id
+ end)
+ if #rows<2 or not A.better(rows[1],rows[2]) then return nil end
+ return rows[1].id
+end
+function A.hunted(rows:{any}):number?
+ return if #rows>=2 and rows[1].k-rows[2].k>=3 then rows[1].id else nil
+end
+function A.kill(row:any,now:number)
+ row.k+=1
+ row.streak+=1
+ row.best=math.max(row.best,row.streak)
+ row.combo=if now-row.last<=6 then row.combo+1 else 1
+ row.last=now
+end
+function A.team(id:number):string return "Arena_"..id end
+function A.active(model:any,kind:number,now:number):boolean
+ return model:GetAttribute("ArenaBuff")==kind and (model:GetAttribute("ArenaBuffUntil") or 0)>now
+end
+function A.protected(model:any):boolean
+ return (model:GetAttribute("SusanooForm") or 0)>0 or (model:GetAttribute("ItachiForm") or 0)>0
+  or (model:GetAttribute("MadaraForm") or 0)>0 or model:GetAttribute("ObitoPhase")==true
+  or (model:GetAttribute("KyuinUntil") or 0)>workspace:GetServerTimeNow()
+end
+return table.freeze(A)
+]]></ProtectedString>
+</Properties>
+</Item>
+</Item>
 			<Item class="ModuleScript" referent="RBXBDEB909EE7B34FD6B3185C0D3FA71252">
 				<Properties>
 					<Content name="LinkedSource"><null></null></Content>
@@ -68370,7 +69046,10 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
 			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,direction=direction,ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
-		if ok and player.Character then player.Character:SetAttribute("ForestRevealUntil",now+2) end
+		if ok and player.Character then
+			player.Character:SetAttribute("ForestRevealUntil",now+2)
+			if player.Character:GetAttribute("ArenaShield") then player.Character:SetAttribute("ArenaShield",nil) end
+		end
 		return ok,reason
 	end
 	if not allowed then return result(false,"RateLimited") end
@@ -68389,6 +69068,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local instance=character :: Instance
 	if not instance:IsA("Model") or instance~=player.Character then return result(false,"Malformed") end
 	local model=instance :: Model
+	if model:GetAttribute("Arena") and typeof(target)=="Instance" and target:IsA("Model") and target~=model and (target:GetAttribute("ArenaShield") or 0)>now then return result(false,"Target") end
 	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
 	if ((model:GetAttribute("ItemSilenceUntil") or 0) :: number)>now then return result(false,"Безмолвие") end
 	if ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>now then return result(false,"Stunned") end
@@ -69785,7 +70465,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Ledger = require(Shared.Game.RewardLedger)
 local Config = require(Shared.Config.ProgressionConfig)
 local Structures = require(Shared.Game.StructureRules)
-export type Death = { lifeId: number, roundId: number?, model: Model, victimUserId: number?, teamId: string, kind: string, minionType: string,
+export type Death = { at:number, lifeId: number, roundId: number?, model: Model, victimUserId: number?, teamId: string, kind: string, minionType: string,
  position: Vector3, killer: Ledger.Actor?, assists: { Ledger.Actor } }
 type Life = { id: number, model: Model, humanoid: Humanoid, ledger: Ledger.Ledger, scheduled: boolean, onDeath: (() -> ())?, connections: { RBXScriptConnection } }
 local LifeService = { Died = Instance.new("BindableEvent"), SummonKilled = Instance.new("BindableEvent") }
@@ -69813,7 +70493,7 @@ function LifeService.Register(model: Model)
    local claimed, killer, assists = Ledger.claim(life.ledger, math.max(time, workspace:GetServerTimeNow()), Config.AttributionWindow)
    if not claimed then return end
    local player = Players:GetPlayerFromCharacter(model)
-   local death: Death = { lifeId = life.id, roundId = model:GetAttribute("RoundId") :: number?, model = model, victimUserId = if player then player.UserId else nil,
+   local death: Death = { at=time, lifeId = life.id, roundId = model:GetAttribute("RoundId") :: number?, model = model, victimUserId = if player then player.UserId else nil,
     teamId = tostring(model:GetAttribute("TeamId") or ""), kind = tostring(model:GetAttribute("EntityKind") or ""),
     minionType = tostring(model:GetAttribute("MinionType") or ""), position = position, killer = killer, assists = assists }
    LifeService.Died:Fire(death)
@@ -70045,6 +70725,7 @@ local function reject(player: Player, requestId: number, character: Model?, reas
 end
 
 local function announceStart(fighter: Fighters.Fighter, strike: Strike.Strike)
+	if fighter.character:GetAttribute("ArenaShield") then fighter.character:SetAttribute("ArenaShield",nil) end
 	local attack = assert(fighter.logic.active)
 	local remote = assert(eventRemote)
 	local character = fighter.character
@@ -70111,7 +70792,7 @@ local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number
 	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
-	return ((fighter.character:GetAttribute("MistAttackRate") or 1) :: number)*(if fighter.character:GetAttribute("ZabuzaDemon") then 1.4 else 1)*(if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then Equipment.tempo(fighter.character,fighter.humanoid,stats.Tempo,Workspace:GetServerTimeNow()) else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
+	return (if require(game.ReplicatedStorage.Shared.Game.ArenaRules).active(fighter.character,4,Workspace:GetServerTimeNow()) then 1.25 else 1)*((fighter.character:GetAttribute("MistAttackRate") or 1) :: number)*(if fighter.character:GetAttribute("ZabuzaDemon") then 1.4 else 1)*(if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then Equipment.tempo(fighter.character,fighter.humanoid,stats.Tempo,Workspace:GetServerTimeNow()) else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
 
 -- Validate the clock first, then resolve the selected actor and reserve the
@@ -70405,6 +71086,8 @@ return CombatService
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(script.Parent.ArenaService)
+local ArenaRules=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Teams = require(script.Parent.TeamService)
 local Stats = require(script.Parent.CharacterStatsService)
@@ -70470,6 +71153,7 @@ local function isCombatTarget(target: Model): boolean
 		or target:GetAttribute("KakashiSummon") == true
 end
 local function enemyTarget(attacker: Model, target: Model): boolean
+	if (target:GetAttribute("ArenaShield") or 0)>workspace:GetServerTimeNow() then return false end
 	if target:GetAttribute("ItachiSealed") then return false end
 	if (target:GetAttribute("ZabuzaHidden") or target:GetAttribute("ItachiHidden"))
 		and not Visibility.revealed(attacker,target) then return false end
@@ -70542,6 +71226,7 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
 		humanoid=hp
 	end
  local now = workspace:GetServerTimeNow()
+ if (target:GetAttribute("ArenaShield") or 0)>now then return 0 end
  local victimKind=target:GetAttribute("EntityKind")
  local hero=victimKind=="Hero"
  local farm=victimKind=="Minion" and ((target:GetAttribute("CampTier") or 0) :: number)<4
@@ -70586,6 +71271,9 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
   if workspace:GetServerTimeNow()>=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
   elseif DamageService.IsMagical(kind) then amount*=.7 end
  end
+	if ArenaRules.active(attacker,1,now) then amount*=1.15 end
+	local unblocked=amount
+	if ArenaRules.active(target,5,now) then amount*=.8 end
 	local modifier=incoming[tostring(target:GetAttribute("HeroId"))];if modifier then amount=modifier(target,amount,kind,attacker) end
  for _,handler in globalIncoming do amount=handler(target,amount,kind) end
 	local before = humanoid.Health
@@ -70616,6 +71304,7 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
  if hero then amount=Equipment.absorb(target,amount,DamageService.IsMagical(kind),kind=="Attack",now) end
  humanoid:TakeDamage(math.min(amount,before))
 	local dealt = math.max(0, before - humanoid.Health)
+	if target:GetAttribute("Arena") and dealt>0 then Arena.hit(attacker,target,dealt,unblocked-amount,now) end
 	if dealt > 0 then
   if hero then Equipment.threshold(target,humanoid,before,now) end
   Equipment.contact(attacker,target,kind=="Attack",spellHit,now)
@@ -70833,7 +71522,7 @@ function Economy.CanAfford(player: Player, amount: number): boolean
  return balances[player] ~= nil and Rules.validAmount(amount) and Economy.GetGold(player) >= amount
 end
 function Economy.AddGold(player: Player, amount: number, reason: string): number
- if not Economy.IsEligible(player) or balances[player] == nil then return 0 end
+ if Teams.MatchMode()=="Arena" or not Economy.IsEligible(player) or balances[player] == nil then return 0 end
  local before = balances[player]
  local after = Rules.balanceAfter(before, amount, false); if not after then return 0 end
  balances[player] = after
@@ -70926,6 +71615,7 @@ local function effectiveSpeed(model: Model,speed: number): number
   elseif ((model:GetAttribute("SmokeUntil") or 0) :: number)>gearNow then 1.3
   elseif ((model:GetAttribute("MarchUntil") or 0) :: number)>gearNow then 1.25 else 1
  speed*=sprint
+ if model:GetAttribute("ArenaBuff")==2 and (model:GetAttribute("ArenaBuffUntil") or 0)>now then speed*=1.2 end
  if math.max((model:GetAttribute("PulseUntil") or 0) :: number,(model:GetAttribute("BlinkSlowUntil") or 0) :: number)>gearNow then speed*=.65 end
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
  if ((model:GetAttribute("ObitoWoodSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then speed*=.7 end
@@ -71201,9 +71891,20 @@ function FighterStateService.WakeSleep(fighter: Fighter)
  if fighter.logic.mode~="Stunned" then restoreMovement(fighter) end
  FighterStateService.Publish(fighter)
 end
+local controls:{[Model]:{last:number,count:number}}=setmetatable({},{__mode="k"}) :: any
 local function applyStun(fighter: Fighter, duration: number, interrupt: boolean)
 	if fighter.humanoid.Health <= 0 or fighter.logic.mode == "Dead" then return end
 	local now = Workspace:GetServerTimeNow()
+	if fighter.character:GetAttribute("Arena") and duration>0 then
+		local m=fighter.character
+		if (m:GetAttribute("ArenaShield") or 0)>now then return end
+		local record=controls[m]
+		if not record or now-record.last>=5 then record={last=now,count=0};controls[m]=record end
+		if record.count>=3 then return end
+		record.count+=1
+		duration*=require(game.ReplicatedStorage.Shared.Game.ArenaRules).stun(record.count)
+		record.last=math.max(record.last,now+duration)
+	end
 	local resistance=(fighter.character:GetAttribute("ItemTenacity") or 0) :: number
  State.Stun(fighter.logic, now, duration*(1-resistance*.01), interrupt)
 	lockMovement(fighter)
@@ -71770,8 +72471,10 @@ local single: Layout = {
 	routes = {Mid = route},
 	towers = {Blue = {Mid = {Valley.Towers.Blue}}, Red = {Mid = {Valley.Towers.Red}}},
 }
+local stadium: Layout = {id="Arena",lanes={},tiers=0,routes={},towers={}}
 local layout: Layout = if Battlefields.DefaultMode == "SingleLane" then single else classic
 function GameModeService.SetLayout(mode: string)
+	if mode=="Arena" then layout=stadium;return end
 	assert(mode == "Classic" or mode == "SingleLane")
 	layout = if mode == "SingleLane" then single else classic
 end
@@ -72601,7 +73304,7 @@ function I.TryCast(player,id,now,target)
  local opening=Kit.eyeActivation("Itachi",id,eyeRank,m:GetAttribute("ItachiEye")==true)
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and ((m:GetAttribute("Ready_"..D.key(id)) or 0)>now or (opening and (m:GetAttribute("Ready_"..opening.key) or 0)>now)) then return false,"Cooldown" end
- local price=D.cost(id,rank,m)+(if opening then opening.mana else 0)
+ local price=D.cost(id,rank,m)+(if opening and not m:GetAttribute("Arena") then opening.mana else 0)
  price=GearPrice.price(m,id,price)
  if resource.pool.mana<price then return false,"Mana" end
  resource.pool.mana-=price;resource.nextPublish=0
@@ -72632,7 +73335,7 @@ local function update()
    local ms=profile and (profile.Learned.ItachiEye or 0)>=3
    m:SetAttribute("ItachiMS",ms)
    local pool=Resource.Get(s.player)
-   local tax=10+(if ms then 2 else 0)+(if s.form>0 then 4 else 0)
+   local tax=(if m:GetAttribute("Arena") then 0 elseif ms then 12 else 10)+(if s.form>0 then 4 else 0)
    if not pool or pool.pool.mana<tax then eye(s,false)
    else pool.pool.mana-=tax;pool.nextPublish=0 end
   end
@@ -73167,10 +73870,10 @@ local function eye(m,s,rank)
   s.eyeToken=token
   while active[m]==s and s.eyeToken==token and m:GetAttribute("NejiEye") do
    local now=clock()
-   if now>=(m:GetAttribute("NejiEyeUntil") or math.huge) or s.session.pool.mana<=20 then blind(m);break end
+   if now>=(m:GetAttribute("NejiEyeUntil") or math.huge) or (not m:GetAttribute("Arena") and s.session.pool.mana<=20) then blind(m);break end
    if now>=s.nextDrain then
     s.nextDrain+=1
-    s.session.pool.mana-=10;s.session.nextPublish=0
+    if not m:GetAttribute("Arena") then s.session.pool.mana-=10;s.session.nextPublish=0 end
    end
    task.wait(.12)
   end
@@ -73665,7 +74368,7 @@ return Appearance
 				<Item class="ModuleScript" referent="RBXBA2ABFB004E34762BE8A9C81D13FBD8B">
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
-						<ProtectedString name="Source">--!strict
+						<ProtectedString name="Source"><![CDATA[--!strict
 local Metrics=require(script.Parent.SimulationMetrics)
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -73720,6 +74423,16 @@ function Progression.Publish(player: Player, skipEquipment:boolean?)
  end
  folder:SetAttribute("Revision", ((folder:GetAttribute("Revision") or 0) :: number) + 1)
 end
+function Progression.ArenaLevel(player:Player)
+ local data=records[player]
+ if not data then return end
+ data.Level=Config.MaxLevel
+ data.CurrentXP=0
+ require(script.Parent.ArenaService).restore(player,data)
+ Progression.Publish(player,true)
+ local match=Teams.GetState()
+ Progression.Changed:Fire(player,"Arena",0,if match then match.roundId else nil)
+end
 function Progression.ResetPlayer(player: Player)
  if folders[player] then
   for key in folders[player]:GetAttributes() do
@@ -73737,7 +74450,7 @@ end
 function Progression.AddXP(player: Player, amount: number): number
  local data = records[player]; if not data or not Economy.IsEligible(player) then return 0 end
  local levels, accepted = Rules.addXP(data, amount)
- if accepted &gt; 0 then
+ if accepted > 0 then
   local match = Teams.GetState()
   Progression.Publish(player,true); Progression.Changed:Fire(player, "XP", levels, if match then match.roundId else nil)
  end
@@ -73774,7 +74487,7 @@ function Progression.Start()
  levelUp.Parent = game:GetService("ReplicatedStorage")
  Progression.Changed.Event:Connect(function(player: Player, reason: string, levels: number, roundId: number?)
   local match, data, hero = Teams.GetState(), records[player], player.Character
-  if reason ~= "XP" or levels &lt;= 0 or not match or match.phase ~= "InProgress" or match.roundId ~= roundId then return end
+  if reason ~= "XP" or levels <= 0 or not match or match.phase ~= "InProgress" or match.roundId ~= roundId then return end
   if data and hero and hero:GetAttribute("RoundId") == roundId then Metrics.calls+=1; levelUp:FireAllClients(hero, data.Level, roundId) end
  end)
  Economy.GoldChanged.Event:Connect(function(player: Player, _balance: number, _delta: number, _reason: string, roundId: number?)
@@ -73784,6 +74497,7 @@ function Progression.Start()
  local function add(player: Player)
   local folder = Instance.new("Folder"); folder.Name = "HeroState"; folder.Parent = player; folders[player] = folder
   Progression.ResetPlayer(player)
+  if require(script.Parent.GameModeService).Layout().id=="Arena" then Progression.ArenaLevel(player) end
   player:GetAttributeChangedSignal("HeroId"):Connect(function() Progression.Publish(player) end)
  end
  Players.PlayerAdded:Connect(add)
@@ -73794,7 +74508,7 @@ function Progression.Start()
  for _, player in Players:GetPlayers() do add(player) end
 end
 return Progression
-</ProtectedString>
+]]></ProtectedString>
 						<string name="ScriptGuid">{A9F9FB00-C56D-4D75-BB03-A74495A72F89}</string>
 						<BinaryString name="AttributesSerialize"></BinaryString>
 						<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
@@ -74000,7 +74714,7 @@ local Shop = {}
 local sessions: { [Player]: Session } = {}
 local started = false
 function Shop.Availability(player: Player, requiresBase: boolean?): (Humanoid?, string?)
- if not Economy.IsEligible(player) then return nil, "Unavailable" end
+ if Teams.MatchMode()=="Arena" or not Economy.IsEligible(player) then return nil, "Unavailable" end
  local model = player.Character
  local match = Teams.GetState()
  if not model or not model:IsDescendantOf(workspace) or not match or model:GetAttribute("RoundId") ~= match.roundId
@@ -76174,6 +76888,7 @@ local Pacing = require(Shared.Game.MatchPacingRules)
 local Visuals = require(Shared.Config.VFXConfig)
 local Grid=require(script.Parent.UnitGrid)
 local Stream=require(script.Parent.NpcStream)
+local Arena=require(script.Parent.ArenaService)
 local MatchService = {}
 
 -- No reliable camera origin for spectators or during respawn. Let their client cull.
@@ -76252,7 +76967,7 @@ function MatchService.Publish()
 end
 local function eliminate(id: string, roundId: number)
 	local current = state; if not current then return end
-	if roundId ~= current.roundId then return end
+	if roundId ~= current.roundId or Mode.Layout().id=="Arena" then return end
 	if not Rules.eliminate(current, id, workspace:GetServerTimeNow()) then return end
 	Teams.Eliminate(id); AI.RemoveTeam(id)
 	if current.phase == "Finished" then
@@ -76321,6 +77036,18 @@ function MatchService.Start(arrivals: {Player}?)
 	-- attacks; process each due phase at most once with current server time.
 	local function buildBattlefield()
 		Mode.SetLayout(Teams.MatchMode())
+		if Mode.Layout().id=="Arena" then
+			local players={}
+			for _,p in Players:GetPlayers() do
+				if Teams.IsParticipant(p) then
+					table.insert(players,p)
+					Progression.ArenaLevel(p)
+				end
+			end
+			Arena.start(arena,replicated,initial,players)
+			replicated:SetAttribute("MatchMode","Arena")
+			return
+		end
 		local valley = Mode.Layout().id == "SingleLane"
 		if valley then
 			-- Freeze eligibility with the starting roster, before clients draw the map.
@@ -76338,15 +77065,53 @@ function MatchService.Start(arrivals: {Player}?)
 	local totalMs, peakMs = 0, 0
 	local nextMetrics=0
 	local clockStart, peakStep = os.clock(), 0
+	local again=Instance.new("RemoteEvent")
+	again.Name="ArenaReturn"
+	again.Parent=replicated
+	local votes:{[Player]:boolean}={}
+	local function resetArena(replay:boolean)
+		if initial.phase~="Finished" or Mode.Layout().id~="Arena" then return end
+		Arena.clear()
+		Mode.SetLayout(require(Shared.Config.Battlefields).DefaultMode)
+		initial.roundId+=1
+		initial.phase="WaitingForPlayers"
+		initial.startedAt,initial.finishedAt,initial.preparationEnds=0,0,0
+		initial.teams=Rules.new(initial.order).teams
+		initial.winner=nil
+		replicated:SetAttribute("MatchMode",nil)
+		replicated:SetAttribute("ReplayVotes",nil)
+		table.clear(votes)
+		Bases.Reset(initial.roundId)
+		Teams.Reset(initial.roundId)
+		MatchService.ResetProgression()
+		local host=Teams.Host()
+		if replay and host then Teams.SetLobbyMode(host,"Arena"); Teams.StartLobby(host) end
+		MatchService.Publish()
+	end
+	again.OnServerEvent:Connect(function(p:Player,replay:any,epoch:any)
+		if typeof(replay)~="boolean" or epoch~=initial.roundId or initial.phase~="Finished" or Mode.Layout().id~="Arena" or not Teams.IsParticipant(p) then return end
+		if not replay and p==Teams.Host() then resetArena(false);return end
+		votes[p]=replay
+		local count=0
+		for _,member in Players:GetPlayers() do if votes[member] then count+=1 end end
+		replicated:SetAttribute("ReplayVotes",count)
+		if count>=2 and count==Teams.Count() then resetArena(true) end
+	end)
 	RunService.Heartbeat:Connect(function(dt)
 		Metrics.frame(dt)
 		peakStep = math.max(peakStep, dt)
 		local current = state; if not current then return end
 		local now = workspace:GetServerTimeNow()
+		if Mode.Layout().id=="Arena" and current.phase=="Finished" and now>=current.finishedAt+25 then resetArena(false) end
 		Teams.Update(now)
 		local ready = if Mode.RequiresHeroSelection() then Teams.LobbyStarted()
 			elseif Mode.IsSoloTest() then Teams.Count() >= 1 else Teams.Ready(Mode.MinimumPerTeam())
 		local eligible = if ready then Teams.Count() else 0
+		if Teams.MatchMode()=="Arena" and eligible<2 and current.phase~="InProgress" and current.phase~="Finished" and Teams.LobbyStarted() then
+			-- Re-open slots if the second participant leaves during the draft.
+			Teams.Reopen()
+			eligible=0
+		end
 		local heroesReady = not Mode.RequiresHeroSelection() or Heroes.AllReady()
 		if Rules.advance(current, now, eligible, Mode.MinimumPlayers(), Config.PreparationTime, MinionConfig.FirstWaveDelay, heroesReady) then
 			if current.phase == "InProgress" then
@@ -76358,11 +77123,29 @@ function MatchService.Start(arrivals: {Player}?)
 				phase, cycleStart = phases + 1, 0
 				Teams.BeginCombat()
 				Damage.SetEnabled(true)
-				AI.SetRunning(true)
+				AI.SetRunning(layout.id~="Arena")
 				if layout.id == "SingleLane" then Guards.Start(arena, current.roundId) end
-				DefenseSight.Start(arena)
+				if layout.id~="Arena" then DefenseSight.Start(arena) end
 			end
 			MatchService.Publish()
+		end
+		if Mode.Layout().id=="Arena" then
+			if current.phase=="InProgress" then
+				if Arena.step(now) then
+					Arena.finish(current)
+					Damage.SetEnabled(false)
+					Strike.reset()
+					Ability.Reset()
+					Fighters.Reset()
+					Teams.Finish()
+					MatchService.Publish()
+				else
+					Strike.update(now)
+				end
+			end
+			Stream.update(now)
+			if now>=nextMetrics then nextMetrics=now+1;Metrics.publish(replicated,Grid.count()) end
+			return
 		end
 		-- Contact uses current positions even between two lane navigation phases.
 		if current.phase == "InProgress" then
@@ -78578,7 +79361,12 @@ local function values(player: Player): Resource.Values
  local rest=if character and stats.RestMana>0 and GearPrice.resting(character,now) then stats.RestMana else 0
  local penalty=if character and ((character:GetAttribute("ReceiverUntil") or 0)::number)>now then .5 else 1
  result.regen=(stats.ManaRegen+rest)*penalty*(if character and (character:GetAttribute("SpiritUntil") or 0)>workspace:GetServerTimeNow() then 1.25 else 1)
-	result.maxMana=stats.MaxMana
+	if character and character:GetAttribute("Arena") then
+  local A=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
+  local rate=A.regen((character:GetAttribute("ArenaCombat") or 0)>now,A.protected(character))
+  if rate>0 then result.regen=stats.MaxMana*rate*penalty end
+ end
+ result.maxMana=stats.MaxMana
  result.strength=stats.Strength;result.rawStrength=stats.RawStrength;result.agility=stats.Agility;result.rawAgility=stats.RawAgility
 	return result
 end
@@ -81368,6 +82156,11 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
  if event.kind=="Minion" and minion and not Teams.IsNeutral(event.model) then
   Rules.shareLane(plan,minion.Gold,if Mode.Layout().id=="Classic" then Config.ClassicShare else Config.SingleLaneShare)
  end
+ local arena=Mode.Layout().id=="Arena"
+ if arena then
+  if event.kind~="Hero" or not event.victimUserId or event.at>=state.startedAt+require(Shared.Game.ArenaRules).Duration then return end
+  require(script.Parent.ArenaService).death(event,plan,recipients)
+ end
  local killer = event.killer
  if event.kind == "Hero" and killer and killer.teamId ~= event.teamId then
   local attacker = if killer.userId then recipients[killer.userId] else nil
@@ -81384,8 +82177,8 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
     elseif event.kind=="Minion" and grant.MinionKills>0 and event.minionType~="Guard" then (if Teams.IsNeutral(event.model) then 40 else 20) else 0
    if gain>0 then Equipment.restore(model,gain) end
   end
-  if grant.XP > 0 then Progression.AddXP(player, grant.XP) end
-  if grant.Gold > 0 then
+  if not arena and grant.XP > 0 then Progression.AddXP(player, grant.XP) end
+  if not arena and grant.Gold > 0 then
    local credited = Economy.AddGold(player, grant.Gold, if grant.Assists > 0 then "Assist" elseif event.kind=="Minion" and grant.MinionKills==0 then "LaneShare" else "Kill")
    if grant.MinionKills > 0 and credited > 0 then
     Metrics.calls+=1; lastHitGold:FireClient(player, event.position, credited, event.roundId)
@@ -81769,7 +82562,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
  if id=="PerfectSusanoo" then return false,"Сначала нужен источник чакры хвостатого" end
  if id=="KirinBoost" and s.boosts>=2 then return false,"Гроза уже усилена дважды" end
  local cost=if secondAmeno or toggle or id=="SasukeModeOff" then 0 else D.cost(id,rank)
- if opening then cost+=opening.mana end
+ if opening and not s.model:GetAttribute("Arena") then cost+=opening.mana end
  if id=="CompleteSusanoo" then cost+=pool.pool.maximum*.25 end
  cost=GearPrice.price(s.model,id,cost)
  if pool.pool.mana<cost then return false,"Недостаточно чакры" end
@@ -81909,7 +82702,7 @@ function Service.Update(now:number)
    if s.mode==0 then off(s) end
   end
   if pool then
-   local drain=(if s.mode>0 then 10 else 0)+(if s.mode>=2 then 2 else 0)+(if s.form==1 then 4 else 0)
+   local drain=(if s.model:GetAttribute("Arena") then 0 else (if s.mode>0 then 10 else 0)+(if s.mode>=2 then 2 else 0))+(if s.form==1 then 4 else 0)
    pool.pool.mana=math.max(0,pool.pool.mana-drain*dt)
    if pool.pool.mana<=0 and drain>0 then off(s) end
   end
@@ -83072,6 +83865,8 @@ local Rules = require(Shared.Game.MatchState)
 local Roster = require(Shared.Game.MatchRoster)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Mode = require(script.Parent.GameModeService)
+local Arena=require(script.Parent.ArenaService)
+local A=require(Shared.Game.ArenaRules)
 local TeamService = {}
 local neutral: { [Model]: boolean } = setmetatable({}, { __mode = "k" })
 function TeamService.RegisterNeutral(model: Model) neutral[model] = true end
@@ -83116,6 +83911,7 @@ end
 function TeamService.StartLobby(player: Player): boolean
 	local members = roster
 	if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return false end
+	if members.mode=="Arena" and Roster.connectedCount(members)<2 then return false end
 	Roster.lock(members)
 	publishLobby()
 	return true
@@ -83209,17 +84005,31 @@ function TeamService.IsSpawnReady(player: Player): boolean
 		and model ~= nil and model:GetAttribute("HeroId") == player:GetAttribute("HeroId") and humanoid ~= nil and humanoid.Health > 0
 end
 local function placeAtSpawn(player: Player, character: Model)
+	if Mode.Layout().id=="Arena" then
+		local root=character:FindFirstChild("HumanoidRootPart")
+		Arena.place(player,character,root~=nil and root:GetAttribute("LobbyFrozen")==true)
+		return
+	end
 	local respawn = player.RespawnLocation
 	if respawn then character:PivotTo(respawn.CFrame + Vector3.new(0, 4, 0)) end
+end
+local function individual(p:Player,match:Rules.State)
+	local id=A.team(p.UserId)
+	match.teams[id]={active=true,count=1}
+	p.Neutral=true
+	p:SetAttribute("TeamId",id)
+	local m=p.Character
+	if m then m:SetAttribute("TeamId",id);m:SetAttribute("Arena",true) end
 end
 function TeamService.BeginCombat()
 	for _, player in Players:GetPlayers() do
 		local model = player.Character
 		if model and TeamService.IsParticipant(player) then
+			if Mode.Layout().id=="Arena" then individual(player,assert(state)) end
 			local root = model:FindFirstChild("HumanoidRootPart")
 			if root and root:IsA("BasePart") and root:GetAttribute("LobbyFrozen") then
 				-- SingleLane moves the fountains after heroes load in the lobby.
-				if Mode.Layout().id == "SingleLane" then placeAtSpawn(player, model) end
+				if Mode.Layout().id ~= "Classic" then placeAtSpawn(player, model) end
 				root.Anchored = false; root:SetAttribute("LobbyFrozen", nil)
 			end
 			model:SetAttribute("CombatDisabled", false)
@@ -83261,6 +84071,7 @@ local function characterAdded(player: Player, character: Model)
 	for _, item in character:GetDescendants() do collision(item) end
 	descendants[player] = character.DescendantAdded:Connect(collision)
 	local id = player:GetAttribute("TeamId")
+	if Mode.Layout().id=="Arena" then character:SetAttribute("Arena",true) end
 	character:SetAttribute("TeamId", id); character:SetAttribute("EntityKind", "Hero")
 	task.spawn(function()
 		local humanoid = character:WaitForChild("Humanoid", 10)
@@ -83280,7 +84091,7 @@ local function characterAdded(player: Player, character: Model)
 			if epoch == current.roundId and player.Character == character and canSpawn(player) then
 				local now = workspace:GetServerTimeNow()
 				local elapsed = Pacing.elapsed(current.phase, current.startedAt, now)
-				pending[player] = now + Pacing.respawn(elapsed)
+				pending[player] = now + (if Mode.Layout().id=="Arena" then A.respawn(A.Duration-elapsed) else Pacing.respawn(elapsed))
 				player:SetAttribute("RespawnAt", pending[player])
 			end
 		end)
@@ -83314,6 +84125,7 @@ local function add(player: Player)
 		local spawn = teamPoints:FindFirstChild("Hero")
 		assert(spawn and spawn:IsA("SpawnLocation"), "Hero spawn missing for " .. id)
 		player.RespawnLocation = spawn
+		if Mode.Layout().id=="Arena" then individual(player,current) end
 		pending[player] = workspace:GetServerTimeNow()
 	else
 		-- Roblox permits clearing these object references; the API definitions omit nil.
@@ -83402,6 +84214,11 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 	end
 	Players.PlayerAdded:Connect(add)
 	Players.PlayerRemoving:Connect(function(player)
+		if Mode.Layout().id=="Arena" then
+			Arena.leave()
+			local side=match.teams[A.team(player.UserId)]
+			if side then side.active=false end
+		end
 		local wasAssigned = roster ~= nil and Roster.teamOf(roster, player.UserId) ~= nil
 		if roster then
 			local reserve = match.phase == "InProgress" or player:GetAttribute("HeroChosenRound") == match.roundId
@@ -83430,10 +84247,17 @@ end
 function TeamService.Reset(roundId: number)
 	local current = state; assert(current and current.roundId == roundId)
 	if roundId <= resetRound then return end; resetRound = roundId
+	local previous=roster
 	table.clear(pending); roster = Roster.new(current.order, Mode.TeamCapacity())
 	for _, team in current.teams do team.count = 0 end
 	local players = Players:GetPlayers()
-	table.sort(players, function(a: Player, b: Player) return a.UserId < b.UserId end)
+	table.sort(players, function(a: Player, b: Player)
+		local first=previous and previous.members[a.UserId]
+		local second=previous and previous.members[b.UserId]
+		if first and second then return first.arrival<second.arrival end
+		if first or second then return first~=nil end
+		return a.UserId<b.UserId
+	end)
 	for _, player in players do
 		player:SetAttribute("RespawnAt", nil)
 		if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
@@ -83441,8 +84265,22 @@ function TeamService.Reset(roundId: number)
 		local character = player.Character
 		if character then character:SetAttribute("CombatDisabled", true); character:Destroy(); player.Character = nil end
 		player:SetAttribute("RoundId", roundId)
+		player:SetAttribute("HeroChosenRound",nil)
 		add(player)
 	end
+end
+function TeamService.Reopen()
+	local members=roster
+	if not members then return end
+	members.locked=false
+	for id,m in members.members do
+		if not m.connected then Roster.leave(members,id,true) end
+	end
+	publishLobby()
+end
+function TeamService.Host():Player?
+	local id=if roster then Roster.host(roster) else nil
+	return if id then Players:GetPlayerByUserId(id) else nil
 end
 return TeamService
 ]]></ProtectedString>
@@ -84695,6 +85533,12 @@ function Paths.cast(c:any):boolean
 		Fighters.LockCast(c.fighter,now()+2.33);c.emit(id,if (c.source:GetAttribute("NarakaUntil") or 0)>now() then c.source:GetAttribute("NarakaPosition") else c.root.Position,18,2.33,nil)
 		task.delay(2.33,function()
 			if not c.alive() then return end
+			if c.source:GetAttribute("Arena") then
+				-- No allies in free-for-all. The uninterrupted ritual restores the caster.
+				local hp=c.fighter.humanoid
+				hp.Health=math.min(hp.MaxHealth,hp.Health+.45*hp.MaxHealth)
+				return
+			end
 			for _,p in reviveTargets(c) do
 				if p.Parent==Players and p:GetAttribute("RespawnAt") and p:GetAttribute("TeamId")==Teams.GetId(c.source) then
 					Teams.RequestHeroSpawn(p)
@@ -84971,9 +85815,9 @@ function Service.Start()
 						visual("KakashiMangekyo",model,pos,pos,0,0,nil)
 					end
 				end
-				local cost=(if advanced then 12 else 10)*dt
+				local cost=(if model:GetAttribute("Arena") then 0 elseif advanced then 12 else 10)*dt
 				resource.pool.mana=math.max(0,resource.pool.mana-cost)
-				if resource.pool.mana<=0 then eyesOff(model);resource.nextPublish=0 end
+				if resource.pool.mana<=0 and cost>0 then eyesOff(model);resource.nextPublish=0 end
 			end
 			local expires=model:GetAttribute("RaikiriUntil")
 			if typeof(expires)=="number" and expires<=clock() then charge(model,false) end
@@ -85128,7 +85972,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	if not noCD and ((source:GetAttribute("Ready_"..id) or 0) :: number)>now then return false,"Cooldown" end
 	if opening and not noCD and ((source:GetAttribute("Ready_"..opening.key) or 0) :: number)>now then return false,"Cooldown" end
-	local mana=D.cost(spell,rank,eye)+(if opening then opening.mana else 0)
+	local mana=D.cost(spell,rank,eye)+(if opening and not source:GetAttribute("Arena") then opening.mana else 0)
 	mana=GearPrice.price(source,id,mana)
  if session.pool.mana<mana then return false,"Mana" end
 	local origin=fighter.root.Position
@@ -86770,7 +87614,7 @@ function Service.Start()
 			if profile and advanced~=(model:GetAttribute("ObitoMangekyo")==true) then
 				model:SetAttribute("ObitoMangekyo",if advanced then true else nil)
 			end
-			local rate=if model:GetAttribute("ObitoMangekyo") then 12 else 10
+			local rate=if model:GetAttribute("Arena") then 0 elseif model:GetAttribute("ObitoMangekyo") then 12 else 10
 			if s.phase then
 				s.phase.step()
 				if clock()>=(s.cleanseAt or 0) then
@@ -86783,7 +87627,7 @@ function Service.Start()
 				rate+=4+pool.pool.maximum*(if rank>=4 then .032 else .04)
 			end
 			pool.pool.mana=math.max(0,pool.pool.mana-dt*rate)
-			if pool.pool.mana<=D.ChakraReserve then
+			if pool.pool.mana<=D.ChakraReserve and (rate>0 or s.entry) then
 				leave(s,nil)
 				endPhase(s,true)
 				model:SetAttribute("ObitoEye",nil)
@@ -86828,7 +87672,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		source:SetAttribute("ObitoEye",true)
 		source:SetAttribute("Ready_"..opening.key,if noCD then now else now+forestCooldown(source,now,opening.cd))
 	end
-	local eyeFee=if opening then opening.mana else 0
+	local eyeFee=if opening and not source:GetAttribute("Arena") then opening.mana else 0
 	if id=="RinneStatue" or id=="ReceiverStance" then
 		local ok,reason=Nagato.TryCast(player,id,now,value,eyeFee)
 		if ok then
@@ -87595,9 +88439,9 @@ function Service.Start()
 			local profile=Progress.Get(s.player)
 			if not pool or not profile then continue end
 			if model:GetAttribute("MadaraEye") then
-				local cost=ticks*((if (profile.Learned.MadaraEye or 0)>=3 then 12 else 10)+(if model:GetAttribute("MadaraForm")==1 then 4 else 0))
+				local cost=ticks*((if model:GetAttribute("Arena") then 0 elseif (profile.Learned.MadaraEye or 0)>=3 then 12 else 10)+(if model:GetAttribute("MadaraForm")==1 then 4 else 0))
 				pool.pool.mana=math.max(0,pool.pool.mana-cost);pool.nextPublish=0
-				if pool.pool.mana<=0 then closeEye(s) end
+				if pool.pool.mana<=0 and cost>0 then closeEye(s) end
 			end
 
 		end
@@ -87648,7 +88492,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 			end
 		end
 		end
-	local cost=D.cost(id,rank,pool.pool.maximum,eye,#avatars)
+	local cost=D.cost(id,rank,pool.pool.maximum,eye or model:GetAttribute("Arena")==true,#avatars)
 	cost=GearPrice.price(model,id,cost)
 	if not D.canPay(id,pool.pool.mana,cost,pool.pool.maximum) then return false,"Mana" end
 	local origin=f.root.Position
@@ -338028,7 +338872,283 @@ return Ground
 						<string name="Name">ValleyGround</string>
 					</Properties>
 				</Item>
-			</Item>
+			<Item class="ModuleScript" referent="RBX76263BFAAE0C5F49D7C4A159974562EA">
+<Properties>
+<string name="Name">ArenaService</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- One match per server. Uses the regular damage ledger, roster and match clock.
+local Players=game:GetService("Players")
+local Http=game:GetService("HttpService")
+local Shared=game.ReplicatedStorage.Shared
+local A=require(Shared.Game.ArenaRules)
+local origin=require(Shared.Config.MapConfig).Origin+Vector3.yAxis
+local Arena={}
+local board:{[number]:any}={}
+local hits:{[Model]:{[number]:{amount:number,time:number}}}=setmetatable({},{__mode="k"}) :: any
+local state:Folder
+local world:Folder
+local saved:{Instance}={}
+local radius,deadline,nextStep,lastStep,scrollAt,nextPublish=0,0,0,0,0,0
+local target:number?=nil
+local pickup:Vector3?=nil
+local buff=0
+local dirty=false
+local running=false
+local function point(i:number,n:number,r:number):Vector3
+ local a=2*math.pi*i/n
+ return origin+Vector3.new(math.cos(a)*r,0,math.sin(a)*r)
+end
+local function alive(p:Player):(Model?,Humanoid?,BasePart?)
+ local m=p.Character
+ local h=m and m:FindFirstChildOfClass("Humanoid")
+ local root=m and m:FindFirstChild("HumanoidRootPart")
+ if m and h and h.Health>0 and root and root:IsA("BasePart") then return m,h,root end
+ return nil,nil,nil
+end
+local function publish():number?
+ local list={}
+ for _,row in board do
+  if Players:GetPlayerByUserId(row.id) then table.insert(list,row) end
+ end
+ local winner=A.rank(list)
+ if #list==1 then winner=list[1].id end
+ target=A.hunted(list)
+ state:SetAttribute("Hunted",target)
+ state:SetAttribute("Standings",Http:JSONEncode(list))
+ dirty=false
+ return winner
+end
+function Arena.clear()
+ running=false
+ table.clear(board)
+ table.clear(hits)
+ if world then
+  local ground=world:FindFirstChild("Ground")
+  if ground and ground:GetAttribute("ArenaGround") then ground:Destroy() end
+  for _,obj in saved do obj.Parent=world end
+  table.clear(saved)
+  world:SetAttribute("BattlefieldMode",nil)
+  world:SetAttribute("BattlefieldReady",nil)
+  world:SetAttribute("ArenaRadius",nil)
+ end
+ if state then
+  for _,key in {"ArenaEnds","Hunted","Standings","ScrollAt","ScrollPosition","ScrollType","ArenaNotice","NoticeAt","ArenaCall","LastScorer"} do state:SetAttribute(key,nil) end
+ end
+end
+local function wall(folder:Folder,frame:CFrame,size:Vector3)
+ local p=Instance.new("Part")
+ p.Name="ArenaWall"
+ p.Anchored=true
+ p.CanTouch=false
+ p.Transparency=1
+ p.CFrame=frame
+ p.Size=size
+ p.Parent=folder
+end
+function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player})
+ world,state=map,replica
+ radius=A.radius(#participants)
+ deadline=match.startedAt+A.Duration
+ lastStep=match.startedAt
+ nextStep,nextPublish,scrollAt=0,0,lastStep+A.interval(A.Duration)
+ pickup=nil
+ running=true
+ for _,name in {"Bases","Decorations","Ground"} do
+  local part=map:FindFirstChild(name)
+  if part then table.insert(saved,part);part.Parent=game.ServerStorage end
+ end
+ local stadium=Instance.new("Folder")
+ stadium.Name="Ground"
+ stadium:SetAttribute("ArenaGround",true)
+ local floor=Instance.new("Part")
+ floor.Name="Arena"
+ floor.Material=Enum.Material.Sand
+ floor.Anchored=true
+ floor.Size=Vector3.new(2*radius+6,2,2*radius+6)
+ floor.CFrame=CFrame.new(origin-Vector3.yAxis)
+ floor.Color=Color3.fromRGB(164,125,89)
+ floor.Parent=stadium
+ for i=1,32 do
+  local cf=CFrame.new(origin)*CFrame.Angles(0,math.pi*2*i/32,0)
+  wall(stadium,cf*CFrame.new(0,18,-radius-1),Vector3.new(radius*.21,44,3))
+ end
+ for i=1,6 do
+  local cf=CFrame.new(origin)*CFrame.Angles(0,math.pi*i/3+math.pi/6,0)*CFrame.new(0,2.6,-radius*.59)
+  wall(stadium,cf*CFrame.Angles(0,.27,0),Vector3.new(9,5.2,6))
+ end
+ stadium.Parent=map
+ map:SetAttribute("ArenaRadius",radius)
+ map:SetAttribute("BattlefieldMode","Arena")
+ map:SetAttribute("BattlefieldReady",true)
+ state:SetAttribute("ArenaEnds",deadline)
+ state:SetAttribute("ScrollAt",scrollAt)
+ table.sort(participants,function(a,b) return a.UserId<b.UserId end)
+ for i,p in participants do
+  board[p.UserId]={id=p.UserId,name=p.DisplayName,hero=p:GetAttribute("HeroId"),k=0,d=0,a=0,damage=0,
+   absorbed=0,hunts=0,streak=0,best=0,combo=0,last=-100,spawn=i}
+ end
+ publish()
+end
+function Arena.restore(p:Player,profile:any)
+ local row=board[p.UserId]
+ if row then profile.TotalKills=row.k;profile.TotalDeaths=row.d;profile.Assists=row.a end
+end
+function Arena.place(p:Player,m:Model,initial:boolean)
+ local row=board[p.UserId]
+ if not running or not row then return end
+ local now=workspace:GetServerTimeNow()
+ local r=A.zone(radius,deadline-now)*.83
+ local candidates=Players:GetPlayers()
+ local best=point(row.spawn,#candidates,r)
+ if not initial then
+  local score=-1
+  -- Between cover sectors, even when the safe zone crosses the rocks.
+  for i=1,12 do
+   local pos=point(i-.5,12,r)
+   local nearest=math.huge
+   for _,other in candidates do
+    if other==p then continue end
+    local _,_,root=alive(other)
+    if root then nearest=math.min(nearest,(root.Position-pos).Magnitude) end
+   end
+   if nearest>score then score=nearest;best=pos end
+  end
+ end
+ m:PivotTo(CFrame.lookAt(best+4*Vector3.yAxis,origin+4*Vector3.yAxis))
+ m:SetAttribute("ArenaShield",now+A.SpawnShield)
+end
+function Arena.hit(attacker:Model,victim:Model,amount:number,blocked:number,now:number)
+ if not running or now>=deadline then return end
+ local player=Players:GetPlayerFromCharacter(attacker)
+ local id=if player then player.UserId else attacker:GetAttribute("SummonOwner")
+ local owner=if typeof(id)=="number" then board[id] else nil
+ local enemy=Players:GetPlayerFromCharacter(victim)
+ if not enemy or not owner or enemy.UserId==id then return end
+ local row=board[enemy.UserId]
+ if not row then return end
+ local p=player or Players:GetPlayerByUserId(owner.id)
+ if p and p.Character then
+  p.Character:SetAttribute("ArenaShield",nil)
+  if (p.Character:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then p.Character:SetAttribute("ArenaCombat",now+A.Rest) end
+ end
+ if (victim:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then victim:SetAttribute("ArenaCombat",now+A.Rest) end
+ owner.damage+=amount
+ row.absorbed+=math.max(0,blocked)
+ local recent=hits[victim] or {}
+ hits[victim]=recent
+ local hit=recent[owner.id]
+ recent[owner.id]={amount=amount+(if hit and now-hit.time<=10 then hit.amount else 0),time=now}
+ dirty=true
+end
+local function heal(p:Player?,hp:number,mana:number)
+ if not p then return end
+ local m,h=alive(p)
+ if not m or not h then return end
+ h.Health=math.min(h.MaxHealth,h.Health+h.MaxHealth*hp)
+ if mana>0 then
+  require(script.Parent.EquipmentEffects).restore(m,((m:GetAttribute("MaxMana") or 0)::number)*mana)
+ end
+end
+function Arena.death(event:any,plan:any,recipients:{[number]:Player})
+ local now=event.at
+ if not running or now>=deadline or event.kind~="Hero" or not board[event.victimUserId] then return end
+ local victim=board[event.victimUserId]
+ local recent=hits[event.model] or {}
+ hits[event.model]=nil
+ local hp=event.model:FindFirstChildOfClass("Humanoid")
+ victim.d+=1
+ victim.streak,victim.combo,victim.last=0,0,-100
+ for id,grant in plan do
+  local row=board[id]
+  if not row or id==victim.id then continue end
+  if grant.Kills>0 then
+   local bounty=target==victim.id
+   A.kill(row,now)
+   if bounty then row.hunts+=1 end
+   heal(recipients[id],if bounty then .5 else .25,.4)
+   local combo=A.Combos[math.min(row.combo,6)]
+   local title=A.Titles[row.streak]
+   local text=if bounty then "Охота завершена" elseif title then title else combo
+   if text~="" then
+    state:SetAttribute("ArenaCall",if combo~="" then combo elseif bounty then "Shutdown" else "Killing spree")
+    state:SetAttribute("LastScorer",row.id)
+    state:SetAttribute("ArenaNotice",row.name.."  ·  "..text..(if title and combo~="" then "  ·  "..combo else ""))
+    state:SetAttribute("NoticeAt",now)
+   end
+  elseif grant.Assists>0 then
+   row.a+=1
+   local contribution=recent[id]
+   heal(recipients[id],if hp and contribution and contribution.amount>=hp.MaxHealth*.3 then .1 else 0,.15)
+  end
+ end
+ publish()
+end
+local function roll(now:number)
+ local pos=point(math.random(1,8),8,if math.random()<.3 then 0 else radius*.36)
+ pickup=pos
+ buff=math.random(1,#A.Scrolls)
+ state:SetAttribute("ScrollPosition",pos)
+ state:SetAttribute("ScrollType",buff)
+end
+local function schedule(now:number)
+ pickup=nil
+ state:SetAttribute("ScrollPosition",nil)
+ scrollAt=now+A.interval(deadline-now)
+ state:SetAttribute("ScrollAt",scrollAt)
+end
+function Arena.step(now:number):boolean
+ if not running then return false end
+ if now>=deadline then return true end
+ if now<nextStep then return false end
+ nextStep=now+.1
+ local dt=math.min(now-lastStep,.5)
+ lastStep=now
+ local zone=A.zone(radius,deadline-now)
+ if not pickup and now>=scrollAt-A.Warning then roll(now) end
+ if now>=scrollAt+A.PickupTime then schedule(scrollAt) end
+ for _,p in Players:GetPlayers() do
+  local m,h,root=alive(p)
+  if not m or not h or not root or not board[p.UserId] then continue end
+  if m:GetAttribute("ArenaBuff") and (m:GetAttribute("ArenaBuffUntil") or 0)<=now then
+   m:SetAttribute("ArenaBuff",nil)
+   require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
+  end
+  if m:GetAttribute("ObitoRealm") or m:GetAttribute("KakashiDimension") then continue end
+  local delta=(root.Position-origin)*Vector3.new(1,0,1)
+  if delta.Magnitude>radius+1 or root.Position.Y<origin.Y-8 then
+   local offset=if delta.Magnitude>0 then delta.Unit*(zone-6) else Vector3.zero
+   m:PivotTo(CFrame.new(origin+offset+Vector3.yAxis*4))
+  end
+  if deadline-now<=A.Final and delta.Magnitude>zone then
+   h.Health=math.max(0,h.Health-h.MaxHealth*.09*dt)
+   m:SetAttribute("ArenaCombat",now+A.Rest)
+  elseif (m:GetAttribute("ArenaCombat") or 0)<=now and h.Health<h.MaxHealth then
+   heal(p,.03*dt,0)
+  end
+  if h.Health>0 and pickup and now>=scrollAt and (root.Position-pickup).Magnitude<=6 and not m:GetAttribute("ObitoPhase") then
+   m:SetAttribute("ArenaBuff",if buff==3 then nil else buff)
+   m:SetAttribute("ArenaBuffUntil",now+A.PickupTime)
+   if buff==3 then heal(p,.4,0) end
+   require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
+   schedule(scrollAt)
+  end
+ end
+ if dirty and now>=nextPublish then nextPublish=now+.5;publish() end
+ return false
+end
+function Arena.finish(match:any)
+ running=false
+ local id=publish()
+ match.phase="Finished"
+ match.finishedAt=deadline
+ match.winner=if id then A.team(id) else nil
+end
+function Arena.leave() dirty=true end
+return Arena
+]]></ProtectedString>
+</Properties>
+</Item>
+</Item>
 		</Item>
 	</Item>
 	<Item class="ServerStorage" referent="RBX85A9F897B82F4B6CB5F030D2626D818D">

@@ -148,9 +148,9 @@ function Service.Start()
 						visual("KakashiMangekyo",model,pos,pos,0,0,nil)
 					end
 				end
-				local cost=(if advanced then 12 else 10)*dt
+				local cost=(if model:GetAttribute("Arena") then 0 elseif advanced then 12 else 10)*dt
 				resource.pool.mana=math.max(0,resource.pool.mana-cost)
-				if resource.pool.mana<=0 then eyesOff(model);resource.nextPublish=0 end
+				if resource.pool.mana<=0 and cost>0 then eyesOff(model);resource.nextPublish=0 end
 			end
 			local expires=model:GetAttribute("RaikiriUntil")
 			if typeof(expires)=="number" and expires<=clock() then charge(model,false) end
@@ -305,7 +305,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	local noCD=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
 	if not noCD and ((source:GetAttribute("Ready_"..id) or 0) :: number)>now then return false,"Cooldown" end
 	if opening and not noCD and ((source:GetAttribute("Ready_"..opening.key) or 0) :: number)>now then return false,"Cooldown" end
-	local mana=D.cost(spell,rank,eye)+(if opening then opening.mana else 0)
+	local mana=D.cost(spell,rank,eye)+(if opening and not source:GetAttribute("Arena") then opening.mana else 0)
 	mana=GearPrice.price(source,id,mana)
  if session.pool.mana<mana then return false,"Mana" end
 	local origin=fighter.root.Position

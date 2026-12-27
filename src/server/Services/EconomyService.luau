@@ -20,7 +20,7 @@ function Economy.CanAfford(player: Player, amount: number): boolean
  return balances[player] ~= nil and Rules.validAmount(amount) and Economy.GetGold(player) >= amount
 end
 function Economy.AddGold(player: Player, amount: number, reason: string): number
- if not Economy.IsEligible(player) or balances[player] == nil then return 0 end
+ if Teams.MatchMode()=="Arena" or not Economy.IsEligible(player) or balances[player] == nil then return 0 end
  local before = balances[player]
  local after = Rules.balanceAfter(before, amount, false); if not after then return 0 end
  balances[player] = after

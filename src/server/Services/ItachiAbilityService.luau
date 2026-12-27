@@ -206,7 +206,7 @@ function I.TryCast(player,id,now,target)
  local opening=Kit.eyeActivation("Itachi",id,eyeRank,m:GetAttribute("ItachiEye")==true)
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and ((m:GetAttribute("Ready_"..D.key(id)) or 0)>now or (opening and (m:GetAttribute("Ready_"..opening.key) or 0)>now)) then return false,"Cooldown" end
- local price=D.cost(id,rank,m)+(if opening then opening.mana else 0)
+ local price=D.cost(id,rank,m)+(if opening and not m:GetAttribute("Arena") then opening.mana else 0)
  price=GearPrice.price(m,id,price)
  if resource.pool.mana<price then return false,"Mana" end
  resource.pool.mana-=price;resource.nextPublish=0
@@ -237,7 +237,7 @@ local function update()
    local ms=profile and (profile.Learned.ItachiEye or 0)>=3
    m:SetAttribute("ItachiMS",ms)
    local pool=Resource.Get(s.player)
-   local tax=10+(if ms then 2 else 0)+(if s.form>0 then 4 else 0)
+   local tax=(if m:GetAttribute("Arena") then 0 elseif ms then 12 else 10)+(if s.form>0 then 4 else 0)
    if not pool or pool.pool.mana<tax then eye(s,false)
    else pool.pool.mana-=tax;pool.nextPublish=0 end
   end

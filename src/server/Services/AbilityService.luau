@@ -112,7 +112,10 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
 			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,direction=direction,ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
-		if ok and player.Character then player.Character:SetAttribute("ForestRevealUntil",now+2) end
+		if ok and player.Character then
+			player.Character:SetAttribute("ForestRevealUntil",now+2)
+			if player.Character:GetAttribute("ArenaShield") then player.Character:SetAttribute("ArenaShield",nil) end
+		end
 		return ok,reason
 	end
 	if not allowed then return result(false,"RateLimited") end
@@ -131,6 +134,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local instance=character :: Instance
 	if not instance:IsA("Model") or instance~=player.Character then return result(false,"Malformed") end
 	local model=instance :: Model
+	if model:GetAttribute("Arena") and typeof(target)=="Instance" and target:IsA("Model") and target~=model and (target:GetAttribute("ArenaShield") or 0)>now then return result(false,"Target") end
 	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
 	if ((model:GetAttribute("ItemSilenceUntil") or 0) :: number)>now then return result(false,"Безмолвие") end
 	if ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>now then return result(false,"Stunned") end

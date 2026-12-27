@@ -35,6 +35,7 @@ local Pacing = require(Shared.Game.MatchPacingRules)
 local Visuals = require(Shared.Config.VFXConfig)
 local Grid=require(script.Parent.UnitGrid)
 local Stream=require(script.Parent.NpcStream)
+local Arena=require(script.Parent.ArenaService)
 local MatchService = {}
 
 -- No reliable camera origin for spectators or during respawn. Let their client cull.
@@ -113,7 +114,7 @@ function MatchService.Publish()
 end
 local function eliminate(id: string, roundId: number)
 	local current = state; if not current then return end
-	if roundId ~= current.roundId then return end
+	if roundId ~= current.roundId or Mode.Layout().id=="Arena" then return end
 	if not Rules.eliminate(current, id, workspace:GetServerTimeNow()) then return end
 	Teams.Eliminate(id); AI.RemoveTeam(id)
 	if current.phase == "Finished" then
@@ -182,6 +183,18 @@ function MatchService.Start(arrivals: {Player}?)
 	-- attacks; process each due phase at most once with current server time.
 	local function buildBattlefield()
 		Mode.SetLayout(Teams.MatchMode())
+		if Mode.Layout().id=="Arena" then
+			local players={}
+			for _,p in Players:GetPlayers() do
+				if Teams.IsParticipant(p) then
+					table.insert(players,p)
+					Progression.ArenaLevel(p)
+				end
+			end
+			Arena.start(arena,replicated,initial,players)
+			replicated:SetAttribute("MatchMode","Arena")
+			return
+		end
 		local valley = Mode.Layout().id == "SingleLane"
 		if valley then
 			-- Freeze eligibility with the starting roster, before clients draw the map.
@@ -199,15 +212,53 @@ function MatchService.Start(arrivals: {Player}?)
 	local totalMs, peakMs = 0, 0
 	local nextMetrics=0
 	local clockStart, peakStep = os.clock(), 0
+	local again=Instance.new("RemoteEvent")
+	again.Name="ArenaReturn"
+	again.Parent=replicated
+	local votes:{[Player]:boolean}={}
+	local function resetArena(replay:boolean)
+		if initial.phase~="Finished" or Mode.Layout().id~="Arena" then return end
+		Arena.clear()
+		Mode.SetLayout(require(Shared.Config.Battlefields).DefaultMode)
+		initial.roundId+=1
+		initial.phase="WaitingForPlayers"
+		initial.startedAt,initial.finishedAt,initial.preparationEnds=0,0,0
+		initial.teams=Rules.new(initial.order).teams
+		initial.winner=nil
+		replicated:SetAttribute("MatchMode",nil)
+		replicated:SetAttribute("ReplayVotes",nil)
+		table.clear(votes)
+		Bases.Reset(initial.roundId)
+		Teams.Reset(initial.roundId)
+		MatchService.ResetProgression()
+		local host=Teams.Host()
+		if replay and host then Teams.SetLobbyMode(host,"Arena"); Teams.StartLobby(host) end
+		MatchService.Publish()
+	end
+	again.OnServerEvent:Connect(function(p:Player,replay:any,epoch:any)
+		if typeof(replay)~="boolean" or epoch~=initial.roundId or initial.phase~="Finished" or Mode.Layout().id~="Arena" or not Teams.IsParticipant(p) then return end
+		if not replay and p==Teams.Host() then resetArena(false);return end
+		votes[p]=replay
+		local count=0
+		for _,member in Players:GetPlayers() do if votes[member] then count+=1 end end
+		replicated:SetAttribute("ReplayVotes",count)
+		if count>=2 and count==Teams.Count() then resetArena(true) end
+	end)
 	RunService.Heartbeat:Connect(function(dt)
 		Metrics.frame(dt)
 		peakStep = math.max(peakStep, dt)
 		local current = state; if not current then return end
 		local now = workspace:GetServerTimeNow()
+		if Mode.Layout().id=="Arena" and current.phase=="Finished" and now>=current.finishedAt+25 then resetArena(false) end
 		Teams.Update(now)
 		local ready = if Mode.RequiresHeroSelection() then Teams.LobbyStarted()
 			elseif Mode.IsSoloTest() then Teams.Count() >= 1 else Teams.Ready(Mode.MinimumPerTeam())
 		local eligible = if ready then Teams.Count() else 0
+		if Teams.MatchMode()=="Arena" and eligible<2 and current.phase~="InProgress" and current.phase~="Finished" and Teams.LobbyStarted() then
+			-- Re-open slots if the second participant leaves during the draft.
+			Teams.Reopen()
+			eligible=0
+		end
 		local heroesReady = not Mode.RequiresHeroSelection() or Heroes.AllReady()
 		if Rules.advance(current, now, eligible, Mode.MinimumPlayers(), Config.PreparationTime, MinionConfig.FirstWaveDelay, heroesReady) then
 			if current.phase == "InProgress" then
@@ -219,11 +270,29 @@ function MatchService.Start(arrivals: {Player}?)
 				phase, cycleStart = phases + 1, 0
 				Teams.BeginCombat()
 				Damage.SetEnabled(true)
-				AI.SetRunning(true)
+				AI.SetRunning(layout.id~="Arena")
 				if layout.id == "SingleLane" then Guards.Start(arena, current.roundId) end
-				DefenseSight.Start(arena)
+				if layout.id~="Arena" then DefenseSight.Start(arena) end
 			end
 			MatchService.Publish()
+		end
+		if Mode.Layout().id=="Arena" then
+			if current.phase=="InProgress" then
+				if Arena.step(now) then
+					Arena.finish(current)
+					Damage.SetEnabled(false)
+					Strike.reset()
+					Ability.Reset()
+					Fighters.Reset()
+					Teams.Finish()
+					MatchService.Publish()
+				else
+					Strike.update(now)
+				end
+			end
+			Stream.update(now)
+			if now>=nextMetrics then nextMetrics=now+1;Metrics.publish(replicated,Grid.count()) end
+			return
 		end
 		-- Contact uses current positions even between two lane navigation phases.
 		if current.phase == "InProgress" then

@@ -1,4 +1,6 @@
 --!strict
+local Arena=require(script.Parent.ArenaService)
+local ArenaRules=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Teams = require(script.Parent.TeamService)
 local Stats = require(script.Parent.CharacterStatsService)
@@ -64,6 +66,7 @@ local function isCombatTarget(target: Model): boolean
 		or target:GetAttribute("KakashiSummon") == true
 end
 local function enemyTarget(attacker: Model, target: Model): boolean
+	if (target:GetAttribute("ArenaShield") or 0)>workspace:GetServerTimeNow() then return false end
 	if target:GetAttribute("ItachiSealed") then return false end
 	if (target:GetAttribute("ZabuzaHidden") or target:GetAttribute("ItachiHidden"))
 		and not Visibility.revealed(attacker,target) then return false end
@@ -136,6 +139,7 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
 		humanoid=hp
 	end
  local now = workspace:GetServerTimeNow()
+ if (target:GetAttribute("ArenaShield") or 0)>now then return 0 end
  local victimKind=target:GetAttribute("EntityKind")
  local hero=victimKind=="Hero"
  local farm=victimKind=="Minion" and ((target:GetAttribute("CampTier") or 0) :: number)<4
@@ -180,6 +184,9 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
   if workspace:GetServerTimeNow()>=guard.untilAt or not DamageService.CanAct(guard.source) then target:SetAttribute("AodaGuardUntil",nil);aodaGuards[target]=nil
   elseif DamageService.IsMagical(kind) then amount*=.7 end
  end
+	if ArenaRules.active(attacker,1,now) then amount*=1.15 end
+	local unblocked=amount
+	if ArenaRules.active(target,5,now) then amount*=.8 end
 	local modifier=incoming[tostring(target:GetAttribute("HeroId"))];if modifier then amount=modifier(target,amount,kind,attacker) end
  for _,handler in globalIncoming do amount=handler(target,amount,kind) end
 	local before = humanoid.Health
@@ -210,6 +217,7 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
  if hero then amount=Equipment.absorb(target,amount,DamageService.IsMagical(kind),kind=="Attack",now) end
  humanoid:TakeDamage(math.min(amount,before))
 	local dealt = math.max(0, before - humanoid.Health)
+	if target:GetAttribute("Arena") and dealt>0 then Arena.hit(attacker,target,dealt,unblocked-amount,now) end
 	if dealt > 0 then
   if hero then Equipment.threshold(target,humanoid,before,now) end
   Equipment.contact(attacker,target,kind=="Attack",spellHit,now)

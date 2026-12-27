@@ -214,6 +214,12 @@ function Paths.cast(c:any):boolean
 		Fighters.LockCast(c.fighter,now()+2.33);c.emit(id,if (c.source:GetAttribute("NarakaUntil") or 0)>now() then c.source:GetAttribute("NarakaPosition") else c.root.Position,18,2.33,nil)
 		task.delay(2.33,function()
 			if not c.alive() then return end
+			if c.source:GetAttribute("Arena") then
+				-- No allies in free-for-all. The uninterrupted ritual restores the caster.
+				local hp=c.fighter.humanoid
+				hp.Health=math.min(hp.MaxHealth,hp.Health+.45*hp.MaxHealth)
+				return
+			end
 			for _,p in reviveTargets(c) do
 				if p.Parent==Players and p:GetAttribute("RespawnAt") and p:GetAttribute("TeamId")==Teams.GetId(c.source) then
 					Teams.RequestHeroSpawn(p)

@@ -284,7 +284,7 @@ function Service.Start()
 			if profile and advanced~=(model:GetAttribute("ObitoMangekyo")==true) then
 				model:SetAttribute("ObitoMangekyo",if advanced then true else nil)
 			end
-			local rate=if model:GetAttribute("ObitoMangekyo") then 12 else 10
+			local rate=if model:GetAttribute("Arena") then 0 elseif model:GetAttribute("ObitoMangekyo") then 12 else 10
 			if s.phase then
 				s.phase.step()
 				if clock()>=(s.cleanseAt or 0) then
@@ -297,7 +297,7 @@ function Service.Start()
 				rate+=4+pool.pool.maximum*(if rank>=4 then .032 else .04)
 			end
 			pool.pool.mana=math.max(0,pool.pool.mana-dt*rate)
-			if pool.pool.mana<=D.ChakraReserve then
+			if pool.pool.mana<=D.ChakraReserve and (rate>0 or s.entry) then
 				leave(s,nil)
 				endPhase(s,true)
 				model:SetAttribute("ObitoEye",nil)
@@ -342,7 +342,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		source:SetAttribute("ObitoEye",true)
 		source:SetAttribute("Ready_"..opening.key,if noCD then now else now+forestCooldown(source,now,opening.cd))
 	end
-	local eyeFee=if opening then opening.mana else 0
+	local eyeFee=if opening and not source:GetAttribute("Arena") then opening.mana else 0
 	if id=="RinneStatue" or id=="ReceiverStance" then
 		local ok,reason=Nagato.TryCast(player,id,now,value,eyeFee)
 		if ok then

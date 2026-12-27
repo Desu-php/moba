@@ -1,0 +1,270 @@
+--!strict
+-- One match per server. Uses the regular damage ledger, roster and match clock.
+local Players=game:GetService("Players")
+local Http=game:GetService("HttpService")
+local Shared=game.ReplicatedStorage.Shared
+local A=require(Shared.Game.ArenaRules)
+local origin=require(Shared.Config.MapConfig).Origin+Vector3.yAxis
+local Arena={}
+local board:{[number]:any}={}
+local hits:{[Model]:{[number]:{amount:number,time:number}}}=setmetatable({},{__mode="k"}) :: any
+local state:Folder
+local world:Folder
+local saved:{Instance}={}
+local radius,deadline,nextStep,lastStep,scrollAt,nextPublish=0,0,0,0,0,0
+local target:number?=nil
+local pickup:Vector3?=nil
+local buff=0
+local dirty=false
+local running=false
+local function point(i:number,n:number,r:number):Vector3
+ local a=2*math.pi*i/n
+ return origin+Vector3.new(math.cos(a)*r,0,math.sin(a)*r)
+end
+local function alive(p:Player):(Model?,Humanoid?,BasePart?)
+ local m=p.Character
+ local h=m and m:FindFirstChildOfClass("Humanoid")
+ local root=m and m:FindFirstChild("HumanoidRootPart")
+ if m and h and h.Health>0 and root and root:IsA("BasePart") then return m,h,root end
+ return nil,nil,nil
+end
+local function publish():number?
+ local list={}
+ for _,row in board do
+  if Players:GetPlayerByUserId(row.id) then table.insert(list,row) end
+ end
+ local winner=A.rank(list)
+ if #list==1 then winner=list[1].id end
+ target=A.hunted(list)
+ state:SetAttribute("Hunted",target)
+ state:SetAttribute("Standings",Http:JSONEncode(list))
+ dirty=false
+ return winner
+end
+function Arena.clear()
+ running=false
+ table.clear(board)
+ table.clear(hits)
+ if world then
+  local ground=world:FindFirstChild("Ground")
+  if ground and ground:GetAttribute("ArenaGround") then ground:Destroy() end
+  for _,obj in saved do obj.Parent=world end
+  table.clear(saved)
+  world:SetAttribute("BattlefieldMode",nil)
+  world:SetAttribute("BattlefieldReady",nil)
+  world:SetAttribute("ArenaRadius",nil)
+ end
+ if state then
+  for _,key in {"ArenaEnds","Hunted","Standings","ScrollAt","ScrollPosition","ScrollType","ArenaNotice","NoticeAt","ArenaCall","LastScorer"} do state:SetAttribute(key,nil) end
+ end
+end
+local function wall(folder:Folder,frame:CFrame,size:Vector3)
+ local p=Instance.new("Part")
+ p.Name="ArenaWall"
+ p.Anchored=true
+ p.CanTouch=false
+ p.Transparency=1
+ p.CFrame=frame
+ p.Size=size
+ p.Parent=folder
+end
+function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player})
+ world,state=map,replica
+ radius=A.radius(#participants)
+ deadline=match.startedAt+A.Duration
+ lastStep=match.startedAt
+ nextStep,nextPublish,scrollAt=0,0,lastStep+A.interval(A.Duration)
+ pickup=nil
+ running=true
+ for _,name in {"Bases","Decorations","Ground"} do
+  local part=map:FindFirstChild(name)
+  if part then table.insert(saved,part);part.Parent=game.ServerStorage end
+ end
+ local stadium=Instance.new("Folder")
+ stadium.Name="Ground"
+ stadium:SetAttribute("ArenaGround",true)
+ local floor=Instance.new("Part")
+ floor.Name="Arena"
+ floor.Material=Enum.Material.Sand
+ floor.Anchored=true
+ floor.Size=Vector3.new(2*radius+6,2,2*radius+6)
+ floor.CFrame=CFrame.new(origin-Vector3.yAxis)
+ floor.Color=Color3.fromRGB(164,125,89)
+ floor.Parent=stadium
+ for i=1,32 do
+  local cf=CFrame.new(origin)*CFrame.Angles(0,math.pi*2*i/32,0)
+  wall(stadium,cf*CFrame.new(0,18,-radius-1),Vector3.new(radius*.21,44,3))
+ end
+ for i=1,6 do
+  local cf=CFrame.new(origin)*CFrame.Angles(0,math.pi*i/3+math.pi/6,0)*CFrame.new(0,2.6,-radius*.59)
+  wall(stadium,cf*CFrame.Angles(0,.27,0),Vector3.new(9,5.2,6))
+ end
+ stadium.Parent=map
+ map:SetAttribute("ArenaRadius",radius)
+ map:SetAttribute("BattlefieldMode","Arena")
+ map:SetAttribute("BattlefieldReady",true)
+ state:SetAttribute("ArenaEnds",deadline)
+ state:SetAttribute("ScrollAt",scrollAt)
+ table.sort(participants,function(a,b) return a.UserId<b.UserId end)
+ for i,p in participants do
+  board[p.UserId]={id=p.UserId,name=p.DisplayName,hero=p:GetAttribute("HeroId"),k=0,d=0,a=0,damage=0,
+   absorbed=0,hunts=0,streak=0,best=0,combo=0,last=-100,spawn=i}
+ end
+ publish()
+end
+function Arena.restore(p:Player,profile:any)
+ local row=board[p.UserId]
+ if row then profile.TotalKills=row.k;profile.TotalDeaths=row.d;profile.Assists=row.a end
+end
+function Arena.place(p:Player,m:Model,initial:boolean)
+ local row=board[p.UserId]
+ if not running or not row then return end
+ local now=workspace:GetServerTimeNow()
+ local r=A.zone(radius,deadline-now)*.83
+ local candidates=Players:GetPlayers()
+ local best=point(row.spawn,#candidates,r)
+ if not initial then
+  local score=-1
+  -- Between cover sectors, even when the safe zone crosses the rocks.
+  for i=1,12 do
+   local pos=point(i-.5,12,r)
+   local nearest=math.huge
+   for _,other in candidates do
+    if other==p then continue end
+    local _,_,root=alive(other)
+    if root then nearest=math.min(nearest,(root.Position-pos).Magnitude) end
+   end
+   if nearest>score then score=nearest;best=pos end
+  end
+ end
+ m:PivotTo(CFrame.lookAt(best+4*Vector3.yAxis,origin+4*Vector3.yAxis))
+ m:SetAttribute("ArenaShield",now+A.SpawnShield)
+end
+function Arena.hit(attacker:Model,victim:Model,amount:number,blocked:number,now:number)
+ if not running or now>=deadline then return end
+ local player=Players:GetPlayerFromCharacter(attacker)
+ local id=if player then player.UserId else attacker:GetAttribute("SummonOwner")
+ local owner=if typeof(id)=="number" then board[id] else nil
+ local enemy=Players:GetPlayerFromCharacter(victim)
+ if not enemy or not owner or enemy.UserId==id then return end
+ local row=board[enemy.UserId]
+ if not row then return end
+ local p=player or Players:GetPlayerByUserId(owner.id)
+ if p and p.Character then
+  p.Character:SetAttribute("ArenaShield",nil)
+  if (p.Character:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then p.Character:SetAttribute("ArenaCombat",now+A.Rest) end
+ end
+ if (victim:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then victim:SetAttribute("ArenaCombat",now+A.Rest) end
+ owner.damage+=amount
+ row.absorbed+=math.max(0,blocked)
+ local recent=hits[victim] or {}
+ hits[victim]=recent
+ local hit=recent[owner.id]
+ recent[owner.id]={amount=amount+(if hit and now-hit.time<=10 then hit.amount else 0),time=now}
+ dirty=true
+end
+local function heal(p:Player?,hp:number,mana:number)
+ if not p then return end
+ local m,h=alive(p)
+ if not m or not h then return end
+ h.Health=math.min(h.MaxHealth,h.Health+h.MaxHealth*hp)
+ if mana>0 then
+  require(script.Parent.EquipmentEffects).restore(m,((m:GetAttribute("MaxMana") or 0)::number)*mana)
+ end
+end
+function Arena.death(event:any,plan:any,recipients:{[number]:Player})
+ local now=event.at
+ if not running or now>=deadline or event.kind~="Hero" or not board[event.victimUserId] then return end
+ local victim=board[event.victimUserId]
+ local recent=hits[event.model] or {}
+ hits[event.model]=nil
+ local hp=event.model:FindFirstChildOfClass("Humanoid")
+ victim.d+=1
+ victim.streak,victim.combo,victim.last=0,0,-100
+ for id,grant in plan do
+  local row=board[id]
+  if not row or id==victim.id then continue end
+  if grant.Kills>0 then
+   local bounty=target==victim.id
+   A.kill(row,now)
+   if bounty then row.hunts+=1 end
+   heal(recipients[id],if bounty then .5 else .25,.4)
+   local combo=A.Combos[math.min(row.combo,6)]
+   local title=A.Titles[row.streak]
+   local text=if bounty then "Охота завершена" elseif title then title else combo
+   if text~="" then
+    state:SetAttribute("ArenaCall",if combo~="" then combo elseif bounty then "Shutdown" else "Killing spree")
+    state:SetAttribute("LastScorer",row.id)
+    state:SetAttribute("ArenaNotice",row.name.."  ·  "..text..(if title and combo~="" then "  ·  "..combo else ""))
+    state:SetAttribute("NoticeAt",now)
+   end
+  elseif grant.Assists>0 then
+   row.a+=1
+   local contribution=recent[id]
+   heal(recipients[id],if hp and contribution and contribution.amount>=hp.MaxHealth*.3 then .1 else 0,.15)
+  end
+ end
+ publish()
+end
+local function roll(now:number)
+ local pos=point(math.random(1,8),8,if math.random()<.3 then 0 else radius*.36)
+ pickup=pos
+ buff=math.random(1,#A.Scrolls)
+ state:SetAttribute("ScrollPosition",pos)
+ state:SetAttribute("ScrollType",buff)
+end
+local function schedule(now:number)
+ pickup=nil
+ state:SetAttribute("ScrollPosition",nil)
+ scrollAt=now+A.interval(deadline-now)
+ state:SetAttribute("ScrollAt",scrollAt)
+end
+function Arena.step(now:number):boolean
+ if not running then return false end
+ if now>=deadline then return true end
+ if now<nextStep then return false end
+ nextStep=now+.1
+ local dt=math.min(now-lastStep,.5)
+ lastStep=now
+ local zone=A.zone(radius,deadline-now)
+ if not pickup and now>=scrollAt-A.Warning then roll(now) end
+ if now>=scrollAt+A.PickupTime then schedule(scrollAt) end
+ for _,p in Players:GetPlayers() do
+  local m,h,root=alive(p)
+  if not m or not h or not root or not board[p.UserId] then continue end
+  if m:GetAttribute("ArenaBuff") and (m:GetAttribute("ArenaBuffUntil") or 0)<=now then
+   m:SetAttribute("ArenaBuff",nil)
+   require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
+  end
+  if m:GetAttribute("ObitoRealm") or m:GetAttribute("KakashiDimension") then continue end
+  local delta=(root.Position-origin)*Vector3.new(1,0,1)
+  if delta.Magnitude>radius+1 or root.Position.Y<origin.Y-8 then
+   local offset=if delta.Magnitude>0 then delta.Unit*(zone-6) else Vector3.zero
+   m:PivotTo(CFrame.new(origin+offset+Vector3.yAxis*4))
+  end
+  if deadline-now<=A.Final and delta.Magnitude>zone then
+   h.Health=math.max(0,h.Health-h.MaxHealth*.09*dt)
+   m:SetAttribute("ArenaCombat",now+A.Rest)
+  elseif (m:GetAttribute("ArenaCombat") or 0)<=now and h.Health<h.MaxHealth then
+   heal(p,.03*dt,0)
+  end
+  if h.Health>0 and pickup and now>=scrollAt and (root.Position-pickup).Magnitude<=6 and not m:GetAttribute("ObitoPhase") then
+   m:SetAttribute("ArenaBuff",if buff==3 then nil else buff)
+   m:SetAttribute("ArenaBuffUntil",now+A.PickupTime)
+   if buff==3 then heal(p,.4,0) end
+   require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
+   schedule(scrollAt)
+  end
+ end
+ if dirty and now>=nextPublish then nextPublish=now+.5;publish() end
+ return false
+end
+function Arena.finish(match:any)
+ running=false
+ local id=publish()
+ match.phase="Finished"
+ match.finishedAt=deadline
+ match.winner=if id then A.team(id) else nil
+end
+function Arena.leave() dirty=true end
+return Arena

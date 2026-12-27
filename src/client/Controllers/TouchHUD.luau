@@ -267,12 +267,13 @@ function TouchHUD.new(screen:ScreenGui,panel:Frame,scale:UIScale,buttons:{TextBu
 	local active=false
 	local function layout():boolean
 		local enabled=Skills.enabled()
+		local arena=player.Character and player.Character:GetAttribute("Arena")
+		farm.Visible=enabled and not arena
+		siege.Visible=enabled and not arena
 		if enabled~=active then
 			active=enabled
 			screen.ScreenInsets=if enabled then Enum.ScreenInsets.DeviceSafeInsets else Enum.ScreenInsets.None
 			attack.Visible=enabled
-			farm.Visible=enabled
-			siege.Visible=enabled
 			enableAttackMenu(enabled)
 			for _,name in {"CombatStats","Inventory","Cord","HeroName","Level","Portrait","XP","Health","Mana"} do
 				find(name).Visible=not enabled

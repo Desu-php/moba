@@ -154,10 +154,16 @@ function HUD.Start()
 				if index then table.remove(rows, index); row:Destroy() end
 			end)
 		end)
+		local arenaHUD=require(script.Parent.ArenaHUD).mount(state)
 		local nextUpdate=0
 		RunService.Heartbeat:Connect(function()
 			local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.2
 			local phase=state:GetAttribute("Phase"); local finished=phase=="Finished"
+			local arena=state:GetAttribute("MatchMode")=="Arena"
+			panel.Visible=not arena
+			status.Visible=not arena
+			arenaHUD(arena,finished,now)
+			if arena then ending.Visible=false;return end
 			local start=state:GetAttribute("StartedAt"); local finish=state:GetAttribute("FinishedAt")
 			local elapsed=if typeof(start)=="number" and start>0 then math.max(0,(if finished and typeof(finish)=="number" then finish else now)-start) else 0
 			clock.Text=string.format("%02d:%02d",math.floor(elapsed/60),math.floor(elapsed%60))

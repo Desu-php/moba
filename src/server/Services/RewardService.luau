@@ -59,6 +59,11 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
  if event.kind=="Minion" and minion and not Teams.IsNeutral(event.model) then
   Rules.shareLane(plan,minion.Gold,if Mode.Layout().id=="Classic" then Config.ClassicShare else Config.SingleLaneShare)
  end
+ local arena=Mode.Layout().id=="Arena"
+ if arena then
+  if event.kind~="Hero" or not event.victimUserId or event.at>=state.startedAt+require(Shared.Game.ArenaRules).Duration then return end
+  require(script.Parent.ArenaService).death(event,plan,recipients)
+ end
  local killer = event.killer
  if event.kind == "Hero" and killer and killer.teamId ~= event.teamId then
   local attacker = if killer.userId then recipients[killer.userId] else nil
@@ -75,8 +80,8 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
     elseif event.kind=="Minion" and grant.MinionKills>0 and event.minionType~="Guard" then (if Teams.IsNeutral(event.model) then 40 else 20) else 0
    if gain>0 then Equipment.restore(model,gain) end
   end
-  if grant.XP > 0 then Progression.AddXP(player, grant.XP) end
-  if grant.Gold > 0 then
+  if not arena and grant.XP > 0 then Progression.AddXP(player, grant.XP) end
+  if not arena and grant.Gold > 0 then
    local credited = Economy.AddGold(player, grant.Gold, if grant.Assists > 0 then "Assist" elseif event.kind=="Minion" and grant.MinionKills==0 then "LaneShare" else "Kill")
    if grant.MinionKills > 0 and credited > 0 then
     Metrics.calls+=1; lastHitGold:FireClient(player, event.position, credited, event.roundId)

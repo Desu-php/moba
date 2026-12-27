@@ -159,6 +159,8 @@ local function eyeActivation(id:string):Kit.EyeActivation?
  return nil
 end
 local function eyeFee(id:string):number
+ local m=Players.LocalPlayer.Character
+ if m and m:GetAttribute("Arena") then return 0 end
  local opening=eyeActivation(id)
  return if opening then opening.mana else 0
 end
@@ -200,7 +202,7 @@ local function basePrice(id: string): number
     if hp and hp.Health>0 and clone:GetAttribute("SummonOwner")==player.UserId and clone:GetAttribute("MadaraForm")~=2 then avatars+=1 end
    end
   end
-  return Madara.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0,model~=nil and model:GetAttribute("MadaraEye")==true,avatars)
+  return Madara.cost(id,rank,if model then (model:GetAttribute("MaxMana") or 0) :: number else 0,model~=nil and (model:GetAttribute("MadaraEye")==true or model:GetAttribute("Arena")==true),avatars)
  end
  if Players.LocalPlayer:GetAttribute("HeroId")=="Obito" and Obito.Spells[id] then
   local model=Players.LocalPlayer.Character

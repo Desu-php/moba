@@ -75,6 +75,7 @@ local function reject(player: Player, requestId: number, character: Model?, reas
 end
 
 local function announceStart(fighter: Fighters.Fighter, strike: Strike.Strike)
+	if fighter.character:GetAttribute("ArenaShield") then fighter.character:SetAttribute("ArenaShield",nil) end
 	local attack = assert(fighter.logic.active)
 	local remote = assert(eventRemote)
 	local character = fighter.character
@@ -141,7 +142,7 @@ local function attackSpeed(fighter: Fighters.Fighter): number
 	local stats = Stats.GetForModel(fighter.character)
 	local poison=(fighter.character:GetAttribute("SnakePoisonUntil") or 0) :: number
 	local mini=(fighter.character:GetAttribute("MiniRasenshurikenSlowUntil") or 0) :: number
-	return ((fighter.character:GetAttribute("MistAttackRate") or 1) :: number)*(if fighter.character:GetAttribute("ZabuzaDemon") then 1.4 else 1)*(if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then Equipment.tempo(fighter.character,fighter.humanoid,stats.Tempo,Workspace:GetServerTimeNow()) else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
+	return (if require(game.ReplicatedStorage.Shared.Game.ArenaRules).active(fighter.character,4,Workspace:GetServerTimeNow()) then 1.25 else 1)*((fighter.character:GetAttribute("MistAttackRate") or 1) :: number)*(if fighter.character:GetAttribute("ZabuzaDemon") then 1.4 else 1)*(if ((fighter.character:GetAttribute("GuyFlurryUntil") or 0) :: number)>Workspace:GetServerTimeNow() then 4 else 1)*KunaiSlow.multiplier(fighter.character,Workspace:GetServerTimeNow())*AttackRules.speed(fighter.profile, if stats then stats.Agility else 0,if stats then Equipment.tempo(fighter.character,fighter.humanoid,stats.Tempo,Workspace:GetServerTimeNow()) else 0)*(if ((fighter.character:GetAttribute("ChibakuSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then .6 else 1)*(if mini>Workspace:GetServerTimeNow() then .6 else 1)*(if poison>Workspace:GetServerTimeNow() then (fighter.character:GetAttribute("SnakePoisonAttack") or 1) :: number else 1)
 end
 
 -- Validate the clock first, then resolve the selected actor and reserve the

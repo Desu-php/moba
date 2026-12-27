@@ -435,6 +435,10 @@ function HUD.Start()
    end
    xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
   end
+  local arenaMode=match:GetAttribute("MatchMode")=="Arena"
+  gold.Visible=not arenaMode
+  bag.Visible=not touch and not arenaMode
+  xpTrack.Visible=not touch and not arenaMode
   gold.Text=shown("Gold","%d")
   if statsPanel.Visible and not available() then setOpen(false) end
   if not touch or statsPanel.Visible then

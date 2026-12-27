@@ -58,6 +58,7 @@ local function effectiveSpeed(model: Model,speed: number): number
   elseif ((model:GetAttribute("SmokeUntil") or 0) :: number)>gearNow then 1.3
   elseif ((model:GetAttribute("MarchUntil") or 0) :: number)>gearNow then 1.25 else 1
  speed*=sprint
+ if model:GetAttribute("ArenaBuff")==2 and (model:GetAttribute("ArenaBuffUntil") or 0)>now then speed*=1.2 end
  if math.max((model:GetAttribute("PulseUntil") or 0) :: number,(model:GetAttribute("BlinkSlowUntil") or 0) :: number)>gearNow then speed*=.65 end
  speed*=((model:GetAttribute("ChakraCloakMoveMultiplier") or 1) :: number)
  if ((model:GetAttribute("ObitoWoodSlowUntil") or 0) :: number)>Workspace:GetServerTimeNow() then speed*=.7 end
@@ -333,9 +334,20 @@ function FighterStateService.WakeSleep(fighter: Fighter)
  if fighter.logic.mode~="Stunned" then restoreMovement(fighter) end
  FighterStateService.Publish(fighter)
 end
+local controls:{[Model]:{last:number,count:number}}=setmetatable({},{__mode="k"}) :: any
 local function applyStun(fighter: Fighter, duration: number, interrupt: boolean)
 	if fighter.humanoid.Health <= 0 or fighter.logic.mode == "Dead" then return end
 	local now = Workspace:GetServerTimeNow()
+	if fighter.character:GetAttribute("Arena") and duration>0 then
+		local m=fighter.character
+		if (m:GetAttribute("ArenaShield") or 0)>now then return end
+		local record=controls[m]
+		if not record or now-record.last>=5 then record={last=now,count=0};controls[m]=record end
+		if record.count>=3 then return end
+		record.count+=1
+		duration*=require(game.ReplicatedStorage.Shared.Game.ArenaRules).stun(record.count)
+		record.last=math.max(record.last,now+duration)
+	end
 	local resistance=(fighter.character:GetAttribute("ItemTenacity") or 0) :: number
  State.Stun(fighter.logic, now, duration*(1-resistance*.01), interrupt)
 	lockMovement(fighter)
