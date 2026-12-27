@@ -63,7 +63,7 @@ local function heroBars(gui: BillboardGui, health: Bar, mana: Bar, owned: boolea
 	for _, row in {health, mana} do
 		local isHP = row == health
 		local y = if compact then (if isHP then 2 else 10) else (if isHP then 3 else 14)
-		local h = if compact then (if isHP then 6 else 2) else (if isHP then 9 else 3)
+		local h = if compact then (if isHP then (if friendly or owned then 6 else 10) else 2) else (if isHP then 9 else 3)
 		row.track.Position = UDim2.fromOffset(badge+3, y)
 		row.track.Size = UDim2.new(1, -badge-4, 0, h)
 		row.fill.BackgroundColor3 = if isHP then accent else Color3.fromRGB(67, 152, 255)
@@ -107,6 +107,7 @@ local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean,
 	local h = if compact then (if leader then 5 else 3) elseif kind == "Minion" and not leader then 5 else 8
 	local health = bar(gui, "HP", Color3.fromRGB(176, 54, 57), top, h)
 	local mana = bar(gui, "MP", Color3.fromRGB(43, 109, 172), top + h + 1, 5)
+	mana.track.Visible = false
 	local level = if kind == "Hero" and (compact or friendly) then heroBars(gui, health, mana, owned, friendly, compact) else nil
 	local kurama: Bar? = nil
 	if owned and compact then
@@ -331,8 +332,6 @@ function Controller.Start()
 				plate.header.Text = if model:GetAttribute("ItachiClone") then model.Name elseif model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
 			end
 			updateBar(plate.health, hp.Health, hp.MaxHealth)
-			local mana, maxMana = model:GetAttribute("Mana"), model:GetAttribute("MaxMana")
-			local hasMana = typeof(mana) == "number" and typeof(maxMana) == "number" and maxMana > 0
 			if profile then
 				-- Wildlife has no mana. Reuse that row for the shared return timer.
 				local patience = model:GetAttribute("CampPatience")
@@ -350,8 +349,9 @@ function Controller.Start()
 				local bottom = plate.health.track.Position.Y.Offset + plate.health.track.Size.Y.Offset
 				local width = if compact then (if leader then 50 else 28) else (if leader then 160 else 58)
 				plate.gui.Size = UDim2.fromOffset(width, bottom + (if row.track.Visible then h+1 else 0))
-			else
-				plate.mana.track.Visible = hasMana and (not compact or player ~= nil)
+			elseif (friendly or owned) and (not compact or player ~= nil) then
+				local mana, maxMana = model:GetAttribute("Mana"), model:GetAttribute("MaxMana")
+				plate.mana.track.Visible = typeof(mana) == "number" and typeof(maxMana) == "number" and maxMana > 0
 				if plate.mana.track.Visible then updateBar(plate.mana, mana :: number, maxMana :: number) end
 			end
 			local kurama = plate.kurama
@@ -375,7 +375,7 @@ function Controller.Start()
 			end
 			if not profile and not guardName and not friendly and not compact then
 				local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 58
-				plate.gui.Size = UDim2.fromOffset(width, (if plate.header.Visible then 24 else 5) + (if hasMana then 6 else 0))
+				plate.gui.Size = UDim2.fromOffset(width, if plate.header.Visible then 24 else 5)
 			end
 		end
 		if team and round and match and match:GetAttribute("Phase") == "InProgress" and not viewer:GetAttribute("Spectating") then
