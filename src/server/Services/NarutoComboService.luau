@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Shared=game.ReplicatedStorage.Shared
 local R=require(Shared.Abilities.NarutoComboRules)
 local D=require(Shared.Abilities.NarutoDefinitions)
@@ -87,7 +88,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
     and (r.root.Position-f.root.Position).Magnitude<=Units.toStuds(R.PairRange) then table.insert(selected,clone);if #selected==2 then break end end
   end
  end
- local burst,why=W.begin(session.clones,now,request,if full then 4 else D.Clones.Counts[rank],D.Clones.Cooldowns[rank])
+ local burst,why=W.begin(session.clones,now,request,if full then 4 else D.Clones.Counts[rank],Arena.cooldown(model,D.Clones.Cooldowns[rank]))
  if not burst then return false,why end
  assert(h.spend(p,cost),"validated clone-combo debit")
  local c:Cast={key=tostring(p.UserId)..":"..id..":"..request,kind=id,owner=p,model=model,life=model:GetAttribute("LifeId"),round=epoch(),form=full,kcm=Kcm.RasenganGrant(p),

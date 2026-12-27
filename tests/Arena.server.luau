@@ -57,20 +57,52 @@ local function run()
  waitFor("finish",function()return f:GetAttribute("Phase")=="Finished" end)
  assert(f:GetAttribute("Winner")==a:GetAttribute("TeamId"))
  waitFor("replay",function()return f:GetAttribute("RoundId")==2 and f:GetAttribute("Phase")=="SelectingHeroes" end)
- for _,p in {a,b,c} do assert(heroes.TrySelect(p,"Neji")) end
+ assert(heroes.TrySelect(a,"OrangeNinja"))
+ for _,p in {b,c} do assert(heroes.TrySelect(p,"Neji")) end
  waitFor("second battle",function()return f:GetAttribute("Phase")=="InProgress" end)
  assert(ordered(a).k==0 and ordered(c).d==0 and a.HeroState:GetAttribute("Level")==30)
  assert(teams.Host()==host)
+ local ack=Instance.new("RemoteEvent")
+ ack.Name="BadgeQA"
+ local confirmed={}
+ ack.OnServerEvent:Connect(function(p,step) if p==b then confirmed[step]=true end end)
+ ack.Parent=f
+ f:SetAttribute("ViewerQA",b.UserId)
+ f:SetAttribute("OwnerQA",a.UserId)
+ task.wait(2.2)
+ for i,p in {a,b,c} do p.Character:PivotTo(CFrame.new(i*5,37,0)) end
+ local now=workspace:GetServerTimeNow()
+ assert(pool.TryCast(a,"ShadowClones",1,now,nil))
+ assert(math.abs(a.Character:GetAttribute("Ready_ShadowClones")-now-19)<.01,"shadow clone cooldown")
+ local arena=require(s.ArenaService)
+ local function score(killer,victim,count)
+  for _=1,count do
+   arena.death({at=workspace:GetServerTimeNow(),kind="Hero",victimUserId=victim.UserId,model=victim.Character},
+    {[killer.UserId]={Kills=1}}, {})
+  end
+ end
+ waitFor("clones on enemy screen",function()return confirmed[1] end)
+ score(a,c,10)
+ waitFor("legend badges",function()return confirmed[2] end)
+ score(a,c,5)
+ waitFor("upgraded badges",function()return confirmed[3] end)
+ score(b,a,1)
+ score(b,c,14)
+ waitFor("cleared badges",function()return confirmed[4] end)
+ require(s.AbilityService).ResetCooldowns(a)
+ assert(pool.Get(a).clones.cooldownAt==0 and a.Character:GetAttribute("Ready_ShadowClones")==0,"refresh clone cooldown")
+ ack:Destroy()
  waitFor("lobby",function()return f:GetAttribute("RoundId")==3 and f:GetAttribute("Phase")=="WaitingForPlayers" end)
  assert(teams.Host()==host and teams.SetLobbyMode(host,"SingleLane") and teams.StartLobby(host))
  waitFor("lane draft",function()return f:GetAttribute("Phase")=="SelectingHeroes" end)
  for _,p in {a,b,c} do assert(heroes.TrySelect(p,"Neji")) end
  waitFor("lane",function()return f:GetAttribute("Phase")=="InProgress" end)
+ assert(require(game.ReplicatedStorage.Shared.Config.JungleConfig).cooldown(a.Character,workspace:GetServerTimeNow(),38)==38)
  assert(not f:GetAttribute("Standings") and not workspace.Map:GetAttribute("ArenaRadius"))
  assert(a.HeroState:GetAttribute("Level")<30 and not a.Character:GetAttribute("Arena"))
  assert(workspace.Map:FindFirstChild("Towers") and workspace.Map:FindFirstChild("Bases"),"lane structures")
  task.wait(2)
- return "PASS 3 clients, FFA, shield, assist, damage, healing, mana, death, respawn, winner, replay, level 30, lobby, SingleLane ("..math.round(os.clock()-t0).."s)"
+ return "PASS 3 clients, clone badges + cooldown, FFA, shield, assist, damage, healing, mana, death, respawn, winner, replay, level 30, lobby, SingleLane ("..math.round(os.clock()-t0).."s)"
 end
 local ok,msg=pcall(run)
 Test:EndTest(if ok then msg else "FAIL "..tostring(msg))

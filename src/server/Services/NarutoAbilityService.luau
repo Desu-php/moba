@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Metrics=require(script.Parent.SimulationMetrics)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 -- Application layer for source-derived base melee variants. Domain modules own timers/rules;
@@ -262,7 +263,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
   else
    if now<session.meditationRecallAt then return false,"Cooldown" end
    if next(session.meditation.clones)==nil then return false,"Unavailable" end
-   session.meditationRecallAt=now+Meditation.Policy.RecallCooldown
+   session.meditationRecallAt=now+Arena.cooldown(model,Meditation.Policy.RecallCooldown)
    MeditationClones.Recall(player,now)
   end
   publish(player,session,now); return true,"Accepted"
@@ -355,6 +356,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         local rank=if profile then profile.Learned.Rasengan or 0 else 0
         local choice,reason,debit=Variants.select(session.variants,id,rank,cast.startedAt,now,GearPrice.budget(model,session.pool.mana),cast.variant=="Rasengan")
         if not choice then return false,reason end
+        session.variants.cooldowns[id]=Arena.deadline(model,now,session.variants.cooldowns[id])
         assert(spend(player,debit,id))
         cast.variant=id; cast.phase="Preparing"; cast.startedAt=now; cast.readyAt=choice.readyAt; cast.expiresAt=choice.expiresAt
         cast.stun=Variants.stun(id); cast.impactDelay=if id=="Rasenshuriken" then .5 else 1

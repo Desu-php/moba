@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
@@ -370,7 +371,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	if Artifact.cast(source,id,mana,now,victim) then return true,"Accepted" end
  if spell.line=="KakashiPack" then
 		source:SetAttribute("Ready_KakashiNinken",ready)
-		source:SetAttribute("Ready_KakashiPakkun",if noCD then now else now+60)
+		source:SetAttribute("Ready_KakashiPakkun",if noCD then now else now+Arena.cooldown(source,60))
 	end
 	if id=="KakashiRescue" or id=="KakashiShelter" then source:SetAttribute("Ready_KakashiRescue",ready);source:SetAttribute("Ready_KakashiShelter",ready) end
 	Fighters.LockCast(fighter,now+(if id=="KakashiRaikiri" then .8 elseif id=="KakashiKamui" then 1.5 elseif id=="KakashiRaiden" then Raiden.duration else .25))

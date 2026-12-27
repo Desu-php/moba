@@ -67,6 +67,12 @@ function Portraits.mount(toggle: (Model) -> ())
 	local Abilities = require(script.Parent.AbilityController)
 	local Throw = require(script.Parent.ItemThrowInput)
 	local Targeting = require(script.Parent.AbilityTargeting)
+	local Arena = require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+	local function identity(model: Model): Model
+		local id = Arena.cloneOwnerId(model)
+		local owner = if id then players:GetPlayerByUserId(id) else nil
+		return (owner and owner.Character) or model
+	end
 	local Rounds = require(script.Parent.RoundController)
 	local Layout = require(script.Parent.TouchLayout)
 	local MapRules = require(script.Parent.TacticalMapRules)
@@ -179,7 +185,7 @@ function Portraits.mount(toggle: (Model) -> ())
 		local function show(model: Model?, lock: Model?)
 			if target ~= model then target, pressed = model, nil end
 			local hp = if model then model:FindFirstChildOfClass("Humanoid") else nil
-			local id = if model then model:GetAttribute("HeroId") else nil
+			local id = if model then identity(model):GetAttribute("HeroId") else nil
 			if not model or not hp or hp.Health <= 0 or typeof(id) ~= "string" then
 				button.Visible = false
 				return
@@ -284,10 +290,11 @@ function Portraits.mount(toggle: (Model) -> ())
 			local x,y,width = Portraits.cardMetrics(w,h,scoreBottom,MapRules.size(w,h,true),size,pitch,bottom)
 			if width == 0 then clear(); return end
 			if current ~= model then current, pressed = model, nil end
-			local kind = model:GetAttribute("EntityKind") :: string
-			local id = model:GetAttribute("HeroId") :: string?
+			local source = identity(model)
+			local kind = source:GetAttribute("EntityKind") :: string
+			local id = source:GetAttribute("HeroId") :: string?
 			local owner = model:GetAttribute("SummonOwner")
-			local user = if kind == "Hero" then players:GetPlayerFromCharacter(model) else nil
+			local user = if kind == "Hero" then players:GetPlayerFromCharacter(source) else nil
 			if kind == "Summon" and typeof(owner) == "number" and model:GetAttribute("NpcSkin") then
 				-- A copy wearing its owner's costume should retain that hero's identity.
 				user = players:GetPlayerByUserId(owner)
@@ -313,7 +320,7 @@ function Portraits.mount(toggle: (Model) -> ())
 			if badge.Visible then badge.Text = tostring(level) end
 			local value, maximum, ratio = Portraits.health(hp.Health,hp.MaxHealth)
 			bar.Size = UDim2.new(ratio,-2*ratio,0,5)
-			hpText.Text = string.format("%d / %d",value,maximum)
+			hpText.Text = if user and source:GetAttribute("Arena") then string.format("%d%%",math.ceil(ratio*100)) else string.format("%d / %d",value,maximum)
 			card.Position, card.Size = offset(x,y),offset(width,cardHeight)
 			card.Visible = true
 			if player:GetAttribute("MeleeLockBottom") ~= y+cardHeight then

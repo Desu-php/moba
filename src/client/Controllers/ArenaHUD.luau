@@ -4,11 +4,15 @@ local me=Players.LocalPlayer
 local A=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
 local View=require(script.Parent.MobaHUDView)
 local Scene=require(script.Parent.ArenaScene)
-local Visibility=require(script.Parent.KamuiVisibility)
 local Portraits=require(script.Parent.DraftPortraits)
 local Http=game:GetService("HttpService")
 local Tween=game:GetService("TweenService")
 local UI={}
+-- Reuse the decoded leaderboard for every visible copy of a player.
+local streaks:{[number]:number}={}
+function UI.streak(id:number):number
+ return streaks[id] or 0
+end
 local gold=View.Gold
 local muted=Color3.fromRGB(163,186,205)
 local red=Color3.fromRGB(255,125,95)
@@ -160,31 +164,6 @@ function UI.mount(state:Instance)
  local last,notice,ended="",0,false
  local list:any={}
  local scene:any=nil
- local markers:{[Model]:BillboardGui}={}
- local function mark(row:any,now:number)
-  local p=Players:GetPlayerByUserId(row.id)
-  local m=p and p.Character
-  local h=m and m:FindFirstChildOfClass("Humanoid")
-  if not m or not h then return end
-  local hunted=state:GetAttribute("Hunted")==row.id
-  local protected=(m:GetAttribute("ArenaShield") or 0)>now
-  local textValue=if protected then "◇  ЩИТ" elseif hunted then "◆  ЛИДЕР" elseif row.streak>=2 then "×"..row.streak else ""
-  local show=textValue~="" and h.Health>0 and Visibility.presentation(m)<1
-  local tag=markers[m]
-  if not show then if tag then tag.Enabled=false end;return end
-  if not tag then
-   tag=Instance.new("BillboardGui")
-   tag.Name="ArenaBadge";tag.Size=UDim2.fromOffset(114,22);tag.StudsOffsetWorldSpace=Vector3.new(0,6.7,0)
-   tag.Adornee=m:FindFirstChild("Head");tag.AlwaysOnTop=true;tag.MaxDistance=160
-   tag.Parent=gui
-   local label=text(tag,"Badge",0,0,114,22,14,gold)
-   label.TextStrokeTransparency=.18
-   markers[m]=tag
-  end
-  tag.Enabled=true
-  local label=tag:FindFirstChild("Badge") :: TextLabel
-  label.Text=textValue;label.TextColor3=if protected then Color3.fromRGB(113,231,255) elseif hunted then red else gold
- end
  local function podiumView()
   winners:ClearAllChildren()
   for i=1,math.min(3,#list) do podium(winners,list[i],i) end
@@ -196,11 +175,9 @@ function UI.mount(state:Instance)
  end
  local lastVoice=0
  return function(active:boolean,finished:boolean,now:number)
-  for m,tag in markers do
-   if not active or finished or not m.Parent then tag:Destroy();markers[m]=nil end
-  end
   gui.Enabled=active
   if not active then
+   if last~="" then table.clear(streaks) end
    if scene then scene.clear();scene=nil end
    if ended then winners:ClearAllChildren() end
    ended=false;panel.Visible=false;last="";notice=0;choice=nil
@@ -219,6 +196,8 @@ function UI.mount(state:Instance)
   local changed=last~=raw
   if changed then
    last=raw;list=Http:JSONDecode(raw)
+   table.clear(streaks)
+   for _,row in list do streaks[row.id]=row.streak end
    for i=1,10 do
     local row=list[i]
     rows[i][1].Parent.Visible=row~=nil
@@ -243,7 +222,6 @@ function UI.mount(state:Instance)
   end
   title.Text="АРЕНА ШИНОБИ"
   if not panel.Visible then view(false) end
-  for _,row in list do mark(row,now) end
   local secs=math.ceil(left)
   clock.Text=string.format("%02d:%02d",math.floor(secs/60),secs%60)
   clock.TextColor3=if secs<=60 then red else View.Text
@@ -261,22 +239,12 @@ function UI.mount(state:Instance)
    elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil((m:GetAttribute("ArenaBuffUntil") or 0)-now)).." с"
    elseif kind and state:GetAttribute("ScrollPosition") then "Свиток  ·  "..A.Scrolls[kind]..(if due>now then " через "..math.ceil(due-now).." с" else " доступен")
    elseif left>A.Duration-7 then "Ур. 30   ·   Побеждает лучший по убийствам"
-   elseif left>A.Duration-13 then "Техники −70% чакры  ·  Глаза бесплатно"
+   elseif left>A.Duration-13 then "КД −50%  ·  Чакра −70%  ·  Глаза бесплатно"
    elseif left<=60 then "Держись внутри круга" else "Свиток через "..math.max(0,math.ceil(due-now)).." с"
   banner.Text=if secs<=10 then tostring(secs) elseif secs<=60 and secs>=57 then "ФИНАЛЬНАЯ БИТВА"
    elseif now-t<3 then state:GetAttribute("ArenaNotice") or "" else ""
   if t>notice then
    notice=t
-   local id=state:GetAttribute("LastScorer")
-   local actor=if typeof(id)=="number" then Players:GetPlayerByUserId(id) else nil
-   local hero=actor and actor.Character
-   if hero and Visibility.presentation(hero)==0 then
-    local flash=Instance.new("Highlight")
-    flash.DepthMode=Enum.HighlightDepthMode.Occluded;flash.FillColor=gold
-    flash.OutlineColor=gold;flash.FillTransparency=.52;flash.Parent=hero
-    Tween:Create(flash,TweenInfo.new(.75),{OutlineTransparency=1,FillTransparency=1}):Play()
-    game:GetService("Debris"):AddItem(flash,.8)
-   end
    if now-lastVoice>3 then
     lastVoice=now
     local call=state:GetAttribute("ArenaCall")

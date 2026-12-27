@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
@@ -383,7 +384,7 @@ local function nearest(id: string, origin: Vector3, range: number, ally: boolean
 		-- pick still follows the stick, and ally spells keep their own ordering.
 		if not ally and not heading then
 			if model == focus then distance = -math.huge
-			elseif model:GetAttribute("EntityKind") == "Hero" then distance -= range + 1 end
+			elseif Arena.targetKind(model) == "Hero" then distance -= range + 1 end
 		end
 		if distance >= score then continue end
 		if heading then
@@ -455,7 +456,7 @@ function Targeting.MeleeLock(): Model?
 	if Players.LocalPlayer.Character ~= caster or not hp or hp.Health <= 0
 		or saved.casterLife ~= caster:GetAttribute("LifeId") or saved.targetLife ~= target:GetAttribute("LifeId")
 		or saved.round ~= caster:GetAttribute("RoundId") or not Targeting.MeleeEligible(target)
-		or (Players.LocalPlayer:GetAttribute("MeleeHeroLockOnly") and target:GetAttribute("EntityKind") ~= "Hero") then
+		or (Players.LocalPlayer:GetAttribute("MeleeHeroLockOnly") and Arena.targetKind(target) ~= "Hero") then
 		lock = nil
 		return nil
 	end
@@ -473,7 +474,7 @@ function Targeting.MeleeHeroes(origin: Vector3, range: number): {Model}
 	if not camera or not caster then return heroes end
 	for _, root in meleeRoots(origin, range) do
 		local model = root.Parent
-		if not model or not model:IsA("Model") or model:GetAttribute("EntityKind") ~= "Hero" then continue end
+		if not model or not model:IsA("Model") or Arena.targetKind(model) ~= "Hero" then continue end
 		local delta = root.Position - origin
 		if delta.Magnitude > range + ((model:GetAttribute("CombatBodyRadius") or 0) :: number)
 			or not Targeting.MeleeEligible(model) then continue end
@@ -517,7 +518,7 @@ function Targeting.PickMelee(origin: Vector3, range: number, mode: string, focus
 	local function consider(model: Model, root: BasePart)
 		local hp = actors[model]
 		if not hp or model == caster or hp.Health <= 0 then return end
-		local kind = model:GetAttribute("EntityKind") :: string?
+		local kind = Arena.targetKind(model)
 		local group = Selection.group(mode, kind, model == focus, heroesOnly)
 		if not group or group > bestGroup then return end
 		local long = model:GetAttribute("MeleeBodyReach") or model:GetAttribute("NativeAoda")

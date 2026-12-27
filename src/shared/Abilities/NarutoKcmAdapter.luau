@@ -1,6 +1,6 @@
 --!strict
 -- Headless, server-owned adapter. No Instances, scheduling, remotes, UI or implicit morph policy.
-export type Context = {level: number, rank: number, hagoromo: boolean, alive: boolean,
+export type Context = {cooldown: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
  fullKurama: boolean, kuramaCooldown: boolean, sageRemaining: number, sageAuraPresent: boolean}
 export type Availability = {kcm: boolean, gamakichi: boolean, sage: boolean, dash: boolean,
  sharing: boolean, fullKurama: boolean}

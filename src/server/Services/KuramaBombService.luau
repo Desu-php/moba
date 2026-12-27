@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local R=require(Shared.Abilities.KuramaBombRules)
 local Head=require(Shared.Abilities.NarutoExtraCatalog).KuramaHead
@@ -56,8 +57,8 @@ function S.TryCast(p:Player,request:number,now:number,target:any,head:boolean):(
  casts[p]=c
  local cd=cooldowns[p]
  if not cd or cd.round~=c.round then cd={round=c.round,at=0,head=0};cooldowns[p]=cd end
- if head then cd.head=now+Head.cd;model:SetAttribute("Ready_KuramaHead",cd.head)
- else cd.at=now+R.Cooldown;model:SetAttribute("Ready_KuramaBomb",cd.at) end
+ if head then cd.head=now+Arena.cooldown(model,Head.cd);model:SetAttribute("Ready_KuramaHead",cd.head)
+ else cd.at=now+Arena.cooldown(model,R.Cooldown);model:SetAttribute("Ready_KuramaBomb",cd.at) end
  model:SetAttribute("KuramaBombPreparingUntil",c.release)
  Fighters.LockCast(f,c.release)
  S.Visual:Fire({kind="KuramaBombStart",head=head,key=c.key,caster=model,position=c.position,direction=direction,startedAt=now,releaseAt=c.release})

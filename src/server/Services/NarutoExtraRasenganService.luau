@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Shared=game.ReplicatedStorage.Shared
 local Rules=require(Shared.Abilities.NarutoExtraRasenganRules)
 local Units=require(Shared.Abilities.WorldUnits)
@@ -79,11 +80,11 @@ function S.TryCast(p:Player,id:string,_request:number,now:number,target:any):(bo
  local victim=enemy(source,target,config.Range);if not victim then return false,"Target" end
  if #casts>=32 then return false,"Busy" end
  if not h.spend(p,config.Cost) then return false,"Mana" end
- if require(script.Parent.EquipmentEffects).block(source,victim.character,id,now) then r.ready[id]=now+config.Cooldown;source:SetAttribute("Ready_"..id,r.ready[id]);return true,"Accepted" end
+ r.ready[id]=now+Arena.cooldown(source,config.Cooldown);source:SetAttribute("Ready_"..id,r.ready[id])
+ if require(script.Parent.EquipmentEffects).block(source,victim.character,id,now) then return true,"Accepted" end
  serial+=1
  local c:Cast={id=serial,kind=id,player=p,source=source,target=victim.character,session=s,life=s.life,round=s.q.round,kcmId=source:GetAttribute("KcmCastId"),
   at=now,tick=0,position=f.root.Position,direction=f.root.CFrame.LookVector,released=false,burstAt=nil,pulse=0,strength=h.strength(p)}
- r.ready[id]=now+config.Cooldown;source:SetAttribute("Ready_"..id,r.ready[id])
  setBusy(p,r,now+(if id=="MiniRasenshuriken" then Rules.Mini.Preparation else Rules.Aim.Duration))
  if id=="PlanetaryRasenganAim" then
   h.cancelCharge(p);Fighters.StunSpell(victim,Rules.Aim.Stun);Fighters.LeaseNetworkOwnership(victim,now+Rules.Aim.Duration)

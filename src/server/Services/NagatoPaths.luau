@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Damage=require(script.Parent.DamageService)
@@ -131,12 +132,12 @@ function Paths.soulCombo(c:any,chosen:Model)
 	if mode==0 then return end
 	if mode==2 and (c.source:GetAttribute("Ready_KyuinShield") or 0)<=now() and c.pool.pool.mana>=100 then
 		chakra(c.pool,-100)
-		c.source:SetAttribute("Ready_KyuinShield",now()+61)
+		c.source:SetAttribute("Ready_KyuinShield",now()+Arena.cooldown(c.source,61))
 		c.source:SetAttribute("SoulShieldUntil",c.source:GetAttribute("SoulChannelUntil"))
 		c.emit("KyuinShield",c.root.Position,0,4,nil)
 	end
 	if (c.source:GetAttribute("Ready_ShuraCannon") or 0)>now() or c.pool.pool.mana<120 then return end
-	chakra(c.pool,-120);c.source:SetAttribute("Ready_ShuraCannon",now()+40)
+	chakra(c.pool,-120);c.source:SetAttribute("Ready_ShuraCannon",now()+Arena.cooldown(c.source,40))
 	local channel=c.source:GetAttribute("SoulChannelUntil")
 	c.emit("AsuraCharge",chosen:GetPivot().Position,1,2,nil)
 	task.delay(2,function()

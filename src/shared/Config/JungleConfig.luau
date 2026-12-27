@@ -46,8 +46,10 @@ for i,point in Valley.Camps do
 		Respawn=valleyTimers[kind], Offset=Vector3.new(point[1],4,point[2])})
 end
 -- Shorten only real cast cooldowns. Recast windows and autonomous summons keep their own timing.
+local Arena=require("../Game/ArenaRules")
 local Equipment=require("../Game/EquipmentRules")
 local function cooldown(model:Model,now:number,seconds:number):number
+	if model:GetAttribute("Arena")==true then return Arena.cooldown(model,seconds) end
 	return Equipment.recovery(seconds,(model:GetAttribute("ItemHaste") or 0) :: number,((model:GetAttribute("SpiritUntil") or 0) :: number)>now)
 end
 return table.freeze({

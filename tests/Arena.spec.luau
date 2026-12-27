@@ -27,6 +27,43 @@ assert(A.zone(100,100)==100 and A.zone(100,30)==85 and A.zone(100,0)==70)
 assert(A.respawn(61)==4 and A.respawn(60)==2 and A.interval(181)==40 and A.interval(180)==25)
 assert(A.regen(true,false)==.04 and A.regen(false,false)==.15 and A.regen(false,true)==0)
 local arena={GetAttribute=function(_,key) return if key=="Arena" then true else nil end}
+local normal={GetAttribute=function() return nil end}
+for _,seconds in {0,.5,1,5,38,61,600} do
+ assert(A.cooldown(arena,seconds)==seconds/2 and A.cooldown(normal,seconds)==seconds)
+ assert(A.deadline(arena,500,500+seconds)==500+seconds/2 and A.deadline(normal,500,500+seconds)==500+seconds)
+end
+local KcmConfig=require("../src/shared/Abilities/NarutoKcmConfig")
+local Kcm=require("../src/shared/Abilities/NarutoKcmState").configure(KcmConfig)
+local kcm=Kcm.new(50)
+assert(Kcm.enter(kcm,{level=30,rank=2,hagoromo=false,alive=true,fullKurama=false,kuramaCooldown=false,
+ sageRemaining=0,sageAuraPresent=false,cooldown=A.cooldown(arena,KcmConfig.Cooldown)}))
+assert(kcm.cooldownAt==55 and kcm.active and kcm.active.dashAt==50.5)
+assert(A.badge(1,false,false)=="" and A.badge(1,true,false)=="◆  ЛИДЕР")
+assert(A.badge(10,true,false)=="◆ Легендарный шиноби ×10")
+assert(A.badge(14,false,false)=="Легендарный шиноби ×14" and A.badge(15,false,false)=="Бог шиноби ×15")
+assert(A.badge(15,true,true)=="◇  ЩИТ" and A.badge(0,false,false)=="")
+local Selection=require("../src/shared/Combat/MeleeSelection")
+local copies={}
+for owner=1,10 do
+ for i=1,30 do
+  local attrs:any={TeamId=A.team(owner),SummonOwner=owner,EntityKind="Summon"}
+  local copy={GetAttribute=function(_,key) return attrs[key] end}
+  assert(A.targetKind(copy)=="Summon")
+  attrs[({"NativeNarutoClone","HeroClone","NativeMeditationClone"})[i%3+1]]=true
+  attrs.TeamId="Red"
+  assert(A.cloneOwnerId(copy)==nil)
+  attrs.TeamId=A.team(owner)
+  assert(A.cloneOwnerId(copy)==owner and A.targetKind(copy)=="Hero")
+  assert(Selection.group("Main",A.targetKind(copy),false,true)==Selection.group("Main","Hero",false,true))
+  table.insert(copies,copy)
+ end
+end
+for streak=0,20 do
+ for _,copy in copies do
+  local owner=assert(A.cloneOwnerId(copy))
+  assert(A.badge(streak,owner==1,false)==A.badge(streak,copy:GetAttribute("SummonOwner")==1,false))
+ end
+end
 assert(Gear.price(arena,"DragonFlames",100)==30 and Gear.price(nil,"DragonFlames",100)==100)
 for _,key in {"ObitoPhase","Susanoo","MadaraSusanoo","ItachiRibs","PerfectSusanoo","KakashiKamui","ObitoDimension","ObitoVortex","ObitoShuriken"} do assert(Gear.price(arena,key,100)==100) end
 for _,key in {"NejiEye","KakashiMangekyo","ObitoEye","ItachiEye","MadaraEye","Sharingan"} do

@@ -1,6 +1,6 @@
 --!strict
 -- Pure domain. Runtime owns Instances, authoritative learned rank, mana and Sage layer.
-export type Context = {level: number, rank: number, hagoromo: boolean, alive: boolean,
+export type Context = {cooldown: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
  fullKurama: boolean, kuramaCooldown: boolean, sageRemaining: number, sageAuraPresent: boolean}
 export type Balance = {chakra: number, cooldownAt: number}
 export type Active = {id: number, rank: number, nextDrainAt: number, dashAt: number,
@@ -108,7 +108,7 @@ function M.configure(config: Config)
  end
  function D.enter(s: State, c: Context): (boolean,string,{Event})
   local accepted,reason=D.canEnter(s,c); if not accepted then return false,reason,{} end
-  s.serial+=1; s.chakra-=config.EntryCost; s.cooldownAt=s.clock+config.Cooldown
+  s.serial+=1; s.chakra-=config.EntryCost; s.cooldownAt=s.clock+(c.cooldown or config.Cooldown)
   s.active={id=s.serial,rank=c.rank,nextDrainAt=s.clock+1,dashAt=s.clock+config.DashDelay,
    dashReady=false,cancelPresent=true,buffPresent=true}
   return true,"Accepted",{{kind="Entered",id=s.serial,rank=c.rank},{kind="ChakraChanged",amount=-config.EntryCost}}

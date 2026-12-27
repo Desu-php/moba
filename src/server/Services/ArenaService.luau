@@ -55,7 +55,7 @@ function Arena.clear()
   world:SetAttribute("ArenaRadius",nil)
  end
  if state then
-  for _,key in {"ArenaEnds","Hunted","Standings","ScrollAt","ScrollPosition","ScrollType","ArenaNotice","NoticeAt","ArenaCall","LastScorer"} do state:SetAttribute(key,nil) end
+  for _,key in {"ArenaEnds","Hunted","Standings","ScrollAt","ScrollPosition","ScrollType","ArenaNotice","NoticeAt","ArenaCall"} do state:SetAttribute(key,nil) end
  end
 end
 local function wall(folder:Folder,frame:CFrame,size:Vector3)
@@ -194,7 +194,6 @@ function Arena.death(event:any,plan:any,recipients:{[number]:Player})
    local text=if bounty then "Охота завершена" elseif title then title else combo
    if text~="" then
     state:SetAttribute("ArenaCall",if combo~="" then combo elseif bounty then "Shutdown" else "Killing spree")
-    state:SetAttribute("LastScorer",row.id)
     state:SetAttribute("ArenaNotice",row.name.."  ·  "..text..(if title and combo~="" then "  ·  "..combo else ""))
     state:SetAttribute("NoticeAt",now)
    end

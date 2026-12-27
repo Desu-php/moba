@@ -1,11 +1,18 @@
 --!strict
 local A = {
- Duration=600, Final=60, Rest=7, SpawnShield=2, PickupTime=12, Warning=5,
+ Duration=600, Final=60, CooldownScale=.5, Rest=7, SpawnShield=2, PickupTime=12, Warning=5,
  Scrolls={"Огонь","Ветер","Исцеление","Молния","Защита","Обновление"},
  HealScroll=3, RefreshScroll=6,
  Titles={[2]="Чунин",[3]="Джонин",[5]="Анбу",[7]="Каге",[10]="Легендарный шиноби",[15]="Бог шиноби"},
  Combos={"","Double Kill","Triple Kill","Quadra Kill","Penta Kill","Massacre"},
 }
+-- Recast windows, channel times and autonomous attacks use their own clocks.
+function A.cooldown(model:any,seconds:number):number
+ return if model:GetAttribute("Arena")==true then seconds*A.CooldownScale else seconds
+end
+function A.deadline(model:any,now:number,finish:number):number
+ return if model:GetAttribute("Arena")==true then now+(finish-now)*A.CooldownScale else finish
+end
 function A.radius(count:number):number
  return if count<=3 then 70 elseif count<=6 then 100 else 130
 end
@@ -49,6 +56,27 @@ function A.kill(row:any,now:number)
  row.last=now
 end
 function A.team(id:number):string return "Arena_"..id end
+-- Hero identity is a presentation rule. Clones remain summons for damage and scoring.
+function A.cloneOwnerId(model:any):number?
+ if model:GetAttribute("EntityKind")~="Summon" then return nil end
+ local id=model:GetAttribute("SummonOwner")
+ if typeof(id)~="number" or model:GetAttribute("TeamId")~=A.team(id) then return nil end
+ if model:GetAttribute("HeroClone") or model:GetAttribute("NativeNarutoClone") or model:GetAttribute("NativeMeditationClone") then return id end
+ return nil
+end
+function A.targetKind(model:any):string?
+ return if A.cloneOwnerId(model) then "Hero" else model:GetAttribute("EntityKind")
+end
+function A.badge(streak:number,hunted:boolean,shielded:boolean):string
+ if shielded then return "◇  ЩИТ" end
+ local rank=0
+ for threshold in A.Titles do
+  if threshold<=streak and threshold>rank then rank=threshold end
+ end
+ local title=if rank>0 then A.Titles[rank].." ×"..streak else ""
+ if hunted then return if title=="" then "◆  ЛИДЕР" else "◆ "..title end
+ return title
+end
 function A.active(model:any,kind:number,now:number):boolean
  return model:GetAttribute("ArenaBuff")==kind and (model:GetAttribute("ArenaBuffUntil") or 0)>now
 end

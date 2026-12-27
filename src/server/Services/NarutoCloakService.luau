@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 -- Per-owner grants. Chakra billing stays on KCM's existing authoritative second phase.
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -78,7 +79,9 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  if request<=r.last then return false,"Replay" end
  if id=="ChakraCloakCancel" then
   if target~=nil then return false,"Malformed" end
-  r.last=request;local ok,list=Domain.cancel(r.state,now);events(r,list);return ok,if ok then "Accepted" else "Cooldown"
+  r.last=request;local ok,list=Domain.cancel(r.state,now)
+  if ok then r.state.cancelAt=Arena.deadline(model,now,r.state.cancelAt) end
+  events(r,list);return ok,if ok then "Accepted" else "Cooldown"
  end
  local point:Vector3
  if typeof(target)=="Vector3" then point=target
@@ -93,6 +96,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  local debit:number;local list:{Domain.Event}
  ok,reason,debit,list=Domain.request(r.state,now,true,0,distance,targets,{mana=R.Mana,range=R.Range})
  if not ok then return false,reason end
+ r.state.cooldownAt=Arena.deadline(model,now,r.state.cooldownAt)
  if debit>0 then assert(hooks.spend(p,debit)) end
  events(r,list)
  S.Visual:Fire({kind="NarutoCloakCast",caster=model,position=point,radius=Units.toStuds(R.Radius),at=now})

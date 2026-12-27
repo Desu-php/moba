@@ -1,4 +1,6 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+local ArenaHUD=require(script.Parent.ArenaHUD)
 local Visibility=require(script.Parent.KamuiVisibility)
 local Appearance=require(script.Parent.HeroAppearanceTransition)
 local Heroes=require(game:GetService("ReplicatedStorage").Shared.Config.HeroConfig).Heroes
@@ -17,7 +19,7 @@ local started = false
 
 type Bar = {track: Frame, fill: Frame}
 type Plate = {
-	gui: BillboardGui, header: TextLabel, health: Bar, mana: Bar, kurama: Bar?,
+	gui: BillboardGui, badge: TextLabel?, header: TextLabel, health: Bar, mana: Bar, kurama: Bar?,
 	level: TextLabel?, leader: boolean, owned: boolean, friendly: boolean, compact: boolean,
 	hp: Humanoid, display: Enum.HumanoidDisplayDistanceType,
 }
@@ -137,6 +139,33 @@ end
 local function remove(plate: Plate)
 	if plate.hp.Parent then plate.hp.DisplayDistanceType = plate.display end
 	plate.gui:Destroy()
+end
+
+local function arenaBadge(plate: Plate, player: Player, source: Model, hunted: boolean, now: number)
+	local shielded = ((source:GetAttribute("ArenaShield") or 0) :: number) > now
+	local caption = Arena.badge(ArenaHUD.streak(player.UserId), hunted, shielded)
+	local label = plate.badge
+	if caption == "" then
+		if label then label.Visible = false end
+		return
+	end
+	if not label then
+		label = Instance.new("TextLabel")
+		label.Name = "ArenaBadge"
+		label.AnchorPoint = Vector2.new(.5, 1)
+		label.Position = UDim2.fromScale(.5, 0)
+		label.Size = if plate.compact then UDim2.fromOffset(116, 12) else UDim2.fromOffset(168, 16)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.GothamBold
+		label.TextScaled = true
+		label.TextStrokeTransparency = .18
+		plate.gui.ClipsDescendants = false
+		label.Parent = plate.gui
+		plate.badge = label
+	end
+	label.Text = caption
+	label.TextColor3 = if shielded then Color3.fromRGB(113,231,255) elseif hunted then Color3.fromRGB(255,125,95) else Color3.fromRGB(255,211,117)
+	label.Visible = true
 end
 
 local function updateBar(row: Bar, current: number, maximum: number)
@@ -265,12 +294,24 @@ function Controller.Start()
 		local round = if match then match:GetAttribute("RoundId") else nil
 		local compact = Input.PreferredInput == Enum.PreferredInput.Touch
 		local rows: {Touch.Row} = {}
+		local hunted = match and match:GetAttribute("Hunted")
+		local now = workspace:GetServerTimeNow()
 		updateLabels(if match and match:GetAttribute("Phase") == "InProgress" then origin else nil, compact)
 		local function visit(model: Instance, kind: string, player: Player?)
 			if not origin or not model:IsA("Model") or model:GetAttribute("EntityKind") ~= kind then return end
 			local other = model:GetAttribute("TeamId")
 			local friendly = other == team
 			local owned = player == viewer
+			-- Resolve the owner on every plate refresh, including clones created before a title change.
+			local source = model
+			local ownerId = Arena.cloneOwnerId(model)
+			if ownerId then
+				player = Players:GetPlayerByUserId(ownerId)
+				local character = player and player.Character
+				if not character or character:GetAttribute("RoundId") ~= round then return end
+				source = character
+				kind = "Hero"
+			end
 			local guardName = model:GetAttribute("GuardName")
 			local allyWave = friendly and kind=="Minion" and model:GetAttribute("MinionVisual")~=nil
 			if not other or (friendly and not player and not guardName and not allyWave) or model:GetAttribute("RoundId") ~= round then return end
@@ -306,6 +347,11 @@ function Controller.Start()
 			if model:GetAttribute("KuramaActive") then height = 18
 			elseif ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3 then height = 16 end
 			plate.gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
+			if player and source:GetAttribute("Arena") then
+				arenaBadge(plate, player, source, hunted == player.UserId, now)
+			elseif plate.badge then
+				plate.badge.Visible = false
+			end
 			if plate.level and player then
 				local state = player:FindFirstChild("HeroState")
 				plate.level.Text = tostring(if state then state:GetAttribute("Level") or 1 else 1)
@@ -326,7 +372,7 @@ function Controller.Start()
 			elseif leader then
 				plate.header.Text = profile.name
 			elseif player then
-				local hero=Heroes[tostring(model:GetAttribute("HeroId"))]
+				local hero=Heroes[tostring(source:GetAttribute("HeroId"))]
 				plate.header.Text = (if hero then hero.Name:split(" · ")[1] else "Герой") .. " · " .. player.DisplayName
 			elseif kind == "Summon" and not compact then
 				plate.header.Text = if model:GetAttribute("ItachiClone") then model.Name elseif model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
@@ -350,7 +396,7 @@ function Controller.Start()
 				local width = if compact then (if leader then 50 else 28) else (if leader then 160 else 58)
 				plate.gui.Size = UDim2.fromOffset(width, bottom + (if row.track.Visible then h+1 else 0))
 			elseif (friendly or owned) and (not compact or player ~= nil) then
-				local mana, maxMana = model:GetAttribute("Mana"), model:GetAttribute("MaxMana")
+				local mana, maxMana = source:GetAttribute("Mana"), source:GetAttribute("MaxMana")
 				plate.mana.track.Visible = typeof(mana) == "number" and typeof(maxMana) == "number" and maxMana > 0
 				if plate.mana.track.Visible then updateBar(plate.mana, mana :: number, maxMana :: number) end
 			end

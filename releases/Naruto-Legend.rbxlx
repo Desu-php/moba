@@ -4305,6 +4305,7 @@ return Lobby
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
@@ -4415,7 +4416,7 @@ function Controller.Cooldown(id: string): (number,number)
 	local finish=math.max(replicated,if correctionModel==model and now<correctionUntil and correctionRefreshAt==model:GetAttribute("ArenaRefreshAt") then corrections[id] or 0 else 0)
 	local left=finish-now
 	if left<=0 then return 0,0 end
-	if id=="RinneRebirth" then return left,Nagato.Spells.RinneRebirth.cd end
+	if id=="RinneRebirth" then return left,Arena.cooldown(model,Nagato.Spells.RinneRebirth.cd) end
 	local start=model:GetAttribute("CooldownStart_"..id)
 	if finish>replicated or typeof(start)~="number" then start=if pendingAt>0 and now-pendingAt<1.5 then pendingAt else now end
 	return left,math.max(left,finish-(start :: number))
@@ -8762,6 +8763,7 @@ return Aim
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
@@ -9146,7 +9148,7 @@ local function nearest(id: string, origin: Vector3, range: number, ally: boolean
 		-- pick still follows the stick, and ally spells keep their own ordering.
 		if not ally and not heading then
 			if model == focus then distance = -math.huge
-			elseif model:GetAttribute("EntityKind") == "Hero" then distance -= range + 1 end
+			elseif Arena.targetKind(model) == "Hero" then distance -= range + 1 end
 		end
 		if distance >= score then continue end
 		if heading then
@@ -9218,7 +9220,7 @@ function Targeting.MeleeLock(): Model?
 	if Players.LocalPlayer.Character ~= caster or not hp or hp.Health <= 0
 		or saved.casterLife ~= caster:GetAttribute("LifeId") or saved.targetLife ~= target:GetAttribute("LifeId")
 		or saved.round ~= caster:GetAttribute("RoundId") or not Targeting.MeleeEligible(target)
-		or (Players.LocalPlayer:GetAttribute("MeleeHeroLockOnly") and target:GetAttribute("EntityKind") ~= "Hero") then
+		or (Players.LocalPlayer:GetAttribute("MeleeHeroLockOnly") and Arena.targetKind(target) ~= "Hero") then
 		lock = nil
 		return nil
 	end
@@ -9236,7 +9238,7 @@ function Targeting.MeleeHeroes(origin: Vector3, range: number): {Model}
 	if not camera or not caster then return heroes end
 	for _, root in meleeRoots(origin, range) do
 		local model = root.Parent
-		if not model or not model:IsA("Model") or model:GetAttribute("EntityKind") ~= "Hero" then continue end
+		if not model or not model:IsA("Model") or Arena.targetKind(model) ~= "Hero" then continue end
 		local delta = root.Position - origin
 		if delta.Magnitude > range + ((model:GetAttribute("CombatBodyRadius") or 0) :: number)
 			or not Targeting.MeleeEligible(model) then continue end
@@ -9280,7 +9282,7 @@ function Targeting.PickMelee(origin: Vector3, range: number, mode: string, focus
 	local function consider(model: Model, root: BasePart)
 		local hp = actors[model]
 		if not hp or model == caster or hp.Health <= 0 then return end
-		local kind = model:GetAttribute("EntityKind") :: string?
+		local kind = Arena.targetKind(model)
 		local group = Selection.group(mode, kind, model == focus, heroesOnly)
 		if not group or group > bestGroup then return end
 		local long = model:GetAttribute("MeleeBodyReach") or model:GetAttribute("NativeAoda")
@@ -11838,6 +11840,8 @@ return table.freeze(Preview)
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+local ArenaHUD=require(script.Parent.ArenaHUD)
 local Visibility=require(script.Parent.KamuiVisibility)
 local Appearance=require(script.Parent.HeroAppearanceTransition)
 local Heroes=require(game:GetService("ReplicatedStorage").Shared.Config.HeroConfig).Heroes
@@ -11856,7 +11860,7 @@ local started = false
 
 type Bar = {track: Frame, fill: Frame}
 type Plate = {
-	gui: BillboardGui, header: TextLabel, health: Bar, mana: Bar, kurama: Bar?,
+	gui: BillboardGui, badge: TextLabel?, header: TextLabel, health: Bar, mana: Bar, kurama: Bar?,
 	level: TextLabel?, leader: boolean, owned: boolean, friendly: boolean, compact: boolean,
 	hp: Humanoid, display: Enum.HumanoidDisplayDistanceType,
 }
@@ -11976,6 +11980,33 @@ end
 local function remove(plate: Plate)
 	if plate.hp.Parent then plate.hp.DisplayDistanceType = plate.display end
 	plate.gui:Destroy()
+end
+
+local function arenaBadge(plate: Plate, player: Player, source: Model, hunted: boolean, now: number)
+	local shielded = ((source:GetAttribute("ArenaShield") or 0) :: number) > now
+	local caption = Arena.badge(ArenaHUD.streak(player.UserId), hunted, shielded)
+	local label = plate.badge
+	if caption == "" then
+		if label then label.Visible = false end
+		return
+	end
+	if not label then
+		label = Instance.new("TextLabel")
+		label.Name = "ArenaBadge"
+		label.AnchorPoint = Vector2.new(.5, 1)
+		label.Position = UDim2.fromScale(.5, 0)
+		label.Size = if plate.compact then UDim2.fromOffset(116, 12) else UDim2.fromOffset(168, 16)
+		label.BackgroundTransparency = 1
+		label.Font = Enum.Font.GothamBold
+		label.TextScaled = true
+		label.TextStrokeTransparency = .18
+		plate.gui.ClipsDescendants = false
+		label.Parent = plate.gui
+		plate.badge = label
+	end
+	label.Text = caption
+	label.TextColor3 = if shielded then Color3.fromRGB(113,231,255) elseif hunted then Color3.fromRGB(255,125,95) else Color3.fromRGB(255,211,117)
+	label.Visible = true
 end
 
 local function updateBar(row: Bar, current: number, maximum: number)
@@ -12104,12 +12135,24 @@ function Controller.Start()
 		local round = if match then match:GetAttribute("RoundId") else nil
 		local compact = Input.PreferredInput == Enum.PreferredInput.Touch
 		local rows: {Touch.Row} = {}
+		local hunted = match and match:GetAttribute("Hunted")
+		local now = workspace:GetServerTimeNow()
 		updateLabels(if match and match:GetAttribute("Phase") == "InProgress" then origin else nil, compact)
 		local function visit(model: Instance, kind: string, player: Player?)
 			if not origin or not model:IsA("Model") or model:GetAttribute("EntityKind") ~= kind then return end
 			local other = model:GetAttribute("TeamId")
 			local friendly = other == team
 			local owned = player == viewer
+			-- Resolve the owner on every plate refresh, including clones created before a title change.
+			local source = model
+			local ownerId = Arena.cloneOwnerId(model)
+			if ownerId then
+				player = Players:GetPlayerByUserId(ownerId)
+				local character = player and player.Character
+				if not character or character:GetAttribute("RoundId") ~= round then return end
+				source = character
+				kind = "Hero"
+			end
 			local guardName = model:GetAttribute("GuardName")
 			local allyWave = friendly and kind=="Minion" and model:GetAttribute("MinionVisual")~=nil
 			if not other or (friendly and not player and not guardName and not allyWave) or model:GetAttribute("RoundId") ~= round then return end
@@ -12145,6 +12188,11 @@ function Controller.Start()
 			if model:GetAttribute("KuramaActive") then height = 18
 			elseif ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3 then height = 16 end
 			plate.gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
+			if player and source:GetAttribute("Arena") then
+				arenaBadge(plate, player, source, hunted == player.UserId, now)
+			elseif plate.badge then
+				plate.badge.Visible = false
+			end
 			if plate.level and player then
 				local state = player:FindFirstChild("HeroState")
 				plate.level.Text = tostring(if state then state:GetAttribute("Level") or 1 else 1)
@@ -12165,7 +12213,7 @@ function Controller.Start()
 			elseif leader then
 				plate.header.Text = profile.name
 			elseif player then
-				local hero=Heroes[tostring(model:GetAttribute("HeroId"))]
+				local hero=Heroes[tostring(source:GetAttribute("HeroId"))]
 				plate.header.Text = (if hero then hero.Name:split(" · ")[1] else "Герой") .. " · " .. player.DisplayName
 			elseif kind == "Summon" and not compact then
 				plate.header.Text = if model:GetAttribute("ItachiClone") then model.Name elseif model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
@@ -12189,7 +12237,7 @@ function Controller.Start()
 				local width = if compact then (if leader then 50 else 28) else (if leader then 160 else 58)
 				plate.gui.Size = UDim2.fromOffset(width, bottom + (if row.track.Visible then h+1 else 0))
 			elseif (friendly or owned) and (not compact or player ~= nil) then
-				local mana, maxMana = model:GetAttribute("Mana"), model:GetAttribute("MaxMana")
+				local mana, maxMana = source:GetAttribute("Mana"), source:GetAttribute("MaxMana")
 				plate.mana.track.Visible = typeof(mana) == "number" and typeof(maxMana) == "number" and maxMana > 0
 				if plate.mana.track.Visible then updateBar(plate.mana, mana :: number, maxMana :: number) end
 			end
@@ -33480,6 +33528,7 @@ return {sample=sample}
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 -- A single owner for both thumbs, the desktop pointer and explicit locks.
 -- Long-range movement stays local. Towers also observe the initial target order.
 local Players = game:GetService("Players")
@@ -33562,7 +33611,7 @@ function Controller.TogglePin(candidate: Model?)
 	local root = if actor then actor:FindFirstChild("HumanoidRootPart") else nil
 	if not actor or not root or not root:IsA("BasePart") or not Camera.CanAim() or Abilities.ThrowEquipped(actor) then return end
 	local target = candidate or Targeting.PickModel()
-	if not target or target:GetAttribute("EntityKind") ~= "Hero" then return end
+	if not target or Arena.targetKind(target) ~= "Hero" then return end
 	local picked = Targeting.PickMelee(root.Position,Orders.LockRadius,"Exact",target,nil)
 	if picked then Targeting.SetMeleeLock(picked) end
 end
@@ -33698,7 +33747,7 @@ local function freeSwing(o: Order, root: BasePart, profile: Config.AttackProfile
 	local onlyHeroes = heroesOnly()
 	if profile.MaxTargets == 1 then
 		local hp = Query.Acquire(o.actor,root,profile,function(m)
-			return (not onlyHeroes or m:GetAttribute("EntityKind")=="Hero") and eligible(m)
+			return (not onlyHeroes or Arena.targetKind(m)=="Hero") and eligible(m)
 		end,guarded,nil,CFrame.lookAlong(root.Position,heading),Targeting.PickModel())
 		local model = if hp then hp.Parent :: Model else nil
 		if not model then
@@ -33708,7 +33757,7 @@ local function freeSwing(o: Order, root: BasePart, profile: Config.AttackProfile
 			model = Targeting.PickMelee(root.Position,Rules.startReach(reach),"Main",nil,nil,function(m,at)
 				local offset = at-root.Position
 				local flat = offset*horizontal
-				return trackable(m) and eligible(m) and (not onlyHeroes or m:GetAttribute("EntityKind")=="Hero")
+				return trackable(m) and eligible(m) and (not onlyHeroes or Arena.targetKind(m)=="Hero")
 					and flat.Magnitude > .01 and flat.Unit:Dot(heading) >= toward
 					and Rules.withinReach(offset.X,offset.Y,offset.Z,reach,(m:GetAttribute("CombatBodyRadius") or 0) :: number,Rules.StartTolerance)
 			end)
@@ -33751,13 +33800,13 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	if o.mode == "Pointer" then freeSwing(o,root,profile); return end
 	local target = o.target
 	if o.locked and (not target or Targeting.MeleeLock() ~= target) then active=nil; return end
-	if o.mode=="Cursor" and heroesOnly() and target and target:GetAttribute("EntityKind")~="Hero" then active=nil; return end
+	if o.mode=="Cursor" and heroesOnly() and target and Arena.targetKind(target)~="Hero" then active=nil; return end
 	local reach = profile.MaxTargetDistance
 	local range = Orders.LockRadius
 	local previous = target
 	local point: Vector3? = nil
 	if target and target:GetAttribute("LifeId") == o.targetLife then
-		if o.mode=="Main" and o.held and not o.locked and target:GetAttribute("EntityKind")~="Hero" then
+		if o.mode=="Main" and o.held and not o.locked and Arena.targetKind(target)~="Hero" then
 			target,point=pickOrder(root.Position,reach,"Main",target)
 		else
 			target,point=Targeting.PickMelee(root.Position,range,"Exact",target,nil)
@@ -33883,7 +33932,7 @@ function Controller.Begin(mode: string, held: boolean)
 	local locked = target ~= nil
 	if not touch() and not locked then
 		local hover = Targeting.PickModel()
-		if hover and eligible(hover) and (not heroesOnly() or hover:GetAttribute("EntityKind")=="Hero") then
+		if hover and eligible(hover) and (not heroesOnly() or Arena.targetKind(hover)=="Hero") then
 			target = Targeting.PickMelee(root.Position,Orders.LockRadius,"Exact",hover,nil)
 		end
 		mode = if target then "Cursor" else "Pointer"
@@ -33997,7 +34046,7 @@ function Controller.Guide(root: BasePart, profile: Config.AttackProfile): (Model
 	local actor = player.Character
 	if not actor then return nil,nil,nil,nil,false,false end
 	local hp,point = Query.Acquire(actor,root,profile,function(m)
-		return (not only or m:GetAttribute("EntityKind")=="Hero") and eligible(m)
+		return (not only or Arena.targetKind(m)=="Hero") and eligible(m)
 	end,guarded,nil,CFrame.lookAlong(root.Position,direction),hover)
 	return if hp then hp.Parent :: Model else nil,point,direction,nil,false,o~=nil
 end
@@ -34091,6 +34140,12 @@ function Portraits.mount(toggle: (Model) -> ())
 	local Abilities = require(script.Parent.AbilityController)
 	local Throw = require(script.Parent.ItemThrowInput)
 	local Targeting = require(script.Parent.AbilityTargeting)
+	local Arena = require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+	local function identity(model: Model): Model
+		local id = Arena.cloneOwnerId(model)
+		local owner = if id then players:GetPlayerByUserId(id) else nil
+		return (owner and owner.Character) or model
+	end
 	local Rounds = require(script.Parent.RoundController)
 	local Layout = require(script.Parent.TouchLayout)
 	local MapRules = require(script.Parent.TacticalMapRules)
@@ -34203,7 +34258,7 @@ function Portraits.mount(toggle: (Model) -> ())
 		local function show(model: Model?, lock: Model?)
 			if target ~= model then target, pressed = model, nil end
 			local hp = if model then model:FindFirstChildOfClass("Humanoid") else nil
-			local id = if model then model:GetAttribute("HeroId") else nil
+			local id = if model then identity(model):GetAttribute("HeroId") else nil
 			if not model or not hp or hp.Health <= 0 or typeof(id) ~= "string" then
 				button.Visible = false
 				return
@@ -34308,10 +34363,11 @@ function Portraits.mount(toggle: (Model) -> ())
 			local x,y,width = Portraits.cardMetrics(w,h,scoreBottom,MapRules.size(w,h,true),size,pitch,bottom)
 			if width == 0 then clear(); return end
 			if current ~= model then current, pressed = model, nil end
-			local kind = model:GetAttribute("EntityKind") :: string
-			local id = model:GetAttribute("HeroId") :: string?
+			local source = identity(model)
+			local kind = source:GetAttribute("EntityKind") :: string
+			local id = source:GetAttribute("HeroId") :: string?
 			local owner = model:GetAttribute("SummonOwner")
-			local user = if kind == "Hero" then players:GetPlayerFromCharacter(model) else nil
+			local user = if kind == "Hero" then players:GetPlayerFromCharacter(source) else nil
 			if kind == "Summon" and typeof(owner) == "number" and model:GetAttribute("NpcSkin") then
 				-- A copy wearing its owner's costume should retain that hero's identity.
 				user = players:GetPlayerByUserId(owner)
@@ -34337,7 +34393,7 @@ function Portraits.mount(toggle: (Model) -> ())
 			if badge.Visible then badge.Text = tostring(level) end
 			local value, maximum, ratio = Portraits.health(hp.Health,hp.MaxHealth)
 			bar.Size = UDim2.new(ratio,-2*ratio,0,5)
-			hpText.Text = string.format("%d / %d",value,maximum)
+			hpText.Text = if user and source:GetAttribute("Arena") then string.format("%d%%",math.ceil(ratio*100)) else string.format("%d / %d",value,maximum)
 			card.Position, card.Size = offset(x,y),offset(width,cardHeight)
 			card.Visible = true
 			if player:GetAttribute("MeleeLockBottom") ~= y+cardHeight then
@@ -47767,11 +47823,15 @@ local me=Players.LocalPlayer
 local A=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
 local View=require(script.Parent.MobaHUDView)
 local Scene=require(script.Parent.ArenaScene)
-local Visibility=require(script.Parent.KamuiVisibility)
 local Portraits=require(script.Parent.DraftPortraits)
 local Http=game:GetService("HttpService")
 local Tween=game:GetService("TweenService")
 local UI={}
+-- Reuse the decoded leaderboard for every visible copy of a player.
+local streaks:{[number]:number}={}
+function UI.streak(id:number):number
+ return streaks[id] or 0
+end
 local gold=View.Gold
 local muted=Color3.fromRGB(163,186,205)
 local red=Color3.fromRGB(255,125,95)
@@ -47923,31 +47983,6 @@ function UI.mount(state:Instance)
  local last,notice,ended="",0,false
  local list:any={}
  local scene:any=nil
- local markers:{[Model]:BillboardGui}={}
- local function mark(row:any,now:number)
-  local p=Players:GetPlayerByUserId(row.id)
-  local m=p and p.Character
-  local h=m and m:FindFirstChildOfClass("Humanoid")
-  if not m or not h then return end
-  local hunted=state:GetAttribute("Hunted")==row.id
-  local protected=(m:GetAttribute("ArenaShield") or 0)>now
-  local textValue=if protected then "◇  ЩИТ" elseif hunted then "◆  ЛИДЕР" elseif row.streak>=2 then "×"..row.streak else ""
-  local show=textValue~="" and h.Health>0 and Visibility.presentation(m)<1
-  local tag=markers[m]
-  if not show then if tag then tag.Enabled=false end;return end
-  if not tag then
-   tag=Instance.new("BillboardGui")
-   tag.Name="ArenaBadge";tag.Size=UDim2.fromOffset(114,22);tag.StudsOffsetWorldSpace=Vector3.new(0,6.7,0)
-   tag.Adornee=m:FindFirstChild("Head");tag.AlwaysOnTop=true;tag.MaxDistance=160
-   tag.Parent=gui
-   local label=text(tag,"Badge",0,0,114,22,14,gold)
-   label.TextStrokeTransparency=.18
-   markers[m]=tag
-  end
-  tag.Enabled=true
-  local label=tag:FindFirstChild("Badge") :: TextLabel
-  label.Text=textValue;label.TextColor3=if protected then Color3.fromRGB(113,231,255) elseif hunted then red else gold
- end
  local function podiumView()
   winners:ClearAllChildren()
   for i=1,math.min(3,#list) do podium(winners,list[i],i) end
@@ -47959,11 +47994,9 @@ function UI.mount(state:Instance)
  end
  local lastVoice=0
  return function(active:boolean,finished:boolean,now:number)
-  for m,tag in markers do
-   if not active or finished or not m.Parent then tag:Destroy();markers[m]=nil end
-  end
   gui.Enabled=active
   if not active then
+   if last~="" then table.clear(streaks) end
    if scene then scene.clear();scene=nil end
    if ended then winners:ClearAllChildren() end
    ended=false;panel.Visible=false;last="";notice=0;choice=nil
@@ -47982,6 +48015,8 @@ function UI.mount(state:Instance)
   local changed=last~=raw
   if changed then
    last=raw;list=Http:JSONDecode(raw)
+   table.clear(streaks)
+   for _,row in list do streaks[row.id]=row.streak end
    for i=1,10 do
     local row=list[i]
     rows[i][1].Parent.Visible=row~=nil
@@ -48006,7 +48041,6 @@ function UI.mount(state:Instance)
   end
   title.Text="АРЕНА ШИНОБИ"
   if not panel.Visible then view(false) end
-  for _,row in list do mark(row,now) end
   local secs=math.ceil(left)
   clock.Text=string.format("%02d:%02d",math.floor(secs/60),secs%60)
   clock.TextColor3=if secs<=60 then red else View.Text
@@ -48024,22 +48058,12 @@ function UI.mount(state:Instance)
    elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil((m:GetAttribute("ArenaBuffUntil") or 0)-now)).." с"
    elseif kind and state:GetAttribute("ScrollPosition") then "Свиток  ·  "..A.Scrolls[kind]..(if due>now then " через "..math.ceil(due-now).." с" else " доступен")
    elseif left>A.Duration-7 then "Ур. 30   ·   Побеждает лучший по убийствам"
-   elseif left>A.Duration-13 then "Техники −70% чакры  ·  Глаза бесплатно"
+   elseif left>A.Duration-13 then "КД −50%  ·  Чакра −70%  ·  Глаза бесплатно"
    elseif left<=60 then "Держись внутри круга" else "Свиток через "..math.max(0,math.ceil(due-now)).." с"
   banner.Text=if secs<=10 then tostring(secs) elseif secs<=60 and secs>=57 then "ФИНАЛЬНАЯ БИТВА"
    elseif now-t<3 then state:GetAttribute("ArenaNotice") or "" else ""
   if t>notice then
    notice=t
-   local id=state:GetAttribute("LastScorer")
-   local actor=if typeof(id)=="number" then Players:GetPlayerByUserId(id) else nil
-   local hero=actor and actor.Character
-   if hero and Visibility.presentation(hero)==0 then
-    local flash=Instance.new("Highlight")
-    flash.DepthMode=Enum.HighlightDepthMode.Occluded;flash.FillColor=gold
-    flash.OutlineColor=gold;flash.FillTransparency=.52;flash.Parent=hero
-    Tween:Create(flash,TweenInfo.new(.75),{OutlineTransparency=1,FillTransparency=1}):Play()
-    game:GetService("Debris"):AddItem(flash,.8)
-   end
    if now-lastVoice>3 then
     lastVoice=now
     local call=state:GetAttribute("ArenaCall")
@@ -51321,7 +51345,7 @@ return table.freeze(R)
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 -- Headless, server-owned adapter. No Instances, scheduling, remotes, UI or implicit morph policy.
-export type Context = {level: number, rank: number, hagoromo: boolean, alive: boolean,
+export type Context = {cooldown: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
  fullKurama: boolean, kuramaCooldown: boolean, sageRemaining: number, sageAuraPresent: boolean}
 export type Availability = {kcm: boolean, gamakichi: boolean, sage: boolean, dash: boolean,
  sharing: boolean, fullKurama: boolean}
@@ -51698,7 +51722,7 @@ return G
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 -- Pure domain. Runtime owns Instances, authoritative learned rank, mana and Sage layer.
-export type Context = {level: number, rank: number, hagoromo: boolean, alive: boolean,
+export type Context = {cooldown: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
  fullKurama: boolean, kuramaCooldown: boolean, sageRemaining: number, sageAuraPresent: boolean}
 export type Balance = {chakra: number, cooldownAt: number}
 export type Active = {id: number, rank: number, nextDrainAt: number, dashAt: number,
@@ -51806,7 +51830,7 @@ function M.configure(config: Config)
  end
  function D.enter(s: State, c: Context): (boolean,string,{Event})
   local accepted,reason=D.canEnter(s,c); if not accepted then return false,reason,{} end
-  s.serial+=1; s.chakra-=config.EntryCost; s.cooldownAt=s.clock+config.Cooldown
+  s.serial+=1; s.chakra-=config.EntryCost; s.cooldownAt=s.clock+(c.cooldown or config.Cooldown)
   s.active={id=s.serial,rank=c.rank,nextDrainAt=s.clock+1,dashAt=s.clock+config.DashDelay,
    dashReady=false,cancelPresent=true,buffPresent=true}
   return true,"Accepted",{{kind="Entered",id=s.serial,rank=c.rank},{kind="ChakraChanged",amount=-config.EntryCost}}
@@ -60040,8 +60064,10 @@ for i,point in Valley.Camps do
 		Respawn=valleyTimers[kind], Offset=Vector3.new(point[1],4,point[2])})
 end
 -- Shorten only real cast cooldowns. Recast windows and autonomous summons keep their own timing.
+local Arena=require("../Game/ArenaRules")
 local Equipment=require("../Game/EquipmentRules")
 local function cooldown(model:Model,now:number,seconds:number):number
+	if model:GetAttribute("Arena")==true then return Arena.cooldown(model,seconds) end
 	return Equipment.recovery(seconds,(model:GetAttribute("ItemHaste") or 0) :: number,((model:GetAttribute("SpiritUntil") or 0) :: number)>now)
 end
 return table.freeze({
@@ -65347,12 +65373,19 @@ return {
 <string name="Name">ArenaRules</string>
 <ProtectedString name="Source"><![CDATA[--!strict
 local A = {
- Duration=600, Final=60, Rest=7, SpawnShield=2, PickupTime=12, Warning=5,
+ Duration=600, Final=60, CooldownScale=.5, Rest=7, SpawnShield=2, PickupTime=12, Warning=5,
  Scrolls={"Огонь","Ветер","Исцеление","Молния","Защита","Обновление"},
  HealScroll=3, RefreshScroll=6,
  Titles={[2]="Чунин",[3]="Джонин",[5]="Анбу",[7]="Каге",[10]="Легендарный шиноби",[15]="Бог шиноби"},
  Combos={"","Double Kill","Triple Kill","Quadra Kill","Penta Kill","Massacre"},
 }
+-- Recast windows, channel times and autonomous attacks use their own clocks.
+function A.cooldown(model:any,seconds:number):number
+ return if model:GetAttribute("Arena")==true then seconds*A.CooldownScale else seconds
+end
+function A.deadline(model:any,now:number,finish:number):number
+ return if model:GetAttribute("Arena")==true then now+(finish-now)*A.CooldownScale else finish
+end
 function A.radius(count:number):number
  return if count<=3 then 70 elseif count<=6 then 100 else 130
 end
@@ -65396,6 +65429,27 @@ function A.kill(row:any,now:number)
  row.last=now
 end
 function A.team(id:number):string return "Arena_"..id end
+-- Hero identity is a presentation rule. Clones remain summons for damage and scoring.
+function A.cloneOwnerId(model:any):number?
+ if model:GetAttribute("EntityKind")~="Summon" then return nil end
+ local id=model:GetAttribute("SummonOwner")
+ if typeof(id)~="number" or model:GetAttribute("TeamId")~=A.team(id) then return nil end
+ if model:GetAttribute("HeroClone") or model:GetAttribute("NativeNarutoClone") or model:GetAttribute("NativeMeditationClone") then return id end
+ return nil
+end
+function A.targetKind(model:any):string?
+ return if A.cloneOwnerId(model) then "Hero" else model:GetAttribute("EntityKind")
+end
+function A.badge(streak:number,hunted:boolean,shielded:boolean):string
+ if shielded then return "◇  ЩИТ" end
+ local rank=0
+ for threshold in A.Titles do
+  if threshold<=streak and threshold>rank then rank=threshold end
+ end
+ local title=if rank>0 then A.Titles[rank].." ×"..streak else ""
+ if hunted then return if title=="" then "◆  ЛИДЕР" else "◆ "..title end
+ return title
+end
 function A.active(model:any,kind:number,now:number):boolean
  return model:GetAttribute("ArenaBuff")==kind and (model:GetAttribute("ArenaBuffUntil") or 0)>now
 end
@@ -75749,6 +75803,7 @@ return KnockbackService
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local R=require(Shared.Abilities.KuramaBombRules)
 local Head=require(Shared.Abilities.NarutoExtraCatalog).KuramaHead
@@ -75806,8 +75861,8 @@ function S.TryCast(p:Player,request:number,now:number,target:any,head:boolean):(
  casts[p]=c
  local cd=cooldowns[p]
  if not cd or cd.round~=c.round then cd={round=c.round,at=0,head=0};cooldowns[p]=cd end
- if head then cd.head=now+Head.cd;model:SetAttribute("Ready_KuramaHead",cd.head)
- else cd.at=now+R.Cooldown;model:SetAttribute("Ready_KuramaBomb",cd.at) end
+ if head then cd.head=now+Arena.cooldown(model,Head.cd);model:SetAttribute("Ready_KuramaHead",cd.head)
+ else cd.at=now+Arena.cooldown(model,R.Cooldown);model:SetAttribute("Ready_KuramaBomb",cd.at) end
  model:SetAttribute("KuramaBombPreparingUntil",c.release)
  Fighters.LockCast(f,c.release)
  S.Visual:Fire({kind="KuramaBombStart",head=head,key=c.key,caster=model,position=c.position,direction=direction,startedAt=now,releaseAt=c.release})
@@ -79279,6 +79334,7 @@ return Service
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Metrics=require(script.Parent.SimulationMetrics)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 -- Application layer for source-derived base melee variants. Domain modules own timers/rules;
@@ -79542,7 +79598,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
   else
    if now<session.meditationRecallAt then return false,"Cooldown" end
    if next(session.meditation.clones)==nil then return false,"Unavailable" end
-   session.meditationRecallAt=now+Meditation.Policy.RecallCooldown
+   session.meditationRecallAt=now+Arena.cooldown(model,Meditation.Policy.RecallCooldown)
    MeditationClones.Recall(player,now)
   end
   publish(player,session,now); return true,"Accepted"
@@ -79635,6 +79691,7 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
         local rank=if profile then profile.Learned.Rasengan or 0 else 0
         local choice,reason,debit=Variants.select(session.variants,id,rank,cast.startedAt,now,GearPrice.budget(model,session.pool.mana),cast.variant=="Rasengan")
         if not choice then return false,reason end
+        session.variants.cooldowns[id]=Arena.deadline(model,now,session.variants.cooldowns[id])
         assert(spend(player,debit,id))
         cast.variant=id; cast.phase="Preparing"; cast.startedAt=now; cast.readyAt=choice.readyAt; cast.expiresAt=choice.expiresAt
         cast.stun=Variants.stun(id); cast.impactDelay=if id=="Rasenshuriken" then .5 else 1
@@ -79979,6 +80036,7 @@ return Service
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 -- Per-owner grants. Chakra billing stays on KCM's existing authoritative second phase.
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -80058,7 +80116,9 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  if request<=r.last then return false,"Replay" end
  if id=="ChakraCloakCancel" then
   if target~=nil then return false,"Malformed" end
-  r.last=request;local ok,list=Domain.cancel(r.state,now);events(r,list);return ok,if ok then "Accepted" else "Cooldown"
+  r.last=request;local ok,list=Domain.cancel(r.state,now)
+  if ok then r.state.cancelAt=Arena.deadline(model,now,r.state.cancelAt) end
+  events(r,list);return ok,if ok then "Accepted" else "Cooldown"
  end
  local point:Vector3
  if typeof(target)=="Vector3" then point=target
@@ -80073,6 +80133,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
  local debit:number;local list:{Domain.Event}
  ok,reason,debit,list=Domain.request(r.state,now,true,0,distance,targets,{mana=R.Mana,range=R.Range})
  if not ok then return false,reason end
+ r.state.cooldownAt=Arena.deadline(model,now,r.state.cooldownAt)
  if debit>0 then assert(hooks.spend(p,debit)) end
  events(r,list)
  S.Visual:Fire({kind="NarutoCloakCast",caster=model,position=point,radius=Units.toStuds(R.Radius),at=now})
@@ -80119,6 +80180,7 @@ return S
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Shared=game.ReplicatedStorage.Shared
 local R=require(Shared.Abilities.NarutoComboRules)
 local D=require(Shared.Abilities.NarutoDefinitions)
@@ -80207,7 +80269,7 @@ function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boo
     and (r.root.Position-f.root.Position).Magnitude<=Units.toStuds(R.PairRange) then table.insert(selected,clone);if #selected==2 then break end end
   end
  end
- local burst,why=W.begin(session.clones,now,request,if full then 4 else D.Clones.Counts[rank],D.Clones.Cooldowns[rank])
+ local burst,why=W.begin(session.clones,now,request,if full then 4 else D.Clones.Counts[rank],Arena.cooldown(model,D.Clones.Cooldowns[rank]))
  if not burst then return false,why end
  assert(h.spend(p,cost),"validated clone-combo debit")
  local c:Cast={key=tostring(p.UserId)..":"..id..":"..request,kind=id,owner=p,model=model,life=model:GetAttribute("LifeId"),round=epoch(),form=full,kcm=Kcm.RasenganGrant(p),
@@ -80284,6 +80346,7 @@ return S
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Shared=game.ReplicatedStorage.Shared
 local Rules=require(Shared.Abilities.NarutoExtraRasenganRules)
 local Units=require(Shared.Abilities.WorldUnits)
@@ -80364,11 +80427,11 @@ function S.TryCast(p:Player,id:string,_request:number,now:number,target:any):(bo
  local victim=enemy(source,target,config.Range);if not victim then return false,"Target" end
  if #casts>=32 then return false,"Busy" end
  if not h.spend(p,config.Cost) then return false,"Mana" end
- if require(script.Parent.EquipmentEffects).block(source,victim.character,id,now) then r.ready[id]=now+config.Cooldown;source:SetAttribute("Ready_"..id,r.ready[id]);return true,"Accepted" end
+ r.ready[id]=now+Arena.cooldown(source,config.Cooldown);source:SetAttribute("Ready_"..id,r.ready[id])
+ if require(script.Parent.EquipmentEffects).block(source,victim.character,id,now) then return true,"Accepted" end
  serial+=1
  local c:Cast={id=serial,kind=id,player=p,source=source,target=victim.character,session=s,life=s.life,round=s.q.round,kcmId=source:GetAttribute("KcmCastId"),
   at=now,tick=0,position=f.root.Position,direction=f.root.CFrame.LookVector,released=false,burstAt=nil,pulse=0,strength=h.strength(p)}
- r.ready[id]=now+config.Cooldown;source:SetAttribute("Ready_"..id,r.ready[id])
  setBusy(p,r,now+(if id=="MiniRasenshuriken" then Rules.Mini.Preparation else Rules.Aim.Duration))
  if id=="PlanetaryRasenganAim" then
   h.cancelCharge(p);Fighters.StunSpell(victim,Rules.Aim.Stun);Fighters.LeaseNetworkOwnership(victim,now+Rules.Aim.Duration)
@@ -80474,6 +80537,7 @@ return S
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 -- Concrete server ports for KCM. NarutoAbilityService provides only mana/busy/Sage seams.
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -80515,7 +80579,7 @@ local function snapshot(owner: string): Adapter.Snapshot?
   and match~=nil and match.phase=="InProgress" and Teams.IsParticipant(p),
   canCast=live and Fighters.CanStartAbility(fighter)
    and not fighter.root.Anchored and not h.busy(p),
-  context={level=profile.Level,rank=math.min(Config.PlayableMaxRank,profile.Learned.KCM or 0),hagoromo=r.hagoromo.granted,alive=live,
+  context={cooldown=Arena.cooldown(model,Config.Cooldown),level=profile.Level,rank=math.min(Config.PlayableMaxRank,profile.Learned.KCM or 0),hagoromo=r.hagoromo.granted,alive=live,
    fullKurama=Kurama.IsActive(p),kuramaCooldown=Kurama.IsLocked(p),sageRemaining=left,sageAuraPresent=aura},
   allowed={kcm=(profile.Learned.KCM or 0)>0 and not r.sageEntryBlocked,gamakichi=(profile.Learned.Gamakichi or 0)>0,
    sage=(profile.Learned.SageMode or 0)>0,dash=true,sharing=false,fullKurama=profile.Level>=21}}
@@ -80732,6 +80796,7 @@ function S.TryCast(p: Player,id: string,request: number,now: number,target: any)
  local ok,reason,cost,damage=Gameplay.dash(r.dash,now,request,runtime.IsActive(token),
   runtime.IsDashReady(token),h.mana(p),distance/Units.StudsPerWarcraftUnit,if victim then "Unit" else "Point",strength)
  if not ok then return false,reason end
+ r.dash.cooldownAt=Arena.deadline(model,now,r.dash.cooldownAt)
  assert(h.spendMana(p,cost)); fighter.root.CFrame=CFrame.new(destination)*fighter.root.CFrame.Rotation
  fighter.root.AssemblyLinearVelocity=Vector3.zero
  if victim and damage then local hp=victim:FindFirstChildOfClass("Humanoid"); if hp then Damage.Apply(model,hp,damage) end end
@@ -80787,6 +80852,7 @@ return S
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Form=require(Shared.Abilities.NarutoKuramaState)
@@ -80893,6 +80959,7 @@ function S.ActivateThreeHead(p:Player,now:number,pair:{Form.Clone}):(boolean,str
  local r=records[p];if not r or not S.IsActive(p) or not r.model then return false,"Form" end
  local ok,reason=Form.consumeThreeHead(r.state,now,pair,0,0)
  if not ok then return false,reason end
+ r.state.threeHeadAt=Arena.deadline(r.model,now,r.state.threeHeadAt)
  Stats.SetLayer(r.model,"NarutoKuramaThreeHead",{health=0,armor=10,attack=80,speed=0})
  r.model:SetAttribute("KuramaThreeHeadActive",true);r.model:SetAttribute("Ready_KuramaThreeHead",r.state.threeHeadAt)
  return true,"Accepted"
@@ -80916,6 +80983,7 @@ function S.TryCast(p: Player,request: number,now: number,target: any): (boolean,
  if not accepted then return false,reason end
  -- Resource owner and policy application are synchronous; no client debit/attributes are accepted.
  if not h.spend(p,cost) then r.state=before; return false,"Chakra" end
+ r.state.cooldownAt=Arena.deadline(model,now,r.state.cooldownAt)
  r.applied=true
  applyBody(r,fighter)
  local m=Form.modifier()
@@ -81034,6 +81102,7 @@ return S
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 -- Server-owned HY/HZ transaction/world adapter. Source policies: docs/NARUTO-RANGED-RUNTIME.md.
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -81129,6 +81198,7 @@ function S.TryCast(p:Player,id:string,requestId:number,now:number,target:any):(b
  grant.abilityId=code
  local cast,reason,debit=Domain.request(r.state,now,requestId,code,h.mana(p),raw(origin),raw(point),grant,true)
  if not cast then publish(r,grant);return false,reason end
+ r.state.cooldowns[code]=Arena.deadline(r.model,now,r.state.cooldowns[code])
  assert(h.spend(p,debit),"Ranged state/debit must commit without yielding")
  local key=string.format("%s:%d:%d:%d:%d",r.state.ownerId,r.state.round,r.state.life,kcmCast,cast.id)
  local visualOrigin=origin+Vector3.new(0,1,0)
@@ -85351,6 +85421,7 @@ return Service
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Damage=require(script.Parent.DamageService)
@@ -85483,12 +85554,12 @@ function Paths.soulCombo(c:any,chosen:Model)
 	if mode==0 then return end
 	if mode==2 and (c.source:GetAttribute("Ready_KyuinShield") or 0)<=now() and c.pool.pool.mana>=100 then
 		chakra(c.pool,-100)
-		c.source:SetAttribute("Ready_KyuinShield",now()+61)
+		c.source:SetAttribute("Ready_KyuinShield",now()+Arena.cooldown(c.source,61))
 		c.source:SetAttribute("SoulShieldUntil",c.source:GetAttribute("SoulChannelUntil"))
 		c.emit("KyuinShield",c.root.Position,0,4,nil)
 	end
 	if (c.source:GetAttribute("Ready_ShuraCannon") or 0)>now() or c.pool.pool.mana<120 then return end
-	chakra(c.pool,-120);c.source:SetAttribute("Ready_ShuraCannon",now()+40)
+	chakra(c.pool,-120);c.source:SetAttribute("Ready_ShuraCannon",now()+Arena.cooldown(c.source,40))
 	local channel=c.source:GetAttribute("SoulChannelUntil")
 	c.emit("AsuraCharge",chosen:GetPivot().Position,1,2,nil)
 	task.delay(2,function()
@@ -85699,6 +85770,7 @@ return Cast
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
@@ -86070,7 +86142,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 	if Artifact.cast(source,id,mana,now,victim) then return true,"Accepted" end
  if spell.line=="KakashiPack" then
 		source:SetAttribute("Ready_KakashiNinken",ready)
-		source:SetAttribute("Ready_KakashiPakkun",if noCD then now else now+60)
+		source:SetAttribute("Ready_KakashiPakkun",if noCD then now else now+Arena.cooldown(source,60))
 	end
 	if id=="KakashiRescue" or id=="KakashiShelter" then source:SetAttribute("Ready_KakashiRescue",ready);source:SetAttribute("Ready_KakashiShelter",ready) end
 	Fighters.LockCast(fighter,now+(if id=="KakashiRaikiri" then .8 elseif id=="KakashiKamui" then 1.5 elseif id=="KakashiRaiden" then Raiden.duration else .25))
@@ -338966,7 +339038,7 @@ function Arena.clear()
   world:SetAttribute("ArenaRadius",nil)
  end
  if state then
-  for _,key in {"ArenaEnds","Hunted","Standings","ScrollAt","ScrollPosition","ScrollType","ArenaNotice","NoticeAt","ArenaCall","LastScorer"} do state:SetAttribute(key,nil) end
+  for _,key in {"ArenaEnds","Hunted","Standings","ScrollAt","ScrollPosition","ScrollType","ArenaNotice","NoticeAt","ArenaCall"} do state:SetAttribute(key,nil) end
  end
 end
 local function wall(folder:Folder,frame:CFrame,size:Vector3)
@@ -339105,7 +339177,6 @@ function Arena.death(event:any,plan:any,recipients:{[number]:Player})
    local text=if bounty then "Охота завершена" elseif title then title else combo
    if text~="" then
     state:SetAttribute("ArenaCall",if combo~="" then combo elseif bounty then "Shutdown" else "Killing spree")
-    state:SetAttribute("LastScorer",row.id)
     state:SetAttribute("ArenaNotice",row.name.."  ·  "..text..(if title and combo~="" then "  ·  "..combo else ""))
     state:SetAttribute("NoticeAt",now)
    end

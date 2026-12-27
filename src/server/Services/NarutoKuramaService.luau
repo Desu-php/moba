@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Form=require(Shared.Abilities.NarutoKuramaState)
@@ -105,6 +106,7 @@ function S.ActivateThreeHead(p:Player,now:number,pair:{Form.Clone}):(boolean,str
  local r=records[p];if not r or not S.IsActive(p) or not r.model then return false,"Form" end
  local ok,reason=Form.consumeThreeHead(r.state,now,pair,0,0)
  if not ok then return false,reason end
+ r.state.threeHeadAt=Arena.deadline(r.model,now,r.state.threeHeadAt)
  Stats.SetLayer(r.model,"NarutoKuramaThreeHead",{health=0,armor=10,attack=80,speed=0})
  r.model:SetAttribute("KuramaThreeHeadActive",true);r.model:SetAttribute("Ready_KuramaThreeHead",r.state.threeHeadAt)
  return true,"Accepted"
@@ -128,6 +130,7 @@ function S.TryCast(p: Player,request: number,now: number,target: any): (boolean,
  if not accepted then return false,reason end
  -- Resource owner and policy application are synchronous; no client debit/attributes are accepted.
  if not h.spend(p,cost) then r.state=before; return false,"Chakra" end
+ r.state.cooldownAt=Arena.deadline(model,now,r.state.cooldownAt)
  r.applied=true
  applyBody(r,fighter)
  local m=Form.modifier()

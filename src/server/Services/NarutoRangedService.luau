@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 -- Server-owned HY/HZ transaction/world adapter. Source policies: docs/NARUTO-RANGED-RUNTIME.md.
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -94,6 +95,7 @@ function S.TryCast(p:Player,id:string,requestId:number,now:number,target:any):(b
  grant.abilityId=code
  local cast,reason,debit=Domain.request(r.state,now,requestId,code,h.mana(p),raw(origin),raw(point),grant,true)
  if not cast then publish(r,grant);return false,reason end
+ r.state.cooldowns[code]=Arena.deadline(r.model,now,r.state.cooldowns[code])
  assert(h.spend(p,debit),"Ranged state/debit must commit without yielding")
  local key=string.format("%s:%d:%d:%d:%d",r.state.ownerId,r.state.round,r.state.life,kcmCast,cast.id)
  local visualOrigin=origin+Vector3.new(0,1,0)

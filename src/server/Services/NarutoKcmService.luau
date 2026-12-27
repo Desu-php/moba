@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 -- Concrete server ports for KCM. NarutoAbilityService provides only mana/busy/Sage seams.
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -40,7 +41,7 @@ local function snapshot(owner: string): Adapter.Snapshot?
   and match~=nil and match.phase=="InProgress" and Teams.IsParticipant(p),
   canCast=live and Fighters.CanStartAbility(fighter)
    and not fighter.root.Anchored and not h.busy(p),
-  context={level=profile.Level,rank=math.min(Config.PlayableMaxRank,profile.Learned.KCM or 0),hagoromo=r.hagoromo.granted,alive=live,
+  context={cooldown=Arena.cooldown(model,Config.Cooldown),level=profile.Level,rank=math.min(Config.PlayableMaxRank,profile.Learned.KCM or 0),hagoromo=r.hagoromo.granted,alive=live,
    fullKurama=Kurama.IsActive(p),kuramaCooldown=Kurama.IsLocked(p),sageRemaining=left,sageAuraPresent=aura},
   allowed={kcm=(profile.Learned.KCM or 0)>0 and not r.sageEntryBlocked,gamakichi=(profile.Learned.Gamakichi or 0)>0,
    sage=(profile.Learned.SageMode or 0)>0,dash=true,sharing=false,fullKurama=profile.Level>=21}}
@@ -257,6 +258,7 @@ function S.TryCast(p: Player,id: string,request: number,now: number,target: any)
  local ok,reason,cost,damage=Gameplay.dash(r.dash,now,request,runtime.IsActive(token),
   runtime.IsDashReady(token),h.mana(p),distance/Units.StudsPerWarcraftUnit,if victim then "Unit" else "Point",strength)
  if not ok then return false,reason end
+ r.dash.cooldownAt=Arena.deadline(model,now,r.dash.cooldownAt)
  assert(h.spendMana(p,cost)); fighter.root.CFrame=CFrame.new(destination)*fighter.root.CFrame.Rotation
  fighter.root.AssemblyLinearVelocity=Vector3.zero
  if victim and damage then local hp=victim:FindFirstChildOfClass("Humanoid"); if hp then Damage.Apply(model,hp,damage) end end

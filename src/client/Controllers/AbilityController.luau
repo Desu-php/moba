@@ -1,4 +1,5 @@
 --!strict
+local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
@@ -109,7 +110,7 @@ function Controller.Cooldown(id: string): (number,number)
 	local finish=math.max(replicated,if correctionModel==model and now<correctionUntil and correctionRefreshAt==model:GetAttribute("ArenaRefreshAt") then corrections[id] or 0 else 0)
 	local left=finish-now
 	if left<=0 then return 0,0 end
-	if id=="RinneRebirth" then return left,Nagato.Spells.RinneRebirth.cd end
+	if id=="RinneRebirth" then return left,Arena.cooldown(model,Nagato.Spells.RinneRebirth.cd) end
 	local start=model:GetAttribute("CooldownStart_"..id)
 	if finish>replicated or typeof(start)~="number" then start=if pendingAt>0 and now-pendingAt<1.5 then pendingAt else now end
 	return left,math.max(left,finish-(start :: number))
