@@ -1,6 +1,6 @@
 --!strict
 local Run = game:GetService("RunService")
-local Players = game:GetService("Players")
+local HeroViews = require(script.Parent.HeroViews)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local Visibility = require(script.Parent.KamuiVisibility)
@@ -127,8 +127,7 @@ end
 local heroes: {Vector3} = {}
 local function gatherHeroes()
 	table.clear(heroes)
-	for _,player in Players:GetPlayers() do
-		local model = player.Character
+	for _,model in HeroViews.models() do
 		local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
 		if model and root and root:IsA("BasePart") and Visibility.presentation(model)<1 then
 			table.insert(heroes,root.Position)

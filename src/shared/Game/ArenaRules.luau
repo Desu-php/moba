@@ -56,17 +56,6 @@ function A.kill(row:any,now:number)
  row.last=now
 end
 function A.team(id:number):string return "Arena_"..id end
--- Hero identity is a presentation rule. Clones remain summons for damage and scoring.
-function A.cloneOwnerId(model:any):number?
- if model:GetAttribute("EntityKind")~="Summon" then return nil end
- local id=model:GetAttribute("SummonOwner")
- if typeof(id)~="number" or model:GetAttribute("TeamId")~=A.team(id) then return nil end
- if model:GetAttribute("HeroClone") or model:GetAttribute("NativeNarutoClone") or model:GetAttribute("NativeMeditationClone") then return id end
- return nil
-end
-function A.targetKind(model:any):string?
- return if A.cloneOwnerId(model) then "Hero" else model:GetAttribute("EntityKind")
-end
 function A.badge(streak:number,hunted:boolean,shielded:boolean):string
  if shielded then return "◇  ЩИТ" end
  local rank=0

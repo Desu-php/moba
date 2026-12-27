@@ -26,7 +26,7 @@ local Collection={GetTagged=function() return {} end}
 local Visibility={presentation=function() return 0 end}
 local CameraRules={view=function() end,intersects=function() return true end}
 local profiles={Test={barHeight=2,name="Camp"}}
-local Arena={cloneOwnerId=function(m) return m:GetAttribute("SummonOwner") end}
+local Identity={cloneOwnerId=function(m) return m:GetAttribute("SummonOwner") end}
 local state=Instance.new("Folder")
 state:SetAttribute("Phase","InProgress")
 state:SetAttribute("RoundId",1)

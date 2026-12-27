@@ -1,4 +1,5 @@
 --!strict
+local Identity=require("../src/shared/Game/CloneIdentity")
 local A=require("../src/shared/Game/ArenaRules")
 local Roster=require("../src/shared/Game/MatchRoster")
 local Match=require("../src/shared/Game/MatchState")
@@ -48,19 +49,23 @@ for owner=1,10 do
  for i=1,30 do
   local attrs:any={TeamId=A.team(owner),SummonOwner=owner,EntityKind="Summon"}
   local copy={GetAttribute=function(_,key) return attrs[key] end}
-  assert(A.targetKind(copy)=="Summon")
+  assert(Identity.targetKind(copy)=="Summon")
   attrs[({"NativeNarutoClone","HeroClone","NativeMeditationClone"})[i%3+1]]=true
-  attrs.TeamId="Red"
-  assert(A.cloneOwnerId(copy)==nil)
+  for _,team in {"Red","Blue"} do
+   attrs.TeamId=team
+   assert(Identity.cloneOwnerId(copy)==owner and Identity.targetKind(copy)=="Hero")
+  end
+  attrs.TeamId=A.team(owner+1)
+  assert(Identity.cloneOwnerId(copy)==nil)
   attrs.TeamId=A.team(owner)
-  assert(A.cloneOwnerId(copy)==owner and A.targetKind(copy)=="Hero")
-  assert(Selection.group("Main",A.targetKind(copy),false,true)==Selection.group("Main","Hero",false,true))
+  assert(Identity.cloneOwnerId(copy)==owner and Identity.targetKind(copy)=="Hero")
+  assert(Selection.group("Main",Identity.targetKind(copy),false,true)==Selection.group("Main","Hero",false,true))
   table.insert(copies,copy)
  end
 end
 for streak=0,20 do
  for _,copy in copies do
-  local owner=assert(A.cloneOwnerId(copy))
+  local owner=assert(Identity.cloneOwnerId(copy))
   assert(A.badge(streak,owner==1,false)==A.badge(streak,copy:GetAttribute("SummonOwner")==1,false))
  end
 end

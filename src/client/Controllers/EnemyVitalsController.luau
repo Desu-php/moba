@@ -1,4 +1,5 @@
 --!strict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local ArenaHUD=require(script.Parent.ArenaHUD)
 local Visibility=require(script.Parent.KamuiVisibility)
@@ -304,11 +305,11 @@ function Controller.Start()
 			local owned = player == viewer
 			-- Resolve the owner on every plate refresh, including clones created before a title change.
 			local source = model
-			local ownerId = Arena.cloneOwnerId(model)
+			local ownerId = if friendly then nil else Identity.cloneOwnerId(model)
 			if ownerId then
 				player = Players:GetPlayerByUserId(ownerId)
 				local character = player and player.Character
-				if not character or character:GetAttribute("RoundId") ~= round then return end
+				if not character or character:GetAttribute("TeamId") ~= other or character:GetAttribute("RoundId") ~= round then return end
 				source = character
 				kind = "Hero"
 			end

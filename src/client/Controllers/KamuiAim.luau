@@ -1,4 +1,6 @@
 --!strict
+local HeroViews = require(script.Parent.HeroViews)
+local NpcViews = require(script.Parent.NpcViews)
 -- Travel uses the shared ability selection lifecycle, but the caster and
 -- destination are in different spaces. Never cast a ray from the room.
 local Players = game:GetService("Players")
@@ -122,8 +124,7 @@ function Aim.evaluate(point: Vector2?, confirm: boolean): (any,string?,Vector3?)
 	local ground = map:FindFirstChild("Ground")
 	local guards = if ground then ground:FindFirstChild("BaseBoundaries") else nil
 	if guards then table.insert(excluded,guards) end
-	for _,other in Players:GetPlayers() do
-		local model = other.Character
+	for _,model in HeroViews.models() do
 		if model and model ~= own then
 			table.insert(if Visibility.presentation(model) < 1 then include else hidden,model)
 		end
@@ -159,7 +160,8 @@ function Aim.preview(point: Vector2?): string?
 	if Camera.CanAim() then target, reason, position = Aim.evaluate(point,false) end
 	local victim = if typeof(target) == "Instance" then target :: Model else nil
 	lastVictim = victim
-	v.outline.Adornee, v.outline.Enabled = victim, victim ~= nil
+	v.outline.Adornee = if victim then NpcViews.get(victim) else nil
+	v.outline.Enabled = victim ~= nil
 	project(v.start, v.entry, 4.6)
 	project(v.cursor, position, 6)
 	if position then

@@ -197,8 +197,10 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
  model:SetAttribute("NativeNarutoClone",true);model:SetAttribute("CloneForm",form.form);model:SetAttribute("CloneRawtype",form.rawtype)
  model:SetAttribute("KuramaActive",form.form=="Kurama");model:SetAttribute("KcmActive",form.form=="KCM");model:SetAttribute("KcmRank",kcmRank)
  model:SetAttribute("SagePhase",if sage then "Active" else "")
- model:SetAttribute("SageAuraUntil",if sage and ((character:GetAttribute("SageAuraUntil") or 0) :: number)>now then clone.expiresAt else 0)
+ -- Snapshot the remaining glow separately from the clone's own form lifetime.
+ model:SetAttribute("SageAuraUntil",if sage then math.min((character:GetAttribute("SageAuraUntil") or 0) :: number,clone.expiresAt) else 0)
  model:SetAttribute("SageExpiresAt",clone.expiresAt)
+ if sage then model:AddTag("NarutoSage") end
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
  model:SetAttribute("RasenganVariant",if clone.hasPayload then payloadVariant or "Rasengan" else nil)
  model.Name = "ShadowClone"; model:SetAttribute("EntityKind", "Summon"); model:SetAttribute("AutonomousSummon", true)

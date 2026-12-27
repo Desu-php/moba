@@ -8565,6 +8565,8 @@ return View
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local HeroViews = require(script.Parent.HeroViews)
+local NpcViews = require(script.Parent.NpcViews)
 -- Travel uses the shared ability selection lifecycle, but the caster and
 -- destination are in different spaces. Never cast a ray from the room.
 local Players = game:GetService("Players")
@@ -8688,8 +8690,7 @@ function Aim.evaluate(point: Vector2?, confirm: boolean): (any,string?,Vector3?)
 	local ground = map:FindFirstChild("Ground")
 	local guards = if ground then ground:FindFirstChild("BaseBoundaries") else nil
 	if guards then table.insert(excluded,guards) end
-	for _,other in Players:GetPlayers() do
-		local model = other.Character
+	for _,model in HeroViews.models() do
 		if model and model ~= own then
 			table.insert(if Visibility.presentation(model) < 1 then include else hidden,model)
 		end
@@ -8725,7 +8726,8 @@ function Aim.preview(point: Vector2?): string?
 	if Camera.CanAim() then target, reason, position = Aim.evaluate(point,false) end
 	local victim = if typeof(target) == "Instance" then target :: Model else nil
 	lastVictim = victim
-	v.outline.Adornee, v.outline.Enabled = victim, victim ~= nil
+	v.outline.Adornee = if victim then NpcViews.get(victim) else nil
+	v.outline.Enabled = victim ~= nil
 	project(v.start, v.entry, 4.6)
 	project(v.cursor, position, 6)
 	if position then
@@ -8763,7 +8765,7 @@ return Aim
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
-local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
@@ -8809,7 +8811,28 @@ local function actorAdded(item: Instance)
 	end
 end
 for _, item in workspace:GetDescendants() do actorAdded(item) end
-workspace.DescendantAdded:Connect(actorAdded)
+-- A visible new copy breaks tracking of this family only. Never signal an
+-- unseen cast through fog, or alter a swing the server already accepted.
+local copyListeners: {(Model, number) -> ()} = {}
+function Targeting.OnEnemyCopy(fn: (Model, number) -> ())
+	table.insert(copyListeners,fn)
+end
+local function copyAppeared(model: Model, id: number)
+	local me = Players.LocalPlayer.Character
+	local player = Players:GetPlayerByUserId(id)
+	local owner = player and player.Character
+	if not me or not owner or not actors[model] or actors[model].Health <= 0
+		or owner:GetAttribute("TeamId") ~= model:GetAttribute("TeamId")
+		or owner:GetAttribute("RoundId") ~= me:GetAttribute("RoundId")
+		or not Targeting.MeleeEligible(model) then return end
+	for _,fn in copyListeners do fn(owner,id) end
+end
+workspace.DescendantAdded:Connect(function(item)
+	actorAdded(item)
+	local model = if item:IsA("Humanoid") then owners[item] else nil
+	local id = if model then Identity.cloneOwnerId(model) else nil
+	if model and id then task.defer(copyAppeared,model,id) end
+end)
 workspace.DescendantRemoving:Connect(function(item)
 	if item:IsA("Humanoid") then
 		local model = owners[item]
@@ -8968,7 +8991,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		if not model then return nil end
 		local hp = model:FindFirstChildOfClass("Humanoid")
 		local root = model:FindFirstChild("HumanoidRootPart")
-		local kind = model:GetAttribute("EntityKind")
+		local kind = Identity.targetKind(model)
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and (heroOnly(id) or (kind ~= "Minion" and kind ~= "Summon")) then return nil end
 		if Visibility.hidden(model) and model:GetAttribute("TeamId")~=team then return nil end
@@ -9064,7 +9087,7 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 			or (targetModel:GetAttribute("TeamId")~=ownTeam and Visibility.hidden(targetModel))
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
-		local role = targetModel:GetAttribute("EntityKind")
+		local role = Identity.targetKind(targetModel)
 		if heroOnly(id) and role~="Hero" then return nil,"Выберите вражеского героя",hit.Position end
 		if id ~= "CloneCommand" and role ~= "Hero" and role ~= "Minion" and role ~= "Summon" then return nil, "Выберите бойца", hit.Position end
 		position = root.Position
@@ -9148,7 +9171,7 @@ local function nearest(id: string, origin: Vector3, range: number, ally: boolean
 		-- pick still follows the stick, and ally spells keep their own ordering.
 		if not ally and not heading then
 			if model == focus then distance = -math.huge
-			elseif Arena.targetKind(model) == "Hero" then distance -= range + 1 end
+			elseif Identity.targetKind(model) == "Hero" then distance -= range + 1 end
 		end
 		if distance >= score then continue end
 		if heading then
@@ -9204,6 +9227,9 @@ end
 -- just because the respawn system reused the model.
 type Lock = {caster: Model, target: Model, casterLife: any, targetLife: any, round: any}
 local lock: Lock? = nil
+Targeting.OnEnemyCopy(function(owner,id)
+	if lock and Identity.belongsTo(lock.target,owner,id) then lock = nil end
+end)
 function Targeting.SetMeleeLock(target: Model?)
 	local caster = Players.LocalPlayer.Character
 	lock = nil
@@ -9220,7 +9246,7 @@ function Targeting.MeleeLock(): Model?
 	if Players.LocalPlayer.Character ~= caster or not hp or hp.Health <= 0
 		or saved.casterLife ~= caster:GetAttribute("LifeId") or saved.targetLife ~= target:GetAttribute("LifeId")
 		or saved.round ~= caster:GetAttribute("RoundId") or not Targeting.MeleeEligible(target)
-		or (Players.LocalPlayer:GetAttribute("MeleeHeroLockOnly") and Arena.targetKind(target) ~= "Hero") then
+		or (Players.LocalPlayer:GetAttribute("MeleeHeroLockOnly") and Identity.targetKind(target) ~= "Hero") then
 		lock = nil
 		return nil
 	end
@@ -9238,7 +9264,7 @@ function Targeting.MeleeHeroes(origin: Vector3, range: number): {Model}
 	if not camera or not caster then return heroes end
 	for _, root in meleeRoots(origin, range) do
 		local model = root.Parent
-		if not model or not model:IsA("Model") or Arena.targetKind(model) ~= "Hero" then continue end
+		if not model or not model:IsA("Model") or Identity.targetKind(model) ~= "Hero" then continue end
 		local delta = root.Position - origin
 		if delta.Magnitude > range + ((model:GetAttribute("CombatBodyRadius") or 0) :: number)
 			or not Targeting.MeleeEligible(model) then continue end
@@ -9282,7 +9308,7 @@ function Targeting.PickMelee(origin: Vector3, range: number, mode: string, focus
 	local function consider(model: Model, root: BasePart)
 		local hp = actors[model]
 		if not hp or model == caster or hp.Health <= 0 then return end
-		local kind = Arena.targetKind(model)
+		local kind = Identity.targetKind(model)
 		local group = Selection.group(mode, kind, model == focus, heroesOnly)
 		if not group or group > bestGroup then return end
 		local long = model:GetAttribute("MeleeBodyReach") or model:GetAttribute("NativeAoda")
@@ -9365,7 +9391,7 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 		local friendly = kind == "Ally" or support
 		local locked = if not friendly and not heading then Targeting.MeleeLock() else nil
 		local _, position, point = nearest(id, origin, range, friendly, heading, function(model, location, screen)
-			local role = model:GetAttribute("EntityKind")
+			local role = if friendly then model:GetAttribute("EntityKind") else Identity.targetKind(model)
 			if role ~= "Hero" and (support or heroOnly(id) or (role ~= "Minion" and role ~= "Summon")) then return false end
 			if support then
 				if Visibility.presentation(model) >= 1 then return false end
@@ -11745,6 +11771,7 @@ return Controller
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 -- One visibility decision for battlefield models, targeting, markers and
 -- persistent effects. Kamui changes which realm is drawn, never who sees it.
 local Players = game:GetService("Players")
@@ -11813,8 +11840,8 @@ end
 
 function Preview.selectable(target: Model, fresh: boolean?): boolean
 	local own = viewer.Character
-	if not own or not aiming(own) or target:GetAttribute("EntityKind") ~= "Hero"
-		or not Players:GetPlayerFromCharacter(target) or not target:GetAttribute("TeamId")
+	if not own or not aiming(own) or Identity.targetKind(target) ~= "Hero"
+		or (not Identity.cloneOwnerId(target) and not Players:GetPlayerFromCharacter(target)) or not target:GetAttribute("TeamId")
 		or own:GetAttribute("TeamId") == target:GetAttribute("TeamId")
 		or target:GetAttribute("CombatDisabled") or target:GetAttribute("MadaraGuardActive")
 		or ((target:GetAttribute("NejiGuardUntil") or 0) :: number) > workspace:GetServerTimeNow()
@@ -11840,6 +11867,7 @@ return table.freeze(Preview)
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local ArenaHUD=require(script.Parent.ArenaHUD)
 local Visibility=require(script.Parent.KamuiVisibility)
@@ -12145,11 +12173,11 @@ function Controller.Start()
 			local owned = player == viewer
 			-- Resolve the owner on every plate refresh, including clones created before a title change.
 			local source = model
-			local ownerId = Arena.cloneOwnerId(model)
+			local ownerId = if friendly then nil else Identity.cloneOwnerId(model)
 			if ownerId then
 				player = Players:GetPlayerByUserId(ownerId)
 				local character = player and player.Character
-				if not character or character:GetAttribute("RoundId") ~= round then return end
+				if not character or character:GetAttribute("TeamId") ~= other or character:GetAttribute("RoundId") ~= round then return end
 				source = character
 				kind = "Hero"
 			end
@@ -18313,6 +18341,8 @@ return skin
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local HeroViews = require(script.Parent.HeroViews)
+local NpcViews = require(script.Parent.NpcViews)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local CameraRules=require(game:GetService("ReplicatedStorage").Shared.Combat.CombatCameraRules)
 local Visibility=require(script.Parent.KamuiVisibility)
@@ -18564,10 +18594,9 @@ local function start()
 			end
 		end
 		local team=viewer:GetAttribute("TeamId") :: string?
-		for _,p in Players:GetPlayers() do
-			local m=p.Character
-			if not m or p==viewer then continue end
-			local enemy=team~=nil and team~=p:GetAttribute("TeamId")
+		for _,m in HeroViews.models() do
+			if m==viewer.Character then continue end
+			local enemy=team~=nil and team~=m:GetAttribute("TeamId")
 			local seeing=enemy and Neji.sees(viewer.Character,m)
 			local sight=m:FindFirstChild("ScrollSight")
 			if enemy and (seeing or m:GetAttribute("RiverSight")) and Visibility.presentation(m)==0 then
@@ -18575,6 +18604,7 @@ local function start()
 					local h=Instance.new("Highlight");h.Name="ScrollSight";h.FillTransparency=.8;h.OutlineColor=Color3.fromRGB(244,186,79);h.Parent=m;sight=h
 				end
 				if sight and sight:IsA("Highlight") then
+					sight.Adornee=NpcViews.get(m)
 					sight.OutlineColor=if seeing then Color3.fromRGB(200,229,255) else Color3.fromRGB(244,186,79)
 					sight.FillColor=if seeing then Color3.fromRGB(82,153,236) else Color3.new(1,0,0)
 				end
@@ -31496,7 +31526,7 @@ return {Start=start}
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Run = game:GetService("RunService")
-local Players = game:GetService("Players")
+local HeroViews = require(script.Parent.HeroViews)
 local Shared = game:GetService("ReplicatedStorage").Shared
 local CameraRules = require(Shared.Combat.CombatCameraRules)
 local Visibility = require(script.Parent.KamuiVisibility)
@@ -31623,8 +31653,7 @@ end
 local heroes: {Vector3} = {}
 local function gatherHeroes()
 	table.clear(heroes)
-	for _,player in Players:GetPlayers() do
-		local model = player.Character
+	for _,model in HeroViews.models() do
 		local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
 		if model and root and root:IsA("BasePart") and Visibility.presentation(model)<1 then
 			table.insert(heroes,root.Position)
@@ -33528,7 +33557,7 @@ return {sample=sample}
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
-local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 -- A single owner for both thumbs, the desktop pointer and explicit locks.
 -- Long-range movement stays local. Towers also observe the initial target order.
 local Players = game:GetService("Players")
@@ -33603,6 +33632,15 @@ function Controller.Cancel(clearLock: boolean?)
 	if clearLock then Targeting.SetMeleeLock(nil) end
 end
 
+Targeting.OnEnemyCopy(function(owner,id)
+	local order = active
+	if order and Identity.belongsTo(order.target,owner,id) then
+		generation += 1
+		active = nil
+	end
+	if Identity.belongsTo(preview,owner,id) then preview, previewPoint = nil, nil end
+end)
+
 function Controller.TogglePin(candidate: Model?)
 	local old = Targeting.MeleeLock()
 	Controller.Cancel(true)
@@ -33611,7 +33649,7 @@ function Controller.TogglePin(candidate: Model?)
 	local root = if actor then actor:FindFirstChild("HumanoidRootPart") else nil
 	if not actor or not root or not root:IsA("BasePart") or not Camera.CanAim() or Abilities.ThrowEquipped(actor) then return end
 	local target = candidate or Targeting.PickModel()
-	if not target or Arena.targetKind(target) ~= "Hero" then return end
+	if not target or Identity.targetKind(target) ~= "Hero" then return end
 	local picked = Targeting.PickMelee(root.Position,Orders.LockRadius,"Exact",target,nil)
 	if picked then Targeting.SetMeleeLock(picked) end
 end
@@ -33747,7 +33785,7 @@ local function freeSwing(o: Order, root: BasePart, profile: Config.AttackProfile
 	local onlyHeroes = heroesOnly()
 	if profile.MaxTargets == 1 then
 		local hp = Query.Acquire(o.actor,root,profile,function(m)
-			return (not onlyHeroes or Arena.targetKind(m)=="Hero") and eligible(m)
+			return (not onlyHeroes or Identity.targetKind(m)=="Hero") and eligible(m)
 		end,guarded,nil,CFrame.lookAlong(root.Position,heading),Targeting.PickModel())
 		local model = if hp then hp.Parent :: Model else nil
 		if not model then
@@ -33757,7 +33795,7 @@ local function freeSwing(o: Order, root: BasePart, profile: Config.AttackProfile
 			model = Targeting.PickMelee(root.Position,Rules.startReach(reach),"Main",nil,nil,function(m,at)
 				local offset = at-root.Position
 				local flat = offset*horizontal
-				return trackable(m) and eligible(m) and (not onlyHeroes or Arena.targetKind(m)=="Hero")
+				return trackable(m) and eligible(m) and (not onlyHeroes or Identity.targetKind(m)=="Hero")
 					and flat.Magnitude > .01 and flat.Unit:Dot(heading) >= toward
 					and Rules.withinReach(offset.X,offset.Y,offset.Z,reach,(m:GetAttribute("CombatBodyRadius") or 0) :: number,Rules.StartTolerance)
 			end)
@@ -33800,13 +33838,13 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	if o.mode == "Pointer" then freeSwing(o,root,profile); return end
 	local target = o.target
 	if o.locked and (not target or Targeting.MeleeLock() ~= target) then active=nil; return end
-	if o.mode=="Cursor" and heroesOnly() and target and Arena.targetKind(target)~="Hero" then active=nil; return end
+	if o.mode=="Cursor" and heroesOnly() and target and Identity.targetKind(target)~="Hero" then active=nil; return end
 	local reach = profile.MaxTargetDistance
 	local range = Orders.LockRadius
 	local previous = target
 	local point: Vector3? = nil
 	if target and target:GetAttribute("LifeId") == o.targetLife then
-		if o.mode=="Main" and o.held and not o.locked and Arena.targetKind(target)~="Hero" then
+		if o.mode=="Main" and o.held and not o.locked and Identity.targetKind(target)~="Hero" then
 			target,point=pickOrder(root.Position,reach,"Main",target)
 		else
 			target,point=Targeting.PickMelee(root.Position,range,"Exact",target,nil)
@@ -33932,7 +33970,7 @@ function Controller.Begin(mode: string, held: boolean)
 	local locked = target ~= nil
 	if not touch() and not locked then
 		local hover = Targeting.PickModel()
-		if hover and eligible(hover) and (not heroesOnly() or Arena.targetKind(hover)=="Hero") then
+		if hover and eligible(hover) and (not heroesOnly() or Identity.targetKind(hover)=="Hero") then
 			target = Targeting.PickMelee(root.Position,Orders.LockRadius,"Exact",hover,nil)
 		end
 		mode = if target then "Cursor" else "Pointer"
@@ -34046,7 +34084,7 @@ function Controller.Guide(root: BasePart, profile: Config.AttackProfile): (Model
 	local actor = player.Character
 	if not actor then return nil,nil,nil,nil,false,false end
 	local hp,point = Query.Acquire(actor,root,profile,function(m)
-		return (not only or Arena.targetKind(m)=="Hero") and eligible(m)
+		return (not only or Identity.targetKind(m)=="Hero") and eligible(m)
 	end,guarded,nil,CFrame.lookAlong(root.Position,direction),hover)
 	return if hp then hp.Parent :: Model else nil,point,direction,nil,false,o~=nil
 end
@@ -34140,9 +34178,9 @@ function Portraits.mount(toggle: (Model) -> ())
 	local Abilities = require(script.Parent.AbilityController)
 	local Throw = require(script.Parent.ItemThrowInput)
 	local Targeting = require(script.Parent.AbilityTargeting)
-	local Arena = require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+	local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 	local function identity(model: Model): Model
-		local id = Arena.cloneOwnerId(model)
+		local id = Identity.cloneOwnerId(model)
 		local owner = if id then players:GetPlayerByUserId(id) else nil
 		return (owner and owner.Character) or model
 	end
@@ -34164,6 +34202,15 @@ function Portraits.mount(toggle: (Model) -> ())
 	local slots: {[number]: Model} = {}
 	local size, pitch, bottom = 0, 0, 0
 	local nextScan = 0
+	local mix = Random.new()
+	Targeting.OnEnemyCopy(function(owner,id)
+		-- Leave unrelated portraits in place. Refill vacated slots from a
+		-- shuffled set, so the old slot no longer follows the original.
+		for i,model in slots do
+			if Identity.belongsTo(model,owner,id) then slots[i] = nil end
+		end
+		nextScan = 0
+	end)
 	local function origin(): Vector3?
 		if input.PreferredInput ~= Enum.PreferredInput.Touch or not Camera.CanMove()
 			or player:GetAttribute("Eliminated") or player:GetAttribute("Spectating")
@@ -34393,7 +34440,7 @@ function Portraits.mount(toggle: (Model) -> ())
 			if badge.Visible then badge.Text = tostring(level) end
 			local value, maximum, ratio = Portraits.health(hp.Health,hp.MaxHealth)
 			bar.Size = UDim2.new(ratio,-2*ratio,0,5)
-			hpText.Text = if user and source:GetAttribute("Arena") then string.format("%d%%",math.ceil(ratio*100)) else string.format("%d / %d",value,maximum)
+			hpText.Text = if user and kind == "Hero" then string.format("%d%%",math.ceil(ratio*100)) else string.format("%d / %d",value,maximum)
 			card.Position, card.Size = offset(x,y),offset(width,cardHeight)
 			card.Visible = true
 			if player:GetAttribute("MeleeLockBottom") ~= y+cardHeight then
@@ -34444,6 +34491,8 @@ function Portraits.mount(toggle: (Model) -> ())
 			return
 		end
 		local visible = if hasRoom() then Targeting.MeleeHeroes(from, range) else {}
+		-- Shuffle candidates only. assign preserves all established slots.
+		mix:Shuffle(visible)
 		Portraits.assign(slots, visible)
 		local lock = Targeting.MeleeLock()
 		if not lock and #visible == 0 then
@@ -35044,6 +35093,7 @@ return table.freeze(FogOfWar)
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local HeroViews = require(script.Parent.HeroViews)
 -- The map only moves the view. Even during Kamui a landing must be
 -- confirmed on the battlefield, where obstacles and targets are visible.
 local Players = game:GetService("Players")
@@ -35255,11 +35305,11 @@ local function draw(button: TextButton, arena: BasePart, team: string, classic: 
 		end
 		units(waves,false)
 		units(workspace:FindFirstChild("BaseGuards"),true)
-		for _,member in Players:GetPlayers() do
-			local m = member.Character
+		for _,m in HeroViews.models() do
+			local member = Players:GetPlayerFromCharacter(m)
 			local hp = if m then m:FindFirstChildOfClass("Humanoid") else nil
-			if not m or not hp or hp.Health<=0 or member:GetAttribute("Spectating")
-				or m:GetAttribute("EntityKind")~="Hero" or not m:GetAttribute("TeamId")
+			if not hp or hp.Health<=0 or (member and member:GetAttribute("Spectating"))
+				or (member and m:GetAttribute("EntityKind")~="Hero") or not m:GetAttribute("TeamId")
 				or m:GetAttribute("RoundId")~=own:GetAttribute("RoundId") then continue end
 			local entry = if m==own and Camera.IsTraveling() then m:GetAttribute("ObitoKamuiEntry") else nil
 			if typeof(entry)=="Vector3" then
@@ -45718,6 +45768,7 @@ return Effects
 					<Item class="ModuleScript" referent="RBX099CF2FB0271716307EB200EB5316237">
 						<Properties>
 							<ProtectedString name="Source"><![CDATA[--!strict
+local HeroViews = require(script.Parent.HeroViews)
 -- Continuous Blender renders. The mouth sits at pixel (12,144) of each cel.
 -- See assets/katon/export_casts.py. Advance by server time, never by FPS.
 local Media = require(script.Parent.LocalRigMedia)
@@ -45839,8 +45890,7 @@ end
 local function overlapsHero(cam: Camera, caster: Model, source: Vector3, delta: Vector2, height: number): boolean
 	local length=delta.Magnitude
 	local axis=delta/length
-	for _,player in Players:GetPlayers() do
-		local hero=player.Character
+	for _,hero in HeroViews.models() do
 		if not hero or hero==caster or not hero.Parent then continue end
 		local root=hero.PrimaryPart
 		if not root then continue end
@@ -48213,6 +48263,43 @@ function Scene.build(radius:number)
  return {update=update,clear=function() tint:Destroy();folder:Destroy() end}
 end
 return Scene
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBXDBD9E17B5A6F5AB369CA0A78D9078874">
+<Properties>
+<string name="Name">HeroViews</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Combat models only. Each caller still tests sight at the body's own position.
+local Players = game:GetService("Players")
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
+local Views = {}
+
+function Views.enemyCopies(): {Model}
+	local copies: {Model} = {}
+	local folder = workspace:FindFirstChild("HeroSummons")
+	local me = Players.LocalPlayer
+	local own = me.Character
+	local team = me:GetAttribute("TeamId")
+	if not folder or not own or not team then return copies end
+	local round = own:GetAttribute("RoundId")
+	for _,m in folder:GetChildren() do
+		if not m:IsA("Model") or m:GetAttribute("TeamId") == team
+			or m:GetAttribute("RoundId") ~= round or not Identity.cloneOwnerId(m) then continue end
+		local hp = m:FindFirstChildOfClass("Humanoid")
+		if hp and hp.Health > 0 and m:FindFirstChild("HumanoidRootPart") then table.insert(copies,m) end
+	end
+	return copies
+end
+
+function Views.models(): {Model}
+	local models = Views.enemyCopies()
+	for _,p in Players:GetPlayers() do
+		if p.Character then table.insert(models,p.Character) end
+	end
+	return models
+end
+return table.freeze(Views)
 ]]></ProtectedString>
 </Properties>
 </Item>
@@ -54058,6 +54145,7 @@ return table.freeze(D)
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Identity = require("../Game/CloneIdentity")
 -- Oshd / Naruto Legend 1.7a. Distances are Warcraft units.
 local studs=require("./WorldUnits").toStuds
 local D = {}
@@ -54127,7 +54215,7 @@ function D.pulse64(rank:number,agi:number,int:number):(number,number)
  return .24*rank*agi,5+5*rank+int*rank/16
 end
 function D.sees(viewer:Model?,target:Model):boolean
- if not viewer or not viewer:GetAttribute("NejiEye") or target:GetAttribute("EntityKind")~="Hero"
+ if not viewer or not viewer:GetAttribute("NejiEye") or Identity.targetKind(target)~="Hero"
   or viewer:GetAttribute("ObitoRealm")~=target:GetAttribute("ObitoRealm") or target:GetAttribute("ObitoPhase") then return false end
  local rank=(viewer:GetAttribute("NejiEyeRank") or 0) :: number
  local frame=viewer:GetPivot()
@@ -57282,6 +57370,7 @@ return Reaction
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 
 local Workspace = game:GetService("Workspace")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.CombatConfig)
@@ -57340,7 +57429,7 @@ end
 
 local function score(origin: CFrame, model: Model, position: Vector3, preferred: Model?, reach: number): number
 	local point = origin:PointToObjectSpace(position)
-	return Rules.aimScore(point.X, -point.Z, model:GetAttribute("EntityKind") == "Hero", model == preferred, reach)
+	return Rules.aimScore(point.X, -point.Z, Identity.targetKind(model) == "Hero", model == preferred, reach)
 end
 
 function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, originOverride: CFrame?, preferred: Model?, cursor: Model?, locked: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})
@@ -65429,17 +65518,6 @@ function A.kill(row:any,now:number)
  row.last=now
 end
 function A.team(id:number):string return "Arena_"..id end
--- Hero identity is a presentation rule. Clones remain summons for damage and scoring.
-function A.cloneOwnerId(model:any):number?
- if model:GetAttribute("EntityKind")~="Summon" then return nil end
- local id=model:GetAttribute("SummonOwner")
- if typeof(id)~="number" or model:GetAttribute("TeamId")~=A.team(id) then return nil end
- if model:GetAttribute("HeroClone") or model:GetAttribute("NativeNarutoClone") or model:GetAttribute("NativeMeditationClone") then return id end
- return nil
-end
-function A.targetKind(model:any):string?
- return if A.cloneOwnerId(model) then "Hero" else model:GetAttribute("EntityKind")
-end
 function A.badge(streak:number,hunted:boolean,shielded:boolean):string
  if shielded then return "◇  ЩИТ" end
  local rank=0
@@ -65459,6 +65537,38 @@ function A.protected(model:any):boolean
   or (model:GetAttribute("KyuinUntil") or 0)>workspace:GetServerTimeNow()
 end
 return table.freeze(A)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX5F0D12F1D34DFC49E94D20441851CA19">
+<Properties>
+<string name="Name">CloneIdentity</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Only enemy presentation and offensive selection use this identity.
+-- The actual target, health, team, kill credit and lifetime remain the summon's.
+local Identity = {}
+
+function Identity.cloneOwnerId(model: any): number?
+	if model:GetAttribute("EntityKind") ~= "Summon" then return nil end
+	local id = model:GetAttribute("SummonOwner")
+	if typeof(id) ~= "number" then return nil end
+	local team = model:GetAttribute("TeamId")
+	if team ~= "Red" and team ~= "Blue" and team ~= "Arena_" .. id then return nil end
+	if model:GetAttribute("HeroClone") or model:GetAttribute("NativeNarutoClone")
+		or model:GetAttribute("NativeMeditationClone") then return id end
+	return nil
+end
+
+function Identity.targetKind(model: any): string?
+	local kind = model:GetAttribute("EntityKind")
+	return if kind == "Summon" and Identity.cloneOwnerId(model) then "Hero" else kind
+end
+
+function Identity.belongsTo(model: any, owner: any, id: number): boolean
+	return model == owner or (model ~= nil and Identity.cloneOwnerId(model) == id)
+end
+
+return table.freeze(Identity)
 ]]></ProtectedString>
 </Properties>
 </Item>
@@ -73157,6 +73267,7 @@ return Turtle
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!nonstrict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
@@ -73348,7 +73459,7 @@ function I.TryCast(player,id,now,target)
  local origin=f.root.Position
  local point=origin
  if spell.target=="Enemy" then
-  if typeof(target)~="Instance" or not target:IsA("Model") or target:GetAttribute("EntityKind")~="Hero" then return false,"Выберите вражеского героя" end
+  if typeof(target)~="Instance" or not target:IsA("Model") or Identity.targetKind(target)~="Hero" then return false,"Выберите вражеского героя" end
   if not target:FindFirstChild("HumanoidRootPart") then return false,"Target" end
   if target:FindFirstChildOfClass("ForceField") then return false,"Цель защищена силовым полем" end
   if not Damage.CanDamage(m,target) then return false,"Target" end
@@ -73427,6 +73538,7 @@ return I
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!nonstrict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 -- Each illusion owns its timer. Only the physical restraint is shared.
 local Players=game:GetService("Players")
 local Field=require(script.Parent.KakashiField)
@@ -73488,6 +73600,11 @@ local function endHold(target,token,completed)
   Field.hide(target,"ItachiSeal",false)
  end
 end
+-- Clones have a permanently anchored navigation root. HoldForChannel
+-- preserves its previous anchoring and the navigation loop respects stuns.
+local function blockedRoot(target,root)
+ return not root or (root.Anchored and not Identity.cloneOwnerId(target))
+end
 local function hold(s,target,duration,seal)
  local f=Fighters.GetOrCreate(target)
  if not f then return nil end
@@ -73496,7 +73613,7 @@ local function hold(s,target,duration,seal)
  if group then
   if seal or group.seal then return nil end
  else
-  if f.logic.holdUntil or f.root.Anchored then return nil end
+  if f.logic.holdUntil or blockedRoot(target,f.root) then return nil end
   group={f=f,release=Fighters.HoldForChannel(f,deadline),effects={},seal=seal}
   holds[target]=group
  end
@@ -73516,7 +73633,7 @@ function I.available(t,id)
  if t:GetAttribute("SoulHeld") then return false end
  if id=="ItachiPaper" or id=="ItachiTsuki" or id=="ItachiSeal" then
   local root=t:FindFirstChild("HumanoidRootPart")
-  if not root or root.Anchored then return false end
+  if blockedRoot(t,root) then return false end
  end
  return true
 end
@@ -74883,6 +75000,7 @@ return Shop
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage").Shared
 local Plan=require(Shared.Game.MapSceneryPlan)
@@ -75035,24 +75153,32 @@ function Field.update(now:number)
 			if model.Parent then Fighters.RefreshWalkSpeed(model) end
 		end
 	end
-	local heroes:{[Model]:Vector3}={}
-	local bushes:{[Model]:number}={}
+	local bodies:{[Model]:Vector3}={}
+	local occupied:{[number]:string}={}
+	local function register(m:Model, player:boolean)
+		local pos=m:GetPivot().Position
+		bodies[m]=pos
+		local index:number?=nil
+		for i,center in brushCenters do
+			if (pos-center).Magnitude<=10 then index=i;break end
+		end
+		m:SetAttribute("BrushIndex",index)
+		if index and player then
+			local team=Teams.GetId(m)
+			if team then occupied[index]=if occupied[index] and occupied[index]~=team then "Contested" else team end
+		end
+	end
 	for _,p in Players:GetPlayers() do
 		local m=p.Character
 		if not m then continue end
 		if not valid(m) or not Teams.IsParticipant(p) then
 			m:SetAttribute("BrushHidden",nil);m:SetAttribute("BrushIndex",nil);continue
 		end
-		local pos=m:GetPivot().Position
-		heroes[m]=pos
-		for i,center in brushCenters do
-			if (pos-center).Magnitude<=10 then bushes[m]=i;break end
-		end
-		m:SetAttribute("BrushIndex",bushes[m])
+		register(m,true)
 	end
 	for _,s in seals do
 		local claimant:string?=nil
-		for m,pos in heroes do
+		for m,pos in bodies do
 			if (pos-s.center).Magnitude>8 then continue end
 			local team=Teams.GetId(m)
 			if claimant and claimant~=team then claimant=nil;break end
@@ -75060,13 +75186,20 @@ function Field.update(now:number)
 		end
 		claim(s,claimant,now)
 	end
-	for m,pos in heroes do
+	-- Only players capture seals. Apply concealment and reveal separately
+	-- at each copy's position, without letting copies scout occupied bushes.
+	local summons=workspace:FindFirstChild("HeroSummons")
+	if summons then
+		for _,m in summons:GetChildren() do
+			if not m:IsA("Model") or not Identity.cloneOwnerId(m) or not valid(m) then continue end
+			register(m,false)
+		end
+	end
+	for m,pos in bodies do
 		local team=Teams.GetId(m)
 		if not team then continue end
-		local hidden=bushes[m]~=nil and numeric(m,"ForestRevealUntil")<now
-		if hidden then
-			for other,b in bushes do if b==bushes[m] and Teams.GetId(other)~=team then hidden=false;break end end
-		end
+		local index=m:GetAttribute("BrushIndex") :: number?
+		local hidden=index~=nil and (not occupied[index] or occupied[index]==team) and numeric(m,"ForestRevealUntil")<now
 		local watch=false
 		for i,s in seals do
 			if s.team and s.team~=team and (pos-s.center).Magnitude<=(if i==1 then 104 else 54) then hidden=false;watch=true end
@@ -81555,8 +81688,10 @@ function Service.Spawn(player: Player, character: Model, state: Domain.State, cl
  model:SetAttribute("NativeNarutoClone",true);model:SetAttribute("CloneForm",form.form);model:SetAttribute("CloneRawtype",form.rawtype)
  model:SetAttribute("KuramaActive",form.form=="Kurama");model:SetAttribute("KcmActive",form.form=="KCM");model:SetAttribute("KcmRank",kcmRank)
  model:SetAttribute("SagePhase",if sage then "Active" else "")
- model:SetAttribute("SageAuraUntil",if sage and ((character:GetAttribute("SageAuraUntil") or 0) :: number)>now then clone.expiresAt else 0)
+ -- Snapshot the remaining glow separately from the clone's own form lifetime.
+ model:SetAttribute("SageAuraUntil",if sage then math.min((character:GetAttribute("SageAuraUntil") or 0) :: number,clone.expiresAt) else 0)
  model:SetAttribute("SageExpiresAt",clone.expiresAt)
+ if sage then model:AddTag("NarutoSage") end
 	local humanoid = model:FindFirstChildOfClass("Humanoid") :: Humanoid
  model:SetAttribute("RasenganVariant",if clone.hasPayload then payloadVariant or "Rasengan" else nil)
  model.Name = "ShadowClone"; model:SetAttribute("EntityKind", "Summon"); model:SetAttribute("AutonomousSummon", true)
@@ -338367,6 +338502,7 @@ return Z
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 -- Server-side selection and impact for one swing. The client may name an
 -- actor, never an impact point, cooldown, timestamp or reach.
 --
@@ -338424,7 +338560,7 @@ local function attackable(attacker: Model, model: Model): boolean
 end
 
 local function selectable(attacker: Model, model: Model, heroesOnly: boolean): boolean
-	if heroesOnly then return model:GetAttribute("EntityKind") == "Hero" and attackable(attacker, model) end
+	if heroesOnly then return Identity.targetKind(model) == "Hero" and attackable(attacker, model) end
 	return attackable(attacker, model) or Sleep.CanWakeAlly(attacker, model)
 end
 
@@ -338687,7 +338823,7 @@ function Strike.contact(fighter: Fighters.Fighter, strike: Strike, now: number):
 	local origin = if direction then CFrame.lookAlong(root.Position, direction) else root.CFrame
 	local function admit(model: Model): boolean
 		if lock then return model == lock.model end
-		return (not strike.heroesOnly or model:GetAttribute("EntityKind") == "Hero") and attackable(attacker, model)
+		return (not strike.heroesOnly or Identity.targetKind(model) == "Hero") and attackable(attacker, model)
 	end
 	local hits, box, size, points = Query.GetTargets(attacker, root, profile, admit, Damage.IsGuardedBy,
 		origin, nil, nil, if lock then lock.model else nil)

@@ -67,9 +67,9 @@ function Portraits.mount(toggle: (Model) -> ())
 	local Abilities = require(script.Parent.AbilityController)
 	local Throw = require(script.Parent.ItemThrowInput)
 	local Targeting = require(script.Parent.AbilityTargeting)
-	local Arena = require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+	local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 	local function identity(model: Model): Model
-		local id = Arena.cloneOwnerId(model)
+		local id = Identity.cloneOwnerId(model)
 		local owner = if id then players:GetPlayerByUserId(id) else nil
 		return (owner and owner.Character) or model
 	end
@@ -91,6 +91,15 @@ function Portraits.mount(toggle: (Model) -> ())
 	local slots: {[number]: Model} = {}
 	local size, pitch, bottom = 0, 0, 0
 	local nextScan = 0
+	local mix = Random.new()
+	Targeting.OnEnemyCopy(function(owner,id)
+		-- Leave unrelated portraits in place. Refill vacated slots from a
+		-- shuffled set, so the old slot no longer follows the original.
+		for i,model in slots do
+			if Identity.belongsTo(model,owner,id) then slots[i] = nil end
+		end
+		nextScan = 0
+	end)
 	local function origin(): Vector3?
 		if input.PreferredInput ~= Enum.PreferredInput.Touch or not Camera.CanMove()
 			or player:GetAttribute("Eliminated") or player:GetAttribute("Spectating")
@@ -320,7 +329,7 @@ function Portraits.mount(toggle: (Model) -> ())
 			if badge.Visible then badge.Text = tostring(level) end
 			local value, maximum, ratio = Portraits.health(hp.Health,hp.MaxHealth)
 			bar.Size = UDim2.new(ratio,-2*ratio,0,5)
-			hpText.Text = if user and source:GetAttribute("Arena") then string.format("%d%%",math.ceil(ratio*100)) else string.format("%d / %d",value,maximum)
+			hpText.Text = if user and kind == "Hero" then string.format("%d%%",math.ceil(ratio*100)) else string.format("%d / %d",value,maximum)
 			card.Position, card.Size = offset(x,y),offset(width,cardHeight)
 			card.Visible = true
 			if player:GetAttribute("MeleeLockBottom") ~= y+cardHeight then
@@ -371,6 +380,8 @@ function Portraits.mount(toggle: (Model) -> ())
 			return
 		end
 		local visible = if hasRoom() then Targeting.MeleeHeroes(from, range) else {}
+		-- Shuffle candidates only. assign preserves all established slots.
+		mix:Shuffle(visible)
 		Portraits.assign(slots, visible)
 		local lock = Targeting.MeleeLock()
 		if not lock and #visible == 0 then

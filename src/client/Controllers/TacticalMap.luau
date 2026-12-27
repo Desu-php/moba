@@ -1,4 +1,5 @@
 --!strict
+local HeroViews = require(script.Parent.HeroViews)
 -- The map only moves the view. Even during Kamui a landing must be
 -- confirmed on the battlefield, where obstacles and targets are visible.
 local Players = game:GetService("Players")
@@ -210,11 +211,11 @@ local function draw(button: TextButton, arena: BasePart, team: string, classic: 
 		end
 		units(waves,false)
 		units(workspace:FindFirstChild("BaseGuards"),true)
-		for _,member in Players:GetPlayers() do
-			local m = member.Character
+		for _,m in HeroViews.models() do
+			local member = Players:GetPlayerFromCharacter(m)
 			local hp = if m then m:FindFirstChildOfClass("Humanoid") else nil
-			if not m or not hp or hp.Health<=0 or member:GetAttribute("Spectating")
-				or m:GetAttribute("EntityKind")~="Hero" or not m:GetAttribute("TeamId")
+			if not hp or hp.Health<=0 or (member and member:GetAttribute("Spectating"))
+				or (member and m:GetAttribute("EntityKind")~="Hero") or not m:GetAttribute("TeamId")
 				or m:GetAttribute("RoundId")~=own:GetAttribute("RoundId") then continue end
 			local entry = if m==own and Camera.IsTraveling() then m:GetAttribute("ObitoKamuiEntry") else nil
 			if typeof(entry)=="Vector3" then

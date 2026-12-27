@@ -1,4 +1,5 @@
 --!strict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 -- One visibility decision for battlefield models, targeting, markers and
 -- persistent effects. Kamui changes which realm is drawn, never who sees it.
 local Players = game:GetService("Players")
@@ -67,8 +68,8 @@ end
 
 function Preview.selectable(target: Model, fresh: boolean?): boolean
 	local own = viewer.Character
-	if not own or not aiming(own) or target:GetAttribute("EntityKind") ~= "Hero"
-		or not Players:GetPlayerFromCharacter(target) or not target:GetAttribute("TeamId")
+	if not own or not aiming(own) or Identity.targetKind(target) ~= "Hero"
+		or (not Identity.cloneOwnerId(target) and not Players:GetPlayerFromCharacter(target)) or not target:GetAttribute("TeamId")
 		or own:GetAttribute("TeamId") == target:GetAttribute("TeamId")
 		or target:GetAttribute("CombatDisabled") or target:GetAttribute("MadaraGuardActive")
 		or ((target:GetAttribute("NejiGuardUntil") or 0) :: number) > workspace:GetServerTimeNow()

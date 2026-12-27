@@ -1,4 +1,5 @@
 --!nonstrict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 -- Each illusion owns its timer. Only the physical restraint is shared.
 local Players=game:GetService("Players")
 local Field=require(script.Parent.KakashiField)
@@ -60,6 +61,11 @@ local function endHold(target,token,completed)
   Field.hide(target,"ItachiSeal",false)
  end
 end
+-- Clones have a permanently anchored navigation root. HoldForChannel
+-- preserves its previous anchoring and the navigation loop respects stuns.
+local function blockedRoot(target,root)
+ return not root or (root.Anchored and not Identity.cloneOwnerId(target))
+end
 local function hold(s,target,duration,seal)
  local f=Fighters.GetOrCreate(target)
  if not f then return nil end
@@ -68,7 +74,7 @@ local function hold(s,target,duration,seal)
  if group then
   if seal or group.seal then return nil end
  else
-  if f.logic.holdUntil or f.root.Anchored then return nil end
+  if f.logic.holdUntil or blockedRoot(target,f.root) then return nil end
   group={f=f,release=Fighters.HoldForChannel(f,deadline),effects={},seal=seal}
   holds[target]=group
  end
@@ -88,7 +94,7 @@ function I.available(t,id)
  if t:GetAttribute("SoulHeld") then return false end
  if id=="ItachiPaper" or id=="ItachiTsuki" or id=="ItachiSeal" then
   local root=t:FindFirstChild("HumanoidRootPart")
-  if not root or root.Anchored then return false end
+  if blockedRoot(t,root) then return false end
  end
  return true
 end

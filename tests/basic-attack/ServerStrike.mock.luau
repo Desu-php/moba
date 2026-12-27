@@ -147,14 +147,14 @@ function remote:FireClient(_,p) packet=p end
 function remote:FireAllClients(p)packet=p end
 folder.BasicAttack=remote
 folder.CombatEvent=remote
-rs.Shared={Config={CombatConfig=config,DebugConfig={}},Combat={BasicAttackRules=rules,CombatState=state,EnemyVisibility={hidden=function(_,target) return target.KakashiConcealed end}},Game={StructureRules={isStructure=function(kind)return kind=="Tower" or kind=="Base" end}}}
+rs.Shared={Config={CombatConfig=config,DebugConfig={}},Combat={BasicAttackRules=rules,CombatState=state,EnemyVisibility={hidden=function(_,target) return target.KakashiConcealed end}},Game={ArenaRules=require("../src/shared/Game/ArenaRules"),CloneIdentity=require("../src/shared/Game/CloneIdentity"),StructureRules={isStructure=function(kind)return kind=="Tower" or kind=="Base" end}}}
 local players={PlayerRemoving=signal()}
 player.Parent=players
 local ping=0
 player.GetNetworkPing=function()return ping end
 local run={Heartbeat=signal()}
 local services={Players=players,ReplicatedStorage=rs,RunService=run,Workspace=workspace}
-local game={GetService=function(_,key)return services[key] end}
+local game={ReplicatedStorage=rs,GetService=function(_,key)return services[key] end}
 local fighter={player=player,character=own,humanoid=own.Humanoid,root=root,profileId="OrangeNinja",profile=config.Profiles.OrangeNinja,logic=state.new()}
 local refs={[own]=fighter}
 local fighters={Changed={Event=signal()},Start=noop,GetAll=function()return refs end,
@@ -318,6 +318,20 @@ assert(#hits==before+1,"a structure still requires physical contact")
 creep.EntityKind="Minion"
 ready()
 assert(attack("Pin",creep)=="Rejected","desktop hero pin excludes minions")
+creep.EntityKind="Summon"
+creep.SummonOwner=42
+assert(attack("Pin",creep)=="Rejected","ordinary summons are not hero copies")
+for _,flag in {"NativeNarutoClone","HeroClone","NativeMeditationClone"} do
+ creep[flag]=true
+ local before=#hits
+ assert(attack("Pin",creep)=="Started","hero-only pin accepts "..flag)
+ hit()
+ assert(#hits==before+1 and hits[#hits]==creep,"only the selected copy takes damage")
+ creep[flag]=nil
+ ready()
+end
+creep.SummonOwner=nil
+creep.EntityKind="Minion"
 assert(attack("Auto",hero)=="Started")
 local due=fighter.logic.nextAttackAt
 now=due-.04

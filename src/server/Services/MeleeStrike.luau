@@ -1,4 +1,5 @@
 --!strict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 -- Server-side selection and impact for one swing. The client may name an
 -- actor, never an impact point, cooldown, timestamp or reach.
 --
@@ -56,7 +57,7 @@ local function attackable(attacker: Model, model: Model): boolean
 end
 
 local function selectable(attacker: Model, model: Model, heroesOnly: boolean): boolean
-	if heroesOnly then return model:GetAttribute("EntityKind") == "Hero" and attackable(attacker, model) end
+	if heroesOnly then return Identity.targetKind(model) == "Hero" and attackable(attacker, model) end
 	return attackable(attacker, model) or Sleep.CanWakeAlly(attacker, model)
 end
 
@@ -319,7 +320,7 @@ function Strike.contact(fighter: Fighters.Fighter, strike: Strike, now: number):
 	local origin = if direction then CFrame.lookAlong(root.Position, direction) else root.CFrame
 	local function admit(model: Model): boolean
 		if lock then return model == lock.model end
-		return (not strike.heroesOnly or model:GetAttribute("EntityKind") == "Hero") and attackable(attacker, model)
+		return (not strike.heroesOnly or Identity.targetKind(model) == "Hero") and attackable(attacker, model)
 	end
 	local hits, box, size, points = Query.GetTargets(attacker, root, profile, admit, Damage.IsGuardedBy,
 		origin, nil, nil, if lock then lock.model else nil)

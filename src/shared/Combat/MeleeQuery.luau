@@ -1,4 +1,5 @@
 --!strict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 
 local Workspace = game:GetService("Workspace")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.CombatConfig)
@@ -57,7 +58,7 @@ end
 
 local function score(origin: CFrame, model: Model, position: Vector3, preferred: Model?, reach: number): number
 	local point = origin:PointToObjectSpace(position)
-	return Rules.aimScore(point.X, -point.Z, model:GetAttribute("EntityKind") == "Hero", model == preferred, reach)
+	return Rules.aimScore(point.X, -point.Z, Identity.targetKind(model) == "Hero", model == preferred, reach)
 end
 
 function MeleeQuery.GetTargets(attacker: Model, root: BasePart, profile: Config.AttackProfile, eligible: (Model) -> boolean, guarded: (Model, Model, number) -> boolean, originOverride: CFrame?, preferred: Model?, cursor: Model?, locked: Model?): ({ Humanoid }, CFrame, Vector3, {[Humanoid]: Vector3})

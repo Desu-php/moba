@@ -1,5 +1,5 @@
 --!strict
-local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 -- A single owner for both thumbs, the desktop pointer and explicit locks.
 -- Long-range movement stays local. Towers also observe the initial target order.
 local Players = game:GetService("Players")
@@ -74,6 +74,15 @@ function Controller.Cancel(clearLock: boolean?)
 	if clearLock then Targeting.SetMeleeLock(nil) end
 end
 
+Targeting.OnEnemyCopy(function(owner,id)
+	local order = active
+	if order and Identity.belongsTo(order.target,owner,id) then
+		generation += 1
+		active = nil
+	end
+	if Identity.belongsTo(preview,owner,id) then preview, previewPoint = nil, nil end
+end)
+
 function Controller.TogglePin(candidate: Model?)
 	local old = Targeting.MeleeLock()
 	Controller.Cancel(true)
@@ -82,7 +91,7 @@ function Controller.TogglePin(candidate: Model?)
 	local root = if actor then actor:FindFirstChild("HumanoidRootPart") else nil
 	if not actor or not root or not root:IsA("BasePart") or not Camera.CanAim() or Abilities.ThrowEquipped(actor) then return end
 	local target = candidate or Targeting.PickModel()
-	if not target or Arena.targetKind(target) ~= "Hero" then return end
+	if not target or Identity.targetKind(target) ~= "Hero" then return end
 	local picked = Targeting.PickMelee(root.Position,Orders.LockRadius,"Exact",target,nil)
 	if picked then Targeting.SetMeleeLock(picked) end
 end
@@ -218,7 +227,7 @@ local function freeSwing(o: Order, root: BasePart, profile: Config.AttackProfile
 	local onlyHeroes = heroesOnly()
 	if profile.MaxTargets == 1 then
 		local hp = Query.Acquire(o.actor,root,profile,function(m)
-			return (not onlyHeroes or Arena.targetKind(m)=="Hero") and eligible(m)
+			return (not onlyHeroes or Identity.targetKind(m)=="Hero") and eligible(m)
 		end,guarded,nil,CFrame.lookAlong(root.Position,heading),Targeting.PickModel())
 		local model = if hp then hp.Parent :: Model else nil
 		if not model then
@@ -228,7 +237,7 @@ local function freeSwing(o: Order, root: BasePart, profile: Config.AttackProfile
 			model = Targeting.PickMelee(root.Position,Rules.startReach(reach),"Main",nil,nil,function(m,at)
 				local offset = at-root.Position
 				local flat = offset*horizontal
-				return trackable(m) and eligible(m) and (not onlyHeroes or Arena.targetKind(m)=="Hero")
+				return trackable(m) and eligible(m) and (not onlyHeroes or Identity.targetKind(m)=="Hero")
 					and flat.Magnitude > .01 and flat.Unit:Dot(heading) >= toward
 					and Rules.withinReach(offset.X,offset.Y,offset.Z,reach,(m:GetAttribute("CombatBodyRadius") or 0) :: number,Rules.StartTolerance)
 			end)
@@ -271,13 +280,13 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 	if o.mode == "Pointer" then freeSwing(o,root,profile); return end
 	local target = o.target
 	if o.locked and (not target or Targeting.MeleeLock() ~= target) then active=nil; return end
-	if o.mode=="Cursor" and heroesOnly() and target and Arena.targetKind(target)~="Hero" then active=nil; return end
+	if o.mode=="Cursor" and heroesOnly() and target and Identity.targetKind(target)~="Hero" then active=nil; return end
 	local reach = profile.MaxTargetDistance
 	local range = Orders.LockRadius
 	local previous = target
 	local point: Vector3? = nil
 	if target and target:GetAttribute("LifeId") == o.targetLife then
-		if o.mode=="Main" and o.held and not o.locked and Arena.targetKind(target)~="Hero" then
+		if o.mode=="Main" and o.held and not o.locked and Identity.targetKind(target)~="Hero" then
 			target,point=pickOrder(root.Position,reach,"Main",target)
 		else
 			target,point=Targeting.PickMelee(root.Position,range,"Exact",target,nil)
@@ -403,7 +412,7 @@ function Controller.Begin(mode: string, held: boolean)
 	local locked = target ~= nil
 	if not touch() and not locked then
 		local hover = Targeting.PickModel()
-		if hover and eligible(hover) and (not heroesOnly() or Arena.targetKind(hover)=="Hero") then
+		if hover and eligible(hover) and (not heroesOnly() or Identity.targetKind(hover)=="Hero") then
 			target = Targeting.PickMelee(root.Position,Orders.LockRadius,"Exact",hover,nil)
 		end
 		mode = if target then "Cursor" else "Pointer"
@@ -517,7 +526,7 @@ function Controller.Guide(root: BasePart, profile: Config.AttackProfile): (Model
 	local actor = player.Character
 	if not actor then return nil,nil,nil,nil,false,false end
 	local hp,point = Query.Acquire(actor,root,profile,function(m)
-		return (not only or Arena.targetKind(m)=="Hero") and eligible(m)
+		return (not only or Identity.targetKind(m)=="Hero") and eligible(m)
 	end,guarded,nil,CFrame.lookAlong(root.Position,direction),hover)
 	return if hp then hp.Parent :: Model else nil,point,direction,nil,false,o~=nil
 end

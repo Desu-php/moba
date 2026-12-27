@@ -78,7 +78,7 @@ storage.Shared = {
 		MeleeSelection=require("../src/shared/Combat/MeleeSelection"),
 		MeleeOrders=require("../src/shared/Combat/MeleeOrders"),
 	},
-	Game={StructureRules=require("../src/shared/Game/StructureRules"), FountainZone={Protects=no}},
+	Game={CloneIdentity=require("../src/shared/Game/CloneIdentity"),StructureRules=require("../src/shared/Game/StructureRules"), FountainZone={Protects=no}},
 	Abilities={},
 }
 local game = {GetService=field, Players={LocalPlayer=player}, UserInputService={PreferredInput=1},

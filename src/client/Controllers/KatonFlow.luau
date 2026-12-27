@@ -1,4 +1,5 @@
 --!strict
+local HeroViews = require(script.Parent.HeroViews)
 -- Continuous Blender renders. The mouth sits at pixel (12,144) of each cel.
 -- See assets/katon/export_casts.py. Advance by server time, never by FPS.
 local Media = require(script.Parent.LocalRigMedia)
@@ -120,8 +121,7 @@ end
 local function overlapsHero(cam: Camera, caster: Model, source: Vector3, delta: Vector2, height: number): boolean
 	local length=delta.Magnitude
 	local axis=delta/length
-	for _,player in Players:GetPlayers() do
-		local hero=player.Character
+	for _,hero in HeroViews.models() do
 		if not hero or hero==caster or not hero.Parent then continue end
 		local root=hero.PrimaryPart
 		if not root then continue end

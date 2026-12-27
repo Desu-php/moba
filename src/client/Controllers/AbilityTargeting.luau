@@ -1,5 +1,5 @@
 --!strict
-local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
@@ -45,7 +45,28 @@ local function actorAdded(item: Instance)
 	end
 end
 for _, item in workspace:GetDescendants() do actorAdded(item) end
-workspace.DescendantAdded:Connect(actorAdded)
+-- A visible new copy breaks tracking of this family only. Never signal an
+-- unseen cast through fog, or alter a swing the server already accepted.
+local copyListeners: {(Model, number) -> ()} = {}
+function Targeting.OnEnemyCopy(fn: (Model, number) -> ())
+	table.insert(copyListeners,fn)
+end
+local function copyAppeared(model: Model, id: number)
+	local me = Players.LocalPlayer.Character
+	local player = Players:GetPlayerByUserId(id)
+	local owner = player and player.Character
+	if not me or not owner or not actors[model] or actors[model].Health <= 0
+		or owner:GetAttribute("TeamId") ~= model:GetAttribute("TeamId")
+		or owner:GetAttribute("RoundId") ~= me:GetAttribute("RoundId")
+		or not Targeting.MeleeEligible(model) then return end
+	for _,fn in copyListeners do fn(owner,id) end
+end
+workspace.DescendantAdded:Connect(function(item)
+	actorAdded(item)
+	local model = if item:IsA("Humanoid") then owners[item] else nil
+	local id = if model then Identity.cloneOwnerId(model) else nil
+	if model and id then task.defer(copyAppeared,model,id) end
+end)
 workspace.DescendantRemoving:Connect(function(item)
 	if item:IsA("Humanoid") then
 		local model = owners[item]
@@ -204,7 +225,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		if not model then return nil end
 		local hp = model:FindFirstChildOfClass("Humanoid")
 		local root = model:FindFirstChild("HumanoidRootPart")
-		local kind = model:GetAttribute("EntityKind")
+		local kind = Identity.targetKind(model)
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and (heroOnly(id) or (kind ~= "Minion" and kind ~= "Summon")) then return nil end
 		if Visibility.hidden(model) and model:GetAttribute("TeamId")~=team then return nil end
@@ -300,7 +321,7 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 			or (targetModel:GetAttribute("TeamId")~=ownTeam and Visibility.hidden(targetModel))
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
-		local role = targetModel:GetAttribute("EntityKind")
+		local role = Identity.targetKind(targetModel)
 		if heroOnly(id) and role~="Hero" then return nil,"Выберите вражеского героя",hit.Position end
 		if id ~= "CloneCommand" and role ~= "Hero" and role ~= "Minion" and role ~= "Summon" then return nil, "Выберите бойца", hit.Position end
 		position = root.Position
@@ -384,7 +405,7 @@ local function nearest(id: string, origin: Vector3, range: number, ally: boolean
 		-- pick still follows the stick, and ally spells keep their own ordering.
 		if not ally and not heading then
 			if model == focus then distance = -math.huge
-			elseif Arena.targetKind(model) == "Hero" then distance -= range + 1 end
+			elseif Identity.targetKind(model) == "Hero" then distance -= range + 1 end
 		end
 		if distance >= score then continue end
 		if heading then
@@ -440,6 +461,9 @@ end
 -- just because the respawn system reused the model.
 type Lock = {caster: Model, target: Model, casterLife: any, targetLife: any, round: any}
 local lock: Lock? = nil
+Targeting.OnEnemyCopy(function(owner,id)
+	if lock and Identity.belongsTo(lock.target,owner,id) then lock = nil end
+end)
 function Targeting.SetMeleeLock(target: Model?)
 	local caster = Players.LocalPlayer.Character
 	lock = nil
@@ -456,7 +480,7 @@ function Targeting.MeleeLock(): Model?
 	if Players.LocalPlayer.Character ~= caster or not hp or hp.Health <= 0
 		or saved.casterLife ~= caster:GetAttribute("LifeId") or saved.targetLife ~= target:GetAttribute("LifeId")
 		or saved.round ~= caster:GetAttribute("RoundId") or not Targeting.MeleeEligible(target)
-		or (Players.LocalPlayer:GetAttribute("MeleeHeroLockOnly") and Arena.targetKind(target) ~= "Hero") then
+		or (Players.LocalPlayer:GetAttribute("MeleeHeroLockOnly") and Identity.targetKind(target) ~= "Hero") then
 		lock = nil
 		return nil
 	end
@@ -474,7 +498,7 @@ function Targeting.MeleeHeroes(origin: Vector3, range: number): {Model}
 	if not camera or not caster then return heroes end
 	for _, root in meleeRoots(origin, range) do
 		local model = root.Parent
-		if not model or not model:IsA("Model") or Arena.targetKind(model) ~= "Hero" then continue end
+		if not model or not model:IsA("Model") or Identity.targetKind(model) ~= "Hero" then continue end
 		local delta = root.Position - origin
 		if delta.Magnitude > range + ((model:GetAttribute("CombatBodyRadius") or 0) :: number)
 			or not Targeting.MeleeEligible(model) then continue end
@@ -518,7 +542,7 @@ function Targeting.PickMelee(origin: Vector3, range: number, mode: string, focus
 	local function consider(model: Model, root: BasePart)
 		local hp = actors[model]
 		if not hp or model == caster or hp.Health <= 0 then return end
-		local kind = Arena.targetKind(model)
+		local kind = Identity.targetKind(model)
 		local group = Selection.group(mode, kind, model == focus, heroesOnly)
 		if not group or group > bestGroup then return end
 		local long = model:GetAttribute("MeleeBodyReach") or model:GetAttribute("NativeAoda")
@@ -601,7 +625,7 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 		local friendly = kind == "Ally" or support
 		local locked = if not friendly and not heading then Targeting.MeleeLock() else nil
 		local _, position, point = nearest(id, origin, range, friendly, heading, function(model, location, screen)
-			local role = model:GetAttribute("EntityKind")
+			local role = if friendly then model:GetAttribute("EntityKind") else Identity.targetKind(model)
 			if role ~= "Hero" and (support or heroOnly(id) or (role ~= "Minion" and role ~= "Summon")) then return false end
 			if support then
 				if Visibility.presentation(model) >= 1 then return false end

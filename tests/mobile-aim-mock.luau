@@ -8,7 +8,7 @@ local shared = {
 		CombatCameraRules = require("../src/shared/Combat/CombatCameraRules"),
 		EnemyVisibility = require("../src/shared/Combat/EnemyVisibility"),
 	},
-	Game = {FountainZone={Protects=function(model) return model.AtFountain == true end}},
+	Game = {CloneIdentity=require("../src/shared/Game/CloneIdentity"),FountainZone={Protects=function(model) return model.AtFountain == true end}},
 	Config = {KuramaAvatarConfig=require("../src/shared/Config/KuramaAvatarConfig")},
 	Abilities = setmetatable({
 		WorldUnits = require("../src/shared/Abilities/WorldUnits"),
@@ -107,7 +107,9 @@ local script = {Parent={CameraController=Camera,AbilityAimView={},KamuiAim={},Ka
 	presentation=function(m) return if m.InFog then 1 else visible.presentation(player.Character,player.TeamId,m) end,
 }}}
 local function require(mod) return mod end
-local function typeof(obj) return if obj.class then "Instance" else type(obj) end
+local function typeof(obj) return if type(obj)=="table" and obj.class then "Instance" else type(obj) end
+local task = {defer=function(fn,...) fn(...) end}
+services.Players.GetPlayerByUserId=function(_,id) return if id==42 then {Character=far} else nil end
 local function loadController()
 -- TARGETING_UNDER_TEST
 end
@@ -200,6 +202,29 @@ for _,red in {false,true} do
 	local function allow() return true end
 	local function pick(mode, focus, point)
 		return aim.PickMelee(origin,10,mode,focus,point,allow)
+	end
+	for _,flag in {"NativeNarutoClone","HeroClone","NativeMeditationClone"} do
+		local copy = unit("Red","Summon",1,0,-1)
+		copy.SummonOwner, copy[flag], copy.AutonomousSummon = 42,true,true
+		aim.SetMeleeLock(near)
+		workspace.DescendantAdded.fire(copy.Humanoid)
+		assert(aim.MeleeLock()==near,"unrelated enemy retains lock")
+		aim.SetMeleeLock(far)
+		copy.InFog=true
+		workspace.DescendantAdded.fire(copy.Humanoid)
+		assert(aim.MeleeLock()==far,"unseen cast must not break lock")
+		copy.InFog=nil
+		workspace.DescendantAdded.fire(copy.Humanoid)
+		assert(not aim.MeleeLock(),"visible copy breaks its owner's lock")
+		player.MeleeHeroLockOnly=true
+		aim.SetMeleeLock(copy)
+		assert(aim.MeleeLock()==copy and table.find(aim.MeleeHeroes(origin,10),copy))
+		assert(pick("Main",copy)==copy,"clone is eligible for hero priority")
+		assert(picks("ItachiTsuki",copy),"Tsukuyomi follows the selected clone")
+		player.MeleeHeroLockOnly=nil
+		workspace.DescendantRemoving.fire(copy.Humanoid)
+		assert(not aim.MeleeLock())
+		table.remove(units)
 	end
 	assert(pick("Main",far)==far,"melee focus")
 	assert(pick("Main")==near,"nearest hero wins tie in percent")

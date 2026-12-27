@@ -1,4 +1,5 @@
 --!strict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 local Players=game:GetService("Players")
 local Shared=game:GetService("ReplicatedStorage").Shared
 local Plan=require(Shared.Game.MapSceneryPlan)
@@ -151,24 +152,32 @@ function Field.update(now:number)
 			if model.Parent then Fighters.RefreshWalkSpeed(model) end
 		end
 	end
-	local heroes:{[Model]:Vector3}={}
-	local bushes:{[Model]:number}={}
+	local bodies:{[Model]:Vector3}={}
+	local occupied:{[number]:string}={}
+	local function register(m:Model, player:boolean)
+		local pos=m:GetPivot().Position
+		bodies[m]=pos
+		local index:number?=nil
+		for i,center in brushCenters do
+			if (pos-center).Magnitude<=10 then index=i;break end
+		end
+		m:SetAttribute("BrushIndex",index)
+		if index and player then
+			local team=Teams.GetId(m)
+			if team then occupied[index]=if occupied[index] and occupied[index]~=team then "Contested" else team end
+		end
+	end
 	for _,p in Players:GetPlayers() do
 		local m=p.Character
 		if not m then continue end
 		if not valid(m) or not Teams.IsParticipant(p) then
 			m:SetAttribute("BrushHidden",nil);m:SetAttribute("BrushIndex",nil);continue
 		end
-		local pos=m:GetPivot().Position
-		heroes[m]=pos
-		for i,center in brushCenters do
-			if (pos-center).Magnitude<=10 then bushes[m]=i;break end
-		end
-		m:SetAttribute("BrushIndex",bushes[m])
+		register(m,true)
 	end
 	for _,s in seals do
 		local claimant:string?=nil
-		for m,pos in heroes do
+		for m,pos in bodies do
 			if (pos-s.center).Magnitude>8 then continue end
 			local team=Teams.GetId(m)
 			if claimant and claimant~=team then claimant=nil;break end
@@ -176,13 +185,20 @@ function Field.update(now:number)
 		end
 		claim(s,claimant,now)
 	end
-	for m,pos in heroes do
+	-- Only players capture seals. Apply concealment and reveal separately
+	-- at each copy's position, without letting copies scout occupied bushes.
+	local summons=workspace:FindFirstChild("HeroSummons")
+	if summons then
+		for _,m in summons:GetChildren() do
+			if not m:IsA("Model") or not Identity.cloneOwnerId(m) or not valid(m) then continue end
+			register(m,false)
+		end
+	end
+	for m,pos in bodies do
 		local team=Teams.GetId(m)
 		if not team then continue end
-		local hidden=bushes[m]~=nil and numeric(m,"ForestRevealUntil")<now
-		if hidden then
-			for other,b in bushes do if b==bushes[m] and Teams.GetId(other)~=team then hidden=false;break end end
-		end
+		local index=m:GetAttribute("BrushIndex") :: number?
+		local hidden=index~=nil and (not occupied[index] or occupied[index]==team) and numeric(m,"ForestRevealUntil")<now
 		local watch=false
 		for i,s in seals do
 			if s.team and s.team~=team and (pos-s.center).Magnitude<=(if i==1 then 104 else 54) then hidden=false;watch=true end

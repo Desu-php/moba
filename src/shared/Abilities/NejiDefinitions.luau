@@ -1,4 +1,5 @@
 --!strict
+local Identity = require("../Game/CloneIdentity")
 -- Oshd / Naruto Legend 1.7a. Distances are Warcraft units.
 local studs=require("./WorldUnits").toStuds
 local D = {}
@@ -68,7 +69,7 @@ function D.pulse64(rank:number,agi:number,int:number):(number,number)
  return .24*rank*agi,5+5*rank+int*rank/16
 end
 function D.sees(viewer:Model?,target:Model):boolean
- if not viewer or not viewer:GetAttribute("NejiEye") or target:GetAttribute("EntityKind")~="Hero"
+ if not viewer or not viewer:GetAttribute("NejiEye") or Identity.targetKind(target)~="Hero"
   or viewer:GetAttribute("ObitoRealm")~=target:GetAttribute("ObitoRealm") or target:GetAttribute("ObitoPhase") then return false end
  local rank=(viewer:GetAttribute("NejiEyeRank") or 0) :: number
  local frame=viewer:GetPivot()

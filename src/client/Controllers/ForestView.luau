@@ -1,4 +1,6 @@
 --!strict
+local HeroViews = require(script.Parent.HeroViews)
+local NpcViews = require(script.Parent.NpcViews)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local CameraRules=require(game:GetService("ReplicatedStorage").Shared.Combat.CombatCameraRules)
 local Visibility=require(script.Parent.KamuiVisibility)
@@ -250,10 +252,9 @@ local function start()
 			end
 		end
 		local team=viewer:GetAttribute("TeamId") :: string?
-		for _,p in Players:GetPlayers() do
-			local m=p.Character
-			if not m or p==viewer then continue end
-			local enemy=team~=nil and team~=p:GetAttribute("TeamId")
+		for _,m in HeroViews.models() do
+			if m==viewer.Character then continue end
+			local enemy=team~=nil and team~=m:GetAttribute("TeamId")
 			local seeing=enemy and Neji.sees(viewer.Character,m)
 			local sight=m:FindFirstChild("ScrollSight")
 			if enemy and (seeing or m:GetAttribute("RiverSight")) and Visibility.presentation(m)==0 then
@@ -261,6 +262,7 @@ local function start()
 					local h=Instance.new("Highlight");h.Name="ScrollSight";h.FillTransparency=.8;h.OutlineColor=Color3.fromRGB(244,186,79);h.Parent=m;sight=h
 				end
 				if sight and sight:IsA("Highlight") then
+					sight.Adornee=NpcViews.get(m)
 					sight.OutlineColor=if seeing then Color3.fromRGB(200,229,255) else Color3.fromRGB(244,186,79)
 					sight.FillColor=if seeing then Color3.fromRGB(82,153,236) else Color3.new(1,0,0)
 				end

@@ -1,4 +1,5 @@
 --!nonstrict
+local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
@@ -190,7 +191,7 @@ function I.TryCast(player,id,now,target)
  local origin=f.root.Position
  local point=origin
  if spell.target=="Enemy" then
-  if typeof(target)~="Instance" or not target:IsA("Model") or target:GetAttribute("EntityKind")~="Hero" then return false,"Выберите вражеского героя" end
+  if typeof(target)~="Instance" or not target:IsA("Model") or Identity.targetKind(target)~="Hero" then return false,"Выберите вражеского героя" end
   if not target:FindFirstChild("HumanoidRootPart") then return false,"Target" end
   if target:FindFirstChildOfClass("ForceField") then return false,"Цель защищена силовым полем" end
   if not Damage.CanDamage(m,target) then return false,"Target" end

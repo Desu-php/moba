@@ -8,6 +8,16 @@ for (const file of sources()) {
   const item = find(root, file.path)
   if (!item || sourceOf(xml, item) !== file.source) throw new Error('Sync map first: ' + file.path.join('/'))
 }
+if (process.argv.includes('--clones')) {
+  const qa = sync(xml, [
+    { path: ['ServerScriptService', 'CloneMaskQA'], cls: 'Script', source: readFileSync('tests/CloneMask.server.luau', 'utf8') },
+    { path: ['StarterPlayer', 'StarterPlayerScripts', 'CloneMaskQA'], cls: 'LocalScript', source: readFileSync('tests/CloneMask.client.luau', 'utf8') },
+  ])
+  mkdirSync('build/arena', { recursive: true })
+  writeFileSync('build/arena/CloneMaskQA.rbxlx', qa)
+  console.log('Verified release sources. Generated build/arena/CloneMaskQA.rbxlx')
+  process.exit(0)
+}
 if (process.argv.includes('--refresh')) {
   let solo = xml
   for (const [from, to] of [
