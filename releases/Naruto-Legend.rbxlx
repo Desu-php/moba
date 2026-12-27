@@ -51672,12 +51672,12 @@ return table.freeze(R)
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 -- Headless, server-owned adapter. No Instances, scheduling, remotes, UI or implicit morph policy.
-export type Context = {cooldown: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
+export type Context = {cooldown: number?, arenaCombatUntil: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
  fullKurama: boolean, kuramaCooldown: boolean, sageRemaining: number, sageAuraPresent: boolean}
 export type Availability = {kcm: boolean, gamakichi: boolean, sage: boolean, dash: boolean,
  sharing: boolean, fullKurama: boolean}
 export type Snapshot = {life: number, epoch: number, eligible: boolean, canCast: boolean,
- context: Context, allowed: Availability}
+ context: Context, allowed: Availability, arenaHitAt: number?}
 export type Token = {read owner: string, read life: number, read epoch: number, read serial: number}
 export type Event = {kind: string, id: number?, rank: number?, reason: string?, amount: number?}
 export type Balance = {chakra: number, cooldownAt: number}
@@ -51786,7 +51786,14 @@ function Adapter.configure<S>(rules: Rules<S>, ports: Ports, policy: MorphPolicy
   if now-r.clock>60 then
    ports.fault(token,"ClockGap"); detach(r); return nil,nil,"ClockGap"
   end
-  -- Old context applies to elapsed time; current context applies only at the observed transition.
+  -- A hit can land between two updates. Settle earlier ticks before applying the new combat window.
+  local hitAt,deadline=s.arenaHitAt,s.context.arenaCombatUntil
+  local previous=r.context.arenaCombatUntil
+  if hitAt and deadline and previous and deadline>previous then
+   if hitAt>r.clock and hitAt>previous then events(r,rules.update(r.state,math.min(hitAt,now),r.context),s) end
+   r.context.arenaCombatUntil=deadline
+  end
+  -- Other context changes apply only at the observed transition.
   events(r,rules.update(r.state,now,r.context),s)
   events(r,rules.update(r.state,now,s.context),s)
   if r.failed then detach(r); return nil,nil,"PortFault" end
@@ -51950,6 +51957,7 @@ return Adapter
 local C = {
  PlayableMaxRank = 2, -- Product scope: KCM I/II, no Six Paths grant.
  InitialChakra = 600, EntryCost = 200, DrainPerSecond = 40, IdleRegenPerSecond = 20,
+ ArenaCombatRegenFraction = .02, ArenaRestRegenFraction = .08,
  MaxAdvance = 60, -- Reject larger gaps atomically; caller must replay bounded intervals with historical context.
  Cooldown = 10, DashDelay = 0.5, ResourcePeriod = 1,
  MinimumLevels = {13,20,27}, MorphRawcodes = {"N01H","N00E","Ewrd"},
@@ -52049,7 +52057,7 @@ return G
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 -- Pure domain. Runtime owns Instances, authoritative learned rank, mana and Sage layer.
-export type Context = {cooldown: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
+export type Context = {cooldown: number?, arenaCombatUntil: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
  fullKurama: boolean, kuramaCooldown: boolean, sageRemaining: number, sageAuraPresent: boolean}
 export type Balance = {chakra: number, cooldownAt: number}
 export type Active = {id: number, rank: number, nextDrainAt: number, dashAt: number,
@@ -52059,6 +52067,7 @@ export type State = {chakra: number, clock: number, nextResourceAt: number, cool
 export type Event = {kind: string, id: number?, rank: number?, reason: string?, amount: number?}
 export type Config = {read InitialChakra: number, read EntryCost: number, read DrainPerSecond: number,
  read IdleRegenPerSecond: number, read Cooldown: number, read DashDelay: number, read ResourcePeriod: number,
+ read ArenaCombatRegenFraction: number, read ArenaRestRegenFraction: number,
  read MinimumLevels: {read number}, read SharingCostPerUnit: number, read ConversionLevel: number,
  read ConversionCost: number, read ConversionMana: number, read MaxAdvance: number}
 local M = {}
@@ -52070,6 +52079,19 @@ local function valid(c: Context): boolean
 end
 function M.configure(config: Config)
  local D = {}
+ function D.threshold(level: number): number return 900+100*level end
+ local function regenerate(s: State, c: Context, tickAt: number, threshold: number)
+  if c.fullKurama then return end
+  local combatUntil=c.arenaCombatUntil
+  if combatUntil==nil then
+   -- Lane modes keep the fixed tick, including the last tick across the threshold.
+   if not s.active or not s.active.buffPresent then s.chakra+=config.IdleRegenPerSecond end
+   return
+  end
+  if s.active then return end
+  local rate=if tickAt<combatUntil then config.ArenaCombatRegenFraction else config.ArenaRestRegenFraction
+  s.chakra=math.min(threshold,s.chakra+threshold*rate)
+ end
  local function sage(events: {Event}, c: Context)
   if c.sageRemaining>1 and c.sageAuraPresent then table.insert(events,{kind="ReapplySage"}) end
  end
@@ -52103,6 +52125,7 @@ function M.configure(config: Config)
   if s.closed or not finite(now) or now<s.clock or not valid(c) then return events end
   if now-s.clock>config.MaxAdvance then return {{kind="ClockGap",amount=now-s.clock}} end
   local before=s.chakra
+  local threshold=D.threshold(c.level)
   if not c.alive then exit(s,c,"Death",events) end
   while true do
    local a=s.active
@@ -52110,10 +52133,9 @@ function M.configure(config: Config)
    if a then nextAt=math.min(nextAt,a.nextDrainAt,if a.dashReady then math.huge else a.dashAt) end
    if nextAt>now then break end
    if s.nextResourceAt==nextAt then
-    -- Strict threshold guard, not a clamp. Sharing also skips at/above threshold.
-    if s.chakra<900+100*c.level then
-     local current=s.active
-     if (not current or not current.buffPresent) and not c.fullKurama then s.chakra+=config.IdleRegenPerSecond end
+    -- Sharing and the full-form pulse retain their existing threshold guard.
+    if s.chakra<threshold then
+     regenerate(s,c,nextAt,threshold)
      local cost=config.SharingCostPerUnit*s.sharedUnits
      if s.chakra>=cost then s.chakra-=cost
      else s.sharedUnits=0; table.insert(events,{kind="RevokeSharing"}) end
@@ -52121,7 +52143,7 @@ function M.configure(config: Config)
     end
     s.nextResourceAt+=config.ResourcePeriod
     -- Idle saturated resource has no future work before now.
-    if not s.active and s.chakra>=900+100*c.level then
+    if not s.active and s.chakra>=threshold then
      s.nextResourceAt+=math.floor((now-s.nextResourceAt)/config.ResourcePeriod+1)*config.ResourcePeriod
     end
    end
@@ -81012,12 +81034,15 @@ local function snapshot(owner: string): Adapter.Snapshot?
  local match=Teams.GetState(); local left,aura=h.sage(p)
  if left<=0 then r.sageEntryBlocked=false end
  local live=Damage.CanAct(model)
+ -- nil keeps the lane rules. An arena player who has not fought yet starts at rest.
+ local combatUntil=if model:GetAttribute("Arena")==true then model:GetAttribute("ArenaCombat") or 0 else nil
  return {life=(model:GetAttribute("LifeId") or 0) :: number,epoch=round(),eligible=p.Parent==Players and p:GetAttribute("HeroId")=="OrangeNinja"
   and match~=nil and match.phase=="InProgress" and Teams.IsParticipant(p),
   canCast=live and Fighters.CanStartAbility(fighter)
    and not fighter.root.Anchored and not h.busy(p),
+  arenaHitAt=if combatUntil and combatUntil>0 then combatUntil-Arena.Rest else nil,
   context={cooldown=Arena.cooldown(model,Config.Cooldown),level=profile.Level,rank=math.min(Config.PlayableMaxRank,profile.Learned.KCM or 0),hagoromo=r.hagoromo.granted,alive=live,
-   fullKurama=Kurama.IsActive(p),kuramaCooldown=Kurama.IsLocked(p),sageRemaining=left,sageAuraPresent=aura},
+   arenaCombatUntil=combatUntil,fullKurama=Kurama.IsActive(p),kuramaCooldown=Kurama.IsLocked(p),sageRemaining=left,sageAuraPresent=aura},
   allowed={kcm=(profile.Learned.KCM or 0)>0 and not r.sageEntryBlocked,gamakichi=(profile.Learned.Gamakichi or 0)>0,
    sage=(profile.Learned.SageMode or 0)>0,dash=true,sharing=false,fullKurama=profile.Level>=21}}
 end
@@ -81033,7 +81058,7 @@ function S.Start(h: Hooks)
   kuramaPulse=function(token) local r=records[token.owner]; if r then Kurama.Pulse(r.player) end end,
   publish=function(token,chakra,mask,cooldownAt)
    local model=owned(token); if not model then return end
-   model:SetAttribute("KuramaChakra",chakra); model:SetAttribute("KuramaChakraThreshold",900+100*Stats.Get(records[token.owner].player).Level)
+   model:SetAttribute("KuramaChakra",chakra); model:SetAttribute("KuramaChakraThreshold",Domain.threshold(Stats.Get(records[token.owner].player).Level))
    model:SetAttribute("Ready_KCM",cooldownAt)
    model:SetAttribute("KuramaFormAllowed",mask.fullKurama)
    model:SetAttribute("KcmAllowed",mask.kcm); model:SetAttribute("KcmDashReady",mask.dash)
@@ -81250,7 +81275,7 @@ function S.StudioRefill(p: Player)
  if not game:GetService("RunService"):IsStudio() then return end
  local r=records[tostring(p.UserId)]
  if r and runtime and r.token then
-  runtime.CreditChakra(r.token,math.max(0,900+100*Stats.Get(p).Level-(runtime.Chakra(r.token) or 0)))
+  runtime.CreditChakra(r.token,math.max(0,Domain.threshold(Stats.Get(p).Level)-(runtime.Chakra(r.token) or 0)))
  end
 end
 function S.StudioEnableRikudo(_p: Player): (boolean,string)

@@ -3,6 +3,7 @@
 local C = {
  PlayableMaxRank = 2, -- Product scope: KCM I/II, no Six Paths grant.
  InitialChakra = 600, EntryCost = 200, DrainPerSecond = 40, IdleRegenPerSecond = 20,
+ ArenaCombatRegenFraction = .02, ArenaRestRegenFraction = .08,
  MaxAdvance = 60, -- Reject larger gaps atomically; caller must replay bounded intervals with historical context.
  Cooldown = 10, DashDelay = 0.5, ResourcePeriod = 1,
  MinimumLevels = {13,20,27}, MorphRawcodes = {"N01H","N00E","Ewrd"},

@@ -78,6 +78,7 @@ f.time(10); f.a.Enter(t); check("secondcast",f.applied[t.serial]==2)
 check("stale cast cancellation rejected",select(2,f.a.Cancel(t,1))=="StaleCast")
 f.time(10.5); f.a.BuffRemoved(t,2); f.time(11); f.a.Update(t)
 check("buff removal ends secondcast",f.removed[t.serial]==2)
+do
 local b=f.a.Bind("b"); assert(b); check("owner resource isolation",f.output[b.serial].chakra==600 and f.output[t.serial].chakra~=600)
 f.a.Enter(b); f.snapshots.b.context.alive=false; f.time(11.25); ok,why=f.a.Update(b)
 check("death closes immediately",not ok and why=="InvalidState" and f.removed[b.serial]==1)
@@ -92,6 +93,7 @@ f.snapshots.b.epoch=2; f.snapshots.b.life=3; local nextRound=f.a.Bind("b"); asse
 check("newepoch initial600",f.output[nextRound.serial].chakra==600)
 f.a.Enter(nextRound); f.snapshots.b.life=4; f.a.Update(nextRound)
 check("life mismatch cleanup scoped oldtoken",f.removed[nextRound.serial]==1 and select(2,f.a.Enter(nextRound))=="Stale")
+end
 f=fixture(); t=f.a.Bind("a"); assert(t); f.snapshots.a.canCast=false
 ok=f.a.Enter(t); check("busy character cannot enter",not ok and f.applied[t.serial]==nil and f.output[t.serial].chakra==600)
 f.snapshots.a.canCast=true; f.snapshots.a.context.rank=3; f.snapshots.a.context.level=27
@@ -171,6 +173,33 @@ f.snapshots.a.context.fullKurama=true; f.time(2); f.a.Update(t)
 check("Kurama nativeflag blocks KCM entry",select(2,f.a.Enter(t))=="FormBusy")
 f.snapshots.a.context.fullKurama=false; f.snapshots.a.context.kuramaCooldown=true; f.time(3); f.a.Update(t)
 check("postbuff scriptlock blocks KCM",select(2,f.a.Enter(t))=="KuramaLocked")
+do
+ local g=fixture()
+ local snap=g.snapshots.a
+ snap.context.level=30
+ snap.context.arenaCombatUntil=0
+ local arena=assert(g.a.Bind("a"))
+ local lane=assert(g.a.Bind("b"))
+ -- One missed update spans an idle tick and a hit before the next resource tick.
+ snap.arenaHitAt=1.5
+ snap.context.arenaCombatUntil=8.5
+ g.time(2.1)
+ assert(g.a.Update(arena) and g.a.Update(lane))
+ check("arena combat begins at the hit, not the next poll",g.a.Chakra(arena)==600+312+78)
+ check("other owner's lane regen stays at 20",g.a.Chakra(lane)==640)
+ snap.arenaHitAt=8.2
+ snap.context.arenaCombatUntil=15.2
+ g.time(16)
+ assert(g.a.Update(arena))
+ check("repeat hit extends combat, then rest resumes",g.a.Chakra(arena)==600+312+14*78+312)
+ snap.epoch=2
+ snap.arenaHitAt=nil
+ snap.context.arenaCombatUntil=nil
+ local nextRound=assert(g.a.Bind("a"))
+ g.time(17)
+ assert(g.a.Update(nextRound))
+ check("new lane round resets arena regeneration",g.a.Chakra(nextRound)==620)
+end
 print("ALL PASS: "..count.." NarutoKcm adapter fake-port checks; no Roblox/native morph certification")
 
 -- Developer reset changes only this owned cooldown; active form/resources survive.

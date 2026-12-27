@@ -1,11 +1,11 @@
 --!strict
 -- Headless, server-owned adapter. No Instances, scheduling, remotes, UI or implicit morph policy.
-export type Context = {cooldown: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
+export type Context = {cooldown: number?, arenaCombatUntil: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
  fullKurama: boolean, kuramaCooldown: boolean, sageRemaining: number, sageAuraPresent: boolean}
 export type Availability = {kcm: boolean, gamakichi: boolean, sage: boolean, dash: boolean,
  sharing: boolean, fullKurama: boolean}
 export type Snapshot = {life: number, epoch: number, eligible: boolean, canCast: boolean,
- context: Context, allowed: Availability}
+ context: Context, allowed: Availability, arenaHitAt: number?}
 export type Token = {read owner: string, read life: number, read epoch: number, read serial: number}
 export type Event = {kind: string, id: number?, rank: number?, reason: string?, amount: number?}
 export type Balance = {chakra: number, cooldownAt: number}
@@ -114,7 +114,14 @@ function Adapter.configure<S>(rules: Rules<S>, ports: Ports, policy: MorphPolicy
   if now-r.clock>60 then
    ports.fault(token,"ClockGap"); detach(r); return nil,nil,"ClockGap"
   end
-  -- Old context applies to elapsed time; current context applies only at the observed transition.
+  -- A hit can land between two updates. Settle earlier ticks before applying the new combat window.
+  local hitAt,deadline=s.arenaHitAt,s.context.arenaCombatUntil
+  local previous=r.context.arenaCombatUntil
+  if hitAt and deadline and previous and deadline>previous then
+   if hitAt>r.clock and hitAt>previous then events(r,rules.update(r.state,math.min(hitAt,now),r.context),s) end
+   r.context.arenaCombatUntil=deadline
+  end
+  -- Other context changes apply only at the observed transition.
   events(r,rules.update(r.state,now,r.context),s)
   events(r,rules.update(r.state,now,s.context),s)
   if r.failed then detach(r); return nil,nil,"PortFault" end

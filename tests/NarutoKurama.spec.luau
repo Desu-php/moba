@@ -1,6 +1,7 @@
 --!strict
 local F=require("../src/shared/Abilities/NarutoKuramaState")
-local D=require("../src/shared/Abilities/NarutoKcmState").configure(require("../src/shared/Abilities/NarutoKcmConfig"))
+local Kcm=require("../src/shared/Abilities/NarutoKcmState")
+local D=Kcm.configure(require("../src/shared/Abilities/NarutoKcmConfig"))
 local Layers=require("../src/shared/Abilities/StatLayers")
 local n=0
 local function check(name: string,ok: boolean) assert(ok,name); n+=1 end
@@ -56,7 +57,19 @@ Layers.set(layers,"Kurama",nil); check("Sage/items retained onexit",Layers.sum(l
 local pool=D.new(0); pool.chakra=3000
 check("shared ledger2500 spentonce",D.spend(pool,2500) and pool.chakra==500 and not D.spend(pool,2500))
 check("negative nonfinite spends denied",not D.spend(pool,-1) and not D.spend(pool,0/0) and pool.chakra==500)
-local rc={level=21,rank=1,hagoromo=false,alive=true,fullKurama=true,kuramaCooldown=true,sageRemaining=0,sageAuraPresent=false}
+local rc: Kcm.Context={level=21,rank=1,hagoromo=false,alive=true,fullKurama=true,kuramaCooldown=true,sageRemaining=0,sageAuraPresent=false}
+do
+ local arena=table.clone(rc)
+ arena.level=30
+ arena.arenaCombatUntil=2
+ local resource=D.new(0)
+ local count=0
+ for _,e in D.update(resource,3,arena) do if e.kind=="KuramaPulse" then count+=1 end end
+ check("arena full form preserves pulses without regenerating Kurama chakra",count==3 and resource.chakra==600)
+ arena.fullKurama=false
+ D.update(resource,4,arena)
+ check("arena rest resumes after full form during cooldown",resource.chakra==912)
+end
 local pulses=0; for _,e in D.update(pool,3,rc) do if e.kind=="KuramaPulse" then pulses+=1 end end
 check("resourcephase pulses3 no20regen no40drain",pulses==3 and pool.chakra==500)
 pool.chakra=3000; pulses=0; for _,e in D.update(pool,4,rc) do if e.kind=="KuramaPulse" then pulses+=1 end end

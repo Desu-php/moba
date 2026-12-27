@@ -78,6 +78,41 @@ local x=D.new(0); D.update(x,1,c); check("two owners isolated",x.chakra==620 and
 s=D.new(0); c=context(1,0); s.chakra=995; D.update(s,1,c)
 check("threshold may overshoot",s.chakra==1015)
 D.setSharingCount(s,2); D.update(s,2,c); check("threshold skips sharing drain",s.chakra==1015)
+do
+ local arena=context(30,2)
+ local pool=D.new(0)
+ arena.arenaCombatUntil=0
+ D.update(pool,1,arena)
+ check("arena at rest starts with 8% of 3900",pool.chakra==912)
+ arena.arenaCombatUntil=8
+ D.update(pool,7,arena)
+ check("combat replaces idle tick with 2% per second",pool.chakra==912+6*78)
+ D.update(pool,8,arena)
+ check("rest resumes at exact combat deadline",pool.chakra==912+6*78+312)
+ pool.chakra=3899
+ D.update(pool,9,arena)
+ check("last arena tick cannot overfill",pool.chakra==3900)
+ pool.chakra=0
+ arena.arenaCombatUntil=70
+ D.update(pool,58,arena)
+ check("49 combat ticks",pool.chakra==3822)
+ D.update(pool,59,arena)
+ check("50 combat ticks restore an empty pool",pool.chakra==3900)
+ arena.arenaCombatUntil=0
+ pool.chakra=0
+ D.update(pool,71,arena)
+ check("12 rest ticks",pool.chakra==3744)
+ D.update(pool,72,arena)
+ check("13 rest ticks fill without overflow",pool.chakra==3900)
+ assert(D.spend(pool,900))
+ local entered=D.enter(pool,arena)
+ assert(entered)
+ D.update(pool,73,arena)
+ check("arena KCM keeps entry cost and drain without regen",pool.chakra==2760)
+ assert(D.cancel(pool,assert(pool.active).id))
+ D.update(pool,75,arena)
+ check("arena regen resumes after final KCM drain",pool.chakra==2720+312 and pool.active==nil)
+end
 s=D.new(0); D.setSharingCount(s,2); D.update(s,1,c); check("idle regen before sharing debit",s.chakra==612)
 s=D.new(0); s.chakra=0; D.setSharingCount(s,6); events=D.update(s,1,c)
 check("insufficient sharing revokes not negative",s.chakra==20 and s.sharedUnits==0 and has(events,"RevokeSharing"))

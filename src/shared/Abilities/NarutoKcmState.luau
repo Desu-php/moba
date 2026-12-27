@@ -1,6 +1,6 @@
 --!strict
 -- Pure domain. Runtime owns Instances, authoritative learned rank, mana and Sage layer.
-export type Context = {cooldown: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
+export type Context = {cooldown: number?, arenaCombatUntil: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
  fullKurama: boolean, kuramaCooldown: boolean, sageRemaining: number, sageAuraPresent: boolean}
 export type Balance = {chakra: number, cooldownAt: number}
 export type Active = {id: number, rank: number, nextDrainAt: number, dashAt: number,
@@ -10,6 +10,7 @@ export type State = {chakra: number, clock: number, nextResourceAt: number, cool
 export type Event = {kind: string, id: number?, rank: number?, reason: string?, amount: number?}
 export type Config = {read InitialChakra: number, read EntryCost: number, read DrainPerSecond: number,
  read IdleRegenPerSecond: number, read Cooldown: number, read DashDelay: number, read ResourcePeriod: number,
+ read ArenaCombatRegenFraction: number, read ArenaRestRegenFraction: number,
  read MinimumLevels: {read number}, read SharingCostPerUnit: number, read ConversionLevel: number,
  read ConversionCost: number, read ConversionMana: number, read MaxAdvance: number}
 local M = {}
@@ -21,6 +22,19 @@ local function valid(c: Context): boolean
 end
 function M.configure(config: Config)
  local D = {}
+ function D.threshold(level: number): number return 900+100*level end
+ local function regenerate(s: State, c: Context, tickAt: number, threshold: number)
+  if c.fullKurama then return end
+  local combatUntil=c.arenaCombatUntil
+  if combatUntil==nil then
+   -- Lane modes keep the fixed tick, including the last tick across the threshold.
+   if not s.active or not s.active.buffPresent then s.chakra+=config.IdleRegenPerSecond end
+   return
+  end
+  if s.active then return end
+  local rate=if tickAt<combatUntil then config.ArenaCombatRegenFraction else config.ArenaRestRegenFraction
+  s.chakra=math.min(threshold,s.chakra+threshold*rate)
+ end
  local function sage(events: {Event}, c: Context)
   if c.sageRemaining>1 and c.sageAuraPresent then table.insert(events,{kind="ReapplySage"}) end
  end
@@ -54,6 +68,7 @@ function M.configure(config: Config)
   if s.closed or not finite(now) or now<s.clock or not valid(c) then return events end
   if now-s.clock>config.MaxAdvance then return {{kind="ClockGap",amount=now-s.clock}} end
   local before=s.chakra
+  local threshold=D.threshold(c.level)
   if not c.alive then exit(s,c,"Death",events) end
   while true do
    local a=s.active
@@ -61,10 +76,9 @@ function M.configure(config: Config)
    if a then nextAt=math.min(nextAt,a.nextDrainAt,if a.dashReady then math.huge else a.dashAt) end
    if nextAt>now then break end
    if s.nextResourceAt==nextAt then
-    -- Strict threshold guard, not a clamp. Sharing also skips at/above threshold.
-    if s.chakra<900+100*c.level then
-     local current=s.active
-     if (not current or not current.buffPresent) and not c.fullKurama then s.chakra+=config.IdleRegenPerSecond end
+    -- Sharing and the full-form pulse retain their existing threshold guard.
+    if s.chakra<threshold then
+     regenerate(s,c,nextAt,threshold)
      local cost=config.SharingCostPerUnit*s.sharedUnits
      if s.chakra>=cost then s.chakra-=cost
      else s.sharedUnits=0; table.insert(events,{kind="RevokeSharing"}) end
@@ -72,7 +86,7 @@ function M.configure(config: Config)
     end
     s.nextResourceAt+=config.ResourcePeriod
     -- Idle saturated resource has no future work before now.
-    if not s.active and s.chakra>=900+100*c.level then
+    if not s.active and s.chakra>=threshold then
      s.nextResourceAt+=math.floor((now-s.nextResourceAt)/config.ResourcePeriod+1)*config.ResourcePeriod
     end
    end

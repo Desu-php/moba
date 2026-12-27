@@ -37,12 +37,15 @@ local function snapshot(owner: string): Adapter.Snapshot?
  local match=Teams.GetState(); local left,aura=h.sage(p)
  if left<=0 then r.sageEntryBlocked=false end
  local live=Damage.CanAct(model)
+ -- nil keeps the lane rules. An arena player who has not fought yet starts at rest.
+ local combatUntil=if model:GetAttribute("Arena")==true then model:GetAttribute("ArenaCombat") or 0 else nil
  return {life=(model:GetAttribute("LifeId") or 0) :: number,epoch=round(),eligible=p.Parent==Players and p:GetAttribute("HeroId")=="OrangeNinja"
   and match~=nil and match.phase=="InProgress" and Teams.IsParticipant(p),
   canCast=live and Fighters.CanStartAbility(fighter)
    and not fighter.root.Anchored and not h.busy(p),
+  arenaHitAt=if combatUntil and combatUntil>0 then combatUntil-Arena.Rest else nil,
   context={cooldown=Arena.cooldown(model,Config.Cooldown),level=profile.Level,rank=math.min(Config.PlayableMaxRank,profile.Learned.KCM or 0),hagoromo=r.hagoromo.granted,alive=live,
-   fullKurama=Kurama.IsActive(p),kuramaCooldown=Kurama.IsLocked(p),sageRemaining=left,sageAuraPresent=aura},
+   arenaCombatUntil=combatUntil,fullKurama=Kurama.IsActive(p),kuramaCooldown=Kurama.IsLocked(p),sageRemaining=left,sageAuraPresent=aura},
   allowed={kcm=(profile.Learned.KCM or 0)>0 and not r.sageEntryBlocked,gamakichi=(profile.Learned.Gamakichi or 0)>0,
    sage=(profile.Learned.SageMode or 0)>0,dash=true,sharing=false,fullKurama=profile.Level>=21}}
 end
@@ -58,7 +61,7 @@ function S.Start(h: Hooks)
   kuramaPulse=function(token) local r=records[token.owner]; if r then Kurama.Pulse(r.player) end end,
   publish=function(token,chakra,mask,cooldownAt)
    local model=owned(token); if not model then return end
-   model:SetAttribute("KuramaChakra",chakra); model:SetAttribute("KuramaChakraThreshold",900+100*Stats.Get(records[token.owner].player).Level)
+   model:SetAttribute("KuramaChakra",chakra); model:SetAttribute("KuramaChakraThreshold",Domain.threshold(Stats.Get(records[token.owner].player).Level))
    model:SetAttribute("Ready_KCM",cooldownAt)
    model:SetAttribute("KuramaFormAllowed",mask.fullKurama)
    model:SetAttribute("KcmAllowed",mask.kcm); model:SetAttribute("KcmDashReady",mask.dash)
@@ -275,7 +278,7 @@ function S.StudioRefill(p: Player)
  if not game:GetService("RunService"):IsStudio() then return end
  local r=records[tostring(p.UserId)]
  if r and runtime and r.token then
-  runtime.CreditChakra(r.token,math.max(0,900+100*Stats.Get(p).Level-(runtime.Chakra(r.token) or 0)))
+  runtime.CreditChakra(r.token,math.max(0,Domain.threshold(Stats.Get(p).Level)-(runtime.Chakra(r.token) or 0)))
  end
 end
 function S.StudioEnableRikudo(_p: Player): (boolean,string)
