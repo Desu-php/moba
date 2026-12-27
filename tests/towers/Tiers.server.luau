@@ -36,7 +36,7 @@ local ok,err=xpcall(function()
   for level=1,3 do
    local m=map.Towers[team.."_"..lane..(if level==1 then "" else "_T"..level)]
    local hp=m.Humanoid;local damage=m:GetAttribute("AttackDamage");local interval=m:GetAttribute("AttackInterval")
-   check(team.." "..lane.." tier "..level.." stronger",hp.MaxHealth>previousHP and damage>previousDamage and interval<previousInterval)
+   check(team.." "..lane.." tier "..level.." stronger",hp.MaxHealth>previousHP and damage>=previousDamage and interval<=previousInterval)
    local crest=if team=="Blue" then "ShinobiSeal" else "CloudCrest"
    local other=if team=="Blue" then "CloudCrest" else "ShinobiSeal"
    check(team.." "..lane.." faction crest",m:FindFirstChild(crest)~=nil and m:FindFirstChild(other)==nil)
@@ -63,16 +63,17 @@ local ok,err=xpcall(function()
   local shots={}
   local connection=Damage.Applied.Event:Connect(function(attacker,victim,amount)
    if attacker==m and victim==target then
-    -- Compare authoritative preparation starts, not delivery jitter between Heartbeats.
-    table.insert(shots,{at=Towers.GetAll()[m].logic.contactAt-Config.Windup,damage=amount})
+    -- Compare authoritative launches, not delivery jitter between Heartbeats.
+    table.insert(shots,{at=m:GetAttribute("LastShotAt"),damage=amount})
    end
   end)
-  root.Position=m.HumanoidRootPart.Position+Vector3.new(0,0,-12)
+  -- Approach from the lane. The north side of Red Mid I is inside a cliff.
+  root.Position=m.HumanoidRootPart.Position+Vector3.new(if enemyTeam=="Red" then -12 else 12,0,0)
   waitFor(function() return #shots>=2 end,5,"two tier shots")
   connection:Disconnect()
-  local expected=Config.Tiers[level].MinionDamage
-  check("tier "..level.." applies real damage",shots[1].damage==expected and shots[2].damage==expected)
-  check("tier "..level.." respects its interval",shots[2].at-shots[1].at>=Config.AttackInterval*Config.Tiers[level].IntervalMultiplier-.02)
+  local expected=Config.Tiers[level].Damage
+  check("tier "..level.." applies real damage",math.abs(shots[1].damage-expected)<=Config.DamageSpread and math.abs(shots[2].damage-expected)<=Config.DamageSpread)
+  check("tier "..level.." respects its interval",shots[2].at-shots[1].at>=Config.AttackInterval-.02)
  end
  Fighters.Remove(target);target:Destroy()
  Config.Windup=90;Towers.CancelAll()

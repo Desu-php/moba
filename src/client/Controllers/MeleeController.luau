@@ -1,6 +1,6 @@
 --!strict
 -- A single owner for both thumbs, the desktop pointer and explicit locks.
--- Long-range orders are local movement. The network only sees swings.
+-- Long-range movement stays local. Towers also observe the initial target order.
 local Players = game:GetService("Players")
 local Input = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage").Shared
@@ -238,6 +238,32 @@ local function freeSwing(o: Order, root: BasePart, profile: Config.AttackProfile
 	swing(o,heading,mode,nil)
 end
 
+local function towerOrder(target: Model)
+	local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
+	local event = if state then state:FindFirstChild("TowerEvent") else nil
+	if event and event:IsA("RemoteEvent") then event:FireServer(target) end
+end
+
+function Controller.Redirect(point: Vector2?): boolean
+	local actor = player.Character
+	if not actor or not Camera.CanAim() or not canOrder(actor) then return false end
+	local map = workspace:FindFirstChild("Map")
+	local towers = if map then map:FindFirstChild("Towers") else nil
+	if not towers then return false end
+	for _,tower in towers:GetChildren() do
+		if tower:GetAttribute("TowerFocus") ~= player.UserId then continue end
+		local ally = Targeting.PickModel(point)
+		if ally and ally ~= actor and ally:GetAttribute("TeamId") == player:GetAttribute("TeamId")
+			and not eligible(ally) and not Structures.isStructure(ally:GetAttribute("EntityKind")) then
+			Controller.Cancel(true)
+			towerOrder(ally)
+			return true
+		end
+		break
+	end
+	return false
+end
+
 local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.AttackProfile, now: number)
 	o.checkAt = now + Orders.Poll
 	o.motion, o.heading, o.retreat = nil, nil, false
@@ -287,6 +313,11 @@ local function evaluate(o: Order, root: BasePart, hp: Humanoid, profile: Config.
 			active=nil
 		end
 		return
+	end
+	if now == o.started and target:GetAttribute("TeamId") ~= player:GetAttribute("TeamId")
+		and (target:GetAttribute("EntityKind")=="Hero" or target:GetAttribute("HeroClone")
+			or target:GetAttribute("NativeNarutoClone") or target:GetAttribute("NativeMeditationClone")) then
+		towerOrder(target)
 	end
 	local offset = point-root.Position
 	local flat = offset*horizontal

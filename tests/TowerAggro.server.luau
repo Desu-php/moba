@@ -69,10 +69,12 @@ local function runFlanks()
 	local center = valley.Towers[enemyTeam][1]
 	local edge = valley.halfWidth(center)-2
 	assert(attackRange==cfg.SingleLaneRange and cfg.Range<edge)
-	-- This creep is inside the expanded hero radius, outside wave range.
+	-- The shield still checks the original siege support radius.
 	local remote = dummy("Minion",team,Vector3.new(0,0,edge))
-	task.wait(.4)
-	assert(tower:GetAttribute("WaveShield") and not focus(),"remote wave affected siege")
+	waitFor("shared acquisition radius",function() return focus()==remote end)
+	assert(tower:GetAttribute("WaveShield"),"remote wave affected siege")
+	remote:Destroy()
+	waitFor("release remote wave",function() return not focus() end)
 	for _,side in {-1,1} do
 		local start = workspace:GetServerTimeNow()
 		local before = hp.Health
@@ -86,7 +88,7 @@ local function runFlanks()
 			sawFocus = sawFocus or focus()==hero
 		until x>=attackRange
 		assert(sawFocus and hp.Health<before,"safe flank "..side)
-		assert(tower:GetAttribute("WaveShield") and remote.Humanoid.Health==10000,"extended wave range")
+		assert(tower:GetAttribute("WaveShield"),"extended support radius")
 	end
 	script:SetAttribute("Flanks",2)
 end
@@ -100,28 +102,40 @@ local function run()
 	waitFor("wave takes focus",function() return focus()==creep and not tower:GetAttribute("WaveShield") end)
 	assert(damage.Apply(hero,tower.Humanoid,20,"Pure")==20,"wave must open full damage")
 	root.CFrame = CFrame.new(at+Vector3.new(-8*lane,0,6*lane))
-	damage.NotifyAttackAttempt(hero,defender)
-	task.wait(.17)
-	assert(focus()==creep,"windup alone must not steal aggro")
 	assert(damage.Apply(hero,defender.Humanoid,10,"Area")>0)
-	waitFor("defend an ally",function() return focus()==hero and tower:GetAttribute("TowerFocus")==p.UserId end)
+	assert(damage.Apply(hero,defender.Humanoid,10,"Physical")>0)
+	task.wait(.18)
+	assert(focus()==creep,"spells stole aggro")
+	towers.Order(p,defender)
+	waitFor("defend on order",function() return focus()==hero and tower:GetAttribute("TowerFocus")==p.UserId end)
+	local function flying()
+		for _,flight in record.flights do if flight.target.model == hero then return true end end
+		return false
+	end
 	local previous=hp.Health
-	waitFor("launch at hero",function() return record.logic.flight and record.logic.flight.model==hero end)
+	waitFor("launch at hero",flying)
 	assert(previous==hp.Health,"damage before flight")
 	local launched=workspace:GetServerTimeNow()
 	waitFor("first impact",function() return hp.Health<previous end)
 	local first=previous-hp.Health
-	assert(first>0 and first<=cfg.Tiers[1].HeroDamage and record.logic.stacks==1)
+	assert(first>0 and first<=cfg.Tiers[1].Damage+cfg.DamageSpread)
 	script:SetAttribute("Flight",workspace:GetServerTimeNow()-launched)
 	local closer = dummy("Minion", team, Vector3.new(0,0,6*lane))
-	waitFor("second launch",function() return record.logic.flight and record.logic.flight.model==hero end)
+	waitFor("second launch",flying)
 	assert(focus()==hero,"later minion stole focus")
 	previous=hp.Health
 	root.CFrame=CFrame.new(at+Vector3.new((-attackRange-3)*lane,0,6*lane))
 	waitFor("post-launch range exit",function() return hp.Health<previous end)
 	local second=previous-hp.Health
-	assert(second>first*1.4 and second<first*1.6,"second shot ramp")
+	assert(second>0 and math.abs(second-first)<=6,"unexpected ramp")
 	waitFor("reacquire nearest creep",function() return focus()==closer end)
+	root.CFrame=CFrame.new(at+Vector3.new(-12*lane,0,8*lane))
+	towers.Order(p,defender)
+	waitFor("new lock",function() return focus()==hero end)
+	task.wait(.15)
+	towers.Order(p,creep)
+	waitFor("manual redirect",function() return focus()==closer end)
+	root.CFrame=home
 	creep:Destroy()
 	closer:Destroy()
 	waitFor("shield after wave",function() return tower:GetAttribute("WaveShield") and not focus() end)

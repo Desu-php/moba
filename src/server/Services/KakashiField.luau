@@ -294,6 +294,7 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 	hp.RequiresNeck=false;hp.BreakJointsOnDeath=false;hp.MaxHealth=if wood then 300+20*(14+math.floor(.9*((summonLevel or 1)-1))) elseif dragon then 5000 elseif isClone then math.max(1,(source:FindFirstChildOfClass("Humanoid") :: Humanoid).MaxHealth*(if water then .1 elseif copyHero then .5 else .05)) else 220
 	hp.Health=hp.MaxHealth;hp.AutoRotate=false;hp.EvaluateStateMachine=false;hp.Parent=m
 	for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.CanCollide=false;p.Anchored=p==root end end
+	if isClone then m:SetAttribute("HeroClone",true) end
 	m:SetAttribute("EntityKind","Summon");m:SetAttribute("KakashiSummon",if wood or dragon or copyHero then nil else true)
 	m:SetAttribute("AutonomousSummon",true)
 	m:SetAttribute("ObitoRealm",source:GetAttribute("ObitoRealm"))

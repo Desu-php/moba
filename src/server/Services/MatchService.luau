@@ -168,6 +168,10 @@ function MatchService.Start(arrivals: {Player}?)
 		end
 	end
 	Towers.Event.Event:Connect(sendTowerEvent)
+	towerEvents.OnServerEvent:Connect(Towers.Order)
+	require(script.Parent.CombatService).AttackStarted.Event:Connect(function(fighter, victim)
+		if victim then Towers.Defend(fighter.character,victim) end
+	end)
 	Teams.AttachLobby(replicated)
 	folder = replicated
 	Bases.Destroyed.Event:Connect(eliminate)

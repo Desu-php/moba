@@ -3,7 +3,6 @@ local Plan = require("../src/shared/Game/ValleyPlan")
 local Classic = require("../src/shared/Game/MapSceneryPlan")
 local Minions = require("../src/shared/Config/MinionConfig")
 local Towers = require("../src/shared/Config/TowerConfig")
-local TowerRules = require("../src/shared/Game/TowerRules")
 local Stats = require("../src/shared/Config/ProgressionConfig")
 
 assert(Plan.Width == 640 and Plan.Depth == 184)
@@ -71,8 +70,7 @@ end
 near(Plan.Towers.Red[1]-Plan.Towers.Blue[1],284)
 assert(Plan.Route[6][1]==0 and Plan.Route[6][2]==0,"wave midpoint at ford")
 assert(length/(2*Minions.Types.Melee.WalkSpeed) < 21,"first wave delayed")
-local reach = TowerRules.targetRange(Towers.SingleLaneRange,"Hero")
-assert(TowerRules.targetRange(Towers.SingleLaneRange,"Minion")==Towers.Range,"wave support radius")
+local reach = Towers.SingleLaneRange
 for _,tower in Plan.Towers do
 	assert(math.abs(tower[1])==142,"center-to-tower run")
 	assert(math.abs(tower[1])/Stats.BaseStats.WalkSpeed < 9,"long approach")
@@ -85,8 +83,8 @@ for _,tower in Plan.Towers do
 	assert(Plan.contains(tower[1],tower[3],12),"no space to circle tower")
 	assert(not Plan.inCover(tower[1],tower[3],reach),"tower sight blocked by cover")
 	-- Even a runner hugging the boundary must stay exposed for a full shot.
-	-- Allow a tick for acquisition plus one tick of rounding per phase.
-	local duration = Towers.Windup+Towers.Flight+3*Towers.UpdateInterval
+	-- Allow a tick for acquisition plus one for launch. A released projectile follows the runner.
+	local duration = Towers.Windup+2*Towers.UpdateInterval
 	local halfRun = math.ceil(Stats.BaseStats.WalkSpeed*duration/2)
 	for _,bank in {-1,1} do
 		for dx=-halfRun,halfRun do

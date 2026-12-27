@@ -17,6 +17,11 @@ type Swing = {
 	attack: State.Attack, strike: Melee.Strike, reach: number, damage: number,
 	options: Options, onHit: Hit?,
 }
+local onSummonSwing: ((Model, Model) -> ())? = nil
+function Strike.observeSummons(callback: (Model, Model) -> ())
+	onSummonSwing = callback
+end
+
 local pending: {[Model]: Swing} = {}
 local nextEvent = math.huge
 local count = 0
@@ -64,6 +69,7 @@ function Strike.begin(source: Model, target: Model, now: number, windup: number,
 		end
 	end
 	if kind == "Summon" then
+		if onSummonSwing then onSummonSwing(source,target) end
 		-- Only the start event changes on repeat attacks at the same speed.
 		if source:GetAttribute("SummonSwingWindup") ~= windup then source:SetAttribute("SummonSwingWindup",windup) end
 		if source:GetAttribute("SummonSwingDuration") ~= options.duration then source:SetAttribute("SummonSwingDuration",options.duration) end
@@ -78,6 +84,12 @@ function Strike.cancel(source: Model): boolean
 	pending[source] = nil
 	count -= 1
 	return not swing.attack.hitClaimed
+end
+
+function Strike.target(source: Model): Model?
+	local swing = pending[source]
+	local lock = if swing then swing.strike.locked else nil
+	return if lock then lock.model else nil
 end
 
 function Strike.busy(source: Model): boolean

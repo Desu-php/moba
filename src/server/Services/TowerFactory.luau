@@ -54,9 +54,8 @@ local function dress(model: Model, root: BasePart, team: string, tier: number, r
 end
 
 local function setAttackStats(model: Model, profile: typeof(Config.Tiers[1]))
-    model:SetAttribute("AttackDamage", profile.HeroDamage)
-    model:SetAttribute("MinionDamage", profile.MinionDamage)
-    model:SetAttribute("AttackInterval", Config.AttackInterval * profile.IntervalMultiplier)
+    model:SetAttribute("AttackDamage", profile.Damage)
+    model:SetAttribute("AttackInterval", Config.AttackInterval)
     model:SetAttribute("AttackRange", if GameMode.Layout().id=="SingleLane" then Config.SingleLaneRange else Config.Range)
 end
 

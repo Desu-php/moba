@@ -220,7 +220,7 @@ local function apply(attacker: Model, humanoid: Humanoid, amount: number, kind:s
 		if directTechnique then Equipment.techniqueHit(attacker, target, now) end
 		if hero then
 			-- No escalation from friendly hazards, attempted hits or minion trades.
-			-- A tower also defends against collateral damage. Lane minions react
+			-- Lane minions react
 			-- to deliberate attacks and direct techniques, never an area tick.
 			local actor = attacker:GetAttribute("EntityKind")
 			if (actor == "Hero" or actor == "Summon") and Teams.IsEnemy(attacker,target) then

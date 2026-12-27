@@ -196,6 +196,11 @@ function InputController.Start()
 			player:Move(Camera.ResolveMotion(character, humanoid, motion, swing), false)
 		end)
 	end
+	UserInputService.TouchTapInWorld:Connect(function(point, processed)
+		if not processed and not attack and not Throw.selected() and not player:GetAttribute("SelectingCloneTarget") then
+			Melee.Redirect(point)
+		end
+	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		if touchMode() then return end
 		-- A skill/command key interrupts a held attack; it cannot manufacture M1.
@@ -215,7 +220,7 @@ function InputController.Start()
 			local tool = Throw.selected()
 			if tool then Melee.Cancel(); Throw.cast(tool,false); return end
 			if Abilities.TryThrowRasenshuriken() then Melee.Cancel(); return end
-			Melee.Begin("Main",true)
+			if not Melee.Redirect(nil) then Melee.Begin("Main",true) end
 		end
 	end)
 	UserInputService.InputChanged:Connect(function(input: InputObject, processed: boolean)
