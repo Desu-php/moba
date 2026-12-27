@@ -1,12 +1,12 @@
 """Ability poses on a plain R15 block manikin.
 
-blender -b --factory-startup --python-exit-code 1 -P assets/anim/build.py -- --hero Kakashi [--repack] [--render]
+blender -b --factory-startup --python-exit-code 1 -P assets/anim/build.py -- --hero Kakashi [--repack] [--render] [--jpeg] [--only TakeName ...]
 
 poses/<Hero>.py defines TAKES = {name: (seconds, [(t, {joint: (x, y, z), 'rootY': studs}), ...])}.
 Angles are degrees in Roblox joint space; a joint that is not named is zero.
 --repack exports an edited assets/anim/<Hero>.blend without rebuilding it.
 """
-from math import radians
+from math import radians, cos
 from pathlib import Path
 import json
 import runpy
@@ -90,13 +90,19 @@ def curves():
 def build(takes, blend):
     make_rig()
     scene = bpy.context.scene
+    planted = []
     start = 1
     for name, (seconds, keys) in takes.items():
         assert keys[0][0] == 0 and abs(keys[-1][0] - seconds) < 1e-6, name
         assert all(a[0] < b[0] for a, b in zip(keys, keys[1:])), name
         scene.timeline_markers.new(name, frame=start)
+        # Interpolating the knee angle and pelvis height separately sinks
+        # the feet between keys. Refit only marked two-foot support intervals.
+        for (a, p), (b, q) in zip(keys, keys[1:]):
+            if (not p or p.get('support')) and (not q or q.get('support')):
+                planted.append((start+round(a*FPS), start+round(b*FPS)))
         for t, pose in keys:
-            unknown = set(pose) - set(JOINTS) - {'rootY'}
+            unknown = set(pose) - set(JOINTS) - {'rootY', 'support'}
             assert not unknown, f'{name}: {unknown}'
             frame = start + round(t * FPS)
             for joint in JOINTS:
@@ -118,6 +124,15 @@ def build(takes, blend):
             k.handle_left = (x - (x - keys[max(i - 1, 0)].co.x) / 3, y)
             k.handle_right = (x + (keys[min(i + 1, len(keys) - 1)].co.x - x) / 3, y)
         curve.update()
+    # Sample after setting the rotation handles. Do not bake an edited .blend
+    # on --repack. The Y curve remains editable in the saved scene.
+    hip = bpy.data.objects['RightHip']
+    for first, last in planted:
+        for frame in range(first + 1, last):
+            scene.frame_set(frame)
+            root.location.y = 1.8 * (cos(hip.rotation_euler.x) - 1)
+            root.keyframe_insert(data_path='location', index=1, frame=frame)
+    scene.frame_set(1)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(blend), compress=True)
 
@@ -167,11 +182,13 @@ def render(hero):
     cam.data.ortho_scale = float(args[args.index('--scale') + 1]) if '--scale' in args else 6.2
     views = [(0, -12, .2), (-12, 0, .2), (-5, -7, 9)]  # front, side, game-camera-like top
     target = Vector((0, 0, .2))
-    keyed = sorted({round(k.co.x) for c in curves() for k in c.keyframe_points})
+    keyed = sorted({round(k.co.x) for c in curves() if c.data_path == 'rotation_euler' for k in c.keyframe_points})
     folder = ROOT / 'docs' / 'animations' / hero
     folder.mkdir(parents=True, exist_ok=True)
-    shot = ROOT / 'build' / 'anim' / 'shot.png'
+    shot = ROOT / 'build' / 'anim' / f'{hero}-shot.png'
     for name, first, last in ranges():
+        if '--only' in args and name not in args[args.index('--only') + 1:]:
+            continue
         rows = []
         for position in views:
             cam.location = position
@@ -189,8 +206,9 @@ def render(hero):
         sheet = numpy.concatenate(rows[::-1], axis=0)  # Blender images start at the bottom
         out = bpy.data.images.new(name, sheet.shape[1], sheet.shape[0], alpha=True)
         out.pixels[:] = sheet.ravel()
-        out.filepath_raw = str(folder / f'{name}.png')
-        out.file_format = 'PNG'
+        compact = '--jpeg' in args
+        out.filepath_raw = str(folder / (name + ('.jpg' if compact else '.png')))
+        out.file_format = 'JPEG' if compact else 'PNG'
         out.save()
         bpy.data.images.remove(out)
 
@@ -201,6 +219,8 @@ blend = HERE / f'{hero}.blend'
 if '--repack' in args:
     bpy.ops.wm.open_mainfile(filepath=str(blend))
 else:
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(HERE / 'poses'))
     build(runpy.run_path(str(HERE / 'poses' / f'{hero}.py'))['TAKES'], blend)
 export(hero)
 if '--render' in args:

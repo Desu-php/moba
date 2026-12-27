@@ -152,13 +152,22 @@ local function active(rig: Rig, now: number, hero: string?): (string, number, nu
 		return "Stun", now, 1
 	end
  local chidoriAt=model:GetAttribute(if model:GetAttribute("HeroId")=="Kakashi" then "RaikiriImpactAt" else "ChidoriImpactAt")
- if typeof(chidoriAt)=="number" and now>=chidoriAt and now<chidoriAt+.52 then return "ChidoriImpact",chidoriAt,.52 end
+ if typeof(chidoriAt)=="number" and now>=chidoriAt and now<chidoriAt+.52 then
+  local nextCast = model:GetAttribute(if hero=="Kakashi" then "KakashiGestureAt" else "SasukeCastPoseAt")
+  if typeof(nextCast)~="number" or nextCast<=chidoriAt then return "ChidoriImpact",chidoriAt,.52 end
+ end
 	local ability = model:GetAttribute("AbilityId")
 	if typeof(ability) == "string" and ability ~= "" then
 		local at = model:GetAttribute("AbilityStartedAt"); local ends = model:GetAttribute("AbilityEndsAt")
 		if typeof(at) == "number" and typeof(ends) == "number" and now < ends then return ability, at, ends - at end
 	end
 	local intent = if rig.owned then prediction else nil
+	if hero == "Nagato" then
+		local last = (model:GetAttribute("CombatLastAttackAt") or 0) :: number
+		if intent and now < intent.at + intent.duration then last = math.max(last, intent.at) end
+		local id, at, duration = NagatoMotion.gesture(model, now, last)
+		if id then return id, at, duration end
+	end
 	if hero == "Madara" then
 		local avatar = ((model:GetAttribute("MadaraForm") or 0) :: number) >= 2
 		if rig.wood then
@@ -358,7 +367,8 @@ function Motion.Start()
 			if hero == "Madara" then MadaraMotion.update(model, rig.visual, now, dt, key) end
 			if rig.track and rig.key ~= key then rig.track:Stop(Combat.AnimationFadeTime); rig.track = nil end
 			local holding = model:GetAttribute("RasenganVisible")==true and (key=="Idle" or key=="Run")
-			local summoning = now < ((model:GetAttribute("SummonGestureUntil") or 0) :: number)
+			local summonEnd = (model:GetAttribute("SummonGestureUntil") or 0) :: number
+			local summoning = now < summonEnd and key ~= "Stun"
 			local kakashiAction=model:GetAttribute("HeroId")=="Kakashi" and (key=="ChidoriImpact" or KakashiCasts.duration[key]~=nil or ((model:GetAttribute("RaikiriReadyAt") or 0) :: number)>now or ((model:GetAttribute("RaikiriUntil") or 0) :: number)>now)
 			local linked = GuyMotion.victim(model,now)
 			local published = key ~= "Run" and key ~= "Idle" and not linked and hero ~= "Obito" and hero ~= "Madara"
@@ -409,11 +419,12 @@ function Motion.Start()
 			local pose: Poses.Pose = strike or Poses.sample(key,now,progress)
 			-- Keep the shared running stride and trail the blade behind the hand.
 			if rig.guard and key == "Run" then pose.RightWrist = {-1.52,0,0} end
-			if hero=="Nagato" or (hero=="Madara" and key=="NagatoGesture") then NagatoMotion.pose(model,now,pose) end
 			if hero=="Madara" then pose=MadaraCasts.apply(key, progress, pose) end
 			local obitoFire = hero=="Obito" and (key=="CastFire" or key=="CastRanbu" or key=="CastFireWard")
 			if obitoFire then pose=SharedCasts.sample(key,progress,pose) end
-			if hero=="Sasuke" and not CastMotion.has(hero, key) then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
+			local basicChidori = hero == "Sasuke" and model:GetAttribute("ChidoriVariant") == "Chidori"
+				and (key == "ChidoriImpact" or ((key == "Idle" or key == "Run") and model:GetAttribute("ChidoriHeld") == true))
+			if hero=="Sasuke" and not basicChidori and not CastMotion.has(hero, key) then pose=ChidoriPoses.sample(model,key,now,progress,pose,serial,contact)
 			elseif kakashiAction then
 				if not KakashiCasts.duration[key] then pose=ChidoriPoses.kakashi(model,key,now,progress,pose,contact) end
 			end
@@ -426,7 +437,24 @@ function Motion.Start()
 			local castHero = if model:GetAttribute("RasenganHelper") == true then "OrangeNinja" else hero
 			local variant = model:GetAttribute("RasenganVariant")
 			local castKey = if key == "RasenshurikenPrepare" and variant == "RasenRenShuriken" then "RasenRenPrepare" else key
-			local castPose = if castHero then CastMotion.sample(castHero, castKey, if CastMotion.Loops[castKey] then now % 1 else progress) else nil
+			local phase = if CastMotion.Loops[castKey] then now % 1 else progress
+			if summoning then
+				local start = (model:GetAttribute("SummonGestureAt") or summonEnd) :: number
+				castHero, castKey, phase = "Common", "Summon", (now-start)/math.max(.001,summonEnd-start)
+			elseif hero == "Madara" and key == "NagatoGesture" then
+				castHero, castKey = "Nagato", tostring(model:GetAttribute("NagatoGesture"))
+				phase = NagatoMotion.phase(castKey, progress)
+			elseif hero == "Nagato" then
+				phase = NagatoMotion.phase(key, progress)
+			elseif hero == "Madara" and key == "GunbaiGuard" then
+				-- Bring the fan up quickly even for a long barrier.
+				phase = math.min(1, (now-at)/.2)*.1 + .9*math.max(0,now-at-.2)/math.max(.01,duration-.2)
+			end
+			local castPose = if castHero then CastMotion.sample(castHero, castKey, phase) else nil
+			if basicChidori and not castPose then
+				local impactCast = key == "ChidoriImpact"
+				castPose = CastMotion.chidori(impactCast, if impactCast then progress else now % 1)
+			end
 			-- A charged Raikiri is carried on the Idle and Run keys, so it has its own looping take.
 			if not castPose and hero == "Kakashi" and (key == "Idle" or key == "Run") and kakashiAction then
 				castPose = CastMotion.sample(hero, "RaikiriHold", now % 1)
@@ -475,12 +503,21 @@ function Motion.Start()
 				or hero=="Sasuke" or kakashiAction or key=="ShadowClones") then
 				Poses.useStride(pose, now)
 			end
-			local guyCast = hero=="Guy" and GuyMotion.pose(model,now,pose)
-			if summoning then NagatoMotion.summon(now,model:GetAttribute("SummonGestureAt") :: number,pose) end
+			local guyCast = false
+			if hero == "Guy" then
+				local action, fraction, lift, depth = GuyMotion.action(model, now, pose)
+				guyCast = action ~= nil
+				if action and action ~= "Paired" then
+					clipPose = CastMotion.sample("Guy", action, fraction)
+					if clipPose and (lift ~= 0 or depth ~= 0) then clipPose.Root = CFrame.new(0,lift,depth)*clipPose.Root end
+				end
+			end
 			-- Blend into the windup, then sample directly so short attacks reach full extension on time.
 			local strideAlpha = 1 - math.exp(-Config.Visual.BlendSpeed * dt)
 			local alpha = strideAlpha
-			if clipPose and hero=="Sasuke" then alpha=math.clamp((now-at)/.07,alpha,1)
+			if castPose and (summoning or hero=="Obito" or hero=="Nagato" or hero=="Madara") then
+				alpha=math.clamp(phase*8,alpha,1)
+			elseif clipPose and hero=="Sasuke" and (key~="Run" and key~="Idle") then alpha=math.clamp((now-at)/.07,alpha,1)
 			elseif clipPose and hero=="Zabuza" then alpha=1-math.exp(-(if contact then 60 else 29)*dt)
 			elseif clipPose and hero=="Itachi" then alpha=1-math.exp(-(if contact then 42 else 26)*dt)
 			elseif clipPose and hero=="Neji" and (contact or model:GetAttribute("NejiCast")) then alpha=1

@@ -3,15 +3,15 @@
 | | |
 | --- | --- |
 | Клавиша или книга | — |
-| Поза сейчас | SasukeCastPoses |
+| Поза сейчас | Недоступно в текущей версии |
 | Эффект сейчас | SusanooVisualController |
-| Новый клип | OpenArms |
+| Новый клип | — |
 | Длительность, с | — |
 | Момент выпуска, с | — |
 | Стихия эффекта | чакра |
 | Слои эффекта | — |
-| Клип также у | Madara/SusanooBones, Madara/MadaraSusanoo, Madara/PerfectSusanoo, Sasuke/SusanooRibs, Sasuke/Susanoo, Sasuke/CompleteSusanoo |
-| Анимация | не начата |
+| Клип также у | — |
+| Анимация | нет анимации |
 | Эффект | не начата |
 
 ## Движение

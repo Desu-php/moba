@@ -73,45 +73,36 @@ for _,id in hero.Abilities do
  local attributes={GuyCastAt=10,GuyBusyUntil=10+duration,GuyCast=id}
  local model={GetAttribute=function(_,name) return attributes[name] end}
  for i=0,60 do
-  local pose=Poses.sample("Idle",10+duration*i/60,0)
-  Motion.pose(model :: any,10+duration*i/60,pose)
-  assert(next(pose))
-  for _,angles in pose do
-   for _,angle in angles do assert(math.abs(angle)<10) end
-  end
+  local key,u,lift,depth=Motion.action(model :: any,10+duration*i/60,{})
+  if i<60 then assert(key and u>=0 and u<=1 and math.abs(lift)<8 and math.abs(depth)<3,id) end
  end
 end
 Learning.apply(learned,"Guy",1)
 assert(learned.GuyGate==0 and learned.GuyTaijutsu==1)
-print("PASS Guy: 30 levels, 8 gates, 12 actions, 3 strikes, 732 pose samples")
+print("PASS Guy: 30 levels, 8 gates, 12 actions, 3 strikes, 732 action samples")
 
 -- Contacts use the same clock as GuyAbilityService. Preserve the pause, release and recovery.
 local function sample(id:string,t:number,step:number?,state:string?)
  local attributes={GuyCast=id,GuyCastAt=10,GuyBusyUntil=10+D.Spells[id].duration,GuyComboStep=step,CombatState=state}
  local model={GetAttribute=function(_,name) return attributes[name] end}
- local pose={}
- local cast=Motion.pose(model :: any,10+t,pose)
- return pose,cast
+ return Motion.action(model :: any,10+t,{})
 end
-local kick=sample("GuySenpu",.42)
-assert(kick.RightHip[1]>math.rad(100) and math.abs(kick.RightKnee[1])<math.rad(12))
-local first=sample("GuySekizo",.22,1)
+-- Actual decoded joint contacts are checked by tests/anim/roster.test.mjs.
+local kick,phase=sample("GuySenpu",.42)
+assert(kick=="GuySenpu" and math.abs(phase-.42)<.001)
+local first,_,_,depth=sample("GuySekizo",.22,1)
 local second=sample("GuySekizo",.22,2)
-local last=sample("GuySekizo",.22,5)
-assert(first.RightShoulder[1]>first.LeftShoulder[1] and second.RightShoulder[1]<second.LeftShoulder[1])
-assert(last.Root[6]<first.Root[6])
-local coil=sample("GuyNight",1.87)
-local strike=sample("GuyNight",2.39)
-assert(coil.Root[4]<-.9 and strike.Root[4]>.5 and strike.RightKnee[1]>math.rad(-10))
-local _,stunned=sample("GuyNight",.6,1,"Stunned")
-local _,done=sample("GuyAsa",1.81)
+local last,_,_,lastDepth=sample("GuySekizo",.22,5)
+assert(first=="GuySekizo" and second=="GuyLeft" and last=="GuyFinish" and lastDepth<depth)
+local stunned=sample("GuyNight",.6,1,"Stunned")
+local done=sample("GuyAsa",1.81)
 assert(not stunned and not done)
 for _,id in {"GuyOmote","GuyUra","GuyAsa"} do
  assert(Motion.arc(id,0)==0 and Motion.arc(id,1)==0 and Motion.arc(id,.5)>3)
 end
 for i=1,D.Barrage.hits do
- local hit=sample("GuyAsa",i*D.Barrage.interval)
- assert((hit.RightShoulder[1]>hit.LeftShoulder[1])==(i%2==0))
+ local id,u,air=sample("GuyAsa",i*D.Barrage.interval)
+ assert(id=="GuyAsa" and math.abs(u*54-i*3)<.001 and air>0)
 end
 print("PASS Guy: airborne arcs, alternating barrage and Sekizo, contact frames, stun and recovery")
 

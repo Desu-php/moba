@@ -10,7 +10,7 @@
 | Момент выпуска, с | 0.1 |
 | Стихия эффекта | чакра |
 | Слои эффекта | круглый дым на месте клонов |
-| Клип также у | Madara/ForestAdvance, Madara/FlowerForest, Madara/WoodClones, Madara/WoodDragon, Madara/CellRecovery |
+| Клип также у | — |
 | Анимация | на проверке |
 | Эффект | на проверке |
 

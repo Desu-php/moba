@@ -60,3 +60,26 @@ KIRIN = (2.5, [
 ])
 
 TAKES = {'ChidoriNagashi': NAGASHI, 'Kirin': KIRIN}
+
+from body import body, R, L, both, brace, seal, take
+
+spear = body(25, 20, -26) | L(108, 1, 4, -14) | R(-37, 21, 31)
+ready = body(21, 15, 26) | L(15, 23, 68) | R(53, -19, 78, 6, 34)
+TAKES.update({
+    'ChidoriSenbon': take(14, (2, ready), (5, spear | L(98, 16, 11, -27)),
+                          (8, body(18, 12, -31) | L(76, 46, 16, -16) | R(-19, 28, 34))),
+    'ChidoriEiso': take(38, (5, ready), (15, ready | L(9, 27, 76)), (19, body(24, 17, 21) | brace),
+                        (22, spear), (27, spear | L(104, 1, 6, -12)), (32, body(16, 11, -12) | brace)),
+    'ChidoriKatana': take(15, (3, body(16, 7, -22) | R(52, -17, 65) | L(49, -19, 86, 0, 38)),
+                          (7, body(20, 13, 21) | R(79, 19, 19) | L(61, -24, 67, 8, 48)),
+                          (10, body(17, 10, 26) | R(74, 34, 20) | L(43, -19, 78, 7, 36))),
+    'Amenotejikara': take(11, (2, body(13, 7, -18, 4, -9) | L(59, -17, 97, 0, 28) | R(11, 19, 41)),
+                          (5, body(22, 17, 26, -6) | L(-21, 43, 17) | R(51, 18, 41)),
+                          (8, body(16, 9, 19) | brace)),
+    'ChibakuMove': take(15, (3, body(14, 6, 22) | L(108, -13, 45) | R(33, 19, 32)),
+                        (6, body(18, 12, -28) | L(99, 27, 13, 26) | R(-15, 28, 26)),
+                        (10, body(16, 8, -24) | L(86, 34, 19, 21) | R(-9, 21, 28))),
+    'ChibakuDrop': take(27, (5, body(11, -7, 0, 0, 12) | both(129, 31, 16)),
+                        (14, body(15, -4) | both(122, 28, 19)), (21, body(28, 31) | both(52, 17, 9, 31)),
+                        (24, body(26, 24) | both(45, 14, 15, 25))),
+})

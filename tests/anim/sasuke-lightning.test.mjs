@@ -27,7 +27,7 @@ test('Kirin raises the left arm and strikes on the warning boundary', () => {
   assert.ok(sample(take, 1.6, 'Waist')[2] < -.35)
 })
 
-test('planted ankles stay level through both Blender clips', () => {
+test('planted ankles stay level through all Sasuke clips', () => {
   for (const take of takes) {
     for (const side of ['Left', 'Right']) {
       take.frames.forEach((frame, i) => {

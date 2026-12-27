@@ -4,324 +4,603 @@
   "id": "GuySenpu",
   "name": "Горики Сенпу",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
   "take": "GuySenpu",
   "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1",
+  "release": "0,42",
+  "motion": {
+   "prepare": "Подобрать правую ногу",
+   "release": "Развернуться на опоре и распрямить колено",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "GuySenpu.jpg"
+  ]
  },
  {
   "hero": "Guy",
   "id": "GuyJump",
   "name": "Шаги",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
   "take": "GuyJump",
   "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,32",
+  "motion": {
+   "prepare": "Сжать опору",
+   "release": "Вынести вверх правое колено и левый локоть",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "GuyJump.jpg"
+  ]
  },
  {
   "hero": "Guy",
   "id": "GuyNingame",
   "name": "Нингаме",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
   "take": "GuyNingame",
   "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,65",
+  "release": "0,45",
+  "motion": {
+   "prepare": "Поднять правую руку",
+   "release": "Перенести вес вниз вслед за ладонью",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "GuyNingame.jpg"
+  ]
  },
  {
   "hero": "Guy",
   "id": "GuyOmote",
   "name": "Омоте Ренге",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
-  "take": "GuyOmote",
+  "take": "LotusStep",
   "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,55",
+  "motion": {
+   "prepare": "Уйти в низкую стойку",
+   "release": "Подхватить противника по общей траектории",
+   "hold": "Согласовать положение с высотой и направлением броска",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "LotusStep.jpg"
+  ]
  },
  {
   "hero": "Guy",
   "id": "GuyUra",
   "name": "Ура Ренге",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
-  "take": "GuyUra",
+  "take": "LotusStep",
   "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "2,2",
+  "motion": {
+   "prepare": "Уйти в низкую стойку",
+   "release": "Подхватить противника по общей траектории",
+   "hold": "Согласовать положение с высотой и направлением броска",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "LotusStep.jpg"
+  ]
  },
  {
   "hero": "Guy",
   "id": "GuyAsa",
   "name": "Асакуджаку",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
   "take": "GuyAsa",
   "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,8",
+  "motion": {
+   "prepare": "Перенести вес вверх",
+   "release": "Чередовать 14 ударов каждые 0,1 с",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "GuyAsa.jpg"
+  ]
  },
  {
   "hero": "Guy",
   "id": "GuyTiger",
   "name": "Хирудора",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
   "take": "GuyTiger",
   "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,15",
+  "release": "0,44",
+  "motion": {
+   "prepare": "Раскрыть плечи",
+   "release": "Свести обе ладони перед собой и принять отдачу",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "GuyTiger.jpg"
+  ]
  },
  {
   "hero": "Guy",
   "id": "GuyNight",
   "name": "Ночной Гай",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
   "take": "GuyNight",
   "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "2,55",
+  "release": "2,4",
+  "motion": {
+   "prepare": "Низко наклониться перед рывком",
+   "release": "Перейти из разгона в удар прямой ногой",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "GuyNight.jpg"
+  ]
  },
  {
   "hero": "Guy",
   "id": "GuySekizo",
   "name": "Секизо",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
   "take": "GuySekizo",
   "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,75",
+  "release": "0,22",
+  "motion": {
+   "prepare": "Загрузить противоположное плечо",
+   "release": "Чередовать руки, на пятом ударе усилить наклон",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "GuySekizo.jpg",
+   "GuyLeft.jpg",
+   "GuyFinish.jpg"
+  ]
  },
  {
   "hero": "Guy",
   "id": "GuyNunchaku",
   "name": "Нунчаки",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
   "take": "GuyNunchaku",
   "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,35",
+  "motion": {
+   "prepare": "Согнуть локоть",
+   "release": "Провести кисть по полному кругу",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "GuyNunchaku.jpg"
+  ]
  },
  {
   "hero": "Guy",
   "id": "GuyGate",
   "name": "Восемь врат",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
   "take": "GuyGate",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,6",
+  "motion": {
+   "prepare": "Глубоко присесть, свести локти",
+   "release": "Распрямиться и резко развести руки",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "GuyGate.jpg",
+   "GuyHeart.jpg"
+  ]
  },
  {
   "hero": "Guy",
   "id": "GuySix",
   "name": "Сразу VI",
   "slot": null,
-  "poseSource": "GuyMotion",
+  "poseSource": "CastMotion → Guy",
   "fxSource": "GuyEffects",
   "take": "GuyGate",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,6",
+  "motion": {
+   "prepare": "Глубоко присесть, свести локти",
+   "release": "Распрямиться и резко развести руки",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуть вес на ноги и выпрямить корпус"
+  },
+  "images": [
+   "GuyGate.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiCrow",
   "name": "Карасу",
   "slot": null,
-  "poseSource": "ItachiClips Gold",
+  "poseSource": "CastMotion → Itachi",
   "fxSource": "ItachiEffects",
-  "take": "ItachiSign",
+  "take": "ItachiCrow",
   "element": "вороны",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "motion": {
+   "prepare": "Печать и поворот головы",
+   "release": "Выпустить ворона взмахом вправо",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ItachiCrow.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiUtakata",
   "name": "Утаката",
   "slot": null,
-  "poseSource": "ItachiClips Gold",
+  "poseSource": "CastMotion → Itachi",
   "fxSource": "ItachiEffects",
-  "take": "ItachiSign",
+  "take": "ItachiUtakata",
   "element": "вороны",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "motion": {
+   "prepare": "Подвести локоть к корпусу",
+   "release": "Указать правой рукой на жертву",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ItachiUtakata.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiYasaka",
   "name": "Ясака",
   "slot": null,
-  "poseSource": "ItachiClips Gold",
+  "poseSource": "CastMotion → Common",
   "fxSource": "ItachiEffects",
-  "take": "ItachiSign",
+  "take": "Yasaka",
   "element": "вороны",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "motion": {
+   "prepare": "Завести правую кисть за плечо",
+   "release": "Метнуть магатаму с разворотом корпуса",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Yasaka.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiWater",
   "name": "Подмена",
   "slot": null,
-  "poseSource": "ItachiClips Seal",
+  "poseSource": "CastMotion → Itachi",
   "fxSource": "ItachiEffects",
-  "take": "ItachiSeal",
+  "take": "ItachiWater",
   "element": "бумага",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "motion": {
+   "prepare": "Сложить печать",
+   "release": "Нырнуть плечом вниз и раскрыть руки",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ItachiWater.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiPaper",
   "name": "Моеру Ками",
   "slot": null,
-  "poseSource": "ItachiClips Seal",
+  "poseSource": "CastMotion → Itachi",
   "fxSource": "ItachiEffects",
-  "take": "ItachiSeal",
+  "take": "ItachiPaper",
   "element": "бумага",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "motion": {
+   "prepare": "Свести ладони",
+   "release": "Раскрыть правую кисть наружу",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ItachiPaper.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiMirror",
   "name": "Кьё Тенчитен",
   "slot": null,
-  "poseSource": "ItachiClips Seal",
+  "poseSource": "CastMotion → Itachi",
   "fxSource": "ItachiEffects",
-  "take": "ItachiSeal",
+  "take": "ItachiMirror",
   "element": "бумага",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "motion": {
+   "prepare": "Соединить руки перед лицом",
+   "release": "Повернуть левую ладонь к противнику",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ItachiMirror.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiSusanoo",
   "name": "Сусаноо",
   "slot": null,
-  "poseSource": "ItachiClips Slam",
+  "poseSource": "CastMotion → Common",
   "fxSource": "ItachiEffects",
-  "take": "ItachiSlam",
+  "take": "SusanooRise",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,15",
+  "motion": {
+   "prepare": "Собрать руки у груди",
+   "release": "Раскрыть плечи в стороны",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/SusanooRise.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiSeal",
   "name": "Тоцука",
   "slot": null,
-  "poseSource": "ItachiClips Slam",
+  "poseSource": "CastMotion → Itachi",
   "fxSource": "ItachiEffects",
-  "take": "ItachiSlam",
+  "take": "ItachiSeal",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1",
+  "release": "0,7",
+  "motion": {
+   "prepare": "Отвести правое плечо",
+   "release": "Сделать выпад вслед за клинком",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ItachiSeal.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiRibs",
   "name": "Рёбра",
   "slot": null,
-  "poseSource": "ItachiClips Slam",
+  "poseSource": "CastMotion → Common",
   "fxSource": "ItachiEffects",
-  "take": "ItachiSlam",
+  "take": "Ribs",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "motion": {
+   "prepare": "Сжать стойку",
+   "release": "Закрыть корпус левым предплечьем",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Ribs.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiYata",
   "name": "Ята",
   "slot": null,
-  "poseSource": "ItachiClips Slam",
+  "poseSource": "CastMotion → Itachi",
   "fxSource": "ItachiEffects",
-  "take": "ItachiSlam",
+  "take": "ItachiYata",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "3",
+  "motion": {
+   "prepare": "Подготовить левую руку",
+   "release": "Закрыться щитом с разворотом",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ItachiYata.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiTsuki",
   "name": "Цукуёми",
   "slot": null,
-  "poseSource": "ItachiClips Tsuki",
+  "poseSource": "CastMotion → Itachi",
   "fxSource": "ItachiEffects",
-  "take": "ItachiEyeCast",
+  "take": "ItachiTsuki",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "7",
+  "motion": {
+   "prepare": "Наклонить голову",
+   "release": "Зафиксировать взгляд, подчеркнуть каждый импульс через 0,49 с",
+   "hold": "Следовать ритму Цукуёми до прерывания",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ItachiTsuki.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiEye",
   "name": "Шаринган",
   "slot": null,
-  "poseSource": "ItachiClips Tsuki",
+  "poseSource": "CastMotion → Common",
   "fxSource": "ItachiEffects",
-  "take": "ItachiEyeCast",
+  "take": "Eye",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "motion": {
+   "prepare": "Слегка опустить голову",
+   "release": "Подвести кисть к глазу и поднять взгляд",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Eye.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiBind",
   "name": "Касегуи",
   "slot": null,
-  "poseSource": "ItachiClips Tsuki",
+  "poseSource": "CastMotion → Itachi",
   "fxSource": "ItachiEffects",
-  "take": "ItachiEyeCast",
+  "take": "ItachiBind",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "motion": {
+   "prepare": "Сомкнуть печать",
+   "release": "Поджать левое предплечье к лицу",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ItachiBind.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiDark",
   "name": "Агаре Куро",
   "slot": null,
-  "poseSource": "ItachiClips Tsuki",
+  "poseSource": "CastMotion → Itachi",
   "fxSource": "ItachiEffects",
-  "take": "ItachiEyeCast",
+  "take": "ItachiDark",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "motion": {
+   "prepare": "Опустить голову к плечу",
+   "release": "Поднять взгляд из-под воротника",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ItachiDark.jpg"
+  ]
  },
  {
   "hero": "Itachi",
   "id": "ItachiLoop",
   "name": "Изанами",
   "slot": null,
-  "poseSource": "ItachiClips Tsuki",
+  "poseSource": "CastMotion → Itachi",
   "fxSource": "ItachiEffects",
-  "take": "ItachiEyeCast",
+  "take": "ItachiLoop",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "motion": {
+   "prepare": "Кисть у глаза",
+   "release": "Провести левой рукой дугу и вернуть к печати",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ItachiLoop.jpg"
+  ]
  },
  {
   "hero": "Itachi",
@@ -809,216 +1088,384 @@
   "id": "GunbaiGuard",
   "name": "Барьер Гунбая",
   "slot": null,
-  "poseSource": "MadaraCastPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
   "take": "GunbaiGuard",
   "element": "ветер",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Подвести локти к корпусу",
+   "release": "Поднять веер перед грудью и подпереть второй рукой",
+   "hold": "Сохранять хват до завершения защиты",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "GunbaiGuard.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "UchihaReturn",
   "name": "Учиха Гаэси",
   "slot": null,
-  "poseSource": "MadaraCastPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
   "take": "GunbaiGuard",
   "element": "ветер",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Подвести локти к корпусу",
+   "release": "Поднять веер перед грудью и подпереть второй рукой",
+   "hold": "Сохранять хват до завершения защиты",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "GunbaiGuard.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "ForestAdvance",
   "name": "Джукай Котан",
   "slot": null,
-  "poseSource": "HeroPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
-  "take": "ShadowClones",
+  "take": "ForestAdvance",
   "element": "дерево",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Короткая печать",
+   "release": "Наклониться и направить рост корней вперёд",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ForestAdvance.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "FlowerForest",
   "name": "Каджукай Корин",
   "slot": null,
-  "poseSource": "HeroPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
-  "take": "ShadowClones",
+  "take": "FlowerForest",
   "element": "дерево",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "7",
+  "motion": {
+   "prepare": "Сложить печать",
+   "release": "Поднять руки на первой и пятой секундах",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "FlowerForest.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "WoodClones",
   "name": "Моку Буншин",
   "slot": null,
-  "poseSource": "HeroPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
-  "take": "ShadowClones",
+  "take": "WoodClones",
   "element": "дерево",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "2",
+  "release": "2",
+  "motion": {
+   "prepare": "Соединить руки перед грудью",
+   "release": "Развести руки к появлению копий",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "WoodClones.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "WoodDragon",
   "name": "Мокурью",
   "slot": null,
-  "poseSource": "HeroPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
-  "take": "ShadowClones",
+  "take": "WoodDragon",
   "element": "дерево",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Увести плечо назад",
+   "release": "Вести правую руку вверх по дуге",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "WoodDragon.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "CellRecovery",
   "name": "Сайсэй Норёку",
   "slot": null,
-  "poseSource": "HeroPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
-  "take": "ShadowClones",
+  "take": "CellRecovery",
   "element": "дерево",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Поднести кисть к груди",
+   "release": "Расправить плечи на вдохе",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "CellRecovery.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "SusanooBones",
   "name": "Рёбра Сусаноо",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Common",
   "fxSource": "MadaraEffects",
-  "take": "OpenArms",
+  "take": "Ribs",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Сжать стойку",
+   "release": "Закрыть корпус левым предплечьем",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Ribs.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "MadaraSusanoo",
   "name": "Сусаноо",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Common",
   "fxSource": "MadaraEffects",
-  "take": "OpenArms",
+  "take": "SusanooRise",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Собрать руки у груди",
+   "release": "Раскрыть плечи в стороны",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/SusanooRise.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "PerfectSusanoo",
   "name": "Завершённое Сусаноо",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Common",
   "fxSource": "MadaraEffects",
-  "take": "OpenArms",
+  "take": "Armor",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Свести кисти в печать",
+   "release": "Поднять разведённые руки при расширении брони",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Armor.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "TengaiShinsei",
   "name": "Тенгай Шинсей",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
-  "take": "Chibaku",
+  "take": "TengaiShinsei",
   "element": "земля",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "3,4",
+  "motion": {
+   "prepare": "Поднять взгляд, удерживая печать",
+   "release": "Опустить обе руки перед первым падением",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "TengaiShinsei.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "MadaraEye",
   "name": "Шаринган",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Common",
   "fxSource": "MadaraEffects",
-  "take": "EyeCast",
+  "take": "Eye",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Слегка опустить голову",
+   "release": "Подвести кисть к глазу и поднять взгляд",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Eye.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "MadaraIllusion",
   "name": "Гендзюцу",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Kakashi",
   "fxSource": "MadaraEffects",
-  "take": "EyeCast",
+  "take": "KakashiGenjutsu",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Перевести взгляд на цель",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Kakashi/KakashiGenjutsu.png"
+  ]
  },
  {
   "hero": "Madara",
   "id": "YasakaVolley",
   "name": "Ясака но Магатама",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Common",
   "fxSource": "MadaraEffects",
-  "take": "EyeCast",
+  "take": "Yasaka",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Завести правую кисть за плечо",
+   "release": "Метнуть магатаму с разворотом корпуса",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Yasaka.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "SwordWaves",
   "name": "Рассекающие волны",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
-  "take": "EyeCast",
+  "take": "SwordWaves",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "release": "0,4",
+  "motion": {
+   "prepare": "Скрестить предплечья",
+   "release": "Раскрыть руки на четыре волны",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "SwordWaves.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "SwordCleave",
   "name": "Рассекающий удар",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
-  "take": "EyeCast",
+  "take": "SwordCleave",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "release": "0,5",
+  "motion": {
+   "prepare": "Занести правую руку над головой",
+   "release": "Провести диагональный удар вниз",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "SwordCleave.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "LimboPush",
   "name": "Ринбо · отбрасывание",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
-  "take": "EyeCast",
+  "take": "LimboPush",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Перенести вес вправо",
+   "release": "Вытолкнуть левую ладонь",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "LimboPush.jpg"
+  ]
  },
  {
   "hero": "Madara",
   "id": "LimboBind",
   "name": "Ринбо · удержание",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Madara",
   "fxSource": "MadaraEffects",
-  "take": "EyeCast",
+  "take": "LimboBind",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Вытянуть правую руку",
+   "release": "Стянуть кисть к корпусу",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "LimboBind.jpg"
+  ]
  },
  {
   "hero": "Madara",
@@ -1073,275 +1520,502 @@
   "id": "RainTiger",
   "name": "Укотора Дзидзай",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
   "take": "RainTiger",
   "element": "вода",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Сложить печать",
+   "release": "Поднять кисти и взгляд к небу",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "RainTiger.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "GreatShinra",
   "name": "Великая Шинра",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
   "take": "GreatShinra",
   "element": "искажение",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "2,5",
+  "release": "2",
+  "motion": {
+   "prepare": "Раскрывать руки во время подъёма",
+   "release": "Запрокинуть корпус и раскинуть ладони выше плеч",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "GreatShinra.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "ShinraTensei",
   "name": "Шинра Тенсей",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
   "take": "ShinraTensei",
   "element": "искажение",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,65",
+  "release": "0,46",
+  "motion": {
+   "prepare": "Отвести правый локоть",
+   "release": "Резко распрямить руку ладонью вперёд",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ShinraTensei.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "BanshoTenin",
   "name": "Баншоо Теннин",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
-  "take": "ShinraTensei",
+  "take": "BanshoTenin",
   "element": "искажение",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,65",
+  "motion": {
+   "prepare": "Раскрыть ладонь к противнику",
+   "release": "Притянуть руку к плечу, отклонив корпус назад",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "BanshoTenin.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "StrongShinra",
   "name": "Сильная Шинра",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
   "take": "StrongShinra",
   "element": "искажение",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,5",
+  "release": "1,1",
+  "motion": {
+   "prepare": "Собрать руки к груди",
+   "release": "Резко развести руки на высоте плеч",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "StrongShinra.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "NagatoChibaku",
   "name": "Чибаку Тенсей",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Common",
   "fxSource": "NagatoPathVisuals",
-  "take": "DevaRitual",
+  "take": "Chibaku",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Соединить кисти у груди",
+   "release": "Поднять сферу двумя руками",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Chibaku.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "KingOfHell",
   "name": "Адская статуя",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
-  "take": "DevaRitual",
+  "take": "KingOfHell",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Сложить печать",
+   "release": "Опустить руки и поднять ладони вслед за статуей",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "KingOfHell.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "RinneRebirth",
   "name": "Ринне Тенсей",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
-  "take": "DevaRitual",
+  "take": "RinneRebirth",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Глубокий поклон с печатью",
+   "release": "Раскрыть руки вверх и опустить плечи",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "RinneRebirth.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "ShuraCannon",
   "name": "Шура но Ко",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
   "take": "ShuraCannon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "2,1",
+  "release": "1,5",
+  "motion": {
+   "prepare": "Собрать правую руку у плеча",
+   "release": "Выстрелить и принять отдачу на согнутые ноги",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ShuraCannon.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "KyuinShield",
   "name": "Кьюин · барьер",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
-  "take": "Kyuin",
+  "take": "KyuinShield",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Соединить руки",
+   "release": "Раскрыть ладони перед лицом",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "KyuinShield.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "KyuinDrain",
   "name": "Кьюин · поглощение",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
-  "take": "Kyuin",
+  "take": "KyuinDrain",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Потянуться к цели",
+   "release": "Собрать обе руки к корпусу",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "KyuinDrain.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "RinneBird",
   "name": "Крылатый призыв",
   "slot": null,
-  "poseSource": "NagatoMotion.summon",
+  "poseSource": "CastMotion → Common",
   "fxSource": "NagatoVisuals",
   "take": "Summon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,08",
+  "release": "0,62",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Опуститься на левое колено и коснуться земли правой ладонью",
+   "hold": "Задержать правую кисть на поверхности",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Summon.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "RinneHound",
   "name": "Адский Цербер",
   "slot": null,
-  "poseSource": "NagatoMotion.summon",
+  "poseSource": "CastMotion → Common",
   "fxSource": "NagatoVisuals",
   "take": "Summon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,08",
+  "release": "0,62",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Опуститься на левое колено и коснуться земли правой ладонью",
+   "hold": "Задержать правую кисть на поверхности",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Summon.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "RinneChameleon",
   "name": "Хамелеон",
   "slot": null,
-  "poseSource": "NagatoMotion.summon",
+  "poseSource": "CastMotion → Common",
   "fxSource": "NagatoVisuals",
   "take": "Summon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,08",
+  "release": "0,62",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Опуститься на левое колено и коснуться земли правой ладонью",
+   "hold": "Задержать правую кисть на поверхности",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Summon.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "RinneStatue",
   "name": "Гедо Мазо",
   "slot": null,
-  "poseSource": "NagatoMotion.summon",
+  "poseSource": "CastMotion → Common",
   "fxSource": "NagatoVisuals",
   "take": "Summon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,08",
+  "release": "0,62",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Опуститься на левое колено и коснуться земли правой ладонью",
+   "hold": "Задержать правую кисть на поверхности",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Summon.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "RinneRhino",
   "name": "Гигантский носорог",
   "slot": null,
-  "poseSource": "NagatoMotion.summon",
+  "poseSource": "CastMotion → Common",
   "fxSource": "NagatoVisuals",
   "take": "Summon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,08",
+  "release": "0,62",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Опуститься на левое колено и коснуться земли правой ладонью",
+   "hold": "Задержать правую кисть на поверхности",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Summon.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "RinneOx",
   "name": "Гигантский бык",
   "slot": null,
-  "poseSource": "NagatoMotion.summon",
+  "poseSource": "CastMotion → Common",
   "fxSource": "NagatoVisuals",
   "take": "Summon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,08",
+  "release": "0,62",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Опуститься на левое колено и коснуться земли правой ладонью",
+   "hold": "Задержать правую кисть на поверхности",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Summon.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "RinnePanda",
   "name": "Каменная панда",
   "slot": null,
-  "poseSource": "NagatoMotion.summon",
+  "poseSource": "CastMotion → Common",
   "fxSource": "NagatoVisuals",
   "take": "Summon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,08",
+  "release": "0,62",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Опуститься на левое колено и коснуться земли правой ладонью",
+   "hold": "Задержать правую кисть на поверхности",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Summon.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "RinneCrab",
   "name": "Гигантский рак",
   "slot": null,
-  "poseSource": "NagatoMotion.summon",
+  "poseSource": "CastMotion → Common",
   "fxSource": "NagatoVisuals",
   "take": "Summon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,08",
+  "release": "0,62",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Опуститься на левое колено и коснуться земли правой ладонью",
+   "hold": "Задержать правую кисть на поверхности",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Summon.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "RinneCentipede",
   "name": "Сороконожка",
   "slot": null,
-  "poseSource": "NagatoMotion.summon",
+  "poseSource": "CastMotion → Common",
   "fxSource": "NagatoVisuals",
   "take": "Summon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,08",
+  "release": "0,62",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Опуститься на левое колено и коснуться земли правой ладонью",
+   "hold": "Задержать правую кисть на поверхности",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Summon.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "ReceiverThrow",
   "name": "Куройбо · бросок",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
   "take": "ReceiverThrow",
   "element": "удары",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,72",
+  "release": "0,5",
+  "motion": {
+   "prepare": "Отвести стержень назад",
+   "release": "Провести правую руку через плечо",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ReceiverThrow.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "SoulExtraction",
   "name": "Вытягивание души",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
-  "take": "NagatoSeal",
+  "take": "SoulExtraction",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Вытянуть руку к противнику",
+   "release": "Потянуть к себе и вверх",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "SoulExtraction.jpg"
+  ]
  },
  {
   "hero": "Nagato",
   "id": "SoulMode",
   "name": "Режим Нингендо",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "Переключение режима",
   "fxSource": "NagatoPathVisuals",
-  "take": "NagatoSeal",
+  "take": null,
   "element": "чакра",
-  "anim": "не начата",
+  "anim": "нет анимации",
   "fx": "не начата"
  },
  {
@@ -1349,11 +2023,11 @@
   "id": "KyuinCancel",
   "name": "Прервать Кьюин",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "Завершает активную позу",
   "fxSource": "NagatoPathVisuals",
-  "take": "NagatoSeal",
+  "take": null,
   "element": "чакра",
-  "anim": "не начата",
+  "anim": "нет анимации",
   "fx": "не начата"
  },
  {
@@ -1361,12 +2035,21 @@
   "id": "ReceiverStance",
   "name": "Куройбо · ограничители",
   "slot": null,
-  "poseSource": "NagatoMotion",
+  "poseSource": "CastMotion → Nagato",
   "fxSource": "NagatoPathVisuals",
-  "take": "NagatoSeal",
+  "take": "ReceiverStance",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Печать с разворотом",
+   "release": "Вынести стержень вправо",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ReceiverStance.jpg"
+  ]
  },
  {
   "hero": "Neji",
@@ -1567,144 +2250,264 @@
   "id": "ObitoEye",
   "name": "Шаринган",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Common",
   "fxSource": "ObitoEffects",
-  "take": "CastEye",
+  "take": "Eye",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,16",
+  "motion": {
+   "prepare": "Слегка опустить голову",
+   "release": "Подвести кисть к глазу и поднять взгляд",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Eye.jpg"
+  ]
  },
  {
   "hero": "Obito",
   "id": "ObitoMangekyo",
   "name": "Мангэкё Шаринган",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Kakashi",
   "fxSource": "ObitoEffects",
-  "take": "CastEye",
+  "take": "KakashiMangekyo",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,16",
+  "motion": {
+   "prepare": "Опустить голову",
+   "release": "Поднять взгляд при открытии глаза",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Kakashi/KakashiMangekyo.png"
+  ]
  },
  {
   "hero": "Obito",
   "id": "ObitoIllusion",
   "name": "Гендзюцу",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Kakashi",
   "fxSource": "ObitoEffects",
-  "take": "CastEye",
+  "take": "KakashiGenjutsu",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,18",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Перевести взгляд на цель",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Kakashi/KakashiGenjutsu.png"
+  ]
  },
  {
   "hero": "Obito",
   "id": "ObitoPhase",
   "name": "Дематериализация",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Kakashi",
   "fxSource": "ObitoEffects",
-  "take": "CastKamui",
+  "take": "KakashiKamui",
   "element": "искажение",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,2",
+  "motion": {
+   "prepare": "Свести руки в печать",
+   "release": "Направить взгляд в центр воронки",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Kakashi/KakashiKamui.png"
+  ]
  },
  {
   "hero": "Obito",
   "id": "ObitoTravel",
   "name": "Джикукан Идо",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Kakashi",
   "fxSource": "ObitoEffects",
-  "take": "CastKamui",
+  "take": "KakashiKamui",
   "element": "искажение",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,2",
+  "motion": {
+   "prepare": "Свести руки в печать",
+   "release": "Направить взгляд в центр воронки",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Kakashi/KakashiKamui.png"
+  ]
  },
  {
   "hero": "Obito",
   "id": "ObitoDimension",
   "name": "Смена измерения",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Kakashi",
   "fxSource": "ObitoEffects",
-  "take": "CastKamui",
+  "take": "KakashiKamui",
   "element": "искажение",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1",
+  "motion": {
+   "prepare": "Свести руки в печать",
+   "release": "Направить взгляд в центр воронки",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Kakashi/KakashiKamui.png"
+  ]
  },
  {
   "hero": "Obito",
   "id": "ObitoVortex",
   "name": "Камуи · воронка",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Kakashi",
   "fxSource": "ObitoEffects",
-  "take": "CastKamui",
+  "take": "KakashiKamui",
   "element": "искажение",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1",
+  "motion": {
+   "prepare": "Свести руки в печать",
+   "release": "Направить взгляд в центр воронки",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Kakashi/KakashiKamui.png"
+  ]
  },
  {
   "hero": "Obito",
   "id": "ObitoCapture",
   "name": "Захват Мокутоном",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Obito",
   "fxSource": "ObitoWoodVisual",
   "take": "CastHold",
   "element": "дерево",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "4",
+  "motion": {
+   "prepare": "Сложить печать",
+   "release": "Вывести правую ладонь и поддержать её левой",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "CastHold.jpg"
+  ]
  },
  {
   "hero": "Obito",
   "id": "ObitoWood",
   "name": "Древесные шипы",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Obito",
   "fxSource": "ObitoWoodVisual",
   "take": "CastWood",
   "element": "дерево",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1",
+  "motion": {
+   "prepare": "Сменить сторону опоры",
+   "release": "Направить обе руки вниз и резко поднять",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "CastWood.jpg"
+  ]
  },
  {
   "hero": "Obito",
   "id": "ObitoWoodSpear",
   "name": "Древесное копьё",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Obito",
   "fxSource": "ObitoWoodVisual",
   "take": "CastSpear",
   "element": "дерево",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,2",
+  "motion": {
+   "prepare": "Отвести копьё за плечо",
+   "release": "Метнуть копьё через плечо",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "CastSpear.jpg"
+  ]
  },
  {
   "hero": "Obito",
   "id": "ObitoChains",
   "name": "Мазо но Кусари",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Obito",
   "fxSource": "ObitoEffects",
   "take": "CastThrow",
   "element": "искажение",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,2",
+  "motion": {
+   "prepare": "Подвести кисть к груди",
+   "release": "Бросить по боковой дуге",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "CastThrow.jpg"
+  ]
  },
  {
   "hero": "Obito",
   "id": "ObitoShuriken",
   "name": "Камуи-сюрикены",
   "slot": null,
-  "poseSource": "ObitoClips",
+  "poseSource": "CastMotion → Obito",
   "fxSource": "ObitoEffects",
   "take": "CastThrow",
   "element": "искажение",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,15",
+  "motion": {
+   "prepare": "Подвести кисть к груди",
+   "release": "Бросить по боковой дуге",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "CastThrow.jpg"
+  ]
  },
  {
   "hero": "Obito",
@@ -2382,48 +3185,90 @@
   "id": "Gamakichi",
   "name": "Гамакичи",
   "slot": null,
-  "poseSource": "NagatoMotion.summon",
+  "poseSource": "CastMotion → Common",
   "fxSource": "VFXController",
   "take": "Summon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,08",
+  "release": "0,62",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Опуститься на левое колено и коснуться земли правой ладонью",
+   "hold": "Задержать правую кисть на поверхности",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Summon.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "Chidori",
   "name": "Чидори",
   "slot": null,
-  "poseSource": "SasukePoses",
+  "poseSource": "CastMotion → Kakashi",
   "fxSource": "SasukeLightningController",
-  "take": "Chidori",
+  "take": "RaikiriStrike",
   "element": "молния",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "motion": {
+   "prepare": "Удерживать заряд в левой руке",
+   "release": "Зеркально повторить выпад Райкири",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Kakashi/RaikiriHold.png",
+   "../Kakashi/RaikiriStrike.png"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "ChidoriSenbon",
   "name": "Чидори Сенбон",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Sasuke",
   "fxSource": "SasukeSpellEffects",
-  "take": "ChidoriThrust",
+  "take": "ChidoriSenbon",
   "element": "молния",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,45",
+  "motion": {
+   "prepare": "Подвести левую руку к бедру",
+   "release": "Выпустить иглы веером",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ChidoriSenbon.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "ChidoriEiso",
   "name": "Чидори Эйсо",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Sasuke",
   "fxSource": "SasukeSpellEffects",
-  "take": "ChidoriThrust",
+  "take": "ChidoriEiso",
   "element": "молния",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,25",
+  "release": "0,75",
+  "motion": {
+   "prepare": "Закрутить корпус вправо",
+   "release": "Выпустить копьё из левой ладони",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ChidoriEiso.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
@@ -2455,107 +3300,187 @@
   "id": "ChidoriKatana",
   "name": "Чидори Катана",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Sasuke",
   "fxSource": "SasukeSpellEffects",
-  "take": "EyeCast",
+  "take": "ChidoriKatana",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,5",
+  "motion": {
+   "prepare": "Свести кисти у рукояти",
+   "release": "Вести левую кисть вдоль клинка",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ChidoriKatana.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "Sharingan",
   "name": "Шаринган",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Common",
   "fxSource": "SasukeSpellEffects",
-  "take": "EyeCast",
+  "take": "Eye",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,35",
+  "motion": {
+   "prepare": "Слегка опустить голову",
+   "release": "Подвести кисть к глазу и поднять взгляд",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Eye.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "Mangekyo",
   "name": "Мангекё",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Kakashi",
   "fxSource": "SasukeSpellEffects",
-  "take": "EyeCast",
+  "take": "KakashiMangekyo",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,45",
+  "motion": {
+   "prepare": "Опустить голову",
+   "release": "Поднять взгляд при открытии глаза",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Kakashi/KakashiMangekyo.png"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "SasukeGenjutsu",
   "name": "Гендзюцу Шарингана",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Kakashi",
   "fxSource": "SasukeSpellEffects",
-  "take": "EyeCast",
+  "take": "KakashiGenjutsu",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,55",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Перевести взгляд на цель",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Kakashi/KakashiGenjutsu.png"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "Amenotejikara",
   "name": "Аменотеджикара",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Sasuke",
   "fxSource": "SasukeSpellEffects",
-  "take": "EyeCast",
+  "take": "Amenotejikara",
   "element": "глаза",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,35",
+  "motion": {
+   "prepare": "Опустить голову к левой руке",
+   "release": "Резко сменить разворот плеч",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "Amenotejikara.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "SusanooRibs",
   "name": "Рёбра Сусаноо",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Common",
   "fxSource": "SusanooVisualController",
-  "take": "OpenArms",
+  "take": "Ribs",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,6",
+  "motion": {
+   "prepare": "Сжать стойку",
+   "release": "Закрыть корпус левым предплечьем",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Ribs.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "Susanoo",
   "name": "Сусаноо",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Common",
   "fxSource": "SusanooVisualController",
-  "take": "OpenArms",
+  "take": "SusanooRise",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,9",
+  "motion": {
+   "prepare": "Собрать руки у груди",
+   "release": "Раскрыть плечи в стороны",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/SusanooRise.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "CompleteSusanoo",
   "name": "Завершённое Сусаноо",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Common",
   "fxSource": "SusanooVisualController",
-  "take": "OpenArms",
+  "take": "Armor",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "3",
+  "motion": {
+   "prepare": "Свести кисти в печать",
+   "release": "Поднять разведённые руки при расширении брони",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Armor.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "PerfectSusanoo",
   "name": "Биджу Сусаноо",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "Недоступно в текущей версии",
   "fxSource": "SusanooVisualController",
-  "take": "OpenArms",
+  "take": null,
   "element": "чакра",
-  "anim": "не начата",
+  "anim": "нет анимации",
   "fx": "не начата"
  },
  {
@@ -2563,48 +3488,89 @@
   "id": "ChibakuTensei",
   "name": "Чибаку Тенсей",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Common",
   "fxSource": "SasukeSpellEffects",
   "take": "Chibaku",
   "element": "земля",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "3",
+  "motion": {
+   "prepare": "Соединить кисти у груди",
+   "release": "Поднять сферу двумя руками",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Chibaku.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "ChibakuMove",
   "name": "Переместить сферы",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Sasuke",
   "fxSource": "SasukeSpellEffects",
-  "take": "Chibaku",
+  "take": "ChibakuMove",
   "element": "земля",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,5",
+  "motion": {
+   "prepare": "Поднять левую ладонь",
+   "release": "Сместить руку в сторону цели",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ChibakuMove.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "ChibakuDrop",
   "name": "Обрушить сферы",
   "slot": null,
-  "poseSource": "SasukeCastPoses",
+  "poseSource": "CastMotion → Sasuke",
   "fxSource": "SasukeSpellEffects",
-  "take": "Chibaku",
+  "take": "ChibakuDrop",
   "element": "земля",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "0,9",
+  "motion": {
+   "prepare": "Поднять обе руки",
+   "release": "Направить сферы вниз",
+   "hold": "Смягчить движение после выпуска, сохраняя направление взгляда",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "ChibakuDrop.jpg"
+  ]
  },
  {
   "hero": "Sasuke",
   "id": "Aoda",
   "name": "Призвать Аоду",
   "slot": null,
-  "poseSource": "NagatoMotion.summon",
+  "poseSource": "CastMotion → Common",
   "fxSource": "AodaVisualController",
   "take": "Summon",
   "element": "чакра",
-  "anim": "не начата",
-  "fx": "не начата"
+  "anim": "готова",
+  "fx": "не начата",
+  "duration": "1,08",
+  "release": "0,62",
+  "motion": {
+   "prepare": "Печать перед грудью",
+   "release": "Опуститься на левое колено и коснуться земли правой ладонью",
+   "hold": "Задержать правую кисть на поверхности",
+   "recover": "Вернуться к стойке или продолжить общий шаг"
+  },
+  "images": [
+   "../Common/Summon.jpg"
+  ]
  },
  {
   "hero": "Sasuke",

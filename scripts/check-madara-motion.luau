@@ -10,6 +10,7 @@ local Rig = require(combat.RigJoints)
 local Poses = require(combat.HeroPoses)
 local Casts = require(combat.MadaraCastPoses)
 local Motion = require(controllers.MadaraMotion)
+local CastMotion = require(controllers.CastMotion)
 local Gunbai = require(controllers.MadaraGunbaiMotion)
 assert(type(Casts.resolve)=="function" and type(Motion.gesture)=="function", "Load the current build")
 
@@ -86,10 +87,17 @@ local function exercise()
 			end
 		end
 		for _,key in {"GunbaiGuard","GreatFireLine","GreatFireFront","DragonFlames","AshConceal",
-			"ShadowClones","MadaraSusanoo","MadaraEye","Chibaku"} do
+			"WoodClones","MadaraSusanoo","MadaraEye","TengaiShinsei"} do
 			for i=0,20 do
 				local t = i/20
 				local pose = Casts.apply(key,t,Poses.sample(key,t,t))
+				local clip = CastMotion.sample("Madara",key,t)
+				if clip then
+					for joint,frame in clip do
+						local x,y,z = frame:ToEulerAnglesXYZ()
+						pose[joint] = {x,y,z,frame.Position.Y}
+					end
+				end
 				if moving then Poses.useStride(pose,t) end
 				sample(key,pose,key=="GunbaiGuard")
 			end

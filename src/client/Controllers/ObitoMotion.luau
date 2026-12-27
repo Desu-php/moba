@@ -1,5 +1,5 @@
 --!strict
--- Pre-retargeted attacks and techniques. The shared controller owns the body,
+-- Pre-retargeted attacks. The shared controller owns the body,
 -- stride, prediction, hit reactions and blending, including the Kamui copy.
 local data = require(script.Parent.ObitoClips)
 local clip = require(script.Parent.PoseClipBank)(data)
@@ -19,14 +19,7 @@ function Motion.sample(key: string, progress: number, duration: number, serial: 
 		-- Third strike is a high kick. Its support leg must stay planted.
 		return clip("Strike" .. index, phase), index == 3
 	end
-	if key:sub(1, 4) ~= "Cast" or not (data :: any)[key] then return nil, false end
-	if key == "CastHold" then
-		local windup = math.min(.5, (16 / 45) / math.max(.001, duration))
-		local sustain = 16 / 27
-		progress = if progress < windup then sustain * progress / windup
-			else sustain + (1 - sustain) * (progress - windup) / (1 - windup)
-	end
-	return clip(key, progress), false
+	return nil, false
 end
 
 return Motion

@@ -419,9 +419,9 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 	if eyeToggle then
 		source:SetAttribute("ObitoMangekyo",if not eye and id=="ObitoMangekyo" then true else nil)
 		source:SetAttribute("ObitoEye",if eye then nil else true)
-		pose(source,"CastEye",now,.16)
+		pose(source,if id=="ObitoMangekyo" then "CastMangekyo" else "CastEye",now,.16)
 	elseif id=="ObitoIllusion" and target then
-		Field.illusion(target,now);pose(source,"CastEye",now,.18)
+		Field.illusion(target,now);pose(source,"CastIllusion",now,.18)
 	elseif id=="ObitoPhase" then
 		if phased then endPhase(s,true) end
 		pose(source,"CastKamui",now,.2)

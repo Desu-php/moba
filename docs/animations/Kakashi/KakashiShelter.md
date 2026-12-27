@@ -10,7 +10,7 @@
 | Момент выпуска, с | 0.24 |
 | Стихия эффекта | искажение |
 | Слои эффекта | прежняя воронка и поток капель, затягиваемых в фокус |
-| Клип также у | Kakashi/KakashiKamui, Kakashi/KakashiRescue |
+| Клип также у | Kakashi/KakashiKamui, Kakashi/KakashiRescue, Obito/ObitoPhase, Obito/ObitoTravel, Obito/ObitoDimension, Obito/ObitoVortex |
 | Анимация | готова |
 | Эффект | готова |
 

@@ -3,20 +3,22 @@
 | | |
 | --- | --- |
 | Клавиша или книга | — |
-| Поза сейчас | SasukeCastPoses |
+| Поза сейчас | CastMotion → Kakashi |
 | Эффект сейчас | SasukeSpellEffects |
-| Новый клип | EyeCast |
-| Длительность, с | — |
+| Новый клип | KakashiGenjutsu |
+| Длительность, с | 0,55 |
 | Момент выпуска, с | — |
 | Стихия эффекта | глаза |
 | Слои эффекта | — |
-| Клип также у | Madara/MadaraEye, Madara/MadaraIllusion, Madara/YasakaVolley, Madara/SwordWaves, Madara/SwordCleave, Madara/LimboPush, Madara/LimboBind, Sasuke/ChidoriKatana, Sasuke/Sharingan, Sasuke/Mangekyo, Sasuke/Amenotejikara |
-| Анимация | не начата |
+| Клип также у | Kakashi/KakashiGenjutsu, Madara/MadaraIllusion, Obito/ObitoIllusion |
+| Анимация | готова |
 | Эффект | не начата |
 
 ## Движение
 
-- **Подготовка.** заполняется при переделке
-- **Выпуск.** заполняется при переделке
-- **Удержание.** заполняется при переделке
-- **Возврат.** заполняется при переделке
+- **Подготовка.** Печать перед грудью
+- **Выпуск.** Перевести взгляд на цель
+- **Удержание.** Смягчить движение после выпуска, сохраняя направление взгляда
+- **Возврат.** Вернуться к стойке или продолжить общий шаг
+
+![Гендзюцу Шарингана](../Kakashi/KakashiGenjutsu.png)

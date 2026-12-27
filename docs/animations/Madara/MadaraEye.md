@@ -3,20 +3,22 @@
 | | |
 | --- | --- |
 | Клавиша или книга | — |
-| Поза сейчас | SasukeCastPoses |
+| Поза сейчас | CastMotion → Common |
 | Эффект сейчас | MadaraEffects |
-| Новый клип | EyeCast |
+| Новый клип | Eye |
 | Длительность, с | — |
 | Момент выпуска, с | — |
 | Стихия эффекта | глаза |
 | Слои эффекта | — |
-| Клип также у | Madara/MadaraIllusion, Madara/YasakaVolley, Madara/SwordWaves, Madara/SwordCleave, Madara/LimboPush, Madara/LimboBind, Sasuke/ChidoriKatana, Sasuke/Sharingan, Sasuke/Mangekyo, Sasuke/SasukeGenjutsu, Sasuke/Amenotejikara |
-| Анимация | не начата |
+| Клип также у | Itachi/ItachiEye, Obito/ObitoEye, Sasuke/Sharingan |
+| Анимация | готова |
 | Эффект | не начата |
 
 ## Движение
 
-- **Подготовка.** заполняется при переделке
-- **Выпуск.** заполняется при переделке
-- **Удержание.** заполняется при переделке
-- **Возврат.** заполняется при переделке
+- **Подготовка.** Слегка опустить голову
+- **Выпуск.** Подвести кисть к глазу и поднять взгляд
+- **Удержание.** Смягчить движение после выпуска, сохраняя направление взгляда
+- **Возврат.** Вернуться к стойке или продолжить общий шаг
+
+![Шаринган](../Common/Eye.jpg)
