@@ -32,7 +32,7 @@ local function run()
  check(select(1,Dev.Execute(p,"rikudo")) and Kcm.IsRikudo(p),"reenter bypasses cooldown and wait")
  Kcm.TryCast(p,"KcmCancel",2,workspace:GetServerTimeNow(),nil);task.wait(1.2)
  -- Existing lower-rank KCM must be cleaned up, not stacked beneath Rikudo.
- profile.Learned.KCM=2;Progression.Publish(p);Kcm.StudioResetCooldowns(p)
+ profile.Learned.KCM=2;Progression.Publish(p);Kcm.ResetCooldowns(p)
  check(select(1,Kcm.TryCast(p,"KCM",3,workspace:GetServerTimeNow(),nil)),"lower-rank fixture enters")
  check(select(1,Dev.Execute(p,"rikudo")) and Kcm.IsRikudo(p),"active lower rank upgrades immediately")
  check(Stats.Get(p).MaxHealth==maxHealth,"upgrade replaces lower rank stats")

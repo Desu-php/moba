@@ -167,5 +167,8 @@ function S.Reset()
  for _,r in records do if r.character then r.character:SetAttribute("NarutoExtraPreparingUntil",nil) end end;table.clear(records)
  for model in slows do model:SetAttribute("MiniRasenshurikenSlowUntil",nil);Fighters.SetWalkSpeed(model,Fighters.GetWalkSpeed(model)) end;table.clear(slows)
 end
-function S.StudioResetCooldowns(p:Player) if game:GetService("RunService"):IsStudio() then table.clear(record(p).ready) end end
+function S.ResetCooldowns(p:Player)
+ local r=records[p]
+ if r then table.clear(r.ready) end
+end
 return S

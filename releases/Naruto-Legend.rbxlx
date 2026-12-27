@@ -4355,6 +4355,7 @@ local corrections: { [string]: number } = {}
 local correctionModel: Model? = nil
 -- Corrections bridge replication latency; replicated deadlines remain authoritative after that window.
 local correctionUntil = 0
+local correctionRefreshAt: number? = nil
 local lastReason = ""
 local rejection: string? = nil
 local rejectionUntil=0
@@ -4411,7 +4412,7 @@ function Controller.Cooldown(id: string): (number,number)
 	if id=="RinneRebirth" and Players.LocalPlayer:GetAttribute("NarakaRound")==model:GetAttribute("RoundId") then deadline=Players.LocalPlayer:GetAttribute("NarakaRebirthReady") end
 	local now=workspace:GetServerTimeNow()
 	local replicated=if typeof(deadline)=="number" then deadline else 0
-	local finish=math.max(replicated,if correctionModel==model and now<correctionUntil then corrections[id] or 0 else 0)
+	local finish=math.max(replicated,if correctionModel==model and now<correctionUntil and correctionRefreshAt==model:GetAttribute("ArenaRefreshAt") then corrections[id] or 0 else 0)
 	local left=finish-now
 	if left<=0 then return 0,0 end
 	if id=="RinneRebirth" then return left,Nagato.Spells.RinneRebirth.cd end
@@ -5169,7 +5170,7 @@ function Controller.Start()
 		end
 		if not message.accepted then heldEntry=nil end
 		if message.accepted and pendingAbility=="ObitoTravel" and selectingCommand=="ObitoTravel" then finishSelection() end
-		pendingId = 0; pendingAbility=nil; if not message.accepted then clearUpgrades() end; correctionModel = message.character; corrections = message.ready; correctionUntil = workspace:GetServerTimeNow() + 1.5
+		pendingId = 0; pendingAbility=nil; if not message.accepted then clearUpgrades() end; correctionModel = message.character; corrections = message.ready; correctionRefreshAt=message.refreshAt; correctionUntil = workspace:GetServerTimeNow() + 1.5
 		local reasons: { [string]: string } = { Window="Окно усиления закрыто", Rank="Нужен следующий ранг Расенгана", FormAdapterUnverified="Усиления доступны в обычной форме", Unlearned="Способность не изучена", Rikudo="Нужен активный Рикудо", Hagoromo="Требуется дар Хагоромо", Chakra="Недостаточно чакры Курамы", Form="Недоступно в текущей форме", Range="Слишком далеко", Blocked="Путь перекрыт", Ground="Выберите устойчивую поверхность", Busy = "Дождитесь завершения действия", Cooldown = "Способность восстанавливается",
 			OutOfSight = "Цель вне поля зрения команды", Unavailable = "Сейчас недоступно", RateLimited = "Слишком часто", Replay = "Запрос уже обработан", Mana = "Недостаточно маны",
 			Level = "Требуется уровень 4", Target = "Выберите доступного врага", Stunned="Вы под контролем", Unsupported = "Ещё не доступно", UnsupportedTarget = "Эта ветка ещё не доступна" }
@@ -48019,6 +48020,7 @@ function UI.mount(state:Instance)
   local buff=m and m:GetAttribute("ArenaBuff")
   local t=state:GetAttribute("NoticeAt") or 0
   hint.Text=if respawn then "Возрождение через "..math.max(0,math.ceil(respawn-now))
+   elseif m and now-(m:GetAttribute("ArenaRefreshAt") or -math.huge)<2 then "Перезарядка техник сброшена"
    elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil((m:GetAttribute("ArenaBuffUntil") or 0)-now)).." с"
    elseif kind and state:GetAttribute("ScrollPosition") then "Свиток  ·  "..A.Scrolls[kind]..(if due>now then " через "..math.ceil(due-now).." с" else " доступен")
    elseif left>A.Duration-7 then "Ур. 30   ·   Побеждает лучший по убийствам"
@@ -48059,7 +48061,7 @@ local Shared=game.ReplicatedStorage.Shared
 local A=require(Shared.Game.ArenaRules)
 local origin=require(Shared.Config.MapConfig).Origin+Vector3.yAxis
 local Scene={}
-local colors={"ff6842","75e9f4","88ef88","ffda56","c897ff"}
+local colors={"ff6842","75e9f4","88ef88","ffda56","c897ff","ff79bd"}
 local function part(parent:Instance,name:string,size:Vector3,cf:CFrame,color:string,shape:string):Part
  local p=Instance.new("Part")
  p.Name=name
@@ -65346,7 +65348,8 @@ return {
 <ProtectedString name="Source"><![CDATA[--!strict
 local A = {
  Duration=600, Final=60, Rest=7, SpawnShield=2, PickupTime=12, Warning=5,
- Scrolls={"Огонь","Ветер","Исцеление","Молния","Защита"},
+ Scrolls={"Огонь","Ветер","Исцеление","Молния","Защита","Обновление"},
+ HealScroll=3, RefreshScroll=6,
  Titles={[2]="Чунин",[3]="Джонин",[5]="Анбу",[7]="Каге",[10]="Легендарный шиноби",[15]="Бог шиноби"},
  Combos={"","Double Kill","Triple Kill","Quadra Kill","Penta Kill","Massacre"},
 }
@@ -69044,7 +69047,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 			end
 		end
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
-			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,direction=direction,ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
+			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,direction=direction,refreshAt=player.Character and player.Character:GetAttribute("ArenaRefreshAt"),ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
 		if ok and player.Character then
 			player.Character:SetAttribute("ForestRevealUntil",now+2)
@@ -69122,6 +69125,23 @@ function Ability.HandleRequest(player: Player,...: any): (boolean,string)
 	if not match or not Protocol.accepts(match.roundId,args[args.n]) then return false,"StaleRound" end
 	return Ability.TryCast(player,table.unpack(args,1,args.n-1))
 end
+-- Server only. Leave active casts, resources and autonomous summon attacks alone.
+function Ability.ResetCooldowns(player: Player)
+ local model=player.Character
+ if not model then return end
+ local hero=player:GetAttribute("HeroId")
+ if hero=="OrangeNinja" then Naruto.ResetCooldowns(player)
+ elseif hero=="Sasuke" then table.clear(Sasuke.Ready(player))
+ elseif hero=="Nagato" then player:SetAttribute("NarakaRebirthReady",0) end
+ for name,value in model:GetAttributes() do
+  if string.sub(name,1,6)=="Ready_" and value~=0
+   and name~="Ready_GamakichiOil" and name~="Ready_GamakichiChop"
+   and name~="Ready_AodaBind" and name~="Ready_AodaGuardSelf" then
+   model:SetAttribute(name,0)
+  end
+ end
+end
+
 function Ability.Reset() Itachi.Reset();Neji.Reset();Zabuza.Reset();Guy.Reset();Naruto.Reset();Sasuke.Reset();Nagato.Reset();Kakashi.Reset();Obito.Reset();Madara.Reset() end
 -- The HUD can first open a spell book halfway through a shared or rank-dependent
 -- cooldown. Record the window when the authoritative deadline changes.
@@ -71396,8 +71416,7 @@ local Progression=require(script.Parent.HeroProgressionService)
 local Rules=require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig),require(Shared.Config.ItemConfig).Items)
 local Naruto=require(script.Parent.NarutoAbilityService)
 local Kcm=require(script.Parent.NarutoKcmService)
-local Kurama=require(script.Parent.NarutoKuramaService)
-local Ranged=require(script.Parent.NarutoRangedService)
+local Ability=require(script.Parent.AbilityService)
 local Gama=require(script.Parent.GamakichiService)
 local Service={}
 local noCooldown: {[Player]: boolean}={}
@@ -71405,28 +71424,15 @@ local requests: {[Player]: number}={}
 local started=false
 local help="level 30 — уровень\nnocd on / nocd off — убрать / вернуть КД героя\nrefresh — восстановить HP, чакру и все КД один раз\nsolo — начать тест одному • help — команды"
 local function cooldowns(player: Player, includeSummon: boolean?)
- player:SetAttribute("NarakaRebirthReady",0)
- if player:GetAttribute("HeroId")=="Sasuke" then table.clear(require(script.Parent.SasukeAbilityService).Ready(player)) end
- local s=Naruto.Get(player)
- if s then
-  s.q.cooldownAt=0;s.clones.cooldownAt=0;s.sage.cooldownAt=0;s.gama.cooldownAt=0;s.meditationRecallAt=0
-  table.clear(s.variants.cooldowns);s.nextPublish=0
- end
- -- nocd is a hero testing aid. Autonomous summons keep their combat cadence.
- -- Only an explicit one-shot refresh resets the toad's independent cooldowns.
+ Ability.ResetCooldowns(player)
+ if not includeSummon then return end
+ Kcm.StudioRefill(player)
  local toad=Gama.Get(player)
- if includeSummon and toad then toad.spells.oilReady=0;toad.spells.chopReady=0 end
- local ranged=Ranged.Inspect(player);if ranged then table.clear(ranged.cooldowns) end
- Kcm.StudioResetCooldowns(player,includeSummon);Kurama.StudioResetCooldowns(player);require(script.Parent.KuramaBombService).StudioResetCooldowns(player)
- for _,name in {"NarutoExtraRasenganService","NarutoCloakService","NarutoThreeHeadService"} do
-  local module=script.Parent:FindFirstChild(name);if module then (require(module) :: any).StudioResetCooldowns(player) end
- end
+ if toad then toad.spells.oilReady=0;toad.spells.chopReady=0 end
  local model=player.Character
  if model then
-  for name in model:GetAttributes() do
-   local summonSpell=name=="Ready_GamakichiOil" or name=="Ready_GamakichiChop"
-   if string.sub(name,1,6)=="Ready_" and (includeSummon or not summonSpell) then model:SetAttribute(name,0) end
-  end
+  model:SetAttribute("Ready_GamakichiOil",0)
+  model:SetAttribute("Ready_GamakichiChop",0)
  end
 end
 function Service.Execute(player: Player,raw: any): (boolean,string)
@@ -75851,7 +75857,7 @@ function S.Reset()
  for p in casts do finish(p) end
  for p in cooldowns do clearCooldown(p) end
 end
-S.StudioResetCooldowns=clearCooldown
+S.ResetCooldowns=clearCooldown
 function S.Start(h:Hooks) hooks=h end
 return S
 ]]></ProtectedString>
@@ -79373,6 +79379,25 @@ end
 function Service.GetStats(player: Player): (number, number) return Stats.Get(player).Level, values(player).strength end
 function Service.Get(player: Player): Session? return sessions[player] end
 function Service.IsAbility(id: string): boolean return Extra.IsAbility(id) or Combo.IsAbility(id) or Cloak.IsAbility(id) or ThreeHead.IsAbility(id) or id=="KuramaBomb" or id=="KuramaHead" or SageRasenganRules.isBranch(id) or KcmRasenganRules.isBranch(id) or id=="MeditationCast" or id=="RasenshurikenThrow" or Ranged.IsAbility(id) or Kcm.IsAbility(id) or id == "MeditationToggle" or id == "MeditationRecall" or id == "Odama" or id == "Rasenshuriken" or id == "SageMode" or id == "GamakichiOil" or id == "GamakichiChop" or id == "Gamakichi" or id == "Rasengan" or id == "ShadowClones" or id == "CloneCommand" end
+function Service.ResetCooldowns(player: Player)
+ local s=sessions[player]
+ if s then
+  s.q.cooldownAt=0
+  s.clones.cooldownAt=0
+  s.sage.cooldownAt=0
+  s.gama.cooldownAt=0
+  s.meditationRecallAt=0
+  table.clear(s.variants.cooldowns)
+  s.nextPublish=0
+ end
+ local ranged=Ranged.Inspect(player)
+ if ranged then table.clear(ranged.cooldowns) end
+ Kcm.ResetCooldowns(player)
+ Kurama.ResetCooldowns(player)
+ Bomb.ResetCooldowns(player)
+ Extra.ResetCooldowns(player)
+ Cloak.ResetCooldowns(player)
+end
 function Service.Ready(player: Player): { [string]: number }
 	local session = sessions[player]; local toad=Gama.Get(player); local ranged=Ranged.Ready(player)
 	local ready:{[string]:number}=if session then { KuramaBomb=Bomb.Ready(player), KuramaHead=Bomb.Ready(player,true), SageRasenganStrike=session.variants.cooldowns.SageRasenganStrike or 0, ChoOdama=session.variants.cooldowns.ChoOdama or 0, SageRasenshuriken=session.variants.cooldowns.SageRasenshuriken or 0, RasenRenShuriken=session.variants.cooldowns.RasenRenShuriken or 0, RasenshurikenThrow=session.variants.cooldowns.RasenshurikenThrow or 0, PlanetaryRasengan=session.variants.cooldowns.PlanetaryRasengan or 0, RasenRangan=session.variants.cooldowns.RasenRangan or 0, RasenKyugan=session.variants.cooldowns.RasenKyugan or 0, RasenRampage=session.variants.cooldowns.RasenKyugan or 0, RikudoHY=ranged.RikudoHY or 0, RikudoHZ=ranged.RikudoHZ or 0, KuramaForm=if player.Character then (player.Character:GetAttribute("Ready_KuramaForm") or 0) :: number else 0, KCM=if player.Character then (player.Character:GetAttribute("Ready_KCM") or 0) :: number else 0, KcmDash=if player.Character then (player.Character:GetAttribute("Ready_KcmDash") or 0) :: number else 0, MeditationRecall=session.meditationRecallAt, Odama=session.variants.cooldowns.Odama or 0, Rasenshuriken=session.variants.cooldowns.Rasenshuriken or 0, SageMode=session.sage.cooldownAt, Rasengan = session.q.cooldownAt, ShadowClones = session.clones.cooldownAt, Gamakichi=session.gama.cooldownAt, GamakichiOil=if toad then toad.spells.oilReady else 0, GamakichiChop=if toad then toad.spells.chopReady else 0 } else {}
@@ -80073,8 +80098,7 @@ function S.Update(now:number)
 end
 function S.Remove(p:Player) local r=records[p];if r then events(r,Domain.close(r.state));records[p]=nil end end
 function S.Reset() for p in records do S.Remove(p) end end
-function S.StudioResetCooldowns(p:Player)
- if not game:GetService("RunService"):IsStudio() then return end
+function S.ResetCooldowns(p:Player)
  local r=records[p];if r then r.state.cooldownAt=0;r.state.cancelAt=0;publish(r) end
 end
 return S
@@ -80428,7 +80452,10 @@ function S.Reset()
  for _,r in records do if r.character then r.character:SetAttribute("NarutoExtraPreparingUntil",nil) end end;table.clear(records)
  for model in slows do model:SetAttribute("MiniRasenshurikenSlowUntil",nil);Fighters.SetWalkSpeed(model,Fighters.GetWalkSpeed(model)) end;table.clear(slows)
 end
-function S.StudioResetCooldowns(p:Player) if game:GetService("RunService"):IsStudio() then table.clear(record(p).ready) end end
+function S.ResetCooldowns(p:Player)
+ local r=records[p]
+ if r then table.clear(r.ready) end
+end
 return S
 ]]></ProtectedString>
 						<string name="ScriptGuid">{488A5FAD-3726-47A8-82E9-0754C8F5AC10}</string>
@@ -80711,13 +80738,18 @@ function S.TryCast(p: Player,id: string,request: number,now: number,target: any)
  model:SetAttribute("Ready_KcmDash",r.dash.cooldownAt)
  return true,"Accepted"
 end
-function S.StudioResetCooldowns(p: Player,refill: boolean?)
+function S.ResetCooldowns(p: Player)
+ local r=records[tostring(p.UserId)]
+ if not r then return end
+ r.dash.cooldownAt=0
+ if runtime and r.token then runtime.ResetCooldown(r.token) end
+end
+function S.StudioRefill(p: Player)
  if not game:GetService("RunService"):IsStudio() then return end
  local r=records[tostring(p.UserId)]
- if r then r.dash.cooldownAt=0;if runtime and r.token then
-  runtime.ResetCooldown(r.token)
-  if refill then runtime.CreditChakra(r.token,math.max(0,900+100*Stats.Get(p).Level-(runtime.Chakra(r.token) or 0))) end
- end end
+ if r and runtime and r.token then
+  runtime.CreditChakra(r.token,math.max(0,900+100*Stats.Get(p).Level-(runtime.Chakra(r.token) or 0)))
+ end
 end
 function S.StudioEnableRikudo(_p: Player): (boolean,string)
  return false,"SixPathsDisabled"
@@ -80968,11 +81000,13 @@ function S.Remove(p: Player)
   records[p]=nil
  end
 end
-function S.StudioResetCooldowns(p: Player)
- if not game:GetService("RunService"):IsStudio() then return end
+function S.ResetCooldowns(p: Player)
+ retained[tostring(p.UserId)]=nil
  local r=records[p];if not r then return end
  r.state.cooldownAt=0;r.state.threeHeadAt=0
- if r.state.active and not r.state.active.buff then r.state.active=nil end
+ if r.state.active and not r.state.active.buff then
+  events(r,Form.update(r.state,workspace:GetServerTimeNow(),false))
+ end
  if r.model then r.model:SetAttribute("Ready_KuramaForm",0);r.model:SetAttribute("KuramaLocked",Form.isLocked(r.state)) end
 end
 function S.Reset()
@@ -81781,7 +81815,6 @@ function S.Update(now:number)
 end
 function S.Remove(p:Player) local r=records[p];if r then S.Visual:Fire({kind="KuramaThreeHeadEnd",caster=r.model});records[p]=nil end end
 function S.Reset() for p in records do S.Remove(p) end end
-function S.StudioResetCooldowns(p:Player) if game:GetService("RunService"):IsStudio() then Kurama.StudioResetCooldowns(p) end end
 return S
 ]]></ProtectedString>
 						<string name="ScriptGuid">{61AA9AEA-AEAF-4B66-9645-2F04DA46B47B}</string>
@@ -86068,8 +86101,9 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 		Field.hide(source,"clone",true)
 		task.delay(3,function() Field.hide(source,"clone",false) end)
 	elseif id=="KakashiDive" then
+		source:SetAttribute("KakashiDiveAt",now)
 		source:SetAttribute("KakashiBuried",true);Fighters.RefreshWalkSpeed(source);Field.hide(source,"dive",true)
-		task.delay(6,function() if current() and source:GetAttribute("Ready_KakashiDive")==ready then emerge(source,rank) end end)
+		task.delay(6,function() if current() and source:GetAttribute("KakashiDiveAt")==now then emerge(source,rank) end end)
 	elseif id=="KakashiEmerge" then emerge(source,rank)
 	elseif id=="KakashiGenjutsu" and victim then
 		Field.illusion(victim,now)
@@ -339126,11 +339160,18 @@ function Arena.step(now:number):boolean
    heal(p,.03*dt,0)
   end
   if h.Health>0 and pickup and now>=scrollAt and (root.Position-pickup).Magnitude<=6 and not m:GetAttribute("ObitoPhase") then
-   m:SetAttribute("ArenaBuff",if buff==3 then nil else buff)
-   m:SetAttribute("ArenaBuffUntil",now+A.PickupTime)
-   if buff==3 then heal(p,.4,0) end
-   require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
+   -- Claim first so a single scroll cannot refresh two overlapping heroes.
    schedule(scrollAt)
+   if buff==A.RefreshScroll then
+    require(script.Parent.AbilityService).ResetCooldowns(p)
+    m:SetAttribute("ArenaRefreshAt",now)
+   elseif buff==A.HealScroll then
+    heal(p,.4,0)
+   else
+    m:SetAttribute("ArenaBuff",buff)
+    m:SetAttribute("ArenaBuffUntil",now+A.PickupTime)
+    require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
+   end
   end
  end
  if dirty and now>=nextPublish then nextPublish=now+.5;publish() end

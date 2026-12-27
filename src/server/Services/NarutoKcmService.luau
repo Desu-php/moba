@@ -263,13 +263,18 @@ function S.TryCast(p: Player,id: string,request: number,now: number,target: any)
  model:SetAttribute("Ready_KcmDash",r.dash.cooldownAt)
  return true,"Accepted"
 end
-function S.StudioResetCooldowns(p: Player,refill: boolean?)
+function S.ResetCooldowns(p: Player)
+ local r=records[tostring(p.UserId)]
+ if not r then return end
+ r.dash.cooldownAt=0
+ if runtime and r.token then runtime.ResetCooldown(r.token) end
+end
+function S.StudioRefill(p: Player)
  if not game:GetService("RunService"):IsStudio() then return end
  local r=records[tostring(p.UserId)]
- if r then r.dash.cooldownAt=0;if runtime and r.token then
-  runtime.ResetCooldown(r.token)
-  if refill then runtime.CreditChakra(r.token,math.max(0,900+100*Stats.Get(p).Level-(runtime.Chakra(r.token) or 0))) end
- end end
+ if r and runtime and r.token then
+  runtime.CreditChakra(r.token,math.max(0,900+100*Stats.Get(p).Level-(runtime.Chakra(r.token) or 0)))
+ end
 end
 function S.StudioEnableRikudo(_p: Player): (boolean,string)
  return false,"SixPathsDisabled"

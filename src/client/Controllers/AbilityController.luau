@@ -49,6 +49,7 @@ local corrections: { [string]: number } = {}
 local correctionModel: Model? = nil
 -- Corrections bridge replication latency; replicated deadlines remain authoritative after that window.
 local correctionUntil = 0
+local correctionRefreshAt: number? = nil
 local lastReason = ""
 local rejection: string? = nil
 local rejectionUntil=0
@@ -105,7 +106,7 @@ function Controller.Cooldown(id: string): (number,number)
 	if id=="RinneRebirth" and Players.LocalPlayer:GetAttribute("NarakaRound")==model:GetAttribute("RoundId") then deadline=Players.LocalPlayer:GetAttribute("NarakaRebirthReady") end
 	local now=workspace:GetServerTimeNow()
 	local replicated=if typeof(deadline)=="number" then deadline else 0
-	local finish=math.max(replicated,if correctionModel==model and now<correctionUntil then corrections[id] or 0 else 0)
+	local finish=math.max(replicated,if correctionModel==model and now<correctionUntil and correctionRefreshAt==model:GetAttribute("ArenaRefreshAt") then corrections[id] or 0 else 0)
 	local left=finish-now
 	if left<=0 then return 0,0 end
 	if id=="RinneRebirth" then return left,Nagato.Spells.RinneRebirth.cd end
@@ -863,7 +864,7 @@ function Controller.Start()
 		end
 		if not message.accepted then heldEntry=nil end
 		if message.accepted and pendingAbility=="ObitoTravel" and selectingCommand=="ObitoTravel" then finishSelection() end
-		pendingId = 0; pendingAbility=nil; if not message.accepted then clearUpgrades() end; correctionModel = message.character; corrections = message.ready; correctionUntil = workspace:GetServerTimeNow() + 1.5
+		pendingId = 0; pendingAbility=nil; if not message.accepted then clearUpgrades() end; correctionModel = message.character; corrections = message.ready; correctionRefreshAt=message.refreshAt; correctionUntil = workspace:GetServerTimeNow() + 1.5
 		local reasons: { [string]: string } = { Window="Окно усиления закрыто", Rank="Нужен следующий ранг Расенгана", FormAdapterUnverified="Усиления доступны в обычной форме", Unlearned="Способность не изучена", Rikudo="Нужен активный Рикудо", Hagoromo="Требуется дар Хагоромо", Chakra="Недостаточно чакры Курамы", Form="Недоступно в текущей форме", Range="Слишком далеко", Blocked="Путь перекрыт", Ground="Выберите устойчивую поверхность", Busy = "Дождитесь завершения действия", Cooldown = "Способность восстанавливается",
 			OutOfSight = "Цель вне поля зрения команды", Unavailable = "Сейчас недоступно", RateLimited = "Слишком часто", Replay = "Запрос уже обработан", Mana = "Недостаточно маны",
 			Level = "Требуется уровень 4", Target = "Выберите доступного врага", Stunned="Вы под контролем", Unsupported = "Ещё не доступно", UnsupportedTarget = "Эта ветка ещё не доступна" }

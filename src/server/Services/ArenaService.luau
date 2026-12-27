@@ -249,11 +249,18 @@ function Arena.step(now:number):boolean
    heal(p,.03*dt,0)
   end
   if h.Health>0 and pickup and now>=scrollAt and (root.Position-pickup).Magnitude<=6 and not m:GetAttribute("ObitoPhase") then
-   m:SetAttribute("ArenaBuff",if buff==3 then nil else buff)
-   m:SetAttribute("ArenaBuffUntil",now+A.PickupTime)
-   if buff==3 then heal(p,.4,0) end
-   require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
+   -- Claim first so a single scroll cannot refresh two overlapping heroes.
    schedule(scrollAt)
+   if buff==A.RefreshScroll then
+    require(script.Parent.AbilityService).ResetCooldowns(p)
+    m:SetAttribute("ArenaRefreshAt",now)
+   elseif buff==A.HealScroll then
+    heal(p,.4,0)
+   else
+    m:SetAttribute("ArenaBuff",buff)
+    m:SetAttribute("ArenaBuffUntil",now+A.PickupTime)
+    require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
+   end
   end
  end
  if dirty and now>=nextPublish then nextPublish=now+.5;publish() end

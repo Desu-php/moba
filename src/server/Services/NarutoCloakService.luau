@@ -118,8 +118,7 @@ function S.Update(now:number)
 end
 function S.Remove(p:Player) local r=records[p];if r then events(r,Domain.close(r.state));records[p]=nil end end
 function S.Reset() for p in records do S.Remove(p) end end
-function S.StudioResetCooldowns(p:Player)
- if not game:GetService("RunService"):IsStudio() then return end
+function S.ResetCooldowns(p:Player)
  local r=records[p];if r then r.state.cooldownAt=0;r.state.cancelAt=0;publish(r) end
 end
 return S

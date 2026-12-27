@@ -1,7 +1,8 @@
 --!strict
 local A = {
  Duration=600, Final=60, Rest=7, SpawnShield=2, PickupTime=12, Warning=5,
- Scrolls={"Огонь","Ветер","Исцеление","Молния","Защита"},
+ Scrolls={"Огонь","Ветер","Исцеление","Молния","Защита","Обновление"},
+ HealScroll=3, RefreshScroll=6,
  Titles={[2]="Чунин",[3]="Джонин",[5]="Анбу",[7]="Каге",[10]="Легендарный шиноби",[15]="Бог шиноби"},
  Combos={"","Double Kill","Triple Kill","Quadra Kill","Penta Kill","Massacre"},
 }

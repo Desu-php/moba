@@ -8,6 +8,25 @@ for (const file of sources()) {
   const item = find(root, file.path)
   if (!item || sourceOf(xml, item) !== file.source) throw new Error('Sync map first: ' + file.path.join('/'))
 }
+if (process.argv.includes('--refresh')) {
+  let solo = xml
+  for (const [from, to] of [
+    ['Roster.connectedCount(members)<2', 'Roster.connectedCount(members)<1'],
+    ['eligible<2 and current.phase', 'eligible<1 and current.phase'],
+    ['buff=math.random(1,#A.Scrolls)', 'buff=A.RefreshScroll'],
+    ['lastStep+A.interval(A.Duration)', 'lastStep+7'],
+  ]) {
+    if (solo.split(from).length !== 2) throw new Error('Check Arena refresh fixture: ' + from)
+    solo = solo.replace(from, to)
+  }
+  const qa = sync(solo, [
+    { path: ['ServerScriptService', 'RefreshQA'], cls: 'Script', source: readFileSync('tests/ArenaRefresh.server.luau', 'utf8') },
+  ])
+  mkdirSync('build/arena', { recursive: true })
+  writeFileSync('build/arena/RefreshQA.rbxlx', qa)
+  console.log('Verified release sources. Generated build/arena/RefreshQA.rbxlx')
+  process.exit(0)
+}
 const timing = 'Duration=600, Final=60'
 if (xml.split(timing).length !== 2) throw new Error('Check ArenaRules duration')
 const qa = sync(xml.replace(timing, 'Duration=23, Final=6'), [

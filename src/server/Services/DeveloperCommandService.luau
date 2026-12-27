@@ -10,8 +10,7 @@ local Progression=require(script.Parent.HeroProgressionService)
 local Rules=require(Shared.Game.ProgressionRules).configure(require(Shared.Config.ProgressionConfig),require(Shared.Config.ItemConfig).Items)
 local Naruto=require(script.Parent.NarutoAbilityService)
 local Kcm=require(script.Parent.NarutoKcmService)
-local Kurama=require(script.Parent.NarutoKuramaService)
-local Ranged=require(script.Parent.NarutoRangedService)
+local Ability=require(script.Parent.AbilityService)
 local Gama=require(script.Parent.GamakichiService)
 local Service={}
 local noCooldown: {[Player]: boolean}={}
@@ -19,28 +18,15 @@ local requests: {[Player]: number}={}
 local started=false
 local help="level 30 — уровень\nnocd on / nocd off — убрать / вернуть КД героя\nrefresh — восстановить HP, чакру и все КД один раз\nsolo — начать тест одному • help — команды"
 local function cooldowns(player: Player, includeSummon: boolean?)
- player:SetAttribute("NarakaRebirthReady",0)
- if player:GetAttribute("HeroId")=="Sasuke" then table.clear(require(script.Parent.SasukeAbilityService).Ready(player)) end
- local s=Naruto.Get(player)
- if s then
-  s.q.cooldownAt=0;s.clones.cooldownAt=0;s.sage.cooldownAt=0;s.gama.cooldownAt=0;s.meditationRecallAt=0
-  table.clear(s.variants.cooldowns);s.nextPublish=0
- end
- -- nocd is a hero testing aid. Autonomous summons keep their combat cadence.
- -- Only an explicit one-shot refresh resets the toad's independent cooldowns.
+ Ability.ResetCooldowns(player)
+ if not includeSummon then return end
+ Kcm.StudioRefill(player)
  local toad=Gama.Get(player)
- if includeSummon and toad then toad.spells.oilReady=0;toad.spells.chopReady=0 end
- local ranged=Ranged.Inspect(player);if ranged then table.clear(ranged.cooldowns) end
- Kcm.StudioResetCooldowns(player,includeSummon);Kurama.StudioResetCooldowns(player);require(script.Parent.KuramaBombService).StudioResetCooldowns(player)
- for _,name in {"NarutoExtraRasenganService","NarutoCloakService","NarutoThreeHeadService"} do
-  local module=script.Parent:FindFirstChild(name);if module then (require(module) :: any).StudioResetCooldowns(player) end
- end
+ if toad then toad.spells.oilReady=0;toad.spells.chopReady=0 end
  local model=player.Character
  if model then
-  for name in model:GetAttributes() do
-   local summonSpell=name=="Ready_GamakichiOil" or name=="Ready_GamakichiChop"
-   if string.sub(name,1,6)=="Ready_" and (includeSummon or not summonSpell) then model:SetAttribute(name,0) end
-  end
+  model:SetAttribute("Ready_GamakichiOil",0)
+  model:SetAttribute("Ready_GamakichiChop",0)
  end
 end
 function Service.Execute(player: Player,raw: any): (boolean,string)

@@ -4,7 +4,7 @@ local Shared=game.ReplicatedStorage.Shared
 local A=require(Shared.Game.ArenaRules)
 local origin=require(Shared.Config.MapConfig).Origin+Vector3.yAxis
 local Scene={}
-local colors={"ff6842","75e9f4","88ef88","ffda56","c897ff"}
+local colors={"ff6842","75e9f4","88ef88","ffda56","c897ff","ff79bd"}
 local function part(parent:Instance,name:string,size:Vector3,cf:CFrame,color:string,shape:string):Part
  local p=Instance.new("Part")
  p.Name=name

@@ -107,6 +107,6 @@ function S.Reset()
  for p in casts do finish(p) end
  for p in cooldowns do clearCooldown(p) end
 end
-S.StudioResetCooldowns=clearCooldown
+S.ResetCooldowns=clearCooldown
 function S.Start(h:Hooks) hooks=h end
 return S

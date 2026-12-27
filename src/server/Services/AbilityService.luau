@@ -110,7 +110,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 			end
 		end
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
-			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,direction=direction,ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
+			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,direction=direction,refreshAt=player.Character and player.Character:GetAttribute("ArenaRefreshAt"),ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
 		if ok and player.Character then
 			player.Character:SetAttribute("ForestRevealUntil",now+2)
@@ -188,6 +188,23 @@ function Ability.HandleRequest(player: Player,...: any): (boolean,string)
 	if not match or not Protocol.accepts(match.roundId,args[args.n]) then return false,"StaleRound" end
 	return Ability.TryCast(player,table.unpack(args,1,args.n-1))
 end
+-- Server only. Leave active casts, resources and autonomous summon attacks alone.
+function Ability.ResetCooldowns(player: Player)
+ local model=player.Character
+ if not model then return end
+ local hero=player:GetAttribute("HeroId")
+ if hero=="OrangeNinja" then Naruto.ResetCooldowns(player)
+ elseif hero=="Sasuke" then table.clear(Sasuke.Ready(player))
+ elseif hero=="Nagato" then player:SetAttribute("NarakaRebirthReady",0) end
+ for name,value in model:GetAttributes() do
+  if string.sub(name,1,6)=="Ready_" and value~=0
+   and name~="Ready_GamakichiOil" and name~="Ready_GamakichiChop"
+   and name~="Ready_AodaBind" and name~="Ready_AodaGuardSelf" then
+   model:SetAttribute(name,0)
+  end
+ end
+end
+
 function Ability.Reset() Itachi.Reset();Neji.Reset();Zabuza.Reset();Guy.Reset();Naruto.Reset();Sasuke.Reset();Nagato.Reset();Kakashi.Reset();Obito.Reset();Madara.Reset() end
 -- The HUD can first open a spell book halfway through a shared or rank-dependent
 -- cooldown. Record the window when the authoritative deadline changes.

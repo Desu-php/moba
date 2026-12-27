@@ -401,8 +401,9 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 		Field.hide(source,"clone",true)
 		task.delay(3,function() Field.hide(source,"clone",false) end)
 	elseif id=="KakashiDive" then
+		source:SetAttribute("KakashiDiveAt",now)
 		source:SetAttribute("KakashiBuried",true);Fighters.RefreshWalkSpeed(source);Field.hide(source,"dive",true)
-		task.delay(6,function() if current() and source:GetAttribute("Ready_KakashiDive")==ready then emerge(source,rank) end end)
+		task.delay(6,function() if current() and source:GetAttribute("KakashiDiveAt")==now then emerge(source,rank) end end)
 	elseif id=="KakashiEmerge" then emerge(source,rank)
 	elseif id=="KakashiGenjutsu" and victim then
 		Field.illusion(victim,now)

@@ -5,6 +5,8 @@ local Match=require("../src/shared/Game/MatchState")
 local Gear=require("../src/shared/Game/EquipmentRules")
 local Rewards=require("../src/shared/Game/RewardRules")
 local Ledger=require("../src/shared/Game/RewardLedger")
+assert(#A.Scrolls==6 and A.Scrolls[A.RefreshScroll]=="Обновление")
+assert(A.Scrolls[A.HealScroll]=="Исцеление")
 local lobby=Roster.new({"Blue","Red"},5)
 for i=1,10 do assert(Roster.join(lobby,i)) end
 assert(not Roster.setMode(lobby,2,"Arena"))
