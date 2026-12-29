@@ -132,7 +132,13 @@ local function run()
  assert(assert(pool.Get(a)).clones.cooldownAt==0 and rig(a):GetAttribute("Ready_ShadowClones")==0,"refresh clone cooldown")
  ack:Destroy()
  waitFor("lobby",function()return f:GetAttribute("RoundId")==3 and f:GetAttribute("Phase")=="WaitingForPlayers" end)
- assert(teams.Host()==host)
+ -- Visitors are assigned on arrival in Konoha. A full replay must retain
+ -- the match host (checked above), but a new queue has its own first visitor.
+ waitFor("four returning visitors and published host",function()
+  local visitor=teams.Host()
+  return visitor and table.find(group,visitor) and visitor:GetAttribute("InVillage")
+    and lobby:GetAttribute("Host")==visitor.UserId and teams.Count()==4
+ end)
  queue("SingleLane")
  local match=assert(teams.GetState())
  assert(match.teams.Blue.count==2 and match.teams.Red.count==2,"Expected balanced 2v2 after replay")
