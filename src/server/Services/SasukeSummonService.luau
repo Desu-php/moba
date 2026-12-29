@@ -179,7 +179,7 @@ end
 local function hunt(s:any,now:number,dt:number)
  local target=s.target
  local tr=if target then target:FindFirstChild("HumanoidRootPart") else nil
- if not target or not tr or not tr:IsA("BasePart") or not Damage.CanDamage(s.model,target) then
+ if not target or not tr or not tr:IsA("BasePart") or not Targeting.canTrack(s.model,target) then
   Navigation.Stop(s.model)
   return
  end

@@ -305,18 +305,19 @@ function Arena.step(now:number):boolean
    m:SetAttribute("ArenaBuff",nil)
    refreshSpeed(m)
   end
-  if m:GetAttribute("ObitoRealm") or m:GetAttribute("KakashiDimension") then continue end
+  local inRoom=m:GetAttribute("ObitoRealm") or m:GetAttribute("KakashiDimension")
   local delta=(root.Position-origin)*Vector3.new(1,0,1)
-  if delta.Magnitude>radius+1 or root.Position.Y<origin.Y-8 then
+  if not inRoom and (delta.Magnitude>radius+1 or root.Position.Y<origin.Y-8) then
    local offset=if delta.Magnitude>0 then delta.Unit*(zone-6) else Vector3.zero
    m:PivotTo(CFrame.new(origin+offset+Vector3.yAxis*4))
   end
-  if deadline-now<=A.Final and delta.Magnitude>zone then
+  if A.outside(m,deadline-now,delta.Magnitude,zone) then
    h.Health=math.max(0,h.Health-h.MaxHealth*.09*dt)
    m:SetAttribute("ArenaCombat",now+A.Rest)
-  elseif ((m:GetAttribute("ArenaCombat") :: number?) or 0)<=now and h.Health<h.MaxHealth then
+  elseif not inRoom and ((m:GetAttribute("ArenaCombat") :: number?) or 0)<=now and h.Health<h.MaxHealth then
    heal(m,.03*dt,0)
   end
+  if inRoom then continue end
   if h.Health>0 then
    if bot then
     if loot.auto(nil,m,root.Position,now,bot.profile) then bot.recalculate() end

@@ -165,7 +165,7 @@ local function dragon(c:any,pet:Pet,first:Model,point:Vector3)
 			local now=clock()
 			if now>=startAt+spec.duration then break end
 			local pos=root.Position
-			if now>=scanAt or (target and not target.Parent) then
+			if now>=scanAt or (target and not Targeting.canTrack(c.source,target)) then
 				target=Targeting.choose(c.source,pos,target,profile)
 				spirit:SetAttribute("SummonTarget",if target then target.Name else "")
 				scanAt=now+spec.scan
@@ -367,9 +367,10 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 				model:SetAttribute("SummonTarget",if target then target.Name else "")
 			end
 			local chosen=target
-			if chosen and (not chosen.Parent or not Damage.CanDamage(model,chosen)) then
+			if chosen and not Targeting.canTrack(model,chosen) then
 				if walkingStatue then Navigation.Stop(model) end
 				target=nil;chosen=nil
+				model:SetAttribute("SummonTarget","")
 			end
 			if chameleon and hp.Health<hp.MaxHealth and not pet.used.Hide then
 				pet.used.Hide=true

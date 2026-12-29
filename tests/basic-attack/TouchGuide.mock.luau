@@ -73,6 +73,7 @@ local config = require("../src/shared/Config/CombatConfig")
 storage.Shared = {
 	Config={CombatConfig=config, DebugConfig={}, KuramaAvatarConfig=require("../src/shared/Config/KuramaAvatarConfig")},
 	Combat={
+		EnemyVisibility=require("../src/shared/Combat/EnemyVisibility"),
 		AbilityReach=require("../src/shared/Combat/AbilityReach"),
 		CombatProtocol=require("../src/shared/Combat/CombatProtocol"),
 		BasicAttackRules=require("../src/shared/Combat/BasicAttackRules"),

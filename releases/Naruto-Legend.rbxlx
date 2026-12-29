@@ -8917,6 +8917,7 @@ local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Rules = require(Shared.Combat.BasicAttackRules)
 local Reach = require(Shared.Combat.AbilityReach)
+local EnemyVisibility = require(Shared.Combat.EnemyVisibility)
 local BodyPick = require(script.Parent.AbilityBodyPick)
 local Selection = require(Shared.Combat.MeleeSelection)
 local Fountain = require(Shared.Game.FountainZone)
@@ -9135,6 +9136,9 @@ function Targeting.Geometry(id: string): (BasePart?, number, number)
 	if id=="SasukeGenjutsu" and model and model:GetAttribute("SasukeMode")==3 then range=500 end
 	return if root and root:IsA("BasePart") then root else nil, Units.toStuds(range), Units.toStuds(radius)
 end
+local function guarded(model: Model): boolean
+	return EnemyVisibility.guarded(model,workspace:GetServerTimeNow()) or Fountain.Protects(model)
+end
 local function aimDistance(id: string, model: Model?, delta: Vector3, range: number): number
 	if id ~= "Neji64" then return Reach.distance(model, delta) end
 	local radius = Reach.radius(model)
@@ -9163,7 +9167,7 @@ local function assistedHit(id: string, point: Vector2?): BodyPick.Hit?
 		local kind = Identity.targetKind(model)
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and (heroOnly(id) or (kind ~= "Minion" and kind ~= "Summon")) then return nil end
-		if Visibility.hidden(model) and model:GetAttribute("TeamId")~=team then return nil end
+		if model:GetAttribute("TeamId")~=team and (guarded(model) or Visibility.hidden(model)) then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
 		if aimDistance(id, model, root.Position - (origin :: BasePart).Position, range) > range then return nil end
@@ -9253,7 +9257,7 @@ local function evaluateHit(id: string, hit: BodyPick.Hit): (any, string?, Vector
 		local ownTeam = Players.LocalPlayer:GetAttribute("TeamId")
 		local caster = Players.LocalPlayer.Character
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
-			or (targetModel:GetAttribute("TeamId")~=ownTeam and Visibility.hidden(targetModel))
+			or (targetModel:GetAttribute("TeamId")~=ownTeam and (guarded(targetModel) or Visibility.hidden(targetModel)))
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local role = Identity.targetKind(targetModel)
@@ -9361,7 +9365,7 @@ local function nearest(id: string, origin: Vector3, range: number, ally: boolean
 		if not hp or hp.Health <= 0 or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled")
 			or model:GetAttribute("IsDestroyed") or model:GetAttribute("ObitoPhase")
 			or (caster and model:GetAttribute("ObitoRealm") ~= caster:GetAttribute("ObitoRealm"))
-			or (not ally and Visibility.hidden(model)) then continue end
+			or (not ally and (guarded(model) or Visibility.hidden(model))) then continue end
 		-- ScreenPointToRay takes coordinates relative to the same inset as touch.
 		local projected, onScreen = camera:WorldToScreenPoint(root.Position)
 		if not onScreen or workspace:Raycast(origin, offset, terrainParams()) then continue end
@@ -9381,8 +9385,7 @@ function Targeting.MeleeEligible(target: Model): boolean
 	if team ~= nil and target:GetAttribute("TeamId") == team then return false end
 	local round = caster:GetAttribute("RoundId")
 	if round ~= nil and target:GetAttribute("RoundId") ~= round then return false end
-	local guardUntil = target:GetAttribute("NejiGuardUntil") :: number?
-	if guardUntil and guardUntil > workspace:GetServerTimeNow() then return false end
+	if guarded(target) then return false end
 	if target:GetAttribute("EntityKind") == "Summon" and not (
 		target:GetAttribute("AutonomousSummon") or target:GetAttribute("MadaraGunbaiBarrier")
 		or target:GetAttribute("NativeNarutoClone") or target:GetAttribute("NativeMeditationClone")
@@ -9392,9 +9395,8 @@ function Targeting.MeleeEligible(target: Model): boolean
 	return not target:GetAttribute("CombatDisabled") and not target:GetAttribute("IsDestroyed")
 		and not Visibility.hidden(target)
 		and not target:GetAttribute("ObitoPhase") and caster:GetAttribute("ObitoRealm") == target:GetAttribute("ObitoRealm")
-		and not target:GetAttribute("MadaraGuardActive") and not target:FindFirstChildOfClass("ForceField")
+		and not target:FindFirstChildOfClass("ForceField")
 		and not target:GetAttribute("ProtectedByTowers") and not target:GetAttribute("ProtectedByPreviousTower")
-		and not Fountain.Protects(target)
 end
 
 -- A lock belongs to two specific lives. Never reacquire a returning hero
@@ -12061,8 +12063,7 @@ function Preview.selectable(target: Model, fresh: boolean?): boolean
 	if not own or not aiming(own) or Identity.targetKind(target) ~= "Hero"
 		or (not Identity.cloneOwnerId(target) and not Players:GetPlayerFromCharacter(target) and not target:GetAttribute("TrainingBotId")) or not target:GetAttribute("TeamId")
 		or own:GetAttribute("TeamId") == target:GetAttribute("TeamId")
-		or target:GetAttribute("CombatDisabled") or target:GetAttribute("MadaraGuardActive")
-		or ((target:GetAttribute("NejiGuardUntil") or 0) :: number) > workspace:GetServerTimeNow()
+		or target:GetAttribute("CombatDisabled") or Visibility.guarded(target,workspace:GetServerTimeNow())
 		or target:FindFirstChildOfClass("ForceField") or Fountain.Protects(target) then return false end
 	return Preview.presentation(target, fresh) == 0
 end
@@ -18768,8 +18769,57 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 	local siege=effect(5,"Siege","Осада",Color3.fromRGB(255,153,111),teamDuration)
 	local sky=effect(6,"Scroll1","Небо",View.Gold,config.ScrollDuration)
 	local earth=effect(7,"Scroll2","Земля",View.Gold,config.ScrollDuration)
+	-- SingleLane only. Share the forest panel, its scale and its round cleanup.
+	local hint: Frame? = nil
+	local message: TextLabel? = nil
+	if valley then
+		local row=View.frame(stack,"ValleyTip",UDim2.fromOffset(158,37),UDim2.new())
+		row.BackgroundColor3=View.Ink
+		row.Visible=false
+		View.round(row,6)
+		View.border(row,View.Brass)
+		local text=View.label(row,"Advice",UDim2.fromOffset(146,31),UDim2.fromOffset(6,3),14)
+		text.TextWrapped=true
+		View.fit(text,14)
+		hint,message=row,text
+	end
+	local focused=false
+	local opened=false
+	local shownBoss=false
+	local untilAt=0
+	local function advise(team:string,now:number,serpent:boolean)
+		if not hint or not message then return end
+		hint.Visible=false
+		if viewer:GetAttribute("ShopOpen") or viewer:GetAttribute("StatsOpen") then return end
+		local towers=stage.map:FindFirstChild("Towers")
+		if not towers then return end
+		for _,tower in towers:GetChildren() do
+			if tower:GetAttribute("TeamId")==team or tower:GetAttribute("EntityKind")~="Tower" then continue end
+			if tower:GetAttribute("TowerFocus")==viewer.UserId and not tower:GetAttribute("IsDestroyed") then
+				if not focused then
+					focused=true
+					untilAt=now+4
+					I18n.set(message,"Башня целится в тебя. Выйди из круга!")
+				end
+				hint.Visible=untilAt>now
+				return
+			end
+			if focused then focused=false;untilAt=0 end
+			if not opened and tower:GetAttribute("IsDestroyed") then
+				opened=true
+				untilAt=now+5
+				I18n.set(message,"Трон открыт. Стражи не держат щит.")
+			end
+		end
+		if serpent and not shownBoss and now>=untilAt then
+			shownBoss=true
+			untilAt=now+5
+			I18n.set(message,"Победи Змея для лечения команды.")
+		end
+		hint.Visible=untilAt>now
+	end
 	stack.Visible=false
-	return function(me:Model?,team:string?,scenery:Instance,now:number)
+	return function(me:Model?,team:string?,scenery:Instance,now:number,serpent:boolean)
 		local hp=if me then me:FindFirstChildOfClass("Humanoid") else nil
 		if not me or not team or not hp or hp.Health<=0 then stack.Visible=false;return end
 		local function scroll(name:string):number
@@ -18783,6 +18833,7 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 		siege(deadline(workspace,"Siege"..team)-now)
 		sky(scroll("Scroll1"))
 		earth(scroll("Scroll2"))
+		if valley then advise(team,now,serpent) end
 		stack.Visible=true
 	end
 end
@@ -18915,6 +18966,7 @@ local function mount(stage:Rounds.Field)
 			end
 		end
 		drawLeash(view)
+		local serpent=false
 		for part,text in labels do
 			-- BillboardGui.MaxDistance measures from the elevated lens.
 			text.Visible=(part.Position-origin).Magnitude<=64 and Visibility.visibleAt(part.Position)
@@ -18927,6 +18979,7 @@ local function mount(stage:Rounds.Field)
 				I18n.set(text, title..(if progress then "  "..progress.."%" elseif left>0 then "  "..left.." с" else ""))
 			else
 				local kind=part:GetAttribute("Kind")
+				if kind=="CaveSerpent" and not part:GetAttribute("SpawnAt") then serpent=true end
 				local name=if typeof(kind)=="string" and profiles[kind] then profiles[kind].name else ""
 				I18n.set(text, if spawnAt>now then name.."  "..math.ceil(spawnAt-now).." с" else "")
 			end
@@ -18951,7 +19004,7 @@ local function mount(stage:Rounds.Field)
 		for obj in faded do if obj.Parent then obj.LocalTransparencyModifier=0 end end
 		table.clear(faded)
 		local me=viewer.Character
-		updateStatus(me,team,scenery,now)
+		updateStatus(me,team,scenery,now,serpent)
 		if not me then return end
 		local pos=me:GetPivot().Position
 		local toEye=eye-pos
@@ -48513,6 +48566,7 @@ function UI.mount(state:Instance)
   local buff=m and m:GetAttribute("ArenaBuff")
   local t=(state:GetAttribute("NoticeAt") :: number?) or 0
   I18n.set(hint, if respawn then "Возрождение через "..math.max(0,math.ceil(respawn-now))
+   elseif m and A.outside(m,left,0,0) then "Камуи вне круга! Вернись на арену."
    elseif m and now-(m:GetAttribute("ArenaRefreshAt") or -math.huge)<2 then "Перезарядка техник сброшена"
    elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil((m:GetAttribute("ArenaBuffUntil") or 0)-now)).." с"
    elseif kind and state:GetAttribute("ScrollPosition") then "Свиток  ·  "..A.Scrolls[kind]..(if due>now then " через "..math.ceil(due-now).." с" else " доступен")
@@ -52244,6 +52298,10 @@ return entries
 <ProtectedString name="Source"><![CDATA[--!strict
 -- en | es | pt | fr | de | it | pl | tr | id | vi | th | ja | ko | zh-cn | zh-tw | ar | hi
 local entries: {[string]:string} = {
+	["Камуи вне круга! Вернись на арену."] = "Kamui is outside the ring! Return to the arena.|¡Kamui está fuera del círculo! Vuelve a la arena.|Kamui está fora do círculo! Volte à arena.|Kamui est hors du cercle ! Reviens dans l’arène.|Kamui ist außerhalb des Kreises! Zurück in die Arena!|Kamui è fuori dal cerchio! Torna nell’arena.|Kamui jest poza kręgiem! Wróć na arenę.|Kamui çemberin dışında! Arenaya dön.|Kamui di luar lingkaran! Kembali ke arena.|Kamui ở ngoài vòng! Trở lại đấu trường.|คามุยอยู่นอกวง! กลับเข้าสนาม|神威は圏外！闘技場に戻ろう|카무이는 구역 밖입니다! 투기장으로 돌아가세요.|神威在圈外！返回竞技场。|神威在圈外！返回競技場。|كاموي خارج الدائرة! عُد إلى الساحة.|कामुई घेरे के बाहर है! अखाड़े में लौटो।",
+	["Башня целится в тебя. Выйди из круга!"] = "The tower is targeting you. Leave the ring!|¡La torre te apunta! Sal del círculo.|A torre mirou em você. Saia do círculo!|La tour te vise. Sors du cercle !|Der Turm zielt auf dich. Verlass den Kreis!|La torre ti punta. Esci dal cerchio!|Wieża w ciebie celuje. Wyjdź z kręgu!|Kule seni hedef aldı. Çemberden çık!|Menara membidikmu. Keluar dari lingkaran!|Trụ đang nhắm vào bạn. Ra khỏi vòng!|ป้อมเล็งคุณอยู่ ออกจากวง!|塔に狙われている！円の外へ|탑이 조준 중입니다. 원 밖으로 나가세요!|防御塔已瞄准你，快出圈！|防禦塔已瞄準你，快出圈！|البرج يستهدفك. اخرج من الدائرة!|मीनार का निशाना तुम हो। घेरे से निकलो!",
+	["Трон открыт. Стражи не держат щит."] = "The throne is open, even with guards alive.|El trono es vulnerable aunque queden guardias.|O trono está vulnerável mesmo com guardas vivos.|Le trône est vulnérable même si les gardes vivent.|Der Thron ist auch mit lebenden Wachen angreifbar.|Puoi colpire il trono anche con le guardie in vita.|Tron można atakować, nawet gdy strażnicy żyją.|Muhafızlar yaşasa da tahta saldırabilirsin.|Takhta bisa diserang meski penjaga masih hidup.|Có thể đánh ngai dù lính gác còn sống.|โจมตีบัลลังก์ได้แม้ผู้พิทักษ์ยังอยู่|守衛がいても玉座を攻撃できる|수호자가 살아 있어도 왕좌를 공격할 수 있습니다.|守卫还活着也能攻击王座。|守衛還活著也能攻擊王座。|يمكنك ضرب العرش حتى لو بقي الحراس أحياء.|रक्षकों के रहते भी सिंहासन पर वार करो।",
+	["Победи Змея для лечения команды."] = "Defeat the Serpent to heal your team.|Derrota a la Serpiente para curar al equipo.|Derrote a Serpente para curar a equipe.|Bats le Serpent pour soigner ton équipe.|Besiege die Schlange, um dein Team zu heilen.|Sconfiggi il Serpente per curare la squadra.|Pokonaj Węża, by leczyć drużynę.|Takımını iyileştirmek için Yılan’ı yen.|Kalahkan Ular untuk memulihkan tim.|Hạ Rắn để hồi máu cho đội.|โค่นงูเพื่อฟื้นพลังให้ทีม|大蛇を倒すと味方が回復する|뱀을 처치하면 팀이 회복됩니다.|击败巨蛇，为全队回血。|擊敗巨蛇，為全隊回血。|اهزم الأفعى لعلاج فريقك.|टीम को ठीक करने के लिए सर्प को हराओ।",
 	["Сближение"] = "Closing in|Acercándose|Aproximando|Approche|Annäherung|Avvicinamento|Podejście|Yaklaşıyor|Mendekat|Áp sát|เข้าประชิด|接近中|접근 중|接近中|接近中|اقتراب|पास जा रहे हैं",
 	["Вне дальности"] = "Out of range|Fuera de alcance|Fora de alcance|Hors de portée|Außer Reichweite|Fuori portata|Poza zasięgiem|Menzil dışında|Di luar jangkauan|Ngoài tầm|นอกระยะ|射程外|사거리 밖|超出范围|超出範圍|خارج المدى|पहुँच से बाहर",
 	["Промах"] = "Miss|Fallo|Errou|Raté|Verfehlt|Mancato|Pudło|Iska|Meleset|Trượt|พลาด|ミス|빗나감|未命中|未命中|إخفاق|चूक",
@@ -62860,6 +62918,13 @@ return A
 local Neji = require("../Abilities/NejiDefinitions")
 local Visibility = {}
 
+-- A guarded enemy stays visible but cannot be selected for a hostile cast.
+function Visibility.guarded(target: Model, now: number): boolean
+	return ((target:GetAttribute("ArenaShield") or 0) :: number)>now
+		or ((target:GetAttribute("NejiGuardUntil") or 0) :: number)>now
+		or target:GetAttribute("MadaraGuardActive")==true
+end
+
 local function unavailable(target: Model): boolean
 	return target:GetAttribute("ItachiSealed")==true or target:GetAttribute("NagatoHidden")==true
 		or target:GetAttribute("KakashiBuried")==true or target:GetAttribute("KakashiDimension")==true
@@ -70360,6 +70425,15 @@ end
 function A.zone(radius:number,left:number):number
  return radius*(.7+.3*math.clamp(left/A.Final,0,1))
 end
+-- The shared Kamui room has no safe area. A forced transfer never makes
+-- the victim pay for an opponent's cast. Phase still uses the field position.
+function A.outside(model:any,left:number,distance:number,zone:number):boolean
+ if left<=0 or left>A.Final then return false end
+ if model:GetAttribute("ObitoRealm") or model:GetAttribute("KakashiDimension") then
+  return model:GetAttribute("ObitoDimension")==true or model:GetAttribute("ArenaSelfKamui")==true
+ end
+ return distance>zone
+end
 function A.respawn(left:number):number
  return if left<=A.Final then 2 else 4
 end
@@ -70410,10 +70484,10 @@ end
 function A.active(model:any,kind:number,now:number):boolean
  return model:GetAttribute("ArenaBuff")==kind and (model:GetAttribute("ArenaBuffUntil") or 0)>now
 end
-function A.protected(model:any):boolean
+function A.protected(model:any,now:number?):boolean
  return (model:GetAttribute("SusanooForm") or 0)>0 or (model:GetAttribute("ItachiForm") or 0)>0
   or (model:GetAttribute("MadaraForm") or 0)>0 or model:GetAttribute("ObitoPhase")==true
-  or (model:GetAttribute("KyuinUntil") or 0)>workspace:GetServerTimeNow()
+  or (model:GetAttribute("KyuinUntil") or 0)>(now or workspace:GetServerTimeNow())
 end
 return table.freeze(A)
 ]]></ProtectedString>
@@ -75830,6 +75904,7 @@ local Targets = require(script.Parent.AbilityTargetService)
 local Structures = require(script.Parent.StructureService)
 local Teams = require(script.Parent.TeamService)
 local Policy = require(game.ReplicatedStorage.Shared.Abilities.CloneAutonomyPolicy)
+local Visibility = require(game.ReplicatedStorage.Shared.Combat.EnemyVisibility)
 
 local Grid = require(script.Parent.UnitGrid)
 local Targeting = {}
@@ -75872,6 +75947,13 @@ local function priority(t: Tactics, model: Model, kind: string, ownerDistance: n
 	return if kind=="Summon" then 240 else 320
 end
 
+-- Damage eligibility alone allows ground hits in ash and during clone concealment.
+-- Never use that permission to acquire or keep following an invisible unit.
+function Targeting.canTrack(actor: Model, target: Model): boolean
+	return not target:FindFirstChildOfClass("ForceField") and Damage.CanDamage(actor,target)
+		and not Visibility.hidden(actor,target)
+end
+
 function Targeting.choose(actor: Model, point: Vector3, current: Model?, profile: Profile, ownerPoint: Vector3?, counts: {[Model]: number}?, tactics: Tactics?): Model?
 	if not tactics then Grid.refresh(workspace:GetServerTimeNow()) end
 	local best: Model? = nil
@@ -75898,7 +75980,7 @@ function Targeting.choose(actor: Model, point: Vector3, current: Model?, profile
 			score = tier + distance + math.min(occupied,8)*2 - (if model==current then Policy.SwitchMargin else 0)
 		end
 		if score > bestScore or (score == bestScore and order >= bestOrder) then return end
-		if model:FindFirstChildOfClass("ForceField") or not Damage.CanDamage(actor, model) then return end
+		if not Targeting.canTrack(actor,model) then return end
 		if Targets.Visible(actor, model, point, root.Position) then
 			best, bestScore, bestOrder = model, score, order
 		elseif score < occludedScore or (score == occludedScore and order < occludedOrder) then
@@ -77336,13 +77418,12 @@ local function isCombatTarget(target: Model): boolean
 		or target:GetAttribute("KakashiSummon") == true
 end
 local function enemyTarget(attacker: Model, target: Model): boolean
-	if (target:GetAttribute("ArenaShield") or 0)>workspace:GetServerTimeNow() then return false end
+	if Visibility.guarded(target,workspace:GetServerTimeNow()) then return false end
 	if target:GetAttribute("ItachiSealed") then return false end
 	if (target:GetAttribute("ZabuzaHidden") or target:GetAttribute("ItachiHidden"))
 		and not Visibility.revealed(attacker,target) then return false end
 	return DamageService.CanAct(attacker) and DamageService.CanAct(target) and Teams.IsEnemy(attacker, target)
-		and ((target:GetAttribute("NejiGuardUntil") or 0) :: number)<=workspace:GetServerTimeNow()
-		and not target:GetAttribute("MadaraGuardActive") and not target:GetAttribute("ObitoPhase")
+		and not target:GetAttribute("ObitoPhase")
   and not target:GetAttribute("KakashiBuried") and not target:GetAttribute("NagatoHidden") and not FountainZone.Protects(target)
 		and isCombatTarget(target)
 		and target:GetAttribute("IsDestroyed") ~= true
@@ -77957,8 +78038,11 @@ function FighterStateService.SetWalkSpeed(character: Model, speed: number)
 	end
 end
 function FighterStateService.RefreshWalkSpeed(character:Model)
- local h=character:FindFirstChildOfClass("Humanoid")
- if h then FighterStateService.SetWalkSpeed(character,walkSpeeds[character] or h.WalkSpeed) end
+ -- A fresh NPC can receive its first slow during a stun. At that point
+ -- Humanoid.WalkSpeed is temporarily zero and the lock holds its base speed.
+ if character:FindFirstChildOfClass("Humanoid") then
+  FighterStateService.SetWalkSpeed(character,FighterStateService.GetWalkSpeed(character))
+ end
 end
 
 -- The guard volley and explosive kunai share one slow. Never shorten a
@@ -78620,7 +78704,7 @@ function Service.Update(now: number,delta: number)
    r.autoTarget = Targeting.choose(r.model, r.root.Position, r.autoTarget, toadProfile)
   end
   local target = r.autoTarget
-  if target and not Damage.CanDamage(r.model,target) then target=nil; r.autoTarget=nil end
+  if target and not Targeting.canTrack(r.model,target) then target=nil; r.autoTarget=nil end
   r.model:SetAttribute("SummonBehavior",if target then (if target:GetAttribute("EntityKind")=="Tower" then "Siege" else "Attack") else "Guard")
   r.model:SetAttribute("SummonTarget",if target then target.Name else "")
   if not target then Navigation.Stop(r.model);continue end
@@ -79311,7 +79395,7 @@ function Turtle.spawn(owner,player,rank,current)
     nextScan=now+.3
     target=Targeting.choose(m,root.Position,target,profile,owner:GetPivot().Position)
    end
-   if target and not Damage.CanDamage(m,target) then target=nil end
+   if target and not Targeting.canTrack(m,target) then target=nil end
    local goal=target or owner
    local dest=goal:FindFirstChild("HumanoidRootPart")
    if not dest then break end
@@ -79920,6 +80004,7 @@ local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRule
 local Field=require(script.Parent.KakashiField)
 local Damage=require(script.Parent.DamageService)
 local Targets=require(script.Parent.AbilityTargetService)
+local Targeting=require(script.Parent.SummonTargeting)
 local Illusions=require(script.Parent.ItachiIllusions)
 local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
 local Reach=require(game.ReplicatedStorage.Shared.Combat.AbilityReach)
@@ -80009,7 +80094,7 @@ function Summons.crow(s,point,rank,book,stats)
  local function active() return s.crowToken==token and s.current() end
  task.delay(if foe then 4 else 0,function()
   if not active() then return end
-  if foe and (not Damage.CanDamage(m,foe) or (foe:GetPivot().Position-s.f.root.Position).Magnitude>45) then foe=nil end
+  if foe and (not Targeting.canTrack(m,foe) or (foe:GetPivot().Position-s.f.root.Position).Magnitude>45) then foe=nil end
   local duration=(if foe then 6 else 10)+4*rank
   local clone=Field.summon(m,"Crow",1,foe,duration,.5 * AttackRules.cloneAttack(10 * stats.AttackDamageMultiplier, stats),stats.Agility,active)
   if not clone then return end
@@ -80019,7 +80104,7 @@ function Summons.crow(s,point,rank,book,stats)
    if not active() or not clone.Parent then return end
    local pos=clone:GetPivot().Position
    for _,t in Field.near(m,pos,31.25) do
-    if t:GetAttribute("EntityKind")~="Hero" or not Targets.Visible(clone,t,pos,t:GetPivot().Position) then continue end
+    if t:GetAttribute("EntityKind")~="Hero" or not Targeting.canTrack(clone,t) or not Targets.Visible(clone,t,pos,t:GetPivot().Position) then continue end
     for i=math.min(4,book),1,-1 do
      local id=D.Groups[D.GenjutsuSlot].ids[i]
      if (m:GetAttribute("Ready_"..id) or 0)>clock() or Reach.distance(t,pos-t:GetPivot().Position)>D.Spells[id].range/16 or not Illusions.available(t,id) then continue end
@@ -84558,6 +84643,7 @@ local Fighters = require(script.Parent.FighterStateService)
 local Life = require(script.Parent.CombatLifeService)
 local Damage = require(script.Parent.DamageService)
 local Teams = require(script.Parent.TeamService)
+local Mode = require(script.Parent.GameModeService)
 local Bases = require(script.Parent.BaseService)
 local Structures = require(script.Parent.StructureService)
 export type Minion = {
@@ -85009,7 +85095,10 @@ local function stop(npc: Minion, mode: string, now: number)
 	setMode(npc, mode)
 	npc.progressAt = now
 end
-local function move(npc: Minion, goal: Vector3, now: number)
+-- Humanoid:MoveTo considers the last ~1 stud an arrival. The inner combat
+-- slot is only .6 studs inside attack range, so arrival alone is not a hit.
+local moveTolerance = 1
+local function move(npc: Minion, goal: Vector3, now: number, closeGap: boolean?)
 	setMode(npc, "Moving")
 	local displacement = (npc.root.Position - npc.lastPosition) * Vector3.new(1, 0, 1)
 	if displacement.Magnitude >= Config.ProgressDistance then
@@ -85029,8 +85118,18 @@ local function move(npc: Minion, goal: Vector3, now: number)
 	end
 	if now - npc.progressAt >= Config.StuckTime and not congestion then
 		npc.recoveries += 1; npc.progressAt = now
+		local details = ""
+		if Mode.Layout().id == "SingleLane" then
+			local p, target, offset = npc.root.Position, npc.target, npc.combatOffset
+			local body = target and target.PrimaryPart
+			details = string.format(" id=%d pos=(%.1f,%.1f,%.1f) goalGap=%.2f target=%s distance=%.2f slot=%.2f anchored=%s",
+				npc.serial, p.X, p.Y, p.Z, flat(goal-p).Magnitude,
+				if target then tostring(target:GetAttribute("EntityKind")) else "none",
+				if body then (body.Position-p).Magnitude else -1,
+				if offset then offset.Magnitude else -1, tostring(npc.root.Anchored))
+		end
 		if npc.recoveries > Config.MaxRecoveryAttempts then
-			warn(string.format("[Minions] Despawn stuck %s lane=%s waypoint=%d", npc.model.Name, npc.lane, npc.waypoint))
+			warn(string.format("[Minions] Despawn stuck %s lane=%s waypoint=%d", npc.model.Name, npc.lane, npc.waypoint)..details)
 			AI.Remove(npc.model); return
 		end
 		local delta = goal - npc.root.Position
@@ -85038,11 +85137,18 @@ local function move(npc: Minion, goal: Vector3, now: number)
 		if side.Magnitude > 0.01 then side = side.Unit else side = Vector3.zAxis end
 		npc.recoveryGoal = npc.root.Position + side * Config.RecoveryOffset * (if npc.recoveries % 2 == 1 then 1 else -1)
 		npc.recoveryUntil = now + 1
-		warn(string.format("[Minions] Recovery %d/%d: %s %s", npc.recoveries, Config.MaxRecoveryAttempts, npc.model.Name, npc.lane))
+		warn(string.format("[Minions] Recovery %d/%d: %s %s", npc.recoveries, Config.MaxRecoveryAttempts, npc.model.Name, npc.lane)..details)
 	end
 	local destination=if now<npc.passUntil and npc.passGoal then npc.passGoal
 		elseif now < npc.recoveryUntil and npc.recoveryGoal then npc.recoveryGoal else goal
-	npc.humanoid:MoveTo(steer(npc,destination))
+	local point = steer(npc,destination)
+	if closeGap and destination == goal then
+		-- Continue along the steered direction. Preserve the reserved slot,
+		-- collisions and the real range/visibility check on the next update.
+		local delta = flat(point - npc.root.Position)
+		if delta.Magnitude > .01 then point += delta.Unit * moveTolerance end
+	end
+	npc.humanoid:MoveTo(point)
 end
 -- Project onto the lane polyline. Between distant towers keep every bend;
 -- a global assault objective must never turn into a shortcut through the jungle.
@@ -85107,6 +85213,7 @@ end
 function AI.Update(now: number, lane: string?)
 	local group: {[Model]: Minion}? = if lane then lanes[lane] else records
 	if not group then return end
+	local valley = Mode.Layout().id == "SingleLane"
 	Grid.refresh(now)
 	for model, npc in group do
 		if npc.deadAt and now - npc.deadAt >= Config.CorpseLifetime then AI.Remove(model); continue end
@@ -85150,6 +85257,7 @@ function AI.Update(now: number, lane: string?)
 		end
 		if npc.returnTo then move(npc,npc.returnTo,now);continue end
 		local goal: Vector3? = nil
+		local closeGap = false
 		if target then
 			if target:GetAttribute("EntityKind")=="Tower" and target:GetAttribute("Lane")==npc.lane then npc.laneAssault=true end
 			local targetRoot = target:FindFirstChild("HumanoidRootPart") :: BasePart
@@ -85171,17 +85279,26 @@ function AI.Update(now: number, lane: string?)
 				continue
 			end
 			goal = combatGoal(npc,target,position)
-			if goal and flat(goal-npc.root.Position).Magnitude<.8 and (position-npc.root.Position).Magnitude>npc.stats.AttackRange then
-				-- An occupied melee front has a real waiting position. Arrival is
-				-- progress, not a stuck MoveTo that should eventually delete the unit.
-				stop(npc, "Waiting", now)
-				npc.passUntil=0;npc.recoveryUntil=0;continue
+			if goal then
+				local gap = flat(goal-npc.root.Position).Magnitude
+				if gap <= moveTolerance and (position-npc.root.Position).Magnitude > npc.stats.AttackRange then
+					local slot = npc.combatOffset
+					if valley and slot and slot.Magnitude <= npc.stats.AttackRange then
+						closeGap = true
+					elseif valley or gap < .8 then
+						-- A full front reserves an outer waiting ring. Recheck
+						-- each update so the first free inner slot can be taken.
+						stop(npc, "Waiting", now)
+						npc.passUntil=0;npc.recoveryUntil=0
+						continue
+					end
+				end
 			end
 		else
 			reserve(npc, nil, nil)
 			goal = laneGoal(npc,nil) or baseGoal(npc)
 		end
-		if goal then move(npc, goal, now)
+		if goal then move(npc, goal, now, closeGap)
 		else stop(npc, "Waiting", now) end
 	end
 end
@@ -88152,7 +88269,7 @@ local function coordinate(now: number)
 		if not owners[record.owner] then owners[record.owner]={} end
 		table.insert(owners[record.owner],record)
 		local target = record.assignedTarget
-		if target and Damage.CanDamage(record.model, target) then
+		if target and Targeting.canTrack(record.model, target) then
 			if not groups[target] then groups[target] = {} end
 			table.insert(groups[target], record)
 		end
@@ -88441,7 +88558,7 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 			record.nextScan=0
 		end
 		local target=record.autoTarget
-		if target and not Damage.CanDamage(model,target) then
+		if target and not Targeting.canTrack(model,target) then
 			record.nextScan=0
 			target=nil
 		end
@@ -89961,6 +90078,7 @@ return E
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
 local F=require(Shared.Abilities.SasukeFireRules)
 local U=require(Shared.Abilities.WorldUnits)
+local Visibility=require(Shared.Combat.EnemyVisibility)
 local Structures=require(Shared.Game.StructureRules)
 local Fire={}
 local c:any
@@ -90133,7 +90251,13 @@ function Fire.Update(now:number)
  end
  for i=#burns,1,-1 do local b=burns[i];local h=b.target:FindFirstChildOfClass("Humanoid")
   if not c.validBurn(b.s) or not b.target.Parent or not h or h.Health<=0 or b.ticks<=0 then endBurn(i);continue end
-  while b.ticks>0 and now>=b.next do b.next+=F.BurnTick;b.ticks-=1;c.burn(b.s,b.target,b.damage) end
+  while b.ticks>0 and now>=b.next do
+   local due=b.next
+   b.next+=F.BurnTick;b.ticks-=1
+   -- A late frame must consume ticks covered by a timed guard, even when
+   -- that guard has just expired. Damage still checks current eligibility.
+   if not Visibility.guarded(b.target,due) then c.burn(b.s,b.target,b.damage) end
+  end
   if h.Health>0 and b.ticks>0 and now>=b.spreadAt then
    b.spreadAt=now+F.BurnTick
    local source=c.root(b.target)
@@ -90369,7 +90493,7 @@ end
 local function hunt(s:any,now:number,dt:number)
  local target=s.target
  local tr=if target then target:FindFirstChild("HumanoidRootPart") else nil
- if not target or not tr or not tr:IsA("BasePart") or not Damage.CanDamage(s.model,target) then
+ if not target or not tr or not tr:IsA("BasePart") or not Targeting.canTrack(s.model,target) then
   Navigation.Stop(s.model)
   return
  end
@@ -92040,7 +92164,7 @@ local function dragon(c:any,pet:Pet,first:Model,point:Vector3)
 			local now=clock()
 			if now>=startAt+spec.duration then break end
 			local pos=root.Position
-			if now>=scanAt or (target and not target.Parent) then
+			if now>=scanAt or (target and not Targeting.canTrack(c.source,target)) then
 				target=Targeting.choose(c.source,pos,target,profile)
 				spirit:SetAttribute("SummonTarget",if target then target.Name else "")
 				scanAt=now+spec.scan
@@ -92242,9 +92366,10 @@ local function spawn(c:any,kind:string,rank:number,index:number?,birth:CFrame?):
 				model:SetAttribute("SummonTarget",if target then target.Name else "")
 			end
 			local chosen=target
-			if chosen and (not chosen.Parent or not Damage.CanDamage(model,chosen)) then
+			if chosen and not Targeting.canTrack(model,chosen) then
 				if walkingStatue then Navigation.Stop(model) end
 				target=nil;chosen=nil
+				model:SetAttribute("SummonTarget","")
 			end
 			if chameleon and hp.Health<hp.MaxHealth and not pet.used.Hide then
 				pet.used.Hide=true
@@ -92805,6 +92930,11 @@ local Combat=require(script.Parent.CombatService)
 local Players=game:GetService("Players")
 local function clock():number return workspace:GetServerTimeNow() end
 local tracked:{[Model]:boolean}={}
+local cloneCastAt: {[Model]: number} = {}
+local function revealClone(model: Model)
+	cloneCastAt[model]=nil
+	Field.hide(model,"clone",false)
+end
 local function charge(model:Model,on:boolean)
 	if not on then model:SetAttribute("RaikiriReadyAt",nil) end
 	model:SetAttribute("RaikiriUntil",if on then clock()+14.2 else nil)
@@ -92837,7 +92967,7 @@ local function clear(model:Model)
 	model:SetAttribute("KakashiGesture",nil)
 	model:SetAttribute("KakashiBuried",nil)
 	Field.hide(model,"dive",false)
-	Field.hide(model,"clone",false)
+	revealClone(model)
 	tracked[model]=nil
 end
 local function visual(id:string,model:Model,origin:Vector3,point:Vector3,radius:number,duration:number,target:Model?,at:number?)
@@ -92875,7 +93005,7 @@ function Service.Start()
 		local p=Players:GetPlayerFromCharacter(model)
 		local profile=if p then Progress.Get(p) else nil
 		if not p or not profile or not validEnemy(model,enemy) then return false end
-		Field.hide(model,"clone",false)
+		revealClone(model)
 		local agility=Stats.Get(p).Agility
 		if ((model:GetAttribute("RaikiriUntil") or 0) :: number)>clock() then
 			charge(model,false)
@@ -93112,8 +93242,12 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 		raiden(source,point,stats.Agility,now,current)
 	elseif id=="KakashiClone" then
 		Field.summon(source,"Clone",1,nil,20,.3 * AttackRules.cloneAttack(10, stats),stats.Agility,current)
+		-- A refresh scroll can start another clone before the first fade expires.
+		cloneCastAt[source]=now
 		Field.hide(source,"clone",true)
-		task.delay(3,function() Field.hide(source,"clone",false) end)
+		task.delay(3,function()
+			if cloneCastAt[source]==now then revealClone(source) end
+		end)
 	elseif id=="KakashiDive" then
 		source:SetAttribute("KakashiDiveAt",now)
 		source:SetAttribute("KakashiBuried",true);Fighters.RefreshWalkSpeed(source);Field.hide(source,"dive",true)
@@ -93880,7 +94014,10 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 				target = Targeting.choose(source,root.Position,target,if scout then scoutProfile else packProfile)
 				m:SetAttribute("SummonTarget",if target then target.Name else "")
 			end
-			if target and not Damage.CanDamage(source,target) then target=nil end
+			if target and not Targeting.canTrack(source,target) then
+				target=nil
+				m:SetAttribute("SummonTarget","")
+			end
 			local goal = if target and not scout then target else source
 			-- The initial crow order is consumed by first contact. Never return to a stale waypoint.
 			if kind=="Crow" and target then advancing=false end
@@ -95104,6 +95241,7 @@ function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: (
 		for _, conn in connections do conn:Disconnect() end
 		if guest.Parent then
 			guest:SetAttribute("ObitoRealm", nil)
+			if owner == guest then guest:SetAttribute("ArenaSelfKamui", nil) end
 			if humanoid.Health > 0 and guest:GetAttribute("LifeId")==life and guest:GetAttribute("RoundId")==round then
 				local ally = guest~=owner and owner.Parent and guest:GetAttribute("TeamId")==owner:GetAttribute("TeamId")
 				local ownerHp = owner:FindFirstChildOfClass("Humanoid")
@@ -95117,6 +95255,8 @@ function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: (
 		onLeave()
 	end
 	guestExits[guest] = leave
+	-- Kakashi can use this same transfer for himself or for a victim.
+	if owner == guest and guest:GetAttribute("Arena") then guest:SetAttribute("ArenaSelfKamui", true) end
 	guest:SetAttribute("ObitoRealm",Room.id(owner))
 	guest:PivotTo(spawn)
 	table.insert(connections, humanoid.Died:Connect(leave))
@@ -346371,18 +346511,19 @@ function Arena.step(now:number):boolean
    m:SetAttribute("ArenaBuff",nil)
    refreshSpeed(m)
   end
-  if m:GetAttribute("ObitoRealm") or m:GetAttribute("KakashiDimension") then continue end
+  local inRoom=m:GetAttribute("ObitoRealm") or m:GetAttribute("KakashiDimension")
   local delta=(root.Position-origin)*Vector3.new(1,0,1)
-  if delta.Magnitude>radius+1 or root.Position.Y<origin.Y-8 then
+  if not inRoom and (delta.Magnitude>radius+1 or root.Position.Y<origin.Y-8) then
    local offset=if delta.Magnitude>0 then delta.Unit*(zone-6) else Vector3.zero
    m:PivotTo(CFrame.new(origin+offset+Vector3.yAxis*4))
   end
-  if deadline-now<=A.Final and delta.Magnitude>zone then
+  if A.outside(m,deadline-now,delta.Magnitude,zone) then
    h.Health=math.max(0,h.Health-h.MaxHealth*.09*dt)
    m:SetAttribute("ArenaCombat",now+A.Rest)
-  elseif ((m:GetAttribute("ArenaCombat") :: number?) or 0)<=now and h.Health<h.MaxHealth then
+  elseif not inRoom and ((m:GetAttribute("ArenaCombat") :: number?) or 0)<=now and h.Health<h.MaxHealth then
    heal(m,.03*dt,0)
   end
+  if inRoom then continue end
   if h.Health>0 then
    if bot then
     if loot.auto(nil,m,root.Position,now,bot.profile) then bot.recalculate() end

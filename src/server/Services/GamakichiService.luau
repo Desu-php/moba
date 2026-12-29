@@ -191,7 +191,7 @@ function Service.Update(now: number,delta: number)
    r.autoTarget = Targeting.choose(r.model, r.root.Position, r.autoTarget, toadProfile)
   end
   local target = r.autoTarget
-  if target and not Damage.CanDamage(r.model,target) then target=nil; r.autoTarget=nil end
+  if target and not Targeting.canTrack(r.model,target) then target=nil; r.autoTarget=nil end
   r.model:SetAttribute("SummonBehavior",if target then (if target:GetAttribute("EntityKind")=="Tower" then "Siege" else "Attack") else "Guard")
   r.model:SetAttribute("SummonTarget",if target then target.Name else "")
   if not target then Navigation.Stop(r.model);continue end

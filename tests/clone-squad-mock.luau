@@ -41,7 +41,8 @@ local function signal()
 end
 local hits,scans=0,0
 local damage={Applied=signal(),AttackAttempt=signal(),CanAct=function() return true end,CanUseBasicAttack=function() return true end,
-	CanDamage=function(_,target) return target.Parent and target.hp.Health>0 and not target.hidden end,
+	-- Ground effects can damage a concealed unit. Tracking one requires sight as well.
+	CanDamage=function(_,target) return target.Parent and target.hp.Health>0 end,
 	ApplyAttack=function(_,hp,amount) hits+=1;return amount end}
 local names=setmetatable({},{__index=function(_,k) return k end})
 local shared={Abilities=names,Combat=names,Config=names,Game=names}
@@ -71,7 +72,7 @@ local modules={
 	AbilityReach=originalRequire("../src/shared/Combat/AbilityReach"),
 	MeleeHistory=originalRequire("../src/server/Services/MeleeHistory"),
 	MeleeQuery={IsFiniteCFrame=function(cf) return cf.Position.Magnitude<math.huge end},
-	EnemyVisibility={hidden=function(_,target) return target.hidden end},
+	EnemyVisibility=originalRequire("../src/shared/Combat/EnemyVisibility"),
 	NarutoSleepService={CanWakeAlly=function() return false end},
 	StructureRules={isStructure=function() return false end},
 	KunaiSlow={multiplier=function() return 1 end},
@@ -98,6 +99,36 @@ end
 local summons=service()
 local caster=body(0,0,"Hero")
 local player={Character=caster,Parent=players,UserId=1}
+do
+	local summon=body(0,0,"Summon")
+	local enemy=body(6,0,"Hero")
+	local other=body(11,0,"Minion")
+	local profile={acquire=20,pursue=20}
+	units={enemy,other}
+	local function pick(current)
+		return modules.SummonTargeting.choose(summon,summon.root.Position,current,profile)
+	end
+	for _,teams in {{"Blue","Red"},{"Arena_1","Arena_2"}} do
+		summon.attributes.TeamId,enemy.attributes.TeamId=teams[1],teams[2]
+		summon.attributes.RoundId,enemy.attributes.RoundId=9,9
+		for _,key in {"KakashiConcealed","ZabuzaHidden","ItachiHidden","BrushHidden"} do
+			assert(pick(nil)==enemy,"visible hero before creep")
+			enemy.attributes[key]=if key=="ZabuzaHidden" then 42 else true
+			assert(pick(nil)==other,"summon acquired hidden "..key)
+			assert(pick(enemy)==other,"summon tracked hidden "..key)
+			enemy.attributes.RevealedTo=teams[1]
+			assert(pick(nil)==enemy,"defense sight did not restore "..key)
+			enemy.attributes.ItachiSealed=true
+			assert(pick(enemy)==other,"detection exposed a sealed body")
+			enemy.attributes.ItachiSealed=nil
+			enemy.attributes.RevealedTo=nil
+			enemy.attributes[key]=nil
+		end
+	end
+	units={}
+	enemy:Destroy();other:Destroy();summon:Destroy()
+	print("PASS summon acquisition, pursuit, stealth, team reveal and seal")
+end
 do
 	local wild=body(6,0,"Minion")
 	wild.attributes.RequiresProvocation=true
@@ -271,7 +302,7 @@ assert(hits>0,"engage without commands")
 enemy1.hp.Health=0
 ticks(12)
 for _,r in summons.GetAll() do assert(r.assignedTarget~=enemy1,"dead target released") end
-enemy2.hidden=true
+enemy2.attributes.KakashiConcealed=true
 ticks(15)
 for _,r in summons.GetAll() do
 	assert(r.assignedTarget~=enemy2,"hidden target released")

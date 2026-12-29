@@ -25,6 +25,27 @@ local match=Match.new(ids)
 for i=1,10 do for j=1,10 do assert(Match.enemy(match,ids[i],ids[j])==(i~=j)) end end
 assert(A.Duration==600 and A.radius(2)==70 and A.radius(3)==70 and A.radius(4)==100 and A.radius(7)==130)
 assert(A.zone(100,100)==100 and A.zone(100,30)==85 and A.zone(100,0)==70)
+-- A shared room can contain a voluntary traveler, a kidnapped Obito
+-- and Kakashi using his own shelter simultaneously.
+local attrs={Arena=true,ObitoRealm=1}
+local actor={GetAttribute=function(_,key) return attrs[key] end}
+for _,players in {2,4,6,8} do
+ local r=A.radius(players)
+ local zone=A.zone(r,30)
+ assert(not A.outside(actor,30,2100,zone))
+ for _,key in {"ObitoDimension","ArenaSelfKamui"} do
+  attrs[key]=true
+  assert(not A.outside(actor,60.01,2100,r))
+  assert(A.outside(actor,60,0,r) and A.outside(actor,30,2100,zone))
+  assert(not A.outside(actor,0,2100,zone))
+  attrs[key]=nil
+ end
+ attrs.ObitoRealm=nil
+ attrs.ObitoPhase=true
+ assert(not A.outside(actor,30,zone,zone) and A.outside(actor,30,zone+.01,zone))
+ attrs.ObitoPhase=nil
+ attrs.ObitoRealm=1
+end
 assert(A.respawn(61)==4 and A.respawn(60)==2 and A.interval(181)==40 and A.interval(180)==25)
 assert(A.regen(true,false)==.04 and A.regen(false,false)==.15 and A.regen(false,true)==0)
 local arena={GetAttribute=function(_,key) return if key=="Arena" then true else nil end}

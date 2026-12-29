@@ -21,6 +21,15 @@ end
 function A.zone(radius:number,left:number):number
  return radius*(.7+.3*math.clamp(left/A.Final,0,1))
 end
+-- The shared Kamui room has no safe area. A forced transfer never makes
+-- the victim pay for an opponent's cast. Phase still uses the field position.
+function A.outside(model:any,left:number,distance:number,zone:number):boolean
+ if left<=0 or left>A.Final then return false end
+ if model:GetAttribute("ObitoRealm") or model:GetAttribute("KakashiDimension") then
+  return model:GetAttribute("ObitoDimension")==true or model:GetAttribute("ArenaSelfKamui")==true
+ end
+ return distance>zone
+end
 function A.respawn(left:number):number
  return if left<=A.Final then 2 else 4
 end
@@ -71,9 +80,9 @@ end
 function A.active(model:any,kind:number,now:number):boolean
  return model:GetAttribute("ArenaBuff")==kind and (model:GetAttribute("ArenaBuffUntil") or 0)>now
 end
-function A.protected(model:any):boolean
+function A.protected(model:any,now:number?):boolean
  return (model:GetAttribute("SusanooForm") or 0)>0 or (model:GetAttribute("ItachiForm") or 0)>0
   or (model:GetAttribute("MadaraForm") or 0)>0 or model:GetAttribute("ObitoPhase")==true
-  or (model:GetAttribute("KyuinUntil") or 0)>workspace:GetServerTimeNow()
+  or (model:GetAttribute("KyuinUntil") or 0)>(now or workspace:GetServerTimeNow())
 end
 return table.freeze(A)

@@ -4,6 +4,7 @@ local Targets = require(script.Parent.AbilityTargetService)
 local Structures = require(script.Parent.StructureService)
 local Teams = require(script.Parent.TeamService)
 local Policy = require(game.ReplicatedStorage.Shared.Abilities.CloneAutonomyPolicy)
+local Visibility = require(game.ReplicatedStorage.Shared.Combat.EnemyVisibility)
 
 local Grid = require(script.Parent.UnitGrid)
 local Targeting = {}
@@ -46,6 +47,13 @@ local function priority(t: Tactics, model: Model, kind: string, ownerDistance: n
 	return if kind=="Summon" then 240 else 320
 end
 
+-- Damage eligibility alone allows ground hits in ash and during clone concealment.
+-- Never use that permission to acquire or keep following an invisible unit.
+function Targeting.canTrack(actor: Model, target: Model): boolean
+	return not target:FindFirstChildOfClass("ForceField") and Damage.CanDamage(actor,target)
+		and not Visibility.hidden(actor,target)
+end
+
 function Targeting.choose(actor: Model, point: Vector3, current: Model?, profile: Profile, ownerPoint: Vector3?, counts: {[Model]: number}?, tactics: Tactics?): Model?
 	if not tactics then Grid.refresh(workspace:GetServerTimeNow()) end
 	local best: Model? = nil
@@ -72,7 +80,7 @@ function Targeting.choose(actor: Model, point: Vector3, current: Model?, profile
 			score = tier + distance + math.min(occupied,8)*2 - (if model==current then Policy.SwitchMargin else 0)
 		end
 		if score > bestScore or (score == bestScore and order >= bestOrder) then return end
-		if model:FindFirstChildOfClass("ForceField") or not Damage.CanDamage(actor, model) then return end
+		if not Targeting.canTrack(actor,model) then return end
 		if Targets.Visible(actor, model, point, root.Position) then
 			best, bestScore, bestOrder = model, score, order
 		elseif score < occludedScore or (score == occludedScore and order < occludedOrder) then

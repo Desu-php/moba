@@ -402,7 +402,10 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 				target = Targeting.choose(source,root.Position,target,if scout then scoutProfile else packProfile)
 				m:SetAttribute("SummonTarget",if target then target.Name else "")
 			end
-			if target and not Damage.CanDamage(source,target) then target=nil end
+			if target and not Targeting.canTrack(source,target) then
+				target=nil
+				m:SetAttribute("SummonTarget","")
+			end
 			local goal = if target and not scout then target else source
 			-- The initial crow order is consumed by first contact. Never return to a stale waypoint.
 			if kind=="Crow" and target then advancing=false end

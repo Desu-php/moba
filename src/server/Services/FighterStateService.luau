@@ -226,8 +226,11 @@ function FighterStateService.SetWalkSpeed(character: Model, speed: number)
 	end
 end
 function FighterStateService.RefreshWalkSpeed(character:Model)
- local h=character:FindFirstChildOfClass("Humanoid")
- if h then FighterStateService.SetWalkSpeed(character,walkSpeeds[character] or h.WalkSpeed) end
+ -- A fresh NPC can receive its first slow during a stun. At that point
+ -- Humanoid.WalkSpeed is temporarily zero and the lock holds its base speed.
+ if character:FindFirstChildOfClass("Humanoid") then
+  FighterStateService.SetWalkSpeed(character,FighterStateService.GetWalkSpeed(character))
+ end
 end
 
 -- The guard volley and explosive kunai share one slow. Never shorten a

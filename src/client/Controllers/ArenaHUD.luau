@@ -176,6 +176,7 @@ function UI.mount(state:Instance)
   local buff=m and m:GetAttribute("ArenaBuff")
   local t=(state:GetAttribute("NoticeAt") :: number?) or 0
   I18n.set(hint, if respawn then "Возрождение через "..math.max(0,math.ceil(respawn-now))
+   elseif m and A.outside(m,left,0,0) then "Камуи вне круга! Вернись на арену."
    elseif m and now-(m:GetAttribute("ArenaRefreshAt") or -math.huge)<2 then "Перезарядка техник сброшена"
    elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil((m:GetAttribute("ArenaBuffUntil") or 0)-now)).." с"
    elseif kind and state:GetAttribute("ScrollPosition") then "Свиток  ·  "..A.Scrolls[kind]..(if due>now then " через "..math.ceil(due-now).." с" else " доступен")

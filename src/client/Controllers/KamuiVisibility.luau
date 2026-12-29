@@ -71,8 +71,7 @@ function Preview.selectable(target: Model, fresh: boolean?): boolean
 	if not own or not aiming(own) or Identity.targetKind(target) ~= "Hero"
 		or (not Identity.cloneOwnerId(target) and not Players:GetPlayerFromCharacter(target) and not target:GetAttribute("TrainingBotId")) or not target:GetAttribute("TeamId")
 		or own:GetAttribute("TeamId") == target:GetAttribute("TeamId")
-		or target:GetAttribute("CombatDisabled") or target:GetAttribute("MadaraGuardActive")
-		or ((target:GetAttribute("NejiGuardUntil") or 0) :: number) > workspace:GetServerTimeNow()
+		or target:GetAttribute("CombatDisabled") or Visibility.guarded(target,workspace:GetServerTimeNow())
 		or target:FindFirstChildOfClass("ForceField") or Fountain.Protects(target) then return false end
 	return Preview.presentation(target, fresh) == 0
 end

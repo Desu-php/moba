@@ -251,6 +251,15 @@ for _,red in {false,true} do
 		table.remove(units)
 	end
 	assert(pick("Main",far)==far,"melee focus")
+	for key,value in {ArenaShield=1001,NejiGuardUntil=1001,MadaraGuardActive=true,AtFountain=true} do
+		aim.SetMeleeLock(near)
+		near[key]=value
+		assert(not aim.MeleeLock() and pick("Main")==far,key.." retained melee lock")
+		assert(picks("ItachiTsuki",far),key.." stole auto aim")
+		assert(shot("ItachiFire").Unit:Dot(V.new(-2,0,-6).Unit)>.99999,key.." stole direction")
+		near[key]=nil
+		assert(not aim.MeleeLock() and picks("ItachiTsuki",near),key.." stale lock after release")
+	end
 	assert(pick("Main")==near,"nearest hero wins tie in percent")
 	creep.Humanoid.Health = 1
 	assert(pick("Main",creep)==near,"creep focus cannot steal engage")
@@ -382,6 +391,18 @@ local function checkRange(id, expected)
 		else assert(not grab,"grab has no extra melee tolerance") end
 	end
 end
+root.Position=V.new(5,0,0)
+for key,value in {ArenaShield=1001,NejiGuardUntil=1001,MadaraGuardActive=true,AtFountain=true} do
+	giant[key]=value
+	services.UserInputService.PreferredInput="KeyboardAndMouse"
+	assert(not aim.Evaluate("ItachiTsuki",screen(root.Position)),key.." mouse aim")
+	services.UserInputService.PreferredInput="Touch"
+	assert(not aim.TouchPoint("ItachiTsuki") and not aim.TouchGrab(),key.." touch aim")
+	giant[key]=nil
+end
+giant.ArenaShield=1000
+checkRange("Neji64",true)
+giant.ArenaShield=nil
 for _,id in {"Neji64","ObitoCapture","ObitoVortex","ZabuzaPrison","SoulExtraction","GuyAsa"} do
 	local _,range = aim.Geometry(id)
 	giant.CombatBodyRadius = radius

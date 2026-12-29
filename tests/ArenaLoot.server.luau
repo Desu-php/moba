@@ -1,70 +1,63 @@
---!strict
-if not game:GetService("RunService"):IsStudio() then return end
-local storage=game.ReplicatedStorage
-local state=storage:WaitForChild("SurvivalState")
-local services=game.ServerScriptService:WaitForChild("Server"):WaitForChild("Services")
-local teams=require(services.TeamService)
-local heroes=require(services.HeroService)
-local prog=require(services.HeroProgressionService)
-local function waitFor(key:string,test:()->any)
- local stop=os.clock()+40
+--!nonstrict
+-- Isolated copy only. All fixtures use the real two-player village queue.
+local test=game:GetService("StudioTestService")
+if not game:GetService("RunService"):IsStudio() or test:GetTestArgs()~=script.Name then return end
+local players=game:GetService("Players")
+local rs=game:GetService("ReplicatedStorage")
+local marks={}
+local function mark(text)
+ table.insert(marks,text)
+ print("[LootDuel]",text)
+end
+local function waitFor(label,check,timeout)
+ local deadline=os.clock()+(timeout or 12)
  repeat
-  if test() then return end
-  task.wait(.05)
- until os.clock()>stop
- error("timeout "..key)
+  if check() then return end
+  task.wait(.04)
+ until os.clock()>=deadline
+ error("timeout "..label)
+end
+local function place(player,pos)
+ local m=assert(player.Character)
+ m.HumanoidRootPart.AssemblyLinearVelocity=Vector3.zero
+ m:PivotTo(CFrame.new(pos+Vector3.yAxis*3))
 end
 local function run()
- waitFor("host",function() return teams.Host() end)
- local p=assert(teams.Host())
- assert(teams.SetLobbyMode(p,"Arena") and teams.StartLobby(p))
- waitFor("draft",function() return state:GetAttribute("Phase")=="SelectingHeroes" end)
- assert(heroes.TrySelect(p,"OrangeNinja"))
- waitFor("battle",function() return state:GetAttribute("Phase")=="InProgress" end)
- local folder=state:WaitForChild("ArenaLoot")
- local data=assert(prog.Get(p))
- local function get(id:string):Vector3Value?
-  for _,node in folder:GetChildren() do
-   if node:IsA("Vector3Value") and node:GetAttribute("Item")==id then return node end
+ local state=assert(rs:WaitForChild("SurvivalState",60))
+ local s=game.ServerScriptService.Server.Services
+ local teams=require(s.TeamService)
+ local heroes=require(s.HeroService)
+ local village=require(rs.Shared.Config.VillageLobby)
+ waitFor("two village visitors",function()
+  local group=players:GetPlayers()
+  if #group~=2 then return false end
+  for _,p in group do
+   if not p:GetAttribute("InVillage") or not p.Character or not teams.IsSpawnReady(p) then return false end
   end
-  return nil
+  return true
+ end,75)
+ local group=players:GetPlayers()
+ for i,p in group do
+  local pad=assert(village.Pads["Arena2_"..i])
+  p.Character:PivotTo(CFrame.new(village.Origin+pad.Offset+Vector3.yAxis*4))
  end
- local function move(id:string)
-  waitFor(id,function() return get(id) end)
-  local point=assert(get(id)).Value
-  assert(p.Character):PivotTo(CFrame.new(point+Vector3.yAxis*3))
+ waitFor("draft",function() return state:GetAttribute("Phase")=="SelectingHeroes" end,40)
+ assert(teams.MatchMode()=="Arena" and not workspace:GetAttribute("TrainingSize"))
+ for _,p in group do assert(heroes.TrySelect(p,"OrangeNinja")) end
+ waitFor("battle",function() return state:GetAttribute("Phase")=="InProgress" end,40)
+ local center=require(rs.Shared.Config.MapConfig).Origin+Vector3.yAxis
+ local env={s=s,state=state,group=group,mark=mark,waitFor=waitFor,place=place,center=center,mode=script.Name}
+ local function park()
+  for i,p in group do place(p,center+Vector3.zAxis*(if i==1 then 12 else -12)) end
  end
- move("Mirror")
- waitFor("auto",function() return data.Owned.Mirror end)
- local m=assert(p.Character)
- assert(not m:GetAttribute("ArenaShield"))
- waitFor("active",function() return data.ReadyAt.Mirror end)
- local cd=data.ReadyAt.Mirror
- assert(cd-workspace:GetServerTimeNow()>30)
- move("JoninVest")
- waitFor("swap",function() return data.Owned.JoninVest end)
- assert(not data.Owned.Mirror and assert(get("Mirror")):GetAttribute("Ready")==cd)
- assert(not m:GetAttribute("MirrorUntil"))
- waitFor("swap back",function() return data.Owned.Mirror end)
- assert(data.ReadyAt.Mirror==cd and not data.Owned.JoninVest)
- assert(m:FindFirstChildOfClass("Humanoid")).Health=0
- waitFor("death",function() return not data.Owned.Mirror and get("Mirror") end)
- assert(assert(get("Mirror")):GetAttribute("Ready")==cd)
- waitFor("respawn",function() return p.Character and p.Character~=m end)
- task.wait(1)
- local legendaries={}
- waitFor("two legends",function()
-  for _,node in folder:GetChildren() do
-   local id=node:GetAttribute("Item")
-   if id=="SixPaths" or id=="AsuraBlade" or id=="RikudoArmor" then legendaries[id]=true end
-  end
-  local first=next(legendaries)
-  return first and next(legendaries,first)
- end)
- waitFor("finish",function() return state:GetAttribute("Phase")=="Finished" end)
- assert(not folder.Parent)
- return "PASS"
+ env.park=park
+ park()
+ mark("2 village pads -> Arena")
+ require(script.Parent.CheckRefresh)(env)
+ if script.Name~="RefreshQA" then require(script.Parent.CheckDuel)(env) end
 end
-local ok,result=pcall(run)
-storage:SetAttribute("LootQA",tostring(result))
-warn("LootQA",ok,result)
+local ok,err=xpcall(run,debug.traceback)
+local result=(if ok then "PASS" else "FAIL "..tostring(err)).." | "..table.concat(marks," | ")
+rs:SetAttribute(script.Name,result)
+print("[LootDuel]",result)
+test:EndTest(result)

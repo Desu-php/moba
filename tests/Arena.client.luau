@@ -10,6 +10,7 @@ task.spawn(function()
  local ack=state:WaitForChild("BadgeQA",45)
  if not ack then return end
  local me=game.Players.LocalPlayer
+ local I18n=require(me.PlayerScripts.Client.Localization)
  repeat task.wait(.1) until state:GetAttribute("ViewerQA")~=nil
  if me.UserId~=state:GetAttribute("ViewerQA") then return end
  local owner=assert(game.Players:GetPlayerByUserId(state:GetAttribute("OwnerQA")))
@@ -17,7 +18,8 @@ task.spawn(function()
   local hero=owner.Character
   local group=workspace:FindFirstChild("HeroSummons")
   if not hero or not group then return false end
-  local ref=hero.HumanoidRootPart:FindFirstChild("EnemyVitals")
+  local body=hero:FindFirstChild("HumanoidRootPart")
+  local ref=body and body:FindFirstChild("EnemyVitals")
   local function caption(plate)
    local tag=plate:FindFirstChild("ArenaBadge")
    return if tag and tag.Visible then tag.Text else ""
@@ -35,7 +37,7 @@ task.spawn(function()
   return n>=2
  end
  for step,expected in {"","◆ Легендарный шиноби ×10","◆ Бог шиноби ×15",""} do
-  repeat task.wait(.1) until verify(expected) or not ack.Parent
+  repeat task.wait(.1) until verify(I18n.text(expected)) or not ack.Parent
   if not ack.Parent then return end
   ack:FireServer(step)
  end

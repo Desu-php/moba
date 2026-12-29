@@ -124,7 +124,7 @@ function Turtle.spawn(owner,player,rank,current)
     nextScan=now+.3
     target=Targeting.choose(m,root.Position,target,profile,owner:GetPivot().Position)
    end
-   if target and not Damage.CanDamage(m,target) then target=nil end
+   if target and not Targeting.canTrack(m,target) then target=nil end
    local goal=target or owner
    local dest=goal:FindFirstChild("HumanoidRootPart")
    if not dest then break end

@@ -3,6 +3,7 @@ local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRule
 local Field=require(script.Parent.KakashiField)
 local Damage=require(script.Parent.DamageService)
 local Targets=require(script.Parent.AbilityTargetService)
+local Targeting=require(script.Parent.SummonTargeting)
 local Illusions=require(script.Parent.ItachiIllusions)
 local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
 local Reach=require(game.ReplicatedStorage.Shared.Combat.AbilityReach)
@@ -92,7 +93,7 @@ function Summons.crow(s,point,rank,book,stats)
  local function active() return s.crowToken==token and s.current() end
  task.delay(if foe then 4 else 0,function()
   if not active() then return end
-  if foe and (not Damage.CanDamage(m,foe) or (foe:GetPivot().Position-s.f.root.Position).Magnitude>45) then foe=nil end
+  if foe and (not Targeting.canTrack(m,foe) or (foe:GetPivot().Position-s.f.root.Position).Magnitude>45) then foe=nil end
   local duration=(if foe then 6 else 10)+4*rank
   local clone=Field.summon(m,"Crow",1,foe,duration,.5 * AttackRules.cloneAttack(10 * stats.AttackDamageMultiplier, stats),stats.Agility,active)
   if not clone then return end
@@ -102,7 +103,7 @@ function Summons.crow(s,point,rank,book,stats)
    if not active() or not clone.Parent then return end
    local pos=clone:GetPivot().Position
    for _,t in Field.near(m,pos,31.25) do
-    if t:GetAttribute("EntityKind")~="Hero" or not Targets.Visible(clone,t,pos,t:GetPivot().Position) then continue end
+    if t:GetAttribute("EntityKind")~="Hero" or not Targeting.canTrack(clone,t) or not Targets.Visible(clone,t,pos,t:GetPivot().Position) then continue end
     for i=math.min(4,book),1,-1 do
      local id=D.Groups[D.GenjutsuSlot].ids[i]
      if (m:GetAttribute("Ready_"..id) or 0)>clock() or Reach.distance(t,pos-t:GetPivot().Position)>D.Spells[id].range/16 or not Illusions.available(t,id) then continue end

@@ -108,6 +108,11 @@ local Combat=require(script.Parent.CombatService)
 local Players=game:GetService("Players")
 local function clock():number return workspace:GetServerTimeNow() end
 local tracked:{[Model]:boolean}={}
+local cloneCastAt: {[Model]: number} = {}
+local function revealClone(model: Model)
+	cloneCastAt[model]=nil
+	Field.hide(model,"clone",false)
+end
 local function charge(model:Model,on:boolean)
 	if not on then model:SetAttribute("RaikiriReadyAt",nil) end
 	model:SetAttribute("RaikiriUntil",if on then clock()+14.2 else nil)
@@ -140,7 +145,7 @@ local function clear(model:Model)
 	model:SetAttribute("KakashiGesture",nil)
 	model:SetAttribute("KakashiBuried",nil)
 	Field.hide(model,"dive",false)
-	Field.hide(model,"clone",false)
+	revealClone(model)
 	tracked[model]=nil
 end
 local function visual(id:string,model:Model,origin:Vector3,point:Vector3,radius:number,duration:number,target:Model?,at:number?)
@@ -178,7 +183,7 @@ function Service.Start()
 		local p=Players:GetPlayerFromCharacter(model)
 		local profile=if p then Progress.Get(p) else nil
 		if not p or not profile or not validEnemy(model,enemy) then return false end
-		Field.hide(model,"clone",false)
+		revealClone(model)
 		local agility=Stats.Get(p).Agility
 		if ((model:GetAttribute("RaikiriUntil") or 0) :: number)>clock() then
 			charge(model,false)
@@ -415,8 +420,12 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 		raiden(source,point,stats.Agility,now,current)
 	elseif id=="KakashiClone" then
 		Field.summon(source,"Clone",1,nil,20,.3 * AttackRules.cloneAttack(10, stats),stats.Agility,current)
+		-- A refresh scroll can start another clone before the first fade expires.
+		cloneCastAt[source]=now
 		Field.hide(source,"clone",true)
-		task.delay(3,function() Field.hide(source,"clone",false) end)
+		task.delay(3,function()
+			if cloneCastAt[source]==now then revealClone(source) end
+		end)
 	elseif id=="KakashiDive" then
 		source:SetAttribute("KakashiDiveAt",now)
 		source:SetAttribute("KakashiBuried",true);Fighters.RefreshWalkSpeed(source);Field.hide(source,"dive",true)

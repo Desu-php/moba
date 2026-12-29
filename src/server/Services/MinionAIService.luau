@@ -12,6 +12,7 @@ local Fighters = require(script.Parent.FighterStateService)
 local Life = require(script.Parent.CombatLifeService)
 local Damage = require(script.Parent.DamageService)
 local Teams = require(script.Parent.TeamService)
+local Mode = require(script.Parent.GameModeService)
 local Bases = require(script.Parent.BaseService)
 local Structures = require(script.Parent.StructureService)
 export type Minion = {
@@ -463,7 +464,10 @@ local function stop(npc: Minion, mode: string, now: number)
 	setMode(npc, mode)
 	npc.progressAt = now
 end
-local function move(npc: Minion, goal: Vector3, now: number)
+-- Humanoid:MoveTo considers the last ~1 stud an arrival. The inner combat
+-- slot is only .6 studs inside attack range, so arrival alone is not a hit.
+local moveTolerance = 1
+local function move(npc: Minion, goal: Vector3, now: number, closeGap: boolean?)
 	setMode(npc, "Moving")
 	local displacement = (npc.root.Position - npc.lastPosition) * Vector3.new(1, 0, 1)
 	if displacement.Magnitude >= Config.ProgressDistance then
@@ -483,8 +487,18 @@ local function move(npc: Minion, goal: Vector3, now: number)
 	end
 	if now - npc.progressAt >= Config.StuckTime and not congestion then
 		npc.recoveries += 1; npc.progressAt = now
+		local details = ""
+		if Mode.Layout().id == "SingleLane" then
+			local p, target, offset = npc.root.Position, npc.target, npc.combatOffset
+			local body = target and target.PrimaryPart
+			details = string.format(" id=%d pos=(%.1f,%.1f,%.1f) goalGap=%.2f target=%s distance=%.2f slot=%.2f anchored=%s",
+				npc.serial, p.X, p.Y, p.Z, flat(goal-p).Magnitude,
+				if target then tostring(target:GetAttribute("EntityKind")) else "none",
+				if body then (body.Position-p).Magnitude else -1,
+				if offset then offset.Magnitude else -1, tostring(npc.root.Anchored))
+		end
 		if npc.recoveries > Config.MaxRecoveryAttempts then
-			warn(string.format("[Minions] Despawn stuck %s lane=%s waypoint=%d", npc.model.Name, npc.lane, npc.waypoint))
+			warn(string.format("[Minions] Despawn stuck %s lane=%s waypoint=%d", npc.model.Name, npc.lane, npc.waypoint)..details)
 			AI.Remove(npc.model); return
 		end
 		local delta = goal - npc.root.Position
@@ -492,11 +506,18 @@ local function move(npc: Minion, goal: Vector3, now: number)
 		if side.Magnitude > 0.01 then side = side.Unit else side = Vector3.zAxis end
 		npc.recoveryGoal = npc.root.Position + side * Config.RecoveryOffset * (if npc.recoveries % 2 == 1 then 1 else -1)
 		npc.recoveryUntil = now + 1
-		warn(string.format("[Minions] Recovery %d/%d: %s %s", npc.recoveries, Config.MaxRecoveryAttempts, npc.model.Name, npc.lane))
+		warn(string.format("[Minions] Recovery %d/%d: %s %s", npc.recoveries, Config.MaxRecoveryAttempts, npc.model.Name, npc.lane)..details)
 	end
 	local destination=if now<npc.passUntil and npc.passGoal then npc.passGoal
 		elseif now < npc.recoveryUntil and npc.recoveryGoal then npc.recoveryGoal else goal
-	npc.humanoid:MoveTo(steer(npc,destination))
+	local point = steer(npc,destination)
+	if closeGap and destination == goal then
+		-- Continue along the steered direction. Preserve the reserved slot,
+		-- collisions and the real range/visibility check on the next update.
+		local delta = flat(point - npc.root.Position)
+		if delta.Magnitude > .01 then point += delta.Unit * moveTolerance end
+	end
+	npc.humanoid:MoveTo(point)
 end
 -- Project onto the lane polyline. Between distant towers keep every bend;
 -- a global assault objective must never turn into a shortcut through the jungle.
@@ -561,6 +582,7 @@ end
 function AI.Update(now: number, lane: string?)
 	local group: {[Model]: Minion}? = if lane then lanes[lane] else records
 	if not group then return end
+	local valley = Mode.Layout().id == "SingleLane"
 	Grid.refresh(now)
 	for model, npc in group do
 		if npc.deadAt and now - npc.deadAt >= Config.CorpseLifetime then AI.Remove(model); continue end
@@ -604,6 +626,7 @@ function AI.Update(now: number, lane: string?)
 		end
 		if npc.returnTo then move(npc,npc.returnTo,now);continue end
 		local goal: Vector3? = nil
+		local closeGap = false
 		if target then
 			if target:GetAttribute("EntityKind")=="Tower" and target:GetAttribute("Lane")==npc.lane then npc.laneAssault=true end
 			local targetRoot = target:FindFirstChild("HumanoidRootPart") :: BasePart
@@ -625,17 +648,26 @@ function AI.Update(now: number, lane: string?)
 				continue
 			end
 			goal = combatGoal(npc,target,position)
-			if goal and flat(goal-npc.root.Position).Magnitude<.8 and (position-npc.root.Position).Magnitude>npc.stats.AttackRange then
-				-- An occupied melee front has a real waiting position. Arrival is
-				-- progress, not a stuck MoveTo that should eventually delete the unit.
-				stop(npc, "Waiting", now)
-				npc.passUntil=0;npc.recoveryUntil=0;continue
+			if goal then
+				local gap = flat(goal-npc.root.Position).Magnitude
+				if gap <= moveTolerance and (position-npc.root.Position).Magnitude > npc.stats.AttackRange then
+					local slot = npc.combatOffset
+					if valley and slot and slot.Magnitude <= npc.stats.AttackRange then
+						closeGap = true
+					elseif valley or gap < .8 then
+						-- A full front reserves an outer waiting ring. Recheck
+						-- each update so the first free inner slot can be taken.
+						stop(npc, "Waiting", now)
+						npc.passUntil=0;npc.recoveryUntil=0
+						continue
+					end
+				end
 			end
 		else
 			reserve(npc, nil, nil)
 			goal = laneGoal(npc,nil) or baseGoal(npc)
 		end
-		if goal then move(npc, goal, now)
+		if goal then move(npc, goal, now, closeGap)
 		else stop(npc, "Waiting", now) end
 	end
 end

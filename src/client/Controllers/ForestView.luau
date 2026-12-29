@@ -92,8 +92,57 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 	local siege=effect(5,"Siege","Осада",Color3.fromRGB(255,153,111),teamDuration)
 	local sky=effect(6,"Scroll1","Небо",View.Gold,config.ScrollDuration)
 	local earth=effect(7,"Scroll2","Земля",View.Gold,config.ScrollDuration)
+	-- SingleLane only. Share the forest panel, its scale and its round cleanup.
+	local hint: Frame? = nil
+	local message: TextLabel? = nil
+	if valley then
+		local row=View.frame(stack,"ValleyTip",UDim2.fromOffset(158,37),UDim2.new())
+		row.BackgroundColor3=View.Ink
+		row.Visible=false
+		View.round(row,6)
+		View.border(row,View.Brass)
+		local text=View.label(row,"Advice",UDim2.fromOffset(146,31),UDim2.fromOffset(6,3),14)
+		text.TextWrapped=true
+		View.fit(text,14)
+		hint,message=row,text
+	end
+	local focused=false
+	local opened=false
+	local shownBoss=false
+	local untilAt=0
+	local function advise(team:string,now:number,serpent:boolean)
+		if not hint or not message then return end
+		hint.Visible=false
+		if viewer:GetAttribute("ShopOpen") or viewer:GetAttribute("StatsOpen") then return end
+		local towers=stage.map:FindFirstChild("Towers")
+		if not towers then return end
+		for _,tower in towers:GetChildren() do
+			if tower:GetAttribute("TeamId")==team or tower:GetAttribute("EntityKind")~="Tower" then continue end
+			if tower:GetAttribute("TowerFocus")==viewer.UserId and not tower:GetAttribute("IsDestroyed") then
+				if not focused then
+					focused=true
+					untilAt=now+4
+					I18n.set(message,"Башня целится в тебя. Выйди из круга!")
+				end
+				hint.Visible=untilAt>now
+				return
+			end
+			if focused then focused=false;untilAt=0 end
+			if not opened and tower:GetAttribute("IsDestroyed") then
+				opened=true
+				untilAt=now+5
+				I18n.set(message,"Трон открыт. Стражи не держат щит.")
+			end
+		end
+		if serpent and not shownBoss and now>=untilAt then
+			shownBoss=true
+			untilAt=now+5
+			I18n.set(message,"Победи Змея для лечения команды.")
+		end
+		hint.Visible=untilAt>now
+	end
 	stack.Visible=false
-	return function(me:Model?,team:string?,scenery:Instance,now:number)
+	return function(me:Model?,team:string?,scenery:Instance,now:number,serpent:boolean)
 		local hp=if me then me:FindFirstChildOfClass("Humanoid") else nil
 		if not me or not team or not hp or hp.Health<=0 then stack.Visible=false;return end
 		local function scroll(name:string):number
@@ -107,6 +156,7 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 		siege(deadline(workspace,"Siege"..team)-now)
 		sky(scroll("Scroll1"))
 		earth(scroll("Scroll2"))
+		if valley then advise(team,now,serpent) end
 		stack.Visible=true
 	end
 end
@@ -239,6 +289,7 @@ local function mount(stage:Rounds.Field)
 			end
 		end
 		drawLeash(view)
+		local serpent=false
 		for part,text in labels do
 			-- BillboardGui.MaxDistance measures from the elevated lens.
 			text.Visible=(part.Position-origin).Magnitude<=64 and Visibility.visibleAt(part.Position)
@@ -251,6 +302,7 @@ local function mount(stage:Rounds.Field)
 				I18n.set(text, title..(if progress then "  "..progress.."%" elseif left>0 then "  "..left.." с" else ""))
 			else
 				local kind=part:GetAttribute("Kind")
+				if kind=="CaveSerpent" and not part:GetAttribute("SpawnAt") then serpent=true end
 				local name=if typeof(kind)=="string" and profiles[kind] then profiles[kind].name else ""
 				I18n.set(text, if spawnAt>now then name.."  "..math.ceil(spawnAt-now).." с" else "")
 			end
@@ -275,7 +327,7 @@ local function mount(stage:Rounds.Field)
 		for obj in faded do if obj.Parent then obj.LocalTransparencyModifier=0 end end
 		table.clear(faded)
 		local me=viewer.Character
-		updateStatus(me,team,scenery,now)
+		updateStatus(me,team,scenery,now,serpent)
 		if not me then return end
 		local pos=me:GetPivot().Position
 		local toEye=eye-pos

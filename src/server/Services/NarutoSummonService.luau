@@ -123,7 +123,7 @@ local function coordinate(now: number)
 		if not owners[record.owner] then owners[record.owner]={} end
 		table.insert(owners[record.owner],record)
 		local target = record.assignedTarget
-		if target and Damage.CanDamage(record.model, target) then
+		if target and Targeting.canTrack(record.model, target) then
 			if not groups[target] then groups[target] = {} end
 			table.insert(groups[target], record)
 		end
@@ -412,7 +412,7 @@ function Service.Update(now: number, delta: number, sourceStats: (Player) -> (nu
 			record.nextScan=0
 		end
 		local target=record.autoTarget
-		if target and not Damage.CanDamage(model,target) then
+		if target and not Targeting.canTrack(model,target) then
 			record.nextScan=0
 			target=nil
 		end

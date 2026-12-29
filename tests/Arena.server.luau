@@ -6,7 +6,8 @@ local players=game:GetService("Players")
 local s=game.ServerScriptService.Server.Services
 local t0=os.clock()
 local function waitFor(label:string,fn:()->any)
- local stop=os.clock()+45
+ -- Studio may spend more than a minute launching four separate processes.
+ local stop=os.clock()+(if label=="join four clients" then 150 else 45)
  repeat
   if fn() then return end
   task.wait(.1)
@@ -14,9 +15,9 @@ local function waitFor(label:string,fn:()->any)
  error("Timeout: "..label)
 end
 local function run()
- local f=game.ReplicatedStorage:WaitForChild("SurvivalState")
- local lobby=f:WaitForChild("HostLobby")
- local map=workspace:WaitForChild("Map")
+ local f=assert(game.ReplicatedStorage:WaitForChild("SurvivalState",45),"server initialization")
+ local lobby=assert(f:WaitForChild("HostLobby",45),"lobby initialization")
+ local map=assert(workspace:WaitForChild("Map",45),"map initialization")
  f:SetAttribute("ArenaQA",true)
  local teams=require(s.TeamService)
  local heroes=require(s.HeroService)
@@ -145,4 +146,5 @@ local function run()
  return "PASS 4 clients, full queues, clone badges + cooldown, FFA, shield, assist, damage, healing, mana, death, respawn, winner, replay, level 30, lobby, 2v2 ("..math.round(os.clock()-t0).."s)"
 end
 local ok,msg=pcall(run)
+print("[ArenaQA]",if ok then msg else "FAIL "..tostring(msg))
 Test:EndTest(if ok then msg else "FAIL "..tostring(msg))

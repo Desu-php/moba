@@ -3,6 +3,7 @@
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
 local F=require(Shared.Abilities.SasukeFireRules)
 local U=require(Shared.Abilities.WorldUnits)
+local Visibility=require(Shared.Combat.EnemyVisibility)
 local Structures=require(Shared.Game.StructureRules)
 local Fire={}
 local c:any
@@ -175,7 +176,13 @@ function Fire.Update(now:number)
  end
  for i=#burns,1,-1 do local b=burns[i];local h=b.target:FindFirstChildOfClass("Humanoid")
   if not c.validBurn(b.s) or not b.target.Parent or not h or h.Health<=0 or b.ticks<=0 then endBurn(i);continue end
-  while b.ticks>0 and now>=b.next do b.next+=F.BurnTick;b.ticks-=1;c.burn(b.s,b.target,b.damage) end
+  while b.ticks>0 and now>=b.next do
+   local due=b.next
+   b.next+=F.BurnTick;b.ticks-=1
+   -- A late frame must consume ticks covered by a timed guard, even when
+   -- that guard has just expired. Damage still checks current eligibility.
+   if not Visibility.guarded(b.target,due) then c.burn(b.s,b.target,b.damage) end
+  end
   if h.Health>0 and b.ticks>0 and now>=b.spreadAt then
    b.spreadAt=now+F.BurnTick
    local source=c.root(b.target)

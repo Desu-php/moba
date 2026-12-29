@@ -12,6 +12,7 @@ local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Rules = require(Shared.Combat.BasicAttackRules)
 local Reach = require(Shared.Combat.AbilityReach)
+local EnemyVisibility = require(Shared.Combat.EnemyVisibility)
 local BodyPick = require(script.Parent.AbilityBodyPick)
 local Selection = require(Shared.Combat.MeleeSelection)
 local Fountain = require(Shared.Game.FountainZone)
@@ -230,6 +231,9 @@ function Targeting.Geometry(id: string): (BasePart?, number, number)
 	if id=="SasukeGenjutsu" and model and model:GetAttribute("SasukeMode")==3 then range=500 end
 	return if root and root:IsA("BasePart") then root else nil, Units.toStuds(range), Units.toStuds(radius)
 end
+local function guarded(model: Model): boolean
+	return EnemyVisibility.guarded(model,workspace:GetServerTimeNow()) or Fountain.Protects(model)
+end
 local function aimDistance(id: string, model: Model?, delta: Vector3, range: number): number
 	if id ~= "Neji64" then return Reach.distance(model, delta) end
 	local radius = Reach.radius(model)
@@ -258,7 +262,7 @@ local function assistedHit(id: string, point: Vector2?): BodyPick.Hit?
 		local kind = Identity.targetKind(model)
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") then return nil end
 		if kind ~= "Hero" and (heroOnly(id) or (kind ~= "Minion" and kind ~= "Summon")) then return nil end
-		if Visibility.hidden(model) and model:GetAttribute("TeamId")~=team then return nil end
+		if model:GetAttribute("TeamId")~=team and (guarded(model) or Visibility.hidden(model)) then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
 		if aimDistance(id, model, root.Position - (origin :: BasePart).Position, range) > range then return nil end
@@ -348,7 +352,7 @@ local function evaluateHit(id: string, hit: BodyPick.Hit): (any, string?, Vector
 		local ownTeam = Players.LocalPlayer:GetAttribute("TeamId")
 		local caster = Players.LocalPlayer.Character
 		if not hp or hp.Health <= 0 or not root or not root:IsA("BasePart") or targetModel:FindFirstChildOfClass("ForceField")
-			or (targetModel:GetAttribute("TeamId")~=ownTeam and Visibility.hidden(targetModel))
+			or (targetModel:GetAttribute("TeamId")~=ownTeam and (guarded(targetModel) or Visibility.hidden(targetModel)))
 			or (id=="ObitoBarrier" and targetModel:GetAttribute("TeamId")~=ownTeam) or targetModel:GetAttribute("ObitoPhase") or (caster and caster:GetAttribute("ObitoRealm")~=targetModel:GetAttribute("ObitoRealm")) or targetModel:GetAttribute("NagatoHidden") == true or targetModel:GetAttribute("CombatDisabled") == true or targetModel:GetAttribute("IsDestroyed") == true
 			or ((id=="ChameleonAlly" or id=="KakashiRescue") and (targetModel:GetAttribute("EntityKind")~="Hero" or targetModel:GetAttribute("TeamId")~=ownTeam)) or (id~="ObitoVortex" and id~="ObitoBarrier" and id~="ChameleonAlly" and id~="KakashiRescue" and id~="BanshoTenin" and id~="AodaBind" and ownTeam ~= nil and targetModel:GetAttribute("TeamId") == ownTeam) then return nil, "Недоступная цель", hit.Position end
 		local role = Identity.targetKind(targetModel)
@@ -456,7 +460,7 @@ local function nearest(id: string, origin: Vector3, range: number, ally: boolean
 		if not hp or hp.Health <= 0 or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled")
 			or model:GetAttribute("IsDestroyed") or model:GetAttribute("ObitoPhase")
 			or (caster and model:GetAttribute("ObitoRealm") ~= caster:GetAttribute("ObitoRealm"))
-			or (not ally and Visibility.hidden(model)) then continue end
+			or (not ally and (guarded(model) or Visibility.hidden(model))) then continue end
 		-- ScreenPointToRay takes coordinates relative to the same inset as touch.
 		local projected, onScreen = camera:WorldToScreenPoint(root.Position)
 		if not onScreen or workspace:Raycast(origin, offset, terrainParams()) then continue end
@@ -476,8 +480,7 @@ function Targeting.MeleeEligible(target: Model): boolean
 	if team ~= nil and target:GetAttribute("TeamId") == team then return false end
 	local round = caster:GetAttribute("RoundId")
 	if round ~= nil and target:GetAttribute("RoundId") ~= round then return false end
-	local guardUntil = target:GetAttribute("NejiGuardUntil") :: number?
-	if guardUntil and guardUntil > workspace:GetServerTimeNow() then return false end
+	if guarded(target) then return false end
 	if target:GetAttribute("EntityKind") == "Summon" and not (
 		target:GetAttribute("AutonomousSummon") or target:GetAttribute("MadaraGunbaiBarrier")
 		or target:GetAttribute("NativeNarutoClone") or target:GetAttribute("NativeMeditationClone")
@@ -487,9 +490,8 @@ function Targeting.MeleeEligible(target: Model): boolean
 	return not target:GetAttribute("CombatDisabled") and not target:GetAttribute("IsDestroyed")
 		and not Visibility.hidden(target)
 		and not target:GetAttribute("ObitoPhase") and caster:GetAttribute("ObitoRealm") == target:GetAttribute("ObitoRealm")
-		and not target:GetAttribute("MadaraGuardActive") and not target:FindFirstChildOfClass("ForceField")
+		and not target:FindFirstChildOfClass("ForceField")
 		and not target:GetAttribute("ProtectedByTowers") and not target:GetAttribute("ProtectedByPreviousTower")
-		and not Fountain.Protects(target)
 end
 
 -- A lock belongs to two specific lives. Never reacquire a returning hero

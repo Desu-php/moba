@@ -4,6 +4,13 @@
 local Neji = require("../Abilities/NejiDefinitions")
 local Visibility = {}
 
+-- A guarded enemy stays visible but cannot be selected for a hostile cast.
+function Visibility.guarded(target: Model, now: number): boolean
+	return ((target:GetAttribute("ArenaShield") or 0) :: number)>now
+		or ((target:GetAttribute("NejiGuardUntil") or 0) :: number)>now
+		or target:GetAttribute("MadaraGuardActive")==true
+end
+
 local function unavailable(target: Model): boolean
 	return target:GetAttribute("ItachiSealed")==true or target:GetAttribute("NagatoHidden")==true
 		or target:GetAttribute("KakashiBuried")==true or target:GetAttribute("KakashiDimension")==true

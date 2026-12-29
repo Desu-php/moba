@@ -107,6 +107,7 @@ function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: (
 		for _, conn in connections do conn:Disconnect() end
 		if guest.Parent then
 			guest:SetAttribute("ObitoRealm", nil)
+			if owner == guest then guest:SetAttribute("ArenaSelfKamui", nil) end
 			if humanoid.Health > 0 and guest:GetAttribute("LifeId")==life and guest:GetAttribute("RoundId")==round then
 				local ally = guest~=owner and owner.Parent and guest:GetAttribute("TeamId")==owner:GetAttribute("TeamId")
 				local ownerHp = owner:FindFirstChildOfClass("Humanoid")
@@ -120,6 +121,8 @@ function Room.sendGuest(owner: Model, guest: Model, duration: number, onLeave: (
 		onLeave()
 	end
 	guestExits[guest] = leave
+	-- Kakashi can use this same transfer for himself or for a victim.
+	if owner == guest and guest:GetAttribute("Arena") then guest:SetAttribute("ArenaSelfKamui", true) end
 	guest:SetAttribute("ObitoRealm",Room.id(owner))
 	guest:PivotTo(spawn)
 	table.insert(connections, humanoid.Died:Connect(leave))
