@@ -1,7 +1,7 @@
 --!nocheck
 -- Run with run-village-seats.ps1. Real player admission, village, queues and
 -- draft. Stand in for Roblox services, character geometry and the network.
-local function simulate(studio, capacity)
+local function simulate(studio, capacity, arrivals, exits)
 local function noop() end
 local task = {spawn=function(fn,...) fn(...) end, wait=noop}
 task.defer=task.spawn
@@ -37,6 +37,9 @@ shared.Combat={HeroMovement={bind=noop}}
 local BrickColor={new=noop}
 game.Teams={FindFirstChild=noop}
 players.PlayerAdded,players.MaxPlayers=signal(),capacity
+function players:GetPlayerByUserId(id)
+	for _,p in self.list do if p.UserId==id then return p end end
+end
 attributes(workspace)
 local teams=(function()
 -- MODULE TeamService
@@ -49,13 +52,7 @@ function service.attach(folder,launch)
 	attach(folder,launch)
 end
 teams.AttachLobby(attributes({}))
-local function join(id)
-	local p=attributes({UserId=id,Parent=players,PartyId="",CharacterAdded=signal(),CharacterRemoving=signal()})
-	function p:GetJoinData() return {} end
-	table.insert(players.list,p)
-	players.PlayerAdded.fire(p)
-	assert(p.InVillage and p.Neutral and not p.TeamId and not p.Spectating and not teams.IsParticipant(p))
-	assert(p.RespawnLocation and not p.QueueStatus)
+local function spawnVisitor(p)
 	local root=Instance.new("Part")
 	function root:IsA(kind) return kind=="BasePart" end
 	local model=attributes({HumanoidRootPart=root,Humanoid={Health=100,Move=noop},Destroy=noop})
@@ -64,6 +61,15 @@ local function join(id)
 	function model:PivotTo(at) root.Position=at end
 	p.Character,p.HeroSpawnReady=model,true
 	service.place(p,model,p.RespawnLocation)
+end
+local function join(id)
+	local p=attributes({UserId=id,Parent=players,PartyId="",CharacterAdded=signal(),CharacterRemoving=signal()})
+	function p:GetJoinData() return {} end
+	table.insert(players.list,p)
+	players.PlayerAdded.fire(p)
+	assert(p.InVillage and p.Neutral and not p.TeamId and not p.Spectating and not teams.IsParticipant(p))
+	assert(p.RespawnLocation and not p.QueueStatus)
+	spawnVisitor(p)
 	return p
 end
 local function step()
@@ -72,6 +78,55 @@ local function step()
 end
 local function stand(i,key)
 	players.list[i].Character.HumanoidRootPart.Position=cfg.Origin+cfg.Pads[key].Offset+V(0,3,0)
+end
+if arrivals then
+	-- Drive the real queue and roster. Only character respawns and round boundaries are simulated here.
+	for _,id in arrivals do join(id) end
+	step()
+	assert(teams.Host().UserId==arrivals[1] and lobby.Host==arrivals[1])
+	local function queue(mode)
+		for i=1,4 do
+			stand(i,mode.."4_"..i)
+			step()
+			if i<4 then
+				assert(not teams.LobbyStarted())
+				for j=1,i do
+					local p=players.list[j]
+					assert(p.QueueStatus=="Searching" and p.QueueCount==i and p.QueuePad==mode.."4_"..j)
+				end
+			end
+		end
+		assert(teams.LobbyStarted() and teams.Count()==4 and teams.ExpectedPlayers()==4)
+		assert(teams.MatchMode()==mode and not workspace.TrainingSize and lobby.Host==teams.Host().UserId)
+		for i,p in players.list do
+			assert(teams.IsParticipant(p) and not p.QueueStatus and not p.InVillage)
+			if mode=="SingleLane" then assert(p.TeamId==(if i%2==1 then "Blue" else "Red")) end
+		end
+	end
+	queue("Arena")
+	local first=teams.Host()
+	state.roundId+=1
+	teams.Reset(state.roundId,true)
+	assert(teams.MatchMode()=="Arena" and teams.Host()==first and lobby.Host==first.UserId)
+	assert(teams.Count()==4 and teams.ExpectedPlayers()==4)
+	state.phase="Finished"
+	for _,i in exits do teams.LeaveResults(players.list[i],"Village") end
+	assert(next(teams.Roster().members)==nil)
+	state.phase="WaitingForPlayers"
+	state.roundId+=1
+	teams.Reset(state.roundId,false)
+	assert(not teams.LobbyStarted() and teams.Count()==4 and teams.ExpectedPlayers()==0)
+	-- With no retained members, Reset orders all returning visitors by user ID.
+	local expected=math.min(table.unpack(arrivals))
+	assert(teams.Host().UserId==expected and lobby.Host==expected)
+	for _,p in players.list do
+		assert(p.InVillage and not p.TeamId and not p.Spectating and not p.QueueStatus and not teams.IsParticipant(p))
+		spawnVisitor(p)
+	end
+	step()
+	queue("SingleLane")
+	assert(state.teams.Blue.count==2 and state.teams.Red.count==2)
+	return first.UserId~=expected
 end
 local used={}
 for i=1,capacity do
@@ -152,3 +207,30 @@ end
 simulate(false,30)
 simulate(true,30)
 simulate(false,60)
+
+local function permutations(list,k,visit)
+	if k>#list then visit(list) return end
+	for i=k,#list do
+		list[i],list[k]=list[k],list[i]
+		permutations(list,k+1,visit)
+		list[i],list[k]=list[k],list[i]
+	end
+end
+local cases,changed=0,0
+local function check(ids,exits)
+	if simulate(true,30,ids,exits) then changed+=1 end
+	cases+=1
+end
+if ...=="all-returns" then
+	for _,group in {{-1,-2,-3,-4},{7,22,35,50}} do
+		permutations(group,1,function(ids)
+			permutations({1,2,3,4},1,function(exits) check(ids,exits) end)
+		end)
+	end
+	assert(cases==1152)
+else
+	check({-1,-2,-3,-4},{1,2,3,4})
+	check({7,22,35,50},{4,2,3,1})
+end
+assert(changed>0 and changed<cases)
+print("PASS Arena queue, replay, four exits, village, Valley 2v2 | cases",cases,"changed hosts",changed)

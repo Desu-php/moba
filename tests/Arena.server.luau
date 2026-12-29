@@ -24,7 +24,6 @@ local function run()
  local damage=require(s.DamageService)
  local pool=require(s.NarutoAbilityService)
  waitFor("join four clients",function()return teams.Count()==4 end)
- local host=assert(teams.Host())
  local village=require(game.ReplicatedStorage.Shared.Config.VillageLobby)
  local group=players:GetPlayers()
  local a,b,c,d=group[1],group[2],group[3],group[4]
@@ -61,6 +60,9 @@ local function run()
   end
  end
  queue("Arena")
+ -- Compare the replay with the match roster, which can differ from village arrival order.
+ local host=assert(teams.Host())
+ assert(lobby:GetAttribute("Host")==host.UserId)
  for _,p in group do assert(heroes.TrySelect(p,"Madara")) end
  waitFor("battle",function()return f:GetAttribute("Phase")=="InProgress" end)
  local function ordered(p:Player):any
@@ -100,7 +102,7 @@ local function run()
  for _,p in {b,c,d} do assert(heroes.TrySelect(p,"Neji")) end
  waitFor("second battle",function()return f:GetAttribute("Phase")=="InProgress" end)
  assert(ordered(a).k==0 and ordered(c).d==0 and a:WaitForChild("HeroState"):GetAttribute("Level")==30)
- assert(teams.Host()==host)
+ assert(teams.Host()==host and lobby:GetAttribute("Host")==host.UserId,"arena replay host")
  local ack=Instance.new("RemoteEvent")
  ack.Name="BadgeQA"
  local confirmed={}
@@ -136,8 +138,12 @@ local function run()
  -- the match host (checked above), but a new queue has its own first visitor.
  waitFor("four returning visitors and published host",function()
   local visitor=teams.Host()
-  return visitor and table.find(group,visitor) and visitor:GetAttribute("InVillage")
-    and lobby:GetAttribute("Host")==visitor.UserId and teams.Count()==4
+  if not visitor or not table.find(group,visitor) or teams.Count()~=4 or teams.LobbyStarted()
+    or teams.ExpectedPlayers()~=0 or lobby:GetAttribute("Host")~=visitor.UserId then return false end
+  for _,p in group do
+   if not p:GetAttribute("InVillage") or p:GetAttribute("TeamId") or teams.IsParticipant(p) then return false end
+  end
+  return true
  end)
  queue("SingleLane")
  local match=assert(teams.GetState())

@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$LuauDirectory)
+param([Parameter(Mandatory=$true)][string]$LuauDirectory, [switch]$AllReturnOrders)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Push-Location $root
@@ -21,6 +21,7 @@ try {
     $teams = Get-Content -Raw -Encoding UTF8 src/server/Services/TeamService.luau
     $generated = Join-Path $root 'build/village-crowd.generated.luau'
     [IO.File]::WriteAllText($generated,$harness[1].Replace('-- MODULE TeamService',$teams))
-    & $luau $generated
+    if ($AllReturnOrders) { & $luau $generated -a all-returns }
+    else { & $luau $generated }
     if ($LASTEXITCODE -ne 0) { throw 'Village crowd integration failed.' }
 } finally { Pop-Location }
