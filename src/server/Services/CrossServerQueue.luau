@@ -21,6 +21,12 @@ local function guid(): string
 	return Http:GenerateGUID(false)
 end
 
+local function unchanged(search: Search, member: Player): boolean
+	if search.pool.mode == "Arena" then return true end
+	local sides = search.request.sides
+	return member:GetAttribute("QueueSide") == (if sides then sides[member.UserId] else nil)
+end
+
 -- One coordinator per lobby. Batch all its players into a single operation
 -- per active mode/size. No calls for idle pools, no network work on Heartbeat.
 function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup: Validator?)
@@ -31,7 +37,7 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 
 	local function current(search: Search): boolean
 		for _, member in search.members do
-			if searches[member] ~= search or member.Parent ~= Players then return false end
+			if searches[member] ~= search or member.Parent ~= Players or not unchanged(search, member) then return false end
 		end
 		return not validGroup or validGroup(search.members)
 	end
@@ -72,9 +78,19 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 		if previous and previous.pool.key == key and #previous.members == #members then
 			local same = true
 			for _, member in members do
-				if searches[member] ~= previous then same = false; break end
+				if searches[member] ~= previous or not unchanged(previous, member) then same = false; break end
 			end
 			if same then return true end
+		end
+		-- Capture by user ID: GetPlayers order can change between polls, and
+		-- the selected sides must remain immutable for the lifetime of a token.
+		local sides: {[number]: Matchmaking.Side} = {}
+		if mode == "SingleLane" then
+			for _, member in members do
+				local side = member:GetAttribute("QueueSide")
+				if side ~= nil then sides[member.UserId] = side :: Matchmaking.Side end
+			end
+			if not Matchmaking.validSides(sides, size) then return false end
 		end
 		for _, member in members do self:leave(member) end
 		if not pools[key] then
@@ -83,7 +99,7 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 		local pool = pools[key]
 		if pool.nextPoll == math.huge then pool.nextPoll = 0 end
 		order += 1
-		local search: Search = {members = table.clone(members), request = {users = users, token = guid()},
+		local search: Search = {members = table.clone(members), request = {users = users, token = guid(), sides = sides},
 			pool = pool, order = order, count = 0}
 		for _, member in members do searches[member] = search end
 		notify(search, #members, nil)
@@ -95,8 +111,8 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 	end
 
 	local function consume(pool: Pool, state: Matchmaking.State, owned: {[string]: Search})
-		local counts: {[string]: number} = {}
-		for _, seat in state.waiting do counts[seat.token] = #state.waiting end
+		local counts: {[string]: number?} = {}
+		for _, seat in state.waiting do counts[seat.token] = seat.filled end
 		for _, batch in state.batches do
 			local users: {number}, group: {Player} = {}, {}
 			local cancelled = false
@@ -173,8 +189,8 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 				pool.state = update(pool.state)
 				return pool.state
 			end
-			-- A V1 server would treat each member as an independent seat.
-			local map = Memory:GetHashMap("VillageMatchV2/" .. game.PlaceId)
+			-- V2 ignores pad choices. Do not let it reshuffle these seats during rollout.
+			local map = Memory:GetHashMap("VillageMatchV3/" .. game.PlaceId)
 			return map:UpdateAsync(pool.key, update, 60)
 		end)
 		pool.busy = false

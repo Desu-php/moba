@@ -546,7 +546,7 @@ function TeamService.LeaveResults(player: Player, action: string)
 	if descendants[player] then descendants[player]:Disconnect(); descendants[player] = nil end
 	local character = player.Character
 	if character then character:Destroy(); player.Character = nil end
-	Village.exit(player,member.slot,{action=action,mode=mode,size=size})
+	Village.exit(player,member.slot,{action=action,mode=mode,size=size,side=member.teamId})
 	pending[player] = workspace:GetServerTimeNow()
 	publishLobby()
 end

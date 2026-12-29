@@ -20,7 +20,7 @@ local function server()
 			return {Config={MatchSizes="../src/shared/Config/MatchSizes"}, Game={Matchmaking="../src/shared/Game/Matchmaking"}}
 		end},
 		HttpService = {GenerateGUID = function() serial += 1; return "token-" .. serial end},
-		MemoryStoreService = {GetHashMap = function(_, key) assert(key == "VillageMatchV2/123"); return map end},
+		MemoryStoreService = {GetHashMap = function(_, key) assert(key == "VillageMatchV3/123"); return map end},
 		RunService = {IsStudio = function() return false end},
 	}
 	local game = {PlaceId = 123, GetService = function(_, name) return services[name] end}
@@ -29,7 +29,9 @@ local function server()
 	local queue = (function()
 		-- MODULE CrossServerQueue
 	end)()
-	local function player(id) return {Parent = players, UserId = id} end
+	local function player(id, side)
+		return {Parent = players, UserId = id, QueueSide = side, GetAttribute = function(self, key) return self[key] end}
+	end
 	local coordinator = queue.new(function(mode, group, users, id)
 		table.insert(calls, {mode=mode, group=group, users=users, id=id})
 	end, function(p, count) p.count = count end, function(members)
@@ -97,4 +99,57 @@ assert(#records["Arena/2"].batches == 0)
 assert(a:join(one,"Arena",2) and a:join(two,"Arena",2))
 poll(a,31)
 assert(#calls == 5 and #calls[5].group == 2 and calls[5].mode == "Arena")
-print("PASS CrossServerQueue (two villages, full manifest, membership changes, cancellation, retries)")
+
+records, calls = {}, {}
+local west, left = server()
+local east, right = server()
+local r1, r2, r3 = left(1,"Red"), left(2,"Red"), left(3,"Red")
+local b1, b2, b3 = right(4,"Blue"), right(5,"Blue"), right(6,"Blue")
+assert(not west:joinGroup({r1,r2,r3}, lane, 4))
+assert(not west:join(left(99,"invalid"), lane, 6))
+assert(west:joinGroup({r1,r2},lane,6) and west:join(r3,lane,6))
+poll(west,40)
+local extra = right(7,"Red")
+assert(east:join(extra,lane,6))
+poll(east,41)
+assert(#calls == 0 and extra.count == 3)
+assert(east:joinGroup({b1,b2},lane,6) and east:join(b3,lane,6))
+assert(west:joinGroup({r2,r1},lane,6))
+poll(east,44)
+poll(west,45)
+poll(east,47)
+assert(#calls == 2 and calls[1].id == calls[2].id and extra.count == 1)
+for _, call in calls do
+	assert(table.concat(call.users, ",") == "4,1,5,2,6,3")
+	assert(#call.group == 3)
+end
+
+-- A change during UpdateAsync invalidates the previous token. Never commit
+-- Red/Red as a duel, even when a player changed pads during a retry.
+local challenger, rival = left(8,"Red"), left(9,"Blue")
+assert(west:join(challenger,lane,2) and west:join(rival,lane,2))
+beforeRetry = function() rival.QueueSide = "Red" end
+poll(west,50)
+assert(#calls == 2 and #records["SingleLane/2"].waiting == 1)
+assert(west:join(rival,lane,2))
+poll(west,53)
+assert(#calls == 2 and challenger.count == 1 and rival.count == 1)
+challenger.QueueSide = "Blue"
+assert(west:join(challenger,lane,2))
+poll(west,56)
+assert(#calls == 3 and table.concat(calls[3].users, ",") == "8,9")
+
+-- Explicit mixed parties get a single lease even if their player order
+-- changes. Each village sees the same alternating roster.
+local p, q = left(10,"Red"), left(11,"Blue")
+local x, y = right(12,"Red"), right(13,"Blue")
+assert(west:joinGroup({p,q},lane,4) and east:joinGroup({x,y},lane,4))
+poll(west,59)
+assert(west:joinGroup({q,p},lane,4))
+poll(east,60)
+poll(west,62)
+poll(east,64)
+assert(#calls == 5 and calls[4].id == calls[5].id)
+assert(table.concat(calls[4].users, ",") == "11,10,13,12")
+assert(table.concat(calls[5].users, ",") == "11,10,13,12")
+print("PASS CrossServerQueue (two villages, selected sides, full manifest, membership changes, cancellation, retries)")

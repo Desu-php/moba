@@ -12,6 +12,7 @@ local Queue = require(Shared.Game.VillageQueue)
 local Party = require(script.Parent.VillageParty)
 
 local Village = {}
+local blocked: {[Player]: string} = {}
 local searching: {[Player]: string} = {}
 local checkingRejoin: {[Player]: boolean} = {}
 local privateHub = false
@@ -52,6 +53,9 @@ function Village.init(capacity: number)
 		tree.Shape = Enum.PartType.Cylinder
 		tree.CFrame *= CFrame.Angles(0,0,math.pi/2)
 	end
+	for _, offset in Config.Stalls do
+		part("Market",offset+Vector3.new(0,3,0),Vector3.new(10,6,15))
+	end
 	-- RespawnLocation is applied after CharacterAdded, including during an avatar reload.
 	local columns = {0,-1,1,-2,2}
 	for i = 1, capacity do
@@ -69,11 +73,29 @@ function Village.init(capacity: number)
 	Physics:CollisionGroupSetCollidable("VillageVisitors","VillageVisitors",false)
 end
 
+-- Pad occupancy is local to this street. The shared queue reserves a team
+-- across servers, never this street's physical number within that team.
+local function vacate(player: Player)
+	blocked[player] = nil
+	local id = player:GetAttribute("QueuePad")
+	if typeof(id) == "string" and lobby:GetAttribute(id) == player.UserId then
+		lobby:SetAttribute(id,nil)
+	end
+	set(player,"QueuePad",nil)
+end
+
 local function clear(player: Player)
+	vacate(player)
 	searching[player] = nil
-	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueStatus"} do
+	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueSide","QueueStatus"} do
 		set(player,key,nil)
 	end
+end
+
+local function seatAvatar(root: BasePart, pad: Config.Pad)
+	local centre = Config.Origin + pad.Offset
+	local pos = Vector3.new(centre.X,root.Position.Y,centre.Z)
+	root.CFrame = CFrame.lookAt(pos,pos+Vector3.new(-math.sign(pad.Offset.X),0,.25))
 end
 
 local function freeze(player: Player, locked: boolean)
@@ -110,6 +132,14 @@ end
 -- for anyone to vote, or forcing a player to leave with a teammate.
 type Return = {members: {Player}, intent: any}
 local returning: {[string]: Return} = {}
+local function rememberSide(intent: any, p: Player, side: any)
+	if intent and intent.action == "Search" and intent.mode == "SingleLane"
+		and (side == "Blue" or side == "Red") then
+		intent.sides = intent.sides or {}
+		intent.sides[tostring(p.UserId)] = side
+	end
+end
+
 local function returnGroup(group: {Player}, intent: any?)
 	for _, p in group do
 		p:SetAttribute("QueueStatus","Departing")
@@ -119,7 +149,12 @@ local function returnGroup(group: {Player}, intent: any?)
 	if id == "" then Transport.returnToVillage(group,failed,intent); return end
 	local key = id .. "/" .. (if intent then intent.action.."/"..intent.mode.."/"..intent.size else "")
 	local pending = returning[key]
-	if pending then table.insert(pending.members,group[1]); return end
+	if pending then
+		local p = group[1]
+		if intent and intent.sides then rememberSide(pending.intent,p,intent.sides[tostring(p.UserId)]) end
+		table.insert(pending.members,p)
+		return
+	end
 	returning[key] = {members=group, intent=intent}
 	task.defer(function()
 		local batch = returning[key]
@@ -158,10 +193,13 @@ local function applyIntent(p: Player, intent: any)
 		and Sizes.valid(intent.mode,intent.size) then
 		set(p,"SearchAfterLoad",intent.mode)
 		set(p,"SearchSize",intent.size)
+		local side = if typeof(intent.sides) == "table" then intent.sides[tostring(p.UserId)] else nil
+		set(p,"SearchSide",if intent.mode == "SingleLane" and (side == "Blue" or side == "Red") then side else nil)
 	end
 end
 
 function Village.exit(player: Player, seat: number, intent: any)
+	if intent then rememberSide(intent,player,intent.side) end
 	player.RespawnLocation = entrances[seat]
 	clear(player)
 	set(player,"InVillage",true)
@@ -194,6 +232,10 @@ function Village.enter(player: Player, seat: number)
 		if group and group.ticket == ticket and group.mode == mode and group.count == count and group.training == training
 			and Transport.sameRoster(group.users,users) then
 			describe(player,mode,training or count,training ~= nil)
+			local index = table.find(users,player.UserId)
+			if index and mode == "SingleLane" and not training then
+				set(player,"QueueSide",if index % 2 == 1 then "Blue" else "Red")
+			end
 			set(player,"QueueStatus","Gathering")
 			return
 		end
@@ -213,6 +255,11 @@ function Village.place(player: Player, character: Model, entrance: SpawnLocation
 	character:PivotTo(entrance.CFrame + Vector3.new(0,3.5,0))
 	local status = player:GetAttribute("QueueStatus")
 	freeze(player,status ~= nil and status ~= "Busy")
+	local id = player:GetAttribute("QueuePad")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if typeof(id) == "string" and Config.Pads[id] and root and root:IsA("BasePart") then
+		seatAvatar(root,Config.Pads[id])
+	end
 end
 
 function Village.release(player: Player)
@@ -225,7 +272,7 @@ end
 
 function Village.lock(player: Player)
 	player:SetAttribute("InVillage", nil)
-	for _, key in {"RejoinMode","RejoinEnds","SuggestedMode","SearchAfterLoad","SearchSize"} do set(player,key,nil) end
+	for _, key in {"RejoinMode","RejoinEnds","SuggestedMode","SearchAfterLoad","SearchSize","SearchSide"} do set(player,key,nil) end
 	clear(player)
 	freeze(player,true)
 end
@@ -289,6 +336,7 @@ function Village.attach(folder: Folder, startGroup: StartGroup)
 	end,validGroup)
 	Players.PlayerRemoving:Connect(function(player)
 		checkingRejoin[player] = nil
+		vacate(player)
 		cancel(player)
 	end)
 	local rejoin = Instance.new("RemoteEvent")
@@ -331,6 +379,7 @@ end
 
 function Village.stop()
 	gathering = nil
+	table.clear(blocked)
 	table.clear(searching)
 	Party.clear()
 	queue:clear()
@@ -360,6 +409,7 @@ local function updateParty(group: Party.Group, now: number)
 		local intent = if first and not conflict and ready == #members
 			then {action="Search",mode=first:GetAttribute("QueueMode"),size=first:GetAttribute("QueueSize")} else nil
 		for _, p in members do
+			rememberSide(intent,p,p:GetAttribute("QueueSide"))
 			queue:leave(p)
 			clear(p)
 			set(p,"QueueStatus","Departing")
@@ -373,9 +423,9 @@ local function updateParty(group: Party.Group, now: number)
 	if not hint and first then
 		local size = first:GetAttribute("QueueSize") :: number
 		if conflict then
-			hint = "Пати выбрала разные круги"
+			hint = "Пати выбрала разные форматы"
 		elseif size < #members then
-			hint = "Для пати нужен круг побольше"
+			hint = "Выберите формат с большим числом мест"
 		elseif ready ~= #members then
 			local mode = if first:GetAttribute("QueueMode") == "Arena" then "Арена · "..size
 				else string.format("Долина · %d×%d",size/2,size/2)
@@ -392,9 +442,45 @@ local function updateParty(group: Party.Group, now: number)
 				set(p,"QueueMessage",hint)
 			end
 		else
-			set(p,"PartyHint",hint or (if #members > 1 then "Пати · войдите в один круг" else nil))
+			set(p,"PartyHint",hint or (if #members > 1 then "Пати · выберите разные места в одном формате" else nil))
 		end
 	end
+end
+
+-- Claim before any yielding operation. A second avatar on this footprint
+-- remains mobile and must leave it before it can trigger another attempt.
+local function claim(p: Player, root: BasePart, id: string, pad: Config.Pad)
+	lobby:SetAttribute(id,p.UserId)
+	set(p,"QueuePad",id)
+	set(p,"QueueSide",pad.Side)
+	set(p,"QueueMessage",nil)
+	describe(p,pad.Mode,pad.Size,pad.Training)
+	freeze(p,true)
+	seatAvatar(root,pad)
+	if pad.Training then
+		dispatch(pad.Mode,{p},nil,nil,pad.Size)
+	else
+		searching[p] = Party.id(p)
+		set(p,"QueueStatus","Searching")
+	end
+end
+
+local function resume(p: Player, root: BasePart, mode: string)
+	local size, side = p:GetAttribute("SearchSize") :: number, p:GetAttribute("SearchSide")
+	set(p,"SearchAfterLoad",nil)
+	set(p,"SearchSize",nil)
+	set(p,"SearchSide",nil)
+	for i = 1, size do
+		local id = mode..size.."_"..i
+		local pad = Config.Pads[id]
+		if pad and (not side or side == pad.Side) and not lobby:GetAttribute(id) then
+			claim(p,root,id,pad)
+			return
+		end
+	end
+	-- A transfer can land in an already occupied village. Never silently
+	-- put the returning player on the opposite team or share a footprint.
+	set(p,"QueueMessage","Место занято · выбери свободный круг")
 end
 
 function Village.update(now: number)
@@ -418,6 +504,7 @@ function Village.update(now: number)
 			for _, p in players do
 				local intent = if table.find(ready,p) and not ticket.training then
 					{action="Search",mode=ticket.mode,size=ticket.count} else nil
+				rememberSide(intent,p,p:GetAttribute("QueueSide"))
 				returnGroup({p},intent)
 			end
 		end
@@ -429,28 +516,22 @@ function Village.update(now: number)
 		if not root or root.Anchored then continue end
 		local search = p:GetAttribute("SearchAfterLoad")
 		if search then
-			local size = p:GetAttribute("SearchSize") :: number
-			set(p,"SearchAfterLoad",nil)
-			set(p,"SearchSize",nil)
-			describe(p,search :: string,size,false)
-			freeze(p,true)
-			searching[p] = Party.id(p)
-			set(p,"QueueStatus","Searching")
+			resume(p,root,search :: string)
 			continue
 		end
 		local point = root.Position - Config.Origin
-		for _, pad in Config.Pads do
+		local previous = blocked[p]
+		blocked[p] = nil
+		if math.abs(point.X) < 9 then continue end
+		for id, pad in Config.Pads do
 			local d = point - pad.Offset
 			if not Queue.inside(d.X,d.Y,d.Z,pad.Radius) then continue end
-			describe(p,pad.Mode,pad.Size,pad.Training)
-			freeze(p,true)
-			if pad.Training then
-				dispatch(pad.Mode,{p},nil,nil,pad.Size)
+			if id == previous or lobby:GetAttribute(id) then
+				blocked[p] = id
 			else
-				searching[p] = Party.id(p)
-				set(p,"QueueStatus","Searching")
+				claim(p,root,id,pad)
+				if lobby:GetAttribute("Started") then return end
 			end
-			if lobby:GetAttribute("Started") then return end
 			break
 		end
 	end

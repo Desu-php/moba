@@ -4012,31 +4012,33 @@ local Run = game:GetService("RunService")
 local View = require(script.Parent.MobaHUDView)
 local Village = require(script.Parent.LobbyVillage)
 local Config = require(RS.Shared.Config.VillageLobby)
-local Cards = require(RS.Shared.Config.Battlefields).Cards
 local Lobby = {}
 local cream = Color3.fromRGB(255,240,204)
 local v, size, scale = Vector3.new, UDim2.fromOffset, UDim2.fromScale
 local center = Vector2.new(.5,.5)
 local middle = scale(.5,.5)
 
-local function captions(pad: Config.Pad): (string,string,string)
-	local duel = pad.Mode == "SingleLane"
-	local mode = if duel then "МОБА" else "АРЕНА"
-	if pad.Training then return mode.."  •  БОТЫ","Тренировка",mode.." • БОТЫ" end
-	if duel then
-		local side = pad.Size/2
-		local team = string.format("%d×%d",side,side)
-		return mode,team,mode.."  "..team
+local function captions(pad: Config.Pad): (string,string,string,string)
+	local mode = if pad.Mode == "SingleLane" then "МОБА" else "АРЕНА"
+	if pad.Training then
+		return mode, "Тренировка", mode.." • БОТЫ", mode.."  •  ".."Тренировка с ботами"
 	end
-	return mode,pad.Size..(if pad.Size<5 then " игрока" else " игроков"),mode.."  "..pad.Size
+	if pad.Side then
+		local side = pad.Size/2
+		local name = if pad.Side == "Blue" then "Альянс" else "Акацуки"
+		local format = string.format("%d×%d",side,side)
+		return name,mode.."  "..format,name.."  "..format,mode.."  "..format.."  •  "..name
+	end
+	local count = pad.Size..(if pad.Size<5 then " игрока" else " игроков")
+	return mode,count,mode.."  "..pad.Size,"Арена шиноби".."  •  "..count
 end
 
--- A scroll for the valley, a throwing star for the arena and a practice
--- target on the two bot pads. Nothing on the surface intercepts input.
+-- Each team has a distinct crest as well as a colour. Keep these static,
+-- distance-limited inscriptions small even when every seat is visible.
 local function engrave(face: Part, pad: Config.Pad)
 	local art = Instance.new("SurfaceGui")
 	art.Name, art.Face, art.CanvasSize = "Inscription", Enum.NormalId.Right, Vector2.new(256,256)
-	art.LightInfluence, art.Active = 0,false
+	art.LightInfluence, art.Active, art.MaxDistance = 0,false,108
 	local color = pad.Color
 	local function mark(x: number, y: number, w: number, h: number, angle: number, tint: Color3)
 		local f = View.frame(art,"Mark",size(w,h),size(x,y))
@@ -4051,42 +4053,45 @@ local function engrave(face: Part, pad: Config.Pad)
 			View.rim(rim,tint,stroke)
 		end
 	end
-	circle(194,color,2)
-	for i=0,15 do
-		local a = math.pi*i/8
-		local major = i%4==0
-		local w = if major then 15 else 5
-		mark(128+math.sin(a)*111,128+math.cos(a)*111,w,15,
-			-math.deg(a)+(if major then 45 else 0), if major then cream else color)
+	circle(200,color,4)
+	for i=0,3 do
+		local a = math.pi*i/2
+		mark(128+math.sin(a)*104,128+math.cos(a)*104,17,17,45,cream)
 	end
 	if pad.Training then
-		circle(142,cream,9)
-		circle(87,color,12)
-		circle(37,cream)
+		circle(139,cream,9)
+		circle(84,color,12)
+		circle(32,cream)
 	elseif pad.Mode == "Arena" then
 		for i=0,3 do
 			local a = i*math.pi/2
-			for j=0,5 do
-				local r = 29+j*10
-				local bend = .25-j*.036
-				mark(128+math.sin(a+bend)*r,128+math.cos(a+bend)*r,45-j*7,13,18-i*90,color)
-			end
+			mark(128+math.sin(a)*44,128+math.cos(a)*44,32,73,22-i*90,color)
 		end
-		circle(83,color)
-		circle(60,cream)
-		circle(34,View.Ink)
+		circle(66,cream)
+		circle(33,View.Ink)
+	elseif pad.Side == "Red" then
+		for _, sign in {-1,1} do
+			mark(128+28*sign,128,62,62,45,color)
+			mark(128+28*sign,128,34,34,45,View.Ink)
+		end
+		mark(128,128,29,29,45,cream)
 	else
-		mark(128,128,28,122,45,color)
-		for _, s in {-1,1} do
-			mark(128+46*s,128-46*s,34,34,45,cream)
-			mark(128+46*s,128-46*s,17,17,45,View.Ink)
-			mark(128+31*s,128+31*s,6,78,45,cream)
-		end
+		mark(128,128,98,98,45,color)
+		mark(128,128,71,71,45,View.Ink)
+		mark(128,128,39,39,45,cream)
 	end
 	art.Parent = face
 end
 
-local function seal(parent: Instance, gui: ScreenGui, id: string, pad: Config.Pad, title: string)
+type Ring = {
+	origin: Vector3, face: Part, glow: Part, color: Color3, hint: string, wing: string, occupied: boolean,
+}
+type Sign = {
+	panel: Frame, border: UIStroke, mode: TextLabel, format: TextLabel, compact: TextLabel,
+	edge: Vector3, onScreen: boolean, training: boolean, halfSpan: number,
+}
+
+local function seal(parent: Instance, id: string, pad: Config.Pad): Ring
 	local origin, radius, color = Config.Origin + pad.Offset, pad.Radius, pad.Color
 	local model = Instance.new("Model")
 	model.Name = id
@@ -4104,12 +4109,25 @@ local function seal(parent: Instance, gui: ScreenGui, id: string, pad: Config.Pa
 	disc("Stone",radius+.51,.04,View.Ink)
 	disc("Brass",radius+.34,.074,View.Brass)
 	disc("Recess",radius+.19,.108,View.Ink)
-	disc("Chakra",radius,.142,color,true)
+	local glow = disc("Chakra",radius,.142,color,true)
 	local face = disc("Seal",radius-.33,.176,View.Ink:Lerp(color,.15))
 	engrave(face,pad)
 	model.Parent = parent
 
+	local _,_,_,hint = captions(pad)
+	return {origin=origin, face=face, glow=glow, color=color, hint=hint, wing=pad.Wing, occupied=false}
+end
+
+local function paint(ring: Ring, near: boolean)
+	local tint = if ring.occupied then cream else ring.color
+	ring.glow.Color = tint
+	ring.face.Color = View.Ink:Lerp(tint,if ring.occupied then .1 elseif near then .45 else .15)
+end
+
+local function sign(gui: ScreenGui, id: string, pad: Config.Pad): Sign
+	local color = pad.Color
 	local panel = View.frame(gui,id,UDim2.new(),middle)
+	panel.Visible = false
 	panel.AnchorPoint = center
 	panel.BackgroundColor3, panel.BackgroundTransparency = View.Ink,.055
 	View.round(panel,6)
@@ -4125,33 +4143,35 @@ local function seal(parent: Instance, gui: ScreenGui, id: string, pad: Config.Pa
 	local subtitle = line("Mode",mode,.08,.33,color,14)
 	local description = line("Format",heading,.42,.49,cream,22)
 	local small = line("Compact",compact,.12,.76,cream,16)
-	local hint = title.."  •  "..(if pad.Training then "Тренировка с ботами" else heading)
+	-- Project one nameplate per bank of seats. Use the outermost centre
+	-- from the shared layout so a wider group still has a centred sign.
+	local far = pad.Offset
+	for _, other in Config.Pads do
+		if other.Wing == id and math.abs(other.Offset.X) > math.abs(far.X) then far = other.Offset end
+	end
 	return {
-		panel=panel, origin=origin, face=face, border=stroke, color=color, hint=hint,
-		mode=subtitle, format=description, compact=small, training=pad.Training,
-		edge=origin+v(0,.16,-radius-.45), onScreen=false,
+		panel=panel, border=stroke, mode=subtitle, format=description, compact=small,
+		edge=Config.Origin+(pad.Offset+far)*.5-v(0,-.16,pad.Radius+.7),
+		onScreen=false, training=pad.Training, halfSpan=math.abs(far.X-pad.Offset.X)*.5,
 	}
 end
 
-type Ring = {
-	panel: Frame, origin: Vector3, face: Part, border: UIStroke, color: Color3, hint: string,
-	mode: TextLabel, format: TextLabel, compact: TextLabel, training: boolean,
-	edge: Vector3, onScreen: boolean,
-}
-
 -- Use each row's projected width to keep neighbouring labels apart. On
 -- small screens merge the mode and size into one readable line.
-local function place(ring: Ring, camera: Camera, pixels: number, safe: Vector2)
-	local point, visible = camera:WorldToScreenPoint(ring.edge)
+local function place(ring: Sign, camera: Camera, pixels: number, safe: Vector2)
+	local point = camera:WorldToScreenPoint(ring.edge)
 	ring.onScreen = false
-	if not visible then return end
+	if point.Z < 1 or point.Y < 0 or point.Y > safe.Y then return end
 	local unit = pixels/math.max(1,point.Z)
-	local compact = pixels < 950 or unit < 8.6
-	local span = if compact or ring.training then 16.4 else 12.7
+	local compact = pixels < 720 or unit < 8.6
+	local span = if compact or ring.training then 18 else 14
 	local width = math.min(if ring.training then 194 else 158,math.floor(unit*span))
-	local height = math.clamp(math.floor(unit*4),17,48)
+	local height = math.clamp(math.floor(unit*(if compact then 3.2 else 4.1)),17,46)
 	local x,y = math.floor(point.X),math.floor(point.Y-height*.5-2)
-	if x-width*.5 < 2 or x+width*.5 > safe.X-2 or y-height*.5 < 2 or y+height*.5 > safe.Y*.86 then return end
+	if width+8 >= safe.X or y-height*.5 < 2 or y+height*.5 > safe.Y*.86 then return end
+	local clamped = math.clamp(x,width*.5+4,safe.X-width*.5-4)
+	if math.abs(clamped-x) > unit*(ring.halfSpan+1) then return end
+	x = clamped
 	ring.onScreen = true
 	ring.mode.Visible, ring.format.Visible, ring.compact.Visible = not compact,not compact,compact
 	ring.panel.Size = size(width,height)
@@ -4208,6 +4228,8 @@ function Lobby.Start()
 	local scene: Folder? = nil
 	local fadeTrees: ((Vector3)->())? = nil
 	local seals: {[string]: Ring} = {}
+	local signs: {[string]: Sign} = {}
+	local occupancy: RBXScriptConnection? = nil
 	local nearest: Ring? = nil
 	local previous: CFrame? = nil
 	local previousSize = Vector2.zero
@@ -4218,7 +4240,7 @@ function Lobby.Start()
 		local viewport, safe = camera.ViewportSize, gui.AbsoluteSize
 		if previous ~= camera.CFrame or viewport ~= previousSize or safe ~= previousSafe then
 			local pixels = viewport.Y/(2*math.tan(math.rad(camera.FieldOfView*.5)))
-			for _,ring in seals do place(ring,camera,pixels,safe) end
+			for _,label in signs do place(label,camera,pixels,safe) end
 			previous, previousSize, previousSafe = camera.CFrame, viewport, safe
 		end
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -4236,29 +4258,31 @@ function Lobby.Start()
 		else
 			pointer.Visible = false
 		end
-		for _,ring in seals do
-			local showLabel = ring.onScreen
-			if position and body then
+		if position then
+			for _,ring in seals do
 				local offset = position-ring.origin
 				local d = offset.X^2 + offset.Z^2
 				if d < distance then distance,closest = d,ring end
-				-- Let the local avatar pass in front of a sign. The nearest
-				-- format remains visible in the bottom guidance bar.
-				if showLabel then
-					local pos, extent = ring.panel.Position, ring.panel.Size
-					local unit = viewport.Y/math.max(1,body.Z)
-					showLabel = math.abs(body.X-pos.X.Offset)>extent.X.Offset*.5+2.2*unit
-						or math.abs(body.Y-pos.Y.Offset)>extent.Y.Offset*.5+3.5*unit
-				end
 			end
-			ring.panel.Visible = showLabel
+		end
+		for _,label in signs do
+			local showLabel = label.onScreen
+			if showLabel and body then
+				local pos, extent = label.panel.Position, label.panel.Size
+				local unit = viewport.Y/math.max(1,body.Z)
+				showLabel = math.abs(body.X-pos.X.Offset)>extent.X.Offset*.5+2.2*unit
+					or math.abs(body.Y-pos.Y.Offset)>extent.Y.Offset*.5+3.5*unit
+			end
+			if label.panel.Visible ~= showLabel then label.panel.Visible = showLabel end
 		end
 		if closest ~= nearest then
 			if nearest then
-				nearest.face.Color, nearest.border.Thickness = View.Ink:Lerp(nearest.color,.15),1.4
+				paint(nearest,false)
+				signs[nearest.wing].border.Thickness = 1.4
 			end
 			if closest then
-				closest.face.Color, closest.border.Thickness = View.Ink:Lerp(closest.color,.37),2.8
+				paint(closest,true)
+				signs[closest.wing].border.Thickness = 2.8
 			end
 			nearest = closest
 		end
@@ -4273,10 +4297,12 @@ function Lobby.Start()
 		end
 		local suggested = player:GetAttribute("SuggestedMode")
 		local hint = if player:GetAttribute("QueueMessage") then tostring(player:GetAttribute("QueueMessage"))
-			elseif busy then "В Studio уже идёт матч" elseif closest then closest.hint
+			elseif busy then "В Studio уже идёт матч"
+			elseif closest and closest.occupied then "Место занято · выбери свободный круг"
+			elseif closest then closest.hint
 			elseif player:GetAttribute("PartyHint") then tostring(player:GetAttribute("PartyHint"))
-			elseif suggested=="Arena" then "Арена шиноби  ·  оранжевые круги справа"
-			elseif suggested=="SingleLane" then "Долина Завершения  ·  бирюзовые круги слева"
+			elseif suggested=="Arena" then "Арена · золотые круги · каждый за себя"
+			elseif suggested=="SingleLane" then "МОБА · слева Альянс, справа Акацуки"
 			else "Войди в круг, чтобы найти матч"
 		if I18n.source(text) ~= hint then
 			I18n.set(text, hint)
@@ -4291,7 +4317,9 @@ function Lobby.Start()
 		if not visible then
 			if scene then
 				Run:UnbindFromRenderStep("VillageBanners")
-				for _, ring in seals do ring.panel:Destroy() end
+				if occupancy then occupancy:Disconnect(); occupancy = nil end
+				for _, label in signs do label.panel:Destroy() end
+				table.clear(signs)
 				scene:Destroy()
 				scene, nearest, fadeTrees = nil,nil,nil
 				table.clear(seals)
@@ -4302,11 +4330,18 @@ function Lobby.Start()
 		local folder = Instance.new("Folder")
 		folder.Name = "LobbyVillage"
 		scene = folder
-		for _,card in Cards do
-			for id,pad in Config.Pads do
-				if pad.Mode == card.Id then seals[id] = seal(folder,gui,id,pad,card.Name) end
-			end
+		local function updateSeat(id: string)
+			local ring = seals[id]
+			if not ring then return end
+			ring.occupied = lobby:GetAttribute(id) ~= nil
+			paint(ring,ring == nearest)
 		end
+		for id,pad in Config.Pads do
+			seals[id] = seal(folder,id,pad)
+			if id == pad.Wing then signs[id] = sign(gui,id,pad) end
+			updateSeat(id)
+		end
+		if next(seals) then occupancy = lobby.AttributeChanged:Connect(updateSeat) end
 		fadeTrees = Village.build(folder,Config.Origin)
 		folder.Parent = workspace
 		Run:BindToRenderStep("VillageBanners",Enum.RenderPriority.Camera.Value+2,placeSigns)
@@ -11269,14 +11304,14 @@ local function render(dt: number)
 		local at = Village.Origin
 		local p = if root and root:IsA("BasePart") then root.Position - at else Village.Spawn
 		if math.abs(p.X) > Village.MaxX + 5 or math.abs(p.Z) > Village.MaxZ + 5 then p = Village.Spawn end
-		-- At the gate show the two avenues together. Ease in toward the
-		-- chosen row and keep the player's avatar clear of the bottom HUD.
+		-- Frame both teams from the street, then follow the visitor along a
+		-- side aisle. Keep the southern end visible on the walk back.
 		local aspect = camera.ViewportSize.X / math.max(1,camera.ViewportSize.Y)
-		local overview = math.clamp((p.Z-6)/22,0,1) * math.clamp((34-math.abs(p.X))/24,0,1)
-		local x = math.clamp(p.X*(1-.53*overview),-43,43)
-		local z = math.clamp(p.Z-8-10*overview,-30,24)
+		local overview = math.clamp((22-math.abs(p.X))/15,0,1)
+		local x = math.clamp(p.X*(1-.52*overview),Village.MinX+12,Village.MaxX-12)
+		local z = math.clamp(p.Z-6-7*overview,Village.MinZ+9,Village.MaxZ-19)
 		local target = at + Vector3.new(x,3,z)
-		local depth = math.max(56+12*overview, math.min(90,(75+39*overview)/math.max(.5,aspect)))
+		local depth = math.max(49+17*overview,math.min(88,(55+34*overview)/math.max(.5,aspect)))
 		local alpha = 1 - math.exp(-10*dt)
 		local focus = if villageFocus then villageFocus:Lerp(target,alpha) else target
 		villageDistance = if villageFocus then villageDistance+(depth-villageDistance)*alpha else depth
@@ -11284,7 +11319,7 @@ local function render(dt: number)
 		camera.CameraType = Enum.CameraType.Scriptable
 		camera.FieldOfView = 46
 		camera.Focus = CFrame.new(focus)
-		camera.CFrame = CFrame.new(focus) * CFrame.Angles(-math.rad(38),0,0) * CFrame.new(0,0,villageDistance)
+		camera.CFrame = CFrame.new(focus) * CFrame.Angles(-math.rad(43),0,0) * CFrame.new(0,0,villageDistance)
 		return
 	end
 	villageFocus = nil
@@ -48914,7 +48949,7 @@ return table.freeze(Pick)
 <Properties>
 <string name="Name">LobbyVillage</string>
 <ProtectedString name="Source"><![CDATA[--!strict
--- The entire courtyard is local scenery. The server owns the walkable floor,
+-- The entire street is local scenery. The server owns the walkable floor,
 -- its boundaries and the queues. Nothing here can intercept a tap or ray.
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Trees = require(Shared.ForestTrees)
@@ -49060,47 +49095,70 @@ local function shop(root: Instance, cf: CFrame, ramen: boolean)
 	end
 end
 
-local function paving(root: Instance, cf: CFrame)
-	-- A continuous light stone street separates the two formats. Cross
-	-- streets run in the gaps, so following them never triggers a queue.
-	local stone = {color("EACC99"),color("E5C18F"),color("ECCA97"),color("EFCF9C")}
-	local function flag(frame: CFrame, width: number, depth: number, index: number)
-		part(root,"Flagstone",frame*at(0,-.079,0),V(width,.2,depth),stone[index%#stone+1])
+-- A single inlaid border joins the seats on each side of the road. The
+-- paving never reaches the next row, so even the outer seats have a safe
+-- approach along the lighter strip immediately in front of their court.
+local function court(root: Instance, cf: CFrame, first: Config.Pad, last: Config.Pad)
+	local start, finish = first.Offset.X, last.Offset.X
+	local span = math.abs(finish-start)
+	local side = math.sign(start)
+	local frame = cf*at(0,0,first.Offset.Z)
+	local inlay = first.Color:Lerp(ink,.36)
+	local function band(radius: number, top: number, tint: Color3)
+		drum(root,frame*at(start,0,0),top-.1,.2,2*radius,tint)
+		if span == 0 then return end
+		drum(root,frame*at(finish,0,0),top-.1,.2,2*radius,tint)
+		part(root,"Court",frame*at((start+finish)/2,top-.1,0),V(span,.2,2*radius),tint)
 	end
-	for i=0,24 do
-		local z = -41.28+i*3.44
-		local shift = if i%2==0 then .93 else -.93
-		flag(cf*at(-2.95+shift,0,z),5.72+shift*2,3.31,i)
-		flag(cf*at(2.95+shift,0,z),5.72-shift*2,3.31,i+1)
+	band(5,.012,color("AD7F57"))
+	band(4.78,.024,inlay)
+	band(4.46,.036,paper:Lerp(first.Color,.27))
+	-- The arrows point to the two choices without stretching into the seals.
+	for _,q in {-1,1} do
+		part(root,"Turn",frame*at(side*6.17,-.049,q*.65)*turn(0,q*side*.73,0),V(2.04,.2,.47),inlay)
+	end
+	local count = math.ceil((math.abs(finish)-4)/5)
+	local width = (math.abs(finish)-4)/count
+	for i=1,count do
+		local flag = frame*at(side*(7.92+(i-.5)*width),-.082,9)
+		part(root,"Walkway",flag,V(width-.14,.2,3.62),if i%2==0 then color("EDCD9D") else color("EBC998"))
+	end
+end
+
+local function paving(root: Instance, cf: CFrame)
+	local length = Config.MaxZ-Config.MinZ
+	local stone = {color("F6D9AD"),color("F0CFA0"),color("F4D4A6"),color("F9DDB0")}
+	local count = math.ceil(length/4.5)
+	local step = length/count
+	for i=1,count do
+		local z = Config.MinZ+(i-.5)*step
+		local shift = if i%2==0 then 1.24 else -1.24
+		for _,s in {-1,1} do
+			local flag = cf*at(s*3.58+shift,-.078,z)
+			part(root,"Flagstone",flag,V(7.03-s*shift*2,.2,step-.14),stone[(i+s)%#stone+1])
+		end
 	end
 	for _,s in {-1,1} do
-		local inlay = if s<0 then color("689887") else color("CA7745")
-		for _,x in {6.17,53.1} do
-			part(root,"Curb",cf*at(s*x,-.082,0),V(.52,.2,86),color("B88A62"))
-			part(root,"Glaze",cf*at(s*(x+.46),-.083,0),V(.17,.2,86),inlay)
-		end
-		for i=0,21 do flag(cf*at(54.88*s,0,-41+i*3.9),2.08,3.78,i) end
-		for _,z in {-18,2,22} do
-			for i=0,8 do
-				flag(cf*at(s*(8.95+i*4.25),0,z),4.08,3.85,i)
-			end
-			-- Subtle stone chevrons point along the walkable branch.
-			for _,q in {-1,1} do
-				part(root,"Arrow",cf*at(s*8.92,-.065,z+q*.6)*turn(0,q*s*.77,0),V(1.9,.2,.36),inlay)
+		local mid = cf*at(0,0,Config.MinZ+length/2)
+		part(root,"Curb",mid*at(s*7.41,-.081,0),V(.49,.2,length),color("AA7957"))
+		part(root,"Glaze",mid*at(s*7.82,-.08,0),V(.2,.2,length),paper)
+		part(root,"Sidewalk",mid*at(s*(Config.MaxX-1.2),-.082,0),V(2.4,.2,length),color("EBC998"))
+		for index,row in Config.Rows do
+			if index%2 == 1 then
+				-- Up the avenue, a double chevron between pairs of formats.
+				for n=0,1 do
+					local arrow = cf*at(s*1.03,-.058,row.Z+8+n*1.35)*turn(0,-s*.48,0)
+					part(root,"Forward",arrow,V(2.52,.2,.44),if n==0 then color("B48255") else color("CA9D68"))
+				end
 			end
 		end
 	end
-	-- A different paving colour beneath each group, with the intervening
-	-- strips of hard-packed earth left unobstructed.
+	local outer: {[string]: Config.Pad} = {}
 	for _,pad in Config.Pads do
-		local underlay = cf*at(pad.Offset)
-		drum(root,underlay,-.09,.2,15.68,if pad.Training then color("C19865") else color("CEAA78"))
-		drum(root,underlay,-.075,.2,15.19,if pad.Mode == "SingleLane" then color("D8BE91") else color("EDBE83"))
-		for j=0,3 do
-			local corner = underlay*turn(0,math.pi*j/2,0)*at(0,-.061,6.63)
-			part(root,"Stone inlay",corner*turn(0,math.pi/4,0),V(.89,.2,.89),color("B89367"))
-		end
+		local last = outer[pad.Wing]
+		if not last or math.abs(pad.Offset.X) > math.abs(last.Offset.X) then outer[pad.Wing] = pad end
 	end
+	for wing,last in outer do court(root,cf,Config.Pads[wing],last) end
 end
 
 -- A tiled gate and two cloth banners at each end of the northern terrace.
@@ -49126,7 +49184,7 @@ local function gate(root: Instance, cf: CFrame, tint: Color3)
 	end
 end
 
-local function garden(root: Instance, cf: CFrame, cherry: boolean): {BasePart}
+local function garden(root: Instance, cf: CFrame, cherry: boolean): Model
 	local diameter = Config.GardenRadius*2
 	drum(root,cf,.27,.54,diameter,color("8E705B"))
 	drum(root,cf,.62,.2,diameter,plaster)
@@ -49134,29 +49192,32 @@ local function garden(root: Instance, cf: CFrame, cherry: boolean): {BasePart}
 	local tree = Instance.new("Model")
 	tree.Name = if cherry then "Cherry" else "Maple"
 	Trees.draw(tree,"Cedar",cf*at(0,.76,0),9.4,3.5,false,.8,if cherry then color("FFABBE") else color("A2C653"))
-	for i=0,6 do
-		local bush = cf*turn(0,i*math.pi*2/7,0)*at(0,.98,2.24)
-		Trees.crown(root,"Fern",bush,V(2.4,1.54,1.82),if i%2==0 then color("638244") else color("99AC48"))
+	for i=0,4 do
+		local bush = cf*turn(0,i*math.pi*2/5,0)*at(0,.98,2.22)
+		Trees.crown(root,"Fern",bush,V(2.96,1.54,1.91),if i%2==0 then color("638244") else color("99AC48"))
 	end
 	tree.Parent = root
-	local parts: {BasePart} = {}
-	for _,child in tree:GetChildren() do
-		if child:IsA("BasePart") then table.insert(parts,child) end
-	end
-	return parts
+	return tree
+end
+
+local function lamp(root: Instance, cf: CFrame, s: number)
+	drum(root,cf,.54,1.08,1.08,ink)
+	part(root,"Lamp post",cf*at(0,2.91,0),V(.4,5.82,.4),cedar)
+	part(root,"Bracket",cf*at(-s*.72,5.72,0),V(2.57,.31,.41),ink)
+	lantern(root,cf*at(-s*1.46,4.79,0),orange)
 end
 
 local function hills(root: Instance, cf: CFrame, s: number)
 	for i=0,10 do
-		local x, z = s*(6.6+12.75*i), -79+math.sin(i*2.1)*3
+		local x, z = s*(6.6+12.75*i), Config.MinZ-36+math.sin(i*2.1)*3
 		local height = 27+math.sin(1.73*i+s)*6
 		local cliff = cf*at(x,height/2-2,z)*turn(.08,i*.35,s*.1)
 		part(root,"Bluff",cliff,V(19,height,21),color("927F6E"))
 		part(root,"Sunlit shelf",cliff*at(0,height/2,0),V(18.9,2.3,20.98),color("C3A171"))
 		Trees.crown(root,"Ridge",cf*at(x,height-1,z),V(21,9.8,18.5),color("789850"))
 	end
-	for i=0,10 do
-		local z = -65+i*11
+	for i=0,math.ceil((Config.MaxZ-Config.MinZ+26)/15) do
+		local z = Config.MinZ-21+i*15
 		local height = 20+math.sin(i*2.31+s)*5
 		local foot = cf*at(s*(79+i%2*3),0,z)
 		part(root,"Foothill",foot*at(0,height*.5-1,0)*turn(0,i*.64,s*.13),V(18,height,17),color("927F6E"))
@@ -49168,69 +49229,101 @@ end
 local function district(root: Instance, cf: CFrame, s: number)
 	local blue = s<0
 	local tile = if blue then jade else clay
-	shop(root,cf*at(s*21.58,0,-51.48)*turn(0,-s*.17,0),blue)
-	gate(root,cf*at(s*40.6,0,-45.77),if blue then jade else lacquer)
-	house(root,cf*at(s*14.5,0,-63),16+s*2,if blue then slate else jade)
-	house(root,cf*at(s*28,0,-64)*turn(0,-s*.4,0),13-s*2,orange)
-	house(root,cf*at(s*39,0,-59),15.7,slate)
-	house(root,cf*at(s*54,0,-53.3)*turn(0,-s*.74,0),11.1,tile)
-	house(root,cf*at(s*64,0,-37)*turn(0,-s*1.4,0),12.3,orange)
-	house(root,cf*at(s*64,0,-19)*turn(0,-s*1.56,0),15.7,if blue then clay else jade)
-	shop(root,cf*at(s*64,0,0)*turn(0,-s*1.47,0),not blue)
-	house(root,cf*at(s*64,0,19)*turn(0,-s*1.74,0),10.5,slate)
-	house(root,cf*at(s*63.6,0,38)*turn(0,-s*1.79,0),9.19,tile)
-	Trees.draw(root,"Cedar",cf*at(s*11.82,0,-46.78)*turn(0,s,0),12.5,4.53,false,.6,color("FFA7B5"))
-	Trees.draw(root,"Forked",cf*at(s*30.51,0,-48.53)*turn(0,s,0),16.5,6.3,false,.4)
-	Trees.draw(root,"Cedar",cf*at(s*50.12,0,-46.71)*turn(0,s*.1,0),10.9,4.7,false,.85)
-	for i=0,3 do
-		local foot = cf*at(s*60.62,0,-28+i*18.9)*turn(0,i-s,0)
-		Trees.draw(root,"Cedar",foot,12.7,4.7,false,.85,if i%2==0 then color("FAA0B6") else nil)
+	local north = cf*at(0,0,Config.MinZ)
+	shop(root,north*at(s*21.58,0,-8.48)*turn(0,-s*.17,0),blue)
+	gate(root,north*at(s*40.6,0,-2.77),if blue then jade else lacquer)
+	house(root,north*at(s*14.5,0,-20),16+s*2,if blue then slate else jade)
+	house(root,north*at(s*28,0,-21)*turn(0,-s*.4,0),13-s*2,orange)
+	house(root,north*at(s*39,0,-16),15.7,slate)
+	house(root,north*at(s*54,0,-10.3)*turn(0,-s*.74,0),11.1,tile)
+	Trees.draw(root,"Cedar",north*at(s*11.82,0,-3.78)*turn(0,s,0),12.5,4.53,false,.6,color("FFA7B5"))
+	Trees.draw(root,"Forked",north*at(s*30.51,0,-5.53)*turn(0,s,0),16.5,6.3,false,.4)
+	Trees.draw(root,"Cedar",north*at(s*50.12,0,-3.71)*turn(0,s*.1,0),10.9,4.7,false,.85)
+	local roofs = {orange,slate,tile,if blue then clay else jade}
+	for i=0,11 do
+		local z = Config.MinZ+10+i*18
+		local houseFrame = cf*at(s*(64+i%2),0,z)*turn(0,-s*(1.48+.17*math.sin(i)),0)
+		if i==4 then
+			shop(root,houseFrame,not blue)
+		else
+			house(root,houseFrame,12+3.2*math.sin(i*2.4+s),roofs[(i+s)%#roofs+1])
+		end
+		if i==11 then continue end
+		local foot = cf*at(s*60.95,0,z+9)*turn(0,i-s,0)
+		Trees.draw(root,"Cedar",foot,12.7,4.7,false,.85,if i%3==0 then color("FAA0B6") else nil)
+		if i%2==0 then lamp(root,cf*at(s*56.78,0,z),s) end
 	end
-	for i=0,22 do
+	for i=0,math.ceil((Config.MaxZ-Config.MinZ)/6) do
 		local y = math.cos(i*1.77)*.26
-		Trees.crown(root,"Hedge",cf*at(s*58.5,y,-42+i*3.83)*turn(0,i,0),V(4.26,2.82,5.6),
+		Trees.crown(root,"Hedge",north*at(s*58.5,y,i*6),V(4.26,2.82,7.5),
 			if i%2==0 then color("789F46") else color("507A42"))
 	end
-	for i=0,4 do
-		local lamp = cf*at(s*56.78,0,-37+i*18.5)
-		part(root,"Lamp post",lamp*at(0,2.91,0),V(.4,5.82,.4),cedar)
-		part(root,"Bracket",lamp*at(-s*.72,5.72,0),V(2.57,.31,.41),ink)
-		lantern(root,lamp*at(-s*1.46,4.79,0),orange)
+end
+
+type Obstacle = {
+	at: Vector3, width: number, reach: number, faded: boolean,
+	parts: {BasePart}, signs: {SurfaceGui},
+}
+
+local function obstacle(model: Model, offset: Vector3, width: number, reach: number): Obstacle
+	local parts: {BasePart} = {}
+	local signs: {SurfaceGui} = {}
+	for _,item in model:GetDescendants() do
+		if item:IsA("BasePart") then table.insert(parts,item)
+		elseif item:IsA("SurfaceGui") then table.insert(signs,item) end
 	end
+	return {at=offset, width=width, reach=reach, faded=false, parts=parts, signs=signs}
 end
 
 function Village.build(parent: Instance, origin: Vector3)
 	local root = Instance.new("Model")
 	root.Name = "Konoha"
 	local cf = at(origin)
-	part(root,"Hillside",cf*at(0,-4,0),V(330,5,275),color("637642"))
+	part(root,"Hillside",cf*at(0,-4,0),V(330,5,Config.MaxZ-Config.MinZ+160),color("637642"))
 	paving(root,cf)
-	residence(root,cf*at(0,0,-56.2))
+	residence(root,cf*at(0,0,Config.MinZ-13.2))
 	for _,s in {-1,1} do
 		hills(root,cf,s)
 		district(root,cf,s)
 	end
-	part(root,"South rail",cf*at(0,.72,43.87),V(114,.51,.61),beam)
+	local south = cf*at(0,0,Config.MaxZ+.87)
+	part(root,"South rail",south*at(0,.72,0),V(114,.51,.61),beam)
 	for i=-8,8 do
-		part(root,"Rail post",cf*at(i*6.9,.63,43.87),V(.78,1.26,.78),cedar)
-		Trees.crown(root,"South hedge",cf*at(i*7.1,.32,46.85),V(9,3.17,4.6),color("628946"))
+		part(root,"Rail post",south*at(i*6.9,.63,0),V(.78,1.26,.78),cedar)
+		Trees.crown(root,"South hedge",south*at(i*7.1,.32,2.98),V(9,3.17,4.6),color("628946"))
 	end
-	local groves: {{BasePart}} = {}
-	for i,offset in Config.Gardens do
-		groves[i] = garden(root,cf*at(offset),offset.Z>0)
+	local obstacles: {Obstacle} = {}
+	for _,offset in Config.Gardens do
+		local tree = garden(root,cf*at(offset),offset.Z>0 or offset.Z< -70)
+		if math.abs(offset.X)<40 then
+			local side = math.sign(offset.X)
+			lamp(tree,cf*at(offset)*at(-side*2.48,.7,1.42),side)
+		end
+		table.insert(obstacles,obstacle(tree,offset,6,16))
+	end
+	for _,offset in Config.Stalls do
+		local stall = Instance.new("Model")
+		local frame = cf*at(offset)
+		local ramen = (offset.X<0)==(offset.Z>Config.Spawn.Z-25)
+		stall.Name = if ramen then "Ramen stand" else "Trading post"
+		part(root,"Foundation",frame*at(0,-.045,0),V(10.4,.2,15.42),cedar)
+		shop(stall,frame*turn(0,-math.sign(offset.X)*math.pi/2,0),ramen)
+		table.insert(obstacles,obstacle(stall,offset,8.4,23))
+		stall.Parent = root
 	end
 	root.Parent = parent
 
-	-- The moving camera looks along -Z. Fade only nearby crowns between
-	-- it and the player, never the stone curb of the physical obstacle.
-	local faded: {[number]: boolean} = {}
+	-- Camera always faces north. Keep the planter rims and shop footprints
+	-- visible while walking behind a tree or a roof.
 	return function(position: Vector3)
-		for i,offset in Config.Gardens do
-			local delta = position-origin-offset
-			local blocked = math.abs(delta.X)<5.9 and delta.Z<0 and delta.Z>-15.5
-			if faded[i] ~= blocked then
-				faded[i] = blocked
-				for _,piece in groves[i] do piece.LocalTransparencyModifier = if blocked then .79 else 0 end
+		local point = position-origin
+		for _,object in obstacles do
+			local delta = point-object.at
+			local blocked = math.abs(delta.X)<object.width and delta.Z<0 and delta.Z> -object.reach
+			if object.faded ~= blocked then
+				object.faded = blocked
+				for _,piece in object.parts do piece.LocalTransparencyModifier = if blocked then .94 else 0 end
+				for _,sign in object.signs do sign.Enabled = not blocked end
 			end
 		end
 	end
@@ -49298,6 +49391,11 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 	background:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 	local title=label(card,0,9,555,36,25,"FFF4D7")
 	local info=label(card,0,43,555,31,19,"8AEACA")
+	for _,line in {title,info} do
+		local cap=Instance.new("UITextSizeConstraint")
+		cap.MaxTextSize,cap.Parent=line.TextSize,line
+		line.TextScaled=true
+	end
 	local timer=label(card,548,15,150,54,30,"FFF4D7")
 	local leaveButton=button(card,"Leave",732,13,208,57)
 	leaveButton.BackgroundTransparency=0
@@ -49332,19 +49430,23 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 	end)
 	local function refresh()
 		local mode = player:GetAttribute("QueueMode")
-		local count = player:GetAttribute("QueueCount") or 1
-		local size = player:GetAttribute("QueueSize") or 2
+		local count = (player:GetAttribute("QueueCount") :: number?) or 1
+		local size = (player:GetAttribute("QueueSize") :: number?) or 2
 		local status = player:GetAttribute("QueueStatus")
 		local training = player:GetAttribute("QueueTraining")
-		local seconds=math.max(0, math.floor(workspace:GetServerTimeNow()-(player:GetAttribute("QueueSince") or workspace:GetServerTimeNow())))
+		local seconds=math.max(0, math.floor(workspace:GetServerTimeNow()-((player:GetAttribute("QueueSince") :: number?) or workspace:GetServerTimeNow())))
 		leaveButton.Visible=Queue.canLeave(status)
 		local format = if mode=="SingleLane" then string.format("Долина Завершения  ·  %d×%d",size/2,size/2)
 			elseif mode=="Arena" then "Арена шиноби  ·  "..size..(if size<=4 then " игрока" else " игроков") else "Площадь Конохи"
+		local side = player:GetAttribute("QueueSide")
+		if mode=="SingleLane" and not training and side then
+			format = string.format("Долина · %d×%d · %s",size/2,size/2,if side=="Blue" then "Альянс" else "Акацуки")
+		end
 		I18n.set(title, format)
 		timer.Text=string.format("%02d:%02d",math.floor(seconds/60),seconds%60)
 		I18n.set(info, if status=="Departing" then (if training then "Подготовка тренировки" else "Переход на сервер…")
 			elseif status=="Gathering" then "Подключение к матчу  ·  "..count.."/"..(if training then 1 else size)
-			elseif player:GetAttribute("QueueMessage") then player:GetAttribute("QueueMessage")
+			elseif player:GetAttribute("QueueMessage") then tostring(player:GetAttribute("QueueMessage"))
 			else "Поиск игроков  ·  "..count.."/"..size)
 		best=math.max(best,state.score)
 		I18n.set(score, string.format("%03d   /   Рекорд %03d",state.score,best))
@@ -52597,8 +52699,8 @@ local entries: {[string]:string} = {
 	["Вернуться в матч  ·  "] = "Rejoin match  ·  |Volver a la partida  ·  |Voltar à partida  ·  |Rejoindre la partie  ·  |Zurück ins Match  ·  |Rientra in partita  ·  |Wróć do meczu  ·  |Maça dön  ·  |Kembali ke laga  ·  |Vào lại trận  ·  |กลับเข้าแมตช์  ·  |試合に戻る  ·  |대전 복귀  ·  |返回对局  ·  |返回對戰  ·  |العودة للمباراة  ·  |मैच में लौटो  ·  ",
 	["Подключение…"] = "Connecting…|Conectando…|Conectando…|Connexion…|Verbinden…|Connessione…|Łączenie…|Bağlanıyor…|Menghubungkan…|Đang kết nối…|กำลังเชื่อมต่อ…|接続中…|연결 중…|连接中…|連線中…|جارٍ الاتصال…|कनेक्ट हो रहा है…",
 	["В Studio уже идёт матч"] = "Match in progress in Studio|Ya hay partida en Studio|Partida em curso no Studio|Partie en cours dans Studio|In Studio läuft ein Match|Partita in corso in Studio|Trwa mecz w Studio|Studio’da maç sürüyor|Laga di Studio sedang berlangsung|Studio đang có trận|มีแมตช์ใน Studio อยู่แล้ว|Studioで試合中|Studio에서 대전 진행 중|Studio 中已有对局|Studio 中已有對戰|هناك مباراة في Studio|Studio में मैच चल रहा है",
-	["Арена шиноби  ·  оранжевые круги справа"] = "Shinobi Arena  ·  orange circles on the right|Arena shinobi  ·  círculos naranjas a la derecha|Arena Shinobi  ·  círculos laranja à direita|Arène des shinobis  ·  cercles orange à droite|Shinobi-Arena  ·  orange Kreise rechts|Arena shinobi  ·  cerchi arancioni a destra|Arena shinobi  ·  pomarańczowe kręgi po prawej|Şinobi Arenası  ·  sağdaki turuncu daireler|Arena Shinobi  ·  lingkaran oranye di kanan|Đấu trường Shinobi  ·  vòng cam bên phải|อารีนานินจา  ·  วงสีส้มด้านขวา|忍アリーナ  ·  右のオレンジの円|닌자 아레나  ·  오른쪽 주황색 원|忍者竞技场  ·  右侧橙色圆圈|忍者競技場  ·  右側橘色圓圈|حلبة الشينوبي  ·  الدوائر البرتقالية يمينًا|शिनोबी अखाड़ा  ·  दाईं ओर नारंगी गोले",
-	["Долина Завершения  ·  бирюзовые круги слева"] = "Valley of the End  ·  teal circles on the left|Valle del Fin  ·  círculos turquesa a la izquierda|Vale do Fim  ·  círculos turquesa à esquerda|Vallée de la Fin  ·  cercles turquoise à gauche|Tal des Endes  ·  türkise Kreise links|Valle dell'Epilogo  ·  cerchi turchesi a sinistra|Dolina Końca  ·  turkusowe kręgi po lewej|Son Vadi  ·  soldaki turkuaz daireler|Lembah Akhir  ·  lingkaran toska di kiri|Thung lũng Tận Cùng  ·  vòng xanh ngọc bên trái|หุบเขาสิ้นสุด  ·  วงสีฟ้าอมเขียวด้านซ้าย|終末の谷  ·  左の青緑の円|종말의 계곡  ·  왼쪽 청록색 원|终结之谷  ·  左侧青色圆圈|終結之谷  ·  左側青色圓圈|وادي النهاية  ·  الدوائر الفيروزية يسارًا|अंत की घाटी  ·  बाईं ओर फ़िरोज़ी गोले",
+	["Арена · золотые круги · каждый за себя"] = "Arena · gold circles · free-for-all|Arena · círculos dorados · todos contra todos|Arena · círculos dourados · cada um por si|Arène · cercles dorés · chacun pour soi|Arena · goldene Kreise · jeder gegen jeden|Arena · cerchi dorati · tutti contro tutti|Arena · złote kręgi · każdy na każdego|Arena · altın halkalar · herkes tek|Arena · lingkaran emas · bertarung sendiri|Đấu trường · vòng vàng · đấu tự do|อารีนา · วงสีทอง · ตัวใครตัวมัน|アリーナ · 金の円 · 個人戦|아레나 · 금색 원 · 개인전|竞技场 · 金色圆圈 · 自由混战|競技場 · 金色圓圈 · 自由混戰|الساحة · دوائر ذهبية · الكل ضد الكل|अखाड़ा · सुनहरे घेरे · सभी एक दूसरे के खिलाफ",
+	["МОБА · слева Альянс, справа Акацуки"] = "MOBA · Alliance on the left, Akatsuki on the right|MOBA · Alianza a la izquierda, Akatsuki a la derecha|MOBA · Aliança à esquerda, Akatsuki à direita|MOBA · Alliance à gauche, Akatsuki à droite|MOBA · Allianz links, Akatsuki rechts|MOBA · Alleanza a sinistra, Akatsuki a destra|MOBA · Sojusz po lewej, Akatsuki po prawej|MOBA · Solda İttifak, sağda Akatsuki|MOBA · Aliansi di kiri, Akatsuki di kanan|MOBA · Liên minh bên trái, Akatsuki bên phải|MOBA · พันธมิตรซ้าย แสงอุษาขวา|MOBA · 左は連合、右は暁|MOBA · 왼쪽은 연합, 오른쪽은 아카츠키|MOBA · 左侧联军，右侧晓|MOBA · 左側聯軍，右側曉|موبا · التحالف يسارًا وأكاتسكي يمينًا|MOBA · बाईं ओर गठबंधन, दाईं ओर अकात्सुकी",
 	["Войди в круг, чтобы найти матч"] = "Enter a circle to find a match|Entra en un círculo para buscar partida|Entre num círculo para buscar uma partida|Entre dans un cercle pour trouver une partie|Betritt einen Kreis, um ein Match zu finden|Entra in un cerchio per cercare una partita|Wejdź do kręgu, by znaleźć mecz|Maç bulmak için bir daireye gir|Masuk ke lingkaran untuk mencari laga|Vào vòng tròn để tìm trận|เข้าวงกลมเพื่อค้นหาแมตช์|円に入って対戦相手を探そう|원 안에 들어가 대전을 찾으세요|进入圆圈开始匹配|進入圓圈開始配對|ادخل دائرة للبحث عن مباراة|मैच खोजने के लिए गोले में जाओ",
 	["Бог шиноби"] = "God of Shinobi|Dios shinobi|Deus Shinobi|Dieu des shinobis|Gott der Shinobi|Dio degli shinobi|Bóg shinobi|Şinobi Tanrısı|Dewa Shinobi|Thần Shinobi|เทพนินจา|忍の神|닌자의 신|忍者之神|忍者之神|إله الشينوبي|शिनोबी देवता",
 	["Разрушитель"] = "Destroyer|Destructor|Destruidor|Destructeur|Zerstörer|Distruttore|Niszczyciel|Yıkıcı|Penghancur|Kẻ hủy diệt|ผู้ทำลาย|破壊者|파괴자|破坏者|破壞者|المدمّر|विध्वंसक",
@@ -52675,12 +52777,14 @@ local entries: {[string]:string} = {
 	["Проверяем состав пати…"] = "Checking party members…|Revisando el grupo…|Verificando o grupo…|Vérification du groupe…|Gruppe wird geprüft…|Verifica del gruppo…|Sprawdzanie grupy…|Grup üyeleri kontrol ediliyor…|Memeriksa anggota grup…|Đang kiểm tra nhóm…|กำลังตรวจสอบปาร์ตี้…|パーティー確認中…|파티 확인 중…|正在检查小队成员…|正在檢查小隊成員…|نتحقق من أعضاء الفريق…|दल के सदस्यों की जाँच जारी…",
 	["Не удалось перейти на сервер"] = "Couldn’t join the server|No se pudo entrar al servidor|Falha ao entrar no servidor|Connexion au serveur impossible|Serverbeitritt fehlgeschlagen|Accesso al server non riuscito|Nie udało się dołączyć do serwera|Sunucuya bağlanılamadı|Gagal masuk ke server|Không thể vào máy chủ|เข้าเซิร์ฟเวอร์ไม่สำเร็จ|サーバーに参加できませんでした|서버 입장 실패|无法加入服务器|無法加入伺服器|تعذّر دخول الخادم|सर्वर से जुड़ नहीं पाए",
 	["Не удалось вернуться в матч"] = "Couldn’t rejoin the match|No se pudo volver a la partida|Falha ao voltar à partida|Impossible de rejoindre la partie|Rückkehr ins Match fehlgeschlagen|Rientro in partita non riuscito|Nie udało się wrócić do meczu|Maça dönülemedi|Gagal kembali ke laga|Không thể vào lại trận|กลับเข้าแมตช์ไม่สำเร็จ|試合に戻れませんでした|대전 복귀 실패|无法返回对局|無法返回對戰|تعذّرت العودة للمباراة|मैच में लौट नहीं पाए",
-	["Пати выбрала разные круги"] = "Party members chose different circles|El grupo eligió círculos diferentes|O grupo escolheu círculos diferentes|Le groupe a choisi plusieurs cercles|Gruppe in verschiedenen Kreisen|Il gruppo ha scelto cerchi diversi|Grupa wybrała różne kręgi|Grup farklı daireler seçti|Anggota grup memilih lingkaran berbeda|Nhóm đã chọn các vòng khác nhau|สมาชิกปาร์ตี้เลือกคนละวง|パーティーが別々の円を選んでいます|파티가 각자 다른 원을 선택했습니다|队员选择了不同的圆圈|隊員選了不同的圓圈|اختار أعضاء الفريق دوائر مختلفة|दल ने अलग-अलग गोले चुने हैं",
-	["Для пати нужен круг побольше"] = "Your party needs a larger circle|El grupo necesita un círculo mayor|O grupo precisa de um círculo maior|Il faut un cercle plus grand pour le groupe|Gruppe braucht einen größeren Kreis|Al gruppo serve un cerchio più grande|Grupa potrzebuje większego kręgu|Gruba daha büyük bir daire lazım|Grup perlu lingkaran lebih besar|Nhóm cần vòng lớn hơn|ปาร์ตี้ต้องใช้วงใหญ่กว่านี้|もっと大きな円を選んでください|더 큰 원이 필요합니다|小队需要更大的圆圈|小隊需要更大的圓圈|يحتاج الفريق إلى دائرة أكبر|दल को बड़ा गोला चाहिए",
+	["Пати выбрала разные форматы"] = "Party members chose different formats|El grupo eligió formatos distintos|O grupo escolheu formatos diferentes|Le groupe a choisi différents formats|Die Gruppe hat verschiedene Formate gewählt|Il gruppo ha scelto formati diversi|Grupa wybrała różne formaty|Grup farklı formatlar seçti|Anggota grup memilih format berbeda|Tổ đội đã chọn các thể thức khác nhau|สมาชิกปาร์ตี้เลือกรูปแบบต่างกัน|パーティーの対戦形式が違います|파티원이 서로 다른 형식을 선택했습니다|队员选择的赛制不同|隊員選擇的賽制不同|اختار أعضاء المجموعة صيغًا مختلفة|पार्टी ने अलग-अलग प्रारूप चुने हैं",
+	["Выберите формат с большим числом мест"] = "Choose a format with more slots|Elige un formato con más plazas|Escolha um formato com mais vagas|Choisissez un format avec plus de places|Wählt ein Format mit mehr Plätzen|Scegli un formato con più posti|Wybierz format z większą liczbą miejsc|Daha çok yeri olan bir format seçin|Pilih format dengan lebih banyak tempat|Chọn thể thức có nhiều chỗ hơn|เลือกรูปแบบที่มีที่ว่างมากขึ้น|人数枠の多い対戦形式を選んでください|인원이 더 많은 형식을 선택하세요|请选择人数更多的赛制|請選擇人數更多的賽制|اختر صيغة تتسع لعدد أكبر|ज़्यादा जगह वाला प्रारूप चुनें",
 	["Арена · "] = "Arena · |Arena · |Arena · |Arène · |Arena · |Arena · |Arena · |Arena · |Arena · |Đấu trường · |อารีนา · |アリーナ · |아레나 · |竞技场 · |競技場 · |الحلبة · |अखाड़ा · ",
 	["Долина · %d×%d"] = "Valley · %d×%d|Valle · %d×%d|Vale · %d×%d|Vallée · %d×%d|Tal · %d×%d|Valle · %d×%d|Dolina · %d×%d|Vadi · %d×%d|Lembah · %d×%d|Thung lũng · %d×%d|หุบเขา · %d×%d|谷 · %d×%d|계곡 · %d×%d|山谷 · %d×%d|山谷 · %d×%d|الوادي · %d×%d|घाटी · %d×%d",
 	["Пати %d/%d  ·  %s"] = "Party %d/%d  ·  %s|Grupo %d/%d  ·  %s|Grupo %d/%d  ·  %s|Groupe %d/%d  ·  %s|Gruppe %d/%d  ·  %s|Gruppo %d/%d  ·  %s|Grupa %d/%d  ·  %s|Grup %d/%d  ·  %s|Grup %d/%d  ·  %s|Nhóm %d/%d  ·  %s|ปาร์ตี้ %d/%d  ·  %s|パーティー %d/%d  ·  %s|파티 %d/%d  ·  %s|小队 %d/%d  ·  %s|小隊 %d/%d  ·  %s|الفريق %d/%d  ·  %s|दल %d/%d  ·  %s",
-	["Пати · войдите в один круг"] = "Party · enter the same circle|Grupo · entren en el mismo círculo|Grupo · entrem no mesmo círculo|Groupe · entrez dans le même cercle|Gruppe · betretet denselben Kreis|Gruppo · entrate nello stesso cerchio|Grupa · wejdźcie do tego samego kręgu|Grup · aynı daireye girin|Grup · masuk ke lingkaran yang sama|Nhóm · vào cùng một vòng|ปาร์ตี้ · เข้าวงเดียวกัน|パーティー · 同じ円に入ろう|파티 · 같은 원에 들어가세요|小队 · 请进入同一圆圈|小隊 · 請進入同一圓圈|الفريق · ادخلوا نفس الدائرة|दल · एक ही गोले में जाओ",
+	["Пати · выберите разные места в одном формате"] = "Party · choose separate spots in the same format|Grupo · elegid sitios distintos del mismo formato|Grupo · escolham vagas separadas no mesmo formato|Groupe · choisissez des places distinctes du même format|Gruppe · verschiedene Plätze im selben Format wählen|Gruppo · scegliete posti diversi nello stesso formato|Grupa · zajmijcie różne miejsca w tym samym formacie|Grup · aynı formatta ayrı yerler seçin|Grup · pilih tempat berbeda di format yang sama|Tổ đội · chọn các vị trí khác nhau cùng thể thức|ปาร์ตี้ · ยืนคนละจุดในรูปแบบเดียวกัน|パーティー · 同じ形式で別々の円に入ろう|파티 · 같은 형식에서 서로 다른 자리를 선택하세요|组队 · 在相同赛制中选择不同位置|組隊 · 在相同賽制中選擇不同位置|المجموعة · اختاروا أماكن مختلفة في نفس الصيغة|पार्टी · एक ही प्रारूप में अलग-अलग जगह चुनें",
+	["Место занято · выбери свободный круг"] = "Spot taken · choose a free circle|Plaza ocupada · elige un círculo libre|Vaga ocupada · escolha um círculo livre|Place prise · choisis un cercle libre|Platz belegt · wähle einen freien Kreis|Posto occupato · scegli un cerchio libero|Miejsce zajęte · wybierz wolny krąg|Yer dolu · boş bir halka seç|Tempat terisi · pilih lingkaran kosong|Chỗ đã có người · chọn vòng trống|มีคนอยู่แล้ว · เลือกวงที่ว่าง|使用中 · 空いている円を選ぼう|사용 중 · 빈 원을 선택하세요|位置已占用 · 请选择空圈|位置已占用 · 請選擇空圈|المكان مشغول · اختر دائرة فارغة|जगह भरी है · खाली घेरा चुनें",
+	["Долина · %d×%d · %s"] = "Valley · %d×%d · %s|Valle · %d×%d · %s|Vale · %d×%d · %s|Vallée · %d×%d · %s|Tal · %d×%d · %s|Valle · %d×%d · %s|Dolina · %d×%d · %s|Vadi · %d×%d · %s|Lembah · %d×%d · %s|Thung lũng · %d×%d · %s|หุบเขา · %d×%d · %s|谷 · %d×%d · %s|계곡 · %d×%d · %s|峡谷 · %d×%d · %s|峽谷 · %d×%d · %s|الوادي · %d×%d · %s|घाटी · %d×%d · %s",
 	["1 линия  ·  4 лагеря"] = "1 lane  ·  4 camps|1 carril  ·  4 campamentos|1 rota  ·  4 acampamentos|1 voie  ·  4 camps|1 Lane  ·  4 Lager|1 corsia  ·  4 campi|1 aleja  ·  4 obozy|1 koridor  ·  4 kamp|1 jalur  ·  4 kamp|1 đường  ·  4 bãi quái|1 เลน  ·  4 ค่าย|1レーン  ·  4キャンプ|1라인  ·  4캠프|1条兵线  ·  4个营地|1條兵線  ·  4個營地|1 مسار  ·  4 معسكرات|1 लेन  ·  4 शिविर",
 	["Каждый за себя  ·  10 мин"] = "Free for all  ·  10 min|Todos contra todos  ·  10 min|Cada um por si  ·  10 min|Chacun pour soi  ·  10 min|Jeder gegen jeden  ·  10 Min.|Tutti contro tutti  ·  10 min|Każdy na każdego  ·  10 min|Herkes tek  ·  10 dk|Semua lawan semua  ·  10 menit|Đấu tự do  ·  10 phút|ต่างคนต่างสู้  ·  10 นาที|個人戦  ·  10分|개인전  ·  10분|自由混战  ·  10分钟|自由混戰  ·  10分鐘|الكل ضد الكل  ·  10 دقائق|हर कोई अकेला  ·  10 मिनट",
 	["Наруто · базовый прототип"] = "Naruto|Naruto|Naruto|Naruto|Naruto|Naruto|Naruto|Naruto|Naruto|Naruto|นารูโตะ|ナルト|나루토|鸣人|鳴人|ناروتو|नारुतो",
@@ -64967,47 +65071,71 @@ return table.freeze({ Cards = table.freeze(cards), DefaultMode = cards[1].Id })
 <Properties>
 <string name="Name">VillageLobby</string>
 <ProtectedString name="Source"><![CDATA[--!strict
--- All coordinates are relative to the centre of the walkable floor.
+-- The street runs north (-Z). Both clients and the server use the same
+-- individual footprints. Odd/even seat IDs mirror across the centre line.
 local Sizes = require("./MatchSizes")
 local v = Vector3.new
 export type Pad = {
-	Mode: string, Size: number, Training: boolean,
-	Offset: Vector3, Radius: number, Color: Color3,
+	Mode: string, Size: number, Training: boolean, Side: string?,
+	Offset: Vector3, Radius: number, Color: Color3, Wing: string,
 }
+export type Row = {Z: number, Count: number, Mode: string, Size: number, Training: boolean}
+local rows: {Row} = {}
 local pads: {[string]: Pad} = {}
 local gardens: {Vector3} = {}
+local stalls: {Vector3} = {}
+local blue, red = Color3.fromHex("57CAFF"), Color3.fromHex("FF625E")
+local gold, mint = Color3.fromHex("FFBC4C"), Color3.fromHex("78E8BB")
 
--- Put both training seals in the first row, leaving a clear north-south
--- approach between columns. Centre an unpaired format in the last row.
-for mode, sizes in Sizes.Options do
-	local side = if mode == "SingleLane" then -1 else 1
-	local color = if side == -1 then Color3.fromRGB(85,235,214) else Color3.fromRGB(255,164,72)
-	local function pad(x: number, z: number, count: number, training: boolean)
-		local key = mode .. (if training then "Training" else tostring(count))
-		pads[key] = {
-			Mode = mode, Size = count, Training = training,
-			Offset = v(side*x,0,z), Radius = 5, Color = color,
+local function row(mode: string, size: number, training: boolean)
+	local z = 80 - 18 * #rows
+	local count = if training then 1 else size / 2
+	table.insert(rows, {Z = z, Count = count, Mode = mode, Size = size, Training = training})
+	table.freeze(rows[#rows])
+	for i = 1, count * 2 do
+		local left = i % 2 == 1
+		local kind = if training and not left then "Arena" else mode
+		local side = if training or kind == "Arena" then nil elseif left then "Blue" else "Red"
+		local prefix = kind .. (if training then "Training" else tostring(size))
+		local id = if training then prefix else prefix .. "_" .. i
+		local x = 13 + 8.4 * math.floor((i - 1) / 2)
+		local pad: Pad = {
+			Mode = kind, Size = if training then Sizes.Training[kind] else size,
+			Training = training, Side = side,
+			Offset = v(if left then -x else x, 0, z), Radius = if training then 3.6 else 3.1,
+			Color = if kind == "Arena" then gold elseif training then mint elseif left then blue else red,
+			Wing = if training then prefix else prefix .. (if left then "_1" else "_2"),
 		}
-		table.freeze(pads[key])
+		pads[id] = pad
+		table.freeze(pad)
 	end
-	pad(36,12,Sizes.Training[mode],true)
-	for i,count in sizes do
-		local slot = if i == 1 then 0 else i
-		local single = i == #sizes and slot%2 == 0
-		pad(if single then 26 else 16+20*(slot%2),12-20*math.floor(slot/2),count,false)
-	end
-	table.insert(gardens,v(side*49,0,-18))
-	table.insert(gardens,v(side*49,0,19))
-	table.insert(gardens,v(side*25,0,30))
+end
+
+-- The two practice pads share a row. Thereafter the two modes alternate
+-- in increasing sizes. Every row has an approach from either cross street.
+row("SingleLane", Sizes.Training.SingleLane, true)
+for i, size in Sizes.Options.SingleLane do
+	row("SingleLane", size, false)
+	local arena = Sizes.Options.Arena[i]
+	if arena then row("Arena", arena, false) end
+end
+for _, s in {-1, 1} do
+	for i = 0, 5 do table.insert(gardens, v(s*50.5, 0, 89-36*i)) end
+	table.insert(gardens, v(s*24, 0, 93))
+	table.insert(gardens, v(s*24, 0, 71))
+	table.insert(gardens, v(s*29.8, 0, 35))
+	table.insert(gardens, v(s*38.2, 0, -1))
+	table.insert(stalls, v(s*32, 0, 82))
+	table.insert(stalls, v(s*36, 0, 51))
 end
 
 return table.freeze({
 	Origin = v(1800,120,0),
-	MinX = -56, MaxX = 56, MinZ = -43, MaxZ = 43,
-	Spawn = v(0,0,28),
-	Gardens = table.freeze(gardens),
+	MinX = -56, MaxX = 56, MinZ = -110, MaxZ = 110,
+	Spawn = v(0,0,96),
+	Gardens = table.freeze(gardens), Stalls = table.freeze(stalls),
 	GardenRadius = 3.6,
-	Pads = table.freeze(pads),
+	Pads = table.freeze(pads), Rows = table.freeze(rows),
 	WalkSpeed = 18,
 	PollInterval = .1,
 })
@@ -69665,79 +69793,124 @@ return table.freeze(Queue)
 local Matchmaking = {}
 -- The source creates one unique search token per immutable list, including
 -- solos. The same lease, acknowledgement and cancellation cover every seat.
-export type Request = {users: {number}, token: string}
-export type Seat = {user: number, token: string, untilTime: number, confirmed: boolean?}
+export type Side = "Blue" | "Red"
+export type Request = {users: {number}, token: string, sides: {[number]: Side}?}
+export type Seat = {user: number, token: string, untilTime: number, confirmed: boolean?, side: Side?, filled: number?}
 export type Batch = {id: string, seats: {Seat}, committed: number?}
 export type State = {waiting: {Seat}, batches: {Batch}}
+type Party = {seats: {Seat}, blue: number, red: number}
 
 -- Leave headroom under MemoryStore's 32 KiB value limit, even in 2-player pools.
 local MAX_SEATS = 128
 local LEASE, ACK_WINDOW, DELIVERY = 15, 7, 35
 
--- Try whole parties in queue order, skipping incompatible entries. Memoizing
--- failed layouts bounds the search at #parties * (side + 1)^2 states.
+function Matchmaking.validSides(sides: {[number]: Side}?, size: number): boolean
+	if not sides then return true end
+	local blue, red = 0, 0
+	for _, side in sides do
+		if side == "Blue" then blue += 1
+		elseif side == "Red" then red += 1
+		else return false end
+	end
+	return blue <= size / 2 and red <= size / 2
+end
+
+-- Try whole parties in queue order. When no match fits, the same search also
+-- finds the largest compatible roster containing each waiting party. A queue
+-- of ten Blue players searching for 1v1 still shows 1/2 for each of them.
 local function pick(waiting: {Seat}, size: number, arena: boolean): ({Seat}?, {Seat})
-	local parties: {{Seat}} = {}
-	local byToken: {[string]: {Seat}} = {}
+	local parties: {Party} = {}
+	local byToken: {[string]: Party} = {}
 	for _, seat in waiting do
 		local party = byToken[seat.token]
 		if not party then
-			party = {}
-			byToken[seat.token] = party
-			table.insert(parties, party)
+			local fresh: Party = {seats = {}, blue = 0, red = 0}
+			byToken[seat.token] = fresh
+			table.insert(parties, fresh)
+			party = fresh
 		end
-		table.insert(party, seat)
+		if seat.side == "Blue" then party.blue += 1 end
+		if seat.side == "Red" then party.red += 1 end
+		table.insert(party.seats, seat)
 	end
 	local side = size / 2
-	local blocked: {[number]: boolean} = {}
+	-- At most #parties * (side + 1)^2 states, even for a one-sided surge.
+	local best: {[number]: number} = {}
+	local filled: {[number]: number} = {}
 	local blueCount: {[number]: number} = {}
-	local function fit(i: number, blue: number, red: number): boolean
-		if blue + red == 0 then return true end
-		if i > #parties then return false end
+	local function fit(i: number, blue: number, red: number): number
+		if blue + red == 0 then return size end
+		if i > #parties then return size - blue - red end
 		local key = (i * (side + 1) + blue) * (side + 1) + red
-		if blocked[key] then return false end
-		local n = #parties[i]
-		-- Preserve alternating solo arrivals. An explicit 1v1 between
-		-- friends, or any party larger than a side, still shares one lobby.
+		if best[key] then return best[key] end
+		local party = parties[i]
+		local n = #party.seats
+		-- Friends are allies by default. They can deliberately choose opposing
+		-- pads, including for a duel, without splitting their reservation.
+		local allies = not arena and n <= side and (party.blue == 0 or party.red == 0)
 		local first, second = math.max(blue, red), math.min(blue, red)
+		local score = 0
 		for count = math.min(n, first), math.max(0, n - second), -1 do
-			if not arena and n <= side and count ~= n and count ~= 0 then continue end
+			if allies and count ~= n and count ~= 0 then continue end
 			local b = if blue >= red then count else n - count
-			if fit(i + 1, blue - b, red - (n - b)) then
+			if b < party.blue or n - b < party.red then continue end
+			score = math.max(score, fit(i + 1, blue - b, red - (n - b)))
+			if score == size then
 				blueCount[i] = b
-				return true
+				return size
 			end
 		end
-		if fit(i + 1, blue, red) then return true end
-		blocked[key] = true
-		return false
+		filled[i] = math.max(filled[i] or 0, score)
+		best[key] = math.max(score, fit(i + 1, blue, red))
+		return best[key]
 	end
-	if not fit(1, side, side) then
+	if fit(1, side, side) < size then
+		for i, party in parties do
+			for _, seat in party.seats do seat.filled = filled[i] end
+		end
 		-- A full record of incompatible parties (e.g. duos for 3v3)
 		-- would otherwise prevent the missing solos from ever entering.
-		-- Let the newest surplus groups retry, preserving every useful size.
+		-- Keep the oldest useful groups of every size AND side composition.
 		local count = #waiting
 		if count <= MAX_SEATS - size then return nil, waiting end
+		local function shape(party: Party): number
+			return (#party.seats * (side + 1) + party.blue) * (side + 1) + party.red
+		end
 		local sizes: {[number]: number} = {}
-		for _, party in parties do sizes[#party] = (sizes[#party] or 0) + 1 end
+		for _, party in parties do
+			local key = shape(party)
+			sizes[key] = (sizes[key] or 0) + 1
+		end
 		for i = #parties, 1, -1 do
 			if count <= MAX_SEATS - size then break end
-			local n = #parties[i]
-			if sizes[n] <= math.floor(size/n) then continue end
-			sizes[n] -= 1
+			local party = parties[i]
+			local key, n = shape(party), #party.seats
+			local copies = sizes[key]
+			if copies*n <= size and copies*party.blue <= side and copies*party.red <= side then continue end
+			sizes[key] -= 1
 			count -= n
 			table.remove(parties, i)
 		end
+		-- Even distinct enough parties can fill a record without forming
+		-- a match. Leave room for any missing group on the next poll.
+		while count > MAX_SEATS - size do
+			count -= #parties[#parties].seats
+			table.remove(parties)
+		end
 		local kept: {Seat} = {}
-		for _, party in parties do table.move(party, 1, #party, #kept + 1, kept) end
+		for _, party in parties do table.move(party.seats, 1, #party.seats, #kept + 1, kept) end
 		return nil, kept
 	end
 	local blue, red, remaining = {} :: {Seat}, {} :: {Seat}, {} :: {Seat}
 	for i, party in parties do
 		local count = blueCount[i]
-		for j, seat in party do
+		local flexibleBlue = (count or 0) - party.blue
+		for _, seat in party.seats do
 			if count == nil then table.insert(remaining, seat)
-			elseif j <= count then table.insert(blue, seat)
+			elseif seat.side == "Blue" then table.insert(blue, seat)
+			elseif not seat.side and flexibleBlue > 0 then
+				flexibleBlue -= 1
+				table.insert(blue, seat)
 			else table.insert(red, seat) end
 		end
 	end
@@ -69758,7 +69931,7 @@ function Matchmaking.reduce(previous: State?, size: number, now: number, active:
 	for _, request in active do owners[request.token] = true end
 	local function renew(seat: Seat): Seat?
 		if removed[seat.token] or seat.untilTime <= now then return nil end
-		local updated: Seat = {user = seat.user, token = seat.token, untilTime = seat.untilTime, confirmed = seat.confirmed}
+		local updated: Seat = {user = seat.user, token = seat.token, untilTime = seat.untilTime, confirmed = seat.confirmed, side = seat.side}
 		if owners[seat.token] then
 			updated.untilTime, updated.confirmed = now + LEASE, true
 		end
@@ -69790,7 +69963,7 @@ function Matchmaking.reduce(previous: State?, size: number, now: number, active:
 				for _, seat in batch.seats do
 					local delivered = seat.untilTime == 0 or removed[seat.token]
 					if not delivered then pending = true end
-					table.insert(copy, {user = seat.user, token = seat.token, untilTime = if delivered then 0 else seat.untilTime})
+					table.insert(copy, {user = seat.user, token = seat.token, side = seat.side, untilTime = if delivered then 0 else seat.untilTime})
 				end
 				if pending then
 					for _, seat in copy do keep(seat) end
@@ -69819,6 +69992,7 @@ function Matchmaking.reduce(previous: State?, size: number, now: number, active:
 	for _, request in active do
 		local users = request.users
 		if removed[request.token] or #users > size or total + #users > MAX_SEATS then continue end
+		if mode ~= "Arena" and not Matchmaking.validSides(request.sides, size) then continue end
 		local unique: {[number]: boolean} = {}
 		local conflict = false
 		for _, user in users do
@@ -69827,12 +70001,13 @@ function Matchmaking.reduce(previous: State?, size: number, now: number, active:
 		end
 		if conflict then continue end
 		for _, user in users do
-			local seat: Seat = {user = user, token = request.token, untilTime = now + LEASE}
+			local side: Side? = if mode ~= "Arena" and request.sides then request.sides[user] else nil
+			local seat: Seat = {user = user, token = request.token, untilTime = now + LEASE, side = side}
 			keep(seat)
 			table.insert(result.waiting, seat)
 		end
 	end
-	while #result.waiting >= size do
+	while #result.waiting > 0 do
 		local group, remaining = pick(result.waiting, size, mode == "Arena")
 		result.waiting = remaining
 		if not group then break end
@@ -89777,7 +89952,7 @@ function TeamService.LeaveResults(player: Player, action: string)
 	if descendants[player] then descendants[player]:Disconnect(); descendants[player] = nil end
 	local character = player.Character
 	if character then character:Destroy(); player.Character = nil end
-	Village.exit(player,member.slot,{action=action,mode=mode,size=size})
+	Village.exit(player,member.slot,{action=action,mode=mode,size=size,side=member.teamId})
 	pending[player] = workspace:GetServerTimeNow()
 	publishLobby()
 end
@@ -345292,6 +345467,7 @@ local Queue = require(Shared.Game.VillageQueue)
 local Party = require(script.Parent.VillageParty)
 
 local Village = {}
+local blocked: {[Player]: string} = {}
 local searching: {[Player]: string} = {}
 local checkingRejoin: {[Player]: boolean} = {}
 local privateHub = false
@@ -345332,6 +345508,9 @@ function Village.init(capacity: number)
 		tree.Shape = Enum.PartType.Cylinder
 		tree.CFrame *= CFrame.Angles(0,0,math.pi/2)
 	end
+	for _, offset in Config.Stalls do
+		part("Market",offset+Vector3.new(0,3,0),Vector3.new(10,6,15))
+	end
 	-- RespawnLocation is applied after CharacterAdded, including during an avatar reload.
 	local columns = {0,-1,1,-2,2}
 	for i = 1, capacity do
@@ -345349,11 +345528,29 @@ function Village.init(capacity: number)
 	Physics:CollisionGroupSetCollidable("VillageVisitors","VillageVisitors",false)
 end
 
+-- Pad occupancy is local to this street. The shared queue reserves a team
+-- across servers, never this street's physical number within that team.
+local function vacate(player: Player)
+	blocked[player] = nil
+	local id = player:GetAttribute("QueuePad")
+	if typeof(id) == "string" and lobby:GetAttribute(id) == player.UserId then
+		lobby:SetAttribute(id,nil)
+	end
+	set(player,"QueuePad",nil)
+end
+
 local function clear(player: Player)
+	vacate(player)
 	searching[player] = nil
-	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueStatus"} do
+	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueSide","QueueStatus"} do
 		set(player,key,nil)
 	end
+end
+
+local function seatAvatar(root: BasePart, pad: Config.Pad)
+	local centre = Config.Origin + pad.Offset
+	local pos = Vector3.new(centre.X,root.Position.Y,centre.Z)
+	root.CFrame = CFrame.lookAt(pos,pos+Vector3.new(-math.sign(pad.Offset.X),0,.25))
 end
 
 local function freeze(player: Player, locked: boolean)
@@ -345390,6 +345587,14 @@ end
 -- for anyone to vote, or forcing a player to leave with a teammate.
 type Return = {members: {Player}, intent: any}
 local returning: {[string]: Return} = {}
+local function rememberSide(intent: any, p: Player, side: any)
+	if intent and intent.action == "Search" and intent.mode == "SingleLane"
+		and (side == "Blue" or side == "Red") then
+		intent.sides = intent.sides or {}
+		intent.sides[tostring(p.UserId)] = side
+	end
+end
+
 local function returnGroup(group: {Player}, intent: any?)
 	for _, p in group do
 		p:SetAttribute("QueueStatus","Departing")
@@ -345399,7 +345604,12 @@ local function returnGroup(group: {Player}, intent: any?)
 	if id == "" then Transport.returnToVillage(group,failed,intent); return end
 	local key = id .. "/" .. (if intent then intent.action.."/"..intent.mode.."/"..intent.size else "")
 	local pending = returning[key]
-	if pending then table.insert(pending.members,group[1]); return end
+	if pending then
+		local p = group[1]
+		if intent and intent.sides then rememberSide(pending.intent,p,intent.sides[tostring(p.UserId)]) end
+		table.insert(pending.members,p)
+		return
+	end
 	returning[key] = {members=group, intent=intent}
 	task.defer(function()
 		local batch = returning[key]
@@ -345438,10 +345648,13 @@ local function applyIntent(p: Player, intent: any)
 		and Sizes.valid(intent.mode,intent.size) then
 		set(p,"SearchAfterLoad",intent.mode)
 		set(p,"SearchSize",intent.size)
+		local side = if typeof(intent.sides) == "table" then intent.sides[tostring(p.UserId)] else nil
+		set(p,"SearchSide",if intent.mode == "SingleLane" and (side == "Blue" or side == "Red") then side else nil)
 	end
 end
 
 function Village.exit(player: Player, seat: number, intent: any)
+	if intent then rememberSide(intent,player,intent.side) end
 	player.RespawnLocation = entrances[seat]
 	clear(player)
 	set(player,"InVillage",true)
@@ -345474,6 +345687,10 @@ function Village.enter(player: Player, seat: number)
 		if group and group.ticket == ticket and group.mode == mode and group.count == count and group.training == training
 			and Transport.sameRoster(group.users,users) then
 			describe(player,mode,training or count,training ~= nil)
+			local index = table.find(users,player.UserId)
+			if index and mode == "SingleLane" and not training then
+				set(player,"QueueSide",if index % 2 == 1 then "Blue" else "Red")
+			end
 			set(player,"QueueStatus","Gathering")
 			return
 		end
@@ -345493,6 +345710,11 @@ function Village.place(player: Player, character: Model, entrance: SpawnLocation
 	character:PivotTo(entrance.CFrame + Vector3.new(0,3.5,0))
 	local status = player:GetAttribute("QueueStatus")
 	freeze(player,status ~= nil and status ~= "Busy")
+	local id = player:GetAttribute("QueuePad")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if typeof(id) == "string" and Config.Pads[id] and root and root:IsA("BasePart") then
+		seatAvatar(root,Config.Pads[id])
+	end
 end
 
 function Village.release(player: Player)
@@ -345505,7 +345727,7 @@ end
 
 function Village.lock(player: Player)
 	player:SetAttribute("InVillage", nil)
-	for _, key in {"RejoinMode","RejoinEnds","SuggestedMode","SearchAfterLoad","SearchSize"} do set(player,key,nil) end
+	for _, key in {"RejoinMode","RejoinEnds","SuggestedMode","SearchAfterLoad","SearchSize","SearchSide"} do set(player,key,nil) end
 	clear(player)
 	freeze(player,true)
 end
@@ -345569,6 +345791,7 @@ function Village.attach(folder: Folder, startGroup: StartGroup)
 	end,validGroup)
 	Players.PlayerRemoving:Connect(function(player)
 		checkingRejoin[player] = nil
+		vacate(player)
 		cancel(player)
 	end)
 	local rejoin = Instance.new("RemoteEvent")
@@ -345611,6 +345834,7 @@ end
 
 function Village.stop()
 	gathering = nil
+	table.clear(blocked)
 	table.clear(searching)
 	Party.clear()
 	queue:clear()
@@ -345640,6 +345864,7 @@ local function updateParty(group: Party.Group, now: number)
 		local intent = if first and not conflict and ready == #members
 			then {action="Search",mode=first:GetAttribute("QueueMode"),size=first:GetAttribute("QueueSize")} else nil
 		for _, p in members do
+			rememberSide(intent,p,p:GetAttribute("QueueSide"))
 			queue:leave(p)
 			clear(p)
 			set(p,"QueueStatus","Departing")
@@ -345653,9 +345878,9 @@ local function updateParty(group: Party.Group, now: number)
 	if not hint and first then
 		local size = first:GetAttribute("QueueSize") :: number
 		if conflict then
-			hint = "Пати выбрала разные круги"
+			hint = "Пати выбрала разные форматы"
 		elseif size < #members then
-			hint = "Для пати нужен круг побольше"
+			hint = "Выберите формат с большим числом мест"
 		elseif ready ~= #members then
 			local mode = if first:GetAttribute("QueueMode") == "Arena" then "Арена · "..size
 				else string.format("Долина · %d×%d",size/2,size/2)
@@ -345672,9 +345897,45 @@ local function updateParty(group: Party.Group, now: number)
 				set(p,"QueueMessage",hint)
 			end
 		else
-			set(p,"PartyHint",hint or (if #members > 1 then "Пати · войдите в один круг" else nil))
+			set(p,"PartyHint",hint or (if #members > 1 then "Пати · выберите разные места в одном формате" else nil))
 		end
 	end
+end
+
+-- Claim before any yielding operation. A second avatar on this footprint
+-- remains mobile and must leave it before it can trigger another attempt.
+local function claim(p: Player, root: BasePart, id: string, pad: Config.Pad)
+	lobby:SetAttribute(id,p.UserId)
+	set(p,"QueuePad",id)
+	set(p,"QueueSide",pad.Side)
+	set(p,"QueueMessage",nil)
+	describe(p,pad.Mode,pad.Size,pad.Training)
+	freeze(p,true)
+	seatAvatar(root,pad)
+	if pad.Training then
+		dispatch(pad.Mode,{p},nil,nil,pad.Size)
+	else
+		searching[p] = Party.id(p)
+		set(p,"QueueStatus","Searching")
+	end
+end
+
+local function resume(p: Player, root: BasePart, mode: string)
+	local size, side = p:GetAttribute("SearchSize") :: number, p:GetAttribute("SearchSide")
+	set(p,"SearchAfterLoad",nil)
+	set(p,"SearchSize",nil)
+	set(p,"SearchSide",nil)
+	for i = 1, size do
+		local id = mode..size.."_"..i
+		local pad = Config.Pads[id]
+		if pad and (not side or side == pad.Side) and not lobby:GetAttribute(id) then
+			claim(p,root,id,pad)
+			return
+		end
+	end
+	-- A transfer can land in an already occupied village. Never silently
+	-- put the returning player on the opposite team or share a footprint.
+	set(p,"QueueMessage","Место занято · выбери свободный круг")
 end
 
 function Village.update(now: number)
@@ -345698,6 +345959,7 @@ function Village.update(now: number)
 			for _, p in players do
 				local intent = if table.find(ready,p) and not ticket.training then
 					{action="Search",mode=ticket.mode,size=ticket.count} else nil
+				rememberSide(intent,p,p:GetAttribute("QueueSide"))
 				returnGroup({p},intent)
 			end
 		end
@@ -345709,28 +345971,22 @@ function Village.update(now: number)
 		if not root or root.Anchored then continue end
 		local search = p:GetAttribute("SearchAfterLoad")
 		if search then
-			local size = p:GetAttribute("SearchSize") :: number
-			set(p,"SearchAfterLoad",nil)
-			set(p,"SearchSize",nil)
-			describe(p,search :: string,size,false)
-			freeze(p,true)
-			searching[p] = Party.id(p)
-			set(p,"QueueStatus","Searching")
+			resume(p,root,search :: string)
 			continue
 		end
 		local point = root.Position - Config.Origin
-		for _, pad in Config.Pads do
+		local previous = blocked[p]
+		blocked[p] = nil
+		if math.abs(point.X) < 9 then continue end
+		for id, pad in Config.Pads do
 			local d = point - pad.Offset
 			if not Queue.inside(d.X,d.Y,d.Z,pad.Radius) then continue end
-			describe(p,pad.Mode,pad.Size,pad.Training)
-			freeze(p,true)
-			if pad.Training then
-				dispatch(pad.Mode,{p},nil,nil,pad.Size)
+			if id == previous or lobby:GetAttribute(id) then
+				blocked[p] = id
 			else
-				searching[p] = Party.id(p)
-				set(p,"QueueStatus","Searching")
+				claim(p,root,id,pad)
+				if lobby:GetAttribute("Started") then return end
 			end
-			if lobby:GetAttribute("Started") then return end
 			break
 		end
 	end
@@ -345781,6 +346037,12 @@ local function guid(): string
 	return Http:GenerateGUID(false)
 end
 
+local function unchanged(search: Search, member: Player): boolean
+	if search.pool.mode == "Arena" then return true end
+	local sides = search.request.sides
+	return member:GetAttribute("QueueSide") == (if sides then sides[member.UserId] else nil)
+end
+
 -- One coordinator per lobby. Batch all its players into a single operation
 -- per active mode/size. No calls for idle pools, no network work on Heartbeat.
 function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup: Validator?)
@@ -345791,7 +346053,7 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 
 	local function current(search: Search): boolean
 		for _, member in search.members do
-			if searches[member] ~= search or member.Parent ~= Players then return false end
+			if searches[member] ~= search or member.Parent ~= Players or not unchanged(search, member) then return false end
 		end
 		return not validGroup or validGroup(search.members)
 	end
@@ -345832,9 +346094,19 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 		if previous and previous.pool.key == key and #previous.members == #members then
 			local same = true
 			for _, member in members do
-				if searches[member] ~= previous then same = false; break end
+				if searches[member] ~= previous or not unchanged(previous, member) then same = false; break end
 			end
 			if same then return true end
+		end
+		-- Capture by user ID: GetPlayers order can change between polls, and
+		-- the selected sides must remain immutable for the lifetime of a token.
+		local sides: {[number]: Matchmaking.Side} = {}
+		if mode == "SingleLane" then
+			for _, member in members do
+				local side = member:GetAttribute("QueueSide")
+				if side ~= nil then sides[member.UserId] = side :: Matchmaking.Side end
+			end
+			if not Matchmaking.validSides(sides, size) then return false end
 		end
 		for _, member in members do self:leave(member) end
 		if not pools[key] then
@@ -345843,7 +346115,7 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 		local pool = pools[key]
 		if pool.nextPoll == math.huge then pool.nextPoll = 0 end
 		order += 1
-		local search: Search = {members = table.clone(members), request = {users = users, token = guid()},
+		local search: Search = {members = table.clone(members), request = {users = users, token = guid(), sides = sides},
 			pool = pool, order = order, count = 0}
 		for _, member in members do searches[member] = search end
 		notify(search, #members, nil)
@@ -345855,8 +346127,8 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 	end
 
 	local function consume(pool: Pool, state: Matchmaking.State, owned: {[string]: Search})
-		local counts: {[string]: number} = {}
-		for _, seat in state.waiting do counts[seat.token] = #state.waiting end
+		local counts: {[string]: number?} = {}
+		for _, seat in state.waiting do counts[seat.token] = seat.filled end
 		for _, batch in state.batches do
 			local users: {number}, group: {Player} = {}, {}
 			local cancelled = false
@@ -345933,8 +346205,8 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup:
 				pool.state = update(pool.state)
 				return pool.state
 			end
-			-- A V1 server would treat each member as an independent seat.
-			local map = Memory:GetHashMap("VillageMatchV2/" .. game.PlaceId)
+			-- V2 ignores pad choices. Do not let it reshuffle these seats during rollout.
+			local map = Memory:GetHashMap("VillageMatchV3/" .. game.PlaceId)
 			return map:UpdateAsync(pool.key, update, 60)
 		end)
 		pool.busy = false

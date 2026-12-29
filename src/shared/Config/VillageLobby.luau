@@ -1,45 +1,69 @@
 --!strict
--- All coordinates are relative to the centre of the walkable floor.
+-- The street runs north (-Z). Both clients and the server use the same
+-- individual footprints. Odd/even seat IDs mirror across the centre line.
 local Sizes = require("./MatchSizes")
 local v = Vector3.new
 export type Pad = {
-	Mode: string, Size: number, Training: boolean,
-	Offset: Vector3, Radius: number, Color: Color3,
+	Mode: string, Size: number, Training: boolean, Side: string?,
+	Offset: Vector3, Radius: number, Color: Color3, Wing: string,
 }
+export type Row = {Z: number, Count: number, Mode: string, Size: number, Training: boolean}
+local rows: {Row} = {}
 local pads: {[string]: Pad} = {}
 local gardens: {Vector3} = {}
+local stalls: {Vector3} = {}
+local blue, red = Color3.fromHex("57CAFF"), Color3.fromHex("FF625E")
+local gold, mint = Color3.fromHex("FFBC4C"), Color3.fromHex("78E8BB")
 
--- Put both training seals in the first row, leaving a clear north-south
--- approach between columns. Centre an unpaired format in the last row.
-for mode, sizes in Sizes.Options do
-	local side = if mode == "SingleLane" then -1 else 1
-	local color = if side == -1 then Color3.fromRGB(85,235,214) else Color3.fromRGB(255,164,72)
-	local function pad(x: number, z: number, count: number, training: boolean)
-		local key = mode .. (if training then "Training" else tostring(count))
-		pads[key] = {
-			Mode = mode, Size = count, Training = training,
-			Offset = v(side*x,0,z), Radius = 5, Color = color,
+local function row(mode: string, size: number, training: boolean)
+	local z = 80 - 18 * #rows
+	local count = if training then 1 else size / 2
+	table.insert(rows, {Z = z, Count = count, Mode = mode, Size = size, Training = training})
+	table.freeze(rows[#rows])
+	for i = 1, count * 2 do
+		local left = i % 2 == 1
+		local kind = if training and not left then "Arena" else mode
+		local side = if training or kind == "Arena" then nil elseif left then "Blue" else "Red"
+		local prefix = kind .. (if training then "Training" else tostring(size))
+		local id = if training then prefix else prefix .. "_" .. i
+		local x = 13 + 8.4 * math.floor((i - 1) / 2)
+		local pad: Pad = {
+			Mode = kind, Size = if training then Sizes.Training[kind] else size,
+			Training = training, Side = side,
+			Offset = v(if left then -x else x, 0, z), Radius = if training then 3.6 else 3.1,
+			Color = if kind == "Arena" then gold elseif training then mint elseif left then blue else red,
+			Wing = if training then prefix else prefix .. (if left then "_1" else "_2"),
 		}
-		table.freeze(pads[key])
+		pads[id] = pad
+		table.freeze(pad)
 	end
-	pad(36,12,Sizes.Training[mode],true)
-	for i,count in sizes do
-		local slot = if i == 1 then 0 else i
-		local single = i == #sizes and slot%2 == 0
-		pad(if single then 26 else 16+20*(slot%2),12-20*math.floor(slot/2),count,false)
-	end
-	table.insert(gardens,v(side*49,0,-18))
-	table.insert(gardens,v(side*49,0,19))
-	table.insert(gardens,v(side*25,0,30))
+end
+
+-- The two practice pads share a row. Thereafter the two modes alternate
+-- in increasing sizes. Every row has an approach from either cross street.
+row("SingleLane", Sizes.Training.SingleLane, true)
+for i, size in Sizes.Options.SingleLane do
+	row("SingleLane", size, false)
+	local arena = Sizes.Options.Arena[i]
+	if arena then row("Arena", arena, false) end
+end
+for _, s in {-1, 1} do
+	for i = 0, 5 do table.insert(gardens, v(s*50.5, 0, 89-36*i)) end
+	table.insert(gardens, v(s*24, 0, 93))
+	table.insert(gardens, v(s*24, 0, 71))
+	table.insert(gardens, v(s*29.8, 0, 35))
+	table.insert(gardens, v(s*38.2, 0, -1))
+	table.insert(stalls, v(s*32, 0, 82))
+	table.insert(stalls, v(s*36, 0, 51))
 end
 
 return table.freeze({
 	Origin = v(1800,120,0),
-	MinX = -56, MaxX = 56, MinZ = -43, MaxZ = 43,
-	Spawn = v(0,0,28),
-	Gardens = table.freeze(gardens),
+	MinX = -56, MaxX = 56, MinZ = -110, MaxZ = 110,
+	Spawn = v(0,0,96),
+	Gardens = table.freeze(gardens), Stalls = table.freeze(stalls),
 	GardenRadius = 3.6,
-	Pads = table.freeze(pads),
+	Pads = table.freeze(pads), Rows = table.freeze(rows),
 	WalkSpeed = 18,
 	PollInterval = .1,
 })

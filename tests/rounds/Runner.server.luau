@@ -61,9 +61,9 @@ local function visitor(p: Player): boolean
 	return p:GetAttribute("InVillage") == true and m ~= nil and m:GetAttribute("VillageVisitor") == true
 		and root ~= nil and root:IsA("BasePart") and not root.Anchored and Teams.IsSpawnReady(p)
 end
-local function enter(p: Player, mode: string, x: number, size: number?)
-	local pad = assert(Valley.Pads[mode..tostring(size or 2)])
-	assert(p.Character):PivotTo(CFrame.new(Valley.Origin + pad.Offset + Vector3.new(x,4,0)))
+local function enter(p: Player, mode: string, slot: number, size: number?)
+	local pad = assert(Valley.Pads[mode..tostring(size or 2).."_"..slot])
+	assert(p.Character):PivotTo(CFrame.new(Valley.Origin + pad.Offset + Vector3.new(0,4,0)))
 end
 local function remotes(): number
 	local n = 0
@@ -107,8 +107,8 @@ local function runParties()
 		return p:GetAttribute("QueueStatus") == "Searching" and p:GetAttribute("QueueCount") == count
 			and (p:GetAttribute("QueueMessage") ~= nil) == (count == 1)
 	end
-	enter(a,"Arena",-1.5)
-	enter(c,"Arena",1.5)
+	enter(a,"Arena",1)
+	enter(c,"Arena",2)
 	waitFor("two incomplete duos", 8, function() return waiting(a,1) and waiting(c,1) end)
 	task.wait(Valley.PollInterval * 3)
 	check("two half parties cannot fill a duel", state.phase == "WaitingForPlayers"
@@ -119,14 +119,14 @@ local function runParties()
 	command(c,"Leave",1)
 	waitFor("second cancellation", 5, function() return visitor(c) end)
 
-	enter(a,"SingleLane",-3,4)
-	enter(b,"SingleLane",-1,4)
+	enter(a,"SingleLane",1,4)
+	enter(b,"SingleLane",3,4)
 	waitFor("one atomic duo in search", 8, function() return waiting(a,2) and waiting(b,2) end)
 	command(b,"Leave",1)
 	waitFor("both unanchored", 5, function() return visitor(a) and visitor(b) end)
 	check("cancelling either player releases the duo", not a:GetAttribute("QueueStatus") and not b:GetAttribute("QueueStatus"))
 
-	enter(a,"SingleLane",-1,4)
+	enter(a,"SingleLane",1,4)
 	enter(b,"Arena",1,4)
 	waitFor("different party formats", 8, function()
 		return a:GetAttribute("QueueStatus") == "Searching"
@@ -135,24 +135,24 @@ local function runParties()
 	check("different choices block both requests", state.phase=="WaitingForPlayers" and a:GetAttribute("QueueMode") ~= b:GetAttribute("QueueMode"))
 	command(a,"Leave",1)
 	waitFor("retry after mismatch", 5, function() return visitor(a) and visitor(b) end)
-	enter(a,"SingleLane",-1,4)
-	enter(b,"SingleLane",1,4)
+	enter(a,"SingleLane",1,4)
+	enter(b,"SingleLane",2,4)
 	waitFor("queued before party change", 8, function() return waiting(a,2) and waiting(b,2) end)
+	check("two friends can explicitly choose opposite sides", a:GetAttribute("QueueSide") == "Blue" and b:GetAttribute("QueueSide") == "Red")
 	b:SetAttribute("TestParty","")
 	waitFor("party change releases old ticket", 5, function() return visitor(a) and visitor(b) end)
 	check("no leftover solo after a party change", state.phase=="WaitingForPlayers" and visitor(c) and visitor(d))
 	b:SetAttribute("TestParty","duo1")
-	local firstSide = nil :: string?
 	for index,mode in {"SingleLane","SingleLane","Arena"} do
 		if index ~= 2 then
-			enter(a,mode,-3,4)
-			enter(c,mode,1,4)
+			enter(a,mode,1,4)
+			enter(c,mode,2,4)
 			waitFor("partial parties "..index, 8, function() return waiting(a,1) and waiting(c,1) end)
-			enter(d,mode,3,4)
+			enter(d,mode,4,4)
 			waitFor("only one party submitted "..index, 8, function()
 				return waiting(a,1) and waiting(c,2) and waiting(d,2)
 			end)
-			enter(b,mode,-1,4)
+			enter(b,mode,3,4)
 		end
 		waitFor("four-player draft "..index, Config.LoadingSeconds+10, function()
 			return state.roundId == index and state.phase == "SelectingHeroes" and replica:GetAttribute("DraftEnds")
@@ -169,8 +169,9 @@ local function runParties()
 			end
 		end
 		if mode == "SingleLane" then
-			firstSide = firstSide or a:GetAttribute("TeamId") :: string
-			check("stable team on replay "..index, firstSide == a:GetAttribute("TeamId"))
+			check("both duos keep their chosen sides through replay "..index,
+				a:GetAttribute("TeamId") == "Blue" and b:GetAttribute("TeamId") == "Blue"
+				and c:GetAttribute("TeamId") == "Red" and d:GetAttribute("TeamId") == "Red")
 			Bases.Destroyed:Fire(c:GetAttribute("TeamId"), index)
 		end
 		waitFor("all four results "..index, Arena.Duration+10, function()
@@ -214,8 +215,8 @@ local function run()
 	village()
 	if disconnect then
 		assert(game:GetService("RunService"):IsStudio() and game.PlaceId==0 and a.UserId<0 and b.UserId<0, "Local simulated users only")
-		enter(a, "SingleLane", -1.5)
-		enter(b, "SingleLane", 1.5)
+		enter(a, "SingleLane", 1)
+		enter(b, "SingleLane", 2)
 		waitFor("draft", 40, function() return state.phase=="SelectingHeroes" and replica:GetAttribute("DraftEnds") end)
 		command(a,"Confirm",1,"Neji")
 		command(b,"Confirm",1,"Sasuke")
@@ -257,8 +258,8 @@ local function run()
 	for index, mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 		local arena = mode == "Arena"
 		if index ~= 2 then
-			enter(a, mode, -1.5)
-			enter(b, mode, 1.5)
+			enter(a, mode, 1)
+			enter(b, mode, 2)
 		end
 		waitFor("draft "..index, Config.LoadingSeconds+10, function()
 			return state.roundId == index and state.phase == "SelectingHeroes" and (replica:GetAttribute("DraftEnds") or 0) > 0
@@ -409,8 +410,8 @@ local function run()
 	check("four full rounds without a rejoin", state.roundId == 5 and #Players:GetPlayers() == 2 and remotes() == remoteCount)
 	if checkDraftExit then
 		assert(game:GetService("RunService"):IsStudio() and game.PlaceId==0 and a.UserId<0 and b.UserId<0, "Local simulated users only")
-		enter(a, "SingleLane", -1.5)
-		enter(b, "SingleLane", 1.5)
+		enter(a, "SingleLane", 2)
+		enter(b, "SingleLane", 1)
 		waitFor("fifth draft", 40, function() return state.phase=="SelectingHeroes" and replica:GetAttribute("DraftEnds") end)
 		command(a,"Confirm",5,"Neji")
 		waitFor("choice",5,function()return a:GetAttribute("HeroChosenRound")==5 end)
@@ -420,7 +421,8 @@ local function run()
 		check("no awards or vote",not replica:GetAttribute("ReplayAvailable") and #replica.Results:GetChildren()==0)
 		command(a,"Search",5)
 		waitFor("search again",20,function() return a:GetAttribute("QueueStatus")=="Searching" end)
-		check("same queue",a:GetAttribute("QueueMode")=="SingleLane" and a:GetAttribute("QueueSize")==2 and state.roundId==6)
+		check("same queue and chosen side",a:GetAttribute("QueueMode")=="SingleLane" and a:GetAttribute("QueueSize")==2
+			and a:GetAttribute("QueueSide")=="Red" and state.roundId==6)
 	end
 	keep:Destroy()
 end

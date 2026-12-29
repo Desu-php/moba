@@ -1,5 +1,6 @@
 --!strict
 local Queue = require("../src/shared/Game/Matchmaking")
+local Roster = require("../src/shared/Game/MatchRoster")
 local Sizes = require("../src/shared/Config/MatchSizes")
 type Request = Queue.Request
 local serial = 0
@@ -185,4 +186,103 @@ local opened = step(jammed, 6, 1, {request(129),request(130)})
 assert(#opened.batches == 1)
 together(opened.batches[1].seats, pairsOnly[1], true)
 together(opened.batches[1].seats, pairsOnly[2], true)
-print("PASS Matchmaking (9 pools, cross-server party delivery, team packing, cancellations, leases, contention)")
+
+-- Red arrives first, including one surplus player. Choosing Blue or Red on
+-- another server always wins over arrival order, through to the real draft.
+local function choose(id: number, side: Queue.Side): Request
+	local player = request(id)
+	player.sides = {[id] = side}
+	return player
+end
+for _, size in Sizes.Options.SingleLane do
+	local side = size / 2
+	local red, blue = {} :: {Request}, {} :: {Request}
+	for i = 1, side do
+		table.insert(red, choose(i, "Red"))
+		table.insert(blue, choose(-i, "Blue"))
+	end
+	table.insert(red, choose(99, "Red"))
+	local waiting = step(nil, size, 0, red)
+	assert(#waiting.batches == 0)
+	for _, seat in waiting.waiting do assert(seat.filled == side) end
+	local proposed = step(waiting, size, 1, blue)
+	assert(#proposed.batches == 1 and not proposed.batches[1].committed)
+	local locked = step(proposed, size, 2, red)
+	assert(locked.batches[1].committed and #locked.waiting == 1 and locked.waiting[1].user == 99)
+	local roster = Roster.new({"Blue","Red"})
+	for _, seat in locked.batches[1].seats do
+		local expected = if seat.user < 0 then "Blue" else "Red"
+		assert(seat.side == expected and Roster.join(roster, seat.user) == expected)
+	end
+	assert(Roster.ready(roster, side))
+end
+
+-- One party can explicitly play on opposite sides. Cancelling another
+-- party's pair leaves both friends in the queue with their choices intact.
+local function duoOn(id: number, firstSide: Queue.Side, secondSide: Queue.Side): Request
+	local members = party(id, id + 1)
+	members.sides = {[id] = firstSide, [id + 1] = secondSide}
+	return members
+end
+local split = duoOn(10,"Red","Blue")
+local other = duoOn(20,"Blue","Red")
+local proposed = step(step(nil, 4, 0, {split}), 4, 1, {other})
+local back = step(proposed, 4, 2, {}, {[other.token] = true})
+assert(#back.batches == 0 and #back.waiting == 2)
+local reformed = step(back, 4, 3, {split,choose(22, "Red"),choose(23, "Blue")})
+local seats = reformed.batches[1].seats
+assert(seats[1].user == 11 and seats[2].user == 10 and seats[3].user == 23 and seats[4].user == 22)
+assert(reformed.batches[1].committed and reformed.batches[1].id ~= proposed.batches[1].id)
+local sameSide = duoOn(40,"Blue","Blue")
+local invalid = step(nil, 2, 0, {sameSide})
+assert(#invalid.waiting == 0 and #invalid.batches == 0)
+local ffa = Queue.reduce(nil, 2, 0, {sameSide}, {}, allocate, "Arena")
+assert(ffa.batches[1].committed and not ffa.batches[1].seats[1].side)
+
+-- A pair of allies cannot play with one Blue and one Red in 2v2.
+-- Progress is counted separately for each compatible group.
+local blocked = step(nil, 4, 0, {sameSide,split,choose(42,"Red")})
+assert(#blocked.batches == 0)
+for _, seat in blocked.waiting do assert(seat.filled == 3) end
+local unblocked = step(blocked, 4, 1, {choose(43, "Red")})
+assert(#unblocked.batches == 1 and #unblocked.waiting == 2)
+together(unblocked.batches[1].seats, sameSide, true)
+together(unblocked.waiting, split, false)
+
+-- A red player at the back of a full record must survive eviction of
+-- surplus blue players, even when their parties have the same size.
+local imbalance: {Request} = {}
+for i = 1,127 do table.insert(imbalance, choose(i, "Blue")) end
+table.insert(imbalance, choose(128, "Red"))
+local saturated = step(nil, 10, 0, imbalance)
+assert(#saturated.batches == 0 and #saturated.waiting <= 118 and saturated.waiting[#saturated.waiting].user == 128)
+for _, seat in saturated.waiting do assert(seat.filled == 6) end
+local finish = step(saturated, 10, 1, {choose(129,"Red"), choose(130,"Red"), choose(131,"Red"), choose(132,"Red")})
+assert(#finish.batches == 1 and finish.batches[1].seats[2].user == 128)
+
+-- A diverse set of parties larger than one whole side cannot fit together.
+-- Preserve capacity for the first complementary party to appear.
+local largeParties: {Request} = {}
+local uid = 0
+for count = 6, 9 do
+	for blue = count - 5, 5 do
+		local users: {number}, sides: {[number]: Queue.Side} = {}, {}
+		for index = 1, count do
+			uid += 1
+			users[index] = uid
+			sides[uid] = if index <= blue then "Blue" else "Red"
+		end
+		table.insert(largeParties, {users = users, token = "large-" .. uid, sides = sides})
+	end
+end
+for i = 1, 4 do
+	local members = party(uid+1, uid+2, uid+3, uid+4, uid+5, uid+6)
+	local sides: {[number]: Queue.Side} = {[uid+6] = "Red"}
+	for j = 1, i do sides[uid+j] = "Blue" end
+	members.sides = sides
+	table.insert(largeParties, members)
+	uid += 6
+end
+local overflowed = step(nil, 10, 0, largeParties)
+assert(#overflowed.batches == 0 and #overflowed.waiting <= 118)
+print("PASS Matchmaking (9 pools, 1v1-5v5 selected draft sides, mixed parties, cancellation, leases, contention)")

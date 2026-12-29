@@ -54,11 +54,16 @@ local function test()
 	end
 	waitFor("visitor",visitor,50)
 	task.wait(4)
-	enter("SingleLane10")
+	enter("SingleLane10_10")
 	waitFor("search and lock",function()
-		return p:GetAttribute("QueueStatus")=="Searching" and p:GetAttribute("QueueSize")==10 and p.Character.HumanoidRootPart.Anchored
+		return p:GetAttribute("QueueStatus")=="Searching" and p:GetAttribute("QueueSize")==10
+			and p:GetAttribute("QueuePad")=="SingleLane10_10" and p:GetAttribute("QueueSide")=="Red"
+			and p.Character.HumanoidRootPart.Anchored
 	end)
-	waitFor("leave and unlock",function() return p:GetAttribute("QueueStatus")==nil and not p.Character.HumanoidRootPart.Anchored end)
+	waitFor("leave and unlock",function()
+		return not p:GetAttribute("QueueStatus") and not p:GetAttribute("QueueSide") and not p:GetAttribute("QueuePad")
+			and not p.Character.HumanoidRootPart.Anchored
+	end)
 	fight("Arena",3)
 	waitFor("end of arena",function() return state:GetAttribute("Phase")=="Finished" end,40)
 	waitFor("return to village",visitor,45)

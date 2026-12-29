@@ -12,9 +12,14 @@ local gui = playerGui:WaitForChild("MatchLobby", 30)
 assert(gui and gui:IsA("ScreenGui"), "Village instructions missing")
 local village = workspace:WaitForChild("LobbyVillage", 30)
 assert(village and village:FindFirstChild("Konoha"), "Missing village")
-for key in require(RS.Shared.Config.VillageLobby).Pads do
+local config = require(RS.Shared.Config.VillageLobby)
+for key,pad in config.Pads do
 	local ring = village:FindFirstChild(key)
-	assert(ring and ring:FindFirstChild("Chakra") and gui:FindFirstChild(key), "Missing seal or label for "..key)
+	local chakra = ring and ring:FindFirstChild("Chakra")
+	assert(chakra and chakra:IsA("BasePart"), "Missing seal for "..key)
+	local delta = chakra.Position - config.Origin - pad.Offset
+	assert(math.abs(delta.X)<.01 and math.abs(delta.Z)<.01, "Seal misses queue position: "..key)
+	assert((gui:FindFirstChild(key) ~= nil) == (key == pad.Wing), "Expected one label per side: "..key)
 end
 assert(not village:FindFirstChild("Classic"), "Hidden battlefield visible in village")
 

@@ -53,6 +53,11 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 	background:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 	local title=label(card,0,9,555,36,25,"FFF4D7")
 	local info=label(card,0,43,555,31,19,"8AEACA")
+	for _,line in {title,info} do
+		local cap=Instance.new("UITextSizeConstraint")
+		cap.MaxTextSize,cap.Parent=line.TextSize,line
+		line.TextScaled=true
+	end
 	local timer=label(card,548,15,150,54,30,"FFF4D7")
 	local leaveButton=button(card,"Leave",732,13,208,57)
 	leaveButton.BackgroundTransparency=0
@@ -87,19 +92,23 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 	end)
 	local function refresh()
 		local mode = player:GetAttribute("QueueMode")
-		local count = player:GetAttribute("QueueCount") or 1
-		local size = player:GetAttribute("QueueSize") or 2
+		local count = (player:GetAttribute("QueueCount") :: number?) or 1
+		local size = (player:GetAttribute("QueueSize") :: number?) or 2
 		local status = player:GetAttribute("QueueStatus")
 		local training = player:GetAttribute("QueueTraining")
-		local seconds=math.max(0, math.floor(workspace:GetServerTimeNow()-(player:GetAttribute("QueueSince") or workspace:GetServerTimeNow())))
+		local seconds=math.max(0, math.floor(workspace:GetServerTimeNow()-((player:GetAttribute("QueueSince") :: number?) or workspace:GetServerTimeNow())))
 		leaveButton.Visible=Queue.canLeave(status)
 		local format = if mode=="SingleLane" then string.format("Долина Завершения  ·  %d×%d",size/2,size/2)
 			elseif mode=="Arena" then "Арена шиноби  ·  "..size..(if size<=4 then " игрока" else " игроков") else "Площадь Конохи"
+		local side = player:GetAttribute("QueueSide")
+		if mode=="SingleLane" and not training and side then
+			format = string.format("Долина · %d×%d · %s",size/2,size/2,if side=="Blue" then "Альянс" else "Акацуки")
+		end
 		I18n.set(title, format)
 		timer.Text=string.format("%02d:%02d",math.floor(seconds/60),seconds%60)
 		I18n.set(info, if status=="Departing" then (if training then "Подготовка тренировки" else "Переход на сервер…")
 			elseif status=="Gathering" then "Подключение к матчу  ·  "..count.."/"..(if training then 1 else size)
-			elseif player:GetAttribute("QueueMessage") then player:GetAttribute("QueueMessage")
+			elseif player:GetAttribute("QueueMessage") then tostring(player:GetAttribute("QueueMessage"))
 			else "Поиск игроков  ·  "..count.."/"..size)
 		best=math.max(best,state.score)
 		I18n.set(score, string.format("%03d   /   Рекорд %03d",state.score,best))

@@ -29,10 +29,10 @@ local function run()
  local a,b,c,d=group[1],group[2],group[3],group[4]
  local function rig(p:Player): Model return assert(p.Character) end
  local function humanoid(p:Player): Humanoid return assert(rig(p):FindFirstChildOfClass("Humanoid")) end
- local function queue(id:string)
-  local pad=assert(village.Pads[id])
-  assert(pad.Size==#group and not pad.Training)
+ local function queue(mode:string)
   for i,p in group do
+   local pad=assert(village.Pads[mode..#group.."_"..i])
+   assert(pad.Mode==mode and pad.Size==#group and not pad.Training)
    waitFor("village avatar",function()
     return p:GetAttribute("InVillage") and p.Character and p.Character:GetAttribute("VillageVisitor")
       and teams.IsSpawnReady(p) and not p:GetAttribute("QueueStatus")
@@ -40,22 +40,26 @@ local function run()
    -- Check the incomplete roster before allowing the fourth visitor in.
    if i==4 then
     waitFor("3/4 searching",function()
-     for _,member in {a,b,c} do
+     for index,member in {a,b,c} do
+      local key=mode..#group.."_"..index
       if member:GetAttribute("QueueStatus")~="Searching" or member:GetAttribute("QueueCount")~=3
+        or member:GetAttribute("QueuePad")~=key or member:GetAttribute("QueueSide")~=village.Pads[key].Side
         or member:GetAttribute("QueueMode")~=pad.Mode or member:GetAttribute("QueueSize")~=4 then return false end
      end
      return true
     end)
     assert(f:GetAttribute("Phase")=="WaitingForPlayers" and not lobby:GetAttribute("Started"))
    end
-   local offset=Vector3.new(if i%2==1 then -1.7 else 1.7,4,if i<=2 then -1.7 else 1.7)
-   rig(p):PivotTo(CFrame.new(village.Origin+pad.Offset+offset))
+   rig(p):PivotTo(CFrame.new(village.Origin+pad.Offset+Vector3.new(0,4,0)))
   end
   waitFor("complete roster enters draft",function()return f:GetAttribute("Phase")=="SelectingHeroes" end)
-  assert(teams.MatchMode()==pad.Mode and teams.ExpectedPlayers()==4 and not workspace:GetAttribute("TrainingSize"))
-  for _,p in group do assert(not p:GetAttribute("QueueStatus") and not p:GetAttribute("InVillage")) end
+  assert(teams.MatchMode()==mode and teams.ExpectedPlayers()==4 and not workspace:GetAttribute("TrainingSize"))
+  for i,p in group do
+   assert(not p:GetAttribute("QueueStatus") and not p:GetAttribute("InVillage"))
+   if mode=="SingleLane" then assert(p:GetAttribute("TeamId")==(if i%2==1 then "Blue" else "Red")) end
+  end
  end
- queue("Arena4")
+ queue("Arena")
  for _,p in group do assert(heroes.TrySelect(p,"Madara")) end
  waitFor("battle",function()return f:GetAttribute("Phase")=="InProgress" end)
  local function ordered(p:Player):any
@@ -128,7 +132,7 @@ local function run()
  ack:Destroy()
  waitFor("lobby",function()return f:GetAttribute("RoundId")==3 and f:GetAttribute("Phase")=="WaitingForPlayers" end)
  assert(teams.Host()==host)
- queue("SingleLane4")
+ queue("SingleLane")
  local match=assert(teams.GetState())
  assert(match.teams.Blue.count==2 and match.teams.Red.count==2,"Expected balanced 2v2 after replay")
  for _,p in group do assert(heroes.TrySelect(p,"Neji")) end

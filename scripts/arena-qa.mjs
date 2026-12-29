@@ -8,6 +8,15 @@ for (const file of sources()) {
   const item = find(root, file.path)
   if (!item || sourceOf(xml, item) !== file.source) throw new Error('Sync map first: ' + file.path.join('/'))
 }
+if (process.argv.includes('--street')) {
+  const qa = sync(xml, [
+    { path: ['ServerScriptService', 'StreetDraft'], cls: 'Script', source: readFileSync('tests/StreetDraft.server.luau', 'utf8') },
+  ])
+  mkdirSync('build', { recursive: true })
+  writeFileSync('build/StreetDraft.rbxlx', qa)
+  console.log('Verified release sources. Generated build/StreetDraft.rbxlx')
+  process.exit(0)
+}
 if (process.argv.includes('--training')) {
   const timing = 'Duration=600, Final=60'
   if (xml.split(timing).length !== 2) throw new Error('Check Arena rules')
