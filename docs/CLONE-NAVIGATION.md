@@ -6,7 +6,7 @@
 
 Clear routes use bounded swept steps; blocked routes use PathfindingService walk waypoints. Every actual step still checks static body sweep, ground support/slope and separation from other registered clones and the target. Look-ahead tangent steering avoids settled bodies; initially overlapping bodies may move apart. There is no new collision group. Noncolliding server bodies remain, moved with their existing PivotTo adapter in speed-bounded increments (no recovery teleport). The server caches filters per owner and target and invalidates them when the agent set changes.
 
-Generation tokens reject old path results on target changes, idle/stun, Stop or Remove. Failed path searches back off; stalled progress clears old waypoints and retries/changes slots. Invalid targets trigger autonomous reacquisition. Target selection is autonomous. Owner unavailable/idle halts movement, clone death/expiry removes the navigation record. Attacks remain in NarutoSummonService, with server 3D range, Visible and a repeated CanDamage check. Payload, cooldown and damage formulas are unchanged.
+Generation tokens reject old path results on target changes, idle/stun, Stop or Remove. Failed path searches back off; stalled progress clears old waypoints and retries/changes slots. Invalid targets trigger autonomous reacquisition. Target selection is autonomous. A temporary combat lock halts movement. Owner death removes all of that hero's clones and their navigation records. Individual clone death or expiry removes only that clone. Attacks remain in NarutoSummonService, with server 3D range, Visible and a repeated CanDamage check. Payload, cooldown and damage formulas are unchanged.
 
 ## Cost and intentional limits
 

@@ -20,14 +20,17 @@ function Module.new(ownerId: string, round: number, life: number): State
 	return { ownerId = ownerId, round = round, life = life, serial = 0, burstSerial = 0,
 		lastRequest = 0, cooldownAt = 0, burst = nil, clones = {}, pending = {} }
 end
-function Module.newLife(state: State, life: number)
+-- Temporary combat locks interrupt the cast without dismissing living copies.
+function Module.interrupt(state: State, life: number)
 	state.life = life; state.burst = nil; table.clear(state.pending)
-	-- Source does not prove a death purge of completed illusions. Invalidate empowered payloads
-	-- as an intentional safety fix, but keep already-created clones until expiry/removal.
 	for _, clone in state.clones do clone.hasPayload = false end
 end
+function Module.newLife(state: State, life: number)
+	Module.interrupt(state, life)
+	table.clear(state.clones)
+end
 function Module.reset(state: State, round: number, life: number)
-	Module.newLife(state, life); state.round = round; state.cooldownAt = 0; table.clear(state.clones)
+	Module.newLife(state, life); state.round = round; state.cooldownAt = 0
 end
 function Module.remove(state: State, clone: Clone): boolean
 	if state.clones[clone.id] ~= clone then return false end
@@ -75,7 +78,7 @@ function Module.configure(config: Configuration)
 	end
 	function Rules.spawnOne(state: State, burst: Burst, now: number, alive: boolean, heldRasengan: boolean): Clone?
 		if not finite(now) or state.burst ~= burst or burst.round ~= state.round or burst.life ~= state.life then return nil end
-		if not alive then state.burst = nil; return nil end
+		if not alive then Module.newLife(state, state.life); return nil end
 		if now < burst.nextAt then return nil end
 		state.serial += 1
 		local clone: Clone = { id = state.serial, ownerId = state.ownerId, round = state.round, life = state.life,

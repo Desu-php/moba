@@ -70,9 +70,10 @@ local ok,err=xpcall(function()
  accepted=Ability.HandleRequest(a,6,actor,"ShadowClones",match.roundId-1)
  check("stale round cannot summon",not accepted)
  local root=actor:FindFirstChild("HumanoidRootPart"); local hp=actor:FindFirstChildOfClass("Humanoid"); assert(root and root:IsA("BasePart") and hp); root:SetNetworkOwner(nil); hp.Health=0
- waitFor(function() return sa.clones.burst==nil end,1,"death burst cleanup")
- local safe=true; for _,clone in sa.clones.clones do if clone.hasPayload then safe=false end end
- check("death invalidates empowered payloads",safe)
+ waitFor(function() return sa.clones.burst==nil and next(sa.clones.clones)==nil and Summons.GetCount()==5 end,1,"death clone cleanup")
+ check("death removes both waves",captured~=nil and captured.Parent==nil and actor:GetAttribute("NativeCloneCount")==0)
+ for _,record in Summons.GetAll() do assert(record.owner==b,"surviving clone belongs to dead owner") end
+ check("other owner's clones survive",next(sb.clones.clones)~=nil and other:GetAttribute("NativeCloneCount")==5)
  match.phase="Finished"; Naruto.Reset()
  check("terminal removes every owned entity",Summons.GetCount()==0 and next(sa.clones.clones)==nil and next(sb.clones.clones)==nil)
  print("[CloneRankTests] ALL PASS: "..count.." checks"); return "passed"

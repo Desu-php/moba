@@ -177,6 +177,7 @@ function Service.Remove(model: Model)
 	Navigation.Remove(model); records[model] = nil; Domain.remove(record.state, record.clone); Fighters.Remove(model); model:Destroy()
 end
 function Service.ClearOwner(player: Player)
+	if not squads[player] then return end
 	for model, record in records do if record.owner == player then Service.Remove(model) end end
 end
 function Service.Reset()

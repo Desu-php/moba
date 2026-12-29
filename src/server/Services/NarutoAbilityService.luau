@@ -197,14 +197,20 @@ local function clearSage(session: Session)
   for _,key in {"SagePhase","SageRank","SageReadyAt","SageExpiresAt","SageAuraUntil"} do model:SetAttribute(key,nil) end
  end
 end
-local function invalidate(player: Player, session: Session)
+local function invalidate(player: Player, session: Session, temporaryLock: boolean?)
  Ranged.Invalidate(player)
  MeditationClones.ClearOwner(player)
  Meditation.invalidate(session.meditation,roundId(),session.life+1)
  Variants.cancel(session.variants)
  clearSage(session)
 	Gama.Remove(player); GamaDomain.cancel(session.gama)
-	session.life += 1; Sage.newLife(session.sage,roundId(),session.life); Rasengan.newLife(session.q, session.life); CloneState.newLife(session.clones, session.life)
+	session.life += 1; Sage.newLife(session.sage,roundId(),session.life); Rasengan.newLife(session.q, session.life)
+	if temporaryLock then
+		CloneState.interrupt(session.clones, session.life)
+	else
+		CloneState.newLife(session.clones, session.life)
+		Summons.ClearOwner(player)
+	end
 	Commands.suspend(session.commands); session.target = nil; session.selfControlUntil = 0
 	publish(player, session, workspace:GetServerTimeNow())
 end
@@ -486,8 +492,12 @@ function Service.Update(now: number)
 		Resource.recalculate(session.pool, values(player), now)
 		local model = session.character; local fighter = if model then Fighters.Get(model) else nil
 		if model and fighter then
-			if not Damage.CanAct(model) or fighter.logic.mode == "Dead" then
-				if session.sage.active or next(session.meditation.clones) or session.q.active or session.clones.burst or session.commands.active then invalidate(player, session) end
+			local dead = fighter.logic.mode == "Dead" or fighter.humanoid.Health <= 0
+			if dead or not Damage.CanAct(model) then
+				if session.sage.active or next(session.meditation.clones) or session.q.active or session.clones.burst
+					or session.commands.active or (dead and next(session.clones.clones)) then
+					invalidate(player, session, not dead)
+				end
 			else
                 local preparing=session.sage.active
                 if preparing and preparing.meditation and not preparing.clonesSpawned and now>=preparing.cloneSpawnAt and now<preparing.readyAt then
@@ -656,7 +666,7 @@ function Service.Start()
 		local session = sessions[player]; if not session then return end
 		MeditationClones.ClearOwner(player); Meditation.invalidate(session.meditation,roundId(),session.life+1)
 		Gama.Remove(player)
-		invalidate(player, session); Summons.ClearOwner(player)
+		invalidate(player, session)
 		for _, connection in session.connections do connection:Disconnect() end
 		sessions[player] = nil
 	end

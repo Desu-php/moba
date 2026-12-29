@@ -324,3 +324,30 @@ for _,interrupt in {"wall","respawn","stun","remove"} do
 	assert(hits==0 and modules.NpcStrike.count()==0,"stale contact after "..interrupt)
 end
 print("PASS clone windup interrupted by occlusion, changed life, stun and despawn")
+
+local swinging = firstSwing()
+local group = summons.GetAll()[swinging].state
+local ally = body(40,0,"Hero")
+local other = {Character=ally,Parent=players,UserId=2}
+local secondGroup = modules.CloneState.new("2",1,1)
+local rules = modules.CloneState.configure(modules.NarutoDefinitions.Clones)
+local burst = assert(rules.begin(secondGroup,now,1,30,38))
+for i=1,30 do
+	local c = assert(rules.spawnOne(secondGroup,burst,now+i*.02,true,false))
+	assert(summons.Spawn(other,ally,secondGroup,c,{}))
+end
+assert(summons.GetCount()==31)
+modules.CloneState.newLife(group,2)
+summons.ClearOwner(player)
+summons.ClearOwner(player)
+assert(not swinging.Parent and not modules.NpcStrike.busy(swinging))
+units={}
+ticks(7)
+assert(hits==0 and summons.GetCount()==30 and not next(group.clones))
+for model,record in summons.GetAll() do
+	assert(record.owner==other and model.Parent and secondGroup.clones[record.clone.id]==record.clone)
+end
+modules.CloneState.newLife(secondGroup,2)
+summons.ClearOwner(other)
+assert(summons.GetCount()==0 and modules.NpcStrike.count()==0)
+print("PASS owner death cancels the pending strike, isolates 30 other clones and tolerates repeated cleanup")

@@ -74,8 +74,9 @@ Owner/round/life identity invalidates pending effects after death, disconnect (a
 must invalidate the state), or reset. Payload consumption is atomic at attack admission.
 These are robustness fixes, not claims about JASS global-state behavior. Cooldowns
 persist across respawn and reset with the round, matching the current Roblox lifecycle
-policy. Already-created clones are not purged by `newLife`; unfinished bursts stop and
-empowered payloads are invalidated. Reset clears the entire clone collection.
+policy. Owner death dismisses all of that hero's clones, stops unfinished bursts and
+invalidates pending attacks and empowered payloads. A temporary combat lock interrupts
+the cast and leaves existing shadow clones in place until the owner can act again.
 
 ## Contract fixture coverage
 
@@ -90,7 +91,7 @@ All tests below are pure-domain checks; none certifies Roblox or Warcraft runtim
 | 5 | Unsupported Odama capability explicit | Selection window, native ordering, Odama adapter |
 | 6 | Counts/cooldowns, paced burst, 20 lifetime, .30/20 modifiers | Actual summon stats/control, damage pipeline |
 | 7 | Explicit post-native-cost threshold and fallback | Native resource charging order |
-| 8 | Dead owner stops burst; completed clones expire independently once | Humanoid lifecycle and world cleanup |
+| 8 | Owner death cancels the burst and dismisses existing copies. Live owners retain independent expiry timers. | Humanoid lifecycle and world cleanup |
 | 9 | Enemy rank2+ selects Sleep with no combat clones; metadata distinct | Wake behavior, temporary protection, cosmetics |
 | 10 | Fresh held marker; raw49; owner credit; one use; displacement metadata | World displacement and actual damage |
 | 11 | Clones created without marker stay unmarked | Full Q/W integration |
@@ -185,9 +186,9 @@ configuration, server effect handler, animation and VFX.
   Damage attribution resolves the original owner's user ID. Fresh held-Q clones carry
   a single ordinary payload; old clones are never retrofitted. Payload raw damage has
   no additional .30 factor and no original Q stun. It requests600/16 displacement over.5.
-- Existing clones survive owner death until expiry, while unfinished bursts and empowered
-  effects are invalidated. Death/respawn/disconnect/round reset use life and round guards;
-  new rounds clear the world summons. External stun cancels Q while preserving cooldown
+- On owner death, `NarutoSummonService.ClearOwner` cancels strikes, releases navigation
+  and removes each copy through the normal despawn path. This grants no kill reward.
+  Respawn preserves the cooldown. New rounds clear the world summons. External stun cancels Q while preserving cooldown
   as an explicit existing-game safety adaptation. Self-stuns used for preparation/pause
   are distinguished so they cannot cancel their own cast.
 

@@ -178,12 +178,7 @@ task.spawn(function()
   root:SetNetworkOwner(nil); humanoid.Health=0
   waitFor(function()return Gama.Get(player)==nil and session.q.active==nil and not session.commands.active end,1,"death cleanup")
   check("death removes toad and cancels held cast and commands",Gama.Get(player)==nil and session.q.active==nil and not session.commands.active)
-  positions={}
-  for model,record in Summons.GetAll() do positions[model]=record.root.Position end
-  task.wait(.25)
-  held=true
-  for model,position in positions do local record=Summons.GetAll()[model]; if record and (record.root.Position-position).Magnitude>.03 then held=false end end
-  check("surviving source-lifetime clones stop on owner death",held)
+  check("owner death dismisses every clone",Summons.GetCount()==0 and next(session.clones.clones)==nil)
   metrics.elapsed=os.clock()-started
   metrics.checkCount=#checks
  end,function(err)return debug.traceback(tostring(err),2)end)

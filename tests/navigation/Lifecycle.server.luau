@@ -61,9 +61,8 @@ local ok,err=xpcall(function()
  local h=tb:FindFirstChildOfClass("Humanoid");assert(h);h.Health=0;task.wait(.2)
  check("invalid enemy falls back to owner follow",C.resolve(sb.commands).mode=="Follow")
  local character=b.Character;assert(character);local bh=character:FindFirstChildOfClass("Humanoid");assert(bh);bh.Health=0;task.wait(.2)
- local positions:{[Model]:Vector3}={};for _,model in gb do if model.PrimaryPart then positions[model]=model.PrimaryPart.Position end end;task.wait(.3)
- local stopped=true;for model,pos in positions do if model.Parent and model.PrimaryPart and (model.PrimaryPart.Position-pos).Magnitude>.001 then stopped=false end end
- check("owner death leaves no moving orphan route",stopped)
+ for _,model in gb do assert(not model.Parent and not F.Get(model),"orphaned clone or fighter") end
+ check("owner death removes all clones and routes",U.GetCount()==0 and next(sb.clones.clones)==nil)
  local bases=require(S.BaseService).GetAll();local team=b:GetAttribute("TeamId");assert(typeof(team)=="string");local base=bases[team];assert(base)
  base.humanoid.Health=0
  waitFor(function()return match.phase=="Finished" and U.GetCount()==0 end,2)
