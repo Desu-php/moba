@@ -170,10 +170,11 @@ function InputController.Start()
 			local character = player.Character
 			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 			local x, z, center = 0, 0, false
+			local village = player:GetAttribute("InVillage") == true
 			if touchMode() and controls then
 				local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
-				local enabled = humanoid ~= nil and humanoid.Health > 0 and Camera.CanAim()
-					and not player:GetAttribute("Spectating") and (not state or state:GetAttribute("Phase") == "InProgress")
+				local enabled = humanoid ~= nil and humanoid.Health > 0 and (Camera.CanWalkVillage()
+					or (Camera.CanAim() and not player:GetAttribute("Spectating") and (not state or state:GetAttribute("Phase") == "InProgress")))
 				if traveling ~= Camera.IsTraveling() then controls.reset() end
 				traveling = Camera.IsTraveling()
 				x, z, center = controls.sample(enabled)
@@ -186,6 +187,12 @@ function InputController.Start()
 				return
 			end
 			if not character or not humanoid then return end
+			if village then
+				local move = Vector3.new(x,0,z)
+				if move.Magnitude > 1 then move = move.Unit end
+				humanoid:Move(if Camera.CanWalkVillage() then move else Vector3.zero, false)
+				return
+			end
 			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,center) end
 			if not Camera.CanMove() or humanoid.Health <= 0 then
 				Melee.Cancel(humanoid.Health<=0)

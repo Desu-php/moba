@@ -78,6 +78,9 @@ function HUD.Start()
   local remote = Storage:WaitForChild("ItemShop") :: RemoteEvent
   local gui = Instance.new("ScreenGui")
   gui.Name = "HeroHUD"
+  local function visibility() gui.Enabled = not player:GetAttribute("InVillage") end
+  player:GetAttributeChangedSignal("InVillage"):Connect(visibility)
+  visibility()
   gui.DisplayOrder = 10
   gui.ResetOnSpawn = false
   gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling

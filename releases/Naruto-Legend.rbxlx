@@ -4007,285 +4007,238 @@ Humanoid.HealthChanged:connect(regenHealth)
 							<ProtectedString name="Source"><![CDATA[--!strict
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
-local Input = game:GetService("UserInputService")
+local Run = game:GetService("RunService")
 local View = require(script.Parent.MobaHUDView)
-local Config = require(RS.Shared.Config.GameModeConfig)
-local Battlefields = require(RS.Shared.Config.Battlefields)
+local Village = require(script.Parent.LobbyVillage)
+local Config = require(RS.Shared.Config.VillageLobby)
+local Cards = require(RS.Shared.Config.Battlefields).Cards
 local Lobby = {}
-local muted = Color3.fromRGB(164, 180, 197)
-local slate = Color3.fromRGB(36, 49, 65)
+local cream = Color3.fromRGB(255,240,204)
+local v = Vector3.new
+local size = UDim2.fromOffset
+local center = Vector2.new(.5,.5)
+local middle = UDim2.fromScale(.5,.5)
 
-local function caption(parent: Instance, name: string, text: string, x: number, y: number, size: UDim2, fontSize: number, color: Color3)
-	local item = View.label(parent, name, size, UDim2.fromOffset(x, y), fontSize)
-	item.TextXAlignment = Enum.TextXAlignment.Left
-	item.TextColor3 = color
-	item.Text = text
-	return item
-end
-
-local function button(parent: Instance, name: string, width: number, height: number): TextButton
-	local item = Instance.new("TextButton")
-	item.Name = name
-	item.Size = UDim2.fromOffset(width, height)
-	item.AnchorPoint = Vector2.new(1, .5)
-	item.Position = UDim2.new(1, -8, .5, 0)
-	item.BorderSizePixel = 0
-	item.Font = Enum.Font.GothamMedium
-	item.TextSize = 14
-	item.Text = ""
-	View.round(item, 6)
-	item.Parent = parent
-	return item
-end
-
--- A single diagonal route or three connected routes between the two bases.
-local function laneSeal(parent: TextButton, lanes: number)
-	local disc = View.frame(parent, "Seal", UDim2.fromOffset(36, 36), UDim2.new(0, 12, .5, -18))
-	disc.BackgroundColor3 = View.Ink
-	View.round(disc)
-	View.rim(disc, View.Brass, 1)
-	local function mark(x: number, y: number, width: number, height: number, angle: number)
-		local line = View.frame(disc, "Route", UDim2.fromOffset(width, height), UDim2.fromOffset(x, y))
-		line.AnchorPoint = Vector2.new(.5, .5)
-		line.BackgroundColor3 = View.Gold
-		line.Rotation = angle
+-- Layered, walk-through stone plinths. The luminous edge is exactly the
+-- server's radius. Surface art is local and cannot intercept movement.
+local function seal(parent: Instance, gui: ScreenGui, id: string, offset: Vector3, radius: number, color: Color3)
+	local origin = Config.Origin + offset
+	local model = Instance.new("Model")
+	model.Name = id
+	local function disc(name: string, r: number, h: number, tint: Color3, light: boolean?)
+		local p = Instance.new("Part")
+		p.Shape = Enum.PartType.Cylinder
+		p.Name, p.Color = name, tint
+		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
+		p.Material = if light then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		p.Size = v(.06,r*2,r*2)
+		p.CFrame = CFrame.new(origin + v(0,h,0)) * CFrame.Angles(0,0,math.pi/2)
+		p.Parent = model
+		return p
 	end
-	if lanes==0 then
-		for i=0,7 do
-			local a=math.pi*i/4
-			mark(18+math.cos(a)*10,18+math.sin(a)*10,4,4,45)
+	disc("Stone",radius+.55,.04,Color3.fromHex("3A343A"))
+	disc("Brass",radius+.42,.067,View.Brass)
+	disc("Recess",radius+.26,.091,View.Ink)
+	local edge = disc("Chakra",radius,.118,color,true)
+	local face = disc("Seal",radius-.38,.144,View.Ink:Lerp(color,.15))
+	local art = Instance.new("SurfaceGui")
+	art.Name, art.Face, art.CanvasSize = "Inscription", Enum.NormalId.Right, Vector2.new(512,512)
+	art.LightInfluence = 0
+	local function mark(x: number, y: number, w: number, h: number, angle: number, tint: Color3)
+		local f = View.frame(art,"Mark",size(w,h),size(x,y))
+		f.AnchorPoint, f.Rotation, f.BackgroundColor3 = center, angle, tint
+		return f
+	end
+	for _, width in {382,472} do
+		local rim = mark(256,256,width,width,0,color)
+		rim.BackgroundTransparency = 1
+		View.round(rim)
+		View.rim(rim,color,3)
+	end
+	for i=0,31 do
+		local angle = math.pi*i/16
+		local major = i%4==0
+		mark(256+math.sin(angle)*214,256+math.cos(angle)*214, if major then 24 else 5, if major then 24 else 17,
+			-math.deg(angle)+(if major then 45 else 0), if major then cream else color)
+	end
+	if id == "Arena" then
+		-- Four blades of a throwing star.
+		for i=0,3 do
+			local a = i*math.pi/2
+			for j=0,7 do
+				local r = 64+j*13
+				local bend = .25-j*.029
+				mark(256+math.sin(a+bend)*r,256+math.cos(a+bend)*r,86-j*11,19,18-i*90,color)
+			end
 		end
-		mark(18,18,7,7,45)
-		return disc
-	end
-	if lanes == 3 then
-		for _, edge in {10, 26} do
-			mark(18, edge, 16, 2, 0)
-			mark(edge, 18, 2, 16, 0)
+		View.round(mark(256,256,167,167,0,color))
+		View.round(mark(256,256,120,120,0,cream))
+		View.round(mark(256,256,67,67,0,View.Ink))
+	else
+		mark(256,256,54,244,45,color)
+		for _, sign in {-1,1} do
+			mark(256+93*sign,256-93*sign,68,68,45,cream)
+			mark(256+93*sign,256-93*sign,35,35,45,View.Ink)
+			mark(256+61*sign,256+61*sign,9,156,45,cream)
 		end
 	end
-	mark(18, 18, 22, 2, -45)
-	mark(10, 26, 5, 5, 45)
-	mark(26, 10, 5, 5, 45)
-	return disc
+	art.Parent = face
+	local panel = View.frame(gui,id,UDim2.new(),middle)
+	panel.AnchorPoint = center
+	panel.BackgroundColor3 = View.Ink
+	panel.BackgroundTransparency = .075
+	View.round(panel,7)
+	local stroke = View.rim(panel,color,1.7)
+	local function line(name: string, y: number, h: number, tint: Color3)
+		local t = View.label(panel,name,UDim2.fromScale(.93,h),UDim2.fromScale(.035,y),16)
+		t.TextTruncate, t.TextScaled, t.TextColor3 = Enum.TextTruncate.None,true,tint
+		return t
+	end
+	local heading = line("Mode",.06,.43,cream)
+	heading.Font = Enum.Font.GothamBold
+	local details = line("Players",.55,.34,color)
+	model.Parent = parent
+	return {heading=heading, details=details, edge=edge, border=stroke, face=face, panel=panel, anchor=origin+v(0,6.6,-4)}
 end
+
+type Ring = {heading: TextLabel, details: TextLabel, edge: Part, border: UIStroke, face: Part, panel: Frame, anchor: Vector3}
 
 function Lobby.Start()
 	local player = Players.LocalPlayer
 	local state = RS:WaitForChild("SurvivalState")
 	if not state:GetAttribute("HeroSelectionRequired") then return end
-	local remote = state:WaitForChild("HostLobby") :: RemoteEvent
-	local capacity = state:GetAttribute("TeamCapacity") :: number
+	local lobby = state:WaitForChild("HostLobby")
+	local solo = lobby:WaitForChild("Solo") :: RemoteEvent
+	local playerGui = player:WaitForChild("PlayerGui")
+	local capacity = (state:GetAttribute("TeamCapacity") :: number)*2
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "MatchLobby"
-	gui.DisplayOrder = 40
-	gui.ResetOnSpawn = false
-	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.Parent = player:WaitForChild("PlayerGui")
-	-- Cover the HUD behind the safe area, keeping every button inside it.
-	local bg = View.frame(gui, "Background", UDim2.new(1, 320, 1, 320), UDim2.fromOffset(-160, -160))
-	bg.BackgroundColor3 = Color3.new(1, 1, 1)
-	View.tint(bg, Color3.fromRGB(23, 37, 55), Color3.fromRGB(8, 13, 22))
-	bg.Active = true
-	local panel = View.frame(gui, "Lobby", UDim2.fromScale(1, 1), UDim2.fromScale(.5, .5))
-	panel.AnchorPoint = Vector2.new(.5, .5)
-	panel.BackgroundColor3 = View.Ink
-	View.round(panel, 10)
-	View.rim(panel, View.Brass, 1).Transparency = .55
+	gui.Name, gui.DisplayOrder, gui.ResetOnSpawn = "MatchLobby",40,false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.Enabled = false
+	local message = View.frame(gui,"Guidance",UDim2.fromScale(.58,.105),UDim2.new(.5,0,.965,0))
+	message.AnchorPoint = Vector2.new(.5,1)
+	message.BackgroundColor3, message.BackgroundTransparency = View.Ink,.08
 	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = Vector2.new(860, 490)
-	limit.Parent = panel
-	local title = caption(panel, "Title", "Лобби", 16, 0, UDim2.fromOffset(90, 50), 24, View.Text)
-	title.Font = Enum.Font.GothamBold
-	local hostName = caption(panel, "Host", "", 110, 0, UDim2.new(1, -210, 0, 50), 14, muted)
-	local count = caption(panel, "Count", "", 0, 0, UDim2.fromOffset(82, 50), 17, View.Gold)
-	count.Position = UDim2.new(1, -98, 0, 0)
-	count.TextXAlignment = Enum.TextXAlignment.Right
-	local modes = View.frame(panel, "Modes", UDim2.new(), UDim2.new())
-	modes.BackgroundTransparency = 1
-	local choices: {{button: TextButton, name: TextLabel, detail: TextLabel, seal: Frame, border: UIStroke, check: TextLabel}} = {}
-	for index, map in Battlefields.Cards do
-		local id = map.Id
-		local choice = button(modes, id, 0, 0)
-		choice.AnchorPoint = Vector2.zero
-		choice.LayoutOrder = index
-		local border = View.rim(choice, View.Brass, 1.5)
-		local seal = laneSeal(choice, map.Lanes)
-		local name = caption(choice, "MapName", map.Name, 0, 0, UDim2.new(), 18, View.Text)
-		name.Font = Enum.Font.GothamBold
-		View.fit(name, 18)
-		local detail = caption(choice, "Details", map.Details, 0, 0, UDim2.new(), 14, muted)
-		View.fit(detail, 14)
-		local selected = caption(choice, "Selected", "✓", 0, 0, UDim2.fromOffset(20, 22), 17, View.Gold)
-		selected.Position = UDim2.new(1, -25, .5, -21)
-		choice.Activated:Connect(function()
-			if remote:GetAttribute("Host") == player.UserId then remote:FireServer("Mode", id) end
-		end)
-		table.insert(choices, {button = choice, name = name, detail = detail, seal = seal, border = border, check = selected})
-	end
-	local list = Instance.new("ScrollingFrame")
-	list.Name = "Teams"
-	list.BackgroundTransparency = 1
-	list.BorderSizePixel = 0
-	list.ScrollBarThickness = 4
-	list.ScrollingDirection = Enum.ScrollingDirection.Y
-	list.Parent = panel
-	local footer = View.frame(panel, "Footer", UDim2.new(1, -32, 0, 46), UDim2.new())
-	footer.BackgroundTransparency = 1
-	local start = button(footer, "StartMatch", 182, 46)
-	start.Position = UDim2.fromScale(1, .5)
-	start.BackgroundColor3 = View.Gold
-	start.TextColor3 = View.Background
-	start.Text = "Начать матч"
-	start.Font = Enum.Font.GothamBold
-	start.Activated:Connect(function() remote:FireServer("Start") end)
-	local waiting = caption(footer, "Waiting", "", 0, 0, UDim2.fromScale(1, 1), 15, muted)
-	waiting.TextXAlignment = Enum.TextXAlignment.Center
+	limit.MaxSize, limit.MinSize = Vector2.new(504,48),Vector2.new(0,32)
+	limit.Parent = message
+	View.round(message)
+	local trim = View.rim(message,View.Brass,1.4)
+	local text = View.label(message,"Hint",UDim2.fromScale(.92,.72),middle,18)
+	text.AnchorPoint, text.TextColor3 = center,cream
+	View.fit(text,18)
+	local practice = Instance.new("TextButton")
+	practice.Name = "Solo"
+	practice.AnchorPoint = Vector2.new(1,1)
+	practice.Position = UDim2.fromScale(.985,.965)
+	practice.Size = UDim2.new(.18,0,0,44)
+	practice.BackgroundColor3 = View.Ink
+	practice.Font = Enum.Font.GothamBold
+	practice.TextColor3 = cream
+	practice.Text = "Играть одному"
+	practice.TextScaled = true
+	local cap = Instance.new("UITextSizeConstraint")
+	cap.MaxTextSize, cap.Parent = 16,practice
+	local max = Instance.new("UISizeConstraint")
+	max.MaxSize, max.Parent = Vector2.new(174,44),practice
+	View.round(practice,10)
+	View.rim(practice,View.Gold,1.5)
+	practice.Visible = false
+	practice.Activated:Connect(function() solo:FireServer() end)
+	practice.Parent = gui
+	gui.Parent = playerGui
 
-	local columns: {Frame} = {}
-	local rows: {{name: TextLabel, control: TextButton, value: any}} = {}
-	local rowHeight = 50
-	local teamHeight = 36 + capacity * rowHeight
-	for side, team in Config.Teams do
-		local column = View.frame(list, team.Id, UDim2.new(), UDim2.new())
-		column.BackgroundTransparency = 1
-		table.insert(columns, column)
-		local stripe = View.frame(column, "Accent", UDim2.new(1, 0, 0, 2), UDim2.new())
-		stripe.BackgroundColor3 = team.Color
-		caption(column, "TeamName", team.DisplayName, 8, 5, UDim2.new(1, -16, 0, 30), 16, team.Color)
-		for n = 1, capacity do
-			local slot = (side - 1) * capacity + n
-			local cell = View.frame(column, "Slot" .. slot, UDim2.new(1, 0, 0, rowHeight - 4), UDim2.fromOffset(0, 36 + (n - 1) * rowHeight))
-			cell.BackgroundColor3 = Color3.fromRGB(26, 37, 53)
-			View.round(cell, 6)
-			local name = caption(cell, "Member", "", 12, 0, UDim2.new(1, -24, 1, 0), 15, View.Text)
-			local control = button(cell, "Manage", 92, 40)
-			control.BackgroundColor3 = Color3.fromRGB(47, 60, 74)
-			local row = { name = name, control = control, value = nil :: any }
-			rows[slot] = row
-			control.Activated:Connect(function()
-				local value = row.value
-				if typeof(value) == "number" then
-					remote:FireServer("Kick", slot, value)
-				else
-					remote:FireServer(if value == false then "Open" else "Close", slot)
-				end
-			end)
+	local scene: Folder? = nil
+	local seals: {[string]: Ring} = {}
+	local pointer = View.frame(gui,"You",size(12,12),middle)
+	pointer.BackgroundColor3 = cream
+	pointer.AnchorPoint, pointer.Rotation, pointer.Visible = center,45,false
+	pointer.ZIndex = 3
+	View.rim(pointer,View.Ink,2)
+	local function placeSigns()
+		local camera = workspace.CurrentCamera
+		if not camera then return end
+		local viewport = camera.ViewportSize
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			local screen, visible = camera:WorldToScreenPoint(root.Position + v(0,4.4,0))
+			pointer.Visible = visible and (lobby:GetAttribute("Visitors") or 0) > 1
+			pointer.Position = size(math.floor(screen.X),math.floor(screen.Y))
+		else
+			pointer.Visible = false
+		end
+		for _, ring in seals do
+			local screen = camera:WorldToScreenPoint(ring.anchor)
+			local width = math.clamp(viewport.Y*.34, math.min(156,viewport.X*.30), 288)
+			local height = math.floor(width*.253)
+			ring.panel.Size = size(width,height)
+			ring.panel.Position = size(math.floor(screen.X),math.floor(screen.Y))
 		end
 	end
-
-	local function layout()
-		-- Keep the mode buttons and Start fixed. Only the team list scrolls,
-		-- even on a short landscape phone with the Roblox bar above the panel.
-		local touch = Input.PreferredInput == Enum.PreferredInput.Touch
-		local compact = panel.AbsoluteSize.Y < 488
-		local stacked = panel.AbsoluteSize.X < 560 and panel.AbsoluteSize.Y >= 360
-		local showSeal = if stacked then panel.AbsoluteSize.X >= 300 else panel.AbsoluteSize.X >= 790
-		local textLeft = if showSeal then 59 else 10
-		local header = if compact then 36 else 52
-		local cardHeight = if compact then 50 else 64
-		local cardsHeight = if stacked then #choices * cardHeight + (#choices-1)*8 else cardHeight
-		local top = header + cardsHeight + (if compact then 8 else 14)
-		local bottom = if compact then 56 else 66
-		title.TextSize = if compact then 19 else 24
-		title.Size = UDim2.fromOffset(90, header)
-		hostName.Size = UDim2.new(1, -210, 0, header)
-		count.Size = UDim2.fromOffset(82, header)
-		modes.Position = UDim2.fromOffset(16, header)
-		modes.Size = UDim2.new(1, -32, 0, cardsHeight)
-		for index, card in choices do
-			card.button.Size = if stacked then UDim2.new(1, 0, 0, cardHeight) else UDim2.new(1/#choices, -8, 1, 0)
-			card.button.Position = if stacked then UDim2.fromOffset(0, (index-1) * (cardHeight+8))
-				else UDim2.new((index-1)/#choices, (index-1)*4, 0, 0)
-			card.seal.Visible = showSeal
-			card.name.Position = UDim2.new(0, textLeft, .5, -21)
-			card.name.Size = UDim2.new(1, -textLeft - 29, 0, 23)
-			card.detail.Position = UDim2.new(0, textLeft, .5, 2)
-			card.detail.Size = UDim2.new(1, -textLeft - 10, 0, 18)
+	local function show()
+		local visible = player:GetAttribute("InVillage") == true
+		gui.Enabled = visible
+		if not visible then
+			if scene then
+				Run:UnbindFromRenderStep("VillageBanners")
+				for _, ring in seals do ring.panel:Destroy() end
+				scene:Destroy()
+				scene = nil
+				table.clear(seals)
+			end
+			return
 		end
-		list.Position = UDim2.fromOffset(16, top)
-		list.Size = UDim2.new(1, -32, 1, -top - bottom)
-		footer.Position = UDim2.new(0, 16, 1, -bottom / 2 - 23)
-		start.Size = if stacked then UDim2.fromScale(1, 1) else UDim2.fromOffset(182, 46)
-		for _, row in rows do
-			row.control.Size = UDim2.fromOffset(92, if touch then 44 else 40)
-			row.name.TextSize = if touch then 13 else 15
+		if scene then return end
+		local folder = Instance.new("Folder")
+		folder.Name = "LobbyVillage"
+		scene = folder
+		for _, card in Cards do
+			local pad = Config.Pads[card.Id]
+			if not pad then continue end
+			local ring = seal(folder,gui,card.Id,pad.Offset,pad.Radius,pad.Color)
+			ring.heading.Text = card.Name
+			seals[card.Id] = ring
 		end
-		for side, column in columns do
-			column.Size = if stacked then UDim2.new(1, -6, 0, teamHeight) else UDim2.new(.5, -9, 0, teamHeight)
-			column.Position = if stacked then UDim2.fromOffset(0, (side - 1) * (teamHeight + 12))
-				else UDim2.new((side - 1) * .5, (side - 1) * 6, 0, 0)
-		end
-		list.CanvasSize = UDim2.fromOffset(0, if stacked then teamHeight * 2 + 12 else teamHeight)
+		folder.Parent = workspace
+		Run:BindToRenderStep("VillageBanners", Enum.RenderPriority.Camera.Value + 2, placeSigns)
+		Village.build(folder,Config.Origin)
 	end
-
-	local function displayName(userId: number): string
-		local member = Players:GetPlayerByUserId(userId)
-		return if member then member.DisplayName else tostring(userId)
-	end
-	local function render()
-		local host = remote:GetAttribute("Host")
-		local owns = host == player.UserId
-		hostName.Text = if owns then "Ты — хост" elseif typeof(host) == "number" then "Хост · " .. displayName(host) else ""
-		local selected = remote:GetAttribute("Mode") or Battlefields.DefaultMode
-		for _, card in choices do
-			local current = selected == card.button.Name
-			card.button.Interactable = owns and not current
-			card.button.AutoButtonColor = owns and not current
-			card.button.BackgroundColor3 = if current then Color3.fromRGB(51, 45, 38) else slate
-			card.border.Enabled = current
-			card.check.Visible = current
-			card.name.TextColor3 = if current then View.Gold else View.Text
-		end
-		local arena=selected=="Arena"
-		for side,column in columns do
-			local heading=column:FindFirstChild("TeamName") :: TextLabel
-			heading.Text=if arena then (if side==1 then "Каждый за себя  ·  30 уровень" else "Побеждает лучший по убийствам") else Config.Teams[side].DisplayName
-			heading.TextColor3=if arena then View.Gold else Config.Teams[side].Color
-			if not heading:FindFirstChildOfClass("UITextSizeConstraint") then View.fit(heading,16) end
-			local accent=column:FindFirstChild("Accent") :: Frame
-			accent.BackgroundColor3=heading.TextColor3
-		end
-		local occupied = 0
-		for slot, row in rows do
-			local value = remote:GetAttribute("Slot" .. slot)
-			row.value = value
-			local control = row.control
-			control.Visible = owns and value ~= player.UserId
-			row.name.Size = UDim2.new(1, if control.Visible then -120 else -24, 1, 0)
-			if typeof(value) == "number" then
-				occupied += 1
-				row.name.Text = displayName(value) .. (if value == host then "  ·  Хост" elseif value == player.UserId then "  ·  Ты" else "")
-				row.name.TextColor3 = View.Text
-				control.Text = "Исключить"
-				control.TextColor3 = Color3.fromRGB(247, 166, 153)
-			else
-				row.name.Text = if value == false then "Слот закрыт" else "Свободно"
-				row.name.TextColor3 = muted
-				control.Text = if value == false then "Открыть" else "Закрыть"
-				control.TextColor3 = View.Text
+	player:GetAttributeChangedSignal("InVillage"):Connect(show)
+	show()
+	local nextTick = 0
+	Run.Heartbeat:Connect(function()
+		if not scene or os.clock() < nextTick then return end
+		nextTick = os.clock()+.1
+		local selected = player:GetAttribute("QueueMode")
+		local status = player:GetAttribute("QueueStatus")
+		local now = workspace:GetServerTimeNow()
+		local hint = "Войди в круг, чтобы найти матч"
+		local accent = View.Brass
+		for _, card in Cards do
+			local id = card.Id
+			local ring = seals[id]
+			if not ring then continue end
+			local count = (lobby:GetAttribute("Count"..id) or 0) :: number
+			local deadline = lobby:GetAttribute("Ends"..id)
+			local seconds = if typeof(deadline)=="number" then math.max(0,math.ceil(deadline-now)) else nil
+			local color = Config.Pads[id].Color
+			local active = selected == id
+			local detail = if seconds then "Старт через "..seconds.." с" elseif id == "SingleLane" then "Одна линия" else "Каждый за себя"
+			ring.details.Text = string.format("%s  ·  %d/%d",detail,count,capacity)
+			ring.edge.Transparency = if active then 0 else .15+.12*math.sin(now*2.5)
+			ring.face.Color = View.Ink:Lerp(color,if active then .37 else .15)
+			ring.border.Thickness = if active then 3 else 1.7
+			if active then
+				accent = color
+				hint = (if seconds then "Старт через "..seconds.." с" else "Ищем игроков").."  ·  Для отмены выйди из круга"
 			end
 		end
-		count.Text = string.format("%d / %d", occupied, #rows)
-		start.Interactable=not arena or occupied>=2
-		start.Text=if arena and occupied<2 then "Нужно 2 игрока" else "Начать матч"
-		start.BackgroundColor3=if start.Interactable then View.Gold else muted
-		start.Visible = owns
-		waiting.Visible = not owns
-		waiting.Text = "Ждём старта матча"
-	end
-	local connections: {RBXScriptConnection} = {}
-	local function update()
-		gui.Enabled=remote:GetAttribute("Started")~=true
-		if not gui.Enabled then return end
-		render()
-	end
-	table.insert(connections, remote.AttributeChanged:Connect(update))
-	table.insert(connections, Players.PlayerAdded:Connect(render))
-	table.insert(connections, panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout))
-	table.insert(connections, Input:GetPropertyChangedSignal("PreferredInput"):Connect(layout))
-	layout()
-	update()
+		if status == "Departing" then hint = "Подключаемся к серверу…"
+		elseif status == "Gathering" then hint = "Ждём подключения участников…"
+		elseif status == "Retry" then hint = "Переход не удался. Выйди из круга и зайди снова"
+		elseif status == "Busy" then hint = "В Studio уже идёт матч" end
+		practice.Visible = not status and selected == "SingleLane" and lobby:GetAttribute("CountSingleLane") == 1
+		text.Text, trim.Color = hint,accent
+	end)
 end
 return Lobby
 ]]></ProtectedString>
@@ -7868,7 +7821,7 @@ function HUD.Start()
  local player=Players.LocalPlayer
  local starter=game:GetService("StarterGui")
  starter:SetCoreGuiEnabled(Enum.CoreGuiType.Health,false); starter:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList,false)
- local gui=Instance.new("ScreenGui"); gui.Name="AbilityHUD"; gui.ResetOnSpawn=false; gui.DisplayOrder=8
+ local gui=Instance.new("ScreenGui"); gui.Name="AbilityHUD"; gui.Enabled=not player:GetAttribute("InVillage"); gui.ResetOnSpawn=false; gui.DisplayOrder=8
  gui.ScreenInsets=Enum.ScreenInsets.None; gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; gui.Parent=player:WaitForChild("PlayerGui")
  local panel=View.frame(gui,"Abilities",UDim2.fromOffset(Layout.ConsoleWidth,Layout.ConsoleHeight),UDim2.fromScale(.5,1)); panel.AnchorPoint=Vector2.new(.5,1)
  panel.Position=UDim2.new(.5,0,1,-8)
@@ -8156,6 +8109,8 @@ function HUD.Start()
  local nextUpdate=0
  RunService.Heartbeat:Connect(function()
   local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.1
+  gui.Enabled=not player:GetAttribute("InVillage")
+  if not gui.Enabled then return end
   local camera=workspace.CurrentCamera
   local touch=Touch.enabled()
   if touch then
@@ -10748,6 +10703,7 @@ local Sound = game:GetService("SoundService")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.CameraConfig)
+local Village = require(Shared.Config.VillageLobby)
 local Rules = require(Shared.Combat.CombatCameraRules)
 local Landing = require(Shared.Combat.ObitoKamuiLanding)
 local Pointer = require(script.Parent.AbilityPointerInput)
@@ -10793,8 +10749,13 @@ function Controller.SetTouchDirection(direction: Vector3?)
 	touchDirection = direction
 end
 
+function Controller.CanWalkVillage(): boolean
+	return player:GetAttribute("InVillage") == true and not Gui.MenuIsOpen
+		and not Input:GetFocusedTextBox() and not player:GetAttribute("DeveloperConsoleOpen")
+end
+
 local function canControl(): boolean
-	return started and enabled and active and Rules.canControl(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
+	return started and enabled and active and not player:GetAttribute("InVillage") and Rules.canControl(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
 		player:GetAttribute("ShopOpen") == true
 		or player:GetAttribute("HeroSelectionOpen") == true or player:GetAttribute("StatsOpen") == true
 		or player:GetAttribute("DeveloperConsoleOpen") == true)
@@ -11192,6 +11153,19 @@ local function render(dt: number)
 	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
 	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
 	local camera = workspace.CurrentCamera
+	if camera and player:GetAttribute("InVillage") then
+		if followed then restore() end
+		local at = Village.Origin
+		local p = if root and root:IsA("BasePart") then root.Position - at else Vector3.zero
+		local aspect = camera.ViewportSize.X / math.max(1,camera.ViewportSize.Y)
+		local focus = at + Vector3.new(math.clamp(p.X*.32,-7,7),3,math.clamp(p.Z*.42-2,-6,6))
+		local distanceToCourt = math.max(46, 62 / math.max(.5,aspect))
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.FieldOfView = 49
+		camera.Focus = CFrame.new(focus)
+		camera.CFrame = CFrame.new(focus) * CFrame.Angles(-math.rad(32),0,0) * CFrame.new(0,0,distanceToCourt)
+		return
+	end
 	-- The room floor is destroyed on death. Keep the last arena view even
 	-- when the dead rig falls below FallenPartsDestroyHeight before respawn.
 	if kamuiEntry and model and followed == model and not active and not root and camera then
@@ -15765,6 +15739,9 @@ function HUD.Start()
   local remote = Storage:WaitForChild("ItemShop") :: RemoteEvent
   local gui = Instance.new("ScreenGui")
   gui.Name = "HeroHUD"
+  local function visibility() gui.Enabled = not player:GetAttribute("InVillage") end
+  player:GetAttributeChangedSignal("InVillage"):Connect(visibility)
+  visibility()
   gui.DisplayOrder = 10
   gui.ResetOnSpawn = false
   gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -17207,7 +17184,6 @@ function C.Start()
  if not state:GetAttribute("HeroSelectionRequired") then return end
  local lobby = state:WaitForChild("HostLobby")
  if not lobby:GetAttribute("Started") then
-  player:SetAttribute("HeroSelectionOpen",true)
   repeat lobby:GetAttributeChangedSignal("Started"):Wait() until lobby:GetAttribute("Started")
  end
  local event=RS:WaitForChild("HeroSelection") :: RemoteEvent
@@ -17339,7 +17315,7 @@ function C.Start()
  end)
  local function update()
   local phase=state:GetAttribute("Phase")
-  local visible=state:GetAttribute("HeroSelectionRequired")~=false and (phase=="WaitingForPlayers" or phase=="SelectingHeroes" or phase=="Preparing")
+  local visible=lobby:GetAttribute("Started")==true and not player:GetAttribute("InVillage") and (phase=="WaitingForPlayers" or phase=="SelectingHeroes" or phase=="Preparing")
   backdrop.Visible=visible
   if player:GetAttribute("HeroSelectionOpen")~=visible then player:SetAttribute("HeroSelectionOpen",visible) end
   if not visible then return end
@@ -17376,8 +17352,7 @@ function C.Start()
     end
    end
   end
-  local lobby=state:FindFirstChild("HostLobby")
-  local arena=lobby and lobby:GetAttribute("Mode")=="Arena"
+  local arena=lobby:GetAttribute("Mode")=="Arena"
   local count=0
   for _,slot in teams do
    local title=slot.name.Parent:FindFirstChild("Team") :: TextLabel
@@ -17610,10 +17585,11 @@ function InputController.Start()
 			local character = player.Character
 			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 			local x, z, center = 0, 0, false
+			local village = player:GetAttribute("InVillage") == true
 			if touchMode() and controls then
 				local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
-				local enabled = humanoid ~= nil and humanoid.Health > 0 and Camera.CanAim()
-					and not player:GetAttribute("Spectating") and (not state or state:GetAttribute("Phase") == "InProgress")
+				local enabled = humanoid ~= nil and humanoid.Health > 0 and (Camera.CanWalkVillage()
+					or (Camera.CanAim() and not player:GetAttribute("Spectating") and (not state or state:GetAttribute("Phase") == "InProgress")))
 				if traveling ~= Camera.IsTraveling() then controls.reset() end
 				traveling = Camera.IsTraveling()
 				x, z, center = controls.sample(enabled)
@@ -17626,6 +17602,12 @@ function InputController.Start()
 				return
 			end
 			if not character or not humanoid then return end
+			if village then
+				local move = Vector3.new(x,0,z)
+				if move.Magnitude > 1 then move = move.Unit end
+				humanoid:Move(if Camera.CanWalkVillage() then move else Vector3.zero, false)
+				return
+			end
 			if Camera.IsTraveling() then Camera.SetTravelInput(x,z,center) end
 			if not Camera.CanMove() or humanoid.Health <= 0 then
 				Melee.Cancel(humanoid.Health<=0)
@@ -23541,7 +23523,7 @@ function HUD.Start()
 	task.spawn(function()
 		local state=RS:WaitForChild("SurvivalState",30); if not state then return end
 		local player=Players.LocalPlayer
-		local gui=Instance.new("ScreenGui"); gui.Name="SurvivalHUD"; gui.ResetOnSpawn=false; gui.DisplayOrder=5
+		local gui=Instance.new("ScreenGui"); gui.Name="SurvivalHUD"; gui.ResetOnSpawn=false; gui.Enabled=not player:GetAttribute("InVillage"); gui.DisplayOrder=5
 		gui.ScreenInsets=Enum.ScreenInsets.None; gui.Parent=player:WaitForChild("PlayerGui")
 		local function teamColor(teamId: string): Color3
 			local team = state:FindFirstChild(teamId)
@@ -23680,6 +23662,8 @@ function HUD.Start()
 		local nextUpdate=0
 		RunService.Heartbeat:Connect(function()
 			local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.2
+			gui.Enabled=not player:GetAttribute("InVillage")
+			if not gui.Enabled then return end
 			local phase=state:GetAttribute("Phase"); local finished=phase=="Finished"
 			local arena=state:GetAttribute("MatchMode")=="Arena"
 			panel.Visible=not arena
@@ -48626,6 +48610,236 @@ return table.freeze(Pick)
 ]]></ProtectedString>
 </Properties>
 </Item>
+<Item class="ModuleScript" referent="RBXE4FB3512E7BA6C6366BFAF96A72A6AEF">
+<Properties>
+<string name="Name">LobbyVillage</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- The entire courtyard is local scenery. The server owns the walkable floor,
+-- its boundaries and the two queues. Nothing here can intercept a tap or ray.
+local Trees = require(game:GetService("ReplicatedStorage").Shared.ForestTrees)
+local V, at, turn = Vector3.new, CFrame.new, CFrame.Angles
+local color = Color3.fromHex
+local ink, cedar, beam = color("362736"), color("6B392B"), color("9C5137")
+local clay, lacquer, orange = color("B6422C"), color("87232A"), color("EB7736")
+local gold, paper, plaster = color("EEAF59"), color("FFE8B6"), color("E8B47B")
+local window, jade, slate = color("233847"), color("30777A"), color("405972")
+local vertical = turn(0,0,math.pi/2)
+local Village = {}
+
+local function part(parent: Instance, name: string, cf: CFrame, size: Vector3, tint: Color3, shape: Enum.PartType?): Part
+	local p = Instance.new("Part")
+	p.Name, p.CFrame, p.Size, p.Color = name, cf, size, tint
+	if shape then p.Shape = shape end
+	p.Material = Enum.Material.SmoothPlastic
+	p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = true, false, false, false
+	p.CastShadow = size.X > 2 and size.Y > .4 and size.Z > 2
+	p.Parent = parent
+	return p
+end
+
+local function drum(root: Instance, cf: CFrame, y: number, height: number, diameter: number, tint: Color3)
+	part(root, "Course", cf*at(0,y,0)*vertical, V(height,diameter,diameter), tint, Enum.PartType.Cylinder)
+end
+
+local function lantern(root: Instance, cf: CFrame, tint: Color3)
+	part(root,"Paper lantern",cf,V(1.15,1.64,1.15),tint,Enum.PartType.Ball)
+	drum(root,cf,.73,.19,.69,ink)
+	drum(root,cf,-.73,.19,.69,ink)
+	part(root,"Tassel",cf*at(0,-1.01,0),V(.13,.45,.13),gold)
+end
+
+-- Compact version of the three-tiered AllianceFortress headquarters. Brush
+-- strokes are geometry so that the Fire seal reads even while fonts load.
+local function residence(root: Instance, cf: CFrame)
+	drum(root,cf,.43,.86,20.4,cedar)
+	for floor=0,2 do
+		local level = cf*at(0,.85+floor*4.65,0)
+		local width = 19.8 - floor*1.6
+		drum(root,level,2,4.1,width,clay)
+		drum(root,level,2.69,1.97,width+.18,window)
+		drum(root,level,1.64,.22,width+.41,orange)
+		for j=-5,5 do
+			local frame = level*turn(0,j*math.pi/11,0)*at(0,2.69,width*.5)
+			part(root,"Window frame",frame,V(.22,2,.38),beam)
+		end
+		drum(root,level,3.95,.38,width+2.3,lacquer)
+		drum(root,level,4.21,.22,width+2.6,gold)
+		drum(root,level,4.45,.36,width+2.27,orange)
+		drum(root,level,4.79,.37,width+1.18,clay)
+	end
+	drum(root,cf,15.57,.47,15.6,orange)
+	drum(root,cf,15.9,.24,14,lacquer)
+	drum(root,cf,16.05,.18,13.28,gold)
+	local porch = cf*at(0,0,10)
+	part(root,"Steps",porch*at(0,.24,1),V(9.2,.48,3.5),plaster)
+	part(root,"Portal",porch*at(0,2.51,0),V(7.7,4.88,1.83),ink)
+	part(root,"Lintel",porch*at(0,4.9,.9),V(9.2,.53,2.91),orange)
+	for _,s in {-1,1} do
+		part(root,"Door",porch*at(1.39*s,2.48,1),V(2.68,4.22,.33),beam)
+		part(root,"Door pull",porch*at(.4*s,2.4,1.22),V(.18,1.07,.16),gold)
+		lantern(root,porch*at(3.81*s,3.82,1.24),gold)
+	end
+	local seal = cf*at(0,8.73,10.8)*turn(-.16,math.pi/2,0)
+	local function badge(depth: number, diameter: number, tint: Color3)
+		part(root,"Fire medallion",seal*at(-depth,0,0),V(.39,diameter,diameter),tint,Enum.PartType.Cylinder)
+	end
+	badge(0,7.6,ink)
+	badge(.31,7.26,gold)
+	badge(.58,6.74,paper)
+	local face = seal*at(-.83,0,0)*turn(0,-math.pi/2,0)
+	local function stroke(x: number,y: number,u: number,v: number)
+		local transform = face*at((x+u)/2,(y+v)/2,0)*turn(0,0,math.atan2(v-y,u-x))
+		part(root,"Fire calligraphy",transform,V(math.sqrt((x-u)^2+(y-v)^2)+.13,.47,.15),lacquer)
+	end
+	stroke(.12,2.38,-.12,-.18)
+	stroke(-.12,-.18,-.81,-1.26)
+	stroke(-.81,-1.26,-2.17,-2.02)
+	stroke(-.04,.14,.82,-1.14)
+	stroke(.82,-1.14,2.19,-1.98)
+	stroke(-2.09,1.45,-1.54,.13)
+	stroke(1.23,.2,2.23,1.51)
+end
+
+local function house(root: Instance, cf: CFrame, height: number, tile: Color3)
+	drum(root,cf,height*.5,height,11.2,plaster)
+	drum(root,cf,.5,1,11.55,cedar)
+	drum(root,cf,height-2.07,2.3,11.42,window)
+	drum(root,cf,height-3.31,.22,11.65,beam)
+	for j=-3,3 do
+		part(root,"Mullion",cf*turn(0,j*.52,0)*at(0,height-2.07,5.69),V(.17,2.32,.23),gold)
+	end
+	drum(root,cf,height-.35,.44,13,ink)
+	for i=0,3 do drum(root,cf,height+i*.38,.42,13-i*1.18,tile:Lerp(ink,i*.065)) end
+	drum(root,cf,height+2,1.48,4.85,beam)
+	drum(root,cf,height+2.87,.38,5.8,tile)
+	part(root,"Door",cf*at(0,2.4,5.5),V(3.5,4.8,.46),cedar)
+	part(root,"Awning",cf*at(0,4.82,5.94)*turn(.24,0,0),V(5.95,.37,2.35),tile)
+end
+
+local function shop(root: Instance, cf: CFrame, ramen: boolean)
+	local roof = if ramen then jade else slate
+	local cloth = if ramen then lacquer else window
+	part(root,"Plaster",cf*at(0,3.71,-.2),V(14.4,7.42,7.7),paper)
+	part(root,"Counter recess",cf*at(0,3.27,3.67),V(13.7,6.56,.14),cedar)
+	part(root,"Serving window",cf*at(0,3.41,3.77),V(11.41,4.26,.21),ink)
+	part(root,"Counter",cf*at(0,1.21,4.36),V(11.56,2.42,1.62),beam)
+	part(root,"Bar",cf*at(0,2.47,4.45),V(12.11,.25,2.12),gold)
+	for _,s in {-1,1} do
+		part(root,"Cedar post",cf*at(s*6.44,3.6,4.23),V(.55,7.2,.62),cedar)
+		lantern(root,cf*at(s*6.42,5.52,5.19),if ramen then orange else gold)
+		-- Two pitches flatten towards the lip of the tiled roof.
+		local ridge = cf*at(0,8.39,1.89*s)*turn(.41*s,0,0)
+		local eave = cf*at(0,7.35,4.98*s)*turn(.14*s,0,0)
+		part(root,"Tiles",ridge,V(16,.62,4.3),roof)
+		part(root,"Eaves",eave,V(16.36,.64,2.78),roof)
+		part(root,"Fascia",eave*at(0,-.36,1.21*s),V(16.51,.29,.49),clay)
+		for k=-3,3 do
+			part(root,"Tile rib",ridge*at(k*2.5,.3,0),V(.15,.19,4.3),roof:Lerp(ink,.28))
+		end
+	end
+	part(root,"Roof spine",cf*at(0,9.31,0),V(17.02,.65,.9),ink)
+	for i,glyph in {"ラ","ー","メ","ン"} do
+		local x = (i-2.5)*2.65
+		local panel = cf*at(x,5.51,5.4)
+		local flap = part(root,"Noren",panel,V(2.58,2.89,.12),cloth)
+		if ramen then
+			local sign = Instance.new("SurfaceGui")
+			sign.Face, sign.CanvasSize, sign.LightInfluence = Enum.NormalId.Back, Vector2.new(96,108), .25
+			sign.Name, sign.MaxDistance, sign.Active = "Ramen", 180, false
+			local text = Instance.new("TextLabel")
+			text.Size, text.BackgroundTransparency = UDim2.fromScale(1,1), 1
+			text.TextScaled, text.TextColor3, text.Text, text.Font = true, paper, glyph, Enum.Font.GothamBold
+			text.Parent, sign.Parent = sign, flap
+			part(root,"Bowl",cf*at(x,2.73,4.57),V(.95,.63,.95),paper,Enum.PartType.Ball)
+		else
+			part(root,"Diamond",panel*at(0,0,.08)*turn(0,0,math.pi/4),V(.98,.98,.1),gold)
+			part(root,"Inlay",panel*at(0,0,.14)*turn(0,0,math.pi/4),V(.56,.56,.1),cloth)
+		end
+	end
+end
+
+local function paving(root: Instance, cf: CFrame)
+	-- The sandy server floor shows between the stones. Keep a clear space
+	-- around the seals and leave the centre of the square visually quiet.
+	local stone = {color("EACC99"),color("E5C18F"),color("ECCA97"),color("EFCF9C")}
+	local function flag(frame: CFrame, width: number, depth: number, index: number)
+		part(root,"Flagstone",frame*at(0,-.079,0),V(width,.2,depth),stone[index%#stone+1])
+	end
+	for i=0,7 do
+		for j=-1,1 do
+			local width = if j==0 then 3.67 else 2.84
+			flag(cf*at(j*3.37,0,11.26+i*1.78),width,1.68,i+j)
+		end
+	end
+	for _,s in {-1,1} do
+		for i=0,4 do
+			flag(cf*at(s*(3.78+1.19*i),0,8.49-1.2*i)*turn(0,-s*.78,0),3.58,1.55,i)
+		end
+		for i=0,11 do
+			flag(cf*at(s*25.24,0,-14.35+3.27*i),2.62,3.11,i)
+		end
+		part(root,"Curb",cf*at(s*23.53,-.086,3.65),V(.32,.2,39.15),color("B68C63"))
+	end
+	for i=0,7 do flag(cf*at(0,0,-15.49+1.84*i),6.3,1.72,i) end
+end
+
+function Village.build(parent: Instance, origin: Vector3)
+	local root = Instance.new("Model")
+	root.Name = "Konoha"
+	local cf = at(origin)
+	paving(root,cf)
+	residence(root,cf*at(0,0,-29.1))
+	for _,s in {-1,1} do
+		shop(root,cf*at(s*20.46,0,-24.25)*turn(0,-s*.19,0),s<0)
+		house(root,cf*at(s*14.5,0,-36),16+s*2,if s<0 then slate else jade)
+		house(root,cf*at(s*30,0,-31)*turn(0,-s*.42,0),14-s*2,orange)
+		house(root,cf*at(s*34.57,0,-7)*turn(0,-s*1.2,0),11.72,if s<0 then clay else jade)
+		house(root,cf*at(s*34.9,0,13)*turn(0,-s*1.58,0),9.19,slate)
+		-- Frame the walkable boundary with the game's forest models. The two
+		-- trees closest to the camera stay low to keep the avatars in view.
+		Trees.draw(root,"Cedar",cf*at(s*11.64,0,-19.2)*turn(0,s,0),11.5,4.35,false,.6,color("FFA7B5"))
+		Trees.draw(root,"Forked",cf*at(s*30.52,0,-16)*turn(0,s,0),15.4,6.03,false,.4)
+		Trees.draw(root,"Cedar",cf*at(s*31.29,0,3.36)*turn(0,-s,0),12,4.4,false,.8)
+		Trees.draw(root,"Cedar",cf*at(s*30.53,0,22.1),8.3,3.12,false,.5,color("F099AA"))
+		for i=0,6 do
+			local x, z = s*(5.4+10.23*i), -51+math.sin(i*2.1)*3
+			local height = 23+math.sin(1.73*i+s)*5
+			local cliff = cf*at(x,height/2-2,z)*turn(.08,i*.35,s*.1)
+			part(root,"Bluff",cliff,V(14,height,16),color("927F6E"))
+			part(root,"Sunlit shelf",cliff*at(0,height/2,0),V(13.9,1.7,15.98),color("C3A171"))
+			Trees.crown(root,"Ridge",cf*at(x,height-1,z),V(17,7.8,14.5),color("789850"))
+		end
+		-- Close the corners of the valley on wide screens and at the
+		-- outermost camera position, beyond the roofs of the shops.
+		for i=0,5 do
+			local z = -36+i*10
+			local height = 16+math.sin(i*2.31+s)*4
+			local foot = cf*at(s*(49+i%2*3),0,z)
+			part(root,"Foothill",foot*at(0,height*.5-1,0)*turn(0,i*.64,s*.13),V(18,height,16),color("927F6E"))
+			Trees.crown(root,"Woodland",foot*at(0,height-1,0),V(23,10,18),color("66884C"))
+			Trees.crown(root,"Woodland",foot*at(-s*8,7,1),V(10,14,13),color("547440"))
+		end
+		for i=0,11 do
+			local y = math.cos(i*1.77)*.26
+			Trees.crown(root,"Hedge",cf*at(s*29.4,y,-18+i*3.72)*turn(0,i,0),V(4.22,2.82,5.6),
+				if i%2==0 then color("789F46") else color("507A42"))
+		end
+		for i=0,2 do
+			local lamp = cf*at(s*27.59,0,-12.6+i*15.5)
+			part(root,"Lamp post",lamp*at(0,2.91,0),V(.4,5.82,.4),cedar)
+			part(root,"Bracket",lamp*at(-s*.72,5.72,0),V(2.57,.31,.41),ink)
+			lantern(root,lamp*at(-s*1.46,4.79,0),orange)
+		end
+	end
+	part(root,"South rail",cf*at(0,.72,23.91),V(56,.51,.61),beam)
+	for i=-4,4 do part(root,"Rail post",cf*at(i*6.9,.63,23.91),V(.78,1.26,.78),cedar) end
+	root.Parent = parent
+end
+
+return Village
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 				<Item class="LocalScript" referent="RBXE1154A9F9CCA47CAA6A73B7B9F27D0B8">
 					<Properties>
@@ -61502,18 +61716,45 @@ return table.freeze(palettes)
         </Item>				<Item class="ModuleScript" referent="RBX0FEF6120790426983EE3824A9DD8282F">
 					<Properties>
 						<ProtectedString name="Source"><![CDATA[--!strict
--- The first card is the server's choice for a new lobby.
-local cards = table.freeze({
+-- The village and MatchRoster share this list of available modes.
+-- Only isolated QA builds opt back into the three-lane map.
+local classicInLobby = false
+local cards = {
 	table.freeze({ Id = "SingleLane", Name = "Долина Завершения", Details = "1 линия  ·  4 лагеря", Lanes = 1 }),
-	table.freeze({ Id = "Classic", Name = "Великая война шиноби", Details = "3 линии  ·  лес  ·  боссы", Lanes = 3 }),
 	table.freeze({ Id = "Arena", Name = "Арена шиноби", Details = "Каждый за себя  ·  10 мин", Lanes = 0 }),
-})
+}
+if classicInLobby then
+	table.insert(cards, 2, table.freeze({ Id = "Classic", Name = "Великая война шиноби", Details = "3 линии  ·  лес  ·  боссы", Lanes = 3 }))
+end
 
-return table.freeze({ Cards = cards, DefaultMode = cards[1].Id })
+return table.freeze({ Cards = table.freeze(cards), DefaultMode = cards[1].Id })
 ]]></ProtectedString>
 						<string name="Name">Battlefields</string>
 					</Properties>
 				</Item>
+<Item class="ModuleScript" referent="RBX936C5FAB3A5D1F21F679493C4C833C63">
+<Properties>
+<string name="Name">VillageLobby</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Off the battle maps. Positions of the walkable surface and both seals are
+-- shared by the view, the server's position checks and the multiplayer fixture.
+local origin = Vector3.new(1800, 120, 0)
+local pads = {
+	SingleLane = table.freeze({ Offset = Vector3.new(-13,0,-4), Radius = 7.5, Color = Color3.fromRGB(85,235,214) }),
+	Arena = table.freeze({ Offset = Vector3.new(13,0,-4), Radius = 7.5, Color = Color3.fromRGB(255,164,72) }),
+}
+
+return table.freeze({
+	Origin = origin,
+	Pads = table.freeze(pads),
+	WalkSpeed = 15,
+	Countdown = 8,
+	PollInterval = .1,
+	MinPlayers = 2,
+})
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 			<Item class="ModuleScript" referent="RBXB653F93D92224461A68E30A14499639F">
 				<Properties>
@@ -64402,7 +64643,7 @@ local Battlefields = require("../Config/Battlefields")
 export type Member = { teamId: string, connected: boolean, slot: number, arrival: number }
 export type State = {
 	order: { string }, capacity: number, locked: boolean, mode: string,
-	members: { [number]: Member }, slots: { [number]: number }, closed: { [number]: boolean }, arrivals: number,
+	members: { [number]: Member }, slots: { [number]: number }, arrivals: number,
 }
 local Roster = {}
 
@@ -64415,7 +64656,7 @@ function Roster.new(ids: { string }, capacity: number?): State
 		assert(id ~= "" and not seen[id], "Team IDs must be nonempty and unique")
 		seen[id] = true
 	end
-	return { order = table.clone(ids), capacity = limit, mode = Battlefields.DefaultMode, locked = false, members = {}, slots = {}, closed = {}, arrivals = 0 }
+	return { order = table.clone(ids), capacity = limit, mode = Battlefields.DefaultMode, locked = false, members = {}, slots = {}, arrivals = 0 }
 end
 
 function Roster.counts(state: State): { [string]: number }
@@ -64447,7 +64688,7 @@ function Roster.join(state: State, userId: number): string?
 	for side, id in state.order do
 		if selected and counts[id] >= counts[selected] then continue end
 		for index = (side - 1) * state.capacity + 1, side * state.capacity do
-			if not state.closed[index] and state.slots[index] == nil then
+			if state.slots[index] == nil then
 				slot, selected = index, id
 				break
 			end
@@ -64491,12 +64732,6 @@ function Roster.setMode(state: State, userId: number, mode: unknown): boolean
 		end
 	end
 	return false
-end
-
-function Roster.setClosed(state: State, slot: number, closed: boolean): boolean
-	if state.locked or slot % 1 ~= 0 or slot < 1 or slot > state.capacity * #state.order or state.slots[slot] ~= nil then return false end
-	state.closed[slot] = closed
-	return true
 end
 
 function Roster.lock(state: State)
@@ -66007,6 +66242,74 @@ function Loot.canTake(model:any):boolean
   or model:GetAttribute("CombatDisabled") or model:GetAttribute("KakashiBuried"))
 end
 return table.freeze(Loot)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBXCB2FF1F8B180706234BB249BF1548D5B">
+<Properties>
+<string name="Name">LobbyTicket</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local Battlefields = require("../Config/Battlefields")
+
+-- The player list is the expected roster. Never take an independent count,
+-- team assignment, hero, or progression value from teleport data.
+return function(data: any, userId: number, capacity: number): (string?, number?)
+	if typeof(data) ~= "table" or typeof(data.users) ~= "table" then return nil, nil end
+	for _, card in Battlefields.Cards do
+		if card.Id ~= data.mode then continue end
+		local count = #data.users
+		if count > capacity or count < (if card.Id == "Arena" then 2 else 1) then return nil, nil end
+		local seen: {[number]: boolean} = {}
+		for i = 1, count do
+			local id = data.users[i]
+			if typeof(id) ~= "number" or id <= 0 or id % 1 ~= 0 or seen[id] then return nil, nil end
+			seen[id] = true
+		end
+		if seen[userId] then return card.Id, count end
+		break
+	end
+	return nil, nil
+end
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX77C954DC3E9D80C78CC6842EC77FFDAD">
+<Properties>
+<string name="Name">VillageQueue</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- A fresh, authoritative occupancy sample is taken even on the deadline.
+-- An uninterrupted quorum owns one clock, independent of the other seals.
+local Queue = {}
+export type State = { endsAt: number?, previous: {[number]: boolean} }
+
+function Queue.new(): State
+	return { endsAt = nil, previous = {} }
+end
+
+function Queue.inside(dx: number, y: number, dz: number, radius: number): boolean
+	return y >= 0 and y <= 7 and dx*dx + dz*dz <= radius*radius
+end
+
+function Queue.step(state: State, ids: {number}, now: number, minimum: number, duration: number): boolean
+	local current = {}
+	local continuing = 0
+	for _, id in ids do
+		current[id] = true
+		if state.previous[id] then continuing += 1 end
+	end
+	state.previous = current
+	if #ids < minimum then
+		state.endsAt = nil
+	elseif not state.endsAt or continuing < minimum then
+		state.endsAt = now + duration
+	elseif now >= state.endsAt then
+		state.endsAt = nil
+		return true
+	end
+	return false
+end
+
+return table.freeze(Queue)
 ]]></ProtectedString>
 </Properties>
 </Item>
@@ -72164,6 +72467,7 @@ return Economy
 					<Properties>
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
+local Village = require(game:GetService("ReplicatedStorage").Shared.Config.VillageLobby)
 local Equipment = require(script.Parent.EquipmentEffects)
 local KunaiSlow=require(script.Parent.KunaiSlow)
 
@@ -72203,6 +72507,7 @@ local function effectiveSpeed(model: Model,speed: number): number
  -- movement modifiers live, without a stun or a network ownership change.
  local fighter = fighters[model]
  if fighter and fighter.player and fighter.logic.active then return 0 end
+ if model:GetAttribute("VillageVisitor") then return Village.WalkSpeed end
  if model:GetAttribute("CombatDisabled")==true or model:GetAttribute("KakashiDimension") then return 0 end
  if model:GetAttribute("KakashiBuried") then return 300/16 end
  if ((model:GetAttribute("BanshoRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
@@ -77723,10 +78028,9 @@ function MatchService.Start(arrivals: {Player}?)
 		replicated:SetAttribute("ReplayVotes",nil)
 		table.clear(votes)
 		Bases.Reset(initial.roundId)
-		Teams.Reset(initial.roundId)
+		Teams.Reset(initial.roundId,replay)
 		MatchService.ResetProgression()
-		local host=Teams.Host()
-		if replay and host then Teams.SetLobbyMode(host,"Arena"); Teams.StartLobby(host) end
+		if not Teams.LobbyStarted() then require(script.Parent.VillageService).returnToHub() end
 		MatchService.Publish()
 	end
 	again.OnServerEvent:Connect(function(p:Player,replay:any,epoch:any)
@@ -77751,6 +78055,7 @@ function MatchService.Start(arrivals: {Player}?)
 		if Teams.MatchMode()=="Arena" and eligible<2 and current.phase~="InProgress" and current.phase~="Finished" and Teams.LobbyStarted() then
 			-- Re-open slots if the second participant leaves during the draft.
 			Teams.Reopen()
+			MatchService.Publish()
 			eligible=0
 		end
 		local heroesReady = not Mode.RequiresHeroSelection() or Heroes.AllReady()
@@ -84586,8 +84891,8 @@ local state: Rules.State? = nil
 local map: Folder? = nil
 local teams: { [string]: Team } = {}
 local roster: Roster.State? = nil
-local lobby: RemoteEvent? = nil
-local expelled: { [number]: boolean } = {}
+local lobby: Folder? = nil
+local Village = require(script.Parent.VillageService)
 
 local function publishLobby()
 	local members, remote = roster, lobby
@@ -84595,9 +84900,6 @@ local function publishLobby()
 	remote:SetAttribute("Mode", members.mode)
 	remote:SetAttribute("Started", members.locked)
 	remote:SetAttribute("Host", Roster.host(members))
-	for slot = 1, members.capacity * #members.order do
-		remote:SetAttribute("Slot" .. slot, members.slots[slot] or (if members.closed[slot] then false else nil))
-	end
 end
 
 function TeamService.MatchMode(): string
@@ -84622,43 +84924,18 @@ function TeamService.StartLobby(player: Player): boolean
 	if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return false end
 	if members.mode=="Arena" and Roster.connectedCount(members)<2 then return false end
 	Roster.lock(members)
+	if lobby then Village.stop() end
+	for _, member in Players:GetPlayers() do
+		local id = Roster.teamOf(members,member.UserId)
+		if id then
+			member.RespawnLocation = (assert(map) :: any).SpawnPoints[id].Hero
+			Village.lock(member)
+		end
+	end
 	publishLobby()
 	return true
 end
 
-function TeamService.AttachLobby(parent: Folder)
-	if not Mode.RequiresHeroSelection() then return end
-	local remote = Instance.new("RemoteEvent")
-	remote.Name = "HostLobby"
-	lobby = remote
-	publishLobby()
-	remote.OnServerEvent:Connect(function(player: Player, action: any, slot: any, expectedUser: any)
-		if action == "Start" then
-			TeamService.StartLobby(player)
-			return
-		elseif action == "Mode" then
-			TeamService.SetLobbyMode(player, slot)
-			return
-		end
-		local members = roster
-		if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return end
-		if action == "Close" or action == "Open" then
-			if typeof(slot) ~= "number" or not Roster.setClosed(members, slot, action == "Close") then return end
-		elseif action == "Kick" then
-			if typeof(slot) ~= "number" or typeof(expectedUser) ~= "number" or expectedUser == player.UserId
-				or members.slots[slot] ~= expectedUser then return end
-			local target = Players:GetPlayerByUserId(expectedUser)
-			if not target then return end
-			expelled[expectedUser] = true
-			Roster.leave(members, expectedUser)
-			target:Kick("Хост исключил тебя из этого лобби.")
-		else
-			return
-		end
-		publishLobby()
-	end)
-	remote.Parent = parent
-end
 
 local connections: { [Player]: { RBXScriptConnection } } = {}
 local deaths: { [Player]: RBXScriptConnection } = {}
@@ -84762,6 +85039,7 @@ local function invalidateCharacter(player: Player)
 end
 local function canSpawn(player: Player): boolean
 	local current = state
+	if player:GetAttribute("InVillage") then return player.Parent == Players end
 	local id = player:GetAttribute("TeamId")
 	return player.Parent == Players and current ~= nil and current.phase ~= "Finished"
 		and TeamService.IsParticipant(player) and typeof(id) == "string" and TeamService.IsActive(id)
@@ -84775,12 +85053,14 @@ local function characterAdded(player: Player, character: Model)
 	if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
 	if descendants[player] then descendants[player]:Disconnect() end
 	local function collision(item: Instance)
-		if item:IsA("BasePart") and item.CollisionGroup == "Default" then item.CollisionGroup = "SurvivalHeroes" end
+		if item:IsA("BasePart") and item.CollisionGroup == "Default" then
+			item.CollisionGroup = if player:GetAttribute("InVillage") then "VillageVisitors" else "SurvivalHeroes"
+		end
 	end
 	for _, item in character:GetDescendants() do collision(item) end
 	descendants[player] = character.DescendantAdded:Connect(collision)
 	local id = player:GetAttribute("TeamId")
-	if Mode.Layout().id=="Arena" then character:SetAttribute("Arena",true) end
+	if Mode.Layout().id=="Arena" and not player:GetAttribute("InVillage") then character:SetAttribute("Arena",true) end
 	character:SetAttribute("TeamId", id); character:SetAttribute("EntityKind", "Hero")
 	task.spawn(function()
 		local humanoid = character:WaitForChild("Humanoid", 10)
@@ -84789,10 +85069,14 @@ local function characterAdded(player: Player, character: Model)
 		if not humanoid or not humanoid:IsA("Humanoid") or not root or not root:IsA("BasePart") then return end
 		HeroMovement.bind(humanoid)
 		if epoch ~= current.roundId or not canSpawn(player) then invalidateCharacter(player); return end
-		placeAtSpawn(player, character)
-		local frozen = Mode.RequiresHeroSelection() and current.phase ~= "InProgress"
-		if frozen then root.Anchored = true; root:SetAttribute("LobbyFrozen", true) end
-		character:SetAttribute("CombatDisabled", frozen)
+		if player:GetAttribute("InVillage") then
+			Village.place(character,root,humanoid,assert(player.RespawnLocation))
+		else
+			placeAtSpawn(player, character)
+			local frozen = Mode.RequiresHeroSelection() and current.phase ~= "InProgress"
+			if frozen then root.Anchored = true; root:SetAttribute("LobbyFrozen", true) end
+			character:SetAttribute("CombatDisabled", frozen)
+		end
 		player:SetAttribute("HeroSpawnReady", true)
 		player:SetAttribute("RespawnAt", nil)
 		deaths[player] = humanoid.Died:Connect(function()
@@ -84800,7 +85084,7 @@ local function characterAdded(player: Player, character: Model)
 			if epoch == current.roundId and player.Character == character and canSpawn(player) then
 				local now = workspace:GetServerTimeNow()
 				local elapsed = Pacing.elapsed(current.phase, current.startedAt, now)
-				pending[player] = now + (if Mode.Layout().id=="Arena" then A.respawn(A.Duration-elapsed) else Pacing.respawn(elapsed))
+				pending[player] = now + (if player:GetAttribute("InVillage") then 1 elseif Mode.Layout().id=="Arena" then A.respawn(A.Duration-elapsed) else Pacing.respawn(elapsed))
 				player:SetAttribute("RespawnAt", pending[player])
 			end
 		end)
@@ -84811,10 +85095,6 @@ local function add(player: Player)
 	assert(current and arena)
 	player:SetAttribute("RoundId", current.roundId)
 	local members = roster; assert(members)
-	if expelled[player.UserId] then
-		player:Kick("Хост исключил тебя из этого лобби.")
-		return
-	end
 	local id: string? = if current.phase ~= "Finished" then Roster.join(members, player.UserId) else nil
 	if not id and Mode.RequiresHeroSelection() then
 		player:Kick(if members.locked then "Состав матча уже зафиксирован." else "В лобби нет открытых мест.")
@@ -84833,7 +85113,11 @@ local function add(player: Player)
 		local teamPoints = points:FindFirstChild(id); assert(teamPoints)
 		local spawn = teamPoints:FindFirstChild("Hero")
 		assert(spawn and spawn:IsA("SpawnLocation"), "Hero spawn missing for " .. id)
-		player.RespawnLocation = spawn
+		if Mode.RequiresHeroSelection() and not members.locked then
+			Village.enter(player, members.members[player.UserId].slot)
+		else
+			player.RespawnLocation = spawn
+		end
 		if Mode.Layout().id=="Arena" then individual(player,current) end
 		pending[player] = workspace:GetServerTimeNow()
 	else
@@ -84854,6 +85138,50 @@ local function add(player: Player)
 	} end
 	if player.Character then characterAdded(player, player.Character) end
 end
+-- A live destination receives only the group that stepped on this seal.
+-- Local Studio shares the place with any bystanders, so rebuild the roster
+-- from the exact same snapshot and leave everyone else outside the draft.
+local function startGroup(mode: string, group: {Player})
+	local current, members = state, roster
+	if not current or not members or members.locked or current.phase ~= "WaitingForPlayers" then return end
+	local selected = Roster.new(current.order, members.capacity)
+	table.sort(group, function(a,b)
+		return members.members[a.UserId].arrival < members.members[b.UserId].arrival
+	end)
+	for _, p in group do
+		if p.Parent ~= Players or not Roster.join(selected,p.UserId) then return end
+	end
+	local host = group[1]
+	if not host or not Roster.setMode(selected,host.UserId,mode) then return end
+	roster = selected
+	for _, p in Players:GetPlayers() do
+		local id = Roster.teamOf(selected,p.UserId)
+		if id then
+			p.Team = teams[id]
+			p.Neutral = false
+			p:SetAttribute("TeamId",id)
+		else
+			p.Neutral = true
+			p:SetAttribute("TeamId",nil)
+			p:SetAttribute("Spectating",true)
+			p:SetAttribute("QueueMode",nil)
+			p:SetAttribute("QueueStatus","Busy")
+		end
+	end
+	syncCounts()
+	assert(TeamService.StartLobby(host))
+end
+
+function TeamService.AttachLobby(parent: Folder)
+	if not Mode.RequiresHeroSelection() then return end
+	local folder = Instance.new("Folder")
+	folder.Name = "HostLobby"
+	lobby = folder
+	Village.attach(folder,startGroup)
+	publishLobby()
+	folder.Parent = parent
+end
+
 function TeamService.Eliminate(id: string)
 	for _, player in Players:GetPlayers() do
 		if player:GetAttribute("TeamId") == id then
@@ -84864,6 +85192,7 @@ end
 function TeamService.Finish()
 	table.clear(pending)
 	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("InVillage") then continue end
 		player:SetAttribute("RespawnAt", nil)
 		local character = player.Character
 		if character then
@@ -84885,6 +85214,7 @@ function TeamService.Update(now: number)
 			if player:GetAttribute("Spectating") == true then add(player) end
 		end
 	end
+	if lobby and not TeamService.LobbyStarted() and current.phase == "WaitingForPlayers" then Village.update(now) end
 	for player, due in pending do
 		if now >= due and not loading[player] then
 			pending[player] = nil
@@ -84909,6 +85239,7 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 	if state then return end; state = match; map = arena; resetRound = match.roundId
 	roster = Roster.new(match.order, Mode.TeamCapacity())
 	Players.CharacterAutoLoads = false
+	if Mode.RequiresHeroSelection() then Village.init(#match.order * Mode.TeamCapacity()) end
 	for _, name in { "SurvivalHeroes", "SurvivalMinions" } do
 		if not Physics:IsCollisionGroupRegistered(name) then Physics:RegisterCollisionGroup(name) end
 	end
@@ -84953,10 +85284,11 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 		if player.Parent == Players then add(player) end
 	end
 end
-function TeamService.Reset(roundId: number)
+function TeamService.Reset(roundId: number, replay: boolean?)
 	local current = state; assert(current and current.roundId == roundId)
 	if roundId <= resetRound then return end; resetRound = roundId
 	local previous=roster
+	local returning: {Player} = {}
 	table.clear(pending); roster = Roster.new(current.order, Mode.TeamCapacity())
 	for _, team in current.teams do team.count = 0 end
 	local players = Players:GetPlayers()
@@ -84975,17 +85307,18 @@ function TeamService.Reset(roundId: number)
 		if character then character:SetAttribute("CombatDisabled", true); character:Destroy(); player.Character = nil end
 		player:SetAttribute("RoundId", roundId)
 		player:SetAttribute("HeroChosenRound",nil)
+		if replay and previous and Roster.teamOf(previous,player.UserId) then table.insert(returning,player) end
 		add(player)
 	end
+	if replay and #returning >= 2 then startGroup("Arena",returning) end
 end
 function TeamService.Reopen()
-	local members=roster
-	if not members then return end
-	members.locked=false
-	for id,m in members.members do
-		if not m.connected then Roster.leave(members,id,true) end
-	end
-	publishLobby()
+	local current = assert(state)
+	current.roundId += 1
+	current.phase = "WaitingForPlayers"
+	current.preparationEnds = 0
+	TeamService.Reset(current.roundId)
+	Village.returnToHub()
 end
 function TeamService.Host():Player?
 	local id=if roster then Roster.host(roster) else nil
@@ -340109,6 +340442,331 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
  return session
 end
 return Service
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX7F1E90DDB592C4C8D8A4A49342837629">
+<Properties>
+<string name="Name">LobbyTransport</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local Http = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local Teleport = game:GetService("TeleportService")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared.Config.GameModeConfig)
+local readTicket = require(Shared.Game.LobbyTicket)
+local Transport = {}
+
+function Transport.arrival(player: Player): (string?, number?)
+	if game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0 then return nil, nil end
+	local join = player:GetJoinData()
+	if join.SourceGameId ~= game.GameId or join.SourcePlaceId ~= game.PlaceId then return nil, nil end
+	return readTicket(join.TeleportData, player.UserId, Config.TeamCapacity * #Config.Teams)
+end
+
+type Failure = (Player) -> ()
+type Transfer = {ticket: string, failed: Failure, timeout: thread}
+local pending: {[Player]: Transfer} = {}
+
+local function clear(player: Player)
+	local transfer = pending[player]
+	if not transfer then return end
+	pending[player] = nil
+	if transfer.timeout ~= coroutine.running() then task.cancel(transfer.timeout) end
+end
+
+local function fail(player: Player, ticket: string)
+	local transfer = pending[player]
+	if not transfer or transfer.ticket ~= ticket then return end
+	clear(player)
+	if player.Parent == Players then transfer.failed(player) end
+end
+
+Players.PlayerRemoving:Connect(clear)
+Teleport.TeleportInitFailed:Connect(function(player, _, _, placeId, options)
+	if placeId ~= game.PlaceId or not pending[player] or not options then return end
+	-- Roblox supplies a new options object for retries. A late failure must
+	-- never unlock a player who has already joined a different group.
+	local data = options:GetTeleportData()
+	if typeof(data) == "table" and typeof(data.ticket) == "string" then fail(player, data.ticket) end
+end)
+
+local function send(mode: string?, group: {Player}, failed: Failure)
+	if #group == 0 then return end
+	local ticket = Http:GenerateGUID(false)
+	local players = table.clone(group)
+	local users: {number} = {}
+	for i, player in players do
+		users[i] = player.UserId
+		clear(player)
+		pending[player] = {ticket = ticket, failed = failed, timeout = task.delay(45, fail, player, ticket)}
+	end
+	task.spawn(function()
+		local ok, message = pcall(function()
+			local options = Instance.new("TeleportOptions")
+			if mode then
+				-- Keep the private routing ID out of client-visible teleport data.
+				options.ReservedServerId = Http:GenerateGUID(false)
+				options:SetTeleportData({ticket = ticket, mode = mode, users = users})
+			else
+				-- ForcePublicServer is newer than the project's offline type definitions.
+				(options :: any).ForcePublicServer = true
+				options:SetTeleportData({ticket = ticket})
+			end
+			Teleport:TeleportAsync(game.PlaceId, players, options)
+		end)
+		if not ok then
+			warn("[Lobby] Teleport failed: " .. tostring(message))
+			for _, player in players do fail(player, ticket) end
+		end
+	end)
+end
+
+function Transport.depart(mode: string, group: {Player}, failed: Failure)
+	send(mode, group, failed)
+end
+
+function Transport.returnToVillage(group: {Player}, failed: Failure)
+	send(nil, group, failed)
+end
+
+return Transport
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX401EA541A0651D8FC98185E3B6BF2C7A">
+<Properties>
+<string name="Name">VillageService</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+local Physics = game:GetService("PhysicsService")
+local Run = game:GetService("RunService")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared.Config.VillageLobby)
+local Cards = require(Shared.Config.Battlefields).Cards
+local Queue = require(Shared.Game.VillageQueue)
+local Transport = require(script.Parent.LobbyTransport)
+
+local Village = {}
+local clocks: {[string]: Queue.State} = {}
+local nextSample = 0
+local gathering: {mode:string, count:number, deadline:number}? = nil
+local launch: (string, {Player}) -> ()
+local lobby: Folder
+local soloRequests: {[Player]: number} = {}
+
+local function set(object: Instance, key: string, value: any)
+	if object:GetAttribute(key) ~= value then object:SetAttribute(key, value) end
+end
+
+local entrances: {SpawnLocation} = {}
+
+function Village.init(capacity: number)
+	local room = Instance.new("Folder")
+	room.Name = "VillageBounds"
+	local function part(name: string, at: Vector3, size: Vector3)
+		local p = Instance.new("Part")
+		p.Name, p.Anchored, p.CanTouch, p.CastShadow = name, true, false, false
+		p.Material = Enum.Material.SmoothPlastic
+		p.Color = Color3.fromRGB(223,187,131)
+		p.Size, p.Position = size, Config.Origin + at
+		p.Transparency = if name == "Court" then 0 else 1
+		p.Parent = room
+	end
+	part("Court", Vector3.new(0,-1,0), Vector3.new(140,2,140))
+	for _, x in {-27.5,27.5} do part("Side", Vector3.new(x,6,3), Vector3.new(1,12,44)) end
+	for _, z in {-16.5,23.5} do part("Edge", Vector3.new(0,6,z), Vector3.new(56,12,1)) end
+	-- Roblox applies RespawnLocation after CharacterAdded. Spawn in the
+	-- village itself so there is no frame at a fountain, even with streaming.
+	local columns = {0,-1,1,-2,2}
+	for i = 1, capacity do
+		local spawn = Instance.new("SpawnLocation")
+		spawn.Name = "Arrival"..i
+		spawn.Anchored, spawn.CanCollide, spawn.CanTouch, spawn.CanQuery = true,false,false,false
+		spawn.Neutral, spawn.Transparency, spawn.Duration = true,1,0
+		spawn.Size = Vector3.new(.5,.1,.5)
+		spawn.Position = Config.Origin + Vector3.new(columns[(i-1)%5+1]*4.5,0,13+math.floor((i-1)/5)*5)
+		spawn.Parent = room
+		entrances[i] = spawn
+	end
+	room.Parent = workspace
+	if not Physics:IsCollisionGroupRegistered("VillageVisitors") then Physics:RegisterCollisionGroup("VillageVisitors") end
+	Physics:CollisionGroupSetCollidable("VillageVisitors","VillageVisitors",false)
+end
+
+local function resetClocks()
+	for _, card in Cards do
+		clocks[card.Id] = Queue.new()
+		set(lobby,"Count"..card.Id,0)
+		set(lobby,"Ends"..card.Id,nil)
+	end
+end
+
+function Village.enter(player: Player, seat: number)
+	player.RespawnLocation = entrances[seat]
+	local mode, count = Transport.arrival(player)
+	-- An arrival ticket is consumed only on the first join. Subsequent resets
+	-- (including an aborted draft) must never replay that teleport.
+	if mode and count and not player:GetAttribute("ArrivalUsed") then
+		player:SetAttribute("ArrivalUsed", true)
+		if not gathering then
+			gathering = {mode=mode, count=count, deadline=workspace:GetServerTimeNow()+35}
+		end
+	end
+	player:SetAttribute("InVillage", true)
+	player:SetAttribute("QueueMode", nil)
+	player:SetAttribute("QueueStatus", if gathering then "Gathering" else nil)
+end
+
+function Village.place(character: Model, root: BasePart, hp: Humanoid, entrance: SpawnLocation)
+	character:SetAttribute("VillageVisitor", true)
+	hp.WalkSpeed = Config.WalkSpeed
+	hp.AutoRotate = true
+	hp.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	root.Anchored = false
+	root:SetAttribute("LobbyFrozen", nil)
+	root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+	character:PivotTo(entrance.CFrame + Vector3.new(0,3.5,0))
+end
+
+function Village.lock(player: Player)
+	player:SetAttribute("InVillage", nil)
+	player:SetAttribute("QueueMode", nil)
+	player:SetAttribute("QueueStatus", nil)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		root.Anchored = true
+		root:SetAttribute("LobbyFrozen", true)
+	end
+end
+
+local function position(player: Player): Vector3?
+	if not player:GetAttribute("InVillage") or player:GetAttribute("QueueStatus") == "Departing" then return nil end
+	local model = player.Character
+	local hp = model and model:FindFirstChildOfClass("Humanoid")
+	local root = model and model:FindFirstChild("HumanoidRootPart")
+	if not model or not model:GetAttribute("VillageVisitor") or not hp or hp.Health <= 0
+		or not root or not root:IsA("BasePart") or root.Anchored then return nil end
+	return root.Position - Config.Origin
+end
+
+local function modeAt(player: Player): string?
+	local point = position(player)
+	if point then
+		for _, card in Cards do
+			local pad = Config.Pads[card.Id]
+			if pad then
+				local d = point - pad.Offset
+				if Queue.inside(d.X,d.Y,d.Z,pad.Radius) then return card.Id end
+			end
+		end
+	end
+	return nil
+end
+
+local function failed(player: Player)
+	if player.Parent ~= Players or not player:GetAttribute("InVillage") then return end
+	player:SetAttribute("QueueStatus","Retry")
+	player:SetAttribute("QueueMode",nil)
+	local m = player.Character
+	local root = m and m:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then root.Anchored = false end
+end
+
+local function dispatch(mode: string, group: {Player})
+	if Run:IsStudio() then
+		launch(mode,group)
+		return
+	end
+	for _, player in group do
+		player:SetAttribute("QueueStatus","Departing")
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then root.Anchored = true end
+	end
+	Transport.depart(mode, group, failed)
+end
+
+function Village.returnToHub()
+	if Run:IsStudio() then return end
+	local group = Players:GetPlayers()
+	if #group == 0 then return end
+	for _, p in group do p:SetAttribute("QueueStatus","Departing") end
+	Transport.returnToVillage(group, failed)
+end
+
+function Village.attach(folder: Folder, startGroup: (string,{Player})->())
+	lobby, launch = folder, startGroup
+	resetClocks()
+	local solo = Instance.new("RemoteEvent")
+	solo.Name = "Solo"
+	solo.OnServerEvent:Connect(function(player: Player)
+		local now = os.clock()
+		if now < (soloRequests[player] or 0) then return end
+		soloRequests[player] = now + .5
+		if gathering or lobby:GetAttribute("Started") or player:GetAttribute("QueueStatus")
+			or player:GetAttribute("QueueMode") ~= "SingleLane" or modeAt(player) ~= "SingleLane" then return end
+		for _, other in Players:GetPlayers() do
+			if other ~= player and modeAt(other) == "SingleLane" then return end
+		end
+		dispatch("SingleLane",{player})
+	end)
+	solo.Parent = lobby
+	Players.PlayerRemoving:Connect(function(p) soloRequests[p] = nil end)
+end
+
+function Village.stop()
+	gathering = nil
+	resetClocks()
+end
+
+function Village.update(now: number)
+	if now < nextSample then return end
+	nextSample = now + Config.PollInterval
+	local players = Players:GetPlayers()
+	set(lobby,"Visitors",#players)
+	local ticket = gathering
+	if ticket then
+		local ready = {}
+		for _, p in players do
+			if p:GetAttribute("QueueStatus") == "Gathering" and position(p) then table.insert(ready,p) end
+		end
+		if #ready == ticket.count and #players == ticket.count then
+			gathering = nil
+			launch(ticket.mode,ready)
+		elseif now >= ticket.deadline then
+			gathering = nil
+			Village.returnToHub()
+		end
+		return
+	end
+	local groups: {[string]: {Player}} = {}
+	for _, card in Cards do groups[card.Id] = {} end
+	for _, p in players do
+		local mode = modeAt(p)
+		local status = p:GetAttribute("QueueStatus")
+		if status == "Retry" then
+			if not mode then p:SetAttribute("QueueStatus",nil) end
+			continue
+		end
+		if status then continue end
+		set(p,"QueueMode",mode)
+		if mode then table.insert(groups[mode],p) end
+	end
+	for _, card in Cards do
+		local mode = card.Id
+		local clock, group = clocks[mode], groups[mode]
+		local ids = {}
+		for _, p in group do table.insert(ids,p.UserId) end
+		if Queue.step(clock,ids,now,Config.MinPlayers,Config.Countdown) then
+			dispatch(mode, group)
+			if Run:IsStudio() then return end
+		end
+		set(lobby,"Count"..mode,#group)
+		set(lobby,"Ends"..mode,clock.endsAt)
+	end
+end
+return Village
 ]]></ProtectedString>
 </Properties>
 </Item>

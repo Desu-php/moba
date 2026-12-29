@@ -6,6 +6,7 @@ local services = game:GetService("ServerScriptService"):WaitForChild("Server"):W
 local Match = require(services.MatchService)
 local Teams = require(services.TeamService)
 local Heroes = require(services.HeroService)
+local Village = require(RS.Shared.Config.VillageLobby)
 local driver = Instance.new("RemoteEvent"); driver.Name = "DuelDriver"; driver.Parent = RS
 local ready: {[Player]: boolean} = {}
 local replies: {[Player]: {ok: boolean, message: string}} = {}
@@ -34,6 +35,18 @@ end
 local function body(player: Player): Model
 	local model = player.Character; assert(model); return model
 end
+local function inVillage(player: Player): boolean
+	local model = player.Character
+	if not model or not player:GetAttribute("InVillage") then return false end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local part = model:FindFirstChild("HumanoidRootPart")
+	return humanoid ~= nil and humanoid.Health > 0 and humanoid.WalkSpeed > 0
+		and part ~= nil and part:IsA("BasePart") and not part.Anchored and model:GetAttribute("CombatDisabled") == true
+end
+local function enter(player: Player, mode: "SingleLane" | "Arena", side: number)
+	local pad = Village.Pads[mode]
+	body(player):PivotTo(CFrame.new(Village.Origin + pad.Offset + Vector3.new(side * pad.Radius * .35, 4, 0)))
+end
 local ok, failure = xpcall(function()
 	waitFor(function()
 		local players = Players:GetPlayers()
@@ -42,24 +55,35 @@ local ok, failure = xpcall(function()
 	local state = Match.GetState(); assert(state)
 	local players = Players:GetPlayers(); local a,b = players[1],players[2]
 	local lobby = RS:WaitForChild("SurvivalState"):WaitForChild("HostLobby")
-	if a.UserId ~= lobby:GetAttribute("Host") then a,b = b,a end
-	check("host is assigned to first Blue seat", lobby:GetAttribute("Slot1") == a.UserId)
-	check("default valley replicated", lobby:GetAttribute("Mode") == "SingleLane" and Teams.MatchMode() == "SingleLane")
-	check("guest cannot pick a different battlefield", not Teams.SetLobbyMode(b, "Classic"))
-	check("host can pick three lanes", Teams.SetLobbyMode(a, "Classic") and lobby:GetAttribute("Mode") == "Classic")
-	check("host can return to valley", Teams.SetLobbyMode(a, "SingleLane") and lobby:GetAttribute("Mode") == "SingleLane")
-	driver:FireClient(b,"Start")
-	driver:FireClient(b,"Close",2)
-	task.wait(1)
-	check("guest cannot launch or close seats", state.phase=="WaitingForPlayers" and lobby:GetAttribute("Slot2")==nil)
+	waitFor(function() return inVillage(a) and inVillage(b) end, 30, "Village avatars cannot move or combat is enabled")
+	task.wait(2 * Village.PollInterval)
+	check("both spawned outside the queues", state.phase == "WaitingForPlayers" and not lobby:GetAttribute("Started")
+		and lobby:GetAttribute("CountArena") == 0 and lobby:GetAttribute("CountSingleLane") == 0
+		and not lobby:GetAttribute("EndsArena") and not lobby:GetAttribute("EndsSingleLane"))
+	check("no hidden queue", rawget(Village.Pads, "Classic") == nil and lobby:GetAttribute("CountClassic") == nil)
 	pick(b,"Sasuke",false)
-	driver:FireClient(a,"Close",2)
-	waitFor(function() return lobby:GetAttribute("Slot2")==false end,5,"Host failed to close empty slot")
-	driver:FireClient(a,"Open",2)
-	waitFor(function() return lobby:GetAttribute("Slot2")==nil end,5,"Host failed to reopen empty slot")
-	driver:FireClient(a,"Start")
-	waitFor(function() return state.phase == "SelectingHeroes" end,10,"Selection phase missing")
-	check("battlefield locked at start", not Teams.SetLobbyMode(a, "Classic") and Teams.MatchMode() == "SingleLane")
+	local outside = body(b):GetPivot()
+	enter(a, "Arena", -1)
+	waitFor(function() return lobby:GetAttribute("CountArena") == 1 end, 5, "First arena entry missing")
+	check("arena needs two players", not lobby:GetAttribute("EndsArena") and not lobby:GetAttribute("Started"))
+	enter(b, "Arena", 1)
+	waitFor(function() return lobby:GetAttribute("CountArena") == 2 and lobby:GetAttribute("EndsArena") ~= nil end, 5, "Arena countdown missing")
+	body(b):PivotTo(outside)
+	waitFor(function() return lobby:GetAttribute("CountArena") == 1 and lobby:GetAttribute("EndsArena") == nil end, 5, "Leaving did not cancel countdown")
+	check("leaving returns to waiting", not lobby:GetAttribute("Started") and state.phase == "WaitingForPlayers")
+	enter(b, "SingleLane", 1)
+	waitFor(function() return lobby:GetAttribute("CountSingleLane") == 1 end, 5, "Valley entry missing")
+	check("queues are independent", lobby:GetAttribute("CountArena") == 1 and not lobby:GetAttribute("EndsArena"))
+	local joinedAt = workspace:GetServerTimeNow()
+	enter(a, "SingleLane", -1)
+	waitFor(function() return lobby:GetAttribute("CountSingleLane") == 2 and lobby:GetAttribute("CountArena") == 0 end, 5, "Switching circles did not transfer membership")
+	local deadline = lobby:GetAttribute("EndsSingleLane")
+	check("valley starts a fresh countdown", typeof(deadline) == "number" and deadline >= joinedAt + Village.Countdown - Village.PollInterval
+		and deadline <= workspace:GetServerTimeNow() + Village.Countdown and not lobby:GetAttribute("Started"))
+	waitFor(function() return state.phase == "SelectingHeroes" end, Village.Countdown + 5, "Selection phase missing")
+	check("draft respects deadline", typeof(deadline) == "number" and workspace:GetServerTimeNow() >= deadline and lobby:GetAttribute("Started") == true)
+	check("battlefield locked at start", lobby:GetAttribute("Mode") == "SingleLane" and Teams.MatchMode() == "SingleLane")
+	check("both left the village", not a:GetAttribute("InVillage") and not b:GetAttribute("InVillage"))
 	check("opposite sides", a:GetAttribute("TeamId") ~= b:GetAttribute("TeamId") and Teams.IsParticipant(a) and Teams.IsParticipant(b))
 	check("one participant per side", state.teams.Blue.count == 1 and state.teams.Red.count == 1)
 	task.wait(6)
@@ -90,4 +114,7 @@ local ok, failure = xpcall(function()
 	print("[DuelQA] PASS " .. checks)
 	return "passed"
 end,function(message: any): string return debug.traceback(tostring(message),2) end)
-if not ok then workspace:SetAttribute("DuelQAResult", "FAIL " .. tostring(failure)); error(failure) end
+if not ok then workspace:SetAttribute("DuelQAResult", "FAIL " .. tostring(failure)) end
+local tests = game:GetService("StudioTestService")
+if tests:GetTestArgs() == "VillageQA" then tests:EndTest(workspace:GetAttribute("DuelQAResult")) end
+if not ok then error(failure) end

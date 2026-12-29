@@ -6,6 +6,7 @@ local Sound = game:GetService("SoundService")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.CameraConfig)
+local Village = require(Shared.Config.VillageLobby)
 local Rules = require(Shared.Combat.CombatCameraRules)
 local Landing = require(Shared.Combat.ObitoKamuiLanding)
 local Pointer = require(script.Parent.AbilityPointerInput)
@@ -51,8 +52,13 @@ function Controller.SetTouchDirection(direction: Vector3?)
 	touchDirection = direction
 end
 
+function Controller.CanWalkVillage(): boolean
+	return player:GetAttribute("InVillage") == true and not Gui.MenuIsOpen
+		and not Input:GetFocusedTextBox() and not player:GetAttribute("DeveloperConsoleOpen")
+end
+
 local function canControl(): boolean
-	return started and enabled and active and Rules.canControl(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
+	return started and enabled and active and not player:GetAttribute("InVillage") and Rules.canControl(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
 		player:GetAttribute("ShopOpen") == true
 		or player:GetAttribute("HeroSelectionOpen") == true or player:GetAttribute("StatsOpen") == true
 		or player:GetAttribute("DeveloperConsoleOpen") == true)
@@ -450,6 +456,19 @@ local function render(dt: number)
 	local humanoid = if model then model:FindFirstChildOfClass("Humanoid") else nil
 	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
 	local camera = workspace.CurrentCamera
+	if camera and player:GetAttribute("InVillage") then
+		if followed then restore() end
+		local at = Village.Origin
+		local p = if root and root:IsA("BasePart") then root.Position - at else Vector3.zero
+		local aspect = camera.ViewportSize.X / math.max(1,camera.ViewportSize.Y)
+		local focus = at + Vector3.new(math.clamp(p.X*.32,-7,7),3,math.clamp(p.Z*.42-2,-6,6))
+		local distanceToCourt = math.max(46, 62 / math.max(.5,aspect))
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.FieldOfView = 49
+		camera.Focus = CFrame.new(focus)
+		camera.CFrame = CFrame.new(focus) * CFrame.Angles(-math.rad(32),0,0) * CFrame.new(0,0,distanceToCourt)
+		return
+	end
 	-- The room floor is destroyed on death. Keep the last arena view even
 	-- when the dead rig falls below FallenPartsDestroyHeight before respawn.
 	if kamuiEntry and model and followed == model and not active and not root and camera then

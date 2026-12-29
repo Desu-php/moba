@@ -22,7 +22,12 @@ local function run()
  local pool=require(s.NarutoAbilityService)
  waitFor("join",function()return teams.Count()>=3 end)
  local host=assert(teams.Host())
- assert(teams.SetLobbyMode(host,"Arena") and teams.StartLobby(host))
+ local village=require(game.ReplicatedStorage.Shared.Config.VillageLobby)
+ for i,p in players:GetPlayers() do
+  waitFor("village",function() return p.Character and p.Character:GetAttribute("VillageVisitor") and teams.IsSpawnReady(p) end)
+  p.Character:PivotTo(CFrame.new(village.Origin+village.Pads.Arena.Offset+Vector3.new((i-2)*3,4,0)))
+ end
+ waitFor("arena queue",function() return f.HostLobby:GetAttribute("CountArena")==3 and f.HostLobby:GetAttribute("EndsArena")~=nil end)
  waitFor("draft",function()return f:GetAttribute("Phase")=="SelectingHeroes" end)
  local a,b,c=table.unpack(players:GetPlayers())
  for _,p in {a,b,c} do assert(heroes.TrySelect(p,"Madara")) end
@@ -93,7 +98,11 @@ local function run()
  assert(pool.Get(a).clones.cooldownAt==0 and a.Character:GetAttribute("Ready_ShadowClones")==0,"refresh clone cooldown")
  ack:Destroy()
  waitFor("lobby",function()return f:GetAttribute("RoundId")==3 and f:GetAttribute("Phase")=="WaitingForPlayers" end)
- assert(teams.Host()==host and teams.SetLobbyMode(host,"SingleLane") and teams.StartLobby(host))
+ assert(teams.Host()==host)
+ for i,p in players:GetPlayers() do
+  waitFor("village return",function() return p:GetAttribute("InVillage") and p.Character and p.Character:GetAttribute("VillageVisitor") and teams.IsSpawnReady(p) end)
+  p.Character:PivotTo(CFrame.new(village.Origin+village.Pads.SingleLane.Offset+Vector3.new((i-2)*3,4,0)))
+ end
  waitFor("lane draft",function()return f:GetAttribute("Phase")=="SelectingHeroes" end)
  for _,p in {a,b,c} do assert(heroes.TrySelect(p,"Neji")) end
  waitFor("lane",function()return f:GetAttribute("Phase")=="InProgress" end)

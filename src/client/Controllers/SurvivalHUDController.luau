@@ -19,7 +19,7 @@ function HUD.Start()
 	task.spawn(function()
 		local state=RS:WaitForChild("SurvivalState",30); if not state then return end
 		local player=Players.LocalPlayer
-		local gui=Instance.new("ScreenGui"); gui.Name="SurvivalHUD"; gui.ResetOnSpawn=false; gui.DisplayOrder=5
+		local gui=Instance.new("ScreenGui"); gui.Name="SurvivalHUD"; gui.ResetOnSpawn=false; gui.Enabled=not player:GetAttribute("InVillage"); gui.DisplayOrder=5
 		gui.ScreenInsets=Enum.ScreenInsets.None; gui.Parent=player:WaitForChild("PlayerGui")
 		local function teamColor(teamId: string): Color3
 			local team = state:FindFirstChild(teamId)
@@ -158,6 +158,8 @@ function HUD.Start()
 		local nextUpdate=0
 		RunService.Heartbeat:Connect(function()
 			local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.2
+			gui.Enabled=not player:GetAttribute("InVillage")
+			if not gui.Enabled then return end
 			local phase=state:GetAttribute("Phase"); local finished=phase=="Finished"
 			local arena=state:GetAttribute("MatchMode")=="Arena"
 			panel.Visible=not arena

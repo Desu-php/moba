@@ -38,7 +38,6 @@ function C.Start()
  if not state:GetAttribute("HeroSelectionRequired") then return end
  local lobby = state:WaitForChild("HostLobby")
  if not lobby:GetAttribute("Started") then
-  player:SetAttribute("HeroSelectionOpen",true)
   repeat lobby:GetAttributeChangedSignal("Started"):Wait() until lobby:GetAttribute("Started")
  end
  local event=RS:WaitForChild("HeroSelection") :: RemoteEvent
@@ -170,7 +169,7 @@ function C.Start()
  end)
  local function update()
   local phase=state:GetAttribute("Phase")
-  local visible=state:GetAttribute("HeroSelectionRequired")~=false and (phase=="WaitingForPlayers" or phase=="SelectingHeroes" or phase=="Preparing")
+  local visible=lobby:GetAttribute("Started")==true and not player:GetAttribute("InVillage") and (phase=="WaitingForPlayers" or phase=="SelectingHeroes" or phase=="Preparing")
   backdrop.Visible=visible
   if player:GetAttribute("HeroSelectionOpen")~=visible then player:SetAttribute("HeroSelectionOpen",visible) end
   if not visible then return end
@@ -207,8 +206,7 @@ function C.Start()
     end
    end
   end
-  local lobby=state:FindFirstChild("HostLobby")
-  local arena=lobby and lobby:GetAttribute("Mode")=="Arena"
+  local arena=lobby:GetAttribute("Mode")=="Arena"
   local count=0
   for _,slot in teams do
    local title=slot.name.Parent:FindFirstChild("Team") :: TextLabel

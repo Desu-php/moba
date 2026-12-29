@@ -5,7 +5,7 @@ local Battlefields = require("../Config/Battlefields")
 export type Member = { teamId: string, connected: boolean, slot: number, arrival: number }
 export type State = {
 	order: { string }, capacity: number, locked: boolean, mode: string,
-	members: { [number]: Member }, slots: { [number]: number }, closed: { [number]: boolean }, arrivals: number,
+	members: { [number]: Member }, slots: { [number]: number }, arrivals: number,
 }
 local Roster = {}
 
@@ -18,7 +18,7 @@ function Roster.new(ids: { string }, capacity: number?): State
 		assert(id ~= "" and not seen[id], "Team IDs must be nonempty and unique")
 		seen[id] = true
 	end
-	return { order = table.clone(ids), capacity = limit, mode = Battlefields.DefaultMode, locked = false, members = {}, slots = {}, closed = {}, arrivals = 0 }
+	return { order = table.clone(ids), capacity = limit, mode = Battlefields.DefaultMode, locked = false, members = {}, slots = {}, arrivals = 0 }
 end
 
 function Roster.counts(state: State): { [string]: number }
@@ -50,7 +50,7 @@ function Roster.join(state: State, userId: number): string?
 	for side, id in state.order do
 		if selected and counts[id] >= counts[selected] then continue end
 		for index = (side - 1) * state.capacity + 1, side * state.capacity do
-			if not state.closed[index] and state.slots[index] == nil then
+			if state.slots[index] == nil then
 				slot, selected = index, id
 				break
 			end
@@ -94,12 +94,6 @@ function Roster.setMode(state: State, userId: number, mode: unknown): boolean
 		end
 	end
 	return false
-end
-
-function Roster.setClosed(state: State, slot: number, closed: boolean): boolean
-	if state.locked or slot % 1 ~= 0 or slot < 1 or slot > state.capacity * #state.order or state.slots[slot] ~= nil then return false end
-	state.closed[slot] = closed
-	return true
 end
 
 function Roster.lock(state: State)

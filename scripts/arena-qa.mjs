@@ -8,14 +8,21 @@ for (const file of sources()) {
   const item = find(root, file.path)
   if (!item || sourceOf(xml, item) !== file.source) throw new Error('Sync map first: ' + file.path.join('/'))
 }
-if (process.argv.includes('--clones')) {
-  const qa = sync(xml, [
+// These Studio fixtures still exercise Classic. Never change the release or
+// add a client/server bypass for the hidden mode.
+if (process.argv.includes('--classic') || process.argv.includes('--clones')) {
+  const flag = 'local classicInLobby = false'
+  if (xml.split(flag).length !== 2) throw new Error('Check Classic lobby setting')
+  const classic = xml.replace(flag, 'local classicInLobby = true')
+  const clones = process.argv.includes('--clones')
+  const qa = clones ? sync(classic, [
     { path: ['ServerScriptService', 'CloneMaskQA'], cls: 'Script', source: readFileSync('tests/CloneMask.server.luau', 'utf8') },
     { path: ['StarterPlayer', 'StarterPlayerScripts', 'CloneMaskQA'], cls: 'LocalScript', source: readFileSync('tests/CloneMask.client.luau', 'utf8') },
-  ])
+  ]) : classic
+  const out = clones ? 'build/arena/CloneMaskQA.rbxlx' : 'build/arena/ClassicQA.rbxlx'
   mkdirSync('build/arena', { recursive: true })
-  writeFileSync('build/arena/CloneMaskQA.rbxlx', qa)
-  console.log('Verified release sources. Generated build/arena/CloneMaskQA.rbxlx')
+  writeFileSync(out, qa)
+  console.log('Verified release sources. Generated ' + out)
   process.exit(0)
 }
 if (process.argv.includes('--refresh')) {

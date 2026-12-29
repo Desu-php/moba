@@ -13,7 +13,7 @@ for i=1,10 do assert(Roster.join(lobby,i)) end
 assert(not Roster.setMode(lobby,2,"Arena"))
 assert(Roster.setMode(lobby,1,"Arena"))
 Roster.lock(lobby)
-assert(not Roster.setMode(lobby,1,"Classic"))
+assert(not Roster.setMode(lobby,1,"SingleLane") and lobby.mode=="Arena")
 local ids,rows,players={},{},{}
 for i=1,10 do
  local id=A.team(i)

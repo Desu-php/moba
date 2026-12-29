@@ -22,8 +22,8 @@ local state: Rules.State? = nil
 local map: Folder? = nil
 local teams: { [string]: Team } = {}
 local roster: Roster.State? = nil
-local lobby: RemoteEvent? = nil
-local expelled: { [number]: boolean } = {}
+local lobby: Folder? = nil
+local Village = require(script.Parent.VillageService)
 
 local function publishLobby()
 	local members, remote = roster, lobby
@@ -31,9 +31,6 @@ local function publishLobby()
 	remote:SetAttribute("Mode", members.mode)
 	remote:SetAttribute("Started", members.locked)
 	remote:SetAttribute("Host", Roster.host(members))
-	for slot = 1, members.capacity * #members.order do
-		remote:SetAttribute("Slot" .. slot, members.slots[slot] or (if members.closed[slot] then false else nil))
-	end
 end
 
 function TeamService.MatchMode(): string
@@ -58,43 +55,18 @@ function TeamService.StartLobby(player: Player): boolean
 	if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return false end
 	if members.mode=="Arena" and Roster.connectedCount(members)<2 then return false end
 	Roster.lock(members)
+	if lobby then Village.stop() end
+	for _, member in Players:GetPlayers() do
+		local id = Roster.teamOf(members,member.UserId)
+		if id then
+			member.RespawnLocation = (assert(map) :: any).SpawnPoints[id].Hero
+			Village.lock(member)
+		end
+	end
 	publishLobby()
 	return true
 end
 
-function TeamService.AttachLobby(parent: Folder)
-	if not Mode.RequiresHeroSelection() then return end
-	local remote = Instance.new("RemoteEvent")
-	remote.Name = "HostLobby"
-	lobby = remote
-	publishLobby()
-	remote.OnServerEvent:Connect(function(player: Player, action: any, slot: any, expectedUser: any)
-		if action == "Start" then
-			TeamService.StartLobby(player)
-			return
-		elseif action == "Mode" then
-			TeamService.SetLobbyMode(player, slot)
-			return
-		end
-		local members = roster
-		if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return end
-		if action == "Close" or action == "Open" then
-			if typeof(slot) ~= "number" or not Roster.setClosed(members, slot, action == "Close") then return end
-		elseif action == "Kick" then
-			if typeof(slot) ~= "number" or typeof(expectedUser) ~= "number" or expectedUser == player.UserId
-				or members.slots[slot] ~= expectedUser then return end
-			local target = Players:GetPlayerByUserId(expectedUser)
-			if not target then return end
-			expelled[expectedUser] = true
-			Roster.leave(members, expectedUser)
-			target:Kick("Хост исключил тебя из этого лобби.")
-		else
-			return
-		end
-		publishLobby()
-	end)
-	remote.Parent = parent
-end
 
 local connections: { [Player]: { RBXScriptConnection } } = {}
 local deaths: { [Player]: RBXScriptConnection } = {}
@@ -198,6 +170,7 @@ local function invalidateCharacter(player: Player)
 end
 local function canSpawn(player: Player): boolean
 	local current = state
+	if player:GetAttribute("InVillage") then return player.Parent == Players end
 	local id = player:GetAttribute("TeamId")
 	return player.Parent == Players and current ~= nil and current.phase ~= "Finished"
 		and TeamService.IsParticipant(player) and typeof(id) == "string" and TeamService.IsActive(id)
@@ -211,12 +184,14 @@ local function characterAdded(player: Player, character: Model)
 	if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
 	if descendants[player] then descendants[player]:Disconnect() end
 	local function collision(item: Instance)
-		if item:IsA("BasePart") and item.CollisionGroup == "Default" then item.CollisionGroup = "SurvivalHeroes" end
+		if item:IsA("BasePart") and item.CollisionGroup == "Default" then
+			item.CollisionGroup = if player:GetAttribute("InVillage") then "VillageVisitors" else "SurvivalHeroes"
+		end
 	end
 	for _, item in character:GetDescendants() do collision(item) end
 	descendants[player] = character.DescendantAdded:Connect(collision)
 	local id = player:GetAttribute("TeamId")
-	if Mode.Layout().id=="Arena" then character:SetAttribute("Arena",true) end
+	if Mode.Layout().id=="Arena" and not player:GetAttribute("InVillage") then character:SetAttribute("Arena",true) end
 	character:SetAttribute("TeamId", id); character:SetAttribute("EntityKind", "Hero")
 	task.spawn(function()
 		local humanoid = character:WaitForChild("Humanoid", 10)
@@ -225,10 +200,14 @@ local function characterAdded(player: Player, character: Model)
 		if not humanoid or not humanoid:IsA("Humanoid") or not root or not root:IsA("BasePart") then return end
 		HeroMovement.bind(humanoid)
 		if epoch ~= current.roundId or not canSpawn(player) then invalidateCharacter(player); return end
-		placeAtSpawn(player, character)
-		local frozen = Mode.RequiresHeroSelection() and current.phase ~= "InProgress"
-		if frozen then root.Anchored = true; root:SetAttribute("LobbyFrozen", true) end
-		character:SetAttribute("CombatDisabled", frozen)
+		if player:GetAttribute("InVillage") then
+			Village.place(character,root,humanoid,assert(player.RespawnLocation))
+		else
+			placeAtSpawn(player, character)
+			local frozen = Mode.RequiresHeroSelection() and current.phase ~= "InProgress"
+			if frozen then root.Anchored = true; root:SetAttribute("LobbyFrozen", true) end
+			character:SetAttribute("CombatDisabled", frozen)
+		end
 		player:SetAttribute("HeroSpawnReady", true)
 		player:SetAttribute("RespawnAt", nil)
 		deaths[player] = humanoid.Died:Connect(function()
@@ -236,7 +215,7 @@ local function characterAdded(player: Player, character: Model)
 			if epoch == current.roundId and player.Character == character and canSpawn(player) then
 				local now = workspace:GetServerTimeNow()
 				local elapsed = Pacing.elapsed(current.phase, current.startedAt, now)
-				pending[player] = now + (if Mode.Layout().id=="Arena" then A.respawn(A.Duration-elapsed) else Pacing.respawn(elapsed))
+				pending[player] = now + (if player:GetAttribute("InVillage") then 1 elseif Mode.Layout().id=="Arena" then A.respawn(A.Duration-elapsed) else Pacing.respawn(elapsed))
 				player:SetAttribute("RespawnAt", pending[player])
 			end
 		end)
@@ -247,10 +226,6 @@ local function add(player: Player)
 	assert(current and arena)
 	player:SetAttribute("RoundId", current.roundId)
 	local members = roster; assert(members)
-	if expelled[player.UserId] then
-		player:Kick("Хост исключил тебя из этого лобби.")
-		return
-	end
 	local id: string? = if current.phase ~= "Finished" then Roster.join(members, player.UserId) else nil
 	if not id and Mode.RequiresHeroSelection() then
 		player:Kick(if members.locked then "Состав матча уже зафиксирован." else "В лобби нет открытых мест.")
@@ -269,7 +244,11 @@ local function add(player: Player)
 		local teamPoints = points:FindFirstChild(id); assert(teamPoints)
 		local spawn = teamPoints:FindFirstChild("Hero")
 		assert(spawn and spawn:IsA("SpawnLocation"), "Hero spawn missing for " .. id)
-		player.RespawnLocation = spawn
+		if Mode.RequiresHeroSelection() and not members.locked then
+			Village.enter(player, members.members[player.UserId].slot)
+		else
+			player.RespawnLocation = spawn
+		end
 		if Mode.Layout().id=="Arena" then individual(player,current) end
 		pending[player] = workspace:GetServerTimeNow()
 	else
@@ -290,6 +269,50 @@ local function add(player: Player)
 	} end
 	if player.Character then characterAdded(player, player.Character) end
 end
+-- A live destination receives only the group that stepped on this seal.
+-- Local Studio shares the place with any bystanders, so rebuild the roster
+-- from the exact same snapshot and leave everyone else outside the draft.
+local function startGroup(mode: string, group: {Player})
+	local current, members = state, roster
+	if not current or not members or members.locked or current.phase ~= "WaitingForPlayers" then return end
+	local selected = Roster.new(current.order, members.capacity)
+	table.sort(group, function(a,b)
+		return members.members[a.UserId].arrival < members.members[b.UserId].arrival
+	end)
+	for _, p in group do
+		if p.Parent ~= Players or not Roster.join(selected,p.UserId) then return end
+	end
+	local host = group[1]
+	if not host or not Roster.setMode(selected,host.UserId,mode) then return end
+	roster = selected
+	for _, p in Players:GetPlayers() do
+		local id = Roster.teamOf(selected,p.UserId)
+		if id then
+			p.Team = teams[id]
+			p.Neutral = false
+			p:SetAttribute("TeamId",id)
+		else
+			p.Neutral = true
+			p:SetAttribute("TeamId",nil)
+			p:SetAttribute("Spectating",true)
+			p:SetAttribute("QueueMode",nil)
+			p:SetAttribute("QueueStatus","Busy")
+		end
+	end
+	syncCounts()
+	assert(TeamService.StartLobby(host))
+end
+
+function TeamService.AttachLobby(parent: Folder)
+	if not Mode.RequiresHeroSelection() then return end
+	local folder = Instance.new("Folder")
+	folder.Name = "HostLobby"
+	lobby = folder
+	Village.attach(folder,startGroup)
+	publishLobby()
+	folder.Parent = parent
+end
+
 function TeamService.Eliminate(id: string)
 	for _, player in Players:GetPlayers() do
 		if player:GetAttribute("TeamId") == id then
@@ -300,6 +323,7 @@ end
 function TeamService.Finish()
 	table.clear(pending)
 	for _, player in Players:GetPlayers() do
+		if player:GetAttribute("InVillage") then continue end
 		player:SetAttribute("RespawnAt", nil)
 		local character = player.Character
 		if character then
@@ -321,6 +345,7 @@ function TeamService.Update(now: number)
 			if player:GetAttribute("Spectating") == true then add(player) end
 		end
 	end
+	if lobby and not TeamService.LobbyStarted() and current.phase == "WaitingForPlayers" then Village.update(now) end
 	for player, due in pending do
 		if now >= due and not loading[player] then
 			pending[player] = nil
@@ -345,6 +370,7 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 	if state then return end; state = match; map = arena; resetRound = match.roundId
 	roster = Roster.new(match.order, Mode.TeamCapacity())
 	Players.CharacterAutoLoads = false
+	if Mode.RequiresHeroSelection() then Village.init(#match.order * Mode.TeamCapacity()) end
 	for _, name in { "SurvivalHeroes", "SurvivalMinions" } do
 		if not Physics:IsCollisionGroupRegistered(name) then Physics:RegisterCollisionGroup(name) end
 	end
@@ -389,10 +415,11 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 		if player.Parent == Players then add(player) end
 	end
 end
-function TeamService.Reset(roundId: number)
+function TeamService.Reset(roundId: number, replay: boolean?)
 	local current = state; assert(current and current.roundId == roundId)
 	if roundId <= resetRound then return end; resetRound = roundId
 	local previous=roster
+	local returning: {Player} = {}
 	table.clear(pending); roster = Roster.new(current.order, Mode.TeamCapacity())
 	for _, team in current.teams do team.count = 0 end
 	local players = Players:GetPlayers()
@@ -411,17 +438,18 @@ function TeamService.Reset(roundId: number)
 		if character then character:SetAttribute("CombatDisabled", true); character:Destroy(); player.Character = nil end
 		player:SetAttribute("RoundId", roundId)
 		player:SetAttribute("HeroChosenRound",nil)
+		if replay and previous and Roster.teamOf(previous,player.UserId) then table.insert(returning,player) end
 		add(player)
 	end
+	if replay and #returning >= 2 then startGroup("Arena",returning) end
 end
 function TeamService.Reopen()
-	local members=roster
-	if not members then return end
-	members.locked=false
-	for id,m in members.members do
-		if not m.connected then Roster.leave(members,id,true) end
-	end
-	publishLobby()
+	local current = assert(state)
+	current.roundId += 1
+	current.phase = "WaitingForPlayers"
+	current.preparationEnds = 0
+	TeamService.Reset(current.roundId)
+	Village.returnToHub()
 end
 function TeamService.Host():Player?
 	local id=if roster then Roster.host(roster) else nil

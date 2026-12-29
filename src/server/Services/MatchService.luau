@@ -229,10 +229,9 @@ function MatchService.Start(arrivals: {Player}?)
 		replicated:SetAttribute("ReplayVotes",nil)
 		table.clear(votes)
 		Bases.Reset(initial.roundId)
-		Teams.Reset(initial.roundId)
+		Teams.Reset(initial.roundId,replay)
 		MatchService.ResetProgression()
-		local host=Teams.Host()
-		if replay and host then Teams.SetLobbyMode(host,"Arena"); Teams.StartLobby(host) end
+		if not Teams.LobbyStarted() then require(script.Parent.VillageService).returnToHub() end
 		MatchService.Publish()
 	end
 	again.OnServerEvent:Connect(function(p:Player,replay:any,epoch:any)
@@ -257,6 +256,7 @@ function MatchService.Start(arrivals: {Player}?)
 		if Teams.MatchMode()=="Arena" and eligible<2 and current.phase~="InProgress" and current.phase~="Finished" and Teams.LobbyStarted() then
 			-- Re-open slots if the second participant leaves during the draft.
 			Teams.Reopen()
+			MatchService.Publish()
 			eligible=0
 		end
 		local heroesReady = not Mode.RequiresHeroSelection() or Heroes.AllReady()

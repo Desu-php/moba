@@ -108,7 +108,7 @@ function HUD.Start()
  local player=Players.LocalPlayer
  local starter=game:GetService("StarterGui")
  starter:SetCoreGuiEnabled(Enum.CoreGuiType.Health,false); starter:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList,false)
- local gui=Instance.new("ScreenGui"); gui.Name="AbilityHUD"; gui.ResetOnSpawn=false; gui.DisplayOrder=8
+ local gui=Instance.new("ScreenGui"); gui.Name="AbilityHUD"; gui.Enabled=not player:GetAttribute("InVillage"); gui.ResetOnSpawn=false; gui.DisplayOrder=8
  gui.ScreenInsets=Enum.ScreenInsets.None; gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling; gui.Parent=player:WaitForChild("PlayerGui")
  local panel=View.frame(gui,"Abilities",UDim2.fromOffset(Layout.ConsoleWidth,Layout.ConsoleHeight),UDim2.fromScale(.5,1)); panel.AnchorPoint=Vector2.new(.5,1)
  panel.Position=UDim2.new(.5,0,1,-8)
@@ -396,6 +396,8 @@ function HUD.Start()
  local nextUpdate=0
  RunService.Heartbeat:Connect(function()
   local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.1
+  gui.Enabled=not player:GetAttribute("InVillage")
+  if not gui.Enabled then return end
   local camera=workspace.CurrentCamera
   local touch=Touch.enabled()
   if touch then

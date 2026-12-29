@@ -1,4 +1,4 @@
--- Studio-only acceptance test. Inject into a fresh Play server, never into the release.
+-- Inject into a fresh Studio Play server of ClassicQA.rbxlx (node scripts/arena-qa.mjs --classic).
 assert(game:GetService("RunService"):IsStudio())
 local deadline=os.clock()+40
 local p=game.Players:GetPlayers()[1] or game.Players.PlayerAdded:Wait() local S=game.ServerScriptService.Server.Services local match=require(S.MatchService) local heroes=require(S.HeroService) local dev=require(S.DeveloperCommandService)

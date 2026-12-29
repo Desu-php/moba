@@ -1,4 +1,5 @@
 --!strict
+local Village = require(game:GetService("ReplicatedStorage").Shared.Config.VillageLobby)
 local Equipment = require(script.Parent.EquipmentEffects)
 local KunaiSlow=require(script.Parent.KunaiSlow)
 
@@ -38,6 +39,7 @@ local function effectiveSpeed(model: Model,speed: number): number
  -- movement modifiers live, without a stun or a network ownership change.
  local fighter = fighters[model]
  if fighter and fighter.player and fighter.logic.active then return 0 end
+ if model:GetAttribute("VillageVisitor") then return Village.WalkSpeed end
  if model:GetAttribute("CombatDisabled")==true or model:GetAttribute("KakashiDimension") then return 0 end
  if model:GetAttribute("KakashiBuried") then return 300/16 end
  if ((model:GetAttribute("BanshoRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end

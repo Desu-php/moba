@@ -1,284 +1,237 @@
 --!strict
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
-local Input = game:GetService("UserInputService")
+local Run = game:GetService("RunService")
 local View = require(script.Parent.MobaHUDView)
-local Config = require(RS.Shared.Config.GameModeConfig)
-local Battlefields = require(RS.Shared.Config.Battlefields)
+local Village = require(script.Parent.LobbyVillage)
+local Config = require(RS.Shared.Config.VillageLobby)
+local Cards = require(RS.Shared.Config.Battlefields).Cards
 local Lobby = {}
-local muted = Color3.fromRGB(164, 180, 197)
-local slate = Color3.fromRGB(36, 49, 65)
+local cream = Color3.fromRGB(255,240,204)
+local v = Vector3.new
+local size = UDim2.fromOffset
+local center = Vector2.new(.5,.5)
+local middle = UDim2.fromScale(.5,.5)
 
-local function caption(parent: Instance, name: string, text: string, x: number, y: number, size: UDim2, fontSize: number, color: Color3)
-	local item = View.label(parent, name, size, UDim2.fromOffset(x, y), fontSize)
-	item.TextXAlignment = Enum.TextXAlignment.Left
-	item.TextColor3 = color
-	item.Text = text
-	return item
-end
-
-local function button(parent: Instance, name: string, width: number, height: number): TextButton
-	local item = Instance.new("TextButton")
-	item.Name = name
-	item.Size = UDim2.fromOffset(width, height)
-	item.AnchorPoint = Vector2.new(1, .5)
-	item.Position = UDim2.new(1, -8, .5, 0)
-	item.BorderSizePixel = 0
-	item.Font = Enum.Font.GothamMedium
-	item.TextSize = 14
-	item.Text = ""
-	View.round(item, 6)
-	item.Parent = parent
-	return item
-end
-
--- A single diagonal route or three connected routes between the two bases.
-local function laneSeal(parent: TextButton, lanes: number)
-	local disc = View.frame(parent, "Seal", UDim2.fromOffset(36, 36), UDim2.new(0, 12, .5, -18))
-	disc.BackgroundColor3 = View.Ink
-	View.round(disc)
-	View.rim(disc, View.Brass, 1)
-	local function mark(x: number, y: number, width: number, height: number, angle: number)
-		local line = View.frame(disc, "Route", UDim2.fromOffset(width, height), UDim2.fromOffset(x, y))
-		line.AnchorPoint = Vector2.new(.5, .5)
-		line.BackgroundColor3 = View.Gold
-		line.Rotation = angle
+-- Layered, walk-through stone plinths. The luminous edge is exactly the
+-- server's radius. Surface art is local and cannot intercept movement.
+local function seal(parent: Instance, gui: ScreenGui, id: string, offset: Vector3, radius: number, color: Color3)
+	local origin = Config.Origin + offset
+	local model = Instance.new("Model")
+	model.Name = id
+	local function disc(name: string, r: number, h: number, tint: Color3, light: boolean?)
+		local p = Instance.new("Part")
+		p.Shape = Enum.PartType.Cylinder
+		p.Name, p.Color = name, tint
+		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
+		p.Material = if light then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		p.Size = v(.06,r*2,r*2)
+		p.CFrame = CFrame.new(origin + v(0,h,0)) * CFrame.Angles(0,0,math.pi/2)
+		p.Parent = model
+		return p
 	end
-	if lanes==0 then
-		for i=0,7 do
-			local a=math.pi*i/4
-			mark(18+math.cos(a)*10,18+math.sin(a)*10,4,4,45)
+	disc("Stone",radius+.55,.04,Color3.fromHex("3A343A"))
+	disc("Brass",radius+.42,.067,View.Brass)
+	disc("Recess",radius+.26,.091,View.Ink)
+	local edge = disc("Chakra",radius,.118,color,true)
+	local face = disc("Seal",radius-.38,.144,View.Ink:Lerp(color,.15))
+	local art = Instance.new("SurfaceGui")
+	art.Name, art.Face, art.CanvasSize = "Inscription", Enum.NormalId.Right, Vector2.new(512,512)
+	art.LightInfluence = 0
+	local function mark(x: number, y: number, w: number, h: number, angle: number, tint: Color3)
+		local f = View.frame(art,"Mark",size(w,h),size(x,y))
+		f.AnchorPoint, f.Rotation, f.BackgroundColor3 = center, angle, tint
+		return f
+	end
+	for _, width in {382,472} do
+		local rim = mark(256,256,width,width,0,color)
+		rim.BackgroundTransparency = 1
+		View.round(rim)
+		View.rim(rim,color,3)
+	end
+	for i=0,31 do
+		local angle = math.pi*i/16
+		local major = i%4==0
+		mark(256+math.sin(angle)*214,256+math.cos(angle)*214, if major then 24 else 5, if major then 24 else 17,
+			-math.deg(angle)+(if major then 45 else 0), if major then cream else color)
+	end
+	if id == "Arena" then
+		-- Four blades of a throwing star.
+		for i=0,3 do
+			local a = i*math.pi/2
+			for j=0,7 do
+				local r = 64+j*13
+				local bend = .25-j*.029
+				mark(256+math.sin(a+bend)*r,256+math.cos(a+bend)*r,86-j*11,19,18-i*90,color)
+			end
 		end
-		mark(18,18,7,7,45)
-		return disc
-	end
-	if lanes == 3 then
-		for _, edge in {10, 26} do
-			mark(18, edge, 16, 2, 0)
-			mark(edge, 18, 2, 16, 0)
+		View.round(mark(256,256,167,167,0,color))
+		View.round(mark(256,256,120,120,0,cream))
+		View.round(mark(256,256,67,67,0,View.Ink))
+	else
+		mark(256,256,54,244,45,color)
+		for _, sign in {-1,1} do
+			mark(256+93*sign,256-93*sign,68,68,45,cream)
+			mark(256+93*sign,256-93*sign,35,35,45,View.Ink)
+			mark(256+61*sign,256+61*sign,9,156,45,cream)
 		end
 	end
-	mark(18, 18, 22, 2, -45)
-	mark(10, 26, 5, 5, 45)
-	mark(26, 10, 5, 5, 45)
-	return disc
+	art.Parent = face
+	local panel = View.frame(gui,id,UDim2.new(),middle)
+	panel.AnchorPoint = center
+	panel.BackgroundColor3 = View.Ink
+	panel.BackgroundTransparency = .075
+	View.round(panel,7)
+	local stroke = View.rim(panel,color,1.7)
+	local function line(name: string, y: number, h: number, tint: Color3)
+		local t = View.label(panel,name,UDim2.fromScale(.93,h),UDim2.fromScale(.035,y),16)
+		t.TextTruncate, t.TextScaled, t.TextColor3 = Enum.TextTruncate.None,true,tint
+		return t
+	end
+	local heading = line("Mode",.06,.43,cream)
+	heading.Font = Enum.Font.GothamBold
+	local details = line("Players",.55,.34,color)
+	model.Parent = parent
+	return {heading=heading, details=details, edge=edge, border=stroke, face=face, panel=panel, anchor=origin+v(0,6.6,-4)}
 end
+
+type Ring = {heading: TextLabel, details: TextLabel, edge: Part, border: UIStroke, face: Part, panel: Frame, anchor: Vector3}
 
 function Lobby.Start()
 	local player = Players.LocalPlayer
 	local state = RS:WaitForChild("SurvivalState")
 	if not state:GetAttribute("HeroSelectionRequired") then return end
-	local remote = state:WaitForChild("HostLobby") :: RemoteEvent
-	local capacity = state:GetAttribute("TeamCapacity") :: number
+	local lobby = state:WaitForChild("HostLobby")
+	local solo = lobby:WaitForChild("Solo") :: RemoteEvent
+	local playerGui = player:WaitForChild("PlayerGui")
+	local capacity = (state:GetAttribute("TeamCapacity") :: number)*2
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "MatchLobby"
-	gui.DisplayOrder = 40
-	gui.ResetOnSpawn = false
-	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.Parent = player:WaitForChild("PlayerGui")
-	-- Cover the HUD behind the safe area, keeping every button inside it.
-	local bg = View.frame(gui, "Background", UDim2.new(1, 320, 1, 320), UDim2.fromOffset(-160, -160))
-	bg.BackgroundColor3 = Color3.new(1, 1, 1)
-	View.tint(bg, Color3.fromRGB(23, 37, 55), Color3.fromRGB(8, 13, 22))
-	bg.Active = true
-	local panel = View.frame(gui, "Lobby", UDim2.fromScale(1, 1), UDim2.fromScale(.5, .5))
-	panel.AnchorPoint = Vector2.new(.5, .5)
-	panel.BackgroundColor3 = View.Ink
-	View.round(panel, 10)
-	View.rim(panel, View.Brass, 1).Transparency = .55
+	gui.Name, gui.DisplayOrder, gui.ResetOnSpawn = "MatchLobby",40,false
+	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	gui.Enabled = false
+	local message = View.frame(gui,"Guidance",UDim2.fromScale(.58,.105),UDim2.new(.5,0,.965,0))
+	message.AnchorPoint = Vector2.new(.5,1)
+	message.BackgroundColor3, message.BackgroundTransparency = View.Ink,.08
 	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = Vector2.new(860, 490)
-	limit.Parent = panel
-	local title = caption(panel, "Title", "Лобби", 16, 0, UDim2.fromOffset(90, 50), 24, View.Text)
-	title.Font = Enum.Font.GothamBold
-	local hostName = caption(panel, "Host", "", 110, 0, UDim2.new(1, -210, 0, 50), 14, muted)
-	local count = caption(panel, "Count", "", 0, 0, UDim2.fromOffset(82, 50), 17, View.Gold)
-	count.Position = UDim2.new(1, -98, 0, 0)
-	count.TextXAlignment = Enum.TextXAlignment.Right
-	local modes = View.frame(panel, "Modes", UDim2.new(), UDim2.new())
-	modes.BackgroundTransparency = 1
-	local choices: {{button: TextButton, name: TextLabel, detail: TextLabel, seal: Frame, border: UIStroke, check: TextLabel}} = {}
-	for index, map in Battlefields.Cards do
-		local id = map.Id
-		local choice = button(modes, id, 0, 0)
-		choice.AnchorPoint = Vector2.zero
-		choice.LayoutOrder = index
-		local border = View.rim(choice, View.Brass, 1.5)
-		local seal = laneSeal(choice, map.Lanes)
-		local name = caption(choice, "MapName", map.Name, 0, 0, UDim2.new(), 18, View.Text)
-		name.Font = Enum.Font.GothamBold
-		View.fit(name, 18)
-		local detail = caption(choice, "Details", map.Details, 0, 0, UDim2.new(), 14, muted)
-		View.fit(detail, 14)
-		local selected = caption(choice, "Selected", "✓", 0, 0, UDim2.fromOffset(20, 22), 17, View.Gold)
-		selected.Position = UDim2.new(1, -25, .5, -21)
-		choice.Activated:Connect(function()
-			if remote:GetAttribute("Host") == player.UserId then remote:FireServer("Mode", id) end
-		end)
-		table.insert(choices, {button = choice, name = name, detail = detail, seal = seal, border = border, check = selected})
-	end
-	local list = Instance.new("ScrollingFrame")
-	list.Name = "Teams"
-	list.BackgroundTransparency = 1
-	list.BorderSizePixel = 0
-	list.ScrollBarThickness = 4
-	list.ScrollingDirection = Enum.ScrollingDirection.Y
-	list.Parent = panel
-	local footer = View.frame(panel, "Footer", UDim2.new(1, -32, 0, 46), UDim2.new())
-	footer.BackgroundTransparency = 1
-	local start = button(footer, "StartMatch", 182, 46)
-	start.Position = UDim2.fromScale(1, .5)
-	start.BackgroundColor3 = View.Gold
-	start.TextColor3 = View.Background
-	start.Text = "Начать матч"
-	start.Font = Enum.Font.GothamBold
-	start.Activated:Connect(function() remote:FireServer("Start") end)
-	local waiting = caption(footer, "Waiting", "", 0, 0, UDim2.fromScale(1, 1), 15, muted)
-	waiting.TextXAlignment = Enum.TextXAlignment.Center
+	limit.MaxSize, limit.MinSize = Vector2.new(504,48),Vector2.new(0,32)
+	limit.Parent = message
+	View.round(message)
+	local trim = View.rim(message,View.Brass,1.4)
+	local text = View.label(message,"Hint",UDim2.fromScale(.92,.72),middle,18)
+	text.AnchorPoint, text.TextColor3 = center,cream
+	View.fit(text,18)
+	local practice = Instance.new("TextButton")
+	practice.Name = "Solo"
+	practice.AnchorPoint = Vector2.new(1,1)
+	practice.Position = UDim2.fromScale(.985,.965)
+	practice.Size = UDim2.new(.18,0,0,44)
+	practice.BackgroundColor3 = View.Ink
+	practice.Font = Enum.Font.GothamBold
+	practice.TextColor3 = cream
+	practice.Text = "Играть одному"
+	practice.TextScaled = true
+	local cap = Instance.new("UITextSizeConstraint")
+	cap.MaxTextSize, cap.Parent = 16,practice
+	local max = Instance.new("UISizeConstraint")
+	max.MaxSize, max.Parent = Vector2.new(174,44),practice
+	View.round(practice,10)
+	View.rim(practice,View.Gold,1.5)
+	practice.Visible = false
+	practice.Activated:Connect(function() solo:FireServer() end)
+	practice.Parent = gui
+	gui.Parent = playerGui
 
-	local columns: {Frame} = {}
-	local rows: {{name: TextLabel, control: TextButton, value: any}} = {}
-	local rowHeight = 50
-	local teamHeight = 36 + capacity * rowHeight
-	for side, team in Config.Teams do
-		local column = View.frame(list, team.Id, UDim2.new(), UDim2.new())
-		column.BackgroundTransparency = 1
-		table.insert(columns, column)
-		local stripe = View.frame(column, "Accent", UDim2.new(1, 0, 0, 2), UDim2.new())
-		stripe.BackgroundColor3 = team.Color
-		caption(column, "TeamName", team.DisplayName, 8, 5, UDim2.new(1, -16, 0, 30), 16, team.Color)
-		for n = 1, capacity do
-			local slot = (side - 1) * capacity + n
-			local cell = View.frame(column, "Slot" .. slot, UDim2.new(1, 0, 0, rowHeight - 4), UDim2.fromOffset(0, 36 + (n - 1) * rowHeight))
-			cell.BackgroundColor3 = Color3.fromRGB(26, 37, 53)
-			View.round(cell, 6)
-			local name = caption(cell, "Member", "", 12, 0, UDim2.new(1, -24, 1, 0), 15, View.Text)
-			local control = button(cell, "Manage", 92, 40)
-			control.BackgroundColor3 = Color3.fromRGB(47, 60, 74)
-			local row = { name = name, control = control, value = nil :: any }
-			rows[slot] = row
-			control.Activated:Connect(function()
-				local value = row.value
-				if typeof(value) == "number" then
-					remote:FireServer("Kick", slot, value)
-				else
-					remote:FireServer(if value == false then "Open" else "Close", slot)
-				end
-			end)
+	local scene: Folder? = nil
+	local seals: {[string]: Ring} = {}
+	local pointer = View.frame(gui,"You",size(12,12),middle)
+	pointer.BackgroundColor3 = cream
+	pointer.AnchorPoint, pointer.Rotation, pointer.Visible = center,45,false
+	pointer.ZIndex = 3
+	View.rim(pointer,View.Ink,2)
+	local function placeSigns()
+		local camera = workspace.CurrentCamera
+		if not camera then return end
+		local viewport = camera.ViewportSize
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			local screen, visible = camera:WorldToScreenPoint(root.Position + v(0,4.4,0))
+			pointer.Visible = visible and (lobby:GetAttribute("Visitors") or 0) > 1
+			pointer.Position = size(math.floor(screen.X),math.floor(screen.Y))
+		else
+			pointer.Visible = false
+		end
+		for _, ring in seals do
+			local screen = camera:WorldToScreenPoint(ring.anchor)
+			local width = math.clamp(viewport.Y*.34, math.min(156,viewport.X*.30), 288)
+			local height = math.floor(width*.253)
+			ring.panel.Size = size(width,height)
+			ring.panel.Position = size(math.floor(screen.X),math.floor(screen.Y))
 		end
 	end
-
-	local function layout()
-		-- Keep the mode buttons and Start fixed. Only the team list scrolls,
-		-- even on a short landscape phone with the Roblox bar above the panel.
-		local touch = Input.PreferredInput == Enum.PreferredInput.Touch
-		local compact = panel.AbsoluteSize.Y < 488
-		local stacked = panel.AbsoluteSize.X < 560 and panel.AbsoluteSize.Y >= 360
-		local showSeal = if stacked then panel.AbsoluteSize.X >= 300 else panel.AbsoluteSize.X >= 790
-		local textLeft = if showSeal then 59 else 10
-		local header = if compact then 36 else 52
-		local cardHeight = if compact then 50 else 64
-		local cardsHeight = if stacked then #choices * cardHeight + (#choices-1)*8 else cardHeight
-		local top = header + cardsHeight + (if compact then 8 else 14)
-		local bottom = if compact then 56 else 66
-		title.TextSize = if compact then 19 else 24
-		title.Size = UDim2.fromOffset(90, header)
-		hostName.Size = UDim2.new(1, -210, 0, header)
-		count.Size = UDim2.fromOffset(82, header)
-		modes.Position = UDim2.fromOffset(16, header)
-		modes.Size = UDim2.new(1, -32, 0, cardsHeight)
-		for index, card in choices do
-			card.button.Size = if stacked then UDim2.new(1, 0, 0, cardHeight) else UDim2.new(1/#choices, -8, 1, 0)
-			card.button.Position = if stacked then UDim2.fromOffset(0, (index-1) * (cardHeight+8))
-				else UDim2.new((index-1)/#choices, (index-1)*4, 0, 0)
-			card.seal.Visible = showSeal
-			card.name.Position = UDim2.new(0, textLeft, .5, -21)
-			card.name.Size = UDim2.new(1, -textLeft - 29, 0, 23)
-			card.detail.Position = UDim2.new(0, textLeft, .5, 2)
-			card.detail.Size = UDim2.new(1, -textLeft - 10, 0, 18)
+	local function show()
+		local visible = player:GetAttribute("InVillage") == true
+		gui.Enabled = visible
+		if not visible then
+			if scene then
+				Run:UnbindFromRenderStep("VillageBanners")
+				for _, ring in seals do ring.panel:Destroy() end
+				scene:Destroy()
+				scene = nil
+				table.clear(seals)
+			end
+			return
 		end
-		list.Position = UDim2.fromOffset(16, top)
-		list.Size = UDim2.new(1, -32, 1, -top - bottom)
-		footer.Position = UDim2.new(0, 16, 1, -bottom / 2 - 23)
-		start.Size = if stacked then UDim2.fromScale(1, 1) else UDim2.fromOffset(182, 46)
-		for _, row in rows do
-			row.control.Size = UDim2.fromOffset(92, if touch then 44 else 40)
-			row.name.TextSize = if touch then 13 else 15
+		if scene then return end
+		local folder = Instance.new("Folder")
+		folder.Name = "LobbyVillage"
+		scene = folder
+		for _, card in Cards do
+			local pad = Config.Pads[card.Id]
+			if not pad then continue end
+			local ring = seal(folder,gui,card.Id,pad.Offset,pad.Radius,pad.Color)
+			ring.heading.Text = card.Name
+			seals[card.Id] = ring
 		end
-		for side, column in columns do
-			column.Size = if stacked then UDim2.new(1, -6, 0, teamHeight) else UDim2.new(.5, -9, 0, teamHeight)
-			column.Position = if stacked then UDim2.fromOffset(0, (side - 1) * (teamHeight + 12))
-				else UDim2.new((side - 1) * .5, (side - 1) * 6, 0, 0)
-		end
-		list.CanvasSize = UDim2.fromOffset(0, if stacked then teamHeight * 2 + 12 else teamHeight)
+		folder.Parent = workspace
+		Run:BindToRenderStep("VillageBanners", Enum.RenderPriority.Camera.Value + 2, placeSigns)
+		Village.build(folder,Config.Origin)
 	end
-
-	local function displayName(userId: number): string
-		local member = Players:GetPlayerByUserId(userId)
-		return if member then member.DisplayName else tostring(userId)
-	end
-	local function render()
-		local host = remote:GetAttribute("Host")
-		local owns = host == player.UserId
-		hostName.Text = if owns then "Ты — хост" elseif typeof(host) == "number" then "Хост · " .. displayName(host) else ""
-		local selected = remote:GetAttribute("Mode") or Battlefields.DefaultMode
-		for _, card in choices do
-			local current = selected == card.button.Name
-			card.button.Interactable = owns and not current
-			card.button.AutoButtonColor = owns and not current
-			card.button.BackgroundColor3 = if current then Color3.fromRGB(51, 45, 38) else slate
-			card.border.Enabled = current
-			card.check.Visible = current
-			card.name.TextColor3 = if current then View.Gold else View.Text
-		end
-		local arena=selected=="Arena"
-		for side,column in columns do
-			local heading=column:FindFirstChild("TeamName") :: TextLabel
-			heading.Text=if arena then (if side==1 then "Каждый за себя  ·  30 уровень" else "Побеждает лучший по убийствам") else Config.Teams[side].DisplayName
-			heading.TextColor3=if arena then View.Gold else Config.Teams[side].Color
-			if not heading:FindFirstChildOfClass("UITextSizeConstraint") then View.fit(heading,16) end
-			local accent=column:FindFirstChild("Accent") :: Frame
-			accent.BackgroundColor3=heading.TextColor3
-		end
-		local occupied = 0
-		for slot, row in rows do
-			local value = remote:GetAttribute("Slot" .. slot)
-			row.value = value
-			local control = row.control
-			control.Visible = owns and value ~= player.UserId
-			row.name.Size = UDim2.new(1, if control.Visible then -120 else -24, 1, 0)
-			if typeof(value) == "number" then
-				occupied += 1
-				row.name.Text = displayName(value) .. (if value == host then "  ·  Хост" elseif value == player.UserId then "  ·  Ты" else "")
-				row.name.TextColor3 = View.Text
-				control.Text = "Исключить"
-				control.TextColor3 = Color3.fromRGB(247, 166, 153)
-			else
-				row.name.Text = if value == false then "Слот закрыт" else "Свободно"
-				row.name.TextColor3 = muted
-				control.Text = if value == false then "Открыть" else "Закрыть"
-				control.TextColor3 = View.Text
+	player:GetAttributeChangedSignal("InVillage"):Connect(show)
+	show()
+	local nextTick = 0
+	Run.Heartbeat:Connect(function()
+		if not scene or os.clock() < nextTick then return end
+		nextTick = os.clock()+.1
+		local selected = player:GetAttribute("QueueMode")
+		local status = player:GetAttribute("QueueStatus")
+		local now = workspace:GetServerTimeNow()
+		local hint = "Войди в круг, чтобы найти матч"
+		local accent = View.Brass
+		for _, card in Cards do
+			local id = card.Id
+			local ring = seals[id]
+			if not ring then continue end
+			local count = (lobby:GetAttribute("Count"..id) or 0) :: number
+			local deadline = lobby:GetAttribute("Ends"..id)
+			local seconds = if typeof(deadline)=="number" then math.max(0,math.ceil(deadline-now)) else nil
+			local color = Config.Pads[id].Color
+			local active = selected == id
+			local detail = if seconds then "Старт через "..seconds.." с" elseif id == "SingleLane" then "Одна линия" else "Каждый за себя"
+			ring.details.Text = string.format("%s  ·  %d/%d",detail,count,capacity)
+			ring.edge.Transparency = if active then 0 else .15+.12*math.sin(now*2.5)
+			ring.face.Color = View.Ink:Lerp(color,if active then .37 else .15)
+			ring.border.Thickness = if active then 3 else 1.7
+			if active then
+				accent = color
+				hint = (if seconds then "Старт через "..seconds.." с" else "Ищем игроков").."  ·  Для отмены выйди из круга"
 			end
 		end
-		count.Text = string.format("%d / %d", occupied, #rows)
-		start.Interactable=not arena or occupied>=2
-		start.Text=if arena and occupied<2 then "Нужно 2 игрока" else "Начать матч"
-		start.BackgroundColor3=if start.Interactable then View.Gold else muted
-		start.Visible = owns
-		waiting.Visible = not owns
-		waiting.Text = "Ждём старта матча"
-	end
-	local connections: {RBXScriptConnection} = {}
-	local function update()
-		gui.Enabled=remote:GetAttribute("Started")~=true
-		if not gui.Enabled then return end
-		render()
-	end
-	table.insert(connections, remote.AttributeChanged:Connect(update))
-	table.insert(connections, Players.PlayerAdded:Connect(render))
-	table.insert(connections, panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout))
-	table.insert(connections, Input:GetPropertyChangedSignal("PreferredInput"):Connect(layout))
-	layout()
-	update()
+		if status == "Departing" then hint = "Подключаемся к серверу…"
+		elseif status == "Gathering" then hint = "Ждём подключения участников…"
+		elseif status == "Retry" then hint = "Переход не удался. Выйди из круга и зайди снова"
+		elseif status == "Busy" then hint = "В Studio уже идёт матч" end
+		practice.Visible = not status and selected == "SingleLane" and lobby:GetAttribute("CountSingleLane") == 1
+		text.Text, trim.Color = hint,accent
+	end)
 end
 return Lobby
