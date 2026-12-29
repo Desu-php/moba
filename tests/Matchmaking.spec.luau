@@ -8,7 +8,7 @@ local function allocate(): string
 	return "match-" .. serial
 end
 local function request(id: number, suffix: string?): Request
-	return {user = id, token = "s" .. id .. (suffix or "")}
+	return {users = {id}, token = "s" .. id .. (suffix or "")}
 end
 local function step(state: Queue.State?, n: number, now: number, active: {Request}, removed: {[string]: boolean}?): Queue.State
 	return Queue.reduce(state, n, now, active, removed or {}, allocate)
@@ -99,4 +99,90 @@ for _, batch in retry.batches do
 	end
 end
 for i = 1, 200 do assert(used[i]) end
-print("PASS Matchmaking (9 pools, multi-server, cancellations, leases, delivery, contention)")
+
+local function party(...: number): Request
+	local users = {...}
+	return {users = users, token = "p" .. table.concat(users, "-")}
+end
+
+local function together(seats: {Queue.Seat}, members: Request, sameTeam: boolean)
+	local side: number? = nil
+	local count = 0
+	for index, seat in seats do
+		if seat.token ~= members.token then continue end
+		assert(table.find(members.users, seat.user))
+		if sameTeam and side ~= nil then assert(side == index % 2) end
+		side = index % 2
+		count += 1
+	end
+	assert(count == #members.users)
+end
+
+local duo, opponents, third = party(10,11), party(20,21), party(30,31)
+-- Three people ahead of the duo. Do not take its first member as the
+-- fourth player. A compatible solo completes that match instead.
+local queued = step(nil, 4, 0, {a,b,c,duo,request(4),opponents})
+assert(#queued.batches == 2 and #queued.waiting == 0)
+together(queued.batches[2].seats, duo, true)
+together(queued.batches[2].seats, opponents, true)
+local trio = party(5,6,7)
+local bypassed = step(nil, 4, 0, {trio,duo,opponents})
+assert(#bypassed.batches == 1 and #bypassed.waiting == 3)
+together(bypassed.waiting, trio, false)
+local complete = step(bypassed, 4, 1, {trio,a})
+assert(#complete.batches == 2 and #complete.waiting == 0)
+together(complete.batches[2].seats, trio, false)
+together(step(nil, 2, 0, {duo}).batches[1].seats, duo, false)
+
+-- 3x3 needs two solos to play alongside two pairs. On Arena the same
+-- six players can immediately start a free-for-all.
+local friends = {duo,opponents,third}
+local incompatible = step(nil, 6, 0, friends)
+assert(#incompatible.batches == 0 and #incompatible.waiting == 6)
+local balanced = step(incompatible, 6, 1, {duo,opponents,third,a,b})
+assert(#balanced.batches == 1 and #balanced.waiting == 2)
+together(balanced.batches[1].seats, duo, true)
+together(balanced.batches[1].seats, opponents, true)
+together(balanced.waiting, third, false)
+local arena = Queue.reduce(nil, 6, 0, friends, {}, allocate, "Arena")
+assert(#arena.batches == 1 and arena.batches[1].committed)
+for _, p in friends do together(arena.batches[1].seats, p, false) end
+
+-- One token per party across two servers. Cancellation, lease expiry,
+-- re-reservation and delivery leave no orphan seats.
+local localPair = step(nil, 4, 0, {duo})
+local pending = step(localPair, 4, 1, {opponents})
+assert(not pending.batches[1].committed)
+local abandoned = step(pending, 4, 2, {}, {[duo.token] = true})
+local stalePair = step(pending, 4, 15, {opponents})
+for _, state in {abandoned,stalePair} do
+	assert(#state.batches == 0 and #state.waiting == 2)
+	together(state.waiting, opponents, false)
+end
+local committed = step(pending, 4, 2, {duo})
+local delivered = step(committed, 4, 3, {opponents}, {[duo.token] = true})
+assert(delivered.batches[1].committed and delivered.batches[1].id == pending.batches[1].id)
+together(delivered.batches[1].seats, duo, true)
+together(delivered.batches[1].seats, opponents, true)
+assert(#step(delivered, 4, 4, {}, {[opponents.token] = true}).batches == 0)
+assert(not pending.batches[1].committed)
+
+-- A conflicting stale seat, a duplicate, an over-size party or a full
+-- MemoryStore record cannot silently turn a group request into a solo.
+local conflict = step(nil, 4, 0, {request(11),duo,party(3,3),party(4,5,6,7,8)})
+assert(#conflict.batches == 0 and #conflict.waiting == 1 and conflict.waiting[1].user == 11)
+local crowd: {Request} = {}
+for i = 1,127 do table.insert(crowd, request(i)) end
+table.insert(crowd, party(128,129))
+local limited = step(nil, 10, 0, crowd)
+assert(#limited.batches == 12 and #limited.waiting == 7)
+for _, seat in limited.waiting do assert(seat.user <= 127) end
+local pairsOnly: {Request} = {}
+for i = 1, 128, 2 do table.insert(pairsOnly, party(i,i+1)) end
+local jammed = step(nil, 6, 0, pairsOnly)
+assert(#jammed.batches == 0 and #jammed.waiting % 2 == 0 and #jammed.waiting <= 122)
+local opened = step(jammed, 6, 1, {request(129),request(130)})
+assert(#opened.batches == 1)
+together(opened.batches[1].seats, pairsOnly[1], true)
+together(opened.batches[1].seats, pairsOnly[2], true)
+print("PASS Matchmaking (9 pools, cross-server party delivery, team packing, cancellations, leases, contention)")

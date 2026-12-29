@@ -1,6 +1,7 @@
 --!strict
 -- Build tests/rounds.project.json, run Studio Server & Clients with two clients.
--- Uses the real draft and arena deadlines. No shortened timer in production.
+-- For four clients, build with --party and ExecuteMultiplayerTestAsync(4, "PartyTest").
+-- Only the QA copies made by round-training-qa.mjs shorten the Arena clock.
 assert(game:GetService("RunService"):IsStudio())
 local Players = game:GetService("Players")
 local Storage = game:GetService("ReplicatedStorage")
@@ -60,8 +61,8 @@ local function visitor(p: Player): boolean
 	return p:GetAttribute("InVillage") == true and m ~= nil and m:GetAttribute("VillageVisitor") == true
 		and root ~= nil and root:IsA("BasePart") and not root.Anchored and Teams.IsSpawnReady(p)
 end
-local function enter(p: Player, mode: string, x: number)
-	local pad = assert(Valley.Pads[mode.."2"])
+local function enter(p: Player, mode: string, x: number, size: number?)
+	local pad = assert(Valley.Pads[mode..tostring(size or 2)])
 	assert(p.Character):PivotTo(CFrame.new(Valley.Origin + pad.Offset + Vector3.new(x,4,0)))
 end
 local function remotes(): number
@@ -82,6 +83,110 @@ end
 local test = game:GetService("StudioTestService")
 local disconnect = test:GetTestArgs()=="RoundLeave"
 local checkDraftExit = test:GetTestArgs()=="RoundSeries"
+local partyTest = test:GetTestArgs()=="PartyTest"
+
+local function runParties()
+	waitFor("four local clients", 120, function()
+		local all = Players:GetPlayers()
+		if #all ~= 4 or not Match.GetState() then return false end
+		for _, p in all do if not replies[p] or not visitor(p) then return false end end
+		return true
+	end)
+	local state = assert(Match.GetState())
+	local replica = Storage:WaitForChild("SurvivalState")
+	local players = Players:GetPlayers()
+	local arrivals = Teams.Roster().members
+	table.sort(players, function(a, b) return arrivals[a.UserId].arrival < arrivals[b.UserId].arrival end)
+	local a,b,c,d = players[1],players[2],players[3],players[4]
+	-- Each duo would be divided by the original alternating arrival order.
+	for i,p in players do
+		assert(game.PlaceId == 0 and p.UserId < 0, "Local simulated users only")
+		p:SetAttribute("TestParty", if i <= 2 then "duo1" else "duo2")
+	end
+	local function waiting(p: Player, count: number): boolean
+		return p:GetAttribute("QueueStatus") == "Searching" and p:GetAttribute("QueueCount") == count
+			and (p:GetAttribute("QueueMessage") ~= nil) == (count == 1)
+	end
+	enter(a,"Arena",-1.5)
+	enter(c,"Arena",1.5)
+	waitFor("two incomplete duos", 8, function() return waiting(a,1) and waiting(c,1) end)
+	task.wait(Valley.PollInterval * 3)
+	check("two half parties cannot fill a duel", state.phase == "WaitingForPlayers"
+		and waiting(a,1) and waiting(c,1) and visitor(b) and visitor(d))
+	command(a,"Leave",1)
+	waitFor("first cancellation", 5, function() return visitor(a) end)
+	check("unrelated party still waiting", waiting(c,1))
+	command(c,"Leave",1)
+	waitFor("second cancellation", 5, function() return visitor(c) end)
+
+	enter(a,"SingleLane",-3,4)
+	enter(b,"SingleLane",-1,4)
+	waitFor("one atomic duo in search", 8, function() return waiting(a,2) and waiting(b,2) end)
+	command(b,"Leave",1)
+	waitFor("both unanchored", 5, function() return visitor(a) and visitor(b) end)
+	check("cancelling either player releases the duo", not a:GetAttribute("QueueStatus") and not b:GetAttribute("QueueStatus"))
+
+	enter(a,"SingleLane",-1,4)
+	enter(b,"Arena",1,4)
+	waitFor("different party formats", 8, function()
+		return a:GetAttribute("QueueStatus") == "Searching"
+			and b:GetAttribute("QueueStatus") == "Searching" and a:GetAttribute("QueueMessage") and b:GetAttribute("QueueMessage")
+	end)
+	check("different choices block both requests", state.phase=="WaitingForPlayers" and a:GetAttribute("QueueMode") ~= b:GetAttribute("QueueMode"))
+	command(a,"Leave",1)
+	waitFor("retry after mismatch", 5, function() return visitor(a) and visitor(b) end)
+	enter(a,"SingleLane",-1,4)
+	enter(b,"SingleLane",1,4)
+	waitFor("queued before party change", 8, function() return waiting(a,2) and waiting(b,2) end)
+	b:SetAttribute("TestParty","")
+	waitFor("party change releases old ticket", 5, function() return visitor(a) and visitor(b) end)
+	check("no leftover solo after a party change", state.phase=="WaitingForPlayers" and visitor(c) and visitor(d))
+	b:SetAttribute("TestParty","duo1")
+	local firstSide = nil :: string?
+	for index,mode in {"SingleLane","SingleLane","Arena"} do
+		if index ~= 2 then
+			enter(a,mode,-3,4)
+			enter(c,mode,1,4)
+			waitFor("partial parties "..index, 8, function() return waiting(a,1) and waiting(c,1) end)
+			enter(d,mode,3,4)
+			waitFor("only one party submitted "..index, 8, function()
+				return waiting(a,1) and waiting(c,2) and waiting(d,2)
+			end)
+			enter(b,mode,-1,4)
+		end
+		waitFor("four-player draft "..index, Config.LoadingSeconds+10, function()
+			return state.roundId == index and state.phase == "SelectingHeroes" and replica:GetAttribute("DraftEnds")
+		end)
+		check("exact four players "..index, Teams.MatchMode() == mode and Teams.Count() == 4 and Teams.ExpectedPlayers() == 4)
+		for i,hero in {"OrangeNinja","Sasuke","Neji","Kakashi"} do command(players[i],"Confirm",index,hero) end
+		waitFor("party combat "..index, Config.LoadingSeconds+PreparationTime+10, function() return state.phase == "InProgress" end)
+		for i,p in players do
+			check("active and out of queue "..p.Name, Teams.IsParticipant(p) and p:GetAttribute("HeroChosenRound") == index
+				and not p:GetAttribute("QueueStatus") and not p:GetAttribute("InVillage"))
+			for j=i+1,#players do
+				local enemy = mode == "Arena" or (i <= 2 and j > 2)
+				check("sides "..i.."/"..j.." round "..index, Teams.IsEnemy(assert(p.Character),assert(players[j].Character)) == enemy)
+			end
+		end
+		if mode == "SingleLane" then
+			firstSide = firstSide or a:GetAttribute("TeamId") :: string
+			check("stable team on replay "..index, firstSide == a:GetAttribute("TeamId"))
+			Bases.Destroyed:Fire(c:GetAttribute("TeamId"), index)
+		end
+		waitFor("all four results "..index, Arena.Duration+10, function()
+			local result = replica:FindFirstChild("Results")
+			return state.phase == "Finished" and result and #result:GetChildren() == 4
+		end)
+		check("unanimous rematch offered "..index, replica:GetAttribute("ReplayRequired") == 4 and replica:GetAttribute("ReplayAvailable"))
+		for _,p in players do command(p,if index == 1 then "Replay" else "Village",index) end
+		if index ~= 1 then
+			waitFor("both parties back", 30, function()
+				return state.phase == "WaitingForPlayers" and visitor(a) and visitor(b) and visitor(c) and visitor(d)
+			end)
+		end
+	end
+	check("two duos returned after three rounds", #Players:GetPlayers() == 4 and state.roundId == 4 and not replica:FindFirstChild("Results"))
+end
 
 local function run()
 	waitFor("two clients", 120, function()
@@ -319,16 +424,16 @@ local function run()
 	end
 	keep:Destroy()
 end
-local ok, failure = xpcall(run, function(message) return debug.traceback(tostring(message), 2) end)
+local ok, failure = xpcall(if partyTest then runParties else run, function(message) return debug.traceback(tostring(message), 2) end)
 driver:Destroy()
 if ok then
 	workspace:SetAttribute("RoundTestsPassed", count)
-	print("[RoundTests] ALL PASS: "..count..(if disconnect then " departure checks" else " Valley, Valley, Arena, Valley checks"))
+	print("[RoundTests] ALL PASS: "..count..(if partyTest then " party checks" elseif disconnect then " departure checks" else " Valley, Valley, Arena, Valley checks"))
 else
 	workspace:SetAttribute("RoundTestsFailed", tostring(failure))
 	warn("[RoundTests] FAILED after "..count..": "..tostring(failure))
 end
 
-if disconnect or checkDraftExit or test:GetTestArgs() == "RoundTests" then
+if partyTest or disconnect or checkDraftExit or test:GetTestArgs() == "RoundTests" then
 	test:EndTest(if ok then "PASS "..count else "FAIL "..count.." "..tostring(failure))
 end

@@ -30,6 +30,9 @@ end
 driver.OnClientEvent:Connect(function(id: number, action: string, roundId: number, value: string?)
 	if action == "Highlight" or action == "Confirm" then
 		selection:FireServer(value, roundId, action)
+	elseif action == "Leave" then
+		local leave = state:WaitForChild("HostLobby"):WaitForChild("Leave") :: RemoteEvent
+		leave:FireServer()
 	elseif action == "Buy" then
 		-- Duplicate transaction ID must not repeat the debit.
 		for _ = 1, 2 do shop:FireServer(1, "IronBlade", roundId) end

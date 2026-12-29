@@ -1,0 +1,100 @@
+--!nocheck
+-- Two game servers share the same in-memory map and a controllable clock.
+local now, serial = 0, 0
+local records, calls = {}, {}
+local beforeRetry, beforeReply
+local map = {}
+function map:UpdateAsync(key, transform, ttl)
+	assert(ttl == 60)
+	transform(records[key])
+	if beforeRetry then beforeRetry(); beforeRetry = nil end
+	records[key] = transform(records[key])
+	if beforeReply then beforeReply(); beforeReply = nil end
+	return records[key]
+end
+local function server()
+	local players = {}
+	local services = {
+		Players = players,
+		ReplicatedStorage = {WaitForChild = function()
+			return {Config={MatchSizes="../src/shared/Config/MatchSizes"}, Game={Matchmaking="../src/shared/Game/Matchmaking"}}
+		end},
+		HttpService = {GenerateGUID = function() serial += 1; return "token-" .. serial end},
+		MemoryStoreService = {GetHashMap = function(_, key) assert(key == "VillageMatchV2/123"); return map end},
+		RunService = {IsStudio = function() return false end},
+	}
+	local game = {PlaceId = 123, GetService = function(_, name) return services[name] end}
+	local workspace = {GetServerTimeNow = function() return now end}
+	local task = {spawn = function(fn, ...) fn(...) end}
+	local queue = (function()
+		-- MODULE CrossServerQueue
+	end)()
+	local function player(id) return {Parent = players, UserId = id} end
+	local coordinator = queue.new(function(mode, group, users, id)
+		table.insert(calls, {mode=mode, group=group, users=users, id=id})
+	end, function(p, count) p.count = count end, function(members)
+		for _, p in members do if p.invalid then return false end end
+		return true
+	end)
+	return coordinator, player
+end
+local a, first = server()
+local b, second = server()
+local one, two, three, four = first(1), first(2), second(3), second(4)
+local five, six = first(5), first(6)
+local function poll(queue, t) now = t; queue:step(now) end
+local lane = "SingleLane"
+assert(not a:joinGroup({},lane,4) and not a:joinGroup({one,one},lane,4))
+assert(not a:joinGroup({one,three},lane,4) and not a:joinGroup({one,two,five},lane,2))
+assert(a:joinGroup({one,two},lane,4) and b:joinGroup({three,four},lane,4))
+poll(a,0)
+assert(a:joinGroup({two,one},lane,4)) -- idempotent even if GetPlayers changed order
+poll(b,1)
+assert(#calls == 0 and one.count == 2 and two.count == 2)
+poll(a,3)
+assert(#calls == 1 and one.count == 4 and two.count == 4)
+poll(a,6) -- ack receipt before the other server reads its reservation
+poll(b,7)
+assert(#calls == 2 and calls[1].id == calls[2].id)
+for i, call in calls do
+	assert(call.mode == lane and #call.group == 2)
+	assert(table.concat(call.users, ",") == "1,3,2,4")
+	assert(call.group[1].UserId == call.users[i] and call.group[2].UserId == call.users[i+2])
+end
+poll(b,10)
+assert(#records["SingleLane/4"].batches == 0 and #calls == 2)
+
+-- Cancellation after a committed write must not dispatch the surviving
+-- local pair alone. It retries as a unit against another pair.
+assert(a:joinGroup({one,two},lane,4) and a:joinGroup({five,six},lane,4))
+beforeReply = function() a:leave(two) end
+poll(a,13)
+assert(#calls == 2)
+poll(a,16)
+assert(#records["SingleLane/4"].waiting == 2)
+assert(b:joinGroup({three,four},lane,4))
+poll(b,17)
+poll(a,19)
+poll(b,20)
+assert(#calls == 4 and calls[3].id == calls[4].id and calls[3].id ~= calls[1].id)
+assert(table.concat(calls[3].users, ",") == "5,3,6,4")
+
+-- Re-check both during UpdateAsync retries and after a successful reply.
+assert(a:joinGroup({one,two},"Arena",2))
+beforeRetry = function() two.invalid = true end
+poll(a,22)
+assert(#calls == 4 and #records["Arena/2"].batches == 0)
+a:leave(two)
+two.invalid = nil
+assert(a:joinGroup({one,two},"Arena",2))
+beforeReply = function() one.invalid = true end
+poll(a,25)
+assert(#calls == 4)
+a:leave(one)
+one.invalid = nil
+poll(a,28)
+assert(#records["Arena/2"].batches == 0)
+assert(a:join(one,"Arena",2) and a:join(two,"Arena",2))
+poll(a,31)
+assert(#calls == 5 and #calls[5].group == 2 and calls[5].mode == "Arena")
+print("PASS CrossServerQueue (two villages, full manifest, membership changes, cancellation, retries)")

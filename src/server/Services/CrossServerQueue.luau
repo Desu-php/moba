@@ -11,9 +11,10 @@ type Pool = {
 	mode: string, size: number, key: string, nextPoll: number, busy: boolean, errors: number,
 	cancelled: {[string]: number}, state: Matchmaking.State?,
 }
-type Search = {player: Player, token: string, pool: Pool, count: number, status: string?}
+type Search = {members: {Player}, request: Matchmaking.Request, pool: Pool, order: number, count: number, status: string?}
 type MatchCallback = (string, {Player}, {number}, string) -> ()
 type UpdateCallback = (Player, number, string?) -> ()
+type Validator = ({Player}) -> boolean
 local Queue = {}
 
 local function guid(): string
@@ -22,22 +23,30 @@ end
 
 -- One coordinator per lobby. Batch all its players into a single operation
 -- per active mode/size. No calls for idle pools, no network work on Heartbeat.
-function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
+function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup: Validator?)
 	local pools: {[string]: Pool} = {}
 	local searches: {[Player]: Search} = {}
+	local order = 0
 	local coordinator = {}
 
+	local function current(search: Search): boolean
+		for _, member in search.members do
+			if searches[member] ~= search or member.Parent ~= Players then return false end
+		end
+		return not validGroup or validGroup(search.members)
+	end
+
 	local function notify(search: Search, count: number, status: string?)
-		if searches[search.player] ~= search or (search.count == count and search.status == status) then return end
+		if searches[search.members[1]] ~= search or (search.count == count and search.status == status) then return end
 		search.count, search.status = count, status
-		onUpdate(search.player, count, status)
+		for _, member in search.members do onUpdate(member, count, status) end
 	end
 
 	function coordinator:leave(player: Player)
 		local search = searches[player]
 		if not search then return end
-		searches[player] = nil
-		search.pool.cancelled[search.token] = workspace:GetServerTimeNow() + 45
+		for _, member in search.members do searches[member] = nil end
+		search.pool.cancelled[search.request.token] = workspace:GetServerTimeNow() + 45
 	end
 
 	function coordinator:clear()
@@ -50,21 +59,39 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 		end
 	end
 
-	function coordinator:join(player: Player, mode: string, size: number): boolean
-		if player.Parent ~= Players or not Sizes.valid(mode, size) then return false end
+	function coordinator:joinGroup(members: {Player}, mode: string, size: number): boolean
+		if #members == 0 or not Sizes.valid(mode, size) or #members > size then return false end
+		local users: {number} = {}
+		for _, member in members do
+			if member.Parent ~= Players or table.find(users, member.UserId) then return false end
+			table.insert(users, member.UserId)
+		end
+		if validGroup and not validGroup(members) then return false end
 		local key = mode .. "/" .. size
-		local current = searches[player]
-		if current and current.pool.key == key then return true end
-		self:leave(player)
+		local previous = searches[members[1]]
+		if previous and previous.pool.key == key and #previous.members == #members then
+			local same = true
+			for _, member in members do
+				if searches[member] ~= previous then same = false; break end
+			end
+			if same then return true end
+		end
+		for _, member in members do self:leave(member) end
 		if not pools[key] then
 			pools[key] = {key = key, mode = mode, size = size, cancelled = {}, busy = false, nextPoll = 0, errors = 0}
 		end
 		local pool = pools[key]
 		if pool.nextPoll == math.huge then pool.nextPoll = 0 end
-		local search: Search = {player = player, token = guid(), pool = pool, count = 0}
-		searches[player] = search
-		notify(search, 1, nil)
+		order += 1
+		local search: Search = {members = table.clone(members), request = {users = users, token = guid()},
+			pool = pool, order = order, count = 0}
+		for _, member in members do searches[member] = search end
+		notify(search, #members, nil)
 		return true
+	end
+
+	function coordinator:join(player: Player, mode: string, size: number): boolean
+		return self:joinGroup({player}, mode, size)
 	end
 
 	local function consume(pool: Pool, state: Matchmaking.State, owned: {[string]: Search})
@@ -73,32 +100,41 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 		for _, batch in state.batches do
 			local users: {number}, group: {Player} = {}, {}
 			local cancelled = false
+			local selected: {[string]: Search} = {}
 			for _, seat in batch.seats do
 				counts[seat.token] = #batch.seats
 				table.insert(users, seat.user)
 				local search = owned[seat.token]
-				if not search then continue end
-				if searches[search.player] ~= search or search.player.Parent ~= Players then
-					cancelled = true
+				if not search then
+					if pool.cancelled[seat.token] then cancelled = true end
 					continue
 				end
-				table.insert(group, search.player)
+				local index = table.find(search.request.users, seat.user)
+				if not index then cancelled = true; continue end
+				selected[seat.token] = search
+				table.insert(group, search.members[index])
 			end
 			if batch.committed and #group > 0 then
+				for token, search in selected do
+					if not current(search) then
+						cancelled = true
+						selected[token] = nil
+					end
+				end
 				-- The response can cross a cancellation. Never send the remaining
 				-- local players into a match we already know cannot fill.
 				local retry = cancelled or (not studio and batch.committed <= workspace:GetServerTimeNow())
-				for _, player in group do
-					if not retry then notify(searches[player], pool.size, nil) end
-					coordinator:leave(player)
-					if retry then coordinator:join(player, pool.mode, pool.size) end
+				for _, search in selected do
+					if not retry then notify(search, pool.size, nil) end
+					coordinator:leave(search.members[1])
+					if retry then coordinator:joinGroup(search.members, pool.mode, pool.size) end
 				end
 				if not retry then onMatch(pool.mode, group, users, batch.id) end
 			end
 		end
 		for token, search in owned do
 			local count = counts[token]
-			notify(search, count or 1, if count then nil else "Очередь занята. Повторяем поиск")
+			notify(search, math.min(pool.size, count or #search.members), if count then nil else "Очередь занята. Повторяем поиск")
 		end
 	end
 
@@ -110,7 +146,7 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 		local owned: {[string]: Search} = {}
 		for _, search in searches do
 			if search.pool == pool then
-				owned[search.token] = search
+				owned[search.request.token] = search
 			end
 		end
 		if not next(owned) and not next(removed) then
@@ -122,20 +158,23 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 			-- UpdateAsync may retry after a leave. Never renew the old token.
 			local active: {Matchmaking.Request} = {}
 			for token, search in owned do
-				if searches[search.player] == search and search.player.Parent == Players then
-					table.insert(active, {user = search.player.UserId, token = token})
+				if current(search) then
+					table.insert(active, search.request)
 				else
 					removed[token] = true
 				end
 			end
-			return Matchmaking.reduce(previous, pool.size, if studio then now else workspace:GetServerTimeNow(), active, removed, guid)
+			-- Dictionary iteration order must not pick the host or queue priority.
+			table.sort(active, function(a, b) return owned[a.token].order < owned[b.token].order end)
+			return Matchmaking.reduce(previous, pool.size, if studio then now else workspace:GetServerTimeNow(), active, removed, guid, pool.mode)
 		end
 		local ok, result = pcall(function()
 			if studio then
 				pool.state = update(pool.state)
 				return pool.state
 			end
-			local map = Memory:GetHashMap("VillageMatchV1/" .. game.PlaceId)
+			-- A V1 server would treat each member as an independent seat.
+			local map = Memory:GetHashMap("VillageMatchV2/" .. game.PlaceId)
 			return map:UpdateAsync(pool.key, update, 60)
 		end)
 		pool.busy = false
@@ -148,8 +187,8 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 		end
 		pool.errors = 0
 		pool.nextPoll = if studio then now else workspace:GetServerTimeNow() + 1.5 + math.random() * .4
-		for token in removed do pool.cancelled[token] = nil end
 		consume(pool, result, owned)
+		for token in removed do pool.cancelled[token] = nil end
 	end
 
 	function coordinator:step(now: number)
@@ -159,7 +198,6 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 			end
 		end
 	end
-	Players.PlayerRemoving:Connect(function(player) coordinator:leave(player) end)
 	return coordinator
 end
 

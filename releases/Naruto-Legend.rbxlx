@@ -4272,6 +4272,7 @@ function Lobby.Start()
 		local suggested = player:GetAttribute("SuggestedMode")
 		local hint = if player:GetAttribute("QueueMessage") then tostring(player:GetAttribute("QueueMessage"))
 			elseif busy then "В Studio уже идёт матч" elseif closest then closest.hint
+			elseif player:GetAttribute("PartyHint") then tostring(player:GetAttribute("PartyHint"))
 			elseif suggested=="Arena" then "Арена шиноби  ·  оранжевые круги справа"
 			elseif suggested=="SingleLane" then "Долина Завершения  ·  бирюзовые круги слева"
 			else "Войди в круг, чтобы найти матч"
@@ -67460,8 +67461,8 @@ local Sizes = require("../Config/MatchSizes")
 
 -- Only human players travel. Training tickets carry exactly one human
 -- plus the configured total size, including bots.
-return function(data: any, userId: number, capacity: number): (string?, number?, number?)
-	if typeof(data) ~= "table" or typeof(data.users) ~= "table" then return nil, nil, nil end
+return function(data: any, userId: number, capacity: number): (string?, number?, number?, {number}?)
+	if typeof(data) ~= "table" or typeof(data.users) ~= "table" then return nil, nil, nil, nil end
 	for _, card in Battlefields.Cards do
 		if card.Id ~= data.mode then continue end
 		local count = #data.users
@@ -67472,15 +67473,17 @@ return function(data: any, userId: number, capacity: number): (string?, number?,
 			break
 		end
 		local seen: {[number]: boolean} = {}
+		local users: {number} = {}
 		for i = 1, count do
 			local id = data.users[i]
-			if typeof(id) ~= "number" or id <= 0 or id % 1 ~= 0 or seen[id] then return nil, nil, nil end
+			if typeof(id) ~= "number" or id <= 0 or id % 1 ~= 0 or seen[id] then return nil, nil, nil, nil end
 			seen[id] = true
+			users[i] = id
 		end
-		if seen[userId] then return card.Id, count, data.training end
+		if seen[userId] then return card.Id, count, data.training, users end
 		break
 	end
-	return nil, nil, nil
+	return nil, nil, nil, nil
 end
 ]]></ProtectedString>
 </Properties>
@@ -67509,7 +67512,9 @@ return table.freeze(Queue)
 -- One atomic record per place + mode + size. No Roblox calls in the reducer.
 -- Only entries owned by the calling server have their lease renewed.
 local Matchmaking = {}
-export type Request = {user: number, token: string}
+-- The source creates one unique search token per immutable list, including
+-- solos. The same lease, acknowledgement and cancellation cover every seat.
+export type Request = {users: {number}, token: string}
 export type Seat = {user: number, token: string, untilTime: number, confirmed: boolean?}
 export type Batch = {id: string, seats: {Seat}, committed: number?}
 export type State = {waiting: {Seat}, batches: {Batch}}
@@ -67518,8 +67523,83 @@ export type State = {waiting: {Seat}, batches: {Batch}}
 local MAX_SEATS = 128
 local LEASE, ACK_WINDOW, DELIVERY = 15, 7, 35
 
+-- Try whole parties in queue order, skipping incompatible entries. Memoizing
+-- failed layouts bounds the search at #parties * (side + 1)^2 states.
+local function pick(waiting: {Seat}, size: number, arena: boolean): ({Seat}?, {Seat})
+	local parties: {{Seat}} = {}
+	local byToken: {[string]: {Seat}} = {}
+	for _, seat in waiting do
+		local party = byToken[seat.token]
+		if not party then
+			party = {}
+			byToken[seat.token] = party
+			table.insert(parties, party)
+		end
+		table.insert(party, seat)
+	end
+	local side = size / 2
+	local blocked: {[number]: boolean} = {}
+	local blueCount: {[number]: number} = {}
+	local function fit(i: number, blue: number, red: number): boolean
+		if blue + red == 0 then return true end
+		if i > #parties then return false end
+		local key = (i * (side + 1) + blue) * (side + 1) + red
+		if blocked[key] then return false end
+		local n = #parties[i]
+		-- Preserve alternating solo arrivals. An explicit 1v1 between
+		-- friends, or any party larger than a side, still shares one lobby.
+		local first, second = math.max(blue, red), math.min(blue, red)
+		for count = math.min(n, first), math.max(0, n - second), -1 do
+			if not arena and n <= side and count ~= n and count ~= 0 then continue end
+			local b = if blue >= red then count else n - count
+			if fit(i + 1, blue - b, red - (n - b)) then
+				blueCount[i] = b
+				return true
+			end
+		end
+		if fit(i + 1, blue, red) then return true end
+		blocked[key] = true
+		return false
+	end
+	if not fit(1, side, side) then
+		-- A full record of incompatible parties (e.g. duos for 3v3)
+		-- would otherwise prevent the missing solos from ever entering.
+		-- Let the newest surplus groups retry, preserving every useful size.
+		local count = #waiting
+		if count <= MAX_SEATS - size then return nil, waiting end
+		local sizes: {[number]: number} = {}
+		for _, party in parties do sizes[#party] = (sizes[#party] or 0) + 1 end
+		for i = #parties, 1, -1 do
+			if count <= MAX_SEATS - size then break end
+			local n = #parties[i]
+			if sizes[n] <= math.floor(size/n) then continue end
+			sizes[n] -= 1
+			count -= n
+			table.remove(parties, i)
+		end
+		local kept: {Seat} = {}
+		for _, party in parties do table.move(party, 1, #party, #kept + 1, kept) end
+		return nil, kept
+	end
+	local blue, red, remaining = {} :: {Seat}, {} :: {Seat}, {} :: {Seat}
+	for i, party in parties do
+		local count = blueCount[i]
+		for j, seat in party do
+			if count == nil then table.insert(remaining, seat)
+			elseif j <= count then table.insert(blue, seat)
+			else table.insert(red, seat) end
+		end
+	end
+	local seats: {Seat} = {}
+	for i = 1, side do
+		-- MatchRoster.join assigns blue and red alternately.
+		seats[2*i - 1], seats[2*i] = blue[i], red[i]
+	end
+	return seats, remaining
+end
+
 function Matchmaking.reduce(previous: State?, size: number, now: number, active: {Request},
-	removed: {[string]: boolean}, reservation: () -> string): State
+	removed: {[string]: boolean}, reservation: () -> string, mode: string?): State
 	local result: State = {waiting = {}, batches = {}}
 	local owners: {[string]: boolean} = {}
 	local seen: {[number]: boolean} = {}
@@ -67586,27 +67666,30 @@ function Matchmaking.reduce(previous: State?, size: number, now: number, active:
 		end
 	end
 	for _, request in active do
-		if total >= MAX_SEATS then break end
-		if not seen[request.user] and not removed[request.token] then
-			local seat: Seat = {user = request.user, token = request.token, untilTime = now + LEASE}
+		local users = request.users
+		if removed[request.token] or #users > size or total + #users > MAX_SEATS then continue end
+		local unique: {[number]: boolean} = {}
+		local conflict = false
+		for _, user in users do
+			if seen[user] or unique[user] then conflict = true; break end
+			unique[user] = true
+		end
+		if conflict then continue end
+		for _, user in users do
+			local seat: Seat = {user = user, token = request.token, untilTime = now + LEASE}
 			keep(seat)
 			table.insert(result.waiting, seat)
 		end
 	end
-	local available = result.waiting
-	result.waiting = {}
-	local first = 1
-	while first + size - 1 <= #available do
-		local group: {Seat} = {}
-		for i = first, first + size - 1 do
-			local seat = available[i]
+	while #result.waiting >= size do
+		local group, remaining = pick(result.waiting, size, mode == "Arena")
+		result.waiting = remaining
+		if not group then break end
+		for _, seat in group do
 			seat.confirmed = owners[seat.token] == true
-			table.insert(group, seat)
 		end
 		reserve({id = reservation(), seats = group})
-		first += size
 	end
-	for i = first, #available do table.insert(result.waiting, available[i]) end
 	return result
 end
 
@@ -87312,13 +87395,29 @@ end
 -- A live destination receives only the group that stepped on this seal.
 -- Local Studio shares the place with any bystanders, so rebuild the roster
 -- from the exact same snapshot and leave everyone else outside the draft.
-local function startGroup(mode: string, group: {Player}, training: number?)
+local function startGroup(mode: string, group: {Player}, training: number?, users: {number}?)
 	local current, members = state, roster
 	if not current or not members or members.locked or current.phase ~= "WaitingForPlayers" then return end
 	local selected = Roster.new(current.order, members.capacity)
-	table.sort(group, function(a,b)
-		return members.members[a.UserId].arrival < members.members[b.UserId].arrival
-	end)
+	if users then
+		-- Matchmaking interleaves sides. Joining in network arrival order
+		-- would split a party when both members load before the opponents.
+		if #users ~= #group then return end
+		local arrivals: {[number]: Player} = {}
+		for _, p in group do arrivals[p.UserId] = p end
+		group = {}
+		for i, user in users do
+			local player = arrivals[user]
+			if not player then return end
+			group[i] = player
+			arrivals[user] = nil
+		end
+	else
+		-- Reset recreates the village roster in the previous round's order.
+		table.sort(group, function(a,b)
+			return members.members[a.UserId].arrival < members.members[b.UserId].arrival
+		end)
+	end
 	for _, p in group do
 		if p.Parent ~= Players or not Roster.join(selected,p.UserId) then return end
 	end
@@ -342857,14 +342956,22 @@ local Config = require(Shared.Config.GameModeConfig)
 local readTicket = require(Shared.Game.LobbyTicket)
 local Transport = {}
 
-function Transport.arrival(player: Player): (string?, number?, number?, string?)
-	if game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0 then return nil, nil, nil, nil end
+function Transport.arrival(player: Player): (string?, number?, number?, string?, {number}?)
+	if game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0 then return nil, nil, nil, nil, nil end
 	local join = player:GetJoinData()
-	if join.SourceGameId ~= game.GameId or join.SourcePlaceId ~= game.PlaceId then return nil, nil, nil, nil end
-	local mode, count, training = readTicket(join.TeleportData, player.UserId, Config.TeamCapacity * #Config.Teams)
+	if join.SourceGameId ~= game.GameId or join.SourcePlaceId ~= game.PlaceId then return nil, nil, nil, nil, nil end
+	local mode, count, training, users = readTicket(join.TeleportData, player.UserId, Config.TeamCapacity * #Config.Teams)
 	-- The routing ID is shared across all source servers. The per-request
 	-- failure token below is unique to each local TeleportAsync call.
-	return mode, count, training, if mode then game.PrivateServerId else nil
+	return mode, count, training, if mode then game.PrivateServerId else nil, users
+end
+
+function Transport.sameRoster(first: {number}, second: {number}): boolean
+	if #first ~= #second then return false end
+	for i, user in first do
+		if second[i] ~= user then return false end
+	end
+	return true
 end
 
 type Failure = (Player) -> ()
@@ -342894,7 +343001,7 @@ Teleport.TeleportInitFailed:Connect(function(player, _, _, placeId, options)
 	if typeof(data) == "table" and typeof(data.ticket) == "string" then fail(player, data.ticket) end
 end)
 
-local function send(mode: string?, group: {Player}, failed: Failure, roster: {number}?, reservation: string?, training: number?, context: any?)
+local function send(group: {Player}, failed: Failure, configure: (TeleportOptions, string, {number}) -> ())
 	if #group == 0 then return end
 	local ticket = Http:GenerateGUID(false)
 	local players = table.clone(group)
@@ -342907,19 +343014,7 @@ local function send(mode: string?, group: {Player}, failed: Failure, roster: {nu
 	task.spawn(function()
 		local ok, message = pcall(function()
 			local options = Instance.new("TeleportOptions")
-			if context and context.match then
-				options.ReservedServerId = context.server
-				options:SetTeleportData({ticket=ticket, match=context.match, epoch=context.epoch, nonce=context.nonce})
-			elseif mode then
-				-- Keep the private routing ID out of client-visible teleport data.
-				options.ReservedServerId = reservation or Http:GenerateGUID(false)
-				local data: {[string]: any} = {ticket = ticket, mode = mode, users = roster or users, training = training}
-				options:SetTeleportData(data)
-			else
-				-- ForcePublicServer is newer than the project's offline type definitions.
-				(options :: any).ForcePublicServer = true
-				options:SetTeleportData({ticket = ticket, intent = context})
-			end
+			configure(options, ticket, users)
 			Teleport:TeleportAsync(game.PlaceId, players, options)
 		end)
 		if not ok then
@@ -342930,15 +343025,37 @@ local function send(mode: string?, group: {Player}, failed: Failure, roster: {nu
 end
 
 function Transport.depart(mode: string, group: {Player}, failed: Failure, users: {number}?, reservationId: string?, trainingSize: number?)
-	send(mode, group, failed, users, reservationId, trainingSize)
+	send(group, failed, function(options, ticket, localUsers)
+		-- Keep the private routing ID out of client-visible teleport data.
+		options.ReservedServerId = reservationId or Http:GenerateGUID(false)
+		options:SetTeleportData({ticket = ticket, mode = mode, users = users or localUsers, training = trainingSize})
+	end)
 end
 
 function Transport.rejoin(player: Player, route: any, failed: Failure)
-	send(nil,{player},failed,nil,nil,nil,route)
+	send({player}, failed, function(options, ticket)
+		options.ReservedServerId = route.server
+		options:SetTeleportData({ticket = ticket, match = route.match, epoch = route.epoch, nonce = route.nonce})
+	end)
 end
 
 function Transport.returnToVillage(group: {Player}, failed: Failure, intent: any?)
-	send(nil, group, failed, nil, nil, nil, intent)
+	send(group, failed, function(options, ticket)
+		-- ForcePublicServer is newer than the project's offline type definitions.
+		(options :: any).ForcePublicServer = true
+		options:SetTeleportData({ticket = ticket, intent = intent})
+	end)
+end
+
+function Transport.toVillageInstance(group: {Player}, jobId: string, failed: Failure, reserved: boolean?, intent: any?)
+	send(group, failed, function(options, ticket)
+		if reserved then
+			options.ReservedServerId = jobId
+		else
+			options.ServerInstanceId = jobId
+		end
+		options:SetTeleportData({ticket = ticket, partyVillage = true, intent = intent})
+	end)
 end
 
 return Transport
@@ -342959,12 +343076,20 @@ local Sizes = require(Shared.Config.MatchSizes)
 local Transport = require(script.Parent.LobbyTransport)
 local CrossServer = require(script.Parent.CrossServerQueue)
 local Queue = require(Shared.Game.VillageQueue)
+local Party = require(script.Parent.VillageParty)
 
 local Village = {}
+local searching: {[Player]: string} = {}
+local checkingRejoin: {[Player]: boolean} = {}
+local privateHub = false
+local function matchServer(): boolean
+	return not privateHub and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
+end
 local nextSample = 0
-type Arrival = {mode:string, count:number, training:number?, ticket:string, deadline:number}
+type Arrival = {users: {number}, mode:string, count:number, training:number?, ticket:string, deadline:number}
 local gathering: Arrival? = nil
-local launch: (string, {Player}, number?) -> ()
+type StartGroup = (string, {Player}, number?, {number}?) -> ()
+local launch: StartGroup
 local lobby: Folder
 local entrances: {SpawnLocation} = {}
 local queue: typeof(CrossServer.new(function() end, function() end))
@@ -343012,7 +343137,8 @@ function Village.init(capacity: number)
 end
 
 local function clear(player: Player)
-	for _, key in {"QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueStatus"} do
+	searching[player] = nil
+	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueStatus"} do
 		set(player,key,nil)
 	end
 end
@@ -343046,16 +343172,36 @@ local function failed(player: Player)
 	set(player,"QueueMessage","Не удалось перейти на сервер")
 end
 
+-- A results timeout or a cancelled arrival can release several players in the
+-- same frame. Keep compatible party returns in one teleport without waiting
+-- for anyone to vote, or forcing a player to leave with a teammate.
+type Return = {members: {Player}, intent: any}
+local returning: {[string]: Return} = {}
 local function returnGroup(group: {Player}, intent: any?)
 	for _, p in group do
 		p:SetAttribute("QueueStatus","Departing")
 		freeze(p,true)
 	end
-	Transport.returnToVillage(group,failed,intent)
+	local id = if #group == 1 then Party.id(group[1]) else ""
+	if id == "" then Transport.returnToVillage(group,failed,intent); return end
+	local key = id .. "/" .. (if intent then intent.action.."/"..intent.mode.."/"..intent.size else "")
+	local pending = returning[key]
+	if pending then table.insert(pending.members,group[1]); return end
+	returning[key] = {members=group, intent=intent}
+	task.defer(function()
+		local batch = returning[key]
+		returning[key] = nil
+		local online: {Player} = {}
+		for _, p in batch.members do
+			if p.Parent == Players and p:GetAttribute("QueueStatus") == "Departing" then table.insert(online,p) end
+		end
+		if #online > 0 then Transport.returnToVillage(online,failed,batch.intent) end
+	end)
 end
 
 local function offer(p: Player)
 	if Run:IsStudio() then return end
+	checkingRejoin[p] = true
 	task.spawn(function()
 		local route = Directory.lookup(p)
 		if not route then
@@ -343063,6 +343209,7 @@ local function offer(p: Player)
 			task.wait(2)
 			if p.Parent == Players and p:GetAttribute("InVillage") then route = Directory.lookup(p) end
 		end
+		checkingRejoin[p] = nil
 		if route and p.Parent == Players and p:GetAttribute("InVillage") then
 			set(p,"RejoinMode",route.mode)
 			set(p,"RejoinEnds",route.expires)
@@ -343098,25 +343245,30 @@ function Village.enter(player: Player, seat: number)
 	if player:GetAttribute("QueueStatus") ~= "Departing" then clear(player) end
 	player:SetAttribute("InVillage",true)
 	if player:GetAttribute("ArrivalUsed") then return end
-	local mode, count, training, ticket = Transport.arrival(player)
-	if mode and count and ticket then
+	local join = player:GetJoinData()
+	local internal = join.SourceGameId == game.GameId and join.SourcePlaceId == game.PlaceId
+		and typeof(join.TeleportData) == "table"
+	if internal and (join.TeleportData :: any).partyVillage == true and not gathering
+		and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then privateHub = true end
+	local mode, count, training, ticket, users = Transport.arrival(player)
+	if mode and count and ticket and users and not privateHub then
 		player:SetAttribute("ArrivalUsed",true)
 		local group = gathering
 		if not group then
-			group = {mode=mode, count=count, training=training, ticket=ticket, deadline=workspace:GetServerTimeNow()+35}
+			group = {users=users, mode=mode, count=count, training=training, ticket=ticket, deadline=workspace:GetServerTimeNow()+35}
 			gathering = group
 		end
-		if group and group.ticket == ticket and group.mode == mode and group.count == count and group.training == training then
+		if group and group.ticket == ticket and group.mode == mode and group.count == count and group.training == training
+			and Transport.sameRoster(group.users,users) then
 			describe(player,mode,training or count,training ~= nil)
 			set(player,"QueueStatus","Gathering")
 			return
 		end
 	end
-	if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
+	if matchServer() then
 		returnGroup({player})
 	else
-		local join = player:GetJoinData()
-		if join.SourceGameId == game.GameId and join.SourcePlaceId == game.PlaceId and typeof(join.TeleportData) == "table" then
+		if internal then
 			applyIntent(player,(join.TeleportData :: any).intent)
 		end
 		offer(player)
@@ -343156,10 +343308,11 @@ end
 
 local function dispatch(mode: string, group: {Player}, users: {number}?, reservation: string?, training: number?)
 	if Run:IsStudio() then
-		launch(mode,group,training)
+		launch(mode,group,training,users)
 		return
 	end
 	for _, player in group do
+		searching[player] = nil
 		set(player,"QueueCount",player:GetAttribute("QueueSize"))
 		set(player,"QueueStatus","Departing")
 		freeze(player,true)
@@ -343171,7 +343324,28 @@ function Village.returnToHub()
 	if not Run:IsStudio() then returnGroup(Players:GetPlayers()) end
 end
 
-function Village.attach(folder: Folder, startGroup: (string,{Player},number?)->())
+local function cancel(player: Player)
+	local id = searching[player] or Party.id(player)
+	queue:leave(player)
+	for other, key in searching do
+		if other == player or (id ~= "" and key == id) then
+			queue:leave(other)
+			if other.Parent == Players then Village.release(other) else searching[other] = nil end
+		end
+	end
+end
+
+local function validGroup(members: {Player}): boolean
+	local id = searching[members[1]]
+	if id == nil then return false end
+	for _, member in members do
+		if searching[member] ~= id or member:GetAttribute("QueueStatus") ~= "Searching"
+			or not member:GetAttribute("InVillage") then return false end
+	end
+	return Party.valid(id,members)
+end
+
+function Village.attach(folder: Folder, startGroup: StartGroup)
 	lobby, launch = folder, startGroup
 	queue = CrossServer.new(function(mode, group, users, reservation)
 		dispatch(mode,group,users,reservation,nil)
@@ -343179,6 +343353,10 @@ function Village.attach(folder: Folder, startGroup: (string,{Player},number?)->(
 		if player:GetAttribute("QueueStatus") ~= "Searching" then return end
 		set(player,"QueueCount",count)
 		set(player,"QueueMessage",message)
+	end,validGroup)
+	Players.PlayerRemoving:Connect(function(player)
+		checkingRejoin[player] = nil
+		cancel(player)
 	end)
 	local rejoin = Instance.new("RemoteEvent")
 	rejoin.Name = "Rejoin"
@@ -343207,8 +343385,9 @@ function Village.attach(folder: Folder, startGroup: (string,{Player},number?)->(
 		if not player:GetAttribute("InVillage") then return end
 		local status = player:GetAttribute("QueueStatus")
 		if not Queue.canLeave(status) then return end
-		queue:leave(player)
-		if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
+		if status == "Searching" then
+			cancel(player)
+		elseif matchServer() then
 			returnGroup({player})
 		else
 			Village.release(player)
@@ -343219,7 +343398,70 @@ end
 
 function Village.stop()
 	gathering = nil
+	table.clear(searching)
+	Party.clear()
 	queue:clear()
+end
+
+local function updateParty(group: Party.Group, now: number)
+	local members = group.members
+	local first: Player? = nil
+	local canMove = true
+	local ready = 0
+	local conflict = false
+	for _, p in members do
+		local status = p:GetAttribute("QueueStatus")
+		if checkingRejoin[p] or p:GetAttribute("RejoinBusy") or ((p:GetAttribute("RejoinEnds") :: number?) or 0) > now
+			or (status and status ~= "Searching") then canMove = false end
+		if not searching[p] then continue end
+		if not first then first = p
+		elseif p:GetAttribute("QueueSize") ~= first:GetAttribute("QueueSize") or p:GetAttribute("QueueMode") ~= first:GetAttribute("QueueMode") then
+			conflict = true
+		end
+		if readyRoot(p) then ready += 1 end
+	end
+	-- A group transfer never consumes a live reconnect offer. Re-evaluate after
+	-- the offer is used or expires. Keep a common search choice across the hop.
+	local target = group.target
+	if target and canMove and target ~= game.JobId and target ~= game.PrivateServerId then
+		local intent = if first and not conflict and ready == #members
+			then {action="Search",mode=first:GetAttribute("QueueMode"),size=first:GetAttribute("QueueSize")} else nil
+		for _, p in members do
+			queue:leave(p)
+			clear(p)
+			set(p,"QueueStatus","Departing")
+			freeze(p,true)
+		end
+		Transport.toVillageInstance(members,target,failed,group.reserved,intent)
+		return
+	end
+
+	local hint = if not group.ready then group.message or "Проверяем состав пати…" else nil
+	if not hint and first then
+		local size = first:GetAttribute("QueueSize") :: number
+		if conflict then
+			hint = "Пати выбрала разные круги"
+		elseif size < #members then
+			hint = "Для пати нужен круг побольше"
+		elseif ready ~= #members then
+			local mode = if first:GetAttribute("QueueMode") == "Arena" then "Арена · "..size
+				else string.format("Долина · %d×%d",size/2,size/2)
+			hint = string.format("Пати %d/%d  ·  %s",ready,#members,mode)
+		elseif not queue:joinGroup(members,first:GetAttribute("QueueMode") :: string,size) then
+			hint = "Проверяем состав пати…"
+		end
+	end
+	for _, p in members do
+		if searching[p] then
+			if hint then
+				queue:leave(p)
+				set(p,"QueueCount",ready)
+				set(p,"QueueMessage",hint)
+			end
+		else
+			set(p,"PartyHint",hint or (if #members > 1 then "Пати · войдите в один круг" else nil))
+		end
+	end
 end
 
 function Village.update(now: number)
@@ -343236,7 +343478,7 @@ function Village.update(now: number)
 		for _, p in ready do set(p,"QueueCount",#ready) end
 		if #ready == ticket.count then
 			gathering = nil
-			launch(ticket.mode,ready,ticket.training)
+			launch(ticket.mode,ready,ticket.training,ticket.users)
 		elseif now >= ticket.deadline then
 			gathering = nil
 			-- Only participants who finished loading may continue searching.
@@ -343259,8 +343501,8 @@ function Village.update(now: number)
 			set(p,"SearchSize",nil)
 			describe(p,search :: string,size,false)
 			freeze(p,true)
+			searching[p] = Party.id(p)
 			set(p,"QueueStatus","Searching")
-			if not queue:join(p,search :: string,size) then Village.release(p) end
 			continue
 		end
 		local point = root.Position - Config.Origin
@@ -343272,12 +343514,26 @@ function Village.update(now: number)
 			if pad.Training then
 				dispatch(pad.Mode,{p},nil,nil,pad.Size)
 			else
+				searching[p] = Party.id(p)
 				set(p,"QueueStatus","Searching")
-				if not queue:join(p,pad.Mode,pad.Size) then Village.release(p) end
 			end
 			if lobby:GetAttribute("Started") then return end
 			break
 		end
+	end
+	for player, id in searching do
+		if Party.id(player) ~= id then cancel(player) end
+	end
+	for _, p in players do
+		if searching[p] == "" then
+			if not queue:joinGroup({p},p:GetAttribute("QueueMode") :: string,p:GetAttribute("QueueSize") :: number) then
+				Village.release(p)
+			end
+		end
+		if Party.id(p) == "" then set(p,"PartyHint",nil) end
+	end
+	if not matchServer() then
+		for _, group in Party.update(players,now) do updateParty(group,now) end
 	end
 	queue:step(now)
 end
@@ -343302,9 +343558,10 @@ type Pool = {
 	mode: string, size: number, key: string, nextPoll: number, busy: boolean, errors: number,
 	cancelled: {[string]: number}, state: Matchmaking.State?,
 }
-type Search = {player: Player, token: string, pool: Pool, count: number, status: string?}
+type Search = {members: {Player}, request: Matchmaking.Request, pool: Pool, order: number, count: number, status: string?}
 type MatchCallback = (string, {Player}, {number}, string) -> ()
 type UpdateCallback = (Player, number, string?) -> ()
+type Validator = ({Player}) -> boolean
 local Queue = {}
 
 local function guid(): string
@@ -343313,22 +343570,30 @@ end
 
 -- One coordinator per lobby. Batch all its players into a single operation
 -- per active mode/size. No calls for idle pools, no network work on Heartbeat.
-function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
+function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback, validGroup: Validator?)
 	local pools: {[string]: Pool} = {}
 	local searches: {[Player]: Search} = {}
+	local order = 0
 	local coordinator = {}
 
+	local function current(search: Search): boolean
+		for _, member in search.members do
+			if searches[member] ~= search or member.Parent ~= Players then return false end
+		end
+		return not validGroup or validGroup(search.members)
+	end
+
 	local function notify(search: Search, count: number, status: string?)
-		if searches[search.player] ~= search or (search.count == count and search.status == status) then return end
+		if searches[search.members[1]] ~= search or (search.count == count and search.status == status) then return end
 		search.count, search.status = count, status
-		onUpdate(search.player, count, status)
+		for _, member in search.members do onUpdate(member, count, status) end
 	end
 
 	function coordinator:leave(player: Player)
 		local search = searches[player]
 		if not search then return end
-		searches[player] = nil
-		search.pool.cancelled[search.token] = workspace:GetServerTimeNow() + 45
+		for _, member in search.members do searches[member] = nil end
+		search.pool.cancelled[search.request.token] = workspace:GetServerTimeNow() + 45
 	end
 
 	function coordinator:clear()
@@ -343341,21 +343606,39 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 		end
 	end
 
-	function coordinator:join(player: Player, mode: string, size: number): boolean
-		if player.Parent ~= Players or not Sizes.valid(mode, size) then return false end
+	function coordinator:joinGroup(members: {Player}, mode: string, size: number): boolean
+		if #members == 0 or not Sizes.valid(mode, size) or #members > size then return false end
+		local users: {number} = {}
+		for _, member in members do
+			if member.Parent ~= Players or table.find(users, member.UserId) then return false end
+			table.insert(users, member.UserId)
+		end
+		if validGroup and not validGroup(members) then return false end
 		local key = mode .. "/" .. size
-		local current = searches[player]
-		if current and current.pool.key == key then return true end
-		self:leave(player)
+		local previous = searches[members[1]]
+		if previous and previous.pool.key == key and #previous.members == #members then
+			local same = true
+			for _, member in members do
+				if searches[member] ~= previous then same = false; break end
+			end
+			if same then return true end
+		end
+		for _, member in members do self:leave(member) end
 		if not pools[key] then
 			pools[key] = {key = key, mode = mode, size = size, cancelled = {}, busy = false, nextPoll = 0, errors = 0}
 		end
 		local pool = pools[key]
 		if pool.nextPoll == math.huge then pool.nextPoll = 0 end
-		local search: Search = {player = player, token = guid(), pool = pool, count = 0}
-		searches[player] = search
-		notify(search, 1, nil)
+		order += 1
+		local search: Search = {members = table.clone(members), request = {users = users, token = guid()},
+			pool = pool, order = order, count = 0}
+		for _, member in members do searches[member] = search end
+		notify(search, #members, nil)
 		return true
+	end
+
+	function coordinator:join(player: Player, mode: string, size: number): boolean
+		return self:joinGroup({player}, mode, size)
 	end
 
 	local function consume(pool: Pool, state: Matchmaking.State, owned: {[string]: Search})
@@ -343364,32 +343647,41 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 		for _, batch in state.batches do
 			local users: {number}, group: {Player} = {}, {}
 			local cancelled = false
+			local selected: {[string]: Search} = {}
 			for _, seat in batch.seats do
 				counts[seat.token] = #batch.seats
 				table.insert(users, seat.user)
 				local search = owned[seat.token]
-				if not search then continue end
-				if searches[search.player] ~= search or search.player.Parent ~= Players then
-					cancelled = true
+				if not search then
+					if pool.cancelled[seat.token] then cancelled = true end
 					continue
 				end
-				table.insert(group, search.player)
+				local index = table.find(search.request.users, seat.user)
+				if not index then cancelled = true; continue end
+				selected[seat.token] = search
+				table.insert(group, search.members[index])
 			end
 			if batch.committed and #group > 0 then
+				for token, search in selected do
+					if not current(search) then
+						cancelled = true
+						selected[token] = nil
+					end
+				end
 				-- The response can cross a cancellation. Never send the remaining
 				-- local players into a match we already know cannot fill.
 				local retry = cancelled or (not studio and batch.committed <= workspace:GetServerTimeNow())
-				for _, player in group do
-					if not retry then notify(searches[player], pool.size, nil) end
-					coordinator:leave(player)
-					if retry then coordinator:join(player, pool.mode, pool.size) end
+				for _, search in selected do
+					if not retry then notify(search, pool.size, nil) end
+					coordinator:leave(search.members[1])
+					if retry then coordinator:joinGroup(search.members, pool.mode, pool.size) end
 				end
 				if not retry then onMatch(pool.mode, group, users, batch.id) end
 			end
 		end
 		for token, search in owned do
 			local count = counts[token]
-			notify(search, count or 1, if count then nil else "Очередь занята. Повторяем поиск")
+			notify(search, math.min(pool.size, count or #search.members), if count then nil else "Очередь занята. Повторяем поиск")
 		end
 	end
 
@@ -343401,7 +343693,7 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 		local owned: {[string]: Search} = {}
 		for _, search in searches do
 			if search.pool == pool then
-				owned[search.token] = search
+				owned[search.request.token] = search
 			end
 		end
 		if not next(owned) and not next(removed) then
@@ -343413,20 +343705,23 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 			-- UpdateAsync may retry after a leave. Never renew the old token.
 			local active: {Matchmaking.Request} = {}
 			for token, search in owned do
-				if searches[search.player] == search and search.player.Parent == Players then
-					table.insert(active, {user = search.player.UserId, token = token})
+				if current(search) then
+					table.insert(active, search.request)
 				else
 					removed[token] = true
 				end
 			end
-			return Matchmaking.reduce(previous, pool.size, if studio then now else workspace:GetServerTimeNow(), active, removed, guid)
+			-- Dictionary iteration order must not pick the host or queue priority.
+			table.sort(active, function(a, b) return owned[a.token].order < owned[b.token].order end)
+			return Matchmaking.reduce(previous, pool.size, if studio then now else workspace:GetServerTimeNow(), active, removed, guid, pool.mode)
 		end
 		local ok, result = pcall(function()
 			if studio then
 				pool.state = update(pool.state)
 				return pool.state
 			end
-			local map = Memory:GetHashMap("VillageMatchV1/" .. game.PlaceId)
+			-- A V1 server would treat each member as an independent seat.
+			local map = Memory:GetHashMap("VillageMatchV2/" .. game.PlaceId)
 			return map:UpdateAsync(pool.key, update, 60)
 		end)
 		pool.busy = false
@@ -343439,8 +343734,8 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 		end
 		pool.errors = 0
 		pool.nextPoll = if studio then now else workspace:GetServerTimeNow() + 1.5 + math.random() * .4
-		for token in removed do pool.cancelled[token] = nil end
 		consume(pool, result, owned)
+		for token in removed do pool.cancelled[token] = nil end
 	end
 
 	function coordinator:step(now: number)
@@ -343450,7 +343745,6 @@ function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
 			end
 		end
 	end
-	Players.PlayerRemoving:Connect(function(player) coordinator:leave(player) end)
 	return coordinator
 end
 
@@ -344260,6 +344554,161 @@ function World.reset(map: Folder, nextRoundId: number)
 	Fountains.Reset()
 end
 return table.freeze(World)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX375CE4D11786377E073337E8EFF4C665">
+<Properties>
+<string name="Name">VillageParty</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- The public village and the match server share a place. Only an unlocked
+-- village participates in rendezvous. A private match never advertises itself.
+local Players = game:GetService("Players")
+local Social = game:GetService("SocialService")
+local Http = game:GetService("HttpService")
+local Memory = game:GetService("MemoryStoreService")
+local studio = game:GetService("RunService"):IsStudio()
+
+local Party = {}
+type Destination = {job: string?, reserved: boolean?, full: {[string]: number}?}
+export type Group = {
+	members: {Player}, ready: boolean, message: string?, target: string?, reserved: boolean?,
+	busy: boolean, searching: boolean, nextPoll: number, validUntil: number,
+}
+local groups: {[string]: Group} = {}
+
+function Party.id(player: Player): string
+	return player.PartyId
+end
+
+local function sameMembers(a: {Player}, b: {Player}): boolean
+	if #a ~= #b then return false end
+	for _, p in a do if not table.find(b,p) then return false end end
+	return true
+end
+
+-- Elect an actual participating public server with space, regardless of which
+-- subset joined first. If every room reported full, allocate ONE fresh village.
+-- TTL covers staggered transfers without a permanent party -> instance binding.
+local function destination(id: string, group: Group, jobs: {[string]: boolean}, count: number): Destination?
+	local rooms = Memory:GetHashMap("VillagePartyV1/"..game.PlaceId)
+	local reserved = Http:GenerateGUID(false)
+	return rooms:UpdateAsync(id, function(old: Destination?): Destination?
+		if groups[id] ~= group then return nil end
+		local now = workspace:GetServerTimeNow()
+		if game.PrivateServerId ~= "" then return {job=game.PrivateServerId,reserved=true} end
+		if old and old.reserved then return old end
+		local full: {[string]: number} = {}
+		if old and old.full then
+			for job, untilTime in old.full do
+				if jobs[job] and untilTime > now then full[job] = untilTime end
+			end
+		end
+		local space = Players.MaxPlayers - #Players:GetPlayers() + #group.members
+		full[game.JobId] = if space < count then now + 12 else nil
+		local chosen = old and old.job
+		if chosen and jobs[chosen] and not full[chosen] then return {job=chosen, full=full} end
+		if not full[game.JobId] then return {job=game.JobId, full=full} end
+		for job in jobs do if not full[job] then return {full=full} end end
+		return {job=reserved,reserved=true}
+	end, 45)
+end
+
+local function inspect(id: string, group: Group): (boolean, string?, Destination?)
+	local data = Social:GetPartyAsync(id)
+	local jobs: {[string]: boolean} = {}
+	local seen: {[number]: boolean} = {}
+	local count, here = 0, 0
+	local pending = "Собираем пати в Конохе…"
+	for _, entry in data do
+		if entry.PlaceId ~= game.PlaceId or not entry.JobId or entry.JobId == "" then return false,pending,nil end
+		if seen[entry.UserId] then return false,pending,nil end
+		seen[entry.UserId] = true
+		count += 1
+		if entry.JobId == game.JobId then here += 1 end
+		if not entry.PrivateServerId or entry.PrivateServerId == "" then jobs[entry.JobId] = true end
+	end
+	if groups[id] ~= group or here ~= #group.members then return false,pending,nil end
+	for _, p in group.members do
+		if not seen[p.UserId] or p.Parent ~= Players or Party.id(p) ~= id then return false,pending,nil end
+	end
+	if here == count then return true,nil,nil end
+	if count > Players.MaxPlayers then return false,"Пати больше вместимости деревни",nil end
+	-- Never follow a player into a reserved fight or move visitors out of a VIP server.
+	if game.PrivateServerOwnerId ~= 0 then return false,"Пати в другой деревне",nil end
+	if game.PrivateServerId == "" and not next(jobs) then return false,pending,nil end
+	local route = destination(id,group,jobs,count)
+	return false,pending,route
+end
+
+local function refresh(id: string, group: Group)
+	group.busy = true
+	local searching = group.searching
+	task.spawn(function()
+		local ok, ready, message, route = pcall(inspect,id,group)
+		if groups[id] ~= group then return end
+		group.busy = false
+		if searching ~= group.searching then group.nextPoll = 0; return end
+		local now = workspace:GetServerTimeNow()
+		group.ready = ok and ready == true
+		group.target = if ok and route then route.job else nil
+		group.reserved = if ok and route then route.reserved else nil
+		group.message = if ok then message else "Проверяем состав пати…"
+		group.validUntil = now + 12
+		group.nextPoll = now + (if not group.ready then 3 elseif searching then 5 else 10)
+	end)
+end
+
+function Party.update(players: {Player}, now: number): {[string]: Group}
+	local localGroups: {[string]: {Player}} = {}
+	for _, p in players do
+		local id = Party.id(p)
+		if id == "" or not p:GetAttribute("InVillage") then continue end
+		localGroups[id] = localGroups[id] or {}
+		table.insert(localGroups[id],p)
+	end
+	for id in groups do if not localGroups[id] then groups[id] = nil end end
+	for id, members in localGroups do
+		local searching = false
+		for _, p in members do
+			if p:GetAttribute("QueueStatus") == "Searching" then searching = true end
+		end
+		local group: Group = groups[id]
+		if not group or not sameMembers(group.members,members) then
+			group = {members=members, ready=studio, searching=searching, nextPoll=0, validUntil=math.huge, busy=false} :: Group
+			groups[id] = group
+		end
+		if studio then continue end
+		if searching ~= group.searching then
+			group.searching = searching
+			if searching then group.validUntil,group.nextPoll = 0,0 end
+		end
+		if now >= group.validUntil then
+			group.ready,group.target,group.message = false,nil,"Проверяем состав пати…"
+		end
+		if not group.busy and now >= group.nextPoll then refresh(id,group) end
+	end
+	return groups
+end
+
+-- Synchronous, also used from inside MemoryStore.UpdateAsync and on delivery.
+function Party.valid(id: string, members: {Player}): boolean
+	if id == "" then return #members == 1 and Party.id(members[1]) == "" end
+	local group = groups[id]
+	if not group or not group.ready or workspace:GetServerTimeNow() >= group.validUntil
+		or not sameMembers(group.members,members) then return false end
+	for _, p in members do if Party.id(p) ~= id then return false end end
+	for _, p in Players:GetPlayers() do
+		if Party.id(p) == id and not table.find(members,p) then return false end
+	end
+	return true
+end
+
+function Party.clear()
+	table.clear(groups)
+end
+
+return Party
 ]]></ProtectedString>
 </Properties>
 </Item>

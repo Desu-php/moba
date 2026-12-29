@@ -266,6 +266,7 @@ function Lobby.Start()
 		local suggested = player:GetAttribute("SuggestedMode")
 		local hint = if player:GetAttribute("QueueMessage") then tostring(player:GetAttribute("QueueMessage"))
 			elseif busy then "В Studio уже идёт матч" elseif closest then closest.hint
+			elseif player:GetAttribute("PartyHint") then tostring(player:GetAttribute("PartyHint"))
 			elseif suggested=="Arena" then "Арена шиноби  ·  оранжевые круги справа"
 			elseif suggested=="SingleLane" then "Долина Завершения  ·  бирюзовые круги слева"
 			else "Войди в круг, чтобы найти матч"

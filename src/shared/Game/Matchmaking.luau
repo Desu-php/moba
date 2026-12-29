@@ -2,7 +2,9 @@
 -- One atomic record per place + mode + size. No Roblox calls in the reducer.
 -- Only entries owned by the calling server have their lease renewed.
 local Matchmaking = {}
-export type Request = {user: number, token: string}
+-- The source creates one unique search token per immutable list, including
+-- solos. The same lease, acknowledgement and cancellation cover every seat.
+export type Request = {users: {number}, token: string}
 export type Seat = {user: number, token: string, untilTime: number, confirmed: boolean?}
 export type Batch = {id: string, seats: {Seat}, committed: number?}
 export type State = {waiting: {Seat}, batches: {Batch}}
@@ -11,8 +13,83 @@ export type State = {waiting: {Seat}, batches: {Batch}}
 local MAX_SEATS = 128
 local LEASE, ACK_WINDOW, DELIVERY = 15, 7, 35
 
+-- Try whole parties in queue order, skipping incompatible entries. Memoizing
+-- failed layouts bounds the search at #parties * (side + 1)^2 states.
+local function pick(waiting: {Seat}, size: number, arena: boolean): ({Seat}?, {Seat})
+	local parties: {{Seat}} = {}
+	local byToken: {[string]: {Seat}} = {}
+	for _, seat in waiting do
+		local party = byToken[seat.token]
+		if not party then
+			party = {}
+			byToken[seat.token] = party
+			table.insert(parties, party)
+		end
+		table.insert(party, seat)
+	end
+	local side = size / 2
+	local blocked: {[number]: boolean} = {}
+	local blueCount: {[number]: number} = {}
+	local function fit(i: number, blue: number, red: number): boolean
+		if blue + red == 0 then return true end
+		if i > #parties then return false end
+		local key = (i * (side + 1) + blue) * (side + 1) + red
+		if blocked[key] then return false end
+		local n = #parties[i]
+		-- Preserve alternating solo arrivals. An explicit 1v1 between
+		-- friends, or any party larger than a side, still shares one lobby.
+		local first, second = math.max(blue, red), math.min(blue, red)
+		for count = math.min(n, first), math.max(0, n - second), -1 do
+			if not arena and n <= side and count ~= n and count ~= 0 then continue end
+			local b = if blue >= red then count else n - count
+			if fit(i + 1, blue - b, red - (n - b)) then
+				blueCount[i] = b
+				return true
+			end
+		end
+		if fit(i + 1, blue, red) then return true end
+		blocked[key] = true
+		return false
+	end
+	if not fit(1, side, side) then
+		-- A full record of incompatible parties (e.g. duos for 3v3)
+		-- would otherwise prevent the missing solos from ever entering.
+		-- Let the newest surplus groups retry, preserving every useful size.
+		local count = #waiting
+		if count <= MAX_SEATS - size then return nil, waiting end
+		local sizes: {[number]: number} = {}
+		for _, party in parties do sizes[#party] = (sizes[#party] or 0) + 1 end
+		for i = #parties, 1, -1 do
+			if count <= MAX_SEATS - size then break end
+			local n = #parties[i]
+			if sizes[n] <= math.floor(size/n) then continue end
+			sizes[n] -= 1
+			count -= n
+			table.remove(parties, i)
+		end
+		local kept: {Seat} = {}
+		for _, party in parties do table.move(party, 1, #party, #kept + 1, kept) end
+		return nil, kept
+	end
+	local blue, red, remaining = {} :: {Seat}, {} :: {Seat}, {} :: {Seat}
+	for i, party in parties do
+		local count = blueCount[i]
+		for j, seat in party do
+			if count == nil then table.insert(remaining, seat)
+			elseif j <= count then table.insert(blue, seat)
+			else table.insert(red, seat) end
+		end
+	end
+	local seats: {Seat} = {}
+	for i = 1, side do
+		-- MatchRoster.join assigns blue and red alternately.
+		seats[2*i - 1], seats[2*i] = blue[i], red[i]
+	end
+	return seats, remaining
+end
+
 function Matchmaking.reduce(previous: State?, size: number, now: number, active: {Request},
-	removed: {[string]: boolean}, reservation: () -> string): State
+	removed: {[string]: boolean}, reservation: () -> string, mode: string?): State
 	local result: State = {waiting = {}, batches = {}}
 	local owners: {[string]: boolean} = {}
 	local seen: {[number]: boolean} = {}
@@ -79,27 +156,30 @@ function Matchmaking.reduce(previous: State?, size: number, now: number, active:
 		end
 	end
 	for _, request in active do
-		if total >= MAX_SEATS then break end
-		if not seen[request.user] and not removed[request.token] then
-			local seat: Seat = {user = request.user, token = request.token, untilTime = now + LEASE}
+		local users = request.users
+		if removed[request.token] or #users > size or total + #users > MAX_SEATS then continue end
+		local unique: {[number]: boolean} = {}
+		local conflict = false
+		for _, user in users do
+			if seen[user] or unique[user] then conflict = true; break end
+			unique[user] = true
+		end
+		if conflict then continue end
+		for _, user in users do
+			local seat: Seat = {user = user, token = request.token, untilTime = now + LEASE}
 			keep(seat)
 			table.insert(result.waiting, seat)
 		end
 	end
-	local available = result.waiting
-	result.waiting = {}
-	local first = 1
-	while first + size - 1 <= #available do
-		local group: {Seat} = {}
-		for i = first, first + size - 1 do
-			local seat = available[i]
+	while #result.waiting >= size do
+		local group, remaining = pick(result.waiting, size, mode == "Arena")
+		result.waiting = remaining
+		if not group then break end
+		for _, seat in group do
 			seat.confirmed = owners[seat.token] == true
-			table.insert(group, seat)
 		end
 		reserve({id = reservation(), seats = group})
-		first += size
 	end
-	for i = first, #available do table.insert(result.waiting, available[i]) end
 	return result
 end
 

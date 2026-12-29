@@ -9,12 +9,20 @@ local Sizes = require(Shared.Config.MatchSizes)
 local Transport = require(script.Parent.LobbyTransport)
 local CrossServer = require(script.Parent.CrossServerQueue)
 local Queue = require(Shared.Game.VillageQueue)
+local Party = require(script.Parent.VillageParty)
 
 local Village = {}
+local searching: {[Player]: string} = {}
+local checkingRejoin: {[Player]: boolean} = {}
+local privateHub = false
+local function matchServer(): boolean
+	return not privateHub and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
+end
 local nextSample = 0
-type Arrival = {mode:string, count:number, training:number?, ticket:string, deadline:number}
+type Arrival = {users: {number}, mode:string, count:number, training:number?, ticket:string, deadline:number}
 local gathering: Arrival? = nil
-local launch: (string, {Player}, number?) -> ()
+type StartGroup = (string, {Player}, number?, {number}?) -> ()
+local launch: StartGroup
 local lobby: Folder
 local entrances: {SpawnLocation} = {}
 local queue: typeof(CrossServer.new(function() end, function() end))
@@ -62,7 +70,8 @@ function Village.init(capacity: number)
 end
 
 local function clear(player: Player)
-	for _, key in {"QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueStatus"} do
+	searching[player] = nil
+	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueStatus"} do
 		set(player,key,nil)
 	end
 end
@@ -96,16 +105,36 @@ local function failed(player: Player)
 	set(player,"QueueMessage","Не удалось перейти на сервер")
 end
 
+-- A results timeout or a cancelled arrival can release several players in the
+-- same frame. Keep compatible party returns in one teleport without waiting
+-- for anyone to vote, or forcing a player to leave with a teammate.
+type Return = {members: {Player}, intent: any}
+local returning: {[string]: Return} = {}
 local function returnGroup(group: {Player}, intent: any?)
 	for _, p in group do
 		p:SetAttribute("QueueStatus","Departing")
 		freeze(p,true)
 	end
-	Transport.returnToVillage(group,failed,intent)
+	local id = if #group == 1 then Party.id(group[1]) else ""
+	if id == "" then Transport.returnToVillage(group,failed,intent); return end
+	local key = id .. "/" .. (if intent then intent.action.."/"..intent.mode.."/"..intent.size else "")
+	local pending = returning[key]
+	if pending then table.insert(pending.members,group[1]); return end
+	returning[key] = {members=group, intent=intent}
+	task.defer(function()
+		local batch = returning[key]
+		returning[key] = nil
+		local online: {Player} = {}
+		for _, p in batch.members do
+			if p.Parent == Players and p:GetAttribute("QueueStatus") == "Departing" then table.insert(online,p) end
+		end
+		if #online > 0 then Transport.returnToVillage(online,failed,batch.intent) end
+	end)
 end
 
 local function offer(p: Player)
 	if Run:IsStudio() then return end
+	checkingRejoin[p] = true
 	task.spawn(function()
 		local route = Directory.lookup(p)
 		if not route then
@@ -113,6 +142,7 @@ local function offer(p: Player)
 			task.wait(2)
 			if p.Parent == Players and p:GetAttribute("InVillage") then route = Directory.lookup(p) end
 		end
+		checkingRejoin[p] = nil
 		if route and p.Parent == Players and p:GetAttribute("InVillage") then
 			set(p,"RejoinMode",route.mode)
 			set(p,"RejoinEnds",route.expires)
@@ -148,25 +178,30 @@ function Village.enter(player: Player, seat: number)
 	if player:GetAttribute("QueueStatus") ~= "Departing" then clear(player) end
 	player:SetAttribute("InVillage",true)
 	if player:GetAttribute("ArrivalUsed") then return end
-	local mode, count, training, ticket = Transport.arrival(player)
-	if mode and count and ticket then
+	local join = player:GetJoinData()
+	local internal = join.SourceGameId == game.GameId and join.SourcePlaceId == game.PlaceId
+		and typeof(join.TeleportData) == "table"
+	if internal and (join.TeleportData :: any).partyVillage == true and not gathering
+		and game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then privateHub = true end
+	local mode, count, training, ticket, users = Transport.arrival(player)
+	if mode and count and ticket and users and not privateHub then
 		player:SetAttribute("ArrivalUsed",true)
 		local group = gathering
 		if not group then
-			group = {mode=mode, count=count, training=training, ticket=ticket, deadline=workspace:GetServerTimeNow()+35}
+			group = {users=users, mode=mode, count=count, training=training, ticket=ticket, deadline=workspace:GetServerTimeNow()+35}
 			gathering = group
 		end
-		if group and group.ticket == ticket and group.mode == mode and group.count == count and group.training == training then
+		if group and group.ticket == ticket and group.mode == mode and group.count == count and group.training == training
+			and Transport.sameRoster(group.users,users) then
 			describe(player,mode,training or count,training ~= nil)
 			set(player,"QueueStatus","Gathering")
 			return
 		end
 	end
-	if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
+	if matchServer() then
 		returnGroup({player})
 	else
-		local join = player:GetJoinData()
-		if join.SourceGameId == game.GameId and join.SourcePlaceId == game.PlaceId and typeof(join.TeleportData) == "table" then
+		if internal then
 			applyIntent(player,(join.TeleportData :: any).intent)
 		end
 		offer(player)
@@ -206,10 +241,11 @@ end
 
 local function dispatch(mode: string, group: {Player}, users: {number}?, reservation: string?, training: number?)
 	if Run:IsStudio() then
-		launch(mode,group,training)
+		launch(mode,group,training,users)
 		return
 	end
 	for _, player in group do
+		searching[player] = nil
 		set(player,"QueueCount",player:GetAttribute("QueueSize"))
 		set(player,"QueueStatus","Departing")
 		freeze(player,true)
@@ -221,7 +257,28 @@ function Village.returnToHub()
 	if not Run:IsStudio() then returnGroup(Players:GetPlayers()) end
 end
 
-function Village.attach(folder: Folder, startGroup: (string,{Player},number?)->())
+local function cancel(player: Player)
+	local id = searching[player] or Party.id(player)
+	queue:leave(player)
+	for other, key in searching do
+		if other == player or (id ~= "" and key == id) then
+			queue:leave(other)
+			if other.Parent == Players then Village.release(other) else searching[other] = nil end
+		end
+	end
+end
+
+local function validGroup(members: {Player}): boolean
+	local id = searching[members[1]]
+	if id == nil then return false end
+	for _, member in members do
+		if searching[member] ~= id or member:GetAttribute("QueueStatus") ~= "Searching"
+			or not member:GetAttribute("InVillage") then return false end
+	end
+	return Party.valid(id,members)
+end
+
+function Village.attach(folder: Folder, startGroup: StartGroup)
 	lobby, launch = folder, startGroup
 	queue = CrossServer.new(function(mode, group, users, reservation)
 		dispatch(mode,group,users,reservation,nil)
@@ -229,6 +286,10 @@ function Village.attach(folder: Folder, startGroup: (string,{Player},number?)->(
 		if player:GetAttribute("QueueStatus") ~= "Searching" then return end
 		set(player,"QueueCount",count)
 		set(player,"QueueMessage",message)
+	end,validGroup)
+	Players.PlayerRemoving:Connect(function(player)
+		checkingRejoin[player] = nil
+		cancel(player)
 	end)
 	local rejoin = Instance.new("RemoteEvent")
 	rejoin.Name = "Rejoin"
@@ -257,8 +318,9 @@ function Village.attach(folder: Folder, startGroup: (string,{Player},number?)->(
 		if not player:GetAttribute("InVillage") then return end
 		local status = player:GetAttribute("QueueStatus")
 		if not Queue.canLeave(status) then return end
-		queue:leave(player)
-		if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
+		if status == "Searching" then
+			cancel(player)
+		elseif matchServer() then
 			returnGroup({player})
 		else
 			Village.release(player)
@@ -269,7 +331,70 @@ end
 
 function Village.stop()
 	gathering = nil
+	table.clear(searching)
+	Party.clear()
 	queue:clear()
+end
+
+local function updateParty(group: Party.Group, now: number)
+	local members = group.members
+	local first: Player? = nil
+	local canMove = true
+	local ready = 0
+	local conflict = false
+	for _, p in members do
+		local status = p:GetAttribute("QueueStatus")
+		if checkingRejoin[p] or p:GetAttribute("RejoinBusy") or ((p:GetAttribute("RejoinEnds") :: number?) or 0) > now
+			or (status and status ~= "Searching") then canMove = false end
+		if not searching[p] then continue end
+		if not first then first = p
+		elseif p:GetAttribute("QueueSize") ~= first:GetAttribute("QueueSize") or p:GetAttribute("QueueMode") ~= first:GetAttribute("QueueMode") then
+			conflict = true
+		end
+		if readyRoot(p) then ready += 1 end
+	end
+	-- A group transfer never consumes a live reconnect offer. Re-evaluate after
+	-- the offer is used or expires. Keep a common search choice across the hop.
+	local target = group.target
+	if target and canMove and target ~= game.JobId and target ~= game.PrivateServerId then
+		local intent = if first and not conflict and ready == #members
+			then {action="Search",mode=first:GetAttribute("QueueMode"),size=first:GetAttribute("QueueSize")} else nil
+		for _, p in members do
+			queue:leave(p)
+			clear(p)
+			set(p,"QueueStatus","Departing")
+			freeze(p,true)
+		end
+		Transport.toVillageInstance(members,target,failed,group.reserved,intent)
+		return
+	end
+
+	local hint = if not group.ready then group.message or "Проверяем состав пати…" else nil
+	if not hint and first then
+		local size = first:GetAttribute("QueueSize") :: number
+		if conflict then
+			hint = "Пати выбрала разные круги"
+		elseif size < #members then
+			hint = "Для пати нужен круг побольше"
+		elseif ready ~= #members then
+			local mode = if first:GetAttribute("QueueMode") == "Arena" then "Арена · "..size
+				else string.format("Долина · %d×%d",size/2,size/2)
+			hint = string.format("Пати %d/%d  ·  %s",ready,#members,mode)
+		elseif not queue:joinGroup(members,first:GetAttribute("QueueMode") :: string,size) then
+			hint = "Проверяем состав пати…"
+		end
+	end
+	for _, p in members do
+		if searching[p] then
+			if hint then
+				queue:leave(p)
+				set(p,"QueueCount",ready)
+				set(p,"QueueMessage",hint)
+			end
+		else
+			set(p,"PartyHint",hint or (if #members > 1 then "Пати · войдите в один круг" else nil))
+		end
+	end
 end
 
 function Village.update(now: number)
@@ -286,7 +411,7 @@ function Village.update(now: number)
 		for _, p in ready do set(p,"QueueCount",#ready) end
 		if #ready == ticket.count then
 			gathering = nil
-			launch(ticket.mode,ready,ticket.training)
+			launch(ticket.mode,ready,ticket.training,ticket.users)
 		elseif now >= ticket.deadline then
 			gathering = nil
 			-- Only participants who finished loading may continue searching.
@@ -309,8 +434,8 @@ function Village.update(now: number)
 			set(p,"SearchSize",nil)
 			describe(p,search :: string,size,false)
 			freeze(p,true)
+			searching[p] = Party.id(p)
 			set(p,"QueueStatus","Searching")
-			if not queue:join(p,search :: string,size) then Village.release(p) end
 			continue
 		end
 		local point = root.Position - Config.Origin
@@ -322,12 +447,26 @@ function Village.update(now: number)
 			if pad.Training then
 				dispatch(pad.Mode,{p},nil,nil,pad.Size)
 			else
+				searching[p] = Party.id(p)
 				set(p,"QueueStatus","Searching")
-				if not queue:join(p,pad.Mode,pad.Size) then Village.release(p) end
 			end
 			if lobby:GetAttribute("Started") then return end
 			break
 		end
+	end
+	for player, id in searching do
+		if Party.id(player) ~= id then cancel(player) end
+	end
+	for _, p in players do
+		if searching[p] == "" then
+			if not queue:joinGroup({p},p:GetAttribute("QueueMode") :: string,p:GetAttribute("QueueSize") :: number) then
+				Village.release(p)
+			end
+		end
+		if Party.id(p) == "" then set(p,"PartyHint",nil) end
+	end
+	if not matchServer() then
+		for _, group in Party.update(players,now) do updateParty(group,now) end
 	end
 	queue:step(now)
 end

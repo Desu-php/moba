@@ -2,7 +2,7 @@
 -- Two independent module instances represent the match and a public village.
 -- Only Roblox services and the passage of time are simulated.
 local Shared = {
-	Config = {RoundConfig=require("../src/shared/Config/RoundConfig"), GameModeConfig={}},
+	Config = {RoundConfig=require("../src/shared/Config/RoundConfig"), GameModeConfig={TeamCapacity=5,Teams={"Blue","Red"}}},
 	Game = {LobbyTicket=require("../src/shared/Game/LobbyTicket")},
 }
 local require = function(module) return assert(module) end
@@ -31,8 +31,11 @@ local function signal()
 	return {Connect=function(self,cb) self.handler=cb end}
 end
 local Players={PlayerRemoving=signal()}
-local lastOptions
-local Teleport={TeleportInitFailed=signal(),TeleportAsync=function(_,_,_,options) lastOptions=options end}
+local lastOptions, lastPlayers
+local Teleport={TeleportInitFailed=signal(),TeleportAsync=function(_,place,players,options)
+	assert(place==1234)
+	lastOptions, lastPlayers=options, players
+end}
 local game={
 	PlaceId=1234, GameId=4321, PrivateServerId="reserved-a", PrivateServerOwnerId=0,
 	ReplicatedStorage={Shared=Shared,WaitForChild=function(self,k) return self[k] end},
@@ -98,3 +101,45 @@ assert(lastOptions.ForcePublicServer and lastOptions.data.intent.mode=="Arena")
 Players.PlayerRemoving.handler(p)
 assert(not next(timers))
 print("PASS village rejoin route, deadline, nonce, server, UserId, stale removal, failure isolation and timeout cleanup")
+
+local a, b = player(1), player(2)
+local c, d = player(3), player(4)
+local partyFailures = 0
+transport.toVillageInstance({a,b},"job-a",function() partyFailures += 1 end)
+local villageTransfer = lastOptions
+assert(lastOptions.ServerInstanceId=="job-a" and not lastOptions.ForcePublicServer and not lastOptions.ReservedServerId)
+assert(lastOptions.data.partyVillage and not lastOptions.data.jobId and not lastOptions.data.intent and not lastOptions.data.users)
+assert(#lastPlayers==2 and lastPlayers[1]==a and lastPlayers[2]==b)
+Teleport.TeleportInitFailed.handler(b,nil,nil,game.PlaceId,villageTransfer)
+Teleport.TeleportInitFailed.handler(b,nil,nil,game.PlaceId,villageTransfer)
+assert(partyFailures==1)
+transport.toVillageInstance({a,b},"fallback",failed,true,{action="Search",mode="SingleLane",size=4})
+assert(lastOptions.ReservedServerId=="fallback" and not lastOptions.ServerInstanceId and not lastOptions.ForcePublicServer)
+assert(lastOptions.data.partyVillage and not lastOptions.data.jobId and not lastOptions.data.server and not lastOptions.data.users)
+assert(lastOptions.data.intent.action=="Search" and lastOptions.data.intent.size==4)
+a.join={SourceGameId=game.GameId,SourcePlaceId=game.PlaceId,TeleportData=lastOptions.data}
+assert(not transport.arrival(a), "Reserved party village must not be a match")
+local roster = {1,3,2,4}
+local function dispatch(players)
+	transport.depart("SingleLane",players,failed,roster,game.PrivateServerId)
+	assert(lastOptions.ReservedServerId==game.PrivateServerId and not lastOptions.data.server)
+	assert(#lastPlayers==2 and lastPlayers[1]==players[1] and lastPlayers[2]==players[2])
+	for _,member in players do
+		member.join={SourceGameId=game.GameId,SourcePlaceId=game.PlaceId,TeleportData=lastOptions.data}
+	end
+end
+dispatch({b,a})
+dispatch({d,c})
+Teleport.TeleportInitFailed.handler(a,nil,nil,game.PlaceId,villageTransfer)
+assert(partyFailures==1 and b.join.TeleportData.ticket~=d.join.TeleportData.ticket)
+for _, member in {b,a,d,c} do
+	local mode, count, bots, ticket, users = transport.arrival(member)
+	assert(mode=="SingleLane" and count==4 and bots==nil and ticket==game.PrivateServerId)
+	assert(transport.sameRoster(users,roster))
+	assert(not transport.sameRoster(users,{1,2,3,4}) and not transport.sameRoster(users,{1,3,2,5}))
+	assert(not transport.sameRoster(users,{1,3}))
+	Players.PlayerRemoving.handler(member)
+end
+stranger.join=b.join
+assert(not transport.arrival(stranger) and not next(timers))
+print("PASS public/reserved party transfer, late failure isolation and ordered manifests from two villages")

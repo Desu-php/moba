@@ -336,13 +336,29 @@ end
 -- A live destination receives only the group that stepped on this seal.
 -- Local Studio shares the place with any bystanders, so rebuild the roster
 -- from the exact same snapshot and leave everyone else outside the draft.
-local function startGroup(mode: string, group: {Player}, training: number?)
+local function startGroup(mode: string, group: {Player}, training: number?, users: {number}?)
 	local current, members = state, roster
 	if not current or not members or members.locked or current.phase ~= "WaitingForPlayers" then return end
 	local selected = Roster.new(current.order, members.capacity)
-	table.sort(group, function(a,b)
-		return members.members[a.UserId].arrival < members.members[b.UserId].arrival
-	end)
+	if users then
+		-- Matchmaking interleaves sides. Joining in network arrival order
+		-- would split a party when both members load before the opponents.
+		if #users ~= #group then return end
+		local arrivals: {[number]: Player} = {}
+		for _, p in group do arrivals[p.UserId] = p end
+		group = {}
+		for i, user in users do
+			local player = arrivals[user]
+			if not player then return end
+			group[i] = player
+			arrivals[user] = nil
+		end
+	else
+		-- Reset recreates the village roster in the previous round's order.
+		table.sort(group, function(a,b)
+			return members.members[a.UserId].arrival < members.members[b.UserId].arrival
+		end)
+	end
 	for _, p in group do
 		if p.Parent ~= Players or not Roster.join(selected,p.UserId) then return end
 	end
