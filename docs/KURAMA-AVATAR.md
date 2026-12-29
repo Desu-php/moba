@@ -12,6 +12,16 @@ The existing Creator Store fox meshes are reused at four times their old in-game
 
 The camera backs out to 76 studs with an 18-stud pivot height, preserving obstruction handling. Owner-only tail fading keeps enemies visible. Opponents see the full tail fan. Portrait framing and ordinary camera settings return with the form transition.
 
+## Targeted techniques
+
+For a unit cast on full Kurama or a clone in that form, the client and server measure horizontal distance to the edge of the 6.5-stud combat radius. Height, visibility, team and immunity checks still apply. Neji's 64 Palms can start up to 12.5 studs from Kurama's center (6 from the edge). Leaving the form immediately restores the normal 6-stud limit. Ground casts and area sizes keep their existing measurements.
+
+Mouse and touch can select the moving head, torso and limbs. Decorative tails grant no extra reach and cannot intercept a click. The server uses the combat model even when the client renders a pooled clone.
+
+Run `tests/AbilityReach.spec.luau`, `tests/basic-attack/run-strike.ps1`, `tests/run-mobile-selector.ps1` and `tests/run-kamui-landing.ps1` for the range, input, obstruction and landing checks.
+
+For a Studio playtest, run `node scripts/kurama-reach-qa.mjs` for SingleLane or add `--arena` for a one-player Arena copy. Open the generated place in `build/`, press Play and look for `KURAMA QA ALL PASS` in Output. The test selects a Kurama dummy with pointer and touch controls, then verifies all 16 damage pulses and release for each Neji grab.
+
 ## Map values versus adaptation
 
 Source: `Naruto_Legend_1_7a_FIX20_3.w3x`, SHA256 `8c5750f178a7f1d66a4f04e8d0c585168e51f93c924149858fbb8d731193a5c8`; extracted `war3map.j`, SHA256 `fc5e64dd3e9905a4218c482619658bc50c3fc8b2cf4550ada383694bf3a68e3c`. The Ewar object record and `Trig_agr_nar_*` at JASS lines 40458–40525 were checked against the existing extraction. Warcraft itself was not executed.

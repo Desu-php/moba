@@ -1,5 +1,5 @@
 --!nocheck
--- run-guide.ps1 inserts the three real client modules. The scene, clock,
+-- run-guide.ps1 inserts the real client modules. The scene, clock,
 -- animation and remote are deterministic. Server damage is tested separately.
 local function noop() end
 local function yes() return true end
@@ -73,6 +73,7 @@ local config = require("../src/shared/Config/CombatConfig")
 storage.Shared = {
 	Config={CombatConfig=config, DebugConfig={}, KuramaAvatarConfig=require("../src/shared/Config/KuramaAvatarConfig")},
 	Combat={
+		AbilityReach=require("../src/shared/Combat/AbilityReach"),
 		CombatProtocol=require("../src/shared/Combat/CombatProtocol"),
 		BasicAttackRules=require("../src/shared/Combat/BasicAttackRules"),
 		MeleeSelection=require("../src/shared/Combat/MeleeSelection"),
@@ -84,6 +85,7 @@ storage.Shared = {
 local game = {GetService=field, Players={LocalPlayer=player}, UserInputService={PreferredInput=1},
 	ReplicatedStorage=storage, RunService={Heartbeat=signal()}}
 local modules = {
+	NpcViews={get=function(model) return model end},
 	KamuiVisibility={hidden=function(target) return target.Hidden end},
 	CameraController={CanAim=yes, CanMove=yes, SetTouchDirection=noop},
 	AbilityController={SelectedAbility=no, ThrowEquipped=no}, ItemThrowInput={selected=no},
@@ -92,6 +94,9 @@ local modules = {
 }
 local script = {Parent=modules}
 local function require(v) return v or {} end
+modules.AbilityBodyPick=(function()
+-- MODULE_AbilityBodyPick
+end)()
 modules.AbilityTargeting=(function()
 -- MODULE_AbilityTargeting
 end)()
@@ -162,6 +167,11 @@ assert(combat.GetDiagnostics().queued and guide()==creep and melee.Motion(right)
 remote.OnClientEvent.fire({kind="Rejected",character=own,requestId=packets[2][1]})
 now+=.2
 assert(guide()==hero and combat.SwingTarget()==nil, "rejection releases focus")
+hero.CombatBodyRadius=storage.Shared.Config.KuramaAvatarConfig.BodyRadius
+hero.HumanoidRootPart.Position=right*(7.5+hero.CombatBodyRadius)
+assert(guide()==hero, "the attack guide reaches the edge of a large body")
+hero.CombatBodyRadius=nil
+assert(guide()==creep, "leaving the form immediately removes the body's extra reach")
 hero.HumanoidRootPart.Position=Vector3.new(7.51,0,0)
 assert(guide()==creep)
 hero.HumanoidRootPart.Position=Vector3.new(7.5,3.01,0)

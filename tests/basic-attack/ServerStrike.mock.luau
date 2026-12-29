@@ -3,6 +3,9 @@
 -- overlap, wall, clock and service stubs. Roblox physics is tested separately.
 local config = require("../src/shared/Config/CombatConfig")
 local rules = require("../src/shared/Combat/BasicAttackRules")
+local avatar = require("../src/shared/Config/KuramaAvatarConfig")
+local palms = require("../src/shared/Abilities/NejiDefinitions").Spells.Neji64
+local units = require("../src/shared/Abilities/WorldUnits")
 local function noop() end
 local function yes() return true end
 local function no() return false end
@@ -148,6 +151,8 @@ function remote:FireAllClients(p)packet=p end
 folder.BasicAttack=remote
 folder.CombatEvent=remote
 rs.Shared={Config={CombatConfig=config,DebugConfig={}},Combat={BasicAttackRules=rules,CombatState=state,EnemyVisibility={hidden=function(_,target) return target.KakashiConcealed end}},Game={ArenaRules=require("../src/shared/Game/ArenaRules"),CloneIdentity=require("../src/shared/Game/CloneIdentity"),StructureRules={isStructure=function(kind)return kind=="Tower" or kind=="Base" end}}}
+rs.Shared.Combat.AbilityReach=require("../src/shared/Combat/AbilityReach")
+rs.Shared.Config.KuramaAvatarConfig=avatar
 local players={PlayerRemoving=signal()}
 player.Parent=players
 local ping=0
@@ -205,6 +210,79 @@ local function loadService()
 end
 local combat=loadService()
 combat.Start()
+-- Exercise the real form selection and query sizing, with a cached costume
+-- and a minimal physical rig in place of Roblox's welded parts.
+do
+ local function loadBody()
+  local Instance={new=function(kind)
+   assert(kind=="Folder")
+   return {FindFirstChild=yes}
+  end}
+-- MODULE_BODY
+ end
+ local bodies=loadBody()
+ function bodies.combat(frame,size)
+  local m=object("Model")
+  m.SetAttribute=hero.SetAttribute
+  m.BodyQuery={CFrame=frame,Size=size}
+  return m
+ end
+ hero.HeroVisualForm="Kurama"
+ for _,copy in {bodies.create(hero,"Kurama"),bodies.create(hero)} do
+  local size=copy.BodyQuery.Size
+  assert(rs.Shared.Combat.AbilityReach.radius(copy)==avatar.BodyRadius,"shadow and meditation clones inherit Kurama reach")
+  assert(size.X==avatar.BodySize.X and size.Y==avatar.BodySize.Y and size.Z==avatar.BodySize.Z,"Kurama copy uses the same torso")
+ end
+ hero.HeroVisualForm=nil
+ assert(rs.Shared.Combat.AbilityReach.radius(bodies.create(hero))==0,"ordinary clones have no giant radius")
+ print("PASS server clone combat bodies: explicit form, inherited form and normal spawn")
+end
+-- Neji's grab has a strict cast range even though it shares the server's
+-- melee history. Only the current combat radius moves the admission edge.
+do
+ local range=units.toStuds(palms.range)
+ local edge=range+avatar.BodyRadius
+ local body=hero.HumanoidRootPart
+ local initial=body.Position
+ local function canGrab(at)
+  return modules.MeleeStrike.inCastRange(fighter,hero,at or now,range)
+ end
+ body.Position=move*range
+ assert(canGrab(),"ordinary target at the cast edge")
+ body.Position=move*(range+.01)
+ assert(not canGrab(),"no basic attack tolerance on a grab")
+ hero:SetAttribute("CombatBodyRadius",avatar.BodyRadius)
+ body.Position=Vector3.new(edge*.6,0,edge*.8)
+ assert(canGrab(),"Kurama flank at the exact horizontal edge")
+ body.Position=move*(edge+.01)
+ assert(not canGrab(),"Kurama grants its radius once")
+ body.Position=move*edge+Vector3.yAxis*(rules.MaxRise+.01)
+ assert(not canGrab(),"large bodies cannot bypass the height limit")
+ body.Position=move*edge
+ wall=true
+ assert(not canGrab(),"a wall blocks a grab at the edge")
+ wall=false
+ assert(canGrab(),"the same cast succeeds after removing the wall")
+ hero:SetAttribute("CombatBodyRadius",nil)
+ assert(not canGrab(),"leaving Kurama immediately restores ordinary reach")
+ hero:SetAttribute("CombatBodyRadius",avatar.BodyRadius)
+ -- The target walked out of reach after the position seen by a delayed client.
+ local history=modules.MeleeHistory
+ history.record(hero,body,now-.18)
+ body.Position+=move*2
+ assert(not canGrab(),"an old sample is outside the zero-ping view")
+ ping=.12
+ assert(canGrab(),"latency may recover a visible sample on Kurama's edge")
+ wallAt=edge+1
+ assert(not canGrab(),"the current ray must still be clear after rewind")
+ wallAt=nil
+ assert(not canGrab(now+history.MaxAge),"stale giant positions expire")
+ hero:SetAttribute("CombatBodyRadius",nil)
+ assert(not canGrab(),"rewind cannot restore a form that ended")
+ ping=0
+ body.Position=initial
+ print("PASS server grab: ordinary and Kurama boundaries, height, wall, view delay and form exit")
+end
 local serial=0
 local function attack(mode,t)
  serial+=1

@@ -10,6 +10,7 @@ local RangedDomain=require(Shared.Abilities.NarutoRangedState)
 local Gameplay=require(Shared.Abilities.NarutoKcmGameplay)
 local Kurama=require(script.Parent.NarutoKuramaService)
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Stats=require(script.Parent.CharacterStatsService)
 local Progression=require(script.Parent.HeroProgressionService)
 local Fighters=require(script.Parent.FighterStateService)
@@ -242,12 +243,12 @@ function S.TryCast(p: Player,id: string,request: number,now: number,target: any)
   destination=root.Position
  else return false,"Target" end
  if not Hitboxes.IsFiniteCFrame(CFrame.new(destination)) then return false,"Target" end
- local start=fighter.root.Position; local distance=(destination-start).Magnitude
+ local start=fighter.root.Position; local distance=Reach.distance(victim,destination-start)
  if distance>Units.toStuds(Gameplay.Dash.RangeWarcraft) or math.abs(destination.Y-start.Y)>12 then return false,"Range" end
  if not Targets.Visible(model,victim or model,start,destination) then return false,"Blocked" end
  if victim then
   local delta=(start-destination)*Vector3.new(1,0,1)
-  if delta.Magnitude>.01 then destination+=delta.Unit*3 end
+  if delta.Magnitude>.01 then destination+=delta.Unit*Reach.standoff(victim,delta.Magnitude,3) end
  end
  local ray=RaycastParams.new(); ray.FilterType=Enum.RaycastFilterType.Exclude; ray.FilterDescendantsInstances={model}
  if victim then ray.FilterDescendantsInstances={model,victim} end

@@ -1,16 +1,20 @@
 --!strict
 local Shared=game.ReplicatedStorage.Shared
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Structures=require(Shared.Game.StructureRules)
 local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
 type Cast={id:number,kind:string,source:Model,target:Model?,point:Vector3,direction:Vector3,at:number,tick:number,impactAt:number?,pulses:number,strength:()->number,level:()->number,valid:()->boolean}
 local casts:{Cast}={};local serial=0
 local S={Visual=Instance.new("BindableEvent")}
-local function move(source:Model,step:Vector3):boolean
+local function move(source:Model,step:Vector3,checkTo:Vector3?):boolean
  local f=Fighters.Get(source);if not f then return false end
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.RespectCanCollide=true
  local exclude:{Instance}={source};for model in Fighters.GetAll() do table.insert(exclude,model) end;params.FilterDescendantsInstances=exclude
+ -- For large targets, also check the gap beyond the end of the dash.
+ if checkTo and workspace:Raycast(f.root.Position,checkTo-f.root.Position,params) then return false end
+ if step.Magnitude<=.001 then return true end
  if workspace:Blockcast(f.root.CFrame,f.root.Size,step,params) then return false end
  f.root.CFrame+=step;f.root.AssemblyLinearVelocity=Vector3.zero;return true
 end
@@ -39,12 +43,12 @@ function S.Begin(source:Model,id:string,target:any,now:number,strength:()->numbe
   point=target
  else return false end
  local delta=(point-f.root.Position)*Vector3.new(1,0,1)
- if delta.Magnitude>Units.toStuds(if victim then 400 else 600) or math.abs(point.Y-f.root.Position.Y)>12 then return false end
+ local distance=Reach.distance(victim,delta)
+ if distance>Units.toStuds(if victim then 400 else 600) or math.abs(point.Y-f.root.Position.Y)>12 then return false end
  local direction=if delta.Magnitude>.001 then delta.Unit else f.root.CFrame.LookVector
  if victim then
-  -- Keep character collision intact; stop just in front of the victim.
-  local step=direction*math.max(0,delta.Magnitude-3)
-  if step.Magnitude>.001 and not move(source,step) then return false end
+  local step=direction*math.max(0,distance-3)
+  if not move(source,step,if Reach.radius(victim)>0 then point else nil) then return false end
   local v=Fighters.Get(victim);if v then Fighters.StunSpell(v,3.5) end
  end
  f.root.CFrame=CFrame.lookAt(f.root.Position,f.root.Position+direction)

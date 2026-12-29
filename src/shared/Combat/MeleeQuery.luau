@@ -8,10 +8,7 @@ local Rules = require(script.Parent.BasicAttackRules)
 local AodaContact = require(script.Parent.AodaMeleeContact)
 local MeleeQuery = {}
 
-local function bodyRadius(character: Model): number
-	local radius = character:GetAttribute("CombatBodyRadius")
-	return if typeof(radius) == "number" and radius == radius and radius > 0 and radius < math.huge then radius else 0
-end
+local bodyRadius = require(script.Parent.AbilityReach).radius
 
 function MeleeQuery.IsFiniteCFrame(frame: CFrame): boolean
 	for _, value in { frame:GetComponents() } do

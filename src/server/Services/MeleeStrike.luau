@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config.CombatConfig)
 local Rules = require(Shared.Combat.BasicAttackRules)
+local Reach = require(Shared.Combat.AbilityReach)
 local Query = require(Shared.Combat.MeleeQuery)
 local Protocol = require(Shared.Combat.CombatProtocol)
 local Visibility = require(Shared.Combat.EnemyVisibility)
@@ -68,10 +69,7 @@ local function trackable(attacker: Model, model: Model): boolean
 		and not model:HasTag("MadaraWoodDragon") and not Sleep.CanWakeAlly(attacker, model)
 end
 
-local function bodyRadius(model: Model): number
-	local radius = model:GetAttribute("CombatBodyRadius")
-	return if typeof(radius) == "number" and radius == radius and radius > 0 and radius < math.huge then radius else 0
-end
+local bodyRadius = Reach.radius
 
 -- How far back the attacker's view of other players can lag: the reported
 -- latency plus the replication interpolation buffer. Bounded by the history.
@@ -104,7 +102,7 @@ local function startPoint(fighter: Fighters.Fighter, lock: Lock, now: number, ca
 	local from = fighter.root.Position
 	local ahead = lead(fighter)
 	local reach = castRange or fighter.profile.MaxTargetDistance
-	local radius = if castRange then 0 else bodyRadius(lock.model)
+	local radius = bodyRadius(lock.model)
 	local tolerance = if castRange then 0 else Rules.StartTolerance
 	local function within(origin: Vector3, position: Vector3): boolean
 		local offset = position - origin
@@ -132,8 +130,9 @@ function Strike.inCastRange(fighter: Fighters.Fighter, target: Model, now: numbe
 	local lock = snapshot(target)
 	if not lock or not attackable(fighter.character, target) then return false end
 	local delta = lock.body.Position - fighter.root.Position
-	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, 0, Rules.Leash) then return false end
-	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, 0, 0)
+	local radius = bodyRadius(target)
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, radius, Rules.Leash) then return false end
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, radius, 0)
 		and History.jumped(target, now - Strike.rewind(fighter), now, lock.body.Position) then return false end
 	return startPoint(fighter, lock, now, reach) ~= nil
 end

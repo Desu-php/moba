@@ -5,6 +5,7 @@ local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
+local Reach = require(Shared.Combat.AbilityReach)
 local D = require(Shared.Abilities.KakashiDefinitions)
 local Kit = require(Shared.Abilities.SimpleAbilityKit)
 local Units = require(Shared.Abilities.WorldUnits)
@@ -323,7 +324,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 		if spell.target=="Enemy" and not validEnemy(source,m) then return false,"Target" end
 		if spell.target=="Ally" and (m:GetAttribute("EntityKind")~="Hero" or Teams.GetId(m)~=Teams.GetId(source) or not Damage.CanAct(m)) then return false,"Target" end
 		point=root.Position
-		if (point-origin).Magnitude>range or not Targets.Visible(source,m,origin,point) then return false,"Range" end
+		if Reach.distance(m,point-origin)>range or not Targets.Visible(source,m,origin,point) then return false,"Range" end
 		victim=m
 	elseif id=="KakashiRaiden" then
 		if typeof(target)~="Vector3" or not ((target-origin).Magnitude<=range) or ((target-origin)*Vector3.new(1,0,1)).Magnitude<.05 then return false,"Range" end

@@ -16,4 +16,4 @@ function Invoke-MobileScenario([string]$Name, [hashtable]$Modules) {
     if ($LASTEXITCODE -ne 0) { throw "Touch $Name regression failed." }
 }
 Invoke-MobileScenario 'selector' @{ SELECTOR = 'TouchSkills'; BRANCH = 'TouchBranch' }
-Invoke-MobileScenario 'aim' @{ TARGETING = 'AbilityTargeting' }
+Invoke-MobileScenario 'aim' @{ TARGETING = 'AbilityTargeting'; BODY_PICK = 'AbilityBodyPick' }

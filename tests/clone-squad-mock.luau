@@ -68,6 +68,7 @@ local modules={
 	CombatConfig=originalRequire("../src/shared/Config/CombatConfig"),
 	CombatState=originalRequire("../src/shared/Combat/CombatState"),
 	BasicAttackRules=originalRequire("../src/shared/Combat/BasicAttackRules"),
+	AbilityReach=originalRequire("../src/shared/Combat/AbilityReach"),
 	MeleeHistory=originalRequire("../src/server/Services/MeleeHistory"),
 	MeleeQuery={IsFiniteCFrame=function(cf) return cf.Position.Magnitude<math.huge end},
 	EnemyVisibility={hidden=function(_,target) return target.hidden end},

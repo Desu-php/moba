@@ -7,6 +7,7 @@ local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Domain=require(Shared.Abilities.GamakichiState)
 local Commands=require(Shared.Abilities.CloneCommands)
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
 local Strike=require(script.Parent.NpcStrike)
@@ -103,9 +104,9 @@ end
 -- A00A is also used by adult Ningame. Each summon owns its flight and cooldown.
 type OilCaster={model:Model,root:BasePart,spells:Spells.State,oilTarget:Model?,oilLife:any}
 function Service.LaunchOil(r:OilCaster,selected:Model,point:Vector3,now:number):(boolean,string)
- local distance=(point-r.root.Position).Magnitude
- if distance>Units.toStuds(Spells.Oil.Range) or not Targets.Visible(r.model,selected,r.root.Position,point) then return false,"Target" end
- local travel=distance/Units.toStuds(Spells.Oil.ProjectileSpeed)
+ local delta=point-r.root.Position
+ if Reach.distance(selected,delta)>Units.toStuds(Spells.Oil.Range) or not Targets.Visible(r.model,selected,r.root.Position,point) then return false,"Target" end
+ local travel=delta.Magnitude/Units.toStuds(Spells.Oil.ProjectileSpeed)
  local ok,reason=Spells.request(r.spells,"GamakichiOil",now,r.spells.lastRequest+1,true,travel)
  if not ok then return false,reason end
  r.oilTarget=selected; r.oilLife=selected:GetAttribute("LifeId")
@@ -196,10 +197,11 @@ function Service.Update(now: number,delta: number)
   if not target then Navigation.Stop(r.model);continue end
   local destination=target:FindFirstChild("HumanoidRootPart")
   if not destination or not destination:IsA("BasePart") then Navigation.Stop(r.model);continue end
-  local distance=(destination.Position-r.root.Position).Magnitude
+  local offset=destination.Position-r.root.Position
+  local distance=offset.Magnitude
   if target:GetAttribute("EntityKind")~="Tower" then
    local oilUntil=(target:GetAttribute("OilUntil") or 0) :: number
-   if now>=r.spells.oilReady and oilUntil<=now and distance<=Units.toStuds(Spells.Oil.Range) then
+   if now>=r.spells.oilReady and oilUntil<=now and Reach.distance(target,offset)<=Units.toStuds(Spells.Oil.Range) then
     if Service.TrySpell(player,"GamakichiOil",0,now,target,true) then Navigation.Stop(r.model);continue end
    elseif r.cast.profile.adult and now>=r.spells.chopReady and distance<=Units.toStuds(Spells.Chopping.Range) then
     if Service.TrySpell(player,"GamakichiChop",0,now,destination.Position,true) then Navigation.Stop(r.model);continue end

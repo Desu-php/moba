@@ -7,6 +7,7 @@ local Barrier=require(script.Parent.KyuinBarrier)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
+local Reach=require(Shared.Combat.AbilityReach)
 local Balance=require(Shared.Config.BalanceConfig)
 local SimpleKit=require(Shared.Abilities.SimpleAbilityKit)
 local ValleyGround=require(script.Parent.ValleyGround)
@@ -205,7 +206,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
    victim=target;local tr=root(target);if not tr then return false,"Недоступная цель" end;point=tr.Position
   else return false,"Нужна цель" end
   local range=Units.toStuds(if id=="SasukeGenjutsu" and mode==3 then 500 else d.range)
-  if point.X~=point.X or point.Y~=point.Y or point.Z~=point.Z or (point-r.Position).Magnitude>range+1 then return false,"Слишком далеко" end
+  if not (Reach.distance(victim,point-r.Position)<=range+1) then return false,"Слишком далеко" end
  end
  if steering then Fire.Steer(s,point,now);return true,"Cast" end
  if id=="Aoda" and not ValleyGround.allows(s.model,point,2) then return false,"Нет места для призыва" end
@@ -216,7 +217,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
    if not teleport or not swapOther then return false,"Нет свободной поверхности" end
   elseif secondAmeno then
    local selected=s.amenoTarget;local tr=if selected.Parent then root(selected) else nil
-   if not tr or not Damage.CanDamage(s.model,selected) or selected:FindFirstChildOfClass("ForceField") or (tr.Position-r.Position).Magnitude>Units.toStuds(900) or (point-tr.Position).Magnitude>Units.toStuds(900) then return false,"Цель вышла из радиуса переноса" end
+   if not tr or not Damage.CanDamage(s.model,selected) or selected:FindFirstChildOfClass("ForceField") or Reach.distance(selected,tr.Position-r.Position)>Units.toStuds(900) or (point-tr.Position).Magnitude>Units.toStuds(900) then return false,"Цель вышла из радиуса переноса" end
    teleport=destination(s,point,selected);if not teleport then return false,"Нет свободной поверхности" end
   elseif not victim then
    local delta=point-r.Position;if delta.Magnitude>Units.toStuds(900) then point=r.Position+delta.Unit*Units.toStuds(900) end
@@ -391,7 +392,7 @@ function Service.Update(now:number)
     local target=cast.target;local tr=if target.Parent then root(target) else nil;local own=root(s.model)
     if tr and own and Damage.CanDamage(s.model,target) and not target:FindFirstChildOfClass("ForceField") and cast.targetLife==target:GetAttribute("LifeId") then
      local delta=tr.Position-own.Position
-     if delta.Magnitude<=Units.toStuds(600)+1 and not workspace:Raycast(own.Position,delta,terrain(s)) then
+     if Reach.distance(target,delta)<=Units.toStuds(600)+1 and not workspace:Raycast(own.Position,delta,terrain(s)) then
       hurt(s,target,cast.damage,2,true);emit(s,"Eiso",own.Position,.3,.5,{finish=tr.Position,target=target})
      end
     end

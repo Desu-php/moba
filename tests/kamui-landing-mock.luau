@@ -4,7 +4,9 @@
 local Visibility = require("../src/shared/Combat/EnemyVisibility")
 local Neji = require("../src/shared/Abilities/NejiDefinitions")
 local Valley = require("../src/shared/Game/ValleyPlan")
+local Reach = require("../src/shared/Combat/AbilityReach")
 local function require(path)
+	if path == "./AbilityReach" then return Reach end
 	if path == "../Game/ValleyPlan" then return Valley end
 	if path == "../Abilities/NejiDefinitions" then return Neji end
 	assert(path == "./EnemyVisibility")
@@ -100,6 +102,9 @@ blocked=false
 assert(not Landing.resolve(owner,target.Position,target))
 owner.ObitoKamuiFacing=v(1,0,0)
 assert(Landing.resolve(owner,target.Position,target).X==36)
+target.CombatBodyRadius=6.5
+assert(Landing.resolve(owner,target.Position,target).X==29.5)
+target.CombatBodyRadius=nil
 assert(Landing.findFree(owner,target.Position,target).X==40)
 map.BattlefieldMode="SingleLane"
 arena.Size=v(Valley.Width,2,Valley.Depth)

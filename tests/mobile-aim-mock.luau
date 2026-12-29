@@ -1,9 +1,11 @@
 --!nocheck
--- Inject AbilityTargeting.luau at the marker from tests/run-mobile-selector.ps1.
+-- tests/run-mobile-selector.ps1 injects AbilityTargeting and AbilityBodyPick.
 -- Real camera settings, cast geometry, visibility, scoring and aim controller.
 local config = require("../src/shared/Config/CameraConfig")
 local shared = {
 	Combat = {
+		AbilityReach = require("../src/shared/Combat/AbilityReach"),
+		BasicAttackRules = require("../src/shared/Combat/BasicAttackRules"),
 		MeleeSelection = require("../src/shared/Combat/MeleeSelection"),
 		CombatCameraRules = require("../src/shared/Combat/CombatCameraRules"),
 		EnemyVisibility = require("../src/shared/Combat/EnemyVisibility"),
@@ -14,6 +16,9 @@ local shared = {
 		WorldUnits = require("../src/shared/Abilities/WorldUnits"),
 		AimShapes = require("../src/shared/Abilities/AimShapes"),
 		ItachiDefinitions = require("../src/shared/Abilities/ItachiDefinitions"),
+		NejiDefinitions = require("../src/shared/Abilities/NejiDefinitions"),
+		ZabuzaDefinitions = require("../src/shared/Abilities/ZabuzaDefinitions"),
+		GuyDefinitions = require("../src/shared/Abilities/GuyDefinitions"),
 		MadaraDefinitions = require("../src/shared/Abilities/MadaraDefinitions"),
 		ObitoDefinitions = require("../src/shared/Abilities/ObitoDefinitions"),
 		SasukeDefinitions = require("../src/shared/Abilities/SasukeDefinitions"),
@@ -46,12 +51,19 @@ end
 function V.__add(a,b) return V.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
 function V.__sub(a,b) return V.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
 function V.__unm(a) return V.new(-a.X,-a.Y,-a.Z) end
+function V.__div(a,b) return V.new(a.X/b.X,a.Y/b.Y,a.Z/b.Z) end
 function V.__mul(a,b)
 	if type(b)=="number" then return V.new(a.X*b,a.Y*b,a.Z*b) end
 	return V.new(a.X*b.X,a.Y*b.Y,a.Z*b.Z)
 end
 local Vector2, Vector3 = V, V
 Vector3.yAxis = V.new(0,1,0)
+local CFrame = {}
+function CFrame.lookAt(origin, point)
+	local d = (point-origin).Unit
+	local right = V.new(-d.Z,0,d.X).Unit
+	return {RightVector=right, UpVector=V.new(-right.Z*d.Y,right.Z*d.X-right.X*d.Z,right.X*d.Y)}
+end
 local Enum = {PreferredInput={Touch="Touch"}}
 local RaycastParams = {new=function() return {} end}
 local OverlapParams = {new=function() return {} end}
@@ -98,8 +110,9 @@ boss.PackSlot, boss.MinionType = 1, "Jungle"
 boss.Humanoid.Health = 0
 local rs = object("ReplicatedStorage")
 rs.Shared = shared
+local roster = {player}
 local services = {ReplicatedStorage=rs,UserInputService={PreferredInput="Touch"},
-	Players={LocalPlayer=player,GetPlayers=function() return {player} end}}
+	Players={LocalPlayer=player,GetPlayers=function() return roster end}}
 local game = {GetService=function(_,key) return services[key] end}
 local visible = shared.Combat.EnemyVisibility
 local script = {Parent={CameraController=Camera,AbilityAimView={},KamuiAim={},KamuiVisibility={
@@ -107,6 +120,10 @@ local script = {Parent={CameraController=Camera,AbilityAimView={},KamuiAim={},Ka
 	presentation=function(m) return if m.InFog then 1 else visible.presentation(player.Character,player.TeamId,m) end,
 }}}
 local function require(mod) return mod end
+script.Parent.NpcViews = {get=function(model) return model.View or model end}
+script.Parent.AbilityBodyPick = (function()
+-- BODY_PICK_UNDER_TEST
+end)()
 local function typeof(obj) return if type(obj)=="table" and obj.class then "Instance" else type(obj) end
 local task = {defer=function(fn,...) fn(...) end}
 services.Players.GetPlayerByUserId=function(_,id) return if id==42 then {Character=far} else nil end
@@ -116,18 +133,25 @@ end
 local aim = loadController()
 
 local wall = nil
+local scenery = object("BasePart")
+local sceneryDistance = nil
 function workspace:Raycast(origin,delta,params)
 	if params.RespectCanCollide then
 		if wall and (origin+delta-wall.HumanoidRootPart.Position).Magnitude < .001 then return {} end
 		if delta.Y==-36 and delta.X==0 and delta.Z==0 then return {Position=V.new(origin.X,0,origin.Z)} end
 		return nil
 	end
-	-- Simulate a body under a unit-picking ray. All other camera rays hit a creep.
+	-- Unit roots are the only queryable character parts in this mock.
 	for _,hp in units do
 		local part = hp.Parent.HumanoidRootPart
-		if (part.Position-origin).Unit:Dot(delta.Unit) > .9999999 then return {Instance=part,Position=part.Position} end
+		local offset = part.Position-origin
+		if offset.Unit:Dot(delta.Unit) > .9999999 and not table.find(params.FilterDescendantsInstances,hp.Parent) then
+			return {Instance=part,Position=part.Position,Distance=offset.Magnitude}
+		end
 	end
-	return {Instance=creep.HumanoidRootPart,Position=creep.HumanoidRootPart.Position}
+	if sceneryDistance then return {Instance=scenery,Position=origin+delta.Unit*sceneryDistance,Distance=sceneryDistance} end
+	local part = creep.HumanoidRootPart
+	return {Instance=part,Position=part.Position,Distance=(part.Position-origin).Magnitude}
 end
 local function setView(red)
 	local yaw = math.rad(config.Yaw) + (if red then math.pi else 0)
@@ -325,3 +349,115 @@ for _,red in {false,true} do
 	services.UserInputService.PreferredInput = "Touch"
 end
 print("PASS Mobile aim: 6 techniques, 16 swipe angles, both sides, visibility, allies, units and melee")
+
+-- Isolate one enemy. Tests exercise the real cast definitions, pointer assist,
+-- touch ranking, selection on release and Neji's dedicated grab path.
+setView(false)
+near.Humanoid.Health, creep.Humanoid.Health = 0,0
+sceneryDistance = 100
+local giant, root = far, far.HumanoidRootPart
+table.insert(roster,{Character=giant})
+local radius = shared.Config.KuramaAvatarConfig.BodyRadius
+local function screen(position)
+	local p,visibleOnScreen = camera:WorldToScreenPoint(position)
+	assert(visibleOnScreen)
+	return V.new(p.X,p.Y)
+end
+local function checkRange(id, expected)
+	local pointer = screen(root.Position)
+	services.UserInputService.PreferredInput = "KeyboardAndMouse"
+	local selected,reason = aim.Evaluate(id,pointer)
+	if expected then assert(selected==giant and not reason,id.." mouse at edge")
+	else assert(not selected and reason=="Слишком далеко",id.." mouse out of reach") end
+	services.UserInputService.PreferredInput = "Touch"
+	local p = aim.TouchPoint(id)
+	if expected then
+		assert(p and aim.Evaluate(id,p)==giant,id.." touch release at edge")
+	else
+		assert(not p,id.." cannot auto-select outside range")
+	end
+	if id=="Neji64" then
+		local grab,position = aim.TouchGrab()
+		if expected then assert(grab==giant and position==root.Position,"touch grab")
+		else assert(not grab,"grab has no extra melee tolerance") end
+	end
+end
+for _,id in {"Neji64","ObitoCapture","ObitoVortex","ZabuzaPrison","SoulExtraction","GuyAsa"} do
+	local _,range = aim.Geometry(id)
+	giant.CombatBodyRadius = radius
+	root.Position = V.new(range+radius,0,0)
+	checkRange(id,true)
+	root.Position = V.new(range+radius+.01,0,0)
+	checkRange(id,false)
+	giant.CombatBodyRadius = nil
+	root.Position = V.new(range+radius,0,0)
+	checkRange(id,false)
+	root.Position = V.new(range,0,0)
+	checkRange(id,true)
+end
+giant.CombatBodyRadius = radius
+root.Position = V.new(6+radius,3,0)
+checkRange("Neji64",true)
+root.Position = V.new(6+radius,3.01,0)
+checkRange("Neji64",false)
+root.Position = V.new(6+radius,0,0)
+wall = giant
+local blocked,reason = aim.Evaluate("Neji64",screen(root.Position))
+assert(not blocked and reason=="Путь перекрыт" and not aim.TouchGrab(),"wall blocks both inputs")
+wall = nil
+creep.Humanoid.Health = 100
+assert(aim.TouchGrab()==giant,"hero at the body edge outranks a closer creep")
+creep.Humanoid.Health = 0
+assert(aim.TouchGrab(screen(root.Position)-V.new(422,195))==giant,"stick can grab the large body at the edge")
+
+-- The camera ray misses every physical root here. Only the actual animated
+-- body picker can turn one of these cosmetic parts into a combat model.
+local function limb(name,position)
+	local part = object("BasePart")
+	part.Name,part.Position,part.Size = "Kurama_Model_"..name,position,V.new(3,2,2)
+	part.Transparency,part.LocalTransparencyModifier = .08,0
+	part.CFrame = {
+		PointToObjectSpace=function(_,p) return p-part.Position end,
+		VectorToObjectSpace=function(_,v) return v end,
+	}
+	return part
+end
+local head = limb("hea",V.new(4,4,-3))
+local paw = limb("LeftHand",V.new(7,0,4))
+local tail = limb("UpperTail2",V.new(17,2,2))
+local outfit = object("Folder")
+outfit.AppearanceForm = "Kurama"
+function outfit:GetChildren() return {head,paw,tail} end
+giant.HeroAppearance = outfit
+local atHead,atPaw,atTail = screen(head.Position),screen(paw.Position),screen(tail.Position)
+assert(aim.Pick(atHead).Instance==scenery and aim.PickModel(atHead)==giant,"head resolves to combat model")
+assert(aim.Evaluate("Neji64",atHead)==giant and aim.Evaluate("ObitoVortex",atPaw)==giant,"head and paw casts")
+assert(not aim.PickModel(atTail),"decorative tail is not selectable")
+head.LocalTransparencyModifier = 1
+assert(not aim.PickModel(atHead),"locally hidden part")
+head.LocalTransparencyModifier = 0
+sceneryDistance = 10
+assert(not aim.PickModel(atHead),"nearer scenery occludes the visual")
+sceneryDistance = (head.Position-camera.CFrame.Position).Magnitude
+local point = aim.Evaluate("ChoOdama",atHead)
+assert(point and (point-V.new(head.Position.X,0,head.Position.Z)).Magnitude<.001,"ground cast ignores the visual")
+sceneryDistance = 100
+giant.InFog = true
+assert(not aim.PickModel(atPaw) and not aim.TouchGrab() and not aim.TouchPoint("SoulExtraction"),"fog excludes the whole body")
+giant.InFog = nil
+root.Position = V.new(6+radius+.01,0,0)
+local missed,denied = aim.Evaluate("Neji64",atHead)
+assert(not missed and denied=="Слишком далеко","an extended head does not grant additional range")
+giant.CombatBodyRadius = nil
+assert(not aim.PickModel(atHead),"expired form cannot keep a stale costume selectable")
+
+-- A pooled clone's visual is separate from the server-side combat model.
+local copy = unit("Red","Summon",6+radius,0,0)
+copy.CombatBodyRadius,copy.NativeNarutoClone,copy.SummonOwner = radius,true,42
+copy.View = object("Model")
+copy.View.HeroAppearance = outfit
+workspace.HeroSummons = {GetChildren=function() return {copy} end}
+workspace.DescendantAdded.fire(copy.Humanoid)
+assert(aim.PickModel(atPaw)==copy and aim.Evaluate("Neji64",atHead)==copy and aim.TouchGrab()==copy,
+	"a copy is targeted directly, never redirected to its owner")
+print("PASS Kurama aim: mouse, touch, six cast boundaries, height, form exit, fog, walls, head, paw, tail and clone")

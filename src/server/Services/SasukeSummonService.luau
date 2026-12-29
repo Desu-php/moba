@@ -9,6 +9,7 @@ local Strike=require(script.Parent.NpcStrike)
 local Targets=require(script.Parent.AbilityTargetService)
 local SummoningCast=require(script.Parent.SummoningCast)
 local Pose=require(game.ReplicatedStorage.Shared.AodaPose)
+local Reach=require(game.ReplicatedStorage.Shared.Combat.AbilityReach)
 local biteDuration=require(game.ReplicatedStorage.Shared.AodaClips).Bite.duration
 local biteReach=230/16
 local biteRise=5
@@ -84,7 +85,7 @@ local function bind(owner:Model,target:Model,now:number):(boolean,string)
   or kind=="Tower" or kind=="Core" or kind=="Structure" then return false,"Выберите бойца" end
  local allied=Teams.GetId(owner)~=nil and Teams.GetId(owner)==Teams.GetId(target)
  if not allied and not Damage.CanDamage(s.model,target) then return false,"Недоступная цель" end
- if (tr.Position-s.root.Position).Magnitude>300/16 then return false,"Цель слишком далеко от Аоды" end
+ if Reach.distance(target,tr.Position-s.root.Position)>300/16 then return false,"Цель слишком далеко от Аоды" end
  if now<s.constrictAt or s.channel then return false,"Удушение/защита восстанавливается" end
  if ((s.model:GetAttribute("CombatStunUntil") or 0) :: number)>now or ((s.model:GetAttribute("SleepUntil") or 0) :: number)>now then return false,"Аода под контролем" end
  local ray=RaycastParams.new();ray.FilterDescendantsInstances={s.model,owner,target};ray.RespectCanCollide=true
@@ -219,7 +220,7 @@ function S.Update(now:number,dt:number)
   if channel then
    local target=channel.target;local tr=target:FindFirstChild("HumanoidRootPart")
    if controlled or not tr or not tr:IsA("BasePart") or not Damage.CanAct(target) or target:GetAttribute("LifeId")~=channel.life
-    or (not channel.allied and (tr.Position-s.root.Position).Magnitude>300/16)
+    or (not channel.allied and Reach.distance(channel.target,tr.Position-s.root.Position)>300/16)
     or (channel.allied and Teams.GetId(target)~=Teams.GetId(s.owner)) or (not channel.allied and not Damage.CanDamage(s.model,target)) then release(s)
    else
     if channel.allied then

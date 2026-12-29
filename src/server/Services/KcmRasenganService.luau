@@ -2,6 +2,7 @@
 local Shared=game.ReplicatedStorage.Shared
 local Rules=require(Shared.Abilities.KcmRasenganRules)
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Structures=require(Shared.Game.StructureRules)
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
@@ -32,7 +33,7 @@ function S.Begin(source:Model,kind:string,target:Model?,now:number,strength:()->
  if kind=="RasenRangan" then
   local victim=if target then Fighters.Get(target) else nil
   if not victim or not target or not Damage.CanDamage(source,target) or Structures.isStructure(target:GetAttribute("EntityKind"))
-   or (victim.root.Position-root.Position).Magnitude>Units.toStuds(600) then return false end
+   or Reach.distance(target,victim.root.Position-root.Position)>Units.toStuds(600) then return false end
  end
  serial+=1
  local c:Cast={id=serial,kind=kind,source=source,target=target,position=root.Position-root.CFrame.RightVector*Units.toStuds(100),direction=root.CFrame.LookVector,
@@ -59,7 +60,7 @@ function S.Update(now:number)
       local delta=(victim.root.Position-c.position)*Vector3.new(1,0,1)
       if delta.Magnitude>.001 then c.direction=delta.Unit end
       c.position+=c.direction*Units.toStuds(25)
-      if delta.Magnitude<=Units.toStuds(100) then
+      if Reach.distance(target,delta)<=Units.toStuds(100) then
        c.hit=true;Damage.Apply(c.source,victim.humanoid,Rules.damage(c.kind,c.strength()),nil,true);event(c,"KcmRasenganHit")
       end
      end

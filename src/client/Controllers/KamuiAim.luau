@@ -1,5 +1,6 @@
 --!strict
 local HeroViews = require(script.Parent.HeroViews)
+local BodyPick = require(script.Parent.AbilityBodyPick)
 local NpcViews = require(script.Parent.NpcViews)
 -- Travel uses the shared ability selection lifecycle, but the caster and
 -- destination are in different spaces. Never cast a ray from the room.
@@ -118,6 +119,7 @@ function Aim.evaluate(point: Vector2?, confirm: boolean): (any,string?,Vector3?)
 	end
 	-- An invisible rig must not intercept a terrain click or reveal its presence.
 	local include: {Instance} = {map}
+	local bodies: {Model} = {}
 	local hidden: {Instance} = {}
 	local excluded: {Instance} = {}
 	Camera.IgnoreOccluders(excluded)
@@ -126,11 +128,13 @@ function Aim.evaluate(point: Vector2?, confirm: boolean): (any,string?,Vector3?)
 	if guards then table.insert(excluded,guards) end
 	for _,model in HeroViews.models() do
 		if model and model ~= own then
-			table.insert(if Visibility.presentation(model) < 1 then include else hidden,model)
+			local visible = Visibility.presentation(model) < 1
+			table.insert(if visible then include else hidden,model)
+			if visible and model:GetAttribute("CombatBodyRadius") then table.insert(bodies,model) end
 		end
 	end
 	params.IncludeInstances, params.ExcludeInstances = include, excluded
-	local hit = workspace:Raycast(ray.Origin,ray.Direction*500,params)
+	local hit = BodyPick.resolve(ray,workspace:Raycast(ray.Origin,ray.Direction*500,params),bodies)
 	if not hit then
 		local arena = if ground then ground:FindFirstChild("Arena") else nil
 		if arena and arena:IsA("BasePart") and ray.Direction.Y < -.001 then

@@ -5,6 +5,7 @@ local Damage=require(script.Parent.DamageService)
 local Targets=require(script.Parent.AbilityTargetService)
 local Illusions=require(script.Parent.ItachiIllusions)
 local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
+local Reach=require(game.ReplicatedStorage.Shared.Combat.AbilityReach)
 local Displacement=require(script.Parent.AbilityDisplacementService)
 local Units=require(game.ReplicatedStorage.Shared.Abilities.WorldUnits)
 local Summons={}
@@ -104,7 +105,7 @@ function Summons.crow(s,point,rank,book,stats)
     if t:GetAttribute("EntityKind")~="Hero" or not Targets.Visible(clone,t,pos,t:GetPivot().Position) then continue end
     for i=math.min(4,book),1,-1 do
      local id=D.Groups[D.GenjutsuSlot].ids[i]
-     if (m:GetAttribute("Ready_"..id) or 0)>clock() or (pos-t:GetPivot().Position).Magnitude>D.Spells[id].range/16 or not Illusions.available(t,id) then continue end
+     if (m:GetAttribute("Ready_"..id) or 0)>clock() or Reach.distance(t,pos-t:GetPivot().Position)>D.Spells[id].range/16 or not Illusions.available(t,id) then continue end
      s.cooldown(id)
      clone:SetAttribute("ItachiCast",id);clone:SetAttribute("ItachiCastAt",clock());clone:SetAttribute("ItachiDuration",.7)
      Illusions.cast(s,id,t,stats.Intelligence,clone)

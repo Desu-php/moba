@@ -3,6 +3,7 @@ local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Shared=game.ReplicatedStorage.Shared
 local Rules=require(Shared.Abilities.NarutoExtraRasenganRules)
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Structures=require(Shared.Game.StructureRules)
 local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
@@ -41,7 +42,9 @@ local function enemy(source:Model,value:any,range:number):Fighters.Fighter?
  if typeof(value)~="Instance" then return nil end
  local m=value :: Instance;if not m:IsA("Model") or Structures.isStructure(m:GetAttribute("EntityKind")) or not Damage.CanDamage(source,m) then return nil end
  local victim=Fighters.Get(m);local owner=Fighters.Get(source)
- if not victim or not owner or not Rules.finite((victim.root.Position-owner.root.Position).Magnitude) or (victim.root.Position-owner.root.Position).Magnitude>Units.toStuds(range) then return nil end
+ if not victim or not owner then return nil end
+ local delta=victim.root.Position-owner.root.Position
+ if not Rules.finite(delta.Magnitude) or Reach.distance(m,delta)>Units.toStuds(range) then return nil end
  return victim
 end
 local function push(victim:Fighters.Fighter,step:Vector3)
@@ -132,7 +135,8 @@ function S.Update(now:number)
    while not c.burstAt and c.tick<Rules.travelSteps() and release+(c.tick+1)*Rules.Mini.Step<=now do
     c.tick+=1;local hit=false
     for model,v in Fighters.GetAll() do
-     if not Structures.isStructure(model:GetAttribute("EntityKind")) and Damage.CanDamage(c.source,model) and ((v.root.Position-c.position)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(Rules.Mini.Contact) then hit=true;break end
+     if not Structures.isStructure(model:GetAttribute("EntityKind")) and Damage.CanDamage(c.source,model)
+      and Reach.distance(model,(v.root.Position-c.position)*Vector3.new(1,0,1))<=Units.toStuds(Rules.Mini.Contact) then hit=true;break end
     end
     -- The map sets FoundTarget on contact, then starts its damage timer on the next movement callback.
     if hit then local burstAt=release+(c.tick+1)*Rules.Mini.Step;c.burstAt=burstAt;c.strength=h.strength(c.player);event(c,"ExtraRasenganBurst",burstAt)

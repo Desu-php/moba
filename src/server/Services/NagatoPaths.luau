@@ -1,5 +1,6 @@
 --!strict
 local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+local Reach=require(game:GetService("ReplicatedStorage").Shared.Combat.AbilityReach)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Damage=require(script.Parent.DamageService)
@@ -201,7 +202,7 @@ function Paths.cast(c:any):boolean
 			task.spawn(function()
 				for _=1,4 do
 					if c.source:GetAttribute("KyuinUntil")~=deadline or not c.alive() or not c.enemy(c.source,c.victim)
-						or (c.victim:GetPivot().Position-c.root.Position).Magnitude>25 then break end
+						or Reach.distance(c.victim,c.victim:GetPivot().Position-c.root.Position)>25 then break end
 					drain(c,c.victim,150+c.profile.Level);task.wait(1)
 				end
 				if c.source:GetAttribute("KyuinUntil")==deadline then

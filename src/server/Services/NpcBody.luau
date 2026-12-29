@@ -7,6 +7,7 @@ local templates = Instance.new("Folder")
 templates.Name = "NpcSkins"
 templates.Parent = RS
 local Rig = require(RS.Shared.Combat.RigJoints)
+local Avatar = require(RS.Shared.Config.KuramaAvatarConfig)
 local Body = {}
 local function publish(rig: Model)
  Rig.cosmetic(rig)
@@ -126,6 +127,11 @@ function Body.create(source: Model, form: string?): Model
  local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
  local outfit=form or tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
  local m=Body.combat(original.CFrame,original.Size,owner.HipHeight)
+ if outfit=="Kurama" then
+  m:SetAttribute("CombatBodyRadius",Avatar.BodyRadius)
+  local body=m:FindFirstChild("BodyQuery") :: BasePart
+  body.Size=Vector3.new(Avatar.BodySize.X,Avatar.BodySize.Y,Avatar.BodySize.Z)
+ end
  for _,name in {"HeroId","TeamId","RoundId","ObitoRealm"} do m:SetAttribute(name,source:GetAttribute(name)) end
  if hero=="Itachi" then
   m:SetAttribute("ItachiEye",source:GetAttribute("ItachiEye"))

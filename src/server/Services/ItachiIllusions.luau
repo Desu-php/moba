@@ -7,6 +7,7 @@ local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
 local Resource=require(script.Parent.NarutoAbilityService)
 local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
+local Reach=require(game.ReplicatedStorage.Shared.Combat.AbilityReach)
 local I={}
 local now=function() return workspace:GetServerTimeNow() end
 local loops={}
@@ -128,7 +129,7 @@ function I.cast(s,id,t,int,source)
  if id=="ItachiSeal" then
   pulse("Windup",.7)
   task.delay(.7,function()
-   if valid() and s.form==2 and s.f.logic.mode~="Stunned" and not s.f.sleep and (s.f.root.Position-f.root.Position).Magnitude<22
+   if valid() and s.form==2 and s.f.logic.mode~="Stunned" and not s.f.sleep and Reach.distance(t,s.f.root.Position-f.root.Position)<22
     and hold(s,t,seconds,true) then pulse(id,seconds) end
   end)
  elseif id=="ItachiLoop" then

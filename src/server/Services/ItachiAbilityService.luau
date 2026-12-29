@@ -3,6 +3,7 @@ local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneI
 local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
+local Reach=require(Shared.Combat.AbilityReach)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local D=require(Shared.Abilities.ItachiDefinitions)
@@ -202,7 +203,7 @@ function I.TryCast(player,id,now,target)
   if typeof(target)~="Vector3" then return false,"Target" end
   point=target
  end
- if not ((point-origin).Magnitude<=spell.range/16) then return false,"Range" end
+ if not (Reach.distance(if spell.target=="Enemy" then target else nil,point-origin)<=spell.range/16) then return false,"Range" end
  if id=="ItachiFlame" and s.blackArea and now<s.blackArea.controlUntil and Fire.Steer(s,point,now) then return true,"Accepted" end
  local opening=Kit.eyeActivation("Itachi",id,eyeRank,m:GetAttribute("ItachiEye")==true)
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true

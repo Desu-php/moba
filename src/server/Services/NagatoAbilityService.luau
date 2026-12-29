@@ -4,6 +4,7 @@ local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
+local Reach = require(Shared.Combat.AbilityReach)
 local Definitions = require(Shared.Abilities.NagatoDefinitions)
 local Units = require(Shared.Abilities.WorldUnits)
 local Damage = require(script.Parent.DamageService)
@@ -114,7 +115,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 		if spell.target=="Enemy" and not (if id=="BanshoTenin" then pullTarget(source,target) else enemy(source,target)) then return false,"Target" end
 		if spell.target=="Ally" and ((target :: Model):GetAttribute("EntityKind")~="Hero" or Teams.GetId(source)~=Teams.GetId(target) or not Damage.CanAct(target)) then return false,"Target" end
 		local root = body(target)
-		if not root or (root.Position-point).Magnitude>range then return false,"Range" end
+		if not root or Reach.distance(target,root.Position-point)>range then return false,"Range" end
 		victim = target
 	elseif spell.target=="Point" then
 		if typeof(target)~="Vector3" or not ((target-point).Magnitude<=range) then return false,"Range" end
@@ -296,12 +297,13 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 					local away=(part.Position-root.Position)*Vector3.new(1,0,1)
 					if away.Magnitude>.01 then displace(chosen,other,away.Unit*math.min(Units.toStuds(50),Units.toStuds(500)*dt)) end
 				end)
-				if delta.Magnitude<130/16 then
+				local distance=Reach.distance(chosen,delta)
+				if distance<130/16 then
 					Paths.afterPull(context,chosen)
 					if fighter.castLockUntil==now+2.5 then Fighters.LockCast(fighter,0) end
 					break
 				end
-				displace(source,chosen,delta.Unit*math.min(75*dt,delta.Magnitude-3.5))
+				displace(source,chosen,delta.Unit*math.min(75*dt,distance-3.5))
 			end
 		end)
 	elseif id=="SoulExtraction" and victim then

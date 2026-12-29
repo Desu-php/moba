@@ -3,6 +3,7 @@ local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local Shared=game.ReplicatedStorage.Shared
+local Reach=require(Shared.Combat.AbilityReach)
 local D=require(Shared.Abilities.ZabuzaDefinitions)
 local studs=require(Shared.Abilities.WorldUnits).toStuds
 local cooldown=require(Shared.Config.JungleConfig).cooldown
@@ -164,7 +165,7 @@ local function cast(s,id,rank,target,point,dir,duration)
   if not victim then return end
   local elapsed=0
   while elapsed<duration do
-   if not valid() or not Damage.CanDamage(m,target) or (victim.root.Position-f.root.Position).Magnitude>studs(135)
+   if not valid() or not Damage.CanDamage(m,target) or Reach.distance(target,victim.root.Position-f.root.Position)>studs(135)
     or not Targets.Visible(m,target,f.root.Position,victim.root.Position) then return end
    Fighters.StunSpell(victim,.21)
    local dt=math.min(.125,duration-elapsed)
@@ -260,7 +261,7 @@ function Z.TryCast(player,id,now,target)
   if typeof(target)~="Vector3" then return false,"Target" end
   point=target
  end
- if not ((point-pos).Magnitude<=studs(spell.range)) then return false,"Range" end
+ if not (Reach.distance(if spell.target=="Enemy" then target else nil,point-pos)<=studs(spell.range)) then return false,"Range" end
  local delta=(point-pos)*Vector3.new(1,0,1)
  if id=="ZabuzaWave" and delta.Magnitude<.05 then return false,"Target" end
  local s=bind(player,m,f,profile)

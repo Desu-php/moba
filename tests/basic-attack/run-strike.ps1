@@ -7,6 +7,7 @@ $modules = @{
     'HISTORY' = 'src/server/Services/MeleeHistory.luau'
     'STRIKE' = 'src/server/Services/MeleeStrike.luau'
     'NPC' = 'src/server/Services/NpcStrike.luau'
+    'BODY' = 'src/server/Services/NpcBody.luau'
     'SERVICE' = 'src/server/Services/CombatService.luau'
 }
 $test = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'ServerStrike.mock.luau'))

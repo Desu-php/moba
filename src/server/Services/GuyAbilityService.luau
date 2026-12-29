@@ -2,6 +2,7 @@
 local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
+local Reach=require(Shared.Combat.AbilityReach)
 local D=require(Shared.Abilities.GuyDefinitions)
 local Units=require(Shared.Abilities.WorldUnits)
 local cooldown=require(Shared.Config.JungleConfig).cooldown
@@ -171,7 +172,7 @@ function Guy.TryCast(player,id,now,target)
  if spell.target=="Enemy" then
   if typeof(target)~="Instance" or not target:IsA("Model") or not valid(m,target) then return false,"Target" end
   enemy=target;point=target.HumanoidRootPart.Position
-  if not ((point-origin).Magnitude<=range) or not Targets.Visible(m,enemy,origin,point) then return false,"Range" end
+  if not (Reach.distance(enemy,point-origin)<=range) or not Targets.Visible(m,enemy,origin,point) then return false,"Range" end
  elseif spell.target=="Point" then
   if typeof(target)~="Vector3" or not ((target-origin).Magnitude<=range) then return false,"Range" end
   local params=RaycastParams.new();params.FilterDescendantsInstances={m};params.RespectCanCollide=true
@@ -287,7 +288,7 @@ function Guy.TryCast(player,id,now,target)
   task.delay(.22,function()
    if not allowed() or m:GetAttribute("GuyGate")~=8 or m:GetAttribute("GuyCastAt")~=now then return end
    local center=enemy.HumanoidRootPart.Position
-   if (center-f.root.Position).Magnitude>range then return end
+   if Reach.distance(enemy,center-f.root.Position)>range then return end
    effect(m,"Impact",center,gate)
    local normal=D.damage("GuySekizo",strength,rank,1)
    for _,other in Field.near(m,center,radius) do
@@ -311,8 +312,9 @@ function Guy.TryCast(player,id,now,target)
    if not allowed() then return end
    local endPoint=enemy.HumanoidRootPart.Position
    local delta=endPoint-f.root.Position
-   if delta.Magnitude>range+4 then return end
-   local goal=if delta.Magnitude>3 then endPoint-delta.Unit*3 else f.root.Position
+   if Reach.distance(enemy,delta)>range+4 then return end
+   local gap=Reach.standoff(enemy,delta.Magnitude,3)
+   local goal=if delta.Magnitude>gap then endPoint-delta.Unit*gap else f.root.Position
    effect(m,"Dragon",endPoint,gate)
    dash(f,goal,.4,1,allowed)
    if not allowed() then return end
@@ -333,8 +335,9 @@ function Guy.TryCast(player,id,now,target)
  elseif id=="GuyOmote" or id=="GuyUra" then
   task.spawn(function()
    local delta=point-origin
-   if delta.Magnitude>3 then dash(f,point-delta.Unit*3,.22,1,allowed) end
-   if not allowed() or (enemy.HumanoidRootPart.Position-f.root.Position).Magnitude>7 then return end
+   local gap=Reach.standoff(enemy,delta.Magnitude,3)
+   if delta.Magnitude>gap then dash(f,point-delta.Unit*gap,.22,1,allowed) end
+   if not allowed() or Reach.distance(enemy,enemy.HumanoidRootPart.Position-f.root.Position)>7 then return end
    local victim=Fighters.GetOrCreate(enemy)
    if not victim then return end
    -- GetOrCreate may perform the initial Life.Register. No yield since allowed().
@@ -351,7 +354,7 @@ function Guy.TryCast(player,id,now,target)
    end
    Knockback.Apply(f.root,victim.root,f.profile,0,42)
    task.wait(flight)
-   if not allowed() or (victim.root.Position-f.root.Position).Magnitude>10 then return end
+   if not allowed() or Reach.distance(enemy,victim.root.Position-f.root.Position)>10 then return end
    Field.hit(m,enemy,power,.25,true,true)
    effect(m,"Impact",victim.root.Position,gate,enemy)
    if id=="GuyUra" then slow(enemy,.6,6);slow(m,.6,6) end

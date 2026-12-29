@@ -2,6 +2,7 @@
 -- Both the cursor and the server project X/Z onto the current battlefield.
 -- Room guests and materialising heroes also use the same clearance check.
 local Valley = require("../Game/ValleyPlan")
+local Reach = require("./AbilityReach")
 local Landing = {}
 local clearance = Vector3.new(3.4, 5.4, 3.4)
 local offsets = {Vector3.zero}
@@ -92,7 +93,7 @@ function Landing.resolve(character: Model, point: Vector3, victim: Model?, ignor
 		-- Turning inside Kamui does not change the orientation saved at entry.
 		local facing = character:GetAttribute("ObitoKamuiFacing")
 		if typeof(facing) ~= "Vector3" then return nil end
-		point -= facing*4
+		point -= facing*(4 + Reach.radius(victim))
 	end
 	return Landing.findFree(character, point, victim, ignored)
 end

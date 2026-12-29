@@ -8599,6 +8599,7 @@ return View
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local HeroViews = require(script.Parent.HeroViews)
+local BodyPick = require(script.Parent.AbilityBodyPick)
 local NpcViews = require(script.Parent.NpcViews)
 -- Travel uses the shared ability selection lifecycle, but the caster and
 -- destination are in different spaces. Never cast a ray from the room.
@@ -8717,6 +8718,7 @@ function Aim.evaluate(point: Vector2?, confirm: boolean): (any,string?,Vector3?)
 	end
 	-- An invisible rig must not intercept a terrain click or reveal its presence.
 	local include: {Instance} = {map}
+	local bodies: {Model} = {}
 	local hidden: {Instance} = {}
 	local excluded: {Instance} = {}
 	Camera.IgnoreOccluders(excluded)
@@ -8725,11 +8727,13 @@ function Aim.evaluate(point: Vector2?, confirm: boolean): (any,string?,Vector3?)
 	if guards then table.insert(excluded,guards) end
 	for _,model in HeroViews.models() do
 		if model and model ~= own then
-			table.insert(if Visibility.presentation(model) < 1 then include else hidden,model)
+			local visible = Visibility.presentation(model) < 1
+			table.insert(if visible then include else hidden,model)
+			if visible and model:GetAttribute("CombatBodyRadius") then table.insert(bodies,model) end
 		end
 	end
 	params.IncludeInstances, params.ExcludeInstances = include, excluded
-	local hit = workspace:Raycast(ray.Origin,ray.Direction*500,params)
+	local hit = BodyPick.resolve(ray,workspace:Raycast(ray.Origin,ray.Direction*500,params),bodies)
 	if not hit then
 		local arena = if ground then ground:FindFirstChild("Arena") else nil
 		if arena and arena:IsA("BasePart") and ray.Direction.Y < -.001 then
@@ -8810,6 +8814,8 @@ local Camera = require(script.Parent.CameraController)
 local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Rules = require(Shared.Combat.BasicAttackRules)
+local Reach = require(Shared.Combat.AbilityReach)
+local BodyPick = require(script.Parent.AbilityBodyPick)
 local Selection = require(Shared.Combat.MeleeSelection)
 local Fountain = require(Shared.Game.FountainZone)
 local Avatar = require(Shared.Config.KuramaAvatarConfig)
@@ -8901,7 +8907,7 @@ end
 local function heroOnly(id: string): boolean
 	return Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Enemy"
 end
-local function exclusions(forPointer: boolean?): {Instance}
+local function exclusions(forPointer: boolean?, bodies: {Model}?): {Instance}
 	local player = Players.LocalPlayer
 	local excluded: {Instance} = {}
 	if forPointer then
@@ -8915,11 +8921,21 @@ local function exclusions(forPointer: boolean?): {Instance}
 	if player.Character then table.insert(excluded, player.Character) end
 	for _,other in Players:GetPlayers() do
 		local m=other.Character
-		if m and Visibility.hidden(m) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
+		if not m or m == player.Character then continue end
+		if Visibility.hidden(m) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then
+			table.insert(excluded,m)
+		elseif bodies and Reach.radius(m)>0 then
+			table.insert(bodies,m)
+		end
 	end
 	local summons = workspace:FindFirstChild("HeroSummons")
 	if summons then for _, model in summons:GetChildren() do
-		if model:IsA("Model") and (model:GetAttribute("TeamId") == player:GetAttribute("TeamId") or Visibility.hidden(model)) then table.insert(excluded, model) end
+		if not model:IsA("Model") then continue end
+		if model:GetAttribute("TeamId") == player:GetAttribute("TeamId") or Visibility.hidden(model) then
+			table.insert(excluded, model)
+		elseif bodies and Reach.radius(model)>0 then
+			table.insert(bodies,model)
+		end
 	end end
 	return excluded
 end
@@ -8929,7 +8945,17 @@ function Targeting.Pick(point: Vector2?): RaycastResult?
 	local params = RaycastParams.new(); params.FilterDescendantsInstances = exclusions(true)
 	return workspace:Raycast(ray.Origin, ray.Direction*500, params)
 end
-local function modelAt(hit: RaycastResult?): Model?
+local function pickUnit(ray: Ray, params: RaycastParams, bodies: {Model}): BodyPick.Hit?
+	return BodyPick.resolve(ray, workspace:Raycast(ray.Origin, ray.Direction*500, params), bodies)
+end
+local function unitAt(point: Vector2?): BodyPick.Hit?
+	local ray = Camera.GetAimRay(point)
+	if not ray then return nil end
+	local params, bodies = RaycastParams.new(), {} :: {Model}
+	params.FilterDescendantsInstances = exclusions(true, bodies)
+	return pickUnit(ray, params, bodies)
+end
+local function modelAt(hit: BodyPick.Hit?): Model?
 	local item = if hit then hit.Instance :: Instance else nil
 	while item and item ~= workspace do
 		if item:IsA("Model") and item:FindFirstChildOfClass("Humanoid") then return item end
@@ -8937,7 +8963,7 @@ local function modelAt(hit: RaycastResult?): Model?
 	end
 	return nil
 end
-function Targeting.PickModel(point: Vector2?): Model? return modelAt(Targeting.Pick(point)) end
+function Targeting.PickModel(point: Vector2?): Model? return modelAt(unitAt(point)) end
 local terrain = RaycastParams.new()
 terrain.RespectCanCollide = true
 local combatRoots = OverlapParams.new()
@@ -9001,25 +9027,27 @@ function Targeting.Geometry(id: string): (BasePart?, number, number)
 	if id=="SasukeGenjutsu" and model and model:GetAttribute("SasukeMode")==3 then range=500 end
 	return if root and root:IsA("BasePart") then root else nil, Units.toStuds(range), Units.toStuds(radius)
 end
-local function aimDistance(id: string, delta: Vector3, range: number): number
-	if id ~= "Neji64" then return delta.Magnitude end
-	if not Rules.withinReach(delta.X, delta.Y, delta.Z, range, 0, 0) then return math.huge end
-	return math.min(range, (delta * Vector3.new(1,0,1)).Magnitude)
+local function aimDistance(id: string, model: Model?, delta: Vector3, range: number): number
+	if id ~= "Neji64" then return Reach.distance(model, delta) end
+	local radius = Reach.radius(model)
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, range, radius, 0) then return math.huge end
+	return math.clamp((delta * Vector3.new(1,0,1)).Magnitude - radius, 0, range)
 end
 
 -- Probe actual visible surfaces just outside the pointer. A wall blocks each ray
 -- independently and a ground-targeted cast never enters this path.
-local function assistedHit(id: string, point: Vector2?): RaycastResult?
+local function assistedHit(id: string, point: Vector2?): BodyPick.Hit?
 	local ray = Camera.GetAimRay(point)
 	if not ray then return nil end
 	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = exclusions(true)
-	local direct = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+	local bodies: {Model} = {}
+	params.FilterDescendantsInstances = exclusions(true, bodies)
+	local direct = pickUnit(ray, params, bodies)
 	local origin, range = Targeting.Geometry(id)
 	if not origin then return direct end
 	local basis = CFrame.lookAt(ray.Origin, ray.Origin + ray.Direction)
 	local team = Players.LocalPlayer:GetAttribute("TeamId")
-	local function validRoot(hit: RaycastResult?): BasePart?
+	local function validRoot(hit: BodyPick.Hit?): BasePart?
 		local model = modelAt(hit)
 		if not model then return nil end
 		local hp = model:FindFirstChildOfClass("Humanoid")
@@ -9030,7 +9058,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		if Visibility.hidden(model) and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
-		if aimDistance(id, root.Position - (origin :: BasePart).Position, range) > range then return nil end
+		if aimDistance(id, model, root.Position - (origin :: BasePart).Position, range) > range then return nil end
 		return root
 	end
 	if validRoot(direct) then return direct end
@@ -9082,7 +9110,7 @@ local function directionalPoint(origin: Vector3, range: number, position: Vector
 	return origin+delta.Unit*math.min(delta.Magnitude,range-.01)
 end
 
-local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vector3?)
+local function evaluateHit(id: string, hit: BodyPick.Hit): (any, string?, Vector3?)
 	local model = modelAt(hit)
 	local kind = targetKind(id)
 	local area = kind=="Point"
@@ -9126,15 +9154,18 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 		position = root.Position
 	end
 	if Obito.Spells[id] then range=Units.toStuds(Obito.castRange(id,typeof(target)=="Instance")) end
-	if aimDistance(id, position-origin.Position, range) > range then return nil, "Слишком далеко", position end
+	local unit = if typeof(target)=="Instance" then target :: Model else nil
+	if aimDistance(id, unit, position-origin.Position, range) > range then return nil, "Слишком далеко", position end
  local character=Players.LocalPlayer.Character
  if id=="Amenotejikara" and typeof(target)=="Vector3" and character and ((character:GetAttribute("AmenotejikaraSelectingUntil") or 0) :: number)<=workspace:GetServerTimeNow() then
   local delta=position-origin.Position;if delta.Magnitude>Units.toStuds(900) then position=origin.Position+delta.Unit*Units.toStuds(900);target=position end
  end
 	-- Only these techniques use server terrain visibility checks. Clone orders,
 	-- Sleep and ranged ultimates must not acquire a new client-only LOS restriction.
-	if id == "Neji64" or heroOnly(id) or id == "KcmDash" or id == "GamakichiOil" or id == "GamakichiChop" then
-		local destination = if id == "Neji64" or id == "KcmDash" or heroOnly(id) then position else position+Vector3.new(0,.1,0)
+	local checkBody = id == "Neji64" or heroOnly(id) or id == "KcmDash"
+		or (id == "SageRasenganStrike" and Reach.radius(unit) > 0)
+	if checkBody or id == "GamakichiOil" or id == "GamakichiChop" then
+		local destination = if checkBody then position else position+Vector3.new(0,.1,0)
 		if workspace:Raycast(origin.Position, destination-origin.Position, terrainParams()) then return nil, "Путь перекрыт", position end
 	end
 	if id == "KcmDash" then
@@ -9142,7 +9173,7 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 		local destination = position
 		if typeof(target) == "Instance" then
 			local flat = (origin.Position-destination)*Vector3.new(1,0,1)
-			if flat.Magnitude>.01 then destination += flat.Unit*3 end
+			if flat.Magnitude>.01 then destination += flat.Unit*Reach.standoff(unit,flat.Magnitude,3) end
 		end
 		local params = RaycastParams.new(); params.RespectCanCollide = true
 		local ignored: {Instance} = {}; if Players.LocalPlayer.Character then table.insert(ignored,Players.LocalPlayer.Character :: Model) end
@@ -9174,7 +9205,8 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		end
 		return nil, "Укажите направление", nil
 	end
-	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point)
+	local hit = if targetKind(id) == "Point" then Targeting.Pick(point)
+		elseif assistsEnemy(id) then assistedHit(id, point) else unitAt(point)
 	if not hit then
 		return nil, if Input.PreferredInput == Enum.PreferredInput.Touch then "Коснитесь цели или земли" else "Наведите курсор на цель или землю", nil
 	end
@@ -9193,12 +9225,13 @@ local function nearest(id: string, origin: Vector3, range: number, ally: boolean
 	local position: Vector3? = nil
 	local point: Vector2? = nil
 	local score = math.huge
+	local ground = targetKind(id)=="Point"
 	for model in actors do
 		if model == caster or (team ~= nil and model:GetAttribute("TeamId") == team) ~= ally then continue end
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if not root or not root:IsA("BasePart") then continue end
 		local offset = root.Position - origin
-		local distance = aimDistance(id, offset, range)
+		local distance = aimDistance(id, if ground then nil else model, offset, range)
 		if distance > range then continue end
 		-- A hero outranks even a point-blank creep on auto aim. A manual unit
 		-- pick still follows the stick, and ally spells keep their own ordering.
@@ -9418,7 +9451,8 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 	local heading = if delta and delta.Magnitude >= 8 then Camera.MoveDirection(delta.X, delta.Y) else nil
 	if not heading or (kind ~= "Point" and kind ~= "Either") then
 		local params = if directional then nil else RaycastParams.new()
-		if params then params.FilterDescendantsInstances = exclusions(true) end
+		local bodies: {Model} = {}
+		if params then params.FilterDescendantsInstances = exclusions(true, if kind=="Point" then nil else bodies) end
 		local origin = root.Position
 		local support = friendlyArea[id] == true
 		local friendly = kind == "Ally" or support
@@ -9438,7 +9472,8 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 			end
 			local ray = Camera.GetAimRay(screen)
 			if not ray then return false end
-			local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+			if not params then return false end
+			local hit = pickUnit(ray, params, bodies)
 			if not hit or modelAt(hit) ~= model then return false end
 			local _, reason = evaluateHit(id, hit)
 			return reason == nil
@@ -48543,6 +48578,54 @@ return View
 ]]></ProtectedString>
 </Properties>
 </Item>
+<Item class="ModuleScript" referent="RBX85516F638A69645C2529CC0F8FC20D9F">
+<Properties>
+<string name="Name">AbilityBodyPick</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- The animated costume is non-queryable, and a pooled clone's costume is
+-- not even parented to its combat model. Pick it locally for unit casts only.
+local Views = require(script.Parent.NpcViews)
+local Pick = {}
+export type Hit = RaycastResult | {Instance: BasePart, Position: Vector3, Normal: Vector3}
+
+-- Intersect the camera ray with the moving part's inscribed ellipsoid.
+-- Scaling both vectors keeps t in studs, comparable with the first world hit.
+local function contact(ray: Ray, part: BasePart, limit: number): number
+	local half = part.Size * .5
+	local frame = part.CFrame
+	local p = frame:PointToObjectSpace(ray.Origin) / half
+	local d = frame:VectorToObjectSpace(ray.Direction) / half
+	local a, b, c = d:Dot(d), p:Dot(d), p:Dot(p) - 1
+	if c <= 0 then return 0 end
+	if b >= 0 then return limit end
+	local discriminant = b*b - a*c
+	if discriminant < 0 then return limit end
+	return math.min(limit, c / (math.sqrt(discriminant) - b))
+end
+
+function Pick.resolve(ray: Ray, hit: RaycastResult?, bodies: {Model}): Hit?
+	local limit = if hit then hit.Distance else 500
+	local selected: BasePart? = nil
+	for _, model in bodies do
+		local root = model:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then continue end
+		local outfit = Views.get(model):FindFirstChild("HeroAppearance")
+		if not outfit or outfit:GetAttribute("AppearanceForm") ~= "Kurama" then continue end
+		for _, part in outfit:GetChildren() do
+			if not part:IsA("BasePart") or not part.Name:match("^Kurama_Model_")
+				or part.Name:find("Tail", 1, true) or part.Transparency >= 1 or part.LocalTransparencyModifier >= 1 then continue end
+			local t = contact(ray, part, limit)
+			if t < limit then limit, selected = t, root end
+		end
+	end
+	if not selected then return hit end
+	return {Instance=selected, Position=ray.Origin + ray.Direction*limit, Normal=-ray.Direction}
+end
+
+return table.freeze(Pick)
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 				<Item class="LocalScript" referent="RBXE1154A9F9CCA47CAA6A73B7B9F27D0B8">
 					<Properties>
@@ -57641,10 +57724,7 @@ local Rules = require(script.Parent.BasicAttackRules)
 local AodaContact = require(script.Parent.AodaMeleeContact)
 local MeleeQuery = {}
 
-local function bodyRadius(character: Model): number
-	local radius = character:GetAttribute("CombatBodyRadius")
-	return if typeof(radius) == "number" and radius == radius and radius > 0 and radius < math.huge then radius else 0
-end
+local bodyRadius = require(script.Parent.AbilityReach).radius
 
 function MeleeQuery.IsFiniteCFrame(frame: CFrame): boolean
 	for _, value in { frame:GetComponents() } do
@@ -58690,6 +58770,7 @@ return P
 -- Both the cursor and the server project X/Z onto the current battlefield.
 -- Room guests and materialising heroes also use the same clearance check.
 local Valley = require("../Game/ValleyPlan")
+local Reach = require("./AbilityReach")
 local Landing = {}
 local clearance = Vector3.new(3.4, 5.4, 3.4)
 local offsets = {Vector3.zero}
@@ -58780,7 +58861,7 @@ function Landing.resolve(character: Model, point: Vector3, victim: Model?, ignor
 		-- Turning inside Kamui does not change the orientation saved at entry.
 		local facing = character:GetAttribute("ObitoKamuiFacing")
 		if typeof(facing) ~= "Vector3" then return nil end
-		point -= facing*4
+		point -= facing*(4 + Reach.radius(victim))
 	end
 	return Landing.findFree(character, point, victim, ignored)
 end
@@ -59387,6 +59468,37 @@ return {joints = joints, poses = poses, clips = clips}
 						<string name="Name">KatonClips</string>
 					</Properties>
 				</Item>
+<Item class="ModuleScript" referent="RBX734A887BCB6326E945A1A029D7AF2A8A">
+<Properties>
+<string name="Name">AbilityReach</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Only the combat model grants reach. The cursor may hit a limb, but that
+-- limb's pose, the camera angle and the client never set the cast distance.
+local Reach = {}
+
+function Reach.radius(target: Model?): number
+	local radius = if target then target:GetAttribute("CombatBodyRadius") else nil
+	return if typeof(radius) == "number" and radius > 0 and radius < math.huge then radius else 0
+end
+
+-- The footprint only shortens the horizontal gap. Keep the full height
+-- difference and the exact original check for normal units and ground casts.
+function Reach.distance(target: Model?, delta: Vector3): number
+	local radius = Reach.radius(target)
+	if radius == 0 then return delta.Magnitude end
+	local gap = math.max(math.sqrt(delta.X*delta.X + delta.Z*delta.Z) - radius, 0)
+	return math.sqrt(gap*gap + delta.Y*delta.Y)
+end
+
+function Reach.standoff(target: Model?, horizontalGap: number, gap: number): number
+	local radius = Reach.radius(target)
+	return if radius > 0 then math.min(horizontalGap, radius + gap) else gap
+end
+
+return table.freeze(Reach)
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 			<Item class="Folder" referent="RBXF9FBFEA1B525466792BEDC2EFB4E99FD">
 				<Properties>
@@ -72704,6 +72816,7 @@ local Shared=game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Domain=require(Shared.Abilities.GamakichiState)
 local Commands=require(Shared.Abilities.CloneCommands)
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
 local Strike=require(script.Parent.NpcStrike)
@@ -72800,9 +72913,9 @@ end
 -- A00A is also used by adult Ningame. Each summon owns its flight and cooldown.
 type OilCaster={model:Model,root:BasePart,spells:Spells.State,oilTarget:Model?,oilLife:any}
 function Service.LaunchOil(r:OilCaster,selected:Model,point:Vector3,now:number):(boolean,string)
- local distance=(point-r.root.Position).Magnitude
- if distance>Units.toStuds(Spells.Oil.Range) or not Targets.Visible(r.model,selected,r.root.Position,point) then return false,"Target" end
- local travel=distance/Units.toStuds(Spells.Oil.ProjectileSpeed)
+ local delta=point-r.root.Position
+ if Reach.distance(selected,delta)>Units.toStuds(Spells.Oil.Range) or not Targets.Visible(r.model,selected,r.root.Position,point) then return false,"Target" end
+ local travel=delta.Magnitude/Units.toStuds(Spells.Oil.ProjectileSpeed)
  local ok,reason=Spells.request(r.spells,"GamakichiOil",now,r.spells.lastRequest+1,true,travel)
  if not ok then return false,reason end
  r.oilTarget=selected; r.oilLife=selected:GetAttribute("LifeId")
@@ -72893,10 +73006,11 @@ function Service.Update(now: number,delta: number)
   if not target then Navigation.Stop(r.model);continue end
   local destination=target:FindFirstChild("HumanoidRootPart")
   if not destination or not destination:IsA("BasePart") then Navigation.Stop(r.model);continue end
-  local distance=(destination.Position-r.root.Position).Magnitude
+  local offset=destination.Position-r.root.Position
+  local distance=offset.Magnitude
   if target:GetAttribute("EntityKind")~="Tower" then
    local oilUntil=(target:GetAttribute("OilUntil") or 0) :: number
-   if now>=r.spells.oilReady and oilUntil<=now and distance<=Units.toStuds(Spells.Oil.Range) then
+   if now>=r.spells.oilReady and oilUntil<=now and Reach.distance(target,offset)<=Units.toStuds(Spells.Oil.Range) then
     if Service.TrySpell(player,"GamakichiOil",0,now,target,true) then Navigation.Stop(r.model);continue end
    elseif r.cast.profile.adult and now>=r.spells.chopReady and distance<=Units.toStuds(Spells.Chopping.Range) then
     if Service.TrySpell(player,"GamakichiChop",0,now,destination.Position,true) then Navigation.Stop(r.model);continue end
@@ -73022,6 +73136,7 @@ return GameModeService
 local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
+local Reach=require(Shared.Combat.AbilityReach)
 local D=require(Shared.Abilities.GuyDefinitions)
 local Units=require(Shared.Abilities.WorldUnits)
 local cooldown=require(Shared.Config.JungleConfig).cooldown
@@ -73191,7 +73306,7 @@ function Guy.TryCast(player,id,now,target)
  if spell.target=="Enemy" then
   if typeof(target)~="Instance" or not target:IsA("Model") or not valid(m,target) then return false,"Target" end
   enemy=target;point=target.HumanoidRootPart.Position
-  if not ((point-origin).Magnitude<=range) or not Targets.Visible(m,enemy,origin,point) then return false,"Range" end
+  if not (Reach.distance(enemy,point-origin)<=range) or not Targets.Visible(m,enemy,origin,point) then return false,"Range" end
  elseif spell.target=="Point" then
   if typeof(target)~="Vector3" or not ((target-origin).Magnitude<=range) then return false,"Range" end
   local params=RaycastParams.new();params.FilterDescendantsInstances={m};params.RespectCanCollide=true
@@ -73307,7 +73422,7 @@ function Guy.TryCast(player,id,now,target)
   task.delay(.22,function()
    if not allowed() or m:GetAttribute("GuyGate")~=8 or m:GetAttribute("GuyCastAt")~=now then return end
    local center=enemy.HumanoidRootPart.Position
-   if (center-f.root.Position).Magnitude>range then return end
+   if Reach.distance(enemy,center-f.root.Position)>range then return end
    effect(m,"Impact",center,gate)
    local normal=D.damage("GuySekizo",strength,rank,1)
    for _,other in Field.near(m,center,radius) do
@@ -73331,8 +73446,9 @@ function Guy.TryCast(player,id,now,target)
    if not allowed() then return end
    local endPoint=enemy.HumanoidRootPart.Position
    local delta=endPoint-f.root.Position
-   if delta.Magnitude>range+4 then return end
-   local goal=if delta.Magnitude>3 then endPoint-delta.Unit*3 else f.root.Position
+   if Reach.distance(enemy,delta)>range+4 then return end
+   local gap=Reach.standoff(enemy,delta.Magnitude,3)
+   local goal=if delta.Magnitude>gap then endPoint-delta.Unit*gap else f.root.Position
    effect(m,"Dragon",endPoint,gate)
    dash(f,goal,.4,1,allowed)
    if not allowed() then return end
@@ -73353,8 +73469,9 @@ function Guy.TryCast(player,id,now,target)
  elseif id=="GuyOmote" or id=="GuyUra" then
   task.spawn(function()
    local delta=point-origin
-   if delta.Magnitude>3 then dash(f,point-delta.Unit*3,.22,1,allowed) end
-   if not allowed() or (enemy.HumanoidRootPart.Position-f.root.Position).Magnitude>7 then return end
+   local gap=Reach.standoff(enemy,delta.Magnitude,3)
+   if delta.Magnitude>gap then dash(f,point-delta.Unit*gap,.22,1,allowed) end
+   if not allowed() or Reach.distance(enemy,enemy.HumanoidRootPart.Position-f.root.Position)>7 then return end
    local victim=Fighters.GetOrCreate(enemy)
    if not victim then return end
    -- GetOrCreate may perform the initial Life.Register. No yield since allowed().
@@ -73371,7 +73488,7 @@ function Guy.TryCast(player,id,now,target)
    end
    Knockback.Apply(f.root,victim.root,f.profile,0,42)
    task.wait(flight)
-   if not allowed() or (victim.root.Position-f.root.Position).Magnitude>10 then return end
+   if not allowed() or Reach.distance(enemy,victim.root.Position-f.root.Position)>10 then return end
    Field.hit(m,enemy,power,.25,true,true)
    effect(m,"Impact",victim.root.Position,gate,enemy)
    if id=="GuyUra" then slow(enemy,.6,6);slow(m,.6,6) end
@@ -73597,6 +73714,7 @@ local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneI
 local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Shared=game.ReplicatedStorage.Shared
+local Reach=require(Shared.Combat.AbilityReach)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local D=require(Shared.Abilities.ItachiDefinitions)
@@ -73796,7 +73914,7 @@ function I.TryCast(player,id,now,target)
   if typeof(target)~="Vector3" then return false,"Target" end
   point=target
  end
- if not ((point-origin).Magnitude<=spell.range/16) then return false,"Range" end
+ if not (Reach.distance(if spell.target=="Enemy" then target else nil,point-origin)<=spell.range/16) then return false,"Range" end
  if id=="ItachiFlame" and s.blackArea and now<s.blackArea.controlUntil and Fire.Steer(s,point,now) then return true,"Accepted" end
  local opening=Kit.eyeActivation("Itachi",id,eyeRank,m:GetAttribute("ItachiEye")==true)
  local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
@@ -73872,6 +73990,7 @@ local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
 local Resource=require(script.Parent.NarutoAbilityService)
 local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
+local Reach=require(game.ReplicatedStorage.Shared.Combat.AbilityReach)
 local I={}
 local now=function() return workspace:GetServerTimeNow() end
 local loops={}
@@ -73993,7 +74112,7 @@ function I.cast(s,id,t,int,source)
  if id=="ItachiSeal" then
   pulse("Windup",.7)
   task.delay(.7,function()
-   if valid() and s.form==2 and s.f.logic.mode~="Stunned" and not s.f.sleep and (s.f.root.Position-f.root.Position).Magnitude<22
+   if valid() and s.form==2 and s.f.logic.mode~="Stunned" and not s.f.sleep and Reach.distance(t,s.f.root.Position-f.root.Position)<22
     and hold(s,t,seconds,true) then pulse(id,seconds) end
   end)
  elseif id=="ItachiLoop" then
@@ -74140,6 +74259,7 @@ local Damage=require(script.Parent.DamageService)
 local Targets=require(script.Parent.AbilityTargetService)
 local Illusions=require(script.Parent.ItachiIllusions)
 local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
+local Reach=require(game.ReplicatedStorage.Shared.Combat.AbilityReach)
 local Displacement=require(script.Parent.AbilityDisplacementService)
 local Units=require(game.ReplicatedStorage.Shared.Abilities.WorldUnits)
 local Summons={}
@@ -74239,7 +74359,7 @@ function Summons.crow(s,point,rank,book,stats)
     if t:GetAttribute("EntityKind")~="Hero" or not Targets.Visible(clone,t,pos,t:GetPivot().Position) then continue end
     for i=math.min(4,book),1,-1 do
      local id=D.Groups[D.GenjutsuSlot].ids[i]
-     if (m:GetAttribute("Ready_"..id) or 0)>clock() or (pos-t:GetPivot().Position).Magnitude>D.Spells[id].range/16 or not Illusions.available(t,id) then continue end
+     if (m:GetAttribute("Ready_"..id) or 0)>clock() or Reach.distance(t,pos-t:GetPivot().Position)>D.Spells[id].range/16 or not Illusions.available(t,id) then continue end
      s.cooldown(id)
      clone:SetAttribute("ItachiCast",id);clone:SetAttribute("ItachiCastAt",clock());clone:SetAttribute("ItachiDuration",.7)
      Illusions.cast(s,id,t,stats.Intelligence,clone)
@@ -76062,6 +76182,7 @@ return Jungle
 local Shared=game.ReplicatedStorage.Shared
 local Rules=require(Shared.Abilities.KcmRasenganRules)
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Structures=require(Shared.Game.StructureRules)
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
@@ -76092,7 +76213,7 @@ function S.Begin(source:Model,kind:string,target:Model?,now:number,strength:()->
  if kind=="RasenRangan" then
   local victim=if target then Fighters.Get(target) else nil
   if not victim or not target or not Damage.CanDamage(source,target) or Structures.isStructure(target:GetAttribute("EntityKind"))
-   or (victim.root.Position-root.Position).Magnitude>Units.toStuds(600) then return false end
+   or Reach.distance(target,victim.root.Position-root.Position)>Units.toStuds(600) then return false end
  end
  serial+=1
  local c:Cast={id=serial,kind=kind,source=source,target=target,position=root.Position-root.CFrame.RightVector*Units.toStuds(100),direction=root.CFrame.LookVector,
@@ -76119,7 +76240,7 @@ function S.Update(now:number)
       local delta=(victim.root.Position-c.position)*Vector3.new(1,0,1)
       if delta.Magnitude>.001 then c.direction=delta.Unit end
       c.position+=c.direction*Units.toStuds(25)
-      if delta.Magnitude<=Units.toStuds(100) then
+      if Reach.distance(target,delta)<=Units.toStuds(100) then
        c.hit=true;Damage.Apply(c.source,victim.humanoid,Rules.damage(c.kind,c.strength()),nil,true);event(c,"KcmRasenganHit")
       end
      end
@@ -77923,6 +78044,7 @@ local templates = Instance.new("Folder")
 templates.Name = "NpcSkins"
 templates.Parent = RS
 local Rig = require(RS.Shared.Combat.RigJoints)
+local Avatar = require(RS.Shared.Config.KuramaAvatarConfig)
 local Body = {}
 local function publish(rig: Model)
  Rig.cosmetic(rig)
@@ -78042,6 +78164,11 @@ function Body.create(source: Model, form: string?): Model
  local hero=tostring(source:GetAttribute("HeroId") or "OrangeNinja")
  local outfit=form or tostring(source:GetAttribute("HeroVisualForm") or (if hero=="OrangeNinja" then "Normal" else hero))
  local m=Body.combat(original.CFrame,original.Size,owner.HipHeight)
+ if outfit=="Kurama" then
+  m:SetAttribute("CombatBodyRadius",Avatar.BodyRadius)
+  local body=m:FindFirstChild("BodyQuery") :: BasePart
+  body.Size=Vector3.new(Avatar.BodySize.X,Avatar.BodySize.Y,Avatar.BodySize.Z)
+ end
  for _,name in {"HeroId","TeamId","RoundId","ObitoRealm"} do m:SetAttribute(name,source:GetAttribute(name)) end
  if hero=="Itachi" then
   m:SetAttribute("ItachiEye",source:GetAttribute("ItachiEye"))
@@ -79321,6 +79448,7 @@ local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
+local Reach = require(Shared.Combat.AbilityReach)
 local Definitions = require(Shared.Abilities.NagatoDefinitions)
 local Units = require(Shared.Abilities.WorldUnits)
 local Damage = require(script.Parent.DamageService)
@@ -79431,7 +79559,7 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 		if spell.target=="Enemy" and not (if id=="BanshoTenin" then pullTarget(source,target) else enemy(source,target)) then return false,"Target" end
 		if spell.target=="Ally" and ((target :: Model):GetAttribute("EntityKind")~="Hero" or Teams.GetId(source)~=Teams.GetId(target) or not Damage.CanAct(target)) then return false,"Target" end
 		local root = body(target)
-		if not root or (root.Position-point).Magnitude>range then return false,"Range" end
+		if not root or Reach.distance(target,root.Position-point)>range then return false,"Range" end
 		victim = target
 	elseif spell.target=="Point" then
 		if typeof(target)~="Vector3" or not ((target-point).Magnitude<=range) then return false,"Range" end
@@ -79613,12 +79741,13 @@ function Service.TryCast(player: Player, id: string, now: number, target: any, e
 					local away=(part.Position-root.Position)*Vector3.new(1,0,1)
 					if away.Magnitude>.01 then displace(chosen,other,away.Unit*math.min(Units.toStuds(50),Units.toStuds(500)*dt)) end
 				end)
-				if delta.Magnitude<130/16 then
+				local distance=Reach.distance(chosen,delta)
+				if distance<130/16 then
 					Paths.afterPull(context,chosen)
 					if fighter.castLockUntil==now+2.5 then Fighters.LockCast(fighter,0) end
 					break
 				end
-				displace(source,chosen,delta.Unit*math.min(75*dt,delta.Magnitude-3.5))
+				displace(source,chosen,delta.Unit*math.min(75*dt,distance-3.5))
 			end
 		end)
 	elseif id=="SoulExtraction" and victim then
@@ -80809,6 +80938,7 @@ local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local Shared=game.ReplicatedStorage.Shared
 local Rules=require(Shared.Abilities.NarutoExtraRasenganRules)
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Structures=require(Shared.Game.StructureRules)
 local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
@@ -80847,7 +80977,9 @@ local function enemy(source:Model,value:any,range:number):Fighters.Fighter?
  if typeof(value)~="Instance" then return nil end
  local m=value :: Instance;if not m:IsA("Model") or Structures.isStructure(m:GetAttribute("EntityKind")) or not Damage.CanDamage(source,m) then return nil end
  local victim=Fighters.Get(m);local owner=Fighters.Get(source)
- if not victim or not owner or not Rules.finite((victim.root.Position-owner.root.Position).Magnitude) or (victim.root.Position-owner.root.Position).Magnitude>Units.toStuds(range) then return nil end
+ if not victim or not owner then return nil end
+ local delta=victim.root.Position-owner.root.Position
+ if not Rules.finite(delta.Magnitude) or Reach.distance(m,delta)>Units.toStuds(range) then return nil end
  return victim
 end
 local function push(victim:Fighters.Fighter,step:Vector3)
@@ -80938,7 +81070,8 @@ function S.Update(now:number)
    while not c.burstAt and c.tick<Rules.travelSteps() and release+(c.tick+1)*Rules.Mini.Step<=now do
     c.tick+=1;local hit=false
     for model,v in Fighters.GetAll() do
-     if not Structures.isStructure(model:GetAttribute("EntityKind")) and Damage.CanDamage(c.source,model) and ((v.root.Position-c.position)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(Rules.Mini.Contact) then hit=true;break end
+     if not Structures.isStructure(model:GetAttribute("EntityKind")) and Damage.CanDamage(c.source,model)
+      and Reach.distance(model,(v.root.Position-c.position)*Vector3.new(1,0,1))<=Units.toStuds(Rules.Mini.Contact) then hit=true;break end
     end
     -- The map sets FoundTarget on contact, then starts its damage timer on the next movement callback.
     if hit then local burstAt=release+(c.tick+1)*Rules.Mini.Step;c.burstAt=burstAt;c.strength=h.strength(c.player);event(c,"ExtraRasenganBurst",burstAt)
@@ -81007,6 +81140,7 @@ local RangedDomain=require(Shared.Abilities.NarutoRangedState)
 local Gameplay=require(Shared.Abilities.NarutoKcmGameplay)
 local Kurama=require(script.Parent.NarutoKuramaService)
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Stats=require(script.Parent.CharacterStatsService)
 local Progression=require(script.Parent.HeroProgressionService)
 local Fighters=require(script.Parent.FighterStateService)
@@ -81239,12 +81373,12 @@ function S.TryCast(p: Player,id: string,request: number,now: number,target: any)
   destination=root.Position
  else return false,"Target" end
  if not Hitboxes.IsFiniteCFrame(CFrame.new(destination)) then return false,"Target" end
- local start=fighter.root.Position; local distance=(destination-start).Magnitude
+ local start=fighter.root.Position; local distance=Reach.distance(victim,destination-start)
  if distance>Units.toStuds(Gameplay.Dash.RangeWarcraft) or math.abs(destination.Y-start.Y)>12 then return false,"Range" end
  if not Targets.Visible(model,victim or model,start,destination) then return false,"Blocked" end
  if victim then
   local delta=(start-destination)*Vector3.new(1,0,1)
-  if delta.Magnitude>.01 then destination+=delta.Unit*3 end
+  if delta.Magnitude>.01 then destination+=delta.Unit*Reach.standoff(victim,delta.Magnitude,3) end
  end
  local ray=RaycastParams.new(); ray.FilterType=Enum.RaycastFilterType.Exclude; ray.FilterDescendantsInstances={model}
  if victim then ray.FilterDescendantsInstances={model,victim} end
@@ -82502,6 +82636,7 @@ local Barrier=require(script.Parent.KyuinBarrier)
 local Shared=game.ReplicatedStorage.Shared
 local Rules=require(Shared.Abilities.RasenshurikenThrowRules)
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Structures=require(Shared.Game.StructureRules)
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
@@ -82521,7 +82656,7 @@ function S.Begin(source:Model,target:Model,now:number,strength:()->number,valid:
  if not root or not root:IsA("BasePart") or not victim or not Damage.CanDamage(source,target)
   or Structures.isStructure(target:GetAttribute("EntityKind")) then return false end
  local delta=victim.root.Position-root.Position
- if not Rules.finite(delta.Magnitude) or delta.Magnitude>Rules.Range or #flights>=32 then return false end
+ if not Rules.finite(delta.Magnitude) or Reach.distance(target,delta)>Rules.Range or #flights>=32 then return false end
  serial+=1
  local flight:Flight={id=serial,source=source,target=target,origin=root.Position,direction=root.CFrame.LookVector,at=now+Rules.Windup,tick=0,released=false,returns=returns==true and paired~=true,paired=paired==true,radius=if returns or paired then 300 else 250,growth=if paired then 30 else 40,upgradeBase=upgradeBase,strength=strength,valid=valid}
  table.insert(flights,flight)
@@ -82562,7 +82697,8 @@ function S.Update(now:number)
    if Barrier.absorb(f.source,previous,old) then
     S.Visual:Fire({kind="RasenshurikenFlightEnd",id=f.id,position=old});hit=true;break
    end
-   if victim and Damage.CanDamage(f.source,f.target) and ((victim.root.Position-old)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(Rules.ContactRadius) then
+   if victim and Damage.CanDamage(f.source,f.target)
+    and Reach.distance(f.target,(victim.root.Position-old)*Vector3.new(1,0,1))<=Units.toStuds(Rules.ContactRadius) then
     Fighters.StunSpell(victim,4.5);detonate(f,victim.root.Position,tickAt);hit=true;break
    end
   end
@@ -82803,16 +82939,20 @@ return Reward
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Shared=game.ReplicatedStorage.Shared
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Structures=require(Shared.Game.StructureRules)
 local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
 type Cast={id:number,kind:string,source:Model,target:Model?,point:Vector3,direction:Vector3,at:number,tick:number,impactAt:number?,pulses:number,strength:()->number,level:()->number,valid:()->boolean}
 local casts:{Cast}={};local serial=0
 local S={Visual=Instance.new("BindableEvent")}
-local function move(source:Model,step:Vector3):boolean
+local function move(source:Model,step:Vector3,checkTo:Vector3?):boolean
  local f=Fighters.Get(source);if not f then return false end
  local params=RaycastParams.new();params.FilterType=Enum.RaycastFilterType.Exclude;params.RespectCanCollide=true
  local exclude:{Instance}={source};for model in Fighters.GetAll() do table.insert(exclude,model) end;params.FilterDescendantsInstances=exclude
+ -- For large targets, also check the gap beyond the end of the dash.
+ if checkTo and workspace:Raycast(f.root.Position,checkTo-f.root.Position,params) then return false end
+ if step.Magnitude<=.001 then return true end
  if workspace:Blockcast(f.root.CFrame,f.root.Size,step,params) then return false end
  f.root.CFrame+=step;f.root.AssemblyLinearVelocity=Vector3.zero;return true
 end
@@ -82841,12 +82981,12 @@ function S.Begin(source:Model,id:string,target:any,now:number,strength:()->numbe
   point=target
  else return false end
  local delta=(point-f.root.Position)*Vector3.new(1,0,1)
- if delta.Magnitude>Units.toStuds(if victim then 400 else 600) or math.abs(point.Y-f.root.Position.Y)>12 then return false end
+ local distance=Reach.distance(victim,delta)
+ if distance>Units.toStuds(if victim then 400 else 600) or math.abs(point.Y-f.root.Position.Y)>12 then return false end
  local direction=if delta.Magnitude>.001 then delta.Unit else f.root.CFrame.LookVector
  if victim then
-  -- Keep character collision intact; stop just in front of the victim.
-  local step=direction*math.max(0,delta.Magnitude-3)
-  if step.Magnitude>.001 and not move(source,step) then return false end
+  local step=direction*math.max(0,distance-3)
+  if not move(source,step,if Reach.radius(victim)>0 then point else nil) then return false end
   local v=Fighters.Get(victim);if v then Fighters.StunSpell(v,3.5) end
  end
  f.root.CFrame=CFrame.lookAt(f.root.Position,f.root.Position+direction)
@@ -82908,6 +83048,7 @@ local Barrier=require(script.Parent.KyuinBarrier)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage:WaitForChild("Shared")
+local Reach=require(Shared.Combat.AbilityReach)
 local Balance=require(Shared.Config.BalanceConfig)
 local SimpleKit=require(Shared.Abilities.SimpleAbilityKit)
 local ValleyGround=require(script.Parent.ValleyGround)
@@ -83106,7 +83247,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
    victim=target;local tr=root(target);if not tr then return false,"Недоступная цель" end;point=tr.Position
   else return false,"Нужна цель" end
   local range=Units.toStuds(if id=="SasukeGenjutsu" and mode==3 then 500 else d.range)
-  if point.X~=point.X or point.Y~=point.Y or point.Z~=point.Z or (point-r.Position).Magnitude>range+1 then return false,"Слишком далеко" end
+  if not (Reach.distance(victim,point-r.Position)<=range+1) then return false,"Слишком далеко" end
  end
  if steering then Fire.Steer(s,point,now);return true,"Cast" end
  if id=="Aoda" and not ValleyGround.allows(s.model,point,2) then return false,"Нет места для призыва" end
@@ -83117,7 +83258,7 @@ function Service.TryCast(player:Player,id:string,_request:number,now:number,targ
    if not teleport or not swapOther then return false,"Нет свободной поверхности" end
   elseif secondAmeno then
    local selected=s.amenoTarget;local tr=if selected.Parent then root(selected) else nil
-   if not tr or not Damage.CanDamage(s.model,selected) or selected:FindFirstChildOfClass("ForceField") or (tr.Position-r.Position).Magnitude>Units.toStuds(900) or (point-tr.Position).Magnitude>Units.toStuds(900) then return false,"Цель вышла из радиуса переноса" end
+   if not tr or not Damage.CanDamage(s.model,selected) or selected:FindFirstChildOfClass("ForceField") or Reach.distance(selected,tr.Position-r.Position)>Units.toStuds(900) or (point-tr.Position).Magnitude>Units.toStuds(900) then return false,"Цель вышла из радиуса переноса" end
    teleport=destination(s,point,selected);if not teleport then return false,"Нет свободной поверхности" end
   elseif not victim then
    local delta=point-r.Position;if delta.Magnitude>Units.toStuds(900) then point=r.Position+delta.Unit*Units.toStuds(900) end
@@ -83292,7 +83433,7 @@ function Service.Update(now:number)
     local target=cast.target;local tr=if target.Parent then root(target) else nil;local own=root(s.model)
     if tr and own and Damage.CanDamage(s.model,target) and not target:FindFirstChildOfClass("ForceField") and cast.targetLife==target:GetAttribute("LifeId") then
      local delta=tr.Position-own.Position
-     if delta.Magnitude<=Units.toStuds(600)+1 and not workspace:Raycast(own.Position,delta,terrain(s)) then
+     if Reach.distance(target,delta)<=Units.toStuds(600)+1 and not workspace:Raycast(own.Position,delta,terrain(s)) then
       hurt(s,target,cast.damage,2,true);emit(s,"Eiso",own.Position,.3,.5,{finish=tr.Position,target=target})
      end
     end
@@ -83941,6 +84082,7 @@ local Strike=require(script.Parent.NpcStrike)
 local Targets=require(script.Parent.AbilityTargetService)
 local SummoningCast=require(script.Parent.SummoningCast)
 local Pose=require(game.ReplicatedStorage.Shared.AodaPose)
+local Reach=require(game.ReplicatedStorage.Shared.Combat.AbilityReach)
 local biteDuration=require(game.ReplicatedStorage.Shared.AodaClips).Bite.duration
 local biteReach=230/16
 local biteRise=5
@@ -84016,7 +84158,7 @@ local function bind(owner:Model,target:Model,now:number):(boolean,string)
   or kind=="Tower" or kind=="Core" or kind=="Structure" then return false,"Выберите бойца" end
  local allied=Teams.GetId(owner)~=nil and Teams.GetId(owner)==Teams.GetId(target)
  if not allied and not Damage.CanDamage(s.model,target) then return false,"Недоступная цель" end
- if (tr.Position-s.root.Position).Magnitude>300/16 then return false,"Цель слишком далеко от Аоды" end
+ if Reach.distance(target,tr.Position-s.root.Position)>300/16 then return false,"Цель слишком далеко от Аоды" end
  if now<s.constrictAt or s.channel then return false,"Удушение/защита восстанавливается" end
  if ((s.model:GetAttribute("CombatStunUntil") or 0) :: number)>now or ((s.model:GetAttribute("SleepUntil") or 0) :: number)>now then return false,"Аода под контролем" end
  local ray=RaycastParams.new();ray.FilterDescendantsInstances={s.model,owner,target};ray.RespectCanCollide=true
@@ -84151,7 +84293,7 @@ function S.Update(now:number,dt:number)
   if channel then
    local target=channel.target;local tr=target:FindFirstChild("HumanoidRootPart")
    if controlled or not tr or not tr:IsA("BasePart") or not Damage.CanAct(target) or target:GetAttribute("LifeId")~=channel.life
-    or (not channel.allied and (tr.Position-s.root.Position).Magnitude>300/16)
+    or (not channel.allied and Reach.distance(channel.target,tr.Position-s.root.Position)>300/16)
     or (channel.allied and Teams.GetId(target)~=Teams.GetId(s.owner)) or (not channel.allied and not Damage.CanDamage(s.model,target)) then release(s)
    else
     if channel.allied then
@@ -85886,6 +86028,7 @@ return Service
 						<Content name="LinkedSource"><null></null></Content>
 						<ProtectedString name="Source"><![CDATA[--!strict
 local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
+local Reach=require(game:GetService("ReplicatedStorage").Shared.Combat.AbilityReach)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Damage=require(script.Parent.DamageService)
@@ -86087,7 +86230,7 @@ function Paths.cast(c:any):boolean
 			task.spawn(function()
 				for _=1,4 do
 					if c.source:GetAttribute("KyuinUntil")~=deadline or not c.alive() or not c.enemy(c.source,c.victim)
-						or (c.victim:GetPivot().Position-c.root.Position).Magnitude>25 then break end
+						or Reach.distance(c.victim,c.victim:GetPivot().Position-c.root.Position)>25 then break end
 					drain(c,c.victim,150+c.profile.Level);task.wait(1)
 				end
 				if c.source:GetAttribute("KyuinUntil")==deadline then
@@ -86240,6 +86383,7 @@ local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared = game.ReplicatedStorage.Shared
+local Reach = require(Shared.Combat.AbilityReach)
 local D = require(Shared.Abilities.KakashiDefinitions)
 local Kit = require(Shared.Abilities.SimpleAbilityKit)
 local Units = require(Shared.Abilities.WorldUnits)
@@ -86558,7 +86702,7 @@ function Service.TryCast(player:Player,id:string,now:number,target:any):(boolean
 		if spell.target=="Enemy" and not validEnemy(source,m) then return false,"Target" end
 		if spell.target=="Ally" and (m:GetAttribute("EntityKind")~="Hero" or Teams.GetId(m)~=Teams.GetId(source) or not Damage.CanAct(m)) then return false,"Target" end
 		point=root.Position
-		if (point-origin).Magnitude>range or not Targets.Visible(source,m,origin,point) then return false,"Range" end
+		if Reach.distance(m,point-origin)>range or not Targets.Visible(source,m,origin,point) then return false,"Range" end
 		victim=m
 	elseif id=="KakashiRaiden" then
 		if typeof(target)~="Vector3" or not ((target-origin).Magnitude<=range) or ((target-origin)*Vector3.new(1,0,1)).Magnitude<.05 then return false,"Range" end
@@ -87903,6 +88047,7 @@ local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared=game.ReplicatedStorage.Shared
+local Reach=require(Shared.Combat.AbilityReach)
 local Structures=require(Shared.Game.StructureRules)
 local D=require(Shared.Abilities.ObitoDefinitions)
 local Kit=require(Shared.Abilities.SimpleAbilityKit)
@@ -88107,7 +88252,7 @@ local function chain(s:any,origin:Vector3,forward:Vector3,angle:number,target:Mo
 			local victims:{Model}=if target then {target :: Model} else Field.near(s.model,pos,Units.toStuds(50))
 			for _,victim in victims do
 				local radius=if target then 60 else 50
-				if (victim:GetPivot().Position-pos).Magnitude<=Units.toStuds(radius) then
+				if Reach.distance(target,victim:GetPivot().Position-pos)<=Units.toStuds(radius) then
 					Field.hit(s.model,victim,(if target then 200 else 250)+2*agi,4)
 					return
 				end
@@ -88279,7 +88424,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		point=target:GetPivot().Position
 	else return false,"Target" end
 	local reach=D.castRange(id,target~=nil)
-	if id~="ObitoTravel" and not ((point-origin).Magnitude<=Units.toStuds(reach)) then return false,"Range" end
+	if id~="ObitoTravel" and not (Reach.distance(target,point-origin)<=Units.toStuds(reach)) then return false,"Range" end
 	local held=if id=="ObitoCapture" and target then Fighters.GetOrCreate(target) else nil
 	if id=="ObitoCapture" and (not held or held.logic.holdUntil) then return false,"Target" end
 	if id=="ObitoWood" then
@@ -88352,7 +88497,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		pose(source,"CastKamui",now,1);visible(id,source,origin,point,1,victim)
 		channel(1,function()
 			if not Damage.CanAct(victim) or source:GetAttribute("ObitoRealm")~=realm or victim:GetAttribute("ObitoRealm")~=realm or victim:GetAttribute("ObitoPhase")
-				or victim==source or (victim:GetPivot().Position-fighter.root.Position).Magnitude>210/16 then return end
+				or victim==source or Reach.distance(victim,victim:GetPivot().Position-fighter.root.Position)>210/16 then return end
 			if realm then
 				if returnVictim and realmExit(victim)==returnVictim then returnVictim() end
 			else
@@ -88844,6 +88989,7 @@ local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.Balan
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage.Shared
+local Reach=require(Shared.Combat.AbilityReach)
 local D=require(Shared.Abilities.MadaraDefinitions)
 local Kit=require(Shared.Abilities.SimpleAbilityKit)
 local NagatoDefs=require(Shared.Abilities.NagatoDefinitions)
@@ -89078,7 +89224,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		if typeof(value)~="Vector3" then return false,"Target" end
 		point=value
 	elseif value~=nil then return false,"Target" end
-	if not ((point-origin).Magnitude<=spell.range/16) then return false,"Range" end
+	if not (Reach.distance(victim,point-origin)<=spell.range/16) then return false,"Range" end
 	local delta=(point-origin)*Vector3.new(1,0,1)
 	local dir=if delta.Magnitude>.01 then delta.Unit else f.root.CFrame.LookVector
 	local stats=Stats.Get(player)
@@ -338512,6 +338658,7 @@ local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local AttackRules = require(game.ReplicatedStorage.Shared.Combat.BasicAttackRules)
 local Shared=game.ReplicatedStorage.Shared
+local Reach=require(Shared.Combat.AbilityReach)
 local D=require(Shared.Abilities.ZabuzaDefinitions)
 local studs=require(Shared.Abilities.WorldUnits).toStuds
 local cooldown=require(Shared.Config.JungleConfig).cooldown
@@ -338673,7 +338820,7 @@ local function cast(s,id,rank,target,point,dir,duration)
   if not victim then return end
   local elapsed=0
   while elapsed<duration do
-   if not valid() or not Damage.CanDamage(m,target) or (victim.root.Position-f.root.Position).Magnitude>studs(135)
+   if not valid() or not Damage.CanDamage(m,target) or Reach.distance(target,victim.root.Position-f.root.Position)>studs(135)
     or not Targets.Visible(m,target,f.root.Position,victim.root.Position) then return end
    Fighters.StunSpell(victim,.21)
    local dt=math.min(.125,duration-elapsed)
@@ -338769,7 +338916,7 @@ function Z.TryCast(player,id,now,target)
   if typeof(target)~="Vector3" then return false,"Target" end
   point=target
  end
- if not ((point-pos).Magnitude<=studs(spell.range)) then return false,"Range" end
+ if not (Reach.distance(if spell.target=="Enemy" then target else nil,point-pos)<=studs(spell.range)) then return false,"Range" end
  local delta=(point-pos)*Vector3.new(1,0,1)
  if id=="ZabuzaWave" and delta.Magnitude<.05 then return false,"Target" end
  local s=bind(player,m,f,profile)
@@ -338868,6 +339015,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Config = require(Shared.Config.CombatConfig)
 local Rules = require(Shared.Combat.BasicAttackRules)
+local Reach = require(Shared.Combat.AbilityReach)
 local Query = require(Shared.Combat.MeleeQuery)
 local Protocol = require(Shared.Combat.CombatProtocol)
 local Visibility = require(Shared.Combat.EnemyVisibility)
@@ -338923,10 +339071,7 @@ local function trackable(attacker: Model, model: Model): boolean
 		and not model:HasTag("MadaraWoodDragon") and not Sleep.CanWakeAlly(attacker, model)
 end
 
-local function bodyRadius(model: Model): number
-	local radius = model:GetAttribute("CombatBodyRadius")
-	return if typeof(radius) == "number" and radius == radius and radius > 0 and radius < math.huge then radius else 0
-end
+local bodyRadius = Reach.radius
 
 -- How far back the attacker's view of other players can lag: the reported
 -- latency plus the replication interpolation buffer. Bounded by the history.
@@ -338959,7 +339104,7 @@ local function startPoint(fighter: Fighters.Fighter, lock: Lock, now: number, ca
 	local from = fighter.root.Position
 	local ahead = lead(fighter)
 	local reach = castRange or fighter.profile.MaxTargetDistance
-	local radius = if castRange then 0 else bodyRadius(lock.model)
+	local radius = bodyRadius(lock.model)
 	local tolerance = if castRange then 0 else Rules.StartTolerance
 	local function within(origin: Vector3, position: Vector3): boolean
 		local offset = position - origin
@@ -338987,8 +339132,9 @@ function Strike.inCastRange(fighter: Fighters.Fighter, target: Model, now: numbe
 	local lock = snapshot(target)
 	if not lock or not attackable(fighter.character, target) then return false end
 	local delta = lock.body.Position - fighter.root.Position
-	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, 0, Rules.Leash) then return false end
-	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, 0, 0)
+	local radius = bodyRadius(target)
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, radius, Rules.Leash) then return false end
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, reach, radius, 0)
 		and History.jumped(target, now - Strike.rewind(fighter), now, lock.body.Position) then return false end
 	return startPoint(fighter, lock, now, reach) ~= nil
 end

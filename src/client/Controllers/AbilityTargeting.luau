@@ -11,6 +11,8 @@ local Camera = require(script.Parent.CameraController)
 local Travel = require(script.Parent.KamuiAim)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Rules = require(Shared.Combat.BasicAttackRules)
+local Reach = require(Shared.Combat.AbilityReach)
+local BodyPick = require(script.Parent.AbilityBodyPick)
 local Selection = require(Shared.Combat.MeleeSelection)
 local Fountain = require(Shared.Game.FountainZone)
 local Avatar = require(Shared.Config.KuramaAvatarConfig)
@@ -102,7 +104,7 @@ end
 local function heroOnly(id: string): boolean
 	return Itachi.Spells[id]~=nil and Itachi.Spells[id].target=="Enemy"
 end
-local function exclusions(forPointer: boolean?): {Instance}
+local function exclusions(forPointer: boolean?, bodies: {Model}?): {Instance}
 	local player = Players.LocalPlayer
 	local excluded: {Instance} = {}
 	if forPointer then
@@ -116,11 +118,21 @@ local function exclusions(forPointer: boolean?): {Instance}
 	if player.Character then table.insert(excluded, player.Character) end
 	for _,other in Players:GetPlayers() do
 		local m=other.Character
-		if m and Visibility.hidden(m) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then table.insert(excluded,m) end
+		if not m or m == player.Character then continue end
+		if Visibility.hidden(m) and m:GetAttribute("TeamId")~=player:GetAttribute("TeamId") then
+			table.insert(excluded,m)
+		elseif bodies and Reach.radius(m)>0 then
+			table.insert(bodies,m)
+		end
 	end
 	local summons = workspace:FindFirstChild("HeroSummons")
 	if summons then for _, model in summons:GetChildren() do
-		if model:IsA("Model") and (model:GetAttribute("TeamId") == player:GetAttribute("TeamId") or Visibility.hidden(model)) then table.insert(excluded, model) end
+		if not model:IsA("Model") then continue end
+		if model:GetAttribute("TeamId") == player:GetAttribute("TeamId") or Visibility.hidden(model) then
+			table.insert(excluded, model)
+		elseif bodies and Reach.radius(model)>0 then
+			table.insert(bodies,model)
+		end
 	end end
 	return excluded
 end
@@ -130,7 +142,17 @@ function Targeting.Pick(point: Vector2?): RaycastResult?
 	local params = RaycastParams.new(); params.FilterDescendantsInstances = exclusions(true)
 	return workspace:Raycast(ray.Origin, ray.Direction*500, params)
 end
-local function modelAt(hit: RaycastResult?): Model?
+local function pickUnit(ray: Ray, params: RaycastParams, bodies: {Model}): BodyPick.Hit?
+	return BodyPick.resolve(ray, workspace:Raycast(ray.Origin, ray.Direction*500, params), bodies)
+end
+local function unitAt(point: Vector2?): BodyPick.Hit?
+	local ray = Camera.GetAimRay(point)
+	if not ray then return nil end
+	local params, bodies = RaycastParams.new(), {} :: {Model}
+	params.FilterDescendantsInstances = exclusions(true, bodies)
+	return pickUnit(ray, params, bodies)
+end
+local function modelAt(hit: BodyPick.Hit?): Model?
 	local item = if hit then hit.Instance :: Instance else nil
 	while item and item ~= workspace do
 		if item:IsA("Model") and item:FindFirstChildOfClass("Humanoid") then return item end
@@ -138,7 +160,7 @@ local function modelAt(hit: RaycastResult?): Model?
 	end
 	return nil
 end
-function Targeting.PickModel(point: Vector2?): Model? return modelAt(Targeting.Pick(point)) end
+function Targeting.PickModel(point: Vector2?): Model? return modelAt(unitAt(point)) end
 local terrain = RaycastParams.new()
 terrain.RespectCanCollide = true
 local combatRoots = OverlapParams.new()
@@ -202,25 +224,27 @@ function Targeting.Geometry(id: string): (BasePart?, number, number)
 	if id=="SasukeGenjutsu" and model and model:GetAttribute("SasukeMode")==3 then range=500 end
 	return if root and root:IsA("BasePart") then root else nil, Units.toStuds(range), Units.toStuds(radius)
 end
-local function aimDistance(id: string, delta: Vector3, range: number): number
-	if id ~= "Neji64" then return delta.Magnitude end
-	if not Rules.withinReach(delta.X, delta.Y, delta.Z, range, 0, 0) then return math.huge end
-	return math.min(range, (delta * Vector3.new(1,0,1)).Magnitude)
+local function aimDistance(id: string, model: Model?, delta: Vector3, range: number): number
+	if id ~= "Neji64" then return Reach.distance(model, delta) end
+	local radius = Reach.radius(model)
+	if not Rules.withinReach(delta.X, delta.Y, delta.Z, range, radius, 0) then return math.huge end
+	return math.clamp((delta * Vector3.new(1,0,1)).Magnitude - radius, 0, range)
 end
 
 -- Probe actual visible surfaces just outside the pointer. A wall blocks each ray
 -- independently and a ground-targeted cast never enters this path.
-local function assistedHit(id: string, point: Vector2?): RaycastResult?
+local function assistedHit(id: string, point: Vector2?): BodyPick.Hit?
 	local ray = Camera.GetAimRay(point)
 	if not ray then return nil end
 	local params = RaycastParams.new()
-	params.FilterDescendantsInstances = exclusions(true)
-	local direct = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+	local bodies: {Model} = {}
+	params.FilterDescendantsInstances = exclusions(true, bodies)
+	local direct = pickUnit(ray, params, bodies)
 	local origin, range = Targeting.Geometry(id)
 	if not origin then return direct end
 	local basis = CFrame.lookAt(ray.Origin, ray.Origin + ray.Direction)
 	local team = Players.LocalPlayer:GetAttribute("TeamId")
-	local function validRoot(hit: RaycastResult?): BasePart?
+	local function validRoot(hit: BodyPick.Hit?): BasePart?
 		local model = modelAt(hit)
 		if not model then return nil end
 		local hp = model:FindFirstChildOfClass("Humanoid")
@@ -231,7 +255,7 @@ local function assistedHit(id: string, point: Vector2?): RaycastResult?
 		if Visibility.hidden(model) and model:GetAttribute("TeamId")~=team then return nil end
 		if id ~= "BanshoTenin" and team ~= nil and team == model:GetAttribute("TeamId") then return nil end
 		if model:GetAttribute("NagatoHidden") or model:FindFirstChildOfClass("ForceField") or model:GetAttribute("CombatDisabled") or model:GetAttribute("IsDestroyed") then return nil end
-		if aimDistance(id, root.Position - (origin :: BasePart).Position, range) > range then return nil end
+		if aimDistance(id, model, root.Position - (origin :: BasePart).Position, range) > range then return nil end
 		return root
 	end
 	if validRoot(direct) then return direct end
@@ -283,7 +307,7 @@ local function directionalPoint(origin: Vector3, range: number, position: Vector
 	return origin+delta.Unit*math.min(delta.Magnitude,range-.01)
 end
 
-local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vector3?)
+local function evaluateHit(id: string, hit: BodyPick.Hit): (any, string?, Vector3?)
 	local model = modelAt(hit)
 	local kind = targetKind(id)
 	local area = kind=="Point"
@@ -327,15 +351,18 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 		position = root.Position
 	end
 	if Obito.Spells[id] then range=Units.toStuds(Obito.castRange(id,typeof(target)=="Instance")) end
-	if aimDistance(id, position-origin.Position, range) > range then return nil, "Слишком далеко", position end
+	local unit = if typeof(target)=="Instance" then target :: Model else nil
+	if aimDistance(id, unit, position-origin.Position, range) > range then return nil, "Слишком далеко", position end
  local character=Players.LocalPlayer.Character
  if id=="Amenotejikara" and typeof(target)=="Vector3" and character and ((character:GetAttribute("AmenotejikaraSelectingUntil") or 0) :: number)<=workspace:GetServerTimeNow() then
   local delta=position-origin.Position;if delta.Magnitude>Units.toStuds(900) then position=origin.Position+delta.Unit*Units.toStuds(900);target=position end
  end
 	-- Only these techniques use server terrain visibility checks. Clone orders,
 	-- Sleep and ranged ultimates must not acquire a new client-only LOS restriction.
-	if id == "Neji64" or heroOnly(id) or id == "KcmDash" or id == "GamakichiOil" or id == "GamakichiChop" then
-		local destination = if id == "Neji64" or id == "KcmDash" or heroOnly(id) then position else position+Vector3.new(0,.1,0)
+	local checkBody = id == "Neji64" or heroOnly(id) or id == "KcmDash"
+		or (id == "SageRasenganStrike" and Reach.radius(unit) > 0)
+	if checkBody or id == "GamakichiOil" or id == "GamakichiChop" then
+		local destination = if checkBody then position else position+Vector3.new(0,.1,0)
 		if workspace:Raycast(origin.Position, destination-origin.Position, terrainParams()) then return nil, "Путь перекрыт", position end
 	end
 	if id == "KcmDash" then
@@ -343,7 +370,7 @@ local function evaluateHit(id: string, hit: RaycastResult): (any, string?, Vecto
 		local destination = position
 		if typeof(target) == "Instance" then
 			local flat = (origin.Position-destination)*Vector3.new(1,0,1)
-			if flat.Magnitude>.01 then destination += flat.Unit*3 end
+			if flat.Magnitude>.01 then destination += flat.Unit*Reach.standoff(unit,flat.Magnitude,3) end
 		end
 		local params = RaycastParams.new(); params.RespectCanCollide = true
 		local ignored: {Instance} = {}; if Players.LocalPlayer.Character then table.insert(ignored,Players.LocalPlayer.Character :: Model) end
@@ -375,7 +402,8 @@ function Targeting.Evaluate(id: string, point: Vector2?): (any, string?, Vector3
 		end
 		return nil, "Укажите направление", nil
 	end
-	local hit = if assistsEnemy(id) then assistedHit(id, point) else Targeting.Pick(point)
+	local hit = if targetKind(id) == "Point" then Targeting.Pick(point)
+		elseif assistsEnemy(id) then assistedHit(id, point) else unitAt(point)
 	if not hit then
 		return nil, if Input.PreferredInput == Enum.PreferredInput.Touch then "Коснитесь цели или земли" else "Наведите курсор на цель или землю", nil
 	end
@@ -394,12 +422,13 @@ local function nearest(id: string, origin: Vector3, range: number, ally: boolean
 	local position: Vector3? = nil
 	local point: Vector2? = nil
 	local score = math.huge
+	local ground = targetKind(id)=="Point"
 	for model in actors do
 		if model == caster or (team ~= nil and model:GetAttribute("TeamId") == team) ~= ally then continue end
 		local root = model:FindFirstChild("HumanoidRootPart")
 		if not root or not root:IsA("BasePart") then continue end
 		local offset = root.Position - origin
-		local distance = aimDistance(id, offset, range)
+		local distance = aimDistance(id, if ground then nil else model, offset, range)
 		if distance > range then continue end
 		-- A hero outranks even a point-blank creep on auto aim. A manual unit
 		-- pick still follows the stick, and ally spells keep their own ordering.
@@ -619,7 +648,8 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 	local heading = if delta and delta.Magnitude >= 8 then Camera.MoveDirection(delta.X, delta.Y) else nil
 	if not heading or (kind ~= "Point" and kind ~= "Either") then
 		local params = if directional then nil else RaycastParams.new()
-		if params then params.FilterDescendantsInstances = exclusions(true) end
+		local bodies: {Model} = {}
+		if params then params.FilterDescendantsInstances = exclusions(true, if kind=="Point" then nil else bodies) end
 		local origin = root.Position
 		local support = friendlyArea[id] == true
 		local friendly = kind == "Ally" or support
@@ -639,7 +669,8 @@ function Targeting.TouchPoint(id: string, delta: Vector2?): Vector2?
 			end
 			local ray = Camera.GetAimRay(screen)
 			if not ray then return false end
-			local hit = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+			if not params then return false end
+			local hit = pickUnit(ray, params, bodies)
 			if not hit or modelAt(hit) ~= model then return false end
 			local _, reason = evaluateHit(id, hit)
 			return reason == nil

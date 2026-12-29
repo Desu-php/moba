@@ -3,6 +3,7 @@ local Barrier=require(script.Parent.KyuinBarrier)
 local Shared=game.ReplicatedStorage.Shared
 local Rules=require(Shared.Abilities.RasenshurikenThrowRules)
 local Units=require(Shared.Abilities.WorldUnits)
+local Reach=require(Shared.Combat.AbilityReach)
 local Structures=require(Shared.Game.StructureRules)
 local Damage=require(script.Parent.DamageService)
 local Fighters=require(script.Parent.FighterStateService)
@@ -22,7 +23,7 @@ function S.Begin(source:Model,target:Model,now:number,strength:()->number,valid:
  if not root or not root:IsA("BasePart") or not victim or not Damage.CanDamage(source,target)
   or Structures.isStructure(target:GetAttribute("EntityKind")) then return false end
  local delta=victim.root.Position-root.Position
- if not Rules.finite(delta.Magnitude) or delta.Magnitude>Rules.Range or #flights>=32 then return false end
+ if not Rules.finite(delta.Magnitude) or Reach.distance(target,delta)>Rules.Range or #flights>=32 then return false end
  serial+=1
  local flight:Flight={id=serial,source=source,target=target,origin=root.Position,direction=root.CFrame.LookVector,at=now+Rules.Windup,tick=0,released=false,returns=returns==true and paired~=true,paired=paired==true,radius=if returns or paired then 300 else 250,growth=if paired then 30 else 40,upgradeBase=upgradeBase,strength=strength,valid=valid}
  table.insert(flights,flight)
@@ -63,7 +64,8 @@ function S.Update(now:number)
    if Barrier.absorb(f.source,previous,old) then
     S.Visual:Fire({kind="RasenshurikenFlightEnd",id=f.id,position=old});hit=true;break
    end
-   if victim and Damage.CanDamage(f.source,f.target) and ((victim.root.Position-old)*Vector3.new(1,0,1)).Magnitude<=Units.toStuds(Rules.ContactRadius) then
+   if victim and Damage.CanDamage(f.source,f.target)
+    and Reach.distance(f.target,(victim.root.Position-old)*Vector3.new(1,0,1))<=Units.toStuds(Rules.ContactRadius) then
     Fighters.StunSpell(victim,4.5);detonate(f,victim.root.Position,tickAt);hit=true;break
    end
   end

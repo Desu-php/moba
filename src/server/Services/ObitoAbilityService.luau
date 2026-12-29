@@ -3,6 +3,7 @@ local Artifact=require(script.Parent.EquipmentEffects)
 local GearPrice=require(game.ReplicatedStorage.Shared.Game.EquipmentRules)
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Shared=game.ReplicatedStorage.Shared
+local Reach=require(Shared.Combat.AbilityReach)
 local Structures=require(Shared.Game.StructureRules)
 local D=require(Shared.Abilities.ObitoDefinitions)
 local Kit=require(Shared.Abilities.SimpleAbilityKit)
@@ -207,7 +208,7 @@ local function chain(s:any,origin:Vector3,forward:Vector3,angle:number,target:Mo
 			local victims:{Model}=if target then {target :: Model} else Field.near(s.model,pos,Units.toStuds(50))
 			for _,victim in victims do
 				local radius=if target then 60 else 50
-				if (victim:GetPivot().Position-pos).Magnitude<=Units.toStuds(radius) then
+				if Reach.distance(target,victim:GetPivot().Position-pos)<=Units.toStuds(radius) then
 					Field.hit(s.model,victim,(if target then 200 else 250)+2*agi,4)
 					return
 				end
@@ -379,7 +380,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		point=target:GetPivot().Position
 	else return false,"Target" end
 	local reach=D.castRange(id,target~=nil)
-	if id~="ObitoTravel" and not ((point-origin).Magnitude<=Units.toStuds(reach)) then return false,"Range" end
+	if id~="ObitoTravel" and not (Reach.distance(target,point-origin)<=Units.toStuds(reach)) then return false,"Range" end
 	local held=if id=="ObitoCapture" and target then Fighters.GetOrCreate(target) else nil
 	if id=="ObitoCapture" and (not held or held.logic.holdUntil) then return false,"Target" end
 	if id=="ObitoWood" then
@@ -452,7 +453,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		pose(source,"CastKamui",now,1);visible(id,source,origin,point,1,victim)
 		channel(1,function()
 			if not Damage.CanAct(victim) or source:GetAttribute("ObitoRealm")~=realm or victim:GetAttribute("ObitoRealm")~=realm or victim:GetAttribute("ObitoPhase")
-				or victim==source or (victim:GetPivot().Position-fighter.root.Position).Magnitude>210/16 then return end
+				or victim==source or Reach.distance(victim,victim:GetPivot().Position-fighter.root.Position)>210/16 then return end
 			if realm then
 				if returnVictim and realmExit(victim)==returnVictim then returnVictim() end
 			else

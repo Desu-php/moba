@@ -5,6 +5,7 @@ local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.Balan
 local forestCooldown=require(game:GetService("ReplicatedStorage").Shared.Config.JungleConfig).cooldown
 local Run=game:GetService("RunService")
 local Shared=game.ReplicatedStorage.Shared
+local Reach=require(Shared.Combat.AbilityReach)
 local D=require(Shared.Abilities.MadaraDefinitions)
 local Kit=require(Shared.Abilities.SimpleAbilityKit)
 local NagatoDefs=require(Shared.Abilities.NagatoDefinitions)
@@ -239,7 +240,7 @@ function Service.TryCast(player:Player,id:string,now:number,value:any):(boolean,
 		if typeof(value)~="Vector3" then return false,"Target" end
 		point=value
 	elseif value~=nil then return false,"Target" end
-	if not ((point-origin).Magnitude<=spell.range/16) then return false,"Range" end
+	if not (Reach.distance(victim,point-origin)<=spell.range/16) then return false,"Range" end
 	local delta=(point-origin)*Vector3.new(1,0,1)
 	local dir=if delta.Magnitude>.01 then delta.Unit else f.root.CFrame.LookVector
 	local stats=Stats.Get(player)
