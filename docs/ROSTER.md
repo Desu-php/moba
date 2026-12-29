@@ -1,5 +1,7 @@
 # Classic 5v5 roster and lobby
 
+This document describes the historical Classic rules. For the active Valley and Arena queues, see [Rounds](ROUNDS.md). A disconnected player can reclaim a confirmed seat for 60 seconds on the original match server. No substitute can take the seat.
+
 Base: `2f1d4310d16b9633d6f36724ff07034521d82904`. This slice preserves the existing round reset and combat systems.
 
 ## Rules

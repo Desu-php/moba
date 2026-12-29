@@ -34,7 +34,7 @@ local timed = {
 	"MiniRasenshurikenSlowUntil", "KunaiSlowUntil", "PulseUntil", "BlinkSlowUntil", "ObitoWoodSlowUntil",
 	"ChibakuSlowUntil", "GravitySlowUntil", "RinneganSlowUntil", "SnakePoisonUntil", "OilUntil",
 	"BanshoRootUntil", "CastRootUntil", "KakashiRootUntil", "SasukeGenjutsuUntil", "DispelSlowUntil",
-	"ShinraGuardUntil", "SoulShieldUntil", "GuyFlurryUntil",
+	"ShinraGuardUntil", "SoulShieldUntil", "GuyFlurryUntil", "MedicLockUntil",
 	"SpiritUntil", "VitalityUntil", "ClayUntil", "BannerUntil", "MarchUntil", "SmokeUntil",
 }
 local gear = {

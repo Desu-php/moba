@@ -90,6 +90,10 @@ local function widget(kind)
 end
 local View={frame=widget("Frame"),label=widget("TextLabel"),round=noop,rim=tuple,fit=noop,Ink=color}
 local script={Parent={MobaHUDView=View,HUDIcons={draw=noop},DraftPortraits={draw=noop},LobbyVillage={build=noop}}}
+script.Parent.Parent={Localization={
+	set=function(target,s,literal) target.Text=if literal then s:gsub("{player}",function() return literal end) else s end,
+	source=function(target) return target.Text end,
+}}
 local player=create("Player")
 player.UserId=901
 player.DisplayName="First"

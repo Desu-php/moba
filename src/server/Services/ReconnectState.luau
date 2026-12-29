@@ -8,6 +8,7 @@ local Resources = require(Shared.Abilities.NarutoResources)
 local Sage = require(Shared.Abilities.SageState)
 local Form = require(Shared.Abilities.NarutoKuramaState)
 local Rules = require(Shared.Game.ReconnectRules)
+local Roster = require(Shared.Game.MatchRoster)
 local Teams = require(script.Parent.TeamService)
 local Directory = require(script.Parent.RejoinDirectory)
 local Progression = require(script.Parent.HeroProgressionService)
@@ -28,10 +29,11 @@ type Life = {
 }
 export type Snapshot = {
 	matchId: string, roundId: number, userId: number, heroId: string, teamId: string, name: string,
-	profile: Profiles.Profile, gold: number, respawnAt: number?, life: Life?, rebirth: number?, consumed: boolean,
+	profile: Profiles.Profile, gold: number, expiresAt: number, respawnAt: number?, life: Life?, rebirth: number?, consumed: boolean,
 }
 local Reconnect = {}
 local fallback: {[Player]: Life} = {}
+local rigs: {[Player]: Model} = {}
 local pending: {[Player]: Snapshot} = {}
 local connections: {[Player]: {RBXScriptConnection}} = {}
 local started = false
@@ -67,8 +69,10 @@ end
 
 local function watch(player: Player)
 	if connections[player] then return end
+	rigs[player] = player.Character
 	connections[player] = {
 		player.CharacterAdded:Connect(function(model)
+			rigs[player] = model
 			fallback[player] = nil
 			local ticket = pending[player]
 			if ticket and ticket.roundId == player:GetAttribute("RoundId") then
@@ -78,8 +82,11 @@ local function watch(player: Player)
 		end),
 		player.CharacterRemoving:Connect(function(model)
 			-- CharacterRemoving and PlayerRemoving may be delivered in either order.
+			if rigs[player] ~= model then return end
+			rigs[player] = nil
 			local state = Teams.GetState()
-			if not state or state.phase ~= "InProgress" or not Teams.IsParticipant(player) then return end
+			-- Player.Parent may already be nil when deferred events are delivered.
+			if not state or state.phase ~= "InProgress" or not Roster.teamOf(Teams.Roster(),player.UserId) then return end
 			fallback[player] = captureLife(player, model, state.roundId, Teams.MatchMode() == "Arena")
 		end),
 	}
@@ -93,7 +100,7 @@ function Reconnect.start()
 		for _, c in connections[player] or {} do c:Disconnect() end
 		connections[player] = nil
 		-- Teams.Disconnect consumes the fallback synchronously in this dispatch.
-		task.defer(function() fallback[player] = nil; pending[player] = nil end)
+		task.defer(function() fallback[player] = nil; pending[player] = nil; rigs[player] = nil end)
 	end)
 	for _, player in Players:GetPlayers() do watch(player) end
 end
@@ -101,13 +108,14 @@ end
 function Reconnect.reset()
 	table.clear(fallback)
 	table.clear(pending)
+	table.clear(rigs)
 end
 
-function Reconnect.capture(player: Player, roundId: number): Snapshot?
+function Reconnect.capture(player: Player, roundId: number, expiresAt: number): Snapshot?
 	local state = Teams.GetState()
 	local data = Progression.Get(player)
 	if not state or state.phase ~= "InProgress" or state.roundId ~= roundId or not data then return nil end
-	local model = player.Character
+	local model = player.Character or rigs[player]
 	local arena = Teams.MatchMode() == "Arena"
 	local prior = pending[player]
 	local life = if prior then prior.life else fallback[player]
@@ -123,7 +131,7 @@ function Reconnect.capture(player: Player, roundId: number): Snapshot?
 	return {
 		matchId = Directory.id(), roundId = roundId, userId = player.UserId, name = player.DisplayName,
 		teamId = tostring(player:GetAttribute("TeamId")), heroId = tostring(player:GetAttribute("HeroId")),
-		profile = Rules.profile(data), gold = Economy.GetGold(player), life = life, consumed = false,
+		profile = Rules.profile(data), gold = Economy.GetGold(player), expiresAt = expiresAt, life = life, consumed = false,
 		rebirth = player:GetAttribute("NarakaRebirthReady") :: number?,
 		respawnAt = Rules.respawnAt(deadline, if life then life.health else nil, now, state.startedAt, arena),
 	}
@@ -132,13 +140,14 @@ end
 function Reconnect.restore(player: Player, ticket: Snapshot, roundId: number): boolean
 	local state = Teams.GetState()
 	if not state or state.phase ~= "InProgress" or state.roundId ~= roundId or ticket.roundId ~= roundId
+		or workspace:GetServerTimeNow() >= ticket.expiresAt
 		or ticket.matchId ~= Directory.id() or ticket.userId ~= player.UserId or ticket.consumed
 		or ticket.teamId ~= player:GetAttribute("TeamId") or ticket.heroId ~= player:GetAttribute("HeroId")
 		or not Teams.IsParticipant(player) or not Progression.GetFolder(player) then return false end
-	ticket.consumed = true
 	local profile = Rules.profile(ticket.profile)
 	if Teams.MatchMode() == "Arena" then Arena.restore(player, profile) end
 	Progression.Restore(player, profile, ticket.gold)
+	ticket.consumed = true
 	if ticket.rebirth then
 		player:SetAttribute("NarakaRound",roundId)
 		player:SetAttribute("NarakaRebirthReady",ticket.rebirth)
@@ -183,7 +192,7 @@ function Reconnect.update()
 				if key:sub(-5)=="Until" then timers[key] = value end
 			end
 			fighter.resumedEffects = timers
-			if life.gear then Effects.resume(model, life.gear) end
+			if life.gear then Effects.resume(model, life.gear, Fighters.GetAll()) end
 			Ability.ResumeEffects(player, fighter, life.heroEffects)
 			Stats.RecalculateStats(player)
 			local hp, pool = fighter.humanoid, session.pool

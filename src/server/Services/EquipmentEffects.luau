@@ -16,29 +16,56 @@ local function state(m:Model):State
  local s=states[m]
  local life,round=m:GetAttribute("LifeId"),m:GetAttribute("RoundId")
  if not s or s.life~=life or s.round~=round then
-  s={life=life,round=round,paid=0,strikes=0,at=0,hits={},receivers=setmetatable({},{__mode="k"}) :: any,
+  local fresh:State={life=life,round=round,paid=0,strikes=0,at=0,hits={},receivers=setmetatable({},{__mode="k"}) :: any,
    casts=0,pending=false,amplified=false,untilAt=0,shield=0,ward=0,refresh=0,gloves=0}
-  states[m]=s
+  states[m]=fresh
+  return fresh
  end
  return s
 end
 local restore: (Player,Model,number)->boolean=function() return false end
--- Personal charges and partially consumed shields stay with the current life.
--- Cast/target pointers are deliberately not moved to a new character.
+-- Only CombatLifeService's server-wide life numbers cross a disconnect.
+-- Casts and references to the old rig or its targets stay out of the ticket.
 export type Memory = {
  paid:number, casts:number, shield:number, ward:number, refresh:number, hits:{number},
- gloves:number, at:number,
+ gloves:number, at:number, strikes:number, lastLife:number?, receivers:{[number]:number},
 }
 function Effects.capture(model:Model):Memory?
  local s=states[model]
- if not s then return nil end
+ if not s or s.life~=model:GetAttribute("LifeId") or s.round~=model:GetAttribute("RoundId") then return nil end
+ local now=workspace:GetServerTimeNow()
+ local receivers:{[number]:number}={}
+ for target,deadline in s.receivers do
+  if deadline<=now then continue end
+  local life=target:GetAttribute("LifeId")
+  if typeof(life)=="number" then receivers[life]=deadline end
+ end
+ local lastLife=if s.last and typeof(s.lastLife)=="number" then s.lastLife else nil
  return {paid=s.paid,casts=s.casts,shield=s.shield,ward=s.ward,refresh=s.refresh,hits=table.clone(s.hits),
-  gloves=s.gloves,at=s.at}
+  gloves=s.gloves,at=s.at,strikes=s.strikes,lastLife=lastLife,receivers=receivers}
 end
-function Effects.resume(model:Model,saved:Memory)
+function Effects.resume(model:Model,saved:Memory,fighters:{read [Model]:{read humanoid:Humanoid}})
  local s=state(model)
  s.paid,s.casts,s.shield,s.ward,s.refresh=saved.paid,saved.casts,saved.shield,saved.ward,saved.refresh
- s.hits,s.gloves,s.at=table.clone(saved.hits),saved.gloves,saved.at
+ s.hits=table.clone(saved.hits)
+ local now=workspace:GetServerTimeNow()
+ local gloves=if saved.at+3>now then saved.gloves else 0
+ -- Resolve once against the combat registry, including training bots. Never
+ -- carry a chain or a per-target cooldown over to the enemy's next life.
+ local hasReceivers = next(saved.receivers) ~= nil
+ if (saved.lastLife and (gloves>0 or saved.strikes>0)) or hasReceivers then
+  for target,fighter in fighters do
+   if fighter.humanoid.Health<=0 or target:GetAttribute("EntityKind")~="Hero" or target:GetAttribute("RoundId")~=s.round then continue end
+   local life=target:GetAttribute("LifeId")
+   if typeof(life)~="number" then continue end
+   if life==saved.lastLife then
+    s.last,s.lastLife,s.at=target,life,saved.at
+    s.gloves,s.strikes=gloves,saved.strikes
+   end
+   local deadline=saved.receivers[life]
+   if deadline and deadline>now then s.receivers[target]=deadline end
+  end
+ end
  model:SetAttribute("RikudoShield",s.shield)
  model:SetAttribute("HermitShield",s.ward)
  model:SetAttribute("Circulation",s.paid)

@@ -35,13 +35,14 @@ check(Recovery.respawnAt(nil,1,103,0,false) == nil, "living hero")
 local attrs = {
 	Ready_A = 130, CooldownStart_A = 79, Ready_B = 100, CooldownStart_B = 22,
 	ArenaBuff = 2, ArenaBuffUntil = 110, ArenaShield = 101, BarrierUntil = 111,
-	WoundedUntil = 105, SpiritUntil = 112, VitalityUntil = 118, SnakePoisonUntil = 107, SnakePoisonArmor = 4,
+	WoundedUntil = 105, MedicLockUntil = 108, SpiritUntil = 112, VitalityUntil = 118, SnakePoisonUntil = 107, SnakePoisonArmor = 4,
 	AbilityEndsAt = 144, LifeId = 41, InVillage = true, ObitoRealm = 25, CombatDisabled = true,
 }
 local window = Recovery.cooldowns(attrs,100)
 check(window.Ready_A == 130 and window.CooldownStart_A == 79 and not window.Ready_B and not window.CooldownStart_B, "cooldown starts/deadlines")
 check(next(Recovery.cooldowns(window,130)) == nil,"expired on return")
 local effects = Recovery.effects(attrs,102,true)
+check(Recovery.effects(attrs,102,false).MedicLockUntil == 108 and not Recovery.effects(attrs,108,false).MedicLockUntil, "sanctuary lockout keeps its deadline")
 check(not effects.ArenaShield and effects.ArenaBuff == 2 and effects.ArenaBuffUntil == 110, "no new shield")
 check(effects.WoundedUntil == 105 and effects.SnakePoisonArmor == 4, "timed debuffs")
 check(not effects.BarrierUntil and Recovery.effects(attrs,102,false).BarrierUntil == 111, "artifact buffs drop")

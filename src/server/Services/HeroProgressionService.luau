@@ -130,10 +130,17 @@ function Progression.Start()
   Progression.Publish(player,true)
  end)
  local function add(player: Player)
+  if folders[player] then return end
   local folder = Instance.new("Folder"); folder.Name = "HeroState"; folder.Parent = player; folders[player] = folder
+  player:GetAttributeChangedSignal("HeroId"):Connect(function() Progression.Publish(player) end)
+  -- A returning Player must never publish the starting wallet or emit Reset.
+  -- TeamService validates the reservation before Restore supplies any values.
+  local saved = Teams.Snapshot(player.UserId)
+  local match = Teams.GetState()
+  if saved and match and match.phase == "InProgress" and saved.roundId == match.roundId
+   and not saved.consumed and saved.expiresAt > workspace:GetServerTimeNow() then return end
   Progression.ResetPlayer(player)
   if require(script.Parent.GameModeService).Layout().id=="Arena" then Progression.ArenaLevel(player) end
-  player:GetAttributeChangedSignal("HeroId"):Connect(function() Progression.Publish(player) end)
  end
  Players.PlayerAdded:Connect(add)
  local function releasePlayer(player: Player)

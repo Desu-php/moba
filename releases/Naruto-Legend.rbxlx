@@ -70001,7 +70001,7 @@ local timed = {
 	"MiniRasenshurikenSlowUntil", "KunaiSlowUntil", "PulseUntil", "BlinkSlowUntil", "ObitoWoodSlowUntil",
 	"ChibakuSlowUntil", "GravitySlowUntil", "RinneganSlowUntil", "SnakePoisonUntil", "OilUntil",
 	"BanshoRootUntil", "CastRootUntil", "KakashiRootUntil", "SasukeGenjutsuUntil", "DispelSlowUntil",
-	"ShinraGuardUntil", "SoulShieldUntil", "GuyFlurryUntil",
+	"ShinraGuardUntil", "SoulShieldUntil", "GuyFlurryUntil", "MedicLockUntil",
 	"SpiritUntil", "VitalityUntil", "ClayUntil", "BannerUntil", "MarchUntil", "SmokeUntil",
 }
 local gear = {
@@ -79355,10 +79355,17 @@ function Progression.Start()
   Progression.Publish(player,true)
  end)
  local function add(player: Player)
+  if folders[player] then return end
   local folder = Instance.new("Folder"); folder.Name = "HeroState"; folder.Parent = player; folders[player] = folder
+  player:GetAttributeChangedSignal("HeroId"):Connect(function() Progression.Publish(player) end)
+  -- A returning Player must never publish the starting wallet or emit Reset.
+  -- TeamService validates the reservation before Restore supplies any values.
+  local saved = Teams.Snapshot(player.UserId)
+  local match = Teams.GetState()
+  if saved and match and match.phase == "InProgress" and saved.roundId == match.roundId
+   and not saved.consumed and saved.expiresAt > workspace:GetServerTimeNow() then return end
   Progression.ResetPlayer(player)
   if require(script.Parent.GameModeService).Layout().id=="Arena" then Progression.ArenaLevel(player) end
-  player:GetAttributeChangedSignal("HeroId"):Connect(function() Progression.Publish(player) end)
  end
  Players.PlayerAdded:Connect(add)
  local function releasePlayer(player: Player)
@@ -89253,7 +89260,7 @@ local expectedPlayers = 0
 function TeamService.ExpectedPlayers(): number return expectedPlayers end
 local Village = require(script.Parent.VillageService)
 local Directory = require(script.Parent.RejoinDirectory)
-type Recovery = {capture: (Player, number) -> any, restore: (Player, any, number) -> boolean}
+type Recovery = {capture: (Player, number, number) -> any, restore: (Player, any, number) -> boolean}
 local recovery: Recovery
 function TeamService.BindRound(adapter: Recovery, placeArena: ArenaSpawn)
 	recovery, arenaSpawn = adapter, placeArena
@@ -89275,7 +89282,7 @@ function TeamService.Disconnect(player: Player)
 	if current.phase ~= "InProgress" and player:GetAttribute("HeroChosenRound") ~= current.roundId then return end
 	local expires = workspace:GetServerTimeNow() + Windows.ReconnectSeconds
 	if current.phase == "InProgress" then
-		snapshots[player.UserId] = recovery.capture(player,current.roundId)
+		snapshots[player.UserId] = recovery.capture(player,current.roundId,expires)
 	end
 	Roster.leave(members,player.UserId,expires)
 	Directory.reserve(player.UserId,current.roundId,members.mode,expires)
@@ -89496,22 +89503,17 @@ local function add(player: Player)
 	local allowed = not reconnect or Directory.accepts(player,current.roundId,now)
 	local snapshot = snapshots[player.UserId]
 	if reconnect and current.phase == "InProgress" and not snapshot then allowed = false end
+	local member = members.members[player.UserId]
+	local expires = if member then member.expires else nil
 	local id: string? = if allowed and current.phase ~= "Finished" then Roster.join(members,player.UserId,now) else nil
 	if not id and Mode.RequiresHeroSelection() then
-		-- A stale teleport, direct join or stranger never consumes a draft seat.
+		-- Stale transfers and unreserved arrivals never consume a seat.
 		player:SetAttribute("Spectating",true)
 		player.Neutral = true
 		Village.exit(player,1,nil)
 		pending[player] = now
 		return
 	end
-	if reconnect then
-		-- A rematch does not process this arrival as a new cross-server ticket.
-		player:SetAttribute("ArrivalUsed",true)
-		Directory.release(player.UserId)
-		player:SetAttribute("DraftReadyRound",current.roundId)
-	end
-	publishLobby()
 	local eliminated = id ~= nil and not TeamService.IsActive(id :: string)
 	if eliminated then id = nil end
 	syncCounts()
@@ -89533,8 +89535,11 @@ local function add(player: Player)
 		if reconnect and snapshot then
 			local restored = recovery.restore(player,snapshot,current.roundId)
 			if not restored then
-				Roster.leave(members,player.UserId)
+				-- Roster.join cleared the reservation. Roll it back without
+				-- extending the window or consuming the original return route.
+				Roster.leave(members,player.UserId,expires)
 				syncCounts()
+				player.Neutral = true
 				player:SetAttribute("Spectating",true)
 				player:SetAttribute("TeamId",nil)
 				Village.exit(player,1,nil)
@@ -89547,6 +89552,11 @@ local function add(player: Player)
 		else
 			pending[player] = now
 		end
+		if reconnect then
+			player:SetAttribute("ArrivalUsed",true)
+			player:SetAttribute("DraftReadyRound",current.roundId)
+			Directory.release(player.UserId)
+		end
 	else
 		-- Roblox permits clearing these object references; the API definitions omit nil.
 		player.Team = nil :: any; player.RespawnLocation = nil :: any
@@ -89555,6 +89565,7 @@ local function add(player: Player)
 		player:SetAttribute("Eliminated", eliminated)
 		invalidateCharacter(player)
 	end
+	publishLobby()
 	if player.Character then characterAdded(player, player.Character) end
 end
 -- A live destination receives only the group that stepped on this seal.
@@ -102388,29 +102399,56 @@ local function state(m:Model):State
  local s=states[m]
  local life,round=m:GetAttribute("LifeId"),m:GetAttribute("RoundId")
  if not s or s.life~=life or s.round~=round then
-  s={life=life,round=round,paid=0,strikes=0,at=0,hits={},receivers=setmetatable({},{__mode="k"}) :: any,
+  local fresh:State={life=life,round=round,paid=0,strikes=0,at=0,hits={},receivers=setmetatable({},{__mode="k"}) :: any,
    casts=0,pending=false,amplified=false,untilAt=0,shield=0,ward=0,refresh=0,gloves=0}
-  states[m]=s
+  states[m]=fresh
+  return fresh
  end
  return s
 end
 local restore: (Player,Model,number)->boolean=function() return false end
--- Personal charges and partially consumed shields stay with the current life.
--- Cast/target pointers are deliberately not moved to a new character.
+-- Only CombatLifeService's server-wide life numbers cross a disconnect.
+-- Casts and references to the old rig or its targets stay out of the ticket.
 export type Memory = {
  paid:number, casts:number, shield:number, ward:number, refresh:number, hits:{number},
- gloves:number, at:number,
+ gloves:number, at:number, strikes:number, lastLife:number?, receivers:{[number]:number},
 }
 function Effects.capture(model:Model):Memory?
  local s=states[model]
- if not s then return nil end
+ if not s or s.life~=model:GetAttribute("LifeId") or s.round~=model:GetAttribute("RoundId") then return nil end
+ local now=workspace:GetServerTimeNow()
+ local receivers:{[number]:number}={}
+ for target,deadline in s.receivers do
+  if deadline<=now then continue end
+  local life=target:GetAttribute("LifeId")
+  if typeof(life)=="number" then receivers[life]=deadline end
+ end
+ local lastLife=if s.last and typeof(s.lastLife)=="number" then s.lastLife else nil
  return {paid=s.paid,casts=s.casts,shield=s.shield,ward=s.ward,refresh=s.refresh,hits=table.clone(s.hits),
-  gloves=s.gloves,at=s.at}
+  gloves=s.gloves,at=s.at,strikes=s.strikes,lastLife=lastLife,receivers=receivers}
 end
-function Effects.resume(model:Model,saved:Memory)
+function Effects.resume(model:Model,saved:Memory,fighters:{read [Model]:{read humanoid:Humanoid}})
  local s=state(model)
  s.paid,s.casts,s.shield,s.ward,s.refresh=saved.paid,saved.casts,saved.shield,saved.ward,saved.refresh
- s.hits,s.gloves,s.at=table.clone(saved.hits),saved.gloves,saved.at
+ s.hits=table.clone(saved.hits)
+ local now=workspace:GetServerTimeNow()
+ local gloves=if saved.at+3>now then saved.gloves else 0
+ -- Resolve once against the combat registry, including training bots. Never
+ -- carry a chain or a per-target cooldown over to the enemy's next life.
+ local hasReceivers = next(saved.receivers) ~= nil
+ if (saved.lastLife and (gloves>0 or saved.strikes>0)) or hasReceivers then
+  for target,fighter in fighters do
+   if fighter.humanoid.Health<=0 or target:GetAttribute("EntityKind")~="Hero" or target:GetAttribute("RoundId")~=s.round then continue end
+   local life=target:GetAttribute("LifeId")
+   if typeof(life)~="number" then continue end
+   if life==saved.lastLife then
+    s.last,s.lastLife,s.at=target,life,saved.at
+    s.gloves,s.strikes=gloves,saved.strikes
+   end
+   local deadline=saved.receivers[life]
+   if deadline and deadline>now then s.receivers[target]=deadline end
+  end
+ end
  model:SetAttribute("RikudoShield",s.shield)
  model:SetAttribute("HermitShield",s.ward)
  model:SetAttribute("Circulation",s.paid)
@@ -346312,6 +346350,7 @@ local Resources = require(Shared.Abilities.NarutoResources)
 local Sage = require(Shared.Abilities.SageState)
 local Form = require(Shared.Abilities.NarutoKuramaState)
 local Rules = require(Shared.Game.ReconnectRules)
+local Roster = require(Shared.Game.MatchRoster)
 local Teams = require(script.Parent.TeamService)
 local Directory = require(script.Parent.RejoinDirectory)
 local Progression = require(script.Parent.HeroProgressionService)
@@ -346332,10 +346371,11 @@ type Life = {
 }
 export type Snapshot = {
 	matchId: string, roundId: number, userId: number, heroId: string, teamId: string, name: string,
-	profile: Profiles.Profile, gold: number, respawnAt: number?, life: Life?, rebirth: number?, consumed: boolean,
+	profile: Profiles.Profile, gold: number, expiresAt: number, respawnAt: number?, life: Life?, rebirth: number?, consumed: boolean,
 }
 local Reconnect = {}
 local fallback: {[Player]: Life} = {}
+local rigs: {[Player]: Model} = {}
 local pending: {[Player]: Snapshot} = {}
 local connections: {[Player]: {RBXScriptConnection}} = {}
 local started = false
@@ -346371,8 +346411,10 @@ end
 
 local function watch(player: Player)
 	if connections[player] then return end
+	rigs[player] = player.Character
 	connections[player] = {
 		player.CharacterAdded:Connect(function(model)
+			rigs[player] = model
 			fallback[player] = nil
 			local ticket = pending[player]
 			if ticket and ticket.roundId == player:GetAttribute("RoundId") then
@@ -346382,8 +346424,11 @@ local function watch(player: Player)
 		end),
 		player.CharacterRemoving:Connect(function(model)
 			-- CharacterRemoving and PlayerRemoving may be delivered in either order.
+			if rigs[player] ~= model then return end
+			rigs[player] = nil
 			local state = Teams.GetState()
-			if not state or state.phase ~= "InProgress" or not Teams.IsParticipant(player) then return end
+			-- Player.Parent may already be nil when deferred events are delivered.
+			if not state or state.phase ~= "InProgress" or not Roster.teamOf(Teams.Roster(),player.UserId) then return end
 			fallback[player] = captureLife(player, model, state.roundId, Teams.MatchMode() == "Arena")
 		end),
 	}
@@ -346397,7 +346442,7 @@ function Reconnect.start()
 		for _, c in connections[player] or {} do c:Disconnect() end
 		connections[player] = nil
 		-- Teams.Disconnect consumes the fallback synchronously in this dispatch.
-		task.defer(function() fallback[player] = nil; pending[player] = nil end)
+		task.defer(function() fallback[player] = nil; pending[player] = nil; rigs[player] = nil end)
 	end)
 	for _, player in Players:GetPlayers() do watch(player) end
 end
@@ -346405,13 +346450,14 @@ end
 function Reconnect.reset()
 	table.clear(fallback)
 	table.clear(pending)
+	table.clear(rigs)
 end
 
-function Reconnect.capture(player: Player, roundId: number): Snapshot?
+function Reconnect.capture(player: Player, roundId: number, expiresAt: number): Snapshot?
 	local state = Teams.GetState()
 	local data = Progression.Get(player)
 	if not state or state.phase ~= "InProgress" or state.roundId ~= roundId or not data then return nil end
-	local model = player.Character
+	local model = player.Character or rigs[player]
 	local arena = Teams.MatchMode() == "Arena"
 	local prior = pending[player]
 	local life = if prior then prior.life else fallback[player]
@@ -346427,7 +346473,7 @@ function Reconnect.capture(player: Player, roundId: number): Snapshot?
 	return {
 		matchId = Directory.id(), roundId = roundId, userId = player.UserId, name = player.DisplayName,
 		teamId = tostring(player:GetAttribute("TeamId")), heroId = tostring(player:GetAttribute("HeroId")),
-		profile = Rules.profile(data), gold = Economy.GetGold(player), life = life, consumed = false,
+		profile = Rules.profile(data), gold = Economy.GetGold(player), expiresAt = expiresAt, life = life, consumed = false,
 		rebirth = player:GetAttribute("NarakaRebirthReady") :: number?,
 		respawnAt = Rules.respawnAt(deadline, if life then life.health else nil, now, state.startedAt, arena),
 	}
@@ -346436,13 +346482,14 @@ end
 function Reconnect.restore(player: Player, ticket: Snapshot, roundId: number): boolean
 	local state = Teams.GetState()
 	if not state or state.phase ~= "InProgress" or state.roundId ~= roundId or ticket.roundId ~= roundId
+		or workspace:GetServerTimeNow() >= ticket.expiresAt
 		or ticket.matchId ~= Directory.id() or ticket.userId ~= player.UserId or ticket.consumed
 		or ticket.teamId ~= player:GetAttribute("TeamId") or ticket.heroId ~= player:GetAttribute("HeroId")
 		or not Teams.IsParticipant(player) or not Progression.GetFolder(player) then return false end
-	ticket.consumed = true
 	local profile = Rules.profile(ticket.profile)
 	if Teams.MatchMode() == "Arena" then Arena.restore(player, profile) end
 	Progression.Restore(player, profile, ticket.gold)
+	ticket.consumed = true
 	if ticket.rebirth then
 		player:SetAttribute("NarakaRound",roundId)
 		player:SetAttribute("NarakaRebirthReady",ticket.rebirth)
@@ -346487,7 +346534,7 @@ function Reconnect.update()
 				if key:sub(-5)=="Until" then timers[key] = value end
 			end
 			fighter.resumedEffects = timers
-			if life.gear then Effects.resume(model, life.gear) end
+			if life.gear then Effects.resume(model, life.gear, Fighters.GetAll()) end
 			Ability.ResumeEffects(player, fighter, life.heroEffects)
 			Stats.RecalculateStats(player)
 			local hp, pool = fighter.humanoid, session.pool
@@ -346584,6 +346631,11 @@ function Directory.accepts(player: Player, epoch: number, now: number): boolean
 	if studio then return true end
 	local join = player:GetJoinData()
 	local data: any = join.TeleportData
+	-- A direct reconnection to this running Valley has no village transfer.
+	-- Only the local seat for this exact account, match and round can admit it.
+	if seat.mode == "SingleLane" and data == nil and join.SourceGameId == nil and join.SourcePlaceId == nil then
+		return true
+	end
 	return join.SourceGameId == game.GameId and join.SourcePlaceId == game.PlaceId
 		and typeof(data) == "table" and data.match == match and data.epoch == epoch and data.nonce == seat.nonce
 end

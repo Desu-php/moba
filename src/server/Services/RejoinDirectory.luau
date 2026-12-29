@@ -69,6 +69,11 @@ function Directory.accepts(player: Player, epoch: number, now: number): boolean
 	if studio then return true end
 	local join = player:GetJoinData()
 	local data: any = join.TeleportData
+	-- A direct reconnection to this running Valley has no village transfer.
+	-- Only the local seat for this exact account, match and round can admit it.
+	if seat.mode == "SingleLane" and data == nil and join.SourceGameId == nil and join.SourcePlaceId == nil then
+		return true
+	end
 	return join.SourceGameId == game.GameId and join.SourcePlaceId == game.PlaceId
 		and typeof(data) == "table" and data.match == match and data.epoch == epoch and data.nonce == seat.nonce
 end

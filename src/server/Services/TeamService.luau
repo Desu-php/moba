@@ -29,7 +29,7 @@ local expectedPlayers = 0
 function TeamService.ExpectedPlayers(): number return expectedPlayers end
 local Village = require(script.Parent.VillageService)
 local Directory = require(script.Parent.RejoinDirectory)
-type Recovery = {capture: (Player, number) -> any, restore: (Player, any, number) -> boolean}
+type Recovery = {capture: (Player, number, number) -> any, restore: (Player, any, number) -> boolean}
 local recovery: Recovery
 function TeamService.BindRound(adapter: Recovery, placeArena: ArenaSpawn)
 	recovery, arenaSpawn = adapter, placeArena
@@ -51,7 +51,7 @@ function TeamService.Disconnect(player: Player)
 	if current.phase ~= "InProgress" and player:GetAttribute("HeroChosenRound") ~= current.roundId then return end
 	local expires = workspace:GetServerTimeNow() + Windows.ReconnectSeconds
 	if current.phase == "InProgress" then
-		snapshots[player.UserId] = recovery.capture(player,current.roundId)
+		snapshots[player.UserId] = recovery.capture(player,current.roundId,expires)
 	end
 	Roster.leave(members,player.UserId,expires)
 	Directory.reserve(player.UserId,current.roundId,members.mode,expires)
@@ -272,22 +272,17 @@ local function add(player: Player)
 	local allowed = not reconnect or Directory.accepts(player,current.roundId,now)
 	local snapshot = snapshots[player.UserId]
 	if reconnect and current.phase == "InProgress" and not snapshot then allowed = false end
+	local member = members.members[player.UserId]
+	local expires = if member then member.expires else nil
 	local id: string? = if allowed and current.phase ~= "Finished" then Roster.join(members,player.UserId,now) else nil
 	if not id and Mode.RequiresHeroSelection() then
-		-- A stale teleport, direct join or stranger never consumes a draft seat.
+		-- Stale transfers and unreserved arrivals never consume a seat.
 		player:SetAttribute("Spectating",true)
 		player.Neutral = true
 		Village.exit(player,1,nil)
 		pending[player] = now
 		return
 	end
-	if reconnect then
-		-- A rematch does not process this arrival as a new cross-server ticket.
-		player:SetAttribute("ArrivalUsed",true)
-		Directory.release(player.UserId)
-		player:SetAttribute("DraftReadyRound",current.roundId)
-	end
-	publishLobby()
 	local eliminated = id ~= nil and not TeamService.IsActive(id :: string)
 	if eliminated then id = nil end
 	syncCounts()
@@ -309,8 +304,11 @@ local function add(player: Player)
 		if reconnect and snapshot then
 			local restored = recovery.restore(player,snapshot,current.roundId)
 			if not restored then
-				Roster.leave(members,player.UserId)
+				-- Roster.join cleared the reservation. Roll it back without
+				-- extending the window or consuming the original return route.
+				Roster.leave(members,player.UserId,expires)
 				syncCounts()
+				player.Neutral = true
 				player:SetAttribute("Spectating",true)
 				player:SetAttribute("TeamId",nil)
 				Village.exit(player,1,nil)
@@ -323,6 +321,11 @@ local function add(player: Player)
 		else
 			pending[player] = now
 		end
+		if reconnect then
+			player:SetAttribute("ArrivalUsed",true)
+			player:SetAttribute("DraftReadyRound",current.roundId)
+			Directory.release(player.UserId)
+		end
 	else
 		-- Roblox permits clearing these object references; the API definitions omit nil.
 		player.Team = nil :: any; player.RespawnLocation = nil :: any
@@ -331,6 +334,7 @@ local function add(player: Player)
 		player:SetAttribute("Eliminated", eliminated)
 		invalidateCharacter(player)
 	end
+	publishLobby()
 	if player.Character then characterAdded(player, player.Character) end
 end
 -- A live destination receives only the group that stepped on this seal.

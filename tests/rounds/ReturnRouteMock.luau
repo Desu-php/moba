@@ -65,6 +65,15 @@ local function failed() error("stale failure") end
 match.reserve(123,4,"SingleLane",160)
 local route=assert(village.lookup(p))
 assert(route.mode=="SingleLane" and route.server=="reserved-a" and writes[1]==60 and not village.lookup(stranger))
+local direct=player(123)
+direct.join={}
+assert(match.accepts(direct,4,159.99) and not match.accepts(direct,4,160))
+assert(not other.accepts(direct,4,110) and not match.accepts(direct,5,110))
+direct.join={SourceGameId=game.GameId,SourcePlaceId=game.PlaceId}
+assert(not match.accepts(direct,4,110),"incomplete teleport treated as a direct return")
+direct.join={TeleportData={nonce="invalid"}}
+assert(not match.accepts(direct,4,110),"invalid teleport treated as a direct return")
+direct.join={}
 transport.rejoin(p,route,failed)
 local first=lastOptions
 assert(first.ReservedServerId==route.server and not first.data.server and not first.data.users)
@@ -77,6 +86,7 @@ p.join.SourceGameId=0
 assert(not match.accepts(p,4,110))
 p.join.SourceGameId=game.GameId
 match.release(123)
+assert(not match.accepts(direct,4,115))
 assert(not match.accepts(p,4,115) and not village.lookup(p))
 match.reserve(123,4,"SingleLane",175)
 assert(not match.accepts(p,4,116))
@@ -91,6 +101,7 @@ local previous=match.id()
 match.reset()
 assert(match.id()~=previous and not village.lookup(p))
 match.reserve(123,5,"Arena",181)
+assert(not match.accepts(direct,5,125))
 other.reserve(123,1,"Arena",191)
 match.clear()
 assert(village.lookup(p).match==other.id(),"old clear removed newer reservation")
