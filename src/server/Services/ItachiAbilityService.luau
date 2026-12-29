@@ -54,7 +54,7 @@ local function release(m)
  Summons.reset(s);Illusions.reset(s)
 end
 function I.Reset() for m in sessions do release(m) end end
-function I.Ready(p)
+function I.Ready(p:Player)
  local ready={}
  if p.Character then
   for id in D.Spells do ready[id]=p.Character:GetAttribute("Ready_"..D.key(id)) or 0 end
@@ -189,7 +189,7 @@ local function perform(s,id,rank,t,point,now)
  end
  s.fx(id,point,nil,duration)
 end
-function I.TryCast(player,id,now,target)
+function I.TryCast(player:Player,id:string,now:number,target:any)
  local m=player.Character
  local spell=D.Spells[id]
  local profile=Progress.Get(player)

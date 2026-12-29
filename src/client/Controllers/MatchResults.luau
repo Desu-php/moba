@@ -216,7 +216,6 @@ function UI.mount(state:Instance)
 	local lastBoard = ""
 	local lastStandings = ""
 	return function(active:boolean, now:number)
-		gui.Enabled=active
 		local epoch = state:GetAttribute("RoundId")
 		if shown and (not active or shown~=epoch) then
 			board:ClearAllChildren()
@@ -224,7 +223,12 @@ function UI.mount(state:Instance)
 			lastBoard,lastStandings="",""
 			shown=nil
 		end
-		if not active or typeof(epoch)~="number" then return end
+		if not active or typeof(epoch)~="number" then gui.Enabled=false;return end
+		local results = state:FindFirstChild("Results")
+		if not results or results:GetAttribute("RoundId")~=epoch or not state:GetAttribute("ResultsEnds")
+			or not state:GetAttribute("FinishReason") then gui.Enabled=false;return end
+		local rows = results:GetChildren()
+		if #rows~=results:GetAttribute("Count") then gui.Enabled=false;return end
 		local arena = state:GetAttribute("MatchMode")=="Arena"
 		local reason = state:GetAttribute("FinishReason")
 		local cancelled = reason=="Cancelled" or reason=="Empty"
@@ -233,8 +237,6 @@ function UI.mount(state:Instance)
 			board.CanvasPosition,podiumView.CanvasPosition=Vector2.zero,Vector2.zero
 		end
 		local size=gui.AbsoluteSize
-		local results = state:FindFirstChild("Results")
-		local rows: {Instance} = if results then results:GetChildren() else {}
 		local narrow = size.X<540
 		local width = if narrow then 386 else 724
 		zoom.Scale=math.max(.15,math.min(1,(size.X-16)/width,(size.Y-12)/282))
@@ -265,7 +267,7 @@ function UI.mount(state:Instance)
 		for _,entry in rows do
 			if number(entry,"UserId")==me.UserId then own=entry;break end
 		end
-		local winner=state:GetAttribute("Winner")
+		local winner=results:GetAttribute("Winner")
 		local won=if own and own:GetAttribute("Won")~=nil then own:GetAttribute("Won")==true else winner~=nil and winner~="" and winner==me:GetAttribute("TeamId")
 		local draw=not winner or winner==""
 		local tint=if cancelled or draw then gold elseif won then green else red
@@ -319,6 +321,7 @@ function UI.mount(state:Instance)
 			end
 		end
 		switch()
+		gui.Enabled=true
 	end
 end
 return UI

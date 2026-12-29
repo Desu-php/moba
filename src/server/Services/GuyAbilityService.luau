@@ -72,7 +72,7 @@ function Guy.Reset()
  generation+=1
  for m in active do clear(m) end
 end
-function Guy.Ready(player)
+function Guy.Ready(player:Player)
  local ready={}
  local model=player.Character
  if model then
@@ -172,7 +172,7 @@ local function dash(f,goal,duration,height,allowed)
  end
  return true
 end
-function Guy.TryCast(player,id,now,target,bot)
+function Guy.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
  if bot and (player or id~=bot.spec.spell or bot.spec.spell~="GuySenpu" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
  local m=if bot then bot.model else player.Character
  local profile=if bot then bot.profile else Progress.Get(player)

@@ -61,7 +61,7 @@ end
 function Neji.Reset()
  for m in active do release(m) end
 end
-function Neji.Ready(player)
+function Neji.Ready(player:Player)
  local ready={}
  if player.Character then
   for id in D.Spells do ready[id]=player.Character:GetAttribute("Ready_"..D.key(id)) or 0 end
@@ -336,7 +336,7 @@ local function perform(m,s,now,spell,rank,enemy,victim)
   waitFor(spell.duration)
  end
 end
-function Neji.TryCast(player,id,now,target,bot)
+function Neji.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
  if bot and (player or id~=bot.spec.spell or bot.spec.spell~="NejiPalm" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
  local m=if bot then bot.model else player.Character
  local spell=D.Spells[id]

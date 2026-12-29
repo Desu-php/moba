@@ -172,7 +172,7 @@ function HUD.Start()
 			local waiting=typeof(returnAt)=="number" and returnAt>now
 			panel.Visible=not arena
 			status.Visible=not arena
-			if not arena and waiting then status.Text="Ждём возвращения игрока  ·  "..math.ceil(returnAt-now).." с" end
+			if not arena and waiting then status.Text="Ждём возвращения игрока  ·  "..math.ceil((returnAt :: number)-now).." с" end
 			if arena then return end
 			local start=state:GetAttribute("StartedAt")
 			local elapsed=if typeof(start)=="number" and start>0 then math.max(0,now-start) else 0

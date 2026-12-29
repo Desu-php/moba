@@ -23962,7 +23962,7 @@ function HUD.Start()
 			local waiting=typeof(returnAt)=="number" and returnAt>now
 			panel.Visible=not arena
 			status.Visible=not arena
-			if not arena and waiting then status.Text="Ждём возвращения игрока  ·  "..math.ceil(returnAt-now).." с" end
+			if not arena and waiting then status.Text="Ждём возвращения игрока  ·  "..math.ceil((returnAt :: number)-now).." с" end
 			if arena then return end
 			local start=state:GetAttribute("StartedAt")
 			local elapsed=if typeof(start)=="number" and start>0 then math.max(0,now-start) else 0
@@ -49745,7 +49745,6 @@ function UI.mount(state:Instance)
 	local lastBoard = ""
 	local lastStandings = ""
 	return function(active:boolean, now:number)
-		gui.Enabled=active
 		local epoch = state:GetAttribute("RoundId")
 		if shown and (not active or shown~=epoch) then
 			board:ClearAllChildren()
@@ -49753,7 +49752,12 @@ function UI.mount(state:Instance)
 			lastBoard,lastStandings="",""
 			shown=nil
 		end
-		if not active or typeof(epoch)~="number" then return end
+		if not active or typeof(epoch)~="number" then gui.Enabled=false;return end
+		local results = state:FindFirstChild("Results")
+		if not results or results:GetAttribute("RoundId")~=epoch or not state:GetAttribute("ResultsEnds")
+			or not state:GetAttribute("FinishReason") then gui.Enabled=false;return end
+		local rows = results:GetChildren()
+		if #rows~=results:GetAttribute("Count") then gui.Enabled=false;return end
 		local arena = state:GetAttribute("MatchMode")=="Arena"
 		local reason = state:GetAttribute("FinishReason")
 		local cancelled = reason=="Cancelled" or reason=="Empty"
@@ -49762,8 +49766,6 @@ function UI.mount(state:Instance)
 			board.CanvasPosition,podiumView.CanvasPosition=Vector2.zero,Vector2.zero
 		end
 		local size=gui.AbsoluteSize
-		local results = state:FindFirstChild("Results")
-		local rows: {Instance} = if results then results:GetChildren() else {}
 		local narrow = size.X<540
 		local width = if narrow then 386 else 724
 		zoom.Scale=math.max(.15,math.min(1,(size.X-16)/width,(size.Y-12)/282))
@@ -49794,7 +49796,7 @@ function UI.mount(state:Instance)
 		for _,entry in rows do
 			if number(entry,"UserId")==me.UserId then own=entry;break end
 		end
-		local winner=state:GetAttribute("Winner")
+		local winner=results:GetAttribute("Winner")
 		local won=if own and own:GetAttribute("Won")~=nil then own:GetAttribute("Won")==true else winner~=nil and winner~="" and winner==me:GetAttribute("TeamId")
 		local draw=not winner or winner==""
 		local tint=if cancelled or draw then gold elseif won then green else red
@@ -49848,6 +49850,7 @@ function UI.mount(state:Instance)
 			end
 		end
 		switch()
+		gui.Enabled=true
 	end
 end
 return UI
@@ -75133,7 +75136,7 @@ function Guy.Reset()
  generation+=1
  for m in active do clear(m) end
 end
-function Guy.Ready(player)
+function Guy.Ready(player:Player)
  local ready={}
  local model=player.Character
  if model then
@@ -75233,7 +75236,7 @@ local function dash(f,goal,duration,height,allowed)
  end
  return true
 end
-function Guy.TryCast(player,id,now,target,bot)
+function Guy.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
  if bot and (player or id~=bot.spec.spell or bot.spec.spell~="GuySenpu" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
  local m=if bot then bot.model else player.Character
  local profile=if bot then bot.profile else Progress.Get(player)
@@ -75719,7 +75722,7 @@ local function release(m)
  Summons.reset(s);Illusions.reset(s)
 end
 function I.Reset() for m in sessions do release(m) end end
-function I.Ready(p)
+function I.Ready(p:Player)
  local ready={}
  if p.Character then
   for id in D.Spells do ready[id]=p.Character:GetAttribute("Ready_"..D.key(id)) or 0 end
@@ -75854,7 +75857,7 @@ local function perform(s,id,rank,t,point,now)
  end
  s.fx(id,point,nil,duration)
 end
-function I.TryCast(player,id,now,target)
+function I.TryCast(player:Player,id:string,now:number,target:any)
  local m=player.Character
  local spell=D.Spells[id]
  local profile=Progress.Get(player)
@@ -76419,7 +76422,7 @@ end
 function Neji.Reset()
  for m in active do release(m) end
 end
-function Neji.Ready(player)
+function Neji.Ready(player:Player)
  local ready={}
  if player.Character then
   for id in D.Spells do ready[id]=player.Character:GetAttribute("Ready_"..D.key(id)) or 0 end
@@ -76694,7 +76697,7 @@ local function perform(m,s,now,spell,rank,enemy,victim)
   waitFor(spell.duration)
  end
 end
-function Neji.TryCast(player,id,now,target,bot)
+function Neji.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
  if bot and (player or id~=bot.spec.spell or bot.spec.spell~="NejiPalm" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
  local m=if bot then bot.model else player.Character
  local spell=D.Spells[id]
@@ -341448,7 +341451,7 @@ function Z.Reset()
  for m in active do release(m) end
  for t,list in slows do for key in list do slow(t,key,nil) end end
 end
-function Z.Ready(player)
+function Z.Ready(player:Player)
  local ready={}
  if player.Character then
   for id in D.Spells do ready[id]=player.Character:GetAttribute("Ready_"..id) or 0 end
@@ -341545,7 +341548,7 @@ local function cast(s,id,rank,target,point,dir,duration)
   timedEffect(s,"ZabuzaDemon",token,point,clock()+20)
  end
 end
-function Z.TryCast(player,id,now,target,bot)
+function Z.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
  if bot and (player or id~=bot.spec.spell or bot.spec.spell~="ZabuzaDragon" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
  local m=if bot then bot.model else player.Character
  local spell=D.Spells[id]
@@ -344209,6 +344212,10 @@ function Results.publish(folder: Folder, winner: string?, reason: string)
 			for _, b in Bots.results() do row(b.id,b.name,b.hero,b.teamId,b.profile,b.gold,nil,nil) end
 		end
 	end
+	-- Replication can deliver Phase before the rest of the result.
+	rows:SetAttribute("RoundId",folder:GetAttribute("RoundId"))
+	rows:SetAttribute("Winner",winner or "")
+	rows:SetAttribute("Count",#rows:GetChildren())
 	rows.Parent = folder
 end
 

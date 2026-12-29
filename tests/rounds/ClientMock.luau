@@ -243,6 +243,11 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 		Winner="Blue",Standings="stats",ReplayAvailable=true,ReplayVotes=0,ReplayRequired=1,StartedAt=now-90,FinishedAt=now,ResultsEnds=now+25} do
 		state:SetAttribute(key,value)
 	end
+	update(true,now)
+	assert(not screen.Enabled,"stale result must not flash")
+	entries:SetAttribute("RoundId",epoch)
+	entries:SetAttribute("Winner","Blue")
+	entries:SetAttribute("Count",2)
 	assert(mounted==cleaned)
 	for _,size in {xy.new(1600,900),xy.new(932,366),xy.new(568,275),xy.new(370,780)} do
 		screen.AbsoluteSize=size
@@ -282,6 +287,10 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 	initial=initial or count()
 	assert(count()==initial,"client instance count grew across rounds")
 end
+local cancelled=create("Results",state)
+cancelled:SetAttribute("RoundId",5)
+cancelled:SetAttribute("Count",0)
+cancelled:SetAttribute("Winner","")
 state:SetAttribute("RoundId",5)
 state:SetAttribute("FinishReason","Cancelled")
 state:SetAttribute("Phase","Finished")

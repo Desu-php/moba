@@ -76,6 +76,10 @@ function Results.publish(folder: Folder, winner: string?, reason: string)
 			for _, b in Bots.results() do row(b.id,b.name,b.hero,b.teamId,b.profile,b.gold,nil,nil) end
 		end
 	end
+	-- Replication can deliver Phase before the rest of the result.
+	rows:SetAttribute("RoundId",folder:GetAttribute("RoundId"))
+	rows:SetAttribute("Winner",winner or "")
+	rows:SetAttribute("Count",#rows:GetChildren())
 	rows.Parent = folder
 end
 

@@ -275,7 +275,7 @@ local function run()
 		end)
 		check("no stale clones or attacks at finish", Strike.count() == 0 and Clones.GetCount() == 0)
 		local first, second = command(a, "Inspect", index), command(b, "Inspect", index)
-		check("one complete results panel per client", first.visible and second.visible and first.copies == 1 and second.copies == 1
+		check("one complete results panel per client "..tostring(first.title).." / "..tostring(second.title), first.visible and second.visible and first.copies == 1 and second.copies == 1
 			and first.complete and second.complete and (arena or first.title == "ПОБЕДА" and second.title == "ПОРАЖЕНИЕ"))
 		check("replay offered to both", replica:GetAttribute("ReplayRequired") == 2 and replica:GetAttribute("ReplayAvailable") == true)
 		local stamp = state.finishedAt
