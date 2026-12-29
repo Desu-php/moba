@@ -156,6 +156,7 @@ function HUD.Start()
 			table.insert(rows,{frame=row,expires=workspace:GetServerTimeNow()+5})
 		end)
 		local arenaHUD=require(script.Parent.ArenaHUD).mount(state)
+		local trainingGuide=require(script.Parent.TrainingGuide).mount(state)
 		local nextUpdate=0
 		RunService.Heartbeat:Connect(function()
 			local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.2
@@ -169,6 +170,7 @@ function HUD.Start()
 			gui.Enabled=playing and phase=="InProgress"
 			-- Teardown must run even if the user returned directly to the village.
 			arenaHUD(gui.Enabled and arena,now)
+			trainingGuide(gui.Enabled,now)
 			results(playing and phase=="Finished",now)
 			if not gui.Enabled then return end
 			local returnAt=state:GetAttribute("OpponentEnds")

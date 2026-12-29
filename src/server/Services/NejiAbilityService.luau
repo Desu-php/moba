@@ -27,16 +27,7 @@ end
 local function fx(m,id,point,enemy)
  Neji.Visual:Fire({kind="Neji",character=m,id=id,point=point,target=enemy,at=clock()})
 end
-local function burn(target,amount)
- local player=Players:GetPlayerFromCharacter(target)
- local session=player and Resource.Get(player)
- if target:GetAttribute("TrainingBotId") then
-  target:SetAttribute("Mana",math.max(0,(target:GetAttribute("Mana") or 0)-amount))
- elseif session and player.Character==target then
-  session.pool.mana=math.clamp(session.pool.mana-amount,0,session.pool.maximum)
-  session.nextPublish=0
- end
-end
+local burn=require(script.Parent.HeroMana).drain
 local function blind(m)
  m:SetAttribute("NejiEye",nil)
  m:SetAttribute("NejiEyeRank",nil)
@@ -337,7 +328,7 @@ local function perform(m,s,now,spell,rank,enemy,victim)
  end
 end
 function Neji.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
- if bot and (player or id~=bot.spec.spell or bot.spec.spell~="NejiPalm" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ if bot and (player or not table.find(bot.spec.spells,id) or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
  local m=if bot then bot.model else player.Character
  local spell=D.Spells[id]
  local profile=if bot then bot.profile else Progress.Get(player)
@@ -371,7 +362,7 @@ function Neji.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
   if not ((point-origin).Magnitude<=studs(spell.range)) then return false,"Range" end
  end
  if not s then s=bind(player,m,f,session) end
- session.pool.mana-=cost;session.nextPublish=0
+ if not Resource.Pay(session,cost,bot) then return false,"Mana" end
  if id~="NejiSpin" then resetClock(m,key,rank,free) end
  if Artifact.cast(m,id,cost,now,if victim then target else nil) then return true,"Accepted" end
  if id=="NejiSight" then
@@ -399,10 +390,10 @@ function Neji.Contact(f,target)
  local m=f.character
  local rank=m:GetAttribute("NejiEyeRank")
  if not rank or math.random(100)>15+3*rank or not valid(m,target) then return end
- local p=Players:GetPlayerFromCharacter(m)
- if not p then return end
+ local stats=Stats.GetForModel(m)
+ if not stats then return end
  burn(target,20+10*rank)
- Field.hit(m,target,1.5*Stats.Get(p).Agility,0,true)
+ Field.hit(m,target,1.5*stats.Agility,0,true)
  fx(m,"Strike",target:GetPivot().Position,target)
 end
 function Neji.Start()

@@ -7,6 +7,8 @@ local Progress=require("../src/shared/Game/AccountProgress")
 local HeroConfig=require("../src/shared/Config/HeroConfig")
 local Preferences=require("../src/shared/Game/AccountPreferences")
 local Loadout=require("../src/client/Controllers/TouchLoadout")
+local lesson=require("../src/client/Controllers/TrainingLesson")
+local learning=require("../src/shared/Abilities/HeroAbilityProgression")
 local Builds=require("../src/shared/Config/ItemConfig").Builds
 local function require(module) return assert(module) end
 local now=500
@@ -118,6 +120,7 @@ local shared=create("Shared",rs)
 rs.Shared=shared
 shared.Game={RoundProtocol={},TrainingRules={heroes={{name="Гай"},{name="Неджи"},{name="Забуза"}}}}
 shared.Game.AccountPreferences=Preferences
+shared.Abilities={HeroAbilityProgression=learning}
 shared.Config={VillageLobby={Pads={},Origin=vector.zero},Battlefields={Cards={}},HeroConfig=HeroConfig}
 local state=create("SurvivalState",rs)
 state:SetAttribute("HeroSelectionRequired",true)
@@ -164,6 +167,10 @@ local settings=(function()
 -- LOAD AccountSettings
 end)()
 script.Parent.AccountSettings=settings
+script.Parent.TrainingLesson=lesson
+script.Parent.TrainingGuide=(function()
+-- LOAD TrainingGuide
+end)()
 script.Parent.AccountView=(function()
 -- LOAD AccountView
 end)()
@@ -189,6 +196,14 @@ rounds.WatchField(function(field)
 end)
 local controls=touch.mount()
 local update=results.mount(state)
+local guide=script.Parent.TrainingGuide.mount(state)
+local guideGui=gui:WaitForChild("TrainingGuide")
+local locks=create("ScreenGui",gui,"MeleePortraits")
+guideGui.AbsolutePosition=xy.new(0,50)
+local bar=guideGui:WaitForChild("Lesson")
+local toggle=bar:WaitForChild("Toggle")
+local hint=bar:WaitForChild("Hint")
+local exit=bar:WaitForChild("ExitTraining")
 player:SetAttribute("InVillage",true)
 village.Start()
 local stick=gui:WaitForChild("TouchMovement"):WaitForChild("Move")
@@ -340,6 +355,10 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 	assert(opponent:WaitForChild("Hero").Text==(if mode=="Arena" then "Гай, Неджи, Забуза" else "Гай"))
 	local ready=posted[#posted]
 	assert(ready[1]=="HeroSelection" and ready[4]=="Ready" and not ready[2] and ready[3]==epoch)
+	local draftExit=draft:WaitForChild("ExitTraining")
+	assert(draftExit.Visible)
+	click(draftExit)
+	assert(posted[#posted][2]=="ExitTraining" and posted[#posted][3]==epoch)
 	if epoch==1 then assert(draft:WaitForChild("Roster"):WaitForChild("Madara"):WaitForChild("Selected").Visible) end
 	player:SetAttribute("DraftReadyRound",epoch)
 	assert(string.find(draft:WaitForChild("Notice").Text,"25 с",1,true))
@@ -364,6 +383,64 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 	end
 	frame()
 	assert(not player:GetAttribute("HeroSelectionOpen") and not screen.Enabled)
+	player:SetAttribute("TrainingObjective",0)
+	guide(true,now)
+	assert(guideGui.Enabled)
+	local field=lesson.preference(mode)
+	if epoch==1 or epoch==3 then
+		assert(hint.Visible and toggle.Text=="Пропустить")
+		for _,size in {xy.new(1600,900),xy.new(932,366),xy.new(568,275),xy.new(370,780)} do
+			guideGui.AbsoluteSize=size
+			input.PreferredInput=if size.X>=1000 then "Desktop" else "Touch"
+			guide(true,now)
+			assert(hint.Text:find(if input.PreferredInput=="Desktop" then "W A S D" else "стик"))
+			assert(bar.Size[1]<=size.X and bar.Position[4]+bar.Size[2]<=size.Y)
+			assert(toggle.Position[1]+toggle.Size[1]<=exit.Position[1] and exit.Position[1]+exit.Size[1]<=bar.Size[1])
+			if size.X==932 then
+				player:SetAttribute("MeleeLockBottom",112)
+				guide(true,now)
+				assert(bar.Position[4]==66,"duplicate top bar inset")
+				player:SetAttribute("MeleeLockBottom",nil)
+			end
+		end
+		stick.InputBegan:Fire(first)
+		click(toggle)
+		guide(true,now)
+		assert(not hint.Visible and toggle.Text=="Обучение" and player:GetAttribute(field)=="Skipped")
+		-- The previous result-only receipt had no settings. A late profile
+		-- restores the endpoint and flushes the queued edit exactly once.
+		if epoch==3 then account.OnClientEvent:Fire(sample) end
+		assert(posted[#posted][2]=="Preference" and posted[#posted][3]==field and posted[#posted][5]=="Skipped")
+		click(toggle)
+		guide(true,now)
+		assert(hint.Visible and controls.sample(true)>.8,"tutorial tap stole movement")
+		for _,action in {"Move","Attack","Cancel","Cast"} do
+			lesson.observe(action)
+			guide(true,now)
+		end
+		assert(hint.Text:find(if mode=="Arena" then "артефакт" else "крипов"))
+		player:SetAttribute("TrainingObjective",1)
+		guide(true,now)
+		assert(player:GetAttribute(field)=="Completed" and hint.Text=="Обучение пройдено!")
+		assert(posted[#posted][2]=="Preference" and posted[#posted][3]==field and posted[#posted][5]=="Completed")
+		click(toggle)
+		guide(true,now)
+		assert(hint.Visible and lesson.nextStep(1)=="Move")
+		click(toggle)
+		guide(true,now)
+		assert(not hint.Visible and player:GetAttribute(field)=="Completed" and controls.sample(true)>.8)
+		input.TouchEnded:Fire(first)
+	else
+		assert(not hint.Visible and toggle.Text=="Обучение","replay reopened completed tutorial")
+	end
+	player:SetAttribute("ShopOpen",true)
+	guide(true,now)
+	assert(not toggle.Visible and exit.Visible)
+	click(exit)
+	assert(posted[#posted][2]=="ExitTraining" and posted[#posted][3]==epoch)
+	player:SetAttribute("ShopOpen",nil)
+	guide(false,now)
+	assert(not guideGui.Enabled)
 	local entries=create("Results",state)
 	local row=create("Folder",entries)
 	for key,value in {UserId=901,Name="First",Won=true,Kills=2,Deaths=1,Assists=3,Damage=700,Rank=1,HeroId="Neji",TeamId="Blue"} do row:SetAttribute(key,value) end
@@ -405,6 +482,8 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 	local progress=panel:WaitForChild("Progress")
 	assert(not progress.Visible,"training must hide rewards")
 	workspace:SetAttribute("TrainingSize",nil)
+	guide(true,now)
+	assert(not guideGui.Enabled,"guide outside training")
 	account.OnClientEvent:Fire(snapshot(epoch-1))
 	update(true,now)
 	assert(progress.Visible and not progress.Active and progress.Text=="Сохранение…","stale receipt")
@@ -454,4 +533,4 @@ update(true,now)
 panel:WaitForChild("Replay").Activated:Fire()
 assert(posted[#posted][2]=="Search" and posted[#posted][3]==5)
 assert(mounted==3 and cleaned==3)
-print("PASS round client controls: independent touch identities, profile, tasks, seals, 4 viewports, draft, receipts, replay, cancellation, 3 field mounts/cleanups")
+print("PASS round client controls: independent touch identities, tutorial skip/replay/exit, profile, tasks, seals, 4 viewports, draft, receipts, replay, cancellation, 3 field mounts/cleanups")

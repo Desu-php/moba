@@ -349,8 +349,13 @@ function MatchService.Start(arrivals: {Player}?)
 		MatchService.Publish()
 	end
 	again.OnServerEvent:Connect(function(p: Player, action: any, epoch: any)
-		if epoch ~= initial.roundId or initial.phase ~= "Finished" or not Teams.IsParticipant(p)
-			or workspace:GetServerTimeNow() >= ((replicated:GetAttribute("ResultsEnds") :: number?) or 0) then return end
+		if epoch ~= initial.roundId or not Teams.IsParticipant(p) then return end
+		if action == "ExitTraining" and workspace:GetAttribute("TrainingSize") ~= nil then
+			if initial.phase ~= "Finished" then cancel(initial,workspace:GetServerTimeNow()) end
+			reset(false)
+			return
+		end
+		if initial.phase ~= "Finished" or workspace:GetServerTimeNow() >= ((replicated:GetAttribute("ResultsEnds") :: number?) or 0) then return end
 		if action == "Replay" then
 			if p:GetAttribute("ReplayVoted") or not full() or not replicated:GetAttribute("ReplayAvailable") then return end
 			p:SetAttribute("ReplayVoted",true)
@@ -370,6 +375,12 @@ function MatchService.Start(arrivals: {Player}?)
 		Teams.Update(now)
 		Reconnect.update()
 		local live = Mode.RequiresHeroSelection()
+		-- Training has no opposing human waiting for a reconnect.
+		if live and workspace:GetAttribute("TrainingSize") ~= nil and Teams.Count() == 0 then
+			if current.phase ~= "Finished" then cancel(current,now) end
+			reset(false)
+			return
+		end
 		if live and current.phase == "Finished" then
 			if Teams.Count() == 0 or now >= ((replicated:GetAttribute("ResultsEnds") :: number?) or math.huge) then
 				reset(false)

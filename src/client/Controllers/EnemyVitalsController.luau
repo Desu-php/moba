@@ -113,6 +113,16 @@ local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean,
 	local mana = bar(gui, "MP", Color3.fromRGB(43, 109, 172), top + h + 1, 5)
 	mana.track.Visible = false
 	local level = if kind == "Hero" and (compact or friendly) then heroBars(gui, health, mana, owned, friendly, compact) else nil
+	if compact and level and hp.Parent and hp.Parent:GetAttribute("TrainingBotId") then
+		-- Reserve space in the same collision row, clear of the arena badge.
+		local width = gui.Size.X.Offset
+		gui.Size = UDim2.fromOffset(width+33,gui.Size.Y.Offset)
+		health.track.Size = UDim2.fromOffset(width-16,health.track.Size.Y.Offset)
+		header.Position,header.Size = UDim2.fromOffset(width+1,1),UDim2.fromOffset(31,12)
+		header.Visible,header.TextScaled,header.TextTruncate = true,true,Enum.TextTruncate.None
+		header.BackgroundColor3,header.BackgroundTransparency = Color3.fromRGB(13,20,30),.12
+		I18n.set(header,"Бот")
+	end
 	local kurama: Bar? = nil
 	if owned and compact then
 		-- The self plate is the only persistent resource display on touch.

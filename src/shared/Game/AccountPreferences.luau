@@ -14,6 +14,8 @@ export type Preferences = {
 	loadouts:{[string]:Loadout},
 }
 local choices:{[string]:{Primitive}} = {
+	TutorialSingleLane={"Skipped","Completed"},
+	TutorialArena={"Skipped","Completed"},
 	MeleePriority={"Closest","Percent","Health"},
 	MeleeHeroLockOnly={false,true},
 	MeleeAutoApproach={true,false},
@@ -60,6 +62,8 @@ function Preferences.apply(p:Preferences,key:string,hero:string,value:any):boole
 	if hero=="" then
 		local options=choices[key]
 		if not options or not table.find(options,value) or p.settings[key]==value then return false end
+		-- Dismissing a replay does not erase a previous completion.
+		if value=="Skipped" and p.settings[key]=="Completed" then return false end
 		p.settings[key]=value
 		return true
 	end

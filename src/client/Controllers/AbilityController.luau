@@ -20,6 +20,7 @@ local SasukeRules=require(Shared.Abilities.SasukeRules)
 local Kit=require(Shared.Abilities.SimpleAbilityKit)
 local VFX = require(script.Parent.AbilityVFXController)
 local Rounds = require(script.Parent.RoundController)
+local Lesson = require(script.Parent.TrainingLesson)
 local Gama=require(Shared.Abilities.GamakichiState)
 local KcmRasengan=require(Shared.Abilities.KcmRasenganRules)
 local Extras=require(Shared.Abilities.NarutoExtraCatalog)
@@ -860,6 +861,7 @@ function Controller.Start()
 		if message.kind == "DamageFeedback" then Feedback.DamageFeedback(message); return end
 		if message.kind ~= "Result" then VFX.Event(message); return end
 		if message.character ~= Players.LocalPlayer.Character or message.requestId ~= pendingId then return end
+		if message.accepted then Lesson.observe("Cast") end
 		if message.accepted and typeof(message.direction) == "Vector3" then
 			Camera.FaceCast(message.character, message.direction)
 		end
@@ -882,7 +884,7 @@ function Controller.Start()
  end)
  Input.InputBegan:Connect(function(input,processed)
   if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then clearUpgrades() end
-  if selectingCommand and input.KeyCode==Enum.KeyCode.Escape then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
+  if selectingCommand and input.KeyCode==Enum.KeyCode.Escape then Lesson.observe("Cancel");Controller.CancelCloneCommand();Controller.Changed:Fire();return end
   if processed or Input:GetFocusedTextBox() or Gui.MenuIsOpen then return end
   -- CameraController owns the entire drag/tap sequence while choosing the exit.
   if selectingCommand=="ObitoTravel" and input.UserInputType~=Enum.UserInputType.MouseButton2 then return end
@@ -895,7 +897,7 @@ function Controller.Start()
    return
   end
   if selectingCommand then
-   if input.UserInputType==Enum.UserInputType.MouseButton2 then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
+   if input.UserInputType==Enum.UserInputType.MouseButton2 then Lesson.observe("Cancel");Controller.CancelCloneCommand();Controller.Changed:Fire();return end
    if input.UserInputType==Enum.UserInputType.MouseButton1 then
     if not Pointer.worldClick(processed,input.Position) then return end
     Controller.ConfirmTarget()

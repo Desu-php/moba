@@ -11,6 +11,7 @@ local Protocol = require(Shared.Combat.CombatProtocol)
 local Animations = require(script.Parent.AnimationController)
 local VFX = require(script.Parent.VFXController)
 local Rounds = require(script.Parent.RoundController)
+local Lesson = require(script.Parent.TrainingLesson)
 
 type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean,
 	endsAt: number, aim: Protocol.Aim, character: Model, onShort: (() -> ())? }
@@ -133,6 +134,7 @@ local function onEvent(message: Protocol.Event)
 		if not attack or (seenStarted[character] or 0) >= attack.id then return end
 		seenStarted[character] = attack.id
 		if localCharacter then
+			Lesson.observe("Attack")
 			local predicted = pending
 			noticeUntil = 0
 			-- Use the server clock. A delayed Started packet cannot extend the swing.

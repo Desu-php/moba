@@ -5,12 +5,20 @@ local Shared = game.ReplicatedStorage.Shared
 local A = require(Shared.Game.ArenaRules)
 local AI = require(Shared.Game.TrainingRules)
 local Pacing = require(Shared.Game.MatchPacingRules)
-local Gear = require(Shared.Game.EquipmentRules)
+local Recovery = require(Shared.Game.HeroRecovery)
+local Resource = require(Shared.Abilities.NarutoResources)
+local Suggestions = require(Shared.Game.ShopSuggestions)
+local Identity = require(Shared.Game.CloneIdentity)
+local Sight = require(Shared.Combat.TeamSight)
+local Sizes = require(Shared.Config.MatchSizes)
+local Abilities = require(script.Parent.TrainingAbilities)
+local Tactics = require(script.Parent.TrainingArena)
+local Navigation = require(script.Parent.CloneNavigation)
+local Stream = require(script.Parent.NpcStream)
 local Regen = require(Shared.Config.SasukeStatsConfig)
 local Spring = require(Shared.Config.FountainConfig)
 local Fountain = require(Shared.Game.FountainZone)
 local Learning = require(Shared.Abilities.HeroAbilityProgression)
-local Visibility = require(Shared.Combat.EnemyVisibility)
 local Config = require(Shared.Config.ProgressionConfig)
 local Items = require(Shared.Config.ItemConfig)
 local Rules = require(Shared.Game.ProgressionRules).configure(Config, Items.Items)
@@ -20,7 +28,6 @@ local Teams = require(script.Parent.TeamService)
 local Arena = require(script.Parent.ArenaService)
 local Factory = require(script.Parent.MinionFactory)
 local Body = require(script.Parent.NpcBody)
-local Stream = require(script.Parent.NpcStream)
 local Grid = require(script.Parent.UnitGrid)
 local Stats = require(script.Parent.CharacterStatsService)
 local Fighters = require(script.Parent.FighterStateService)
@@ -39,13 +46,19 @@ local heroes = AI.heroes
 local function stats(b, full)
 	local m, h = b.model, b.hp
 	Learning.apply(b.profile.Learned, b.spec.hero, b.profile.Level)
-	local values = Stats.ApplyBot(m,b.profile)
-	local ratio = if full then 1 else h.Health/h.MaxHealth
+	local values = Stats.ApplyBot(m,b.profile,function() if b.model==m and h.Health>0 then stats(b,false) end end)
+	local before,maximum = h.Health,h.MaxHealth
 	h.MaxHealth = values.MaxHealth
-	h.Health = values.MaxHealth * ratio
+	h.Health = if full then h.MaxHealth else Resource.rescale(before,maximum,h.MaxHealth)
 	Fighters.SetWalkSpeed(m, values.WalkSpeed)
-	local fraction = if full then 1 else b.pool.mana / math.max(1,b.pool.maximum)
-	b.pool = {mana=values.MaxMana*fraction, maximum=values.MaxMana}
+	if full then
+		b.pool = {mana=values.MaxMana,maximum=values.MaxMana}
+	else
+		local current = m:GetAttribute("Mana")
+		if current~=b.publishedMana then b.pool.mana=current end
+		b.pool.mana=Resource.rescale(b.pool.mana,b.pool.maximum,values.MaxMana)
+		b.pool.maximum=values.MaxMana
+	end
 	b.values = values
 	m:SetAttribute("ItemSaving",values.Saving)
 	m:SetAttribute("ItemHaste",values.Haste)
@@ -58,6 +71,8 @@ end
 
 local function remove(b)
 	if b.model then
+		Navigation.Remove(b.model)
+		Stats.RemoveBot(b.model)
 		Grid.remove(b.model)
 		Life.Remove(b.model)
 		Fighters.Remove(b.model)
@@ -67,7 +82,10 @@ local function remove(b)
 end
 
 local function spawnHero(b)
+	local saved = Abilities.capture(b.model,workspace:GetServerTimeNow())
 	remove(b)
+	b.combo,b.lastSeen=nil,{}
+	b.nextShop=0
 	local m = Factory.Create("TrainingHero",b.team,Color3.new(),b.home+4*Vector3.yAxis,{MaxHealth=100,WalkSpeed=16})
 	m.Name = b.spec.name.." · Бот"
 	m:SetAttribute("TrainingBotId",b.id)
@@ -78,16 +96,26 @@ local function spawnHero(b)
 	if b.arena then m:SetAttribute("Arena",true) else m:SetAttribute("FountainCenter",b.home) end
 	m.Parent = folder
 	b.model, b.hp, b.root = m, m.Humanoid, m.PrimaryPart
-	b.respawn, b.returning, b.castAt, b.evade, b.fleeUntil = nil, false, 0, 0, 0
+	b.respawn, b.returning, b.castAt, b.comparing = nil, false, 0, nil
 	if b.panel then
 		b.panel:SetAttribute("TrainingHero",b.spec.hero)
 		b.panel:SetAttribute("TrainingRespawnAt",nil)
 	end
-	if b.arena then Arena.addBot(b.id,m,b.slot,b.profile,function() stats(b,false) end) end
+	if b.arena then
+		Arena.addBot(b.id,m,b.slot,b.profile,function() stats(b,false) end)
+	else
+		m:SetAttribute("TrainingSpawn",m:GetPivot())
+	end
 	b.root:SetNetworkOwner(nil)
 	b.f = Fighters.GetOrCreate(m)
 	stats(b,true)
-	Stream.track(m,b.root,b.hp)
+	Abilities.restore(m,saved)
+	Navigation.Register(m,b.root,b.hp)
+end
+
+function Bots.character(id: number): Model?
+	local b=roster[id]
+	return if b then b.model else nil
 end
 
 function Bots.results()
@@ -114,7 +142,7 @@ function Bots.start(mode: string, player: Player)
 	Bots.stop()
 	local state = Teams.GetState()
 	local count = workspace:GetAttribute("TrainingSize")
-	if not count or not state or not player.Character then return end
+	if not count or count~=Sizes.Training[mode] or not state or not player.Character or Teams.Count()~=1 then return end
 	folder = Instance.new("Folder")
 	folder.Name = "TrainingBots"
 	folder.Parent = workspace
@@ -131,33 +159,47 @@ function Bots.start(mode: string, player: Player)
 		local b = {
 			id=id, slot=i+1, team=team, spec=spec, arena=arena, profile=profile, round=state.roundId,
 			panel=if not arena and replica then replica:FindFirstChild(team) else nil,
-			gold=Config.StartingGold, nextPurchase=1, passiveAt=state.startedAt+Config.PassiveInterval,
+			gold=Config.StartingGold, build=Suggestions.build(spec.hero),
 			dir=if team=="Blue" then 1 else -1, enemy=if team=="Blue" then "Red" else "Blue",
 			home=if arena then Origin else Fountain.Center(workspace.Map.SpawnPoints[team].Hero),
 			skin=Body.heroSkin(player.Character,spec.hero),
-			ability=require(script.Parent[spec.hero.."AbilityService"]),
 		}
 		roster[id] = b
 		spawnHero(b)
 	end
 end
 
-function Bots.samples(samples, position)
+function Bots.samples(samples: { {userId:number,teamId:string,active:boolean,alive:boolean,inRange:boolean} }, position: Vector3)
 	for id, b in roster do
 		table.insert(samples, {userId=id, teamId=b.team, active=Teams.IsActive(b.team),
 			alive=b.hp.Health>0, inRange=(b.root.Position-position).Magnitude<=Config.XPRange})
 	end
 end
 
--- Spend earned lane gold in the same recommended order as the shop.
-local function purchase(b, amount)
-	b.gold += amount
-	local item = Items.Builds[b.spec.hero][1].Items[b.nextPurchase]
-	if not item or Rules.purchaseReason(b.profile,b.gold,item,b.hp.Health,b.hp.MaxHealth) then return false end
-	b.gold -= Rules.purchaseCost(b.profile.Owned,item)
-	Rules.equip(b.profile.Owned,item)
-	b.nextPurchase += 1
-	return true
+-- Passive and tower gold come from the same events as the player's.
+function Bots.pay(team: string?,amount: number)
+	for _,b in roster do
+		if not b.arena and (not team or team==b.team) and Teams.IsActive(b.team) then
+			b.gold=Rules.balanceAfter(b.gold,amount,false) or b.gold
+		end
+	end
+end
+
+require(script.Parent.EquipmentEffects).bindBotProfile(Stats.BotProfile)
+require(script.Parent.TowerRewardService).bindTraining(Bots.pay)
+
+local function purchase(b,now)
+	if now<b.nextShop or not b.build or b.model:GetAttribute("ObitoPhase") or b.model:GetAttribute("CombatDisabled") then return end
+	b.nextShop=now+1
+	local bag = b.profile.Owned
+	local path = Suggestions.path(bag,b.build)
+	local offer = Suggestions.offers(bag,b.gold,path)[1]
+	if not offer or Rules.purchaseReason(b.profile,b.gold,offer.id,b.hp.Health,b.hp.MaxHealth) then return end
+	local paid = Rules.balanceAfter(b.gold,Rules.purchaseCost(bag,offer.id),true)
+	if not paid then return end
+	b.gold=paid
+	Rules.equip(bag,offer.id)
+	stats(b,false)
 end
 
 function Bots.grant(id, grant)
@@ -168,64 +210,89 @@ function Bots.grant(id, grant)
 		b.profile.TotalDeaths += grant.Deaths
 		b.profile.TotalMinionKills += grant.MinionKills
 		b.profile.Assists += grant.Assists
-		local purchased = purchase(b,grant.Gold)
+		b.gold=Rules.balanceAfter(b.gold,grant.Gold,false) or b.gold
 		local levels = Rules.addXP(b.profile,grant.XP)
-		if b.hp.Health>0 and (purchased or levels>0) then stats(b,false) end
+		if b.hp.Health>0 and levels>0 then stats(b,false) end
 	end
 	return b.team
 end
 
-local function move(b, goal, target)
-	local p = b.root.Position
-	local delta = (goal-p)*flat
-	if delta.Magnitude < 1 then
-		b.hp:Move(Vector3.zero)
-		Stream.move(b.model,Vector3.zero)
-		return
-	end
-	-- Look around hard cover ahead. Never steer through the target itself.
-	local params = RaycastParams.new()
-	params.RespectCanCollide = true
-	params.FilterDescendantsInstances = if target then {b.model,target} else {b.model}
-	local direction = delta.Unit
-	local step = direction*math.min(8,delta.Magnitude)
-	if workspace:Raycast(p,step,params) then
-		local side = direction:Cross(Vector3.yAxis)
-		if workspace:Raycast(p,side*6,params) then side=-side end
-		direction = (side+direction*.16).Unit
-		goal = p+direction*9
-	end
-	b.hp:MoveTo(goal)
-	Stream.move(b.model,direction)
+local function stop(b)
+	b.hp:Move(Vector3.zero)
+	Navigation.Stop(b.model)
 end
 
-local function covered(b,tower)
-	local safe = false
-	Grid.near(tower.root.Position,Range,function(m,root)
-		if m:GetAttribute("TeamId")==b.team and m:GetAttribute("EntityKind")=="Minion"
-			and (root.Position-tower.root.Position).Magnitude<Range-3 then safe=true end
+local function move(b,goal,now,target)
+	local p=b.root.Position
+	if ((goal-p)*flat).Magnitude<1 then stop(b);return end
+	local waypoint=Navigation.walkGoal(b.model,target,goal,now)
+	b.hp:MoveTo(waypoint)
+	local delta=(waypoint-p)*flat
+	Stream.move(b.model,if delta.Magnitude>.01 then delta.Unit else Vector3.zero)
+end
+
+local function isWave(m)
+	local kind=m:GetAttribute("MinionType")
+	return kind=="Melee" or kind=="Ranged"
+end
+
+local function wave(team,point,radius,dir)
+	local lead
+	Grid.near(point,radius,function(m,root)
+		if m:GetAttribute("TeamId")==team and isWave(m) and (root.Position-point).Magnitude<=radius then
+			local x=(root.Position-Origin).X*dir
+			lead=math.max(lead or -math.huge,x)
+		end
 	end)
-	return safe
+	return lead
 end
 
-local function choose(b,tower)
-	local p, best, score, distance = b.root.Position,nil,-math.huge,math.huge
-	local radius = if b.arena then 100 else 44
+-- A live allied creep has to reach the enemy tower while the human escorts
+-- it. If that tower fell before a replay, escort the wave to the throne.
+local function escort(b)
+	local human=Teams.Host()
+	local hero=human and human.Character
+	local root=hero and hero:FindFirstChild("HumanoidRootPart")
+	local hp=hero and hero:FindFirstChildOfClass("Humanoid")
+	local post=Structures.FrontTower(b.team,"Mid") or Bases.Get(b.team)
+	local arrived=false
+	if post and root and hp and hp.Health>0 and (root.Position-post.root.Position).Magnitude<=Range then
+		Grid.near(root.Position,24,function(m,part)
+			if m:GetAttribute("TeamId")==b.enemy and isWave(m) and (root.Position-part.Position).Magnitude<=24
+				and (part.Position-post.root.Position).Magnitude<=Range then arrived=true end
+		end)
+	end
+	if arrived and not b.escorted then
+		human:SetAttribute("TrainingObjective",(human:GetAttribute("TrainingObjective") or 0)+1)
+	end
+	b.escorted=arrived
+end
+
+local function choose(b,tower,now)
+	local p,best,score,distance,finish = b.root.Position,nil,-math.huge,math.huge,false
+	local radius=if b.arena then 100 else 44
+	local profile=b.f.profile
+	local hit=profile.Damage*b.values.AttackDamageMultiplier+b.values.AttackDamageBonus+profile.DamageDice
+	local visible={}
 	Grid.near(p,radius,function(m,root)
-		local kind = m:GetAttribute("EntityKind")
-		if kind~="Hero" and kind~="Minion" and kind~="Summon" then return end
 		if m==b.model or m:GetAttribute("TeamId")==b.team or Teams.IsNeutral(m) then return end
-		local d = (root.Position-p).Magnitude
+		local kind=Identity.targetKind(m)
+		if kind~="Hero" and kind~="Minion" and kind~="Summon" then return end
+		local d=(root.Position-p).Magnitude
 		if d>radius or (tower and (root.Position-tower.root.Position).Magnitude<Range+4) then return end
-		local hp = m:FindFirstChildOfClass("Humanoid")
-		if not hp or hp.Health<=0 then return end
-		local value = AI.priority(kind,d,hp.Health/hp.MaxHealth,b.focus==m,b.arena)
-		if value<=score or Visibility.hidden(b.model,m) or not Damage.CanDamage(b.model,m)
+		local hp=m:FindFirstChildOfClass("Humanoid")
+		if not hp or hp.Health<=0 or not Sight.canSpot(b.model,m) or not Damage.CanDamage(b.model,m)
 			or not Targets.Visible(b.model,m,p,root.Position) then return end
-		best, score, distance = m,value,d
+		-- React to a new appearance only after seeing it across several samples.
+		visible[m]=b.lastSeen[m] or now
+		if now-visible[m]<.22 then return end
+		local lethal=not b.arena and AI.lastHit(hp.Health,hit,d,isWave(m))
+		local value=AI.priority(kind,d,hp.Health/hp.MaxHealth,b.focus==m,b.arena)+(if lethal then 32 else 0)
+		if value>score then best,score,distance,finish=m,value,d,lethal end
 	end)
-	b.focus = best
-	return best,distance
+	b.lastSeen=visible
+	b.focus=best
+	return best,distance,finish
 end
 
 local function lane(b, retreat)
@@ -234,92 +301,55 @@ local function lane(b, retreat)
 	return Origin+Vector3.new(x,4,z)
 end
 
-local function canCast(b, now)
-	local m = b.model
-	return not m:GetAttribute("SoulHeld") and not m:GetAttribute("NagatoSheltered")
-		and (m:GetAttribute("ItachiDisarmUntil") or 0)<=now and (m:GetAttribute("NejiSilenceUntil") or 0)<=now
-		and (m:GetAttribute("ItemSilenceUntil") or 0)<=now and (m:GetAttribute("Ready_"..b.spec.spell) or 0)<=now
-end
-
--- Head for nearby unclaimed equipment or a healing scroll between fights.
-local function objective(b,now)
-	local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
-	if not state then return nil end
-	local p = b.root.Position
-	local best, distance = nil, 38
-	local scroll = state:GetAttribute("ScrollPosition")
-	if scroll and (state:GetAttribute("ScrollAt") or math.huge)<=now and (scroll-p).Magnitude<distance then
-		if state:GetAttribute("ScrollType")==A.HealScroll and b.hp.Health<b.hp.MaxHealth*.6 then return scroll end
-		best,distance=scroll,(scroll-p).Magnitude
-	end
-	local items = state:FindFirstChild("ArenaLoot")
-	if items and not b.model:GetAttribute("ArenaGearToken") then
-		for _, item in items:GetChildren() do
-			if item:IsA("Vector3Value") and (item.Value-p).Magnitude<distance then
-				best,distance=item.Value,(item.Value-p).Magnitude
-			end
-		end
-	end
-	return best
-end
-
 local function think(b,now,elapsed)
-	local f, p = b.f,b.root.Position
+	local f,p=b.f,b.root.Position
 	if not Damage.CanAct(b.model) or not Fighters.CanStartAbility(f) or f.logic.active or f.movement
-		or (f.castLockUntil or 0)>now or b.root.Anchored then return end
-	local health = b.hp.Health/b.hp.MaxHealth
-	local tower
-	if b.arena then
-		local zone = A.zone(A.radius(workspace:GetAttribute("TrainingSize")),A.Duration-elapsed)
-		if ((p-Origin)*flat).Magnitude > zone-4 then move(b,Origin);return end
-	else
-		b.returning = AI.retreat(health,b.returning)
-		if b.returning then move(b,lane(b,true));return end
-		tower = Structures.FrontTower(b.enemy,"Mid")
-		if tower and covered(b,tower) then tower=nil end
+		or (f.castLockUntil or 0)>now or b.root.Anchored then
+		Navigation.Hold(b.model)
+		return
+	end
+	local tower,post
+	if not b.arena then
+		tower=Structures.FrontTower(b.enemy,"Mid")
+		local inside=tower and (p-tower.root.Position).Magnitude<=Range
+		b.returning=AI.retreat(b.hp.Health/b.hp.MaxHealth,b.returning,inside)
+		if b.returning then move(b,lane(b,true),now);return end
+		post=tower or Bases.Get(b.enemy)
+		if tower and wave(b.team,tower.root.Position,Range-3,b.dir) then tower=nil end
 		if tower and not AI.towerSafe((p-tower.root.Position).Magnitude,Range,false) then
-			move(b,tower.root.Position-Vector3.xAxis*b.dir*(Range+9));return
+			move(b,tower.root.Position-Vector3.xAxis*b.dir*(Range+9),now)
+			return
 		end
 	end
-	local enemy, d = choose(b,tower)
-	if b.arena and d>22 then
-		local loot = objective(b,now)
-		if loot and (p-loot).Magnitude<d*.72 then move(b,loot);return end
+	local enemy,d,finish=choose(b,tower,now)
+	local avoid=false
+	if b.arena then
+		local goal
+		goal,avoid=Tactics.decide(b,now,elapsed,enemy,d)
+		if goal then move(b,goal,now);return end
+	elseif post and not tower and (post.root.Position-p).Magnitude<48 and not finish then
+		-- Stick to the siege unless there is an immediate threat at our feet.
+		if not enemy or d>10 or (post.root.Position-p).Magnitude<12 then
+			if not Combat.BotAttack(f,post.model,now) then move(b,post.root.Position,now,post.model)
+			else Navigation.Hold(b.model) end
+			return
+		end
 	end
 	if enemy then
-		local goal = enemy.HumanoidRootPart.Position
-		if b.arena and health<.23 and d<16 and now>=b.evade then
-			b.evade=now+7
-			b.fleeUntil=now+1.5
+		if not finish and not (avoid and b.spec.hero=="Guy") and Abilities.tryCast(b,enemy,now) then
+			stop(b)
+			return
 		end
-		if b.arena and (b.fleeUntil or 0)>now then move(b,p+(p-goal));return end
-		if d<=b.spec.range and now>=b.castAt and canCast(b,now) then
-			b.castAt = now+.5
-			local point = goal
-			if b.spec.hero=="Guy" then
-				point -= Vector3.yAxis*3
-				if d>4 then point-=(goal-p).Unit*3 end
-			end
-			if b.ability.TryCast(nil,b.spec.spell,now,point,b) then
-				b.model:SetAttribute("ArenaShield",nil)
-				b.hp:Move(Vector3.zero)
-				Stream.move(b.model,Vector3.zero)
-				return
-			end
-		end
-		if d<14 and Combat.BotAttack(f,enemy,now) then Stream.move(b.model,Vector3.zero);return end
-		move(b,goal,enemy)
+		if d<14 and Combat.BotAttack(f,enemy,now) then Navigation.Hold(b.model);return end
+		if avoid then stop(b) else move(b,enemy.HumanoidRootPart.Position,now,enemy) end
 	elseif b.arena then
-		move(b,Origin)
+		stop(b)
 	elseif tower and (p-tower.root.Position).Magnitude<=Range+12 then
-		move(b,tower.root.Position-Vector3.xAxis*b.dir*(Range+8))
+		move(b,tower.root.Position-Vector3.xAxis*b.dir*(Range+8),now)
 	else
-		local object = Structures.FrontTower(b.enemy,"Mid") or Bases.Get(b.enemy)
-		if object and (p-object.root.Position).Magnitude<40 then
-			if not Combat.BotAttack(f,object.model,now) then move(b,object.root.Position,object.model) end
-		else
-			move(b,lane(b,false))
-		end
+		local front=wave(b.team,p,75,b.dir)
+		if AI.waitForWave((p-Origin).X*b.dir,front,Teams.GetState().wave>0) then stop(b)
+		else move(b,lane(b,false),now) end
 	end
 end
 
@@ -332,6 +362,7 @@ function Bots.step(now)
 	local elapsed = now-state.startedAt
 	Grid.refresh(now)
 	for _, b in roster do
+		if not b.arena then escort(b) end
 		if b.hp.Health<=0 then
 			if not b.respawn then
 				b.respawn=now+(if b.arena then A.respawn(A.Duration-elapsed) else Pacing.respawn(elapsed))
@@ -340,23 +371,18 @@ function Bots.step(now)
 			elseif now>=b.respawn then spawnHero(b) end
 			continue
 		end
-		if not b.arena and now>=b.passiveAt then
-			b.passiveAt=now+Config.PassiveInterval
-			if purchase(b,Config.SingleLanePassive) then stats(b,false) end
-		end
+		if not b.arena then purchase(b,now) end
 		local h = b.hp
 		if h.Health<h.MaxHealth then
-			local gain = Regen.BaseHealthRegen + Regen.HealthRegenPerStrength*b.values.Strength + b.values.Recovery
-			h.Health = math.min(h.MaxHealth,h.Health+dt*gain*Gear.healing(b.model,now))
+			h.Health = math.min(h.MaxHealth,h.Health+dt*Recovery.health(b.model,b.values,Regen,now))
 		end
 		-- Enemy drains and arena bounties write the model balance between ticks.
 		local current = b.model:GetAttribute("Mana")
 		if current~=b.publishedMana then b.pool.mana=current end
-		local regen = b.values.ManaRegen
-		if b.arena then regen+=b.pool.maximum*A.regen((b.model:GetAttribute("ArenaCombat") or 0)>now,false)
-		elseif Fountain.Protects(b.model) then regen+=b.pool.maximum*Spring.ChakraPerSecond end
+		local regen=Recovery.mana(b.model,b.values,now)
+		if not b.arena and Fountain.Protects(b.model) then regen+=b.pool.maximum*Spring.ChakraPerSecond end
 		b.pool.mana=math.min(b.pool.maximum,b.pool.mana+regen*dt)
-		local mana=math.floor(b.pool.mana)
+		local mana=b.pool.mana
 		if mana~=current then b.model:SetAttribute("Mana",mana) end
 		b.publishedMana=mana
 		think(b,now,elapsed)

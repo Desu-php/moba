@@ -77,6 +77,47 @@ local function targetRejection(model: Model, selected: Model): string?
 	return nil
 end
 
+local function castRejection(model:Model,heroId:string,profile:any,id:string,now:number):string?
+	if ((model:GetAttribute("ItemSilenceUntil") or 0) :: number)>now then return "Безмолвие" end
+	if ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>now then return "Stunned" end
+	if ((model:GetAttribute("ItachiDisarmUntil") or 0) :: number)>now or model:GetAttribute("SoulHeld") then return "Stunned" end
+	if model:GetAttribute("HeroId")~=heroId then return "Unavailable" end
+	local hero=Heroes.Heroes[heroId]
+	if not hero or not table.find(hero.Abilities,id) or not SimpleKit.allowed(heroId,id,(model:GetAttribute("SusanooForm") or 0) :: number) then return "Unsupported" end
+	if not profile or not Learning.unlocked(heroId,id,profile.Level) then return "Unlearned" end
+	if model:GetAttribute("ObitoPhase") and id~="ObitoPhase" then return "Busy" end
+	return nil
+end
+
+local function prepare(fighter:Fighters.Fighter,now:number):string?
+	local model=fighter.character
+	if not Damage.CanAct(model) or fighter.root.Anchored or not fighter.root:IsDescendantOf(model)
+		or fighter.humanoid:GetState()==Enum.HumanoidStateType.Dead or not Hitboxes.IsFiniteCFrame(fighter.root.CFrame) then return "Unavailable" end
+	if ((model:GetAttribute("SummonGestureUntil") or 0) :: number)>now or model:GetAttribute("NagatoSheltered") then return "Busy" end
+	Fighters.Update(fighter,now)
+	return nil
+end
+
+local function reveal(model:Model,now:number)
+	model:SetAttribute("ForestRevealUntil",now+2)
+	if model:GetAttribute("ArenaShield") then model:SetAttribute("ArenaShield",nil) end
+end
+
+-- Server-only intent. Even a point or self cast must be motivated by a
+-- currently visible enemy. Only the hero service can commit a technique.
+function Ability.TryBotCast(bot:any,enemy:Model,id:string,target:any,now:number):boolean
+	local model:Model=bot.model
+	local fighter=Fighters.Get(model)
+	local owner=owners[bot.spec.hero]
+	if not workspace:GetAttribute("TrainingSize") or not owner or not fighter or fighter.player
+		or model:GetAttribute("TrainingBotId")~=bot.id or not table.find(bot.spec.spells,id)
+		or castRejection(model,bot.spec.hero,bot.profile,id,now) or not Damage.CanDamage(model,enemy)
+		or targetRejection(model,enemy) or prepare(fighter,now) then return false end
+	local ok=owner.TryCast(nil,id,now,target,bot)
+	if ok then reveal(model,now) end
+	return ok
+end
+
 -- Snapshot the aim before a technique can move its target. The hero service
 -- still decides whether this cast succeeds and owns any special movement.
 local function castDirection(model: Model, origin: Vector3, target: any): Vector3?
@@ -126,10 +167,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
 			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,direction=direction,refreshAt=player.Character and player.Character:GetAttribute("ArenaRefreshAt"),ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
-		if ok and player.Character then
-			player.Character:SetAttribute("ForestRevealUntil",now+2)
-			if player.Character:GetAttribute("ArenaShield") then player.Character:SetAttribute("ArenaShield",nil) end
-		end
+		if ok and player.Character then reveal(player.Character,now) end
 		return ok,reason
 	end
 	if not allowed then return result(false,"RateLimited") end
@@ -150,15 +188,8 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local model=instance :: Model
 	if model:GetAttribute("Arena") and typeof(target)=="Instance" and target:IsA("Model") and target~=model and (target:GetAttribute("ArenaShield") or 0)>now then return result(false,"Target") end
 	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
-	if ((model:GetAttribute("ItemSilenceUntil") or 0) :: number)>now then return result(false,"Безмолвие") end
-	if ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>now then return result(false,"Stunned") end
-	if ((model:GetAttribute("ItachiDisarmUntil") or 0) :: number)>now or model:GetAttribute("SoulHeld") then return result(false,"Stunned") end
-	if model:GetAttribute("HeroId")~=player:GetAttribute("HeroId") then return result(false,"Unavailable") end
- local hero=Heroes.Heroes[tostring(player:GetAttribute("HeroId"))]
-	if not hero or not table.find(hero.Abilities,abilityId) or not SimpleKit.allowed(tostring(player:GetAttribute("HeroId")),abilityId,(model:GetAttribute("SusanooForm") or 0) :: number) then return result(false,"Unsupported") end
- local profile=Progression.Get(player)
- if not profile or not Learning.unlocked(tostring(player:GetAttribute("HeroId")), abilityId, profile.Level) then return result(false,"Unlearned") end
-	if model:GetAttribute("ObitoPhase") and abilityId~="ObitoPhase" then return result(false,"Busy") end
+	local rejection=castRejection(model,tostring(player:GetAttribute("HeroId")),Progression.Get(player),abilityId,now)
+	if rejection then return result(false,rejection) end
 	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then
 		local selected=target :: Instance
 		if selected:IsA("Model") then
@@ -167,11 +198,10 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 		end
 	end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
-	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)
-		or player:GetAttribute("Eliminated")==true or fighter.root.Anchored or not fighter.root:IsDescendantOf(model)
-		or fighter.humanoid:GetState()==Enum.HumanoidStateType.Dead or not Hitboxes.IsFiniteCFrame(fighter.root.CFrame) then return result(false,"Unavailable") end
-	if ((model:GetAttribute("SummonGestureUntil") or 0) :: number)>now or model:GetAttribute("NagatoSheltered") then return result(false,"Busy") end
-	Fighters.Update(fighter,now)
+	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter
+		or player:GetAttribute("Eliminated")==true then return result(false,"Unavailable") end
+	local unavailable=prepare(fighter,now)
+	if unavailable then return result(false,unavailable) end
 	-- Travel uses its own entry orientation, even when the destination is an enemy.
 	if target ~= nil and abilityId ~= "ObitoTravel" then
 		castRoot = fighter.root

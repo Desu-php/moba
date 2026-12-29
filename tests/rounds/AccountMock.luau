@@ -83,6 +83,15 @@ print("PASS failed loading, no default overwrite, user retry and throttled reads
 local folder={MatchId="m1",RoundId=1,GetAttribute=function(self,key) return self[key] end}
 local board={{userId=17,hero="Neji",won=true,kills=0,deaths=1,assists=5,damage=100,
 	draw=false,objectives=1,defense=1,distinct=1,eligible=true}}
+local sent=#messages
+for mode,size in {SingleLane=2,Arena=4} do
+	workspace.GetAttribute=function(_,key) return if key=="TrainingSize" then size else nil end
+	service.finish(folder,mode,if mode=="Arena" then "Time" else "Throne",board)
+	drain()
+	assert(db.writes==0 and #messages==sent and db.data.coins==45)
+end
+workspace.GetAttribute=function() return nil end
+print("PASS no competitive settlement for training, including a valid winning score")
 db.failedWrites=2
 db.lost=true
 service.finish(folder,"SingleLane","Throne",board)

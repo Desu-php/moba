@@ -90,6 +90,7 @@ local modules = {
 	KamuiVisibility={hidden=function(target) return target.Hidden end},
 	CameraController={CanAim=yes, CanMove=yes, SetTouchDirection=noop},
 	AbilityController={SelectedAbility=no, ThrowEquipped=no}, ItemThrowInput={selected=no},
+	TrainingLesson=require("../src/client/Controllers/TrainingLesson"),
 	AnimationController={Start=noop, Play=noop, Stop=noop}, VFXController={Start=noop, Swing=noop, Hit=noop, Shake=noop},
 	RoundController={Watch=noop, Accepts=yes},
 }
@@ -134,8 +135,14 @@ assert(combat.SwingTarget()==creep and guide()==creep, "pending farm swing")
 local snap={character=own, profileId=own.CombatProfileId, revision=1, mode="Attacking",
 	attackSerial=1, step=1, nextAttackAt=now+.64}
 local attack={id=1,requestId=first[1],step=1,startedAt=now,hitAt=now+.15,endsAt=now+.42}
+local lesson=modules.TrainingLesson
+lesson.start(0)
+lesson.observe("Move")
+assert(lesson.nextStep(0)=="Attack")
 now+=.05
 remote.OnClientEvent.fire({kind="Started",snapshot=snap,attack=attack})
+assert(lesson.nextStep(0)=="Cancel","lesson waits for accepted swing")
+lesson.stop()
 assert(combat.SwingTarget()==creep and guide()==creep, "accepted farm swing")
 now=attack.hitAt
 remote.OnClientEvent.fire({kind="Hit",snapshot=snap,attackId=1,step=1,hits={{character=creep,position=right*4}}})

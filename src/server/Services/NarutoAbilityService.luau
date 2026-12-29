@@ -85,20 +85,24 @@ local function values(player: Player): Resource.Values
 	local result=rules.values(stats.Level, if typeof(bonus) == "number" and bonus == bonus and math.abs(bonus) < math.huge then bonus else 0)
 	result.intelligence=stats.Intelligence
 	local now=workspace:GetServerTimeNow()
- local rest=if character and stats.RestMana>0 and GearPrice.resting(character,now) then stats.RestMana else 0
- local penalty=if character and ((character:GetAttribute("ReceiverUntil") or 0)::number)>now then .5 else 1
- result.regen=(stats.ManaRegen+rest)*penalty*(if character and (character:GetAttribute("SpiritUntil") or 0)>workspace:GetServerTimeNow() then 1.25 else 1)
-	if character and character:GetAttribute("Arena") then
-  local A=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
-  local rate=A.regen((character:GetAttribute("ArenaCombat") or 0)>now,A.protected(character))
-  if rate>0 then result.regen=(stats.MaxMana*rate+rest+(character:GetAttribute("ArenaGearRegen") or 0))*penalty end
- end
+ result.regen=require(game.ReplicatedStorage.Shared.Game.HeroRecovery).mana(character,stats,now)
  result.maxMana=stats.MaxMana
  result.strength=stats.Strength;result.rawStrength=stats.RawStrength;result.agility=stats.Agility;result.rawAgility=stats.RawAgility
 	return result
 end
 function Service.GetStats(player: Player): (number, number) return Stats.Get(player).Level, values(player).strength end
 function Service.Get(player: Player): Session? return sessions[player] end
+-- For heroes playable on either a user or a server-controlled seat. Publish
+-- the debit before a gear refund, enemy drain or arena bounty reads the bot.
+function Service.Pay(session:any,cost:number,bot:any?):boolean
+ if not Resource.spend(session.pool,cost) then return false end
+ session.nextPublish=0
+ if bot then
+  bot.publishedMana=bot.pool.mana
+  bot.model:SetAttribute("Mana",bot.publishedMana)
+ end
+ return true
+end
 function Service.IsAbility(id: string): boolean return Extra.IsAbility(id) or Combo.IsAbility(id) or Cloak.IsAbility(id) or ThreeHead.IsAbility(id) or id=="KuramaBomb" or id=="KuramaHead" or SageRasenganRules.isBranch(id) or KcmRasenganRules.isBranch(id) or id=="MeditationCast" or id=="RasenshurikenThrow" or Ranged.IsAbility(id) or Kcm.IsAbility(id) or id == "MeditationToggle" or id == "MeditationRecall" or id == "Odama" or id == "Rasenshuriken" or id == "SageMode" or id == "GamakichiOil" or id == "GamakichiChop" or id == "Gamakichi" or id == "Rasengan" or id == "ShadowClones" or id == "CloneCommand" end
 function Service.ResetCooldowns(player: Player)
  local s=sessions[player]

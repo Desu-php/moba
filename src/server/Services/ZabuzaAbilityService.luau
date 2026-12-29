@@ -254,7 +254,7 @@ local function cast(s,id,rank,target,point,dir,duration)
  end
 end
 function Z.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
- if bot and (player or id~=bot.spec.spell or bot.spec.spell~="ZabuzaDragon" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ if bot and (player or not table.find(bot.spec.spells,id) or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
  local m=if bot then bot.model else player.Character
  local spell=D.Spells[id]
  local profile=if bot then bot.profile else Progress.Get(player)
@@ -290,7 +290,7 @@ function Z.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
  local s=bind(player,m,f,profile)
  reveal(m)
  if delta.Magnitude>.05 then f.root.CFrame=CFrame.lookAt(pos,pos+delta) end
- session.pool.mana-=cost;session.nextPublish=0
+ if not Resource.Pay(session,cost,bot) then return false,"Mana" end
  local duration=if id=="ZabuzaPrison" then 2.5+rank*.5 else spell.duration
  s.lock=now+duration;s.at=now
  Fighters.LockCast(f,s.lock)
@@ -309,7 +309,7 @@ end
 local function hit(f,target,dealt)
  local m=f.character
  local player=Players:GetPlayerFromCharacter(m)
- local profile=player and Progress.Get(player)
+ local profile=if player then Progress.Get(player) else Stats.BotProfile(m)
  if not profile then return end
  local rank=profile.Learned.ZabuzaSword or 0
  local pos=target:GetPivot().Position
@@ -317,7 +317,7 @@ local function hit(f,target,dealt)
   reveal(m)
   local hp=target:FindFirstChildOfClass("Humanoid")
   if hp and hp.Health>0 then
-   local amount=D.ambush(profile.Learned.ZabuzaMist,rank,Stats.Get(player).Strength,(hp.Health+dealt)/hp.MaxHealth)
+   local amount=D.ambush(profile.Learned.ZabuzaMist,rank,Stats.GetForModel(m).Strength,(hp.Health+dealt)/hp.MaxHealth)
    Damage.Apply(m,hp,amount,"Pure")
   end
   fx(m,"Ambush",pos,.4)

@@ -33,7 +33,6 @@ local function attributes(model:Model?):AttributeLayer
  end
  return result
 end
-local Gear=require(Shared.Game.EquipmentRules)
 local Stats = {}
 -- Equipment changes are snapshotted at the same boundary as the HUD. Periodic
 -- damage can read an attacker's item bonuses without recalculating hero layers.
@@ -76,10 +75,22 @@ end
 function Stats.Get(player: Player): Logic.Stats
  return calculate(tostring(player:GetAttribute("HeroId")),player.Character,Progression.Get(player) or Rules.new())
 end
-function Stats.ApplyBot(model:Model,profile:Logic.Profile):Logic.Stats
+-- A bot owns a real round profile, but no Player. Bind its refresh function to
+-- this body only, so effects expiring on an old life cannot buff the next one.
+local bots:{[Model]:{profile:Logic.Profile,refresh:()->()}}={}
+function Stats.ApplyBot(model:Model,profile:Logic.Profile,refresh:(()->())?):Logic.Stats
+ if refresh and not bots[model] then bots[model]={profile=profile,refresh=refresh} end
  local values=calculate(tostring(model:GetAttribute("HeroId")),model,profile)
  equipped[model]=values
  return values
+end
+function Stats.BotProfile(model:Model):Logic.Profile?
+ local seat=bots[model]
+ return if seat then seat.profile else nil
+end
+function Stats.RemoveBot(model:Model)
+ bots[model]=nil
+ equipped[model]=nil
 end
 function Stats.GetForModel(model: Model): Logic.Stats?
  if model:GetAttribute("TrainingBotId") then return equipped[model] end
@@ -123,19 +134,23 @@ function Stats.RecalculateStats(player: Player, fullHealth: boolean?)
   folder:SetAttribute("HealthRegen",regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)
  end
 end
+function Stats.RecalculateModel(model:Model)
+ local seat=bots[model]
+ if seat then seat.refresh();return end
+ local player=Players:GetPlayerFromCharacter(model)
+ if player then Stats.RecalculateStats(player) end
+end
 function Stats.SetLayer(model: Model,key: string,modifier: Layers.Modifier?)
  local layers=modifiers[model]
  if not layers then if not modifier then return end; layers={}; modifiers[model]=layers end
  Layers.set(layers,key,modifier)
- local player=Players:GetPlayerFromCharacter(model)
- if player then Stats.RecalculateStats(player) end
+ Stats.RecalculateModel(model)
 end
 function Stats.SetAttributeLayer(model:Model,key:string,modifier:AttributeLayer?)
  local layers=attributeLayers[model]
  if not layers then layers={};attributeLayers[model]=layers end
  layers[key]=modifier
- local player=Players:GetPlayerFromCharacter(model)
- if player then Stats.RecalculateStats(player)
+ if bots[model] or Players:GetPlayerFromCharacter(model) then Stats.RecalculateModel(model)
  else
   model:SetAttribute("ChakraCloakMoveMultiplier",attributes(model).speedMultiplier)
   Fighters.RefreshWalkSpeed(model)
@@ -177,8 +192,7 @@ function Stats.Start()
    if humanoid and humanoid.Health>0 and humanoid.Health<humanoid.MaxHealth then
     local regenConfig=if player:GetAttribute("HeroId")~="OrangeNinja" then SasukeConfig else NarutoConfig
     local values=equipped[model] or Stats.Get(player)
-    local rest=if values.RestHealth>0 and Gear.resting(model,workspace:GetServerTimeNow()) then values.RestHealth else 0
-    local regen=(rest+regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)*Gear.healing(model,workspace:GetServerTimeNow())
+    local regen=require(Shared.Game.HeroRecovery).health(model,values,regenConfig,workspace:GetServerTimeNow())
     humanoid.Health=math.min(humanoid.MaxHealth,humanoid.Health+regen*delta)
    end
   end

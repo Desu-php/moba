@@ -85,17 +85,17 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
  end
  for id, grant in plan do
   local player = recipients[id]
-  if not player then
-   local teamId=if bots then bots.grant(id,grant) else nil
-   if teamId and grant.Kills>0 then teamKills[teamId]=(teamKills[teamId] or 0)+grant.Kills end
-   continue
-  end
-  local model=player.Character
-  local profile=Progression.Get(player)
+  local model=if player then player.Character elseif bots then bots.character(id) else nil
+  local profile=if player then Progression.Get(player) elseif model then require(script.Parent.CharacterStatsService).BotProfile(model) else nil
   if model and profile and profile.Owned.HarvestCrystal then
    local gain=if event.kind=="Hero" then (if grant.Kills>0 then 200 elseif grant.Assists>0 then 80 else 0)
     elseif event.kind=="Minion" and grant.MinionKills>0 and event.minionType~="Guard" then (if Teams.IsNeutral(event.model) then 40 else 20) else 0
    if gain>0 then Equipment.restore(model,gain) end
+  end
+  if not player then
+   local teamId=if bots then bots.grant(id,grant) else nil
+   if teamId and grant.Kills>0 then teamKills[teamId]=(teamKills[teamId] or 0)+grant.Kills end
+   continue
   end
   if not arena and grant.XP > 0 then Progression.AddXP(player, grant.XP) end
   if not arena and grant.Gold > 0 then
@@ -122,17 +122,25 @@ function Reward.Update(now: number)
  nextPassive = now + Config.PassiveInterval
  local amount = if Mode.Layout().id=="Classic" then Config.PassiveGold else Config.SingleLanePassive
  for _, player in Players:GetPlayers() do Economy.AddGold(player, amount, "Passive") end
+ if workspace:GetAttribute("TrainingSize") then require(script.Parent.TrainingBots).pay(nil,amount) end
 end
 function Reward.Reset() nextPassive = 0; table.clear(awarded); table.clear(teamKills); Life.ResetHistory() end
 function Reward.Start(heroKill: RemoteEvent, lastHitGold: RemoteEvent)
  if started then return end; started = true
- Life.SummonKilled.Event:Connect(function(player: Player, victim: Model)
+ Life.SummonKilled.Event:Connect(function(player: Player?, victim: Model, botId: number?)
   local state=Teams.GetState()
-  if not state or state.roundId~=victim:GetAttribute("RoundId") or not Economy.IsEligible(player)
-   or player:GetAttribute("TeamId")==victim:GetAttribute("TeamId") then return end
+  if not state or state.roundId~=victim:GetAttribute("RoundId") then return end
+  local bots=if botId and workspace:GetAttribute("TrainingSize") and Mode.Layout().id=="SingleLane"
+   then require(script.Parent.TrainingBots) else nil
+  local killer: Instance?=if player then player elseif bots and botId then bots.character(botId) else nil
+  if not killer or killer:GetAttribute("TeamId")==victim:GetAttribute("TeamId") then return end
   local large=victim:HasTag("MadaraWoodDragon") or victim:GetAttribute("NagatoSummonKind")=="RinneStatue"
   local amount=Balance.summonGold(victim:GetAttribute("NativeNarutoClone")==true,victim:HasTag("MadaraWoodClone"),large)
-  Economy.AddGold(player,amount,"Summon")
+  if player and Economy.IsEligible(player) then
+   Economy.AddGold(player,amount,"Summon")
+  elseif bots and state.phase=="InProgress" and killer:GetAttribute("RoundId")==state.roundId then
+   bots.pay(tostring(killer:GetAttribute("TeamId")),amount)
+  end
  end)
  Life.Died.Event:Connect(function(event: Life.Death) death(event, heroKill, lastHitGold) end)
 end

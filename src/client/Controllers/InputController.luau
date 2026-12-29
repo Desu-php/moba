@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local Gui = game:GetService("GuiService")
 local player = game:GetService("Players").LocalPlayer
 local Touch = require(script.Parent.TouchMovement)
+local Lesson = require(script.Parent.TrainingLesson)
 local Targeting = require(script.Parent.AbilityTargeting)
 local Melee = require(script.Parent.MeleeController)
 local Orders = require(game.ReplicatedStorage.Shared.Combat.MeleeOrders)
@@ -200,7 +201,9 @@ function InputController.Start()
 				return
 			end
 			local motion, swing = Melee.Motion(Camera.MoveDirection(x,z))
-			player:Move(Camera.ResolveMotion(character, humanoid, motion, swing), false)
+			local resolved = Camera.ResolveMotion(character, humanoid, motion, swing)
+			if (x~=0 or z~=0) and resolved.Magnitude>0 then Lesson.observe("Move") end
+			player:Move(resolved, false)
 		end)
 	end
 	UserInputService.TouchTapInWorld:Connect(function(point, processed)
@@ -213,7 +216,10 @@ function InputController.Start()
 		-- A skill/command key interrupts a held attack; it cannot manufacture M1.
 		local key=input.KeyCode.Name
 		if interruptKeys[key] then Melee.Cancel() end
-		if key=="Escape" or input.UserInputType==Enum.UserInputType.MouseButton2 then Throw.cancel(); Melee.Cancel(true) end
+		if key=="Escape" or input.UserInputType==Enum.UserInputType.MouseButton2 then
+			if Throw.selected() then Lesson.observe("Cancel") end
+			Throw.cancel(); Melee.Cancel(true)
+		end
 		if Camera.IsTraveling() or not Camera.CanAim() then
 			return
 		end

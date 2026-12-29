@@ -100,6 +100,7 @@ local modules={
 	},
 	RoundController={Watch=function(f) roundChanged:Connect(f) end,Accepts=function() return playing end,Current=function() return 3 end},
 	ItemThrowInput={selected=noop},
+	TrainingLesson=require("../src/client/Controllers/TrainingLesson"),
 }
 local script={Parent=modules}
 local function require(module) return assert(module,"unexpected dependency") end
@@ -111,6 +112,10 @@ local function loadSelector()
 -- SELECTOR_UNDER_TEST
 end
 local skills=loadSelector()
+local lesson=modules.TrainingLesson
+lesson.start(0)
+lesson.observe("Move")
+lesson.observe("Attack")
 skills.mount(screen)
 local book, direct=object(), object()
 book.AbsoluteSize, direct.AbsoluteSize=Vector2.new(56,56),Vector2.new(56,56)
@@ -202,7 +207,10 @@ check(#calls==4 and calls[4].delta.X==22 and calls[4].delta.Y==-40,"direct techn
 finger=begin(book)
 choose(2)
 toCancel(finger)
+check(lesson.nextStep(0)=="Cancel","drag alone cannot confirm tutorial cancellation")
 finish(finger,book)
+check(lesson.nextStep(0)=="Cast","explicit cancellation completes the aim lesson")
+lesson.stop()
 check(#calls==4 and not skills.busy(),"cancel zone discards release")
 finger=begin(book)
 entries={second,third}

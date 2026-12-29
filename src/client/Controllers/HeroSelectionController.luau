@@ -147,6 +147,9 @@ function C.Start()
  local confirm=Instance.new("TextButton");confirm.Name="Confirm";confirm.Position=UDim2.fromOffset(862,570);confirm.Size=UDim2.fromOffset(470,54);confirm.BorderSizePixel=0
  confirm.Font=Enum.Font.GothamBold;confirm.TextSize=16;confirm.TextColor3=Color3.fromRGB(18,24,36);confirm.Parent=panel
  local hint=label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,628,992,20,12,muted)
+ local exit=require(script.Parent.TrainingGuide).exitButton(panel,state)
+ exit.Position,exit.Size=UDim2.fromOffset(1160,634),UDim2.fromOffset(172,40)
+ compact(exit,237,270,108,42)
  compact(roster,8,55,344,194)
  compact(details,358,59,322,188)
  compact(name,10,2,302,24,19)
@@ -200,6 +203,14 @@ function C.Start()
   end
   local chosen=roundId~=nil and player:GetAttribute("HeroChosenRound")==roundId
   local spectator=player:GetAttribute("Spectating")==true
+  exit.Visible=workspace:GetAttribute("TrainingSize")~=nil and not spectator
+  if touch then
+   local width=if exit.Visible then 220 else 332
+   notice.Size,hint.Size=UDim2.fromOffset(width,34),UDim2.fromOffset(width,31)
+   notice.TextScaled,hint.TextScaled=exit.Visible,exit.Visible
+  else
+   notice.TextScaled,hint.TextScaled=false,false
+  end
   if inDraft() and player:GetAttribute("DraftReadyRound")~=epoch and os.clock()>=mountedAt then
    mountedAt=os.clock()+1
    event:FireServer(nil,roundId,"Ready")

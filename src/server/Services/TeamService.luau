@@ -48,6 +48,7 @@ end
 -- Snapshot synchronously, before this same handler detaches the seat.
 -- Profile and ability services defer cleanup until PlayerRemoving dispatch ends.
 function TeamService.Disconnect(player: Player)
+	if workspace:GetAttribute("TrainingSize") ~= nil then return end
 	local current, members = state, roster
 	if not current or not members or not Roster.teamOf(members,player.UserId)
 		or not members.locked or current.phase == "Finished" or not Mode.RequiresHeroSelection() then return end

@@ -402,6 +402,53 @@ local function request(requester: Agent, now: number, ray: RaycastParams)
 		end
 	end)
 end
+-- Player-sized NPCs keep normal Humanoid locomotion and collision. Use the
+-- same bounded route queue as summons only when a walk stops making progress.
+function Navigation.walkGoal(model: Model, target: Model?, goal: Vector3, now: number): Vector3
+	local agent = assert(agents[model])
+	local p = agent.root.Position
+	local gap = flat(goal-p).Magnitude
+	local ray = parameters(agent,model,target or model)
+	if agent.target ~= target or not agent.goal or flat(goal-agent.goal).Magnitude > 12 then
+		Policy.change(agent.clock, tostring(agent.clock.generation+1))
+		unqueue(agent)
+		table.clear(agent.waypoints)
+		agent.pathGoal, agent.target, agent.goal = nil,target,goal
+		agent.progressAt, agent.bestGap, agent.failures, agent.progressPosition = now,gap,0,p
+	end
+	if not agent.pathGoal and not agent.clock.pending and not agent.queued then agent.goal=goal end
+	-- Moving goals (a lane waypoint ahead of us or another runner) may
+	-- stay equally distant for the whole walk. Measure our own advance too.
+	if gap < agent.bestGap-1 or flat(goal-agent.progressPosition).Magnitude > gap+1 then
+		agent.bestGap, agent.progressAt, agent.progressPosition = gap,now,p
+	end
+	local stuck = now-agent.progressAt > Policy.StuckTime
+	if stuck then
+		agent.progressAt, agent.bestGap, agent.progressPosition = now,gap,p
+		table.clear(agent.waypoints)
+		agent.pathGoal=nil
+		agent.goal=goal
+		agent.failures+=1
+	end
+	if stuck or agent.queued then request(agent,now,ray) end
+	while agent.waypoints[agent.waypoint] do
+		local point = agent.waypoints[agent.waypoint]
+		if flat(point-p).Magnitude>1.6 then return point end
+		agent.waypoint+=1
+	end
+	agent.pathGoal=nil
+	local delta = flat(goal-p)
+	if gap>1 then
+		local dir=delta.Unit
+		if stuck or workspace:Raycast(p,dir*math.min(gap,6),ray) then
+			local side=dir:Cross(Vector3.yAxis)*(if agent.failures%2==0 then 1 else -1)
+			if workspace:Raycast(p,side*5,ray) then side=-side end
+			return p+side*6+dir
+		end
+	end
+	return goal
+end
+
 local nearby: {Agent} = {}
 function Navigation.Reset()
 	-- In-flight pathfinding retains its concurrency slot until it returns.

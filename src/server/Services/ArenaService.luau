@@ -179,6 +179,7 @@ local function place(id:number,m:Model,initial:boolean)
   end
  end
  m:PivotTo(CFrame.lookAt(best+4*Vector3.yAxis,origin+4*Vector3.yAxis))
+ if workspace:GetAttribute("TrainingSize") then m:SetAttribute("TrainingSpawn",m:GetPivot()) end
  m:SetAttribute("ArenaShield",now+A.SpawnShield)
 end
 function Arena.place(p:Player,m:Model,initial:boolean)
@@ -194,6 +195,14 @@ function Arena.addBot(id:number,model:Model,slot:number,profile:any,recalculate:
  end
  place(id,model,initial)
  publish()
+end
+function Arena.exchangeBot(model:Model,node:Vector3Value,expected:string,now:number):boolean
+ local id=model:GetAttribute("TrainingBotId")
+ local seat=if typeof(id)=="number" then bots[id] else nil
+ if not running or not loot or not seat or seat.model~=model then return false end
+ if not loot.exchange(nil,model,node,expected,model:GetAttribute("RoundId"),now,seat.profile) then return false end
+ seat.recalculate()
+ return true
 end
 function Arena.hit(attacker:Model,victim:Model,amount:number,blocked:number,now:number)
  if not running or now>=deadline then return end

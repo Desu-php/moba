@@ -11,6 +11,7 @@ local packProfile = { acquire = 31.25, pursue = 42 }
 local scoutProfile = { acquire = 31.25, pursue = 31.25 }
 local Players=game:GetService("Players")
 local Damage=require(script.Parent.DamageService)
+local Mana=require(script.Parent.HeroMana)
 local Fighters=require(script.Parent.FighterStateService)
 local Room=require(script.Parent.ObitoKamuiRoom)
 local Field={Visual=Instance.new("BindableEvent")}
@@ -494,22 +495,18 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 					Navigation.Place(m,source,dest.CFrame,2.5)
 					local heading=(dest.Position-root.Position)*Vector3.new(1,0,1)
 					if heading.Magnitude>.05 then root.CFrame=CFrame.lookAlong(root.Position,heading) end
-					local player=Players:GetPlayerFromCharacter(victim)
+					local _,maximum=Mana.read(victim)
 					local life=victim:GetAttribute("LifeId")
-					if player then
-						local pool=require(script.Parent.NarutoAbilityService).Get(player)
-						if pool then
-							local amount=(350+.05*pool.pool.maximum)/10
-							task.spawn(function()
-								for i=1,10 do
-									task.wait(math.max(0,t+.02+.2*i-clock()))
-									if not m.Parent or hp.Health<=0 or not current() or player.Character~=victim
-										or victim:GetAttribute("LifeId")~=life or not Damage.CanDamage(source,victim) then return end
-									pool.pool.mana=math.max(0,pool.pool.mana-amount)
-									pool.nextPublish=0
-								end
-							end)
-						end
+					if maximum then
+						local amount=(350+.05*maximum)/10
+						task.spawn(function()
+							for i=1,10 do
+								task.wait(math.max(0,t+.02+.2*i-clock()))
+								if not m.Parent or hp.Health<=0 or not current()
+									or victim:GetAttribute("LifeId")~=life or not Damage.CanDamage(source,victim) then return end
+								Mana.drain(victim,amount)
+							end
+						end)
 					end
 				end
 			end

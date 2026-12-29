@@ -12,6 +12,12 @@ local Rules = require("../src/shared/Game/ProgressionRules").configure(Config,It
 local Valley = require("../src/shared/Game/ValleyPlan")
 
 assert(AI.retreat(.18,false) and AI.retreat(.6,true) and not AI.retreat(.6,false) and not AI.retreat(.9,true))
+assert(AI.retreat(.38,false,true) and not AI.retreat(.38,false,false))
+assert(AI.lastHit(21,21,8,true) and not AI.lastHit(22,21,8,true))
+assert(not AI.lastHit(1,21,15,true) and not AI.lastHit(1,21,4,false))
+assert(AI.waitForWave(-250,nil,false) and AI.waitForWave(12,nil,true))
+assert(AI.waitForWave(45,39,true) and not AI.waitForWave(39,45,true))
+assert(not AI.waitForWave(-100,nil,true))
 assert(AI.towerSafe(55,46,false) and not AI.towerSafe(48,46,false) and AI.towerSafe(10,46,true))
 assert(AI.priority("Hero",8,1,false,false)>AI.priority("Minion",7,1,false,false))
 assert(AI.priority("Minion",9,.1,false,false)>AI.priority("Hero",39,1,false,false))
@@ -43,8 +49,11 @@ for i,hero in AI.heroes do
 	assert(not table.find(ids,team))
 	assert(Combat.Profiles[hero.hero].MaxTargets==1)
 	local profile = Rules.new()
-	Learning.apply(profile.Learned,hero.hero,if i==1 then 1 else Config.MaxLevel)
-	assert(profile.Learned[hero.spell]>0)
+	profile.Level=if i==1 then 1 else Config.MaxLevel
+	Learning.apply(profile.Learned,hero.hero,profile.Level)
+	local ready=false
+	for _,id in hero.spells do ready=ready or Learning.unlocked(hero.hero,id,profile.Level) end
+	assert(ready and #hero.spells>1)
 	for _,item in Items.Builds[hero.hero][1].Items do
 		assert(not Rules.purchaseReason(profile,Config.MaxGold,item,100,100))
 		Rules.equip(profile.Owned,item)

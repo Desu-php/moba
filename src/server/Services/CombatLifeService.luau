@@ -60,9 +60,10 @@ function LifeService.Record(attacker: Model, victim: Model)
  -- Only a confirmed lethal hit pays. Expiry, recalls, copied health and despawn never do.
  if victim:GetAttribute("EntityKind")=="Summon" then
   local hp=victim:FindFirstChildOfClass("Humanoid")
-  if player and hp and hp.Health<=0 and victim:GetAttribute("SummonOwner") and not victim:GetAttribute("BountyClaimed") then
+  local botId=attacker:GetAttribute("TrainingBotId")
+  if (player or (typeof(botId)=="number" and workspace:GetAttribute("TrainingSize"))) and hp and hp.Health<=0 and victim:GetAttribute("SummonOwner") and not victim:GetAttribute("BountyClaimed") then
    victim:SetAttribute("BountyClaimed",true)
-   LifeService.SummonKilled:Fire(player,victim)
+   LifeService.SummonKilled:Fire(player,victim,botId)
   end
   return
  end

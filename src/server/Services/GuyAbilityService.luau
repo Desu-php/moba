@@ -120,16 +120,16 @@ local function openGate(f,session,gate,current,saved)
   end
  end)
 end
-local function nunchaku(p,m,start,bonus,finish,current)
+local function nunchaku(m,start,bonus,finish,current)
  m:SetAttribute("GuyNunchakuStart",start)
  m:SetAttribute("GuyNunchakuBonus",bonus)
  m:SetAttribute("GuyNunchakuUntil",finish)
- Stats.RecalculateStats(p)
+ Stats.RecalculateModel(m)
  task.delay(math.max(0,finish-clock()),function()
   if current() and m:GetAttribute("GuyNunchakuStart")==start then
    m:SetAttribute("GuyNunchakuBonus",nil)
    m:SetAttribute("GuyNunchakuUntil",nil)
-   Stats.RecalculateStats(p)
+   Stats.RecalculateModel(m)
   end
  end)
 end
@@ -145,7 +145,7 @@ function Guy.Resume(p,f,saved)
  active[m]=f.humanoid.Died:Once(function() clear(m) end)
  passiveReady[m]=saved.passive
  if saved.gate and saved.finish>clock() then openGate(f,Resource.Get(p),saved.gate,current,saved) end
- if saved.bonus and saved.untilAt and saved.untilAt>clock() then nunchaku(p,m,saved.start,saved.bonus,saved.untilAt,current) end
+ if saved.bonus and saved.untilAt and saved.untilAt>clock() then nunchaku(m,saved.start,saved.bonus,saved.untilAt,current) end
 end
 local function valid(m,enemy)
  local kind=enemy:GetAttribute("EntityKind")
@@ -173,7 +173,7 @@ local function dash(f,goal,duration,height,allowed)
  return true
 end
 function Guy.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
- if bot and (player or id~=bot.spec.spell or bot.spec.spell~="GuySenpu" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ if bot and (player or not table.find(bot.spec.spells,id) or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
  local m=if bot then bot.model else player.Character
  local profile=if bot then bot.profile else Progress.Get(player)
  local session=if bot then bot else Resource.Get(player)
@@ -220,7 +220,7 @@ function Guy.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
    (enemy:GetAttribute("LifeId")==enemyLife and valid(m,enemy) and Targets.Visible(m,enemy,f.root.Position,enemy.HumanoidRootPart.Position)))
  end
  if not active[m] then active[m]=f.humanoid.Died:Once(function() clear(m) end) end
- session.pool.mana-=mana;session.nextPublish=0
+ if not Resource.Pay(session,mana,bot) then return false,"Mana" end
  if not advance then
   local cd=if id=="GuyNingame" and rank>=6 then 150 else spell.cd
   m:SetAttribute("Ready_"..id,if free then now else now+cooldown(m,now,cd))
@@ -261,7 +261,7 @@ function Guy.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
   end
  end
  if id=="GuyNunchaku" then
-  nunchaku(player,m,now,.05+.05*rank,now+({15,16,17,18,20})[rank],current)
+  nunchaku(m,now,.05+.05*rank,now+({15,16,17,18,20})[rank],current)
  elseif id=="GuyNingame" then
   task.delay(.45,function()
    if allowed() then Ningame.spawn(m,player,rank,current) end
@@ -395,7 +395,7 @@ function Guy.Start()
  function(f,target)
   local m=f.character
   local player=Players:GetPlayerFromCharacter(m)
-  local p=player and Progress.Get(player)
+  local p=if player then Progress.Get(player) else Stats.BotProfile(m)
   local now=clock()
   if not p or not valid(m,target) or (passiveReady[m] or 0)>now then return end
   local rank=p.Learned.GuyTaijutsu or 0
@@ -403,7 +403,7 @@ function Guy.Start()
   local proc=D.passive(math.random(100),rank,nunchaku)
   passiveReady[m]=now+.4
   if proc=="Taijutsu" then
-   Field.hit(m,target,Stats.Get(player).Strength+rank*math.random(1,2)*5,0,true)
+   Field.hit(m,target,Stats.GetForModel(m).Strength+rank*math.random(1,2)*5,0,true)
   elseif proc=="Flurry" then
    passiveReady[m]=now+2.4
    voice(m,"GuyFlurry")

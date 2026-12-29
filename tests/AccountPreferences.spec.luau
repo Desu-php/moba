@@ -11,6 +11,7 @@ for hero,builds in Builds do
 	for _,build in builds do set("Build",hero,build.Id) end
 end
 local settings:{[string]:any}={
+	TutorialSingleLane="Completed",TutorialArena="Skipped",
 	MeleePriority="Percent",MeleeHeroLockOnly=false,MeleeAutoApproach=false,MeleeForceFollow=false,
 	MeleeButtonSize="Small",MeleeButtonHeight="High",MeleeSwipeScale=.75,
 }
@@ -24,6 +25,10 @@ local fresh=Preferences.migrate(p)
 assert(fresh.favoriteHero=="Madara")
 assert(fresh.builds.Madara==p.builds.Madara)
 for key,value in settings do assert(fresh.settings[key]==value) end
+assert(not Preferences.apply(fresh,"TutorialSingleLane","","Skipped"))
+assert(Preferences.apply(fresh,"TutorialArena","","Completed"))
+assert(not Preferences.apply(fresh,"TutorialArena","","Bogus"))
+assert(not Preferences.apply(fresh,"TutorialClassic","","Completed"))
 assert(fresh.loadouts.Madara.Pin1=="DragonFlames")
 assert((fresh.loadouts.Nagato.Favorites :: any)["2"].id=="KyuinShield")
 assert((fresh.loadouts.Nagato.Favorites :: any)["1"]==nil)
@@ -54,4 +59,4 @@ for _,v in bad do
 	Preferences.migrate(v)
 end
 assert(Preferences.migrate(nil).favoriteHero=="")
-print("PASS AccountPreferences: hero, builds, 7 settings, pins, slots, malformed inputs, migration, per-hero reset")
+print("PASS AccountPreferences: hero, builds, controls, per-mode tutorials, pins, slots, migration, per-hero reset")

@@ -109,13 +109,13 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
   changed()
   return legendary
  end
- local function take(p:Player?,d:Drop,now:number,m:Model,botProfile:any?)
+ local function take(p:Player?,d:Drop,now:number,m:Model,botProfile:any?):boolean
   local uid=if p then p.UserId else m:GetAttribute("TrainingBotId") :: number
   local row=board[uid]
   local profile=if p then Progress.Get(p) else botProfile
-  if not row or not profile or d.expires<=now or not drops[d.node] then return end
+  if not row or not profile or d.expires<=now or not drops[d.node] then return false end
   local slot=held[uid]
-  if slot and (slot.id==d.id or slot.profile~=profile or slot.model~=m) then return end
+  if slot and (slot.id==d.id or slot.profile~=profile or slot.model~=m) then return false end
   local pos=d.node.Value
   local token=d.node.Name
   remove(d)
@@ -129,8 +129,15 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
   m:SetAttribute("ArenaGearRegen",items[d.id].RegenBonus)
   Effects.attachArena(m,d.memory)
   m:SetAttribute("ArenaShield",nil)
-  if p then Progress.Publish(p);Stats.RecalculateStats(p) end
+  if p then
+   Progress.Publish(p)
+   Stats.RecalculateStats(p)
+   if slot and workspace:GetAttribute("TrainingSize") then
+    p:SetAttribute("TrainingObjective",((p:GetAttribute("TrainingObjective") or 0)::number)+1)
+   end
+  end
   changed()
+  return true
  end
  function session.auto(p:Player?,m:Model,pos:Vector3,now:number,botProfile:any?):boolean
   local uid=if p then p.UserId else m:GetAttribute("TrainingBotId") :: number
@@ -141,22 +148,26 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
    local dist=(node.Value-pos).Magnitude
    if dist<=distance then best=d;distance=dist end
   end
-  if best then take(p,best,now,m,botProfile) end
-  return held[uid]~=nil
+  return best~=nil and take(p,best,now,m,botProfile)
  end
- exchange.OnServerEvent:Connect(function(p:Player,node:unknown,expected:unknown,round:unknown)
-  local uid=p.UserId
-  local now=workspace:GetServerTimeNow()
+ -- Human input and bot decisions commit through the same exchange gate.
+ function session.exchange(p:Player?,m:Model,node:unknown,expected:unknown,round:unknown,now:number,botProfile:any?):boolean
+  local uid=if p then p.UserId else m:GetAttribute("TrainingBotId") :: number
   if closed or now>=finish or match.phase~="InProgress" or round~=match.roundId
-   or now<(nextSwap[uid] or 0) or typeof(node)~="Instance" or not node:IsA("Vector3Value") then return end
+   or now<(nextSwap[uid] or 0) or typeof(node)~="Instance" or not node:IsA("Vector3Value") then return false end
   nextSwap[uid]=now+.25
-  local d,slot,m=drops[node],held[uid],p.Character
-  if not d or not slot or expected~=slot.id or not m or not L.canTake(m) or m:GetAttribute("RoundId")~=round then return end
+  local d,slot=drops[node],held[uid]
+  if not d or not slot or expected~=slot.id or not L.canTake(m) or m:GetAttribute("RoundId")~=round then return false end
   local hp=m:FindFirstChildOfClass("Humanoid")
   local root=m:FindFirstChild("HumanoidRootPart")
   if hp and hp.Health>0 and root and root:IsA("BasePart") and (root.Position-node.Value).Magnitude<=L.Reach then
-   take(p,d,now,m)
+   return take(p,d,now,m,botProfile)
   end
+  return false
+ end
+ exchange.OnServerEvent:Connect(function(p:Player,node:unknown,expected:unknown,round:unknown)
+  local m=p.Character
+  if m then session.exchange(p,m,node,expected,round,workspace:GetServerTimeNow(),nil) end
  end)
  function session.step(now:number,zone:number)
   local waiting=0

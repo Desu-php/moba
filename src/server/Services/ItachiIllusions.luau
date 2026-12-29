@@ -5,18 +5,13 @@ local Players=game:GetService("Players")
 local Field=require(script.Parent.KakashiField)
 local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
-local Resource=require(script.Parent.NarutoAbilityService)
+local Mana=require(script.Parent.HeroMana)
 local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
 local Reach=require(game.ReplicatedStorage.Shared.Combat.AbilityReach)
 local I={}
 local now=function() return workspace:GetServerTimeNow() end
 local loops={}
 local holds={}
-local function drain(target,n)
- local p=Players:GetPlayerFromCharacter(target)
- local s=p and Resource.Get(p)
- if s then s.pool.mana=math.max(0,s.pool.mana-n);s.nextPublish=0 end
-end
 local function currentHold(target)
  local group=holds[target]
  if group and (group.f.releaseHold~=group.release or Fighters.Get(target)~=group.f) then
@@ -50,11 +45,16 @@ local function endHold(target,token,completed)
  if token.seal then
   local player=Players:GetPlayerFromCharacter(target)
   local spawn=player and player.RespawnLocation
-  if completed and spawn and spawn.Parent and target.Parent and token.owner.current()
+  local home=spawn and spawn.Parent and spawn.CFrame+Vector3.new(0,4,0)
+  -- Arena placement is separate from the lobby's Valley RespawnLocation.
+  if target:GetAttribute("TrainingBotId") or (player and target:GetAttribute("Arena") and workspace:GetAttribute("TrainingSize")) then
+   home=target:GetAttribute("TrainingSpawn")
+  end
+  if completed and typeof(home)=="CFrame" and target.Parent and token.owner.current()
     and target:GetAttribute("LifeId")==token.life and target:GetAttribute("RoundId")==token.round
     and target:FindFirstChild("HumanoidRootPart") and target:FindFirstChildOfClass("Humanoid")
     and target.Humanoid.Health>0 and not target:GetAttribute("ObitoRealm") then
-   target:PivotTo(spawn.CFrame+Vector3.new(0,4,0))
+   target:PivotTo(home)
    target.HumanoidRootPart.AssemblyLinearVelocity=Vector3.zero
    target.HumanoidRootPart.AssemblyAngularVelocity=Vector3.zero
   end
@@ -152,9 +152,7 @@ function I.cast(s,id,t,int,source)
    end
    local duration=D.loopSeconds(moving,token.attacks)
    local hp=f.humanoid.Health
-   local player=Players:GetPlayerFromCharacter(t)
-   local pool=player and Resource.Get(player)
-   local mana=pool and pool.pool.mana
+   local mana=Mana.read(t)
    if duration>0 then
     token.hold=hold(s,t,duration)
     if not token.hold then removeLoop(t,token);return end
@@ -167,7 +165,7 @@ function I.cast(s,id,t,int,source)
      end
      if i<=duration then
       f.humanoid.Health=math.min(hp,f.humanoid.MaxHealth)
-      if pool and Resource.Get(player)==pool then pool.pool.mana=math.min(mana,pool.pool.maximum);pool.nextPublish=0 end
+      if mana then Mana.restore(t,mana) end
      end
     end
    end
@@ -203,7 +201,7 @@ function I.cast(s,id,t,int,source)
    for i=1,math.round(seconds/D.PaperTick) do
     task.wait(math.max(0,begin+i*D.PaperTick-now()))
     if not valid() or not holding(t,token) then break end
-    drain(t,5)
+    Mana.drain(t,5)
    end
    endHold(t,token)
   end)
@@ -214,12 +212,12 @@ function I.cast(s,id,t,int,source)
   if not sleep then return end
   pulse(id,duration)
   if id=="ItachiBind" then
-   drain(t,80)
+   Mana.drain(t,80)
   elseif id=="ItachiDark" then
    task.spawn(function()
     for i=1,3 do
      if not valid() or f.sleep~=sleep then return end
-     drain(t,20);task.wait(.95)
+     Mana.drain(t,20);task.wait(.95)
     end
     if valid() and f.sleep==sleep then sleep.wakeSlowDuration=6 end
    end)

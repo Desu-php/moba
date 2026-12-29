@@ -12,6 +12,7 @@ local Targeting = require(script.Parent.AbilityTargeting)
 local CombatInput = require(script.Parent.InputController)
 local Rounds = require(script.Parent.RoundController)
 local Throw = require(script.Parent.ItemThrowInput)
+local Lesson = require(script.Parent.TrainingLesson)
 local player = Players.LocalPlayer
 local Skills = {}
 export type Choice = Loadout.Choice
@@ -223,7 +224,10 @@ local function release(input:InputObject)
 	move(g,os.clock())
 	if held~=g then return end
 	clear()
-	if g.cancel then return end
+	if g.cancel then
+		if not g.status[g.index].reason and aimId(g.choices[g.index]) then Lesson.observe("Cancel") end
+		return
+	end
 	local choice=g.choices[g.index]
 	local current,book=g.resolve()
 	local live=current[g.index]
@@ -278,7 +282,10 @@ function Skills.mount(gui:ScreenGui)
 	screen=gui
 	view=Branch.new(screen)
 	view.cancel.Activated:Connect(function()
-		if not held then Abilities.CancelCloneCommand() end
+		if not held then
+			if Abilities.SelectedAbility() or Throw.selected() then Lesson.observe("Cancel") end
+			Abilities.CancelCloneCommand()
+		end
 	end)
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		clear()

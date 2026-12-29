@@ -88,9 +88,14 @@ local function combat(m:Model,now:number)
  end
 end
 
+-- Training heroes share equipment and cooldowns but have no Player or HUD folder.
+local botProfile: (Model)->Rules.Profile? = function() return nil end
+function Effects.bindBotProfile(read: (Model)->Rules.Profile?)
+ botProfile=read
+end
 local function owner(model: Model, id: string): (Rules.Profile?, Player?)
  local player = Players:GetPlayerFromCharacter(model)
- local profile = if player then Progress.Get(player) else nil
+ local profile = if player then Progress.Get(player) else botProfile(model)
  if not profile or not profile.Owned[id] then return nil, nil end
  return profile, player
 end
@@ -98,11 +103,11 @@ end
 -- ReadyAt belongs to the round profile and survives selling, buying again and respawn.
 function Effects.startCooldown(model: Model, id: string, now: number): boolean
  local profile, player = owner(model, id)
- if not profile or not player or (profile.ReadyAt[id] or 0) > now then return false end
+ if not profile or (profile.ReadyAt[id] or 0) > now then return false end
  local cooldown = assert(Items[id].ActiveCooldown or Items[id].PassiveCooldown)
  profile.ReadyAt[id] = now + cooldown
  profile.RefundUntil[id] = 0
- local folder = Progress.GetFolder(player)
+ local folder = if player then Progress.GetFolder(player) else nil
  if folder then
   folder:SetAttribute("Ready_"..id, now + cooldown)
   folder:SetAttribute("RefundUntil_"..id, 0)

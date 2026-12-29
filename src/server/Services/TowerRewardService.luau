@@ -7,6 +7,10 @@ local Economy = require(script.Parent.EconomyService)
 local Teams = require(script.Parent.TeamService)
 local Structures = require(script.Parent.StructureService)
 local Reward = {}
+local payTraining: ((string,number)->())? = nil
+function Reward.bindTraining(pay: (string,number)->())
+	payTraining=pay
+end
 local ledger: { [Model]: Rules.State } = setmetatable({}, { __mode = "k" })
 local ledgerRound = 0
 -- Called synchronously after confirmed damage, before a same-frame core kill can finish the match.
@@ -21,6 +25,7 @@ function Reward.Confirmed(attacker: Model, target: Model)
 	local state = ledger[target]
 	if not state then state = Rules.new(); Rules.destroy(state); ledger[target] = state end
 	if not Rules.claimReward(state, attackingTeam ~= record.teamId) then return end
+	if payTraining and workspace:GetAttribute("TrainingSize") then payTraining(attackingTeam,Config.TeamGold) end
 	for _, player in Players:GetPlayers() do
 		if Rules.recipient(attackingTeam, tostring(player:GetAttribute("TeamId")), player.Parent == Players,
 			Economy.IsEligible(player), player:GetAttribute("Eliminated") == true) then

@@ -4389,6 +4389,7 @@ local SasukeRules=require(Shared.Abilities.SasukeRules)
 local Kit=require(Shared.Abilities.SimpleAbilityKit)
 local VFX = require(script.Parent.AbilityVFXController)
 local Rounds = require(script.Parent.RoundController)
+local Lesson = require(script.Parent.TrainingLesson)
 local Gama=require(Shared.Abilities.GamakichiState)
 local KcmRasengan=require(Shared.Abilities.KcmRasenganRules)
 local Extras=require(Shared.Abilities.NarutoExtraCatalog)
@@ -5229,6 +5230,7 @@ function Controller.Start()
 		if message.kind == "DamageFeedback" then Feedback.DamageFeedback(message); return end
 		if message.kind ~= "Result" then VFX.Event(message); return end
 		if message.character ~= Players.LocalPlayer.Character or message.requestId ~= pendingId then return end
+		if message.accepted then Lesson.observe("Cast") end
 		if message.accepted and typeof(message.direction) == "Vector3" then
 			Camera.FaceCast(message.character, message.direction)
 		end
@@ -5251,7 +5253,7 @@ function Controller.Start()
  end)
  Input.InputBegan:Connect(function(input,processed)
   if input.KeyCode==Enum.KeyCode.Escape or input.UserInputType==Enum.UserInputType.MouseButton2 then clearUpgrades() end
-  if selectingCommand and input.KeyCode==Enum.KeyCode.Escape then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
+  if selectingCommand and input.KeyCode==Enum.KeyCode.Escape then Lesson.observe("Cancel");Controller.CancelCloneCommand();Controller.Changed:Fire();return end
   if processed or Input:GetFocusedTextBox() or Gui.MenuIsOpen then return end
   -- CameraController owns the entire drag/tap sequence while choosing the exit.
   if selectingCommand=="ObitoTravel" and input.UserInputType~=Enum.UserInputType.MouseButton2 then return end
@@ -5264,7 +5266,7 @@ function Controller.Start()
    return
   end
   if selectingCommand then
-   if input.UserInputType==Enum.UserInputType.MouseButton2 then Controller.CancelCloneCommand();Controller.Changed:Fire();return end
+   if input.UserInputType==Enum.UserInputType.MouseButton2 then Lesson.observe("Cancel");Controller.CancelCloneCommand();Controller.Changed:Fire();return end
    if input.UserInputType==Enum.UserInputType.MouseButton1 then
     if not Pointer.worldClick(processed,input.Position) then return end
     Controller.ConfirmTarget()
@@ -6369,6 +6371,7 @@ local Targeting = require(script.Parent.AbilityTargeting)
 local CombatInput = require(script.Parent.InputController)
 local Rounds = require(script.Parent.RoundController)
 local Throw = require(script.Parent.ItemThrowInput)
+local Lesson = require(script.Parent.TrainingLesson)
 local player = Players.LocalPlayer
 local Skills = {}
 export type Choice = Loadout.Choice
@@ -6580,7 +6583,10 @@ local function release(input:InputObject)
 	move(g,os.clock())
 	if held~=g then return end
 	clear()
-	if g.cancel then return end
+	if g.cancel then
+		if not g.status[g.index].reason and aimId(g.choices[g.index]) then Lesson.observe("Cancel") end
+		return
+	end
 	local choice=g.choices[g.index]
 	local current,book=g.resolve()
 	local live=current[g.index]
@@ -6635,7 +6641,10 @@ function Skills.mount(gui:ScreenGui)
 	screen=gui
 	view=Branch.new(screen)
 	view.cancel.Activated:Connect(function()
-		if not held then Abilities.CancelCloneCommand() end
+		if not held then
+			if Abilities.SelectedAbility() or Throw.selected() then Lesson.observe("Cancel") end
+			Abilities.CancelCloneCommand()
+		end
 	end)
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		clear()
@@ -11622,6 +11631,7 @@ local Protocol = require(Shared.Combat.CombatProtocol)
 local Animations = require(script.Parent.AnimationController)
 local VFX = require(script.Parent.VFXController)
 local Rounds = require(script.Parent.RoundController)
+local Lesson = require(script.Parent.TrainingLesson)
 
 type Pending = { id: number, step: number, sentAt: number, startAt: number, played: boolean,
 	endsAt: number, aim: Protocol.Aim, character: Model, onShort: (() -> ())? }
@@ -11744,6 +11754,7 @@ local function onEvent(message: Protocol.Event)
 		if not attack or (seenStarted[character] or 0) >= attack.id then return end
 		seenStarted[character] = attack.id
 		if localCharacter then
+			Lesson.observe("Attack")
 			local predicted = pending
 			noticeUntil = 0
 			-- Use the server clock. A delayed Started packet cannot extend the swing.
@@ -12200,6 +12211,16 @@ local function make(hp: Humanoid, root: BasePart, kind: string, leader: boolean,
 	local mana = bar(gui, "MP", Color3.fromRGB(43, 109, 172), top + h + 1, 5)
 	mana.track.Visible = false
 	local level = if kind == "Hero" and (compact or friendly) then heroBars(gui, health, mana, owned, friendly, compact) else nil
+	if compact and level and hp.Parent and hp.Parent:GetAttribute("TrainingBotId") then
+		-- Reserve space in the same collision row, clear of the arena badge.
+		local width = gui.Size.X.Offset
+		gui.Size = UDim2.fromOffset(width+33,gui.Size.Y.Offset)
+		health.track.Size = UDim2.fromOffset(width-16,health.track.Size.Y.Offset)
+		header.Position,header.Size = UDim2.fromOffset(width+1,1),UDim2.fromOffset(31,12)
+		header.Visible,header.TextScaled,header.TextTruncate = true,true,Enum.TextTruncate.None
+		header.BackgroundColor3,header.BackgroundTransparency = Color3.fromRGB(13,20,30),.12
+		I18n.set(header,"Бот")
+	end
 	local kurama: Bar? = nil
 	if owned and compact then
 		-- The self plate is the only persistent resource display on touch.
@@ -17499,6 +17520,9 @@ function C.Start()
  local confirm=Instance.new("TextButton");confirm.Name="Confirm";confirm.Position=UDim2.fromOffset(862,570);confirm.Size=UDim2.fromOffset(470,54);confirm.BorderSizePixel=0
  confirm.Font=Enum.Font.GothamBold;confirm.TextSize=16;confirm.TextColor3=Color3.fromRGB(18,24,36);confirm.Parent=panel
  local hint=label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,628,992,20,12,muted)
+ local exit=require(script.Parent.TrainingGuide).exitButton(panel,state)
+ exit.Position,exit.Size=UDim2.fromOffset(1160,634),UDim2.fromOffset(172,40)
+ compact(exit,237,270,108,42)
  compact(roster,8,55,344,194)
  compact(details,358,59,322,188)
  compact(name,10,2,302,24,19)
@@ -17552,6 +17576,14 @@ function C.Start()
   end
   local chosen=roundId~=nil and player:GetAttribute("HeroChosenRound")==roundId
   local spectator=player:GetAttribute("Spectating")==true
+  exit.Visible=workspace:GetAttribute("TrainingSize")~=nil and not spectator
+  if touch then
+   local width=if exit.Visible then 220 else 332
+   notice.Size,hint.Size=UDim2.fromOffset(width,34),UDim2.fromOffset(width,31)
+   notice.TextScaled,hint.TextScaled=exit.Visible,exit.Visible
+  else
+   notice.TextScaled,hint.TextScaled=false,false
+  end
   if inDraft() and player:GetAttribute("DraftReadyRound")~=epoch and os.clock()>=mountedAt then
    mountedAt=os.clock()+1
    event:FireServer(nil,roundId,"Ready")
@@ -17705,6 +17737,7 @@ local RunService = game:GetService("RunService")
 local Gui = game:GetService("GuiService")
 local player = game:GetService("Players").LocalPlayer
 local Touch = require(script.Parent.TouchMovement)
+local Lesson = require(script.Parent.TrainingLesson)
 local Targeting = require(script.Parent.AbilityTargeting)
 local Melee = require(script.Parent.MeleeController)
 local Orders = require(game.ReplicatedStorage.Shared.Combat.MeleeOrders)
@@ -17900,7 +17933,9 @@ function InputController.Start()
 				return
 			end
 			local motion, swing = Melee.Motion(Camera.MoveDirection(x,z))
-			player:Move(Camera.ResolveMotion(character, humanoid, motion, swing), false)
+			local resolved = Camera.ResolveMotion(character, humanoid, motion, swing)
+			if (x~=0 or z~=0) and resolved.Magnitude>0 then Lesson.observe("Move") end
+			player:Move(resolved, false)
 		end)
 	end
 	UserInputService.TouchTapInWorld:Connect(function(point, processed)
@@ -17913,7 +17948,10 @@ function InputController.Start()
 		-- A skill/command key interrupts a held attack; it cannot manufacture M1.
 		local key=input.KeyCode.Name
 		if interruptKeys[key] then Melee.Cancel() end
-		if key=="Escape" or input.UserInputType==Enum.UserInputType.MouseButton2 then Throw.cancel(); Melee.Cancel(true) end
+		if key=="Escape" or input.UserInputType==Enum.UserInputType.MouseButton2 then
+			if Throw.selected() then Lesson.observe("Cancel") end
+			Throw.cancel(); Melee.Cancel(true)
+		end
 		if Camera.IsTraveling() or not Camera.CanAim() then
 			return
 		end
@@ -24101,6 +24139,7 @@ function HUD.Start()
 			table.insert(rows,{frame=row,expires=workspace:GetServerTimeNow()+5})
 		end)
 		local arenaHUD=require(script.Parent.ArenaHUD).mount(state)
+		local trainingGuide=require(script.Parent.TrainingGuide).mount(state)
 		local nextUpdate=0
 		RunService.Heartbeat:Connect(function()
 			local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.2
@@ -24114,6 +24153,7 @@ function HUD.Start()
 			gui.Enabled=playing and phase=="InProgress"
 			-- Teardown must run even if the user returned directly to the village.
 			arenaHUD(gui.Enabled and arena,now)
+			trainingGuide(gui.Enabled,now)
 			results(playing and phase=="Finished",now)
 			if not gui.Enabled then return end
 			local returnAt=state:GetAttribute("OpponentEnds")
@@ -50726,6 +50766,234 @@ return Account
 ]]></ProtectedString>
 </Properties>
 </Item>
+<Item class="ModuleScript" referent="RBX511E61FEED053C490F693C06B38AA819">
+<Properties>
+<string name="Name">TrainingGuide</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- UI only. The existing controllers report what the player actually did.
+local Input = game:GetService("UserInputService")
+local player = game:GetService("Players").LocalPlayer
+local I18n = require(script.Parent.Parent.Localization)
+local View = require(script.Parent.MobaHUDView)
+local Settings = require(script.Parent.AccountSettings)
+local Lesson = require(script.Parent.TrainingLesson)
+local Progression = require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityProgression)
+local xy = UDim2.fromOffset
+local Guide = {}
+local firstAimed: {[string]:string} = {Neji="NejiPalm", Zabuza="ZabuzaPrison", Nagato="BanshoTenin"}
+
+local function instruction(action: Lesson.Action, touch: boolean, arena: boolean): string
+	if action=="Move" then
+		return if touch then "Для движения потяни стик слева." else "Двигайся клавишами W A S D."
+	elseif action=="Attack" then
+		return if touch then "Подойди к врагу и нажми кнопку атаки справа." else "Атакуй врага левой кнопкой мыши."
+	elseif action=="Cancel" then
+		-- Some kits start with self casts only. An aimed shop item shares the
+		-- same pointer and cancel controls and can be used before leveling up.
+		local hero = tostring(player:GetAttribute("HeroId"))
+		local stats = player:FindFirstChild("HeroState")
+		local level = if stats then (stats:GetAttribute("Level") or 1) :: number else 1
+		local model = player.Character
+		local selected = player:GetAttribute("SelectingItem") or player:GetAttribute("SelectingCloneTarget") or player:GetAttribute("TouchSkillHeld")
+		if not selected and hero=="OrangeNinja" and Progression.unlocked(hero,"KcmDash",level)
+			and model and not model:GetAttribute("KcmActive") and not model:GetAttribute("KuramaActive") then
+			return "Включи KCM для прицельного рывка."
+		end
+		if not selected and not arena and ((firstAimed[hero] and not Progression.unlocked(hero,firstAimed[hero],level))
+			or (hero=="OrangeNinja" and not Progression.unlocked(hero,"KcmDash",level))) then
+			return "Пока нет прицела, купи метательный сюрикен и выбери его в инвентаре."
+		end
+		if player:GetAttribute("SelectingItem") then
+			return if touch then "Коснись ×, чтобы отменить бросок." else "Прицелься и отмени бросок правой кнопкой мыши."
+		end
+		return if touch then "Потяни от кнопки направленной техники. Для отмены отпусти над ×."
+			else "Выбери направленную технику и прицелься. Правая кнопка мыши отменяет прицел."
+	elseif action=="Cast" then
+		return if touch then "Коснись техники или прицелься и отпусти палец."
+			else "Выбери технику. Если появился прицел, нажми левую кнопку мыши."
+	end
+	return if arena then "Подбери артефакт. Подойди к другому и нажми «Заменить»."
+		else "Проведи крипов к башне врага. Если башен нет, иди к трону."
+end
+
+local function button(parent: Instance,name: string,caption: string): TextButton
+	local b = Instance.new("TextButton")
+	b.Name,b.BorderSizePixel,b.AutoButtonColor = name,0,true
+	b.Font,b.TextScaled,b.TextColor3 = Enum.Font.GothamBold,true,View.Text
+	b.BackgroundColor3 = View.Card
+	local padding = Instance.new("UIPadding",b)
+	padding.PaddingLeft,padding.PaddingRight = UDim.new(0,5),UDim.new(0,5)
+	Instance.new("UITextSizeConstraint",b).MaxTextSize = 14
+	View.round(b,7)
+	View.rim(b,View.Brass,1).Transparency = .45
+	I18n.set(b,caption)
+	b.Parent = parent
+	return b
+end
+
+function Guide.exitButton(parent: Instance,state: Instance): TextButton
+	local exit = button(parent,"ExitTraining","В деревню")
+	exit.Activated:Connect(function()
+		if player:GetAttribute("InVillage") or not workspace:GetAttribute("TrainingSize") then return end
+		local remote = state:FindFirstChild("ArenaReturn")
+		if remote and remote:IsA("RemoteEvent") then
+			remote:FireServer("ExitTraining",state:GetAttribute("RoundId"))
+		end
+	end)
+	return exit
+end
+
+function Guide.mount(state: Instance)
+	local gui = Instance.new("ScreenGui")
+	gui.Name,gui.ResetOnSpawn,gui.DisplayOrder,gui.Enabled = "TrainingGuide",false,22,false
+	gui.ScreenInsets,gui.ZIndexBehavior = Enum.ScreenInsets.CoreUISafeInsets,Enum.ZIndexBehavior.Sibling
+	local playerGui = player:WaitForChild("PlayerGui")
+	gui.Parent = playerGui
+	local bar = View.frame(gui,"Lesson",UDim2.new(),UDim2.new())
+	bar.AnchorPoint,bar.BackgroundColor3,bar.BackgroundTransparency = Vector2.new(.5,0),View.Ink,.07
+	View.round(bar,10)
+	View.rim(bar,View.Brass,1)
+	local count = View.label(bar,"Step",xy(32,32),UDim2.new(0,7,.5,-16),13)
+	count.BackgroundColor3,count.BackgroundTransparency,count.TextColor3 = View.Card,0,View.Gold
+	count.Font = Enum.Font.GothamBold
+	View.round(count)
+	View.rim(count,View.Brass,1)
+	View.fit(count,13)
+	local hint = View.label(bar,"Hint",UDim2.new(),xy(45,4),16)
+	hint.TextWrapped = true
+	View.fit(hint,16)
+	local toggle = button(bar,"Toggle","Обучение")
+	toggle.TextColor3 = View.Gold
+	local exit = Guide.exitButton(bar,state)
+	local epoch: number? = nil
+	local manual = false
+	local finishedAt = 0
+	local function objectives(): number
+		return (player:GetAttribute("TrainingObjective") or 0) :: number
+	end
+	local function key(): string?
+		return Lesson.preference(tostring(state:GetAttribute("MatchMode")))
+	end
+	toggle.Activated:Connect(function()
+		local field = key()
+		if not field or not gui.Enabled or epoch~=state:GetAttribute("RoundId") then return end
+		finishedAt = 0
+		manual = true
+		if Lesson.nextStep(objectives()) then
+			Lesson.stop()
+			if player:GetAttribute(field) ~= "Completed" then Settings.set(field,"Skipped") end
+		else
+			Lesson.start(objectives())
+		end
+	end)
+	-- Reuse the shared HUD cadence. An account snapshot may arrive after spawn.
+	return function(playing: boolean,now: number)
+		local field = if playing and workspace:GetAttribute("TrainingSize") and not player:GetAttribute("Spectating") then key() else nil
+		local round = state:GetAttribute("RoundId")
+		if not field or typeof(round)~="number" then
+			if epoch then Lesson.stop();gui.Enabled=false;epoch=nil end
+			return
+		end
+		if epoch ~= round then
+			epoch,manual,finishedAt = round,false,0
+			Lesson.start(objectives())
+		end
+		if not manual and player:GetAttribute(field) then Lesson.stop() end
+		local action,index,total = Lesson.nextStep(objectives())
+		if not action and index==total then
+			Lesson.stop()
+			finishedAt = now+3
+			Settings.set(field,"Completed")
+		end
+		local touch = Input.PreferredInput==Enum.PreferredInput.Touch
+		local arena = field=="TutorialArena"
+		local panel = if arena then playerGui:FindFirstChild("ArenaHUD") else nil
+		local standings = panel and panel:FindFirstChild("Results")
+		local covered = player:GetAttribute("ShopOpen") or player:GetAttribute("StatsOpen")
+			or (standings and standings:IsA("Frame") and standings.Visible)
+		local expanded = not covered and (action~=nil or now<finishedAt)
+		local width = gui.AbsoluteSize.X
+		local compact = touch or width<730
+		local narrow = width<640
+		local portrait = narrow and gui.AbsoluteSize.Y>width
+		local side = if narrow then 66 elseif compact then 76 else 96
+		local height = if touch then (if portrait then 58 else 50) else 46
+		local span = if expanded then math.min(if compact then 404 else 540,width-8,if portrait then width else math.max(310,width-265))
+			else (if covered then side+8 else 2*side+12)
+		local y = if covered then 4 elseif portrait then 148 elseif arena then 52 else 26
+		local lock = player:GetAttribute("MeleeLockBottom")
+		if not covered and touch and typeof(lock)=="number" then
+			-- The lock card uses device insets. Do not add the top bar twice.
+			local targets = playerGui:FindFirstChild("MeleePortraits")
+			local inset = if targets and targets:IsA("ScreenGui") then targets.AbsolutePosition.Y-gui.AbsolutePosition.Y else 0
+			y=math.max(y,lock+inset+4)
+		end
+		bar.Position,bar.Size = UDim2.new(.5,0,0,y),xy(span,height)
+		exit.Position,exit.Size = xy(span-side-4,4),xy(side,height-8)
+		toggle.Position,toggle.Size = xy(span-2*side-8,4),exit.Size
+		hint.Size = xy(math.max(0,span-2*side-59),height-8)
+		count.Visible,hint.Visible,toggle.Visible = expanded,expanded,not covered
+		if expanded then
+			count.Text = if action then index.."/"..total else "✓"
+			I18n.set(hint,if action then instruction(action,touch,arena) else "Обучение пройдено!")
+		end
+		I18n.set(toggle,if action then "Пропустить" else "Обучение")
+		gui.Enabled = true
+	end
+end
+
+return Guide
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX754198A9E23D06797685F446B91D8DFE">
+<Properties>
+<string name="Name">TrainingLesson</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- One local lesson follows the human through respawns. No action here sends
+-- combat commands or awards anything. Record an early success as well, e.g.
+-- a cast on a long cooldown or the wave that destroyed the last tower.
+local Lesson = {}
+export type Action = "Move" | "Attack" | "Cancel" | "Cast" | "Objective"
+local steps: {Action} = {"Move","Attack","Cancel","Cast","Objective"}
+local done: {[string]: boolean} = {}
+local running = false
+local objectiveAtStart = 0
+
+function Lesson.start(objectives: number)
+	table.clear(done)
+	running = true
+	objectiveAtStart = objectives
+end
+
+function Lesson.stop()
+	running = false
+	table.clear(done)
+end
+
+function Lesson.observe(action: Action)
+	if running then done[action] = true end
+end
+
+function Lesson.nextStep(objectives: number): (Action?, number, number)
+	if not running then return nil, 0, #steps end
+	if objectives > objectiveAtStart then done.Objective = true end
+	for index,action in steps do
+		if not done[action] then return action,index,#steps end
+	end
+	return nil,#steps,#steps
+end
+
+function Lesson.preference(mode: string): string?
+	if mode == "SingleLane" then return "TutorialSingleLane" end
+	if mode == "Arena" then return "TutorialArena" end
+	return nil
+end
+
+return table.freeze(Lesson)
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 				<Item class="LocalScript" referent="RBXE1154A9F9CCA47CAA6A73B7B9F27D0B8">
 					<Properties>
@@ -52383,6 +52651,24 @@ return entries
 <ProtectedString name="Source"><![CDATA[--!strict
 -- en|es|pt|fr|de|it|pl|tr|id|vi|th|ja|ko|zh-cn|zh-tw|ar|hi
 local entries: {[string]:string} = {
+	["Бот"] = "Bot|Bot|Bot|Bot|Bot|Bot|Bot|Bot|Bot|Máy|บอต|ボット|봇|机器人|機器人|روبوت|बॉट",
+	["Пропустить"] = "Skip|Omitir|Pular|Passer|Überspringen|Salta|Pomiń|Atla|Lewati|Bỏ qua|ข้าม|スキップ|건너뛰기|跳过|跳過|تخطٍّ|छोड़ें",
+	["Обучение"] = "Tutorial|Tutorial|Tutorial|Tutoriel|Tutorial|Tutorial|Samouczek|Eğitim|Tutorial|Hướng dẫn|ฝึกเล่น|チュートリアル|튜토리얼|教学|教學|التدريب|प्रशिक्षण",
+	["Обучение пройдено!"] = "Tutorial complete!|¡Tutorial completado!|Tutorial concluído!|Tutoriel terminé !|Tutorial geschafft!|Tutorial completato!|Samouczek ukończony!|Eğitim tamamlandı!|Tutorial selesai!|Đã xong hướng dẫn!|ฝึกเล่นสำเร็จ!|チュートリアル完了！|튜토리얼 완료!|教学完成！|教學完成！|اكتمل التدريب!|प्रशिक्षण पूरा हुआ!",
+	["Для движения потяни стик слева."] = "Drag the left stick to move.|Mueve la palanca izquierda para caminar.|Arraste o controle esquerdo para andar.|Fais glisser le stick gauche pour bouger.|Bewege den linken Stick zum Laufen.|Trascina la levetta sinistra per muoverti.|Przesuń lewy drążek, by się poruszyć.|Hareket etmek için soldaki çubuğu sürükle.|Geser stik kiri untuk bergerak.|Kéo cần bên trái để di chuyển.|ลากจอยด้านซ้ายเพื่อเคลื่อนที่|左のスティックを動かして移動しよう。|왼쪽 스틱을 밀어 이동하세요.|拖动左侧摇杆移动。|拖動左側搖桿移動。|اسحب عصا التحكم اليسرى لتتحرك.|चलने के लिए बाईं स्टिक खींचें।",
+	["Двигайся клавишами W A S D."] = "Use W A S D to move.|Muévete con W A S D.|Mova-se com W A S D.|Déplace-toi avec W A S D.|Laufe mit W A S D.|Muoviti con W A S D.|Poruszaj się klawiszami W A S D.|W A S D ile hareket et.|Gunakan W A S D untuk bergerak.|Di chuyển bằng W A S D.|ใช้ปุ่ม W A S D เพื่อเคลื่อนที่|W A S D キーで移動しよう。|W A S D 키로 이동하세요.|按 W A S D 移动。|按 W A S D 移動。|تحرك بمفاتيح W A S D.|चलने के लिए W A S D दबाएँ।",
+	["Подойди к врагу и нажми кнопку атаки справа."] = "Get close to an enemy and tap Attack on the right.|Acércate a un enemigo y pulsa Atacar a la derecha.|Aproxime-se do inimigo e toque no ataque à direita.|Approche d’un ennemi et touche l’attaque à droite.|Geh zum Gegner und tippe rechts auf Angriff.|Avvicinati al nemico e tocca l’attacco a destra.|Podejdź do wroga i dotknij przycisku ataku po prawej.|Düşmana yaklaş ve sağdaki saldırı tuşuna dokun.|Dekati musuh dan ketuk tombol serang di kanan.|Đến gần địch và chạm nút tấn công bên phải.|เข้าใกล้ศัตรูแล้วแตะปุ่มโจมตีทางขวา|敵に近づいて右の攻撃ボタンをタップしよう。|적에게 다가가 오른쪽 공격 버튼을 누르세요.|靠近敌人，点击右侧的攻击按钮。|靠近敵人，點選右側的攻擊按鈕。|اقترب من خصم واضغط زر الهجوم على اليمين.|दुश्मन के पास जाएँ और दाएँ हमले का बटन दबाएँ।",
+	["Атакуй врага левой кнопкой мыши."] = "Left-click an enemy to attack.|Haz clic izquierdo en un enemigo para atacar.|Clique no inimigo com o botão esquerdo para atacar.|Fais un clic gauche sur un ennemi pour l’attaquer.|Greife einen Gegner per Linksklick an.|Fai clic sinistro su un nemico per attaccare.|Kliknij wroga lewym przyciskiem, by zaatakować.|Saldırmak için düşmana sol tıkla.|Klik kiri musuh untuk menyerang.|Nhấp chuột trái vào địch để tấn công.|คลิกซ้ายที่ศัตรูเพื่อโจมตี|敵を左クリックして攻撃しよう。|적을 왼쪽 클릭해 공격하세요.|左键点击敌人进行攻击。|左鍵點選敵人進行攻擊。|انقر على العدو بالزر الأيسر للهجوم.|हमला करने के लिए दुश्मन पर बायाँ क्लिक करें।",
+	["Включи KCM для прицельного рывка."] = "Activate KCM to aim a dash.|Activa KCM para apuntar el impulso.|Ative KCM para mirar o avanço.|Active KCM pour viser une ruée.|Aktiviere KCM für einen gezielten Vorstoß.|Attiva KCM per mirare con lo scatto.|Włącz KCM, by wycelować doskok.|Yönlü atılma için KCM modunu aç.|Aktifkan KCM untuk membidik terjangan.|Bật KCM để ngắm hướng lướt.|เปิด KCM เพื่อเล็งทิศพุ่ง|KCMを発動して突進の方向を狙おう。|KCM을 켜서 돌진 방향을 조준하세요.|开启 KCM，瞄准冲刺方向。|開啟 KCM，瞄準衝刺方向。|فعّل KCM لتحديد اتجاه الاندفاع.|निशाना लगाकर झपटने के लिए KCM चालू करें।",
+	["Пока нет прицела, купи метательный сюрикен и выбери его в инвентаре."] = "No aimed skill yet? Buy a throwing shuriken and select it in your bag.|¿Aún no puedes apuntar? Compra un shuriken y elígelo en la bolsa.|Sem técnica de mira? Compre uma shuriken e selecione-a na bolsa.|Pas encore de visée ? Achète un shuriken et sélectionne-le dans ton sac.|Noch kein Zielen? Kaufe einen Wurfstern und wähle ihn im Inventar.|Non puoi ancora mirare? Compra uno shuriken e selezionalo nella borsa.|Nie masz czym celować? Kup shuriken i wybierz go w ekwipunku.|Nişan alamıyor musun? Şuriken al ve çantandan seç.|Belum punya jurus terarah? Beli shuriken dan pilih di tas.|Chưa có chiêu ngắm? Mua phi tiêu và chọn trong túi.|ยังไม่มีสกิลเล็งใช่ไหม ซื้อดาวกระจายแล้วเลือกในกระเป๋า|狙える技がない時は手裏剣を買い、持ち物から選ぼう。|조준 기술이 없다면 수리검을 사서 가방에서 선택하세요.|还没有瞄准技能？购买手里剑并在背包中选中它。|還沒有瞄準技能？購買手裏劍並在背包中選取它。|لا تملك مهارة تصويب بعد؟ اشترِ نجمة رمي واخترها من الحقيبة.|अभी निशाना नहीं लगा सकते? शूरिकेन खरीदें और बैग से चुनें।",
+	["Коснись ×, чтобы отменить бросок."] = "Tap × to cancel the throw.|Toca × para cancelar el lanzamiento.|Toque em × para cancelar o arremesso.|Touche × pour annuler le lancer.|Tippe zum Abbrechen des Wurfs auf ×.|Tocca × per annullare il lancio.|Dotknij ×, by anulować rzut.|Atışı iptal etmek için × düğmesine dokun.|Ketuk × untuk membatalkan lemparan.|Chạm × để hủy ném.|แตะ × เพื่อยกเลิกการขว้าง|× をタップして投げるのをやめよう。|×를 눌러 던지기를 취소하세요.|点击 × 取消投掷。|點選 × 取消投擲。|اضغط × لإلغاء الرمية.|फेंकना रद्द करने के लिए × दबाएँ।",
+	["Потяни от кнопки направленной техники. Для отмены отпусти над ×."] = "Drag from an aimed skill to target it. Release over × to cancel.|Arrastra desde una técnica para apuntar. Suelta sobre × para cancelar.|Arraste o botão da técnica para mirar. Solte sobre × para cancelar.|Glisse depuis une technique pour viser. Relâche sur × pour annuler.|Ziehe von der Technik zum Zielen. Lasse zum Abbrechen über × los.|Trascina dalla tecnica per mirare. Rilascia su × per annullare.|Przeciągnij od przycisku techniki, by celować. Puść nad ×, by anulować.|Nişan almak için teknikten sürükle. İptal için × üzerinde bırak.|Seret dari tombol jurus untuk membidik. Lepas di atas × untuk batal.|Kéo từ nút chiêu để ngắm. Thả trên × để hủy.|ลากจากปุ่มสกิลเพื่อเล็ง ปล่อยที่ × เพื่อยกเลิก|技のボタンからドラッグして狙い、×の上で離してキャンセル。|기술 버튼에서 드래그해 조준하고 × 위에서 놓아 취소하세요.|从技能按钮拖动瞄准，在 × 上松开取消。|從技能按鈕拖曳瞄準，在 × 上放開取消。|اسحب من زر المهارة للتصويب. ارفع إصبعك فوق × للإلغاء.|निशाना लगाने के लिए कौशल बटन खींचें। रद्द करने के लिए × पर छोड़ें।",
+	["Выбери направленную технику и прицелься. Правая кнопка мыши отменяет прицел."] = "Select an aimed skill and aim. Right-click to cancel.|Elige una técnica y apunta. Haz clic derecho para cancelar.|Escolha uma técnica e mire. Clique com o botão direito para cancelar.|Choisis une technique et vise. Clic droit pour annuler.|Wähle eine gerichtete Technik und ziele. Rechtsklick bricht ab.|Scegli una tecnica e mira. Clic destro per annullare.|Wybierz technikę i wyceluj. Prawy przycisk anuluje celowanie.|Yönlü teknik seç ve nişan al. İptal için sağ tıkla.|Pilih jurus terarah dan bidik. Klik kanan untuk batal.|Chọn chiêu định hướng và ngắm. Nhấp chuột phải để hủy.|เลือกสกิลกำหนดทิศแล้วเล็ง คลิกขวาเพื่อยกเลิก|方向指定の技を選んで狙おう。右クリックでキャンセル。|방향 지정 기술로 조준하세요. 우클릭하면 취소합니다.|选择指向技能并瞄准，右键取消。|選取指向技能並瞄準，右鍵取消。|اختر مهارة موجهة وصوّب. انقر بالزر الأيمن للإلغاء.|दिशा वाला कौशल चुनकर निशाना लगाएँ। दायाँ क्लिक करके रद्द करें।",
+	["Прицелься и отмени бросок правой кнопкой мыши."] = "Aim and right-click to cancel the throw.|Apunta y usa el clic derecho para cancelar el lanzamiento.|Mire e clique com o botão direito para cancelar o arremesso.|Vise et fais un clic droit pour annuler le lancer.|Ziele und brich den Wurf per Rechtsklick ab.|Mira e fai clic destro per annullare il lancio.|Wyceluj i kliknij prawym przyciskiem, by anulować rzut.|Nişan al ve atışı iptal etmek için sağ tıkla.|Bidik dan klik kanan untuk membatalkan lemparan.|Ngắm rồi nhấp chuột phải để hủy ném.|เล็งแล้วคลิกขวาเพื่อยกเลิกการขว้าง|狙いをつけ、右クリックで投げるのをやめよう。|조준하고 우클릭해 던지기를 취소하세요.|瞄准后右键取消投掷。|瞄準後右鍵取消投擲。|صوّب ثم انقر بالزر الأيمن لإلغاء الرمية.|निशाना लगाकर दायाँ क्लिक करें और फेंकना रद्द करें।",
+	["Коснись техники или прицелься и отпусти палец."] = "Tap a skill or aim and release to cast it.|Toca una técnica o apunta y suelta para usarla.|Toque na técnica ou mire e solte para usá-la.|Touche une technique ou vise et relâche pour la lancer.|Tippe auf eine Technik oder ziele und lass los.|Tocca una tecnica o mira e rilascia per usarla.|Dotknij techniki lub wyceluj i puść, by jej użyć.|Tekniğe dokun veya nişan alıp bırak.|Ketuk jurus atau bidik lalu lepaskan untuk memakainya.|Chạm một chiêu hoặc ngắm rồi thả để dùng.|แตะสกิลหรือเล็งแล้วปล่อยเพื่อใช้|技をタップするか、狙いをつけて指を離そう。|기술을 누르거나 조준 후 손을 떼서 사용하세요.|点击技能，或瞄准后松开施放。|點選技能，或瞄準後放開施放。|اضغط المهارة أو صوّب وارفع إصبعك لتنفيذها.|कौशल दबाएँ या निशाना लगाकर उँगली छोड़ें।",
+	["Выбери технику. Если появился прицел, нажми левую кнопку мыши."] = "Select a skill. If a reticle appears, left-click to cast.|Elige una técnica. Si aparece la mira, haz clic izquierdo.|Escolha uma técnica. Se aparecer uma mira, clique com o botão esquerdo.|Choisis une technique. Si le viseur apparaît, fais un clic gauche.|Wähle eine Technik. Bei einem Fadenkreuz klicke links.|Scegli una tecnica. Se appare il mirino, fai clic sinistro.|Wybierz technikę. Jeśli pojawi się celownik, kliknij lewym przyciskiem.|Teknik seç. Nişangâh çıkarsa sol tıkla.|Pilih jurus. Jika bidikan muncul, klik kiri.|Chọn chiêu. Nếu hiện tâm ngắm, nhấp chuột trái.|เลือกสกิล ถ้ามีเป้าให้คลิกซ้าย|技を選ぼう。照準が出たら左クリックで発動。|기술을 선택하세요. 조준점이 보이면 왼쪽 클릭하세요.|选择技能，出现准星后左键施放。|選取技能，出現準星後左鍵施放。|اختر مهارة. إذا ظهر مؤشر التصويب فانقر بالزر الأيسر.|कौशल चुनें। निशाना दिखे तो बायाँ क्लिक करें।",
+	["Подбери артефакт. Подойди к другому и нажми «Заменить»."] = "Pick up an artifact. Approach another and press Swap.|Recoge un artefacto. Acércate a otro y pulsa Cambiar.|Pegue um artefato. Aproxime-se de outro e toque em Trocar.|Ramasse un artefact. Approche d’un autre et choisis Échanger.|Sammle ein Artefakt. Geh zu einem anderen und drücke Tauschen.|Raccogli un artefatto. Avvicinati a un altro e premi Scambia.|Podnieś artefakt. Podejdź do innego i naciśnij Zamień.|Bir eser al. Başka birine yaklaş ve Değiştir’e bas.|Ambil artefak. Dekati yang lain dan tekan Tukar.|Nhặt cổ vật. Đến gần cổ vật khác và nhấn Đổi.|เก็บวัตถุโบราณ เดินไปหาอีกชิ้นแล้วกดเปลี่ยน|神器を拾い、別の神器に近づいて「交換」を押そう。|유물을 주운 뒤 다른 유물에 다가가 교체를 누르세요.|拾取一件神器，靠近另一件并点击“替换”。|拾取一件神器，靠近另一件並點選「替換」。|التقط قطعة أثرية واقترب من أخرى واضغط تبديل.|एक कलाकृति उठाएँ। दूसरी के पास जाकर बदलें दबाएँ।",
+	["Проведи крипов к башне врага. Если башен нет, иди к трону."] = "Escort your minions to the enemy tower, or the throne if no towers remain.|Escolta a tus súbditos a la torre enemiga. Si no quedan torres, ve al trono.|Escolte suas tropas até a torre inimiga. Sem torres, vá ao trono.|Accompagne tes sbires à la tour ennemie. S’il n’en reste plus, vise le trône.|Begleite deine Vasallen zum feindlichen Turm. Steht keiner mehr, geh zum Thron.|Scorta i servitori alla torre nemica. Se non ci sono torri, vai al trono.|Eskortuj stwory do wrogiej wieży. Gdy wież brak, idź do tronu.|Minyonlarına düşman kulesine kadar eşlik et. Kule kalmadıysa tahta git.|Kawal minion ke menara musuh. Jika menara habis, tuju takhta.|Hộ tống lính đến trụ địch. Nếu hết trụ, tiến đến ngai vàng.|คุ้มกันครีปไปยังป้อมศัตรู ถ้าไม่มีป้อมแล้วให้ไปที่บัลลังก์|味方のミニオンを敵の塔まで護衛しよう。塔がなければ玉座へ。|아군 미니언을 적 포탑까지 호위하세요. 포탑이 없으면 왕좌로 가세요.|护送己方小兵到敌方防御塔。若已无塔，前往王座。|護送我方小兵到敵方防禦塔。若已無塔，前往王座。|رافق جنودك إلى برج العدو. إن لم تبقَ أبراج فتوجّه إلى العرش.|सैनिकों को दुश्मन के टावर तक पहुँचाएँ। टावर न बचे हों तो सिंहासन तक जाएँ।",
 	["Автоатака"] = "Auto attack|Ataque auto.|Ataque auto.|Attaque auto|Autoangriff|Attacco auto|Autoatak|Oto saldırı|Serang auto|Tự đánh|โจมตีออโต้|自動攻撃|자동 공격|自动攻击|自動攻擊|هجوم تلقائي|ऑटो हमला",
 	["Кнопки"] = "Buttons|Botones|Botões|Boutons|Tasten|Pulsanti|Przyciski|Tuşlar|Tombol|Nút|ปุ่ม|ボタン|버튼|按钮|按鈕|الأزرار|बटन",
 	["Какого героя атаковать первым"] = "Hero attack priority|Prioridad de ataque a héroes|Prioridade de ataque a heróis|Héros à cibler en priorité|Heldenziel-Priorität|Priorità bersaglio eroe|Priorytet ataku na bohaterów|Önce hangi kahramana saldırılsın|Prioritas serangan hero|Ưu tiên đánh tướng nào|ลำดับโจมตีฮีโร่|優先攻撃する英雄|우선 공격할 영웅|优先攻击哪名英雄|優先攻擊哪位英雄|أولوية مهاجمة الأبطال|पहले किस हीरो को मारें",
@@ -70887,9 +71173,9 @@ local Rules = {}
 local Valley = require("./ValleyPlan")
 
 Rules.heroes = {
-	{hero="Guy", name="Гай", spell="GuySenpu", range=22},
-	{hero="Neji", name="Неджи", spell="NejiPalm", range=17},
-	{hero="Zabuza", name="Забуза", spell="ZabuzaDragon", range=56},
+	{hero="Guy", name="Гай", spells={"GuyNunchaku","GuyGate","GuyOmote","GuySenpu"}},
+	{hero="Neji", name="Неджи", spells={"NejiEye","Neji64","NejiPalm","NejiBurst"}},
+	{hero="Zabuza", name="Забуза", spells={"ZabuzaMist","ZabuzaPrison","ZabuzaDragon","ZabuzaWave"}},
 }
 
 -- The player ids used by Studio are -1, -2, ... Synthetic seats have their own range.
@@ -70904,14 +71190,26 @@ function Rules.lane(dir: number, x: number, springX: number, springZ: number, re
 	return nextX, if nextX*dir < -Valley.CourtyardX then springZ else Valley.centerZ(nextX)
 end
 
-function Rules.retreat(health: number, returning: boolean): boolean
-	return health <= .23 or (returning and health < .82)
+function Rules.retreat(health: number, returning: boolean, underTower: boolean?): boolean
+	-- Allow time to leave the attack radius while missiles are still in flight.
+	return health <= (if underTower then .43 else .23) or (returning and health < .82)
 end
 
 function Rules.priority(kind: string, distance: number, hp: number, focused: boolean, arena: boolean): number
 	-- In lane avoid chasing a distant player through the whole enemy wave.
 	local bonus = if kind == "Hero" then (if arena then 25 else 9) elseif kind == "Minion" then 3 else 0
 	return bonus + (1 - hp) * (if kind == "Hero" then 15 else 8) + (if focused then 6 else 0) - distance
+end
+
+-- Estimate only from our visible swing stats, never the server's next roll.
+function Rules.lastHit(health:number, damage:number, distance:number, isLaneMinion:boolean):boolean
+	return isLaneMinion and health>0 and distance<=12 and health<=damage
+end
+
+function Rules.waitForWave(advance:number, lead:number?, firstWave:boolean):boolean
+	-- Catch the next wave near the river if the previous one was wiped out.
+	if not lead then return not firstWave or advance>=0 end
+	return advance>lead+3
 end
 
 function Rules.towerSafe(distance: number, range: number, covered: boolean): boolean
@@ -71091,6 +71389,8 @@ export type Preferences = {
 	loadouts:{[string]:Loadout},
 }
 local choices:{[string]:{Primitive}} = {
+	TutorialSingleLane={"Skipped","Completed"},
+	TutorialArena={"Skipped","Completed"},
 	MeleePriority={"Closest","Percent","Health"},
 	MeleeHeroLockOnly={false,true},
 	MeleeAutoApproach={true,false},
@@ -71137,6 +71437,8 @@ function Preferences.apply(p:Preferences,key:string,hero:string,value:any):boole
 	if hero=="" then
 		local options=choices[key]
 		if not options or not table.find(options,value) or p.settings[key]==value then return false end
+		-- Dismissing a replay does not erase a previous completion.
+		if value=="Skipped" and p.settings[key]=="Completed" then return false end
 		p.settings[key]=value
 		return true
 	end
@@ -71568,6 +71870,177 @@ function Progress.snapshot(p:State, now:number)
 end
 
 return table.freeze(Progress)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX41030EB398C9B2E52BA482A38B311CB7">
+<Properties>
+<string name="Name">HeroRecovery</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Passive recovery per second for a hero, regardless of the input source.
+-- Fountain pulses, kills and arena health pulses are settled by their services.
+local Gear = require("./EquipmentRules")
+local Arena = require("./ArenaRules")
+local Recovery = {}
+
+function Recovery.mana(model:any, stats:any, now:number):number
+	if not model then return stats.ManaRegen end
+	local rest = if stats.RestMana>0 and Gear.resting(model,now) then stats.RestMana else 0
+	local penalty = if (model:GetAttribute("ReceiverUntil") or 0)>now then .5 else 1
+	if model:GetAttribute("Arena") then
+		local rate = Arena.regen((model:GetAttribute("ArenaCombat") or 0)>now,Arena.protected(model,now))
+		if rate>0 then return (stats.MaxMana*rate+rest+(model:GetAttribute("ArenaGearRegen") or 0))*penalty end
+	end
+	local spirit = if (model:GetAttribute("SpiritUntil") or 0)>now then 1.25 else 1
+	return (stats.ManaRegen+rest)*penalty*spirit
+end
+
+function Recovery.health(model:any, stats:any, config:any, now:number):number
+	local rest = if stats.RestHealth>0 and Gear.resting(model,now) then stats.RestHealth else 0
+	return (rest+config.BaseHealthRegen+config.HealthRegenPerStrength*stats.Strength+stats.Recovery)*Gear.healing(model,now)
+end
+
+return table.freeze(Recovery)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX2969CE883856796743ED666D398E6D9B">
+<Properties>
+<string name="Name">TrainingArenaRules</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local A = require("./ArenaRules")
+local Loot = require("./ArenaLoot")
+local builds = require("../Config/ItemConfig").Builds
+local Rules = {}
+
+-- Rarity first, then the hero's recommended build. A strict improvement
+-- prevents two overlapping drops from causing an endless series of swaps.
+local function value(hero: string, id: string?): number
+	if not id or not Loot.Tier[id] then return 0 end
+	local build = builds[hero] and builds[hero][1]
+	local preferred = build and (table.find(build.Items,id) or (build.Late and table.find(build.Late,id)))
+	return 2*Loot.Tier[id] + (if preferred then 1 else 0)
+end
+
+function Rules.artifact(hero: string, held: string?, id: string, distance: number, enemy: number): number
+	local gain = value(hero,id) - value(hero,held)
+	if gain<=0 then return 0 end
+	-- Don't turn away from a melee opponent for an ordinary distant drop.
+	local detour = if Loot.Tier[id]==5 then 22 else 9
+	if distance>math.min(detour+enemy*.65,60) then return 0 end
+	return 35 + 8*gain - distance*.65
+end
+
+function Rules.scroll(kind: number, hp: number, readyIn: number, distance: number, enemy: number): number
+	if kind==A.HealScroll then
+		if hp>=.85 or distance>math.min((if hp<.4 then 40 else 12)+enemy*.6,62) then return 0 end
+		return 44+80*(1-hp)-distance*.6
+	end
+	if kind==A.RefreshScroll and readyIn<1 then return 0 end
+	if distance>math.min(12+enemy*.7,52) then return 0 end
+	return 44 + math.min(15,readyIn) - distance*.65
+end
+
+function Rules.recovering(hp: number, returning: boolean): boolean
+	return hp<=.25 or (returning and hp<.55)
+end
+
+-- Coordinates relative to the arena centre. If backing away would push us
+-- against the rim, run laterally and favour the inside of the next circle.
+function Rules.escape(x: number, z: number, threatX: number, threatZ: number, zone: number, side: number): (number,number)
+	local dx,dz = x-threatX,z-threatZ
+	local length = math.sqrt(dx*dx+dz*dz)
+	if length<.01 then dx,dz,length=side,0,1 end
+	local gx,gz=x+dx*22/length,z+dz*22/length
+	local limit=zone-8
+	if gx*gx+gz*gz<=limit*limit then return gx,gz end
+	local angle=math.atan2(z,x)
+	local cross=x*dz-z*dx
+	if math.abs(cross)>.01 then side=math.sign(cross) end
+	angle+=side*22/limit
+	return math.cos(angle)*limit,math.sin(angle)*limit
+end
+
+return table.freeze(Rules)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX4B37EE9683DFFCFDB320C76E3BF13AFC">
+<Properties>
+<string name="Name">TrainingTechniques</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- The planner only reads the caster and the currently visible target. It
+-- never predicts enemy inputs or inspects a clone's owner, kit or cooldowns.
+local Guy = require("../Abilities/GuyDefinitions")
+local Neji = require("../Abilities/NejiDefinitions")
+local Zabuza = require("../Abilities/ZabuzaDefinitions")
+local Learning = require("../Abilities/HeroAbilityProgression")
+local studs = require("../Abilities/WorldUnits").toStuds
+local Gear = require("./EquipmentRules")
+local Identity = require("./CloneIdentity")
+local definitions:{[string]:any} = {Guy=Guy,Neji=Neji,Zabuza=Zabuza}
+local follow:{[string]:string} = {
+	GuyNunchaku="GuySenpu", GuyGate="GuyOmote", GuyOmote="GuySenpu",
+	NejiEye="Neji64", Neji64="NejiBurst",
+	ZabuzaMist="ZabuzaDragon", ZabuzaDragon="ZabuzaWave",
+}
+local Plan = {}
+
+local function usable(b:any,id:string,heroTarget:boolean,distance:number,gap:number,now:number):boolean
+	local m,profile,hero=b.model,b.profile,b.spec.hero
+	local kit=definitions[hero]
+	local spell=kit.Spells[id]
+	local rank=profile.Learned[spell.line] or 0
+	if rank<1 or not Learning.unlocked(hero,id,profile.Level)
+		or (m:GetAttribute("Ready_"..id) or 0)>now then return false end
+	-- Aim at the target's current location. Only a unit-targeted technique
+	-- can use the extra reach of a large combat body.
+	if spell.target=="Enemy" and gap>studs(spell.range) then return false end
+	if spell.target=="Point" then
+		local range=if hero=="Guy" then Guy.range(id,rank) else spell.range
+		if distance>studs(range) then return false end
+	end
+	if hero=="Guy" then
+		local gate=m:GetAttribute("GuyGate") or 0
+		if not Guy.available(id,gate,profile.Learned.GuyGate or 0,0) then return false end
+		if id=="GuyGate" then
+			-- Open the first gate for Lotus. Never advance into another
+			-- form implicitly or take recoil in a losing trade.
+			if not heroTarget or gate~=0 or gap>studs(Guy.Spells.GuyOmote.range)
+				or (m:GetAttribute("Ready_GuyOmote") or 0)>now then return false end
+		end
+		if id=="GuyGate" or id=="GuyOmote" then
+			local _,recoil=Guy.damage("GuyOmote",b.values.Strength,rank,1)
+			if not heroTarget or b.hp.Health-recoil<=b.hp.MaxHealth*.25 then return false end
+		elseif id=="GuyNunchaku" and (distance>28 or m:GetAttribute("GuyNunchakuBonus")) then return false
+		elseif id=="GuySenpu" and not heroTarget and distance>14 then return false end
+	elseif hero=="Neji" then
+		if id=="NejiEye" and (m:GetAttribute("NejiEye") or distance>28) then return false end
+		if id=="Neji64" and not heroTarget then return false end
+		if id=="NejiBurst" and distance>studs(spell.radius) then return false end
+	elseif hero=="Zabuza" then
+		if id=="ZabuzaMist" and (m:GetAttribute("ZabuzaMist") or distance>studs(spell.radius)) then return false end
+		if id=="ZabuzaPrison" and not heroTarget then return false end
+	end
+	return b.pool.mana>=Gear.price(m,id,kit.cost(id,rank,false))
+end
+
+function Plan.pick(b:any,enemy:any,distance:number,gap:number,now:number):(string?,string?)
+	local heroTarget=Identity.targetKind(enemy)=="Hero"
+	local combo=b.combo
+	local priority=if combo and combo.target==enemy and combo.life==enemy:GetAttribute("LifeId")
+		and now<=combo.expires then follow[combo.id] else nil
+	local kit=definitions[b.spec.hero]
+	if priority and table.find(b.spec.spells,priority) and usable(b,priority,heroTarget,distance,gap,now) then
+		return priority,kit.Spells[priority].target
+	end
+	for _,id in b.spec.spells do
+		if id~=priority and usable(b,id,heroTarget,distance,gap,now) then return id,kit.Spells[id].target end
+	end
+	return nil,nil
+end
+
+return table.freeze(Plan)
 ]]></ProtectedString>
 </Properties>
 </Item>
@@ -75178,6 +75651,47 @@ local function targetRejection(model: Model, selected: Model): string?
 	return nil
 end
 
+local function castRejection(model:Model,heroId:string,profile:any,id:string,now:number):string?
+	if ((model:GetAttribute("ItemSilenceUntil") or 0) :: number)>now then return "Безмолвие" end
+	if ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>now then return "Stunned" end
+	if ((model:GetAttribute("ItachiDisarmUntil") or 0) :: number)>now or model:GetAttribute("SoulHeld") then return "Stunned" end
+	if model:GetAttribute("HeroId")~=heroId then return "Unavailable" end
+	local hero=Heroes.Heroes[heroId]
+	if not hero or not table.find(hero.Abilities,id) or not SimpleKit.allowed(heroId,id,(model:GetAttribute("SusanooForm") or 0) :: number) then return "Unsupported" end
+	if not profile or not Learning.unlocked(heroId,id,profile.Level) then return "Unlearned" end
+	if model:GetAttribute("ObitoPhase") and id~="ObitoPhase" then return "Busy" end
+	return nil
+end
+
+local function prepare(fighter:Fighters.Fighter,now:number):string?
+	local model=fighter.character
+	if not Damage.CanAct(model) or fighter.root.Anchored or not fighter.root:IsDescendantOf(model)
+		or fighter.humanoid:GetState()==Enum.HumanoidStateType.Dead or not Hitboxes.IsFiniteCFrame(fighter.root.CFrame) then return "Unavailable" end
+	if ((model:GetAttribute("SummonGestureUntil") or 0) :: number)>now or model:GetAttribute("NagatoSheltered") then return "Busy" end
+	Fighters.Update(fighter,now)
+	return nil
+end
+
+local function reveal(model:Model,now:number)
+	model:SetAttribute("ForestRevealUntil",now+2)
+	if model:GetAttribute("ArenaShield") then model:SetAttribute("ArenaShield",nil) end
+end
+
+-- Server-only intent. Even a point or self cast must be motivated by a
+-- currently visible enemy. Only the hero service can commit a technique.
+function Ability.TryBotCast(bot:any,enemy:Model,id:string,target:any,now:number):boolean
+	local model:Model=bot.model
+	local fighter=Fighters.Get(model)
+	local owner=owners[bot.spec.hero]
+	if not workspace:GetAttribute("TrainingSize") or not owner or not fighter or fighter.player
+		or model:GetAttribute("TrainingBotId")~=bot.id or not table.find(bot.spec.spells,id)
+		or castRejection(model,bot.spec.hero,bot.profile,id,now) or not Damage.CanDamage(model,enemy)
+		or targetRejection(model,enemy) or prepare(fighter,now) then return false end
+	local ok=owner.TryCast(nil,id,now,target,bot)
+	if ok then reveal(model,now) end
+	return ok
+end
+
 -- Snapshot the aim before a technique can move its target. The hero service
 -- still decides whether this cast succeeds and owns any special movement.
 local function castDirection(model: Model, origin: Vector3, target: any): Vector3?
@@ -75227,10 +75741,7 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 		if remote and (ok or now-session.lastReply>=Config.ReplyInterval) then
 			session.lastReply=now; Metrics.calls+=1; remote:FireClient(player,{kind="Result",requestId=id,character=player.Character,roundId=if match then match.roundId else nil,accepted=ok,reason=reason,direction=direction,refreshAt=player.Character and player.Character:GetAttribute("ArenaRefreshAt"),ready=if player:GetAttribute("HeroId")=="Itachi" then Itachi.Ready(player) elseif player:GetAttribute("HeroId")=="Neji" then Neji.Ready(player) elseif player:GetAttribute("HeroId")=="Zabuza" then Zabuza.Ready(player) elseif player:GetAttribute("HeroId")=="Guy" then Guy.Ready(player) elseif player:GetAttribute("HeroId")=="Madara" then Madara.Ready(player) elseif player:GetAttribute("HeroId")=="Obito" then Obito.Ready(player) elseif player:GetAttribute("HeroId")=="Kakashi" then Kakashi.Ready(player) elseif player:GetAttribute("HeroId")=="Nagato" then Nagato.Ready(player) elseif player:GetAttribute("HeroId")=="Sasuke" then Sasuke.Ready(player) else Naruto.Ready(player)})
 		end
-		if ok and player.Character then
-			player.Character:SetAttribute("ForestRevealUntil",now+2)
-			if player.Character:GetAttribute("ArenaShield") then player.Character:SetAttribute("ArenaShield",nil) end
-		end
+		if ok and player.Character then reveal(player.Character,now) end
 		return ok,reason
 	end
 	if not allowed then return result(false,"RateLimited") end
@@ -75251,15 +75762,8 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 	local model=instance :: Model
 	if model:GetAttribute("Arena") and typeof(target)=="Instance" and target:IsA("Model") and target~=model and (target:GetAttribute("ArenaShield") or 0)>now then return result(false,"Target") end
 	if id<=session.lastId then return result(false,"Replay") end; session.lastId=id
-	if ((model:GetAttribute("ItemSilenceUntil") or 0) :: number)>now then return result(false,"Безмолвие") end
-	if ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>now then return result(false,"Stunned") end
-	if ((model:GetAttribute("ItachiDisarmUntil") or 0) :: number)>now or model:GetAttribute("SoulHeld") then return result(false,"Stunned") end
-	if model:GetAttribute("HeroId")~=player:GetAttribute("HeroId") then return result(false,"Unavailable") end
- local hero=Heroes.Heroes[tostring(player:GetAttribute("HeroId"))]
-	if not hero or not table.find(hero.Abilities,abilityId) or not SimpleKit.allowed(tostring(player:GetAttribute("HeroId")),abilityId,(model:GetAttribute("SusanooForm") or 0) :: number) then return result(false,"Unsupported") end
- local profile=Progression.Get(player)
- if not profile or not Learning.unlocked(tostring(player:GetAttribute("HeroId")), abilityId, profile.Level) then return result(false,"Unlearned") end
-	if model:GetAttribute("ObitoPhase") and abilityId~="ObitoPhase" then return result(false,"Busy") end
+	local rejection=castRejection(model,tostring(player:GetAttribute("HeroId")),Progression.Get(player),abilityId,now)
+	if rejection then return result(false,rejection) end
 	if typeof(target)=="Instance" and abilityId~="ObitoTravel" then
 		local selected=target :: Instance
 		if selected:IsA("Model") then
@@ -75268,11 +75772,10 @@ function Ability.TryCast(player: Player, ...: any): (boolean,string)
 		end
 	end
 	local match=Teams.GetState(); local fighter=Fighters.GetOrCreate(model)
-	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter or not Damage.CanAct(model)
-		or player:GetAttribute("Eliminated")==true or fighter.root.Anchored or not fighter.root:IsDescendantOf(model)
-		or fighter.humanoid:GetState()==Enum.HumanoidStateType.Dead or not Hitboxes.IsFiniteCFrame(fighter.root.CFrame) then return result(false,"Unavailable") end
-	if ((model:GetAttribute("SummonGestureUntil") or 0) :: number)>now or model:GetAttribute("NagatoSheltered") then return result(false,"Busy") end
-	Fighters.Update(fighter,now)
+	if not match or match.phase~="InProgress" or not Teams.IsParticipant(player) or not fighter
+		or player:GetAttribute("Eliminated")==true then return result(false,"Unavailable") end
+	local unavailable=prepare(fighter,now)
+	if unavailable then return result(false,unavailable) end
 	-- Travel uses its own entry orientation, even when the destination is an enemy.
 	if target ~= nil and abilityId ~= "ObitoTravel" then
 		castRoot = fighter.root
@@ -75705,7 +76208,6 @@ local function attributes(model:Model?):AttributeLayer
  end
  return result
 end
-local Gear=require(Shared.Game.EquipmentRules)
 local Stats = {}
 -- Equipment changes are snapshotted at the same boundary as the HUD. Periodic
 -- damage can read an attacker's item bonuses without recalculating hero layers.
@@ -75748,10 +76250,22 @@ end
 function Stats.Get(player: Player): Logic.Stats
  return calculate(tostring(player:GetAttribute("HeroId")),player.Character,Progression.Get(player) or Rules.new())
 end
-function Stats.ApplyBot(model:Model,profile:Logic.Profile):Logic.Stats
+-- A bot owns a real round profile, but no Player. Bind its refresh function to
+-- this body only, so effects expiring on an old life cannot buff the next one.
+local bots:{[Model]:{profile:Logic.Profile,refresh:()->()}}={}
+function Stats.ApplyBot(model:Model,profile:Logic.Profile,refresh:(()->())?):Logic.Stats
+ if refresh and not bots[model] then bots[model]={profile=profile,refresh=refresh} end
  local values=calculate(tostring(model:GetAttribute("HeroId")),model,profile)
  equipped[model]=values
  return values
+end
+function Stats.BotProfile(model:Model):Logic.Profile?
+ local seat=bots[model]
+ return if seat then seat.profile else nil
+end
+function Stats.RemoveBot(model:Model)
+ bots[model]=nil
+ equipped[model]=nil
 end
 function Stats.GetForModel(model: Model): Logic.Stats?
  if model:GetAttribute("TrainingBotId") then return equipped[model] end
@@ -75795,19 +76309,23 @@ function Stats.RecalculateStats(player: Player, fullHealth: boolean?)
   folder:SetAttribute("HealthRegen",regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)
  end
 end
+function Stats.RecalculateModel(model:Model)
+ local seat=bots[model]
+ if seat then seat.refresh();return end
+ local player=Players:GetPlayerFromCharacter(model)
+ if player then Stats.RecalculateStats(player) end
+end
 function Stats.SetLayer(model: Model,key: string,modifier: Layers.Modifier?)
  local layers=modifiers[model]
  if not layers then if not modifier then return end; layers={}; modifiers[model]=layers end
  Layers.set(layers,key,modifier)
- local player=Players:GetPlayerFromCharacter(model)
- if player then Stats.RecalculateStats(player) end
+ Stats.RecalculateModel(model)
 end
 function Stats.SetAttributeLayer(model:Model,key:string,modifier:AttributeLayer?)
  local layers=attributeLayers[model]
  if not layers then layers={};attributeLayers[model]=layers end
  layers[key]=modifier
- local player=Players:GetPlayerFromCharacter(model)
- if player then Stats.RecalculateStats(player)
+ if bots[model] or Players:GetPlayerFromCharacter(model) then Stats.RecalculateModel(model)
  else
   model:SetAttribute("ChakraCloakMoveMultiplier",attributes(model).speedMultiplier)
   Fighters.RefreshWalkSpeed(model)
@@ -75849,8 +76367,7 @@ function Stats.Start()
    if humanoid and humanoid.Health>0 and humanoid.Health<humanoid.MaxHealth then
     local regenConfig=if player:GetAttribute("HeroId")~="OrangeNinja" then SasukeConfig else NarutoConfig
     local values=equipped[model] or Stats.Get(player)
-    local rest=if values.RestHealth>0 and Gear.resting(model,workspace:GetServerTimeNow()) then values.RestHealth else 0
-    local regen=(rest+regenConfig.BaseHealthRegen+regenConfig.HealthRegenPerStrength*values.Strength+values.Recovery)*Gear.healing(model,workspace:GetServerTimeNow())
+    local regen=require(Shared.Game.HeroRecovery).health(model,values,regenConfig,workspace:GetServerTimeNow())
     humanoid.Health=math.min(humanoid.MaxHealth,humanoid.Health+regen*delta)
    end
   end
@@ -76497,6 +77014,53 @@ local function request(requester: Agent, now: number, ray: RaycastParams)
 		end
 	end)
 end
+-- Player-sized NPCs keep normal Humanoid locomotion and collision. Use the
+-- same bounded route queue as summons only when a walk stops making progress.
+function Navigation.walkGoal(model: Model, target: Model?, goal: Vector3, now: number): Vector3
+	local agent = assert(agents[model])
+	local p = agent.root.Position
+	local gap = flat(goal-p).Magnitude
+	local ray = parameters(agent,model,target or model)
+	if agent.target ~= target or not agent.goal or flat(goal-agent.goal).Magnitude > 12 then
+		Policy.change(agent.clock, tostring(agent.clock.generation+1))
+		unqueue(agent)
+		table.clear(agent.waypoints)
+		agent.pathGoal, agent.target, agent.goal = nil,target,goal
+		agent.progressAt, agent.bestGap, agent.failures, agent.progressPosition = now,gap,0,p
+	end
+	if not agent.pathGoal and not agent.clock.pending and not agent.queued then agent.goal=goal end
+	-- Moving goals (a lane waypoint ahead of us or another runner) may
+	-- stay equally distant for the whole walk. Measure our own advance too.
+	if gap < agent.bestGap-1 or flat(goal-agent.progressPosition).Magnitude > gap+1 then
+		agent.bestGap, agent.progressAt, agent.progressPosition = gap,now,p
+	end
+	local stuck = now-agent.progressAt > Policy.StuckTime
+	if stuck then
+		agent.progressAt, agent.bestGap, agent.progressPosition = now,gap,p
+		table.clear(agent.waypoints)
+		agent.pathGoal=nil
+		agent.goal=goal
+		agent.failures+=1
+	end
+	if stuck or agent.queued then request(agent,now,ray) end
+	while agent.waypoints[agent.waypoint] do
+		local point = agent.waypoints[agent.waypoint]
+		if flat(point-p).Magnitude>1.6 then return point end
+		agent.waypoint+=1
+	end
+	agent.pathGoal=nil
+	local delta = flat(goal-p)
+	if gap>1 then
+		local dir=delta.Unit
+		if stuck or workspace:Raycast(p,dir*math.min(gap,6),ray) then
+			local side=dir:Cross(Vector3.yAxis)*(if agent.failures%2==0 then 1 else -1)
+			if workspace:Raycast(p,side*5,ray) then side=-side end
+			return p+side*6+dir
+		end
+	end
+	return goal
+end
+
 local nearby: {Agent} = {}
 function Navigation.Reset()
 	-- In-flight pathfinding retains its concurrency slot until it returns.
@@ -76770,9 +77334,10 @@ function LifeService.Record(attacker: Model, victim: Model)
  -- Only a confirmed lethal hit pays. Expiry, recalls, copied health and despawn never do.
  if victim:GetAttribute("EntityKind")=="Summon" then
   local hp=victim:FindFirstChildOfClass("Humanoid")
-  if player and hp and hp.Health<=0 and victim:GetAttribute("SummonOwner") and not victim:GetAttribute("BountyClaimed") then
+  local botId=attacker:GetAttribute("TrainingBotId")
+  if (player or (typeof(botId)=="number" and workspace:GetAttribute("TrainingSize"))) and hp and hp.Health<=0 and victim:GetAttribute("SummonOwner") and not victim:GetAttribute("BountyClaimed") then
    victim:SetAttribute("BountyClaimed",true)
-   LifeService.SummonKilled:Fire(player,victim)
+   LifeService.SummonKilled:Fire(player,victim,botId)
   end
   return
  end
@@ -78958,16 +79523,16 @@ local function openGate(f,session,gate,current,saved)
   end
  end)
 end
-local function nunchaku(p,m,start,bonus,finish,current)
+local function nunchaku(m,start,bonus,finish,current)
  m:SetAttribute("GuyNunchakuStart",start)
  m:SetAttribute("GuyNunchakuBonus",bonus)
  m:SetAttribute("GuyNunchakuUntil",finish)
- Stats.RecalculateStats(p)
+ Stats.RecalculateModel(m)
  task.delay(math.max(0,finish-clock()),function()
   if current() and m:GetAttribute("GuyNunchakuStart")==start then
    m:SetAttribute("GuyNunchakuBonus",nil)
    m:SetAttribute("GuyNunchakuUntil",nil)
-   Stats.RecalculateStats(p)
+   Stats.RecalculateModel(m)
   end
  end)
 end
@@ -78983,7 +79548,7 @@ function Guy.Resume(p,f,saved)
  active[m]=f.humanoid.Died:Once(function() clear(m) end)
  passiveReady[m]=saved.passive
  if saved.gate and saved.finish>clock() then openGate(f,Resource.Get(p),saved.gate,current,saved) end
- if saved.bonus and saved.untilAt and saved.untilAt>clock() then nunchaku(p,m,saved.start,saved.bonus,saved.untilAt,current) end
+ if saved.bonus and saved.untilAt and saved.untilAt>clock() then nunchaku(m,saved.start,saved.bonus,saved.untilAt,current) end
 end
 local function valid(m,enemy)
  local kind=enemy:GetAttribute("EntityKind")
@@ -79011,7 +79576,7 @@ local function dash(f,goal,duration,height,allowed)
  return true
 end
 function Guy.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
- if bot and (player or id~=bot.spec.spell or bot.spec.spell~="GuySenpu" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ if bot and (player or not table.find(bot.spec.spells,id) or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
  local m=if bot then bot.model else player.Character
  local profile=if bot then bot.profile else Progress.Get(player)
  local session=if bot then bot else Resource.Get(player)
@@ -79058,7 +79623,7 @@ function Guy.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
    (enemy:GetAttribute("LifeId")==enemyLife and valid(m,enemy) and Targets.Visible(m,enemy,f.root.Position,enemy.HumanoidRootPart.Position)))
  end
  if not active[m] then active[m]=f.humanoid.Died:Once(function() clear(m) end) end
- session.pool.mana-=mana;session.nextPublish=0
+ if not Resource.Pay(session,mana,bot) then return false,"Mana" end
  if not advance then
   local cd=if id=="GuyNingame" and rank>=6 then 150 else spell.cd
   m:SetAttribute("Ready_"..id,if free then now else now+cooldown(m,now,cd))
@@ -79099,7 +79664,7 @@ function Guy.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
   end
  end
  if id=="GuyNunchaku" then
-  nunchaku(player,m,now,.05+.05*rank,now+({15,16,17,18,20})[rank],current)
+  nunchaku(m,now,.05+.05*rank,now+({15,16,17,18,20})[rank],current)
  elseif id=="GuyNingame" then
   task.delay(.45,function()
    if allowed() then Ningame.spawn(m,player,rank,current) end
@@ -79233,7 +79798,7 @@ function Guy.Start()
  function(f,target)
   local m=f.character
   local player=Players:GetPlayerFromCharacter(m)
-  local p=player and Progress.Get(player)
+  local p=if player then Progress.Get(player) else Stats.BotProfile(m)
   local now=clock()
   if not p or not valid(m,target) or (passiveReady[m] or 0)>now then return end
   local rank=p.Learned.GuyTaijutsu or 0
@@ -79241,7 +79806,7 @@ function Guy.Start()
   local proc=D.passive(math.random(100),rank,nunchaku)
   passiveReady[m]=now+.4
   if proc=="Taijutsu" then
-   Field.hit(m,target,Stats.Get(player).Strength+rank*math.random(1,2)*5,0,true)
+   Field.hit(m,target,Stats.GetForModel(m).Strength+rank*math.random(1,2)*5,0,true)
   elseif proc=="Flurry" then
    passiveReady[m]=now+2.4
    voice(m,"GuyFlurry")
@@ -79735,18 +80300,13 @@ local Players=game:GetService("Players")
 local Field=require(script.Parent.KakashiField)
 local Fighters=require(script.Parent.FighterStateService)
 local Damage=require(script.Parent.DamageService)
-local Resource=require(script.Parent.NarutoAbilityService)
+local Mana=require(script.Parent.HeroMana)
 local D=require(game.ReplicatedStorage.Shared.Abilities.ItachiDefinitions)
 local Reach=require(game.ReplicatedStorage.Shared.Combat.AbilityReach)
 local I={}
 local now=function() return workspace:GetServerTimeNow() end
 local loops={}
 local holds={}
-local function drain(target,n)
- local p=Players:GetPlayerFromCharacter(target)
- local s=p and Resource.Get(p)
- if s then s.pool.mana=math.max(0,s.pool.mana-n);s.nextPublish=0 end
-end
 local function currentHold(target)
  local group=holds[target]
  if group and (group.f.releaseHold~=group.release or Fighters.Get(target)~=group.f) then
@@ -79780,11 +80340,16 @@ local function endHold(target,token,completed)
  if token.seal then
   local player=Players:GetPlayerFromCharacter(target)
   local spawn=player and player.RespawnLocation
-  if completed and spawn and spawn.Parent and target.Parent and token.owner.current()
+  local home=spawn and spawn.Parent and spawn.CFrame+Vector3.new(0,4,0)
+  -- Arena placement is separate from the lobby's Valley RespawnLocation.
+  if target:GetAttribute("TrainingBotId") or (player and target:GetAttribute("Arena") and workspace:GetAttribute("TrainingSize")) then
+   home=target:GetAttribute("TrainingSpawn")
+  end
+  if completed and typeof(home)=="CFrame" and target.Parent and token.owner.current()
     and target:GetAttribute("LifeId")==token.life and target:GetAttribute("RoundId")==token.round
     and target:FindFirstChild("HumanoidRootPart") and target:FindFirstChildOfClass("Humanoid")
     and target.Humanoid.Health>0 and not target:GetAttribute("ObitoRealm") then
-   target:PivotTo(spawn.CFrame+Vector3.new(0,4,0))
+   target:PivotTo(home)
    target.HumanoidRootPart.AssemblyLinearVelocity=Vector3.zero
    target.HumanoidRootPart.AssemblyAngularVelocity=Vector3.zero
   end
@@ -79882,9 +80447,7 @@ function I.cast(s,id,t,int,source)
    end
    local duration=D.loopSeconds(moving,token.attacks)
    local hp=f.humanoid.Health
-   local player=Players:GetPlayerFromCharacter(t)
-   local pool=player and Resource.Get(player)
-   local mana=pool and pool.pool.mana
+   local mana=Mana.read(t)
    if duration>0 then
     token.hold=hold(s,t,duration)
     if not token.hold then removeLoop(t,token);return end
@@ -79897,7 +80460,7 @@ function I.cast(s,id,t,int,source)
      end
      if i<=duration then
       f.humanoid.Health=math.min(hp,f.humanoid.MaxHealth)
-      if pool and Resource.Get(player)==pool then pool.pool.mana=math.min(mana,pool.pool.maximum);pool.nextPublish=0 end
+      if mana then Mana.restore(t,mana) end
      end
     end
    end
@@ -79933,7 +80496,7 @@ function I.cast(s,id,t,int,source)
    for i=1,math.round(seconds/D.PaperTick) do
     task.wait(math.max(0,begin+i*D.PaperTick-now()))
     if not valid() or not holding(t,token) then break end
-    drain(t,5)
+    Mana.drain(t,5)
    end
    endHold(t,token)
   end)
@@ -79944,12 +80507,12 @@ function I.cast(s,id,t,int,source)
   if not sleep then return end
   pulse(id,duration)
   if id=="ItachiBind" then
-   drain(t,80)
+   Mana.drain(t,80)
   elseif id=="ItachiDark" then
    task.spawn(function()
     for i=1,3 do
      if not valid() or f.sleep~=sleep then return end
-     drain(t,20);task.wait(.95)
+     Mana.drain(t,20);task.wait(.95)
     end
     if valid() and f.sleep==sleep then sleep.wakeSlowDuration=6 end
    end)
@@ -80163,16 +80726,7 @@ end
 local function fx(m,id,point,enemy)
  Neji.Visual:Fire({kind="Neji",character=m,id=id,point=point,target=enemy,at=clock()})
 end
-local function burn(target,amount)
- local player=Players:GetPlayerFromCharacter(target)
- local session=player and Resource.Get(player)
- if target:GetAttribute("TrainingBotId") then
-  target:SetAttribute("Mana",math.max(0,(target:GetAttribute("Mana") or 0)-amount))
- elseif session and player.Character==target then
-  session.pool.mana=math.clamp(session.pool.mana-amount,0,session.pool.maximum)
-  session.nextPublish=0
- end
-end
+local burn=require(script.Parent.HeroMana).drain
 local function blind(m)
  m:SetAttribute("NejiEye",nil)
  m:SetAttribute("NejiEyeRank",nil)
@@ -80473,7 +81027,7 @@ local function perform(m,s,now,spell,rank,enemy,victim)
  end
 end
 function Neji.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
- if bot and (player or id~=bot.spec.spell or bot.spec.spell~="NejiPalm" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ if bot and (player or not table.find(bot.spec.spells,id) or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
  local m=if bot then bot.model else player.Character
  local spell=D.Spells[id]
  local profile=if bot then bot.profile else Progress.Get(player)
@@ -80507,7 +81061,7 @@ function Neji.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
   if not ((point-origin).Magnitude<=studs(spell.range)) then return false,"Range" end
  end
  if not s then s=bind(player,m,f,session) end
- session.pool.mana-=cost;session.nextPublish=0
+ if not Resource.Pay(session,cost,bot) then return false,"Mana" end
  if id~="NejiSpin" then resetClock(m,key,rank,free) end
  if Artifact.cast(m,id,cost,now,if victim then target else nil) then return true,"Accepted" end
  if id=="NejiSight" then
@@ -80535,10 +81089,10 @@ function Neji.Contact(f,target)
  local m=f.character
  local rank=m:GetAttribute("NejiEyeRank")
  if not rank or math.random(100)>15+3*rank or not valid(m,target) then return end
- local p=Players:GetPlayerFromCharacter(m)
- if not p then return end
+ local stats=Stats.GetForModel(m)
+ if not stats then return end
  burn(target,20+10*rank)
- Field.hit(m,target,1.5*Stats.Get(p).Agility,0,true)
+ Field.hit(m,target,1.5*stats.Agility,0,true)
  fx(m,"Strike",target:GetPivot().Position,target)
 end
 function Neji.Start()
@@ -83752,8 +84306,13 @@ function MatchService.Start(arrivals: {Player}?)
 		MatchService.Publish()
 	end
 	again.OnServerEvent:Connect(function(p: Player, action: any, epoch: any)
-		if epoch ~= initial.roundId or initial.phase ~= "Finished" or not Teams.IsParticipant(p)
-			or workspace:GetServerTimeNow() >= ((replicated:GetAttribute("ResultsEnds") :: number?) or 0) then return end
+		if epoch ~= initial.roundId or not Teams.IsParticipant(p) then return end
+		if action == "ExitTraining" and workspace:GetAttribute("TrainingSize") ~= nil then
+			if initial.phase ~= "Finished" then cancel(initial,workspace:GetServerTimeNow()) end
+			reset(false)
+			return
+		end
+		if initial.phase ~= "Finished" or workspace:GetServerTimeNow() >= ((replicated:GetAttribute("ResultsEnds") :: number?) or 0) then return end
 		if action == "Replay" then
 			if p:GetAttribute("ReplayVoted") or not full() or not replicated:GetAttribute("ReplayAvailable") then return end
 			p:SetAttribute("ReplayVoted",true)
@@ -83773,6 +84332,12 @@ function MatchService.Start(arrivals: {Player}?)
 		Teams.Update(now)
 		Reconnect.update()
 		local live = Mode.RequiresHeroSelection()
+		-- Training has no opposing human waiting for a reconnect.
+		if live and workspace:GetAttribute("TrainingSize") ~= nil and Teams.Count() == 0 then
+			if current.phase ~= "Finished" then cancel(current,now) end
+			reset(false)
+			return
+		end
 		if live and current.phase == "Finished" then
 			if Teams.Count() == 0 or now >= ((replicated:GetAttribute("ResultsEnds") :: number?) or math.huge) then
 				reset(false)
@@ -86113,20 +86678,24 @@ local function values(player: Player): Resource.Values
 	local result=rules.values(stats.Level, if typeof(bonus) == "number" and bonus == bonus and math.abs(bonus) < math.huge then bonus else 0)
 	result.intelligence=stats.Intelligence
 	local now=workspace:GetServerTimeNow()
- local rest=if character and stats.RestMana>0 and GearPrice.resting(character,now) then stats.RestMana else 0
- local penalty=if character and ((character:GetAttribute("ReceiverUntil") or 0)::number)>now then .5 else 1
- result.regen=(stats.ManaRegen+rest)*penalty*(if character and (character:GetAttribute("SpiritUntil") or 0)>workspace:GetServerTimeNow() then 1.25 else 1)
-	if character and character:GetAttribute("Arena") then
-  local A=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
-  local rate=A.regen((character:GetAttribute("ArenaCombat") or 0)>now,A.protected(character))
-  if rate>0 then result.regen=(stats.MaxMana*rate+rest+(character:GetAttribute("ArenaGearRegen") or 0))*penalty end
- end
+ result.regen=require(game.ReplicatedStorage.Shared.Game.HeroRecovery).mana(character,stats,now)
  result.maxMana=stats.MaxMana
  result.strength=stats.Strength;result.rawStrength=stats.RawStrength;result.agility=stats.Agility;result.rawAgility=stats.RawAgility
 	return result
 end
 function Service.GetStats(player: Player): (number, number) return Stats.Get(player).Level, values(player).strength end
 function Service.Get(player: Player): Session? return sessions[player] end
+-- For heroes playable on either a user or a server-controlled seat. Publish
+-- the debit before a gear refund, enemy drain or arena bounty reads the bot.
+function Service.Pay(session:any,cost:number,bot:any?):boolean
+ if not Resource.spend(session.pool,cost) then return false end
+ session.nextPublish=0
+ if bot then
+  bot.publishedMana=bot.pool.mana
+  bot.model:SetAttribute("Mana",bot.publishedMana)
+ end
+ return true
+end
 function Service.IsAbility(id: string): boolean return Extra.IsAbility(id) or Combo.IsAbility(id) or Cloak.IsAbility(id) or ThreeHead.IsAbility(id) or id=="KuramaBomb" or id=="KuramaHead" or SageRasenganRules.isBranch(id) or KcmRasenganRules.isBranch(id) or id=="MeditationCast" or id=="RasenshurikenThrow" or Ranged.IsAbility(id) or Kcm.IsAbility(id) or id == "MeditationToggle" or id == "MeditationRecall" or id == "Odama" or id == "Rasenshuriken" or id == "SageMode" or id == "GamakichiOil" or id == "GamakichiChop" or id == "Gamakichi" or id == "Rasengan" or id == "ShadowClones" or id == "CloneCommand" end
 function Service.ResetCooldowns(player: Player)
  local s=sessions[player]
@@ -89078,17 +89647,17 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
  end
  for id, grant in plan do
   local player = recipients[id]
-  if not player then
-   local teamId=if bots then bots.grant(id,grant) else nil
-   if teamId and grant.Kills>0 then teamKills[teamId]=(teamKills[teamId] or 0)+grant.Kills end
-   continue
-  end
-  local model=player.Character
-  local profile=Progression.Get(player)
+  local model=if player then player.Character elseif bots then bots.character(id) else nil
+  local profile=if player then Progression.Get(player) elseif model then require(script.Parent.CharacterStatsService).BotProfile(model) else nil
   if model and profile and profile.Owned.HarvestCrystal then
    local gain=if event.kind=="Hero" then (if grant.Kills>0 then 200 elseif grant.Assists>0 then 80 else 0)
     elseif event.kind=="Minion" and grant.MinionKills>0 and event.minionType~="Guard" then (if Teams.IsNeutral(event.model) then 40 else 20) else 0
    if gain>0 then Equipment.restore(model,gain) end
+  end
+  if not player then
+   local teamId=if bots then bots.grant(id,grant) else nil
+   if teamId and grant.Kills>0 then teamKills[teamId]=(teamKills[teamId] or 0)+grant.Kills end
+   continue
   end
   if not arena and grant.XP > 0 then Progression.AddXP(player, grant.XP) end
   if not arena and grant.Gold > 0 then
@@ -89115,17 +89684,25 @@ function Reward.Update(now: number)
  nextPassive = now + Config.PassiveInterval
  local amount = if Mode.Layout().id=="Classic" then Config.PassiveGold else Config.SingleLanePassive
  for _, player in Players:GetPlayers() do Economy.AddGold(player, amount, "Passive") end
+ if workspace:GetAttribute("TrainingSize") then require(script.Parent.TrainingBots).pay(nil,amount) end
 end
 function Reward.Reset() nextPassive = 0; table.clear(awarded); table.clear(teamKills); Life.ResetHistory() end
 function Reward.Start(heroKill: RemoteEvent, lastHitGold: RemoteEvent)
  if started then return end; started = true
- Life.SummonKilled.Event:Connect(function(player: Player, victim: Model)
+ Life.SummonKilled.Event:Connect(function(player: Player?, victim: Model, botId: number?)
   local state=Teams.GetState()
-  if not state or state.roundId~=victim:GetAttribute("RoundId") or not Economy.IsEligible(player)
-   or player:GetAttribute("TeamId")==victim:GetAttribute("TeamId") then return end
+  if not state or state.roundId~=victim:GetAttribute("RoundId") then return end
+  local bots=if botId and workspace:GetAttribute("TrainingSize") and Mode.Layout().id=="SingleLane"
+   then require(script.Parent.TrainingBots) else nil
+  local killer: Instance?=if player then player elseif bots and botId then bots.character(botId) else nil
+  if not killer or killer:GetAttribute("TeamId")==victim:GetAttribute("TeamId") then return end
   local large=victim:HasTag("MadaraWoodDragon") or victim:GetAttribute("NagatoSummonKind")=="RinneStatue"
   local amount=Balance.summonGold(victim:GetAttribute("NativeNarutoClone")==true,victim:HasTag("MadaraWoodClone"),large)
-  Economy.AddGold(player,amount,"Summon")
+  if player and Economy.IsEligible(player) then
+   Economy.AddGold(player,amount,"Summon")
+  elseif bots and state.phase=="InProgress" and killer:GetAttribute("RoundId")==state.roundId then
+   bots.pay(tostring(killer:GetAttribute("TeamId")),amount)
+  end
  end)
  Life.Died.Event:Connect(function(event: Life.Death) death(event, heroKill, lastHitGold) end)
 end
@@ -90859,6 +91436,7 @@ end
 -- Snapshot synchronously, before this same handler detaches the seat.
 -- Profile and ability services defer cleanup until PlayerRemoving dispatch ends.
 function TeamService.Disconnect(player: Player)
+	if workspace:GetAttribute("TrainingSize") ~= nil then return end
 	local current, members = state, roster
 	if not current or not members or not Roster.teamOf(members,player.UserId)
 		or not members.locked or current.phase == "Finished" or not Mode.RequiresHeroSelection() then return end
@@ -91565,6 +92143,10 @@ local Economy = require(script.Parent.EconomyService)
 local Teams = require(script.Parent.TeamService)
 local Structures = require(script.Parent.StructureService)
 local Reward = {}
+local payTraining: ((string,number)->())? = nil
+function Reward.bindTraining(pay: (string,number)->())
+	payTraining=pay
+end
 local ledger: { [Model]: Rules.State } = setmetatable({}, { __mode = "k" })
 local ledgerRound = 0
 -- Called synchronously after confirmed damage, before a same-frame core kill can finish the match.
@@ -91579,6 +92161,7 @@ function Reward.Confirmed(attacker: Model, target: Model)
 	local state = ledger[target]
 	if not state then state = Rules.new(); Rules.destroy(state); ledger[target] = state end
 	if not Rules.claimReward(state, attackingTeam ~= record.teamId) then return end
+	if payTraining and workspace:GetAttribute("TrainingSize") then payTraining(attackingTeam,Config.TeamGold) end
 	for _, player in Players:GetPlayers() do
 		if Rules.recipient(attackingTeam, tostring(player:GetAttribute("TeamId")), player.Parent == Players,
 			Economy.IsEligible(player), player:GetAttribute("Eliminated") == true) then
@@ -93623,6 +94206,7 @@ local packProfile = { acquire = 31.25, pursue = 42 }
 local scoutProfile = { acquire = 31.25, pursue = 31.25 }
 local Players=game:GetService("Players")
 local Damage=require(script.Parent.DamageService)
+local Mana=require(script.Parent.HeroMana)
 local Fighters=require(script.Parent.FighterStateService)
 local Room=require(script.Parent.ObitoKamuiRoom)
 local Field={Visual=Instance.new("BindableEvent")}
@@ -94106,22 +94690,18 @@ function Field.summon(source:Model,kind:string,index:number,preferred:Model?,sec
 					Navigation.Place(m,source,dest.CFrame,2.5)
 					local heading=(dest.Position-root.Position)*Vector3.new(1,0,1)
 					if heading.Magnitude>.05 then root.CFrame=CFrame.lookAlong(root.Position,heading) end
-					local player=Players:GetPlayerFromCharacter(victim)
+					local _,maximum=Mana.read(victim)
 					local life=victim:GetAttribute("LifeId")
-					if player then
-						local pool=require(script.Parent.NarutoAbilityService).Get(player)
-						if pool then
-							local amount=(350+.05*pool.pool.maximum)/10
-							task.spawn(function()
-								for i=1,10 do
-									task.wait(math.max(0,t+.02+.2*i-clock()))
-									if not m.Parent or hp.Health<=0 or not current() or player.Character~=victim
-										or victim:GetAttribute("LifeId")~=life or not Damage.CanDamage(source,victim) then return end
-									pool.pool.mana=math.max(0,pool.pool.mana-amount)
-									pool.nextPublish=0
-								end
-							end)
-						end
+					if maximum then
+						local amount=(350+.05*maximum)/10
+						task.spawn(function()
+							for i=1,10 do
+								task.wait(math.max(0,t+.02+.2*i-clock()))
+								if not m.Parent or hp.Health<=0 or not current()
+									or victim:GetAttribute("LifeId")~=life or not Damage.CanDamage(source,victim) then return end
+								Mana.drain(victim,amount)
+							end
+						end)
 					end
 				end
 			end
@@ -104085,9 +104665,14 @@ local function combat(m:Model,now:number)
  end
 end
 
+-- Training heroes share equipment and cooldowns but have no Player or HUD folder.
+local botProfile: (Model)->Rules.Profile? = function() return nil end
+function Effects.bindBotProfile(read: (Model)->Rules.Profile?)
+ botProfile=read
+end
 local function owner(model: Model, id: string): (Rules.Profile?, Player?)
  local player = Players:GetPlayerFromCharacter(model)
- local profile = if player then Progress.Get(player) else nil
+ local profile = if player then Progress.Get(player) else botProfile(model)
  if not profile or not profile.Owned[id] then return nil, nil end
  return profile, player
 end
@@ -104095,11 +104680,11 @@ end
 -- ReadyAt belongs to the round profile and survives selling, buying again and respawn.
 function Effects.startCooldown(model: Model, id: string, now: number): boolean
  local profile, player = owner(model, id)
- if not profile or not player or (profile.ReadyAt[id] or 0) > now then return false end
+ if not profile or (profile.ReadyAt[id] or 0) > now then return false end
  local cooldown = assert(Items[id].ActiveCooldown or Items[id].PassiveCooldown)
  profile.ReadyAt[id] = now + cooldown
  profile.RefundUntil[id] = 0
- local folder = Progress.GetFolder(player)
+ local folder = if player then Progress.GetFolder(player) else nil
  if folder then
   folder:SetAttribute("Ready_"..id, now + cooldown)
   folder:SetAttribute("RefundUntil_"..id, 0)
@@ -345468,7 +346053,7 @@ local function cast(s,id,rank,target,point,dir,duration)
  end
 end
 function Z.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
- if bot and (player or id~=bot.spec.spell or bot.spec.spell~="ZabuzaDragon" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ if bot and (player or not table.find(bot.spec.spells,id) or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
  local m=if bot then bot.model else player.Character
  local spell=D.Spells[id]
  local profile=if bot then bot.profile else Progress.Get(player)
@@ -345504,7 +346089,7 @@ function Z.TryCast(player:Player?,id:string,now:number,target:any,bot:any?)
  local s=bind(player,m,f,profile)
  reveal(m)
  if delta.Magnitude>.05 then f.root.CFrame=CFrame.lookAt(pos,pos+delta) end
- session.pool.mana-=cost;session.nextPublish=0
+ if not Resource.Pay(session,cost,bot) then return false,"Mana" end
  local duration=if id=="ZabuzaPrison" then 2.5+rank*.5 else spell.duration
  s.lock=now+duration;s.at=now
  Fighters.LockCast(f,s.lock)
@@ -345523,7 +346108,7 @@ end
 local function hit(f,target,dealt)
  local m=f.character
  local player=Players:GetPlayerFromCharacter(m)
- local profile=player and Progress.Get(player)
+ local profile=if player then Progress.Get(player) else Stats.BotProfile(m)
  if not profile then return end
  local rank=profile.Learned.ZabuzaSword or 0
  local pos=target:GetPivot().Position
@@ -345531,7 +346116,7 @@ local function hit(f,target,dealt)
   reveal(m)
   local hp=target:FindFirstChildOfClass("Humanoid")
   if hp and hp.Health>0 then
-   local amount=D.ambush(profile.Learned.ZabuzaMist,rank,Stats.Get(player).Strength,(hp.Health+dealt)/hp.MaxHealth)
+   local amount=D.ambush(profile.Learned.ZabuzaMist,rank,Stats.GetForModel(m).Strength,(hp.Health+dealt)/hp.MaxHealth)
    Damage.Apply(m,hp,amount,"Pure")
   end
   fx(m,"Ambush",pos,.4)
@@ -346385,6 +346970,7 @@ local function place(id:number,m:Model,initial:boolean)
   end
  end
  m:PivotTo(CFrame.lookAt(best+4*Vector3.yAxis,origin+4*Vector3.yAxis))
+ if workspace:GetAttribute("TrainingSize") then m:SetAttribute("TrainingSpawn",m:GetPivot()) end
  m:SetAttribute("ArenaShield",now+A.SpawnShield)
 end
 function Arena.place(p:Player,m:Model,initial:boolean)
@@ -346400,6 +346986,14 @@ function Arena.addBot(id:number,model:Model,slot:number,profile:any,recalculate:
  end
  place(id,model,initial)
  publish()
+end
+function Arena.exchangeBot(model:Model,node:Vector3Value,expected:string,now:number):boolean
+ local id=model:GetAttribute("TrainingBotId")
+ local seat=if typeof(id)=="number" then bots[id] else nil
+ if not running or not loot or not seat or seat.model~=model then return false end
+ if not loot.exchange(nil,model,node,expected,model:GetAttribute("RoundId"),now,seat.profile) then return false end
+ seat.recalculate()
+ return true
 end
 function Arena.hit(attacker:Model,victim:Model,amount:number,blocked:number,now:number)
  if not running or now>=deadline then return end
@@ -346689,13 +347283,13 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
   changed()
   return legendary
  end
- local function take(p:Player?,d:Drop,now:number,m:Model,botProfile:any?)
+ local function take(p:Player?,d:Drop,now:number,m:Model,botProfile:any?):boolean
   local uid=if p then p.UserId else m:GetAttribute("TrainingBotId") :: number
   local row=board[uid]
   local profile=if p then Progress.Get(p) else botProfile
-  if not row or not profile or d.expires<=now or not drops[d.node] then return end
+  if not row or not profile or d.expires<=now or not drops[d.node] then return false end
   local slot=held[uid]
-  if slot and (slot.id==d.id or slot.profile~=profile or slot.model~=m) then return end
+  if slot and (slot.id==d.id or slot.profile~=profile or slot.model~=m) then return false end
   local pos=d.node.Value
   local token=d.node.Name
   remove(d)
@@ -346709,8 +347303,15 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
   m:SetAttribute("ArenaGearRegen",items[d.id].RegenBonus)
   Effects.attachArena(m,d.memory)
   m:SetAttribute("ArenaShield",nil)
-  if p then Progress.Publish(p);Stats.RecalculateStats(p) end
+  if p then
+   Progress.Publish(p)
+   Stats.RecalculateStats(p)
+   if slot and workspace:GetAttribute("TrainingSize") then
+    p:SetAttribute("TrainingObjective",((p:GetAttribute("TrainingObjective") or 0)::number)+1)
+   end
+  end
   changed()
+  return true
  end
  function session.auto(p:Player?,m:Model,pos:Vector3,now:number,botProfile:any?):boolean
   local uid=if p then p.UserId else m:GetAttribute("TrainingBotId") :: number
@@ -346721,22 +347322,26 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
    local dist=(node.Value-pos).Magnitude
    if dist<=distance then best=d;distance=dist end
   end
-  if best then take(p,best,now,m,botProfile) end
-  return held[uid]~=nil
+  return best~=nil and take(p,best,now,m,botProfile)
  end
- exchange.OnServerEvent:Connect(function(p:Player,node:unknown,expected:unknown,round:unknown)
-  local uid=p.UserId
-  local now=workspace:GetServerTimeNow()
+ -- Human input and bot decisions commit through the same exchange gate.
+ function session.exchange(p:Player?,m:Model,node:unknown,expected:unknown,round:unknown,now:number,botProfile:any?):boolean
+  local uid=if p then p.UserId else m:GetAttribute("TrainingBotId") :: number
   if closed or now>=finish or match.phase~="InProgress" or round~=match.roundId
-   or now<(nextSwap[uid] or 0) or typeof(node)~="Instance" or not node:IsA("Vector3Value") then return end
+   or now<(nextSwap[uid] or 0) or typeof(node)~="Instance" or not node:IsA("Vector3Value") then return false end
   nextSwap[uid]=now+.25
-  local d,slot,m=drops[node],held[uid],p.Character
-  if not d or not slot or expected~=slot.id or not m or not L.canTake(m) or m:GetAttribute("RoundId")~=round then return end
+  local d,slot=drops[node],held[uid]
+  if not d or not slot or expected~=slot.id or not L.canTake(m) or m:GetAttribute("RoundId")~=round then return false end
   local hp=m:FindFirstChildOfClass("Humanoid")
   local root=m:FindFirstChild("HumanoidRootPart")
   if hp and hp.Health>0 and root and root:IsA("BasePart") and (root.Position-node.Value).Magnitude<=L.Reach then
-   take(p,d,now,m)
+   return take(p,d,now,m,botProfile)
   end
+  return false
+ end
+ exchange.OnServerEvent:Connect(function(p:Player,node:unknown,expected:unknown,round:unknown)
+  local m=p.Character
+  if m then session.exchange(p,m,node,expected,round,workspace:GetServerTimeNow(),nil) end
  end)
  function session.step(now:number,zone:number)
   local waiting=0
@@ -347708,12 +348313,20 @@ local Shared = game.ReplicatedStorage.Shared
 local A = require(Shared.Game.ArenaRules)
 local AI = require(Shared.Game.TrainingRules)
 local Pacing = require(Shared.Game.MatchPacingRules)
-local Gear = require(Shared.Game.EquipmentRules)
+local Recovery = require(Shared.Game.HeroRecovery)
+local Resource = require(Shared.Abilities.NarutoResources)
+local Suggestions = require(Shared.Game.ShopSuggestions)
+local Identity = require(Shared.Game.CloneIdentity)
+local Sight = require(Shared.Combat.TeamSight)
+local Sizes = require(Shared.Config.MatchSizes)
+local Abilities = require(script.Parent.TrainingAbilities)
+local Tactics = require(script.Parent.TrainingArena)
+local Navigation = require(script.Parent.CloneNavigation)
+local Stream = require(script.Parent.NpcStream)
 local Regen = require(Shared.Config.SasukeStatsConfig)
 local Spring = require(Shared.Config.FountainConfig)
 local Fountain = require(Shared.Game.FountainZone)
 local Learning = require(Shared.Abilities.HeroAbilityProgression)
-local Visibility = require(Shared.Combat.EnemyVisibility)
 local Config = require(Shared.Config.ProgressionConfig)
 local Items = require(Shared.Config.ItemConfig)
 local Rules = require(Shared.Game.ProgressionRules).configure(Config, Items.Items)
@@ -347723,7 +348336,6 @@ local Teams = require(script.Parent.TeamService)
 local Arena = require(script.Parent.ArenaService)
 local Factory = require(script.Parent.MinionFactory)
 local Body = require(script.Parent.NpcBody)
-local Stream = require(script.Parent.NpcStream)
 local Grid = require(script.Parent.UnitGrid)
 local Stats = require(script.Parent.CharacterStatsService)
 local Fighters = require(script.Parent.FighterStateService)
@@ -347742,13 +348354,19 @@ local heroes = AI.heroes
 local function stats(b, full)
 	local m, h = b.model, b.hp
 	Learning.apply(b.profile.Learned, b.spec.hero, b.profile.Level)
-	local values = Stats.ApplyBot(m,b.profile)
-	local ratio = if full then 1 else h.Health/h.MaxHealth
+	local values = Stats.ApplyBot(m,b.profile,function() if b.model==m and h.Health>0 then stats(b,false) end end)
+	local before,maximum = h.Health,h.MaxHealth
 	h.MaxHealth = values.MaxHealth
-	h.Health = values.MaxHealth * ratio
+	h.Health = if full then h.MaxHealth else Resource.rescale(before,maximum,h.MaxHealth)
 	Fighters.SetWalkSpeed(m, values.WalkSpeed)
-	local fraction = if full then 1 else b.pool.mana / math.max(1,b.pool.maximum)
-	b.pool = {mana=values.MaxMana*fraction, maximum=values.MaxMana}
+	if full then
+		b.pool = {mana=values.MaxMana,maximum=values.MaxMana}
+	else
+		local current = m:GetAttribute("Mana")
+		if current~=b.publishedMana then b.pool.mana=current end
+		b.pool.mana=Resource.rescale(b.pool.mana,b.pool.maximum,values.MaxMana)
+		b.pool.maximum=values.MaxMana
+	end
 	b.values = values
 	m:SetAttribute("ItemSaving",values.Saving)
 	m:SetAttribute("ItemHaste",values.Haste)
@@ -347761,6 +348379,8 @@ end
 
 local function remove(b)
 	if b.model then
+		Navigation.Remove(b.model)
+		Stats.RemoveBot(b.model)
 		Grid.remove(b.model)
 		Life.Remove(b.model)
 		Fighters.Remove(b.model)
@@ -347770,7 +348390,10 @@ local function remove(b)
 end
 
 local function spawnHero(b)
+	local saved = Abilities.capture(b.model,workspace:GetServerTimeNow())
 	remove(b)
+	b.combo,b.lastSeen=nil,{}
+	b.nextShop=0
 	local m = Factory.Create("TrainingHero",b.team,Color3.new(),b.home+4*Vector3.yAxis,{MaxHealth=100,WalkSpeed=16})
 	m.Name = b.spec.name.." · Бот"
 	m:SetAttribute("TrainingBotId",b.id)
@@ -347781,16 +348404,26 @@ local function spawnHero(b)
 	if b.arena then m:SetAttribute("Arena",true) else m:SetAttribute("FountainCenter",b.home) end
 	m.Parent = folder
 	b.model, b.hp, b.root = m, m.Humanoid, m.PrimaryPart
-	b.respawn, b.returning, b.castAt, b.evade, b.fleeUntil = nil, false, 0, 0, 0
+	b.respawn, b.returning, b.castAt, b.comparing = nil, false, 0, nil
 	if b.panel then
 		b.panel:SetAttribute("TrainingHero",b.spec.hero)
 		b.panel:SetAttribute("TrainingRespawnAt",nil)
 	end
-	if b.arena then Arena.addBot(b.id,m,b.slot,b.profile,function() stats(b,false) end) end
+	if b.arena then
+		Arena.addBot(b.id,m,b.slot,b.profile,function() stats(b,false) end)
+	else
+		m:SetAttribute("TrainingSpawn",m:GetPivot())
+	end
 	b.root:SetNetworkOwner(nil)
 	b.f = Fighters.GetOrCreate(m)
 	stats(b,true)
-	Stream.track(m,b.root,b.hp)
+	Abilities.restore(m,saved)
+	Navigation.Register(m,b.root,b.hp)
+end
+
+function Bots.character(id: number): Model?
+	local b=roster[id]
+	return if b then b.model else nil
 end
 
 function Bots.results()
@@ -347817,7 +348450,7 @@ function Bots.start(mode: string, player: Player)
 	Bots.stop()
 	local state = Teams.GetState()
 	local count = workspace:GetAttribute("TrainingSize")
-	if not count or not state or not player.Character then return end
+	if not count or count~=Sizes.Training[mode] or not state or not player.Character or Teams.Count()~=1 then return end
 	folder = Instance.new("Folder")
 	folder.Name = "TrainingBots"
 	folder.Parent = workspace
@@ -347834,33 +348467,47 @@ function Bots.start(mode: string, player: Player)
 		local b = {
 			id=id, slot=i+1, team=team, spec=spec, arena=arena, profile=profile, round=state.roundId,
 			panel=if not arena and replica then replica:FindFirstChild(team) else nil,
-			gold=Config.StartingGold, nextPurchase=1, passiveAt=state.startedAt+Config.PassiveInterval,
+			gold=Config.StartingGold, build=Suggestions.build(spec.hero),
 			dir=if team=="Blue" then 1 else -1, enemy=if team=="Blue" then "Red" else "Blue",
 			home=if arena then Origin else Fountain.Center(workspace.Map.SpawnPoints[team].Hero),
 			skin=Body.heroSkin(player.Character,spec.hero),
-			ability=require(script.Parent[spec.hero.."AbilityService"]),
 		}
 		roster[id] = b
 		spawnHero(b)
 	end
 end
 
-function Bots.samples(samples, position)
+function Bots.samples(samples: { {userId:number,teamId:string,active:boolean,alive:boolean,inRange:boolean} }, position: Vector3)
 	for id, b in roster do
 		table.insert(samples, {userId=id, teamId=b.team, active=Teams.IsActive(b.team),
 			alive=b.hp.Health>0, inRange=(b.root.Position-position).Magnitude<=Config.XPRange})
 	end
 end
 
--- Spend earned lane gold in the same recommended order as the shop.
-local function purchase(b, amount)
-	b.gold += amount
-	local item = Items.Builds[b.spec.hero][1].Items[b.nextPurchase]
-	if not item or Rules.purchaseReason(b.profile,b.gold,item,b.hp.Health,b.hp.MaxHealth) then return false end
-	b.gold -= Rules.purchaseCost(b.profile.Owned,item)
-	Rules.equip(b.profile.Owned,item)
-	b.nextPurchase += 1
-	return true
+-- Passive and tower gold come from the same events as the player's.
+function Bots.pay(team: string?,amount: number)
+	for _,b in roster do
+		if not b.arena and (not team or team==b.team) and Teams.IsActive(b.team) then
+			b.gold=Rules.balanceAfter(b.gold,amount,false) or b.gold
+		end
+	end
+end
+
+require(script.Parent.EquipmentEffects).bindBotProfile(Stats.BotProfile)
+require(script.Parent.TowerRewardService).bindTraining(Bots.pay)
+
+local function purchase(b,now)
+	if now<b.nextShop or not b.build or b.model:GetAttribute("ObitoPhase") or b.model:GetAttribute("CombatDisabled") then return end
+	b.nextShop=now+1
+	local bag = b.profile.Owned
+	local path = Suggestions.path(bag,b.build)
+	local offer = Suggestions.offers(bag,b.gold,path)[1]
+	if not offer or Rules.purchaseReason(b.profile,b.gold,offer.id,b.hp.Health,b.hp.MaxHealth) then return end
+	local paid = Rules.balanceAfter(b.gold,Rules.purchaseCost(bag,offer.id),true)
+	if not paid then return end
+	b.gold=paid
+	Rules.equip(bag,offer.id)
+	stats(b,false)
 end
 
 function Bots.grant(id, grant)
@@ -347871,64 +348518,89 @@ function Bots.grant(id, grant)
 		b.profile.TotalDeaths += grant.Deaths
 		b.profile.TotalMinionKills += grant.MinionKills
 		b.profile.Assists += grant.Assists
-		local purchased = purchase(b,grant.Gold)
+		b.gold=Rules.balanceAfter(b.gold,grant.Gold,false) or b.gold
 		local levels = Rules.addXP(b.profile,grant.XP)
-		if b.hp.Health>0 and (purchased or levels>0) then stats(b,false) end
+		if b.hp.Health>0 and levels>0 then stats(b,false) end
 	end
 	return b.team
 end
 
-local function move(b, goal, target)
-	local p = b.root.Position
-	local delta = (goal-p)*flat
-	if delta.Magnitude < 1 then
-		b.hp:Move(Vector3.zero)
-		Stream.move(b.model,Vector3.zero)
-		return
-	end
-	-- Look around hard cover ahead. Never steer through the target itself.
-	local params = RaycastParams.new()
-	params.RespectCanCollide = true
-	params.FilterDescendantsInstances = if target then {b.model,target} else {b.model}
-	local direction = delta.Unit
-	local step = direction*math.min(8,delta.Magnitude)
-	if workspace:Raycast(p,step,params) then
-		local side = direction:Cross(Vector3.yAxis)
-		if workspace:Raycast(p,side*6,params) then side=-side end
-		direction = (side+direction*.16).Unit
-		goal = p+direction*9
-	end
-	b.hp:MoveTo(goal)
-	Stream.move(b.model,direction)
+local function stop(b)
+	b.hp:Move(Vector3.zero)
+	Navigation.Stop(b.model)
 end
 
-local function covered(b,tower)
-	local safe = false
-	Grid.near(tower.root.Position,Range,function(m,root)
-		if m:GetAttribute("TeamId")==b.team and m:GetAttribute("EntityKind")=="Minion"
-			and (root.Position-tower.root.Position).Magnitude<Range-3 then safe=true end
+local function move(b,goal,now,target)
+	local p=b.root.Position
+	if ((goal-p)*flat).Magnitude<1 then stop(b);return end
+	local waypoint=Navigation.walkGoal(b.model,target,goal,now)
+	b.hp:MoveTo(waypoint)
+	local delta=(waypoint-p)*flat
+	Stream.move(b.model,if delta.Magnitude>.01 then delta.Unit else Vector3.zero)
+end
+
+local function isWave(m)
+	local kind=m:GetAttribute("MinionType")
+	return kind=="Melee" or kind=="Ranged"
+end
+
+local function wave(team,point,radius,dir)
+	local lead
+	Grid.near(point,radius,function(m,root)
+		if m:GetAttribute("TeamId")==team and isWave(m) and (root.Position-point).Magnitude<=radius then
+			local x=(root.Position-Origin).X*dir
+			lead=math.max(lead or -math.huge,x)
+		end
 	end)
-	return safe
+	return lead
 end
 
-local function choose(b,tower)
-	local p, best, score, distance = b.root.Position,nil,-math.huge,math.huge
-	local radius = if b.arena then 100 else 44
+-- A live allied creep has to reach the enemy tower while the human escorts
+-- it. If that tower fell before a replay, escort the wave to the throne.
+local function escort(b)
+	local human=Teams.Host()
+	local hero=human and human.Character
+	local root=hero and hero:FindFirstChild("HumanoidRootPart")
+	local hp=hero and hero:FindFirstChildOfClass("Humanoid")
+	local post=Structures.FrontTower(b.team,"Mid") or Bases.Get(b.team)
+	local arrived=false
+	if post and root and hp and hp.Health>0 and (root.Position-post.root.Position).Magnitude<=Range then
+		Grid.near(root.Position,24,function(m,part)
+			if m:GetAttribute("TeamId")==b.enemy and isWave(m) and (root.Position-part.Position).Magnitude<=24
+				and (part.Position-post.root.Position).Magnitude<=Range then arrived=true end
+		end)
+	end
+	if arrived and not b.escorted then
+		human:SetAttribute("TrainingObjective",(human:GetAttribute("TrainingObjective") or 0)+1)
+	end
+	b.escorted=arrived
+end
+
+local function choose(b,tower,now)
+	local p,best,score,distance,finish = b.root.Position,nil,-math.huge,math.huge,false
+	local radius=if b.arena then 100 else 44
+	local profile=b.f.profile
+	local hit=profile.Damage*b.values.AttackDamageMultiplier+b.values.AttackDamageBonus+profile.DamageDice
+	local visible={}
 	Grid.near(p,radius,function(m,root)
-		local kind = m:GetAttribute("EntityKind")
-		if kind~="Hero" and kind~="Minion" and kind~="Summon" then return end
 		if m==b.model or m:GetAttribute("TeamId")==b.team or Teams.IsNeutral(m) then return end
-		local d = (root.Position-p).Magnitude
+		local kind=Identity.targetKind(m)
+		if kind~="Hero" and kind~="Minion" and kind~="Summon" then return end
+		local d=(root.Position-p).Magnitude
 		if d>radius or (tower and (root.Position-tower.root.Position).Magnitude<Range+4) then return end
-		local hp = m:FindFirstChildOfClass("Humanoid")
-		if not hp or hp.Health<=0 then return end
-		local value = AI.priority(kind,d,hp.Health/hp.MaxHealth,b.focus==m,b.arena)
-		if value<=score or Visibility.hidden(b.model,m) or not Damage.CanDamage(b.model,m)
+		local hp=m:FindFirstChildOfClass("Humanoid")
+		if not hp or hp.Health<=0 or not Sight.canSpot(b.model,m) or not Damage.CanDamage(b.model,m)
 			or not Targets.Visible(b.model,m,p,root.Position) then return end
-		best, score, distance = m,value,d
+		-- React to a new appearance only after seeing it across several samples.
+		visible[m]=b.lastSeen[m] or now
+		if now-visible[m]<.22 then return end
+		local lethal=not b.arena and AI.lastHit(hp.Health,hit,d,isWave(m))
+		local value=AI.priority(kind,d,hp.Health/hp.MaxHealth,b.focus==m,b.arena)+(if lethal then 32 else 0)
+		if value>score then best,score,distance,finish=m,value,d,lethal end
 	end)
-	b.focus = best
-	return best,distance
+	b.lastSeen=visible
+	b.focus=best
+	return best,distance,finish
 end
 
 local function lane(b, retreat)
@@ -347937,92 +348609,55 @@ local function lane(b, retreat)
 	return Origin+Vector3.new(x,4,z)
 end
 
-local function canCast(b, now)
-	local m = b.model
-	return not m:GetAttribute("SoulHeld") and not m:GetAttribute("NagatoSheltered")
-		and (m:GetAttribute("ItachiDisarmUntil") or 0)<=now and (m:GetAttribute("NejiSilenceUntil") or 0)<=now
-		and (m:GetAttribute("ItemSilenceUntil") or 0)<=now and (m:GetAttribute("Ready_"..b.spec.spell) or 0)<=now
-end
-
--- Head for nearby unclaimed equipment or a healing scroll between fights.
-local function objective(b,now)
-	local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
-	if not state then return nil end
-	local p = b.root.Position
-	local best, distance = nil, 38
-	local scroll = state:GetAttribute("ScrollPosition")
-	if scroll and (state:GetAttribute("ScrollAt") or math.huge)<=now and (scroll-p).Magnitude<distance then
-		if state:GetAttribute("ScrollType")==A.HealScroll and b.hp.Health<b.hp.MaxHealth*.6 then return scroll end
-		best,distance=scroll,(scroll-p).Magnitude
-	end
-	local items = state:FindFirstChild("ArenaLoot")
-	if items and not b.model:GetAttribute("ArenaGearToken") then
-		for _, item in items:GetChildren() do
-			if item:IsA("Vector3Value") and (item.Value-p).Magnitude<distance then
-				best,distance=item.Value,(item.Value-p).Magnitude
-			end
-		end
-	end
-	return best
-end
-
 local function think(b,now,elapsed)
-	local f, p = b.f,b.root.Position
+	local f,p=b.f,b.root.Position
 	if not Damage.CanAct(b.model) or not Fighters.CanStartAbility(f) or f.logic.active or f.movement
-		or (f.castLockUntil or 0)>now or b.root.Anchored then return end
-	local health = b.hp.Health/b.hp.MaxHealth
-	local tower
-	if b.arena then
-		local zone = A.zone(A.radius(workspace:GetAttribute("TrainingSize")),A.Duration-elapsed)
-		if ((p-Origin)*flat).Magnitude > zone-4 then move(b,Origin);return end
-	else
-		b.returning = AI.retreat(health,b.returning)
-		if b.returning then move(b,lane(b,true));return end
-		tower = Structures.FrontTower(b.enemy,"Mid")
-		if tower and covered(b,tower) then tower=nil end
+		or (f.castLockUntil or 0)>now or b.root.Anchored then
+		Navigation.Hold(b.model)
+		return
+	end
+	local tower,post
+	if not b.arena then
+		tower=Structures.FrontTower(b.enemy,"Mid")
+		local inside=tower and (p-tower.root.Position).Magnitude<=Range
+		b.returning=AI.retreat(b.hp.Health/b.hp.MaxHealth,b.returning,inside)
+		if b.returning then move(b,lane(b,true),now);return end
+		post=tower or Bases.Get(b.enemy)
+		if tower and wave(b.team,tower.root.Position,Range-3,b.dir) then tower=nil end
 		if tower and not AI.towerSafe((p-tower.root.Position).Magnitude,Range,false) then
-			move(b,tower.root.Position-Vector3.xAxis*b.dir*(Range+9));return
+			move(b,tower.root.Position-Vector3.xAxis*b.dir*(Range+9),now)
+			return
 		end
 	end
-	local enemy, d = choose(b,tower)
-	if b.arena and d>22 then
-		local loot = objective(b,now)
-		if loot and (p-loot).Magnitude<d*.72 then move(b,loot);return end
+	local enemy,d,finish=choose(b,tower,now)
+	local avoid=false
+	if b.arena then
+		local goal
+		goal,avoid=Tactics.decide(b,now,elapsed,enemy,d)
+		if goal then move(b,goal,now);return end
+	elseif post and not tower and (post.root.Position-p).Magnitude<48 and not finish then
+		-- Stick to the siege unless there is an immediate threat at our feet.
+		if not enemy or d>10 or (post.root.Position-p).Magnitude<12 then
+			if not Combat.BotAttack(f,post.model,now) then move(b,post.root.Position,now,post.model)
+			else Navigation.Hold(b.model) end
+			return
+		end
 	end
 	if enemy then
-		local goal = enemy.HumanoidRootPart.Position
-		if b.arena and health<.23 and d<16 and now>=b.evade then
-			b.evade=now+7
-			b.fleeUntil=now+1.5
+		if not finish and not (avoid and b.spec.hero=="Guy") and Abilities.tryCast(b,enemy,now) then
+			stop(b)
+			return
 		end
-		if b.arena and (b.fleeUntil or 0)>now then move(b,p+(p-goal));return end
-		if d<=b.spec.range and now>=b.castAt and canCast(b,now) then
-			b.castAt = now+.5
-			local point = goal
-			if b.spec.hero=="Guy" then
-				point -= Vector3.yAxis*3
-				if d>4 then point-=(goal-p).Unit*3 end
-			end
-			if b.ability.TryCast(nil,b.spec.spell,now,point,b) then
-				b.model:SetAttribute("ArenaShield",nil)
-				b.hp:Move(Vector3.zero)
-				Stream.move(b.model,Vector3.zero)
-				return
-			end
-		end
-		if d<14 and Combat.BotAttack(f,enemy,now) then Stream.move(b.model,Vector3.zero);return end
-		move(b,goal,enemy)
+		if d<14 and Combat.BotAttack(f,enemy,now) then Navigation.Hold(b.model);return end
+		if avoid then stop(b) else move(b,enemy.HumanoidRootPart.Position,now,enemy) end
 	elseif b.arena then
-		move(b,Origin)
+		stop(b)
 	elseif tower and (p-tower.root.Position).Magnitude<=Range+12 then
-		move(b,tower.root.Position-Vector3.xAxis*b.dir*(Range+8))
+		move(b,tower.root.Position-Vector3.xAxis*b.dir*(Range+8),now)
 	else
-		local object = Structures.FrontTower(b.enemy,"Mid") or Bases.Get(b.enemy)
-		if object and (p-object.root.Position).Magnitude<40 then
-			if not Combat.BotAttack(f,object.model,now) then move(b,object.root.Position,object.model) end
-		else
-			move(b,lane(b,false))
-		end
+		local front=wave(b.team,p,75,b.dir)
+		if AI.waitForWave((p-Origin).X*b.dir,front,Teams.GetState().wave>0) then stop(b)
+		else move(b,lane(b,false),now) end
 	end
 end
 
@@ -348035,6 +348670,7 @@ function Bots.step(now)
 	local elapsed = now-state.startedAt
 	Grid.refresh(now)
 	for _, b in roster do
+		if not b.arena then escort(b) end
 		if b.hp.Health<=0 then
 			if not b.respawn then
 				b.respawn=now+(if b.arena then A.respawn(A.Duration-elapsed) else Pacing.respawn(elapsed))
@@ -348043,23 +348679,18 @@ function Bots.step(now)
 			elseif now>=b.respawn then spawnHero(b) end
 			continue
 		end
-		if not b.arena and now>=b.passiveAt then
-			b.passiveAt=now+Config.PassiveInterval
-			if purchase(b,Config.SingleLanePassive) then stats(b,false) end
-		end
+		if not b.arena then purchase(b,now) end
 		local h = b.hp
 		if h.Health<h.MaxHealth then
-			local gain = Regen.BaseHealthRegen + Regen.HealthRegenPerStrength*b.values.Strength + b.values.Recovery
-			h.Health = math.min(h.MaxHealth,h.Health+dt*gain*Gear.healing(b.model,now))
+			h.Health = math.min(h.MaxHealth,h.Health+dt*Recovery.health(b.model,b.values,Regen,now))
 		end
 		-- Enemy drains and arena bounties write the model balance between ticks.
 		local current = b.model:GetAttribute("Mana")
 		if current~=b.publishedMana then b.pool.mana=current end
-		local regen = b.values.ManaRegen
-		if b.arena then regen+=b.pool.maximum*A.regen((b.model:GetAttribute("ArenaCombat") or 0)>now,false)
-		elseif Fountain.Protects(b.model) then regen+=b.pool.maximum*Spring.ChakraPerSecond end
+		local regen=Recovery.mana(b.model,b.values,now)
+		if not b.arena and Fountain.Protects(b.model) then regen+=b.pool.maximum*Spring.ChakraPerSecond end
 		b.pool.mana=math.min(b.pool.maximum,b.pool.mana+regen*dt)
-		local mana=math.floor(b.pool.mana)
+		local mana=b.pool.mana
 		if mana~=current then b.model:SetAttribute("Mana",mana) end
 		b.publishedMana=mana
 		think(b,now,elapsed)
@@ -349208,6 +349839,236 @@ function Service.clear()
 end
 
 return table.freeze(Service)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX19EA57E5CB668FD1B0E5182104F8A6F5">
+<Properties>
+<string name="Name">HeroMana</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Effects target the current body. TrainingBots reconciles the model's Mana
+-- before regeneration or casting. Players use the live, unrounded session pool.
+local Players = game:GetService("Players")
+local Mana = {}
+
+local function balance(model: Model, drain: number?, snapshot: number?): (number?, number?)
+	local bot = model:GetAttribute("TrainingBotId")
+	local player = if bot then nil else Players:GetPlayerFromCharacter(model)
+	-- Lazy to avoid requiring the ability dispatcher while loading summon code.
+	local session = player and require(script.Parent.NarutoAbilityService).Get(player)
+	local current, maximum
+	if session and session.character == model then
+		current, maximum = session.pool.mana, session.pool.maximum
+	elseif bot then
+		current, maximum = model:GetAttribute("Mana"), model:GetAttribute("MaxMana")
+	else
+		return nil, nil
+	end
+	if typeof(current) ~= "number" or typeof(maximum) ~= "number" then return nil, nil end
+	if not drain and not snapshot then return current, maximum end
+	local value = math.clamp(snapshot or (current - (drain or 0)), 0, maximum)
+	if session then
+		session.pool.mana = value
+		session.nextPublish = 0
+	else
+		model:SetAttribute("Mana", value)
+	end
+	return value, maximum
+end
+
+function Mana.read(model: Model): (number?, number?)
+	return balance(model, nil, nil)
+end
+
+function Mana.drain(model: Model, amount: number)
+	balance(model, amount, nil)
+end
+
+function Mana.restore(model: Model, snapshot: number)
+	balance(model, nil, snapshot)
+end
+
+return Mana
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX0D7AE51EB17FF34A346FE686659EBD46">
+<Properties>
+<string name="Name">TrainingAbilities</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local Shared = game.ReplicatedStorage.Shared
+local Plan = require(Shared.Game.TrainingTechniques)
+local Reach = require(Shared.Combat.AbilityReach)
+local Targets = require(script.Parent.AbilityTargetService)
+local Ability = require(script.Parent.AbilityService)
+local Abilities = {}
+
+-- Like the player's cooldown windows, only live deadlines survive a respawn.
+-- Read them at replacement so a refresh scroll cannot resurrect an old timer.
+function Abilities.capture(model:Model?,now:number):{[string]:number}
+	local saved:{[string]:number}={}
+	if model then
+		for key,deadline in model:GetAttributes() do
+			if key:sub(1,6)=="Ready_" and typeof(deadline)=="number" and deadline>now then
+				saved[key]=deadline
+				local start="CooldownStart_"..key:sub(7)
+				local at=model:GetAttribute(start)
+				if typeof(at)=="number" then saved[start]=at end
+			end
+		end
+	end
+	return saved
+end
+
+function Abilities.restore(model:Model,saved:{[string]:number})
+	for key,value in saved do model:SetAttribute(key,value) end
+end
+
+function Abilities.tryCast(b:any,enemy:Model,now:number):boolean
+	if now<b.castAt then return false end
+	local root=enemy:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then return false end
+	local origin,goal=b.root.Position,root.Position
+	local delta=goal-origin
+	local id,kind=Plan.pick(b,enemy,delta.Magnitude,Reach.distance(enemy,delta),now)
+	if not id then return false end
+	b.castAt=now+.4
+	if not Targets.Visible(b.model,enemy,origin,goal) then return false end
+	local target:any=nil
+	if kind=="Enemy" then target=enemy
+	elseif kind=="Point" then
+		target=goal
+		if id=="GuySenpu" then
+			-- Aim for the floor just short of the victim. The same ground,
+			-- sight and swept-body tests as a human jump still apply.
+			local flat=delta*Vector3.new(1,0,1)
+			target=goal-Vector3.yAxis*3-(if flat.Magnitude>4 then flat.Unit*3 else Vector3.zero)
+		end
+	end
+	if not Ability.TryBotCast(b,enemy,id,target,now) then return false end
+	b.combo={id=id,target=enemy,life=enemy:GetAttribute("LifeId"),expires=now+4}
+	return true
+end
+
+return table.freeze(Abilities)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX80AA67EA6CF0D8C9278308AAAD322CD7">
+<Properties>
+<string name="Name">TrainingArena</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Called only by the bounded TrainingBots loop. Consumables, spawn shields,
+-- item ownership and zone damage remain authoritative in ArenaService.
+local Shared = game.ReplicatedStorage.Shared
+local A = require(Shared.Game.ArenaRules)
+local Loot = require(Shared.Game.ArenaLoot)
+local Rules = require(Shared.Game.TrainingArenaRules)
+local Sight = require(Shared.Combat.TeamSight)
+local Arena = require(script.Parent.ArenaService)
+local Targets = require(script.Parent.AbilityTargetService)
+local origin = require(Shared.Config.MapConfig).Origin
+local flat = Vector3.new(1,0,1)
+local Training = {}
+
+local function visible(b:any, p:Vector3, goal:Vector3, zone:number):boolean
+	return ((goal-origin)*flat).Magnitude<=zone-2 and Sight.visibleAt(b.model,goal)
+		and Targets.Visible(b.model,b.model,p,goal+Vector3.yAxis*2)
+end
+
+local function objective(b:any, now:number, p:Vector3, zone:number, hp:number, d:number):Vector3?
+	local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
+	if not state then return nil end
+	local best: Vector3? = nil
+	local score = 0
+	local scroll = state:GetAttribute("ScrollPosition")
+	local kind = state:GetAttribute("ScrollType")
+	local at = state:GetAttribute("ScrollAt")
+	if typeof(scroll)=="Vector3" and typeof(kind)=="number" and typeof(at)=="number"
+		and now>=at and now<at+A.PickupTime and (not b.returning or kind==A.HealScroll) then
+		local readyIn = 0
+		if kind==A.RefreshScroll then
+			for _,spell in b.spec.spells do
+				readyIn=math.max(readyIn,(b.model:GetAttribute("Ready_"..spell) or 0)-now)
+			end
+		end
+		local value = Rules.scroll(kind,hp,readyIn,(scroll-p).Magnitude,d)
+		if value>score and visible(b,p,scroll,zone) then best,score=scroll,value end
+	end
+
+	local drops = state:FindFirstChild("ArenaLoot")
+	if not drops or not Loot.canTake(b.model) or b.returning then
+		b.comparing=nil
+		return best
+	end
+	local held = next(b.profile.Owned :: {[string]:boolean})
+	local chosen: Vector3Value? = nil
+	local nearest: Vector3Value? = nil
+	local reach = Loot.Reach
+	for _,node in drops:GetChildren() do
+		if not node:IsA("Vector3Value") then continue end
+		local id=node:GetAttribute("Item")
+		if typeof(id)~="string" or id==held then continue end
+		local distance=(node.Value-p).Magnitude
+		if distance<=reach then nearest,reach=node,distance end
+		local value=Rules.artifact(b.spec.hero,held,id,distance,d)
+		if value>score and visible(b,p,node.Value,zone) then
+			best,score,chosen=node.Value,value,node
+		end
+	end
+	-- Auto-loot is identical for an empty slot. With an item equipped, use
+	-- the same nearest comparison as the HUD and spend time on the choice.
+	if held and chosen and nearest==chosen then
+		if b.comparing~=chosen then
+			b.comparing,b.swapAt=chosen,now+.3
+		elseif now>=b.swapAt then
+			Arena.exchangeBot(b.model,chosen,held,now)
+			b.comparing=nil
+		end
+		return p
+	end
+	b.comparing=nil
+	return best
+end
+
+function Training.decide(b:any, now:number, elapsed:number, enemy:Model?, d:number):(Vector3?,boolean)
+	local zone=A.zone(A.radius(workspace:GetAttribute("TrainingSize") :: number),A.Duration-elapsed)
+	local p:Vector3=b.root.Position
+	local offset=(p-origin)*flat
+	if offset.Magnitude>zone-4 then
+		b.comparing=nil
+		return origin,false
+	end
+	local hp=b.hp.Health/b.hp.MaxHealth
+	b.returning=Rules.recovering(hp,b.returning)
+	local goal=objective(b,now,p,zone,hp,d)
+	if goal then
+		local delta=(goal-origin)*flat
+		return if delta.Magnitude>zone-5 then origin+delta.Unit*(zone-5) else goal,false
+	end
+
+	local root=enemy and enemy:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		local threat=(root.Position-origin)*flat
+		if b.returning and (d<30 or (b.model:GetAttribute("ArenaCombat") or 0)>now) then
+			local x,z=Rules.escape(offset.X,offset.Z,threat.X,threat.Z,zone,if b.slot%2==0 then 1 else -1)
+			return origin+Vector3.new(x,0,z),false
+		end
+		if b.returning then return p,false end
+		if threat.Magnitude>zone-5 then
+			local rim=origin+threat.Unit*(zone-8)
+			if (rim-p).Magnitude>9 and d>12 then return rim,false end
+			return nil,true
+		end
+		return nil,false
+	end
+	if b.returning then return p,false end
+	-- Search different sectors without reading any hidden enemy positions.
+	local angle=math.pi*(b.slot*.66+math.floor(elapsed/4)*.75)
+	return origin+Vector3.new(math.cos(angle),0,math.sin(angle))*zone*.32,false
+end
+
+return Training
 ]]></ProtectedString>
 </Properties>
 </Item>
