@@ -250,4 +250,15 @@ for step=1,100 do
 	end
 end
 assert(sightRays==seen and seen>0 and seen<100*#targets)
+-- No new query or clock advance after leaving the match. Both teams'
+-- cached snapshots must release their source lists during teardown.
+local released=setmetatable({},{__mode="v"})
+released.blue=Sight.sources(owner)
+released.red=Sight.sources(roster[6].Character)
+collectgarbage("collect")
+assert(released.blue and released.red)
+Sight.reset()
+collectgarbage("collect")
+assert(not released.blue and not released.red)
+assert(#Sight.sources(owner)==89 and #Sight.sources(roster[6].Character)==59)
 print(string.format("PASS sight: %d lookups, %d LOS rays, %.3f ms/update (mock)",#targets*500,sightRays,(clock()-start)*10))

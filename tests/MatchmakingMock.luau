@@ -153,3 +153,51 @@ assert(#calls == 5 and calls[4].id == calls[5].id)
 assert(table.concat(calls[4].users, ",") == "11,10,13,12")
 assert(table.concat(calls[5].users, ",") == "11,10,13,12")
 print("PASS CrossServerQueue (two villages, selected sides, full manifest, membership changes, cancellation, retries)")
+
+-- The same two coordinators and map survive repeat searches, including
+-- acknowledgement cleanup. Simulated time advances past poll jitter.
+records, calls = {}, {}
+local redServer, redPlayer = server()
+local blueServer, bluePlayer = server()
+local previous, started = nil, os.clock()
+local t = 100
+for _ = 1, 3 do
+	for _, mode in {"SingleLane", "Arena"} do
+		for _, size in require("../src/shared/Config/MatchSizes").Options[mode] do
+			local red, blue = {}, {}
+			for i = 1, size / 2 do
+				red[i] = redPlayer(i*2, if mode == lane then "Red" else nil)
+				blue[i] = bluePlayer(i*2-1, if mode == lane then "Blue" else nil)
+			end
+			assert(redServer:joinGroup(red, mode, size))
+			assert(blueServer:joinGroup(blue, mode, size))
+			poll(redServer, t)
+			poll(blueServer, t+1)
+			assert(#calls == 0, "dispatch before confirmation")
+			poll(redServer, t+3)
+			poll(blueServer, t+4)
+			assert(#calls == 2 and calls[1].id == calls[2].id and calls[1].id ~= previous)
+			previous = calls[1].id
+			local seen = {}
+			for _, call in calls do
+				assert(call.mode == mode and #call.users == size and #call.group == size / 2)
+				assert(table.concat(call.users, ",") == table.concat(calls[1].users, ","))
+				for _, p in call.group do
+					assert(not seen[p.UserId] and table.find(call.users, p.UserId))
+					seen[p.UserId] = true
+				end
+			end
+			for i, uid in calls[1].users do
+				assert(seen[uid] and (mode ~= lane or uid % 2 == i % 2))
+			end
+			poll(redServer, t+6)
+			poll(blueServer, t+7)
+			local state = records[mode.."/"..size]
+			assert(#state.waiting == 0 and #state.batches == 0 and #calls == 2)
+			table.clear(calls)
+			t += 10
+		end
+	end
+end
+print("PASS two-village matrix | 3 x 9 reservations, retries and cleanup, simulated seconds", t-100,
+	"CLI ms", (os.clock()-started)*1000)

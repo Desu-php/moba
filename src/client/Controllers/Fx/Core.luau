@@ -15,6 +15,7 @@ local pool: { Part } = {}
 local copies: { [BasePart]: { BasePart } } = {}
 local source: { [BasePart]: BasePart } = {}
 local used = 0
+local spare = 0
 local folder: Folder? = nil
 
 local function container(): Folder
@@ -35,6 +36,8 @@ local function take(name: string): Part
 		part.CanQuery = false
 		part.CanTouch = false
 		part.CastShadow = false
+	else
+		spare -= 1
 	end
 	local ready = part :: Part
 	ready.Name = name
@@ -51,6 +54,8 @@ local function copy(name: string, template: BasePart): BasePart
 	if not part then
 		part = template:Clone()
 		source[part :: BasePart] = template
+	else
+		spare -= 1
 	end
 	local ready = part :: BasePart
 	ready.Name = name
@@ -65,6 +70,15 @@ local function release(effect: Effect)
 	live[effect] = nil
 	for _, part in effect.parts do
 		part.Parent = nil
+		used -= 1
+		-- Required telegraphs can exceed the decorative budget. Do not
+		-- keep a match's high-water mark across all template pools.
+		if spare >= Core.MaxParts then
+			source[part] = nil
+			part:Destroy()
+			continue
+		end
+		spare += 1
 		local template = source[part]
 		if template then
 			copies[template] = copies[template] or {}
@@ -72,7 +86,6 @@ local function release(effect: Effect)
 		else
 			table.insert(pool, part :: Part)
 		end
-		used -= 1
 	end
 	table.clear(effect.parts)
 end

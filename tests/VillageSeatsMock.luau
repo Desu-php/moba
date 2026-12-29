@@ -192,3 +192,35 @@ for mode,sizes in shared.Config.MatchSizes.Options do
 	end
 end
 print("PASS party cancellation and all 9 full rosters, including 3+3 and 5+5")
+
+-- Keep the same ten visitors (including the duo) and lobby across searches.
+-- Exercise the whole 52-pad scan, then all ten arrivals in a single poll.
+local samples = table.create(1000)
+local startedAt = os.clock()
+for i=1,1000 do
+	for id,p in players.list do
+		stand(p,V(if id%2==0 then 9.1 else -9.1,0,cfg.MinZ+(i+id)%(cfg.MaxZ-cfg.MinZ)))
+	end
+	local before = os.clock()
+	step()
+	samples[i] = (os.clock()-before)*1000
+	assert(lobby.Visitors==10 and not started)
+	for _,p in players.list do free(p) end
+end
+local heap={}
+for cycle=1,3 do
+	for i,p in players.list do enter(p,"SingleLane10_"..i) end
+	step()
+	assert(started and started.mode=="SingleLane" and #started.users==10 and #started.group==10)
+	for i,uid in started.users do
+		assert(uid%2==i%2 and started.group[i]==players.list[uid])
+	end
+	reset()
+	for _,p in players.list do free(p) end
+	collectgarbage("collect")
+	heap[cycle]=gcinfo()
+end
+local elapsed=(os.clock()-startedAt)*1000
+table.sort(samples)
+print("PASS village | 10 visitors, 1000 scans, 3 simultaneous 5v5 drafts | simulated s",1003*cfg.PollInterval*2,
+	"CLI ms",elapsed,"scan p50/p95/p99 ms",samples[500],samples[950],samples[990],"post-GC KiB",table.unpack(heap))

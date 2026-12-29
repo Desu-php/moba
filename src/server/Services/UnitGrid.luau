@@ -3,7 +3,9 @@
 local size = require(game.ReplicatedStorage.Shared.Config.MinionConfig).SpatialCellSize
 type Entry = {root: BasePart, hp: Humanoid, key: Vector3?, order: number}
 local entries: {[Model]: Entry} = {}
-local cells: {[Vector3]: {[Model]: boolean}} = {}
+-- Share the registry entry. Dense searches avoid a second hash lookup per
+-- candidate, and lane steering can still iterate the same model keys.
+local cells: {[Vector3]: {[Model]: Entry}} = {}
 local serial = 0
 local Grid = {cells = cells}
 @native
@@ -21,13 +23,19 @@ local function move(m: Model, e: Entry, key: Vector3?)
  e.key = key
  if key then
   local bucket = cells[key]
-  if not bucket then bucket = {} cells[key] = bucket end
-  bucket[m] = true
+  if not bucket then
+   bucket = {}
+   cells[key] = bucket
+  end
+  bucket[m] = e
  end
 end
 function Grid.remove(m: Model)
  local e = entries[m]
- if e then move(m,e,nil) entries[m] = nil end
+ if e then
+  move(m,e,nil)
+  entries[m] = nil
+ end
 end
 function Grid.track(m: Model, root: BasePart, hp: Humanoid)
  local e = entries[m]
@@ -73,13 +81,13 @@ function Grid.near(p: Vector3, radius: number, visit: (Model, BasePart, number)-
   return
  end
  local r = radius + 4
+ local minZ,maxZ = math.floor((p.Z-r)/size),math.floor((p.Z+r)/size)
  for x=math.floor((p.X-r)/size),math.floor((p.X+r)/size) do
-  for z=math.floor((p.Z-r)/size),math.floor((p.Z+r)/size) do
+  for z=minZ,maxZ do
    local bucket = cells[Vector3.new(x,0,z)]
    if bucket then
-    for m in bucket do
-     local e = entries[m]
-     if e and m.Parent and e.hp.Health>0 then visit(m,e.root,e.order) end
+    for m,e in bucket do
+     if m.Parent and e.hp.Health>0 then visit(m,e.root,e.order) end
     end
    end
   end

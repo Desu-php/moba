@@ -20,16 +20,26 @@ local function paint(part: BasePart, shape: Enum.PartType, color: Color3, materi
 	(part :: Part).Shape = shape
 	part.Color, part.Material, part.Size, part.CFrame, part.Transparency = color, material, size, frame, transparency
 end
+local axis = CFrame.Angles(0, math.pi / 2, 0)
+local boltNames: {string} = {}
+local arcNames: {string} = {}
+for i = 1, BOLTS do
+	for s = 1, SEGMENTS do table.insert(boltNames, "Bolt" .. i .. "_" .. s) end
+end
+for i = 1, ARCS do
+	for s = 1, 3 do table.insert(arcNames, "Arc" .. i .. "_" .. s) end
+end
 local function stroke(part: BasePart?, a: Vector3, b: Vector3, thick: number, color: Color3, transparency: number)
 	if not part then return end
 	if (b-a).Magnitude < .02 then part.Transparency=1; return end
 	paint(part, Enum.PartType.Cylinder, color, Enum.Material.Neon,
-		CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.pi / 2, 0),
+		CFrame.lookAt((a + b) / 2, b) * axis,
 		Vector3.new((b - a).Magnitude, thick, thick), transparency)
 end
 
 -- `centre` is the caster's torso; `power` scales the reach (a discharge is stronger than a cast).
 function Lightning.burst(owner: Instance, centre: Vector3, power: number, at: number)
+	local drawn = -1
 	local duration = .5 + .1 * power
 	Core.play(owner, at, duration, function(age: number, scope: Core.Scope)
 		if not Core.visible(centre, 8 * power) then return end
@@ -43,29 +53,40 @@ function Lightning.burst(owner: Instance, centre: Vector3, power: number, at: nu
 			paint(flash, Enum.PartType.Ball, WHITE, Enum.Material.Neon, CFrame.new(centre),
 				Vector3.one * (1 + 3 * power * grow * (1 - math.min(1, age / .22))), math.min(1, .15 + age / .2))
 		end
-		for i = 1, BOLTS do
-			local angle = i * 2.39996 + tick * .7
-			local tilt = -.35 + 1.1 * noise(i, 1)
-			local heading = Vector3.new(math.cos(angle) * math.cos(tilt), math.sin(tilt), math.sin(angle) * math.cos(tilt))
-			local previous = centre
-			for s = 1, SEGMENTS do
-				local jag = Vector3.new(noise(i + s, tick + 2) - .5, noise(i + s, tick + 3) - .5, noise(i + s, tick + 4) - .5)
-				local point = centre + heading * (reach * s / SEGMENTS) + jag * (1.5 * power)
-				stroke(scope:part("Bolt" .. i .. "_" .. s, i > 3), previous, point, (.34 - .06 * s) * (1 - out),
-					if s == 1 then WHITE elseif s < SEGMENTS then PALE else DEEP, out)
-				previous = point
-			end
-		end
 		local floor = centre - Vector3.new(0, 2.75, 0)
-		for i = 1, ARCS do
-			local angle = i / ARCS * math.pi * 2 + noise(i, 5)
-			local previous = floor
-			for s = 1, 3 do
-				local turn = angle + (noise(i + s, tick + 6) - .5) * 1.1
-				local point = floor + Vector3.new(math.cos(turn), 0, math.sin(turn)) * (reach * 1.15 * s / 3)
-				stroke(scope:part("Arc" .. i .. "_" .. s, true), previous, point, .18 * (1 - out), if s == 3 then DEEP else PALE, out)
-				previous = point
+		-- Full reach and no fade: between two zigzags the arcs are
+		-- identical. Retry refused decorations when the budget frees up.
+		local stable = age >= .12 and out == 0
+		if not stable or tick ~= drawn then
+			local complete = true
+			for i = 1, BOLTS do
+				local angle = i * 2.39996 + tick * .7
+				local tilt = -.35 + 1.1 * noise(i, 1)
+				local heading = Vector3.new(math.cos(angle) * math.cos(tilt), math.sin(tilt), math.sin(angle) * math.cos(tilt))
+				local previous = centre
+				for s = 1, SEGMENTS do
+					local jag = Vector3.new(noise(i + s, tick + 2) - .5, noise(i + s, tick + 3) - .5, noise(i + s, tick + 4) - .5)
+					local point = centre + heading * (reach * s / SEGMENTS) + jag * (1.5 * power)
+					local part = scope:part(boltNames[(i-1)*SEGMENTS+s], i > 3)
+					if not part then complete = false end
+					stroke(part, previous, point, (.34 - .06 * s) * (1 - out),
+						if s == 1 then WHITE elseif s < SEGMENTS then PALE else DEEP, out)
+					previous = point
+				end
 			end
+			for i = 1, ARCS do
+				local angle = i / ARCS * math.pi * 2 + noise(i, 5)
+				local previous = floor
+				for s = 1, 3 do
+					local turn = angle + (noise(i + s, tick + 6) - .5) * 1.1
+					local point = floor + Vector3.new(math.cos(turn), 0, math.sin(turn)) * (reach * 1.15 * s / 3)
+					local part = scope:part(arcNames[(i-1)*3+s], true)
+					if not part then complete = false end
+					stroke(part, previous, point, .18 * (1 - out), if s == 3 then DEEP else PALE, out)
+					previous = point
+				end
+			end
+			drawn = if stable and complete then tick else -1
 		end
 		for i = 1, 14 do
 			local part = scope:part("Spark" .. i, true)

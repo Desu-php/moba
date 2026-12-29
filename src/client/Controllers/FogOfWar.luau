@@ -224,6 +224,7 @@ function FogOfWar.Start()
 	local lastView: View? = nil
 	local lastSources: {Source}? = nil
 	require(script.Parent.RoundController).Watch(function()
+		sight.reset()
 		if mask then mask.destroy(); mask=nil end
 		lastView, lastSources = nil, nil
 	end)

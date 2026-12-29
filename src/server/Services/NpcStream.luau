@@ -39,15 +39,25 @@ function Stream.move(m: Model, step: Vector3)
  local actor=actors[m]
  if actor then actor.step=step actor.moving=step.Magnitude>.001 end
 end
-local function visible(viewer: Model?, m: Model): boolean
- return not Visibility.hidden(viewer,m)
-  and (not viewer or viewer:GetAttribute("ObitoRealm")==m:GetAttribute("ObitoRealm"))
-end
+-- A nil viewer has no detection or special sight. Only reuse that public
+-- result within one synchronous broadcast, never a player's private reveal.
+local public: {[Model]:boolean}={}
 local live: {[number]:boolean}={}
 local function send(p: Player, v: Viewer, now: number)
  local viewer=p.Character
  local eye=viewer and viewer.PrimaryPart
  local freeCamera=p:GetAttribute("Spectating") or (viewer and viewer:GetAttribute("NejiForward"))
+ local origin=if eye and not freeCamera then eye.Position else nil
+ local realm=viewer and viewer:GetAttribute("ObitoRealm")
+ local function visible(m: Model): boolean
+  if viewer and realm~=m:GetAttribute("ObitoRealm") then return false end
+  local open=public[m]
+  if open==nil then
+   open=not Visibility.hidden(nil,m)
+   public[m]=open
+  end
+  return open or (viewer~=nil and not Visibility.hidden(viewer,m))
+ end
  local far=now>=v.nextFar
  if far then v.nextFar=now+.25 end
  local seq=(v.sequence+1)%4294967296
@@ -66,19 +76,21 @@ local function send(p: Player, v: Viewer, now: number)
  end
  for m,a in actors do
   local key=a.token
-  local offset=if eye and not freeCamera then eye.Position-a.root.Position else Vector3.zero
+  local prev=v.known[key]
+  -- Idle bodies use normal replication. A known token still needs its stop/leave.
+  if not prev and not a.moving and not a.aim then continue end
+  local offset=if origin then origin-a.root.Position else Vector3.zero
   local dist=offset:Dot(offset)
   if dist>320*320 then continue end
-  if dist>140*140 and not far and v.known[key] then live[key]=true continue end
-  if not visible(viewer,m) then continue end
+  if dist>140*140 and not far and prev then live[key]=true continue end
+  if not visible(m) then continue end
   local target=a.aim
   local data=a.step
   local flags=if a.moving then 1 else 0
-  if target and target.Parent and target.Parent:IsA("Model") and visible(viewer,target.Parent) then
+  if target and target.Parent and target.Parent:IsA("Model") and visible(target.Parent) then
    data=target.Position-a.root.Position
    flags=2
   end
-  local prev=v.known[key]
   if flags==0 and (not prev or (prev.flags==0 and now-prev.at>=1)) then continue end
   live[key]=true
   if prev then
@@ -110,6 +122,7 @@ function Stream.reset()
  -- Retire all subscriptions reliably, without reusing tokens or sequence
  -- numbers. Late motion packets from an older round must stay obsolete.
  table.clear(actors)
+ table.clear(public)
  table.clear(live)
  nextAt=0
  for p,v in viewers do
@@ -125,6 +138,7 @@ function Stream.update(now: number)
   if not m.Parent or not a.root.Parent or a.hp.Health<=0 then actors[m]=nil end
  end
  for p,v in viewers do send(p,v,now) end
+ table.clear(public)
  debug.profileend()
 end
 return Stream

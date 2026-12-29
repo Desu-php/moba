@@ -1,6 +1,8 @@
 --!nocheck
--- The CLI embeds the production receiver. Only the network, clock and Vector3 are doubles.
+-- Production sender, receiver, packet codec and visibility. CLI doubles for engine APIs.
 local P=require("../src/shared/Combat/NpcPacket")
+local Visibility=require("../src/shared/Combat/EnemyVisibility")
+local clock=os.clock
 local now=0
 local os={clock=function() return now end}
 local workspace={GetServerTimeNow=os.clock}
@@ -9,11 +11,13 @@ local V={}
 local Vector3={new=function(x,y,z) return setmetatable({X=x,Y=y,Z=z},V) end}
 Vector3.zero=Vector3.new(0,0,0)
 V.__sub=function(a,b) return Vector3.new(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
+local function dot(a,b) return a.X*b.X+a.Y*b.Y+a.Z*b.Z end
 V.__index=function(t,k)
+ if k=="Dot" then return dot end
  if k=="Magnitude" then return math.sqrt(t.X^2+t.Y^2+t.Z^2) end
  if k=="Lerp" then return function(a,b,u) return Vector3.new(a.X+(b.X-a.X)*u,0,0) end end
 end
-local require=function(module) assert(module==P) return P end
+local require=function(module) assert(module) return module end
 local function receiver()
  local callbacks={}
  local state={WaitForChild=function(_,name)
@@ -73,3 +77,189 @@ for peer=1,10 do
  assert(client.sample(model(id+65536)).X==0)
 end
 print("PASS 10 receivers, 180 +/- 110ms simulated delay, dropped/delivered/rejected",dropped,delivered,stale)
+
+local reads=0
+local function getAttribute(m,k) reads+=1 return m[k] end
+local function setAttribute(m,k,v) m[k]=v end
+local function isModel(_,name) return name=="Model" end
+local function getPivot(m) return m.PrimaryPart end
+local function body(x)
+ local m={GetAttribute=getAttribute,SetAttribute=setAttribute,IsA=isModel,GetPivot=getPivot,Parent=true,RoundId=1}
+ m.PrimaryPart={Position=Vector3.new(x,0,0),Parent=m}
+ m.hp={Health=100}
+ return m
+end
+local function server(onLife,onMotion)
+ local function signal()
+  return {Connect=function(s,f) s.fire=f end}
+ end
+ local players={PlayerRemoving=signal()}
+ local game={GetService=function(_,name) assert(name=="Players") return players end,
+  ReplicatedStorage={Shared={Combat={NpcPacket=P,EnemyVisibility=Visibility}}}}
+ local metrics={calls=0,bytes=0,largest=0}
+ function metrics.packet(size)
+  metrics.bytes+=size
+  metrics.largest=math.max(metrics.largest,size)
+ end
+ local script={Parent={SimulationMetrics=metrics}}
+ local ready=signal()
+ local Instance={new=function(name)
+  return {OnServerEvent=ready,FireClient=if name=="RemoteEvent" then onLife else onMotion}
+ end}
+ local debug={profilebegin=function() end,profileend=function() end}
+ local function loadServer()
+-- SERVER_MODULE
+ end
+ local stream=loadServer()
+ stream.start({})
+ local function connect(id)
+  local client,life,motion=receiver()
+  local p={Parent=players,GetAttribute=getAttribute,Character=body(0),id=id,client=client,life=life,motion=motion}
+  ready.fire(p)
+  ready.fire(p) -- duplicate readiness must not create a second subscription
+  return p
+ end
+ return stream,connect,players.PlayerRemoving.fire,metrics
+end
+
+-- One-way delays on both the ready handshake and snapshots. Deliver reliable life events
+-- first at equal timestamps. Loss bursts hit the first packet of each 50 on each link.
+local function transport(oneWay)
+ now=oneWay
+ local sent,lost,restored=0,0,0
+ local queue={}
+ local stream,connect,remove=server(function(_,p,seq,enter,leave)
+  table.insert(queue,function() p.life(seq,enter,leave) end)
+ end,function(_,p,b)
+  sent+=1
+  p.sent=(p.sent or 0)+1
+  if oneWay>0 and (p.sent-1)%50==0 then lost+=1 return end
+  table.insert(queue,function() p.motion(b) end)
+ end)
+ local peers={}
+ for id=1,10 do peers[id]=connect(id) end
+ local m=body(4)
+ stream.track(m,m.PrimaryPart,m.hp)
+ local function tick(i)
+  now=oneWay+i*.084
+  stream.update(now)
+  now+=oneWay
+  for _,deliver in queue do deliver() end
+  table.clear(queue)
+ end
+ for i=0,99 do
+  stream.move(m,Vector3.new(i+1,0,0))
+  tick(i)
+  for _,p in peers do
+   local point,flag=p.client.sample(m)
+   assert(flag==1)
+   if oneWay>0 and i%50==0 then
+    assert(point.X<i+1)
+   else
+    assert(math.abs(p.client.age-oneWay*1000)<1.01)
+   end
+  end
+  if oneWay>0 and i%50==1 then
+   now+=.084 -- finish the interpolation before the next delivery
+   for _,p in peers do
+    assert(p.client.sample(m).X==i+1)
+    restored+=1
+   end
+  end
+ end
+ assert(sent==1000 and lost==(if oneWay>0 then 20 else 0) and restored==lost)
+ print("PASS stream RTT ms, motion packets, lost, repaired on next change",oneWay*2000,sent,lost,restored)
+
+ -- A dropped *unchanged* first snapshot needs the periodic absolute refresh.
+ remove(peers[1])
+ peers[1]=connect(1)
+ tick(100)
+ if oneWay>0 then assert(peers[1].client.sample(m).X==0) end
+ for i=101,112 do tick(i) end
+ assert(peers[1].client.sample(m).X==100)
+ local function flags(p) return select(2,p.client.sample(m)) end
+ peers[1].Character.TeamId="Red"
+ m.TeamId,m.ZabuzaHidden,m.RevealedTo="Blue",42,"Red"
+ tick(113)
+ assert(flags(peers[1])==1 and flags(peers[2])==0)
+ m.ZabuzaHidden,m.RevealedTo,m.BrushHidden,m.EntityKind=nil,nil,true,"Hero"
+ peers[2].Character.NejiEye=true
+ tick(114)
+ assert(flags(peers[1])==0 and flags(peers[2])==1)
+ m.BrushHidden,m.ObitoRealm=nil,1
+ peers[1].Character.ObitoRealm=1
+ tick(115)
+ assert(flags(peers[1])==1 and flags(peers[2])==0)
+ local target=body(10)
+ target.ItachiHidden=true
+ stream.aim(m,target.PrimaryPart)
+ m.ObitoRealm,peers[1].Character.ObitoRealm=nil,nil
+ tick(116)
+ assert(flags(peers[1])==1 and flags(peers[2])==1)
+ target.ItachiHidden=nil
+ tick(117)
+ assert(flags(peers[1])==2 and flags(peers[2])==2)
+ stream.aim(m,nil)
+ stream.move(m,Vector3.zero)
+ tick(118)
+ for _,p in peers do assert(flags(p)==0) end
+ local atStop=sent
+ for i=119,132 do tick(i) end
+ assert(sent==atStop,"idle body sent new motion")
+ stream.move(m,Vector3.new(2,0,0))
+ tick(133)
+ for _,p in peers do assert(flags(p)==1) end
+ m.hp.Health=0
+ tick(134)
+ for _,p in peers do assert(flags(p)==0) end
+ print("PASS reconnect, stationary refresh, reveal, brush, realm, hidden aim, idle, restart and death")
+end
+transport(0)
+transport(.075)
+
+-- Time only Stream.update, with sink events. A warm run then three measured rounds.
+local function bench(viewers,creeps,clones,attacking)
+ now=0
+ local enters,exits,packets=0,0,0
+ local stream,connect,_,metrics=server(function(_,p,seq,first,gone)
+  enters+=#first/2
+  exits+=#gone
+ end,function() packets+=1 end)
+ for id=1,viewers do connect(id) end
+ local timings={}
+ for round=0,3 do
+  local actors={}
+  local target=body(15)
+  for i=1,creeps+clones do
+   local m=body(i%40)
+   stream.track(m,m.PrimaryPart,m.hp)
+   if i<=attacking then stream.aim(m,target.PrimaryPart) end
+   actors[i]=m
+  end
+  reads,metrics.bytes,enters,exits,packets=0,0,0,0,0
+  for tick=1,150 do
+   now+=.084
+   target.PrimaryPart.Position=Vector3.new(15+tick%8,0,0)
+   for i=creeps+1,#actors do stream.move(actors[i],Vector3.new(1+(i+tick)%4,0,0)) end
+   local start=clock()
+   stream.update(now)
+   local ms=(clock()-start)*1000
+   if round>0 then table.insert(timings,ms) end
+  end
+  local records=attacking+clones
+  assert(enters==records*viewers and exits==0)
+  assert(packets==math.ceil(records/P.capacity)*viewers*150)
+  assert(metrics.bytes==packets*P.header+records*viewers*150*P.stride)
+  assert(metrics.largest<=888)
+  stream.reset()
+  assert(enters==exits)
+ end
+ table.sort(timings)
+ local function q(f) return timings[math.ceil(f*#timings)] end
+ print(string.format("Stream %d peers %d minions (%d aiming) %d clones | 450 calls ms p50/p95/p99 %.4f %.4f %.4f | attrs/tick %.0f | motion B/peer/s %.1f | peak B %d | live %d",
+  viewers,creeps,attacking,clones,q(.5),q(.95),q(.99),reads/150,metrics.bytes/viewers/(150*.084),metrics.largest,enters-exits))
+end
+bench(1,24,30,12)
+for _,peers in {2,6,10} do bench(peers,108,30,54) end
+bench(10,108,30,0)
+for _,peers in {2,4,6,8} do bench(peers,0,30*peers,0) end

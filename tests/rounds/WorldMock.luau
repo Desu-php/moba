@@ -76,6 +76,8 @@ local state={roundId=1, phase="InProgress"}
 local layout={id="SingleLane",lanes={"Mid"},routes={Mid={vector.zero,vector.one}}}
 local bound=false
 local staticBuilds,resets=0,0
+local sightResets=0
+shared.Combat.TeamSight={reset=function() sightResets+=1 end}
 local services={
 	GameModeService={Layout=function() return layout end},
 	TeamService={GetState=function() return state end,GetActiveTeams=function() return sides end},
@@ -137,6 +139,7 @@ for sequence=1,25 do
 			assert(not map:FindFirstChild("Waypoints") and not map:GetAttribute("StageRoundId"))
 		end
 		World.reset(map,epoch+1)
+		assert(sightResets==epoch,"old sight frame kept")
 		state.roundId+=1
 		assert(#camps.GetAll()==0 and not map:FindFirstChild("Jungle") and not workspace:FindFirstChild("JungleCamps"))
 		assert(not map:GetAttribute("BattlefieldReady") and not map:GetAttribute("ValleyBossEnabled"))

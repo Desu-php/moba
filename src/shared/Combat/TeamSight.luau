@@ -17,6 +17,12 @@ type Frame = {
 }
 local frames: {[string]: Frame} = {}
 
+-- Expiry is checked only on the next query by the same team. During
+-- intermission there may be no observer to replace a stale snapshot.
+function Sight.reset()
+	table.clear(frames)
+end
+
 -- Index coverage, not possible attack targets. Each point falls in just
 -- one bucket even where several waves and a group of clones overlap.
 local function add(frame: Frame, model: Model, team: string)
