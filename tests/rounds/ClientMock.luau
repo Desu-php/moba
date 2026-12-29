@@ -284,6 +284,10 @@ end
 input.TouchEnded:Fire(first)
 local before=#posted
 click(body:WaitForChild("Flame"):WaitForChild("Action"))
+for _,name in {"Wind","Ice"} do
+	local seal=body:WaitForChild(name):WaitForChild("Seal")
+	assert(seal:FindFirstChild("Stroke") and not seal:FindFirstChild("Level"))
+end
 local buy=body:WaitForChild("Wind"):WaitForChild("Action")
 click(buy)
 assert(#posted==before,"spent currency before confirmation")

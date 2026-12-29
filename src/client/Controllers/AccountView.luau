@@ -58,7 +58,20 @@ function Account.seal(parent:Instance, item:any, value:number?, x:number, y:numb
 		mark.BackgroundColor3 = color
 		mark.AnchorPoint,mark.Rotation = Vector2.new(.5,.5),math.deg(angle)+(if tier<7 then 45 else 90)
 	end
-	local symbol = if value then tostring(value) else ({[0]="◆",[7]="≋",[8]="✦",[9]="▲"})[tier] or "◆"
+	-- Wind and ice have no reliable font glyphs on mobile.
+	if not value and (tier==7 or tier==8) then
+		for i=-1,1 do
+			local wind = tier==7
+			local line = View.frame(disc,"Stroke",UDim2.fromScale(if wind and i~=0 then .32 else .46,.06),
+				UDim2.fromScale(.5,if wind then .5+i*.115 else .5))
+			line.AnchorPoint = Vector2.new(.5,.5)
+			line.Rotation = if wind then -12 else i*60+30
+			line.BackgroundColor3 = color
+			View.round(line)
+		end
+		return
+	end
+	local symbol = if value then tostring(value) elseif tier==9 then "▲" else "◆"
 	Account.label(disc,"Level",symbol,diameter*.15,diameter*.17,diameter*.7,diameter*.66,21,color,true)
 end
 
