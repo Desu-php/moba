@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local Http = game:GetService("HttpService")
 local Tween = game:GetService("TweenService")
 local View = require(script.Parent.MobaHUDView)
+local Account = require(script.Parent.AccountView)
 local Heroes = require(game.ReplicatedStorage.Shared.Config.HeroConfig).Heroes
 local Portraits = require(script.Parent.DraftPortraits)
 local me = Players.LocalPlayer
@@ -167,6 +168,7 @@ function UI.mount(state:Instance)
 	summary.TextXAlignment=Enum.TextXAlignment.Left
 	local board = scroll(panel,"Table")
 	local podiumView = scroll(panel,"Podium")
+	local rewards = scroll(panel,"Rewards")
 	local winners = View.frame(podiumView,"Winners",xy(540,312),UDim2.fromScale(.5,0))
 	winners.AnchorPoint,winners.BackgroundTransparency = Vector2.new(.5,0),1
 	local resize = Instance.new("UIScale",winners)
@@ -186,11 +188,15 @@ function UI.mount(state:Instance)
 		return b
 	end
 	local toggle = button("Toggle","Таблица")
+	local progress = button("Progress","Прогресс")
 	local replay = button("Replay","Ещё матч")
 	local mode = button("ChangeMode","Сменить режим")
 	local village = button("Village","В деревню")
 	local shown:number? = nil
 	local showPodium = false
+	local expanded = false
+	local receiptData:any = nil
+	local receiptWidth = 0
 	local nextAction = 0
 	local function send(action:string)
 		if not shown or state:GetAttribute("Phase")~="Finished" or state:GetAttribute("RoundId")~=shown
@@ -209,12 +215,19 @@ function UI.mount(state:Instance)
 	mode.Activated:Connect(function() send("ChangeMode") end)
 	village.Activated:Connect(function() send("Village") end)
 	local function switch()
-		podiumView.Visible = toggle.Visible and showPodium
-		board.Visible = not podiumView.Visible and not message.Visible
-		I18n.set(toggle, if showPodium then "Таблица" else "Пьедестал")
+		rewards.Visible = expanded and progress.Visible
+		podiumView.Visible = toggle.Visible and showPodium and not rewards.Visible
+		board.Visible = not podiumView.Visible and not message.Visible and not rewards.Visible
+		I18n.set(toggle, if showPodium and not rewards.Visible then "Таблица" else "Пьедестал")
 	end
 	toggle.Activated:Connect(function()
-		showPodium=not showPodium
+		showPodium,expanded=expanded or not showPodium,false
+		switch()
+	end)
+	progress.Activated:Connect(function()
+		if not shown or not progress.Active then return end
+		expanded=not expanded
+		rewards.CanvasPosition=Vector2.zero
 		switch()
 	end)
 	local lastBoard = ""
@@ -224,6 +237,8 @@ function UI.mount(state:Instance)
 		if shown and (not active or shown~=epoch) then
 			board:ClearAllChildren()
 			winners:ClearAllChildren()
+			rewards:ClearAllChildren()
+			receiptData,expanded=nil,false
 			lastBoard,lastStandings="",""
 			shown=nil
 		end
@@ -236,6 +251,9 @@ function UI.mount(state:Instance)
 		local arena = state:GetAttribute("MatchMode")=="Arena"
 		local reason = state:GetAttribute("FinishReason")
 		local cancelled = reason=="Cancelled" or reason=="Empty"
+		local training = workspace:GetAttribute("TrainingSize")~=nil
+		local showProgress = not cancelled and not training and (arena or state:GetAttribute("MatchMode")=="SingleLane")
+		local extra = if showProgress then 48 else 0
 		if not shown then
 			shown,showPodium,nextAction=epoch,arena and not cancelled,0
 			board.CanvasPosition,podiumView.CanvasPosition=Vector2.zero,Vector2.zero
@@ -243,9 +261,9 @@ function UI.mount(state:Instance)
 		local size=gui.AbsoluteSize
 		local narrow = size.X<540
 		local width = if narrow then 386 else 724
-		zoom.Scale=math.max(.15,math.min(1,(size.X-16)/width,(size.Y-12)/282))
-		local fullHeight=if cancelled then 316 elseif arena then 528 else math.max(298,198+(#rows+1)*30)
-		local height=math.clamp(math.floor((size.Y-12)/zoom.Scale),282,fullHeight)
+		zoom.Scale=math.max(.15,math.min(1,(size.X-16)/width,(size.Y-12)/(282+extra)))
+		local fullHeight=if cancelled then 316 elseif arena then 528 else math.max(if showProgress then 404 else 298,198+(#rows+1)*30)
+		local height=math.clamp(math.floor((size.Y-12)/zoom.Scale),282+extra,fullHeight+extra)
 		panel.Size=xy(width,height)
 		local body=width-32
 		title.Size=xy(body*.55,32)
@@ -254,10 +272,27 @@ function UI.mount(state:Instance)
 		toggle.Visible=arena and not cancelled
 		toggle.Position,toggle.Size=xy(width-121,60),xy(105,38)
 		summary.Size=xy(if toggle.Visible then body-118 else body,28)
-		board.Position,board.Size=xy(16,100),xy(body,height-196)
+		progress.Visible=showProgress
+		if showProgress then
+			local data=Account.snapshot
+			local receipt=Account.result(data,epoch)
+			progress.Position,progress.Size=xy(16,100),xy(body,42)
+			progress.Active=receipt~=nil and receipt.eligible==true
+			progress.AutoButtonColor,progress.Selectable=progress.Active,progress.Active
+			progress.TextColor3=if progress.Active then green else muted
+			local suffix=if not progress.Active then "" elseif expanded then "   ▲" else "   ▼"
+			I18n.set(progress,Account.summary(data,receipt)..suffix)
+			if not progress.Active then expanded=false
+			elseif receiptData~=data or receiptWidth~=body then
+				receiptData,receiptWidth=data,body
+				Account.receipt(rewards,body,data,receipt)
+			end
+		end
+		board.Position,board.Size=xy(16,100+extra),xy(body,height-196-extra)
 		podiumView.Position,podiumView.Size=board.Position,board.Size
+		rewards.Position,rewards.Size=board.Position,board.Size
 		resize.Scale=math.min(1,(body-8)/540)
-		local compact=height-196 < 185*resize.Scale
+		local compact=height-196-extra < 185*resize.Scale
 		local contentHeight=if compact then 214 else 312
 		winners.Size=xy(540,contentHeight)
 		podiumView.CanvasSize=xy(0,math.ceil(contentHeight*resize.Scale))
@@ -283,7 +318,7 @@ function UI.mount(state:Instance)
 		local elapsed=math.max(0,math.floor(((state:GetAttribute("FinishedAt") :: number?) or 0)-((state:GetAttribute("StartedAt") :: number?) or 0)))
 		local outcome=if reason=="Forfeit" then "Соперники вышли" elseif arena then "Время вышло" else "Трон разрушен"
 		local modeName=if arena then "Арена шиноби" else "Долина Завершения"
-		if workspace:GetAttribute("TrainingSize") then modeName="Тренировка   ·   "..modeName end
+		if training then modeName="Тренировка   ·   "..modeName.."   ·   ".."Без наград" end
 		I18n.set(detail, if cancelled then "Результат не засчитан"
 			else string.format("%s   ·   %02d:%02d   ·   %s",modeName,math.floor(elapsed/60),elapsed%60,outcome))
 		I18n.set(summary, if cancelled then "Без наград" elseif own then

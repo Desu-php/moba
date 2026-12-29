@@ -1,5 +1,5 @@
 --!strict
--- Local to this client session. A binding points to a technique, never to
+-- A binding points to a technique, never to
 -- the current index of a leaf (forms and charges can rebuild the branch).
 local Loadout = {}
 export type Choice = {id:string,quick:string?,command:string?}
@@ -10,15 +10,13 @@ local madara:{[number]:string} = {
 	[1]="GreatFireFront", [2]="WoodDragon", [4]="MadaraSusanoo", [5]="LimboBind",
 }
 local function profile(hero:string):Setup
-	local saved=profiles[hero]
-	if not saved then
-		saved={pins={},favorites={}}
-		if hero=="Madara" then
-			saved.favorites[1]={group=1,id="GunbaiGuard"}
-			saved.favorites[2]={group=5,id="TengaiShinsei"}
-		end
-		profiles[hero]=saved
+	if profiles[hero] then return profiles[hero] end
+	local saved:Setup={pins={},favorites={}}
+	if hero=="Madara" then
+		saved.favorites[1]={group=1,id="GunbaiGuard"}
+		saved.favorites[2]={group=5,id="TengaiShinsei"}
 	end
+	profiles[hero]=saved
 	return saved
 end
 
@@ -79,6 +77,17 @@ function Loadout.assign(hero:string,group:number,id:string,slot:number)
 		local current=saved.favorites[other]
 		if current and current.id==key then saved.favorites[other]=saved.favorites[slot] end
 		saved.favorites[slot]={group=group,id=key}
+	end
+	return key
+end
+
+-- Called with a validated profile after merging pending local input.
+function Loadout.restore(hero:string,layout:any)
+	profiles[hero]=nil
+	local saved=profile(hero)
+	for group=1,7 do saved.pins[group]=layout["Pin"..group] end
+	if layout.Favorites then
+		for slot=1,2 do saved.favorites[slot]=layout.Favorites[tostring(slot)] end
 	end
 end
 

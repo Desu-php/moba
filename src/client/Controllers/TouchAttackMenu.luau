@@ -3,6 +3,7 @@ local I18n = require(script.Parent.Parent.Localization)
 -- A page in the existing hero modal. Preferences belong to the local
 -- player so that a death, hero change or new round preserves them.
 local player=game:GetService("Players").LocalPlayer
+local Settings=require(script.Parent.AccountSettings)
 local Orders=require(game:GetService("ReplicatedStorage").Shared.Combat.MeleeOrders)
 local View=require(script.Parent.MobaHUDView)
 local Menu={}
@@ -84,9 +85,9 @@ local function build(stats:Frame)
 			end
 			b.Activated:Connect(function()
 				if key=="MeleeAutoApproach" and choice.value==false then
-					player:SetAttribute("MeleeForceFollow",false)
+					Settings.set("MeleeForceFollow",false)
 				end
-				player:SetAttribute(key,choice.value)
+				Settings.set(key,choice.value)
 			end)
 			player:GetAttributeChangedSignal(key):Connect(refresh)
 			refresh()

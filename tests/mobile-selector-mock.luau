@@ -68,6 +68,7 @@ local rejection=nil
 local blocked, playing=false,true
 local selected=nil
 local modules={
+	Parent={Localization={set=function(target,source) target.Text=source end}},
 	TouchLayout=Layout,
 	TouchLoadout=require("../src/client/Controllers/TouchLoadout"),
 	MobaHUDView={frame=widget,label=widget,round=noop,rim=object,fit=noop},

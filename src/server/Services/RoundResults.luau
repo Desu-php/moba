@@ -6,12 +6,13 @@ local Teams = require(script.Parent.TeamService)
 local Bots = require(script.Parent.TrainingBots)
 local Progression = require(script.Parent.HeroProgressionService)
 local Economy = require(script.Parent.EconomyService)
+local Contribution = require(script.Parent.RoundContributionService)
 local ArenaRules = require(game.ReplicatedStorage.Shared.Game.ArenaRules)
 local Results = {}
 local damage: {[number]: number} = {}
 local fought = false
 
-function Results.record(attacker: Model, target: Model, dealt: number, epoch: number?)
+function Results.record(attacker: Model, target: Model, dealt: number, epoch: number?, damageKind: string?)
 	local state = Teams.GetState()
 	if not state or state.phase ~= "InProgress" or epoch ~= state.roundId or dealt <= 0 then return end
 	local player = Players:GetPlayerFromCharacter(attacker)
@@ -20,6 +21,7 @@ function Results.record(attacker: Model, target: Model, dealt: number, epoch: nu
 	local kind = target:GetAttribute("EntityKind")
 	if kind == "Hero" then damage[id] = (damage[id] or 0) + dealt end
 	if kind == "Hero" or kind == "Tower" or kind == "Base" then fought = true end
+	Contribution.record(attacker,target,dealt,id,player ~= nil and damageKind ~= "Reflected")
 end
 
 function Results.fought(): boolean return fought end
@@ -28,7 +30,28 @@ function Results.clear(folder: Folder)
 	local rows = folder:FindFirstChild("Results")
 	if rows then rows:Destroy() end
 	table.clear(damage)
+	Contribution.clear()
 	fought = false
+end
+
+-- Freeze the account result from the same server-owned board the participants
+-- see. Friendly hazards are excluded by the contribution ledger.
+local function settle(folder: Folder, rows: Folder, mode: string, reason: string, draw: boolean)
+	local AccountService = require(script.Parent.AccountService)
+	local scores = Contribution.evaluate(mode,reason)
+	local entries: {AccountService.Entry} = {}
+	for _, item in rows:GetChildren() do
+		local id = item:GetAttribute("UserId") :: number
+		local score = scores[id]
+		if not score or item:GetAttribute("Bot") then continue end
+		table.insert(entries,{
+			userId=id, hero=item:GetAttribute("HeroId") :: string, won=item:GetAttribute("Won") == true,
+			draw=draw, kills=item:GetAttribute("Kills") :: number, deaths=item:GetAttribute("Deaths") :: number,
+			assists=item:GetAttribute("Assists") :: number, damage=score.damage, distinct=score.distinct,
+			objectives=score.objectives, defense=score.defense, eligible=score.eligible,
+		})
+	end
+	AccountService.finish(folder,mode,reason,entries)
 end
 
 function Results.publish(folder: Folder, winner: string?, reason: string)
@@ -82,6 +105,11 @@ function Results.publish(folder: Folder, winner: string?, reason: string)
 	rows:SetAttribute("Winner",winner or "")
 	rows:SetAttribute("Count",#rows:GetChildren())
 	rows.Parent = folder
+	local mode = Teams.MatchMode()
+	if workspace:GetAttribute("TrainingSize") == nil and Contribution.completed(mode,reason) then
+		local ok, failure = pcall(settle,folder,rows,mode,reason,winner == nil)
+		if not ok then warn("[Rounds] Account settlement failed: " .. tostring(failure)) end
+	end
 end
 
 return Results

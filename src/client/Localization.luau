@@ -7,7 +7,7 @@ local Text = require(script.Parent.LocalizationText)
 local catalogs: {{[string]:string}} = {
 	require("./Locales/Interface"), require("./Locales/Village"), require("./Locales/Shop"),
 	require("./Locales/Techniques"), require("./Locales/Controls"), require("./Locales/CombatHud"),
-	require("./Locales/Combat"),
+	require("./Locales/Combat"), require("./Locales/Account"),
 }
 local player = Players.LocalPlayer
 local function preference()

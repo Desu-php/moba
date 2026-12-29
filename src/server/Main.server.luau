@@ -7,6 +7,7 @@ local joined = Players.PlayerAdded:Connect(function(player) table.insert(arrival
 local CombatService = require(script.Parent.Services.CombatService)
 local combatOnly = game:GetService("RunService"):IsStudio() and workspace:GetAttribute("CombatOnlyTest") == true
 if not combatOnly then
+	require(script.Parent.Services.AccountService).start()
 	require(script.Parent.Services.HeroService).Start()
 	require(script.Parent.Services.MatchService).Start(arrivals)
 end

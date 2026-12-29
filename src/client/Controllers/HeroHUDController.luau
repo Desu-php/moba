@@ -14,6 +14,7 @@ local ShopZone = require(Shared.Game.ShopZone)
 local QuickShop = require(script.Parent.QuickShopView)
 local preview = require(Shared.Game.EquipmentPreview)
 local BuildTabs = require(script.Parent.ShopBuildTabs)
+local Settings = require(script.Parent.AccountSettings)
 local Icons = require(script.Parent.ItemIcons)
 local Rounds = require(script.Parent.RoundController)
 local View = require(script.Parent.MobaHUDView)
@@ -248,7 +249,6 @@ function HUD.Start()
   comparison.TextXAlignment=Enum.TextXAlignment.Center
 
   local section = guidePage
-  local chosen: {[string]: string} = {}
   local expanded = false
   local priority: string? = nil
   local group: string? = nil
@@ -289,9 +289,9 @@ function HUD.Start()
   local refresh: () -> ()
   local buildTabs = BuildTabs.new(panel,function(id)
    local hero = tostring(player:GetAttribute("HeroId"))
-   local active = Suggestions.build(hero,chosen[hero])
+   local active = Suggestions.build(hero,Settings.build(hero))
    if not active or active.Id == id then return end
-   chosen[hero] = id
+   Settings.selectBuild(hero,id)
    priority = nil
    selected = nil
    expanded = false
@@ -469,7 +469,7 @@ function HUD.Start()
     return
    end
    local hero = tostring(player:GetAttribute("HeroId"))
-   local build = Suggestions.build(hero,chosen[hero])
+   local build = Suggestions.build(hero,Settings.build(hero))
    local balance = amount("Gold")
    local upgraded = Suggestions.upgrades(owned)
    if priority and (owned[priority] or upgraded[priority]) then priority = nil end
@@ -769,7 +769,8 @@ function HUD.Start()
    for _,tile in tiles do tile.search=fold(tile.keywords.." "..I18n.text(tile.keywords)) end
    refresh()
   end)
-  gui.Destroying:Connect(function() language:Disconnect() end)
+  local loaded = Settings.loaded:Connect(refresh)
+  gui.Destroying:Connect(function() language:Disconnect();loaded:Disconnect() end)
   search:GetPropertyChangedSignal("Text"):Connect(function()
    table.clear(history)
    if section == guidePage and search.Text ~= "" then section = catalogPage end
@@ -866,7 +867,6 @@ function HUD.Start()
   Rounds.Watch(function()
    pending = nil
    priority = nil
-   table.clear(chosen)
    section = guidePage
    group = nil
    selected = nil

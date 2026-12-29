@@ -1,5 +1,6 @@
 --!strict
 local I18n = require(script.Parent.Parent.Localization)
+local Settings = require(script.Parent.AccountSettings)
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local Input = game:GetService("UserInputService")
@@ -208,7 +209,18 @@ function C.Start()
     if player:GetAttribute("DraftHighlight")==hero.id then selected,highlighted=index,true;break end
    end
   end
-  if chosen then for index,hero in heroes do if hero.id==player:GetAttribute("HeroId") then selected=index end end end
+  if chosen then
+   for index,hero in heroes do
+    if hero.id==player:GetAttribute("HeroId") then
+     selected=index
+     if Settings.hero()~=hero.id then Settings.remember(hero.id) end
+     break
+    end
+   end
+  elseif not highlighted and not requestAt then
+   -- Preview only. Never emit Highlight, Confirm or change the AFK timeout.
+   for index,hero in heroes do if hero.id==Settings.hero() then selected=index;break end end
+  end
   if requestAt and os.clock()-requestAt>8 then requestAt=nil;errorText="Ответ задерживается. Попробуй ещё раз.";errorUntil=os.clock()+4 end
   local hero=heroes[selected]
   for index,card in cards do

@@ -3,10 +3,18 @@
 -- doubles supply input identities, player/state replication, clock and UI primitives.
 -- Pixel rendering, real gestures and teleports still require an engine/device.
 local function noop() end
+local Progress=require("../src/shared/Game/AccountProgress")
+local HeroConfig=require("../src/shared/Config/HeroConfig")
+local Preferences=require("../src/shared/Game/AccountPreferences")
+local Loadout=require("../src/client/Controllers/TouchLoadout")
+local Builds=require("../src/shared/Config/ItemConfig").Builds
 local function require(module) return assert(module) end
 local now=500
-local os={clock=function() return now end}
+local os={clock=function() return now end,date=os.date}
 local task={spawn=function(fn,...) fn(...) end,wait=function() error("unexpected wait") end}
+local timer=nil
+function task.delay(_,fn) assert(not timer);timer=fn;return fn end
+function task.cancel(fn) assert(timer==fn);timer=nil end
 local Enum=setmetatable({},{__index=function() return {} end})
 Enum.UserInputType={Touch="Touch"}
 Enum.UserInputState={End="End",Cancel="Cancel"}
@@ -73,6 +81,10 @@ local function create(kind,parent,name)
 		InputBegan=signal(),Activated=signal(),ChildAdded=signal(),OnClientEvent=signal(),
 	},{__index=methods})
 	live[item]=true
+	if kind=="BindableEvent" then
+		item.Event=signal()
+		function item:Fire(...) self.Event:Fire(...) end
+	end
 	return item
 end
 local function count()
@@ -105,7 +117,8 @@ local rs=create("ReplicatedStorage")
 local shared=create("Shared",rs)
 rs.Shared=shared
 shared.Game={RoundProtocol={},TrainingRules={heroes={{name="Гай"},{name="Неджи"},{name="Забуза"}}}}
-shared.Config={VillageLobby={Pads={},Origin=vector.zero},Battlefields={Cards={}},HeroConfig={Heroes={}}}
+shared.Game.AccountPreferences=Preferences
+shared.Config={VillageLobby={Pads={},Origin=vector.zero},Battlefields={Cards={}},HeroConfig=HeroConfig}
 local state=create("SurvivalState",rs)
 state:SetAttribute("HeroSelectionRequired",true)
 local lobby=create("HostLobby",state)
@@ -144,6 +157,18 @@ local rounds=(function()
 end)()
 local touch=(function()
 -- LOAD TouchMovement
+end)()
+script.Parent.TouchMovement=touch
+script.Parent.TouchLoadout=Loadout
+local settings=(function()
+-- LOAD AccountSettings
+end)()
+script.Parent.AccountSettings=settings
+script.Parent.AccountView=(function()
+-- LOAD AccountView
+end)()
+local accountPanel=(function()
+-- LOAD AccountPanel
 end)()
 local village=(function()
 -- LOAD HostLobbyController
@@ -187,6 +212,102 @@ frames.VillageBanners()
 assert(not returnButton.Visible)
 returnButton.Activated:Fire()
 assert(#posted==1)
+local account=endpoint(rs,"Account")
+accountPanel.mount(account)
+assert(posted[#posted][2]=="Read")
+local accountGui=gui:WaitForChild("Account")
+local profile=accountGui:WaitForChild("Panel")
+local body=profile:WaitForChild("Body")
+local function click(obj)
+	obj.Activated:Fire(second)
+	input.TouchEnded:Fire(second)
+end
+local function snapshot(epoch)
+	local p=Progress.new()
+	local grant=Progress.grant(p,{mode="SingleLane",hero="Neji",won=true,eligible=true,at=now,
+		assists=3,damage=700,objectives=2,defense=1,distinct=1})
+	local snap=Progress.snapshot(p,now)
+	snap.status="Ready"
+	snap.modes={SingleLane={games=1,wins=1,kills=2,deaths=1,assists=3},Arena={games=0,wins=0,kills=0,deaths=0,assists=0}}
+	snap.history={{hero="Neji",mode="SingleLane",won=true,kills=2,deaths=1,assists=3,at=now}}
+	snap.result=Progress.result(grant,epoch)
+	return snap
+end
+account.OnClientEvent:Fire({status="Unavailable"})
+click(accountGui:WaitForChild("Open"))
+assert(body:FindFirstChild("Retry") and not timer)
+local sample=snapshot(1)
+local oldPrefs=Preferences.new()
+Preferences.apply(oldPrefs,"MeleeButtonSize","","Small")
+Preferences.apply(oldPrefs,"MeleeSwipeScale","",.75)
+Preferences.apply(oldPrefs,"FavoriteHero","Madara",true)
+Preferences.apply(oldPrefs,"Build","Madara",Builds.Madara[1].Id)
+Preferences.apply(oldPrefs,"Pin2","Madara","CellRecovery")
+Preferences.apply(oldPrefs,"Pin1","Madara","GreatFireFront")
+Preferences.apply(oldPrefs,"Favorites","Nagato",{["2"]={id="KyuinShield",group=2}})
+settings.set("MeleeButtonSize","Large")
+settings.selectBuild("Madara",Builds.Madara[2].Id)
+settings.assign("Madara",1,"DragonFlames",0)
+sample.preferences=oldPrefs
+account.OnClientEvent:Fire(sample)
+assert(player:GetAttribute("MeleeButtonSize")=="Large" and player:GetAttribute("MeleeSwipeScale")==.75)
+assert(settings.hero()=="Madara" and settings.build("Madara")==Builds.Madara[2].Id)
+assert(Loadout.favorite("Nagato",2).id=="KyuinShield")
+local function primary(group,a,b)
+	return Loadout.primary("Madara",group,{{id=a},{id=b}},0,function() return true end)
+end
+assert(primary(1,"GreatFireFront","DragonFlames")==2 and primary(2,"WoodDragon","CellRecovery")==2)
+assert(posted[#posted][2]=="Preference" and posted[#posted][3]=="Pin1")
+settings.reset("Madara")
+account.OnClientEvent:Fire(sample)
+assert(primary(1,"GreatFireFront","DragonFlames")==1 and posted[#posted][3]=="Reset")
+stick.InputBegan:Fire(first)
+for _,size in {xy.new(1600,900),xy.new(932,366),xy.new(568,275),xy.new(370,780)} do
+	input.PreferredInput=if size.X>=1000 then nil else "Touch"
+	workspace.CurrentCamera.ViewportSize=size
+	accountGui.AbsoluteSize=size
+	accountGui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+	local x,y,w,h=profile.Position[1],profile.Position[2],profile.Size[1],profile.Size[2]
+	assert(x>=0 and x+w<=size.X and y>=0 and y+h<=size.Y)
+	local d=touch.diameter(size.X,size.Y)*1.15
+	assert(not input.PreferredInput or x>=d or y+h<=size.Y-d,"panel over movement stick")
+	click(profile:WaitForChild("Tab1"))
+	assert(body:WaitForChild("Match1"):WaitForChild("KDA").Text=="2 / 1 / 3")
+	click(profile:WaitForChild("Tab2"))
+	assert(body:WaitForChild("Neji"):WaitForChild("Tier6").Text=="30")
+	click(profile:WaitForChild("Tab3"))
+	assert(body:WaitForChild("play"):WaitForChild("Done").Text:find("✓") and timer)
+	click(profile:WaitForChild("Tab4"))
+	assert(body:FindFirstChild("Neji/1") and not body:FindFirstChild("Neji/5"))
+	assert(controls.sample(true)>.8,"account tap stole movement")
+end
+input.TouchEnded:Fire(first)
+local before=#posted
+click(body:WaitForChild("Flame"):WaitForChild("Action"))
+local buy=body:WaitForChild("Wind"):WaitForChild("Action")
+click(buy)
+assert(#posted==before,"spent currency before confirmation")
+click(buy)
+assert(#posted==before+1 and posted[#posted][2]=="Equip" and posted[#posted][3]=="Wind")
+local max=Progress.new()
+max.xp=1000000
+for hero in HeroConfig.Heroes do max.mastery[hero]=1000000 end
+local top=Progress.snapshot(max,now)
+top.status,top.history,top.modes="Ready",{},sample.modes
+account.OnClientEvent:Fire(top)
+assert(body:FindFirstChild("Neji/30"))
+click(profile:WaitForChild("Tab1"))
+assert(body:WaitForChild("NextRank").Text=="Высший ранг" and body:FindFirstChild("Empty"))
+click(profile:WaitForChild("Tab2"))
+assert(body:WaitForChild("Neji"):WaitForChild("Next").Text=="Максимальный уровень")
+sample.resetAt=now
+now+=3
+account.OnClientEvent:Fire(sample)
+assert(posted[#posted][2]=="Read","refresh at midnight")
+player:SetAttribute("QueueStatus","Searching")
+assert(not profile.Visible and not accountGui.Enabled and not timer)
+player:SetAttribute("QueueStatus",nil)
+assert(accountGui.Enabled and not profile.Visible)
 player:SetAttribute("InVillage",nil)
 lobby:SetAttribute("Started",true)
 state:SetAttribute("RoundId",1)
@@ -215,6 +336,7 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 	assert(opponent:WaitForChild("Hero").Text==(if mode=="Arena" then "Гай, Неджи, Забуза" else "Гай"))
 	local ready=posted[#posted]
 	assert(ready[1]=="HeroSelection" and ready[4]=="Ready" and not ready[2] and ready[3]==epoch)
+	if epoch==1 then assert(draft:WaitForChild("Roster"):WaitForChild("Madara"):WaitForChild("Selected").Visible) end
 	player:SetAttribute("DraftReadyRound",epoch)
 	assert(string.find(draft:WaitForChild("Notice").Text,"25 с",1,true))
 	draft:WaitForChild("Roster"):WaitForChild("Neji").Activated:Fire()
@@ -276,6 +398,32 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 		panel:WaitForChild("Toggle").Activated:Fire()
 		assert(panel:WaitForChild("Table").Visible)
 	end
+	local progress=panel:WaitForChild("Progress")
+	assert(not progress.Visible,"training must hide rewards")
+	workspace:SetAttribute("TrainingSize",nil)
+	account.OnClientEvent:Fire(snapshot(epoch-1))
+	update(true,now)
+	assert(progress.Visible and not progress.Active and progress.Text=="Сохранение…","stale receipt")
+	local ineligible=snapshot(epoch)
+	ineligible.result.eligible=false
+	account.OnClientEvent:Fire(ineligible)
+	update(true,now)
+	assert(not progress.Active and progress.Text=="Без наград")
+	account.OnClientEvent:Fire(snapshot(epoch))
+	for _,size in {xy.new(1600,900),xy.new(932,366),xy.new(568,275),xy.new(370,780)} do
+		screen.AbsoluteSize=size
+		update(true,now)
+		local scale=panel:WaitForChild("UIScale").Scale
+		assert(scale*panel.Size[1]<=size.X and scale*panel.Size[2]<=size.Y)
+		local rewards=panel:WaitForChild("Rewards")
+		assert(progress.Position[2]+progress.Size[2]<=rewards.Position[2])
+		assert(rewards.Position[2]+rewards.Size[2]<panel:WaitForChild("Replay").Position[2])
+	end
+	assert(progress.Active and progress.Text:find("Жетоны") and progress.Text:find("До следующего уровня"))
+	progress.Activated:Fire()
+	local rewards=panel:WaitForChild("Rewards")
+	assert(rewards.Visible and rewards:FindFirstChild("Milestones") and rewards:FindFirstChild("Gain"))
+	assert(not panel:WaitForChild("Table").Visible and not panel:WaitForChild("Podium").Visible)
 	local action=({"Replay","ChangeMode","Village","Replay"})[epoch]
 	local before=#posted
 	local button=panel:WaitForChild(action)
@@ -302,4 +450,4 @@ update(true,now)
 panel:WaitForChild("Replay").Activated:Fire()
 assert(posted[#posted][2]=="Search" and posted[#posted][3]==5)
 assert(mounted==3 and cleaned==3)
-print("PASS round client controls: independent touch identities, draft ready/highlight/confirm, 4 viewports, results/actions, cancellation, 3 field mounts/cleanups")
+print("PASS round client controls: independent touch identities, profile, tasks, seals, 4 viewports, draft, receipts, replay, cancellation, 3 field mounts/cleanups")

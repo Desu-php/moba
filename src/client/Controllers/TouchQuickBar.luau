@@ -11,6 +11,7 @@ local Cooldown=require(script.Parent.CooldownOverlay)
 local Editor=require(script.Parent.TouchBookEditor)
 local Icons=require(script.Parent.HUDIcons)
 local Loadout=require(script.Parent.TouchLoadout)
+local Settings=require(script.Parent.AccountSettings)
 local Skills=require(script.Parent.TouchSkills)
 local View=require(script.Parent.MobaHUDView)
 local Bar={}
@@ -129,19 +130,21 @@ function Bar.mount(panel:Frame,stats:Frame)
 		if not book then return end
 		for _,choice in choices do
 			if choice.id==id then
-				Loadout.assign(hero(),group,id,slot)
+				Settings.assign(hero(),group,id,slot)
 				update()
 				return
 			end
 		end
 	end
 	local refresh=Editor.mount(stats,data,assign,function()
-		Loadout.reset(hero())
+		Settings.reset(hero())
 		update()
 	end)
 	-- The hero state can replicate after this HUD mounts. Compare live menu
 	-- identities on the existing HUD tick only while the stats page is open.
 	local previous=""
+	local loaded=Settings.loaded:Connect(function() previous="" end)
+	panel.Destroying:Connect(function() loaded:Disconnect() end)
 	return function()
 		update()
 		if not stats.Visible or not Skills.enabled() then previous=""; return end

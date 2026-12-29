@@ -7283,7 +7283,7 @@ return {new=new}
 						<Properties>
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
--- Local to this client session. A binding points to a technique, never to
+-- A binding points to a technique, never to
 -- the current index of a leaf (forms and charges can rebuild the branch).
 local Loadout = {}
 export type Choice = {id:string,quick:string?,command:string?}
@@ -7294,15 +7294,13 @@ local madara:{[number]:string} = {
 	[1]="GreatFireFront", [2]="WoodDragon", [4]="MadaraSusanoo", [5]="LimboBind",
 }
 local function profile(hero:string):Setup
-	local saved=profiles[hero]
-	if not saved then
-		saved={pins={},favorites={}}
-		if hero=="Madara" then
-			saved.favorites[1]={group=1,id="GunbaiGuard"}
-			saved.favorites[2]={group=5,id="TengaiShinsei"}
-		end
-		profiles[hero]=saved
+	if profiles[hero] then return profiles[hero] end
+	local saved:Setup={pins={},favorites={}}
+	if hero=="Madara" then
+		saved.favorites[1]={group=1,id="GunbaiGuard"}
+		saved.favorites[2]={group=5,id="TengaiShinsei"}
 	end
+	profiles[hero]=saved
 	return saved
 end
 
@@ -7364,6 +7362,17 @@ function Loadout.assign(hero:string,group:number,id:string,slot:number)
 		if current and current.id==key then saved.favorites[other]=saved.favorites[slot] end
 		saved.favorites[slot]={group=group,id=key}
 	end
+	return key
+end
+
+-- Called with a validated profile after merging pending local input.
+function Loadout.restore(hero:string,layout:any)
+	profiles[hero]=nil
+	local saved=profile(hero)
+	for group=1,7 do saved.pins[group]=layout["Pin"..group] end
+	if layout.Favorites then
+		for slot=1,2 do saved.favorites[slot]=layout.Favorites[tostring(slot)] end
+	end
 end
 
 function Loadout.reset(hero:string)
@@ -7399,6 +7408,7 @@ local Cooldown=require(script.Parent.CooldownOverlay)
 local Editor=require(script.Parent.TouchBookEditor)
 local Icons=require(script.Parent.HUDIcons)
 local Loadout=require(script.Parent.TouchLoadout)
+local Settings=require(script.Parent.AccountSettings)
 local Skills=require(script.Parent.TouchSkills)
 local View=require(script.Parent.MobaHUDView)
 local Bar={}
@@ -7517,19 +7527,21 @@ function Bar.mount(panel:Frame,stats:Frame)
 		if not book then return end
 		for _,choice in choices do
 			if choice.id==id then
-				Loadout.assign(hero(),group,id,slot)
+				Settings.assign(hero(),group,id,slot)
 				update()
 				return
 			end
 		end
 	end
 	local refresh=Editor.mount(stats,data,assign,function()
-		Loadout.reset(hero())
+		Settings.reset(hero())
 		update()
 	end)
 	-- The hero state can replicate after this HUD mounts. Compare live menu
 	-- identities on the existing HUD tick only while the stats page is open.
 	local previous=""
+	local loaded=Settings.loaded:Connect(function() previous="" end)
+	panel.Destroying:Connect(function() loaded:Disconnect() end)
 	return function()
 		update()
 		if not stats.Visible or not Skills.enabled() then previous=""; return end
@@ -15848,6 +15860,7 @@ local ShopZone = require(Shared.Game.ShopZone)
 local QuickShop = require(script.Parent.QuickShopView)
 local preview = require(Shared.Game.EquipmentPreview)
 local BuildTabs = require(script.Parent.ShopBuildTabs)
+local Settings = require(script.Parent.AccountSettings)
 local Icons = require(script.Parent.ItemIcons)
 local Rounds = require(script.Parent.RoundController)
 local View = require(script.Parent.MobaHUDView)
@@ -16082,7 +16095,6 @@ function HUD.Start()
   comparison.TextXAlignment=Enum.TextXAlignment.Center
 
   local section = guidePage
-  local chosen: {[string]: string} = {}
   local expanded = false
   local priority: string? = nil
   local group: string? = nil
@@ -16123,9 +16135,9 @@ function HUD.Start()
   local refresh: () -> ()
   local buildTabs = BuildTabs.new(panel,function(id)
    local hero = tostring(player:GetAttribute("HeroId"))
-   local active = Suggestions.build(hero,chosen[hero])
+   local active = Suggestions.build(hero,Settings.build(hero))
    if not active or active.Id == id then return end
-   chosen[hero] = id
+   Settings.selectBuild(hero,id)
    priority = nil
    selected = nil
    expanded = false
@@ -16303,7 +16315,7 @@ function HUD.Start()
     return
    end
    local hero = tostring(player:GetAttribute("HeroId"))
-   local build = Suggestions.build(hero,chosen[hero])
+   local build = Suggestions.build(hero,Settings.build(hero))
    local balance = amount("Gold")
    local upgraded = Suggestions.upgrades(owned)
    if priority and (owned[priority] or upgraded[priority]) then priority = nil end
@@ -16603,7 +16615,8 @@ function HUD.Start()
    for _,tile in tiles do tile.search=fold(tile.keywords.." "..I18n.text(tile.keywords)) end
    refresh()
   end)
-  gui.Destroying:Connect(function() language:Disconnect() end)
+  local loaded = Settings.loaded:Connect(refresh)
+  gui.Destroying:Connect(function() language:Disconnect();loaded:Disconnect() end)
   search:GetPropertyChangedSignal("Text"):Connect(function()
    table.clear(history)
    if section == guidePage and search.Text ~= "" then section = catalogPage end
@@ -16700,7 +16713,6 @@ function HUD.Start()
   Rounds.Watch(function()
    pending = nil
    priority = nil
-   table.clear(chosen)
    section = guidePage
    group = nil
    selected = nil
@@ -17339,6 +17351,7 @@ return Motion
 							<Content name="LinkedSource"><null></null></Content>
 							<ProtectedString name="Source"><![CDATA[--!strict
 local I18n = require(script.Parent.Parent.Localization)
+local Settings = require(script.Parent.AccountSettings)
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local Input = game:GetService("UserInputService")
@@ -17547,7 +17560,18 @@ function C.Start()
     if player:GetAttribute("DraftHighlight")==hero.id then selected,highlighted=index,true;break end
    end
   end
-  if chosen then for index,hero in heroes do if hero.id==player:GetAttribute("HeroId") then selected=index end end end
+  if chosen then
+   for index,hero in heroes do
+    if hero.id==player:GetAttribute("HeroId") then
+     selected=index
+     if Settings.hero()~=hero.id then Settings.remember(hero.id) end
+     break
+    end
+   end
+  elseif not highlighted and not requestAt then
+   -- Preview only. Never emit Highlight, Confirm or change the AFK timeout.
+   for index,hero in heroes do if hero.id==Settings.hero() then selected=index;break end end
+  end
   if requestAt and os.clock()-requestAt>8 then requestAt=nil;errorText="Ответ задерживается. Попробуй ещё раз.";errorUntil=os.clock()+4 end
   local hero=heroes[selected]
   for index,card in cards do
@@ -34962,6 +34986,7 @@ local I18n = require(script.Parent.Parent.Localization)
 -- A page in the existing hero modal. Preferences belong to the local
 -- player so that a death, hero change or new round preserves them.
 local player=game:GetService("Players").LocalPlayer
+local Settings=require(script.Parent.AccountSettings)
 local Orders=require(game:GetService("ReplicatedStorage").Shared.Combat.MeleeOrders)
 local View=require(script.Parent.MobaHUDView)
 local Menu={}
@@ -35043,9 +35068,9 @@ local function build(stats:Frame)
 			end
 			b.Activated:Connect(function()
 				if key=="MeleeAutoApproach" and choice.value==false then
-					player:SetAttribute("MeleeForceFollow",false)
+					Settings.set("MeleeForceFollow",false)
 				end
-				player:SetAttribute(key,choice.value)
+				Settings.set(key,choice.value)
 			end)
 			player:GetAttributeChangedSignal(key):Connect(refresh)
 			refresh()
@@ -49710,6 +49735,7 @@ local Players = game:GetService("Players")
 local Http = game:GetService("HttpService")
 local Tween = game:GetService("TweenService")
 local View = require(script.Parent.MobaHUDView)
+local Account = require(script.Parent.AccountView)
 local Heroes = require(game.ReplicatedStorage.Shared.Config.HeroConfig).Heroes
 local Portraits = require(script.Parent.DraftPortraits)
 local me = Players.LocalPlayer
@@ -49871,6 +49897,7 @@ function UI.mount(state:Instance)
 	summary.TextXAlignment=Enum.TextXAlignment.Left
 	local board = scroll(panel,"Table")
 	local podiumView = scroll(panel,"Podium")
+	local rewards = scroll(panel,"Rewards")
 	local winners = View.frame(podiumView,"Winners",xy(540,312),UDim2.fromScale(.5,0))
 	winners.AnchorPoint,winners.BackgroundTransparency = Vector2.new(.5,0),1
 	local resize = Instance.new("UIScale",winners)
@@ -49890,11 +49917,15 @@ function UI.mount(state:Instance)
 		return b
 	end
 	local toggle = button("Toggle","Таблица")
+	local progress = button("Progress","Прогресс")
 	local replay = button("Replay","Ещё матч")
 	local mode = button("ChangeMode","Сменить режим")
 	local village = button("Village","В деревню")
 	local shown:number? = nil
 	local showPodium = false
+	local expanded = false
+	local receiptData:any = nil
+	local receiptWidth = 0
 	local nextAction = 0
 	local function send(action:string)
 		if not shown or state:GetAttribute("Phase")~="Finished" or state:GetAttribute("RoundId")~=shown
@@ -49913,12 +49944,19 @@ function UI.mount(state:Instance)
 	mode.Activated:Connect(function() send("ChangeMode") end)
 	village.Activated:Connect(function() send("Village") end)
 	local function switch()
-		podiumView.Visible = toggle.Visible and showPodium
-		board.Visible = not podiumView.Visible and not message.Visible
-		I18n.set(toggle, if showPodium then "Таблица" else "Пьедестал")
+		rewards.Visible = expanded and progress.Visible
+		podiumView.Visible = toggle.Visible and showPodium and not rewards.Visible
+		board.Visible = not podiumView.Visible and not message.Visible and not rewards.Visible
+		I18n.set(toggle, if showPodium and not rewards.Visible then "Таблица" else "Пьедестал")
 	end
 	toggle.Activated:Connect(function()
-		showPodium=not showPodium
+		showPodium,expanded=expanded or not showPodium,false
+		switch()
+	end)
+	progress.Activated:Connect(function()
+		if not shown or not progress.Active then return end
+		expanded=not expanded
+		rewards.CanvasPosition=Vector2.zero
 		switch()
 	end)
 	local lastBoard = ""
@@ -49928,6 +49966,8 @@ function UI.mount(state:Instance)
 		if shown and (not active or shown~=epoch) then
 			board:ClearAllChildren()
 			winners:ClearAllChildren()
+			rewards:ClearAllChildren()
+			receiptData,expanded=nil,false
 			lastBoard,lastStandings="",""
 			shown=nil
 		end
@@ -49940,6 +49980,9 @@ function UI.mount(state:Instance)
 		local arena = state:GetAttribute("MatchMode")=="Arena"
 		local reason = state:GetAttribute("FinishReason")
 		local cancelled = reason=="Cancelled" or reason=="Empty"
+		local training = workspace:GetAttribute("TrainingSize")~=nil
+		local showProgress = not cancelled and not training and (arena or state:GetAttribute("MatchMode")=="SingleLane")
+		local extra = if showProgress then 48 else 0
 		if not shown then
 			shown,showPodium,nextAction=epoch,arena and not cancelled,0
 			board.CanvasPosition,podiumView.CanvasPosition=Vector2.zero,Vector2.zero
@@ -49947,9 +49990,9 @@ function UI.mount(state:Instance)
 		local size=gui.AbsoluteSize
 		local narrow = size.X<540
 		local width = if narrow then 386 else 724
-		zoom.Scale=math.max(.15,math.min(1,(size.X-16)/width,(size.Y-12)/282))
-		local fullHeight=if cancelled then 316 elseif arena then 528 else math.max(298,198+(#rows+1)*30)
-		local height=math.clamp(math.floor((size.Y-12)/zoom.Scale),282,fullHeight)
+		zoom.Scale=math.max(.15,math.min(1,(size.X-16)/width,(size.Y-12)/(282+extra)))
+		local fullHeight=if cancelled then 316 elseif arena then 528 else math.max(if showProgress then 404 else 298,198+(#rows+1)*30)
+		local height=math.clamp(math.floor((size.Y-12)/zoom.Scale),282+extra,fullHeight+extra)
 		panel.Size=xy(width,height)
 		local body=width-32
 		title.Size=xy(body*.55,32)
@@ -49958,10 +50001,27 @@ function UI.mount(state:Instance)
 		toggle.Visible=arena and not cancelled
 		toggle.Position,toggle.Size=xy(width-121,60),xy(105,38)
 		summary.Size=xy(if toggle.Visible then body-118 else body,28)
-		board.Position,board.Size=xy(16,100),xy(body,height-196)
+		progress.Visible=showProgress
+		if showProgress then
+			local data=Account.snapshot
+			local receipt=Account.result(data,epoch)
+			progress.Position,progress.Size=xy(16,100),xy(body,42)
+			progress.Active=receipt~=nil and receipt.eligible==true
+			progress.AutoButtonColor,progress.Selectable=progress.Active,progress.Active
+			progress.TextColor3=if progress.Active then green else muted
+			local suffix=if not progress.Active then "" elseif expanded then "   ▲" else "   ▼"
+			I18n.set(progress,Account.summary(data,receipt)..suffix)
+			if not progress.Active then expanded=false
+			elseif receiptData~=data or receiptWidth~=body then
+				receiptData,receiptWidth=data,body
+				Account.receipt(rewards,body,data,receipt)
+			end
+		end
+		board.Position,board.Size=xy(16,100+extra),xy(body,height-196-extra)
 		podiumView.Position,podiumView.Size=board.Position,board.Size
+		rewards.Position,rewards.Size=board.Position,board.Size
 		resize.Scale=math.min(1,(body-8)/540)
-		local compact=height-196 < 185*resize.Scale
+		local compact=height-196-extra < 185*resize.Scale
 		local contentHeight=if compact then 214 else 312
 		winners.Size=xy(540,contentHeight)
 		podiumView.CanvasSize=xy(0,math.ceil(contentHeight*resize.Scale))
@@ -49987,7 +50047,7 @@ function UI.mount(state:Instance)
 		local elapsed=math.max(0,math.floor(((state:GetAttribute("FinishedAt") :: number?) or 0)-((state:GetAttribute("StartedAt") :: number?) or 0)))
 		local outcome=if reason=="Forfeit" then "Соперники вышли" elseif arena then "Время вышло" else "Трон разрушен"
 		local modeName=if arena then "Арена шиноби" else "Долина Завершения"
-		if workspace:GetAttribute("TrainingSize") then modeName="Тренировка   ·   "..modeName end
+		if training then modeName="Тренировка   ·   "..modeName.."   ·   ".."Без наград" end
 		I18n.set(detail, if cancelled then "Результат не засчитан"
 			else string.format("%s   ·   %02d:%02d   ·   %s",modeName,math.floor(elapsed/60),elapsed%60,outcome))
 		I18n.set(summary, if cancelled then "Без наград" elseif own then
@@ -50033,6 +50093,569 @@ function UI.mount(state:Instance)
 	end
 end
 return UI
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX213160C4076C45EA52CBD202680B3A7F">
+<Properties>
+<string name="Name">AccountPanel</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+local Input = game:GetService("UserInputService")
+local I18n = require(script.Parent.Parent.Localization)
+local Touch = require(script.Parent.TouchMovement)
+local Account = require(script.Parent.AccountView)
+local Settings = require(script.Parent.AccountSettings)
+local View = require(script.Parent.MobaHUDView)
+local xy, label = UDim2.fromOffset, Account.label
+local gold, muted, jade = View.Gold, Account.muted, Account.jade
+local titles = {"Профиль","Мастерство","Задания","Коллекция"}
+local sealNames = {[0]="Обычная печать",[7]="Ветер",[8]="Лёд",[9]="Пламя"}
+local Panel = {}
+
+local function button(parent:Instance, id:string, title:string, x:number, y:number, w:number, h:number):TextButton
+	local b = Instance.new("TextButton")
+	b.Name, b.Position, b.Size = id,xy(x,y),xy(w,h)
+	b.BackgroundColor3, b.TextColor3, b.BorderSizePixel = View.Card,View.Text,0
+	b.Font, b.TextScaled = Enum.Font.GothamBold,true
+	Instance.new("UITextSizeConstraint",b).MaxTextSize=16
+	local padding = Instance.new("UIPadding",b)
+	padding.PaddingLeft, padding.PaddingRight = UDim.new(0,5),UDim.new(0,5)
+	View.round(b,7)
+	I18n.set(b,title)
+	b.Parent=parent
+	return b
+end
+
+local function profile(area:ScrollingFrame, data:any, w:number):number
+	local player = label(area,"Player","",4,0,w*.33,31,18,View.Text)
+	I18n.set(player,"{player}",Players.LocalPlayer.DisplayName)
+	local nextRank = if data.nextRank then data.nextRank.."   ·   "..string.format("До следующего ранга: %d опыта",data.toRank) else "Высший ранг"
+	local nextLabel=label(area,"NextRank",nextRank,w*.35,0,w*.65,34,15,gold)
+	nextLabel.TextXAlignment,nextLabel.TextWrapped=Enum.TextXAlignment.Right,true
+	local function statLine(parent:Instance,y:number,name:string,games:string,wins:string,kda:string,tint:Color3)
+		label(parent,"Mode",name,6,y,w*.35,25,15,tint)
+		label(parent,"Games",games,w*.38,y,w*.16,25,15,tint,true)
+		label(parent,"Wins",wins,w*.55,y,w*.15,25,15,tint,true)
+		label(parent,"KDA",kda,w*.71,y,w*.28,25,15,tint,true)
+	end
+	local function score(row:any):string
+		return string.format("%d / %d / %d",row.kills,row.deaths,row.assists)
+	end
+	statLine(area,36,"","Матчи","Победы","У / С / П",muted)
+	local y=63
+	for _,id in {"SingleLane","Arena"} do
+		local stats=data.modes[id]
+		local card=View.frame(area,id,xy(w,35),xy(0,y))
+		card.BackgroundColor3=View.Card
+		View.round(card,6)
+		statLine(card,5,if id=="Arena" then "Арена шиноби" else "Долина Завершения",tostring(stats.games),tostring(stats.wins),score(stats),View.Text)
+		y+=40
+	end
+	label(area,"History","История боёв",4,y+5,w-8,29,17,gold)
+	y+=38
+	if #data.history==0 then
+		label(area,"Empty","Пока нет матчей",4,y,w-8,30,15,muted)
+		return y+33
+	end
+	for i,row in data.history do
+		local card=View.frame(area,"Match"..i,xy(w,54),xy(0,y))
+		card.BackgroundColor3=View.Card
+		View.round(card,6)
+		local result=if row.draw then "НИЧЬЯ" elseif row.won then "ПОБЕДА" else "ПОРАЖЕНИЕ"
+		local tint=if row.draw then muted elseif row.won then jade else Color3.fromRGB(254,149,130)
+		label(card,"Outcome",result,8,4,w*.27,21,14,tint)
+		label(card,"Mode",if row.mode=="Arena" then "Арена" else "Долина",8,27,w*.27,21,14,muted)
+		label(card,"Hero",Account.hero(row.hero),w*.32,4,w*.37,22,16)
+		label(card,"Date",os.date("!%d.%m.%y  %H:%M",row.at :: number),w*.32,27,w*.37,21,13,muted)
+		label(card,"KDA",score(row),w*.70,10,w*.29,34,16,View.Text,true)
+		y+=59
+	end
+	return y
+end
+
+local function mastery(area:ScrollingFrame,data:any,w:number):number
+	label(area,"Section","Печати".."   ·   ".."Оформление профиля",4,0,w-8,25,16,gold)
+	local y=30
+	for _,row in data.heroes do
+		local card=View.frame(area,row.hero,xy(w,107),xy(0,y))
+		card.BackgroundColor3=View.Card
+		View.round(card,7)
+		label(card,"Hero",Account.hero(row.hero).."   ·   "..row.level,10,4,w*.45,25,16)
+		label(card,"Next",Account.untilReward(row),w*.49,4,w*.51-10,25,14,jade).TextXAlignment=Enum.TextXAlignment.Right
+		Account.bar(card,10,31,w-20,row.xp,row.need,jade)
+		local index=0
+		for _,item in data.seals do
+			if item.hero~=row.hero then continue end
+			local x=(index+.5)*w/6
+			local disc=label(card,"Tier"..item.tier,tostring(item.level),x-16,46,32,32,15,if item.owned then View.Ink else muted,true)
+			disc.BackgroundTransparency=0
+			disc.BackgroundColor3=if item.owned then gold else View.Ink
+			View.round(disc)
+			View.rim(disc,if item.owned then gold else muted,1)
+			if item.owned then
+				label(card,"Earned","✓",x+10,43,15,15,13,jade,true)
+			end
+			index+=1
+		end
+		label(card,"NextLevel",Account.untilLevel(row),10,82,w-20,20,13,muted,true)
+		y+=114
+	end
+	return y
+end
+
+local function tasks(area:ScrollingFrame,data:any,w:number):(number,TextLabel)
+	local y=0
+	local clock=label(area,"Clock","",w*.46,0,w*.54,27,14,jade)
+	clock.TextXAlignment,clock.TextWrapped=Enum.TextXAlignment.Right,true
+	for i,list in {data.daily,data.achievements} do
+		label(area,"Section",if i==1 then "Ежедневные задания" else "Достижения",3,y,w*.45,30,16,gold).TextWrapped=true
+		y+=33
+		for _,row in list do
+			local card=View.frame(area,row.id,xy(w,72),xy(0,y))
+			card.BackgroundColor3=View.Card
+			View.round(card,6)
+			local title=label(card,"Title",row.title,9,3,w*.69-10,47,15,View.Text)
+			title.TextWrapped=true
+			local tint=if row.done then jade else gold
+			label(card,"Reward","Жетоны".." +"..row.coins,w*.70,6,w*.30-8,26,14,tint,true)
+			Account.bar(card,10,55,w*.69-19,row.value,row.target,tint)
+			label(card,"Done",(if row.done then "✓  " else "")..row.value.." / "..row.target,w*.70,34,w*.30-8,22,14,tint,true)
+			y+=77
+		end
+	end
+	return y,clock
+end
+
+local function collection(area:ScrollingFrame,data:any,w:number,equip:(string)->()):number
+	local y,earned,unlocked,maximum=34,0,0,0
+	local confirm:TextButton?=nil
+	local original=""
+	local function row(item:any)
+		local card=View.frame(area,item.id,xy(w,58),xy(0,y))
+		card.BackgroundColor3=View.Card
+		View.round(card,7)
+		Account.seal(card,item,item.level,9,8,42)
+		local name=if item.hero then Account.hero(item.hero) else sealNames[item.tier]
+		label(card,"Name",name,60,6,w*.62-64,46,16,View.Text)
+		local selected=data.equipped==item.id
+		local canBuy=item.owned or data.coins>=item.price
+		local title=if selected then "Выбрано" elseif item.owned then "Экипировать" else string.format("Купить за %d",item.price)
+		local action=button(card,"Action",title,w*.62,7,w*.38-8,44)
+		action.BackgroundColor3=if selected then jade elseif canBuy then gold else View.Ink
+		action.TextColor3=if canBuy then View.Ink else muted
+		action.Active=canBuy and not selected
+		action.AutoButtonColor=action.Active
+		action.Activated:Connect(function()
+			if not action.Active then return end
+			if confirm and confirm~=action then I18n.set(confirm,original) end
+			if not item.owned and action~=confirm then
+				confirm,original=action,title
+				I18n.set(action,string.format("Потратить %d жетонов?",item.price))
+				return
+			end
+			confirm=nil
+			equip(item.id)
+		end)
+		y+=64
+	end
+	for _,item in data.seals do
+		maximum+=1
+		if item.owned then earned+=1 end
+		if not item.hero then row(item)
+		elseif item.owned then unlocked+=1 end
+	end
+	label(area,"Collection","Оформление профиля",3,0,w*.6,27,17,gold)
+	label(area,"Count","Печати".."   "..earned.." / "..maximum,w*.61,0,w*.39,27,15,jade).TextXAlignment=Enum.TextXAlignment.Right
+	label(area,"HeroSeals","Мастерство".."   ·   "..unlocked,3,y,w-6,27,17,gold)
+	y+=33
+	for _,item in data.seals do
+		if item.hero and item.owned then row(item) end
+	end
+	return y
+end
+
+function Panel.mount(remote:RemoteEvent)
+	local player=Players.LocalPlayer
+	local gui=Instance.new("ScreenGui")
+	gui.Name,gui.DisplayOrder,gui.ResetOnSpawn="Account",45,false
+	gui.ScreenInsets,gui.ZIndexBehavior=Enum.ScreenInsets.CoreUISafeInsets,Enum.ZIndexBehavior.Sibling
+	gui.Enabled=false
+	local launch=button(gui,"Open","",0,0,125,46)
+	launch.AnchorPoint=Vector2.new(1,0)
+	launch.Position=UDim2.new(1,-9,0,8)
+	launch.TextColor3,launch.BackgroundColor3=gold,View.Ink
+	View.rim(launch,View.Brass,1.4)
+	local badge=View.frame(launch,"Badge",xy(36,36),xy(0,5))
+	badge.BackgroundTransparency=1
+	label(launch,"Caption","Профиль",42,5,73,36,15,gold,true)
+	local panel=View.frame(gui,"Panel",xy(0,0),xy(0,0))
+	panel.BackgroundColor3,panel.Visible,panel.Active=View.Ink,false,true
+	View.rim(panel,View.Brass,1.5)
+	View.round(panel,12)
+	local header=View.frame(panel,"Header",UDim2.new(1,0,0,70),xy(0,0))
+	header.BackgroundTransparency=1
+	local close=button(panel,"Close","×",0,0,44,44)
+	close.Position=UDim2.new(1,-54,0,11)
+	local body=Instance.new("ScrollingFrame")
+	body.Name,body.BackgroundTransparency,body.BorderSizePixel="Body",1,0
+	body.Position,body.Size=xy(11,122),UDim2.new(1,-22,1,-133)
+	body.ScrollingDirection=Enum.ScrollingDirection.Y
+	body.ScrollBarImageColor3,body.ScrollBarThickness=View.Brass,4
+	body.Parent=panel
+	local tabs:{TextButton}={}
+	for i,title in titles do tabs[i]=button(panel,"Tab"..i,title,0,0,0,44) end
+	gui.Parent=player:WaitForChild("PlayerGui")
+	local selected,readAt,writeAt=1,0,0
+	local receivedAt=0
+	local lastBadge=""
+	local countdown:TextLabel?=nil
+	local timer:thread?=nil
+	local function read()
+		if os.clock()<readAt then return end
+		readAt=os.clock()+2
+		remote:FireServer("Read")
+	end
+	local function equip(id:string)
+		if not gui.Enabled or not panel.Visible or selected~=4 or os.clock()<writeAt then return end
+		writeAt=os.clock()+1
+		remote:FireServer("Equip",id)
+	end
+	local function tick()
+		timer=nil
+		local data=Account.snapshot
+		if not panel.Visible or data.status~="Ready" then return end
+		local left=math.max(0,math.ceil(data.resetAt-workspace:GetServerTimeNow()))
+		if countdown then
+			I18n.set(countdown,string.format("Обновление через %02d:%02d:%02d",math.floor(left/3600),math.floor(left/60)%60,left%60))
+		end
+		timer=task.delay(if left==0 then 5 elseif countdown then 1 else left,tick)
+		if left==0 then read() end
+	end
+	local function draw()
+		if timer then task.cancel(timer); timer=nil end
+		countdown=nil
+		header:ClearAllChildren()
+		body:ClearAllChildren()
+		local data=Account.snapshot
+		local equipped=nil
+		if data.status=="Ready" then
+			for _,item in data.seals do if item.id==data.equipped then equipped=item;break end end
+		end
+		local badgeId=if equipped then equipped.id.."/"..data.level else "pending"
+		if badgeId~=lastBadge then
+			lastBadge=badgeId
+			badge:ClearAllChildren()
+			Account.seal(badge,equipped,data.level,0,0,36)
+		end
+		if not panel.Visible then return end
+		-- Keep the movement stick reachable. Portrait reserves the strip below
+		-- the panel and landscape reserves a strip to its left.
+		local size=gui.AbsoluteSize
+		local camera=workspace.CurrentCamera
+		local viewport=if camera then camera.ViewportSize else size
+		local space=if Input.PreferredInput==Enum.PreferredInput.Touch then math.ceil(Touch.diameter(viewport.X,viewport.Y)*1.16) else 0
+		local left=if size.X-space>=340 then space else 0
+		local bottom=if left==0 then space else 0
+		local ends=player:GetAttribute("RejoinEnds")
+		local top=if typeof(ends)=="number" and ends>workspace:GetServerTimeNow() then 56 else 8
+		local width=math.clamp(size.X-left-16,290,628)
+		local height=math.clamp(size.Y-bottom-top-8,180,585)
+		panel.Size,panel.Position=xy(width,height),xy(size.X-width-8,top)
+		local w=width-29
+		for i,b in tabs do
+			local span=(width-18)/#titles
+			b.Position,b.Size=xy(11+(i-1)*span,69),xy(span-4,44)
+			b.BackgroundColor3=if i==selected then gold else View.Card
+			b.TextColor3=if i==selected then View.Ink else View.Text
+		end
+		if data.status~="Ready" then
+			label(header,"Status",if data.status=="Unavailable" then "Профиль недоступен" else "Загрузка профиля…",14,12,width-78,44,17,gold)
+			body.CanvasSize=xy(0,55)
+			if data.status=="Unavailable" then button(body,"Retry","Повторить",2,2,w-4,46).Activated:Connect(read) end
+			return
+		end
+		Account.seal(header,equipped,data.level,12,10,46)
+		label(header,"Rank",data.rank,68,3,width-199,29,17,gold).TextWrapped=true
+		Account.bar(header,68,33,width-199,data.xp,data.need,gold)
+		label(header,"NextLevel",Account.untilLevel(data),68,39,width-199,28,13,muted).TextWrapped=true
+		label(header,"Currency","Жетоны",width-127,9,65,21,14,muted,true)
+		label(header,"Balance",tostring(data.coins),width-127,31,65,24,18,jade,true)
+		local length=0
+		if selected==1 then length=profile(body,data,w)
+		elseif selected==2 then length=mastery(body,data,w)
+		elseif selected==3 then length,countdown=tasks(body,data,w)
+		else length=collection(body,data,w,equip) end
+		body.CanvasSize=xy(0,length)
+		tick()
+	end
+	local function open(visible:boolean)
+		launch.Visible,panel.Visible=not visible,visible
+		body.CanvasPosition=Vector2.zero
+		draw()
+		if visible and os.clock()-receivedAt>60 then read() end
+	end
+	local function sync()
+		local status=player:GetAttribute("QueueStatus")
+		gui.Enabled=player:GetAttribute("InVillage")==true and (status==nil or status=="Busy")
+		local ends=player:GetAttribute("RejoinEnds")
+		local rejoin=typeof(ends)=="number" and ends>workspace:GetServerTimeNow()
+		launch.Position=UDim2.new(1,-9,0,if rejoin then 56 else 8)
+		if not gui.Enabled or rejoin then open(false) end
+	end
+	for i,b in tabs do
+		b.Activated:Connect(function()
+			selected=i
+			body.CanvasPosition=Vector2.zero
+			draw()
+		end)
+	end
+	launch.Activated:Connect(function() if gui.Enabled then open(true) end end)
+	close.Activated:Connect(function() open(false) end)
+	for _,key in {"InVillage","QueueStatus","RejoinEnds"} do player:GetAttributeChangedSignal(key):Connect(sync) end
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(draw)
+	Input:GetPropertyChangedSignal("PreferredInput"):Connect(draw)
+	remote.OnClientEvent:Connect(function(snapshot)
+		Account.snapshot=snapshot
+		if snapshot.status=="Ready" then receivedAt=os.clock() end
+		Settings.restore(remote,snapshot.preferences)
+		draw()
+	end)
+	draw()
+	sync()
+	read()
+end
+
+return Panel
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX2371D541678A23C6ED2ABB41A6C1E52A">
+<Properties>
+<string name="Name">AccountSettings</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Owners keep responding to input while the initial read is pending. Replay
+-- only the edited fields on top of a refreshed snapshot, never an entire
+-- local profile on top of existing data.
+local Preferences = require(game:GetService("ReplicatedStorage").Shared.Game.AccountPreferences)
+local Loadout = require(script.Parent.TouchLoadout)
+local player = game:GetService("Players").LocalPlayer
+local loaded = Instance.new("BindableEvent")
+local Settings = {loaded=loaded.Event}
+local current = Preferences.new()
+local remote:RemoteEvent?=nil
+type Edit = {key:string,hero:string,value:any,sent:boolean}
+local edits:{Edit}={}
+
+local function write(key:string,hero:string,value:any)
+	local changed=Preferences.apply(current,key,hero,value)
+	if remote and changed then remote:FireServer("Preference",key,hero,value) end
+	-- Bounded by the number of settings and slots, even during an outage.
+	for i=#edits,1,-1 do
+		local edit=edits[i]
+		if (key=="FavoriteHero" and edit.key==key) or (edit.hero==hero and
+			(edit.key==key or (key=="Reset" and edit.key~="Build" and edit.key~="FavoriteHero"))) then
+			table.remove(edits,i)
+		end
+	end
+	table.insert(edits,{key=key,hero=hero,value=value,sent=remote~=nil})
+end
+
+function Settings.restore(endpoint:RemoteEvent,stored:any)
+	if type(stored)~="table" then remote=nil;return end
+	local previous=current
+	current=Preferences.migrate(stored)
+	remote=endpoint
+	for _,edit in edits do
+		if Preferences.apply(current,edit.key,edit.hero,edit.value) and not edit.sent then
+			endpoint:FireServer("Preference",edit.key,edit.hero,edit.value)
+		end
+		edit.sent=true
+	end
+	for hero in previous.loadouts do if not current.loadouts[hero] then Loadout.reset(hero) end end
+	for hero,layout in current.loadouts do Loadout.restore(hero,layout) end
+	for key in previous.settings do if current.settings[key]==nil then player:SetAttribute(key,nil) end end
+	for key,value in current.settings do player:SetAttribute(key,value) end
+	loaded:Fire()
+end
+
+function Settings.set(key:string,value:string|boolean|number)
+	player:SetAttribute(key,value)
+	write(key,"",value)
+end
+
+function Settings.hero():string
+	return current.favoriteHero
+end
+
+function Settings.remember(hero:string)
+	write("FavoriteHero",hero,true)
+end
+
+function Settings.build(hero:string):string?
+	return current.builds[hero]
+end
+
+function Settings.selectBuild(hero:string,id:string)
+	write("Build",hero,id)
+end
+
+function Settings.assign(hero:string,group:number,id:string,slot:number)
+	local key=Loadout.assign(hero,group,id,slot)
+	if slot==0 then
+		write("Pin"..group,hero,key)
+	else
+		local pair:{[string]:Loadout.Shortcut}={}
+		for index=1,2 do
+			local shortcut=Loadout.favorite(hero,index)
+			if shortcut then pair[tostring(index)]=shortcut end
+		end
+		write("Favorites",hero,pair)
+	end
+end
+
+function Settings.reset(hero:string)
+	Loadout.reset(hero)
+	write("Reset",hero,true)
+end
+
+return Settings
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBXE074D573E1512D2787EE637C7E3F3AB6">
+<Properties>
+<string name="Name">AccountView</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- The village panel and the results card share one private server snapshot.
+local I18n = require(script.Parent.Parent.Localization)
+local View = require(script.Parent.MobaHUDView)
+local Heroes = require(game:GetService("ReplicatedStorage").Shared.Config.HeroConfig).Heroes
+local xy, rgb = UDim2.fromOffset, Color3.fromRGB
+local jade = rgb(135,229,180)
+local muted = rgb(164,187,208)
+local colors = { [0]=View.Brass, rgb(153,192,215), jade, rgb(104,193,250), rgb(200,160,250),
+	rgb(242,131,125), rgb(255,212,114), rgb(122,233,206), rgb(150,209,255), rgb(255,142,74) }
+local Account = {jade=jade, muted=muted, snapshot={status="Loading"} :: any}
+
+function Account.hero(id:string):string
+	local h = Heroes[id]
+	return if h then h.Name:split(" · ")[1] else "—"
+end
+
+function Account.label(parent:Instance, id:string, value:string, x:number, y:number, w:number, h:number, size:number, tint:Color3?, center:boolean?):TextLabel
+	local label = View.label(parent,id,xy(w,h),xy(x,y),size)
+	label.TextColor3 = tint or View.Text
+	label.Font = if size>=16 then Enum.Font.GothamBold else Enum.Font.GothamMedium
+	if not center then label.TextXAlignment = Enum.TextXAlignment.Left end
+	View.fit(label,size)
+	I18n.set(label,value)
+	return label
+end
+
+function Account.bar(parent:Instance, x:number, y:number, width:number, xp:number, need:number, tint:Color3)
+	local track = View.frame(parent,"Track",xy(width,5),xy(x,y))
+	track.BackgroundColor3 = rgb(58,74,91)
+	View.round(track)
+	local fraction = if need<=0 then 1 else math.clamp(xp/need,0,1)
+	local fill = View.frame(track,"Fill",xy(width*fraction,5),xy(0,0))
+	fill.BackgroundColor3 = tint
+	View.round(fill)
+end
+
+-- Procedural crest. Rank changes the outer marks, hero changes their orientation.
+-- The centre stays reserved for the account or mastery level, even in narrow UI.
+function Account.seal(parent:Instance, item:any, value:number?, x:number, y:number, diameter:number)
+	local tier = if item then item.tier else 0
+	local color = colors[tier] or View.Brass
+	local disc = View.frame(parent,"Seal",xy(diameter,diameter),xy(x,y))
+	disc.BackgroundColor3 = View.Ink:Lerp(color,.12)
+	View.round(disc)
+	View.rim(disc,color,1.5)
+	local ring = View.frame(disc,"Ring",UDim2.fromScale(.75,.75),UDim2.fromScale(.125,.125))
+	ring.BackgroundColor3 = View.Ink
+	View.round(ring)
+	View.rim(ring,color,1).Transparency = .36
+	local phase = if item and item.hero then ((string.byte(item.hero,1) or 0)+(string.byte(item.hero,2) or 0))*.3 else 0
+	local marks = if tier==0 then 4 elseif tier<=6 then tier+2 else ({3,6,5})[tier-6]
+	for i=1,marks do
+		local angle = 2*math.pi*i/marks+phase
+		local length = if tier<7 then .085 else .15
+		local mark = View.frame(disc,"Mark",UDim2.fromScale(.08,length),
+			UDim2.fromScale(.5+.43*math.cos(angle),.5+.43*math.sin(angle)))
+		mark.BackgroundColor3 = color
+		mark.AnchorPoint,mark.Rotation = Vector2.new(.5,.5),math.deg(angle)+(if tier<7 then 45 else 90)
+	end
+	local symbol = if value then tostring(value) else ({[0]="◆",[7]="≋",[8]="✦",[9]="▲"})[tier] or "◆"
+	Account.label(disc,"Level",symbol,diameter*.15,diameter*.17,diameter*.7,diameter*.66,21,color,true)
+end
+
+function Account.untilLevel(row:any):string
+	return if row.need==0 then "Максимальный уровень" else string.format("До следующего уровня: %d опыта",row.need-row.xp)
+end
+
+function Account.untilReward(row:any):string
+	return if row.nextReward then string.format("До награды: %d опыта",row.toReward) else "Максимальный уровень"
+end
+
+function Account.result(snapshot:any, roundId:number):any
+	local result = snapshot.result
+	return if snapshot.status=="Ready" and result and result.roundId==roundId then result else nil
+end
+
+function Account.summary(snapshot:any, result:any):string
+	if snapshot.status=="Unavailable" then return "Профиль недоступен" end
+	if not result then return "Сохранение…" end
+	if not result.eligible then return "Без наград" end
+	return "Опыт аккаунта".." +"..result.accountXP.."   ·   ".."Мастерство".." +"..result.heroXP.."   ·   ".."Жетоны".." +"..result.coins
+		.."\n"..snapshot.rank.."   ·   "..snapshot.level.."   ·   "..Account.untilLevel(snapshot)
+end
+
+-- Draw on snapshot/width changes only. Leave rematch and exit buttons outside the scroll.
+function Account.receipt(area:ScrollingFrame, width:number, snapshot:any, result:any)
+	area:ClearAllChildren()
+	local y,w = 0,width-10
+	local function line(id:string, left:string, right:string, tint:Color3)
+		Account.label(area,id,left,3,y,w*.48,23,16,tint)
+		Account.label(area,"Detail",right,w*.49,y,w*.51,23,14,View.Text).TextXAlignment=Enum.TextXAlignment.Right
+		y+=26
+	end
+	line("Account",snapshot.rank.."  ·  "..snapshot.level,Account.untilLevel(snapshot),View.Gold)
+	Account.bar(area,3,y,w-3,snapshot.xp,snapshot.need,View.Gold)
+	y+=10
+	for _,row in snapshot.heroes do
+		if row.hero==result.hero then
+			line("Mastery",Account.hero(row.hero).."  ·  "..row.level,Account.untilReward(row),jade)
+			Account.bar(area,3,y,w-3,row.xp,row.need,jade)
+			y+=10
+			break
+		end
+	end
+	local gain="За матч".." +"..result.completion.."   ·   ".."Вклад".." +"..result.contribution
+	if result.victory>0 then gain ..= "   ·   ".."ПОБЕДА".." +"..result.victory end
+	Account.label(area,"Gain",gain,3,y,w-3,25,15,View.Text)
+	y+=26
+	local contribution = "Помощь".." "..result.assists.."   ·   ".."Соперники".." "..result.distinct
+	if result.objectives>0 or result.defense>0 then
+		contribution ..= "   ·   ".."Цели".." "..result.objectives.."   ·   ".."Защита".." "..result.defense
+	end
+	Account.label(area,"Actions",contribution,3,y,w-3,25,15,muted)
+	y+=28
+	if #result.milestones>0 or #result.unlocks>0 then
+		Account.label(area,"Heading","Награды за матч",3,y,w-3,24,16,View.Gold)
+		y+=26
+	end
+	if #result.milestones>0 then
+		line("Milestones","Печати",Account.hero(result.hero).."   "..table.concat(result.milestones,"  ·  "),View.Gold)
+	end
+	for _,name in result.unlocks do
+		Account.label(area,"Reward","✓   "..name,3,y,w-3,32,15,jade).TextWrapped=true
+		y+=33
+	end
+	area.CanvasSize=xy(0,y)
+end
+
+return Account
 ]]></ProtectedString>
 </Properties>
 </Item>
@@ -52811,6 +53434,66 @@ return entries
 ]]></ProtectedString>
 </Properties>
 </Item>
+<Item class="ModuleScript" referent="RBXDB300EF0574BDFD1FF89DD50EB1A9D6F">
+<Properties>
+<string name="Name">Account</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- en|es|pt|fr|de|it|pl|tr|id|vi|th|ja|ko|zh-cn|zh-tw|ar|hi
+local entries: {[string]:string} = {
+	["Ученик академии"] = "Academy Student|Estudiante de la academia|Aluno da academia|Élève de l’académie|Akademieschüler|Allievo dell’accademia|Uczeń akademii|Akademi öğrencisi|Murid Akademi|Học viên ninja|นักเรียนโรงเรียนนินจา|忍者学校生|아카데미 학생|忍者学校学员|忍者學校學員|طالب الأكاديمية|अकादमी का छात्र",
+	["Генин"] = "Genin|Genin|Genin|Genin|Genin|Genin|Genin|Genin|Genin|Hạ nhẫn|เกะนิน|下忍|하급 닌자|下忍|下忍|غينين|गेनिन",
+	["Профиль"] = "Profile|Perfil|Perfil|Profil|Profil|Profilo|Profil|Profil|Profil|Hồ sơ|โปรไฟล์|プロフィール|프로필|个人资料|個人資料|الملف الشخصي|प्रोफ़ाइल",
+	["Мастерство"] = "Mastery|Maestría|Maestria|Maîtrise|Meisterschaft|Maestria|Mistrzostwo|Ustalık|Penguasaan|Thông thạo|ความชำนาญ|熟練度|숙련도|熟练度|熟練度|الإتقان|महारत",
+	["Коллекция"] = "Collection|Colección|Coleção|Collection|Sammlung|Collezione|Kolekcja|Koleksiyon|Koleksi|Bộ sưu tập|คอลเลกชัน|コレクション|컬렉션|收藏|收藏|المجموعة|संग्रह",
+	["Задания"] = "Missions|Misiones|Missões|Missions|Missionen|Missioni|Misje|Görevler|Misi|Nhiệm vụ|ภารกิจ|任務|임무|任务|任務|المهام|मिशन",
+	["Достижения"] = "Achievements|Logros|Conquistas|Succès|Erfolge|Obiettivi|Osiągnięcia|Başarımlar|Pencapaian|Thành tựu|ความสำเร็จ|実績|업적|成就|成就|الإنجازات|उपलब्धियाँ",
+	["История боёв"] = "Match history|Historial de partidas|Histórico de partidas|Historique des matchs|Spielverlauf|Cronologia partite|Historia meczów|Maç geçmişi|Riwayat pertandingan|Lịch sử đấu|ประวัติการแข่ง|対戦履歴|대전 기록|对战记录|對戰紀錄|سجل المباريات|मैच का इतिहास",
+	["До следующего уровня: %d опыта"] = "%d XP to the next level|Próximo nivel en %d EXP|Próximo nível em %d XP|Niveau suivant dans %d EXP|Nächste Stufe in %d EP|%d PE al prossimo livello|Do następnego poziomu: %d PD|Sonraki seviyeye %d XP|Perlu %d XP untuk naik level|Cần %d EXP để lên cấp|อีก %d EXP เลเวลจะเพิ่มขึ้น|次のレベルまであと%d EXP|다음 레벨까지 경험치 %d|距下一级还需 %d 经验|距下一級還需 %d 經驗|للمستوى التالي: %d خبرة|अगले लेवल के लिए %d XP बाकी",
+	["До следующего ранга: %d опыта"] = "%d XP to the next rank|Próximo rango en %d EXP|Próximo posto em %d XP|Rang suivant dans %d EXP|Nächster Rang in %d EP|%d PE al prossimo grado|Do następnej rangi: %d PD|Sonraki rütbeye %d XP|Perlu %d XP untuk naik pangkat|Cần %d EXP để lên hạng|อีก %d EXP จะเลื่อนขั้น|次のランクまであと%d EXP|다음 등급까지 경험치 %d|距下一段位还需 %d 经验|距下一段位還需 %d 經驗|للرتبة التالية: %d خبرة|अगली रैंक के लिए %d XP बाकी",
+	["До награды: %d опыта"] = "%d XP to the next reward|Recompensa en %d EXP|Recompensa em %d XP|Récompense dans %d EXP|Belohnung in %d EP|%d PE alla ricompensa|Do nagrody: %d PD|Ödüle %d XP|Perlu %d XP untuk hadiah|Cần %d EXP để nhận thưởng|อีก %d EXP จะได้รับรางวัล|報酬まであと%d EXP|보상까지 경험치 %d|距奖励还需 %d 经验|距獎勵還需 %d 經驗|للمكافأة: %d خبرة|इनाम के लिए %d XP बाकी",
+	["Высший ранг"] = "Top rank|Rango máximo|Posto máximo|Rang maximal|Höchster Rang|Grado massimo|Najwyższa ranga|En yüksek rütbe|Pangkat tertinggi|Hạng cao nhất|ขั้นสูงสุด|最高ランク|최고 등급|最高段位|最高段位|أعلى رتبة|सर्वोच्च रैंक",
+	["Обновление через %02d:%02d:%02d"] = "Resets in %02d:%02d:%02d|Reinicio en %02d:%02d:%02d|Reinicia em %02d:%02d:%02d|Renouvellement dans %02d:%02d:%02d|Neue Aufgaben in %02d:%02d:%02d|Si rinnova tra %02d:%02d:%02d|Odnowienie za %02d:%02d:%02d|Yenilenme: %02d:%02d:%02d|Reset dalam %02d:%02d:%02d|Làm mới sau %02d:%02d:%02d|รีเซ็ตใน %02d:%02d:%02d|更新まで %02d:%02d:%02d|초기화까지 %02d:%02d:%02d|刷新倒计时 %02d:%02d:%02d|更新倒數 %02d:%02d:%02d|التجديد بعد %02d:%02d:%02d|रीसेट में %02d:%02d:%02d बाकी",
+	["Матчи"] = "Matches|Partidas|Partidas|Matchs|Spiele|Partite|Mecze|Maçlar|Pertandingan|Số trận|แมตช์|試合数|경기 수|场次|場次|المباريات|मैच",
+	["Победы"] = "Wins|Victorias|Vitórias|Victoires|Siege|Vittorie|Zwycięstwa|Galibiyetler|Kemenangan|Trận thắng|ชนะ|勝利数|승리 수|胜场|勝場|الانتصارات|जीत",
+	["Экипировать"] = "Equip|Equipar|Equipar|Équiper|Anlegen|Equipaggia|Załóż|Kullan|Pakai|Trang bị|สวมใส่|装備|장착|装备|裝備|تجهيز|लगाएँ",
+	["Выбрано"] = "Selected|Elegido|Selecionado|Sélectionné|Gewählt|Selezionato|Wybrano|Seçili|Dipilih|Đã chọn|เลือกแล้ว|選択中|선택됨|已选择|已選取|محدّد|चुना गया",
+	["Купить за %d"] = "Buy for %d|Comprar por %d|Comprar por %d|Acheter pour %d|Für %d kaufen|Acquista per %d|Kup za %d|%d karşılığında al|Beli seharga %d|Mua với giá %d|ซื้อในราคา %d|%dで購入|%d에 구매|花费 %d 购买|花費 %d 購買|شراء مقابل %d|%d में खरीदें",
+	["Профиль недоступен"] = "Profile unavailable|Perfil no disponible|Perfil indisponível|Profil indisponible|Profil nicht verfügbar|Profilo non disponibile|Profil niedostępny|Profil kullanılamıyor|Profil tidak tersedia|Hồ sơ không khả dụng|โปรไฟล์ไม่พร้อมใช้งาน|プロフィールを表示できません|프로필을 볼 수 없습니다|个人资料暂不可用|個人資料暫時無法使用|الملف الشخصي غير متاح|प्रोफ़ाइल उपलब्ध नहीं है",
+	["Загрузка профиля…"] = "Loading profile…|Cargando perfil…|Carregando perfil…|Chargement du profil…|Profil wird geladen…|Caricamento profilo…|Wczytywanie profilu…|Profil yükleniyor…|Memuat profil…|Đang tải hồ sơ…|กำลังโหลดโปรไฟล์…|プロフィールを読み込み中…|프로필 불러오는 중…|正在加载个人资料…|正在載入個人資料…|جارٍ تحميل الملف الشخصي…|प्रोफ़ाइल लोड हो रही है…",
+	["Прогресс"] = "Progress|Progreso|Progresso|Progression|Fortschritt|Progressi|Postępy|İlerleme|Kemajuan|Tiến độ|ความคืบหน้า|進捗|진행도|进度|進度|التقدّم|प्रगति",
+	["Опыт аккаунта"] = "Account XP|EXP de cuenta|XP da conta|EXP du compte|Konto-EP|PE account|PD konta|Hesap XP’si|XP akun|EXP tài khoản|EXP บัญชี|アカウント経験値|계정 경험치|账号经验|帳號經驗|خبرة الحساب|खाते का XP",
+	["Вклад"] = "Contribution|Contribución|Contribuição|Contribution|Beitrag|Contributo|Wkład|Katkı|Kontribusi|Đóng góp|ผลงาน|貢献度|기여도|贡献|貢獻|المساهمة|योगदान",
+	["Пока нет матчей"] = "No matches yet|Aún no hay partidas|Nenhuma partida ainda|Aucun match pour le moment|Noch keine Spiele|Nessuna partita|Brak rozegranych meczów|Henüz maç yok|Belum ada pertandingan|Chưa có trận nào|ยังไม่มีแมตช์|まだ試合がありません|아직 경기 기록이 없습니다|暂无对战记录|尚無對戰紀錄|لا توجد مباريات بعد|अभी कोई मैच नहीं",
+	["Жетоны"] = "Tokens|Fichas|Fichas|Jetons|Marken|Gettoni|Żetony|Jetonlar|Token|Xu|โทเคน|トークン|토큰|代币|代幣|الرموز|टोकन",
+	["Печати"] = "Seals|Sellos|Selos|Sceaux|Siegel|Sigilli|Pieczęcie|Mühürler|Segel|Ấn|ตรา|印章|인장|印章|印章|الأختام|मुहरें",
+	["Цели"] = "Objectives|Objetivos|Objetivos|Objectifs|Ziele|Obiettivi di gioco|Cele|Hedefler|Objektif|Mục tiêu|เป้าหมาย|目標|목표|目标|目標|الأهداف|लक्ष्य",
+	["Соперники"] = "Opponents|Rivales|Adversários|Adversaires|Gegner|Avversari|Rywale|Rakipler|Lawan|Đối thủ|คู่ต่อสู้|対戦相手|상대|对手|對手|الخصوم|प्रतिद्वंद्वी",
+	["Оформление профиля"] = "Profile style|Estilo del perfil|Estilo do perfil|Style du profil|Profilstil|Stile del profilo|Wygląd profilu|Profil stili|Gaya profil|Trang trí hồ sơ|ตกแต่งโปรไฟล์|プロフィール装飾|프로필 꾸미기|个人资料装饰|個人資料裝飾|مظهر الملف الشخصي|प्रोफ़ाइल का डिज़ाइन",
+	["Потратить %d жетонов?"] = "Spend %d tokens?|¿Gastar %d fichas?|Gastar %d fichas?|Dépenser %d jetons ?|%d Marken ausgeben?|Spendere %d gettoni?|Wydać %d żetonów?|%d jeton harcansın mı?|Gunakan %d token?|Dùng %d xu?|ใช้ %d โทเคนไหม|トークンを%d枚使いますか？|토큰 %d개를 사용할까요?|花费 %d 代币？|花費 %d 代幣？|هل تريد إنفاق %d من الرموز؟|%d टोकन खर्च करें?",
+	["Награды за матч"] = "Match rewards|Recompensas de la partida|Recompensas da partida|Récompenses du match|Spielbelohnungen|Ricompense partita|Nagrody za mecz|Maç ödülleri|Hadiah pertandingan|Thưởng trận đấu|รางวัลจากแมตช์|試合報酬|경기 보상|对战奖励|對戰獎勵|مكافآت المباراة|मैच के इनाम",
+	["Ежедневные задания"] = "Daily missions|Misiones diarias|Missões diárias|Missions du jour|Tägliche Missionen|Missioni giornaliere|Misje dzienne|Günlük görevler|Misi harian|Nhiệm vụ hằng ngày|ภารกิจรายวัน|デイリー任務|일일 임무|每日任务|每日任務|المهام اليومية|दैनिक मिशन",
+	["Лёд"] = "Ice|Hielo|Gelo|Glace|Eis|Ghiaccio|Lód|Buz|Es|Băng|น้ำแข็ง|氷|얼음|冰|冰|الجليد|बर्फ़",
+	["Пламя"] = "Flame|Llama|Chama|Flamme|Flamme|Fiamma|Płomień|Alev|Api|Lửa|เปลวไฟ|炎|불꽃|火焰|火焰|اللهب|ज्वाला",
+	["Заверши матч"] = "Finish a match|Completa una partida|Conclua uma partida|Termine un match|Schließe ein Spiel ab|Completa una partita|Ukończ mecz|Bir maçı tamamla|Selesaikan satu pertandingan|Hoàn thành một trận|เล่นให้จบหนึ่งแมตช์|1試合を最後まで戦おう|경기 1회 완료|完成一场对战|完成一場對戰|أكمل مباراة|एक मैच पूरा करो",
+	["Заработай 200 опыта аккаунта"] = "Earn 200 account XP|Gana 200 EXP de cuenta|Ganhe 200 XP de conta|Gagne 200 EXP de compte|Verdiene 200 Konto-EP|Ottieni 200 PE account|Zdobądź 200 PD konta|200 hesap XP’si kazan|Dapatkan 200 XP akun|Nhận 200 EXP tài khoản|รับ 200 EXP บัญชี|アカウント経験値を200獲得しよう|계정 경험치 200 획득|获得 200 账号经验|獲得 200 帳號經驗|اكسب 200 نقطة خبرة للحساب|खाते के लिए 200 XP कमाओ",
+	["Сыграй за двух разных героев"] = "Play as 2 different heroes|Juega con 2 héroes distintos|Jogue com 2 heróis diferentes|Joue avec 2 héros différents|Spiele 2 verschiedene Helden|Gioca con 2 eroi diversi|Zagraj 2 różnymi bohaterami|2 farklı kahramanla oyna|Bermain dengan 2 hero berbeda|Chơi 2 tướng khác nhau|เล่นฮีโร่ 2 ตัวที่ต่างกัน|異なる2人のヒーローで戦おう|서로 다른 영웅 2명으로 플레이|使用 2 名不同的英雄参战|使用 2 名不同的英雄參戰|العب ببطلين مختلفين|2 अलग-अलग हीरो से खेलो",
+	["Заверши 10 матчей"] = "Finish 10 matches|Completa 10 partidas|Conclua 10 partidas|Termine 10 matchs|Schließe 10 Spiele ab|Completa 10 partite|Ukończ 10 meczów|10 maç tamamla|Selesaikan 10 pertandingan|Hoàn thành 10 trận|เล่นให้จบ 10 แมตช์|10試合を最後まで戦おう|경기 10회 완료|完成 10 场对战|完成 10 場對戰|أكمل 10 مباريات|10 मैच पूरे करो",
+	["Сыграй за пять разных героев"] = "Play as 5 different heroes|Juega con 5 héroes distintos|Jogue com 5 heróis diferentes|Joue avec 5 héros différents|Spiele 5 verschiedene Helden|Gioca con 5 eroi diversi|Zagraj 5 różnymi bohaterami|5 farklı kahramanla oyna|Bermain dengan 5 hero berbeda|Chơi 5 tướng khác nhau|เล่นฮีโร่ 5 ตัวที่ต่างกัน|異なる5人のヒーローで戦おう|서로 다른 영웅 5명으로 플레이|使用 5 名不同的英雄参战|使用 5 名不同的英雄參戰|العب بخمسة أبطال مختلفين|5 अलग-अलग हीरो से खेलो",
+	["Арена · победи в матче"] = "Arena · Win a match|Arena · Gana una partida|Arena · Vença uma partida|Arène · Gagne un match|Arena · Gewinne ein Spiel|Arena · Vinci una partita|Arena · Wygraj mecz|Arena · Bir maç kazan|Arena · Menangkan satu pertandingan|Đấu trường · Thắng một trận|อารีนา · ชนะหนึ่งแมตช์|アリーナ · 1勝しよう|아레나 · 경기 1회 승리|竞技场 · 赢得一场对战|競技場 · 贏得一場對戰|الحلبة · فز بمباراة|अखाड़ा · एक मैच जीतो",
+	["Арена · нанеси урон трём разным соперникам за матч"] = "Arena · Damage 3 different opponents in one match|Arena · Daña a 3 rivales distintos en una partida|Arena · Cause dano a 3 adversários diferentes na mesma partida|Arène · Blesse 3 adversaires différents en un match|Arena · Verletze 3 verschiedene Gegner in einem Spiel|Arena · Danneggia 3 avversari diversi in una partita|Arena · Zrań 3 różnych rywali w jednym meczu|Arena · Bir maçta 3 farklı rakibe hasar ver|Arena · Beri damage ke 3 lawan berbeda dalam satu pertandingan|Đấu trường · Gây sát thương lên 3 đối thủ khác nhau trong một trận|อารีนา · สร้างความเสียหายให้คู่ต่อสู้ 3 คนในแมตช์เดียว|アリーナ · 1試合で異なる3人の敵にダメージを与えよう|아레나 · 한 경기에서 서로 다른 상대 3명에게 피해 주기|竞技场 · 单局对 3 名不同对手造成伤害|競技場 · 單局對 3 名不同對手造成傷害|الحلبة · ألحق ضررًا بثلاثة خصوم مختلفين في مباراة واحدة|अखाड़ा · एक मैच में 3 अलग-अलग विरोधियों को नुकसान पहुँचाओ",
+	["Долина · помоги в трёх убийствах за матч"] = "Valley · Get 3 assists in one match|Valle · Consigue 3 asistencias en una partida|Vale · Faça 3 assistências na mesma partida|Vallée · Fais 3 assistances en un match|Tal · Erziele 3 Assists in einem Spiel|Valle · Ottieni 3 assist in una partita|Dolina · Zdobądź 3 asysty w jednym meczu|Vadi · Bir maçta 3 asist yap|Lembah · Dapatkan 3 assist dalam satu pertandingan|Thung lũng · Đạt 3 hỗ trợ trong một trận|หุบเขา · ช่วยสังหาร 3 ครั้งในแมตช์เดียว|谷 · 1試合で3アシストを達成しよう|계곡 · 한 경기에서 도움 3회 달성|山谷 · 单局获得 3 次助攻|山谷 · 單局獲得 3 次助攻|الوادي · حقق 3 مساعدات في مباراة واحدة|घाटी · एक मैच में 3 असिस्ट करो",
+	["Долина · атакуй цель и защити своё строение за матч"] = "Valley · Attack an objective and defend your structure in one match|Valle · Ataca un objetivo y defiende tu estructura en una partida|Vale · Ataque um objetivo e defenda sua estrutura na mesma partida|Vallée · Attaque un objectif et défends ton bâtiment en un match|Tal · Greife ein Ziel an und verteidige dein Gebäude im selben Spiel|Valle · Attacca un obiettivo e difendi una tua struttura in una partita|Dolina · Zaatakuj cel i obroń swój budynek w jednym meczu|Vadi · Bir maçta bir hedefe saldır ve kendi yapını savun|Lembah · Serang objektif dan pertahankan bangunanmu dalam satu pertandingan|Thung lũng · Tấn công mục tiêu và bảo vệ công trình của mình trong một trận|หุบเขา · โจมตีเป้าหมายและป้องกันสิ่งปลูกสร้างฝ่ายเราในแมตช์เดียว|谷 · 1試合で目標を攻撃し、味方の建物を守ろう|계곡 · 한 경기에서 목표 공격 및 아군 건물 방어|山谷 · 单局攻击目标并防守己方建筑|山谷 · 單局攻擊目標並防守己方建築|الوادي · هاجم هدفًا ودافع عن مبناك في مباراة واحدة|घाटी · एक मैच में लक्ष्य पर हमला करो और अपनी इमारत की रक्षा करो",
+	["За матч"] = "Match completion|Por completar la partida|Por concluir a partida|Fin de match|Spielabschluss|Partita completata|Za ukończenie meczu|Maç tamamlama|Menyelesaikan pertandingan|Hoàn thành trận|จบแมตช์|試合完了|경기 완료|完成对战|完成對戰|إكمال المباراة|मैच पूरा करने पर",
+	["Помощь"] = "Assists|Asistencias|Assistências|Assistances|Assists|Assist|Asysty|Asistler|Assist|Hỗ trợ|ช่วยสังหาร|アシスト|도움|助攻|助攻|المساعدات|असिस्ट",
+	["Сохранение…"] = "Saving…|Guardando…|Salvando…|Enregistrement…|Speichern…|Salvataggio…|Zapisywanie…|Kaydediliyor…|Menyimpan…|Đang lưu…|กำลังบันทึก…|保存中…|저장 중…|正在保存…|正在儲存…|جارٍ الحفظ…|सेव हो रहा है…",
+	["Максимальный уровень"] = "Max level|Nivel máximo|Nível máximo|Niveau maximal|Höchststufe|Livello massimo|Maksymalny poziom|En yüksek seviye|Level maksimum|Cấp tối đa|เลเวลสูงสุด|最高レベル|최고 레벨|最高等级|最高等級|المستوى الأقصى|अधिकतम लेवल",
+	["Повторить"] = "Retry|Reintentar|Tentar de novo|Réessayer|Erneut versuchen|Riprova|Spróbuj ponownie|Tekrar dene|Coba lagi|Thử lại|ลองอีกครั้ง|再試行|다시 시도|重试|重試|إعادة المحاولة|फिर कोशिश करें",
+	["Обычная печать"] = "Standard seal|Sello estándar|Selo padrão|Sceau standard|Standardsiegel|Sigillo base|Zwykła pieczęć|Standart mühür|Segel standar|Ấn mặc định|ตรามาตรฐาน|標準の印章|기본 인장|默认印章|預設印章|الختم العادي|सामान्य मुहर",
+}
+return entries
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 <Item class="ModuleScript" referent="RBX4A46BAC4421302EDBA8B074951B7D043">
 <Properties>
@@ -52824,7 +53507,7 @@ local Text = require(script.Parent.LocalizationText)
 local catalogs: {{[string]:string}} = {
 	require("./Locales/Interface"), require("./Locales/Village"), require("./Locales/Shop"),
 	require("./Locales/Techniques"), require("./Locales/Controls"), require("./Locales/CombatHud"),
-	require("./Locales/Combat"),
+	require("./Locales/Combat"), require("./Locales/Account"),
 }
 local player = Players.LocalPlayer
 local function preference()
@@ -53465,6 +54148,16 @@ local terms: {[string]:string} = {
 }
 
 return {hints=hints, terms=terms}
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="LocalScript" referent="RBXC3C82B2B76F75B2EAD78CAC9F90EF39E">
+<Properties>
+<string name="Name">Account</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local storage = game:GetService("ReplicatedStorage")
+local Panel = require(script.Parent.Controllers.AccountPanel)
+Panel.mount(storage:WaitForChild("Account") :: RemoteEvent)
 ]]></ProtectedString>
 </Properties>
 </Item>
@@ -65172,6 +65865,58 @@ return table.freeze({
 ]]></ProtectedString>
 </Properties>
 </Item>
+<Item class="ModuleScript" referent="RBX3C071C2EC3E0A2494E5DD3A004293F01">
+<Properties>
+<string name="Name">MasteryConfig</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Thresholds are part of the saved progression curve. Change with a migration,
+-- never between retries of the same result.
+local function curve(first: number, last: number, base: number, step: number): {[number]: number}
+	local xp = {[first] = 0}
+	for n = first, last-1 do xp[n+1] = xp[n] + base + (n-first)*step end
+	return table.freeze(xp)
+end
+
+return table.freeze({
+	Account = curve(1,100,100,10),
+	Mastery = curve(0,30,50,15),
+	Ranks = {
+		{level=1, title="Ученик академии"},
+		{level=6, title="Генин"},
+		{level=16, title="Чунин"},
+		{level=31, title="Джонин"},
+		{level=51, title="Анбу"},
+		{level=76, title="Каге"},
+		{level=100, title="Легендарный шиноби"},
+	},
+	Milestones = {1,5,10,15,20,30},
+	Seals = {
+		{id="Plain", price=0, tier=0},
+		{id="Wind", price=60, tier=7},
+		{id="Ice", price=120, tier=8},
+		{id="Flame", price=240, tier=9},
+	},
+	Match = {
+		base=80, win=20, contributionCap=60, assist=10, objective=12, defense=8,
+		opponent=8, damageStep=400, damagePoints=4, masteryBase=50, coins=5,
+	},
+	Daily = {
+		{id="play", title="Заверши матч", target=1, coins=10},
+		{id="xp", title="Заработай 200 опыта аккаунта", target=200, coins=15},
+		{id="dailyHeroes", title="Сыграй за двух разных героев", target=2, coins=15},
+	},
+	Achievements = {
+		{id="games", title="Заверши 10 матчей", target=10, coins=30},
+		{id="variety", title="Сыграй за пять разных героев", target=5, coins=30},
+		{id="victory", title="Арена · победи в матче", target=1, coins=30},
+		{id="opponents", title="Арена · нанеси урон трём разным соперникам за матч", target=3, coins=30},
+		{id="support", title="Долина · помоги в трёх убийствах за матч", target=3, coins=30},
+		{id="sentinel", title="Долина · атакуй цель и защити своё строение за матч", target=2, coins=30},
+	},
+})
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 			<Item class="ModuleScript" referent="RBXB653F93D92224461A68E30A14499639F">
 				<Properties>
@@ -70217,6 +70962,505 @@ return table.freeze(Rules)
 ]]></ProtectedString>
 </Properties>
 </Item>
+<Item class="ModuleScript" referent="RBX71DC32C15BC24270B170207DB63129B1">
+<Properties>
+<string name="Name">AccountPreferences</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Only UI choices. No shortcut unlocks a technique or carries combat state.
+local Heroes = require("../Config/HeroConfig").Heroes
+local Builds = require("../Config/ItemConfig").Builds
+local Learning = require("../Abilities/HeroAbilityProgression")
+type Primitive = string | number | boolean
+type Favorite = {id:string,group:number}
+type Favorites = {[string]:Favorite}
+export type Loadout = {[string]:string | Favorites}
+export type Preferences = {
+	favoriteHero:string,
+	builds:{[string]:string},
+	settings:{[string]:Primitive},
+	loadouts:{[string]:Loadout},
+}
+local choices:{[string]:{Primitive}} = {
+	MeleePriority={"Closest","Percent","Health"},
+	MeleeHeroLockOnly={false,true},
+	MeleeAutoApproach={true,false},
+	MeleeForceFollow={false,true},
+	MeleeButtonSize={"Small","Standard","Large"},
+	MeleeButtonHeight={"Low","Middle","High"},
+	MeleeSwipeScale={1.25,1,.75},
+}
+local Preferences = {}
+
+function Preferences.new():Preferences
+	return {favoriteHero="",builds={},settings={},loadouts={}}
+end
+
+local function technique(hero:string,id:any):boolean
+	return type(id)=="string" and #id<=64 and Learning.levelFor(hero,id)~=nil
+end
+
+-- A single atomic pair preserves swaps. String keys also preserve an empty first slot.
+local function favorites(hero:string,value:any):Favorites?
+	if type(value)~="table" then return nil end
+	local pair:Favorites={}
+	for slot,entry in value do
+		if (slot~="1" and slot~="2") or type(entry)~="table" then return nil end
+		local id,group=entry.id,entry.group
+		if not technique(hero,id) or type(group)~="number" or group%1~=0 or group<1 or group>7 then return nil end
+		pair[slot]={id=id,group=group}
+	end
+	local first,second=pair["1"],pair["2"]
+	if not next(pair) or (first and second and first.id==second.id) then return nil end
+	return pair
+end
+
+local function same(a:Favorites,b:Favorites):boolean
+	for _,slot in {"1","2"} do
+		local left,right=a[slot],b[slot]
+		if left~=right and (not left or not right or left.id~=right.id or left.group~=right.group) then return false end
+	end
+	return true
+end
+
+function Preferences.apply(p:Preferences,key:string,hero:string,value:any):boolean
+	if type(key)~="string" or #key>24 or type(hero)~="string" or #hero>32 then return false end
+	if hero=="" then
+		local options=choices[key]
+		if not options or not table.find(options,value) or p.settings[key]==value then return false end
+		p.settings[key]=value
+		return true
+	end
+	if not Heroes[hero] then return false end
+	if key=="FavoriteHero" then
+		if value~=true or p.favoriteHero==hero then return false end
+		p.favoriteHero=hero
+	elseif key=="Build" then
+		local builds=Builds[hero]
+		if not builds or type(value)~="string" or p.builds[hero]==value then return false end
+		for _,build in builds do
+			if build.Id==value then p.builds[hero]=build.Id;return true end
+		end
+		return false
+	elseif key=="Reset" then
+		if value~=true or not p.loadouts[hero] then return false end
+		p.loadouts[hero]=nil
+	else
+		local layout:Loadout=p.loadouts[hero] or {}
+		if key=="Favorites" then
+			local pair=favorites(hero,value)
+			local old=layout[key]
+			if not pair or (type(old)=="table" and same(old,pair)) then return false end
+			layout[key]=pair
+		elseif key:match("^Pin[1-7]$") and technique(hero,value) and layout[key]~=value then
+			layout[key]=value
+		else
+			return false
+		end
+		p.loadouts[hero]=layout
+	end
+	return true
+end
+
+-- Walk the known keys, not arbitrary tables or incoming aliases. Revalidate
+-- saved IDs against the current roster before returning anything to a client.
+function Preferences.migrate(stored:any):Preferences
+	local p=Preferences.new()
+	if type(stored)~="table" then return p end
+	Preferences.apply(p,"FavoriteHero",stored.favoriteHero,true)
+	if type(stored.settings)=="table" then
+		for key in choices do Preferences.apply(p,key,"",stored.settings[key]) end
+	end
+	for hero in Heroes do
+		if type(stored.builds)=="table" then Preferences.apply(p,"Build",hero,stored.builds[hero]) end
+		local layout=if type(stored.loadouts)=="table" then stored.loadouts[hero] else nil
+		if type(layout)=="table" then
+			for i=1,7 do Preferences.apply(p,"Pin"..i,hero,layout["Pin"..i]) end
+			Preferences.apply(p,"Favorites",hero,layout.Favorites)
+		end
+	end
+	return p
+end
+
+return table.freeze(Preferences)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX7F7811EA13A1C25BF386AFBB0138DEB9">
+<Properties>
+<string name="Name">AccountProfile</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- The only persisted aggregate. The transaction takes the current storage value,
+-- never a copy of the profile that happened to be loaded in the village.
+local Progress = require("./AccountProgress")
+local Preferences = require("./AccountPreferences")
+local Heroes = require("../Config/HeroConfig").Heroes
+local Profile = {}
+local VERSION = 2
+local HISTORY = 12
+local RECEIPTS = 128
+local counters = {"games","wins","kills","deaths","assists"}
+type Totals = {games:number, wins:number, kills:number, deaths:number, assists:number}
+export type Entry = {
+	userId:number, hero:string, won:boolean, draw:boolean, kills:number, deaths:number, assists:number,
+	damage:number, objectives:number, defense:number, distinct:number, eligible:boolean,
+}
+export type Result = {id:string, at:number, mode:string, entry:Entry}
+export type Change = {key:string, hero:string, value:any, at:number}
+export type Batch = {matches:{Result}, changes:{[string]:Change}}
+type Row = {
+	id:string, mode:string, hero:string, won:boolean, draw:boolean, at:number,
+	kills:number, deaths:number, assists:number, grant:Progress.Grant?,
+}
+export type Data = {
+	version:number, progress:Progress.State, preferences:any, modes:{[string]:Totals},
+	history:{Row}, receipts:{[string]:number}, through:number, stamps:{[string]:number},
+}
+
+local function counts():Totals
+	return {games=0,wins=0,kills=0,deaths=0,assists=0}
+end
+
+local function count(n:any):number
+	assert(type(n)=="number" and n>=0 and n<math.huge and n%1==0,"Invalid profile counter")
+	return n
+end
+
+local function copy(value:any):any
+	if type(value)~="table" then return value end
+	local out = {}
+	for k,v in value do out[k]=copy(v) end
+	return out
+end
+
+-- A recognized partial v1 profile can be upgraded. Reject incompatible data
+-- instead of silently creating a new account on top of it.
+function Profile.migrate(raw:any):Data
+	if raw==nil then
+		return {version=VERSION,progress=Progress.new(),preferences=Preferences.new(),
+			modes={Arena=counts(),SingleLane=counts()},history={},receipts={},through=0,stamps={}}
+	end
+	assert(type(raw)=="table" and (raw.version==1 or raw.version==VERSION),"Unknown profile version")
+	local p:any=copy(raw)
+	if p.version==1 then
+		local progress=Progress.new()
+		progress.xp=count(p.accountXP or 0)
+		progress.coins=count(p.coins or 0)
+		for hero,xp in p.mastery or {} do
+			if Heroes[hero] and count(xp)>0 then progress.mastery[hero]=xp end
+		end
+		p.progress=progress
+		p.accountXP,p.coins,p.mastery=nil,nil,nil
+		p.modes=p.modes or {}
+		for _,mode in {"SingleLane","Arena"} do
+			local old=p.modes[mode] or {}
+			for _,k in counters do old[k]=count(old[k] or 0) end
+			p.modes[mode]=old
+		end
+		p.history,p.receipts,p.through,p.stamps=p.history or {},p.receipts or {},p.through or 0,{}
+		p.version=VERSION
+	end
+	assert(type(p.history)=="table" and type(p.receipts)=="table" and type(p.stamps)=="table","Invalid account ledger")
+	count(p.through)
+	for _, mode in {"SingleLane","Arena"} do
+		for _,k in counters do count(p.modes[mode][k]) end
+	end
+	local a=p.progress
+	count(a.coins)
+	count(a.xp)
+	count(a.latestDay)
+	assert(type(a.equipped)=="string" and type(a.purchased)=="table" and type(a.days)=="table"
+		and type(a.achievements)=="table" and type(a.mastery)=="table","Invalid progression")
+	p.preferences=Preferences.migrate(p.preferences)
+	return p
+end
+
+local function accept(p:Data,r:Result):boolean
+	local e=r.entry
+	if p.receipts[r.id] or r.at<=p.through or r.id=="" or not e.eligible or not Heroes[e.hero]
+		or (r.mode~="Arena" and r.mode~="SingleLane") then return false end
+	local g=Progress.grant(p.progress,{
+		hero=e.hero,mode=r.mode,at=r.at,won=e.won,eligible=e.eligible,
+		assists=e.assists,damage=e.damage,objectives=e.objectives,defense=e.defense,distinct=e.distinct,
+	})
+	local mode=p.modes[r.mode]
+	mode.games+=1
+	if e.won then mode.wins+=1 end
+	mode.kills+=e.kills
+	mode.deaths+=e.deaths
+	mode.assists+=e.assists
+	table.insert(p.history,{id=r.id,mode=r.mode,hero=e.hero,won=e.won,draw=e.draw,at=r.at,
+		kills=e.kills,deaths=e.deaths,assists=e.assists,grant=g})
+	table.sort(p.history,function(x:Row,y:Row) return x.at>y.at or (x.at==y.at and x.id>y.id) end)
+	if #p.history>HISTORY then table.remove(p.history) end
+	p.receipts[r.id]=r.at
+	local n,oldest=0,math.huge
+	for _,at in p.receipts do n+=1; oldest=math.min(oldest,at) end
+	if n>RECEIPTS then
+		-- The watermark still rejects replays after the UI and ID windows roll off.
+		p.through=oldest
+		for id,at in p.receipts do if at<=oldest then p.receipts[id]=nil end end
+	end
+	return true
+end
+
+function Profile.slot(key:string,hero:string):string
+	if key=="FavoriteHero" then return key end
+	if key=="Reset" or key=="Favorites" or key:sub(1,3)=="Pin" then return "Layout/"..hero end
+	return key.."/"..hero
+end
+
+function Profile.apply(raw:any, batch:Batch):Data
+	local p=Profile.migrate(raw)
+	for _,r in batch.matches do accept(p,r) end
+	for slot,c in batch.changes do
+		if (p.stamps[slot] or 0)>=c.at then continue end
+		if c.key=="Equip" then
+			if not Progress.equip(p.progress,c.value) then continue end
+		elseif c.key=="Layout" then
+			-- The validated layout is replaced as a unit, including resets.
+			p.preferences.loadouts[c.hero]=copy(c.value)
+		else
+			Preferences.apply(p.preferences,c.key,c.hero,c.value)
+		end
+		p.stamps[slot]=c.at
+	end
+	return p
+end
+
+function Profile.snapshot(p:Data, now:number, matchId:string?, roundId:number?)
+	local view:any=Progress.snapshot(p.progress,now)
+	view.status="Ready"
+	view.preferences=p.preferences
+	view.modes=p.modes
+	view.history={}
+	for _,row in p.history do
+		table.insert(view.history,{at=row.at,mode=row.mode,hero=row.hero,won=row.won,draw=row.draw,
+			kills=row.kills,deaths=row.deaths,assists=row.assists})
+		if matchId==row.id and roundId and row.grant then
+			view.result=Progress.result(row.grant,roundId)
+		end
+	end
+	return view
+end
+return table.freeze(Profile)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX97C0F1B7E57E1718956D61F64EB86542">
+<Properties>
+<string name="Name">AccountProgress</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Pure component of the account transaction. No Player, combat profile, clock,
+-- network or I/O here. The profile ledger accepts a result ID once BEFORE grant.
+local Config = require("../Config/MasteryConfig")
+local Heroes = require("../Config/HeroConfig").Heroes
+
+type Counts = {[string]:number}
+type Flags = {[string]:boolean}
+type Day = {values:Counts, heroes:Flags}
+export type State = {
+	xp:number, mastery:Counts, coins:number, equipped:string, purchased:Flags,
+	achievements:Counts, days:{[string]:Day}, latestDay:number,
+}
+export type Match = {
+	mode:string, hero:string, won:boolean, eligible:boolean, at:number,
+	assists:number, damage:number, objectives:number, defense:number, distinct:number,
+}
+export type Grant = {
+	eligible:boolean, hero:string, won:boolean, accountXP:number, heroXP:number, coins:number,
+	assists:number, defense:number, objectives:number, distinct:number, contribution:number,
+	unlocks:{string}, milestones:{number},
+}
+type Task = {id:string, title:string, target:number, coins:number}
+type Seal = {id:string, tier:number, price:number, hero:string?, level:number?}
+local Progress = {}
+local daySeconds = 86400
+local heroIds: {string} = {}
+for id in Heroes do table.insert(heroIds,id) end
+table.sort(heroIds)
+
+local seals: {Seal} = {}
+local byId: {[string]:Seal} = {}
+local function add(seal:Seal)
+	table.insert(seals,seal)
+	byId[seal.id] = seal
+end
+for _, item in Config.Seals do
+	add({id=item.id,price=item.price,tier=item.tier})
+end
+for _, hero in heroIds do
+	for tier, level in Config.Milestones do
+		add({id=hero.."/"..level,hero=hero,level=level,price=0,tier=tier})
+	end
+end
+
+function Progress.new(): State
+	return {xp=0, mastery={}, coins=0, equipped="Plain", purchased={}, achievements={}, days={}, latestDay=0}
+end
+
+local function owns(p:State, seal:Seal):boolean
+	if seal.hero and seal.level then
+		return (p.mastery[seal.hero] or 0) >= Config.Mastery[seal.level]
+	end
+	return seal.price==0 or p.purchased[seal.id]==true
+end
+
+function Progress.equip(p:State, id:string):boolean
+	local seal = byId[id]
+	if not seal then return false end
+	if not owns(p,seal) then
+		if seal.hero or p.coins < seal.price then return false end
+		p.coins -= seal.price
+		p.purchased[id] = true
+	end
+	p.equipped = id
+	return true
+end
+
+local function length(t: {[string]:any}):number
+	local n=0
+	for _ in t do n+=1 end
+	return n
+end
+
+local function advance(tasks:{Task}, values:Counts, scores:Counts, grant:Grant)
+	for _, t in tasks do
+		local previous = values[t.id] or 0
+		local current = math.min(t.target,math.max(previous,scores[t.id] or 0))
+		values[t.id] = current
+		if previous < t.target and current == t.target then
+			grant.coins += t.coins
+			table.insert(grant.unlocks,t.id)
+		end
+	end
+end
+
+local function daily(p:State, r:Match, grant:Grant)
+	-- A late commit across midnight can settle yesterday, but can never
+	-- roll today's tasks back or reopen a discarded day.
+	local date = math.floor(r.at/daySeconds)
+	if date < p.latestDay-1 then return end
+	if date > p.latestDay then
+		p.latestDay = date
+		for key in p.days do
+			if (tonumber(key) or 0) < date-1 then p.days[key]=nil end
+		end
+	end
+	local key = tostring(date)
+	local day:Day = p.days[key] or {values={},heroes={}}
+	p.days[key] = day
+	day.heroes[r.hero] = true
+	advance(Config.Daily,day.values,{
+		play=1, xp=(day.values.xp or 0)+grant.accountXP, dailyHeroes=length(day.heroes),
+	},grant)
+end
+
+function Progress.grant(p:State, r:Match):Grant
+	local g:Grant = {
+		eligible=false,hero=r.hero,won=r.won,accountXP=0,heroXP=0,coins=0,
+		assists=r.assists,defense=r.defense,objectives=r.objectives,distinct=r.distinct,
+		contribution=0,unlocks={},milestones={},
+	}
+	local arena = r.mode=="Arena"
+	if not r.eligible or not Heroes[r.hero] or (not arena and r.mode~="SingleLane") then return g end
+	local m = Config.Match
+	-- No per-kill grant. A duel can earn the finish bonus without farming
+	-- one target. Team play can reach the contribution cap without a kill.
+	local common = math.min(4,r.assists)*m.assist
+		+ math.min(4,math.floor(r.damage/m.damageStep))*m.damagePoints
+	local role = if arena then math.min(6,r.distinct)*m.opponent
+		else math.min(3,r.objectives)*m.objective + math.min(4,r.defense)*m.defense
+	g.eligible = true
+	g.contribution = math.clamp(common+role,0,m.contributionCap)
+	g.accountXP = m.base + (if r.won then m.win else 0) + g.contribution
+	g.coins = m.coins
+	p.xp += g.accountXP
+	local before = p.mastery[r.hero] or 0
+	local after = math.min(Config.Mastery[30], before + m.masteryBase + math.floor(g.contribution/2))
+	g.heroXP = after-before
+	p.mastery[r.hero] = after
+	for _,level in Config.Milestones do
+		local threshold = Config.Mastery[level]
+		if before < threshold and after >= threshold then table.insert(g.milestones,level) end
+	end
+	daily(p,r,g)
+	advance(Config.Achievements,p.achievements,{
+		games=(p.achievements.games or 0)+1, variety=length(p.mastery),
+		victory=if arena and r.won then 1 else 0, opponents=if arena then r.distinct else 0,
+		support=if arena then 0 else r.assists,
+		sentinel=if arena then 0 else math.min(r.objectives,1)+math.min(r.defense,1),
+	},g)
+	p.coins += g.coins
+	return g
+end
+
+local function levelInfo(curve:{[number]:number}, total:number, base:number)
+	local level=base
+	while curve[level+1] and total>=curve[level+1] do level+=1 end
+	local need = (curve[level+1] or curve[level])-curve[level]
+	return level, if need==0 then 0 else total-curve[level], need
+end
+
+local function taskView(tasks:{Task}, values:Counts)
+	local rows = {}
+	for _,t in tasks do
+		local value = values[t.id] or 0
+		table.insert(rows,{id=t.id,title=t.title,value=value,target=t.target,coins=t.coins,done=value>=t.target})
+	end
+	return rows
+end
+
+function Progress.result(g:Grant, roundId:number)
+	local result:any = table.clone(g)
+	result.roundId=roundId
+	result.completion=if g.eligible then Config.Match.base else 0
+	result.victory=if g.eligible and g.won then Config.Match.win else 0
+	result.unlocks={}
+	for _,list in {Config.Daily,Config.Achievements} do
+		for _,t in list do
+			if table.find(g.unlocks,t.id) then table.insert(result.unlocks,t.title) end
+		end
+	end
+	return result
+end
+
+function Progress.snapshot(p:State, now:number)
+	local level,xp,need = levelInfo(Config.Account,p.xp,1)
+	local rank = 1
+	while Config.Ranks[rank+1] and level >= Config.Ranks[rank+1].level do rank+=1 end
+	local following = Config.Ranks[rank+1]
+	local roster = {}
+	for _,id in heroIds do
+		local total = p.mastery[id] or 0
+		local tier,earned,cost = levelInfo(Config.Mastery,total,0)
+		local nextReward:number? = nil
+		for _,n in Config.Milestones do
+			if n>tier then nextReward=n; break end
+		end
+		table.insert(roster,{hero=id,level=tier,xp=earned,need=cost,nextReward=nextReward,
+			toReward=if nextReward then Config.Mastery[nextReward]-total else 0})
+	end
+	local collection = {}
+	for _,s in seals do
+		table.insert(collection,{id=s.id,hero=s.hero,level=s.level,price=s.price,tier=s.tier,owned=owns(p,s)})
+	end
+	local date = math.floor(now/daySeconds)
+	local day = p.days[tostring(date)]
+	return {
+		level=level,xp=xp,need=need,rank=Config.Ranks[rank].title,
+		nextRank=if following then following.title else nil,
+		toRank=if following then Config.Account[following.level]-p.xp else 0,
+		coins=p.coins,equipped=p.equipped,heroes=roster,seals=collection,
+		achievements=taskView(Config.Achievements,p.achievements),
+		daily=taskView(Config.Daily,if day then day.values else {}),
+		resetAt=(date+1)*daySeconds,
+	}
+end
+
+return table.freeze(Progress)
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 			<Item class="ModuleScript" referent="RBXBDEB909EE7B34FD6B3185C0D3FA71252">
 				<Properties>
@@ -73439,6 +74683,7 @@ local joined = Players.PlayerAdded:Connect(function(player) table.insert(arrival
 local CombatService = require(script.Parent.Services.CombatService)
 local combatOnly = game:GetService("RunService"):IsStudio() and workspace:GetAttribute("CombatOnlyTest") == true
 if not combatOnly then
+	require(script.Parent.Services.AccountService).start()
 	require(script.Parent.Services.HeroService).Start()
 	require(script.Parent.Services.MatchService).Start(arrivals)
 end
@@ -346935,12 +348180,13 @@ local Teams = require(script.Parent.TeamService)
 local Bots = require(script.Parent.TrainingBots)
 local Progression = require(script.Parent.HeroProgressionService)
 local Economy = require(script.Parent.EconomyService)
+local Contribution = require(script.Parent.RoundContributionService)
 local ArenaRules = require(game.ReplicatedStorage.Shared.Game.ArenaRules)
 local Results = {}
 local damage: {[number]: number} = {}
 local fought = false
 
-function Results.record(attacker: Model, target: Model, dealt: number, epoch: number?)
+function Results.record(attacker: Model, target: Model, dealt: number, epoch: number?, damageKind: string?)
 	local state = Teams.GetState()
 	if not state or state.phase ~= "InProgress" or epoch ~= state.roundId or dealt <= 0 then return end
 	local player = Players:GetPlayerFromCharacter(attacker)
@@ -346949,6 +348195,7 @@ function Results.record(attacker: Model, target: Model, dealt: number, epoch: nu
 	local kind = target:GetAttribute("EntityKind")
 	if kind == "Hero" then damage[id] = (damage[id] or 0) + dealt end
 	if kind == "Hero" or kind == "Tower" or kind == "Base" then fought = true end
+	Contribution.record(attacker,target,dealt,id,player ~= nil and damageKind ~= "Reflected")
 end
 
 function Results.fought(): boolean return fought end
@@ -346957,7 +348204,28 @@ function Results.clear(folder: Folder)
 	local rows = folder:FindFirstChild("Results")
 	if rows then rows:Destroy() end
 	table.clear(damage)
+	Contribution.clear()
 	fought = false
+end
+
+-- Freeze the account result from the same server-owned board the participants
+-- see. Friendly hazards are excluded by the contribution ledger.
+local function settle(folder: Folder, rows: Folder, mode: string, reason: string, draw: boolean)
+	local AccountService = require(script.Parent.AccountService)
+	local scores = Contribution.evaluate(mode,reason)
+	local entries: {AccountService.Entry} = {}
+	for _, item in rows:GetChildren() do
+		local id = item:GetAttribute("UserId") :: number
+		local score = scores[id]
+		if not score or item:GetAttribute("Bot") then continue end
+		table.insert(entries,{
+			userId=id, hero=item:GetAttribute("HeroId") :: string, won=item:GetAttribute("Won") == true,
+			draw=draw, kills=item:GetAttribute("Kills") :: number, deaths=item:GetAttribute("Deaths") :: number,
+			assists=item:GetAttribute("Assists") :: number, damage=score.damage, distinct=score.distinct,
+			objectives=score.objectives, defense=score.defense, eligible=score.eligible,
+		})
+	end
+	AccountService.finish(folder,mode,reason,entries)
 end
 
 function Results.publish(folder: Folder, winner: string?, reason: string)
@@ -347011,6 +348279,11 @@ function Results.publish(folder: Folder, winner: string?, reason: string)
 	rows:SetAttribute("Winner",winner or "")
 	rows:SetAttribute("Count",#rows:GetChildren())
 	rows.Parent = folder
+	local mode = Teams.MatchMode()
+	if workspace:GetAttribute("TrainingSize") == nil and Contribution.completed(mode,reason) then
+		local ok, failure = pcall(settle,folder,rows,mode,reason,winner == nil)
+		if not ok then warn("[Rounds] Account settlement failed: " .. tostring(failure)) end
+	end
 end
 
 return Results
@@ -347209,6 +348482,516 @@ function Party.clear()
 end
 
 return Party
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX93179D529DD4A982C2E9A4C835BD63E6">
+<Properties>
+<string name="Name">AccountService</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- One serial worker per user. Only deltas from server-owned state are replayed
+-- after a conflict, never the village's cached profile or a client snapshot.
+local Players=game:GetService("Players")
+local Storage=game:GetService("ReplicatedStorage")
+local DataStores=game:GetService("DataStoreService")
+local Studio=game:GetService("RunService"):IsStudio()
+local Profile=require(Storage.Shared.Game.AccountProfile)
+local Progress=require(Storage.Shared.Game.AccountProgress)
+local Preferences=require(Storage.Shared.Game.AccountPreferences)
+local Completion=require(script.Parent.RoundContribution)
+local Service={}
+export type Entry=Profile.Entry
+type Session={
+	id:number, player:Player?, profile:Profile.Data?, pending:Profile.Batch,
+	busy:boolean, read:boolean, due:number, failed:boolean, loaded:number,
+	lastRead:number, lastEquip:number, tokens:number, tokenTime:number,
+	match:string?, epoch:number?, ineligible:boolean, preferences:any,
+}
+
+local sessions:{[number]:Session}={}
+local remote=Instance.new("RemoteEvent")
+local closing=false
+local store:DataStore?=nil
+local studioData:{[number]:Profile.Data}={}
+local function batch():Profile.Batch return {matches={},changes={}} end
+
+local function session(id:number):Session
+	if not sessions[id] then
+		sessions[id]={
+			id=id,player=nil,profile=nil,pending=batch(),busy=false,read=false,due=math.huge,
+			failed=false,loaded=-math.huge,lastRead=-math.huge,lastEquip=-math.huge,
+			tokens=30,tokenTime=os.clock(),match=nil,epoch=nil,ineligible=false,preferences=nil,
+		}
+	end
+	return sessions[id]
+end
+
+local function publish(s:Session)
+	local player=s.player
+	if not player or player.Parent~=Players then return end
+	local p=s.profile
+	if s.failed or not p then
+		remote:FireClient(player,{status=if s.failed then "Unavailable" else "Loading"})
+		return
+	end
+	local view=Profile.snapshot(p,os.time(),s.match,s.epoch)
+	view.preferences=s.preferences
+	if s.ineligible then view.result={roundId=s.epoch,eligible=false} end
+	remote:FireClient(player,view)
+end
+
+local function access(id:number, write:Profile.Batch?):Profile.Data
+	-- Studio is always isolated, even when the live game's Studio API access is enabled.
+	if Studio then
+		if write then studioData[id]=Profile.apply(studioData[id],write) end
+		return Profile.migrate(studioData[id])
+	end
+	local db=store or DataStores:GetDataStore("ShinobiProfiles")
+	store=db
+	local key="User_"..id
+	if write then
+		local updated=db:UpdateAsync(key,function(current:any,info:DataStoreKeyInfo?)
+			return Profile.apply(current,write), {id}, if info then info:GetMetadata() else {}
+		end)
+		assert(updated~=nil,"Update was cancelled")
+		return updated :: any
+	end
+	local options=Instance.new("DataStoreGetOptions")
+	options.UseCache=false
+	local raw=db:GetAsync(key,options)
+	return Profile.migrate(raw)
+end
+
+local function dirty(s:Session):boolean
+	return #s.pending.matches>0 or next(s.pending.changes)~=nil
+end
+
+local function run(s:Session)
+	while s.read or dirty(s) do
+		if not s.player and not dirty(s) then break end
+		if not s.read and not closing and s.player and s.due>os.clock() then
+			task.wait(math.min(.25,s.due-os.clock()))
+			continue
+		end
+		local write:Profile.Batch?=nil
+		if dirty(s) then
+			write,s.pending,s.due=s.pending,batch(),math.huge
+		end
+		s.read=false
+		local attempts=0
+		while true do
+			local ok,data=pcall(access,s.id,write)
+			if ok then
+				s.profile,s.failed,s.loaded=data,false,os.clock()
+				-- Preserve edits queued while Roblox was resolving this request.
+				if not dirty(s) or not s.preferences then s.preferences=Preferences.migrate(data.preferences) end
+				publish(s)
+				break
+			end
+			attempts+=1
+			if attempts==3 then
+				s.failed=true
+				publish(s)
+				warn("[Account] Profile request failed, retrying without replacing stored data")
+			end
+			if not write and (attempts>=4 or not s.player or dirty(s)) then break end
+			if write and attempts>=10 then
+				warn("[Account] Could not persist pending changes after retries")
+				break
+			end
+			local untilTime=os.clock()+math.min(20,2^(attempts-1))+math.random()*.3
+			repeat task.wait(if closing then .5 else .25) until closing or os.clock()>=untilTime
+				or (not write and (dirty(s) or not s.player))
+		end
+	end
+	s.busy=false
+	if not s.player then sessions[s.id]=nil end
+end
+
+local function schedule(s:Session)
+	if s.busy then return end
+	s.busy=true
+	task.defer(run,s)
+end
+
+local function join(player:Player)
+	local s=session(player.UserId)
+	if s.player==player then return end
+	s.player=player
+	s.read=true
+	schedule(s)
+	-- The destination can load before the departing match's UpdateAsync commits.
+	if not Studio and player:GetJoinData().SourceGameId==game.GameId then
+		task.delay(10,function()
+			if s.player==player and not closing and not s.busy then s.read=true; schedule(s) end
+		end)
+	end
+end
+
+local function request(player:Player, action:any, key:any, hero:any, value:any)
+	local s=sessions[player.UserId]
+	if not s or s.player~=player or closing then return end
+	local now=os.clock()
+	if action=="Read" then
+		if now-s.lastRead<1 then return end
+		s.lastRead=now
+		if not s.busy and (not s.profile or s.failed or now-s.loaded>60) then
+			s.read=true
+			schedule(s)
+		else publish(s) end
+		return
+	end
+	if not s.profile or s.failed or type(key)~="string" or #key>64 then return end
+	if action=="Equip" then
+		if player:GetAttribute("InVillage")~=true or now-s.lastEquip<1 then return end
+		s.lastEquip=now
+		local preview=table.clone(s.profile.progress)
+		preview.purchased=table.clone(preview.purchased)
+		if not Progress.equip(preview,key) then publish(s);return end
+		s.pending.changes.Equip={key="Equip",hero="",value=key,at=workspace:GetServerTimeNow()}
+		s.due=math.min(s.due,now+.25)
+	elseif action=="Preference" then
+		if type(hero)~="string" or #hero>40 then return end
+		s.tokens=math.min(30,s.tokens+10*(now-s.tokenTime))
+		s.tokenTime=now
+		if s.tokens<1 then return end
+		s.tokens-=1
+		if not Preferences.apply(s.preferences,key,hero,value) then return end
+		local slot=Profile.slot(key,hero)
+		if slot=="Layout/"..hero then
+			key="Layout"
+			value=Preferences.migrate(s.preferences).loadouts[hero]
+		end
+		s.pending.changes[slot]={key=key,hero=hero,value=value,at=workspace:GetServerTimeNow()}
+		s.due=math.min(s.due,now+6)
+	else return end
+	schedule(s)
+end
+
+function Service.finish(folder:Folder,mode:string,reason:string,entries:{Entry})
+	if workspace:GetAttribute("TrainingSize")~=nil or not Completion.completed(mode,reason) then return end
+	local match=folder:GetAttribute("MatchId")
+	local round=folder:GetAttribute("RoundId")
+	assert(typeof(match)=="string" and match~="" and typeof(round)=="number","Missing match identity")
+	local id=match.."/"..round
+	local at=os.time()
+	for _,entry in entries do
+		local s=sessions[entry.userId]
+		if not s and not entry.eligible then continue end
+		local current=s or session(entry.userId)
+		current.match,current.epoch,current.ineligible=id,round,not entry.eligible
+		if entry.eligible then
+			table.insert(current.pending.matches,{id=id,mode=mode,at=at,entry=entry})
+			current.due=0
+			schedule(current)
+		else publish(current) end
+	end
+end
+
+function Service.start()
+	remote.Name="Account"
+	remote.OnServerEvent:Connect(request)
+	Players.PlayerAdded:Connect(join)
+	Players.PlayerRemoving:Connect(function(player)
+		local s=sessions[player.UserId]
+		if not s or s.player~=player then return end
+		s.player=nil
+		s.due=0
+		schedule(s)
+	end)
+	for _,player in Players:GetPlayers() do join(player) end
+	remote.Parent=Storage
+	game:BindToClose(function()
+		closing=true
+		local deadline=os.clock()+25
+		repeat
+			local count=0
+			for _,s in sessions do
+				if dirty(s) then schedule(s) end
+				if s.busy then count+=1 end
+			end
+			if count==0 then return end
+			task.wait(.1)
+		until os.clock()>=deadline
+		warn("[Account] Shutdown deadline reached with unsaved profiles")
+	end)
+end
+return Service
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX732575B57FF6774481BC7D24C91C9E61">
+<Properties>
+<string name="Name">RoundContribution</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- One ledger per combat epoch. Keys are roster user IDs, never Player instances.
+-- Only the server's confirmed combat events can advance these counters.
+local Contribution = {}
+local interval = 12
+
+type Pair = { damage: number, last: number, kills: number, unanswered: number }
+type Activity = {
+	first: number, last: number, window: number, actions: number,
+	x: number, z: number, moved: boolean,
+	damage: number, opponents: {[number]: Pair}, distinct: number,
+	seen: {[string]: boolean}, objectives: number, defense: number, lastDefense: number,
+}
+export type Ledger = {[number]: Activity}
+export type Seat = { teamId: string, connected: boolean }
+export type Score = {
+	eligible: boolean, blocked: string?, damage: number, objectives: number, defense: number, distinct: number,
+}
+
+function Contribution.new(): Ledger return {} end
+
+local function activity(log: Ledger, id: number): Activity
+	if not log[id] then
+		log[id] = {
+			first=math.huge, last=-math.huge, window=-math.huge, actions=0,
+			x=0, z=0, moved=false, damage=0, opponents={}, distinct=0,
+			seen={}, objectives=0, defense=0, lastDefense=-math.huge,
+		}
+	end
+	return log[id]
+end
+
+local function pair(a: Activity, enemy: number): Pair
+	if not a.opponents[enemy] then
+		a.opponents[enemy] = {damage=0, last=-math.huge, kills=0, unanswered=0}
+	end
+	return a.opponents[enemy]
+end
+
+-- An autonomous summon or a reflected hit can contribute damage and objectives,
+-- but cannot keep a disconnected or inactive owner's participation alive.
+function Contribution.hit(log: Ledger, id: number, now: number, direct: boolean, x: number, z: number,
+	enemy: number?, amount: number, objective: string?, defending: boolean)
+	local a = activity(log,id)
+	if direct then
+		if a.actions == 0 then
+			a.first, a.x, a.z = now, x, z
+		elseif not a.moved and (x-a.x)^2 + (z-a.z)^2 >= 9 then
+			a.moved = true
+		end
+		a.last = now
+		if now-a.window >= interval then a.window = now; a.actions += 1 end
+	end
+	if enemy then
+		local p = pair(a,enemy)
+		if p.damage == 0 then a.distinct += 1 end
+		p.damage += amount
+		p.last = now
+		a.damage += amount
+	end
+	if objective and not a.seen[objective] then
+		a.seen[objective] = true
+		a.objectives += 1
+	end
+	if defending and now-a.lastDefense >= interval then
+		a.lastDefense = now
+		a.defense += 1
+	end
+end
+
+function Contribution.canDefend(log: Ledger, id: number, now: number): boolean
+	local a = log[id]
+	return not a or now-a.lastDefense >= interval
+end
+
+-- Called once per claimed life. An earlier life cannot supply retaliation.
+function Contribution.death(log: Ledger, killer: number?, victim: number, now: number)
+	local dead = log[victim]
+	if killer and killer ~= victim then
+		local p = pair(activity(log,killer),victim)
+		local response = if dead then dead.opponents[killer] else nil
+		p.kills += 1
+		if not response or now-response.last > 15 then p.unanswered += 1 end
+	end
+	if dead then
+		for _, p in dead.opponents do p.last = -math.huge end
+	end
+	for _, actor in log do
+		local contact = actor.opponents[victim]
+		if contact then contact.last = -math.huge end
+	end
+end
+
+-- Concentration alone is normal in duels. Suppress a repeated one-sided feed
+-- with almost no counterdamage, or repeated exchanges of uncontested kills.
+local function suspicious(log: Ledger): {[number]: boolean}
+	local result: {[number]: boolean} = {}
+	for id, a in log do
+		for enemy, p in a.opponents do
+			local b = log[enemy]
+			local q = if b then b.opponents[id] else nil
+			local fed = p.kills >= 6 and p.unanswered >= .9*p.kills and (not q or q.damage < .05*p.damage)
+			local traded = q and p.kills >= 3 and q.kills >= 3 and p.unanswered+q.unanswered >= .9*(p.kills+q.kills)
+			if fed or traded then result[id], result[enemy] = true, true end
+		end
+	end
+	return result
+end
+
+local function participated(a: Activity, elapsed: number): boolean
+	return a.moved and a.actions >= math.max(2,math.ceil(elapsed/90))
+		and a.last-a.first >= math.max(interval,elapsed*.35)
+end
+
+function Contribution.completed(mode: string, reason: string): boolean
+	return (mode == "Arena" and reason == "Time") or (mode == "SingleLane" and reason == "Throne")
+		or ((mode == "Arena" or mode == "SingleLane") and reason == "Forfeit")
+end
+
+function Contribution.evaluate(log: Ledger, members: {[number]: Seat}, mode: string, reason: string,
+	start: number, finish: number, reconnect: number, training: boolean): {[number]: Score}
+	local arena = mode == "Arena"
+	local completed = Contribution.completed(mode,reason)
+	local duration = finish-start
+	local enoughTime = duration >= 45 + (if reason == "Forfeit" then reconnect else 0)
+	local elapsed = math.max(0,duration-reconnect)
+	local blocked = suspicious(log)
+	local active: {[number]: boolean} = {}
+	local firstSide: string? = nil
+	local opposed, contested = false, false
+	for id, seat in members do
+		local a = log[id]
+		if not a or blocked[id] or not participated(a,elapsed) then continue end
+		active[id] = true
+		local side = if arena then tostring(id) else seat.teamId
+		if firstSide and firstSide ~= side then opposed = true end
+		firstSide = side
+		-- An isolated farm of neutral camps or lane creeps is not a match.
+		if not arena and (a.defense > 0 or a.objectives > 0) then contested = true end
+	end
+	local scores: {[number]: Score} = {}
+	local challenged: {[number]: boolean} = {}
+	for id in active do
+		for enemy, p in log[id].opponents do
+			if active[enemy] and p.damage > 0 then
+				challenged[id] = true
+				contested = true
+				break
+			end
+		end
+	end
+	for id, seat in members do
+		local a = log[id]
+		local failure = if training then "Training"
+			elseif not completed or not enoughTime then "Incomplete"
+			elseif not seat.connected then "Left"
+			elseif blocked[id] then "Collusion"
+			elseif not active[id] or not a or finish-a.last > 90+reconnect then "Inactive"
+			elseif not opposed or not contested or (arena and not challenged[id]) then "Uncontested"
+			else nil
+		scores[id] = {
+			eligible=failure == nil, blocked=failure,
+			damage=if a then math.floor(a.damage) else 0,
+			objectives=if a then a.objectives else 0,
+			defense=if a then a.defense else 0,
+			distinct=if a then a.distinct else 0,
+		}
+	end
+	return scores
+end
+
+return table.freeze(Contribution)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX4810B0D48F12D17668944445676BADBA">
+<Properties>
+<string name="Name">RoundContributionService</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+local Config = game:GetService("ReplicatedStorage").Shared.Config
+local ReconnectSeconds = require(Config.RoundConfig).ReconnectSeconds
+local DefenseRange = require(Config.TowerConfig).SingleLaneRange
+local Teams = require(script.Parent.TeamService)
+local Structures = require(script.Parent.StructureService)
+local Life = require(script.Parent.CombatLifeService)
+local Rules = require(script.Parent.RoundContribution)
+local Service = { completed = Rules.completed }
+local log = Rules.new()
+
+local function defending(team: string, target: Model): boolean
+	local root = target:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then return false end
+	-- In SingleLane this registry holds just two towers and two thrones.
+	for _, structure in Structures.GetAll() do
+		if structure.teamId == team and Structures.Alive(structure)
+			and (structure.root.Position-root.Position).Magnitude <= DefenseRange then return true end
+	end
+	return false
+end
+
+-- RoundResults has already verified the epoch, phase and positive damage.
+function Service.record(attacker: Model, target: Model, dealt: number, id: number, direct: boolean)
+	if workspace:GetAttribute("TrainingSize") ~= nil then return end
+	local mode = Teams.MatchMode()
+	local lane = mode == "SingleLane"
+	local kind = target:GetAttribute("EntityKind")
+	if not lane and (mode ~= "Arena" or kind ~= "Hero") then return end
+	local members = Teams.Roster().members
+	local seat = members[id]
+	-- Damage.Applied also includes friendly fire from persistent hazards.
+	if not seat or not seat.connected or not Teams.IsEnemy(attacker,target) then return end
+	local enemy: number? = nil
+	local objective: string? = nil
+	local canDefend = false
+	if kind == "Hero" then
+		local victim = Players:GetPlayerFromCharacter(target)
+		if not victim or victim.UserId == id or not members[victim.UserId] then return end
+		enemy = victim.UserId
+		canDefend = lane
+	elseif kind == "Tower" or kind == "Base" then
+		objective = kind..":"..tostring(target:GetAttribute("TowerTier") or 0)
+	elseif kind == "Minion" then
+		if Teams.IsNeutral(target) then
+			if ((target:GetAttribute("CampTier") or 0) :: number) >= 4 then
+				objective = "Boss:"..tostring(target:GetAttribute("NeutralCampId"))
+			end
+		else
+			canDefend = true
+		end
+	else
+		return
+	end
+	local now = workspace:GetServerTimeNow()
+	local defense = canDefend and Rules.canDefend(log,id,now) and defending(seat.teamId,target)
+	local pos = if direct then attacker:GetPivot().Position else Vector3.zero
+	Rules.hit(log,id,now,direct,pos.X,pos.Z,enemy,dealt,objective,defense)
+end
+
+-- Subscribe once for the server's lifetime. The combat ledger has already
+-- deduplicated respawn lives and attributed summon kills to their owners.
+Life.Died.Event:Connect(function(event: Life.Death)
+	if event.kind ~= "Hero" or not event.victimUserId or workspace:GetAttribute("TrainingSize") ~= nil then return end
+	local state = Teams.GetState()
+	if not state or state.phase ~= "InProgress" or state.roundId ~= event.roundId then return end
+	local mode = Teams.MatchMode()
+	if mode ~= "Arena" and mode ~= "SingleLane" then return end
+	local members = Teams.Roster().members
+	local killer = if event.killer then event.killer.userId else nil
+	if members[event.victimUserId] then
+		Rules.death(log,if killer and members[killer] then killer else nil,event.victimUserId,event.at)
+	end
+end)
+
+function Service.evaluate(mode: string, reason: string): {[number]: Rules.Score}
+	local state = assert(Teams.GetState())
+	local seats: {[number]: Rules.Seat} = {}
+	for id, member in Teams.Roster().members do
+		seats[id] = {teamId=member.teamId, connected=member.connected}
+	end
+	return Rules.evaluate(log,seats,mode,reason,state.startedAt,state.finishedAt,ReconnectSeconds,
+		workspace:GetAttribute("TrainingSize") ~= nil)
+end
+
+function Service.clear()
+	table.clear(log)
+end
+
+return table.freeze(Service)
 ]]></ProtectedString>
 </Properties>
 </Item>
