@@ -8,6 +8,28 @@ local ValleyGround = require(script.Parent.ValleyGround)
 local ValleyVillage = require(script.Parent.ValleyVillage)
 local GameMode = require(script.Parent.GameModeService)
 local MapBuilder = {}
+-- The village, team spawns and authored objects keep their identity. Arena
+-- temporarily moves Ground, Decorations and Bases itself. Park the rest of
+-- the generated Valley so its trees and towers cannot block arena combat.
+local parked: Folder? = nil
+local builtValley: Folder? = nil
+function MapBuilder.Suspend(map: Folder)
+	map:SetAttribute("StageRoundId", nil)
+	map:SetAttribute("ValleyBossEnabled", nil)
+	map:SetAttribute("BattlefieldReady", nil)
+	map:SetAttribute("BattlefieldMode", nil)
+	if builtValley ~= map or parked then return end
+	ValleyGround.Suspend()
+	MapScenery.RestoreTrees()
+	local cache = Instance.new("Folder")
+	cache.Name = "InactiveValley"
+	cache.Parent = game:GetService("ServerStorage")
+	for _, name in {"Towers", "ShinobiScenery", "Lanes", "Waypoints"} do
+		local child = map:FindFirstChild(name)
+		if child then child.Parent = cache end
+	end
+	parked = cache
+end
 local settings = Config.Teams :: { [string]: typeof(Config.Teams.Blue) }
 
 local function folder(parent: Instance, name: string): Folder
@@ -61,6 +83,15 @@ end
 function MapBuilder.Complete(map: Folder)
 	if map:GetAttribute("BattlefieldReady") then return end
 	local layout = GameMode.Layout()
+	if layout.id == "SingleLane" and parked and builtValley == map then
+		for _, child in parked:GetChildren() do child.Parent = map end
+		parked:Destroy()
+		parked = nil
+		ValleyGround.Resume(map:FindFirstChild("Ground") :: Folder)
+		map:SetAttribute("BattlefieldMode", layout.id)
+		map:SetAttribute("BattlefieldReady", true)
+		return
+	end
 	if map:FindFirstChild("Waypoints") then
 		-- A prebuilt classic scene already owns its roads and markers.
 		TowerFactory.Build(map)
@@ -76,6 +107,7 @@ function MapBuilder.Complete(map: Folder)
 	if layout.id == "SingleLane" then
 		ValleyGround.Build(ground)
 		ValleyVillage.Build(map)
+		builtValley = map
 	else
 		classicGround(ground)
 		guardBaseEdges(ground)

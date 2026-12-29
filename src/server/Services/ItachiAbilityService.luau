@@ -81,6 +81,22 @@ local function session(p,m,f,profile)
  s.died=f.humanoid.Died:Once(function() release(m) end)
  return s
 end
+function I.Capture(_,m)
+ local s=sessions[m]
+ if not s then return nil end
+ return {eye=m:GetAttribute("ItachiEye"),form=s.form,formEnd=s.formEnd,
+  guard=s.guard,mirror=s.mirror,triggered=s.triggered}
+end
+function I.Resume(p,f,saved)
+ local s=session(p,f.character,f,Progress.Get(p))
+ s.guard,s.mirror,s.triggered=saved.guard,saved.mirror,saved.triggered
+ if not saved.eye then return end
+ eye(s,true)
+ if saved.form>0 and (not saved.formEnd or saved.formEnd>clock()) then
+  form(s,saved.form)
+  s.formEnd=saved.formEnd
+ end
+end
 local function incoming(m,amount,kind,attacker)
  local s=sessions[m]
  if not s then return amount end

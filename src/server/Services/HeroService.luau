@@ -16,6 +16,18 @@ local prepared: { [Model]: boolean } = setmetatable({}, { __mode = "k" })
 local started = false
 local selections:{[Player]:number}={}
 local choices: {[number]: {heroId: string, roundId: number}} = {}
+function HeroService.Reset()
+	table.clear(choices)
+	table.clear(selections)
+	for _, player in Players:GetPlayers() do
+		player:SetAttribute("HeroChosenRound", nil)
+		player:SetAttribute("HeroId", Config.DefaultHero)
+		player:SetAttribute("DraftHighlight", nil)
+		player:SetAttribute("DraftReadyRound", nil)
+		player:SetAttribute("NarakaRebirthReady", nil)
+		player:SetAttribute("NarakaRound", nil)
+	end
+end
 function HeroService.TrySelect(player: Player, id: any): (boolean, string)
 	local state = Teams.GetState()
 	if not state then return false, "Матч ещё загружается" end
@@ -24,10 +36,18 @@ function HeroService.TrySelect(player: Player, id: any): (boolean, string)
 	if reason then return false, reason end
 	local heroId = id :: string
 	choices[player.UserId] = {heroId = heroId, roundId = state.roundId}
+	player:SetAttribute("DraftReadyRound", state.roundId)
+	player:SetAttribute("DraftHighlight", heroId)
 	player:SetAttribute("HeroId", heroId)
 	player:SetAttribute("HeroChosenRound", state.roundId)
 	Teams.RequestHeroSpawn(player)
 	return true, heroId
+end
+function HeroService.ConfirmHighlighted(player: Player, roundId: number): boolean
+	local state = Teams.GetState()
+	if not state or state.roundId ~= roundId or player:GetAttribute("DraftReadyRound") ~= roundId then return false end
+	local ok = HeroService.TrySelect(player, player:GetAttribute("DraftHighlight"))
+	return ok
 end
 function HeroService.AllReady(): boolean
 	local state = Teams.GetState()
@@ -108,15 +128,38 @@ function HeroService.Start()
 	if started then return end; started = true
 	game:GetService("StarterPlayer").LoadCharacterAppearance = false
 	local selection = Instance.new("RemoteEvent"); selection.Name = "HeroSelection"; selection.Parent = game.ReplicatedStorage
-	selection.OnServerEvent:Connect(function(player: Player, id: any, ...: any)
-		if select("#", ...) ~= 0 then return end
+	selection.OnServerEvent:Connect(function(player: Player, id: any, roundId: any, action: any, ...: any)
+		local state = Teams.GetState()
+		if select("#", ...) ~= 0 or not state or roundId ~= state.roundId then return end
+		if action ~= "Confirm" and (state.phase ~= "SelectingHeroes"
+			or not Teams.IsParticipant(player) or player:GetAttribute("HeroChosenRound") == roundId) then return end
+		local replica = game.ReplicatedStorage:FindFirstChild("SurvivalState")
+		local ends = replica and replica:GetAttribute("DraftEnds")
+		local expired = typeof(ends) == "number" and ends > 0 and workspace:GetServerTimeNow() >= ends
+		if action ~= "Confirm" and expired then return end
+		if action == "Ready" and id == nil then
+			-- Mounting the screen is not evidence of a decision.
+			player:SetAttribute("DraftReadyRound", roundId)
+			return
+		end
+		if action == "Highlight" then
+			if typeof(id) == "string" and Config.Heroes[id] then
+				player:SetAttribute("DraftReadyRound", roundId)
+				player:SetAttribute("DraftHighlight", id)
+			end
+			return
+		end
+		if action ~= "Confirm" then return end
 		local now = os.clock()
 		if now - (selections[player] or -10) < .5 then
-			Metrics.calls+=1; selection:FireClient(player, false, "Подождите перед повторным выбором"); return
+			Metrics.calls+=1; selection:FireClient(player, false, "Подождите перед повторным выбором", roundId); return
 		end
 		selections[player] = now
+		if expired then
+			Metrics.calls+=1; selection:FireClient(player, false, "Время выбора истекло", roundId); return
+		end
 		local ok, message = HeroService.TrySelect(player, id)
-		Metrics.calls+=1; selection:FireClient(player, ok, message)
+		Metrics.calls+=1; selection:FireClient(player, ok, message, roundId)
 	end)
 	Players.PlayerAdded:Connect(bind)
 	Players.PlayerRemoving:Connect(function(player)

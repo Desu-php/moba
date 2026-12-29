@@ -42,6 +42,20 @@ local sessions: {[Player]: Session} = {}
 local remote: RemoteEvent? = nil
 local started = false
 local Ability = {}
+-- Only restore persistent personal effects. A cast in flight (including
+-- summon creation, projectiles, holds or a teleport) cannot be replayed.
+local owners: {[string]:any} = {
+	Sasuke=Sasuke, Itachi=Itachi, Madara=Madara, Obito=Obito, Kakashi=Kakashi,
+	Neji=Neji, Guy=Guy, Zabuza=Zabuza,
+}
+function Ability.CaptureEffects(player:Player, model:Model):any
+	local owner=owners[tostring(player:GetAttribute("HeroId"))]
+	return if owner then owner.Capture(player,model) else nil
+end
+function Ability.ResumeEffects(player:Player, fighter:Fighters.Fighter, saved:any)
+	local owner=owners[tostring(player:GetAttribute("HeroId"))]
+	if owner and saved then owner.Resume(player,fighter,saved) end
+end
 local narutoCastClips: {[string]: string} = {
 	Gamakichi = "Gamakichi", ChoOdama = "ChoOdama", SageRasenganStrike = "Rasengan",
 	RasenRangan = "RasenRangan", RasenKyugan = "RasenKyugan", MiniRasenshuriken = "MiniRasenshuriken",
@@ -205,11 +219,29 @@ function Ability.ResetCooldowns(player: Player)
  end
 end
 
-function Ability.Reset() Itachi.Reset();Neji.Reset();Zabuza.Reset();Guy.Reset();Naruto.Reset();Sasuke.Reset();Nagato.Reset();Kakashi.Reset();Obito.Reset();Madara.Reset() end
+function Ability.Reset()
+	table.clear(sessions)
+	Itachi.Reset();Neji.Reset();Zabuza.Reset();Guy.Reset();Naruto.Reset();Sasuke.Reset();Nagato.Reset();Kakashi.Reset();Obito.Reset();Madara.Reset()
+end
 -- The HUD can first open a spell book halfway through a shared or rank-dependent
 -- cooldown. Record the window when the authoritative deadline changes.
+type Windows = {[string]: {finish: number, start: number}}
+local cooldowns: {[Player]: Windows} = {}
+function Ability.ResumeCooldowns(player: Player, model: Model, saved: {[string]:number})
+	local windows = cooldowns[player]
+	if not windows then return end
+	for name, finish in saved do
+		if name:sub(1,6) ~= "Ready_" then continue end
+		local id = name:sub(7)
+		local start = saved["CooldownStart_"..id] or workspace:GetServerTimeNow()
+		windows[id] = {finish=finish,start=start}
+		model:SetAttribute("CooldownStart_"..id,start)
+		model:SetAttribute(name,finish)
+	end
+end
 local function watchCooldowns(player: Player)
-	local windows: {[string]: {finish: number, start: number}} = {}
+	local windows: Windows = {}
+	cooldowns[player] = windows
 	local round: number? = nil
 	local connection: RBXScriptConnection? = nil
 	local function bind(model: Model)
@@ -250,6 +282,9 @@ local function watchCooldowns(player: Player)
 		for name in model:GetAttributes() do changed(name) end
 	end
 	player.CharacterAdded:Connect(bind)
+	player.CharacterRemoving:Connect(function()
+		if connection then connection:Disconnect(); connection=nil end
+	end)
 	if player.Character then bind(player.Character) end
 end
 function Ability.Start()
@@ -292,7 +327,7 @@ function Ability.Start()
 		end
 	end)
 	event.OnServerEvent:Connect(function(player,...: any) Ability.HandleRequest(player,...) end)
-	Players.PlayerRemoving:Connect(function(player) sessions[player]=nil end)
+	Players.PlayerRemoving:Connect(function(player) sessions[player]=nil;cooldowns[player]=nil end)
 	game:GetService("RunService").Heartbeat:Connect(function()
 		debug.profilebegin("Combat.Abilities")
 		local now=workspace:GetServerTimeNow()

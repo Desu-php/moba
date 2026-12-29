@@ -9,6 +9,7 @@ local Config = require(Shared.Config.MinionConfig)
 local Poses = require(Shared.Combat.MinionPoses)
 local MapConfig = require(Shared.Config.MapConfig)
 local Fighters = require(script.Parent.FighterStateService)
+local Life = require(script.Parent.CombatLifeService)
 local Damage = require(script.Parent.DamageService)
 local Teams = require(script.Parent.TeamService)
 local Bases = require(script.Parent.BaseService)
@@ -74,7 +75,7 @@ local function cancelSwing(npc: Minion)
 	npc.model:SetAttribute("MinionAttackAt", nil)
 end
 local function dead(npc: Minion)
-	if npc.deadAt then return end
+	if npc.deadAt or records[npc.model] ~= npc then return end
 	cancelSwing(npc)
 	reserve(npc, nil, nil)
 	active -= 1; npc.deadAt = workspace:GetServerTimeNow(); npc.target = nil
@@ -91,7 +92,7 @@ function AI.Remove(model: Model)
 	records[model] = nil
 	lanes[npc.lane][model] = nil
 	for _, connection in npc.connections do connection:Disconnect() end
-	Fighters.Remove(model); model:Destroy()
+	Grid.remove(model); Life.Remove(model); Fighters.Remove(model); model:Destroy()
 end
 function AI.Register(model: Model, teamId: string, kind: string, lane: string, route: { Vector3 }, stats: Config.Stats, waveAt: number?)
 	if records[model] then return end
@@ -122,6 +123,7 @@ function AI.GetCount(): number return active end
 function AI.Reset()
 	running = false
 	for model in records do AI.Remove(model) end
+	serial = 0
 	table.clear(lanes); table.clear(positions); table.clear(neighbors); table.clear(towerAttacks); active = 0
 end
 function AI.GetAll(): { [Model]: Minion } return records end

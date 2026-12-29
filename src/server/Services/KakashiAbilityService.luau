@@ -113,6 +113,21 @@ local function charge(model:Model,on:boolean)
 	model:SetAttribute("RaikiriUntil",if on then clock()+14.2 else nil)
 	Stats.SetAttributeLayer(model,"Raikiri",if on then {strength=0,agility=0,speedMultiplier=1.1} else nil)
 end
+function Service.Capture(_p:Player,m:Model):any
+	return {eye=m:GetAttribute("KakashiEyeActive"),advanced=m:GetAttribute("KakashiMangekyoActive"),
+		raikiri=m:GetAttribute("RaikiriUntil"),ready=m:GetAttribute("RaikiriReadyAt")}
+end
+function Service.Resume(_p:Player,f:Fighters.Fighter,saved:any)
+	local m=f.character
+	tracked[m]=true
+	m:SetAttribute("KakashiEyeActive",saved.eye)
+	m:SetAttribute("KakashiMangekyoActive",saved.advanced)
+	if saved.raikiri and saved.raikiri>clock() then
+		charge(m,true)
+		m:SetAttribute("RaikiriReadyAt",saved.ready)
+		m:SetAttribute("RaikiriUntil",saved.raikiri)
+	end
+end
 local function eyesOff(model:Model)
 	model:SetAttribute("KakashiEyeActive",nil)
 	model:SetAttribute("KakashiMangekyoActive",nil)

@@ -4,13 +4,11 @@
 local Run = game:GetService("RunService")
 local Lighting = game:GetService("Lighting")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local map = workspace:WaitForChild("Map")
-while not map:GetAttribute("BattlefieldMode") or map:GetAttribute("BattlefieldMode")=="Arena" do
-	map:GetAttributeChangedSignal("BattlefieldMode"):Wait()
-end
-if map:GetAttribute("BattlefieldMode")~="SingleLane" or map:GetAttribute("AuthoredSurvivalMap") then return end
-
 local ctrl = script.Parent.Controllers
+local Rounds = require(ctrl.RoundController)
+
+local function mount(stage: Rounds.Field)
+if not stage.valley or stage.map:GetAttribute("AuthoredSurvivalMap") then return end
 local Plan = require(Shared.Game.ValleyPlan)
 local Rules = require(Shared.Combat.CombatCameraRules)
 local layout = require(ctrl.ValleyScenery)
@@ -20,8 +18,8 @@ local Water = require(ctrl.ValleyWater)
 local Fallback = require(ctrl.ValleyFallback)
 local storage = ctrl:WaitForChild("ValleyMedia")
 local sizes = storage:WaitForChild("Metrics")
-local ground = map:WaitForChild("Ground")
-local arena = ground:WaitForChild("Arena") :: BasePart
+if not stage.active then return end
+local ground,arena = stage.ground,stage.arena
 local origin = arena.Position+Vector3.yAxis*arena.Size.Y*.5
 local art = Instance.new("Folder")
 art.Name,art.Parent = "ValleyArt",workspace
@@ -52,12 +50,14 @@ end
 type Prop = {part: BasePart, frame: CFrame, height: number, radius: number, wind: number, trim: boolean,
 	fade: number, children: {BasePart}?}
 local scenery = {} :: {Prop}
+local hidden: {[BasePart]:number} = {[arena]=arena.LocalTransparencyModifier}
 local moving = {} :: {Prop}
 local wind: {[string]: number} = {SunBanner=.049,MoonBanner=.049,Tuft=.105,Brush=.037,
 	Pine=.012,Maple=.016,Sakura=.021,Bamboo=.032}
 local function place(piece: layout.Piece, template: MeshPart?)
 	local kit=piece.kit
 	local size=(sizes:WaitForChild(kit) :: Vector3Value).Value*piece.scale
+	if not stage.active then return end
 	local anchor = CFrame.new(origin)*piece.foot
 	local frame = anchor*CFrame.new(0,size.Y/2,0)
 	local part: BasePart
@@ -85,13 +85,16 @@ local function place(piece: layout.Piece, template: MeshPart?)
 	part.Parent=art
 	if piece.cover then
 		local block=ground:FindFirstChild("ValleyCover"..piece.cover)
-		if block and block:IsA("BasePart") then block.LocalTransparencyModifier=1 end
+		if block and block:IsA("BasePart") then
+			hidden[block]=block.LocalTransparencyModifier
+			block.LocalTransparencyModifier=1
+		end
 	end
 	local sway=if template then wind[kit] or 0 else 0
 	local small=kit=="Tuft" or kit=="Brush" or kit=="Bamboo" or kit=="SunLamp" or kit=="MoonLamp"
 	if small or sway~=0 or size.Y>5.6 then
 		table.insert(scenery,{part=part,frame=frame,height=size.Y,radius=size.Magnitude*.5,
-			wind=sway,trim=small,fade=0,children=children})
+			wind=sway,trim=small,fade=0,children=children} :: Prop)
 	end
 end
 
@@ -155,17 +158,19 @@ local tickConnection=Run.Heartbeat:Connect(function(delta)
 	stepWater(dt,camera,view)
 	dt=0
 end)
-map.Destroying:Once(function()
+table.insert(stage.cleanup,function()
 	tickConnection:Disconnect()
 	grade:Destroy()
 	if clouds then clouds:Destroy() end
 	for key,value in lighting do (Lighting :: any)[key]=value end
+	for part,original in hidden do if part.Parent then part.LocalTransparencyModifier=original end end
 	art:Destroy()
 end)
 
 -- Bake each kit once and discard its empty template after placing all
 -- copies. MeshParts retain shared DataModel content for the round.
 Surface.build(art,origin)
+if not stage.active then return end
 if not art:WaitForChild("ValleySurface"):GetAttribute("Simplified") then
 	-- Keep the solid, queried floor. Its visual surface would fight the
 	-- painted channel when the camera zooms out for long-range travel.
@@ -190,10 +195,18 @@ for _,kit in order do
 			warn("Valley kit",kit,loaded)
 		end
 	end
+	if not stage.active then
+		if model then model:Destroy() end
+		return
+	end
 	if not model then reduced+=1 end
 	for _,piece in groups[kit] do place(piece,model) end
 	if model then model:Destroy() end
 	task.wait()
 end
+if not stage.active then return end
 art:SetAttribute("SimplifiedKits",reduced)
 art:SetAttribute("Ready",true)
+end
+
+Rounds.WatchField(mount)

@@ -93,15 +93,19 @@ local function updateEye(m)
  local forward=m:GetAttribute("NejiForward")
  m:SetAttribute("NejiEyeUntil",if forward then clock()+4+m:GetAttribute("NejiEyeRank") else nil)
 end
-local function eye(m,s,rank)
+local function eye(m,s,rank,resume)
  if m:GetAttribute("NejiEye") then blind(m);return end
- s.nextDrain=clock()+1
- m:SetAttribute("NejiEyeAt",clock())
+ s.nextDrain=clock()+(if resume then resume.drainLeft or 1 else 1)
+ m:SetAttribute("NejiEyeAt",if resume then resume.eyeAt or clock() else clock())
  m:SetAttribute("NejiEyeRank",rank)
  m:SetAttribute("NejiEye",true)
- updateEye(m)
- voice(m,"NejiEye")
- fx(m,"NejiEye",s.f.root.Position)
+ if resume then
+  m:SetAttribute("NejiEyeUntil",resume.eyeUntil)
+ else
+  updateEye(m)
+  voice(m,"NejiEye")
+  fx(m,"NejiEye",s.f.root.Position)
+ end
  task.spawn(function()
   local token=clock()
   s.eyeToken=token
@@ -115,6 +119,27 @@ local function eye(m,s,rank)
    task.wait(.12)
   end
  end)
+end
+function Neji.Capture(_,m)
+ local s=active[m]
+ if not s then return nil end
+ local now=clock()
+ local spin=if s.cast=="NejiSpin" and not s.free then now+cooldown(m,now,D.cooldown("NejiSpin",s.rank)) else nil
+ return {rank=m:GetAttribute("NejiEyeRank"),forward=m:GetAttribute("NejiForward"),eyeUntil=m:GetAttribute("NejiEyeUntil"),
+  eyeAt=m:GetAttribute("NejiEyeAt"),drainLeft=if s.nextDrain then math.clamp(s.nextDrain-now,0,1) else nil,spin=spin}
+end
+local function bind(player,m,f,session)
+ local s={player=player,f=f,session=session,died=f.humanoid.Died:Once(function() release(m) end)}
+ active[m]=s
+ return s
+end
+function Neji.Resume(p,f,saved)
+ local m=f.character
+ if saved.spin and saved.spin>clock() then m:SetAttribute("Ready_NejiSpin",saved.spin) end
+ m:SetAttribute("NejiForward",saved.forward)
+ if saved.rank and (not saved.eyeUntil or saved.eyeUntil>clock()) then
+  eye(m,bind(p,m,f,Resource.Get(p)),saved.rank,saved)
+ end
 end
 local function visible(m,enemy,origin)
  return Targets.Visible(m,enemy,origin,enemy.HumanoidRootPart.Position)
@@ -345,10 +370,7 @@ function Neji.TryCast(player,id,now,target,bot)
   point=target
   if not ((point-origin).Magnitude<=studs(spell.range)) then return false,"Range" end
  end
- if not s then
-  s={player=player,f=f,session=session,died=f.humanoid.Died:Once(function() release(m) end)}
-  active[m]=s
- end
+ if not s then s=bind(player,m,f,session) end
  session.pool.mana-=cost;session.nextPublish=0
  if id~="NejiSpin" then resetClock(m,key,rank,free) end
  if Artifact.cast(m,id,cost,now,if victim then target else nil) then return true,"Accepted" end

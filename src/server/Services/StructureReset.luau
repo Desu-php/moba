@@ -2,6 +2,7 @@
 -- Capture only existing managed visuals. Unknown children are never deleted.
 export type Snapshot = { restore: () -> () }
 local Reset = {}
+local Grid = require(script.Parent.UnitGrid)
 function Reset.capture(model: Model): Snapshot
 	local actions: { () -> () } = {}
 	for _, item in model:GetDescendants() do
@@ -25,6 +26,9 @@ function Reset.capture(model: Model): Snapshot
 	return { restore = function() for _, action in actions do action() end end }
 end
 function Reset.humanoid(model: Model, health: number): Humanoid
+	-- The model survives. Explicitly swap the grid entry before an old,
+	-- dead humanoid can mask the replacement in DescendantAdded.
+	Grid.remove(model)
 	local old = model:FindFirstChildOfClass("Humanoid")
 	if old then old:Destroy() end
 	local humanoid = Instance.new("Humanoid")
@@ -32,6 +36,8 @@ function Reset.humanoid(model: Model, health: number): Humanoid
 	humanoid.BreakJointsOnDeath = false; humanoid.RequiresNeck = false
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.MaxHealth = health; humanoid.Health = health; humanoid.Parent = model
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then Grid.track(model, root, humanoid) end
 	return humanoid
 end
 return Reset

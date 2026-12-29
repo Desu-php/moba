@@ -23,6 +23,27 @@ local function state(m:Model):State
  return s
 end
 local restore: (Player,Model,number)->boolean=function() return false end
+-- Personal charges and partially consumed shields stay with the current life.
+-- Cast/target pointers are deliberately not moved to a new character.
+export type Memory = {
+ paid:number, casts:number, shield:number, ward:number, refresh:number, hits:{number},
+ gloves:number, at:number,
+}
+function Effects.capture(model:Model):Memory?
+ local s=states[model]
+ if not s then return nil end
+ return {paid=s.paid,casts=s.casts,shield=s.shield,ward=s.ward,refresh=s.refresh,hits=table.clone(s.hits),
+  gloves=s.gloves,at=s.at}
+end
+function Effects.resume(model:Model,saved:Memory)
+ local s=state(model)
+ s.paid,s.casts,s.shield,s.ward,s.refresh=saved.paid,saved.casts,saved.shield,saved.ward,saved.refresh
+ s.hits,s.gloves,s.at=table.clone(saved.hits),saved.gloves,saved.at
+ model:SetAttribute("RikudoShield",s.shield)
+ model:SetAttribute("HermitShield",s.ward)
+ model:SetAttribute("Circulation",s.paid)
+ model:SetAttribute("IndraCount",s.casts)
+end
 function Effects.bindRestore(callback:(Player,Model,number)->boolean)
  restore=callback
 end

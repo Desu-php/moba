@@ -26,6 +26,7 @@ export type Fighter = {
 	attackLifeId: any?, attackRoundId: any?, attackProfileId: string?, revision: number, connections: { RBXScriptConnection }, movement: Movement?, networkLease: NetworkLease?,
 	wakeOnlyAttackId: number?, swingDirection: Vector3?, swingTarget: Model?,
 	castLockUntil: number?, holdFrame: CFrame?, releaseHold: (() -> ())?,
+	resumedEffects: {[string]:number}?,
 }
 
 local FighterStateService = { IndexRevision=0, Changed = Instance.new("BindableEvent") }
@@ -340,6 +341,36 @@ function FighterStateService.WakeSleep(fighter: Fighter)
  FighterStateService.Publish(fighter)
 end
 local controls:{[Model]:{last:number,count:number}}=setmetatable({},{__mode="k"}) :: any
+export type Recovery = {
+ nextAttackAt:number, stunUntil:number, sleep:Sleep.Status?, castLockUntil:number?,
+ controls:{last:number,count:number}?,
+}
+function FighterStateService.Capture(model:Model):Recovery?
+ local fighter=fighters[model]
+ if not fighter then return nil end
+ local logic=fighter.logic
+ return {
+  nextAttackAt=logic.nextAttackAt,stunUntil=math.max(logic.stunUntil,logic.holdUntil or 0),
+  sleep=if fighter.sleep then table.clone(fighter.sleep) else nil,castLockUntil=fighter.castLockUntil,
+  controls=if controls[model] then table.clone(controls[model]) else nil,
+ }
+end
+function FighterStateService.Resume(fighter:Fighter,saved:Recovery,now:number)
+ -- Restore absolute deadlines without proccing equipment or applying stun resistance twice.
+ controls[fighter.character]=saved.controls
+ fighter.logic.nextAttackAt=math.max(fighter.logic.nextAttackAt,saved.nextAttackAt)
+ if saved.stunUntil>now then
+  State.Stun(fighter.logic,now,saved.stunUntil-now,true)
+  lockMovement(fighter)
+ end
+ if saved.sleep and Sleep.isActive(saved.sleep,now) then
+  fighter.sleep=table.clone(saved.sleep)
+  fighter.character:SetAttribute("SleepUntil",saved.sleep.untilAt)
+  lockMovement(fighter)
+ end
+ if saved.castLockUntil and saved.castLockUntil>now then FighterStateService.LockCast(fighter,saved.castLockUntil) end
+ FighterStateService.Publish(fighter)
+end
 local function applyStun(fighter: Fighter, duration: number, interrupt: boolean)
 	if fighter.humanoid.Health <= 0 or fighter.logic.mode == "Dead" then return end
 	local now = Workspace:GetServerTimeNow()
@@ -416,6 +447,17 @@ end
 
 function FighterStateService.Update(fighter: Fighter, now: number)
  releaseNetworkLease(fighter,now)
+ local effects=fighter.resumedEffects
+ if effects then
+  local changed=false
+  for key,deadline in effects do
+   if deadline>now then continue end
+   effects[key]=nil
+   if fighter.character:GetAttribute(key)==deadline then changed=true end
+  end
+  if not next(effects) then fighter.resumedEffects=nil end
+  if changed then FighterStateService.RefreshWalkSpeed(fighter.character) end
+ end
  local frame = fighter.holdFrame
  if frame and fighter.humanoid.Health > 0 and fighter.root.Parent and fighter.root.CFrame ~= frame then
   fighter.root.CFrame = frame
@@ -480,7 +522,7 @@ function FighterStateService.Start()
 	if started then return end
 	started = true
 	Players.PlayerAdded:Connect(bindPlayer)
-	Players.PlayerRemoving:Connect(function(player: Player)
+	local function releasePlayer(player: Player)
 		if player.Character then FighterStateService.Remove(player.Character) end
 		for character, fighter in fighters do
 			if fighter.player == player then FighterStateService.Remove(character) end
@@ -490,7 +532,9 @@ function FighterStateService.Start()
 			for _, connection in connections do connection:Disconnect() end
 		end
 		playerConnections[player] = nil
-	end)
+	end
+	-- Give the match its snapshot before removing player-owned state.
+	Players.PlayerRemoving:Connect(function(player) task.defer(releasePlayer, player) end)
 	for _, player in Players:GetPlayers() do bindPlayer(player) end
 end
 

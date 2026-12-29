@@ -19,6 +19,8 @@ local sealDuration,teamDuration=Config.SealDuration,Config.TeamDuration
 local slowed:{[Model]:number}={}
 local nextPulse=0
 local active=false
+local listeners:{RBXScriptConnection}={}
+local poisons:{[thread]:boolean}={}
 local function numeric(source: Instance,key: string,default: number?): number
 	local value=source:GetAttribute(key)
 	return if typeof(value)=="number" then value else default or 0
@@ -83,10 +85,12 @@ function Field.strike(kind:string,source:Model,target:Model,now:number)
 		end
 	elseif profile.poison then
 		local power=Rules.attackPower(profile.tier,profile.poison)
-		task.delay(.65,function()
+		local poison=task.delay(.65,function()
+			poisons[coroutine.running()]=nil
 			local hp=target:FindFirstChildOfClass("Humanoid")
 			if active and hp and source.Parent and target.Parent then Damage.Apply(source,hp,power,"Poison") end
 		end)
+		poisons[poison]=true
 	end
 end
 local function reveal(source:Model)
@@ -96,7 +100,10 @@ local function reveal(source:Model)
 	end
 end
 function Field.start(arena:Folder,valley:boolean)
+	if active then return end
 	active=true
+	nextPulse=0
+	sealDuration,teamDuration=Config.SealDuration,Config.TeamDuration
 	local points=if valley then Valley.Brush else Plan.Brush
 	for i,q in points do brushCenters[i]=Origin+Vector3.new(q[1],4,q[2]) end
 	if valley then
@@ -110,10 +117,10 @@ function Field.start(arena:Folder,valley:boolean)
 			end
 		end
 	end
-	Life.Died.Event:Connect(award)
-	Damage.AttackAttempt.Event:Connect(reveal)
-	require(script.Parent.CombatService).AttackStarted.Event:Connect(function(fighter) reveal(fighter.character) end)
-	Damage.Applied.Event:Connect(function(source:Model,target:Model)
+	table.insert(listeners,Life.Died.Event:Connect(award))
+	table.insert(listeners,Damage.AttackAttempt.Event:Connect(reveal))
+	table.insert(listeners,require(script.Parent.CombatService).AttackStarted.Event:Connect(function(fighter) reveal(fighter.character) end))
+	table.insert(listeners,Damage.Applied.Event:Connect(function(source:Model,target:Model)
 		if not active then return end
 		local now=workspace:GetServerTimeNow()
 		reveal(source)
@@ -121,12 +128,27 @@ function Field.start(arena:Folder,valley:boolean)
 			target:SetAttribute("ForestCombatUntil",now+4)
 			if numeric(source,"VitalityUntil")>now then slow(target,"EmberUntil",now,1.4) end
 		end
-	end)
+	end))
 end
 function Field.stop()
 	active=false
+	for _,connection in listeners do connection:Disconnect() end
+	table.clear(listeners)
+	for poison in poisons do task.cancel(poison) end
+	table.clear(poisons)
+	-- Team bonuses live on Workspace, which outlives the battlefield.
+	for _,profile in Config.Profiles do
+		if profile.teamBuff then
+			for _,team in {"Blue","Red"} do workspace:SetAttribute(profile.teamBuff..team,nil) end
+		end
+	end
 	for _,p in Players:GetPlayers() do
-		if p.Character then p.Character:SetAttribute("BrushHidden",nil);p.Character:SetAttribute("BrushIndex",nil) end
+		local model=p.Character
+		if model then
+			for _,key in {"BrushHidden","BrushIndex","RiverSight","ForestRevealUntil","ForestCombatUntil","SpiritUntil","VitalityUntil","WebUntil","EmberUntil"} do
+				model:SetAttribute(key,nil)
+			end
+		end
 	end
 	table.clear(slowed)
 	table.clear(brushCenters)

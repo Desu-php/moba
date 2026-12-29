@@ -21,6 +21,9 @@ function LifeService.Register(model: Model)
  serial += 1
  local life: Life = { id = serial, model = model, humanoid = humanoid, ledger = Ledger.new(), scheduled = false, connections = {} }
  lives[model] = life; model:SetAttribute("LifeId", serial)
+ -- The character can already have detached when the deferred ledger settles.
+ local owner = Players:GetPlayerFromCharacter(model)
+ local ownerId = if owner then owner.UserId else nil
  local function died()
   if life.scheduled then return end; life.scheduled = true
   local time = workspace:GetServerTimeNow()
@@ -31,8 +34,8 @@ function LifeService.Register(model: Model)
    if epoch ~= generation then return end
    local claimed, killer, assists = Ledger.claim(life.ledger, math.max(time, workspace:GetServerTimeNow()), Config.AttributionWindow)
    if not claimed then return end
-   local player = Players:GetPlayerFromCharacter(model)
-   local death: Death = { at=time, lifeId = life.id, roundId = model:GetAttribute("RoundId") :: number?, model = model, victimUserId = if player then player.UserId else model:GetAttribute("TrainingBotId") :: number?,
+   local player = if not ownerId then Players:GetPlayerFromCharacter(model) else nil
+   local death: Death = { at=time, lifeId = life.id, roundId = model:GetAttribute("RoundId") :: number?, model = model, victimUserId = ownerId or (if player then player.UserId else model:GetAttribute("TrainingBotId") :: number?),
     teamId = tostring(model:GetAttribute("TeamId") or ""), kind = tostring(model:GetAttribute("EntityKind") or ""),
     minionType = tostring(model:GetAttribute("MinionType") or ""), position = position, killer = killer, assists = assists }
    LifeService.Died:Fire(death)

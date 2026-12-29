@@ -79,6 +79,28 @@ local function state(player:Player,model:Model):any
 	end
 	return s
 end
+function Service.Capture(_p:Player,model:Model):any
+	local s=active[model]
+	if not s then return nil end
+	return {eye=model:GetAttribute("MadaraEye"),form=model:GetAttribute("MadaraForm") or 0,
+		formUntil=s.formUntil,counterUntil=s.counterUntil,recovery=model:GetAttribute("MadaraRecovery"),upkeep=s.upkeep}
+end
+function Service.Resume(player:Player,f:Fighters.Fighter,saved:any)
+	local m=f.character
+	local s=state(player,m)
+	local now=clock()
+	s.upkeep=saved.upkeep
+	m:SetAttribute("MadaraEye",saved.eye)
+	if saved.recovery then s.healAt=now+.25; m:SetAttribute("MadaraRecovery",true) end
+	if saved.counterUntil>now then
+		s.counterUntil,s.guardUntil=saved.counterUntil,saved.counterUntil
+		m:SetAttribute("GunbaiGuardUntil",s.guardUntil)
+	end
+	if saved.eye and saved.form>0 and (saved.formUntil==0 or saved.formUntil>now) then
+		setForm(s,saved.form,Stats.Get(player).Agility)
+		s.formUntil=saved.formUntil
+	end
+end
 function Service.Ready(player:Player):{[string]:number}
 	local ready:{[string]:number}={}
 	local model=player.Character

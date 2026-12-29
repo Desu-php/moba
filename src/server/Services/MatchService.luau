@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config.GameModeConfig)
 local MinionConfig = require(Shared.Config.MinionConfig)
+local Windows = require(Shared.Config.RoundConfig)
 local Rules = require(Shared.Game.MatchState)
 local Mode = require(script.Parent.GameModeService)
 local Builder = require(script.Parent.MapBuilder)
@@ -38,6 +39,13 @@ local Stream=require(script.Parent.NpcStream)
 local Arena=require(script.Parent.ArenaService)
 local TrainingBots = require(script.Parent.TrainingBots)
 local MatchService = {}
+local Roster = require(Shared.Game.MatchRoster)
+local Directory = require(script.Parent.RejoinDirectory)
+local Reconnect = require(script.Parent.ReconnectState)
+local World = require(script.Parent.RoundWorld)
+local Results = require(script.Parent.RoundResults)
+local draft: Rules.Draft? = nil
+local waiting = false
 
 -- No reliable camera origin for spectators or during respawn. Let their client cull.
 local function viewerPosition(player: Player): Vector3?
@@ -91,6 +99,7 @@ function MatchService.Publish()
 	if not current or not replicated then return end
 	replicated:SetAttribute("Phase", current.phase); replicated:SetAttribute("StartedAt", current.startedAt)
 	replicated:SetAttribute("RoundId", current.roundId)
+	replicated:SetAttribute("MatchId", Directory.id())
 	replicated:SetAttribute("HeroSelectionRequired", Mode.RequiresHeroSelection())
 	replicated:SetAttribute("TeamCapacity", Mode.TeamCapacity())
 	replicated:SetAttribute("FinishedAt", current.finishedAt); replicated:SetAttribute("Winner", current.winner or "")
@@ -113,22 +122,116 @@ function MatchService.Publish()
 		end
 	end
 end
-local function eliminate(id: string, roundId: number)
-	local current = state; if not current then return end
-	if roundId ~= current.roundId or Mode.Layout().id=="Arena" then return end
-	if not Rules.eliminate(current, id, workspace:GetServerTimeNow()) then return end
-	Teams.Eliminate(id); AI.RemoveTeam(id)
-	if current.phase == "Finished" then
-		Strike.reset()
-		TrainingBots.stop()
-		DefenseSight.Stop()
-		Guards.Stop()
-		Damage.SetEnabled(false); Jungle.Stop(); AI.SetRunning(false); Towers.CancelAll(); Ability.Reset(); Fighters.Reset(); Teams.Finish()
-		print("[Match] Winner: " .. (current.winner or "Draw"))
-		print(string.format("[MatchPacing] duration=%.1fs waves=%d winner=%s", current.finishedAt - current.startedAt, current.wave, current.winner or "Draw"))
+local function full(): boolean
+	return Roster.full(Teams.Roster(),Teams.ExpectedPlayers(),workspace:GetAttribute("TrainingSize") ~= nil)
+end
+
+local function votes(replica: Folder): number
+	local count = 0
+	for _, player in Players:GetPlayers() do
+		if Teams.IsParticipant(player) and player:GetAttribute("ReplayVoted") then count += 1 end
 	end
+	local reason = replica:GetAttribute("FinishReason")
+	local available = reason ~= "Cancelled" and reason ~= "Empty" and full()
+	replica:SetAttribute("ReplayAvailable",available)
+	replica:SetAttribute("ReplayVotes",count)
+	replica:SetAttribute("ReplayRequired",Teams.ExpectedPlayers())
+	return count
+end
+
+local function finish(current: Rules.State, reason: string)
+	local replica = assert(folder)
+	if replica:GetAttribute("FinishReason") or current.phase ~= "Finished" then return end
+	Damage.SetEnabled(false)
+	waiting = false
+	Directory.clear()
+	if Mode.Layout().id == "Arena" then Arena.stop(current.finishedAt) end
+	replica:SetAttribute("MatchMode",Teams.MatchMode())
+	replica:SetAttribute("FinishReason",reason)
+	replica:SetAttribute("ResultsEnds",workspace:GetServerTimeNow() + Windows.ResultsSeconds)
+	for _, key in {"DraftEnds","LoadingEnds","OpponentEnds"} do replica:SetAttribute(key,nil) end
+	Results.publish(replica,current.winner,reason)
+	votes(replica)
+	Strike.reset()
+	TrainingBots.stop()
+	DefenseSight.Stop()
+	Guards.Stop()
+	Jungle.Stop()
+	AI.SetRunning(false)
+	Towers.CancelAll()
+	Ability.Reset()
+	Fighters.Reset()
+	Teams.Finish()
 	MatchService.Publish()
 end
+
+local function eliminate(id: string, roundId: number)
+	local current = state
+	if not current or roundId ~= current.roundId or Mode.Layout().id == "Arena" or waiting then return end
+	if not Rules.eliminate(current,id,workspace:GetServerTimeNow()) then return end
+	Teams.Eliminate(id)
+	AI.RemoveTeam(id)
+	if current.phase == "Finished" then finish(current,"Throne") else MatchService.Publish() end
+end
+
+local function cancel(current: Rules.State, now: number, inactive: {Player}?)
+	if not Rules.finish(current,now,nil) then return end
+	for _, player in inactive or {} do Teams.LeaveResults(player,"Village") end
+	finish(current,"Cancelled")
+end
+
+-- MemoryStore is never polled from Heartbeat. The local roster is authoritative.
+local function setTime(replica: Folder, key: string, deadline: number?)
+	if replica:GetAttribute(key) ~= deadline then replica:SetAttribute(key,deadline) end
+end
+
+local function draftReady(current: Rules.State, replica: Folder, now: number): boolean
+	local timer: Rules.Draft = draft or {loadingEnds=now+Windows.LoadingSeconds}
+	draft = timer
+	local loaded, chosen, missing, deadline = true, true, 0, 0
+	local unready: {Player} = {}
+	for id, member in Teams.Roster().members do
+		if not member.connected then
+			if not member.expires or member.expires <= now then cancel(current,now,nil); return false end
+			missing += 1
+			deadline = math.max(deadline,member.expires)
+			continue
+		end
+		local p = Players:GetPlayerByUserId(id)
+		if not p then return false end
+		if p:GetAttribute("DraftReadyRound") ~= current.roundId or not Teams.Loaded(p) then
+			loaded = false
+			table.insert(unready,p)
+		end
+		if p:GetAttribute("HeroChosenRound") ~= current.roundId then chosen = false end
+	end
+	if Teams.Count() + missing ~= Teams.ExpectedPlayers() or (missing == 0 and not full()) then
+		cancel(current,now,nil)
+		return false
+	end
+	setTime(replica,"OpponentEnds",if missing > 0 then deadline else nil)
+	if missing > 0 and chosen then
+		timer.spawnEnds = nil
+		setTime(replica,"DraftEnds",nil)
+		setTime(replica,"LoadingEnds",nil)
+		return false
+	end
+	local action = Rules.draftStep(timer,now,loaded,chosen,Heroes.AllReady(),Windows.DraftSeconds,Windows.LoadingSeconds)
+	setTime(replica,"DraftEnds",if chosen then nil else timer.endsAt)
+	setTime(replica,"LoadingEnds",if action == "Loading" then timer.loadingEnds elseif action == "Spawn" then timer.spawnEnds else nil)
+	if action == "Cancel" then
+		cancel(current,now,unready)
+	elseif action == "Confirm" then
+		local inactive: {Player} = {}
+		for _, p in Players:GetPlayers() do
+			if Teams.IsParticipant(p) and p:GetAttribute("HeroChosenRound") ~= current.roundId
+				and not Heroes.ConfirmHighlighted(p,current.roundId) then table.insert(inactive,p) end
+		end
+		if #inactive > 0 then cancel(current,now,inactive) end
+	end
+	return action == "Ready"
+end
+
 function MatchService.Start(arrivals: {Player}?)
 	if state then return end
 	Damage.SetEnabled(false)
@@ -137,7 +240,10 @@ function MatchService.Start(arrivals: {Player}?)
 	assert(not effects or effects:IsA("Folder"), "Workspace.Effects must be a Folder")
 	if not effects then local created = Instance.new("Folder"); created.Name = "Effects"; created.Parent = workspace end
 	local initial = Rules.new(Mode.TeamIds()); state = initial
+	Teams.BindRound(Reconnect, Arena.place)
+	Reconnect.start()
 	Progression.Start(); Stats.Start()
+	Damage.Applied.Event:Connect(Results.record)
 	Teams.Start(initial, arena, arrivals); Bases.Start(arena); Spawner.Start(arena)
 	Fountains.Start(arena)
 	Shop.Start()
@@ -193,7 +299,8 @@ function MatchService.Start(arrivals: {Player}?)
 					Progression.ArenaLevel(p)
 				end
 			end
-			Arena.start(arena,replicated,initial,players,Progression,Stats,require(script.Parent.EquipmentEffects))
+			Arena.start(arena,replicated,initial,players,Progression,Stats,require(script.Parent.EquipmentEffects),
+				Fighters.RefreshWalkSpeed,Ability.ResetCooldowns)
 			replicated:SetAttribute("MatchMode","Arena")
 			return
 		end
@@ -217,54 +324,84 @@ function MatchService.Start(arrivals: {Player}?)
 	local again=Instance.new("RemoteEvent")
 	again.Name="ArenaReturn"
 	again.Parent=replicated
-	local votes:{[Player]:boolean}={}
-	local function resetArena(replay:boolean)
-		if initial.phase~="Finished" or Mode.Layout().id~="Arena" then return end
-		TrainingBots.stop()
-		Arena.clear()
+	local function reset(replay: boolean)
+		if initial.phase ~= "Finished" then return end
+		if not replay then
+			for _, p in Players:GetPlayers() do
+				if Teams.IsParticipant(p) then Teams.LeaveResults(p,"Village") end
+			end
+		end
+		if Mode.Layout().id == "Arena" then Arena.clear() end
 		Mode.SetLayout(require(Shared.Config.Battlefields).DefaultMode)
-		initial.roundId+=1
-		initial.phase="WaitingForPlayers"
-		initial.startedAt,initial.finishedAt,initial.preparationEnds=0,0,0
-		initial.teams=Rules.new(initial.order).teams
-		initial.winner=nil
-		replicated:SetAttribute("MatchMode",nil)
-		replicated:SetAttribute("ReplayVotes",nil)
-		table.clear(votes)
-		Bases.Reset(initial.roundId)
+		assert(Rules.reset(initial))
+		Directory.reset()
+		draft = nil
+		for _, key in {"MatchMode","ReplayVotes","ReplayRequired","ReplayAvailable","FinishReason","ResultsEnds"} do
+			replicated:SetAttribute(key,nil)
+		end
+		Results.clear(replicated)
+		World.reset(arena,initial.roundId)
+		Reconnect.reset()
+		Heroes.Reset()
 		Teams.Reset(initial.roundId,replay)
 		MatchService.ResetProgression()
-		if not Teams.LobbyStarted() then require(script.Parent.VillageService).returnToHub() end
+		phase,cycleStart,nextTower,nextSnapshot,nextDiagnostics = phases+1,0,0,0,0
 		MatchService.Publish()
 	end
-	again.OnServerEvent:Connect(function(p:Player,replay:any,epoch:any)
-		if typeof(replay)~="boolean" or epoch~=initial.roundId or initial.phase~="Finished" or Mode.Layout().id~="Arena" or not Teams.IsParticipant(p) then return end
-		if not replay and p==Teams.Host() then resetArena(false);return end
-		votes[p]=replay
-		local count=0
-		for _,member in Players:GetPlayers() do if votes[member] then count+=1 end end
-		replicated:SetAttribute("ReplayVotes",count)
-		if count>=2 and count==Teams.Count() then resetArena(true) end
+	again.OnServerEvent:Connect(function(p: Player, action: any, epoch: any)
+		if epoch ~= initial.roundId or initial.phase ~= "Finished" or not Teams.IsParticipant(p)
+			or workspace:GetServerTimeNow() >= ((replicated:GetAttribute("ResultsEnds") :: number?) or 0) then return end
+		if action == "Replay" then
+			if p:GetAttribute("ReplayVoted") or not full() or not replicated:GetAttribute("ReplayAvailable") then return end
+			p:SetAttribute("ReplayVoted",true)
+			if votes(replicated) == Teams.ExpectedPlayers() then reset(true) end
+		elseif action == "ChangeMode" or action == "Village" or (action == "Search"
+			and (replicated:GetAttribute("FinishReason") == "Cancelled" or replicated:GetAttribute("FinishReason") == "Empty")) then
+			Teams.LeaveResults(p,action)
+			votes(replicated)
+			if Teams.Count() == 0 then reset(false) end
+		end
 	end)
 	RunService.Heartbeat:Connect(function(dt)
 		Metrics.frame(dt)
 		peakStep = math.max(peakStep, dt)
 		local current = state; if not current then return end
 		local now = workspace:GetServerTimeNow()
-		if Mode.Layout().id=="Arena" and current.phase=="Finished" and now>=current.finishedAt+25 then resetArena(false) end
 		Teams.Update(now)
-		local ready = if Mode.RequiresHeroSelection() then Teams.LobbyStarted()
+		Reconnect.update()
+		local live = Mode.RequiresHeroSelection()
+		if live and current.phase == "Finished" then
+			if Teams.Count() == 0 or now >= ((replicated:GetAttribute("ResultsEnds") :: number?) or math.huge) then
+				reset(false)
+			elseif not full() and replicated:GetAttribute("ReplayAvailable") then votes(replicated) end
+			return
+		end
+		if live and current.phase == "InProgress" then
+			local active, deadline, side = Roster.opposition(Teams.Roster(),now,workspace:GetAttribute("TrainingSize") ~= nil)
+			if not active then
+				if not waiting then waiting = true; Damage.SetEnabled(false) end
+				setTime(replicated,"OpponentEnds",deadline)
+				if not deadline then
+					local reason, winner = Rules.walkover(Results.fought(),side)
+					if Rules.finish(current,now,winner) then finish(current,reason) end
+				end
+				return
+			elseif waiting then
+				waiting = false
+				setTime(replicated,"OpponentEnds",nil)
+				Damage.SetEnabled(true)
+			end
+		end
+		local ready = if live then Teams.LobbyStarted()
 			elseif Mode.IsSoloTest() then Teams.Count() >= 1 else Teams.Ready(Mode.MinimumPerTeam())
 		local eligible = if ready then Teams.Count() else 0
-		local shortArena = Teams.MatchMode()=="Arena" and eligible<2 and current.phase~="InProgress" and not workspace:GetAttribute("TrainingSize")
-		if Teams.LobbyStarted() and current.phase~="InProgress" and current.phase~="Finished"
-			and (shortArena or eligible < Teams.ExpectedPlayers()) then
-			-- A full team at dispatch must still be full when the draft closes.
-			Teams.Reopen()
-			MatchService.Publish()
-			eligible=0
+		local heroesReady = not live
+		if live and ready and current.phase ~= "InProgress" then
+			heroesReady = draftReady(current,replicated,now)
+			if current.phase == "Finished" then return end
+			-- Keep the draft on screen while a confirmed player reconnects.
+			eligible = Teams.ExpectedPlayers()
 		end
-		local heroesReady = not Mode.RequiresHeroSelection() or Heroes.AllReady()
 		if Rules.advance(current, now, eligible, Mode.MinimumPlayers(), Config.PreparationTime, MinionConfig.FirstWaveDelay, heroesReady) then
 			if current.phase == "InProgress" then
 				Teams.LockRoster()
@@ -290,13 +427,7 @@ function MatchService.Start(arrivals: {Player}?)
 			if current.phase=="InProgress" then
 				if Arena.step(now) then
 					Arena.finish(current)
-					TrainingBots.stop()
-					Damage.SetEnabled(false)
-					Strike.reset()
-					Ability.Reset()
-					Fighters.Reset()
-					Teams.Finish()
-					MatchService.Publish()
+					finish(current,"Time")
 				else
 					Strike.update(now)
 				end

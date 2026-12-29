@@ -340,6 +340,7 @@ local function physicsRoute(agent: Agent, origin: Vector3, goal: Vector3, ray: R
 		end
 		local route = shortest(); if route then return route end
 		task.wait()
+		if agents[agent.model] ~= agent then return nil end
 	end
 	return nil
 end
@@ -372,6 +373,7 @@ local function request(requester: Agent, now: number, ray: RaycastParams)
 			local computed = Pathfinding:CreatePath({ AgentRadius = math.sqrt(size.X*size.X + size.Z*size.Z)/2 + .2,
 				AgentHeight = math.max(5, agent.root.Size.Y), AgentCanJump = false, AgentCanClimb = false, WaypointSpacing = 3 })
 			path = computed; computed:ComputeAsync(origin, goal)
+			if agents[agent.model] ~= agent or agent.clock.generation ~= generation then return end
 			if computed.Status == Enum.PathStatus.Success then
 				table.insert(points, origin)
 				for index, waypoint in computed:GetWaypoints() do
@@ -401,6 +403,18 @@ local function request(requester: Agent, now: number, ray: RaycastParams)
 	end)
 end
 local nearby: {Agent} = {}
+function Navigation.Reset()
+	-- In-flight pathfinding retains its concurrency slot until it returns.
+	-- Remove cancels its generation, so the result cannot drive a new body.
+	for model in agents do Navigation.Remove(model) end
+	table.clear(waiting)
+	table.clear(reservations)
+	table.clear(filters)
+	table.clear(nearby)
+	table.clear(overlaps)
+	nextRequest = 0
+end
+
 local function peerClear(agent: Agent, nextPosition: Vector3, destination: BasePart): boolean
 	local origin, center = agent.root.Position, destination.Position
 	if math.abs(center.Y-nextPosition.Y) < 4 and not Policy.clearPeer(origin.X,origin.Z,nextPosition.X,nextPosition.Z,

@@ -177,6 +177,26 @@ function Lobby.Start()
 	View.rim(pointer,View.Ink,2)
 	gui.Parent = player:WaitForChild("PlayerGui")
 
+	local rejoin = Instance.new("TextButton")
+	rejoin.Name, rejoin.Visible, rejoin.AnchorPoint = "Rejoin",false,Vector2.new(.5,0)
+	rejoin.Position, rejoin.Size = UDim2.new(.5,0,0,4),UDim2.new(.72,0,0,46)
+	rejoin.BackgroundColor3, rejoin.TextColor3, rejoin.Font = View.Gold,View.Ink,Enum.Font.GothamBold
+	rejoin.BorderSizePixel, rejoin.TextScaled, rejoin.ZIndex = 0,true,6
+	local cap = Instance.new("UISizeConstraint",rejoin)
+	cap.MaxSize = Vector2.new(424,46)
+	Instance.new("UITextSizeConstraint",rejoin).MaxTextSize = 17
+	View.round(rejoin,8)
+	rejoin.Parent = gui
+	local nextRequest = 0
+	rejoin.Activated:Connect(function()
+		if not gui.Enabled or not rejoin.Visible or not rejoin.Active or os.clock()<nextRequest then return end
+		local remote = lobby:FindFirstChild("Rejoin")
+		if remote and remote:IsA("RemoteEvent") then
+			nextRequest = os.clock()+1
+			remote:FireServer()
+		end
+	end)
+
 	local scene: Folder? = nil
 	local fadeTrees: ((Vector3)->())? = nil
 	local seals: {[string]: Ring} = {}
@@ -235,7 +255,20 @@ function Lobby.Start()
 			nearest = closest
 		end
 		local busy = player:GetAttribute("QueueStatus") == "Busy"
-		local hint = if busy then "В Studio уже идёт матч" elseif closest then closest.hint else "Войди в круг, чтобы найти матч"
+		local ends = player:GetAttribute("RejoinEnds")
+		local left = if typeof(ends)=="number" then math.ceil(ends-workspace:GetServerTimeNow()) else 0
+		rejoin.Visible = left>0
+		if rejoin.Visible then
+			local mode = if player:GetAttribute("RejoinMode")=="Arena" then "Арена" else "Долина"
+			rejoin.Active = not player:GetAttribute("RejoinBusy")
+			rejoin.Text = if rejoin.Active then "Вернуться в матч  ·  "..mode.."  ·  "..left.." с" else "Подключение…"
+		end
+		local suggested = player:GetAttribute("SuggestedMode")
+		local hint = if player:GetAttribute("QueueMessage") then tostring(player:GetAttribute("QueueMessage"))
+			elseif busy then "В Studio уже идёт матч" elseif closest then closest.hint
+			elseif suggested=="Arena" then "Арена шиноби  ·  оранжевые круги справа"
+			elseif suggested=="SingleLane" then "Долина Завершения  ·  бирюзовые круги слева"
+			else "Войди в круг, чтобы найти матч"
 		if text.Text ~= hint then
 			text.Text, trim.Color = hint,if closest then closest.color else View.Brass
 		end

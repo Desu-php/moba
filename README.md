@@ -69,7 +69,7 @@
 
 1WC unit=1/16stud, XP/экономика, M1/AGI cadence, retained-stat формы, inherited HP/mana/armor и native status edges — отмеченные Roblox/MVP policies. Эффекты оригинальные процедурные; Warcraft/Valve ассеты и JASS не импортированы. Wind Palm удалена. HU/HV graph статически известен, runtime закрыт; A057 inherited cost остаётся неизвестной, ANso native edges требуют отдельного решения. Sharing/three-head и прочие закрытые варианты не рекламируются как работающие.
 
-Четыре лесных лагеря: aggro14stud, leash30, возврат с лечением, respawn45с при активном матче, награда35Gold/50nearby allied XP. Это настройки MVP, не Naruto Legend parity. Вертикальный лес отложен. Выбор героев, рейтинги, DataStore, полноценный matchmaking и монетизация пока отсутствуют. Полноценной миникарты и beast-model art нет. R15-позы/ауры — адаптация; короткий Studio-прогон не доказывает длительную стабильность или итоговое художественное качество.
+Четыре лесных лагеря: aggro14stud, leash30, возврат с лечением, respawn45с при активном матче, награда35Gold/50nearby allied XP. Это настройки MVP, не Naruto Legend parity. Вертикальный лес отложен. Рейтинги, постоянный прогресс и монетизация пока отсутствуют. Полноценной миникарты и beast-model art нет. R15-позы/ауры — адаптация; короткий Studio-прогон не доказывает длительную стабильность или итоговое художественное качество.
 
 ## Запуск и проверки
 
@@ -79,7 +79,7 @@ Rojo7.7.1, Luau0.744, luau-lsp1.70.1. Из корня checkout:
 rojo serve default.project.json
 ```
 
-Подключите Rojo к собственной QA-сцене, сохраняя пользовательскую сцену. Альтернатива — открыть собранный build/anime-battlegrounds.rbxlx. Для локального матча используйте Server & Clients,2 клиента. У каждой команды девять башен: по три на линию, с усилением к базе. Разрушьте все девять, затем открывшийся трон; после результата следующий раунд не начинается. Характеристики и проверки: [три уровня башен](docs/TOWER-TIERS.md).
+Для локальной проверки откройте полную карту в Studio и запустите Server & Clients с двумя клиентами. Встаньте на одну печать в Конохе, выберите героев и доиграйте до разрушения трона в Долине или окончания времени на Арене. На экране итогов можно выбрать реванш, смену режима или возврат в деревню. См. [сценарии повторных матчей](docs/ROUNDS.md).
 
 ```powershell
 ./scripts/check.ps1 -Mode Fast -LuauDirectory '<Luau directory>' -LuauLspDirectory '<luau-lsp directory>' -RojoPath '<rojo.exe>'
@@ -93,4 +93,4 @@ rojo serve default.project.json
 
 Domain хранит правила рангов, ресурсов, статусов и кастов; services связывают их с Roblox. Сервер проверяет участника, цель, ресурсы, жизнь/epoch и текущий Character. Cleanup не переносит каст на respawn; формы сохраняют рост/предметы, оплаченные cooldowns не сбрасываются reconnect. Публикация коммита в Git не означает публикацию Roblox experience.
 
-Подробности: [обучение](docs/LEARNING-STATS.md), [Sage/meditation](docs/SAGE-MEDITATION.md), [KCM](docs/NarutoKcmGameplay.md), [HY/HZ](docs/NARUTO-RANGED-RUNTIME.md), [лес](docs/JUNGLE.md), [single-match](docs/ROUNDS.md), [M1](docs/BASIC-ATTACK.md), [навигация клонов](docs/CLONE-NAVIGATION.md).
+Подробности: [обучение](docs/LEARNING-STATS.md), [Sage/meditation](docs/SAGE-MEDITATION.md), [KCM](docs/NarutoKcmGameplay.md), [HY/HZ](docs/NARUTO-RANGED-RUNTIME.md), [лес](docs/JUNGLE.md), [матчи и реванш](docs/ROUNDS.md), [M1](docs/BASIC-ATTACK.md), [навигация клонов](docs/CLONE-NAVIGATION.md).

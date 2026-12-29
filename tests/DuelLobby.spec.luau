@@ -22,7 +22,18 @@ check("hidden map request preserves arena", not Roster.setMode(roster,1,"Classic
 check("host picks one lane", Roster.setMode(roster,1,"SingleLane") and roster.mode == "SingleLane")
 check("third player spectates", Roster.join(roster,3) == nil)
 check("two players enter hero selection", Match.advance(state,101,2,2,5,5,false) and state.phase == "SelectingHeroes")
-check("one unready player blocks match indefinitely", not Match.advance(state,9999,2,2,5,5,false) and state.startedAt == 0)
+local cfg = require("../src/shared/Config/RoundConfig")
+local timer: Match.Draft = {loadingEnds=146}
+local function step(now: number, loaded: boolean, chosen: boolean, ready: boolean): string
+	return Match.draftStep(timer,now,loaded,chosen,ready,cfg.DraftSeconds,cfg.LoadingSeconds)
+end
+check("load time separate",step(125,false,false,false)=="Loading" and timer.endsAt==nil)
+check("full selection time after load",step(127,true,false,false)=="Select" and timer.endsAt==152)
+check("cannot reset timer",step(151.999,true,false,false)=="Select" and timer.endsAt==152)
+check("resolve highlights or AFK at deadline",step(152,true,false,false)=="Confirm")
+check("bounded spawn after lock",step(153,true,true,false)=="Spawn" and step(198,true,true,false)=="Cancel")
+check("loaded and confirmed",step(154,true,true,true)=="Ready")
+check("missing UI cancels",Match.draftStep({loadingEnds=146},146,false,false,false,cfg.DraftSeconds,cfg.LoadingSeconds)=="Cancel")
 check("no waves during selection", not Match.waveDue(state,9999,30))
 check("both loaded and confirmed start countdown", Match.advance(state,10000,2,2,5,5,true) and state.preparationEnds == 10005)
 check("no early start", not Match.advance(state,10004.99,2,2,5,5,true))
@@ -36,8 +47,8 @@ Match.advance(state,10013,2,2,5,5,true)
 check("starts at new countdown deadline", Match.advance(state,10018,2,2,5,5,true) and state.phase == "InProgress" and state.startedAt == 10018)
 Roster.lock(roster)
 check("launch locks mode", not Roster.setMode(roster,1,"Arena") and roster.mode == "SingleLane")
-Roster.leave(roster,1)
-check("locked side reserved for reconnect", Roster.join(roster,4) == nil and Roster.join(roster,1) == "Blue")
+Roster.leave(roster,1,10080)
+check("locked side reserved for reconnect", Roster.join(roster,4) == nil and Roster.join(roster,1,10079) == "Blue")
 check("disconnect does not reopen draft midgame", not Match.advance(state,10020,1,2,5,5,false) and state.phase == "InProgress")
 check("the queue must launch before picks", Selection.rejection("WaitingForPlayers",true,true,false) ~= nil)
 check("selection allows a participant pick", Selection.rejection("SelectingHeroes",true,true,false) == nil)
@@ -58,6 +69,13 @@ for size = 1, 10 do
 	check("waits for host at size "..size, not Match.advance(match, 500, if lobby.locked then size else 0, 1, 5, 5, true))
 	Roster.lock(lobby)
 	check("no late admission at size "..size, Roster.join(lobby, 99) == nil)
+	if size%2 == 1 then
+		check("incomplete regular lobby rejected "..size,not Roster.full(lobby,size,false))
+		if size~=1 then continue end
+		check("single human training accepted",Roster.full(lobby,1,true))
+	else
+		check("balanced queue "..size,Roster.full(lobby,size,false))
+	end
 	check("launch opens draft at size "..size, Match.advance(match, 501, size, 1, 5, 5, false) and match.phase == "SelectingHeroes")
 	Match.advance(match, 502, size, 1, 5, 5, true)
 	check("combat starts at size "..size, Match.advance(match, 507, size, 1, 5, 5, true) and match.phase == "InProgress")

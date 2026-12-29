@@ -5,9 +5,7 @@ local A=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
 local View=require(script.Parent.MobaHUDView)
 local Loot=require(script.Parent.ArenaLootView)
 local Scene=require(script.Parent.ArenaScene)
-local Portraits=require(script.Parent.DraftPortraits)
 local Http=game:GetService("HttpService")
-local Tween=game:GetService("TweenService")
 local UI={}
 -- Reuse the decoded leaderboard for every visible copy of a player.
 local streaks:{[number]:number}={}
@@ -34,9 +32,13 @@ local function button(parent:Instance,id:string,x:number,y:number,w:number,h:num
 end
 local function announce(parent:Instance)
  local voice:any
- return function(line:string)
+ return function(line:string?)
   -- Fixed game calls only. Never send player names to speech synthesis.
   pcall(function()
+   if not line then
+    if voice then voice:Stop() end
+    return
+   end
    if not voice then
     voice=Instance.new("AudioTextToSpeech")
     voice.VoiceId="1";voice.Volume=.6;voice.Parent=parent
@@ -47,53 +49,6 @@ local function announce(parent:Instance)
    voice:Stop();voice.Text=line;voice:Play()
   end)
  end
-end
-local function podium(parent:Frame,row:any,rank:number)
- local w=154
- local x=({192,26,358})[rank]
- local y=({0,22,34})[rank]
- local color=({gold,muted,Color3.fromRGB(202,141,99)})[rank]
- local col=View.frame(parent,"Rank"..rank,UDim2.fromOffset(w,181-y),UDim2.fromOffset(x,y))
- col.BackgroundColor3=View.Card
- View.round(col,9);View.rim(col,color,1)
- local portrait=View.frame(col,"Portrait",UDim2.fromOffset(94,94),UDim2.fromOffset(30,4))
- portrait.BackgroundTransparency=1;portrait.ClipsDescendants=true
- local p=Players:GetPlayerByUserId(row.id)
- local m=p and p.Character
- if m and m:FindFirstChild("UpperTorso") and m:FindFirstChild("Head") and m:FindFirstChild("HumanoidRootPart") then
-  local viewport=Instance.new("ViewportFrame",portrait)
-  viewport.Size=UDim2.fromScale(1,1);viewport.BackgroundTransparency=1
-  viewport.Ambient=Color3.fromRGB(215,214,213)
-  local camera=Instance.new("Camera",viewport)
-  camera.CFrame=CFrame.lookAt(Vector3.new(0,1,-7),Vector3.new(0,.75,0))
-  camera.FieldOfView=40
-  viewport.CurrentCamera=camera
-  local pivot=(m:FindFirstChild("HumanoidRootPart") :: BasePart).CFrame
-  local pose=CFrame.Angles(0,({.1,-.4,.4})[rank],0)
-  local arm=if rank==3 then "Left" else "Right"
-  local shoulder=m:FindFirstChild(arm.."UpperArm") :: BasePart?
-  local joint=if shoulder then pivot:PointToObjectSpace(shoulder.Position)+Vector3.yAxis*.42 else Vector3.zero
-  for _,src in m:GetDescendants() do
-   if src:IsA("BasePart") and src.Archivable and src.Transparency<1 and (src.Position-pivot.Position).Magnitude<6 then
-    local copy=src:Clone()
-    for _,child in copy:GetChildren() do
-     if not child:IsA("DataModelMesh") and not child:IsA("Decal") and not child:IsA("SurfaceAppearance") then child:Destroy() end
-    end
-    copy.Anchored=true;copy.LocalTransparencyModifier=0
-    local localCF=pivot:ToObjectSpace(src.CFrame)
-    if src.Name:sub(1,#arm)==arm and (src.Name:find("Arm") or src.Name:find("Hand")) then
-     localCF=CFrame.new(joint)*CFrame.Angles(({2.65,1.25,.7})[rank],0,if rank==3 then -.65 else .45)*CFrame.new(-joint)*localCF
-    end
-    copy.CFrame=pose*localCF;copy.Parent=viewport
-   end
-  end
- else
-  Portraits.draw(portrait,row.hero)
- end
- text(col,"Name",5,101,w-10,22,16,color).Text=rank.."  "..row.name
- text(col,"Score",5,123,w-10,20,14,View.Text).Text=row.k.."  /  "..row.d.."  /  "..row.a
- col.Position=UDim2.fromOffset(x,y+38)
- Tween:Create(col,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out,0,false,.1*(3-rank)),{Position=UDim2.fromOffset(x,y)}):Play()
 end
 function UI.mount(state:Instance)
  local gui=Instance.new("ScreenGui")
@@ -129,12 +84,7 @@ function UI.mount(state:Instance)
  local title=text(panel,"Title",24,10,532,36,26,gold)
  local tableView=View.frame(panel,"Table",UDim2.fromOffset(540,312),UDim2.fromOffset(20,52))
  tableView.BackgroundTransparency=1
- local winners=View.frame(panel,"Podium",tableView.Size,tableView.Position)
- winners.BackgroundTransparency=1
- local toggle=button(panel,"Toggle",192,378,196,44,"Закрыть")
- local replay=button(panel,"Replay",16,378,166,44,"Ещё раз")
- replay.BackgroundColor3=gold;replay.TextColor3=View.Ink
- local exit=button(panel,"Lobby",398,378,166,44,"В лобби")
+ local toggle=button(panel,"Close",192,378,196,44,"Закрыть")
  local updateLoot=Loot.mount(gui,state,panel)
  local gearIcons:{[number]:Frame}={}
  local mine:string?=nil
@@ -154,63 +104,45 @@ function UI.mount(state:Instance)
   if i==0 then text(row,"Item",274,0,32,27,12,gold).Text="Вещь" end
   rows[i]=cells
  end
- local function view(show:boolean)
-  winners.Visible=show;tableView.Visible=not show
-  toggle.Text=if not replay.Visible then "Закрыть" elseif show then "Вся таблица" else "Пьедестал"
- end
- local choice:boolean?=nil
- local function vote(value:boolean)
-  choice=value
-  local remote=state:FindFirstChild("ArenaReturn")
-  if remote and remote:IsA("RemoteEvent") then remote:FireServer(value,state:GetAttribute("RoundId")) end
- end
- replay.Activated:Connect(function() vote(true) end)
- exit.Activated:Connect(function() vote(false) end)
- toggle.Activated:Connect(function() if replay.Visible then view(not winners.Visible) else panel.Visible=false end end)
- open.Activated:Connect(function() panel.Visible=not panel.Visible;view(false) end)
- local last,notice,ended="",0,false
- local list:any={}
+ toggle.Activated:Connect(function() panel.Visible=false end)
+ open.Activated:Connect(function() panel.Visible=not panel.Visible end)
+ local last,notice="",0
  local scene:any=nil
- local function podiumView()
-  winners:ClearAllChildren()
-  for i=1,math.min(3,#list) do podium(winners,list[i],i) end
-  for i,pair in {{"Бог шиноби","k"},{"Разрушитель","damage"},{"Неудержимый","best"},{"Охотник","hunts"},{"Несокрушимый","absorbed"},{"Коллекционер","collected"},{"Хранитель легенды","guardTime"},{"Охотник за сокровищами","treasure"}} do
-   local best=nil
-   for _,row in list do if row[pair[2]] > 0 and (not best or row[pair[2]] > best[pair[2]]) then best=row end end
-   local label=text(winners,"Award",5+270*((i-1)%2),186+31*math.floor((i-1)/2),260,30,14,if best then View.Text else muted)
-   label.Text=pair[1].."  ·  "..(if best then best.name.."  "..(if pair[2]=="guardTime" then string.format("%.1f с",best.guardTime) else tostring(math.floor(best[pair[2]]))) else "—")
-  end
- end
  local lastVoice=0
- return function(active:boolean,finished:boolean,now:number)
+ title.Text="АРЕНА ШИНОБИ"
+ return function(active:boolean,now:number)
   gui.Enabled=active
   if not active then
    updateLoot(false,now,0,nil);mine=nil
-   if last~="" then table.clear(streaks) end
+   if last~="" then table.clear(streaks);speak(nil) end
    if scene then scene.clear();scene=nil end
-   if ended then winners:ClearAllChildren() end
-   ended=false;panel.Visible=false;last="";notice=0;choice=nil
+   if last~="" then
+    for _,icon in gearIcons do Loot.icon(icon,nil) end
+    place.Text,leader.Text,banner.Text,hint.Text="","","",""
+   end
+   panel.Visible=false;last="";notice=0;lastVoice=0
    return
   end
   local size=gui.AbsoluteSize
   scale.Scale=math.max(.2,math.min(1,(size.X-18)/580,(size.Y-14)/438))
   stripScale.Scale=math.clamp((size.X-242)/326,.61,1)
-  local left=math.max(0,(state:GetAttribute("ArenaEnds") or now)-now)
+  local left=math.max(0,((state:GetAttribute("ArenaEnds") :: number?) or now)-now)
   local map=workspace:FindFirstChild("Map")
   local radius=map and map:GetAttribute("ArenaRadius")
   if not scene and typeof(radius)=="number" then scene=Scene.build(radius) end
-  if scene and not finished then scene.update(state,now,left) end
+  if scene then scene.update(state,now,left) end
   local raw=state:GetAttribute("Standings")
   if typeof(raw)~="string" then return end
   local changed=last~=raw
   if changed then
-   last=raw;list=Http:JSONDecode(raw)
+   last=raw;local list=Http:JSONDecode(raw)
    table.clear(streaks)
    mine=nil
    for _,row in list do streaks[row.id]=row.streak;if row.id==me.UserId then mine=row.item end end
    for i=1,10 do
     local row=list[i]
-    rows[i][1].Parent.Visible=row~=nil
+    local stripRow=rows[i][1].Parent :: Frame
+    stripRow.Visible=row~=nil
     if not row then continue end
     Loot.icon(gearIcons[i],row.item)
     for n,v in {i,row.name,if row.hero=="OrangeNinja" then "Naruto" else row.hero,row.k,row.d,row.a,math.floor(row.damage)} do
@@ -221,31 +153,19 @@ function UI.mount(state:Instance)
    end
    if list[1] then leader.Text=list[1].k.."  ·  "..list[1].name end
   end
-  local warning=updateLoot(not finished,now,left,mine)
-  strip.Visible=not finished
-  replay.Visible=finished;exit.Visible=finished
-  if finished then
-   local winner=state:GetAttribute("Winner")
-   title.Text=if winner=="" then "НИЧЬЯ" elseif winner==me:GetAttribute("TeamId") then "ПОБЕДА" else "АРЕНА ЗАВЕРШЕНА"
-   replay.Text=(if choice==true then "Готов   " else "Ещё раз   ")..(state:GetAttribute("ReplayVotes") or 0).."/"..#list
-   exit.Text=(if choice==false then "Жду лобби  ·  " else "В лобби  ·  ")..math.max(0,math.ceil(25+(state:GetAttribute("FinishedAt") or now)-now))
-   if not ended then ended=true;panel.Visible=true;view(true);podiumView() elseif changed then podiumView() end
-   return
-  end
-  title.Text="АРЕНА ШИНОБИ"
-  if not panel.Visible then view(false) end
+  local warning=updateLoot(true,now,left,mine)
   local secs=math.ceil(left)
   clock.Text=string.format("%02d:%02d",math.floor(secs/60),secs%60)
   clock.TextColor3=if secs<=60 then red else View.Text
-  local due=state:GetAttribute("ScrollAt") or now
-  local kind=state:GetAttribute("ScrollType")
+  local due=(state:GetAttribute("ScrollAt") :: number?) or now
+  local kind=state:GetAttribute("ScrollType") :: number?
   local respawn=me:GetAttribute("RespawnAt")
   local m=me.Character
   local hp=m and m:FindFirstChildOfClass("Humanoid")
   hpBar.Size=UDim2.fromOffset(if hp and hp.MaxHealth>0 then 152*hp.Health/hp.MaxHealth else 0,3)
   manaBar.Size=UDim2.fromOffset(if m then 152*(m:GetAttribute("Mana") or 0)/math.max(1,m:GetAttribute("MaxMana") or 1) else 0,3)
   local buff=m and m:GetAttribute("ArenaBuff")
-  local t=state:GetAttribute("NoticeAt") or 0
+  local t=(state:GetAttribute("NoticeAt") :: number?) or 0
   hint.Text=if respawn then "Возрождение через "..math.max(0,math.ceil(respawn-now))
    elseif m and now-(m:GetAttribute("ArenaRefreshAt") or -math.huge)<2 then "Перезарядка техник сброшена"
    elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil((m:GetAttribute("ArenaBuffUntil") or 0)-now)).." с"
@@ -253,8 +173,14 @@ function UI.mount(state:Instance)
    elseif left>A.Duration-7 then "Ур. 30   ·   Побеждает лучший по убийствам"
    elseif left>A.Duration-13 then "КД −50%  ·  Чакра −70%  ·  Глаза бесплатно"
    elseif left<=60 then "Держись внутри круга" else "Свиток через "..math.max(0,math.ceil(due-now)).." с"
+  local waiting=state:GetAttribute("OpponentEnds")
+  if typeof(waiting)=="number" and waiting>now then
+   hint.Text="Ждём возвращения игрока  ·  "..math.ceil(waiting-now).." с"
+   banner.Text=""
+   return
+  end
   banner.Text=if warning then "Легендарный артефакт в центре через "..warning.." с" elseif secs<=10 then tostring(secs) elseif secs<=60 and secs>=57 then "ФИНАЛЬНАЯ БИТВА"
-   elseif now-t<3 then state:GetAttribute("ArenaNotice") or "" else ""
+   elseif now-t<3 then (state:GetAttribute("ArenaNotice") :: string?) or "" else ""
   if t>notice then
    notice=t
    if now-lastVoice>3 then

@@ -4,13 +4,17 @@
 local Assets = game:GetService("AssetService")
 local Map = require(game:GetService("ReplicatedStorage").Shared.Config.MapConfig)
 local Media = require(script.Parent.Controllers.LocalRigMedia)
-local map = workspace:WaitForChild("Map")
+local Rounds = require(script.Parent.Controllers.RoundController)
+local function mount(stage: Rounds.Field)
+local map = stage.map
 local function courtyard(): CFrame
 	return CFrame.new(Map.Origin) * Map.teamsFor(map:GetAttribute("BattlefieldMode")).Red.Frame
 end
-local base = map:WaitForChild("Bases"):WaitForChild("RedBase")
-local headquarters = base:WaitForChild("Headquarters")
-local native = headquarters:WaitForChild("GedoMazo")
+local bases = map:WaitForChild("Bases",10)
+local base = bases and bases:WaitForChild("RedBase",10)
+local headquarters = base and base:WaitForChild("Headquarters",10)
+local native = headquarters and headquarters:WaitForChild("GedoMazo",10)
+if not stage.active or not base or not headquarters or not native or headquarters:FindFirstChild("GedoMazoSculpt") then return end
 
 local function bake(mesh: EditableMesh): MeshPart
 	local data = Media.readAsset(script.Parent:WaitForChild("GedoRelief"))
@@ -44,9 +48,9 @@ local function bake(mesh: EditableMesh): MeshPart
 	local part = Assets:CreateMeshPartAsync(content, {CollisionFidelity = Enum.CollisionFidelity.Box})
 	local scale = Map.Teams.Red.Scale * 0.72 -- Blender units to courtyard units, same as the plinth
 	part.Size = part.MeshSize * scale
-	local offset = CFrame.new(center * scale)
+	local sculptOffset = CFrame.new(center * scale)
 	local function align()
-		part.CFrame = courtyard() * offset
+		part.CFrame = courtyard() * sculptOffset
 	end
 	-- The sculpt can finish loading either before or after mode selection.
 	if not map:GetAttribute("BattlefieldMode") then
@@ -61,18 +65,18 @@ local function bake(mesh: EditableMesh): MeshPart
 	return part
 end
 
-while base.Parent do
+while stage.active and base.Parent do
 	local camera = workspace.CurrentCamera
 	if camera and (camera.Focus.Position - courtyard().Position).Magnitude < 240 then break end
 	task.wait(0.4)
 end
-if not base.Parent or base:GetAttribute("IsDestroyed") then return end
+if not stage.active or not base.Parent or base:GetAttribute("IsDestroyed") then return end
 local allowed, mesh = pcall(function() return Assets:CreateEditableMesh() end)
 if not allowed or not mesh then return end
 local ok, surface = pcall(bake, mesh)
 mesh:Destroy()
 if not ok then return end
-if not native:IsDescendantOf(workspace) then surface:Destroy(); return end
+if not stage.active or not native:IsDescendantOf(workspace) then surface:Destroy(); return end
 local function refresh()
 	surface.Transparency = if base:GetAttribute("IsDestroyed") then 1 else 0
 end
@@ -82,3 +86,6 @@ surface.Parent = headquarters
 for _, part in native:GetChildren() do
 	if part:IsA("BasePart") then part.LocalTransparencyModifier = 1 end
 end
+end
+
+Rounds.WatchField(mount)

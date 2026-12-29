@@ -12,6 +12,10 @@ local Fountain = {}
 local spawns: { [string]: SpawnLocation } = {}
 local nextTick = 0
 
+function Fountain.Reset()
+	nextTick = 0
+end
+
 local function disk(parent: BasePart, name: string, diameter: number, y: number, color: Color3, transparency: number): Part
 	local part = Instance.new("Part")
 	part.Name = name
@@ -31,6 +35,7 @@ local function disk(parent: BasePart, name: string, diameter: number, y: number,
 end
 
 function Fountain.Start(map: Folder)
+	if next(spawns) then return end
 	local points = map:FindFirstChild("SpawnPoints")
 	assert(points)
 	for _, team in Mode.Teams do

@@ -40,11 +40,11 @@ Teleport.TeleportInitFailed:Connect(function(player, _, _, placeId, options)
 	if placeId ~= game.PlaceId or not pending[player] or not options then return end
 	-- Roblox supplies a new options object for retries. A late failure must
 	-- never unlock a player who has already joined a different group.
-	local data = options:GetTeleportData()
+	local data: any = options:GetTeleportData()
 	if typeof(data) == "table" and typeof(data.ticket) == "string" then fail(player, data.ticket) end
 end)
 
-local function send(mode: string?, group: {Player}, failed: Failure, roster: {number}?, reservation: string?, training: number?)
+local function send(mode: string?, group: {Player}, failed: Failure, roster: {number}?, reservation: string?, training: number?, context: any?)
 	if #group == 0 then return end
 	local ticket = Http:GenerateGUID(false)
 	local players = table.clone(group)
@@ -57,7 +57,10 @@ local function send(mode: string?, group: {Player}, failed: Failure, roster: {nu
 	task.spawn(function()
 		local ok, message = pcall(function()
 			local options = Instance.new("TeleportOptions")
-			if mode then
+			if context and context.match then
+				options.ReservedServerId = context.server
+				options:SetTeleportData({ticket=ticket, match=context.match, epoch=context.epoch, nonce=context.nonce})
+			elseif mode then
 				-- Keep the private routing ID out of client-visible teleport data.
 				options.ReservedServerId = reservation or Http:GenerateGUID(false)
 				local data: {[string]: any} = {ticket = ticket, mode = mode, users = roster or users, training = training}
@@ -65,7 +68,7 @@ local function send(mode: string?, group: {Player}, failed: Failure, roster: {nu
 			else
 				-- ForcePublicServer is newer than the project's offline type definitions.
 				(options :: any).ForcePublicServer = true
-				options:SetTeleportData({ticket = ticket})
+				options:SetTeleportData({ticket = ticket, intent = context})
 			end
 			Teleport:TeleportAsync(game.PlaceId, players, options)
 		end)
@@ -80,8 +83,12 @@ function Transport.depart(mode: string, group: {Player}, failed: Failure, users:
 	send(mode, group, failed, users, reservationId, trainingSize)
 end
 
-function Transport.returnToVillage(group: {Player}, failed: Failure)
-	send(nil, group, failed, nil, nil, nil)
+function Transport.rejoin(player: Player, route: any, failed: Failure)
+	send(nil,{player},failed,nil,nil,nil,route)
+end
+
+function Transport.returnToVillage(group: {Player}, failed: Failure, intent: any?)
+	send(nil, group, failed, nil, nil, nil, intent)
 end
 
 return Transport

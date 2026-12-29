@@ -1,0 +1,82 @@
+--!strict
+local Players = game:GetService("Players")
+local Http = game:GetService("HttpService")
+local Arena = require(script.Parent.ArenaService)
+local Teams = require(script.Parent.TeamService)
+local Bots = require(script.Parent.TrainingBots)
+local Progression = require(script.Parent.HeroProgressionService)
+local Economy = require(script.Parent.EconomyService)
+local ArenaRules = require(game.ReplicatedStorage.Shared.Game.ArenaRules)
+local Results = {}
+local damage: {[number]: number} = {}
+local fought = false
+
+function Results.record(attacker: Model, target: Model, dealt: number, epoch: number?)
+	local state = Teams.GetState()
+	if not state or state.phase ~= "InProgress" or epoch ~= state.roundId or dealt <= 0 then return end
+	local player = Players:GetPlayerFromCharacter(attacker)
+	local id = if player then player.UserId else attacker:GetAttribute("TrainingBotId") or attacker:GetAttribute("SummonOwner")
+	if typeof(id) ~= "number" then return end
+	local kind = target:GetAttribute("EntityKind")
+	if kind == "Hero" then damage[id] = (damage[id] or 0) + dealt end
+	if kind == "Hero" or kind == "Tower" or kind == "Base" then fought = true end
+end
+
+function Results.fought(): boolean return fought end
+
+function Results.clear(folder: Folder)
+	local rows = folder:FindFirstChild("Results")
+	if rows then rows:Destroy() end
+	table.clear(damage)
+	fought = false
+end
+
+function Results.publish(folder: Folder, winner: string?, reason: string)
+	local rows = Instance.new("Folder")
+	rows.Name = "Results"
+	local members = Teams.Roster().members
+	local function row(id: number, name: string, hero: string, team: string, data: any, gold: number, rank: number?, dealt: number?)
+		local item = Instance.new("Folder")
+		item.Name = tostring(id)
+		item:SetAttribute("UserId",id)
+		item:SetAttribute("Name",name)
+		item:SetAttribute("HeroId",hero)
+		item:SetAttribute("TeamId",team)
+		item:SetAttribute("Kills",data.TotalKills)
+		item:SetAttribute("Deaths",data.TotalDeaths)
+		item:SetAttribute("Assists",data.Assists)
+		item:SetAttribute("MinionKills",data.TotalMinionKills or 0)
+		item:SetAttribute("Damage",math.floor(dealt or damage[id] or 0))
+		item:SetAttribute("Gold",gold)
+		item:SetAttribute("Level",data.Level)
+		item:SetAttribute("Rank",rank)
+		item:SetAttribute("Won",team == winner)
+		item:SetAttribute("Bot",members[id] == nil)
+		item.Parent = rows
+	end
+	if reason ~= "Cancelled" then
+		if Teams.MatchMode() == "Arena" then
+			local standings = Arena.standings()
+			folder:SetAttribute("Standings",standings)
+			for rank, r in Http:JSONDecode(standings) do
+				row(r.id,if r.departed then r.name.." · вышел" else r.name,r.hero,ArenaRules.team(r.id),
+					{TotalKills=r.k,TotalDeaths=r.d,Assists=r.a,Level=30},0,rank,r.damage)
+			end
+		else
+			for id, member in members do
+				local p = Players:GetPlayerByUserId(id)
+				local saved = Teams.Snapshot(id)
+				if p and member.connected then
+					local profile = Progression.Get(p)
+					if profile then row(id,p.DisplayName,tostring(p:GetAttribute("HeroId")),member.teamId,profile,Economy.GetGold(p),nil,nil) end
+				elseif saved then
+					row(id,saved.name or tostring(id),saved.heroId,member.teamId,saved.profile,saved.gold,nil,nil)
+				end
+			end
+			for _, b in Bots.results() do row(b.id,b.name,b.hero,b.teamId,b.profile,b.gold,nil,nil) end
+		end
+	end
+	rows.Parent = folder
+end
+
+return Results

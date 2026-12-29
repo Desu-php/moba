@@ -80,25 +80,27 @@ function Guy.Ready(player)
  end
  return ready
 end
-local function openGate(f,session,gate,current)
+local function openGate(f,session,gate,current,saved)
  local m,hp=f.character,f.humanoid
  local now=clock()
- local finish=now+D.Seconds[gate]
+ local finish=if saved then saved.finish else now+D.Seconds[gate]
  m:SetAttribute("GuyGate",gate);m:SetAttribute("GuyGateUntil",finish)
- m:SetAttribute("GuyAdvanceUntil",now+(if gate==1 then 8 else 5))
+ m:SetAttribute("GuyAdvanceUntil",if saved then saved.advance else now+(if gate==1 then 8 else 5))
  local bonus=(gate-1)*10
  Stats.SetAttributeLayer(m,"GuyGate",{strength=bonus,agility=bonus,speedMultiplier=if gate>=7 then 522/275 else 1.1+.05*gate})
  if gate>=4 then Stats.SetLayer(m,"GuyGate",{health=0,armor=0,attack=40,speed=0}) end
- if gate==3 then hp.Health=math.min(hp.MaxHealth,hp.Health+.25*hp.MaxHealth*require(Shared.Game.EquipmentRules).healing(m,now)) end
- if gate==5 then session.pool.mana=session.pool.maximum;session.nextPublish=0 end
- if gate==6 then
+ if saved then
+  m:SetAttribute("GuySteps",saved.steps)
+ elseif gate==3 then hp.Health=math.min(hp.MaxHealth,hp.Health+.25*hp.MaxHealth*require(Shared.Game.EquipmentRules).healing(m,now))
+ elseif gate==5 then session.pool.mana=session.pool.maximum;session.nextPublish=0
+ elseif gate==6 then
   local damage=150+1.5*Stats.Get(Players:GetPlayerFromCharacter(m)).Strength
   for _,enemy in Field.near(m,f.root.Position,Units.toStuds(400)) do
    Field.hit(m,enemy,damage,.35,true)
    Knockback.Apply(f.root,enemy.HumanoidRootPart,f.profile,46,14)
   end
  elseif gate==8 then hp.Health=hp.MaxHealth end
- task.delay(D.Seconds[gate],function()
+ task.delay(math.max(0,finish-now),function()
   if m:GetAttribute("GuyGateUntil")~=finish or not current() then return end
   clearGate(m)
   if gate>=4 then slow(m,.6,6) end
@@ -117,6 +119,33 @@ local function openGate(f,session,gate,current)
    costHP(hp,hp.MaxHealth*fractions[gate])
   end
  end)
+end
+local function nunchaku(p,m,start,bonus,finish,current)
+ m:SetAttribute("GuyNunchakuStart",start)
+ m:SetAttribute("GuyNunchakuBonus",bonus)
+ m:SetAttribute("GuyNunchakuUntil",finish)
+ Stats.RecalculateStats(p)
+ task.delay(math.max(0,finish-clock()),function()
+  if current() and m:GetAttribute("GuyNunchakuStart")==start then
+   m:SetAttribute("GuyNunchakuBonus",nil)
+   m:SetAttribute("GuyNunchakuUntil",nil)
+   Stats.RecalculateStats(p)
+  end
+ end)
+end
+function Guy.Capture(_,m)
+ return {gate=m:GetAttribute("GuyGate"),finish=m:GetAttribute("GuyGateUntil"),advance=m:GetAttribute("GuyAdvanceUntil"),
+  steps=m:GetAttribute("GuySteps"),start=m:GetAttribute("GuyNunchakuStart"),bonus=m:GetAttribute("GuyNunchakuBonus"),
+  untilAt=m:GetAttribute("GuyNunchakuUntil"),passive=passiveReady[m]}
+end
+function Guy.Resume(p,f,saved)
+ local m=f.character
+ local epoch=generation
+ local function current() return generation==epoch and p.Character==m and Damage.CanAct(m) end
+ active[m]=f.humanoid.Died:Once(function() clear(m) end)
+ passiveReady[m]=saved.passive
+ if saved.gate and saved.finish>clock() then openGate(f,Resource.Get(p),saved.gate,current,saved) end
+ if saved.bonus and saved.untilAt and saved.untilAt>clock() then nunchaku(p,m,saved.start,saved.bonus,saved.untilAt,current) end
 end
 local function valid(m,enemy)
  local kind=enemy:GetAttribute("EntityKind")
@@ -232,12 +261,7 @@ function Guy.TryCast(player,id,now,target,bot)
   end
  end
  if id=="GuyNunchaku" then
-  m:SetAttribute("GuyNunchakuStart",now)
-  m:SetAttribute("GuyNunchakuBonus",.05+.05*rank)
-  Stats.RecalculateStats(player)
-  task.delay(({15,16,17,18,20})[rank],function()
-   if current() and m:GetAttribute("GuyNunchakuStart")==now then m:SetAttribute("GuyNunchakuBonus",nil);Stats.RecalculateStats(player) end
-  end)
+  nunchaku(player,m,now,.05+.05*rank,now+({15,16,17,18,20})[rank],current)
  elseif id=="GuyNingame" then
   task.delay(.45,function()
    if allowed() then Ningame.spawn(m,player,rank,current) end
@@ -386,6 +410,8 @@ function Guy.Start()
    m:SetAttribute("GuyFlurryUntil",now+2)
   end
  end)
- Players.PlayerRemoving:Connect(function(p) if p.Character then clear(p.Character) end end)
+ local function releasePlayer(p: Player) if p.Character then clear(p.Character) end end
+ -- Give the match its snapshot before removing player-owned state.
+ Players.PlayerRemoving:Connect(function(player) task.defer(releasePlayer, player) end)
 end
 return Guy

@@ -327,6 +327,7 @@ function HUD.Start()
  local hovered: number?=nil
  local pressed:InputObject?=nil
  local held=false
+ local holdAt=math.huge
  local lastArena=false
  local rarity=numberLabel(panel,"GearGrade",0,0,136,18,14)
  rarity.Position=UDim2.new(1,-140,0,78)
@@ -374,18 +375,20 @@ function HUD.Start()
   slot.MouseLeave:Connect(function() if hovered==index then hovered=nil end end)
   table.insert(inventory,{frame=slot,name=name,key=key,count=count,rim=rim,id=nil})
   local hit=shopButton(slot,function()
-   if lastArena and Touch.enabled() and held then return end
+   if lastArena and Touch.enabled() and (held or (pressed and os.clock()>=holdAt)) then return end
    if require(script.Parent.AbilityPointerInput).hudClick() then useSlot(index,true) end
   end)
   if index==1 then
    hit.InputBegan:Connect(function(input)
     if input.UserInputType~=Enum.UserInputType.Touch then return end
-    held=false;pressed=input
-    task.delay(.35,function()
-     if pressed==input and lastArena then held=true end
-    end)
+    if pressed then return end
+    held=false;pressed=input;holdAt=os.clock()+.35
    end)
-   hit.InputEnded:Connect(function(input) if input==pressed then pressed=nil end end)
+   hit.InputEnded:Connect(function(input)
+    if input~=pressed then return end
+    held=lastArena and os.clock()>=holdAt
+    pressed,holdAt=nil,math.huge
+   end)
   end
  end
  require(script.Parent.AbilityFamilyController).Start(panel)
@@ -393,10 +396,22 @@ function HUD.Start()
  local setAttackReserved,updateInfo=bindLayout(gui,panel,player,foxTrack,scale)
  local lastTouch:boolean?=nil
  local match=game.ReplicatedStorage:WaitForChild("SurvivalState")
+ require(script.Parent.RoundController).Watch(function()
+  setOpen(false)
+  hovered,pressed,held,lastTouch,holdAt=nil,nil,false,nil,math.huge
+  hover.Visible,rarity.Visible=false,false
+  View.updatePortrait(portrait,nil)
+  for _,slot in inventory do
+   slot.id,slot.frame.Visible=nil,false
+   Overlay.update(slot.frame,0,0)
+   local icon=slot.frame:FindFirstChild("Icon")
+   if icon then icon:Destroy() end
+  end
+ end)
  local nextUpdate=0
  RunService.Heartbeat:Connect(function()
   local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.1
-  gui.Enabled=not player:GetAttribute("InVillage")
+  gui.Enabled=not player:GetAttribute("InVillage") and match:GetAttribute("Phase")=="InProgress"
   if not gui.Enabled then return end
   local camera=workspace.CurrentCamera
   local touch=Touch.enabled()
@@ -551,6 +566,7 @@ function HUD.Start()
    Overlay.update(slot.frame,math.max(personal,shared)-now,active or passive or (if spec and personal>=shared then spec.Cooldown else Items.ThrowInterval))
   end
   lastTouch=touch;lastArena=arenaMode
+  if pressed and lastArena and os.clock()>=holdAt then held=true end
   local focus=if touch and arenaMode and held and pressed then inventory[1] elseif not touch and hovered and available() and not statsPanel.Visible then inventory[hovered] else nil
   hover.Visible=focus~=nil
   if focus then

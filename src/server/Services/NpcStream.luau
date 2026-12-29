@@ -106,6 +106,17 @@ local function send(p: Player, v: Viewer, now: number)
  flush()
  v.sequence=seq
 end
+function Stream.reset()
+ -- Retire all subscriptions reliably, without reusing tokens or sequence
+ -- numbers. Late motion packets from an older round must stay obsolete.
+ table.clear(actors)
+ table.clear(live)
+ nextAt=0
+ for p,v in viewers do
+  v.nextFar=0
+  if p.Parent==Players and next(v.known) then send(p,v,workspace:GetServerTimeNow()) end
+ end
+end
 function Stream.update(now: number)
  if now<nextAt then return end
  nextAt=now+1/12

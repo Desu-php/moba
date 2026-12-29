@@ -3,6 +3,7 @@
 export type Context = {cooldown: number?, arenaCombatUntil: number?, level: number, rank: number, hagoromo: boolean, alive: boolean,
  fullKurama: boolean, kuramaCooldown: boolean, sageRemaining: number, sageAuraPresent: boolean}
 export type Balance = {chakra: number, cooldownAt: number}
+export type Paused = {rank: number, dashAt: number, drainLeft: number}
 export type Active = {id: number, rank: number, nextDrainAt: number, dashAt: number,
  dashReady: boolean, cancelPresent: boolean, buffPresent: boolean}
 export type State = {chakra: number, clock: number, nextResourceAt: number, cooldownAt: number,
@@ -126,6 +127,22 @@ function M.configure(config: Config)
   s.active={id=s.serial,rank=c.rank,nextDrainAt=s.clock+1,dashAt=s.clock+config.DashDelay,
    dashReady=false,cancelPresent=true,buffPresent=true}
   return true,"Accepted",{{kind="Entered",id=s.serial,rank=c.rank},{kind="ChakraChanged",amount=-config.EntryCost}}
+ end
+ -- The old body has no active drain while disconnected. Preserve the
+ -- fraction left to the next tick, but let the dash deadline elapse.
+ function D.pause(s: State): Paused?
+  local a=s.active
+  if s.closed or not a or not a.cancelPresent or not a.buffPresent then return nil end
+  return {rank=a.rank,dashAt=a.dashAt,drainLeft=math.clamp(a.nextDrainAt-s.clock,0,1)}
+ end
+ function D.resume(s: State,c: Context,paused: Paused): number?
+  local rank=paused.rank
+  if s.closed or s.active or s.chakra<=0 or not valid(c) or not c.alive or c.fullKurama
+   or rank<1 or rank>c.rank or c.level<config.MinimumLevels[rank] or (rank==3 and not c.hagoromo) then return nil end
+  s.serial+=1
+  s.active={id=s.serial,rank=rank,nextDrainAt=s.clock+paused.drainLeft,dashAt=paused.dashAt,
+   dashReady=paused.dashAt<=s.clock,cancelPresent=true,buffPresent=true}
+  return s.serial
  end
  -- Pass the active id captured by the runtime; late callbacks cannot affect a newer cast.
  function D.cancel(s: State, id: number): boolean

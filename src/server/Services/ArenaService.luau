@@ -1,5 +1,5 @@
 --!strict
--- One match per server. Uses the regular damage ledger, roster and match clock.
+-- One active Arena at a time. clear() releases the board and restores the scene.
 local Players=game:GetService("Players")
 local Http=game:GetService("HttpService")
 local Shared=game.ReplicatedStorage.Shared
@@ -30,6 +30,9 @@ local pickup:Vector3?=nil
 local buff=0
 local dirty=false
 local running=false
+local restoreMana:(Model,number)->boolean
+local refreshSpeed:(Model)->()
+local resetCooldowns:(Player)->()
 local function point(i:number,n:number,r:number):Vector3
  local a=2*math.pi*i/n
  return origin+Vector3.new(math.cos(a)*r,0,math.sin(a)*r)
@@ -56,6 +59,9 @@ end
 function Arena.clear()
  if loot then loot.close();loot=nil end
  running=false
+ dirty=false
+ target=nil
+ pickup=nil
  table.clear(board)
  table.clear(bots)
  table.clear(hits)
@@ -82,7 +88,9 @@ local function wall(folder:Folder,frame:CFrame,size:Vector3)
  p.Size=size
  p.Parent=folder
 end
-function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player},progress:any,stats:any,effects:any)
+function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player},progress:any,stats:any,effects:any,
+ speed:(Model)->(),reset:(Player)->())
+ restoreMana,refreshSpeed,resetCooldowns=effects.restore,speed,reset
  world,state=map,replica
  local count=(workspace:GetAttribute("TrainingSize") or #participants)::number
  radius=A.radius(count)
@@ -93,7 +101,7 @@ function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player},p
  running=true
  for _,name in {"Bases","Decorations","Ground"} do
   local part=map:FindFirstChild(name)
-  if part then table.insert(saved,part);part.Parent=game.ServerStorage end
+  if part then table.insert(saved,part);part.Parent=game:GetService("ServerStorage") end
  end
  local stadium=Instance.new("Folder")
  stadium.Name="Ground"
@@ -120,7 +128,7 @@ function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player},p
  map:SetAttribute("BattlefieldReady",true)
  state:SetAttribute("ArenaEnds",deadline)
  state:SetAttribute("ScrollAt",scrollAt)
- table.sort(participants,function(a,b) return a.UserId<b.UserId end)
+ table.sort(participants,function(a:Player,b:Player) return a.UserId<b.UserId end)
  for i,p in participants do
   board[p.UserId]=row(p.UserId,p.DisplayName,tostring(p:GetAttribute("HeroId")),i)
  end
@@ -129,7 +137,25 @@ function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player},p
 end
 function Arena.restore(p:Player,profile:any)
  local row=board[p.UserId]
- if row then profile.TotalKills=row.k;profile.TotalDeaths=row.d;profile.Assists=row.a end
+ if row then profile.TotalKills=row.k;profile.TotalDeaths=row.d;profile.Assists=row.a;dirty=true end
+end
+-- Include departed participants and bots in the final report, without
+-- admitting either one into the active roster or the rematch vote.
+function Arena.standings():string
+ local list,departed={},{}
+ for id, entry in board do
+  if bots[id] or Players:GetPlayerByUserId(id) then
+   table.insert(list,entry)
+  else
+   local row=table.clone(entry)
+   row.departed=true
+   table.insert(departed,row)
+  end
+ end
+ A.rank(list)
+ A.rank(departed)
+ for _, entry in departed do table.insert(list,entry) end
+ return Http:JSONEncode(list)
 end
 local function place(id:number,m:Model,initial:boolean)
  local row=board[id]
@@ -178,9 +204,9 @@ function Arena.hit(attacker:Model,victim:Model,amount:number,blocked:number,now:
  local model=participant(owner.id)
  if model then
   model:SetAttribute("ArenaShield",nil)
-  if (model:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then model:SetAttribute("ArenaCombat",now+A.Rest) end
+  if ((model:GetAttribute("ArenaCombat") :: number?) or 0)<now+A.Rest-.2 then model:SetAttribute("ArenaCombat",now+A.Rest) end
  end
- if (victim:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then victim:SetAttribute("ArenaCombat",now+A.Rest) end
+ if ((victim:GetAttribute("ArenaCombat") :: number?) or 0)<now+A.Rest-.2 then victim:SetAttribute("ArenaCombat",now+A.Rest) end
  owner.damage+=amount
  row.absorbed+=math.max(0,blocked)
  local recent=hits[victim] or {}
@@ -194,7 +220,7 @@ local function heal(model:Model?,hp:number,mana:number)
  if not m or not h then return end
  h.Health=math.min(h.MaxHealth,h.Health+h.MaxHealth*hp*Gear.healing(m,workspace:GetServerTimeNow()))
  if mana>0 then
-  require(script.Parent.EquipmentEffects).restore(m,((m:GetAttribute("MaxMana") or 0)::number)*mana)
+  restoreMana(m,((m:GetAttribute("MaxMana") or 0)::number)*mana)
  end
 end
 function Arena.death(event:any,plan:any,_recipients:{[number]:Player})
@@ -268,9 +294,9 @@ function Arena.step(now:number):boolean
   local p=if bot then nil else Players:GetPlayerByUserId(id)
   local m,h,root=alive(if bot then bot.model elseif p then p.Character else nil)
   if not m or not h or not root then continue end
-  if m:GetAttribute("ArenaBuff") and (m:GetAttribute("ArenaBuffUntil") or 0)<=now then
+  if m:GetAttribute("ArenaBuff") and ((m:GetAttribute("ArenaBuffUntil") :: number?) or 0)<=now then
    m:SetAttribute("ArenaBuff",nil)
-   require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
+   refreshSpeed(m)
   end
   if m:GetAttribute("ObitoRealm") or m:GetAttribute("KakashiDimension") then continue end
   local delta=(root.Position-origin)*Vector3.new(1,0,1)
@@ -281,7 +307,7 @@ function Arena.step(now:number):boolean
   if deadline-now<=A.Final and delta.Magnitude>zone then
    h.Health=math.max(0,h.Health-h.MaxHealth*.09*dt)
    m:SetAttribute("ArenaCombat",now+A.Rest)
-  elseif (m:GetAttribute("ArenaCombat") or 0)<=now and h.Health<h.MaxHealth then
+  elseif ((m:GetAttribute("ArenaCombat") :: number?) or 0)<=now and h.Health<h.MaxHealth then
    heal(m,.03*dt,0)
   end
   if h.Health>0 then
@@ -293,7 +319,7 @@ function Arena.step(now:number):boolean
    -- Claim first so a single scroll cannot refresh two overlapping heroes.
    schedule(scrollAt)
    if buff==A.RefreshScroll then
-    if p then require(script.Parent.AbilityService).ResetCooldowns(p)
+    if p then resetCooldowns(p)
     else
      for key in m:GetAttributes() do
       if key:sub(1,6)=="Ready_" then m:SetAttribute(key,nil) end
@@ -305,25 +331,29 @@ function Arena.step(now:number):boolean
    else
     m:SetAttribute("ArenaBuff",buff)
     m:SetAttribute("ArenaBuffUntil",now+A.PickupTime)
-    require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
+    refreshSpeed(m)
    end
   end
  end
  if dirty and now>=nextPublish then nextPublish=now+.5;publish() end
  return false
 end
-function Arena.finish(match:any)
+function Arena.stop(now:number)
+ if not running then return end
  running=false
- loot.close()
+ loot.close(now)
+end
+function Arena.finish(match:any)
+ Arena.stop(deadline)
  local id=publish()
  match.phase="Finished"
  match.finishedAt=deadline
  match.winner=if id then A.team(id) else nil
 end
-function Arena.leave(p:Player)
+function Arena.leave(p:Player,position:Vector3?)
  if running and loot then
   local m=p.Character
-  loot.drop(p.UserId,workspace:GetServerTimeNow(),if m then m:GetPivot().Position else origin)
+  loot.drop(p.UserId,workspace:GetServerTimeNow(),position or (if m then m:GetPivot().Position else origin))
  end
  dirty=true
 end

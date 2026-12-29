@@ -115,6 +115,39 @@ function S.IsLocked(p: Player): boolean
  local r=records[p]; local model=if r then r.model else nil
  return r~=nil and model~=nil and r.state.epoch==epoch() and model==p.Character and model:GetAttribute("LifeId")==r.state.life and Form.isLocked(r.state)
 end
+local function applyForm(r:Record,fighter:Fighters.Fighter,model:Model,expiresAt:number)
+ r.applied=true
+ applyBody(r,fighter)
+ local m=Form.modifier()
+ Stats.SetLayer(model,"NarutoKurama",{health=m.health,armor=m.armor,attack=m.attack,speed=Units.toStuds(m.speedWarcraft)})
+ model:SetAttribute("KuramaActive",true); model:SetAttribute("KuramaLocked",true)
+ model:SetAttribute("KuramaCastId",r.state.serial); model:SetAttribute("KuramaExpiresAt",expiresAt)
+ model:SetAttribute("Ready_KuramaForm",r.state.cooldownAt); model:SetAttribute("KuramaPolicy",Form.Policy.Retention)
+ local v=Instance.new("Highlight"); v.Name="NarutoKuramaAura"; v.Archivable=false; v.Adornee=model
+ v.FillColor=Color3.fromRGB(255,202,70); v.OutlineColor=Color3.fromRGB(255,237,146); v.FillTransparency=1;v.OutlineTransparency=.45
+ v.DepthMode=Enum.HighlightDepthMode.Occluded; v.Parent=model; r.visual=v
+end
+function S.Capture(p:Player):Form.Cast?
+ local r=records[p]
+ local cast=r and r.state.active
+ if not cast or not cast.buff then return nil end
+ local copy=table.clone(cast)
+ copy.proc=nil
+ return copy
+end
+function S.Resume(p:Player,cast:Form.Cast?)
+ local now=workspace:GetServerTimeNow()
+ local r=record(p,now)
+ local fighter=if p.Character then Fighters.Get(p.Character) else nil
+ if not fighter or not cast or cast.expiresAt<=now or r.applied then return end
+ r.state.serial=cast.id
+ r.state.active=cast
+ applyForm(r,fighter,fighter.character,cast.expiresAt)
+ if cast.threeHead then
+  Stats.SetLayer(fighter.character,"NarutoKuramaThreeHead",{health=0,armor=10,attack=80,speed=0})
+  fighter.character:SetAttribute("KuramaThreeHeadActive",true)
+ end
+end
 function S.TryCast(p: Player,request: number,now: number,target: any): (boolean,string)
  local h=hooks; if not h then return false,"Unavailable" end
  if target~=nil then return false,"Malformed" end
@@ -131,16 +164,7 @@ function S.TryCast(p: Player,request: number,now: number,target: any): (boolean,
  -- Resource owner and policy application are synchronous; no client debit/attributes are accepted.
  if not h.spend(p,cost) then r.state=before; return false,"Chakra" end
  r.state.cooldownAt=Arena.deadline(model,now,r.state.cooldownAt)
- r.applied=true
- applyBody(r,fighter)
- local m=Form.modifier()
- Stats.SetLayer(model,"NarutoKurama",{health=m.health,armor=m.armor,attack=m.attack,speed=Units.toStuds(m.speedWarcraft)})
- model:SetAttribute("KuramaActive",true); model:SetAttribute("KuramaLocked",true)
- model:SetAttribute("KuramaCastId",r.state.serial); model:SetAttribute("KuramaExpiresAt",now+Form.Duration)
- model:SetAttribute("Ready_KuramaForm",r.state.cooldownAt); model:SetAttribute("KuramaPolicy",Form.Policy.Retention)
- local v=Instance.new("Highlight"); v.Name="NarutoKuramaAura"; v.Archivable=false; v.Adornee=model
- v.FillColor=Color3.fromRGB(255,202,70); v.OutlineColor=Color3.fromRGB(255,237,146); v.FillTransparency=1;v.OutlineTransparency=.45
- v.DepthMode=Enum.HighlightDepthMode.Occluded; v.Parent=model; r.visual=v
+ applyForm(r,fighter,model,now+Form.Duration)
  return true,"Accepted"
 end
 -- Attack intent with an admitted target, before landed M1 damage. Structures may be initial targets.

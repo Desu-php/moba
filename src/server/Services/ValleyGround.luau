@@ -37,7 +37,8 @@ end
 -- spawns. Reuse the spatial index's position pass, with no new event loop.
 local function recover(model: Model, root: BasePart)
 	local floor = active
-	if not floor then return end
+	-- The village can still have visitors while the match is running.
+	if not floor or model:GetAttribute("CombatDisabled") or root.CollisionGroup == "VillageVisitors" then return end
 	local origin = floor.Position
 	local p = root.Position-origin
 	if p.Y >= -1 and Plan.contains(p.X,p.Z)
@@ -53,6 +54,16 @@ local function recover(model: Model, root: BasePart)
 	local destination = Vector3.new(landing.X,math.max(landing.Y,root.Position.Y),landing.Z)
 	model:PivotTo(model:GetPivot() + (destination-root.Position))
 	root.AssemblyLinearVelocity = Vector3.zero
+end
+
+function Ground.Suspend()
+	active = nil
+	Grid.setBoundary(nil)
+end
+
+function Ground.Resume(ground: Folder)
+	active = ground:FindFirstChild("Arena") :: BasePart
+	Grid.setBoundary(recover)
 end
 
 function Ground.Build(ground: Folder)
@@ -89,13 +100,9 @@ function Ground.Build(ground: Folder)
 		stone.Parent = ground
 	end
 	Scenery.Valley(assert(ground.Parent))
-	active = floor
-	Grid.setBoundary(recover)
+	Ground.Resume(ground)
 	floor.Destroying:Once(function()
-		if active == floor then
-			active = nil
-			Grid.setBoundary(nil)
-		end
+		if active == floor then Ground.Suspend() end
 	end)
 end
 

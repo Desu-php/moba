@@ -96,6 +96,28 @@ local function form(s:any,value:number,untilAt:number)
  local f=Fighters.GetOrCreate(s.model);if f then Fighters.SetAttackProfile(f,if value>=3 then "SasukeSusanoo" else "Sasuke") end
  publish(s)
 end
+function Service.Capture(player:Player,model:Model):any
+ local s=sessions[player]
+ if not s or s.model~=model then return nil end
+ return {mode=s.mode,form=s.form,formUntil=s.formUntil,beasts=s.beasts,used=table.clone(s.used),ready=table.clone(s.ready),
+  katanaUntil=s.katanaUntil,katanaProcAt=s.katanaProcAt,amenoBonusUntil=s.amenoBonusUntil}
+end
+function Service.Resume(player:Player,f:Fighters.Fighter,saved:any)
+ local s=session(player)
+ for id,deadline in saved.ready do
+  if deadline>clock() then s.ready[id]=math.max(s.ready[id] or 0,deadline) end
+ end
+ s.mode,s.beasts=saved.mode,saved.beasts
+ s.amenoBonusUntil=saved.amenoBonusUntil
+ if saved.katanaUntil>clock() then
+  s.katanaUntil,s.katanaProcAt=saved.katanaUntil,saved.katanaProcAt
+  f.character:SetAttribute("SasukeKatanaUntil",s.katanaUntil)
+ end
+ if saved.form>0 and (saved.formUntil==0 or saved.formUntil>clock()) then
+  s.used=saved.used
+  form(s,saved.form,saved.formUntil)
+ else publish(s) end
+end
 local function off(s:any)
  Enton.Cancel(s);s.amaterasuComboUntil=0
  Advanced.Cancel(s);s.amenoTarget=nil;s.amenoBonusUntil=0
@@ -465,7 +487,9 @@ function Service.Start()
  local function add(item:Instance) if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then actors[item.Parent]=item end end
  for _,item in workspace:GetDescendants() do add(item) end
  workspace.DescendantAdded:Connect(add);workspace.DescendantRemoving:Connect(function(item) if item:IsA("Humanoid") and item.Parent and item.Parent:IsA("Model") then actors[item.Parent]=nil end end)
- Players.PlayerRemoving:Connect(function(player) sessions[player]=nil end)
+ local function releasePlayer(player: Player) sessions[player]=nil end
+ -- Give the match its snapshot before removing player-owned state.
+ Players.PlayerRemoving:Connect(function(player) task.defer(releasePlayer, player) end)
  -- On-hit procs: a swing that misses, or is dodged by a blink, grants none.
  Combat.AttackLanded.Event:Connect(function(f:Fighters.Fighter,target:Model?)
   local p=f.player;local s=if p then sessions[p] else nil

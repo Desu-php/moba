@@ -2,7 +2,7 @@
 -- Round-scoped roster aggregate. Roblox Players, attributes and phase timing
 -- belong to adapters; this module owns membership, capacity and readiness.
 local Battlefields = require("../Config/Battlefields")
-export type Member = { teamId: string, connected: boolean, slot: number, arrival: number }
+export type Member = { teamId: string, connected: boolean, slot: number, arrival: number, expires: number? }
 export type State = {
 	order: { string }, capacity: number, locked: boolean, mode: string,
 	members: { [number]: Member }, slots: { [number]: number }, arrivals: number,
@@ -35,11 +35,13 @@ function Roster.teamOf(state: State, userId: number): string?
 	return if member and member.connected then member.teamId else nil
 end
 
-function Roster.join(state: State, userId: number): string?
+function Roster.join(state: State, userId: number, now: number?): string?
 	-- Studio uses negative synthetic IDs; require integers, not positivity.
 	assert(userId > -math.huge and userId < math.huge and userId % 1 == 0, "User ID must be a finite integer")
 	local member = state.members[userId]
 	if member then
+		if not member.connected and (not now or not member.expires or now >= member.expires) then return nil end
+		member.expires = nil
 		member.connected = true
 		return member.teamId
 	end
@@ -58,21 +60,47 @@ function Roster.join(state: State, userId: number): string?
 	end
 	if selected then
 		state.arrivals += 1
-		state.members[userId] = { teamId = selected, connected = true, slot = slot, arrival = state.arrivals }
+		state.members[userId] = { teamId = selected, connected = true, slot = slot, arrival = state.arrivals, expires = nil }
 		state.slots[slot] = userId
 	end
 	return selected
 end
 
-function Roster.leave(state: State, userId: number, releaseSeat: boolean?)
+function Roster.leave(state: State, userId: number, expires: number?)
 	local member = state.members[userId]
-	if not member then return end
-	if state.locked and not releaseSeat then
-		member.connected = false
+	if not member or not member.connected then return end
+	if state.locked and expires then
+		member.connected, member.expires = false, expires
 	else
 		state.slots[member.slot] = nil
 		state.members[userId] = nil
 	end
+end
+
+-- Does the last absent opponent still have a valid seat? A teammate's
+-- reservation must never extend the other side's window.
+function Roster.opposition(state: State, now: number, training: boolean): (boolean, number?, string?)
+	local side: string? = nil
+	for user, member in state.members do
+		if member.connected then
+			local id = if state.mode == "Arena" then "Arena_" .. user else member.teamId
+			if training or (side and side ~= id) then return true, nil, nil end
+			side = id
+		end
+	end
+	local deadline: number? = nil
+	for _, member in state.members do
+		if member.expires and member.expires > now and (state.mode == "Arena" or member.teamId ~= side) then
+			deadline = math.max(deadline or 0, member.expires)
+		end
+	end
+	return false, deadline, side
+end
+
+function Roster.full(state: State, expected: number, training: boolean): boolean
+	if not state.locked or expected ~= Roster.connectedCount(state) then return false end
+	if training then return expected == 1 end
+	return expected >= 2 and expected % 2 == 0 and Roster.ready(state, expected / #state.order)
 end
 
 function Roster.host(state: State): number?
@@ -97,7 +125,7 @@ function Roster.setMode(state: State, userId: number, mode: unknown): boolean
 end
 
 function Roster.lock(state: State)
-	-- A disconnected slot remains reserved to its owner until the next round.
+	-- Only a still-valid reservation can admit a disconnected owner.
 	-- A fresh aggregate is created at reset; no in-match replacement or switching.
 	state.locked = true
 end

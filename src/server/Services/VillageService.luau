@@ -4,6 +4,8 @@ local Physics = game:GetService("PhysicsService")
 local Run = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.VillageLobby)
+local Directory = require(script.Parent.RejoinDirectory)
+local Sizes = require(Shared.Config.MatchSizes)
 local Transport = require(script.Parent.LobbyTransport)
 local CrossServer = require(script.Parent.CrossServerQueue)
 local Queue = require(Shared.Game.VillageQueue)
@@ -94,17 +96,56 @@ local function failed(player: Player)
 	set(player,"QueueMessage","Не удалось перейти на сервер")
 end
 
-local function returnGroup(group: {Player})
+local function returnGroup(group: {Player}, intent: any?)
 	for _, p in group do
 		p:SetAttribute("QueueStatus","Departing")
 		freeze(p,true)
 	end
-	Transport.returnToVillage(group,failed)
+	Transport.returnToVillage(group,failed,intent)
+end
+
+local function offer(p: Player)
+	if Run:IsStudio() then return end
+	task.spawn(function()
+		local route = Directory.lookup(p)
+		if not route then
+			-- Joining a village can race the old server's PlayerRemoving write.
+			task.wait(2)
+			if p.Parent == Players and p:GetAttribute("InVillage") then route = Directory.lookup(p) end
+		end
+		if route and p.Parent == Players and p:GetAttribute("InVillage") then
+			set(p,"RejoinMode",route.mode)
+			set(p,"RejoinEnds",route.expires)
+		end
+	end)
+end
+
+local function applyIntent(p: Player, intent: any)
+	if typeof(intent) ~= "table" then return end
+	if intent.action == "ChangeMode" then
+		set(p,"SuggestedMode",if intent.mode == "Arena" then "SingleLane" else "Arena")
+	elseif intent.action == "Search" and typeof(intent.mode) == "string" and typeof(intent.size) == "number"
+		and Sizes.valid(intent.mode,intent.size) then
+		set(p,"SearchAfterLoad",intent.mode)
+		set(p,"SearchSize",intent.size)
+	end
+end
+
+function Village.exit(player: Player, seat: number, intent: any)
+	player.RespawnLocation = entrances[seat]
+	clear(player)
+	set(player,"InVillage",true)
+	set(player,"ArrivalUsed",true)
+	if Run:IsStudio() then
+		applyIntent(player,intent)
+	else
+		returnGroup({player},intent)
+	end
 end
 
 function Village.enter(player: Player, seat: number)
 	player.RespawnLocation = entrances[seat]
-	clear(player)
+	if player:GetAttribute("QueueStatus") ~= "Departing" then clear(player) end
 	player:SetAttribute("InVillage",true)
 	if player:GetAttribute("ArrivalUsed") then return end
 	local mode, count, training, ticket = Transport.arrival(player)
@@ -121,7 +162,15 @@ function Village.enter(player: Player, seat: number)
 			return
 		end
 	end
-	if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then returnGroup({player}) end
+	if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
+		returnGroup({player})
+	else
+		local join = player:GetJoinData()
+		if join.SourceGameId == game.GameId and join.SourcePlaceId == game.PlaceId and typeof(join.TeleportData) == "table" then
+			applyIntent(player,(join.TeleportData :: any).intent)
+		end
+		offer(player)
+	end
 end
 
 function Village.place(player: Player, character: Model, entrance: SpawnLocation)
@@ -141,6 +190,7 @@ end
 
 function Village.lock(player: Player)
 	player:SetAttribute("InVillage", nil)
+	for _, key in {"RejoinMode","RejoinEnds","SuggestedMode","SearchAfterLoad","SearchSize"} do set(player,key,nil) end
 	clear(player)
 	freeze(player,true)
 end
@@ -180,6 +230,27 @@ function Village.attach(folder: Folder, startGroup: (string,{Player},number?)->(
 		set(player,"QueueCount",count)
 		set(player,"QueueMessage",message)
 	end)
+	local rejoin = Instance.new("RemoteEvent")
+	rejoin.Name = "Rejoin"
+	rejoin.OnServerEvent:Connect(function(p: Player)
+		if not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") or p:GetAttribute("RejoinBusy")
+			or ((p:GetAttribute("RejoinEnds") :: number?) or 0) <= workspace:GetServerTimeNow() then return end
+		set(p,"RejoinBusy",true)
+		local route = Directory.lookup(p)
+		if p.Parent ~= Players then return end
+		if not route or not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") then
+			set(p,"RejoinBusy",nil)
+			set(p,"RejoinEnds",nil)
+			return
+		end
+		freeze(p,true)
+		Transport.rejoin(p,route,function(player)
+			set(player,"RejoinBusy",nil)
+			set(player,"QueueMessage","Не удалось вернуться в матч")
+			freeze(player,false)
+		end)
+	end)
+	rejoin.Parent = lobby
 	local leave = Instance.new("RemoteEvent")
 	leave.Name = "Leave"
 	leave.OnServerEvent:Connect(function(player: Player)
@@ -213,19 +284,35 @@ function Village.update(now: number)
 			if p:GetAttribute("QueueStatus") == "Gathering" and readyRoot(p) then table.insert(ready,p) end
 		end
 		for _, p in ready do set(p,"QueueCount",#ready) end
-		if #ready == ticket.count and #players == ticket.count then
+		if #ready == ticket.count then
 			gathering = nil
 			launch(ticket.mode,ready,ticket.training)
 		elseif now >= ticket.deadline then
 			gathering = nil
-			Village.returnToHub()
+			-- Only participants who finished loading may continue searching.
+			for _, p in players do
+				local intent = if table.find(ready,p) and not ticket.training then
+					{action="Search",mode=ticket.mode,size=ticket.count} else nil
+				returnGroup({p},intent)
+			end
 		end
 		return
 	end
 	for _, p in players do
-		if not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") then continue end
+		if not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") or p:GetAttribute("RejoinBusy") then continue end
 		local root = readyRoot(p)
 		if not root or root.Anchored then continue end
+		local search = p:GetAttribute("SearchAfterLoad")
+		if search then
+			local size = p:GetAttribute("SearchSize") :: number
+			set(p,"SearchAfterLoad",nil)
+			set(p,"SearchSize",nil)
+			describe(p,search :: string,size,false)
+			freeze(p,true)
+			set(p,"QueueStatus","Searching")
+			if not queue:join(p,search :: string,size) then Village.release(p) end
+			continue
+		end
 		local point = root.Position - Config.Origin
 		for _, pad in Config.Pads do
 			local d = point - pad.Offset

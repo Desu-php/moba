@@ -220,3 +220,38 @@ do
  assert(g.a.Chakra(a)==3600);g.snapshots.a.life=2;assert(not g.a.CreditChakra(a,1))
  print("PASS KCM chakra credit: finite, positive, owner/life isolated")
 end
+do
+ local g=fixture()
+ local token=assert(g.a.Bind("a"))
+ assert(g.a.Enter(token))
+ g.time(.75);assert(g.a.Update(token))
+ local before=g.output[token.serial]
+ assert(g.a.Remove(token))
+ g.time(43);g.snapshots.a.life=2
+ local resumed=assert(g.a.Bind("a",true))
+ assert(g.a.ActiveRank(resumed)==2 and g.a.IsDashReady(resumed))
+ assert(g.a.Chakra(resumed)==before.chakra and g.output[resumed.serial].cooldownAt==before.cooldownAt)
+ assert(g.a.Bind("a",true)==resumed and g.applied[resumed.serial]==1 and g.effects[resumed.serial].Entered==1)
+ assert(not g.a.IsActive(assert(g.a.Bind("b",true))))
+ g.time(43.24);assert(g.a.Update(resumed) and g.a.Chakra(resumed)==before.chakra)
+ g.time(43.25);assert(g.a.Update(resumed) and g.a.Chakra(resumed)==before.chakra-Config.DrainPerSecond)
+ assert(g.a.Remove(resumed));g.snapshots.a.life=3
+ local respawn=assert(g.a.Bind("a"))
+ assert(not g.a.IsActive(respawn))
+ for _,scenario in {"cancel","rejected","reset","epoch","unlearned"} do
+  local test=fixture()
+  local original=assert(test.a.Bind("a"))
+  assert(test.a.Enter(original))
+  if scenario=="cancel" then assert(test.a.Cancel(original,1)) end
+  assert(test.a.Remove(original))
+  test.snapshots.a.life=2
+  if scenario=="reset" then assert(test.a.Reset()) end
+  if scenario=="rejected" then test.behavior.apply=false end
+  if scenario=="epoch" then test.snapshots.a.epoch=2 end
+  if scenario=="unlearned" then test.snapshots.a.context.rank=0 end
+  local nextLife=assert(test.a.Bind("a",true))
+  assert(not test.a.IsActive(nextLife),scenario)
+  if scenario=="rejected" then assert(test.removed[nextLife.serial]==1 and test.a.Chakra(nextLife)==400) end
+ end
+ print("PASS KCM reconnect: original form, dash, drain, chakra, cooldown, idempotence and rejection")
+end

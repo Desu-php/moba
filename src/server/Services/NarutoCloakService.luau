@@ -69,6 +69,12 @@ local function description(r:any,model:Model,center:Vector3):Domain.Target?
   distance=((fighter.root.Position-center)*Vector3.new(1,0,1)).Magnitude/Units.StudsPerWarcraftUnit}
 end
 function S.Start(h:any) hooks=h end
+function S.Resume(p:Player,deadline:number,cancelAt:number)
+ local r=record(p,workspace:GetServerTimeNow())
+ r.state.cooldownAt=deadline
+ r.state.cancelAt=cancelAt
+ publish(r)
+end
 function S.IsAbility(id:string):boolean return id=="ChakraCloak" or id=="ChakraCloakCancel" end
 function S.TryCast(p:Player,id:string,request:number,now:number,target:any):(boolean,string)
  if not S.IsAbility(id) then return false,"Unsupported" end

@@ -24,6 +24,7 @@ local Stream = require(script.Parent.NpcStream)
 local Grid = require(script.Parent.UnitGrid)
 local Stats = require(script.Parent.CharacterStatsService)
 local Fighters = require(script.Parent.FighterStateService)
+local Life = require(script.Parent.CombatLifeService)
 local Combat = require(script.Parent.CombatService)
 local Damage = require(script.Parent.DamageService)
 local Targets = require(script.Parent.AbilityTargetService)
@@ -57,6 +58,8 @@ end
 
 local function remove(b)
 	if b.model then
+		Grid.remove(b.model)
+		Life.Remove(b.model)
 		Fighters.Remove(b.model)
 		b.model:Destroy()
 		b.model, b.focus = nil, nil
@@ -87,6 +90,14 @@ local function spawnHero(b)
 	Stream.track(m,b.root,b.hp)
 end
 
+function Bots.results()
+	local rows = {}
+	for id, b in roster do
+		table.insert(rows, {id=id, name=b.model.Name, hero=b.spec.hero, teamId=b.team, profile=b.profile, gold=b.gold})
+	end
+	return rows
+end
+
 function Bots.stop()
 	for _, b in roster do
 		if b.panel then
@@ -99,7 +110,7 @@ function Bots.stop()
 	if folder then folder:Destroy(); folder=nil end
 end
 
-function Bots.start(mode, player)
+function Bots.start(mode: string, player: Player)
 	Bots.stop()
 	local state = Teams.GetState()
 	local count = workspace:GetAttribute("TrainingSize")
@@ -153,6 +164,10 @@ function Bots.grant(id, grant)
 	local b = roster[id]
 	if not b then return nil end
 	if not b.arena then
+		b.profile.TotalKills += grant.Kills
+		b.profile.TotalDeaths += grant.Deaths
+		b.profile.TotalMinionKills += grant.MinionKills
+		b.profile.Assists += grant.Assists
 		local purchased = purchase(b,grant.Gold)
 		local levels = Rules.addXP(b.profile,grant.XP)
 		if b.hp.Health>0 and (purchased or levels>0) then stats(b,false) end

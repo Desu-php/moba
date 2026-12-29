@@ -1,4 +1,6 @@
 --!strict
+-- Build tests/rounds.project.json, run Studio Server & Clients with two clients.
+-- Uses the real draft and arena deadlines. No shortened timer in production.
 assert(game:GetService("RunService"):IsStudio())
 local Players = game:GetService("Players")
 local Storage = game:GetService("ReplicatedStorage")
@@ -9,168 +11,324 @@ local Towers = require(Services.TowerService)
 local Bases = require(Services.BaseService)
 local Structures = require(Services.StructureService)
 local Damage = require(Services.DamageService)
-local Combat = require(Services.CombatService)
-local Ability = require(Services.AbilityService)
 local Clones = require(Services.NarutoSummonService)
+local Native = require(Services.NarutoAbilityService)
 local Spawner = require(Services.MinionSpawnerService)
 local AI = require(Services.MinionAIService)
+local Strike = require(Services.NpcStrike)
+local Jungle = require(Services.JungleService)
 local Progression = require(Services.HeroProgressionService)
 local Economy = require(Services.EconomyService)
-local Rewards = require(Services.RewardService)
-local driver = Instance.new("RemoteEvent"); driver.Name = "RoundTestDriver"; driver.Parent = Storage
-local responses: { [Player]: { id: number, data: any } } = {}
-driver.OnServerEvent:Connect(function(player: Player, id: number, data: any) responses[player] = { id = id, data = data } end)
-local count, commandId, finishes = 0, 0, 0
-local function check(name: string, value: boolean)
-	assert(value, "FAIL: " .. name); count += 1; print("[RoundTests] PASS: " .. name)
+local Config = require(Storage.Shared.Config.RoundConfig)
+local PreparationTime = require(Storage.Shared.Config.GameModeConfig).PreparationTime
+local Valley = require(Storage.Shared.Config.VillageLobby)
+local Progress = require(Storage.Shared.Config.ProgressionConfig)
+local Blade = require(Storage.Shared.Config.ItemConfig).Items.IronBlade
+local Tower = require(Storage.Shared.Config.TowerConfig)
+local Arena = require(Storage.Shared.Game.ArenaRules)
+
+local count, serial = 0, 0
+local replies: {[Player]: {id: number, data: any}} = {}
+local driver = Instance.new("RemoteEvent")
+driver.Name = "RoundTestDriver"
+driver.OnServerEvent:Connect(function(p: Player, id: number, data: any)
+	replies[p] = {id=id, data=data}
+end)
+driver.Parent = Storage
+local function check(message: string, value: any)
+	assert(value, message)
+	count += 1
+	print("[RoundTests] PASS "..message)
 end
-local function untilTrue(predicate: () -> boolean, seconds: number, message: string)
-	local deadline = os.clock() + seconds
-	repeat if predicate() then return end; task.wait(0.03) until os.clock() >= deadline
-	error(message)
+local function waitFor(message: string, timeout: number, ready: ()->any)
+	local deadline = os.clock() + timeout
+	repeat
+		if ready() then return end
+		task.wait(.05)
+	until os.clock() >= deadline
+	error("Timeout: "..message)
 end
-local function command(player: Player, mode: string, data: any?): any
-	commandId += 1; local id = commandId; driver:FireClient(player, id, mode, data)
-	untilTrue(function() return responses[player] ~= nil and responses[player].id == id end, 8, "No client response: " .. mode)
-	return responses[player].data
+local function command(p: Player, action: string, epoch: number, value: string?): any
+	serial += 1
+	driver:FireClient(p, serial, action, epoch, value)
+	waitFor(action, 10, function() return replies[p] and replies[p].id == serial end)
+	return replies[p].data
 end
-local function body(player: Player): (Model, Humanoid, BasePart)
-	local model = player.Character; assert(model)
-	local humanoid = model:FindFirstChildOfClass("Humanoid"); local root = model:FindFirstChild("HumanoidRootPart")
-	assert(humanoid and root and root:IsA("BasePart")); return model, humanoid, root
+local function visitor(p: Player): boolean
+	local m = p.Character
+	local root = m and m:FindFirstChild("HumanoidRootPart")
+	return p:GetAttribute("InVillage") == true and m ~= nil and m:GetAttribute("VillageVisitor") == true
+		and root ~= nil and root:IsA("BasePart") and not root.Anchored and Teams.IsSpawnReady(p)
 end
-local function arrange(player: Player, position: Vector3)
-	local model, _, root = body(player)
-	for _, child in model:GetChildren() do if child:IsA("ForceField") then child:Destroy() end end
-	root.Anchored = false; root:SetNetworkOwner(nil); root.AssemblyLinearVelocity = Vector3.zero
-	root.CFrame = CFrame.new(position)
+local function enter(p: Player, mode: string, x: number)
+	local pad = assert(Valley.Pads[mode.."2"])
+	assert(p.Character):PivotTo(CFrame.new(Valley.Origin + pad.Offset + Vector3.new(x,4,0)))
+end
+local function remotes(): number
+	local n = 0
+	for _, item in Storage:GetDescendants() do
+		if item:IsA("RemoteEvent") or item:IsA("UnreliableRemoteEvent") then n += 1 end
+	end
+	return n
 end
 local function connections(): number
-	local total = 0
-	for _, tower in Towers.GetAll() do total += #tower.connections end
-	return total
-end
-local ok, failure = xpcall(function()
-	print("[RoundTests] Waiting for 2 clients; single-match terminal policy...")
-	untilTrue(function() return #Players:GetPlayers() == 2 and Match.GetState() ~= nil end, 120, "Use Server & Clients with 2 clients")
-	local state = Match.GetState(); assert(state)
-	local map = workspace:WaitForChild("Map") :: Folder
-	local keep = Instance.new("Folder"); keep.Name = "UnmanagedRoundSentinel"; keep.Parent = map
-	local baselineRemotes = 0
-	for _, child in Storage:GetDescendants() do if child:IsA("RemoteEvent") then baselineRemotes += 1 end end
-	local baseConnection = Bases.Destroyed.Event:Connect(function() finishes += 1 end)
-	local mapCount: number? = nil
-	do local round = 1
-		untilTrue(function() return state.roundId == round and state.phase == "InProgress" end, 35, "Next round did not start")
-		local first: Player? = nil; local second: Player? = nil
-		for _, player in Players:GetPlayers() do if player:GetAttribute("TeamId") == "Blue" then first = player else second = player end end
-		assert(first and second); local blue, red = first :: Player, second :: Player
-		untilTrue(function()
-			for _, player in { blue, red } do
-				local model = player.Character
-				if not model or model:GetAttribute("RoundId") ~= round or model:GetAttribute("HeroAppearanceVersion") == nil then return false end
-			end
-			return true
-		end, 20, "New heroes not ready")
-		-- Isolate rewards and targeting, while using normal preparation/intermission timings.
-		state.nextWaveAt = workspace:GetServerTimeNow() + 10000
-		state.startedAt = workspace:GetServerTimeNow() + 10000; Rewards.Reset(); AI.Reset()
-		Match.Start(); Teams.Start(state, map); Bases.Start(map); Towers.Start(map); Spawner.Start(map); Ability.Start(); Combat.Start()
-		check("eighteen tower health subscriptions round " .. round, connections() == 18)
-		local remotes = 0; for _, child in Storage:GetDescendants() do if child:IsA("RemoteEvent") then remotes += 1 end end
-		check("no duplicate remotes", remotes == baselineRemotes)
-		check("unmanaged map content preserved", keep.Parent == map)
-		local descendants = #map:GetDescendants()
-		if not mapCount then mapCount = descendants end
-		check("map objects do not grow", descendants == mapCount)
-		check("eighteen living towers and shielded cores", Structures.Remaining("Blue") == 9 and Structures.Remaining("Red") == 9)
-		for _, base in Bases.GetAll() do check("core restored", base.humanoid.Health == base.humanoid.MaxHealth and not base.destroyed and base.root.CanCollide) end
-		for _, player in { blue, red } do
-			local profile = Progression.Get(player); assert(profile)
-			check("profile fully reset", profile.Level == 1 and profile.CurrentXP == 0 and next(profile.Owned) == nil
-				and profile.TotalKills == 0 and profile.TotalDeaths == 0 and profile.Assists == 0 and profile.TotalMinionKills == 0 and Economy.GetGold(player) == 100)
-			local ability = require(Services.NarutoAbilityService).Get(player); assert(ability)
-			check("cooldowns cleared", ability.q.active == nil and ability.q.cooldownAt == 0 and ability.clones.cooldownAt == 0)
-		end
-		local model = body(blue)
-		arrange(blue, Vector3.new(0, 36, 0)); arrange(red, Vector3.new(130, 36, 50))
-		check("summons cleared", Clones.GetCount() == 0)
-		arrange(blue, Vector3.new(0, 36, 0))
-		local npc = Spawner.Spawn("Red", "Mid", "Melee", 1); assert(npc)
-		local target = AI.GetAll()[npc]; target.root.Anchored = true; target.root.CFrame = CFrame.new(0, 36, -4)
-		local response = command(blue, "attack")
-		check("M1 works each round", response.accepted == true and target.humanoid.Health < target.humanoid.MaxHealth)
-		task.wait(1)
-		local hp = target.humanoid.Health
-		Progression.AddXP(blue, 450) -- Source rank-I Q eligibility; no timing shortcuts.
-  local learner=blue.Character :: Model
-  assert(require(Services.AbilityLearningService).HandleRequest(blue,1,learner,learner:GetAttribute("LifeId"),"Rasengan",state.roundId))
-  assert(require(Services.AbilityLearningService).HandleRequest(blue,2,learner,learner:GetAttribute("LifeId"),"ShadowClones",state.roundId))
-		response = command(blue, "cast", "Rasengan")
-		check("prepared Rasengan works each round", response.accepted == true and response.attack == true and target.humanoid.Health < hp)
-		Damage.Apply(model, target.humanoid, 9999); task.wait(0.15)
-		check("minion rewards work each round", (Progression.Get(blue) :: any).TotalMinionKills == 1)
-		Economy.AddGold(blue, 1000, "RoundTest")
-		command(blue, "buy")
-		check("shop works on the lane each round", (Progression.Get(blue) :: any).Owned.IronBlade == true)
-		Progression.AddXP(blue, 500); Progression.Increment(blue, "TotalKills")
-		arrange(blue, Vector3.new(0, 36, 0)); Ability.Reset()
-		local native = require(Services.NarutoAbilityService)
-		local summoned = native.TryCast(blue, "ShadowClones", round, workspace:GetServerTimeNow(), nil)
-		untilTrue(function() return Clones.GetCount() > 0 end, 2, "No source clones before boundary")
-		check("clones created before boundary", summoned and Clones.GetCount() > 0)
-		local gold = Economy.GetGold(blue)
-		local bounty = 0
-		for level=1,3 do for _, tower in Towers.GetAll() do
-			if tower.structure.teamId == "Red" and tower.structure.model:GetAttribute("TowerTier")==level then
-				check("tower lethal hit", Damage.Apply(model, tower.structure.humanoid, 9999) > 0)
-				bounty += 50
-				check("tower bounty exactly once", Economy.GetGold(blue) == gold + bounty and Damage.Apply(model, tower.structure.humanoid, 9999) == 0)
-			end
-		end end
-		local base = Bases.Get("Red"); assert(base)
-		task.wait(.35); local preparing = command(blue, "prepare"); local active = native.Get(blue)
-		check("ability prepared near finish", preparing.accepted == true and active ~= nil and active.q.active ~= nil)
-		check("core damage after shields fall", Damage.Apply(model, base.humanoid, 9999) > 0)
-		untilTrue(function() return state.phase == "Finished" end, 2, "No result")
-		check("winner once", state.winner == "Blue" and state.roundId == round)
-		local stoppedAbility = require(Services.NarutoAbilityService).Get(blue); assert(stoppedAbility)
-		check("finish stops attacks and summons", not Damage.CanAct(model) and Clones.GetCount() == 0 and stoppedAbility.q.active == nil)
-		local finishingGold = Economy.GetGold(blue)
-		local epoch, finishedAt, wave = state.roundId, state.finishedAt, state.wave
-		local ending = command(blue, "status", "ПОБЕДА")
-		check("victory HUD retained", ending.phase == "Finished" and ending.guiCount == 3)
-		check("ten top hero portrait slots", ending.portraitSlots == 10)
-		check("lower HP and MP use real current/max values", ending.health ~= "" and ending.mana ~= "" and string.find(ending.health, "/", 1, true) ~= nil and string.find(ending.mana, "/", 1, true) ~= nil)
-		check("HUD has no round diagnostics or duplicate stats", not ending.debugText and not ending.duplicateStats)
-		check("winning side sees victory", ending.resultText == "ПОБЕДА")
-		Bases.Destroyed:Fire("Blue", epoch + 1)
-		check("foreign epoch core event ignored", state.winner == "Blue" and state.phase == "Finished")
-		Bases.Destroyed:Fire("Blue", epoch)
-		check("late same epoch core event ignored", state.winner == "Blue")
-		command(blue, "stale", epoch + 1)
-		check("foreign epoch requests rejected", Economy.GetGold(blue) == finishingGold and Clones.GetCount() == 0)
-		check("current epoch ability rejected after victory", not Ability.TryCast(blue, 999999, model, "ShadowClones"))
-		check("current epoch attack rejected after victory", Combat.TryAttack(blue, 999999, model) ~= "Started")
-		check("no damage after victory", Damage.Apply(model, base.humanoid, 9999) == 0)
-		task.wait(17) -- Exceeds the former result/intermission/preparation cycle.
-		check("match stays terminal beyond old restart deadline", state.phase == "Finished" and state.roundId == epoch and state.finishedAt == finishedAt and state.winner == "Blue")
-		check("no new wave or economy after victory", state.wave == wave and Economy.GetGold(blue) == finishingGold)
-		check("destroyed structures remain destroyed", Structures.Remaining("Red") == 0 and base.humanoid.Health == 0)
-		check("winner character not reset", blue.Character == model and model.Parent ~= nil)
-		check("loser does not respawn", red.Character == nil or (red.Character:FindFirstChildOfClass("Humanoid") :: Humanoid).Health <= 0)
-		local endingAgain = command(red, "status", "ПОРАЖЕНИЕ")
-		check("client effects cleared and result retained", endingAgain.effects == 0 and endingAgain.phase == "Finished")
-		check("losing side sees defeat", endingAgain.resultText == "ПОРАЖЕНИЕ")
-		local abilityRemote = Storage:FindFirstChild("HeroAbility") :: RemoteEvent
-		abilityRemote:FireClient(blue, { kind = "RasenganFinish", position = model:GetPivot().Position, roundId = epoch })
-		task.wait(.1)
-		check("late same epoch visual ignored after victory", command(blue, "status").effects == 0)
+	local n = 0
+	for _, tower in Towers.GetAll() do
+		for _, connection in tower.connections do if connection.Connected then n += 1 end end
 	end
-	check("one real destruction plus injected notifications", finishes == 3)
-	baseConnection:Disconnect(); keep:Destroy()
+	return n
+end
+
+local test = game:GetService("StudioTestService")
+local disconnect = test:GetTestArgs()=="RoundLeave"
+local checkDraftExit = test:GetTestArgs()=="RoundSeries"
+
+local function run()
+	waitFor("two clients", 120, function()
+		local all = Players:GetPlayers()
+		return #all == 2 and replies[all[1]] and replies[all[2]] and Match.GetState()
+	end)
+	local state = assert(Match.GetState())
+	local replica = Storage:WaitForChild("SurvivalState")
+	local map = workspace:WaitForChild("Map")
+	local players = Players:GetPlayers()
+	local a, b = players[1], players[2]
+	local keep = Instance.new("Folder")
+	keep.Name, keep.Parent = "UnmanagedRoundSentinel", map
+	local remoteCount, geometry = remotes(), nil :: number?
+	local oldCores: {Humanoid} = {}
+	local oldTowers: {Humanoid} = {}
+	local function village()
+		waitFor("both avatars back in Konoha", Config.ResultsSeconds + 35, function()
+			return state.phase == "WaitingForPlayers" and visitor(a) and visitor(b)
+		end)
+		check("no old battlefield in village", not map:GetAttribute("BattlefieldReady")
+			and not workspace:FindFirstChild("JungleCamps") and not workspace:FindFirstChild("BaseGuards")
+			and not workspace:FindFirstChild("TrainingBots") and not replica:FindFirstChild("ArenaLoot"))
+	end
+	village()
+	if disconnect then
+		assert(game:GetService("RunService"):IsStudio() and game.PlaceId==0 and a.UserId<0 and b.UserId<0, "Local simulated users only")
+		enter(a, "SingleLane", -1.5)
+		enter(b, "SingleLane", 1.5)
+		waitFor("draft", 40, function() return state.phase=="SelectingHeroes" and replica:GetAttribute("DraftEnds") end)
+		command(a,"Confirm",1,"Neji")
+		command(b,"Confirm",1,"Sasuke")
+		waitFor("start",30,function() return state.phase=="InProgress" end)
+		command(b,"Buy",1)
+		waitFor("purchase",4,function()return Progression.Get(b).Owned.IronBlade end)
+		local m=assert(b.Character)
+		local id=b.UserId
+		local side=a:GetAttribute("TeamId")
+		local hp=assert(m:FindFirstChildOfClass("Humanoid"))
+		waitFor("spawn protection",8,function()return not m:FindFirstChildOfClass("ForceField") end)
+		m:PivotTo(CFrame.new(require(Storage.Shared.Config.MapConfig).Origin+Vector3.new(0,4,0)))
+		check("lethal hit", Damage.Apply(assert(a.Character),hp,100000,"Pure")>0)
+		waitFor("death",4,function()return Progression.Get(b).TotalDeaths==1 and b:GetAttribute("RespawnAt") end)
+		local deadline=b:GetAttribute("RespawnAt")
+		local gold=Economy.GetGold(b)
+		local start=workspace:GetServerTimeNow()
+		b:Kick("End synthetic opponent session for local reconnect test")
+		waitFor("disconnect",10,function() return b.Parent==nil and replica:GetAttribute("OpponentEnds") end)
+		local limit=replica:GetAttribute("OpponentEnds") :: number
+		check("real reservation",limit-start>=Config.ReconnectSeconds-.05 and limit-start<Config.ReconnectSeconds+10)
+		local ticket=assert(Teams.Snapshot(id),"missing snapshot")
+		check("death preserved",ticket.respawnAt==deadline and ticket.profile.TotalDeaths==1)
+		check("purchase preserved",ticket.gold==gold and ticket.profile.Owned.IronBlade)
+		check("missing opponent blocks attacks",not Damage.CanAct(a.Character))
+		local roster=require(Storage.Shared.Game.MatchRoster)
+		check("foreign user cannot join",not roster.join(Teams.Roster(),1234567,workspace:GetServerTimeNow()))
+		waitFor("forfeit",Config.ReconnectSeconds+8,function()return state.phase=="Finished" end)
+		check("waited full deadline",workspace:GetServerTimeNow()>=limit)
+		check("forfeit after combat",state.winner==side and replica:GetAttribute("FinishReason")=="Forfeit")
+		check("no incomplete replay",not replica:GetAttribute("ReplayAvailable"))
+		check("two entries",#replica.Results:GetChildren()==2)
+		command(a,"Village",1)
+		waitFor("back to village",12,function()return visitor(a) and state.roundId==2 end)
+		check("clean village",not Teams.Snapshot(id) and not replica:FindFirstChild("Results"))
+		keep:Destroy()
+		return
+	end
+	for index, mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
+		local arena = mode == "Arena"
+		if index ~= 2 then
+			enter(a, mode, -1.5)
+			enter(b, mode, 1.5)
+		end
+		waitFor("draft "..index, Config.LoadingSeconds+10, function()
+			return state.roundId == index and state.phase == "SelectingHeroes" and (replica:GetAttribute("DraftEnds") or 0) > 0
+		end)
+		check("fresh draft "..index, Teams.MatchMode() == mode and state.wave == 0 and not state.winner
+			and (replica:GetAttribute("ReplayVotes") or 0) == 0 and not a:GetAttribute("ReplayVoted")
+			and not a:GetAttribute("HeroChosenRound") and not b:GetAttribute("HeroChosenRound"))
+		local deadline = replica:GetAttribute("DraftEnds") :: number
+		local left = deadline - workspace:GetServerTimeNow()
+		check("server selection deadline "..index, left > 0 and left <= Config.DraftSeconds)
+		if index > 1 then
+			command(a, "Confirm", index-1, "Sasuke")
+			task.wait(.15)
+			check("old selection ignored", not a:GetAttribute("HeroChosenRound"))
+		end
+		command(a, "Confirm", index, "OrangeNinja")
+		command(b, if index == 1 then "Highlight" else "Confirm", index, "Sasuke")
+		if index == 1 then
+			waitFor("server highlight", 3, function() return b:GetAttribute("DraftHighlight") == "Sasuke" end)
+			check("highlight does not grant instant lock", b:GetAttribute("HeroChosenRound") == nil)
+		end
+		waitFor("combat "..index, Config.DraftSeconds+Config.LoadingSeconds+PreparationTime+10, function()
+			return state.phase == "InProgress"
+		end)
+		if index == 1 then check("auto-confirm at deadline", state.startedAt >= deadline) end
+		check("fresh roster and heroes "..index, a:GetAttribute("HeroId") == "OrangeNinja" and b:GetAttribute("HeroId") == "Sasuke"
+			and a:GetAttribute("HeroChosenRound") == index and b:GetAttribute("HeroChosenRound") == index
+			and Teams.IsEnemy(assert(a.Character),assert(b.Character)) and not workspace:GetAttribute("TrainingSize"))
+		-- The only match-local remote is ArenaLoot.Exchange.
+		check("stable remotes and scene "..index, remotes() == remoteCount + (if arena then 1 else 0) and workspace:FindFirstChild("Map") == map
+			and keep.Parent == map and map:GetAttribute("BattlefieldMode") == mode)
+		for _,p in players do
+			local profile = assert(Progression.Get(p))
+			check("fresh progression "..p.Name, profile.Level == (if arena then Progress.MaxLevel else Progress.StartingLevel)
+				and profile.CurrentXP == 0 and next(profile.Owned) == nil and profile.TotalKills == 0 and profile.TotalDeaths == 0
+				and profile.Assists == 0 and profile.TotalMinionKills == 0 and Economy.GetGold(p) == Progress.StartingGold)
+		end
+		check("no old summons or NPC swings", Clones.GetCount() == 0 and Strike.count() == 0 and AI.GetCount() == 0)
+		local model = assert(a.Character)
+		local enemy = b:GetAttribute("TeamId") :: string
+		if arena then
+			check("no Valley in Arena", connections() == 0 and not map:FindFirstChild("Towers")
+				and not map:FindFirstChild("ShinobiScenery") and not map:FindFirstChild("Jungle")
+				and not workspace:FindFirstChild("JungleCamps") and not workspace:FindFirstChild("BaseGuards")
+				and #Jungle.GetAll() == 0 and replica:FindFirstChild("ArenaLoot"))
+			task.wait(Arena.SpawnShield + .5)
+			local victim = assert(b.Character)
+			local hp = assert(victim:FindFirstChildOfClass("Humanoid"))
+			check("Arena lethal hit", Damage.Apply(model, hp, 100000, "Pure") > 0)
+			waitFor("Arena respawn", 30, function()
+				local body = b.Character
+				return body and body ~= victim and Teams.IsSpawnReady(b)
+			end)
+			check("one Arena kill and death", assert(Progression.Get(a)).TotalKills == 1 and assert(Progression.Get(b)).TotalDeaths == 1)
+			print("[RoundTests] Waiting for the normal Arena clock")
+			waitFor("Arena timer", Arena.Duration + 15, function() return state.phase == "Finished" end)
+			check("Arena clock ended normally", math.abs(state.finishedAt-state.startedAt-Arena.Duration) < 2)
+		else
+			local guards = workspace:FindFirstChild("BaseGuards")
+			check("one Valley battlefield", map:GetAttribute("StageRoundId") == index and guards and #guards:GetChildren() == 4
+				and connections() == 2 and Structures.Remaining("Blue") == 1 and Structures.Remaining("Red") == 1
+				and #Jungle.GetAll() > 0 and not replica:FindFirstChild("ArenaLoot") and not replica:GetAttribute("ArenaEnds"))
+			local descendants = #map:GetDescendants()
+			geometry = geometry or descendants
+			check("Valley object count stable", descendants == geometry)
+			for _,old in oldCores do check("no stale core humanoid", old.Parent == nil) end
+			for _,old in oldTowers do check("no stale tower humanoid", old.Parent == nil) end
+			table.clear(oldCores)
+			table.clear(oldTowers)
+			for _,base in Bases.GetAll() do
+				table.insert(oldCores, base.humanoid)
+				check("full core", not base.destroyed and base.humanoid.Health == base.humanoid.MaxHealth
+					and base.model:GetAttribute("RoundId") == index and base.root.CanCollide)
+			end
+			for _,tower in Towers.GetAll() do
+				local record = tower.structure
+				table.insert(oldTowers,record.humanoid)
+				check("full tower and no old missiles", record.humanoid.Health == record.humanoid.MaxHealth
+					and record.model:GetAttribute("RoundId") == index and #tower.flights == 0 and not tower.logic.destroyed)
+			end
+			local profile = assert(Progression.Get(a))
+			local session = assert(Native.Get(a))
+			check("fresh cooldowns and no old forest buffs", session.clones.cooldownAt == 0 and not workspace:GetAttribute("SiegeBlue")
+				and not workspace:GetAttribute("RenewalRed"))
+			workspace:SetAttribute("SiegeBlue", workspace:GetServerTimeNow()+120)
+			workspace:SetAttribute("RenewalRed", workspace:GetServerTimeNow()+120)
+			if index > 1 then
+				command(a, "Buy", index-1)
+				Bases.Destroyed:Fire(enemy, index-1)
+				task.wait(.2)
+				check("stale order and destruction ignored", state.phase == "InProgress" and not profile.Owned.IronBlade)
+			end
+			command(a, "Buy", index)
+			waitFor("shop purchase", 3, function() return profile.Owned.IronBlade end)
+			check("one debit after replayed request", Economy.GetGold(a) == Progress.StartingGold - Blade.Cost)
+			local unit = assert(Spawner.Spawn(enemy,"Mid","Melee",1))
+			local hp = assert(unit:FindFirstChildOfClass("Humanoid"))
+			check("fresh wave can spawn", unit:GetAttribute("RoundId") == index and Damage.Apply(model,hp,100000,"Pure") > 0)
+			waitFor("one minion reward", 3, function() return profile.TotalMinionKills == 1 end)
+			check("same minion cannot pay twice", Damage.Apply(model,hp,100000,"Pure") == 0 and profile.TotalMinionKills == 1)
+			Progression.AddXP(a, 500)
+			local cast, why = Native.TryCast(a, "ShadowClones", index, workspace:GetServerTimeNow(), nil)
+			check("summon before finish "..tostring(why), cast)
+			waitFor("live clones", 4, function() return Clones.GetCount() > 0 end)
+			local core = assert(Bases.Get(enemy))
+			check("protected core", Damage.Apply(model,core.humanoid,100000,"Pure") == 0)
+			local tower = assert(Structures.FrontTower(enemy, "Mid"))
+			local gold = Economy.GetGold(a)
+			check("tower bounty paid once", Damage.Apply(model,tower.humanoid,100000,"Pure") > 0
+				and Damage.Apply(model,tower.humanoid,100000,"Pure") == 0 and Economy.GetGold(a) == gold + Tower.TeamGold)
+			check("core lethal hit", Damage.Apply(model,core.humanoid,100000,"Pure") > 0)
+			waitFor("Valley finish", 5, function() return state.phase == "Finished" end)
+			check("Valley victory", state.winner == a:GetAttribute("TeamId") and not Damage.CanAct(model))
+		end
+
+		waitFor("result rows", 4, function()
+			local results = replica:FindFirstChild("Results")
+			return results and #results:GetChildren() == 2
+		end)
+		check("no stale clones or attacks at finish", Strike.count() == 0 and Clones.GetCount() == 0)
+		local first, second = command(a, "Inspect", index), command(b, "Inspect", index)
+		check("one complete results panel per client", first.visible and second.visible and first.copies == 1 and second.copies == 1
+			and first.complete and second.complete and (arena or first.title == "ПОБЕДА" and second.title == "ПОРАЖЕНИЕ"))
+		check("replay offered to both", replica:GetAttribute("ReplayRequired") == 2 and replica:GetAttribute("ReplayAvailable") == true)
+		local stamp = state.finishedAt
+		local balance = Economy.GetGold(a)
+		command(a, "Replay", index-1)
+		task.wait(.2)
+		check("foreign replay discarded", (replica:GetAttribute("ReplayVotes") or 0) == 0)
+		command(a, "Replay", index)
+		command(a, "Replay", index)
+		waitFor("one vote", 2, function() return replica:GetAttribute("ReplayVotes") == 1 end)
+		check("no duplicate vote, finish, or passive income", state.phase == "Finished" and state.finishedAt == stamp
+			and state.roundId == index and Economy.GetGold(a) == balance)
+		if index == 1 then
+			command(b, "Replay", index)
+		elseif index == 4 then
+			village()
+			check("automatic return after results", workspace:GetServerTimeNow() >= stamp + Config.ResultsSeconds)
+		else
+			command(b, "ChangeMode", index)
+			waitFor("individual return", 15, function() return b:GetAttribute("InVillage") end)
+			check("other player retains results", not a:GetAttribute("InVillage") and state.phase == "Finished")
+			command(a, "Village", index)
+			village()
+		end
+	end
+	check("four full rounds without a rejoin", state.roundId == 5 and #Players:GetPlayers() == 2 and remotes() == remoteCount)
+	if checkDraftExit then
+		assert(game:GetService("RunService"):IsStudio() and game.PlaceId==0 and a.UserId<0 and b.UserId<0, "Local simulated users only")
+		enter(a, "SingleLane", -1.5)
+		enter(b, "SingleLane", 1.5)
+		waitFor("fifth draft", 40, function() return state.phase=="SelectingHeroes" and replica:GetAttribute("DraftEnds") end)
+		command(a,"Confirm",5,"Neji")
+		waitFor("choice",5,function()return a:GetAttribute("HeroChosenRound")==5 end)
+		b:Kick("Local test of departure during selection")
+		waitFor("incomplete draft cancelled",12,function() return state.phase=="Finished" end)
+		check("no unbalanced match",state.startedAt==0 and not state.winner and replica:GetAttribute("FinishReason")=="Cancelled")
+		check("no awards or vote",not replica:GetAttribute("ReplayAvailable") and #replica.Results:GetChildren()==0)
+		command(a,"Search",5)
+		waitFor("search again",20,function() return a:GetAttribute("QueueStatus")=="Searching" end)
+		check("same queue",a:GetAttribute("QueueMode")=="SingleLane" and a:GetAttribute("QueueSize")==2 and state.roundId==6)
+	end
+	keep:Destroy()
+end
+local ok, failure = xpcall(run, function(message) return debug.traceback(tostring(message), 2) end)
+driver:Destroy()
+if ok then
 	workspace:SetAttribute("RoundTestsPassed", count)
-	print("[RoundTests] ALL PASS: " .. count .. " terminal match checks")
-	return "passed"
-end, function(message) return debug.traceback(tostring(message), 2) end)
-if not ok then workspace:SetAttribute("RoundTestsFailed", tostring(failure)); warn("[RoundTests] FAILED after " .. count .. ": " .. tostring(failure)) end
+	print("[RoundTests] ALL PASS: "..count..(if disconnect then " departure checks" else " Valley, Valley, Arena, Valley checks"))
+else
+	workspace:SetAttribute("RoundTestsFailed", tostring(failure))
+	warn("[RoundTests] FAILED after "..count..": "..tostring(failure))
+end
+
+if disconnect or checkDraftExit or test:GetTestArgs() == "RoundTests" then
+	test:EndTest(if ok then "PASS "..count else "FAIL "..count.." "..tostring(failure))
+end

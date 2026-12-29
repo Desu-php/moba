@@ -37,12 +37,13 @@ local function snapshot(owner: string): Adapter.Snapshot?
  if not model or not profile or not fighter then return nil end
  local match=Teams.GetState(); local left,aura=h.sage(p)
  if left<=0 then r.sageEntryBlocked=false end
- local live=Damage.CanAct(model)
+ local live=Damage.CanAct(model)==true
  -- nil keeps the lane rules. An arena player who has not fought yet starts at rest.
- local combatUntil=if model:GetAttribute("Arena")==true then model:GetAttribute("ArenaCombat") or 0 else nil
+ local deadline=model:GetAttribute("ArenaCombat")
+ local combatUntil=if model:GetAttribute("Arena")==true then (if typeof(deadline)=="number" then deadline else 0) else nil
  return {life=(model:GetAttribute("LifeId") or 0) :: number,epoch=round(),eligible=p.Parent==Players and p:GetAttribute("HeroId")=="OrangeNinja"
   and match~=nil and match.phase=="InProgress" and Teams.IsParticipant(p),
-  canCast=live and Fighters.CanStartAbility(fighter)
+  canCast=live and Fighters.CanStartAbility(fighter)==true
    and not fighter.root.Anchored and not h.busy(p),
   arenaHitAt=if combatUntil and combatUntil>0 then combatUntil-Arena.Rest else nil,
   context={cooldown=Arena.cooldown(model,Config.Cooldown),level=profile.Level,rank=math.min(Config.PlayableMaxRank,profile.Learned.KCM or 0),hagoromo=r.hagoromo.granted,alive=live,
@@ -150,8 +151,12 @@ local function refresh(p: Player): Record?
   if not ok then models[r.token]=nil; r.token=nil end
  end
  if not r.token and alive then
-  local token=runtime.Bind(tostring(p.UserId))
-  if token then r.token=token; r.model=model; if model then models[token]=model end; runtime.Update(token) end
+  local token=runtime.Bind(tostring(p.UserId),model~=nil and model:GetAttribute("ResumeKcm")==true)
+  if token then
+   r.token=token; r.model=model
+   if model then models[token]=model; model:SetAttribute("ResumeKcm",nil) end
+   runtime.Update(token)
+  end
  end
  if model then
   model:SetAttribute("Ready_KcmDash",r.dash.cooldownAt); model:SetAttribute("HagoromoUnlocked",r.hagoromo.granted)
@@ -274,6 +279,12 @@ function S.ResetCooldowns(p: Player)
  if not r then return end
  r.dash.cooldownAt=0
  if runtime and r.token then runtime.ResetCooldown(r.token) end
+end
+-- The adapter retains Kurama chakra and KCM's deadline by owner + epoch.
+-- Dash recovery lives in the per-Player controller, outside that balance.
+function S.Resume(p:Player,dashAt:number)
+ local r=record(p)
+ r.dash.cooldownAt=dashAt
 end
 function S.StudioRefill(p: Player)
  if not game:GetService("RunService"):IsStudio() then return end

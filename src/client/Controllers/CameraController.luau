@@ -194,7 +194,7 @@ local function beginDrag(input: InputObject, processed: boolean)
 	if not touch and (not travel or input.UserInputType ~= Enum.UserInputType.MouseButton1) then return end
 	if drag or mapHeld or not canPan() or not Pointer.worldClick(processed, input.Position) then return end
 	local point = position(input)
-	drag = {owner=input, start=point, last=point, moved=false, touch=touch, view=travel}
+	drag = {owner=input, start=point, last=point, moved=false, touch=touch, view=travel} :: Drag
 end
 
 local function moveDrag(g: Drag, point: Vector2)
@@ -600,7 +600,7 @@ function Controller.Start()
 	local outline = Instance.new("UIStroke"); outline.Thickness = 1.5; outline.Color = Color3.fromRGB(17,25,32); outline.Parent = dot
 	gui.Parent = player:WaitForChild("PlayerGui"); feedback = dot
 	Input.InputBegan:Connect(beginDrag)
-	Input.InputChanged:Connect(function(input)
+	Input.InputChanged:Connect(function(input:InputObject)
 		local g = drag
 		if g and (input == g.owner or (not g.touch and input.UserInputType == Enum.UserInputType.MouseMovement)) then
 			moveDrag(g, position(input))
@@ -612,6 +612,13 @@ function Controller.Start()
 	Input.WindowFocusReleased:Connect(function() focused = false; releasePan() end)
 	Input.WindowFocused:Connect(function() focused = true end)
 	player.CharacterRemoving:Connect(restore)
+	require(script.Parent.RoundController).Watch(function()
+		releasePan()
+		restoreParts(nil)
+		table.clear(rockTops)
+		table.clear(structures)
+		indexedMap=nil
+	end)
 	RunService:BindToRenderStep("CombatTacticalCamera", Enum.RenderPriority.Camera.Value + 1, render)
 end
 

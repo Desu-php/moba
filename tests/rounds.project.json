@@ -1,12 +1,12 @@
 {
  "name": "RoundTests",
  "tree": {
-    "Workspace": { "$attributes": { "SkipHeroSelection": true, "TestTeamCapacity": 5 } },
+    "Workspace": { "$attributes": { "SkipHeroSelection": false, "DeveloperSoloMode": false } },
   "$className": "DataModel",
   "ReplicatedStorage": { "Shared": { "$path": "../src/shared" } },
   "ServerScriptService": { "Server": { "$path": "../src/server" }, "RoundTests": { "$path": "rounds/Runner.server.luau" } },
   "StarterPlayer": {
-   "$properties": { "GameSettingsAvatar": "R15", "LoadCharacterAppearance": false },
+   "$properties": { "GameSettingsAvatar": "R15", "LoadCharacterAppearance": false, "DevComputerMovementMode": "Scriptable", "EnableMouseLockOption": false },
    "StarterPlayerScripts": { "Client": { "$path": "../src/client" }, "RoundDriver": { "$path": "rounds/Driver.client.luau" } }
   }
  }

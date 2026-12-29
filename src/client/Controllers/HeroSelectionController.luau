@@ -5,6 +5,7 @@ local Input = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Icons = require(script.Parent.HUDIcons)
 local Portraits = require(script.Parent.DraftPortraits)
+local Bots = require(RS.Shared.Game.TrainingRules).heroes
 local C = {}
 local started = false
 local heroes = {
@@ -42,6 +43,14 @@ function C.Start()
  end
  local event=RS:WaitForChild("HeroSelection") :: RemoteEvent
  local selected,shown=1,0
+ local epoch: number?=nil
+ local mountedAt=0
+ local highlighted=false
+ local function inDraft():boolean
+  return epoch~=nil and state:GetAttribute("RoundId")==epoch and state:GetAttribute("Phase")=="SelectingHeroes"
+   and not player:GetAttribute("Spectating") and not player:GetAttribute("InVillage")
+   and player:GetAttribute("HeroChosenRound")~=epoch
+ end
  local requestAt: number?=nil
  local errorText,errorUntil="",0
  local gui=Instance.new("ScreenGui");gui.Name="HeroSelection";gui.ResetOnSpawn=false;gui.DisplayOrder=30
@@ -120,8 +129,10 @@ function C.Start()
   tag.TextXAlignment=Enum.TextXAlignment.Center;tag.BackgroundColor3=Color3.fromRGB(18,24,36)
   tag.TextColor3=hero.color;tag.ZIndex=5
   card.Activated:Connect(function()
-   if player:GetAttribute("HeroChosenRound")==state:GetAttribute("RoundId") or requestAt then return end
-   selected=index;errorUntil=0
+   if not inDraft() or requestAt then return end
+   -- Only an intentional activation counts. Drawing the initial portrait must not opt an AFK player in.
+   selected=index;errorUntil=0;highlighted=true
+   event:FireServer(hero.id,epoch,"Highlight")
   end)
   table.insert(cards,{button=card,stroke=stroke,tag=tag})
  end
@@ -160,11 +171,11 @@ function C.Start()
  layout()
  Input:GetPropertyChangedSignal("PreferredInput"):Connect(layout)
  confirm.Activated:Connect(function()
-  local phase=state:GetAttribute("Phase")
-  if requestAt or player:GetAttribute("Spectating")==true or player:GetAttribute("HeroChosenRound")==state:GetAttribute("RoundId") or phase~="SelectingHeroes" then return end
-  requestAt=os.clock();errorUntil=0;event:FireServer(heroes[selected].id)
+  if requestAt or not inDraft() then return end
+  requestAt=os.clock();errorUntil=0;event:FireServer(heroes[selected].id,epoch,"Confirm")
  end)
- event.OnClientEvent:Connect(function(ok:boolean,message:string)
+ event.OnClientEvent:Connect(function(ok:boolean,message:string,roundId:number)
+  if roundId~=epoch or state:GetAttribute("RoundId")~=epoch then return end
   requestAt=nil;if not ok then errorText=message;errorUntil=os.clock()+4 end
  end)
  local function update()
@@ -172,16 +183,30 @@ function C.Start()
   local visible=lobby:GetAttribute("Started")==true and not player:GetAttribute("InVillage") and (phase=="WaitingForPlayers" or phase=="SelectingHeroes" or phase=="Preparing")
   backdrop.Visible=visible
   if player:GetAttribute("HeroSelectionOpen")~=visible then player:SetAttribute("HeroSelectionOpen",visible) end
-  if not visible then return end
+  local roundId=state:GetAttribute("RoundId") :: number?
+  if epoch~=roundId or not visible then
+   epoch=roundId
+   selected,shown,requestAt,errorUntil=1,0,nil,0
+   mountedAt,highlighted=0,false
+   if not visible then return end
+  end
   if touch then
    scale.Scale=math.max(.1,math.min(1.75,gui.AbsoluteSize.X/688,gui.AbsoluteSize.Y/320))
   else
    local camera=workspace.CurrentCamera
    if camera then scale.Scale=math.max(.1,math.min(1,(camera.ViewportSize.X-32)/1374,(camera.ViewportSize.Y-32)/690)) end
   end
-  local roundId=state:GetAttribute("RoundId")
   local chosen=roundId~=nil and player:GetAttribute("HeroChosenRound")==roundId
   local spectator=player:GetAttribute("Spectating")==true
+  if inDraft() and player:GetAttribute("DraftReadyRound")~=epoch and os.clock()>=mountedAt then
+   mountedAt=os.clock()+1
+   event:FireServer(nil,roundId,"Ready")
+  end
+  if not highlighted and player:GetAttribute("DraftReadyRound")==epoch then
+   for index,hero in heroes do
+    if player:GetAttribute("DraftHighlight")==hero.id then selected,highlighted=index,true;break end
+   end
+  end
   if chosen then for index,hero in heroes do if hero.id==player:GetAttribute("HeroId") then selected=index end end end
   if requestAt and os.clock()-requestAt>8 then requestAt=nil;errorText="Ответ задерживается. Попробуй ещё раз.";errorUntil=os.clock()+4 end
   local hero=heroes[selected]
@@ -207,9 +232,12 @@ function C.Start()
    end
   end
   local arena=lobby:GetAttribute("Mode")=="Arena"
+  local size=workspace:GetAttribute("TrainingSize")
+  local bots=if typeof(size)=="number" then math.min(#Bots,size-1) else 0
+  mode.Text=if bots>0 then (if arena then "ТРЕНИРОВКА  ·  АРЕНА" else "ТРЕНИРОВКА  ·  ДОЛИНА") else "ВЫБОР ГЕРОЕВ"
   local count=0
   for _,slot in teams do
-   local title=slot.name.Parent:FindFirstChild("Team") :: TextLabel
+   local title=assert(slot.name.Parent):FindFirstChild("Team") :: TextLabel
    title.Text=if arena then (if slot.id=="Blue" then "КАЖДЫЙ ЗА СЕБЯ" else "10 МИН  ·  УР. 30") elseif slot.id=="Blue" then "АЛЬЯНС ШИНОБИ" else "АКАЦУКИ"
    local members,readyNames={},{}
    for _,candidate in Players:GetPlayers() do
@@ -226,13 +254,23 @@ function C.Start()
    slot.pick.Text=table.concat(readyNames,", ");slot.pick.TextWrapped=false;slot.pick.TextTruncate=Enum.TextTruncate.AtEnd
    slot.status.Text=if #members>0 then string.format("ВЫБРАЛИ ГЕРОЯ  %d / %d",#readyNames,#members) else ""
    slot.status.TextColor3=if #readyNames==#members then Color3.fromRGB(127,216,166) else muted
+   if bots>0 and #members==0 and player:GetAttribute("TeamId")~=slot.id then
+    local names={}
+    for index=1,bots do table.insert(names,Bots[index].name) end
+    slot.name.Text=if bots==1 then "Противник · бот" else "Противники · "..bots.." бота"
+    slot.pick.Text=table.concat(names,", ")
+    slot.status.Text="ТРЕНИРОВКА"
+   end
   end
-  phaseLabel.Text=string.format("ИГРОКОВ В МАТЧЕ  %d",count)
-  local canChoose=not chosen and not spectator and requestAt==nil and phase=="SelectingHeroes"
+  phaseLabel.Text=if bots>0 then "ТЫ И БОТЫ  ·  "..(count+bots) else string.format("ИГРОКОВ В МАТЧЕ  %d",count)
+  local canChoose=inDraft() and requestAt==nil
   confirm.Active=canChoose;confirm.Selectable=canChoose;confirm.AutoButtonColor=canChoose
   confirm.BackgroundColor3=if canChoose then hero.color else Color3.fromRGB(60,72,90)
   confirm.TextColor3=if canChoose then Color3.fromRGB(18,24,36) else Color3.fromRGB(208,218,232)
   heading.Text="ВЫБЕРИ СВОЕГО ШИНОБИ"
+  hint.Text="Выбор фиксируется до конца матча • Одинаковые герои разрешены"
+  hint.TextColor3=muted
+  notice.TextColor3=muted
   if phase=="Preparing" then
    local ends=state:GetAttribute("PreparationEnds")
    local seconds=math.max(0,math.ceil((if typeof(ends)=="number" then ends else 0)-workspace:GetServerTimeNow()))
@@ -244,7 +282,35 @@ function C.Start()
   else
    confirm.Text=if requestAt then "ПОДТВЕРЖДАЕМ…" else "ПОДТВЕРДИТЬ ВЫБОР";notice.Text="Выбери героя и подтверди готовность."
   end
-  if os.clock()<errorUntil then notice.Text=errorText end
+  if phase=="SelectingHeroes" then
+   local now=workspace:GetServerTimeNow()
+   local ends=state:GetAttribute("DraftEnds")
+   local loading=state:GetAttribute("LoadingEnds")
+   if typeof(ends)=="number" and ends>0 then
+    local seconds=math.max(0,math.ceil(ends-now))
+    local urgent=not chosen and seconds<=5
+    notice.TextColor3=if urgent then Color3.fromRGB(255,153,111) else Color3.fromRGB(246,206,136)
+    if seconds==0 then
+     confirm.Active,confirm.Selectable=false,false
+     notice.Text="Проверяем состав…"
+    elseif not spectator then
+     notice.Text=seconds.." с  ·  "..(if chosen then "Ждём остальных" elseif highlighted then "Автовыбор — "..hero.name else "Нажми на портрет или подтверди выбор")
+     if not chosen then
+      hint.Text=if highlighted then "Когда время выйдет, герой будет выбран автоматически." else "Без выбора ты вернёшься в деревню."
+      hint.TextColor3=if urgent then notice.TextColor3 else muted
+     end
+    end
+   elseif not spectator then
+    notice.Text="Игроки загружаются…"..(if typeof(loading)=="number" and loading>now then "  "..math.ceil(loading-now).." с" else "")
+   end
+  end
+  local returnAt=state:GetAttribute("OpponentEnds")
+  if typeof(returnAt)=="number" and returnAt>workspace:GetServerTimeNow() then
+   hint.Text="Ждём возвращения игрока  ·  "..math.ceil(returnAt-workspace:GetServerTimeNow()).." с"
+   hint.TextColor3=Color3.fromRGB(246,206,136)
+   if chosen then notice.Text="Состав неполный" end
+  end
+  if os.clock()<errorUntil then hint.Text=errorText;hint.TextColor3=Color3.fromRGB(255,153,111) end
  end
  update()
  local nextUpdate=0

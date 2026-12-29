@@ -434,6 +434,40 @@ function Service.TryCast(player: Player, id: string, requestId: number, now: num
 	end
 	return false, "Unsupported"
 end
+-- Cooldowns for these techniques belong to server-side state machines.
+-- Restoring only their Ready_* projection would let a new client recast.
+function Service.Resume(player:Player, windows:{[string]:number}, activeSage:Sage.Cast?)
+	local s = sessions[player]
+	local model = player.Character
+	if not s or not model or s.character ~= model then return end
+	local now = workspace:GetServerTimeNow()
+	s.q.cooldownAt = windows.Ready_Rasengan or 0
+	s.clones.cooldownAt = windows.Ready_ShadowClones or 0
+	s.sage.cooldownAt = windows.Ready_SageMode or 0
+	s.gama.cooldownAt = windows.Ready_Gamakichi or 0
+	s.meditationRecallAt = windows.Ready_MeditationRecall or 0
+	for _,id in {"SageRasenganStrike","ChoOdama","SageRasenshuriken","RasenRenShuriken","RasenshurikenThrow","PlanetaryRasengan","RasenRangan","RasenKyugan","Odama","Rasenshuriken"} do
+		s.variants.cooldowns[id] = windows["Ready_"..id]
+	end
+	local extra = Extra.Ready(player)
+	for name, deadline in windows do
+		if name:sub(1,6) == "Ready_" and Extra.IsAbility(name:sub(7)) then extra[name:sub(7)] = deadline end
+	end
+	Bomb.Resume(player, windows.Ready_KuramaBomb or 0, windows.Ready_KuramaHead or 0)
+	Kcm.Resume(player, windows.Ready_KcmDash or 0)
+	Cloak.Resume(player, windows.Ready_ChakraCloak or 0, windows.Ready_ChakraCloakCancel or 0)
+	if activeSage and activeSage.activated and activeSage.expiresAt > now then
+		local sage = table.clone(activeSage)
+		sage.life = s.life
+		s.sage.active = sage
+		s.sage.serial = sage.id
+		s.sageTechniquesReady = true
+		Kcm.SageActivated(player)
+		local m = assert(Sage.modifier(sage.rank))
+		Stats.SetLayer(model,"NarutoSage",{health=m.health,armor=m.armor,attack=m.attack,speed=Units.toStuds(m.speedWarcraft)})
+	end
+	publish(player,s,now)
+end
 function Service.Reset()
  for _,service in extraServices do service.Reset() end
 	Bomb.Reset(); Ranged.Reset(); Kcm.Reset()
@@ -616,7 +650,7 @@ function Service.Start()
  Summons.Visual.Event:Connect(function(message) Service.Visual:Fire(message) end)
  Gama.Visual.Event:Connect(function(message) Service.Visual:Fire(message) end)
 	Players.PlayerAdded:Connect(function(player) bind(player) end)
-	Players.PlayerRemoving:Connect(function(player)
+	local function releasePlayer(player: Player)
   for _,service in extraServices do service.Remove(player) end
 		Bomb.Remove(player); Ranged.Remove(player); Kcm.Remove(player)
 		local session = sessions[player]; if not session then return end
@@ -625,7 +659,9 @@ function Service.Start()
 		invalidate(player, session); Summons.ClearOwner(player)
 		for _, connection in session.connections do connection:Disconnect() end
 		sessions[player] = nil
-	end)
+	end
+	-- Give the match its snapshot before removing player-owned state.
+	Players.PlayerRemoving:Connect(function(player) task.defer(releasePlayer, player) end)
 	Progression.Changed.Event:Connect(function(player: Player, reason: string)
 		local session = sessions[player]; if not session then return end
 		if reason == "Reset" then session.pool = Resource.new(values(player), workspace:GetServerTimeNow()) end

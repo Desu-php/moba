@@ -4,13 +4,15 @@ local Teams = game:GetService("Teams")
 local Physics = game:GetService("PhysicsService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.GameModeConfig)
+local Windows = require(Shared.Config.RoundConfig)
 local Battlefields = require(Shared.Config.Battlefields)
 local HeroMovement = require(Shared.Combat.HeroMovement)
 local Rules = require(Shared.Game.MatchState)
 local Roster = require(Shared.Game.MatchRoster)
 local Pacing = require(Shared.Game.MatchPacingRules)
 local Mode = require(script.Parent.GameModeService)
-local Arena=require(script.Parent.ArenaService)
+type ArenaSpawn = (Player, Model, boolean) -> ()
+local arenaSpawn: ArenaSpawn
 local A=require(Shared.Game.ArenaRules)
 local TeamService = {}
 local neutral: { [Model]: boolean } = setmetatable({}, { __mode = "k" })
@@ -26,6 +28,34 @@ local lobby: Folder? = nil
 local expectedPlayers = 0
 function TeamService.ExpectedPlayers(): number return expectedPlayers end
 local Village = require(script.Parent.VillageService)
+local Directory = require(script.Parent.RejoinDirectory)
+type Recovery = {capture: (Player, number) -> any, restore: (Player, any, number) -> boolean}
+local recovery: Recovery
+function TeamService.BindRound(adapter: Recovery, placeArena: ArenaSpawn)
+	recovery, arenaSpawn = adapter, placeArena
+end
+local snapshots: {[number]: any} = {}
+
+function TeamService.Roster(): Roster.State return assert(roster) end
+
+function TeamService.Snapshot(user: number): any
+	return snapshots[user]
+end
+
+-- Snapshot synchronously, before this same handler detaches the seat.
+-- Profile and ability services defer cleanup until PlayerRemoving dispatch ends.
+function TeamService.Disconnect(player: Player)
+	local current, members = state, roster
+	if not current or not members or not Roster.teamOf(members,player.UserId)
+		or not members.locked or current.phase == "Finished" or not Mode.RequiresHeroSelection() then return end
+	if current.phase ~= "InProgress" and player:GetAttribute("HeroChosenRound") ~= current.roundId then return end
+	local expires = workspace:GetServerTimeNow() + Windows.ReconnectSeconds
+	if current.phase == "InProgress" then
+		snapshots[player.UserId] = recovery.capture(player,current.roundId)
+	end
+	Roster.leave(members,player.UserId,expires)
+	Directory.reserve(player.UserId,current.roundId,members.mode,expires)
+end
 
 local function publishLobby()
 	local members, remote = roster, lobby
@@ -127,7 +157,7 @@ end
 local function placeAtSpawn(player: Player, character: Model)
 	if Mode.Layout().id=="Arena" then
 		local root=character:FindFirstChild("HumanoidRootPart")
-		Arena.place(player,character,root~=nil and root:GetAttribute("LobbyFrozen")==true)
+		arenaSpawn(player,character,root~=nil and root:GetAttribute("LobbyFrozen")==true)
 		return
 	end
 	local respawn = player.RespawnLocation
@@ -209,7 +239,7 @@ local function characterAdded(player: Player, character: Model)
 			placeAtSpawn(player, character)
 			local frozen = Mode.RequiresHeroSelection() and current.phase ~= "InProgress"
 			if frozen then root.Anchored = true; root:SetAttribute("LobbyFrozen", true) end
-			character:SetAttribute("CombatDisabled", frozen)
+			character:SetAttribute("CombatDisabled", frozen or character:GetAttribute("Restoring") == true)
 		end
 		player:SetAttribute("HeroSpawnReady", true)
 		player:SetAttribute("RespawnAt", nil)
@@ -228,14 +258,37 @@ local function add(player: Player)
 	local current, arena = state, map
 	assert(current and arena)
 	player:SetAttribute("RoundId", current.roundId)
+	if not connections[player] then connections[player] = {
+		player.CharacterAdded:Connect(function(character) characterAdded(player, character) end),
+		player.CharacterRemoving:Connect(function()
+			player:SetAttribute("HeroSpawnReady", false)
+			if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
+			if descendants[player] then descendants[player]:Disconnect(); descendants[player] = nil end
+		end),
+	} end
 	local members = roster; assert(members)
-	local id: string? = if current.phase ~= "Finished" then Roster.join(members, player.UserId) else nil
+	local now = workspace:GetServerTimeNow()
+	local reconnect = members.locked and Mode.RequiresHeroSelection()
+	local allowed = not reconnect or Directory.accepts(player,current.roundId,now)
+	local snapshot = snapshots[player.UserId]
+	if reconnect and current.phase == "InProgress" and not snapshot then allowed = false end
+	local id: string? = if allowed and current.phase ~= "Finished" then Roster.join(members,player.UserId,now) else nil
 	if not id and Mode.RequiresHeroSelection() then
-		player:Kick(if members.locked then "Состав матча уже зафиксирован." else "В лобби нет открытых мест.")
+		-- A stale teleport, direct join or stranger never consumes a draft seat.
+		player:SetAttribute("Spectating",true)
+		player.Neutral = true
+		Village.exit(player,1,nil)
+		pending[player] = now
 		return
 	end
+	if reconnect then
+		-- A rematch does not process this arrival as a new cross-server ticket.
+		player:SetAttribute("ArrivalUsed",true)
+		Directory.release(player.UserId)
+		player:SetAttribute("DraftReadyRound",current.roundId)
+	end
 	publishLobby()
-	local eliminated = id ~= nil and not TeamService.IsActive(id)
+	local eliminated = id ~= nil and not TeamService.IsActive(id :: string)
 	if eliminated then id = nil end
 	syncCounts()
 	player.Neutral = true
@@ -253,7 +306,23 @@ local function add(player: Player)
 			player.RespawnLocation = spawn
 		end
 		if Mode.Layout().id=="Arena" then individual(player,current) end
-		pending[player] = workspace:GetServerTimeNow()
+		if reconnect and snapshot then
+			local restored = recovery.restore(player,snapshot,current.roundId)
+			if not restored then
+				Roster.leave(members,player.UserId)
+				syncCounts()
+				player:SetAttribute("Spectating",true)
+				player:SetAttribute("TeamId",nil)
+				Village.exit(player,1,nil)
+				pending[player] = now
+				return
+			end
+			snapshots[player.UserId] = nil
+			player:SetAttribute("RespawnAt",snapshot.respawnAt)
+			pending[player] = snapshot.respawnAt or now
+		else
+			pending[player] = now
+		end
 	else
 		-- Roblox permits clearing these object references; the API definitions omit nil.
 		player.Team = nil :: any; player.RespawnLocation = nil :: any
@@ -262,14 +331,6 @@ local function add(player: Player)
 		player:SetAttribute("Eliminated", eliminated)
 		invalidateCharacter(player)
 	end
-	if not connections[player] then connections[player] = {
-		player.CharacterAdded:Connect(function(character) characterAdded(player, character) end),
-		player.CharacterRemoving:Connect(function()
-			player:SetAttribute("HeroSpawnReady", false)
-			if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
-			if descendants[player] then descendants[player]:Disconnect(); descendants[player] = nil end
-		end),
-	} end
 	if player.Character then characterAdded(player, player.Character) end
 end
 -- A live destination receives only the group that stepped on this seal.
@@ -325,7 +386,9 @@ function TeamService.Eliminate(id: string)
 	end
 end
 function TeamService.Finish()
-	table.clear(pending)
+	for player in pending do
+		if not player:GetAttribute("InVillage") then pending[player] = nil end
+	end
 	for _, player in Players:GetPlayers() do
 		if player:GetAttribute("InVillage") then continue end
 		player:SetAttribute("RespawnAt", nil)
@@ -342,14 +405,22 @@ end
 local function spawnCharacter(player: Player)
 	if player:GetAttribute("InVillage") and player.UserId > 0 and not player:GetAttribute("QueueStatus") then
 		local ok, description = pcall(function() return Players:GetHumanoidDescriptionFromUserIdAsync(player.UserId) end)
-		if player.Parent ~= Players then return end
-		if ok and player:GetAttribute("InVillage") then
+		if player.Parent ~= Players or not player:GetAttribute("InVillage") then
+			if ok then description:Destroy() end
+			return
+		end
+		if ok then
 			local applied = pcall(function() player:LoadCharacterWithHumanoidDescriptionAsync(description) end)
 			description:Destroy()
 			if applied then return end
 		end
 	end
 	player:LoadCharacterAsync()
+end
+
+-- Player.Presence arrived after the repository's offline API definitions.
+function TeamService.Loaded(player: Player): boolean
+	return (player :: any).Presence == (Enum :: any).PlayerPresence.Connected
 end
 
 function TeamService.Update(now: number)
@@ -366,7 +437,7 @@ function TeamService.Update(now: number)
 	end
 	if lobby and not TeamService.LobbyStarted() and current.phase == "WaitingForPlayers" then Village.update(now) end
 	for player, due in pending do
-		if now >= due and not loading[player] then
+		if now >= due and not loading[player] and TeamService.Loaded(player) then
 			pending[player] = nil
 			if not canSpawn(player) then continue end
 			local epoch = current.roundId
@@ -402,21 +473,26 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 		team.Name = definition.Id; team.TeamColor = BrickColor.new(definition.Color); team.AutoAssignable = false
 		team.Parent = Teams; teams[definition.Id] = team
 	end
-	Players.PlayerAdded:Connect(add)
+	Players.PlayerAdded:Connect(function(player)
+		-- Roblox does not guarantee an ordering across service listeners.
+		-- Hero choice, stats, and the profile must be bound before we consume a ticket.
+		task.defer(function()
+			if player.Parent == Players and not connections[player] then add(player) end
+		end)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
+		TeamService.Disconnect(player)
 		if Mode.Layout().id=="Arena" then
-			Arena.leave(player)
 			local side=match.teams[A.team(player.UserId)]
 			if side then side.active=false end
 		end
 		local wasAssigned = roster ~= nil and Roster.teamOf(roster, player.UserId) ~= nil
 		if roster then
-			local reserve = match.phase == "InProgress" or player:GetAttribute("HeroChosenRound") == match.roundId
-			Roster.leave(roster, player.UserId, not reserve and Mode.RequiresHeroSelection())
-			if roster.locked and match.phase ~= "InProgress" and match.phase ~= "Finished" and Roster.connectedCount(roster) == 0 then
-				roster = Roster.new(match.order, Mode.TeamCapacity())
-				match.phase = "WaitingForPlayers"
-				match.preparationEnds = 0
+			-- Reserved members were detached by Disconnect before profile teardown.
+			if not Mode.RequiresHeroSelection() and match.phase == "InProgress" then
+				Roster.leave(roster,player.UserId,math.huge)
+			else
+				Roster.leave(roster,player.UserId)
 			end
 		end
 		publishLobby()
@@ -435,10 +511,32 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 		if player.Parent == Players then add(player) end
 	end
 end
+function TeamService.LeaveResults(player: Player, action: string)
+	local members = assert(roster)
+	local member = members.members[player.UserId]
+	if not member or not member.connected then return end
+	local mode, size = members.mode, expectedPlayers
+	Roster.leave(members,player.UserId)
+	player.Neutral = true
+	player:SetAttribute("Spectating",true)
+	player:SetAttribute("TeamId",nil)
+	player:SetAttribute("ReplayVoted",nil)
+	player:SetAttribute("HeroChosenRound",nil)
+	if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
+	if descendants[player] then descendants[player]:Disconnect(); descendants[player] = nil end
+	local character = player.Character
+	if character then character:Destroy(); player.Character = nil end
+	Village.exit(player,member.slot,{action=action,mode=mode,size=size})
+	pending[player] = workspace:GetServerTimeNow()
+	publishLobby()
+end
+
 function TeamService.Reset(roundId: number, replay: boolean?)
 	local current = state; assert(current and current.roundId == roundId)
 	if roundId <= resetRound then return end; resetRound = roundId
 	local previous=roster
+	local training = workspace:GetAttribute("TrainingSize") :: number?
+	table.clear(snapshots)
 	expectedPlayers = 0
 	workspace:SetAttribute("TrainingSize",nil)
 	local returning: {Player} = {}
@@ -460,18 +558,13 @@ function TeamService.Reset(roundId: number, replay: boolean?)
 		if character then character:SetAttribute("CombatDisabled", true); character:Destroy(); player.Character = nil end
 		player:SetAttribute("RoundId", roundId)
 		player:SetAttribute("HeroChosenRound",nil)
+		for _,key in {"DraftReadyRound","DraftHighlight","ReplayVoted","HeroSpawnReady"} do
+			player:SetAttribute(key,nil)
+		end
 		if replay and previous and Roster.teamOf(previous,player.UserId) then table.insert(returning,player) end
 		add(player)
 	end
-	if replay and #returning >= 2 then startGroup("Arena",returning,nil) end
-end
-function TeamService.Reopen()
-	local current = assert(state)
-	current.roundId += 1
-	current.phase = "WaitingForPlayers"
-	current.preparationEnds = 0
-	TeamService.Reset(current.roundId)
-	Village.returnToHub()
+	if replay and previous and #returning > 0 then startGroup(previous.mode,returning,training) end
 end
 function TeamService.Host():Player?
 	local id=if roster then Roster.host(roster) else nil

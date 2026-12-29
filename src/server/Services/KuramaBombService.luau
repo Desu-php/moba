@@ -100,6 +100,9 @@ function S.Update(now:number)
  end
 end
 function S.Remove(p:Player) finish(p);cooldowns[p]=nil end
+function S.Resume(p:Player,bomb:number,head:number)
+ cooldowns[p]={round=epoch(),at=bomb,head=head}
+end
 local function clearCooldown(p:Player)
  cooldowns[p]=nil
  if p.Character then p.Character:SetAttribute("Ready_KuramaBomb",0);p.Character:SetAttribute("Ready_KuramaHead",0) end

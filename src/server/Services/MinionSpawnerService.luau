@@ -19,6 +19,11 @@ type Wave = {
 	ids: {string}, kinds: {string}, slot: number, breached: {[string]: boolean},
 }
 local pending: Wave? = nil
+function Spawner.Reset()
+	pending = nil
+	table.clear(routes)
+	AI.Reset()
+end
 function Spawner.Start(arena: Folder)
 	if container then return end
 	map = arena

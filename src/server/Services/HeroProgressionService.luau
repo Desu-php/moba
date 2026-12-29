@@ -58,7 +58,6 @@ function Progression.ArenaLevel(player:Player)
  if not data then return end
  data.Level=Config.MaxLevel
  data.CurrentXP=0
- require(script.Parent.ArenaService).restore(player,data)
  Progression.Publish(player,true)
  local match=Teams.GetState()
  Progression.Changed:Fire(player,"Arena",0,if match then match.roundId else nil)
@@ -76,6 +75,12 @@ function Progression.ResetPlayer(player: Player)
 end
 function Progression.ResetMatch()
  for _, player in Players:GetPlayers() do Progression.ResetPlayer(player) end
+end
+function Progression.Restore(player: Player, profile: Logic.Profile, gold: number)
+ assert(folders[player], "Resume requires an initialized player")
+ records[player] = profile
+ Economy.Restore(player, gold)
+ Progression.Publish(player)
 end
 function Progression.AddXP(player: Player, amount: number): number
  local data = records[player]; if not data or not Economy.IsEligible(player) then return 0 end
@@ -131,10 +136,12 @@ function Progression.Start()
   player:GetAttributeChangedSignal("HeroId"):Connect(function() Progression.Publish(player) end)
  end
  Players.PlayerAdded:Connect(add)
- Players.PlayerRemoving:Connect(function(player)
+ local function releasePlayer(player: Player)
   records[player] = nil; Economy.Remove(player)
   if folders[player] then folders[player]:Destroy(); folders[player] = nil end
- end)
+ end
+ -- Give the match its snapshot before removing player-owned state.
+ Players.PlayerRemoving:Connect(function(player) task.defer(releasePlayer, player) end)
  for _, player in Players:GetPlayers() do add(player) end
 end
 return Progression

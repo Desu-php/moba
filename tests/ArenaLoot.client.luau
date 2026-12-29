@@ -25,8 +25,9 @@ for _,pair in {{"JoninVest","Mirror"},{"Mirror","JoninVest"}} do
 end
 repeat task.wait(.1) until state:GetAttribute("Phase")=="Finished"
 task.wait(1)
-assert(gui.Results.Podium.Visible and not workspace:FindFirstChild("LocalArtifacts"))
+local results=p.PlayerGui.MatchResults.Shade.Results
+assert(results.Podium.Visible and not workspace:FindFirstChild("LocalArtifacts"))
 local n=0
-for _,child in gui.Results.Podium:GetChildren() do if child.Name=="Award" then n+=1 end end
+for _,child in results.Podium.Winners:GetChildren() do if child.Name=="Award" then n+=1 end end
 assert(n==8)
 warn("LootClient PASS")

@@ -65,6 +65,13 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
  if arena then
   if event.kind~="Hero" or not event.victimUserId or event.at>=state.startedAt+require(Shared.Game.ArenaRules).Duration then return end
   require(script.Parent.ArenaService).death(event,plan,recipients)
+ elseif event.kind=="Hero" and event.victimUserId then
+  -- PlayerRemoving may have taken the snapshot in the same frame as
+  -- lethal damage, before the ledger claimed this life. Arena uses its board.
+  local saved=Teams.Snapshot(event.victimUserId)
+  if saved and not saved.consumed and saved.roundId==event.roundId then
+   saved.profile.TotalDeaths+=1
+  end
  end
  local killer = event.killer
  if event.kind == "Hero" and killer and killer.teamId ~= event.teamId then

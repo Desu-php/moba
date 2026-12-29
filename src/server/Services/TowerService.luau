@@ -264,12 +264,19 @@ local function register(model: Model)
 	health(tower)
 	bindHealth(tower)
 end
-function Service.Reset(roundId: number)
-	if roundId <= currentRound then return end
-	Service.CancelAll(); currentRound = roundId
+function Service.Suspend()
+	Service.CancelAll()
 	for model, tower in records do
 		for _, connection in tower.connections do connection:Disconnect() end; table.clear(tower.connections)
-		visuals[model].restore(); Structures.Remove(model)
+		Structures.Remove(model)
+		Grid.remove(model)
+	end
+end
+function Service.Reset(roundId: number)
+	if roundId <= currentRound then return end
+	Service.Suspend(); currentRound = roundId
+	for model, tower in records do
+		visuals[model].restore()
 		Reset.humanoid(model, Config.Health*tier(model).HealthMultiplier)
 		model:SetAttribute("RoundId", roundId); model:SetAttribute("IsDestroyed", false)
 		model:SetAttribute("LastShotAt", 0); model:SetAttribute("CombatDisabled", false)
@@ -342,9 +349,14 @@ function Service.Order(player: Player, victim: any)
 end
 
 function Service.Start(map: Folder)
-	if started then return end; started = true
+	local match = Teams.GetState()
+	if started then
+		if match then Service.Reset(match.roundId) end
+		return
+	end
+	started = true
 	arena = map
-	local match = Teams.GetState(); currentRound = if match then match.roundId else 1
+	currentRound = if match then match.roundId else 1
 	local container = Factory.Build(map)
 	for _, model in container:GetChildren() do
 		if not model:IsA("Model") or model:GetAttribute("ManagedTower") ~= true then continue end

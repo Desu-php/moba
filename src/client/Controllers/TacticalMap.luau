@@ -149,12 +149,12 @@ local function draw(button: TextButton, arena: BasePart, team: string, classic: 
 	local count = 0
 	local function pin(name: string, p: Vector3, color: Color3, layer: number, diameter: UDim2)
 		count += 1
-		local f = pool[count]
-		if not f then
-			f = mark(name,color,layer)
-			View.round(f)
-			pool[count] = f
+		if not pool[count] then
+			local created=mark(name,color,layer)
+			View.round(created)
+			pool[count] = created
 		end
+		local f=pool[count]
 		f.Visible = true
 		f.Name, f.Position, f.Size = name, point(p-origin), diameter
 		f.BackgroundColor3, f.ZIndex = color, layer
@@ -270,7 +270,7 @@ function TacticalMap.Start()
 		rim.Color = white
 		move(input)
 	end)
-	Input.InputChanged:Connect(function(input)
+	Input.InputChanged:Connect(function(input:InputObject)
 		local drag = held
 		if drag and (drag==input or (drag.UserInputType==Enum.UserInputType.MouseButton1
 			and input.UserInputType==Enum.UserInputType.MouseMovement)) then move(input) end
@@ -282,6 +282,12 @@ function TacticalMap.Start()
 	Input.WindowFocusReleased:Connect(release)
 	Gui.MenuOpened:Connect(release)
 	player.CharacterRemoving:Connect(release)
+	require(script.Parent.RoundController).Watch(function()
+		release()
+		gui.Enabled=false
+		scene=nil
+		for _,child in button:GetChildren() do if child~=rim then child:Destroy() end end
+	end)
 	player:GetAttributeChangedSignal("KamuiAiming"):Connect(release)
 	local function resize()
 		release()

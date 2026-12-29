@@ -75,4 +75,5 @@ function Throw.cast(id: string,clicked: boolean,point: Vector2?)
  end
  remote:FireServer(id,aim,Rounds.Current())
 end
+Rounds.Watch(Throw.cancel)
 return Throw

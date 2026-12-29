@@ -9,7 +9,9 @@ export type Snapshot = {life: number, epoch: number, eligible: boolean, canCast:
 export type Token = {read owner: string, read life: number, read epoch: number, read serial: number}
 export type Event = {kind: string, id: number?, rank: number?, reason: string?, amount: number?}
 export type Balance = {chakra: number, cooldownAt: number}
+export type Paused = {rank: number, dashAt: number, drainLeft: number}
 export type Rules<S> = {
+ pause: (S)->Paused?, resume: (S,Context,Paused)->number?,
  clearCooldown: (S)->(),
  credit: (S,number)->boolean,
  setSharingCount: (S,number)->boolean,
@@ -42,7 +44,7 @@ function Adapter.configure<S>(rules: Rules<S>, ports: Ports, policy: MorphPolicy
  type Record = {token: Token, state: S, context: Context, clock: number, busy: boolean,
   morphRank: number?, castId: number?, failed: boolean}
  local records: {[string]: Record}={}
- local saved: {[string]: {epoch: number, balance: Balance}}={}
+ local saved: {[string]: {epoch: number, balance: Balance, mode: Paused?}}={}
  local quarantine: {[string]: {epoch: number, life: number}}={}
  local serial=0
  local A={}
@@ -63,7 +65,7 @@ function Adapter.configure<S>(rules: Rules<S>, ports: Ports, policy: MorphPolicy
  end
  local function detach(r: Record)
   records[r.token.owner]=nil
-  saved[r.token.owner]={epoch=r.token.epoch,balance=rules.balance(r.state)}
+  saved[r.token.owner]={epoch=r.token.epoch,balance=rules.balance(r.state),mode=rules.pause(r.state)}
   rules.close(r.state,r.context); cleanup(r); ports.revokeSharing(r.token)
   local balance=rules.balance(r.state)
   ports.publish(r.token,balance.chakra,
@@ -128,7 +130,7 @@ function Adapter.configure<S>(rules: Rules<S>, ports: Ports, policy: MorphPolicy
   r.context=table.clone(s.context); r.clock=now
   return r,s,"Ready"
  end
- function A.Bind(owner: string): (Token?,string)
+ function A.Bind(owner: string, resumeMode: boolean?): (Token?,string)
   if not policy or not policy.enabled then return nil,"Disabled" end
   local prior=records[owner]
   if prior and prior.busy then return nil,"Busy" end
@@ -147,7 +149,28 @@ function Adapter.configure<S>(rules: Rules<S>, ports: Ports, policy: MorphPolicy
   local balance=if previous and previous.epoch==s.epoch then previous.balance else nil
   local r: Record={token=token,state=rules.new(now,balance),context=table.clone(s.context),clock=now,
    busy=true,morphRank=nil,castId=nil,failed=false}
-  records[owner]=r; saved[owner]=nil; publish(r,s); r.busy=false
+  records[owner]=r; saved[owner]=nil
+  -- Reconnect only. Normal death or a new round never reapplies the form.
+  local mode=if resumeMode and previous and balance then previous.mode else nil
+  local cast=if mode then rules.resume(r.state,s.context,mode) else nil
+  if mode and cast then
+   r.morphRank=mode.rank
+   local ok,applied=pcall(policy.apply,token,mode.rank)
+   local current=ports.read(owner)
+   if not current or not same(r,current) or not current.eligible or not current.context.alive then
+    detach(r)
+    return nil,"InvalidState"
+   end
+   if ok and applied and current.context.rank>=mode.rank and not current.context.fullKurama then
+    r.castId=cast
+    ports.effect(token,"Entered",cast)
+   else
+    cleanup(r)
+    r.state=rules.new(now,balance)
+    if r.failed then detach(r); return nil,"PortFault" end
+   end
+  end
+  publish(r,s); r.busy=false
   return token,"Bound"
  end
  function A.Enter(token: Token): (boolean,string)

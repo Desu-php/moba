@@ -3,9 +3,9 @@ if not game:GetService("RunService"):IsStudio() then return end
 local state=game.ReplicatedStorage:WaitForChild("SurvivalState")
 repeat task.wait(.1) until state:GetAttribute("ArenaQA")==true and state:GetAttribute("Phase")=="Finished"
 task.wait(1)
-local gui=game.Players.LocalPlayer.PlayerGui.ArenaHUD
-assert(gui.Enabled and gui.Results.Visible and gui.Results.Podium:FindFirstChild("Rank3"))
-state.ArenaReturn:FireServer(true,state:GetAttribute("RoundId"))
+local gui=game.Players.LocalPlayer.PlayerGui.MatchResults
+assert(gui.Enabled and gui.Shade.Results.Visible and gui.Shade.Results.Replay.Visible and gui.Shade.Results.ChangeMode.Visible and gui.Shade.Results.Village.Visible and gui.Shade.Results.Podium.Winners:FindFirstChild("Rank3"))
+state.ArenaReturn:FireServer("Replay",state:GetAttribute("RoundId"))
 task.spawn(function()
  local ack=state:WaitForChild("BadgeQA",45)
  if not ack then return end
@@ -42,4 +42,4 @@ task.spawn(function()
 end)
 repeat task.wait(.1) until state:GetAttribute("RoundId")==2 and state:GetAttribute("Phase")=="Finished"
 task.wait(.5)
-state.ArenaReturn:FireServer(false,2)
+state.ArenaReturn:FireServer("Village",2)

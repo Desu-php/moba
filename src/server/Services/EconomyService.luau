@@ -13,6 +13,11 @@ function Economy.IsEligible(player: Player): boolean
   and Teams.IsParticipant(player) and typeof(id) == "string" and Teams.IsActive(id) and player:GetAttribute("Eliminated") ~= true
 end
 function Economy.GetGold(player: Player): number return balances[player] or 0 end
+-- Resume a server-owned wallet. This is neither income nor a new purchase.
+function Economy.Restore(player: Player, balance: number)
+ assert(balance >= 0 and balance <= Config.MaxGold and balance % 1 == 0)
+ balances[player] = balance
+end
 function Economy.ResetPlayerEconomy(player: Player)
  balances[player] = Config.StartingGold; Economy.GoldChanged:Fire(player, Config.StartingGold, 0, "Reset", roundId())
 end

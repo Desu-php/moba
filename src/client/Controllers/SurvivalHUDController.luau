@@ -63,10 +63,7 @@ function HUD.Start()
 				table.insert(slots,{frame=cell,portrait=portrait,hero=nil,condition=condition,shade=shade,team=team,index=index})
 			end
 		end
-		local ending=View.frame(gui,"Result",UDim2.fromOffset(420,140),UDim2.fromScale(.5,.38)); ending.AnchorPoint=Vector2.new(.5,.5); ending.Visible=false; View.border(ending,View.Gold)
-		local endingScale=Instance.new("UIScale"); endingScale.Parent=ending
-		local result=View.label(ending,"ResultText",UDim2.new(1,-24,0,58),UDim2.fromOffset(12,16),30)
-		local explanation=View.label(ending,"Explanation",UDim2.new(1,-24,0,42),UDim2.fromOffset(12,80),14); explanation.TextWrapped=true
+		local results = require(script.Parent.MatchResults).mount(state)
 		local feed = Instance.new("Frame")
 		feed.Name = "HeroKillFeed"
 		feed.BackgroundTransparency = 1
@@ -75,7 +72,7 @@ function HUD.Start()
 		layout.SortOrder = Enum.SortOrder.LayoutOrder
 		layout.Padding = UDim.new(0, 3)
 		layout.Parent = feed
-		local rows: {Frame} = {}
+		local rows: {{frame:Frame,expires:number}} = {}
 		local serial = 0
 		local sideCount = 0
 		local function reflow()
@@ -100,7 +97,6 @@ function HUD.Start()
 				slot.frame.Position = UDim2.fromOffset(x,math.floor((strip.height-size)/2))
 				slot.frame.Size = UDim2.fromOffset(size,size)
 			end
-			endingScale.Scale = math.min(1,math.max(.1,(width-24)/420))
 			local below = strip.y+strip.height+3
 			local lockBottom = player:GetAttribute("MeleeLockBottom")
 			if touch and typeof(lockBottom) == "number" then below = math.max(below,lockBottom+3) end
@@ -128,14 +124,20 @@ function HUD.Start()
 		Input:GetPropertyChangedSignal("PreferredInput"):Connect(reflow)
 		reflow()
 		Rounds.Watch(function()
-			for _,row in rows do row:Destroy() end
+			for _,row in rows do row.frame:Destroy() end
 			table.clear(rows)
+			serial=0
+			for _,slot in slots do
+				slot.frame.Visible=false
+				slot.portrait:ClearAllChildren()
+				slot.hero=nil
+			end
 		end)
 		local kill = state:WaitForChild("HeroKill") :: RemoteEvent
 		kill.OnClientEvent:Connect(function(attacker: string, attackerTeam: string, victim: string, victimTeam: string, epoch: number)
 			if not Rounds.Accepts(epoch) then return end
 			if #rows >= 3 then
-				rows[1]:Destroy()
+				rows[1].frame:Destroy()
 				table.remove(rows, 1)
 			end
 			serial += 1
@@ -148,26 +150,32 @@ function HUD.Start()
 			icon.Text = "⚔"
 			local right = View.label(row, "Victim", UDim2.new(.5, -16, 1, 0), UDim2.new(.5, 12, 0, 0), 14)
 			right.Text, right.TextColor3, right.TextXAlignment = victim, teamColor(victimTeam), Enum.TextXAlignment.Left
-			table.insert(rows, row)
-			task.delay(5, function()
-				local index = table.find(rows, row)
-				if index then table.remove(rows, index); row:Destroy() end
-			end)
+			table.insert(rows,{frame=row,expires=workspace:GetServerTimeNow()+5})
 		end)
 		local arenaHUD=require(script.Parent.ArenaHUD).mount(state)
 		local nextUpdate=0
 		RunService.Heartbeat:Connect(function()
 			local now=workspace:GetServerTimeNow(); if now<nextUpdate then return end; nextUpdate=now+.2
-			gui.Enabled=not player:GetAttribute("InVillage")
-			if not gui.Enabled then return end
-			local phase=state:GetAttribute("Phase"); local finished=phase=="Finished"
+			while rows[1] and now>=rows[1].expires do
+				rows[1].frame:Destroy()
+				table.remove(rows,1)
+			end
+			local phase=state:GetAttribute("Phase")
+			local playing=not player:GetAttribute("InVillage")
 			local arena=state:GetAttribute("MatchMode")=="Arena"
+			gui.Enabled=playing and phase=="InProgress"
+			-- Teardown must run even if the user returned directly to the village.
+			arenaHUD(gui.Enabled and arena,now)
+			results(playing and phase=="Finished",now)
+			if not gui.Enabled then return end
+			local returnAt=state:GetAttribute("OpponentEnds")
+			local waiting=typeof(returnAt)=="number" and returnAt>now
 			panel.Visible=not arena
 			status.Visible=not arena
-			arenaHUD(arena,finished,now)
-			if arena then ending.Visible=false;return end
-			local start=state:GetAttribute("StartedAt"); local finish=state:GetAttribute("FinishedAt")
-			local elapsed=if typeof(start)=="number" and start>0 then math.max(0,(if finished and typeof(finish)=="number" then finish else now)-start) else 0
+			if not arena and waiting then status.Text="Ждём возвращения игрока  ·  "..math.ceil(returnAt-now).." с" end
+			if arena then return end
+			local start=state:GetAttribute("StartedAt")
+			local elapsed=if typeof(start)=="number" and start>0 then math.max(0,now-start) else 0
 			clock.Text=string.format("%02d:%02d",math.floor(elapsed/60),math.floor(elapsed%60))
 			local members: {[string]: {Player}}={Blue={},Red={}}
 			for _,member in Players:GetPlayers() do
@@ -214,21 +222,15 @@ function HUD.Start()
 				local dead=if member then not humanoid or humanoid.Health<=0 else typeof(respawnAt)=="number"
 				slot.shade.Visible=dead
 				if dead then
-					slot.condition.Text = if not finished and typeof(respawnAt) == "number"
+					slot.condition.Text = if typeof(respawnAt) == "number"
 						then tostring(math.max(0, math.ceil(respawnAt - now))) else "×"
 				end
 			end
-			status.Text=if phase=="WaitingForPlayers" then "Ожидание игроков" elseif phase=="SelectingHeroes" then "Выбор героев" elseif phase=="Preparing" then "Начало через "..math.max(0,math.ceil((state:GetAttribute("PreparationEnds") :: number)-now)) elseif not finished and player:GetAttribute("Spectating")==true then "Наблюдение" else ""
-			ending.Visible=finished
+			if not waiting then status.Text=if player:GetAttribute("Spectating")==true then "Наблюдение" else "" end
 			local siege = state:GetAttribute("CoreDamageMultiplier")
 			if phase == "InProgress" and status.Text == "" and typeof(siege) == "number" and siege > 1 then
 				status.Text = string.format("Урон по базе ×%g", siege)
 			end
-			local winner=state:GetAttribute("Winner"); local team=player:GetAttribute("TeamId")
-			result.Text=if winner==team then "ПОБЕДА" elseif typeof(team)=="string" then "ПОРАЖЕНИЕ" else "МАТЧ ЗАВЕРШЁН"
-			result.TextColor3=if winner==team then Color3.fromRGB(127,192,111) else View.Gold
-			local winningTeam=if typeof(winner)=="string" then state:FindFirstChild(winner) else nil
-			explanation.Text=if winningTeam then tostring(winningTeam:GetAttribute("DisplayName")).."\n"..(if winner==team then "Вражеский трон разрушен" elseif typeof(team)=="string" then "Ваш трон разрушен" else "Трон разрушен") else "Трон разрушен"
 		end)
 		local shots=state:WaitForChild("MinionShot") :: UnreliableRemoteEvent
 		shots.OnClientEvent:Connect(function(epoch: number, batch: {{any}})

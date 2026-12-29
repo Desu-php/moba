@@ -73,5 +73,42 @@ function Rules.eliminate(state: State, id: string, now: number): boolean
 	end
 	return true
 end
--- Finished is terminal for this server. roundId remains an internal event epoch.
+-- A completed result is immutable until the server explicitly advances its epoch.
+function Rules.finish(state: State, now: number, winner: string?): boolean
+	if state.phase == "Finished" then return false end
+	state.phase, state.finishedAt, state.winner = "Finished", now, winner
+	state.preparationEnds = 0
+	return true
+end
+
+function Rules.reset(state: State): boolean
+	if state.phase ~= "Finished" then return false end
+	local fresh = Rules.new(state.order)
+	state.roundId += 1
+	state.phase, state.teams = fresh.phase, fresh.teams
+	state.winner = nil
+	state.preparationEnds, state.startedAt, state.finishedAt, state.nextWaveAt, state.wave = 0, 0, 0, 0, 0
+	return true
+end
+
+-- Each timer starts once. A confirmed choice can still be loading its character.
+export type Draft = {loadingEnds: number, endsAt: number?, spawnEnds: number?}
+function Rules.draftStep(draft: Draft, now: number, loaded: boolean, chosen: boolean, spawned: boolean,
+	seconds: number, loading: number): string
+	if chosen then
+		if spawned then return "Ready" end
+		draft.spawnEnds = draft.spawnEnds or now + loading
+		return if now >= (draft.spawnEnds :: number) then "Cancel" else "Spawn"
+	end
+	if not draft.endsAt then
+		if not loaded then return if now >= draft.loadingEnds then "Cancel" else "Loading" end
+		draft.endsAt = now + seconds
+	end
+	return if now >= (draft.endsAt :: number) then "Confirm" else "Select"
+end
+
+function Rules.walkover(fought: boolean, lastSide: string?): (string, string?)
+	if not fought or not lastSide then return "Empty", nil end
+	return "Forfeit", lastSide
+end
 return Rules

@@ -56,11 +56,14 @@ local function forget(c:Camp)
 end
 
 local folder:Folder?=nil
+local markers:Folder?=nil
+local damageConnection:RBXScriptConnection?=nil
 local running=false
 local inValley=false
 local profiles=Config.Profiles
 function Jungle.GetAll():{Camp} return camps end
 local function remove(m:Member)
+	Grid.remove(m.model)
 	Teams.RemoveNeutral(m.model); Fighters.Remove(m.model); Life.Remove(m.model);m.model:Destroy()
 end
 local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
@@ -94,7 +97,9 @@ local function spawn(c:Camp,now:number,elapsed:number,roundId:number)
 	end
 end
 function Jungle.Stop()
+	if not running then return end
 	running=false
+	if damageConnection then damageConnection:Disconnect();damageConnection=nil end
 	for _,c in camps do
 		forget(c)
 		for _,m in c.members do
@@ -103,11 +108,21 @@ function Jungle.Stop()
 	end
 	Field.stop()
 end
+function Jungle.Reset()
+	Jungle.Stop()
+	for _,c in camps do
+		for _,m in c.members do remove(m) end
+	end
+	table.clear(camps)
+	table.clear(byId)
+	if markers then markers:Destroy();markers=nil end
+	if folder then folder:Destroy();folder=nil end
+end
 function Jungle.Start(arena:Folder, valley:boolean)
 	if folder then return end
 	inValley=valley
 	local f=Instance.new("Folder");f.Name="JungleCamps";f.Parent=workspace;folder=f
-	local markers=Instance.new("Folder");markers.Name="Jungle";markers.Parent=arena
+	local anchors=Instance.new("Folder");anchors.Name="Jungle";anchors.Parent=arena;markers=anchors
 	local definitions=if valley then Config.ValleyCamps else Config.Camps
 	for _,def in definitions do
 		local boss=profiles[def.Kind].tier>=4
@@ -122,7 +137,7 @@ function Jungle.Start(arena:Folder, valley:boolean)
 		-- The valley surface already paints each clearing and the pool.
 		-- Keep the timer anchor separate from the visible ground.
 		if valley then marker.Transparency=1;marker.CastShadow=false end
-		marker.Material=Enum.Material.Ground;marker:SetAttribute("Kind",def.Kind);marker.Parent=markers
+		marker.Material=Enum.Material.Ground;marker:SetAttribute("Kind",def.Kind);marker.Parent=anchors
 		local logic=Rules.new()
 		Rules.die(logic,0,0)
 		local camp:Camp={id=def.Id,kind=def.Kind,first=def.First,respawn=def.Respawn,home=home,marker=marker,
@@ -132,7 +147,7 @@ function Jungle.Start(arena:Folder, valley:boolean)
 	end
 	running=true
 	Field.start(arena,valley)
-	Damage.Applied.Event:Connect(function(attacker:Model,target:Model,amount:number,roundId:number?)
+	damageConnection=Damage.Applied.Event:Connect(function(attacker:Model,target:Model,amount:number,roundId:number?)
 		if not running or amount<=0 or not Teams.IsNeutral(target) or target:GetAttribute("RoundId")~=roundId then return end
 		local c=byId[target:GetAttribute("NeutralCampId") :: string]
 		if not c then return end
@@ -145,6 +160,8 @@ function Jungle.Start(arena:Folder, valley:boolean)
 		end
 		threat.untilAt=now+Config.ThreatMemory
 	end)
+	local match=Teams.GetState()
+	if valley and match then arena:SetAttribute("StageRoundId",match.roundId) end
 end
 
 -- Idle camps do no searches. Once provoked, the shared grid narrows the

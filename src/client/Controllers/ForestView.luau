@@ -7,6 +7,7 @@ local Visibility=require(script.Parent.KamuiVisibility)
 local Costume=require(script.Parent.HeroAppearanceTransition)
 local MapRules=require(script.Parent.TacticalMapRules)
 local Players=game:GetService("Players")
+local Rounds=require(script.Parent.RoundController)
 local viewer=Players.LocalPlayer
 local config=require(game.ReplicatedStorage.Shared.Config.JungleConfig)
 local profiles=config.Profiles
@@ -19,7 +20,7 @@ local function deadline(source: Instance, key: string): number
 	return if typeof(value) == "number" then value else 0
 end
 -- Keep all seven possible effects beside the inventory, below the spellbooks.
-local function forestStatus(panel:Frame, valley:boolean)
+local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 	local stackHeight=if valley then 69 else Layout.ForestHeight
 	local stack=View.frame(panel,"ForestStatus",UDim2.fromOffset(158,stackHeight),UDim2.new(1,8,1,0))
 	stack.BackgroundTransparency=1
@@ -46,8 +47,13 @@ local function forestStatus(panel:Frame, valley:boolean)
 		local available=(camera.ViewportSize.X-panel.AbsoluteSize.X)/2
 		scale.Scale=math.clamp((available/unit-14)/158,.1,math.max(1,.85/unit))
 	end
-	panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	panel:GetPropertyChangedSignal("AbsolutePosition"):Connect(fit)
+	local size=panel:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	local position=panel:GetPropertyChangedSignal("AbsolutePosition"):Connect(fit)
+	table.insert(stage.cleanup,function()
+		size:Disconnect()
+		position:Disconnect()
+		stack:Destroy()
+	end)
 	fit()
 	local layout=Instance.new("UIListLayout")
 	layout.VerticalAlignment=Enum.VerticalAlignment.Bottom
@@ -142,13 +148,12 @@ local function groundCover(tree: Model, trunk: BasePart)
 	shade.Parent = patch
 	patch.Parent = tree
 end
-local function start()
-	local state = game:GetService("ReplicatedStorage"):WaitForChild("SurvivalState")
-	while state:GetAttribute("MatchMode") == nil or state:GetAttribute("MatchMode")=="Arena" do state:GetAttributeChangedSignal("MatchMode"):Wait() end
-	local valley = state:GetAttribute("MatchMode") == "SingleLane"
-	local animals=workspace:WaitForChild("JungleCamps")
-	local map=workspace:WaitForChild("Map")
-	local scenery=map:WaitForChild("ShinobiScenery")
+local function mount(stage:Rounds.Field)
+	local hud=viewer:WaitForChild("PlayerGui"):WaitForChild("AbilityHUD")
+	local panel=hud:WaitForChild("Abilities") :: Frame
+	if not stage.active then return end
+	local state,valley=stage.state,stage.valley
+	local animals,scenery,markers=stage.animals,stage.scenery,stage.markers
 	if valley then
 		local shared = game.ReplicatedStorage.Shared
 		Trees.brush(scenery,require(shared.Config.MapConfig).Origin+Vector3.yAxis,require(shared.Game.ValleyPlan).Brush)
@@ -173,18 +178,16 @@ local function start()
 		end
 	end
 	for _,obj in scenery:GetChildren() do register(obj) end
-	scenery.ChildAdded:Connect(register)
-	scenery.ChildRemoved:Connect(function(obj)
+	local addTree=scenery.ChildAdded:Connect(register)
+	local removeTree=scenery.ChildRemoved:Connect(function(obj)
 		if obj:IsA("Model") then trees[obj]=nil end
 	end)
-	local markers=map:WaitForChild("Jungle")
 	local function den(obj:Instance)
 		if obj:IsA("BasePart") and obj:GetAttribute("Kind") then labels[obj]=label(obj,3) end
 	end
 	for _,obj in markers:GetChildren() do den(obj) end
-	markers.ChildAdded:Connect(den)
-	local hud=viewer:WaitForChild("PlayerGui"):WaitForChild("AbilityHUD")
-	local updateStatus=forestStatus(hud:WaitForChild("Abilities") :: Frame,valley)
+	local addCamp=markers.ChildAdded:Connect(den)
+	local updateStatus=forestStatus(panel,valley,stage)
 	local leash = Ink.new("CampLeash")
 	local function drawLeash(view: CameraRules.View)
 		local character = viewer.Character
@@ -306,7 +309,7 @@ local function start()
 			end
 		end
 	end
-	game:GetService("RunService").RenderStepped:Connect(function()
+	local render=game:GetService("RunService").RenderStepped:Connect(function()
 		local camera=workspace.CurrentCamera;if not camera then return end
 		local now=workspace:GetServerTimeNow();local origin=camera.Focus.Position
 		local view=CameraRules.view(camera)
@@ -323,5 +326,30 @@ local function start()
 			r.tick(now,math.min(.1,now-r.last));r.last=now;r.drawn=position
 		end
 	end)
+	table.insert(stage.cleanup,function()
+		render:Disconnect()
+		addTree:Disconnect()
+		removeTree:Disconnect()
+		addCamp:Disconnect()
+		leash.layer:Destroy()
+		for part in faded do if part.Parent then part.LocalTransparencyModifier=0 end end
+		for _,text in labels do if text.Parent then text.Parent:Destroy() end end
+		for model in rigs do
+			Costume.conceal(model,0)
+			local art=model:FindFirstChild("Wildlife")
+			if art then art:Destroy() end
+		end
+		if valley then
+			for _,leaves in bushes do
+				for _,part in leaves do if part.Parent then part:Destroy() end end
+			end
+		end
+		for _,model in HeroViews.models() do
+			local sight=model:FindFirstChild("ScrollSight")
+			if sight then sight:Destroy() end
+		end
+	end)
 end
-return start
+return function()
+	Rounds.WatchField(mount)
+end

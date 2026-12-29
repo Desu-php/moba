@@ -218,6 +218,17 @@ local function chain(s:any,origin:Vector3,forward:Vector3,angle:number,target:Mo
 		end
 	end)
 end
+function Service.Capture(_p:Player,m:Model):any
+	local s=active[m]
+	if not s then return nil end
+	return {eye=m:GetAttribute("ObitoEye"),advanced=m:GetAttribute("ObitoMangekyo"),passiveAt=s.passiveAt}
+end
+function Service.Resume(player:Player,f:Fighters.Fighter,saved:any)
+	local s=session(player,f.character)
+	s.passiveAt=saved.passiveAt
+	f.character:SetAttribute("ObitoEye",saved.eye)
+	f.character:SetAttribute("ObitoMangekyo",saved.advanced)
+end
 function Service.Ready(player:Player):{[string]:number}
 	local ready:{[string]:number}={}
 	local model=player.Character

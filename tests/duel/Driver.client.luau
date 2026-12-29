@@ -32,10 +32,11 @@ driver.OnClientEvent:Connect(function(action: string)
 		assert(gui.Enabled and not runner.Parent and village.Parent, "Lobby not restored after Leave")
 		driver:FireServer("LeftQueue")
 	else
-		selection:FireServer(action)
+		selection:FireServer(action,state:GetAttribute("RoundId"),"Confirm")
 	end
 end)
-selection.OnClientEvent:Connect(function(ok: boolean, message: string)
+selection.OnClientEvent:Connect(function(ok: boolean, message: string, roundId: number)
+	assert(roundId==state:GetAttribute("RoundId"),"Selection answer from another round")
 	driver:FireServer("SelectionResult", ok, message)
 end)
 driver:FireServer("Ready")

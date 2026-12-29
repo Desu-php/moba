@@ -107,13 +107,50 @@ local function aura(s)
  end
  if active[m]==s then release(m) end
 end
+local function timedEffect(s,key,token,point,deadline)
+ local m=s.model
+ local seconds=deadline-clock()
+ if seconds<=0 then return end
+ if key=="ZabuzaMist" then
+  fx(m,"Fog",point,seconds)
+ elseif key=="ZabuzaHidden" then
+  if not m:GetAttribute("ZabuzaMist") then return end
+  Field.hide(m,"Zabuza",true)
+ elseif key=="ZabuzaDemon" then
+  Stats.SetAttributeLayer(m,"Demon",{strength=30,agility=0,speedMultiplier=1})
+  fx(m,"Demon",point,seconds)
+ end
+ m:SetAttribute(key,token)
+ s[key]=deadline
+ task.delay(seconds,function()
+  if active[m]~=s or m:GetAttribute(key)~=token then return end
+  if key=="ZabuzaDemon" then Stats.SetAttributeLayer(m,"Demon",nil) else reveal(m) end
+  m:SetAttribute(key,nil)
+  s[key]=nil
+ end)
+end
 local function bind(player,m,f,profile)
  if active[m] then return active[m] end
  local s={player=player,model=m,f=f,profile=profile,affected={},clones={}}
  active[m]=s
  s.died=f.humanoid.Died:Once(function() release(m) end)
- task.spawn(aura,s)
+ task.defer(aura,s)
  return s
+end
+function Z.Capture(_,m)
+ local s=active[m]
+ if not s then return nil end
+ local saved={}
+ for _,key in {"ZabuzaMist","ZabuzaHidden","ZabuzaDemon"} do
+  if m:GetAttribute(key) and s[key] then saved[key]=s[key] end
+ end
+ return saved
+end
+function Z.Resume(p,f,saved)
+ local s=bind(p,f.character,f,Progress.Get(p))
+ for _,key in {"ZabuzaMist","ZabuzaHidden","ZabuzaDemon"} do
+  if saved[key] then timedEffect(s,key,clock(),f.root.Position,saved[key]) end
+ end
 end
 function Z.Reset()
  for m in active do release(m) end
@@ -209,26 +246,11 @@ local function cast(s,id,rank,target,point,dir,duration)
  elseif id=="ZabuzaWave" then
   task.spawn(wave,s,dir,D.wave(rank,stats.Strength))
  elseif id=="ZabuzaMist" then
-  local seconds=15+rank*5
-  m:SetAttribute("ZabuzaMist",token)
-  fx(m,"Fog",point,seconds)
-  task.delay(seconds,function()
-   if m:GetAttribute("ZabuzaMist")==token then m:SetAttribute("ZabuzaMist",nil);reveal(m) end
-  end)
+  timedEffect(s,"ZabuzaMist",token,point,clock()+15+rank*5)
  elseif id=="ZabuzaVanish" and m:GetAttribute("ZabuzaMist") then
-  Field.hide(m,"Zabuza",true)
-  m:SetAttribute("ZabuzaHidden",token)
-  task.delay(20,function() if m:GetAttribute("ZabuzaHidden")==token then reveal(m) end end)
+  timedEffect(s,"ZabuzaHidden",token,point,clock()+20)
  elseif id=="ZabuzaDemon" then
-  m:SetAttribute("ZabuzaDemon",token)
-  Stats.SetAttributeLayer(m,"Demon",{strength=30,agility=0,speedMultiplier=1})
-  fx(m,"Demon",point,20)
-  task.delay(20,function()
-   if m:GetAttribute("ZabuzaDemon")==token then
-    m:SetAttribute("ZabuzaDemon",nil)
-    Stats.SetAttributeLayer(m,"Demon",nil)
-   end
-  end)
+  timedEffect(s,"ZabuzaDemon",token,point,clock()+20)
  end
 end
 function Z.TryCast(player,id,now,target,bot)

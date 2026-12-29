@@ -61,11 +61,13 @@ function Module.Start(panel:Frame)
  local kakashi=books.new(panel,blocked,"Kakashi",tooltip)
  local lightning=Lightning.new(panel,blocked,tooltip)
  local naruto=NarutoMenu.new(panel,blocked,tooltip)
- Input:GetPropertyChangedSignal("PreferredInput"):Connect(function()
-  if Touch.enabled() then
+ local function closeAll()
    book.close();itachi.close();zabuza.close();neji.close();guy.close()
    madara.close();obito.close();kakashi.close();lightning.close();naruto.close()
-  end
+ end
+ require(script.Parent.RoundController).Watch(closeAll)
+ Input:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+  if Touch.enabled() then closeAll() end
   Controller.CancelCloneCommand()
  end)
  local function choices(i:number):({Touch.Choice},boolean)
@@ -138,7 +140,7 @@ function Module.Start(panel:Frame)
   local now=workspace:GetServerTimeNow();if now<nextUpdate then return end;nextUpdate=now+.1
   local c=player.Character;local complete=form()>=3;local state=player:FindFirstChild("HeroState")
   if c~=previousModel or complete~=previousComplete then
-   lightning.close();naruto.close();book.close();kakashi.close();obito.close();Controller.CancelCloneCommand()
+   closeAll();Controller.CancelCloneCommand()
    previousModel=c;previousComplete=complete
   end
   local heroId=hero()

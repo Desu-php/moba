@@ -178,10 +178,10 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
    event+=1
   end
  end
- function session.close()
+ function session.close(at:number?)
   if closed then return end
   closed=true
-  for uid in held do credit(uid,finish) end
+  for uid in held do credit(uid,math.min(finish,at or workspace:GetServerTimeNow())) end
   folder:Destroy()
   table.clear(held)
   table.clear(drops)

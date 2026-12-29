@@ -39,4 +39,35 @@ check("finished match rejects matching epoch", not Protocol.acceptsClient(1, 1, 
 check("isolated flag cannot bypass terminal state", not Protocol.acceptsClient(1, 1, "Finished", true))
 check("state without epoch cannot masquerade as isolated", not Protocol.acceptsClient(nil, nil, "InProgress", true))
 check("missing incoming epoch rejected in live match", not Protocol.acceptsClient(1, nil, "InProgress", false))
-print("ALL PASS: " .. count .. " terminal match/protocol checks")
+local Roster = require("../src/shared/Game/MatchRoster")
+local cfg = require("../src/shared/Config/RoundConfig")
+check("configured windows",cfg.ReconnectSeconds==60 and cfg.DraftSeconds==25 and cfg.ResultsSeconds==25)
+local reason,winner = Rules.walkover(false,"Blue")
+check("empty game gives no winner",reason=="Empty" and not winner)
+reason,winner = Rules.walkover(true,"Red")
+check("forfeit after combat",reason=="Forfeit" and winner=="Red")
+check("no one left",Rules.walkover(true,nil)=="Empty")
+for _,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
+	local previous = state.roundId
+	check("fresh world "..mode,Rules.reset(state) and state.roundId==previous+1 and state.phase=="WaitingForPlayers"
+		and state.startedAt==0 and state.nextWaveAt==0 and state.wave==0 and not state.winner and not state.teams.Arena_1)
+	check("late messages fail "..mode,not Protocol.accepts(state.roundId,previous))
+	local members=Roster.new(state.order)
+	Roster.join(members,1);Roster.join(members,2)
+	assert(Roster.setMode(members,1,mode))
+	Roster.lock(members)
+	assert(Roster.full(members,2,false))
+	Rules.advance(state,10,2,2,5,5,false)
+	Rules.advance(state,11,2,2,5,5,true)
+	Rules.advance(state,16,2,2,5,5,true)
+	assert(state.phase=="InProgress")
+	if mode=="Arena" then
+		state.teams.Arena_1={active=true,count=1}
+		check("arena clock ends round",Rules.finish(state,616,"Arena_1"))
+	else
+		assert(Rules.waveDue(state,21,20))
+		check("throne settles round",Rules.eliminate(state,"Red",24))
+	end
+	check("no double finish",not Rules.finish(state,900,nil) and state.winner~=nil)
+end
+print("ALL PASS: " .. count .. " round/protocol checks")
