@@ -88,10 +88,10 @@ assert(not next(Training.capture(model,18)) and not next(Training.capture(nil,18
 -- Effects read the actual pool, including fractional chakra and changes
 -- between casts. Clones and a stale character must not touch a hero's pool.
 game.Players={GetPlayerFromCharacter=function(_,body) return body.player end}
-script.Parent.NarutoAbilityService={Get=function(player) return player.session end}
 local Mana=(function()
 -- MODULE HeroMana
 end)()
+Mana.bindSession(function(player) return player.session end)
 local victim=actor({TrainingBotId=-1000001,Mana=401.5,MaxMana=500})
 local human=actor({Mana=25})
 local session={pool={mana=401.5,maximum=500},character=human,nextPublish=10}

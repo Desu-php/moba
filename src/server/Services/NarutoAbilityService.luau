@@ -92,6 +92,7 @@ local function values(player: Player): Resource.Values
 end
 function Service.GetStats(player: Player): (number, number) return Stats.Get(player).Level, values(player).strength end
 function Service.Get(player: Player): Session? return sessions[player] end
+require(script.Parent.HeroMana).bindSession(Service.Get)
 -- For heroes playable on either a user or a server-controlled seat. Publish
 -- the debit before a gear refund, enemy drain or arena bounty reads the bot.
 function Service.Pay(session:any,cost:number,bot:any?):boolean

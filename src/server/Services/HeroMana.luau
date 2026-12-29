@@ -3,21 +3,30 @@
 -- before regeneration or casting. Players use the live, unrounded session pool.
 local Players = game:GetService("Players")
 local Mana = {}
+type Session = {read character: Model?, read pool: {mana: number, read maximum: number}, nextPublish: number}
+local lookup: (Player) -> Session? = function(_) return nil end
+
+-- The resource owner supplies its current session without loading ability
+-- services from an effect or keeping a second table of player balances.
+function Mana.bindSession(get: (Player) -> Session?)
+	lookup = get
+end
 
 local function balance(model: Model, drain: number?, snapshot: number?): (number?, number?)
 	local bot = model:GetAttribute("TrainingBotId")
 	local player = if bot then nil else Players:GetPlayerFromCharacter(model)
-	-- Lazy to avoid requiring the ability dispatcher while loading summon code.
-	local session = player and require(script.Parent.NarutoAbilityService).Get(player)
-	local current, maximum
+	local session = player and lookup(player)
+	local current: number, maximum: number
 	if session and session.character == model then
 		current, maximum = session.pool.mana, session.pool.maximum
 	elseif bot then
-		current, maximum = model:GetAttribute("Mana"), model:GetAttribute("MaxMana")
+		local mana = model:GetAttribute("Mana")
+		local maxMana = model:GetAttribute("MaxMana")
+		if typeof(mana) ~= "number" or typeof(maxMana) ~= "number" then return nil, nil end
+		current, maximum = mana, maxMana
 	else
 		return nil, nil
 	end
-	if typeof(current) ~= "number" or typeof(maximum) ~= "number" then return nil, nil end
 	if not drain and not snapshot then return current, maximum end
 	local value = math.clamp(snapshot or (current - (drain or 0)), 0, maximum)
 	if session then
