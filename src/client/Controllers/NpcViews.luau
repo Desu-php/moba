@@ -284,7 +284,7 @@ end
 -- Non-pooled summons keep their actual geometry under the combat model.
 -- The same mask also covers late-arriving meshes, trails and silhouettes.
 local masked:{[Model]:boolean}={}
-local groups={"HeroSummons","ThrownTools","BaseGuards"}
+local groups={"HeroSummons","ThrownTools","BaseGuards","TrainingBots"}
 local function track(item: Instance)
  if not item:IsA("Model") then return end
  local kind=item:GetAttribute("EntityKind")

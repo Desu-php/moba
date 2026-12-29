@@ -9,9 +9,11 @@ local Heroes = require(services.HeroService)
 local Village = require(RS.Shared.Config.VillageLobby)
 local driver = Instance.new("RemoteEvent"); driver.Name = "DuelDriver"; driver.Parent = RS
 local ready: {[Player]: boolean} = {}
+local left: {[Player]: boolean} = {}
 local replies: {[Player]: {ok: boolean, message: string}} = {}
 driver.OnServerEvent:Connect(function(player: Player, kind: string, ok: boolean?, message: string?)
 	if kind == "Ready" then ready[player] = true
+	elseif kind == "LeftQueue" then left[player] = true
 	elseif kind == "SelectionResult" then replies[player] = {ok = ok == true, message = message or ""} end
 end)
 local checks = 0
@@ -43,9 +45,23 @@ local function inVillage(player: Player): boolean
 	return humanoid ~= nil and humanoid.Health > 0 and humanoid.WalkSpeed > 0
 		and part ~= nil and part:IsA("BasePart") and not part.Anchored and model:GetAttribute("CombatDisabled") == true
 end
-local function enter(player: Player, mode: "SingleLane" | "Arena", side: number)
-	local pad = Village.Pads[mode]
+local function enter(player: Player, id: string, side: number)
+	local pad = assert(Village.Pads[id])
 	body(player):PivotTo(CFrame.new(Village.Origin + pad.Offset + Vector3.new(side * pad.Radius * .35, 4, 0)))
+end
+local function searching(player: Player, mode: string, size: number, count: number): boolean
+	return player:GetAttribute("QueueStatus") == "Searching" and player:GetAttribute("QueueMode") == mode
+		and player:GetAttribute("QueueSize") == size and player:GetAttribute("QueueCount") == count
+		and root(player).Anchored and player:GetAttribute("QueueTraining") == false
+end
+local function leave(player: Player)
+	left[player] = nil
+	driver:FireClient(player,"LeaveQueue")
+	waitFor(function() return left[player] == true and inVillage(player) end,15,"Queue exit did not restore the village")
+	local spawn = assert(player.RespawnLocation)
+	local delta = root(player).Position - spawn.Position
+	check("Leave restores movement outside all circles", not player:GetAttribute("QueueStatus") and not player:GetAttribute("QueueMode")
+		and not player:GetAttribute("QueueSize") and not player:GetAttribute("QueueCount") and delta.X^2+delta.Z^2 < 4)
 end
 local ok, failure = xpcall(function()
 	waitFor(function()
@@ -58,30 +74,37 @@ local ok, failure = xpcall(function()
 	waitFor(function() return inVillage(a) and inVillage(b) end, 30, "Village avatars cannot move or combat is enabled")
 	task.wait(2 * Village.PollInterval)
 	check("both spawned outside the queues", state.phase == "WaitingForPlayers" and not lobby:GetAttribute("Started")
-		and lobby:GetAttribute("CountArena") == 0 and lobby:GetAttribute("CountSingleLane") == 0
-		and not lobby:GetAttribute("EndsArena") and not lobby:GetAttribute("EndsSingleLane"))
-	check("no hidden queue", rawget(Village.Pads, "Classic") == nil and lobby:GetAttribute("CountClassic") == nil)
+		and not a:GetAttribute("QueueStatus") and not b:GetAttribute("QueueStatus"))
+	local total = 0
+	for _,pad in Village.Pads do
+		assert(pad.Mode == "SingleLane" or pad.Mode == "Arena","Hidden mode has a physical queue")
+		total += 1
+	end
+	check("nine public formats and two training circles", total == 11 and Village.Pads.SingleLaneTraining.Training
+		and Village.Pads.ArenaTraining.Training and not lobby:FindFirstChild("Solo"))
 	pick(b,"Sasuke",false)
-	local outside = body(b):GetPivot()
-	enter(a, "Arena", -1)
-	waitFor(function() return lobby:GetAttribute("CountArena") == 1 end, 5, "First arena entry missing")
-	check("arena needs two players", not lobby:GetAttribute("EndsArena") and not lobby:GetAttribute("Started"))
-	enter(b, "Arena", 1)
-	waitFor(function() return lobby:GetAttribute("CountArena") == 2 and lobby:GetAttribute("EndsArena") ~= nil end, 5, "Arena countdown missing")
-	body(b):PivotTo(outside)
-	waitFor(function() return lobby:GetAttribute("CountArena") == 1 and lobby:GetAttribute("EndsArena") == nil end, 5, "Leaving did not cancel countdown")
-	check("leaving returns to waiting", not lobby:GetAttribute("Started") and state.phase == "WaitingForPlayers")
-	enter(b, "SingleLane", 1)
-	waitFor(function() return lobby:GetAttribute("CountSingleLane") == 1 end, 5, "Valley entry missing")
-	check("queues are independent", lobby:GetAttribute("CountArena") == 1 and not lobby:GetAttribute("EndsArena"))
-	local joinedAt = workspace:GetServerTimeNow()
-	enter(a, "SingleLane", -1)
-	waitFor(function() return lobby:GetAttribute("CountSingleLane") == 2 and lobby:GetAttribute("CountArena") == 0 end, 5, "Switching circles did not transfer membership")
-	local deadline = lobby:GetAttribute("EndsSingleLane")
-	check("valley starts a fresh countdown", typeof(deadline) == "number" and deadline >= joinedAt + Village.Countdown - Village.PollInterval
-		and deadline <= workspace:GetServerTimeNow() + Village.Countdown and not lobby:GetAttribute("Started"))
-	waitFor(function() return state.phase == "SelectingHeroes" end, Village.Countdown + 5, "Selection phase missing")
-	check("draft respects deadline", typeof(deadline) == "number" and workspace:GetServerTimeNow() >= deadline and lobby:GetAttribute("Started") == true)
+	enter(a,"Arena4",-1)
+	enter(b,"Arena2",1)
+	waitFor(function() return searching(a,"Arena",4,1) and searching(b,"Arena",2,1) end,5,"Queue sizes mixed")
+	check("different sizes cannot launch a shared arena", not lobby:GetAttribute("Started"))
+	leave(b)
+	enter(b,"Arena4",1)
+	waitFor(function() return searching(a,"Arena",4,2) and searching(b,"Arena",4,2) end,5,"Shared pool count missing")
+	check("two cannot start four-player arena", not lobby:GetAttribute("Started") and state.phase == "WaitingForPlayers")
+	leave(b)
+	waitFor(function() return searching(a,"Arena",4,1) end,5,"Leave retained a stale ticket")
+	enter(b,"SingleLane4",1)
+	waitFor(function() return searching(a,"Arena",4,1) and searching(b,"SingleLane",4,1) end,5,"Equal sizes mixed across modes")
+	check("modes are independent", not lobby:GetAttribute("Started"))
+	leave(a)
+	leave(b)
+	enter(b,"SingleLane2",1)
+	waitFor(function() return searching(b,"SingleLane",2,1) end,5,"Valley entry missing")
+	check("a solo player cannot start public 1v1", not lobby:GetAttribute("Started") and inVillage(a))
+	enter(a,"SingleLane2",-1)
+	waitFor(function() return state.phase == "SelectingHeroes" end,10,"Selection phase missing")
+	check("full 1v1 leaves the queues", Teams.ExpectedPlayers() == 2 and lobby:GetAttribute("Started") == true
+		and not a:GetAttribute("QueueStatus") and not b:GetAttribute("QueueStatus"))
 	check("battlefield locked at start", lobby:GetAttribute("Mode") == "SingleLane" and Teams.MatchMode() == "SingleLane")
 	check("both left the village", not a:GetAttribute("InVillage") and not b:GetAttribute("InVillage"))
 	check("opposite sides", a:GetAttribute("TeamId") ~= b:GetAttribute("TeamId") and Teams.IsParticipant(a) and Teams.IsParticipant(b))

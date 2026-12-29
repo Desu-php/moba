@@ -142,9 +142,9 @@ local function remove(plate: Plate)
 	plate.gui:Destroy()
 end
 
-local function arenaBadge(plate: Plate, player: Player, source: Model, hunted: boolean, now: number)
+local function arenaBadge(plate: Plate, id: number, source: Model, hunted: boolean, now: number)
 	local shielded = ((source:GetAttribute("ArenaShield") or 0) :: number) > now
-	local caption = Arena.badge(ArenaHUD.streak(player.UserId), hunted, shielded)
+	local caption = Arena.badge(ArenaHUD.streak(id), hunted, shielded)
 	local label = plate.badge
 	if caption == "" then
 		if label then label.Visible = false end
@@ -348,13 +348,14 @@ function Controller.Start()
 			if model:GetAttribute("KuramaActive") then height = 18
 			elseif ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3 then height = 16 end
 			plate.gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
-			if player and source:GetAttribute("Arena") then
-				arenaBadge(plate, player, source, hunted == player.UserId, now)
+			local actorId = if player then player.UserId else source:GetAttribute("TrainingBotId")
+			if typeof(actorId) == "number" and source:GetAttribute("Arena") then
+				arenaBadge(plate, actorId, source, hunted == actorId, now)
 			elseif plate.badge then
 				plate.badge.Visible = false
 			end
-			if plate.level and player then
-				local state = player:FindFirstChild("HeroState")
+			if plate.level and actorId then
+				local state = if player then player:FindFirstChild("HeroState") else source
 				plate.level.Text = tostring(if state then state:GetAttribute("Level") or 1 else 1)
 				if compact and camera then
 					local point, visible = camera:WorldToViewportPoint(root.Position + plate.gui.StudsOffsetWorldSpace)
@@ -375,6 +376,8 @@ function Controller.Start()
 			elseif player then
 				local hero=Heroes[tostring(source:GetAttribute("HeroId"))]
 				plate.header.Text = (if hero then hero.Name:split(" · ")[1] else "Герой") .. " · " .. player.DisplayName
+			elseif actorId then
+				plate.header.Text = source.Name
 			elseif kind == "Summon" and not compact then
 				plate.header.Text = if model:GetAttribute("ItachiClone") then model.Name elseif model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
 			end
@@ -421,7 +424,7 @@ function Controller.Start()
 				if show then updateBar(kurama, value :: number, limit :: number) end
 			end
 			if not profile and not guardName and not friendly and not compact then
-				local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 58
+				local width = if leader then 160 elseif actorId then 156 elseif kind == "Summon" then 125 else 58
 				plate.gui.Size = UDim2.fromOffset(width, if plate.header.Visible then 24 else 5)
 			end
 		end
@@ -432,6 +435,8 @@ function Controller.Start()
 				local model = player.Character
 				if model then visit(model, "Hero", player) end
 			end
+			local bots = workspace:FindFirstChild("TrainingBots")
+			if bots then for _, model in bots:GetChildren() do visit(model, "Hero", nil) end end
 			local summons = workspace:FindFirstChild("HeroSummons")
 			if summons then for _, model in summons:GetChildren() do visit(model, "Summon", nil) end end
 			local wild=workspace:FindFirstChild("JungleCamps")

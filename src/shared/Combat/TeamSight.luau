@@ -71,13 +71,14 @@ local function snapshot(observer: Model, fresh: boolean?): Frame?
 	local function collect(parent: Instance?, name: string, kind: string)
 		local group = if parent then parent:FindFirstChild(name) else nil
 		if not group then return end
-		if kind == "Minion" or kind == "Summon" then table.insert(exclude,group) end
+		if kind == "Minion" or kind == "Summon" or kind == "Hero" then table.insert(exclude,group) end
 		for _, unit in group:GetChildren() do
 			if unit:IsA("Model") and unit:GetAttribute("EntityKind") == kind then add(frame,unit,team) end
 		end
 	end
 	collect(workspace:FindFirstChild("NPCs"),"SurvivalMinions","Minion")
 	collect(workspace,"BaseGuards","Minion")
+	collect(workspace,"TrainingBots","Hero")
 	collect(workspace,"HeroSummons","Summon")
 	collect(map,"Towers","Tower")
 	collect(map,"Bases","Base")

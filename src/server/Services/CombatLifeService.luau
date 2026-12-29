@@ -32,7 +32,7 @@ function LifeService.Register(model: Model)
    local claimed, killer, assists = Ledger.claim(life.ledger, math.max(time, workspace:GetServerTimeNow()), Config.AttributionWindow)
    if not claimed then return end
    local player = Players:GetPlayerFromCharacter(model)
-   local death: Death = { at=time, lifeId = life.id, roundId = model:GetAttribute("RoundId") :: number?, model = model, victimUserId = if player then player.UserId else nil,
+   local death: Death = { at=time, lifeId = life.id, roundId = model:GetAttribute("RoundId") :: number?, model = model, victimUserId = if player then player.UserId else model:GetAttribute("TrainingBotId") :: number?,
     teamId = tostring(model:GetAttribute("TeamId") or ""), kind = tostring(model:GetAttribute("EntityKind") or ""),
     minionType = tostring(model:GetAttribute("MinionType") or ""), position = position, killer = killer, assists = assists }
    LifeService.Died:Fire(death)
@@ -65,7 +65,7 @@ function LifeService.Record(attacker: Model, victim: Model)
  end
  LifeService.Register(victim)
  local life = lives[victim]; if not life then return end
- local actor: Ledger.Actor = { userId = if player then player.UserId else nil, teamId = tostring(attacker:GetAttribute("TeamId") or ""), sourceName = attacker.Name }
+ local actor: Ledger.Actor = { userId = if player then player.UserId else attacker:GetAttribute("TrainingBotId") :: number?, teamId = tostring(attacker:GetAttribute("TeamId") or ""), sourceName = attacker.Name }
  Ledger.record(life.ledger, actor, tostring(victim:GetAttribute("TeamId") or ""), workspace:GetServerTimeNow())
  -- A freshly spawned Humanoid can reach zero HP before its first physics step
  -- without firing Died. Confirm death after recording the lethal hit; the same

@@ -4014,15 +4014,79 @@ local Config = require(RS.Shared.Config.VillageLobby)
 local Cards = require(RS.Shared.Config.Battlefields).Cards
 local Lobby = {}
 local cream = Color3.fromRGB(255,240,204)
-local v = Vector3.new
-local size = UDim2.fromOffset
+local v, size, scale = Vector3.new, UDim2.fromOffset, UDim2.fromScale
 local center = Vector2.new(.5,.5)
-local middle = UDim2.fromScale(.5,.5)
+local middle = scale(.5,.5)
 
--- Layered, walk-through stone plinths. The luminous edge is exactly the
--- server's radius. Surface art is local and cannot intercept movement.
-local function seal(parent: Instance, gui: ScreenGui, id: string, offset: Vector3, radius: number, color: Color3)
-	local origin = Config.Origin + offset
+local function captions(pad: Config.Pad): (string,string,string)
+	local duel = pad.Mode == "SingleLane"
+	local mode = if duel then "МОБА" else "АРЕНА"
+	if pad.Training then return mode.."  •  БОТЫ","Тренировка",mode.." • БОТЫ" end
+	if duel then
+		local side = pad.Size/2
+		local team = string.format("%d×%d",side,side)
+		return mode,team,mode.."  "..team
+	end
+	return mode,pad.Size..(if pad.Size<5 then " игрока" else " игроков"),mode.."  "..pad.Size
+end
+
+-- A scroll for the valley, a throwing star for the arena and a practice
+-- target on the two bot pads. Nothing on the surface intercepts input.
+local function engrave(face: Part, pad: Config.Pad)
+	local art = Instance.new("SurfaceGui")
+	art.Name, art.Face, art.CanvasSize = "Inscription", Enum.NormalId.Right, Vector2.new(256,256)
+	art.LightInfluence, art.Active = 0,false
+	local color = pad.Color
+	local function mark(x: number, y: number, w: number, h: number, angle: number, tint: Color3)
+		local f = View.frame(art,"Mark",size(w,h),size(x,y))
+		f.AnchorPoint, f.Rotation, f.BackgroundColor3 = center, angle, tint
+		return f
+	end
+	local function circle(width: number, tint: Color3, stroke: number?)
+		local rim = mark(128,128,width,width,0,tint)
+		View.round(rim)
+		if stroke then
+			rim.BackgroundTransparency = 1
+			View.rim(rim,tint,stroke)
+		end
+	end
+	circle(194,color,2)
+	for i=0,15 do
+		local a = math.pi*i/8
+		local major = i%4==0
+		local w = if major then 15 else 5
+		mark(128+math.sin(a)*111,128+math.cos(a)*111,w,15,
+			-math.deg(a)+(if major then 45 else 0), if major then cream else color)
+	end
+	if pad.Training then
+		circle(142,cream,9)
+		circle(87,color,12)
+		circle(37,cream)
+	elseif pad.Mode == "Arena" then
+		for i=0,3 do
+			local a = i*math.pi/2
+			for j=0,5 do
+				local r = 29+j*10
+				local bend = .25-j*.036
+				mark(128+math.sin(a+bend)*r,128+math.cos(a+bend)*r,45-j*7,13,18-i*90,color)
+			end
+		end
+		circle(83,color)
+		circle(60,cream)
+		circle(34,View.Ink)
+	else
+		mark(128,128,28,122,45,color)
+		for _, s in {-1,1} do
+			mark(128+46*s,128-46*s,34,34,45,cream)
+			mark(128+46*s,128-46*s,17,17,45,View.Ink)
+			mark(128+31*s,128+31*s,6,78,45,cream)
+		end
+	end
+	art.Parent = face
+end
+
+local function seal(parent: Instance, gui: ScreenGui, id: string, pad: Config.Pad, title: string)
+	local origin, radius, color = Config.Origin + pad.Offset, pad.Radius, pad.Color
 	local model = Instance.new("Model")
 	model.Name = id
 	local function disc(name: string, r: number, h: number, tint: Color3, light: boolean?)
@@ -4036,153 +4100,163 @@ local function seal(parent: Instance, gui: ScreenGui, id: string, offset: Vector
 		p.Parent = model
 		return p
 	end
-	disc("Stone",radius+.55,.04,Color3.fromHex("3A343A"))
-	disc("Brass",radius+.42,.067,View.Brass)
-	disc("Recess",radius+.26,.091,View.Ink)
-	local edge = disc("Chakra",radius,.118,color,true)
-	local face = disc("Seal",radius-.38,.144,View.Ink:Lerp(color,.15))
-	local art = Instance.new("SurfaceGui")
-	art.Name, art.Face, art.CanvasSize = "Inscription", Enum.NormalId.Right, Vector2.new(512,512)
-	art.LightInfluence = 0
-	local function mark(x: number, y: number, w: number, h: number, angle: number, tint: Color3)
-		local f = View.frame(art,"Mark",size(w,h),size(x,y))
-		f.AnchorPoint, f.Rotation, f.BackgroundColor3 = center, angle, tint
-		return f
-	end
-	for _, width in {382,472} do
-		local rim = mark(256,256,width,width,0,color)
-		rim.BackgroundTransparency = 1
-		View.round(rim)
-		View.rim(rim,color,3)
-	end
-	for i=0,31 do
-		local angle = math.pi*i/16
-		local major = i%4==0
-		mark(256+math.sin(angle)*214,256+math.cos(angle)*214, if major then 24 else 5, if major then 24 else 17,
-			-math.deg(angle)+(if major then 45 else 0), if major then cream else color)
-	end
-	if id == "Arena" then
-		-- Four blades of a throwing star.
-		for i=0,3 do
-			local a = i*math.pi/2
-			for j=0,7 do
-				local r = 64+j*13
-				local bend = .25-j*.029
-				mark(256+math.sin(a+bend)*r,256+math.cos(a+bend)*r,86-j*11,19,18-i*90,color)
-			end
-		end
-		View.round(mark(256,256,167,167,0,color))
-		View.round(mark(256,256,120,120,0,cream))
-		View.round(mark(256,256,67,67,0,View.Ink))
-	else
-		mark(256,256,54,244,45,color)
-		for _, sign in {-1,1} do
-			mark(256+93*sign,256-93*sign,68,68,45,cream)
-			mark(256+93*sign,256-93*sign,35,35,45,View.Ink)
-			mark(256+61*sign,256+61*sign,9,156,45,cream)
-		end
-	end
-	art.Parent = face
+	disc("Stone",radius+.51,.04,View.Ink)
+	disc("Brass",radius+.34,.074,View.Brass)
+	disc("Recess",radius+.19,.108,View.Ink)
+	disc("Chakra",radius,.142,color,true)
+	local face = disc("Seal",radius-.33,.176,View.Ink:Lerp(color,.15))
+	engrave(face,pad)
+	model.Parent = parent
+
 	local panel = View.frame(gui,id,UDim2.new(),middle)
 	panel.AnchorPoint = center
-	panel.BackgroundColor3 = View.Ink
-	panel.BackgroundTransparency = .075
-	View.round(panel,7)
-	local stroke = View.rim(panel,color,1.7)
-	local function line(name: string, y: number, h: number, tint: Color3)
-		local t = View.label(panel,name,UDim2.fromScale(.93,h),UDim2.fromScale(.035,y),16)
-		t.TextTruncate, t.TextScaled, t.TextColor3 = Enum.TextTruncate.None,true,tint
+	panel.BackgroundColor3, panel.BackgroundTransparency = View.Ink,.055
+	View.round(panel,6)
+	local stroke = View.rim(panel,color,1.4)
+	local mode, heading, compact = captions(pad)
+	local function line(name: string, label: string, y: number, h: number, tint: Color3, maxSize: number)
+		local t = View.label(panel,name,scale(.92,h),scale(.04,y),maxSize)
+		t.Text, t.Font, t.TextColor3 = label,Enum.Font.GothamBold,tint
+		View.fit(t,maxSize)
 		return t
 	end
-	local heading = line("Mode",.06,.43,cream)
-	heading.Font = Enum.Font.GothamBold
-	local details = line("Players",.55,.34,color)
-	model.Parent = parent
-	return {heading=heading, details=details, edge=edge, border=stroke, face=face, panel=panel, anchor=origin+v(0,6.6,-4)}
+	local subtitle = line("Mode",mode,.08,.33,color,14)
+	local description = line("Format",heading,.42,.49,cream,22)
+	local small = line("Compact",compact,.12,.76,cream,16)
+	local hint = title.."  •  "..(if pad.Training then "Тренировка с ботами" else heading)
+	return {
+		panel=panel, origin=origin, face=face, border=stroke, color=color, hint=hint,
+		mode=subtitle, format=description, compact=small, training=pad.Training,
+		edge=origin+v(0,.16,-radius-.45), onScreen=false,
+	}
 end
 
-type Ring = {heading: TextLabel, details: TextLabel, edge: Part, border: UIStroke, face: Part, panel: Frame, anchor: Vector3}
+type Ring = {
+	panel: Frame, origin: Vector3, face: Part, border: UIStroke, color: Color3, hint: string,
+	mode: TextLabel, format: TextLabel, compact: TextLabel, training: boolean,
+	edge: Vector3, onScreen: boolean,
+}
+
+-- Use each row's projected width to keep neighbouring labels apart. On
+-- small screens merge the mode and size into one readable line.
+local function place(ring: Ring, camera: Camera, pixels: number, safe: Vector2)
+	local point, visible = camera:WorldToScreenPoint(ring.edge)
+	ring.onScreen = false
+	if not visible then return end
+	local unit = pixels/math.max(1,point.Z)
+	local compact = pixels < 950 or unit < 8.6
+	local span = if compact or ring.training then 16.4 else 12.7
+	local width = math.min(if ring.training then 194 else 158,math.floor(unit*span))
+	local height = math.clamp(math.floor(unit*4),17,48)
+	local x,y = math.floor(point.X),math.floor(point.Y-height*.5-2)
+	if x-width*.5 < 2 or x+width*.5 > safe.X-2 or y-height*.5 < 2 or y+height*.5 > safe.Y*.86 then return end
+	ring.onScreen = true
+	ring.mode.Visible, ring.format.Visible, ring.compact.Visible = not compact,not compact,compact
+	ring.panel.Size = size(width,height)
+	ring.panel.Position = size(x,y)
+end
 
 function Lobby.Start()
 	local player = Players.LocalPlayer
 	local state = RS:WaitForChild("SurvivalState")
 	if not state:GetAttribute("HeroSelectionRequired") then return end
 	local lobby = state:WaitForChild("HostLobby")
-	local solo = lobby:WaitForChild("Solo") :: RemoteEvent
-	local playerGui = player:WaitForChild("PlayerGui")
-	local capacity = (state:GetAttribute("TeamCapacity") :: number)*2
 	local gui = Instance.new("ScreenGui")
 	gui.Name, gui.DisplayOrder, gui.ResetOnSpawn = "MatchLobby",40,false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.Enabled = false
-	local message = View.frame(gui,"Guidance",UDim2.fromScale(.58,.105),UDim2.new(.5,0,.965,0))
+	local message = View.frame(gui,"Guidance",scale(.52,.082),scale(.5,.962))
 	message.AnchorPoint = Vector2.new(.5,1)
 	message.BackgroundColor3, message.BackgroundTransparency = View.Ink,.08
 	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize, limit.MinSize = Vector2.new(504,48),Vector2.new(0,32)
+	limit.MaxSize, limit.MinSize = Vector2.new(466,42),Vector2.new(0,28)
 	limit.Parent = message
 	View.round(message)
 	local trim = View.rim(message,View.Brass,1.4)
-	local text = View.label(message,"Hint",UDim2.fromScale(.92,.72),middle,18)
+	local text = View.label(message,"Hint",scale(.92,.72),middle,18)
 	text.AnchorPoint, text.TextColor3 = center,cream
 	View.fit(text,18)
-	local practice = Instance.new("TextButton")
-	practice.Name = "Solo"
-	practice.AnchorPoint = Vector2.new(1,1)
-	practice.Position = UDim2.fromScale(.985,.965)
-	practice.Size = UDim2.new(.18,0,0,44)
-	practice.BackgroundColor3 = View.Ink
-	practice.Font = Enum.Font.GothamBold
-	practice.TextColor3 = cream
-	practice.Text = "Играть одному"
-	practice.TextScaled = true
-	local cap = Instance.new("UITextSizeConstraint")
-	cap.MaxTextSize, cap.Parent = 16,practice
-	local max = Instance.new("UISizeConstraint")
-	max.MaxSize, max.Parent = Vector2.new(174,44),practice
-	View.round(practice,10)
-	View.rim(practice,View.Gold,1.5)
-	practice.Visible = false
-	practice.Activated:Connect(function() solo:FireServer() end)
-	practice.Parent = gui
-	gui.Parent = playerGui
-
-	local scene: Folder? = nil
-	local seals: {[string]: Ring} = {}
 	local pointer = View.frame(gui,"You",size(12,12),middle)
 	pointer.BackgroundColor3 = cream
 	pointer.AnchorPoint, pointer.Rotation, pointer.Visible = center,45,false
 	pointer.ZIndex = 3
 	View.rim(pointer,View.Ink,2)
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	local scene: Folder? = nil
+	local fadeTrees: ((Vector3)->())? = nil
+	local seals: {[string]: Ring} = {}
+	local nearest: Ring? = nil
+	local previous: CFrame? = nil
+	local previousSize = Vector2.zero
+	local previousSafe = Vector2.zero
 	local function placeSigns()
 		local camera = workspace.CurrentCamera
-		if not camera then return end
-		local viewport = camera.ViewportSize
+		if not camera or not gui.Enabled then return end
+		local viewport, safe = camera.ViewportSize, gui.AbsoluteSize
+		if previous ~= camera.CFrame or viewport ~= previousSize or safe ~= previousSafe then
+			local pixels = viewport.Y/(2*math.tan(math.rad(camera.FieldOfView*.5)))
+			for _,ring in seals do place(ring,camera,pixels,safe) end
+			previous, previousSize, previousSafe = camera.CFrame, viewport, safe
+		end
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") then
-			local screen, visible = camera:WorldToScreenPoint(root.Position + v(0,4.4,0))
-			pointer.Visible = visible and (lobby:GetAttribute("Visitors") or 0) > 1
+		local position = if root and root:IsA("BasePart") then root.Position else nil
+		local closest: Ring? = nil
+		local distance = 11^2
+		local body: Vector3? = nil
+		if position then
+			if fadeTrees then fadeTrees(position) end
+			body = camera:WorldToScreenPoint(position)
+			local screen, visible = camera:WorldToScreenPoint(position + v(0,4.4,0))
+			local visitors = lobby:GetAttribute("Visitors")
+			pointer.Visible = visible and typeof(visitors) == "number" and visitors > 1
 			pointer.Position = size(math.floor(screen.X),math.floor(screen.Y))
 		else
 			pointer.Visible = false
 		end
-		for _, ring in seals do
-			local screen = camera:WorldToScreenPoint(ring.anchor)
-			local width = math.clamp(viewport.Y*.34, math.min(156,viewport.X*.30), 288)
-			local height = math.floor(width*.253)
-			ring.panel.Size = size(width,height)
-			ring.panel.Position = size(math.floor(screen.X),math.floor(screen.Y))
+		for _,ring in seals do
+			local showLabel = ring.onScreen
+			if position and body then
+				local offset = position-ring.origin
+				local d = offset.X^2 + offset.Z^2
+				if d < distance then distance,closest = d,ring end
+				-- Let the local avatar pass in front of a sign. The nearest
+				-- format remains visible in the bottom guidance bar.
+				if showLabel then
+					local pos, extent = ring.panel.Position, ring.panel.Size
+					local unit = viewport.Y/math.max(1,body.Z)
+					showLabel = math.abs(body.X-pos.X.Offset)>extent.X.Offset*.5+2.2*unit
+						or math.abs(body.Y-pos.Y.Offset)>extent.Y.Offset*.5+3.5*unit
+				end
+			end
+			ring.panel.Visible = showLabel
+		end
+		if closest ~= nearest then
+			if nearest then
+				nearest.face.Color, nearest.border.Thickness = View.Ink:Lerp(nearest.color,.15),1.4
+			end
+			if closest then
+				closest.face.Color, closest.border.Thickness = View.Ink:Lerp(closest.color,.37),2.8
+			end
+			nearest = closest
+		end
+		local busy = player:GetAttribute("QueueStatus") == "Busy"
+		local hint = if busy then "В Studio уже идёт матч" elseif closest then closest.hint else "Войди в круг, чтобы найти матч"
+		if text.Text ~= hint then
+			text.Text, trim.Color = hint,if closest then closest.color else View.Brass
 		end
 	end
 	local function show()
 		local visible = player:GetAttribute("InVillage") == true
-		gui.Enabled = visible
+		local status = player:GetAttribute("QueueStatus")
+		gui.Enabled = visible and (status == nil or status == "Busy")
+		previous = nil
 		if not visible then
 			if scene then
 				Run:UnbindFromRenderStep("VillageBanners")
 				for _, ring in seals do ring.panel:Destroy() end
 				scene:Destroy()
-				scene = nil
+				scene, nearest, fadeTrees = nil,nil,nil
 				table.clear(seals)
 			end
 			return
@@ -4191,54 +4265,18 @@ function Lobby.Start()
 		local folder = Instance.new("Folder")
 		folder.Name = "LobbyVillage"
 		scene = folder
-		for _, card in Cards do
-			local pad = Config.Pads[card.Id]
-			if not pad then continue end
-			local ring = seal(folder,gui,card.Id,pad.Offset,pad.Radius,pad.Color)
-			ring.heading.Text = card.Name
-			seals[card.Id] = ring
-		end
-		folder.Parent = workspace
-		Run:BindToRenderStep("VillageBanners", Enum.RenderPriority.Camera.Value + 2, placeSigns)
-		Village.build(folder,Config.Origin)
-	end
-	player:GetAttributeChangedSignal("InVillage"):Connect(show)
-	show()
-	local nextTick = 0
-	Run.Heartbeat:Connect(function()
-		if not scene or os.clock() < nextTick then return end
-		nextTick = os.clock()+.1
-		local selected = player:GetAttribute("QueueMode")
-		local status = player:GetAttribute("QueueStatus")
-		local now = workspace:GetServerTimeNow()
-		local hint = "Войди в круг, чтобы найти матч"
-		local accent = View.Brass
-		for _, card in Cards do
-			local id = card.Id
-			local ring = seals[id]
-			if not ring then continue end
-			local count = (lobby:GetAttribute("Count"..id) or 0) :: number
-			local deadline = lobby:GetAttribute("Ends"..id)
-			local seconds = if typeof(deadline)=="number" then math.max(0,math.ceil(deadline-now)) else nil
-			local color = Config.Pads[id].Color
-			local active = selected == id
-			local detail = if seconds then "Старт через "..seconds.." с" elseif id == "SingleLane" then "Одна линия" else "Каждый за себя"
-			ring.details.Text = string.format("%s  ·  %d/%d",detail,count,capacity)
-			ring.edge.Transparency = if active then 0 else .15+.12*math.sin(now*2.5)
-			ring.face.Color = View.Ink:Lerp(color,if active then .37 else .15)
-			ring.border.Thickness = if active then 3 else 1.7
-			if active then
-				accent = color
-				hint = (if seconds then "Старт через "..seconds.." с" else "Ищем игроков").."  ·  Для отмены выйди из круга"
+		for _,card in Cards do
+			for id,pad in Config.Pads do
+				if pad.Mode == card.Id then seals[id] = seal(folder,gui,id,pad,card.Name) end
 			end
 		end
-		if status == "Departing" then hint = "Подключаемся к серверу…"
-		elseif status == "Gathering" then hint = "Ждём подключения участников…"
-		elseif status == "Retry" then hint = "Переход не удался. Выйди из круга и зайди снова"
-		elseif status == "Busy" then hint = "В Studio уже идёт матч" end
-		practice.Visible = not status and selected == "SingleLane" and lobby:GetAttribute("CountSingleLane") == 1
-		text.Text, trim.Color = hint,accent
-	end)
+		fadeTrees = Village.build(folder,Config.Origin)
+		folder.Parent = workspace
+		Run:BindToRenderStep("VillageBanners",Enum.RenderPriority.Camera.Value+2,placeSigns)
+	end
+	player:GetAttributeChangedSignal("InVillage"):Connect(show)
+	player:GetAttributeChangedSignal("QueueStatus"):Connect(show)
+	show()
 end
 return Lobby
 ]]></ProtectedString>
@@ -8883,6 +8921,12 @@ local function exclusions(forPointer: boolean?, bodies: {Model}?): {Instance}
 			table.insert(bodies,m)
 		end
 	end
+	local bots = workspace:FindFirstChild("TrainingBots")
+	if bots then
+		for _, bot in bots:GetChildren() do
+			if bot:IsA("Model") and Visibility.hidden(bot) then table.insert(excluded,bot) end
+		end
+	end
 	local summons = workspace:FindFirstChild("HeroSummons")
 	if summons then for _, model in summons:GetChildren() do
 		if not model:IsA("Model") then continue end
@@ -10720,6 +10764,8 @@ local previousType = Enum.CameraType.Custom
 local previousFov = 70
 local previousListener: {any}? = nil
 local pivot: Vector3? = nil
+local villageFocus: Vector3? = nil
+local villageDistance = 0
 local desktopZoom, distance = Config.Distance, Config.Distance
 local scout = Vector3.zero
 local faded: {[BasePart]: number} = {}
@@ -10750,7 +10796,8 @@ function Controller.SetTouchDirection(direction: Vector3?)
 end
 
 function Controller.CanWalkVillage(): boolean
-	return player:GetAttribute("InVillage") == true and not Gui.MenuIsOpen
+	local status = player:GetAttribute("QueueStatus")
+	return player:GetAttribute("InVillage") == true and (status == nil or status == "Busy") and not Gui.MenuIsOpen
 		and not Input:GetFocusedTextBox() and not player:GetAttribute("DeveloperConsoleOpen")
 end
 
@@ -11156,16 +11203,27 @@ local function render(dt: number)
 	if camera and player:GetAttribute("InVillage") then
 		if followed then restore() end
 		local at = Village.Origin
-		local p = if root and root:IsA("BasePart") then root.Position - at else Vector3.zero
+		local p = if root and root:IsA("BasePart") then root.Position - at else Village.Spawn
+		if math.abs(p.X) > Village.MaxX + 5 or math.abs(p.Z) > Village.MaxZ + 5 then p = Village.Spawn end
+		-- At the gate show the two avenues together. Ease in toward the
+		-- chosen row and keep the player's avatar clear of the bottom HUD.
 		local aspect = camera.ViewportSize.X / math.max(1,camera.ViewportSize.Y)
-		local focus = at + Vector3.new(math.clamp(p.X*.32,-7,7),3,math.clamp(p.Z*.42-2,-6,6))
-		local distanceToCourt = math.max(46, 62 / math.max(.5,aspect))
+		local overview = math.clamp((p.Z-6)/22,0,1) * math.clamp((34-math.abs(p.X))/24,0,1)
+		local x = math.clamp(p.X*(1-.53*overview),-43,43)
+		local z = math.clamp(p.Z-8-10*overview,-30,24)
+		local target = at + Vector3.new(x,3,z)
+		local depth = math.max(56+12*overview, math.min(90,(75+39*overview)/math.max(.5,aspect)))
+		local alpha = 1 - math.exp(-10*dt)
+		local focus = if villageFocus then villageFocus:Lerp(target,alpha) else target
+		villageDistance = if villageFocus then villageDistance+(depth-villageDistance)*alpha else depth
+		villageFocus = focus
 		camera.CameraType = Enum.CameraType.Scriptable
-		camera.FieldOfView = 49
+		camera.FieldOfView = 46
 		camera.Focus = CFrame.new(focus)
-		camera.CFrame = CFrame.new(focus) * CFrame.Angles(-math.rad(32),0,0) * CFrame.new(0,0,distanceToCourt)
+		camera.CFrame = CFrame.new(focus) * CFrame.Angles(-math.rad(38),0,0) * CFrame.new(0,0,villageDistance)
 		return
 	end
+	villageFocus = nil
 	-- The room floor is destroyed on death. Keep the last arena view even
 	-- when the dead rig falls below FallenPartsDestroyHeight before respawn.
 	if kamuiEntry and model and followed == model and not active and not root and camera then
@@ -11883,7 +11941,7 @@ end
 function Preview.selectable(target: Model, fresh: boolean?): boolean
 	local own = viewer.Character
 	if not own or not aiming(own) or Identity.targetKind(target) ~= "Hero"
-		or (not Identity.cloneOwnerId(target) and not Players:GetPlayerFromCharacter(target)) or not target:GetAttribute("TeamId")
+		or (not Identity.cloneOwnerId(target) and not Players:GetPlayerFromCharacter(target) and not target:GetAttribute("TrainingBotId")) or not target:GetAttribute("TeamId")
 		or own:GetAttribute("TeamId") == target:GetAttribute("TeamId")
 		or target:GetAttribute("CombatDisabled") or target:GetAttribute("MadaraGuardActive")
 		or ((target:GetAttribute("NejiGuardUntil") or 0) :: number) > workspace:GetServerTimeNow()
@@ -12052,9 +12110,9 @@ local function remove(plate: Plate)
 	plate.gui:Destroy()
 end
 
-local function arenaBadge(plate: Plate, player: Player, source: Model, hunted: boolean, now: number)
+local function arenaBadge(plate: Plate, id: number, source: Model, hunted: boolean, now: number)
 	local shielded = ((source:GetAttribute("ArenaShield") or 0) :: number) > now
-	local caption = Arena.badge(ArenaHUD.streak(player.UserId), hunted, shielded)
+	local caption = Arena.badge(ArenaHUD.streak(id), hunted, shielded)
 	local label = plate.badge
 	if caption == "" then
 		if label then label.Visible = false end
@@ -12258,13 +12316,14 @@ function Controller.Start()
 			if model:GetAttribute("KuramaActive") then height = 18
 			elseif ((model:GetAttribute("SusanooForm") or 0) :: number) >= 3 then height = 16 end
 			plate.gui.StudsOffsetWorldSpace = Vector3.new(0, height, 0)
-			if player and source:GetAttribute("Arena") then
-				arenaBadge(plate, player, source, hunted == player.UserId, now)
+			local actorId = if player then player.UserId else source:GetAttribute("TrainingBotId")
+			if typeof(actorId) == "number" and source:GetAttribute("Arena") then
+				arenaBadge(plate, actorId, source, hunted == actorId, now)
 			elseif plate.badge then
 				plate.badge.Visible = false
 			end
-			if plate.level and player then
-				local state = player:FindFirstChild("HeroState")
+			if plate.level and actorId then
+				local state = if player then player:FindFirstChild("HeroState") else source
 				plate.level.Text = tostring(if state then state:GetAttribute("Level") or 1 else 1)
 				if compact and camera then
 					local point, visible = camera:WorldToViewportPoint(root.Position + plate.gui.StudsOffsetWorldSpace)
@@ -12285,6 +12344,8 @@ function Controller.Start()
 			elseif player then
 				local hero=Heroes[tostring(source:GetAttribute("HeroId"))]
 				plate.header.Text = (if hero then hero.Name:split(" · ")[1] else "Герой") .. " · " .. player.DisplayName
+			elseif actorId then
+				plate.header.Text = source.Name
 			elseif kind == "Summon" and not compact then
 				plate.header.Text = if model:GetAttribute("ItachiClone") then model.Name elseif model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
 			end
@@ -12331,7 +12392,7 @@ function Controller.Start()
 				if show then updateBar(kurama, value :: number, limit :: number) end
 			end
 			if not profile and not guardName and not friendly and not compact then
-				local width = if leader then 160 elseif player then 156 elseif kind == "Summon" then 125 else 58
+				local width = if leader then 160 elseif actorId then 156 elseif kind == "Summon" then 125 else 58
 				plate.gui.Size = UDim2.fromOffset(width, if plate.header.Visible then 24 else 5)
 			end
 		end
@@ -12342,6 +12403,8 @@ function Controller.Start()
 				local model = player.Character
 				if model then visit(model, "Hero", player) end
 			end
+			local bots = workspace:FindFirstChild("TrainingBots")
+			if bots then for _, model in bots:GetChildren() do visit(model, "Hero", nil) end end
 			local summons = workspace:FindFirstChild("HeroSummons")
 			if summons then for _, model in summons:GetChildren() do visit(model, "Summon", nil) end end
 			local wild=workspace:FindFirstChild("JungleCamps")
@@ -20521,7 +20584,7 @@ end
 -- Non-pooled summons keep their actual geometry under the combat model.
 -- The same mask also covers late-arriving meshes, trails and silhouettes.
 local masked:{[Model]:boolean}={}
-local groups={"HeroSummons","ThrownTools","BaseGuards"}
+local groups={"HeroSummons","ThrownTools","BaseGuards","TrainingBots"}
 local function track(item: Instance)
  if not item:IsA("Model") then return end
  local kind=item:GetAttribute("EntityKind")
@@ -23693,7 +23756,10 @@ function HUD.Start()
 			end
 			for _,slot in slots do
 				local member=members[slot.team][slot.index]
-				if not member then
+				-- Lane bot bodies can stream out. The scoreboard is round-scoped.
+				local side=if not member and slot.index==1 then state:FindFirstChild(slot.team) else nil
+				local hero=if member then member:GetAttribute("HeroId") elseif side then side:GetAttribute("TrainingHero") else nil
+				if typeof(hero)~="string" then
 					if slot.frame.Visible then
 						slot.frame.Visible = false
 						slot.portrait:ClearAllChildren()
@@ -23702,20 +23768,19 @@ function HUD.Start()
 					continue
 				end
 				slot.frame.Visible = true
-				local model=member.Character
+				local model=if member then member.Character else nil
 				-- Share draft artwork with the target selector. A KO removes
 				-- the character model but must keep the portrait and its timer.
-				local hero=member:GetAttribute("HeroId") :: string
 				if slot.hero~=hero then
 					slot.hero=hero
 					slot.portrait:ClearAllChildren()
 					require(script.Parent.DraftPortraits).draw(slot.portrait,hero)
 				end
 				local humanoid=if model then model:FindFirstChildOfClass("Humanoid") else nil
-				local dead=not humanoid or humanoid.Health<=0
+				local respawnAt=if member then member:GetAttribute("RespawnAt") elseif side then side:GetAttribute("TrainingRespawnAt") else nil
+				local dead=if member then not humanoid or humanoid.Health<=0 else typeof(respawnAt)=="number"
 				slot.shade.Visible=dead
 				if dead then
-					local respawnAt = member:GetAttribute("RespawnAt")
 					slot.condition.Text = if not finished and typeof(respawnAt) == "number"
 						then tostring(math.max(0, math.ceil(respawnAt - now))) else "×"
 				end
@@ -34486,13 +34551,13 @@ function Portraits.mount(toggle: (Model) -> ())
 				title.Text = names[kind] or "Цель"
 			end
 			art.Visible, mark.Visible = hero ~= nil, hero == nil
-			local stats = user and user:FindFirstChild("HeroState")
+			local stats = if user then user:FindFirstChild("HeroState") elseif source:GetAttribute("TrainingBotId") then source else nil
 			local level = stats and stats:GetAttribute("Level")
 			badge.Visible = typeof(level) == "number"
 			if badge.Visible then badge.Text = tostring(level) end
 			local value, maximum, ratio = Portraits.health(hp.Health,hp.MaxHealth)
 			bar.Size = UDim2.new(ratio,-2*ratio,0,5)
-			hpText.Text = if user and kind == "Hero" then string.format("%d%%",math.ceil(ratio*100)) else string.format("%d / %d",value,maximum)
+			hpText.Text = if (user or source:GetAttribute("TrainingBotId")) and kind == "Hero" then string.format("%d%%",math.ceil(ratio*100)) else string.format("%d / %d",value,maximum)
 			card.Position, card.Size = offset(x,y),offset(width,cardHeight)
 			card.Visible = true
 			if player:GetAttribute("MeleeLockBottom") ~= y+cardHeight then
@@ -48358,6 +48423,12 @@ end
 
 function Views.models(): {Model}
 	local models = Views.enemyCopies()
+	local bots = workspace:FindFirstChild("TrainingBots")
+	if bots then
+		for _, m in bots:GetChildren() do
+			if m:IsA("Model") and m:GetAttribute("TrainingBotId") then table.insert(models, m) end
+		end
+	end
 	for _,p in Players:GetPlayers() do
 		if p.Character then table.insert(models,p.Character) end
 	end
@@ -48615,8 +48686,10 @@ return table.freeze(Pick)
 <string name="Name">LobbyVillage</string>
 <ProtectedString name="Source"><![CDATA[--!strict
 -- The entire courtyard is local scenery. The server owns the walkable floor,
--- its boundaries and the two queues. Nothing here can intercept a tap or ray.
-local Trees = require(game:GetService("ReplicatedStorage").Shared.ForestTrees)
+-- its boundaries and the queues. Nothing here can intercept a tap or ray.
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Trees = require(Shared.ForestTrees)
+local Config = require(Shared.Config.VillageLobby)
 local V, at, turn = Vector3.new, CFrame.new, CFrame.Angles
 local color = Color3.fromHex
 local ink, cedar, beam = color("362736"), color("6B392B"), color("9C5137")
@@ -48759,94 +48832,548 @@ local function shop(root: Instance, cf: CFrame, ramen: boolean)
 end
 
 local function paving(root: Instance, cf: CFrame)
-	-- The sandy server floor shows between the stones. Keep a clear space
-	-- around the seals and leave the centre of the square visually quiet.
+	-- A continuous light stone street separates the two formats. Cross
+	-- streets run in the gaps, so following them never triggers a queue.
 	local stone = {color("EACC99"),color("E5C18F"),color("ECCA97"),color("EFCF9C")}
 	local function flag(frame: CFrame, width: number, depth: number, index: number)
 		part(root,"Flagstone",frame*at(0,-.079,0),V(width,.2,depth),stone[index%#stone+1])
 	end
-	for i=0,7 do
-		for j=-1,1 do
-			local width = if j==0 then 3.67 else 2.84
-			flag(cf*at(j*3.37,0,11.26+i*1.78),width,1.68,i+j)
-		end
+	for i=0,24 do
+		local z = -41.28+i*3.44
+		local shift = if i%2==0 then .93 else -.93
+		flag(cf*at(-2.95+shift,0,z),5.72+shift*2,3.31,i)
+		flag(cf*at(2.95+shift,0,z),5.72-shift*2,3.31,i+1)
 	end
 	for _,s in {-1,1} do
-		for i=0,4 do
-			flag(cf*at(s*(3.78+1.19*i),0,8.49-1.2*i)*turn(0,-s*.78,0),3.58,1.55,i)
+		local inlay = if s<0 then color("689887") else color("CA7745")
+		for _,x in {6.17,53.1} do
+			part(root,"Curb",cf*at(s*x,-.082,0),V(.52,.2,86),color("B88A62"))
+			part(root,"Glaze",cf*at(s*(x+.46),-.083,0),V(.17,.2,86),inlay)
 		end
-		for i=0,11 do
-			flag(cf*at(s*25.24,0,-14.35+3.27*i),2.62,3.11,i)
+		for i=0,21 do flag(cf*at(54.88*s,0,-41+i*3.9),2.08,3.78,i) end
+		for _,z in {-18,2,22} do
+			for i=0,8 do
+				flag(cf*at(s*(8.95+i*4.25),0,z),4.08,3.85,i)
+			end
+			-- Subtle stone chevrons point along the walkable branch.
+			for _,q in {-1,1} do
+				part(root,"Arrow",cf*at(s*8.92,-.065,z+q*.6)*turn(0,q*s*.77,0),V(1.9,.2,.36),inlay)
+			end
 		end
-		part(root,"Curb",cf*at(s*23.53,-.086,3.65),V(.32,.2,39.15),color("B68C63"))
 	end
-	for i=0,7 do flag(cf*at(0,0,-15.49+1.84*i),6.3,1.72,i) end
+	-- A different paving colour beneath each group, with the intervening
+	-- strips of hard-packed earth left unobstructed.
+	for _,pad in Config.Pads do
+		local underlay = cf*at(pad.Offset)
+		drum(root,underlay,-.09,.2,15.68,if pad.Training then color("C19865") else color("CEAA78"))
+		drum(root,underlay,-.075,.2,15.19,if pad.Mode == "SingleLane" then color("D8BE91") else color("EDBE83"))
+		for j=0,3 do
+			local corner = underlay*turn(0,math.pi*j/2,0)*at(0,-.061,6.63)
+			part(root,"Stone inlay",corner*turn(0,math.pi/4,0),V(.89,.2,.89),color("B89367"))
+		end
+	end
+end
+
+-- A tiled gate and two cloth banners at each end of the northern terrace.
+local function gate(root: Instance, cf: CFrame, tint: Color3)
+	for _,s in {-1,1} do
+		local post = cf*at(6.06*s,0,0)
+		drum(root,post,4.67,9.34,.94,clay)
+		drum(root,post,.62,1.24,1.3,ink)
+		drum(root,post,1.24,.23,1.32,gold)
+		part(root,"Lintel support",post*at(0,9.54,0),V(1.74,.64,2.44),clay)
+		part(root,"Streamer",post*at(-s*1.48,4.52,.17),V(1.75,5.31,.09),tint)
+		part(root,"Crest",post*at(-s*1.48,5.03,.26)*turn(0,0,math.pi/4),V(1,1,.12),gold)
+		lantern(root,post*at(s*1.93,6.18,.31),orange)
+	end
+	part(root,"Lintel",cf*at(0,7.35,0),V(17.09,.72,.71),clay)
+	part(root,"Plaque",cf*at(0,8.34,.23),V(3,3.35,.53),gold)
+	part(root,"Plaque face",cf*at(0,8.34,.55),V(2.67,3.04,.17),tint)
+	part(root,"Crest",cf*at(0,8.34,.68)*turn(0,0,math.pi/4),V(1.23,1.23,.12),paper)
+	for i=-1,1 do
+		local tile = cf*at(i*6.33,10.32+math.abs(i)*.43,0)*turn(0,0,i*.135)
+		part(root,"Vermilion",tile,V(6.6,.74,1.34),clay)
+		part(root,"Copper cap",tile*at(0,.51,0),V(6.65,.39,1.92),ink)
+	end
+end
+
+local function garden(root: Instance, cf: CFrame, cherry: boolean): {BasePart}
+	local diameter = Config.GardenRadius*2
+	drum(root,cf,.27,.54,diameter,color("8E705B"))
+	drum(root,cf,.62,.2,diameter,plaster)
+	drum(root,cf,.73,.22,diameter-.59,color("77924F"))
+	local tree = Instance.new("Model")
+	tree.Name = if cherry then "Cherry" else "Maple"
+	Trees.draw(tree,"Cedar",cf*at(0,.76,0),9.4,3.5,false,.8,if cherry then color("FFABBE") else color("A2C653"))
+	for i=0,6 do
+		local bush = cf*turn(0,i*math.pi*2/7,0)*at(0,.98,2.24)
+		Trees.crown(root,"Fern",bush,V(2.4,1.54,1.82),if i%2==0 then color("638244") else color("99AC48"))
+	end
+	tree.Parent = root
+	local parts: {BasePart} = {}
+	for _,child in tree:GetChildren() do
+		if child:IsA("BasePart") then table.insert(parts,child) end
+	end
+	return parts
+end
+
+local function hills(root: Instance, cf: CFrame, s: number)
+	for i=0,10 do
+		local x, z = s*(6.6+12.75*i), -79+math.sin(i*2.1)*3
+		local height = 27+math.sin(1.73*i+s)*6
+		local cliff = cf*at(x,height/2-2,z)*turn(.08,i*.35,s*.1)
+		part(root,"Bluff",cliff,V(19,height,21),color("927F6E"))
+		part(root,"Sunlit shelf",cliff*at(0,height/2,0),V(18.9,2.3,20.98),color("C3A171"))
+		Trees.crown(root,"Ridge",cf*at(x,height-1,z),V(21,9.8,18.5),color("789850"))
+	end
+	for i=0,10 do
+		local z = -65+i*11
+		local height = 20+math.sin(i*2.31+s)*5
+		local foot = cf*at(s*(79+i%2*3),0,z)
+		part(root,"Foothill",foot*at(0,height*.5-1,0)*turn(0,i*.64,s*.13),V(18,height,17),color("927F6E"))
+		Trees.crown(root,"Woodland",foot*at(0,height-1,0),V(23,10,18),color("66884C"))
+		Trees.crown(root,"Woodland",foot*at(-s*8,7,1),V(11,16,14),color("547440"))
+	end
+end
+
+local function district(root: Instance, cf: CFrame, s: number)
+	local blue = s<0
+	local tile = if blue then jade else clay
+	shop(root,cf*at(s*21.58,0,-51.48)*turn(0,-s*.17,0),blue)
+	gate(root,cf*at(s*40.6,0,-45.77),if blue then jade else lacquer)
+	house(root,cf*at(s*14.5,0,-63),16+s*2,if blue then slate else jade)
+	house(root,cf*at(s*28,0,-64)*turn(0,-s*.4,0),13-s*2,orange)
+	house(root,cf*at(s*39,0,-59),15.7,slate)
+	house(root,cf*at(s*54,0,-53.3)*turn(0,-s*.74,0),11.1,tile)
+	house(root,cf*at(s*64,0,-37)*turn(0,-s*1.4,0),12.3,orange)
+	house(root,cf*at(s*64,0,-19)*turn(0,-s*1.56,0),15.7,if blue then clay else jade)
+	shop(root,cf*at(s*64,0,0)*turn(0,-s*1.47,0),not blue)
+	house(root,cf*at(s*64,0,19)*turn(0,-s*1.74,0),10.5,slate)
+	house(root,cf*at(s*63.6,0,38)*turn(0,-s*1.79,0),9.19,tile)
+	Trees.draw(root,"Cedar",cf*at(s*11.82,0,-46.78)*turn(0,s,0),12.5,4.53,false,.6,color("FFA7B5"))
+	Trees.draw(root,"Forked",cf*at(s*30.51,0,-48.53)*turn(0,s,0),16.5,6.3,false,.4)
+	Trees.draw(root,"Cedar",cf*at(s*50.12,0,-46.71)*turn(0,s*.1,0),10.9,4.7,false,.85)
+	for i=0,3 do
+		local foot = cf*at(s*60.62,0,-28+i*18.9)*turn(0,i-s,0)
+		Trees.draw(root,"Cedar",foot,12.7,4.7,false,.85,if i%2==0 then color("FAA0B6") else nil)
+	end
+	for i=0,22 do
+		local y = math.cos(i*1.77)*.26
+		Trees.crown(root,"Hedge",cf*at(s*58.5,y,-42+i*3.83)*turn(0,i,0),V(4.26,2.82,5.6),
+			if i%2==0 then color("789F46") else color("507A42"))
+	end
+	for i=0,4 do
+		local lamp = cf*at(s*56.78,0,-37+i*18.5)
+		part(root,"Lamp post",lamp*at(0,2.91,0),V(.4,5.82,.4),cedar)
+		part(root,"Bracket",lamp*at(-s*.72,5.72,0),V(2.57,.31,.41),ink)
+		lantern(root,lamp*at(-s*1.46,4.79,0),orange)
+	end
 end
 
 function Village.build(parent: Instance, origin: Vector3)
 	local root = Instance.new("Model")
 	root.Name = "Konoha"
 	local cf = at(origin)
+	part(root,"Hillside",cf*at(0,-4,0),V(330,5,275),color("637642"))
 	paving(root,cf)
-	residence(root,cf*at(0,0,-29.1))
+	residence(root,cf*at(0,0,-56.2))
 	for _,s in {-1,1} do
-		shop(root,cf*at(s*20.46,0,-24.25)*turn(0,-s*.19,0),s<0)
-		house(root,cf*at(s*14.5,0,-36),16+s*2,if s<0 then slate else jade)
-		house(root,cf*at(s*30,0,-31)*turn(0,-s*.42,0),14-s*2,orange)
-		house(root,cf*at(s*34.57,0,-7)*turn(0,-s*1.2,0),11.72,if s<0 then clay else jade)
-		house(root,cf*at(s*34.9,0,13)*turn(0,-s*1.58,0),9.19,slate)
-		-- Frame the walkable boundary with the game's forest models. The two
-		-- trees closest to the camera stay low to keep the avatars in view.
-		Trees.draw(root,"Cedar",cf*at(s*11.64,0,-19.2)*turn(0,s,0),11.5,4.35,false,.6,color("FFA7B5"))
-		Trees.draw(root,"Forked",cf*at(s*30.52,0,-16)*turn(0,s,0),15.4,6.03,false,.4)
-		Trees.draw(root,"Cedar",cf*at(s*31.29,0,3.36)*turn(0,-s,0),12,4.4,false,.8)
-		Trees.draw(root,"Cedar",cf*at(s*30.53,0,22.1),8.3,3.12,false,.5,color("F099AA"))
-		for i=0,6 do
-			local x, z = s*(5.4+10.23*i), -51+math.sin(i*2.1)*3
-			local height = 23+math.sin(1.73*i+s)*5
-			local cliff = cf*at(x,height/2-2,z)*turn(.08,i*.35,s*.1)
-			part(root,"Bluff",cliff,V(14,height,16),color("927F6E"))
-			part(root,"Sunlit shelf",cliff*at(0,height/2,0),V(13.9,1.7,15.98),color("C3A171"))
-			Trees.crown(root,"Ridge",cf*at(x,height-1,z),V(17,7.8,14.5),color("789850"))
-		end
-		-- Close the corners of the valley on wide screens and at the
-		-- outermost camera position, beyond the roofs of the shops.
-		for i=0,5 do
-			local z = -36+i*10
-			local height = 16+math.sin(i*2.31+s)*4
-			local foot = cf*at(s*(49+i%2*3),0,z)
-			part(root,"Foothill",foot*at(0,height*.5-1,0)*turn(0,i*.64,s*.13),V(18,height,16),color("927F6E"))
-			Trees.crown(root,"Woodland",foot*at(0,height-1,0),V(23,10,18),color("66884C"))
-			Trees.crown(root,"Woodland",foot*at(-s*8,7,1),V(10,14,13),color("547440"))
-		end
-		for i=0,11 do
-			local y = math.cos(i*1.77)*.26
-			Trees.crown(root,"Hedge",cf*at(s*29.4,y,-18+i*3.72)*turn(0,i,0),V(4.22,2.82,5.6),
-				if i%2==0 then color("789F46") else color("507A42"))
-		end
-		for i=0,2 do
-			local lamp = cf*at(s*27.59,0,-12.6+i*15.5)
-			part(root,"Lamp post",lamp*at(0,2.91,0),V(.4,5.82,.4),cedar)
-			part(root,"Bracket",lamp*at(-s*.72,5.72,0),V(2.57,.31,.41),ink)
-			lantern(root,lamp*at(-s*1.46,4.79,0),orange)
+		hills(root,cf,s)
+		district(root,cf,s)
+	end
+	part(root,"South rail",cf*at(0,.72,43.87),V(114,.51,.61),beam)
+	for i=-8,8 do
+		part(root,"Rail post",cf*at(i*6.9,.63,43.87),V(.78,1.26,.78),cedar)
+		Trees.crown(root,"South hedge",cf*at(i*7.1,.32,46.85),V(9,3.17,4.6),color("628946"))
+	end
+	local groves: {{BasePart}} = {}
+	for i,offset in Config.Gardens do
+		groves[i] = garden(root,cf*at(offset),offset.Z>0)
+	end
+	root.Parent = parent
+
+	-- The moving camera looks along -Z. Fade only nearby crowns between
+	-- it and the player, never the stone curb of the physical obstacle.
+	local faded: {[number]: boolean} = {}
+	return function(position: Vector3)
+		for i,offset in Config.Gardens do
+			local delta = position-origin-offset
+			local blocked = math.abs(delta.X)<5.9 and delta.Z<0 and delta.Z>-15.5
+			if faded[i] ~= blocked then
+				faded[i] = blocked
+				for _,piece in groves[i] do piece.LocalTransparencyModifier = if blocked then .79 else 0 end
+			end
 		end
 	end
-	part(root,"South rail",cf*at(0,.72,23.91),V(56,.51,.61),beam)
-	for i=-4,4 do part(root,"Rail post",cf*at(i*6.9,.63,23.91),V(.78,1.26,.78),cedar) end
-	root.Parent = parent
 end
 
 return Village
 ]]></ProtectedString>
 </Properties>
 </Item>
+<Item class="ModuleScript" referent="RBX396BF92C2057D9BBD10A4EF3D7D03309">
+<Properties>
+<string name="Name">QueueRunner</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+local Run = game:GetService("RunService")
+local Input = game:GetService("UserInputService")
+local Teleport = game:GetService("TeleportService")
+local RS = game:GetService("ReplicatedStorage")
+local Game = require(RS.Shared.Game.TreeRun)
+local Queue = require(RS.Shared.Game.VillageQueue)
+local View = require(script.Parent.TreeRunView)
+local player = Players.LocalPlayer
+local xy = UDim2.fromOffset
+local rgb = Color3.fromHex
+local Runner = {}
+
+local function panel(parent: Instance,name: string,x: number,y: number,w: number,h: number,c: string): Frame
+	local f = Instance.new("Frame")
+	f.Name,f.Position,f.Size = name,xy(x,y),xy(w,h)
+	f.BackgroundColor3,f.BorderSizePixel = rgb(c),0
+	f.Parent = parent
+	return f
+end
+
+local function label(parent: Instance, x: number,y: number,w: number,h: number,font: number,c: string): TextLabel
+	local l = Instance.new("TextLabel")
+	l.Text,l.TextColor3,l.TextSize = "",rgb(c),font
+	l.Font = Enum.Font.GothamBold
+	l.BackgroundTransparency = 1
+	l.Position,l.Size,l.Parent = xy(x,y),xy(w,h),parent
+	return l
+end
+
+local function button(parent: Instance,name: string,x: number,y: number,w: number,h: number): TextButton
+	local b=Instance.new("TextButton")
+	b.Name,b.Text,b.BackgroundTransparency = name,"",1
+	b.Position,b.Size,b.Parent = xy(x,y),xy(w,h),parent
+	return b
+end
+
+local best = 0
+local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
+	local background=panel(gui,"Backdrop",0,0,1,1,"0D1326")
+	background.Size=UDim2.fromScale(1,1)
+	local card=panel(background,"Run",0,0,960,576,"151F36")
+	card.AnchorPoint,card.Position=Vector2.new(.5,.5),UDim2.fromScale(.5,.5)
+	local scale = Instance.new("UIScale")
+	scale.Parent = card
+	local function resize()
+		local area = background.AbsoluteSize
+		scale.Scale = math.max(.1,math.min(area.X/960,area.Y/576))
+	end
+	resize()
+	background:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+	local title=label(card,0,9,555,36,25,"FFF4D7")
+	local info=label(card,0,43,555,31,19,"8AEACA")
+	local timer=label(card,548,15,150,54,30,"FFF4D7")
+	local leaveButton=button(card,"Leave",732,13,208,57)
+	leaveButton.BackgroundTransparency=0
+	leaveButton.BackgroundColor3=rgb("A8373E")
+	leaveButton.Text,leaveButton.TextColor3,leaveButton.Font,leaveButton.TextSize="Покинуть",rgb("FFF3D5"),Enum.Font.GothamBold,23
+	Instance.new("UICorner",leaveButton).CornerRadius=UDim.new(0,12)
+	local scene=panel(card,"Forest",0,84,480,216,"3A4270")
+	Instance.new("UIScale",scene).Scale=2
+	local draw=View.new(scene)
+	local score=label(card,20,100,216,40,22,"FFE082")
+	score.BackgroundTransparency,score.BackgroundColor3=.15,rgb("181C35")
+	Instance.new("UICorner",score).CornerRadius=UDim.new(0,8)
+	local hint=label(card,10,518,940,54,21,"FFF2CC")
+	local jumpArea=button(card,"Jump",0,84,960,492)
+	jumpArea.Selectable=false
+	local state=Game.new()
+	local elapsed, lastRefresh=0,-1
+	local function jump()
+		Game.jump(state)
+	end
+	jumpArea.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then jump() end
+	end)
+	leaveButton.Activated:Connect(function()
+		if leaveButton.Visible then leave:FireServer() end
+	end)
+	local key=Input.InputBegan:Connect(function(input,processed)
+		if processed or Input:GetFocusedTextBox() then return end
+		if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then jump()
+		elseif input.KeyCode == Enum.KeyCode.ButtonB and leaveButton.Visible then leave:FireServer() end
+	end)
+	local function refresh()
+		local mode = player:GetAttribute("QueueMode")
+		local count = player:GetAttribute("QueueCount") or 1
+		local size = player:GetAttribute("QueueSize") or 2
+		local status = player:GetAttribute("QueueStatus")
+		local training = player:GetAttribute("QueueTraining")
+		local seconds=math.max(0, math.floor(workspace:GetServerTimeNow()-(player:GetAttribute("QueueSince") or workspace:GetServerTimeNow())))
+		leaveButton.Visible=Queue.canLeave(status)
+		local format = if mode=="SingleLane" then string.format("Долина Завершения  ·  %d×%d",size/2,size/2)
+			elseif mode=="Arena" then "Арена шиноби  ·  "..size..(if size<=4 then " игрока" else " игроков") else "Площадь Конохи"
+		title.Text = format
+		timer.Text=string.format("%02d:%02d",math.floor(seconds/60),seconds%60)
+		info.Text=if status=="Departing" then (if training then "Подготовка тренировки" else "Переход на сервер…")
+			elseif status=="Gathering" then "Подключение к матчу  ·  "..count.."/"..(if training then 1 else size)
+			elseif player:GetAttribute("QueueMessage") then player:GetAttribute("QueueMessage")
+			else "Поиск игроков  ·  "..count.."/"..size
+		best=math.max(best,state.score)
+		score.Text=string.format("%03d   /   Рекорд %03d",state.score,best)
+		local action=if Input.PreferredInput==Enum.PreferredInput.Touch then "Коснись леса" elseif Input.PreferredInput==Enum.PreferredInput.Gamepad then "Нажми A" else "Пробел или клик"
+		hint.Text=if state.failed then action.."  ·  Ещё попытка" else action.."  ·  Перепрыгивай с дерева на дерево и избегай сюрикенов"
+	end
+	refresh()
+	draw(state,0)
+	local loop=Run.RenderStepped:Connect(function(dt)
+		elapsed+=dt
+		Game.step(state,dt)
+		draw(state,elapsed)
+		if elapsed-lastRefresh>=.1 then lastRefresh=elapsed; refresh() end
+	end)
+	return function()
+		loop:Disconnect()
+		key:Disconnect()
+		gui:Destroy()
+	end
+end
+
+function Runner.Start()
+	local folder=RS:WaitForChild("SurvivalState")
+	if not folder:GetAttribute("HeroSelectionRequired") then return end
+	local leave=folder:WaitForChild("HostLobby"):WaitForChild("Leave") :: RemoteEvent
+	local playerGui=player:WaitForChild("PlayerGui")
+	local close: (() -> ())? = nil
+	if not Run:IsStudio() then
+		-- Teleport screens cannot execute game scripts. Keep the same artwork
+		-- in transit with no inert controls or stale queue count.
+		local loading = Instance.new("ScreenGui")
+		loading.Name,loading.ScreenInsets = "LoadingForest",Enum.ScreenInsets.None
+		local sky=panel(loading,"Dusk",0,0,0,0,"131C35")
+		sky.Size=UDim2.fromScale(1,1)
+		local image=panel(sky,"Trees",0,0,480,216,"162540")
+		image.AnchorPoint,image.Position=Vector2.new(.5,.5),UDim2.fromScale(.5,.5)
+		local resize=Instance.new("UIScale",image)
+		local camera=workspace.CurrentCamera
+		if camera then resize.Scale=math.max(camera.ViewportSize.X/480,camera.ViewportSize.Y/216) end
+		View.new(image)(Game.new(),0)
+		local message=label(sky,0,0,0,0,22,"FFF4DB")
+		message.AnchorPoint,message.Position=Vector2.new(.5,.5),UDim2.fromScale(.5,.82)
+		message.Size,message.BackgroundTransparency,message.BackgroundColor3=UDim2.new(1,0,0,60),.15,rgb("121B30")
+		message.Text="Переход на сервер…"
+		Teleport:SetTeleportGui(loading)
+	end
+	local function sync()
+		local status=player:GetAttribute("QueueStatus")
+		if not player:GetAttribute("InVillage") or not status or status=="Busy" then
+			if close then close();close=nil end
+		elseif not close then
+			local gui=Instance.new("ScreenGui")
+			gui.Name,gui.ResetOnSpawn,gui.DisplayOrder="QueueRunner",false,55
+			gui.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets
+			gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+			gui.Parent=playerGui
+			close=open(leave,gui)
+		end
+	end
+	player:GetAttributeChangedSignal("InVillage"):Connect(sync)
+	player:GetAttributeChangedSignal("QueueStatus"):Connect(sync)
+	sync()
+end
+return Runner
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX6743D1F749F32AC5A696C40A0761CA5D">
+<Properties>
+<string name="Name">TreeRunView</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Pixel adaptation of our OrangeNinja-R15 costume and the first tile of the draft atlas.
+-- Pool five treetops, rotate them through the viewport and move whole layers only.
+local Game = require(game:GetService("ReplicatedStorage").Shared.Game.TreeRun)
+local View = {}
+local xy = UDim2.fromOffset
+local function block(parent: Instance, x: number, y: number, w: number, h: number, c: string?): Frame
+	local frame = Instance.new("Frame")
+	frame.BorderSizePixel = 0
+	frame.Position, frame.Size = xy(x,y),xy(w,h)
+	if c then frame.BackgroundColor3 = Color3.fromHex(c) else frame.BackgroundTransparency = 1 end
+	frame.Parent = parent
+	return frame
+end
+local function sprite(parent: Instance, x: number, y: number, rows: {string}, colors: {[string]: string}, px: number)
+	local group = block(parent,x,y,0,0)
+	for j,line in rows do
+		local i = 1
+		while i <= #line do
+			local char = string.sub(line,i,i)
+			local stop = i+1
+			while string.sub(line,stop,stop) == char do stop+=1 end
+			if colors[char] then block(group,(i-1)*px,(j-1)*px,(stop-i)*px,px,colors[char]) end
+			i=stop
+		end
+	end
+	return group
+end
+local costume = {
+	k="19192D", n="313052", o="F87317", d="BE3D15", g="E69213", y="FFDB27", h="FFF894",
+	s="FFA95B", f="FFD28D", w="F5FFFF", a="6CDAF0", r="CD2737", b="7E829F",
+}
+local function runner(scene: Frame)
+	local pose = block(scene,Game.x,159,0,0)
+	local legs = {}
+	for i,lines in {
+		{"....kddkook","...kook.kook","koook....kook","knnk.....knnk",".........kkkkk"},
+		{".....kdooook",".....kddkkok","......kokkk","......knk","......kkkk"},
+		{".....kddoook","....kookkddk","..koook..kk","..knnk..koook","..kkk....knnk"},
+		{".....koooook","...koook..kk","...knkk.koook","....kk..knnk",".........kk"},
+	} do table.insert(legs,sprite(pose,-17,-10,lines,costume,2)) end
+	local coat = sprite(pose,-18,-37,{
+		".........y..y",
+		".......gyhyyhy.y",
+		".....y.yyhhyyhy",
+		"......yyhyyyyhyy",
+		".....gyyygyyyyygy",
+		"......gkkkkkbwbk",
+		"....kkknknnbbkbk",
+		"......gysffskwf",
+		".......gsfffaaf",
+		"........kkfsksff",
+		"......kknnkkffk",
+		".kkknnnkrknnok",
+		"sfknnkkknnnok",
+		".kkk.koooook",
+		".....kdddddk",
+	},costume,2)
+	local strings = sprite(pose,-24,-26,{"kkkkkkk",".....kk","..kkkk"},costume,2)
+	return function(s: Game.State,t: number)
+		local frame = if not s.ground then 4 else if s.started then 1+math.floor(t*12)%3 else 2
+		for i,leg in legs do leg.Visible = frame==i end
+		pose.Position = xy(Game.x,math.floor(s.y+.5))
+		coat.Position = xy(-18,-37+(if frame==2 then 1 else 0))
+		strings.Position = xy(-24,-26+math.floor(math.sin(19*t)+.5))
+	end
+end
+
+local function pine(root: Frame,x: number,y: number,scale: number,shade: string)
+	block(root,x-scale,y-9*scale,2*scale,10*scale,shade)
+	for i=1,4 do
+		block(root,x-i*scale,y-(12-2*i)*scale,2*i*scale,scale*3,shade)
+	end
+end
+
+local function ridge(root: Frame,base: number,shade: string,seed: number)
+	local layer = block(root,0,0,0,0)
+	for i=0,39 do
+		local x=i*16
+		local y=math.floor(base+12*math.sin(i*.63+seed)+7*math.sin(i*1.5))
+		block(layer,x,y,16,220-y,shade)
+		pine(layer,x+7,y,1+(i+seed)%3,shade)
+	end
+	return layer
+end
+
+local function branch(scene: Frame)
+	local root=block(scene,0,0,0,0)
+	block(root,54,7,42,93,"171932")
+	block(root,58,7,34,93,"472545")
+	block(root,58,20,5,75,"804048")
+	block(root,74,36,6,49,"2C203F")
+	for i=0,5 do
+		block(root,26+5*i,12+4*i,13,8,"35203F")
+		block(root,110-5*i,12+4*i,15,8,"211A39")
+	end
+	local canopy=block(root,0,0,148,24)
+	block(canopy,0,3,1,1,"162C43").Size = UDim2.new(1,0,0,15)
+	block(canopy,6,7,1,1,"17364A").Size = UDim2.new(1,-12,0,15)
+	block(canopy,0,2,1,1,"187067").Size = UDim2.new(1,0,0,7)
+	block(canopy,1,0,1,1,"9FD756").Size = UDim2.new(1,-2,0,3)
+	for i=0,11 do
+		block(root,i*12+2,3,7,3+(i%4)*2,"47AD63")
+		block(root,i*12+5,12,7,5+(i%3)*4,"175054")
+		if i%2 == 0 then block(root,i*12+7,-2,3,3,"CBEE72") end
+	end
+	local blades = sprite(root,62,-17,{
+		".......k....","......kwk...",".....kwk....","kkk..kwk....",".kwkkrrkkkkk","..kskrwrrswk",
+		"...kkrrkkk..","....kbk.kkk.","....kwk...kk","...kwk......","....k.......",
+	},{k="341936",r="DF2644",w="FFFADA",s="C7C9DD",b="8B94B0"},2)
+	return function(i: number, distance: number)
+		local x,length,y,trap = Game.platform(i)
+		root.Position = xy(math.floor(x-distance+.5),y)
+		canopy.Size = xy(length,24)
+		blades.Visible = trap ~= nil
+	end
+end
+
+function View.new(scene: Frame)
+	scene.ClipsDescendants = true
+	local sky = block(scene,0,0,480,216,"FFFFFF")
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0,Color3.fromHex("394682")),
+		ColorSequenceKeypoint.new(.26,Color3.fromHex("BC6892")),
+		ColorSequenceKeypoint.new(.56,Color3.fromHex("FFA772")),
+		ColorSequenceKeypoint.new(1,Color3.fromHex("FFD296")),
+	})
+	gradient.Parent = sky
+	for i=1,25 do block(scene,i*173%471,i*37%50+5,1+i%2,1+i%2,"FFECC9") end
+	for i=0,13 do
+		local half = math.floor(math.sqrt(35*35-((i-6.5)*5)^2))
+		block(scene,348-half,25+i*5,2*half,5,"FFEEA1")
+	end
+	for _,p in {{16,59},{97,31},{290,72},{364,47},{216,54}} do
+		block(scene,p[1],p[2],77,3,"F7A88C")
+		block(scene,p[1]+12,p[2]-3,44,3,"F7A88C")
+		block(scene,p[1]+25,p[2]-6,20,3,"F7A88C")
+	end
+	-- Distant temple on a stepped, hazy ridge.
+	for i=0,32 do
+		local y=math.floor(106+math.sin(i*.5)*13+math.cos(i*.84)*11)
+		block(scene,i*15,y,15,216-y,"915580")
+	end
+	for _,x in {71,285,413} do
+		block(scene,x,45,2,70,"884774")
+		for i=1,3 do
+			local y=43+13*i
+			block(scene,x-9-i,y,20+2*i,30,"884774")
+			block(scene,x-11-i*2,y-3,24+i*4,5,"884774")
+			block(scene,x-6-i,y-6,14+i*2,4,"884774")
+			block(scene,x-4,y-9,10,4,"884774")
+			for j=-1,1 do block(scene,x+j*6,y+3,3,4,"F8AE80") end
+		end
+	end
+	local far=ridge(scene,122,"58456D",2)
+	local near=ridge(scene,154,"293554",0)
+	local trees = {}
+	for _=1,5 do table.insert(trees,branch(scene)) end
+	local animate = runner(scene)
+	local leaves = {}
+	for i=1,11 do
+		local leaf = block(scene,0,0,3+i%3,2,if i%2 == 0 then "ED7791" else "FFE073")
+		leaf.Rotation = if i%2==0 then 24 else -23
+		table.insert(leaves,leaf)
+	end
+	return function(s: Game.State,t: number)
+		far.Position=xy(-math.floor(s.distance*.08%144),0)
+		near.Position=xy(-math.floor(s.distance*.26%144),0)
+		local first = math.max(0,math.floor(s.distance/Game.stride)-1)
+		for i,draw in trees do draw(first+i-1,s.distance) end
+		animate(s,t)
+		for i,leaf in leaves do
+			leaf.Position=xy(math.floor((i*53-t*(10+i)-s.distance*.64)%488)-4,math.floor((i*29+t*13+math.sin(t+i)*6)%200))
+		end
+	end
+end
+return table.freeze(View)
+]]></ProtectedString>
+</Properties>
+</Item>
 </Item>
 				<Item class="LocalScript" referent="RBXE1154A9F9CCA47CAA6A73B7B9F27D0B8">
 					<Properties>
-						<ProtectedString name="Source">--!strict
+						<ProtectedString name="Source"><![CDATA[--!strict
 
 if workspace:GetAttribute("CombatOnlyTest") ~= true then
 	task.spawn(function() require(script.Parent.Controllers.HostLobbyController).Start() end)
+	task.spawn(function() require(script.Parent.Controllers.QueueRunner).Start() end)
 end
 
 local CombatController = require(script.Parent.Controllers.CombatController)
@@ -48880,7 +49407,7 @@ if not (game:GetService("RunService"):IsStudio() and workspace:GetAttribute("Com
  require(script.Parent.Controllers.AodaVisualController).Start()
 end
 print("[Anime Battlegrounds] Client ready; left mouse button attacks")
-</ProtectedString>
+]]></ProtectedString>
 						<bool name="Disabled">false</bool>
 						<Content name="LinkedSource"><null></null></Content>
 						<token name="RunContext">0</token>
@@ -59476,13 +60003,14 @@ local function snapshot(observer: Model, fresh: boolean?): Frame?
 	local function collect(parent: Instance?, name: string, kind: string)
 		local group = if parent then parent:FindFirstChild(name) else nil
 		if not group then return end
-		if kind == "Minion" or kind == "Summon" then table.insert(exclude,group) end
+		if kind == "Minion" or kind == "Summon" or kind == "Hero" then table.insert(exclude,group) end
 		for _, unit in group:GetChildren() do
 			if unit:IsA("Model") and unit:GetAttribute("EntityKind") == kind then add(frame,unit,team) end
 		end
 	end
 	collect(workspace:FindFirstChild("NPCs"),"SurvivalMinions","Minion")
 	collect(workspace,"BaseGuards","Minion")
+	collect(workspace,"TrainingBots","Hero")
 	collect(workspace,"HeroSummons","Summon")
 	collect(map,"Towers","Tower")
 	collect(map,"Bases","Base")
@@ -61736,22 +62264,70 @@ return table.freeze({ Cards = table.freeze(cards), DefaultMode = cards[1].Id })
 <Properties>
 <string name="Name">VillageLobby</string>
 <ProtectedString name="Source"><![CDATA[--!strict
--- Off the battle maps. Positions of the walkable surface and both seals are
--- shared by the view, the server's position checks and the multiplayer fixture.
-local origin = Vector3.new(1800, 120, 0)
-local pads = {
-	SingleLane = table.freeze({ Offset = Vector3.new(-13,0,-4), Radius = 7.5, Color = Color3.fromRGB(85,235,214) }),
-	Arena = table.freeze({ Offset = Vector3.new(13,0,-4), Radius = 7.5, Color = Color3.fromRGB(255,164,72) }),
+-- All coordinates are relative to the centre of the walkable floor.
+local Sizes = require("./MatchSizes")
+local v = Vector3.new
+export type Pad = {
+	Mode: string, Size: number, Training: boolean,
+	Offset: Vector3, Radius: number, Color: Color3,
 }
+local pads: {[string]: Pad} = {}
+local gardens: {Vector3} = {}
+
+-- Put both training seals in the first row, leaving a clear north-south
+-- approach between columns. Centre an unpaired format in the last row.
+for mode, sizes in Sizes.Options do
+	local side = if mode == "SingleLane" then -1 else 1
+	local color = if side == -1 then Color3.fromRGB(85,235,214) else Color3.fromRGB(255,164,72)
+	local function pad(x: number, z: number, count: number, training: boolean)
+		local key = mode .. (if training then "Training" else tostring(count))
+		pads[key] = {
+			Mode = mode, Size = count, Training = training,
+			Offset = v(side*x,0,z), Radius = 5, Color = color,
+		}
+		table.freeze(pads[key])
+	end
+	pad(36,12,Sizes.Training[mode],true)
+	for i,count in sizes do
+		local slot = if i == 1 then 0 else i
+		local single = i == #sizes and slot%2 == 0
+		pad(if single then 26 else 16+20*(slot%2),12-20*math.floor(slot/2),count,false)
+	end
+	table.insert(gardens,v(side*49,0,-18))
+	table.insert(gardens,v(side*49,0,19))
+	table.insert(gardens,v(side*25,0,30))
+end
 
 return table.freeze({
-	Origin = origin,
+	Origin = v(1800,120,0),
+	MinX = -56, MaxX = 56, MinZ = -43, MaxZ = 43,
+	Spawn = v(0,0,28),
+	Gardens = table.freeze(gardens),
+	GardenRadius = 3.6,
 	Pads = table.freeze(pads),
-	WalkSpeed = 15,
-	Countdown = 8,
+	WalkSpeed = 18,
 	PollInterval = .1,
-	MinPlayers = 2,
 })
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBXC5FF4CFC5CA0E9E638505BA033D044DD">
+<Properties>
+<string name="Name">MatchSizes</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Sizes are total participants, including both teams in the valley.
+local Options: {[string]: {number}} = {
+	SingleLane = table.freeze({2,4,6,8,10}),
+	Arena = table.freeze({2,4,6,8}),
+}
+local Training: {[string]: number} = {SingleLane = 2, Arena = 4}
+
+local function valid(mode: string, size: number): boolean
+	local sizes = Options[mode]
+	return sizes ~= nil and table.find(sizes, size) ~= nil
+end
+
+return table.freeze({Options = table.freeze(Options), Training = table.freeze(Training), valid = valid})
 ]]></ProtectedString>
 </Properties>
 </Item>
@@ -64228,6 +64804,10 @@ function Zone.Protects(model: Model): boolean
 	local player = Players:GetPlayerFromCharacter(model)
 	local spawn = if player then player.RespawnLocation else nil
 	local root = model:FindFirstChild("HumanoidRootPart")
+	local center = model:GetAttribute("FountainCenter")
+	if model:GetAttribute("TrainingBotId") and typeof(center) == "Vector3" and root and root:IsA("BasePart") then
+		return Zone.Contains(center, root.Position, Config.SanctuaryRadius)
+	end
 	return spawn ~= nil and spawn:GetAttribute("FountainTeam") == model:GetAttribute("TeamId")
 		and spawn:GetAttribute("FountainTeam") ~= nil and root ~= nil and root:IsA("BasePart")
 		and Zone.Contains(Zone.Center(spawn), root.Position, Config.SanctuaryRadius)
@@ -66250,25 +66830,31 @@ return table.freeze(Loot)
 <string name="Name">LobbyTicket</string>
 <ProtectedString name="Source"><![CDATA[--!strict
 local Battlefields = require("../Config/Battlefields")
+local Sizes = require("../Config/MatchSizes")
 
--- The player list is the expected roster. Never take an independent count,
--- team assignment, hero, or progression value from teleport data.
-return function(data: any, userId: number, capacity: number): (string?, number?)
-	if typeof(data) ~= "table" or typeof(data.users) ~= "table" then return nil, nil end
+-- Only human players travel. Training tickets carry exactly one human
+-- plus the configured total size, including bots.
+return function(data: any, userId: number, capacity: number): (string?, number?, number?)
+	if typeof(data) ~= "table" or typeof(data.users) ~= "table" then return nil, nil, nil end
 	for _, card in Battlefields.Cards do
 		if card.Id ~= data.mode then continue end
 		local count = #data.users
-		if count > capacity or count < (if card.Id == "Arena" then 2 else 1) then return nil, nil end
+		if count > capacity then break end
+		if data.training ~= nil then
+			if count ~= 1 or Sizes.Training[card.Id] ~= data.training or data.training > capacity then break end
+		elseif not Sizes.valid(card.Id, count) then
+			break
+		end
 		local seen: {[number]: boolean} = {}
 		for i = 1, count do
 			local id = data.users[i]
-			if typeof(id) ~= "number" or id <= 0 or id % 1 ~= 0 or seen[id] then return nil, nil end
+			if typeof(id) ~= "number" or id <= 0 or id % 1 ~= 0 or seen[id] then return nil, nil, nil end
 			seen[id] = true
 		end
-		if seen[userId] then return card.Id, count end
+		if seen[userId] then return card.Id, count, data.training end
 		break
 	end
-	return nil, nil
+	return nil, nil, nil
 end
 ]]></ProtectedString>
 </Properties>
@@ -66277,39 +66863,242 @@ end
 <Properties>
 <string name="Name">VillageQueue</string>
 <ProtectedString name="Source"><![CDATA[--!strict
--- A fresh, authoritative occupancy sample is taken even on the deadline.
--- An uninterrupted quorum owns one clock, independent of the other seals.
+-- Evaluate the server's actual root position. Menus never supply a mode or size.
 local Queue = {}
-export type State = { endsAt: number?, previous: {[number]: boolean} }
-
-function Queue.new(): State
-	return { endsAt = nil, previous = {} }
-end
-
 function Queue.inside(dx: number, y: number, dz: number, radius: number): boolean
-	return y >= 0 and y <= 7 and dx*dx + dz*dz <= radius*radius
+	return y >= 0 and y <= 9 and dx*dx + dz*dz <= radius*radius
 end
 
-function Queue.step(state: State, ids: {number}, now: number, minimum: number, duration: number): boolean
-	local current = {}
-	local continuing = 0
-	for _, id in ids do
-		current[id] = true
-		if state.previous[id] then continuing += 1 end
-	end
-	state.previous = current
-	if #ids < minimum then
-		state.endsAt = nil
-	elseif not state.endsAt or continuing < minimum then
-		state.endsAt = now + duration
-	elseif now >= state.endsAt then
-		state.endsAt = nil
-		return true
-	end
-	return false
+function Queue.canLeave(status: unknown): boolean
+	return status == "Searching" or status == "Retry"
 end
-
 return table.freeze(Queue)
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBXFD45C713E887D197C4043D5488DE9405">
+<Properties>
+<string name="Name">Matchmaking</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- One atomic record per place + mode + size. No Roblox calls in the reducer.
+-- Only entries owned by the calling server have their lease renewed.
+local Matchmaking = {}
+export type Request = {user: number, token: string}
+export type Seat = {user: number, token: string, untilTime: number, confirmed: boolean?}
+export type Batch = {id: string, seats: {Seat}, committed: number?}
+export type State = {waiting: {Seat}, batches: {Batch}}
+
+-- Leave headroom under MemoryStore's 32 KiB value limit, even in 2-player pools.
+local MAX_SEATS = 128
+local LEASE, ACK_WINDOW, DELIVERY = 15, 7, 35
+
+function Matchmaking.reduce(previous: State?, size: number, now: number, active: {Request},
+	removed: {[string]: boolean}, reservation: () -> string): State
+	local result: State = {waiting = {}, batches = {}}
+	local owners: {[string]: boolean} = {}
+	local seen: {[number]: boolean} = {}
+	local total = 0
+	for _, request in active do owners[request.token] = true end
+	local function renew(seat: Seat): Seat?
+		if removed[seat.token] or seat.untilTime <= now then return nil end
+		local updated: Seat = {user = seat.user, token = seat.token, untilTime = seat.untilTime, confirmed = seat.confirmed}
+		if owners[seat.token] then
+			updated.untilTime, updated.confirmed = now + LEASE, true
+		end
+		return updated
+	end
+	local function keep(seat: Seat)
+		seen[seat.user] = true
+		total += 1
+	end
+	local function reserve(batch: Batch)
+		for _, seat in batch.seats do
+			-- Each source server confirms its own live seats in this batch.
+			-- Older heartbeats alone cannot authorize a dispatch.
+			if not seat.confirmed or seat.untilTime <= now + LEASE - ACK_WINDOW then
+				table.insert(result.batches, batch)
+				return
+			end
+		end
+		batch.committed = now + DELIVERY
+		table.insert(result.batches, batch)
+	end
+	if previous then
+		for _, batch in previous.batches do
+			if batch.committed then
+				-- Keep the complete manifest until every server has seen it.
+				if batch.committed <= now then continue end
+				local pending = false
+				local copy: {Seat} = {}
+				for _, seat in batch.seats do
+					local delivered = seat.untilTime == 0 or removed[seat.token]
+					if not delivered then pending = true end
+					table.insert(copy, {user = seat.user, token = seat.token, untilTime = if delivered then 0 else seat.untilTime})
+				end
+				if pending then
+					for _, seat in copy do keep(seat) end
+					table.insert(result.batches, {id = batch.id, seats = copy, committed = batch.committed})
+				end
+				continue
+			end
+			local live: {Seat} = {}
+			for _, seat in batch.seats do
+				local updated = renew(seat)
+				if updated then keep(updated); table.insert(live, updated) end
+			end
+			if #live == size then
+				reserve({id = batch.id, seats = live})
+			else
+				-- A cancellation or expired lease releases the surviving players
+				-- to the front, ahead of newer arrivals.
+				for _, seat in live do table.insert(result.waiting, seat) end
+			end
+		end
+		for _, seat in previous.waiting do
+			local updated = renew(seat)
+			if updated then keep(updated); table.insert(result.waiting, updated) end
+		end
+	end
+	for _, request in active do
+		if total >= MAX_SEATS then break end
+		if not seen[request.user] and not removed[request.token] then
+			local seat: Seat = {user = request.user, token = request.token, untilTime = now + LEASE}
+			keep(seat)
+			table.insert(result.waiting, seat)
+		end
+	end
+	local available = result.waiting
+	result.waiting = {}
+	local first = 1
+	while first + size - 1 <= #available do
+		local group: {Seat} = {}
+		for i = first, first + size - 1 do
+			local seat = available[i]
+			seat.confirmed = owners[seat.token] == true
+			table.insert(group, seat)
+		end
+		reserve({id = reservation(), seats = group})
+		first += size
+	end
+	for i = first, #available do table.insert(result.waiting, available[i]) end
+	return result
+end
+
+return Matchmaking
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX30A0749E16619BDD3D589EBF974C7883">
+<Properties>
+<string name="Name">TrainingRules</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- Distances are measured on the walkable plane, health is a fraction.
+local Rules = {}
+local Valley = require("./ValleyPlan")
+
+Rules.heroes = {
+	{hero="Guy", name="Гай", spell="GuySenpu", range=22},
+	{hero="Neji", name="Неджи", spell="NejiPalm", range=17},
+	{hero="Zabuza", name="Забуза", spell="ZabuzaDragon", range=56},
+}
+
+-- The player ids used by Studio are -1, -2, ... Synthetic seats have their own range.
+function Rules.id(index: number): number
+	return -1000000-index
+end
+
+function Rules.lane(dir: number, x: number, springX: number, springZ: number, returning: boolean): (number, number)
+	-- The fountain sits behind the base, on one side of the courtyard.
+	if returning and x*dir <= -Valley.FortressX then return springX,springZ end
+	local nextX = x + (if returning then -dir else dir)*16
+	return nextX, if nextX*dir < -Valley.CourtyardX then springZ else Valley.centerZ(nextX)
+end
+
+function Rules.retreat(health: number, returning: boolean): boolean
+	return health <= .23 or (returning and health < .82)
+end
+
+function Rules.priority(kind: string, distance: number, hp: number, focused: boolean, arena: boolean): number
+	-- In lane avoid chasing a distant player through the whole enemy wave.
+	local bonus = if kind == "Hero" then (if arena then 25 else 9) elseif kind == "Minion" then 3 else 0
+	return bonus + (1 - hp) * (if kind == "Hero" then 15 else 8) + (if focused then 6 else 0) - distance
+end
+
+function Rules.towerSafe(distance: number, range: number, covered: boolean): boolean
+	return covered or distance >= range + 4
+end
+
+return Rules
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX013E3AFAD33D6FCB695D1618D6840C3D">
+<Properties>
+<string name="Name">TreeRun</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+-- The runner lives solely on the local client. Coordinates are in logical pixels.
+local TreeRun = {}
+export type State = {
+	time: number, distance: number, y: number, speedY: number, ground: boolean,
+	lastGround: number, request: number, score: number, failed: boolean, started: boolean,
+}
+local stride = 180
+local x = 108
+local height = {0, -7, 0, 6, -2, -6}
+local function platform(i: number): (number,number,number,number?)
+	local left = i*stride - 12
+	local length = if i == 0 then 157 else 146+i%3*3
+	local y = 159 + height[i%#height + 1]
+	return left, length, y, if i%3 ~= 0 then left+74 else nil
+end
+TreeRun.platform = platform
+TreeRun.x = x
+TreeRun.stride = stride
+function TreeRun.new(): State
+	return {time=0,distance=0,y=159,speedY=0,ground=true,lastGround=0,request=-1,score=0,failed=false,started=false}
+end
+
+function TreeRun.jump(s: State)
+	if s.failed then
+		for k,v in TreeRun.new() do (s :: any)[k] = v end
+	end
+	s.started = true
+	s.request = s.time
+end
+
+local function tickRun(s: State, dt: number)
+	s.time += dt
+	local speed = 101+math.min(17,s.time*.6)
+	local before = s.y
+	s.distance += speed*dt
+	if s.time-s.request <= .12 and s.time-s.lastGround <= .075 then
+		s.request, s.lastGround = -1,-1
+		s.ground = false
+		s.speedY = -296
+	end
+	s.speedY += 815*dt
+	s.y += s.speedY*dt
+	local feet = x+s.distance
+	local index = math.floor((feet+12+4)/stride)
+	local left, length, y, trap = platform(index)
+	s.ground = false
+	if feet <= left+length+4 and before <= y+.01 and s.y >= y and s.speedY >= 0 then
+		s.y, s.speedY, s.ground, s.lastGround = y,0,true,s.time
+		s.score = math.max(s.score,index)
+	end
+	if (trap and math.abs(feet-trap) < 10 and s.y > y-14 and s.y < y+24) or s.y > 225 then s.failed=true end
+end
+
+function TreeRun.step(s: State, dt: number)
+	if s.failed or not s.started then return end
+	local remaining = math.min(dt,.12)
+	while remaining > 0 and not s.failed do
+		local t = math.min(remaining,1/120)
+		tickRun(s,t)
+		remaining -= t
+	end
+end
+return table.freeze(TreeRun)
 ]]></ProtectedString>
 </Properties>
 </Item>
@@ -70425,26 +71214,25 @@ local bonusConnections: { [Player]: RBXScriptConnection } = {}
 local regenConnections: { [Player]: RBXScriptConnection } = {}
 local applied: { [Player]: Model } = {}
 local started = false
-function Stats.Get(player: Player): Logic.Stats
- local model = player.Character
+local function calculate(heroId:string,model:Model?,profile:Logic.Profile):Logic.Stats
  local bonus = if model then model:GetAttribute("StrengthBonus") else nil
  local extra=attributes(model)
- local rules=if player:GetAttribute("HeroId")=="Itachi" then ItachiStats elseif player:GetAttribute("HeroId")=="Neji" then NejiStats elseif player:GetAttribute("HeroId")=="Zabuza" then ZabuzaStats elseif player:GetAttribute("HeroId")=="Guy" then GuyStats elseif player:GetAttribute("HeroId")=="Madara" then MadaraStats elseif player:GetAttribute("HeroId")=="Obito" then ObitoStats elseif player:GetAttribute("HeroId")=="Sasuke" then SasukeStats elseif player:GetAttribute("HeroId")=="Nagato" then NagatoStats elseif player:GetAttribute("HeroId")=="Kakashi" then KakashiStats else NarutoStats
- local values=rules.stats(Progression.Get(player) or Rules.new(), extra.strength+(if typeof(bonus)=="number" and bonus==bonus and math.abs(bonus)<math.huge then bonus else 0))
+ local rules=if heroId=="Itachi" then ItachiStats elseif heroId=="Neji" then NejiStats elseif heroId=="Zabuza" then ZabuzaStats elseif heroId=="Guy" then GuyStats elseif heroId=="Madara" then MadaraStats elseif heroId=="Obito" then ObitoStats elseif heroId=="Sasuke" then SasukeStats elseif heroId=="Nagato" then NagatoStats elseif heroId=="Kakashi" then KakashiStats else NarutoStats
+ local values=rules.stats(profile, extra.strength+(if typeof(bonus)=="number" and bonus==bonus and math.abs(bonus)<math.huge then bonus else 0))
  values.Agility+=extra.agility;values.RawAgility+=extra.agility;values.Defense+=extra.agility*.2
- values.AttackDamageBonus+=if player:GetAttribute("HeroId")=="Itachi" or player:GetAttribute("HeroId")=="Neji" or player:GetAttribute("HeroId")=="Madara" or player:GetAttribute("HeroId")=="Obito" or player:GetAttribute("HeroId")=="Sasuke" or player:GetAttribute("HeroId")=="Kakashi" then values.Agility elseif player:GetAttribute("HeroId")=="Nagato" then values.Intelligence else values.Strength
+ values.AttackDamageBonus+=if heroId=="Itachi" or heroId=="Neji" or heroId=="Madara" or heroId=="Obito" or heroId=="Sasuke" or heroId=="Kakashi" then values.Agility elseif heroId=="Nagato" then values.Intelligence else values.Strength
  if model and modifiers[model] then
   local m=Layers.sum(modifiers[model]); values.MaxHealth+=m.health; values.Defense+=m.armor
   values.WalkSpeed+=m.speed; values.AttackDamageBonus+=m.attack
-  if player:GetAttribute("HeroId")=="OrangeNinja" and modifiers[model].NarutoKurama then values.ManaRegen-=.01 end -- Ewar umpr=0.
-  if player:GetAttribute("HeroId")=="OrangeNinja" and modifiers[model].NarutoKcm then values.MaxMana-=600 end -- N01H/N00E umpm=700, Hpal=1300.
+  if heroId=="OrangeNinja" and modifiers[model].NarutoKurama then values.ManaRegen-=.01 end -- Ewar umpr=0.
+  if heroId=="OrangeNinja" and modifiers[model].NarutoKcm then values.MaxMana-=600 end -- N01H/N00E umpm=700, Hpal=1300.
  end
- if model and player:GetAttribute("HeroId")=="Guy" then
+ if model and heroId=="Guy" then
   local nunchaku=(model:GetAttribute("GuyNunchakuBonus") or 0) :: number
   values.AttackDamageBonus+=(10*values.AttackDamageMultiplier+values.AttackDamageBonus)*nunchaku
  end
  values.WalkSpeed*=extra.speedMultiplier
- if player:GetAttribute("HeroId")=="OrangeNinja" then values.WalkSpeed=math.min(600/16,values.WalkSpeed) end
+ if heroId=="OrangeNinja" then values.WalkSpeed=math.min(600/16,values.WalkSpeed) end
  if model then
   if ((model:GetAttribute("SasukeKatanaUntil") or 0) :: number)>workspace:GetServerTimeNow() then
    values.AttackDamageBonus+=(10*values.AttackDamageMultiplier+values.AttackDamageBonus)*.6
@@ -70452,7 +71240,16 @@ function Stats.Get(player: Player): Logic.Stats
  end
  return values
 end
+function Stats.Get(player: Player): Logic.Stats
+ return calculate(tostring(player:GetAttribute("HeroId")),player.Character,Progression.Get(player) or Rules.new())
+end
+function Stats.ApplyBot(model:Model,profile:Logic.Profile):Logic.Stats
+ local values=calculate(tostring(model:GetAttribute("HeroId")),model,profile)
+ equipped[model]=values
+ return values
+end
 function Stats.GetForModel(model: Model): Logic.Stats?
+ if model:GetAttribute("TrainingBotId") then return equipped[model] end
  local player = Players:GetPlayerFromCharacter(model)
  return if player and Progression.Get(player) then Stats.Get(player) else nil
 end
@@ -71418,7 +72215,7 @@ function LifeService.Register(model: Model)
    local claimed, killer, assists = Ledger.claim(life.ledger, math.max(time, workspace:GetServerTimeNow()), Config.AttributionWindow)
    if not claimed then return end
    local player = Players:GetPlayerFromCharacter(model)
-   local death: Death = { at=time, lifeId = life.id, roundId = model:GetAttribute("RoundId") :: number?, model = model, victimUserId = if player then player.UserId else nil,
+   local death: Death = { at=time, lifeId = life.id, roundId = model:GetAttribute("RoundId") :: number?, model = model, victimUserId = if player then player.UserId else model:GetAttribute("TrainingBotId") :: number?,
     teamId = tostring(model:GetAttribute("TeamId") or ""), kind = tostring(model:GetAttribute("EntityKind") or ""),
     minionType = tostring(model:GetAttribute("MinionType") or ""), position = position, killer = killer, assists = assists }
    LifeService.Died:Fire(death)
@@ -71451,7 +72248,7 @@ function LifeService.Record(attacker: Model, victim: Model)
  end
  LifeService.Register(victim)
  local life = lives[victim]; if not life then return end
- local actor: Ledger.Actor = { userId = if player then player.UserId else nil, teamId = tostring(attacker:GetAttribute("TeamId") or ""), sourceName = attacker.Name }
+ local actor: Ledger.Actor = { userId = if player then player.UserId else attacker:GetAttribute("TrainingBotId") :: number?, teamId = tostring(attacker:GetAttribute("TeamId") or ""), sourceName = attacker.Name }
  Ledger.record(life.ledger, actor, tostring(victim:GetAttribute("TeamId") or ""), workspace:GetServerTimeNow())
  -- A freshly spawned Humanoid can reach zero HP before its first physics step
  -- without firing Died. Confirm death after recording the lethal hit; the same
@@ -71739,6 +72536,19 @@ local function requestAttack(fighter: Fighters.Fighter, intent: Strike.Intent, n
 		announceStart(fighter, assert(strike))
 	end
 	return result, failure
+end
+
+-- Bots supply an intent only. Contact, damage and recovery use the hero swing.
+function CombatService.BotAttack(fighter: Fighters.Fighter, target: Model, now: number): boolean
+	if fighter.player or not fighter.character:GetAttribute("TrainingBotId") or not canAttack(fighter)
+		or State.Gate(fighter.logic, fighter.profile, now) ~= "Ready" then return false end
+	local delta = (target:GetPivot().Position - fighter.root.Position) * Vector3.new(1,0,1)
+	local heading = if delta.Magnitude > .01 then delta.Unit else fighter.root.CFrame.LookVector
+	local intent = Strike.capture(fighter, {heading=heading, target=target, mode="Auto"})
+	if not intent or requestAttack(fighter, intent, now, fighter.logic.attackSerial+1) ~= "Started" then return false end
+	fighter.humanoid:Move(Vector3.zero)
+	fighter.root.CFrame = CFrame.lookAlong(fighter.root.Position, heading)
+	return true
 end
 
 -- Only the server determines hit, reach, position, damage and timing.
@@ -72506,8 +73316,11 @@ local function effectiveSpeed(model: Model,speed: number): number
  -- A swing suppresses voluntary walking only. Keep the base speed and
  -- movement modifiers live, without a stun or a network ownership change.
  local fighter = fighters[model]
- if fighter and fighter.player and fighter.logic.active then return 0 end
- if model:GetAttribute("VillageVisitor") then return Village.WalkSpeed end
+ if fighter and (fighter.player or model:GetAttribute("TrainingBotId")) and fighter.logic.active then return 0 end
+ if model:GetAttribute("VillageVisitor") then
+  local root=model:FindFirstChild("HumanoidRootPart")
+  return if root and root:IsA("BasePart") and root.Anchored then 0 else Village.WalkSpeed
+ end
  if model:GetAttribute("CombatDisabled")==true or model:GetAttribute("KakashiDimension") then return 0 end
  if model:GetAttribute("KakashiBuried") then return 300/16 end
  if ((model:GetAttribute("BanshoRootUntil") or 0) :: number)>Workspace:GetServerTimeNow() then return 0 end
@@ -72609,7 +73422,7 @@ function FighterStateService.Publish(fighter: Fighter)
 	fighter.revision += 1
 	-- All exits (normal end, death, control effects and form changes) pass
 	-- through Publish. Restore the current speed, never an old item loadout.
-	if fighter.player then
+	if fighter.player or fighter.character:GetAttribute("TrainingBotId") then
 		local wasAttacking = fighter.character:GetAttribute("CombatState") == "Attacking"
 		if wasAttacking ~= (fighter.logic.active ~= nil) then
 			FighterStateService.RefreshWalkSpeed(fighter.character)
@@ -72726,7 +73539,7 @@ function FighterStateService.GetOrCreate(character: Model): Fighter?
 	}
 	local heroId = character:GetAttribute("HeroId")
 	local hero = if typeof(heroId) == "string" then Heroes.Heroes[heroId] else nil
-	if fighter.player and hero then
+	if (fighter.player or character:GetAttribute("TrainingBotId")) and hero then
 		fighter.profileId = hero.Profile
 		fighter.profile = Config.Profiles[hero.Profile] or Config.Profiles[Config.DefaultProfile]
 	end
@@ -73062,7 +73875,7 @@ function Fountain.Update(now: number, sendShot: (string, Model, Vector3, Vector3
 					end
 				end
 			elseif Damage.CanDamage(base.model, model) then
-				local priority = if fighter.player then 0 else 1
+				local priority = if fighter.player or model:GetAttribute("TrainingBotId") then 0 else 1
 				local distance = (position - center).Magnitude
 				if priority < bestPriority or (priority == bestPriority and distance < bestDistance) then
 					target, bestPriority, bestDistance = fighter, priority, distance
@@ -73582,10 +74395,11 @@ local function dash(f,goal,duration,height,allowed)
  end
  return true
 end
-function Guy.TryCast(player,id,now,target)
- local m=player.Character
- local profile=Progress.Get(player)
- local session=Resource.Get(player)
+function Guy.TryCast(player,id,now,target,bot)
+ if bot and (player or id~=bot.spec.spell or bot.spec.spell~="GuySenpu" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ local m=if bot then bot.model else player.Character
+ local profile=if bot then bot.profile else Progress.Get(player)
+ local session=if bot then bot else Resource.Get(player)
  local spell=D.Spells[id]
  if not m or m:GetAttribute("HeroId")~="Guy" or not profile or not session or not spell then return false,"Unavailable" end
  local f=Fighters.GetOrCreate(m)
@@ -73598,7 +74412,7 @@ function Guy.TryCast(player,id,now,target)
  if fast then id="GuyGate" end
  local advance=id=="GuyGate" and gate>0
  if advance and now>(m:GetAttribute("GuyAdvanceUntil") or 0) then return false,"Unavailable" end
- local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+ local free=not bot and Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and not advance and (m:GetAttribute("Ready_"..id) or 0)>now then return false,"Cooldown" end
  local mana=D.cost(id,rank)
  mana=GearPrice.price(m,id,mana)
@@ -73622,7 +74436,7 @@ function Guy.TryCast(player,id,now,target)
  local life,epoch=m:GetAttribute("LifeId"),generation
  local enemyLife=enemy and enemy:GetAttribute("LifeId")
  local function current()
-  return epoch==generation and player.Character==m and life==m:GetAttribute("LifeId") and Damage.CanAct(m)
+  return epoch==generation and (not player or player.Character==m) and life==m:GetAttribute("LifeId") and Damage.CanAct(m)
  end
  local function allowed()
   return current() and f.logic.mode~="Stunned" and not m:GetAttribute("SoulHeld") and (not enemy or
@@ -73657,7 +74471,7 @@ function Guy.TryCast(player,id,now,target)
  end
  if id~="GuyJump" and id~="GuyUra" then voice(m,if id=="GuyGate" then "GuyGate"..gate elseif id=="GuySekizo" then "GuyStep"..steps else id) end
  effect(m,id,point,gate,enemy,if id=="GuyAsa" then 1.65 else nil)
- local strength=Stats.Get(player).Strength
+ local strength=Stats.GetForModel(m).Strength
  local power,recoil=D.damage(id,strength,rank,steps)
  local hp=f.humanoid
  local function area(center,damage,stun,push,factor,seconds)
@@ -74723,7 +75537,9 @@ end
 local function burn(target,amount)
  local player=Players:GetPlayerFromCharacter(target)
  local session=player and Resource.Get(player)
- if session and player.Character==target then
+ if target:GetAttribute("TrainingBotId") then
+  target:SetAttribute("Mana",math.max(0,(target:GetAttribute("Mana") or 0)-amount))
+ elseif session and player.Character==target then
   session.pool.mana=math.clamp(session.pool.mana-amount,0,session.pool.maximum)
   session.nextPublish=0
  end
@@ -74933,11 +75749,11 @@ local function perform(m,s,now,spell,rank,enemy,victim)
  local f=s.f
  local id=spell.id
  local origin=f.root.Position
- local stats=Stats.Get(s.player)
+ local stats=Stats.GetForModel(m)
  local agi,int=stats.Agility,stats.Intelligence
  local function waitFor(offset)
   while true do
-   if active[m]~=s or s.at~=now or s.cast~=id or not Damage.CanAct(m) or s.player.Character~=m
+   if active[m]~=s or s.at~=now or s.cast~=id or not Damage.CanAct(m) or (s.player and s.player.Character~=m)
     or f.logic.mode=="Stunned" or m:GetAttribute("SoulHeld") or (f.sleep and f.sleep.active) then return false end
    if clock()>=now+offset then return true end
    Run.Heartbeat:Wait()
@@ -75002,11 +75818,12 @@ local function perform(m,s,now,spell,rank,enemy,victim)
   waitFor(spell.duration)
  end
 end
-function Neji.TryCast(player,id,now,target)
- local m=player.Character
+function Neji.TryCast(player,id,now,target,bot)
+ if bot and (player or id~=bot.spec.spell or bot.spec.spell~="NejiPalm" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ local m=if bot then bot.model else player.Character
  local spell=D.Spells[id]
- local profile=Progress.Get(player)
- local session=Resource.Get(player)
+ local profile=if bot then bot.profile else Progress.Get(player)
+ local session=if bot then bot else Resource.Get(player)
  if not spell or not m or m:GetAttribute("HeroId")~="Neji" or not profile or not session then return false,"Unavailable" end
  local f=Fighters.GetOrCreate(m)
  local rank=profile.Learned[spell.line] or 0
@@ -75014,7 +75831,7 @@ function Neji.TryCast(player,id,now,target)
  local s=active[m]
  if s and s.cast=="NejiSpin" and id==s.cast then finish(m,s);return true,"Accepted" end
  if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now or (s and s.cast) then return false,"Busy" end
- local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+ local free=not bot and Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  local key=D.key(id)
  if not free and (m:GetAttribute("Ready_"..key) or 0)>now then return false,"Cooldown" end
  local cost=D.cost(id,rank,id=="NejiEye" and m:GetAttribute("NejiEye")==true)
@@ -75504,6 +76321,11 @@ function HeroService.Assign(player: Player, model: Model)
 end
 local function prepare(player: Player, model: Model)
 	HeroService.Assign(player, model)
+	-- Never dress a visitor, including a delayed CharacterAppearanceLoaded after queue completion.
+	if player:GetAttribute("InVillage") or model:GetAttribute("VillageVisitor") then
+		model:SetAttribute("VillageVisitor",true)
+		return
+	end
 	task.spawn(function()
 		local humanoid = model:WaitForChild("Humanoid", Combat.CharacterReadyTimeout)
 		local head = model:WaitForChild("Head", Combat.CharacterReadyTimeout)
@@ -77835,6 +78657,7 @@ local Visuals = require(Shared.Config.VFXConfig)
 local Grid=require(script.Parent.UnitGrid)
 local Stream=require(script.Parent.NpcStream)
 local Arena=require(script.Parent.ArenaService)
+local TrainingBots = require(script.Parent.TrainingBots)
 local MatchService = {}
 
 -- No reliable camera origin for spectators or during respawn. Let their client cull.
@@ -77918,6 +78741,7 @@ local function eliminate(id: string, roundId: number)
 	Teams.Eliminate(id); AI.RemoveTeam(id)
 	if current.phase == "Finished" then
 		Strike.reset()
+		TrainingBots.stop()
 		DefenseSight.Stop()
 		Guards.Stop()
 		Damage.SetEnabled(false); Jungle.Stop(); AI.SetRunning(false); Towers.CancelAll(); Ability.Reset(); Fighters.Reset(); Teams.Finish()
@@ -78017,6 +78841,7 @@ function MatchService.Start(arrivals: {Player}?)
 	local votes:{[Player]:boolean}={}
 	local function resetArena(replay:boolean)
 		if initial.phase~="Finished" or Mode.Layout().id~="Arena" then return end
+		TrainingBots.stop()
 		Arena.clear()
 		Mode.SetLayout(require(Shared.Config.Battlefields).DefaultMode)
 		initial.roundId+=1
@@ -78052,8 +78877,10 @@ function MatchService.Start(arrivals: {Player}?)
 		local ready = if Mode.RequiresHeroSelection() then Teams.LobbyStarted()
 			elseif Mode.IsSoloTest() then Teams.Count() >= 1 else Teams.Ready(Mode.MinimumPerTeam())
 		local eligible = if ready then Teams.Count() else 0
-		if Teams.MatchMode()=="Arena" and eligible<2 and current.phase~="InProgress" and current.phase~="Finished" and Teams.LobbyStarted() then
-			-- Re-open slots if the second participant leaves during the draft.
+		local shortArena = Teams.MatchMode()=="Arena" and eligible<2 and current.phase~="InProgress" and not workspace:GetAttribute("TrainingSize")
+		if Teams.LobbyStarted() and current.phase~="InProgress" and current.phase~="Finished"
+			and (shortArena or eligible < Teams.ExpectedPlayers()) then
+			-- A full team at dispatch must still be full when the draft closes.
 			Teams.Reopen()
 			MatchService.Publish()
 			eligible=0
@@ -78069,16 +78896,22 @@ function MatchService.Start(arrivals: {Player}?)
 				phase, cycleStart = phases + 1, 0
 				Teams.BeginCombat()
 				Damage.SetEnabled(true)
+				if workspace:GetAttribute("TrainingSize") then
+					local human = Teams.Host()
+					if human then TrainingBots.start(layout.id,human) end
+				end
 				AI.SetRunning(layout.id~="Arena")
 				if layout.id == "SingleLane" then Guards.Start(arena, current.roundId) end
 				if layout.id~="Arena" then DefenseSight.Start(arena) end
 			end
 			MatchService.Publish()
 		end
+		if current.phase=="InProgress" and workspace:GetAttribute("TrainingSize") then TrainingBots.step(now) end
 		if Mode.Layout().id=="Arena" then
 			if current.phase=="InProgress" then
 				if Arena.step(now) then
 					Arena.finish(current)
+					TrainingBots.stop()
 					Damage.SetEnabled(false)
 					Strike.reset()
 					Ability.Reset()
@@ -78482,6 +79315,9 @@ function Body.create(source: Model, form: string?): Model
  m:SetAttribute("NpcSkin",skin(source,hero,outfit,nil))
  m:SetAttribute("HeroVisualForm",outfit)
  return m
+end
+function Body.heroSkin(source:Model,hero:string):string
+ return skin(source,hero,hero,nil)
 end
 return Body
 ]]></ProtectedString>
@@ -79531,19 +80367,20 @@ local Physics = game:GetService("PhysicsService")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.MinionConfig)
 local Factory = {}
 local registered = false
-function Factory.Create(kind: string, teamId: string, color: Color3, position: Vector3, stats: Config.Stats): Model
+function Factory.Create(kind: string, teamId: string, color: Color3, position: Vector3, stats: {MaxHealth: number, WalkSpeed: number}): Model
 	if not registered then
 		if not Physics:IsCollisionGroupRegistered("SurvivalMinions") then Physics:RegisterCollisionGroup("SurvivalMinions") end
 		Physics:CollisionGroupSetCollidable("SurvivalMinions", "SurvivalMinions", true)
 		registered = true
 	end
 	local model = Instance.new("Model"); model.Name = teamId .. kind
-	model:SetAttribute("TeamId", teamId); model:SetAttribute("EntityKind", "Minion"); model:SetAttribute("MinionType", kind)
+	model:SetAttribute("TeamId", teamId); model:SetAttribute("EntityKind", if kind=="TrainingHero" then "Hero" else "Minion")
+	if kind~="TrainingHero" then model:SetAttribute("MinionType", kind) end
 	local function part(name: string, size: Vector3, offset: Vector3): Part
 		local item = Instance.new("Part"); item.Name = name; item.Size = size; item.Position = position + offset
 		item.Color = color; item.Material = Enum.Material.SmoothPlastic
 		item.TopSurface = Enum.SurfaceType.Smooth; item.BottomSurface = Enum.SurfaceType.Smooth
-		item.CollisionGroup = "SurvivalMinions"; item.CanCollide = name == "Torso"; item.CanTouch = false
+		item.CollisionGroup = if kind=="TrainingHero" then "SurvivalHeroes" else "SurvivalMinions"; item.CanCollide = name == "Torso"; item.CanTouch = false
 		item.Transparency = 1; item.CastShadow = false; item.Parent = model
 		return item
 	end
@@ -79582,7 +80419,7 @@ function Factory.Create(kind: string, teamId: string, color: Color3, position: V
 	model.PrimaryPart = root
 	-- Invisible physics and selection only. EnemyVitals owns the health bar.
 	humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-	if kind~="Jungle" then
+	if kind~="Jungle" and kind~="TrainingHero" then
 		model:SetAttribute("MinionVisual", if teamId=="Red" then "WhiteZetsu" else "Alliance")
 	end
 	Metrics.created+=1+#model:GetDescendants()
@@ -83143,6 +83980,8 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
    active = Economy.IsEligible(player), alive = humanoid ~= nil and humanoid.Health > 0,
    inRange = root ~= nil and root:IsA("BasePart") and (root.Position - event.position).Magnitude <= Config.XPRange })
  end
+ local bots=if workspace:GetAttribute("TrainingSize") then require(script.Parent.TrainingBots) else nil
+ if bots then bots.samples(samples,event.position) end
  local minion = (Config.MinionRewards :: { [string]: Rules.Reward })[event.minionType]
  if event.kind == "Minion" and not Teams.IsNeutral(event.model) then
   minion = Config.laneRewards((event.model:GetAttribute("WaveElapsed") or 0) :: number)[event.minionType]
@@ -83178,6 +84017,11 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
  end
  for id, grant in plan do
   local player = recipients[id]
+  if not player then
+   local teamId=if bots then bots.grant(id,grant) else nil
+   if teamId and grant.Kills>0 then teamKills[teamId]=(teamKills[teamId] or 0)+grant.Kills end
+   continue
+  end
   local model=player.Character
   local profile=Progression.Get(player)
   if model and profile and profile.Owned.HarvestCrystal then
@@ -84892,6 +85736,8 @@ local map: Folder? = nil
 local teams: { [string]: Team } = {}
 local roster: Roster.State? = nil
 local lobby: Folder? = nil
+local expectedPlayers = 0
+function TeamService.ExpectedPlayers(): number return expectedPlayers end
 local Village = require(script.Parent.VillageService)
 
 local function publishLobby()
@@ -84922,7 +85768,8 @@ end
 function TeamService.StartLobby(player: Player): boolean
 	local members = roster
 	if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return false end
-	if members.mode=="Arena" and Roster.connectedCount(members)<2 then return false end
+	if members.mode=="Arena" and Roster.connectedCount(members)<2 and not workspace:GetAttribute("TrainingSize") then return false end
+	expectedPlayers = Roster.connectedCount(members)
 	Roster.lock(members)
 	if lobby then Village.stop() end
 	for _, member in Players:GetPlayers() do
@@ -85070,7 +85917,7 @@ local function characterAdded(player: Player, character: Model)
 		HeroMovement.bind(humanoid)
 		if epoch ~= current.roundId or not canSpawn(player) then invalidateCharacter(player); return end
 		if player:GetAttribute("InVillage") then
-			Village.place(character,root,humanoid,assert(player.RespawnLocation))
+			Village.place(player,character,assert(player.RespawnLocation))
 		else
 			placeAtSpawn(player, character)
 			local frozen = Mode.RequiresHeroSelection() and current.phase ~= "InProgress"
@@ -85141,7 +85988,7 @@ end
 -- A live destination receives only the group that stepped on this seal.
 -- Local Studio shares the place with any bystanders, so rebuild the roster
 -- from the exact same snapshot and leave everyone else outside the draft.
-local function startGroup(mode: string, group: {Player})
+local function startGroup(mode: string, group: {Player}, training: number?)
 	local current, members = state, roster
 	if not current or not members or members.locked or current.phase ~= "WaitingForPlayers" then return end
 	local selected = Roster.new(current.order, members.capacity)
@@ -85153,6 +86000,7 @@ local function startGroup(mode: string, group: {Player})
 	end
 	local host = group[1]
 	if not host or not Roster.setMode(selected,host.UserId,mode) then return end
+	workspace:SetAttribute("TrainingSize",training)
 	roster = selected
 	for _, p in Players:GetPlayers() do
 		local id = Roster.teamOf(selected,p.UserId)
@@ -85164,7 +86012,7 @@ local function startGroup(mode: string, group: {Player})
 			p.Neutral = true
 			p:SetAttribute("TeamId",nil)
 			p:SetAttribute("Spectating",true)
-			p:SetAttribute("QueueMode",nil)
+			Village.release(p)
 			p:SetAttribute("QueueStatus","Busy")
 		end
 	end
@@ -85202,6 +86050,21 @@ function TeamService.Finish()
 		end
 	end
 end
+-- Load the account's appearance only for a public village spawn. A failed
+-- avatar request must not block joining or leave costume parts on the next rig.
+local function spawnCharacter(player: Player)
+	if player:GetAttribute("InVillage") and player.UserId > 0 and not player:GetAttribute("QueueStatus") then
+		local ok, description = pcall(function() return Players:GetHumanoidDescriptionFromUserIdAsync(player.UserId) end)
+		if player.Parent ~= Players then return end
+		if ok and player:GetAttribute("InVillage") then
+			local applied = pcall(function() player:LoadCharacterWithHumanoidDescriptionAsync(description) end)
+			description:Destroy()
+			if applied then return end
+		end
+	end
+	player:LoadCharacterAsync()
+end
+
 function TeamService.Update(now: number)
 	local current = state; if not current then return end
 	-- Fill vacated lobby slots deterministically. A locked round accepts only its
@@ -85222,7 +86085,7 @@ function TeamService.Update(now: number)
 			local epoch = current.roundId
 			loading[player] = epoch
 			task.spawn(function()
-				local ok, message = pcall(function() player:LoadCharacterAsync() end)
+				local ok, message = pcall(function() spawnCharacter(player) end)
 				loading[player] = nil
 				if not ok then warn("[Teams] Character load failed: " .. tostring(message)) end
 				if epoch ~= current.roundId then
@@ -85277,7 +86140,8 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 		pending[player] = nil
 		if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
 		if descendants[player] then descendants[player]:Disconnect(); descendants[player] = nil end
-		for _, connection in connections[player] or {} do connection:Disconnect() end
+		local active = connections[player]
+		if active then for _, connection in active do connection:Disconnect() end end
 		connections[player] = nil
 	end)
 	for _, player in arrivals or Players:GetPlayers() do
@@ -85288,6 +86152,8 @@ function TeamService.Reset(roundId: number, replay: boolean?)
 	local current = state; assert(current and current.roundId == roundId)
 	if roundId <= resetRound then return end; resetRound = roundId
 	local previous=roster
+	expectedPlayers = 0
+	workspace:SetAttribute("TrainingSize",nil)
 	local returning: {Player} = {}
 	table.clear(pending); roster = Roster.new(current.order, Mode.TeamCapacity())
 	for _, team in current.teams do team.count = 0 end
@@ -85310,7 +86176,7 @@ function TeamService.Reset(roundId: number, replay: boolean?)
 		if replay and previous and Roster.teamOf(previous,player.UserId) then table.insert(returning,player) end
 		add(player)
 	end
-	if replay and #returning >= 2 then startGroup("Arena",returning) end
+	if replay and #returning >= 2 then startGroup("Arena",returning,nil) end
 end
 function TeamService.Reopen()
 	local current = assert(state)
@@ -85605,7 +86471,7 @@ local function available(tower: Tower, actor: Model, root: BasePart, kind: strin
 	if not Config.Targets[kind] or Teams.IsNeutral(actor) or actor:FindFirstChildOfClass("ForceField")
 		or actor:GetAttribute("RoundId") ~= currentRound or Visibility.hidden(tower.structure.model,actor)
 		or not Hitboxes.IsFiniteCFrame(root.CFrame) then return false end
-	if kind == "Hero" then
+	if kind == "Hero" and not actor:GetAttribute("TrainingBotId") then
 		local player = Players:GetPlayerFromCharacter(actor)
 		if not player or player.Parent ~= Players or player:GetAttribute("Eliminated") then return false end
 	end
@@ -97850,6 +98716,10 @@ function Effects.bindRestore(callback:(Player,Model,number)->boolean)
  restore=callback
 end
 function Effects.restore(model:Model,amount:number):boolean
+ if model:GetAttribute("TrainingBotId") then
+  model:SetAttribute("Mana",math.min((model:GetAttribute("MaxMana") or 0)::number,((model:GetAttribute("Mana") or 0)::number)+amount))
+  return true
+ end
  local player=Players:GetPlayerFromCharacter(model)
  return player~=nil and restore(player,model,amount)
 end
@@ -339071,7 +339941,7 @@ local function release(m)
  for clone in s.clones do clone:Destroy() end
 end
 local function current(s)
- return active[s.model]==s and s.player.Character==s.model and Damage.CanAct(s.model)
+ return active[s.model]==s and (not s.player or s.player.Character==s.model) and Damage.CanAct(s.model)
 end
 local function aura(s)
  local m=s.model
@@ -339147,7 +340017,7 @@ local function cast(s,id,rank,target,point,dir,duration)
   end
   return valid()
  end
- local stats=Stats.Get(s.player)
+ local stats=Stats.GetForModel(s.model)
  if id=="ZabuzaPrison" then
   local victim=Fighters.GetOrCreate(target)
   if not victim then return end
@@ -339219,11 +340089,12 @@ local function cast(s,id,rank,target,point,dir,duration)
   end)
  end
 end
-function Z.TryCast(player,id,now,target)
- local m=player.Character
+function Z.TryCast(player,id,now,target,bot)
+ if bot and (player or id~=bot.spec.spell or bot.spec.spell~="ZabuzaDragon" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ local m=if bot then bot.model else player.Character
  local spell=D.Spells[id]
- local profile=Progress.Get(player)
- local session=Resource.Get(player)
+ local profile=if bot then bot.profile else Progress.Get(player)
+ local session=if bot then bot else Resource.Get(player)
  if not spell or not m or m:GetAttribute("HeroId")~="Zabuza" or not profile or not session then return false,"Unavailable" end
  local rank=profile.Learned[spell.line] or 0
  if rank<1 or (id=="ZabuzaWave" and rank<3) then return false,"Unlearned" end
@@ -339231,7 +340102,7 @@ function Z.TryCast(player,id,now,target)
  if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now or m:GetAttribute("ZabuzaCast") then return false,"Busy" end
  if id=="ZabuzaMist" and m:GetAttribute("ZabuzaMist") then return false,"Unavailable" end
  if id=="ZabuzaVanish" and (not m:GetAttribute("ZabuzaMist") or m:GetAttribute("ZabuzaHidden")) then return false,"Unavailable" end
- local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+ local free=not bot and Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and (m:GetAttribute("Ready_"..id) or 0)>now then return false,"Cooldown" end
  local cost=D.cost(id,rank)
  cost=GearPrice.price(m,id,cost)
@@ -339959,6 +340830,17 @@ local Gear=require(Shared.Game.EquipmentRules)
 local loot:any=nil
 local Arena={}
 local board:{[number]:any}={}
+type TrainingSeat = {model:Model,profile:any,recalculate:()->()}
+local bots:{[number]:TrainingSeat}={}
+local function row(id:number,name:string,hero:string,spawn:number)
+ return {id=id,name=name,hero=hero,k=0,d=0,a=0,damage=0,absorbed=0,hunts=0,collected=0,
+  guardTime=0,treasure=0,streak=0,best=0,combo=0,last=-100,spawn=spawn}
+end
+local function participant(id:number):Model?
+ if bots[id] then return bots[id].model end
+ local p=Players:GetPlayerByUserId(id)
+ return if p then p.Character else nil
+end
 local hits:{[Model]:{[number]:{amount:number,time:number}}}=setmetatable({},{__mode="k"}) :: any
 local state:Folder
 local world:Folder
@@ -339973,8 +340855,7 @@ local function point(i:number,n:number,r:number):Vector3
  local a=2*math.pi*i/n
  return origin+Vector3.new(math.cos(a)*r,0,math.sin(a)*r)
 end
-local function alive(p:Player):(Model?,Humanoid?,BasePart?)
- local m=p.Character
+local function alive(m:Model?):(Model?,Humanoid?,BasePart?)
  local h=m and m:FindFirstChildOfClass("Humanoid")
  local root=m and m:FindFirstChild("HumanoidRootPart")
  if m and h and h.Health>0 and root and root:IsA("BasePart") then return m,h,root end
@@ -339983,7 +340864,7 @@ end
 local function publish():number?
  local list={}
  for _,row in board do
-  if Players:GetPlayerByUserId(row.id) then table.insert(list,row) end
+  if bots[row.id] or Players:GetPlayerByUserId(row.id) then table.insert(list,row) end
  end
  local winner=A.rank(list)
  if #list==1 then winner=list[1].id end
@@ -339997,6 +340878,7 @@ function Arena.clear()
  if loot then loot.close();loot=nil end
  running=false
  table.clear(board)
+ table.clear(bots)
  table.clear(hits)
  if world then
   local ground=world:FindFirstChild("Ground")
@@ -340023,7 +340905,8 @@ local function wall(folder:Folder,frame:CFrame,size:Vector3)
 end
 function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player},progress:any,stats:any,effects:any)
  world,state=map,replica
- radius=A.radius(#participants)
+ local count=(workspace:GetAttribute("TrainingSize") or #participants)::number
+ radius=A.radius(count)
  deadline=match.startedAt+A.Duration
  lastStep=match.startedAt
  nextStep,nextPublish,scrollAt=0,0,lastStep+A.interval(A.Duration)
@@ -340060,32 +340943,30 @@ function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player},p
  state:SetAttribute("ScrollAt",scrollAt)
  table.sort(participants,function(a,b) return a.UserId<b.UserId end)
  for i,p in participants do
-  board[p.UserId]={id=p.UserId,name=p.DisplayName,hero=p:GetAttribute("HeroId"),k=0,d=0,a=0,damage=0,
-   absorbed=0,hunts=0,collected=0,guardTime=0,treasure=0,streak=0,best=0,combo=0,last=-100,spawn=i}
+  board[p.UserId]=row(p.UserId,p.DisplayName,tostring(p:GetAttribute("HeroId")),i)
  end
- loot=require(script.Parent.ArenaLootService).start(state,match,board,#participants,radius,progress,stats,effects,function() dirty=true end)
+ loot=require(script.Parent.ArenaLootService).start(state,match,board,count,radius,progress,stats,effects,function() dirty=true end)
  publish()
 end
 function Arena.restore(p:Player,profile:any)
  local row=board[p.UserId]
  if row then profile.TotalKills=row.k;profile.TotalDeaths=row.d;profile.Assists=row.a end
 end
-function Arena.place(p:Player,m:Model,initial:boolean)
- local row=board[p.UserId]
+local function place(id:number,m:Model,initial:boolean)
+ local row=board[id]
  if not running or not row then return end
  local now=workspace:GetServerTimeNow()
  local r=A.zone(radius,deadline-now)*.83
- local candidates=Players:GetPlayers()
- local best=point(row.spawn,#candidates,r)
+ local best=point(row.spawn,(workspace:GetAttribute("TrainingSize") or #Players:GetPlayers())::number,r)
  if not initial then
   local score=-1
   -- Between cover sectors, even when the safe zone crosses the rocks.
   for i=1,12 do
    local pos=point(i-.5,12,r)
    local nearest=math.huge
-   for _,other in candidates do
-    if other==p then continue end
-    local _,_,root=alive(other)
+   for other in board do
+    if other==id then continue end
+    local _,_,root=alive(participant(other))
     if root then nearest=math.min(nearest,(root.Position-pos).Magnitude) end
    end
    if nearest>score then score=nearest;best=pos end
@@ -340094,19 +340975,31 @@ function Arena.place(p:Player,m:Model,initial:boolean)
  m:PivotTo(CFrame.lookAt(best+4*Vector3.yAxis,origin+4*Vector3.yAxis))
  m:SetAttribute("ArenaShield",now+A.SpawnShield)
 end
+function Arena.place(p:Player,m:Model,initial:boolean)
+ place(p.UserId,m,initial)
+end
+function Arena.addBot(id:number,model:Model,slot:number,profile:any,recalculate:()->())
+ if not running then return end
+ local initial=board[id]==nil
+ bots[id]={model=model,profile=profile,recalculate=recalculate}
+ if initial then board[id]=row(id,model.Name,tostring(model:GetAttribute("HeroId")),slot) end
+ place(id,model,initial)
+ publish()
+end
 function Arena.hit(attacker:Model,victim:Model,amount:number,blocked:number,now:number)
  if not running or now>=deadline then return end
  local player=Players:GetPlayerFromCharacter(attacker)
- local id=if player then player.UserId else attacker:GetAttribute("SummonOwner")
+ local id=if player then player.UserId else attacker:GetAttribute("TrainingBotId") or attacker:GetAttribute("SummonOwner")
  local owner=if typeof(id)=="number" then board[id] else nil
  local enemy=Players:GetPlayerFromCharacter(victim)
- if not enemy or not owner or enemy.UserId==id then return end
- local row=board[enemy.UserId]
+ local victimId=if enemy then enemy.UserId else victim:GetAttribute("TrainingBotId")
+ if not owner or typeof(victimId)~="number" or victimId==id then return end
+ local row=board[victimId]
  if not row then return end
- local p=player or Players:GetPlayerByUserId(owner.id)
- if p and p.Character then
-  p.Character:SetAttribute("ArenaShield",nil)
-  if (p.Character:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then p.Character:SetAttribute("ArenaCombat",now+A.Rest) end
+ local model=participant(owner.id)
+ if model then
+  model:SetAttribute("ArenaShield",nil)
+  if (model:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then model:SetAttribute("ArenaCombat",now+A.Rest) end
  end
  if (victim:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then victim:SetAttribute("ArenaCombat",now+A.Rest) end
  owner.damage+=amount
@@ -340117,16 +341010,15 @@ function Arena.hit(attacker:Model,victim:Model,amount:number,blocked:number,now:
  recent[owner.id]={amount=amount+(if hit and now-hit.time<=10 then hit.amount else 0),time=now}
  dirty=true
 end
-local function heal(p:Player?,hp:number,mana:number)
- if not p then return end
- local m,h=alive(p)
+local function heal(model:Model?,hp:number,mana:number)
+ local m,h=alive(model)
  if not m or not h then return end
  h.Health=math.min(h.MaxHealth,h.Health+h.MaxHealth*hp*Gear.healing(m,workspace:GetServerTimeNow()))
  if mana>0 then
   require(script.Parent.EquipmentEffects).restore(m,((m:GetAttribute("MaxMana") or 0)::number)*mana)
  end
 end
-function Arena.death(event:any,plan:any,recipients:{[number]:Player})
+function Arena.death(event:any,plan:any,_recipients:{[number]:Player})
  local now=event.at
  if not running or now>=deadline or event.kind~="Hero" or not board[event.victimUserId] then return end
  local victim=board[event.victimUserId]
@@ -340144,7 +341036,7 @@ function Arena.death(event:any,plan:any,recipients:{[number]:Player})
    A.kill(row,now)
    if legendary then row.treasure+=1 end
    if bounty then row.hunts+=1 end
-   heal(recipients[id],if bounty then .5 else .25,.4)
+   heal(participant(id),if bounty then .5 else .25,.4)
    local combo=A.Combos[math.min(row.combo,6)]
    local title=A.Titles[row.streak]
    local text=if bounty then "Охота завершена" elseif title then title else combo
@@ -340156,7 +341048,7 @@ function Arena.death(event:any,plan:any,recipients:{[number]:Player})
   elseif grant.Assists>0 then
    row.a+=1
    local contribution=recent[id]
-   heal(recipients[id],if hp and contribution and contribution.amount>=hp.MaxHealth*.3 then .1 else 0,.15)
+   heal(participant(id),if hp and contribution and contribution.amount>=hp.MaxHealth*.3 then .1 else 0,.15)
   end
  end
  publish()
@@ -340192,9 +341084,11 @@ function Arena.step(now:number):boolean
  loot.step(now,zone)
  if not pickup and now>=scrollAt-A.Warning then roll(now) end
  if now>=scrollAt+A.PickupTime then schedule(scrollAt) end
- for _,p in Players:GetPlayers() do
-  local m,h,root=alive(p)
-  if not m or not h or not root or not board[p.UserId] then continue end
+ for id in board do
+  local bot=bots[id]
+  local p=if bot then nil else Players:GetPlayerByUserId(id)
+  local m,h,root=alive(if bot then bot.model elseif p then p.Character else nil)
+  if not m or not h or not root then continue end
   if m:GetAttribute("ArenaBuff") and (m:GetAttribute("ArenaBuffUntil") or 0)<=now then
    m:SetAttribute("ArenaBuff",nil)
    require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
@@ -340209,17 +341103,26 @@ function Arena.step(now:number):boolean
    h.Health=math.max(0,h.Health-h.MaxHealth*.09*dt)
    m:SetAttribute("ArenaCombat",now+A.Rest)
   elseif (m:GetAttribute("ArenaCombat") or 0)<=now and h.Health<h.MaxHealth then
-   heal(p,.03*dt,0)
+   heal(m,.03*dt,0)
   end
-  if h.Health>0 then loot.auto(p,m,root.Position,now) end
+  if h.Health>0 then
+   if bot then
+    if loot.auto(nil,m,root.Position,now,bot.profile) then bot.recalculate() end
+   elseif p then loot.auto(p,m,root.Position,now) end
+  end
   if h.Health>0 and pickup and now>=scrollAt and (root.Position-pickup).Magnitude<=6 and not m:GetAttribute("ObitoPhase") then
    -- Claim first so a single scroll cannot refresh two overlapping heroes.
    schedule(scrollAt)
    if buff==A.RefreshScroll then
-    require(script.Parent.AbilityService).ResetCooldowns(p)
+    if p then require(script.Parent.AbilityService).ResetCooldowns(p)
+    else
+     for key in m:GetAttributes() do
+      if key:sub(1,6)=="Ready_" then m:SetAttribute(key,nil) end
+     end
+    end
     m:SetAttribute("ArenaRefreshAt",now)
    elseif buff==A.HealScroll then
-    heal(p,.4,0)
+    heal(m,.4,0)
    else
     m:SetAttribute("ArenaBuff",buff)
     m:SetAttribute("ArenaBuffUntil",now+A.PickupTime)
@@ -340363,10 +341266,10 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
   changed()
   return legendary
  end
- local function take(p:Player,d:Drop,now:number,m:Model)
-  local uid=p.UserId
+ local function take(p:Player?,d:Drop,now:number,m:Model,botProfile:any?)
+  local uid=if p then p.UserId else m:GetAttribute("TrainingBotId") :: number
   local row=board[uid]
-  local profile=Progress.Get(p)
+  local profile=if p then Progress.Get(p) else botProfile
   if not row or not profile or d.expires<=now or not drops[d.node] then return end
   local slot=held[uid]
   if slot and (slot.id==d.id or slot.profile~=profile or slot.model~=m) then return end
@@ -340383,19 +341286,20 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
   m:SetAttribute("ArenaGearRegen",items[d.id].RegenBonus)
   Effects.attachArena(m,d.memory)
   m:SetAttribute("ArenaShield",nil)
-  Progress.Publish(p)
-  Stats.RecalculateStats(p)
+  if p then Progress.Publish(p);Stats.RecalculateStats(p) end
   changed()
  end
- function session.auto(p:Player,m:Model,pos:Vector3,now:number)
-  if held[p.UserId] or not L.canTake(m) then return end
+ function session.auto(p:Player?,m:Model,pos:Vector3,now:number,botProfile:any?):boolean
+  local uid=if p then p.UserId else m:GetAttribute("TrainingBotId") :: number
+  if held[uid] or not L.canTake(m) then return false end
   local best:Drop?=nil
   local distance=L.Reach
   for node,d in drops do
    local dist=(node.Value-pos).Magnitude
    if dist<=distance then best=d;distance=dist end
   end
-  if best then take(p,best,now,m) end
+  if best then take(p,best,now,m,botProfile) end
+  return held[uid]~=nil
  end
  exchange.OnServerEvent:Connect(function(p:Player,node:unknown,expected:unknown,round:unknown)
   local uid=p.UserId
@@ -340457,11 +341361,14 @@ local Config = require(Shared.Config.GameModeConfig)
 local readTicket = require(Shared.Game.LobbyTicket)
 local Transport = {}
 
-function Transport.arrival(player: Player): (string?, number?)
-	if game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0 then return nil, nil end
+function Transport.arrival(player: Player): (string?, number?, number?, string?)
+	if game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0 then return nil, nil, nil, nil end
 	local join = player:GetJoinData()
-	if join.SourceGameId ~= game.GameId or join.SourcePlaceId ~= game.PlaceId then return nil, nil end
-	return readTicket(join.TeleportData, player.UserId, Config.TeamCapacity * #Config.Teams)
+	if join.SourceGameId ~= game.GameId or join.SourcePlaceId ~= game.PlaceId then return nil, nil, nil, nil end
+	local mode, count, training = readTicket(join.TeleportData, player.UserId, Config.TeamCapacity * #Config.Teams)
+	-- The routing ID is shared across all source servers. The per-request
+	-- failure token below is unique to each local TeleportAsync call.
+	return mode, count, training, if mode then game.PrivateServerId else nil
 end
 
 type Failure = (Player) -> ()
@@ -340491,7 +341398,7 @@ Teleport.TeleportInitFailed:Connect(function(player, _, _, placeId, options)
 	if typeof(data) == "table" and typeof(data.ticket) == "string" then fail(player, data.ticket) end
 end)
 
-local function send(mode: string?, group: {Player}, failed: Failure)
+local function send(mode: string?, group: {Player}, failed: Failure, roster: {number}?, reservation: string?, training: number?)
 	if #group == 0 then return end
 	local ticket = Http:GenerateGUID(false)
 	local players = table.clone(group)
@@ -340506,8 +341413,9 @@ local function send(mode: string?, group: {Player}, failed: Failure)
 			local options = Instance.new("TeleportOptions")
 			if mode then
 				-- Keep the private routing ID out of client-visible teleport data.
-				options.ReservedServerId = Http:GenerateGUID(false)
-				options:SetTeleportData({ticket = ticket, mode = mode, users = users})
+				options.ReservedServerId = reservation or Http:GenerateGUID(false)
+				local data: {[string]: any} = {ticket = ticket, mode = mode, users = roster or users, training = training}
+				options:SetTeleportData(data)
 			else
 				-- ForcePublicServer is newer than the project's offline type definitions.
 				(options :: any).ForcePublicServer = true
@@ -340522,12 +341430,12 @@ local function send(mode: string?, group: {Player}, failed: Failure)
 	end)
 end
 
-function Transport.depart(mode: string, group: {Player}, failed: Failure)
-	send(mode, group, failed)
+function Transport.depart(mode: string, group: {Player}, failed: Failure, users: {number}?, reservationId: string?, trainingSize: number?)
+	send(mode, group, failed, users, reservationId, trainingSize)
 end
 
 function Transport.returnToVillage(group: {Player}, failed: Failure)
-	send(nil, group, failed)
+	send(nil, group, failed, nil, nil, nil)
 end
 
 return Transport
@@ -340543,28 +341451,26 @@ local Physics = game:GetService("PhysicsService")
 local Run = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.VillageLobby)
-local Cards = require(Shared.Config.Battlefields).Cards
-local Queue = require(Shared.Game.VillageQueue)
 local Transport = require(script.Parent.LobbyTransport)
+local CrossServer = require(script.Parent.CrossServerQueue)
+local Queue = require(Shared.Game.VillageQueue)
 
 local Village = {}
-local clocks: {[string]: Queue.State} = {}
 local nextSample = 0
-local gathering: {mode:string, count:number, deadline:number}? = nil
-local launch: (string, {Player}) -> ()
+type Arrival = {mode:string, count:number, training:number?, ticket:string, deadline:number}
+local gathering: Arrival? = nil
+local launch: (string, {Player}, number?) -> ()
 local lobby: Folder
-local soloRequests: {[Player]: number} = {}
-
+local entrances: {SpawnLocation} = {}
+local queue: typeof(CrossServer.new(function() end, function() end))
 local function set(object: Instance, key: string, value: any)
 	if object:GetAttribute(key) ~= value then object:SetAttribute(key, value) end
 end
 
-local entrances: {SpawnLocation} = {}
-
 function Village.init(capacity: number)
 	local room = Instance.new("Folder")
 	room.Name = "VillageBounds"
-	local function part(name: string, at: Vector3, size: Vector3)
+	local function part(name: string, at: Vector3, size: Vector3): Part
 		local p = Instance.new("Part")
 		p.Name, p.Anchored, p.CanTouch, p.CastShadow = name, true, false, false
 		p.Material = Enum.Material.SmoothPlastic
@@ -340572,12 +341478,18 @@ function Village.init(capacity: number)
 		p.Size, p.Position = size, Config.Origin + at
 		p.Transparency = if name == "Court" then 0 else 1
 		p.Parent = room
+		return p
 	end
-	part("Court", Vector3.new(0,-1,0), Vector3.new(140,2,140))
-	for _, x in {-27.5,27.5} do part("Side", Vector3.new(x,6,3), Vector3.new(1,12,44)) end
-	for _, z in {-16.5,23.5} do part("Edge", Vector3.new(0,6,z), Vector3.new(56,12,1)) end
-	-- Roblox applies RespawnLocation after CharacterAdded. Spawn in the
-	-- village itself so there is no frame at a fountain, even with streaming.
+	local width, depth = Config.MaxX-Config.MinX, Config.MaxZ-Config.MinZ
+	part("Court", Vector3.new(0,-1,0), Vector3.new(width+46,2,depth+46))
+	for _, x in {Config.MinX-.5,Config.MaxX+.5} do part("Side", Vector3.new(x,6,0), Vector3.new(1,12,depth+2)) end
+	for _, z in {Config.MinZ-.5,Config.MaxZ+.5} do part("Edge", Vector3.new(0,6,z), Vector3.new(width+2,12,1)) end
+	for _, offset in Config.Gardens do
+		local tree = part("Garden",offset+Vector3.new(0,3,0),Vector3.new(6,Config.GardenRadius*2,Config.GardenRadius*2))
+		tree.Shape = Enum.PartType.Cylinder
+		tree.CFrame *= CFrame.Angles(0,0,math.pi/2)
+	end
+	-- RespawnLocation is applied after CharacterAdded, including during an avatar reload.
 	local columns = {0,-1,1,-2,2}
 	for i = 1, capacity do
 		local spawn = Instance.new("SpawnLocation")
@@ -340585,7 +341497,7 @@ function Village.init(capacity: number)
 		spawn.Anchored, spawn.CanCollide, spawn.CanTouch, spawn.CanQuery = true,false,false,false
 		spawn.Neutral, spawn.Transparency, spawn.Duration = true,1,0
 		spawn.Size = Vector3.new(.5,.1,.5)
-		spawn.Position = Config.Origin + Vector3.new(columns[(i-1)%5+1]*4.5,0,13+math.floor((i-1)/5)*5)
+		spawn.Position = Config.Origin + Config.Spawn + Vector3.new(columns[(i-1)%5+1]*4.5,0,math.floor((i-1)/5)*5)
 		spawn.Parent = room
 		entrances[i] = spawn
 	end
@@ -340594,130 +341506,146 @@ function Village.init(capacity: number)
 	Physics:CollisionGroupSetCollidable("VillageVisitors","VillageVisitors",false)
 end
 
-local function resetClocks()
-	for _, card in Cards do
-		clocks[card.Id] = Queue.new()
-		set(lobby,"Count"..card.Id,0)
-		set(lobby,"Ends"..card.Id,nil)
+local function clear(player: Player)
+	for _, key in {"QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueStatus"} do
+		set(player,key,nil)
 	end
 end
 
-function Village.enter(player: Player, seat: number)
-	player.RespawnLocation = entrances[seat]
-	local mode, count = Transport.arrival(player)
-	-- An arrival ticket is consumed only on the first join. Subsequent resets
-	-- (including an aborted draft) must never replay that teleport.
-	if mode and count and not player:GetAttribute("ArrivalUsed") then
-		player:SetAttribute("ArrivalUsed", true)
-		if not gathering then
-			gathering = {mode=mode, count=count, deadline=workspace:GetServerTimeNow()+35}
-		end
-	end
-	player:SetAttribute("InVillage", true)
-	player:SetAttribute("QueueMode", nil)
-	player:SetAttribute("QueueStatus", if gathering then "Gathering" else nil)
-end
-
-function Village.place(character: Model, root: BasePart, hp: Humanoid, entrance: SpawnLocation)
-	character:SetAttribute("VillageVisitor", true)
-	hp.WalkSpeed = Config.WalkSpeed
-	hp.AutoRotate = true
-	hp.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	root.Anchored = false
-	root:SetAttribute("LobbyFrozen", nil)
-	root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
-	character:PivotTo(entrance.CFrame + Vector3.new(0,3.5,0))
-end
-
-function Village.lock(player: Player)
-	player:SetAttribute("InVillage", nil)
-	player:SetAttribute("QueueMode", nil)
-	player:SetAttribute("QueueStatus", nil)
+local function freeze(player: Player, locked: boolean)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if root and root:IsA("BasePart") then
-		root.Anchored = true
-		root:SetAttribute("LobbyFrozen", true)
+	if not character or not root or not root:IsA("BasePart") then return end
+	root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+	root.Anchored = locked
+	root:SetAttribute("LobbyFrozen",if locked then true else nil)
+	local hp = character:FindFirstChildOfClass("Humanoid")
+	if hp then
+		hp:Move(Vector3.zero)
+		hp.WalkSpeed = if locked then 0 else Config.WalkSpeed
+		hp.AutoRotate = not locked
 	end
 end
 
-local function position(player: Player): Vector3?
-	if not player:GetAttribute("InVillage") or player:GetAttribute("QueueStatus") == "Departing" then return nil end
-	local model = player.Character
-	local hp = model and model:FindFirstChildOfClass("Humanoid")
-	local root = model and model:FindFirstChild("HumanoidRootPart")
-	if not model or not model:GetAttribute("VillageVisitor") or not hp or hp.Health <= 0
-		or not root or not root:IsA("BasePart") or root.Anchored then return nil end
-	return root.Position - Config.Origin
-end
-
-local function modeAt(player: Player): string?
-	local point = position(player)
-	if point then
-		for _, card in Cards do
-			local pad = Config.Pads[card.Id]
-			if pad then
-				local d = point - pad.Offset
-				if Queue.inside(d.X,d.Y,d.Z,pad.Radius) then return card.Id end
-			end
-		end
-	end
-	return nil
+local function describe(p: Player, mode: string, size: number, training: boolean)
+	set(p,"QueueMode",mode)
+	set(p,"QueueSize",size)
+	set(p,"QueueTraining",training)
+	set(p,"QueueCount",1)
+	set(p,"QueueSince",workspace:GetServerTimeNow())
 end
 
 local function failed(player: Player)
 	if player.Parent ~= Players or not player:GetAttribute("InVillage") then return end
-	player:SetAttribute("QueueStatus","Retry")
-	player:SetAttribute("QueueMode",nil)
-	local m = player.Character
-	local root = m and m:FindFirstChild("HumanoidRootPart")
-	if root and root:IsA("BasePart") then root.Anchored = false end
+	set(player,"QueueStatus","Retry")
+	set(player,"QueueMessage","Не удалось перейти на сервер")
 end
 
-local function dispatch(mode: string, group: {Player})
+local function returnGroup(group: {Player})
+	for _, p in group do
+		p:SetAttribute("QueueStatus","Departing")
+		freeze(p,true)
+	end
+	Transport.returnToVillage(group,failed)
+end
+
+function Village.enter(player: Player, seat: number)
+	player.RespawnLocation = entrances[seat]
+	clear(player)
+	player:SetAttribute("InVillage",true)
+	if player:GetAttribute("ArrivalUsed") then return end
+	local mode, count, training, ticket = Transport.arrival(player)
+	if mode and count and ticket then
+		player:SetAttribute("ArrivalUsed",true)
+		local group = gathering
+		if not group then
+			group = {mode=mode, count=count, training=training, ticket=ticket, deadline=workspace:GetServerTimeNow()+35}
+			gathering = group
+		end
+		if group and group.ticket == ticket and group.mode == mode and group.count == count and group.training == training then
+			describe(player,mode,training or count,training ~= nil)
+			set(player,"QueueStatus","Gathering")
+			return
+		end
+	end
+	if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then returnGroup({player}) end
+end
+
+function Village.place(player: Player, character: Model, entrance: SpawnLocation)
+	character:SetAttribute("VillageVisitor",true)
+	character:PivotTo(entrance.CFrame + Vector3.new(0,3.5,0))
+	local status = player:GetAttribute("QueueStatus")
+	freeze(player,status ~= nil and status ~= "Busy")
+end
+
+function Village.release(player: Player)
+	local character = player.Character
+	local entrance = player.RespawnLocation
+	if character and entrance then character:PivotTo(entrance.CFrame + Vector3.new(0,3.5,0)) end
+	clear(player)
+	freeze(player,false)
+end
+
+function Village.lock(player: Player)
+	player:SetAttribute("InVillage", nil)
+	clear(player)
+	freeze(player,true)
+end
+
+local function readyRoot(player: Player): BasePart?
+	local model = player.Character
+	local hp = model and model:FindFirstChildOfClass("Humanoid")
+	local root = model and model:FindFirstChild("HumanoidRootPart")
+	if not model or not model:GetAttribute("VillageVisitor") or not hp or hp.Health <= 0
+		or not root or not root:IsA("BasePart") or not player:GetAttribute("HeroSpawnReady") then return nil end
+	return root
+end
+
+local function dispatch(mode: string, group: {Player}, users: {number}?, reservation: string?, training: number?)
 	if Run:IsStudio() then
-		launch(mode,group)
+		launch(mode,group,training)
 		return
 	end
 	for _, player in group do
-		player:SetAttribute("QueueStatus","Departing")
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") then root.Anchored = true end
+		set(player,"QueueCount",player:GetAttribute("QueueSize"))
+		set(player,"QueueStatus","Departing")
+		freeze(player,true)
 	end
-	Transport.depart(mode, group, failed)
+	Transport.depart(mode,group,failed,users,reservation,training)
 end
 
 function Village.returnToHub()
-	if Run:IsStudio() then return end
-	local group = Players:GetPlayers()
-	if #group == 0 then return end
-	for _, p in group do p:SetAttribute("QueueStatus","Departing") end
-	Transport.returnToVillage(group, failed)
+	if not Run:IsStudio() then returnGroup(Players:GetPlayers()) end
 end
 
-function Village.attach(folder: Folder, startGroup: (string,{Player})->())
+function Village.attach(folder: Folder, startGroup: (string,{Player},number?)->())
 	lobby, launch = folder, startGroup
-	resetClocks()
-	local solo = Instance.new("RemoteEvent")
-	solo.Name = "Solo"
-	solo.OnServerEvent:Connect(function(player: Player)
-		local now = os.clock()
-		if now < (soloRequests[player] or 0) then return end
-		soloRequests[player] = now + .5
-		if gathering or lobby:GetAttribute("Started") or player:GetAttribute("QueueStatus")
-			or player:GetAttribute("QueueMode") ~= "SingleLane" or modeAt(player) ~= "SingleLane" then return end
-		for _, other in Players:GetPlayers() do
-			if other ~= player and modeAt(other) == "SingleLane" then return end
-		end
-		dispatch("SingleLane",{player})
+	queue = CrossServer.new(function(mode, group, users, reservation)
+		dispatch(mode,group,users,reservation,nil)
+	end,function(player, count, message)
+		if player:GetAttribute("QueueStatus") ~= "Searching" then return end
+		set(player,"QueueCount",count)
+		set(player,"QueueMessage",message)
 	end)
-	solo.Parent = lobby
-	Players.PlayerRemoving:Connect(function(p) soloRequests[p] = nil end)
+	local leave = Instance.new("RemoteEvent")
+	leave.Name = "Leave"
+	leave.OnServerEvent:Connect(function(player: Player)
+		if not player:GetAttribute("InVillage") then return end
+		local status = player:GetAttribute("QueueStatus")
+		if not Queue.canLeave(status) then return end
+		queue:leave(player)
+		if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
+			returnGroup({player})
+		else
+			Village.release(player)
+		end
+	end)
+	leave.Parent = lobby
 end
 
 function Village.stop()
 	gathering = nil
-	resetClocks()
+	queue:clear()
 end
 
 function Village.update(now: number)
@@ -340727,46 +341655,573 @@ function Village.update(now: number)
 	set(lobby,"Visitors",#players)
 	local ticket = gathering
 	if ticket then
-		local ready = {}
+		local ready: {Player} = {}
 		for _, p in players do
-			if p:GetAttribute("QueueStatus") == "Gathering" and position(p) then table.insert(ready,p) end
+			if p:GetAttribute("QueueStatus") == "Gathering" and readyRoot(p) then table.insert(ready,p) end
 		end
+		for _, p in ready do set(p,"QueueCount",#ready) end
 		if #ready == ticket.count and #players == ticket.count then
 			gathering = nil
-			launch(ticket.mode,ready)
+			launch(ticket.mode,ready,ticket.training)
 		elseif now >= ticket.deadline then
 			gathering = nil
 			Village.returnToHub()
 		end
 		return
 	end
-	local groups: {[string]: {Player}} = {}
-	for _, card in Cards do groups[card.Id] = {} end
 	for _, p in players do
-		local mode = modeAt(p)
-		local status = p:GetAttribute("QueueStatus")
-		if status == "Retry" then
-			if not mode then p:SetAttribute("QueueStatus",nil) end
-			continue
+		if not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") then continue end
+		local root = readyRoot(p)
+		if not root or root.Anchored then continue end
+		local point = root.Position - Config.Origin
+		for _, pad in Config.Pads do
+			local d = point - pad.Offset
+			if not Queue.inside(d.X,d.Y,d.Z,pad.Radius) then continue end
+			describe(p,pad.Mode,pad.Size,pad.Training)
+			freeze(p,true)
+			if pad.Training then
+				dispatch(pad.Mode,{p},nil,nil,pad.Size)
+			else
+				set(p,"QueueStatus","Searching")
+				if not queue:join(p,pad.Mode,pad.Size) then Village.release(p) end
+			end
+			if lobby:GetAttribute("Started") then return end
+			break
 		end
-		if status then continue end
-		set(p,"QueueMode",mode)
-		if mode then table.insert(groups[mode],p) end
 	end
-	for _, card in Cards do
-		local mode = card.Id
-		local clock, group = clocks[mode], groups[mode]
-		local ids = {}
-		for _, p in group do table.insert(ids,p.UserId) end
-		if Queue.step(clock,ids,now,Config.MinPlayers,Config.Countdown) then
-			dispatch(mode, group)
-			if Run:IsStudio() then return end
+	queue:step(now)
+end
+
+return Village
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBXA3CF8E86212A23DA528340B2C159D26A">
+<Properties>
+<string name="Name">CrossServerQueue</string>
+<ProtectedString name="Source"><![CDATA[--!strict
+local Players = game:GetService("Players")
+local Http = game:GetService("HttpService")
+local Memory = game:GetService("MemoryStoreService")
+local studio = game:GetService("RunService"):IsStudio()
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Sizes = require(Shared.Config.MatchSizes)
+local Matchmaking = require(Shared.Game.Matchmaking)
+
+type Pool = {
+	mode: string, size: number, key: string, nextPoll: number, busy: boolean, errors: number,
+	cancelled: {[string]: number}, state: Matchmaking.State?,
+}
+type Search = {player: Player, token: string, pool: Pool, count: number, status: string?}
+type MatchCallback = (string, {Player}, {number}, string) -> ()
+type UpdateCallback = (Player, number, string?) -> ()
+local Queue = {}
+
+local function guid(): string
+	return Http:GenerateGUID(false)
+end
+
+-- One coordinator per lobby. Batch all its players into a single operation
+-- per active mode/size. No calls for idle pools, no network work on Heartbeat.
+function Queue.new(onMatch: MatchCallback, onUpdate: UpdateCallback)
+	local pools: {[string]: Pool} = {}
+	local searches: {[Player]: Search} = {}
+	local coordinator = {}
+
+	local function notify(search: Search, count: number, status: string?)
+		if searches[search.player] ~= search or (search.count == count and search.status == status) then return end
+		search.count, search.status = count, status
+		onUpdate(search.player, count, status)
+	end
+
+	function coordinator:leave(player: Player)
+		local search = searches[player]
+		if not search then return end
+		searches[player] = nil
+		search.pool.cancelled[search.token] = workspace:GetServerTimeNow() + 45
+	end
+
+	function coordinator:clear()
+		for player in searches do self:leave(player) end
+		if studio then
+			for _, pool in pools do
+				pool.state, pool.nextPoll = nil, math.huge
+				table.clear(pool.cancelled)
+			end
 		end
-		set(lobby,"Count"..mode,#group)
-		set(lobby,"Ends"..mode,clock.endsAt)
+	end
+
+	function coordinator:join(player: Player, mode: string, size: number): boolean
+		if player.Parent ~= Players or not Sizes.valid(mode, size) then return false end
+		local key = mode .. "/" .. size
+		local current = searches[player]
+		if current and current.pool.key == key then return true end
+		self:leave(player)
+		if not pools[key] then
+			pools[key] = {key = key, mode = mode, size = size, cancelled = {}, busy = false, nextPoll = 0, errors = 0}
+		end
+		local pool = pools[key]
+		if pool.nextPoll == math.huge then pool.nextPoll = 0 end
+		local search: Search = {player = player, token = guid(), pool = pool, count = 0}
+		searches[player] = search
+		notify(search, 1, nil)
+		return true
+	end
+
+	local function consume(pool: Pool, state: Matchmaking.State, owned: {[string]: Search})
+		local counts: {[string]: number} = {}
+		for _, seat in state.waiting do counts[seat.token] = #state.waiting end
+		for _, batch in state.batches do
+			local users: {number}, group: {Player} = {}, {}
+			local cancelled = false
+			for _, seat in batch.seats do
+				counts[seat.token] = #batch.seats
+				table.insert(users, seat.user)
+				local search = owned[seat.token]
+				if not search then continue end
+				if searches[search.player] ~= search or search.player.Parent ~= Players then
+					cancelled = true
+					continue
+				end
+				table.insert(group, search.player)
+			end
+			if batch.committed and #group > 0 then
+				-- The response can cross a cancellation. Never send the remaining
+				-- local players into a match we already know cannot fill.
+				local retry = cancelled or (not studio and batch.committed <= workspace:GetServerTimeNow())
+				for _, player in group do
+					if not retry then notify(searches[player], pool.size, nil) end
+					coordinator:leave(player)
+					if retry then coordinator:join(player, pool.mode, pool.size) end
+				end
+				if not retry then onMatch(pool.mode, group, users, batch.id) end
+			end
+		end
+		for token, search in owned do
+			local count = counts[token]
+			notify(search, count or 1, if count then nil else "Очередь занята. Повторяем поиск")
+		end
+	end
+
+	local function poll(pool: Pool, now: number)
+		local removed: {[string]: boolean} = {}
+		for token, expires in pool.cancelled do
+			if expires > now then removed[token] = true else pool.cancelled[token] = nil end
+		end
+		local owned: {[string]: Search} = {}
+		for _, search in searches do
+			if search.pool == pool then
+				owned[search.token] = search
+			end
+		end
+		if not next(owned) and not next(removed) then
+			pool.nextPoll = math.huge
+			return
+		end
+		pool.busy = true
+		local function update(previous: Matchmaking.State?): Matchmaking.State
+			-- UpdateAsync may retry after a leave. Never renew the old token.
+			local active: {Matchmaking.Request} = {}
+			for token, search in owned do
+				if searches[search.player] == search and search.player.Parent == Players then
+					table.insert(active, {user = search.player.UserId, token = token})
+				else
+					removed[token] = true
+				end
+			end
+			return Matchmaking.reduce(previous, pool.size, if studio then now else workspace:GetServerTimeNow(), active, removed, guid)
+		end
+		local ok, result = pcall(function()
+			if studio then
+				pool.state = update(pool.state)
+				return pool.state
+			end
+			local map = Memory:GetHashMap("VillageMatchV1/" .. game.PlaceId)
+			return map:UpdateAsync(pool.key, update, 60)
+		end)
+		pool.busy = false
+		if not ok or not result then
+			pool.errors = math.min(pool.errors + 1, 4)
+			pool.nextPoll = workspace:GetServerTimeNow() + 2 ^ pool.errors + math.random()
+			if pool.errors == 1 then warn("[Matchmaking] " .. pool.key .. ": " .. tostring(result)) end
+			for _, search in owned do notify(search, search.count, "Нет связи с очередью. Повторяем поиск") end
+			return
+		end
+		pool.errors = 0
+		pool.nextPoll = if studio then now else workspace:GetServerTimeNow() + 1.5 + math.random() * .4
+		for token in removed do pool.cancelled[token] = nil end
+		consume(pool, result, owned)
+	end
+
+	function coordinator:step(now: number)
+		for _, pool in pools do
+			if not pool.busy and now >= pool.nextPoll then
+				if studio then poll(pool, now) else task.spawn(poll, pool, now) end
+			end
+		end
+	end
+	Players.PlayerRemoving:Connect(function(player) coordinator:leave(player) end)
+	return coordinator
+end
+
+return Queue
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="ModuleScript" referent="RBX416CF727EA235E67BE025F373C12F955">
+<Properties>
+<string name="Name">TrainingBots</string>
+<ProtectedString name="Source"><![CDATA[--!nonstrict
+-- Server-controlled heroes. The real combat clock owns contact, status, damage
+-- and death. A bot's id and build survive respawn, its combat body never does.
+local Shared = game.ReplicatedStorage.Shared
+local A = require(Shared.Game.ArenaRules)
+local AI = require(Shared.Game.TrainingRules)
+local Pacing = require(Shared.Game.MatchPacingRules)
+local Gear = require(Shared.Game.EquipmentRules)
+local Regen = require(Shared.Config.SasukeStatsConfig)
+local Spring = require(Shared.Config.FountainConfig)
+local Fountain = require(Shared.Game.FountainZone)
+local Learning = require(Shared.Abilities.HeroAbilityProgression)
+local Visibility = require(Shared.Combat.EnemyVisibility)
+local Config = require(Shared.Config.ProgressionConfig)
+local Items = require(Shared.Config.ItemConfig)
+local Rules = require(Shared.Game.ProgressionRules).configure(Config, Items.Items)
+local Origin = require(Shared.Config.MapConfig).Origin
+local Range = require(Shared.Config.TowerConfig).SingleLaneRange
+local Teams = require(script.Parent.TeamService)
+local Arena = require(script.Parent.ArenaService)
+local Factory = require(script.Parent.MinionFactory)
+local Body = require(script.Parent.NpcBody)
+local Stream = require(script.Parent.NpcStream)
+local Grid = require(script.Parent.UnitGrid)
+local Stats = require(script.Parent.CharacterStatsService)
+local Fighters = require(script.Parent.FighterStateService)
+local Combat = require(script.Parent.CombatService)
+local Damage = require(script.Parent.DamageService)
+local Targets = require(script.Parent.AbilityTargetService)
+local Structures = require(script.Parent.StructureService)
+local Bases = require(script.Parent.BaseService)
+local Bots = {}
+local roster, folder = {}, nil
+local last = 0
+local flat = Vector3.new(1,0,1)
+local heroes = AI.heroes
+
+local function stats(b, full)
+	local m, h = b.model, b.hp
+	Learning.apply(b.profile.Learned, b.spec.hero, b.profile.Level)
+	local values = Stats.ApplyBot(m,b.profile)
+	local ratio = if full then 1 else h.Health/h.MaxHealth
+	h.MaxHealth = values.MaxHealth
+	h.Health = values.MaxHealth * ratio
+	Fighters.SetWalkSpeed(m, values.WalkSpeed)
+	local fraction = if full then 1 else b.pool.mana / math.max(1,b.pool.maximum)
+	b.pool = {mana=values.MaxMana*fraction, maximum=values.MaxMana}
+	b.values = values
+	m:SetAttribute("ItemSaving",values.Saving)
+	m:SetAttribute("ItemHaste",values.Haste)
+	m:SetAttribute("ItemTenacity",values.Tenacity)
+	m:SetAttribute("Level",b.profile.Level)
+	m:SetAttribute("MaxMana",values.MaxMana)
+	b.publishedMana = b.pool.mana
+	m:SetAttribute("Mana",b.publishedMana)
+end
+
+local function remove(b)
+	if b.model then
+		Fighters.Remove(b.model)
+		b.model:Destroy()
+		b.model, b.focus = nil, nil
 	end
 end
-return Village
+
+local function spawnHero(b)
+	remove(b)
+	local m = Factory.Create("TrainingHero",b.team,Color3.new(),b.home+4*Vector3.yAxis,{MaxHealth=100,WalkSpeed=16})
+	m.Name = b.spec.name.." · Бот"
+	m:SetAttribute("TrainingBotId",b.id)
+	m:SetAttribute("HeroId",b.spec.hero)
+	m:SetAttribute("HeroVisualForm",b.spec.hero)
+	m:SetAttribute("NpcSkin",b.skin)
+	m:SetAttribute("RoundId",b.round)
+	if b.arena then m:SetAttribute("Arena",true) else m:SetAttribute("FountainCenter",b.home) end
+	m.Parent = folder
+	b.model, b.hp, b.root = m, m.Humanoid, m.PrimaryPart
+	b.respawn, b.returning, b.castAt, b.evade, b.fleeUntil = nil, false, 0, 0, 0
+	if b.panel then
+		b.panel:SetAttribute("TrainingHero",b.spec.hero)
+		b.panel:SetAttribute("TrainingRespawnAt",nil)
+	end
+	if b.arena then Arena.addBot(b.id,m,b.slot,b.profile,function() stats(b,false) end) end
+	b.root:SetNetworkOwner(nil)
+	b.f = Fighters.GetOrCreate(m)
+	stats(b,true)
+	Stream.track(m,b.root,b.hp)
+end
+
+function Bots.stop()
+	for _, b in roster do
+		if b.panel then
+			b.panel:SetAttribute("TrainingHero",nil)
+			b.panel:SetAttribute("TrainingRespawnAt",nil)
+		end
+		remove(b)
+	end
+	table.clear(roster)
+	if folder then folder:Destroy(); folder=nil end
+end
+
+function Bots.start(mode, player)
+	Bots.stop()
+	local state = Teams.GetState()
+	local count = workspace:GetAttribute("TrainingSize")
+	if not count or not state or not player.Character then return end
+	folder = Instance.new("Folder")
+	folder.Name = "TrainingBots"
+	folder.Parent = workspace
+	last = state.startedAt
+	local arena = mode=="Arena"
+	local replica = game.ReplicatedStorage:FindFirstChild("SurvivalState")
+	for i=1,math.min(#heroes,count-1) do
+		local id = AI.id(i)
+		local team = if arena then A.team(id) elseif player:GetAttribute("TeamId")=="Blue" then "Red" else "Blue"
+		state.teams[team] = {active=true,count=1}
+		local spec = heroes[i]
+		local profile = Rules.new()
+		if arena then profile.Level=Config.MaxLevel end
+		local b = {
+			id=id, slot=i+1, team=team, spec=spec, arena=arena, profile=profile, round=state.roundId,
+			panel=if not arena and replica then replica:FindFirstChild(team) else nil,
+			gold=Config.StartingGold, nextPurchase=1, passiveAt=state.startedAt+Config.PassiveInterval,
+			dir=if team=="Blue" then 1 else -1, enemy=if team=="Blue" then "Red" else "Blue",
+			home=if arena then Origin else Fountain.Center(workspace.Map.SpawnPoints[team].Hero),
+			skin=Body.heroSkin(player.Character,spec.hero),
+			ability=require(script.Parent[spec.hero.."AbilityService"]),
+		}
+		roster[id] = b
+		spawnHero(b)
+	end
+end
+
+function Bots.samples(samples, position)
+	for id, b in roster do
+		table.insert(samples, {userId=id, teamId=b.team, active=Teams.IsActive(b.team),
+			alive=b.hp.Health>0, inRange=(b.root.Position-position).Magnitude<=Config.XPRange})
+	end
+end
+
+-- Spend earned lane gold in the same recommended order as the shop.
+local function purchase(b, amount)
+	b.gold += amount
+	local item = Items.Builds[b.spec.hero][1].Items[b.nextPurchase]
+	if not item or Rules.purchaseReason(b.profile,b.gold,item,b.hp.Health,b.hp.MaxHealth) then return false end
+	b.gold -= Rules.purchaseCost(b.profile.Owned,item)
+	Rules.equip(b.profile.Owned,item)
+	b.nextPurchase += 1
+	return true
+end
+
+function Bots.grant(id, grant)
+	local b = roster[id]
+	if not b then return nil end
+	if not b.arena then
+		local purchased = purchase(b,grant.Gold)
+		local levels = Rules.addXP(b.profile,grant.XP)
+		if b.hp.Health>0 and (purchased or levels>0) then stats(b,false) end
+	end
+	return b.team
+end
+
+local function move(b, goal, target)
+	local p = b.root.Position
+	local delta = (goal-p)*flat
+	if delta.Magnitude < 1 then
+		b.hp:Move(Vector3.zero)
+		Stream.move(b.model,Vector3.zero)
+		return
+	end
+	-- Look around hard cover ahead. Never steer through the target itself.
+	local params = RaycastParams.new()
+	params.RespectCanCollide = true
+	params.FilterDescendantsInstances = if target then {b.model,target} else {b.model}
+	local direction = delta.Unit
+	local step = direction*math.min(8,delta.Magnitude)
+	if workspace:Raycast(p,step,params) then
+		local side = direction:Cross(Vector3.yAxis)
+		if workspace:Raycast(p,side*6,params) then side=-side end
+		direction = (side+direction*.16).Unit
+		goal = p+direction*9
+	end
+	b.hp:MoveTo(goal)
+	Stream.move(b.model,direction)
+end
+
+local function covered(b,tower)
+	local safe = false
+	Grid.near(tower.root.Position,Range,function(m,root)
+		if m:GetAttribute("TeamId")==b.team and m:GetAttribute("EntityKind")=="Minion"
+			and (root.Position-tower.root.Position).Magnitude<Range-3 then safe=true end
+	end)
+	return safe
+end
+
+local function choose(b,tower)
+	local p, best, score, distance = b.root.Position,nil,-math.huge,math.huge
+	local radius = if b.arena then 100 else 44
+	Grid.near(p,radius,function(m,root)
+		local kind = m:GetAttribute("EntityKind")
+		if kind~="Hero" and kind~="Minion" and kind~="Summon" then return end
+		if m==b.model or m:GetAttribute("TeamId")==b.team or Teams.IsNeutral(m) then return end
+		local d = (root.Position-p).Magnitude
+		if d>radius or (tower and (root.Position-tower.root.Position).Magnitude<Range+4) then return end
+		local hp = m:FindFirstChildOfClass("Humanoid")
+		if not hp or hp.Health<=0 then return end
+		local value = AI.priority(kind,d,hp.Health/hp.MaxHealth,b.focus==m,b.arena)
+		if value<=score or Visibility.hidden(b.model,m) or not Damage.CanDamage(b.model,m)
+			or not Targets.Visible(b.model,m,p,root.Position) then return end
+		best, score, distance = m,value,d
+	end)
+	b.focus = best
+	return best,distance
+end
+
+local function lane(b, retreat)
+	local spring = b.home-Origin
+	local x,z = AI.lane(b.dir,(b.root.Position-Origin).X,spring.X,spring.Z,retreat)
+	return Origin+Vector3.new(x,4,z)
+end
+
+local function canCast(b, now)
+	local m = b.model
+	return not m:GetAttribute("SoulHeld") and not m:GetAttribute("NagatoSheltered")
+		and (m:GetAttribute("ItachiDisarmUntil") or 0)<=now and (m:GetAttribute("NejiSilenceUntil") or 0)<=now
+		and (m:GetAttribute("ItemSilenceUntil") or 0)<=now and (m:GetAttribute("Ready_"..b.spec.spell) or 0)<=now
+end
+
+-- Head for nearby unclaimed equipment or a healing scroll between fights.
+local function objective(b,now)
+	local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
+	if not state then return nil end
+	local p = b.root.Position
+	local best, distance = nil, 38
+	local scroll = state:GetAttribute("ScrollPosition")
+	if scroll and (state:GetAttribute("ScrollAt") or math.huge)<=now and (scroll-p).Magnitude<distance then
+		if state:GetAttribute("ScrollType")==A.HealScroll and b.hp.Health<b.hp.MaxHealth*.6 then return scroll end
+		best,distance=scroll,(scroll-p).Magnitude
+	end
+	local items = state:FindFirstChild("ArenaLoot")
+	if items and not b.model:GetAttribute("ArenaGearToken") then
+		for _, item in items:GetChildren() do
+			if item:IsA("Vector3Value") and (item.Value-p).Magnitude<distance then
+				best,distance=item.Value,(item.Value-p).Magnitude
+			end
+		end
+	end
+	return best
+end
+
+local function think(b,now,elapsed)
+	local f, p = b.f,b.root.Position
+	if not Damage.CanAct(b.model) or not Fighters.CanStartAbility(f) or f.logic.active or f.movement
+		or (f.castLockUntil or 0)>now or b.root.Anchored then return end
+	local health = b.hp.Health/b.hp.MaxHealth
+	local tower
+	if b.arena then
+		local zone = A.zone(A.radius(workspace:GetAttribute("TrainingSize")),A.Duration-elapsed)
+		if ((p-Origin)*flat).Magnitude > zone-4 then move(b,Origin);return end
+	else
+		b.returning = AI.retreat(health,b.returning)
+		if b.returning then move(b,lane(b,true));return end
+		tower = Structures.FrontTower(b.enemy,"Mid")
+		if tower and covered(b,tower) then tower=nil end
+		if tower and not AI.towerSafe((p-tower.root.Position).Magnitude,Range,false) then
+			move(b,tower.root.Position-Vector3.xAxis*b.dir*(Range+9));return
+		end
+	end
+	local enemy, d = choose(b,tower)
+	if b.arena and d>22 then
+		local loot = objective(b,now)
+		if loot and (p-loot).Magnitude<d*.72 then move(b,loot);return end
+	end
+	if enemy then
+		local goal = enemy.HumanoidRootPart.Position
+		if b.arena and health<.23 and d<16 and now>=b.evade then
+			b.evade=now+7
+			b.fleeUntil=now+1.5
+		end
+		if b.arena and (b.fleeUntil or 0)>now then move(b,p+(p-goal));return end
+		if d<=b.spec.range and now>=b.castAt and canCast(b,now) then
+			b.castAt = now+.5
+			local point = goal
+			if b.spec.hero=="Guy" then
+				point -= Vector3.yAxis*3
+				if d>4 then point-=(goal-p).Unit*3 end
+			end
+			if b.ability.TryCast(nil,b.spec.spell,now,point,b) then
+				b.model:SetAttribute("ArenaShield",nil)
+				b.hp:Move(Vector3.zero)
+				Stream.move(b.model,Vector3.zero)
+				return
+			end
+		end
+		if d<14 and Combat.BotAttack(f,enemy,now) then Stream.move(b.model,Vector3.zero);return end
+		move(b,goal,enemy)
+	elseif b.arena then
+		move(b,Origin)
+	elseif tower and (p-tower.root.Position).Magnitude<=Range+12 then
+		move(b,tower.root.Position-Vector3.xAxis*b.dir*(Range+8))
+	else
+		local object = Structures.FrontTower(b.enemy,"Mid") or Bases.Get(b.enemy)
+		if object and (p-object.root.Position).Magnitude<40 then
+			if not Combat.BotAttack(f,object.model,now) then move(b,object.root.Position,object.model) end
+		else
+			move(b,lane(b,false))
+		end
+	end
+end
+
+function Bots.step(now)
+	if not folder or now-last<.12 then return end
+	local dt = math.min(.5,now-last)
+	last = now
+	local state = Teams.GetState()
+	if not state then return end
+	local elapsed = now-state.startedAt
+	Grid.refresh(now)
+	for _, b in roster do
+		if b.hp.Health<=0 then
+			if not b.respawn then
+				b.respawn=now+(if b.arena then A.respawn(A.Duration-elapsed) else Pacing.respawn(elapsed))
+				if b.panel then b.panel:SetAttribute("TrainingRespawnAt",b.respawn) end
+				b.root.Anchored=true
+			elseif now>=b.respawn then spawnHero(b) end
+			continue
+		end
+		if not b.arena and now>=b.passiveAt then
+			b.passiveAt=now+Config.PassiveInterval
+			if purchase(b,Config.SingleLanePassive) then stats(b,false) end
+		end
+		local h = b.hp
+		if h.Health<h.MaxHealth then
+			local gain = Regen.BaseHealthRegen + Regen.HealthRegenPerStrength*b.values.Strength + b.values.Recovery
+			h.Health = math.min(h.MaxHealth,h.Health+dt*gain*Gear.healing(b.model,now))
+		end
+		-- Enemy drains and arena bounties write the model balance between ticks.
+		local current = b.model:GetAttribute("Mana")
+		if current~=b.publishedMana then b.pool.mana=current end
+		local regen = b.values.ManaRegen
+		if b.arena then regen+=b.pool.maximum*A.regen((b.model:GetAttribute("ArenaCombat") or 0)>now,false)
+		elseif Fountain.Protects(b.model) then regen+=b.pool.maximum*Spring.ChakraPerSecond end
+		b.pool.mana=math.min(b.pool.maximum,b.pool.mana+regen*dt)
+		local mana=math.floor(b.pool.mana)
+		if mana~=current then b.model:SetAttribute("Mana",mana) end
+		b.publishedMana=mana
+		think(b,now,elapsed)
+	end
+end
+
+return Bots
 ]]></ProtectedString>
 </Properties>
 </Item>

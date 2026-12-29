@@ -143,10 +143,11 @@ local function dash(f,goal,duration,height,allowed)
  end
  return true
 end
-function Guy.TryCast(player,id,now,target)
- local m=player.Character
- local profile=Progress.Get(player)
- local session=Resource.Get(player)
+function Guy.TryCast(player,id,now,target,bot)
+ if bot and (player or id~=bot.spec.spell or bot.spec.spell~="GuySenpu" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ local m=if bot then bot.model else player.Character
+ local profile=if bot then bot.profile else Progress.Get(player)
+ local session=if bot then bot else Resource.Get(player)
  local spell=D.Spells[id]
  if not m or m:GetAttribute("HeroId")~="Guy" or not profile or not session or not spell then return false,"Unavailable" end
  local f=Fighters.GetOrCreate(m)
@@ -159,7 +160,7 @@ function Guy.TryCast(player,id,now,target)
  if fast then id="GuyGate" end
  local advance=id=="GuyGate" and gate>0
  if advance and now>(m:GetAttribute("GuyAdvanceUntil") or 0) then return false,"Unavailable" end
- local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+ local free=not bot and Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and not advance and (m:GetAttribute("Ready_"..id) or 0)>now then return false,"Cooldown" end
  local mana=D.cost(id,rank)
  mana=GearPrice.price(m,id,mana)
@@ -183,7 +184,7 @@ function Guy.TryCast(player,id,now,target)
  local life,epoch=m:GetAttribute("LifeId"),generation
  local enemyLife=enemy and enemy:GetAttribute("LifeId")
  local function current()
-  return epoch==generation and player.Character==m and life==m:GetAttribute("LifeId") and Damage.CanAct(m)
+  return epoch==generation and (not player or player.Character==m) and life==m:GetAttribute("LifeId") and Damage.CanAct(m)
  end
  local function allowed()
   return current() and f.logic.mode~="Stunned" and not m:GetAttribute("SoulHeld") and (not enemy or
@@ -218,7 +219,7 @@ function Guy.TryCast(player,id,now,target)
  end
  if id~="GuyJump" and id~="GuyUra" then voice(m,if id=="GuyGate" then "GuyGate"..gate elseif id=="GuySekizo" then "GuyStep"..steps else id) end
  effect(m,id,point,gate,enemy,if id=="GuyAsa" then 1.65 else nil)
- local strength=Stats.Get(player).Strength
+ local strength=Stats.GetForModel(m).Strength
  local power,recoil=D.damage(id,strength,rank,steps)
  local hp=f.humanoid
  local function area(center,damage,stun,push,factor,seconds)

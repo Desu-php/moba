@@ -23,6 +23,8 @@ local previousType = Enum.CameraType.Custom
 local previousFov = 70
 local previousListener: {any}? = nil
 local pivot: Vector3? = nil
+local villageFocus: Vector3? = nil
+local villageDistance = 0
 local desktopZoom, distance = Config.Distance, Config.Distance
 local scout = Vector3.zero
 local faded: {[BasePart]: number} = {}
@@ -53,7 +55,8 @@ function Controller.SetTouchDirection(direction: Vector3?)
 end
 
 function Controller.CanWalkVillage(): boolean
-	return player:GetAttribute("InVillage") == true and not Gui.MenuIsOpen
+	local status = player:GetAttribute("QueueStatus")
+	return player:GetAttribute("InVillage") == true and (status == nil or status == "Busy") and not Gui.MenuIsOpen
 		and not Input:GetFocusedTextBox() and not player:GetAttribute("DeveloperConsoleOpen")
 end
 
@@ -459,16 +462,27 @@ local function render(dt: number)
 	if camera and player:GetAttribute("InVillage") then
 		if followed then restore() end
 		local at = Village.Origin
-		local p = if root and root:IsA("BasePart") then root.Position - at else Vector3.zero
+		local p = if root and root:IsA("BasePart") then root.Position - at else Village.Spawn
+		if math.abs(p.X) > Village.MaxX + 5 or math.abs(p.Z) > Village.MaxZ + 5 then p = Village.Spawn end
+		-- At the gate show the two avenues together. Ease in toward the
+		-- chosen row and keep the player's avatar clear of the bottom HUD.
 		local aspect = camera.ViewportSize.X / math.max(1,camera.ViewportSize.Y)
-		local focus = at + Vector3.new(math.clamp(p.X*.32,-7,7),3,math.clamp(p.Z*.42-2,-6,6))
-		local distanceToCourt = math.max(46, 62 / math.max(.5,aspect))
+		local overview = math.clamp((p.Z-6)/22,0,1) * math.clamp((34-math.abs(p.X))/24,0,1)
+		local x = math.clamp(p.X*(1-.53*overview),-43,43)
+		local z = math.clamp(p.Z-8-10*overview,-30,24)
+		local target = at + Vector3.new(x,3,z)
+		local depth = math.max(56+12*overview, math.min(90,(75+39*overview)/math.max(.5,aspect)))
+		local alpha = 1 - math.exp(-10*dt)
+		local focus = if villageFocus then villageFocus:Lerp(target,alpha) else target
+		villageDistance = if villageFocus then villageDistance+(depth-villageDistance)*alpha else depth
+		villageFocus = focus
 		camera.CameraType = Enum.CameraType.Scriptable
-		camera.FieldOfView = 49
+		camera.FieldOfView = 46
 		camera.Focus = CFrame.new(focus)
-		camera.CFrame = CFrame.new(focus) * CFrame.Angles(-math.rad(32),0,0) * CFrame.new(0,0,distanceToCourt)
+		camera.CFrame = CFrame.new(focus) * CFrame.Angles(-math.rad(38),0,0) * CFrame.new(0,0,villageDistance)
 		return
 	end
+	villageFocus = nil
 	-- The room floor is destroyed on death. Keep the last arena view even
 	-- when the dead rig falls below FallenPartsDestroyHeight before respawn.
 	if kamuiEntry and model and followed == model and not active and not root and camera then

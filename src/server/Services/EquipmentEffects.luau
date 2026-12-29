@@ -27,6 +27,10 @@ function Effects.bindRestore(callback:(Player,Model,number)->boolean)
  restore=callback
 end
 function Effects.restore(model:Model,amount:number):boolean
+ if model:GetAttribute("TrainingBotId") then
+  model:SetAttribute("Mana",math.min((model:GetAttribute("MaxMana") or 0)::number,((model:GetAttribute("Mana") or 0)::number)+amount))
+  return true
+ end
  local player=Players:GetPlayerFromCharacter(model)
  return player~=nil and restore(player,model,amount)
 end

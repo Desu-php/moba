@@ -125,6 +125,12 @@ local function exclusions(forPointer: boolean?, bodies: {Model}?): {Instance}
 			table.insert(bodies,m)
 		end
 	end
+	local bots = workspace:FindFirstChild("TrainingBots")
+	if bots then
+		for _, bot in bots:GetChildren() do
+			if bot:IsA("Model") and Visibility.hidden(bot) then table.insert(excluded,bot) end
+		end
+	end
 	local summons = workspace:FindFirstChild("HeroSummons")
 	if summons then for _, model in summons:GetChildren() do
 		if not model:IsA("Model") then continue end

@@ -8,15 +8,79 @@ local Config = require(RS.Shared.Config.VillageLobby)
 local Cards = require(RS.Shared.Config.Battlefields).Cards
 local Lobby = {}
 local cream = Color3.fromRGB(255,240,204)
-local v = Vector3.new
-local size = UDim2.fromOffset
+local v, size, scale = Vector3.new, UDim2.fromOffset, UDim2.fromScale
 local center = Vector2.new(.5,.5)
-local middle = UDim2.fromScale(.5,.5)
+local middle = scale(.5,.5)
 
--- Layered, walk-through stone plinths. The luminous edge is exactly the
--- server's radius. Surface art is local and cannot intercept movement.
-local function seal(parent: Instance, gui: ScreenGui, id: string, offset: Vector3, radius: number, color: Color3)
-	local origin = Config.Origin + offset
+local function captions(pad: Config.Pad): (string,string,string)
+	local duel = pad.Mode == "SingleLane"
+	local mode = if duel then "МОБА" else "АРЕНА"
+	if pad.Training then return mode.."  •  БОТЫ","Тренировка",mode.." • БОТЫ" end
+	if duel then
+		local side = pad.Size/2
+		local team = string.format("%d×%d",side,side)
+		return mode,team,mode.."  "..team
+	end
+	return mode,pad.Size..(if pad.Size<5 then " игрока" else " игроков"),mode.."  "..pad.Size
+end
+
+-- A scroll for the valley, a throwing star for the arena and a practice
+-- target on the two bot pads. Nothing on the surface intercepts input.
+local function engrave(face: Part, pad: Config.Pad)
+	local art = Instance.new("SurfaceGui")
+	art.Name, art.Face, art.CanvasSize = "Inscription", Enum.NormalId.Right, Vector2.new(256,256)
+	art.LightInfluence, art.Active = 0,false
+	local color = pad.Color
+	local function mark(x: number, y: number, w: number, h: number, angle: number, tint: Color3)
+		local f = View.frame(art,"Mark",size(w,h),size(x,y))
+		f.AnchorPoint, f.Rotation, f.BackgroundColor3 = center, angle, tint
+		return f
+	end
+	local function circle(width: number, tint: Color3, stroke: number?)
+		local rim = mark(128,128,width,width,0,tint)
+		View.round(rim)
+		if stroke then
+			rim.BackgroundTransparency = 1
+			View.rim(rim,tint,stroke)
+		end
+	end
+	circle(194,color,2)
+	for i=0,15 do
+		local a = math.pi*i/8
+		local major = i%4==0
+		local w = if major then 15 else 5
+		mark(128+math.sin(a)*111,128+math.cos(a)*111,w,15,
+			-math.deg(a)+(if major then 45 else 0), if major then cream else color)
+	end
+	if pad.Training then
+		circle(142,cream,9)
+		circle(87,color,12)
+		circle(37,cream)
+	elseif pad.Mode == "Arena" then
+		for i=0,3 do
+			local a = i*math.pi/2
+			for j=0,5 do
+				local r = 29+j*10
+				local bend = .25-j*.036
+				mark(128+math.sin(a+bend)*r,128+math.cos(a+bend)*r,45-j*7,13,18-i*90,color)
+			end
+		end
+		circle(83,color)
+		circle(60,cream)
+		circle(34,View.Ink)
+	else
+		mark(128,128,28,122,45,color)
+		for _, s in {-1,1} do
+			mark(128+46*s,128-46*s,34,34,45,cream)
+			mark(128+46*s,128-46*s,17,17,45,View.Ink)
+			mark(128+31*s,128+31*s,6,78,45,cream)
+		end
+	end
+	art.Parent = face
+end
+
+local function seal(parent: Instance, gui: ScreenGui, id: string, pad: Config.Pad, title: string)
+	local origin, radius, color = Config.Origin + pad.Offset, pad.Radius, pad.Color
 	local model = Instance.new("Model")
 	model.Name = id
 	local function disc(name: string, r: number, h: number, tint: Color3, light: boolean?)
@@ -30,153 +94,163 @@ local function seal(parent: Instance, gui: ScreenGui, id: string, offset: Vector
 		p.Parent = model
 		return p
 	end
-	disc("Stone",radius+.55,.04,Color3.fromHex("3A343A"))
-	disc("Brass",radius+.42,.067,View.Brass)
-	disc("Recess",radius+.26,.091,View.Ink)
-	local edge = disc("Chakra",radius,.118,color,true)
-	local face = disc("Seal",radius-.38,.144,View.Ink:Lerp(color,.15))
-	local art = Instance.new("SurfaceGui")
-	art.Name, art.Face, art.CanvasSize = "Inscription", Enum.NormalId.Right, Vector2.new(512,512)
-	art.LightInfluence = 0
-	local function mark(x: number, y: number, w: number, h: number, angle: number, tint: Color3)
-		local f = View.frame(art,"Mark",size(w,h),size(x,y))
-		f.AnchorPoint, f.Rotation, f.BackgroundColor3 = center, angle, tint
-		return f
-	end
-	for _, width in {382,472} do
-		local rim = mark(256,256,width,width,0,color)
-		rim.BackgroundTransparency = 1
-		View.round(rim)
-		View.rim(rim,color,3)
-	end
-	for i=0,31 do
-		local angle = math.pi*i/16
-		local major = i%4==0
-		mark(256+math.sin(angle)*214,256+math.cos(angle)*214, if major then 24 else 5, if major then 24 else 17,
-			-math.deg(angle)+(if major then 45 else 0), if major then cream else color)
-	end
-	if id == "Arena" then
-		-- Four blades of a throwing star.
-		for i=0,3 do
-			local a = i*math.pi/2
-			for j=0,7 do
-				local r = 64+j*13
-				local bend = .25-j*.029
-				mark(256+math.sin(a+bend)*r,256+math.cos(a+bend)*r,86-j*11,19,18-i*90,color)
-			end
-		end
-		View.round(mark(256,256,167,167,0,color))
-		View.round(mark(256,256,120,120,0,cream))
-		View.round(mark(256,256,67,67,0,View.Ink))
-	else
-		mark(256,256,54,244,45,color)
-		for _, sign in {-1,1} do
-			mark(256+93*sign,256-93*sign,68,68,45,cream)
-			mark(256+93*sign,256-93*sign,35,35,45,View.Ink)
-			mark(256+61*sign,256+61*sign,9,156,45,cream)
-		end
-	end
-	art.Parent = face
+	disc("Stone",radius+.51,.04,View.Ink)
+	disc("Brass",radius+.34,.074,View.Brass)
+	disc("Recess",radius+.19,.108,View.Ink)
+	disc("Chakra",radius,.142,color,true)
+	local face = disc("Seal",radius-.33,.176,View.Ink:Lerp(color,.15))
+	engrave(face,pad)
+	model.Parent = parent
+
 	local panel = View.frame(gui,id,UDim2.new(),middle)
 	panel.AnchorPoint = center
-	panel.BackgroundColor3 = View.Ink
-	panel.BackgroundTransparency = .075
-	View.round(panel,7)
-	local stroke = View.rim(panel,color,1.7)
-	local function line(name: string, y: number, h: number, tint: Color3)
-		local t = View.label(panel,name,UDim2.fromScale(.93,h),UDim2.fromScale(.035,y),16)
-		t.TextTruncate, t.TextScaled, t.TextColor3 = Enum.TextTruncate.None,true,tint
+	panel.BackgroundColor3, panel.BackgroundTransparency = View.Ink,.055
+	View.round(panel,6)
+	local stroke = View.rim(panel,color,1.4)
+	local mode, heading, compact = captions(pad)
+	local function line(name: string, label: string, y: number, h: number, tint: Color3, maxSize: number)
+		local t = View.label(panel,name,scale(.92,h),scale(.04,y),maxSize)
+		t.Text, t.Font, t.TextColor3 = label,Enum.Font.GothamBold,tint
+		View.fit(t,maxSize)
 		return t
 	end
-	local heading = line("Mode",.06,.43,cream)
-	heading.Font = Enum.Font.GothamBold
-	local details = line("Players",.55,.34,color)
-	model.Parent = parent
-	return {heading=heading, details=details, edge=edge, border=stroke, face=face, panel=panel, anchor=origin+v(0,6.6,-4)}
+	local subtitle = line("Mode",mode,.08,.33,color,14)
+	local description = line("Format",heading,.42,.49,cream,22)
+	local small = line("Compact",compact,.12,.76,cream,16)
+	local hint = title.."  •  "..(if pad.Training then "Тренировка с ботами" else heading)
+	return {
+		panel=panel, origin=origin, face=face, border=stroke, color=color, hint=hint,
+		mode=subtitle, format=description, compact=small, training=pad.Training,
+		edge=origin+v(0,.16,-radius-.45), onScreen=false,
+	}
 end
 
-type Ring = {heading: TextLabel, details: TextLabel, edge: Part, border: UIStroke, face: Part, panel: Frame, anchor: Vector3}
+type Ring = {
+	panel: Frame, origin: Vector3, face: Part, border: UIStroke, color: Color3, hint: string,
+	mode: TextLabel, format: TextLabel, compact: TextLabel, training: boolean,
+	edge: Vector3, onScreen: boolean,
+}
+
+-- Use each row's projected width to keep neighbouring labels apart. On
+-- small screens merge the mode and size into one readable line.
+local function place(ring: Ring, camera: Camera, pixels: number, safe: Vector2)
+	local point, visible = camera:WorldToScreenPoint(ring.edge)
+	ring.onScreen = false
+	if not visible then return end
+	local unit = pixels/math.max(1,point.Z)
+	local compact = pixels < 950 or unit < 8.6
+	local span = if compact or ring.training then 16.4 else 12.7
+	local width = math.min(if ring.training then 194 else 158,math.floor(unit*span))
+	local height = math.clamp(math.floor(unit*4),17,48)
+	local x,y = math.floor(point.X),math.floor(point.Y-height*.5-2)
+	if x-width*.5 < 2 or x+width*.5 > safe.X-2 or y-height*.5 < 2 or y+height*.5 > safe.Y*.86 then return end
+	ring.onScreen = true
+	ring.mode.Visible, ring.format.Visible, ring.compact.Visible = not compact,not compact,compact
+	ring.panel.Size = size(width,height)
+	ring.panel.Position = size(x,y)
+end
 
 function Lobby.Start()
 	local player = Players.LocalPlayer
 	local state = RS:WaitForChild("SurvivalState")
 	if not state:GetAttribute("HeroSelectionRequired") then return end
 	local lobby = state:WaitForChild("HostLobby")
-	local solo = lobby:WaitForChild("Solo") :: RemoteEvent
-	local playerGui = player:WaitForChild("PlayerGui")
-	local capacity = (state:GetAttribute("TeamCapacity") :: number)*2
 	local gui = Instance.new("ScreenGui")
 	gui.Name, gui.DisplayOrder, gui.ResetOnSpawn = "MatchLobby",40,false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.Enabled = false
-	local message = View.frame(gui,"Guidance",UDim2.fromScale(.58,.105),UDim2.new(.5,0,.965,0))
+	local message = View.frame(gui,"Guidance",scale(.52,.082),scale(.5,.962))
 	message.AnchorPoint = Vector2.new(.5,1)
 	message.BackgroundColor3, message.BackgroundTransparency = View.Ink,.08
 	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize, limit.MinSize = Vector2.new(504,48),Vector2.new(0,32)
+	limit.MaxSize, limit.MinSize = Vector2.new(466,42),Vector2.new(0,28)
 	limit.Parent = message
 	View.round(message)
 	local trim = View.rim(message,View.Brass,1.4)
-	local text = View.label(message,"Hint",UDim2.fromScale(.92,.72),middle,18)
+	local text = View.label(message,"Hint",scale(.92,.72),middle,18)
 	text.AnchorPoint, text.TextColor3 = center,cream
 	View.fit(text,18)
-	local practice = Instance.new("TextButton")
-	practice.Name = "Solo"
-	practice.AnchorPoint = Vector2.new(1,1)
-	practice.Position = UDim2.fromScale(.985,.965)
-	practice.Size = UDim2.new(.18,0,0,44)
-	practice.BackgroundColor3 = View.Ink
-	practice.Font = Enum.Font.GothamBold
-	practice.TextColor3 = cream
-	practice.Text = "Играть одному"
-	practice.TextScaled = true
-	local cap = Instance.new("UITextSizeConstraint")
-	cap.MaxTextSize, cap.Parent = 16,practice
-	local max = Instance.new("UISizeConstraint")
-	max.MaxSize, max.Parent = Vector2.new(174,44),practice
-	View.round(practice,10)
-	View.rim(practice,View.Gold,1.5)
-	practice.Visible = false
-	practice.Activated:Connect(function() solo:FireServer() end)
-	practice.Parent = gui
-	gui.Parent = playerGui
-
-	local scene: Folder? = nil
-	local seals: {[string]: Ring} = {}
 	local pointer = View.frame(gui,"You",size(12,12),middle)
 	pointer.BackgroundColor3 = cream
 	pointer.AnchorPoint, pointer.Rotation, pointer.Visible = center,45,false
 	pointer.ZIndex = 3
 	View.rim(pointer,View.Ink,2)
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	local scene: Folder? = nil
+	local fadeTrees: ((Vector3)->())? = nil
+	local seals: {[string]: Ring} = {}
+	local nearest: Ring? = nil
+	local previous: CFrame? = nil
+	local previousSize = Vector2.zero
+	local previousSafe = Vector2.zero
 	local function placeSigns()
 		local camera = workspace.CurrentCamera
-		if not camera then return end
-		local viewport = camera.ViewportSize
+		if not camera or not gui.Enabled then return end
+		local viewport, safe = camera.ViewportSize, gui.AbsoluteSize
+		if previous ~= camera.CFrame or viewport ~= previousSize or safe ~= previousSafe then
+			local pixels = viewport.Y/(2*math.tan(math.rad(camera.FieldOfView*.5)))
+			for _,ring in seals do place(ring,camera,pixels,safe) end
+			previous, previousSize, previousSafe = camera.CFrame, viewport, safe
+		end
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") then
-			local screen, visible = camera:WorldToScreenPoint(root.Position + v(0,4.4,0))
-			pointer.Visible = visible and (lobby:GetAttribute("Visitors") or 0) > 1
+		local position = if root and root:IsA("BasePart") then root.Position else nil
+		local closest: Ring? = nil
+		local distance = 11^2
+		local body: Vector3? = nil
+		if position then
+			if fadeTrees then fadeTrees(position) end
+			body = camera:WorldToScreenPoint(position)
+			local screen, visible = camera:WorldToScreenPoint(position + v(0,4.4,0))
+			local visitors = lobby:GetAttribute("Visitors")
+			pointer.Visible = visible and typeof(visitors) == "number" and visitors > 1
 			pointer.Position = size(math.floor(screen.X),math.floor(screen.Y))
 		else
 			pointer.Visible = false
 		end
-		for _, ring in seals do
-			local screen = camera:WorldToScreenPoint(ring.anchor)
-			local width = math.clamp(viewport.Y*.34, math.min(156,viewport.X*.30), 288)
-			local height = math.floor(width*.253)
-			ring.panel.Size = size(width,height)
-			ring.panel.Position = size(math.floor(screen.X),math.floor(screen.Y))
+		for _,ring in seals do
+			local showLabel = ring.onScreen
+			if position and body then
+				local offset = position-ring.origin
+				local d = offset.X^2 + offset.Z^2
+				if d < distance then distance,closest = d,ring end
+				-- Let the local avatar pass in front of a sign. The nearest
+				-- format remains visible in the bottom guidance bar.
+				if showLabel then
+					local pos, extent = ring.panel.Position, ring.panel.Size
+					local unit = viewport.Y/math.max(1,body.Z)
+					showLabel = math.abs(body.X-pos.X.Offset)>extent.X.Offset*.5+2.2*unit
+						or math.abs(body.Y-pos.Y.Offset)>extent.Y.Offset*.5+3.5*unit
+				end
+			end
+			ring.panel.Visible = showLabel
+		end
+		if closest ~= nearest then
+			if nearest then
+				nearest.face.Color, nearest.border.Thickness = View.Ink:Lerp(nearest.color,.15),1.4
+			end
+			if closest then
+				closest.face.Color, closest.border.Thickness = View.Ink:Lerp(closest.color,.37),2.8
+			end
+			nearest = closest
+		end
+		local busy = player:GetAttribute("QueueStatus") == "Busy"
+		local hint = if busy then "В Studio уже идёт матч" elseif closest then closest.hint else "Войди в круг, чтобы найти матч"
+		if text.Text ~= hint then
+			text.Text, trim.Color = hint,if closest then closest.color else View.Brass
 		end
 	end
 	local function show()
 		local visible = player:GetAttribute("InVillage") == true
-		gui.Enabled = visible
+		local status = player:GetAttribute("QueueStatus")
+		gui.Enabled = visible and (status == nil or status == "Busy")
+		previous = nil
 		if not visible then
 			if scene then
 				Run:UnbindFromRenderStep("VillageBanners")
 				for _, ring in seals do ring.panel:Destroy() end
 				scene:Destroy()
-				scene = nil
+				scene, nearest, fadeTrees = nil,nil,nil
 				table.clear(seals)
 			end
 			return
@@ -185,53 +259,17 @@ function Lobby.Start()
 		local folder = Instance.new("Folder")
 		folder.Name = "LobbyVillage"
 		scene = folder
-		for _, card in Cards do
-			local pad = Config.Pads[card.Id]
-			if not pad then continue end
-			local ring = seal(folder,gui,card.Id,pad.Offset,pad.Radius,pad.Color)
-			ring.heading.Text = card.Name
-			seals[card.Id] = ring
-		end
-		folder.Parent = workspace
-		Run:BindToRenderStep("VillageBanners", Enum.RenderPriority.Camera.Value + 2, placeSigns)
-		Village.build(folder,Config.Origin)
-	end
-	player:GetAttributeChangedSignal("InVillage"):Connect(show)
-	show()
-	local nextTick = 0
-	Run.Heartbeat:Connect(function()
-		if not scene or os.clock() < nextTick then return end
-		nextTick = os.clock()+.1
-		local selected = player:GetAttribute("QueueMode")
-		local status = player:GetAttribute("QueueStatus")
-		local now = workspace:GetServerTimeNow()
-		local hint = "Войди в круг, чтобы найти матч"
-		local accent = View.Brass
-		for _, card in Cards do
-			local id = card.Id
-			local ring = seals[id]
-			if not ring then continue end
-			local count = (lobby:GetAttribute("Count"..id) or 0) :: number
-			local deadline = lobby:GetAttribute("Ends"..id)
-			local seconds = if typeof(deadline)=="number" then math.max(0,math.ceil(deadline-now)) else nil
-			local color = Config.Pads[id].Color
-			local active = selected == id
-			local detail = if seconds then "Старт через "..seconds.." с" elseif id == "SingleLane" then "Одна линия" else "Каждый за себя"
-			ring.details.Text = string.format("%s  ·  %d/%d",detail,count,capacity)
-			ring.edge.Transparency = if active then 0 else .15+.12*math.sin(now*2.5)
-			ring.face.Color = View.Ink:Lerp(color,if active then .37 else .15)
-			ring.border.Thickness = if active then 3 else 1.7
-			if active then
-				accent = color
-				hint = (if seconds then "Старт через "..seconds.." с" else "Ищем игроков").."  ·  Для отмены выйди из круга"
+		for _,card in Cards do
+			for id,pad in Config.Pads do
+				if pad.Mode == card.Id then seals[id] = seal(folder,gui,id,pad,card.Name) end
 			end
 		end
-		if status == "Departing" then hint = "Подключаемся к серверу…"
-		elseif status == "Gathering" then hint = "Ждём подключения участников…"
-		elseif status == "Retry" then hint = "Переход не удался. Выйди из круга и зайди снова"
-		elseif status == "Busy" then hint = "В Studio уже идёт матч" end
-		practice.Visible = not status and selected == "SingleLane" and lobby:GetAttribute("CountSingleLane") == 1
-		text.Text, trim.Color = hint,accent
-	end)
+		fadeTrees = Village.build(folder,Config.Origin)
+		folder.Parent = workspace
+		Run:BindToRenderStep("VillageBanners",Enum.RenderPriority.Camera.Value+2,placeSigns)
+	end
+	player:GetAttributeChangedSignal("InVillage"):Connect(show)
+	player:GetAttributeChangedSignal("QueueStatus"):Connect(show)
+	show()
 end
 return Lobby

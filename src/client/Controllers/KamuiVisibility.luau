@@ -69,7 +69,7 @@ end
 function Preview.selectable(target: Model, fresh: boolean?): boolean
 	local own = viewer.Character
 	if not own or not aiming(own) or Identity.targetKind(target) ~= "Hero"
-		or (not Identity.cloneOwnerId(target) and not Players:GetPlayerFromCharacter(target)) or not target:GetAttribute("TeamId")
+		or (not Identity.cloneOwnerId(target) and not Players:GetPlayerFromCharacter(target) and not target:GetAttribute("TrainingBotId")) or not target:GetAttribute("TeamId")
 		or own:GetAttribute("TeamId") == target:GetAttribute("TeamId")
 		or target:GetAttribute("CombatDisabled") or target:GetAttribute("MadaraGuardActive")
 		or ((target:GetAttribute("NejiGuardUntil") or 0) :: number) > workspace:GetServerTimeNow()

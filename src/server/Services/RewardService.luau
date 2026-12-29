@@ -38,6 +38,8 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
    active = Economy.IsEligible(player), alive = humanoid ~= nil and humanoid.Health > 0,
    inRange = root ~= nil and root:IsA("BasePart") and (root.Position - event.position).Magnitude <= Config.XPRange })
  end
+ local bots=if workspace:GetAttribute("TrainingSize") then require(script.Parent.TrainingBots) else nil
+ if bots then bots.samples(samples,event.position) end
  local minion = (Config.MinionRewards :: { [string]: Rules.Reward })[event.minionType]
  if event.kind == "Minion" and not Teams.IsNeutral(event.model) then
   minion = Config.laneRewards((event.model:GetAttribute("WaveElapsed") or 0) :: number)[event.minionType]
@@ -73,6 +75,11 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
  end
  for id, grant in plan do
   local player = recipients[id]
+  if not player then
+   local teamId=if bots then bots.grant(id,grant) else nil
+   if teamId and grant.Kills>0 then teamKills[teamId]=(teamKills[teamId] or 0)+grant.Kills end
+   continue
+  end
   local model=player.Character
   local profile=Progression.Get(player)
   if model and profile and profile.Owned.HarvestCrystal then

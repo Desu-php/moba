@@ -83,7 +83,7 @@ local function release(m)
  for clone in s.clones do clone:Destroy() end
 end
 local function current(s)
- return active[s.model]==s and s.player.Character==s.model and Damage.CanAct(s.model)
+ return active[s.model]==s and (not s.player or s.player.Character==s.model) and Damage.CanAct(s.model)
 end
 local function aura(s)
  local m=s.model
@@ -159,7 +159,7 @@ local function cast(s,id,rank,target,point,dir,duration)
   end
   return valid()
  end
- local stats=Stats.Get(s.player)
+ local stats=Stats.GetForModel(s.model)
  if id=="ZabuzaPrison" then
   local victim=Fighters.GetOrCreate(target)
   if not victim then return end
@@ -231,11 +231,12 @@ local function cast(s,id,rank,target,point,dir,duration)
   end)
  end
 end
-function Z.TryCast(player,id,now,target)
- local m=player.Character
+function Z.TryCast(player,id,now,target,bot)
+ if bot and (player or id~=bot.spec.spell or bot.spec.spell~="ZabuzaDragon" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ local m=if bot then bot.model else player.Character
  local spell=D.Spells[id]
- local profile=Progress.Get(player)
- local session=Resource.Get(player)
+ local profile=if bot then bot.profile else Progress.Get(player)
+ local session=if bot then bot else Resource.Get(player)
  if not spell or not m or m:GetAttribute("HeroId")~="Zabuza" or not profile or not session then return false,"Unavailable" end
  local rank=profile.Learned[spell.line] or 0
  if rank<1 or (id=="ZabuzaWave" and rank<3) then return false,"Unlearned" end
@@ -243,7 +244,7 @@ function Z.TryCast(player,id,now,target)
  if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now or m:GetAttribute("ZabuzaCast") then return false,"Busy" end
  if id=="ZabuzaMist" and m:GetAttribute("ZabuzaMist") then return false,"Unavailable" end
  if id=="ZabuzaVanish" and (not m:GetAttribute("ZabuzaMist") or m:GetAttribute("ZabuzaHidden")) then return false,"Unavailable" end
- local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+ local free=not bot and Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  if not free and (m:GetAttribute("Ready_"..id) or 0)>now then return false,"Cooldown" end
  local cost=D.cost(id,rank)
  cost=GearPrice.price(m,id,cost)

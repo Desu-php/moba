@@ -23,6 +23,12 @@ end
 
 function Views.models(): {Model}
 	local models = Views.enemyCopies()
+	local bots = workspace:FindFirstChild("TrainingBots")
+	if bots then
+		for _, m in bots:GetChildren() do
+			if m:IsA("Model") and m:GetAttribute("TrainingBotId") then table.insert(models, m) end
+		end
+	end
 	for _,p in Players:GetPlayers() do
 		if p.Character then table.insert(models,p.Character) end
 	end

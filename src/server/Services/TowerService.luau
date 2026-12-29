@@ -95,7 +95,7 @@ local function available(tower: Tower, actor: Model, root: BasePart, kind: strin
 	if not Config.Targets[kind] or Teams.IsNeutral(actor) or actor:FindFirstChildOfClass("ForceField")
 		or actor:GetAttribute("RoundId") ~= currentRound or Visibility.hidden(tower.structure.model,actor)
 		or not Hitboxes.IsFiniteCFrame(root.CFrame) then return false end
-	if kind == "Hero" then
+	if kind == "Hero" and not actor:GetAttribute("TrainingBotId") then
 		local player = Players:GetPlayerFromCharacter(actor)
 		if not player or player.Parent ~= Players or player:GetAttribute("Eliminated") then return false end
 	end

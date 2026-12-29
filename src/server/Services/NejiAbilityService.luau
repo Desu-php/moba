@@ -30,7 +30,9 @@ end
 local function burn(target,amount)
  local player=Players:GetPlayerFromCharacter(target)
  local session=player and Resource.Get(player)
- if session and player.Character==target then
+ if target:GetAttribute("TrainingBotId") then
+  target:SetAttribute("Mana",math.max(0,(target:GetAttribute("Mana") or 0)-amount))
+ elseif session and player.Character==target then
   session.pool.mana=math.clamp(session.pool.mana-amount,0,session.pool.maximum)
   session.nextPublish=0
  end
@@ -240,11 +242,11 @@ local function perform(m,s,now,spell,rank,enemy,victim)
  local f=s.f
  local id=spell.id
  local origin=f.root.Position
- local stats=Stats.Get(s.player)
+ local stats=Stats.GetForModel(m)
  local agi,int=stats.Agility,stats.Intelligence
  local function waitFor(offset)
   while true do
-   if active[m]~=s or s.at~=now or s.cast~=id or not Damage.CanAct(m) or s.player.Character~=m
+   if active[m]~=s or s.at~=now or s.cast~=id or not Damage.CanAct(m) or (s.player and s.player.Character~=m)
     or f.logic.mode=="Stunned" or m:GetAttribute("SoulHeld") or (f.sleep and f.sleep.active) then return false end
    if clock()>=now+offset then return true end
    Run.Heartbeat:Wait()
@@ -309,11 +311,12 @@ local function perform(m,s,now,spell,rank,enemy,victim)
   waitFor(spell.duration)
  end
 end
-function Neji.TryCast(player,id,now,target)
- local m=player.Character
+function Neji.TryCast(player,id,now,target,bot)
+ if bot and (player or id~=bot.spec.spell or bot.spec.spell~="NejiPalm" or not bot.model:GetAttribute("TrainingBotId")) then return false,"Unavailable" end
+ local m=if bot then bot.model else player.Character
  local spell=D.Spells[id]
- local profile=Progress.Get(player)
- local session=Resource.Get(player)
+ local profile=if bot then bot.profile else Progress.Get(player)
+ local session=if bot then bot else Resource.Get(player)
  if not spell or not m or m:GetAttribute("HeroId")~="Neji" or not profile or not session then return false,"Unavailable" end
  local f=Fighters.GetOrCreate(m)
  local rank=profile.Learned[spell.line] or 0
@@ -321,7 +324,7 @@ function Neji.TryCast(player,id,now,target)
  local s=active[m]
  if s and s.cast=="NejiSpin" and id==s.cast then finish(m,s);return true,"Accepted" end
  if not f or not Fighters.CanStartAbility(f) or (f.castLockUntil or 0)>now or (s and s.cast) then return false,"Busy" end
- local free=Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
+ local free=not bot and Run:IsStudio() and player:GetAttribute("DeveloperNoCooldown")==true
  local key=D.key(id)
  if not free and (m:GetAttribute("Ready_"..key) or 0)>now then return false,"Cooldown" end
  local cost=D.cost(id,rank,id=="NejiEye" and m:GetAttribute("NejiEye")==true)

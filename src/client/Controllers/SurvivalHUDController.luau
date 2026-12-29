@@ -189,7 +189,10 @@ function HUD.Start()
 			end
 			for _,slot in slots do
 				local member=members[slot.team][slot.index]
-				if not member then
+				-- Lane bot bodies can stream out. The scoreboard is round-scoped.
+				local side=if not member and slot.index==1 then state:FindFirstChild(slot.team) else nil
+				local hero=if member then member:GetAttribute("HeroId") elseif side then side:GetAttribute("TrainingHero") else nil
+				if typeof(hero)~="string" then
 					if slot.frame.Visible then
 						slot.frame.Visible = false
 						slot.portrait:ClearAllChildren()
@@ -198,20 +201,19 @@ function HUD.Start()
 					continue
 				end
 				slot.frame.Visible = true
-				local model=member.Character
+				local model=if member then member.Character else nil
 				-- Share draft artwork with the target selector. A KO removes
 				-- the character model but must keep the portrait and its timer.
-				local hero=member:GetAttribute("HeroId") :: string
 				if slot.hero~=hero then
 					slot.hero=hero
 					slot.portrait:ClearAllChildren()
 					require(script.Parent.DraftPortraits).draw(slot.portrait,hero)
 				end
 				local humanoid=if model then model:FindFirstChildOfClass("Humanoid") else nil
-				local dead=not humanoid or humanoid.Health<=0
+				local respawnAt=if member then member:GetAttribute("RespawnAt") elseif side then side:GetAttribute("TrainingRespawnAt") else nil
+				local dead=if member then not humanoid or humanoid.Health<=0 else typeof(respawnAt)=="number"
 				slot.shade.Visible=dead
 				if dead then
-					local respawnAt = member:GetAttribute("RespawnAt")
 					slot.condition.Text = if not finished and typeof(respawnAt) == "number"
 						then tostring(math.max(0, math.ceil(respawnAt - now))) else "×"
 				end

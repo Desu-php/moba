@@ -36,6 +36,7 @@ local Visuals = require(Shared.Config.VFXConfig)
 local Grid=require(script.Parent.UnitGrid)
 local Stream=require(script.Parent.NpcStream)
 local Arena=require(script.Parent.ArenaService)
+local TrainingBots = require(script.Parent.TrainingBots)
 local MatchService = {}
 
 -- No reliable camera origin for spectators or during respawn. Let their client cull.
@@ -119,6 +120,7 @@ local function eliminate(id: string, roundId: number)
 	Teams.Eliminate(id); AI.RemoveTeam(id)
 	if current.phase == "Finished" then
 		Strike.reset()
+		TrainingBots.stop()
 		DefenseSight.Stop()
 		Guards.Stop()
 		Damage.SetEnabled(false); Jungle.Stop(); AI.SetRunning(false); Towers.CancelAll(); Ability.Reset(); Fighters.Reset(); Teams.Finish()
@@ -218,6 +220,7 @@ function MatchService.Start(arrivals: {Player}?)
 	local votes:{[Player]:boolean}={}
 	local function resetArena(replay:boolean)
 		if initial.phase~="Finished" or Mode.Layout().id~="Arena" then return end
+		TrainingBots.stop()
 		Arena.clear()
 		Mode.SetLayout(require(Shared.Config.Battlefields).DefaultMode)
 		initial.roundId+=1
@@ -253,8 +256,10 @@ function MatchService.Start(arrivals: {Player}?)
 		local ready = if Mode.RequiresHeroSelection() then Teams.LobbyStarted()
 			elseif Mode.IsSoloTest() then Teams.Count() >= 1 else Teams.Ready(Mode.MinimumPerTeam())
 		local eligible = if ready then Teams.Count() else 0
-		if Teams.MatchMode()=="Arena" and eligible<2 and current.phase~="InProgress" and current.phase~="Finished" and Teams.LobbyStarted() then
-			-- Re-open slots if the second participant leaves during the draft.
+		local shortArena = Teams.MatchMode()=="Arena" and eligible<2 and current.phase~="InProgress" and not workspace:GetAttribute("TrainingSize")
+		if Teams.LobbyStarted() and current.phase~="InProgress" and current.phase~="Finished"
+			and (shortArena or eligible < Teams.ExpectedPlayers()) then
+			-- A full team at dispatch must still be full when the draft closes.
 			Teams.Reopen()
 			MatchService.Publish()
 			eligible=0
@@ -270,16 +275,22 @@ function MatchService.Start(arrivals: {Player}?)
 				phase, cycleStart = phases + 1, 0
 				Teams.BeginCombat()
 				Damage.SetEnabled(true)
+				if workspace:GetAttribute("TrainingSize") then
+					local human = Teams.Host()
+					if human then TrainingBots.start(layout.id,human) end
+				end
 				AI.SetRunning(layout.id~="Arena")
 				if layout.id == "SingleLane" then Guards.Start(arena, current.roundId) end
 				if layout.id~="Arena" then DefenseSight.Start(arena) end
 			end
 			MatchService.Publish()
 		end
+		if current.phase=="InProgress" and workspace:GetAttribute("TrainingSize") then TrainingBots.step(now) end
 		if Mode.Layout().id=="Arena" then
 			if current.phase=="InProgress" then
 				if Arena.step(now) then
 					Arena.finish(current)
+					TrainingBots.stop()
 					Damage.SetEnabled(false)
 					Strike.reset()
 					Ability.Reset()

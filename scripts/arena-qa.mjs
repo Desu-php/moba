@@ -8,6 +8,18 @@ for (const file of sources()) {
   const item = find(root, file.path)
   if (!item || sourceOf(xml, item) !== file.source) throw new Error('Sync map first: ' + file.path.join('/'))
 }
+if (process.argv.includes('--training')) {
+  const timing = 'Duration=600, Final=60'
+  if (xml.split(timing).length !== 2) throw new Error('Check Arena rules')
+  const qa = sync(xml.replace(timing, 'Duration=32, Final=6').replace('current.finishedAt+25','current.finishedAt+4'), [
+    { path: ['ServerScriptService', 'VillageTraining'], cls: 'Script', source: readFileSync('tests/VillageTraining.server.luau', 'utf8') },
+    { path: ['StarterPlayer', 'StarterPlayerScripts', 'VillageTraining'], cls: 'LocalScript', source: readFileSync('tests/VillageTraining.client.luau', 'utf8') },
+  ])
+  mkdirSync('build', { recursive: true })
+  writeFileSync('build/VillageTraining.rbxlx', qa)
+  console.log('Verified release sources. Generated build/VillageTraining.rbxlx')
+  process.exit(0)
+}
 // These Studio fixtures still exercise Classic. Never change the release or
 // add a client/server bypass for the hidden mode.
 if (process.argv.includes('--classic') || process.argv.includes('--clones')) {

@@ -4,19 +4,20 @@ local Physics = game:GetService("PhysicsService")
 local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.MinionConfig)
 local Factory = {}
 local registered = false
-function Factory.Create(kind: string, teamId: string, color: Color3, position: Vector3, stats: Config.Stats): Model
+function Factory.Create(kind: string, teamId: string, color: Color3, position: Vector3, stats: {MaxHealth: number, WalkSpeed: number}): Model
 	if not registered then
 		if not Physics:IsCollisionGroupRegistered("SurvivalMinions") then Physics:RegisterCollisionGroup("SurvivalMinions") end
 		Physics:CollisionGroupSetCollidable("SurvivalMinions", "SurvivalMinions", true)
 		registered = true
 	end
 	local model = Instance.new("Model"); model.Name = teamId .. kind
-	model:SetAttribute("TeamId", teamId); model:SetAttribute("EntityKind", "Minion"); model:SetAttribute("MinionType", kind)
+	model:SetAttribute("TeamId", teamId); model:SetAttribute("EntityKind", if kind=="TrainingHero" then "Hero" else "Minion")
+	if kind~="TrainingHero" then model:SetAttribute("MinionType", kind) end
 	local function part(name: string, size: Vector3, offset: Vector3): Part
 		local item = Instance.new("Part"); item.Name = name; item.Size = size; item.Position = position + offset
 		item.Color = color; item.Material = Enum.Material.SmoothPlastic
 		item.TopSurface = Enum.SurfaceType.Smooth; item.BottomSurface = Enum.SurfaceType.Smooth
-		item.CollisionGroup = "SurvivalMinions"; item.CanCollide = name == "Torso"; item.CanTouch = false
+		item.CollisionGroup = if kind=="TrainingHero" then "SurvivalHeroes" else "SurvivalMinions"; item.CanCollide = name == "Torso"; item.CanTouch = false
 		item.Transparency = 1; item.CastShadow = false; item.Parent = model
 		return item
 	end
@@ -55,7 +56,7 @@ function Factory.Create(kind: string, teamId: string, color: Color3, position: V
 	model.PrimaryPart = root
 	-- Invisible physics and selection only. EnemyVitals owns the health bar.
 	humanoid.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None
-	if kind~="Jungle" then
+	if kind~="Jungle" and kind~="TrainingHero" then
 		model:SetAttribute("MinionVisual", if teamId=="Red" then "WhiteZetsu" else "Alliance")
 	end
 	Metrics.created+=1+#model:GetDescendants()

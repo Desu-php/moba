@@ -141,4 +141,7 @@ function Body.create(source: Model, form: string?): Model
  m:SetAttribute("HeroVisualForm",outfit)
  return m
 end
+function Body.heroSkin(source:Model,hero:string):string
+ return skin(source,hero,hero,nil)
+end
 return Body

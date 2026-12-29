@@ -84,7 +84,7 @@ function Fountain.Update(now: number, sendShot: (string, Model, Vector3, Vector3
 					end
 				end
 			elseif Damage.CanDamage(base.model, model) then
-				local priority = if fighter.player then 0 else 1
+				local priority = if fighter.player or model:GetAttribute("TrainingBotId") then 0 else 1
 				local distance = (position - center).Magnitude
 				if priority < bestPriority or (priority == bestPriority and distance < bestDistance) then
 					target, bestPriority, bestDistance = fighter, priority, distance

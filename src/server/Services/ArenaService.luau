@@ -9,6 +9,17 @@ local Gear=require(Shared.Game.EquipmentRules)
 local loot:any=nil
 local Arena={}
 local board:{[number]:any}={}
+type TrainingSeat = {model:Model,profile:any,recalculate:()->()}
+local bots:{[number]:TrainingSeat}={}
+local function row(id:number,name:string,hero:string,spawn:number)
+ return {id=id,name=name,hero=hero,k=0,d=0,a=0,damage=0,absorbed=0,hunts=0,collected=0,
+  guardTime=0,treasure=0,streak=0,best=0,combo=0,last=-100,spawn=spawn}
+end
+local function participant(id:number):Model?
+ if bots[id] then return bots[id].model end
+ local p=Players:GetPlayerByUserId(id)
+ return if p then p.Character else nil
+end
 local hits:{[Model]:{[number]:{amount:number,time:number}}}=setmetatable({},{__mode="k"}) :: any
 local state:Folder
 local world:Folder
@@ -23,8 +34,7 @@ local function point(i:number,n:number,r:number):Vector3
  local a=2*math.pi*i/n
  return origin+Vector3.new(math.cos(a)*r,0,math.sin(a)*r)
 end
-local function alive(p:Player):(Model?,Humanoid?,BasePart?)
- local m=p.Character
+local function alive(m:Model?):(Model?,Humanoid?,BasePart?)
  local h=m and m:FindFirstChildOfClass("Humanoid")
  local root=m and m:FindFirstChild("HumanoidRootPart")
  if m and h and h.Health>0 and root and root:IsA("BasePart") then return m,h,root end
@@ -33,7 +43,7 @@ end
 local function publish():number?
  local list={}
  for _,row in board do
-  if Players:GetPlayerByUserId(row.id) then table.insert(list,row) end
+  if bots[row.id] or Players:GetPlayerByUserId(row.id) then table.insert(list,row) end
  end
  local winner=A.rank(list)
  if #list==1 then winner=list[1].id end
@@ -47,6 +57,7 @@ function Arena.clear()
  if loot then loot.close();loot=nil end
  running=false
  table.clear(board)
+ table.clear(bots)
  table.clear(hits)
  if world then
   local ground=world:FindFirstChild("Ground")
@@ -73,7 +84,8 @@ local function wall(folder:Folder,frame:CFrame,size:Vector3)
 end
 function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player},progress:any,stats:any,effects:any)
  world,state=map,replica
- radius=A.radius(#participants)
+ local count=(workspace:GetAttribute("TrainingSize") or #participants)::number
+ radius=A.radius(count)
  deadline=match.startedAt+A.Duration
  lastStep=match.startedAt
  nextStep,nextPublish,scrollAt=0,0,lastStep+A.interval(A.Duration)
@@ -110,32 +122,30 @@ function Arena.start(map:Folder,replica:Folder,match:any,participants:{Player},p
  state:SetAttribute("ScrollAt",scrollAt)
  table.sort(participants,function(a,b) return a.UserId<b.UserId end)
  for i,p in participants do
-  board[p.UserId]={id=p.UserId,name=p.DisplayName,hero=p:GetAttribute("HeroId"),k=0,d=0,a=0,damage=0,
-   absorbed=0,hunts=0,collected=0,guardTime=0,treasure=0,streak=0,best=0,combo=0,last=-100,spawn=i}
+  board[p.UserId]=row(p.UserId,p.DisplayName,tostring(p:GetAttribute("HeroId")),i)
  end
- loot=require(script.Parent.ArenaLootService).start(state,match,board,#participants,radius,progress,stats,effects,function() dirty=true end)
+ loot=require(script.Parent.ArenaLootService).start(state,match,board,count,radius,progress,stats,effects,function() dirty=true end)
  publish()
 end
 function Arena.restore(p:Player,profile:any)
  local row=board[p.UserId]
  if row then profile.TotalKills=row.k;profile.TotalDeaths=row.d;profile.Assists=row.a end
 end
-function Arena.place(p:Player,m:Model,initial:boolean)
- local row=board[p.UserId]
+local function place(id:number,m:Model,initial:boolean)
+ local row=board[id]
  if not running or not row then return end
  local now=workspace:GetServerTimeNow()
  local r=A.zone(radius,deadline-now)*.83
- local candidates=Players:GetPlayers()
- local best=point(row.spawn,#candidates,r)
+ local best=point(row.spawn,(workspace:GetAttribute("TrainingSize") or #Players:GetPlayers())::number,r)
  if not initial then
   local score=-1
   -- Between cover sectors, even when the safe zone crosses the rocks.
   for i=1,12 do
    local pos=point(i-.5,12,r)
    local nearest=math.huge
-   for _,other in candidates do
-    if other==p then continue end
-    local _,_,root=alive(other)
+   for other in board do
+    if other==id then continue end
+    local _,_,root=alive(participant(other))
     if root then nearest=math.min(nearest,(root.Position-pos).Magnitude) end
    end
    if nearest>score then score=nearest;best=pos end
@@ -144,19 +154,31 @@ function Arena.place(p:Player,m:Model,initial:boolean)
  m:PivotTo(CFrame.lookAt(best+4*Vector3.yAxis,origin+4*Vector3.yAxis))
  m:SetAttribute("ArenaShield",now+A.SpawnShield)
 end
+function Arena.place(p:Player,m:Model,initial:boolean)
+ place(p.UserId,m,initial)
+end
+function Arena.addBot(id:number,model:Model,slot:number,profile:any,recalculate:()->())
+ if not running then return end
+ local initial=board[id]==nil
+ bots[id]={model=model,profile=profile,recalculate=recalculate}
+ if initial then board[id]=row(id,model.Name,tostring(model:GetAttribute("HeroId")),slot) end
+ place(id,model,initial)
+ publish()
+end
 function Arena.hit(attacker:Model,victim:Model,amount:number,blocked:number,now:number)
  if not running or now>=deadline then return end
  local player=Players:GetPlayerFromCharacter(attacker)
- local id=if player then player.UserId else attacker:GetAttribute("SummonOwner")
+ local id=if player then player.UserId else attacker:GetAttribute("TrainingBotId") or attacker:GetAttribute("SummonOwner")
  local owner=if typeof(id)=="number" then board[id] else nil
  local enemy=Players:GetPlayerFromCharacter(victim)
- if not enemy or not owner or enemy.UserId==id then return end
- local row=board[enemy.UserId]
+ local victimId=if enemy then enemy.UserId else victim:GetAttribute("TrainingBotId")
+ if not owner or typeof(victimId)~="number" or victimId==id then return end
+ local row=board[victimId]
  if not row then return end
- local p=player or Players:GetPlayerByUserId(owner.id)
- if p and p.Character then
-  p.Character:SetAttribute("ArenaShield",nil)
-  if (p.Character:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then p.Character:SetAttribute("ArenaCombat",now+A.Rest) end
+ local model=participant(owner.id)
+ if model then
+  model:SetAttribute("ArenaShield",nil)
+  if (model:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then model:SetAttribute("ArenaCombat",now+A.Rest) end
  end
  if (victim:GetAttribute("ArenaCombat") or 0)<now+A.Rest-.2 then victim:SetAttribute("ArenaCombat",now+A.Rest) end
  owner.damage+=amount
@@ -167,16 +189,15 @@ function Arena.hit(attacker:Model,victim:Model,amount:number,blocked:number,now:
  recent[owner.id]={amount=amount+(if hit and now-hit.time<=10 then hit.amount else 0),time=now}
  dirty=true
 end
-local function heal(p:Player?,hp:number,mana:number)
- if not p then return end
- local m,h=alive(p)
+local function heal(model:Model?,hp:number,mana:number)
+ local m,h=alive(model)
  if not m or not h then return end
  h.Health=math.min(h.MaxHealth,h.Health+h.MaxHealth*hp*Gear.healing(m,workspace:GetServerTimeNow()))
  if mana>0 then
   require(script.Parent.EquipmentEffects).restore(m,((m:GetAttribute("MaxMana") or 0)::number)*mana)
  end
 end
-function Arena.death(event:any,plan:any,recipients:{[number]:Player})
+function Arena.death(event:any,plan:any,_recipients:{[number]:Player})
  local now=event.at
  if not running or now>=deadline or event.kind~="Hero" or not board[event.victimUserId] then return end
  local victim=board[event.victimUserId]
@@ -194,7 +215,7 @@ function Arena.death(event:any,plan:any,recipients:{[number]:Player})
    A.kill(row,now)
    if legendary then row.treasure+=1 end
    if bounty then row.hunts+=1 end
-   heal(recipients[id],if bounty then .5 else .25,.4)
+   heal(participant(id),if bounty then .5 else .25,.4)
    local combo=A.Combos[math.min(row.combo,6)]
    local title=A.Titles[row.streak]
    local text=if bounty then "Охота завершена" elseif title then title else combo
@@ -206,7 +227,7 @@ function Arena.death(event:any,plan:any,recipients:{[number]:Player})
   elseif grant.Assists>0 then
    row.a+=1
    local contribution=recent[id]
-   heal(recipients[id],if hp and contribution and contribution.amount>=hp.MaxHealth*.3 then .1 else 0,.15)
+   heal(participant(id),if hp and contribution and contribution.amount>=hp.MaxHealth*.3 then .1 else 0,.15)
   end
  end
  publish()
@@ -242,9 +263,11 @@ function Arena.step(now:number):boolean
  loot.step(now,zone)
  if not pickup and now>=scrollAt-A.Warning then roll(now) end
  if now>=scrollAt+A.PickupTime then schedule(scrollAt) end
- for _,p in Players:GetPlayers() do
-  local m,h,root=alive(p)
-  if not m or not h or not root or not board[p.UserId] then continue end
+ for id in board do
+  local bot=bots[id]
+  local p=if bot then nil else Players:GetPlayerByUserId(id)
+  local m,h,root=alive(if bot then bot.model elseif p then p.Character else nil)
+  if not m or not h or not root then continue end
   if m:GetAttribute("ArenaBuff") and (m:GetAttribute("ArenaBuffUntil") or 0)<=now then
    m:SetAttribute("ArenaBuff",nil)
    require(script.Parent.FighterStateService).RefreshWalkSpeed(m)
@@ -259,17 +282,26 @@ function Arena.step(now:number):boolean
    h.Health=math.max(0,h.Health-h.MaxHealth*.09*dt)
    m:SetAttribute("ArenaCombat",now+A.Rest)
   elseif (m:GetAttribute("ArenaCombat") or 0)<=now and h.Health<h.MaxHealth then
-   heal(p,.03*dt,0)
+   heal(m,.03*dt,0)
   end
-  if h.Health>0 then loot.auto(p,m,root.Position,now) end
+  if h.Health>0 then
+   if bot then
+    if loot.auto(nil,m,root.Position,now,bot.profile) then bot.recalculate() end
+   elseif p then loot.auto(p,m,root.Position,now) end
+  end
   if h.Health>0 and pickup and now>=scrollAt and (root.Position-pickup).Magnitude<=6 and not m:GetAttribute("ObitoPhase") then
    -- Claim first so a single scroll cannot refresh two overlapping heroes.
    schedule(scrollAt)
    if buff==A.RefreshScroll then
-    require(script.Parent.AbilityService).ResetCooldowns(p)
+    if p then require(script.Parent.AbilityService).ResetCooldowns(p)
+    else
+     for key in m:GetAttributes() do
+      if key:sub(1,6)=="Ready_" then m:SetAttribute(key,nil) end
+     end
+    end
     m:SetAttribute("ArenaRefreshAt",now)
    elseif buff==A.HealScroll then
-    heal(p,.4,0)
+    heal(m,.4,0)
    else
     m:SetAttribute("ArenaBuff",buff)
     m:SetAttribute("ArenaBuffUntil",now+A.PickupTime)

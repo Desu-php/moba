@@ -7,11 +7,14 @@ local Config = require(Shared.Config.GameModeConfig)
 local readTicket = require(Shared.Game.LobbyTicket)
 local Transport = {}
 
-function Transport.arrival(player: Player): (string?, number?)
-	if game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0 then return nil, nil end
+function Transport.arrival(player: Player): (string?, number?, number?, string?)
+	if game.PrivateServerId == "" or game.PrivateServerOwnerId ~= 0 then return nil, nil, nil, nil end
 	local join = player:GetJoinData()
-	if join.SourceGameId ~= game.GameId or join.SourcePlaceId ~= game.PlaceId then return nil, nil end
-	return readTicket(join.TeleportData, player.UserId, Config.TeamCapacity * #Config.Teams)
+	if join.SourceGameId ~= game.GameId or join.SourcePlaceId ~= game.PlaceId then return nil, nil, nil, nil end
+	local mode, count, training = readTicket(join.TeleportData, player.UserId, Config.TeamCapacity * #Config.Teams)
+	-- The routing ID is shared across all source servers. The per-request
+	-- failure token below is unique to each local TeleportAsync call.
+	return mode, count, training, if mode then game.PrivateServerId else nil
 end
 
 type Failure = (Player) -> ()
@@ -41,7 +44,7 @@ Teleport.TeleportInitFailed:Connect(function(player, _, _, placeId, options)
 	if typeof(data) == "table" and typeof(data.ticket) == "string" then fail(player, data.ticket) end
 end)
 
-local function send(mode: string?, group: {Player}, failed: Failure)
+local function send(mode: string?, group: {Player}, failed: Failure, roster: {number}?, reservation: string?, training: number?)
 	if #group == 0 then return end
 	local ticket = Http:GenerateGUID(false)
 	local players = table.clone(group)
@@ -56,8 +59,9 @@ local function send(mode: string?, group: {Player}, failed: Failure)
 			local options = Instance.new("TeleportOptions")
 			if mode then
 				-- Keep the private routing ID out of client-visible teleport data.
-				options.ReservedServerId = Http:GenerateGUID(false)
-				options:SetTeleportData({ticket = ticket, mode = mode, users = users})
+				options.ReservedServerId = reservation or Http:GenerateGUID(false)
+				local data: {[string]: any} = {ticket = ticket, mode = mode, users = roster or users, training = training}
+				options:SetTeleportData(data)
 			else
 				-- ForcePublicServer is newer than the project's offline type definitions.
 				(options :: any).ForcePublicServer = true
@@ -72,12 +76,12 @@ local function send(mode: string?, group: {Player}, failed: Failure)
 	end)
 end
 
-function Transport.depart(mode: string, group: {Player}, failed: Failure)
-	send(mode, group, failed)
+function Transport.depart(mode: string, group: {Player}, failed: Failure, users: {number}?, reservationId: string?, trainingSize: number?)
+	send(mode, group, failed, users, reservationId, trainingSize)
 end
 
 function Transport.returnToVillage(group: {Player}, failed: Failure)
-	send(nil, group, failed)
+	send(nil, group, failed, nil, nil, nil)
 end
 
 return Transport

@@ -3,17 +3,39 @@ local RS = game:GetService("ReplicatedStorage")
 local player = game:GetService("Players").LocalPlayer
 local driver = RS:WaitForChild("DuelDriver") :: RemoteEvent
 local selection = RS:WaitForChild("HeroSelection") :: RemoteEvent
-driver.OnClientEvent:Connect(function(heroId: string)
-	selection:FireServer(heroId)
+local state = RS:WaitForChild("SurvivalState")
+local lobby = state:WaitForChild("HostLobby")
+assert(lobby:IsA("Folder"), "Lobby must not accept client start commands")
+local leave = lobby:WaitForChild("Leave") :: RemoteEvent
+local playerGui = player:WaitForChild("PlayerGui")
+local gui = playerGui:WaitForChild("MatchLobby", 30)
+assert(gui and gui:IsA("ScreenGui"), "Village instructions missing")
+local village = workspace:WaitForChild("LobbyVillage", 30)
+assert(village and village:FindFirstChild("Konoha"), "Missing village")
+for key in require(RS.Shared.Config.VillageLobby).Pads do
+	local ring = village:FindFirstChild(key)
+	assert(ring and ring:FindFirstChild("Chakra") and gui:FindFirstChild(key), "Missing seal or label for "..key)
+end
+assert(not village:FindFirstChild("Classic"), "Hidden battlefield visible in village")
+
+driver.OnClientEvent:Connect(function(action: string)
+	if action == "LeaveQueue" then
+		local runner = playerGui:WaitForChild("QueueRunner",8)
+		assert(runner and runner:IsA("ScreenGui") and runner.Enabled and not gui.Enabled, "Queue overlay missing")
+		local run = runner:WaitForChild("Backdrop"):WaitForChild("Run")
+		local button = run:WaitForChild("Leave")
+		assert(button:IsA("TextButton") and button.Visible and run:FindFirstChild("Forest")
+			and run:FindFirstChild("Jump") and village.Parent, "Mini-game or Leave unavailable")
+		leave:FireServer()
+		local deadline = os.clock()+5
+		repeat task.wait(.05) until (gui.Enabled and not runner.Parent) or os.clock() >= deadline
+		assert(gui.Enabled and not runner.Parent and village.Parent, "Lobby not restored after Leave")
+		driver:FireServer("LeftQueue")
+	else
+		selection:FireServer(action)
+	end
 end)
 selection.OnClientEvent:Connect(function(ok: boolean, message: string)
 	driver:FireServer("SelectionResult", ok, message)
 end)
-local lobby = RS:WaitForChild("SurvivalState"):WaitForChild("HostLobby")
-assert(lobby:IsA("Folder"), "Lobby must not accept client start commands")
-local gui = player:WaitForChild("PlayerGui"):WaitForChild("MatchLobby", 30)
-assert(gui and gui:IsA("ScreenGui"), "Village instructions missing")
-local village = workspace:WaitForChild("LobbyVillage", 30)
-assert(village and village:WaitForChild("SingleLane", 5) and village:WaitForChild("Arena", 5), "Missing public circle")
-assert(not village:FindFirstChild("Classic"), "Hidden battlefield visible in village")
 driver:FireServer("Ready")

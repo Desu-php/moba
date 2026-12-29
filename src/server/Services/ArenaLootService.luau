@@ -109,10 +109,10 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
   changed()
   return legendary
  end
- local function take(p:Player,d:Drop,now:number,m:Model)
-  local uid=p.UserId
+ local function take(p:Player?,d:Drop,now:number,m:Model,botProfile:any?)
+  local uid=if p then p.UserId else m:GetAttribute("TrainingBotId") :: number
   local row=board[uid]
-  local profile=Progress.Get(p)
+  local profile=if p then Progress.Get(p) else botProfile
   if not row or not profile or d.expires<=now or not drops[d.node] then return end
   local slot=held[uid]
   if slot and (slot.id==d.id or slot.profile~=profile or slot.model~=m) then return end
@@ -129,19 +129,20 @@ function Service.start(state:Folder,match:any,board:{[number]:any},count:number,
   m:SetAttribute("ArenaGearRegen",items[d.id].RegenBonus)
   Effects.attachArena(m,d.memory)
   m:SetAttribute("ArenaShield",nil)
-  Progress.Publish(p)
-  Stats.RecalculateStats(p)
+  if p then Progress.Publish(p);Stats.RecalculateStats(p) end
   changed()
  end
- function session.auto(p:Player,m:Model,pos:Vector3,now:number)
-  if held[p.UserId] or not L.canTake(m) then return end
+ function session.auto(p:Player?,m:Model,pos:Vector3,now:number,botProfile:any?):boolean
+  local uid=if p then p.UserId else m:GetAttribute("TrainingBotId") :: number
+  if held[uid] or not L.canTake(m) then return false end
   local best:Drop?=nil
   local distance=L.Reach
   for node,d in drops do
    local dist=(node.Value-pos).Magnitude
    if dist<=distance then best=d;distance=dist end
   end
-  if best then take(p,best,now,m) end
+  if best then take(p,best,now,m,botProfile) end
+  return held[uid]~=nil
  end
  exchange.OnServerEvent:Connect(function(p:Player,node:unknown,expected:unknown,round:unknown)
   local uid=p.UserId

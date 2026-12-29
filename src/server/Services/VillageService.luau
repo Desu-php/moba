@@ -4,28 +4,26 @@ local Physics = game:GetService("PhysicsService")
 local Run = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared.Config.VillageLobby)
-local Cards = require(Shared.Config.Battlefields).Cards
-local Queue = require(Shared.Game.VillageQueue)
 local Transport = require(script.Parent.LobbyTransport)
+local CrossServer = require(script.Parent.CrossServerQueue)
+local Queue = require(Shared.Game.VillageQueue)
 
 local Village = {}
-local clocks: {[string]: Queue.State} = {}
 local nextSample = 0
-local gathering: {mode:string, count:number, deadline:number}? = nil
-local launch: (string, {Player}) -> ()
+type Arrival = {mode:string, count:number, training:number?, ticket:string, deadline:number}
+local gathering: Arrival? = nil
+local launch: (string, {Player}, number?) -> ()
 local lobby: Folder
-local soloRequests: {[Player]: number} = {}
-
+local entrances: {SpawnLocation} = {}
+local queue: typeof(CrossServer.new(function() end, function() end))
 local function set(object: Instance, key: string, value: any)
 	if object:GetAttribute(key) ~= value then object:SetAttribute(key, value) end
 end
 
-local entrances: {SpawnLocation} = {}
-
 function Village.init(capacity: number)
 	local room = Instance.new("Folder")
 	room.Name = "VillageBounds"
-	local function part(name: string, at: Vector3, size: Vector3)
+	local function part(name: string, at: Vector3, size: Vector3): Part
 		local p = Instance.new("Part")
 		p.Name, p.Anchored, p.CanTouch, p.CastShadow = name, true, false, false
 		p.Material = Enum.Material.SmoothPlastic
@@ -33,12 +31,18 @@ function Village.init(capacity: number)
 		p.Size, p.Position = size, Config.Origin + at
 		p.Transparency = if name == "Court" then 0 else 1
 		p.Parent = room
+		return p
 	end
-	part("Court", Vector3.new(0,-1,0), Vector3.new(140,2,140))
-	for _, x in {-27.5,27.5} do part("Side", Vector3.new(x,6,3), Vector3.new(1,12,44)) end
-	for _, z in {-16.5,23.5} do part("Edge", Vector3.new(0,6,z), Vector3.new(56,12,1)) end
-	-- Roblox applies RespawnLocation after CharacterAdded. Spawn in the
-	-- village itself so there is no frame at a fountain, even with streaming.
+	local width, depth = Config.MaxX-Config.MinX, Config.MaxZ-Config.MinZ
+	part("Court", Vector3.new(0,-1,0), Vector3.new(width+46,2,depth+46))
+	for _, x in {Config.MinX-.5,Config.MaxX+.5} do part("Side", Vector3.new(x,6,0), Vector3.new(1,12,depth+2)) end
+	for _, z in {Config.MinZ-.5,Config.MaxZ+.5} do part("Edge", Vector3.new(0,6,z), Vector3.new(width+2,12,1)) end
+	for _, offset in Config.Gardens do
+		local tree = part("Garden",offset+Vector3.new(0,3,0),Vector3.new(6,Config.GardenRadius*2,Config.GardenRadius*2))
+		tree.Shape = Enum.PartType.Cylinder
+		tree.CFrame *= CFrame.Angles(0,0,math.pi/2)
+	end
+	-- RespawnLocation is applied after CharacterAdded, including during an avatar reload.
 	local columns = {0,-1,1,-2,2}
 	for i = 1, capacity do
 		local spawn = Instance.new("SpawnLocation")
@@ -46,7 +50,7 @@ function Village.init(capacity: number)
 		spawn.Anchored, spawn.CanCollide, spawn.CanTouch, spawn.CanQuery = true,false,false,false
 		spawn.Neutral, spawn.Transparency, spawn.Duration = true,1,0
 		spawn.Size = Vector3.new(.5,.1,.5)
-		spawn.Position = Config.Origin + Vector3.new(columns[(i-1)%5+1]*4.5,0,13+math.floor((i-1)/5)*5)
+		spawn.Position = Config.Origin + Config.Spawn + Vector3.new(columns[(i-1)%5+1]*4.5,0,math.floor((i-1)/5)*5)
 		spawn.Parent = room
 		entrances[i] = spawn
 	end
@@ -55,130 +59,146 @@ function Village.init(capacity: number)
 	Physics:CollisionGroupSetCollidable("VillageVisitors","VillageVisitors",false)
 end
 
-local function resetClocks()
-	for _, card in Cards do
-		clocks[card.Id] = Queue.new()
-		set(lobby,"Count"..card.Id,0)
-		set(lobby,"Ends"..card.Id,nil)
+local function clear(player: Player)
+	for _, key in {"QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueStatus"} do
+		set(player,key,nil)
 	end
 end
 
-function Village.enter(player: Player, seat: number)
-	player.RespawnLocation = entrances[seat]
-	local mode, count = Transport.arrival(player)
-	-- An arrival ticket is consumed only on the first join. Subsequent resets
-	-- (including an aborted draft) must never replay that teleport.
-	if mode and count and not player:GetAttribute("ArrivalUsed") then
-		player:SetAttribute("ArrivalUsed", true)
-		if not gathering then
-			gathering = {mode=mode, count=count, deadline=workspace:GetServerTimeNow()+35}
-		end
-	end
-	player:SetAttribute("InVillage", true)
-	player:SetAttribute("QueueMode", nil)
-	player:SetAttribute("QueueStatus", if gathering then "Gathering" else nil)
-end
-
-function Village.place(character: Model, root: BasePart, hp: Humanoid, entrance: SpawnLocation)
-	character:SetAttribute("VillageVisitor", true)
-	hp.WalkSpeed = Config.WalkSpeed
-	hp.AutoRotate = true
-	hp.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	root.Anchored = false
-	root:SetAttribute("LobbyFrozen", nil)
-	root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
-	character:PivotTo(entrance.CFrame + Vector3.new(0,3.5,0))
-end
-
-function Village.lock(player: Player)
-	player:SetAttribute("InVillage", nil)
-	player:SetAttribute("QueueMode", nil)
-	player:SetAttribute("QueueStatus", nil)
+local function freeze(player: Player, locked: boolean)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if root and root:IsA("BasePart") then
-		root.Anchored = true
-		root:SetAttribute("LobbyFrozen", true)
+	if not character or not root or not root:IsA("BasePart") then return end
+	root.AssemblyLinearVelocity, root.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+	root.Anchored = locked
+	root:SetAttribute("LobbyFrozen",if locked then true else nil)
+	local hp = character:FindFirstChildOfClass("Humanoid")
+	if hp then
+		hp:Move(Vector3.zero)
+		hp.WalkSpeed = if locked then 0 else Config.WalkSpeed
+		hp.AutoRotate = not locked
 	end
 end
 
-local function position(player: Player): Vector3?
-	if not player:GetAttribute("InVillage") or player:GetAttribute("QueueStatus") == "Departing" then return nil end
-	local model = player.Character
-	local hp = model and model:FindFirstChildOfClass("Humanoid")
-	local root = model and model:FindFirstChild("HumanoidRootPart")
-	if not model or not model:GetAttribute("VillageVisitor") or not hp or hp.Health <= 0
-		or not root or not root:IsA("BasePart") or root.Anchored then return nil end
-	return root.Position - Config.Origin
-end
-
-local function modeAt(player: Player): string?
-	local point = position(player)
-	if point then
-		for _, card in Cards do
-			local pad = Config.Pads[card.Id]
-			if pad then
-				local d = point - pad.Offset
-				if Queue.inside(d.X,d.Y,d.Z,pad.Radius) then return card.Id end
-			end
-		end
-	end
-	return nil
+local function describe(p: Player, mode: string, size: number, training: boolean)
+	set(p,"QueueMode",mode)
+	set(p,"QueueSize",size)
+	set(p,"QueueTraining",training)
+	set(p,"QueueCount",1)
+	set(p,"QueueSince",workspace:GetServerTimeNow())
 end
 
 local function failed(player: Player)
 	if player.Parent ~= Players or not player:GetAttribute("InVillage") then return end
-	player:SetAttribute("QueueStatus","Retry")
-	player:SetAttribute("QueueMode",nil)
-	local m = player.Character
-	local root = m and m:FindFirstChild("HumanoidRootPart")
-	if root and root:IsA("BasePart") then root.Anchored = false end
+	set(player,"QueueStatus","Retry")
+	set(player,"QueueMessage","Не удалось перейти на сервер")
 end
 
-local function dispatch(mode: string, group: {Player})
+local function returnGroup(group: {Player})
+	for _, p in group do
+		p:SetAttribute("QueueStatus","Departing")
+		freeze(p,true)
+	end
+	Transport.returnToVillage(group,failed)
+end
+
+function Village.enter(player: Player, seat: number)
+	player.RespawnLocation = entrances[seat]
+	clear(player)
+	player:SetAttribute("InVillage",true)
+	if player:GetAttribute("ArrivalUsed") then return end
+	local mode, count, training, ticket = Transport.arrival(player)
+	if mode and count and ticket then
+		player:SetAttribute("ArrivalUsed",true)
+		local group = gathering
+		if not group then
+			group = {mode=mode, count=count, training=training, ticket=ticket, deadline=workspace:GetServerTimeNow()+35}
+			gathering = group
+		end
+		if group and group.ticket == ticket and group.mode == mode and group.count == count and group.training == training then
+			describe(player,mode,training or count,training ~= nil)
+			set(player,"QueueStatus","Gathering")
+			return
+		end
+	end
+	if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then returnGroup({player}) end
+end
+
+function Village.place(player: Player, character: Model, entrance: SpawnLocation)
+	character:SetAttribute("VillageVisitor",true)
+	character:PivotTo(entrance.CFrame + Vector3.new(0,3.5,0))
+	local status = player:GetAttribute("QueueStatus")
+	freeze(player,status ~= nil and status ~= "Busy")
+end
+
+function Village.release(player: Player)
+	local character = player.Character
+	local entrance = player.RespawnLocation
+	if character and entrance then character:PivotTo(entrance.CFrame + Vector3.new(0,3.5,0)) end
+	clear(player)
+	freeze(player,false)
+end
+
+function Village.lock(player: Player)
+	player:SetAttribute("InVillage", nil)
+	clear(player)
+	freeze(player,true)
+end
+
+local function readyRoot(player: Player): BasePart?
+	local model = player.Character
+	local hp = model and model:FindFirstChildOfClass("Humanoid")
+	local root = model and model:FindFirstChild("HumanoidRootPart")
+	if not model or not model:GetAttribute("VillageVisitor") or not hp or hp.Health <= 0
+		or not root or not root:IsA("BasePart") or not player:GetAttribute("HeroSpawnReady") then return nil end
+	return root
+end
+
+local function dispatch(mode: string, group: {Player}, users: {number}?, reservation: string?, training: number?)
 	if Run:IsStudio() then
-		launch(mode,group)
+		launch(mode,group,training)
 		return
 	end
 	for _, player in group do
-		player:SetAttribute("QueueStatus","Departing")
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		if root and root:IsA("BasePart") then root.Anchored = true end
+		set(player,"QueueCount",player:GetAttribute("QueueSize"))
+		set(player,"QueueStatus","Departing")
+		freeze(player,true)
 	end
-	Transport.depart(mode, group, failed)
+	Transport.depart(mode,group,failed,users,reservation,training)
 end
 
 function Village.returnToHub()
-	if Run:IsStudio() then return end
-	local group = Players:GetPlayers()
-	if #group == 0 then return end
-	for _, p in group do p:SetAttribute("QueueStatus","Departing") end
-	Transport.returnToVillage(group, failed)
+	if not Run:IsStudio() then returnGroup(Players:GetPlayers()) end
 end
 
-function Village.attach(folder: Folder, startGroup: (string,{Player})->())
+function Village.attach(folder: Folder, startGroup: (string,{Player},number?)->())
 	lobby, launch = folder, startGroup
-	resetClocks()
-	local solo = Instance.new("RemoteEvent")
-	solo.Name = "Solo"
-	solo.OnServerEvent:Connect(function(player: Player)
-		local now = os.clock()
-		if now < (soloRequests[player] or 0) then return end
-		soloRequests[player] = now + .5
-		if gathering or lobby:GetAttribute("Started") or player:GetAttribute("QueueStatus")
-			or player:GetAttribute("QueueMode") ~= "SingleLane" or modeAt(player) ~= "SingleLane" then return end
-		for _, other in Players:GetPlayers() do
-			if other ~= player and modeAt(other) == "SingleLane" then return end
-		end
-		dispatch("SingleLane",{player})
+	queue = CrossServer.new(function(mode, group, users, reservation)
+		dispatch(mode,group,users,reservation,nil)
+	end,function(player, count, message)
+		if player:GetAttribute("QueueStatus") ~= "Searching" then return end
+		set(player,"QueueCount",count)
+		set(player,"QueueMessage",message)
 	end)
-	solo.Parent = lobby
-	Players.PlayerRemoving:Connect(function(p) soloRequests[p] = nil end)
+	local leave = Instance.new("RemoteEvent")
+	leave.Name = "Leave"
+	leave.OnServerEvent:Connect(function(player: Player)
+		if not player:GetAttribute("InVillage") then return end
+		local status = player:GetAttribute("QueueStatus")
+		if not Queue.canLeave(status) then return end
+		queue:leave(player)
+		if game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0 then
+			returnGroup({player})
+		else
+			Village.release(player)
+		end
+	end)
+	leave.Parent = lobby
 end
 
 function Village.stop()
 	gathering = nil
-	resetClocks()
+	queue:clear()
 end
 
 function Village.update(now: number)
@@ -188,43 +208,41 @@ function Village.update(now: number)
 	set(lobby,"Visitors",#players)
 	local ticket = gathering
 	if ticket then
-		local ready = {}
+		local ready: {Player} = {}
 		for _, p in players do
-			if p:GetAttribute("QueueStatus") == "Gathering" and position(p) then table.insert(ready,p) end
+			if p:GetAttribute("QueueStatus") == "Gathering" and readyRoot(p) then table.insert(ready,p) end
 		end
+		for _, p in ready do set(p,"QueueCount",#ready) end
 		if #ready == ticket.count and #players == ticket.count then
 			gathering = nil
-			launch(ticket.mode,ready)
+			launch(ticket.mode,ready,ticket.training)
 		elseif now >= ticket.deadline then
 			gathering = nil
 			Village.returnToHub()
 		end
 		return
 	end
-	local groups: {[string]: {Player}} = {}
-	for _, card in Cards do groups[card.Id] = {} end
 	for _, p in players do
-		local mode = modeAt(p)
-		local status = p:GetAttribute("QueueStatus")
-		if status == "Retry" then
-			if not mode then p:SetAttribute("QueueStatus",nil) end
-			continue
+		if not p:GetAttribute("InVillage") or p:GetAttribute("QueueStatus") then continue end
+		local root = readyRoot(p)
+		if not root or root.Anchored then continue end
+		local point = root.Position - Config.Origin
+		for _, pad in Config.Pads do
+			local d = point - pad.Offset
+			if not Queue.inside(d.X,d.Y,d.Z,pad.Radius) then continue end
+			describe(p,pad.Mode,pad.Size,pad.Training)
+			freeze(p,true)
+			if pad.Training then
+				dispatch(pad.Mode,{p},nil,nil,pad.Size)
+			else
+				set(p,"QueueStatus","Searching")
+				if not queue:join(p,pad.Mode,pad.Size) then Village.release(p) end
+			end
+			if lobby:GetAttribute("Started") then return end
+			break
 		end
-		if status then continue end
-		set(p,"QueueMode",mode)
-		if mode then table.insert(groups[mode],p) end
 	end
-	for _, card in Cards do
-		local mode = card.Id
-		local clock, group = clocks[mode], groups[mode]
-		local ids = {}
-		for _, p in group do table.insert(ids,p.UserId) end
-		if Queue.step(clock,ids,now,Config.MinPlayers,Config.Countdown) then
-			dispatch(mode, group)
-			if Run:IsStudio() then return end
-		end
-		set(lobby,"Count"..mode,#group)
-		set(lobby,"Ends"..mode,clock.endsAt)
-	end
+	queue:step(now)
 end
+
 return Village

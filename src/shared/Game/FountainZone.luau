@@ -18,6 +18,10 @@ function Zone.Protects(model: Model): boolean
 	local player = Players:GetPlayerFromCharacter(model)
 	local spawn = if player then player.RespawnLocation else nil
 	local root = model:FindFirstChild("HumanoidRootPart")
+	local center = model:GetAttribute("FountainCenter")
+	if model:GetAttribute("TrainingBotId") and typeof(center) == "Vector3" and root and root:IsA("BasePart") then
+		return Zone.Contains(center, root.Position, Config.SanctuaryRadius)
+	end
 	return spawn ~= nil and spawn:GetAttribute("FountainTeam") == model:GetAttribute("TeamId")
 		and spawn:GetAttribute("FountainTeam") ~= nil and root ~= nil and root:IsA("BasePart")
 		and Zone.Contains(Zone.Center(spawn), root.Position, Config.SanctuaryRadius)

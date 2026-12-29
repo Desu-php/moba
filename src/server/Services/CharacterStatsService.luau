@@ -47,26 +47,25 @@ local bonusConnections: { [Player]: RBXScriptConnection } = {}
 local regenConnections: { [Player]: RBXScriptConnection } = {}
 local applied: { [Player]: Model } = {}
 local started = false
-function Stats.Get(player: Player): Logic.Stats
- local model = player.Character
+local function calculate(heroId:string,model:Model?,profile:Logic.Profile):Logic.Stats
  local bonus = if model then model:GetAttribute("StrengthBonus") else nil
  local extra=attributes(model)
- local rules=if player:GetAttribute("HeroId")=="Itachi" then ItachiStats elseif player:GetAttribute("HeroId")=="Neji" then NejiStats elseif player:GetAttribute("HeroId")=="Zabuza" then ZabuzaStats elseif player:GetAttribute("HeroId")=="Guy" then GuyStats elseif player:GetAttribute("HeroId")=="Madara" then MadaraStats elseif player:GetAttribute("HeroId")=="Obito" then ObitoStats elseif player:GetAttribute("HeroId")=="Sasuke" then SasukeStats elseif player:GetAttribute("HeroId")=="Nagato" then NagatoStats elseif player:GetAttribute("HeroId")=="Kakashi" then KakashiStats else NarutoStats
- local values=rules.stats(Progression.Get(player) or Rules.new(), extra.strength+(if typeof(bonus)=="number" and bonus==bonus and math.abs(bonus)<math.huge then bonus else 0))
+ local rules=if heroId=="Itachi" then ItachiStats elseif heroId=="Neji" then NejiStats elseif heroId=="Zabuza" then ZabuzaStats elseif heroId=="Guy" then GuyStats elseif heroId=="Madara" then MadaraStats elseif heroId=="Obito" then ObitoStats elseif heroId=="Sasuke" then SasukeStats elseif heroId=="Nagato" then NagatoStats elseif heroId=="Kakashi" then KakashiStats else NarutoStats
+ local values=rules.stats(profile, extra.strength+(if typeof(bonus)=="number" and bonus==bonus and math.abs(bonus)<math.huge then bonus else 0))
  values.Agility+=extra.agility;values.RawAgility+=extra.agility;values.Defense+=extra.agility*.2
- values.AttackDamageBonus+=if player:GetAttribute("HeroId")=="Itachi" or player:GetAttribute("HeroId")=="Neji" or player:GetAttribute("HeroId")=="Madara" or player:GetAttribute("HeroId")=="Obito" or player:GetAttribute("HeroId")=="Sasuke" or player:GetAttribute("HeroId")=="Kakashi" then values.Agility elseif player:GetAttribute("HeroId")=="Nagato" then values.Intelligence else values.Strength
+ values.AttackDamageBonus+=if heroId=="Itachi" or heroId=="Neji" or heroId=="Madara" or heroId=="Obito" or heroId=="Sasuke" or heroId=="Kakashi" then values.Agility elseif heroId=="Nagato" then values.Intelligence else values.Strength
  if model and modifiers[model] then
   local m=Layers.sum(modifiers[model]); values.MaxHealth+=m.health; values.Defense+=m.armor
   values.WalkSpeed+=m.speed; values.AttackDamageBonus+=m.attack
-  if player:GetAttribute("HeroId")=="OrangeNinja" and modifiers[model].NarutoKurama then values.ManaRegen-=.01 end -- Ewar umpr=0.
-  if player:GetAttribute("HeroId")=="OrangeNinja" and modifiers[model].NarutoKcm then values.MaxMana-=600 end -- N01H/N00E umpm=700, Hpal=1300.
+  if heroId=="OrangeNinja" and modifiers[model].NarutoKurama then values.ManaRegen-=.01 end -- Ewar umpr=0.
+  if heroId=="OrangeNinja" and modifiers[model].NarutoKcm then values.MaxMana-=600 end -- N01H/N00E umpm=700, Hpal=1300.
  end
- if model and player:GetAttribute("HeroId")=="Guy" then
+ if model and heroId=="Guy" then
   local nunchaku=(model:GetAttribute("GuyNunchakuBonus") or 0) :: number
   values.AttackDamageBonus+=(10*values.AttackDamageMultiplier+values.AttackDamageBonus)*nunchaku
  end
  values.WalkSpeed*=extra.speedMultiplier
- if player:GetAttribute("HeroId")=="OrangeNinja" then values.WalkSpeed=math.min(600/16,values.WalkSpeed) end
+ if heroId=="OrangeNinja" then values.WalkSpeed=math.min(600/16,values.WalkSpeed) end
  if model then
   if ((model:GetAttribute("SasukeKatanaUntil") or 0) :: number)>workspace:GetServerTimeNow() then
    values.AttackDamageBonus+=(10*values.AttackDamageMultiplier+values.AttackDamageBonus)*.6
@@ -74,7 +73,16 @@ function Stats.Get(player: Player): Logic.Stats
  end
  return values
 end
+function Stats.Get(player: Player): Logic.Stats
+ return calculate(tostring(player:GetAttribute("HeroId")),player.Character,Progression.Get(player) or Rules.new())
+end
+function Stats.ApplyBot(model:Model,profile:Logic.Profile):Logic.Stats
+ local values=calculate(tostring(model:GetAttribute("HeroId")),model,profile)
+ equipped[model]=values
+ return values
+end
 function Stats.GetForModel(model: Model): Logic.Stats?
+ if model:GetAttribute("TrainingBotId") then return equipped[model] end
  local player = Players:GetPlayerFromCharacter(model)
  return if player and Progression.Get(player) then Stats.Get(player) else nil
 end

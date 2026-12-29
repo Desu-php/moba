@@ -323,13 +323,13 @@ function Portraits.mount(toggle: (Model) -> ())
 				title.Text = names[kind] or "Цель"
 			end
 			art.Visible, mark.Visible = hero ~= nil, hero == nil
-			local stats = user and user:FindFirstChild("HeroState")
+			local stats = if user then user:FindFirstChild("HeroState") elseif source:GetAttribute("TrainingBotId") then source else nil
 			local level = stats and stats:GetAttribute("Level")
 			badge.Visible = typeof(level) == "number"
 			if badge.Visible then badge.Text = tostring(level) end
 			local value, maximum, ratio = Portraits.health(hp.Health,hp.MaxHealth)
 			bar.Size = UDim2.new(ratio,-2*ratio,0,5)
-			hpText.Text = if user and kind == "Hero" then string.format("%d%%",math.ceil(ratio*100)) else string.format("%d / %d",value,maximum)
+			hpText.Text = if (user or source:GetAttribute("TrainingBotId")) and kind == "Hero" then string.format("%d%%",math.ceil(ratio*100)) else string.format("%d / %d",value,maximum)
 			card.Position, card.Size = offset(x,y),offset(width,cardHeight)
 			card.Visible = true
 			if player:GetAttribute("MeleeLockBottom") ~= y+cardHeight then

@@ -1,7 +1,9 @@
 --!strict
 -- The entire courtyard is local scenery. The server owns the walkable floor,
--- its boundaries and the two queues. Nothing here can intercept a tap or ray.
-local Trees = require(game:GetService("ReplicatedStorage").Shared.ForestTrees)
+-- its boundaries and the queues. Nothing here can intercept a tap or ray.
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Trees = require(Shared.ForestTrees)
+local Config = require(Shared.Config.VillageLobby)
 local V, at, turn = Vector3.new, CFrame.new, CFrame.Angles
 local color = Color3.fromHex
 local ink, cedar, beam = color("362736"), color("6B392B"), color("9C5137")
@@ -144,81 +146,179 @@ local function shop(root: Instance, cf: CFrame, ramen: boolean)
 end
 
 local function paving(root: Instance, cf: CFrame)
-	-- The sandy server floor shows between the stones. Keep a clear space
-	-- around the seals and leave the centre of the square visually quiet.
+	-- A continuous light stone street separates the two formats. Cross
+	-- streets run in the gaps, so following them never triggers a queue.
 	local stone = {color("EACC99"),color("E5C18F"),color("ECCA97"),color("EFCF9C")}
 	local function flag(frame: CFrame, width: number, depth: number, index: number)
 		part(root,"Flagstone",frame*at(0,-.079,0),V(width,.2,depth),stone[index%#stone+1])
 	end
-	for i=0,7 do
-		for j=-1,1 do
-			local width = if j==0 then 3.67 else 2.84
-			flag(cf*at(j*3.37,0,11.26+i*1.78),width,1.68,i+j)
-		end
+	for i=0,24 do
+		local z = -41.28+i*3.44
+		local shift = if i%2==0 then .93 else -.93
+		flag(cf*at(-2.95+shift,0,z),5.72+shift*2,3.31,i)
+		flag(cf*at(2.95+shift,0,z),5.72-shift*2,3.31,i+1)
 	end
 	for _,s in {-1,1} do
-		for i=0,4 do
-			flag(cf*at(s*(3.78+1.19*i),0,8.49-1.2*i)*turn(0,-s*.78,0),3.58,1.55,i)
+		local inlay = if s<0 then color("689887") else color("CA7745")
+		for _,x in {6.17,53.1} do
+			part(root,"Curb",cf*at(s*x,-.082,0),V(.52,.2,86),color("B88A62"))
+			part(root,"Glaze",cf*at(s*(x+.46),-.083,0),V(.17,.2,86),inlay)
 		end
-		for i=0,11 do
-			flag(cf*at(s*25.24,0,-14.35+3.27*i),2.62,3.11,i)
+		for i=0,21 do flag(cf*at(54.88*s,0,-41+i*3.9),2.08,3.78,i) end
+		for _,z in {-18,2,22} do
+			for i=0,8 do
+				flag(cf*at(s*(8.95+i*4.25),0,z),4.08,3.85,i)
+			end
+			-- Subtle stone chevrons point along the walkable branch.
+			for _,q in {-1,1} do
+				part(root,"Arrow",cf*at(s*8.92,-.065,z+q*.6)*turn(0,q*s*.77,0),V(1.9,.2,.36),inlay)
+			end
 		end
-		part(root,"Curb",cf*at(s*23.53,-.086,3.65),V(.32,.2,39.15),color("B68C63"))
 	end
-	for i=0,7 do flag(cf*at(0,0,-15.49+1.84*i),6.3,1.72,i) end
+	-- A different paving colour beneath each group, with the intervening
+	-- strips of hard-packed earth left unobstructed.
+	for _,pad in Config.Pads do
+		local underlay = cf*at(pad.Offset)
+		drum(root,underlay,-.09,.2,15.68,if pad.Training then color("C19865") else color("CEAA78"))
+		drum(root,underlay,-.075,.2,15.19,if pad.Mode == "SingleLane" then color("D8BE91") else color("EDBE83"))
+		for j=0,3 do
+			local corner = underlay*turn(0,math.pi*j/2,0)*at(0,-.061,6.63)
+			part(root,"Stone inlay",corner*turn(0,math.pi/4,0),V(.89,.2,.89),color("B89367"))
+		end
+	end
+end
+
+-- A tiled gate and two cloth banners at each end of the northern terrace.
+local function gate(root: Instance, cf: CFrame, tint: Color3)
+	for _,s in {-1,1} do
+		local post = cf*at(6.06*s,0,0)
+		drum(root,post,4.67,9.34,.94,clay)
+		drum(root,post,.62,1.24,1.3,ink)
+		drum(root,post,1.24,.23,1.32,gold)
+		part(root,"Lintel support",post*at(0,9.54,0),V(1.74,.64,2.44),clay)
+		part(root,"Streamer",post*at(-s*1.48,4.52,.17),V(1.75,5.31,.09),tint)
+		part(root,"Crest",post*at(-s*1.48,5.03,.26)*turn(0,0,math.pi/4),V(1,1,.12),gold)
+		lantern(root,post*at(s*1.93,6.18,.31),orange)
+	end
+	part(root,"Lintel",cf*at(0,7.35,0),V(17.09,.72,.71),clay)
+	part(root,"Plaque",cf*at(0,8.34,.23),V(3,3.35,.53),gold)
+	part(root,"Plaque face",cf*at(0,8.34,.55),V(2.67,3.04,.17),tint)
+	part(root,"Crest",cf*at(0,8.34,.68)*turn(0,0,math.pi/4),V(1.23,1.23,.12),paper)
+	for i=-1,1 do
+		local tile = cf*at(i*6.33,10.32+math.abs(i)*.43,0)*turn(0,0,i*.135)
+		part(root,"Vermilion",tile,V(6.6,.74,1.34),clay)
+		part(root,"Copper cap",tile*at(0,.51,0),V(6.65,.39,1.92),ink)
+	end
+end
+
+local function garden(root: Instance, cf: CFrame, cherry: boolean): {BasePart}
+	local diameter = Config.GardenRadius*2
+	drum(root,cf,.27,.54,diameter,color("8E705B"))
+	drum(root,cf,.62,.2,diameter,plaster)
+	drum(root,cf,.73,.22,diameter-.59,color("77924F"))
+	local tree = Instance.new("Model")
+	tree.Name = if cherry then "Cherry" else "Maple"
+	Trees.draw(tree,"Cedar",cf*at(0,.76,0),9.4,3.5,false,.8,if cherry then color("FFABBE") else color("A2C653"))
+	for i=0,6 do
+		local bush = cf*turn(0,i*math.pi*2/7,0)*at(0,.98,2.24)
+		Trees.crown(root,"Fern",bush,V(2.4,1.54,1.82),if i%2==0 then color("638244") else color("99AC48"))
+	end
+	tree.Parent = root
+	local parts: {BasePart} = {}
+	for _,child in tree:GetChildren() do
+		if child:IsA("BasePart") then table.insert(parts,child) end
+	end
+	return parts
+end
+
+local function hills(root: Instance, cf: CFrame, s: number)
+	for i=0,10 do
+		local x, z = s*(6.6+12.75*i), -79+math.sin(i*2.1)*3
+		local height = 27+math.sin(1.73*i+s)*6
+		local cliff = cf*at(x,height/2-2,z)*turn(.08,i*.35,s*.1)
+		part(root,"Bluff",cliff,V(19,height,21),color("927F6E"))
+		part(root,"Sunlit shelf",cliff*at(0,height/2,0),V(18.9,2.3,20.98),color("C3A171"))
+		Trees.crown(root,"Ridge",cf*at(x,height-1,z),V(21,9.8,18.5),color("789850"))
+	end
+	for i=0,10 do
+		local z = -65+i*11
+		local height = 20+math.sin(i*2.31+s)*5
+		local foot = cf*at(s*(79+i%2*3),0,z)
+		part(root,"Foothill",foot*at(0,height*.5-1,0)*turn(0,i*.64,s*.13),V(18,height,17),color("927F6E"))
+		Trees.crown(root,"Woodland",foot*at(0,height-1,0),V(23,10,18),color("66884C"))
+		Trees.crown(root,"Woodland",foot*at(-s*8,7,1),V(11,16,14),color("547440"))
+	end
+end
+
+local function district(root: Instance, cf: CFrame, s: number)
+	local blue = s<0
+	local tile = if blue then jade else clay
+	shop(root,cf*at(s*21.58,0,-51.48)*turn(0,-s*.17,0),blue)
+	gate(root,cf*at(s*40.6,0,-45.77),if blue then jade else lacquer)
+	house(root,cf*at(s*14.5,0,-63),16+s*2,if blue then slate else jade)
+	house(root,cf*at(s*28,0,-64)*turn(0,-s*.4,0),13-s*2,orange)
+	house(root,cf*at(s*39,0,-59),15.7,slate)
+	house(root,cf*at(s*54,0,-53.3)*turn(0,-s*.74,0),11.1,tile)
+	house(root,cf*at(s*64,0,-37)*turn(0,-s*1.4,0),12.3,orange)
+	house(root,cf*at(s*64,0,-19)*turn(0,-s*1.56,0),15.7,if blue then clay else jade)
+	shop(root,cf*at(s*64,0,0)*turn(0,-s*1.47,0),not blue)
+	house(root,cf*at(s*64,0,19)*turn(0,-s*1.74,0),10.5,slate)
+	house(root,cf*at(s*63.6,0,38)*turn(0,-s*1.79,0),9.19,tile)
+	Trees.draw(root,"Cedar",cf*at(s*11.82,0,-46.78)*turn(0,s,0),12.5,4.53,false,.6,color("FFA7B5"))
+	Trees.draw(root,"Forked",cf*at(s*30.51,0,-48.53)*turn(0,s,0),16.5,6.3,false,.4)
+	Trees.draw(root,"Cedar",cf*at(s*50.12,0,-46.71)*turn(0,s*.1,0),10.9,4.7,false,.85)
+	for i=0,3 do
+		local foot = cf*at(s*60.62,0,-28+i*18.9)*turn(0,i-s,0)
+		Trees.draw(root,"Cedar",foot,12.7,4.7,false,.85,if i%2==0 then color("FAA0B6") else nil)
+	end
+	for i=0,22 do
+		local y = math.cos(i*1.77)*.26
+		Trees.crown(root,"Hedge",cf*at(s*58.5,y,-42+i*3.83)*turn(0,i,0),V(4.26,2.82,5.6),
+			if i%2==0 then color("789F46") else color("507A42"))
+	end
+	for i=0,4 do
+		local lamp = cf*at(s*56.78,0,-37+i*18.5)
+		part(root,"Lamp post",lamp*at(0,2.91,0),V(.4,5.82,.4),cedar)
+		part(root,"Bracket",lamp*at(-s*.72,5.72,0),V(2.57,.31,.41),ink)
+		lantern(root,lamp*at(-s*1.46,4.79,0),orange)
+	end
 end
 
 function Village.build(parent: Instance, origin: Vector3)
 	local root = Instance.new("Model")
 	root.Name = "Konoha"
 	local cf = at(origin)
+	part(root,"Hillside",cf*at(0,-4,0),V(330,5,275),color("637642"))
 	paving(root,cf)
-	residence(root,cf*at(0,0,-29.1))
+	residence(root,cf*at(0,0,-56.2))
 	for _,s in {-1,1} do
-		shop(root,cf*at(s*20.46,0,-24.25)*turn(0,-s*.19,0),s<0)
-		house(root,cf*at(s*14.5,0,-36),16+s*2,if s<0 then slate else jade)
-		house(root,cf*at(s*30,0,-31)*turn(0,-s*.42,0),14-s*2,orange)
-		house(root,cf*at(s*34.57,0,-7)*turn(0,-s*1.2,0),11.72,if s<0 then clay else jade)
-		house(root,cf*at(s*34.9,0,13)*turn(0,-s*1.58,0),9.19,slate)
-		-- Frame the walkable boundary with the game's forest models. The two
-		-- trees closest to the camera stay low to keep the avatars in view.
-		Trees.draw(root,"Cedar",cf*at(s*11.64,0,-19.2)*turn(0,s,0),11.5,4.35,false,.6,color("FFA7B5"))
-		Trees.draw(root,"Forked",cf*at(s*30.52,0,-16)*turn(0,s,0),15.4,6.03,false,.4)
-		Trees.draw(root,"Cedar",cf*at(s*31.29,0,3.36)*turn(0,-s,0),12,4.4,false,.8)
-		Trees.draw(root,"Cedar",cf*at(s*30.53,0,22.1),8.3,3.12,false,.5,color("F099AA"))
-		for i=0,6 do
-			local x, z = s*(5.4+10.23*i), -51+math.sin(i*2.1)*3
-			local height = 23+math.sin(1.73*i+s)*5
-			local cliff = cf*at(x,height/2-2,z)*turn(.08,i*.35,s*.1)
-			part(root,"Bluff",cliff,V(14,height,16),color("927F6E"))
-			part(root,"Sunlit shelf",cliff*at(0,height/2,0),V(13.9,1.7,15.98),color("C3A171"))
-			Trees.crown(root,"Ridge",cf*at(x,height-1,z),V(17,7.8,14.5),color("789850"))
-		end
-		-- Close the corners of the valley on wide screens and at the
-		-- outermost camera position, beyond the roofs of the shops.
-		for i=0,5 do
-			local z = -36+i*10
-			local height = 16+math.sin(i*2.31+s)*4
-			local foot = cf*at(s*(49+i%2*3),0,z)
-			part(root,"Foothill",foot*at(0,height*.5-1,0)*turn(0,i*.64,s*.13),V(18,height,16),color("927F6E"))
-			Trees.crown(root,"Woodland",foot*at(0,height-1,0),V(23,10,18),color("66884C"))
-			Trees.crown(root,"Woodland",foot*at(-s*8,7,1),V(10,14,13),color("547440"))
-		end
-		for i=0,11 do
-			local y = math.cos(i*1.77)*.26
-			Trees.crown(root,"Hedge",cf*at(s*29.4,y,-18+i*3.72)*turn(0,i,0),V(4.22,2.82,5.6),
-				if i%2==0 then color("789F46") else color("507A42"))
-		end
-		for i=0,2 do
-			local lamp = cf*at(s*27.59,0,-12.6+i*15.5)
-			part(root,"Lamp post",lamp*at(0,2.91,0),V(.4,5.82,.4),cedar)
-			part(root,"Bracket",lamp*at(-s*.72,5.72,0),V(2.57,.31,.41),ink)
-			lantern(root,lamp*at(-s*1.46,4.79,0),orange)
+		hills(root,cf,s)
+		district(root,cf,s)
+	end
+	part(root,"South rail",cf*at(0,.72,43.87),V(114,.51,.61),beam)
+	for i=-8,8 do
+		part(root,"Rail post",cf*at(i*6.9,.63,43.87),V(.78,1.26,.78),cedar)
+		Trees.crown(root,"South hedge",cf*at(i*7.1,.32,46.85),V(9,3.17,4.6),color("628946"))
+	end
+	local groves: {{BasePart}} = {}
+	for i,offset in Config.Gardens do
+		groves[i] = garden(root,cf*at(offset),offset.Z>0)
+	end
+	root.Parent = parent
+
+	-- The moving camera looks along -Z. Fade only nearby crowns between
+	-- it and the player, never the stone curb of the physical obstacle.
+	local faded: {[number]: boolean} = {}
+	return function(position: Vector3)
+		for i,offset in Config.Gardens do
+			local delta = position-origin-offset
+			local blocked = math.abs(delta.X)<5.9 and delta.Z<0 and delta.Z>-15.5
+			if faded[i] ~= blocked then
+				faded[i] = blocked
+				for _,piece in groves[i] do piece.LocalTransparencyModifier = if blocked then .79 else 0 end
+			end
 		end
 	end
-	part(root,"South rail",cf*at(0,.72,23.91),V(56,.51,.61),beam)
-	for i=-4,4 do part(root,"Rail post",cf*at(i*6.9,.63,23.91),V(.78,1.26,.78),cedar) end
-	root.Parent = parent
 end
 
 return Village

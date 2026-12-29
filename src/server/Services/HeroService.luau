@@ -50,6 +50,11 @@ function HeroService.Assign(player: Player, model: Model)
 end
 local function prepare(player: Player, model: Model)
 	HeroService.Assign(player, model)
+	-- Never dress a visitor, including a delayed CharacterAppearanceLoaded after queue completion.
+	if player:GetAttribute("InVillage") or model:GetAttribute("VillageVisitor") then
+		model:SetAttribute("VillageVisitor",true)
+		return
+	end
 	task.spawn(function()
 		local humanoid = model:WaitForChild("Humanoid", Combat.CharacterReadyTimeout)
 		local head = model:WaitForChild("Head", Combat.CharacterReadyTimeout)

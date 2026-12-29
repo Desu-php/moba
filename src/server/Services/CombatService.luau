@@ -166,6 +166,19 @@ local function requestAttack(fighter: Fighters.Fighter, intent: Strike.Intent, n
 	return result, failure
 end
 
+-- Bots supply an intent only. Contact, damage and recovery use the hero swing.
+function CombatService.BotAttack(fighter: Fighters.Fighter, target: Model, now: number): boolean
+	if fighter.player or not fighter.character:GetAttribute("TrainingBotId") or not canAttack(fighter)
+		or State.Gate(fighter.logic, fighter.profile, now) ~= "Ready" then return false end
+	local delta = (target:GetPivot().Position - fighter.root.Position) * Vector3.new(1,0,1)
+	local heading = if delta.Magnitude > .01 then delta.Unit else fighter.root.CFrame.LookVector
+	local intent = Strike.capture(fighter, {heading=heading, target=target, mode="Auto"})
+	if not intent or requestAttack(fighter, intent, now, fighter.logic.attackSerial+1) ~= "Started" then return false end
+	fighter.humanoid:Move(Vector3.zero)
+	fighter.root.CFrame = CFrame.lookAlong(fighter.root.Position, heading)
+	return true
+end
+
 -- Only the server determines hit, reach, position, damage and timing.
 function CombatService.TryAttack(player: Player, ...: any): string
 	if player.Parent ~= Players then return "Rejected" end

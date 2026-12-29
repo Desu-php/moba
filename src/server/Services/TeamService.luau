@@ -23,6 +23,8 @@ local map: Folder? = nil
 local teams: { [string]: Team } = {}
 local roster: Roster.State? = nil
 local lobby: Folder? = nil
+local expectedPlayers = 0
+function TeamService.ExpectedPlayers(): number return expectedPlayers end
 local Village = require(script.Parent.VillageService)
 
 local function publishLobby()
@@ -53,7 +55,8 @@ end
 function TeamService.StartLobby(player: Player): boolean
 	local members = roster
 	if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return false end
-	if members.mode=="Arena" and Roster.connectedCount(members)<2 then return false end
+	if members.mode=="Arena" and Roster.connectedCount(members)<2 and not workspace:GetAttribute("TrainingSize") then return false end
+	expectedPlayers = Roster.connectedCount(members)
 	Roster.lock(members)
 	if lobby then Village.stop() end
 	for _, member in Players:GetPlayers() do
@@ -201,7 +204,7 @@ local function characterAdded(player: Player, character: Model)
 		HeroMovement.bind(humanoid)
 		if epoch ~= current.roundId or not canSpawn(player) then invalidateCharacter(player); return end
 		if player:GetAttribute("InVillage") then
-			Village.place(character,root,humanoid,assert(player.RespawnLocation))
+			Village.place(player,character,assert(player.RespawnLocation))
 		else
 			placeAtSpawn(player, character)
 			local frozen = Mode.RequiresHeroSelection() and current.phase ~= "InProgress"
@@ -272,7 +275,7 @@ end
 -- A live destination receives only the group that stepped on this seal.
 -- Local Studio shares the place with any bystanders, so rebuild the roster
 -- from the exact same snapshot and leave everyone else outside the draft.
-local function startGroup(mode: string, group: {Player})
+local function startGroup(mode: string, group: {Player}, training: number?)
 	local current, members = state, roster
 	if not current or not members or members.locked or current.phase ~= "WaitingForPlayers" then return end
 	local selected = Roster.new(current.order, members.capacity)
@@ -284,6 +287,7 @@ local function startGroup(mode: string, group: {Player})
 	end
 	local host = group[1]
 	if not host or not Roster.setMode(selected,host.UserId,mode) then return end
+	workspace:SetAttribute("TrainingSize",training)
 	roster = selected
 	for _, p in Players:GetPlayers() do
 		local id = Roster.teamOf(selected,p.UserId)
@@ -295,7 +299,7 @@ local function startGroup(mode: string, group: {Player})
 			p.Neutral = true
 			p:SetAttribute("TeamId",nil)
 			p:SetAttribute("Spectating",true)
-			p:SetAttribute("QueueMode",nil)
+			Village.release(p)
 			p:SetAttribute("QueueStatus","Busy")
 		end
 	end
@@ -333,6 +337,21 @@ function TeamService.Finish()
 		end
 	end
 end
+-- Load the account's appearance only for a public village spawn. A failed
+-- avatar request must not block joining or leave costume parts on the next rig.
+local function spawnCharacter(player: Player)
+	if player:GetAttribute("InVillage") and player.UserId > 0 and not player:GetAttribute("QueueStatus") then
+		local ok, description = pcall(function() return Players:GetHumanoidDescriptionFromUserIdAsync(player.UserId) end)
+		if player.Parent ~= Players then return end
+		if ok and player:GetAttribute("InVillage") then
+			local applied = pcall(function() player:LoadCharacterWithHumanoidDescriptionAsync(description) end)
+			description:Destroy()
+			if applied then return end
+		end
+	end
+	player:LoadCharacterAsync()
+end
+
 function TeamService.Update(now: number)
 	local current = state; if not current then return end
 	-- Fill vacated lobby slots deterministically. A locked round accepts only its
@@ -353,7 +372,7 @@ function TeamService.Update(now: number)
 			local epoch = current.roundId
 			loading[player] = epoch
 			task.spawn(function()
-				local ok, message = pcall(function() player:LoadCharacterAsync() end)
+				local ok, message = pcall(function() spawnCharacter(player) end)
 				loading[player] = nil
 				if not ok then warn("[Teams] Character load failed: " .. tostring(message)) end
 				if epoch ~= current.roundId then
@@ -408,7 +427,8 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 		pending[player] = nil
 		if deaths[player] then deaths[player]:Disconnect(); deaths[player] = nil end
 		if descendants[player] then descendants[player]:Disconnect(); descendants[player] = nil end
-		for _, connection in connections[player] or {} do connection:Disconnect() end
+		local active = connections[player]
+		if active then for _, connection in active do connection:Disconnect() end end
 		connections[player] = nil
 	end)
 	for _, player in arrivals or Players:GetPlayers() do
@@ -419,6 +439,8 @@ function TeamService.Reset(roundId: number, replay: boolean?)
 	local current = state; assert(current and current.roundId == roundId)
 	if roundId <= resetRound then return end; resetRound = roundId
 	local previous=roster
+	expectedPlayers = 0
+	workspace:SetAttribute("TrainingSize",nil)
 	local returning: {Player} = {}
 	table.clear(pending); roster = Roster.new(current.order, Mode.TeamCapacity())
 	for _, team in current.teams do team.count = 0 end
@@ -441,7 +463,7 @@ function TeamService.Reset(roundId: number, replay: boolean?)
 		if replay and previous and Roster.teamOf(previous,player.UserId) then table.insert(returning,player) end
 		add(player)
 	end
-	if replay and #returning >= 2 then startGroup("Arena",returning) end
+	if replay and #returning >= 2 then startGroup("Arena",returning,nil) end
 end
 function TeamService.Reopen()
 	local current = assert(state)
