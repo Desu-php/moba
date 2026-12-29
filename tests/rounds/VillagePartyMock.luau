@@ -212,7 +212,7 @@ local function adapter(game)
 	game.GameId=456
 	game.Players.PlayerRemoving=signal()
 	game.PhysicsService={}
-	local shared = {Config={VillageLobby={PollInterval=.1},MatchSizes={}},Game={VillageQueue={}}}
+	local shared = {Config={VillageLobby={PollInterval=.1,arrival=function(i) return i end},MatchSizes={}},Game={VillageQueue={}}}
 	game.ReplicatedStorage = {WaitForChild=function() return shared end}
 	local script = {Parent={
 		VillageParty=game.party,
@@ -224,6 +224,7 @@ local function adapter(game)
 		},
 		CrossServerQueue={new=function() return {step=function() end,leave=function() end} end},
 	}}
+	local Vector3 = {new=vector.create}
 	local Instance = {new=function() return {OnServerEvent=signal()} end}
 	local task = {spawn=task.spawn,wait=function() end,defer=function(fn) table.insert(deferred,fn) end}
 	local function require(m) return assert(m) end
@@ -234,7 +235,7 @@ local function adapter(game)
 	for _, p in game.Players.list do
 		attrib(p)
 		p.GetJoinData=function(self) return self.join or {} end
-		service.enter(p,1)
+		service.enter(p)
 	end
 	return service, transitions, returns, function()
 		local batch=deferred
@@ -270,12 +271,12 @@ local server, _, returns, flush = adapter(match)
 flush()
 table.clear(returns)
 for _, member in {p1,p2,p3} do
-	server.exit(member,1,{action="Village",mode="SingleLane",size=4})
+	server.exit(member,{action="Village",mode="SingleLane",size=4})
 end
 flush()
 assert(#returns==2 and #returns[1].group==2 and returns[1].group[2]==p2 and returns[2].group[1]==p3)
-server.exit(p1,1,{action="Search",mode="Arena",size=4})
-server.exit(p2,1,{action="Village",mode="Arena",size=4})
+server.exit(p1,{action="Search",mode="Arena",size=4})
+server.exit(p2,{action="Village",mode="Arena",size=4})
 flush()
 assert(#returns==4 and #returns[3].group==1 and returns[3].intent.action=="Search" and returns[4].intent.action=="Village")
 print("PASS compatible returns stay together, individual result choices remain independent")

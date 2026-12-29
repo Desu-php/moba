@@ -95,8 +95,8 @@ local function runParties()
 	local state = assert(Match.GetState())
 	local replica = Storage:WaitForChild("SurvivalState")
 	local players = Players:GetPlayers()
-	local arrivals = Teams.Roster().members
-	table.sort(players, function(a, b) return arrivals[a.UserId].arrival < arrivals[b.UserId].arrival end)
+	check("visitors have no team seats", next(Teams.Roster().members) == nil)
+	table.sort(players, function(a, b) return a.UserId < b.UserId end)
 	local a,b,c,d = players[1],players[2],players[3],players[4]
 	-- Each duo would be divided by the original alternating arrival order.
 	for i,p in players do

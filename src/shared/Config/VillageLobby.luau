@@ -57,10 +57,33 @@ for _, s in {-1, 1} do
 	table.insert(stalls, v(s*36, 0, 51))
 end
 
+local origin, spawn = v(1800,120,0), v(0,0,96)
+local minZ = -110
+local arrivals: {Vector3} = {}
+local function arrivalRow(dz: number, columns: {number})
+	for _, x in columns do
+		table.insert(arrivals,origin + spawn + v(x,0,dz))
+	end
+end
+
+-- Keep the original two rows first, then fill the plaza between the
+-- planters. Visitors beyond the plaza follow the centre of the avenue.
+for _, dz in {0,5} do arrivalRow(dz,{0,-4.5,4.5,-9,9}) end
+for _, dz in {0,5} do arrivalRow(dz,{-12.5,12.5,-16,16}) end
+for _, dz in {-4,8.5,-8,12} do
+	arrivalRow(dz,{0,-3.5,3.5,-7,7,-10.5,10.5,-14,14,-17.5,17.5})
+end
+local street = {0,-3.5,3.5,-7,7}
+for dz = -12, minZ + 4 - spawn.Z, -4 do arrivalRow(dz,street) end
+
+local function arrival(index: number): Vector3
+	return arrivals[(index-1) % #arrivals + 1]
+end
+
 return table.freeze({
-	Origin = v(1800,120,0),
-	MinX = -56, MaxX = 56, MinZ = -110, MaxZ = 110,
-	Spawn = v(0,0,96),
+	Origin = origin,
+	MinX = -56, MaxX = 56, MinZ = minZ, MaxZ = 110,
+	Spawn = spawn, arrival = arrival,
 	Gardens = table.freeze(gardens), Stalls = table.freeze(stalls),
 	GardenRadius = 3.6,
 	Pads = table.freeze(pads), Rows = table.freeze(rows),

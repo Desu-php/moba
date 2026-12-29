@@ -1,12 +1,20 @@
 --!nocheck
 -- CLI fixture. Use the Studio branch of the real server queue. CFrames only
 -- need their translation for testing server-side pad detection and release.
+local studio = true
+-- SHARED_BEGIN
 local function attributes(obj)
 	function obj:GetAttribute(key) return self[key] end
 	function obj:SetAttribute(key, value) self[key] = value end
 	return obj
 end
-local function signal() return {Connect=function(self,fn) self.fire=fn end} end
+local function signal()
+	local callbacks = {}
+	return {
+		Connect=function(_,fn) table.insert(callbacks,fn) end,
+		fire=function(...) for _,fn in callbacks do fn(...) end end,
+	}
+end
 local now, serial = 0, 0
 local workspace = {GetServerTimeNow=function() return now end}
 local players = {PlayerRemoving=signal(), list={}}
@@ -15,7 +23,7 @@ local shared = {Config={MatchSizes=require("../src/shared/Config/MatchSizes")},
 	Game={VillageQueue=require("../src/shared/Game/VillageQueue"), Matchmaking=require("../src/shared/Game/Matchmaking")}}
 local game = {
 	GameId=1, PlaceId=2, PrivateServerId="", Players=players, SocialService={}, MemoryStoreService={},
-	ReplicatedStorage={WaitForChild=function() return shared end}, RunService={IsStudio=function() return true end},
+	ReplicatedStorage={WaitForChild=function() return shared end}, RunService={IsStudio=function() return studio end},
 	PhysicsService={IsCollisionGroupRegistered=function() return true end,CollisionGroupSetCollidable=function() end},
 	HttpService={GenerateGUID=function() serial+=1; return "seat-"..serial end},
 }
@@ -36,6 +44,7 @@ local Instance = {new=function(class)
 		__newindex=function(self,k,v) rawset(self, if k=="CFrame" then "Position" else k, v) end,
 	})
 end}
+local loadModule = require
 local function require(m) return if m=="./MatchSizes" then shared.Config.MatchSizes else assert(m) end
 local script = {Parent={RejoinDirectory={},LobbyTransport={arrival=function() return nil end}}}
 shared.Config.VillageLobby = (function()
@@ -51,8 +60,10 @@ local service = (function()
 -- MODULE VillageService
 end)()
 local cfg, lobby = shared.Config.VillageLobby, attributes({})
+-- CROWD_FIXTURE
+loadModule("../tests/VillageArrivals")(cfg)
 local started
-service.init(10)
+service.init()
 service.attach(lobby,function(mode,group,training,users)
 	assert(not started,"duplicate draft")
 	started = {mode=mode,group=group,training=training,users=users}
@@ -71,7 +82,7 @@ local function add(id,intent)
 		return {SourceGameId=game.GameId,SourcePlaceId=game.PlaceId,TeleportData={intent=intent}}
 	end
 	table.insert(players.list,p)
-	service.enter(p,#players.list)
+	service.enter(p)
 	service.place(p,model,p.RespawnLocation)
 	return p
 end
@@ -93,7 +104,7 @@ local function reset()
 	service.stop()
 	for _,p in started.group do
 		service.lock(p)
-		service.exit(p,p.UserId,nil)
+		service.exit(p,nil)
 		service.place(p,p.Character,p.RespawnLocation)
 	end
 	for key in cfg.Pads do assert(not lobby[key],key.." still occupied after draft") end
@@ -147,7 +158,7 @@ b=add(2,intent); step(); seated(b,"SingleLane4_4")
 local c=add(3,intent); step(); free(c); assert(c.QueueMessage and not c.SearchAfterLoad)
 remotes.Leave(a); remotes.Leave(b)
 local retry={action="Search",mode="SingleLane",size=2,side="Red"}
-service.exit(a,1,retry); step()
+service.exit(a,retry); step()
 assert(retry.sides["1"]=="Red"); seated(a,"SingleLane2_2")
 remotes.Leave(a)
 print("PASS returning players keep their own side, full sides never spill into the other team")

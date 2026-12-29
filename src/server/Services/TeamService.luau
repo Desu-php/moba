@@ -24,6 +24,9 @@ local state: Rules.State? = nil
 local map: Folder? = nil
 local teams: { [string]: Team } = {}
 local roster: Roster.State? = nil
+-- Arrival order is only used for Studio's direct start and lobby host.
+-- Visitors have no combat seat until the queue supplies a complete group.
+local visitors: {Player} = {}
 local lobby: Folder? = nil
 local expectedPlayers = 0
 function TeamService.ExpectedPlayers(): number return expectedPlayers end
@@ -62,7 +65,7 @@ local function publishLobby()
 	if not members or not remote then return end
 	remote:SetAttribute("Mode", members.mode)
 	remote:SetAttribute("Started", members.locked)
-	remote:SetAttribute("Host", Roster.host(members))
+	remote:SetAttribute("Host", if members.locked or not visitors[1] then Roster.host(members) else visitors[1].UserId)
 end
 
 function TeamService.MatchMode(): string
@@ -74,32 +77,6 @@ end
 function TeamService.LobbyStarted(): boolean
 	return roster ~= nil and roster.locked
 end
-
-function TeamService.SetLobbyMode(player: Player, mode: unknown): boolean
-	local members = roster
-	if not members or not TeamService.IsParticipant(player) or not Roster.setMode(members, player.UserId, mode) then return false end
-	publishLobby()
-	return true
-end
-
-function TeamService.StartLobby(player: Player): boolean
-	local members = roster
-	if not members or members.locked or Roster.host(members) ~= player.UserId or not TeamService.IsParticipant(player) then return false end
-	if members.mode=="Arena" and Roster.connectedCount(members)<2 and not workspace:GetAttribute("TrainingSize") then return false end
-	expectedPlayers = Roster.connectedCount(members)
-	Roster.lock(members)
-	if lobby then Village.stop() end
-	for _, member in Players:GetPlayers() do
-		local id = Roster.teamOf(members,member.UserId)
-		if id then
-			member.RespawnLocation = (assert(map) :: any).SpawnPoints[id].Hero
-			Village.lock(member)
-		end
-	end
-	publishLobby()
-	return true
-end
-
 
 local connections: { [Player]: { RBXScriptConnection } } = {}
 local deaths: { [Player]: RBXScriptConnection } = {}
@@ -134,6 +111,7 @@ function TeamService.IsParticipant(player: Player): boolean
 		and player.Parent == Players and player:GetAttribute("Spectating") ~= true
 end
 function TeamService.Count(): number
+	if #visitors > 0 and not TeamService.LobbyStarted() then return #visitors end
 	return if roster then Roster.connectedCount(roster) else 0
 end
 function TeamService.Ready(minimumPerTeam: number): boolean
@@ -268,6 +246,19 @@ local function add(player: Player)
 	} end
 	local members = roster; assert(members)
 	local now = workspace:GetServerTimeNow()
+	if Mode.RequiresHeroSelection() and not members.locked and current.phase == "WaitingForPlayers" then
+		table.insert(visitors,player)
+		player.Neutral = true
+		player.Team = nil :: any
+		player:SetAttribute("TeamId",nil)
+		player:SetAttribute("Spectating",false)
+		player:SetAttribute("Eliminated",false)
+		Village.enter(player)
+		pending[player] = now
+		publishLobby()
+		if player.Character then characterAdded(player, player.Character) end
+		return
+	end
 	local reconnect = members.locked and Mode.RequiresHeroSelection()
 	local allowed = not reconnect or Directory.accepts(player,current.roundId,now)
 	local snapshot = snapshots[player.UserId]
@@ -279,7 +270,7 @@ local function add(player: Player)
 		-- Stale transfers and unreserved arrivals never consume a seat.
 		player:SetAttribute("Spectating",true)
 		player.Neutral = true
-		Village.exit(player,1,nil)
+		Village.exit(player,nil)
 		pending[player] = now
 		return
 	end
@@ -295,11 +286,7 @@ local function add(player: Player)
 		local teamPoints = points:FindFirstChild(id); assert(teamPoints)
 		local spawn = teamPoints:FindFirstChild("Hero")
 		assert(spawn and spawn:IsA("SpawnLocation"), "Hero spawn missing for " .. id)
-		if Mode.RequiresHeroSelection() and not members.locked then
-			Village.enter(player, members.members[player.UserId].slot)
-		else
-			player.RespawnLocation = spawn
-		end
+		player.RespawnLocation = spawn
 		if Mode.Layout().id=="Arena" then individual(player,current) end
 		if reconnect and snapshot then
 			local restored = recovery.restore(player,snapshot,current.roundId)
@@ -311,7 +298,7 @@ local function add(player: Player)
 				player.Neutral = true
 				player:SetAttribute("Spectating",true)
 				player:SetAttribute("TeamId",nil)
-				Village.exit(player,1,nil)
+				Village.exit(player,nil)
 				pending[player] = now
 				return
 			end
@@ -341,9 +328,9 @@ end
 -- Local Studio shares the place with any bystanders, so rebuild the roster
 -- from the exact same snapshot and leave everyone else outside the draft.
 local function startGroup(mode: string, group: {Player}, training: number?, users: {number}?)
-	local current, members = state, roster
-	if not current or not members or members.locked or current.phase ~= "WaitingForPlayers" then return end
-	local selected = Roster.new(current.order, members.capacity)
+	local current, waiting = state, roster
+	if not current or not waiting or waiting.locked or current.phase ~= "WaitingForPlayers" then return end
+	local members = Roster.new(current.order, waiting.capacity)
 	if users then
 		-- Matchmaking interleaves sides. Joining in network arrival order
 		-- would split a party when both members load before the opponents.
@@ -357,25 +344,30 @@ local function startGroup(mode: string, group: {Player}, training: number?, user
 			group[i] = player
 			arrivals[user] = nil
 		end
-	else
-		-- Reset recreates the village roster in the previous round's order.
-		table.sort(group, function(a,b)
-			return members.members[a.UserId].arrival < members.members[b.UserId].arrival
-		end)
 	end
+	-- Without a ticket the caller already supplies replay order or one trainee.
 	for _, p in group do
-		if p.Parent ~= Players or not Roster.join(selected,p.UserId) then return end
+		if p.Parent ~= Players or members.members[p.UserId] or not Roster.join(members,p.UserId) then return end
 	end
 	local host = group[1]
-	if not host or not Roster.setMode(selected,host.UserId,mode) then return end
+	if not host or not Roster.setMode(members,host.UserId,mode) then return end
+	if members.mode=="Arena" and Roster.connectedCount(members)<2 and not training then return end
 	workspace:SetAttribute("TrainingSize",training)
-	roster = selected
+	roster = members
+	expectedPlayers = #group
+	Roster.lock(members)
+	table.clear(visitors)
+	if lobby then Village.stop() end
 	for _, p in Players:GetPlayers() do
-		local id = Roster.teamOf(selected,p.UserId)
+		local id = Roster.teamOf(members,p.UserId)
 		if id then
 			p.Team = teams[id]
 			p.Neutral = false
 			p:SetAttribute("TeamId",id)
+			p:SetAttribute("Spectating",false)
+			p:SetAttribute("Eliminated",false)
+			p.RespawnLocation = (assert(map) :: any).SpawnPoints[id].Hero
+			Village.lock(p)
 		else
 			p.Neutral = true
 			p:SetAttribute("TeamId",nil)
@@ -385,7 +377,29 @@ local function startGroup(mode: string, group: {Player}, training: number?, user
 		end
 	end
 	syncCounts()
-	assert(TeamService.StartLobby(host))
+	publishLobby()
+end
+
+-- Studio commands and isolated QA scenes may start without a teleport ticket.
+-- Use the same bounded match construction as the ordinary queue.
+function TeamService.SetLobbyMode(player: Player, mode: unknown): boolean
+	local members = roster
+	if not game:GetService("RunService"):IsStudio() or not members or members.locked or visitors[1] ~= player then return false end
+	for _, card in Battlefields.Cards do
+		if card.Id == mode then
+			members.mode = card.Id
+			publishLobby()
+			return true
+		end
+	end
+	return false
+end
+
+function TeamService.StartLobby(player: Player): boolean
+	local members = roster
+	if not game:GetService("RunService"):IsStudio() or not members or members.locked or visitors[1] ~= player then return false end
+	startGroup(members.mode,visitors,workspace:GetAttribute("TrainingSize") :: number?)
+	return TeamService.LobbyStarted()
 end
 
 function TeamService.AttachLobby(parent: Folder)
@@ -480,7 +494,7 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 	if state then return end; state = match; map = arena; resetRound = match.roundId
 	roster = Roster.new(match.order, Mode.TeamCapacity())
 	Players.CharacterAutoLoads = false
-	if Mode.RequiresHeroSelection() then Village.init(#match.order * Mode.TeamCapacity()) end
+	if Mode.RequiresHeroSelection() then Village.init() end
 	for _, name in { "SurvivalHeroes", "SurvivalMinions" } do
 		if not Physics:IsCollisionGroupRegistered(name) then Physics:RegisterCollisionGroup(name) end
 	end
@@ -501,6 +515,8 @@ function TeamService.Start(match: Rules.State, arena: Folder, arrivals: {Player}
 		end)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
+		local index = table.find(visitors,player)
+		if index then table.remove(visitors,index) end
 		TeamService.Disconnect(player)
 		if Mode.Layout().id=="Arena" then
 			local side=match.teams[A.team(player.UserId)]
@@ -546,7 +562,7 @@ function TeamService.LeaveResults(player: Player, action: string)
 	if descendants[player] then descendants[player]:Disconnect(); descendants[player] = nil end
 	local character = player.Character
 	if character then character:Destroy(); player.Character = nil end
-	Village.exit(player,member.slot,{action=action,mode=mode,size=size,side=member.teamId})
+	Village.exit(player,{action=action,mode=mode,size=size,side=member.teamId})
 	pending[player] = workspace:GetServerTimeNow()
 	publishLobby()
 end
@@ -560,6 +576,7 @@ function TeamService.Reset(roundId: number, replay: boolean?)
 	expectedPlayers = 0
 	workspace:SetAttribute("TrainingSize",nil)
 	local returning: {Player} = {}
+	table.clear(visitors)
 	table.clear(pending); roster = Roster.new(current.order, Mode.TeamCapacity())
 	for _, team in current.teams do team.count = 0 end
 	local players = Players:GetPlayers()
@@ -587,6 +604,7 @@ function TeamService.Reset(roundId: number, replay: boolean?)
 	if replay and previous and #returning > 0 then startGroup(previous.mode,returning,training) end
 end
 function TeamService.Host():Player?
+	if visitors[1] and not TeamService.LobbyStarted() then return visitors[1] end
 	local id=if roster then Roster.host(roster) else nil
 	return if id then Players:GetPlayerByUserId(id) else nil
 end

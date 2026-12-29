@@ -21,6 +21,7 @@ local Vector3 = {new=function(_,y) return y end}
 local online, serial = {}, 0
 function Players:GetPlayers() return table.clone(online) end
 function workspace:GetAttribute() return nil end
+function workspace:SetAttribute(key,value) assert(key=="TrainingSize" and value==nil) end
 function task.spawn(callback, ...) callback(...) end
 local function flush()
 	while #queue>0 do table.remove(queue,1)() end

@@ -25,14 +25,18 @@ local gathering: Arrival? = nil
 type StartGroup = (string, {Player}, number?, {number}?) -> ()
 local launch: StartGroup
 local lobby: Folder
-local entrances: {SpawnLocation} = {}
+local bounds: Folder
+local available: {SpawnLocation} = {}
+local assigned: {[Player]: SpawnLocation} = {}
+local entranceCount = 0
 local queue: typeof(CrossServer.new(function() end, function() end))
 local function set(object: Instance, key: string, value: any)
 	if object:GetAttribute(key) ~= value then object:SetAttribute(key, value) end
 end
 
-function Village.init(capacity: number)
+function Village.init()
 	local room = Instance.new("Folder")
+	bounds = room
 	room.Name = "VillageBounds"
 	local function part(name: string, at: Vector3, size: Vector3): Part
 		local p = Instance.new("Part")
@@ -56,21 +60,36 @@ function Village.init(capacity: number)
 	for _, offset in Config.Stalls do
 		part("Market",offset+Vector3.new(0,3,0),Vector3.new(10,6,15))
 	end
-	-- RespawnLocation is applied after CharacterAdded, including during an avatar reload.
-	local columns = {0,-1,1,-2,2}
-	for i = 1, capacity do
-		local spawn = Instance.new("SpawnLocation")
-		spawn.Name = "Arrival"..i
-		spawn.Anchored, spawn.CanCollide, spawn.CanTouch, spawn.CanQuery = true,false,false,false
-		spawn.Neutral, spawn.Transparency, spawn.Duration = true,1,0
-		spawn.Size = Vector3.new(.5,.1,.5)
-		spawn.Position = Config.Origin + Config.Spawn + Vector3.new(columns[(i-1)%5+1]*4.5,0,math.floor((i-1)/5)*5)
-		spawn.Parent = room
-		entrances[i] = spawn
-	end
 	room.Parent = workspace
 	if not Physics:IsCollisionGroupRegistered("VillageVisitors") then Physics:RegisterCollisionGroup("VillageVisitors") end
 	Physics:CollisionGroupSetCollidable("VillageVisitors","VillageVisitors",false)
+end
+
+-- Allocate only for visitors who actually arrive. Reuse the same spawn on
+-- avatar reload and release it on departure, independently of combat slots.
+local function entrance(player: Player): SpawnLocation
+	local current = assigned[player]
+	if current then return current end
+	local spawn = table.remove(available)
+	if not spawn then
+		entranceCount += 1
+		spawn = Instance.new("SpawnLocation")
+		spawn.Name = "Arrival"..entranceCount
+		spawn.Anchored, spawn.CanCollide, spawn.CanTouch, spawn.CanQuery = true,false,false,false
+		spawn.Neutral, spawn.Transparency, spawn.Duration = true,1,0
+		spawn.Size = Vector3.new(.5,.1,.5)
+		spawn.Position = Config.arrival(entranceCount)
+		spawn.Parent = bounds
+	end
+	assigned[player] = spawn
+	return spawn
+end
+
+local function freeEntrance(player: Player)
+	local spawn = assigned[player]
+	if not spawn then return end
+	assigned[player] = nil
+	table.insert(available,spawn)
 end
 
 -- Pad occupancy is local to this street. The shared queue reserves a team
@@ -198,9 +217,9 @@ local function applyIntent(p: Player, intent: any)
 	end
 end
 
-function Village.exit(player: Player, seat: number, intent: any)
+function Village.exit(player: Player, intent: any)
 	if intent then rememberSide(intent,player,intent.side) end
-	player.RespawnLocation = entrances[seat]
+	player.RespawnLocation = entrance(player)
 	clear(player)
 	set(player,"InVillage",true)
 	set(player,"ArrivalUsed",true)
@@ -211,8 +230,8 @@ function Village.exit(player: Player, seat: number, intent: any)
 	end
 end
 
-function Village.enter(player: Player, seat: number)
-	player.RespawnLocation = entrances[seat]
+function Village.enter(player: Player)
+	player.RespawnLocation = entrance(player)
 	if player:GetAttribute("QueueStatus") ~= "Departing" then clear(player) end
 	player:SetAttribute("InVillage",true)
 	if player:GetAttribute("ArrivalUsed") then return end
@@ -271,6 +290,7 @@ function Village.release(player: Player)
 end
 
 function Village.lock(player: Player)
+	freeEntrance(player)
 	player:SetAttribute("InVillage", nil)
 	for _, key in {"RejoinMode","RejoinEnds","SuggestedMode","SearchAfterLoad","SearchSize","SearchSide"} do set(player,key,nil) end
 	clear(player)
@@ -335,6 +355,7 @@ function Village.attach(folder: Folder, startGroup: StartGroup)
 		set(player,"QueueMessage",message)
 	end,validGroup)
 	Players.PlayerRemoving:Connect(function(player)
+		freeEntrance(player)
 		checkingRejoin[player] = nil
 		vacate(player)
 		cancel(player)
