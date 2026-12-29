@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Text = game:GetService("TextService")
 local Catalog = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.ItemConfig)
 local View = require(script.Parent.MobaHUDView)
@@ -19,7 +20,7 @@ function Tabs.new(panel: Frame, choose: (string) -> (), toggleInfo: () -> ())
  local function button(parent: Instance, id: string, text: string)
   local b = Instance.new("TextButton")
   b.Name = id
-  b.Text = text
+  I18n.set(b, text)
   b.TextSize = 13
   b.Font = Enum.Font.GothamMedium
   b.BorderSizePixel = 0
@@ -31,7 +32,7 @@ function Tabs.new(panel: Frame, choose: (string) -> (), toggleInfo: () -> ())
  info.TextSize = 19
  info.Font = Enum.Font.GothamBold
  info.Visible = false
- local entries: {{button: TextButton, width: number}} = {}
+ local entries: {{button: TextButton, width: number, caption: string}} = {}
  local previous: {Catalog.Build}? = nil
  local selected: Catalog.Build? = nil
  local lastWidth = 0
@@ -60,12 +61,19 @@ function Tabs.new(panel: Frame, choose: (string) -> (), toggleInfo: () -> ())
    for i,build in builds do
     local b = button(strip,build.Id,build.Name)
     b.Activated:Connect(function() choose(build.Id) end)
-    local labelWidth = Text:GetTextSize(build.Name,b.TextSize,b.Font,Vector2.new(4096,height)).X
-    entries[i] = {button=b,width=math.max(72,math.ceil(labelWidth)+20)}
+    entries[i] = {button=b,width=0,caption=""}
    end
   end
   local needed = -5
-  for _,entry in entries do needed += entry.width+5 end
+  for _,entry in entries do
+   local b = entry.button
+   if entry.caption ~= b.Text then
+    entry.caption = b.Text
+    entry.width = math.max(72,math.ceil(Text:GetTextSize(b.Text,b.TextSize,b.Font,Vector2.new(4096,height)).X)+20)
+    selected = nil
+   end
+   needed += entry.width+5
+  end
   local spare = math.max(0,available-needed)
   local x, left, right = 0, 0, 0
   for i,entry in entries do

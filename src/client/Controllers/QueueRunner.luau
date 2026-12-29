@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Players = game:GetService("Players")
 local Run = game:GetService("RunService")
 local Input = game:GetService("UserInputService")
@@ -56,7 +57,8 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 	local leaveButton=button(card,"Leave",732,13,208,57)
 	leaveButton.BackgroundTransparency=0
 	leaveButton.BackgroundColor3=rgb("A8373E")
-	leaveButton.Text,leaveButton.TextColor3,leaveButton.Font,leaveButton.TextSize="Покинуть",rgb("FFF3D5"),Enum.Font.GothamBold,23
+	I18n.set(leaveButton, "Покинуть")
+	leaveButton.TextColor3,leaveButton.Font,leaveButton.TextSize=rgb("FFF3D5"),Enum.Font.GothamBold,23
 	Instance.new("UICorner",leaveButton).CornerRadius=UDim.new(0,12)
 	local scene=panel(card,"Forest",0,84,480,216,"3A4270")
 	Instance.new("UIScale",scene).Scale=2
@@ -93,16 +95,16 @@ local function open(leave: RemoteEvent, gui: ScreenGui): () -> ()
 		leaveButton.Visible=Queue.canLeave(status)
 		local format = if mode=="SingleLane" then string.format("Долина Завершения  ·  %d×%d",size/2,size/2)
 			elseif mode=="Arena" then "Арена шиноби  ·  "..size..(if size<=4 then " игрока" else " игроков") else "Площадь Конохи"
-		title.Text = format
+		I18n.set(title, format)
 		timer.Text=string.format("%02d:%02d",math.floor(seconds/60),seconds%60)
-		info.Text=if status=="Departing" then (if training then "Подготовка тренировки" else "Переход на сервер…")
+		I18n.set(info, if status=="Departing" then (if training then "Подготовка тренировки" else "Переход на сервер…")
 			elseif status=="Gathering" then "Подключение к матчу  ·  "..count.."/"..(if training then 1 else size)
 			elseif player:GetAttribute("QueueMessage") then player:GetAttribute("QueueMessage")
-			else "Поиск игроков  ·  "..count.."/"..size
+			else "Поиск игроков  ·  "..count.."/"..size)
 		best=math.max(best,state.score)
-		score.Text=string.format("%03d   /   Рекорд %03d",state.score,best)
+		I18n.set(score, string.format("%03d   /   Рекорд %03d",state.score,best))
 		local action=if Input.PreferredInput==Enum.PreferredInput.Touch then "Коснись леса" elseif Input.PreferredInput==Enum.PreferredInput.Gamepad then "Нажми A" else "Пробел или клик"
-		hint.Text=if state.failed then action.."  ·  Ещё попытка" else action.."  ·  Перепрыгивай с дерева на дерево и избегай сюрикенов"
+		I18n.set(hint, if state.failed then action.."  ·  Ещё попытка" else action.."  ·  Перепрыгивай с дерева на дерево и избегай сюрикенов")
 	end
 	refresh()
 	draw(state,0)
@@ -141,7 +143,7 @@ function Runner.Start()
 		local message=label(sky,0,0,0,0,22,"FFF4DB")
 		message.AnchorPoint,message.Position=Vector2.new(.5,.5),UDim2.fromScale(.5,.82)
 		message.Size,message.BackgroundTransparency,message.BackgroundColor3=UDim2.new(1,0,0,60),.15,rgb("121B30")
-		message.Text="Переход на сервер…"
+		I18n.set(message, "Переход на сервер…")
 		Teleport:SetTeleportGui(loading)
 	end
 	local function sync()

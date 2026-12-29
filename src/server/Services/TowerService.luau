@@ -3,6 +3,8 @@ local Targets = require(script.Parent.AbilityTargetService)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Players = game:GetService("Players")
 local Config = require(Shared.Config.TowerConfig)
+local teamNames: {[string]:string} = {}
+for _,team in require(Shared.Config.GameModeConfig).Teams do teamNames[team.Id] = team.DisplayName end
 local Life = require(script.Parent.CombatLifeService)
 local Fighters = require(script.Parent.FighterStateService)
 local NpcStrike = require(script.Parent.NpcStrike)
@@ -54,14 +56,15 @@ local function health(tower: Tower)
 	record.model:SetAttribute("BlockingTowerTier",blocking or 0)
 	local shield=record.model:FindFirstChild("ProtectionShield")
 	if shield and shield:IsA("Highlight") then shield.Enabled=blocking~=nil and record.humanoid.Health>0 end
-	tower.label.Text = string.format("%s • %s\n%s · %s  |  %d–%d урона\n%d / %d", record.teamId, record.lane, profile.Mark, profile.Name,
+	local caption = string.format("%s\n%s · %s  |  %d–%d урона\n%d / %d", teamNames[record.teamId] or record.teamId, profile.Mark, profile.Name,
 		profile.Damage-Config.DamageSpread, profile.Damage+Config.DamageSpread,
 		math.ceil(record.humanoid.Health), record.humanoid.MaxHealth)
 	if blocking then
-		tower.label.Text ..= "\nЩИТ · сначала вышка "..Config.Tiers[blocking].Mark
+		caption ..= "\nЩИТ · сначала вышка "..Config.Tiers[blocking].Mark
 	elseif record.model:GetAttribute("WaveShield") then
-		tower.label.Text ..= string.format("\n−%d%% без волны",math.round((1-Config.UnsupportedDamage)*100))
+		caption ..= string.format("\n−%d%% без волны",math.round((1-Config.UnsupportedDamage)*100))
 	end
+	tower.label:SetAttribute("Caption",caption)
 	tower.fill.Size = UDim2.fromScale(math.clamp(record.humanoid.Health / record.humanoid.MaxHealth, 0, 1), 1)
 end
 local function refreshProtection()
@@ -83,7 +86,7 @@ local function destroy(tower: Tower)
 			item.Material = Enum.Material.Slate; item.Color = Color3.fromRGB(47, 50, 58)
 		elseif item:IsA("PointLight") and item.Parent and item.Parent:GetAttribute("StructureCosmetic") ~= nil then item.Enabled = false end
 	end
-	tower.label.Text = record.teamId .. " • " .. record.lane .. "\nБАШНЯ РАЗРУШЕНА"; tower.fill.Size = UDim2.fromScale(0, 1)
+	tower.label:SetAttribute("Caption",(teamNames[record.teamId] or record.teamId) .. "\nБАШНЯ РАЗРУШЕНА"); tower.fill.Size = UDim2.fromScale(0, 1)
 	refreshProtection()
 	Service.Event:Fire("Destroyed", record.model, tower.crystal.Position, tower.crystal.Position, record.teamId, record.lane, currentRound)
 end
@@ -253,7 +256,7 @@ local function register(model: Model)
 	board:AddTag("BattlefieldLabel")
 	board.Parent = record.root
 	local label = Instance.new("TextLabel"); label.Size = UDim2.new(1, 0, 1, -8); label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold; label.TextSize = 14; label.TextColor3 = Color3.new(1, 1, 1); label.TextStrokeTransparency = 0.25; label.Parent = board
+	label.Font = Enum.Font.GothamBold; label.TextSize = 14; label.TextColor3 = Color3.new(1, 1, 1); label.TextStrokeTransparency = 0.25; label.Text = ""; label:AddTag("LocalizedSign"); label.Parent = board
 	local track = Instance.new("Frame"); track.Size = UDim2.new(1, 0, 0, 5); track.Position = UDim2.new(0, 0, 1, -5)
 	track.BackgroundColor3 = Color3.fromRGB(25, 28, 35); track.BorderSizePixel = 0; track.Parent = board
 	local fill = Instance.new("Frame"); fill.BackgroundColor3 = crystal.Color; fill.BorderSizePixel = 0; fill.Parent = track

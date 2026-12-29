@@ -1,0 +1,109 @@
+--!strict
+-- One translator per client. No translation requests are needed to render the UI.
+local Players = game:GetService("Players")
+local Service = game:GetService("LocalizationService")
+local Collection = game:GetService("CollectionService")
+local Text = require(script.Parent.LocalizationText)
+local catalogs: {{[string]:string}} = {
+	require("./Locales/Interface"), require("./Locales/Village"), require("./Locales/Shop"),
+	require("./Locales/Techniques"), require("./Locales/Controls"), require("./Locales/CombatHud"),
+	require("./Locales/Combat"),
+}
+local player = Players.LocalPlayer
+local function preference()
+	return if player.LocaleId ~= "" then player.LocaleId else Service.RobloxLocaleId
+end
+local language = Text.locale(preference())
+local translate = Text.compile(catalogs,language)
+local changed = Instance.new("BindableEvent")
+local I18n = {Changed = changed.Event}
+type Target = TextLabel | TextButton | TextBox
+type Binding = {source:string, literal:string?, cleanup:RBXScriptConnection}
+-- A live label may have no other Luau references (e.g. a scoreboard cell).
+-- Keep its binding until Roblox destroys the label or streams out the sign.
+local bound: {[Target]:Binding} = {}
+
+local function unbind(target:Target)
+	local state = bound[target]
+	if state then state.cleanup:Disconnect() end
+	bound[target] = nil
+end
+
+local function render(target:Target, binding:Binding)
+	local value = translate(binding.source)
+	if binding.literal then
+		local literal = binding.literal :: string
+		value = value:gsub("{player}",function() return literal end)
+	end
+	if target:IsA("TextBox") then
+		target.PlaceholderText = value
+	elseif target.Text ~= value then
+		target.Text = value
+	end
+end
+
+function I18n.set(target:Target, source:string, literal:string?)
+	local state = bound[target]
+	if state and state.source == source and state.literal == literal then return end
+	if not state then
+		target.AutoLocalize = false
+		local cleanup = target.Destroying:Once(function() unbind(target) end)
+		state = {source=source, literal=literal, cleanup=cleanup}
+		bound[target] = state
+	else
+		state.source = source
+		state.literal = literal
+	end
+	render(target,state)
+end
+
+function I18n.source(target:Target):string
+	local state = bound[target]
+	return if state then state.source else target.Text
+end
+
+function I18n.text(source:string):string
+	return translate(source)
+end
+
+local function selectLanguage(id:string)
+	local locale = Text.locale(id)
+	if language == locale then return end
+	language = locale
+	translate = Text.compile(catalogs,language)
+	for target,state in bound do render(target,state) end
+	changed:Fire(locale)
+end
+
+-- Player.LocaleId is the account language. A translator change reflects an
+-- in-experience preference. Never block the first screen on a cloud response.
+player:GetPropertyChangedSignal("LocaleId"):Connect(function() selectLanguage(preference()) end)
+task.spawn(function()
+	local ok,translator = pcall(function() return Service:GetTranslatorForPlayerAsync(player) end)
+	if ok and translator then
+		if translator.LocaleId ~= "" then selectLanguage(translator.LocaleId) end
+		translator:GetPropertyChangedSignal("LocaleId"):Connect(function() selectLanguage(translator.LocaleId) end)
+	end
+end)
+
+-- Replicated structure labels carry their source separately from the client text.
+local tag = "LocalizedSign"
+local signs: {[Instance]:RBXScriptConnection} = {}
+local function attach(sign:Instance)
+	if not sign:IsA("TextLabel") or signs[sign] then return end
+	local function update()
+		local source = sign:GetAttribute("Caption")
+		if typeof(source) == "string" then I18n.set(sign,source) end
+	end
+	signs[sign] = sign:GetAttributeChangedSignal("Caption"):Connect(update)
+	update()
+end
+Collection:GetInstanceAddedSignal(tag):Connect(attach)
+Collection:GetInstanceRemovedSignal(tag):Connect(function(sign)
+	local connection = signs[sign]
+	if connection then connection:Disconnect(); signs[sign] = nil end
+	if sign:IsA("TextLabel") then unbind(sign) end
+end)
+for _,sign in Collection:GetTagged(tag) do attach(sign) end
+
+return I18n

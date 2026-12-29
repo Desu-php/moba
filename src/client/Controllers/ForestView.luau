@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local HeroViews = require(script.Parent.HeroViews)
 local NpcViews = require(script.Parent.NpcViews)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
@@ -66,7 +67,7 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 		row.LayoutOrder=order
 		row.BackgroundTransparency=.1
 		local label=View.label(row,"Title",UDim2.fromOffset(96,19),UDim2.fromOffset(7,0),14)
-		label.Text=title
+		I18n.set(label, title)
 		label.TextXAlignment=Enum.TextXAlignment.Left
 		local timer=View.label(row,"Remaining",UDim2.fromOffset(48,19),UDim2.fromOffset(103,0),13)
 		timer.TextXAlignment=Enum.TextXAlignment.Right
@@ -76,7 +77,7 @@ local function forestStatus(panel:Frame, valley:boolean, stage:Rounds.Field)
 		return function(seconds:number)
 			row.Visible=seconds>0
 			if seconds<=0 or duration==0 then return end
-			timer.Text=math.ceil(seconds).." с"
+			I18n.set(timer, math.ceil(seconds).." с")
 			bar.Size=UDim2.new(math.clamp(seconds/duration,0,1),0,0,2)
 		end
 	end
@@ -247,11 +248,11 @@ local function mount(stage:Rounds.Field)
 				local title=if part.Name=="Scroll1" then "Небо" else "Земля"
 				local progress=part:GetAttribute("Capture") :: number?
 				local left=math.ceil(deadline(part,"Expires")-now)
-				text.Text=title..(if progress then "  "..progress.."%" elseif left>0 then "  "..left.." с" else "")
+				I18n.set(text, title..(if progress then "  "..progress.."%" elseif left>0 then "  "..left.." с" else ""))
 			else
 				local kind=part:GetAttribute("Kind")
 				local name=if typeof(kind)=="string" and profiles[kind] then profiles[kind].name else ""
-				text.Text=if spawnAt>now then name.."  "..math.ceil(spawnAt-now).." с" else ""
+				I18n.set(text, if spawnAt>now then name.."  "..math.ceil(spawnAt-now).." с" else "")
 			end
 		end
 		local team=viewer:GetAttribute("TeamId") :: string?

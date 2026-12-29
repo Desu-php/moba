@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Shared=game.ReplicatedStorage.Shared
 local A=require(Shared.Game.ArenaRules)
 local L=require(Shared.Game.ArenaLoot)
@@ -94,8 +95,8 @@ local function card(parent:Frame,x:number)
  return box,function(id:string,label:string)
   local tier=L.Tier[id]
   View.icon(icon,id)
-  tag.TextColor3=color(tier);tag.Text=label.."  ·  "..L.Names[tier]
-  name.Text=items[id].Name;desc.Text=items[id].Description
+  tag.TextColor3=color(tier);I18n.set(tag, label.."  ·  "..L.Names[tier])
+  I18n.set(name, items[id].Name);I18n.set(desc, items[id].Description)
  end
 end
 function View.mount(gui:ScreenGui,state:Instance,panel:Frame)
@@ -181,7 +182,7 @@ function View.mount(gui:ScreenGui,state:Instance,panel:Frame)
    local cd=math.ceil(((nearest:GetAttribute("Ready") or 0)::number)-now)
    current(own,"Надето")
    found(id,if cd>0 then "КД "..cd.." с" else "Найдено")
-   swap.BackgroundColor3=color(L.Tier[id]);swap.Text=if phone then "Заменить" else "Заменить   [F]"
+   swap.BackgroundColor3=color(L.Tier[id]);I18n.set(swap, if phone then "Заменить" else "Заменить   [F]")
   end
   return untilEvent
  end

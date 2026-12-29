@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 -- One shared deck owns lightning, fire and eyes; only one can be open.
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
@@ -21,7 +22,7 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
  deck.Visible=false
  local title=View.label(deck,"Title",UDim2.new(),UDim2.new(),13)
  local dock=require(script.Parent.NagatoBookController).dock(panel,deck,title)
- title.Text="МОЛНИЯ"
+ I18n.set(title, "МОЛНИЯ")
  local buttons:{[string]:TextButton}={}
  local function held():boolean local c=player.Character;return c~=nil and c:GetAttribute("ChidoriHeld")==true end
  local function eyeRank():number
@@ -83,7 +84,7 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
    Icons.update(b,"Sasuke",id)
    local spell=Sasuke.Spells[id]
    local name=b:FindFirstChild("Name") :: TextLabel
-   name.Text=spell.name
+   I18n.set(name, spell.name)
    local reason=Controller.AbilityUnavailable(id);local remaining,duration=Controller.Cooldown(id)
    CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
    local cancelling=c~=nil and ((id=="ChidoriNagashi" and ((c:GetAttribute("NagashiUntil") or 0) :: number)>now)
@@ -99,14 +100,14 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
    View.skillState(b,active or cancelling or redirect or timer~=nil,aiming,false,0,disabled)
    local caption=b:FindFirstChild("Caption") :: TextLabel
    local action=if aiming then "Цель" elseif cancelling then "Стоп" elseif redirect then "Навести" elseif active then "Активен" else timer
-   caption.Text=action or (if cost>0 then tostring(cost) elseif disabled then "—" else "Готово")
+   I18n.set(caption, action or (if cost>0 then tostring(cost) elseif disabled then "—" else "Готово"))
    caption.TextColor3=if action then View.Gold else Color3.fromRGB(137,205,246)
    local status=b:FindFirstChild("Status") :: TextLabel
-   status.Text=if timer and preparing then "Подготовка · "..timer elseif aiming then "ЛКМ — цель" elseif reason then reason
+   I18n.set(status, if timer and preparing then "Подготовка · "..timer elseif aiming then "ЛКМ — цель" elseif reason then reason
     elseif cancelling then key.." — остановить" elseif redirect then key.." — сменить цель" elseif active then "Активен"
-    elseif timer then "Применить в течение "..timer elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..key
+    elseif timer then "Применить в течение "..timer elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..key)
    if tooltip.hovered(b) then
-    tooltip.show(b,key,name.Text,spell.description,if cost>0 then cost.." чакры" else "Без затрат",status.Text,id)
+    tooltip.show(b,key,I18n.source(name),spell.description,if cost>0 then cost.." чакры" else "Без затрат",I18n.source(status),id)
    end
   end
   dock(visible)
@@ -119,7 +120,7 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
    if open==family then Controller.CancelCloneCommand();hide()
    elseif not blocked() and not complete() and player:GetAttribute("HeroId")=="Sasuke" then
     Controller.CancelCloneCommand();open=family;deck.Visible=true;nextUpdate=0
-    title.Text=if family=="Eyes" then "ТЕХНИКИ ГЛАЗ" elseif family=="Fire" then "КАТОН" else "МОЛНИЯ"
+    I18n.set(title, if family=="Eyes" then "ТЕХНИКИ ГЛАЗ" elseif family=="Fire" then "КАТОН" else "МОЛНИЯ")
     player:SetAttribute("AbilityFamily",family)
     refresh()
    end

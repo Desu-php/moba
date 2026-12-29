@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 -- Only render local feedback. Attack orders, movement and skill assists
 -- all consume the same target, independent of this overlay's refresh rate.
 local Input = game:GetService("UserInputService")
@@ -107,8 +108,8 @@ local function reticle()
 		if not marked then seal(nil,0,Ink.paper,false,false) end
 		ring.Visible = at~=nil
 		status.Visible = message~=nil
-		if message and message~=status.Text then
-			status.Text = message
+		if message and message~=I18n.source(status) then
+			I18n.set(status, message)
 			local color = if message=="Сближение" then Ink.paper else Ink.blocked
 			status.TextColor3 = color
 			border.Color = color

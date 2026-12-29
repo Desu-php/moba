@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Players=game:GetService("Players")
 local RunService=game:GetService("RunService")
 local UserInput=game:GetService("UserInputService")
@@ -155,7 +156,7 @@ function HUD.Start()
  local function updateHeroName()
   local heroId=player:GetAttribute("HeroId")
   local selected=if typeof(heroId)=="string" then Heroes[heroId] else nil
-  hero.Text=if selected then selected.HUDName else "—"
+  I18n.set(hero, if heroId=="Guy" then "Гай" elseif selected then selected.Name:split(" ")[1] else "—")
  end
  player:GetAttributeChangedSignal("HeroId"):Connect(updateHeroName)
  updateHeroName()
@@ -241,7 +242,7 @@ function HUD.Start()
  local fields: {[string]: TextLabel}={}
  local function field(id: string,title: string,x: number,y: number,width: number)
   local caption=View.label(values,id.."Title",UDim2.fromOffset(width-43,20),UDim2.fromOffset(x,y),13)
-  caption.Text=title
+  I18n.set(caption, title)
   caption.TextColor3=soft
   caption.TextXAlignment=Enum.TextXAlignment.Left
   local value=numberLabel(values,id,x+width-63,y,63,20,14)
@@ -251,7 +252,7 @@ function HUD.Start()
  for i,pair in {{"Strength","Сила"},{"Agility","Ловкость"},{"Intelligence","Интеллект"}} do
   local badge=plate(values,pair[1],UDim2.fromOffset(100,47),UDim2.fromOffset((i-1)*110,0))
   local caption=View.label(badge,"Title",UDim2.fromOffset(100,20),UDim2.new(),12)
-  caption.Text=pair[2]
+  I18n.set(caption, pair[2])
   caption.TextColor3=soft
   local value=numberLabel(badge,"Value",0,19,100,23,17)
   value.TextColor3=paper
@@ -458,7 +459,7 @@ function HUD.Start()
     if typeof(readyAt)=="number" and typeof(expiresAt)=="number" and expiresAt>readyAt then
      local left=math.clamp(expiresAt-workspace:GetServerTimeNow(),0,expiresAt-readyAt)
      sageFill.Size=UDim2.fromScale(left/(expiresAt-readyAt),1)
-     sageText.Text=string.format("Природа   %.0fс",math.ceil(left))
+     I18n.set(sageText, string.format("Природа   %.0fс",math.ceil(left)))
     end
    end
    if foxTrack.Visible then
@@ -467,7 +468,7 @@ function HUD.Start()
     local value=if typeof(chakra)=="number" then chakra else 0
     local threshold=if typeof(limit)=="number" and limit>0 then limit else 900+100*math.max(1,number("Level"))
     foxFill.Size=UDim2.fromScale(math.clamp(value/threshold,0,1),1)
-    foxText.Text=string.format(if sageShown then "Курама %d/%d" else "Курама   %d / %d",math.floor(value),threshold)
+    I18n.set(foxText, string.format(if sageShown then "Курама %d/%d" else "Курама   %d / %d",math.floor(value),threshold))
    end
    xpFill.Size=UDim2.fromScale(if number("XPToNextLevel")==0 then 1 else math.clamp(number("CurrentXP")/number("XPToNextLevel"),0,1),1)
   end
@@ -488,7 +489,7 @@ function HUD.Start()
    defense.Text=shown("Defense","%.1f")
    speed.Text=shown("WalkSpeed","%.1f")
    if statsPanel.Visible then
-    heading.Text=hero.Text.."   ·   Уровень "..level.Text
+    I18n.set(heading, I18n.source(hero).."   ·   Уровень "..level.Text)
     kda.Text=string.format("K/D/A   %d / %d / %d      XP   %d / %d",number("TotalKills"),number("TotalDeaths"),
      number("Assists"),number("CurrentXP"),number("XPToNextLevel"))
     for _,id in {"Strength","Agility","Intelligence","Defense","WalkSpeed"} do fields[id].Text=shown(id,"%.1f") end
@@ -550,7 +551,7 @@ function HUD.Start()
    if index==1 then
     rarity.Visible=arenaMode and not touch
     rarity.TextColor3=slot.rim.Color
-    rarity.Text=if tier then string.rep("◆",tier).."  "..Loot.Names[tier] else "Артефакт"
+    I18n.set(rarity, if tier then string.rep("◆",tier).."  "..Loot.Names[tier] else "Артефакт")
    end
    slot.rim.Thickness=if aiming or arenaMode then 3 elseif touch then 1.5 else 1
    slot.count.Text=if id and Items.Items[id].Stack then "×"..number("Count_"..id) else ""
@@ -559,7 +560,7 @@ function HUD.Start()
    local passive=if id then Items.Items[id].PassiveCooldown else nil
 
    if not touch then
-    slot.name.Text=if id then (if Items.Items[id].Stack then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—"
+    I18n.set(slot.name, if id then (if Items.Items[id].Stack then "×"..number("Count_"..id).." " else "")..Items.Items[id].Name else "—")
    end
    local personal=if id and (spec or active or passive) then number("Ready_"..id) else 0
    local shared=if spec then number("NextThrow") else 0
@@ -572,27 +573,27 @@ function HUD.Start()
   if focus then
    hover.Size=UDim2.fromOffset(276,if arenaMode then 108 else 44)
    hover.Position=if touch then UDim2.new(.5,138,0,-10) else UDim2.new(1,0,0,-10)
-   hover.Text=if arenaMode then (if focus.id then Items.Items[focus.id].Name.."  ·  "..Loot.Names[Loot.Tier[focus.id]].."\n"..Items.Items[focus.id].Description else "Подойди к артефакту, чтобы подобрать") elseif not focus.id then "Лавка  [B]" else focus.name.Text.."\n"..(if focus.key.Visible then "Применить   ·   "..focus.key.Text else "В лавке   ·   ЛКМ")
+   I18n.set(hover, if arenaMode then (if focus.id then Items.Items[focus.id].Name.."  ·  "..Loot.Names[Loot.Tier[focus.id]].."\n"..Items.Items[focus.id].Description else "Подойди к артефакту, чтобы подобрать") elseif not focus.id then "Лавка  [B]" else I18n.source(focus.name).."\n"..(if focus.key.Visible then "Применить   ·   "..focus.key.Text else "В лавке   ·   ЛКМ"))
   end
-  points.Text=""
+  local notice = ""
   local kakashi=if player:GetAttribute("HeroId")=="Kakashi" then player.Character else nil
   if kakashi then
    local flags={}
    if kakashi:GetAttribute("KakashiEyeActive") then table.insert(flags,if kakashi:GetAttribute("KakashiMangekyoActive") then "Мангэкё · 12 чакры/с" else "Шаринган · 10 чакры/с") end
    if ((kakashi:GetAttribute("RaikiriUntil") or 0) :: number)>workspace:GetServerTimeNow() then table.insert(flags,if touch then "Райкири · атака" else "Райкири · ЛКМ") end
    if kakashi:GetAttribute("KakashiBuried") then table.insert(flags,if touch then "Под землёй · повтори для выхода" else "Под землёй · 2 — выйти") end
-   if #flags>0 then points.Text=table.concat(flags,"   /   ") end
+   if #flags>0 then notice = table.concat(flags,"   /   ") end
   end
   local targeting=Controller.SelectedAbility()
   local throw=ThrowInput.selected()
   if targeting then
-   points.Text=Controller.GetMessage()
+   notice = Controller.GetMessage()
   elseif model and model:GetAttribute("ObitoDimension") then
-   points.Text=if touch then "Камуи · выбери выход в книге" elseif player:GetAttribute("AbilityFamily")=="ObitoGroup" then "Книга Камуи  ·  E — выбрать выход" else "Камуи  ·  E — выбрать выход"
+   notice = if touch then "Камуи · выбери выход в книге" elseif player:GetAttribute("AbilityFamily")=="ObitoGroup" then "Книга Камуи  ·  E — выбрать выход" else "Камуи  ·  E — выбрать выход"
   elseif throw then
-   points.Text=Items.Items[throw].Name..(if touch then " · коснись цели" else " · ЛКМ — бросить · ПКМ — отмена")
+   notice = Items.Items[throw].Name..(if touch then " · коснись цели" else " · ЛКМ — бросить · ПКМ — отмена")
   end
-  if model and points.Text=="" then
+  if model and notice=="" then
    local flags={}
    for _,pair in timedEffects do
     local deadline=model:GetAttribute(pair[1])
@@ -601,12 +602,13 @@ function HUD.Start()
      if #flags==3 then break end
     end
    end
-   points.Text=table.concat(flags,"  ·  ")
+   notice = table.concat(flags,"  ·  ")
   end
   local reason=Controller.Rejection()
   points.TextColor3=if reason then Color3.fromRGB(255,150,110) else View.Gold
-  if reason then points.Text=reason end
-  points.Visible=points.Text~="" and not Touch.busy() and not statsPanel.Visible and (reason~=nil or not hover.Visible)
+  if reason then notice = reason end
+  I18n.set(points, notice)
+  points.Visible=notice~="" and not Touch.busy() and not statsPanel.Visible and (reason~=nil or not hover.Visible)
   if points.Visible then hover.Visible=false end
  end)
 end

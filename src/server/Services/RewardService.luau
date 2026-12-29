@@ -1,5 +1,6 @@
 --!strict
 local Metrics=require(script.Parent.SimulationMetrics)
+local Training = require(game:GetService("ReplicatedStorage").Shared.Game.TrainingRules)
 local Balance = require(game:GetService("ReplicatedStorage").Shared.Config.BalanceConfig)
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -78,7 +79,9 @@ local function death(event: Life.Death, heroKill: RemoteEvent, lastHitGold: Remo
   local attacker = if killer.userId then recipients[killer.userId] else nil
   local victim = if event.victimUserId then recipients[event.victimUserId] else nil
   local attackerName = if attacker then attacker.DisplayName else killer.sourceName or killer.teamId
-  Metrics.calls+=1; heroKill:FireAllClients(attackerName, killer.teamId, if victim then victim.DisplayName else event.model.Name, event.teamId, event.roundId)
+  Metrics.calls+=1
+  heroKill:FireAllClients(attackerName, killer.teamId, if victim then victim.DisplayName else event.model.Name,
+   event.teamId, event.roundId, bots ~= nil and killer.userId ~= nil and killer.userId <= Training.id(1), event.model:GetAttribute("TrainingBotId") ~= nil)
  end
  for id, grant in plan do
   local player = recipients[id]

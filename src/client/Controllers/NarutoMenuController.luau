@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Extras=require(game.ReplicatedStorage.Shared.Abilities.NarutoExtraCatalog)
 local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
@@ -33,12 +34,12 @@ local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
  tip.AnchorPoint=Vector2.new(.5,1);tip.Visible=false;View.round(tip,8);tip.BackgroundColor3=View.Ink;View.border(tip,View.Brass)
  local keys=View.label(tip,"Keys",UDim2.fromOffset(84,20),UDim2.fromOffset(8,5),14)
  keys.BackgroundTransparency=0;keys.BackgroundColor3=View.Card;keys.Font=Enum.Font.GothamBold
- keys.Text=Descriptions.CloneComboKeys;keys.TextColor3=View.Gold
+ I18n.set(keys, Descriptions.CloneComboKeys);keys.TextColor3=View.Gold
  local heading=View.label(tip,"Title",UDim2.fromOffset(186,20),UDim2.fromOffset(100,5),14)
  heading.TextXAlignment=Enum.TextXAlignment.Left;heading.Font=Enum.Font.GothamBold
- heading.Text="Клоны с Расенганом"
+ I18n.set(heading, "Клоны с Расенганом")
  local body=View.label(tip,"Steps",UDim2.fromOffset(278,34),UDim2.fromOffset(9,26),13)
- body.Text=Descriptions.CloneComboSteps;body.TextXAlignment=Enum.TextXAlignment.Left
+ I18n.set(body, Descriptions.CloneComboSteps);body.TextXAlignment=Enum.TextXAlignment.Left
  body.TextWrapped=true;body.TextTruncate=Enum.TextTruncate.None
  local remaining=12
  Rounds.Watch(function() remaining=12;tip.Visible=false end)
@@ -51,8 +52,8 @@ local function cloneTip(panel:Frame,deck:Frame,blocked:()->boolean)
    and ((state:GetAttribute("Rank_ShadowClones") or 0) :: number)>0
   tip.Visible=ready and not Touch.busy() and not prompt.Visible and not item.Visible and not deck.Visible and not blocked() and not Controller.SelectedAbility() and not Controller.Rejection() and Rounds.Accepts(Rounds.Current())
   if not tip.Visible then return end
-  keys.Text=if Touch.enabled() then "Комбо" else Descriptions.CloneComboKeys
-  body.Text=if Touch.enabled() then "Заряди Расенган, призови клонов и держи заряд до их появления." else Descriptions.CloneComboSteps
+  I18n.set(keys, if Touch.enabled() then "Комбо" else Descriptions.CloneComboKeys)
+  I18n.set(body, if Touch.enabled() then "Заряди Расенган, призови клонов и держи заряд до их появления." else Descriptions.CloneComboSteps)
   remaining-=dt
   if remaining<=0 then tip.Visible=false end
  end
@@ -103,7 +104,7 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
    table.insert(visible,b)
    Icons.update(b,"OrangeNinja",entry.id)
    b:SetAttribute("Command",entry.command);
-   (b:FindFirstChild("Name") :: TextLabel).Text=entry.name
+   I18n.set((b:FindFirstChild("Name") :: TextLabel), entry.name)
    local reason:string?;local remaining:number;local cost:number;local duration:number
    if entry.quick then reason,remaining,cost,duration=Controller.QuickStatus(entry.quick)
    else reason=Controller.AbilityUnavailable(entry.id);remaining,duration=Controller.Cooldown(entry.id);cost=Controller.Cost(entry.id) end
@@ -121,22 +122,22 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
    local action=if aiming then "Цель" elseif forming then "Зарядка" elseif charge then "Заряд" elseif active then "Активен"
     elseif entry.id=="KcmCancel" then "Выход" elseif entry.id=="ChakraCloakCancel" then "Снять"
     elseif entry.id=="PlanetaryRasenganAim" then "Навести" else nil
-   caption.Text=action or (if foxCost>0 then tostring(foxCost) elseif cost>0 then tostring(cost) elseif disabled then "—" else "Готово")
+   I18n.set(caption, action or (if foxCost>0 then tostring(foxCost) elseif cost>0 then tostring(cost) elseif disabled then "—" else "Готово"))
    caption.TextColor3=if action then View.Gold elseif foxCost>0 then Color3.fromRGB(255,170,86) else Color3.fromRGB(137,205,246)
    local status=b:FindFirstChild("Status") :: TextLabel
-   status.Text=if aiming then "ЛКМ — цель" elseif forming then "Подготовка" elseif charge then "Заряд в руке" elseif active then "Активен"
-    elseif reason then reason elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..entry.key
+   I18n.set(status, if aiming then "ЛКМ — цель" elseif forming then "Подготовка" elseif charge then "Заряд в руке" elseif active then "Активен"
+    elseif reason then reason elseif remaining>0 then "Перезарядка · "..math.ceil(remaining).." с" else "Нажмите "..entry.key)
    if tooltip.hovered(b) then
-    tooltip.show(b,entry.key,entry.name,Descriptions[entry.id] or entry.name,costText,status.Text,entry.id)
+    tooltip.show(b,entry.key,entry.name,Descriptions[entry.id] or entry.name,costText,I18n.source(status),entry.id)
    end
    if selected==entry.id then selectedVisible=true end
   end
   for key,b in buttons do if not shown[key] then b.Visible=false end end
   if selected and not selectedVisible then Controller.CancelCloneCommand() end
-  title.Text=Menu.Names[open]
-  if compact then title.Text=if not context.held then "РАСЕНГАНЫ  ·  Автоподготовка" elseif context.kcm then "РАСЕНГАНЫ  ·  KCM" else "РАСЕНГАНЫ  ·  Мудрец"
+  I18n.set(title, Menu.Names[open])
+  if compact then I18n.set(title, if not context.held then "РАСЕНГАНЫ  ·  Автоподготовка" elseif context.kcm then "РАСЕНГАНЫ  ·  KCM" else "РАСЕНГАНЫ  ·  Мудрец")
   elseif open==5 and context.kcm and context.kcmRank>=2 then
-   title.Text="КУРАМА  ·  H → ЛКМ для Бомбы хвостатого"
+   I18n.set(title, "КУРАМА  ·  H → ЛКМ для Бомбы хвостатого")
   end
   dock(visible)
  end

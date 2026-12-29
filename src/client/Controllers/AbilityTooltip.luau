@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Input = game:GetService("UserInputService")
 local Run = game:GetService("RunService")
 local View = require(script.Parent.MobaHUDView)
@@ -118,16 +119,16 @@ function Tooltip.new(panel: Frame, blocked: () -> boolean): Card
 	local function show(button: GuiButton, key: string, name: string, detail: string, expense: string?, state: string, id: string?)
 		anchor = button
 		badge.Text = key
-		title.Text = name
-		body.Text = detail
+		I18n.set(title, name)
+		I18n.set(body, detail)
 		body.Visible = detail ~= ""
 		local targeted = id and Targeting.IsTargeted(id)
 		local cost = if expense == "0 маны" or expense == "0 чакры" then "Без затрат" else expense
 		local aim = if targeted and id then "ЛКМ · " .. Targeting.Caption(id) else ""
-		info.Text = if not cost then state .. " книгу" elseif aim == "" then cost else cost .. "    " .. aim
+		I18n.set(info, if not cost then state .. " книгу" elseif aim == "" then cost else cost .. "    " .. aim)
 		status.Visible = cost ~= nil and state ~= "" and state ~= "Готово" and state ~= "Сразу"
 			and state ~= "Нажмите " .. key and not (targeted and state:sub(1, #"ЛКМ") == "ЛКМ")
-		status.Text = state
+		I18n.set(status, state)
 		place(button)
 		card.Visible = true
 	end

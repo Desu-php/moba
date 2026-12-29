@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 -- Use the current book's resolver for quick casts too, including live changes
 -- to a charge, command or form. No shortcut owns its own cooldown or cast.
 local player=game:GetService("Players").LocalPlayer
@@ -97,7 +98,7 @@ function Bar.mount(panel:Frame,stats:Frame)
 			local choices,book=binding.resolve()
 			if not book or #choices==0 then continue end
 			local group=button:GetAttribute("SkillIndex") :: number
-			local title=(button:FindFirstChild("Name") :: TextLabel).Text
+			local title=I18n.source(button:FindFirstChild("Name") :: TextLabel)
 			local entries:{{id:string,name:string,level:number?}}={}
 			for _,choice in choices do
 				local id=choice.id

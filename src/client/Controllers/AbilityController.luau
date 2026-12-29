@@ -816,7 +816,7 @@ function Controller.GetFormStatus(): string
  end
  if model:GetAttribute("SagePhase")=="Active" then
   local remaining=math.max(0,((model:GetAttribute("SageExpiresAt") or now) :: number)-now)
-  table.insert(layers,string.format("%s %.0fс",if model:GetAttribute("SageTechniquesReady")==true then "Мудрец" else "Бонусы мудреца",remaining))
+  table.insert(layers,string.format(if model:GetAttribute("SageTechniquesReady")==true then "Мудрец %.0f с" else "Бонусы мудреца %.0f с",remaining))
  elseif model:GetAttribute("SagePhase")=="Preparing" then table.insert(layers,"Сбор природной энергии") end
  return table.concat(layers," • ")
 end

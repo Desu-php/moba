@@ -58,6 +58,7 @@ function Portraits.health(hp: number, maxHP: number): (number, number, number)
 end
 
 function Portraits.mount(toggle: (Model) -> ())
+	local I18n = require(script.Parent.Parent.Localization)
 	local input = game:GetService("UserInputService")
 	local players = game:GetService("Players")
 	local player = players.LocalPlayer
@@ -314,13 +315,13 @@ function Portraits.mount(toggle: (Model) -> ())
 			local wild = Forest[model:GetAttribute("ForestKind") :: string]
 			if hero and id then
 				if painted ~= id then paint(art,id); painted = id end
-				title.Text = hero.Name:split(" · ")[1]
+				I18n.set(title, hero.Name:split(" · ")[1])
 			elseif typeof(guard) == "string" then
-				title.Text = guard
+				I18n.set(title, guard)
 			elseif wild then
-				title.Text = if model:GetAttribute("PackSlot") == 1 then wild.name else wild.young or wild.name
+				I18n.set(title, if model:GetAttribute("PackSlot") == 1 then wild.name else wild.young or wild.name)
 			else
-				title.Text = names[kind] or "Цель"
+				I18n.set(title, names[kind] or "Цель")
 			end
 			art.Visible, mark.Visible = hero ~= nil, hero == nil
 			local stats = if user then user:FindFirstChild("HeroState") elseif source:GetAttribute("TrainingBotId") then source else nil

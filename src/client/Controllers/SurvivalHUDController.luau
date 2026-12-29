@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Players=game:GetService("Players")
 local RS=game:GetService("ReplicatedStorage")
 local RunService=game:GetService("RunService")
@@ -134,7 +135,7 @@ function HUD.Start()
 			end
 		end)
 		local kill = state:WaitForChild("HeroKill") :: RemoteEvent
-		kill.OnClientEvent:Connect(function(attacker: string, attackerTeam: string, victim: string, victimTeam: string, epoch: number)
+		kill.OnClientEvent:Connect(function(attacker: string, attackerTeam: string, victim: string, victimTeam: string, epoch: number, attackerBot:boolean?, victimBot:boolean?)
 			if not Rounds.Accepts(epoch) then return end
 			if #rows >= 3 then
 				rows[1].frame:Destroy()
@@ -145,11 +146,13 @@ function HUD.Start()
 			row.BackgroundTransparency = 0.25
 			row.LayoutOrder = serial
 			local left = View.label(row, "Killer", UDim2.new(.5, -16, 1, 0), UDim2.fromOffset(4, 0), 14)
-			left.Text, left.TextColor3, left.TextXAlignment = attacker, teamColor(attackerTeam), Enum.TextXAlignment.Right
+			I18n.set(left, if attackerBot then attacker else "{player}", attacker)
+			left.TextColor3, left.TextXAlignment = teamColor(attackerTeam), Enum.TextXAlignment.Right
 			local icon = View.label(row, "Kill", UDim2.fromOffset(24, 24), UDim2.new(.5, -12, 0, 0), 16)
 			icon.Text = "⚔"
 			local right = View.label(row, "Victim", UDim2.new(.5, -16, 1, 0), UDim2.new(.5, 12, 0, 0), 14)
-			right.Text, right.TextColor3, right.TextXAlignment = victim, teamColor(victimTeam), Enum.TextXAlignment.Left
+			I18n.set(right, if victimBot then victim else "{player}", victim)
+			right.TextColor3, right.TextXAlignment = teamColor(victimTeam), Enum.TextXAlignment.Left
 			table.insert(rows,{frame=row,expires=workspace:GetServerTimeNow()+5})
 		end)
 		local arenaHUD=require(script.Parent.ArenaHUD).mount(state)
@@ -172,7 +175,7 @@ function HUD.Start()
 			local waiting=typeof(returnAt)=="number" and returnAt>now
 			panel.Visible=not arena
 			status.Visible=not arena
-			if not arena and waiting then status.Text="Ждём возвращения игрока  ·  "..math.ceil((returnAt :: number)-now).." с" end
+			if not arena and waiting then I18n.set(status, "Ждём возвращения игрока  ·  "..math.ceil((returnAt :: number)-now).." с") end
 			if arena then return end
 			local start=state:GetAttribute("StartedAt")
 			local elapsed=if typeof(start)=="number" and start>0 then math.max(0,now-start) else 0
@@ -226,10 +229,10 @@ function HUD.Start()
 						then tostring(math.max(0, math.ceil(respawnAt - now))) else "×"
 				end
 			end
-			if not waiting then status.Text=if player:GetAttribute("Spectating")==true then "Наблюдение" else "" end
+			if not waiting then I18n.set(status, if player:GetAttribute("Spectating")==true then "Наблюдение" else "") end
 			local siege = state:GetAttribute("CoreDamageMultiplier")
 			if phase == "InProgress" and status.Text == "" and typeof(siege) == "number" and siege > 1 then
-				status.Text = string.format("Урон по базе ×%g", siege)
+				I18n.set(status, string.format("Урон по базе ×%g", siege))
 			end
 		end)
 		local shots=state:WaitForChild("MinionShot") :: UnreliableRemoteEvent

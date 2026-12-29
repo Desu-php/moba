@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
@@ -110,7 +111,8 @@ local function seal(parent: Instance, gui: ScreenGui, id: string, pad: Config.Pa
 	local mode, heading, compact = captions(pad)
 	local function line(name: string, label: string, y: number, h: number, tint: Color3, maxSize: number)
 		local t = View.label(panel,name,scale(.92,h),scale(.04,y),maxSize)
-		t.Text, t.Font, t.TextColor3 = label,Enum.Font.GothamBold,tint
+		I18n.set(t, label)
+		t.Font, t.TextColor3 = Enum.Font.GothamBold,tint
 		View.fit(t,maxSize)
 		return t
 	end
@@ -261,7 +263,7 @@ function Lobby.Start()
 		if rejoin.Visible then
 			local mode = if player:GetAttribute("RejoinMode")=="Arena" then "Арена" else "Долина"
 			rejoin.Active = not player:GetAttribute("RejoinBusy")
-			rejoin.Text = if rejoin.Active then "Вернуться в матч  ·  "..mode.."  ·  "..left.." с" else "Подключение…"
+			I18n.set(rejoin, if rejoin.Active then "Вернуться в матч  ·  "..mode.."  ·  "..left.." с" else "Подключение…")
 		end
 		local suggested = player:GetAttribute("SuggestedMode")
 		local hint = if player:GetAttribute("QueueMessage") then tostring(player:GetAttribute("QueueMessage"))
@@ -270,8 +272,9 @@ function Lobby.Start()
 			elseif suggested=="Arena" then "Арена шиноби  ·  оранжевые круги справа"
 			elseif suggested=="SingleLane" then "Долина Завершения  ·  бирюзовые круги слева"
 			else "Войди в круг, чтобы найти матч"
-		if text.Text ~= hint then
-			text.Text, trim.Color = hint,if closest then closest.color else View.Brass
+		if I18n.source(text) ~= hint then
+			I18n.set(text, hint)
+			trim.Color = if closest then closest.color else View.Brass
 		end
 	end
 	local function show()

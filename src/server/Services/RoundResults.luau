@@ -35,7 +35,7 @@ function Results.publish(folder: Folder, winner: string?, reason: string)
 	local rows = Instance.new("Folder")
 	rows.Name = "Results"
 	local members = Teams.Roster().members
-	local function row(id: number, name: string, hero: string, team: string, data: any, gold: number, rank: number?, dealt: number?)
+	local function row(id: number, name: string, hero: string, team: string, data: any, gold: number, rank: number?, dealt: number?, departed: boolean?)
 		local item = Instance.new("Folder")
 		item.Name = tostring(id)
 		item:SetAttribute("UserId",id)
@@ -52,6 +52,7 @@ function Results.publish(folder: Folder, winner: string?, reason: string)
 		item:SetAttribute("Rank",rank)
 		item:SetAttribute("Won",team == winner)
 		item:SetAttribute("Bot",members[id] == nil)
+		item:SetAttribute("Departed",departed == true)
 		item.Parent = rows
 	end
 	if reason ~= "Cancelled" then
@@ -59,8 +60,8 @@ function Results.publish(folder: Folder, winner: string?, reason: string)
 			local standings = Arena.standings()
 			folder:SetAttribute("Standings",standings)
 			for rank, r in Http:JSONDecode(standings) do
-				row(r.id,if r.departed then r.name.." · вышел" else r.name,r.hero,ArenaRules.team(r.id),
-					{TotalKills=r.k,TotalDeaths=r.d,Assists=r.a,Level=30},0,rank,r.damage)
+				row(r.id,r.name,r.hero,ArenaRules.team(r.id),
+					{TotalKills=r.k,TotalDeaths=r.d,Assists=r.a,Level=30},0,rank,r.damage,r.departed)
 			end
 		else
 			for id, member in members do

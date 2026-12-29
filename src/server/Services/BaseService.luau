@@ -49,7 +49,7 @@ function BaseService.Start(map: Folder, roundId: number?)
 		table.insert(boards, billboard)
 		local label = Instance.new("TextLabel"); label.Size = UDim2.fromScale(1, 0.65)
 		label.BackgroundTransparency = 1; label.TextColor3 = Color3.new(1, 1, 1); label.TextStrokeTransparency = 0.4
-		label.TextSize = 16; label.Font = Enum.Font.GothamBold; label.Parent = billboard
+		label.TextSize = 16; label.Font = Enum.Font.GothamBold; label.Text = ""; label:AddTag("LocalizedSign"); label.Parent = billboard
 		local track = Instance.new("Frame"); track.Size = UDim2.fromScale(1, 0.2); track.Position = UDim2.fromScale(0, 0.75)
 		track.BackgroundColor3 = Color3.fromRGB(30, 32, 40); track.BorderSizePixel = 0; track.Parent = billboard
 		local fill = Instance.new("Frame"); fill.BackgroundColor3 = definition.Color; fill.BorderSizePixel = 0; fill.Parent = track
@@ -57,8 +57,8 @@ function BaseService.Start(map: Folder, roundId: number?)
 			if currentRound ~= epoch or bases[definition.Id] ~= base then return end
 			model:SetAttribute("MaxHealth", humanoid.MaxHealth); model:SetAttribute("CurrentHealth", humanoid.Health)
 			local title = model:GetAttribute("StructureTitle")
-			label.Text = (if typeof(title)=="string" then title else definition.Id .. " CORE") .. "  " .. math.ceil(humanoid.Health) .. "/" .. humanoid.MaxHealth .. "\n"
-				.. (if model:GetAttribute("ProtectedByTowers") == true then "Защищена башнями" else "База уязвима")
+			label:SetAttribute("Caption", (if typeof(title)=="string" then title else definition.Id .. " CORE") .. "  " .. math.ceil(humanoid.Health) .. "/" .. humanoid.MaxHealth .. "\n"
+				.. (if model:GetAttribute("ProtectedByTowers") == true then "Защищена башнями" else "База уязвима"))
 			fill.Size = UDim2.fromScale(math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1), 1)
 			if humanoid.Health <= 0 and not base.destroyed then
 				base.destroyed = true; model:SetAttribute("IsDestroyed", true)

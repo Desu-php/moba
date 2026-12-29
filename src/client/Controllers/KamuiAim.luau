@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local HeroViews = require(script.Parent.HeroViews)
 local BodyPick = require(script.Parent.AbilityBodyPick)
 local NpcViews = require(script.Parent.NpcViews)
@@ -57,7 +58,7 @@ local function markers(entry: Vector3)
 	caption.Size, caption.BackgroundTransparency = UDim2.fromOffset(50,19), .12
 	caption.BackgroundColor3 = Color3.fromRGB(24,31,44)
 	caption.TextColor3, caption.Font, caption.TextSize = gold, Enum.Font.GothamBold, 12
-	caption.Text = "Вход"
+	I18n.set(caption, "Вход")
 	caption.Parent = start
 	Instance.new("UICorner",caption).CornerRadius = UDim.new(0,5)
 	local cursor, rim = disc(group, "Landing", green)

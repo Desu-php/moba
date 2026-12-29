@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local View = {}
 View.Background = Color3.fromRGB(20, 24, 29)
 View.Card = Color3.fromRGB(35, 41, 47)
@@ -149,7 +150,7 @@ function View.skillState(button: TextButton, active: boolean, selected: boolean,
 	local hint = button:FindFirstChild("Hint") :: TextLabel
 	local action = button:GetAttribute("ActionHint")
 	hint.Visible = typeof(action) == "string"
-	hint.Text = if typeof(action) == "string" then action else ""
+	I18n.set(hint, if typeof(action) == "string" then action else "")
 end
 
 -- Secondary seals share the art and input state with the main row. Put

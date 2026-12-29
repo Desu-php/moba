@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Players = game:GetService("Players")
 local Storage = game:GetService("ReplicatedStorage")
 local Input = game:GetService("UserInputService")
@@ -30,13 +31,25 @@ local messages: {[string]: string} = {
  Dead="Герой должен быть жив", Busy="Подожди завершения операции",
 }
 
--- Luau's string.lower handles ASCII only. The catalogue is in Russian.
+-- Fold Latin and Cyrillic text for case- and accent-insensitive searches.
 local function fold(text: string): string
  local chars = {}
+ local accents = {"aàáâãäåąăạảấầẩẫậắằẳẵặ","cçćč","dđ","eèéêëęẹẻẽếềểễệ","gğ","iìíîïıịỉĩ","lł","nñń","oòóôõöøơọỏốồổỗộớờởỡợ","sśş","uùúûüưụủũứừửữự","yýÿỳỵỷỹ","zżź"}
  for _, cp in utf8.codes(text) do
   if cp >= 0x410 and cp <= 0x42F then cp += 32 end
   if cp == 0x401 or cp == 0x451 then cp = 0x435 end
-  table.insert(chars, utf8.char(cp))
+  if cp>=192 and cp<=222 and cp~=215 then cp+=32 end
+  if cp==304 then cp=105 end
+  if (cp>=0x100 and cp<=0x137 or cp>=0x14A and cp<=0x177 or cp>=0x1EA0 and cp<=0x1EF9) and cp%2==0 then cp+=1 end
+  if (cp>=0x139 and cp<=0x148 or cp>=0x179 and cp<=0x17E) and cp%2==1 then cp+=1 end
+  if cp==0x1A0 or cp==0x1AF then cp+=1 end
+  local char = utf8.char(cp)
+  if cp>127 and cp<0x2000 then
+   for _, group in accents do
+    if group:find(char,1,true) then char=group:sub(1,1);break end
+   end
+  end
+  table.insert(chars,char)
  end
  return string.lower(table.concat(chars))
 end
@@ -44,7 +57,7 @@ end
 local function button(parent: Instance, name: string, caption: string): TextButton
  local b = Instance.new("TextButton")
  b.Name = name
- b.Text = caption
+ I18n.set(b, caption)
  b.Font = Enum.Font.GothamMedium
  b.TextSize = 13
  b.TextColor3 = paper
@@ -110,7 +123,7 @@ function HUD.Start()
   end
   local function label(parent: Instance, name: string, caption: string, size: number): TextLabel
    local l = View.label(parent, name, UDim2.new(), UDim2.new(), size)
-   l.Text = caption
+   I18n.set(l, caption)
    l.TextTruncate = Enum.TextTruncate.None
    l.TextXAlignment = Enum.TextXAlignment.Left
    return l
@@ -129,7 +142,7 @@ function HUD.Start()
   close.TextSize = 22
   local search = Instance.new("TextBox")
   search.Name = "Search"
-  search.PlaceholderText = "Поиск по названию или бонусу"
+  I18n.set(search, "Поиск по названию или бонусу")
   search.Text = ""
   search.ClearTextOnFocus = false
   search.Font = Enum.Font.GothamMedium
@@ -145,7 +158,7 @@ function HUD.Start()
   local guidePage, catalogPage, bagPage = "Для героя","Каталог","Инвентарь"
   local sections = {guidePage,catalogPage,bagPage}
   for _,key in sections do tabs[key] = button(panel,key,key) end
-  tabs[guidePage].Text = "Сборки"
+  I18n.set(tabs[guidePage], "Сборки")
   local filters: {[string]: TextButton} = {}
   local rail = scroll(panel,"Categories",3)
   rail.Visible = false
@@ -252,7 +265,7 @@ function HUD.Start()
   local quick = QuickShop.new(gui,function() HUD.OpenFromHUD:Fire() end,function(id)
    if not shade.Visible then trade(id,false) end
   end)
-  local tiles: {[string]: {button: TextButton, cost: TextLabel, art: Frame, badge: TextLabel, caption: TextLabel, rim: UIStroke, search: string}} = {}
+  local tiles: {[string]: {button: TextButton, cost: TextLabel, art: Frame, badge: TextLabel, caption: TextLabel, rim: UIStroke, keywords: string, search: string}} = {}
   -- Limit live artwork to the viewport and one extra row on either side.
   local queued=false
   local function scheduleArt()
@@ -284,7 +297,7 @@ function HUD.Start()
    expanded = false
    table.clear(history)
    list.CanvasPosition = Vector2.zero
-   status.Text = ""
+   I18n.set(status, "")
    refresh()
   end,function()
    expanded = not expanded
@@ -329,11 +342,11 @@ function HUD.Start()
    end
    local rim = View.rim(tile,gold,1.6)
    rim.Enabled = false
-   tiles[id] = {button=tile,cost=cost,art=art,badge=badge,caption=caption,rim=rim,search=fold(keywords)}
+   tiles[id] = {button=tile,cost=cost,art=art,badge=badge,caption=caption,rim=rim,keywords=keywords,search=fold(keywords.." "..I18n.text(keywords))}
    tile.Activated:Connect(function()
     table.clear(history)
     selected = id
-    status.Text = ""
+    I18n.set(status, "")
     refresh()
    end)
   end
@@ -360,7 +373,7 @@ function HUD.Start()
    place(title,if touch then math.ceil(182/scale.Scale) else 14,8,176,34)
    place(balanceLabel,w-177,8,if touch then 114 else 121,34)
    place(close,if touch then w-50 else w-49,6,if touch then 44 else 38,if touch then 42 else 38)
-   search.PlaceholderText = if touch then "Найти предмет" else "Поиск по названию или бонусу"
+   I18n.set(search, if touch then "Найти предмет" else "Поиск по названию или бонусу")
    if touch then
     -- Leave the top-left corner free for Roblox menu and chat buttons.
     local left = title.Position.X.Offset+(if title.Visible then 188 else 0)
@@ -466,12 +479,12 @@ function HUD.Start()
      quick.dock.Visible = false
      return
     end
-    quick.show(balance,Suggestions.offers(owned,balance,if build then Suggestions.path(owned,build) else {},priority),pending ~= nil,status.Text,status.TextColor3)
+    quick.show(balance,Suggestions.offers(owned,balance,if build then Suggestions.path(owned,build) else {},priority),pending ~= nil,I18n.source(status),status.TextColor3)
     return
    end
    local health = amount("CurrentHealth")
    onBase = inBase()
-   balanceLabel.Text = tostring(balance).." зол."
+   I18n.set(balanceLabel, tostring(balance).." зол.")
    local guide = section == guidePage and build ~= nil
    local bag = section == bagPage
    local mobile = Input.PreferredInput == Enum.PreferredInput.Touch
@@ -497,7 +510,7 @@ function HUD.Start()
     tab.BackgroundColor3 = if active then gold else View.Card
     tab.TextColor3 = if active then ink else muted
    end
-   tabs[bagPage].Text = string.format("Инвентарь %d/%d",count,Items.Slots)
+   I18n.set(tabs[bagPage], string.format("Инвентарь %d/%d",count,Items.Slots))
    local filter = group
    local query = fold(search.Text)
    local now = workspace:GetServerTimeNow()
@@ -531,25 +544,27 @@ function HUD.Start()
     local side = if compactTiles then math.min(width-4,tileHeight-22,48) else 38
     tile.art.Size = UDim2.fromOffset(side,side)
     tile.cost.Position = UDim2.fromOffset(0,tileHeight-18)
-    tile.badge.Text = if done and not compactTiles then "✓" elseif priority==id then "★" elseif badge~="" then badge elseif item.ActiveCooldown then "◆" elseif item.PassiveCooldown then "◇" else ""
+    I18n.set(tile.badge, if done and not compactTiles then "✓" elseif priority==id then "★" elseif badge~="" then badge elseif item.ActiveCooldown then "◆" elseif item.PassiveCooldown then "◇" else "")
     tile.badge.Visible = tile.badge.Text ~= ""
     tile.badge.TextColor3 = if done or nextItem then View.Ink else gold
     tile.badge.BackgroundColor3 = if done then green elseif nextItem then gold else View.Ink
     tile.badge.BackgroundTransparency = if guide then 0 else 1
     if reason then reasons[id] = reason end
     first = first or id
+    local costText
     if bag then
-     tile.cost.Text = tostring(Rules.saleValue(id,amount("RefundUntil_"..id),now)).." зол."
+     costText = tostring(Rules.saleValue(id,amount("RefundUntil_"..id),now)).." зол."
     elseif not item.Permanent and not onBase then
-     tile.cost.Text = "На базе · "..item.Cost
+     costText = "На базе · "..item.Cost
     elseif done then
-     tile.cost.Text = if compactTiles then "✓" elseif owned[id] then "Куплено" else "Улучшено"
+     costText = if compactTiles then "✓" elseif owned[id] then "Куплено" else "Улучшено"
     elseif owned[id] and not item.Stack then
-     tile.cost.Text = "В инвентаре"
+     costText = "В инвентаре"
     else
-     tile.cost.Text = tostring(Rules.purchaseCost(owned,id))..(if guide then "" else " зол.")
+     costText = tostring(Rules.purchaseCost(owned,id))..(if guide then "" else " зол.")
     end
-    if item.Stack and (bag or onBase) then tile.cost.Text ..= " · ×"..amount("Count_"..id) end
+    if item.Stack and (bag or onBase) then costText ..= " · ×"..amount("Count_"..id) end
+    I18n.set(tile.cost, costText)
     tile.button:SetAttribute("Upgraded",guide and upgraded[id] ~= nil and not owned[id])
     tile.cost.TextColor3 = if not bag and not item.Permanent and not onBase then muted
      elseif not bag and (owned[id] or (guide and upgraded[id])) then green else gold
@@ -563,13 +578,13 @@ function HUD.Start()
     local progress = Suggestions.progress(owned,build.Items,upgraded)
     nextBuy = progress.nextBuy
     if summary.Visible then
-     summary.Text = build.Description
+     I18n.set(summary, build.Description)
      local bounds = Text:GetTextSize(summary.Text,summary.TextSize,summary.Font,Vector2.new(listWidth-14,1000))
      y = bounds.Y+8
      place(summary,2,0,listWidth-10,y)
     end
-    core.Text = (if listWidth < 355 then "СБОРКА" else "ПОРЯДОК ПОКУПКИ").."  "..progress.completed.."/"..#build.Items
-    due.Text = if progress.remaining == 0 then "Собрано ✓" else "Осталось "..progress.remaining..(if compactTiles then "" else " из "..progress.total.." зол.")
+    I18n.set(core, (if listWidth < 355 then "СБОРКА" else "ПОРЯДОК ПОКУПКИ").."  "..progress.completed.."/"..#build.Items)
+    I18n.set(due, if progress.remaining == 0 then "Собрано ✓" else "Осталось "..progress.remaining..(if compactTiles then "" else " из "..progress.total.." зол."))
     due.TextColor3 = if progress.remaining == 0 then green else gold
     heading(core)
     due.Position,due.Size = core.Position,core.Size
@@ -578,7 +593,7 @@ function HUD.Start()
     end
     heading(upgrades)
     hasUpgrades=true
-    upgrades.Text="ПОЗДНЯЯ ИГРА"
+    I18n.set(upgrades, "ПОЗДНЯЯ ИГРА")
     if progress.completed==#build.Items then nextBuy=Suggestions.progress(owned,build.Late,upgraded).nextBuy end
     for _,id in build.Late do
      if not reasons[id] then show(id,"",Items.advice(id)) end
@@ -614,32 +629,32 @@ function HUD.Start()
    end
    for id,tile in tiles do tile.button.BackgroundColor3 = if selected == id then selectedColor else View.Card end
    empty.Visible = first == nil
-   empty.Text = if bag and count == 0 then "Инвентарь пуст" else "Предметы не найдены"
+   I18n.set(empty, if bag and count == 0 then "Инвентарь пуст" else "Предметы не найдены")
    detail.Visible = selected ~= nil
    comparison.Visible=not bag and selected~=nil and status.Text==""
    if not selected then return end
    local id = selected :: string
-   if comparison.Visible then comparison.Text=preview(hero,amount("Level"),owned,id) end
+   if comparison.Visible then I18n.set(comparison, preview(hero,amount("Level"),owned,id)) end
    local item = Items.Items[id]
    showArt(portrait,id)
    back.Visible = #history > 0
    name.Size = UDim2.new(1,if back.Visible then -147 else -81,0,36)
    name.TextSize = if back.Visible then (if touch then 12 else 14) elseif touch then 14 else 16
-   name.Text = item.Name
-   description.Text = item.Description
+   I18n.set(name, item.Name)
+   I18n.set(description, item.Description)
    local base = if item.Recipe and #item.Recipe == 1 then Items.Items[item.Recipe[1]] else nil
-   if base then description.Text = base.Description.."\n"..item.Description end
+   if base then I18n.set(description, base.Description.."\n"..item.Description) end
    local deadline = amount("RefundUntil_"..id)
    local cost = Rules.purchaseCost(owned,id)
    local room = Rules.hasRoom(owned,id)
    local fullHealth = item.Heal ~= nil and health >= (amount("MaxHealth"))
    quote = Rules.saleValue(id,deadline,now)
    local finished = owned[id] or (guide and upgraded[id] ~= nil)
-   price.Text = if cost < item.Cost and not finished and not bag
+   I18n.set(price, if cost < item.Cost and not finished and not bag
     then string.format("Осталось %d из %d зол.",cost,item.Cost)
-    else tostring(item.Cost).." зол."
+    else tostring(item.Cost).." зол.")
    recipeTitle.Visible = not bag and item.Recipe ~= nil and (not touch or detail.Size.Y.Offset >= 320)
-   recipeTitle.Text = if finished then "Компоненты" elseif touch then "Компоненты  ·  Нажми на цену" elseif Input.MouseEnabled then "Состав    ·    Покупка по ПКМ или по цене" else "Состав    ·    Нажми на цену для покупки"
+   I18n.set(recipeTitle, if finished then "Компоненты" elseif touch then "Компоненты  ·  Нажми на цену" elseif Input.MouseEnabled then "Состав    ·    Покупка по ПКМ или по цене" else "Состав    ·    Нажми на цену для покупки")
    if touch then
     local bottom = if recipeTitle.Visible then recipeTitle.Position.Y.Offset elseif not bag and item.Recipe then parts[1].card.Position.Y.Offset else pin.Position.Y.Offset
     place(info,12,61,detail.Size.X.Offset-20,bottom-65)
@@ -661,7 +676,7 @@ function HUD.Start()
      local roomForPart = Rules.hasRoom(owned,partId)
      local available = not finished and not paid and roomForPart and balance >= amountDue and not pending
      showArt(part.art,partId)
-     part.caption.Text = component.Name
+     I18n.set(part.caption, component.Name)
      part.caption.TextColor3 = if paid then green else paper
      local buy = part.buy
      buy.Active = available == true
@@ -669,32 +684,32 @@ function HUD.Start()
      buy.BackgroundColor3 = if buy.Active then gold elseif paid then Color3.fromRGB(25,59,49) else Color3.fromRGB(41,48,56)
      buy.TextColor3 = if buy.Active then ink elseif paid then green else muted
      buy.TextScaled=stride<116
-     buy.Text = if paid then "✓ Куплено" elseif finished then "В составе"
-      elseif not roomForPart then "Нет места" else (if buy.Active then "Купить · " else "")..amountDue.." зол."
+     I18n.set(buy, if paid then "✓ Куплено" elseif finished then "В составе"
+      elseif not roomForPart then "Нет места" else (if buy.Active then "Купить · " else "")..amountDue.." зол.")
     end
    end
    if bag then
     local remaining = math.ceil(deadline-now)
-    note.Text = (if item.Stack then "За 1 шт. · " else "")..(if remaining > 0 then "Полный возврат ещё "..remaining.." с" else "Возврат 50% стоимости")
-    action.Text = (if item.Stack then "Продать 1 шт. за " else "Продать за ")..quote.." зол."
+    I18n.set(note, (if item.Stack then "За 1 шт. · " else "")..(if remaining > 0 then "Полный возврат ещё "..remaining.." с" else "Возврат 50% стоимости"))
+    I18n.set(action, (if item.Stack then "Продать 1 шт. за " else "Продать за ")..quote.." зол.")
     action.Active = pending == nil and balance + quote <= Config.MaxGold
-    if balance + quote > Config.MaxGold then action.Text = "Кошелёк заполнен" end
+    if balance + quote > Config.MaxGold then I18n.set(action, "Кошелёк заполнен") end
    else
-    note.Text = if guide then reasons[id] or "" elseif group == "Маг. урон" and Items.MagicHints[id] then Items.MagicHints[id] elseif item.Lore then item.Lore else ""
-    if item.Stack then note.Text = string.format("КД %g с · В ячейке %d/%d",item.ActiveCooldown or (item.Throw :: any).Cooldown,amount("Count_"..id),Items.StackLimit) end
+    I18n.set(note, if guide then reasons[id] or "" elseif group == "Маг. урон" and Items.MagicHints[id] then Items.MagicHints[id] elseif item.Lore then item.Lore else "")
+    if item.Stack then I18n.set(note, string.format("КД %g с · В ячейке %d/%d",item.ActiveCooldown or (item.Throw :: any).Cooldown,amount("Count_"..id),Items.StackLimit)) end
     local stackFull = item.Stack ~= nil and amount("Count_"..id)>=Items.StackLimit
     action.Active = not stackFull and pending == nil and (item.Stack ~= nil or not owned[id]) and room and not fullHealth and balance >= cost
-    action.Text = if stackFull then "В ячейке уже "..Items.StackLimit.." шт." elseif owned[id] and not item.Stack then "В инвентаре" elseif not room then "Нет места в инвентаре"
+    I18n.set(action, if stackFull then "В ячейке уже "..Items.StackLimit.." шт." elseif owned[id] and not item.Stack then "В инвентаре" elseif not room then "Нет места в инвентаре"
      elseif fullHealth then "Здоровье полное" elseif balance < cost then "Не хватает "..(cost-balance).." зол."
-     else (if cost < item.Cost then "Собрать за " else "Купить за ")..cost.." зол."
+     else (if cost < item.Cost then "Собрать за " else "Купить за ")..cost.." зол.")
    end
    if guide and upgraded[id] and not owned[id] then
     action.Active = false
-    action.Text = "Уже улучшено"
-    note.Text = "В инвентаре есть улучшение «"..Items.Items[upgraded[id]].Name.."»."
+    I18n.set(action, "Уже улучшено")
+    I18n.set(note, "В инвентаре есть улучшение «"..Items.Items[upgraded[id]].Name.."».")
    end
    if not bag and not item.Permanent and not onBase then
-    action.Text = "Только на своей базе"
+    I18n.set(action, "Только на своей базе")
     action.Active = false
    end
    if touch then
@@ -707,7 +722,7 @@ function HUD.Start()
     end
    end
    pin.Visible = not bag and item.Permanent and not owned[id] and not upgraded[id]
-   pin.Text = if priority == id then "Снять ★" else "В приоритет"
+   I18n.set(pin, if priority == id then "Снять ★" else "В приоритет")
    pin.BackgroundColor3 = if priority == id then gold else View.Ink
    pin.TextColor3 = if priority == id then View.Ink else gold
    local offset = if pin.Visible then pin.Size.X.Offset+22 else 12
@@ -725,7 +740,7 @@ function HUD.Start()
    selected = id
    search.Text = ""
    list.CanvasPosition = Vector2.zero
-   status.Text = ""
+   I18n.set(status, "")
    refresh()
    if id and tiles[id] then
     local row = tiles[id].button.Position.Y.Offset
@@ -735,13 +750,13 @@ function HUD.Start()
   pin.Activated:Connect(function()
    if not pin.Visible or not selected then return end
    priority = if priority == selected then nil else selected
-   status.Text = ""
+   I18n.set(status, "")
    refresh()
   end)
   back.Activated:Connect(function()
    if #history == 0 then return end
    selected = table.remove(history)
-   status.Text = ""
+   I18n.set(status, "")
    refresh()
   end)
   for _,key in sections do
@@ -750,6 +765,11 @@ function HUD.Start()
   for _,key in Items.Groups do
    filters[key].Activated:Connect(function() navigate(catalogPage,if key == group then nil else key,nil) end)
   end
+  local language = I18n.Changed:Connect(function()
+   for _,tile in tiles do tile.search=fold(tile.keywords.." "..I18n.text(tile.keywords)) end
+   refresh()
+  end)
+  gui.Destroying:Connect(function() language:Disconnect() end)
   search:GetPropertyChangedSignal("Text"):Connect(function()
    table.clear(history)
    if section == guidePage and search.Text ~= "" then section = catalogPage end
@@ -758,11 +778,11 @@ function HUD.Start()
   end)
   local function notify(message: string, success: boolean)
    local request = serial
-   status.Text = message
+   I18n.set(status, message)
    status.TextColor3 = if success then green else gold
    refresh()
    task.delay(1.8,function()
-    if request == serial and status.Text == message then status.Text = ""; refresh() end
+    if request == serial and I18n.source(status) == message then I18n.set(status, ""); refresh() end
    end)
   end
   trade = function(id: string,selling: boolean)
@@ -776,7 +796,7 @@ function HUD.Start()
    pending = request
    if selling then remote:FireServer(request,id,"Sell",quote,Rounds.Current())
    else remote:FireServer(request,id,Rounds.Current()) end
-   status.Text = ""
+   I18n.set(status, "")
    refresh()
    task.delay(4,function()
     if pending ~= request then return end
@@ -799,7 +819,7 @@ function HUD.Start()
     if not id or not parentId then return end
     table.insert(history,parentId)
     selected = id
-    status.Text = ""
+    I18n.set(status, "")
     refresh()
    end)
    local function buyPart()
@@ -850,7 +870,7 @@ function HUD.Start()
    section = guidePage
    group = nil
    selected = nil
-   status.Text = ""
+   I18n.set(status, "")
    search.Text = ""
    setOpen(false)
   end)

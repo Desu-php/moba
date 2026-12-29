@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 -- Reuse the seals, their art and the aiming stick across casts.
 local View = require(script.Parent.MobaHUDView)
 local Icons = require(script.Parent.HUDIcons)
@@ -191,7 +192,7 @@ function Branch.new(screen:ScreenGui)
 		local node=leaves[i]
 		art(node.icon,hero,id)
 		node.shade.Visible=badge~=nil
-		node.badge.Text=badge or ""
+		I18n.set(node.badge, badge or "")
 		node.tag.Size=UDim2.fromOffset(if badge=="" then 17 else 34,17)
 		node.lock.Visible=not cooling
 		node.badge.Position=UDim2.fromOffset(if cooling then 1 else 14,0)
@@ -212,7 +213,7 @@ function Branch.new(screen:ScreenGui)
 		panel.Visible=not over
 		art(focus,hero,id)
 		hint.Visible=width>48
-		hint.Text=message or tostring(cost)
+		I18n.set(hint, message or tostring(cost))
 		hint.TextColor3=if unavailable then blocked else cyan
 		edge.Color=if over then View.Ember elseif unavailable then muted else cyan
 		cancel.BackgroundColor3=if over then View.Ember else View.Ink

@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 -- A permanent explanation of the existing 1 -> Z -> X technique, not new spells.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -45,7 +46,7 @@ function HUD.Start(gui: ScreenGui)
 		local iconHolder = View.frame(button,"Symbol",UDim2.fromOffset(44,44),UDim2.fromOffset(7,10))
 		local icon = Icons.draw(iconHolder,"OrangeNinja",id)
 		local name = View.label(button,"Name",UDim2.fromOffset(190,22),UDim2.fromOffset(57,5),13)
-		name.TextXAlignment = Enum.TextXAlignment.Left; name.Font = Enum.Font.GothamBold; name.Text = names[i]
+		name.TextXAlignment = Enum.TextXAlignment.Left; name.Font = Enum.Font.GothamBold; I18n.set(name, names[i])
 		local state = View.label(button,"State",UDim2.fromOffset(190,20),UDim2.fromOffset(57,30),11)
 		state.TextXAlignment = Enum.TextXAlignment.Left
 		local key = View.label(iconHolder,"Key",UDim2.fromOffset(18,18),UDim2.fromOffset(-3,-5),12)
@@ -81,25 +82,25 @@ function HUD.Start(gui: ScreenGui)
 		local window = if active and ordinary then math.max(0,number(model,"RasenganVariantUntil")-now) else 0
 		local nextIndex = if current<3 and window>0 then current+1 else 0
 		local ready = math.max(0,number(model,"RasenganReadyAt")-now,if phase~="Consumed" then number(model,"RasenganSelfPauseUntil")-now else 0)
-		header.Text = "РАСЕНГАН  /  ЦЕПОЧКА УСИЛЕНИЙ"
+		I18n.set(header, "РАСЕНГАН  /  ЦЕПОЧКА УСИЛЕНИЙ")
 		header.TextColor3 = colors[1]
-		footer.Text = "1 → Z → X  ·  На каждое усиление — 1 секунда.  Alt — дальний обзор."
+		I18n.set(footer, "1 → Z → X  ·  На каждое усиление — 1 секунда.  Alt — дальний обзор.")
 		if not ordinary then
-			footer.Text = "Усиления Z и X доступны в обычной форме Наруто."
+			I18n.set(footer, "Усиления Z и X доступны в обычной форме Наруто.")
 		elseif rank==0 then
-			footer.Text = "Изучите Расенган: Ctrl + 1 с уровня 4. Одама — ранг II, Расенсюрикен — III."
+			I18n.set(footer, "Изучите Расенган: Ctrl + 1 с уровня 4. Одама — ранг II, Расенсюрикен — III.")
 		end
 		if active then
-			header.Text = string.upper(names[current])..(if phase=="Consumed" then "  /  ПОПАДАНИЕ" elseif ready>0 then "  /  ФОРМИРОВАНИЕ" else "  /  ГОТОВ К УДАРУ")
+			I18n.set(header, string.upper(names[current])..(if phase=="Consumed" then "  /  ПОПАДАНИЕ" elseif ready>0 then "  /  ФОРМИРОВАНИЕ" else "  /  ГОТОВ К УДАРУ"))
 			header.TextColor3 = colors[current]
-			footer.Text = if phase=="Consumed" then "Контакт подтверждён — техника завершается."
+			I18n.set(footer, if phase=="Consumed" then "Контакт подтверждён — техника завершается."
 				elseif ready>0 then string.format("Формирование %.1f с · затем подойдите к врагу и нажмите ЛКМ.",ready)
-				else string.format("Подойдите к врагу: ЛКМ — удар. Заряд сохранится ещё %.1f с.",math.max(0,number(model,"RasenganExpiresAt")-now))
+				else string.format("Подойдите к врагу: ЛКМ — удар. Заряд сохранится ещё %.1f с.",math.max(0,number(model,"RasenganExpiresAt")-now)))
 			if nextIndex>0 and rank>=nextIndex then
 				local reason = Controller.AbilityUnavailable(ids[nextIndex])
 				if not reason and Controller.Remaining(ids[nextIndex])<=0 then
-					header.Text = "НАЖМИТЕ "..keys[nextIndex].."  →  "..string.upper(names[nextIndex])
-					footer.Text = string.format("Усилить за +200 чакры · окно %.1f с. Без усиления сохранится %s.",window,names[current])
+					I18n.set(header, "НАЖМИТЕ "..keys[nextIndex].."  →  "..string.upper(names[nextIndex]))
+					I18n.set(footer, string.format("Усилить за +200 чакры · окно %.1f с. Без усиления сохранится %s.",window,names[current]))
 				end
 			end
 		end
@@ -118,7 +119,7 @@ function HUD.Start(gui: ScreenGui)
 			card.key.TextColor3 = if available then Color3.fromRGB(255,233,143) else colors[i]
 			card.state.TextColor3 = if available then Color3.fromRGB(255,233,143) elseif isCurrent then colors[i] else Color3.fromRGB(159,177,191)
 			card.progress.Size = UDim2.new(if nextIndex==i and rank>=i then math.clamp(window,0,1) else 0,0,0,3)
-			card.state.Text = if rank<i then (if i==1 then "Изучить: Ctrl + 1" else "Нужен ранг "..(if i==2 then "II" else "III"))
+			I18n.set(card.state, if rank<i then (if i==1 then "Изучить: Ctrl + 1" else "Нужен ранг "..(if i==2 then "II" else "III"))
 				elseif isCurrent then (if phase=="Consumed" then "Удар" elseif ready>0 then string.format("Формирование %.1f с",ready) else "ЛКМ — удар")
 				elseif complete then "✓ Усилено"
 				elseif Controller.GetQueuedUpgrade(id) then "Нажатие принято…"
@@ -129,7 +130,7 @@ function HUD.Start(gui: ScreenGui)
 				elseif available then (if i==1 then "Начать · 100 чакры" else string.format("НАЖМИТЕ %s · %.1f с",keys[i],window))
 				elseif nextIndex==i and reason then reason
 				elseif i==1 and not active and reason then reason
-				else (if i==1 then "100 чакры" elseif i==2 then "После 1 · +200 чакры" else "После Z · +200 чакры")
+				else (if i==1 then "100 чакры" elseif i==2 then "После 1 · +200 чакры" else "После Z · +200 чакры"))
 		end
 	end)
 end

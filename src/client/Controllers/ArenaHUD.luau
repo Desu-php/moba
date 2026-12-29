@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Players=game:GetService("Players")
 local me=Players.LocalPlayer
 local A=require(game.ReplicatedStorage.Shared.Game.ArenaRules)
@@ -6,6 +7,7 @@ local View=require(script.Parent.MobaHUDView)
 local Loot=require(script.Parent.ArenaLootView)
 local Scene=require(script.Parent.ArenaScene)
 local Http=game:GetService("HttpService")
+local Heroes=require(game.ReplicatedStorage.Shared.Config.HeroConfig).Heroes
 local UI={}
 -- Reuse the decoded leaderboard for every visible copy of a player.
 local streaks:{[number]:number}={}
@@ -26,7 +28,7 @@ local function button(parent:Instance,id:string,x:number,y:number,w:number,h:num
  local b=Instance.new("TextButton")
  b.Name=id;b.Position=UDim2.fromOffset(x,y);b.Size=UDim2.fromOffset(w,h)
  b.BackgroundColor3=View.Card;b.TextColor3=View.Text;b.Font=Enum.Font.GothamBold;b.TextSize=16
- b.Text=value;b.BorderSizePixel=0;b.Parent=parent
+ I18n.set(b, value);b.BorderSizePixel=0;b.Parent=parent
  View.round(b,7)
  return b
 end
@@ -63,7 +65,7 @@ function UI.mount(state:Instance)
  View.round(strip,9);View.rim(strip,View.Brass,1)
  local stripScale=Instance.new("UIScale",strip)
  local leader=text(strip,"Leader",9,2,112,34,15,gold)
- leader.TextWrapped=false;leader.TextScaled=false;leader.TextSize=13;leader.TextTruncate=Enum.TextTruncate.AtEnd
+ leader.AutoLocalize=false;leader.TextWrapped=false;leader.TextScaled=false;leader.TextSize=13;leader.TextTruncate=Enum.TextTruncate.AtEnd
  local clock=text(strip,"Timer",126,2,74,34,21,View.Text)
  local place=text(strip,"Me",205,2,114,34,15,muted)
  local open=button(strip,"Standings",0,0,326,38,"")
@@ -96,12 +98,12 @@ function UI.mount(state:Instance)
   local cells={}
   for n,v in {"#","Игрок","Герой","У","С","П","Урон"} do
    local label=text(row,"Cell"..n,({3,35,172,310,357,405,452})[n],0,({26,134,100,42,42,42,82})[n],27,15,if i==0 then gold else View.Text)
-   label.Text=v
+   if i==0 then I18n.set(label, v) else label.AutoLocalize=false end
    cells[n]=label
   end
   local icon=View.frame(row,"Gear",UDim2.fromOffset(21,21),UDim2.fromOffset(279,3))
   icon.Visible=false;gearIcons[i]=icon
-  if i==0 then text(row,"Item",274,0,32,27,12,gold).Text="Вещь" end
+  if i==0 then I18n.set(text(row,"Item",274,0,32,27,12,gold), "Вещь") end
   rows[i]=cells
  end
  toggle.Activated:Connect(function() panel.Visible=false end)
@@ -109,7 +111,7 @@ function UI.mount(state:Instance)
  local last,notice="",0
  local scene:any=nil
  local lastVoice=0
- title.Text="АРЕНА ШИНОБИ"
+ I18n.set(title, "АРЕНА ШИНОБИ")
  return function(active:boolean,now:number)
   gui.Enabled=active
   if not active then
@@ -118,7 +120,10 @@ function UI.mount(state:Instance)
    if scene then scene.clear();scene=nil end
    if last~="" then
     for _,icon in gearIcons do Loot.icon(icon,nil) end
-    place.Text,leader.Text,banner.Text,hint.Text="","","",""
+    place.Text=""
+    I18n.set(leader, "")
+    I18n.set(banner, "")
+    I18n.set(hint, "")
    end
    panel.Visible=false;last="";notice=0;lastVoice=0
    return
@@ -146,12 +151,16 @@ function UI.mount(state:Instance)
     if not row then continue end
     Loot.icon(gearIcons[i],row.item)
     for n,v in {i,row.name,if row.hero=="OrangeNinja" then "Naruto" else row.hero,row.k,row.d,row.a,math.floor(row.damage)} do
-     rows[i][n].Text=tostring(v)
+     if n==3 and Heroes[row.hero] then I18n.set(rows[i][n], Heroes[row.hero].Name:split(" · ")[1])
+     elseif n==2 and row.bot then I18n.set(rows[i][n], row.name)
+     elseif n==2 or n==3 then I18n.set(rows[i][n], "{player}", tostring(v))
+     else rows[i][n].Text=tostring(v) end
      rows[i][n].TextColor3=if me.UserId==row.id then gold else View.Text
     end
     if row.id==me.UserId then place.Text="#"..i.." / "..#list.."   ·   "..row.k.." ⚔" end
    end
-   if list[1] then leader.Text=list[1].k.."  ·  "..list[1].name end
+   local top=list[1]
+   if top then I18n.set(leader, top.k.."  ·  "..(if top.bot then top.name else "{player}"),top.name) end
   end
   local warning=updateLoot(true,now,left,mine)
   local secs=math.ceil(left)
@@ -166,21 +175,23 @@ function UI.mount(state:Instance)
   manaBar.Size=UDim2.fromOffset(if m then 152*(m:GetAttribute("Mana") or 0)/math.max(1,m:GetAttribute("MaxMana") or 1) else 0,3)
   local buff=m and m:GetAttribute("ArenaBuff")
   local t=(state:GetAttribute("NoticeAt") :: number?) or 0
-  hint.Text=if respawn then "Возрождение через "..math.max(0,math.ceil(respawn-now))
+  I18n.set(hint, if respawn then "Возрождение через "..math.max(0,math.ceil(respawn-now))
    elseif m and now-(m:GetAttribute("ArenaRefreshAt") or -math.huge)<2 then "Перезарядка техник сброшена"
    elseif buff and m then A.Scrolls[buff].."  ·  "..math.max(0,math.ceil((m:GetAttribute("ArenaBuffUntil") or 0)-now)).." с"
    elseif kind and state:GetAttribute("ScrollPosition") then "Свиток  ·  "..A.Scrolls[kind]..(if due>now then " через "..math.ceil(due-now).." с" else " доступен")
    elseif left>A.Duration-7 then "Ур. 30   ·   Побеждает лучший по убийствам"
    elseif left>A.Duration-13 then "КД −50%  ·  Чакра −70%  ·  Глаза бесплатно"
-   elseif left<=60 then "Держись внутри круга" else "Свиток через "..math.max(0,math.ceil(due-now)).." с"
+   elseif left<=60 then "Держись внутри круга" else "Свиток через "..math.max(0,math.ceil(due-now)).." с")
   local waiting=state:GetAttribute("OpponentEnds")
   if typeof(waiting)=="number" and waiting>now then
-   hint.Text="Ждём возвращения игрока  ·  "..math.ceil(waiting-now).." с"
-   banner.Text=""
+   I18n.set(hint, "Ждём возвращения игрока  ·  "..math.ceil(waiting-now).." с")
+   I18n.set(banner, "")
    return
   end
-  banner.Text=if warning then "Легендарный артефакт в центре через "..warning.." с" elseif secs<=10 then tostring(secs) elseif secs<=60 and secs>=57 then "ФИНАЛЬНАЯ БИТВА"
-   elseif now-t<3 then (state:GetAttribute("ArenaNotice") :: string?) or "" else ""
+  local noticeName = (state:GetAttribute("ArenaAnnouncer") :: string?) or ""
+  local noticeText = state:GetAttribute("ArenaNotice") :: string?
+  I18n.set(banner, if warning then "Легендарный артефакт в центре через "..warning.." с" elseif secs<=10 then tostring(secs) elseif secs<=60 and secs>=57 then "ФИНАЛЬНАЯ БИТВА"
+   elseif now-t<3 and noticeText then (if state:GetAttribute("ArenaBot") then noticeName else "{player}").."  ·  "..noticeText else "",noticeName)
   if t>notice then
    notice=t
    if now-lastVoice>3 then

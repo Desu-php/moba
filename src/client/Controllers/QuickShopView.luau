@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Input = game:GetService("UserInputService")
 local Items = require(Shared.Config.ItemConfig)
@@ -40,7 +41,8 @@ function QuickShop.new(gui: ScreenGui, open: () -> (), buy: (string) -> ())
  balance.TextColor3 = View.Gold
  View.fit(balance,17)
  local hint = View.label(wallet,"Label",UDim2.fromOffset(50,32),UDim2.fromOffset(97,3),13)
- hint.Text = "Лавка"
+ I18n.set(hint, "Лавка")
+ View.fit(hint,13)
  wallet.Activated:Connect(function() open() end)
  local feedback = View.label(dock,"Feedback",UDim2.fromOffset(187,42),UDim2.new(1,0,0,172),13)
  feedback.AnchorPoint = Vector2.new(1,0)
@@ -102,7 +104,7 @@ function QuickShop.new(gui: ScreenGui, open: () -> (), buy: (string) -> ())
   dock.Visible = not touch or #offers > 0 or message ~= ""
   balance.Text = tostring(gold)
   feedback.Visible = message ~= ""
-  feedback.Text = message
+  I18n.set(feedback, message)
   feedback.TextColor3 = color
   feedback.Position = UDim2.new(1,0,0,if touch then (if #offers > 0 then 46 else 0) else 46+#offers*61)
   for i,row in rows do
@@ -116,7 +118,7 @@ function QuickShop.new(gui: ScreenGui, open: () -> (), buy: (string) -> ())
     local old = row.art:FindFirstChild("Icon")
     if old then old:Destroy() end
     Icons.draw(row.art,offer.id)
-    row.caption.Text = Items.Items[offer.id].Name
+    I18n.set(row.caption, Items.Items[offer.id].Name)
    end
    row.price.Text = if pending then "…" else tostring(offer.cost)
   end

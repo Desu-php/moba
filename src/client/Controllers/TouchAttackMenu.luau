@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 -- A page in the existing hero modal. Preferences belong to the local
 -- player so that a death, hero change or new round preserves them.
 local player=game:GetService("Players").LocalPlayer
@@ -14,9 +15,11 @@ local cyan=Color3.fromRGB(124,239,226)
 local function button(parent:Frame,name:string,caption:string,x:number,y:number,w:number,h:number)
 	local b=Instance.new("TextButton")
 	b.Name=name
-	b.Text=caption
+	I18n.set(b, caption)
 	b.Font=Enum.Font.GothamBold
 	b.TextSize=14
+	b.TextScaled=true
+	Instance.new("UITextSizeConstraint",b).MaxTextSize=14
 	b.TextColor3=paper
 	b.Position=pos(x,y)
 	b.Size=pos(w,h)
@@ -60,7 +63,7 @@ local function build(stats:Frame)
 
 	local function label(parent:Frame,name:string,caption:string,y:number,h:number,size:number)
 		local t=View.label(parent,name,pos(320,h),pos(16,y),size)
-		t.Text=caption
+		I18n.set(t, caption)
 		t.TextColor3=quiet
 		t.TextWrapped=true
 		View.fit(t,size)

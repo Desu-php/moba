@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 -- Direct five-slot panel; keyboard and mouse share the same dispatch path.
 local Players=game:GetService("Players")
 local Input=game:GetService("UserInputService")
@@ -163,7 +164,7 @@ function Module.Start(panel:Frame)
    local key=b:FindFirstChild("Key") :: TextLabel
    local name=b:FindFirstChild("Name") :: TextLabel
    key.Text=Kit.keyLabel(heroId,i)
-   name.Text=if id=="CloneCommand" then "Ко мне" elseif id=="AodaGuardSelf" then "Защита Аоды" elseif eyeToggle then Eyes.name(skillRank) elseif complete and i==2 then (if id=="Kirin" then "Применить Кирин" else "Подготовить Кирин") else slot.name
+   I18n.set(name, if id=="CloneCommand" then "Ко мне" elseif id=="AodaGuardSelf" then "Защита Аоды" elseif eyeToggle then Eyes.name(skillRank) elseif complete and i==2 then (if id=="Kirin" then "Применить Кирин" else "Подготовить Кирин") else slot.name)
    local selected=selectedId==id
    local hovered=tooltip.hovered(b)
    local hints:{string}={}
@@ -207,18 +208,18 @@ function Module.Start(panel:Frame)
    if b:GetAttribute("ActionHint")~=actionHint then b:SetAttribute("ActionHint",actionHint) end
    View.skillState(b,active or open,selected,menu,skillRank,not menu and (reason~=nil or remaining>0))
    local status=b:FindFirstChild("Status") :: TextLabel
-   status.Text=if menu then (if open then "ОТКРЫТО" else "ОТКРЫТЬ") elseif active then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then "Закрыто" elseif remaining>0 then math.ceil(remaining).." с" else "Готово"
+   I18n.set(status, if menu then (if open then "ОТКРЫТО" else "ОТКРЫТЬ") elseif active then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then "Закрыто" elseif remaining>0 then math.ceil(remaining).." с" else "Готово")
    if not hovered then continue end
    if menu then
     local list=if #hints>0 then table.concat(hints,"    ") else slot.hint
     if id=="Rasengan" then list..="\n"..Descriptions.CloneComboKeys.."  ·  Клоны с Расенганом" end
-    tooltip.show(b,key.Text,name.Text,list,nil,if open then "Закрыть" else "Открыть")
+    tooltip.show(b,I18n.source(key),I18n.source(name),list,nil,if open then "Закрыть" else "Открыть")
    else
     local details=if isNaruto then Descriptions[id] or slot.hint else slot.hint
     if id=="ShadowClones" and not Controller.IsUnlocked("Rasengan") then
      details="Расенган откроется на "..tostring(Progression.levelFor("OrangeNinja","Rasengan")).."-м уровне.\n"..details
     end
-    tooltip.show(b,key.Text,name.Text,details,Controller.Cost(id)..(if isNaruto then " маны" else " чакры"),reason or status.Text,id)
+    tooltip.show(b,I18n.source(key),I18n.source(name),details,Controller.Cost(id)..(if isNaruto then " маны" else " чакры"),reason or I18n.source(status),id)
    end
   end
  end)

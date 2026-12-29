@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local Input = game:GetService("UserInputService")
@@ -60,7 +61,7 @@ function C.Start()
  end
  local function label(parent:Instance,name:string,text:string,x:number,y:number,w:number,h:number,size:number,color:Color3?):TextLabel
   local l=Instance.new("TextLabel");l.Name=name;l.BackgroundTransparency=1;l.Position=UDim2.fromOffset(x,y);l.Size=UDim2.fromOffset(w,h)
-  l.Text=text;l.TextColor3=color or Color3.fromRGB(235,238,245);l.Font=Enum.Font.GothamMedium;l.TextSize=size;l.TextXAlignment=Enum.TextXAlignment.Left;l.TextWrapped=true;l.Parent=parent;return l
+  I18n.set(l, text);l.TextColor3=color or Color3.fromRGB(235,238,245);l.Font=Enum.Font.GothamMedium;l.TextSize=size;l.TextXAlignment=Enum.TextXAlignment.Left;l.TextWrapped=true;l.Parent=parent;return l
  end
  local backdrop=frame(gui,"Frame",0,0,0,0,Color3.fromRGB(9,13,22));backdrop.Size=UDim2.fromScale(1,1)
  local gradient=Instance.new("UIGradient");gradient.Rotation=25;gradient.Color=ColorSequence.new(Color3.fromRGB(80,104,137),Color3.fromRGB(23,24,38));gradient.Parent=backdrop
@@ -125,7 +126,7 @@ function C.Start()
   compact(caption,1,65,60,24,13)
   compact(tag,39,3,20,20,14)
   local shortName = if hero.id=="Guy" then "Гай" else string.split(hero.name," ")[1]
-  table.insert(variants,function(touch:boolean) caption.Text=if touch then shortName else hero.name end)
+  table.insert(variants,function(touch:boolean) I18n.set(caption, if touch then shortName else hero.name) end)
   tag.TextXAlignment=Enum.TextXAlignment.Center;tag.BackgroundColor3=Color3.fromRGB(18,24,36)
   tag.TextColor3=hero.color;tag.ZIndex=5
   card.Activated:Connect(function()
@@ -218,7 +219,7 @@ function C.Start()
    card.button.Selectable=not chosen and not spectator and requestAt==nil
   end
   if shown~=selected then
-   shown=selected;role.Text=hero.role;name.Text=hero.name;name.TextColor3=hero.color;description.Text=hero.description;skills:ClearAllChildren()
+   shown=selected;I18n.set(role, hero.role);I18n.set(name, hero.name);name.TextColor3=hero.color;I18n.set(description, hero.description);skills:ClearAllChildren()
    for index,id in hero.skills do
     local x = (index-1)*(if touch then 101 else 143)
     local size = if touch then 32 else 54
@@ -234,53 +235,53 @@ function C.Start()
   local arena=lobby:GetAttribute("Mode")=="Arena"
   local size=workspace:GetAttribute("TrainingSize")
   local bots=if typeof(size)=="number" then math.min(#Bots,size-1) else 0
-  mode.Text=if bots>0 then (if arena then "ТРЕНИРОВКА  ·  АРЕНА" else "ТРЕНИРОВКА  ·  ДОЛИНА") else "ВЫБОР ГЕРОЕВ"
+  I18n.set(mode, if bots>0 then (if arena then "ТРЕНИРОВКА  ·  АРЕНА" else "ТРЕНИРОВКА  ·  ДОЛИНА") else "ВЫБОР ГЕРОЕВ")
   local count=0
   for _,slot in teams do
    local title=assert(slot.name.Parent):FindFirstChild("Team") :: TextLabel
-   title.Text=if arena then (if slot.id=="Blue" then "КАЖДЫЙ ЗА СЕБЯ" else "10 МИН  ·  УР. 30") elseif slot.id=="Blue" then "АЛЬЯНС ШИНОБИ" else "АКАЦУКИ"
+   I18n.set(title, if arena then (if slot.id=="Blue" then "КАЖДЫЙ ЗА СЕБЯ" else "10 МИН  ·  УР. 30") elseif slot.id=="Blue" then "АЛЬЯНС ШИНОБИ" else "АКАЦУКИ")
    local members,readyNames={},{}
    for _,candidate in Players:GetPlayers() do
     if candidate:GetAttribute("TeamId")==slot.id and candidate:GetAttribute("Spectating")~=true then
      table.insert(members,candidate.DisplayName)
      if candidate:GetAttribute("HeroChosenRound")==roundId then
-      table.insert(readyNames,heroNames[tostring(candidate:GetAttribute("HeroId"))] or candidate.DisplayName)
+      table.insert(readyNames,heroNames[tostring(candidate:GetAttribute("HeroId"))] or "—")
      end
     end
    end
    count+=#members
-   slot.name.Text=if #members>0 then table.concat(members,", ") else "Нет игроков"
+   if #members>0 then I18n.set(slot.name, "{player}", table.concat(members,", ")) else I18n.set(slot.name, "Нет игроков") end
    slot.name.TextWrapped=false;slot.name.TextTruncate=Enum.TextTruncate.AtEnd
-   slot.pick.Text=table.concat(readyNames,", ");slot.pick.TextWrapped=false;slot.pick.TextTruncate=Enum.TextTruncate.AtEnd
-   slot.status.Text=if #members>0 then string.format("ВЫБРАЛИ ГЕРОЯ  %d / %d",#readyNames,#members) else ""
+   I18n.set(slot.pick, table.concat(readyNames,", "));slot.pick.TextWrapped=false;slot.pick.TextTruncate=Enum.TextTruncate.AtEnd
+   I18n.set(slot.status, if #members>0 then string.format("ВЫБРАЛИ ГЕРОЯ  %d / %d",#readyNames,#members) else "")
    slot.status.TextColor3=if #readyNames==#members then Color3.fromRGB(127,216,166) else muted
    if bots>0 and #members==0 and player:GetAttribute("TeamId")~=slot.id then
     local names={}
     for index=1,bots do table.insert(names,Bots[index].name) end
-    slot.name.Text=if bots==1 then "Противник · бот" else "Противники · "..bots.." бота"
-    slot.pick.Text=table.concat(names,", ")
-    slot.status.Text="ТРЕНИРОВКА"
+    I18n.set(slot.name, if bots==1 then "Противник · бот" else "Противники · "..bots.." бота")
+    I18n.set(slot.pick, table.concat(names,", "))
+    I18n.set(slot.status, "ТРЕНИРОВКА")
    end
   end
-  phaseLabel.Text=if bots>0 then "ТЫ И БОТЫ  ·  "..(count+bots) else string.format("ИГРОКОВ В МАТЧЕ  %d",count)
+  I18n.set(phaseLabel, if bots>0 then "ТЫ И БОТЫ  ·  "..(count+bots) else string.format("ИГРОКОВ В МАТЧЕ  %d",count))
   local canChoose=inDraft() and requestAt==nil
   confirm.Active=canChoose;confirm.Selectable=canChoose;confirm.AutoButtonColor=canChoose
   confirm.BackgroundColor3=if canChoose then hero.color else Color3.fromRGB(60,72,90)
   confirm.TextColor3=if canChoose then Color3.fromRGB(18,24,36) else Color3.fromRGB(208,218,232)
-  heading.Text="ВЫБЕРИ СВОЕГО ШИНОБИ"
-  hint.Text="Выбор фиксируется до конца матча • Одинаковые герои разрешены"
+  I18n.set(heading, "ВЫБЕРИ СВОЕГО ШИНОБИ")
+  I18n.set(hint, "Выбор фиксируется до конца матча • Одинаковые герои разрешены")
   hint.TextColor3=muted
   notice.TextColor3=muted
   if phase=="Preparing" then
    local ends=state:GetAttribute("PreparationEnds")
    local seconds=math.max(0,math.ceil((if typeof(ends)=="number" then ends else 0)-workspace:GetServerTimeNow()))
-   heading.Text="ГЕРОИ ГОТОВЫ К БОЮ";confirm.Text="НАЧАЛО ЧЕРЕЗ "..seconds;notice.Text=if arena then "Больше убийств за 10 минут. Техники дешевле на 70%." else "Уничтожь вражеский трон, чтобы победить."
+   I18n.set(heading, "ГЕРОИ ГОТОВЫ К БОЮ");I18n.set(confirm, "НАЧАЛО ЧЕРЕЗ "..seconds);I18n.set(notice, if arena then "Больше убийств за 10 минут. Техники дешевле на 70%." else "Уничтожь вражеский трон, чтобы победить.")
   elseif spectator then
-   confirm.Text="НАБЛЮДЕНИЕ";notice.Text="Ты наблюдаешь за матчем."
+   I18n.set(confirm, "НАБЛЮДЕНИЕ");I18n.set(notice, "Ты наблюдаешь за матчем.")
   elseif chosen then
-   confirm.Text="✓ ГЕРОЙ ПОДТВЕРЖДЁН";notice.Text=if count==1 then "Загружаем героя…" else "Ждём выбора и загрузки героев…"
+   I18n.set(confirm, "✓ ГЕРОЙ ПОДТВЕРЖДЁН");I18n.set(notice, if count==1 then "Загружаем героя…" else "Ждём выбора и загрузки героев…")
   else
-   confirm.Text=if requestAt then "ПОДТВЕРЖДАЕМ…" else "ПОДТВЕРДИТЬ ВЫБОР";notice.Text="Выбери героя и подтверди готовность."
+   I18n.set(confirm, if requestAt then "ПОДТВЕРЖДАЕМ…" else "ПОДТВЕРДИТЬ ВЫБОР");I18n.set(notice, "Выбери героя и подтверди готовность.")
   end
   if phase=="SelectingHeroes" then
    local now=workspace:GetServerTimeNow()
@@ -292,25 +293,25 @@ function C.Start()
     notice.TextColor3=if urgent then Color3.fromRGB(255,153,111) else Color3.fromRGB(246,206,136)
     if seconds==0 then
      confirm.Active,confirm.Selectable=false,false
-     notice.Text="Проверяем состав…"
+     I18n.set(notice, "Проверяем состав…")
     elseif not spectator then
-     notice.Text=seconds.." с  ·  "..(if chosen then "Ждём остальных" elseif highlighted then "Автовыбор — "..hero.name else "Нажми на портрет или подтверди выбор")
+     I18n.set(notice, seconds.." с  ·  "..(if chosen then "Ждём остальных" elseif highlighted then "Автовыбор — "..hero.name else "Нажми на портрет или подтверди выбор"))
      if not chosen then
-      hint.Text=if highlighted then "Когда время выйдет, герой будет выбран автоматически." else "Без выбора ты вернёшься в деревню."
+      I18n.set(hint, if highlighted then "Когда время выйдет, герой будет выбран автоматически." else "Без выбора ты вернёшься в деревню.")
       hint.TextColor3=if urgent then notice.TextColor3 else muted
      end
     end
    elseif not spectator then
-    notice.Text="Игроки загружаются…"..(if typeof(loading)=="number" and loading>now then "  "..math.ceil(loading-now).." с" else "")
+    I18n.set(notice, "Игроки загружаются…"..(if typeof(loading)=="number" and loading>now then "  "..math.ceil(loading-now).." с" else ""))
    end
   end
   local returnAt=state:GetAttribute("OpponentEnds")
   if typeof(returnAt)=="number" and returnAt>workspace:GetServerTimeNow() then
-   hint.Text="Ждём возвращения игрока  ·  "..math.ceil(returnAt-workspace:GetServerTimeNow()).." с"
+   I18n.set(hint, "Ждём возвращения игрока  ·  "..math.ceil(returnAt-workspace:GetServerTimeNow()).." с")
    hint.TextColor3=Color3.fromRGB(246,206,136)
-   if chosen then notice.Text="Состав неполный" end
+   if chosen then I18n.set(notice, "Состав неполный") end
   end
-  if os.clock()<errorUntil then hint.Text=errorText;hint.TextColor3=Color3.fromRGB(255,153,111) end
+  if os.clock()<errorUntil then I18n.set(hint, errorText);hint.TextColor3=Color3.fromRGB(255,153,111) end
  end
  update()
  local nextUpdate=0

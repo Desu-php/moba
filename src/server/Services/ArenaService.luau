@@ -11,6 +11,7 @@ local Arena={}
 local board:{[number]:any}={}
 type TrainingSeat = {model:Model,profile:any,recalculate:()->()}
 local bots:{[number]:TrainingSeat}={}
+local combos={"","Двойное убийство","Тройное убийство","Четыре убийства","Пять убийств","Резня"}
 local function row(id:number,name:string,hero:string,spawn:number)
  return {id=id,name=name,hero=hero,k=0,d=0,a=0,damage=0,absorbed=0,hunts=0,collected=0,
   guardTime=0,treasure=0,streak=0,best=0,combo=0,last=-100,spawn=spawn}
@@ -75,7 +76,7 @@ function Arena.clear()
   world:SetAttribute("ArenaRadius",nil)
  end
  if state then
-  for _,key in {"ArenaEnds","Hunted","Standings","ScrollAt","ScrollPosition","ScrollType","ArenaNotice","NoticeAt","ArenaCall"} do state:SetAttribute(key,nil) end
+  for _,key in {"ArenaEnds","Hunted","Standings","ScrollAt","ScrollPosition","ScrollType","ArenaNotice","ArenaAnnouncer","ArenaBot","NoticeAt","ArenaCall"} do state:SetAttribute(key,nil) end
  end
 end
 local function wall(folder:Folder,frame:CFrame,size:Vector3)
@@ -187,7 +188,10 @@ function Arena.addBot(id:number,model:Model,slot:number,profile:any,recalculate:
  if not running then return end
  local initial=board[id]==nil
  bots[id]={model=model,profile=profile,recalculate=recalculate}
- if initial then board[id]=row(id,model.Name,tostring(model:GetAttribute("HeroId")),slot) end
+ if initial then
+  board[id]=row(id,model.Name,tostring(model:GetAttribute("HeroId")),slot)
+  board[id].bot=true
+ end
  place(id,model,initial)
  publish()
 end
@@ -242,12 +246,15 @@ function Arena.death(event:any,plan:any,_recipients:{[number]:Player})
    if legendary then row.treasure+=1 end
    if bounty then row.hunts+=1 end
    heal(participant(id),if bounty then .5 else .25,.4)
-   local combo=A.Combos[math.min(row.combo,6)]
+   local kills=math.min(row.combo,#A.Combos)
+   local combo=combos[kills] or A.Combos[kills]
    local title=A.Titles[row.streak]
    local text=if bounty then "Охота завершена" elseif title then title else combo
    if text~="" then
-    state:SetAttribute("ArenaCall",if combo~="" then combo elseif bounty then "Shutdown" else "Killing spree")
-    state:SetAttribute("ArenaNotice",row.name.."  ·  "..text..(if title and combo~="" then "  ·  "..combo else ""))
+    state:SetAttribute("ArenaCall",if combo~="" then A.Combos[kills] elseif bounty then "Shutdown" else "Killing spree")
+    state:SetAttribute("ArenaAnnouncer",row.name)
+    state:SetAttribute("ArenaBot",row.bot==true)
+    state:SetAttribute("ArenaNotice",text..(if title and combo~="" then "  ·  "..combo else ""))
     state:SetAttribute("NoticeAt",now)
    end
   elseif grant.Assists>0 then

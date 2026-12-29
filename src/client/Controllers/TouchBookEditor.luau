@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 -- A second page of CharacterStats. The stats modal already suspends combat
 -- input, including when the user leaves a finger on the movement stick.
 local Players = game:GetService("Players")
@@ -30,7 +31,7 @@ end
 local function button(parent:Instance,name:string,x:number,y:number,w:number,h:number,caption:string)
 	local b = Instance.new("TextButton")
 	b.Name = name
-	b.Text = caption
+	I18n.set(b, caption)
 	b.Font = Enum.Font.GothamBold
 	b.TextSize = 14
 	b.TextColor3 = paper
@@ -80,7 +81,7 @@ local function makeSlot(parent:Frame,index:number)
 	lock.BackgroundTransparency = .32
 	View.round(lock)
 	local t = label(b,"Caption",3,57,96,21,13,paper)
-	t.Text = if index==0 then "Основная" else "Избранное "..index
+	I18n.set(t, if index==0 then "Основная" else "Избранное "..index)
 	return {button=b,rim=rim,caption=t,lock=lock}
 end
 
@@ -92,7 +93,7 @@ local function build(stats:Frame,assign:Assign,reset:()->(),refresh:()->())
 	View.round(panel,10)
 	View.tint(panel,Color3.fromRGB(33,47,66),View.Ink)
 	local back = button(panel,"Back",12,8,78,36,"Назад")
-	label(panel,"Heading",94,8,154,36,17,paper).Text = "Техники"
+	I18n.set(label(panel,"Heading",94,8,154,36,17,paper), "Техники")
 	local defaults = button(panel,"Reset",252,8,88,36,"Сбросить")
 	defaults.TextColor3 = quiet
 	View.frame(panel,"Rule",pos(320,1),pos(16,50)).BackgroundColor3 = line
@@ -120,7 +121,7 @@ local function build(stats:Frame,assign:Assign,reset:()->(),refresh:()->())
 		end
 		local book = books[index]
 		if #book.entries==0 then panel.Visible=false; return end
-		title.Text = book.title
+		I18n.set(title, book.title)
 		page.Text = string.format("%d / %d",index,#books)
 		prev.Visible = #books>1
 		nextBook.Visible = prev.Visible
@@ -132,9 +133,9 @@ local function build(stats:Frame,assign:Assign,reset:()->(),refresh:()->())
 		local choice = found or book.entries[1]
 		selected = choice
 		local locked = choice.level~=nil
-		selectedName.Text = choice.name
+		I18n.set(selectedName, choice.name)
 		selectedName.TextColor3 = if locked then quiet else cyan
-		prompt.Text = if locked then "Откроется на уровне "..tostring(choice.level) else "Выберите слот для этой техники"
+		I18n.set(prompt, if locked then "Откроется на уровне "..tostring(choice.level) else "Выберите слот для этой техники")
 
 		local count = #book.entries
 		local columns = if count<=5 then count else math.ceil(count/2)
@@ -157,7 +158,7 @@ local function build(stats:Frame,assign:Assign,reset:()->(),refresh:()->())
 			cell.button.Visible = true
 			Icons.update(cell.button,data.hero,entry.id)
 			cell.lock.Visible = entry.level~=nil
-			cell.lock.Text = if entry.level then "Ур. "..entry.level else ""
+			I18n.set(cell.lock, if entry.level then "Ур. "..entry.level else "")
 			local chosen = entry==choice and not locked
 			cell.rim.Color = if chosen then cyan elseif entry.level then line else View.Brass
 			cell.rim.Thickness = if chosen then 3 else 1.5
@@ -173,7 +174,7 @@ local function build(stats:Frame,assign:Assign,reset:()->(),refresh:()->())
 			local icon = cell.button:FindFirstChild("Symbol") :: Frame
 			icon.Visible = id~=""
 			cell.lock.Visible = data.favoriteHints[slot]~=nil
-			cell.lock.Text = data.favoriteHints[slot] or ""
+			I18n.set(cell.lock, data.favoriteHints[slot] or "")
 			if id~="" then Icons.update(cell.button,data.hero,id) end
 		end
 	end

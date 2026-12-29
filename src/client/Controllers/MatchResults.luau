@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 -- One results screen per client. The server owns the frozen roster, final
 -- outcome, eligible voters and deadline, including after individual exits.
 local Players = game:GetService("Players")
@@ -69,7 +70,7 @@ local function podium(parent:Frame,row:any,rank:number,compact:boolean)
   Portraits.draw(portrait,row.hero)
  end
  local labelX=if compact then 63 else 5
- text(col,"Name",labelX,if compact then 13 else 101,w-labelX-5,22,16,color).Text=rank.."  "..row.name
+ I18n.set(text(col,"Name",labelX,if compact then 13 else 101,w-labelX-5,22,16,color), rank.."  "..(if row.bot then row.name else "{player}"), row.name)
  text(col,"Score",labelX,if compact then 39 else 123,w-labelX-5,20,14,View.Text).Text=row.k.."  /  "..row.d.."  /  "..row.a
  col.Position=UDim2.fromOffset(x,y+38)
  Tween:Create(col,TweenInfo.new(.45,Enum.EasingStyle.Back,Enum.EasingDirection.Out,0,false,.1*(3-rank)),{Position=UDim2.fromOffset(x,y)}):Play()
@@ -82,7 +83,7 @@ local function awards(winners:Frame,list:{any},compact:boolean)
    local best=nil
    for _,row in list do if (row[pair[2]] or 0) > 0 and (not best or row[pair[2]] > best[pair[2]]) then best=row end end
    local label=text(winners,"Award",5+270*((i-1)%2),(if compact then 88 else 186)+31*math.floor((i-1)/2),260,30,14,if best then View.Text else muted)
-   label.Text=pair[1].."  ·  "..(if best then best.name.."  "..(if pair[2]=="guardTime" then string.format("%.1f с",best.guardTime) else tostring(math.floor(best[pair[2]]))) else "—")
+   I18n.set(label, pair[1].."  ·  "..(if best then (if best.bot then best.name else "{player}").."  "..(if pair[2]=="guardTime" then string.format("%.1f с",best.guardTime) else tostring(math.floor(best[pair[2]]))) else "—"), if best then best.name else nil)
   end
  end
 
@@ -110,7 +111,7 @@ local function drawRows(board:ScrollingFrame, rows:{Instance}, width:number, nar
 	local columns: {number} = if narrow then {.1,.34,.28,.28} else {.08,.25,.18,.17,.14,.08,.10}
 	local headers = {if arena then "№" else "Сторона","Игрок","Герой","У / С / П","Урон","Ур.","Золото"}
 	if narrow then headers={"№","Игрок","У / С / П","Урон"} end
-	local function row(index:number, cells:{string}, tint:Color3, own:boolean)
+	local function row(index:number, cells:{string}, tint:Color3, own:boolean, playerName:string?)
 		local strip = View.frame(board,"Row"..index,xy(width-6,28),xy(0,index*30))
 		strip.BackgroundColor3 = if own then View.Ink:Lerp(gold,.23) else View.Card
 		strip.BackgroundTransparency = if index%2==0 and not own then .45 else 0
@@ -119,7 +120,7 @@ local function drawRows(board:ScrollingFrame, rows:{Instance}, width:number, nar
 			local w = (width-6)*portion
 			local label = text(strip,"Cell"..i,at+3,3,w-6,22,if index==0 then 13 else 16,
 				if own then gold elseif i==1 or index==0 then tint else View.Text)
-			label.Text = cells[i]
+			I18n.set(label, cells[i], if i==2 then playerName else nil)
 			if i==2 then label.TextXAlignment=Enum.TextXAlignment.Left end
 			at+=w
 		end
@@ -130,14 +131,16 @@ local function drawRows(board:ScrollingFrame, rows:{Instance}, width:number, nar
 		local team = entry:GetAttribute("TeamId")
 		local tint = if arena then gold elseif team=="Blue" then blue else red
 		local hero = Heroes[tostring(entry:GetAttribute("HeroId"))]
-		local name = tostring(entry:GetAttribute("Name") or "—")
+		local display = tostring(entry:GetAttribute("Name") or "—")
+		local name = if entry:GetAttribute("Bot") then display else "{player}"
+		if entry:GetAttribute("Departed") then name ..= " · вышел" end
 		local tag = if arena then tostring(entry:GetAttribute("Rank") or i)
 			elseif narrow then "◆" elseif team=="Blue" then "Альянс" else "Акацуки"
 		local damage = tostring(number(entry,"Damage"))
 		row(i,if narrow then {tag,name,stats(entry),damage} else {
 			tag,name,if hero then string.split(hero.Name," · ")[1] else "—",stats(entry),damage,
 			tostring(number(entry,"Level")),if arena then "—" else tostring(number(entry,"Gold"))
-		},tint,own)
+		},tint,own,display)
 	end
 	board.CanvasSize=xy(0,(#rows+1)*30)
 end
@@ -172,7 +175,8 @@ function UI.mount(state:Instance)
 	local footer = text(panel,"Votes",16,0,0,25,15,muted)
 	local function button(name:string,caption:string):TextButton
 		local b = Instance.new("TextButton")
-		b.Name,b.Text,b.Font,b.TextScaled = name,caption,Enum.Font.GothamBold,true
+		I18n.set(b, caption)
+		b.Name,b.Font,b.TextScaled = name,Enum.Font.GothamBold,true
 		b.TextColor3,b.BackgroundColor3,b.BorderSizePixel = View.Text,View.Card,0
 		Instance.new("UITextSizeConstraint",b).MaxTextSize=17
 		local padding = Instance.new("UIPadding",b)
@@ -207,7 +211,7 @@ function UI.mount(state:Instance)
 	local function switch()
 		podiumView.Visible = toggle.Visible and showPodium
 		board.Visible = not podiumView.Visible and not message.Visible
-		toggle.Text = if showPodium then "Таблица" else "Пьедестал"
+		I18n.set(toggle, if showPodium then "Таблица" else "Пьедестал")
 	end
 	toggle.Activated:Connect(function()
 		showPodium=not showPodium
@@ -272,33 +276,33 @@ function UI.mount(state:Instance)
 		local draw=not winner or winner==""
 		local tint=if cancelled or draw then gold elseif won then green else red
 		trim.Color,title.TextColor3=tint,tint
-		title.Text=if reason=="Cancelled" then "СТАРТ ОТМЕНЁН" elseif reason=="Empty" then "БОЙ НЕ СОСТОЯЛСЯ"
-			elseif draw then "НИЧЬЯ" elseif won then "ПОБЕДА" else "ПОРАЖЕНИЕ"
+		I18n.set(title, if reason=="Cancelled" then "СТАРТ ОТМЕНЁН" elseif reason=="Empty" then "БОЙ НЕ СОСТОЯЛСЯ"
+			elseif draw then "НИЧЬЯ" elseif won then "ПОБЕДА" else "ПОРАЖЕНИЕ")
 		local seconds=math.max(0,math.ceil(((state:GetAttribute("ResultsEnds") :: number?) or now)-now))
-		timer.Text="В Коноху через "..seconds.." с"
+		I18n.set(timer, "В Коноху через "..seconds.." с")
 		local elapsed=math.max(0,math.floor(((state:GetAttribute("FinishedAt") :: number?) or 0)-((state:GetAttribute("StartedAt") :: number?) or 0)))
 		local outcome=if reason=="Forfeit" then "Соперники вышли" elseif arena then "Время вышло" else "Трон разрушен"
 		local modeName=if arena then "Арена шиноби" else "Долина Завершения"
 		if workspace:GetAttribute("TrainingSize") then modeName="Тренировка   ·   "..modeName end
-		detail.Text=if cancelled then "Результат не засчитан"
-			else string.format("%s   ·   %02d:%02d   ·   %s",modeName,math.floor(elapsed/60),elapsed%60,outcome)
-		summary.Text=if cancelled then "Без наград" elseif own then
+		I18n.set(detail, if cancelled then "Результат не засчитан"
+			else string.format("%s   ·   %02d:%02d   ·   %s",modeName,math.floor(elapsed/60),elapsed%60,outcome))
+		I18n.set(summary, if cancelled then "Без наград" elseif own then
 			(if arena and own:GetAttribute("Rank") then "#"..tostring(own:GetAttribute("Rank")).."   ·   " else "")..
 			"Твой вклад   "..stats(own).."   ·   "..number(own,"Damage").." урона"..
 			(if not arena and not narrow then "   ·   Добито крипов  "..number(own,"MinionKills") else "")
-			else "Итоги матча"
+			else "Итоги матча")
 		message.Visible=cancelled
-		message.Text=if reason=="Empty" then "Соперники не вернулись. Найти новый матч?" else "Не все игроки готовы. Продолжить поиск с теми же настройками?"
+		I18n.set(message, if reason=="Empty" then "Соперники не вернулись. Найти новый матч?" else "Не все игроки готовы. Продолжить поиск с теми же настройками?")
 		local canReplay = state:GetAttribute("ReplayAvailable")==true
 		local voted = me:GetAttribute("ReplayVoted")==true
 		replay.Active=cancelled or (canReplay and not voted)
 		replay.Selectable,replay.AutoButtonColor=replay.Active,replay.Active
-		replay.Text=if cancelled then "Продолжить поиск" elseif voted and canReplay then "Готов" else "Ещё матч"
+		I18n.set(replay, if cancelled then "Продолжить поиск" elseif voted and canReplay then "Готов" else "Ещё матч")
 		replay.BackgroundColor3=if replay.Active then gold elseif voted and canReplay then green else View.Card
 		replay.TextColor3=if replay.Active or voted and canReplay then View.Ink else muted
-		footer.Text=if cancelled then "Можно сменить режим или вернуться в деревню"
+		I18n.set(footer, if cancelled then "Можно сменить режим или вернуться в деревню"
 			elseif canReplay then string.format("Реванш   ·   Готовы %d из %d",number(state,"ReplayVotes"),number(state,"ReplayRequired"))
-			else "Состав изменился. Реванш недоступен"
+			else "Состав изменился. Реванш недоступен")
 		local key=width.."/"..#rows.."/"..tostring(arena)
 		if key~=lastBoard and not cancelled then
 			table.sort(rows,function(a:Instance,b:Instance)

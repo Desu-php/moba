@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Identity = require(game:GetService("ReplicatedStorage").Shared.Game.CloneIdentity)
 local Arena=require(game:GetService("ReplicatedStorage").Shared.Game.ArenaRules)
 local ArenaHUD=require(script.Parent.ArenaHUD)
@@ -164,7 +165,8 @@ local function arenaBadge(plate: Plate, id: number, source: Model, hunted: boole
 		label.Parent = plate.gui
 		plate.badge = label
 	end
-	label.Text = caption
+	if not label then return end
+	I18n.set(label, caption)
 	label.TextColor3 = if shielded then Color3.fromRGB(113,231,255) elseif hunted then Color3.fromRGB(255,125,95) else Color3.fromRGB(255,211,117)
 	label.Visible = true
 end
@@ -206,7 +208,7 @@ local function structureLabel(board: BillboardGui, compact: boolean)
 	local shield = model:GetAttribute("ProtectedByPreviousTower") or model:GetAttribute("ProtectedByTowers")
 	local hp = (model:GetAttribute("CurrentHealth") or 0) :: number
 	local prefix = if shield then "ЩИТ  " elseif tower and model:GetAttribute("WaveShield") then waveShield else ""
-	small.Text = prefix .. math.ceil(hp)
+	I18n.set(small, prefix .. math.ceil(hp))
 end
 
 local function updateLabels(origin: Vector3?, compact: boolean)
@@ -363,7 +365,7 @@ function Controller.Start()
 					plate.gui.SizeOffset = Vector2.new(0, .5 + (lift+2)/plate.gui.Size.Y.Offset)
 				end
 			elseif guardName then
-				plate.header.Text = tostring(guardName)
+				I18n.set(plate.header, tostring(guardName))
 				if friendly then
 					plate.header.Visible = not compact
 					plate.header.TextColor3 = Color3.fromRGB(169,235,246)
@@ -372,14 +374,14 @@ function Controller.Start()
 				end
 				plate.gui.Size = if compact then UDim2.fromOffset(48,5) else UDim2.fromOffset(114,24)
 			elseif leader then
-				plate.header.Text = profile.name
+				I18n.set(plate.header, profile.name)
 			elseif player then
 				local hero=Heroes[tostring(source:GetAttribute("HeroId"))]
-				plate.header.Text = (if hero then hero.Name:split(" · ")[1] else "Герой") .. " · " .. player.DisplayName
+				I18n.set(plate.header, (if hero then hero.Name:split(" · ")[1] else "Герой") .. " · {player}", player.DisplayName)
 			elseif actorId then
-				plate.header.Text = source.Name
+				I18n.set(plate.header, source.Name)
 			elseif kind == "Summon" and not compact then
-				plate.header.Text = if model:GetAttribute("ItachiClone") then model.Name elseif model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон"
+				I18n.set(plate.header, if model:GetAttribute("ItachiClone") then model.Name elseif model:GetAttribute("NativeAoda") then "Аода" elseif model:GetAttribute("NativeGamakichi") then "Гамакичи" elseif model:GetAttribute("NativeMeditationClone") then "Медитирующий клон" else "Теневой клон")
 			end
 			updateBar(plate.health, hp.Health, hp.MaxHealth)
 			if profile then

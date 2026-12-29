@@ -1,4 +1,5 @@
 --!strict
+local I18n = require(script.Parent.Parent.Localization)
 local Itachi=require(game:GetService("ReplicatedStorage").Shared.Abilities.ItachiDefinitions)
 local Neji=require(game:GetService("ReplicatedStorage").Shared.Abilities.NejiDefinitions)
 local Zabuza=require(game:GetService("ReplicatedStorage").Shared.Abilities.ZabuzaDefinitions)
@@ -167,15 +168,15 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 		end
 		if deck.Visible and page==index then Controller.CancelCloneCommand();hide();return end
 		page=index
-		heading.Text=tostring(index).."   "..D.Groups[index].name
+		I18n.set(heading, tostring(index).."   "..D.Groups[index].name)
 		Controller.CancelCloneCommand();deck.Visible=true;player:SetAttribute("AbilityFamily",family)
 		-- Update hit targets before the next heartbeat, including rapid group switches.
 		for i,b in spells do
 			local id=action(index,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
 			if id then
-				(b:FindFirstChild("Name") :: TextLabel).Text=D.Spells[id].name;
-				(b:FindFirstChild("Status") :: TextLabel).Text=""
+				I18n.set((b:FindFirstChild("Name") :: TextLabel), D.Spells[id].name);
+				I18n.set((b:FindFirstChild("Status") :: TextLabel), "")
 				Icons.update(b,hero,id)
 			end
 		end
@@ -189,7 +190,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 		local key=b:FindFirstChild("Key") :: TextLabel
 		local title=b:FindFirstChild("Name") :: TextLabel
 		key.Text=tostring(i)
-		title.Text=group.name
+		I18n.set(title, group.name)
 		Touch.bind(b,blocked,function():({Touch.Choice},boolean)
 			local list:{Touch.Choice}={}
 			if player:GetAttribute("HeroId")~=hero or not groupUnlocked(i) then return list,false end
@@ -267,13 +268,13 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 					gateIcon=if gate<rank and remaining>0 then gate+1 else math.max(1,gate)
 					if gate>0 then actionHint=name end
 				end
-				title.Text=if id=="MadaraEye" then (if activeEye then "Закрыть глаз" else "Открыть глаз") else name
+				I18n.set(title, if id=="MadaraEye" then (if activeEye then "Закрыть глаз" else "Открыть глаз") else name)
 				if tooltip.hovered(b) then
 					local prompt=if spell.target=="Point" then "ЛКМ — указать точку" elseif activeEye then "Закрыть глаз" elseif spell.target=="Enemy" then "ЛКМ — выбрать врага" else "Нажмите "..i
 					tooltip.show(b,tostring(i),name,spell.hint,Controller.Cost(id).." чакры",reason or prompt,id)
 				end
 			else
-				title.Text=group.name
+				I18n.set(title, group.name)
 				if tooltip.hovered(b) then
 					local hints:{string}={}
 					for j,key in keys do
@@ -293,7 +294,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 			if id then remaining,duration=Controller.Cooldown(id) end
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local status=b:FindFirstChild("Status") :: TextLabel
-			status.Text=if not id then (if open then "ОТКРЫТО" else "ОТКРЫТЬ") elseif activeEye then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then reason elseif remaining>0 then math.ceil(remaining).." с" else "Готово"
+			I18n.set(status, if not id then (if open then "ОТКРЫТО" else "ОТКРЫТЬ") elseif activeEye then "АКТИВЕН" elseif selected then "ЛКМ — цель" elseif reason then reason elseif remaining>0 then math.ceil(remaining).." с" else "Готово")
 			View.skillState(b,activeEye or open,selected,id==nil,rank,id~=nil and (reason~=nil or remaining>0))
 		end
 		if player:GetAttribute("AbilityFamily")~=family then deck.Visible=false;return end
@@ -307,7 +308,7 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 			Icons.update(b,hero,id)
 			local spell=D.Spells[id]
 			local title=b:FindFirstChild("Name") :: TextLabel
-			title.Text=if id=="ObitoPhase" and player.Character and player.Character:GetAttribute("ObitoPhase") then "Материализация" else spell.name
+			I18n.set(title, if id=="ObitoPhase" and player.Character and player.Character:GetAttribute("ObitoPhase") then "Материализация" else spell.name)
 			local remaining,duration=Controller.Cooldown(id)
 			CooldownOverlay.update(b:FindFirstChild("Symbol") :: Frame,remaining,duration)
 			local reason=Controller.AbilityUnavailable(id)
@@ -319,18 +320,18 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 			end
 			if id=="SoulMode" and not reason and player.Character then status=({"Обычный","С пушкой","Пушка + Кьюин"})[((player.Character:GetAttribute("SoulMode") or 0) :: number)+1] end
 			local label=b:FindFirstChild("Status") :: TextLabel
-			label.Text=status
+			I18n.set(label, status)
 			local selected=selectedId==id
 			local active=isActive(id,status,character)
 			View.skillState(b,active,selected,false,0,remaining>0 or reason~=nil)
 			local caption=b:FindFirstChild("Caption") :: TextLabel
 			local cost=Controller.Cost(id)
-			caption.Text=if selected then "Цель" elseif active then "Выход"
+			I18n.set(caption, if selected then "Цель" elseif active then "Выход"
 				elseif id=="SoulMode" and remaining<=0 and not reason then status
-				elseif id=="ObitoTravel" then "Выход" elseif cost>0 then tostring(cost) else "—"
+				elseif id=="ObitoTravel" then "Выход" elseif cost>0 then tostring(cost) else "—")
 			caption.TextColor3=if active then View.Gold elseif selected then Color3.fromRGB(103,237,200)
 				elseif reason or remaining>0 then Color3.fromRGB(163,177,194) else Color3.fromRGB(133,211,255)
-			if tooltip.hovered(b) then tooltip.show(b,keys[i],title.Text,spell.hint,cost.." чакры",status,id) end
+			if tooltip.hovered(b) then tooltip.show(b,keys[i],I18n.source(title),spell.hint,cost.." чакры",status,id) end
 		end
 		placeDeck()
 	end)
