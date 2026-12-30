@@ -237,6 +237,30 @@ do
 	assert(isolated:view().coins==75 and db.data==stored and db.data.progress.coins==60)
 	print("PASS shutdown flush and isolated Studio backend")
 end
+do
+	local db=storage()
+	local home=server(db);drain()
+	home:send("Preference","Language","","unknown")
+	home:send("Preference","Language","Neji","fr")
+	drain()
+	assert(db.writes==0 and home:view().preferences.settings.Language==nil)
+	home:send("Preference","Language","","fr")
+	home:send("Preference","Language","","zh-tw")
+	home:send("Preference","MeleeButtonHeight","","Middle")
+	home:send("Preference","ReplayTutorialArena","",true)
+	db.failedWrites=2
+	home:leave()
+	drain()
+	local away=server(db);drain()
+	local p=away:view().preferences.settings
+	assert(p.Language=="zh-tw" and p.MeleeButtonHeight=="Middle" and p.ReplayTutorialArena==true)
+	away:send("Preference","Language","","auto")
+	away:leave();drain()
+	local returned=server(db);drain()
+	assert(returned:view().preferences.settings.Language=="auto")
+	assert(returned:view().preferences.settings.MeleeButtonHeight=="Middle")
+	print("PASS language whitelist, latest choice, failed writes, rejoin, auto and untouched controls")
+end
 for _,n in {1,3,10,25,70} do
 	local db=storage()
 	local s=server(db);drain()

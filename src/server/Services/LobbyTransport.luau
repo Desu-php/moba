@@ -98,7 +98,13 @@ function Transport.depart(mode: string, group: {Player}, failed: Failure, users:
 	send(group, failed, function(options, ticket, localUsers)
 		-- Keep the private routing ID out of client-visible teleport data.
 		options.ReservedServerId = reservationId or Http:GenerateGUID(false)
-		options:SetTeleportData({ticket = ticket, mode = mode, users = users or localUsers, training = trainingSize, expires = expires})
+		local filters: {[string]: string} = {}
+		for _,p in group do
+			local value = p:GetAttribute("PreviousFilter")
+			if typeof(value)=="string" and (value=="Any" or value==mode) then filters[tostring(p.UserId)]=value end
+		end
+		options:SetTeleportData({ticket = ticket, mode = mode, users = users or localUsers,
+			training = trainingSize, expires = expires, filters = if next(filters) then filters else nil})
 	end)
 end
 

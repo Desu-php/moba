@@ -39,6 +39,8 @@ for (const {file,path,source} of sources()) {
     if (!raw || !/[а-яё]/i.test(raw)) continue
     const s=raw.replaceAll('\\n','\n').replaceAll('\\"','"')
     if (path.at(-1)==='Battlefields' && inactive.has(s)) continue
+    // Native language names stay identical across all 18 UI locales.
+    if (path.at(-1)==='LocalizationText' && s==='Русский') continue
     if (path.at(-1)==='TowerService' && s===composite && keys.has(' урона')) continue
     checked++
     if (!keys.has(s)) problems.push(file+':'+source.slice(0,match.index).split('\n').length+'  '+s.slice(0,100))

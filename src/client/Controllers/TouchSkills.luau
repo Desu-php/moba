@@ -7,6 +7,7 @@ local Run = game:GetService("RunService")
 local Loadout = require(script.Parent.TouchLoadout)
 local Layout = require(script.Parent.TouchLayout)
 local Branch = require(script.Parent.TouchBranch)
+local Overlay = require(script.Parent.CombatOverlay)
 local Abilities = require(script.Parent.AbilityController)
 local Targeting = require(script.Parent.AbilityTargeting)
 local CombatInput = require(script.Parent.InputController)
@@ -91,7 +92,8 @@ local function matches(a:Choice,b:Choice?):boolean
 	return b~=nil and a.id==b.id and a.quick==b.quick and a.command==b.command
 end
 
-local function refresh(g:Gesture,now:number)
+local function refresh(g:Gesture,now:number):boolean
+	local dirty=false
 	if g.index>0 then
 		-- A charged replacement (e.g. Kirin) can appear while the book is open.
 		-- Refresh siblings in place, but never repurpose the held slot.
@@ -99,18 +101,26 @@ local function refresh(g:Gesture,now:number)
 		if book~=g.book or #current~=#g.choices or not matches(g.choices[g.index],current[g.index]) then
 			clear()
 			Abilities.SelectionChanged()
-			return
+			return false
+		end
+		for i,choice in current do
+			if not matches(choice,g.choices[i]) then dirty=true;break end
 		end
 		g.choices=current
 	end
 	local first=0
 	for i,choice in g.choices do
 		local state=status(choice)
+		local before=g.status[i]
+		if not before or before.reason~=state.reason or before.cost~=state.cost or before.badge~=state.badge or before.cooling~=state.cooling then
+			dirty=true
+		end
 		g.status[i]=state
 		if first==0 and not state.reason then first=i end
 	end
 	if g.index==0 then g.index=g.primary or math.max(1,first) end
 	g.nextUpdate=now+.1
+	return dirty
 end
 
 local function paint(g:Gesture)
@@ -145,14 +155,15 @@ end
 local function move(g:Gesture,now:number)
 	local p=position(g.input)
 	local over=(p-g.cancelCenter).Magnitude<=Layout.CancelSize/2
-	local dirty=g.cancel~=over or now>=g.nextUpdate
+	local dirty=g.cancel~=over
 	if now>=g.nextUpdate then
-		refresh(g,now)
+		dirty=refresh(g,now) or dirty
 		if held~=g then return end
 		if g.aimCenter and g.status[g.index].reason then
 			-- Restore the branch. A finger already over a neighbour must
 			-- move deliberately before the new technique can be selected.
 			g.aimCenter,g.hover,g.rearm=nil,nil,p
+			dirty=true
 			g.cancelCenter=view.placeCancel(g.start,g.layout)
 		end
 	end
@@ -214,7 +225,7 @@ local function move(g:Gesture,now:number)
 end
 
 local function valid(g:Gesture):boolean
-	return Skills.enabled() and not g.blocked() and g.button.Visible and Rounds.Accepts(Rounds.Current())
+	return screen.Enabled and Skills.enabled() and not g.blocked() and g.button.Visible and Rounds.Accepts(Rounds.Current())
 end
 
 local function release(input:InputObject)
@@ -253,7 +264,7 @@ function Skills.bind(button:TextButton,blocked:()->boolean,resolve:Resolve,deskt
 	end)
 	button.InputBegan:Connect(function(input:InputObject)
 		if input.UserInputType~=Enum.UserInputType.Touch or held or not Skills.enabled() or blocked() or not view then return end
-		if not Rounds.Accepts(Rounds.Current()) or not button.Visible or Abilities.SelectedAbility()=="ObitoTravel" then return end
+		if not screen.Enabled or not Rounds.Accepts(Rounds.Current()) or not button.Visible or Abilities.SelectedAbility()=="ObitoTravel" then return end
 		local choices,book=resolve()
 		if #choices==0 then Abilities.SelectionChanged(); return end
 		CombatInput.StopTouchAttack()
@@ -291,9 +302,15 @@ function Skills.mount(gui:ScreenGui)
 		clear()
 		view.cancel.Visible=false
 	end)
+	screen:GetPropertyChangedSignal("Enabled"):Connect(function()
+		if not screen.Enabled then clear() end
+	end)
+	Overlay.watch(player,clear)
 	Input.TouchMoved:Connect(function(input:InputObject)
 		local g=held
-		if g and input==g.input then move(g,os.clock()) end
+		if g and input==g.input then
+			if input.UserInputState==Enum.UserInputState.Cancel then clear() else move(g,os.clock()) end
+		end
 	end)
 	Input.TouchEnded:Connect(release)
 	Input.WindowFocusReleased:Connect(clear)

@@ -99,7 +99,7 @@ function Touch.mount()
 		local tap = recenter
 		recenter = false
 		local stick = move
-		if stick and stick.UserInputState == Enum.UserInputState.Cancel then
+		if stick and (stick.UserInputState == Enum.UserInputState.Cancel or stick.UserInputState == Enum.UserInputState.End) then
 			reset()
 		elseif stick then
 			if tapUntil > 0 and not nearCenter(stick) then tapUntil = 0 end

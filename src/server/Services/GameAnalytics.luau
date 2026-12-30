@@ -97,6 +97,9 @@ local function departure(p:Player)
 	sessions[p]=nil
 	online=math.max(0,online-1)
 	if s.sending then return end
+	if s.battles==0 and s.firstVillage then
+		log.custom(p,s,"NoBattle",1,if s.search then "Waiting" elseif s.draft then "Draft" else "Village",true)
+	end
 	if s.search then
 		log.custom(p,s,"SearchEnd",1,"Left",true)
 		log.custom(p,s,"QueueSeconds",now()-s.search,"Left")
@@ -173,15 +176,23 @@ local function observe(p:Player,key:string,a:any)
 		if format=="Village" then return end
 		if s.search and s.format==format then return end
 		s.format,s.search=format,now()
+		if s.battles==0 and not s.firstVillage then s.firstVillage=now() end
+		if a.source then log.custom(p,s,"SearchSource",1,a.source) end
+		if p.PartyId~="" then log.custom(p,s,"PartySearch",1,"Start") end
 		step(p,s,4)
 		step(p,s,5)
 		local side=if a.side=="Blue" then "Blue" elseif a.side=="Red" then "Red" else "Free"
 		log.custom(p,s,"Search",1,(if p.PartyId=="" then "Solo-" else "Party-")..side,true)
-	elseif key=="Matched" or key=="Cancel" then
+	elseif key=="Matched" or key=="Cancel" or key=="Switch" then
 		if not s.search then return end
 		if key=="Matched" then step(p,s,6) end
-		log.custom(p,s,"SearchEnd",1,key,true)
-		log.custom(p,s,"QueueSeconds",now()-s.search,key)
+		local outcome=if key=="Switch" then a else key
+		log.custom(p,s,"SearchEnd",1,outcome,true)
+		if p.PartyId~="" then log.custom(p,s,"PartySearch",1,outcome) end
+		if key=="Matched" and a and Core.format(a.mode,a.size,a.bots)~="Village" then
+			s.format=Core.format(a.mode,a.size,a.bots)
+		end
+		log.custom(p,s,"QueueSeconds",now()-s.search,outcome)
 		s.search=nil
 	elseif key=="Memory" then
 		if (s.memoryAt or 0)<=now() then
@@ -225,6 +236,11 @@ local function observe(p:Player,key:string,a:any)
 	elseif key=="Battle" and not s.live then
 		s.live,s.draft,s.hero=true,false,hero(p)
 		step(p,s,9)
+		if s.battles==0 and s.firstVillage then
+			log.custom(p,s,"FirstBattleSeconds",now()-s.firstVillage,nil,true)
+		elseif s.battles==1 and s.previousEnd then
+			log.custom(p,s,"NextBattleSeconds",now()-s.previousEnd,nil,true)
+		end
 		if s.battles<3 then
 			s.battles+=1
 			log.funnel(p,s,"Battles",s.battles,s.id,nil)
@@ -251,6 +267,7 @@ local function observe(p:Player,key:string,a:any)
 			if s.lesson and s.lesson<6 then log.custom(p,s,"Lesson",1,"Exit"..s.lesson) end
 		end
 		if not completed then return end
+		if s.battles==1 then s.previousEnd=now() end
 		step(p,s,10)
 		log.custom(p,s,"MatchSeconds",a.seconds,a.reason)
 		local row=a.row
@@ -286,6 +303,7 @@ local function client(p:Player,kind:any,value:any,epoch:any)
 		identify(p,s)
 	elseif kind=="Village" and p:GetAttribute("InVillage") and not s.ready then
 		s.ready=true
+		if s.battles==0 and not s.firstVillage then s.firstVillage=now() end
 		identify(p,s)
 		step(p,s,3)
 		log.custom(p,s,"LoadSeconds",now()-s.arrival,nil)

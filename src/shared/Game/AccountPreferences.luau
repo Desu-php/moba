@@ -14,6 +14,9 @@ export type Preferences = {
 	loadouts:{[string]:Loadout},
 }
 local choices:{[string]:{Primitive}} = {
+	Language={"auto","ru","en","es","pt","fr","de","it","pl","tr","id","vi","th","ja","ko","zh-cn","zh-tw","ar","hi"},
+	ReplayTutorialArena={false,true},
+	ReplayTutorialSingleLane={false,true},
 	TutorialSingleLane={"Skipped","Completed"},
 	TutorialArena={"Skipped","Completed"},
 	MeleePriority={"Closest","Percent","Health"},

@@ -9,11 +9,20 @@ local View = require(script.Parent.MobaHUDView)
 local Icons = require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local Layout = require(script.Parent.HUDLayout)
+local Progression = require(game.ReplicatedStorage.Shared.Abilities.HeroAbilityProgression)
 
 local HUD = {}
 local started = false
 local ids = { "Rasengan", "Odama", "Rasenshuriken" }
 local names = { "Расенган", "Одама Расенган", "Расенсюрикен" }
+local required: {string} = {}
+local order: {string} = {}
+for i,id in ids do
+	local level=assert(Progression.levelFor("OrangeNinja",id))
+	required[i]="Откроется на уровне "..level
+	order[i]=names[i].." · ".."Ур. "..level
+end
+local levels=table.concat(order,"   /   ")
 local keys = { "1", "Z", "X" }
 local colors = { Color3.fromRGB(81,189,255), Color3.fromRGB(105,220,255), Color3.fromRGB(192,250,255) }
 type Card = { button: TextButton, stroke: UIStroke, key: TextLabel, state: TextLabel, progress: Frame, icon: Frame }
@@ -88,7 +97,7 @@ function HUD.Start(gui: ScreenGui)
 		if not ordinary then
 			I18n.set(footer, "Усиления Z и X доступны в обычной форме Наруто.")
 		elseif rank==0 then
-			I18n.set(footer, "Изучите Расенган: Ctrl + 1 с уровня 4. Одама — ранг II, Расенсюрикен — III.")
+			I18n.set(footer,levels)
 		end
 		if active then
 			I18n.set(header, string.upper(names[current])..(if phase=="Consumed" then "  /  ПОПАДАНИЕ" elseif ready>0 then "  /  ФОРМИРОВАНИЕ" else "  /  ГОТОВ К УДАРУ"))
@@ -119,7 +128,7 @@ function HUD.Start(gui: ScreenGui)
 			card.key.TextColor3 = if available then Color3.fromRGB(255,233,143) else colors[i]
 			card.state.TextColor3 = if available then Color3.fromRGB(255,233,143) elseif isCurrent then colors[i] else Color3.fromRGB(159,177,191)
 			card.progress.Size = UDim2.new(if nextIndex==i and rank>=i then math.clamp(window,0,1) else 0,0,0,3)
-			I18n.set(card.state, if rank<i then (if i==1 then "Изучить: Ctrl + 1" else "Нужен ранг "..(if i==2 then "II" else "III"))
+			I18n.set(card.state, if rank<i then required[i]
 				elseif isCurrent then (if phase=="Consumed" then "Удар" elseif ready>0 then string.format("Формирование %.1f с",ready) else "ЛКМ — удар")
 				elseif complete then "✓ Усилено"
 				elseif Controller.GetQueuedUpgrade(id) then "Нажатие принято…"

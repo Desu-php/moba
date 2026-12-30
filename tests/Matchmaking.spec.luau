@@ -2,7 +2,7 @@
 local Queue = require("../src/shared/Game/Matchmaking")
 local Roster = require("../src/shared/Game/MatchRoster")
 local Sizes = require("../src/shared/Config/MatchSizes")
-type Request = Queue.Request
+type Request = {users: {number}, token: string, sides: {[number]: Queue.Side}?}
 local serial = 0
 local function allocate(): string
 	serial += 1
@@ -11,8 +11,12 @@ end
 local function request(id: number, suffix: string?): Request
 	return {users = {id}, token = "s" .. id .. (suffix or "")}
 end
-local function step(state: Queue.State?, n: number, now: number, active: {Request}, removed: {[string]: boolean}?): Queue.State
-	return Queue.reduce(state, n, now, active, removed or {}, allocate)
+local function step(state: Queue.State?, n: number, now: number, active: {Request}, removed: {[string]: Queue.Removal}?, mode: string?): Queue.State
+	local requests: {Queue.Request} = {}
+	for i, r in active do
+		requests[i] = {mode = mode or "SingleLane", size = n, users = r.users, token = r.token, sides = r.sides}
+	end
+	return Queue.reduce(state, now, requests, removed or {}, allocate)
 end
 
 assert(not Sizes.valid("Classic", 2) and not Sizes.valid("Arena", 10))
@@ -43,7 +47,7 @@ for mode, options in Sizes.Options do
 			-- Acknowledging delivery must not shorten the manifest for later servers.
 			assert(state.batches[1].id == id and #state.batches[1].seats == size)
 			for i, seat in state.batches[1].seats do assert(seat.user == -i) end
-			state = step(state, size, 3, {}, {[player.token] = true})
+			state = step(state, size, 3, {}, {[player.token] = "Ack"})
 		end
 		assert(#state.batches == 0 and #state.waiting == 0)
 	end
@@ -53,7 +57,7 @@ local a, b, c = request(1), request(2), request(3)
 local first = step(nil, 2, 0, {a})
 local pair = step(first, 2, 1, {b})
 local original = pair.batches[1].id
-local cancel = step(pair, 2, 2, {}, {[b.token] = true})
+local cancel = step(pair, 2, 2, {}, {[b.token] = "Cancel"})
 assert(#cancel.batches == 0 and cancel.waiting[1].user == 1)
 local replaced = step(cancel, 2, 3, {c})
 assert(replaced.batches[1].id ~= original and not replaced.batches[1].committed)
@@ -61,7 +65,7 @@ assert(step(replaced, 2, 4, {a}).batches[1].committed)
 assert(pair.batches[1].id == original and #pair.batches[1].seats == 2) -- no mutation if UpdateAsync retries
 local duplicate = step(first, 2, 1, {request(1, "new")})
 assert(#duplicate.waiting == 1 and #duplicate.batches == 0)
-local again = step(first, 2, 1, {request(1, "new")}, {[a.token] = true})
+local again = step(first, 2, 1, {request(1, "new")}, {[a.token] = "Cancel"})
 assert(again.waiting[1].token == "s1new")
 local stale = step(pair, 2, 9, {a})
 assert(not stale.batches[1].committed) -- unresponsive peer cannot confirm
@@ -85,10 +89,10 @@ for _, batch in bounded.batches do
 end
 -- The next poll retries every local token not delivered, including all
 -- players whose first attempt was outside the record's memory budget.
-local received: {[string]: boolean} = {}
+local received: {[string]: Queue.Removal} = {}
 local overflow: {Request} = {}
 for i, player in surge do
-	if i <= 120 then received[player.token] = true else table.insert(overflow, player) end
+	if i <= 120 then received[player.token] = "Ack" else table.insert(overflow, player) end
 end
 local retry = step(bounded, 10, 3, overflow, received)
 assert(#retry.batches == 8 and #retry.waiting == 0)
@@ -145,7 +149,7 @@ assert(#balanced.batches == 1 and #balanced.waiting == 2)
 together(balanced.batches[1].seats, duo, true)
 together(balanced.batches[1].seats, opponents, true)
 together(balanced.waiting, third, false)
-local arena = Queue.reduce(nil, 6, 0, friends, {}, allocate, "Arena")
+local arena = step(nil, 6, 0, friends, {}, "Arena")
 assert(#arena.batches == 1 and arena.batches[1].committed)
 for _, p in friends do together(arena.batches[1].seats, p, false) end
 
@@ -154,18 +158,18 @@ for _, p in friends do together(arena.batches[1].seats, p, false) end
 local localPair = step(nil, 4, 0, {duo})
 local pending = step(localPair, 4, 1, {opponents})
 assert(not pending.batches[1].committed)
-local abandoned = step(pending, 4, 2, {}, {[duo.token] = true})
+local abandoned = step(pending, 4, 2, {}, {[duo.token] = "Cancel"})
 local stalePair = step(pending, 4, 15, {opponents})
 for _, state in {abandoned,stalePair} do
 	assert(#state.batches == 0 and #state.waiting == 2)
 	together(state.waiting, opponents, false)
 end
 local committed = step(pending, 4, 2, {duo})
-local delivered = step(committed, 4, 3, {opponents}, {[duo.token] = true})
+local delivered = step(committed, 4, 3, {opponents}, {[duo.token] = "Ack"})
 assert(delivered.batches[1].committed and delivered.batches[1].id == pending.batches[1].id)
 together(delivered.batches[1].seats, duo, true)
 together(delivered.batches[1].seats, opponents, true)
-assert(#step(delivered, 4, 4, {}, {[opponents.token] = true}).batches == 0)
+assert(#step(delivered, 4, 4, {}, {[opponents.token] = "Ack"}).batches == 0)
 assert(not pending.batches[1].committed)
 
 -- A conflicting stale seat, a duplicate, an over-size party or a full
@@ -227,7 +231,7 @@ end
 local split = duoOn(10,"Red","Blue")
 local other = duoOn(20,"Blue","Red")
 local proposed = step(step(nil, 4, 0, {split}), 4, 1, {other})
-local back = step(proposed, 4, 2, {}, {[other.token] = true})
+local back = step(proposed, 4, 2, {}, {[other.token] = "Cancel"})
 assert(#back.batches == 0 and #back.waiting == 2)
 local reformed = step(back, 4, 3, {split,choose(22, "Red"),choose(23, "Blue")})
 local seats = reformed.batches[1].seats
@@ -236,7 +240,7 @@ assert(reformed.batches[1].committed and reformed.batches[1].id ~= proposed.batc
 local sameSide = duoOn(40,"Blue","Blue")
 local invalid = step(nil, 2, 0, {sameSide})
 assert(#invalid.waiting == 0 and #invalid.batches == 0)
-local ffa = Queue.reduce(nil, 2, 0, {sameSide}, {}, allocate, "Arena")
+local ffa = step(nil, 2, 0, {sameSide}, {}, "Arena")
 assert(ffa.batches[1].committed and not ffa.batches[1].seats[1].side)
 
 -- A pair of allies cannot play with one Blue and one Red in 2v2.
@@ -285,4 +289,4 @@ for i = 1, 4 do
 end
 local overflowed = step(nil, 10, 0, largeParties)
 assert(#overflowed.batches == 0 and #overflowed.waiting <= 118)
-print("PASS Matchmaking (9 pools, 1v1-5v5 selected draft sides, mixed parties, cancellation, leases, contention)")
+print("PASS Matchmaking (9 formats, 1v1-5v5 selected draft sides, mixed parties, cancellation, leases, contention)")

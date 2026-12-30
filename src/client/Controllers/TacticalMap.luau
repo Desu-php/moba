@@ -306,6 +306,7 @@ function TacticalMap.Start()
 	Run.Heartbeat:Connect(function()
 		local now = os.clock()
 		local cam = workspace.CurrentCamera
+		if held and (held.UserInputState==Enum.UserInputState.Cancel or held.UserInputState==Enum.UserInputState.End) then release() end
 		if now>=nextScan then
 			nextScan = now+.1
 			local state = Storage:FindFirstChild("SurvivalState")

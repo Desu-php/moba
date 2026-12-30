@@ -12,7 +12,7 @@ local Controller=require(script.Parent.AbilityController)
 local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
-local Pointer=require(script.Parent.AbilityPointerInput)
+local Book=require(script.Parent.NagatoBookController)
 local Tooltip=require(script.Parent.AbilityTooltip)
 local M={}
 function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
@@ -21,7 +21,7 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
  local deck=View.frame(panel,"FamilyChoices",UDim2.new(),UDim2.new())
  deck.Visible=false
  local title=View.label(deck,"Title",UDim2.new(),UDim2.new(),13)
- local dock=require(script.Parent.NagatoBookController).dock(panel,deck,title)
+ local dock=Book.dock(panel,deck,title)
  I18n.set(title, "МОЛНИЯ")
  local buttons:{[string]:TextButton}={}
  local function held():boolean local c=player.Character;return c~=nil and c:GetAttribute("ChidoriHeld")==true end
@@ -53,11 +53,6 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
   local id=resolve(key);if not id or not Controller.IsUnlocked(id) then return end
   Controller.CancelCloneCommand();Controller.TryCast(id)
  end
- for _,key in EyesMenu.Keys do
-  local b=View.bookSkill(deck,key)
-  buttons[key]=b
-  b.Activated:Connect(function() if Pointer.hudClick() then activate(key) end end)
- end
  player.CharacterRemoving:Connect(hide)
  player:GetAttributeChangedSignal("HeroId"):Connect(hide)
  local nextUpdate=0
@@ -77,9 +72,17 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
   if selected=="Kirin" and untilAt<=now then Controller.CancelCloneCommand() end
   local visible:{TextButton}={}
   for _,key in EyesMenu.Keys do
+   local id=resolve(key)
+   if not id or not Controller.IsUnlocked(id) then
+    if buttons[key] then buttons[key].Visible=false end
+    continue
+   end
    local b=buttons[key]
-   local id=resolve(key);b.Visible=id~=nil and Controller.IsUnlocked(id)
-   if not id or not b.Visible then continue end
+   if not b then
+    b=Book.button(deck,key,function() activate(key) end)
+    buttons[key]=b
+   end
+   b.Visible=true
    table.insert(visible,b)
    Icons.update(b,"Sasuke",id)
    local spell=Sasuke.Spells[id]

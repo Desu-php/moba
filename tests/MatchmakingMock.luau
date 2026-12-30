@@ -2,25 +2,39 @@
 -- Two game servers share the same in-memory map and a controllable clock.
 local now, serial = 0, 0
 local records, calls = {}, {}
-local beforeRetry, beforeReply
+local beforeRetry, beforeReply, beforeRead
+local reads,writes,warnings = 0,0,0
+local failRead,failWrite,lostReply
 local map = {}
+function map:GetAsync(key)
+	assert(key == "All")
+	reads += 1
+	if failRead then failRead = false; error("read outage") end
+	local captured = records[key]
+	if beforeRead then beforeRead(); beforeRead = nil end
+	return captured
+end
 function map:UpdateAsync(key, transform, ttl)
-	assert(ttl == 60)
+	assert(key == "All" and ttl == 60)
+	writes += 1
+	if failWrite then failWrite = false; error("write outage") end
 	transform(records[key])
 	if beforeRetry then beforeRetry(); beforeRetry = nil end
 	records[key] = transform(records[key])
+	if lostReply then lostReply = false; error("reply lost") end
 	if beforeReply then beforeReply(); beforeReply = nil end
 	return records[key]
 end
-local function server()
-	local players = {}
+local function server(onSnapshot)
+	local players = {GetPlayers=function() return {true} end}
+	local warn = function() warnings += 1 end
 	local services = {
 		Players = players,
 		ReplicatedStorage = {WaitForChild = function()
 			return {Config={MatchSizes="../src/shared/Config/MatchSizes"}, Game={Matchmaking="../src/shared/Game/Matchmaking"}}
 		end},
 		HttpService = {GenerateGUID = function() serial += 1; return "token-" .. serial end},
-		MemoryStoreService = {GetHashMap = function(_, key) assert(key == "VillageMatchV3/123"); return map end},
+		MemoryStoreService = {GetHashMap = function(_, key) assert(key == "VillageMatchV4/123"); return map end},
 		RunService = {IsStudio = function() return false end},
 	}
 	local game = {PlaceId = 123, GetService = function(_, name) return services[name] end}
@@ -32,12 +46,12 @@ local function server()
 	local function player(id, side)
 		return {Parent = players, UserId = id, QueueSide = side, GetAttribute = function(self, key) return self[key] end}
 	end
-	local coordinator = queue.new(function(mode, group, users, id)
-		table.insert(calls, {mode=mode, group=group, users=users, id=id})
-	end, function(p, count) p.count = count end, function(members)
+	local coordinator = queue.new(function(mode, group, users, id, deadline)
+		table.insert(calls, {mode=mode, group=group, users=users, id=id, deadline=deadline})
+	end, function(p, count, message) p.count,p.message = count,message end, function(members)
 		for _, p in members do if p.invalid then return false end end
 		return true
-	end)
+	end,onSnapshot)
 	return coordinator, player
 end
 local a, first = server()
@@ -59,12 +73,13 @@ poll(a,6) -- ack receipt before the other server reads its reservation
 poll(b,7)
 assert(#calls == 2 and calls[1].id == calls[2].id)
 for i, call in calls do
+	assert(call.deadline==38) -- committed at t=3, observed by the other host at t=7
 	assert(call.mode == lane and #call.group == 2)
 	assert(table.concat(call.users, ",") == "1,3,2,4")
 	assert(call.group[1].UserId == call.users[i] and call.group[2].UserId == call.users[i+2])
 end
 poll(b,10)
-assert(#records["SingleLane/4"].batches == 0 and #calls == 2)
+assert(#records.All.batches == 0 and #calls == 2)
 
 -- Cancellation after a committed write must not dispatch the surviving
 -- local pair alone. It retries as a unit against another pair.
@@ -73,7 +88,7 @@ beforeReply = function() a:leave(two) end
 poll(a,13)
 assert(#calls == 2)
 poll(a,16)
-assert(#records["SingleLane/4"].waiting == 2)
+assert(#records.All.waiting == 2)
 assert(b:joinGroup({three,four},lane,4))
 poll(b,17)
 poll(a,19)
@@ -83,9 +98,10 @@ assert(table.concat(calls[3].users, ",") == "5,3,6,4")
 
 -- Re-check both during UpdateAsync retries and after a successful reply.
 assert(a:joinGroup({one,two},"Arena",2))
+poll(b,22) -- acknowledge the previous Valley manifest on the shared record
 beforeRetry = function() two.invalid = true end
 poll(a,22)
-assert(#calls == 4 and #records["Arena/2"].batches == 0)
+assert(#calls == 4 and #records.All.batches == 0)
 a:leave(two)
 two.invalid = nil
 assert(a:joinGroup({one,two},"Arena",2))
@@ -95,7 +111,7 @@ assert(#calls == 4)
 a:leave(one)
 one.invalid = nil
 poll(a,28)
-assert(#records["Arena/2"].batches == 0)
+assert(#records.All.batches == 0)
 assert(a:join(one,"Arena",2) and a:join(two,"Arena",2))
 poll(a,31)
 assert(#calls == 5 and #calls[5].group == 2 and calls[5].mode == "Arena")
@@ -126,11 +142,13 @@ end
 
 -- A change during UpdateAsync invalidates the previous token. Never commit
 -- Red/Red as a duel, even when a player changed pads during a retry.
+east:leave(extra)
+poll(east,49)
 local challenger, rival = left(8,"Red"), left(9,"Blue")
 assert(west:join(challenger,lane,2) and west:join(rival,lane,2))
 beforeRetry = function() rival.QueueSide = "Red" end
 poll(west,50)
-assert(#calls == 2 and #records["SingleLane/2"].waiting == 1)
+assert(#calls == 2 and #records.All.waiting == 1)
 assert(west:join(rival,lane,2))
 poll(west,53)
 assert(#calls == 2 and challenger.count == 1 and rival.count == 1)
@@ -192,7 +210,7 @@ for _ = 1, 3 do
 			end
 			poll(redServer, t+6)
 			poll(blueServer, t+7)
-			local state = records[mode.."/"..size]
+			local state = records.All
 			assert(#state.waiting == 0 and #state.batches == 0 and #calls == 2)
 			table.clear(calls)
 			t += 10
@@ -211,12 +229,171 @@ beforeReply = function()
 	beforeReply = nil
 	poll(delayed,t+14)
 	assert(#calls==0)
-	local committed=records["Arena/2"].batches[1].id
+	local committed=records.All.batches[1].id
 	poll(delayed,t+15)
-	assert(#calls==1 and calls[1].id==committed)
+	assert(#calls==1 and calls[1].id==committed and calls[1].deadline==t+35)
 end
 poll(delayed,t)
 assert(#calls==1)
 poll(delayed,t+18)
-assert(#calls==1 and #records["Arena/2"].batches==0)
+assert(#calls==1 and #records.All.batches==0)
 print("PASS stalled queue poll recovers the same reservation exactly once")
+
+-- Reading the shared summary must neither renew dead tickets nor consume
+-- a player's queue position. A read failure hides data until recovery.
+records, calls = {}, {}
+local displays = {}
+local watcher = server(function(snapshot) table.insert(displays,snapshot or false) end)
+local source, make = server()
+local guest = make(1200,"Blue")
+local start = t+30
+assert(source:join(guest,"SingleLane",4))
+poll(source,start)
+local readsBefore, writesBefore = reads,writes
+for i=0,100 do poll(watcher,start+i*.01) end
+assert(reads == readsBefore+1 and writes == writesBefore)
+assert(#displays==1 and displays[1]["SingleLane/4"].blue==1)
+failRead = true
+poll(watcher,start+6)
+assert(#displays==2 and displays[2]==false)
+poll(watcher,start+9)
+assert(#displays==3 and displays[3]["SingleLane/4"].blue==1)
+poll(watcher,start+16)
+assert(#displays==4 and displays[4]["SingleLane/4"].count==0)
+assert(writes==writesBefore)
+
+-- An outstanding sign read must neither stall a new search nor overwrite
+-- its fresh counts with a late empty response.
+records, calls, displays = {}, {}, {}
+local quick, newcomer = server(function(snapshot) table.insert(displays,snapshot or false) end)
+beforeRead = function()
+	beforeRead=nil
+	assert(quick:join(newcomer(601),"Any",0))
+	poll(quick,start+17.1)
+end
+poll(quick,start+17)
+assert(#displays==1 and displays[1]["Arena/2"].count==1 and records.All.waiting[1].user==601)
+
+-- The first UpdateAsync fails before a write, the second loses a successful
+-- commit. The next poll delivers the original manifest once and only once.
+records, calls, displays = {}, {}, {}
+local resilience, new = server(function(snapshot) table.insert(displays,snapshot or false) end)
+local solo, rival = new(501),new(502)
+assert(resilience:join(solo,"Any",0) and resilience:join(rival,"Arena",0))
+failWrite = true
+poll(resilience,start+20)
+assert(not records.All and #calls==0 and solo.message and displays[1]==false)
+lostReply = true
+poll(resilience,start+23)
+local original = assert(records.All.batches[1].id)
+assert(#calls==0 and #displays==1)
+poll(resilience,start+28)
+assert(#calls==1 and calls[1].id==original and calls[1].mode=="Arena" and not solo.message)
+poll(resilience,start+31)
+assert(#calls==1 and #records.All.batches==0 and #records.All.waiting==0)
+assert(warnings == 2)
+
+-- Cancellation while a quick party's reservation is waiting for the other
+-- host. Replacing the party must preserve the side of the surviving group.
+records, calls = {}, {}
+local top, makeTop = server()
+local bottom, makeBottom = server()
+local friends = {makeTop(1),makeTop(2),makeTop(3)}
+local enemy = {makeBottom(4,"Red"),makeBottom(5,"Red"),makeBottom(6,"Red")}
+assert(top:joinGroup(friends,"SingleLane",0))
+assert(bottom:joinGroup(enemy,"SingleLane",6))
+poll(top,start+40)
+poll(bottom,start+41)
+local abandoned = records.All.batches[1].id
+top:leave(friends[2])
+poll(top,start+43)
+assert(#records.All.waiting==3 and #records.All.batches==0)
+assert(top:joinGroup(friends,"Any",0))
+poll(top,start+46)
+poll(bottom,start+47)
+poll(top,start+49)
+assert(#calls==2 and calls[1].id==calls[2].id and calls[1].id~=abandoned)
+for _, call in calls do
+	assert(#call.group==3 and call.mode=="SingleLane" and table.concat(call.users,",")=="1,4,2,5,3,6")
+end
+
+-- A cancellation racing the final response is not a delivery receipt.
+-- Notify the other village before its next read. It must retain the quick
+-- request but may no longer send anyone to the invalidated destination.
+records,calls = {},{}
+local w, createW = server()
+local e, createE = server()
+local quitter, waiting = createW(501), createE(502)
+assert(w:join(quitter,lane,2) and e:join(waiting,"Any",0))
+poll(w,start+50)
+poll(e,start+51)
+beforeReply = function() w:leave(quitter) end
+poll(w,start+53)
+assert(records.All.batches[1].committed and #calls==0)
+poll(w,start+55)
+poll(e,start+56)
+assert(#calls==0 and #records.All.batches==0 and records.All.waiting[1].user==502)
+assert(e:join(createE(503),"Arena",2))
+poll(e,start+59)
+assert(#calls==1 and calls[1].mode=="Arena")
+
+start += 10
+-- Two hosts both read the same waiting user and attempt to claim that
+-- user in different formats. Re-running one transform uses the winner.
+records,calls = {},{}
+local firstHub, firstUser = server()
+local secondHub, secondUser = server()
+local thirdHub, thirdUser = server()
+assert(firstHub:join(firstUser(100),"Any",0))
+assert(secondHub:join(secondUser(200),"Arena",2))
+assert(thirdHub:join(thirdUser(300,"Red"),lane,2))
+poll(firstHub,start+50)
+beforeRetry = function()
+	beforeRetry = nil
+	poll(thirdHub,start+51)
+end
+poll(secondHub,start+51)
+assert(#records.All.batches==1 and #records.All.waiting==1 and records.All.waiting[1].user==200)
+poll(firstHub,start+53)
+poll(thirdHub,start+54)
+assert(#calls==2 and calls[1].id==calls[2].id and calls[1].mode==lane)
+assert(table.concat(calls[1].users,",")=="100,300")
+
+-- Sixty entrants across three independent coordinators. Each transform
+-- executes twice. The first two villages own opposite Valley sides, the
+-- third has only quick searches. No local village can fill every roster.
+records, calls = {}, {}
+local villages = {}
+for i=1,3 do
+	local hub, add = server()
+	villages[i]=hub
+	for j=1,20 do
+		local id = if j <= 15 then (j-1)*4+i else ((i-1)*5+j-15)*4
+		if id%4==1 then assert(hub:join(add(id,"Blue"),"SingleLane",4))
+		elseif id%4==2 then assert(hub:join(add(id,"Red"),"SingleLane",4))
+		elseif id%4==3 then assert(hub:join(add(id),"SingleLane",0))
+		else assert(hub:join(add(id),"Any",0)) end
+	end
+end
+for round=0,4 do
+	for _, hub in villages do poll(hub,start+60+round*3) end
+end
+local seen, manifests, shared = {},{},false
+for _, call in calls do
+	local signature = call.mode..table.concat(call.users,",")
+	assert(not manifests[call.id] or manifests[call.id]==signature)
+	if manifests[call.id] then shared=true end
+	manifests[call.id]=signature
+	for _, p in call.group do
+		local id = p.UserId
+		assert(not seen[id] and table.find(call.users,id))
+		if id%4 == 1 or id%4 == 2 then
+			assert(call.mode=="SingleLane" and #call.users==4 and table.find(call.users,id)%2==id%2)
+		end
+		seen[id]=true
+	end
+end
+assert(shared)
+for id=1,60 do assert(seen[id]) end
+assert(#records.All.waiting==0 and #records.All.batches==0)
+print("PASS summaries, MemoryStore outage and lost commit, cancelled party, 60 exact + quick players on three servers")

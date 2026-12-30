@@ -1,6 +1,10 @@
 --!strict
 -- en|es|pt|fr|de|it|pl|tr|id|vi|th|ja|ko|zh-cn|zh-tw|ar|hi
 local entries: {[string]:string} = {
+	["Настройки"] = "Settings|Ajustes|Ajustes|Réglages|Einstellungen|Impostazioni|Ustawienia|Ayarlar|Setelan|Cài đặt|ตั้งค่า|設定|설정|设置|設定|الإعدادات|सेटिंग्स",
+	["Язык"] = "Language|Idioma|Idioma|Langue|Sprache|Lingua|Język|Dil|Bahasa|Ngôn ngữ|ภาษา|言語|언어|语言|語言|اللغة|भाषा",
+	["По умолчанию (Roblox)"] = "Automatic (Roblox)|Automático (Roblox)|Automático (Roblox)|Automatique (Roblox)|Automatisch (Roblox)|Automatico (Roblox)|Automatycznie (Roblox)|Otomatik (Roblox)|Otomatis (Roblox)|Tự động (Roblox)|อัตโนมัติ (Roblox)|自動（Roblox）|자동 (Roblox)|自动（Roblox）|自動（Roblox）|تلقائي (Roblox)|स्वचालित (Roblox)",
+	["Повторить обучение на следующей тренировке"] = "Replay the tutorial in your next practice|Repetir el tutorial en la próxima práctica|Repetir o tutorial no próximo treino|Rejouer le tutoriel au prochain entraînement|Tutorial im nächsten Training wiederholen|Ripeti il tutorial al prossimo allenamento|Powtórz samouczek przy następnym treningu|Sonraki antrenmanda öğreticiyi tekrarla|Ulangi tutorial pada latihan berikutnya|Học lại hướng dẫn trong buổi tập tới|เล่นบทสอนอีกครั้งในการฝึกครั้งหน้า|次の練習でチュートリアルをもう一度プレイ|다음 연습에서 튜토리얼 다시 하기|下次训练时重温教程|下次訓練時重溫教學|إعادة الدرس في التدريب القادم|अगले अभ्यास में ट्यूटोरियल दोहराएँ",
 	["Повторяем сохранение…"] = "Retrying save…|Reintentando guardar…|Tentando salvar de novo…|Nouvelle tentative de sauvegarde…|Erneuter Speicherversuch…|Riprovo a salvare…|Ponawianie zapisu…|Kaydetme yeniden deneniyor…|Mencoba menyimpan lagi…|Đang thử lưu lại…|กำลังลองบันทึกอีกครั้ง…|保存を再試行中…|저장 재시도 중…|正在重试保存…|正在重試儲存…|جارٍ إعادة محاولة الحفظ…|फिर से सेव कर रहे हैं…",
 	["Ученик академии"] = "Academy Student|Estudiante de la academia|Aluno da academia|Élève de l’académie|Akademieschüler|Allievo dell’accademia|Uczeń akademii|Akademi öğrencisi|Murid Akademi|Học viên ninja|นักเรียนโรงเรียนนินจา|忍者学校生|아카데미 학생|忍者学校学员|忍者學校學員|طالب الأكاديمية|अकादमी का छात्र",
 	["Генин"] = "Genin|Genin|Genin|Genin|Genin|Genin|Genin|Genin|Genin|Hạ nhẫn|เกะนิน|下忍|하급 닌자|下忍|下忍|غينين|गेनिन",

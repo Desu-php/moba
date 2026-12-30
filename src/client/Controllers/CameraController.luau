@@ -10,9 +10,10 @@ local Village = require(Shared.Config.VillageLobby)
 local Rules = require(Shared.Combat.CombatCameraRules)
 local Landing = require(Shared.Combat.ObitoKamuiLanding)
 local Pointer = require(script.Parent.AbilityPointerInput)
+local Overlay = require(script.Parent.CombatOverlay)
 local Ura = require(script.Parent.GuyMotion).ura
 
-local Controller = {TravelTap = Instance.new("BindableEvent")}
+local Controller = {TravelTap = Instance.new("BindableEvent"), WorldTap = Instance.new("BindableEvent")}
 local player = Players.LocalPlayer
 local started, focused, active, enabled = false, true, false, true
 local followed: Model? = nil
@@ -43,7 +44,7 @@ local castUntil = 0
 local castActor: Model? = nil
 local browse: Vector3? = nil
 local mapHeld = false
-type Drag = {owner: InputObject, start: Vector2, last: Vector2, moved: boolean, touch: boolean, view: Travel?}
+type Drag = {owner: InputObject, pressed: number, start: Vector2, last: Vector2, moved: boolean, touch: boolean, view: Travel?}
 local drag: Drag? = nil
 
 local function releasePan()
@@ -56,15 +57,13 @@ end
 
 function Controller.CanWalkVillage(): boolean
 	local status = player:GetAttribute("QueueStatus")
-	return player:GetAttribute("InVillage") == true and (status == nil or status == "Busy") and not Gui.MenuIsOpen
+	return focused and player:GetAttribute("InVillage") == true and (status == nil or status == "Busy") and not Gui.MenuIsOpen
 		and not Input:GetFocusedTextBox() and not player:GetAttribute("DeveloperConsoleOpen")
 end
 
 local function canControl(): boolean
 	return started and enabled and active and not player:GetAttribute("InVillage") and Rules.canControl(focused, Gui.MenuIsOpen, Input:GetFocusedTextBox() ~= nil,
-		player:GetAttribute("ShopOpen") == true
-		or player:GetAttribute("HeroSelectionOpen") == true or player:GetAttribute("StatsOpen") == true
-		or player:GetAttribute("DeveloperConsoleOpen") == true)
+		Overlay.blocked(player))
 end
 
 function Controller.CanMove(): boolean
@@ -160,7 +159,7 @@ end
 
 local function canPan(): boolean
 	local actor = player.Character
-	if not canControl() or not actor or player:GetAttribute("Spectating") then return false end
+	if not canControl() or not actor then return false end
 	if travel then return actor:GetAttribute("ObitoDimension") == true end
 	local state = game.ReplicatedStorage:FindFirstChild("SurvivalState")
 	return state ~= nil and state:GetAttribute("Phase") == "InProgress"
@@ -189,12 +188,20 @@ local function position(input: InputObject): Vector2
 	return Vector2.new(input.Position.X, input.Position.Y)
 end
 
+-- The targeting listener and camera receive the same InputObject in either
+-- order. A cast consumes this finger even if it clears its target at once.
+local consumed: {[InputObject]: boolean} = setmetatable({}, {__mode="k"})
+function Controller.ConsumeTouch(input: InputObject)
+	consumed[input]=true
+	if drag and drag.owner==input then releasePan() end
+end
+
 local function beginDrag(input: InputObject, processed: boolean)
 	local touch = input.UserInputType == Enum.UserInputType.Touch
 	if not touch and (not travel or input.UserInputType ~= Enum.UserInputType.MouseButton1) then return end
-	if drag or mapHeld or not canPan() or not Pointer.worldClick(processed, input.Position) then return end
+	if consumed[input] or drag or mapHeld or not canPan() or not Pointer.worldClick(processed, input.Position) then return end
 	local point = position(input)
-	drag = {owner=input, start=point, last=point, moved=false, touch=touch, view=travel} :: Drag
+	drag = {owner=input, pressed=os.clock(), start=point, last=point, moved=false, touch=touch, view=travel} :: Drag
 end
 
 local function moveDrag(g: Drag, point: Vector2)
@@ -221,10 +228,15 @@ local function endDrag(input: InputObject)
 	if not g or (g.owner ~= input and (g.touch or input.UserInputType ~= Enum.UserInputType.MouseButton1)) then return end
 	local point = if g.touch then position(input) else Input:GetMouseLocation() - Gui:GetGuiInset()
 	if input.UserInputState == Enum.UserInputState.End then moveDrag(g, point) end
-	local confirm = drag == g and travel ~= nil and not g.moved
+	local confirm = drag == g and not g.moved and not consumed[input]
 		and input.UserInputState == Enum.UserInputState.End and not Pointer.overHUD(point)
 	releasePan()
-	if confirm then Controller.TravelTap:Fire(if g.touch then point else nil) end
+	if not confirm then return end
+	if g.view then
+		Controller.TravelTap:Fire(if g.touch then point else nil)
+	elseif g.touch and os.clock()-g.pressed<=.35 then
+		Controller.WorldTap:Fire(point)
+	end
 end
 
 -- Reuse the same movement actions and team orientation as normal movement.
@@ -504,6 +516,7 @@ local function render(dt: number)
 		previousCamera, previousType, previousFov = camera, camera.CameraType, camera.FieldOfView
 	end
 	active = humanoid.Health > 0
+	if drag and drag.owner.UserInputState==Enum.UserInputState.Cancel then releasePan() end
 	if (drag or mapHeld) and not canPan() then releasePan() end
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = Config.FieldOfView
@@ -608,6 +621,7 @@ function Controller.Start()
 	end)
 	Input.InputEnded:Connect(endDrag)
 	Gui.MenuOpened:Connect(releasePan)
+	Overlay.watch(player, releasePan)
 	Input:GetPropertyChangedSignal("PreferredInput"):Connect(releasePan)
 	Input.WindowFocusReleased:Connect(function() focused = false; releasePan() end)
 	Input.WindowFocused:Connect(function() focused = true end)

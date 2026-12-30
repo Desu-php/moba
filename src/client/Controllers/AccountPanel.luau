@@ -8,7 +8,7 @@ local Settings = require(script.Parent.AccountSettings)
 local View = require(script.Parent.MobaHUDView)
 local xy, label = UDim2.fromOffset, Account.label
 local gold, muted, jade = View.Gold, Account.muted, Account.jade
-local titles = {"Профиль","Мастерство","Задания","Коллекция"}
+local titles = {"Профиль","Мастерство","Задания","Коллекция","Настройки"}
 local sealNames = {[0]="Обычная печать",[7]="Ветер",[8]="Лёд",[9]="Пламя"}
 local Panel = {}
 
@@ -24,6 +24,98 @@ local function button(parent:Instance, id:string, title:string, x:number, y:numb
 	I18n.set(b,title)
 	b.Parent=parent
 	return b
+end
+
+-- Built on first use, then reused in the village and in combat. A profile
+-- read is not required to switch language or to return to automatic mode.
+local function settingsPanel(player:Player)
+	local gui=Instance.new("ScreenGui")
+	gui.Name,gui.ResetOnSpawn,gui.DisplayOrder,gui.Enabled="AccountSettings",false,60,false
+	gui.ScreenInsets,gui.ZIndexBehavior=Enum.ScreenInsets.CoreUISafeInsets,Enum.ZIndexBehavior.Sibling
+	local cover=View.frame(gui,"Backdrop",UDim2.fromScale(1,1),xy(0,0))
+	cover.Active,cover.BackgroundTransparency,cover.BackgroundColor3=true,.36,View.Ink
+	local panel=View.frame(cover,"Settings",xy(0,0),xy(0,0))
+	panel.AnchorPoint,panel.Position=Vector2.new(.5,.5),UDim2.fromScale(.5,.5)
+	panel.BackgroundColor3=View.Ink
+	View.round(panel,12)
+	View.rim(panel,View.Brass,1.5)
+	label(panel,"Title","Настройки".."   ·   ".."Язык",14,8,0,44,18,gold).Size=UDim2.new(1,-78,0,44)
+	local close=button(panel,"Close","×",0,0,44,44)
+	close.Position=UDim2.new(1,-53,0,8)
+	close.Activated:Connect(Settings.closeLanguage)
+	local body=Instance.new("ScrollingFrame")
+	body.Name,body.Position,body.Size="Options",xy(10,60),UDim2.new(1,-20,1,-68)
+	body.BackgroundTransparency,body.BorderSizePixel=1,0
+	body.ScrollingDirection=Enum.ScrollingDirection.Y
+	body.ScrollBarImageColor3,body.ScrollBarThickness=View.Brass,4
+	body.Parent=panel
+	local choices:{[string]:TextButton}={}
+	local tutorials:{[string]:TextButton}={}
+	local function selection(b:TextButton,active:boolean)
+		b.BackgroundColor3=if active then gold else View.Card
+		b.TextColor3=if active then View.Ink else View.Text
+	end
+	local function update()
+		local current=player:GetAttribute("Language") or "auto"
+		for id,b in choices do selection(b,current==id) end
+		for key,b in tutorials do selection(b,player:GetAttribute(key)==true) end
+	end
+	local function choice(id:string,title:string)
+		local b=button(body,"Language_"..id,title,0,0,0,46)
+		choices[id]=b
+		b.Activated:Connect(function()
+			if gui.Enabled then Settings.set("Language",id) end
+		end)
+	end
+	choice("auto","По умолчанию (Roblox)")
+	for _,id in I18n.languages do choice(id,I18n.names[id]) end
+	local heading=label(body,"Replay","Повторить обучение на следующей тренировке",0,0,0,44,15,gold,true)
+	heading.TextWrapped=true
+	local replayNames:{[string]:string}={ReplayTutorialSingleLane="Долина Завершения",ReplayTutorialArena="Арена шиноби"}
+	for key,name in replayNames do
+		local b=button(body,key,name,0,0,0,46)
+		b.TextWrapped=true
+		tutorials[key]=b
+		b.Activated:Connect(function()
+			if gui.Enabled and player:GetAttribute("InVillage") then
+				Settings.set(key,player:GetAttribute(key)~=true)
+			end
+		end)
+		player:GetAttributeChangedSignal(key):Connect(update)
+	end
+	local function layout()
+		local width=math.max(1,math.min(552,gui.AbsoluteSize.X-16))
+		local w=math.max(1,width-26)
+		local columns=if w>=430 then 3 elseif w>=248 then 2 else 1
+		local step=(w+6)/columns
+		choices.auto.Size=xy(w,46)
+		for i,id in I18n.languages do
+			local b=choices[id]
+			b.Position,b.Size=xy((i-1)%columns*step,52+math.floor((i-1)/columns)*52),xy(step-6,46)
+		end
+		local y=52+math.ceil(#I18n.languages/columns)*52
+		local village=player:GetAttribute("InVillage")==true
+		heading.Visible=village
+		heading.Position,heading.Size=xy(0,y),xy(w,44)
+		for key,b in tutorials do
+			b.Visible=village
+			b.Position,b.Size=xy(if key=="ReplayTutorialArena" then (w+6)*.5 else 0,y+46),xy((w-6)*.5,46)
+		end
+		if village then y+=100 end
+		body.CanvasSize=xy(0,y)
+		panel.Size=xy(width,math.max(1,math.min(y+68,gui.AbsoluteSize.Y-16)))
+	end
+	player:GetAttributeChangedSignal("Language"):Connect(update)
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+	gui.Parent=player:WaitForChild("PlayerGui")
+	return function(visible:boolean)
+		gui.Enabled=visible
+		if visible then
+			body.CanvasPosition=Vector2.zero
+			layout()
+			update()
+		end
+	end
 end
 
 local function profile(area:ScrollingFrame, data:any, w:number):number
@@ -176,6 +268,16 @@ end
 
 function Panel.mount(remote:RemoteEvent)
 	local player=Players.LocalPlayer
+	local show:((boolean)->())?=nil
+	Settings.languagePanel:Connect(function(visible:boolean)
+		if not visible and not show then return end
+		local display=show or settingsPanel(player)
+		show=display
+		display(visible)
+	end)
+	for _,key in {"InVillage","QueueStatus","HeroId"} do
+		player:GetAttributeChangedSignal(key):Connect(Settings.closeLanguage)
+	end
 	local gui=Instance.new("ScreenGui")
 	gui.Name,gui.DisplayOrder,gui.ResetOnSpawn="Account",45,false
 	gui.ScreenInsets,gui.ZIndexBehavior=Enum.ScreenInsets.CoreUISafeInsets,Enum.ZIndexBehavior.Sibling
@@ -258,13 +360,21 @@ function Panel.mount(remote:RemoteEvent)
 		local bottom=if left==0 then space else 0
 		local ends=player:GetAttribute("RejoinEnds")
 		local top=if typeof(ends)=="number" and ends>workspace:GetServerTimeNow() then 56 else 8
-		local width=math.clamp(size.X-left-16,290,628)
+		local width=math.clamp(size.X-left-16,240,628)
 		local height=math.clamp(size.Y-bottom-top-8,180,585)
 		panel.Size,panel.Position=xy(width,height),xy(size.X-width-8,top)
 		local w=width-29
+		-- A portrait phone has room for two rows of readable tabs. Keep a
+		-- single row in landscape so the scrolling body remains reachable.
+		local stacked=width<440 and height>=300
+		local inset=if stacked then 50 else 0
+		body.Position,body.Size=xy(11,122+inset),UDim2.new(1,-22,1,-133-inset)
 		for i,b in tabs do
-			local span=(width-18)/#titles
-			b.Position,b.Size=xy(11+(i-1)*span,69),xy(span-4,44)
+			local lower=stacked and i>3
+			local span=(width-18)/(if lower then 2 elseif stacked then 3 else #titles)
+			b.Position,b.Size=xy(11+(if lower then i-4 else i-1)*span,if lower then 119 else 69),xy(span-4,44)
+			b.TextWrapped=true
+			if i==5 then I18n.set(b,if span<84 then "Язык" else titles[i]) end
 			b.BackgroundColor3=if i==selected then gold else View.Card
 			b.TextColor3=if i==selected then View.Ink else View.Text
 		end
@@ -306,6 +416,7 @@ function Panel.mount(remote:RemoteEvent)
 	end
 	for i,b in tabs do
 		b.Activated:Connect(function()
+			if i==5 then Settings.language();return end
 			selected=i
 			body.CanvasPosition=Vector2.zero
 			draw()

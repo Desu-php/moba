@@ -224,3 +224,88 @@ local elapsed=(os.clock()-startedAt)*1000
 table.sort(samples)
 print("PASS village | 10 visitors, 1000 scans, 3 simultaneous 5v5 drafts | simulated s",1003*cfg.PollInterval*2,
 	"CLI ms",elapsed,"scan p50/p95/p99 ms",samples[500],samples[950],samples[990],"post-GC KiB",table.unpack(heap))
+
+-- Exercise the same remotes used by the button and the waiting screen.
+local d=players.list[4]
+for _,p in players.list do p.PartyId="" end
+now+=1
+local quick=remotes.QuickPlay
+quick(a,"Quick","Classic",0)
+quick(a,"Quick",{},0)
+quick(a,"Practice","Arena",0,0)
+free(a)
+quick(a,"Quick","Any")
+local old=a.QueueSince
+quick(a,"Quick","SingleLane")
+quick(a,"Practice","Arena",0,old)
+step()
+assert(a.QueueSize==0 and a.QueueMode=="Any" and a.QueueCount==1 and not a.QueuePad)
+assert(lobby.WaitingArena2==1 and lobby.WaitingSingleLane2==0)
+quick(b,"Quick","Any")
+step()
+assert(started and started.mode=="Arena" and #started.users==2 and a.PreviousFilter=="Any")
+reset()
+now+=1
+service.exit(a,{action="Search",mode="Arena",size=2})
+step()
+assert(a.QueueMode=="Any" and a.QueueSize==0)
+remotes.Leave(a)
+now+=1
+for _,p in {a,b,c,d} do quick(p,"Quick","Any") end
+step()
+assert(started and started.mode=="SingleLane" and #started.users==4)
+reset()
+now+=1
+enter(b,"SingleLane2_2")
+quick(a,"Quick","SingleLane")
+step()
+assert(started and started.mode=="SingleLane" and started.users[2]==2 and started.users[1]==1)
+reset()
+now+=1
+enter(a,"SingleLane6_2")
+enter(b,"Arena4_1")
+step()
+local since=a.QueueSince
+assert(lobby.WaitingSingleLane6Red==1 and lobby.WaitingArena4==1)
+quick(a,"Alternative","Arena",4,since)
+seated(a,"SingleLane6_2")
+now+=16
+quick(a,"Alternative","Arena",4,old)
+quick(a,"Alternative","Arena",8,since)
+seated(a,"SingleLane6_2")
+quick(a,"Alternative","Arena",4,since)
+step()
+assert(not a.QueuePad and not a.QueueSide and not lobby.SingleLane6_2 and a.QueueMode=="Arena" and a.QueueCount==2)
+now+=31
+quick(a,"Expand","Any",0,since)
+assert(a.QueueSize==4)
+quick(a,"Expand","Any",0,a.QueueSince)
+step()
+assert(a.QueueSize==0 and a.QueueMode=="Any" and not started)
+remotes.Leave(a)
+remotes.Leave(b)
+now+=1
+a.PartyId,b.PartyId,c.PartyId="trio","trio","trio"
+quick(a,"Quick","SingleLane")
+step()
+assert(a.PartyReady==1 and a.PartyTotal==3 and a.QueueMessage and b.PartyHint)
+quick(b,"Quick","Any")
+enter(c,"SingleLane4_1")
+step()
+assert(not started and a.QueueMessage=="Выберите формат с большим числом мест")
+now+=31
+quick(a,"Practice","SingleLane",0,a.QueueSince)
+assert(not started and a.QueueStatus=="Searching")
+remotes.Leave(b)
+free(a);free(b);free(c)
+for _,p in {a,b,c} do p.PartyId="" end
+for _,mode in {"SingleLane","Arena"} do
+	now+=1
+	quick(a,"Quick","Any")
+	step()
+	now+=31
+	quick(a,"Practice",mode,0,a.QueueSince)
+	assert(started and started.training==shared.Config.MatchSizes.Training[mode] and #started.group==1)
+	reset()
+end
+print("PASS quick remotes: 2 and 4 solo, repeat, circle mix, stale actions, expansion, trio, both practice offers")

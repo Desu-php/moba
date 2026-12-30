@@ -17,3 +17,5 @@ function Invoke-MobileScenario([string]$Name, [hashtable]$Modules) {
 }
 Invoke-MobileScenario 'selector' @{ SELECTOR = 'TouchSkills'; BRANCH = 'TouchBranch' }
 Invoke-MobileScenario 'aim' @{ TARGETING = 'AbilityTargeting'; BODY_PICK = 'AbilityBodyPick' }
+Invoke-MobileScenario 'books' @{ VIEW='MobaHUDView'; COOLDOWNS='BookCooldowns'; BOOKS='NagatoBookController'; MENU='NarutoMenuController'; LIGHTNING='SasukeLightningController'; FAMILY='AbilityFamilyController' }
+Invoke-MobileScenario 'camera' @{ CAMERA='CameraController' }

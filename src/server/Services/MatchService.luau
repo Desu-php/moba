@@ -376,8 +376,8 @@ function MatchService.Start(arrivals: {Player}?)
 			p:SetAttribute("ReplayVoted",true)
 			Analytics.event(p,"Voted")
 			if votes(replicated) == Teams.ExpectedPlayers() then reset(true) end
-		elseif action == "ChangeMode" or action == "Village" or (action == "Search"
-			and (replicated:GetAttribute("FinishReason") == "Cancelled" or replicated:GetAttribute("FinishReason") == "Empty")) then
+		elseif action == "ChangeMode" or action == "Village" or action=="Quick"
+			or (action=="Search" and workspace:GetAttribute("TrainingSize")==nil) then
 			Teams.LeaveResults(p,action)
 			votes(replicated)
 			if Teams.Count() == 0 then reset(false) end

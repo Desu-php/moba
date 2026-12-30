@@ -9,7 +9,7 @@ local Rounds=require(script.Parent.RoundController)
 local View=require(script.Parent.MobaHUDView)
 local Icons=require(script.Parent.HUDIcons)
 local CooldownOverlay=require(script.Parent.CooldownOverlay)
-local Pointer=require(script.Parent.AbilityPointerInput)
+local Book=require(script.Parent.NagatoBookController)
 local Tooltip=require(script.Parent.AbilityTooltip)
 local Touch=require(script.Parent.TouchSkills)
 local Descriptions=require(script.Parent.AbilityDescriptions) :: {[string]:string}
@@ -62,7 +62,7 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
  local player=Players.LocalPlayer;local open:number?=nil
  local deck=View.frame(panel,"NarutoChoices",UDim2.new(),UDim2.new());deck.Visible=false
  local title=View.label(deck,"Title",UDim2.new(),UDim2.new(),13)
- local dock=require(script.Parent.NagatoBookController).dock(panel,deck,title)
+ local dock=Book.dock(panel,deck,title)
  local buttons:{[string]:TextButton}={}
  local function hide()
   if open and player:GetAttribute("AbilityFamily")==Menu.Groups[open] then player:SetAttribute("AbilityFamily",nil) end
@@ -75,11 +75,6 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
   if entry.quick then Controller.QuickCast(entry.quick)
   elseif entry.command then Controller.Command(entry.command)
   else Controller.TryCast(entry.id) end
- end
- for _,key in Menu.Keys do
-  local b=View.bookSkill(deck,key)
-  buttons[key]=b
-  b.Activated:Connect(function() if Pointer.hudClick() then activate(key) end end)
  end
  player.CharacterRemoving:Connect(hide);player:GetAttributeChangedSignal("HeroId"):Connect(hide)
  local updateTip=cloneTip(panel,deck,blocked)
@@ -100,7 +95,13 @@ function M.new(panel:Frame,blocked:()->boolean,tooltip:Tooltip.Card)
   local visible:{TextButton}={}
   for _,entry in entries do
    shown[entry.key]=true
-   local b=buttons[entry.key];b.Visible=true
+   local key=entry.key
+   local b=buttons[key]
+   if not b then
+    b=Book.button(deck,key,function() activate(key) end)
+    buttons[key]=b
+   end
+   b.Visible=true
    table.insert(visible,b)
    Icons.update(b,"OrangeNinja",entry.id)
    b:SetAttribute("Command",entry.command);

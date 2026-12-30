@@ -7,6 +7,7 @@ local catalogs = {
 	require("../src/client/Locales/Shop"), require("../src/client/Locales/Techniques"),
 	require("../src/client/Locales/Controls"), require("../src/client/Locales/CombatHud"),
 	require("../src/client/Locales/Combat"), require("../src/client/Locales/Account"),
+	require("../src/client/Locales/TouchFixes"), require("../src/client/Locales/QuickPlay"),
 }
 local variants: {[string]:string} = {
 	["ru-RU"]="ru", ["EN-gb"]="en", ["fr_CA"]="fr", ["es-mx"]="es", ["pt-PT"]="pt", ["id-ID"]="id",
@@ -14,6 +15,15 @@ local variants: {[string]:string} = {
 	["ar-001"]="ar", ["hi-in"]="hi", ["unknown"]="en", [""]="en",
 }
 for id,want in variants do assert(Text.locale(id)==want, id) end
+assert(#Text.languages==18 and Text.languages[1]=="ru")
+for _,id in Text.languages do
+	assert(Text.names[id] and Text.resolve(id,"ja-JP")==id)
+	assert(Text.resolve("auto",id)==id and Text.resolve(nil,id)==id)
+end
+assert(Text.resolve("auto","unknown")=="en" and Text.resolve("unknown","ru-RU")=="en")
+assert(Text.resolve({},"fr_FR")=="en")
+local partial=Text.compile({{["Язык"]="Language|Idioma||Langue",["Профиль"]="Profile"}},"pt")
+assert(partial("Язык")=="Language" and partial("Профиль")=="Profile")
 local function clean(value:string)
 	assert(value ~= "" and not value:find("[\208\209]") and not value:find("{%w+}"),value)
 end
@@ -21,6 +31,18 @@ local function placeholders(value:string)
 	local list = {}
 	for spec in value:gmatch("%%[%+%-]?%d*%.?%d*[dfgs%%]") do table.insert(list,spec) end
 	return table.concat(list)
+end
+-- Exercise the same formatted source strings passed to I18n.set at runtime.
+local function checkDynamic(t:(string)->string,source:string,template:string)
+	local specs=placeholders(source)
+	if specs=="" then return end
+	local args:{any}={}
+	for spec in specs:gmatch("%%[%+%-]?%d*%.?%d*[dfgs%%]") do
+		if spec~="%%" then table.insert(args,if spec:sub(-1)=="s" then "X%Y" else 7+#args) end
+	end
+	local formatted=string.format(source,table.unpack(args))
+	local expected=string.format(template,table.unpack(args))
+	assert(t(formatted)==expected,formatted.." -> "..t(formatted).." / "..expected)
 end
 local count = 0
 local seen: {[string]:boolean} = {}
@@ -38,12 +60,17 @@ for _,catalog in catalogs do
 	end
 end
 for token,values in Help.terms do assert(#values:split("|")==#Text.columns,token) end
+for token,name in Help.names do assert(seen[name] and not Help.terms[token], name) end
 for source,hint in Help.hints do
-	for key in hint:gmatch("{(%w+)}") do assert(Help.terms[key],key) end
+	for key in hint:gmatch("{(%w+)}") do assert(Help.terms[key] or Help.names[key],key) end
 	assert(placeholders(source)==placeholders(hint),source)
 	count+=1
 end
 local cases={
+	"Расенган · Ур. 6   /   Одама Расенган · Ур. 8   /   Расенсюрикен · Ур. 11","Откроется на уровне 22",
+	"Быстрый бой  ·  Любой режим","Найдено игроков · 3","Пати · 2/3","Арена шиноби  ·  2 игрока",
+	"Долина · 1×1 · Акацуки","Реванш","Тот же поиск","Матч найден","Скрыть игру",
+	"Настройки   ·   Язык","По умолчанию (Roblox)","Повторить обучение на следующей тренировке",
 	"Пати 2/3  ·  Долина · 2×2","Долина Завершения  ·  5×5","АРЕНА  •  БОТЫ","8 игроков",
 	"Долина · 3×3 · Акацуки","МОБА  5×5  •  Альянс","Место занято · выбери свободный круг",
 	"Арена шиноби  •  6 игроков","Пати · выберите разные места в одном формате",
@@ -68,9 +95,22 @@ for _,s in cases do assert(russian(s)==s) end
 for i,locale in Text.columns do
 	local t = Text.compile(catalogs,locale)
 	for _,catalog in catalogs do
-		for k,row in catalog do assert(t(k)==row:split("|")[i], k) end
+		for k,row in catalog do
+			local expected=row:split("|")[i]
+			assert(t(k)==expected,k)
+			checkDynamic(t,k,expected)
+		end
 	end
-	for k in Help.hints do clean(t(k)) end
+	for k,hint in Help.hints do
+		local value=t(k)
+		clean(value)
+		checkDynamic(t,k,value)
+		for token in hint:gmatch("{(%w+)}") do
+			local name=Help.names[token]
+			if name then assert(value:find(t(name),1,true),locale..": "..name) end
+		end
+	end
+	for _,name in Text.names do assert(t(name)==name,name) end
 	for _,s in cases do
 		local result=t(s)
 		if result:find("[\208\209]") then print(locale,s,"=>",result) end

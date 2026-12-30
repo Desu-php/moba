@@ -22,6 +22,7 @@ local LightningMenu=require(game.ReplicatedStorage.Shared.Abilities.SasukeLightn
 local Eyes=require(game.ReplicatedStorage.Shared.Abilities.SasukeEyesMenu)
 local Sasuke=require(game.ReplicatedStorage.Shared.Abilities.SasukeDefinitions)
 local Pointer=require(script.Parent.AbilityPointerInput)
+local Overlay=require(script.Parent.CombatOverlay)
 local Descriptions=require(script.Parent.AbilityDescriptions) :: {[string]:string}
 local Module={}
 local started=false
@@ -38,7 +39,7 @@ function Module.Start(panel:Frame)
  end
  local function blocked():boolean
   local c=player.Character;local h=if c then c:FindFirstChildOfClass("Humanoid") else nil
-  return not h or h.Health<=0 or Input:GetFocusedTextBox()~=nil or Gui.MenuIsOpen or player:GetAttribute("HeroSelectionOpen")==true or player:GetAttribute("ShopOpen")==true or player:GetAttribute("StatsOpen")==true or player:GetAttribute("DeveloperConsoleOpen")==true
+  return not h or h.Health<=0 or Input:GetFocusedTextBox()~=nil or Gui.MenuIsOpen or Overlay.blocked(player)
  end
  local function action(index:number):string?
   local slot=Kit.slots(hero(),form())[index];local c=player.Character

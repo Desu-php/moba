@@ -14,6 +14,7 @@ local View=require(script.Parent.MobaHUDView)
 local Layout=require(script.Parent.HUDLayout)
 local Touch=require(script.Parent.TouchSkills)
 local TouchHUD=require(script.Parent.TouchHUD)
+local Settings=require(script.Parent.AccountSettings)
 local Shop=require(script.Parent.HeroHUDController)
 local Icons=require(script.Parent.ItemIcons)
 local ThrowInput=require(script.Parent.ItemThrowInput)
@@ -223,7 +224,9 @@ function HUD.Start()
  heading.Font=Enum.Font.GothamBold
  heading.TextXAlignment=Enum.TextXAlignment.Left
  heading.TextColor3=paper
- local kda=View.label(statsPanel,"KDA",UDim2.fromOffset(306,22),UDim2.fromOffset(16,38),13)
+ View.fit(heading,16)
+ local kda=View.label(statsPanel,"KDA",UDim2.fromOffset(280,20),UDim2.fromOffset(16,43),13)
+ View.fit(kda,13)
  kda.TextXAlignment=Enum.TextXAlignment.Left
  kda.TextColor3=soft
  mark(statsPanel,176,67,320,1,0,trim)
@@ -234,45 +237,48 @@ function HUD.Start()
  close.Text="×"
  close.TextSize=24
  close.TextColor3=paper
- close.Size=UDim2.fromOffset(36,36)
- close.Position=UDim2.new(1,-43,0,4)
+ close.Size=UDim2.fromOffset(44,44)
+ close.Position=UDim2.new(1,-48,0,2)
  close.Parent=statsPanel
- local values=View.frame(statsPanel,"Values",UDim2.fromOffset(320,288),UDim2.fromOffset(16,81))
+ local values=View.frame(statsPanel,"Values",UDim2.fromOffset(320,250),UDim2.fromOffset(16,78))
  values.BackgroundTransparency=1
  local fields: {[string]: TextLabel}={}
  local function field(id: string,title: string,x: number,y: number,width: number)
-  local caption=View.label(values,id.."Title",UDim2.fromOffset(width-43,20),UDim2.fromOffset(x,y),13)
+  local caption=View.label(values,id.."Title",UDim2.fromOffset(width-62,20),UDim2.fromOffset(x,y),13)
   I18n.set(caption, title)
+  View.fit(caption,13)
   caption.TextColor3=soft
   caption.TextXAlignment=Enum.TextXAlignment.Left
-  local value=numberLabel(values,id,x+width-63,y,63,20,14)
+  local value=numberLabel(values,id,x+width-58,y,58,20,14)
   value.TextXAlignment=Enum.TextXAlignment.Right
   fields[id]=value
  end
  for i,pair in {{"Strength","Сила"},{"Agility","Ловкость"},{"Intelligence","Интеллект"}} do
   local badge=plate(values,pair[1],UDim2.fromOffset(100,47),UDim2.fromOffset((i-1)*110,0))
   local caption=View.label(badge,"Title",UDim2.fromOffset(100,20),UDim2.new(),12)
+  View.fit(caption,12)
   I18n.set(caption, pair[2])
   caption.TextColor3=soft
-  local value=numberLabel(badge,"Value",0,19,100,23,17)
+  local value=numberLabel(badge,"Value",0,21,100,23,17)
   value.TextColor3=paper
   fields[pair[1]]=value
  end
  for i,pair in {{"Attack","Атака"},{"Defense","Броня"},{"MagicResistance","Маг. защита"},{"HealthRegen","Лечение/с"},
   {"ManaRegen","Чакра/с"},{"AttackDamageMultiplier","Множитель"},{"AttackDamageBonus","Бонус атаки"},
   {"Pierce","Проб. брони"},{"Breach","Проб. магии"}} do
-  field(pair[1],pair[2],0,59+(i-1)*26,149)
+  field(pair[1],pair[2],0,53+(i-1)*22,149)
  end
- mark(values,160,173,1,222,0,Color3.fromRGB(64,77,94))
+ mark(values,160,151,1,196,0,Color3.fromRGB(64,77,94))
  for i,pair in {{"Rate","Ударов/с"},{"WalkSpeed","Скорость"},{"Tenacity","Стойкость"},{"Power","Техники"},
   {"Haste","Ускор. КД"},{"Critical","Крит"},{"Drain","Вампиризм"},{"Tempo","Темп"}} do
-  field(pair[1],pair[2],172,59+(i-1)*26,148)
+  field(pair[1],pair[2],172,53+(i-1)*22,148)
  end
  local function available(): boolean
   return gui.Enabled and panel.Visible and not player:GetAttribute("HeroSelectionOpen")
    and not player:GetAttribute("ShopOpen") and not player:GetAttribute("DeveloperConsoleOpen")
  end
  local function setOpen(open: boolean)
+  if not open and statsPanel.Visible then Settings.closeLanguage() end
   statsPanel.Visible=open
   player:SetAttribute("StatsOpen",open)
   info.BackgroundColor3=if open then View.Ember else View.Ink

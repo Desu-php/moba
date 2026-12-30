@@ -8,6 +8,7 @@ local paths: {[string]: {string}} = {
 	Transfer = {"Start","Arrived"},
 }
 local metrics = {
+	SearchSource=true, PartySearch=true, FirstBattleSeconds=true, NextBattleSeconds=true, NoBattle=true,
 	LoadSeconds=true, HeroSeconds=true, Search=true, SearchEnd=true, QueueSeconds=true,
 	TransferError=true, ReturnAttempt=true, ReturnOutcome=true, MatchStart=true, MatchEnd=true,
 	RoundStart=true, RoundEnd=true,
@@ -18,7 +19,7 @@ local metrics = {
 }
 local devices: {[string]: boolean} = {PC=true, Phone=true, Tablet=true, Other=true}
 local routes: {[string]: boolean} = {Match=true, Return=true, Party=true, Rejoin=true}
-local formats: {[string]: boolean} = {Village=true, Arena4Bots=true, SingleLane2Bots=true}
+local formats: {[string]: boolean} = {Any0=true, Arena0=true, SingleLane0=true, Village=true, Arena4Bots=true, SingleLane2Bots=true}
 for n=2,10,2 do
 	formats["SingleLane"..n] = true
 	if n<=8 then formats["Arena"..n] = true end
@@ -28,6 +29,7 @@ local function integer(x:any, low:number, high:number):boolean
 end
 
 function Core.format(mode:any, size:any, bots:boolean): string
+	if size==0 and not bots and (mode=="Any" or mode=="SingleLane" or mode=="Arena") then return mode.."0" end
 	if (mode=="Arena" or mode=="SingleLane") and integer(size,2,10) then
 		local key = mode..tostring(size)..(if bots then "Bots" else "")
 		if formats[key] then return key end
@@ -51,6 +53,8 @@ function Core.open(guid:string, now:number, raw:any):any
 		s.id,s.origin,s.battles,s.step,s.format,s.route = raw[1],raw[2],raw[3],raw[4],raw[5],raw[6]
 		s.device=Core.device(raw[7])
 		s.trained,s.pvp,s.action = raw[8]==true,raw[9]==true,raw[10]==true
+		if integer(raw[13],math.floor(s.origin),math.ceil(now)) then s.firstVillage=raw[13] end
+		if integer(raw[14],math.floor(s.origin),math.ceil(now)) then s.previousEnd=raw[14] end
 		if type(raw[11])=="boolean" then s.new=raw[11] end
 		if raw[6]=="Party" and integer(raw[12],math.floor(now)-86400,math.ceil(now)) then s.search=raw[12] end
 	end
@@ -60,7 +64,8 @@ end
 function Core.pack(s:any, route:string): {any}
 	assert(routes[route])
 	return {s.id,math.floor(s.origin),s.battles,s.step,s.format,route,s.device,s.trained==true,
-		s.pvp==true,s.action==true,if s.new==nil then "Pending" else s.new,if s.search then math.floor(s.search) else 0}
+		s.pvp==true,s.action==true,if s.new==nil then "Pending" else s.new,if s.search then math.floor(s.search) else 0,
+		if s.firstVillage then math.floor(s.firstVillage) else -1, if s.previousEnd then math.floor(s.previousEnd) else -1}
 end
 
 function Core.once(s:any, key:string):boolean

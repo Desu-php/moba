@@ -6,7 +6,7 @@ local function noop() end
 local task = {spawn=function(fn,...) fn(...) end, wait=noop}
 task.defer=task.spawn
 -- SHARED_FIXTURE
-local departures, records = {}, {}
+local departures, records, reads, writes = {}, {}, 0, 0
 local transport = script.Parent.LobbyTransport
 transport.returnToVillage = function() error("visitor bounced back") end
 transport.depart = function(mode,group,fail,users,reservation,training,expires)
@@ -14,7 +14,13 @@ transport.depart = function(mode,group,fail,users,reservation,training,expires)
 	departures[mode]={group=group,users=users,reservation=reservation,fail=fail,expires=expires}
 end
 function game.MemoryStoreService:GetHashMap()
-	return {UpdateAsync=function(_,key,update)
+	return {GetAsync=function(_,key)
+		assert(key=="All")
+		reads+=1
+		return records[key]
+	end, UpdateAsync=function(_,key,update)
+		assert(key=="All")
+		writes+=1
 		records[key]=update(records[key])
 		return records[key]
 	end}
@@ -155,6 +161,9 @@ for i=1,500 do
 	samples[i]=1000*(os.clock()-before)
 	for _,p in players.list do assert(not p.QueueStatus and not p.QueuePad) end
 end
+-- No request per frame or per circle while visitors are only watching.
+assert(writes==0 and (if studio then reads==0 else reads>=18 and reads<=21))
+assert(lobby.WaitingSingleLane10==0 and lobby.WaitingArena8==0)
 table.sort(samples)
 print("PASS admission, 30 replacements, 500 scans",capacity,"visitors, CLI p95 ms",samples[475])
 for i=1,10 do stand(capacity-10+i,"SingleLane10_"..i) end
@@ -162,6 +171,8 @@ if not studio then
 	for i=1,8 do stand(i,"Arena8_"..i) end
 	stand(11,"SingleLane4_1")
 	step()
+	assert(writes==1 and lobby.WaitingSingleLane4==1 and lobby.WaitingSingleLane4Blue==1)
+	assert(lobby.WaitingSingleLane10==0 and lobby.WaitingArena8==0)
 	local valley,arena=departures.SingleLane,departures.Arena
 	assert(#valley.users==10 and #arena.users==8 and valley.reservation~=arena.reservation)
 	assert(not teams.LobbyStarted() and teams.ExpectedPlayers()==0)

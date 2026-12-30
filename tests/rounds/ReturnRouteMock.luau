@@ -63,7 +63,7 @@ local transport=(function()
 -- MODULE LobbyTransport
 end)()
 local function player(id)
-	return {UserId=id,Parent=Players,GetJoinData=function(self) return self.join end}
+	return {UserId=id,Parent=Players,GetAttribute=function(self,key) return self[key] end,GetJoinData=function(self) return self.join end}
 end
 local match=loadDirectory()
 local other=loadDirectory()
@@ -181,7 +181,10 @@ match.reserve(123,7,"SingleLane",now+60)
 assert(#writes==before and now<start+120 and warnings==2)
 print("PASS delayed write, absolute TTL, API error, missing, expired and bounded outage")
 
+a.PreviousFilter="Any"
+b.PreviousFilter="Arena"
 transport.depart("Arena",{a,b},failed,{1,2},"reserved-a",nil,now+1)
+assert(lastOptions.data.filters["1"]=="Any" and lastOptions.data.filters["2"]=="Arena")
 a.join={SourceGameId=game.GameId,SourcePlaceId=game.PlaceId,TeleportData=lastOptions.data}
 assert(transport.arrival(a)=="Arena")
 now+=1

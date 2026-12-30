@@ -74,10 +74,21 @@ function C.Start()
  local function compact(item: GuiObject, x:number, y:number, w:number, h:number, fontSize:number?)
   local pos, size = item.Position, item.Size
   local desktopFont = if item:IsA("TextLabel") then item.TextSize else 0
+  local cap: UITextSizeConstraint? = nil
+  -- Team rosters truncate whole lists. Keep localized information and
+  -- actions within their own boxes as the input layout changes.
+  if fontSize and item:IsA("TextLabel") and not item.TextScaled and item.Name~="Player" and item.Name~="Hero" then
+   item.TextScaled=true
+   cap=Instance.new("UITextSizeConstraint")
+   cap.Parent=item
+  end
   table.insert(variants, function(touch:boolean)
    item.Position = if touch then UDim2.fromOffset(x,y) else pos
    item.Size = if touch then UDim2.fromOffset(w,h) else size
-   if fontSize and item:IsA("TextLabel") then item.TextSize = if touch then fontSize else desktopFont end
+   if fontSize and item:IsA("TextLabel") then
+    item.TextSize = if touch then fontSize else desktopFont
+    if cap then cap.MaxTextSize = item.TextSize end
+   end
   end)
  end
  local muted=Color3.fromRGB(149,163,184)
@@ -153,6 +164,8 @@ function C.Start()
  local notice=label(panel,"Notice","",34,568,790,48,16,muted)
  local confirm=Instance.new("TextButton");confirm.Name="Confirm";confirm.Position=UDim2.fromOffset(862,570);confirm.Size=UDim2.fromOffset(470,54);confirm.BorderSizePixel=0
  confirm.Font=Enum.Font.GothamBold;confirm.TextSize=16;confirm.TextColor3=Color3.fromRGB(18,24,36);confirm.Parent=panel
+ confirm.TextScaled=true
+ local confirmCap=Instance.new("UITextSizeConstraint",confirm);confirmCap.MaxTextSize=16
  local hint=label(panel,"Hint","Выбор фиксируется до конца матча • Одинаковые герои разрешены",34,628,992,20,12,muted)
  local exit=require(script.Parent.TrainingGuide).exitButton(panel,state)
  exit.Position,exit.Size=UDim2.fromOffset(1160,634),UDim2.fromOffset(172,40)
@@ -213,9 +226,6 @@ function C.Start()
   if touch then
    local width=if exit.Visible then 220 else 332
    notice.Size,hint.Size=UDim2.fromOffset(width,34),UDim2.fromOffset(width,31)
-   notice.TextScaled,hint.TextScaled=exit.Visible,exit.Visible
-  else
-   notice.TextScaled,hint.TextScaled=false,false
   end
   if inDraft() and player:GetAttribute("DraftReadyRound")~=epoch and os.clock()>=mountedAt then
    mountedAt=os.clock()+1
@@ -254,11 +264,9 @@ function C.Start()
     local size = if touch then 32 else 54
     Icons.draw(frame(skills,id,if touch then x+34 else x,0,size,size,hero.color),hero.id,id)
     local caption=label(skills,"Name"..index,hero.names[index],x,if touch then 33 else 61,if touch then 100 else 130,19,12)
-    if touch then
-     caption.TextXAlignment=Enum.TextXAlignment.Center
-     caption.TextScaled=true
-     local limit=Instance.new("UITextSizeConstraint");limit.MaxTextSize=12;limit.Parent=caption
-    end
+    if touch then caption.TextXAlignment=Enum.TextXAlignment.Center end
+    caption.TextScaled=true
+    local limit=Instance.new("UITextSizeConstraint");limit.MaxTextSize=12;limit.Parent=caption
    end
   end
   local arena=lobby:GetAttribute("Mode")=="Arena"

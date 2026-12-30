@@ -21,6 +21,16 @@ local CooldownOverlay=require(script.Parent.CooldownOverlay)
 local BookCooldowns=require(script.Parent.BookCooldowns)
 local Pointer=require(script.Parent.AbilityPointerInput)
 local Book={}
+-- Touch uses the fan instead. Build a desktop button only when its key
+-- first appears, then reuse that button and its connection across rounds.
+function Book.button(deck:Frame,key:string,activate:()->()):TextButton
+	local button=View.bookSkill(deck,key)
+	button.Activated:Connect(function(input:InputObject)
+		if input.UserInputType~=Enum.UserInputType.Touch and not Touch.enabled()
+			and deck.Visible and button.Visible and Pointer.hudClick() then activate() end
+	end)
+	return button
+end
 local Layout=require(script.Parent.HUDLayout)
 -- Share the main HUD's scale. Prompts move above the book, so that aiming,
 -- casting or hovering an item never shifts a hotkey under the cursor.
@@ -171,6 +181,10 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 		I18n.set(heading, tostring(index).."   "..D.Groups[index].name)
 		Controller.CancelCloneCommand();deck.Visible=true;player:SetAttribute("AbilityFamily",family)
 		-- Update hit targets before the next heartbeat, including rapid group switches.
+		for i,key in keys do
+			if not D.Groups[index].ids[i] then break end
+			if not spells[i] then spells[i]=Book.button(deck,key,function() activate(i) end) end
+		end
 		for i,b in spells do
 			local id=action(index,i)
 			b.Visible=id~=nil and Controller.IsUnlocked(id)
@@ -208,22 +222,19 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 			return list,true
 		end,function() if Pointer.hudClick() then toggleGroup(i) end end)
 	end
-	for i,key in keys do
-		local b=View.bookSkill(deck,key)
-		spells[i]=b
-		b.Activated:Connect(function() if Pointer.hudClick() then activate(i) end end)
-	end
 	player.CharacterRemoving:Connect(hide)
-	player:GetAttributeChangedSignal("HeroId"):Connect(hide)
+	player:GetAttributeChangedSignal("HeroId"):Connect(function()
+		hide()
+		for _,b in pageButtons do b.Visible=false end
+	end)
 	local nextAt=0
 	Run.Heartbeat:Connect(function()
 		if os.clock()<nextAt then return end;nextAt=os.clock()+.12
-		local nagato=player:GetAttribute("HeroId")==hero
+		if player:GetAttribute("HeroId")~=hero then return end
 		local state=player:FindFirstChild("HeroState")
 		local selectedId=Controller.SelectedAbility()
 		for i,b in pageButtons do
-			b.Visible=nagato and groupUnlocked(i)
-			if not nagato then continue end
+			b.Visible=groupUnlocked(i)
 			local group=D.Groups[i]
 			local id=directAction(i)
 			local selected=id~=nil and selectedId==id
@@ -298,7 +309,6 @@ function Book.new(panel:Frame,blocked:()->boolean,hero:string,tooltip:Tooltip.Ca
 			View.skillState(b,activeEye or open,selected,id==nil,rank,id~=nil and (reason~=nil or remaining>0))
 		end
 		if player:GetAttribute("AbilityFamily")~=family then deck.Visible=false;return end
-		if not nagato then hide();return end
 		deck.Visible=not blocked()
 		if not deck.Visible then return end
 		for i,b in spells do

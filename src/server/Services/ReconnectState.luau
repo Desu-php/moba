@@ -29,7 +29,7 @@ type Life = {
 }
 export type Snapshot = {
 	matchId: string, roundId: number, userId: number, heroId: string, teamId: string, name: string,
-	profile: Profiles.Profile, gold: number, expiresAt: number, respawnAt: number?, life: Life?, rebirth: number?, consumed: boolean,
+	profile: Profiles.Profile, gold: number, expiresAt: number, respawnAt: number?, life: Life?, rebirth: number?, consumed: boolean, previousFilter: string?,
 }
 local Reconnect = {}
 local fallback: {[Player]: Life} = {}
@@ -132,6 +132,7 @@ function Reconnect.capture(player: Player, roundId: number, expiresAt: number): 
 		matchId = Directory.id(), roundId = roundId, userId = player.UserId, name = player.DisplayName,
 		teamId = tostring(player:GetAttribute("TeamId")), heroId = tostring(player:GetAttribute("HeroId")),
 		profile = Rules.profile(data), gold = Economy.GetGold(player), expiresAt = expiresAt, life = life, consumed = false,
+		previousFilter = player:GetAttribute("PreviousFilter") :: string?,
 		rebirth = player:GetAttribute("NarakaRebirthReady") :: number?,
 		respawnAt = Rules.respawnAt(deadline, if life then life.health else nil, now, state.startedAt, arena),
 	}
@@ -147,6 +148,7 @@ function Reconnect.restore(player: Player, ticket: Snapshot, roundId: number): b
 	local profile = Rules.profile(ticket.profile)
 	if Teams.MatchMode() == "Arena" then Arena.restore(player, profile) end
 	Progression.Restore(player, profile, ticket.gold)
+	player:SetAttribute("PreviousFilter",ticket.previousFilter)
 	ticket.consumed = true
 	if ticket.rebirth then
 		player:SetAttribute("NarakaRound",roundId)

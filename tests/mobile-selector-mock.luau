@@ -6,10 +6,11 @@ local Layout = require("../src/client/Controllers/TouchLayout")
 local now = 0
 local os = {clock = function() return now end}
 local function noop() end
+local mounts,listeners,textUpdates=0,0,0
 local function signal()
 	local connections = {}
 	return {
-		Connect = function(_,handler) table.insert(connections,handler) end,
+		Connect = function(_,handler) listeners+=1;table.insert(connections,handler) end,
 		Fire = function(_,...)
 			for _,handler in connections do handler(...) end
 		end,
@@ -40,6 +41,7 @@ end
 local player, input, screen = object(), object(), object()
 player.CharacterRemoving=signal()
 player:SetAttribute("HeroId","Hero")
+screen.Enabled=true
 screen.AbsolutePosition=Vector2.new(18,-36)
 screen.AbsoluteSize=Vector2.new(800,394)
 input.TouchMoved, input.TouchEnded, input.WindowFocusReleased=signal(),signal(),signal()
@@ -50,6 +52,7 @@ local services={Players={LocalPlayer=player},UserInputService=input,GuiService=g
 local game={GetService=function(_,key) return assert(services[key],key) end}
 local controls, cancel={}, nil
 local function widget(parent,name)
+	mounts+=1
 	local item=object()
 	controls[name]=item
 	parent[name]=item
@@ -68,8 +71,9 @@ local rejection=nil
 local blocked, playing=false,true
 local selected=nil
 local modules={
-	Parent={Localization={set=function(target,source) target.Text=source end}},
+	Parent={Localization={set=function(target,source) textUpdates+=1;target.Text=source end}},
 	TouchLayout=Layout,
+	CombatOverlay=require("../src/client/Controllers/CombatOverlay"),
 	TouchLoadout=require("../src/client/Controllers/TouchLoadout"),
 	MobaHUDView={frame=widget,label=widget,round=noop,rim=object,fit=noop},
 	HUDIcons={draw=noop},
@@ -486,4 +490,49 @@ for _,size in {{705,338},{750,381},{568,320},{1024,768}} do
 		end
 	end
 end
+-- A ten-round replay must reuse the same selector tree, subscriptions
+-- and labels. Count calls at the localization boundary, not GPU frames.
+entries={first,second,third,first,second,third,first,second,third}
+local base=book.AbsolutePosition+book.AbsoluteSize/2
+local function press()
+	local f={UserInputType="Touch",UserInputState="Begin",Position=base}
+	book.InputBegan:Fire(f)
+	return f
+end
+local mountCount,subscriptionCount=mounts,listeners
+local stableWrites=0
+for epoch=1,10 do
+	local f=press()
+	local writes=textUpdates
+	for _=1,30 do tick(.11) end
+	stableWrites+=textUpdates-writes
+	local count=#calls
+	roundChanged:Fire()
+	finish(f,book)
+	check(#calls==count and not skills.busy(),"round ends an active hold")
+	check(mounts==mountCount and listeners==subscriptionCount,"replay added widgets or listeners")
+end
+print("TouchSkills 10 rounds",stableWrites,"unchanged text updates",mounts-mountCount,"extra widgets",listeners-subscriptionCount,"extra listeners")
+check(stableWrites==0,"unchanged book kept redrawing")
+local count=#calls
+for _,key in {"ShopOpen","StatsOpen","HeroSelectionOpen","DeveloperConsoleOpen","Spectating"} do
+	local f=press()
+	check(player:GetAttribute("TouchSkillHeld"),"training sees an active gesture")
+	player:SetAttribute(key,true)
+	player:GetAttributeChangedSignal(key):Fire()
+	player:SetAttribute(key,nil)
+	finish(f,book)
+	check(not skills.busy() and not player:GetAttribute("TouchSkillHeld") and #calls==count,"modal interrupted and reopened before heartbeat")
+end
+local interrupted=press()
+screen.Enabled=false
+screen:GetPropertyChangedSignal("Enabled"):Fire()
+screen.Enabled=true
+finish(interrupted,book)
+check(#calls==count,"delayed release reached the restored HUD")
+interrupted=press()
+interrupted.UserInputState="Cancel"
+input.TouchMoved:Fire(interrupted)
+finish(interrupted,book)
+check(#calls==count,"interrupted touch fired before the next heartbeat")
 print("PASS TouchSkills",checks,"checks",swipes,"swipes")

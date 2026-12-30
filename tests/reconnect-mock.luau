@@ -179,6 +179,7 @@ end
 
 -- EQUIPMENT_END
 local initial=join(9)
+initial:SetAttribute("PreviousFilter","Any")
 local body=spawn(initial,320,100)
 Progression.AddXP(initial,370)
 Progression.Increment(initial,"TotalKills")
@@ -206,6 +207,7 @@ successor.spectator=true
 assert(not Resume.restore(successor,saved,1))
 successor.spectator=false
 assert(Resume.restore(successor,saved,1))
+assert(successor:GetAttribute("PreviousFilter")=="Any")
 assert(not Resume.restore(successor,saved,1))
 local restored=spawn(successor,1000,500)
 assert(restored.attributes.CombatDisabled)

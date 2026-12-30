@@ -3,6 +3,15 @@
 local Help = require("./TechniqueHelp")
 local Text = {}
 Text.columns = table.freeze({"en","es","pt","fr","de","it","pl","tr","id","vi","th","ja","ko","zh-cn","zh-tw","ar","hi"})
+-- Endonyms are constant so a user can always switch back from an unfamiliar language.
+Text.names = table.freeze({
+	ru="Русский",en="English",es="Español",pt="Português",fr="Français",de="Deutsch",
+	it="Italiano",pl="Polski",tr="Türkçe",id="Bahasa Indonesia",vi="Tiếng Việt",th="ไทย",
+	ja="日本語",ko="한국어",["zh-cn"]="简体中文",["zh-tw"]="繁體中文",ar="العربية",hi="हिन्दी",
+} :: {[string]:string})
+local supported = table.clone(Text.columns)
+table.insert(supported,1,"ru")
+Text.languages = table.freeze(supported)
 
 function Text.locale(id: string): string
 	local tag = id:lower():gsub("_","-")
@@ -13,6 +22,11 @@ function Text.locale(id: string): string
 	end
 	if language == "in" then return "id" end
 	return if language == "ru" or table.find(Text.columns, language) then language else "en"
+end
+
+function Text.resolve(choice:unknown, roblox:string):string
+	if choice==nil or choice=="auto" then return Text.locale(roblox) end
+	return if type(choice)=="string" and Text.names[choice] then choice else "en"
 end
 
 type Catalog = {[string]:string}
@@ -55,19 +69,28 @@ function Text.compile(catalogs: {Catalog}, locale: string): (string) -> string
 	local index: Index = {}
 	local numeric: {Entry} = {}
 	local function read(values:string):string
-		local row = values:split("|")
-		return if row[column] and row[column] ~= "" then row[column] else row[1]
+		-- Keep only the requested column. Splitting the entire dictionary
+		-- allocated all 17 translations per row on every language switch.
+		local start=1
+		for _=2,column do
+			local pipe=values:find("|",start,true)
+			if not pipe then return values:match("^[^|]+") or "" end
+			start=pipe+1
+		end
+		local stop=values:find("|",start,true) or #values+1
+		return if stop>start then values:sub(start,stop-1) else values:match("^[^|]+") or ""
 	end
 	local terms: Catalog = {}
 	for token,values in Help.terms do terms[token] = read(values) end
-	for source,template in Help.hints do
-		exact[source] = template:gsub("{(%w+)}",terms)
-	end
 	for _,catalog in catalogs do
 		for source,values in catalog do
 			local value = read(values)
 			if value ~= "" then exact[source] = value end
 		end
+	end
+	for token,name in Help.names do terms[token]=exact[name] end
+	for source,template in Help.hints do
+		exact[source] = template:gsub("{(%w+)}",terms)
 	end
 	for from,to in exact do
 		local key = from:sub(1,2)

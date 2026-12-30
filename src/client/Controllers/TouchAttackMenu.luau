@@ -141,8 +141,14 @@ local function build(stats:Frame)
 end
 
 function Menu.mount(stats:Frame)
-	-- Last empty cell of the right column, below the attack tempo.
-	local open=button(stats,"AttackOptions","Автоатака",188,344,148,32)
+	-- Both desktop and touch share CharacterStats. Keep the language picker
+	-- inside that modal so a tap cannot also issue a combat order.
+	local language=button(stats,"Language","Язык",16,332,149,44)
+	View.rim(language,View.Brass,1)
+	language.Activated:Connect(function()
+		if stats.Visible then Settings.language() end
+	end)
+	local open=button(stats,"AttackOptions","Автоатака",188,332,148,44)
 	open.Visible=false
 	View.rim(open,View.Brass,1)
 	local page:Frame?=nil

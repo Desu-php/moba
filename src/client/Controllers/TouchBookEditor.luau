@@ -34,6 +34,10 @@ local function button(parent:Instance,name:string,x:number,y:number,w:number,h:n
 	I18n.set(b, caption)
 	b.Font = Enum.Font.GothamBold
 	b.TextSize = 14
+	if caption~="" and name~="Previous" and name~="Next" then
+		b.TextScaled=true
+		Instance.new("UITextSizeConstraint",b).MaxTextSize=14
+	end
 	b.TextColor3 = paper
 	b.Position = pos(x,y)
 	b.Size = pos(w,h)
@@ -92,9 +96,9 @@ local function build(stats:Frame,assign:Assign,reset:()->(),refresh:()->())
 	panel.BackgroundColor3 = Color3.new(1,1,1)
 	View.round(panel,10)
 	View.tint(panel,Color3.fromRGB(33,47,66),View.Ink)
-	local back = button(panel,"Back",12,8,78,36,"Назад")
+	local back = button(panel,"Back",12,4,78,42,"Назад")
 	I18n.set(label(panel,"Heading",94,8,154,36,17,paper), "Техники")
-	local defaults = button(panel,"Reset",252,8,88,36,"Сбросить")
+	local defaults = button(panel,"Reset",252,4,88,42,"Сбросить")
 	defaults.TextColor3 = quiet
 	View.frame(panel,"Rule",pos(320,1),pos(16,50)).BackgroundColor3 = line
 	local prev = button(panel,"Previous",16,57,48,42,"‹")
@@ -208,7 +212,7 @@ end
 function Editor.mount(stats:Frame,get:()->Data?,assign:Assign,reset:()->())
 	local title = stats:FindFirstChild("Title") :: TextLabel
 	local full = title.Size
-	local open = button(stats,"Techniques",204,5,98,33,"Техники")
+	local open = button(stats,"Techniques",204,3,96,40,"Техники")
 	open.Visible = false
 	open.ZIndex = 3
 	View.rim(open,View.Brass,1)

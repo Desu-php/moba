@@ -192,6 +192,9 @@ function UI.mount(state:Instance)
 	local progress = button("Progress","Прогресс")
 	local replay = button("Replay","Ещё матч")
 	local mode = button("ChangeMode","Сменить режим")
+	local quick = button("Quick","Быстрый бой")
+	local again = button("Search","Тот же поиск")
+	quick.BackgroundColor3,quick.TextColor3=gold,View.Ink
 	local village = button("Village","В деревню")
 	local shown:number? = nil
 	local showPodium = false
@@ -211,9 +214,11 @@ function UI.mount(state:Instance)
 	replay.Activated:Connect(function()
 		if not replay.Active then return end
 		local reason = state:GetAttribute("FinishReason")
-		send(if reason=="Cancelled" or reason=="Empty" then "Search" else "Replay")
+		send(if reason=="Cancelled" or reason=="Empty" then (if workspace:GetAttribute("TrainingSize") then "Quick" else "Search") else "Replay")
 	end)
-	mode.Activated:Connect(function() send("ChangeMode") end)
+	mode.Activated:Connect(function() if mode.Visible then send("ChangeMode") end end)
+	quick.Activated:Connect(function() if quick.Visible then send("Quick") end end)
+	again.Activated:Connect(function() if again.Visible then send("Search") end end)
 	village.Activated:Connect(function() send("Village") end)
 	local function switch()
 		rewards.Visible = expanded and progress.Visible
@@ -307,8 +312,15 @@ function UI.mount(state:Instance)
 		winners.Size=xy(540,contentHeight)
 		podiumView.CanvasSize=xy(0,math.ceil(contentHeight*resize.Scale))
 		message.Size=board.Size
-		local buttonWidth=(body-16)/3
-		for i,b in {replay,mode,village} do
+		again.Visible=not cancelled and not training
+		quick.Visible=not (cancelled and training)
+		mode.Visible=training or cancelled
+		local actions={replay}
+		for _,option in {quick,again,mode,village} do
+			if option.Visible then table.insert(actions,option) end
+		end
+		local buttonWidth=(body-8*(#actions-1))/#actions
+		for i,b in actions do
 			b.Size,b.Position=xy(buttonWidth,50),xy(16+(i-1)*(buttonWidth+8),height-62)
 		end
 		footer.Position,footer.Size=xy(16,height-93),xy(body,26)
@@ -342,8 +354,8 @@ function UI.mount(state:Instance)
 		local voted = me:GetAttribute("ReplayVoted")==true
 		replay.Active=cancelled or (canReplay and not voted)
 		replay.Selectable,replay.AutoButtonColor=replay.Active,replay.Active
-		I18n.set(replay, if cancelled then "Продолжить поиск" elseif voted and canReplay then "Готов" else "Ещё матч")
-		replay.BackgroundColor3=if replay.Active then gold elseif voted and canReplay then green else View.Card
+		I18n.set(replay, if cancelled then (if training then "Быстрый бой" else "Продолжить поиск") elseif voted and canReplay then "Готов" else "Реванш")
+		replay.BackgroundColor3=if replay.Active then View.Brass elseif voted and canReplay then green else View.Card
 		replay.TextColor3=if replay.Active or voted and canReplay then View.Ink else muted
 		I18n.set(footer, if cancelled then "Можно сменить режим или вернуться в деревню"
 			elseif canReplay then string.format("Реванш   ·   Готовы %d из %d",number(state,"ReplayVotes"),number(state,"ReplayRequired"))

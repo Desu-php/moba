@@ -23,6 +23,7 @@ local probes: {[Player]: Probe} = {}
 local retries: {[Player]: Retry} = {}
 local continuing: {[Player]: {users: {number}, deadline: number}} = {}
 local declined: {[Player]: string} = {}
+local nextInput: {[Player]: number} = {}
 local retryId = 0
 local privateHub = false
 local arrivalClosed = false
@@ -117,7 +118,7 @@ local function clear(player: Player)
 	vacate(player)
 	searching[player] = nil
 	retries[player],continuing[player] = nil,nil
-	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueSide","QueueStatus","QueueRetry"} do
+	for _, key in {"PartyHint","QueueMode","QueueSize","QueueCount","QueueTraining","QueueMessage","QueueSince","QueueSide","QueueStatus","QueueRetry","PartyReady","PartyTotal","QuickFilter"} do
 		set(player,key,nil)
 	end
 end
@@ -314,10 +315,10 @@ local function applyIntent(p: Player, intent: any)
 	if intent.action == "ChangeMode" then
 		set(p,"SuggestedMode",if intent.mode == "Arena" then "SingleLane" else "Arena")
 	elseif intent.action == "Search" and typeof(intent.mode) == "string" and typeof(intent.size) == "number"
-		and Sizes.valid(intent.mode,intent.size) then
+		and Queue.validSearch(intent.mode,intent.size,1) then
 		if typeof(intent.roster) == "table" and #intent.roster > 1 then
 			if Party.id(p) == "" or not table.find(intent.roster,p.UserId) then return end
-			continuing[p] = {users=intent.roster, deadline=workspace:GetServerTimeNow()+45}
+			continuing[p] = {users=intent.roster, deadline=workspace:GetServerTimeNow()+Sizes.Search.PartyGrace}
 		end
 		set(p,"SearchAfterLoad",intent.mode)
 		set(p,"SearchSize",intent.size)
@@ -327,6 +328,10 @@ local function applyIntent(p: Player, intent: any)
 end
 
 function Village.exit(player: Player, intent: any)
+	local last = player:GetAttribute("PreviousFilter")
+	if intent and (intent.action=="Quick" or (intent.action=="Search" and last)) then
+		intent = {action="Search",mode=if intent.action=="Quick" then "Any" else last,size=0}
+	end
 	if intent then rememberSide(intent,player,intent.side) end
 	player.RespawnLocation = entrance(player)
 	clear(player)
@@ -360,6 +365,9 @@ function Village.enter(player: Player)
 		end
 		if group and group.ticket == ticket and group.mode == mode and group.count == count and group.training == training
 			and Transport.sameRoster(group.users,users) then
+			local data: any = join.TeleportData
+			local filter = if internal and typeof(data.filters)=="table" then data.filters[tostring(player.UserId)] else nil
+			set(player,"PreviousFilter",if filter=="Any" or filter==mode then filter else nil)
 			describe(player,mode,training or count,training ~= nil)
 			local index = table.find(users,player.UserId)
 			if index and mode == "SingleLane" and not training then
@@ -418,13 +426,25 @@ local function readyRoot(player: Player): BasePart?
 end
 
 local function dispatch(mode: string, group: {Player}, users: {number}?, reservation: string?, training: number?, deadline: number?)
+	for _,p in group do
+		if not training and users then
+			if p:GetAttribute("QueueStatus")=="Searching" then
+				set(p,"PreviousFilter",p:GetAttribute("QuickFilter"))
+			end
+			set(p,"QueueMode",mode)
+			set(p,"QueueSize",#users)
+			local seat = table.find(users,p.UserId)
+			if seat and mode=="SingleLane" then set(p,"QueueSide",if seat%2==1 then "Blue" else "Red") end
+		elseif training then
+			set(p,"PreviousFilter",nil)
+		end
+		Village.observe(p,"Matched",{mode=mode,size=if users then #users else training,bots=training~=nil})
+	end
 	if Run:IsStudio() then
-		for _,p in group do Village.observe(p,"Matched",nil) end
 		launch(mode,group,training,users)
 		return
 	end
 	for _, player in group do
-		Village.observe(player,"Matched",nil)
 		searching[player] = nil
 		set(player,"QueueCount",player:GetAttribute("QueueSize"))
 		set(player,"QueueStatus","Departing")
@@ -496,25 +516,104 @@ local function resolveFailure(player: Player, action: unknown, token: unknown)
 			dispatch(mode,{player},journey.users,journey.target,journey.training,if journey.training then nil else journey.expires)
 		else
 			-- An expired reservation must never open another copy of that match.
-			local intent = {action="Search",mode=mode,size=player:GetAttribute("QueueSize")}
-			rememberSide(intent,player,player:GetAttribute("QueueSide"))
+			local filter = player:GetAttribute("PreviousFilter")
+			local intent = {action="Search",mode=filter or mode,size=if filter then 0 else player:GetAttribute("QueueSize")}
+			if not filter then rememberSide(intent,player,player:GetAttribute("QueueSide")) end
 			Village.release(player)
 			applyIntent(player,intent)
 		end
 	end
 end
 
+-- Publish only counts, never tokens, destinations or cross-server identities.
+-- A missing sample clears the numbers instead of showing an empty queue.
+local function display(snapshot: {[string]: {count:number, blue:number, red:number}}?)
+	for mode, sizes in Sizes.Options do
+		for _, size in sizes do
+			local row = snapshot and snapshot[mode.."/"..size]
+			local key = "Waiting"..mode..size
+			set(lobby,key,if row then row.count else nil)
+			if mode=="SingleLane" then
+				set(lobby,key.."Blue",if row then row.blue else nil)
+				set(lobby,key.."Red",if row then row.red else nil)
+			end
+		end
+	end
+end
+
+local function begin(p: Player, mode: string, size: number, source: string, side: string?)
+	declined[p]=nil
+	describe(p,mode,size,false)
+	set(p,"QueueMessage",nil)
+	set(p,"QueueSide",side)
+	set(p,"QuickFilter",if size==0 then mode else nil)
+	searching[p]=Party.id(p)
+	freeze(p,true)
+	set(p,"QueueStatus","Searching")
+	Village.observe(p,"Queue",{mode=mode,size=size,side=side,bots=false,source=source})
+end
+
+local function button(p: Player, action: unknown, mode: unknown, size: unknown, stamp: unknown)
+	if not p:GetAttribute("InVillage") or p:GetAttribute("RejoinBusy") or p:GetAttribute("SearchAfterLoad")
+		or lobby:GetAttribute("Started") or matchServer() or not readyRoot(p) then return end
+	local status = p:GetAttribute("QueueStatus")
+	local now = workspace:GetServerTimeNow()
+	if now < (nextInput[p] or 0) or typeof(mode)~="string" then return end
+	if action=="Quick" and status==nil and Queue.validSearch(mode,0,1) then
+		local total=(p:GetAttribute("PartyTotal") :: number?) or 1
+		if not Queue.validSearch(mode,0,total) then
+			set(p,"QueueMessage","Выберите формат с большим числом мест")
+			return
+		end
+		nextInput[p]=now+Sizes.Search.InputCooldown
+		begin(p,mode,0,"Quick",nil)
+		return
+	end
+	-- A delayed choice from a previous search must never replace a new one.
+	if status~="Searching" or not searching[p] or stamp~=p:GetAttribute("QueueSince") or typeof(stamp)~="number" then return end
+	local elapsed = now-stamp
+	local alone = searching[p]=="" and Party.id(p)==""
+	if action=="Practice" and alone and elapsed>=Sizes.Search.Choices and Sizes.Training[mode] then
+		nextInput[p]=now+Sizes.Search.InputCooldown
+		queue:leave(p)
+		vacate(p)
+		searching[p],continuing[p]=nil,nil
+		Village.observe(p,"Switch","Training")
+		set(p,"QueueSide",nil)
+		set(p,"QueueMessage",nil)
+		describe(p,mode,Sizes.Training[mode],true)
+		Village.observe(p,"Queue",{mode=mode,size=Sizes.Training[mode],bots=true,source="Practice"})
+		dispatch(mode,{p},nil,nil,Sizes.Training[mode])
+		return
+	end
+	local expand = action=="Expand" and elapsed>=Sizes.Search.Choices and mode=="Any" and size==0 and p:GetAttribute("QueueMode")~="Any"
+	local change = action=="Alternative" and alone and elapsed>=Sizes.Search.Alternatives
+		and typeof(size)=="number" and Sizes.valid(mode,size) and (mode~=p:GetAttribute("QueueMode") or size~=p:GetAttribute("QueueSize"))
+		and ((lobby:GetAttribute("Waiting"..mode..size) :: number?) or 0)>0
+	if not expand and not change then return end
+	nextInput[p]=now+Sizes.Search.InputCooldown
+	queue:leave(p)
+	vacate(p)
+	Village.observe(p,"Switch",action)
+	begin(p,mode,size :: number,if expand then "Expand" else "Alternative",nil)
+end
+
 function Village.attach(folder: Folder, startGroup: StartGroup)
 	lobby, launch = folder, startGroup
-	queue = CrossServer.new(function(mode, group, users, reservation)
-		dispatch(mode,group,users,reservation,nil)
+	queue = CrossServer.new(function(mode, group, users, reservation, deadline)
+		dispatch(mode,group,users,reservation,nil,deadline)
 	end,function(player, count, message)
 		if player:GetAttribute("QueueStatus") ~= "Searching" then return end
 		set(player,"QueueCount",count)
 		set(player,"QueueMessage",message)
-	end,validGroup)
+	end,validGroup,display)
+	local quick = Instance.new("RemoteEvent")
+	quick.Name="QuickPlay"
+	quick.OnServerEvent:Connect(button)
+	quick.Parent=lobby
 	Players.PlayerRemoving:Connect(function(player)
 		freeEntrance(player)
+		nextInput[player]=nil
 		probes[player],retries[player],declined[player],continuing[player] = nil,nil,nil,nil
 		vacate(player)
 		cancel(player)
@@ -560,6 +659,8 @@ local function updateParty(group: Party.Group, now: number)
 	local canMove = true
 	local ready = 0
 	local conflict = false
+	local filter, exact = "Any", 0
+	local flexible, blue, red = false,false,false
 	for _, p in members do
 		local status = p:GetAttribute("QueueStatus")
 		local probe = probes[p]
@@ -567,9 +668,19 @@ local function updateParty(group: Party.Group, now: number)
 			or p:GetAttribute("RejoinBusy") or ((p:GetAttribute("RejoinEnds") :: number?) or 0) > now
 			or (status and status ~= "Searching") then canMove = false end
 		if not searching[p] then continue end
-		if not first then first = p
-		elseif p:GetAttribute("QueueSize") ~= first:GetAttribute("QueueSize") or p:GetAttribute("QueueMode") ~= first:GetAttribute("QueueMode") then
-			conflict = true
+		if not first then first = p end
+		local selected = p:GetAttribute("QueueMode") :: string
+		local seats = p:GetAttribute("QueueSize") :: number
+		flexible = flexible or seats==0
+		blue = blue or p:GetAttribute("QueueSide")=="Blue"
+		red = red or p:GetAttribute("QueueSide")=="Red"
+		if selected~="Any" then
+			if filter~="Any" and selected~=filter then conflict=true end
+			filter=selected
+		end
+		if seats>0 then
+			if exact>0 and exact~=seats then conflict=true end
+			exact=seats
 		end
 		if readyRoot(p) then ready += 1 end
 	end
@@ -604,22 +715,25 @@ local function updateParty(group: Party.Group, now: number)
 
 	local hint = if not group.ready then group.message or "Проверяем состав пати…" else nil
 	if not hint and first then
-		local size = first:GetAttribute("QueueSize") :: number
-		if conflict then
+		local size = exact
+		if conflict or (flexible and blue and red) then
 			hint = "Пати выбрала разные форматы"
-		elseif size < #members then
+		elseif not Queue.validSearch(filter,size,#members)
+			or (flexible and filter=="SingleLane" and size>0 and #members>size/2) then
 			hint = "Выберите формат с большим числом мест"
 		elseif ready ~= #members then
-			local mode = if first:GetAttribute("QueueMode") == "Arena" then "Арена · "..size
+			local mode = if size==0 then "Быстрый бой" elseif filter == "Arena" then "Арена · "..size
 				else string.format("Долина · %d×%d",size/2,size/2)
 			hint = string.format("Пати %d/%d  ·  %s",ready,#members,mode)
-		elseif not queue:joinGroup(members,first:GetAttribute("QueueMode") :: string,size) then
+		elseif not queue:joinGroup(members,filter,size) then
 			hint = "Проверяем состав пати…"
 		else
 			for _, p in members do continuing[p] = nil end
 		end
 	end
 	for _, p in members do
+		set(p,"PartyReady",ready)
+		set(p,"PartyTotal",if group.roster then #group.roster else #members)
 		if searching[p] then
 			if hint then
 				queue:leave(p)
@@ -634,14 +748,14 @@ end
 
 -- Claim before any yielding operation. A second avatar on this footprint
 -- remains mobile and must leave it before it can trigger another attempt.
-local function claim(p: Player, root: BasePart, id: string, pad: Config.Pad)
+local function claim(p: Player, root: BasePart, id: string, pad: Config.Pad, returningPlayer: boolean?)
 	declined[p] = nil
 	lobby:SetAttribute(id,p.UserId)
 	set(p,"QueuePad",id)
 	set(p,"QueueSide",pad.Side)
 	set(p,"QueueMessage",nil)
 	describe(p,pad.Mode,pad.Size,pad.Training)
-	Village.observe(p,"Queue",{mode=pad.Mode,size=pad.Size,side=pad.Side,bots=pad.Training})
+	Village.observe(p,"Queue",{mode=pad.Mode,size=pad.Size,side=pad.Side,bots=pad.Training,source=if returningPlayer then "Repeat" else "Circle"})
 	freeze(p,true)
 	seatAvatar(root,pad)
 	if pad.Training then
@@ -657,11 +771,15 @@ local function resume(p: Player, root: BasePart, mode: string)
 	set(p,"SearchAfterLoad",nil)
 	set(p,"SearchSize",nil)
 	set(p,"SearchSide",nil)
+	if size==0 then
+		begin(p,mode,0,"Repeat",nil)
+		return
+	end
 	for i = 1, size do
 		local id = mode..size.."_"..i
 		local pad = Config.Pads[id]
 		if pad and (not side or side == pad.Side) and not lobby:GetAttribute(id) then
-			claim(p,root,id,pad)
+			claim(p,root,id,pad,true)
 			return
 		end
 	end
@@ -694,9 +812,10 @@ function Village.update(now: number)
 			for _, p in players do
 				if p:GetAttribute("QueueStatus") ~= "Gathering" then continue end
 				Village.observe(p,"Aborted","ArrivalTimeout")
+				local filter = p:GetAttribute("PreviousFilter")
 				local intent = if table.find(ready,p) and not ticket.training then
-					{action="Search",mode=ticket.mode,size=ticket.count} else nil
-				rememberSide(intent,p,p:GetAttribute("QueueSide"))
+					{action="Search",mode=filter or ticket.mode,size=if filter then 0 else ticket.count} else nil
+				if not filter then rememberSide(intent,p,p:GetAttribute("QueueSide")) end
 				returnGroup({p},intent)
 			end
 		end
@@ -737,7 +856,11 @@ function Village.update(now: number)
 				Village.release(p)
 			end
 		end
-		if Party.id(p) == "" then set(p,"PartyHint",nil) end
+		if Party.id(p) == "" then
+			set(p,"PartyHint",nil)
+			set(p,"PartyTotal",nil)
+			set(p,"PartyReady",nil)
+		end
 	end
 	if not matchServer() then
 		for _, group in Party.update(players,now) do updateParty(group,now) end

@@ -6,7 +6,17 @@ local Preferences = require(game:GetService("ReplicatedStorage").Shared.Game.Acc
 local Loadout = require(script.Parent.TouchLoadout)
 local player = game:GetService("Players").LocalPlayer
 local loaded = Instance.new("BindableEvent")
-local Settings = {loaded=loaded.Event}
+local languagePanel = Instance.new("BindableEvent")
+local Settings = {loaded=loaded.Event, languagePanel=languagePanel.Event}
+
+-- Both entry points share the account panel and its input handlers.
+function Settings.language()
+	languagePanel:Fire(true)
+end
+
+function Settings.closeLanguage()
+	languagePanel:Fire(false)
+end
 local current = Preferences.new()
 local remote:RemoteEvent?=nil
 type Edit = {key:string,hero:string,value:any,sent:boolean}

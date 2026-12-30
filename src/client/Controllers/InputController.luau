@@ -10,6 +10,7 @@ local Targeting = require(script.Parent.AbilityTargeting)
 local Melee = require(script.Parent.MeleeController)
 local Orders = require(game.ReplicatedStorage.Shared.Combat.MeleeOrders)
 local Camera = require(script.Parent.CameraController)
+local Overlay = require(script.Parent.CombatOverlay)
 local Abilities = require(script.Parent.AbilityController)
 local Throw=require(script.Parent.ItemThrowInput)
 local Pointer=require(script.Parent.AbilityPointerInput)
@@ -67,7 +68,7 @@ local function updateAttack(release: boolean)
 	local a = attack
 	if not a then return end
 	local model = player.Character
-	if not model or model~=a.actor or not touchMode() or not Camera.CanMove() or Abilities.SelectedAbility()
+	if (release and a.input.UserInputState~=Enum.UserInputState.End) or not model or model~=a.actor or not touchMode() or not Camera.CanMove() or Abilities.SelectedAbility()
 		or not a.button.Parent or not a.button.Visible or a.input.UserInputState == Enum.UserInputState.Cancel
 		or model:GetAttribute("CombatState")=="Stunned" or model:GetAttribute("CombatDisabled")
 		or a.tool ~= Throw.selected() or a.shuriken ~= Abilities.ThrowEquipped(model) then
@@ -163,6 +164,10 @@ function InputController.Start()
 		UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(switchInput)
 		UserInputService.WindowFocusReleased:Connect(reset)
 		Gui.MenuOpened:Connect(reset)
+		Overlay.watch(player, function()
+			if attack then InputController.StopTouchAttack() end
+			if controls then controls.reset() end
+		end)
 		player.CharacterAdded:Connect(reset)
 		player.CharacterRemoving:Connect(reset)
 		require(script.Parent.RoundController).Watch(reset)
@@ -206,8 +211,8 @@ function InputController.Start()
 			player:Move(resolved, false)
 		end)
 	end
-	UserInputService.TouchTapInWorld:Connect(function(point, processed)
-		if not processed and not attack and not Throw.selected() and not player:GetAttribute("SelectingCloneTarget") then
+	Camera.WorldTap.Event:Connect(function(point: Vector2)
+		if not attack and not Throw.selected() and not player:GetAttribute("SelectingCloneTarget") then
 			Melee.Redirect(point)
 		end
 	end)

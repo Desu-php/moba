@@ -11,4 +11,7 @@ local function valid(mode: string, size: number): boolean
 	return sizes ~= nil and table.find(sizes, size) ~= nil
 end
 
-return table.freeze({Options = table.freeze(Options), Training = table.freeze(Training), valid = valid})
+local Search = table.freeze({
+	Alternatives = 15, Choices = 30, InputCooldown = .4, PartyGrace = 45, Refresh = .2,
+})
+return table.freeze({Search = Search, Options = table.freeze(Options), Training = table.freeze(Training), valid = valid})

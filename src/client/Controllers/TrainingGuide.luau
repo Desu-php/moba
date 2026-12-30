@@ -30,7 +30,8 @@ local function instruction(action: Lesson.Action, touch: boolean, arena: boolean
 		end
 		if not selected and not arena and ((firstAimed[hero] and not Progression.unlocked(hero,firstAimed[hero],level))
 			or (hero=="OrangeNinja" and not Progression.unlocked(hero,"KcmDash",level))) then
-			return "Пока нет прицела, купи метательный сюрикен и выбери его в инвентаре."
+			return if touch then "Коснись золота. Купи сюрикен и выбери его в инвентаре."
+				else "Открой лавку (B). Купи сюрикен и выбери его в инвентаре."
 		end
 		if player:GetAttribute("SelectingItem") then
 			return if touch then "Коснись ×, чтобы отменить бросок." else "Прицелься и отмени бросок правой кнопкой мыши."
@@ -38,7 +39,7 @@ local function instruction(action: Lesson.Action, touch: boolean, arena: boolean
 		return if touch then "Потяни от кнопки направленной техники. Для отмены отпусти над ×."
 			else "Выбери направленную технику и прицелься. Правая кнопка мыши отменяет прицел."
 	elseif action=="Cast" then
-		return if touch then "Коснись техники или прицелься и отпусти палец."
+		return if touch then "Коснись техники или веди палец к значку в веере."
 			else "Выбери технику. Если появился прицел, нажми левую кнопку мыши."
 	end
 	return if arena then "Подбери артефакт. Подойди к другому и нажми «Заменить»."
@@ -130,6 +131,16 @@ function Guide.mount(state: Instance)
 			epoch,manual,finishedAt,reported = round,false,0,-1
 			Lesson.start(objectives())
 		end
+		-- A request from village preferences may arrive after the first
+		-- training frame. Consume it once, only in the requested mode.
+		local replay = "Replay"..field
+		if player:GetAttribute(replay)==true then
+			if not manual then
+				manual,reported,finishedAt=true,-1,0
+				Lesson.start(objectives())
+			end
+			Settings.set(replay,false)
+		end
 		if not manual and player:GetAttribute(field) then Lesson.stop() end
 		local action,index,total = Lesson.nextStep(objectives())
 		local completed=if action then index-1 else index
@@ -175,7 +186,8 @@ function Guide.mount(state: Instance)
 			I18n.set(hint,if action then instruction(action,touch,arena) else "Обучение пройдено!")
 		end
 		I18n.set(toggle,if action then "Пропустить" else "Обучение")
-		gui.Enabled = true
+		-- The guide renders above combat. Keep the whole arc and the cancel button reachable.
+		gui.Enabled = not player:GetAttribute("StatsOpen") and not player:GetAttribute("TouchSkillHeld") and not player:GetAttribute("MeleeAiming")
 	end
 end
 

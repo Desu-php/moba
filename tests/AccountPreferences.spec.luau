@@ -1,6 +1,7 @@
 --!strict
 local Preferences = require("../src/shared/Game/AccountPreferences")
 local Builds = require("../src/shared/Config/ItemConfig").Builds
+local Text = require("../src/client/LocalizationText")
 local p = Preferences.new()
 local function set(key:string,hero:string,value:any)
 	assert(Preferences.apply(p,key,hero,value),key)
@@ -11,6 +12,7 @@ for hero,builds in Builds do
 	for _,build in builds do set("Build",hero,build.Id) end
 end
 local settings:{[string]:any}={
+	Language="auto",ReplayTutorialArena=false,ReplayTutorialSingleLane=true,
 	TutorialSingleLane="Completed",TutorialArena="Skipped",
 	MeleePriority="Percent",MeleeHeroLockOnly=false,MeleeAutoApproach=false,MeleeForceFollow=false,
 	MeleeButtonSize="Small",MeleeButtonHeight="High",MeleeSwipeScale=.75,
@@ -36,6 +38,22 @@ assert(not Preferences.apply(fresh,"Favorites","Madara",p.loadouts.Madara.Favori
 set("Reset","Madara",true)
 assert(not p.loadouts.Madara and p.loadouts.OrangeNinja.Pin1=="Rasengan" and p.builds.Madara==fresh.builds.Madara)
 assert(fresh.loadouts.Madara.Pin2=="CellRecovery")
+for _,id in Text.languages do
+	set("Language","",id)
+	local copy=Preferences.migrate(p)
+	assert(copy.settings.Language==id and copy.favoriteHero==p.favoriteHero)
+	assert(copy.loadouts.OrangeNinja.Pin1=="Rasengan" and copy.settings.MeleeButtonSize=="Small")
+	assert(copy.settings.TutorialSingleLane=="Completed" and copy.settings.ReplayTutorialSingleLane==true)
+end
+set("Language","","auto")
+assert(Preferences.migrate({settings={Language="garbage"}}).settings.Language==nil)
+assert(Preferences.migrate({settings={}}).settings.Language==nil)
+for _,value in {"","zh-HK","en-US","garbage",false,{},100} do
+	assert(not Preferences.apply(p,"Language","",value))
+end
+assert(not Preferences.apply(p,"Language","Neji","ru"))
+assert(not Preferences.apply(p,"ReplayTutorialSingleLane","","true"))
+assert(not Preferences.apply(p,"ReplayTutorialClassic","",true))
 assert(not Preferences.apply(p,"FavoriteHero","Invalid",true))
 assert(not Preferences.apply(p,"Build","Unknown","Anything"))
 assert(not Preferences.apply(p,"Build","Madara","bad"))

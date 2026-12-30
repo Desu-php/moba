@@ -6,6 +6,7 @@ local Run = game:GetService("RunService")
 local View = require(script.Parent.MobaHUDView)
 local Village = require(script.Parent.LobbyVillage)
 local Config = require(RS.Shared.Config.VillageLobby)
+local Timing = require(RS.Shared.Config.MatchSizes).Search
 local Lobby = {observe=function(_key:string,_value:any?,_epoch:any?) end}
 local cream = Color3.fromRGB(255,240,204)
 local v, size, scale = Vector3.new, UDim2.fromOffset, UDim2.fromScale
@@ -172,6 +173,81 @@ local function place(ring: Sign, camera: Camera, pixels: number, safe: Vector2)
 	ring.panel.Position = size(x,y)
 end
 
+local function counts(label: Sign, lobby: Instance, pad: Config.Pad)
+	if pad.Training then return end
+	local key="Waiting"..pad.Mode..pad.Size
+	local count=lobby:GetAttribute(key)
+	local side=pad.Side
+	local filled=if side then lobby:GetAttribute(key..side) else count
+	local capacity=if side then pad.Size/2 else pad.Size
+	local known=typeof(filled)=="number" and typeof(count)=="number"
+	local open=known and (filled :: number)<capacity
+	local close=open and count==pad.Size-1
+	local value=if known then tostring(filled).."/"..capacity else "—"
+	local name,heading,compact=captions(pad)
+	I18n.set(label.mode,name)
+	I18n.set(label.format,(if side then heading.."  ·  " else "")..value)
+	I18n.set(label.compact,(if side then compact.."  ·  " else name.."  ")..value)
+	local tint=if close then Color3.fromRGB(116,247,182) elseif not known then View.Brass else pad.Color
+	label.border.Color=tint
+	label.panel.BackgroundColor3=if close then Color3.fromRGB(15,66,60) else View.Ink
+	label.format.TextColor3,label.compact.TextColor3=tint,tint
+end
+
+-- One primary action. The two filters join the very same search as the pads.
+local function shortcuts(gui: ScreenGui, lobby: Instance, player: Player)
+	local bar=View.frame(gui,"Battle",UDim2.new(.52,0,0,52),UDim2.new(.5,0,1,-54))
+	bar.AnchorPoint,bar.BackgroundTransparency,bar.ZIndex=Vector2.new(.5,1),1,8
+	local cap=Instance.new("UISizeConstraint",bar)
+	cap.MaxSize=Vector2.new(396,52)
+	local function action(name:string, title:string, position:UDim2, extent:UDim2, primary:boolean):TextButton
+		local b=Instance.new("TextButton")
+		b.Name,b.Size,b.Position,b.ZIndex=name,extent,position,9
+		b.Font,b.TextScaled,b.BorderSizePixel=Enum.Font.GothamBold,true,0
+		b.TextColor3,b.BackgroundColor3=if primary then View.Ink else cream,if primary then View.Gold else View.Ink
+		Instance.new("UITextSizeConstraint",b).MaxTextSize=if primary then 22 else 16
+		local pad=Instance.new("UIPadding",b)
+		pad.PaddingLeft,pad.PaddingRight=UDim.new(0,6),UDim.new(0,6)
+		View.round(b,10)
+		View.rim(b,if primary then cream else View.Brass,1.5)
+		I18n.set(b,title)
+		b.Parent=bar
+		return b
+	end
+	local quick=action("Quick","Быстрый бой",size(0,0),UDim2.new(.6,-3,1,0),true)
+	local menu=action("Filter","Любой режим",UDim2.new(.6,3,0,0),UDim2.new(.4,-3,1,0),false)
+	local arena=action("Arena","Арена шиноби",size(0,-53),UDim2.new(.5,-3,0,46),false)
+	local valley=action("SingleLane","Долина Завершения",UDim2.new(.5,3,0,-53),UDim2.new(.5,-3,0,46),false)
+	local expanded=false
+	local nextTap=0
+	local function refresh()
+		local count=(player:GetAttribute("PartyTotal") :: number?) or 1
+		arena.Visible,valley.Visible=expanded and count<=8,expanded and count<=5
+		bar.Visible=not player:GetAttribute("QueueStatus") and not player:GetAttribute("RejoinBusy") and count<=8
+		menu.Visible=count<=5
+		quick.Size=if menu.Visible then UDim2.new(.6,-3,1,0) else scale(1,1)
+		I18n.set(quick,if menu.Visible then "Быстрый бой" else "Арена шиноби")
+		I18n.set(menu,if expanded then "Отменить" else "Любой режим".."  ▴")
+	end
+	menu.Activated:Connect(function() expanded=not expanded;refresh() end)
+	for _,b in {quick,arena,valley} do
+		b.Activated:Connect(function()
+			if not gui.Enabled or not bar.Visible or not b.Visible or os.clock()<nextTap then return end
+			local remote=lobby:FindFirstChild("QuickPlay")
+			if not remote or not remote:IsA("RemoteEvent") then return end
+			nextTap=os.clock()+Timing.InputCooldown
+			expanded=false
+			refresh()
+			remote:FireServer("Quick",if b==quick then "Any" else b.Name)
+		end)
+	end
+	for _,attr in {"PartyTotal","QueueStatus","RejoinBusy"} do player:GetAttributeChangedSignal(attr):Connect(refresh) end
+	refresh()
+	return function():number
+		return if not bar.Visible then 0 elseif expanded then 161 else 108
+	end
+end
+
 function Lobby.Start()
 	local player = Players.LocalPlayer
 	local state = RS:WaitForChild("SurvivalState")
@@ -181,7 +257,8 @@ function Lobby.Start()
 	gui.Name, gui.DisplayOrder, gui.ResetOnSpawn = "MatchLobby",40,false
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	gui.Enabled = false
-	local message = View.frame(gui,"Guidance",scale(.52,.082),scale(.5,.962))
+	local reservedHeight=shortcuts(gui,lobby,player)
+	local message = View.frame(gui,"Guidance",scale(.52,.082),UDim2.new(.5,0,1,-6))
 	message.AnchorPoint = Vector2.new(.5,1)
 	message.BackgroundColor3, message.BackgroundTransparency = View.Ink,.08
 	local limit = Instance.new("UISizeConstraint")
@@ -261,6 +338,12 @@ function Lobby.Start()
 		end
 		for _,label in signs do
 			local showLabel = label.onScreen
+			if showLabel then
+				local pos,extent=label.panel.Position,label.panel.Size
+				if pos.Y.Offset+extent.Y.Offset*.5>safe.Y-reservedHeight()
+					and math.abs(pos.X.Offset-safe.X*.5)<math.min(205,safe.X*.26)+extent.X.Offset*.5 then showLabel=false end
+				if pos.Y.Offset-extent.Y.Offset*.5<60 and (rejoin.Visible or pos.X.Offset+extent.X.Offset*.5>safe.X-142) then showLabel=false end
+			end
 			if showLabel and body then
 				local pos, extent = label.panel.Position, label.panel.Size
 				local unit = viewport.Y/math.max(1,body.Z)
@@ -293,6 +376,9 @@ function Lobby.Start()
 		local hint = if player:GetAttribute("QueueMessage") then tostring(player:GetAttribute("QueueMessage"))
 			elseif busy then "В Studio уже идёт матч"
 			elseif closest and closest.occupied then "Место занято · выбери свободный круг"
+			elseif closest and not Config.Pads[closest.wing].Training then
+				closest.hint.."  ·  "..(if lobby:GetAttribute("Waiting"..Config.Pads[closest.wing].Mode..Config.Pads[closest.wing].Size)==nil
+					then "Пока нет данных" else tostring(lobby:GetAttribute("Waiting"..Config.Pads[closest.wing].Mode..Config.Pads[closest.wing].Size)).."/"..Config.Pads[closest.wing].Size)
 			elseif closest then closest.hint
 			elseif player:GetAttribute("PartyHint") then tostring(player:GetAttribute("PartyHint"))
 			elseif suggested=="Arena" then "Арена · золотые круги · каждый за себя"
@@ -325,6 +411,14 @@ function Lobby.Start()
 		folder.Name = "LobbyVillage"
 		scene = folder
 		local function updateSeat(id: string)
+			if id:sub(1,7)=="Waiting" then
+				for wing,label in signs do
+					local pad=Config.Pads[wing]
+					local key="Waiting"..pad.Mode..pad.Size
+					if id==key or (pad.Side and id==key..pad.Side) then counts(label,lobby,pad) end
+				end
+				return
+			end
 			local ring = seals[id]
 			if not ring then return end
 			ring.occupied = lobby:GetAttribute(id) ~= nil
@@ -332,7 +426,10 @@ function Lobby.Start()
 		end
 		for id,pad in Config.Pads do
 			seals[id] = seal(folder,id,pad)
-			if id == pad.Wing then signs[id] = sign(gui,id,pad) end
+			if id == pad.Wing then
+				signs[id] = sign(gui,id,pad)
+				counts(signs[id],lobby,pad)
+			end
 			updateSeat(id)
 		end
 		if next(seals) then occupancy = lobby.AttributeChanged:Connect(updateSeat) end

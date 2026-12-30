@@ -5,9 +5,11 @@
 local function noop() end
 local Progress=require("../src/shared/Game/AccountProgress")
 local runnerRules=require("../src/shared/Game/TreeRun")
+local matchSizes=require("../src/shared/Config/MatchSizes")
 local villageRules=require("../src/shared/Game/VillageQueue")
 local HeroConfig=require("../src/shared/Config/HeroConfig")
 local Preferences=require("../src/shared/Game/AccountPreferences")
+local LocalizationText=require("../src/client/LocalizationText")
 local Loadout=require("../src/client/Controllers/TouchLoadout")
 local lesson=require("../src/client/Controllers/TrainingLesson")
 local learning=require("../src/shared/Abilities/HeroAbilityProgression")
@@ -33,7 +35,7 @@ xy.__sub=function(a,b) return xy.new(a.X-b.X,a.Y-b.Y) end
 xy.__mul=function(a,b) return xy.new(a.X*b,a.Y*b) end
 xy.__index=function(a,k) if k=="Magnitude" then return math.sqrt(a.X^2+a.Y^2) end end
 local Vector2={new=xy.new,zero=xy.new(0,0)}
-local UDim2={new=tuple,fromOffset=tuple,fromScale=tuple}
+local UDim2={new=tuple,fromOffset=function(x,y) return {x,y,X={Offset=x},Y={Offset=y}} end,fromScale=tuple}
 local UDim={new=tuple}
 local color={Lerp=noop}
 local function tint() return color end
@@ -107,6 +109,7 @@ end
 local View={frame=widget("Frame"),label=widget("TextLabel"),round=noop,rim=tuple,fit=noop,Ink=color}
 local script={Parent={MobaHUDView=View,HUDIcons={draw=noop},DraftPortraits={draw=noop},LobbyVillage={build=noop}}}
 script.Parent.Parent={Localization={
+	names=LocalizationText.names,languages=LocalizationText.languages,
 	set=function(target,s,literal) target.Text=if literal then s:gsub("{player}",function() return literal end) else s end,
 	source=function(target) return target.Text end,
 }}
@@ -123,7 +126,7 @@ rs.Shared=shared
 shared.Game={RoundProtocol={},TrainingRules={heroes={{name="Гай"},{name="Неджи"},{name="Забуза"}}}}
 shared.Game.AccountPreferences=Preferences
 shared.Abilities={HeroAbilityProgression=learning}
-shared.Config={VillageLobby={Pads={},Origin=vector.zero},Battlefields={Cards={}},HeroConfig=HeroConfig}
+shared.Config={MatchSizes=matchSizes,VillageLobby={Pads={},Origin=vector.zero},Battlefields={Cards={}},HeroConfig=HeroConfig}
 local state=create("SurvivalState",rs)
 state:SetAttribute("HeroSelectionRequired",true)
 local lobby=create("HostLobby",state)
@@ -139,6 +142,7 @@ local function endpoint(parent,name)
 	return remote
 end
 endpoint(lobby,"Rejoin")
+endpoint(lobby,"QuickPlay")
 local hero=endpoint(rs,"HeroSelection")
 endpoint(state,"ArenaReturn")
 local input=create("UserInputService")
@@ -225,11 +229,31 @@ input.TouchEnded:Fire(second)
 assert(#posted==1 and posted[1][1]=="Rejoin" and controls.sample(true)>.8,"second finger stole movement")
 input.TouchEnded:Fire(first)
 assert(controls.sample(true)==0)
+for _,stateName in {"Cancel","End"} do
+	local lost={UserInputType="Touch",Position=first.Position,UserInputState="Begin"}
+	stick.InputBegan:Fire(lost)
+	assert(controls.sample(true)>.8)
+	lost.UserInputState=stateName
+	assert(controls.sample(true)==0,"lost touch left the stick engaged")
+end
 now+=61
 frames.VillageBanners()
 assert(not returnButton.Visible)
 returnButton.Activated:Fire()
 assert(#posted==1)
+local shortcut=gui:WaitForChild("MatchLobby"):WaitForChild("Battle")
+local function chooseQuick(button,mode)
+	shortcut:WaitForChild(button).Activated:Fire()
+	local rpc=posted[#posted]
+	assert(rpc[1]=="QuickPlay" and rpc[2]=="Quick" and rpc[3]==mode)
+	table.remove(posted)
+	now+=1
+end
+chooseQuick("Quick","Any")
+for _,modeName in {"Arena","SingleLane"} do
+	shortcut:WaitForChild("Filter").Activated:Fire()
+	chooseQuick(modeName,modeName)
+end
 local account=endpoint(rs,"Account")
 accountPanel.mount(account)
 assert(posted[#posted][2]=="Read")
@@ -254,8 +278,21 @@ end
 account.OnClientEvent:Fire({status="Unavailable"})
 click(accountGui:WaitForChild("Open"))
 assert(body:FindFirstChild("Retry") and not timer)
+-- Changing the language must work while storage is unavailable. The existing
+-- account controller replays this edit once when the first valid read arrives.
+click(profile:WaitForChild("Tab5"))
+local picker=gui:WaitForChild("AccountSettings")
+local settingsPanel=picker:WaitForChild("Backdrop"):WaitForChild("Settings")
+local options=settingsPanel:WaitForChild("Options")
+assert(picker.Enabled and options:WaitForChild("Language_ru").Text==LocalizationText.names.ru)
+local pendingLanguage=#posted
+click(options:WaitForChild("Language_ar"))
+assert(player:GetAttribute("Language")=="ar" and #posted==pendingLanguage)
+click(settingsPanel:WaitForChild("Close"))
+assert(not picker.Enabled and profile.Visible)
 local sample=snapshot(1)
 local oldPrefs=Preferences.new()
+Preferences.apply(oldPrefs,"Language","","fr")
 Preferences.apply(oldPrefs,"MeleeButtonSize","","Small")
 Preferences.apply(oldPrefs,"MeleeSwipeScale","",.75)
 Preferences.apply(oldPrefs,"FavoriteHero","Madara",true)
@@ -268,6 +305,8 @@ settings.selectBuild("Madara",Builds.Madara[2].Id)
 settings.assign("Madara",1,"DragonFlames",0)
 sample.preferences=oldPrefs
 account.OnClientEvent:Fire(sample)
+assert(posted[pendingLanguage+1][3]=="Language" and posted[pendingLanguage+1][5]=="ar")
+assert(player:GetAttribute("Language")=="ar")
 assert(player:GetAttribute("MeleeButtonSize")=="Large" and player:GetAttribute("MeleeSwipeScale")==.75)
 assert(settings.hero()=="Madara" and settings.build("Madara")==Builds.Madara[2].Id)
 assert(Loadout.favorite("Nagato",2).id=="KyuinShield")
@@ -276,17 +315,54 @@ local function primary(group,a,b)
 end
 assert(primary(1,"GreatFireFront","DragonFlames")==2 and primary(2,"WoodDragon","CellRecovery")==2)
 assert(posted[#posted][2]=="Preference" and posted[#posted][3]=="Pin1")
+settings.language()
+local countBefore=count()
+for _=1,10 do
+	settings.closeLanguage()
+	settings.language()
+end
+assert(count()==countBefore,"settings reopened with extra GUI instances")
+click(options:WaitForChild("Language_auto"))
+assert(posted[#posted][3]=="Language" and posted[#posted][5]=="auto")
+assert(primary(1,"GreatFireFront","DragonFlames")==2 and settings.hero()=="Madara")
+click(options:WaitForChild("ReplayTutorialArena"))
+assert(player:GetAttribute("ReplayTutorialArena")==true and not player:GetAttribute("ReplayTutorialSingleLane"))
+click(options:WaitForChild("ReplayTutorialArena"))
+assert(player:GetAttribute("ReplayTutorialArena")==false)
+settings.closeLanguage()
 settings.reset("Madara")
 account.OnClientEvent:Fire(sample)
 assert(primary(1,"GreatFireFront","DragonFlames")==1 and posted[#posted][3]=="Reset")
 stick.InputBegan:Fire(first)
-for _,size in {xy.new(1600,900),xy.new(932,366),xy.new(568,275),xy.new(370,780)} do
-	input.PreferredInput=if size.X>=1000 then nil else "Touch"
+for _,size in {xy.new(1600,900),xy.new(1366,768),xy.new(1920,1080),xy.new(2560,1080),
+	xy.new(1024,768),xy.new(960,540),xy.new(932,366),xy.new(640,320),xy.new(568,275),
+	xy.new(480,232),xy.new(280,430),xy.new(320,480),xy.new(370,780)} do
+	input.PreferredInput=if size.X>=1300 then nil else "Touch"
 	workspace.CurrentCamera.ViewportSize=size
 	accountGui.AbsoluteSize=size
 	accountGui:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+	picker.AbsoluteSize=size
+	picker:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+	assert(settingsPanel.Size[1]<=size.X and settingsPanel.Size[2]<=size.Y)
+	local cells={}
+	for _,child in options:GetChildren() do
+		if child:IsA("TextButton") then
+			local x,y,w,h=child.Position[1],child.Position[2],child.Size[1],child.Size[2]
+			assert(w>=44 and h>=44 and x>=0 and x+w<=settingsPanel.Size[1]-25 and y+h<=options.CanvasSize[2])
+			for _,other in cells do
+				assert(x+w<=other.x or x>=other.x+other.w or y+h<=other.y or y>=other.y+other.h,child.Name)
+			end
+			table.insert(cells,{x=x,y=y,w=w,h=h})
+		end
+	end
+	assert(#cells==21)
 	local x,y,w,h=profile.Position[1],profile.Position[2],profile.Size[1],profile.Size[2]
 	assert(x>=0 and x+w<=size.X and y>=0 and y+h<=size.Y)
+	for i=1,5 do
+		local tab=profile:WaitForChild("Tab"..i)
+		assert(tab.Size[1]>=44 and tab.Size[2]>=44 and tab.Position[1]+tab.Size[1]<=w)
+		assert(tab.Position[2]+tab.Size[2]<=body.Position[2] and body.Position[2]+44<=h)
+	end
 	local d=touch.diameter(size.X,size.Y)*1.15
 	assert(not input.PreferredInput or x>=d or y+h<=size.Y-d,"panel over movement stick")
 	click(profile:WaitForChild("Tab1"))
@@ -299,6 +375,7 @@ for _,size in {xy.new(1600,900),xy.new(932,366),xy.new(568,275),xy.new(370,780)}
 	assert(body:FindFirstChild("Neji/1") and not body:FindFirstChild("Neji/5"))
 	assert(controls.sample(true)>.8,"account tap stole movement")
 end
+print("PASS 13 account/settings viewports, 21 targets, portrait and landscape tabs, no overlap")
 input.TouchEnded:Fire(first)
 local before=#posted
 click(body:WaitForChild("Flame"):WaitForChild("Action"))
@@ -340,6 +417,7 @@ player:SetAttribute("QueueStatus","Searching")
 assert(not profile.Visible and not accountGui.Enabled and not timer)
 player:SetAttribute("QueueStatus",nil)
 assert(accountGui.Enabled and not profile.Visible)
+assert(player:GetAttribute("Language")=="auto")
 player:SetAttribute("InVillage",nil)
 lobby:SetAttribute("Started",true)
 state:SetAttribute("RoundId",1)
@@ -363,6 +441,10 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 	workspace:SetAttribute("TrainingSize",if mode=="Arena" then 4 else 2)
 	frame()
 	local opponent=draft:WaitForChild("Red")
+	assert(draft:WaitForChild("Confirm").TextScaled and draft:WaitForChild("Hint").TextScaled)
+	assert(draft:WaitForChild("Notice").TextScaled and opponent:WaitForChild("Ready").TextScaled)
+	assert(draft:WaitForChild("Details"):WaitForChild("Description").TextScaled)
+	assert(not opponent:WaitForChild("Player").TextScaled and not opponent:WaitForChild("Hero").TextScaled)
 	assert(opponent:WaitForChild("Ready").Text=="ТРЕНИРОВКА")
 	assert(opponent:WaitForChild("Player").Text==(if mode=="Arena" then "Противники · 3 бота" else "Противник · бот"))
 	assert(opponent:WaitForChild("Hero").Text==(if mode=="Arena" then "Гай, Неджи, Забуза" else "Гай"))
@@ -445,6 +527,31 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 		input.TouchEnded:Fire(first)
 	else
 		assert(not hint.Visible and toggle.Text=="Обучение","replay reopened completed tutorial")
+		local replay="Replay"..field
+		-- Delayed preferences must replay just this training once. A skip
+		-- cannot discard the previous completion.
+		settings.set(replay,true)
+		guide(true,now)
+		assert(hint.Visible and player:GetAttribute(replay)==false,"replay did not consume its marker")
+		lesson.observe("Move")
+		guide(true,now)
+		assert(lesson.nextStep(0)=="Attack","replay restarted each tick")
+		lesson.observe("Attack")
+		lesson.observe("Cancel")
+		input.PreferredInput="Touch"
+		guide(true,now)
+		assert(hint.Text:find("веере"))
+		for _,key in {"TouchSkillHeld","MeleeAiming","StatsOpen"} do
+			player:SetAttribute(key,true)
+			guide(true,now)
+			assert(not guideGui.Enabled,"tutorial covers aiming or settings")
+			player:SetAttribute(key,nil)
+		end
+		guide(true,now)
+		assert(guideGui.Enabled)
+		click(toggle)
+		guide(true,now)
+		assert(not hint.Visible and player:GetAttribute(field)=="Completed","replay erased completion")
 	end
 	player:SetAttribute("ShopOpen",true)
 	guide(true,now)
@@ -527,7 +634,8 @@ for epoch,mode in {"SingleLane","SingleLane","Arena","SingleLane"} do
 	local rewards=panel:WaitForChild("Rewards")
 	assert(rewards.Visible and rewards:FindFirstChild("Milestones") and rewards:FindFirstChild("Gain"))
 	assert(not panel:WaitForChild("Table").Visible and not panel:WaitForChild("Podium").Visible)
-	local action=({"Replay","ChangeMode","Village","Replay"})[epoch]
+	for _,key in {"Quick","Search","Replay","Village"} do assert(panel:WaitForChild(key).Visible) end
+	local action=({"Replay","Quick","Village","Search"})[epoch]
 	local before=#posted
 	local button=panel:WaitForChild(action)
 	button.Activated:Fire()
@@ -586,11 +694,49 @@ do
 	visitor:SetAttribute("InVillage",true)
 	runner.Start()
 	local before=count()
-	for cycle=1,3 do
+	for cycle=1,10 do
+		visitor:SetAttribute("QueueMode","SingleLane")
+		visitor:SetAttribute("QueueSize",6)
+		visitor:SetAttribute("QueueSince",now)
 		visitor:SetAttribute("QueueStatus","Searching")
 		local card=playerGui:WaitForChild("QueueRunner"):WaitForChild("Backdrop"):WaitForChild("Run")
 		local cancel,retry=card:WaitForChild("Leave"),card:WaitForChild("Retry")
 		assert(cancel.Visible and not retry.Visible)
+		local toggle=card:WaitForChild("Toggle")
+		local forest=card:WaitForChild("Forest")
+		local beforeToggle=#posted
+		for _,area in {xy.new(280,430),xy.new(480,232),xy.new(568,275),xy.new(844,390),xy.new(1024,768),
+			xy.new(1366,768),xy.new(1920,1080),xy.new(2560,1080)} do
+			card.Parent.AbsoluteSize=area
+			card.Parent:GetPropertyChangedSignal("AbsoluteSize"):Fire()
+			local zoom=card:WaitForChild("UIScale").Scale
+			assert(zoom*card.Size[1]<=area.X+.01 and zoom*card.Size[2]<=area.Y+.01)
+			for _,name in {"Leave","Retry","Wait","Both","Practice","PracticeArena","PracticeValley","Toggle","Alternative","Expand"} do
+				local control=card:WaitForChild(name)
+				assert(control.Size[2]*zoom>=39.99,name)
+				assert(control.Position[1]>=0 and control.Position[2]>=0 and control.Position[1]+control.Size[1]<=960)
+				assert(control.Position[2]+control.Size[2]<=card.Size[2])
+			end
+			local jump=card:WaitForChild("Jump")
+			assert(jump.Position[2]+jump.Size[2]<toggle.Position[2])
+		end
+		toggle.Activated:Fire()
+		assert(not forest.Visible and beforeToggle==#posted)
+		toggle.Activated:Fire()
+		assert(forest.Visible)
+		lobby:SetAttribute("WaitingArena4",3)
+		now+=16
+		render.fn(.3)
+		local other=card:WaitForChild("Alternative")
+		assert(other.Visible and not forest.Visible and not card:WaitForChild("Practice").Visible)
+		other.Activated:Fire()
+		assert(posted[#posted][2]=="Alternative" and posted[#posted][3]=="Arena" and posted[#posted][4]==4)
+		now+=15
+		render.fn(.3)
+		card:WaitForChild("Practice").Activated:Fire()
+		assert(card:WaitForChild("PracticeArena").Visible and #posted==beforeToggle+1)
+		card:WaitForChild("PracticeArena").Activated:Fire()
+		assert(posted[#posted][2]=="Practice" and posted[#posted][5]==visitor:GetAttribute("QueueSince"))
 		cancel.Activated:Fire()
 		assert(posted[#posted][1]==leave.Name and posted[#posted].n==1)
 		visitor:SetAttribute("QueueStatus","Departing")
@@ -608,5 +754,5 @@ do
 		visitor:SetAttribute("QueueStatus",nil)
 		assert(not key.fn and not render.fn and count()==before)
 	end
-	print("PASS queue controls, distinct retry/cancel, prompt token and three render/input cleanups")
+	print("PASS queue controls, distinct retry/cancel, prompt token and ten render/input cleanups and quick alternatives")
 end

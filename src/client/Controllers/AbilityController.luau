@@ -254,8 +254,13 @@ local function silenceReason(model:Model?):string?
  if model and ((model:GetAttribute("NejiSilenceUntil") or 0) :: number)>workspace:GetServerTimeNow() then return "Точки чакры закрыты" end
  return nil
 end
+local function unlockHint(level:number?):string
+ return if level then "Откроется на уровне "..level else "Техника ещё не открыта"
+end
 function Controller.AbilityUnavailable(id: string): string?
- if not Controller.IsUnlocked(id) then return "Техника ещё не открыта" end
+ if not Controller.IsUnlocked(id) then
+  return unlockHint(Progression.levelFor(tostring(Players.LocalPlayer:GetAttribute("HeroId")),id))
+ end
  local obitoModel=Players.LocalPlayer.Character
  local silence=silenceReason(obitoModel)
  if silence then return silence end
@@ -376,7 +381,6 @@ function Controller.AbilityUnavailable(id: string): string?
  local state = player:FindFirstChild("HeroState"); local level = if state then state:GetAttribute("Level") else nil
  local line=if id=="KcmDash" or id=="KcmCancel" then "KCM" elseif id=="MeditationToggle" or id=="MeditationRecall" then "SageMode" elseif id=="CloneCommand" then "ShadowClones" elseif id=="GamakichiOil" or id=="GamakichiChop" then "Gamakichi" else id
  if (id=="KCM" or id=="KcmDash" or id=="KcmCancel" or id=="GamakichiOil" or id=="GamakichiChop" or id=="Rasengan" or id=="ShadowClones" or id=="Gamakichi" or id=="SageMode" or id=="MeditationToggle" or id=="MeditationRecall" or id=="CloneCommand") and (not state or (if id=="CloneCommand" then math.max((state:GetAttribute("Rank_ShadowClones") or 0) :: number,(state:GetAttribute("Rank_Gamakichi") or 0) :: number) else ((state:GetAttribute("Rank_"..line) or 0) :: number))<1) then return "Не изучено" end
-	if id == "Rasengan" and (typeof(level) ~= "number" or level < 4) then return "С уровня 4" end
 	if id=="MeditationRecall" and (model:GetAttribute("MeditationCloneCount") or 0)==0 then return "Нет медитирующих клонов" end
 	if KcmRasengan.isBranch(id) then
   if model:GetAttribute("KcmRasenganGranted")~=true then return "Нужен KCM I или II" end
@@ -400,7 +404,6 @@ function Controller.AbilityUnavailable(id: string): string?
  end
  if id=="RasenshurikenThrow" and (not SageRules.isShuriken(tostring(model:GetAttribute("RasenganVariant"))) or model:GetAttribute("RasenganPhase")~="Holding") then return "1 → R — подготовьте Расенсюрикен" end
 	if id=="KuramaForm" then
-  if typeof(level)~="number" or level<21 then return "Курама с уровня 21" end
   if model:GetAttribute("KcmActive")==true then return "Сначала выйдите из KCM: 5 → Q" end
   if model:GetAttribute("KuramaLocked")==true then return "Форма Курамы уже действует" end
   if ((model:GetAttribute("KuramaChakra") or 0) :: number)<2500 then return "Нужно 2500 чакры Курамы" end
@@ -592,7 +595,7 @@ function Controller.TouchStatus(id:string,quick:string?):(string?,number,number,
  local p=Players.LocalPlayer
  if not Controller.IsUnlocked(key) then
   local level=Progression.levelFor(tostring(p:GetAttribute("HeroId")),key)
-  return if level then "Откроется на уровне "..level else "Техника ещё не открыта",0,0,level
+  return unlockHint(level),0,0,level
  end
  if quick then
   local reason,left,cost=Controller.QuickStatus(quick)
@@ -896,9 +899,12 @@ function Controller.Start()
   -- CameraController owns the entire drag/tap sequence while choosing the exit.
   if selectingCommand=="ObitoTravel" and input.UserInputType~=Enum.UserInputType.MouseButton2 then return end
   if input.UserInputType==Enum.UserInputType.Touch then
-   if not Pointer.worldClick(processed,input.Position) then return end
-   local point=Vector2.new(input.Position.X,input.Position.Y)
    local item=Throw.selected()
+   local player=Players.LocalPlayer
+   if not (item or selectingCommand) or player:GetAttribute("TouchSkillHeld") or player:GetAttribute("MeleeButton") then return end
+   if not Pointer.worldClick(processed,input.Position) then return end
+   Camera.ConsumeTouch(input)
+   local point=Vector2.new(input.Position.X,input.Position.Y)
    if selectingCommand then Controller.ConfirmTarget(point)
    elseif item then Throw.cast(item,false,point) end
    return
