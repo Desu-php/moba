@@ -14,7 +14,7 @@ export type Entry=Profile.Entry
 type Observer=(Player,string,any)->()
 type Session={
 	id:number, player:Player?, profile:Profile.Data?, pending:Profile.Batch,
-	sending:Profile.Batch?, journaled:boolean, refreshRelayAt:number, hasRelay:boolean,
+	sending:Profile.Batch?, journaled:boolean, refreshRelayAt:number, relayed:Profile.Batch?, relaying:boolean, retryRelayAt:number,
 	busy:boolean, read:boolean, due:number, failed:boolean, loaded:number, retrying:boolean,
 	lastRead:number, lastEquip:number, lastEdit:number, tokens:number, tokenTime:number,
 	match:string?, epoch:number?, ineligible:boolean, preferences:any,
@@ -32,7 +32,8 @@ local function batch():Profile.Batch return {matches={},changes={}} end
 local function session(id:number):Session
 	if not sessions[id] then
 		sessions[id]={
-			id=id,player=nil,profile=nil,pending=batch(),sending=nil,journaled=false,refreshRelayAt=0,hasRelay=false,
+			id=id,player=nil,profile=nil,pending=batch(),sending=nil,journaled=false,
+			refreshRelayAt=0,relayed=nil,relaying=false,retryRelayAt=0,
 			busy=false,read=false,due=math.huge,failed=false,loaded=-math.huge,retrying=false,
 			lastRead=-math.huge,lastEquip=-math.huge,lastEdit=0,tokens=30,tokenTime=os.clock(),
 			match=nil,epoch=nil,ineligible=false,preferences=nil,refresh=nil,notified=false,nextSave=-math.huge,urgent=false,
@@ -112,7 +113,7 @@ local function load(s:Session)
 	if data.pending or rescue then
 		s.sending=Profile.merge(data.pending,rescue,s.id)
 		s.journaled=rescue==nil
-		s.hasRelay=rescue~=nil
+		s.relayed=rescue
 		s.refreshRelayAt=0
 		s.due=0
 	end
@@ -123,7 +124,7 @@ local function flush(s:Session)
 	if queued(s) then
 		s.sending=Profile.merge(s.sending,s.pending,s.id)
 		s.pending,s.due=batch(),math.huge
-		s.journaled,s.refreshRelayAt=false,0
+		s.journaled=false
 	end
 	local write=assert(s.sending)
 	if not s.journaled then
@@ -137,20 +138,50 @@ local function flush(s:Session)
 	s.nextSave=math.max(s.nextSave,os.clock()-16)+8
 	confirm(s,data)
 	for _,notice in notices do emit(s,notice.event,notice.payload) end
-	if s.hasRelay then
-		s.hasRelay=false
+	if s.relayed then
+		s.relayed=nil
 		if not pcall(Store.clear,s.id,write) then failure(s,"Cleanup",1) end
 	end
 end
 
+local function inBatch(write:Profile.Batch?,id:string):boolean
+	if write then
+		for _,r in write.matches do if r.id==id then return true end end
+	end
+	return false
+end
+
+local function covered(copy:Profile.Batch,write:Profile.Batch):boolean
+	if copy==write then return true end
+	for _,r in write.matches do if not inBatch(copy,r.id) then return false end end
+	for slot,c in write.changes do
+		if not copy.changes[slot] or copy.changes[slot].at<c.at then return false end
+	end
+	return true
+end
+
 local function backup(s:Session,attempt:number)
-	local write=s.sending
-	if Studio or not write or s.journaled or os.clock()<s.refreshRelayAt then return end
+	if Studio or s.relaying or os.clock()<s.retryRelayAt then return end
+	local write=if s.journaled then nil else s.sending
+	-- A blocked load, journal or commit can have more results waiting behind
+	-- it. Snapshot those too, without changing the worker's in-flight batch.
+	if closing and queued(s) then
+		local valid,snapshot=pcall(Profile.merge,write,s.pending,s.id)
+		if not valid then failure(s,"Relay",attempt);return end
+		write=snapshot
+	end
+	if not write or (s.relayed and os.clock()<s.refreshRelayAt and covered(s.relayed,write)) then return end
+	s.relaying=true
 	local ok,delay=pcall(Store.backup,s.id,write)
-	if ok then
-		s.refreshRelayAt,s.hasRelay=os.clock()+delay,true
-	else
+	s.relaying=false
+	if not ok then
+		s.retryRelayAt=os.clock()+1
 		failure(s,"Relay",attempt)
+	elseif dirty(s) then
+		s.refreshRelayAt,s.relayed=os.clock()+delay,write
+	elseif not pcall(Store.clear,s.id,write) then
+		-- Durable commit finished first. Compare-and-clear preserves newer mail.
+		failure(s,"Cleanup",1)
 	end
 end
 
@@ -273,13 +304,6 @@ local function request(player:Player, action:any, key:any, hero:any, value:any)
 	if action=="Equip" or not wasDirty then publish(s) end
 end
 
-local function inBatch(write:Profile.Batch?,id:string):boolean
-	if write then
-		for _,r in write.matches do if r.id==id then return true end end
-	end
-	return false
-end
-
 function Service.finish(folder:Folder,mode:string,reason:string,entries:{Entry})
 	if workspace:GetAttribute("TrainingSize")~=nil or not Completion.completed(mode,reason) then return end
 	local match=folder:GetAttribute("MatchId")
@@ -329,15 +353,27 @@ function Service.start(onEvent:Observer?)
 	game:BindToClose(function()
 		closing=true
 		deadline=os.clock()+25
+		local checkAt=os.clock()+1
+		local checks=0
 		for _,s in sessions do cancelRefresh(s) end
 		repeat
 			local count=0
+			local check=os.clock()>=checkAt
+			if check then checks+=1;checkAt=os.clock()+1 end
 			for _,s in sessions do
-				if dirty(s) then schedule(s) end
+				if dirty(s) then
+					schedule(s)
+					-- A stalled DataStore call never reaches the worker's
+					-- error path. Keep the shutdown deadline independent of both APIs.
+					if check and not Studio and not s.relaying and os.clock()>=s.retryRelayAt
+						and (queued(s) or (not s.journaled and (s.sending~=s.relayed or os.clock()>=s.refreshRelayAt))) then
+						task.defer(backup,s,checks)
+					end
+				end
 				if s.busy then count+=1 end
 			end
 			if count==0 then return end
-			task.wait(.1)
+			task.wait(math.clamp(deadline-os.clock(),0,.1))
 		until os.clock()>=deadline
 		for _,s in sessions do
 			if dirty(s) then failure(s,"Shutdown",1) end

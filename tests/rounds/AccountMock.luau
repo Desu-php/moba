@@ -330,6 +330,154 @@ do
 	assert(away:event("Saved")==1 and #db.map.data.matches==0)
 	print("PASS DataStore offline at shutdown, secondary copy recovered and cleared after durable commit")
 end
+-- Delay a single real adapter request, either before the write or after the
+-- journal took effect. The second server has independent workers and timers.
+local function hang(db,seconds,request,lateAck)
+	local update=db.UpdateAsync
+	local calls=0
+	function db:UpdateAsync(key,transform)
+		calls+=1
+		local delayed=calls==request
+		if delayed and not lateAck then task.wait(seconds) end
+		local result=update(self,key,transform)
+		if delayed and lateAck then task.wait(seconds) end
+		return result
+	end
+end
+local function slowRelay(db,seconds)
+	local update=db.map.UpdateAsync
+	local stats={calls=0,active=0,peak=0}
+	function db.map:UpdateAsync(key,transform,ttl)
+		if ttl>1 then
+			stats.calls+=1
+			stats.active+=1
+			stats.peak=math.max(stats.peak,stats.active)
+			task.wait(seconds)
+			stats.active-=1
+		end
+		return update(self,key,transform,ttl)
+	end
+	return stats
+end
+do
+	local db=storage()
+	local s=server(db);drain()
+	hang(db,35,1,false)
+	local relay=slowRelay(db,.1)
+	finish(s);advance(0);s:close()
+	advance(24.99)
+	assert(not s.service.metrics().failures.Shutdown)
+	advance(.01)
+	local stats=s.service.metrics()
+	assert(stats.failures.Shutdown==1 and stats.waiting==1 and stats.durable==0)
+	assert(s:event("Saved")==0 and not s:view().result and db.writes==0)
+	assert(relay.calls==1 and db.map.data.matches[1].id=="m1/1")
+	table.clear(jobs)
+	local away=server(db);drain();verify(db)
+	assert(away:event("Saved")==1 and #db.map.data.matches==0)
+	print("PASS hanging journal, 25 s cutoff, single relay, recovery after process loss",relay.calls,db.commits)
+end
+for _,afterJournal in {false,true} do
+	local db=storage()
+	local home=server(db);drain()
+	hang(db,7,1,afterJournal)
+	local relay=slowRelay(db,.2)
+	finish(home);advance(0);home:close();advance(3)
+	assert(home:event("Saved")==0 and not home:view().result and home.service.metrics().durable==0)
+	assert(relay.calls==1 and db.map.data.matches[1].id=="m1/1")
+	local away=server(db);advance(1);verify(db)
+	assert(away:event("Saved")==1)
+	drain();verify(db)
+	assert(home:event("Saved")==0 and home:event("Duplicate")==1 and not home.service.metrics().failures.Shutdown)
+	assert(#db.map.data.matches==0 and relay.calls==1)
+	print("PASS late journal response, destination settled first, single grant",afterJournal,relay.calls,db.commits)
+end
+for _,request in {1,2} do
+	local db=storage()
+	local s=server(db);drain()
+	hang(db,35,request,false)
+	local relay=slowRelay(db,2)
+	finish(s);advance(0);s:close();advance(1.5)
+	-- A stalled commit already has a durable journal, so only the later
+	-- result needs a relay. A stalled journal needs both.
+	assert(relay.calls==(if request==1 then 1 else 0))
+	finish(s,"m2",1,"Arena");advance(23.5)
+	local count=if request==1 then 2 else 1
+	assert(s.service.metrics().failures.Shutdown==1 and s:event("Saved")==0)
+	assert(relay.peak==1 and relay.calls==count and #db.map.data.matches==count)
+	table.clear(jobs)
+	local away=server(db);drain()
+	local p=db.data
+	assert(away:event("Saved")==2 and p.progress.xp==708 and #p.history==2 and #db.map.data.matches==0)
+	assert(p.modes.SingleLane.games==1 and p.modes.Arena.games==1 and db.commits==1)
+	print("PASS result queued behind hung request, both recovered",request,relay.calls,relay.peak,p.progress.xp)
+end
+do
+	local db=storage()
+	local s=server(db);drain()
+	hang(db,2,1,false)
+	local relay=slowRelay(db,3)
+	finish(s);advance(0);s:close();drain();verify(db)
+	assert(relay.calls==1 and s:event("Saved")==1 and #db.map.data.matches==0 and db.commits==1)
+	print("PASS late relay response after durable save, compare-and-clear",relay.calls,db.commits)
+end
+do
+	local db=storage()
+	local a,b=server(db),server(db);drain()
+	local update=db.UpdateAsync
+	local called=0
+	function db:UpdateAsync(key,transform)
+		called+=1
+		if called==1 then task.wait(2) elseif called==2 then task.wait(35) end
+		return update(self,key,transform)
+	end
+	local relay=slowRelay(db,3)
+	finish(a);advance(0);finish(b,"m2",1,"Arena");advance(0)
+	a:close();b:close();advance(25)
+	-- Whether a's late relay or b's new relay runs first, a may only
+	-- acknowledge its own receipt. b's result must still be recoverable.
+	assert(relay.calls==2 and relay.peak==2 and a:event("Saved")==1 and b:event("Saved")==0)
+	assert(b.service.metrics().failures.Shutdown==1 and #db.map.data.matches>0)
+	table.clear(jobs)
+	local away=server(db);drain()
+	local p=db.data
+	assert(away:event("Saved")==1 and p.progress.xp==708 and #p.history==2 and #db.map.data.matches==0)
+	assert(p.modes.SingleLane.games==1 and p.modes.Arena.games==1 and db.commits==2)
+	print("PASS simultaneous relays from two servers, newer delivery preserved",relay.calls,relay.peak,p.progress.xp)
+end
+do
+	local db=storage()
+	local s=server(db);drain()
+	hang(db,35,1,false)
+	local relay=slowRelay(db,35)
+	finish(s);advance(0);s:close();advance(25)
+	assert(s.service.metrics().failures.Shutdown==1 and s:event("Saved")==0 and not s:view().result)
+	assert(relay.calls==1 and not db.map.data and db.writes==0)
+	print("LIMIT both APIs stalled at 25 s, no copy or receipt",relay.calls,db.commits)
+end
+do
+	local db=storage()
+	local s=server(db);drain()
+	hang(db,35,1,false)
+	finish(s);advance(0);s:close();advance(25)
+	local ttl=db.map.expiration
+	assert(ttl>21600 and ttl<21602 and db.map:GetAsync("User_17"))
+	table.clear(jobs)
+	advance(ttl-now)
+	local away=server(db);drain()
+	assert(not db.map:GetAsync("User_17") and away:event("Saved")==0 and away:view().coins==45)
+	print("LIMIT no reader before six-hour relay TTL, no durable grant",21600,db.commits)
+end
+do
+	local db=storage()
+	local s=server(db);drain()
+	local relay=slowRelay(db,0)
+	db.failedWrites,db.map.offline=math.huge,true
+	finish(s);advance(0);s:close();advance(25)
+	assert(s.service.metrics().failures.Shutdown==1 and relay.peak==1 and relay.calls<=25 and relay.calls>=10)
+	assert(not db.map.data and s:event("Saved")==0)
+	print("PASS unavailable relay, bounded attempts over 25 s",relay.calls,relay.peak)
+end
 do
 	local db=storage()
 	local home=server(db);drain()
@@ -509,6 +657,26 @@ local function settle(n, faults, delay)
 	advance(.1)
 	local during=s.service.metrics()
 	assert(during.waiting==n and #latencies==0)
+	if delay>25 then
+		s:close();advance(25)
+		local shutdown=s.service.metrics()
+		assert(peak==8 and inflight==8 and shutdown.failures.Shutdown==n and shutdown.failures.Budget>=n-8)
+		assert(shutdown.waiting==n and shutdown.durable==0 and backups==n and s:event("Saved")==0)
+		assert(db.writes==8 and not next(data))
+		table.clear(jobs)
+		inflight,delay=0,.075
+		local away=server(db)
+		for i=2,n do away:join(16+i) end
+		drain()
+		assert(away:event("Saved")==n and db.writes==8+2*n and backups==n)
+		for _,entry in entries do
+			local key="User_"..entry.userId
+			verify({data=data[key]})
+			assert(#relay[key].matches==0)
+		end
+		print("PASS all local slots blocked, one relay per profile, recovered once",n,peak,backups,(away:event("Saved")))
+		return
+	end
 	submit();drain();submit();drain()
 	local stats=s.service.metrics()
 	assert(stats.waiting==0 and stats.workers==0 and #latencies==n and db.writes==n*2+faults)
@@ -531,3 +699,4 @@ local function settle(n, faults, delay)
 end
 for _,n in {8,10} do settle(n,0,.075);settle(n,10,.075) end
 settle(10,0,.5)
+settle(10,0,35)

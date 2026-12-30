@@ -3,7 +3,7 @@ import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {MAP,parse,sourceOf,find,sync} from './sync-map.mjs'
 const [mode,option]=process.argv.slice(2)
-if(!['soak','arena','lane','short'].includes(mode)) throw Error('Choose soak | arena | lane | short')
+if(!['soak','arena','lane','short','chat'].includes(mode)) throw Error('Choose soak | arena | lane | short | chat')
 const fallback=option==='--fallback'
 execFileSync(process.execPath,['scripts/performance-qa.mjs','--quick',...(fallback?['--fallback']:[])],{stdio:'inherit'})
 const xml=readFileSync('build/Perf07-current-quick'+(fallback?'-fallback':'')+'.rbxlx','utf8')
@@ -14,16 +14,16 @@ function edit(path,change){
   if(!source || source===old) throw Error('Stale probe '+path.join('.'))
   patches.push({path,source})
 }
-const arena=mode==='arena',soak=mode==='soak',lane=mode==='lane'
+const arena=mode==='arena',chat=mode==='chat',soak=chat||mode==='soak',lane=mode==='lane'
 if(arena||lane){
   const release=readFileSync(MAP,'utf8')
   edit('ReplicatedStorage.Shared.Game.ArenaRules',()=>sourceOf(release,find(parse(release),['ReplicatedStorage','Shared','Game','ArenaRules'])))
 }
 edit('ServerScriptService.Perf07Server',src=>{
-  const order=soak?['SingleLane','SingleLane','Arena','SingleLane','SingleLane','Arena','SingleLane','SingleLane','SingleLane','SingleLane']:arena?['Arena']:lane?['SingleLane']:['SingleLane','Arena']
+  const order=chat?Array(30).fill('SingleLane'):soak?['SingleLane','SingleLane','Arena','SingleLane','SingleLane','Arena','SingleLane','SingleLane','SingleLane','SingleLane']:arena?['Arena']:lane?['SingleLane']:['SingleLane','Arena']
   src=src.replace('{"SingleLane","Arena"}',JSON.stringify(order).replace('[','{').replace(']','}'))
   if(soak) src=src.replace('task.wait(6)',`task.wait(6)
-        if i>0 then
+        if i>=${chat?30:1} then
             mark("rest60_"..i,i)
             task.wait(54)
         end`)
@@ -71,7 +71,8 @@ edit('ServerScriptService.Perf07Server',src=>{
                 if not phase("InProgress") then break end
             end`:'            mark("arena"..i,i)')+'\n        end\n        '+src.slice(b)
   }
-  return src.replace('mark("spawn"..i,i)\n\t\ttask.wait(3)','mark("spawn"..i,i)\n\t\ttask.wait('+(arena?'.1':'3')+')')
+  if(chat) src=src.replace('task.wait(4)\n\t\tsend("back"','task.wait(1.5)\n\t\tsend("back"').replace('task.wait(2)\n            bases.Get','task.wait(1)\n            bases.Get')
+  return src.replace('mark("spawn"..i,i)\n\t\ttask.wait(3)','mark("spawn"..i,i)\n\t\ttask.wait('+(arena?'.1':chat?'1':'3')+')')
     .replace('send("draft",epoch)','script:SetAttribute("select"..i,math.round((os.clock()-t)*1000)) send("draft",epoch)')
 })
 edit('StarterPlayer.StarterPlayerScripts.Perf07Client',src=>src
